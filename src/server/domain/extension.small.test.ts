@@ -61,7 +61,7 @@ describe("mergeExtensions", () => {
     const merged = mergedOk([factoryStage(), repositoryStage()]);
 
     expect(merged.instructions).toBe(
-      `## ファクトリーの既定\n\nfactory rules\n\n## リポジトリの拡張\n\nrepository rules\n\n${PRIORITY}`,
+      `## ファクトリーの本体\n\nfactory rules\n\n## リポジトリの拡張\n\nrepository rules\n\n${PRIORITY}`,
     );
   });
 
@@ -72,7 +72,7 @@ describe("mergeExtensions", () => {
     ]);
 
     expect(merged.instructions).toBe(
-      `## ファクトリーの既定\n\nfactory rules\n\n${PRIORITY}`,
+      `## ファクトリーの本体\n\nfactory rules\n\n${PRIORITY}`,
     );
   });
 

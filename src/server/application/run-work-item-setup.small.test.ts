@@ -112,7 +112,7 @@ const FACTORY_STAGE: StageExtensions = {
   skipped: [],
 };
 
-// 初期設定の項目にだけ渡す段1。同梱の初期設定の skill を持ち、その名前を予約する。
+// 初期設定の項目にだけ渡す本体。本体の初期設定の skill を持ち、その名前を予約する。
 const SETUP_FACTORY_STAGE: StageExtensions = {
   ...FACTORY_STAGE,
   skills: [{ name: "initial-setup", source: "/bundled/initial-setup" }],
@@ -199,7 +199,7 @@ type Options = {
   prText?: SetupPrText | undefined;
   /** 着手のコミットの設定のファイルの文面。省くと、ない。 */
   startConfig?: string;
-  /** リポジトリの拡張(段3)に上書きする値。 */
+  /** リポジトリの拡張に上書きする値。 */
   repositoryStage?: Partial<StageExtensions>;
   /** HEAD の `CLAUDE.md` の中身。省くと、決まりを守る短い文。null なら、読めない。 */
   claudeMd?: string | null;

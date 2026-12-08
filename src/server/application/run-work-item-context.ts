@@ -64,17 +64,17 @@ export type RunWorkItemDeps = {
   readonly ids: IdGenerator;
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
-  /** 段3を、着手のコミットの時点から読む。 */
+  /** リポジトリの拡張を、着手のコミットの時点から読む。 */
   readonly readRepositoryStage: (
     git: GitWorkspace,
     fullName: string,
     sha: string,
   ) => Promise<StageExtensions>;
-  /** 段1。初期設定でない作業項目に渡す。 */
+  /** 本体。初期設定でない作業項目に渡す。 */
   readonly factoryStage: StageExtensions;
-  /** 初期設定の項目に渡す段1。`factoryStage` に、同梱の初期設定の skill を足し、その名前を予約したもの。 */
+  /** 初期設定の項目に渡す本体。`factoryStage` に、本体の初期設定の skill を足し、その名前を予約したもの。 */
   readonly factorySetupStage: StageExtensions;
-  /** 段1の PR のテンプレート。 */
+  /** 本体の PR のテンプレート。 */
   readonly factoryPrTemplate: string;
   /** `.afk-factory/config.json` の文面を読む。ないか、壊れているかも答える。 */
   readonly parseRepoConfig: (text: string | undefined) => RepoConfigRead;

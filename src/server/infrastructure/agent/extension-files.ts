@@ -39,7 +39,7 @@ import {
 } from "@/server/domain/extension";
 import { COMMIT_TRAILER } from "@/server/domain/run";
 
-// 段1の同梱ファイルは、サーバーのソースと一緒に置き、実行時にこのファイルからの相対で読む。
+// 本体のファイルは、サーバーのソースと一緒に置き、実行時にこのファイルからの相対で読む。
 const FACTORY_STAGE_DIR = join(import.meta.dir, "factory-stage");
 
 // `--tools` で許す組み込みの道具。`system/init` の `tools` と突き合わせる。
@@ -64,8 +64,8 @@ const AGENTS_DIR = ".claude/agents";
 // skill のフォルダそのものの項目。
 const SKILL_FOLDER = /^\.claude\/skills\/[^/]+$/;
 
-// 段3の `.claude/settings.json` のうち、読むのは permissions の allow と deny だけ。
-// hooks は段2に置く。env と model は、接続先や認証を書き換えられるので読まない。
+// リポジトリの拡張の `.claude/settings.json` のうち、読むのは permissions の allow と deny だけ。
+// hooks は、プロダクトの拡張を足すときに、そこへ置く。env と model は、接続先や認証を書き換えられるので読まない。
 // zod は知らないキーを捨てるので、ほかのキーは読んだ結果に残らない。
 // 規則は1つずつ確かめて捨てるので、ここでは中身を問わない。
 const repositorySettingsSchema = z.object({
@@ -77,7 +77,7 @@ const repositorySettingsSchema = z.object({
     .default({ allow: [], deny: [] }),
 });
 
-// 同梱の設定と、書いた設定の読み戻しの形。規則はすべて、エージェントが受け付ける形でなければならない。
+// 本体の設定と、書いた設定の読み戻しの形。規則はすべて、エージェントが受け付ける形でなければならない。
 // `claude -p` は、検証を通らない設定を黙ってまるごと無視するので、deny が効かなくなる。
 const permissionRule = z.string().refine(isValidPermissionRule);
 const permissionsSchema = z.object({
@@ -107,7 +107,7 @@ const DANGEROUS_SERVER_NAMES = new Set([
   "prototype",
 ]);
 
-// 同梱の skill のフォルダ。`<名前>/SKILL.md` を持つ。
+// 本体の skill のフォルダ。`<名前>/SKILL.md` を持つ。
 const FACTORY_SKILLS_DIR = join(FACTORY_STAGE_DIR, "skills");
 
 async function loadFactoryStages(): Promise<{
@@ -124,7 +124,7 @@ async function loadFactoryStages(): Promise<{
     // 書き出すときは、フォルダをそのまま写す。ここでは、読めることだけを確かめる。
     Bun.file(join(setupSkill.source, "SKILL.md")).text(),
   ]);
-  // 同梱のファイルなので、読めなければ例外にして、起動のときに気づく。
+  // 本体のファイルなので、読めなければ例外にして、起動のときに気づく。
   const settings = bundledSettingsSchema.parse(JSON.parse(settingsText));
   const ordinary: StageExtensions = {
     stage: "factory",
@@ -152,18 +152,18 @@ async function loadFactoryStages(): Promise<{
 const FACTORY_STAGES = await loadFactoryStages();
 
 /**
- * 段1(ファクトリーの既定)。afk-factory に同梱したファイルから作る。
+ * ファクトリーの本体。afk-factory に同梱したファイルから作る。
  * 初期設定でない作業項目に渡す。skill は持たない。
  */
 export const FACTORY_STAGE: StageExtensions = FACTORY_STAGES.ordinary;
 
 /**
- * 初期設定の項目に渡す段1。`FACTORY_STAGE` に、同梱の初期設定の skill を足し、その名前を予約したもの。
+ * 初期設定の項目に渡す本体。`FACTORY_STAGE` に、本体の初期設定の skill を足し、その名前を予約したもの。
  */
 export const FACTORY_SETUP_STAGE: StageExtensions = FACTORY_STAGES.setup;
 
 /**
- * 段1の PR のテンプレート。リポジトリにテンプレートがないときに使う。
+ * 本体の PR のテンプレート。リポジトリにテンプレートがないときに使う。
  */
 export const FACTORY_PR_TEMPLATE: string = await Bun.file(
   join(FACTORY_STAGE_DIR, "pr-template.md"),
@@ -358,7 +358,7 @@ async function readInstructionFiles(
 }
 
 /**
- * 段3(リポジトリの拡張)を、着手のコミットの時点から読む。
+ * リポジトリの拡張を、着手のコミットの時点から読む。
  *
  * 読むのは、指示のファイル、`.claude/skills/<name>/`、`.claude/agents/<name>.md`、`.mcp.json` の `mcpServers`、`.claude/settings.json` の `permissions.allow` と `permissions.deny` だけ。
  * 指示のファイルは、ルートの `CLAUDE.md` と `.claude/CLAUDE.md`(あれば両方)で、どちらも読めないときだけルートの `AGENTS.md`(`readInstructionFiles`)。
@@ -375,7 +375,7 @@ async function readInstructionFiles(
  * @param fullName GitHub の `owner/name`。
  * @param sha 読む時点のコミット。
  * @param factoryPorts このファクトリーが待ち受けているポート。ここに並ぶポートのループバックを指すサーバーを、渡さない。
- * @returns 段3の拡張。
+ * @returns リポジトリの拡張。
  */
 export async function readRepositoryStage(
   git: GitWorkspace,
@@ -472,7 +472,7 @@ function safeServers(
   return safe;
 }
 
-// サブエージェントは、段3のものだけを、リポジトリから取り出せる。段1にサブエージェントを同梱するときに、ここを広げる。
+// サブエージェントは、リポジトリの拡張のものだけを、リポジトリから取り出せる。本体にサブエージェントを持たせるときに、ここを広げる。
 function assertAgentFromRepository(item: {
   readonly name: string;
   readonly stage: string;
@@ -484,8 +484,8 @@ function assertAgentFromRepository(item: {
   }
 }
 
-// 段1の skill は、同梱のフォルダを、そのまま plugin に写す。
-// 起動のときに読めると確かめた同梱のファイルなので、写せなければ例外にして、実行を止める。捨てて進めない。
+// 本体の skill は、同梱したフォルダを、そのまま plugin に写す。
+// 起動のときに読めると確かめた本体のファイルなので、写せなければ例外にして、実行を止める。捨てて進めない。
 // 捨てると、初期設定の仕事が、手順なしで始まってしまう。
 function copyBundledSkill(
   pluginDir: string,

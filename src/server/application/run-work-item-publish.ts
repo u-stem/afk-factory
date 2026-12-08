@@ -309,7 +309,7 @@ async function readDefaultBranch(context: RunContext): Promise<string> {
  * PR のテンプレートを探す。狭い段から探し、リポジトリのものは、エージェントが変えられないよう着手のコミットから読む。
  *
  * @param context 準備を終えた実行。
- * @returns テンプレートの中身。リポジトリになければ、段1のもの。
+ * @returns テンプレートの中身。リポジトリになければ、本体のもの。
  */
 export async function findTemplate(context: RunContext): Promise<string> {
   const prTemplate = context.config?.prTemplate ?? null;

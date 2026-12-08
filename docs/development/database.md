@@ -166,7 +166,7 @@
 | `session_id`          | text    | エージェントのセッションの ID。`system/init` を受けた時点で書く。NULL ならない      |
 | `pr_number`           | integer | 作った PR の番号。NULL ならない                                                     |
 | `pr_url`              | text    | 作った PR の URL。NULL ならない                                                     |
-| `extensions`          | text    | 拡張の記録の JSON 文字列。NULL ならない。保存先は中身を読まない                     |
+| `extensions`          | text    | 本体と拡張の記録の JSON 文字列。NULL ならない。保存先は中身を読まない               |
 | `pause_reason`        | text    | 一時停止の理由。NULL なら一時停止していない                                         |
 | `paused_at`           | integer | 一時停止した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら一時停止していない       |
 | `resume_at`           | integer | 利用の上限が解ける時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら知らされていない   |
