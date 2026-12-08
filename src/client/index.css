@@ -39,6 +39,23 @@
   select:not(:disabled) {
     cursor: pointer;
   }
+
+  /* 操作の名前は、文字として選べないようにする。決まりは docs/ui/principles.md の「文字の選択」にある。 */
+  /* リンクの形のボタンは data-slot で、タブは nav の中のリンクで拾う。サイドバーは丸ごと選べなくする。 */
+  /* base に置き、読む文字を中に持つ部品が select-text で戻せるようにする。 */
+  button,
+  [role="button"],
+  [role="tab"],
+  [role="radio"],
+  [role="checkbox"],
+  [role="switch"],
+  summary,
+  [data-slot="button"],
+  nav a,
+  [data-slot="sidebar"] {
+    -webkit-user-select: none;
+    user-select: none;
+  }
 }
 
 /* 選んだ文字の地。決まりは docs/ui/principles.md の「色」にある。 */
