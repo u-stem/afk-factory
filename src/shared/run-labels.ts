@@ -262,7 +262,7 @@ export function rowNoteOf(
   }
   const { run } = item;
   // 確認待ちの行にだけ、PR を付ける。戻ったときの出番が PR の確認なので、詳細を開かずに GitHub へ行ける近道にするため。
-  // 完了と中止の行には付けない。完了の一覧の行は1行になる。
+  // 完了と中止の行には付けない。終了のタブの行は1行になる。
   if (item.status === "in_review") {
     return run === null || run.prNumber === null || run.prUrl === null
       ? undefined

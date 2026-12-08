@@ -1,0 +1,358 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  bareRedirectTab,
+  defaultTab,
+  isListPath,
+  isListViewPath,
+  LIST_TABS,
+  listPathOfStatus,
+  parseListPath,
+  sectionsOfTab,
+  showsSectionHeadings,
+  staysOnList,
+  tabCountOf,
+  tabCounts,
+  tabOfStatus,
+  tabPath,
+} from "@/client/lib/list-tabs";
+import type { WorkItemStatus } from "@/shared/api-types";
+
+const STATUSES = [
+  "failed",
+  "in_review",
+  "paused",
+  "running",
+  "todo",
+  "on_hold",
+  "done",
+  "canceled",
+] as const satisfies readonly WorkItemStatus[];
+
+describe("tabOfStatus", () => {
+  test.each([
+    ["failed", "attention"],
+    ["in_review", "attention"],
+    ["paused", "attention"],
+    ["running", "auto"],
+    ["todo", "auto"],
+    ["on_hold", "held"],
+    ["done", "done"],
+    ["canceled", "done"],
+  ] as const)("puts %s on the %s tab", (status, tab) => {
+    expect(tabOfStatus(status)).toBe(tab);
+  });
+
+  test("covers every status with one of the four tabs", () => {
+    expect(
+      STATUSES.every((status) => LIST_TABS.includes(tabOfStatus(status))),
+    ).toBe(true);
+  });
+});
+
+describe("sectionsOfTab", () => {
+  test.each([
+    ["attention", ["failed", "in_review", "paused"]],
+    ["auto", ["running", "todo"]],
+    ["held", ["on_hold"]],
+    ["done", []],
+  ] as const)("lists the sections of the %s tab in order", (tab, sections) => {
+    expect(sectionsOfTab(tab)).toEqual(sections);
+  });
+
+  test("puts each section on the tab that its status belongs to", () => {
+    const placed = LIST_TABS.every((tab) =>
+      sectionsOfTab(tab).every((section) => tabOfStatus(section) === tab),
+    );
+    expect(placed).toBe(true);
+  });
+});
+
+describe("tabCounts", () => {
+  test("counts the items of each tab", () => {
+    const items = [
+      { status: "failed", productId: null },
+      { status: "in_review", productId: null },
+      { status: "running", productId: null },
+      { status: "todo", productId: null },
+      { status: "todo", productId: null },
+      { status: "on_hold", productId: null },
+    ] as const;
+    expect(tabCounts(items, undefined)).toEqual({
+      attention: 2,
+      auto: 3,
+      held: 1,
+    });
+  });
+
+  test("counts only the items of the product when one is given", () => {
+    const items = [
+      { status: "failed", productId: "a" },
+      { status: "failed", productId: "b" },
+      { status: "todo", productId: null },
+    ] as const;
+    expect(tabCounts(items, "a")).toEqual({ attention: 1, auto: 0, held: 0 });
+  });
+
+  test("leaves finished items out", () => {
+    const items = [
+      { status: "done", productId: null },
+      { status: "canceled", productId: null },
+    ] as const;
+    expect(tabCounts(items, undefined)).toEqual({
+      attention: 0,
+      auto: 0,
+      held: 0,
+    });
+  });
+});
+
+describe("defaultTab", () => {
+  test("opens the attention tab when it has an item", () => {
+    expect(defaultTab({ attention: 1, auto: 5, held: 2 })).toBe("attention");
+  });
+
+  test("opens the auto tab when the attention tab is empty", () => {
+    expect(defaultTab({ attention: 0, auto: 0, held: 3 })).toBe("auto");
+  });
+});
+
+describe("showsSectionHeadings", () => {
+  test.each([
+    [0, false],
+    [1, false],
+    [2, true],
+    [3, true],
+  ])("with %i statuses is %p", (count, expected) => {
+    expect(showsSectionHeadings(count)).toBe(expected);
+  });
+});
+
+describe("tabCountOf", () => {
+  test.each([
+    ["attention", 3, 3],
+    ["auto", 12, 12],
+    ["held", 1, 1],
+  ] as const)("shows the count of the %s tab", (tab, count, expected) => {
+    expect(
+      tabCountOf(tab, { attention: 0, auto: 0, held: 0, [tab]: count }),
+    ).toBe(expected);
+  });
+
+  test.each(["attention", "auto", "held"] as const)(
+    "shows 0 on the %s tab when it is empty",
+    (tab) => {
+      expect(tabCountOf(tab, { attention: 0, auto: 0, held: 0 })).toBe(0);
+    },
+  );
+
+  test("shows no count on the done tab", () => {
+    expect(tabCountOf("done", { attention: 4, auto: 4, held: 4 })).toBe(
+      undefined,
+    );
+  });
+});
+
+describe("bareRedirectTab", () => {
+  const ITEM = (status: WorkItemStatus) => ({ status, productId: null });
+
+  test("opens the attention tab when the list loaded with an item to attend to", () => {
+    expect(
+      bareRedirectTab(
+        { status: "success", loaderData: { items: [ITEM("failed")] } },
+        undefined,
+      ),
+    ).toBe("attention");
+  });
+
+  test("opens the auto tab when the list loaded without one", () => {
+    expect(
+      bareRedirectTab(
+        { status: "success", loaderData: { items: [ITEM("todo")] } },
+        undefined,
+      ),
+    ).toBe("auto");
+  });
+
+  test("counts only the product's items inside a product", () => {
+    const items = [{ status: "failed", productId: "a" }] as const;
+    expect(
+      bareRedirectTab({ status: "success", loaderData: { items } }, "b"),
+    ).toBe("auto");
+  });
+
+  test("does not move when the list failed to load", () => {
+    expect(bareRedirectTab({ status: "error" }, undefined)).toBeUndefined();
+  });
+
+  test("does not move when the list was not found", () => {
+    expect(bareRedirectTab({ status: "notFound" }, undefined)).toBeUndefined();
+  });
+
+  test("does not move when a successful load has no data", () => {
+    expect(bareRedirectTab({ status: "success" }, undefined)).toBeUndefined();
+  });
+});
+
+describe("staysOnList", () => {
+  test.each<[string, string | undefined, string, string, boolean]>([
+    ["on a tab of the global list", "/auto", "/auto", "", true],
+    ["moving between tabs of the global list", "/auto", "/held", "", true],
+    [
+      "on a tab of the product's list",
+      "/products/a/auto",
+      "/products/a/auto",
+      "/products/a",
+      true,
+    ],
+    ["leaving the global list for a detail", "/auto", "/items/x", "", false],
+    ["pending to settings", "/auto", "/settings", "", false],
+    ["on a detail", "/items/x", "/items/x", "", false],
+    ["before the first load", undefined, "/auto", "", false],
+    [
+      "from a product's tab to the global list",
+      "/products/a/auto",
+      "/products/a/auto",
+      "",
+      false,
+    ],
+    [
+      "from the global list to a product",
+      "/auto",
+      "/auto",
+      "/products/a",
+      false,
+    ],
+    [
+      "from product a to product b",
+      "/products/a/auto",
+      "/products/a/auto",
+      "/products/b",
+      false,
+    ],
+    [
+      "pending to another product's list",
+      "/products/a/auto",
+      "/products/b/auto",
+      "/products/a",
+      false,
+    ],
+  ])("is %s", (_case, resolved, target, base, expected) => {
+    expect(staysOnList(resolved, target, base)).toBe(expected);
+  });
+});
+
+describe("tabPath", () => {
+  test.each([
+    ["attention", "", "/attention"],
+    ["auto", "", "/auto"],
+    ["held", "", "/held"],
+    ["done", "", "/done"],
+    ["attention", "/products/p1", "/products/p1/attention"],
+    ["done", "/products/p1", "/products/p1/done"],
+  ] as const)("joins %s under %j", (tab, base, expected) => {
+    expect(tabPath(tab, base)).toBe(expected);
+  });
+});
+
+describe("listPathOfStatus", () => {
+  test.each([
+    ["failed", "/attention"],
+    ["in_review", "/attention"],
+    ["paused", "/attention"],
+    ["running", "/auto"],
+    ["todo", "/auto"],
+    ["on_hold", "/held"],
+    ["done", "/done"],
+    ["canceled", "/done"],
+  ] as const)("sends %s back to %s", (status, expected) => {
+    expect(listPathOfStatus(status)).toBe(expected);
+  });
+});
+
+describe("isListViewPath", () => {
+  test.each([
+    "/",
+    "/attention",
+    "/auto",
+    "/held",
+    "/done",
+    "/attention/",
+    "/done/",
+  ])("matches the list at %s", (pathname) => {
+    expect(isListViewPath(pathname, "")).toBe(true);
+  });
+
+  test.each([
+    "/settings",
+    "/products/p1",
+    "/products/p1/attention",
+    "/items/a",
+    "/attention/extra",
+  ])("does not match the list at %s", (pathname) => {
+    expect(isListViewPath(pathname, "")).toBe(false);
+  });
+
+  test.each([
+    "/products/p1",
+    "/products/p1/",
+    "/products/p1/attention",
+    "/products/p1/auto",
+    "/products/p1/held",
+    "/products/p1/done",
+  ])("matches the product list at %s", (pathname) => {
+    expect(isListViewPath(pathname, "/products/p1")).toBe(true);
+  });
+
+  test.each(["/products/p1/settings", "/products/p2/attention", "/attention"])(
+    "does not match the product list at %s",
+    (pathname) => {
+      expect(isListViewPath(pathname, "/products/p1")).toBe(false);
+    },
+  );
+});
+
+describe("parseListPath", () => {
+  test.each([
+    ["/attention", undefined, "attention"],
+    ["/done/", undefined, "done"],
+    ["/products/p1/held", "p1", "held"],
+    ["/products/p1/auto/", "p1", "auto"],
+  ] as const)("reads the list and tab of %s", (pathname, productId, tab) => {
+    expect(parseListPath(pathname)).toEqual({ productId, tab });
+  });
+
+  test.each([
+    "/",
+    "/products/p1",
+    "/products/p1/settings",
+    "/settings",
+    "/items/a",
+  ])("reads nothing from %s", (pathname) => {
+    expect(parseListPath(pathname)).toBeUndefined();
+  });
+});
+
+describe("isListPath", () => {
+  test.each([
+    "/",
+    "/auto",
+    "/done/",
+    "/products/p1",
+    "/products/p1/",
+    "/products/p1/held",
+    "/products/p1/done",
+  ])("matches %s", (pathname) => {
+    expect(isListPath(pathname)).toBe(true);
+  });
+
+  test.each([
+    "/settings",
+    "/items/a",
+    "/products",
+    "/products/p1/settings",
+    "/products/p1/other",
+  ])("does not match %s", (pathname) => {
+    expect(isListPath(pathname)).toBe(false);
+  });
+});

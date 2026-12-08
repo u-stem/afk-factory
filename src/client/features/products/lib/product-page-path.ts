@@ -1,17 +1,14 @@
 import { productSettingsTitle } from "@/client/features/products/lib/product-settings-title";
 import { isOnScreen, movedToAnotherScreen } from "@/client/lib/arrival-focus";
+import { isListViewPath } from "@/client/lib/list-tabs";
 
-// プロダクトのページの、未完了と完了の表示のパスの末尾。設定の画面は、別の画面なので含めない。
-const VIEW_SUFFIXES = ["", "/done"] as const;
-
+// プロダクトのページの、4つのタブ(とタブを決める前の根)のパス。設定の画面は、別の画面なので含めない。
 function isProductViewPath(pathname: string, productId: string): boolean {
-  return VIEW_SUFFIXES.some((suffix) =>
-    isOnScreen(pathname, `/products/${productId}${suffix}`),
-  );
+  return isListViewPath(pathname, `/products/${productId}`);
 }
 
 /**
- * パスが、そのプロダクトのページ(未完了と完了の表示)か、その設定の画面かを決める。末尾の `/` は除いて比べる。
+ * パスが、そのプロダクトのページ(4つのタブ)か、その設定の画面かを決める。末尾の `/` は除いて比べる。
  *
  * @param pathname 比べるパス。
  * @param productId プロダクトの ID。
@@ -27,9 +24,9 @@ export function isProductPagePath(
 }
 
 /**
- * そのプロダクトのページの中で、未完了と完了の表示の間を移るかを決める。末尾の `/` は除いて比べる。
+ * そのプロダクトのページの中で、タブの間を移るかを決める。末尾の `/` は除いて比べる。
  *
- * 2つの表示は同じ画面で、部品が外れないので、画面が持つダイアログを移り始めに閉じるかを、これで決める。
+ * 4つのタブは同じ画面で、部品が外れないので、画面が持つダイアログを移り始めに閉じるかを、これで決める。
  * 設定の画面との間は、別の画面へ移るので含めない。
  *
  * @param from 移る前のパス。最初の読み込みでは undefined。
@@ -54,7 +51,7 @@ export function movesBetweenProductViews(
  *
  * @param href 覚えた画面の行き先。パスに、クエリとハッシュが続いてよい。
  * @param products 生きているプロダクトの、ID と今の名前。
- * @returns プロダクトのページ(未完了と完了の表示)なら名前、設定の画面なら「<名前>の設定」。
+ * @returns プロダクトのページ(4つのタブ)なら名前、設定の画面なら「<名前>の設定」。
  *   ほかの画面と、一覧にないプロダクトの画面なら undefined。
  */
 export function productScreenTitle(

@@ -13,7 +13,13 @@ import {
   SlidersHorizontalIcon,
 } from "lucide-react";
 import { AnimatePresence, m, useIsPresent, type Variants } from "motion/react";
-import { type ReactNode, type RefObject, useEffect, useRef } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+} from "react";
 
 import { LogoMark } from "@/client/components/logo-mark";
 import { ProductMark } from "@/client/components/product-mark";
@@ -41,6 +47,8 @@ import {
 } from "@/client/components/ui/sidebar";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { isPlainClick } from "@/client/lib/click";
+import { staysOnList } from "@/client/lib/list-tabs";
 import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 import {
   EASE_OUT,
@@ -76,6 +84,33 @@ const item: Variants = {
 
 // 押下の反応を付けるため、TanStack の Link を motion の要素で作る。
 const MotionLink = createLink(m.a);
+
+/**
+ * 一覧へ移るリンクの、押したときの扱い。すでにその一覧のどれかのタブにいるときは、動かさない。
+ *
+ * 4つのタブは同じ画面で、一覧への行き先は、タブを決める前の根である。
+ * 押して根へ移ると、開くタブが替わるか、同じタブへ置き換わって、履歴に同じ画面が重なるため。
+ * 開いている画面と、移る先として待っている画面の、どちらもその一覧のタブのときだけ動かさない(`staysOnList`)。
+ * 別の画面へ移るのを待っている間に押したときは、動かして、その移動を取り消す。
+ * 新しいタブで開くクリックなど、修飾キーつきは、ブラウザに任せる。
+ *
+ * @param base 一覧の根のパス。全体の一覧は空、プロダクトのページは `/products/<ID>`。
+ */
+function useStayOnList(base: string) {
+  // 読み込みの間は、開いている画面は解決済みの位置、移る先は今の位置になる。
+  const { resolved, target } = useRouterState({
+    select: (state) => ({
+      resolved: state.resolvedLocation?.pathname,
+      target: state.location.pathname,
+    }),
+    structuralSharing: true,
+  });
+  return (event: MouseEvent<HTMLAnchorElement>) => {
+    if (isPlainClick(event) && staysOnList(resolved, target, base)) {
+      event.preventDefault();
+    }
+  };
+}
 
 function Reveal({
   className,
@@ -114,6 +149,7 @@ function LogoTile({ invisible = false }: { invisible?: boolean }) {
  * そのときリンクのロゴは見えなくし、ロゴを1つだけにする。「開く」のアイコンに替えたときに、下のロゴが透けないようにするため。
  */
 function Brand() {
+  const stayOnList = useStayOnList("");
   const { state, isMobile } = useSidebar();
   const reduceMotion = usePrefersReducedMotion();
   const collapsed = state === "collapsed" && !isMobile;
@@ -158,7 +194,12 @@ function Brand() {
           asChild
           className="p-0 pr-10 hover:bg-transparent active:bg-transparent"
         >
-          <MotionLink to="/" inert={collapsed} {...tapMotion(reduceMotion)}>
+          <MotionLink
+            to="/"
+            inert={collapsed}
+            onClick={stayOnList}
+            {...tapMotion(reduceMotion)}
+          >
             <LogoTile invisible={collapsed} />
             <SidebarLabel>
               <span className="font-semibold tracking-tight">AFK Factory</span>
@@ -241,11 +282,13 @@ function SidebarNavLink({
   icon: Icon,
   label,
   isActive,
+  onClick,
 }: {
   to: "/" | "/settings";
   icon: LucideIcon;
   label: string;
   isActive: boolean;
+  onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const reduceMotion = usePrefersReducedMotion();
 
@@ -261,6 +304,7 @@ function SidebarNavLink({
             <MotionLink
               to={to}
               aria-current={isActive ? "page" : undefined}
+              onClick={onClick}
               {...tapMotion(reduceMotion)}
             >
               <SelectionBackdrop active={isActive} />
@@ -275,12 +319,13 @@ function SidebarNavLink({
 }
 
 function WorkItemsLink() {
-  // 完了の表示と、詳細のどちらのタブからも、一覧に属する画面として選ばれた状態にする。
+  // 一覧の4つのタブと、詳細のどちらのタブからも、一覧に属する画面として選ばれた状態にする。
   // `matchRoute` と同じく、読み込みの間は解決済みの位置を読む。移る先の読み込みを待つ間は、前の画面が出ているため。
   const pathname = useRouterState({
     select: (state) => (state.resolvedLocation ?? state.location).pathname,
   });
   const isActive = isWorkItemsPath(pathname);
+  const stayOnList = useStayOnList("");
 
   return (
     <SidebarNavLink
@@ -288,6 +333,7 @@ function WorkItemsLink() {
       icon={ListTodoIcon}
       label="作業項目"
       isActive={isActive}
+      onClick={stayOnList}
     />
   );
 }
@@ -319,6 +365,8 @@ function ProductLink({ product }: { product: SidebarProduct }) {
     }),
   );
   const reduceMotion = usePrefersReducedMotion();
+  // そのプロダクトの一覧のどのタブにいても、押して動かさない。設定の画面からは、プロダクトのページへ移る。
+  const stayOnList = useStayOnList(`/products/${product.id}`);
 
   return (
     // 畳んだときは、印がアイコンになり、名前はツールチップで伝える。
@@ -334,6 +382,7 @@ function ProductLink({ product }: { product: SidebarProduct }) {
           params={{ id: product.id }}
           data-product-link={product.id}
           aria-current={isActive ? "page" : undefined}
+          onClick={stayOnList}
           {...tapMotion(reduceMotion)}
         >
           <SelectionBackdrop active={isActive} />

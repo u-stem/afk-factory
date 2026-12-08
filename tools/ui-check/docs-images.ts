@@ -54,15 +54,48 @@ const SIDEBAR_SELECTOR = '[data-slot="sidebar-container"]';
 
 /** 画面の文書に残す画像の一式。ファイル名の順ではなく、文書に出る順に並べる。 */
 export const DOC_IMAGES: readonly DocImage[] = [
-  { name: "list", path: "/", theme: "light", accent: "blue", width: 1280 },
+  {
+    name: "list",
+    path: "/attention",
+    theme: "light",
+    accent: "blue",
+    width: 1280,
+  },
+  {
+    name: "list-auto",
+    path: "/auto",
+    theme: "light",
+    accent: "blue",
+    width: 1280,
+  },
+  {
+    name: "list-held",
+    path: "/held",
+    theme: "light",
+    accent: "blue",
+    width: 1280,
+  },
+  {
+    name: "list-done",
+    path: "/done",
+    theme: "light",
+    accent: "blue",
+    width: 1280,
+  },
   {
     name: "list-mobile",
-    path: "/",
+    path: "/auto",
     theme: "light",
     accent: "blue",
     width: 390,
   },
-  { name: "list-dark", path: "/", theme: "dark", accent: "blue", width: 1280 },
+  {
+    name: "list-dark",
+    path: "/attention",
+    theme: "dark",
+    accent: "blue",
+    width: 1280,
+  },
   {
     name: "detail",
     path: REVIEW_ITEM_PATH,

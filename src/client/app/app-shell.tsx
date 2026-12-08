@@ -34,8 +34,8 @@ import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
 import { useFocusOnNavigation } from "@/client/hooks/use-focus-on-navigation";
 import { useLivePolling } from "@/client/hooks/use-live-polling";
 import { useNotifications } from "@/client/hooks/use-notifications";
-import { isOnScreen } from "@/client/lib/arrival-focus";
 import { isPlainClick } from "@/client/lib/click";
+import { isListViewPath } from "@/client/lib/list-tabs";
 import {
   focusMainHeadingIfLost,
   MAIN_CONTENT_ID,
@@ -96,8 +96,11 @@ export function AppShell() {
     productPage === false ? undefined : productPage.id,
     loadedItems(products),
   );
-  // プロダクトのページの、未完了の表示を開いているか。
-  const onProductItems = matchRoute({ to: "/products/$id" }) !== false;
+  // プロダクトのページの、どれかのタブを開いているか。
+  const onProductItems =
+    pageProductId !== undefined &&
+    pathname !== undefined &&
+    isListViewPath(pathname, `/products/${pageProductId}`);
 
   // 画面の移動が始まったら、ダイアログを閉じる。戻るボタンやパレットの移動で、後ろの画面だけが変わらないようにするため。
   // `router.invalidate()` も同じイベントを出すが、パスは変わらない。保存後の再読み込みで閉じないよう、パスが変わるときだけ閉じる。
@@ -112,8 +115,10 @@ export function AppShell() {
     [router, setAddDialogOpen, setAddProductOpen],
   );
 
-  // 一覧に移ってから開く。追加した行が、後ろの一覧に入るのを見えるようにするため。
-  // プロダクトのページと設定の画面では、そのプロダクトのページの未完了の表示で開く。そのプロダクトの場所から離れないため。
+  // 一覧のどのタブにいても、タブを替えずに、そのまま開く。操作でタブを替えない決まりに合わせるため。
+  // 追加した項目は待機中なので、自動のタブにいなければ、行は見えず、自動のタブの数が増えて伝わる。
+  // 一覧の外からは、追加した行が並ぶ自動のタブへ移ってから開く。閉じた後に、行が入ったことが後ろに見えるため。
+  // プロダクトのページと設定の画面では、そのプロダクトのページの自動のタブで開く。そのプロダクトの場所から離れないため。
   // 開いているほかのダイアログは、開くときに場を譲る(use-shared-dialog.ts のダイアログの組)。
   const addWorkItem = () => {
     const open = () => setAddDialogOpen(true);
@@ -123,16 +128,16 @@ export function AppShell() {
         return;
       }
       void navigate({
-        to: "/products/$id",
+        to: "/products/$id/auto",
         params: { id: pageProductId },
       }).then(open);
       return;
     }
-    if (pathname !== undefined && isOnScreen(pathname, "/")) {
+    if (pathname !== undefined && isListViewPath(pathname, "")) {
       open();
       return;
     }
-    void navigate({ to: "/" }).then(open);
+    void navigate({ to: "/auto" }).then(open);
   };
 
   // プロダクトは、どの画面でもその場で開く。作ったら、そのプロダクトの画面へ移るので、先に移る必要がない。

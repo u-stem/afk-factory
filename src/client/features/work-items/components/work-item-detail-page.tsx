@@ -88,6 +88,7 @@ import {
   configIssueText,
   omittedConfigIssuesText,
 } from "@/client/lib/config-issue-text";
+import { listPathOfStatus, tabOfStatus } from "@/client/lib/list-tabs";
 import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 import {
   HEIGHT_REVEAL,
@@ -104,12 +105,6 @@ import {
 } from "@/shared/run-labels";
 import { sourceLabel } from "@/shared/source-label";
 import { ATTRIBUTE_LABELS, UNDECIDED_TEXT } from "@/shared/work-item-labels";
-import { isFinished } from "@/shared/work-item-sections";
-
-// 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。
-// 終わった項目は、未完了の表示には並ばないので、完了の表示へ移る。
-const WORK_ITEMS: ScreenLink = { title: "作業項目", href: "/" };
-const DONE_WORK_ITEMS: ScreenLink = { title: "作業項目", href: "/done" };
 
 // 属性の1行(`dt` と `dd` の組)を囲む `div` の形。列は `dl` の列をそのまま使う(subgrid)。ラベルの列の幅が、どの行でもそろうため。
 const PROPERTY_ROW = "col-span-2 grid grid-cols-subgrid items-start";
@@ -611,15 +606,19 @@ function WorkItemDetailView({
     setToggledAttempts((current) => new Map(current).set(runId, open));
   }, []);
   const reduceMotion = usePrefersReducedMotion();
-  const finished = isFinished(item.status);
-  const parent = finished ? DONE_WORK_ITEMS : WORK_ITEMS;
+  // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。項目の状態が並ぶタブにする。
+  const { status } = item;
+  const parent = useMemo<ScreenLink>(
+    () => ({ title: "作業項目", href: listPathOfStatus(status) }),
+    [status],
+  );
   // 消した後は、「戻る」と同じ一覧へ移る。
   const back = useBackTarget(parent);
   const deleteItem = useDeleteWorkItem({
     id: item.id,
     title: item.title,
     productId: item.productId,
-    finished,
+    tab: tabOfStatus(status),
     backHref: back.href,
   });
   const hold = useItemAction(item, "hold");

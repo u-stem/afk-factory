@@ -1,0 +1,249 @@
+import { isOnScreen } from "@/client/lib/arrival-focus";
+import type { WorkItemStatus } from "@/shared/api-types";
+import { SECTION_ORDER, type SectionId } from "@/shared/work-item-sections";
+
+/**
+ * 作業項目の一覧のタブ。次に動くのが誰かで分ける。
+ *
+ * - `attention`: 次に動くのは人(失敗、確認待ち、一時停止)
+ * - `auto`: 次に動くのはファクトリー(進行中、待機中)
+ * - `held`: 人が戻すまで、誰も動かない(保留)
+ * - `done`: 終わった(完了、中止)
+ *
+ * 値は、そのままパスの末尾になる。
+ */
+export const LIST_TABS = ["attention", "auto", "held", "done"] as const;
+
+/** 作業項目の一覧のタブ。 */
+export type ListTab = (typeof LIST_TABS)[number];
+
+/** 状態ごとの区切りに分けて並べるタブ。終わった項目のタブ(`done`)は、区切らずに1本に並べる。 */
+export type SectionTab = Exclude<ListTab, "done">;
+
+/** タブの名前。 */
+export const LIST_TAB_LABELS = {
+  attention: "要対応",
+  auto: "自動",
+  held: "保留",
+  done: "終了",
+} as const satisfies Record<ListTab, string>;
+
+// 状態から、その項目が並ぶタブへの対応。タブと状態の対応は、ここだけが持つ。
+const TAB_OF_STATUS = {
+  failed: "attention",
+  in_review: "attention",
+  paused: "attention",
+  running: "auto",
+  todo: "auto",
+  on_hold: "held",
+  done: "done",
+  canceled: "done",
+} as const satisfies Record<WorkItemStatus, ListTab>;
+
+/**
+ * 項目の状態から、その項目が並ぶタブを決める。
+ *
+ * @param status 項目の状態。
+ */
+export function tabOfStatus(status: WorkItemStatus): ListTab {
+  return TAB_OF_STATUS[status];
+}
+
+/**
+ * タブに並べる区切りを、上から並べた順で返す。
+ *
+ * 順は `SECTION_ORDER` のまま、そのタブの区切りだけを取り出す。終わった項目のタブは区切らないので、空になる。
+ *
+ * @param tab タブ。
+ */
+export function sectionsOfTab(tab: ListTab): readonly SectionId[] {
+  return SECTION_ORDER.filter((id) => TAB_OF_STATUS[id] === tab);
+}
+
+/** 区切るタブごとの、項目の数。 */
+export type TabCounts = Readonly<Record<SectionTab, number>>;
+
+/**
+ * 区切るタブごとに、項目の数を数える。終わった項目は数えない。
+ *
+ * @param items 一覧の項目。
+ * @param productId 数えるプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。
+ */
+export function tabCounts(
+  items: readonly {
+    readonly status: WorkItemStatus;
+    readonly productId: string | null;
+  }[],
+  productId: string | undefined,
+): TabCounts {
+  const counts = { attention: 0, auto: 0, held: 0 };
+  for (const item of items) {
+    if (productId !== undefined && item.productId !== productId) continue;
+    const tab = tabOfStatus(item.status);
+    if (tab !== "done") counts[tab] += 1;
+  }
+  return counts;
+}
+
+/**
+ * `/` と `/products/:id` を開いたときに、開くタブを決める。
+ *
+ * 人の出番があれば要対応を、なければ自動を開く。出番がないときは、ファクトリーの進み具合を見せるため。
+ *
+ * @param counts 区切るタブごとの、項目の数。
+ */
+export function defaultTab(counts: TabCounts): "attention" | "auto" {
+  return counts.attention > 0 ? "attention" : "auto";
+}
+
+/**
+ * 状態の見出しを出すかを決める。タブに、項目のある状態が2つ以上あるときだけ出す。
+ *
+ * 1つしかないときは、タブの名前が状態を言うので、見出しは足さない。
+ *
+ * @param sectionCount タブにある、項目のある状態の数。
+ */
+export function showsSectionHeadings(sectionCount: number): boolean {
+  return sectionCount >= 2;
+}
+
+/**
+ * タブの名前の後ろに添える数を決める。
+ *
+ * 添えるのは、区切るタブで、0 件のときも添える。数が 0 と 1 の間で変わるたびに、右のタブが動かないようにするため。
+ * 終わったタブには添えない。
+ *
+ * @param tab タブ。
+ * @param counts 区切るタブごとの、項目の数。
+ * @returns 添える数。添えないときは undefined。
+ */
+export function tabCountOf(
+  tab: ListTab,
+  counts: TabCounts,
+): number | undefined {
+  return tab === "done" ? undefined : counts[tab];
+}
+
+/**
+ * 親(一覧の枠)の読み込みの結果から、タブを決める前の根で、移るタブを決める。
+ *
+ * 読み込みに成功したときだけ決める。失敗したときに移ると、枠のエラーの表示を、自動のタブが隠してしまい、読み直しても移った先に残るため。
+ *
+ * @param parent 親の読み込み。`status` は、ルーターが付ける状態。成功したときだけ `loaderData` を持つ。
+ * @param productId 数えるプロダクトの ID。全体の一覧なら undefined。
+ * @returns 移るタブ。移らないとき(読み込みが成功していないとき)は undefined。
+ */
+export function bareRedirectTab(
+  parent: {
+    readonly status: string;
+    readonly loaderData?:
+      | {
+          readonly items: readonly {
+            readonly status: WorkItemStatus;
+            readonly productId: string | null;
+          }[];
+        }
+      | undefined;
+  },
+  productId: string | undefined,
+): "attention" | "auto" | undefined {
+  if (parent.status !== "success" || parent.loaderData === undefined) {
+    return undefined;
+  }
+  return defaultTab(tabCounts(parent.loaderData.items, productId));
+}
+
+/**
+ * 一覧へ移るリンクを押したとき、動かさないかを決める。
+ *
+ * 動かさないのは、開いている画面(解決済み)も、移る先として待っている画面も、そのリンクの一覧のタブのときだけ。
+ * 別の画面へ移るのを待っているときは、動かすと、その移動が済んでしまうため。
+ *
+ * @param resolvedPath 開いている画面のパス。読み込みが済んでいなければ undefined。
+ * @param targetPath 今の移る先のパス。移っていなければ、開いている画面と同じ。
+ * @param base 一覧の根のパス。全体の一覧は空、プロダクトのページは `/products/<ID>`。
+ */
+export function staysOnList(
+  resolvedPath: string | undefined,
+  targetPath: string,
+  base: string,
+): boolean {
+  return (
+    resolvedPath !== undefined &&
+    isListViewPath(resolvedPath, base) &&
+    isListViewPath(targetPath, base)
+  );
+}
+
+/**
+ * タブのパスを作る。
+ *
+ * @param tab タブ。
+ * @param base 一覧の根のパス。全体の一覧は空、プロダクトのページは `/products/<ID>`。
+ */
+export function tabPath(tab: ListTab, base = ""): string {
+  return `${base}/${tab}`;
+}
+
+/**
+ * 状態の項目が並ぶタブのパスを作る。詳細の「戻る」の、上の階層に使う。
+ *
+ * @param status 項目の状態。
+ * @param base 一覧の根のパス。全体の一覧は空、プロダクトのページは `/products/<ID>`。
+ */
+export function listPathOfStatus(status: WorkItemStatus, base = ""): string {
+  return tabPath(tabOfStatus(status), base);
+}
+
+/**
+ * パスが、一覧のどれかのタブ(か、タブを決める前の根)かを決める。末尾の `/` は除いて比べる。
+ *
+ * 4つのタブは同じ画面なので、どのタブでも true になる。
+ *
+ * @param pathname 比べるパス。
+ * @param base 一覧の根のパス。全体の一覧は空、プロダクトのページは `/products/<ID>`。
+ */
+export function isListViewPath(pathname: string, base: string): boolean {
+  return (
+    isOnScreen(pathname, base === "" ? "/" : base) ||
+    LIST_TABS.some((tab) => isOnScreen(pathname, tabPath(tab, base)))
+  );
+}
+
+// 全体の一覧と、どれかのプロダクトのページの、根とタブのパス。
+const LIST_PATH = new RegExp(
+  `^(?:/products/[^/]+)?(?:/(?:${LIST_TABS.join("|")}))?/?$`,
+);
+
+const TAB_PATH = new RegExp(
+  `^(?:/products/([^/]+))?/(${LIST_TABS.join("|")})/?$`,
+);
+
+/**
+ * 開いているパスから、どの一覧のどのタブかを読む。
+ *
+ * タブを決める前の根(`/` と `/products/<ID>`)は、開いたままにならない(タブへ置き換える)ので、読まない。
+ *
+ * @param pathname 開いているパス。問い合わせとハッシュは含めない。末尾の `/` は問わない。
+ * @returns プロダクトの ID(全体の一覧なら undefined)とタブ。タブのパスでなければ undefined。
+ */
+export function parseListPath(
+  pathname: string,
+):
+  | { readonly productId: string | undefined; readonly tab: ListTab }
+  | undefined {
+  const match = TAB_PATH.exec(pathname);
+  const tab = LIST_TABS.find((candidate) => candidate === match?.[2]);
+  return match === null || tab === undefined
+    ? undefined
+    : { productId: match[1], tab };
+}
+
+/**
+ * パスが、全体かどれかのプロダクトの、一覧のパス(根とタブ)かを決める。末尾の `/` は問わない。
+ *
+ * @param pathname 比べるパス。問い合わせとハッシュは含めない。
+ */
+export function isListPath(pathname: string): boolean {
+  return LIST_PATH.test(pathname);
+}

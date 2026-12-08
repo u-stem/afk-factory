@@ -2,7 +2,7 @@ import type { WorkItemRunSummary } from "@/client/features/work-items/api/work-i
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 import type { SectionId } from "@/shared/work-item-sections";
 
-/** 未完了の一覧の区切りの見出し。状態の表示名(`shared/work-item-labels`)と同じ言葉である。 */
+/** 要対応、自動、保留のタブの、区切りの見出し。状態の表示名(`shared/work-item-labels`)と同じ言葉である。 */
 export const SECTION_LABELS = {
   failed: STATUS_LABELS.failed,
   in_review: STATUS_LABELS.in_review,
