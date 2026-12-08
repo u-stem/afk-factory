@@ -137,6 +137,18 @@ describe("approvalFailureErrors", () => {
     });
   });
 
+  test("puts the CLAUDE.md error near the save button with its own text", () => {
+    expect(
+      approvalFailureErrors(
+        invalid({ field: "claudeMd", code: "not_in_draft" }),
+        VALUES,
+      ),
+    ).toEqual({
+      fields: {},
+      form: "この案には、足せる CLAUDE.md がありません。",
+    });
+  });
+
   test.each([
     ["network", "サーバーに接続できませんでした。もう一度お試しください。"],
     ["server", "サーバーでエラーが起きました。もう一度お試しください。"],

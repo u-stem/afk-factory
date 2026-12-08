@@ -86,6 +86,7 @@ const VERIFIED_RECORD: VerificationRecord = {
     { phase: "checks", name: "test", run: "bun test", ok: true },
     { phase: "checks", name: "lint", run: "bunx oxlint", ok: true },
   ],
+  claudeMd: { kind: "none" },
 };
 
 // 前に作ったコミットで、PR を作り直す確かめ。承認は、確かめの結果を残す。
@@ -741,6 +742,7 @@ describe("createVerifyPreparation", () => {
         commands: [
           { phase: "setup", name: null, run: "bun install", ok: false },
         ],
+        claudeMd: { kind: "none" },
       },
       updatedAt: NOW,
     });
@@ -768,6 +770,7 @@ describe("createVerifyPreparation", () => {
           { phase: "setup", name: null, run: "bun install", ok: true },
           { phase: "checks", name: "test", run: "bun test", ok: false },
         ],
+        claudeMd: { kind: "none" },
       },
       updatedAt: NOW,
     });

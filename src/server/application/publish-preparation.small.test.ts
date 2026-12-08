@@ -53,6 +53,7 @@ const APPROVAL: ApprovedConfig = {
 
 const VERIFICATION: VerificationRecord = {
   commands: [{ phase: "checks", name: "test", run: "bun test", ok: true }],
+  claudeMd: { kind: "none" },
 };
 
 const PREPARATION: Preparation = {

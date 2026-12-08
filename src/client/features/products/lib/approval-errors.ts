@@ -96,6 +96,7 @@ const FIELD_ERROR_TEXTS: {
   invalid_path: () => "改行などの制御文字は使えません。",
   invalid_name: () => "英数字と、. _ - の記号だけで書いてください。",
   duplicate_name: () => "ほかの検証と同じ名前です。",
+  not_in_draft: () => "この案には、足せる CLAUDE.md がありません。",
   invalid_type: () => "入力の形式が正しくありません。",
 };
 
@@ -143,7 +144,7 @@ function locate(
 /**
  * 承認に失敗したときに、ダイアログに出すエラーを作る。
  *
- * 欄の誤り(400)は、送った入力の行に結び、欄の下に出す。欄に結べない誤り(本文の形など)は、保存の操作の近くに出す。
+ * 欄の誤り(400)は、送った入力の行に結び、欄の下に出す。欄に結べない誤り(本文の形、`CLAUDE.md` を足すかなど)は、保存の操作の近くに出す。
  * ほかの失敗(通信とサーバーの失敗など)も、保存の操作の近くに出す。
  *
  * @param failure 承認の失敗。
@@ -159,6 +160,8 @@ export function approvalFailureErrors(
   }
   const located = failure.errors.map((error) => {
     const [root, ...path] = error.field.split(".");
+    // `CLAUDE.md` を足すかの誤りは、設定の欄に結べない。誤りの文を、保存の操作の近くに出す。
+    if (root === "claudeMd") return { field: "", message: describe(error) };
     const field = root === "config" ? locate(path, submitted) : undefined;
     return field === undefined
       ? // 結べない誤りは、空の欄の名前にして、フォーム全体のエラーにする。

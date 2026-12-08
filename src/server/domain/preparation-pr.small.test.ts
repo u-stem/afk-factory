@@ -45,6 +45,7 @@ const PASSED: VerificationRecord = {
     { phase: "setup", name: null, run: "bun install", ok: true },
     { phase: "checks", name: "test", run: "bun test", ok: true },
   ],
+  claudeMd: { kind: "none" },
 };
 
 function body(
@@ -129,6 +130,7 @@ describe("preparationPrBody", () => {
         { phase: "setup", name: null, run: "bun ci", ok: true },
         { phase: "checks", name: "test", run: "bun test --bail", ok: true },
       ],
+      claudeMd: { kind: "none" },
     };
     expect(body({ approval, verification }).split("\n")).toContain(line);
   });
@@ -139,6 +141,7 @@ describe("preparationPrBody", () => {
         { phase: "setup", name: null, run: "bun install", ok: true },
         { phase: "checks", name: "test", run: "bun test", ok: false },
       ],
+      claudeMd: { kind: "none" },
     };
     expect(body({ verification }).split("\n")).toContain(
       "- `test`: `bun test`: 落ちた",
@@ -146,16 +149,21 @@ describe("preparationPrBody", () => {
   });
 
   test("shows a command without a recorded result as not run", () => {
-    expect(body({ verification: { commands: [] } }).split("\n")).toContain(
-      "- `bun install`: 流していない",
-    );
+    expect(
+      body({
+        verification: { commands: [], claudeMd: { kind: "none" } },
+      }).split("\n"),
+    ).toContain("- `bun install`: 流していない");
   });
 
   test("shows an empty setup as none", () => {
     expect(
       body({
         approval: { ...APPROVAL, setup: [] },
-        verification: { commands: PASSED.commands.slice(1) },
+        verification: {
+          commands: PASSED.commands.slice(1),
+          claudeMd: { kind: "none" },
+        },
       }),
     ).toContain("#### 準備のコマンド（`setup`）\n\n- なし\n\n");
   });
@@ -255,6 +263,7 @@ describe("preparationPrBody", () => {
         { phase: "setup", name: null, run: "echo `id`", ok: true },
         ...PASSED.commands.slice(1),
       ],
+      claudeMd: { kind: "none" },
     };
     expect(body({ approval, verification }).split("\n")).toContain(
       "- `` echo `id` ``（直したもの）: 通った",
@@ -281,6 +290,7 @@ describe("preparationPrBody", () => {
         { phase: "setup", name: null, run: "ping @user", ok: true },
         { phase: "checks", name: "test", run: "bun test #56", ok: true },
       ],
+      claudeMd: { kind: "none" },
     };
     expect(outsideCode(body({ draft, approval, verification }))).not.toMatch(
       /@|#\d/,
@@ -298,6 +308,7 @@ describe("preparationPrBody", () => {
         { phase: "setup", name: null, run: "echo <!-- <details>", ok: true },
         ...PASSED.commands.slice(1),
       ],
+      claudeMd: { kind: "none" },
     };
     expect(outsideCode(body({ draft, approval, verification }))).not.toContain(
       "<",

@@ -46,7 +46,12 @@ export function preparationPrBody(input: {
   readonly approval: ApprovedConfig;
   readonly verification: VerificationRecord;
 }): string {
-  const shown = shownDraft(input.draft, input.approval);
+  // 本文は `CLAUDE.md` の中身を載せない。足したか(`added`)だけを、見せる案に合わせる。
+  const shown = shownDraft(
+    input.draft,
+    input.approval,
+    input.verification.claudeMd.kind === "added",
+  );
   const results = (phase: "setup" | "checks") =>
     input.verification.commands.filter((command) => command.phase === phase);
   const setupResults = results("setup");

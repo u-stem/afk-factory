@@ -83,8 +83,18 @@ export function usePreparation(
   }, [run, productId, id]);
 
   const approve = useCallback(
-    async (shown: ShownPreparation, config: ApprovalConfig) => {
-      const result = await approvePreparation(productId, id, shown, config);
+    async (
+      shown: ShownPreparation,
+      config: ApprovalConfig,
+      claudeMd: boolean,
+    ) => {
+      const result = await approvePreparation(
+        productId,
+        id,
+        shown,
+        config,
+        claudeMd,
+      );
       if (
         result.ok ||
         result.reason === "stale" ||

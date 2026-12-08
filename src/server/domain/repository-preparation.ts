@@ -78,6 +78,8 @@ export type Preparation = RepositoryOwner & {
   readonly failureDetail: string | null;
   /** 人が承認した設定。承認するまでは null。 */
   readonly approval: ApprovedConfig | null;
+  /** 人が、案の `CLAUDE.md` を足すと承認したか。承認するまでは false。 */
+  readonly approvalClaudeMd: boolean;
   /** 確かめが読んだコミット。確かめるまでは null。 */
   readonly verifiedSha: string | null;
   /** PR にするために作ったコミット。作るまでは null。 */
@@ -143,6 +145,7 @@ export function newAttempt(input: {
     failureKind: null,
     failureDetail: null,
     approval: null,
+    approvalClaudeMd: false,
     verifiedSha: null,
     commitSha: null,
     verification: null,
@@ -372,18 +375,24 @@ export type ShownDraft = Omit<ConfigDraft, "setup" | "checks" | "claudeMd"> & {
  *
  * 承認があれば、`setup`、`checks`、`prTemplate`、`protectedPaths` は承認の中身から作る。
  * 案に同じコマンド(`setup` は同じ `run`、`checks` は同じ `name` と `run`)があれば、案の理由と出どころを付ける。なければ直したものとする。
- * 案に `CLAUDE.md` があれば、組み立てた文と、足すか(`included`)を付ける。
+ * 案に `CLAUDE.md` があれば、組み立てた文と、足すか(`included`)を付ける。承認がなければ足すもの、あれば承認の値とする。
  *
  * @param draft エージェントの案。
  * @param approval 人が承認した中身。承認していなければ null で、案のまま見せる。
+ * @param approvedClaudeMd 承認で、案の `CLAUDE.md` を足すとしたか。承認がなければ見ない。
  */
 export function shownDraft(
   draft: ConfigDraft,
   approval: ApprovedConfig | null,
+  approvedClaudeMd: boolean,
 ): ShownDraft {
-  // 承認は `CLAUDE.md` を足すかどうかを持たないので、案の `CLAUDE.md` は足すもの(`included`)として見せる。
   const claudeMd =
-    draft.claudeMd === null ? null : { text: draft.claudeMd, included: true };
+    draft.claudeMd === null
+      ? null
+      : {
+          text: draft.claudeMd,
+          included: approval === null || approvedClaudeMd,
+        };
   if (approval === null) {
     return {
       ...draft,
@@ -547,7 +556,11 @@ export function preparationView(
             kind: "awaiting_approval",
             id: latest.id,
             version: latest.version,
-            draft: shownDraft(latest.draft, latest.approval),
+            draft: shownDraft(
+              latest.draft,
+              latest.approval,
+              latest.approvalClaudeMd,
+            ),
             approval: latest.approval,
             notice: latest.notice,
           };

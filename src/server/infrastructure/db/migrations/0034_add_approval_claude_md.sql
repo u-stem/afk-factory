@@ -1,0 +1,1 @@
+ALTER TABLE `repository_preparations` ADD `approval_claude_md` integer DEFAULT false NOT NULL;

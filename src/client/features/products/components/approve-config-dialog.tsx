@@ -108,6 +108,7 @@ export function ApproveConfigDialog({
   approve: (
     shown: ShownPreparation,
     config: ApprovalConfig,
+    claudeMd: boolean,
   ) => Promise<{ readonly ok: true } | ApprovalFailure>;
 }) {
   const { open, setOpen, discardFocusReturn } = dialog;

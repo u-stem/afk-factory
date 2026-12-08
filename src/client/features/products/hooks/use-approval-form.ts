@@ -42,6 +42,8 @@ import { type FormErrors, NO_ERRORS } from "@/client/lib/form-errors";
 export type ApprovalSnapshot = {
   readonly shown: ShownPreparation;
   readonly initial: ApprovalConfig;
+  /** 案の `CLAUDE.md` を足すか。開いたときの、見せた案の値。 */
+  readonly claudeMd: boolean;
 };
 
 // 行を足したときに、フォーカスを移す欄。行の先頭の欄にする。
@@ -99,6 +101,7 @@ export function useApprovalForm({
   approve: (
     shown: ShownPreparation,
     config: ApprovalConfig,
+    claudeMd: boolean,
   ) => Promise<{ readonly ok: true } | ApprovalFailure>;
 }) {
   const [nextId] = useState(createRowIds);
@@ -190,7 +193,11 @@ export function useApprovalForm({
     // 保存中の状態を、閉じる動きの終わりか開き直しまで残すか。残した状態は useSaveState が下ろす。
     let holding = false;
     try {
-      const result = await approve(snapshot.shown, toApprovalConfig(submitted));
+      const result = await approve(
+        snapshot.shown,
+        toApprovalConfig(submitted),
+        snapshot.claudeMd,
+      );
       if (
         result.ok ||
         result.reason === "stale" ||

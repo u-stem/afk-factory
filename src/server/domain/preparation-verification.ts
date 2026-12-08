@@ -55,7 +55,21 @@ export type PreparationNotice =
     }
   | { readonly kind: "unexpected" };
 
-/** 確かめで流したコマンドと、その結果。 */
+/**
+ * `CLAUDE.md` をどうしたか。
+ *
+ * `added` はコミットに入れた、`exists` は確かめたコミットに `path` が既にあったので入れなかった、
+ * `ignored` はリポジトリが `CLAUDE.md` を無視しているので入れなかった、`dropped` は `CLAUDE.md` があると検証が落ちたので入れなかった、
+ * `none` は承認になかった(古い行もこれとして読む)。
+ */
+export type ClaudeMdOutcome =
+  | { readonly kind: "added" }
+  | { readonly kind: "exists"; readonly path: string }
+  | { readonly kind: "ignored" }
+  | { readonly kind: "dropped" }
+  | { readonly kind: "none" };
+
+/** 確かめで流したコマンドと、その結果と、`CLAUDE.md` をどうしたか。 */
 export type VerificationRecord = {
   readonly commands: readonly {
     readonly phase: VerificationPhase;
@@ -63,6 +77,7 @@ export type VerificationRecord = {
     readonly run: string;
     readonly ok: boolean;
   }[];
+  readonly claudeMd: ClaudeMdOutcome;
 };
 
 /**

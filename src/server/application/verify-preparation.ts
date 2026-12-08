@@ -414,7 +414,7 @@ async function runCommands(
           ...step,
           outputTail: outputTail(result.output),
         },
-        verification: { commands },
+        verification: { commands, claudeMd: { kind: "none" } },
       };
     }
     // 段の終わり(最後の `setup` と、最後の `checks`)で、作業ツリーに残った変更を確かめる。
@@ -430,12 +430,15 @@ async function runCommands(
             phase: step.phase,
             ...noticePaths(leftover),
           },
-          verification: { commands },
+          verification: { commands, claudeMd: { kind: "none" } },
         };
       }
     }
   }
-  return { kind: "passed", verification: { commands } };
+  return {
+    kind: "passed",
+    verification: { commands, claudeMd: { kind: "none" } },
+  };
 }
 
 // 作業ツリーの、設定のファイルのほかの変更。

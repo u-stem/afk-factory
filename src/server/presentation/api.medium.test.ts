@@ -1209,6 +1209,7 @@ describe("assembled preparation API", () => {
           prTemplate: null,
           protectedPaths: [],
         },
+        claudeMd: false,
       },
     );
 
