@@ -21,12 +21,22 @@ describe("reviewFlags", () => {
     [
       "root CLAUDE.md",
       "CLAUDE.md",
-      "エージェントへの指示（CLAUDE.md）を変えた",
+      "エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた",
     ],
     [
       "nested CLAUDE.md",
       "docs/CLAUDE.md",
-      "エージェントへの指示（CLAUDE.md）を変えた",
+      "エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた",
+    ],
+    [
+      "root AGENTS.md",
+      "AGENTS.md",
+      "エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた",
+    ],
+    [
+      "nested AGENTS.md",
+      "packages/web/AGENTS.md",
+      "エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた",
     ],
     [
       ".claude",
@@ -165,7 +175,7 @@ describe("reviewFlags", () => {
 
     expect(reviewFlags(changes, ["*.json"], [])).toEqual([
       {
-        reason: "エージェントへの指示（CLAUDE.md）を変えた",
+        reason: "エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた",
         paths: ["CLAUDE.md", "docs/CLAUDE.md"],
       },
       { reason: "MCP の設定（.mcp.json）を変えた", paths: [".mcp.json"] },
@@ -185,7 +195,7 @@ describe("reviewFlags", () => {
       ).map((flag) => flag.reason),
     ).toEqual([
       "CI のファイル（ワークフロー、action、シンボリックリンク）を変えた",
-      "エージェントへの指示（CLAUDE.md）を変えた",
+      "エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた",
     ]);
   });
 });

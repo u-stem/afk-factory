@@ -19,7 +19,7 @@ export const DRAFT_TASK = [
   "- ファクトリーは、作業ツリーがコミット済みできれいなことを確かめてから、`setup` と `checks` を流します。",
   "- そのため、HEAD との差分（`git diff`、`git diff --check HEAD` など）と `git status` は、いつも空になり、何も確かめません。",
   // いつも印を付ける変更の並びは、`src/server/domain/review-flags.ts` の `RULES` に揃える。変えるときは揃える。
-  "- ファクトリーは、次の変更に、いつも印を付けます: エージェントへの指示と設定（CLAUDE.md、`.claude/`、`.mcp.json`）、ファクトリーの設定、CI のファイル、テスト、lint、カバレッジ、型検査の設定、依存の宣言とロックファイル、デプロイの設定、DB の migration。",
+  "- ファクトリーは、次の変更に、いつも印を付けます: エージェントへの指示と設定（CLAUDE.md、AGENTS.md、`.claude/`、`.mcp.json`）、ファクトリーの設定、CI のファイル、テスト、lint、カバレッジ、型検査の設定、依存の宣言とロックファイル、デプロイの設定、DB の migration。",
   "",
   "決まり:",
   "- `setup` は、検証の前に一度流すコマンドです。依存は、ロックファイルを守る形で入れてください（例: `bun install --frozen-lockfile`、`npm ci`）。",

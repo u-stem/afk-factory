@@ -159,7 +159,7 @@ describe("preparationPrBody", () => {
 
     test("flags the added CLAUDE.md for the human to review", () => {
       expect(withOutcome({ kind: "added" }).split("\n")).toContain(
-        "- エージェントへの指示（CLAUDE.md）を変えた: `CLAUDE.md`",
+        "- エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた: `CLAUDE.md`",
       );
     });
 

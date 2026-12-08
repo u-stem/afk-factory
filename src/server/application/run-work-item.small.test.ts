@@ -2086,7 +2086,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "- エージェントへの指示（CLAUDE.md）を変えた: `CLAUDE.md`, `docs/@acme/CLAUDE.md`",
+        "- エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた: `CLAUDE.md`, `docs/@acme/CLAUDE.md`",
       );
     });
   });
