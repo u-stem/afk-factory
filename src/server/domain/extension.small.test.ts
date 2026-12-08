@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  collidingNames,
   type ExpectedInit,
+  foldName,
   type InitEvent,
   initMismatches,
   isValidPermissionRule,
@@ -170,6 +172,85 @@ describe("mergeExtensions", () => {
       });
     },
   );
+
+  test.each([
+    ["a different case", "Afk-Core"],
+    ["full-width letters", "ａｆｋ-ｃｏｒｅ"],
+    ["a different case and full-width letters", "ＡＦＫ-Ｃｏｒｅ"],
+  ])(
+    "reports a reserved name written with %s, under the reserved spelling",
+    (_case, name) => {
+      const result = mergeExtensions([
+        factoryStage({ reserved: ["afk-core"] }),
+        repositoryStage({ skills: [{ name, source: `skills/${name}` }] }),
+      ]);
+
+      expect(result).toEqual({
+        ok: false,
+        errors: [{ kind: "reserved_name", name: "afk-core" }],
+      });
+    },
+  );
+
+  test("reports a reserved name written in a decomposed form", () => {
+    const result = mergeExtensions([
+      factoryStage({ reserved: ["afk-caf\u00e9"] }),
+      repositoryStage({
+        agents: [{ name: "afk-cafe\u0301", source: "agents/afk-cafe.md" }],
+      }),
+    ]);
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [{ kind: "reserved_name", name: "afk-caf\u00e9" }],
+    });
+  });
+
+  test("reports skills whose names differ only in case", () => {
+    const result = mergeExtensions([
+      factoryStage(),
+      repositoryStage({
+        skills: [
+          { name: "Foo", source: "skills/Foo" },
+          { name: "foo", source: "skills/foo" },
+        ],
+      }),
+    ]);
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [{ kind: "colliding_names", name: "Foo", other: "foo" }],
+    });
+  });
+
+  test("reports agents whose names differ only in case", () => {
+    const result = mergeExtensions([
+      factoryStage(),
+      repositoryStage({
+        agents: [
+          { name: "Bar", source: "agents/Bar.md" },
+          { name: "bar", source: "agents/bar.md" },
+        ],
+      }),
+    ]);
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [{ kind: "colliding_names", name: "Bar", other: "bar" }],
+    });
+  });
+
+  test("lets a skill and an agent share a name that differs in case", () => {
+    const result = mergeExtensions([
+      factoryStage(),
+      repositoryStage({
+        skills: [{ name: "Foo", source: "skills/Foo" }],
+        agents: [{ name: "foo", source: "agents/foo.md" }],
+      }),
+    ]);
+
+    expect(result.ok).toBe(true);
+  });
 
   test("reports a reserved name once when several parts use it", () => {
     const result = mergeExtensions([
@@ -466,5 +547,28 @@ describe("initMismatches", () => {
     });
 
     expect(initMismatches(init, expectedInit())).toEqual([]);
+  });
+});
+
+describe("foldName", () => {
+  test.each([
+    ["upper case", "Initial-Setup", "initial-setup"],
+    ["full-width letters", "ｉｎｉｔｉａｌ", "initial"],
+    ["a decomposed accent", "cafe\u0301", "caf\u00e9"],
+  ])("folds %s", (_case, name, expected) => {
+    expect(foldName(name)).toBe(expected);
+  });
+});
+
+describe("collidingNames", () => {
+  test("pairs the first spelling with each later spelling", () => {
+    expect(collidingNames(["Foo", "bar", "foo", "FOO"])).toEqual([
+      ["Foo", "foo"],
+      ["Foo", "FOO"],
+    ]);
+  });
+
+  test("ignores the same spelling twice", () => {
+    expect(collidingNames(["foo", "foo"])).toEqual([]);
   });
 });

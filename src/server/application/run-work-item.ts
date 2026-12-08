@@ -28,7 +28,10 @@ import { setupPrompt } from "@/server/application/run-work-item-setup-prompts";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
-import { mergeExtensions } from "@/server/domain/extension";
+import {
+  type ExtensionError,
+  mergeExtensions,
+} from "@/server/domain/extension";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { finishedPreparing } from "@/server/domain/run";
 import { isSetupKind, type WorkItem } from "@/server/domain/work-item";
@@ -255,6 +258,30 @@ async function readConfig(flow: Flow, sha: string): Promise<RepoConfig> {
   return read.config;
 }
 
+// 拡張を重ねられなかった理由の文。予約した名前は、置き換えられない理由と直し方を添える。
+function extensionErrorText(errors: readonly ExtensionError[]): string {
+  const reserved = errors.flatMap((error) =>
+    error.kind === "reserved_name" ? [error.name] : [],
+  );
+  const colliding = errors.flatMap((error) =>
+    error.kind === "colliding_names"
+      ? [`${error.name} and ${error.other}`]
+      : [],
+  );
+  return [
+    ...(reserved.length === 0
+      ? []
+      : [
+          `the repository uses names reserved by the factory: ${reserved.join(", ")}. The factory ships these itself and a repository cannot replace them: rename or remove them in the repository`,
+        ]),
+    ...(colliding.length === 0
+      ? []
+      : [
+          `the repository has parts whose names differ only in case or form, so they would overwrite each other: ${colliding.join(", ")}. Rename or remove one of each pair`,
+        ]),
+  ].join("; ");
+}
+
 // 拡張を組み立てて書き、セッションを開く。再開のときも書き直す。
 // 止めている間に `ext/` が書き換えられていても、渡すものを着手のコミットの時点に戻すため。
 async function openSession(
@@ -263,17 +290,16 @@ async function openSession(
 ): Promise<RunContext> {
   const { deps, run, item, stop } = flow;
   const runDir = `${deps.dirs.runs}/${run.id}`;
+  // 初期設定の skill は、初期設定の項目にだけ渡す。ふつうの作業項目の記録と指示を、ふやさないため。
   const merged = mergeExtensions([
-    deps.factoryStage,
+    isSetupKind(item.kind) ? deps.factorySetupStage : deps.factoryStage,
     await deps.readRepositoryStage(deps.git, run.repository, prepared.sha),
   ]);
   stop.check();
   if (!merged.ok) {
     throw new RunFailure(
       "extension_mismatch",
-      `the repository uses names reserved by the factory: ${merged.errors
-        .map((error) => error.name)
-        .join(", ")}`,
+      extensionErrorText(merged.errors),
     );
   }
   const extensions = await deps.extensions.write(runDir, merged.value, {
@@ -319,9 +345,9 @@ async function work(context: RunContext): Promise<void> {
         : CONTINUE_PROMPT,
     );
   }
-  await publish(context, await verifyWithFixes(context), () =>
+  await publish(context, await verifyWithFixes(context), (changes) =>
     isSetupKind(context.item.kind)
-      ? writeSetupPrText(context)
+      ? writeSetupPrText(context, changes)
       : writePrText(context),
   );
 }

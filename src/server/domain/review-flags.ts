@@ -53,7 +53,7 @@ const DEPENDENCY_FILE_NAMES: readonly string[] = [
 
 // 人の確認が要る変更の決まり。PR の本文に、この順で並べる。
 // 検証のコマンドは着手の SHA から読むが、そのコマンドが使うテストと設定は、エージェントが書き換えられるため。
-// 初期設定の頼み方(`src/server/application/run-work-item-setup-prompts.ts`)が、この並びを伝える。変えるときは揃える。
+// 初期設定の skill(`src/server/infrastructure/agent/factory-stage/skills/initial-setup/SKILL.md`)が、この並びの主なものを挙げる。変えるときは揃える。
 const RULES: readonly FlagRule[] = [
   {
     reason: "エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた",

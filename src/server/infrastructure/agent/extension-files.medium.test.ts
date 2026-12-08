@@ -22,6 +22,7 @@ import {
 import {
   createExtensionStore,
   FACTORY_PR_TEMPLATE,
+  FACTORY_SETUP_STAGE,
   FACTORY_STAGE,
   readRepositoryStage,
 } from "@/server/infrastructure/agent/extension-files";
@@ -31,6 +32,14 @@ import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 const TIMEOUT_MS = 10_000;
 
 const FULL_NAME = "acme/blog";
+
+// 同梱の初期設定の skill のフォルダ。ソースの `factory-stage/skills/` の下にある。
+const BUNDLED_SKILL_DIR = join(
+  import.meta.dir,
+  "factory-stage",
+  "skills",
+  "initial-setup",
+);
 
 // このサーバーが待ち受けているポート。`.mcp.json` が、このポートの自分自身を指していたら、渡さない。
 const FACTORY_PORTS = [23501, 23500];
@@ -178,6 +187,83 @@ describe("FACTORY_STAGE", () => {
       FACTORY_STAGE.reserved,
       FACTORY_STAGE.skipped,
     ]).toEqual([[], [], {}, [], [], []]);
+  });
+});
+
+describe("FACTORY_SETUP_STAGE", () => {
+  test("is the factory stage with the bundled setup skill", () => {
+    expect(FACTORY_SETUP_STAGE.skills).toEqual([
+      { name: "initial-setup", source: BUNDLED_SKILL_DIR },
+    ]);
+  });
+
+  test("reserves the name of the bundled skill", () => {
+    expect(FACTORY_SETUP_STAGE.reserved).toEqual(["initial-setup"]);
+  });
+
+  test("differs from the ordinary factory stage only by the skill and the reserved name", () => {
+    expect({
+      ...FACTORY_SETUP_STAGE,
+      skills: FACTORY_STAGE.skills,
+      reserved: FACTORY_STAGE.reserved,
+    }).toEqual(FACTORY_STAGE);
+  });
+
+  test("bundles a SKILL.md that can be read", async () => {
+    expect(
+      await Bun.file(join(BUNDLED_SKILL_DIR, "SKILL.md")).text(),
+    ).toStartWith("---\nname: initial-setup\n");
+  });
+
+  test("does not let a repository skill of the same name take its place", async () => {
+    const sha = await commitToOrigin({
+      ".claude/skills/initial-setup/SKILL.md": "the repository's own",
+    });
+    const repository = await readRepositoryStage(
+      git,
+      FULL_NAME,
+      sha,
+      FACTORY_PORTS,
+    );
+
+    expect(mergeExtensions([FACTORY_SETUP_STAGE, repository])).toEqual({
+      ok: false,
+      errors: [{ kind: "reserved_name", name: "initial-setup" }],
+    });
+  });
+
+  test.each([["Initial-Setup"], ["INITIAL-SETUP"]])(
+    "does not let a repository skill named %s take its place on a case-insensitive file system",
+    async (name) => {
+      const sha = await commitToOrigin({
+        [`.claude/skills/${name}/SKILL.md`]: "the repository's own",
+      });
+      const repository = await readRepositoryStage(
+        git,
+        FULL_NAME,
+        sha,
+        FACTORY_PORTS,
+      );
+
+      expect(mergeExtensions([FACTORY_SETUP_STAGE, repository])).toEqual({
+        ok: false,
+        errors: [{ kind: "reserved_name", name: "initial-setup" }],
+      });
+    },
+  );
+
+  test("lets a repository skill of the same name through on the ordinary stage", async () => {
+    const sha = await commitToOrigin({
+      ".claude/skills/initial-setup/SKILL.md": "the repository's own",
+    });
+    const repository = await readRepositoryStage(
+      git,
+      FULL_NAME,
+      sha,
+      FACTORY_PORTS,
+    );
+
+    expect(mergeExtensions([FACTORY_STAGE, repository]).ok).toBe(true);
   });
 });
 
@@ -1516,17 +1602,124 @@ describe("createExtensionStore", () => {
     });
   });
 
-  test("refuses a skill that does not come from the repository", async () => {
-    const stage: StageExtensions = {
-      ...FACTORY_STAGE,
-      skills: [{ name: "bundled", source: "bundled/skill" }],
-    };
-    const merged = mergeExtensions([stage]);
-    if (!merged.ok) throw new Error("the stage should merge");
+  describe("with the bundled setup skill", () => {
+    async function setupMerged() {
+      const sha = await commitToOrigin({ "README.md": "hello" });
+      const repository = await readRepositoryStage(
+        git,
+        FULL_NAME,
+        sha,
+        FACTORY_PORTS,
+      );
+      const merged = mergeExtensions([FACTORY_SETUP_STAGE, repository]);
+      if (!merged.ok) throw new Error("the stages should merge");
+      return { merged: merged.value, sha };
+    }
 
-    expect(
-      await failureMessage(writeExtensions(merged.value, "0".repeat(40))),
-    ).toContain("Cannot read skill bundled from the factory stage");
+    test("writes the bundled skill into the plugin like a repository skill", async () => {
+      const { merged, sha } = await setupMerged();
+
+      await writeExtensions(merged, sha);
+
+      expect(
+        await readText("plugin", "skills", "initial-setup", "SKILL.md"),
+      ).toBe(await Bun.file(join(BUNDLED_SKILL_DIR, "SKILL.md")).text());
+    });
+
+    test("expects the skill in the init event", async () => {
+      const { merged, sha } = await setupMerged();
+
+      const { expected } = await writeExtensions(merged, sha);
+
+      expect(expected.skills).toEqual(["initial-setup"]);
+    });
+
+    test("records the skill as passed from the factory stage", async () => {
+      const { merged, sha } = await setupMerged();
+
+      const { record } = await writeExtensions(merged, sha);
+
+      expect(record).toContainEqual({
+        kind: "skill",
+        name: "initial-setup",
+        stage: "factory",
+        sha: null,
+      });
+    });
+
+    test("does not tell a change right after writing", async () => {
+      const { merged, sha } = await setupMerged();
+      const written = await writeExtensions(merged, sha);
+
+      expect(await written.findChange()).toBeUndefined();
+    });
+
+    test("does not write the skill for the ordinary factory stage", async () => {
+      const { merged, sha } = await mergedWith({ "README.md": "hello" });
+
+      await writeExtensions(merged, sha);
+
+      expect(existsSync(join(runDir, "ext", "plugin", "skills"))).toBe(false);
+    });
+
+    test("stops the run when the bundled folder cannot be copied", async () => {
+      const stage: StageExtensions = {
+        ...FACTORY_STAGE,
+        skills: [{ name: "bundled", source: join(folder, "no-such-folder") }],
+      };
+      const merged = mergeExtensions([stage]);
+      if (!merged.ok) throw new Error("the stage should merge");
+
+      expect(
+        await failureMessage(writeExtensions(merged.value, "0".repeat(40))),
+      ).toContain("no-such-folder");
+    });
+
+    test("refuses to write two skills whose names differ only in case", async () => {
+      const stage: StageExtensions = {
+        ...FACTORY_STAGE,
+        skills: [
+          { name: "Foo", source: join(folder, "a") },
+          { name: "foo", source: join(folder, "b") },
+        ],
+      };
+      const merged: MergedExtensions = {
+        instructions: "",
+        skills: stage.skills.map((item) => ({ ...item, stage: "repository" })),
+        agents: [],
+        mcpServers: {},
+        allow: [],
+        deny: [],
+        record: [],
+      };
+
+      expect(
+        await failureMessage(writeExtensions(merged, "0".repeat(40))),
+      ).toBe(
+        "Cannot write parts whose names differ only in case or form: Foo and foo",
+      );
+    });
+
+    test("refuses to write two agents whose names differ only in case", async () => {
+      const merged: MergedExtensions = {
+        instructions: "",
+        skills: [],
+        agents: [
+          { name: "Bar", source: ".claude/agents/Bar.md", stage: "repository" },
+          { name: "bar", source: ".claude/agents/bar.md", stage: "repository" },
+        ],
+        mcpServers: {},
+        allow: [],
+        deny: [],
+        record: [],
+      };
+
+      expect(
+        await failureMessage(writeExtensions(merged, "0".repeat(40))),
+      ).toBe(
+        "Cannot write parts whose names differ only in case or form: Bar and bar",
+      );
+    });
   });
 
   test("refuses an agent that does not come from the repository", async () => {

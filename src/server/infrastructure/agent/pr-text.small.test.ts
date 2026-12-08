@@ -63,4 +63,60 @@ describe("SETUP_PR_TEXT_FORMAT.parse", () => {
   ])("returns undefined (%s)", (_case, input) => {
     expect(SETUP_PR_TEXT_FORMAT.parse(input)).toBeUndefined();
   });
+
+  // 上限を超えた答えは、決まった形でないものとして扱う。実行は失敗にしない。
+  test.each([
+    ["a title over the limit", { ...value, title: "t".repeat(257) }],
+    ["a body over the limit", { ...value, body: "b".repeat(16_001) }],
+    [
+      "too many points",
+      { ...value, reviewPoints: Array.from({ length: 11 }, () => "p") },
+    ],
+    ["a point over the limit", { ...value, reviewPoints: ["p".repeat(301)] }],
+    [
+      "too many left out commands",
+      {
+        ...value,
+        excluded: Array.from({ length: 16 }, () => ({ run: "x", reason: "y" })),
+      },
+    ],
+    [
+      "a command over the limit",
+      { ...value, excluded: [{ run: "x".repeat(201), reason: "y" }] },
+    ],
+    [
+      "a reason over the limit",
+      { ...value, excluded: [{ run: "x", reason: "y".repeat(201) }] },
+    ],
+  ])("returns undefined for %s", (_case, input) => {
+    expect(SETUP_PR_TEXT_FORMAT.parse(input)).toBeUndefined();
+  });
+
+  test.each([
+    ["the title", { ...value, title: "t".repeat(256) }],
+    ["the body", { ...value, body: "b".repeat(16_000) }],
+    [
+      "the points",
+      {
+        ...value,
+        reviewPoints: Array.from({ length: 10 }, () => "p".repeat(300)),
+      },
+    ],
+    [
+      "the left out commands",
+      {
+        ...value,
+        excluded: Array.from({ length: 15 }, () => ({
+          run: "x".repeat(200),
+          reason: "y".repeat(200),
+        })),
+      },
+    ],
+  ])("accepts %s at the limit", (_case, input) => {
+    expect(SETUP_PR_TEXT_FORMAT.parse(input)).toBeDefined();
+  });
+
+  test("tells the agent the limits in the JSON Schema", () => {
+    expect(SETUP_PR_TEXT_FORMAT.jsonSchema).toContain('"maxItems":10');
+  });
 });

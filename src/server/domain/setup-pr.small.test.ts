@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  SETUP_PR_NOTICE,
+  limitBody,
+  SETUP_PR_LIMITS,
   setupPrBody,
+  setupPrNotice,
   setupPrSections,
 } from "@/server/domain/setup-pr";
 
@@ -13,54 +15,141 @@ const NOTES = {
   excluded: [{ run: "bun e2e", reason: "secrets が要る" }],
 };
 
-describe("setupPrSections", () => {
-  test("starts with the fixed sentence", () => {
-    expect(setupPrSections(NOTES, CI).split("\n\n")[0]).toBe(SETUP_PR_NOTICE);
-  });
-
-  test("says that the reasons are not verified and that merging runs the commands", () => {
-    expect(SETUP_PR_NOTICE).toStartWith(
-      "入れなかった理由と判断が要る点は、エージェントの説明で、ファクトリーは確かめておらず、マージすると、ファクトリーがこの設定のコマンドを、作業項目ごとにこのマシンで流します。",
+describe("setupPrNotice", () => {
+  test("starts with a lead line", () => {
+    expect(setupPrNotice(true).split("\n")[0]).toBe(
+      "この PR は、エージェントが書いた初期設定です。マージの前に、次の点を確かめてください。",
     );
   });
 
-  test("says that CLAUDE.md becomes instructions that later agents follow", () => {
-    expect(SETUP_PR_NOTICE).toEndWith(
-      "足した `CLAUDE.md` は、これから作業するエージェントが従う指示になります。",
+  test("says that the notes are the explanation of the agent and are not verified", () => {
+    expect(setupPrNotice(false).split("\n")[1]).toBe(
+      "- 下の「判断が要る点」と「入れなかったコマンド」は、エージェントの説明で、ファクトリーは確かめていません。",
+    );
+  });
+
+  test("says that merging runs the commands on this machine for every work item", () => {
+    expect(setupPrNotice(false).split("\n")[2]).toBe(
+      "- マージすると、ファクトリーが、この設定のコマンドを、作業項目ごとにこのマシンで流します。",
+    );
+  });
+
+  test("says that CLAUDE.md becomes instructions when it was added", () => {
+    expect(setupPrNotice(true).split("\n")[3]).toBe(
+      "- 足した `CLAUDE.md` は、このリポジトリで作業するエージェントが従う指示になります。",
+    );
+  });
+
+  test("does not mention CLAUDE.md when it was not added", () => {
+    expect(setupPrNotice(false)).not.toContain("CLAUDE.md");
+  });
+
+  test("keeps every bullet to one sentence", () => {
+    expect(
+      setupPrNotice(true)
+        .split("\n")
+        .slice(1)
+        .map((line) => line.split("。").length - 1),
+    ).toEqual([1, 1, 1]);
+  });
+});
+
+describe("setupPrSections", () => {
+  test("starts with the notice", () => {
+    expect(setupPrSections(NOTES, CI, true).split("\n\n")[0]).toBe(
+      setupPrNotice(true),
+    );
+  });
+
+  test("leaves CLAUDE.md out of the notice when it was not added", () => {
+    expect(setupPrSections(NOTES, CI, false).split("\n\n")[0]).toBe(
+      setupPrNotice(false),
     );
   });
 
   test("lists the points that need a decision before the left out commands", () => {
-    expect(setupPrSections(NOTES, CI).split("\n\n").slice(1)).toEqual([
+    expect(setupPrSections(NOTES, CI, true).split("\n\n").slice(1)).toEqual([
       "#### 判断が要る点",
-      "- `e2e のテストを入れるか`",
+      "- e2e のテストを入れるか",
       "#### 入れなかったコマンド",
-      "- `bun e2e`: `secrets が要る`",
+      "- `bun e2e`: secrets が要る",
       "#### CI",
       "CI の節",
     ]);
   });
 
   test("puts the CI section after the left out commands", () => {
-    expect(setupPrSections(NOTES, CI)).toEndWith(
-      "- `bun e2e`: `secrets が要る`\n\n#### CI\n\nCI の節",
+    expect(setupPrSections(NOTES, CI, true)).toEndWith(
+      "- `bun e2e`: secrets が要る\n\n#### CI\n\nCI の節",
     );
   });
 
-  test("puts the sentences of the agent in code spans", () => {
+  test("keeps the code spans of the agent in a point", () => {
     const sections = setupPrSections(
-      {
-        reviewPoints: ["@org/team <!-- #12"],
-        excluded: [{ run: "bun e2e", reason: "@org/team" }],
-      },
+      { reviewPoints: ["`bun build` を足すか"], excluded: [] },
       CI,
+      true,
     );
 
-    expect(sections).toContain("- `@org/team <!-- #12`");
+    expect(sections).toContain("- `bun build` を足すか");
+  });
+
+  test("defuses a mention, a reference and a comment in a point", () => {
+    const sections = setupPrSections(
+      { reviewPoints: ["@org/team <!-- #12"], excluded: [] },
+      CI,
+      true,
+    );
+
+    expect(sections).toContain("- `@org/team` \\<\\!\\-\\- `#12`");
+  });
+
+  test("defuses a mention in a reason", () => {
+    const sections = setupPrSections(
+      { reviewPoints: [], excluded: [{ run: "bun e2e", reason: "@org/team" }] },
+      CI,
+      true,
+    );
+
+    expect(sections).toContain("- `bun e2e`: `@org/team`");
+  });
+
+  test("keeps a command in one code span", () => {
+    const sections = setupPrSections(
+      { reviewPoints: [], excluded: [{ run: "bun e2e <b>", reason: "x" }] },
+      CI,
+      true,
+    );
+
+    expect(sections).toContain("- `bun e2e <b>`: x");
+  });
+
+  test("does not let a heading in a point start a heading", () => {
+    const sections = setupPrSections(
+      { reviewPoints: ["# 見出し"], excluded: [] },
+      CI,
+      true,
+    );
+
+    expect(sections).toContain("- \\# 見出し");
+  });
+
+  test("does not let a point with line breaks leave its bullet", () => {
+    const sections = setupPrSections(
+      { reviewPoints: ["一行目\n\n# 二行目"], excluded: [] },
+      CI,
+      true,
+    );
+
+    expect(sections).toContain("- 一行目 \\# 二行目");
   });
 
   test("writes nothing for an empty list", () => {
-    const sections = setupPrSections({ reviewPoints: [], excluded: [] }, CI);
+    const sections = setupPrSections(
+      { reviewPoints: [], excluded: [] },
+      CI,
+      true,
+    );
 
     expect(sections.split("\n\n").slice(1)).toEqual([
       "#### 判断が要る点",
@@ -79,6 +168,7 @@ describe("setupPrSections", () => {
         excluded: [{ run: "bun e2e", reason: "  " }],
       },
       CI,
+      true,
     );
 
     expect(sections).toContain("- `bun e2e`: 理由なし");
@@ -91,6 +181,7 @@ describe("setupPrSections", () => {
         excluded: [{ run: "", reason: "x" }],
       },
       CI,
+      true,
     );
 
     expect(sections.split("\n\n").slice(1)).toEqual([
@@ -104,26 +195,28 @@ describe("setupPrSections", () => {
   });
 
   test("tells that the agent did not report in the form when it did not", () => {
-    expect(setupPrSections(undefined, CI).split("\n\n").slice(1)).toEqual([
-      "#### 判断が要る点",
-      "- エージェントは、決まった形で返しませんでした",
-      "#### 入れなかったコマンド",
-      "- エージェントは、決まった形で返しませんでした",
-      "#### CI",
-      "CI の節",
-    ]);
+    expect(setupPrSections(undefined, CI, true).split("\n\n").slice(1)).toEqual(
+      [
+        "#### 判断が要る点",
+        "- エージェントは、決まった形で返しませんでした",
+        "#### 入れなかったコマンド",
+        "- エージェントは、決まった形で返しませんでした",
+        "#### CI",
+        "CI の節",
+      ],
+    );
   });
 });
 
 describe("setupPrBody", () => {
   test("puts the sections of the factory before the body of the agent", () => {
-    const body = setupPrBody(NOTES, "エージェントの本文", CI);
+    const body = setupPrBody(NOTES, "エージェントの本文", CI, true);
 
-    expect(body.split("\n\n").slice(0, 1)).toEqual([SETUP_PR_NOTICE]);
+    expect(body.split("\n\n").slice(0, 1)).toEqual([setupPrNotice(true)]);
   });
 
   test("separates the body of the agent with a rule", () => {
-    expect(setupPrBody(NOTES, "エージェントの本文", CI)).toEndWith(
+    expect(setupPrBody(NOTES, "エージェントの本文", CI, true)).toEndWith(
       "#### CI\n\nCI の節\n\n---\n\nエージェントの本文",
     );
   });
@@ -133,10 +226,64 @@ describe("setupPrBody", () => {
       NOTES,
       "#### 判断が要る点\n\n- 何もありません",
       CI,
+      true,
     );
 
-    expect(body.indexOf("`e2e のテストを入れるか`")).toBeLessThan(
+    expect(body.indexOf("- e2e のテストを入れるか")).toBeLessThan(
       body.lastIndexOf("#### 判断が要る点"),
     );
   });
+});
+
+describe("limitBody", () => {
+  test("keeps a body within the limit", () => {
+    expect(limitBody("a".repeat(SETUP_PR_LIMITS.body))).toBe(
+      "a".repeat(SETUP_PR_LIMITS.body),
+    );
+  });
+
+  test("cuts a body over the limit and says so", () => {
+    expect(limitBody("a".repeat(SETUP_PR_LIMITS.body + 1))).toBe(
+      `${"a".repeat(SETUP_PR_LIMITS.body)}\n\n（本文が長いため、ここで省略しました）`,
+    );
+  });
+});
+
+describe("the size of the pull request body", () => {
+  // GitHub の本文の上限。
+  const GITHUB_LIMIT = 65_536;
+  // ファクトリーの記録の折りたたみに残す長さ。
+  const RECORD_ROOM = 12_000;
+
+  // 1字が、コードの範囲に入れると3倍になる(バッククォートの並び)か、バックスラッシュで2倍になる(記号)文を、上限まで並べる。
+  test.each([
+    ["backticks", "`"],
+    ["punctuation", "!"],
+    ["code words", "a_"],
+    ["Japanese", "あ"],
+  ])(
+    "stays within GitHub's limit with the longest notes of %s",
+    (_case, unit) => {
+      const fill = (length: number) =>
+        unit.repeat(Math.ceil(length / unit.length)).slice(0, length);
+      const notes = {
+        reviewPoints: Array.from({ length: SETUP_PR_LIMITS.reviewPoints }, () =>
+          fill(SETUP_PR_LIMITS.point),
+        ),
+        excluded: Array.from({ length: SETUP_PR_LIMITS.excluded }, () => ({
+          run: fill(SETUP_PR_LIMITS.run),
+          reason: fill(SETUP_PR_LIMITS.reason),
+        })),
+      };
+
+      const body = setupPrBody(
+        notes,
+        limitBody("b".repeat(SETUP_PR_LIMITS.body * 2)),
+        CI,
+        true,
+      );
+
+      expect(body.length).toBeLessThan(GITHUB_LIMIT - RECORD_ROOM);
+    },
+  );
 });

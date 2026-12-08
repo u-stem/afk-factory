@@ -1,4 +1,5 @@
 import {
+  cpSync,
   existsSync,
   lstatSync,
   readdirSync,
@@ -26,20 +27,20 @@ import {
   DOT_CLAUDE_MD_PATH,
 } from "@/server/domain/claude-md";
 import {
+  AGENT_PLUGIN_NAME,
+  collidingNames,
   type ExpectedInit,
   type InstructionFile,
   isValidPermissionRule,
   type MergedExtensions,
   type NamedItem,
+  SETUP_SKILL_NAME,
   type StageExtensions,
 } from "@/server/domain/extension";
 import { COMMIT_TRAILER } from "@/server/domain/run";
 
 // 段1の同梱ファイルは、サーバーのソースと一緒に置き、実行時にこのファイルからの相対で読む。
 const FACTORY_STAGE_DIR = join(import.meta.dir, "factory-stage");
-
-// ファクトリーの plugin の名前。skill とサブエージェントは `afk:<name>` で現れる。
-const PLUGIN_NAME = "afk";
 
 // `--tools` で許す組み込みの道具。`system/init` の `tools` と突き合わせる。
 const ALLOWED_TOOLS = [
@@ -106,14 +107,26 @@ const DANGEROUS_SERVER_NAMES = new Set([
   "prototype",
 ]);
 
-async function loadFactoryStage(): Promise<StageExtensions> {
+// 同梱の skill のフォルダ。`<名前>/SKILL.md` を持つ。
+const FACTORY_SKILLS_DIR = join(FACTORY_STAGE_DIR, "skills");
+
+async function loadFactoryStages(): Promise<{
+  readonly ordinary: StageExtensions;
+  readonly setup: StageExtensions;
+}> {
+  const setupSkill: NamedItem = {
+    name: SETUP_SKILL_NAME,
+    source: join(FACTORY_SKILLS_DIR, SETUP_SKILL_NAME),
+  };
   const [content, settingsText] = await Promise.all([
     Bun.file(join(FACTORY_STAGE_DIR, "instructions.md")).text(),
     Bun.file(join(FACTORY_STAGE_DIR, "settings.json")).text(),
+    // 書き出すときは、フォルダをそのまま写す。ここでは、読めることだけを確かめる。
+    Bun.file(join(setupSkill.source, "SKILL.md")).text(),
   ]);
   // 同梱のファイルなので、読めなければ例外にして、起動のときに気づく。
   const settings = bundledSettingsSchema.parse(JSON.parse(settingsText));
-  return {
+  const ordinary: StageExtensions = {
     stage: "factory",
     sha: null,
     instructions: [{ name: "instructions.md", content }],
@@ -125,12 +138,29 @@ async function loadFactoryStage(): Promise<StageExtensions> {
     reserved: [],
     skipped: [],
   };
+  return {
+    ordinary,
+    // 初期設定の項目にだけ、初期設定の skill を足す。名前は予約するので、後の段は置き換えられない。
+    setup: {
+      ...ordinary,
+      skills: [setupSkill],
+      reserved: [SETUP_SKILL_NAME],
+    },
+  };
 }
+
+const FACTORY_STAGES = await loadFactoryStages();
 
 /**
  * 段1(ファクトリーの既定)。afk-factory に同梱したファイルから作る。
+ * 初期設定でない作業項目に渡す。skill は持たない。
  */
-export const FACTORY_STAGE: StageExtensions = await loadFactoryStage();
+export const FACTORY_STAGE: StageExtensions = FACTORY_STAGES.ordinary;
+
+/**
+ * 初期設定の項目に渡す段1。`FACTORY_STAGE` に、同梱の初期設定の skill を足し、その名前を予約したもの。
+ */
+export const FACTORY_SETUP_STAGE: StageExtensions = FACTORY_STAGES.setup;
 
 /**
  * 段1の PR のテンプレート。リポジトリにテンプレートがないときに使う。
@@ -442,16 +472,28 @@ function safeServers(
   return safe;
 }
 
-// 段3の部品だけを、リポジトリから取り出せる。段1に skill とサブエージェントを同梱するときに、ここを広げる。
-function assertFromRepository(
-  kind: "skill" | "agent",
-  item: { readonly name: string; readonly stage: string },
-): void {
+// サブエージェントは、段3のものだけを、リポジトリから取り出せる。段1にサブエージェントを同梱するときに、ここを広げる。
+function assertAgentFromRepository(item: {
+  readonly name: string;
+  readonly stage: string;
+}): void {
   if (item.stage !== "repository") {
     throw new Error(
-      `Cannot read ${kind} ${item.name} from the ${item.stage} stage: only repository extensions can be copied`,
+      `Cannot read agent ${item.name} from the ${item.stage} stage: only repository extensions can be copied`,
     );
   }
+}
+
+// 段1の skill は、同梱のフォルダを、そのまま plugin に写す。
+// 起動のときに読めると確かめた同梱のファイルなので、写せなければ例外にして、実行を止める。捨てて進めない。
+// 捨てると、初期設定の仕事が、手順なしで始まってしまう。
+function copyBundledSkill(
+  pluginDir: string,
+  item: MergedExtensions["skills"][number],
+): void {
+  cpSync(item.source, join(pluginDir, "skills", item.name), {
+    recursive: true,
+  });
 }
 
 // skill のフォルダは、実行ビットとバイナリとシンボリックリンクを保って、そのまま書き出す。
@@ -462,7 +504,10 @@ async function writeSkill(
   pluginDir: string,
   item: MergedExtensions["skills"][number],
 ): Promise<string | undefined> {
-  assertFromRepository("skill", item);
+  if (item.stage === "factory") {
+    copyBundledSkill(pluginDir, item);
+    return undefined;
+  }
   const dest = join(pluginDir, "skills", item.name);
   await sources.git.exportDirectory(
     sources.fullName,
@@ -483,7 +528,7 @@ async function writeAgent(
   pluginDir: string,
   item: MergedExtensions["agents"][number],
 ): Promise<string | undefined> {
-  assertFromRepository("agent", item);
+  assertAgentFromRepository(item);
   const text = await sources.git.readFile(
     sources.fullName,
     sources.sha,
@@ -540,7 +585,7 @@ function expectedInit(
   return {
     tools: ALLOWED_TOOLS,
     mcpServers: Object.keys(merged.mcpServers),
-    pluginName: PLUGIN_NAME,
+    pluginName: AGENT_PLUGIN_NAME,
     skills: written("skill", merged.skills),
     agents: written("agent", merged.agents),
     permissionMode: PERMISSION_MODE,
@@ -589,17 +634,33 @@ function firstDifference(
     .find((path) => before.get(path) !== after.get(path));
 }
 
+// 大文字と小文字を区別しないファイルシステムでは、綴りだけが違う名前は、同じフォルダとファイルになり、後に書いた部品が先のものを上書きする。
+// 重ねる側(`mergeExtensions`)が断るが、書く側も、上書きになる組を書かずに止める。
+function assertNoCollisions(merged: MergedExtensions): void {
+  const pairs = [
+    ...collidingNames(merged.skills.map((item) => item.name)),
+    ...collidingNames(merged.agents.map((item) => item.name)),
+  ];
+  const first = pairs[0];
+  if (first !== undefined) {
+    throw new Error(
+      `Cannot write parts whose names differ only in case or form: ${first[0]} and ${first[1]}`,
+    );
+  }
+}
+
 /**
  * 拡張のファイルを書く `ExtensionStore` を作る。
  */
 export function createExtensionStore(): ExtensionStore {
   return {
     async write(runDir, merged, sources): Promise<WrittenExtensions> {
+      assertNoCollisions(merged);
       const dir = await writeBase(runDir, merged);
       const pluginDir = join(dir, "plugin");
       await Bun.write(
         join(pluginDir, ".claude-plugin", "plugin.json"),
-        JSON.stringify({ name: PLUGIN_NAME }),
+        JSON.stringify({ name: AGENT_PLUGIN_NAME }),
       );
       const dropped: Dropped[] = [];
       for (const item of merged.skills) {

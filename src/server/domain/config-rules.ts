@@ -34,7 +34,7 @@ export function holdsWorkflowChanges(
 
 /**
  * 設定のファイルの形の上限。
- * 初期設定の項目の検証(`configViolations`)と、エージェントへの頼み方が、同じ値を読む。
+ * 初期設定の項目の検証(`configViolations`)と、同梱の初期設定の skill が、同じ値を持つ。skill の数は、検査(`initial-setup-skill.medium.test.ts`)が、この値と突き合わせる。
  */
 export const CONFIG_LIMITS = {
   setupCommands: 10,

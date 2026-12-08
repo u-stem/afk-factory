@@ -63,12 +63,12 @@ const REPOSITORY_TEMPLATES = [
  *
  * @param context 検証を通った実行。
  * @param verified 検証の結果。直させた回数と検証の名前を折りたたみに書き、人の確認が要る変更の印を、その設定から決める。コミットは、ブランチの変化の確かめと push に使う。
- * @param writeText 新しく PR を作るときに、題と本文を決める。この後に、ファクトリーの記録を足す前の文を、走査にかける。
+ * @param writeText 新しく PR を作るときに、題と本文を決める。着手のコミットから検証した HEAD までの変更を受け取る。この後に、ファクトリーの記録を足す前の文を、走査にかける。
  */
 export async function publish(
   context: RunContext,
   verified: Verified,
-  writeText: () => Promise<PrText>,
+  writeText: (changes: readonly TreeChange[]) => Promise<PrText>,
 ): Promise<void> {
   const { deps, run } = context;
   // `context.run` は流れを始めた時の行。PR の作成の途中で止まった実行は、前の流れが PR を作り終えていることがある。
@@ -95,7 +95,7 @@ export async function publish(
   await checkBeforePush(context, verified.head, ciPaths);
   const target: Target =
     existing === undefined
-      ? await newTarget(context, writeText)
+      ? await newTarget(context, () => writeText(changes))
       : { kind: "existing", pullRequest: existing };
   // 道具を渡さずに書かせるが、念のため、検証したものと同じブランチだけを push する。
   const left = await leftBranch(context);
