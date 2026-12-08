@@ -20,16 +20,28 @@
 | テスト                 | `bun test --pass-with-no-tests`                             |
 | 依存の脆弱性の検査     | `bun audit`                                                 |
 
-変更を終える前に、表の「整形の確認」「lint」「型検査」「依存の向きの検査」「未使用コードの検出」「テスト」「依存の脆弱性の検査」の7つを、すべて実行して通すこと。
+変更を終える前に、表の次の7つを、すべて実行して通すこと。
+
+- 整形の確認
+- lint
+- 型検査
+- 依存の向きの検査
+- 未使用コードの検出
+- テスト
+- 依存の脆弱性の検査
+
 整形は、先に `bun fmt` で直す。
 
 ## ツール
 
 - ランタイムとパッケージ管理には Bun を使う
 - `node`、`npm`、`npx`、`yarn`、`pnpm` は使わない
-- `.env` は Bun が自動で読み込む。`dotenv` は使わない
-- Bun、gh、gitleaks のバージョンは `mise.toml` で固定している。勝手に上げない
-- `@tanstack/react-router` は 1.170.18 に固定している。単独で上げない
+- `.env` は Bun が自動で読み込む
+- `dotenv` は使わない
+- Bun、gh、gitleaks のバージョンは `mise.toml` で固定している
+  - 勝手に上げない
+- `@tanstack/react-router` は 1.170.18 に固定している
+  - 単独で上げない
   - 理由: 1.170.19 以降は router-core 1.171.16 以降を引き込む
   - その開発用のコードは、循環 import の途中でモジュールを読む
   - Bun の開発サーバーが `Cannot read properties of null (reading 'replaceRouteChunk')` で落ちる
@@ -40,7 +52,8 @@
   - `src/` の下でファイルが増えたか減ったときに、`bun --hot` を起こし直す
   - 理由: Bun の開発用のバンドラーは、起動後に作ったファイルを `@/` の import から解決できない
   - 一度失敗すると、サーバーを起こし直すまで直らない
-  - 中身の変更は起こし直さない。HMR に任せる
+  - 中身の変更は起こし直さない
+    - HMR に任せる
   - 見直す時期: 起こし直さなくても、Bun が新しいファイルを解決できるようになったとき
   - 確認方法: `bun dev` を動かしたまま、新しいファイルを作って `@/` から import する
 - `drizzle-orm` と `drizzle-kit` は 0.x の版に固定している
@@ -56,28 +69,36 @@
   - 0.25.12 は tsx（~0.28.0）と @esbuild-kit/core-utils（~0.18.20）の範囲からは外れる
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
 - postcss-selector-parser は、`package.json` の `overrides` で 6.1.6 に固定している
-  - 理由: @tailwindcss/typography 0.5.20 が、脆弱性（GHSA-rj75-hqrm-r3gf、6.1.5 未満が対象）のある 6.0.10 を厳密に指定しているため
+  - 理由: @tailwindcss/typography 0.5.20 が、脆弱な 6.0.10 を厳密に指定しているため
+    - 脆弱性は、GHSA-rj75-hqrm-r3gf である（6.1.5 未満が対象）
   - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
   - 見直す時期: @tailwindcss/typography が、脆弱性のない postcss-selector-parser（6.1.5 以降）を指定したとき
   - 6.1.6 は @tailwindcss/typography 自身の指定（6.0.10 のみ）の範囲から外れる
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
   - 確認方法: `bun ui-check` で `prose` が効くこと
-- `@git-diff-view/react` と `@git-diff-view/file` は 0.1.8 に固定している。上げるときは、2つを揃えて上げる
+- `@git-diff-view/react` と `@git-diff-view/file` は 0.1.8 に固定している
+  - 上げるときは、2つを揃えて上げる
   - 理由: 差分の部品（`src/client/components/file-diff.tsx`）が、ライブラリの中の作りに頼っているため
-  - 広げる操作のボタンを、`button.diff-widget-tooltip` と `data-title` で見つけ、英語の `title` を外して日本語の名前を付けている
+  - 広げる操作のボタンを、`button.diff-widget-tooltip` と `data-title` で見つける
+    - 見つけたボタンから英語の `title` を外し、日本語の名前を付けている
   - 作りが変わると、広げる操作が日本語の名前を失い、待たずに出る英語のツールチップが戻る
-  - `src/client/styles/diff-view.css` が、ライブラリの色の変数（`--diff-*--`）の名前と、横に貼り付く行番号の作りに頼っている
-  - `lowlight` と `highlight.js` は、`@git-diff-view/lowlight` が使う版と揃える（`tools/build/lowlight-yaml.ts` が直に読むため）
+  - `src/client/styles/diff-view.css` が、ライブラリの次の2つに頼っている
+    - 色の変数（`--diff-*--`）の名前
+    - 横に貼り付く行番号の作り
+  - `lowlight` と `highlight.js` は、`@git-diff-view/lowlight` が使う版と揃える
+    - 理由: `tools/build/lowlight-yaml.ts` が直に読むため
   - 見直す時期: ライブラリが、広げる操作の名前を変えられるようになったとき
   - 見直す時期: ライブラリが、ハンクの行を描き替えられるようになったとき
   - 確認方法: `bun ui-check --path /items/:ci-files-id/runs` で、差分の色、字体、行番号の縁を見る
   - 確認方法: `bun dev` で広げる操作を押し、英語のツールチップが出ず、読み上げの名前が日本語であること
   - 確認方法: `bun test tools/build` が通ること（包みに YAML のほかの言語が入らない）
 - サーバーのポートの決まりは `docs/guide/running.md` の「起動」にある
-- drizzle-kit は `bun run db:generate` で動かす。`bunx drizzle-kit` は使わない
+- drizzle-kit は `bun run db:generate` で動かす
+  - `bunx drizzle-kit` は使わない
   - 理由: `bunx` は、入っていない版を npm から取りに行くため
   - 生成したマイグレーションは、手で書き換えずにコミットする
-  - `--custom` で作った空のマイグレーションだけは、SQL を手で書く。使い方は `docs/development/database.md` の「マイグレーション」にある
+  - `--custom` で作った空のマイグレーションだけは、SQL を手で書く
+    - 使い方は `docs/development/database.md` の「マイグレーション」にある
 - `@types/bun` のバージョンは、`mise.toml` の Bun と揃える
 - `bun lint` は使えない
 - `package.json` に `lint` と `format` という名前のスクリプトを作らない
@@ -96,7 +117,8 @@
 - API のルーティングには `hono` を使う
 - 外部からの入力とエージェントの出力は `zod` で検証する
 - `any`、型アサーション（`as`）、非 null アサーション（`!`）は oxlint が禁止している
-- どうしても必要な場合だけ、理由を添えて抑止する。書き方は `// oxlint-disable-next-line <rule> -- <理由>`
+- どうしても必要な場合だけ、理由を添えて抑止する
+  - 書き方は `// oxlint-disable-next-line <rule> -- <理由>`
 
 ## コメント
 
@@ -112,28 +134,35 @@
   - 名前、型、実装を読めば分かることは書かない
   - JSDoc は、最初の1文を要約にする
   - export する関数とフックの JSDoc には、引数を `@param` で、戻り値を `@returns` で書く
-    - 型は書かない。TypeScript の型と重複するため
+    - 型は書かない
+      - TypeScript の型と重複するため
     - 値の意味、単位、既定の扱いなど、名前と型から分からないことを書く
     - 真偽値を返すだけで要約から明らかなときは、`@returns` を省く
   - 内部の小さな関数と React のコンポーネントには、`@param` と `@returns` を付けない
 
 ## アーキテクチャ
 
-- 層の構成と依存の規則は `docs/development/architecture.md` にある。ファイルを足す前に読む
-- API に操作を足すときは、`docs/development/entries.md` を読む。CLI と MCP の入口に出すかを、分類表に書く
+- 層の構成と依存の規則は `docs/development/architecture.md` にある
+  - ファイルを足す前に読む
+- API に操作を足すときは、`docs/development/entries.md` を読む
+  - CLI と MCP の入口に出すかを、分類表に書く
 - DB の設計（テーブル、制約、マイグレーションの運用）は `docs/development/database.md` にある
-- 構成の規則は検査される。違反したら、エラーメッセージに従って直す
+- 構成の規則は検査される
+  - 違反したら、エラーメッセージに従って直す
 - 規則を変えるときは、`docs/development/architecture.md` の「規則を変えるとき」に従う
 
 ## フロントエンド
 
 - 画面のデータの読み方と、動きの道具の使い方は `docs/development/frontend.md` にある
-- 画面の決まりは `docs/ui/` にある。画面を作る前に読む
+- 画面の決まりは `docs/ui/` にある
+  - 画面を作る前に読む
   - 2つ以上の画面やダイアログにまたがる決まりは `docs/ui/principles.md` にある
   - 1つの画面だけが使う決まりは、画面ごとの文書にある
-- `Bun.serve()` の HTML imports を使う。`vite` は使わない
+- `Bun.serve()` の HTML imports を使う
+  - `vite` は使わない
 - スタイルは Tailwind CSS を使う
-- UI 部品は shadcn/ui を使う。追加は `bunx --bun shadcn@latest add <name>`
+- UI 部品は shadcn/ui を使う
+  - 追加は `bunx --bun shadcn@latest add <name>`
 - `src/client/components/ui/` の部品は、必要がなければ書き換えない
 - 画面を変えたら、`bun ui-check` で撮って確かめる
   - 撮った画像は、開いて見て確かめる
@@ -145,7 +174,8 @@
 
 ## 依存
 
-- 依存は、使い始めるときに追加する。先回りして入れない
+- 依存は、使い始めるときに追加する
+  - 先回りして入れない
 - Bun の標準機能で足りるなら追加しない
 - 追加したら `bunx knip` を通す
 - `knip.json` の `ignoreDependencies` で警告を隠さない
@@ -153,8 +183,10 @@
 
 ## テスト
 
-- `bun:test` を使う。テストは対象のファイルの隣に置く
-- ファイル名でサイズを示す（`*.small.test.ts`、`*.medium.test.ts`）。テストが読み込んだ `src/` のファイルは、カバレッジをすべて 100% にする
+- `bun:test` を使う
+  - テストは対象のファイルの隣に置く
+- ファイル名でサイズを示す（`*.small.test.ts`、`*.medium.test.ts`）
+- テストが読み込んだ `src/` のファイルは、カバレッジをすべて 100% にする
 - 書き方、テストを書くファイル、カバレッジの基準、計測を外す `COVERAGE=off` は `docs/development/testing.md` にある
 - CI を通すために、既存のテストを削除、スキップ、弱体化しない
 
@@ -170,17 +202,29 @@
 
 ## 文書
 
-- 人が読めるように書く。1行に複数の事柄を詰め込まず、1つの箇条書きには1つの事柄だけを書く
+- 人が読めるように書く
+- 1行に複数の事柄を詰め込まず、1つの箇条書きには1つの事柄だけを書く
+- 1行には、1文だけを書き、80文字以内にする
+  - 超えるときは、理由、条件、例、例外を、子の箇条書きに下ろす
+  - 2文は、2つの箇条書きか、親と子の箇条書きに分ける
+  - 分けた各行は、それだけで文として読めるようにする
+    - 文の途中で切らない
+    - 「次の…」と書いた行の下に並べる項目は、語や句でもよい
+  - 表に移して、この決まりを避けない
+  - 数え方と検査の限界は、`docs/development/testing.md` の「文書の行」にある
 - 文書は日本語で書く
 - README と `docs/guide/` は です・ます調、ほかの `docs/` は だ・である調で書く
   - 利用者向けの説明は、README の文体を保つため
 - 仕様書や実装計画などの作業用の文書は `docs/superpowers/` に置く
 - 作業用の文書はコミットしない（`.gitignore` で除外している）
 - 作業用の文書を消す前に、残す決まりを1つずつ SSOT へ振り分ける
-  - 行き先は、事実の種類ごとに1つだけ決める。種類ごとの行き先は、`docs/README.md` の「SSOT の一覧」にある
+  - 行き先は、事実の種類ごとに1つだけ決める
+    - 種類ごとの行き先は、`docs/README.md` の「SSOT の一覧」にある
   - コードとテストを読めば分かることは、どこにも書かずに捨てる
-  - 同じ事実を2か所に書かない。既にある SSOT と重なるなら、そちらを直す
-  - 経緯は書かない。経緯はコミットと PR の本文に残る
+  - 同じ事実を2か所に書かない
+    - 既にある SSOT と重なるなら、そちらを直す
+  - 経緯は書かない
+    - 経緯はコミットと PR の本文に残る
 - PR のマージ後に、その PR の作業用の文書を消す
 - 画面の決まりを変えたら、同じコミットで `docs/ui/` を直す
   - コードと文書が、食い違ったまま残らないようにするため
