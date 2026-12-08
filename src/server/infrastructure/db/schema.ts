@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`repositories` の GitHub と CI の列、`repository_ci_acceptances.github_id`、`repository_preparations` の、案、案作り、失敗、承認、確かめ、PR、終わりの列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の初期設定の列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`repositories` の GitHub と CI の列、`repository_ci_acceptances.github_id`、`repository_preparations` の、案、案作り、失敗、承認、確かめ、PR、終わりの列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -287,17 +287,6 @@ export const runs = sqliteTable(
     closeReason: text("close_reason"),
     // PR に人が足したコミットの数。マージを見つけたときに数える。数えていないか、数えられなければ NULL。
     humanCommitCount: integer("human_commit_count"),
-    // 初期設定の実行の、設定の案。仕上げた案の JSON の文字列で、形は domain の `ConfigDraft`。案作りを終えるまで、初期設定でない実行は NULL。
-    setupDraft: text("setup_draft"),
-    // 承認を待つ一時停止に入るたびに上げる版。初期設定でない実行は 0 のまま。
-    // 既定値 0 を付けるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。
-    setupVersion: integer("setup_version").notNull().default(0),
-    // 人が承認した設定の JSON の文字列。形は domain の `SetupApproval`(承認した版と、設定と、`CLAUDE.md` を足すか)。承認するまでは NULL。
-    setupApproval: text("setup_approval"),
-    // 検証が通らずに承認を待つ一時停止へ戻った理由の JSON の文字列。形は domain の `SetupNotice`。戻っていなければ NULL。
-    setupNotice: text("setup_notice"),
-    // 検証で流したコマンドと結果の JSON の文字列。形は domain の `VerificationRecord`。検証を通るまでは NULL。
-    setupVerification: text("setup_verification"),
   },
   (table) => [
     // 外部キーの子の列に索引を置く。作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため。

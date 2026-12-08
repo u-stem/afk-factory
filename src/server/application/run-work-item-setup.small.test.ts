@@ -1,47 +1,36 @@
 import { describe, expect, test } from "bun:test";
 
-import type { BeforePushOutcome } from "@/server/application/check-before-push";
-import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
-import type { DraftIssue } from "@/server/application/ports/config-draft-format";
+import type {
+  AgentOutcome,
+  AgentRequest,
+} from "@/server/application/ports/agent-runner";
+import type { CommandRunner } from "@/server/application/ports/command-runner";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
-import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
+import type { SetupPrText } from "@/server/application/ports/pr-text";
+import type {
+  RepoConfig,
+  RepoConfigRead,
+} from "@/server/application/ports/repo-config";
 import type {
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
-import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import { createRunControl } from "@/server/application/run-control";
-import type {
-  ReadOnlyOutcome,
-  ReadOnlyRequest,
-} from "@/server/application/run-read-only";
 import { createRunWorkItem } from "@/server/application/run-work-item";
-import type { RunWorkItemDeps } from "@/server/application/run-work-item-context";
-import {
-  type AgentDraft,
-  type ApprovedConfig,
-  type ConfigDraft,
-} from "@/server/domain/config-draft";
+import { CONTINUE_PROMPT } from "@/server/application/run-work-item-prompts";
+import { MAX_FIXES } from "@/server/application/run-work-item-verify";
+import type { TreeChange } from "@/server/domain/ci-files";
+import type { StageExtensions } from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
-import type { CommitLeakFinding } from "@/server/domain/leak-findings";
-import {
-  preparationPrBody,
-  preparationPrTitle,
-} from "@/server/domain/preparation-pr";
-import type { VerificationRecord } from "@/server/domain/preparation-verification";
 import type { FailureKind } from "@/server/domain/run";
-import { COMMIT_TRAILER } from "@/server/domain/run";
-import type { SetupNotice } from "@/server/domain/setup-run";
-import type { WorkItem, WorkItemKind } from "@/server/domain/work-item";
+import { SETUP_PR_NOTICE } from "@/server/domain/setup-pr";
+import type { WorkItem } from "@/server/domain/work-item";
 
-const NOW = new Date("2026-12-08T09:00:00.000Z");
-const START = "a".repeat(40);
+const NOW = new Date("2026-12-03T09:00:00.000Z");
+const SHA = "a".repeat(40);
 const HEAD = "b".repeat(40);
-const FACTORY_COMMIT = "c".repeat(40);
-const RUNS_DIR = "/data/runs";
-const WORKTREE = "/data/runs/run-1/worktree";
-const NONCE = "nonce-1";
-const SCHEMA = '{"type":"object"}';
+const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+const NONCE = "0190-nonce";
 const CONFIG_PATH = ".afk-factory/config.json";
 
 const RUN: Run = {
@@ -77,347 +66,244 @@ const RUN: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
-  setupDraft: null,
-  setupVersion: 0,
-  setupApproval: null,
-  setupNotice: null,
-  setupVerification: null,
 };
 
 const ITEM: WorkItem = {
   id: "item-1",
-  source: "cli",
+  source: "ui",
   number: 12,
-  title: "acme/blog の初期設定",
+  title: "Set up the repository",
   kind: "setup",
-  description: "## 目的\n\nbun を使う。npm は使わない。",
-  productId: null,
+  description: "Use bun, not npm.",
+  productId: "product-1",
   repository: "acme/blog",
   status: "running",
   createdAt: NOW,
   updatedAt: NOW,
   position: 1,
-  effectiveProductId: null,
+  effectiveProductId: "product-1",
 };
 
-// エージェントが形に沿って返した案。
-const AGENT_DRAFT: AgentDraft = {
-  setup: [{ run: "bun install", source: null, reason: "lockfile" }],
-  checks: [
-    {
-      name: "test",
-      run: "bun test",
-      source: { path: "package.json", key: "scripts.test" },
-      reason: "unit tests",
-    },
-  ],
-  prTemplate: null,
-  protectedPaths: ["db/**"],
-  excluded: [],
-  reviewPoints: ["Is bun the package manager?"],
-  claudeMd: null,
-};
-
-// 案に、足す `CLAUDE.md` がある。
-const CLAUDE_MD = "# blog\n\n## Commands\n\n- `bun test`\n";
-
-const DRAFT: ConfigDraft = {
-  setup: [{ run: "bun install", source: null, reason: "lockfile" }],
-  checks: [
-    {
-      name: "test",
-      run: "bun test",
-      source: { path: "package.json", key: "scripts.test" },
-      reason: "unit tests",
-    },
-  ],
-  prTemplate: null,
-  protectedPaths: ["db/**"],
-  excluded: [],
-  removedChecks: [],
-  reviewPoints: ["Is bun the package manager?"],
-  claudeMd: CLAUDE_MD,
-};
-
-const APPROVED: ApprovedConfig = {
+// エージェントが書いて、コミットした設定。
+const AGENT_CONFIG: RepoConfig = {
   setup: ["bun install --frozen-lockfile"],
   checks: [
-    { name: "test", run: "bun test" },
-    { name: "lint", run: "bun lint" },
+    { name: "agent-lint", run: "bun lint" },
+    { name: "agent-test", run: "bun test" },
   ],
   prTemplate: null,
-  protectedPaths: ["db/**"],
+  protectedPaths: [],
 };
 
-// 案作りを終え、承認を待っていた実行。承認は版 2 に結ぶ。
-const DRAFTED: Run = {
-  ...RUN,
-  startSha: START,
-  defaultBranch: "trunk",
-  phase: "drafting",
-  setupDraft: DRAFT,
-  setupVersion: 2,
-};
-const APPROVED_RUN: Run = {
-  ...DRAFTED,
-  setupApproval: { version: 2, config: APPROVED, claudeMd: false },
-};
-
-const VERIFICATION: VerificationRecord = {
-  commands: [
-    {
-      phase: "setup",
-      name: null,
-      run: "bun install --frozen-lockfile",
-      ok: true,
-    },
-    { phase: "checks", name: "test", run: "bun test", ok: true },
-    { phase: "checks", name: "lint", run: "bun lint", ok: true },
-  ],
-  claudeMd: { kind: "none" },
+const FACTORY_STAGE: StageExtensions = {
+  stage: "factory",
+  sha: null,
+  instructions: [{ name: "instructions.md", content: "factory rules" }],
+  skills: [],
+  agents: [],
+  mcpServers: {},
+  allow: [],
+  deny: [],
+  reserved: [],
+  skipped: [],
 };
 
-type CommandResult = Awaited<ReturnType<RunWorkItemDeps["commands"]["run"]>>;
-type TreeDiff = Awaited<ReturnType<GitWorkspace["treeDiff"]>>;
-type CommitResult = Awaited<ReturnType<GitWorkspace["commitConfig"]>>;
+const SIGNED_COMMIT = {
+  sha: HEAD,
+  message: `chore: add config\n\n${TRAILER}`,
+};
+
+// エージェントが形に沿って返した、PR の文。
+const PR_OUTPUT: SetupPrText = {
+  title: "chore: add the factory config",
+  body: "## 何を変えたか\n\n設定を足した",
+  reviewPoints: ["e2e の検証を入れるか"],
+  excluded: [{ run: "bun e2e", reason: "secrets が要る" }],
+};
+
+type CommandResult = Awaited<ReturnType<CommandRunner["run"]>>;
+type Commits = Awaited<ReturnType<GitWorkspace["commitsSince"]>>;
 
 const PASSED: CommandResult = { ok: true, output: "" };
 
-function completed(
-  overrides: Partial<Extract<ReadOnlyOutcome, { kind: "completed" }>> = {},
-): ReadOnlyOutcome {
+function change(
+  status: TreeChange["status"],
+  path: string,
+  newMode = "100644",
+): TreeChange {
+  return {
+    status,
+    path,
+    oldMode: status === "A" ? "000000" : "100644",
+    newMode: status === "D" ? "000000" : newMode,
+  };
+}
+
+const CONFIG_CHANGE = change("A", CONFIG_PATH);
+
+function completed(structuredOutput: unknown = PR_OUTPUT): AgentOutcome {
   return {
     kind: "completed",
-    output: { draft: true },
     sessionId: "session-1",
-    costUsd: 0.5,
-    activeMs: 120_000,
-    rateLimit: null,
-    ...overrides,
-  };
-}
-
-function readOnlyFailure(
-  reason: Extract<ReadOnlyOutcome, { kind: "failed" }>["reason"],
-): ReadOnlyOutcome {
-  return {
-    kind: "failed",
-    reason,
-    detail: `read-only run: ${reason}`,
-    sessionId: "session-2",
-    costUsd: 0.25,
-    activeMs: 30_000,
+    totalCostUsd: 1,
+    resultText: "Wrote the config.",
+    structuredOutput,
+    durationMs: 60_000,
     rateLimit: null,
   };
 }
 
-const RESETS_AT = new Date("2026-12-08T10:00:00.000Z");
+// 呼ぶたびに、次の値を返す。尽きたら最後の値を返し続ける。
+function sequence<T>(values: readonly T[], fallback: T): () => T {
+  let index = 0;
+  return () => {
+    const value = values[Math.min(index, values.length - 1)] ?? fallback;
+    index += 1;
+    return value;
+  };
+}
 
 type Options = {
   run?: Run;
-  kind?: WorkItemKind;
-  readOnly?: ReadOnlyOutcome;
-  /** `parse` が返す結果。省くと、案が合う。 */
-  parsed?: { ok: false; issues: readonly DraftIssue[] };
-  /** 形に合ったときの、エージェントの案。 */
-  agentDraft?: AgentDraft;
-  /** 取り込んだ先頭と、着手のコミットの、追跡しているパス。 */
+  /** 確かめるたびの、HEAD で読む設定のファイルの文面。省くと、いつもエージェントの設定を指す文面。text が undefined なら、ない。 */
+  heads?: readonly { text: string | undefined }[];
+  /** 文面ごとの、設定の読み方。 */
+  reads?: Readonly<Record<string, RepoConfigRead>>;
+  /** 確かめるたびの、着手から HEAD までの変更。省くと、設定のファイルの追加だけ。 */
+  changes?: readonly (readonly TreeChange[])[];
+  /** 着手のコミットで追跡しているパス。 */
   paths?: readonly string[];
-  headPaths?: readonly string[];
-  sync?: Awaited<ReturnType<GitWorkspace["sync"]>>;
-  files?: Readonly<Record<string, string>>;
-  diff?: TreeDiff;
-  worktreeCreated?: boolean;
-  worktreeExists?: boolean;
   commandResults?: Readonly<Record<string, readonly CommandResult[]>>;
-  commandMs?: number;
-  changedPaths?: readonly (readonly string[])[];
-  /** `CLAUDE.md` を書いた後に、git が無視するか。 */
+  /** 確かめるたびの、作業ツリーがきれいか。省くと、いつもきれい。 */
+  clean?: readonly boolean[];
+  /** 作業ツリーに残ったパス。省くと、読めない。 */
+  changedPaths?: readonly string[];
+  commits?: readonly Commits[];
+  /** エージェントの結果。順に返し、尽きたら最後を返す。 */
+  outcomes?: readonly AgentOutcome[];
+  /** 設定のファイルを、PR の文の形として読んだ結果。 */
+  prText?: SetupPrText | undefined;
+  /** 着手のコミットの設定のファイルの文面。省くと、ない。 */
+  startConfig?: string;
+  /** HEAD の `CLAUDE.md` の中身。省くと、決まりを守る短い文。null なら、読めない。 */
+  claudeMd?: string | null;
+  /** git が `CLAUDE.md` を無視するか。 */
   ignored?: boolean;
-  commit?: CommitResult;
-  fastForward?: boolean;
-  removeFile?: boolean;
-  branchHead?: string | undefined;
-  commits?: readonly { sha: string; message: string }[];
-  leakScan?: LeakScanResult<CommitLeakFinding>;
-  beforePush?: BeforePushOutcome;
-  settings?: Partial<typeof DEFAULT_FACTORY_SETTINGS>;
-  stopDuring?:
-    | "readOnly"
-    | "sync"
-    | "listPaths"
-    | "command"
-    | "commitConfig"
-    | "hasWorktree";
-  rateLimit?: RateLimitInfo;
+  prTemplate?: string;
 };
 
-// 偽の ports で、初期設定の実行の流れを組み立てる。呼び出しと書き込みを、起きた順に `calls` に残す。
+// 偽の ports で初期設定の流れを組み立て、呼び出しと書き込みを記録する。
 function setUp(options: Options = {}) {
-  const run = options.run ?? RUN;
   const updates: RunChanges[] = [];
-  const statuses: [string, string][] = [];
-  const changes: StatusChange[] = [];
-  const calls: string[] = [];
-  const requests: ReadOnlyRequest[] = [];
-  const commands: { cwd: string; command: string; timeoutMs: number }[] = [];
-  const written: { path: string; content: string }[] = [];
-  const commits: {
-    baseSha: string;
-    content: string;
-    message: string;
-    claudeMd: string | undefined;
-  }[] = [];
-  const pushes: string[] = [];
+  const events: string[] = [];
+  const requests: AgentRequest[] = [];
+  const commands: string[] = [];
   const created: { title: string; body: string; base: string }[] = [];
-  const rateLimits: RateLimitInfo[] = [];
-  const cleanups: string[] = [];
-  let elapsedMs = 0;
-  const control = createRunControl();
-  const stopAt = (step: NonNullable<Options["stopDuring"]>) => {
-    if (options.stopDuring === step) control.stop(RUN.id);
-  };
-  const results = new Map(
-    Object.entries(options.commandResults ?? {}).map(([command, list]) => [
+  const statuses: string[] = [];
+  const failures: { reason: string; run: RunChanges | undefined }[] = [];
+  const readPaths: string[] = [];
+  const ignoreChecks: boolean[] = [];
+  const nextHead = sequence(options.heads ?? [], { text: "agent" });
+  const run = options.run ?? RUN;
+  const commandResults = new Map(
+    Object.entries(options.commandResults ?? {}).map(([command, results]) => [
       command,
-      [...list],
+      sequence(results, PASSED),
     ]),
   );
-  const changedPaths = [...(options.changedPaths ?? [])];
-  const startPaths = options.paths ?? ["package.json", "README.md"];
-  const files = options.files ?? {};
-  const lastCommits = options.commits ?? [
-    {
-      sha: FACTORY_COMMIT,
-      message: `chore: add ${CONFIG_PATH}\n\n${COMMIT_TRAILER}`,
-    },
-  ];
+  const nextChanges = sequence(options.changes ?? [], [CONFIG_CHANGE]);
+  const nextCommits = sequence(options.commits ?? [], [SIGNED_COMMIT]);
+  const nextClean = sequence(options.clean ?? [], true);
+  const nextOutcome = sequence(options.outcomes ?? [], completed());
+  let lastCommits: Commits = [];
+  const reads: Readonly<Record<string, RepoConfigRead>> = options.reads ?? {};
 
-  const deps: RunWorkItemDeps = {
+  const runWorkItem = createRunWorkItem({
     runs: {
       findById: (id) => (id === run.id ? run : undefined),
-      update: (_id, change) => {
-        updates.push(change);
+      update: (_id, changes) => {
+        updates.push(changes);
         return true;
       },
     },
     workItems: {
-      findById: (id) =>
-        id === ITEM.id
-          ? { ...ITEM, kind: options.kind ?? "setup", status: "running" }
-          : undefined,
-      setStatus: (_id, from, to, change) => {
-        statuses.push([from, to]);
-        changes.push(change);
-        if (change.run !== undefined) updates.push(change.run);
-        return from === "running";
+      findById: (id) => (id === ITEM.id ? ITEM : undefined),
+      setStatus: (_id, _from, to, status) => {
+        statuses.push(to);
+        failures.push({ reason: String(status.reason), run: status.run });
+        if (status.run !== undefined) updates.push(status.run);
+        return true;
       },
     },
-    settings: {
-      get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...options.settings }),
-    },
+    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
     git: {
-      sync: async () => {
-        calls.push("sync");
-        stopAt("sync");
-        return options.sync ?? { ok: true, defaultBranch: "trunk", sha: HEAD };
-      },
+      sync: async () => ({ ok: true, defaultBranch: "trunk", sha: SHA }),
       branchTaken: async () => false,
       readFile: async (_fullName, sha, path) => {
-        calls.push(`readFile ${sha === HEAD ? "head" : "start"} ${path}`);
-        return files[path];
+        readPaths.push(`${sha} ${path}`);
+        if (path === CONFIG_PATH && sha === HEAD) return nextHead().text;
+        if (path === CONFIG_PATH && sha === SHA) return options.startConfig;
+        if (path === "CLAUDE.md" && sha === HEAD) {
+          return options.claudeMd === null
+            ? undefined
+            : (options.claudeMd ?? "# blog\n\n- `bun test` で確かめる\n");
+        }
+        return options.prTemplate;
       },
       listFiles: async () => [],
-      listPaths: async (_fullName, sha) => {
-        calls.push(`listPaths ${sha === HEAD ? "head" : "start"}`);
-        stopAt("listPaths");
-        return sha === HEAD ? (options.headPaths ?? startPaths) : startPaths;
-      },
+      listPaths: async () => options.paths ?? [],
       exportDirectory: async () => {},
-      createWorktree: async (_fullName, path, branch, sha) => {
-        calls.push(`createWorktree ${path} ${branch} ${sha}`);
-        return options.worktreeCreated ?? true;
+      createWorktree: async () => {
+        events.push("createWorktree");
+        return true;
       },
       createDetachedWorktree: async () => true,
-      headCommit: async () => START,
-      hasWorktree: async () => {
-        stopAt("hasWorktree");
-        return options.worktreeExists ?? true;
-      },
-      removeWorktree: async (_fullName, path, branch) => {
-        calls.push(`removeWorktree ${path} ${branch}`);
-        cleanups.push(`remove ${path}`);
-      },
+      headCommit: async () => SHA,
+      hasWorktree: async () => true,
+      removeWorktree: async () => {},
       currentBranch: async () => RUN.branch,
-      commitsSince: async () => lastCommits,
-      pullRequestCommits: async () => ({ ok: true, commits: [] }),
-      branchHead: async () =>
-        "branchHead" in options ? options.branchHead : FACTORY_COMMIT,
-      isClean: async () => true,
-      changesSince: async () => [
-        {
-          status: "A",
-          path: CONFIG_PATH,
-          oldMode: "000000",
-          newMode: "100644",
-        },
-      ],
-      writePatch: async (_path, _sha, file) => {
-        cleanups.push(`patch ${file}`);
+      commitsSince: async () => {
+        lastCommits = nextCommits();
+        return lastCommits;
       },
-      treeDiff: async () => options.diff ?? [],
+      pullRequestCommits: async () => ({ ok: true, commits: [] }),
+      branchHead: async () => lastCommits.at(-1)?.sha,
+      isClean: async () => nextClean(),
+      changesSince: async () => nextChanges(),
+      writePatch: async () => {},
+      treeDiff: async () => [],
       listSymlinks: async () => [],
       readBlob: async () => ({ kind: "text", text: "" }),
       blobSizes: async () => new Map(),
-      changedPaths: async () => {
-        calls.push("changedPaths");
-        return changedPaths.shift() ?? [CONFIG_PATH];
+      changedPaths: async () => options.changedPaths,
+      writeWorktreeFile: async () => true,
+      readWorktreeFile: async () => undefined,
+      removeWorktreeFile: async () => true,
+      isIgnored: async (_path, _relativePath, ignoringIndex) => {
+        ignoreChecks.push(ignoringIndex === true);
+        return options.ignored ?? false;
       },
-      writeWorktreeFile: async (_path, relativePath, content) => {
-        calls.push(`write ${relativePath}`);
-        written.push({ path: relativePath, content });
-        return true;
-      },
-      readWorktreeFile: async (_path, relativePath) =>
-        written.findLast((file) => file.path === relativePath)?.content,
-      removeWorktreeFile: async (_path, relativePath) => {
-        calls.push(`removeFile ${relativePath}`);
-        return options.removeFile ?? true;
-      },
-      isIgnored: async () => options.ignored ?? false,
-      commitConfig: async (_fullName, baseSha, content, message, claudeMd) => {
-        stopAt("commitConfig");
-        calls.push("commitConfig");
-        commits.push({ baseSha, content, message, claudeMd });
-        return options.commit ?? { ok: true, sha: FACTORY_COMMIT };
-      },
-      fastForward: async (_path, sha) => {
-        calls.push(`fastForward ${sha}`);
-        return options.fastForward ?? true;
-      },
+      commitConfig: async () => ({ ok: true, sha: SHA }),
     },
     commands: {
-      run: async (cwd, command, timeoutMs) => {
-        calls.push(`run ${command}`);
-        stopAt("command");
-        commands.push({ cwd, command, timeoutMs });
-        elapsedMs += options.commandMs ?? 0;
-        return results.get(command)?.shift() ?? PASSED;
+      run: async (_cwd, command) => {
+        events.push(`command ${command}`);
+        commands.push(command);
+        return commandResults.get(command)?.() ?? PASSED;
       },
     },
     agent: {
-      run: async () => {
-        throw new Error("a setup run must not start an agent session");
+      run: async (request) => {
+        events.push("agent");
+        requests.push(request);
+        const outcome = nextOutcome();
+        if (outcome.sessionId !== null) request.onInit(outcome.sessionId);
+        return outcome;
       },
     },
     pullRequests: {
-      push: async ({ sha }) => {
-        calls.push("push");
-        pushes.push(sha);
-        return { ok: true, detail: "" };
-      },
+      push: async () => ({ ok: true, detail: "" }),
       create: async (input) => {
-        calls.push("create");
         created.push(input);
         return {
           ok: true,
@@ -426,1247 +312,939 @@ function setUp(options: Options = {}) {
           reused: false,
         };
       },
-      findOpen: async () => {
-        calls.push("findOpen");
-        return undefined;
-      },
+      findOpen: async () => undefined,
       rewriteBody: async () => ({ ok: true, detail: "" }),
     },
     leaks: {
-      scan: async () => options.leakScan ?? { kind: "clean" },
+      scan: async () => ({ kind: "clean" }),
       scanText: async () => ({ kind: "clean" }),
     },
-    checkBeforePush: async () =>
-      options.beforePush ?? { kind: "clear", holdCiFiles: true },
+    checkBeforePush: async () => ({ kind: "clear", holdCiFiles: true }),
     extensions: {
-      write: async () => {
-        throw new Error("a setup run must not write extensions");
-      },
+      write: async (runDir, merged) => ({
+        dir: `${runDir}/ext`,
+        expected: {
+          tools: ["Bash", "Edit"],
+          mcpServers: [],
+          pluginName: "afk",
+          skills: [],
+          agents: [],
+          permissionMode: "bypassPermissions",
+        },
+        record: merged.record,
+        findChange: async () => undefined,
+      }),
     },
-    status: {
-      recordRateLimit: (info) => {
-        rateLimits.push(info);
-      },
-    },
-    clock: { now: () => new Date(NOW.getTime() + elapsedMs) },
+    status: { recordRateLimit: () => {} },
+    clock: { now: () => NOW },
     cleanups: { schedule: () => {} },
-    control,
+    control: createRunControl(),
     ids: { generate: () => NONCE },
-    dirs: { runs: RUNS_DIR },
-    readRepositoryStage: async () => {
-      throw new Error("a setup run must not read the repository stage");
-    },
-    factoryStage: {
-      stage: "factory",
-      sha: null,
+    dirs: { runs: "/data/runs" },
+    readRepositoryStage: async () => ({
+      ...FACTORY_STAGE,
+      stage: "repository",
+      sha: SHA,
       instructions: [],
-      skills: [],
-      agents: [],
-      mcpServers: {},
-      allow: [],
-      deny: [],
-      reserved: [],
-      skipped: [],
-    },
+    }),
+    factoryStage: FACTORY_STAGE,
     factoryPrTemplate: "factory template",
-    parseRepoConfig: () => {
-      throw new Error("a setup run must not read the config file");
+    parseRepoConfig: (text) => {
+      if (text === "agent") return { kind: "present", config: AGENT_CONFIG };
+      if (text !== undefined && reads[text] !== undefined) return reads[text];
+      return { kind: "missing" };
     },
-    prText: {
-      jsonSchema: SCHEMA,
-      parse: () => {
-        throw new Error("a setup run must not ask an agent for PR text");
-      },
+    prText: { jsonSchema: '{"type":"object"}', parse: () => undefined },
+    setupPrText: {
+      jsonSchema: '{"type":"setup"}',
+      parse: () =>
+        Object.hasOwn(options, "prText") ? options.prText : PR_OUTPUT,
     },
-    runReadOnly: async (request) => {
-      calls.push("runReadOnly");
-      stopAt("readOnly");
-      requests.push(request);
-      return (
-        options.readOnly ?? completed({ rateLimit: options.rateLimit ?? null })
-      );
-    },
-    draftFormat: {
-      jsonSchema: SCHEMA,
-      parse: (value) => {
-        if (options.parsed !== undefined && value !== undefined) {
-          return options.parsed;
-        }
-        return { ok: true, draft: options.agentDraft ?? AGENT_DRAFT };
-      },
-    },
-  };
-  const runWorkItem = createRunWorkItem(deps);
-  const latest = (): RunChanges =>
-    updates.reduce<RunChanges>((all, change) => ({ ...all, ...change }), {});
+  });
+
   return {
     start: () => runWorkItem(RUN.id),
     updates,
-    latest,
-    statuses,
-    changes,
-    calls,
+    events,
     requests,
     commands,
-    written,
-    commits,
-    pushes,
     created,
-    rateLimits,
-    cleanups,
+    statuses,
+    failures,
+    readPaths,
+    ignoreChecks,
+    latest: (): RunChanges =>
+      updates.reduce<RunChanges>(
+        (all, changes) => ({ ...all, ...changes }),
+        {},
+      ),
   };
 }
 
-// 流れが書いた最後の状態の移り変わり。
-function lastChange(world: ReturnType<typeof setUp>): StatusChange | undefined {
-  return world.changes.at(-1);
+// 検証が通らずに、失敗にした実行の、失敗の種類と詳細。
+async function failure(
+  options: Options,
+): Promise<{ kind: FailureKind | undefined; detail: string | undefined }> {
+  const world = setUp(options);
+  await world.start();
+  const run = world.latest();
+  return {
+    kind: run.failureKind ?? undefined,
+    detail: run.failureDetail ?? undefined,
+  };
 }
 
-describe("a setup run before the draft", () => {
-  test("prepares the worktree without reading the config or running setup commands", async () => {
-    const world = setUp();
+describe("a setup item", () => {
+  describe("the preparation", () => {
+    test("fails the run when the config file is already in the start commit", async () => {
+      const result = await failure({ startConfig: "{}" });
 
-    await world.start();
-
-    expect(world.calls.slice(0, 3)).toEqual([
-      "sync",
-      `createWorktree ${WORKTREE} chore/afk-12 ${HEAD}`,
-      "runReadOnly",
-    ]);
-  });
-
-  test("records the start commit and the target branch", async () => {
-    const world = setUp();
-
-    await world.start();
-
-    expect(world.updates[0]).toEqual({ phase: "preparing" });
-    expect(world.updates[1]).toEqual({
-      startSha: HEAD,
-      defaultBranch: "trunk",
-    });
-  });
-
-  test("moves to the drafting phase", async () => {
-    const world = setUp();
-
-    await world.start();
-
-    expect(world.updates).toContainEqual({ phase: "drafting" });
-  });
-
-  test("fails the run when the clone cannot be synced", async () => {
-    const world = setUp({ sync: { ok: false, detail: "offline" } });
-
-    await world.start();
-
-    expect(lastChange(world)?.run).toMatchObject({
-      failureKind: "setup_failed",
-      failureDetail: "offline",
-    });
-  });
-});
-
-describe("drafting", () => {
-  test("reads the repository at the start commit with the read-only run", async () => {
-    const world = setUp();
-
-    await world.start();
-
-    expect(world.requests[0]).toMatchObject({
-      repository: "acme/blog",
-      baseSha: HEAD,
-      jsonSchema: SCHEMA,
-    });
-  });
-
-  test("passes the title of the work item to the draft as untrusted data", async () => {
-    const world = setUp();
-
-    await world.start();
-
-    expect(world.requests[0]?.task).toContain(
-      `<request-title-${NONCE}>\nacme/blog の初期設定\n</request-title-${NONCE}>`,
-    );
-  });
-
-  test("passes the description of the work item to the draft as untrusted data", async () => {
-    const world = setUp();
-
-    await world.start();
-
-    expect(world.requests[0]?.task).toContain(
-      `<request-description-${NONCE}>\n## 目的\n\nbun を使う。npm は使わない。\n</request-description-${NONCE}>`,
-    );
-  });
-
-  test("asks the agent to fix an answer of the wrong shape", async () => {
-    const issues: readonly DraftIssue[] = [{ path: "checks", code: "invalid" }];
-    const world = setUp({ parsed: { ok: false, issues } });
-
-    await world.start();
-
-    expect(world.requests[0]?.review?.({ draft: true })).toContain(
-      "checks: invalid",
-    );
-  });
-
-  test("does not ask for a fix when the answer fits the shape", async () => {
-    const world = setUp();
-
-    await world.start();
-
-    expect(world.requests[0]?.review?.(undefined)).toBeNull();
-  });
-
-  test("adds the time, cost and session of the read-only run to the run", async () => {
-    const world = setUp();
-
-    await world.start();
-
-    expect(world.updates).toContainEqual({
-      costUsd: 0.5,
-      activeMs: 120_000,
-      sessionId: "session-1",
-    });
-  });
-
-  test("adds to what the run already used", async () => {
-    const world = setUp({
-      run: { ...RUN, activeMs: 60_000, costUsd: 1, sessionId: "older" },
-    });
-
-    await world.start();
-
-    expect(world.updates).toContainEqual({
-      costUsd: 1.5,
-      activeMs: 180_000,
-      sessionId: "session-1",
-    });
-  });
-
-  test("keeps the session when the read-only run did not report one", async () => {
-    const world = setUp({
-      run: { ...RUN, sessionId: "older" },
-      readOnly: completed({ sessionId: "later" }),
-    });
-
-    await world.start();
-
-    expect(world.latest().sessionId).toBe("later");
-  });
-
-  test("records the rate limit that the agent reported", async () => {
-    const info: RateLimitInfo = {
-      status: "allowed",
-      resetsAt: null,
-      fiveHourUtilization: 0.4,
-      fiveHourResetsAt: null,
-    };
-    const world = setUp({ rateLimit: info });
-
-    await world.start();
-
-    expect(world.rateLimits).toEqual([info]);
-  });
-
-  test("pauses the run for the approval with the draft and the first version", async () => {
-    const world = setUp();
-
-    await world.start();
-
-    expect(lastChange(world)).toMatchObject({
-      actor: "factory",
-      reason: "draft_approval",
-      run: {
-        result: "paused",
-        pauseReason: "draft_approval",
-        pausedAt: NOW,
-        resumeAt: null,
-        resumeRequestedAt: null,
-        phase: "drafting",
-        setupVersion: 1,
-        setupApproval: null,
-        setupNotice: null,
-        setupDraft: {
-          setup: [{ run: "bun install" }],
-          checks: [{ name: "test", run: "bun test" }],
-          reviewPoints: ["Is bun the package manager?"],
-        },
-      },
-    });
-  });
-
-  test("finishes the draft the way the repository preparation does", async () => {
-    const world = setUp({
-      paths: ["README.md"],
-    });
-
-    await world.start();
-
-    expect(lastChange(world)?.run?.setupDraft?.checks[0]?.source).toBeNull();
-  });
-
-  test("moves the work item from running to paused", async () => {
-    const world = setUp();
-
-    await world.start();
-
-    expect(world.statuses).toEqual([["running", "paused"]]);
-  });
-
-  test.each<
-    [
-      string,
-      Extract<ReadOnlyOutcome, { kind: "failed" }>["reason"],
-      FailureKind,
-    ]
-  >([
-    ["a time limit", "timed_out", "time_exceeded"],
-    ["a budget limit", "budget_exceeded", "budget_exceeded"],
-    ["an agent error", "agent_error", "agent_error"],
-    ["an extension mismatch", "extension_mismatch", "extension_mismatch"],
-    ["a worktree that was written to", "worktree_changed", "agent_error"],
-    [
-      "a worktree that could not be made",
-      "worktree_unavailable",
-      "setup_failed",
-    ],
-  ])(
-    "fails the run with the matching kind for %s",
-    async (_case, reason, kind) => {
-      const world = setUp({ readOnly: readOnlyFailure(reason) });
-
-      await world.start();
-
-      expect(lastChange(world)?.run).toMatchObject({
-        result: "failed",
-        failureKind: kind,
-        failureDetail: expect.stringContaining(reason),
+      expect(result).toEqual({
+        kind: "config_exists",
+        detail:
+          ".afk-factory/config.json is already in the commit the run started from",
       });
-    },
-  );
-
-  test("still counts what a failed read-only run used", async () => {
-    const world = setUp({ readOnly: readOnlyFailure("timed_out") });
-
-    await world.start();
-
-    expect(world.updates).toContainEqual({
-      costUsd: 0.25,
-      activeMs: 30_000,
-      sessionId: "session-2",
-    });
-  });
-
-  test("pauses the run when the usage limit was reached", async () => {
-    const world = setUp({
-      readOnly: {
-        kind: "usage_limited",
-        resetsAt: RESETS_AT,
-        sessionId: null,
-        costUsd: null,
-        activeMs: 0,
-        rateLimit: null,
-      },
     });
 
-    await world.start();
-
-    expect(lastChange(world)?.run).toMatchObject({
-      result: "paused",
-      pauseReason: "usage_limit",
-      resumeAt: RESETS_AT,
-    });
-  });
-
-  test("does not add a cost that was not reported", async () => {
-    const world = setUp({
-      run: { ...RUN, costUsd: 1 },
-      readOnly: {
-        kind: "usage_limited",
-        resetsAt: null,
-        sessionId: null,
-        costUsd: null,
-        activeMs: 0,
-        rateLimit: null,
-      },
-    });
-
-    await world.start();
-
-    expect(world.updates).toContainEqual({
-      costUsd: 1,
-      activeMs: 0,
-      sessionId: null,
-    });
-  });
-
-  test("fails the run with the places of a draft that does not fit the shape", async () => {
-    const world = setUp({
-      parsed: {
-        ok: false,
-        issues: [
-          { path: "checks.0.run", code: "too_big" },
-          { path: "", code: "invalid_type" },
-        ],
-      },
-    });
-
-    await world.start();
-
-    expect(lastChange(world)?.run).toMatchObject({
-      failureKind: "invalid_draft",
-      failureDetail: "checks.0.run: too_big; (root): invalid_type",
-    });
-  });
-
-  test("fails the run when the config file is already in the start commit", async () => {
-    const world = setUp({ paths: [CONFIG_PATH, "package.json"] });
-
-    await world.start();
-
-    expect(lastChange(world)?.run).toMatchObject({
-      failureKind: "config_exists",
-    });
-  });
-
-  test("fails the run when no check is left in the draft", async () => {
-    const world = setUp({ agentDraft: { ...AGENT_DRAFT, checks: [] } });
-
-    await world.start();
-
-    expect(lastChange(world)?.run).toMatchObject({
-      failureKind: "no_checks",
-      failureDetail: "no checks were left in the draft",
-    });
-  });
-
-  test("shows the draft to a person when a check was only set aside for its shell symbols", async () => {
-    const world = setUp({
-      agentDraft: {
-        ...AGENT_DRAFT,
-        checks: [
-          {
-            name: "all",
-            run: "bun lint && bun test",
-            source: null,
-            reason: "both",
-          },
-        ],
-      },
-    });
-
-    await world.start();
-
-    expect(lastChange(world)?.run?.setupDraft).toMatchObject({
-      checks: [],
-      excluded: [{ by: "factory", rule: "shell_symbols" }],
-    });
-  });
-
-  test("writes nothing when the run is stopped while it lists the files", async () => {
-    const world = setUp({ stopDuring: "listPaths" });
-
-    await world.start();
-
-    expect(world.statuses).toEqual([]);
-  });
-
-  test("fails the run when the read-only run was aborted without a stop signal", async () => {
-    const world = setUp({
-      readOnly: {
-        kind: "aborted",
-        sessionId: null,
-        costUsd: null,
-        activeMs: 0,
-        rateLimit: null,
-      },
-    });
-
-    await world.start();
-
-    expect(lastChange(world)?.run).toMatchObject({
-      failureKind: "agent_error",
-      failureDetail: "the read-only run was aborted",
-    });
-  });
-
-  test("writes nothing when the run is stopped while the agent reads", async () => {
-    const world = setUp({ stopDuring: "readOnly" });
-
-    await world.start();
-
-    expect(world.statuses).toEqual([]);
-  });
-
-  test("does not draft when the run already used its time", async () => {
-    const world = setUp({
-      run: {
-        ...RUN,
-        activeMs: DEFAULT_FACTORY_SETTINGS.timeLimitMinutes * 60_000,
-      },
-    });
-
-    await world.start();
-
-    expect(world.calls).not.toContain("runReadOnly");
-  });
-
-  test("fails the run with the time limit when it already used its time", async () => {
-    const world = setUp({
-      run: {
-        ...RUN,
-        activeMs: DEFAULT_FACTORY_SETTINGS.timeLimitMinutes * 60_000,
-      },
-    });
-
-    await world.start();
-
-    expect(lastChange(world)?.run).toMatchObject({
-      failureKind: "time_exceeded",
-    });
-  });
-
-  test("does not draft when the run already used its budget", async () => {
-    const world = setUp({
-      run: { ...RUN, costUsd: DEFAULT_FACTORY_SETTINGS.budgetUsd },
-    });
-
-    await world.start();
-
-    expect(lastChange(world)?.run).toMatchObject({
-      failureKind: "budget_exceeded",
-    });
-  });
-});
-
-describe("a setup run that resumes before the approval", () => {
-  test.each<[string, Run]>([
-    ["no approval", DRAFTED],
-    [
-      "an approval of an earlier version",
-      {
-        ...DRAFTED,
-        setupApproval: { version: 1, config: APPROVED, claudeMd: false },
-      },
-    ],
-  ])("pauses again for the approval with %s", async (_case, run) => {
-    const world = setUp({ run });
-
-    await world.start();
-
-    expect(lastChange(world)).toMatchObject({
-      reason: "draft_approval",
-      run: { result: "paused", pauseReason: "draft_approval" },
-    });
-  });
-
-  test("does not bump the version when it only pauses again", async () => {
-    const world = setUp({ run: DRAFTED });
-
-    await world.start();
-
-    expect(lastChange(world)?.run?.setupVersion).toBeUndefined();
-  });
-
-  test("runs nothing when it only pauses again", async () => {
-    const world = setUp({ run: DRAFTED });
-
-    await world.start();
-
-    expect(world.calls).toEqual([]);
-  });
-
-  test("does not need the worktree to pause again", async () => {
-    const world = setUp({ run: DRAFTED, worktreeExists: false });
-
-    await world.start();
-
-    expect(world.statuses).toEqual([["running", "paused"]]);
-  });
-
-  test("does not draft again when the draft is already there", async () => {
-    const world = setUp({ run: DRAFTED });
-
-    await world.start();
-
-    expect(world.requests).toEqual([]);
-  });
-
-  test("takes the setup flow whatever phase the run was in", async () => {
-    const world = setUp({ run: { ...DRAFTED, phase: "verifying" } });
-
-    await world.start();
-
-    expect(lastChange(world)?.run).toMatchObject({
-      pauseReason: "draft_approval",
-    });
-  });
-});
-
-describe("verifying the approved config", () => {
-  test("fetches the clone and checks the default branch before it prepares anything", async () => {
-    const world = setUp({ run: APPROVED_RUN });
-
-    await world.start();
-
-    expect(world.calls.slice(0, 4)).toEqual([
-      "sync",
-      `readFile head ${CONFIG_PATH}`,
-      "removeWorktree /data/runs/run-1/worktree chore/afk-12",
-      `createWorktree ${WORKTREE} chore/afk-12 ${START}`,
-    ]);
-  });
-
-  test("moves to the verifying phase", async () => {
-    const world = setUp({ run: APPROVED_RUN });
-
-    await world.start();
-
-    expect(world.updates[0]).toEqual({ phase: "verifying" });
-  });
-
-  test("writes the approved config into the worktree", async () => {
-    const world = setUp({ run: APPROVED_RUN });
-
-    await world.start();
-
-    expect(world.written[0]).toEqual({
-      path: CONFIG_PATH,
-      content: `${JSON.stringify(
-        {
-          setup: APPROVED.setup,
-          checks: APPROVED.checks,
-          prTemplate: null,
-          protectedPaths: ["db/**"],
-        },
-        null,
-        2,
-      )}\n`,
-    });
-  });
-
-  test("runs the approved setup and then the checks in the worktree", async () => {
-    const world = setUp({ run: APPROVED_RUN });
-
-    await world.start();
-
-    expect(world.commands.map((command) => command.command)).toEqual([
-      "bun install --frozen-lockfile",
-      "bun test",
-      "bun lint",
-    ]);
-  });
-
-  test("runs the commands in the worktree under what is left of the time limit", async () => {
-    const world = setUp({
-      run: { ...APPROVED_RUN, activeMs: 10 * 60_000 },
-      settings: { timeLimitMinutes: 30 },
-    });
-
-    await world.start();
-
-    expect(world.commands[0]).toEqual({
-      cwd: WORKTREE,
-      command: "bun install --frozen-lockfile",
-      timeoutMs: 20 * 60_000,
-    });
-  });
-
-  test("counts the time of the commands on the run", async () => {
-    const world = setUp({ run: APPROVED_RUN, commandMs: 1000 });
-
-    await world.start();
-
-    expect(world.updates).toContainEqual({ activeMs: 1000 });
-  });
-
-  test("fails the run when the time of the run is used up by a command", async () => {
-    const world = setUp({
-      run: APPROVED_RUN,
-      settings: { timeLimitMinutes: 1 },
-      commandMs: 60_000,
-    });
-
-    await world.start();
-
-    expect(lastChange(world)?.run).toMatchObject({
-      failureKind: "time_exceeded",
-    });
-  });
-
-  test("creates the commit on the start commit with the approved config", async () => {
-    const world = setUp({ run: APPROVED_RUN });
-
-    await world.start();
-
-    expect(world.commits).toEqual([
-      {
-        baseSha: START,
-        content: world.written[0]?.content ?? "",
-        message: `chore: add ${CONFIG_PATH}\n\n${COMMIT_TRAILER}`,
-        claudeMd: undefined,
-      },
-    ]);
-  });
-
-  test("removes the written file before it moves the branch to the commit", async () => {
-    const world = setUp({ run: APPROVED_RUN });
-
-    await world.start();
-
-    const order = [
-      `removeFile ${CONFIG_PATH}`,
-      "commitConfig",
-      `fastForward ${FACTORY_COMMIT}`,
-      "push",
-    ];
-    expect(world.calls.filter((call) => order.includes(call))).toEqual(order);
-  });
-
-  test("records the result of the commands for the pull request", async () => {
-    const world = setUp({ run: APPROVED_RUN });
-
-    await world.start();
-
-    expect(world.updates).toContainEqual({
-      setupVerification: VERIFICATION,
-      setupNotice: null,
-    });
-  });
-
-  test("clears the notice of an earlier return to the approval", async () => {
-    const world = setUp({
-      run: {
-        ...APPROVED_RUN,
-        setupNotice: {
-          kind: "changed",
-          paths: ["package.json"],
-          truncated: false,
-        },
-      },
-    });
-
-    await world.start();
-
-    expect(world.updates).toContainEqual(
-      expect.objectContaining({ setupNotice: null }),
-    );
-  });
-
-  test("goes through the ordinary publish stage and moves the work item to review", async () => {
-    const world = setUp({ run: APPROVED_RUN });
-
-    await world.start();
-
-    expect(lastChange(world)).toMatchObject({
-      reason: "pr_created",
-      run: {
-        result: "succeeded",
-        prNumber: 7,
-        prUrl: "https://github.com/acme/blog/pull/7",
-      },
-    });
-  });
-
-  test("pushes the commit that the factory made", async () => {
-    const world = setUp({ run: APPROVED_RUN });
-
-    await world.start();
-
-    expect(world.pushes).toEqual([FACTORY_COMMIT]);
-  });
-
-  test("builds the title and the body of the pull request from the fixed builders", async () => {
-    const world = setUp({ run: APPROVED_RUN });
-
-    await world.start();
-
-    expect(world.created[0]).toMatchObject({
-      title: preparationPrTitle({ kind: "none" }),
-      base: "trunk",
-    });
-  });
-
-  test("starts the body of the pull request with the fixed body", async () => {
-    const world = setUp({ run: APPROVED_RUN });
-
-    await world.start();
-
-    expect(world.created[0]?.body).toStartWith(
-      preparationPrBody({
-        draft: DRAFT,
-        approval: APPROVED,
-        verification: VERIFICATION,
-      }),
-    );
-  });
-
-  test("ends the body of the pull request with the factory record that flags the config", async () => {
-    const world = setUp({ run: APPROVED_RUN });
-
-    await world.start();
-
-    expect(world.created[0]?.body).toContain(
-      "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>",
-    );
-  });
-
-  test("lists the approved checks in the factory record", async () => {
-    const world = setUp({ run: APPROVED_RUN });
-
-    await world.start();
-
-    expect(world.created[0]?.body).toContain("- `lint`: 通った");
-  });
-
-  test("passes the same pre-push gate as an ordinary run", async () => {
-    const world = setUp({ run: APPROVED_RUN, beforePush: { kind: "blocked" } });
-
-    await world.start();
-
-    expect(lastChange(world)).toMatchObject({
-      reason: "ci_exposure",
-      run: { result: "paused", pauseReason: "ci_exposure" },
-    });
-  });
-
-  test("does not push when the scan finds a secret", async () => {
-    const world = setUp({
-      run: APPROVED_RUN,
-      leakScan: { kind: "failed", detail: "gitleaks is missing" },
-    });
-
-    await world.start();
-
-    expect(world.pushes).toEqual([]);
-  });
-
-  test("fails the run when the config file is on the fetched default branch", async () => {
-    const world = setUp({
-      run: APPROVED_RUN,
-      files: { [CONFIG_PATH]: "{}" },
-    });
-
-    await world.start();
-
-    expect(lastChange(world)?.run).toMatchObject({
-      failureKind: "config_exists",
-    });
-  });
-
-  test("fails the run when the clone cannot be fetched", async () => {
-    const world = setUp({
-      run: APPROVED_RUN,
-      sync: { ok: false, detail: "offline" },
-    });
-
-    await world.start();
-
-    expect(lastChange(world)?.run).toMatchObject({
-      failureKind: "setup_failed",
-      failureDetail: "offline",
-    });
-  });
-
-  test("fails the run when the worktree cannot be made again", async () => {
-    const world = setUp({ run: APPROVED_RUN, worktreeCreated: false });
-
-    await world.start();
-
-    expect(lastChange(world)?.run).toMatchObject({
-      failureKind: "setup_failed",
-    });
-  });
-
-  test("writes nothing when the run is stopped while it fetches", async () => {
-    const world = setUp({ run: APPROVED_RUN, stopDuring: "sync" });
-
-    await world.start();
-
-    expect(world.statuses).toEqual([]);
-  });
-
-  test("makes the worktree again even when the folder is gone", async () => {
-    const world = setUp({ run: APPROVED_RUN, worktreeExists: false });
-
-    await world.start();
-
-    expect(lastChange(world)).toMatchObject({ reason: "pr_created" });
-  });
-
-  test("removes the worktree it made when the run fails afterwards", async () => {
-    const world = setUp({
-      run: APPROVED_RUN,
-      commit: { ok: false, reason: "git_failed" },
-    });
-
-    await world.start();
-
-    // 1つ目は、検証が作り直す前の worktree を消した分である。
-    expect(world.cleanups).toEqual([
-      `remove ${WORKTREE}`,
-      `patch ${RUNS_DIR}/run-1/changes.patch`,
-      `remove ${WORKTREE}`,
-    ]);
-  });
-});
-
-describe("what sends the run back to the approval", () => {
-  const CHANGED: TreeDiff = [
-    {
-      status: "M",
-      path: "package.json",
-      oldMode: "100644",
-      newMode: "100644",
-      oldOid: "1",
-      newOid: "2",
-      added: 1,
-      deleted: 0,
-    },
-  ];
-
-  test("pauses with a notice when a watched file changed on the default branch", async () => {
-    const world = setUp({ run: APPROVED_RUN, diff: CHANGED });
-
-    await world.start();
-
-    expect(lastChange(world)?.run).toMatchObject({
-      result: "paused",
-      pauseReason: "draft_approval",
-      phase: "drafting",
-      setupVersion: 3,
-      setupNotice: {
-        kind: "changed",
-        paths: ["package.json"],
-        truncated: false,
-      },
-      setupVerification: null,
-    });
-  });
-
-  test("runs no command when a watched file changed", async () => {
-    const world = setUp({ run: APPROVED_RUN, diff: CHANGED });
-
-    await world.start();
-
-    expect(world.commands).toEqual([]);
-  });
-
-  test("watches the files that the commands cite as sources", async () => {
-    const draft: ConfigDraft = {
-      ...DRAFT,
-      checks: [
-        {
-          name: "test",
-          run: "bun test",
-          source: { path: "scripts/ci.sh", key: null },
-          reason: "r",
-        },
-      ],
-    };
-    const world = setUp({
-      run: { ...APPROVED_RUN, setupDraft: draft },
-      diff: CHANGED.map((entry) => ({ ...entry, path: "scripts/ci.sh" })),
-    });
-
-    await world.start();
-
-    expect(lastChange(world)?.run?.setupNotice).toMatchObject({
-      kind: "changed",
-      paths: ["scripts/ci.sh"],
-    });
-  });
-
-  test("keeps the earlier approval so that the dialog opens from it", async () => {
-    const world = setUp({ run: APPROVED_RUN, diff: CHANGED });
-
-    await world.start();
-
-    expect(lastChange(world)?.run?.setupApproval).toBeUndefined();
-  });
-
-  test("pauses with the failed command and the tail of its output", async () => {
-    const world = setUp({
-      run: APPROVED_RUN,
-      commandResults: { "bun test": [{ ok: false, output: "1 fail" }] },
-    });
-
-    await world.start();
-
-    expect(lastChange(world)?.run).toMatchObject({
-      result: "paused",
-      pauseReason: "draft_approval",
-      setupVersion: 3,
-      setupNotice: {
-        kind: "check_failed",
-        phase: "checks",
-        name: "test",
-        run: "bun test",
-        outputTail: "1 fail",
-      },
-    });
-  });
-
-  test("stops at the first command that failed", async () => {
-    const world = setUp({
-      run: APPROVED_RUN,
-      commandResults: {
-        "bun install --frozen-lockfile": [{ ok: false, output: "no" }],
-      },
-    });
-
-    await world.start();
-
-    expect(world.commands.map((command) => command.command)).toEqual([
-      "bun install --frozen-lockfile",
-    ]);
-  });
-
-  test("pauses with the leftover paths when the setup left a change behind", async () => {
-    const world = setUp({
-      run: APPROVED_RUN,
-      changedPaths: [[CONFIG_PATH, "node_modules/.cache/x"]],
-    });
-
-    await world.start();
-
-    expect(lastChange(world)?.run?.setupNotice).toEqual({
-      kind: "leftover",
-      phase: "setup",
-      paths: ["node_modules/.cache/x"],
-      truncated: false,
-    } satisfies SetupNotice);
-  });
-
-  test("pauses with the leftover paths when the checks left a change behind", async () => {
-    const world = setUp({
-      run: APPROVED_RUN,
-      changedPaths: [[CONFIG_PATH], [CONFIG_PATH, "dist/out.js"]],
-    });
-
-    await world.start();
-
-    expect(lastChange(world)?.run?.setupNotice).toMatchObject({
-      kind: "leftover",
-      phase: "checks",
-      paths: ["dist/out.js"],
-    });
-  });
-
-  test("makes the next approval for a new version, not for the one that was shown", async () => {
-    const world = setUp({
-      run: {
-        ...APPROVED_RUN,
-        setupVersion: 5,
-        setupApproval: { version: 5, config: APPROVED, claudeMd: false },
-      },
-      diff: CHANGED,
-    });
-
-    await world.start();
-
-    expect(lastChange(world)?.run?.setupVersion).toBe(6);
-  });
-});
-
-describe("CLAUDE.md in the commit", () => {
-  const WITH_CLAUDE_MD: Run = {
-    ...APPROVED_RUN,
-    setupApproval: { version: 2, config: APPROVED, claudeMd: true },
-  };
-
-  test("adds the CLAUDE.md of the draft when the approval says so", async () => {
-    const world = setUp({ run: WITH_CLAUDE_MD });
-
-    await world.start();
-
-    expect(world.commits[0]).toMatchObject({
-      claudeMd: CLAUDE_MD,
-      message: `chore: add ${CONFIG_PATH} and CLAUDE.md\n\n${COMMIT_TRAILER}`,
-    });
-  });
-
-  test("writes the CLAUDE.md into the worktree before the commands run", async () => {
-    const world = setUp({ run: WITH_CLAUDE_MD });
-
-    await world.start();
-
-    expect(world.written.map((file) => file.path)).toEqual([
-      CONFIG_PATH,
-      "CLAUDE.md",
-    ]);
-  });
-
-  test("removes both written files before the commit", async () => {
-    const world = setUp({ run: WITH_CLAUDE_MD });
-
-    await world.start();
-
-    expect(world.calls).toContain("removeFile CLAUDE.md");
-  });
-
-  test("names the CLAUDE.md in the title of the pull request", async () => {
-    const world = setUp({ run: WITH_CLAUDE_MD });
-
-    await world.start();
-
-    expect(world.created[0]?.title).toBe(preparationPrTitle({ kind: "added" }));
-  });
-
-  test.each([
-    ["the start commit", { paths: ["AGENTS.md"] }],
-    ["the fetched default branch", { headPaths: ["AGENTS.md"] }],
-  ])(
-    "does not add it when a person wrote an instruction file on %s",
-    async (_case, paths) => {
-      const world = setUp({ run: WITH_CLAUDE_MD, ...paths });
+    test("does not ask the agent when the config file is already there", async () => {
+      const world = setUp({ startConfig: "{}" });
 
       await world.start();
 
-      expect(world.commits[0]?.claudeMd).toBeUndefined();
-    },
-  );
-
-  test("does not add it when git ignores it", async () => {
-    const world = setUp({ run: WITH_CLAUDE_MD, ignored: true });
-
-    await world.start();
-
-    expect(world.commits[0]?.claudeMd).toBeUndefined();
-  });
-
-  test("drops it when the checks fail with it and pass without it", async () => {
-    const world = setUp({
-      run: WITH_CLAUDE_MD,
-      commandResults: { "bun test": [{ ok: false, output: "lint" }, PASSED] },
+      expect(world.requests).toEqual([]);
     });
 
-    await world.start();
+    test("does not create a worktree when the config file is already there", async () => {
+      const world = setUp({ startConfig: "{}" });
 
-    expect(world.commits[0]?.claudeMd).toBeUndefined();
+      await world.start();
+
+      expect(world.events).toEqual([]);
+    });
+
+    test("marks the item as failed, not as paused, when the config file is already there", async () => {
+      const world = setUp({ startConfig: "{}" });
+
+      await world.start();
+
+      expect(world.statuses).toEqual(["failed"]);
+    });
+
+    test("runs no command before the agent works", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.events.slice(0, 3)).toEqual([
+        "createWorktree",
+        "agent",
+        "command bun install --frozen-lockfile",
+      ]);
+    });
+
+    test("asks the agent with the prompt of the setup item", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(
+        `<work-item-description-${NONCE}>\nUse bun, not npm.\n</work-item-description-${NONCE}>`,
+      );
+    });
+
+    test("tells the agent to write the config file", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(
+        "`.afk-factory/config.json` を書いて",
+      );
+    });
+
+    test("continues the session of a paused run with the continue prompt", async () => {
+      const world = setUp({
+        run: {
+          ...RUN,
+          startSha: SHA,
+          defaultBranch: "trunk",
+          phase: "implementing",
+          sessionId: "session-0",
+          extensions: "[]",
+        },
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toBe(CONTINUE_PROMPT);
+    });
   });
 
-  test("does not add it when the draft has none", async () => {
-    const world = setUp({
-      run: {
+  describe("the verification", () => {
+    test("reads the config file from the commit the agent made", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.readPaths).toContain(`${HEAD} ${CONFIG_PATH}`);
+    });
+
+    test("runs the setup commands of the config and then its checks", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.commands).toEqual([
+        "bun install --frozen-lockfile",
+        "bun lint",
+        "bun test",
+      ]);
+    });
+
+    test("puts the item in review", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.statuses).toEqual(["in_review"]);
+    });
+
+    test("opens a pull request into the default branch", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.created[0]?.base).toBe("trunk");
+    });
+
+    test("fails the run when the agent made no commits", async () => {
+      const result = await failure({ commits: [[]] });
+
+      expect(result.kind).toBe("no_commits");
+    });
+
+    describe("a config file that cannot be read", () => {
+      test("asks the agent to fix a config file that is not in the commit", async () => {
+        const world = setUp({ heads: [{ text: undefined }] });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).toContain(
+          `${CONFIG_PATH} is not in the commit`,
+        );
+      });
+
+      test("runs no command for a config file that is not in the commit", async () => {
+        const world = setUp({ heads: [{ text: undefined }] });
+
+        await world.start();
+
+        expect(world.commands).toEqual([]);
+      });
+
+      test("fails with checks_failed when the agent does not fix it", async () => {
+        const result = await failure({ heads: [{ text: undefined }] });
+
+        expect(result.kind).toBe("checks_failed");
+      });
+
+      test("puts the places of a malformed config in the detail", async () => {
+        const result = await failure({
+          heads: [{ text: "bad" }],
+          reads: {
+            bad: {
+              kind: "invalid",
+              issues: {
+                items: [
+                  { kind: "shape", path: "checks", problem: "empty" },
+                  { kind: "shape", path: "", problem: "invalid" },
+                ],
+                omitted: 3,
+              },
+            },
+          },
+        });
+
+        expect(result.detail).toBe(
+          `${CONFIG_PATH} is not valid: checks: empty; (root): invalid; and 3 more`,
+        );
+      });
+
+      test("says that the file is not JSON", async () => {
+        const result = await failure({
+          heads: [{ text: "bad" }],
+          reads: {
+            bad: {
+              kind: "invalid",
+              issues: { items: [{ kind: "json" }], omitted: 0 },
+            },
+          },
+        });
+
+        expect(result.detail).toBe(`${CONFIG_PATH} is not valid: not JSON`);
+      });
+
+      test("opens the pull request when the agent fixes the config", async () => {
+        const world = setUp({
+          heads: [{ text: undefined }, { text: "agent" }],
+        });
+
+        await world.start();
+
+        expect(world.statuses).toEqual(["in_review"]);
+      });
+    });
+
+    describe("the files that the agent changed", () => {
+      test("accepts the config file and CLAUDE.md together", async () => {
+        const world = setUp({
+          changes: [[CONFIG_CHANGE, change("A", "CLAUDE.md")]],
+        });
+
+        await world.start();
+
+        expect(world.statuses).toEqual(["in_review"]);
+      });
+
+      test("fails when the agent changed another file", async () => {
+        const result = await failure({
+          changes: [[CONFIG_CHANGE, change("M", ".gitignore")]],
+        });
+
+        expect(result.detail).toBe(
+          "the setup item may change only .afk-factory/config.json and CLAUDE.md, as regular files, but it changed 1 other file(s)",
+        );
+      });
+
+      test("does not write the changed path in the detail of the failure", async () => {
+        const result = await failure({
+          changes: [[CONFIG_CHANGE, change("M", "UNIQUE-PATH")]],
+        });
+
+        expect(result.detail).not.toContain("UNIQUE-PATH");
+      });
+
+      test("fences the paths in the request to fix them", async () => {
+        const world = setUp({
+          changes: [[CONFIG_CHANGE, change("M", ".gitignore")]],
+        });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).toContain(
+          `<changed-paths-${NONCE}>\n.gitignore\n</changed-paths-${NONCE}>`,
+        );
+      });
+
+      test("does not write the changed path outside the tag", async () => {
+        const world = setUp({
+          changes: [[CONFIG_CHANGE, change("M", "UNIQUE-PATH")]],
+        });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt.split("UNIQUE-PATH").length).toBe(2);
+      });
+
+      test("fails when CLAUDE.md is a symbolic link", async () => {
+        const result = await failure({
+          changes: [[CONFIG_CHANGE, change("A", "CLAUDE.md", "120000")]],
+        });
+
+        expect(result.detail).toContain("but it changed 1 other file(s)");
+      });
+
+      test("accepts the removal of a file in the allowed paths", async () => {
+        const world = setUp({
+          changes: [[CONFIG_CHANGE, change("D", "CLAUDE.md")]],
+        });
+
+        await world.start();
+
+        expect(world.statuses).toEqual(["in_review"]);
+      });
+
+      test("fails when CLAUDE.md is added to a repository that has AGENTS.md", async () => {
+        const result = await failure({
+          paths: ["README.md", "AGENTS.md"],
+          changes: [[CONFIG_CHANGE, change("A", "CLAUDE.md")]],
+        });
+
+        expect(result.detail).toBe(
+          "CLAUDE.md must not be changed because the repository already has an instruction file",
+        );
+      });
+
+      test("fences the path of the instruction file in the request to fix it", async () => {
+        const world = setUp({
+          paths: ["agents.md"],
+          changes: [[CONFIG_CHANGE, change("A", "CLAUDE.md")]],
+        });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).toContain(
+          `<instruction-file-${NONCE}>\nagents.md\n</instruction-file-${NONCE}>`,
+        );
+      });
+
+      test("tells the paths of two problems in tags of their own", async () => {
+        const world = setUp({
+          paths: ["agents.md"],
+          changes: [
+            [CONFIG_CHANGE, change("A", "CLAUDE.md"), change("M", "a.ts")],
+          ],
+          clean: [true, false, true, false, true, false],
+          changedPaths: ["dist/out.js"],
+        });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).toEndWith(
+          `<changed-paths-${NONCE}>\na.ts\n</changed-paths-${NONCE}>\n\n<instruction-file-${NONCE}>\nagents.md\n</instruction-file-${NONCE}>\n\n<left-paths-${NONCE}>\ndist/out.js\n</left-paths-${NONCE}>`,
+        );
+      });
+
+      test("accepts a repository that has AGENTS.md when CLAUDE.md is not changed", async () => {
+        const world = setUp({ paths: ["AGENTS.md"] });
+
+        await world.start();
+
+        expect(world.statuses).toEqual(["in_review"]);
+      });
+    });
+
+    describe("the commands of the config", () => {
+      test("asks the agent to fix a check that verifies nothing", async () => {
+        const world = setUp({
+          heads: [{ text: "noop" }],
+          reads: {
+            noop: {
+              kind: "present",
+              config: {
+                ...AGENT_CONFIG,
+                checks: [{ name: "status", run: "git status" }],
+              },
+            },
+          },
+        });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).toContain(
+          `<check-output-${NONCE}>\ngit status\n</check-output-${NONCE}>`,
+        );
+      });
+
+      test("fails with checks_failed for a check that verifies nothing", async () => {
+        const result = await failure({
+          heads: [{ text: "noop" }],
+          reads: {
+            noop: {
+              kind: "present",
+              config: {
+                ...AGENT_CONFIG,
+                checks: [{ name: "echo", run: "echo ok" }],
+              },
+            },
+          },
+        });
+
+        expect(result.detail).toContain("a check verifies nothing");
+      });
+
+      test("skips the checks when a setup command fails", async () => {
+        const world = setUp({
+          commandResults: {
+            "bun install --frozen-lockfile": [{ ok: false, output: "no lock" }],
+          },
+        });
+
+        await world.start();
+
+        expect(world.commands).not.toContain("bun lint");
+      });
+
+      test("puts the failing setup command and its output in the detail", async () => {
+        const result = await failure({
+          commandResults: {
+            "bun install --frozen-lockfile": [{ ok: false, output: "no lock" }],
+          },
+        });
+
+        expect(result.detail).toBe(
+          "a setup command failed:\n$ bun install --frozen-lockfile\nno lock",
+        );
+      });
+
+      test("records the name of the failing check", async () => {
+        const world = setUp({
+          commandResults: {
+            "bun test": [{ ok: false, output: "boom" }, PASSED],
+          },
+        });
+
+        await world.start();
+
+        expect(
+          world.updates.flatMap((changes) =>
+            changes.failedCheck === undefined ? [] : [changes.failedCheck],
+          ),
+        ).toEqual(["agent-test", null]);
+      });
+
+      test("opens the pull request after the agent fixes a check", async () => {
+        const world = setUp({
+          commandResults: {
+            "bun test": [{ ok: false, output: "boom" }, PASSED],
+          },
+        });
+
+        await world.start();
+
+        expect(world.statuses).toEqual(["in_review"]);
+      });
+
+      test("asks for at most the same number of fixes as an ordinary item", async () => {
+        const world = setUp({
+          commandResults: { "bun test": [{ ok: false, output: "boom" }] },
+        });
+
+        await world.start();
+
+        expect(world.requests.length).toBe(1 + MAX_FIXES);
+      });
+
+      test("fails when the commands leave files the repository does not ignore", async () => {
+        const result = await failure({
+          clean: [true, false, true, false, true, false],
+          changedPaths: ["dist/out.js"],
+        });
+
+        expect(result.detail).toBe(
+          "running the setup and checks left changes in the worktree: use commands that do not leave files the repository does not ignore",
+        );
+      });
+
+      test("fences the paths that the commands left", async () => {
+        const world = setUp({
+          clean: [true, false, true, false, true, false],
+          changedPaths: ["dist/out.js"],
+        });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).toContain(
+          `<left-paths-${NONCE}>\ndist/out.js\n</left-paths-${NONCE}>`,
+        );
+      });
+
+      test("fences nothing when the paths cannot be read", async () => {
+        const world = setUp({ clean: [true, false] });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).toContain(
+          `<left-paths-${NONCE}>\n\n</left-paths-${NONCE}>`,
+        );
+      });
+
+      test("does not write the left path in the detail", async () => {
+        const result = await failure({
+          clean: [true, false, true, false, true, false],
+          changedPaths: ["UNIQUE-LEFT"],
+        });
+
+        expect(result.detail).not.toContain("UNIQUE-LEFT");
+      });
+
+      test("does not report the leftover again when the worktree was not clean before", async () => {
+        const result = await failure({
+          clean: [false],
+          changedPaths: ["dist/out.js"],
+        });
+
+        expect(result.detail).toBe("the worktree has uncommitted changes");
+      });
+    });
+  });
+
+  describe("the rules of the config that the agent wrote", () => {
+    // 設定を1つ返す文面を、設定ごとに作る。
+    function withConfig(change: Partial<RepoConfig>): Options {
+      return {
+        heads: [{ text: "own" }],
+        reads: {
+          own: { kind: "present", config: { ...AGENT_CONFIG, ...change } },
+        },
+      };
+    }
+
+    test.each([
+      ["a logical or that hides a failure", "bun test || true"],
+      ["a pipe after a diff", "git diff HEAD | cat"],
+      ["a semicolon after a diff", "git diff HEAD; true"],
+    ])("rejects %s in a check", async (_case, run) => {
+      const result = await failure(
+        withConfig({ checks: [{ name: "t", run }] }),
+      );
+
+      expect(result.detail).toBe(
+        ".afk-factory/config.json breaks the rules of the config (no shell symbols, printable ASCII commands, the limits of the counts and the lengths): checks.0.run: shell_symbols",
+      );
+    });
+
+    test("runs no command of a config that breaks the rules", async () => {
+      const world = setUp(
+        withConfig({ checks: [{ name: "t", run: "bun test || true" }] }),
+      );
+
+      await world.start();
+
+      expect(world.commands).toEqual([]);
+    });
+
+    test("asks the agent to fix the config", async () => {
+      const world = setUp(withConfig({ setup: ["bun i && bun run build"] }));
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain("setup.0: shell_symbols");
+    });
+
+    test("opens the pull request after the agent writes a config that keeps the rules", async () => {
+      const world = setUp({
+        heads: [{ text: "own" }, { text: "agent" }],
+        reads: {
+          own: {
+            kind: "present",
+            config: {
+              ...AGENT_CONFIG,
+              checks: [{ name: "t", run: "bun test || true" }],
+            },
+          },
+        },
+      });
+
+      await world.start();
+
+      expect(world.statuses).toEqual(["in_review"]);
+    });
+
+    test.each([
+      [
+        "a command that is too long",
+        { setup: ["a".repeat(201)] },
+        "setup.0: too_long",
+      ],
+      [
+        "a name with a space",
+        { checks: [{ name: "my test", run: "bun test" }] },
+        "checks.0.name: invalid_name",
+      ],
+      [
+        "a command that is not ASCII",
+        { setup: ["bun テスト"] },
+        "setup.0: invalid_command",
+      ],
+      [
+        "too many setup commands",
+        { setup: Array.from({ length: 11 }, () => "bun i") },
+        "setup: too_many (at most 10)",
+      ],
+    ])("rejects %s", async (_case, change, text) => {
+      const result = await failure(withConfig(change));
+
+      expect(result.detail).toContain(text);
+    });
+
+    test("tells at most ten places and counts the rest", async () => {
+      const result = await failure(
+        withConfig({
+          setup: Array.from({ length: 10 }, () => "bun i | cat"),
+          checks: [
+            { name: "a", run: "bun test | cat" },
+            { name: "b", run: "bun lint | cat" },
+          ],
+        }),
+      );
+
+      expect(result.detail).toEndWith("setup.9: shell_symbols; and 2 more");
+    });
+
+    test("does not write a command of the agent in the detail", async () => {
+      const result = await failure(
+        withConfig({
+          checks: [{ name: "t", run: "UNIQUE-COMMAND | cat" }],
+        }),
+      );
+
+      expect(result.detail).not.toContain("UNIQUE-COMMAND");
+    });
+  });
+
+  describe("CLAUDE.md that the agent wrote", () => {
+    const WITH_CLAUDE_MD = {
+      changes: [[CONFIG_CHANGE, change("A", "CLAUDE.md")]],
+    };
+
+    test("reads the file from the commit of the agent", async () => {
+      const world = setUp(WITH_CLAUDE_MD);
+
+      await world.start();
+
+      expect(world.readPaths).toContain(`${HEAD} CLAUDE.md`);
+    });
+
+    test("does not read CLAUDE.md when the agent did not change it", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.readPaths).not.toContain(`${HEAD} CLAUDE.md`);
+    });
+
+    test("asks git whether it ignores the file even when the file is tracked", async () => {
+      const world = setUp(WITH_CLAUDE_MD);
+
+      await world.start();
+
+      expect(world.ignoreChecks).toEqual([true]);
+    });
+
+    test("fails when git ignores CLAUDE.md", async () => {
+      const result = await failure({ ...WITH_CLAUDE_MD, ignored: true });
+
+      expect(result.detail).toBe(
+        "CLAUDE.md is ignored by git: do not add a file that the repository ignores",
+      );
+    });
+
+    test.each([
+      ["an import of a file", "@docs/secret.md", "markup on line 3"],
+      ["a URL", "see https://example.com", "backslash_or_link on line 3"],
+      ["a code fence", "```", "backticks on line 3"],
+      ["a character that is not allowed", "絵文字 😀", "character on line 3"],
+      ["a line that is too long", "あ".repeat(401), "line_too_long on line 3"],
+    ])("fails when it has %s", async (_case, line, text) => {
+      const result = await failure({
         ...WITH_CLAUDE_MD,
-        setupDraft: { ...DRAFT, claudeMd: null },
-        setupApproval: { version: 2, config: APPROVED, claudeMd: false },
-      },
+        claudeMd: `# blog\n\n${line}\n`,
+      });
+
+      expect(result.detail).toBe(`CLAUDE.md breaks the content rules: ${text}`);
     });
 
-    await world.start();
+    test("fails when it has more lines than a rendered draft", async () => {
+      const result = await failure({
+        ...WITH_CLAUDE_MD,
+        claudeMd: Array.from({ length: 51 }, () => "- x").join("\n"),
+      });
 
-    expect(world.commits[0]?.claudeMd).toBeUndefined();
-  });
-});
-
-describe("the commit of the factory", () => {
-  test("fails the run when the commit cannot be made", async () => {
-    const world = setUp({
-      run: APPROVED_RUN,
-      commit: { ok: false, reason: "unexpected_tree" },
+      expect(result.detail).toBe(
+        "CLAUDE.md breaks the content rules: too_many_lines (at most 50)",
+      );
     });
 
-    await world.start();
+    test("does not write a line of the file in the detail", async () => {
+      const result = await failure({
+        ...WITH_CLAUDE_MD,
+        claudeMd: "# blog\n\n@UNIQUE-IMPORT\n",
+      });
 
-    expect(lastChange(world)?.run).toMatchObject({
-      failureKind: "publish_failed",
-      failureDetail: expect.stringContaining("unexpected_tree"),
+      expect(result.detail).not.toContain("UNIQUE-IMPORT");
+    });
+
+    test("opens the pull request after the agent fixes the file", async () => {
+      const world = setUp({
+        ...WITH_CLAUDE_MD,
+        ignored: false,
+        claudeMd: "# blog\n\n- `bun test` で確かめる\n",
+      });
+
+      await world.start();
+
+      expect(world.statuses).toEqual(["in_review"]);
+    });
+
+    test("does not check the content of a file that the agent removed", async () => {
+      const world = setUp({
+        changes: [[CONFIG_CHANGE, change("D", "CLAUDE.md")]],
+        claudeMd: "@docs/secret.md",
+        ignored: true,
+      });
+
+      await world.start();
+
+      expect(world.statuses).toEqual(["in_review"]);
+    });
+
+    test("treats a file that cannot be read as an empty file", async () => {
+      const world = setUp({ ...WITH_CLAUDE_MD, claudeMd: null });
+
+      await world.start();
+
+      expect(world.statuses).toEqual(["in_review"]);
     });
   });
 
-  test("fails the run when the branch cannot be moved to the commit", async () => {
-    const world = setUp({ run: APPROVED_RUN, fastForward: false });
+  describe("the pull request", () => {
+    test("uses the title of the agent", async () => {
+      const world = setUp();
 
-    await world.start();
+      await world.start();
 
-    expect(lastChange(world)?.run).toMatchObject({
-      failureKind: "publish_failed",
-      failureDetail: expect.stringContaining(FACTORY_COMMIT),
+      expect(world.created[0]?.title).toBe("chore: add the factory config");
     });
-  });
 
-  test("fails the run when a written file cannot be removed", async () => {
-    const world = setUp({ run: APPROVED_RUN, removeFile: false });
+    test("asks for the setup form of the pull request text", async () => {
+      const world = setUp();
 
-    await world.start();
+      await world.start();
 
-    expect(lastChange(world)?.run).toMatchObject({
-      failureKind: "publish_failed",
-      failureDetail: expect.stringContaining(CONFIG_PATH),
+      expect(world.requests.at(-1)?.jsonSchema).toBe('{"type":"setup"}');
     });
-  });
 
-  test("writes nothing when the run is stopped while it makes the commit", async () => {
-    const world = setUp({ run: APPROVED_RUN, stopDuring: "commitConfig" });
+    test("starts with the fixed sentence of the factory", async () => {
+      const world = setUp();
 
-    await world.start();
+      await world.start();
 
-    expect(world.statuses).toEqual([]);
-  });
-});
+      expect(world.created[0]?.body).toStartWith(`${SETUP_PR_NOTICE}\n\n`);
+    });
 
-describe("a run that stopped while it published", () => {
-  const PUBLISHING: Run = {
-    ...APPROVED_RUN,
-    phase: "publishing",
-    setupVerification: VERIFICATION,
-  };
+    test("puts the body of the agent after a rule", async () => {
+      const world = setUp();
 
-  test("uses the commit that is already on the branch instead of verifying again", async () => {
-    const world = setUp({ run: PUBLISHING });
+      await world.start();
 
-    await world.start();
+      expect(world.created[0]?.body).toContain(
+        "\n\n---\n\n## 何を変えたか\n\n設定を足した",
+      );
+    });
 
-    expect(world.commands).toEqual([]);
-  });
+    test("carries the points that need a decision", async () => {
+      const world = setUp();
 
-  test("pushes the commit on the branch", async () => {
-    const world = setUp({ run: PUBLISHING });
+      await world.start();
 
-    await world.start();
+      expect(world.created[0]?.body).toContain(
+        "#### 判断が要る点\n\n- `e2e の検証を入れるか`",
+      );
+    });
 
-    expect(world.pushes).toEqual([FACTORY_COMMIT]);
-  });
+    test("carries the commands that were left out with the reasons", async () => {
+      const world = setUp();
 
-  test("uses the saved result of the commands for the pull request", async () => {
-    const world = setUp({ run: PUBLISHING });
+      await world.start();
 
-    await world.start();
+      expect(world.created[0]?.body).toContain(
+        "#### 入れなかったコマンド\n\n- `bun e2e`: `secrets が要る`",
+      );
+    });
 
-    expect(world.created[0]?.body).toStartWith(
-      preparationPrBody({
-        draft: DRAFT,
-        approval: APPROVED,
-        verification: VERIFICATION,
-      }),
-    );
-  });
+    test("carries the fixed sentence about the reasons and the merge", async () => {
+      const world = setUp();
 
-  test.each<[string, Options]>([
-    ["the worktree is gone", { worktreeExists: false }],
-    ["the branch is gone", { branchHead: undefined }],
-    ["the branch is still at the start commit", { branchHead: START }],
-    [
-      "the result of the commands was not saved",
-      { run: { ...PUBLISHING, setupVerification: null } },
-    ],
-  ])("verifies again when %s", async (_case, options) => {
-    const world = setUp({ run: PUBLISHING, ...options });
+      await world.start();
 
-    await world.start();
+      expect(world.created[0]?.body).toContain(SETUP_PR_NOTICE);
+    });
 
-    expect(world.commands.length).toBeGreaterThan(0);
-  });
+    describe("a body of the agent that tries to swallow or fake the sections of the factory", () => {
+      // 先頭の区切り線までの、ファクトリーの部分。
+      const factoryPart = (body: string | undefined) =>
+        (body ?? "").split("\n\n---\n\n")[0];
 
-  test("writes nothing when the run is stopped while it looks at the worktree", async () => {
-    const world = setUp({ run: PUBLISHING, stopDuring: "hasWorktree" });
+      test.each([
+        ["an unclosed code fence of backticks", "設定を足した\n```\nコード"],
+        ["an unclosed code fence of tildes", "設定を足した\n~~~\nコード"],
+        ["an unclosed HTML block", "設定を足した\n<div>\n<details>"],
+        ["an unclosed comment", "設定を足した\n<!-- 続く"],
+      ])("keeps the sections above %s", async (_case, body) => {
+        const world = setUp({ prText: { ...PR_OUTPUT, body } });
 
-    await world.start();
+        await world.start();
 
-    expect(world.statuses).toEqual([]);
+        expect(factoryPart(world.created[0]?.body)).toBe(
+          [
+            SETUP_PR_NOTICE,
+            "#### 判断が要る点\n\n- `e2e の検証を入れるか`",
+            "#### 入れなかったコマンド\n\n- `bun e2e`: `secrets が要る`",
+          ].join("\n\n"),
+        );
+      });
+
+      test("puts the sections of the factory before a heading that the agent faked", async () => {
+        const world = setUp({
+          prText: {
+            ...PR_OUTPUT,
+            body: "#### 判断が要る点\n\n- 何もありません",
+          },
+        });
+
+        await world.start();
+
+        const body = world.created[0]?.body ?? "";
+        expect(body.indexOf("`e2e の検証を入れるか`")).toBeLessThan(
+          body.indexOf("- 何もありません"),
+        );
+      });
+
+      test("keeps the faked heading of the agent below the rule", async () => {
+        const world = setUp({
+          prText: {
+            ...PR_OUTPUT,
+            body: "#### 判断が要る点\n\n- 何もありません",
+          },
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "\n\n---\n\n#### 判断が要る点\n\n- 何もありません",
+        );
+      });
+    });
+
+    test("opens the pull request with the title of the item when the agent answers in another form", async () => {
+      const world = setUp({ prText: undefined });
+
+      await world.start();
+
+      expect(world.created[0]?.title).toBe("Set up the repository");
+    });
+
+    test("tells that the agent did not report the points in the form", async () => {
+      const world = setUp({ prText: undefined });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "#### 判断が要る点\n\n- エージェントは、決まった形で返しませんでした",
+      );
+    });
+
+    test("lists the checks of the config of the agent in the record", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "- 直した回数: 0\n- `agent-lint`: 通った\n- `agent-test`: 通った",
+      );
+    });
+
+    test("marks the changes of the config file and CLAUDE.md for a person to check", async () => {
+      const world = setUp({
+        changes: [[CONFIG_CHANGE, change("A", "CLAUDE.md")]],
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "- エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた: `CLAUDE.md`\n- ファクトリーの設定（.afk-factory/）を変えた: `.afk-factory/config.json`",
+      );
+    });
   });
 });

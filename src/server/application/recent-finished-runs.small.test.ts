@@ -43,11 +43,6 @@ function run(id: string): Run {
     pushAllowedAt: null,
     closeReason: null,
     humanCommitCount: null,
-    setupDraft: null,
-    setupVersion: 0,
-    setupApproval: null,
-    setupNotice: null,
-    setupVerification: null,
   };
 }
 

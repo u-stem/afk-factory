@@ -15,10 +15,8 @@ type Origin = {
   readonly fullName: string;
   /** `.afk-factory/config.json` の検証のコマンド。null なら、設定のファイルを置かない。 */
   readonly check: string | null;
-  /** 偽の claude の動き方(`ui-check-agent.json` の `mode`)。`sleep` は止められるまで待ち、`workflow` はワークフローを書き換える。 */
-  readonly mode: "commit" | "sleep" | "workflow";
-  /** 偽の claude が作る設定の案の種類(`ui-check-agent.json` の `draft`)。省くと、依存を入れるコマンドを含む案。 */
-  readonly draft?: "passing";
+  /** 偽の claude の動き方(`ui-check-agent.json` の `mode`)。`sleep` は止められるまで待ち、`workflow` はワークフローを書き換え、`setup` は設定のファイルを足す。 */
+  readonly mode: "commit" | "sleep" | "workflow" | "setup";
   /** 最初のコミットに足すファイル。鍵はリポジトリの直下からのパス。 */
   readonly files?: Readonly<Record<string, string>>;
 };
@@ -30,7 +28,7 @@ type Origin = {
  * - store-api: 検証が通らない。2回直させても通らず、`checks_failed` で失敗する
  * - store-admin: エージェントが止められるまで動き続ける。一時停止、中止、進行中の画面になる
  * - store-docs: 設定のファイルがない。偽の claude が設定の案を作り、承認待ちの帯と、作業項目の「設定の案を確かめてください」が出る。初期設定の項目は足さない(追加のダイアログで、初期設定だけを選べる状態を撮る)
- * - store-site: 設定のファイルがない。初期設定の項目を足し、承認から PR まで通す(追加のダイアログで、初期設定が進んでいる状態も撮る)
+ * - store-site: 設定のファイルがない。初期設定の項目を足し、設定のファイルを足して PR まで通す(追加のダイアログで、初期設定が進んでいる状態も撮る)
  * - store-mobile: 登録の後に、偽の gh の置き場で権限を外す。push できない印が付く
  * - store-search: 設定のファイルはあるが、形が正しくない(`checks` が空)。着手できない印と、誤りの場所の並びが付く
  */
@@ -66,13 +64,8 @@ export const STORE_ORIGINS: readonly Origin[] = [
     },
   },
   { fullName: "acme/store-mobile", check: "true", mode: "commit" },
-  // 設定のファイルがなく、初期設定の項目が案作りから PR まで進む。案は、origin の中で流して通るコマンドだけにする。
-  {
-    fullName: "acme/store-site",
-    check: null,
-    mode: "commit",
-    draft: "passing",
-  },
+  // 設定のファイルがなく、初期設定の項目が、設定のファイルを足して PR まで進む。設定は、origin の中で流して通るコマンドだけにする。
+  { fullName: "acme/store-site", check: null, mode: "setup" },
   {
     fullName: "acme/store-search",
     check: null,
@@ -144,7 +137,7 @@ async function createOrigin(fakes: Fakes, origin: Origin): Promise<void> {
     await Bun.write(join(work, "README.md"), `# ${name}\n`);
     await Bun.write(
       join(work, "ui-check-agent.json"),
-      `${JSON.stringify({ mode: origin.mode, draft: origin.draft })}\n`,
+      `${JSON.stringify({ mode: origin.mode })}\n`,
     );
     if (origin.check !== null) {
       await Bun.write(

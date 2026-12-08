@@ -58,7 +58,6 @@ import {
   type Scenario,
   scenarioName,
   type SeededIds,
-  SUBMIT_OPENER,
 } from "./scenarios";
 import { serverEnv } from "./server-env";
 
@@ -367,7 +366,6 @@ async function capture(
   scenario: Scenario,
   outDir: string,
   selectors: readonly string[],
-  seeded: SeededIds | undefined,
 ): Promise<{ image: Blob; masks: MaskSet; regions: Map<string, Rect> }> {
   await view.resize(scenario.width, heightFor(scenario.width));
 
@@ -391,17 +389,7 @@ async function capture(
   if (scenario.opener === undefined) {
     await fitWholePage(view, scenario.width, name);
   } else {
-    if (seeded === undefined) throw new Error("An opener needs the seed");
-    await performOpener(view, scenario.opener, { baseUrl, ids: seeded });
-    if (scenario.opener === SUBMIT_OPENER) {
-      // 承認を送った後の画面を、読み直して撮る。ダイアログは残さず、ページの全体を撮る。
-      await view.navigate(new URL(path, baseUrl).href);
-      await view.evaluate(FORWARD_PAGE_ERRORS);
-      const again = await withTimeout(view.evaluate(WAIT_FOR_RENDER), name);
-      if (again !== true) throw await timeoutError(view, outDir, name);
-      await Bun.sleep(SETTLE_MS);
-      await fitWholePage(view, scenario.width, name);
-    }
+    await performOpener(view, scenario.opener);
     // ダイアログは、見えている範囲だけを撮る。ページの高さまで伸ばすと、ダイアログが画面の外へ離れる。
   }
 
@@ -653,7 +641,6 @@ try {
         scenario,
         outDir,
         docsMode === undefined ? [] : selectorsFor(scenario),
-        seeded,
       );
       await Bun.write(file, captured.image);
       masks[current] = captured.masks;

@@ -74,11 +74,6 @@ const RUN: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
-  setupDraft: null,
-  setupVersion: 0,
-  setupApproval: null,
-  setupNotice: null,
-  setupVerification: null,
 };
 
 // 1件だけを持つ保存先と、読んだ回数を数える Clock で組み立てる。

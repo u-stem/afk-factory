@@ -76,20 +76,6 @@ describe("approvalFailureErrors", () => {
   });
 
   test.each([
-    ["a setup command", "setup.0", rowField("setup", "s1")],
-    ["a check name", "checks.0.name", checkField("c1", "name")],
-    ["a check command", "checks.1.run", checkField("c2", "run")],
-    ["the checks list", "checks", "checks"],
-  ])(
-    "puts an error directly under the body on %s (work item setup)",
-    (_case, field, expected) => {
-      expect(
-        Object.keys(approvalFailureErrors(onField(field), VALUES, text).fields),
-      ).toEqual([expected]);
-    },
-  );
-
-  test.each([
     ["stale", "設定の案の状態が変わりました。もう一度確かめてください。"],
     ["not_found", "gone"],
   ] as const)("puts a %s failure near the save button", (reason, message) => {

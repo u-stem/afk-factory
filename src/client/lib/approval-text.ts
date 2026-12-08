@@ -13,7 +13,7 @@ export type ApprovalFailureReason =
 /**
  * 承認の操作に失敗したときの、エラーの文。
  *
- * `not_found` の文だけは、承認する相手(リポジトリか作業項目)ごとに違うので、呼び出し側が渡す。
+ * `not_found` の文だけは、承認する相手ごとに違うので、呼び出し側が渡す。
  *
  * @param reason 失敗の理由。
  * @param notFound 承認する相手がなくなっていたときの文。
@@ -35,9 +35,6 @@ export function approvalFailureMessage(
       return connectionFailureMessage(reason);
   }
 }
-
-/** 確かめのダイアログの、見出しの下の、承認が通った後のことを伝える1行。初期設定の項目の承認が足す。 */
-export const APPROVAL_PUBLISH_NOTE = "通ると、push して PR を作ります。";
 
 /** 確かめのダイアログの、`CLAUDE.md` を足すスイッチの名前。 */
 export const CLAUDE_MD_SWITCH_LABEL: readonly TextPart[] = [

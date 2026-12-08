@@ -7,7 +7,6 @@ import type {
 import {
   type RunStage,
   stageProgress,
-  stagesOf,
   type StageState,
 } from "@/client/features/work-items/lib/run-stages";
 
@@ -155,56 +154,5 @@ describe("stageProgress", () => {
     const progress = stageProgress(run("fixing", "running"), 2, stages);
 
     expect([progress.label, progress.position]).toEqual(["検証", undefined]);
-  });
-});
-
-describe("stagesOf", () => {
-  test.each(["feature", "bug", "chore"] as const)(
-    "gives a %s item the stages of work",
-    (kind) => {
-      expect(stagesOf(kind).map((stage) => stage.label)).toEqual([
-        "準備",
-        "実装",
-        "検証",
-        "PR",
-      ]);
-    },
-  );
-
-  test("gives a setup item the stages of a draft", () => {
-    expect(stagesOf("setup").map((stage) => stage.label)).toEqual([
-      "準備",
-      "案作り",
-      "検証",
-      "PR",
-    ]);
-  });
-
-  test("shows the drafting phase of a paused setup run as the paused draft stage", () => {
-    expect(
-      stageProgress(run("drafting", "paused"), 2, stagesOf("setup")).stages.map(
-        (stage) => stage.state,
-      ),
-    ).toEqual(["done", "paused", "upcoming", "upcoming"]);
-  });
-
-  test("names the drafting stage of a paused setup run", () => {
-    const progress = stageProgress(
-      run("drafting", "paused"),
-      2,
-      stagesOf("setup"),
-    );
-
-    expect([progress.label, progress.position]).toEqual(["案作り", "2/4"]);
-  });
-
-  test("moves a setup run on to the verification and the pull request", () => {
-    expect(
-      stageProgress(
-        run("verifying", "running"),
-        2,
-        stagesOf("setup"),
-      ).stages.map((stage) => stage.state),
-    ).toEqual(["done", "done", "current", "upcoming"]);
   });
 });

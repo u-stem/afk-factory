@@ -1,15 +1,14 @@
 /**
  * 撮る前に、ページで行う決まった操作(`scenarios.ts` の `Opener`)。
  *
- * ダイアログを開く、選択欄で値を選ぶ、承認を送る。操作は名前で選ぶ閉じた一覧だけで、任意の操作は書けない。
+ * ダイアログを開く、選択欄で値を選ぶ。操作は名前で選ぶ閉じた一覧だけで、任意の操作は書けない。
  * 押すときは、`Bun.WebView` の押下(信頼できる入力)を使う。ページの `click()` を呼ぶと、Radix の選択欄が受け付けないため。
  * ダイアログの入力は、閉じる前の下書きとして localStorage に残りうるので、撮った後に消す(`clearDrafts`)。
  */
 
 import { z } from "zod";
 
-import { releaseSlot, waitUntilInReview } from "./flow";
-import type { Opener, SeededIds } from "./scenarios";
+import type { Opener } from "./scenarios";
 
 // ダイアログが開き、CSS と Web Animations の動きが終わるまで待つ。時間内に開かなければ false。
 const WAIT_FOR_DIALOG = `Promise.race([
@@ -89,41 +88,16 @@ async function openAddDialog(
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
-// フォーカスが「キャンセル」にあることを確かめる。
-async function assertCancelFocused(view: Bun.WebView): Promise<void> {
-  const focused = await view.evaluate(
-    `document.activeElement?.textContent?.trim() ?? ""`,
-  );
-  if (focused !== "キャンセル") {
-    throw new Error(
-      `The approval dialog should focus "キャンセル", but the focus is on: ${String(focused)}`,
-    );
-  }
-}
-
-// 承認のダイアログを開き、初めのフォーカスが「キャンセル」にあることを確かめる。
-// 画像にはフォーカスの輪が出ない。ポインターで開いた後の、プログラムによるフォーカスには、輪が出ないため。位置は、ここで確かめる。
-async function openApprovalDialog(view: Bun.WebView): Promise<void> {
-  await view.click("[data-setup-approve]");
-  await waitForDialog(view);
-  await assertCancelFocused(view);
-}
-
 /**
  * 撮る前の操作を行う。
  *
- * 承認を送る操作(`approve-setup-submit`)は、承認のダイアログを送り、項目が確認待ちになるまで待つ。
- * 先に、枠を取っている進行中の項目を一時停止にする。枠が空かないと、一時停止の実行は再開できないため。
- *
  * @param view 撮るページ。
  * @param opener 行う操作。
- * @param context サーバーの URL と、見本の ID。
- * @throws 要素が見つからないとき、ダイアログが開かないとき、フォーカスが合わないとき、確認待ちにならないとき。
+ * @throws 要素が見つからないとき、ダイアログが開かないとき。
  */
 export async function performOpener(
   view: Bun.WebView,
   opener: Opener,
-  context: { readonly baseUrl: string; readonly ids: SeededIds },
 ): Promise<void> {
   switch (opener) {
     case "add-config-missing":
@@ -132,27 +106,18 @@ export async function performOpener(
     case "add-setup-in-progress":
       await openAddDialog(view, "acme/store-site");
       return;
-    case "approve-setup":
-      await openApprovalDialog(view);
-      return;
-    case "approve-setup-submit":
-      await releaseSlot(context.baseUrl, context.ids.runningItem);
-      await openApprovalDialog(view);
-      await clickWithText(view, '[role="dialog"] button', "流して確かめる");
-      await waitUntilInReview(context.baseUrl, context.ids.setupItem);
-      return;
   }
 }
 
 /**
  * ダイアログの入力が残した下書きを、ブラウザの保存から消す。
  *
- * キーは、追加のダイアログ(`use-add-work-item-form.ts` の `DRAFT_STORAGE_KEY`)と、承認のダイアログ(`approval-form.ts` の `DRAFT_KEY`)の頭である。
+ * キーは、追加のダイアログ(`use-add-work-item-form.ts` の `DRAFT_STORAGE_KEY`)の頭である。
  * 次の撮影に、入力が戻らないようにする。
  */
 export const CLEAR_DRAFTS = `(() => {
   for (const key of Object.keys(localStorage)) {
-    if (key.startsWith("work-item-draft") || key.startsWith("preparation-approval-draft")) {
+    if (key.startsWith("work-item-draft")) {
       localStorage.removeItem(key);
     }
   }

@@ -324,7 +324,6 @@ export function PreparationStatus({
           dialog={dialog}
           approve={approve}
           failureText={preparationFailureMessage}
-          editsPaths
           // 開く前の「確かめて PR にする」(`data-preparation-approve`)へ戻す。
           opener={`[data-preparation-approve="${CSS.escape(repository.fullName)}"]`}
           // 状態が替わって消えていれば、行のリポジトリのリンクへ移す(docs/ui/products.md の「動きとフォーカス」)。

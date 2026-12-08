@@ -104,20 +104,18 @@ function NarrowColumnLabel({ children }: { children: string }) {
 }
 
 /**
- * 設定の案を確かめるダイアログ。リポジトリの設定の画面の「確かめて PR にする」と、初期設定の項目の「承認…」から開く。
+ * 設定の案を確かめるダイアログ。リポジトリの設定の画面の「確かめて PR にする」から開く。
  *
  * 案を、その場で直せる欄で並べる。`setup`、`checks`、`protectedPaths` は、行を足すことも消すこともできる。
- * `protectedPaths` と `prTemplate` を直せない承認(初期設定の項目)では、この2つの欄を出さない(`editsPaths` が偽)。
  * 開くと「キャンセル」にフォーカスを置く。流すことを、Enter の押し間違えで決めないため。
  * 「流して確かめる」(⌘ + Enter)で、開いたときの試みと版に向けて承認を送る。入力、下書き、送った後の扱いは `useApprovalForm` にある。
  * 閉じたら、開いたボタンへフォーカスを戻す。状態が替わって消えていれば、`focusFallback` が移す。
  * 案が `CLAUDE.md` を持つときだけ、末尾に「`CLAUDE.md` も足す」のスイッチを置く。中身は、画面で読めるので、ここでは出さない。
  * 理由と出どころは繰り返さない。画面で読んで判断し、ダイアログでは直すだけにするため。
  *
- * `scopeId` は、下書きを分ける、承認の相手の ID(リポジトリの行の ID か、作業項目の ID)。
+ * `scopeId` は、下書きを分ける、承認の相手の ID(リポジトリの行の ID)。
  * `opener` は、開いたボタンの目印の問い合わせ(`CSS.escape` 済みの属性セレクター)。
  * `failureText` は、失敗の理由ごとのエラーの文。
- * `afterNote` は、見出しの下の注意の次の行に足す文(初期設定の項目が、PR まで進むことを伝える)。
  */
 export function ApproveConfigDialog({
   scopeId,
@@ -125,10 +123,8 @@ export function ApproveConfigDialog({
   dialog,
   approve,
   failureText,
-  editsPaths,
   opener,
   focusFallback,
-  afterNote,
 }: {
   scopeId: string;
   snapshot: ApprovalSnapshot;
@@ -139,10 +135,8 @@ export function ApproveConfigDialog({
     claudeMd: boolean,
   ) => Promise<{ readonly ok: true } | ApprovalFailure>;
   failureText: ApprovalFailureText;
-  editsPaths: boolean;
   opener: string;
   focusFallback: () => void;
-  afterNote?: string | undefined;
 }) {
   const { open, setOpen, discardFocusReturn } = dialog;
   const reduceMotion = usePrefersReducedMotion();
@@ -205,14 +199,7 @@ export function ApproveConfigDialog({
       open={open}
       onOpenChange={setOpen}
       title={APPROVAL_TITLE}
-      description={
-        <>
-          <TextParts parts={APPROVAL_NOTE} />
-          {afterNote !== undefined && (
-            <span className="mt-1 block">{afterNote}</span>
-          )}
-        </>
-      }
+      description={<TextParts parts={APPROVAL_NOTE} />}
       {...dialogProps}
       onSubmit={save}
       onKeyDown={(event) => {
@@ -364,67 +351,63 @@ export function ApproveConfigDialog({
         })}
       </ConfigRowList>
 
-      {editsPaths && (
-        // 右端を、並びの欄の右端(「消す」の左)に揃える。
-        <div className="pr-10">
-          <div className="grid gap-2">
-            <div className="flex items-baseline justify-between gap-3">
-              <Label htmlFor={`${id}-pr-template`}>
-                {DRAFT_SECTIONS.prTemplate.title}
-              </Label>
-              <span className="shrink-0">
-                <TextParts parts={[code(DRAFT_SECTIONS.prTemplate.key)]} />
-              </span>
-            </div>
-            <Input
-              {...CODE_FIELD}
-              {...fieldProps("prTemplate")}
-              id={`${id}-pr-template`}
-              className={CODE_FIELD_CLASS}
-              value={values.prTemplate}
-              onChange={(event) => form.setPrTemplate(event.target.value)}
-              // 空なら、テンプレートを使わない(帯の「なし」と同じ)。
-              placeholder="なし"
-            />
+      {/* 右端を、並びの欄の右端(「消す」の左)に揃える。 */}
+      <div className="pr-10">
+        <div className="grid gap-2">
+          <div className="flex items-baseline justify-between gap-3">
+            <Label htmlFor={`${id}-pr-template`}>
+              {DRAFT_SECTIONS.prTemplate.title}
+            </Label>
+            <span className="shrink-0">
+              <TextParts parts={[code(DRAFT_SECTIONS.prTemplate.key)]} />
+            </span>
           </div>
-          {fieldError("prTemplate")}
+          <Input
+            {...CODE_FIELD}
+            {...fieldProps("prTemplate")}
+            id={`${id}-pr-template`}
+            className={CODE_FIELD_CLASS}
+            value={values.prTemplate}
+            onChange={(event) => form.setPrTemplate(event.target.value)}
+            // 空なら、テンプレートを使わない(帯の「なし」と同じ)。
+            placeholder="なし"
+          />
         </div>
-      )}
+        {fieldError("prTemplate")}
+      </div>
 
-      {editsPaths && (
-        <ConfigRowList
-          title={DRAFT_SECTIONS.protectedPaths.title}
-          keyName={DRAFT_SECTIONS.protectedPaths.key}
-          addLabel={APPROVAL_ADD_TEXTS.protectedPaths}
-          onAdd={() => form.addRow("protectedPaths")}
-          addRef={form.register("protectedPaths")}
-          error={errors.fields.protectedPaths}
-          session={session}
-        >
-          {values.protectedPaths.map((row, index) => {
-            const labels = approvalRowLabels("protectedPaths", index, "");
-            const field = rowField("protectedPaths", row.id);
-            return (
-              <ConfigRow
-                key={row.id}
-                removeLabel={labels.remove}
-                onRemove={() => form.removeRow("protectedPaths", row.id)}
-              >
-                <Input
-                  {...CODE_FIELD}
-                  {...fieldProps(field)}
-                  className={CODE_FIELD_CLASS}
-                  value={row.path}
-                  onChange={(event) => form.setPath(row.id, event.target.value)}
-                  aria-label={labels.field}
-                  placeholder="パス"
-                />
-                {fieldError(field)}
-              </ConfigRow>
-            );
-          })}
-        </ConfigRowList>
-      )}
+      <ConfigRowList
+        title={DRAFT_SECTIONS.protectedPaths.title}
+        keyName={DRAFT_SECTIONS.protectedPaths.key}
+        addLabel={APPROVAL_ADD_TEXTS.protectedPaths}
+        onAdd={() => form.addRow("protectedPaths")}
+        addRef={form.register("protectedPaths")}
+        error={errors.fields.protectedPaths}
+        session={session}
+      >
+        {values.protectedPaths.map((row, index) => {
+          const labels = approvalRowLabels("protectedPaths", index, "");
+          const field = rowField("protectedPaths", row.id);
+          return (
+            <ConfigRow
+              key={row.id}
+              removeLabel={labels.remove}
+              onRemove={() => form.removeRow("protectedPaths", row.id)}
+            >
+              <Input
+                {...CODE_FIELD}
+                {...fieldProps(field)}
+                className={CODE_FIELD_CLASS}
+                value={row.path}
+                onChange={(event) => form.setPath(row.id, event.target.value)}
+                aria-label={labels.field}
+                placeholder="パス"
+              />
+              {fieldError(field)}
+            </ConfigRow>
+          );
+        })}
+      </ConfigRowList>
 
       {snapshot.claudeMd !== null && (
         // 右端を、並びの欄の右端(「消す」の左)に揃える。

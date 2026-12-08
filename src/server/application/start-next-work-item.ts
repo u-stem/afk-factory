@@ -139,14 +139,11 @@ type ReadyCandidate = StartCandidate & {
 /**
  * GitHub で確かめるリポジトリと、印を付ける作業項目。
  *
- * `skipCi` は、CI の確かめを通さないこと。初期設定の項目は、見つかったものを承認の画面で初めて人に見せるので、着手では CI を確かめない。
- * リポジトリを使ってよいかの確かめは、初期設定の項目も通す。
  */
 type AccessTarget = {
   readonly workItemId: string;
   readonly productId: string | null;
   readonly repository: string;
-  readonly skipCi: boolean;
 };
 
 /**
@@ -178,9 +175,8 @@ const BLOCKED: AccessResult = { kind: "blocked" };
 
 // 確かめの答えと時刻を覚える鍵。プロダクトごとに分ける。
 // 2つのプロダクトの行は、同じ名前でも、別の GitHub の ID を持ちうる(片方が古い名前のまま残ったときなど)。
-// CI を確かめない確かめは、別の答えなので、鍵を分ける。同じ回に、CI を確かめる項目へ、CI を確かめない答えを使い回さないため。
 function checkKey(target: AccessTarget): string {
-  return `${target.productId ?? ""} ${target.repository} ${target.skipCi ? "skip-ci" : "ci"}`;
+  return `${target.productId ?? ""} ${target.repository}`;
 }
 
 // この回にどのみち確かめるリポジトリがないことを表す。再開の確かめで使う。
@@ -411,7 +407,6 @@ async function startNext(
         workItemId: candidate.id,
         productId: candidate.productId,
         repository: candidate.repository,
-        skipCi: isSetupKind(candidate.kind),
       },
       checks,
       unthrottled,
@@ -733,14 +728,8 @@ async function resumeOrIdle(
 // 再開の前に確かめるリポジトリを決める(`runRepositoryTarget`。push の直前の確かめと同じ決め方)。
 // 今の名前なら保存した行に当たり、GitHub の ID で引けるので、GitHub が古い名前から転送するかに頼らない。
 // 呼ぶのは `livePausedRuns` が返した実行だけで、作業項目は必ずある。
-// 初期設定の実行も、再開の前に CI を確かめない。承認を待つ間に再開できなくなるため。push の直前の確かめは、再開してから通る。
 function resumeTarget(deps: StartNextDeps, run: Run): AccessTarget {
-  const kind = deps.workItems.findById(run.workItemId)?.kind;
-  return {
-    workItemId: run.workItemId,
-    ...runRepositoryTarget(deps, run),
-    skipCi: kind !== undefined && isSetupKind(kind),
-  };
+  return { workItemId: run.workItemId, ...runRepositoryTarget(deps, run) };
 }
 
 // 実行は、動き始めたときの名前(`run.repository`)のまま push と PR の作成をする。
@@ -767,7 +756,6 @@ async function checkRunName(
         workItemId: run.workItemId,
         productId: null,
         repository: run.repository,
-        skipCi: false,
       },
       named,
     );
@@ -998,8 +986,6 @@ async function checkTarget(
     });
   }
   if (checked.kind === "failed") return checked;
-  // 初期設定の項目は、CI を確かめない。見つかったものは、承認の画面で人に見せる。
-  if (target.skipCi) return checked;
   const ci = await deps.checkCiExposure(
     {
       productId: target.productId,

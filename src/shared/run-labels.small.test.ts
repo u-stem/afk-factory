@@ -54,7 +54,6 @@ function item(
 describe("phaseText", () => {
   test.each([
     ["preparing", "準備"],
-    ["drafting", "案作り"],
     ["implementing", "実装"],
     ["verifying", "検証"],
     ["publishing", "PR"],
@@ -436,16 +435,6 @@ describe("stallReasonText", () => {
       "ファクトリーが止まりました",
     ],
     [
-      "a setup draft that waits for an approval",
-      { pauseReason: "draft_approval" },
-      "設定の案を確かめてください",
-    ],
-    [
-      "a setup draft that was approved and waits for the resume",
-      { pauseReason: "draft_approval", resumeRequested: true },
-      "再開を待っています",
-    ],
-    [
       "usage limit without a reset time",
       { pauseReason: "usage_limit" },
       "利用の上限に達しました",
@@ -598,8 +587,6 @@ const FAILURE_KINDS: Record<FailureKind, true> = {
   leak_scan_failed: true,
   publish_failed: true,
   worktree_missing: true,
-  invalid_draft: true,
-  no_checks: true,
   config_exists: true,
 };
 

@@ -287,9 +287,7 @@
 
 - 流れの SSOT は `src/server/application/run-read-only.ts` である
 - この節に書かないこと（専用のログイン、子の環境、禁じる規則、子のプロセスの止め方）は、実装の実行と同じである
-- 呼ぶ側は、次の2つである
-  - リポジトリの準備の案作り（[preparation.md](./preparation.md)）
-  - 初期設定の実行の案作り（[pipeline.md](./pipeline.md) の「初期設定の実行」）
+- 呼ぶ側には、リポジトリの準備の案作りがある（[preparation.md](./preparation.md)）
 
 ### 読むだけの実行の場所
 

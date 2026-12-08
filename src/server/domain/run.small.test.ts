@@ -10,7 +10,6 @@ import {
   isCanceledMidRun,
   isCiPause,
   isCloseReason,
-  isDecisionPause,
   isFailureKind,
   isPauseReason,
   isRunPhase,
@@ -101,27 +100,6 @@ describe("run value guards", () => {
     ["close reason", isCloseReason, "too_big", "INTENT"],
   ])("accepts only known values (%s)", (_case, guard, known, unknown) => {
     expect([guard(known), guard(unknown)]).toEqual([true, false]);
-  });
-});
-
-describe("isDecisionPause", () => {
-  test.each([
-    ["ci_exposure", true],
-    ["ci_files_changed", true],
-    ["draft_approval", true],
-    ["usage_limit", false],
-    ["factory_stopped", false],
-    ["user", false],
-    [null, false],
-  ] as const)(
-    "tells a pause that waits for a person (%s)",
-    (reason, expected) => {
-      expect(isDecisionPause(reason)).toBe(expected);
-    },
-  );
-
-  test("does not count the approval of a draft as a pause by the CI checks", () => {
-    expect(isCiPause("draft_approval")).toBe(false);
   });
 });
 

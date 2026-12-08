@@ -4,7 +4,8 @@
  * `fakes.ts` が書き出すシェルの包みから、`bun fake-claude.ts <置き場> <claude の引数>` で動く。
  * 置き場には、セッションごとの金額と題、眠っている自分の pid を書く。
  * 動き方が `workflow` のときは、ワークフロー(`UI_CHECK_WORKFLOW`)に secrets を使うステップを足してコミットする。
- * `--json-schema` が設定の案の形なら案を、ほかは PR の題と本文を返す。
+ * 動き方が `setup` のときは、設定のファイルを足してコミットする(初期設定の項目)。
+ * `--json-schema` が設定の案の形なら案を、初期設定の PR の文の形ならその文を、ほかは PR の題と本文を返す。
  * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
  */
 
@@ -295,6 +296,18 @@ export function isDraftSchema(jsonSchema: string): boolean {
 }
 
 /**
+ * 渡された形が、初期設定の項目の PR の文のものかを答える。`reviewPoints` を持てばそうとみなす。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isSetupPrTextSchema(jsonSchema: string): boolean {
+  const parsed = schemaShape.safeParse(JSON.parse(jsonSchema));
+  return (
+    parsed.success && Object.hasOwn(parsed.data.properties, "reviewPoints")
+  );
+}
+
+/**
  * 設定の案を作る。形は `src/server/infrastructure/agent/config-draft-format.ts` の JSON Schema に合わせる。
  *
  * 出どころは、見本の store-docs の `package.json` を指す。シェルの記号を含む検証を1つ入れ、ファクトリーが外す表示を撮る。
@@ -369,59 +382,55 @@ export function configDraft() {
 }
 
 /**
- * 流して通る設定の案を作る。初期設定の項目の、承認から PR までを通して撮るための案。
+ * 初期設定の項目で、偽の claude が書く設定のファイルの中身。
  *
  * コマンドは、見本の origin の中で流して通る `git` のものだけにする。依存を入れるコマンドは、見本の origin にないので使わない。
- * 長いコマンドを1つ入れ、折り返しを撮る。シェルの記号を含むコマンドは入れない。ファクトリーが外し、検証が空になるため。
- * 出どころは、全リポジトリが最初から持つ `README.md` にする。
+ * どの検証も、何も確かめないコマンドとして返されない(`git diff` と `git status` は使わない)。
  *
- * @returns 案の値。
+ * @returns `.afk-factory/config.json` の中身。
  */
-export function passingConfigDraft() {
-  const source = { path: "README.md", key: null };
+export function setupConfigFile(): string {
+  return `${JSON.stringify(
+    {
+      setup: ["git --version"],
+      checks: [
+        {
+          name: "tracked",
+          run: "git ls-files --error-unmatch README.md ui-check-agent.json",
+        },
+        { name: "head", run: "git rev-parse --verify HEAD" },
+      ],
+      prTemplate: null,
+      protectedPaths: [".github/**"],
+    },
+    null,
+    2,
+  )}\n`;
+}
+
+/**
+ * 初期設定の項目の、PR の題と本文と、判断が要る点と、入れなかったコマンドを作る。形は `infrastructure/agent/pr-text.ts` の `SETUP_PR_TEXT_FORMAT` の JSON Schema に合わせる。
+ *
+ * @param title 作業項目の題。分からなければ null。
+ * @returns 題がなければ、決まった題にする。
+ */
+export function setupPrText(title: string | null) {
   return {
-    setup: [
-      {
-        run: "git --version",
-        source,
-        reason: "流す道具が使えることを、先に確かめるため",
-      },
+    ...prText(title),
+    reviewPoints: [
+      "検証は、リポジトリが持つ道具だけで流せるものにしました。ビルドを足すかを決めてください。",
     ],
-    checks: [
-      {
-        name: "tracked",
-        run: "git ls-files --error-unmatch README.md ui-check-agent.json",
-        source,
-        reason: "文書と設定が、リポジトリに入っていることを確かめるため",
-      },
-      {
-        name: "clean",
-        run: "git diff --quiet",
-        source,
-        reason:
-          "作業のフォルダに、コミットしていない変更が残らないことを確かめるため",
-      },
-    ],
-    prTemplate: null,
-    protectedPaths: [".github/**"],
     excluded: [
       {
         run: "bun run deploy",
         reason: "本番の secrets が要り、CI でだけ動くため",
       },
     ],
-    reviewPoints: [
-      "検証は、リポジトリが持つ道具だけで流せるものにしました。ビルドを足すかを決めてください。",
-    ],
-    claudeMd: {
-      language: "ja",
-      overview: "ストアのサイトを載せる、小さなリポジトリです。",
-      commands: [{ purpose: "履歴を見る", run: "git log --oneline" }],
-      conventions: ["変更は、小さなコミットに分ける。"],
-      pointers: [{ path: "README.md", about: "サイトの概要" }],
-    },
   };
 }
+
+/** 動き方が `setup` のときに、偽の claude が足す設定のファイルの置き場。 */
+const UI_CHECK_CONFIG = ".afk-factory/config.json";
 
 /** 動き方が `workflow` のときに、偽の claude が書き換えるワークフロー。見本の origin が最初から持つ。 */
 export const UI_CHECK_WORKFLOW = ".github/workflows/ci.yml";
@@ -441,10 +450,9 @@ export function editWorkflow(text: string): string {
   ].join("\n")}\n`;
 }
 
+// `setup` は、初期設定の項目で、設定のファイルを足してコミットする。
 const modeSchema = z.object({
-  mode: z.enum(["commit", "sleep", "workflow"]),
-  // 設定の案の種類。`passing` は、見本の origin で流して通るコマンドだけの案(`passingConfigDraft`)。省くと `docs`(`configDraft`)。
-  draft: z.enum(["docs", "passing"]).default("docs"),
+  mode: z.enum(["commit", "sleep", "workflow", "setup"]),
 });
 
 const mcpConfigSchema = z.object({
@@ -539,11 +547,18 @@ async function commitWorkflow(title: string | null): Promise<void> {
   ]);
 }
 
-// 案作りの呼び出しで返す案。origin の `ui-check-agent.json` が `passing` と書いていれば、流して通る案にする。
-async function draftFor() {
-  if (!existsSync("ui-check-agent.json")) return configDraft();
-  const { draft } = modeSchema.parse(await readJson("ui-check-agent.json"));
-  return draft === "passing" ? passingConfigDraft() : configDraft();
+// 設定のファイルを足して、末尾の行を付けてコミットする。
+async function commitSetup(title: string | null): Promise<void> {
+  await Bun.write(UI_CHECK_CONFIG, setupConfigFile());
+  git(["add", "--", UI_CHECK_CONFIG]);
+  git([
+    "commit",
+    "--quiet",
+    "-m",
+    title ?? FALLBACK_TITLE,
+    "-m",
+    COMMIT_TRAILER,
+  ]);
 }
 
 async function main(): Promise<void> {
@@ -574,6 +589,7 @@ async function main(): Promise<void> {
       return;
     }
     if (mode === "workflow") await commitWorkflow(session.title);
+    else if (mode === "setup") await commitSetup(session.title);
     else await commit(session.title);
   }
   emit(
@@ -585,8 +601,10 @@ async function main(): Promise<void> {
         call.jsonSchema === null
           ? null
           : isDraftSchema(call.jsonSchema)
-            ? await draftFor()
-            : prText(session.title),
+            ? configDraft()
+            : isSetupPrTextSchema(call.jsonSchema)
+              ? setupPrText(session.title)
+              : prText(session.title),
     }),
   );
 }

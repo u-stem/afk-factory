@@ -55,8 +55,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 163 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(163);
+  test("takes 158 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(158);
   });
 
   test("never takes the same shot twice", () => {
@@ -133,26 +133,6 @@ describe("buildScenarios", () => {
     expect(shots.length).toBe(8);
   });
 
-  test("shoots the approval dialog on the run tab of the setup item in both themes and widths", () => {
-    const shots = buildScenarios({ path: SETUP_RUNS_PATH }).filter(
-      (s) => s.opener === "approve-setup",
-    );
-    expect(shots.length).toBe(4);
-  });
-
-  test("shoots the page after the approval is sent once, in the light theme at 1280", () => {
-    const shots = buildScenarios({ path: SETUP_RUNS_PATH }).filter(
-      (s) => s.opener === "approve-setup-submit",
-    );
-    expect(shots.map(scenarioName)).toEqual([
-      "items-setup-id-runs-approve-setup-submit-light-blue-1280",
-    ]);
-  });
-
-  test("takes the shot that moves the state last", () => {
-    expect(buildScenarios({}).at(-1)?.opener).toBe("approve-setup-submit");
-  });
-
   test("names a shot with an opener after the opener", () => {
     expect(
       scenarioName({
@@ -164,14 +144,6 @@ describe("buildScenarios", () => {
         data: "seeded",
       }),
     ).toBe("products-store-id-add-config-missing-dark-blue-390");
-  });
-
-  test("leaves the shot that moves the state out when the theme is not light", () => {
-    expect(
-      buildScenarios({ path: SETUP_RUNS_PATH, theme: "dark" }).some(
-        (s) => s.opener === "approve-setup-submit",
-      ),
-    ).toBe(false);
   });
 
   test.each([
@@ -202,7 +174,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(149);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(144);
   });
 
   test("uses the requested width for the accent sweep too", () => {

@@ -1,6 +1,7 @@
 import { type ClaudeMdParts, finishClaudeMd } from "@/server/domain/claude-md";
 import {
   COMMAND_LENGTH_LIMIT,
+  COMMAND_PATTERN,
   hasShellSymbols,
 } from "@/server/domain/command-rules";
 
@@ -30,6 +31,98 @@ export const NO_CONTROL_PATTERN = /^\P{Cc}+$/u;
 // 検証の名前の文字。長さの上限は `CONFIG_LIMITS.checkNameLength` で、形と分けて掛ける。
 // 長すぎることと、使えない文字を含むことを、承認の誤りで言い分けるため。
 export const CHECK_NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
+
+/** エージェントが書いた設定が破った決まり1つ。`field` は、設定の中の位置(例: `checks.0.run`)。 */
+export type ConfigViolation = {
+  readonly field: string;
+  readonly rule:
+    | "too_long"
+    | "invalid_command"
+    | "shell_symbols"
+    | "invalid_name"
+    | "duplicate_name"
+    | "invalid_path"
+    | "too_many";
+  /** `too_many` のときの、並びの上限。 */
+  readonly max?: number;
+};
+
+// コマンド1つの決まり。長さ、形(印字できる ASCII の1行)、シェルの記号の順に見て、最初に破ったものを返す。
+function commandRule(run: string): ConfigViolation["rule"] | null {
+  if (run.length > CONFIG_LIMITS.commandLength) return "too_long";
+  if (!COMMAND_PATTERN.test(run)) return "invalid_command";
+  return hasShellSymbols(run) ? "shell_symbols" : null;
+}
+
+/**
+ * エージェントが書いた設定が、人が承認する設定と同じ上限と形を守っているかを確かめる。
+ *
+ * 決まりは、リポジトリの準備の承認が掛けるもの(`CONFIG_LIMITS`、`COMMAND_PATTERN`、`CHECK_NAME_PATTERN`、`NO_CONTROL_PATTERN`)と同じである。
+ * 加えて、シェルの記号を含むコマンドを断る(`hasShellSymbols`)。人が承認した設定は記号を含んでよいが、エージェントが書いた設定は、
+ * 記号でつないだ「何も確かめない検証」(`isNoOpCheck` が見るのは最初の語だけ)を、通さないためである。
+ * 並びの上限を超えたときは、並びの位置に `too_many` を挙げ、並びの中の行も確かめる。
+ *
+ * @param config 読めた設定。
+ * @returns 破った決まりの一覧。守っていれば空。設定の中身の文は含めず、位置と決まりの名前だけを持つ。
+ */
+export function configViolations(config: {
+  readonly setup: readonly string[];
+  readonly checks: readonly { readonly name: string; readonly run: string }[];
+  readonly prTemplate: string | null;
+  readonly protectedPaths: readonly string[];
+}): readonly ConfigViolation[] {
+  const violations: ConfigViolation[] = [];
+  const add = (
+    field: string,
+    rule: ConfigViolation["rule"] | null,
+    max?: number,
+  ) => {
+    if (rule !== null) {
+      violations.push(
+        max === undefined ? { field, rule } : { field, rule, max },
+      );
+    }
+  };
+  const lists = [
+    ["setup", config.setup.length, CONFIG_LIMITS.setupCommands],
+    ["checks", config.checks.length, CONFIG_LIMITS.checks],
+    [
+      "protectedPaths",
+      config.protectedPaths.length,
+      CONFIG_LIMITS.protectedPaths,
+    ],
+  ] as const;
+  for (const [field, length, max] of lists) {
+    if (length > max) add(field, "too_many", max);
+  }
+  config.setup.forEach((run, index) => add(`setup.${index}`, commandRule(run)));
+  const names = new Set<string>();
+  config.checks.forEach(({ name, run }, index) => {
+    const at = `checks.${index}`;
+    if (name.length > CONFIG_LIMITS.checkNameLength) {
+      add(`${at}.name`, "too_long");
+    } else if (!CHECK_NAME_PATTERN.test(name)) {
+      add(`${at}.name`, "invalid_name");
+    } else if (names.has(name)) {
+      add(`${at}.name`, "duplicate_name");
+    }
+    names.add(name);
+    add(`${at}.run`, commandRule(run));
+  });
+  const paths = [
+    ...(config.prTemplate === null
+      ? []
+      : [["prTemplate", config.prTemplate] as const]),
+    ...config.protectedPaths.map(
+      (path, index) => [`protectedPaths.${index}`, path] as const,
+    ),
+  ];
+  for (const [field, path] of paths) {
+    if (path.length > CONFIG_LIMITS.pathLength) add(field, "too_long");
+    else if (!NO_CONTROL_PATTERN.test(path)) add(field, "invalid_path");
+  }
+  return violations;
+}
 
 /** 2つの承認した設定が、中身も並びも同じかを答える。 */
 export function sameApprovedConfig(

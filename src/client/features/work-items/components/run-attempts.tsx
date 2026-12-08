@@ -7,7 +7,6 @@ import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
 import type {
   Run,
-  WorkItemKind,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import { CloseReasonPicker } from "@/client/features/work-items/components/close-reason-picker";
@@ -24,10 +23,7 @@ import {
   attemptText,
   pausedRunHint,
 } from "@/client/features/work-items/lib/run-labels";
-import {
-  stageProgress,
-  stagesOf,
-} from "@/client/features/work-items/lib/run-stages";
+import { stageProgress } from "@/client/features/work-items/lib/run-stages";
 import type { CurrentPullRequest } from "@/client/features/work-items/lib/run-summary";
 import {
   HEIGHT_REVEAL,
@@ -184,7 +180,6 @@ function Attempt({
   onToggle,
   fixLimit,
   itemStatus,
-  kind,
   currentPrUrl,
   now,
 }: {
@@ -196,7 +191,6 @@ function Attempt({
   onToggle: (open: boolean) => void;
   fixLimit: number | undefined;
   itemStatus: WorkItemStatus;
-  kind: WorkItemKind;
   currentPrUrl: string | null;
   now: number;
 }) {
@@ -301,9 +295,7 @@ function Attempt({
                 transition={HEIGHT_REVEAL}
               >
                 <div className="pt-2">
-                  <RunProgress
-                    progress={stageProgress(run, fixLimit, stagesOf(kind))}
-                  />
+                  <RunProgress progress={stageProgress(run, fixLimit)} />
                   {/* 結果ごとの中身は、それぞれ高さごと出し入れする。進行中の回が失敗したとき、下の回を一度に跳ばさないため。 */}
                   <AnimatePresence initial={false}>
                     {failure !== undefined && (
@@ -363,7 +355,6 @@ function Attempt({
  * @param onToggle 回を開閉したときに呼ぶ。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
  * @param itemStatus 作業項目の状態。知らせの帯に失敗の理由が出ているかの判断に使う。
- * @param kind 作業項目の種別。段階の並びを決める(初期設定は、準備、案作り、検証、PR)。
  * @param currentPrUrl 右の欄の「PR」に出している PR の URL。出していなければ null。
  * @param now 今の時刻(エポックからのミリ秒)。進んでいる回の時間に使う。
  */
@@ -374,7 +365,6 @@ export function RunAttempts({
   onToggle,
   fixLimit,
   itemStatus,
-  kind,
   currentPrUrl,
   now,
 }: {
@@ -384,7 +374,6 @@ export function RunAttempts({
   onToggle: (runId: string, open: boolean) => void;
   fixLimit: number | undefined;
   itemStatus: WorkItemStatus;
-  kind: WorkItemKind;
   currentPrUrl: string | null;
   now: number;
 }) {
@@ -410,7 +399,6 @@ export function RunAttempts({
               onToggle={(open) => onToggle(run.id, open)}
               fixLimit={fixLimit}
               itemStatus={itemStatus}
-              kind={kind}
               currentPrUrl={currentPrUrl}
               now={now}
             />

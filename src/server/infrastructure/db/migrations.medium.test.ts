@@ -5,6 +5,13 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import {
+  isFailureKind,
+  isPauseReason,
+  isRunPhase,
+  isRunResult,
+} from "@/server/domain/run";
+
 const MIGRATIONS_FOLDER = join(import.meta.dir, "migrations");
 
 const FILL_NUMBER_MIGRATION = "0010_fill_work_item_number.sql";
@@ -468,5 +475,235 @@ describe("0031_add_work_item_source", () => {
     expect(
       sourceRows.parse(db.query("SELECT source FROM work_items").all()),
     ).toEqual([{ source: "ui" }]);
+  });
+});
+
+describe("0037_repair_setup_draft_runs", () => {
+  const REPAIR_MIGRATION = "0037_repair_setup_draft_runs.sql";
+  const repairedRows = z.array(
+    z.object({
+      id: z.string(),
+      phase: z.string(),
+      result: z.string(),
+      failure_kind: z.string().nullable(),
+      pause_reason: z.string().nullable(),
+      paused_at: z.number().nullable(),
+      resume_requested_at: z.number().nullable(),
+      finished_at: z.number().nullable(),
+    }),
+  );
+
+  function insertItem(id: string, status: string) {
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES (?, 't', 'setup', '', 0, ?, 0, 0, (SELECT COUNT(*) + 1 FROM work_items))`,
+      [id, status],
+    );
+  }
+
+  // 初期設定の流れが残しうる実行。列は、その流れが書いた値にする。
+  function insertRun(
+    id: string,
+    fields: {
+      phase: string;
+      result: string;
+      failureKind?: string;
+      pauseReason?: string;
+      pausedAt?: number;
+      resumeRequestedAt?: number;
+    },
+  ) {
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, failure_kind, failure_detail, pause_reason, paused_at, resume_requested_at, started_at, finished_at, active_ms, cost_usd)
+       VALUES (?, ?, 1, 'acme/web', 'chore/afk-1', ?, 0, ?, ?, 'old detail', ?, ?, ?, 5, NULL, 0, 0)`,
+      [
+        id,
+        id,
+        fields.phase,
+        fields.result,
+        fields.failureKind ?? null,
+        fields.pauseReason ?? null,
+        fields.pausedAt ?? null,
+        fields.resumeRequestedAt ?? null,
+      ],
+    );
+  }
+
+  function runOf(id: string) {
+    return repairedRows
+      .parse(
+        db
+          .query(
+            "SELECT id, phase, result, failure_kind, pause_reason, paused_at, resume_requested_at, finished_at FROM runs",
+          )
+          .all(),
+      )
+      .find((row) => row.id === id);
+  }
+
+  function statusOf(id: string) {
+    return statusRows
+      .parse(db.query("SELECT id, status FROM work_items").all())
+      .find((row) => row.id === id)?.status;
+  }
+
+  beforeEach(() => {
+    migrateBefore(REPAIR_MIGRATION);
+    insertItem("approval", "paused");
+    insertRun("approval", {
+      phase: "drafting",
+      result: "paused",
+      pauseReason: "draft_approval",
+      pausedAt: 50,
+      resumeRequestedAt: 60,
+    });
+    insertItem("drafting", "running");
+    insertRun("drafting", { phase: "drafting", result: "running" });
+    insertItem("invalid", "failed");
+    insertRun("invalid", {
+      phase: "drafting",
+      result: "failed",
+      failureKind: "invalid_draft",
+    });
+    insertItem("no-checks", "failed");
+    insertRun("no-checks", {
+      phase: "drafting",
+      result: "failed",
+      failureKind: "no_checks",
+    });
+    insertItem("exists", "failed");
+    insertRun("exists", {
+      phase: "preparing",
+      result: "failed",
+      failureKind: "config_exists",
+    });
+    insertItem("ordinary", "paused");
+    insertRun("ordinary", {
+      phase: "implementing",
+      result: "paused",
+      pauseReason: "usage_limit",
+      pausedAt: 70,
+    });
+    insertItem("canceled", "canceled");
+    insertRun("canceled", {
+      phase: "drafting",
+      result: "canceled",
+      pauseReason: "draft_approval",
+      pausedAt: 80,
+    });
+    runMigration(REPAIR_MIGRATION);
+  });
+
+  test("turns a run that waited for the approval into a failed run", () => {
+    expect(runOf("approval")).toEqual({
+      id: "approval",
+      phase: "preparing",
+      result: "failed",
+      failure_kind: "agent_error",
+      pause_reason: null,
+      paused_at: null,
+      resume_requested_at: null,
+      finished_at: 50,
+    });
+  });
+
+  test("turns a run that was drafting into a failed run that finished when it started", () => {
+    expect(runOf("drafting")).toMatchObject({
+      phase: "preparing",
+      result: "failed",
+      failure_kind: "agent_error",
+      finished_at: 5,
+    });
+  });
+
+  test.each([["approval"], ["drafting"]])(
+    "puts the item of the run %s into the failed state",
+    (id) => {
+      expect(statusOf(id)).toBe("failed");
+    },
+  );
+
+  test("records the change in the history", () => {
+    expect(
+      historyRows
+        .parse(
+          db
+            .query(
+              "SELECT * FROM work_item_status_changes WHERE work_item_id = 'approval'",
+            )
+            .all(),
+        )
+        .map((row) => [
+          row.from_status,
+          row.to_status,
+          row.changed_at,
+          row.run_id,
+          row.reason,
+          row.actor,
+        ]),
+    ).toEqual([["paused", "failed", 50, "approval", "agent_error", "factory"]]);
+  });
+
+  test.each([["invalid"], ["no-checks"]])(
+    "turns the failure kind of the run %s into an agent error",
+    (id) => {
+      expect(runOf(id)).toMatchObject({
+        phase: "preparing",
+        failure_kind: "agent_error",
+      });
+    },
+  );
+
+  test("leaves the item of a failed run in the failed state", () => {
+    expect(statusOf("invalid")).toBe("failed");
+  });
+
+  test("keeps the failure that the setup item still has", () => {
+    expect(runOf("exists")?.failure_kind).toBe("config_exists");
+  });
+
+  test("leaves an ordinary run", () => {
+    expect(runOf("ordinary")).toMatchObject({
+      phase: "implementing",
+      result: "paused",
+      pause_reason: "usage_limit",
+      paused_at: 70,
+    });
+  });
+
+  test("leaves the item of an ordinary run", () => {
+    expect(statusOf("ordinary")).toBe("paused");
+  });
+
+  test("clears the removed values from a canceled run and keeps it canceled", () => {
+    expect(runOf("canceled")).toMatchObject({
+      phase: "preparing",
+      result: "canceled",
+      pause_reason: null,
+    });
+  });
+
+  test("keeps the item of a canceled run canceled", () => {
+    expect(statusOf("canceled")).toBe("canceled");
+  });
+
+  test("leaves only values that the application reads", () => {
+    const rows = repairedRows.parse(
+      db
+        .query(
+          "SELECT id, phase, result, failure_kind, pause_reason, paused_at, resume_requested_at, finished_at FROM runs",
+        )
+        .all(),
+    );
+
+    expect(
+      rows.every(
+        (row) =>
+          isRunPhase(row.phase) &&
+          isRunResult(row.result) &&
+          (row.failure_kind === null || isFailureKind(row.failure_kind)) &&
+          (row.pause_reason === null || isPauseReason(row.pause_reason)),
+      ),
+    ).toBe(true);
   });
 });

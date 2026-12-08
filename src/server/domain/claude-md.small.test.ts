@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   CLAUDE_MD_LIMITS,
   CLAUDE_MD_PATH,
+  claudeMdFileViolations,
   type ClaudeMdParts,
   existingInstructionPath,
   finishClaudeMd,
@@ -686,5 +687,76 @@ describe("renderClaudeMd", () => {
 
   test("ends with exactly one line break", () => {
     expect(renderClaudeMd(PARTS, "store")).toMatch(/[^\n]\n$/);
+  });
+});
+
+describe("claudeMdFileViolations", () => {
+  // 案を組み立てた文は、案の決まりを守っている。
+  const RENDERED = renderClaudeMd(
+    { ...PARTS, overview: PARTS.overview },
+    "store",
+  );
+
+  test("accepts what the factory itself renders from the parts", () => {
+    expect(claudeMdFileViolations(RENDERED)).toEqual([]);
+  });
+
+  test("accepts the longest line that the parts allow", () => {
+    const line = "あ".repeat(CLAUDE_MD_LIMITS.overviewLength);
+
+    expect(claudeMdFileViolations(`# store\n\n${line}\n`)).toEqual([]);
+  });
+
+  test("reports a line that is longer than the longest sentence", () => {
+    const line = "あ".repeat(CLAUDE_MD_LIMITS.overviewLength + 1);
+
+    expect(claudeMdFileViolations(`# store\n\n${line}\n`)).toEqual([
+      { rule: "line_too_long", lines: [3] },
+    ]);
+  });
+
+  test("reports a file that has more lines than a rendered draft", () => {
+    const text = Array.from({ length: 51 }, () => "- x").join("\n");
+
+    expect(claudeMdFileViolations(text)).toEqual([
+      { rule: "too_many_lines", max: 50 },
+    ]);
+  });
+
+  test("accepts a file with as many lines as a rendered draft at most", () => {
+    const text = Array.from({ length: 50 }, () => "- x").join("\n");
+
+    expect(claudeMdFileViolations(text)).toEqual([]);
+  });
+
+  test.each([
+    ["a character outside the allowed ones", "- 絵文字 😀", "character"],
+    ["a backslash", "- a\\b", "backslash_or_link"],
+    ["a URL", "- see https://example.com", "backslash_or_link"],
+    ["a link", "- [x](docs/a.md)", "backslash_or_link"],
+    ["an odd number of backticks", "- `bun test", "backticks"],
+    ["a code fence", "```", "backticks"],
+    ["an import outside code", "@docs/guide.md", "markup"],
+    ["an angle bracket outside code", "- <b>bold</b>", "markup"],
+  ] as const)("reports %s", (_case, line, rule) => {
+    expect(claudeMdFileViolations(`# store\n${line}\n`)).toEqual([
+      { rule, lines: [2] },
+    ]);
+  });
+
+  test("accepts an at sign inside a code span", () => {
+    expect(claudeMdFileViolations("# store\n- `@scope/pkg` を使う\n")).toEqual(
+      [],
+    );
+  });
+
+  test("lists the numbers of every line that breaks the same rule", () => {
+    expect(claudeMdFileViolations("# store\n- `a\n- ok\n- `b\n")).toEqual([
+      { rule: "backticks", lines: [2, 4] },
+    ]);
+  });
+
+  test("does not report an empty line", () => {
+    expect(claudeMdFileViolations("# store\n\n\n- ok\n")).toEqual([]);
   });
 });

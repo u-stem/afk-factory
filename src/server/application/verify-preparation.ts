@@ -2,10 +2,6 @@ import {
   type CheckPushTarget,
   isSamePushTarget,
 } from "@/server/application/check-push-target";
-import {
-  type ConfigRun,
-  runApprovedConfig,
-} from "@/server/application/config-verification";
 import type { Clock } from "@/server/application/ports/clock";
 import type { CommandRunner } from "@/server/application/ports/command-runner";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
@@ -14,11 +10,18 @@ import type { PreparationRecords } from "@/server/application/ports/preparation-
 import type { RunFolders } from "@/server/application/ports/run-folders";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import type { RunControl, RunStop } from "@/server/application/run-control";
-import { MS_PER_MINUTE } from "@/server/application/run-work-item-context";
+import {
+  MS_PER_MINUTE,
+  outputTail,
+} from "@/server/application/run-work-item-context";
 import type { StartBlocks } from "@/server/application/start-blocks";
-import { existingInstructionPath } from "@/server/domain/claude-md";
+import {
+  CLAUDE_MD_PATH,
+  existingInstructionPath,
+} from "@/server/domain/claude-md";
 import { type ApprovedConfig, CONFIG_PATH } from "@/server/domain/config-draft";
 import {
+  type ClaudeMdOutcome,
   noticePaths,
   type PreparationNotice,
   type PublishFailureReason,
@@ -26,11 +29,6 @@ import {
   watchedChanges,
 } from "@/server/domain/preparation-verification";
 import type { Preparation } from "@/server/domain/repository-preparation";
-import {
-  type ClaudeMdPlan,
-  configFileContent,
-  decideClaudeMd,
-} from "@/server/domain/setup-run";
 
 /** 確かめたコミットを push し、PR を作った結果。 */
 export type PublishOutcome =
@@ -124,6 +122,15 @@ type Settled =
 const COMMIT_MESSAGE = "chore: add .afk-factory/config.json";
 const COMMIT_MESSAGE_WITH_CLAUDE_MD =
   "chore: add .afk-factory/config.json and CLAUDE.md";
+
+// `CLAUDE.md` の結果のうち、承認になかったもの(`none`)。落ちた確かめの記録と、足す案がないときの計画が使う。
+const NOTHING_ADDED: ClaudeMdOutcome = { kind: "none" };
+
+/** `CLAUDE.md` をどうするかの決め。`text` は作業のフォルダに書く中身で、書かないなら null。 */
+type ClaudeMdPlan = {
+  readonly text: string | null;
+  readonly outcome: ClaudeMdOutcome;
+};
 
 // 確かめの場所の、置き場の中の名前。実行の ID と重ならないよう、接頭辞を付ける。
 function verificationFolder(preparationId: string): string {
@@ -241,7 +248,7 @@ async function verify(
       deps.git.commitConfig(
         fullName,
         head.verifiedSha,
-        configFileContent(approval),
+        configContent(approval),
         ran.claudeMd === null ? COMMIT_MESSAGE : COMMIT_MESSAGE_WITH_CLAUDE_MD,
         ran.claudeMd ?? undefined,
       ),
@@ -393,7 +400,8 @@ function changedNotice(
   };
 }
 
-// `CLAUDE.md` をどうするかを決める(`decideClaudeMd`)。足す案がなければ、git を読まない。
+// `CLAUDE.md` をどうするかを決める。承認になければ、足さない。
+// 確かめたコミットに人が書いた指示のファイルがあれば、足さない。待つ間に、人が足したときである。
 async function planClaudeMd(
   deps: Pick<VerifyDeps, "git" | "gitTurn">,
   preparation: Preparation,
@@ -402,51 +410,232 @@ async function planClaudeMd(
   const text = preparation.approvalClaudeMd
     ? (preparation.draft?.claudeMd ?? null)
     : null;
-  const existing =
-    text === null
-      ? null
-      : existingInstructionPath(
-          await deps.gitTurn(() =>
-            deps.git.listPaths(preparation.fullName, verifiedSha),
-          ),
-        );
-  return decideClaudeMd(text, existing);
+  if (text === null) return { text: null, outcome: NOTHING_ADDED };
+  const existing = existingInstructionPath(
+    await deps.gitTurn(() =>
+      deps.git.listPaths(preparation.fullName, verifiedSha),
+    ),
+  );
+  return existing === null
+    ? { text, outcome: { kind: "added" } }
+    : { text: null, outcome: { kind: "exists", path: existing } };
 }
 
-// 設定のファイルと、あれば `CLAUDE.md` を書き、`setup` と `checks` を順に流す(`runApprovedConfig`)。
-// 時間の上限(`timeLimitMinutes`)は、すべてのコマンドで分け合う。数えるのはコマンドが動いた時間で、残りを各コマンドの上限に渡す。
-// 残りがなければ、そのコマンドを流さずに落ちたものとする。`CLAUDE.md` を消した流し直しも、同じ上限を分け合う。
+type Ran =
+  | Extract<Settled, { kind: "returned" }>
+  | {
+      readonly kind: "passed";
+      readonly verification: VerificationRecord;
+      /** コミットに足す `CLAUDE.md` の中身。足さないなら null。 */
+      readonly claudeMd: string | null;
+    };
+
+type Step = {
+  readonly phase: "setup" | "checks";
+  readonly name: string | null;
+  readonly run: string;
+};
+
+// 1回の確かめの間、段をまたいで持つもの。
+type RunContext = {
+  readonly deps: VerifyDeps;
+  readonly worktree: string;
+  readonly stop: RunStop;
+  readonly timeLimitMinutes: number;
+  readonly limitMs: number;
+  /** コマンドが動いた時間の合計。流し直しも、同じ上限を分け合う。 */
+  usedMs: number;
+  /** 今の流しで、流したコマンドと結果。 */
+  commands: VerificationRecord["commands"][number][];
+};
+
+// 設定のファイルと、あれば `CLAUDE.md` を書き、`setup` と `checks` を流す。落ちたか、変更が残れば、承認待ちへ戻す終わり方を返す。
+// `checks` のコマンドが落ち、`CLAUDE.md` を書いていれば、`CLAUDE.md` を消して `checks` を最初から流し直す。通れば、`CLAUDE.md` を足さずに進む(`dropped`)。
 async function runCommands(
   deps: VerifyDeps,
   worktree: string,
   approval: ApprovedConfig,
   plan: ClaudeMdPlan,
   stop: RunStop,
-): Promise<ConfigRun> {
+): Promise<Ran> {
+  if (
+    !(await deps.git.writeWorktreeFile(
+      worktree,
+      CONFIG_PATH,
+      configContent(approval),
+    ))
+  ) {
+    throw new Error(`Could not write ${CONFIG_PATH} into ${worktree}`);
+  }
+  // 書いたままの中身。無視されたか、検証が落ちて消したら null にする。
+  let written = plan.text;
+  let outcome = plan.outcome;
+  if (written !== null) {
+    if (
+      !(await deps.git.writeWorktreeFile(worktree, CLAUDE_MD_PATH, written))
+    ) {
+      throw new Error(`Could not write ${CLAUDE_MD_PATH} into ${worktree}`);
+    }
+    // git が無視していれば(実行する人の全体の除外の設定も含む。足さない向きにだけ働く)、マージの後の取り込みが、人の手元の無視された `CLAUDE.md` を黙って上書きしうる。足さない。
+    if (await deps.git.isIgnored(worktree, CLAUDE_MD_PATH)) {
+      await removeClaudeMd(deps, worktree);
+      written = null;
+      outcome = { kind: "ignored" };
+    }
+  }
+  stop.check();
   const { timeLimitMinutes } = deps.settings.get();
-  const limitMs = timeLimitMinutes * MS_PER_MINUTE;
-  // コマンドが動いた時間の合計。
-  let usedMs = 0;
-  return runApprovedConfig(deps, {
+  const context: RunContext = {
+    deps,
     worktree,
-    config: approval,
-    plan,
     stop,
-    runStep: async (step) => {
-      const left = limitMs - usedMs;
-      const startedAt = deps.clock.now().getTime();
-      const result =
-        left > 0
-          ? await deps.commands.run(worktree, step.run, left, stop.signal)
-          : {
-              ok: false,
-              output: `the time limit of ${timeLimitMinutes} minutes was used up before this command`,
-            };
-      usedMs += deps.clock.now().getTime() - startedAt;
-      return result;
-    },
-    canRerun: () => usedMs < limitMs,
-  });
+    timeLimitMinutes,
+    limitMs: timeLimitMinutes * MS_PER_MINUTE,
+    usedMs: 0,
+    commands: [],
+  };
+  const setup: Step[] = approval.setup.map((run) => ({
+    phase: "setup",
+    name: null,
+    run,
+  }));
+  const checks: Step[] = approval.checks.map(({ name, run }) => ({
+    phase: "checks",
+    name,
+    run,
+  }));
+  const setupReturned = await runPhase(context, setup, written);
+  if (setupReturned !== undefined) return setupReturned;
+  const checksReturned = await runPhase(context, checks, written);
+  if (checksReturned === undefined) {
+    return passed(
+      context,
+      written === null ? outcome : { kind: "added" },
+      written,
+    );
+  }
+  // 落ちたコマンドがあり、`CLAUDE.md` を書いていて、時間が残っていれば、`CLAUDE.md` を消して流し直す。
+  // 変更が残ったときは、流し直さない。時間がなければ、落ちたコマンドをそのまま返す(流し直しの最初の検証が、時間切れで落ちたと取り違えないため)。
+  if (
+    written === null ||
+    checksReturned.notice.kind !== "check_failed" ||
+    context.usedMs >= context.limitMs
+  ) {
+    return checksReturned;
+  }
+  await removeClaudeMd(deps, worktree);
+  // 結果は、決めた流しのものにする。最初の流しの `checks` の結果は捨てる。
+  context.commands = context.commands.slice(0, setup.length);
+  const rerun = await runPhase(context, checks, null);
+  return rerun ?? passed(context, { kind: "dropped" }, null);
+}
+
+function passed(
+  context: RunContext,
+  claudeMd: ClaudeMdOutcome,
+  written: string | null,
+): Ran {
+  return {
+    kind: "passed",
+    verification: { commands: context.commands, claudeMd },
+    claudeMd: written,
+  };
+}
+
+async function removeClaudeMd(
+  deps: Pick<VerifyDeps, "git">,
+  worktree: string,
+): Promise<void> {
+  if (!(await deps.git.removeWorktreeFile(worktree, CLAUDE_MD_PATH))) {
+    throw new Error(`Could not remove ${CLAUDE_MD_PATH} from ${worktree}`);
+  }
+}
+
+// 1つの段のコマンドを順に流し、段の終わりに、作業ツリーに残った変更を確かめる。
+// 落ちたコマンドか、残った変更があれば、承認待ちへ戻す終わり方を返す。何もなければ undefined。
+async function runPhase(
+  context: RunContext,
+  steps: readonly Step[],
+  written: string | null,
+): Promise<Extract<Settled, { kind: "returned" }> | undefined> {
+  const { deps, worktree, stop } = context;
+  for (const step of steps) {
+    const left = context.limitMs - context.usedMs;
+    const startedAt = deps.clock.now().getTime();
+    const result =
+      left > 0
+        ? await deps.commands.run(worktree, step.run, left, stop.signal)
+        : {
+            ok: false,
+            output: `the time limit of ${context.timeLimitMinutes} minutes was used up before this command`,
+          };
+    context.usedMs += deps.clock.now().getTime() - startedAt;
+    // 止めたコマンドを、落ちたコマンドと取り違えないようにする。
+    stop.check();
+    context.commands.push({ ...step, ok: result.ok });
+    if (!result.ok) {
+      return {
+        kind: "returned",
+        notice: {
+          kind: "check_failed",
+          ...step,
+          outputTail: outputTail(result.output),
+        },
+        verification: returnedRecord(context),
+      };
+    }
+  }
+  // 段の終わり(最後の `setup` と、最後の `checks`)で、作業ツリーに残った変更を確かめる。
+  const phase = steps[0]?.phase;
+  if (phase === undefined) return undefined;
+  const leftover = await leftoverPaths(deps, worktree, written);
+  stop.check();
+  if (leftover.length === 0) return undefined;
+  return {
+    kind: "returned",
+    notice: { kind: "leftover", phase, ...noticePaths(leftover) },
+    verification: returnedRecord(context),
+  };
+}
+
+// 承認待ちへ戻すときの、確かめの結果。足したものがないので、`CLAUDE.md` は `none` にする。
+function returnedRecord(context: RunContext): VerificationRecord {
+  return { commands: [...context.commands], claudeMd: NOTHING_ADDED };
+}
+
+// 作業ツリーの、設定のファイルのほかの変更。
+// `CLAUDE.md` は、書いたままの中身である間だけ除く。中身が違えば(整形の道具が書き換えた、消したなど)、残った変更に数える。
+async function leftoverPaths(
+  deps: Pick<VerifyDeps, "git">,
+  worktree: string,
+  written: string | null,
+): Promise<readonly string[]> {
+  const paths = await deps.git.changedPaths(worktree);
+  if (paths === undefined) {
+    throw new Error(`Could not read the changes in ${worktree}`);
+  }
+  const intact =
+    written !== null &&
+    (await deps.git.readWorktreeFile(worktree, CLAUDE_MD_PATH)) === written;
+  const left = paths.filter(
+    (path) => path !== CONFIG_PATH && !(intact && path === CLAUDE_MD_PATH),
+  );
+  // 書いた `CLAUDE.md` が消えていれば、git の状態には出ないが、書いたままではない。
+  if (written !== null && !intact && !left.includes(CLAUDE_MD_PATH)) {
+    left.push(CLAUDE_MD_PATH);
+  }
+  return left;
+}
+
+// 鍵の順は、`repoConfigSchema` の欄の順にそろえる。読み戻すと同じ値になる。
+function configContent(approval: ApprovedConfig): string {
+  const content = {
+    setup: approval.setup,
+    checks: approval.checks.map(({ name, run }) => ({ name, run })),
+    prTemplate: approval.prTemplate,
+    protectedPaths: approval.protectedPaths,
+  };
+  return `${JSON.stringify(content, null, 2)}\n`;
 }
 
 function required<T>(value: T | null, label: string): T {

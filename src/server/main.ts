@@ -10,7 +10,6 @@ import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
-import { createApproveDraft } from "@/server/application/approve-draft";
 import { createApprovePreparation } from "@/server/application/approve-preparation";
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCachedLoginStatus } from "@/server/application/cached-login-status";
@@ -87,7 +86,10 @@ import {
   FACTORY_STAGE,
   readRepositoryStage,
 } from "@/server/infrastructure/agent/extension-files";
-import { PR_TEXT_FORMAT } from "@/server/infrastructure/agent/pr-text";
+import {
+  PR_TEXT_FORMAT,
+  SETUP_PR_TEXT_FORMAT,
+} from "@/server/infrastructure/agent/pr-text";
 import { createCaffeinateSleepGuard } from "@/server/infrastructure/caffeinate/caffeinate-sleep-guard";
 import {
   ensureFactoryDirs,
@@ -421,26 +423,6 @@ const shellCommands = createShellCommandRunner({
   env: agentEnv({ ...agentDirs, disableGitHooks: false }),
   registry,
 });
-// 読むだけの実行に渡す拡張。ファクトリーの段だけを重ねるので、ここで失敗するのは段の定義の誤りである。起動を止めて直させる。
-const readOnlyExtensions = mergeExtensions([FACTORY_STAGE]);
-if (!readOnlyExtensions.ok) {
-  throw new Error(
-    `Cannot merge the factory stage for read-only runs: ${JSON.stringify(readOnlyExtensions.errors)}`,
-  );
-}
-const runReadOnly = createRunReadOnly({
-  settings: settingsRepository,
-  git,
-  gitTurn,
-  extensions: createExtensionStore(),
-  factoryExtensions: readOnlyExtensions.value,
-  agent: createClaudeRunner({ command: "claude", ...agentDirs, registry }),
-  ids: uuidV7IdGenerator,
-  // 実装の実行の場所とは分ける。起動のときの片付け(`removeStaleReadOnlyFolders`)が、この置き場を見る。
-  folders: createRunFolders({ runsDir: dirs.readOnly }),
-  // 片付けの失敗は、結果を変えずにログに残すだけにする。
-  onError: logError,
-});
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   workItems: repository,
@@ -470,9 +452,7 @@ const runWorkItem = createRunWorkItem({
   factoryPrTemplate: FACTORY_PR_TEMPLATE,
   parseRepoConfig,
   prText: PR_TEXT_FORMAT,
-  // 初期設定の実行の案作り。リポジトリの準備と同じ読むだけの実行と、案の形を使う。
-  runReadOnly,
-  draftFormat: CONFIG_DRAFT_FORMAT,
+  setupPrText: SETUP_PR_TEXT_FORMAT,
 });
 // 設定のファイルの確かめの記憶。着手と案の確かめが、同じ取り込みの間隔と結果を使う。
 const repositoryConfigs = createRepositoryConfigs({
@@ -480,6 +460,26 @@ const repositoryConfigs = createRepositoryConfigs({
   parseRepoConfig,
   clock: systemClock,
   onError: logRunnerError,
+});
+// 読むだけの実行に渡す拡張。ファクトリーの段だけを重ねるので、ここで失敗するのは段の定義の誤りである。起動を止めて直させる。
+const readOnlyExtensions = mergeExtensions([FACTORY_STAGE]);
+if (!readOnlyExtensions.ok) {
+  throw new Error(
+    `Cannot merge the factory stage for read-only runs: ${JSON.stringify(readOnlyExtensions.errors)}`,
+  );
+}
+const runReadOnly = createRunReadOnly({
+  settings: settingsRepository,
+  git,
+  gitTurn,
+  extensions: createExtensionStore(),
+  factoryExtensions: readOnlyExtensions.value,
+  agent: createClaudeRunner({ command: "claude", ...agentDirs, registry }),
+  ids: uuidV7IdGenerator,
+  // 実装の実行の場所とは分ける。起動のときの片付け(`removeStaleReadOnlyFolders`)が、この置き場を見る。
+  folders: createRunFolders({ runsDir: dirs.readOnly }),
+  // 片付けの失敗は、結果を変えずにログに残すだけにする。
+  onError: logError,
 });
 // リポジトリの準備。案作りの利用の知らせは、実装の実行と同じく、ファクトリーの状態に記録する。
 const prepareRepositories = createPrepareRepositories({
@@ -802,13 +802,6 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     git,
     dirs,
-    clock: systemClock,
-    onMayStart: startSoon,
-  }),
-  // 初期設定の実行の、設定の案の承認。承認した実行を、次の間隔を待たずに再開するため、着手を確かめさせる。
-  approveDraft: createApproveDraft({
-    workItems: repository,
-    runs: runRepository,
     clock: systemClock,
     onMayStart: startSoon,
   }),

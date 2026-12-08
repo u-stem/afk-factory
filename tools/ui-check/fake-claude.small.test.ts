@@ -1,20 +1,27 @@
 import { describe, expect, test } from "bun:test";
 
 import { finishClaudeMd } from "@/server/domain/claude-md";
+import { isNoOpCheck } from "@/server/domain/config-draft";
 import { CONFIG_DRAFT_FORMAT } from "@/server/infrastructure/agent/config-draft-format";
-import { PR_TEXT_FORMAT } from "@/server/infrastructure/agent/pr-text";
+import {
+  PR_TEXT_FORMAT,
+  SETUP_PR_TEXT_FORMAT,
+} from "@/server/infrastructure/agent/pr-text";
+import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
 import {
   configDraft,
   editWorkflow,
   initEvent,
   isDraftSchema,
+  isSetupPrTextSchema,
   nextSession,
   parseClaudeArgs,
-  passingConfigDraft,
   prText,
   rateLimitEvent,
   resultEvent,
+  setupConfigFile,
+  setupPrText,
   workItemTitle,
 } from "./fake-claude";
 
@@ -334,13 +341,32 @@ describe("configDraft", () => {
   });
 });
 
-describe("passingConfigDraft", () => {
-  test("answers a draft that the server can read", () => {
-    expect(CONFIG_DRAFT_FORMAT.parse(passingConfigDraft()).ok).toBe(true);
+describe("setupConfigFile", () => {
+  test("is a config file that the server reads", () => {
+    expect(parseRepoConfig(setupConfigFile()).kind).toBe("present");
   });
 
-  test("keeps every command free of shell symbols so that the factory keeps them", () => {
-    const read = CONFIG_DRAFT_FORMAT.parse(passingConfigDraft());
-    expect(read.ok && read.draft.excluded.length).toBe(1);
+  test("has no check that verifies nothing", () => {
+    const read = parseRepoConfig(setupConfigFile());
+    expect(
+      read.kind === "present" &&
+        read.config.checks.some((check) => isNoOpCheck(check.run)),
+    ).toBe(false);
+  });
+});
+
+describe("setupPrText", () => {
+  test("answers a text that the server can read", () => {
+    expect(SETUP_PR_TEXT_FORMAT.parse(setupPrText("Set up"))).toBeDefined();
+  });
+});
+
+describe("isSetupPrTextSchema", () => {
+  test("recognizes the shape of the pull request text of a setup item", () => {
+    expect(isSetupPrTextSchema(SETUP_PR_TEXT_FORMAT.jsonSchema)).toBe(true);
+  });
+
+  test("tells the shape of the ordinary pull request text apart", () => {
+    expect(isSetupPrTextSchema(PR_TEXT_FORMAT.jsonSchema)).toBe(false);
   });
 });

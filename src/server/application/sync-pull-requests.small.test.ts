@@ -6,7 +6,7 @@ import type {
 } from "@/server/application/ports/git-workspace";
 import type { PullRequestState } from "@/server/application/ports/pull-request-host";
 import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
-import type { Run } from "@/server/application/ports/run-repository";
+import type { InReviewRun } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import { COMMIT_TRAILER } from "@/server/domain/run";
@@ -15,7 +15,11 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 const NOW = new Date("2026-12-03T09:00:00.000Z");
 const SYNCED_AT = new Date("2026-12-04T09:00:00.000Z");
 
-function run(id: string, workItemId: string, prNumber: number | null): Run {
+function run(
+  id: string,
+  workItemId: string,
+  prNumber: number | null,
+): InReviewRun {
   return {
     id,
     workItemId,
@@ -50,29 +54,17 @@ function run(id: string, workItemId: string, prNumber: number | null): Run {
     pushAllowedAt: null,
     closeReason: null,
     humanCommitCount: null,
-    setupDraft: null,
-    setupVersion: 0,
-    setupApproval: null,
-    setupNotice: null,
-    setupVerification: null,
+    workItemKind: "feature",
   };
 }
 
-// 初期設定の実行。案作りを終えているので、案を持つ。
-function setupRun(id: string, workItemId: string, prNumber: number): Run {
-  return {
-    ...run(id, workItemId, prNumber),
-    setupDraft: {
-      setup: [],
-      checks: [],
-      prTemplate: null,
-      protectedPaths: [],
-      excluded: [],
-      removedChecks: [],
-      reviewPoints: [],
-      claudeMd: null,
-    },
-  };
+// 初期設定の項目の、確認待ちの実行。
+function setupRun(
+  id: string,
+  workItemId: string,
+  prNumber: number,
+): InReviewRun {
+  return { ...run(id, workItemId, prNumber), workItemKind: "setup" };
 }
 
 const AGENT_COMMIT: BranchCommit = {
@@ -87,7 +79,7 @@ const HUMAN_COMMIT: BranchCommit = {
 };
 
 type Options = {
-  runs?: readonly Run[];
+  runs?: readonly InReviewRun[];
   /** PR の番号ごとの状態。ない番号は読めない。 */
   states?: Readonly<Record<number, PullRequestState>>;
   removeWorktree?: () => Promise<void>;

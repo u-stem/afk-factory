@@ -20,7 +20,6 @@ type PathRow = { readonly id: string; readonly path: string };
  * 確かめのダイアログの入力。
  *
  * `prTemplate` は欄の文字で、空ならテンプレートを使わない(送るときは null)。
- * `prTemplate` と `protectedPaths` を直せないダイアログ(初期設定の項目)でも、値は初めの値のまま持ち回る。
  * `claudeMd` は、案の `CLAUDE.md` を足すスイッチ。案が `CLAUDE.md` を持たないときは、スイッチを出さず、いつも偽である。
  */
 export type ApprovalFormValues = {
@@ -43,7 +42,7 @@ export type ApprovalList = "setup" | "checks" | "protectedPaths";
 /**
  * ダイアログが見せた、承認の相手の ID と版。承認は、この版に向けて送る。
  *
- * 相手は、リポジトリの設定の案の試みか、初期設定の実行である。`preparationId` は、その試みか実行の ID。
+ * 相手は、リポジトリの設定の案の試みである。`preparationId` は、その試みの ID。
  */
 export type ShownApproval = {
   readonly preparationId: string;
@@ -110,9 +109,9 @@ const DRAFT_KEY = "preparation-approval-draft";
 /**
  * 1つの承認の相手の、確かめのダイアログの下書きのキーの頭。
  *
- * 承認できるのは、最新の試みか実行の今の版だけなので、同じ頭のほかのキーの下書きは、もう使わない。
+ * 承認できるのは、最新の試みの今の版だけなので、同じ頭のほかのキーの下書きは、もう使わない。
  *
- * @param scopeId 承認の相手の ID。リポジトリの行の ID か、作業項目の ID。
+ * @param scopeId 承認の相手の ID。リポジトリの行の ID。
  * @returns キーの頭。
  */
 export function approvalDraftPrefix(scopeId: string): string {
@@ -122,8 +121,8 @@ export function approvalDraftPrefix(scopeId: string): string {
 /**
  * 確かめのダイアログの下書きのキー。試みと版ごとに分ける。
  *
- * @param scopeId 承認の相手の ID。リポジトリの行の ID か、作業項目の ID。
- * @param preparationId ダイアログを開いたときの試みか実行の ID。
+ * @param scopeId 承認の相手の ID。リポジトリの行の ID。
+ * @param preparationId ダイアログを開いたときの試みの ID。
  * @param version ダイアログを開いたときの版。
  * @returns localStorage のキー。
  */

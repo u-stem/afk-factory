@@ -35,18 +35,6 @@ describe("settingsTarget", () => {
     ).toEqual({ productId: "product-a", repository: "acme/web" });
   });
 
-  test("does not lead a setup item waiting for the approval of its draft anywhere", () => {
-    expect(
-      settingsTarget(
-        blocked({
-          status: "paused",
-          startBlocker: null,
-          run: { pauseReason: "draft_approval", resumeRequested: false },
-        }),
-      ),
-    ).toBeNull();
-  });
-
   test.each([
     ["drafting", { kind: "drafting", queued: false }],
     ["queued", { kind: "drafting", queued: true }],

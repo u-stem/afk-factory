@@ -103,11 +103,6 @@ const RUN: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
-  setupDraft: null,
-  setupVersion: 0,
-  setupApproval: null,
-  setupNotice: null,
-  setupVerification: null,
 };
 
 // 承認待ちの試みが持つ案。案のない承認待ちは、設定の画面の行が何も出さないので、項目も承認待ちとは言わない。

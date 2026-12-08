@@ -4,13 +4,19 @@ import {
   plain,
   type TextPart,
 } from "@/client/lib/text-parts";
-import type { SetupNotice, ShownDraft } from "@/shared/api-types";
+import type { PreparationNotice, ShownDraft } from "@/shared/api-types";
 
 type DraftCommandSummary = ShownDraft["setup"][number];
 type ExcludedSummary = ShownDraft["excluded"][number];
 
+/** 確かめが落ちたか、変更が残ったか、案を作った後に変わった知らせ。 */
+type ReturnedNotice = Extract<
+  PreparationNotice,
+  { readonly kind: "check_failed" | "leftover" | "changed" }
+>;
+
 /**
- * 設定の案の本文の頭の文。承認待ちの帯と、初期設定の項目の「設定の案」の節が使う。
+ * 設定の案の本文の頭の文。承認待ちの帯が使う。
  *
  * パス(`.afk-factory/config.json`、`CLAUDE.md`)は、本文にここで1度だけ出す。
  * 理由と出どころが、エージェントの確かめていない説明であることも、ここで伝える。
@@ -172,7 +178,7 @@ export function truncatedPathsText(count: number): string {
  * @returns 文の片。落ちた検証の名前、段階、パスの案内は、名前の片にする。
  */
 export function returnedNoticeSummary(
-  notice: SetupNotice,
+  notice: ReturnedNotice,
 ): readonly TextPart[] {
   switch (notice.kind) {
     case "check_failed":

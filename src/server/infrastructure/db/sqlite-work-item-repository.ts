@@ -27,7 +27,6 @@ import {
 } from "@/server/domain/work-item";
 import { planMove } from "@/server/domain/work-item-order";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { toRunColumns } from "@/server/infrastructure/db/run-columns";
 import {
   counters,
   products,
@@ -127,10 +126,7 @@ function recordStatusChange(
     change.runId !== null &&
     Object.values(change.run).some((value) => value !== undefined)
   ) {
-    tx.update(runs)
-      .set(toRunColumns(change.run))
-      .where(eq(runs.id, change.runId))
-      .run();
+    tx.update(runs).set(change.run).where(eq(runs.id, change.runId)).run();
   }
   tx.insert(workItemStatusChanges)
     .values({

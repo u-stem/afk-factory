@@ -107,17 +107,24 @@ export type ApprovalConfig = InferRequestType<
   ProductsRoute[":id"]["repositories"][":repositoryId"]["preparation"]["approve"]["$post"]
 >["json"]["config"];
 
-/** 設定の案の承認の、欄の誤りの1件。`field` は本文の中の位置(`config.checks.2.name`、`checks.2.name` など)。 */
+/** 設定の案の承認の、欄の誤りの1件。`field` は本文の中の位置(`config.checks.2.name` など)。 */
 export type ApprovalFieldError = InferResponseType<
   ProductsRoute[":id"]["repositories"][":repositoryId"]["preparation"]["approve"]["$post"],
   400
 >["errors"][number];
 
-/** 初期設定の実行が持つ、設定の案の記録。案作りを終えるまでと、初期設定でない実行は null。 */
-export type RunSetup = NonNullable<Run["setup"]>;
+type AwaitingApproval = Extract<
+  NonNullable<
+    InferResponseType<
+      ProductsRoute[":id"]["$get"],
+      200
+    >["repositories"][number]["preparation"]
+  >,
+  { kind: "awaiting_approval" }
+>;
 
-/** 人に見せる設定の案。人が承認した中身を重ねてある。 */
-export type ShownDraft = RunSetup["draft"];
+/** 人に見せる設定の案。理由と出どころは、エージェントが書いたもので、確かめていない。 */
+export type ShownDraft = AwaitingApproval["draft"];
 
-/** 承認を待つ一時停止へ、検証が通らずに戻った理由。 */
-export type SetupNotice = NonNullable<RunSetup["notice"]>;
+/** 承認待ちの案に添える、確かめが通らずに戻った理由などの知らせ。 */
+export type PreparationNotice = NonNullable<AwaitingApproval["notice"]>;

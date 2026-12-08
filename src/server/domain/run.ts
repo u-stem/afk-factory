@@ -13,14 +13,11 @@ export const FAILURE_KINDS = [
   "leak_scan_failed",
   "publish_failed",
   "worktree_missing",
-  "invalid_draft",
-  "no_checks",
   "config_exists",
 ] as const;
 
 export const RUN_PHASES = [
   "preparing",
-  "drafting",
   "implementing",
   "verifying",
   "fixing",
@@ -41,7 +38,6 @@ export const PAUSE_REASONS = [
   "usage_limit",
   "ci_exposure",
   "ci_files_changed",
-  "draft_approval",
 ] as const;
 
 /**
@@ -132,7 +128,6 @@ export function isCanceledMidRun(
  * `user` は利用者の「一時停止」、`factory_stopped` はファクトリーが止まったこと、`usage_limit` は Claude の利用の上限。
  * `ci_exposure` は、push の直前の確かめで CI の判断が要るか確かめられなかったこと。
  * `ci_files_changed` は、push する差分が CI のファイルに触れたこと。
- * `draft_approval` は、初期設定の実行が、設定の案の人の承認を待っていること。人が承認するまで再開しない。
  */
 export type PauseReason = (typeof PAUSE_REASONS)[number];
 
@@ -189,24 +184,6 @@ export type CiPauseReason = Extract<
   PauseReason,
   "ci_exposure" | "ci_files_changed"
 >;
-
-/**
- * 人の判断を待つ一時停止の理由。CI の確かめで止めたものと、設定の案の承認を待つもの。
- *
- * 人の出番として知らせる(`attention.ts`)。
- */
-export type DecisionPauseReason = CiPauseReason | "draft_approval";
-
-/**
- * 一時停止の理由が、人の判断を待つものかを答える。
- *
- * @param reason 一時停止の理由。一時停止していなければ null。
- */
-export function isDecisionPause(
-  reason: PauseReason | null,
-): reason is DecisionPauseReason {
-  return isCiPause(reason) || reason === "draft_approval";
-}
 
 /**
  * 一時停止の理由が、CI の確かめで止めたものかを答える。

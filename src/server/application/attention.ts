@@ -6,9 +6,9 @@ import {
   type StartIdleReason,
 } from "@/server/application/start-state";
 import {
-  type DecisionPauseReason,
+  type CiPauseReason,
   type FailureKind,
-  isDecisionPause,
+  isCiPause,
 } from "@/server/domain/run";
 
 /** 着手しなかった理由のうち、この Mac の前で誰かが何かをしないと解けないもの。 */
@@ -62,9 +62,9 @@ export type Attention =
   | PreparationAttention
   | {
       readonly key: string;
-      /** 一時停止の項目が、人の判断を待っている。CI の確かめで止めたものと、初期設定の、設定の案の承認待ち。 */
+      /** 一時停止の項目が、人の判断を待っている。 */
       readonly kind: "decision_needed";
-      readonly reason: DecisionPauseReason;
+      readonly reason: CiPauseReason;
       readonly workItemId: string;
       readonly title: string;
       /** 項目が属する、効いているプロダクトの ID。属さなければ null。 */
@@ -102,15 +102,6 @@ function idleAttention(
     : [];
 }
 
-// 判断を待つ一時停止の `key`。
-// 設定の案の承認待ちは、検証から戻るたびに版が上がるので、版を入れる。同じ実行が何度も人を待つため。
-// 実行の ID だけだと、再開から次の一時停止までの間に、画面が一覧を読み直さなかったとき、知らせ済みの印が残り、2回目の通知が出ない。
-function decisionKey(run: Run): string {
-  return run.pauseReason === "draft_approval"
-    ? `paused:${run.id}:${run.setupVersion}`
-    : `paused:${run.id}`;
-}
-
 // 失敗で終わった実行の、失敗の種類。失敗で終わっていなければ null。
 function failedKind(run: Run): FailureKind | null {
   return run.result === "failed" ? run.failureKind : null;
@@ -126,7 +117,7 @@ function failedKind(run: Run): FailureKind | null {
  * - 確認待ちが上限に達している
  * - 設定の案が、人の承認を待っている(確かめから戻った案も含む)
  * - 設定の案を作れなかった
- * - CI の確かめで一時停止した項目と、設定の案の承認を待つ初期設定の項目が、人の判断を待っている。「再開」を求めた後は、待っていない
+ * - CI の確かめで一時停止した項目が、人の判断を待っている。「再開」を求めた後は、待っていない
  * - 直近に終わった2回の実行が、同じ理由で続けて失敗した。ファクトリーが打ち切った実行(`isAbortedRun`)は、数えない
  *
  * 利用者が止めた一時停止と、ファクトリーが止まった一時停止は含めない。止めた本人には、言わなくても分かるため。
@@ -152,14 +143,14 @@ export function listAttention(input: {
     const item = input.workItems.findById(run.workItemId);
     if (
       item === undefined ||
-      !isDecisionPause(run.pauseReason) ||
+      !isCiPause(run.pauseReason) ||
       run.resumeRequestedAt !== null
     ) {
       return [];
     }
     return [
       {
-        key: decisionKey(run),
+        key: `paused:${run.id}`,
         kind: "decision_needed",
         reason: run.pauseReason,
         workItemId: run.workItemId,

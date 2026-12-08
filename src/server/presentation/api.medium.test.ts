@@ -7,7 +7,6 @@ import { createAcceptCiExposure } from "@/server/application/accept-ci-exposure"
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
-import { createApproveDraft } from "@/server/application/approve-draft";
 import { createApprovePreparation } from "@/server/application/approve-preparation";
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCancelVerification } from "@/server/application/cancel-verification";
@@ -55,7 +54,6 @@ import { createUncancelWorkItem } from "@/server/application/uncancel-work-item"
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import type { CiSettings } from "@/server/domain/ci-exposure";
-import type { ConfigDraft } from "@/server/domain/config-draft";
 import type { GithubRepository } from "@/server/domain/repository-access";
 import {
   newAttempt,
@@ -65,10 +63,7 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
-import {
-  workItems,
-  workItemStatusChanges,
-} from "@/server/infrastructure/db/schema";
+import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteCiExposureRecords } from "@/server/infrastructure/db/sqlite-ci-exposure-records";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
@@ -420,12 +415,6 @@ beforeEach(() => {
       runs: runRepository,
       git: HELD_GIT,
       dirs: { runs: "/data/runs" },
-      clock: systemClock,
-      onMayStart: () => {},
-    }),
-    approveDraft: createApproveDraft({
-      workItems: repository,
-      runs: runRepository,
       clock: systemClock,
       onMayStart: () => {},
     }),
@@ -1639,163 +1628,17 @@ describe("assembled CI files API", () => {
 });
 
 describe("assembled setup API", () => {
-  const RUN_ID = "0192ce07-9999-7000-8000-000000000001";
-  const DRAFT: ConfigDraft = {
-    setup: [{ run: "bun install", source: null, reason: "lockfile" }],
-    checks: [{ name: "test", run: "bun test", source: null, reason: "tests" }],
-    prTemplate: null,
-    protectedPaths: [],
-    excluded: [],
-    removedChecks: [],
-    reviewPoints: [],
-    claudeMd: null,
-  };
-  const APPROVAL_BODY = {
-    version: 1,
-    setup: ["bun install --frozen-lockfile"],
-    checks: [{ name: "test", run: "bun test" }],
-    claudeMd: false,
-  };
-
-  // 初期設定の項目を足し、設定の案の承認を待つ一時停止にする。
-  async function addPausedSetup(): Promise<string> {
+  test("adds a work item of the setup kind", async () => {
     const added = await post({
       title: "acme/web の初期設定",
       kind: "setup",
       description: "",
     });
-    const id = z.object({ id: z.uuid() }).parse(await added.json()).id;
-    const at = new Date("2026-12-08T09:00:00.000Z");
-    createSqliteRunRepository(db).add({
-      id: RUN_ID,
-      workItemId: id,
-      attempt: 1,
-      repository: "acme/web",
-      branch: "chore/afk-1",
-      startedAt: at,
-    });
-    createSqliteRunRepository(db).update(RUN_ID, {
-      startSha: "a".repeat(40),
-      phase: "drafting",
-      result: "paused",
-      pauseReason: "draft_approval",
-      pausedAt: at,
-      setupDraft: DRAFT,
-      setupVersion: 1,
-    });
-    db.update(workItems)
-      .set({ status: "paused" })
-      .where(eq(workItems.id, id))
-      .run();
-    return id;
-  }
-
-  function approve(id: string, body: unknown) {
-    return api.request(`/api/work-items/${id}/runs/${RUN_ID}/draft-approval`, {
-      method: "POST",
-      headers: { ...HEADERS, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-  }
-
-  test("adds a work item of the setup kind", async () => {
-    const id = await addPausedSetup();
+    const { id } = z.object({ id: z.uuid() }).parse(await added.json());
 
     expect(await get(`/api/work-items/${id}`)).toMatchObject({
       kind: "setup",
     });
-  });
-
-  test("shows the draft of the run on the screen", async () => {
-    const id = await addPausedSetup();
-
-    expect(await get(`/api/work-items/${id}/runs`)).toMatchObject({
-      items: [
-        {
-          pauseReason: "draft_approval",
-          setup: {
-            version: 1,
-            approved: false,
-            draft: { checks: [{ name: "test", edited: false }] },
-          },
-        },
-      ],
-    });
-  });
-
-  test("stores the approval and asks for the resume", async () => {
-    const id = await addPausedSetup();
-
-    await approve(id, APPROVAL_BODY);
-
-    const run = createSqliteRunRepository(db).findById(RUN_ID);
-    expect({
-      approval: run?.setupApproval,
-      resumeAsked: run?.resumeRequestedAt !== null,
-    }).toEqual({
-      approval: {
-        version: 1,
-        config: {
-          setup: ["bun install --frozen-lockfile"],
-          checks: [{ name: "test", run: "bun test" }],
-          prTemplate: null,
-          protectedPaths: [],
-        },
-        claudeMd: false,
-      },
-      resumeAsked: true,
-    });
-  });
-
-  test("shows the approved commands, marked as edited, after the approval", async () => {
-    const id = await addPausedSetup();
-    await approve(id, APPROVAL_BODY);
-
-    expect(await get(`/api/work-items/${id}/runs`)).toMatchObject({
-      items: [
-        {
-          resumeRequested: true,
-          setup: {
-            approved: true,
-            draft: {
-              setup: [{ run: "bun install --frozen-lockfile", edited: true }],
-            },
-          },
-        },
-      ],
-    });
-  });
-
-  test("leaves the approval in the history", async () => {
-    const id = await addPausedSetup();
-
-    await approve(id, APPROVAL_BODY);
-
-    const [change] = db
-      .select({
-        reason: workItemStatusChanges.reason,
-        actor: workItemStatusChanges.actor,
-      })
-      .from(workItemStatusChanges)
-      .where(eq(workItemStatusChanges.workItemId, id))
-      .all();
-    expect(change).toEqual({ reason: "draft_approved", actor: "human" });
-  });
-
-  test("answers 409 to an approval of an old version", async () => {
-    const id = await addPausedSetup();
-
-    expect((await approve(id, { ...APPROVAL_BODY, version: 0 })).status).toBe(
-      409,
-    );
-  });
-
-  test("answers 400 to a command that is not printable ASCII", async () => {
-    const id = await addPausedSetup();
-
-    expect(
-      (await approve(id, { ...APPROVAL_BODY, setup: ["bun\ninstall"] })).status,
-    ).toBe(400);
   });
 
   test.each([

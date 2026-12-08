@@ -39,7 +39,7 @@ export const RUNNING_ITEM_PATH = "/items/:running-id";
 /** 設定の案が承認待ちで、着手できない印の付いた待機中の項目の、実行のタブの置き場のパス。実行がまだない本文の上の、知らせの帯(着手できない理由と「プロダクトの設定を開く」)を撮るため。 */
 export const BLOCKED_RUNS_PATH = "/items/:blocked-id/runs";
 
-/** 設定の案の承認を待って一時停止した、初期設定の項目の、実行のタブの置き場のパス。「設定の案」の節と、案作りで止まった段階の並びを撮るため。 */
+/** PR を作って確認待ちになった、初期設定の項目の、実行のタブの置き場のパス。普通の項目と同じ段階の並びで出ることを撮るため。 */
 export const SETUP_RUNS_PATH = "/items/:setup-id/runs";
 
 /** 設定のファイルの形が正しくなく、着手できない印の付いた待機中の項目の、実行のタブの置き場のパス。知らせの帯の、誤りの場所の並びを撮るため。 */
@@ -148,27 +148,16 @@ export type SeededIds = {
  *
  * - `add-config-missing`: 追加のダイアログを開き、設定のファイルがなく、初期設定が進んでいないリポジトリ(store-docs)を選ぶ
  * - `add-setup-in-progress`: 追加のダイアログを開き、初期設定が進んでいるリポジトリ(store-site)を選ぶ
- * - `approve-setup`: 初期設定の項目の実行のタブで、「承認…」を押して承認のダイアログを開く
- * - `approve-setup-submit`: 承認のダイアログを送り、項目が確認待ちになってから、実行のタブを撮り直す。状態を進めるので、最後に撮る
  *
  * 操作の中身は `openers.ts` にある。
  */
-export type Opener =
-  | "add-config-missing"
-  | "add-setup-in-progress"
-  | "approve-setup"
-  | "approve-setup-submit";
+export type Opener = "add-config-missing" | "add-setup-in-progress";
 
-// 操作ごとの、開くページ。撮る順に並べる。承認を送る操作は、状態を進めるので最後に置く。
+// 操作ごとの、開くページ。
 const OPENER_PAGES: readonly (readonly [Opener, Path])[] = [
   ["add-config-missing", STORE_PATH],
   ["add-setup-in-progress", STORE_PATH],
-  ["approve-setup", SETUP_RUNS_PATH],
-  ["approve-setup-submit", SETUP_RUNS_PATH],
 ];
-
-/** 撮る前に画面を進めるため、ほかの撮影と別に、最後に撮る操作。 */
-export const SUBMIT_OPENER = "approve-setup-submit" satisfies Opener;
 
 /** 1 枚の撮影の条件。 */
 export type Scenario = {
@@ -225,7 +214,6 @@ function combine(
 }
 
 // 操作つきの撮影を作る。開くページが絞り込みに入っているものだけを、テーマ、幅、色の組み合わせで撮る。
-// 承認を送る操作は、状態を進めて 1 回しか撮れないので、ライトの広い幅だけで撮る。
 function openerScenarios(
   paths: readonly Path[],
   themes: readonly Theme[],
@@ -234,14 +222,9 @@ function openerScenarios(
 ): Scenario[] {
   return OPENER_PAGES.flatMap(([opener, path]) => {
     if (!paths.includes(path)) return [];
-    const scenarios = combine([path], themes, widths, accents, "seeded").map(
+    return combine([path], themes, widths, accents, "seeded").map(
       (scenario) => ({ ...scenario, opener }),
     );
-    return opener === SUBMIT_OPENER
-      ? scenarios.filter(
-          (scenario) => scenario.theme === "light" && scenario.width === 1280,
-        )
-      : scenarios;
   });
 }
 

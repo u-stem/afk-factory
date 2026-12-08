@@ -253,6 +253,20 @@
       "when": 1796707504140,
       "tag": "0035_setup_draft_approval",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1796723736662,
+      "tag": "0036_drop_setup_draft_approval",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1796726357419,
+      "tag": "0037_repair_setup_draft_runs",
+      "breakpoints": true
     }
   ]
 }

@@ -1,17 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import type {
-  PauseReason,
   RunResult,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import {
   currentPullRequestOf,
   currentRunOf,
-  draftAwaitingApprovalOf,
   elapsedMs,
 } from "@/client/features/work-items/lib/run-summary";
-import type { RunSetup } from "@/shared/api-types";
 
 const MINUTE_MS = 60_000;
 
@@ -111,63 +108,5 @@ describe("currentPullRequestOf", () => {
     ["no URL", { prNumber: 34, prUrl: null }],
   ])("gives nothing (%s)", (_case, run) => {
     expect(currentPullRequestOf(run)).toBeUndefined();
-  });
-});
-
-describe("draftAwaitingApprovalOf", () => {
-  const SETUP: RunSetup = {
-    version: 1,
-    approved: false,
-    notice: null,
-    draft: {
-      setup: [],
-      checks: [],
-      prTemplate: null,
-      protectedPaths: [],
-      excluded: [],
-      removedChecks: [],
-      reviewPoints: [],
-      claudeMd: null,
-    },
-  };
-
-  type TestRun = {
-    readonly id: string;
-    readonly result: RunResult;
-    readonly pauseReason: PauseReason | null;
-    readonly setup: RunSetup | null;
-  };
-
-  const PAUSED: TestRun = {
-    id: "run-1",
-    result: "paused",
-    pauseReason: "draft_approval",
-    setup: SETUP,
-  };
-
-  function run(overrides: Partial<TestRun> = {}): TestRun {
-    return { ...PAUSED, ...overrides };
-  }
-
-  test("gives the draft of a run paused for the approval", () => {
-    expect(draftAwaitingApprovalOf(run())).toEqual({
-      runId: "run-1",
-      setup: SETUP,
-    });
-  });
-
-  test("gives nothing without a run", () => {
-    expect(draftAwaitingApprovalOf(undefined)).toBeUndefined();
-  });
-
-  test.each<[string, Partial<TestRun>]>([
-    ["a running run", { result: "running", pauseReason: null }],
-    ["a run paused by the user", { pauseReason: "user" }],
-    ["a run paused for the usage limit", { pauseReason: "usage_limit" }],
-    ["a run that has no draft yet", { setup: null }],
-    ["a failed run", { result: "failed", pauseReason: null }],
-    ["a succeeded run", { result: "succeeded", pauseReason: null }],
-  ])("gives nothing for %s", (_case, overrides) => {
-    expect(draftAwaitingApprovalOf(run(overrides))).toBeUndefined();
   });
 });

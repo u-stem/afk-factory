@@ -1,7 +1,6 @@
 import type {
   RunPhase,
   RunResult,
-  WorkItemKind,
 } from "@/client/features/work-items/api/work-items-api";
 import { PHASE_LABELS, phaseText } from "@/shared/run-labels";
 
@@ -19,27 +18,6 @@ const RUN_STAGES: readonly RunStage[] = [
   { id: "verifying", label: PHASE_LABELS.verifying },
   { id: "publishing", label: PHASE_LABELS.publishing },
 ];
-
-// 初期設定の項目の実行の段階の並び(準備、案作り、検証、PR)。人の承認の一時停止は案作りの段階にいる間に起きる。
-const SETUP_STAGES: readonly RunStage[] = [
-  { id: "preparing", label: PHASE_LABELS.preparing },
-  { id: "drafting", label: PHASE_LABELS.drafting },
-  { id: "verifying", label: PHASE_LABELS.verifying },
-  { id: "publishing", label: PHASE_LABELS.publishing },
-];
-
-/**
- * 作業項目の種別が使う、実行の段階の並び。
- *
- * 流れを種別で決めるのは初期設定だけで、ほかの種別は、準備、実装、検証、PR である。
- * 工程を選ぶ仕組み(Issue #39)ができたら、並びはサーバーから受け取る形に移す。
- *
- * @param kind 作業項目の種別。
- * @returns 段階の並び。
- */
-export function stagesOf(kind: WorkItemKind): readonly RunStage[] {
-  return kind === "setup" ? SETUP_STAGES : RUN_STAGES;
-}
 
 /** 段階の状態。`failed`、`paused`、`canceled` は、その結果の実行が止まった段階。 */
 export type StageState =
