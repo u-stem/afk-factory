@@ -428,7 +428,7 @@
 
 ## リポジトリの準備
 
-- 登録済みのリポジトリの行に、リポジトリの準備（設定のファイルの案作り）の状態を出す
+- 登録済みのリポジトリの行に、リポジトリの準備（設定のファイルと `CLAUDE.md` の案作り）の状態を出す
   - 形は「行の下の表示」に従う
   - 流れは、[docs/factory/preparation.md](../factory/preparation.md) にある
   - 状態ごとの文の SSOT は `src/shared/preparation-text.ts` である
