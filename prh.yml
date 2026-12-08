@@ -16,8 +16,8 @@ rules:
     prh: 長音を付けずに「リポジトリ」と書く。
   - expected: 複製
     patterns:
-      - クローン
-    prh: ファクトリーが持つ bare の複製は「複製」と書く。
+      - /ファクトリーが持つクローン|bare ?(?:リポジトリ)?の?クローン/
+    prh: ファクトリーが持つ bare の複製は「複製」と書く。git の clone そのものは「clone」と書く。
   - expected: 作業のフォルダ
     patterns:
       - 作業フォルダ
@@ -26,11 +26,6 @@ rules:
       - 作業ディレクトリ
       - ワークディレクトリ
     prh: 実行ごとに作るフォルダは「作業のフォルダ」と書く。
-  - expected: 入口
-    patterns:
-      - エントリーポイント
-      - エントリポイント
-    prh: ファクトリーを操作する道は「入口」と書く。
   - expected: 自動進行
     patterns:
       - 自動運転
@@ -53,10 +48,5 @@ rules:
     prh: Claude の利用の区切りは「5時間の枠」と書く。
   - expected: 使用率
     patterns:
-      - 利用率
       - 使用割合
     prh: 5時間の枠のうち使った割合は「使用率」と書く。
-  - expected: 帯
-    patterns:
-      - バナー
-    prh: 画面の横に長い部分は「帯」と書く。

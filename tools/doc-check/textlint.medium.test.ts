@@ -141,3 +141,154 @@ describe("the two configs", () => {
     });
   });
 });
+
+// 固定の悪い文を渡して、期待する指摘が出ることを確かめる。
+// 文書が1件も指摘されずに通るとき、規則が読まれていないのか、守られているのかを見分けるため。
+const SAMPLE_FILE = join(REPO_ROOT, "docs/development/sample.md");
+const DESUMASU_SAMPLE_FILE = join(REPO_ROOT, "docs/guide/sample.md");
+
+async function findingsOf(
+  linter: typeof dearuLinter,
+  text: string,
+  file: string,
+) {
+  const result = await linter.lintText(text, file);
+  return result.messages.map(({ ruleId, message }) => ({ ruleId, message }));
+}
+
+async function ruleIdsOf(
+  linter: typeof dearuLinter,
+  text: string,
+  file: string,
+) {
+  return (await findingsOf(linter, text, file)).map(({ ruleId }) => ruleId);
+}
+
+describe("the dearu config", () => {
+  test("reports a desumasu sentence", async () => {
+    const ruleIds = await ruleIdsOf(
+      dearuLinter,
+      "これは試験です。\n",
+      SAMPLE_FILE,
+    );
+
+    expect(ruleIds).toContain("ja-technical-writing/no-mix-dearu-desumasu");
+  });
+
+  test("reports a latin word without spaces", async () => {
+    const ruleIds = await ruleIdsOf(
+      dearuLinter,
+      "これはAPIである。\n",
+      SAMPLE_FILE,
+    );
+
+    expect(ruleIds).toContain(
+      "ja-spacing/ja-space-between-half-and-full-width",
+    );
+  });
+
+  test("reports a term of the dictionary", async () => {
+    const findings = await findingsOf(
+      dearuLinter,
+      "ワークアイテムを足す。\n",
+      SAMPLE_FILE,
+    );
+
+    expect(findings.map(({ message }) => message).join("\n")).toContain(
+      "ワークアイテム => 作業項目",
+    );
+  });
+
+  test("reports a full-width colon", async () => {
+    const findings = await findingsOf(
+      dearuLinter,
+      "- 例：これだ。\n",
+      SAMPLE_FILE,
+    );
+
+    expect(findings.map(({ message }) => message).join("\n")).toContain(
+      "コロンは、半角で書き",
+    );
+  });
+
+  test("reports a colon without a space after it", async () => {
+    const findings = await findingsOf(
+      dearuLinter,
+      "- 理由:これだ。\n",
+      SAMPLE_FILE,
+    );
+
+    expect(findings.map(({ message }) => message).join("\n")).toContain(
+      "コロンの後ろには",
+    );
+  });
+
+  test("ignores a violation inside quotes", async () => {
+    const findings = await findingsOf(
+      dearuLinter,
+      "画面には「これは試験です。」と出す。\n",
+      SAMPLE_FILE,
+    );
+
+    expect(findings).toEqual([]);
+  });
+
+  test("reports the same violation outside quotes", async () => {
+    const ruleIds = await ruleIdsOf(
+      dearuLinter,
+      "画面にはこれは試験です。と出す。\n",
+      SAMPLE_FILE,
+    );
+
+    expect(ruleIds).toContain("ja-technical-writing/no-mix-dearu-desumasu");
+  });
+
+  test("does not let an unclosed quote hide the lines after it", async () => {
+    const text =
+      "未閉じの「引用がある。\n\nこれは試験です。\n\n次の段落で「確認」と終わる。」\n";
+    const ruleIds = await ruleIdsOf(dearuLinter, text, SAMPLE_FILE);
+
+    expect(ruleIds).toContain("ja-technical-writing/no-mix-dearu-desumasu");
+  });
+});
+
+describe("the desumasu config", () => {
+  test("reports a dearu sentence", async () => {
+    const ruleIds = await ruleIdsOf(
+      desumasuLinter,
+      "これは試験である。\n",
+      DESUMASU_SAMPLE_FILE,
+    );
+
+    expect(ruleIds).toContain("ja-technical-writing/no-mix-dearu-desumasu");
+  });
+
+  test("accepts a desumasu sentence", async () => {
+    const findings = await findingsOf(
+      desumasuLinter,
+      "これは試験です。\n",
+      DESUMASU_SAMPLE_FILE,
+    );
+
+    expect(findings).toEqual([]);
+  });
+});
+
+describe("the textlint CLI", () => {
+  // CLI は、ファイルの探索で glob を使う。文書を調べるテストは glob を通らないので、1回だけ起動する。
+  test("expands a file with glob and reads a document", async () => {
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        "--bun",
+        join(REPO_ROOT, "node_modules/.bin/textlint"),
+        "--config",
+        join(REPO_ROOT, DEARU_CONFIG),
+        "docs/development/writing.md",
+      ],
+      { cwd: REPO_ROOT, stdout: "pipe", stderr: "pipe" },
+    );
+
+    expect(await child.exited).toBe(0);
+  });
+});

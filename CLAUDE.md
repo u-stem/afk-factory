@@ -84,9 +84,11 @@
   - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
   - 見直す時期: textlint が、脆弱性のない glob（14.0.6 以降）を指定したとき
   - 14.0.7 は textlint 自身の指定（^13.0.7）の範囲から外れる
-  - 14.0.8 は、`bunfig.toml` の `minimumReleaseAge` に満たないので入らない
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
-  - 確認方法: `bun test tools/doc-check` が通ること（textlint が動く）
+  - 確認方法: `bun test tools/doc-check/textlint.medium.test.ts` が通ること
+    - textlint の CLI を1回起動するテストがある
+      - CLI は、ファイルの探索で glob を使う
+    - 文書を調べるテストは、`lintText` を使うので glob を通らない
 - `@git-diff-view/react` と `@git-diff-view/file` は 0.1.8 に固定している
   - 上げるときは、2つを揃えて上げる
   - 理由: 差分の部品（`src/client/components/file-diff.tsx`）が、ライブラリの中の作りに頼っているため
