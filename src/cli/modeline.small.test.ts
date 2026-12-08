@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { describeModelines, findModelines } from "@/cli/modeline";
+import { descriptionTemplate } from "@/shared/description-template";
+import { WORK_ITEM_KINDS } from "@/shared/work-item-labels";
 
 const BODY = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl";
 
@@ -239,5 +241,12 @@ describe("describeModelines", () => {
     ).toBe(
       "1 行目（vim の modeline）、2 行目（Emacs のファイル変数）、14 行目（Emacs のローカル変数）",
     );
+  });
+});
+
+describe("findModelines for the description templates", () => {
+  // 公式のテンプレートを、そのまま読み込む画面や CLI の入力に使っても、modeline として読まれない。
+  test.each(WORK_ITEM_KINDS)("finds none in the template (%s)", (kind) => {
+    expect(findModelines(descriptionTemplate(kind))).toEqual([]);
   });
 });

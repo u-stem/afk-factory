@@ -9,6 +9,7 @@ import {
   type AddFormValues,
   createEmptyForm,
   settleProductOnOpen,
+  withKind,
 } from "@/client/features/work-items/lib/add-form";
 import {
   judgeEarlierAdd,
@@ -36,6 +37,7 @@ import { useSaveState } from "@/client/hooks/use-save-state";
 import { type DraftRead } from "@/client/lib/draft";
 import { readStoredDraft, writeStoredDraft } from "@/client/lib/draft-storage";
 import { NO_ERRORS } from "@/client/lib/form-errors";
+import { finishDescription } from "@/shared/description-template";
 import { isWorkItemKind } from "@/shared/work-item-labels";
 
 // 下書きを置く localStorage のキー。
@@ -219,7 +221,8 @@ export function useAddWorkItemForm(
       const result = await addWorkItem({
         title: submitted.title,
         kind: submitted.kind,
-        description: submitted.description,
+        // テンプレートの案内の行と、中身のない節は、送る前に取り除く。
+        description: finishDescription(submitted.description),
         productId,
         repository,
       });
@@ -345,8 +348,11 @@ export function useAddWorkItemForm(
     pending: saveState.pending,
     elements,
     setTitle: (title: string) => change({ title }),
+    // 説明がまだ空なら、新しい種別のテンプレートに替わる(withKind)。
     setKind: (kind: string) => {
-      if (isWorkItemKind(kind)) change({ kind });
+      if (!isWorkItemKind(kind)) return;
+      setValues((current) => withKind(current, kind));
+      setNotice(undefined);
     },
     setDescription: (description: string) => change({ description }),
     // リポジトリは、選んでいたプロダクトのものなので、選んでいない状態に戻す。

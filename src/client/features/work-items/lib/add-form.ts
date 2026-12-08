@@ -2,6 +2,10 @@ import type { WorkItemKind } from "@/client/features/work-items/api/work-items-a
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import { isChoosable } from "@/client/features/work-items/lib/work-item-product";
 import { type QuotedMessage, quotedText } from "@/client/lib/quoted-message";
+import {
+  descriptionTemplate,
+  isBlankDescription,
+} from "@/shared/description-template";
 
 /** 種別の既定。 */
 export const DEFAULT_KIND: WorkItemKind = "feature";
@@ -20,15 +24,16 @@ export type AddFormValues = WorkItemFormValues & {
 };
 
 /**
- * 空の入力を作る。種別は `DEFAULT_KIND` にし、プロダクトとリポジトリは選んでいない状態にする。
+ * 空の入力を作る。種別は `DEFAULT_KIND` にし、説明はその種別のテンプレートから始める。
+ * プロダクトとリポジトリは選んでいない状態にする。
  *
- * @returns 空の入力。
+ * @returns 空の入力。テンプレートのままの説明は、何も書いていないものとして扱う(`isBlankForm`)。
  */
 export function createEmptyForm(): AddFormValues {
   return {
     title: "",
     kind: DEFAULT_KIND,
-    description: "",
+    description: descriptionTemplate(DEFAULT_KIND),
     productId: undefined,
     repository: undefined,
   };
@@ -36,11 +41,30 @@ export function createEmptyForm(): AddFormValues {
 
 /**
  * まだ何も書いていないかを判定する。種別、プロダクト、リポジトリは見ない。
+ * 説明は、テンプレートのままでも、空とみなす(`isBlankDescription`)。
  *
  * @param values 調べる入力。
  */
 export function isBlankForm(values: AddFormValues): boolean {
-  return values.title === "" && values.description === "";
+  return values.title === "" && isBlankDescription(values.description);
+}
+
+/**
+ * 種別を変える。説明がまだ空なら(テンプレートのままか、空)、新しい種別のテンプレートに替える。
+ * 何か書いていれば、説明には触れない。
+ *
+ * @param values 今の入力。
+ * @param kind 新しい種別。
+ * @returns 変えた入力。種別が同じなら `values` そのもの。選び直しで、消した説明にテンプレートを戻さないため。
+ */
+export function withKind(
+  values: AddFormValues,
+  kind: WorkItemKind,
+): AddFormValues {
+  if (kind === values.kind) return values;
+  return isBlankDescription(values.description)
+    ? { ...values, kind, description: descriptionTemplate(kind) }
+    : { ...values, kind };
 }
 
 /**

@@ -23,6 +23,7 @@ import {
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import { useFocusOnOpenRequest } from "@/client/hooks/use-focus-on-open-request";
 import { CHECK_SPRING, EASE_OUT } from "@/client/lib/motion";
+import { finishDescription } from "@/shared/description-template";
 
 /**
  * 作業項目を追加するダイアログ。一覧の上の帯のボタンか、コマンドパレットから開く。
@@ -168,6 +169,8 @@ export function AddWorkItemDialog({
         onTitleChange={form.setTitle}
         onKindChange={form.setKind}
         onDescriptionChange={form.setDescription}
+        // プレビューには、保存される説明を出す。テンプレートのままなら、空の表示になる。
+        previewOf={finishDescription}
       />
     </FormDialog>
   );
