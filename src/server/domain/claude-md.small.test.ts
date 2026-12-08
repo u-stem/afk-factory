@@ -123,6 +123,45 @@ describe("finishClaudeMd", () => {
     });
 
     test.each([
+      ["U+3000 ideographic space", 0x3000],
+      ["U+302A ideographic tone mark", 0x302a],
+      ["U+303E ideographic variation indicator", 0x303e],
+      ["U+303F ideographic half fill space", 0x303f],
+      ["U+3040 unassigned", 0x3040],
+      ["U+3097 unassigned", 0x3097],
+      ["U+3099 combining voiced mark", 0x3099],
+      ["U+FF00 unassigned", 0xff00],
+      ["U+FFA0 halfwidth hangul filler", 0xffa0],
+      ["U+FFBE halfwidth hangul letter", 0xffbe],
+      ["U+FFE7 unassigned", 0xffe7],
+      ["U+FFE8 halfwidth form", 0xffe8],
+      ["U+FFEF unassigned", 0xffef],
+    ])("drops a sentence with %s", (_, codePoint) => {
+      expect(keepsConvention(`前${String.fromCodePoint(codePoint)}後`)).toBe(
+        false,
+      );
+    });
+
+    test.each([
+      ["U+3001 ideographic comma", 0x3001],
+      ["U+3029 hangzhou numeral nine", 0x3029],
+      ["U+3030 wavy dash", 0x3030],
+      ["U+303D part alternation mark", 0x303d],
+      ["U+3041 small a", 0x3041],
+      ["U+3096 small ke", 0x3096],
+      ["U+309B katakana-hiragana voiced mark", 0x309b],
+      ["U+30FF katakana digraph koto", 0x30ff],
+      ["U+FF01 fullwidth exclamation mark", 0xff01],
+      ["U+FF9F halfwidth katakana semi-voiced mark", 0xff9f],
+      ["U+FFE0 fullwidth cent sign", 0xffe0],
+      ["U+FFE6 fullwidth won sign", 0xffe6],
+    ])("keeps a sentence with %s", (_, codePoint) => {
+      expect(keepsConvention(`前${String.fromCodePoint(codePoint)}後`)).toBe(
+        true,
+      );
+    });
+
+    test.each([
       ["hiragana and kanji", "日付は、ひらがなと漢字で書く。"],
       ["katakana", "カタカナ・ｶﾀｶﾅ"],
       ["CJK punctuation", "「括弧」と、句点。"],
