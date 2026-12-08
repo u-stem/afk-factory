@@ -1,12 +1,9 @@
 import {
+  COMMAND_LENGTH_LIMIT,
   COMMAND_PATTERN,
-  CONFIG_LIMITS,
   hasShellSymbols,
-} from "@/server/domain/config-draft";
+} from "@/server/domain/command-rules";
 import { codeSpan } from "@/server/domain/markdown-code";
-
-// `config-draft.ts` の `finishDraft` が、このファイルの `finishClaudeMd` を呼ぶので、2つのファイルは import が輪になる。
-// どちらも、他方の値を関数の中でだけ読む(読み込みのときに触らない)ので、読み込みの順によらず動く。このファイルの最上位で `config-draft.ts` の値を使わないこと。
 
 /** リポジトリに足す指示のファイルの、リポジトリ直下からのパス。 */
 export const CLAUDE_MD_PATH = "CLAUDE.md";
@@ -15,7 +12,7 @@ export const CLAUDE_MD_PATH = "CLAUDE.md";
  * `CLAUDE.md` の案の部品の上限。
  *
  * エージェントに渡す形(infrastructure)と、ファクトリーの仕上げ(`finishClaudeMd`)が、同じ値を読む。
- * `commands` の `run` の上限は、設定のコマンドと同じ `CONFIG_LIMITS.commandLength` である。
+ * `commands` の `run` の上限は、設定のコマンドと同じ `COMMAND_LENGTH_LIMIT` である。
  */
 export const CLAUDE_MD_LIMITS = {
   overviewLength: 400,
@@ -102,7 +99,7 @@ function cleanSentence(text: string, maxLength: number): string | null {
 // コマンドの形。設定のコマンドと同じ形で、シェルの記号を含まない。
 function isPlainCommand(run: string): boolean {
   return (
-    run.length <= CONFIG_LIMITS.commandLength &&
+    run.length <= COMMAND_LENGTH_LIMIT &&
     COMMAND_PATTERN.test(run) &&
     !hasShellSymbols(run)
   );

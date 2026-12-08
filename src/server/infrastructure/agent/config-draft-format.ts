@@ -5,9 +5,9 @@ import type {
   DraftIssue,
 } from "@/server/application/ports/config-draft-format";
 import { CLAUDE_MD_LIMITS } from "@/server/domain/claude-md";
+import { COMMAND_PATTERN } from "@/server/domain/command-rules";
 import {
   CHECK_NAME_PATTERN,
-  COMMAND_PATTERN,
   CONFIG_LIMITS,
   NO_CONTROL_PATTERN,
 } from "@/server/domain/config-draft";

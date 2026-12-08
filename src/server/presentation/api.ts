@@ -64,9 +64,9 @@ import {
   CI_ACCEPTANCE_CHOICES,
   type CiExposureView,
 } from "@/server/domain/ci-exposure";
+import { COMMAND_PATTERN } from "@/server/domain/command-rules";
 import {
   CHECK_NAME_PATTERN,
-  COMMAND_PATTERN,
   CONFIG_LIMITS,
   NO_CONTROL_PATTERN,
 } from "@/server/domain/config-draft";

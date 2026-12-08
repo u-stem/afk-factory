@@ -1,4 +1,8 @@
 import { type ClaudeMdParts, finishClaudeMd } from "@/server/domain/claude-md";
+import {
+  COMMAND_LENGTH_LIMIT,
+  hasShellSymbols,
+} from "@/server/domain/command-rules";
 
 /** リポジトリの設定のファイルの、リポジトリ直下からのパス。 */
 export const CONFIG_PATH = ".afk-factory/config.json";
@@ -11,7 +15,7 @@ export const CONFIG_LIMITS = {
   setupCommands: 10,
   checkNameLength: 40,
   checks: 20,
-  commandLength: 200,
+  commandLength: COMMAND_LENGTH_LIMIT,
   reasonLength: 300,
   pathLength: 200,
   keyLength: 100,
@@ -21,9 +25,6 @@ export const CONFIG_LIMITS = {
   reviewPointLength: 200,
 } as const;
 
-// コマンドは、印字できる ASCII(0x20〜0x7E)だけにする。改行と制御文字を入れないため。
-// 空白だけのコマンドも断るので、空白でない文字を1つ以上求める。
-export const COMMAND_PATTERN = /^ *[\x21-\x7E][\x20-\x7E]*$/;
 // 制御文字を含まない文。理由とパスは、日本語を許す。
 export const NO_CONTROL_PATTERN = /^\P{Cc}+$/u;
 // 検証の名前の文字。長さの上限は `CONFIG_LIMITS.checkNameLength` で、形と分けて掛ける。
@@ -136,15 +137,6 @@ export type ApprovedConfig = {
   readonly prTemplate: string | null;
   readonly protectedPaths: readonly string[];
 };
-
-// シェルが特別に扱う記号。含むコマンドは、エージェントの案に入れない(人が必要なら手で足す)。
-// `~` は利用者のホームに展開され、worktree の外に届くので含める。グロブ(`*`、`?`、`[`、`]`、`{`、`}`)は含めない。
-const SHELL_SYMBOLS = /[;&|$`<>()\\'"~]/;
-
-/** コマンドが、シェルの記号を含むかを答える。 */
-export function hasShellSymbols(command: string): boolean {
-  return SHELL_SYMBOLS.test(command);
-}
 
 // 最初の語だけで、何も確かめないと分かるコマンド。いつも通るか、文を出すだけである。`git status` も含める。
 const NO_OP_PATTERN = /^ *(?:true|:|echo|printf|exit|git +status)(?: |$)/;

@@ -6,7 +6,6 @@ import {
   type ConfigDraft,
   type DraftCheck,
   finishDraft,
-  hasShellSymbols,
   isNoOpCheck,
   isWithoutChecks,
 } from "@/server/domain/config-draft";
@@ -44,27 +43,6 @@ const CLAUDE_MD_PARTS: ClaudeMdParts = {
 
 const PATHS = new Set(["package.json", "bun.lock"]);
 const REPOSITORY = "acme/store";
-
-describe("hasShellSymbols", () => {
-  test.each([";", "&", "|", "$", "`", "<", ">", "(", ")", "\\", "'", '"', "~"])(
-    "finds a shell symbol (%s)",
-    (symbol) => {
-      expect(hasShellSymbols(`bun test ${symbol} x`)).toBe(true);
-    },
-  );
-
-  test("accepts a plain command", () => {
-    expect(hasShellSymbols("bun run lint --max-warnings=0")).toBe(false);
-  });
-
-  test("rejects a home directory path", () => {
-    expect(hasShellSymbols("sh ~/bin/x")).toBe(true);
-  });
-
-  test("accepts a glob", () => {
-    expect(hasShellSymbols("eslint src/**/*.ts")).toBe(false);
-  });
-});
 
 describe("isNoOpCheck", () => {
   test.each([
