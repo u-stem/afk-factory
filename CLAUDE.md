@@ -76,6 +76,19 @@
   - 6.1.6 は @tailwindcss/typography 自身の指定（6.0.10 のみ）の範囲から外れる
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
   - 確認方法: `bun ui-check` で `prose` が効くこと
+- glob は、`package.json` の `overrides` で 14.0.7 に固定している
+  - 理由: textlint 16.1.4 が、脆弱性のある glob 13.0.7 を指定しているため
+    - glob の脆弱性は、GHSA-qxr8-q827-836c と GHSA-c6wh-w8c3-cv3g である（14.0.5 以前が対象）
+    - 引き込む minimatch 10.2.6 にも、GHSA-g3hv-75wg-m249 と GHSA-c859-jr93-m5j4 がある
+  - glob 14.0.7 は minimatch 11 を引き込むので、minimatch の脆弱性も同時に直る
+  - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
+  - 見直す時期: textlint が、脆弱性のない glob（14.0.6 以降）を指定したとき
+  - 14.0.7 は textlint 自身の指定（^13.0.7）の範囲から外れる
+  - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
+  - 確認方法: `bun test tools/doc-check/textlint.medium.test.ts` が通ること
+    - textlint の CLI を1回起動するテストがある
+      - CLI は、ファイルの探索で glob を使う
+    - 文書を調べるテストは、`lintText` を使うので glob を通らない
 - `@git-diff-view/react` と `@git-diff-view/file` は 0.1.8 に固定している
   - 上げるときは、2つを揃えて上げる
   - 理由: 差分の部品（`src/client/components/file-diff.tsx`）が、ライブラリの中の作りに頼っているため
@@ -213,8 +226,9 @@
   - 表に移して、この決まりを避けない
   - 数え方と検査の限界は、`docs/development/testing.md` の「文書の行」にある
 - 文書は日本語で書く
-- README と `docs/guide/` は です・ます調、ほかの `docs/` は だ・である調で書く
+- README と `docs/guide/` は「です・ます調」、ほかの `docs/` は「だ・である調」で書く
   - 利用者向けの説明は、README の文体を保つため
+- 文の書き方（用語、文体、句読点、スペース）の決まりと検査は、`docs/development/writing.md` にある
 - 仕様書や実装計画などの作業用の文書は `docs/superpowers/` に置く
 - 作業用の文書はコミットしない（`.gitignore` で除外している）
 - 作業用の文書を消す前に、残す決まりを1つずつ SSOT へ振り分ける

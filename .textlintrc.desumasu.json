@@ -1,0 +1,66 @@
+{
+  // 文書の書き方の規則。根拠と、基準から外れた点の理由は docs/development/writing.md にある。
+  // この設定は、です・ます調の文書に使う。README.md と docs/guide/ 以外には、.textlintrc.json を使う。
+  // 2つの設定の違いは、no-mix-dearu-desumasu の優先する文体だけである（tools/doc-check/textlint.medium.test.ts が確かめる）。
+  "rules": {
+    "preset-ja-technical-writing": {
+      "no-mix-dearu-desumasu": {
+        "preferInHeader": "ですます",
+        "preferInBody": "ですます",
+        "preferInList": "ですます",
+        "strict": false
+      },
+      // 同じ助詞の繰り返しのうち、並べる助詞と、時と目的を表す「に」は許す。
+      "no-doubled-joshi": {
+        "min_interval": 1,
+        "allow": ["も", "や", "か", "と", "にも", "でも", "に"]
+      },
+      // 1行の上限（80文字）と揃える。
+      "sentence-length": {
+        "max": 80
+      }
+    },
+    "preset-jtf-style": {
+      // 全角と半角の間のスペースは、必須にする（ja-space-between-half-and-full-width）。
+      "3.1.1.全角文字と半角文字の間": false,
+      // コロンは、半角で書き、後ろにスペースを置く（prh-notation.yml）。
+      "4.2.7.コロン(：)": false,
+      // 常用漢字表外の字（脆弱、矩形、閾値）と、リポジトリなどの長音は、用語集の語を優先する。
+      "2.1.2.漢字": false,
+      "2.1.5.カタカナ": false,
+      "2.1.6.カタカナの長音": false,
+      "2.2.1.ひらがなと漢字の使い分け": false
+    },
+    "preset-ja-spacing": {
+      // 英字の前後にスペースを置く。数字の前後は、数と助数詞を続けて書くので確かめない。
+      "ja-space-between-half-and-full-width": {
+        "space": ["alphabets"]
+      },
+      "ja-space-around-code": {
+        "before": true,
+        "after": true
+      },
+      "ja-space-around-link": {
+        "before": true,
+        "after": true
+      },
+      // jtf-style の 3.3 と同じ検出なので、そちらに任せる。
+      "ja-no-space-around-parentheses": false
+    },
+    // 用語は prh.yml、句読点の書き方は prh-notation.yml にある。
+    "prh": {
+      "rulePaths": ["./prh.yml", "./prh-notation.yml"]
+    }
+  },
+  "filters": {
+    "allowlist": {
+      "allow": [
+        // 鉤括弧で引用した文字列は、画面の文言そのままなので、確かめない。入れ子の鉤括弧も含む。
+        // 閉じない鉤括弧が、次の行以降を隠さないよう、改行をまたがない。
+        "/「(?:[^「」\\n]|「[^「」\\n]*」)*」/",
+        // 「項目: 「引用」」の形の、コロンの後ろのスペース。
+        "/: (?=「)/"
+      ]
+    }
+  }
+}
