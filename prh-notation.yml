@@ -1,0 +1,11 @@
+# 句読点の書き方のうち、JTF 日本語標準スタイルガイドの規則では確かめられないもの。
+# 根拠は docs/development/writing.md の「基準からの外れ」にある。
+version: 1
+rules:
+  - expected: ": "
+    patterns:
+      - ：
+    prh: コロンは、半角で書き、後ろにスペースを置く。
+  - expected: "$1: "
+    pattern: /([ぁ-んァ-ヶ一-龠々ー）」]):(?=[^\s])/
+    prh: コロンの後ろには、スペースを置く。

@@ -7,7 +7,7 @@
 - エージェントが作業を始めるときの入口は [CLAUDE.md](../CLAUDE.md) である
 
 事実は、種類ごとに SSOT を1つだけ決めて、そこに書く。
-文書の書き方の決まりは、[CLAUDE.md](../CLAUDE.md) の「文書」にある。
+文書の書き方の決まりは、[CLAUDE.md](../CLAUDE.md) の「文書」と、[docs/development/writing.md](./development/writing.md) にある。
 
 ## SSOT の一覧
 
@@ -42,6 +42,7 @@
   - フロントエンドの作り方（loader の読み直し、動きの道具の使い方）: [docs/development/frontend.md](./development/frontend.md)
   - DB の設計（テーブル、制約、DB の場所の決め方、マイグレーションの運用）: [docs/development/database.md](./development/database.md)
   - テストの決まり: [docs/development/testing.md](./development/testing.md)
+  - 文書の書き方（基準、基準からの外れ、機械で確かめない決まり）: [docs/development/writing.md](./development/writing.md)
   - 画面の撮影（`bun ui-check`）の使い方、撮れるものと撮れないもの: [docs/development/ui-check.md](./development/ui-check.md)
 - 画面の決まり: [docs/ui/](./ui/)
   - 2つ以上の画面やダイアログにまたがる決まり: [docs/ui/principles.md](./ui/principles.md)
