@@ -1,0 +1,511 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  CLAUDE_MD_LIMITS,
+  CLAUDE_MD_PATH,
+  type ClaudeMdParts,
+  existingInstructionPath,
+  finishClaudeMd,
+  renderClaudeMd,
+} from "@/server/domain/claude-md";
+
+const PARTS: ClaudeMdParts = {
+  language: "ja",
+  overview: "商品の在庫を管理する API です。",
+  commands: [{ purpose: "テストを流す", run: "bun test" }],
+  conventions: ["日付は UTC で持つ。"],
+  pointers: [{ path: "docs", about: "設計の文書" }],
+};
+
+const PATHS = new Set(["package.json", "src/main.ts", "docs/guide.md"]);
+
+function finish(change: Partial<ClaudeMdParts>, paths = PATHS): string | null {
+  return finishClaudeMd({ ...PARTS, ...change }, paths, "store");
+}
+
+// 規約を1つだけ変えた案を仕上げ、その文が残ったかを答える。
+function keepsConvention(sentence: string): boolean {
+  const text = finish({ conventions: [sentence, "残る文。"] });
+  return text !== null && text.includes(`- ${sentence}\n`);
+}
+
+describe("CLAUDE_MD_PATH", () => {
+  test("is the root CLAUDE.md", () => {
+    expect(CLAUDE_MD_PATH).toBe("CLAUDE.md");
+  });
+});
+
+describe("existingInstructionPath", () => {
+  test.each(["CLAUDE.md", ".claude/CLAUDE.md", "AGENTS.md"])(
+    "finds %s",
+    (path) => {
+      expect(existingInstructionPath(["README.md", path])).toBe(path);
+    },
+  );
+
+  test.each(["claude.md", "Claude.MD", ".CLAUDE/claude.md", "agents.MD"])(
+    "ignores the case (%s)",
+    (path) => {
+      expect(existingInstructionPath([path])).toBe(path);
+    },
+  );
+
+  test("returns null for a nested CLAUDE.md", () => {
+    expect(existingInstructionPath(["sub/CLAUDE.md", "sub/AGENTS.md"])).toBe(
+      null,
+    );
+  });
+
+  test("returns null when no instruction file exists", () => {
+    expect(existingInstructionPath(["README.md", "package.json"])).toBe(null);
+  });
+
+  test("reads a set of paths", () => {
+    expect(existingInstructionPath(new Set(["AGENTS.md"]))).toBe("AGENTS.md");
+  });
+});
+
+describe("finishClaudeMd", () => {
+  test("returns null without parts", () => {
+    expect(finishClaudeMd(null, PATHS, "store")).toBe(null);
+  });
+
+  test.each(["CLAUDE.md", "agents.md", ".claude/CLAUDE.md"])(
+    "returns null when %s exists",
+    (path) => {
+      expect(finish({}, new Set([...PATHS, path]))).toBe(null);
+    },
+  );
+
+  test("keeps a valid draft", () => {
+    expect(finish({})).toBe(renderClaudeMd(PARTS, "store"));
+  });
+
+  describe("sentences", () => {
+    test("turns line breaks into spaces", () => {
+      expect(finish({ overview: "一行目\n二行目\r\n三行目" })).toContain(
+        "一行目 二行目 三行目\n",
+      );
+    });
+
+    test("trims the ends", () => {
+      expect(finish({ overview: "  前後の空白。  " })).toContain(
+        "\n\n前後の空白。\n",
+      );
+    });
+
+    test("drops an empty sentence", () => {
+      expect(keepsConvention("   ")).toBe(false);
+    });
+
+    test("keeps a sentence of the limit length", () => {
+      expect(
+        keepsConvention("あ".repeat(CLAUDE_MD_LIMITS.conventionLength)),
+      ).toBe(true);
+    });
+
+    test("drops a sentence over the limit length", () => {
+      expect(
+        keepsConvention("あ".repeat(CLAUDE_MD_LIMITS.conventionLength + 1)),
+      ).toBe(false);
+    });
+
+    test.each([
+      ["a zero width space", "見えない​文字"],
+      ["a right to left override", "向き‮の制御"],
+      ["a tag character", "タグ\u{E0041}の文字"],
+      ["a variation selector", "異体字️の選択子"],
+      ["a tab", "タブ\tの文字"],
+      ["an emoji", "絵文字\u{1F600}の文"],
+      ["a Latin letter with an accent", "café の話"],
+    ])("drops a sentence with %s", (_, sentence) => {
+      expect(keepsConvention(sentence)).toBe(false);
+    });
+
+    test.each([
+      ["hiragana and kanji", "日付は、ひらがなと漢字で書く。"],
+      ["katakana", "カタカナ・ｶﾀｶﾅ"],
+      ["CJK punctuation", "「括弧」と、句点。"],
+      ["fullwidth forms", "全角（括弧）！"],
+      ["ASCII", "Use UTC dates (see `src/time.ts`)."],
+    ])("keeps %s", (_, sentence) => {
+      expect(keepsConvention(sentence)).toBe(true);
+    });
+
+    test("drops a sentence with a backslash", () => {
+      expect(keepsConvention("パスは a\\b と書く。")).toBe(false);
+    });
+
+    test("drops a sentence with a URL", () => {
+      expect(keepsConvention("詳しくは https://example.com を見る。")).toBe(
+        false,
+      );
+    });
+
+    test("drops a sentence with an odd number of backticks", () => {
+      expect(keepsConvention("`bun test を流す。")).toBe(false);
+    });
+
+    test("drops a sentence with two backticks in a row", () => {
+      expect(keepsConvention("``bun test`` を流す。")).toBe(false);
+    });
+
+    test("keeps a sentence with a paired code span", () => {
+      expect(keepsConvention("`bun test` を流す。")).toBe(true);
+    });
+
+    test("drops an at sign outside a code span", () => {
+      expect(keepsConvention("担当は @org/team に聞く。")).toBe(false);
+    });
+
+    test("drops an angle bracket outside a code span", () => {
+      expect(keepsConvention("<div> を使わない。")).toBe(false);
+    });
+
+    test("keeps an at sign inside a code span", () => {
+      expect(keepsConvention("`@org/pkg` を使う。")).toBe(true);
+    });
+
+    test("keeps an angle bracket inside a code span", () => {
+      expect(keepsConvention("型は `Array<string>` と書く。")).toBe(true);
+    });
+
+    test("drops an at sign after a code span", () => {
+      expect(keepsConvention("`a` と @b")).toBe(false);
+    });
+
+    test.each(["# 見出し", "- 項目", "* 項目", "+ 項目", "> 引用", "| 表"])(
+      "drops a sentence that starts with %s",
+      (sentence) => {
+        expect(keepsConvention(sentence)).toBe(false);
+      },
+    );
+
+    test.each(["1. 手順", "12) 手順"])(
+      "drops a numbered line (%s)",
+      (sentence) => {
+        expect(keepsConvention(sentence)).toBe(false);
+      },
+    );
+
+    test("keeps a sentence that starts with a number", () => {
+      expect(keepsConvention("2024 年から UTC にした。")).toBe(true);
+    });
+
+    test("keeps a marker in the middle of a sentence", () => {
+      expect(keepsConvention("手順は a - b の順。")).toBe(true);
+    });
+
+    test("keeps a marker that only starts a later line", () => {
+      expect(finish({ conventions: ["前置き\n# 見出し"] })).toContain(
+        "- 前置き # 見出し\n",
+      );
+    });
+  });
+
+  describe("overview", () => {
+    test("returns null when the overview is dropped", () => {
+      expect(finish({ overview: "# 見出し" })).toBe(null);
+    });
+
+    test("returns null when the overview is over the limit", () => {
+      expect(
+        finish({ overview: "あ".repeat(CLAUDE_MD_LIMITS.overviewLength + 1) }),
+      ).toBe(null);
+    });
+
+    test("keeps an overview of the limit length", () => {
+      expect(
+        finish({ overview: "あ".repeat(CLAUDE_MD_LIMITS.overviewLength) }),
+      ).not.toBe(null);
+    });
+  });
+
+  describe("commands", () => {
+    test("drops a command with a shell symbol", () => {
+      expect(
+        finish({
+          commands: [
+            { purpose: "危ない", run: "bun test | tee out" },
+            { purpose: "安全", run: "bun lint" },
+          ],
+        }),
+      ).not.toContain("tee");
+    });
+
+    test("keeps the other commands", () => {
+      expect(
+        finish({
+          commands: [
+            { purpose: "危ない", run: "bun test | tee out" },
+            { purpose: "安全", run: "bun lint" },
+          ],
+        }),
+      ).toContain("- 安全: `bun lint`\n");
+    });
+
+    test("drops a command with a non-ASCII character", () => {
+      expect(
+        finish({
+          commands: [{ purpose: "日本語", run: "echo あ" }],
+          conventions: [],
+        }),
+      ).toBe(null);
+    });
+
+    test("drops a blank command", () => {
+      expect(
+        finish({
+          commands: [{ purpose: "空", run: "   " }],
+          conventions: [],
+        }),
+      ).toBe(null);
+    });
+
+    test("drops a command over the config limit", () => {
+      expect(
+        finish({
+          commands: [{ purpose: "長い", run: `bun ${"a".repeat(200)}` }],
+          conventions: [],
+        }),
+      ).toBe(null);
+    });
+
+    test("drops a command whose purpose is dropped", () => {
+      expect(
+        finish({
+          commands: [{ purpose: "# 見出し", run: "bun test" }],
+          conventions: [],
+        }),
+      ).toBe(null);
+    });
+
+    test("drops a purpose over the limit", () => {
+      expect(
+        finish({
+          commands: [
+            {
+              purpose: "あ".repeat(CLAUDE_MD_LIMITS.purposeLength + 1),
+              run: "bun test",
+            },
+          ],
+          conventions: [],
+        }),
+      ).toBe(null);
+    });
+  });
+
+  describe("pointers", () => {
+    test("keeps a tracked file", () => {
+      expect(
+        finish({ pointers: [{ path: "package.json", about: "依存" }] }),
+      ).toContain("- `package.json`: 依存\n");
+    });
+
+    test("keeps a folder", () => {
+      expect(finish({ pointers: [{ path: "src", about: "実装" }] })).toContain(
+        "- `src`: 実装\n",
+      );
+    });
+
+    test("keeps a folder with a trailing slash", () => {
+      expect(finish({ pointers: [{ path: "src/", about: "実装" }] })).toContain(
+        "- `src/`: 実装\n",
+      );
+    });
+
+    test("drops a path that is not tracked", () => {
+      expect(
+        finish({ pointers: [{ path: "missing.md", about: "ない" }] }),
+      ).not.toContain("missing.md");
+    });
+
+    test("drops a path that only shares a name prefix with a folder", () => {
+      expect(
+        finish({ pointers: [{ path: "sr", about: "前置きだけ" }] }),
+      ).not.toContain("`sr`");
+    });
+
+    test("drops a path with a character outside the allowed set", () => {
+      const paths = new Set([...PATHS, "docs/​x.md"]);
+      expect(
+        finish({ pointers: [{ path: "docs/​x.md", about: "x" }] }, paths),
+      ).not.toContain("x.md");
+    });
+
+    test("drops a pointer whose about is dropped", () => {
+      expect(
+        finish({ pointers: [{ path: "src", about: "# 見出し" }] }),
+      ).not.toContain("`src`");
+    });
+
+    test("omits the section when every pointer is dropped", () => {
+      expect(
+        finish({ pointers: [{ path: "missing.md", about: "ない" }] }),
+      ).not.toContain("## 参照先");
+    });
+
+    test("keeps the draft when only the pointers are dropped", () => {
+      expect(
+        finish({ pointers: [{ path: "missing.md", about: "ない" }] }),
+      ).not.toBe(null);
+    });
+  });
+
+  describe("limits", () => {
+    test("cuts the commands from the end", () => {
+      const commands = Array.from(
+        { length: CLAUDE_MD_LIMITS.commands + 1 },
+        (_, index) => ({ purpose: `手順${index}`, run: `bun run s${index}` }),
+      );
+      expect(finish({ commands })).not.toContain(
+        `bun run s${CLAUDE_MD_LIMITS.commands}`,
+      );
+    });
+
+    test("keeps the commands up to the limit", () => {
+      const commands = Array.from(
+        { length: CLAUDE_MD_LIMITS.commands + 1 },
+        (_, index) => ({ purpose: `手順${index}`, run: `bun run s${index}` }),
+      );
+      expect(finish({ commands })).toContain(
+        `bun run s${CLAUDE_MD_LIMITS.commands - 1}`,
+      );
+    });
+
+    test("counts the commands after dropping the bad ones", () => {
+      const commands = [
+        { purpose: "危ない", run: "a | b" },
+        ...Array.from({ length: CLAUDE_MD_LIMITS.commands }, (_, index) => ({
+          purpose: `手順${index}`,
+          run: `bun run s${index}`,
+        })),
+      ];
+      expect(finish({ commands })).toContain(
+        `bun run s${CLAUDE_MD_LIMITS.commands - 1}`,
+      );
+    });
+
+    test("cuts the conventions from the end", () => {
+      const conventions = Array.from(
+        { length: CLAUDE_MD_LIMITS.conventions + 1 },
+        (_, index) => `決まり${index}。`,
+      );
+      expect(finish({ conventions })).not.toContain(
+        `決まり${CLAUDE_MD_LIMITS.conventions}。`,
+      );
+    });
+
+    test("cuts the pointers from the end", () => {
+      const pointers = Array.from(
+        { length: CLAUDE_MD_LIMITS.pointers + 1 },
+        (_, index) => ({ path: `src/p${index}.ts`, about: `場所${index}` }),
+      );
+      const paths = new Set(pointers.map((pointer) => pointer.path));
+      expect(finish({ pointers }, paths)).not.toContain(
+        `場所${CLAUDE_MD_LIMITS.pointers}`,
+      );
+    });
+  });
+
+  describe("empty drafts", () => {
+    test("returns null when commands and conventions are both empty", () => {
+      expect(finish({ commands: [], conventions: [] })).toBe(null);
+    });
+
+    test("returns null when every command and convention is dropped", () => {
+      expect(
+        finish({
+          commands: [{ purpose: "危ない", run: "a | b" }],
+          conventions: ["# 見出し"],
+        }),
+      ).toBe(null);
+    });
+
+    test("keeps a draft with only conventions", () => {
+      expect(finish({ commands: [] })).not.toBe(null);
+    });
+
+    test("keeps a draft with only commands", () => {
+      expect(finish({ conventions: [] })).not.toBe(null);
+    });
+  });
+});
+
+describe("renderClaudeMd", () => {
+  test("renders every section in Japanese", () => {
+    expect(renderClaudeMd(PARTS, "store")).toBe(
+      [
+        "# store",
+        "",
+        "商品の在庫を管理する API です。",
+        "",
+        "## コマンド",
+        "",
+        "- テストを流す: `bun test`",
+        "",
+        "## 規約",
+        "",
+        "- 日付は UTC で持つ。",
+        "",
+        "## 参照先",
+        "",
+        "- `docs`: 設計の文書",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("renders every section in English", () => {
+    expect(renderClaudeMd({ ...PARTS, language: "en" }, "store")).toBe(
+      [
+        "# store",
+        "",
+        "商品の在庫を管理する API です。",
+        "",
+        "## Commands",
+        "",
+        "- テストを流す: `bun test`",
+        "",
+        "## Conventions",
+        "",
+        "- 日付は UTC で持つ。",
+        "",
+        "## References",
+        "",
+        "- `docs`: 設計の文書",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("omits the empty sections", () => {
+    expect(
+      renderClaudeMd({ ...PARTS, commands: [], pointers: [] }, "store"),
+    ).toBe(
+      [
+        "# store",
+        "",
+        "商品の在庫を管理する API です。",
+        "",
+        "## 規約",
+        "",
+        "- 日付は UTC で持つ。",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("wraps a command with a code span", () => {
+    expect(
+      renderClaudeMd(
+        { ...PARTS, commands: [{ purpose: "x", run: "a `b`" }] },
+        "store",
+      ),
+    ).toContain("- x: `` a `b` ``\n");
+  });
+
+  test("ends with exactly one line break", () => {
+    expect(renderClaudeMd(PARTS, "store")).toMatch(/[^\n]\n$/);
+  });
+});
