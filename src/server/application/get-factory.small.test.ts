@@ -314,6 +314,7 @@ describe("createGetFactory", () => {
       excluded: [],
       removedChecks: [],
       reviewPoints: [],
+      claudeMd: null,
     };
     const awaiting: Preparation = {
       ...newAttempt({

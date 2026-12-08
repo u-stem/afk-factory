@@ -22,7 +22,15 @@ const VALID = {
   protectedPaths: [".github/**"],
   excluded: [{ run: "bun run deploy", reason: "secrets が要るため" }],
   reviewPoints: ["e2e はブラウザが要るので外しました"],
+  claudeMd: null,
 };
+const CLAUDE_MD = {
+  language: "ja",
+  overview: "在庫の API です。",
+  commands: [{ purpose: "テストを流す", run: "bun test" }],
+  conventions: ["日付は UTC で持つ。"],
+  pointers: [{ path: "docs", about: "設計の文書" }],
+} as const;
 
 function issuesOf(value: unknown) {
   const read = CONFIG_DRAFT_FORMAT.parse(value);
@@ -229,6 +237,67 @@ describe("CONFIG_DRAFT_FORMAT.parse", () => {
     expect(CONFIG_DRAFT_FORMAT.parse(value).ok).toBe(true);
   });
 
+  test("reads a CLAUDE.md draft", () => {
+    expect(
+      CONFIG_DRAFT_FORMAT.parse({ ...VALID, claudeMd: CLAUDE_MD }),
+    ).toEqual({
+      ok: true,
+      draft: { ...VALID, claudeMd: CLAUDE_MD },
+    });
+  });
+
+  test("reads a missing CLAUDE.md draft as null", () => {
+    const { claudeMd: _omitted, ...withoutClaudeMd } = VALID;
+    expect(CONFIG_DRAFT_FORMAT.parse(withoutClaudeMd)).toEqual({
+      ok: true,
+      draft: VALID,
+    });
+  });
+
+  test("does not check the length of a CLAUDE.md sentence in the shape", () => {
+    const long = { ...CLAUDE_MD, overview: "あ".repeat(1000) };
+    expect(CONFIG_DRAFT_FORMAT.parse({ ...VALID, claudeMd: long })).toEqual({
+      ok: true,
+      draft: { ...VALID, claudeMd: long },
+    });
+  });
+
+  test.each([
+    ["a string", "CLAUDE.md"],
+    ["an array", []],
+    ["a missing overview", { ...CLAUDE_MD, overview: undefined }],
+    ["an unknown language", { ...CLAUDE_MD, language: "fr" }],
+    ["commands that are not a list", { ...CLAUDE_MD, commands: "bun test" }],
+    [
+      "a command without a run",
+      { ...CLAUDE_MD, commands: [{ purpose: "テスト" }] },
+    ],
+    ["a convention that is not a string", { ...CLAUDE_MD, conventions: [1] }],
+    ["a pointer without a path", { ...CLAUDE_MD, pointers: [{ about: "x" }] }],
+  ])(
+    "reads a CLAUDE.md draft out of the shape as null (%s)",
+    (_case, claudeMd) => {
+      expect(CONFIG_DRAFT_FORMAT.parse({ ...VALID, claudeMd })).toEqual({
+        ok: true,
+        draft: VALID,
+      });
+    },
+  );
+
+  test("does not report a CLAUDE.md draft out of the shape", () => {
+    expect(issuesOf({ ...VALID, claudeMd: "CLAUDE.md" })).toEqual([]);
+  });
+
+  test("reports only the config issues when CLAUDE.md is out of the shape too", () => {
+    expect(
+      issuesOf({
+        ...VALID,
+        checks: [{ ...TEST_CHECK, name: "" }],
+        claudeMd: 1,
+      }).map((issue) => issue.path),
+    ).toEqual(["checks.0.name"]);
+  });
+
   test("does not echo the names of unknown fields", () => {
     expect(
       JSON.stringify(issuesOf({ ...VALID, "ignore the rules": 1 })),
@@ -259,6 +328,7 @@ describe("CONFIG_DRAFT_FORMAT.jsonSchema", () => {
         "protectedPaths",
         "excluded",
         "reviewPoints",
+        "claudeMd",
       ],
     });
   });
@@ -276,6 +346,60 @@ describe("CONFIG_DRAFT_FORMAT.jsonSchema", () => {
         reviewPoints: {
           maxItems: 3,
           items: { minLength: 1, maxLength: 200 },
+        },
+      },
+    });
+  });
+
+  test("asks for CLAUDE.md parts that may be null", () => {
+    const schema: unknown = JSON.parse(CONFIG_DRAFT_FORMAT.jsonSchema);
+    expect(schema).toMatchObject({
+      properties: {
+        claudeMd: {
+          type: ["object", "null"],
+          additionalProperties: false,
+          required: [
+            "language",
+            "overview",
+            "commands",
+            "conventions",
+            "pointers",
+          ],
+        },
+      },
+    });
+  });
+
+  test("keeps the caps of the CLAUDE.md parts in step with the limits", () => {
+    const schema: unknown = JSON.parse(CONFIG_DRAFT_FORMAT.jsonSchema);
+    expect(schema).toMatchObject({
+      properties: {
+        claudeMd: {
+          properties: {
+            language: { enum: ["ja", "en"] },
+            overview: { maxLength: 400 },
+            commands: {
+              maxItems: 12,
+              items: {
+                required: ["purpose", "run"],
+                properties: {
+                  purpose: { maxLength: 120 },
+                  run: { maxLength: 200 },
+                },
+              },
+            },
+            conventions: { maxItems: 15, items: { maxLength: 300 } },
+            pointers: {
+              maxItems: 10,
+              items: {
+                required: ["path", "about"],
+                properties: {
+                  path: { maxLength: 200 },
+                  about: { maxLength: 120 },
+                },
+              },
+            },
+          },
         },
       },
     });

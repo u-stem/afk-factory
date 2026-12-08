@@ -1141,6 +1141,7 @@ describe("assembled preparation API", () => {
         excluded: [],
         removedChecks: [],
         reviewPoints: [],
+        claudeMd: null,
       },
     };
     preparationRecords.add(awaiting);

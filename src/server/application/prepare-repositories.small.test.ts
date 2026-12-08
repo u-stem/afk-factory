@@ -445,6 +445,7 @@ describe("startDraft", () => {
       excluded: [],
       removedChecks: [],
       reviewPoints: [],
+      claudeMd: null,
     };
     const { prepare, round, drafted } = setUp({
       rows: [attempt("p0", { state: "dismissed", draft }), attempt("p1")],

@@ -1,3 +1,5 @@
+import { type ClaudeMdParts, finishClaudeMd } from "@/server/domain/claude-md";
+
 /** リポジトリの設定のファイルの、リポジトリ直下からのパス。 */
 export const CONFIG_PATH = ".afk-factory/config.json";
 
@@ -78,6 +80,8 @@ export type AgentDraft = {
   }[];
   /** エージェントが、人に判断してほしいと挙げた点。確かめていない文である。 */
   readonly reviewPoints: readonly string[];
+  /** `CLAUDE.md` の案の部品。足さないか、形に合わなければ null。 */
+  readonly claudeMd: ClaudeMdParts | null;
 };
 
 /**
@@ -118,6 +122,8 @@ export type ConfigDraft = {
   readonly removedChecks: readonly string[];
   /** エージェントが、人に判断してほしいと挙げた点。確かめていない文である。 */
   readonly reviewPoints: readonly string[];
+  /** 組み立てた `CLAUDE.md` の中身。足さないときは null。部品は持たない。 */
+  readonly claudeMd: string | null;
 };
 
 /** 人が承認した設定。リポジトリの `.afk-factory/config.json` の中身になる。 */
@@ -171,16 +177,19 @@ export function isNoOpCheck(run: string): boolean {
  * シェルの記号を含むコマンドと、何も確かめない検証は、入れなかったコマンドへ回す。
  * 出どころのパスが、読んだコミットのファイルになければ、出どころを出さない。
  * 前の案にあった検証が消えていれば、その名前を並べる。
+ * `CLAUDE.md` の部品は、確かめて組み立てた文にする(`finishClaudeMd`)。足さないときは null にする。
  *
  * @param agent 形を確かめた、エージェントの案。
  * @param paths 読んだコミットで追跡しているファイルのパス。
  * @param previous 同じリポジトリの、前の試みの案。なければ null。
+ * @param repository 読むリポジトリの `owner/name`。`CLAUDE.md` の見出しに、owner を除いた名前を使う。
  * @returns 仕上げた案。
  */
 export function finishDraft(
   agent: AgentDraft,
   paths: ReadonlySet<string>,
   previous: ConfigDraft | null,
+  repository: string,
 ): ConfigDraft {
   const moved: ExcludedCommand[] = [];
   const keep = <T extends DraftCommand>(
@@ -221,6 +230,11 @@ export function finishDraft(
             .map((check) => check.name)
             .filter((name) => !names.has(name)),
     reviewPoints: agent.reviewPoints,
+    claudeMd: finishClaudeMd(
+      agent.claudeMd,
+      paths,
+      repository.slice(repository.indexOf("/") + 1),
+    ),
   };
 }
 

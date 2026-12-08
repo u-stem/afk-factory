@@ -33,6 +33,7 @@ const DRAFT: ConfigDraft = {
   excluded: [],
   removedChecks: [],
   reviewPoints: [],
+  claudeMd: null,
 };
 
 function attempt(
@@ -839,7 +840,30 @@ describe("shownDraft", () => {
     excluded: [{ by: "agent", run: "rm -rf x", reason: "unsafe" }],
     removedChecks: ["lint"],
     reviewPoints: [],
+    claudeMd: null,
   };
+  const APPROVAL = {
+    setup: [],
+    checks: [],
+    prTemplate: null,
+    protectedPaths: [],
+  };
+
+  test("shows no CLAUDE.md when the draft has none", () => {
+    expect(shownDraft(BASE, null).claudeMd).toBeNull();
+  });
+
+  test("shows the CLAUDE.md of the draft as included without an approval", () => {
+    expect(
+      shownDraft({ ...BASE, claudeMd: "# store\n" }, null).claudeMd,
+    ).toEqual({ text: "# store\n", included: true });
+  });
+
+  test("shows the CLAUDE.md of the draft as included with an approval", () => {
+    expect(
+      shownDraft({ ...BASE, claudeMd: "# store\n" }, APPROVAL).claudeMd,
+    ).toEqual({ text: "# store\n", included: true });
+  });
 
   test("shows the draft as it is without an approval", () => {
     expect(shownDraft(BASE, null).checks).toEqual([

@@ -33,6 +33,7 @@ const DRAFT = {
   excluded: [],
   removedChecks: [],
   reviewPoints: [],
+  claudeMd: null,
 };
 
 function valuesOf(config: ApprovalConfig) {

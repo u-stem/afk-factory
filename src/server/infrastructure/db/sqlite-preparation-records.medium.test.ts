@@ -39,6 +39,7 @@ const DRAFT: ConfigDraft = {
   ],
   removedChecks: ["lint"],
   reviewPoints: ["e2e needs a browser"],
+  claudeMd: null,
 };
 
 // 判断が要る点と、ファクトリーが外した決まりを持たない、古い案の JSON。
@@ -278,6 +279,24 @@ describe("createSqlitePreparationRecords", () => {
     corrupt("p1", { draft: OLD_DRAFT_JSON });
 
     expect(records().list()[0]?.draft?.reviewPoints).toEqual([]);
+  });
+
+  test("reads an old draft without CLAUDE.md as having none", () => {
+    records().add(attempt("p1"));
+    corrupt("p1", { draft: OLD_DRAFT_JSON });
+
+    expect(records().list()[0]?.draft?.claudeMd).toBeNull();
+  });
+
+  test("writes and reads the CLAUDE.md of a draft", () => {
+    records().add(attempt("p1"));
+
+    records().update("p1", "drafting", {
+      draft: { ...DRAFT, claudeMd: "# web\n" },
+      updatedAt: LATER,
+    });
+
+    expect(records().list()[0]?.draft?.claudeMd).toBe("# web\n");
   });
 
   test("reads a command the factory excluded in an old draft as one with shell symbols", () => {

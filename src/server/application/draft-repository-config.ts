@@ -189,7 +189,12 @@ async function settle(
     });
     return;
   }
-  const draft = finishDraft(read.draft, new Set(paths), input.previousDraft);
+  const draft = finishDraft(
+    read.draft,
+    new Set(paths),
+    input.previousDraft,
+    input.repository,
+  );
   if (isWithoutChecks(draft)) {
     fail(
       deps,

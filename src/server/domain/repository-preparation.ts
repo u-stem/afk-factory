@@ -353,10 +353,18 @@ type ShownCommand = {
 /** 人に見せる検証。 */
 type ShownCheck = ShownCommand & { readonly name: string };
 
+/** 人に見せる `CLAUDE.md` の案。`included` は、案の `CLAUDE.md` を足すか。 */
+type ShownClaudeMd = {
+  readonly text: string;
+  readonly included: boolean;
+};
+
 /** 承認の中身を重ねて、人に見せる案。 */
-export type ShownDraft = Omit<ConfigDraft, "setup" | "checks"> & {
+export type ShownDraft = Omit<ConfigDraft, "setup" | "checks" | "claudeMd"> & {
   readonly setup: readonly ShownCommand[];
   readonly checks: readonly ShownCheck[];
+  /** 組み立てた `CLAUDE.md`。案が持たなければ null。 */
+  readonly claudeMd: ShownClaudeMd | null;
 };
 
 /**
@@ -364,6 +372,7 @@ export type ShownDraft = Omit<ConfigDraft, "setup" | "checks"> & {
  *
  * 承認があれば、`setup`、`checks`、`prTemplate`、`protectedPaths` は承認の中身から作る。
  * 案に同じコマンド(`setup` は同じ `run`、`checks` は同じ `name` と `run`)があれば、案の理由と出どころを付ける。なければ直したものとする。
+ * 案に `CLAUDE.md` があれば、組み立てた文と、足すか(`included`)を付ける。
  *
  * @param draft エージェントの案。
  * @param approval 人が承認した中身。承認していなければ null で、案のまま見せる。
@@ -372,15 +381,20 @@ export function shownDraft(
   draft: ConfigDraft,
   approval: ApprovedConfig | null,
 ): ShownDraft {
+  // 承認は `CLAUDE.md` を足すかどうかを持たないので、案の `CLAUDE.md` は足すもの(`included`)として見せる。
+  const claudeMd =
+    draft.claudeMd === null ? null : { text: draft.claudeMd, included: true };
   if (approval === null) {
     return {
       ...draft,
       setup: draft.setup.map((command) => ({ ...command, edited: false })),
       checks: draft.checks.map((check) => ({ ...check, edited: false })),
+      claudeMd,
     };
   }
   return {
     ...draft,
+    claudeMd,
     setup: approval.setup.map((run) => {
       const same = draft.setup.find((command) => command.run === run);
       return same === undefined

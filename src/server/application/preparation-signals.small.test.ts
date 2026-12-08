@@ -22,6 +22,7 @@ const DRAFT: ConfigDraft = {
   excluded: [],
   removedChecks: [],
   reviewPoints: [],
+  claudeMd: null,
 };
 
 function row(

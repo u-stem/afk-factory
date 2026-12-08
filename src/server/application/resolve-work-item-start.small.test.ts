@@ -20,6 +20,7 @@ const DRAFT: ConfigDraft = {
   excluded: [],
   removedChecks: [],
   reviewPoints: [],
+  claudeMd: null,
 };
 
 function awaiting(draft: ConfigDraft | null): PreparationView | null {

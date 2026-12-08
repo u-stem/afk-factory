@@ -53,6 +53,8 @@ const draftSchema: z.ZodType<ConfigDraft> = z.object({
   removedChecks: z.array(z.string()),
   // 判断が要る点を持たない古い案は、点がないものとして読む。
   reviewPoints: z.array(z.string()).default([]),
+  // `CLAUDE.md` の案を持たない古い案は、足さないものとして読む。
+  claudeMd: z.string().nullable().default(null),
 });
 
 const stateSchema = z.enum(PREPARATION_STATES);

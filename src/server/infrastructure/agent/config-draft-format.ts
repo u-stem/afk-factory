@@ -4,6 +4,7 @@ import type {
   ConfigDraftFormat,
   DraftIssue,
 } from "@/server/application/ports/config-draft-format";
+import { CLAUDE_MD_LIMITS } from "@/server/domain/claude-md";
 import {
   CHECK_NAME_PATTERN,
   COMMAND_PATTERN,
@@ -62,6 +63,18 @@ const agentDraftSchema = z.strictObject({
     .array(z.strictObject({ run: command, reason }))
     .max(CONFIG_LIMITS.excluded),
   reviewPoints: z.array(reviewPoint).max(CONFIG_LIMITS.reviewPoints),
+  // `CLAUDE.md` の部品は、設定の案とは別に、ゆるく読む(`claudeMdSchema`)。ここでは鍵だけを受ける。
+  claudeMd: z.unknown().optional(),
+});
+
+// `CLAUDE.md` の部品の形。文の中身と長さは確かめない(ファクトリーの仕上げ `finishClaudeMd` が、通らない行を外す)。
+// 形に合わなければ null として読み、直させない。直させる1回を付け足しのために使わず、直させて設定の案まで壊れることを避けるため。
+const claudeMdSchema = z.object({
+  language: z.enum(["ja", "en"]),
+  overview: z.string(),
+  commands: z.array(z.object({ purpose: z.string(), run: z.string() })),
+  conventions: z.array(z.string()),
+  pointers: z.array(z.object({ path: z.string(), about: z.string() })),
 });
 
 // エージェントに渡す形。上の zod と同じ鍵と上限にする。
@@ -91,6 +104,52 @@ const commandEntryJson = {
   type: "object",
   properties: { run: commandJson, source: sourceJson, reason: reasonJson },
   required: ["run", "source", "reason"],
+  additionalProperties: false,
+};
+
+// `CLAUDE.md` の部品の形。上限は `CLAUDE_MD_LIMITS` と、`run` は設定のコマンドと同じ値にする。
+// 上限は、エージェントへの手がかりである。超えた行は、zod では断らず、ファクトリーの仕上げが外す。
+const claudeMdJson = {
+  type: ["object", "null"],
+  properties: {
+    language: { enum: ["ja", "en"] },
+    overview: { type: "string", maxLength: CLAUDE_MD_LIMITS.overviewLength },
+    commands: {
+      type: "array",
+      maxItems: CLAUDE_MD_LIMITS.commands,
+      items: {
+        type: "object",
+        properties: {
+          purpose: {
+            type: "string",
+            maxLength: CLAUDE_MD_LIMITS.purposeLength,
+          },
+          run: commandJson,
+        },
+        required: ["purpose", "run"],
+        additionalProperties: false,
+      },
+    },
+    conventions: {
+      type: "array",
+      maxItems: CLAUDE_MD_LIMITS.conventions,
+      items: { type: "string", maxLength: CLAUDE_MD_LIMITS.conventionLength },
+    },
+    pointers: {
+      type: "array",
+      maxItems: CLAUDE_MD_LIMITS.pointers,
+      items: {
+        type: "object",
+        properties: {
+          path: pathJson,
+          about: { type: "string", maxLength: CLAUDE_MD_LIMITS.aboutLength },
+        },
+        required: ["path", "about"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["language", "overview", "commands", "conventions", "pointers"],
   additionalProperties: false,
 };
 
@@ -158,6 +217,7 @@ export const CONFIG_DRAFT_FORMAT: ConfigDraftFormat = {
           pattern: NON_BLANK_PATTERN.source,
         },
       },
+      claudeMd: claudeMdJson,
     },
     required: [
       "setup",
@@ -166,13 +226,19 @@ export const CONFIG_DRAFT_FORMAT: ConfigDraftFormat = {
       "protectedPaths",
       "excluded",
       "reviewPoints",
+      "claudeMd",
     ],
     additionalProperties: false,
   }),
   parse(value) {
     const parsed = agentDraftSchema.safeParse(value);
     if (!parsed.success) return { ok: false, issues: issuesOf(parsed.error) };
-    const draft = parsed.data;
+    const { claudeMd: rawClaudeMd, ...config } = parsed.data;
+    const claudeMd = claudeMdSchema.safeParse(rawClaudeMd);
+    const draft = {
+      ...config,
+      claudeMd: claudeMd.success ? claudeMd.data : null,
+    };
     // 検証が空の案は、設定のファイルの形(`checks` は1つ以上)に合わないが、形の誤りではない。
     // 案作りが、ファクトリーの仕上げの後に、承認待ちにするか、検証なし(`no_checks`)にするかを決める(`isWithoutChecks`)。
     if (draft.checks.length === 0) return { ok: true, draft };
