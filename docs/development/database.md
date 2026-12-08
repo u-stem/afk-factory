@@ -175,32 +175,33 @@
 
 ### repository_preparations
 
-| 列               | 型      | 意味                                                                                       |
-| ---------------- | ------- | ------------------------------------------------------------------------------------------ |
-| `id`             | text    | 主キー。NOT NULL                                                                           |
-| `github_id`      | text    | リポジトリの準備の対象の、GitHub の ID。NULL なら、ID を持たない行。改名の書き戻しで埋める |
-| `full_name`      | text    | リポジトリの準備の対象の、`owner/name`。NOT NULL。改名の書き戻しで書き換える               |
-| `trigger`        | text    | 試みを始めたもの。NOT NULL。`auto`（ファクトリー）か `human`（人の「作り直す」）           |
-| `state`          | text    | 試みの状態。NOT NULL                                                                       |
-| `version`        | integer | 承認待ちに入るたびに上げる版の番号。NOT NULL                                               |
-| `draft`          | text    | 仕上げた案の JSON 文字列。NULL なら、まだ案がない                                          |
-| `base_sha`       | text    | 案作りが読んだコミット。NULL なら、順番待ち                                                |
-| `session_id`     | text    | 案作りのセッションの ID。NULL なら、知らされていない（始める前か、サーバーが止まった）     |
-| `cost_usd`       | real    | セッションの費用の合計（米ドル）。NULL なら、知らされていない                              |
-| `active_ms`      | integer | エージェントが動いていた時間（ミリ秒）。NOT NULL                                           |
-| `failure_kind`   | text    | 失敗の種類。NULL なら、失敗していない                                                      |
-| `failure_detail` | text    | 失敗の詳しい理由。捨てた試みでは、捨てた理由。NULL なら、ない                              |
-| `approval`       | text    | 人が承認した設定の JSON 文字列。NULL なら、承認していない                                  |
-| `verified_sha`   | text    | 案の確かめが読んだコミット。NULL なら、まだ確かめていない                                  |
-| `commit_sha`     | text    | PR にするために作ったコミット。NULL なら、まだ作っていない                                 |
-| `verification`   | text    | 案の確かめで流したコマンドと結果の JSON 文字列。NULL なら、まだ流していない                |
-| `notice`         | text    | 人に見せる知らせの JSON 文字列。NULL なら、知らせはない                                    |
-| `branch`         | text    | PR のブランチ。NULL なら、まだ作っていない                                                 |
-| `pr_number`      | integer | PR の番号。NULL なら、まだ作っていない                                                     |
-| `pr_url`         | text    | PR の URL。NULL なら、まだ作っていない                                                     |
-| `created_at`     | integer | 試みを作った時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                 |
-| `updated_at`     | integer | 最後に書き換えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                             |
-| `finished_at`    | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、終わっていない                    |
+| 列                   | 型      | 意味                                                                                       |
+| -------------------- | ------- | ------------------------------------------------------------------------------------------ |
+| `id`                 | text    | 主キー。NOT NULL                                                                           |
+| `github_id`          | text    | リポジトリの準備の対象の、GitHub の ID。NULL なら、ID を持たない行。改名の書き戻しで埋める |
+| `full_name`          | text    | リポジトリの準備の対象の、`owner/name`。NOT NULL。改名の書き戻しで書き換える               |
+| `trigger`            | text    | 試みを始めたもの。NOT NULL。`auto`（ファクトリー）か `human`（人の「作り直す」）           |
+| `state`              | text    | 試みの状態。NOT NULL                                                                       |
+| `version`            | integer | 承認待ちに入るたびに上げる版の番号。NOT NULL                                               |
+| `draft`              | text    | 仕上げた案の JSON 文字列。NULL なら、まだ案がない                                          |
+| `base_sha`           | text    | 案作りが読んだコミット。NULL なら、順番待ち                                                |
+| `session_id`         | text    | 案作りのセッションの ID。NULL なら、知らされていない（始める前か、サーバーが止まった）     |
+| `cost_usd`           | real    | セッションの費用の合計（米ドル）。NULL なら、知らされていない                              |
+| `active_ms`          | integer | エージェントが動いていた時間（ミリ秒）。NOT NULL                                           |
+| `failure_kind`       | text    | 失敗の種類。NULL なら、失敗していない                                                      |
+| `failure_detail`     | text    | 失敗の詳しい理由。捨てた試みでは、捨てた理由。NULL なら、ない                              |
+| `approval`           | text    | 人が承認した設定の JSON 文字列。NULL なら、承認していない                                  |
+| `approval_claude_md` | integer | 承認が、案の `CLAUDE.md` を足すとしたか。NOT NULL。既定は 0                                |
+| `verified_sha`       | text    | 案の確かめが読んだコミット。NULL なら、まだ確かめていない                                  |
+| `commit_sha`         | text    | PR にするために作ったコミット。NULL なら、まだ作っていない                                 |
+| `verification`       | text    | 案の確かめで流したコマンドと結果の JSON 文字列。NULL なら、まだ流していない                |
+| `notice`             | text    | 人に見せる知らせの JSON 文字列。NULL なら、知らせはない                                    |
+| `branch`             | text    | PR のブランチ。NULL なら、まだ作っていない                                                 |
+| `pr_number`          | integer | PR の番号。NULL なら、まだ作っていない                                                     |
+| `pr_url`             | text    | PR の URL。NULL なら、まだ作っていない                                                     |
+| `created_at`         | integer | 試みを作った時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                 |
+| `updated_at`         | integer | 最後に書き換えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                             |
+| `finished_at`        | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、終わっていない                    |
 
 - リポジトリの準備の、1回の試みに1行である
   - 流れは [preparation.md](../factory/preparation.md) にある
@@ -244,6 +245,16 @@
     - `ApprovedConfig`
     - `VerificationRecord`
     - `PreparationNotice`
+- `draft` の `claudeMd` は、組み立てた `CLAUDE.md` の文字列か、null である
+  - 部品は持たない
+    - 人が見た文と、足す文を、同じにするため
+  - 持たない古い行は、null として読む
+- `verification` の `claudeMd` は、`CLAUDE.md` をどうしたかの結果である
+  - 値は、`added`、`exists`（パスを持つ）、`ignored`、`dropped`、`none` である
+  - 意味は [preparation.md](../factory/preparation.md) の「案の確かめ」にある
+  - 持たない古い行は、`none` として読む
+- `approval_claude_md` は、`approval` の JSON に入れず、別の列に持つ
+  - 承認した設定は、`.afk-factory/config.json` の中身であり、`CLAUDE.md` は含まないため
 
 ### repository_candidate_cache
 
