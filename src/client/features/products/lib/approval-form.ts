@@ -23,12 +23,20 @@ type PathRow = { readonly id: string; readonly path: string };
  * 確かめのダイアログの入力。
  *
  * `prTemplate` は欄の文字で、空ならテンプレートを使わない(送るときは null)。
+ * `claudeMd` は、案の `CLAUDE.md` を足すスイッチ。案が `CLAUDE.md` を持たないときは、スイッチを出さず、いつも偽である。
  */
 export type ApprovalFormValues = {
   readonly setup: readonly CommandRow[];
   readonly checks: readonly CheckRow[];
   readonly prTemplate: string;
   readonly protectedPaths: readonly PathRow[];
+  readonly claudeMd: boolean;
+};
+
+/** 確かめのダイアログの入力の元になる、設定と `CLAUDE.md` を足すかの組。初めの値と、保存した下書きの形である。 */
+export type ApprovalDraft = {
+  readonly config: ApprovalConfig;
+  readonly claudeMd: boolean;
 };
 
 /** 行を足し消しできる並びの名前。 */
@@ -76,16 +84,17 @@ export function initialApproval(
 }
 
 /**
- * 設定を、ダイアログの入力にする。行には、新しい ID を付ける。
+ * 設定と `CLAUDE.md` を足すかを、ダイアログの入力にする。行には、新しい ID を付ける。
  *
- * @param config 設定。
+ * @param draft 設定と、`CLAUDE.md` を足すか。
  * @param nextId 行の ID を作る関数(`createRowIds`)。
  * @returns 入力。
  */
 export function toFormValues(
-  config: ApprovalConfig,
+  draft: ApprovalDraft,
   nextId: () => string,
 ): ApprovalFormValues {
+  const { config, claudeMd } = draft;
   return {
     setup: config.setup.map((run) => ({ id: nextId(), run })),
     checks: config.checks.map(({ name, run }) => ({ id: nextId(), name, run })),
@@ -94,6 +103,7 @@ export function toFormValues(
       id: nextId(),
       path,
     })),
+    claudeMd,
   };
 }
 
@@ -101,6 +111,7 @@ export function toFormValues(
  * ダイアログの入力を、送る設定にする。
  *
  * 値は整えずに、そのまま送る。決まりに合うかは、サーバーが確かめる(docs/ui/principles.md の「フォーム」)。
+ * `CLAUDE.md` を足すかは、設定ではないので含めない。
  *
  * @param values 入力。
  * @returns 設定。`prTemplate` の欄が空なら null。
@@ -144,13 +155,22 @@ export function approvalDraftKey(
   return `${approvalDraftPrefix(repositoryId)}${preparationId}:${version}`;
 }
 
-// 下書きの形。送る設定と同じ形で持つ。知らないキーを持つ下書きは、読めないものとして捨てる。
+// 下書きの形。送る設定に、`CLAUDE.md` を足すかを添えた形で持つ。知らないキーを持つ下書きは、読めないものとして捨てる。
 const draftSchema = z.strictObject({
   setup: z.array(z.string()),
   checks: z.array(z.strictObject({ name: z.string(), run: z.string() })),
   prTemplate: z.string().nullable(),
   protectedPaths: z.array(z.string()),
+  claudeMd: z.boolean(),
 });
+
+// 下書きに保存する形。入力を通した形(鍵の順、空のテンプレートを null)に揃える。
+function draftJson(values: ApprovalFormValues): string {
+  return JSON.stringify({
+    ...toApprovalConfig(values),
+    claudeMd: values.claudeMd,
+  });
+}
 
 /**
  * ダイアログの入力を、下書きとして保存する文字列にする。
@@ -161,26 +181,27 @@ const draftSchema = z.strictObject({
  */
 export function serializeApprovalDraft(
   values: ApprovalFormValues,
-  initial: ApprovalConfig,
+  initial: ApprovalDraft,
 ): string | null {
-  const serialized = JSON.stringify(toApprovalConfig(values));
-  // 初めの値も、入力を通した形(鍵の順、空のテンプレートを null)に揃えて比べる。
-  const start = JSON.stringify(
-    toApprovalConfig(toFormValues(initial, () => "")),
-  );
+  const serialized = draftJson(values);
+  // 初めの値も、入力を通した形に揃えて比べる。
+  const start = draftJson(toFormValues(initial, () => ""));
   return serialized === start ? null : serialized;
 }
 
 /**
- * 保存した下書きを、設定に戻す。
+ * 保存した下書きを、設定と `CLAUDE.md` を足すかに戻す。
  *
  * @param saved localStorage から読んだ値。保存がなければ null。
- * @returns 設定。読めない値なら undefined。
+ * @returns 設定と、`CLAUDE.md` を足すか。読めない値なら undefined。
  */
 export function parseApprovalDraft(
   saved: string | null,
-): ApprovalConfig | undefined {
-  return parseStored(saved, draftSchema);
+): ApprovalDraft | undefined {
+  const stored = parseStored(saved, draftSchema);
+  if (stored === undefined) return undefined;
+  const { claudeMd, ...config } = stored;
+  return { config, claudeMd };
 }
 
 /**

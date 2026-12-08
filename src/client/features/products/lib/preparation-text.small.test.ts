@@ -14,6 +14,7 @@ import {
   preparationActionLabel,
   preparationApproveLabel,
   preparationFailureMessage,
+  preparationLead,
   preparationNoticeText,
   removedChecksParts,
   truncatedPathsText,
@@ -25,6 +26,30 @@ import {
   plain,
   quotedLabel,
 } from "@/client/lib/text-parts";
+
+describe("preparationLead", () => {
+  test("names only the config file without a CLAUDE.md draft", () => {
+    expect(preparationLead(false)).toEqual([
+      plain("エージェントがリポジトリを読んで作った "),
+      code(".afk-factory/config.json"),
+      plain(
+        " の案です。理由と出どころはエージェントの説明で、ファクトリーは確かめていません。",
+      ),
+    ]);
+  });
+
+  test("names both files with a CLAUDE.md draft", () => {
+    expect(preparationLead(true)).toEqual([
+      plain("エージェントがリポジトリを読んで作った "),
+      code(".afk-factory/config.json"),
+      plain(" と "),
+      code("CLAUDE.md"),
+      plain(
+        " の案です。理由と出どころはエージェントの説明で、ファクトリーは確かめていません。",
+      ),
+    ]);
+  });
+});
 
 describe("commandNoteParts", () => {
   test("marks a command the person edited instead of giving a reason", () => {

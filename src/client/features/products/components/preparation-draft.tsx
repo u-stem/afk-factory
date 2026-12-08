@@ -7,28 +7,37 @@ import { TextParts } from "@/client/components/text-parts";
 import type { DraftSummary } from "@/client/features/products/api/products-api";
 import { RowDisclosureButton } from "@/client/features/products/components/row-status-line";
 import {
+  CLAUDE_MD_EXCLUDED_TEXT,
+  CLAUDE_MD_TITLE,
   commandNoteParts,
   excludedNoteParts,
   excludedSummaryText,
-  PREPARATION_LEAD,
+  preparationLead,
   removedChecksParts,
   REVIEW_POINTS_TITLE,
 } from "@/client/features/products/lib/preparation-text";
 import { code, type TextPart } from "@/client/lib/text-parts";
 
 // 小見出しと、その下の中身。小見出しは 12px の控えめな文字にし、読み上げでは中身のまとまりの名前にする。
+// `note` は、小見出しの横に添える短い文。読み上げでも、小見出しの後に続けて伝わる。
 function DraftSection({
   title,
+  note,
   children,
 }: {
   title: string;
+  note?: string | undefined;
   children: ReactNode;
 }) {
   const titleId = useId();
   return (
     <div role="group" aria-labelledby={titleId} className="mt-3">
-      <p id={titleId} className="text-[12px] font-medium text-muted-foreground">
+      <p
+        id={titleId}
+        className="flex flex-wrap gap-x-2 text-[12px] font-medium text-muted-foreground"
+      >
         {title}
+        {note !== undefined && <span className="font-normal">{note}</span>}
       </p>
       <div className="mt-1">{children}</div>
     </div>
@@ -123,15 +132,16 @@ export function ExcludedCommands({
  * 案がエージェントの確かめていない説明だと伝える頭の文より、エージェントの文を先に出さないため。
  * `setup` と `checks` は、黒丸の並びにし、コマンドを1行の塊で全文出し、その下に出どころと理由を出す。人が直したコマンドには、理由の代わりに「直したもの」と出す。
  * `prTemplate` と `protectedPaths` も出す。値がなければ「なし」と出す。消えた検証があれば、判断が要る点の次(なければ頭の文の次)に出す。
+ * `CLAUDE.md` の案があれば、`protectedPaths` の次に、小見出し「`CLAUDE.md` の案」と、組み立てた文を出す。承認で足さないと決めていれば、小見出しの横に「足さない」と出す。
  * 入れなかったコマンドは、開閉する行にし、最初は閉じる(`ExcludedCommands`)。
- * 判断が要る点、コマンド、理由、出どころ、パスは、エージェントの文なので、文として出す(リンクにも Markdown にもしない)。
+ * 判断が要る点、コマンド、理由、出どころ、パス、`CLAUDE.md` の案は、エージェントの文なので、文として出す(リンクにも Markdown にもしない)。
  */
 export function PreparationDraft({ draft }: { draft: DraftSummary }) {
   // 案の並びには同じ値が並びうるので、どの並びも位置を鍵にする。並びは読み直しでしか変わらない。
   return (
     <div>
       <p className="text-muted-foreground">
-        <TextParts parts={PREPARATION_LEAD} />
+        <TextParts parts={preparationLead(draft.claudeMd !== null)} />
       </p>
       {draft.reviewPoints.length > 0 && (
         <DraftSection title={REVIEW_POINTS_TITLE}>
@@ -203,6 +213,17 @@ export function PreparationDraft({ draft }: { draft: DraftSummary }) {
           </BulletList>
         )}
       </DraftSection>
+      {draft.claudeMd !== null && (
+        <DraftSection
+          title={CLAUDE_MD_TITLE}
+          note={draft.claudeMd.included ? undefined : CLAUDE_MD_EXCLUDED_TEXT}
+        >
+          {/* 折り返さず、箱の中で横に流す。高さにも上限を付け、超えた分は縦に流す(承認待ちの帯の出力と同じ)。 */}
+          <pre className="max-h-64 overflow-auto rounded-md border border-border bg-background p-3 font-mono text-[12px] leading-5 text-foreground">
+            <code>{draft.claudeMd.text}</code>
+          </pre>
+        </DraftSection>
+      )}
       {draft.excluded.length > 0 && (
         <ExcludedCommands excluded={draft.excluded} className="mt-3" />
       )}

@@ -21,6 +21,7 @@ const VALUES: ApprovalFormValues = {
   ],
   prTemplate: "t.md",
   protectedPaths: [{ id: "p1", path: "" }],
+  claudeMd: false,
 };
 
 function invalid(error: ApprovalFieldError) {

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { ApprovalConfig } from "@/client/features/products/api/products-api";
 import {
   appendRow,
+  type ApprovalDraft,
   approvalDraftKey,
   approvalDraftPrefix,
   createRowIds,
@@ -36,8 +37,12 @@ const DRAFT = {
   claudeMd: null,
 };
 
-function valuesOf(config: ApprovalConfig) {
-  return toFormValues(config, createRowIds());
+function draftOf(config: ApprovalConfig, claudeMd = false): ApprovalDraft {
+  return { config, claudeMd };
+}
+
+function valuesOf(config: ApprovalConfig, claudeMd = false) {
+  return toFormValues(draftOf(config, claudeMd), createRowIds());
 }
 
 describe("createRowIds", () => {
@@ -88,7 +93,12 @@ describe("toFormValues", () => {
       checks: [{ id: "row-2", name: "test", run: "bun test" }],
       prTemplate: "",
       protectedPaths: [{ id: "row-3", path: ".github/**" }],
+      claudeMd: false,
     });
+  });
+
+  test("keeps the CLAUDE.md switch", () => {
+    expect(valuesOf(CONFIG, true).claudeMd).toBe(true);
   });
 });
 
@@ -126,29 +136,52 @@ describe("approvalDraftKey", () => {
 
 describe("serializeApprovalDraft", () => {
   test("stores nothing for the starting values", () => {
-    expect(serializeApprovalDraft(valuesOf(CONFIG), CONFIG)).toBeNull();
+    expect(
+      serializeApprovalDraft(valuesOf(CONFIG), draftOf(CONFIG)),
+    ).toBeNull();
   });
 
   test("stores nothing after the input returns to the starting values", () => {
     const values = { ...valuesOf(CONFIG), prTemplate: "" };
 
-    expect(serializeApprovalDraft(values, CONFIG)).toBeNull();
+    expect(serializeApprovalDraft(values, draftOf(CONFIG))).toBeNull();
   });
 
   test("stores a changed input as a config", () => {
     const values = { ...valuesOf(CONFIG), prTemplate: "t.md" };
 
-    expect(parseApprovalDraft(serializeApprovalDraft(values, CONFIG))).toEqual({
-      ...CONFIG,
-      prTemplate: "t.md",
+    expect(
+      parseApprovalDraft(serializeApprovalDraft(values, draftOf(CONFIG))),
+    ).toEqual({
+      config: { ...CONFIG, prTemplate: "t.md" },
+      claudeMd: false,
     });
+  });
+
+  test("stores a changed CLAUDE.md switch", () => {
+    const values = valuesOf(CONFIG, false);
+
+    expect(
+      parseApprovalDraft(
+        serializeApprovalDraft(
+          { ...values, claudeMd: true },
+          draftOf(CONFIG, false),
+        ),
+      ),
+    ).toEqual({ config: CONFIG, claudeMd: true });
+  });
+
+  test("stores nothing after the switch returns to the starting value", () => {
+    expect(
+      serializeApprovalDraft(valuesOf(CONFIG, true), draftOf(CONFIG, true)),
+    ).toBeNull();
   });
 
   test("treats a reordered list as changed", () => {
     const config = { ...CONFIG, setup: ["a", "b"] };
     const values = valuesOf({ ...CONFIG, setup: ["b", "a"] });
 
-    expect(serializeApprovalDraft(values, config)).not.toBeNull();
+    expect(serializeApprovalDraft(values, draftOf(config))).not.toBeNull();
   });
 });
 
@@ -156,11 +189,16 @@ describe("parseApprovalDraft", () => {
   test.each([
     ["nothing stored", null],
     ["a value that is not JSON", "{"],
-    ["a value with an unknown key", JSON.stringify({ ...CONFIG, extra: 1 })],
+    ["a value without the CLAUDE.md switch", JSON.stringify(CONFIG)],
+    [
+      "a value with an unknown key",
+      JSON.stringify({ ...CONFIG, claudeMd: false, extra: 1 }),
+    ],
     [
       "a check with an unknown key",
       JSON.stringify({
         ...CONFIG,
+        claudeMd: false,
         checks: [{ name: "t", run: "r", extra: 1 }],
       }),
     ],

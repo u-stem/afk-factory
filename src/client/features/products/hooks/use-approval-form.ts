@@ -15,6 +15,7 @@ import {
 } from "@/client/features/products/lib/approval-errors";
 import {
   appendRow,
+  type ApprovalDraft,
   approvalDraftKey,
   approvalDraftPrefix,
   type ApprovalFormValues,
@@ -42,8 +43,8 @@ import { type FormErrors, NO_ERRORS } from "@/client/lib/form-errors";
 export type ApprovalSnapshot = {
   readonly shown: ShownPreparation;
   readonly initial: ApprovalConfig;
-  /** 案の `CLAUDE.md` を足すか。開いたときの、見せた案の値。 */
-  readonly claudeMd: boolean;
+  /** 案の `CLAUDE.md` を足すかの、初めの値。見せた案が `CLAUDE.md` を持たなければ null で、ダイアログはスイッチを出さない。 */
+  readonly claudeMd: boolean | null;
 };
 
 // 行を足したときに、フォーカスを移す欄。行の先頭の欄にする。
@@ -107,11 +108,16 @@ export function useApprovalForm({
   const [nextId] = useState(createRowIds);
   const { preparationId, version } = snapshot.shown;
   const key = approvalDraftKey(repositoryId, preparationId, version);
+  // 初めの値。`CLAUDE.md` の案がなければ、足さない(スイッチも出さない)。
+  const initial: ApprovalDraft = {
+    config: snapshot.initial,
+    claudeMd: snapshot.claudeMd ?? false,
+  };
   // 入力と、その入力を書く下書きのキー。開いたときに、新しい試みと版の入力に替える。
   const [form, setForm] = useState<{
     readonly key: string;
     readonly values: ApprovalFormValues;
-  }>(() => ({ key, values: toFormValues(snapshot.initial, nextId) }));
+  }>(() => ({ key, values: toFormValues(initial, nextId) }));
   const { values } = form;
   const [errors, setErrors] = useState<FormErrors<ApprovalField>>(NO_ERRORS);
   const saveState = useSaveState(open);
@@ -144,18 +150,15 @@ export function useApprovalForm({
     if (read.kind === "unavailable" && form.key === key && !wasDiscarding) {
       return;
     }
-    const config = read.kind === "draft" ? read.values : snapshot.initial;
-    setForm({ key, values: toFormValues(config, nextId) });
+    const draft = read.kind === "draft" ? read.values : initial;
+    setForm({ key, values: toFormValues(draft, nextId) });
     // 開閉が変わったときだけ動かす。
   }, [open]);
 
   useEffect(() => {
     // 破棄と、閉じる承認の結果の後は、下書きを消してある。残っている古い入力を書き戻さない。
     if (discarding.current) return;
-    writeStoredDraft(
-      form.key,
-      serializeApprovalDraft(values, snapshot.initial),
-    );
+    writeStoredDraft(form.key, serializeApprovalDraft(values, initial));
     // 入力が変わったときだけ書く。
   }, [form]);
 
@@ -168,7 +171,7 @@ export function useApprovalForm({
   // 入力とエラーを、初めの値から始め直す。破棄の印も下ろすので、これ以降の入力は下書きに書かれる。
   const resetInputs = () => {
     discarding.current = false;
-    setForm({ key, values: toFormValues(snapshot.initial, nextId) });
+    setForm({ key, values: toFormValues(initial, nextId) });
     setErrors(NO_ERRORS);
   };
 
@@ -196,7 +199,7 @@ export function useApprovalForm({
       const result = await approve(
         snapshot.shown,
         toApprovalConfig(submitted),
-        snapshot.claudeMd,
+        submitted.claudeMd,
       );
       if (
         result.ok ||
@@ -245,7 +248,7 @@ export function useApprovalForm({
     errors,
     failures: saveState.failures,
     session: saveState.session,
-    changed: serializeApprovalDraft(values, snapshot.initial) !== null,
+    changed: serializeApprovalDraft(values, initial) !== null,
     saving: saveState.saving,
     pending: saveState.pending,
     /** 欄の要素を、フォーカスを移す先として登録する ref を返す。並びの名前の欄は、その並びの「足す」にする。 */
@@ -265,6 +268,8 @@ export function useApprovalForm({
       })),
     setPrTemplate: (prTemplate: string) =>
       change((current) => ({ ...current, prTemplate })),
+    setClaudeMd: (claudeMd: boolean) =>
+      change((current) => ({ ...current, claudeMd })),
     setPath: (id: string, path: string) =>
       change((current) => ({
         ...current,
