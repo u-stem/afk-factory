@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { finishClaudeMd } from "@/server/domain/claude-md";
 import { CONFIG_DRAFT_FORMAT } from "@/server/infrastructure/agent/config-draft-format";
 import { PR_TEXT_FORMAT } from "@/server/infrastructure/agent/pr-text";
 
@@ -317,5 +318,17 @@ describe("isDraftSchema", () => {
 describe("configDraft", () => {
   test("answers a draft that the server can read", () => {
     expect(CONFIG_DRAFT_FORMAT.parse(configDraft()).ok).toBe(true);
+  });
+
+  test("answers CLAUDE.md parts that the factory keeps in the fixture repository", () => {
+    const read = CONFIG_DRAFT_FORMAT.parse(configDraft());
+    const text = read.ok
+      ? finishClaudeMd(
+          read.draft.claudeMd,
+          new Set(["README.md", "package.json"]),
+          "store-docs",
+        )
+      : null;
+    expect(text).not.toBeNull();
   });
 });
