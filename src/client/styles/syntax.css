@@ -1,0 +1,83 @@
+/* 色分け(highlight.js の class `.hljs-*`)を、アプリのトークンに割り当てる。 */
+/* 差分の部品(diff-view.css)と、Markdown の本文(markdown-body.tsx の `syntax-colors`)が、同じ割り当てを使う。 */
+/* 色は globals.css の `--syntax-*` で、テーマの値はトークンが替える。割り当てはテーマに依らないので、色が替わる間もちらつかない。 */
+/* 文字の色は globals.medium.test.ts が、本文の地(--background)と、コードの地(--muted)の上で確かめる。 */
+/* 4つのトークンに割り当てない class は、意図して本文の色のままにする。 */
+/* 本文の色のまま: params、variable、property、tag(角かっこ)、operator、punctuation、formula。 */
+/* 文字の色で見分けるほど、語の種類が大事ではなく、色を足すと散らかるため。 */
+@utility syntax-colors {
+  /* 鍵、名前、キーワード、見出し、セレクタ。 */
+  &
+    :is(
+      .hljs-attr,
+      .hljs-attribute,
+      .hljs-name,
+      .hljs-section,
+      .hljs-keyword,
+      .hljs-selector-tag,
+      .hljs-selector-attr,
+      .hljs-selector-pseudo,
+      .hljs-template-tag,
+      .hljs-variable.language_
+    ) {
+    color: var(--syntax-key);
+  }
+
+  /* 文字列、文字、正規表現、リンク、Markdown のコード。 */
+  &
+    :is(
+      .hljs-string,
+      .hljs-char,
+      .hljs-template-variable,
+      .hljs-regexp,
+      .hljs-link,
+      .hljs-code
+    ) {
+    color: var(--syntax-string);
+  }
+
+  /* 値(数、真偽、記号)と、型や関数、クラスの名前。 */
+  &
+    :is(
+      .hljs-literal,
+      .hljs-number,
+      .hljs-symbol,
+      .hljs-bullet,
+      .hljs-type,
+      .hljs-meta,
+      .hljs-built_in,
+      .hljs-title,
+      .hljs-selector-class,
+      .hljs-selector-id
+    ) {
+    color: var(--syntax-literal);
+  }
+
+  & :is(.hljs-comment, .hljs-doctag, .hljs-quote) {
+    color: var(--syntax-comment);
+    font-style: normal;
+  }
+
+  /* 文字列の中の式(`${...}`)は、文字列の色を引き継がず、本文の色に戻す。 */
+  & .hljs-subst {
+    color: var(--foreground);
+  }
+
+  & .hljs-emphasis {
+    font-style: italic;
+  }
+
+  & .hljs-strong {
+    font-weight: 600;
+  }
+
+  /* diff の追加と削除は、差分の部品の変わった語と同じ地の色にする。コードの地(--muted)に重ねても見分けられる濃さにするため。 */
+  /* 文字は本文の色のままで、先頭の +/- の字が追加と削除を伝える。 */
+  & .hljs-addition {
+    background-color: var(--diff-add-word);
+  }
+
+  & .hljs-deletion {
+    background-color: var(--diff-delete-word);
+  }
+}

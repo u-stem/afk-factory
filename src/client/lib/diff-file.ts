@@ -3,7 +3,7 @@ import { generateDiffFile } from "@git-diff-view/file";
 /** 差分の部品(`@git-diff-view`)が描く、1つのファイルの差分。 */
 export type DiffFile = ReturnType<typeof generateDiffFile>;
 
-// 色分けするファイル。包みに入れた言語は YAML だけである(tools/build/highlight-plugin.ts)。
+// 色分けするファイル。差分の部品の色分けが持つ言語は YAML だけである(tools/build/highlight-plugin.ts)。
 const YAML_PATH = /\.ya?ml$/i;
 
 // 変わった部分(ハンク)の前後に出す行の数。ライブラリの既定は 4 行である。
@@ -92,7 +92,7 @@ export function highlightsSyntax(
  * 前と後の中身から、1列(unified)の差分を組み立てる。
  *
  * 色分けするファイル(`highlightsSyntax`)は、ここで色分けまで済ませる(同期)。描いた後に色が替わって、ちらつかないようにするため。
- * ほかのファイルは色分けしない。YAML のほかの言語は包みに入っていないため。大きな YAML のファイルも、画面を止めないため色分けしない。
+ * ほかのファイルは色分けしない。差分の部品の色分けは YAML だけを持つため。大きな YAML のファイルも、画面を止めないため色分けしない。
  * 中身の文字は、ライブラリが HTML の特別な文字を逃がしてから描く。
  *
  * @param path ファイルのパス。拡張子で、色分けするかを決める。

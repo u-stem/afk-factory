@@ -104,7 +104,10 @@
   - 見直す時期: ライブラリが、ハンクの行を描き替えられるようになったとき
   - 確認方法: `bun ui-check --path /items/:ci-files-id/runs` で、差分の色、字体、行番号の縁を見る
   - 確認方法: `bun dev` で広げる操作を押し、英語のツールチップが出ず、読み上げの名前が日本語であること
-  - 確認方法: `bun test tools/build` が通ること（包みに YAML のほかの言語が入らない）
+  - 確認方法: `bun test tools/build` が通ること
+    - 差分の部品の色分けが、YAML のほかの言語を持たない
+    - Markdown の色分けが、lowlight の `common` のほかの言語を持たない
+      - 言語は `src/client/lib/syntax-highlight.ts` が決める
 - サーバーのポートの決まりは `docs/guide/running.md` の「起動」にある
 - drizzle-kit は `bun run db:generate` で動かす
   - `bunx drizzle-kit` は使わない

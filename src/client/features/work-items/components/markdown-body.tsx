@@ -11,11 +11,13 @@ import {
 } from "@/client/features/work-items/lib/markdown-links";
 import { isPlainClick } from "@/client/lib/click";
 import { rehypePhraseBreaks } from "@/client/lib/phrase-breaks";
+import { rehypeSyntaxHighlight } from "@/client/lib/syntax-highlight";
 import { cn } from "@/client/lib/utils";
 
 // 1つの改行も、そのまま改行として出す(GitHub のコメントと同じ)。
 const REMARK_PLUGINS = [remarkGfm, remarkBreaks];
-const REHYPE_PLUGINS = [rehypePhraseBreaks];
+// 囲みコードの色分けは、描く前に済ませる(描いた後に色が替わって、ちらつかないようにするため)。
+const REHYPE_PLUGINS = [rehypePhraseBreaks, rehypeSyntaxHighlight];
 
 // 開いただけで外のサーバーに読みに行くので、画像は出さない。
 const DISALLOWED = ["img"];
@@ -69,6 +71,8 @@ const CLASS_NAME = [
   // 文の中のコードは、薄い地の小さな札にする。`pre` の中のコードには、札を付けない。
   "prose-code:rounded-sm prose-code:bg-muted prose-code:px-1.5 prose-code:py-0.5 prose-code:font-normal",
   "[&_pre_code]:rounded-none [&_pre_code]:bg-transparent [&_pre_code]:p-0",
+  // 囲みコードの色分け。`hljs-*` の class を、トークンの色に割り当てる(syntax.css)。
+  "syntax-colors",
   // チェックリストの印(TaskMark)は、左へ浮かせて、余白(--task-gutter)へ食い込ませる。
   // 折り返した行も本文の左にそろう。ゆるいリスト(項目の間に空行)でも同じ。
   // 浮かせると、印のあとの空白が行頭で消え、1行目の本文の左もそろう。
@@ -148,6 +152,7 @@ const COMPONENTS: Components = {
  *
  * 生の HTML は解釈せず、文字として出す。リンクは `http:`、`https:`、同じオリジンだけを残す。
  * 文字は文節の切れ目でだけ改行する(`code` と `pre` を除く)。
+ * 言語を書いた囲みコードは、一覧にある言語だけ色分けする(`rehypeSyntaxHighlight`)。
  */
 export function MarkdownBody({ source }: { source: string }) {
   return (
