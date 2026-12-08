@@ -123,7 +123,7 @@ const COMMIT_MESSAGE = "chore: add .afk-factory/config.json";
 const COMMIT_MESSAGE_WITH_CLAUDE_MD =
   "chore: add .afk-factory/config.json and CLAUDE.md";
 
-// 落ちた確かめの記録の、`CLAUDE.md` の結果。足したものがないので、`none` にする。
+// `CLAUDE.md` の結果のうち、承認になかったもの(`none`)。落ちた確かめの記録と、足す案がないときの計画が使う。
 const NOTHING_ADDED: ClaudeMdOutcome = { kind: "none" };
 
 /** `CLAUDE.md` をどうするかの決め。`text` は作業のフォルダに書く中身で、書かないなら null。 */
@@ -410,7 +410,7 @@ async function planClaudeMd(
   const text = preparation.approvalClaudeMd
     ? (preparation.draft?.claudeMd ?? null)
     : null;
-  if (text === null) return { text: null, outcome: { kind: "none" } };
+  if (text === null) return { text: null, outcome: NOTHING_ADDED };
   const existing = existingInstructionPath(
     await deps.gitTurn(() =>
       deps.git.listPaths(preparation.fullName, verifiedSha),
