@@ -262,11 +262,19 @@ describe("CONFIG_DRAFT_FORMAT.parse", () => {
     });
   });
 
+  test("keeps a CLAUDE.md draft with a language other than ja and en", () => {
+    const french = { ...CLAUDE_MD, language: "fr" };
+    expect(CONFIG_DRAFT_FORMAT.parse({ ...VALID, claudeMd: french })).toEqual({
+      ok: true,
+      draft: { ...VALID, claudeMd: french },
+    });
+  });
+
   test.each([
     ["a string", "CLAUDE.md"],
     ["an array", []],
     ["a missing overview", { ...CLAUDE_MD, overview: undefined }],
-    ["an unknown language", { ...CLAUDE_MD, language: "fr" }],
+    ["a language that is not a string", { ...CLAUDE_MD, language: 1 }],
     ["commands that are not a list", { ...CLAUDE_MD, commands: "bun test" }],
     [
       "a command without a run",

@@ -110,6 +110,9 @@
 - エージェントは、文書そのものではなく、部品を返す
   - 欄は、`language`、`overview`、`commands`、`conventions`、`pointers` である
   - `language` は `ja` か `en` で、リポジトリの文書の言葉に合わせる
+    - エージェントに渡す形は、この2つに絞る
+    - 読むときは、ほかの文字列も受ける
+      - 付け足しの案を、言葉の誤りだけで捨てないため
   - 部品の形の SSOT は、`src/server/domain/claude-md.ts` の `ClaudeMdParts` である
   - 上限の値の SSOT は、同じファイルの `CLAUDE_MD_LIMITS` である
 - `claudeMd` は、設定の案とは別に、ゆるく読む
@@ -167,7 +170,7 @@
   - 見出しは、リポジトリの名前（owner を除く）、`overview`、節の順にする
     - `overview` が外れていれば、その段落は出さない
   - 節は、コマンド、規約、参照先の順にし、空の節は出さない
-  - `language` が `ja` でなければ、節の見出しは英語にする
+  - `language` が `ja` なら日本語、それ以外はすべて英語の見出しにする
   - `run` と `path` は、コードの字体で包む（`codeSpan`）
   - 末尾は、改行1つにする
 - 仕上げた案（`ConfigDraft`）の `claudeMd` は、組み立てた文か null である

@@ -68,9 +68,10 @@ const agentDraftSchema = z.strictObject({
 });
 
 // `CLAUDE.md` の部品の形。文の中身と長さは確かめない(ファクトリーの仕上げ `finishClaudeMd` が、通らない行を外す)。
+// `language` は、`ja` と `en` に限らず、文字列ならそのまま読む(`ja` 以外は英語の見出しになる)。エージェントに渡す形(JSON Schema)は、`ja` と `en` に絞る。
 // 形に合わなければ null として読み、直させない。直させる1回を付け足しのために使わず、直させて設定の案まで壊れることを避けるため。
 const claudeMdSchema = z.object({
-  language: z.enum(["ja", "en"]),
+  language: z.string(),
   overview: z.string(),
   commands: z.array(z.object({ purpose: z.string(), run: z.string() })),
   conventions: z.array(z.string()),

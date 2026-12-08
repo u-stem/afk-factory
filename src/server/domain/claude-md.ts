@@ -30,8 +30,8 @@ export const CLAUDE_MD_LIMITS = {
  * 文の中身は、ファクトリーの仕上げ(`finishClaudeMd`)が確かめる。
  */
 export type ClaudeMdParts = {
-  /** 見出しの言葉。`ja` 以外は英語の見出しにする。 */
-  readonly language: "ja" | "en";
+  /** 見出しの言葉。`ja` なら日本語、ほかの文字列はすべて英語の見出しにする。 */
+  readonly language: string;
   readonly overview: string;
   readonly commands: readonly {
     readonly purpose: string;
@@ -215,7 +215,7 @@ export function renderClaudeMd(
   parts: Omit<ClaudeMdParts, "overview"> & { readonly overview: string | null },
   repositoryName: string,
 ): string {
-  const headings = HEADINGS[parts.language];
+  const headings = parts.language === "ja" ? HEADINGS.ja : HEADINGS.en;
   const sections = [`# ${repositoryName}`];
   if (parts.overview !== null) sections.push(parts.overview);
   const section = (heading: string, items: readonly string[]) => {

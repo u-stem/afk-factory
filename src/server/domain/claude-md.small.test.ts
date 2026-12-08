@@ -560,6 +560,12 @@ describe("renderClaudeMd", () => {
     );
   });
 
+  test("renders the headings in English for a language other than ja", () => {
+    expect(renderClaudeMd({ ...PARTS, language: "fr" }, "store")).toContain(
+      "## Commands\n",
+    );
+  });
+
   test("renders every section in English", () => {
     expect(renderClaudeMd({ ...PARTS, language: "en" }, "store")).toBe(
       [
