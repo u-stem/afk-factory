@@ -334,7 +334,7 @@ function taskPrompt(context: RunContext): string {
     : implementPrompt(context.item, nextNonce);
 }
 
-// 流れを止めた例外を、利用の上限か CI の確かめの一時停止か、失敗として書く。
+// 流れを止めた例外を、利用の上限か CI のファイルの変更の一時停止か、失敗として書く。
 async function settle(
   deps: RunWorkItemDeps,
   run: Run,
@@ -353,7 +353,7 @@ async function settle(
     return;
   }
   if (error instanceof RunPaused) {
-    if (pauseForCi(deps, run, error)) return;
+    if (pauseForCiFiles(deps, run, error)) return;
     // 一時停止にできなければ、作業項目は進行中でない。利用の上限と同じく、始めの確かめと同じ失敗にする。
     await fail(
       deps,
@@ -397,11 +397,11 @@ function pauseForUsageLimit(
   });
 }
 
-// push の直前の確かめで止めた実行を、一時停止にする。worktree とセッションは残し、段階は PR のまま残す。
+// CI のファイルの変更で止めた実行を、一時停止にする。worktree とセッションは残し、段階は PR のまま残す。
 // 自動の再開には拾わせないので、解除の時刻(`resumeAt`)は持たない。
-// CI のファイルの変更で止めたときは、止めたコミットと時刻を書き、承認した記録を消す。前もって書き込まれた承認を効かせないため。
+// 止めたコミットと時刻を書き、承認した記録を消す。前もって書き込まれた承認を効かせないため。
 // 作業項目と実行は、1つのトランザクションで一時停止にする。一時停止にできなければ false を返す。
-function pauseForCi(
+function pauseForCiFiles(
   deps: RunWorkItemDeps,
   run: Run,
   pause: RunPaused,
@@ -410,22 +410,18 @@ function pauseForCi(
   return deps.workItems.setStatus(run.workItemId, "running", "paused", {
     at: now,
     actor: "factory",
-    reason: pause.reason,
+    reason: "ci_files_changed",
     runId: run.id,
     run: {
       result: "paused",
-      pauseReason: pause.reason,
+      pauseReason: "ci_files_changed",
       pausedAt: now,
       resumeAt: null,
       resumeRequestedAt: null,
-      ...(pause.heldSha === null
-        ? {}
-        : {
-            heldSha: pause.heldSha,
-            heldAt: now,
-            pushAllowedSha: null,
-            pushAllowedAt: null,
-          }),
+      heldSha: pause.heldSha,
+      heldAt: now,
+      pushAllowedSha: null,
+      pushAllowedAt: null,
     },
   });
 }

@@ -1,8 +1,3 @@
-import { isFreshAnswer } from "@/server/domain/github-cache";
-import {
-  isSameRepository,
-  type RepositoryOwner,
-} from "@/server/domain/repository-identity";
 import { AGENT_BRANCH_PREFIXES } from "@/server/domain/run";
 
 /**
@@ -14,8 +9,8 @@ import { AGENT_BRANCH_PREFIXES } from "@/server/domain/run";
  */
 export const UNREADABLE = "unreadable";
 
-/** 読めなかった設定のうち、リポジトリ全体の設定の種類。gh の問い合わせの種類にあたる。DB から読み戻した値の確かめにも使う。 */
-export const REPOSITORY_CI_SOURCES = [
+/** 読めなかった設定のうち、リポジトリ全体の設定の種類。gh の問い合わせの種類にあたる。 */
+const REPOSITORY_CI_SOURCES = [
   "actions_permissions",
   "secrets",
   "organization_secrets",
@@ -25,8 +20,8 @@ export const REPOSITORY_CI_SOURCES = [
   "branch_rulesets",
 ] as const;
 
-/** 読めなかった設定のうち、Environment ごとの設定の種類。DB から読み戻した値の確かめにも使う。 */
-export const ENVIRONMENT_CI_SOURCES = [
+/** 読めなかった設定のうち、Environment ごとの設定の種類。 */
+const ENVIRONMENT_CI_SOURCES = [
   "environment_branch_policies",
   "environment_secrets",
 ] as const;
@@ -40,9 +35,9 @@ export const WORKFLOW_FILES_SOURCE = "workflow_files";
 /**
  * 既定のブランチのワークフローを、既定のブランチの立場(secrets と権限を持つ)で動かすきっかけ。
  *
- * ファクトリーの PR と push が、これらを起こしうる。見つかったものは、この順に並べる。DB から読み戻した値の確かめにも使う。
+ * ファクトリーの PR と push が、これらを起こしうる。見つかったものは、この順に並べる。
  */
-export const BASE_CONTEXT_TRIGGERS = [
+const BASE_CONTEXT_TRIGGERS = [
   "pull_request_target",
   "workflow_run",
   "check_run",
@@ -193,7 +188,7 @@ const FNMATCH_META = /[*?[{\\]/;
  * 最初のメタ文字(`*`、`?`、`[`、`{`、`\`)の前までを、文字どおりの部分とする。
  * メタ文字がなければ、名前の形が、エージェントのブランチの名前の始まり(`AGENT_BRANCH_PREFIXES`)のどれかで始まるときだけ、当たりうる。
  * メタ文字があれば、文字どおりの部分と名前の始まりが、短い方の長さまで同じなら、当たりうる。文字どおりの部分が空(`*`)なら、いつも当たりうる。
- * GitHub では `*` は `/` に当たらないが、見ない。誤って当たりうるとしても、人が受け入れれば進めるため。
+ * GitHub では `*` は `/` に当たらないが、見ない。誤って当たりうるとしても、PR の本文の CI の節に、多めに書くだけで済むため。
  * 大文字と小文字は区別しない。GitHub が区別するかは書かれていないので、当たりうる側に倒す。
  *
  * @param pattern classic なブランチの保護のルールの、名前の形。
@@ -463,190 +458,4 @@ export function judgeCiExposure(settings: CiSettings): CiFinding[] {
       ? [unreadableWorkflow(WORKFLOW_DIR)]
       : settings.workflows.flatMap(workflowFileFindings)),
   ];
-}
-
-/**
- * 最後に CI の状態を調べた結果と、調べた時刻。
- *
- * `actionsEnabled` は、Actions が有効だったか。無効なら、CI のファイルの変更でも止めない(`holdsCiFiles`)。
- */
-export type CiExposureCheck = {
-  readonly findings: readonly CiFinding[];
-  readonly checkedAt: Date;
-  readonly actionsEnabled: boolean;
-};
-
-/** 人が選べる進め方。`accept` は止めずに進める、`hold_ci_files` はワークフローの変更だけ止める。DB から読み戻した値の確かめにも使う。 */
-export const CI_ACCEPTANCE_CHOICES = ["accept", "hold_ci_files"] as const;
-
-/** 人が選んだ進め方。 */
-export type CiAcceptanceChoice = (typeof CI_ACCEPTANCE_CHOICES)[number];
-
-/** 人が受け入れた記録。`accepted` は、受け入れたときに見せた、見つかったもの。`choice` は選んだ進め方。 */
-export type CiAcceptance = {
-  readonly accepted: readonly CiFinding[];
-  readonly decidedAt: Date;
-  readonly choice: CiAcceptanceChoice;
-};
-
-// CI の状態。`unchecked` はまだ調べていないこと、`safe` は見つかったものがないこと、
-// `accepted` は見つかったものが最新の受け入れにすべて含まれ、その選び方が「止めずに進める」であること、
-// `held` は同じく含まれ、選び方が「ワークフローの変更だけ止める」であること、`needs_decision` は含まれないものがあることを表す。
-type CiExposureState =
-  "unchecked" | "safe" | "accepted" | "held" | "needs_decision";
-
-// 見つかったものを比べる鍵。種類と名前で比べる。値は持たないので、値が変わったことは分からない。
-// 読めなかったワークフローのファイルは、パスも含める。受け入れの後に、別のファイルが読めなくなったら、新しい判断を求めるため。
-// ほかの鍵は変えない(記録した受け入れの鍵を変えないため)。
-function findingKey(finding: CiFinding): string {
-  switch (finding.kind) {
-    case "repository_secret":
-    case "organization_secret":
-      return JSON.stringify([finding.kind, finding.name]);
-    case "environment_secret":
-      return JSON.stringify([finding.kind, finding.environment, finding.name]);
-    case "base_context_workflow":
-      return JSON.stringify([finding.kind, finding.path, finding.trigger]);
-    case "unreadable":
-      return finding.source === WORKFLOW_FILES_SOURCE
-        ? JSON.stringify([
-            finding.kind,
-            finding.source,
-            finding.environment,
-            finding.path,
-          ])
-        : JSON.stringify([finding.kind, finding.source, finding.environment]);
-    case "token_write":
-    case "can_approve_reviews":
-      return finding.kind;
-  }
-}
-
-/**
- * 見つかったものの集まりを見分ける鍵を作る。
- *
- * 並びと重なりには依らない。同じ集まりなら、同じ鍵になる。
- * 受け入れの画面が、見せた集まりと今の集まりが同じかを確かめるために使う(調べた時刻は、確かめ直すたびに変わるため使えない)。
- *
- * @param findings 見つかったもの。
- * @returns 集まりの鍵。見つかったものがなければ `"[]"`。
- */
-export function ciFindingsKey(findings: readonly CiFinding[]): string {
-  return JSON.stringify([...new Set(findings.map(findingKey))].sort());
-}
-
-/**
- * 最後に調べた結果と、最新の受け入れから、CI の状態を決める。
- *
- * 減っただけなら、選び直しを求めない。受け入れの後に、受け入れていないものが増えたら、判断を求める。
- *
- * @param check 最後に調べた結果。まだ調べていなければ null。
- * @param acceptance そのリポジトリの最新の受け入れ。なければ null。
- * @returns 5つの状態のどれか。
- */
-export function ciExposureState(
-  check: CiExposureCheck | null,
-  acceptance: CiAcceptance | null,
-): CiExposureState {
-  if (check === null) return "unchecked";
-  if (check.findings.length === 0) return "safe";
-  if (acceptance === null) return "needs_decision";
-  const accepted = new Set(acceptance.accepted.map(findingKey));
-  return check.findings.every((finding) => accepted.has(findingKey(finding)))
-    ? acceptance.choice === "hold_ci_files"
-      ? "held"
-      : "accepted"
-    : "needs_decision";
-}
-
-/**
- * 着手の前の確かめで、記録した結果を使い、GitHub に問い合わせずに済ませてよいかを返す。
- *
- * 使い回すのは、安全か受け入れ済みか止めて進めていると分かった、`GITHUB_CACHE_MAX_AGE_MS` より新しい結果だけ。
- * 判断の要る結果は、確かめ直すとき(着手できない印の間隔)に、必ず問い合わせるため。
- *
- * @param check 最後に調べた結果。まだ調べていなければ null。
- * @param acceptance そのリポジトリの最新の受け入れ。なければ null。
- * @param now 今の時刻。
- */
-export function reusableCiExposure(
-  check: CiExposureCheck | null,
-  acceptance: CiAcceptance | null,
-  now: Date,
-): boolean {
-  if (check === null) return false;
-  const state = ciExposureState(check, acceptance);
-  return (
-    (state === "safe" || state === "accepted" || state === "held") &&
-    isFreshAnswer(check.checkedAt, now)
-  );
-}
-
-/**
- * push する差分が CI のファイルに触れたときに、止めるかを答える。
- *
- * 止めないのは、Actions が無効だったときと、人が「止めずに進める」を選び、今の見つかったものがその受け入れに含まれるとき(`accepted`)だけである。
- * 安全なリポジトリでも止める。安全の判定は `GITHUB_TOKEN` の既定の権限しか見ず、ワークフローの `permissions:` で権限を得られるため。
- * まだ調べていなければ、止める。
- *
- * @param check 最後に調べた結果。まだ調べていなければ null。
- * @param acceptance そのリポジトリの最新の受け入れ。なければ null。
- */
-export function holdsCiFiles(
-  check: CiExposureCheck | null,
-  acceptance: CiAcceptance | null,
-): boolean {
-  if (check !== null && !check.actionsEnabled) return false;
-  return ciExposureState(check, acceptance) !== "accepted";
-}
-
-/**
- * 画面に出す CI の状態。
- *
- * `findings` は、最後に調べたときの見つかったもの。`findingsKey` は、その集まりの鍵(`ciFindingsKey`)で、調べていなければ空の集まりの鍵。
- * `acceptedAt` は、最新の受け入れの時刻で、なければ null。
- */
-export type CiExposureView = {
-  readonly state: CiExposureState;
-  readonly findings: readonly CiFinding[];
-  readonly findingsKey: string;
-  readonly checkedAt: Date | null;
-  readonly acceptedAt: Date | null;
-};
-
-/**
- * 最後に調べた結果と最新の受け入れから、画面に出す CI の状態を作る。
- *
- * @param check 最後に調べた結果。まだ調べていなければ null。
- * @param acceptance そのリポジトリの最新の受け入れ。なければ null。
- * @returns 状態、見つかったものとその鍵、調べた時刻、受け入れた時刻。
- */
-export function ciExposureView(
-  check: CiExposureCheck | null,
-  acceptance: CiAcceptance | null,
-): CiExposureView {
-  const findings = check?.findings ?? [];
-  return {
-    state: ciExposureState(check, acceptance),
-    findings,
-    findingsKey: ciFindingsKey(findings),
-    checkedAt: check?.checkedAt ?? null,
-    acceptedAt: acceptance?.decidedAt ?? null,
-  };
-}
-
-/**
- * 1つのプロダクトの受け入れから、そのリポジトリの最新の受け入れを選ぶ。
- *
- * @param repository リポジトリの ID と正式な名前。
- * @param acceptances 同じプロダクトの受け入れ。古い順(受け入れた時刻、同じなら ID の順)に並べて渡す。
- * @returns 最も新しい、そのリポジトリの受け入れ。なければ undefined。
- */
-export function latestAcceptance<T extends RepositoryOwner>(
-  repository: RepositoryOwner,
-  acceptances: readonly T[],
-): T | undefined {
-  return acceptances.findLast((acceptance) =>
-    isSameRepository(repository, acceptance),
-  );
 }

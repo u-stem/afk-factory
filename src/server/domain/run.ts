@@ -36,7 +36,6 @@ export const PAUSE_REASONS = [
   "user",
   "factory_stopped",
   "usage_limit",
-  "ci_exposure",
   "ci_files_changed",
 ] as const;
 
@@ -126,8 +125,7 @@ export function isCanceledMidRun(
  * 実行を一時停止した理由。
  *
  * `user` は利用者の「一時停止」、`factory_stopped` はファクトリーが止まったこと、`usage_limit` は Claude の利用の上限。
- * `ci_exposure` は、push の直前の確かめで CI の判断が要るか確かめられなかったこと。
- * `ci_files_changed` は、push する差分が CI のファイルに触れたこと。
+ * `ci_files_changed` は、push する差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)であること。
  */
 export type PauseReason = (typeof PAUSE_REASONS)[number];
 
@@ -179,23 +177,8 @@ export function isCloseReason(value: string): value is CloseReason {
   return CLOSE_REASONS.some((reason) => reason === value);
 }
 
-/** CI の確かめで止めた一時停止の理由。利用者には「再開」を出さず、ファクトリーが再開を試す。 */
-export type CiPauseReason = Extract<
-  PauseReason,
-  "ci_exposure" | "ci_files_changed"
->;
-
-/**
- * 一時停止の理由が、CI の確かめで止めたものかを答える。
- *
- * @param reason 一時停止の理由。一時停止していなければ null。
- */
-export function isCiPause(reason: PauseReason | null): reason is CiPauseReason {
-  return reason === "ci_exposure" || reason === "ci_files_changed";
-}
-
 // ブランチ名の区切り。バグだけは、種別の名前と区切りが違う。
-// 初期設定は改善と同じ区切りにする。新しい区切りを足すと、CI の確かめの、エージェントのブランチの判定が変わるため。
+// 初期設定は改善と同じ区切りにする。新しい区切りを足すと、初期設定の PR の CI の節の、エージェントのブランチの判定が変わるため。
 const BRANCH_PREFIXES = {
   feature: "feature",
   bug: "fix",
@@ -212,7 +195,7 @@ function agentBranchPrefix(prefix: string): string {
  * エージェントのブランチの名前が始まる文字列の一覧(`feature/afk-` など)。
  *
  * `branchName` が作る名前は、どれも、このどれかで始まる。
- * CI の確かめで、ブランチの保護の名前の形が、エージェントのブランチに当たりうるかを見るために使う。
+ * CI の設定を読むときに、ブランチの保護の名前の形が、エージェントのブランチに当たりうるかを見るために使う。
  */
 export const AGENT_BRANCH_PREFIXES: readonly string[] = [
   ...new Set(Object.values(BRANCH_PREFIXES).map(agentBranchPrefix)),

@@ -66,7 +66,7 @@ export interface ProductRepository {
    */
   restore(id: string): "restored" | "not_found" | "name_taken";
 
-  /** 削除の時刻(UTC のミリ秒)が `thresholdMs` 以前のプロダクトを、1つのトランザクションで完全に消す。属する作業項目(消したものも含む)を未定にし、リポジトリと CI の受け入れと一緒に消す。消したプロダクトの数を返す。 */
+  /** 削除の時刻(UTC のミリ秒)が `thresholdMs` 以前のプロダクトを、1つのトランザクションで完全に消す。属する作業項目(消したものも含む)を未定にし、リポジトリと一緒に消す。消したプロダクトの数を返す。 */
   purgeDeletedBefore(thresholdMs: number): number;
 
   /**

@@ -3,7 +3,9 @@ import { describe, expect, test } from "bun:test";
 import {
   CONFIG_LIMITS,
   configViolations,
+  holdsWorkflowChanges,
   isNoOpCheck,
+  WORKFLOW_CHANGES,
 } from "@/server/domain/config-rules";
 
 describe("isNoOpCheck", () => {
@@ -50,6 +52,7 @@ describe("configViolations", () => {
     checks: [{ name: "test", run: "bun test" }],
     prTemplate: ".github/pull_request_template.md",
     protectedPaths: ["db/**"],
+    workflowChanges: "hold" as const,
   };
 
   test("accepts a config that keeps every rule", () => {
@@ -154,6 +157,12 @@ describe("configViolations", () => {
     ]);
   });
 
+  test("reports a config that allows the workflow changes", () => {
+    expect(configViolations({ ...OK, workflowChanges: "allow" })).toEqual([
+      { field: "workflowChanges", rule: "must_be_hold" },
+    ]);
+  });
+
   test("reports a template path that is too long", () => {
     expect(
       configViolations({
@@ -176,5 +185,25 @@ describe("configViolations", () => {
           configViolations({ ...OK, checks: [{ name: "t", run }] })[0]?.rule,
       ),
     ).toEqual(["shell_symbols", "shell_symbols", "shell_symbols"]);
+  });
+});
+
+describe("WORKFLOW_CHANGES", () => {
+  test("lists the values the config can take", () => {
+    expect(WORKFLOW_CHANGES).toEqual(["hold", "allow"]);
+  });
+});
+
+describe("holdsWorkflowChanges", () => {
+  test("holds when the config says hold", () => {
+    expect(holdsWorkflowChanges({ workflowChanges: "hold" })).toBe(true);
+  });
+
+  test("lets the changes go when the config says allow", () => {
+    expect(holdsWorkflowChanges({ workflowChanges: "allow" })).toBe(false);
+  });
+
+  test("holds when there is no config, as in a setup item", () => {
+    expect(holdsWorkflowChanges(null)).toBe(true);
   });
 });

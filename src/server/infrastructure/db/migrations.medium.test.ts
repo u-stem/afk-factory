@@ -707,3 +707,249 @@ describe("0037_repair_setup_draft_runs", () => {
     ).toBe(true);
   });
 });
+
+describe("0039_repair_ci_exposure_runs", () => {
+  const REPAIR_MIGRATION = "0039_repair_ci_exposure_runs.sql";
+  const repairedRows = z.array(
+    z.object({
+      id: z.string(),
+      phase: z.string(),
+      result: z.string(),
+      failure_kind: z.string().nullable(),
+      failure_detail: z.string().nullable(),
+      pause_reason: z.string().nullable(),
+      paused_at: z.number().nullable(),
+      resume_at: z.number().nullable(),
+      resume_requested_at: z.number().nullable(),
+      finished_at: z.number().nullable(),
+    }),
+  );
+
+  function insertItem(id: string, status: string) {
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES (?, 't', 'feature', '', 0, ?, 0, 0, (SELECT COUNT(*) + 1 FROM work_items))`,
+      [id, status],
+    );
+  }
+
+  // push の直前の確かめが残しうる実行。列は、その確かめが書いた値にする。
+  function insertRun(
+    id: string,
+    fields: {
+      result: string;
+      pauseReason?: string;
+      pausedAt?: number;
+      resumeRequestedAt?: number;
+    },
+  ) {
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, pause_reason, paused_at, resume_at, resume_requested_at, started_at, finished_at, active_ms, cost_usd)
+       VALUES (?, ?, 1, 'acme/web', 'feature/afk-1', 'publishing', 0, ?, ?, ?, NULL, ?, 5, NULL, 0, 0)`,
+      [
+        id,
+        id,
+        fields.result,
+        fields.pauseReason ?? null,
+        fields.pausedAt ?? null,
+        fields.resumeRequestedAt ?? null,
+      ],
+    );
+  }
+
+  function runOf(id: string) {
+    return repairedRows
+      .parse(
+        db
+          .query(
+            "SELECT id, phase, result, failure_kind, failure_detail, pause_reason, paused_at, resume_at, resume_requested_at, finished_at FROM runs",
+          )
+          .all(),
+      )
+      .find((row) => row.id === id);
+  }
+
+  function statusOf(id: string) {
+    return statusRows
+      .parse(db.query("SELECT id, status FROM work_items").all())
+      .find((row) => row.id === id)?.status;
+  }
+
+  beforeEach(() => {
+    migrateBefore(REPAIR_MIGRATION);
+    insertItem("blocked", "paused");
+    insertRun("blocked", {
+      result: "paused",
+      pauseReason: "ci_exposure",
+      pausedAt: 50,
+      resumeRequestedAt: 60,
+    });
+    insertItem("held", "paused");
+    insertRun("held", {
+      result: "paused",
+      pauseReason: "ci_files_changed",
+      pausedAt: 70,
+    });
+    insertItem("usage", "paused");
+    insertRun("usage", {
+      result: "paused",
+      pauseReason: "usage_limit",
+      pausedAt: 80,
+    });
+    insertItem("canceled", "canceled");
+    insertRun("canceled", {
+      result: "canceled",
+      pauseReason: "ci_exposure",
+      pausedAt: 90,
+    });
+    runMigration(REPAIR_MIGRATION);
+  });
+
+  test("turns a run that the check stopped into a failed run", () => {
+    expect(runOf("blocked")).toEqual({
+      id: "blocked",
+      phase: "publishing",
+      result: "failed",
+      failure_kind: "publish_failed",
+      failure_detail:
+        "the run was stopped by the CI exposure check before the push, which no longer exists",
+      pause_reason: null,
+      paused_at: null,
+      resume_at: null,
+      resume_requested_at: null,
+      finished_at: 50,
+    });
+  });
+
+  test("puts the item of the run into the failed state", () => {
+    expect(statusOf("blocked")).toBe("failed");
+  });
+
+  test("records the change in the history", () => {
+    expect(
+      historyRows
+        .parse(
+          db
+            .query(
+              "SELECT * FROM work_item_status_changes WHERE work_item_id = 'blocked'",
+            )
+            .all(),
+        )
+        .map((row) => [
+          row.from_status,
+          row.to_status,
+          row.changed_at,
+          row.run_id,
+          row.reason,
+          row.actor,
+        ]),
+    ).toEqual([
+      ["paused", "failed", 50, "blocked", "publish_failed", "factory"],
+    ]);
+  });
+
+  test("leaves a run held for its CI files", () => {
+    expect(runOf("held")).toMatchObject({
+      result: "paused",
+      pause_reason: "ci_files_changed",
+      paused_at: 70,
+    });
+  });
+
+  test("leaves the item of a run held for its CI files", () => {
+    expect(statusOf("held")).toBe("paused");
+  });
+
+  test("leaves a run paused by the usage limit", () => {
+    expect(runOf("usage")).toMatchObject({
+      result: "paused",
+      pause_reason: "usage_limit",
+    });
+  });
+
+  test("clears the removed reason from a canceled run and keeps it canceled", () => {
+    expect(runOf("canceled")).toMatchObject({
+      result: "canceled",
+      pause_reason: null,
+    });
+  });
+
+  test("keeps the item of a canceled run canceled", () => {
+    expect(statusOf("canceled")).toBe("canceled");
+  });
+
+  test("leaves only values that the application reads", () => {
+    const rows = repairedRows.parse(
+      db
+        .query(
+          "SELECT id, phase, result, failure_kind, failure_detail, pause_reason, paused_at, resume_at, resume_requested_at, finished_at FROM runs",
+        )
+        .all(),
+    );
+
+    expect(
+      rows.every(
+        (row) =>
+          isRunPhase(row.phase) &&
+          isRunResult(row.result) &&
+          (row.failure_kind === null || isFailureKind(row.failure_kind)) &&
+          (row.pause_reason === null || isPauseReason(row.pause_reason)),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("0040_drop_ci_exposure", () => {
+  const sqliteNames = z.array(z.object({ name: z.string() }));
+
+  test("drops the table of the acceptances", () => {
+    for (const file of migrationFiles()) runMigration(file);
+
+    expect(
+      sqliteNames.parse(
+        db
+          .query(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'repository_ci_acceptances'",
+          )
+          .all(),
+      ),
+    ).toEqual([]);
+  });
+
+  test("drops the columns that recorded the CI checks", () => {
+    for (const file of migrationFiles()) runMigration(file);
+
+    expect(
+      sqliteNames
+        .parse(db.query("PRAGMA table_info(repositories)").all())
+        .map((column) => column.name),
+    ).toEqual([
+      "id",
+      "product_id",
+      "full_name",
+      "created_at",
+      "github_id",
+      "check_result",
+      "checked_at",
+    ]);
+  });
+
+  test("keeps the repositories that had a recorded check", () => {
+    migrateBefore("0040_drop_ci_exposure.sql");
+    db.run(
+      "INSERT INTO products (id, name, created_at, updated_at) VALUES ('p', 'p', 0, 0)",
+    );
+    db.run(
+      `INSERT INTO repositories (id, product_id, full_name, created_at, ci_exposure, ci_checked_at, ci_actions_enabled)
+       VALUES ('r', 'p', 'acme/web', 0, '[]', 5, 1)`,
+    );
+
+    runMigration("0040_drop_ci_exposure.sql");
+
+    expect(
+      sqliteNames.parse(
+        db.query("SELECT full_name AS name FROM repositories").all(),
+      ),
+    ).toEqual([{ name: "acme/web" }]);
+  });
+});

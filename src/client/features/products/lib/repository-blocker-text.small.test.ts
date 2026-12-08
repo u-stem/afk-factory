@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   CONFIG_FIX_GUIDANCE,
   configFileUrl,
+  recheckFailureMessage,
   repositoryBlockerGuidance,
   repositoryBlockerTitle,
   repositoryCheckedAtText,
@@ -106,7 +107,7 @@ describe("repositoryRecheckLabel", () => {
 describe("repositoryCheckedAtText", () => {
   const NOW = new Date("2026-12-08T10:00:00.000Z");
 
-  test("writes the time of the check in the same way as an acceptance", () => {
+  test("writes the date and the time of the check", () => {
     expect(repositoryCheckedAtText("2026-12-05T00:05:00.000Z", NOW)).toMatch(
       /^12月\d{1,2}日 \d{1,2}:\d{2} に確かめました$/,
     );
@@ -125,4 +126,29 @@ describe("configFileUrl", () => {
       "https://github.com/acme/web/blob/HEAD/.afk-factory/config.json",
     );
   });
+});
+
+describe("recheckFailureMessage", () => {
+  test.each([
+    [
+      "rate limit",
+      { ok: false, reason: "gh", code: "gh_rate_limited" },
+      "GitHub への問い合わせの回数が上限に達しました。",
+    ],
+    [
+      "no gh login",
+      { ok: false, reason: "gh", code: "gh_unauthenticated" },
+      "gh でログインできていません。gh auth login でログインしてから、もう一度お試しください。",
+    ],
+    [
+      "network",
+      { ok: false, reason: "network" },
+      "サーバーに接続できませんでした。もう一度お試しください。",
+    ],
+  ] as const)(
+    "describes why it could not check (%s)",
+    (_case, failure, expected) => {
+      expect(recheckFailureMessage(failure)).toBe(expected);
+    },
+  );
 });

@@ -5,7 +5,7 @@ import { isFocusLost } from "@/client/lib/main-content";
  *
  * @param fullName 行のリポジトリの `owner/name`。
  */
-export function focusRowLink(fullName: string): void {
+function focusRowLink(fullName: string): void {
   document
     .querySelector<HTMLElement>(
       `[data-repository-link="${CSS.escape(fullName)}"]`,

@@ -1,17 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import type { BeforePushOutcome } from "@/server/application/check-before-push";
-import type {
-  CheckCiExposure,
-  CiCheckOutcome,
-} from "@/server/application/check-ci-exposure";
 import {
   type CheckRepository,
   createCheckRepository,
   type RepositoryCheckOutcome,
 } from "@/server/application/check-repository";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
-import type { CiRepositoryRecord } from "@/server/application/ports/ci-exposure-records";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type {
   FoundRepository,
@@ -35,15 +29,11 @@ import {
   type ConfigRound,
   createRepositoryConfigs,
 } from "@/server/application/repository-configs";
-import {
-  type AccessBlock,
-  createStartBlocks,
-} from "@/server/application/start-blocks";
+import { createStartBlocks } from "@/server/application/start-blocks";
 import {
   createStartNextWorkItem,
   type StartNextWorkItem,
 } from "@/server/application/start-next-work-item";
-import type { CiAcceptance } from "@/server/domain/ci-exposure";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
@@ -63,6 +53,7 @@ const CONFIG: RepoConfig = {
   checks: [{ name: "test", run: "bun test" }],
   prTemplate: null,
   protectedPaths: [],
+  workflowChanges: "hold",
 };
 
 // 上限まで並べ、超えた分を件数で持つ、形の誤り。
@@ -244,29 +235,6 @@ type Options = {
   checkRepository?: CheckRepository;
   /** 再開の前に、実行の名前を GitHub で引いた答え。なければ、確かめと同じ ID(R_1)のリポジトリと答える。 */
   runNameAnswer?: GithubAnswer<FoundRepository>;
-  /** リポジトリの名前ごとの、CI の確かめの答え。ないリポジトリは、問題がないと答える。 */
-  ci?: Readonly<Record<string, CiCheckOutcome>>;
-  /**
-   * CI の確かめが答えた直後に、受け入れられるリポジトリの行の ID。
-   *
-   * 答えを受け取った続きより1つ後の小さな仕事(microtask)で、そのリポジトリの CI の印を外す。
-   * 答えを受け取ってから印を付けるまでに、別の await を挟まないかを見るため。
-   */
-  ciAcceptedAfterAnswer?: string;
-  /**
-   * 別のリポジトリ(`checking`)の CI を確かめている間に、人が受け入れるリポジトリ。
-   *
-   * そのとき、`fullName` の CI の答えを問題なしに変え、行の ID が `repositoryId` の CI の印を外す。
-   */
-  ciAcceptedWhileChecking?: {
-    readonly checking: string;
-    readonly fullName: string;
-    readonly repositoryId: string;
-  };
-  /** CI の記録。鍵は `<プロダクトの ID> <リポジトリの名前>`。省くと、どのリポジトリも記録がない。 */
-  ciRecords?: Readonly<Record<string, CiRepositoryRecord>>;
-  /** push の直前の確かめの答え。既定は、CI のファイルの変更を止めずに push してよい。止めるときは、本物と同じく CI の印を付ける。 */
-  beforePush?: BeforePushOutcome;
   /** 全リポジトリの設定のファイルの確かめの偽物を差し替える。省くと、何もしない偽物。 */
   checkConfigs?: (round: ConfigRound) => Promise<void>;
 };
@@ -349,12 +317,6 @@ function setUp(options: Options = {}) {
   const configs: Record<string, string> = {
     ...(options.configs ?? { "acme/web": "config", "acme/api": "config" }),
   };
-  // CI の確かめを頼んだリポジトリと、覚えた結果を使ってよいかの指定。
-  const ciChecked: Parameters<CheckCiExposure>[] = [];
-  // テストが書き換える、リポジトリごとの CI の確かめの答え。
-  const ciAnswers: Record<string, CiCheckOutcome> = { ...options.ci };
-  // push の直前の確かめを頼んだ、実行の作業項目とリポジトリ。
-  const gateChecked: string[] = [];
   // 全リポジトリの設定のファイルの確かめを頼んだ回数。
   const configChecks = { count: 0 };
 
@@ -496,49 +458,6 @@ function setUp(options: Options = {}) {
           }
         );
       }),
-    checkCiExposure: (...call) => {
-      ciChecked.push(call);
-      const acceptance = options.ciAcceptedWhileChecking;
-      if (acceptance?.checking === call[0].fullName) {
-        ciAnswers[acceptance.fullName] = { kind: "clear" };
-        blocks.clearCiExposure(acceptance.repositoryId);
-      }
-      const answered: CiCheckOutcome = ciAnswers[call[0].fullName] ?? {
-        kind: "clear",
-      };
-      const answer = Promise.resolve(answered);
-      const accepted = options.ciAcceptedAfterAnswer;
-      if (
-        answered.kind === "needs_decision" &&
-        answered.repositoryId === accepted
-      ) {
-        // 呼び出し元の await の続きは、この後に登録されるので、1つ前に並ぶ。外すのは、それより1つ後になる。
-        void answer
-          .then(() => undefined)
-          .then(() => {
-            blocks.clearCiExposure(accepted);
-          });
-      }
-      return answer;
-    },
-    ciRecords: {
-      findByName: (productId, fullName) =>
-        options.ciRecords?.[`${productId} ${fullName}`],
-    },
-    checkBeforePush: async (run) => {
-      gateChecked.push(`${run.workItemId} ${run.repository}`);
-      const outcome = options.beforePush ?? {
-        kind: "clear",
-        holdCiFiles: false,
-      };
-      if (outcome.kind === "blocked") {
-        blocks.set(run.workItemId, {
-          reason: "ci_exposure",
-          repositoryId: null,
-        });
-      }
-      return outcome;
-    },
     github: {
       findByName: async (fullName) => {
         lookedUp.push(fullName);
@@ -633,9 +552,6 @@ function setUp(options: Options = {}) {
     marksAtLookup,
     runNameAnswer,
     accessAnswers,
-    ciChecked,
-    ciAnswers,
-    gateChecked,
     configChecks,
   };
 }
@@ -1007,441 +923,56 @@ describe("resuming", () => {
   });
 });
 
-describe("resuming a pause by the CI checks", () => {
-  // push の前の CI の確かめで止めた実行。止めてから 5 分経っている。
-  const BLOCKED_PAUSE: Run = {
+describe("a pause by a change of the CI files", () => {
+  // push の前に、CI のファイルの変更で止めた実行。止めてから 5 分経っている。
+  const HELD_PAUSE: Run = {
     ...PAUSED,
-    pauseReason: "ci_exposure",
+    pauseReason: "ci_files_changed",
     resumeRequestedAt: null,
   };
-  const HELD_PAUSE: Run = { ...BLOCKED_PAUSE, pauseReason: "ci_files_changed" };
-  const AUTO_RUN_OFF: Partial<FactorySettings> = { autoRun: false };
-  const NO_PRODUCT: Options = {
-    candidates: [
-      ITEM_A,
-      candidate("item-p", 9, { status: "paused", productId: null }),
-    ],
-  };
 
-  // 「ウェブ」の acme/web の記録。受け入れを差し替えられる。
-  function webRecord(
-    acceptance: CiAcceptance | null,
-  ): Record<string, CiRepositoryRecord> {
-    return {
-      "web acme/web": {
-        repository: {
-          id: "r1",
-          productId: "web",
-          fullName: "acme/web",
-          githubId: "R_1",
-        },
-        check: {
-          findings: [{ kind: "repository_secret", name: "NPM_TOKEN" }],
-          checkedAt: NOW,
-          actionsEnabled: true,
-        },
-        acceptance,
-      },
-    };
-  }
-
-  function webAcceptance(choice: CiAcceptance["choice"]): CiAcceptance {
-    return {
-      accepted: [{ kind: "repository_secret", name: "NPM_TOKEN" }],
-      decidedAt: NOW,
-      choice,
-    };
-  }
-
-  // 判断が要る記録。CI の印は、人の受け入れか確かめ直しで外れる。
-  const UNDECIDED = webRecord(null);
-  const GOING_ON = webRecord(webAcceptance("accept"));
-  const STILL_HELD = webRecord(webAcceptance("hold_ci_files"));
-
-  test("retries a CI exposure pause without a CI mark while auto run is off", async () => {
+  test("does not resume by itself while auto run is on", async () => {
     const world = setUp({
-      ...WITH_PAUSED,
-      paused: [BLOCKED_PAUSE],
-      settings: AUTO_RUN_OFF,
-      ciRecords: UNDECIDED,
+      paused: [HELD_PAUSE],
+      candidates: [PAUSED_ITEM],
+      settings: { autoRun: true },
     });
 
-    expect(await world.startNext()).toEqual({ started: "item-p" });
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
   });
 
-  test("waits while a fresh CI mark stays", async () => {
+  test("starts nothing for the run while auto run is off", async () => {
     const world = setUp({
       ...WITH_PAUSED,
-      paused: [
-        { ...BLOCKED_PAUSE, pausedAt: new Date(NOW.getTime() - 60_000) },
-      ],
-      settings: AUTO_RUN_OFF,
-      ciRecords: UNDECIDED,
+      paused: [HELD_PAUSE],
+      settings: { autoRun: false },
     });
-    world.blocks.set("item-p", { reason: "ci_exposure", repositoryId: "r1" });
 
     expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
   });
 
-  test("retries after the recheck wait while the CI mark stays", async () => {
+  test("resumes after the person approves it", async () => {
     const world = setUp({
       ...WITH_PAUSED,
-      paused: [BLOCKED_PAUSE],
-      settings: AUTO_RUN_OFF,
-      ciRecords: UNDECIDED,
+      paused: [{ ...HELD_PAUSE, resumeRequestedAt: NOW }],
     });
-    world.blocks.set("item-p", { reason: "ci_exposure", repositoryId: "r1" });
 
     expect(await world.startNext()).toEqual({ started: "item-p" });
   });
 
-  // 今(NOW)に再開を試して通り、10 分後に publish でまた止まった実行の世界。止めた確かめは CI の印を付けた。
-  // 最後の確かめの時刻(NOW)は、止めた時刻より前に残る。
-  const PAUSED_AGAIN_AT = new Date(NOW.getTime() + 10 * 60_000);
-  async function pausedAgainAtPublish() {
-    const options: Options = {
-      ...WITH_PAUSED,
-      paused: [BLOCKED_PAUSE],
-      settings: AUTO_RUN_OFF,
-      ciRecords: UNDECIDED,
-    };
-    const world = setUp(options);
-    await world.startNext();
-    options.paused = [{ ...BLOCKED_PAUSE, pausedAt: PAUSED_AGAIN_AT }];
-    world.blocks.set("item-p", { reason: "ci_exposure", repositoryId: "r1" });
-    return world;
-  }
-
-  test("waits the recheck wait from a pause later than the last check", async () => {
-    const world = await pausedAgainAtPublish();
-    world.clock.now = new Date(PAUSED_AGAIN_AT.getTime() + TICK_MS);
-
-    expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
-  });
-
-  test("retries once the recheck wait from a later pause has passed", async () => {
-    const world = await pausedAgainAtPublish();
-    world.clock.now = new Date(PAUSED_AGAIN_AT.getTime() + RECHECK_WAIT_MS);
-
-    expect(await world.startNext()).toEqual({ started: "item-p" });
-  });
-
-  // 印のないまま再開を試して、gh で確かめられなかった世界。`ci_exposure` は、起こし直して印が消えたとき。
-  async function failedRetryWithoutMark(retried: Options) {
+  test("records the approved resume as a change by the person", async () => {
     const world = setUp({
       ...WITH_PAUSED,
-      settings: AUTO_RUN_OFF,
-      access: { "acme/web": { kind: "failed", failure: "gh_network" } },
-      ...retried,
-    });
-    await world.startNext();
-    return world;
-  }
-
-  const RETRIED: [string, Options][] = [
-    ["CI exposure", { paused: [BLOCKED_PAUSE], ciRecords: UNDECIDED }],
-    ["CI files", { paused: [HELD_PAUSE], ciRecords: GOING_ON }],
-  ];
-
-  test.each(RETRIED)(
-    "waits the recheck wait after a retry that gh could not check (%s)",
-    async (_case, retried) => {
-      const world = await failedRetryWithoutMark(retried);
-      world.clock.now = new Date(NOW.getTime() + TICK_MS);
-
-      expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
-    },
-  );
-
-  test.each(RETRIED)(
-    "retries after the recheck wait from a check gh could not do (%s)",
-    async (_case, retried) => {
-      const world = await failedRetryWithoutMark(retried);
-      world.accessAnswers["acme/web"] = {
-        kind: "allowed",
-        fullName: "acme/web",
-        githubId: "R_1",
-      };
-      world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
-
-      expect(await world.startNext()).toEqual({ started: "item-p" });
-    },
-  );
-
-  test("forgets a check gh could not do once the run is no longer paused", async () => {
-    const options: Options = {
-      ...WITH_PAUSED,
-      paused: [BLOCKED_PAUSE],
-      settings: AUTO_RUN_OFF,
-      ciRecords: UNDECIDED,
-      access: { "acme/web": { kind: "failed", failure: "gh_network" } },
-    };
-    const world = setUp(options);
-    await world.startNext();
-    options.paused = [];
-    world.clock.now = new Date(NOW.getTime() + TICK_MS);
-    await world.startNext();
-    options.paused = [
-      { ...BLOCKED_PAUSE, pausedAt: new Date(NOW.getTime() + TICK_MS) },
-    ];
-    world.accessAnswers["acme/web"] = {
-      kind: "allowed",
-      fullName: "acme/web",
-      githubId: "R_1",
-    };
-    world.clock.now = new Date(NOW.getTime() + 2 * TICK_MS);
-
-    expect(await world.startNext()).toEqual({ started: "item-p" });
-  });
-
-  test("retries at once when the CI mark clears after a check gh could do", async () => {
-    const world = setUp({
-      ...WITH_PAUSED,
-      paused: [BLOCKED_PAUSE],
-      settings: AUTO_RUN_OFF,
-      ciRecords: UNDECIDED,
-      beforePush: { kind: "blocked" },
-    });
-    await world.startNext();
-    world.blocks.delete("item-p");
-    world.clock.now = new Date(NOW.getTime() + TICK_MS);
-
-    await world.startNext();
-
-    expect(world.gateChecked).toHaveLength(2);
-  });
-
-  test("records the retry as a factory change", async () => {
-    const world = setUp({
-      ...WITH_PAUSED,
-      paused: [BLOCKED_PAUSE],
-      ciRecords: UNDECIDED,
+      paused: [{ ...HELD_PAUSE, resumeRequestedAt: NOW }],
     });
 
     await world.startNext();
 
     expect(world.changes[0]).toMatchObject({
-      actor: "factory",
-      reason: "ci_cleared",
+      actor: "human",
+      reason: "resume",
       runId: "run-p",
     });
-  });
-
-  test("asks the push gate about the paused run before the retry", async () => {
-    const world = setUp({
-      ...WITH_PAUSED,
-      paused: [BLOCKED_PAUSE],
-      ciRecords: UNDECIDED,
-    });
-
-    await world.startNext();
-
-    expect(world.gateChecked).toEqual(["item-p acme/web"]);
-  });
-
-  test("resumes a CI exposure pause whose push gate would hold the CI files", async () => {
-    const world = setUp({
-      ...WITH_PAUSED,
-      paused: [BLOCKED_PAUSE],
-      settings: AUTO_RUN_OFF,
-      ciRecords: UNDECIDED,
-      beforePush: { kind: "clear", holdCiFiles: true },
-    });
-
-    expect(await world.startNext()).toEqual({ started: "item-p" });
-  });
-
-  test("keeps a CI exposure pause while the push gate blocks", async () => {
-    const world = setUp({
-      ...WITH_PAUSED,
-      paused: [BLOCKED_PAUSE],
-      settings: AUTO_RUN_OFF,
-      ciRecords: UNDECIDED,
-      beforePush: { kind: "blocked" },
-    });
-
-    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
-  });
-
-  test("does not ask the push gate again within the recheck wait", async () => {
-    const world = setUp({
-      ...WITH_PAUSED,
-      paused: [BLOCKED_PAUSE],
-      settings: AUTO_RUN_OFF,
-      ciRecords: UNDECIDED,
-      beforePush: { kind: "blocked" },
-    });
-    await world.startNext();
-    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS - 1);
-
-    await world.startNext();
-
-    expect(world.gateChecked).toHaveLength(1);
-  });
-
-  test("asks the push gate again after the recheck wait", async () => {
-    const world = setUp({
-      ...WITH_PAUSED,
-      paused: [BLOCKED_PAUSE],
-      settings: AUTO_RUN_OFF,
-      ciRecords: UNDECIDED,
-      beforePush: { kind: "blocked" },
-    });
-    await world.startNext();
-    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
-
-    await world.startNext();
-
-    expect(world.gateChecked).toHaveLength(2);
-  });
-
-  test.each<[string, Options]>([
-    ["no record", {}],
-    ["no product", { ...NO_PRODUCT, ciRecords: UNDECIDED }],
-  ])("keeps a CI exposure pause (%s)", async (_case, options) => {
-    const world = setUp({
-      ...WITH_PAUSED,
-      paused: [BLOCKED_PAUSE],
-      settings: AUTO_RUN_OFF,
-      ...options,
-    });
-
-    expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
-  });
-
-  test("does not ask the push gate for a CI exposure pause without a record", async () => {
-    const world = setUp({
-      ...WITH_PAUSED,
-      paused: [BLOCKED_PAUSE],
-      settings: AUTO_RUN_OFF,
-    });
-
-    await world.startNext();
-
-    expect(world.gateChecked).toEqual([]);
-  });
-
-  test("keeps a requested resume of a CI exposure pause while the push gate blocks", async () => {
-    const world = setUp({
-      ...WITH_PAUSED,
-      paused: [{ ...BLOCKED_PAUSE, resumeRequestedAt: NOW }],
-      ciRecords: UNDECIDED,
-      beforePush: { kind: "blocked" },
-    });
-
-    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
-  });
-
-  test("retries a CI files pause once the repository goes on without holding", async () => {
-    const world = setUp({
-      ...WITH_PAUSED,
-      paused: [HELD_PAUSE],
-      settings: AUTO_RUN_OFF,
-      ciRecords: GOING_ON,
-    });
-
-    expect(await world.startNext()).toEqual({ started: "item-p" });
-  });
-
-  test.each<[string, Options]>([
-    ["still held", { ciRecords: STILL_HELD }],
-    ["no record", {}],
-    ["no product", { ...NO_PRODUCT, ciRecords: GOING_ON }],
-  ])("keeps a CI files pause (%s)", async (_case, options) => {
-    const world = setUp({
-      ...WITH_PAUSED,
-      paused: [HELD_PAUSE],
-      settings: AUTO_RUN_OFF,
-      ...options,
-    });
-
-    expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
-  });
-
-  test.each<[string, BeforePushOutcome]>([
-    ["holds the CI files", { kind: "clear", holdCiFiles: true }],
-    ["blocks", { kind: "blocked" }],
-  ])(
-    "keeps a CI files pause after the push gate answers (%s)",
-    async (_case, beforePush) => {
-      const world = setUp({
-        ...WITH_PAUSED,
-        paused: [HELD_PAUSE],
-        settings: AUTO_RUN_OFF,
-        ciRecords: GOING_ON,
-        beforePush,
-      });
-
-      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
-    },
-  );
-
-  // 前に試して、push の前の確かめが付けた、リポジトリの行を持たない CI の印(gh の失敗、改名の後など)。
-  const UNKEYED_MARK = { reason: "ci_exposure", repositoryId: null } as const;
-
-  test("drops an unkeyed CI mark from a CI files pause that stays held", async () => {
-    const world = setUp({
-      ...WITH_PAUSED,
-      paused: [HELD_PAUSE],
-      settings: AUTO_RUN_OFF,
-      ciRecords: STILL_HELD,
-    });
-    world.blocks.set("item-p", UNKEYED_MARK);
-
-    await world.startNext();
-
-    expect(world.blocks.get("item-p")).toBeUndefined();
-  });
-
-  test.each<[string, Options, AccessBlock]>([
-    [
-      "a CI exposure pause",
-      {
-        paused: [
-          { ...BLOCKED_PAUSE, pausedAt: new Date(NOW.getTime() - 60_000) },
-        ],
-        ciRecords: STILL_HELD,
-      },
-      UNKEYED_MARK,
-    ],
-    ["no record", { paused: [HELD_PAUSE] }, UNKEYED_MARK],
-    [
-      "a mark of the repository",
-      { paused: [HELD_PAUSE], ciRecords: STILL_HELD },
-      { reason: "ci_exposure", repositoryId: "r1" },
-    ],
-  ])(
-    "keeps the CI mark of a paused item (%s)",
-    async (_case, options, mark) => {
-      const world = setUp({
-        ...WITH_PAUSED,
-        settings: AUTO_RUN_OFF,
-        ...options,
-      });
-      world.blocks.set("item-p", mark);
-
-      await world.startNext();
-
-      expect(world.blocks.get("item-p")).toEqual(mark);
-    },
-  );
-
-  test("resumes an approved CI files pause without the push gate", async () => {
-    const world = setUp({
-      ...WITH_PAUSED,
-      paused: [{ ...HELD_PAUSE, resumeRequestedAt: NOW }],
-      beforePush: { kind: "blocked" },
-    });
-
-    expect(await world.startNext()).toEqual({ started: "item-p" });
-  });
-
-  test("does not ask the push gate for a pause by the user", async () => {
-    const world = setUp(WITH_PAUSED);
-
-    await world.startNext();
-
-    expect(world.gateChecked).toEqual([]);
   });
 });
 
@@ -2631,6 +2162,34 @@ describe("GitHub checks before start", () => {
     });
   });
 
+  // item-a と item-c は acme/web を使い、間の item-b は acme/api を使う。item-b は、設定のファイルがなく着手しない。
+  // 人は、item-b のリポジトリを確かめている間に、画面の「確かめ直す」で、acme/web を使えると分かって印が外れる。
+  test("does not reuse a denial within a check once the person rechecks the repository", async () => {
+    const answers: Record<string, RepositoryCheckOutcome> = {
+      "acme/web": DENIED,
+    };
+    const held: { world?: ReturnType<typeof setUp> } = {};
+    held.world = setUp({
+      candidates: [ITEM_A, ITEM_B, candidate("item-c", 2)],
+      configs: { "acme/web": "config" },
+      checkRepository: async (_productId, fullName) => {
+        if (fullName === "acme/api") {
+          answers["acme/web"] = {
+            kind: "allowed",
+            fullName: "acme/web",
+            githubId: "R_1",
+          };
+          held.world?.blocks.clearAccess("acme/web");
+        }
+        return (
+          answers[fullName] ?? { kind: "allowed", fullName, githubId: "R_1" }
+        );
+      },
+    });
+
+    expect(await held.world.startNext()).toEqual({ started: "item-c" });
+  });
+
   test("starts the next item when a repository may not be used", async () => {
     const world = setUp({ access: { "acme/web": DENIED } });
 
@@ -3243,253 +2802,8 @@ describe("GitHub checks before resuming a renamed repository", () => {
   });
 });
 
-describe("CI checks before start", () => {
-  const NEEDS_DECISION: CiCheckOutcome = {
-    kind: "needs_decision",
-    repositoryId: "repo-web",
-  };
-
-  test("checks the CI of the repository it starts", async () => {
-    const world = setUp();
-
-    await world.startNext();
-
-    expect(world.ciChecked).toEqual([
-      [
-        { productId: "web", fullName: "acme/web", githubId: "R_1" },
-        { reuse: true },
-      ],
-    ]);
-  });
-
-  test("checks the CI under the new name of a renamed repository", async () => {
-    const world = setUp({
-      renamedTo: { "acme/web": "acme/site" },
-      configs: { "acme/site": "config", "acme/api": "config" },
-    });
-
-    await world.startNext();
-
-    expect(world.ciChecked.map(([target]) => target.fullName)).toEqual([
-      "acme/site",
-    ]);
-  });
-
-  test("marks an item whose CI needs a decision", async () => {
-    const world = setUp({ ci: { "acme/web": NEEDS_DECISION } });
-
-    await world.startNext();
-
-    expect(world.blocks.get("item-a")).toEqual({
-      reason: "ci_exposure",
-      repositoryId: "repo-web",
-    });
-  });
-
-  test("starts the next item when the CI needs a decision", async () => {
-    const world = setUp({ ci: { "acme/web": NEEDS_DECISION } });
-
-    expect(await world.startNext()).toEqual({ started: "item-b" });
-  });
-
-  test("does not sync a repository whose CI needs a decision", async () => {
-    const world = setUp({ ci: { "acme/web": NEEDS_DECISION } });
-
-    await world.startNext();
-
-    expect(world.synced).toEqual(["acme/api"]);
-  });
-
-  test("does not check the CI of a repository that may not be used", async () => {
-    const world = setUp({
-      access: { "acme/web": { kind: "denied", reason: "no_push" } },
-    });
-
-    await world.startNext();
-
-    expect(world.ciChecked.map(([target]) => target.fullName)).toEqual([
-      "acme/api",
-    ]);
-  });
-
-  test("checks the CI of a repository once per check", async () => {
-    const world = setUp({
-      ci: { "acme/web": NEEDS_DECISION },
-      candidates: [ITEM_A, candidate("item-c", 1), ITEM_B],
-    });
-
-    await world.startNext();
-
-    expect(world.ciChecked.map(([target]) => target.fullName)).toEqual([
-      "acme/web",
-      "acme/api",
-    ]);
-  });
-
-  test("marks every item of a repository whose CI needs a decision", async () => {
-    const world = setUp({
-      ci: { "acme/web": NEEDS_DECISION },
-      candidates: [ITEM_A, candidate("item-c", 1), ITEM_B],
-    });
-
-    await world.startNext();
-
-    expect(world.blocks.get("item-c")).toEqual({
-      reason: "ci_exposure",
-      repositoryId: "repo-web",
-    });
-  });
-
-  test("leaves no mark when the CI is accepted right after the answer", async () => {
-    const world = setUp({
-      ci: { "acme/web": NEEDS_DECISION },
-      ciAcceptedAfterAnswer: "repo-web",
-    });
-
-    await world.startNext();
-
-    expect(world.blocks.get("item-a")).toBeUndefined();
-  });
-
-  // item-a と item-c は acme/web を使い、間の item-b は acme/api を使う。item-b は、設定のファイルがなく着手しない。
-  // 人は、item-b の CI を確かめている間に、acme/web の CI を受け入れる。
-  const ACCEPTED_IN_BETWEEN: Options = {
-    ci: { "acme/web": NEEDS_DECISION },
-    ciAcceptedWhileChecking: {
-      checking: "acme/api",
-      fullName: "acme/web",
-      repositoryId: "repo-web",
-    },
-    candidates: [ITEM_A, ITEM_B, candidate("item-c", 2)],
-    configs: { "acme/web": "config" },
-  };
-
-  test("does not reuse a CI denial within a check once the person accepts", async () => {
-    const world = setUp(ACCEPTED_IN_BETWEEN);
-
-    await world.startNext();
-
-    expect(world.blocks.get("item-c")).toBeUndefined();
-  });
-
-  test("starts the next item of an accepted repository within the same check", async () => {
-    const world = setUp(ACCEPTED_IN_BETWEEN);
-
-    expect(await world.startNext()).toEqual({ started: "item-c" });
-  });
-
-  test("stays idle when the CI cannot be checked", async () => {
-    const world = setUp({
-      ci: { "acme/web": { kind: "failed", failure: "gh_rate_limited" } },
-    });
-
-    expect(await world.startNext()).toEqual({ idle: "gh_rate_limited" });
-  });
-
-  test("marks nothing when the CI cannot be checked", async () => {
-    const world = setUp({
-      ci: { "acme/web": { kind: "failed", failure: "gh_network" } },
-    });
-
-    await world.startNext();
-
-    expect(world.blocks.list()).toEqual([]);
-  });
-
-  test("does not check a CI-marked item again within the recheck wait", async () => {
-    const world = setUp({
-      ci: { "acme/web": NEEDS_DECISION },
-      candidates: [ITEM_A],
-    });
-    await world.startNext();
-    world.clock.now = new Date(NOW.getTime() + TICK_MS);
-
-    await world.startNext();
-
-    expect(world.ciChecked).toHaveLength(1);
-  });
-
-  test("starts a CI-marked item once its CI is clear", async () => {
-    const world = setUp({
-      ci: { "acme/web": NEEDS_DECISION },
-      candidates: [ITEM_A],
-    });
-    await world.startNext();
-    world.ciAnswers["acme/web"] = { kind: "clear" };
-    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
-
-    expect(await world.startNext()).toEqual({ started: "item-a" });
-  });
-});
-
-describe("CI checks before resume", () => {
-  const NEEDS_DECISION: CiCheckOutcome = {
-    kind: "needs_decision",
-    repositoryId: "repo-web",
-  };
-
-  test("asks the CI afresh before a resume", async () => {
-    const world = setUp(WITH_PAUSED);
-
-    await world.startNext();
-
-    expect(world.ciChecked.map(([, option]) => option)).toEqual([
-      { reuse: false },
-    ]);
-  });
-
-  test.each<[string, CiCheckOutcome]>([
-    ["stored repository", NEEDS_DECISION],
-    ["no stored row", { kind: "needs_decision", repositoryId: null }],
-  ])(
-    "keeps a run paused when its CI needs a decision (%s)",
-    async (_case, answer) => {
-      const world = setUp({ ...WITH_PAUSED, ci: { "acme/web": answer } });
-
-      await world.startNext();
-
-      expect(world.statuses).toEqual([]);
-    },
-  );
-
-  test("marks a paused item whose CI needs a decision", async () => {
-    const world = setUp({ ...WITH_PAUSED, ci: { "acme/web": NEEDS_DECISION } });
-
-    await world.startNext();
-
-    expect(world.blocks.get("item-p")).toEqual({
-      reason: "ci_exposure",
-      repositoryId: "repo-web",
-    });
-  });
-
-  test("does not resume when the CI cannot be checked", async () => {
-    const world = setUp({
-      ...WITH_PAUSED,
-      ci: { "acme/web": { kind: "failed", failure: "gh_network" } },
-    });
-
-    expect(await world.startNext()).toEqual({ idle: "gh_network" });
-  });
-
-  test("clears the CI mark of a paused item once its CI is clear", async () => {
-    const world = setUp({ ...WITH_PAUSED, ci: { "acme/web": NEEDS_DECISION } });
-    await world.startNext();
-    world.ciAnswers["acme/web"] = { kind: "clear" };
-    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
-
-    await world.startNext();
-
-    expect(world.blocks.get("item-p")).toBeUndefined();
-  });
-});
-
 describe("setup items", () => {
   const SETUP_A = candidate("item-a", 0, { kind: "setup" });
-  const NEEDS_DECISION: CiCheckOutcome = {
-    kind: "needs_decision",
-    repositoryId: "repo-web",
-  };
   // 設定のファイルが、どのリポジトリにもない。
   const NO_CONFIGS = { configs: {} } as const;
 
@@ -3566,31 +2880,6 @@ describe("setup items", () => {
     expect(await world.startNext()).toEqual({ started: "item-c" });
   });
 
-  test("checks the CI before it starts a setup item like any other item", async () => {
-    const world = setUp({
-      candidates: [SETUP_A],
-      ...NO_CONFIGS,
-      ci: { "acme/web": NEEDS_DECISION },
-    });
-
-    await world.startNext();
-
-    expect(world.blocks.get("item-a")).toEqual({
-      reason: "ci_exposure",
-      repositoryId: "repo-web",
-    });
-  });
-
-  test("does not start a setup item whose CI needs a decision", async () => {
-    const world = setUp({
-      candidates: [SETUP_A],
-      ...NO_CONFIGS,
-      ci: { "acme/web": NEEDS_DECISION },
-    });
-
-    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
-  });
-
   test("still checks whether the repository may be used before it starts a setup item", async () => {
     const world = setUp({
       candidates: [SETUP_A],
@@ -3611,25 +2900,6 @@ describe("setup items", () => {
       candidates: [SETUP_A],
       ...NO_CONFIGS,
       access: { "acme/web": { kind: "denied", reason: "archived" } },
-    });
-
-    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
-  });
-
-  test("checks the CI before it resumes a paused setup run like any other run", async () => {
-    const world = setUp({
-      paused: [PAUSED],
-      candidates: [candidate("item-p", 9, { status: "paused", kind: "setup" })],
-      ci: { "acme/web": NEEDS_DECISION },
-    });
-
-    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
-  });
-
-  test("keeps the CI check before it resumes a paused ordinary run", async () => {
-    const world = setUp({
-      ...WITH_PAUSED,
-      ci: { "acme/web": NEEDS_DECISION },
     });
 
     expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });

@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { serve } from "bun";
 
 import index from "@/client/index.html";
-import { createAcceptCiExposure } from "@/server/application/accept-ci-exposure";
 import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
@@ -13,8 +12,7 @@ import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCachedLoginStatus } from "@/server/application/cached-login-status";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
-import { createCheckBeforePush } from "@/server/application/check-before-push";
-import { createCheckCiExposure } from "@/server/application/check-ci-exposure";
+import { createCheckPushTarget } from "@/server/application/check-push-target";
 import { createCheckRegisteredConfigs } from "@/server/application/check-registered-configs";
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
@@ -40,7 +38,6 @@ import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-p
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
-import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
 import { createRecheckRepository } from "@/server/application/recheck-repository";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
@@ -87,7 +84,6 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
-import { createSqliteCiExposureRecords } from "@/server/infrastructure/db/sqlite-ci-exposure-records";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -171,7 +167,7 @@ const LEAK_SCAN_TIMEOUT_MS = 5 * 60 * 1000;
 // 着手の前に、gitleaks を起動できるかを確かめるのを諦めるまでの時間。
 const LEAK_SCANNER_CHECK_TIMEOUT_MS = 10_000;
 
-// gh で GitHub に1回問い合わせるのを諦めるまでの時間。登録、元に戻す、着手と再開の前の確かめと、CI の確かめで使う。
+// gh で GitHub に1回問い合わせるのを諦めるまでの時間。登録、元に戻す、着手と再開の前の確かめと、初期設定の PR の CI の節で使う。
 // gh はネットワークを使い、数秒かかることがあるので、余裕を持たせる。
 // idleTimeout を外さない要求でも、1回分が収まるよう、Bun.serve の既定の idleTimeout(10 秒)より短く保つ。
 // idleTimeout は処理中の要求にもかかり、超えると 503 の失敗の種類ではなく、接続の切断が返るため。
@@ -241,7 +237,6 @@ const repository = finishedRuns.trackWorkItems(
   createSqliteWorkItemRepository(db),
 );
 const productRepository = createSqliteProductRepository(db);
-const ciExposureRecords = createSqliteCiExposureRecords(db);
 const githubRepositories = createGhRepositories({
   command: "gh",
   timeoutMs: GH_TIMEOUT_MS,
@@ -313,14 +308,6 @@ const agentDirs = {
 };
 // 着手と、ファクトリーの状態の読み出しで、同じ印と、着手しなかった理由を見る。
 const blocks = createStartBlocks();
-// リポジトリの CI の確かめ。登録、着手と再開の前、画面の「確かめ直す」が、同じものを使う。
-// 安全か受け入れ済みと分かったら、そのリポジトリの CI の印を外すので、着手と同じ印の置き場を渡す。
-const checkCiExposure = createCheckCiExposure({
-  records: ciExposureRecords,
-  source: createGhCiExposure({ command: "gh", timeoutMs: GH_TIMEOUT_MS }),
-  blocks,
-  clock: systemClock,
-});
 // 実行の流れを止める合図は、流れ、一時停止、中止、着手で同じものを見る。
 const control = createRunControl();
 // 片付けの回、着手の確かめ、PR の取り込みで人のコミットを数える git は、錠を通して1つずつ流す。
@@ -373,12 +360,8 @@ const checkRepository = createCheckRepository({
   github: githubRepositories,
   clock: systemClock,
 });
-// push の直前の CI の確かめ。再開の前と同じ確かめ、リポジトリの決め方、印の置き場を使う。
-// 着手の確かめも、CI の確かめで止めた実行を再開する前に、同じものを通す。通らない実行を再開して、publish でまた止めないため。
-const checkBeforePush = createCheckBeforePush({
-  checkCiExposure,
-  records: ciExposureRecords,
-  blocks,
+// push の直前の、向き先の確かめ。再開の前と同じリポジトリの決め方を使う。
+const checkPushTarget = createCheckPushTarget({
   workItems: repository,
   products: productRepository,
   github: githubRepositories,
@@ -397,7 +380,9 @@ const runWorkItem = createRunWorkItem({
   agent: createClaudeRunner({ command: "claude", ...agentDirs, registry }),
   pullRequests,
   leaks: leakScanner,
-  checkBeforePush,
+  checkPushTarget,
+  // 初期設定の PR の本文に、CI の設定を書くために読む。
+  ciExposure: createGhCiExposure({ command: "gh", timeoutMs: GH_TIMEOUT_MS }),
   extensions: createExtensionStore(),
   status: factoryStatus,
   clock: systemClock,
@@ -441,9 +426,6 @@ const startNextWorkItem = createStartNextWorkItem({
   }),
   leakScanner,
   checkRepository,
-  checkCiExposure,
-  ciRecords: ciExposureRecords,
-  checkBeforePush,
   github: githubRepositories,
   configs: repositoryConfigs,
   checkConfigs: createCheckRegisteredConfigs({
@@ -528,7 +510,6 @@ const apiUseCases: ApiUseCases = {
   }),
   getProduct: createGetProduct({
     repository: productRepository,
-    ciRecords: ciExposureRecords,
     configs: repositoryConfigs,
   }),
   renameProduct: createRenameProduct({
@@ -543,7 +524,6 @@ const apiUseCases: ApiUseCases = {
   addRepository: createAddRepository({
     repository: productRepository,
     github: githubRepositories,
-    checkCiExposure,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
     onMayStart: startSoon,
@@ -552,15 +532,8 @@ const apiUseCases: ApiUseCases = {
   restoreRepository: createRestoreRepository({
     repository: productRepository,
     github: githubRepositories,
-    checkCiExposure,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
-    onMayStart: startSoon,
-  }),
-  // 安全と分かったときと、受け入れたときは、印を外した直後に着手を確かめる。次の間隔を待たないため。
-  recheckCiExposure: createRecheckCiExposure({
-    records: ciExposureRecords,
-    checkCiExposure,
     onMayStart: startSoon,
   }),
   recheckRepository: createRecheckRepository({
@@ -569,13 +542,6 @@ const apiUseCases: ApiUseCases = {
     configs: repositoryConfigs,
     blocks,
     gitTurn,
-    onMayStart: startSoon,
-  }),
-  acceptCiExposure: createAcceptCiExposure({
-    records: ciExposureRecords,
-    blocks,
-    clock: systemClock,
-    ids: uuidV7IdGenerator,
     onMayStart: startSoon,
   }),
   listRepositoryCandidates: createListRepositoryCandidates({
@@ -701,7 +667,7 @@ const handleApi = (
   request: Request,
   server: Pick<Bun.Server<unknown>, "timeout">,
 ) => {
-  // gh を何度も待つ要求だけ、idleTimeout を外す(登録の候補の一覧、登録、元に戻す、CI の確かめ直し)。
+  // gh を何度も待つ要求だけ、idleTimeout を外す(登録の候補の一覧、リポジトリの確かめ直し)。
   // 待つ長さは、gh を止める GH_LIST_TIMEOUT_MS と GH_TIMEOUT_MS が決める。
   if (needsNoIdleTimeout(request.method, new URL(request.url).pathname)) {
     server.timeout(request, 0);

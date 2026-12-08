@@ -62,7 +62,6 @@ describe("renderStatus", () => {
           reason: "ci_files_changed",
           workItemId: "w1",
           title: "ログインを直す",
-          productId: null,
         },
       ],
     });
@@ -102,10 +101,9 @@ describe("renderStatus", () => {
         {
           key: "paused:run-1",
           kind: "decision_needed",
-          reason: "ci_exposure",
+          reason: "ci_files_changed",
           workItemId: "w1",
           title: "a\u001b[2Jb",
-          productId: null,
         },
       ],
     });

@@ -1,7 +1,5 @@
 // gh を何度も待つ要求。
 // 登録の候補の一覧は、gh で数百件を読むと 10 秒を超えることがある。
-// 登録と「元に戻す」は、GitHub に確かめ直した後に、CI の設定を続けて読む(1回ごとに GH_TIMEOUT_MS まで待つ)。
-// CI の「確かめ直す」も、CI の設定を続けて読む。受け入れは gh を呼ばないので、外さない。
 // リポジトリの「確かめ直す」は、GitHub に確かめ直した後に、設定のファイルを取り込み直す。
 const LONG_REQUESTS: readonly {
   readonly methods: readonly string[];
@@ -9,15 +7,6 @@ const LONG_REQUESTS: readonly {
 }[] = [
   // Hono は HEAD を GET のハンドラーに渡すので、HEAD も同じに扱う。
   { methods: ["GET", "HEAD"], pathname: /^\/api\/github\/repositories$/ },
-  { methods: ["POST"], pathname: /^\/api\/products\/[^/]+\/repositories$/ },
-  {
-    methods: ["POST"],
-    pathname: /^\/api\/products\/[^/]+\/repositories\/restore$/,
-  },
-  {
-    methods: ["POST"],
-    pathname: /^\/api\/products\/[^/]+\/repositories\/[^/]+\/ci-check$/,
-  },
   {
     methods: ["POST"],
     pathname: /^\/api\/products\/[^/]+\/repositories\/[^/]+\/repository-check$/,

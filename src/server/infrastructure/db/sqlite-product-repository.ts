@@ -38,7 +38,6 @@ import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   products,
   repositories,
-  repositoryCiAcceptances,
   workItems,
 } from "@/server/infrastructure/db/schema";
 
@@ -273,8 +272,8 @@ export function createSqliteProductRepository(
     },
 
     purgeDeletedBefore(thresholdMs) {
-      // 外部キーが、作業項目、リポジトリ、CI の受け入れの残るプロダクトの削除を止める。
-      // 作業項目を未定にし、リポジトリ、CI の受け入れ、プロダクトの順に消す。
+      // 外部キーが、作業項目とリポジトリの残るプロダクトの削除を止める。
+      // 作業項目を未定にし、リポジトリ、プロダクトの順に消す。
       // drizzle の bun:sqlite のトランザクションは、async の関数を渡すと待つ前にコミットされるので、同期で書く。
       // Date は、domain と application が Date の global を使わないので、ここで作る。
       // 印のない行は、NULL との比べが偽になるので消えない。
@@ -291,10 +290,6 @@ export function createSqliteProductRepository(
             .run();
           tx.delete(repositories)
             .where(inArray(repositories.productId, expiredIds()))
-            .run();
-          // CI の受け入れは足すだけの記録だが、プロダクトを外部キーで指すので、プロダクトと一緒に消す。
-          tx.delete(repositoryCiAcceptances)
-            .where(inArray(repositoryCiAcceptances.productId, expiredIds()))
             .run();
           return tx
             .delete(products)

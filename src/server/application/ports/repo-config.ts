@@ -1,3 +1,5 @@
+import type { WorkflowChanges } from "@/server/domain/config-rules";
+
 /** リポジトリの `.afk-factory/config.json` の中身。ファクトリーは着手のコミットの時点から読む。 */
 export type RepoConfig = {
   /** 着手の前に、worktree の中で順に流すコマンド。 */
@@ -8,6 +10,8 @@ export type RepoConfig = {
   readonly prTemplate: string | null;
   /** 変えたら人の確認が要る印を付けるパス(glob)。 */
   readonly protectedPaths: readonly string[];
+  /** CI のファイルの変更を、push の前に止めるか。省くと `hold`。 */
+  readonly workflowChanges: WorkflowChanges;
 };
 
 /**

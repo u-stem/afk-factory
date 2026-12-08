@@ -115,6 +115,7 @@ describe("createListRepositorySetups", () => {
             checks: [{ name: "test", run: "bun test" }],
             prTemplate: null,
             protectedPaths: [],
+            workflowChanges: "hold",
           },
         },
       },

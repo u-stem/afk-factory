@@ -6,6 +6,7 @@ import type {
 } from "@/server/application/ports/agent-runner";
 import type { CommandRunner } from "@/server/application/ports/command-runner";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { SetupPrText } from "@/server/application/ports/pr-text";
 import type {
   RepoConfig,
@@ -19,7 +20,9 @@ import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { CONTINUE_PROMPT } from "@/server/application/run-work-item-prompts";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
+import type { CiSettings } from "@/server/domain/ci-exposure";
 import type { TreeChange } from "@/server/domain/ci-files";
+import { ciSection } from "@/server/domain/ci-section";
 import type { StageExtensions } from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FailureKind } from "@/server/domain/run";
@@ -93,6 +96,7 @@ const AGENT_CONFIG: RepoConfig = {
   ],
   prTemplate: null,
   protectedPaths: [],
+  workflowChanges: "hold",
 };
 
 const FACTORY_STAGE: StageExtensions = {
@@ -190,6 +194,8 @@ type Options = {
   /** git が `CLAUDE.md` を無視するか。 */
   ignored?: boolean;
   prTemplate?: string;
+  /** GitHub の CI の設定の読み取りの答え。省くと、Actions が無効。 */
+  ci?: GithubAnswer<CiSettings>;
 };
 
 // 偽の ports で初期設定の流れを組み立て、呼び出しと書き込みを記録する。
@@ -202,6 +208,7 @@ function setUp(options: Options = {}) {
   const statuses: string[] = [];
   const failures: { reason: string; run: RunChanges | undefined }[] = [];
   const readPaths: string[] = [];
+  const ciReads: string[] = [];
   const ignoreChecks: boolean[] = [];
   const nextHead = sequence(options.heads ?? [], { text: "agent" });
   const run = options.run ?? RUN;
@@ -313,7 +320,13 @@ function setUp(options: Options = {}) {
       scan: async () => ({ kind: "clean" }),
       scanText: async () => ({ kind: "clean" }),
     },
-    checkBeforePush: async () => ({ kind: "clear", holdCiFiles: true }),
+    checkPushTarget: async () => ({ kind: "clear" }),
+    ciExposure: {
+      read: async (fullName) => {
+        ciReads.push(fullName);
+        return options.ci ?? { ok: true, value: { actionsEnabled: false } };
+      },
+    },
     extensions: {
       write: async (runDir, merged) => ({
         dir: `${runDir}/ext`,
@@ -366,6 +379,7 @@ function setUp(options: Options = {}) {
     statuses,
     failures,
     readPaths,
+    ciReads,
     ignoreChecks,
     latest: (): RunChanges =>
       updates.reduce<RunChanges>(
@@ -884,7 +898,31 @@ describe("a setup item", () => {
       );
 
       expect(result.detail).toBe(
-        ".afk-factory/config.json breaks the rules of the config (no shell symbols, printable ASCII commands, the limits of the counts and the lengths): checks.0.run: shell_symbols",
+        ".afk-factory/config.json breaks the rules of the config (no shell symbols, printable ASCII commands, the limits of the counts and the lengths, workflowChanges not set to allow): checks.0.run: shell_symbols",
+      );
+    });
+
+    test("rejects a config that allows the workflow changes", async () => {
+      const result = await failure(withConfig({ workflowChanges: "allow" }));
+
+      expect(result.detail).toEndWith("workflowChanges: must_be_hold");
+    });
+
+    test("runs no command of a config that allows the workflow changes", async () => {
+      const world = setUp(withConfig({ workflowChanges: "allow" }));
+
+      await world.start();
+
+      expect(world.commands).toEqual([]);
+    });
+
+    test("asks the agent to fix a config that allows the workflow changes", async () => {
+      const world = setUp(withConfig({ workflowChanges: "allow" }));
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "workflowChanges: must_be_hold",
       );
     });
 
@@ -1137,6 +1175,140 @@ describe("a setup item", () => {
       );
     });
 
+    describe("the CI section", () => {
+      test("comes after the commands that were left out and before the rule", async () => {
+        const world = setUp();
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          `- \`bun e2e\`: \`secrets が要る\`\n\n${ciSection([])}\n\n---\n\n`,
+        );
+      });
+
+      test("reads the settings of the repository of the run", async () => {
+        const world = setUp();
+
+        await world.start();
+
+        expect(world.ciReads).toEqual(["acme/blog"]);
+      });
+
+      test("counts what the agent can reach, without the names", async () => {
+        const world = setUp({
+          ci: {
+            ok: true,
+            value: {
+              actionsEnabled: true,
+              repositorySecrets: ["NPM_TOKEN", "SENTRY_DSN"],
+              organizationSecrets: null,
+              environments: [
+                {
+                  name: "preview",
+                  restriction: "unrestricted",
+                  secrets: ["API_KEY"],
+                },
+              ],
+              branchProtection: null,
+              workflowPermissions: {
+                tokenWrite: true,
+                canApproveReviews: false,
+              },
+              workflows: [
+                {
+                  path: ".github/workflows/preview.yml",
+                  triggers: ["pull_request_target"],
+                },
+              ],
+            },
+          },
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          ciSection([
+            { kind: "repository_secret", name: "NPM_TOKEN" },
+            { kind: "repository_secret", name: "SENTRY_DSN" },
+            { kind: "environment_secret", environment: "preview", name: "K" },
+            { kind: "token_write" },
+            {
+              kind: "base_context_workflow",
+              path: ".github/workflows/preview.yml",
+              trigger: "pull_request_target",
+            },
+          ]),
+        );
+      });
+
+      test("never carries the names of the secrets and the environments", async () => {
+        const world = setUp({
+          ci: {
+            ok: true,
+            value: {
+              actionsEnabled: true,
+              repositorySecrets: ["NPM_TOKEN"],
+              organizationSecrets: ["ORG_TOKEN"],
+              environments: [
+                {
+                  name: "preview-env",
+                  restriction: "unrestricted",
+                  secrets: ["API_KEY"],
+                },
+              ],
+              branchProtection: null,
+              workflowPermissions: {
+                tokenWrite: false,
+                canApproveReviews: false,
+              },
+              workflows: [],
+            },
+          },
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).not.toMatch(
+          /NPM_TOKEN|ORG_TOKEN|preview-env|API_KEY/,
+        );
+      });
+
+      test("says that the settings could not be read and still opens the pull request", async () => {
+        const world = setUp({ ci: { ok: false, failure: "gh_timeout" } });
+
+        await world.start();
+
+        expect([world.created[0]?.body, world.statuses]).toEqual([
+          expect.stringContaining(ciSection(null)),
+          ["in_review"],
+        ]);
+      });
+
+      test("names the settings that could not be read", async () => {
+        const world = setUp({
+          ci: {
+            ok: true,
+            value: {
+              actionsEnabled: true,
+              repositorySecrets: "unreadable",
+              organizationSecrets: null,
+              environments: [],
+              branchProtection: null,
+              workflowPermissions: {
+                tokenWrite: false,
+                canApproveReviews: false,
+              },
+              workflows: [],
+            },
+          },
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain("- リポジトリの secrets\n");
+      });
+    });
+
     test("carries the fixed sentence about the reasons and the merge", async () => {
       const world = setUp();
 
@@ -1165,6 +1337,7 @@ describe("a setup item", () => {
             SETUP_PR_NOTICE,
             "#### 判断が要る点\n\n- `e2e の検証を入れるか`",
             "#### 入れなかったコマンド\n\n- `bun e2e`: `secrets が要る`",
+            ciSection([]),
           ].join("\n\n"),
         );
       });

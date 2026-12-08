@@ -5,11 +5,7 @@ import {
   classifyIdleReason,
   type StartIdleReason,
 } from "@/server/application/start-state";
-import {
-  type CiPauseReason,
-  type FailureKind,
-  isCiPause,
-} from "@/server/domain/run";
+import type { FailureKind } from "@/server/domain/run";
 
 /** 着手しなかった理由のうち、この Mac の前で誰かが何かをしないと解けないもの。 */
 type PersonIdleReason = Extract<
@@ -40,11 +36,9 @@ export type Attention =
       readonly key: string;
       /** 一時停止の項目が、人の判断を待っている。 */
       readonly kind: "decision_needed";
-      readonly reason: CiPauseReason;
+      readonly reason: "ci_files_changed";
       readonly workItemId: string;
       readonly title: string;
-      /** 項目が属する、効いているプロダクトの ID。属さなければ null。 */
-      readonly productId: string | null;
     }
   | {
       readonly key: string;
@@ -91,7 +85,7 @@ function failedKind(run: Run): FailureKind | null {
  *
  * - 着手の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まっている(`classifyIdleReason`)
  * - 確認待ちが上限に達している
- * - CI の確かめで一時停止した項目が、人の判断を待っている。「再開」を求めた後は、待っていない
+ * - CI のファイルの変更で一時停止した項目が、人の承認を待っている。「再開」を求めた後は、待っていない
  * - 直近に終わった2回の実行が、同じ理由で続けて失敗した。ファクトリーが打ち切った実行(`isAbortedRun`)は、数えない
  *
  * 利用者が止めた一時停止と、ファクトリーが止まった一時停止は含めない。止めた本人には、言わなくても分かるため。
@@ -115,7 +109,7 @@ export function listAttention(input: {
     const item = input.workItems.findById(run.workItemId);
     if (
       item === undefined ||
-      !isCiPause(run.pauseReason) ||
+      run.pauseReason !== "ci_files_changed" ||
       run.resumeRequestedAt !== null
     ) {
       return [];
@@ -127,7 +121,6 @@ export function listAttention(input: {
         reason: run.pauseReason,
         workItemId: run.workItemId,
         title: item.title,
-        productId: item.effectiveProductId,
       },
     ];
   });

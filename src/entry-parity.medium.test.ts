@@ -27,7 +27,6 @@ import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
 const REASONS = {
   catalog:
     "Products, repositories and the GitHub candidate list decide which GitHub permissions and repositories the factory uses.",
-  ci: "Checking and accepting the CI exposure of a repository is a security decision that stays with the user.",
   push_gate:
     "Reading the changes to CI files and approving the push is the user's gate before a push.",
   dialog_hint:
@@ -97,11 +96,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "DELETE /products/:id/repositories/:repositoryId": screenOnly("catalog"),
   "POST /products/:id/repositories/restore": screenOnly("catalog"),
   "GET /github/repositories": screenOnly("catalog"),
-  "POST /products/:id/repositories/:repositoryId/ci-check": screenOnly("ci"),
   "POST /products/:id/repositories/:repositoryId/repository-check":
     screenOnly("catalog"),
-  "POST /products/:id/repositories/:repositoryId/ci-acceptance":
-    screenOnly("ci"),
 
   // ファクトリー
   "GET /factory": both("get_factory_status"),
@@ -135,8 +131,6 @@ const API_USE_CASES: ApiUseCases = {
   addRepository: unused,
   removeRepository: unused,
   restoreRepository: unused,
-  recheckCiExposure: unused,
-  acceptCiExposure: unused,
   recheckRepository: unused,
   listRepositoryCandidates: unused,
   getFactory: unused,

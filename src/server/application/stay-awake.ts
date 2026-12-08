@@ -69,7 +69,7 @@ export function createKeepAwake(deps: {
   readonly blocks: Pick<StartBlocks, "get">;
 }): () => void {
   // 人の手を借りずに進む項目の数。着手の印のある項目は、印が外れるまで進まないので数えない。
-  // 一時停止は、利用者が止めた項目と、CI の判断を待つ項目を数えない(`resumesByItself`)。
+  // 一時停止は、利用者が止めた項目と、CI のファイルの変更の承認を待つ項目を数えない(`resumesByItself`)。
   function countStartable(): number {
     const todo = deps.workItems
       .listStartCandidates()

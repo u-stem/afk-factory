@@ -1,6 +1,4 @@
 import { CHANGED_BEFORE_START_DETAIL } from "@/server/application/aborted-runs";
-import type { CheckBeforePush } from "@/server/application/check-before-push";
-import type { CheckCiExposure } from "@/server/application/check-ci-exposure";
 import type { CheckRegisteredConfigs } from "@/server/application/check-registered-configs";
 import type {
   CheckRepository,
@@ -12,7 +10,6 @@ import {
   livePausedRuns,
   usageLimitEndsMs,
 } from "@/server/application/paused-runs";
-import type { CiExposureRecords } from "@/server/application/ports/ci-exposure-records";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
@@ -49,7 +46,6 @@ import {
   type StartNextResult,
   type StartState,
 } from "@/server/application/start-state";
-import { holdsCiFiles } from "@/server/domain/ci-exposure";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import {
@@ -62,7 +58,7 @@ import {
   ownerOfRepository,
   type RepositoryOwner,
 } from "@/server/domain/repository-identity";
-import { branchName, isCiPause } from "@/server/domain/run";
+import { branchName } from "@/server/domain/run";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
 import {
   isSetupKind,
@@ -92,16 +88,6 @@ type StartNextDeps = {
   readonly leakScanner: Pick<LeakScanner, "available">;
   /** 使うリポジトリを、GitHub で確かめる。`.afk-factory/config.json` を読む前と、再開の前に使う。 */
   readonly checkRepository: CheckRepository;
-  /** 使うリポジトリの CI を確かめる。リポジトリの確かめが通った後に、確かめた今の名前で使う。 */
-  readonly checkCiExposure: CheckCiExposure;
-  /** CI の確かめで止めた実行を、再開を試してよいか決めるために、リポジトリの CI の記録を読む。gh に問い合わせない。 */
-  readonly ciRecords: Pick<CiExposureRecords, "findByName">;
-  /**
-   * push の直前の CI の確かめ。実行の流れと同じものを渡す。
-   *
-   * CI の確かめで止めた実行は、これが通るときだけ再開する。通らなければ、publish でまた止まるだけであるため。
-   */
-  readonly checkBeforePush: CheckBeforePush;
   /** 再開の前に、実行が動き始めたときの名前が、今どのリポジトリを指すかを引く。 */
   readonly github: Pick<GithubRepositories, "findByName">;
   /** 設定のファイルの確かめの記憶。確かめの回ごとに `beginRound` し、同じ回では同じリポジトリを1回だけ取り込む。 */
@@ -139,9 +125,9 @@ type AccessTarget = {
 };
 
 /**
- * リポジトリと CI を確かめた答え。`denied` は、付ける印を持つ。
+ * リポジトリを確かめた答え。`denied` は、付ける印を持つ。
  *
- * `allowed` と `failed` は、リポジトリの確かめ(`checkRepository`)の答えと同じ形。CI を確かめられなかったときも `failed` にする。
+ * `allowed` と `failed` は、リポジトリの確かめ(`checkRepository`)の答えと同じ形。
  */
 type TargetCheck =
   | Exclude<RepositoryCheckOutcome, { readonly kind: "denied" }>
@@ -187,13 +173,6 @@ type Memory = {
   readonly checkedAt: Map<string, number>;
   /** 最後に、リポジトリを確かめられなかったことを知らせた時刻。確かめられると消す。 */
   readonly checkReportedAt: Map<string, number>;
-  /**
-   * CI の確かめで止めた実行の再開を試して、gh で確かめられなかった時刻。鍵は実行の ID。
-   *
-   * 確かめられないときは印を付けないので、印の確かめ直しの間隔(`recentlyBlocked`)では待てないため、別に覚える。
-   * 確かめられた回と、一時停止でなくなった実行の分は消す。
-   */
-  readonly ciRetryFailedAt: Map<string, number>;
 };
 
 type RecordedRateLimit = ReturnType<FactoryStatus["lastRateLimit"]>;
@@ -217,8 +196,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 選んだ項目のリポジトリは、設定のファイルを読む前に、GitHub で確かめる(`checkRepository`)。
  * 同じ回の中では、リポジトリごとに1回だけ確かめる。
  * 使ってはいけなければ、理由の印を付けて次の候補へ進む。名前が変わっていれば、新しい名前で進める。
- * 使ってよければ、続けて、確かめた今の名前で CI を確かめる(`checkCiExposure`)。判断が要れば、`ci_exposure` の印を付けて次の候補へ進む。
- * 再開の前も同じく確かめ、判断が要れば、再開せずに印を付ける。
+ * 再開の前も同じく確かめ、使ってはいけなければ、再開せずに印を付ける。
  * gh で問い合わせられなければ、印を付けずに、その回の着手を見送る。
  * 着手できない印のある項目のリポジトリは、確かめてから3分の間、確かめ直さない。
  * 再開の前にも、作業項目が今使うリポジトリを確かめる。決まらなければ、実行が使うリポジトリを確かめる。使ってはいけなければ、再開せずに印を付ける。
@@ -233,8 +211,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 再開は、自動進行が切れていても行い、確認待ちの上限と新しく着手しない使用率では控えない。
  * 再開しても、自動進行は入れない。
  * 利用の上限で一時停止した実行は、自動進行が入っていれば、解除の時刻を過ぎた後に再開する。
- * CI の確かめで止めた実行は、CI の印が外れたか、進め方が「止めずに進める」に変わったら、自動進行によらず再開を試す(`nextResume`)。
- * 試すときは、push の直前の確かめ(`checkBeforePush`)が通るときだけ再開する。CI の記録がなければ試さない。
+ * CI のファイルの変更で止めた実行は、ファクトリーが再開を試さない。人が承認して進めるか、中止するまで待つ。
  * 確かめの途中で「再開」を押されたら、待機中の項目に着手せず、その回で再開する。着手できる項目がなかったときも、その回で再開する。
  * 止めた流れが動いている間は、何も始めない。
  * 同時に呼ばれたら、1回の確かめの結果を分け合う。2件を始めず、同じ複製を重ねて fetch しないため。
@@ -266,7 +243,6 @@ export function createStartNextWorkItem(
     ),
     checkedAt: new Map(),
     checkReportedAt: new Map(),
-    ciRetryFailedAt: new Map(),
   };
   return () => {
     inFlight ??= startNext(deps, memory)
@@ -316,9 +292,6 @@ async function startNext(
   memory: Memory,
 ): Promise<StartNextResult> {
   const paused = livePausedRuns(deps);
-  // 記憶と印の片付けは、確かめを始める回でも行う。確かめが続く間に、古い記憶と印を残さないため。
-  forgetUnpausedFailures(memory, paused);
-  forgetHeldRunMarks(deps, paused);
   const settings = deps.settings.get();
   const resume = resumeCandidate(deps, memory, paused, settings.autoRun);
   const resumable = resume !== undefined;
@@ -534,113 +507,11 @@ function resumeCandidate(
       runId: run.id,
       requestedAtMs: run.resumeRequestedAt?.getTime() ?? null,
       autoResumeAtMs: autoResumeAtMs(run),
-      ciRetryAtMs: ciRetryAtMs(deps, memory, run),
     })),
     autoRun,
     deps.clock.now().getTime(),
   );
   return eligible.find((run) => run.id === id);
-}
-
-// CI の確かめで止めた実行を、再開を試してよくなる時刻。試さない実行なら null。
-// どちらの理由も、push の直前の確かめと同じ決め方(`runRepositoryTarget`)で引いた CI の記録がなければ試さない。
-// その確かめは、記録がなければ必ず止めるので、試しても再開できないため。人が登録し直すか、プロダクトを直すか、中止するまで待つ。
-// `ci_exposure` は、CI の印が外れていれば止めた時刻(すぐ)にする。
-// 印が残っていれば、最後に確かめた時刻と止めた時刻の遅い方から `BLOCKED_RECHECK_MS` の後にする。
-// 着手の前の古い確かめの時刻から数えると、publish で止めた直後の回に、すぐ試してしまうため。
-// 着手できない待機中の項目を確かめ直すのと同じ間隔にする。サーバーを起こし直して印が消えたときは、すぐ試し、確かめ直して印を付け直す。
-// `ci_files_changed` は、記録がもう CI のファイルの変更を止めない(`holdsCiFiles`。「止めずに進める」か、Actions が無効)ときだけ、すぐ試す。
-// どちらも、前に試して gh で確かめられなかったら、その時刻から `BLOCKED_RECHECK_MS` の間は試さない。
-// 確かめられた回の時刻では待たない。人が印を外したら、すぐ試すため。
-// 止めた時刻のない一時停止はないが、あれば 0 とみなす(`Number(null)` は 0)。
-function ciRetryAtMs(
-  deps: StartNextDeps,
-  memory: Memory,
-  run: Run,
-): number | null {
-  if (!isCiPause(run.pauseReason)) return null;
-  const record = ciRecordOf(deps, run);
-  if (record === undefined) return null;
-  const pausedAtMs = Number(run.pausedAt);
-  const failedAt = memory.ciRetryFailedAt.get(run.id);
-  const earliestMs =
-    failedAt === undefined
-      ? pausedAtMs
-      : Math.max(pausedAtMs, failedAt + BLOCKED_RECHECK_MS);
-  if (run.pauseReason === "ci_files_changed") {
-    return holdsCiFiles(record.check, record.acceptance) ? null : earliestMs;
-  }
-  if (deps.blocks.get(run.workItemId) === undefined) return earliestMs;
-  return Math.max(
-    earliestMs,
-    Math.max(
-      memory.checkedAt.get(checkKey(resumeTarget(deps, run))) ?? 0,
-      pausedAtMs,
-    ) + BLOCKED_RECHECK_MS,
-  );
-}
-
-// 実行の CI の記録を、push の直前の確かめと同じ決め方(`runRepositoryTarget`)で引く。
-function ciRecordOf(deps: StartNextDeps, run: Run) {
-  const target = resumeTarget(deps, run);
-  return target.productId === null
-    ? undefined
-    : deps.ciRecords.findByName(target.productId, target.repository);
-}
-
-// CI のファイルの変更で止めた実行の、リポジトリの行を持たない CI の印を外す。記録がまだ止める進め方のときだけ外す。
-// その印は、前に再開を試したときに、push の前の確かめが付けたもの(gh の失敗、改名の後など)である。
-// 受け入れと確かめ直しは、行の ID で印を外すので、この印は外れない。
-// 止める進め方のままなら、ファクトリーは再開を試さず(`ciRetryAtMs`)、印は「承認して進める」を待つ節の横に古いまま残る。
-// 外しても、承認した後の publish が、push の前の確かめを改めて通す。
-function forgetHeldRunMarks(deps: StartNextDeps, paused: readonly Run[]) {
-  for (const run of paused) {
-    if (run.pauseReason !== "ci_files_changed") continue;
-    const block = deps.blocks.get(run.workItemId);
-    if (block?.reason !== "ci_exposure" || block.repositoryId !== null) {
-      continue;
-    }
-    const record = ciRecordOf(deps, run);
-    if (record !== undefined && holdsCiFiles(record.check, record.acceptance)) {
-      deps.blocks.delete(run.workItemId);
-    }
-  }
-}
-
-// 一時停止でなくなった実行の、確かめられなかった時刻を消す。
-function forgetUnpausedFailures(memory: Memory, paused: readonly Run[]): void {
-  const ids = new Set(paused.map((run) => run.id));
-  for (const runId of memory.ciRetryFailedAt.keys()) {
-    if (!ids.has(runId)) memory.ciRetryFailedAt.delete(runId);
-  }
-}
-
-// 再開を試した実行で、gh で確かめられたかを覚える。確かめられなければ、その回は再開も着手もしない。
-function rememberRetryCheck(
-  deps: StartNextDeps,
-  memory: Memory,
-  run: Run,
-  failed: boolean,
-): void {
-  if (failed) {
-    memory.ciRetryFailedAt.set(run.id, deps.clock.now().getTime());
-  } else {
-    memory.ciRetryFailedAt.delete(run.id);
-  }
-}
-
-// CI の確かめで止めた実行を、push の直前の確かめが通るときだけ再開してよいとする。
-// 理由 `ci_exposure` は、「再開」を押されていても確かめる。通らなければ、publish でまた止まるだけであるため。
-// 理由 `ci_files_changed` は、ファクトリーが試すときだけ確かめ、CI のファイルの変更を止めないと答えたときだけ再開する。
-// 「承認して進める」で頼まれた再開は確かめない。承認したコミットなら、止めずに push するため。
-// 確かめが止めたときは、作業項目に CI の印が付いている。印のある項目は `BLOCKED_RECHECK_MS` の間、再開の候補にしない(`recentlyBlocked`)。
-async function passesPushGate(deps: StartNextDeps, run: Run): Promise<boolean> {
-  const held =
-    run.pauseReason === "ci_files_changed" && run.resumeRequestedAt === null;
-  if (run.pauseReason !== "ci_exposure" && !held) return true;
-  const outcome = await deps.checkBeforePush(run);
-  if (outcome.kind === "blocked") return false;
-  return !(held && outcome.holdCiFiles);
 }
 
 // 再開する実行を、書く直前に読み直して選び直す。確かめの await の間に中止して元に戻されると、
@@ -661,18 +532,15 @@ async function resumeOrIdle(
     NO_REPOSITORIES,
     "resume",
   );
-  rememberRetryCheck(deps, memory, run, access.kind === "failed");
   if (access.kind === "failed") {
     return { idle: ghFailureIdleReason(access.failure) };
   }
   if (access.kind === "blocked") return { idle: "nothing_to_start" };
   const runName = await checkRunName(deps, memory, run, access);
-  rememberRetryCheck(deps, memory, run, runName.kind === "failed");
   if (runName.kind === "failed") {
     return { idle: ghFailureIdleReason(runName.failure) };
   }
   if (runName.kind === "blocked") return { idle: "nothing_to_start" };
-  if (!(await passesPushGate(deps, run))) return { idle: "nothing_to_start" };
   // 印は、実行の名前まで確かめてから外す。途中で外すと、同じ印を付け直すまでの間、画面から印が消えるため。
   clearAccessBlock(deps, run.workItemId);
   const again = resumeCandidate(deps, memory, livePausedRuns(deps), autoRun);
@@ -731,13 +599,9 @@ async function checkRunName(
 // 作業項目と実行は、1つのトランザクションで移す。移せなければ(読み直す間に状態が変わったなど)、どちらも一時停止のまま残す。
 function resumeRun(deps: StartNextDeps, run: Run): boolean {
   const now = deps.clock.now();
-  // 「再開」を押された実行は人の、利用の上限の解除と CI の印の外れで再開した実行はファクトリーの移り変わりとして残す。
+  // 「再開」を押された実行は人の、利用の上限の解除で再開した実行はファクトリーの移り変わりとして残す。
   const requested = run.resumeRequestedAt !== null;
-  const reason = requested
-    ? "resume"
-    : isCiPause(run.pauseReason)
-      ? "ci_cleared"
-      : "usage_limit_reset";
+  const reason = requested ? "resume" : "usage_limit_reset";
   const resumed = deps.workItems.setStatus(
     run.workItemId,
     "paused",
@@ -867,12 +731,11 @@ function recentlyBlocked(
   );
 }
 
-// 使うリポジトリと CI を確かめ、印を付け外しする。同じ回の答えは、プロダクトとリポジトリごとに `checks` で使い回す。
+// 使うリポジトリを確かめ、印を付け外しする。同じ回の答えは、プロダクトとリポジトリごとに `checks` で使い回す。
 // 問い合わせた項目の印は、答えを受け取ったのと同じ続きで付ける(`checkTarget`)。
-// ここで付けると、`checkTarget` から戻るのを待つ間に受け入れが外した CI の印を、古い答えで付け直してしまうため。
+// ここで付けると、`checkTarget` から戻るのを待つ間に確かめ直しが外した印を、古い答えで付け直してしまうため。
 // 同じ回で使い回した答えでは、ここで付ける。使い回せるかは、`roundAnswer` が決める。
-// 着手(`start`)では、使ってよければ、リポジトリと CI の印を外す。設定のファイルの印は、`hasConfig` が受け持つ。
-// CI の覚えた結果を使った答えは印を外さないので、ここで外す。
+// 着手(`start`)では、使ってよければ、リポジトリの印を外す。設定のファイルの印は、`hasConfig` が受け持つ。
 // 再開(`resume`)では、覚えた結果を使わずに問い合わせる。再開は少なく、確かめた答えで実行の名前も確かめるため(`checkRunName`)。
 // 再開では、使ってよくても印を外さない。外すのは、実行の名前まで確かめた後である(`resumeOrIdle`)。
 async function checkAccess(
@@ -905,7 +768,7 @@ async function checkAccess(
 
 // 同じ回の答えを、使い回せるときだけ返す。
 // 使ってはいけない答えは、問い合わせた項目の印が、そのとき付けたままの間だけ使い回す。
-// 印が変わっていれば、待つ間に人が CI を受け入れたか確かめ直したので、問い合わせ直して、その結果を映す。
+// 印が変わっていれば、待つ間に人が確かめ直したので、問い合わせ直して、その結果を映す。
 function roundAnswer(
   deps: StartNextDeps,
   round: RoundCheck | undefined,
@@ -921,40 +784,22 @@ function roundAnswer(
   return checked;
 }
 
-// 使うリポジトリを GitHub で確かめ、使ってよければ、続けて CI を確かめる。使ってはいけなければ、項目に印を付ける。
-// CI は、確かめた今の名前と ID で引く。改名の後は、保存した行も新しい名前に書き戻してあるため。
-// 再開(`resume`)では、どちらも覚えた結果を使わない。
+// 使うリポジトリを GitHub で確かめる。使ってはいけなければ、項目に印を付ける。
+// 再開(`resume`)では、覚えた結果を使わない。
 async function checkTarget(
   deps: StartNextDeps,
   target: AccessTarget,
   mode: "start" | "resume",
 ): Promise<TargetCheck> {
-  const reuse = mode === "start";
   const checked = await deps.checkRepository(
     target.productId,
     target.repository,
-    { reuse },
+    { reuse: mode === "start" },
   );
   if (checked.kind === "denied") {
     return deny(deps, target, {
       reason: checked.reason,
       repository: target.repository,
-    });
-  }
-  if (checked.kind === "failed") return checked;
-  const ci = await deps.checkCiExposure(
-    {
-      productId: target.productId,
-      fullName: checked.fullName,
-      githubId: checked.githubId,
-    },
-    { reuse },
-  );
-  if (ci.kind === "failed") return ci;
-  if (ci.kind === "needs_decision") {
-    return deny(deps, target, {
-      reason: "ci_exposure",
-      repositoryId: ci.repositoryId,
     });
   }
   return checked;

@@ -124,7 +124,6 @@ const attention = z.discriminatedUnion("kind", [
     reason: z.enum(PAUSE_REASONS),
     workItemId: z.string(),
     title: z.string(),
-    productId: z.string().nullable(),
   }),
   z.object({
     key: z.string(),

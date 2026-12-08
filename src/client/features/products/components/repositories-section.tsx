@@ -17,7 +17,6 @@ import type {
   ProductDetail,
   RepositorySummary,
 } from "@/client/features/products/api/products-api";
-import { CiExposureStatus } from "@/client/features/products/components/ci-exposure-status";
 import { ConfigMissingStatus } from "@/client/features/products/components/config-missing-status";
 import { RemoveRepositoryDialog } from "@/client/features/products/components/remove-repository-dialog";
 import { RepositoryBlockerStatus } from "@/client/features/products/components/repository-blocker-status";
@@ -25,11 +24,10 @@ import { RepositoryPicker } from "@/client/features/products/components/reposito
 import { useAddRepositoryForm } from "@/client/features/products/hooks/use-add-repository-form";
 import { useRemoveRepository } from "@/client/features/products/hooks/use-remove-repository";
 import { addedAnnouncement } from "@/client/features/products/lib/repository-picker";
-import { rowBelowOrder } from "@/client/features/products/lib/row-below";
 import { rowStateSentence } from "@/client/features/products/lib/row-state";
 import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
 
-// 行の下の表示を、`rowBelowOrder` の順に並べる。鍵を付けて並べるので、並びが替わっても表示を作り直さない。
+// 行の下の表示。1行の小さな文を帯より上に、帯は行の最後に置く(docs/ui/products.md の「行の下の表示」)。
 function RowBelow({
   productId,
   repository,
@@ -37,25 +35,11 @@ function RowBelow({
   productId: string;
   repository: RepositorySummary;
 }) {
-  const displays = {
-    config: <ConfigMissingStatus key="config" repository={repository} />,
-    ci: (
-      <CiExposureStatus
-        key="ci"
-        productId={productId}
-        repository={repository}
-      />
-    ),
-    blocker: (
-      <RepositoryBlockerStatus
-        key="blocker"
-        productId={productId}
-        repository={repository}
-      />
-    ),
-  };
-  return rowBelowOrder(repository.ci.state, repository.blocker !== null).map(
-    (key) => displays[key],
+  return (
+    <>
+      <ConfigMissingStatus repository={repository} />
+      <RepositoryBlockerStatus productId={productId} repository={repository} />
+    </>
   );
 }
 
@@ -87,7 +71,7 @@ function RepositoryRow({
         aria-hidden="true"
         className="size-4 shrink-0 text-muted-foreground"
       />
-      {/* 戻した行と、CI の表示が替わってボタンが消えた行へ、フォーカスを移す目印(use-remove-repository.ts、row-focus.ts)。 */}
+      {/* 戻した行と、帯が替わってボタンが消えた行へ、フォーカスを移す目印(use-remove-repository.ts、row-focus.ts)。 */}
       <RepositoryLink
         fullName={repository.fullName}
         data-repository-link={repository.fullName}

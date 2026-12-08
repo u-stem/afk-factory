@@ -14,9 +14,6 @@ import type { Fakes } from "./fakes";
 import { addHumanCommit } from "./origins";
 import type { SeededIds } from "./scenarios";
 import {
-  CI_EXPOSED_REPOSITORY,
-  CI_EXPOSED_SETTINGS,
-  CI_EXPOSURE_WORK_ITEM,
   CI_FILES_WORK_ITEM,
   MCP_WORK_ITEM,
   SEED_PRODUCTS,
@@ -366,7 +363,6 @@ async function latestRunIdOf(
  * 見本を登録し、実行を流して、撮る状態を作る。
  *
  * 1. プロダクトを登録し、「ストア」の4項目と、blog-worker の項目を足して自動進行を始める
- *    - 登録の前に、blog-api の CI に、偽の gh の置き場で secret と `pull_request_target` のワークフローを持たせる
  *    - 登録の後に、store-mobile の権限を、偽の gh の置き場で外す
  * 2. 3つが確認待ち、1つが失敗、blog-worker の項目がワークフローの変更で一時停止になるのを待つ
  *    - その後に、自動進行を止める
@@ -380,7 +376,6 @@ async function latestRunIdOf(
  *    - store-site の初期設定の項目が、設定のファイルを足して、確認待ちになる
  *    - 設定の形が正しくない項目に、着手できない印が付く
  *    - store-mobile の項目に、push できない印が付く
- *    - blog-api の項目に、CI の印が付く
  *    - store-admin の2項目を、動き出した後に一時停止と中止にする
  *    - store-admin の最後の項目が、進行中になるのを待つ
  *
@@ -397,11 +392,6 @@ export async function seedAndRun(input: {
   readonly restart: () => Promise<string>;
 }): Promise<{ readonly url: string; readonly ids: SeededIds }> {
   let url = input.url;
-  // 登録の前に、blog-api の CI に secret を持たせる。登録の直後の確かめで、判断の要る結果を記録させるため。
-  await Bun.write(
-    repositoryOverridePath(input.fakes.ghState, CI_EXPOSED_REPOSITORY),
-    `${JSON.stringify({ ci: CI_EXPOSED_SETTINGS })}\n`,
-  );
   // 作業項目にプロダクトを付けるので、プロダクトを先に登録する。
   const products = await seedProducts(url);
   // 登録の後に、store-mobile の権限を読むだけに下げる。着手の前の確かめで「リポジトリに push できません」の印が付く項目を撮るため。
@@ -470,9 +460,6 @@ export async function seedAndRun(input: {
   // 初期設定の項目も、止める項目より上に足す。偽の claude が設定のファイルを足し、検証を通って、確認待ちになる。
   // 確認待ちの実行は枠を使わないので、後の段の着手を止めない。
   const setup = await add(STORE_WORK_ITEMS.setup);
-  // CI の判断が要る項目も、止める項目より上に足す。進行中の項目が枠を取る前に、CI の印が付くため。
-  // 「ブログ」のほかの項目は、store-admin の項目より下に並ぶので、着手の確かめまで届かない。
-  const ciExposure = await add(CI_EXPOSURE_WORK_ITEM);
   // 一時停止と中止にする項目は、進行中のまま残す項目より上に足す。上から順に着手するので、先に動き出して止められるため。
   const paused = await add(STORE_WORK_ITEMS.paused);
   const canceled = await add(STORE_WORK_ITEMS.canceled);
@@ -548,12 +535,6 @@ export async function seedAndRun(input: {
       startBlocker: "no_push",
     },
     { label: "setup item in review", id: setup, status: "in_review" },
-    {
-      label: "item whose CI needs a decision",
-      id: ciExposure,
-      status: "todo",
-      startBlocker: "ci_exposure",
-    },
     { label: "paused item", id: paused, status: "paused" },
     {
       label: "item held for its workflow change",
@@ -586,7 +567,6 @@ export async function seedAndRun(input: {
       invalidConfigItem: invalidConfig,
       noPushItem: noPush,
       setupItem: setup,
-      ciExposureItem: ciExposure,
       ciFilesItem: ciFiles,
       pausedItem: paused,
       canceledItem: canceled,

@@ -12,11 +12,9 @@ import {
 import {
   products,
   repositories,
-  repositoryCiAcceptances,
   runs,
   workItems,
 } from "@/server/infrastructure/db/schema";
-import { createSqliteCiExposureRecords } from "@/server/infrastructure/db/sqlite-ci-exposure-records";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -78,9 +76,7 @@ function rawItemOf(id: string) {
     .get();
 }
 
-function countRows(
-  table: typeof products | typeof repositories | typeof repositoryCiAcceptances,
-): number {
+function countRows(table: typeof products | typeof repositories): number {
   // `db.get` は行を配列で返すので、オブジェクトで読める `db.all` を使う。
   // 表を埋め込むと、drizzle は値ではなく表の名前として書く。
   const [row] = db.all<{ n: number }>(sql`SELECT count(*) AS n FROM ${table}`);
@@ -541,26 +537,6 @@ describe("createSqliteProductRepository", () => {
     repository.purgeDeletedBefore(THRESHOLD.getTime());
 
     expect(countRows(repositories)).toBe(2);
-  });
-
-  test("purges the CI acceptances of the purged products", () => {
-    const repository = deletedAroundThreshold();
-    const records = createSqliteCiExposureRecords(db);
-    for (const id of ["before", "at", "after", "alive"]) {
-      records.addAcceptance({
-        id: `acceptance-${id}`,
-        productId: id,
-        githubId: null,
-        fullName: "acme/app",
-        choice: "accept",
-        accepted: [],
-        decidedAt: CREATED_AT,
-      });
-    }
-
-    repository.purgeDeletedBefore(THRESHOLD.getTime());
-
-    expect(countRows(repositoryCiAcceptances)).toBe(2);
   });
 
   test("returns the number of purged products", () => {

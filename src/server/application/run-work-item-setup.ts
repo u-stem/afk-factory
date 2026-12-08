@@ -51,7 +51,7 @@ export type SetupFindings = {
  *   リポジトリに人が書いた指示のファイル(`existingInstructionPath`)があるときは、`CLAUDE.md` も変えないこと
  * - `CLAUDE.md` を足すなら、git が無視していないことと、中身の決まりを守ること(`claudeMdFileViolations`)
  * - 設定のファイルが、検証するコミットにあり、形が合うこと。着手のコミットから読まず、エージェントがコミットした中身を読む
- * - 設定が、上限と形を守り、シェルの記号を含まないこと(`configViolations`)。
+ * - 設定が、上限と形を守り、シェルの記号を含まず、`workflowChanges` を `allow` にしていないこと(`configViolations`)。
  *   守らない設定は、コマンドを流さずに返す
  * - 検証に、何も確かめないものがないこと(`isNoOpCheck`)。検証は、コミット済みのきれいな作業ツリーで流れるため。
  *   シェルの記号を断った後なので、最初の語を見るこの判定は、記号でつないだ迂回に破られない
@@ -198,7 +198,7 @@ function brokenConfig(violations: readonly ConfigViolation[]): Problem {
   const more = omitted > 0 ? [`and ${omitted} more`] : [];
   return {
     kind: "checks_failed",
-    detail: `${CONFIG_PATH} breaks the rules of the config (no shell symbols, printable ASCII commands, the limits of the counts and the lengths): ${[...shown, ...more].join("; ")}`,
+    detail: `${CONFIG_PATH} breaks the rules of the config (no shell symbols, printable ASCII commands, the limits of the counts and the lengths, workflowChanges not set to allow): ${[...shown, ...more].join("; ")}`,
   };
 }
 

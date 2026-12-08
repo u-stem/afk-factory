@@ -1,6 +1,5 @@
 import type { AddWorkItemBody } from "@/client/features/work-items/api/work-items-api";
 
-import type { FakeCi } from "./fake-gh";
 import { STORE_ORIGINS } from "./origins";
 
 /** 実行を流す見本のプロダクトの名前。 */
@@ -225,51 +224,6 @@ export const STORE_WORK_ITEMS = {
     description: "受け付けた日の新しい順に並べる。",
   },
 } as const satisfies Record<string, SeedWorkItem>;
-
-/** CI の設定を、偽の gh の置き場に書くリポジトリ。登録の直後の確かめで、判断の要る結果になる。 */
-export const CI_EXPOSED_REPOSITORY = "acme/blog-api";
-
-/**
- * `CI_EXPOSED_REPOSITORY` の CI の設定。偽の gh の置き場の `ci` に書く(`fake-gh.ts` の `FakeCi`)。
- *
- * 見つかったものに、リポジトリの secret、Environment の secret、`GITHUB_TOKEN` の権限の3つが並ぶようにする。
- * 書くのは secrets の名前だけで、値はない。
- * 既定のブランチの立場で動くワークフロー(`pull_request_target`)も1つ持たせる。
- */
-export const CI_EXPOSED_SETTINGS = {
-  secrets: ["NPM_TOKEN"],
-  environments: [{ name: "preview", secrets: ["API_KEY"] }],
-  tokenWrite: true,
-  workflows: [
-    {
-      path: ".github/workflows/preview.yml",
-      content: [
-        "on:",
-        "  pull_request_target:",
-        "    types: [opened, synchronize]",
-        "jobs:",
-        "  preview:",
-        "    runs-on: ubuntu-latest",
-        "    steps:",
-        "      - run: echo preview",
-        "",
-      ].join("\n"),
-    },
-  ],
-} satisfies Partial<FakeCi>;
-
-/**
- * CI の判断が要るリポジトリを選んだ、「ブログ」の作業項目。着手の前の確かめで、CI の印が付く。
- *
- * 一覧の行と、詳細の実行のタブの知らせの帯に、CI の印を撮るため。
- */
-export const CI_EXPOSURE_WORK_ITEM: SeedWorkItem = {
-  title: "記事の下書きを、公開の前に共有できるリンクを作る",
-  kind: "feature",
-  product: "ブログ",
-  repository: CI_EXPOSED_REPOSITORY,
-  description: "",
-};
 
 /**
  * ワークフローを書き換える、「ブログ」の作業項目。blog-worker で流し、push の前で、ワークフローの変更で一時停止になる。

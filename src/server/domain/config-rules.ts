@@ -8,6 +8,31 @@ import {
 export const CONFIG_PATH = ".afk-factory/config.json";
 
 /**
+ * `workflowChanges` の値。ワークフローなど CI のファイルの変更を、push の前に止めるかを決める。
+ *
+ * `hold` は、人が承認したコミットでない限り止める。`allow` は、止めずに push する。省くと `hold` になる。
+ * 値の SSOT は、この定数である。設定の読み方(`src/server/infrastructure/repo-config.ts`)が読む。
+ */
+export const WORKFLOW_CHANGES = ["hold", "allow"] as const;
+
+/** `workflowChanges` の値。 */
+export type WorkflowChanges = (typeof WORKFLOW_CHANGES)[number];
+
+/**
+ * CI のファイルの変更を、push の前に止めるかを答える。
+ *
+ * 設定のファイルは、着手のコミットから読んだものを使う。エージェントが書き換えても、その実行の決まりは変わらない。
+ * 初期設定の項目は、設定のファイルがまだないので null で、止める。
+ *
+ * @param config 着手のコミットから読んだ設定。なければ null。
+ */
+export function holdsWorkflowChanges(
+  config: { readonly workflowChanges: WorkflowChanges } | null,
+): boolean {
+  return config?.workflowChanges !== "allow";
+}
+
+/**
  * 設定のファイルの形の上限。
  * 初期設定の項目の検証(`configViolations`)と、エージェントへの頼み方が、同じ値を読む。
  */
@@ -36,7 +61,8 @@ export type ConfigViolation = {
     | "invalid_name"
     | "duplicate_name"
     | "invalid_path"
-    | "too_many";
+    | "too_many"
+    | "must_be_hold";
   /** `too_many` のときの、並びの上限。 */
   readonly max?: number;
 };
@@ -52,6 +78,7 @@ function commandRule(run: string): ConfigViolation["rule"] | null {
  * エージェントが書いた設定が、上限と形の決まりを守っているかを確かめる。
  *
  * 決まりは、上限(`CONFIG_LIMITS`)と、コマンドの形(`COMMAND_PATTERN`)と、検証の名前の形と、パスの形と、シェルの記号を含むコマンドを断ること(`hasShellSymbols`)である。
+ * `workflowChanges` を `allow` にすることも断る(`must_be_hold`)。エージェントが、自分の足す設定で、ワークフローの変更を止める決まりを緩めないため。
  * 記号を断るのは、記号でつないだ「何も確かめない検証」(`isNoOpCheck` が見るのは最初の語だけ)を、通さないためである。
  * 並びの上限を超えたときは、並びの位置に `too_many` を挙げ、並びの中の行も確かめる。
  *
@@ -63,6 +90,7 @@ export function configViolations(config: {
   readonly checks: readonly { readonly name: string; readonly run: string }[];
   readonly prTemplate: string | null;
   readonly protectedPaths: readonly string[];
+  readonly workflowChanges: WorkflowChanges;
 }): readonly ConfigViolation[] {
   const violations: ConfigViolation[] = [];
   const add = (
@@ -114,6 +142,7 @@ export function configViolations(config: {
     if (path.length > CONFIG_LIMITS.pathLength) add(field, "too_long");
     else if (!NO_CONTROL_PATTERN.test(path)) add(field, "invalid_path");
   }
+  if (config.workflowChanges !== "hold") add("workflowChanges", "must_be_hold");
   return violations;
 }
 

@@ -28,7 +28,6 @@ function itemRunsPath(workItemId: string): string {
  *
  * 題と本文は、`afkctl status` と同じ文である(`attentionText`)。
  * 行き先は、claude のログインの問題なら設定の「エージェント」のページ、項目の問題なら項目の実行のタブ、ほかはホーム。
- * CI の設定を確かめる通知は、項目のプロダクトが分かれば、その設定の画面へ行く。判断はそこのリポジトリの行でするため。
  *
  * @param entry 人の出番の1件。
  * @returns 通知の文、添える内容、`tag`、行き先。
@@ -50,9 +49,6 @@ function urlOf(entry: AttentionEntry): string {
     case "review_backlog":
       return "/";
     case "decision_needed":
-      return entry.reason === "ci_exposure" && entry.productId !== null
-        ? `/products/${encodeURIComponent(entry.productId)}/settings`
-        : itemRunsPath(entry.workItemId);
     case "repeated_failure":
       return itemRunsPath(entry.workItemId);
   }

@@ -8,7 +8,6 @@ import {
   finishedPreparing,
   hasCommitTrailer,
   isCanceledMidRun,
-  isCiPause,
   isCloseReason,
   isFailureKind,
   isPauseReason,
@@ -100,18 +99,6 @@ describe("run value guards", () => {
     ["close reason", isCloseReason, "too_big", "INTENT"],
   ])("accepts only known values (%s)", (_case, guard, known, unknown) => {
     expect([guard(known), guard(unknown)]).toEqual([true, false]);
-  });
-});
-
-describe("isCiPause", () => {
-  test.each([
-    ["ci_exposure", true],
-    ["ci_files_changed", true],
-    ["usage_limit", false],
-    ["user", false],
-    [null, false],
-  ] as const)("tells a pause by the CI checks (%s)", (reason, expected) => {
-    expect(isCiPause(reason)).toBe(expected);
   });
 });
 

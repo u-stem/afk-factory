@@ -9,17 +9,16 @@ import {
 function blocked(overrides: Partial<SettingsTargetItem> = {}) {
   return {
     status: "todo",
-    startBlocker: "ci_exposure",
+    startBlocker: "no_push",
     productId: "product-a",
     repository: "acme/web",
-    run: null,
     ...overrides,
   } satisfies SettingsTargetItem;
 }
 
 describe("settingsTarget", () => {
   test.each([["todo"], ["paused"]] as const)(
-    "leads a CI-marked item to its repository's row (%s)",
+    "leads a blocked item to its repository's row (%s)",
     (status) => {
       expect(settingsTarget(blocked({ status }))).toEqual({
         productId: "product-a",
@@ -75,49 +74,9 @@ describe("settingsTarget", () => {
     ["no product", { startBlocker: "no_product", productId: null }],
     ["an unchosen repository", { startBlocker: "repository_not_chosen" }],
     ["no mark", { startBlocker: null }],
-    ["no product for a CI mark", { productId: null }],
+    ["no product for a mark", { productId: null }],
     ["a running item", { status: "running" }],
   ] as const)("leads nowhere (%s)", (_case, overrides) => {
     expect(settingsTarget(blocked(overrides))).toBeNull();
-  });
-
-  test("leads a pause by the CI exposure check to its repository's row", () => {
-    expect(
-      settingsTarget(
-        blocked({
-          status: "paused",
-          startBlocker: null,
-          run: { pauseReason: "ci_exposure", resumeRequested: false },
-        }),
-      ),
-    ).toEqual({ productId: "product-a", repository: "acme/web" });
-  });
-
-  test.each([
-    [
-      "another mark first",
-      {
-        startBlocker: "repository_not_chosen",
-        run: { pauseReason: "ci_exposure", resumeRequested: false },
-      },
-    ],
-    [
-      "held CI files",
-      {
-        startBlocker: null,
-        run: { pauseReason: "ci_files_changed", resumeRequested: false },
-      },
-    ],
-    [
-      "a requested resume",
-      {
-        startBlocker: null,
-        run: { pauseReason: "ci_exposure", resumeRequested: true },
-      },
-    ],
-  ] as const)("leads a CI pause nowhere (%s)", (_case, overrides) => {
-    expect(
-      settingsTarget(blocked({ status: "paused", ...overrides })),
-    ).toBeNull();
   });
 });

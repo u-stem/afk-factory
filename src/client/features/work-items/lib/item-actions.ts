@@ -3,7 +3,6 @@ import type {
   PauseReason,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
-import { isCiPauseReason } from "@/client/features/work-items/lib/ci-pause";
 import type { QuotedMessage } from "@/client/lib/quoted-message";
 import { conflictText } from "@/shared/action-conflict-text";
 
@@ -45,9 +44,8 @@ const TRY_AGAIN_MESSAGES = {
  * 一時停止の項目で、「再開」を隠すかを決める。
  *
  * 「再開」を押して、再開を待っているときは、もう一度押せないよう隠す。
- * CI の確かめで止めた一時停止(`ci_files_changed`、`ci_exposure`)も隠す。
- * `ci_files_changed` は、承認せずに再開しても、また止まるだけであるため。承認するのは、実行のタブの「承認して進める」である。
- * `ci_exposure` は、CI の印が外れたら、ファクトリーが再開を試すため。
+ * CI のファイルの変更で止めた一時停止(`ci_files_changed`)も隠す。
+ * 承認せずに再開しても、また止まるだけであるため。承認するのは、実行のタブの「承認して進める」である。
  *
  * @param run 今の実行の、「再開」を押したかと、一時停止の理由。実行がなければ undefined。
  */
@@ -61,7 +59,7 @@ export function hidesResume(
 ): boolean {
   return (
     run !== undefined &&
-    (run.resumeRequested || isCiPauseReason(run.pauseReason))
+    (run.resumeRequested || run.pauseReason === "ci_files_changed")
   );
 }
 

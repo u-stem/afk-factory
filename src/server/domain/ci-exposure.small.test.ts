@@ -3,35 +3,21 @@ import { describe, expect, test } from "bun:test";
 import {
   type BranchPolicyName,
   type BranchProtection,
-  type CiAcceptance,
   type CiEnvironment,
-  type CiExposureCheck,
-  ciExposureState,
-  type CiExposureView,
-  ciExposureView,
   type CiFinding,
-  ciFindingsKey,
   type CiSettings,
   couldMatchAgentBranch,
   type DeploymentBranchPolicy,
   environmentRestriction,
   excludesAgentBranches,
-  holdsCiFiles,
   judgeCiExposure,
-  latestAcceptance,
   needsBranchPolicyNames,
   needsBranchProtection,
-  reusableCiExposure,
   RULESET_ALL_BRANCHES,
   rulesetCouldMatchAgentBranch,
   UNREADABLE,
   WORKFLOW_FILES_SOURCE,
 } from "@/server/domain/ci-exposure";
-
-const CHECKED_AT = new Date("2026-12-05T09:00:00.000Z");
-const DECIDED_AT = new Date("2026-12-05T09:05:00.000Z");
-const SOON = new Date("2026-12-05T09:01:00.000Z");
-const TEN_MINUTES_LATER = new Date("2026-12-05T09:10:00.000Z");
 
 // Actions が有効で、何も見つからない設定。各テストは、1つの項目だけを差し替える。
 const SAFE = {
@@ -71,14 +57,6 @@ const UNREADABLE_RULES: CiFinding = {
   source: "branch_protection_rules",
   environment: null,
 };
-
-function check(findings: readonly CiFinding[]): CiExposureCheck {
-  return { findings, checkedAt: CHECKED_AT, actionsEnabled: true };
-}
-
-function acceptance(accepted: readonly CiFinding[]): CiAcceptance {
-  return { accepted, decidedAt: DECIDED_AT, choice: "accept" };
-}
 
 describe("judgeCiExposure", () => {
   test("finds nothing when Actions is disabled", () => {
@@ -507,261 +485,6 @@ describe("needsBranchProtection", () => {
   });
 });
 
-describe("ciExposureState", () => {
-  test("is unchecked before the first check", () => {
-    expect(ciExposureState(null, null)).toBe("unchecked");
-  });
-
-  test("is safe without findings even after an acceptance", () => {
-    expect(ciExposureState(check([]), acceptance([NPM_TOKEN]))).toBe("safe");
-  });
-
-  test("needs a decision for findings nobody accepted", () => {
-    expect(ciExposureState(check([NPM_TOKEN]), null)).toBe("needs_decision");
-  });
-
-  test.each<[string, CiFinding]>([
-    ["repository secret", NPM_TOKEN],
-    ["organization secret", DEPLOY_KEY],
-    ["environment secret", API_KEY],
-    ["write token", TOKEN_WRITE],
-    ["approving reviews", CAN_APPROVE],
-    ["unreadable setting", UNREADABLE_SECRETS],
-    ["unreadable environment setting", UNREADABLE_PREVIEW],
-  ])(
-    "is accepted when the same finding was accepted (%s)",
-    (_case, finding) => {
-      expect(
-        ciExposureState(check([finding]), acceptance([{ ...finding }])),
-      ).toBe("accepted");
-    },
-  );
-
-  test("stays accepted when findings went away", () => {
-    expect(
-      ciExposureState(check([NPM_TOKEN]), acceptance([NPM_TOKEN, TOKEN_WRITE])),
-    ).toBe("accepted");
-  });
-
-  test("needs a decision again when a finding was added", () => {
-    expect(
-      ciExposureState(check([NPM_TOKEN, TOKEN_WRITE]), acceptance([NPM_TOKEN])),
-    ).toBe("needs_decision");
-  });
-
-  test.each<[string, CiFinding, CiFinding]>([
-    [
-      "another secret name",
-      NPM_TOKEN,
-      { kind: "repository_secret", name: "PYPI_TOKEN" },
-    ],
-    [
-      "the same name in the organization",
-      NPM_TOKEN,
-      { kind: "organization_secret", name: "NPM_TOKEN" },
-    ],
-    [
-      "another environment",
-      API_KEY,
-      { kind: "environment_secret", environment: "staging", name: "API_KEY" },
-    ],
-    [
-      "another unreadable setting",
-      UNREADABLE_SECRETS,
-      { kind: "unreadable", source: "environments", environment: null },
-    ],
-  ])(
-    "needs a decision for a finding unlike the accepted one (%s)",
-    (_case, accepted, found) => {
-      expect(ciExposureState(check([found]), acceptance([accepted]))).toBe(
-        "needs_decision",
-      );
-    },
-  );
-});
-
-describe("reusableCiExposure", () => {
-  test.each<[string, CiExposureCheck, CiAcceptance | null]>([
-    ["safe", check([]), null],
-    ["accepted", check([NPM_TOKEN]), acceptance([NPM_TOKEN])],
-  ])("reuses a fresh result (%s)", (_case, last, accepted) => {
-    expect(reusableCiExposure(last, accepted, SOON)).toBe(true);
-  });
-
-  test.each<[string, CiExposureCheck | null, Date]>([
-    ["unchecked", null, SOON],
-    ["needs a decision", check([NPM_TOKEN]), SOON],
-    ["ten minutes old", check([]), TEN_MINUTES_LATER],
-  ])("asks GitHub again (%s)", (_case, last, now) => {
-    expect(reusableCiExposure(last, null, now)).toBe(false);
-  });
-});
-
-describe("ciExposureView", () => {
-  test("shows the state, the findings, and the times", () => {
-    const expected: CiExposureView = {
-      state: "accepted",
-      findings: [NPM_TOKEN],
-      findingsKey: ciFindingsKey([NPM_TOKEN]),
-      checkedAt: CHECKED_AT,
-      acceptedAt: DECIDED_AT,
-    };
-
-    expect(ciExposureView(check([NPM_TOKEN]), acceptance([NPM_TOKEN]))).toEqual(
-      expected,
-    );
-  });
-
-  test("shows an unchecked repository without times", () => {
-    expect(ciExposureView(null, null)).toEqual({
-      state: "unchecked",
-      findings: [],
-      findingsKey: "[]",
-      checkedAt: null,
-      acceptedAt: null,
-    });
-  });
-});
-
-describe("ciFindingsKey", () => {
-  test("gives the same key whatever the order", () => {
-    expect(ciFindingsKey([NPM_TOKEN, DEPLOY_KEY])).toBe(
-      ciFindingsKey([DEPLOY_KEY, NPM_TOKEN]),
-    );
-  });
-
-  test("gives the same key when a finding repeats", () => {
-    expect(ciFindingsKey([NPM_TOKEN, NPM_TOKEN])).toBe(
-      ciFindingsKey([NPM_TOKEN]),
-    );
-  });
-
-  test("gives another key for another set", () => {
-    expect(ciFindingsKey([NPM_TOKEN])).not.toBe(
-      ciFindingsKey([NPM_TOKEN, DEPLOY_KEY]),
-    );
-  });
-
-  test("gives another key for the same name of another kind", () => {
-    expect(
-      ciFindingsKey([{ kind: "organization_secret", name: "NPM_TOKEN" }]),
-    ).not.toBe(ciFindingsKey([NPM_TOKEN]));
-  });
-
-  test("gives a key for no findings", () => {
-    expect(ciFindingsKey([])).toBe("[]");
-  });
-});
-
-describe("latestAcceptance", () => {
-  function owned(fullName: string, githubId: string | null, decidedAt: Date) {
-    return { fullName, githubId, decidedAt };
-  }
-
-  test("picks the last acceptance of the same GitHub id", () => {
-    const first = owned("acme/web", "R_1", CHECKED_AT);
-    const second = owned("acme/site", "R_1", DECIDED_AT);
-
-    expect(
-      latestAcceptance({ fullName: "acme/site", githubId: "R_1" }, [
-        first,
-        second,
-      ]),
-    ).toBe(second);
-  });
-
-  test("ignores another repository that held the name", () => {
-    expect(
-      latestAcceptance({ fullName: "acme/web", githubId: "R_2" }, [
-        owned("acme/web", "R_1", CHECKED_AT),
-      ]),
-    ).toBeUndefined();
-  });
-
-  test.each([
-    [
-      "the repository has no id",
-      { fullName: "acme/web", githubId: null },
-      owned("Acme/Web", "R_1", CHECKED_AT),
-    ],
-    [
-      "the acceptance has no id",
-      { fullName: "Acme/Web", githubId: "R_1" },
-      owned("acme/web", null, CHECKED_AT),
-    ],
-  ])(
-    "matches by the name without regard to case (%s)",
-    (_case, repository, accepted) => {
-      expect(latestAcceptance(repository, [accepted])).toBe(accepted);
-    },
-  );
-
-  test("ignores an acceptance of another name without an id", () => {
-    expect(
-      latestAcceptance({ fullName: "acme/web", githubId: null }, [
-        owned("acme/api", null, CHECKED_AT),
-      ]),
-    ).toBeUndefined();
-  });
-});
-
-describe("held state", () => {
-  const AT = new Date("2026-12-06T09:00:00.000Z");
-  const NOW = new Date("2026-12-06T09:05:00.000Z");
-  const TOKEN: CiFinding = { kind: "repository_secret", name: "NPM_TOKEN" };
-  const OTHER: CiFinding = { kind: "token_write" };
-  const CHECK: CiExposureCheck = {
-    findings: [TOKEN],
-    checkedAt: AT,
-    actionsEnabled: true,
-  };
-  const HOLD: CiAcceptance = {
-    accepted: [TOKEN],
-    decidedAt: AT,
-    choice: "hold_ci_files",
-  };
-  const ACCEPT: CiAcceptance = { ...HOLD, choice: "accept" };
-
-  test("holds the CI files when the latest choice covers the findings", () => {
-    expect(ciExposureState(CHECK, HOLD)).toBe("held");
-  });
-
-  test("asks for a decision when a new finding is outside the held findings", () => {
-    expect(ciExposureState({ ...CHECK, findings: [TOKEN, OTHER] }, HOLD)).toBe(
-      "needs_decision",
-    );
-  });
-
-  test("reuses a fresh held result", () => {
-    expect(reusableCiExposure(CHECK, HOLD, NOW)).toBe(true);
-  });
-
-  test.each<[string, CiExposureCheck | null, CiAcceptance | null, boolean]>([
-    [
-      "Actions disabled",
-      { ...CHECK, findings: [], actionsEnabled: false },
-      null,
-      false,
-    ],
-    ["accepted without holding", CHECK, ACCEPT, false],
-    ["held", CHECK, HOLD, true],
-    [
-      "an acceptance that no longer covers the findings",
-      { ...CHECK, findings: [TOKEN, OTHER] },
-      ACCEPT,
-      true,
-    ],
-    ["safe", { ...CHECK, findings: [] }, null, true],
-    ["a decision needed", CHECK, null, true],
-    ["unchecked", null, null, true],
-  ])(
-    "tells whether to hold the CI files (%s)",
-    (_case, check, acceptance, expected) => {
-      expect(holdsCiFiles(check, acceptance)).toBe(expected);
-    },
-  );
-});
-
 describe("workflow findings", () => {
   const A_YML = ".github/workflows/a.yml";
   const unreadable = (path: string): CiFinding => ({
@@ -822,40 +545,5 @@ describe("workflow findings", () => {
     expect(judgeCiExposure({ ...SAFE, workflows: UNREADABLE })).toEqual([
       unreadable(".github/workflows"),
     ]);
-  });
-
-  test("tells unreadable workflow files apart by their paths", () => {
-    expect(ciFindingsKey([unreadable(A_YML)])).not.toBe(
-      ciFindingsKey([unreadable(".github/workflows/b.yml")]),
-    );
-  });
-
-  test("tells base-context findings apart by their triggers", () => {
-    const finding = (trigger: "status" | "workflow_run"): CiFinding => ({
-      kind: "base_context_workflow",
-      path: A_YML,
-      trigger,
-    });
-
-    expect(ciFindingsKey([finding("status")])).not.toBe(
-      ciFindingsKey([finding("workflow_run")]),
-    );
-  });
-
-  test("asks for a decision when another workflow becomes unreadable", () => {
-    expect(
-      ciExposureState(
-        {
-          findings: [unreadable(A_YML), unreadable(".github/workflows/b.yml")],
-          checkedAt: CHECKED_AT,
-          actionsEnabled: true,
-        },
-        {
-          accepted: [unreadable(A_YML)],
-          decidedAt: DECIDED_AT,
-          choice: "accept",
-        },
-      ),
-    ).toBe("needs_decision");
   });
 });
