@@ -1,14 +1,11 @@
-/** 作業項目の一覧の表示。`unfinished` は未完了の項目を区切って並べ、`done` は終わった項目を1本に並べる。 */
-export type WorkItemView = "unfinished" | "done";
-
-/** 完了の表示が、最初に読む件数と、「さらに表示」で足す件数。 */
+/** 終了のタブが、最初に読む件数と、「さらに表示」で足す件数。 */
 export const DONE_PAGE_SIZE = 50;
 
-// 完了の表示が一度に読む件数の上限。サーバーが受け付ける上限(`/api/work-items/done` の `limit`)と同じ値にする。
+// 終了のタブが一度に読む件数の上限。サーバーが受け付ける上限(`/api/work-items/done` の `limit`)と同じ値にする。
 const DONE_LIMIT_MAX = 1000;
 
 /**
- * URL の `limit` を、完了の表示が読む件数として読む。
+ * URL の `limit` を、終了のタブが読む件数として読む。
  *
  * @param value URL の問い合わせから読んだ値。ルーターが数に直したものか、直せなかった文字列など。
  * @returns 1 から上限までの整数なら、その数。ほかは undefined(最初の件数で読む)。
@@ -33,7 +30,7 @@ export function nextDoneLimit(limit: number): number {
 }
 
 /**
- * 完了の表示の、一覧の下に置くもの。
+ * 終了のタブの、一覧の下に置くもの。
  *
  * - `more`: 「さらに表示」のボタン
  * - `capped`: 一度に読める上限まで読んだので、これ以上は出せないことを伝える文
@@ -42,7 +39,7 @@ export function nextDoneLimit(limit: number): number {
 export type DoneListEnd = "more" | "capped" | "none";
 
 /**
- * 完了の表示の、一覧の下に置くものを決める。
+ * 終了のタブの、一覧の下に置くものを決める。
  *
  * 上限まで読んだら、続きがあっても「さらに表示」を出さない。サーバーが、それより多くは一度に返さないため。
  * そのときは、続きがあることを隠さず、文で伝える。

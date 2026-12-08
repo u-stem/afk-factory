@@ -1,6 +1,6 @@
 import type { Factory, WorkItemStatus } from "@/shared/api-types";
 
-/** 未完了の一覧の区切り。 */
+/** 要対応、自動、保留のタブの、状態ごとの区切り。 */
 export type SectionId =
   "failed" | "in_review" | "paused" | "running" | "todo" | "on_hold";
 
@@ -19,7 +19,8 @@ export const SECTION_ORDER = [
   "on_hold",
 ] as const satisfies readonly SectionId[];
 
-// 区切りの見出しの横に添える、並びの意味。ない区切りは添えない。画面の一覧と `afkctl list` は、`sectionNote` を通して出す。
+// 区切りの見出しの横に添える、並びの意味。ない区切りは添えない。`afkctl list` は、`sectionNote` を通して出す。
+// 画面の一覧は、いつもの振る舞いを言い直すだけの文を出さないので、`abnormalSectionNote` だけを通して出す。
 const SECTION_NOTES: Partial<Record<SectionId, string>> = {
   todo: "上から順に着手します",
   on_hold: "着手されません",
@@ -53,10 +54,28 @@ export function sectionFactory(
 }
 
 /**
+ * 区切りに、いつもと違うことを伝える文を決める。
+ *
+ * 伝えるのは、自動進行が切れているため、待機中の項目が着手されないことだけである。
+ * ファクトリーの状態を読めていないとき(`factory` が undefined)は、伝えない。切れていると分からないものを、切れていると言わないため。
+ *
+ * @param id 区切り。
+ * @param factory ファクトリーの状態(`sectionFactory`)。読めていなければ undefined。
+ * @returns 伝える文。いつもどおりなら undefined。
+ */
+export function abnormalSectionNote(
+  id: SectionId,
+  factory: SectionFactory | undefined,
+): string | undefined {
+  return id === "todo" && factory?.autoRun === false
+    ? AUTO_RUN_OFF_TODO_NOTE
+    : undefined;
+}
+
+/**
  * 区切りの見出しの横に添える文を決める。
  *
- * 待機中の文は、自動進行が切れているときに替える。切れていると、上から順にも着手されないため。
- * ファクトリーの状態を読めていないとき(`factory` が undefined)は、替えない。切れていると分からないものを、切れていると言わないため。
+ * 待機中の文は、自動進行が切れているときに替える(`abnormalSectionNote`)。切れていると、上から順にも着手されないため。
  *
  * @param id 区切り。
  * @param factory ファクトリーの状態(`sectionFactory`)。読めていなければ undefined。
@@ -66,13 +85,10 @@ export function sectionNote(
   id: SectionId,
   factory: SectionFactory | undefined,
 ): string | undefined {
-  if (id === "todo" && factory?.autoRun === false) {
-    return AUTO_RUN_OFF_TODO_NOTE;
-  }
-  return SECTION_NOTES[id];
+  return abnormalSectionNote(id, factory) ?? SECTION_NOTES[id];
 }
 
-// 終わった項目(完了と中止)は、未完了の一覧の区切りに入れない。完了の表示に並ぶため。
+// 終わった項目(完了と中止)は、要対応、自動、保留のタブの区切りに入れない。終了のタブに並ぶため。
 const SECTION_OF = {
   failed: "failed",
   in_review: "in_review",
@@ -85,7 +101,7 @@ const SECTION_OF = {
 } as const satisfies Record<WorkItemStatus, SectionId | undefined>;
 
 /**
- * 項目が終わっている(完了か中止)かを答える。終わった項目は、未完了ではなく完了の表示に並ぶ。
+ * 項目が終わっている(完了か中止)かを答える。終わった項目は、ほかのタブではなく終了のタブに並ぶ。
  *
  * @param status 項目の状態。
  */

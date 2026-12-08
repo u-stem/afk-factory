@@ -72,7 +72,7 @@ async function removeById(
   }
   // 「戻る」で、消したプロダクトの「見つかりません」の画面へ戻らないよう、履歴を置き換える。
   // 先に読み直すと、今の画面が「見つかりません」に一瞬替わるので、移ってから読み直す。
-  // そのプロダクトのページ(未完了と完了の表示)か設定の画面にいれば、一覧へ移す。消している間にほかの画面へ移っていたら、その画面から動かさない。
+  // そのプロダクトのページ(4つのタブ)か設定の画面にいれば、一覧へ移す。消している間にほかの画面へ移っていたら、その画面から動かさない。
   const path = router.state.location.pathname;
   if (isProductPagePath(path, id)) {
     await router.navigate({ to: "/", replace: true }).catch(() => undefined);

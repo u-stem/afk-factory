@@ -29,7 +29,7 @@ const STATUS_CHOICES: readonly Choice[] = Object.entries(STATUS_LABELS).map(
   ([value, note]) => ({ value, note }),
 );
 
-// `--done` が読む件数の既定と上限。画面の完了の表示と、サーバーの上限に合わせる。
+// `--done` が読む件数の既定と上限。画面の終了のタブと、サーバーの上限に合わせる。
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 1000;
 
@@ -91,7 +91,7 @@ function parseLimit(args: ParsedArgs): number {
   return limit;
 }
 
-// 画面と同じ、待機中の見出しの横の文を出すために、自動進行の入切を読む。
+// 待機中の見出しの横の文を決めるために、自動進行の入切を読む。
 // 読めなければ(接続の失敗も含む)、入切は分からないものとして、今までの文のままにする。一覧そのものは、すでに読めているため。
 async function readSectionFactory(
   context: Context,

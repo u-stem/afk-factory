@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { WorkItemStatus } from "@/shared/api-types";
 import {
+  abnormalSectionNote,
   groupWorkItems,
   isFinished,
   sectionFactory,
@@ -114,6 +115,29 @@ describe("sectionNote", () => {
   test("adds no note to a section without one", () => {
     expect(sectionNote("failed", OFF)).toBeUndefined();
   });
+});
+
+describe("abnormalSectionNote", () => {
+  test("says nothing will start while auto-run is off", () => {
+    expect(abnormalSectionNote("todo", { autoRun: false })).toBe(
+      "自動進行が切れているため、着手されません",
+    );
+  });
+
+  test("says nothing about the waiting items while auto-run is on", () => {
+    expect(abnormalSectionNote("todo", { autoRun: true })).toBeUndefined();
+  });
+
+  test("says nothing while the factory state is unknown", () => {
+    expect(abnormalSectionNote("todo", undefined)).toBeUndefined();
+  });
+
+  test.each(["failed", "in_review", "paused", "running", "on_hold"] as const)(
+    "says nothing about %s even while auto-run is off",
+    (id) => {
+      expect(abnormalSectionNote(id, { autoRun: false })).toBeUndefined();
+    },
+  );
 });
 
 describe("sectionFactory", () => {

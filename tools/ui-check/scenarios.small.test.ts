@@ -19,6 +19,7 @@ import {
   parseFilters,
   PAUSED_ITEM_PATH,
   PAUSED_RUNS_PATH,
+  PRODUCT_DONE_PATH,
   PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
   resolvePath,
@@ -53,8 +54,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 154 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(154);
+  test("takes 182 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(182);
   });
 
   test("never takes the same shot twice", () => {
@@ -80,15 +81,25 @@ describe("buildScenarios", () => {
     expect(data.lastIndexOf("empty")).toBeLessThan(data.indexOf("seeded"));
   });
 
-  test("shoots the empty state only on the list views", () => {
+  test("shoots the empty state only on the list and its four tabs", () => {
     const paths = buildScenarios({})
       .filter((s) => s.data === "empty")
       .map((s) => s.path);
-    expect(new Set(paths)).toEqual(new Set(["/", "/done"]));
+    expect(new Set(paths)).toEqual(
+      new Set(["/", "/attention", "/auto", "/held", "/done"]),
+    );
   });
+
+  test.each(["/", "/attention", "/auto", "/held", "/done"] as const)(
+    "shoots the list at %s in both themes and widths, empty and seeded",
+    (path) => {
+      expect(buildScenarios({ path }).length).toBe(8);
+    },
+  );
 
   test.each([
     PRODUCT_PATH,
+    PRODUCT_DONE_PATH,
     EMPTY_PRODUCT_PATH,
     PRODUCT_SETTINGS_PATH,
     EMPTY_PRODUCT_SETTINGS_PATH,
@@ -171,7 +182,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(140);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(168);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -185,6 +196,7 @@ describe("resolvePath", () => {
   test.each([
     [DETAIL_PATH, "/items/0190-item"],
     [PRODUCT_PATH, "/products/0190-product"],
+    [PRODUCT_DONE_PATH, "/products/0190-product/done"],
     [EMPTY_PRODUCT_PATH, "/products/0190-empty"],
     [PRODUCT_SETTINGS_PATH, "/products/0190-product/settings"],
     [EMPTY_PRODUCT_SETTINGS_PATH, "/products/0190-empty/settings"],
@@ -241,6 +253,22 @@ describe("scenarioName", () => {
     ).toBe("items-empty-light-blue-1280");
   });
 
+  test.each([
+    ["/attention", "attention"],
+    ["/auto", "auto"],
+    ["/held", "held"],
+  ] as const)("names the %s tab by its path", (path, name) => {
+    expect(
+      scenarioName({
+        path,
+        theme: "light",
+        accent: "blue",
+        width: 1280,
+        data: "seeded",
+      }),
+    ).toBe(`${name}-light-blue-1280`);
+  });
+
   test("names the done list before seeding done-empty", () => {
     expect(
       scenarioName({
@@ -253,7 +281,7 @@ describe("scenarioName", () => {
     ).toBe("done-empty-light-blue-390");
   });
 
-  test("names the product done view by its placeholder", () => {
+  test("names the product done tab by its placeholder", () => {
     expect(
       scenarioName({
         path: STORE_DONE_PATH,

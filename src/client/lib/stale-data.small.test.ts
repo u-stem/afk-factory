@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { createStaleTracker } from "@/client/lib/stale-data";
+import { createSourceStale, createStaleTracker } from "@/client/lib/stale-data";
 
 describe("createStaleTracker", () => {
   test("starts with nothing stale", () => {
@@ -76,5 +76,45 @@ describe("createStaleTracker", () => {
     tracker.mark("item", true);
 
     expect(calls).toBe(0);
+  });
+});
+
+describe("createSourceStale", () => {
+  function setup() {
+    const tracker = createStaleTracker();
+    return { tracker, source: createSourceStale(tracker.mark) };
+  }
+
+  test("marks the route stale when one source is stale", () => {
+    const { tracker, source } = setup();
+    source("product")("page", false);
+    source("items")("page", true);
+
+    expect(tracker.snapshot().has("page")).toBe(true);
+  });
+
+  test("keeps the route stale when another source reads fresh afterwards", () => {
+    const { tracker, source } = setup();
+    source("items")("page", true);
+    source("product")("page", false);
+
+    expect(tracker.snapshot().has("page")).toBe(true);
+  });
+
+  test("marks the route fresh once every source is fresh", () => {
+    const { tracker, source } = setup();
+    source("items")("page", true);
+    source("product")("page", false);
+    source("items")("page", false);
+
+    expect(tracker.snapshot().has("page")).toBe(false);
+  });
+
+  test("keeps the sources of other routes apart", () => {
+    const { tracker, source } = setup();
+    source("items")("page", true);
+    source("items")("other", false);
+
+    expect(tracker.snapshot().has("page")).toBe(true);
   });
 });

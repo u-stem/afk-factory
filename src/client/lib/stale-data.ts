@@ -28,6 +28,27 @@ export function createStaleTracker() {
   };
 }
 
+/**
+ * 1つのルートの loader が、読む元を2つ以上持つときの、前の値で答えているかの知らせを、1つにまとめる。
+ *
+ * 同じルートに元ごとに知らせると、後の知らせが前の知らせを上書きし、読めなかった元が、読めた元に隠れてしまう。
+ * まとめた知らせは、どれかの元が前の値で答えていれば、前の値で答えている。
+ *
+ * @param mark ルートごとの知らせを覚える関数(`markStale`)。
+ * @returns 元の名前を受け取り、その元の `report`(`createReloadSafeLoader` に渡す)を返す関数。
+ */
+export function createSourceStale(
+  mark: (routeId: string, isStale: boolean) => void,
+): (source: string) => (routeId: string, isStale: boolean) => void {
+  const bySource = new Map<string, Map<string, boolean>>();
+  return (source) => (routeId, isStale) => {
+    const sources = bySource.get(routeId) ?? new Map<string, boolean>();
+    sources.set(source, isStale);
+    bySource.set(routeId, sources);
+    mark(routeId, [...sources.values()].some(Boolean));
+  };
+}
+
 /** アプリで1つの入れ物。loader が書き込み、`useStaleData` が読む。 */
 export const staleData = createStaleTracker();
 

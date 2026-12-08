@@ -7,6 +7,7 @@ import {
   restoreFailureMessage,
   type RestoreScreen,
 } from "@/client/features/work-items/lib/deletion";
+import type { ListTab } from "@/client/lib/list-tabs";
 
 describe("deletedMessage", () => {
   test("quotes the deleted item and keeps the verb apart", () => {
@@ -29,116 +30,128 @@ describe("restoreFailureMessage", () => {
 
 describe("restoredFocus", () => {
   test.each<
-    [string, RestoreScreen, string | null, boolean, "row" | "heading" | "keep"]
+    [string, RestoreScreen, string | null, ListTab, "row" | "heading" | "keep"]
   >([
     [
-      "the overall unfinished view",
-      { kind: "all", view: "unfinished" },
+      "the overall tab of the item",
+      { kind: "all", tab: "attention" },
       "product-blog",
-      false,
+      "attention",
       "row",
     ],
     [
-      "the overall done view",
-      { kind: "all", view: "done" },
+      "the overall done tab for a finished item",
+      { kind: "all", tab: "done" },
       "product-blog",
-      true,
+      "done",
       "row",
     ],
     [
-      "the unfinished view of its product",
-      { kind: "product", productId: "product-blog", view: "unfinished" },
+      "the tab of the item in its product",
+      { kind: "product", productId: "product-blog", tab: "held" },
       "product-blog",
-      false,
-      "row",
-    ],
-    [
-      "the done view of its product",
-      { kind: "product", productId: "product-blog", view: "done" },
-      "product-blog",
-      true,
+      "held",
       "row",
     ],
     [
       "the page of another product",
-      { kind: "product", productId: "product-notes", view: "unfinished" },
+      { kind: "product", productId: "product-notes", tab: "auto" },
       "product-blog",
-      false,
+      "auto",
       "heading",
     ],
     [
       "a product page for an undecided item",
-      { kind: "product", productId: "product-notes", view: "unfinished" },
+      { kind: "product", productId: "product-notes", tab: "auto" },
       null,
-      false,
+      "auto",
       "heading",
     ],
     [
-      "the done view for an unfinished item",
-      { kind: "all", view: "done" },
+      "another tab for the item",
+      { kind: "all", tab: "done" },
       "product-blog",
-      false,
+      "auto",
       "heading",
     ],
     [
-      "the unfinished view of its product for a finished item",
-      { kind: "product", productId: "product-blog", view: "unfinished" },
+      "another tab of its product for the item",
+      { kind: "product", productId: "product-blog", tab: "attention" },
       "product-blog",
-      true,
+      "held",
       "heading",
     ],
     [
       "a screen without the list",
       { kind: "other" },
       "product-blog",
-      false,
+      "auto",
       "keep",
     ],
   ])(
     "decides where focus goes on %s",
-    (_case, screen, productId, finished, expected) => {
-      expect(restoredFocus(screen, { productId, finished })).toBe(expected);
+    (_case, screen, productId, tab, expected) => {
+      expect(restoredFocus(screen, { productId, tab })).toBe(expected);
     },
   );
 });
 
 describe("deletionDestination", () => {
-  test.each([
-    ["the overall unfinished view", "/", false, "/"],
+  test.each<[string, string, ListTab, string]>([
+    ["the overall bare path", "/", "auto", "/"],
+    ["the overall attention tab", "/attention", "auto", "/attention"],
     [
-      "the overall done view with its count",
+      "the overall done tab with its count",
       "/done?limit=100",
-      true,
+      "done",
       "/done?limit=100",
     ],
-    ["a product's unfinished view", "/products/p-1", false, "/products/p-1"],
+    ["a product's bare path", "/products/p-1", "auto", "/products/p-1"],
     [
-      "a product's unfinished view with a slash",
+      "a product's bare path with a slash",
       "/products/p-1/",
-      false,
+      "auto",
       "/products/p-1/",
     ],
-    ["a product's done view", "/products/p-1/done", true, "/products/p-1/done"],
+    [
+      "a product's held tab",
+      "/products/p-1/held",
+      "held",
+      "/products/p-1/held",
+    ],
+    [
+      "a product's done tab",
+      "/products/p-1/done",
+      "done",
+      "/products/p-1/done",
+    ],
   ])(
     "returns to the list it came from (%s)",
-    (_case, backHref, finished, expected) => {
-      expect(deletionDestination(backHref, finished)).toBe(expected);
+    (_case, backHref, tab, expected) => {
+      expect(deletionDestination(backHref, tab)).toBe(expected);
     },
   );
 
-  test.each([
-    ["settings, unfinished item", "/settings", false, "/"],
+  test.each<[string, string, ListTab, string]>([
+    ["settings, an item to attend to", "/settings", "attention", "/attention"],
+    ["settings, an automatic item", "/settings", "auto", "/auto"],
     [
-      "product settings, finished item",
+      "product settings, a held item",
       "/products/p-1/settings",
-      true,
+      "held",
+      "/held",
+    ],
+    [
+      "product settings, a finished item",
+      "/products/p-1/settings",
+      "done",
       "/done",
     ],
-    ["another item, finished item", "/items/i-2", true, "/done"],
+    ["another item, a finished item", "/items/i-2", "done", "/done"],
   ])(
-    "falls back to the view that lists the item (%s)",
-    (_case, backHref, finished, expected) => {
-      expect(deletionDestination(backHref, finished)).toBe(expected);
+    "falls back to the tab that lists the item (%s)",
+    (_case, backHref, tab, expected) => {
+      expect(deletionDestination(backHref, tab)).toBe(expected);
     },
   );
 });

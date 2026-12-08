@@ -5,6 +5,9 @@ import { isWorkItemsPath } from "@/client/lib/work-items-path";
 describe("isWorkItemsPath", () => {
   test.each([
     "/",
+    "/attention",
+    "/auto",
+    "/held",
     "/done",
     "/done/",
     "/items/0190-item",
@@ -19,6 +22,7 @@ describe("isWorkItemsPath", () => {
     "/settings",
     "/products/0190-product",
     "/products/0190-product/done",
+    "/products/0190-product/attention",
     "/items",
     "/items/0190-item/other",
   ])("leaves the work items unselected elsewhere (%s)", (pathname) => {
