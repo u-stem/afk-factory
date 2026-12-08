@@ -16,7 +16,7 @@ import {
  *
  * `no_claude_md` は、見せていない `CLAUDE.md` を足させないために断る。
  */
-export type ApprovePreparationResult =
+type ApprovePreparationResult =
   | PreparationActionResult
   | { readonly ok: false; readonly reason: "no_claude_md" };
 

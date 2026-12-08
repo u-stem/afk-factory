@@ -37,6 +37,11 @@ const LEFTOVER: PreparationNotice = {
   paths: [],
   truncated: false,
 };
+const CHANGED: PreparationNotice = {
+  kind: "changed",
+  paths: ["AGENTS.md"],
+  truncated: false,
+};
 const COMMIT = "c".repeat(40);
 
 function attempt(change: Partial<Preparation>): Preparation {
@@ -177,6 +182,7 @@ describe("createApprovePreparation", () => {
       COMMIT,
     ],
     ["the notice is another kind", CONFIG, LEFTOVER, COMMIT],
+    ["the files changed since the commit", CONFIG, CHANGED, COMMIT],
     ["there is no commit", CONFIG, PUBLISH_FAILED, null],
   ])("drops the commit when %s", (_case, config, notice, commitSha) => {
     const latest = attempt({
