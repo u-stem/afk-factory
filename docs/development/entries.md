@@ -30,7 +30,7 @@
 
 - 作業項目を読む、足す、直す、並べる、状態を変える操作が、これに当たる
 - 出す入口は、操作の意味ごとに決める
-- CLI と MCP の入口で、違ってよい
+  - CLI と MCP の入口で、違ってよい
 
 次の操作は、画面だけに残す。
 
@@ -65,18 +65,18 @@ MCP の入口は、エージェントが使う入口である。
 
 - どちらも `requestGuard` を掛ける
 - MCP の入口は、`/mcp` の1つのパスだけで POST を受ける
-- 状態を持たず、要求ごとに作って閉じる
+  - 状態を持たず、要求ごとに作って閉じる
 - MCP の入口が受け取るユースケースは、`ApiUseCases` から選んだものと、MCP のために作った追加と自動進行を止める関数だけにする
 - 作業項目を作った入口（`source`）は、入口の presentation が決めて渡す
   - MCP の入口は、いつも `mcp` に決める
-  - リクエストの本文からは受け取らない
+    - リクエストの本文からは受け取らない
   - 画面の API は、既定で `ui` に決める
     - CLI だけは、本文の `source` で `cli` と名乗れる
     - ほかの値は 400 にする
   - 名乗りの扱いは、[safety.md](../guide/safety.md) にある
 - 入口ごとの違い（MCP の追加の上限など）は、`main.ts` が、入口ごとに包んだユースケースで足す
 - MCP の入口は、本文を SDK に渡す前に読む
-- バッチは断り、処理には時間の上限を掛ける
+  - バッチは断り、処理には時間の上限を掛ける
 - idleTimeout を外すのは、検査を通り、本文を読み終えた後である
 - ツールの入力の形は、`api.ts` の zod の定義を土台にする
   - ツールの入力として見せる決まり（選べる値、上限、形）は、domain の値から作り、値を写して書かない
@@ -96,7 +96,7 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
 - `{ "code": … }`
   - リポジトリを外すときに返す（`in_use`、`confirm_required`）
 - `reason` を持つのは、1つ目の形だけである
-- 名前は、次の一覧が決める
+- `reason` の名前は、次の一覧が決める
   - `anchor_not_found`: 並べ替えで、直前に置く項目がないか、削除してある
   - `not_retryable`: やり直せない状態である
   - `not_pausable`: 一時停止できない状態である
@@ -108,12 +108,10 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
   - `stale`: 画面が見せた試みか、見つかったものが替わった
     - 試みを見せない「案を作る」では、試みが足されているか、設定のファイルがないと分かっていない
   - `conflict`: 画面が見せたコミットと違う、止めた実行でない、PR を閉じていない実行である
-- 名前を足したり変えたりしたら、次の2つを同じ PR で直す
-  - この一覧
-  - `src/server/presentation/conflict-reasons.ts` の `CONFLICT_REASONS`
-    - 型検査が、ユースケースの結果の理由とのずれを見つける
-    - `src/server/presentation/conflict-reasons.medium.test.ts` が、突き合わせる
-      - 突き合わせるのは、この一覧と `CONFLICT_REASONS` である
+- 名前を足したり変えたりしたら、この一覧と `CONFLICT_REASONS` を同じ PR で直す
+  - `CONFLICT_REASONS` は `src/server/presentation/conflict-reasons.ts` にある
+  - 型検査が、ユースケースの結果の理由とのずれを見つける
+  - `src/server/presentation/conflict-reasons.medium.test.ts` が、その2つを突き合わせる
 - MCP の入口の `add_work_item` だけは、これらのほかに `too_many_open_items` と `limit` を返す
   - API の追加には、この上限がない
 

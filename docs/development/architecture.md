@@ -18,7 +18,7 @@
 - サーバーはクリーンアーキテクチャの4つの層に分ける
 - フロントエンドは機能ごとに分ける（bulletproof-react と同じ形）
 - CLI は、動いているサーバーの API を呼ぶ HTTP の client である
-- DB にもユースケースにも触れない
+  - DB にもユースケースにも触れない
 
 ## 道具で強制する規則
 
@@ -74,16 +74,16 @@
   - oxlint が `Bun`、`process`、`document` などの global を断る
   - dependency-cruiser が Node の組み込みと React の import を断る
   - dependency-cruiser は、`hono` の値の import も断る
-  - `import type` だけを許す
+    - `import type` だけを許す
 - `shared` から、`client`、`cli`、`server`（`server/presentation` の型を除く）は import しない
 - `client` と `cli` は、`shared` を import できる
   - 画面と `afkctl` の両方が使う言葉は、`shared` に1つだけ持つ
     - それぞれに写さない
   - 片方だけが使うものは、置かない
-  - 端末だけのものは `cli` に、DOM と React に触れるものは `client` に置く
+    - 端末だけのものは `cli` に、DOM と React に触れるものは `client` に置く
 - `server` から、`shared` は import しない
   - サーバーは、画面や端末向けの言葉を持たない
-  - 必要が生じたら、そのとき規則を変える
+    - 必要が生じたら、そのとき規則を変える
 - API の応答の型は、`shared/api-types.ts` が `AppType` から導く
   - `client/features/*/api` と `cli` は、そこから読み、同じ名前で導き直さない
   - その機能や端末だけが使う型は、それぞれに置く
@@ -116,7 +116,7 @@
   - 置き場は `server/main.ts` が渡す
   - サービスワーカーは、ページと別のファイルとして動くので、ほかのファイルを import しない
   - サービスワーカーのソース（`sw.ts`）は TypeScript で、型検査と lint を受ける
-  - 配るときに型を外す
+    - 配るときに型を外す
 
 ### 外部パッケージ
 
@@ -158,7 +158,7 @@
 - ports は `application/ports/` に置く
   - 例は `WorkItemRepository`、`Clock`
 - ports は、ユースケースが必要とする形で application が決める
-- infrastructure はそれに従う
+  - infrastructure はそれに従う
 - infrastructure には、`bun:sqlite` や、`Bun.spawn` で動かす `claude`、`gh`、`git` などを使う実装を置く
 - presentation は、入力を `zod` で検証し、ユースケースを呼び、レスポンスに変換する
 - presentation は、ユースケースを `main.ts` から受け取る
@@ -203,7 +203,7 @@
 - テストは、対象のファイルの隣に置く
 - `Math.random()` など、実行のたびに変わる値は、内側の層では引数で受け取る
 - 抑止コメントを複数行のブロックコメントで書かない
-- 構造のテストは1行目しか見ない
+  - 構造のテストは1行目しか見ない
 
 ## 強制の仕組み
 
@@ -218,7 +218,7 @@
 
 - 構造を検査するテストであり、機能の振る舞いのテストではない
 - `src/` 全体が対象なので、`src/` の直下に置く
-- テストを対象の隣に置く指針の例外である
+  - テストを対象の隣に置く指針の例外である
 - テストファイルのサイズの検査は、`src/` に加えて `tools/` のテストにも掛かる
 - 製品のコードを import しないので、カバレッジの対象にならない
 
