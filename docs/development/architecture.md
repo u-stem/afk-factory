@@ -2,7 +2,13 @@
 
 この文書が、構成と依存の規則の SSOT である。
 
-「道具で強制する規則」は、`.dependency-cruiser.cjs`、`.oxlintrc.json`、`knip.json`、`src/architecture.medium.test.ts` が機械的に強制する。
+「道具で強制する規則」は、次の4つが機械的に強制する。
+
+- `.dependency-cruiser.cjs`
+- `.oxlintrc.json`
+- `knip.json`
+- `src/architecture.medium.test.ts`
+
 この文書と実装が食い違ったら、実装の側を直す。
 
 ## 全体
@@ -11,7 +17,8 @@
 - フロントエンドと CLI が、同じ言葉で話すための純粋な部品は `src/shared/` に置く
 - サーバーはクリーンアーキテクチャの4つの層に分ける
 - フロントエンドは機能ごとに分ける（bulletproof-react と同じ形）
-- CLI は、動いているサーバーの API を呼ぶ HTTP の client である。DB にもユースケースにも触れない
+- CLI は、動いているサーバーの API を呼ぶ HTTP の client である
+  - DB にもユースケースにも触れない
 
 ## 道具で強制する規則
 
@@ -64,16 +71,23 @@
 
 - `shared` は、DOM、React、Bun の API、Node の組み込みを使わない
   - 値は引数で受け取り、時刻や時間帯も引数で受け取る
-  - oxlint が `Bun`、`process`、`document` などの global を、dependency-cruiser が Node の組み込みと React の import を断る
-  - dependency-cruiser は、`hono` の値の import も断る。`import type` だけを許す
+  - oxlint が `Bun`、`process`、`document` などの global を断る
+  - dependency-cruiser が Node の組み込みと React の import を断る
+  - dependency-cruiser は、`hono` の値の import も断る
+    - `import type` だけを許す
 - `shared` から、`client`、`cli`、`server`（`server/presentation` の型を除く）は import しない
 - `client` と `cli` は、`shared` を import できる
-  - 画面と `afkctl` の両方が使う言葉は、`shared` に1つだけ持つ。それぞれに写さない
-  - 片方だけが使うものは、置かない。端末だけのものは `cli` に、DOM と React に触れるものは `client` に置く
+  - 画面と `afkctl` の両方が使う言葉は、`shared` に1つだけ持つ
+    - それぞれに写さない
+  - 片方だけが使うものは、置かない
+    - 端末だけのものは `cli` に、DOM と React に触れるものは `client` に置く
 - `server` から、`shared` は import しない
-  - サーバーは、画面や端末向けの言葉を持たない。必要が生じたら、そのとき規則を変える
+  - サーバーは、画面や端末向けの言葉を持たない
+    - 必要が生じたら、そのとき規則を変える
 - API の応答の型は、`shared/api-types.ts` が `AppType` から導く
-  - `client/features/*/api` と `cli` は、そこから読み、同じ名前で導き直さない。その機能や端末だけが使う型（リクエストの本文、機能ごとの結果など）は、それぞれに置く
+  - `client/features/*/api` と `cli` は、そこから読み、同じ名前で導き直さない
+  - その機能や端末だけが使う型は、それぞれに置く
+    - 例: リクエストの本文、機能ごとの結果など
 
 ### CLI の依存
 
@@ -83,22 +97,32 @@
 
 - `cli` から、`server` のほかの層と `client` は import しない
 - `server` と `client` から、`cli` は import しない
-- 入口は `src/cli/main.ts` で、端末と環境を渡すだけにする。判断は `run.ts` 以下に置く
-  - `bin/afkctl` が、リポジトリの Bun でこのファイルを動かす。リポジトリに `node_modules` がなければ、動かさずに止める。Bun には、足りないパッケージを自動で入れさせない（`--no-install`）
+- 入口は `src/cli/main.ts` で、端末と環境を渡すだけにする
+  - 判断は `run.ts` 以下に置く
+  - `bin/afkctl` が、リポジトリの Bun でこのファイルを動かす
+    - リポジトリに `node_modules` がなければ、動かさずに止める
+    - Bun には、足りないパッケージを自動で入れさせない（`--no-install`）
 
 ### サーバーとフロントエンドの境界
 
-- `client/features/<機能名>/api/`、`shared/`、`cli/` だけが、`server/presentation` の型を `import type` で参照できる
+- `server/presentation` の型を `import type` で参照できるのは、次の3つだけである
+  - `client/features/<機能名>/api/`
+  - `shared/`
+  - `cli/`
 - それ以外の、client から server への import は禁止する
 - server から client への import は、`server/main.ts` が `client/index.html` を読み込む1か所だけ
-- `client/pwa/` のファイルは、import せずに、`server/presentation/pwa-routes.ts` が `Bun.file` で読んで、決まったパスで配る
+- `client/pwa/` のファイルは、import しない
+  - `server/presentation/pwa-routes.ts` が `Bun.file` で読んで、決まったパスで配る
   - 置き場は `server/main.ts` が渡す
   - サービスワーカーは、ページと別のファイルとして動くので、ほかのファイルを import しない
-  - サービスワーカーのソース（`sw.ts`）は TypeScript で、型検査と lint を受ける。配るときに型を外す
+  - サービスワーカーのソース（`sw.ts`）は TypeScript で、型検査と lint を受ける
+    - 配るときに型を外す
 
 ### 外部パッケージ
 
-- 外部パッケージとは、`package.json` の `dependencies` と、Bun・Node の組み込み（`bun`、`bun:*`、`node:*`）を指す
+- 外部パッケージとは、次の2つを指す
+  - `package.json` の `dependencies`
+  - Bun・Node の組み込み（`bun`、`bun:*`、`node:*`）
 - 本番のコードから、`devDependencies` と、解決できない import は使わない
 
 ### ファイルの置き場所
@@ -108,7 +132,8 @@
 
 ### import とテスト
 
-- `../` で始まるパスは書かない。親や別のディレクトリのファイルは `@/` で import する
+- `../` で始まるパスは書かない
+- 親や別のディレクトリのファイルは `@/` で import する
 - 本番のコードから、テストファイル（`*.test.*`）と、テストだけが使う補助（`*.test-support.*`）を import しない
   - 補助とは、偽のサーバーや偽の `document` のように、テストだけが使うコードである
   - 名前に `.test-support` を付けると、dependency-cruiser が本番のコードからの import を断る
@@ -119,37 +144,46 @@
 
 - dependency-cruiser には、コードの中で規則を外す仕組みがない
 - oxlint の上の規則は、抑止コメントで外さない
-- lint の設定はリポジトリ直下の `.oxlintrc.json` だけに置く。入れ子の設定や `.eslintignore` は置かない
+- lint の設定はリポジトリ直下の `.oxlintrc.json` だけに置く
+- 入れ子の設定や `.eslintignore` は置かない
 
 ## 設計の指針
 
-道具では強制しない。レビューと規約で守る。
+道具では強制しない。
+レビューと規約で守る。
 
 ### サーバー
 
 - ユースケースは1ファイルに1つ置く
-- ports は `application/ports/` に置く。例は `WorkItemRepository`、`Clock`
-- ports は、ユースケースが必要とする形で application が決める。infrastructure はそれに従う
+- ports は `application/ports/` に置く
+  - 例は `WorkItemRepository`、`Clock`
+- ports は、ユースケースが必要とする形で application が決める
+  - infrastructure はそれに従う
 - infrastructure には、`bun:sqlite` や、`Bun.spawn` で動かす `claude`、`gh`、`git` などを使う実装を置く
 - presentation は、入力を `zod` で検証し、ユースケースを呼び、レスポンスに変換する
 - presentation は、ユースケースを `main.ts` から受け取る
 - presentation の入口は、画面の API（`api.ts`）と MCP の入口（`mcp.ts`）の2つである
   - 入口の作り方と、どの操作をどの入口に出すかは、[entries.md](./entries.md) にある
-- `import.meta` を通した読み込みや環境変数の参照（`import.meta.require`、`import.meta.env` など）も、内側の層では使わない
+- `import.meta` を通した読み込みや環境変数の参照も、内側の層では使わない
+  - 例: `import.meta.require`、`import.meta.env` など
 
 ### DB
 
 - テーブル定義は `server/infrastructure/db/schema.ts` に置く
   - drizzle-kit が読むので、`@/` を import しない
 - マイグレーションは `server/infrastructure/db/migrations/` に置く
-- DB を開く関数（`openDatabase`）と、DB の場所を決める関数（`resolveDatabasePath`）は `server/infrastructure/db/` に置く
-  - `main.ts` とテストの両方が `openDatabase` を使う
-- 開発用の DB を作り直してよいかを決める関数（`resetRefusal`、`resetRefusalOnDisk`）も `server/infrastructure/db/` に置く
+- 次の2つの関数は `server/infrastructure/db/` に置く
+  - DB を開く関数（`openDatabase`）
+    - `main.ts` とテストの両方が `openDatabase` を使う
+  - DB の場所を決める関数（`resolveDatabasePath`）
+- 開発用の DB を作り直してよいかを決める関数も `server/infrastructure/db/` に置く
+  - 関数は、`resetRefusal` と `resetRefusalOnDisk` である
   - `tools/db/reset.ts` と `main.ts` の両方が使う
   - `main.ts` は `tools/` を import できないため
 - DB に書き込むのは、サーバーのプロセスだけにする
   - 画面のほかに入口（CLI や MCP など）を足すときも、DB を直接開かず、API かユースケースを通す
-  - CLI は、API を通す。MCP の入口は、ユースケースを通す
+  - CLI は、API を通す
+  - MCP の入口は、ユースケースを通す
 - DB の設計（テーブル、制約、マイグレーションの運用）は `docs/development/database.md` にある
 
 ### フロントエンド
@@ -168,7 +202,8 @@
 
 - テストは、対象のファイルの隣に置く
 - `Math.random()` など、実行のたびに変わる値は、内側の層では引数で受け取る
-- 抑止コメントを複数行のブロックコメントで書かない。構造のテストは1行目しか見ない
+- 抑止コメントを複数行のブロックコメントで書かない
+  - 構造のテストは1行目しか見ない
 
 ## 強制の仕組み
 
@@ -182,12 +217,17 @@
 ### 構造のテスト（`src/architecture.medium.test.ts`）
 
 - 構造を検査するテストであり、機能の振る舞いのテストではない
-- `src/` 全体が対象なので、`src/` の直下に置く。テストを対象の隣に置く指針の例外である
+- `src/` 全体が対象なので、`src/` の直下に置く
+  - テストを対象の隣に置く指針の例外である
 - テストファイルのサイズの検査は、`src/` に加えて `tools/` のテストにも掛かる
 - 製品のコードを import しないので、カバレッジの対象にならない
 
 ## 規則を変えるとき
 
-- この文書と、`.dependency-cruiser.cjs`、`.oxlintrc.json`、`knip.json`、`src/architecture.medium.test.ts` を同じ PR で揃えて直す
+- この文書と、次の4つを同じ PR で揃えて直す
+  - `.dependency-cruiser.cjs`
+  - `.oxlintrc.json`
+  - `knip.json`
+  - `src/architecture.medium.test.ts`
 - 検査の実行のされ方を変えるときは、`lefthook.yml`、`.github/workflows/ci.yml`、CLAUDE.md の確認コマンドも揃える
 - 設定ファイルを変えたら、PR の「見てほしい点」に必ず書く

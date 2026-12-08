@@ -67,7 +67,7 @@ export type LinkReference = {
 
 // フェンス付きのコードブロックの行を、空の行にする。
 // 閉じるフェンスは、開いたものと同じ文字で、同じかそれ以上の長さ。閉じないときは、文書の終わりまでが中。
-function withoutFences(markdown: string): string {
+export function withoutFences(markdown: string): string {
   let open: { readonly char: string; readonly length: number } | undefined;
   return markdown
     .split("\n")
