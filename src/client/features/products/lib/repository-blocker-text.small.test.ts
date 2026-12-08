@@ -70,7 +70,7 @@ describe("repositoryBlockerGuidance", () => {
         }),
       ).toEqual([
         plain(lead),
-        quotedLabel("確かめ直す"),
+        quotedLabel("再確認"),
         plain("を押してください。"),
       ]);
     },
@@ -89,7 +89,7 @@ describe("CONFIG_FIX_GUIDANCE", () => {
       plain("リポジトリの "),
       code(".afk-factory/config.json"),
       plain(" を直して、既定のブランチに入れてから、"),
-      quotedLabel("確かめ直す"),
+      quotedLabel("再確認"),
       plain("を押してください。"),
     ]);
   });
@@ -97,8 +97,8 @@ describe("CONFIG_FIX_GUIDANCE", () => {
 
 describe("repositoryRecheckLabel", () => {
   test.each([
-    ["access", "acme/web のリポジトリを確かめ直す"],
-    ["invalid_config", "acme/web の設定のファイルを確かめ直す"],
+    ["access", "acme/web のリポジトリを再確認"],
+    ["invalid_config", "acme/web の設定のファイルを再確認"],
   ] as const)("names the repository for screen readers (%s)", (kind, label) => {
     expect(repositoryRecheckLabel("acme/web", kind)).toBe(label);
   });

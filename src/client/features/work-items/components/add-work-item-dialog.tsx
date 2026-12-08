@@ -61,7 +61,7 @@ export function AddWorkItemDialog({
   // 知らせかエラーが出ているか。狭い幅では、1行目の高さがこれで決まる。
   const hasMessage = notice !== undefined || errors.form !== undefined;
   const { focusTitle } = form;
-  // 開いたまま「項目を追加」を選ばれたときは、パレットが閉じた後に、タイトルへ移す。
+  // 開いたまま「項目を追加…」を選ばれたときは、パレットが閉じた後に、タイトルへ移す。
   useFocusOnOpenRequest(focusRequests, () => elements.title, focusTitle);
   // 「続けて追加」。覚えずに、開くたびにオフから始める。
   const [continuous, setContinuous] = useState(false);

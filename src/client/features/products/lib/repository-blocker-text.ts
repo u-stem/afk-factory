@@ -31,7 +31,7 @@ const ACCESS_FIX_LEADS = {
 >;
 
 /** 使えない理由の帯の、操作のボタンの文。 */
-export const REPOSITORY_RECHECK_TEXT = "確かめ直す";
+export const REPOSITORY_RECHECK_TEXT = "再確認";
 
 const RECHECK = quotedLabel(REPOSITORY_RECHECK_TEXT);
 
@@ -64,7 +64,7 @@ export function repositoryBlockerTitle(blocker: Blocker): string {
 /**
  * 使えない理由の帯の、次にすることの案内。
  *
- * リポジトリを使えないときは、直し方を理由ごとに1つの文にする。どの文も、案内の通りに直して、「確かめ直す」を押し直せば通る。
+ * リポジトリを使えないときは、直し方を理由ごとに1つの文にする。どの文も、案内の通りに直して、「再確認」を押し直せば通る。
  *
  * @param blocker リポジトリを使う作業項目のすべてを着手できなくしている理由。
  */
@@ -81,7 +81,7 @@ export function repositoryBlockerGuidance(
 }
 
 /**
- * 「確かめ直す」ボタンの名前。画面に何行も並ぶので、リポジトリの名前を含める。
+ * 「再確認」ボタンの名前。画面に何行も並ぶので、リポジトリの名前を含める。
  *
  * @param fullName リポジトリの `owner/name`。
  * @param kind 使えない理由の種類。何を確かめ直すかを言う。
@@ -91,8 +91,8 @@ export function repositoryRecheckLabel(
   kind: Blocker["kind"],
 ): string {
   return kind === "access"
-    ? `${fullName} のリポジトリを確かめ直す`
-    : `${fullName} の設定のファイルを確かめ直す`;
+    ? `${fullName} のリポジトリを再確認`
+    : `${fullName} の設定のファイルを再確認`;
 }
 
 /**
@@ -118,7 +118,7 @@ export function configFileUrl(fullName: string): string {
 }
 
 /**
- * 「確かめ直す」が確かめ直せなかった理由を、その表示の下に出す文にする。
+ * 「再確認」が確かめ直せなかった理由を、その表示の下に出す文にする。
  *
  * gh の失敗は、リポジトリの欄のエラーと同じ文(`gh-failure-text.ts` の種類ごとの文)にする。ログインとトークンの問題には、直し方を添える。
  * プロダクトかリポジトリがないこと(`not_found`)は受けない。文を出さずに、画面を読み直すため。

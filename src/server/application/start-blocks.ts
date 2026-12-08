@@ -5,7 +5,7 @@ import type { StartBlockReason } from "@/server/domain/start-blocker";
 /**
  * リポジトリを使ってはいけない印。待機中の項目と、一時停止の項目に付く。
  *
- * 確かめたリポジトリの名前(`repository`)を持つ。画面の「確かめ直す」で使えると分かったときに、そのリポジトリの印をまとめて外すため。
+ * 確かめたリポジトリの名前(`repository`)を持つ。画面の「再確認」で使えると分かったときに、そのリポジトリの印をまとめて外すため。
  */
 export type AccessBlock = {
   readonly reason: RepositoryDenial;

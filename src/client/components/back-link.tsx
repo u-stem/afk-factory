@@ -31,7 +31,7 @@ export function BackLink({
   const target = useBackTarget(parent);
 
   return (
-    // 右の「編集」と同じ、控えめなボタンの形と重さにする。
+    // 右の「編集…」と同じ、控えめなボタンの形と重さにする。
     // スマホの幅では、指で押せる高さ(44px)にする。長い見出しは1行で切る。
     <Button
       asChild

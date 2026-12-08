@@ -309,7 +309,7 @@ type RepositoryCheckRoute =
   (typeof products)[":id"]["repositories"][":repositoryId"]["repository-check"];
 
 /**
- * 「確かめ直す」が確かめ直せなかった理由。
+ * 「再確認」が確かめ直せなかった理由。
  *
  * `not_found` はプロダクトかリポジトリがないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答、
  * `gh` は gh で問い合わせられなかったことで、種類を `code` に持つ。

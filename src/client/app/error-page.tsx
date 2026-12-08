@@ -43,7 +43,7 @@ export function ErrorPage({ error, reset }: ErrorComponentProps) {
       actions={
         <Button onClick={() => void retry()}>
           <RotateCwIcon />
-          もう一度試す
+          再読み込み
         </Button>
       }
     >

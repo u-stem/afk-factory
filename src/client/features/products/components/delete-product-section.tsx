@@ -33,7 +33,7 @@ export function DeleteProductSection({ onDelete }: { onDelete: () => void }) {
         </p>
         <div className="mt-4">
           {/* 普段は、止める操作の色(destructive)の文字と枠だけにし、地は塗らない。画面でいちばん目立たせないため。 */}
-          {/* 塗った「削除」で強く示すのは、確認のダイアログである。 */}
+          {/* 塗った「削除する」で強く示すのは、確認のダイアログである。 */}
           <Button
             asChild
             variant="outline"

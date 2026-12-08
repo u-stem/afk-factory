@@ -7,7 +7,7 @@ import { repositoryAddedMessage } from "@/client/features/products/lib/product-m
 /**
  * 候補の一覧を読む状態。
  *
- * `loaded` の `refreshing` は「読み直す」で読んでいる途中か、`refreshFailure` は最後の読み直しが失敗した文。
+ * `loaded` の `refreshing` は「再読み込み」で読んでいる途中か、`refreshFailure` は最後の読み直しが失敗した文。
  */
 export type CandidateState =
   | { readonly kind: "loading" }
@@ -126,7 +126,7 @@ export function pickerView(
  * 覚えた一覧をサーバーがすぐ返すときに、読んでいる間の表示が一瞬だけ出ないようにするため。
  *
  * @param state 今の状態。
- * @param refresh 「読み直す」で読むか。
+ * @param refresh 「再読み込み」で読むか。
  * @returns 読み直しなら、今の一覧を残して読んでいる印を付けた状態。開き直しで一覧があれば、今の状態のまま。
  *   一覧がなければ、読んでいる間の状態。
  */

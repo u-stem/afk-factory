@@ -9,12 +9,12 @@ import {
 } from "@/client/features/products/lib/repository-picker";
 
 /**
- * 登録の候補の一覧を読む。開くときと、「読み直す」を押したときだけ読む。開いている間に、裏で読み直さない。
+ * 登録の候補の一覧を読む。開くときと、「再読み込み」を押したときだけ読む。開いている間に、裏で読み直さない。
  *
  * 開き直しと読み直しの間は、前に読んだ一覧を出したままにし、読み終えたら入れ替える。読めなかったときも、一覧は残す。選ぼうとしている行が、途中で動かないようにするため。
  * 重ねて読んだときは、最後に頼んだ答えだけを使う。
  *
- * @returns 読む状態 `state`、開くときに呼ぶ `open`、「読み直す」で呼ぶ `refresh`。関数は、描画をまたいでも同じものを返す。
+ * @returns 読む状態 `state`、開くときに呼ぶ `open`、「再読み込み」で呼ぶ `refresh`。関数は、描画をまたいでも同じものを返す。
  */
 export function useRepositoryCandidates() {
   const [state, setState] = useState<CandidateState>({ kind: "loading" });
