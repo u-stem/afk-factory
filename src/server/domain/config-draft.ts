@@ -1,3 +1,9 @@
+import { type ClaudeMdParts, finishClaudeMd } from "@/server/domain/claude-md";
+import {
+  COMMAND_LENGTH_LIMIT,
+  hasShellSymbols,
+} from "@/server/domain/command-rules";
+
 /** リポジトリの設定のファイルの、リポジトリ直下からのパス。 */
 export const CONFIG_PATH = ".afk-factory/config.json";
 
@@ -9,7 +15,7 @@ export const CONFIG_LIMITS = {
   setupCommands: 10,
   checkNameLength: 40,
   checks: 20,
-  commandLength: 200,
+  commandLength: COMMAND_LENGTH_LIMIT,
   reasonLength: 300,
   pathLength: 200,
   keyLength: 100,
@@ -19,9 +25,6 @@ export const CONFIG_LIMITS = {
   reviewPointLength: 200,
 } as const;
 
-// コマンドは、印字できる ASCII(0x20〜0x7E)だけにする。改行と制御文字を入れないため。
-// 空白だけのコマンドも断るので、空白でない文字を1つ以上求める。
-export const COMMAND_PATTERN = /^ *[\x21-\x7E][\x20-\x7E]*$/;
 // 制御文字を含まない文。理由とパスは、日本語を許す。
 export const NO_CONTROL_PATTERN = /^\P{Cc}+$/u;
 // 検証の名前の文字。長さの上限は `CONFIG_LIMITS.checkNameLength` で、形と分けて掛ける。
@@ -78,6 +81,8 @@ export type AgentDraft = {
   }[];
   /** エージェントが、人に判断してほしいと挙げた点。確かめていない文である。 */
   readonly reviewPoints: readonly string[];
+  /** `CLAUDE.md` の案の部品。足さないか、形に合わなければ null。 */
+  readonly claudeMd: ClaudeMdParts | null;
 };
 
 /**
@@ -118,6 +123,8 @@ export type ConfigDraft = {
   readonly removedChecks: readonly string[];
   /** エージェントが、人に判断してほしいと挙げた点。確かめていない文である。 */
   readonly reviewPoints: readonly string[];
+  /** 組み立てた `CLAUDE.md` の中身。足さないときは null。部品は持たない。 */
+  readonly claudeMd: string | null;
 };
 
 /** 人が承認した設定。リポジトリの `.afk-factory/config.json` の中身になる。 */
@@ -130,15 +137,6 @@ export type ApprovedConfig = {
   readonly prTemplate: string | null;
   readonly protectedPaths: readonly string[];
 };
-
-// シェルが特別に扱う記号。含むコマンドは、エージェントの案に入れない(人が必要なら手で足す)。
-// `~` は利用者のホームに展開され、worktree の外に届くので含める。グロブ(`*`、`?`、`[`、`]`、`{`、`}`)は含めない。
-const SHELL_SYMBOLS = /[;&|$`<>()\\'"~]/;
-
-/** コマンドが、シェルの記号を含むかを答える。 */
-export function hasShellSymbols(command: string): boolean {
-  return SHELL_SYMBOLS.test(command);
-}
 
 // 最初の語だけで、何も確かめないと分かるコマンド。いつも通るか、文を出すだけである。`git status` も含める。
 const NO_OP_PATTERN = /^ *(?:true|:|echo|printf|exit|git +status)(?: |$)/;
@@ -171,16 +169,19 @@ export function isNoOpCheck(run: string): boolean {
  * シェルの記号を含むコマンドと、何も確かめない検証は、入れなかったコマンドへ回す。
  * 出どころのパスが、読んだコミットのファイルになければ、出どころを出さない。
  * 前の案にあった検証が消えていれば、その名前を並べる。
+ * `CLAUDE.md` の部品は、確かめて組み立てた文にする(`finishClaudeMd`)。足さないときは null にする。
  *
  * @param agent 形を確かめた、エージェントの案。
  * @param paths 読んだコミットで追跡しているファイルのパス。
  * @param previous 同じリポジトリの、前の試みの案。なければ null。
+ * @param repository 読むリポジトリの `owner/name`。`CLAUDE.md` の見出しに、owner を除いた名前を使う。
  * @returns 仕上げた案。
  */
 export function finishDraft(
   agent: AgentDraft,
   paths: ReadonlySet<string>,
   previous: ConfigDraft | null,
+  repository: string,
 ): ConfigDraft {
   const moved: ExcludedCommand[] = [];
   const keep = <T extends DraftCommand>(
@@ -221,6 +222,11 @@ export function finishDraft(
             .map((check) => check.name)
             .filter((name) => !names.has(name)),
     reviewPoints: agent.reviewPoints,
+    claudeMd: finishClaudeMd(
+      agent.claudeMd,
+      paths,
+      repository.slice(repository.indexOf("/") + 1),
+    ),
   };
 }
 

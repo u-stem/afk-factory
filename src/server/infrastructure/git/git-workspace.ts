@@ -4,6 +4,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -59,6 +60,9 @@ const BRANCH_REF_PREFIX = "refs/heads/";
 const CONFIG_DIR = ".afk-factory";
 const CONFIG_FILE = "config.json";
 const CONFIG_PATH = `${CONFIG_DIR}/${CONFIG_FILE}`;
+
+// ルートに足す指示のファイル。
+const CLAUDE_MD_FILE = "CLAUDE.md";
 
 // `ls-tree` の、木の項目。シンボリックリンク(120000)やサブモジュール(160000)は当たらない。
 const TREE_RECORD = /^040000 tree [0-9a-f]+\t/;
@@ -777,7 +781,46 @@ export function createGitWorkspace(options: {
       }
     },
 
-    async commitConfig(fullName, baseSha, content, message) {
+    async readWorktreeFile(path, relativePath) {
+      if (!isInsideWithoutLinks(path, relativePath)) return undefined;
+      try {
+        return readFileSync(join(path, relativePath), "utf8");
+      } catch {
+        return undefined;
+      }
+    },
+
+    async removeWorktreeFile(path, relativePath) {
+      // 終わりがシンボリックリンクなら、リンクだけを消す。`rmSync` はリンクを辿らない。
+      if (
+        isAbsolute(relativePath) ||
+        relativePath === "" ||
+        relativePath.split(sep).includes("..") ||
+        !isInsideWithoutLinks(path, posix.dirname(relativePath))
+      ) {
+        return false;
+      }
+      try {
+        rmSync(join(path, relativePath), { force: true });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
+    async isIgnored(path, relativePath) {
+      // 無視するときは 0、しないときは 1 で終わる。ほかの終わりは、git の失敗である。
+      const outcome = await finished(
+        "check-ignore",
+        ["--quiet", "--", relativePath],
+        { cwd: path },
+      );
+      if (outcome.exitCode === 0) return true;
+      if (outcome.exitCode === 1) return false;
+      throw new Error(failureDetail("check-ignore", outcome));
+    },
+
+    async commitConfig(fullName, baseSha, content, message, claudeMd) {
       const gitDir = clonePath(fullName);
       try {
         const blob = (
@@ -786,11 +829,31 @@ export function createGitWorkspace(options: {
             stdin: content,
           })
         ).trim();
+        const claudeBlob =
+          claudeMd === undefined
+            ? undefined
+            : (
+                await must("hash-object", ["-w", "--stdin"], {
+                  gitDir,
+                  stdin: claudeMd,
+                })
+              ).trim();
         const root = splitNul(
           await must("ls-tree", ["-z", "--end-of-options", baseSha], {
             gitDir,
           }),
         );
+        // 大文字と小文字を区別しないファイルシステムで、`CLAUDE.md` とぶつかる名前も断る。
+        if (
+          claudeBlob !== undefined &&
+          root.some(
+            (record) =>
+              treeRecordName(record).toLowerCase() ===
+              CLAUDE_MD_FILE.toLowerCase(),
+          )
+        ) {
+          return { ok: false, reason: "unexpected_tree" };
+        }
         const existing = root.find(
           (record) => treeRecordName(record) === CONFIG_DIR,
         );
@@ -826,20 +889,34 @@ export function createGitWorkspace(options: {
         const newRoot = await tree([
           ...root.filter((record) => record !== existing),
           `040000 tree ${newDir}\t${CONFIG_DIR}`,
+          ...(claudeBlob === undefined
+            ? []
+            : [`100644 blob ${claudeBlob}\t${CLAUDE_MD_FILE}`]),
         ]);
         const sha = (
           await must("commit-tree", [newRoot, "-p", baseSha, "-m", message], {
             gitDir,
           })
         ).trim();
-        const [change, ...others] = await treeDiff(fullName, baseSha, sha);
+        // 差分は、挙げたファイルだけで、どれも書いた blob の `100644` の追加でなければならない。
+        const expected = [
+          { path: CONFIG_PATH, oid: blob },
+          ...(claudeBlob === undefined
+            ? []
+            : [{ path: CLAUDE_MD_FILE, oid: claudeBlob }]),
+        ];
+        const changes = await treeDiff(fullName, baseSha, sha);
         const exact =
-          change !== undefined &&
-          others.length === 0 &&
-          change.status === "A" &&
-          change.path === CONFIG_PATH &&
-          change.newMode === "100644" &&
-          change.newOid === blob;
+          changes.length === expected.length &&
+          expected.every(({ path, oid }) =>
+            changes.some(
+              (change) =>
+                change.status === "A" &&
+                change.path === path &&
+                change.newMode === "100644" &&
+                change.newOid === oid,
+            ),
+          );
         return exact
           ? { ok: true, sha }
           : { ok: false, reason: "unexpected_tree" };

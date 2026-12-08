@@ -168,6 +168,7 @@ export function PreparationStatus({
     setApproval({
       shown: { preparationId: shown.id, version: shown.version },
       initial: initialApproval(shown),
+      claudeMd: shown.draft.claudeMd?.included ?? null,
     });
     dialog.setOpen(true);
   };

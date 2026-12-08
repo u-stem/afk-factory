@@ -50,6 +50,7 @@ const AGENT_DRAFT: AgentDraft = {
   protectedPaths: [],
   excluded: [],
   reviewPoints: [],
+  claudeMd: null,
 };
 const COMPLETED: ReadOnlyOutcome = {
   kind: "completed",
@@ -294,7 +295,12 @@ describe("createDraftRepositoryConfig", () => {
         {
           state: "awaiting_approval",
           version: 1,
-          draft: { ...AGENT_DRAFT, excluded: [], removedChecks: [] },
+          draft: {
+            ...AGENT_DRAFT,
+            excluded: [],
+            removedChecks: [],
+            claudeMd: null,
+          },
           ...USED,
           updatedAt: NOW,
         },
@@ -311,12 +317,32 @@ describe("createDraftRepositoryConfig", () => {
       excluded: [],
       removedChecks: [],
       reviewPoints: [],
+      claudeMd: null,
     };
     const { run, updates } = setUp({ previous });
 
     await run();
 
     expect(updates[0]?.[2].draft?.removedChecks).toEqual(["lint"]);
+  });
+
+  test("renders the CLAUDE.md parts under the repository name", async () => {
+    const { run, updates } = setUp({
+      agentDraft: {
+        ...AGENT_DRAFT,
+        claudeMd: {
+          language: "ja",
+          overview: "ウェブの画面です。",
+          commands: [{ purpose: "テストを流す", run: "bun test" }],
+          conventions: [],
+          pointers: [],
+        },
+      },
+    });
+
+    await run();
+
+    expect(updates[0]?.[2].draft?.claudeMd?.startsWith("# web\n")).toBe(true);
   });
 
   test("hides a source that the base commit does not have", async () => {
@@ -354,7 +380,13 @@ describe("createDraftRepositoryConfig", () => {
       state: "failed",
       failureKind: "no_checks",
       failureDetail: "no checks were left in the draft",
-      draft: { ...AGENT_DRAFT, checks: [], excluded: [], removedChecks: [] },
+      draft: {
+        ...AGENT_DRAFT,
+        checks: [],
+        excluded: [],
+        removedChecks: [],
+        claudeMd: null,
+      },
       ...USED,
       finishedAt: NOW,
       updatedAt: NOW,

@@ -114,6 +114,7 @@ const DRAFT: ConfigDraft = {
   excluded: [],
   removedChecks: [],
   reviewPoints: [],
+  claudeMd: null,
 };
 
 // acme/web の、承認待ちの案。

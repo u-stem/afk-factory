@@ -445,6 +445,7 @@ describe("startDraft", () => {
       excluded: [],
       removedChecks: [],
       reviewPoints: [],
+      claudeMd: null,
     };
     const { prepare, round, drafted } = setUp({
       rows: [attempt("p0", { state: "dismissed", draft }), attempt("p1")],
@@ -723,7 +724,7 @@ describe("requeueCiBlocked", () => {
     approval: { setup: [], checks: [], prTemplate: null, protectedPaths: [] },
     verifiedSha: "b".repeat(40),
     commitSha: "c".repeat(40),
-    verification: { commands: [] },
+    verification: { commands: [], claudeMd: { kind: "none" } },
   };
   // 試みが承認待ちに戻った時刻(`attempt` の更新時刻は `NOW`)より、後の記録と、前の記録。
   const LATER = new Date(NOW.getTime() + 1000);

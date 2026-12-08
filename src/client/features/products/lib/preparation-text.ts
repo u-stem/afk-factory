@@ -28,16 +28,37 @@ export const PREPARATION_STALE_MESSAGE =
 /**
  * 承認待ちの帯の本文の頭の文。
  *
- * パス(`.afk-factory/config.json`)は、本文にここで1度だけ出す。
+ * パス(`.afk-factory/config.json`、`CLAUDE.md`)は、本文にここで1度だけ出す。
  * 理由と出どころが、エージェントの確かめていない説明であることも、ここで伝える。
+ *
+ * @param hasClaudeMd 案に `CLAUDE.md` の案があるか。あれば、足す2つのファイルを並べる。
+ * @returns 文の片。
  */
-export const PREPARATION_LEAD: readonly TextPart[] = [
-  plain("エージェントがリポジトリを読んで作った "),
-  code(".afk-factory/config.json"),
-  plain(
-    " の案です。理由と出どころはエージェントの説明で、ファクトリーは確かめていません。",
-  ),
+export function preparationLead(hasClaudeMd: boolean): readonly TextPart[] {
+  return [
+    plain("エージェントがリポジトリを読んで作った "),
+    code(".afk-factory/config.json"),
+    ...(hasClaudeMd ? [plain(" と "), code("CLAUDE.md")] : []),
+    plain(
+      " の案です。理由と出どころはエージェントの説明で、ファクトリーは確かめていません。",
+    ),
+  ];
+}
+
+/** 承認待ちの帯の、`CLAUDE.md` の案の節の小見出し。 */
+export const CLAUDE_MD_TITLE = "CLAUDE.md の案";
+
+/** 承認で `CLAUDE.md` を足さないと決めたときに、小見出しの横に出す文。 */
+export const CLAUDE_MD_EXCLUDED_TEXT = "足さない";
+
+/** 確かめのダイアログの、`CLAUDE.md` を足すスイッチの名前。 */
+export const CLAUDE_MD_SWITCH_LABEL: readonly TextPart[] = [
+  code("CLAUDE.md"),
+  plain(" も足す"),
 ];
+
+/** 確かめのダイアログの、`CLAUDE.md` を足すスイッチの下の補足。中身は、ダイアログでは直せない。 */
+export const CLAUDE_MD_SWITCH_NOTE = "中身は、PR のブランチで直せます";
 
 /** リポジトリを使えない理由。設定の画面の行の使えない理由と同じ。 */
 export type AccessDenial = Extract<

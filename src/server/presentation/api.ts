@@ -64,9 +64,9 @@ import {
   CI_ACCEPTANCE_CHOICES,
   type CiExposureView,
 } from "@/server/domain/ci-exposure";
+import { COMMAND_PATTERN } from "@/server/domain/command-rules";
 import {
   CHECK_NAME_PATTERN,
-  COMMAND_PATTERN,
   CONFIG_LIMITS,
   NO_CONTROL_PATTERN,
 } from "@/server/domain/config-draft";
@@ -144,6 +144,7 @@ type ApiRepositoryFieldError = RepositoryFieldError | InvalidType;
 // 承認の本文の400。画面が、欄の下に誤りの中身を言い分けられるよう、何が違うかを種類で返す。
 // `required` は空(空白だけを含む)、`invalid_*` は使えない文字、`too_long` と `too_many` は上限(`max`)を超えたこと、
 // `too_few` は下限(`min`)に足りないこと、`duplicate_name` は検証の名前が重なったことである。
+// `not_in_draft` は、案が持たない `CLAUDE.md` を足すと送ったこと(欄は `claudeMd`)である。
 // 種類ごとに別の型にする。画面が、種類で絞り込んで値を読めるようにするため。
 type ApprovalCodeError<C extends string> = C extends string
   ? { readonly field: string; readonly code: C }
@@ -156,6 +157,7 @@ type ApprovalFieldError =
       | "invalid_path"
       | "invalid_name"
       | "duplicate_name"
+      | "not_in_draft"
     >
   | (ApprovalCodeError<"too_long" | "too_many"> & { readonly max: number })
   | (ApprovalCodeError<"too_few"> & { readonly min: number });
@@ -373,6 +375,8 @@ const preparationApprovalBody = z.strictObject({
   preparationId: entityId,
   version: z.number().int().min(0),
   config: approvedConfig,
+  // 案の `CLAUDE.md` を足すか。案が持たないのに真を送れば、ユースケースが断る。
+  claudeMd: z.boolean(),
 });
 
 // 形の決まり(`regex`)に合わない欄の誤りの種類。欄の場所で、コマンド、パス、検証の名前を見分ける。
@@ -1040,11 +1044,21 @@ export function createApi(useCases: ApiUseCases) {
       approvalBody,
       (c) => {
         const { id, repositoryId } = c.req.valid("param");
-        const { config, ...shown } = c.req.valid("json");
-        return respondPreparationAction(
-          c,
-          useCases.approvePreparation(id, repositoryId, shown, config),
+        const { config, claudeMd, ...shown } = c.req.valid("json");
+        const result = useCases.approvePreparation(
+          id,
+          repositoryId,
+          shown,
+          config,
+          claudeMd,
         );
+        if (!result.ok && result.reason === "no_claude_md") {
+          const errors: ApprovalFieldError[] = [
+            { field: "claudeMd", code: "not_in_draft" },
+          ];
+          return c.json({ errors }, 400);
+        }
+        return respondPreparationAction(c, result);
       },
     )
     .post(

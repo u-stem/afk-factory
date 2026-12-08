@@ -244,6 +244,7 @@
 ### 設定の案
 
 - 意味: エージェントが作る、設定のファイル（`.afk-factory/config.json`）の案
+  - 使い始めは、`CLAUDE.md` の案も同じ案に含む
 - 違い: 作業項目の実行ではなく、読むだけの実行で作る
 - 定義: [preparation.md](./factory/preparation.md) の「案の形」
 
@@ -255,7 +256,7 @@
 
 ### 設定の PR
 
-- 意味: 承認した設定を、リポジトリに足すために作る PR
+- 意味: 承認した設定（と、足すことにした `CLAUDE.md`）を、リポジトリに足すために作る PR
 - 違い: 作業項目の PR ではない
 - 定義: [preparation.md](./factory/preparation.md) の「コミットと PR」
 

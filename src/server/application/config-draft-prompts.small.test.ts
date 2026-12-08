@@ -24,6 +24,16 @@ describe("DRAFT_TASK", () => {
     ["flagged test settings", "テスト、lint、カバレッジ、型検査の設定"],
     ["paths of this repository", "このリポジトリだけ"],
     ["review points", "`reviewPoints`"],
+    ["config first", "`claudeMd` のために読み広げない"],
+    ["existing instruction files", "`AGENTS.md` のどれかが上の一覧にあれば"],
+    ["recurring facts only", "毎回の作業で要る事実だけ"],
+    ["no shell symbols in commands", "シェルの記号を含むものは入れない"],
+    ["where the docs are", "詳しい文書の場所"],
+    ["nothing derivable from the code", "コードを読めば分かること"],
+    ["null when nothing to write", "`claudeMd` を null にしてください"],
+    ["no URL", "URL は書かない"],
+    ["one fact per sentence", "1つの事柄だけを、改行なし"],
+    ["language", "`ja` か `en`"],
   ])("states the rule (%s)", (_case, phrase) => {
     expect(DRAFT_TASK).toContain(phrase);
   });

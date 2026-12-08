@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import { existingInstructionPath } from "@/server/domain/claude-md";
 import {
   type MergedExtensions,
   mergeExtensions,
@@ -93,9 +94,11 @@ function gitOk(args: readonly string[]): string {
 // origin に、`files` を1つのコミットにして足し、複製を最新にしてから、その SHA を返す。
 // `gitlinks` は、パスからサブモジュールのコミットへの対応で、同じコミットに入れる。
 // サブモジュールの中身は、複製から `cat-file` で読めない。
+// `blobs` は、作業のフォルダを通さずに索引へ直に足すファイル。大文字と小文字を区別しないファイルシステムでも、綴りだけが違う名前を並べて置ける。
 async function commitToOrigin(
   files: Readonly<Record<string, string>>,
   gitlinks: Readonly<Record<string, string>> = {},
+  blobs: Readonly<Record<string, string>> = {},
 ): Promise<string> {
   for (const [path, content] of Object.entries(files)) {
     const target = join(seed, path);
@@ -104,6 +107,18 @@ async function commitToOrigin(
   }
   const at = [`--git-dir=${origin}`, `--work-tree=${seed}`];
   gitOk([...at, "add", "--all"]);
+  for (const [path, content] of Object.entries(blobs)) {
+    const source = join(folder, "blob.tmp");
+    writeFileSync(source, content);
+    const oid = gitOk([...at, "hash-object", "-w", source]).trim();
+    gitOk([
+      ...at,
+      "update-index",
+      "--add",
+      "--cacheinfo",
+      `100644,${oid},${path}`,
+    ]);
+  }
   for (const [path, commit] of Object.entries(gitlinks)) {
     gitOk([
       ...at,
@@ -120,6 +135,18 @@ async function commitToOrigin(
   return sha;
 }
 
+// `links` のシンボリックリンク(パスから指す先への対応)を作業のフォルダに置いてから、`commitToOrigin` で足す。
+async function commitWithLinks(
+  files: Readonly<Record<string, string>>,
+  links: Readonly<Record<string, string>>,
+): Promise<string> {
+  for (const [path, target] of Object.entries(links)) {
+    mkdirSync(dirname(join(seed, path)), { recursive: true });
+    symlinkSync(target, join(seed, path));
+  }
+  return commitToOrigin(files);
+}
+
 function jsonText(value: unknown): string {
   return JSON.stringify(value);
 }
@@ -130,11 +157,13 @@ describe("FACTORY_STAGE", () => {
   });
 
   test("asks the agent to leave push and pull requests to the factory", () => {
-    expect(FACTORY_STAGE.instructions).toContain("push、PR の作成");
+    expect(FACTORY_STAGE.instructions[0]?.content).toContain("push、PR の作成");
   });
 
   test("leaves the co-author trailer to the commit attribution setting", () => {
-    expect(FACTORY_STAGE.instructions).not.toContain("Co-Authored-By");
+    expect(FACTORY_STAGE.instructions[0]?.content).not.toContain(
+      "Co-Authored-By",
+    );
   });
 
   test("denies git push and gh", () => {
@@ -168,7 +197,7 @@ describe("readRepositoryStage", () => {
     ).toEqual({
       stage: "repository",
       sha,
-      instructions: null,
+      instructions: [],
       skills: [],
       agents: [],
       mcpServers: {},
@@ -185,17 +214,488 @@ describe("readRepositoryStage", () => {
     expect(
       (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
         .instructions,
-    ).toBe("be careful");
+    ).toEqual([{ name: "CLAUDE.md", content: "be careful" }]);
   });
 
-  test("does not read a nested CLAUDE.md", async () => {
-    const sha = await commitToOrigin({ "sub/CLAUDE.md": "nested" });
+  test("reads .claude/CLAUDE.md as instructions", async () => {
+    const sha = await commitToOrigin({ ".claude/CLAUDE.md": "dot rules" });
 
     expect(
       (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
         .instructions,
-    ).toBeNull();
+    ).toEqual([{ name: ".claude/CLAUDE.md", content: "dot rules" }]);
   });
+
+  test("reads the root CLAUDE.md and then .claude/CLAUDE.md when both exist", async () => {
+    const sha = await commitToOrigin({
+      ".claude/CLAUDE.md": "dot rules",
+      "CLAUDE.md": "root rules",
+    });
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([
+      { name: "CLAUDE.md", content: "root rules" },
+      { name: ".claude/CLAUDE.md", content: "dot rules" },
+    ]);
+  });
+
+  test("reads AGENTS.md when neither CLAUDE.md exists", async () => {
+    const sha = await commitToOrigin({ "AGENTS.md": "agent rules" });
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([{ name: "AGENTS.md", content: "agent rules" }]);
+  });
+
+  test("does not read AGENTS.md when the root CLAUDE.md exists", async () => {
+    const sha = await commitToOrigin({
+      "AGENTS.md": "agent rules",
+      "CLAUDE.md": "root rules",
+    });
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([{ name: "CLAUDE.md", content: "root rules" }]);
+  });
+
+  test("does not read AGENTS.md when .claude/CLAUDE.md exists", async () => {
+    const sha = await commitToOrigin({
+      ".claude/CLAUDE.md": "dot rules",
+      "AGENTS.md": "agent rules",
+    });
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([{ name: ".claude/CLAUDE.md", content: "dot rules" }]);
+  });
+
+  test.each([
+    ["a nested CLAUDE.md", "sub/CLAUDE.md"],
+    ["a nested AGENTS.md", "sub/AGENTS.md"],
+  ])("does not read %s", async (_name, path) => {
+    const sha = await commitToOrigin({ [path]: "ignored" });
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([]);
+  });
+
+  test.each([
+    "claude.md",
+    "Claude.md",
+    "CLAUDE.MD",
+    "agents.md",
+    "Agents.md",
+    ".claude/claude.md",
+    ".Claude/Claude.md",
+  ])("reads %s as instructions under its own spelling", async (path) => {
+    const sha = await commitToOrigin({ [path]: "rules" });
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([{ name: path, content: "rules" }]);
+  });
+
+  test("does not read a differently cased AGENTS.md when a differently cased CLAUDE.md exists", async () => {
+    const sha = await commitToOrigin({
+      "agents.md": "agent rules",
+      "Claude.md": "root rules",
+    });
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([{ name: "Claude.md", content: "root rules" }]);
+  });
+
+  test("prefers the exact spelling when paths differ only by case", async () => {
+    const sha = await commitToOrigin(
+      {},
+      {},
+      { "claude.md": "lower", "CLAUDE.md": "exact", "Claude.md": "mixed" },
+    );
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([{ name: "CLAUDE.md", content: "exact" }]);
+  });
+
+  test("picks the first in name order when no spelling is exact", async () => {
+    const sha = await commitToOrigin(
+      {},
+      {},
+      { "claude.md": "lower", "Claude.md": "mixed", "cLAUDE.md": "odd" },
+    );
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([{ name: "Claude.md", content: "mixed" }]);
+  });
+
+  test("resolves the root and .claude names separately", async () => {
+    const sha = await commitToOrigin(
+      {},
+      {},
+      {
+        "claude.md": "root lower",
+        "CLAUDE.md": "root exact",
+        ".claude/claude.md": "dot lower",
+      },
+    );
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([
+      { name: "CLAUDE.md", content: "root exact" },
+      { name: ".claude/claude.md", content: "dot lower" },
+    ]);
+  });
+
+  // 読むパスを、追跡しているパスから選んだものに限る。入れ子の指示のファイルや、ほかのファイルは読まない。
+  async function readPaths(sha: string): Promise<string[]> {
+    const paths: string[] = [];
+    const spy: GitWorkspace = {
+      ...git,
+      readFile: (fullName, readSha, path) => {
+        paths.push(path);
+        return git.readFile(fullName, readSha, path);
+      },
+    };
+    await readRepositoryStage(spy, FULL_NAME, sha, FACTORY_PORTS);
+    return paths.filter(
+      (path) => path !== ".mcp.json" && path !== ".claude/settings.json",
+    );
+  }
+
+  test("reads only the tracked spellings of the instruction files", async () => {
+    const sha = await commitToOrigin(
+      { "README.md": "hello", "sub/CLAUDE.md": "nested", "agents.md": "agent" },
+      {},
+      { "Claude.md": "root", ".claude/claude.md": "dot" },
+    );
+
+    expect((await readPaths(sha)).sort()).toEqual([
+      ".claude/claude.md",
+      "Claude.md",
+    ]);
+  });
+
+  test("reads only paths that existingInstructionPath treats as instruction files", async () => {
+    const sha = await commitToOrigin(
+      { "sub/CLAUDE.md": "nested", "README.md": "hello" },
+      {},
+      { "Claude.md": "root", ".claude/claude.md": "dot", "AGENTS.MD": "agent" },
+    );
+    const paths = await readPaths(sha);
+
+    expect(paths.map((path) => existingInstructionPath([path]))).toEqual(paths);
+  });
+
+  test("reads the file a CLAUDE.md symbolic link points at under the link's name", async () => {
+    const sha = await commitWithLinks(
+      { "AGENTS.md": "agent rules" },
+      { "CLAUDE.md": "AGENTS.md" },
+    );
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([{ name: "CLAUDE.md", content: "agent rules" }]);
+  });
+
+  test("records nothing when it follows a symbolic link", async () => {
+    const sha = await commitWithLinks(
+      { "AGENTS.md": "agent rules" },
+      { "CLAUDE.md": "AGENTS.md" },
+    );
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+    ).toEqual([]);
+  });
+
+  test("reads the content of CLAUDE.md -> AGENTS.md only once", async () => {
+    const sha = await commitWithLinks(
+      { "AGENTS.md": "agent rules" },
+      { "CLAUDE.md": "AGENTS.md" },
+    );
+
+    expect(
+      (await readPaths(sha)).filter((path) => path === "AGENTS.md"),
+    ).toHaveLength(1);
+  });
+
+  test("follows a link relative to the folder of the link", async () => {
+    const sha = await commitWithLinks(
+      { "docs/rules.md": "shared rules" },
+      { ".claude/CLAUDE.md": "../docs/rules.md" },
+    );
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([{ name: ".claude/CLAUDE.md", content: "shared rules" }]);
+  });
+
+  test("follows a link whose name is spelled in another case", async () => {
+    const sha = await commitWithLinks(
+      { "AGENTS.md": "agent rules" },
+      { "claude.md": "AGENTS.md" },
+    );
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([{ name: "claude.md", content: "agent rules" }]);
+  });
+
+  test("reads an AGENTS.md link to a file in the repository", async () => {
+    const sha = await commitWithLinks(
+      { "docs/agents.txt": "shared" },
+      { "AGENTS.md": "docs/agents.txt" },
+    );
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([{ name: "AGENTS.md", content: "shared" }]);
+  });
+
+  // 読まない CLAUDE.md のシンボリックリンク。`chain.md` は、実在のファイルを指す別のリンクで、1段しかたどらないことを確かめる。
+  const UNREADABLE_LINKS: readonly (readonly [string, string])[] = [
+    ["an absolute target", "/etc/hosts"],
+    ["a target outside the repository", "../outside.md"],
+    ["a target that escapes through a folder", "docs/../../x.md"],
+    ["a missing target", "missing.md"],
+    ["a folder target", "docs"],
+    ["a chain of links", "chain.md"],
+  ];
+
+  test.each(UNREADABLE_LINKS)(
+    "reads nothing from a CLAUDE.md link with %s",
+    async (_name, target) => {
+      const sha = await commitWithLinks(
+        { "docs/real.md": "real" },
+        { "CLAUDE.md": target, "chain.md": "docs/real.md" },
+      );
+
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+          .instructions,
+      ).toEqual([]);
+    },
+  );
+
+  test.each(UNREADABLE_LINKS)(
+    "records a note for a CLAUDE.md link with %s",
+    async (_name, target) => {
+      const sha = await commitWithLinks(
+        { "docs/real.md": "real" },
+        { "CLAUDE.md": target, "chain.md": "docs/real.md" },
+      );
+
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+      ).toEqual([
+        "CLAUDE.md: ignored because it is a symbolic link that does not point at a file in the repository",
+      ]);
+    },
+  );
+
+  test("falls back to AGENTS.md when the CLAUDE.md link is unreadable", async () => {
+    const sha = await commitWithLinks(
+      { "AGENTS.md": "agent rules" },
+      { "CLAUDE.md": "/etc/hosts" },
+    );
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([{ name: "AGENTS.md", content: "agent rules" }]);
+  });
+
+  test("keeps the readable .claude/CLAUDE.md when the root link is unreadable", async () => {
+    const sha = await commitWithLinks(
+      { ".claude/CLAUDE.md": "dot rules", "AGENTS.md": "agent rules" },
+      { "CLAUDE.md": "missing.md" },
+    );
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([{ name: ".claude/CLAUDE.md", content: "dot rules" }]);
+  });
+
+  // `readFile` が、指定したパスだけ読めない(undefined を返す)`GitWorkspace`。
+  function unreadableAt(unreadable: string): GitWorkspace {
+    return {
+      ...git,
+      readFile: (fullName, readSha, path) =>
+        path === unreadable
+          ? Promise.resolve(undefined)
+          : git.readFile(fullName, readSha, path),
+    };
+  }
+
+  test("records a note when a tracked CLAUDE.md cannot be read", async () => {
+    const sha = await commitToOrigin({ "CLAUDE.md": "rules" });
+
+    expect(
+      (
+        await readRepositoryStage(
+          unreadableAt("CLAUDE.md"),
+          FULL_NAME,
+          sha,
+          FACTORY_PORTS,
+        )
+      ).skipped,
+    ).toEqual(["CLAUDE.md: ignored because its content could not be read"]);
+  });
+
+  test("records a note when the target of a CLAUDE.md link cannot be read", async () => {
+    const sha = await commitWithLinks(
+      { "AGENTS.md": "agent rules" },
+      { "CLAUDE.md": "AGENTS.md" },
+    );
+
+    expect(
+      (
+        await readRepositoryStage(
+          unreadableAt("CLAUDE.md"),
+          FULL_NAME,
+          sha,
+          FACTORY_PORTS,
+        )
+      ).skipped,
+    ).toEqual([
+      "CLAUDE.md: ignored because it is a symbolic link that does not point at a file in the repository",
+    ]);
+  });
+
+  test("records a note when the file a CLAUDE.md link points at cannot be read", async () => {
+    const sha = await commitWithLinks(
+      { "AGENTS.md": "agent rules" },
+      { "CLAUDE.md": "AGENTS.md" },
+    );
+
+    expect(
+      (
+        await readRepositoryStage(
+          unreadableAt("AGENTS.md"),
+          FULL_NAME,
+          sha,
+          FACTORY_PORTS,
+        )
+      ).skipped,
+    ).toEqual([
+      "CLAUDE.md: ignored because its content could not be read",
+      "AGENTS.md: ignored because its content could not be read",
+    ]);
+  });
+
+  test("reads nothing from a CLAUDE.md that is a submodule", async () => {
+    const sha = await commitToOrigin(
+      { "README.md": "hello" },
+      { "CLAUDE.md": "1".repeat(40) },
+    );
+
+    const stage = await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS);
+
+    expect([stage.instructions, stage.skipped]).toEqual([
+      [],
+      ["CLAUDE.md: ignored because it is a submodule"],
+    ]);
+  });
+
+  // 「ファクトリーが `CLAUDE.md` の案を足さない」と「実装の実行に指示を渡す」が、同じ形で揃うことを確かめる。
+  // `existingInstructionPath` が受け付ける形ごとに、指示が1つ以上渡る。
+  const ACCEPTED_SHAPES: readonly (readonly [
+    string,
+    Record<string, string>,
+    Record<string, string>,
+  ])[] = [
+    ["an exact CLAUDE.md", { "CLAUDE.md": "rules" }, {}],
+    ["an exact .claude/CLAUDE.md", { ".claude/CLAUDE.md": "rules" }, {}],
+    ["an exact AGENTS.md", { "AGENTS.md": "rules" }, {}],
+    ["a differently cased claude.md", { "claude.md": "rules" }, {}],
+    [
+      "a differently cased .Claude/CLAUDE.md",
+      { ".Claude/CLAUDE.md": "rules" },
+      {},
+    ],
+    ["a differently cased Agents.md", { "Agents.md": "rules" }, {}],
+    [
+      "a CLAUDE.md link to a file in the repository",
+      { "AGENTS.md": "rules" },
+      { "CLAUDE.md": "AGENTS.md" },
+    ],
+    [
+      "a .claude/CLAUDE.md link to a file in the repository",
+      { "docs/rules.md": "rules" },
+      { ".claude/CLAUDE.md": "../docs/rules.md" },
+    ],
+    [
+      "an AGENTS.md link to a file in the repository",
+      { "docs/rules.md": "rules" },
+      { "AGENTS.md": "docs/rules.md" },
+    ],
+  ];
+
+  test.each(ACCEPTED_SHAPES)(
+    "passes instructions whenever existingInstructionPath accepts %s",
+    async (_name, files, links) => {
+      const sha = await commitWithLinks(files, links);
+      const paths = await git.listPaths(FULL_NAME, sha);
+      const stage = await readRepositoryStage(
+        git,
+        FULL_NAME,
+        sha,
+        FACTORY_PORTS,
+      );
+
+      expect([
+        existingInstructionPath(paths) !== null,
+        stage.instructions.length > 0,
+      ]).toEqual([true, true]);
+    },
+  );
+
+  test.each([
+    ["an absolute link", "/etc/hosts"],
+    ["a link outside the repository", "../outside.md"],
+    ["a dangling link", "missing.md"],
+  ])(
+    "passes no instructions but records a note when existingInstructionPath accepts %s",
+    async (_name, target) => {
+      const sha = await commitWithLinks(
+        { "README.md": "hello" },
+        { "CLAUDE.md": target },
+      );
+      const paths = await git.listPaths(FULL_NAME, sha);
+      const stage = await readRepositoryStage(
+        git,
+        FULL_NAME,
+        sha,
+        FACTORY_PORTS,
+      );
+
+      expect([
+        existingInstructionPath(paths) !== null,
+        stage.instructions,
+        stage.skipped.length,
+      ]).toEqual([true, [], 1]);
+    },
+  );
 
   test("reads skills by folder name", async () => {
     const sha = await commitToOrigin({
@@ -610,7 +1110,7 @@ describe("readRepositoryStage", () => {
     expect(
       (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
         .instructions,
-    ).toBe("still read");
+    ).toEqual([{ name: "CLAUDE.md", content: "still read" }]);
   });
 
   test("records nothing when every part is missing or fine", async () => {

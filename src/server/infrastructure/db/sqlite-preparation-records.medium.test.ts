@@ -39,6 +39,7 @@ const DRAFT: ConfigDraft = {
   ],
   removedChecks: ["lint"],
   reviewPoints: ["e2e needs a browser"],
+  claudeMd: null,
 };
 
 // 判断が要る点と、ファクトリーが外した決まりを持たない、古い案の JSON。
@@ -127,7 +128,9 @@ describe("createSqlitePreparationRecords", () => {
           { phase: "setup", name: null, run: "bun install", ok: true },
           { phase: "checks", name: "test", run: "bun test", ok: true },
         ],
+        claudeMd: { kind: "added" },
       },
+      approvalClaudeMd: true,
       branch: "chore/afk-config",
       prNumber: 7,
       prUrl: "https://github.com/acme/web/pull/7",
@@ -135,6 +138,48 @@ describe("createSqlitePreparationRecords", () => {
     records().add(approved);
 
     expect(records().list()).toEqual([approved]);
+  });
+
+  test.each([
+    ["added", { kind: "added" }],
+    ["exists", { kind: "exists", path: "AGENTS.md" }],
+    ["ignored", { kind: "ignored" }],
+    ["dropped", { kind: "dropped" }],
+    ["none", { kind: "none" }],
+  ] as const)("reads back a %s CLAUDE.md outcome", (_kind, claudeMd) => {
+    const verified = attempt("p1", {
+      verification: { commands: [], claudeMd },
+    });
+    records().add(verified);
+
+    expect(records().list()[0]?.verification?.claudeMd).toEqual(claudeMd);
+  });
+
+  test("reads an old verification without a CLAUDE.md outcome as none", () => {
+    records().add(attempt("p1"));
+    corrupt("p1", { verification: '{"commands":[]}' });
+
+    expect(records().list()[0]?.verification?.claudeMd).toEqual({
+      kind: "none",
+    });
+  });
+
+  test("writes the approval flag of an update", () => {
+    records().add(attempt("p1"));
+
+    records().update("p1", "drafting", {
+      approvalClaudeMd: true,
+      updatedAt: LATER,
+    });
+
+    expect(records().list()[0]?.approvalClaudeMd).toBe(true);
+  });
+
+  test("reads a row from before the approval flag as not approved", () => {
+    records().add(attempt("p1", { approvalClaudeMd: true }));
+    corrupt("p1", { approvalClaudeMd: false });
+
+    expect(records().list()[0]?.approvalClaudeMd).toBe(false);
   });
 
   test.each([
@@ -177,7 +222,7 @@ describe("createSqlitePreparationRecords", () => {
         prTemplate: null,
         protectedPaths: [],
       },
-      verification: { commands: [] },
+      verification: { commands: [], claudeMd: { kind: "none" } },
       notice: { kind: "unsynced" },
       prNumber: 3,
       updatedAt: LATER,
@@ -185,7 +230,7 @@ describe("createSqlitePreparationRecords", () => {
 
     expect(records().list()[0]).toMatchObject({
       approval: { checks: [{ name: "t", run: "bun test" }] },
-      verification: { commands: [] },
+      verification: { commands: [], claudeMd: { kind: "none" } },
       notice: { kind: "unsynced" },
       prNumber: 3,
     });
@@ -202,7 +247,7 @@ describe("createSqlitePreparationRecords", () => {
             prTemplate: null,
             protectedPaths: [],
           },
-          verification: { commands: [] },
+          verification: { commands: [], claudeMd: { kind: "none" } },
           notice: { kind: "unsynced" },
         }),
       );
@@ -278,6 +323,24 @@ describe("createSqlitePreparationRecords", () => {
     corrupt("p1", { draft: OLD_DRAFT_JSON });
 
     expect(records().list()[0]?.draft?.reviewPoints).toEqual([]);
+  });
+
+  test("reads an old draft without CLAUDE.md as having none", () => {
+    records().add(attempt("p1"));
+    corrupt("p1", { draft: OLD_DRAFT_JSON });
+
+    expect(records().list()[0]?.draft?.claudeMd).toBeNull();
+  });
+
+  test("writes and reads the CLAUDE.md of a draft", () => {
+    records().add(attempt("p1"));
+
+    records().update("p1", "drafting", {
+      draft: { ...DRAFT, claudeMd: "# web\n" },
+      updatedAt: LATER,
+    });
+
+    expect(records().list()[0]?.draft?.claudeMd).toBe("# web\n");
   });
 
   test("reads a command the factory excluded in an old draft as one with shell symbols", () => {

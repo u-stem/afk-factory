@@ -63,6 +63,7 @@ const DRAFT: ConfigDraft = {
   excluded: [],
   removedChecks: [],
   reviewPoints: [],
+  claudeMd: null,
 };
 
 const QUEUED: Preparation = {
@@ -85,6 +86,7 @@ const VERIFIED_RECORD: VerificationRecord = {
     { phase: "checks", name: "test", run: "bun test", ok: true },
     { phase: "checks", name: "lint", run: "bunx oxlint", ok: true },
   ],
+  claudeMd: { kind: "none" },
 };
 
 // 前に作ったコミットで、PR を作り直す確かめ。承認は、確かめの結果を残す。
@@ -144,6 +146,18 @@ type Options = {
   readonly fileWritten?: boolean;
   readonly commit?: CommitResult;
   readonly commands?: Readonly<Record<string, Partial<Command>>>;
+  /** コマンドごとに、呼ばれた順の結果。`commands` の値に重ねる。 */
+  readonly sequences?: Readonly<Record<string, readonly Partial<Command>[]>>;
+  /** 確かめたコミットで追跡しているファイルのパス。省くと、何もない。 */
+  readonly paths?: readonly string[];
+  /** 作業のフォルダで、git が `CLAUDE.md` を無視するか。 */
+  readonly ignored?: boolean;
+  /** `CLAUDE.md` の書き込みが成り立つか。省くと、`fileWritten` に従う。 */
+  readonly claudeMdWritten?: boolean;
+  /** ファイルを消す操作が成り立つか。省くと成り立つ。 */
+  readonly removed?: boolean;
+  /** コマンドを流した後に呼ぶ。作業のフォルダの中身(パスから中身への表)を書き換えるのに使う。 */
+  readonly onCommand?: (command: string, disk: Map<string, string>) => void;
   readonly publish?: PublishOutcome;
   /** リポジトリの確かめの答え。省くと、確かめられた。 */
   readonly target?: PushTargetOutcome;
@@ -163,7 +177,11 @@ function setUp(options: Options = {}) {
   const calls: string[] = [];
   const runs: [string, string, number][] = [];
   const files: [string, string, string][] = [];
-  const commits: [string, string, string, string][] = [];
+  const commits: string[][] = [];
+  // 作業のフォルダの中身(パスから中身への表)と、ファイルの書き込みとコマンドの順。
+  const disk = new Map<string, string>();
+  const events: string[] = [];
+  const commandCounts = new Map<string, number>();
   const published: Parameters<PublishPreparation>[0][] = [];
   // リポジトリを確かめたときの、それまでに流れた手順。
   const targetChecks: string[][] = [];
@@ -222,10 +240,37 @@ function setUp(options: Options = {}) {
       },
       writeWorktreeFile: async (path, relativePath, content) => {
         files.push([path, relativePath, content]);
-        return options.fileWritten ?? true;
+        events.push(`write ${relativePath}`);
+        const written =
+          relativePath === "CLAUDE.md"
+            ? (options.claudeMdWritten ?? options.fileWritten ?? true)
+            : (options.fileWritten ?? true);
+        if (written) disk.set(relativePath, content);
+        return written;
       },
-      commitConfig: async (fullName, baseSha, content, message) => {
-        commits.push([fullName, baseSha, content, message]);
+      readWorktreeFile: async (_path, relativePath) => disk.get(relativePath),
+      removeWorktreeFile: async (_path, relativePath) => {
+        events.push(`remove ${relativePath}`);
+        const removed = options.removed ?? true;
+        if (removed) disk.delete(relativePath);
+        return removed;
+      },
+      isIgnored: async (_path, relativePath) => {
+        events.push(`isIgnored ${relativePath}`);
+        return options.ignored ?? false;
+      },
+      listPaths: async (fullName, sha) => {
+        calls.push(`listPaths ${fullName} ${sha}`);
+        return options.paths ?? [];
+      },
+      commitConfig: async (fullName, baseSha, content, message, claudeMd) => {
+        commits.push([
+          fullName,
+          baseSha,
+          content,
+          message,
+          ...(claudeMd === undefined ? [] : [claudeMd]),
+        ]);
         return options.commit ?? { ok: true, sha: COMMIT_SHA };
       },
     },
@@ -241,12 +286,17 @@ function setUp(options: Options = {}) {
     commands: {
       run: async (cwd, command, timeoutMs, signal) => {
         runs.push([cwd, command, timeoutMs]);
+        events.push(`run ${command}`);
+        const called = commandCounts.get(command) ?? 0;
+        commandCounts.set(command, called + 1);
         const result = {
           ok: true,
           output: `${command} ran`,
           ms: 0,
           ...options.commands?.[command],
+          ...options.sequences?.[command]?.[called],
         };
+        options.onCommand?.(command, disk);
         options.duringCommand?.(control);
         nowMs += result.ms;
         return signal.aborted
@@ -304,6 +354,7 @@ function setUp(options: Options = {}) {
     runs,
     files,
     commits,
+    events,
     published,
     targetChecks,
     errors,
@@ -740,6 +791,7 @@ describe("createVerifyPreparation", () => {
         commands: [
           { phase: "setup", name: null, run: "bun install", ok: false },
         ],
+        claudeMd: { kind: "none" },
       },
       updatedAt: NOW,
     });
@@ -767,6 +819,7 @@ describe("createVerifyPreparation", () => {
           { phase: "setup", name: null, run: "bun install", ok: true },
           { phase: "checks", name: "test", run: "bun test", ok: false },
         ],
+        claudeMd: { kind: "none" },
       },
       updatedAt: NOW,
     });
@@ -1298,5 +1351,727 @@ describe("createVerifyPreparation", () => {
         updatedAt: NOW,
       });
     });
+  });
+});
+
+const CLAUDE_MD = "# web\n\nA web app.\n";
+const CONFIG_FILE = ".afk-factory/config.json";
+const COMMIT_MESSAGE_BOTH = "chore: add .afk-factory/config.json and CLAUDE.md";
+
+// 承認で、案の `CLAUDE.md` を足すとした、確かめの順番待ち。
+const WITH_CLAUDE_MD: Preparation = {
+  ...QUEUED,
+  draft: { ...DRAFT, claudeMd: CLAUDE_MD },
+  approvalClaudeMd: true,
+};
+
+const ADDED_RECORD: VerificationRecord = {
+  ...VERIFIED_RECORD,
+  claudeMd: { kind: "added" },
+};
+
+// `CLAUDE.md` を足したコミットで、PR を作り直す確かめ。
+const RETRY_ADDED: Preparation = {
+  ...WITH_CLAUDE_MD,
+  verifiedSha: STORED_SHA,
+  commitSha: COMMIT_SHA,
+  verification: ADDED_RECORD,
+};
+
+const AUTOMATIC_RETRY_ADDED: Preparation = {
+  ...RETRY_ADDED,
+  notice: { kind: "publish_failed", reason: "ci_blocked", detail: null },
+};
+
+// 保存した確かめの中の、`CLAUDE.md` の結果。
+function savedClaudeMd(
+  updates: readonly [string, string, PreparationChange][],
+) {
+  return updates[1]?.[2].verification?.claudeMd;
+}
+
+describe("createVerifyPreparation with a CLAUDE.md", () => {
+  describe("when the approval did not ask for it", () => {
+    test.each([
+      {
+        label: "the approval left it out",
+        preparation: { ...WITH_CLAUDE_MD, approvalClaudeMd: false },
+      },
+      {
+        label: "the draft has none",
+        preparation: { ...QUEUED, approvalClaudeMd: true },
+      },
+    ])("writes only the config when $label", async ({ preparation }) => {
+      const { run, files } = setUp({ preparation });
+
+      await run();
+
+      expect(files.map(([, path]) => path)).toEqual([CONFIG_FILE]);
+    });
+
+    test("lists no tracked files", async () => {
+      const { run, calls } = setUp({
+        preparation: { ...WITH_CLAUDE_MD, approvalClaudeMd: false },
+      });
+
+      await run();
+
+      expect(calls.some((call) => call.startsWith("listPaths"))).toBe(false);
+    });
+
+    test("records none", async () => {
+      const { run, updates } = setUp({
+        preparation: { ...WITH_CLAUDE_MD, approvalClaudeMd: false },
+      });
+
+      await run();
+
+      expect(savedClaudeMd(updates)).toEqual({ kind: "none" });
+    });
+  });
+
+  describe("when it is added", () => {
+    test("lists the tracked files of the verified commit", async () => {
+      const { run, calls } = setUp({ preparation: WITH_CLAUDE_MD });
+
+      await run();
+
+      expect(calls).toContain(`listPaths acme/web ${HEAD_SHA}`);
+    });
+
+    test("writes the CLAUDE.md of the draft into the worktree", async () => {
+      const { run, files } = setUp({ preparation: WITH_CLAUDE_MD });
+
+      await run();
+
+      expect(files[1]).toEqual([WORKTREE, "CLAUDE.md", CLAUDE_MD]);
+    });
+
+    test("writes both files and asks git about the ignore before the first command", async () => {
+      const { run, events } = setUp({ preparation: WITH_CLAUDE_MD });
+
+      await run();
+
+      expect(events.slice(0, 4)).toEqual([
+        `write ${CONFIG_FILE}`,
+        "write CLAUDE.md",
+        "isIgnored CLAUDE.md",
+        "run bun install",
+      ]);
+    });
+
+    test("commits the CLAUDE.md with the config under the title of both", async () => {
+      const { run, commits, files } = setUp({ preparation: WITH_CLAUDE_MD });
+
+      await run();
+
+      expect(commits).toEqual([
+        [
+          "acme/web",
+          HEAD_SHA,
+          files[0]?.[2] ?? "",
+          COMMIT_MESSAGE_BOTH,
+          CLAUDE_MD,
+        ],
+      ]);
+    });
+
+    test("saves the added outcome with the commands", async () => {
+      const { run, updates } = setUp({ preparation: WITH_CLAUDE_MD });
+
+      await run();
+
+      expect(updates[1]?.[2].verification).toEqual(ADDED_RECORD);
+    });
+
+    test("keeps the added outcome when the commit fails", async () => {
+      const { run, updates } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        commit: { ok: false, reason: "unexpected_tree" },
+      });
+
+      await run();
+
+      expect(lastChange(updates)?.verification).toEqual(ADDED_RECORD);
+    });
+
+    test("returns to approval with the unexpected notice when the CLAUDE.md cannot be written", async () => {
+      const { run, updates } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        claudeMdWritten: false,
+      });
+
+      await run();
+
+      expect(lastChange(updates)?.notice).toEqual({ kind: "unexpected" });
+    });
+  });
+
+  describe("when the verified commit already has an instruction file", () => {
+    test.each(["CLAUDE.md", "AGENTS.md", ".claude/CLAUDE.md", "claude.md"])(
+      "records %s as existing",
+      async (path) => {
+        const { run, updates } = setUp({
+          preparation: WITH_CLAUDE_MD,
+          paths: ["README.md", path],
+        });
+
+        await run();
+
+        expect(savedClaudeMd(updates)).toEqual({ kind: "exists", path });
+      },
+    );
+
+    test("writes only the config", async () => {
+      const { run, files } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        paths: ["AGENTS.md"],
+      });
+
+      await run();
+
+      expect(files.map(([, path]) => path)).toEqual([CONFIG_FILE]);
+    });
+
+    test("commits only the config under the title of the config", async () => {
+      const { run, commits, files } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        paths: ["AGENTS.md"],
+      });
+
+      await run();
+
+      expect(commits).toEqual([
+        [
+          "acme/web",
+          HEAD_SHA,
+          files[0]?.[2] ?? "",
+          "chore: add .afk-factory/config.json",
+        ],
+      ]);
+    });
+
+    test("still runs the commands", async () => {
+      const { run, runs } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        paths: ["AGENTS.md"],
+      });
+
+      await run();
+
+      expect(runs).toHaveLength(3);
+    });
+  });
+
+  describe("when git ignores the CLAUDE.md", () => {
+    test("removes the CLAUDE.md before the first command", async () => {
+      const { run, events } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        ignored: true,
+      });
+
+      await run();
+
+      expect(events.slice(0, 5)).toEqual([
+        `write ${CONFIG_FILE}`,
+        "write CLAUDE.md",
+        "isIgnored CLAUDE.md",
+        "remove CLAUDE.md",
+        "run bun install",
+      ]);
+    });
+
+    test("records the ignored outcome", async () => {
+      const { run, updates } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        ignored: true,
+      });
+
+      await run();
+
+      expect(savedClaudeMd(updates)).toEqual({ kind: "ignored" });
+    });
+
+    test("commits only the config", async () => {
+      const { run, commits } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        ignored: true,
+      });
+
+      await run();
+
+      expect(commits[0]).toHaveLength(4);
+    });
+
+    test("returns to approval with the unexpected notice when the CLAUDE.md cannot be removed", async () => {
+      const { run, updates } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        ignored: true,
+        removed: false,
+      });
+
+      await run();
+
+      expect(lastChange(updates)?.notice).toEqual({ kind: "unexpected" });
+    });
+  });
+
+  describe("when a check fails while the CLAUDE.md is written", () => {
+    // 最初の `bun test` は、`CLAUDE.md` があるので落ちる。
+    const FAILS_FIRST = { "bun test": [{ ok: false, output: "too long" }, {}] };
+
+    test("removes the CLAUDE.md and runs the checks again from the first one", async () => {
+      const { run, events } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        sequences: FAILS_FIRST,
+      });
+
+      await run();
+
+      expect(events.slice(3)).toEqual([
+        "run bun install",
+        "run bun test",
+        "remove CLAUDE.md",
+        "run bun test",
+        "run bunx oxlint",
+      ]);
+    });
+
+    test("runs the checks again from the first one when a later check failed", async () => {
+      const { run, runs } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        sequences: { "bunx oxlint": [{ ok: false }, {}] },
+      });
+
+      await run();
+
+      expect(runs.map(([, command]) => command)).toEqual([
+        "bun install",
+        "bun test",
+        "bunx oxlint",
+        "bun test",
+        "bunx oxlint",
+      ]);
+    });
+
+    test("records the dropped outcome with the commands of the run that passed", async () => {
+      const { run, updates } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        sequences: FAILS_FIRST,
+      });
+
+      await run();
+
+      expect(updates[1]?.[2].verification).toEqual({
+        ...VERIFIED_RECORD,
+        claudeMd: { kind: "dropped" },
+      });
+    });
+
+    test("commits only the config", async () => {
+      const { run, commits } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        sequences: FAILS_FIRST,
+      });
+
+      await run();
+
+      expect(commits[0]).toHaveLength(4);
+    });
+
+    test("publishes after the checks passed without the CLAUDE.md", async () => {
+      const { run, updates } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        sequences: FAILS_FIRST,
+      });
+
+      await run();
+
+      expect(lastChange(updates)?.state).toBe("in_review");
+    });
+
+    test("returns the command that failed in the second run", async () => {
+      const { run, updates } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        sequences: {
+          ...FAILS_FIRST,
+          "bunx oxlint": [{ ok: false, output: "second" }],
+        },
+      });
+
+      await run();
+
+      expect(lastChange(updates)).toEqual({
+        state: "awaiting_approval",
+        version: 3,
+        notice: {
+          kind: "check_failed",
+          phase: "checks",
+          name: "lint",
+          run: "bunx oxlint",
+          outputTail: "second",
+        },
+        verification: {
+          commands: [
+            { phase: "setup", name: null, run: "bun install", ok: true },
+            { phase: "checks", name: "test", run: "bun test", ok: true },
+            { phase: "checks", name: "lint", run: "bunx oxlint", ok: false },
+          ],
+          claudeMd: { kind: "none" },
+        },
+        updatedAt: NOW,
+      });
+    });
+
+    test("returns the first check of the second run when it fails again", async () => {
+      const { run, updates } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        sequences: {
+          "bun test": [
+            { ok: false, output: "first" },
+            { ok: false, output: "second" },
+          ],
+        },
+      });
+
+      await run();
+
+      expect(lastChange(updates)).toMatchObject({
+        notice: { run: "bun test", outputTail: "second" },
+        verification: {
+          commands: [
+            { phase: "setup", name: null, run: "bun install", ok: true },
+            { phase: "checks", name: "test", run: "bun test", ok: false },
+          ],
+        },
+      });
+    });
+
+    test("shares the time limit with the second run", async () => {
+      const { run, runs } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        commands: { "bun install": { ms: 1000 } },
+        sequences: { "bun test": [{ ok: false, ms: 2000 }, {}] },
+      });
+
+      await run();
+
+      expect(runs.map(([, , timeoutMs]) => timeoutMs)).toEqual([
+        LIMIT_MS,
+        LIMIT_MS - 1000,
+        LIMIT_MS - 3000,
+        LIMIT_MS - 3000,
+      ]);
+    });
+
+    test("does not run again when the time limit is used up", async () => {
+      const { run, events } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        timeLimitMinutes: 5,
+        commands: { "bun install": { ms: 5 * 60_000 } },
+      });
+
+      await run();
+
+      expect(events.slice(3)).toEqual(["run bun install"]);
+    });
+
+    test("reports the command that had no time left when the time limit is used up", async () => {
+      const { run, updates } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        timeLimitMinutes: 5,
+        commands: { "bun install": { ms: 5 * 60_000 } },
+      });
+
+      await run();
+
+      expect(lastChange(updates)?.notice).toMatchObject({
+        kind: "check_failed",
+        run: "bun test",
+      });
+    });
+
+    test("returns to approval with the unexpected notice when the CLAUDE.md cannot be removed", async () => {
+      const { run, updates } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        sequences: FAILS_FIRST,
+        removed: false,
+      });
+
+      await run();
+
+      expect(lastChange(updates)?.notice).toEqual({ kind: "unexpected" });
+    });
+
+    test("does not run the checks again after a failed setup", async () => {
+      const { run, events } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        commands: { "bun install": { ok: false } },
+      });
+
+      await run();
+
+      expect(events.slice(3)).toEqual(["run bun install"]);
+    });
+
+    test("does not run the checks again after files were left", async () => {
+      const { run, runs } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        changed: [
+          [CONFIG_FILE, "CLAUDE.md"],
+          [CONFIG_FILE, "CLAUDE.md", "a.txt"],
+        ],
+      });
+
+      await run();
+
+      expect(runs).toHaveLength(3);
+    });
+  });
+
+  describe("the files left in the worktree", () => {
+    test("does not count the CLAUDE.md that is as it was written", async () => {
+      const { run, updates } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        changed: [
+          [CONFIG_FILE, "CLAUDE.md"],
+          [CONFIG_FILE, "CLAUDE.md"],
+        ],
+      });
+
+      await run();
+
+      expect(lastChange(updates)?.state).toBe("in_review");
+    });
+
+    test("counts a CLAUDE.md that a command rewrote", async () => {
+      const { run, updates } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        changed: [
+          [CONFIG_FILE, "CLAUDE.md"],
+          [CONFIG_FILE, "CLAUDE.md"],
+        ],
+        onCommand: (command, disk) => {
+          if (command === "bunx oxlint") disk.set("CLAUDE.md", "formatted\n");
+        },
+      });
+
+      await run();
+
+      expect(lastChange(updates)?.notice).toEqual({
+        kind: "leftover",
+        phase: "checks",
+        paths: ["CLAUDE.md"],
+        truncated: false,
+      });
+    });
+
+    test("counts a CLAUDE.md that a command deleted", async () => {
+      const { run, updates } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        onCommand: (command, disk) => {
+          if (command === "bun install") disk.delete("CLAUDE.md");
+        },
+      });
+
+      await run();
+
+      expect(lastChange(updates)?.notice).toEqual({
+        kind: "leftover",
+        phase: "setup",
+        paths: ["CLAUDE.md"],
+        truncated: false,
+      });
+    });
+
+    test("counts a CLAUDE.md that a command rewrote next to the other files", async () => {
+      const { run, updates } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        changed: [["a.txt", CONFIG_FILE, "CLAUDE.md"]],
+        onCommand: (command, disk) => {
+          if (command === "bun install") disk.set("CLAUDE.md", "formatted\n");
+        },
+      });
+
+      await run();
+
+      expect(lastChange(updates)?.notice).toMatchObject({
+        paths: ["a.txt", "CLAUDE.md"],
+      });
+    });
+
+    test("counts a CLAUDE.md a command wrote when none was added", async () => {
+      const { run, updates } = setUp({
+        preparation: { ...WITH_CLAUDE_MD, approvalClaudeMd: false },
+        changed: [[CONFIG_FILE, "CLAUDE.md"]],
+      });
+
+      await run();
+
+      expect(lastChange(updates)?.notice).toMatchObject({
+        kind: "leftover",
+        paths: ["CLAUDE.md"],
+      });
+    });
+
+    test("counts a CLAUDE.md a command wrote after the second run dropped it", async () => {
+      const { run, updates } = setUp({
+        preparation: WITH_CLAUDE_MD,
+        sequences: { "bun test": [{ ok: false }, {}] },
+        changed: [
+          [CONFIG_FILE, "CLAUDE.md"],
+          [CONFIG_FILE, "CLAUDE.md"],
+        ],
+      });
+
+      await run();
+
+      expect(lastChange(updates)?.notice).toEqual({
+        kind: "leftover",
+        phase: "checks",
+        paths: ["CLAUDE.md"],
+        truncated: false,
+      });
+    });
+  });
+
+  describe("a retry of a pull request that added the CLAUDE.md", () => {
+    test("lists the tracked files of the synced head", async () => {
+      const { run, calls } = setUp({ preparation: RETRY_ADDED });
+
+      await run();
+
+      expect(calls).toContain(`listPaths acme/web ${HEAD_SHA}`);
+    });
+
+    test("returns to approval when the synced head now has an instruction file", async () => {
+      const { run, updates } = setUp({
+        preparation: RETRY_ADDED,
+        paths: ["README.md", "AGENTS.md"],
+      });
+
+      await run();
+
+      expect(lastChange(updates)).toEqual({
+        state: "awaiting_approval",
+        version: 3,
+        notice: { kind: "changed", paths: ["AGENTS.md"], truncated: false },
+        verification: null,
+        updatedAt: NOW,
+      });
+    });
+
+    test("creates no worktree and publishes nothing then", async () => {
+      const { run, calls, published } = setUp({
+        preparation: RETRY_ADDED,
+        paths: ["AGENTS.md"],
+      });
+
+      await run();
+
+      expect([
+        calls.some((call) => call.startsWith("createDetachedWorktree")),
+        published,
+      ]).toEqual([false, []]);
+    });
+
+    test("publishes the stored commit when no instruction file appeared", async () => {
+      const { run, published } = setUp({
+        preparation: RETRY_ADDED,
+        paths: ["README.md"],
+      });
+
+      await run();
+
+      expect(published[0]?.preparation.commitSha).toBe(COMMIT_SHA);
+    });
+
+    test("marks the preparation done when the config appeared, without listing the files", async () => {
+      const { run, calls } = setUp({
+        preparation: RETRY_ADDED,
+        configAtHead: true,
+      });
+
+      await run();
+
+      expect(calls.some((call) => call.startsWith("listPaths"))).toBe(false);
+    });
+
+    test.each<VerificationRecord["claudeMd"]>([
+      { kind: "none" },
+      { kind: "exists", path: "AGENTS.md" },
+      { kind: "ignored" },
+      { kind: "dropped" },
+    ])("lists no files when the stored outcome is $kind", async (claudeMd) => {
+      const { run, calls } = setUp({
+        preparation: {
+          ...RETRY_ADDED,
+          verification: { ...ADDED_RECORD, claudeMd },
+        },
+        paths: ["AGENTS.md"],
+      });
+
+      await run();
+
+      expect(calls.some((call) => call.startsWith("listPaths"))).toBe(false);
+    });
+  });
+
+  describe("a retry the factory queued after a CI decision for a pull request that added the CLAUDE.md", () => {
+    test("returns to approval when the synced head now has an instruction file", async () => {
+      const { run, updates } = setUp({
+        preparation: AUTOMATIC_RETRY_ADDED,
+        paths: ["claude.md"],
+      });
+
+      await run();
+
+      expect(lastChange(updates)?.notice).toEqual({
+        kind: "changed",
+        paths: ["claude.md"],
+        truncated: false,
+      });
+    });
+
+    test("lists the watched paths before the instruction file", async () => {
+      const { run, updates } = setUp({
+        preparation: AUTOMATIC_RETRY_ADDED,
+        diff: ["web/package.json"],
+        paths: ["AGENTS.md"],
+      });
+
+      await run();
+
+      expect(lastChange(updates)?.notice).toEqual({
+        kind: "changed",
+        paths: ["web/package.json", "AGENTS.md"],
+        truncated: false,
+      });
+    });
+
+    test("publishes the stored commit when nothing changed", async () => {
+      const { run, published } = setUp({
+        preparation: AUTOMATIC_RETRY_ADDED,
+        paths: ["README.md"],
+      });
+
+      await run();
+
+      expect(published).toHaveLength(1);
+    });
+  });
+});
+
+describe("createVerifyPreparation without a setup", () => {
+  test("looks for the left files only once, after the checks", async () => {
+    const { run, calls } = setUp({
+      preparation: { ...QUEUED, approval: { ...APPROVAL, setup: [] } },
+    });
+
+    await run();
+
+    expect(calls.filter((call) => call.startsWith("changedPaths"))).toEqual([
+      `changedPaths ${WORKTREE}`,
+    ]);
   });
 });

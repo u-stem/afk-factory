@@ -301,6 +301,7 @@ export function isDraftSchema(jsonSchema: string): boolean {
  * エージェントが入れなかったコマンドも1つ入れる。
  * 長い検証のコマンドも1つ入れ、狭い幅での折り返しを撮る。
  * 判断が要る点を2つ入れ、帯の頭の文の次の並びを撮る。
+ * `CLAUDE.md` の部品も入れる。コマンドは、シェルの記号を含まない2つにする。参照先のパスは、全リポジトリが最初から持つ `README.md` にする。
  *
  * @returns 案の値。
  */
@@ -351,6 +352,19 @@ export function configDraft() {
       "lint の検証は、警告では失敗しません。警告でも止めるかを決めてください。",
       "types の検証は、数分かかることがあります。毎回流すかを決めてください。",
     ],
+    claudeMd: {
+      language: "ja",
+      overview: "ストアの文書を載せる、Astro 製の静的なサイトです。",
+      commands: [
+        { purpose: "単体テストを流す", run: "bun test" },
+        { purpose: "サイトを組み立てる", run: "bun run build" },
+      ],
+      conventions: [
+        "コマンドは `bun` で流し、`npm` は使わない。",
+        "デプロイは CI だけが行い、手元では流さない。",
+      ],
+      pointers: [{ path: "README.md", about: "サイトの概要" }],
+    },
   };
 }
 

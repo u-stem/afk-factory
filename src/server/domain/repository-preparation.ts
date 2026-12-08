@@ -78,6 +78,8 @@ export type Preparation = RepositoryOwner & {
   readonly failureDetail: string | null;
   /** 人が承認した設定。承認するまでは null。 */
   readonly approval: ApprovedConfig | null;
+  /** 人が、案の `CLAUDE.md` を足すと承認したか。承認するまでは false。 */
+  readonly approvalClaudeMd: boolean;
   /** 確かめが読んだコミット。確かめるまでは null。 */
   readonly verifiedSha: string | null;
   /** PR にするために作ったコミット。作るまでは null。 */
@@ -143,6 +145,7 @@ export function newAttempt(input: {
     failureKind: null,
     failureDetail: null,
     approval: null,
+    approvalClaudeMd: false,
     verifiedSha: null,
     commitSha: null,
     verification: null,
@@ -353,10 +356,18 @@ type ShownCommand = {
 /** 人に見せる検証。 */
 type ShownCheck = ShownCommand & { readonly name: string };
 
+/** 人に見せる `CLAUDE.md` の案。`included` は、案の `CLAUDE.md` を足すか。 */
+type ShownClaudeMd = {
+  readonly text: string;
+  readonly included: boolean;
+};
+
 /** 承認の中身を重ねて、人に見せる案。 */
-export type ShownDraft = Omit<ConfigDraft, "setup" | "checks"> & {
+export type ShownDraft = Omit<ConfigDraft, "setup" | "checks" | "claudeMd"> & {
   readonly setup: readonly ShownCommand[];
   readonly checks: readonly ShownCheck[];
+  /** 組み立てた `CLAUDE.md`。案が持たなければ null。 */
+  readonly claudeMd: ShownClaudeMd | null;
 };
 
 /**
@@ -364,23 +375,35 @@ export type ShownDraft = Omit<ConfigDraft, "setup" | "checks"> & {
  *
  * 承認があれば、`setup`、`checks`、`prTemplate`、`protectedPaths` は承認の中身から作る。
  * 案に同じコマンド(`setup` は同じ `run`、`checks` は同じ `name` と `run`)があれば、案の理由と出どころを付ける。なければ直したものとする。
+ * 案に `CLAUDE.md` があれば、組み立てた文と、足すか(`included`)を付ける。承認がなければ足すもの、あれば承認の値とする。
  *
  * @param draft エージェントの案。
  * @param approval 人が承認した中身。承認していなければ null で、案のまま見せる。
+ * @param approvedClaudeMd 承認で、案の `CLAUDE.md` を足すとしたか。承認がなければ見ない。
  */
 export function shownDraft(
   draft: ConfigDraft,
   approval: ApprovedConfig | null,
+  approvedClaudeMd: boolean,
 ): ShownDraft {
+  const claudeMd =
+    draft.claudeMd === null
+      ? null
+      : {
+          text: draft.claudeMd,
+          included: approval === null || approvedClaudeMd,
+        };
   if (approval === null) {
     return {
       ...draft,
       setup: draft.setup.map((command) => ({ ...command, edited: false })),
       checks: draft.checks.map((check) => ({ ...check, edited: false })),
+      claudeMd,
     };
   }
   return {
     ...draft,
+    claudeMd,
     setup: approval.setup.map((run) => {
       const same = draft.setup.find((command) => command.run === run);
       return same === undefined
@@ -533,7 +556,11 @@ export function preparationView(
             kind: "awaiting_approval",
             id: latest.id,
             version: latest.version,
-            draft: shownDraft(latest.draft, latest.approval),
+            draft: shownDraft(
+              latest.draft,
+              latest.approval,
+              latest.approvalClaudeMd,
+            ),
             approval: latest.approval,
             notice: latest.notice,
           };

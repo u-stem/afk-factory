@@ -94,6 +94,7 @@ describe("rowStateSentence", () => {
       excluded: [],
       removedChecks: [],
       reviewPoints: [],
+      claudeMd: null,
     };
 
     expect(

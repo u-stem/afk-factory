@@ -2617,8 +2617,8 @@ describe("POST /api/products/:id/repositories/:repositoryId/preparation/approve"
     prTemplate: null,
     protectedPaths: [".github/**"],
   };
-  const bodyOf = (config: unknown) =>
-    JSON.stringify({ preparationId: ANCHOR, version: 1, config });
+  const bodyOf = (config: unknown, claudeMd: unknown = false) =>
+    JSON.stringify({ preparationId: ANCHOR, version: 1, config, claudeMd });
 
   test("returns 204 on success", async () => {
     expect(await statusOf(fakeUseCases(), PATH, post(bodyOf(CONFIG)))).toBe(
@@ -2626,7 +2626,7 @@ describe("POST /api/products/:id/repositories/:repositoryId/preparation/approve"
     );
   });
 
-  test("passes the shown attempt and the config", async () => {
+  test("passes the shown attempt, the config and the CLAUDE.md choice", async () => {
     const calls: Parameters<ApiUseCases["approvePreparation"]>[] = [];
     const useCases = fakeUseCases({
       approvePreparation: (...call) => {
@@ -2635,11 +2635,44 @@ describe("POST /api/products/:id/repositories/:repositoryId/preparation/approve"
       },
     });
 
-    await statusOf(useCases, PATH, post(bodyOf(CONFIG)));
+    await statusOf(useCases, PATH, post(bodyOf(CONFIG, true)));
 
     expect(calls).toEqual([
-      [ID, REPOSITORY_ID, { preparationId: ANCHOR, version: 1 }, CONFIG],
+      [ID, REPOSITORY_ID, { preparationId: ANCHOR, version: 1 }, CONFIG, true],
     ]);
+  });
+
+  test("returns a field error when the draft has no CLAUDE.md to add", async () => {
+    const useCases = fakeUseCases({
+      approvePreparation: () => ({ ok: false, reason: "no_claude_md" }),
+    });
+
+    expect(await send(useCases, PATH, post(bodyOf(CONFIG, true)))).toEqual({
+      status: 400,
+      body: { errors: [{ field: "claudeMd", code: "not_in_draft" }] },
+    });
+  });
+
+  test("returns a field error when the CLAUDE.md choice is not a boolean", async () => {
+    expect(
+      await send(fakeUseCases(), PATH, post(bodyOf(CONFIG, "yes"))),
+    ).toEqual({
+      status: 400,
+      body: { errors: [{ field: "claudeMd", code: "invalid_type" }] },
+    });
+  });
+
+  test("returns a field error when the CLAUDE.md choice is missing", async () => {
+    const body = JSON.stringify({
+      preparationId: ANCHOR,
+      version: 1,
+      config: CONFIG,
+    });
+
+    expect(await send(fakeUseCases(), PATH, post(body))).toEqual({
+      status: 400,
+      body: { errors: [{ field: "claudeMd", code: "invalid_type" }] },
+    });
   });
 
   test("accepts shell symbols in a command", async () => {

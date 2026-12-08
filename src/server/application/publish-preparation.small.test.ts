@@ -16,10 +16,7 @@ import {
   prTextLeakDetail,
   type PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
-import {
-  PREPARATION_PR_TITLE,
-  preparationPrBody,
-} from "@/server/domain/preparation-pr";
+import { preparationPrBody } from "@/server/domain/preparation-pr";
 import type { VerificationRecord } from "@/server/domain/preparation-verification";
 import {
   newAttempt,
@@ -41,6 +38,7 @@ const DRAFT: ConfigDraft = {
   excluded: [],
   removedChecks: [],
   reviewPoints: [],
+  claudeMd: null,
 };
 
 const APPROVAL: ApprovedConfig = {
@@ -52,6 +50,7 @@ const APPROVAL: ApprovedConfig = {
 
 const VERIFICATION: VerificationRecord = {
   commands: [{ phase: "checks", name: "test", run: "bun test", ok: true }],
+  claudeMd: { kind: "none" },
 };
 
 const PREPARATION: Preparation = {
@@ -224,6 +223,8 @@ async function thrown(promise: Promise<unknown>): Promise<unknown> {
     (error: unknown) => error,
   );
 }
+
+const EXPECTED_TITLE = ".afk-factory/config.json を足す";
 
 const EXPECTED_BODY = preparationPrBody({
   draft: DRAFT,
@@ -597,8 +598,33 @@ describe("createPublishPreparation", () => {
   test("scans the fixed title and the built body", async () => {
     const { run, texts } = setUp();
     await run();
-    expect(texts).toEqual([
-      { title: PREPARATION_PR_TITLE, body: EXPECTED_BODY },
+    expect(texts).toEqual([{ title: EXPECTED_TITLE, body: EXPECTED_BODY }]);
+  });
+
+  test("names both files in the title when the CLAUDE.md was added", async () => {
+    const { run, texts } = setUp({
+      preparation: {
+        ...PREPARATION,
+        verification: { ...VERIFICATION, claudeMd: { kind: "added" } },
+      },
+    });
+    await run();
+    expect(texts.map(({ title }) => title)).toEqual([
+      ".afk-factory/config.json と CLAUDE.md を足す",
+    ]);
+  });
+
+  test("builds the body from the stored CLAUDE.md outcome", async () => {
+    const verification: VerificationRecord = {
+      ...VERIFICATION,
+      claudeMd: { kind: "exists", path: "AGENTS.md" },
+    };
+    const { run, texts } = setUp({
+      preparation: { ...PREPARATION, verification },
+    });
+    await run();
+    expect(texts.map(({ body }) => body)).toEqual([
+      preparationPrBody({ draft: DRAFT, approval: APPROVAL, verification }),
     ]);
   });
 
@@ -711,7 +737,7 @@ describe("createPublishPreparation", () => {
         head: "chore/afk-config",
         sha: COMMIT_SHA,
         base: "main",
-        title: PREPARATION_PR_TITLE,
+        title: EXPECTED_TITLE,
         body: EXPECTED_BODY,
       },
     ]);

@@ -22,13 +22,20 @@ export type NamedItem = {
   readonly source: string;
 };
 
+/** 段の指示のファイル1つ。 */
+export type InstructionFile = {
+  /** 記録に残す名前。リポジトリの段はリポジトリ直下からのパス、ファクトリーの段は同梱のファイル名。 */
+  readonly name: string;
+  readonly content: string;
+};
+
 /** 1つの段が持つ拡張。 */
 export type StageExtensions = {
   readonly stage: ExtensionStage;
   /** 段1は null。 */
   readonly sha: string | null;
-  /** CLAUDE.md の中身。 */
-  readonly instructions: string | null;
+  /** 読んだ指示のファイル。読んだ順で、段の指示になるときは空行でつなぐ。なければ空。 */
+  readonly instructions: readonly InstructionFile[];
   /** 名前はフォルダ名。 */
   readonly skills: readonly NamedItem[];
   /** 名前はファイル名から `.md` を除いたもの。 */
@@ -83,18 +90,11 @@ const STAGE_HEADINGS: Readonly<Record<ExtensionStage, string>> = {
 const PRIORITY_SENTENCE =
   "段どうしで食い違うときは、より後の（狭い）段の指示を優先してください。";
 
-// 指示は部品の名前を持たないので、記録には元のファイル名を書く。
-// ファクトリーの既定の指示は CLAUDE.md ではなく、同梱の instructions.md から来る。
-const INSTRUCTIONS_RECORD_NAMES: Readonly<Record<ExtensionStage, string>> = {
-  factory: "instructions.md",
-  repository: "CLAUDE.md",
-};
-
 /**
  * 段の拡張を重ねる。
  *
  * 名前が同じ skill、サブエージェント、MCP サーバーは、より後の（狭い）段のものが残る。
- * 指示は、段ごとに見出しを付けて広い順に連結する。
+ * 指示は、段ごとに見出しを付けて広い順に連結する。1つの段に複数のファイルがあれば、空行でつなぐ。
  * allow と deny は、すべての段の和を取る。
  *
  * @param stages 広い順に並べた段。先頭が最も広い段。
@@ -118,16 +118,18 @@ export function mergeExtensions(
   const record: ExtensionRecord[] = [];
 
   for (const stage of stages) {
-    if (stage.instructions !== null) {
-      sections.push(
-        `## ${STAGE_HEADINGS[stage.stage]}\n\n${stage.instructions}`,
-      );
-      record.push({
-        kind: "instructions",
-        name: INSTRUCTIONS_RECORD_NAMES[stage.stage],
-        stage: stage.stage,
-        sha: stage.sha,
-      });
+    if (stage.instructions.length > 0) {
+      const body = stage.instructions.map((file) => file.content).join("\n\n");
+      sections.push(`## ${STAGE_HEADINGS[stage.stage]}\n\n${body}`);
+      // 指示は部品の名前を持たないので、記録には元のファイルの名前を、読んだファイルごとに書く。
+      for (const file of stage.instructions) {
+        record.push({
+          kind: "instructions",
+          name: file.name,
+          stage: stage.stage,
+          sha: stage.sha,
+        });
+      }
     }
     for (const [name, value] of Object.entries(stage.mcpServers)) {
       mcpServers.set(name, { value, stage });

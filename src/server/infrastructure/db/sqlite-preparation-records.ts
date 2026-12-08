@@ -53,6 +53,8 @@ const draftSchema: z.ZodType<ConfigDraft> = z.object({
   removedChecks: z.array(z.string()),
   // 判断が要る点を持たない古い案は、点がないものとして読む。
   reviewPoints: z.array(z.string()).default([]),
+  // `CLAUDE.md` の案を持たない古い案は、足さないものとして読む。
+  claudeMd: z.string().nullable().default(null),
 });
 
 const stateSchema = z.enum(PREPARATION_STATES);
@@ -95,6 +97,16 @@ const verificationSchema: z.ZodType<VerificationRecord> = z.object({
       ok: z.boolean(),
     }),
   ),
+  // `CLAUDE.md` の結果を持たない古い記録は、承認になかったものとして読む。
+  claudeMd: z
+    .discriminatedUnion("kind", [
+      z.object({ kind: z.literal("added") }),
+      z.object({ kind: z.literal("exists"), path: z.string() }),
+      z.object({ kind: z.literal("ignored") }),
+      z.object({ kind: z.literal("dropped") }),
+      z.object({ kind: z.literal("none") }),
+    ])
+    .default({ kind: "none" }),
 });
 
 // 知らせ。型は domain の `PreparationNotice` に結ぶ。
@@ -163,6 +175,7 @@ function toPreparation(row: Row): Preparation {
     failureKind: field(failureKindSchema, row.failureKind, row, "failure_kind"),
     failureDetail: row.failureDetail,
     approval: jsonField(approvalSchema, row.approval, row, "approval"),
+    approvalClaudeMd: row.approvalClaudeMd,
     verifiedSha: row.verifiedSha,
     commitSha: row.commitSha,
     verification: jsonField(

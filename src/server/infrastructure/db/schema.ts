@@ -180,6 +180,11 @@ export const repositoryPreparations = sqliteTable(
     failureDetail: text("failure_detail"),
     // 人が承認した設定の JSON の文字列。形は domain の `ApprovedConfig`。承認するまでは NULL。
     approval: text("approval"),
+    // 承認で、案の `CLAUDE.md` を足すとしたか。0 か 1。承認するまでは 0。
+    // 既定値を DB に持つのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。
+    approvalClaudeMd: integer("approval_claude_md", { mode: "boolean" })
+      .notNull()
+      .default(false),
     // 確かめが読んだコミット。確かめるまでは NULL。
     verifiedSha: text("verified_sha"),
     // PR にするために作ったコミット。作るまでは NULL。

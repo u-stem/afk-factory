@@ -48,6 +48,7 @@ function agentDraft(checks: AgentDraft["checks"]): AgentDraft {
     protectedPaths: [],
     excluded: [],
     reviewPoints: [],
+    claudeMd: null,
   };
 }
 

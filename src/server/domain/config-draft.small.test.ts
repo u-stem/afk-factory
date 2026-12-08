@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
+import type { ClaudeMdParts } from "@/server/domain/claude-md";
 import {
   type AgentDraft,
   type ConfigDraft,
   type DraftCheck,
   finishDraft,
-  hasShellSymbols,
   isNoOpCheck,
   isWithoutChecks,
 } from "@/server/domain/config-draft";
@@ -30,30 +30,19 @@ const AGENT_DRAFT: AgentDraft = {
   protectedPaths: [],
   excluded: [{ run: "bun run deploy", reason: "needs secrets" }],
   reviewPoints: ["e2e needs a browser"],
+  claudeMd: null,
+};
+
+const CLAUDE_MD_PARTS: ClaudeMdParts = {
+  language: "ja",
+  overview: "在庫の API です。",
+  commands: [{ purpose: "テストを流す", run: "bun test" }],
+  conventions: [],
+  pointers: [],
 };
 
 const PATHS = new Set(["package.json", "bun.lock"]);
-
-describe("hasShellSymbols", () => {
-  test.each([";", "&", "|", "$", "`", "<", ">", "(", ")", "\\", "'", '"', "~"])(
-    "finds a shell symbol (%s)",
-    (symbol) => {
-      expect(hasShellSymbols(`bun test ${symbol} x`)).toBe(true);
-    },
-  );
-
-  test("accepts a plain command", () => {
-    expect(hasShellSymbols("bun run lint --max-warnings=0")).toBe(false);
-  });
-
-  test("rejects a home directory path", () => {
-    expect(hasShellSymbols("sh ~/bin/x")).toBe(true);
-  });
-
-  test("accepts a glob", () => {
-    expect(hasShellSymbols("eslint src/**/*.ts")).toBe(false);
-  });
-});
+const REPOSITORY = "acme/store";
 
 describe("isNoOpCheck", () => {
   test.each([
@@ -95,7 +84,9 @@ describe("isNoOpCheck", () => {
 
 describe("finishDraft", () => {
   test("keeps commands without shell symbols", () => {
-    expect(finishDraft(AGENT_DRAFT, PATHS, null).checks).toEqual([TEST_CHECK]);
+    expect(finishDraft(AGENT_DRAFT, PATHS, null, REPOSITORY).checks).toEqual([
+      TEST_CHECK,
+    ]);
   });
 
   test("moves a check with shell symbols to the excluded commands", () => {
@@ -114,6 +105,7 @@ describe("finishDraft", () => {
       },
       PATHS,
       null,
+      REPOSITORY,
     );
 
     expect(draft.excluded).toEqual([
@@ -144,6 +136,7 @@ describe("finishDraft", () => {
       },
       PATHS,
       null,
+      REPOSITORY,
     );
 
     expect(draft.excluded).toEqual([
@@ -167,6 +160,7 @@ describe("finishDraft", () => {
       },
       PATHS,
       null,
+      REPOSITORY,
     );
 
     expect(draft.checks).toEqual([TEST_CHECK]);
@@ -175,15 +169,20 @@ describe("finishDraft", () => {
   test("keeps a setup command that would check nothing as a check", () => {
     const setup = [{ run: "echo start", source: null, reason: "log" }];
 
-    const draft = finishDraft({ ...AGENT_DRAFT, setup }, PATHS, null);
+    const draft = finishDraft(
+      { ...AGENT_DRAFT, setup },
+      PATHS,
+      null,
+      REPOSITORY,
+    );
 
     expect(draft.setup).toEqual(setup);
   });
 
   test("keeps the points the agent asks the human to judge", () => {
-    expect(finishDraft(AGENT_DRAFT, PATHS, null).reviewPoints).toEqual([
-      "e2e needs a browser",
-    ]);
+    expect(
+      finishDraft(AGENT_DRAFT, PATHS, null, REPOSITORY).reviewPoints,
+    ).toEqual(["e2e needs a browser"]);
   });
 
   test("moves a setup command with shell symbols to the excluded commands", () => {
@@ -194,6 +193,7 @@ describe("finishDraft", () => {
       },
       PATHS,
       null,
+      REPOSITORY,
     );
 
     expect(draft.setup).toEqual([]);
@@ -207,6 +207,7 @@ describe("finishDraft", () => {
       },
       PATHS,
       null,
+      REPOSITORY,
     );
 
     expect(draft.checks[0]?.source).toBeNull();
@@ -217,6 +218,7 @@ describe("finishDraft", () => {
       { ...AGENT_DRAFT, checks: [{ ...TEST_CHECK, source: null }] },
       PATHS,
       null,
+      REPOSITORY,
     );
 
     expect(draft.checks[0]?.source).toBeNull();
@@ -224,20 +226,50 @@ describe("finishDraft", () => {
 
   test("lists the checks that the previous draft had and this one lacks", () => {
     const previous: ConfigDraft = {
-      ...finishDraft(AGENT_DRAFT, PATHS, null),
+      ...finishDraft(AGENT_DRAFT, PATHS, null, REPOSITORY),
       checks: [
         TEST_CHECK,
         { name: "lint", run: "bun run lint", source: null, reason: "lint" },
       ],
     };
 
-    expect(finishDraft(AGENT_DRAFT, PATHS, previous).removedChecks).toEqual([
-      "lint",
-    ]);
+    expect(
+      finishDraft(AGENT_DRAFT, PATHS, previous, REPOSITORY).removedChecks,
+    ).toEqual(["lint"]);
   });
 
   test("lists no removed checks for a first draft", () => {
-    expect(finishDraft(AGENT_DRAFT, PATHS, null).removedChecks).toEqual([]);
+    expect(
+      finishDraft(AGENT_DRAFT, PATHS, null, REPOSITORY).removedChecks,
+    ).toEqual([]);
+  });
+
+  test("has no CLAUDE.md when the agent gave no parts", () => {
+    expect(
+      finishDraft(AGENT_DRAFT, PATHS, null, REPOSITORY).claudeMd,
+    ).toBeNull();
+  });
+
+  test("renders the CLAUDE.md parts under the repository name without the owner", () => {
+    const draft = finishDraft(
+      { ...AGENT_DRAFT, claudeMd: CLAUDE_MD_PARTS },
+      PATHS,
+      null,
+      REPOSITORY,
+    );
+
+    expect(draft.claudeMd?.startsWith("# store\n")).toBe(true);
+  });
+
+  test("has no CLAUDE.md when the commit has an instruction file", () => {
+    const draft = finishDraft(
+      { ...AGENT_DRAFT, claudeMd: CLAUDE_MD_PARTS },
+      new Set([...PATHS, "AGENTS.md"]),
+      null,
+      REPOSITORY,
+    );
+
+    expect(draft.claudeMd).toBeNull();
   });
 });
 
@@ -250,6 +282,7 @@ describe("isWithoutChecks", () => {
     excluded: [],
     removedChecks: [],
     reviewPoints: [],
+    claudeMd: null,
   };
 
   test.each([

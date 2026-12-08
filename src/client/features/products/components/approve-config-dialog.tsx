@@ -9,10 +9,12 @@ import {
   FormAlert,
   SaveButton,
 } from "@/client/components/form-feedback";
+import { Phrases } from "@/client/components/phrases";
 import { TextParts } from "@/client/components/text-parts";
 import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
+import { Switch } from "@/client/components/ui/switch";
 import { Textarea } from "@/client/components/ui/textarea";
 import type {
   ApprovalConfig,
@@ -39,6 +41,8 @@ import {
   APPROVAL_SUBMIT_TEXT,
   APPROVAL_TITLE,
   approvalRowLabels,
+  CLAUDE_MD_SWITCH_LABEL,
+  CLAUDE_MD_SWITCH_NOTE,
 } from "@/client/features/products/lib/preparation-text";
 import { focusRowLink } from "@/client/features/products/lib/row-focus";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
@@ -94,6 +98,7 @@ const COMMAND_FIELD_CLASS = `${CODE_FIELD_CLASS} min-h-9 resize-none py-[7px] le
  * 開くと「キャンセル」にフォーカスを置く。流すことを、Enter の押し間違えで決めないため。
  * 「流して確かめる」(⌘ + Enter)で、開いたときの試みと版に向けて承認を送る。入力、下書き、送った後の扱いは `useApprovalForm` にある。
  * 閉じたら、「確かめて PR にする」へフォーカスを戻す。状態が替わって消えていれば、行のリポジトリのリンクへ移す。
+ * 案が `CLAUDE.md` を持つときだけ、末尾に「`CLAUDE.md` も足す」のスイッチを置く。中身は、帯で読めるので、ここでは出さない。
  * 理由と出どころは繰り返さない。帯で読んで判断し、ダイアログでは直すだけにするため。
  */
 export function ApproveConfigDialog({
@@ -108,6 +113,7 @@ export function ApproveConfigDialog({
   approve: (
     shown: ShownPreparation,
     config: ApprovalConfig,
+    claudeMd: boolean,
   ) => Promise<{ readonly ok: true } | ApprovalFailure>;
 }) {
   const { open, setOpen, discardFocusReturn } = dialog;
@@ -148,6 +154,8 @@ export function ApproveConfigDialog({
   });
   const { open: paletteOpen } = useCommandPalette();
   const id = useId();
+  const claudeMdId = `${id}-claude-md`;
+  const claudeMdNoteId = `${claudeMdId}-note`;
   const errorId = (field: ApprovalField) => `${id}-${field}-error`;
   // 欄の要素と、エラーとの結び付き。
   const fieldProps = (field: ApprovalField) => ({
@@ -364,6 +372,37 @@ export function ApproveConfigDialog({
           );
         })}
       </ConfigRowList>
+
+      {snapshot.claudeMd !== null && (
+        // 右端を、並びの欄の右端(「消す」の左)に揃える。
+        <div className="pr-10">
+          <div className="flex items-start gap-3">
+            <div className="flex h-5 items-center">
+              <Switch
+                {...{ [FIELD_MARK]: "" }}
+                id={claudeMdId}
+                checked={values.claudeMd}
+                onCheckedChange={form.setClaudeMd}
+                aria-describedby={claudeMdNoteId}
+              />
+            </div>
+            <div className="min-w-0">
+              <Label
+                htmlFor={claudeMdId}
+                className="block cursor-pointer leading-5"
+              >
+                <TextParts parts={CLAUDE_MD_SWITCH_LABEL} />
+              </Label>
+              <p
+                id={claudeMdNoteId}
+                className="mt-1 text-[13px] text-pretty text-muted-foreground"
+              >
+                <Phrases text={CLAUDE_MD_SWITCH_NOTE} />
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
     </FormDialog>
   );
 }

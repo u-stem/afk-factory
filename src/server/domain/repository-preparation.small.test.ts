@@ -33,6 +33,7 @@ const DRAFT: ConfigDraft = {
   excluded: [],
   removedChecks: [],
   reviewPoints: [],
+  claudeMd: null,
 };
 
 function attempt(
@@ -76,6 +77,7 @@ describe("newAttempt", () => {
       failureKind: null,
       failureDetail: null,
       approval: null,
+      approvalClaudeMd: false,
       verifiedSha: null,
       commitSha: null,
       verification: null,
@@ -354,7 +356,7 @@ describe("preparationView", () => {
         kind: "awaiting_approval",
         id: "p",
         version: 1,
-        draft: shownDraft(DRAFT, null),
+        draft: shownDraft(DRAFT, null, false),
         approval: null,
         notice: null,
       },
@@ -676,7 +678,7 @@ describe("canRequeueAfterCi", () => {
     approval: { setup: [], checks: [], prTemplate: null, protectedPaths: [] },
     verifiedSha: "b".repeat(40),
     commitSha: "c".repeat(40),
-    verification: { commands: [] },
+    verification: { commands: [], claudeMd: { kind: "none" } },
   };
 
   test("accepts an attempt that stopped before the pull request because of the CI", () => {
@@ -769,10 +771,27 @@ describe("preparationView for approval, verification and pull request states", (
       kind: "awaiting_approval",
       id: "p",
       version: 2,
-      draft: shownDraft(DRAFT, APPROVAL),
+      draft: shownDraft(DRAFT, APPROVAL, false),
       approval: APPROVAL,
       notice: NOTICE,
     });
+  });
+
+  test("shows the CLAUDE.md as included when the approval kept it", () => {
+    const view = preparationView(
+      attempt("p", {
+        state: "awaiting_approval",
+        version: 2,
+        draft: { ...DRAFT, claudeMd: "# web\n" },
+        approval: APPROVAL,
+        approvalClaudeMd: true,
+      }),
+      false,
+    );
+
+    expect(
+      view?.kind === "awaiting_approval" ? view.draft.claudeMd : undefined,
+    ).toEqual({ text: "# web\n", included: true });
   });
 
   test("shows a queued verification with the attempt and version", () => {
@@ -839,10 +858,45 @@ describe("shownDraft", () => {
     excluded: [{ by: "agent", run: "rm -rf x", reason: "unsafe" }],
     removedChecks: ["lint"],
     reviewPoints: [],
+    claudeMd: null,
+  };
+  const APPROVAL = {
+    setup: [],
+    checks: [],
+    prTemplate: null,
+    protectedPaths: [],
   };
 
+  test("shows no CLAUDE.md when the draft has none", () => {
+    expect(shownDraft(BASE, null, false).claudeMd).toBeNull();
+  });
+
+  test("shows the CLAUDE.md of the draft as included without an approval", () => {
+    expect(
+      shownDraft({ ...BASE, claudeMd: "# store\n" }, null, false).claudeMd,
+    ).toEqual({ text: "# store\n", included: true });
+  });
+
+  test("shows the CLAUDE.md of the draft as included when the approval kept it", () => {
+    expect(
+      shownDraft({ ...BASE, claudeMd: "# store\n" }, APPROVAL, true).claudeMd,
+    ).toEqual({ text: "# store\n", included: true });
+  });
+
+  test("shows the CLAUDE.md of the draft as not included when the approval dropped it", () => {
+    expect(
+      shownDraft({ ...BASE, claudeMd: "# store\n" }, APPROVAL, false).claudeMd,
+    ).toEqual({ text: "# store\n", included: false });
+  });
+
+  test("ignores the stored flag without an approval", () => {
+    expect(
+      shownDraft({ ...BASE, claudeMd: "# store\n" }, null, false).claudeMd,
+    ).toEqual({ text: "# store\n", included: true });
+  });
+
   test("shows the draft as it is without an approval", () => {
-    expect(shownDraft(BASE, null).checks).toEqual([
+    expect(shownDraft(BASE, null, false).checks).toEqual([
       {
         name: "test",
         run: "bun test",
@@ -855,12 +909,16 @@ describe("shownDraft", () => {
 
   test("keeps the reason and source of an approved command that the draft has", () => {
     expect(
-      shownDraft(BASE, {
-        setup: ["bun install"],
-        checks: [{ name: "test", run: "bun test" }],
-        prTemplate: null,
-        protectedPaths: [],
-      }).setup,
+      shownDraft(
+        BASE,
+        {
+          setup: ["bun install"],
+          checks: [{ name: "test", run: "bun test" }],
+          prTemplate: null,
+          protectedPaths: [],
+        },
+        false,
+      ).setup,
     ).toEqual([
       { run: "bun install", source: SOURCE, reason: "deps", edited: false },
     ]);
@@ -868,12 +926,16 @@ describe("shownDraft", () => {
 
   test("marks a setup command that the draft does not have as edited", () => {
     expect(
-      shownDraft(BASE, {
-        setup: ["bun install --frozen-lockfile"],
-        checks: [],
-        prTemplate: null,
-        protectedPaths: [],
-      }).setup,
+      shownDraft(
+        BASE,
+        {
+          setup: ["bun install --frozen-lockfile"],
+          checks: [],
+          prTemplate: null,
+          protectedPaths: [],
+        },
+        false,
+      ).setup,
     ).toEqual([
       {
         run: "bun install --frozen-lockfile",
@@ -889,22 +951,30 @@ describe("shownDraft", () => {
     ["another name", { name: "unit", run: "bun test" }],
   ] as const)("marks a check with %s as edited", (_case, check) => {
     expect(
-      shownDraft(BASE, {
-        setup: [],
-        checks: [check],
-        prTemplate: null,
-        protectedPaths: [],
-      }).checks,
+      shownDraft(
+        BASE,
+        {
+          setup: [],
+          checks: [check],
+          prTemplate: null,
+          protectedPaths: [],
+        },
+        false,
+      ).checks,
     ).toEqual([{ ...check, source: null, reason: null, edited: true }]);
   });
 
   test("takes the template and the protected paths from the approval", () => {
-    const shown = shownDraft(BASE, {
-      setup: [],
-      checks: [],
-      prTemplate: ".github/pr.md",
-      protectedPaths: ["infra/**"],
-    });
+    const shown = shownDraft(
+      BASE,
+      {
+        setup: [],
+        checks: [],
+        prTemplate: ".github/pr.md",
+        protectedPaths: ["infra/**"],
+      },
+      false,
+    );
 
     expect([shown.prTemplate, shown.protectedPaths]).toEqual([
       ".github/pr.md",
@@ -913,12 +983,16 @@ describe("shownDraft", () => {
   });
 
   test("keeps the excluded commands and the removed checks of the draft", () => {
-    const shown = shownDraft(BASE, {
-      setup: [],
-      checks: [],
-      prTemplate: null,
-      protectedPaths: [],
-    });
+    const shown = shownDraft(
+      BASE,
+      {
+        setup: [],
+        checks: [],
+        prTemplate: null,
+        protectedPaths: [],
+      },
+      false,
+    );
 
     expect([shown.excluded, shown.removedChecks]).toEqual([
       BASE.excluded,

@@ -27,8 +27,8 @@ type FlagRule = {
 // 案作りの頼み方(`src/server/application/config-draft-prompts.ts` の `DRAFT_TASK`)が、この並びを伝える。変えるときは揃える。
 const RULES: readonly FlagRule[] = [
   {
-    reason: "エージェントへの指示（CLAUDE.md）を変えた",
-    patterns: ["**/CLAUDE.md"],
+    reason: "エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた",
+    patterns: ["**/CLAUDE.md", "**/AGENTS.md"],
     deletedOnly: false,
   },
   {

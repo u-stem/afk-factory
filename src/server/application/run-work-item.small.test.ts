@@ -139,7 +139,7 @@ const CONFIG: RepoConfig = {
 const FACTORY_STAGE: StageExtensions = {
   stage: "factory",
   sha: null,
-  instructions: "factory rules",
+  instructions: [{ name: "instructions.md", content: "factory rules" }],
   skills: [],
   agents: [],
   mcpServers: {},
@@ -153,7 +153,7 @@ const REPOSITORY_STAGE: StageExtensions = {
   ...FACTORY_STAGE,
   stage: "repository",
   sha: SHA,
-  instructions: null,
+  instructions: [],
   reserved: [],
   skipped: [],
 };
@@ -466,6 +466,9 @@ function setUp(options: Options = {}) {
       blobSizes: async () => new Map(),
       changedPaths: async () => [],
       writeWorktreeFile: async () => true,
+      readWorktreeFile: async () => undefined,
+      removeWorktreeFile: async () => true,
+      isIgnored: async () => false,
       commitConfig: async () => ({ ok: true, sha: SHA }),
     },
     commands: {
@@ -2083,7 +2086,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "- エージェントへの指示（CLAUDE.md）を変えた: `CLAUDE.md`, `docs/@acme/CLAUDE.md`",
+        "- エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた: `CLAUDE.md`, `docs/@acme/CLAUDE.md`",
       );
     });
   });

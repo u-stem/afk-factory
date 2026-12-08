@@ -588,6 +588,7 @@ export type ApprovalFieldError = InferResponseType<
  * @param repositoryId リポジトリの行の ID。
  * @param shown 画面が見せた試みの ID と版。サーバーの最新と違えば、受け付けられない。
  * @param config 承認する設定。
+ * @param claudeMd 案の `CLAUDE.md` を足すか。
  * @returns 成功か、失敗の理由。
  */
 export async function approvePreparation(
@@ -595,6 +596,7 @@ export async function approvePreparation(
   repositoryId: string,
   shown: ShownPreparation,
   config: ApprovalConfig,
+  claudeMd: boolean,
 ): Promise<{ readonly ok: true } | ApprovalFailure> {
   const response = await approveRoute
     .$post({
@@ -602,7 +604,7 @@ export async function approvePreparation(
         id: encodeURIComponent(productId),
         repositoryId: encodeURIComponent(repositoryId),
       },
-      json: { ...shown, config },
+      json: { ...shown, config, claudeMd },
     })
     .catch(() => undefined);
   if (response === undefined) return { ok: false, reason: "network" };

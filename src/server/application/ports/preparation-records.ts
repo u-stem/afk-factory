@@ -18,6 +18,7 @@ export type PreparationChange = Partial<
     | "failureKind"
     | "failureDetail"
     | "approval"
+    | "approvalClaudeMd"
     | "verifiedSha"
     | "commitSha"
     | "verification"
