@@ -109,7 +109,7 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
     - 試みを見せない「案を作る」では、試みが足されているか、設定のファイルがないと分かっていない
   - `conflict`: 画面が見せたコミットと違う、止めた実行でない、PR を閉じていない実行である
 - 名前を足したり変えたりしたら、この一覧と `CONFLICT_REASONS` を同じ PR で直す
-  - `CONFLICT_REASONS` は `src/server/presentation/conflict-reasons.ts` にある
+  - `src/server/presentation/conflict-reasons.ts` の `CONFLICT_REASONS` が、コードの側の一覧である
   - 型検査が、ユースケースの結果の理由とのずれを見つける
   - `src/server/presentation/conflict-reasons.medium.test.ts` が、その2つを突き合わせる
 - MCP の入口の `add_work_item` だけは、これらのほかに `too_many_open_items` と `limit` を返す

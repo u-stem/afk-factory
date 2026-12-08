@@ -38,9 +38,8 @@ push の前の秘密の値の走査に使います（[safety.md](./safety.md)）
 ## ログイン
 
 エージェントで作業項目を進めるときは、ファクトリー専用の Claude のログインを、最初に一度だけ行います。
-ふだんの Claude のログインと分ける理由と、ファクトリーがこのログインをどう使うかは、次にあります。
-
-- [docs/factory/agent.md](../factory/agent.md) の「専用のログイン」
+ふだんの Claude のログインと分ける理由は、[docs/factory/agent.md](../factory/agent.md) の「専用のログイン」にあります。
+ファクトリーがこのログインをどう使うかも、同じ節にあります。
 
 ```bash
 CLAUDE_CONFIG_DIR=${XDG_DATA_HOME:-~/.local/share}/afk-factory/claude claude auth login

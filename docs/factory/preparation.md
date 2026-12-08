@@ -267,8 +267,8 @@
     - 案の確かめの結果は書き換えない
   - PR を作る流れ: 承認待ちへ戻す
     - 知らせは `publish_failed` で、理由はリポジトリの確かめの理由である
-- 承認待ちの帯の、理由ごとの文と案内の SSOT は `preparation-text.ts` である
-  - `preparation-text.ts` は `src/client/features/products/lib/` にある
+- 承認待ちの帯の、理由ごとの文と案内の SSOT は、次にある
+  - `src/client/features/products/lib/preparation-text.ts`
   - `access_renamed` は、押し直しではなく「作り直す」を案内する
   - 押し直しが通るのは、リポジトリの確かめの名前の書き戻しが、試みの名前を今の名前に変えたときだけである
     - 書き戻しは、[database.md](../development/database.md) の `repository_preparations` にある
@@ -334,7 +334,7 @@
   - 作業のフォルダは、保存した確かめたコミットで作る
   - コマンドを流し直さず、保存したコミットで PR を作る
 - 承認待ちへ戻すときは、版の番号を1つ上げる
-- 承認した設定は残す
+  - 承認した設定は残す
 - 終わったら、作業のフォルダと `runs/prep-<試みの ID>/` を消す
   - 消せなくても、案の確かめの結果は変えない
     - サーバーのログに残す
