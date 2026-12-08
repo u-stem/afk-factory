@@ -48,10 +48,14 @@ function withoutQuotes(text: string): string {
   return next === text ? text : withoutQuotes(next);
 }
 
+// HTML のコメントと、1行の中のインラインコード。コメントの始まりを探すとき、コードの中の `<!--` を拾わないために、一緒に探す。
+const COMMENT_OR_CODE = /<!--[\s\S]*?-->|(`+)[^`\n]+?\1/g;
+
 // HTML のコメントを、改行だけを残して消す。複数行にまたがるものも消す。
+// インラインコードの中の `<!--` は、コメントの始まりとみなさない。
 function withoutHtmlComments(markdown: string): string {
-  return markdown.replace(/<!--[\s\S]*?-->/g, (comment) =>
-    comment.replace(/[^\n]/g, ""),
+  return markdown.replace(COMMENT_OR_CODE, (match) =>
+    match.startsWith("<!--") ? match.replace(/[^\n]/g, "") : match,
   );
 }
 

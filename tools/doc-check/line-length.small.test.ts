@@ -114,6 +114,12 @@ describe("lineViolations", () => {
     ]);
   });
 
+  test("does not take a comment start inside inline code for a comment", () => {
+    expect(lineViolations(`\`<!--\`\n${overLimit}\n-->`)).toEqual([
+      { line: 2, length: MAX_LINE_LENGTH + 1, sentences: 1 },
+    ]);
+  });
+
   test("checks the text around an HTML comment", () => {
     expect(lineViolations(`${overLimit}<!-- メモ -->`)).toEqual([
       { line: 1, length: MAX_LINE_LENGTH + 1, sentences: 1 },
@@ -172,6 +178,14 @@ describe("lineViolations", () => {
     expect(lineViolations("「はい」と出る。「いいえ」と出る。")).toEqual([
       { line: 1, length: 17, sentences: 2 },
     ]);
+  });
+
+  test("allows one sentence per line", () => {
+    expect(MAX_SENTENCES_PER_LINE).toBe(1);
+  });
+
+  test("allows lines of 80 characters", () => {
+    expect(MAX_LINE_LENGTH).toBe(80);
   });
 
   test("reports both limits for one line", () => {
