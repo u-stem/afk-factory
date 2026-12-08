@@ -82,9 +82,22 @@ const LINE_START_MARKER = /^(?:[#\-*+>|~_=]|\d+[.)])/;
 // リンクになりうる並び。`//`(`://` を含む)、`www.`、リンクの宛先を始める `](`。コードの範囲の中でも断る。
 const LINK_LIKE = /\/\/|www\.|\]\(/i;
 
-// 地の文を確かめる。通れば、改行を空白に直して前後の空白を落とした文を、通らなければ null を返す。
+// 文によくある組版の記号を、ASCII に直す。使える文字の外で、文ごと外れるのを避けるため。
+const TYPOGRAPHIC_ASCII: readonly (readonly [RegExp, string])[] = [
+  [/[\u2018\u2019]/g, "'"],
+  [/[\u201C\u201D]/g, '"'],
+  [/[\u2013\u2014]/g, "-"],
+  [/\u2026/g, "..."],
+  [/\u00A0/g, " "],
+];
+
+// 地の文を確かめる。通れば、改行を空白に直し、組版の記号を ASCII に直して前後の空白を落とした文を、通らなければ null を返す。
+// 長さは、直した後の文で数える。
 function cleanSentence(text: string, maxLength: number): string | null {
-  const sentence = text.replaceAll(/[\r\n]+/g, " ").trim();
+  const sentence = TYPOGRAPHIC_ASCII.reduce(
+    (current, [pattern, ascii]) => current.replaceAll(pattern, ascii),
+    text.replaceAll(/[\r\n]+/g, " "),
+  ).trim();
   if (sentence === "" || sentence.length > maxLength) return null;
   if (!ALLOWED_TEXT.test(sentence)) return null;
   if (sentence.includes("\\") || LINK_LIKE.test(sentence)) return null;
@@ -127,7 +140,7 @@ function isTrackedPath(path: string, paths: ReadonlySet<string>): boolean {
  * `commands` の `run` は、設定のコマンドの形で、シェルの記号を含まないものだけを残す。
  * `pointers` の `path` は、読んだコミットのファイルかフォルダだけを残す。
  * 件数の上限を超えた分は、後ろから落とす。
- * `overview` が外れたか、`commands` と `conventions` がどちらも空なら、null にする。
+ * `overview` が外れたら、その段落なしで組み立てる。`commands` と `conventions` がどちらも空なら、null にする。
  * 外した行は、案に残さない。
  *
  * @param parts エージェントの部品。なければ null。
@@ -145,7 +158,6 @@ export function finishClaudeMd(
     parts.overview,
     CLAUDE_MD_LIMITS.overviewLength,
   );
-  if (overview === null) return null;
   const commands = parts.commands
     .flatMap(({ purpose, run }) => {
       const cleaned = cleanSentence(purpose, CLAUDE_MD_LIMITS.purposeLength);
@@ -192,7 +204,7 @@ const HEADINGS = {
 /**
  * 確かめた部品を、`CLAUDE.md` の Markdown に組み立てる。
  *
- * 見出しは、`language` が `ja` でなければ英語にする。空の節は出さない。`run` と `path` はコードの範囲で包む。
+ * 見出しは、`language` が `ja` でなければ英語にする。`overview` が null なら、その段落を出さない。空の節は出さない。`run` と `path` はコードの範囲で包む。
  * 部品は、`finishClaudeMd` が確かめた後のものを渡す。ここでは確かめない。
  *
  * @param parts 確かめた部品。
@@ -200,11 +212,12 @@ const HEADINGS = {
  * @returns 末尾が改行1つの Markdown。
  */
 export function renderClaudeMd(
-  parts: ClaudeMdParts,
+  parts: Omit<ClaudeMdParts, "overview"> & { readonly overview: string | null },
   repositoryName: string,
 ): string {
   const headings = HEADINGS[parts.language];
-  const sections = [`# ${repositoryName}`, parts.overview];
+  const sections = [`# ${repositoryName}`];
+  if (parts.overview !== null) sections.push(parts.overview);
   const section = (heading: string, items: readonly string[]) => {
     if (items.length > 0) {
       sections.push(

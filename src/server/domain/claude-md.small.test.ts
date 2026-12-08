@@ -171,6 +171,34 @@ describe("finishClaudeMd", () => {
       expect(keepsConvention(sentence)).toBe(true);
     });
 
+    test.each([
+      ["curly double quotes", "“引用”と書く。", '"引用"と書く。'],
+      ["curly single quotes", "‘a’ と書く。", "'a' と書く。"],
+      ["an en dash", "a–b の範囲。", "a-b の範囲。"],
+      ["an em dash", "a—b の意味。", "a-b の意味。"],
+      ["a horizontal ellipsis", "続きは…別の章。", "続きは...別の章。"],
+      ["a non-breaking space", "a\u00A0b と書く。", "a b と書く。"],
+    ])("turns %s into ASCII", (_, sentence, expected) => {
+      expect(finish({ conventions: [sentence] })).toContain(`- ${expected}\n`);
+    });
+
+    test("counts the length after the typographic punctuation is turned into ASCII", () => {
+      expect(
+        keepsConvention(
+          `${"あ".repeat(CLAUDE_MD_LIMITS.conventionLength - 1)}…`,
+        ),
+      ).toBe(false);
+    });
+
+    test("keeps a sentence that fits the limit after the turning", () => {
+      const head = "あ".repeat(CLAUDE_MD_LIMITS.conventionLength - 3);
+      expect(finish({ conventions: [`${head}…`] })).toContain(`- ${head}...\n`);
+    });
+
+    test("drops a sentence that starts with a dash after the turning", () => {
+      expect(keepsConvention("— 項目")).toBe(false);
+    });
+
     test("drops a sentence with a backslash", () => {
       expect(keepsConvention("パスは a\\b と書く。")).toBe(false);
     });
@@ -259,20 +287,32 @@ describe("finishClaudeMd", () => {
   });
 
   describe("overview", () => {
-    test("returns null when the overview is dropped", () => {
-      expect(finish({ overview: "# 見出し" })).toBe(null);
+    test("omits the overview paragraph when the overview is dropped", () => {
+      expect(finish({ overview: "# 見出し" })).toBe(
+        renderClaudeMd({ ...PARTS, overview: null }, "store"),
+      );
     });
 
-    test("returns null when the overview is over the limit", () => {
+    test("omits the overview paragraph when the overview is over the limit", () => {
       expect(
         finish({ overview: "あ".repeat(CLAUDE_MD_LIMITS.overviewLength + 1) }),
+      ).toBe(renderClaudeMd({ ...PARTS, overview: null }, "store"));
+    });
+
+    test("returns null when the overview is dropped and nothing else is left", () => {
+      expect(
+        finish({ overview: "# 見出し", commands: [], conventions: [] }),
       ).toBe(null);
+    });
+
+    test("returns null when only the overview is left", () => {
+      expect(finish({ commands: [], conventions: [] })).toBe(null);
     });
 
     test("keeps an overview of the limit length", () => {
       expect(
         finish({ overview: "あ".repeat(CLAUDE_MD_LIMITS.overviewLength) }),
-      ).not.toBe(null);
+      ).toContain("あ".repeat(CLAUDE_MD_LIMITS.overviewLength));
     });
   });
 
@@ -557,6 +597,17 @@ describe("renderClaudeMd", () => {
         "- 日付は UTC で持つ。",
         "",
       ].join("\n"),
+    );
+  });
+
+  test("omits the overview paragraph when the overview is null", () => {
+    expect(
+      renderClaudeMd(
+        { ...PARTS, overview: null, commands: [], pointers: [] },
+        "store",
+      ),
+    ).toBe(
+      ["# store", "", "## 規約", "", "- 日付は UTC で持つ。", ""].join("\n"),
     );
   });
 
