@@ -370,7 +370,7 @@ describe("work items of the setup kind", () => {
     ]);
   });
 
-  test("does not count the pause that the factory made for the approval as a stop", () => {
+  test("does not count the pause that the factory made for a setup item as a stop", () => {
     addBoth();
     addRun("run-a", "item-a", INSIDE, { result: "succeeded" });
     addRun("run-setup", "item-setup", INSIDE, { result: "paused" });
@@ -378,7 +378,7 @@ describe("work items of the setup kind", () => {
       from: "running",
       to: "paused",
       at: INSIDE,
-      reason: "draft_approval",
+      reason: "usage_limit",
       actor: "factory",
     });
 

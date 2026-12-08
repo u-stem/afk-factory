@@ -1,4 +1,5 @@
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
+import type { ChoosableKinds } from "@/client/features/work-items/lib/kind-availability";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import { isChoosable } from "@/client/features/work-items/lib/work-item-product";
 import { type QuotedMessage, quotedText } from "@/client/lib/quoted-message";
@@ -17,10 +18,14 @@ export const DEFAULT_KIND: WorkItemKind = "feature";
  * string と null(未定)は、利用者が選んだ値。
  * `repository` も同じく、undefined なら選んでいないこと。プロダクトを変えると、選んでいない状態に戻る。
  * 保存するときは、`resolveRepositoryChoice` で決めた値を使う。
+ * `titlePrefilled` は、タイトルが初期設定の初めの文(`setupTitle`)で、人が手を入れていないこと。
+ * 人が書き換えると偽になる。真の間は、何も書いていないものとして扱い(`isBlankForm`)、種別や
+ * リポジトリが替わったときに、一緒に替える(`changeKind`、`reconcileKind`)。
  */
 export type AddFormValues = WorkItemFormValues & {
   readonly productId: string | null | undefined;
   readonly repository: string | null | undefined;
+  readonly titlePrefilled: boolean;
 };
 
 /**
@@ -36,17 +41,31 @@ export function createEmptyForm(): AddFormValues {
     description: descriptionTemplate(DEFAULT_KIND),
     productId: undefined,
     repository: undefined,
+    titlePrefilled: false,
   };
 }
 
 /**
  * まだ何も書いていないかを判定する。種別、プロダクト、リポジトリは見ない。
  * 説明は、テンプレートのままでも、空とみなす(`isBlankDescription`)。
+ * タイトルも、初めの文のまま手を入れていなければ、空とみなす。
  *
  * @param values 調べる入力。
  */
 export function isBlankForm(values: AddFormValues): boolean {
-  return values.title === "" && isBlankDescription(values.description);
+  return (
+    (values.title === "" || values.titlePrefilled) &&
+    isBlankDescription(values.description)
+  );
+}
+
+/**
+ * 初期設定の項目のタイトルの初めの文。
+ *
+ * @param repository 設定のファイルを足すリポジトリの `owner/name`。
+ */
+export function setupTitle(repository: string): string {
+  return `${repository} の初期設定`;
 }
 
 /**
@@ -65,6 +84,68 @@ export function withKind(
   return isBlankDescription(values.description)
     ? { ...values, kind, description: descriptionTemplate(kind) }
     : { ...values, kind };
+}
+
+/**
+ * 人が選んだ種別に変える。説明とタイトルも、新しい種別に合わせる。
+ *
+ * 説明は `withKind` と同じく、まだ空なら新しい種別のテンプレートに替える。
+ * 初期設定に変えるとき、タイトルが空で、リポジトリが決まっていれば、初めの文を入れる。人が書いたタイトルは残す。
+ * 初期設定から変えるとき、タイトルが初めの文のまま(`titlePrefilled`)なら、空に戻す。
+ *
+ * @param values 今の入力。
+ * @param kind 新しい種別。
+ * @param repository 実際に使うリポジトリの `owner/name`。決まらなければ null。
+ * @returns 変えた入力。種別が同じなら `values` そのもの。
+ */
+export function changeKind(
+  values: AddFormValues,
+  kind: WorkItemKind,
+  repository: string | null,
+): AddFormValues {
+  if (kind === values.kind) return values;
+  const next = withKind(values, kind);
+  if (kind === "setup") {
+    return repository !== null && next.title === ""
+      ? { ...next, title: setupTitle(repository), titlePrefilled: true }
+      : next;
+  }
+  return next.titlePrefilled
+    ? { ...next, title: "", titlePrefilled: false }
+    : next;
+}
+
+/**
+ * リポジトリの選択や状態が替わった後の入力を整える。
+ *
+ * 選んでいる種別が選べなくなっていたら、選べる種別の先頭に替える(`changeKind`)。
+ * 初期設定のまま、リポジトリだけが替わったときは、初めの文のままのタイトルを、新しいリポジトリの名前に合わせる。
+ * 人が書き換えたタイトルは替えない。
+ *
+ * @param values 今の入力。
+ * @param placement 今の、実際に使うリポジトリと、選べる種別。
+ * @returns 整えた入力。替える必要がなければ `values` そのもの。
+ */
+export function reconcileKind(
+  values: AddFormValues,
+  placement: {
+    readonly repository: string | null;
+    readonly choosable: ChoosableKinds;
+  },
+): AddFormValues {
+  const kind = placement.choosable.includes(values.kind)
+    ? values.kind
+    : placement.choosable[0];
+  const next = changeKind(values, kind, placement.repository);
+  if (
+    next.kind !== "setup" ||
+    !next.titlePrefilled ||
+    placement.repository === null
+  ) {
+    return next;
+  }
+  const title = setupTitle(placement.repository);
+  return title === next.title ? next : { ...next, title };
 }
 
 /**

@@ -50,22 +50,32 @@ describe("firstErrorField", () => {
     expect(firstErrorField(errors)).toBe("kind");
   });
 
+  test("puts the product and the repository above the kind", () => {
+    const errors = errorsWith({ fields: { kind: "x", repository: "x" } });
+    expect(firstErrorField(errors)).toBe("repository");
+  });
+
+  test("puts the title above the product", () => {
+    const errors = errorsWith({ fields: { productId: "x", title: "x" } });
+    expect(firstErrorField(errors)).toBe("title");
+  });
+
   test("has no field for an error near the save button", () => {
     expect(firstErrorField(errorsWith({ form: "x" }))).toBeUndefined();
   });
 
-  test("puts the product between the kind and the description", () => {
+  test("puts the product between the title and the kind", () => {
     const errors = toFormErrors([
-      { field: "description", code: "too_long", max: 10000 },
+      { field: "kind", code: "invalid_value" },
       { field: "productId", code: "invalid_value" },
     ]);
 
     expect(firstErrorField(errors)).toBe("productId");
   });
 
-  test("puts the repository between the product and the description", () => {
+  test("puts the repository between the product and the kind", () => {
     const errors = toFormErrors([
-      { field: "description", code: "too_long", max: 10000 },
+      { field: "kind", code: "invalid_value" },
       { field: "repository", code: "invalid_value" },
     ]);
 

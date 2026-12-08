@@ -22,7 +22,7 @@ import {
   type FormErrors,
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
-import { isPickableKind } from "@/client/features/work-items/lib/pickable-kinds";
+import { isEditKind } from "@/client/features/work-items/lib/pickable-kinds";
 import {
   type ProductOption,
   undecideDeletedProduct,
@@ -320,7 +320,7 @@ export function useEditWorkItemForm(
     elements,
     setTitle: (title: string) => change({ title }),
     setKind: (kind: string) => {
-      if (isPickableKind(kind)) change({ kind });
+      if (isEditKind(kind)) change({ kind });
     },
     setDescription: (description: string) => change({ description }),
     // リポジトリは、選んでいたプロダクトのものなので、保存したプロダクトに戻すとき以外は未定に戻す。

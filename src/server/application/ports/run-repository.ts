@@ -5,7 +5,7 @@ import type {
   RunPhase,
   RunResult,
 } from "@/server/domain/run";
-import type { SetupRecord } from "@/server/domain/setup-run";
+import type { WorkItemKind } from "@/server/domain/work-item";
 
 /** 実行を始めるときに決まる値。 */
 export type NewRun = {
@@ -19,59 +19,57 @@ export type NewRun = {
   readonly startedAt: Date;
 };
 
-/**
- * 実行1回の記録。
- *
- * 初期設定の実行は、案と承認と知らせも持つ(`SetupRecord`)。ほかの実行は、版が 0 で、残りが null である。
- */
-export type Run = NewRun &
-  SetupRecord & {
-    /** 作業を始める前のコミット。まだ決まっていなければ null。 */
-    readonly startSha: string | null;
-    readonly phase: RunPhase;
-    /** 検証の失敗を直した回数。 */
-    readonly fixCount: number;
-    readonly result: RunResult;
-    readonly failureKind: FailureKind | null;
-    readonly failureDetail: string | null;
-    /** 最後の検証で通らなかった検証の名前。通ったか、検証の前なら null。`checks_failed` 以外の失敗では常に null。 */
-    readonly failedCheck: string | null;
-    /** 終わった時刻。終わるまでは null。 */
-    readonly finishedAt: Date | null;
-    /** 実行が動いていた時間(ミリ秒)。setup と checks のコマンドの時間を含む。 */
-    readonly activeMs: number;
-    /** 最後に知らされた、セッションの費用の合計(米ドル)。合計を知らせずに終わった起動の分は含まないので、実際より小さいことがある。 */
-    readonly costUsd: number;
-    readonly sessionId: string | null;
-    readonly prNumber: number | null;
-    readonly prUrl: string | null;
-    /** 拡張の記録の JSON 文字列。保存先は中身を読まない。 */
-    readonly extensions: string | null;
-    /** 一時停止の理由。一時停止していなければ null。 */
-    readonly pauseReason: PauseReason | null;
-    /** 一時停止した時刻。一時停止していなければ null。中止した実行は、止めた時刻を持つ。 */
-    readonly pausedAt: Date | null;
-    /** 利用の上限が解けると知らされた時刻。利用の上限で一時停止していないか、知らされていなければ null。 */
-    readonly resumeAt: Date | null;
-    /** 利用者が「再開」を押した時刻。押していなければ null。 */
-    readonly resumeRequestedAt: Date | null;
-    /** 一時停止していた時間の合計(ミリ秒)。再開するたびに足す。 */
-    readonly pausedMs: number;
-    /** 準備のときに知った、PR の向き先(既定のブランチ)。準備を終えていないか、知らなければ null。 */
-    readonly defaultBranch: string | null;
-    /** CI のファイルの変更で止めたコミット。止めたことがなければ null。 */
-    readonly heldSha: string | null;
-    /** CI のファイルの変更で止めた時刻。止めたことがなければ null。 */
-    readonly heldAt: Date | null;
-    /** 人が「承認して進める」を押したコミット。承認していなければ null。 */
-    readonly pushAllowedSha: string | null;
-    /** 人が承認した時刻。承認していなければ null。 */
-    readonly pushAllowedAt: Date | null;
-    /** PR をマージせずに閉じた理由。人が画面で選ぶ。まだ選んでいないか、PR を閉じていなければ null。 */
-    readonly closeReason: CloseReason | null;
-    /** PR に人が足したコミットの数。マージを見つけたときに数える。数えていないか、数えられなければ null。 */
-    readonly humanCommitCount: number | null;
-  };
+/** 実行1回の記録。 */
+export type Run = NewRun & {
+  /** 作業を始める前のコミット。まだ決まっていなければ null。 */
+  readonly startSha: string | null;
+  readonly phase: RunPhase;
+  /** 検証の失敗を直した回数。 */
+  readonly fixCount: number;
+  readonly result: RunResult;
+  readonly failureKind: FailureKind | null;
+  readonly failureDetail: string | null;
+  /** 最後の検証で通らなかった検証の名前。通ったか、検証の前なら null。`checks_failed` 以外の失敗では常に null。 */
+  readonly failedCheck: string | null;
+  /** 終わった時刻。終わるまでは null。 */
+  readonly finishedAt: Date | null;
+  /** 実行が動いていた時間(ミリ秒)。setup と checks のコマンドの時間を含む。 */
+  readonly activeMs: number;
+  /** 最後に知らされた、セッションの費用の合計(米ドル)。合計を知らせずに終わった起動の分は含まないので、実際より小さいことがある。 */
+  readonly costUsd: number;
+  readonly sessionId: string | null;
+  readonly prNumber: number | null;
+  readonly prUrl: string | null;
+  /** 拡張の記録の JSON 文字列。保存先は中身を読まない。 */
+  readonly extensions: string | null;
+  /** 一時停止の理由。一時停止していなければ null。 */
+  readonly pauseReason: PauseReason | null;
+  /** 一時停止した時刻。一時停止していなければ null。中止した実行は、止めた時刻を持つ。 */
+  readonly pausedAt: Date | null;
+  /** 利用の上限が解けると知らされた時刻。利用の上限で一時停止していないか、知らされていなければ null。 */
+  readonly resumeAt: Date | null;
+  /** 利用者が「再開」を押した時刻。押していなければ null。 */
+  readonly resumeRequestedAt: Date | null;
+  /** 一時停止していた時間の合計(ミリ秒)。再開するたびに足す。 */
+  readonly pausedMs: number;
+  /** 準備のときに知った、PR の向き先(既定のブランチ)。準備を終えていないか、知らなければ null。 */
+  readonly defaultBranch: string | null;
+  /** CI のファイルの変更で止めたコミット。止めたことがなければ null。 */
+  readonly heldSha: string | null;
+  /** CI のファイルの変更で止めた時刻。止めたことがなければ null。 */
+  readonly heldAt: Date | null;
+  /** 人が「承認して進める」を押したコミット。承認していなければ null。 */
+  readonly pushAllowedSha: string | null;
+  /** 人が承認した時刻。承認していなければ null。 */
+  readonly pushAllowedAt: Date | null;
+  /** PR をマージせずに閉じた理由。人が画面で選ぶ。まだ選んでいないか、PR を閉じていなければ null。 */
+  readonly closeReason: CloseReason | null;
+  /** PR に人が足したコミットの数。マージを見つけたときに数える。数えていないか、数えられなければ null。 */
+  readonly humanCommitCount: number | null;
+};
+
+/** 確認待ちの項目の実行。マージを見つけたときの扱いが種別で違うので、作業項目の種別を添える。 */
+export type InReviewRun = Run & { readonly workItemKind: WorkItemKind };
 
 /** 実行の書き換える列。送らなかった列は変えない。 */
 export type RunChanges = Partial<Omit<Run, keyof NewRun>>;
@@ -132,8 +130,9 @@ export interface RunRepository {
    * 結果が `succeeded` で、PR があり、作業項目が確認待ちの実行を返す。
    *
    * 順は開始の新しい順にする。開始の時刻が同じなら、ID の小さい順にする。
+   * 作業項目の種別も添える。削除の印を付けた項目も含める。
    */
-  listInReview(): readonly Run[];
+  listInReview(): readonly InReviewRun[];
 
   /**
    * 作業項目の実行のうち、PR がマージされずに閉じられたものの ID を返す。

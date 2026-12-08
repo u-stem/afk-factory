@@ -5,14 +5,16 @@ import type {
 } from "@/server/application/ports/agent-runner";
 import type { Clock } from "@/server/application/ports/clock";
 import type { CommandRunner } from "@/server/application/ports/command-runner";
-import type { ConfigDraftFormat } from "@/server/application/ports/config-draft-format";
 import type { ExtensionStore } from "@/server/application/ports/extension-store";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
-import type { PrTextFormat } from "@/server/application/ports/pr-text";
+import type {
+  PrTextFormat,
+  SetupPrTextFormat,
+} from "@/server/application/ports/pr-text";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type {
   RepoConfig,
@@ -21,22 +23,15 @@ import type {
 import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type {
   Run,
-  RunChanges,
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { RunControl, RunStop } from "@/server/application/run-control";
-import type { RunReadOnly } from "@/server/application/run-read-only";
 import type {
   MergedExtensions,
   StageExtensions,
 } from "@/server/domain/extension";
-import type { FactorySettings } from "@/server/domain/factory-settings";
-import type {
-  DecisionPauseReason,
-  FailureKind,
-  RunPhase,
-} from "@/server/domain/run";
+import type { CiPauseReason, FailureKind, RunPhase } from "@/server/domain/run";
 import type { WorkItem } from "@/server/domain/work-item";
 
 /** 作業項目を進める流れが使う ports と、`main.ts` が渡す infrastructure の値。 */
@@ -78,10 +73,8 @@ export type RunWorkItemDeps = {
   /** `.afk-factory/config.json` の文面を読む。ないか、壊れているかも答える。 */
   readonly parseRepoConfig: (text: string | undefined) => RepoConfigRead;
   readonly prText: PrTextFormat;
-  /** 初期設定の実行の案作り。道具が `Read` だけの、読むだけの実行。 */
-  readonly runReadOnly: RunReadOnly;
-  /** 初期設定の実行の案作りが、エージェントに渡す形と、返った値を確かめる方法。 */
-  readonly draftFormat: ConfigDraftFormat;
+  /** 初期設定の項目の PR の文を、エージェントに書かせる形。 */
+  readonly setupPrText: SetupPrTextFormat;
 };
 
 /** 実行を、その種類の失敗で終わらせる例外。流れの途中から、後始末の1か所へ戻るために使う。 */
@@ -105,27 +98,16 @@ export class UsageLimitReached extends Error {
   }
 }
 
-/**
- * 人の判断を待つために、実行を一時停止にすることを知らせる例外。失敗にせず、`settle` が一時停止を書く。
- *
- * push の直前の確かめ(`ci_exposure`、`ci_files_changed`)と、初期設定の実行の、設定の案の承認待ち(`draft_approval`)が使う。
- */
+/** push の直前の確かめで、実行を一時停止にすることを知らせる例外。失敗にせず、`settle` が一時停止を書く。 */
 export class RunPaused extends Error {
-  readonly reason: DecisionPauseReason;
-  /** CI のファイルの変更で止めたコミット。`ci_files_changed` のほかでは null。 */
+  readonly reason: CiPauseReason;
+  /** CI のファイルの変更で止めたコミット。`ci_exposure` では null。 */
   readonly heldSha: string | null;
-  /** 一時停止と同じトランザクションで、実行に書く値。承認待ちが、案、版、知らせを、一時停止と一緒に書くために使う。 */
-  readonly changes: RunChanges;
 
-  constructor(
-    reason: DecisionPauseReason,
-    heldSha: string | null,
-    changes: RunChanges = {},
-  ) {
-    super(`the run was paused for a decision: ${reason}`);
+  constructor(reason: CiPauseReason, heldSha: string | null) {
+    super(`the run was paused before the push: ${reason}`);
     this.reason = reason;
     this.heldSha = heldSha;
-    this.changes = changes;
   }
 }
 
@@ -174,72 +156,25 @@ export type RunUsage = {
    * コマンドには、時間の上限の残りだけを渡す。流した後に残りがなければ、`time_exceeded` の `RunFailure` を投げる。
    */
   runCommand(command: string): Promise<{ ok: boolean; output: string }>;
-  /**
-   * 読むだけの実行1回分を数える。初期設定の案作りが使う。
-   *
-   * 時間と金額は、足す。読むだけの実行は、起動のたびに新しいセッションなので、置き換えない(`addAgent` は、同じセッションの合計を知らされるため置き換える)。
-   * 金額が知らされていなければ(エージェントを起こす前に終わった、止まった)、足さない。
-   * セッションの ID は、知らされていれば実行に書く。
-   */
-  addReadOnly(outcome: {
-    readonly sessionId: string | null;
-    readonly costUsd: number | null;
-    readonly activeMs: number;
-  }): void;
 };
 
-/**
- * PR を作る手順(`publish`)が使う、実行の値。
- *
- * 設定は、PR の本文と人の確認が要る変更の印に使う2つだけを持つ。
- * 初期設定の実行は、承認の前に、設定のファイルを読めない(まだないため)。承認した設定だけを、ここへ置く。
- */
-export type PublishContext = {
+/** 1つの実行の、準備で決まった値。手順ごとの関数が受け取る。 */
+export type RunContext = {
   readonly deps: RunWorkItemDeps;
   readonly run: Run;
+  readonly item: WorkItem;
   /** 着手のコミット。 */
   readonly sha: string;
   /** PR の向き先。準備のときに知ったもの。`default_branch` を足す前に準備した実行は null で、PR を作る直前に読む。 */
   readonly defaultBranch: string | null;
   readonly worktree: string;
-  readonly config: Pick<RepoConfig, "checks" | "protectedPaths">;
+  /** 着手のコミットから読んだ設定。初期設定の項目は、まだないので null。 */
+  readonly config: RepoConfig | null;
   /** 渡した拡張の記録。 */
   readonly record: MergedExtensions["record"];
-  readonly stop: RunStop;
-};
-
-/** 実装の実行の、準備で決まった値。手順ごとの関数が受け取る。 */
-export type RunContext = PublishContext & {
-  readonly item: WorkItem;
-  /** 着手のコミットから読んだ設定。 */
-  readonly config: RepoConfig;
   readonly usage: RunUsage;
   readonly session: AgentSession;
-};
-
-/**
- * 初期設定の実行の、準備で決まった値。
- *
- * 設定のファイルを読まず、`setup` のコマンドも流さない。エージェントのセッションも持たない(案作りは、読むだけの実行が別に動かす)。
- */
-export type SetupContext = {
-  readonly deps: RunWorkItemDeps;
-  readonly run: Run;
-  readonly item: WorkItem;
   readonly stop: RunStop;
-  /** 流れを始めた時の設定。再開したときは、再開した時の設定。 */
-  readonly settings: FactorySettings;
-  /**
-   * 失敗の後始末が消す worktree。作ったか、引き継いだときだけ持つ。
-   *
-   * 検証が worktree を作り直すので、作るたびにここへ書く。
-   */
-  readonly workspace: { current: { worktree: string; sha: string } | null };
-  /** 着手のコミット。 */
-  readonly sha: string;
-  readonly defaultBranch: string | null;
-  readonly worktree: string;
-  readonly usage: RunUsage;
 };
 
 export const MS_PER_MINUTE = 60_000;

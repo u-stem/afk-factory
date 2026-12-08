@@ -1,0 +1,22 @@
+import type { RepoConfig } from "@/server/application/ports/repo-config";
+import type {
+  FailedCheck,
+  FixProblem,
+} from "@/server/application/run-work-item-prompts";
+
+/** 検証で見つかった問題。エージェントに直させる。 */
+export type Problem = {
+  readonly kind: "checks_failed" | "missing_trailer";
+  /** ファクトリーが書いた、問題の文。失敗の詳細に残す。 */
+  readonly detail: string;
+  /** 通らなかった検証。検証のコマンドが通らなかった問題だけが持つ。 */
+  readonly check?: FailedCheck;
+  /** エージェントに渡す問題。`detail` と違う形で渡すときだけ持つ。 */
+  readonly fix?: FixProblem;
+};
+
+/** 検証に使った設定のうち、PR の本文の記録と、人の確認が要る変更の印を決めるもの。 */
+export type VerifiedConfig = Pick<RepoConfig, "checks" | "protectedPaths">;
+
+/** 設定を読めなかった検証が返す、空の設定。問題を返すので、PR の段階には渡らない。 */
+export const NO_CONFIG: VerifiedConfig = { checks: [], protectedPaths: [] };

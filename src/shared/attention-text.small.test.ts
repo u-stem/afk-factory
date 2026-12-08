@@ -87,19 +87,6 @@ describe("attentionText", () => {
       "ログインを直す",
     ],
     [
-      "a setup draft to approve",
-      {
-        key: "a",
-        kind: "decision_needed",
-        reason: "draft_approval",
-        workItemId: "w",
-        title: "acme/web の初期設定",
-        productId: "p",
-      },
-      "設定の案を確かめてください",
-      "acme/web の初期設定",
-    ],
-    [
       "repeated failure",
       {
         key: "a",

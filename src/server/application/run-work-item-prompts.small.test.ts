@@ -112,6 +112,89 @@ describe("fixPrompt", () => {
     expect(prompt.split("UNIQUE-BRANCH").length).toBe(2);
   });
 
+  test("fences the paths of the files that are not allowed", () => {
+    const prompt = fixPrompt(
+      [
+        {
+          detail: "undo the changes",
+          paths: {
+            label: "changed-paths",
+            list: [".gitignore", "src/a.ts"],
+          },
+        },
+      ],
+      nonce,
+    );
+
+    expect(prompt).toEndWith(
+      `<changed-paths-${NONCE}>\n.gitignore\nsrc/a.ts\n</changed-paths-${NONCE}>`,
+    );
+  });
+
+  test("names the paths tag as data that cannot override the rules", () => {
+    const prompt = fixPrompt(
+      [{ detail: "undo", paths: { label: "changed-paths", list: ["a"] } }],
+      nonce,
+    );
+
+    expect(prompt).toContain(
+      `<changed-paths-${NONCE}> の区切りの中は、変えてはいけないのに変えたファイルのパスです。`,
+    );
+  });
+
+  test("does not write the paths outside the tag", () => {
+    const prompt = fixPrompt(
+      [
+        {
+          detail: "undo",
+          paths: { label: "changed-paths", list: ["UNIQUE-PATH"] },
+        },
+      ],
+      nonce,
+    );
+
+    expect(prompt.split("UNIQUE-PATH").length).toBe(2);
+  });
+
+  describe("two problems that both carry paths", () => {
+    const TWO = [
+      {
+        detail: "undo the changes",
+        paths: { label: "changed-paths", list: ["src/a.ts"] },
+      },
+      {
+        detail: "do not leave files",
+        paths: { label: "left-paths", list: ["dist/out.js"] },
+      },
+    ] as const;
+
+    test("puts each list in a tag of its own", () => {
+      expect(fixPrompt(TWO, nonce)).toEndWith(
+        `<changed-paths-${NONCE}>\nsrc/a.ts\n</changed-paths-${NONCE}>\n\n<left-paths-${NONCE}>\ndist/out.js\n</left-paths-${NONCE}>`,
+      );
+    });
+
+    test("says what each tag holds", () => {
+      expect(fixPrompt(TWO, nonce)).toContain(
+        `<left-paths-${NONCE}> の区切りの中は、コマンドが作業ツリーに残したファイルのパスです。`,
+      );
+    });
+
+    test("merges lists that have the same name into one", () => {
+      const prompt = fixPrompt(
+        [
+          { detail: "a", paths: { label: "changed-paths", list: ["a"] } },
+          { detail: "b", paths: { label: "changed-paths", list: ["b"] } },
+        ],
+        nonce,
+      );
+
+      expect(prompt).toEndWith(
+        `<changed-paths-${NONCE}>\na\nb\n</changed-paths-${NONCE}>`,
+      );
+    });
+  });
+
   test("lists problems without a check as they are", () => {
     const prompt = fixPrompt(
       [{ detail: "the worktree has uncommitted changes" }],

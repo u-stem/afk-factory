@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { PendingLabel } from "@/client/components/pending-label";
 import { Phrases } from "@/client/components/phrases";
 import { Shortcut } from "@/client/components/shortcut";
+import { TextParts } from "@/client/components/text-parts";
 import { Button } from "@/client/components/ui/button";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
@@ -12,6 +13,7 @@ import {
   SELECTION_SLIDE,
   tapMotion,
 } from "@/client/lib/motion";
+import type { TextPart } from "@/client/lib/text-parts";
 import { cn } from "@/client/lib/utils";
 
 /**
@@ -97,6 +99,27 @@ export function FieldHint({
       message={message}
       className="text-muted-foreground"
     />
+  );
+}
+
+/**
+ * 欄の下の添え書きのうち、パスや名前を、コードの字体で含むもの。`FieldHint` と同じく、高さごと出し入れする。
+ *
+ * @param parts 文の片。undefined のときは、場所を取らない。
+ */
+export function FieldNote({
+  id,
+  parts,
+}: {
+  id: string;
+  parts: readonly TextPart[] | undefined;
+}) {
+  return (
+    <BelowFieldReveal show={parts !== undefined}>
+      <p id={id} className="pt-2 text-[13px] text-pretty text-muted-foreground">
+        {parts !== undefined && <TextParts parts={parts} />}
+      </p>
+    </BelowFieldReveal>
   );
 }
 

@@ -11,6 +11,7 @@ import {
   resolveRepositoryChoice,
   showsRepositoryField,
   undecideRemovedRepository,
+  usedRepository,
 } from "@/client/features/work-items/lib/work-item-repository";
 
 const BLOG = {
@@ -52,6 +53,32 @@ describe("resolveRepositoryChoice", () => {
       );
     },
   );
+});
+
+describe("usedRepository", () => {
+  test("uses the repository that was chosen", () => {
+    expect(usedRepository(BLOG.id, "acme/web", PRODUCTS)).toBe("acme/web");
+  });
+
+  test("uses the only repository of the product when none was chosen", () => {
+    expect(usedRepository(NOTES.id, null, PRODUCTS)).toBe("acme/notes");
+  });
+
+  test("stays undecided with several repositories and no choice", () => {
+    expect(usedRepository(BLOG.id, null, PRODUCTS)).toBeNull();
+  });
+
+  test("stays undecided without a repository in the product", () => {
+    expect(
+      usedRepository("empty", null, [
+        { id: "empty", name: "空", repositories: [] },
+      ]),
+    ).toBeNull();
+  });
+
+  test("stays undecided for an undecided product", () => {
+    expect(usedRepository(null, null, PRODUCTS)).toBeNull();
+  });
 });
 
 describe("undecideRemovedRepository", () => {

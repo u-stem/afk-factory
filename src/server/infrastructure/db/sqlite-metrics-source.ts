@@ -26,8 +26,8 @@ import {
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 
-// 初期設定の項目は、どの数字にも入れない。準備の費用と時間は、数字に入れない約束を保ち、
-// 承認の一時停止が「止まった割合」を増やさないようにするため。
+// 初期設定の項目は、どの数字にも入れない。設定のファイルを足す作業の費用と時間は、
+// リポジトリの準備と同じく、作業項目の作業の数字に入れない。
 const NOT_SETUP = ne(workItems.kind, SETUP_KIND);
 
 // 列の時刻が期間に入るかの条件。端のない側は条件にしない(`and` は undefined を除く)。

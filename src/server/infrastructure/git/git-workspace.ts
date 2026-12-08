@@ -808,11 +808,16 @@ export function createGitWorkspace(options: {
       }
     },
 
-    async isIgnored(path, relativePath) {
+    async isIgnored(path, relativePath, ignoringIndex = false) {
       // 無視するときは 0、しないときは 1 で終わる。ほかの終わりは、git の失敗である。
       const outcome = await finished(
         "check-ignore",
-        ["--quiet", "--", relativePath],
+        [
+          "--quiet",
+          ...(ignoringIndex ? ["--no-index"] : []),
+          "--",
+          relativePath,
+        ],
         { cwd: path },
       );
       if (outcome.exitCode === 0) return true;
@@ -923,15 +928,6 @@ export function createGitWorkspace(options: {
       } catch {
         return { ok: false, reason: "git_failed" };
       }
-    },
-
-    async fastForward(path, sha) {
-      // 16進のコミットだけを受ける。オプションの形の値で、git の引数を偽らせないため。
-      if (!COMMIT_SHA.test(sha)) return false;
-      const outcome = await finished("merge", ["--ff-only", "--quiet", sha], {
-        cwd: path,
-      });
-      return outcome.exitCode === 0;
     },
 
     async writePatch(path, sha, file) {

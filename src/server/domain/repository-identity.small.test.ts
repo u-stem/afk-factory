@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   isSameRepository,
+  ownerOfRepository,
   planRepositoryIdentity,
   type StoredRepository,
 } from "@/server/domain/repository-identity";
@@ -140,4 +141,30 @@ describe("isSameRepository", () => {
       expect(isSameRepository(a, b)).toBe(same);
     },
   );
+});
+
+describe("ownerOfRepository", () => {
+  const rows = [
+    { fullName: "acme/Web", githubId: "R_1" },
+    { fullName: "acme/api", githubId: null },
+  ];
+
+  test("takes the GitHub ID of the row with the same name in any case", () => {
+    expect(ownerOfRepository(rows, "ACME/web")).toEqual({
+      githubId: "R_1",
+      fullName: "ACME/web",
+    });
+  });
+
+  test("has no GitHub ID when the row has none", () => {
+    expect(ownerOfRepository(rows, "acme/api").githubId).toBeNull();
+  });
+
+  test("has no GitHub ID when no row has the name", () => {
+    expect(ownerOfRepository(rows, "acme/other").githubId).toBeNull();
+  });
+
+  test("has no GitHub ID when the product is undecided", () => {
+    expect(ownerOfRepository(undefined, "acme/web").githubId).toBeNull();
+  });
 });

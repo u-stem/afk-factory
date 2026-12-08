@@ -1,0 +1,175 @@
+import type {
+  RepositorySetup,
+  WorkItemKind,
+} from "@/client/features/work-items/api/work-items-api";
+import { code, plain, type TextPart } from "@/client/lib/text-parts";
+
+/**
+ * 追加のダイアログで選んだリポジトリ。選んでいないときは `none`。
+ * 登録したリポジトリごとの状態の一覧そのものが読めていないときは `unavailable`。
+ */
+export type SetupTarget =
+  | { readonly kind: "none" }
+  | { readonly kind: "unavailable" }
+  | {
+      readonly kind: "repository";
+      /** 登録した正式な表記。 */
+      readonly repository: string;
+      readonly config: RepositorySetup["config"];
+      readonly setupInProgress: boolean;
+    };
+
+/** 種別を絞っている理由。絞っていなければ null。 */
+export type KindRestriction =
+  | { readonly kind: "setup_needed"; readonly repository: string }
+  | { readonly kind: "setup_in_progress" }
+  | { readonly kind: "config_present" }
+  | { readonly kind: "invalid" }
+  | { readonly kind: "unread" }
+  | { readonly kind: "no_repository" };
+
+/** 選べる種別。1つはある(選べる種別がなければ、画面が選ぶ先を失う)。並べる順に並ぶ。 */
+export type ChoosableKinds = readonly [WorkItemKind, ...WorkItemKind[]];
+
+const WORK_KINDS: ChoosableKinds = ["feature", "bug", "chore"];
+const ALL_KINDS: ChoosableKinds = ["feature", "bug", "chore", "setup"];
+const SETUP_ONLY: ChoosableKinds = ["setup"];
+
+/**
+ * 選んだリポジトリの状態を、追加のダイアログの読み取りから引く。
+ *
+ * 一覧そのものが読めていないときと、一覧にそのリポジトリの行がないときを、分けて扱う。
+ * 一覧が読めていて、その中にないリポジトリは、設定のファイルをまだ読んでいないものとして扱う。
+ *
+ * @param productId 選んでいるプロダクト。未定なら null。
+ * @param repository 実際に使うリポジトリの正式な表記。決まらなければ null。
+ * @param setups 登録したリポジトリごとの状態。一覧そのものが読めていない(一度も読めていない)ときは null。
+ * @returns 選んだリポジトリの状態。一覧が読めていなければ `unavailable`、プロダクトかリポジトリが決まらなければ `none`。
+ */
+export function setupTargetOf(
+  productId: string | null,
+  repository: string | null,
+  setups: readonly RepositorySetup[] | null,
+): SetupTarget {
+  if (setups === null) return { kind: "unavailable" };
+  if (productId === null || repository === null) return { kind: "none" };
+  const found = setups.find(
+    (setup) => setup.productId === productId && setup.repository === repository,
+  );
+  return {
+    kind: "repository",
+    repository,
+    config: found?.config ?? "unknown",
+    setupInProgress: found?.setupInProgress ?? false,
+  };
+}
+
+/**
+ * 選んだリポジトリで選べる種別と、絞っている理由を決める。
+ *
+ * - 設定のファイルがなく、終わっていない初期設定もないとき、選べるのは初期設定だけである。
+ * - それ以外は、初期設定を選べない。理由は、リポジトリの状態ごとに違う。
+ * - 設定のファイルがなくて初期設定が進んでいるときは、ほかの種別を選べる。先に積んでおけて、初期設定が済むまで待つ。
+ * - 状態の一覧そのものが読めていないときは、何も絞らず、理由の文も出さない。読めていないことを、リポジトリの設定のせいにしないため。
+ * - 選べるかを決めるのは案内のためで、着手の決まりはサーバーが守る。
+ *
+ * @param target 選んだリポジトリ。
+ * @param anyRepository 登録したリポジトリがあるか。なければ、リポジトリを選ぶ案内を出さない。
+ * @returns 選べる種別(並べる順)と、絞っている理由。
+ */
+export function kindAvailability(
+  target: SetupTarget,
+  anyRepository: boolean,
+): {
+  readonly choosable: ChoosableKinds;
+  readonly restriction: KindRestriction | null;
+} {
+  if (target.kind === "unavailable") {
+    return { choosable: ALL_KINDS, restriction: null };
+  }
+  if (target.kind === "none") {
+    return {
+      choosable: WORK_KINDS,
+      restriction: anyRepository ? { kind: "no_repository" } : null,
+    };
+  }
+  switch (target.config) {
+    case "missing":
+      return target.setupInProgress
+        ? {
+            choosable: WORK_KINDS,
+            restriction: { kind: "setup_in_progress" },
+          }
+        : {
+            choosable: SETUP_ONLY,
+            restriction: {
+              kind: "setup_needed",
+              repository: target.repository,
+            },
+          };
+    case "present":
+      return { choosable: WORK_KINDS, restriction: { kind: "config_present" } };
+    case "invalid":
+      return { choosable: WORK_KINDS, restriction: { kind: "invalid" } };
+    case "unknown":
+      return { choosable: WORK_KINDS, restriction: { kind: "unread" } };
+  }
+}
+
+const CONFIG_PATH = ".afk-factory/config.json";
+
+/**
+ * 種別を絞っている理由の文。種別の選択欄の下に1文だけ出す。
+ *
+ * @param restriction 絞っている理由。
+ * @returns 文の片。パスとリポジトリの名前は名前の片にする。
+ */
+export function kindRestrictionParts(
+  restriction: KindRestriction,
+): readonly TextPart[] {
+  switch (restriction.kind) {
+    case "setup_needed":
+      return [
+        code(restriction.repository),
+        plain(" には "),
+        code(CONFIG_PATH),
+        plain(" がないので、先に初期設定が要ります。"),
+      ];
+    case "setup_in_progress":
+      return [plain("このリポジトリの初期設定が、もう進んでいます。")];
+    case "config_present":
+      return [plain("設定のファイルがあるので、初期設定は要りません。")];
+    case "invalid":
+      return [
+        code(CONFIG_PATH),
+        plain(" の形が正しくないので、初期設定は選べません。"),
+      ];
+    case "unread":
+      return [
+        plain("設定のファイルをまだ読んでいないので、初期設定は選べません。"),
+      ];
+    case "no_repository":
+      return [plain("リポジトリを選ぶと、初期設定を選べるか分かります。")];
+  }
+}
+
+/** 種別の選択欄に出す1つの選択肢。 */
+export type KindChoice = {
+  readonly kind: WorkItemKind;
+  /** 押せない選択肢か。隠さず、押せない見た目で出す。 */
+  readonly disabled: boolean;
+};
+
+/**
+ * 4つの種別を、選べるかを付けて並べる。
+ *
+ * @param choosable 選べる種別。
+ * @param all 並べる種別を、並べる順に並べたもの。
+ * @returns 選択欄の選択肢。
+ */
+export function kindChoices(
+  choosable: readonly WorkItemKind[],
+  all: readonly WorkItemKind[],
+): readonly KindChoice[] {
+  return all.map((kind) => ({ kind, disabled: !choosable.includes(kind) }));
+}

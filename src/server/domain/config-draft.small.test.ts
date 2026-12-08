@@ -3,7 +3,9 @@ import { describe, expect, test } from "bun:test";
 import type { ClaudeMdParts } from "@/server/domain/claude-md";
 import {
   type AgentDraft,
+  CONFIG_LIMITS,
   type ConfigDraft,
+  configViolations,
   type DraftCheck,
   finishDraft,
   isNoOpCheck,
@@ -332,4 +334,135 @@ describe("isWithoutChecks", () => {
       expect(isWithoutChecks(draft)).toBe(expected);
     },
   );
+});
+
+describe("configViolations", () => {
+  const OK = {
+    setup: ["bun install --frozen-lockfile"],
+    checks: [{ name: "test", run: "bun test" }],
+    prTemplate: ".github/pull_request_template.md",
+    protectedPaths: ["db/**"],
+  };
+
+  test("accepts a config that keeps every rule", () => {
+    expect(configViolations(OK)).toEqual([]);
+  });
+
+  test.each([
+    ["a pipe", "bun test | cat"],
+    ["a semicolon", "bun test; true"],
+    ["a logical or", "bun test || true"],
+    ["a command substitution", "echo $(date)"],
+    ["a quote", "bun run 'a b'"],
+    ["a home directory", "cat ~/x"],
+  ])("reports %s in a check", (_case, run) => {
+    expect(configViolations({ ...OK, checks: [{ name: "t", run }] })).toEqual([
+      { field: "checks.0.run", rule: "shell_symbols" },
+    ]);
+  });
+
+  test("reports a shell symbol in a setup command", () => {
+    expect(
+      configViolations({ ...OK, setup: ["bun install", "cd x && bun i"] }),
+    ).toEqual([{ field: "setup.1", rule: "shell_symbols" }]);
+  });
+
+  test.each([
+    ["a newline", "bun\ntest"],
+    ["a non-ASCII character", "bun テスト"],
+    ["only spaces", "   "],
+  ])("reports %s in a command", (_case, run) => {
+    expect(configViolations({ ...OK, setup: [run] })).toEqual([
+      { field: "setup.0", rule: "invalid_command" },
+    ]);
+  });
+
+  test("reports a command that is longer than the limit", () => {
+    const run = "a".repeat(CONFIG_LIMITS.commandLength + 1);
+
+    expect(configViolations({ ...OK, setup: [run] })).toEqual([
+      { field: "setup.0", rule: "too_long" },
+    ]);
+  });
+
+  test("accepts a command of the longest length", () => {
+    const run = "a".repeat(CONFIG_LIMITS.commandLength);
+
+    expect(configViolations({ ...OK, setup: [run] })).toEqual([]);
+  });
+
+  test.each([
+    ["a space", "my test", "invalid_name"],
+    ["a slash", "a/b", "invalid_name"],
+    ["a name that is too long", "a".repeat(41), "too_long"],
+  ] as const)("reports %s in the name of a check", (_case, name, rule) => {
+    expect(
+      configViolations({ ...OK, checks: [{ name, run: "bun test" }] }),
+    ).toEqual([{ field: "checks.0.name", rule }]);
+  });
+
+  test("reports the second check that has the same name", () => {
+    expect(
+      configViolations({
+        ...OK,
+        checks: [
+          { name: "t", run: "bun test" },
+          { name: "t", run: "bun lint" },
+        ],
+      }),
+    ).toEqual([{ field: "checks.1.name", rule: "duplicate_name" }]);
+  });
+
+  test.each([
+    ["setup", { setup: Array.from({ length: 11 }, () => "bun i") }, 10],
+    [
+      "checks",
+      {
+        checks: Array.from({ length: 21 }, (_, index) => ({
+          name: `c${index}`,
+          run: "bun test",
+        })),
+      },
+      20,
+    ],
+    [
+      "protectedPaths",
+      { protectedPaths: Array.from({ length: 21 }, () => "db/**") },
+      20,
+    ],
+  ])("reports too many entries in %s", (field, change, max) => {
+    expect(configViolations({ ...OK, ...change })).toEqual([
+      { field, rule: "too_many", max },
+    ]);
+  });
+
+  test("reports a protected path with a control character", () => {
+    expect(configViolations({ ...OK, protectedPaths: ["a\nb"] })).toEqual([
+      { field: "protectedPaths.0", rule: "invalid_path" },
+    ]);
+  });
+
+  test("reports a template path that is too long", () => {
+    expect(
+      configViolations({
+        ...OK,
+        prTemplate: "a".repeat(CONFIG_LIMITS.pathLength + 1),
+      }),
+    ).toEqual([{ field: "prTemplate", rule: "too_long" }]);
+  });
+
+  test("makes isNoOpCheck sound, because a command that hides a failure has a shell symbol", () => {
+    const hidden = [
+      "bun test || true",
+      "git diff HEAD | cat",
+      "git diff HEAD; true",
+    ];
+
+    expect(
+      hidden.map(
+        (run) =>
+          configViolations({ ...OK, checks: [{ name: "t", run }] })[0]?.rule,
+      ),
+    ).toEqual(["shell_symbols", "shell_symbols", "shell_symbols"]);
+  });
 });

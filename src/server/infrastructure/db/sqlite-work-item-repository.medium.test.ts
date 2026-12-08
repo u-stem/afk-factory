@@ -1247,49 +1247,6 @@ describe("status changes", () => {
     expect(runs.findById("run-1")?.phase).toBe("implementing");
   });
 
-  test("writes the setup columns of the run as JSON with the status", () => {
-    const repository = createSqliteWorkItemRepository(db);
-    repository.add(newItem("item-a"));
-    const runs = createSqliteRunRepository(db);
-    runs.add({
-      id: "run-1",
-      workItemId: "item-a",
-      attempt: 1,
-      repository: "acme/web",
-      branch: "chore/afk-1",
-      startedAt: CREATED_AT,
-    });
-    const notice = {
-      kind: "leftover",
-      phase: "setup",
-      paths: ["dist/out.js"],
-      truncated: false,
-    } as const;
-    const approval = {
-      version: 1,
-      config: {
-        setup: [],
-        checks: [{ name: "test", run: "bun test" }],
-        prTemplate: null,
-        protectedPaths: [],
-      },
-      claudeMd: false,
-    };
-
-    repository.setStatus("item-a", "todo", "running", {
-      ...change(),
-      runId: "run-1",
-      run: { setupVersion: 1, setupApproval: approval, setupNotice: notice },
-    });
-
-    const run = runs.findById("run-1");
-    expect([run?.setupVersion, run?.setupApproval, run?.setupNotice]).toEqual([
-      1,
-      approval,
-      notice,
-    ]);
-  });
-
   test("moves the status with run changes that change nothing", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));

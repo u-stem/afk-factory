@@ -61,6 +61,27 @@ export function resolveRepositoryChoice(
 }
 
 /**
+ * 項目が実際に使うリポジトリを決める。
+ *
+ * 選んだリポジトリがあればそれ、なければ、プロダクトのリポジトリがちょうど1つのとき、それを使う。
+ * サーバーの決め方(`effectiveRepository`)と同じで、追加のダイアログが、保存の前に、種別の絞りに使う。
+ *
+ * @param productId 選んでいるプロダクト。
+ * @param choice 保存に送るリポジトリ(`resolveRepositoryChoice`)。選んでいなければ null。
+ * @param products 生きているプロダクトの一覧。
+ * @returns 使うリポジトリの `owner/name`。決まらなければ null。
+ */
+export function usedRepository(
+  productId: string | null,
+  choice: string | null,
+  products: readonly ProductOption[],
+): string | null {
+  if (choice !== null) return choice;
+  const [only, ...rest] = repositoriesOf(productId, products);
+  return only !== undefined && rest.length === 0 ? only : null;
+}
+
+/**
  * 保存がリポジトリの欄のエラーで失敗した後の入力を返す。送ったリポジトリが外されていたので、「未定」を選んだ入力にする。
  *
  * そのまま保存し直すと、同じエラーになるため。

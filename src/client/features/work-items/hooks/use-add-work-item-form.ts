@@ -2,14 +2,18 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { dismissToast, notifySuccess } from "@/client/components/toaster";
-import { addWorkItem } from "@/client/features/work-items/api/work-items-api";
+import {
+  addWorkItem,
+  type RepositorySetup,
+} from "@/client/features/work-items/api/work-items-api";
 import { useFormElements } from "@/client/features/work-items/hooks/use-form-elements";
 import {
   addedToastMessage,
   type AddFormValues,
+  changeKind,
   createEmptyForm,
+  reconcileKind,
   settleProductOnOpen,
-  withKind,
 } from "@/client/features/work-items/lib/add-form";
 import {
   judgeEarlierAdd,
@@ -23,6 +27,12 @@ import {
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import {
+  kindAvailability,
+  kindChoices,
+  kindRestrictionParts,
+  setupTargetOf,
+} from "@/client/features/work-items/lib/kind-availability";
+import {
   initialProductId,
   type ProductOption,
   resolveProductChoice,
@@ -31,6 +41,7 @@ import {
 import {
   resolveRepositoryChoice,
   undecideRemovedRepository,
+  usedRepository,
 } from "@/client/features/work-items/lib/work-item-repository";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
@@ -38,7 +49,7 @@ import { type DraftRead } from "@/client/lib/draft";
 import { readStoredDraft, writeStoredDraft } from "@/client/lib/draft-storage";
 import { NO_ERRORS } from "@/client/lib/form-errors";
 import { finishDescription } from "@/shared/description-template";
-import { isWorkItemKind } from "@/shared/work-item-labels";
+import { isWorkItemKind, WORK_ITEM_KINDS } from "@/shared/work-item-labels";
 
 // 下書きを置く localStorage のキー。
 const DRAFT_STORAGE_KEY = "work-item-draft";
@@ -71,6 +82,9 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  * @param products 生きているプロダクトの一覧。選んでいないときの初期値と、選んだプロダクトがまだあるかを決めるのに使う。
  * @param pageProductId 開いている画面がプロダクトのページなら、そのプロダクトの ID。選んでいないときの初期値に使う。
  *   閉じている間は、開いていた最後の値を使う。閉じる動きの間に画面が移っても、選択を替えないため。
+ * @param setups 登録したリポジトリごとの、設定のファイルの有無と、終わっていない初期設定の項目の有無。選べる種別を絞るのに使う。
+ *   絞りは案内で、保存の可否はサーバーが決める。一覧そのものが読めていない(null)ときは、絞らず、理由の文も出さず、戻した下書きの種別も替えない。
+ *   一覧が読めていて、選んだリポジトリがその中にないときは、設定のファイルをまだ読んでいないものとして絞る。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `productId` は、画面に出し、保存に送るプロダクト(選んでいなければ初期値)。`setProduct` で選ぶ。
  *   選んだプロダクトが消えていて保存に失敗したときは、未定を選んだことにする(`undecideDeletedProduct`)。
@@ -79,6 +93,9 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  *   選んだリポジトリが外されていて保存に失敗したときは、未定を選んだことにする(`undecideRemovedRepository`)。
  *   `saving` は保存の途中か。`pending` は保存が少し続いたか(速い保存で表示がちらつかないように、遅らせて true にする)。
  *   保存に成功して閉じるときは、閉じる動きが終わるまで、どちらも変えない。
+ *   `kindChoices` は種別の選択欄に並べる4つの種別と、押せないか。`kindNote` は、種別を絞っている理由の文(絞っていなければ undefined)。
+ *   リポジトリの選択や状態が替わって、選んだ種別が選べなくなったら、選べる先頭の種別に替える。
+ *   初期設定に替わったとき、タイトルが空なら初めの文を入れる(`reconcileKind`)。
  *   `session` は開いた回数。閉じる動きの途中に開き直したときに、動きで前の状態から戻して見せず、作り直したい部品の `key` に使う。
  *   `save` は、引数が `true` なら開いたまま入力を空に戻し、`false` なら閉じる。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
@@ -88,6 +105,7 @@ export function useAddWorkItemForm(
   close: () => void,
   products: readonly ProductOption[],
   pageProductId: string | undefined,
+  setups: readonly RepositorySetup[] | null,
 ) {
   const router = useRouter();
   const [values, setValues] = useState<AddFormValues>(() => {
@@ -114,6 +132,11 @@ export function useAddWorkItemForm(
     values.repository,
     productId,
     products,
+  );
+  const usedRepositoryName = usedRepository(productId, repository, products);
+  const availability = kindAvailability(
+    setupTargetOf(productId, usedRepositoryName, setups),
+    products.some((product) => product.repositories.length > 0),
   );
   // 最新の描画の入力。保存の結果を待つ処理は、待ち始めた描画の古い入力を持っているため、開き直した後の入力はこちらで見る。
   const latestValues = useRef(values);
@@ -177,6 +200,22 @@ export function useAddWorkItemForm(
     );
     // 開閉が変わったときだけ動かす。
   }, [open]);
+
+  // 選んだ種別が選べなくなったとき(リポジトリを替えた、状態が替わった、下書きを戻した)に、選べる種別へ替える。
+  // 状態は5秒ごとに読み直されるが、選べる種別が替わらなければ動かさない。入力の途中で、消したタイトルを書き戻さないため。
+  // 種別が替わったときにも動かす。「続けて追加」で入力を空に戻した後に、選べない種別のままにしないため。
+  // 描画の前(レイアウトの段階)で済ませ、選べない種別が一瞬でも描かれないようにする。
+  const choosableKey = availability.choosable.join(",");
+  useLayoutEffect(() => {
+    if (!open) return;
+    setValues((current) =>
+      reconcileKind(current, {
+        repository: usedRepositoryName,
+        choosable: availability.choosable,
+      }),
+    );
+    // 開閉、使うリポジトリ、選べる種別、種別が変わったときだけ動かす。
+  }, [open, usedRepositoryName, choosableKey, values.kind]);
 
   // 閉じる動きが終わった後に呼ぶ。閉じた後に届いた結果は、開き直したときに見える。
   // 破棄していたときは、入力もここで空に戻す。
@@ -347,13 +386,19 @@ export function useAddWorkItemForm(
     saving: saveState.saving,
     pending: saveState.pending,
     elements,
-    setTitle: (title: string) => change({ title }),
-    // 説明がまだ空なら、新しい種別のテンプレートに替わる(withKind)。
+    // 人が書き換えたタイトルは、初めの文ではなくなる。
+    setTitle: (title: string) => change({ title, titlePrefilled: false }),
+    // 説明がまだ空なら、新しい種別のテンプレートに替わる。初期設定へは、タイトルの初めの文も入る(changeKind)。
     setKind: (kind: string) => {
       if (!isWorkItemKind(kind)) return;
-      setValues((current) => withKind(current, kind));
+      setValues((current) => changeKind(current, kind, usedRepositoryName));
       setNotice(undefined);
     },
+    kindChoices: kindChoices(availability.choosable, WORK_ITEM_KINDS),
+    kindNote:
+      availability.restriction === null
+        ? undefined
+        : kindRestrictionParts(availability.restriction),
     setDescription: (description: string) => change({ description }),
     // リポジトリは、選んでいたプロダクトのものなので、選んでいない状態に戻す。
     setProduct: (next: string | null) =>

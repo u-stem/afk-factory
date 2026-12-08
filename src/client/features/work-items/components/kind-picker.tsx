@@ -5,33 +5,37 @@ import { type Ref, useId } from "react";
 import { SelectionPill } from "@/client/components/selection-pill";
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
 import { KindLabel } from "@/client/features/work-items/components/kind-status-label";
-import {
-  kindFieldMode,
-  PICKABLE_KINDS,
-} from "@/client/features/work-items/lib/pickable-kinds";
+import type { KindChoice } from "@/client/features/work-items/lib/kind-availability";
 import { KIND_LABELS } from "@/shared/work-item-labels";
 
 /**
  * 種別を、並んだボタンから 1 つ選ぶ。矢印キーで選び直せる。選択の地は、選んだ項目へ滑って移る。
- * 初期設定の項目は、選べず、変えられもしない。選ぶ欄に見せず、アイコンと文字だけで出す。
+ *
+ * `choices` は並べる種別。押せない種別(`disabled`)は、隠さずに、ほかの押せない部品(`Button`、`Input`)と同じ薄さ(`opacity-50`)で出し、押せなくする。理由は、呼び出し側が欄の下の文で伝える。色だけでは伝えない。
+ * `choices` が null のときは、選べず、変えられもない種別(編集の初期設定の項目)で、選ぶ欄に見せず、アイコンと文字だけで出す。
+ * `describedBy` には、理由の文とエラーの文の ID を渡す。
  */
 export function KindPicker({
   ref,
   value,
   onChange,
   labelledBy,
-  errorId,
+  describedBy,
+  invalid,
+  choices,
 }: {
   ref: Ref<HTMLDivElement>;
   value: WorkItemKind;
   onChange: (value: string) => void;
   labelledBy: string;
-  errorId: string | undefined;
+  describedBy: string | undefined;
+  invalid: boolean;
+  choices: readonly KindChoice[] | null;
 }) {
   // 地の layoutId をこの部品の中に閉じ込める。同じ部品がほかにも描かれたとき、地を取り合わないため。
   const layoutGroupId = useId();
 
-  if (kindFieldMode(value) === "fixed") {
+  if (choices === null) {
     return (
       <div
         ref={ref}
@@ -51,15 +55,16 @@ export function KindPicker({
         value={value}
         onValueChange={onChange}
         aria-labelledby={labelledBy}
-        aria-describedby={errorId}
-        aria-invalid={errorId !== undefined || undefined}
-        className="inline-flex w-fit gap-0.5 rounded-lg bg-muted p-0.5"
+        aria-describedby={describedBy}
+        aria-invalid={invalid || undefined}
+        className="inline-flex w-fit flex-wrap gap-0.5 rounded-lg bg-muted p-0.5"
       >
-        {PICKABLE_KINDS.map((kind) => (
+        {choices.map(({ kind, disabled }) => (
           <RadioGroup.Item
             key={kind}
             value={kind}
-            className="relative isolate h-8 rounded-md px-4 text-sm font-medium text-muted-foreground transition-[color] outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:text-foreground"
+            disabled={disabled}
+            className="relative isolate h-8 rounded-md px-4 text-sm font-medium text-muted-foreground transition-[color] outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-muted-foreground data-[state=checked]:text-foreground"
           >
             {value === kind && <SelectionPill layoutId="kind-selection" />}
             {KIND_LABELS[kind]}

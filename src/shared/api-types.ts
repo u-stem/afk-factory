@@ -4,7 +4,7 @@
  * 型は `AppType`(Hono RPC)から導くので、サーバーの応答が変わると、ここを使う関数が型検査で落ちる。
  * サーバーの値を import するのは型だけで、実行時には何も読まない。
  */
-import type { hc, InferResponseType } from "hono/client";
+import type { hc, InferRequestType, InferResponseType } from "hono/client";
 
 import type { AppType } from "@/server/presentation/api";
 
@@ -82,6 +82,12 @@ export type ProductSummary = InferResponseType<
   200
 >["items"][number];
 
+/** 追加のダイアログが種別を絞るのに使う、登録したリポジトリ1つの状態。 */
+export type RepositorySetup = InferResponseType<
+  Client["api"]["repository-setups"]["$get"],
+  200
+>["items"][number];
+
 /** 期間の数字。出せない数字は null。 */
 export type Metrics = InferResponseType<Client["api"]["metrics"]["$get"], 200>;
 
@@ -93,3 +99,32 @@ export type ApiFieldError = InferResponseType<
 
 /** ファクトリー全体の今の状態。 */
 export type Factory = InferResponseType<Client["api"]["factory"]["$get"], 200>;
+
+type ProductsRoute = Client["api"]["products"];
+
+/** 設定の案の承認で送る設定。`.afk-factory/config.json` の中身になる。 */
+export type ApprovalConfig = InferRequestType<
+  ProductsRoute[":id"]["repositories"][":repositoryId"]["preparation"]["approve"]["$post"]
+>["json"]["config"];
+
+/** 設定の案の承認の、欄の誤りの1件。`field` は本文の中の位置(`config.checks.2.name` など)。 */
+export type ApprovalFieldError = InferResponseType<
+  ProductsRoute[":id"]["repositories"][":repositoryId"]["preparation"]["approve"]["$post"],
+  400
+>["errors"][number];
+
+type AwaitingApproval = Extract<
+  NonNullable<
+    InferResponseType<
+      ProductsRoute[":id"]["$get"],
+      200
+    >["repositories"][number]["preparation"]
+  >,
+  { kind: "awaiting_approval" }
+>;
+
+/** 人に見せる設定の案。理由と出どころは、エージェントが書いたもので、確かめていない。 */
+export type ShownDraft = AwaitingApproval["draft"];
+
+/** 承認待ちの案に添える、確かめが通らずに戻った理由などの知らせ。 */
+export type PreparationNotice = NonNullable<AwaitingApproval["notice"]>;

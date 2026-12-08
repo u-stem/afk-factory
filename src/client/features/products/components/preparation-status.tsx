@@ -2,6 +2,7 @@ import { FileCogIcon } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useState } from "react";
 
+import { ApproveConfigDialog } from "@/client/components/approve-config-dialog";
 import { ExternalLink } from "@/client/components/external-link";
 import { HeightReveal } from "@/client/components/height-reveal";
 import { Phrases } from "@/client/components/phrases";
@@ -12,7 +13,6 @@ import type {
   PreparationSummary,
   RepositorySummary,
 } from "@/client/features/products/api/products-api";
-import { ApproveConfigDialog } from "@/client/features/products/components/approve-config-dialog";
 import {
   ExcludedCommands,
   PreparationDraft,
@@ -22,9 +22,8 @@ import { RowActionButton } from "@/client/features/products/components/row-actio
 import { RowNotice } from "@/client/features/products/components/row-notice";
 import { RowPresence } from "@/client/features/products/components/row-presence";
 import { RowStatusLine } from "@/client/features/products/components/row-status-line";
-import type { ApprovalSnapshot } from "@/client/features/products/hooks/use-approval-form";
 import { usePreparation } from "@/client/features/products/hooks/use-preparation";
-import { initialApproval } from "@/client/features/products/lib/approval-form";
+import { initialApproval } from "@/client/features/products/lib/preparation-approval";
 import {
   draftFailureGuidance,
   draftFailureText,
@@ -33,7 +32,11 @@ import {
   PREPARATION_APPROVE_TEXT,
   preparationActionLabel,
   preparationApproveLabel,
+  preparationFailureMessage,
 } from "@/client/features/products/lib/preparation-text";
+import { focusRowLink } from "@/client/features/products/lib/row-focus";
+import { type ApprovalSnapshot } from "@/client/hooks/use-approval-form";
+import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 import {
   PREPARATION_CONFIG_MISSING_TEXT,
   PREPARATION_DISMISSED_TEXT,
@@ -316,10 +319,19 @@ export function PreparationStatus({
       </AnimatePresence>
       {approval !== null && (
         <ApproveConfigDialog
-          repository={repository}
+          scopeId={repository.id}
           snapshot={approval}
           dialog={dialog}
           approve={approve}
+          failureText={preparationFailureMessage}
+          // 開く前の「確かめて PR にする」(`data-preparation-approve`)へ戻す。
+          opener={`[data-preparation-approve="${CSS.escape(repository.fullName)}"]`}
+          // 状態が替わって消えていれば、行のリポジトリのリンクへ移す(docs/ui/products.md の「動きとフォーカス」)。
+          // 行もなければ(リポジトリが外されたなど)、本文の見出しへ移す。
+          focusFallback={() => {
+            focusRowLink(repository.fullName);
+            if (isFocusLost(document.activeElement)) focusMainHeading();
+          }}
         />
       )}
     </>

@@ -32,6 +32,8 @@ const REASONS = {
     "Approving a repository setup draft decides which commands the factory runs there.",
   push_gate:
     "Reading the changes to CI files and approving the push is the user's gate before a push.",
+  dialog_hint:
+    "Only the add dialog reads it, to explain which kinds fit a repository. The start rules of the server decide, so no other entry needs it.",
   close_reason:
     "Why a pull request was closed is the user's judgement, and it feeds the numbers of the screen.",
 } as const;
@@ -83,12 +85,11 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/:id/runs/:runId/ci-files": screenOnly("push_gate"),
   "GET /work-items/:id/runs/:runId/ci-files/content": screenOnly("push_gate"),
   "POST /work-items/:id/runs/:runId/push-approval": screenOnly("push_gate"),
-  // 初期設定の実行が止まる、設定の案の承認。リポジトリの準備の承認と同じく、コマンドを流す決定である。
-  "POST /work-items/:id/runs/:runId/draft-approval": screenOnly("preparation"),
   "PATCH /work-items/:id/runs/:runId": screenOnly("close_reason"),
 
   // プロダクトとリポジトリ。一覧(`GET /products`)だけが、外に出る。
   "GET /products": both("list_products"),
+  "GET /repository-setups": screenOnly("dialog_hint"),
   "POST /products": screenOnly("catalog"),
   "GET /products/:id": screenOnly("catalog"),
   "PATCH /products/:id": screenOnly("catalog"),
@@ -138,6 +139,7 @@ const API_USE_CASES: ApiUseCases = {
   moveWorkItem: unused,
   addProduct: unused,
   listProducts: unused,
+  listRepositorySetups: unused,
   getProduct: unused,
   renameProduct: unused,
   deleteProduct: unused,
@@ -168,7 +170,6 @@ const API_USE_CASES: ApiUseCases = {
   listCiFiles: unused,
   readCiFile: unused,
   approvePush: unused,
-  approveDraft: unused,
   recordCloseReason: unused,
 };
 

@@ -1,17 +1,16 @@
 import { BulletItem, BulletList } from "@/client/components/bullet-list";
+import { CommandBlock, NameText } from "@/client/components/command-block";
 import { Phrases } from "@/client/components/phrases";
 import { TextParts } from "@/client/components/text-parts";
 import type { PreparationNotice as Notice } from "@/client/features/products/api/products-api";
 import {
-  CommandBlock,
-  NameText,
-} from "@/client/features/products/components/preparation-draft";
-import {
-  NOTICE_NO_OUTPUT_TEXT,
   noticeOutput,
   preparationNoticeText,
-  truncatedPathsText,
 } from "@/client/features/products/lib/preparation-text";
+import {
+  NOTICE_NO_OUTPUT_TEXT,
+  truncatedPathsText,
+} from "@/client/lib/draft-text";
 import { cn } from "@/client/lib/utils";
 
 /**

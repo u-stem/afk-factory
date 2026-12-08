@@ -4,6 +4,7 @@ import {
   BelowFieldReveal,
   FieldError,
   FieldHint,
+  FieldNote,
 } from "@/client/components/form-feedback";
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
@@ -18,6 +19,7 @@ import type {
   FormErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import { isPlainEnter } from "@/client/features/work-items/lib/keyboard";
+import type { KindChoice } from "@/client/features/work-items/lib/kind-availability";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import {
@@ -25,10 +27,12 @@ import {
   showsRepositoryField,
 } from "@/client/features/work-items/lib/work-item-repository";
 import { isComposing } from "@/client/lib/keyboard";
+import type { TextPart } from "@/client/lib/text-parts";
 import { FIELD_LABELS } from "@/shared/work-item-labels";
 
 /**
- * 作業項目の入力の欄の組。タイトル、種別、プロダクト、リポジトリ、説明と、それぞれの下のエラーを並べる。
+ * 作業項目の入力の欄の組。タイトル、プロダクト、リポジトリ、種別、説明と、それぞれの下のエラーを並べる。
+ * 選べる種別は、リポジトリで決まる。原因のプロダクトとリポジトリを、結果の種別とその理由の文より上に置く。
  * プロダクトは、生きているプロダクトがあるとき、またはプロダクトの欄にエラーがあるときだけ出す。
  * リポジトリは、選んだプロダクトのリポジトリが2つ以上のとき、またはリポジトリの欄にエラーがあるときだけ出す。
  * 開いている間に出入りするときは、エラーの文と同じく高さごと動かす。
@@ -53,6 +57,8 @@ export function WorkItemFields({
   onRepositoryChange,
   needsRepositoryChoice = false,
   placementLockedNote,
+  kindChoices,
+  kindNote,
   onTitleChange,
   onKindChange,
   onDescriptionChange,
@@ -72,6 +78,10 @@ export function WorkItemFields({
   needsRepositoryChoice?: boolean;
   /** プロダクトとリポジトリを、項目の今の状態では変えられないときの理由。あれば2つの欄を押せない見た目にし、理由を下に添える。 */
   placementLockedNote?: string | undefined;
+  /** 種別の選択欄に並べる種別。null なら、選べない値として出す(編集の初期設定の項目)。 */
+  kindChoices: readonly KindChoice[] | null;
+  /** 種別を絞っている理由の文。あれば、選択欄の下に1文だけ出し、選択欄と結ぶ。 */
+  kindNote?: readonly TextPart[] | undefined;
   onTitleChange: (title: string) => void;
   onKindChange: (kind: string) => void;
   onDescriptionChange: (description: string) => void;
@@ -82,6 +92,7 @@ export function WorkItemFields({
   const ids = {
     title: `${id}-title`,
     kindLabel: `${id}-kind`,
+    kindNote: `${id}-kind-note`,
     product: `${id}-product`,
     repository: `${id}-repository`,
     placementNote: `${id}-placement-note`,
@@ -90,6 +101,11 @@ export function WorkItemFields({
   };
   const describedBy = (field: ErrorField) =>
     errors.fields[field] === undefined ? undefined : ids.error(field);
+  // 種別の選択欄は、絞っている理由とエラーの文の両方と結ぶ。
+  const kindDescribedBy =
+    [kindNote === undefined ? undefined : ids.kindNote, describedBy("kind")]
+      .filter((value) => value !== undefined)
+      .join(" ") || undefined;
   const showsProduct =
     products.length > 0 || errors.fields.productId !== undefined;
   // 理由は、プロダクトの欄があるときだけ添える。2つの欄のどちらかにエラーが出ている間も添えない。エラーの文が同じことを伝えるため。
@@ -137,35 +153,12 @@ export function WorkItemFields({
           id={ids.error("title")}
           message={errors.fields.title}
         />
-      </div>
-
-      <div>
-        <div className="grid gap-2">
-          <span id={ids.kindLabel} className="text-sm leading-none font-medium">
-            種別
-          </span>
-          <KindPicker
-            key={session}
-            ref={(group) => {
-              elements.kind = group;
-            }}
-            value={values.kind}
-            onChange={onKindChange}
-            labelledBy={ids.kindLabel}
-            errorId={describedBy("kind")}
-          />
-        </div>
-        <FieldError
-          key={session}
-          id={ids.error("kind")}
-          message={errors.fields.kind}
-        />
-        {/* プロダクトの欄は、種別と同じ箱の中で出し入れする。 */}
+        {/* プロダクトの欄は、タイトルと同じ箱の中で出し入れする。 */}
         {/* 枠の本文の欄の間の隙間(FormDialog の gap-6)は、箱が高さ 0 でも残り、箱を外した瞬間に詰まるため。 */}
         {/* 兄弟の FieldError と key が重ならないよう、前に "product-" を付ける。 */}
         {/* エラーでも出すのは、最後のプロダクトが別のタブで消されたときに、文の行き場をなくさないため。 */}
         <BelowFieldReveal key={`product-${session}`} show={showsProduct}>
-          {/* 種別との隙間は、動く箱の中に持たせる。ほかの欄の間(FormDialog の gap-6)と揃える。 */}
+          {/* タイトルとの隙間は、動く箱の中に持たせる。ほかの欄の間(FormDialog の gap-6)と揃える。 */}
           <div className="pt-6">
             <div className="grid gap-2">
               <Label htmlFor={ids.product}>{FIELD_LABELS.productId}</Label>
@@ -226,6 +219,37 @@ export function WorkItemFields({
           key={`placement-${session}`}
           id={ids.placementNote}
           message={placementNote}
+        />
+      </div>
+
+      <div>
+        <div className="grid gap-2">
+          <span id={ids.kindLabel} className="text-sm leading-none font-medium">
+            種別
+          </span>
+          <KindPicker
+            key={session}
+            ref={(group) => {
+              elements.kind = group;
+            }}
+            value={values.kind}
+            onChange={onKindChange}
+            labelledBy={ids.kindLabel}
+            describedBy={kindDescribedBy}
+            invalid={errors.fields.kind !== undefined}
+            choices={kindChoices}
+          />
+        </div>
+        {/* 絞っている理由。読み上げでは、選択欄の説明として伝わる。 */}
+        <FieldNote
+          key={`kind-note-${session}`}
+          id={ids.kindNote}
+          parts={kindNote}
+        />
+        <FieldError
+          key={session}
+          id={ids.error("kind")}
+          message={errors.fields.kind}
         />
       </div>
 

@@ -1,15 +1,19 @@
 import {
   outputTail,
-  type PublishContext,
   type RunContext,
   RunFailure,
   setPhase,
 } from "@/server/application/run-work-item-context";
 import {
-  type FailedCheck,
   type FixProblem,
   fixPrompt,
 } from "@/server/application/run-work-item-prompts";
+import { findSetupProblems } from "@/server/application/run-work-item-setup";
+import {
+  NO_CONFIG,
+  type Problem,
+  type VerifiedConfig,
+} from "@/server/application/run-work-item-verification";
 import { COMMIT_TRAILER, hasCommitTrailer } from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
@@ -28,16 +32,8 @@ export type Verified = {
   readonly commits: string;
   /** 検証を通ったときの HEAD のコミットの SHA。push するのは、このコミット。 */
   readonly head: string;
-};
-
-type Problem = {
-  readonly kind: "checks_failed" | "missing_trailer";
-  /** ファクトリーが書いた、問題の文。失敗の詳細に残す。 */
-  readonly detail: string;
-  /** 通らなかった検証。検証のコマンドが通らなかった問題だけが持つ。 */
-  readonly check?: FailedCheck;
-  /** エージェントに渡す問題。`detail` と違う形で渡すときだけ持つ。 */
-  readonly fix?: FixProblem;
+  /** 検証に使った設定。初期設定の項目は、エージェントが書いて、このとき読んだもの。 */
+  readonly config: VerifiedConfig;
 };
 
 // 失敗の詳細に残す、問題の文。出力があれば、問題の文の次の行から続ける。
@@ -64,8 +60,10 @@ function toFixProblem(problem: Problem): FixProblem {
  * 確かめるのは HEAD のコミットで、push の前にはブランチの先頭がそれと同じかを確かめるので、違えば検証が通っても push できないため。
  * コミットがなければ、直させずに失敗にする。
  *
+ * 初期設定の項目は、検証のコマンドを、エージェントが書いた設定から読む(`findSetupProblems`)。読めない設定と、許していない変更も、直させる問題にする。
+ *
  * @param context 準備を終えた実行。
- * @returns 直させた回数と、検証を通ったコミット。
+ * @returns 直させた回数と、検証を通ったコミットと、検証に使った設定。
  */
 export async function verifyWithFixes(context: RunContext): Promise<Verified> {
   const { deps, run } = context;
@@ -74,7 +72,7 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
   let recordedCheck = run.failedCheck;
   for (;;) {
     setPhase(context, "verifying");
-    const { problems, commits, head } = await verify(context);
+    const { problems, commits, head, config } = await verify(context);
     // git の確かめは止める合図を受けないので、止めた後に、直しを数えることも、PR の段階へ進むこともしないよう、ここで確かめる。
     context.stop.check();
     const failedCheck =
@@ -85,7 +83,7 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
       recordedCheck = failedCheck;
     }
     const [first] = problems;
-    if (first === undefined) return { fixCount, commits, head };
+    if (first === undefined) return { fixCount, commits, head, config };
     // 実行の記録から引き継いだ回数は、上限を超えていることもあるので、超えたときも止める。
     if (fixCount >= MAX_FIXES) {
       throw new RunFailure(first.kind, problems.map(problemText).join("\n\n"));
@@ -105,7 +103,7 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
  * @returns 指していれば undefined。指していなければ、HEAD のある場所を含む、人が読める理由。
  */
 export async function leftBranch(
-  context: Pick<PublishContext, "deps" | "run" | "worktree">,
+  context: RunContext,
 ): Promise<string | undefined> {
   const away = await headAway(context);
   return away === undefined
@@ -115,7 +113,7 @@ export async function leftBranch(
 
 // HEAD が実行のブランチを離れていれば、今指しているブランチ(detached HEAD なら null)を返す。
 async function headAway(
-  context: Pick<PublishContext, "deps" | "run" | "worktree">,
+  context: RunContext,
 ): Promise<{ readonly current: string | null } | undefined> {
   const current = await context.deps.git.currentBranch(context.worktree);
   return current === context.run.branch ? undefined : { current };
@@ -133,9 +131,7 @@ function awayText(branch: string, current: string | null): string {
  * @param context 準備を終えた実行。
  * @returns コミットの並び。検証の後にブランチが変わっていないかを比べるのに使う。
  */
-export async function committedShas(
-  context: Pick<PublishContext, "deps" | "worktree" | "sha">,
-): Promise<string> {
+export async function committedShas(context: RunContext): Promise<string> {
   return shaList(
     await context.deps.git.commitsSince(context.worktree, context.sha),
   );
@@ -146,9 +142,13 @@ function shaList(commits: readonly Commit[]): string {
 }
 
 // 1回分の検証。問題がなければ、検証を通ったコミットの並びと HEAD のコミットも返す。
-async function verify(
-  context: RunContext,
-): Promise<{ problems: readonly Problem[]; commits: string; head: string }> {
+// 設定は、検証に使ったもの。問題があるときは、使われない。
+async function verify(context: RunContext): Promise<{
+  problems: readonly Problem[];
+  commits: string;
+  head: string;
+  config: VerifiedConfig;
+}> {
   const away = await headAway(context);
   if (away !== undefined) {
     const { branch } = context.run;
@@ -171,6 +171,7 @@ async function verify(
       ],
       commits: "",
       head: "",
+      config: NO_CONFIG,
     };
   }
   const commits = await context.deps.git.commitsSince(
@@ -183,7 +184,7 @@ async function verify(
     throw new RunFailure("no_commits", "the agent made no commits");
   }
   return {
-    problems: await findProblems(context, commits),
+    ...(await findProblems(context, commits, head.sha)),
     commits: shaList(commits),
     head: head.sha,
   };
@@ -194,27 +195,31 @@ async function verify(
 async function findProblems(
   context: RunContext,
   commits: readonly Commit[],
-): Promise<readonly Problem[]> {
+  head: string,
+): Promise<{ problems: readonly Problem[]; config: VerifiedConfig }> {
   const { deps, worktree } = context;
   const problems: Problem[] = [];
   // 検証のコマンドより先に確かめる。検証のコマンドが作るファイル(出力やキャッシュ)は、
   // リポジトリが .gitignore で無視している前提とする。無視していなければ、毎回コミットしていない変更とみなされる。
-  if (!(await deps.git.isClean(worktree))) {
+  const clean = await deps.git.isClean(worktree);
+  if (!clean) {
     problems.push({
       kind: "checks_failed",
       detail: "the worktree has uncommitted changes",
     });
   }
-  for (const check of context.config.checks) {
-    const result = await context.usage.runCommand(check.run);
-    if (!result.ok) {
-      problems.push({
-        kind: "checks_failed",
-        detail: `check ${check.name} failed:`,
-        check: { name: check.name, output: outputTail(result.output) },
-      });
-      break;
-    }
+  // 初期設定の項目は、エージェントが書いた設定を読み、その `setup` と `checks` を流す。
+  let config: VerifiedConfig;
+  if (context.config === null) {
+    const setup = await findSetupProblems(context, head, clean, (found) =>
+      runChecks(context, found.checks),
+    );
+    problems.push(...setup.problems);
+    config = setup.config;
+  } else {
+    config = context.config;
+    const failed = await runChecks(context, config.checks);
+    if (failed !== undefined) problems.push(failed);
   }
   const unsigned = commits.filter(
     (commit) => !hasCommitTrailer(commit.message),
@@ -227,5 +232,23 @@ async function findProblems(
         .join(", ")}`,
     });
   }
-  return problems;
+  return { problems, config };
+}
+
+// 検証のコマンドを順に流し、最初に通らなかったところで止める。
+async function runChecks(
+  context: RunContext,
+  checks: VerifiedConfig["checks"],
+): Promise<Problem | undefined> {
+  for (const check of checks) {
+    const result = await context.usage.runCommand(check.run);
+    if (!result.ok) {
+      return {
+        kind: "checks_failed",
+        detail: `check ${check.name} failed:`,
+        check: { name: check.name, output: outputTail(result.output) },
+      };
+    }
+  }
+  return undefined;
 }

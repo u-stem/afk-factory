@@ -1,10 +1,7 @@
 import { z } from "zod";
 
-import type {
-  ApprovalConfig,
-  PreparationSummary,
-} from "@/client/features/products/api/products-api";
 import { parseStored } from "@/client/lib/draft";
+import type { ApprovalConfig } from "@/shared/api-types";
 
 /** `setup` の1行。`id` は、行を足し消ししても行を見分けるための、画面だけの ID。 */
 type CommandRow = { readonly id: string; readonly run: string };
@@ -42,10 +39,15 @@ export type ApprovalDraft = {
 /** 行を足し消しできる並びの名前。 */
 export type ApprovalList = "setup" | "checks" | "protectedPaths";
 
-type AwaitingApproval = Extract<
-  PreparationSummary,
-  { kind: "awaiting_approval" }
->;
+/**
+ * ダイアログが見せた、承認の相手の ID と版。承認は、この版に向けて送る。
+ *
+ * 相手は、リポジトリの設定の案の試みである。`preparationId` は、その試みの ID。
+ */
+export type ShownApproval = {
+  readonly preparationId: string;
+  readonly version: number;
+};
 
 /**
  * 行の ID を作る関数を返す。ダイアログごとに1つ作り、呼ぶたびに新しい ID を返す。
@@ -57,29 +59,6 @@ export function createRowIds(): () => string {
   return () => {
     count += 1;
     return `row-${count}`;
-  };
-}
-
-/**
- * ダイアログを開いたときの、初めの値を決める。保存した承認があればそれ、なければ案のコマンドにする。
- *
- * @param preparation 承認待ちのリポジトリの準備の表示の値。
- * @returns 初めの値。
- */
-export function initialApproval(
-  preparation: Pick<AwaitingApproval, "draft" | "approval">,
-): ApprovalConfig {
-  const source = preparation.approval ?? {
-    setup: preparation.draft.setup.map((command) => command.run),
-    checks: preparation.draft.checks,
-    prTemplate: preparation.draft.prTemplate,
-    protectedPaths: preparation.draft.protectedPaths,
-  };
-  return {
-    setup: [...source.setup],
-    checks: source.checks.map(({ name, run }) => ({ name, run })),
-    prTemplate: source.prTemplate,
-    protectedPaths: [...source.protectedPaths],
   };
 }
 
@@ -128,31 +107,31 @@ export function toApprovalConfig(values: ApprovalFormValues): ApprovalConfig {
 const DRAFT_KEY = "preparation-approval-draft";
 
 /**
- * 1つのリポジトリの、確かめのダイアログの下書きのキーの頭。
+ * 1つの承認の相手の、確かめのダイアログの下書きのキーの頭。
  *
  * 承認できるのは、最新の試みの今の版だけなので、同じ頭のほかのキーの下書きは、もう使わない。
  *
- * @param repositoryId リポジトリの行の ID。
+ * @param scopeId 承認の相手の ID。リポジトリの行の ID。
  * @returns キーの頭。
  */
-export function approvalDraftPrefix(repositoryId: string): string {
-  return `${DRAFT_KEY}:${repositoryId}:`;
+export function approvalDraftPrefix(scopeId: string): string {
+  return `${DRAFT_KEY}:${scopeId}:`;
 }
 
 /**
  * 確かめのダイアログの下書きのキー。試みと版ごとに分ける。
  *
- * @param repositoryId リポジトリの行の ID。
+ * @param scopeId 承認の相手の ID。リポジトリの行の ID。
  * @param preparationId ダイアログを開いたときの試みの ID。
  * @param version ダイアログを開いたときの版。
  * @returns localStorage のキー。
  */
 export function approvalDraftKey(
-  repositoryId: string,
+  scopeId: string,
   preparationId: string,
   version: number,
 ): string {
-  return `${approvalDraftPrefix(repositoryId)}${preparationId}:${version}`;
+  return `${approvalDraftPrefix(scopeId)}${preparationId}:${version}`;
 }
 
 // 下書きの形。送る設定に、`CLAUDE.md` を足すかを添えた形で持つ。知らないキーを持つ下書きは、読めないものとして捨てる。

@@ -3,6 +3,7 @@ import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type {
+  InReviewRun,
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
@@ -10,7 +11,7 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import type { StartBlocks } from "@/server/application/start-blocks";
 import { countHumanCommits } from "@/server/domain/run";
-import { isSetupRun } from "@/server/domain/setup-run";
+import { isSetupKind } from "@/server/domain/work-item";
 
 export type SyncPullRequests = () => Promise<void>;
 
@@ -46,7 +47,7 @@ type SyncPullRequestsDeps = {
  * 数えられなければ、数を書かずに完了にする。PR の結果を作業項目に出すことを優先するため。
  * 閉じた PR では数えない。
  * worktree を消せなければ、片付けの予定に残し、次の片付けの回にまた試す。
- * 初期設定の実行(`isSetupRun`)の PR がマージされたときは、完了にした後に、そのリポジトリの設定のファイルの印(ないものと壊れているもの)を外し、設定のファイルの確かめの記憶を忘れ、着手の確かめを頼む。
+ * 初期設定の項目の PR がマージされたときは、完了にした後に、そのリポジトリの設定のファイルの印(ないものと壊れているもの)を外し、設定のファイルの確かめの記憶を忘れ、着手の確かめを頼む。
  * 設定のファイルがない記憶と印のまま、確かめ直しの間隔を待たず、そのリポジトリの待機中の項目が着手できるようにするため。
  * 完了か中止にした時刻を、終わった時刻として書く。PR が閉じた時刻ではなく、取り込んだ時刻である。
  * 開いている PR と、読めなかった PR の作業項目は変えない。読めなかった PR は、次の回にまた読む。
@@ -70,7 +71,10 @@ export function createSyncPullRequests(
   };
 }
 
-async function syncRun(deps: SyncPullRequestsDeps, run: Run): Promise<void> {
+async function syncRun(
+  deps: SyncPullRequestsDeps,
+  run: InReviewRun,
+): Promise<void> {
   const { prNumber } = run;
   if (prNumber === null) return;
   const state = await deps.pullRequests.state(run.repository, prNumber);
@@ -94,7 +98,7 @@ async function syncRun(deps: SyncPullRequestsDeps, run: Run): Promise<void> {
   );
   // 初期設定の PR がマージされて、設定のファイルが入った。待っていた項目が、すぐ着手できるようにする。
   // 項目が消えていても行う。PR はマージされていて、設定のファイルはもう入っているため。
-  if (finished && merged && isSetupRun(run)) {
+  if (finished && merged && isSetupKind(run.workItemKind)) {
     deps.blocks.clearConfig(run.repository);
     deps.configs.forget(run.repository);
     deps.onMayStart();

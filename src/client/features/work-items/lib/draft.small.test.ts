@@ -36,6 +36,7 @@ describe("parseDraft", () => {
       description: "Body",
       productId: undefined,
       repository: undefined,
+      titlePrefilled: false,
     });
   });
 
@@ -86,6 +87,16 @@ describe("parseDraft", () => {
 
   test("reads a draft without a repository as not chosen", () => {
     expect(parseDraft(draftOf(SAVED))?.repository).toBeUndefined();
+  });
+
+  test("restores a title that is still the prefilled one", () => {
+    expect(
+      parseDraft(draftOf({ ...SAVED, titlePrefilled: true }))?.titlePrefilled,
+    ).toBe(true);
+  });
+
+  test("reads a draft without the mark as an edited title", () => {
+    expect(parseDraft(draftOf(SAVED))?.titlePrefilled).toBe(false);
   });
 });
 
@@ -139,6 +150,37 @@ describe("serializeDraft", () => {
         repository: "acme/web",
       }),
     );
+  });
+
+  test("saves that the title is still the prefilled one", () => {
+    const values = {
+      ...createEmptyForm(),
+      kind: "setup" as const,
+      title: "acme/web の初期設定",
+      titlePrefilled: true,
+      description: "Body",
+    };
+
+    expect(serializeDraft(values)).toBe(
+      draftOf({
+        title: "acme/web の初期設定",
+        kind: "setup",
+        description: "Body",
+        titlePrefilled: true,
+      }),
+    );
+  });
+
+  test("saves nothing for an untouched prefilled title and template", () => {
+    const values = {
+      ...createEmptyForm(),
+      kind: "setup" as const,
+      title: "acme/web の初期設定",
+      titlePrefilled: true,
+      description: descriptionTemplate("setup"),
+    };
+
+    expect(serializeDraft(values)).toBeNull();
   });
 
   test("saves nothing when only a product is chosen", () => {

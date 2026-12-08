@@ -103,11 +103,6 @@ const RUNNING: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
-  setupDraft: null,
-  setupVersion: 0,
-  setupApproval: null,
-  setupNotice: null,
-  setupVerification: null,
 };
 
 // 5時間の枠を 80% 使い、解除はまだ先。既定の設定(80%)では着手しない。
@@ -3821,7 +3816,7 @@ describe("setup items", () => {
     expect(await world.startNext()).toEqual({ started: "item-c" });
   });
 
-  test("does not check the CI before it starts a setup item", async () => {
+  test("checks the CI before it starts a setup item like any other item", async () => {
     const world = setUp({
       candidates: [SETUP_A],
       ...NO_CONFIGS,
@@ -3830,17 +3825,20 @@ describe("setup items", () => {
 
     await world.startNext();
 
-    expect(world.ciChecked).toEqual([]);
+    expect(world.blocks.get("item-a")).toEqual({
+      reason: "ci_exposure",
+      repositoryId: "repo-web",
+    });
   });
 
-  test("starts a setup item whose CI needs a decision", async () => {
+  test("does not start a setup item whose CI needs a decision", async () => {
     const world = setUp({
       candidates: [SETUP_A],
       ...NO_CONFIGS,
       ci: { "acme/web": NEEDS_DECISION },
     });
 
-    expect(await world.startNext()).toEqual({ started: "item-a" });
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
   });
 
   test("still checks whether the repository may be used before it starts a setup item", async () => {
@@ -3868,49 +3866,14 @@ describe("setup items", () => {
     expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
   });
 
-  test("does not hand the CI decision of an ordinary item to a setup item of the same repository", async () => {
-    const world = setUp({
-      candidates: [ITEM_A, candidate("item-c", 1, { kind: "setup" })],
-      ...NO_CONFIGS,
-      ci: { "acme/web": NEEDS_DECISION },
-    });
-
-    expect(await world.startNext()).toEqual({ started: "item-c" });
-  });
-
-  test("checks the CI for an ordinary item even after it answered a setup item of the same repository", async () => {
-    const world = setUp({
-      candidates: [SETUP_A, candidate("item-c", 1)],
-      ci: { "acme/web": NEEDS_DECISION },
-    });
-
-    await world.startNext();
-
-    expect(world.blocks.get("item-c")).toEqual({
-      reason: "ci_exposure",
-      repositoryId: "repo-web",
-    });
-  });
-
-  test("does not check the CI before it resumes a paused setup run", async () => {
-    const world = setUp({
-      paused: [PAUSED],
-      candidates: [candidate("item-p", 9, { status: "paused", kind: "setup" })],
-    });
-
-    await world.startNext();
-
-    expect(world.ciChecked).toEqual([]);
-  });
-
-  test("resumes a paused setup run whose CI needs a decision", async () => {
+  test("checks the CI before it resumes a paused setup run like any other run", async () => {
     const world = setUp({
       paused: [PAUSED],
       candidates: [candidate("item-p", 9, { status: "paused", kind: "setup" })],
       ci: { "acme/web": NEEDS_DECISION },
     });
 
-    expect(await world.startNext()).toEqual({ started: "item-p" });
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
   });
 
   test("keeps the CI check before it resumes a paused ordinary run", async () => {

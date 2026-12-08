@@ -9,12 +9,10 @@ import {
 } from "bun:test";
 
 import { HTTPException } from "hono/http-exception";
-import { z } from "zod";
 
 import type { ListedRun } from "@/server/application/list-runs";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { CiExposureView } from "@/server/domain/ci-exposure";
-import type { ConfigDraft } from "@/server/domain/config-draft";
 import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
@@ -106,11 +104,6 @@ const RUNNING_RUN: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
-  setupDraft: null,
-  setupVersion: 0,
-  setupApproval: null,
-  setupNotice: null,
-  setupVerification: null,
 };
 
 // 実行のタブに並べる形の、進行中の実行。PR はまだない。
@@ -189,6 +182,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     moveWorkItem: () => ({ ok: true }),
     addProduct: () => ({ ok: true, value: { id: ID } }),
     listProducts: () => [],
+    listRepositorySetups: () => [],
     getProduct: () => undefined,
     renameProduct: () => ({ ok: true }),
     deleteProduct: () => ({ ok: true }),
@@ -246,7 +240,6 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       },
     }),
     approvePush: async () => ({ ok: true }),
-    approveDraft: () => ({ ok: true }),
     recordCloseReason: () => ({ ok: true }),
     getMetrics: () => METRICS,
     ...overrides,
@@ -1525,6 +1518,49 @@ describe("GET /api/products", () => {
             repositories: ["acme/api", "acme/web"],
           },
           { id: ANCHOR, name: "ブログ", repositories: [] },
+        ],
+      },
+    });
+  });
+});
+
+describe("GET /api/repository-setups", () => {
+  test("returns what the add dialog needs per repository", async () => {
+    const useCases = fakeUseCases({
+      listRepositorySetups: () => [
+        {
+          productId: ID,
+          repository: "acme/docs",
+          config: "missing",
+          setupInProgress: false,
+        },
+        {
+          productId: ID,
+          repository: "acme/web",
+          config: "unknown",
+          setupInProgress: true,
+        },
+      ],
+    });
+
+    const result = await send(useCases, "/api/repository-setups");
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        items: [
+          {
+            productId: ID,
+            repository: "acme/docs",
+            config: "missing",
+            setupInProgress: false,
+          },
+          {
+            productId: ID,
+            repository: "acme/web",
+            config: "unknown",
+            setupInProgress: true,
+          },
         ],
       },
     });
@@ -3359,105 +3395,9 @@ describe("GET /api/work-items/:id/runs", () => {
             extensions: EXTENSION_RECORD,
             closeReason: null,
             prClosed: false,
-            setup: null,
           },
         ],
       },
-    });
-  });
-
-  describe("the setup of a run", () => {
-    const DRAFT: ConfigDraft = {
-      setup: [{ run: "bun install", source: null, reason: "lockfile" }],
-      checks: [
-        {
-          name: "test",
-          run: "bun test",
-          source: { path: "package.json", key: "scripts.test" },
-          reason: "unit tests",
-        },
-      ],
-      prTemplate: null,
-      protectedPaths: [],
-      excluded: [],
-      removedChecks: [],
-      reviewPoints: ["Is bun the package manager?"],
-      claudeMd: "# web\n",
-    };
-    const APPROVED = {
-      setup: ["bun install --frozen-lockfile"],
-      checks: [{ name: "test", run: "bun test" }],
-      prTemplate: null,
-      protectedPaths: [],
-    };
-
-    async function setupOf(run: Partial<ListedRun>): Promise<unknown> {
-      const useCases = fakeUseCases({
-        listRuns: () => [{ ...LISTED_RUN, ...run }],
-      });
-      const result = await send(useCases, `/api/work-items/${ID}/runs`);
-      return z
-        .object({ items: z.array(z.object({ setup: z.unknown() })) })
-        .parse(result.body).items[0]?.setup;
-    }
-
-    test("is null for a run without a draft", async () => {
-      expect(await setupOf({})).toBeNull();
-    });
-
-    test("shows the draft as it was written before an approval", async () => {
-      const setup = await setupOf({ setupDraft: DRAFT, setupVersion: 1 });
-
-      expect(setup).toEqual({
-        version: 1,
-        approved: false,
-        draft: {
-          ...DRAFT,
-          setup: [{ ...DRAFT.setup[0], edited: false }],
-          checks: [{ ...DRAFT.checks[0], edited: false }],
-          claudeMd: { text: "# web\n", included: true },
-        },
-        notice: null,
-      });
-    });
-
-    test("overlays an approval and marks the commands that a person edited", async () => {
-      const setup = await setupOf({
-        setupDraft: DRAFT,
-        setupVersion: 1,
-        setupApproval: { version: 1, config: APPROVED, claudeMd: false },
-      });
-
-      expect(setup).toMatchObject({
-        approved: true,
-        draft: {
-          setup: [{ run: "bun install --frozen-lockfile", edited: true }],
-          checks: [{ name: "test", run: "bun test", edited: false }],
-          claudeMd: { text: "# web\n", included: false },
-        },
-      });
-    });
-
-    test("keeps showing an approval of an earlier version, but does not call it approved", async () => {
-      const setup = await setupOf({
-        setupDraft: DRAFT,
-        setupVersion: 2,
-        setupApproval: { version: 1, config: APPROVED, claudeMd: true },
-        setupNotice: {
-          kind: "check_failed",
-          phase: "checks",
-          name: "test",
-          run: "bun test",
-          outputTail: "1 fail",
-        },
-      });
-
-      expect(setup).toMatchObject({
-        version: 2,
-        approved: false,
-        draft: { setup: [{ run: "bun install --frozen-lockfile" }] },
-        notice: { kind: "check_failed", outputTail: "1 fail" },
-      });
     });
   });
 
@@ -4118,166 +4058,6 @@ describe("POST /api/work-items/:id/runs/:runId/push-approval", () => {
     ["an empty head", JSON.stringify({ head: "" })],
     ["a head that is not a commit", JSON.stringify({ head: "main" })],
   ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
-    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
-  });
-});
-
-describe("POST /api/work-items/:id/runs/:runId/draft-approval", () => {
-  const PATH = `/api/work-items/${ID}/runs/${RUN_ID}/draft-approval`;
-  const APPROVAL = {
-    version: 2,
-    setup: ["bun install"],
-    checks: [{ name: "test", run: "bun test" }],
-    claudeMd: false,
-  };
-  const bodyOf = (changes: Record<string, unknown> = {}) =>
-    JSON.stringify({ ...APPROVAL, ...changes });
-
-  test("returns 200 on success", async () => {
-    expect(await send(fakeUseCases(), PATH, post(bodyOf()))).toEqual({
-      status: 200,
-      body: {},
-    });
-  });
-
-  test("passes the ids and the approval to the use case", async () => {
-    const calls: Parameters<ApiUseCases["approveDraft"]>[] = [];
-    const useCases = fakeUseCases({
-      approveDraft: (...call) => {
-        calls.push(call);
-        return { ok: true };
-      },
-    });
-
-    await send(useCases, PATH, post(bodyOf({ claudeMd: true })));
-
-    expect(calls).toEqual([[ID, RUN_ID, { ...APPROVAL, claudeMd: true }]]);
-  });
-
-  test("accepts shell symbols in a command", async () => {
-    const body = bodyOf({
-      checks: [{ name: "test", run: "bun test && bun lint" }],
-    });
-
-    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(200);
-  });
-
-  test.each([
-    ["not_found", 404],
-    ["stale", 409],
-  ] as const)(
-    "returns the status of a refusal (%s)",
-    async (reason, status) => {
-      const useCases = fakeUseCases({
-        approveDraft: () => ({ ok: false, reason }),
-      });
-
-      expect(await statusOf(useCases, PATH, post(bodyOf()))).toBe(status);
-    },
-  );
-
-  test("returns the reason of a stale refusal", async () => {
-    const useCases = fakeUseCases({
-      approveDraft: () => ({ ok: false, reason: "stale" }),
-    });
-
-    expect((await send(useCases, PATH, post(bodyOf()))).body).toEqual({
-      error: "Conflict",
-      reason: "stale",
-    });
-  });
-
-  test("returns a field error when the draft has no CLAUDE.md to add", async () => {
-    const useCases = fakeUseCases({
-      approveDraft: () => ({ ok: false, reason: "no_claude_md" }),
-    });
-
-    expect(
-      await send(useCases, PATH, post(bodyOf({ claudeMd: true }))),
-    ).toEqual({
-      status: 400,
-      body: { errors: [{ field: "claudeMd", code: "not_in_draft" }] },
-    });
-  });
-
-  test.each([
-    ["no checks", { checks: [] }, { field: "checks", code: "too_few", min: 1 }],
-    [
-      "too many setup commands",
-      { setup: Array.from({ length: 11 }, () => "x") },
-      { field: "setup", code: "too_many", max: 10 },
-    ],
-    [
-      "a long command",
-      { checks: [{ name: "test", run: "x".repeat(201) }] },
-      { field: "checks.0.run", code: "too_long", max: 200 },
-    ],
-    [
-      "a newline in a setup command",
-      { setup: ["a\nb"] },
-      { field: "setup.0", code: "invalid_command" },
-    ],
-    [
-      "a newline in a check command",
-      { checks: [{ name: "test", run: "a\nb" }] },
-      { field: "checks.0.run", code: "invalid_command" },
-    ],
-    [
-      "a blank command",
-      { setup: ["  "] },
-      { field: "setup.0", code: "required" },
-    ],
-    [
-      "a bad check name",
-      { checks: [{ name: "a b", run: "bun test" }] },
-      { field: "checks.0.name", code: "invalid_name" },
-    ],
-    [
-      "a long check name",
-      { checks: [{ name: "t".repeat(41), run: "bun test" }] },
-      { field: "checks.0.name", code: "too_long", max: 40 },
-    ],
-    [
-      "an extra field",
-      { prTemplate: null },
-      { field: "", code: "invalid_type" },
-    ],
-    [
-      "a CLAUDE.md choice that is not a boolean",
-      { claudeMd: "yes" },
-      { field: "claudeMd", code: "invalid_type" },
-    ],
-    [
-      "a version that is not an integer",
-      { version: 1.5 },
-      { field: "version", code: "invalid_type" },
-    ],
-  ])("returns a field error for %s", async (_case, changes, error) => {
-    expect(await send(fakeUseCases(), PATH, post(bodyOf(changes)))).toEqual({
-      status: 400,
-      body: { errors: [error] },
-    });
-  });
-
-  test("returns a field error on the duplicate check name", async () => {
-    const body = bodyOf({
-      checks: [
-        { name: "test", run: "bun test" },
-        { name: "test", run: "bun test:all" },
-      ],
-    });
-
-    expect(await send(fakeUseCases(), PATH, post(body))).toEqual({
-      status: 400,
-      body: {
-        errors: [{ field: "checks.1.name", code: "duplicate_name" }],
-      },
-    });
-  });
-
-  test("returns 400 without a version", async () => {
-    const body = JSON.stringify({ ...APPROVAL, version: undefined });
-
     expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
   });
 });

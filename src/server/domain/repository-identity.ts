@@ -119,3 +119,24 @@ export function isSameRepository(
   }
   return a.fullName.toLowerCase() === b.fullName.toLowerCase();
 }
+
+/**
+ * 登録した行の中から、名前に合う行を探し、リポジトリを見分ける値にする。
+ *
+ * 名前は大文字と小文字を区別せずに比べる。行が見つからなければ、ID を持たない値を返す。
+ * 初期設定の項目が、同じリポジトリを使う別の項目を見つけるときに、着手の確かめと追加のダイアログの読み取りが同じ見分け方を使うためのもの。
+ *
+ * @param rows プロダクトに登録したリポジトリの行。プロダクトが未定か、消えていれば undefined。
+ * @param repository 項目が実際に使うリポジトリの正式な表記。
+ * @returns 見分ける値。
+ */
+export function ownerOfRepository(
+  rows: readonly Pick<StoredRepository, "fullName" | "githubId">[] | undefined,
+  repository: string,
+): RepositoryOwner {
+  const name = repository.toLowerCase();
+  const row = rows?.find(
+    (registered) => registered.fullName.toLowerCase() === name,
+  );
+  return { githubId: row?.githubId ?? null, fullName: repository };
+}

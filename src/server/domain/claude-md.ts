@@ -30,6 +30,14 @@ export const CLAUDE_MD_LIMITS = {
   aboutLength: 120,
 } as const;
 
+// 案を組み立てたときの最大の行数。題、頭の段落、3つの節(見出しと空の行を含む)、その中の行を足したもの。
+export const CLAUDE_MD_FILE_MAX_LINES =
+  4 +
+  3 * 3 +
+  CLAUDE_MD_LIMITS.commands +
+  CLAUDE_MD_LIMITS.conventions +
+  CLAUDE_MD_LIMITS.pointers;
+
 /**
  * エージェントが返した `CLAUDE.md` の案の部品。形だけを確かめていて、文の中身と長さは確かめていない。
  *
@@ -97,6 +105,30 @@ const TYPOGRAPHIC_ASCII: readonly (readonly [RegExp, string])[] = [
   [/\u00A0/g, " "],
 ];
 
+// 地の文が破る決まり。長さと、行の頭の印は、文ごとの決まりで、ここには入れない。
+type ProseViolation =
+  "character" | "backslash_or_link" | "backticks" | "markup";
+
+// 地の文の、文字とリンクとコードの範囲の決まりを確かめる。守っていれば null。
+// `CLAUDE.md` の案の文(`cleanSentence`)と、エージェントが書いた `CLAUDE.md` の各行(`claudeMdFileViolations`)が、同じ決まりを使う。
+function proseViolation(sentence: string): ProseViolation | null {
+  if (!ALLOWED_TEXT.test(sentence)) return "character";
+  if (sentence.includes("\\") || LINK_LIKE.test(sentence)) {
+    return "backslash_or_link";
+  }
+  const parts = sentence.split("`");
+  // バッククォートが奇数個なら対にならず、2つ続けば空のコードの範囲ができる。
+  if (
+    parts.length % 2 === 0 ||
+    parts.slice(1, -1).some((part) => part === "")
+  ) {
+    return "backticks";
+  }
+  // バッククォートで区切ると、偶数番目がコードの範囲の外になる。
+  const outside = parts.filter((_, index) => index % 2 === 0);
+  return outside.some((part) => /[@<]/.test(part)) ? "markup" : null;
+}
+
 // 地の文を確かめる。通れば、改行を空白に直し、組版の記号を ASCII に直して前後の空白を落とした文を、通らなければ null を返す。
 // 長さは、直した後の文で数える。
 function cleanSentence(text: string, maxLength: number): string | null {
@@ -105,20 +137,53 @@ function cleanSentence(text: string, maxLength: number): string | null {
     text.replaceAll(/[\r\n]+/g, " "),
   ).trim();
   if (sentence === "" || sentence.length > maxLength) return null;
-  if (!ALLOWED_TEXT.test(sentence)) return null;
-  if (sentence.includes("\\") || LINK_LIKE.test(sentence)) return null;
-  if (LINE_START_MARKER.test(sentence)) return null;
-  const parts = sentence.split("`");
-  // バッククォートが奇数個なら対にならず、2つ続けば空のコードの範囲ができる。
-  if (
-    parts.length % 2 === 0 ||
-    parts.slice(1, -1).some((part) => part === "")
-  ) {
-    return null;
+  if (proseViolation(sentence) !== null) return null;
+  return LINE_START_MARKER.test(sentence) ? null : sentence;
+}
+
+/** エージェントが書いた `CLAUDE.md` が破った決まり。 */
+export type ClaudeMdViolation =
+  | { readonly rule: "too_many_lines"; readonly max: number }
+  | {
+      readonly rule: "line_too_long" | ProseViolation;
+      /** 1から数えた行の番号。 */
+      readonly lines: readonly number[];
+    };
+
+/**
+ * エージェントが書いた `CLAUDE.md` の中身が、案の `CLAUDE.md` と同じ決まりを守っているかを確かめる。
+ *
+ * 決まりは、`finishClaudeMd` が案の文に掛けるものと同じである。
+ * - 行の数は、案を組み立てたときの最大の行数まで
+ * - 1行の長さは、`overview` の上限まで
+ * - 使える文字、`\`、リンクになりうる並び、バッククォートの対、コードの範囲の外の `@` と `<`
+ * 見出しと箇条書きの印は、ファイルの構造なので、断らない。コードの囲い(```)は、バッククォートの決まりで断る。
+ * 空の行は、数えない。
+ *
+ * @param text 検証するコミットの `CLAUDE.md` の中身。
+ * @returns 破った決まりの一覧。守っていれば空。行の中身は含めず、番号だけを持つ。
+ */
+export function claudeMdFileViolations(
+  text: string,
+): readonly ClaudeMdViolation[] {
+  const lines = text.trimEnd().split("\n");
+  const violations: ClaudeMdViolation[] = [];
+  if (lines.length > CLAUDE_MD_FILE_MAX_LINES) {
+    violations.push({ rule: "too_many_lines", max: CLAUDE_MD_FILE_MAX_LINES });
   }
-  // バッククォートで区切ると、偶数番目がコードの範囲の外になる。
-  const outside = parts.filter((_, index) => index % 2 === 0);
-  return outside.some((part) => /[@<]/.test(part)) ? null : sentence;
+  const numbered = lines.flatMap((line, index) =>
+    line.trim() === "" ? [] : [{ line, number: index + 1 }],
+  );
+  const found = new Map<"line_too_long" | ProseViolation, number[]>();
+  for (const { line, number } of numbered) {
+    const rule =
+      line.length > CLAUDE_MD_LIMITS.overviewLength
+        ? "line_too_long"
+        : proseViolation(line);
+    if (rule !== null) found.set(rule, [...(found.get(rule) ?? []), number]);
+  }
+  for (const [rule, at] of found) violations.push({ rule, lines: at });
+  return violations;
 }
 
 // コマンドの形。設定のコマンドと同じ形で、シェルの記号と URL(`://`)を含まない。

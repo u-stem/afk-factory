@@ -420,6 +420,7 @@ async function latestRunIdOf(
  * 6. 失敗した項目をやり直し、自動進行を始める
  *    - やり直した項目は、もう一度失敗する
  *    - 設定の案が承認待ちの項目に、「設定の案を確かめてください」の印が付く
+ *    - store-site の初期設定の項目が、設定のファイルを足して、確認待ちになる
  *    - 設定の形が正しくない項目に、着手できない印が付く
  *    - store-mobile の項目に、push できない印が付く
  *    - blog-api の項目に、CI の印が付く
@@ -517,6 +518,9 @@ export async function seedAndRun(input: {
   const missingConfig = await add(STORE_WORK_ITEMS.missingConfig);
   const invalidConfig = await add(STORE_WORK_ITEMS.invalidConfig);
   const noPush = await add(STORE_WORK_ITEMS.noPush);
+  // 初期設定の項目も、止める項目より上に足す。偽の claude が設定のファイルを足し、検証を通って、確認待ちになる。
+  // 確認待ちの実行は枠を使わないので、後の段の着手を止めない。
+  const setup = await add(STORE_WORK_ITEMS.setup);
   // CI の判断が要る項目も、止める項目より上に足す。進行中の項目が枠を取る前に、CI の印が付くため。
   // 「ブログ」のほかの項目は、store-admin の項目より下に並ぶので、着手の確かめまで届かない。
   const ciExposure = await add(CI_EXPOSURE_WORK_ITEM);
@@ -594,6 +598,7 @@ export async function seedAndRun(input: {
       status: "todo",
       startBlocker: "no_push",
     },
+    { label: "setup item in review", id: setup, status: "in_review" },
     {
       label: "item whose CI needs a decision",
       id: ciExposure,
@@ -631,6 +636,7 @@ export async function seedAndRun(input: {
       blockedItem: missingConfig,
       invalidConfigItem: invalidConfig,
       noPushItem: noPush,
+      setupItem: setup,
       ciExposureItem: ciExposure,
       ciFilesItem: ciFiles,
       pausedItem: paused,

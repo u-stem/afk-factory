@@ -9,7 +9,6 @@ import type { AcceptCiExposure } from "@/server/application/accept-ci-exposure";
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
-import type { ApproveDraft } from "@/server/application/approve-draft";
 import type { ApprovePreparation } from "@/server/application/approve-preparation";
 import type { ApprovePush } from "@/server/application/approve-push";
 import type { CancelWorkItem } from "@/server/application/cancel-work-item";
@@ -30,6 +29,7 @@ import type { ListCiFiles } from "@/server/application/list-ci-files";
 import type { ListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import type { ListProducts } from "@/server/application/list-products";
 import type { ListRepositoryCandidates } from "@/server/application/list-repository-candidates";
+import type { ListRepositorySetups } from "@/server/application/list-repository-setups";
 import type { ListedRun, ListRuns } from "@/server/application/list-runs";
 import type {
   ListedWorkItem,
@@ -79,9 +79,7 @@ import {
 import type { ProductFieldError } from "@/server/domain/product";
 import type { RepositoryFieldError } from "@/server/domain/repository";
 import { isFullName } from "@/server/domain/repository-name";
-import { shownDraft } from "@/server/domain/repository-preparation";
 import { CLOSE_REASONS } from "@/server/domain/run";
-import { approvalOf } from "@/server/domain/setup-run";
 import type { FieldError } from "@/server/domain/validation";
 import { type ConflictReason } from "@/server/presentation/conflict-reasons";
 import {
@@ -103,6 +101,7 @@ export type ApiUseCases = {
   readonly moveWorkItem: MoveWorkItem;
   readonly addProduct: AddProduct;
   readonly listProducts: ListProducts;
+  readonly listRepositorySetups: ListRepositorySetups;
   readonly getProduct: GetProduct;
   readonly renameProduct: RenameProduct;
   readonly deleteProduct: DeleteProduct;
@@ -133,7 +132,6 @@ export type ApiUseCases = {
   readonly listCiFiles: ListCiFiles;
   readonly readCiFile: ReadCiFile;
   readonly approvePush: ApprovePush;
-  readonly approveDraft: ApproveDraft;
   readonly recordCloseReason: RecordCloseReason;
 };
 
@@ -344,37 +342,34 @@ const approvedPath = z
   .string()
   .max(CONFIG_LIMITS.pathLength)
   .regex(NO_CONTROL_PATTERN);
-// 承認する、準備のコマンドと検証。リポジトリの準備の承認と、初期設定の実行の承認が、同じ決まりを使う。
-const approvedSetup = z.array(approvedCommand).max(CONFIG_LIMITS.setupCommands);
-const approvedChecks = z
-  .array(
-    z.strictObject({
-      name: z
-        .string()
-        .max(CONFIG_LIMITS.checkNameLength)
-        .regex(CHECK_NAME_PATTERN),
-      run: approvedCommand,
-    }),
-  )
-  .min(1)
-  .max(CONFIG_LIMITS.checks)
-  // 重なった名前は、2つ目以降の名前の欄の誤りにする。
-  .superRefine((checks, context) => {
-    const seen = new Set<string>();
-    checks.forEach((check, index) => {
-      if (seen.has(check.name)) {
-        context.addIssue({
-          code: "custom",
-          path: [index, "name"],
-          message: "duplicate_name",
-        });
-      }
-      seen.add(check.name);
-    });
-  });
 const approvedConfig = z.strictObject({
-  setup: approvedSetup,
-  checks: approvedChecks,
+  setup: z.array(approvedCommand).max(CONFIG_LIMITS.setupCommands),
+  checks: z
+    .array(
+      z.strictObject({
+        name: z
+          .string()
+          .max(CONFIG_LIMITS.checkNameLength)
+          .regex(CHECK_NAME_PATTERN),
+        run: approvedCommand,
+      }),
+    )
+    .min(1)
+    .max(CONFIG_LIMITS.checks)
+    // 重なった名前は、2つ目以降の名前の欄の誤りにする。
+    .superRefine((checks, context) => {
+      const seen = new Set<string>();
+      checks.forEach((check, index) => {
+        if (seen.has(check.name)) {
+          context.addIssue({
+            code: "custom",
+            path: [index, "name"],
+            message: "duplicate_name",
+          });
+        }
+        seen.add(check.name);
+      });
+    }),
   prTemplate: approvedPath.nullable(),
   protectedPaths: z.array(approvedPath).max(CONFIG_LIMITS.protectedPaths),
 });
@@ -387,23 +382,17 @@ const preparationApprovalBody = z.strictObject({
 });
 
 // 形の決まり(`regex`)に合わない欄の誤りの種類。欄の場所で、コマンド、パス、検証の名前を見分ける。
-// `root` は、`setup` と `checks` が、本文の中のどの階層にあるか。準備の承認は `config` の下(1)、初期設定の承認は本文の直下(0)である。
 function formatCode(
   path: readonly PropertyKey[],
-  root: number,
 ): "invalid_command" | "invalid_path" | "invalid_name" {
-  const list = path[root];
-  const part = path[root + 2];
+  const [, list, , part] = path;
   if (list === "checks")
     return part === "name" ? "invalid_name" : "invalid_command";
   return list === "setup" ? "invalid_command" : "invalid_path";
 }
 
 // `issue.input` は、`reportInput` を付けて読んだときだけ入る。
-function toApprovalError(
-  issue: z.core.$ZodIssue,
-  root: number,
-): ApprovalFieldError {
+function toApprovalError(issue: z.core.$ZodIssue): ApprovalFieldError {
   const field = issue.path.join(".");
   switch (issue.code) {
     case "custom":
@@ -420,41 +409,23 @@ function toApprovalError(
       // 空と、空白だけの値は、決まりの文字でなく、入れていないことを伝える。
       return typeof issue.input === "string" && issue.input.trim() === ""
         ? { field, code: "required" }
-        : { field, code: formatCode(issue.path, root) };
+        : { field, code: formatCode(issue.path) };
     }
     default:
       return { field, code: "invalid_type" };
   }
 }
 
-// 初期設定の実行の承認の本文。画面が見せた案の版と、承認するコマンドと、案の `CLAUDE.md` を足すかを送る。
-// `prTemplate` と `protectedPaths` は、案のまま使うので送らない。余計な項目を持つ本文は断る。
-const draftApprovalBody = z.strictObject({
-  version: z.number().int().min(0),
-  setup: approvedSetup,
-  checks: approvedChecks,
-  // 案の `CLAUDE.md` を足すか。案が持たないのに真を送れば、ユースケースが断る。
-  claudeMd: z.boolean(),
-});
-
 // 承認の本文の形を見る。形が違えば、欄ごとの誤りを並べて 400 を返す。
-// `root` は、`setup` と `checks` が本文のどの階層にあるか(`formatCode`)。
-function approvalValidator<T extends z.ZodType>(schema: T, root: number) {
-  return validator("json", (value, c) => {
-    const parsed = schema.safeParse(value, { reportInput: true });
-    if (!parsed.success) {
-      return c.json(
-        {
-          errors: parsed.error.issues.map((issue) =>
-            toApprovalError(issue, root),
-          ),
-        },
-        400,
-      );
-    }
-    return parsed.data;
+const approvalBody = validator("json", (value, c) => {
+  const parsed = preparationApprovalBody.safeParse(value, {
+    reportInput: true,
   });
-}
+  if (!parsed.success) {
+    return c.json({ errors: parsed.error.issues.map(toApprovalError) }, 400);
+  }
+  return parsed.data;
+});
 
 // 形だけを見る。範囲などの決まりは domain が見る。送った項目だけを変え、省いた項目は変えない。
 // 数の項目は、型も domain に任せる(数でなければ invalid_value)。ここで数でないものを断ると、
@@ -691,26 +662,6 @@ export function toRunResponse(run: ListedRun) {
     closeReason: run.closeReason,
     // 画面が、閉じた理由を選ぶ並びを置く回を決める。
     prClosed: run.prClosed,
-    setup: toSetupResponse(run),
-  };
-}
-
-// 初期設定の実行の、設定の案。案作りを終えるまでと、初期設定でない実行は null。
-// 案に、承認した中身を重ねて、人に見せる形にする(`shownDraft`)。承認した中身は、前の版のものも重ねる。検証が通らずに戻ったときに、ダイアログが前の中身から開くため。
-// `approved` は、今の版に承認があるか(`approvalOf`)。承認した後、再開するまでの間は真になる。
-// MCP の入口には、エージェントが書いた文(案、理由、判断が要る点、`CLAUDE.md`、知らせの出力)を返さない。ここは画面の API だけである。
-function toSetupResponse(run: ListedRun) {
-  const { setupDraft, setupApproval } = run;
-  if (setupDraft === null) return null;
-  return {
-    version: run.setupVersion,
-    approved: approvalOf(run) !== null,
-    draft: shownDraft(
-      setupDraft,
-      setupApproval?.config ?? null,
-      setupApproval?.claudeMd ?? false,
-    ),
-    notice: run.setupNotice,
   };
 }
 
@@ -904,6 +855,11 @@ export function createApi(useCases: ApiUseCases) {
         200,
       ),
     )
+    .get("/repository-setups", (c) => {
+      // 追加のダイアログが、リポジトリに合う種別だけを選べるようにする読み取り。
+      // 判断はサーバーの着手の決まりが持つので、ここは案内の材料だけを返す。
+      return c.json({ items: useCases.listRepositorySetups() }, 200);
+    })
     .post("/products", jsonBody(productNameBody), (c) => {
       const result = useCases.addProduct(c.req.valid("json"));
       if (result.ok) return c.json({ id: result.value.id }, 201);
@@ -1092,7 +1048,7 @@ export function createApi(useCases: ApiUseCases) {
     .post(
       "/products/:id/repositories/:repositoryId/preparation/approve",
       pathParams(repositoryPath),
-      approvalValidator(preparationApprovalBody, 1),
+      approvalBody,
       (c) => {
         const { id, repositoryId } = c.req.valid("param");
         const { config, claudeMd, ...shown } = c.req.valid("json");
@@ -1286,24 +1242,6 @@ export function createApi(useCases: ApiUseCases) {
         );
         if (result.ok) return c.json({}, 200);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(conflict(result.reason), 409);
-      },
-    )
-    .post(
-      "/work-items/:id/runs/:runId/draft-approval",
-      pathParams(runPath),
-      approvalValidator(draftApprovalBody, 0),
-      (c) => {
-        const { id, runId } = c.req.valid("param");
-        const result = useCases.approveDraft(id, runId, c.req.valid("json"));
-        if (result.ok) return c.json({}, 200);
-        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        if (result.reason === "no_claude_md") {
-          const errors: ApprovalFieldError[] = [
-            { field: "claudeMd", code: "not_in_draft" },
-          ];
-          return c.json({ errors }, 400);
-        }
         return c.json(conflict(result.reason), 409);
       },
     )

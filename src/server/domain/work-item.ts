@@ -46,7 +46,7 @@ export const SETUP_KIND = "setup" as const satisfies WorkItemKind;
 /**
  * 初期設定の種別かを答える。
  *
- * 初期設定の項目だけが、別の流れ(案作り、承認の一時停止、検証、PR)で進む。
+ * 初期設定の項目は、設定のファイルがまだないので、準備で設定のファイルを読まず、検証で、エージェントが書いた設定を読む。
  * 種別は初期設定の内と外を行き来できないので、流れは種別で分けてよい(`crossesSetupBoundary`)。
  *
  * @param kind 作業項目の種別。
