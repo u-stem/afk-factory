@@ -18,6 +18,8 @@ export const ROOT_FILES: readonly string[] = [
   ".dependency-cruiser.cjs",
   ".gitignore",
   ".oxlintrc.json",
+  ".textlintrc.desumasu.json",
+  ".textlintrc.json",
   "CLAUDE.md",
   "README.md",
   "bun-env.d.ts",
@@ -29,6 +31,8 @@ export const ROOT_FILES: readonly string[] = [
   "lefthook.yml",
   "mise.toml",
   "package.json",
+  "prh-notation.yml",
+  "prh.yml",
   "tsconfig.json",
 ];
 

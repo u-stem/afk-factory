@@ -126,6 +126,30 @@ test.each([
   - 子の箇条書きにするか、兄弟の箇条書きにするかの選び方
   - バッククォートの数が合わない行で、`<!--` をコメントの始まりと取り違えること
 
+## 文書の書き方
+
+`tools/doc-check/textlint.medium.test.ts` が、文書の書き方が決まりに合っているかを確かめる。
+
+- 決まりの根拠は、`docs/development/writing.md` にある
+- 読む文書は、README.md、CLAUDE.md、`docs/` の下の Markdown である
+  - 作業用の `docs/superpowers/` は読まない
+- textlint の API を、`bun test` の中で呼ぶ
+  - 設定は、`.textlintrc.json`（だ・である調）と `.textlintrc.desumasu.json`（です・ます調）にある
+  - README.md と `docs/guide/` は、です・ます調の設定で読む
+  - 2つの設定の違いが、文体の指定だけであることも確かめる
+- 失敗は、`パス:行:列` と、規則の名前と、メッセージで示す
+- 用語の辞書は、`prh.yml` にある
+  - `tools/doc-check/prh.medium.test.ts` が、辞書の対応を確かめる
+    - 辞書の「あるべき語」が、用語集の見出しである
+    - 辞書の「使わない言い方」が、用語集の見出しではない
+- 句読点の辞書は、`prh-notation.yml` にある
+- 確かめないもの
+  - 辞書にない言い方
+  - 辞書が、用語集のすべての語を覆うこと
+  - 鉤括弧で引用した文字列の中
+  - 数字の前後のスペース
+  - `docs/development/writing.md` の「機械で確かめないこと」
+
 ## 基準
 
 `src/` のコードは、次の4つの指標をすべて 100% にする。
