@@ -175,10 +175,19 @@ describe("finishClaudeMd", () => {
       expect(keepsConvention("パスは a\\b と書く。")).toBe(false);
     });
 
-    test("drops a sentence with a URL", () => {
-      expect(keepsConvention("詳しくは https://example.com を見る。")).toBe(
-        false,
-      );
+    test.each([
+      ["a scheme", "詳しくは https://example.com を見る。"],
+      ["a protocol-relative URL", "詳しくは //example.com を見る。"],
+      ["a www host", "詳しくは www.example.com を見る。"],
+      ["an upper case www host", "詳しくは WWW.example.com を見る。"],
+      ["a link destination", "詳しくは [ここ](x) を見る。"],
+      ["a link inside a code span", "詳しくは `//example.com` を見る。"],
+    ])("drops a sentence with %s", (_, sentence) => {
+      expect(keepsConvention(sentence)).toBe(false);
+    });
+
+    test("keeps a sentence with www and no dot", () => {
+      expect(keepsConvention("`www` の名前で呼ぶ。")).toBe(true);
     });
 
     test("drops a sentence with an odd number of backticks", () => {
@@ -213,12 +222,19 @@ describe("finishClaudeMd", () => {
       expect(keepsConvention("`a` と @b")).toBe(false);
     });
 
-    test.each(["# 見出し", "- 項目", "* 項目", "+ 項目", "> 引用", "| 表"])(
-      "drops a sentence that starts with %s",
-      (sentence) => {
-        expect(keepsConvention(sentence)).toBe(false);
-      },
-    );
+    test.each([
+      "# 見出し",
+      "- 項目",
+      "* 項目",
+      "+ 項目",
+      "> 引用",
+      "| 表",
+      "~~~",
+      "___",
+      "===",
+    ])("drops a sentence that starts with %s", (sentence) => {
+      expect(keepsConvention(sentence)).toBe(false);
+    });
 
     test.each(["1. 手順", "12) 手順"])(
       "drops a numbered line (%s)",
@@ -305,6 +321,15 @@ describe("finishClaudeMd", () => {
       expect(
         finish({
           commands: [{ purpose: "長い", run: `bun ${"a".repeat(200)}` }],
+          conventions: [],
+        }),
+      ).toBe(null);
+    });
+
+    test("drops a command with a URL", () => {
+      expect(
+        finish({
+          commands: [{ purpose: "取得", run: "curl http://example.com" }],
           conventions: [],
         }),
       ).toBe(null);

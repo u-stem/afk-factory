@@ -77,14 +77,17 @@ export function existingInstructionPath(
 const ALLOWED_TEXT =
   /^[\u0020-\u007E\u3001-\u3029\u3030-\u303D\u3041-\u3096\u309B-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uFF01-\uFF9F\uFFE0-\uFFE6]+$/u;
 // Markdown が、行の頭で特別に読む印。
-const LINE_START_MARKER = /^(?:[#\-*+>|]|\d+[.)])/;
+// 見出し、箇条書き、引用、表、番号つきの行に加え、コードの囲い(`~`)、区切り線(`_`)、見出しの下線(`=`)。
+const LINE_START_MARKER = /^(?:[#\-*+>|~_=]|\d+[.)])/;
+// リンクになりうる並び。`//`(`://` を含む)、`www.`、リンクの宛先を始める `](`。コードの範囲の中でも断る。
+const LINK_LIKE = /\/\/|www\.|\]\(/i;
 
 // 地の文を確かめる。通れば、改行を空白に直して前後の空白を落とした文を、通らなければ null を返す。
 function cleanSentence(text: string, maxLength: number): string | null {
   const sentence = text.replaceAll(/[\r\n]+/g, " ").trim();
   if (sentence === "" || sentence.length > maxLength) return null;
   if (!ALLOWED_TEXT.test(sentence)) return null;
-  if (sentence.includes("\\") || sentence.includes("://")) return null;
+  if (sentence.includes("\\") || LINK_LIKE.test(sentence)) return null;
   if (LINE_START_MARKER.test(sentence)) return null;
   const parts = sentence.split("`");
   // バッククォートが奇数個なら対にならず、2つ続けば空のコードの範囲ができる。
@@ -99,12 +102,13 @@ function cleanSentence(text: string, maxLength: number): string | null {
   return outside.some((part) => /[@<]/.test(part)) ? null : sentence;
 }
 
-// コマンドの形。設定のコマンドと同じ形で、シェルの記号を含まない。
+// コマンドの形。設定のコマンドと同じ形で、シェルの記号と URL(`://`)を含まない。
 function isPlainCommand(run: string): boolean {
   return (
     run.length <= COMMAND_LENGTH_LIMIT &&
     COMMAND_PATTERN.test(run) &&
-    !hasShellSymbols(run)
+    !hasShellSymbols(run) &&
+    !run.includes("://")
   );
 }
 
