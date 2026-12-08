@@ -99,6 +99,9 @@ describe("cli", () => {
 
 describe("summary", () => {
   test("numbers the items in turn", () => {
-    expect([summary().number, summary().number]).toEqual([1, 2]);
+    // 連番はプロセスで共有するので、始まりの値には頼らない。ほかのテストのファイルが先に進めていることがある。
+    const first = summary().number;
+
+    expect(summary().number).toBe(first + 1);
   });
 });
