@@ -7,7 +7,7 @@ import {
   rmSync,
   statSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 
 import { z } from "zod";
 
@@ -241,6 +241,10 @@ function noteSkillLinks(entries: readonly TreeEntry[], skipped: string[]) {
   }
 }
 
+// 指示のファイルを読んだ結果。読めたファイルか、読まずに捨てた理由。
+type InstructionRead =
+  { readonly file: InstructionFile } | { readonly note: string };
+
 // 木の項目から、`name` と大文字と小文字を区別せずに一致するものを1つ選ぶ。
 // 綴りだけが違う項目が複数あれば、綴りが一致するものを先に、なければパスの順で最初のものを選ぶ。
 function pickInstructionEntry(
@@ -251,39 +255,94 @@ function pickInstructionEntry(
   const same = entries.filter((entry) => entry.path.toLowerCase() === lower);
   return (
     same.find((entry) => entry.path === name) ??
-    same.toSorted((a, b) => (a.path < b.path ? -1 : 1))[0]
+    same.toSorted(
+      (a, b) => Number(a.path > b.path) - Number(a.path < b.path),
+    )[0]
   );
+}
+
+// シンボリックリンクの指す先を、リンクのあるフォルダからの相対で、リポジトリ直下からのパスにする。
+// 絶対パスと、リポジトリの外へ出る先は、読めないので undefined を返す。
+function resolveLinkTarget(
+  linkPath: string,
+  target: string,
+): string | undefined {
+  if (target.startsWith("/")) return undefined;
+  const resolved = posix.normalize(posix.join(posix.dirname(linkPath), target));
+  const escapes = resolved === ".." || resolved.startsWith("../");
+  return escapes || resolved === "." ? undefined : resolved;
+}
+
+// 指示のファイルを1つ読む。
+// シンボリックリンクは、指す先が、リポジトリの中の通常のファイルなら、1段だけたどり、その中身をリンクの名前で返す。
+// それ以外の指す先(連鎖、絶対パス、外へ出る先、ないもの、フォルダ)と、サブモジュールは、読まずに理由を返す。
+// シンボリックリンクの blob は、中身の代わりに指す先のパスが読めてしまうため、そのまま使わない。
+async function readInstructionEntry(
+  git: GitWorkspace,
+  fullName: string,
+  sha: string,
+  entry: TreeEntry,
+  kinds: ReadonlyMap<string, TreeEntry["kind"]>,
+): Promise<InstructionRead> {
+  if (entry.kind === "submodule") return { note: notFileNote(entry) };
+  let source = entry.path;
+  if (entry.kind === "symlink") {
+    const target = await git.readFile(fullName, sha, entry.path);
+    const resolved =
+      target === undefined ? undefined : resolveLinkTarget(entry.path, target);
+    if (resolved === undefined || kinds.get(resolved) !== "file") {
+      return {
+        note: `${entry.path}: ignored because it is a symbolic link that does not point at a file in the repository`,
+      };
+    }
+    source = resolved;
+  }
+  const content = await git.readFile(fullName, sha, source);
+  return content === undefined
+    ? { note: `${entry.path}: ignored because its content could not be read` }
+    : { file: { name: entry.path, content } };
 }
 
 // リポジトリの指示を、Claude Code が既定で読むとおりに読む。
 // ルートの `CLAUDE.md` と `.claude/CLAUDE.md` は、あれば両方を、この順で読む。
-// ルートの `AGENTS.md` は、その2つのどちらもないときだけ読む。
+// ルートの `AGENTS.md` は、その2つのどちらも読めるファイルとしてないときだけ読む。
 // 名前は、`existingInstructionPath` と同じに、大文字と小文字を区別せずに、追跡しているパスから探す。`@path` の取り込みは広げない。
 // 木は `listFiles` で1回だけ読む。ルートと `.claude/` の項目だけを列挙する呼び出しが、ポートにないため。
 async function readInstructionFiles(
   git: GitWorkspace,
   fullName: string,
   sha: string,
-): Promise<readonly InstructionFile[]> {
+): Promise<{
+  readonly files: readonly InstructionFile[];
+  readonly skipped: readonly string[];
+}> {
   const entries = await git.listFiles(fullName, sha, "");
-  const read = async (name: string): Promise<InstructionFile[]> => {
+  const kinds = new Map(entries.map((entry) => [entry.path, entry.kind]));
+  const read = async (name: string): Promise<InstructionRead[]> => {
     const entry = pickInstructionEntry(entries, name);
-    if (entry === undefined) return [];
-    const content = await git.readFile(fullName, sha, entry.path);
-    return content === undefined ? [] : [{ name: entry.path, content }];
+    return entry === undefined
+      ? []
+      : [await readInstructionEntry(git, fullName, sha, entry, kinds)];
   };
-  const claude = (
+  const results = (
     await Promise.all([read(CLAUDE_MD_PATH), read(DOT_CLAUDE_MD_PATH)])
   ).flat();
-  return claude.length > 0 ? claude : read(AGENTS_MD_PATH);
+  const claude = results.filter((result) => "file" in result);
+  // CLAUDE.md が読めなかったときは、`AGENTS.md` を読む。捨てた理由は残す。
+  const all =
+    claude.length > 0 ? results : [...results, ...(await read(AGENTS_MD_PATH))];
+  return {
+    files: all.flatMap((result) => ("file" in result ? [result.file] : [])),
+    skipped: all.flatMap((result) => ("note" in result ? [result.note] : [])),
+  };
 }
 
 /**
  * 段3(リポジトリの拡張)を、着手のコミットの時点から読む。
  *
  * 読むのは、指示のファイル、`.claude/skills/<name>/`、`.claude/agents/<name>.md`、`.mcp.json` の `mcpServers`、`.claude/settings.json` の `permissions.allow` と `permissions.deny` だけ。
- * 指示のファイルは、ルートの `CLAUDE.md` と `.claude/CLAUDE.md`(あれば両方)で、どちらもないときだけルートの `AGENTS.md`(`readInstructionFiles`)。
- * 名前は大文字と小文字を区別せずに探す。
+ * 指示のファイルは、ルートの `CLAUDE.md` と `.claude/CLAUDE.md`(あれば両方)で、どちらも読めないときだけルートの `AGENTS.md`(`readInstructionFiles`)。
+ * 名前は大文字と小文字を区別せずに探し、指す先がリポジトリの中の通常のファイルであるシンボリックリンクは、1段だけたどる。たどれないものは読まず、警告を残す。
  * 入れ子の指示のファイル、指示の `@path` の取り込み、`settings.json` のほかのキーは読まない。
  * 読めない JSON は、その部品がないものとして扱い、警告を残す。
  * skill は `SKILL.md` があるフォルダだけを数える。ないものを数えると、`system/init` に現れず食い違いになるため。
@@ -305,7 +364,7 @@ export async function readRepositoryStage(
   factoryPorts: readonly number[],
 ): Promise<StageExtensions> {
   const skipped: string[] = [];
-  const [instructions, skillFiles, agentFiles, mcp, settings] =
+  const [instructionRead, skillFiles, agentFiles, mcp, settings] =
     await Promise.all([
       readInstructionFiles(git, fullName, sha),
       git.listFiles(fullName, sha, SKILLS_DIR),
@@ -320,6 +379,7 @@ export async function readRepositoryStage(
         skipped,
       ),
     ]);
+  skipped.push(...instructionRead.skipped);
   noteSkillLinks(skillFiles, skipped);
   const skills: NamedItem[] = namesMatching(
     skillFiles,
@@ -334,7 +394,7 @@ export async function readRepositoryStage(
   return {
     stage: "repository",
     sha,
-    instructions,
+    instructions: instructionRead.files,
     skills,
     agents,
     mcpServers: safeServers(mcp?.mcpServers ?? {}, skipped, factoryPorts),

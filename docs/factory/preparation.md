@@ -193,6 +193,9 @@
   - 大文字と小文字は区別しない
   - この3つは、ファクトリーが実装の実行に指示として渡すファイルと同じである（[agent.md](./agent.md) の「リポジトリの拡張として読むもの」）
   - 判定の SSOT は `src/server/domain/claude-md.ts` の `existingInstructionPath` である
+  - 例外は、読めないシンボリックリンクである
+    - 案は足さないが、指示は渡らない
+    - 理由は、実行の記録に残る（[agent.md](./agent.md) の「リポジトリの拡張として読むもの」）
 - 理由は、次のとおりである
   - 人が書いたものを上書きしない
   - Claude Code は、`CLAUDE.md` も `.claude/CLAUDE.md` もないときだけ `AGENTS.md` を読む
