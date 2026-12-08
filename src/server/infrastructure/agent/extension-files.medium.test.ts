@@ -33,7 +33,7 @@ const TIMEOUT_MS = 10_000;
 
 const FULL_NAME = "acme/blog";
 
-// 同梱の初期設定の skill のフォルダ。ソースの `factory-stage/skills/` の下にある。
+// 本体の初期設定の skill のフォルダ。ソースの `factory-stage/skills/` の下にある。
 const BUNDLED_SKILL_DIR = join(
   import.meta.dir,
   "factory-stage",
@@ -1210,7 +1210,7 @@ describe("readRepositoryStage", () => {
   });
 });
 
-// 段1と、`files` を置いた段3を重ねる。
+// 本体と、`files` を置いたリポジトリの拡張を重ねる。
 async function mergedWith(
   files: Readonly<Record<string, string>>,
   gitlinks: Readonly<Record<string, string>> = {},
@@ -1227,7 +1227,7 @@ async function mergedWith(
   return { merged: merged.value, sha };
 }
 
-// 段1と、`files` を置いた段3に、`extra` の部品を足して重ねる。
+// 本体と、`files` を置いたリポジトリの拡張に、`extra` の部品を足して重ねる。
 // 読み手が捨てる部品(シンボリックリンクやサブモジュール)を、書き手が自分でも捨てるかを確かめるため、読み手を通さずに足す。
 async function mergedWithExtra(
   files: Readonly<Record<string, string>>,

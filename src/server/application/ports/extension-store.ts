@@ -22,7 +22,7 @@ export type WrittenExtensions = {
   findChange(): Promise<string | undefined>;
 };
 
-/** 段3の skill とサブエージェントの中身を読む、リポジトリと着手の SHA。 */
+/** リポジトリの拡張の skill とサブエージェントの中身を読む、リポジトリと着手の SHA。 */
 export type ExtensionSources = {
   readonly git: GitWorkspace;
   /** GitHub の `owner/name`。 */
@@ -43,7 +43,7 @@ export interface ExtensionStore {
    *
    * @param runDir 実行の場所の絶対パス。
    * @param merged 重ねた拡張。
-   * @param sources 段3の skill とサブエージェントの中身を読む元。
+   * @param sources リポジトリの拡張の skill とサブエージェントの中身を読む元。
    * @returns 書いたフォルダと、起動時に現れるはずの値と、渡した拡張の記録。
    */
   write(

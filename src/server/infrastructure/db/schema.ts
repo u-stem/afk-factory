@@ -47,12 +47,12 @@ export const workItems = sqliteTable(
     // 表記で持てば、外して元に戻したときに、選んだリポジトリも戻る。
     repository: text("repository"),
     // 完了か中止になった時刻。UTC のミリ秒。NULL なら終わっていない。
-    // 終わった状態に移すときに書き、終わった状態から出すときに NULL に戻す。完了の一覧は、この新しい順に並べる。
+    // 終わった状態に移すときに書き、終わった状態から出すときに NULL に戻す。終了の一覧は、この新しい順に並べる。
     finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
   },
   (table) => [
     uniqueIndex("work_items_number_unique").on(table.number),
-    // 完了の一覧を、終わった新しい順に、件数を区切って読む。並べ替えのために、表を総なめにしないため。
+    // 終了の一覧を、終わった新しい順に、件数を区切って読む。並べ替えのために、表を総なめにしないため。
     index("work_items_finished_at_idx").on(table.finishedAt),
     // 外部キーの子の列に索引を置く。プロダクトを完全に消すときの外部キーの確かめと、
     // 属する作業項目の件数の読み出しが、表を総なめにしないため。

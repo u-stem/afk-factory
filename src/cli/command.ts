@@ -16,7 +16,7 @@ export type Choice = {
 /**
  * サーバーから引く候補の種類。
  *
- * `item` は未完了の項目の番号、`canceled-item` は中止した項目の番号、
+ * `item` は終わっていない項目の番号、`canceled-item` は中止した項目の番号、
  * `retryable-item` はやり直せる(失敗か中止の)項目の番号、`product` はプロダクトの名前である。
  */
 export type DynamicKind =

@@ -6,7 +6,7 @@ import { fenceUntrusted } from "@/server/domain/untrusted-text";
 import type { WorkItem } from "@/server/domain/work-item";
 
 /**
- * 初期設定の項目で、エージェントに頼む仕事の文。同梱の初期設定の skill を呼び出させ、その手順で設定を書かせる。
+ * 初期設定の項目で、エージェントに頼む仕事の文。本体の初期設定の skill を呼び出させ、その手順で設定を書かせる。
  *
  * 進め方と、ファクトリーが検証する決まりは、skill が持つ(`src/server/infrastructure/agent/factory-stage/skills/initial-setup/SKILL.md`)。ここには、仕事と、実行ごとにコードだけが知る値(書くファイルのパス、skill の名前、区切りの名前)だけを書く。
  * タイトルと説明は、人や外の入口が書いた信頼しないデータなので、閉じられない区切りに入れて渡す。

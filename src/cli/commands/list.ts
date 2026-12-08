@@ -50,7 +50,7 @@ function isStatus(value: string): value is WorkItemStatus {
   return Object.hasOwn(STATUS_LABELS, value);
 }
 
-// 終わった項目の状態。未完了の一覧には出ず、完了の一覧にだけ出る。
+// 終わった項目の状態。終わっていない項目の一覧には出ず、終了の一覧にだけ出る。
 function isFinishedStatus(status: WorkItemStatus): boolean {
   return status === "done" || status === "canceled";
 }
@@ -106,7 +106,7 @@ async function readSectionFactory(
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const statusText = stringOption(args, "status");
   const status = statusText === undefined ? undefined : parseStatus(statusText);
-  // 完了と中止は、完了の一覧にだけ出る。`--status` がそれなら、`--done` を付けなくても、完了の一覧を読む。
+  // 完了と中止は、終了の一覧にだけ出る。`--status` がそれなら、`--done` を付けなくても、終了の一覧を読む。
   const finishedStatus = status !== undefined && isFinishedStatus(status);
   if (flagOption(args, "done") && status !== undefined && !finishedStatus) {
     throw usageError(
@@ -198,12 +198,12 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const listCommand: CommandSpec = {
   name: "list",
   group: "見る",
-  summary: "作業項目の一覧（--done で完了と中止）",
+  summary: "作業項目の一覧（--done で終了の項目）",
   positionals: [],
   options: {
     done: {
       type: "boolean",
-      description: "完了と中止の項目を、新しい順に出す",
+      description: "終了（完了と中止）の項目を、新しい順に出す",
     },
     status: {
       type: "string",
@@ -229,7 +229,7 @@ export const listCommand: CommandSpec = {
     json: JSON_OPTION,
   },
   examples: [
-    ["afkctl list", "未完了の項目を、状態ごとに出す"],
+    ["afkctl list", "終わっていない項目を、状態ごとに出す"],
     ["afkctl list --status 失敗", "失敗した項目だけを出す"],
     ["afkctl list --status 完了", "完了した項目を、新しい順に出す"],
     ["afkctl list --done --limit 10", "最近終わった 10 件を出す"],

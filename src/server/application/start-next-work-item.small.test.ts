@@ -2163,7 +2163,7 @@ describe("GitHub checks before start", () => {
   });
 
   // item-a と item-c は acme/web を使い、間の item-b は acme/api を使う。item-b は、設定のファイルがなく着手しない。
-  // 人は、item-b のリポジトリを確かめている間に、画面の「確かめ直す」で、acme/web を使えると分かって印が外れる。
+  // 人は、item-b のリポジトリを確かめている間に、画面の「再確認」で、acme/web を使えると分かって印が外れる。
   test("does not reuse a denial within a check once the person rechecks the repository", async () => {
     const answers: Record<string, RepositoryCheckOutcome> = {
       "acme/web": DENIED,

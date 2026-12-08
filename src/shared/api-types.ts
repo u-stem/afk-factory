@@ -52,7 +52,7 @@ export type ConfigIssue = NonNullable<
   WorkItemDetail["configIssues"]
 >["items"][number];
 
-/** 未完了の一覧と、終わった項目の数。 */
+/** 終わっていない項目の一覧と、終わった項目の数。 */
 export type WorkItemList = InferResponseType<WorkItemsRoute["$get"], 200>;
 
 /** 終わった(完了か中止の)項目の一覧の1回分。`hasMore` は、続きの項目があるか。 */

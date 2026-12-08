@@ -61,7 +61,7 @@
   - 中止からやり直した項目が、終わった項目として残らないため
   - 中止を元に戻した項目も、同じく NULL に戻る
 - `finished_at` に索引を置く
-  - 完了の一覧を、終わった新しい順に、件数を区切って読むため
+  - 終了の一覧を、終わった新しい順に、件数を区切って読むため
 - `status` に索引を置く
   - 確認待ちと一時停止の件数を、次の2つで数えるため
     - `LIVE_POLLING_INTERVAL_MS` ごとの状態の読み出し
@@ -166,7 +166,7 @@
 | `session_id`          | text    | エージェントのセッションの ID。`system/init` を受けた時点で書く。NULL ならない      |
 | `pr_number`           | integer | 作った PR の番号。NULL ならない                                                     |
 | `pr_url`              | text    | 作った PR の URL。NULL ならない                                                     |
-| `extensions`          | text    | 拡張の記録の JSON 文字列。NULL ならない。保存先は中身を読まない                     |
+| `extensions`          | text    | 本体と拡張の記録の JSON 文字列。NULL ならない。保存先は中身を読まない               |
 | `pause_reason`        | text    | 一時停止の理由。NULL なら一時停止していない                                         |
 | `paused_at`           | integer | 一時停止した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら一時停止していない       |
 | `resume_at`           | integer | 利用の上限が解ける時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら知らされていない   |

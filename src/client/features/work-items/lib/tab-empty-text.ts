@@ -1,12 +1,12 @@
 import type { ListTab, TabCounts } from "@/client/lib/list-tabs";
-import { unfinishedEmptyText } from "@/shared/empty-text";
+import { DONE_EMPTY_TEXT, unfinishedEmptyText } from "@/shared/empty-text";
 
 // タブごとの、空のときの文。プロダクトのページでは、先頭に「このプロダクトの」を足す。
 const EMPTY_TEXTS = {
   attention: "対応が必要な作業項目はありません。",
   auto: "自動で進める作業項目はありません。",
   held: "保留中の作業項目はありません。",
-  done: "終了した作業項目はまだありません。",
+  done: DONE_EMPTY_TEXT,
 } as const satisfies Record<ListTab, string>;
 
 /**

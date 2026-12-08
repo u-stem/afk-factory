@@ -12,7 +12,7 @@ import {
 } from "@/server/domain/extension";
 
 const PRIORITY =
-  "段どうしで食い違うときは、より後の（狭い）段の指示を優先してください。";
+  "見出しどうしで指示が食い違うときは、より後の見出しの指示を優先してください。";
 
 function factoryStage(
   overrides: Partial<StageExtensions> = {},
@@ -61,7 +61,7 @@ describe("mergeExtensions", () => {
     const merged = mergedOk([factoryStage(), repositoryStage()]);
 
     expect(merged.instructions).toBe(
-      `## ファクトリーの既定\n\nfactory rules\n\n## リポジトリの拡張\n\nrepository rules\n\n${PRIORITY}`,
+      `## ファクトリーの本体\n\nfactory rules\n\n## リポジトリの拡張\n\nrepository rules\n\n${PRIORITY}`,
     );
   });
 
@@ -72,7 +72,7 @@ describe("mergeExtensions", () => {
     ]);
 
     expect(merged.instructions).toBe(
-      `## ファクトリーの既定\n\nfactory rules\n\n${PRIORITY}`,
+      `## ファクトリーの本体\n\nfactory rules\n\n${PRIORITY}`,
     );
   });
 

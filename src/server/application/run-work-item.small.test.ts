@@ -150,7 +150,7 @@ const FACTORY_STAGE: StageExtensions = {
   skipped: [],
 };
 
-// 初期設定の項目にだけ渡す段1。ふつうの作業項目には渡さない。
+// 初期設定の項目にだけ渡す本体。ふつうの作業項目には渡さない。
 const SETUP_FACTORY_STAGE: StageExtensions = {
   ...FACTORY_STAGE,
   skills: [{ name: "initial-setup", source: "/bundled/initial-setup" }],

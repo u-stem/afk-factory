@@ -36,7 +36,7 @@ const OLD = summary({
   status: "done",
 });
 
-// 未完了の2件と、終わった1件を返す偽のサーバーから、解く道具を作る。
+// 終わっていない2件と、終わった1件を返す偽のサーバーから、解く道具を作る。
 // `hasMore` は、終わった項目の一覧が、新しい 1000 件で切れているか。
 function resolverWith(hasMore = false) {
   const server = fakeServer({

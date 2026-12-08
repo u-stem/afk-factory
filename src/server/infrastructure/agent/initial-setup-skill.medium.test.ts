@@ -18,7 +18,7 @@ import { SETUP_SKILL_NAME } from "@/server/domain/extension";
 import { PR_NOTE_GUIDANCE } from "@/server/domain/setup-pr";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
-// 同梱の初期設定の skill は、エージェントが読む手順の SSOT である。
+// 本体の初期設定の skill は、エージェントが読む手順の SSOT である。
 // 手順の中の例と数と一覧は、コードが持つ値でもある。ここで突き合わせて、食い違いを防ぐ。
 const SKILL_DIR = join(
   import.meta.dir,

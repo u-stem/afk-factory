@@ -1,6 +1,6 @@
 import type { Result } from "@/server/domain/validation";
 
-/** 拡張の段の一覧。段2（プロダクト）は、後で `"product"` を足す。 */
+/** 本体と拡張の段の一覧。プロダクトの拡張を足すときは、`"product"` を足す。 */
 export const EXTENSION_STAGES = ["factory", "repository"] as const;
 
 /** 拡張の段。 */
@@ -19,9 +19,9 @@ export const EXTENSION_RECORD_KINDS = [
 export const AGENT_PLUGIN_NAME = "afk";
 
 /**
- * 初期設定の項目にだけ渡す、ファクトリーに同梱した skill の名前。
+ * 初期設定の項目にだけ渡す、ファクトリーの本体に同梱した skill の名前。
  *
- * 初期設定の進め方の SSOT である。段1の予約した名前なので、より後の段は、同じ名前を使えない。
+ * 初期設定の進め方の SSOT である。本体が予約した名前なので、より後の段は、同じ名前を使えない。
  */
 export const SETUP_SKILL_NAME = "initial-setup";
 
@@ -31,13 +31,13 @@ export const SETUP_SKILL_INVOCATION = `${AGENT_PLUGIN_NAME}:${SETUP_SKILL_NAME}`
 /** 名前を持つ拡張の部品。 */
 export type NamedItem = {
   readonly name: string;
-  /** 拡張を書く側がファイルを取り出すための場所の目印。段1は同梱のフォルダの絶対パス、段3は SHA の時点のパス。 */
+  /** 本体と拡張を書く側がファイルを取り出すための場所の目印。本体は同梱したフォルダの絶対パス、リポジトリの拡張は SHA の時点のパス。 */
   readonly source: string;
 };
 
 /** 段の指示のファイル1つ。 */
 export type InstructionFile = {
-  /** 記録に残す名前。リポジトリの段はリポジトリ直下からのパス、ファクトリーの段は同梱のファイル名。 */
+  /** 記録に残す名前。リポジトリの拡張はリポジトリ直下からのパス、本体は同梱したファイルの名前。 */
   readonly name: string;
   readonly content: string;
 };
@@ -45,7 +45,7 @@ export type InstructionFile = {
 /** 1つの段が持つ拡張。 */
 export type StageExtensions = {
   readonly stage: ExtensionStage;
-  /** 段1は null。 */
+  /** 本体は null。 */
   readonly sha: string | null;
   /** 読んだ指示のファイル。読んだ順で、段の指示になるときは空行でつなぐ。なければ空。 */
   readonly instructions: readonly InstructionFile[];
@@ -57,7 +57,7 @@ export type StageExtensions = {
   readonly mcpServers: Readonly<Record<string, unknown>>;
   readonly allow: readonly string[];
   readonly deny: readonly string[];
-  /** 段1だけが持つ。同梱の skill の名前を、より後の段が使うとエラーにする。置き換えを許さず、実行を止める。 */
+  /** 本体だけが持つ。本体の skill の名前を、より後の段が使うとエラーにする。置き換えを許さず、実行を止める。 */
   readonly reserved: readonly string[];
   /** 読めずに捨てた部品や規則の、短い英語の理由。パスを含む。読み取りが失敗しても実行は止めず、記録にだけ残す。 */
   readonly skipped: readonly string[];
@@ -93,7 +93,7 @@ export type MergedExtensions = {
 export type ExtensionError =
   | {
       readonly kind: "reserved_name";
-      /** 段1が予約した名前。 */
+      /** 本体が予約した名前。 */
       readonly name: string;
     }
   | {
@@ -104,12 +104,12 @@ export type ExtensionError =
     };
 
 const STAGE_HEADINGS: Readonly<Record<ExtensionStage, string>> = {
-  factory: "ファクトリーの既定",
+  factory: "ファクトリーの本体",
   repository: "リポジトリの拡張",
 };
 
 const PRIORITY_SENTENCE =
-  "段どうしで食い違うときは、より後の（狭い）段の指示を優先してください。";
+  "見出しどうしで指示が食い違うときは、より後の見出しの指示を優先してください。";
 
 /**
  * 段の拡張を重ねる。

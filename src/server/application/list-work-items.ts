@@ -19,7 +19,7 @@ export type ListedWorkItem = WorkItemSummary & {
   readonly startBlocker: StartBlocker | null;
 };
 
-/** 未完了の一覧と、終わった項目の数。 */
+/** 終わっていない項目の一覧と、終わった項目の数。 */
 type WorkItemList = {
   /** 終わっていない項目。並び順の順。 */
   readonly items: ListedWorkItem[];

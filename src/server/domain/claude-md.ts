@@ -10,7 +10,7 @@ export const AGENTS_MD_PATH = "AGENTS.md";
 /**
  * エージェントが書く `CLAUDE.md` の形の上限。
  *
- * 検証(`claudeMdFileViolations`)と、同梱の初期設定の skill が、同じ値を持つ。skill の数は、検査(`initial-setup-skill.medium.test.ts`)が、この値と突き合わせる。
+ * 検証(`claudeMdFileViolations`)と、本体の初期設定の skill が、同じ値を持つ。skill の数は、検査(`initial-setup-skill.medium.test.ts`)が、この値と突き合わせる。
  */
 export const CLAUDE_MD_LIMITS = {
   /** 空の行を含めた、ファイルの行の数。 */

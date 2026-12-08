@@ -17,7 +17,7 @@ const TOP_OPTIONS: readonly (readonly [string, string])[] = [
 
 // よく使う呼び方。コマンドごとの例は、`afkctl <コマンド> --help` にある。
 const TOP_EXAMPLES: readonly (readonly [string, string])[] = [
-  ["afkctl list", "未完了の項目を、状態ごとに出す"],
+  ["afkctl list", "終わっていない項目を、状態ごとに出す"],
   ["afkctl add ログインを直す --kind bug", "項目を足す"],
   ["afkctl show 16", "項目の説明と、実行の履歴を出す"],
   ["afkctl hold 3 4", "いくつかをまとめて、保留にする"],

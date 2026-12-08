@@ -141,7 +141,7 @@ async function send(
   }
 }
 
-// 未完了の一覧と、終わった項目の一覧をつなげて読む。PR の取り込みで終わった項目は、未完了の一覧から外れるため。
+// 終わっていない項目の一覧と、終わった項目の一覧をつなげて読む。PR の取り込みで終わった項目は、終わっていない項目の一覧から外れるため。
 // 終わった項目は、API が一度に返す上限まで読む。見本の数はそれより少ない。
 async function listItems(baseUrl: string): Promise<ListedItem[]> {
   const lists = await Promise.all(

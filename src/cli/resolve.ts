@@ -83,7 +83,7 @@ export type ItemResolver = {
   /**
    * 番号か ID の先頭から、作業項目を1件に決める。
    *
-   * 番号は、未完了の項目から、なければ終わった項目から探す。ID の先頭は、両方から探し、複数に当たれば止まる。
+   * 番号は、終わっていない項目から、なければ終わった項目から探す。ID の先頭は、両方から探し、複数に当たれば止まる。
    * 終わった項目は、新しい 1000 件までしか読まない。完全な ID(UUID)で指すと、古い項目も、1件を直に引く。
    * 消した項目は、一覧に出ないので引けない(`afkctl restore` は完全な ID を受ける)。
    *
@@ -144,7 +144,7 @@ export function createItemResolver(
       }
       let found = (await readUnfinished()).filter((item) => matches(item, ref));
       let truncated = false;
-      // 番号は一意なので、未完了で見つかれば、終わった項目は読まない。
+      // 番号は一意なので、終わっていない項目で見つかれば、終わった項目は読まない。
       if (ref.kind === "prefix" || found.length === 0) {
         const page = await readFinished();
         truncated = page.hasMore;

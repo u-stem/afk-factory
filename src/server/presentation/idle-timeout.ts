@@ -1,6 +1,6 @@
 // gh を何度も待つ要求。
 // 登録の候補の一覧は、gh で数百件を読むと 10 秒を超えることがある。
-// リポジトリの「確かめ直す」は、GitHub に確かめ直した後に、設定のファイルを取り込み直す。
+// リポジトリの「再確認」は、GitHub に確かめ直した後に、設定のファイルを取り込み直す。
 const LONG_REQUESTS: readonly {
   readonly methods: readonly string[];
   readonly pathname: RegExp;

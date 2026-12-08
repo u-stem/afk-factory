@@ -86,7 +86,7 @@ export const MCP_OPEN_ITEM_LIMIT = 20;
 export type InitialWorkItemStatus = Extract<WorkItemStatus, "todo" | "on_hold">;
 
 /**
- * 終わった項目の状態。完了と中止をまとめて、未完了の一覧とは別の一覧に並べる。
+ * 終わった項目の状態。完了と中止をまとめて、終わっていない項目の一覧とは別の一覧に並べる。
  *
  * 中止はやり直せば待機中に戻るが、戻すまでは人の手を離れているので、終わった項目に含める。
  */
@@ -213,7 +213,7 @@ export type WorkItemSummary = Omit<
   WorkItem,
   "description" | "updatedAt" | "productId"
 > & {
-  /** 完了か中止になった時刻。終わっていなければ null。完了の一覧の並びと日付に使う。 */
+  /** 完了か中止になった時刻。終わっていなければ null。終了の一覧の並びと日付に使う。 */
   readonly finishedAt: Date | null;
 };
 

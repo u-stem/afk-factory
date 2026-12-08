@@ -11,7 +11,7 @@ import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { createSingleFlight } from "@/client/lib/single-flight";
 
 /**
- * 使えない理由の帯の「確かめ直す」を送る関数と、送っている間の状態を返す。
+ * 使えない理由の帯の「再確認」を送る関数と、送っている間の状態を返す。
  *
  * 終えたら、プロダクトを読み直して、新しい状態を出す。成功しても、トーストは出さない。使えないままでも成功で、帯の文が替わるだけである。
  * 確かめ直せなかったときは、理由の文を `failure` に持つ。人が次に確かめ直すか、帯の理由が替わるまで残す。
