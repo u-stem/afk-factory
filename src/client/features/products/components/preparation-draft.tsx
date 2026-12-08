@@ -218,8 +218,8 @@ export function PreparationDraft({ draft }: { draft: DraftSummary }) {
           title={CLAUDE_MD_TITLE}
           note={draft.claudeMd.included ? undefined : CLAUDE_MD_EXCLUDED_TEXT}
         >
-          {/* 折り返さず、箱の中で横に流す。高さにも上限を付け、超えた分は縦に流す(承認待ちの帯の出力と同じ)。 */}
-          <pre className="max-h-64 overflow-auto rounded-md border border-border bg-background p-3 font-mono text-[12px] leading-5 text-foreground">
+          {/* 折り返さず、箱の中で横に流す。人が全文を読んで承認するので、高さの上限は付けない(長さは、案の形の上限が抑える)。 */}
+          <pre className="overflow-x-auto rounded-md border border-border bg-background p-3 font-mono text-[12px] leading-5 text-foreground">
             <code>{draft.claudeMd.text}</code>
           </pre>
         </DraftSection>
