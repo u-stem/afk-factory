@@ -72,7 +72,7 @@ async function openAddDialog(
   view: Bun.WebView,
   repository: string,
 ): Promise<void> {
-  await clickWithText(view, "button", "項目を追加…");
+  await clickWithText(view, "button", "項目を追加");
   await waitForDialog(view);
   // 追加のダイアログの選択欄は、上から プロダクト、リポジトリ の順。
   const json = await view.evaluate(`(() => {
