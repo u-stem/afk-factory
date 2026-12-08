@@ -69,8 +69,8 @@
   - 0.25.12 は tsx（~0.28.0）と @esbuild-kit/core-utils（~0.18.20）の範囲からは外れる
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
 - postcss-selector-parser は、`package.json` の `overrides` で 6.1.6 に固定している
-  - 理由: @tailwindcss/typography 0.5.20 が、6.0.10 を厳密に指定しているため
-    - 6.0.10 には、脆弱性（GHSA-rj75-hqrm-r3gf、6.1.5 未満が対象）がある
+  - 理由: @tailwindcss/typography 0.5.20 が、脆弱な 6.0.10 を厳密に指定しているため
+    - 脆弱性は、GHSA-rj75-hqrm-r3gf である（6.1.5 未満が対象）
   - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
   - 見直す時期: @tailwindcss/typography が、脆弱性のない postcss-selector-parser（6.1.5 以降）を指定したとき
   - 6.1.6 は @tailwindcss/typography 自身の指定（6.0.10 のみ）の範囲から外れる
@@ -203,7 +203,7 @@
 ## 文書
 
 - 人が読めるように書く
-  - 1行に複数の事柄を詰め込まず、1つの箇条書きには1つの事柄だけを書く
+- 1行に複数の事柄を詰め込まず、1つの箇条書きには1つの事柄だけを書く
 - 1行には、1文だけを書き、80文字以内にする
   - 長さは、字下げとリストの印を除いて、コードポイントで数える
   - リンクは、表示の文字だけを数える
@@ -221,8 +221,11 @@
   - 2文は、2つの箇条書きか、親と子の箇条書きに分ける
   - 分けた各行は、それだけで文として読めるようにする
     - 文の途中で切らない
+    - 「次の…」と書いた行の下に並べる項目は、語や句でもよい
   - 表に移して、この決まりを避けない
   - この決まりは、`bun test` が検査する
+    - 検査するのは、README.md、CLAUDE.md、`docs/` の下の Markdown である
+    - 作業用の `docs/superpowers/` は、検査しない
     - 検査の限界は `docs/development/testing.md` の「文書の行」にある
 - 文書は日本語で書く
 - README と `docs/guide/` は です・ます調、ほかの `docs/` は だ・である調で書く
