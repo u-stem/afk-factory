@@ -41,9 +41,11 @@ export type BlobRead =
   | { readonly kind: "too_large" };
 
 /**
- * 設定のファイルだけを足すコミットを作った結果。
+ * 設定のファイル(と、あればルートの `CLAUDE.md`)だけを足すコミットを作った結果。
  *
- * `not_a_tree` は `.afk-factory` が木でなかった（シンボリックリンクなど）、`unexpected_tree` は `config.json` が既にあったか、作った木が設定のファイル1つを足しただけでなかった、`git_failed` は git が失敗した。
+ * `not_a_tree` は `.afk-factory` が木でなかった（シンボリックリンクなど）、
+ * `unexpected_tree` は `config.json` が既にあったか、ルートに `CLAUDE.md`(大文字と小文字を区別しない)が既にあったか、作った木が足すファイルだけを足したものでなかった、
+ * `git_failed` は git が失敗した。
  */
 type ConfigCommitResult =
   | { readonly ok: true; readonly sha: string }
@@ -308,23 +310,56 @@ export interface GitWorkspace {
     content: string,
   ): Promise<boolean>;
   /**
-   * 複製に、`baseSha` に `.afk-factory/config.json` だけを足すコミットを作る。作業のフォルダは使わない。
+   * 複製に、`baseSha` に `.afk-factory/config.json` と、あればルートの `CLAUDE.md` だけを足すコミットを作る。作業のフォルダは使わない。
    *
    * コミットは複製のオブジェクトに入れ、参照は書かない。
    * 作者と作成者は、git の既定（利用者の git の設定）に従う。
-   * 作った後に、`baseSha` との差分が、書いた blob の `.afk-factory/config.json` を1つ足しただけであることを確かめる。
+   * 作った後に、`baseSha` との差分が、挙げたファイルだけで、どれも書いた blob の `100644` の追加であることを確かめる。
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param baseSha 親のコミット。
    * @param content 設定のファイルの中身。
    * @param message コミットのメッセージ。
+   * @param claudeMd ルートの `CLAUDE.md` の中身。足さなければ省く。
    */
   commitConfig(
     fullName: string,
     baseSha: string,
     content: string,
     message: string,
+    claudeMd?: string,
   ): Promise<ConfigCommitResult>;
+  /**
+   * worktree の中のファイルを、書いた文字のまま読む。
+   *
+   * @param path worktree のフォルダの絶対パス。
+   * @param relativePath worktree 直下からのパス。
+   * @returns ファイルの中身。ないとき、絶対パスか外へ出るとき、途中か終わりがシンボリックリンクのとき、読めないときは undefined。
+   */
+  readWorktreeFile(
+    path: string,
+    relativePath: string,
+  ): Promise<string | undefined>;
+  /**
+   * worktree の中のファイルを消す。
+   *
+   * シンボリックリンクなら、リンクだけを消し、指す先は消さない。既にないときも成功とする。
+   *
+   * @param path worktree のフォルダの絶対パス。
+   * @param relativePath worktree 直下からのパス。
+   * @returns 消せたか(既にないことを含む)。`relativePath` が絶対パスか外へ出るとき、途中がシンボリックリンクのとき、消せないときは false。
+   */
+  removeWorktreeFile(path: string, relativePath: string): Promise<boolean>;
+  /**
+   * worktree で、git が、パスを無視するかを返す(`git check-ignore`)。
+   *
+   * リポジトリの `.gitignore` と、利用者の git の設定の除外を、git が読んだとおりに答える。
+   *
+   * @param path worktree のフォルダの絶対パス。
+   * @param relativePath worktree 直下からのパス。
+   * @returns 無視するなら true。git が失敗したときは例外を投げる。
+   */
+  isIgnored(path: string, relativePath: string): Promise<boolean>;
   /**
    * コミットから今の作業ツリーまでの差分を、patch のファイルに書く。
    *

@@ -247,6 +247,16 @@ function branchExists(branch: string): boolean {
   );
 }
 
+// シンボリックリンクを辿らずに、パスに何かがあるか。
+function lstatExists(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 describe("sync", () => {
   test("clones the repository and returns the default branch and its commit", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
@@ -2537,6 +2547,160 @@ describe("writeWorktreeFile", () => {
   });
 });
 
+describe("readWorktreeFile", () => {
+  test("reads the content of a file in the worktree", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+
+    expect(await workspace().readWorktreeFile(path, "README.md")).toBe(
+      "hello\n",
+    );
+  });
+
+  test("returns undefined for a file that does not exist", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+
+    expect(
+      await workspace().readWorktreeFile(path, "CLAUDE.md"),
+    ).toBeUndefined();
+  });
+
+  test.each(["../escape.txt", "/etc/hosts", ""])(
+    "returns undefined for a path that leaves the worktree (%p)",
+    async (relative) => {
+      const sha = commitToOrigin({ "README.md": "hello\n" });
+      const path = await worktreeAt(sha);
+
+      expect(
+        await workspace().readWorktreeFile(path, relative),
+      ).toBeUndefined();
+    },
+  );
+
+  test("does not read through a symlink", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    writeFileSync(join(folder, "outside.txt"), "secret\n");
+    symlinkSync(join(folder, "outside.txt"), join(path, "CLAUDE.md"));
+
+    expect(
+      await workspace().readWorktreeFile(path, "CLAUDE.md"),
+    ).toBeUndefined();
+  });
+});
+
+describe("removeWorktreeFile", () => {
+  test("removes the file", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    writeFileSync(join(path, "CLAUDE.md"), "# blog\n");
+
+    await workspace().removeWorktreeFile(path, "CLAUDE.md");
+
+    expect(existsSync(join(path, "CLAUDE.md"))).toBe(false);
+  });
+
+  test("returns true when the file is removed", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    writeFileSync(join(path, "CLAUDE.md"), "# blog\n");
+
+    expect(await workspace().removeWorktreeFile(path, "CLAUDE.md")).toBe(true);
+  });
+
+  test("returns true for a file that is already gone", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+
+    expect(await workspace().removeWorktreeFile(path, "CLAUDE.md")).toBe(true);
+  });
+
+  test("removes a symlink without touching its target", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    const target = join(folder, "outside.txt");
+    writeFileSync(target, "kept\n");
+    symlinkSync(target, join(path, "CLAUDE.md"));
+
+    await workspace().removeWorktreeFile(path, "CLAUDE.md");
+
+    expect([
+      lstatExists(join(path, "CLAUDE.md")),
+      readFileSync(target, "utf8"),
+    ]).toEqual([false, "kept\n"]);
+  });
+
+  test.each(["../escape.txt", "/tmp/escape.txt", ""])(
+    "refuses a path that leaves the worktree (%p)",
+    async (relative) => {
+      const sha = commitToOrigin({ "README.md": "hello\n" });
+      const path = await worktreeAt(sha);
+
+      expect(await workspace().removeWorktreeFile(path, relative)).toBe(false);
+    },
+  );
+
+  test("returns false for a folder, which it does not remove", async () => {
+    const sha = commitToOrigin({ "docs/a.md": "a\n" });
+    const path = await worktreeAt(sha);
+
+    expect(await workspace().removeWorktreeFile(path, "docs")).toBe(false);
+  });
+
+  test("does not remove a file outside through a symlinked folder", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    const outside = join(folder, "outside");
+    mkdirSync(outside);
+    writeFileSync(join(outside, "CLAUDE.md"), "kept\n");
+    symlinkSync(outside, join(path, "docs"));
+
+    const removed = await workspace().removeWorktreeFile(
+      path,
+      "docs/CLAUDE.md",
+    );
+
+    expect([removed, existsSync(join(outside, "CLAUDE.md"))]).toEqual([
+      false,
+      true,
+    ]);
+  });
+});
+
+describe("isIgnored", () => {
+  test("returns true for a file the repository ignores", async () => {
+    const sha = commitToOrigin({ ".gitignore": "CLAUDE.md\n" });
+    const path = await worktreeAt(sha);
+    writeFileSync(join(path, "CLAUDE.md"), "# blog\n");
+
+    expect(await workspace().isIgnored(path, "CLAUDE.md")).toBe(true);
+  });
+
+  test("returns false for a file the repository does not ignore", async () => {
+    const sha = commitToOrigin({ ".gitignore": "dist/\n" });
+    const path = await worktreeAt(sha);
+    writeFileSync(join(path, "CLAUDE.md"), "# blog\n");
+
+    expect(await workspace().isIgnored(path, "CLAUDE.md")).toBe(false);
+  });
+
+  test("returns true when a pattern ignores the file in the root only", async () => {
+    const sha = commitToOrigin({ ".gitignore": "/CLAUDE.md\n" });
+    const path = await worktreeAt(sha);
+
+    expect(await workspace().isIgnored(path, "CLAUDE.md")).toBe(true);
+  });
+
+  test("throws when the folder is not a worktree", async () => {
+    expect(
+      await rejection(workspace().isIgnored(folder, "CLAUDE.md")),
+    ).toMatchObject({
+      message: expect.stringContaining("git check-ignore failed"),
+    });
+  });
+});
+
 describe("commitConfig", () => {
   const MESSAGE = "chore: add config";
 
@@ -2677,6 +2841,128 @@ describe("commitConfig", () => {
       });
     },
   );
+
+  describe("with a CLAUDE.md", () => {
+    test("adds config.json and CLAUDE.md to the tree", async () => {
+      const base = commitToOrigin({ "README.md": "hello\n" });
+      const git = identifiedWorkspace();
+      await synced(git);
+
+      const result = await git.commitConfig(
+        FULL_NAME,
+        base,
+        "{}\n",
+        MESSAGE,
+        "# blog\n",
+      );
+
+      expect(
+        result.ok &&
+          (await git.treeDiff(FULL_NAME, base, result.sha)).map(
+            (entry) => `${entry.status} ${entry.path} ${entry.newMode}`,
+          ),
+      ).toEqual(["A .afk-factory/config.json 100644", "A CLAUDE.md 100644"]);
+    });
+
+    test("writes the given content of CLAUDE.md", async () => {
+      const base = commitToOrigin({ "README.md": "hello\n" });
+      const git = identifiedWorkspace();
+      await synced(git);
+
+      const result = await git.commitConfig(
+        FULL_NAME,
+        base,
+        "{}\n",
+        MESSAGE,
+        "# blog\n",
+      );
+
+      expect(result.ok && show(result.sha, "CLAUDE.md")).toBe("# blog\n");
+    });
+
+    test("keeps the other files of the root", async () => {
+      const base = commitToOrigin({
+        "README.md": "hello\n",
+        "src/a.ts": "a\n",
+      });
+      const git = identifiedWorkspace();
+      await synced(git);
+
+      const result = await git.commitConfig(
+        FULL_NAME,
+        base,
+        "{}\n",
+        MESSAGE,
+        "# blog\n",
+      );
+
+      expect(
+        result.ok && [
+          show(result.sha, "README.md"),
+          show(result.sha, "src/a.ts"),
+        ],
+      ).toEqual(["hello\n", "a\n"]);
+    });
+
+    test("adds only config.json without a CLAUDE.md", async () => {
+      const base = commitToOrigin({ "README.md": "hello\n" });
+      const git = identifiedWorkspace();
+      await synced(git);
+
+      const result = await git.commitConfig(
+        FULL_NAME,
+        base,
+        "{}\n",
+        MESSAGE,
+        undefined,
+      );
+
+      expect(
+        result.ok &&
+          (await git.treeDiff(FULL_NAME, base, result.sha)).map(
+            (entry) => entry.path,
+          ),
+      ).toEqual([".afk-factory/config.json"]);
+    });
+
+    test.each<[string, Record<string, string>]>([
+      ["a file", { "CLAUDE.md": "mine\n" }],
+      ["a file in another case", { "claude.md": "mine\n" }],
+      ["a folder", { "CLAUDE.md/a.md": "a\n" }],
+      ["a folder in another case", { "Claude.md/a.md": "a\n" }],
+    ])(
+      "reports unexpected_tree when the root already has CLAUDE.md as %s",
+      async (_case, files) => {
+        const base = commitToOrigin(files);
+        const git = identifiedWorkspace();
+        await synced(git);
+
+        expect(
+          await git.commitConfig(FULL_NAME, base, "{}\n", MESSAGE, "# blog\n"),
+        ).toEqual({ ok: false, reason: "unexpected_tree" });
+      },
+    );
+
+    test("reports unexpected_tree when the commit does not add the written files", async () => {
+      const base = commitToOrigin({ "README.md": "hello\n" });
+      // commit-tree を、木を変えないコミットを作る呼び出しに差し替える。
+      const forged = [
+        'for arg; do if [ "$arg" = commit-tree ]; then',
+        `exec "${Bun.which("git")}" "$1" commit-tree "${base}^{tree}" -p ${base} -m forged`,
+        "fi; done",
+      ].join("\n");
+      writeFileSync(
+        join(home, ".gitconfig"),
+        "[user]\n\tname = Test\n\temail = test@example.com\n",
+      );
+      const git = workspace({ env: wrappedGitEnv(forged) });
+      await synced(git);
+
+      expect(
+        await git.commitConfig(FULL_NAME, base, "{}\n", MESSAGE, "# blog\n"),
+      ).toEqual({ ok: false, reason: "unexpected_tree" });
+    });
+  });
 
   test("reports git_failed for an unknown base commit", async () => {
     commitToOrigin({ "README.md": "hello\n" });

@@ -466,6 +466,9 @@ function setUp(options: Options = {}) {
       blobSizes: async () => new Map(),
       changedPaths: async () => [],
       writeWorktreeFile: async () => true,
+      readWorktreeFile: async () => undefined,
+      removeWorktreeFile: async () => true,
+      isIgnored: async () => false,
       commitConfig: async () => ({ ok: true, sha: SHA }),
     },
     commands: {
