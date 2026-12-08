@@ -170,6 +170,8 @@
   - プロダクトのページでは、文の先頭に「このプロダクトの」を足す
   - 文の SSOT は、次の `tabEmptyText` である
     - `src/client/features/work-items/lib/tab-empty-text.ts`
+  - 終了のタブの文だけは、`src/shared/empty-text.ts` の `DONE_EMPTY_TEXT` が持つ
+    - `afkctl list --done` も、同じ文を出すため
 - 作業項目がまだ1件もないとき（使い始め）は、どのタブも、同じ文を出す
   - 使い始めは、どのタブにも項目がなく、終わった項目もないとき
   - 文は「作業項目はまだありません。」にする

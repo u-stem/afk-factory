@@ -109,7 +109,7 @@ const STAGE_HEADINGS: Readonly<Record<ExtensionStage, string>> = {
 };
 
 const PRIORITY_SENTENCE =
-  "段どうしで食い違うときは、より後の（狭い）段の指示を優先してください。";
+  "見出しどうしで指示が食い違うときは、より後の見出しの指示を優先してください。";
 
 /**
  * 段の拡張を重ねる。
