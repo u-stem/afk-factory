@@ -125,11 +125,34 @@ function isPlainCommand(run: string): boolean {
   );
 }
 
-// 読んだコミットのファイルか、フォルダ(そのパスの下にファイルがある)か。
-function isTrackedPath(path: string, paths: ReadonlySet<string>): boolean {
-  if (paths.has(path)) return true;
-  const folder = path.endsWith("/") ? path : `${path}/`;
-  return [...paths].some((tracked) => tracked.startsWith(folder));
+// 読んだコミットのフォルダ(そのパスの下にファイルがある)の一覧。末尾は `/` で終える。
+function trackedFolders(paths: ReadonlySet<string>): ReadonlySet<string> {
+  const folders = new Set<string>();
+  for (const path of paths) {
+    for (
+      let end = path.indexOf("/");
+      end !== -1;
+      end = path.indexOf("/", end + 1)
+    ) {
+      folders.add(path.slice(0, end + 1));
+    }
+  }
+  return folders;
+}
+
+// 順に確かめ、通った行を件数の上限まで集める。上限に届いたら、残りは調べない。
+function takeAccepted<T, R>(
+  items: readonly T[],
+  limit: number,
+  accept: (item: T) => R | null,
+): R[] {
+  const accepted: R[] = [];
+  for (const item of items) {
+    if (accepted.length >= limit) break;
+    const result = accept(item);
+    if (result !== null) accepted.push(result);
+  }
+  return accepted;
 }
 
 /**
@@ -139,7 +162,7 @@ function isTrackedPath(path: string, paths: ReadonlySet<string>): boolean {
  * 地の文は、改行を空白に直し、前後の空白を落としてから確かめ、通らない行を外す。
  * `commands` の `run` は、設定のコマンドの形で、シェルの記号を含まないものだけを残す。
  * `pointers` の `path` は、読んだコミットのファイルかフォルダだけを残す。
- * 件数の上限を超えた分は、後ろから落とす。
+ * 件数の上限に届いたら、残りの行は調べずに落とす。
  * `overview` が外れたら、その段落なしで組み立てる。`commands` と `conventions` がどちらも空なら、null にする。
  * 外した行は、案に残さない。
  *
@@ -158,34 +181,36 @@ export function finishClaudeMd(
     parts.overview,
     CLAUDE_MD_LIMITS.overviewLength,
   );
-  const commands = parts.commands
-    .flatMap(({ purpose, run }) => {
+  const commands = takeAccepted(
+    parts.commands,
+    CLAUDE_MD_LIMITS.commands,
+    ({ purpose, run }) => {
       const cleaned = cleanSentence(purpose, CLAUDE_MD_LIMITS.purposeLength);
       return cleaned !== null && isPlainCommand(run)
-        ? [{ purpose: cleaned, run }]
-        : [];
-    })
-    .slice(0, CLAUDE_MD_LIMITS.commands);
-  const conventions = parts.conventions
-    .flatMap((sentence) => {
-      const cleaned = cleanSentence(
-        sentence,
-        CLAUDE_MD_LIMITS.conventionLength,
-      );
-      return cleaned === null ? [] : [cleaned];
-    })
-    .slice(0, CLAUDE_MD_LIMITS.conventions);
+        ? { purpose: cleaned, run }
+        : null;
+    },
+  );
+  const conventions = takeAccepted(
+    parts.conventions,
+    CLAUDE_MD_LIMITS.conventions,
+    (sentence) => cleanSentence(sentence, CLAUDE_MD_LIMITS.conventionLength),
+  );
   if (commands.length === 0 && conventions.length === 0) return null;
-  const pointers = parts.pointers
-    .flatMap(({ path, about }) => {
+  const folders = trackedFolders(paths);
+  const pointers = takeAccepted(
+    parts.pointers,
+    CLAUDE_MD_LIMITS.pointers,
+    ({ path, about }) => {
       const cleaned = cleanSentence(about, CLAUDE_MD_LIMITS.aboutLength);
+      const folder = path.endsWith("/") ? path : `${path}/`;
       return cleaned !== null &&
         ALLOWED_TEXT.test(path) &&
-        isTrackedPath(path, paths)
-        ? [{ path, about: cleaned }]
-        : [];
-    })
-    .slice(0, CLAUDE_MD_LIMITS.pointers);
+        (paths.has(path) || folders.has(folder))
+        ? { path, about: cleaned }
+        : null;
+    },
+  );
   return renderClaudeMd(
     { language: parts.language, overview, commands, conventions, pointers },
     repositoryName,

@@ -512,6 +512,64 @@ describe("finishClaudeMd", () => {
     });
   });
 
+  describe("work", () => {
+    // 読むと投げる欄を持つ、件数の上限の後ろの行。調べていれば、仕上げが投げる。
+    const TRAP = "examined after the limit";
+
+    test("does not examine the commands after the limit is filled", () => {
+      const commands = [
+        ...Array.from({ length: CLAUDE_MD_LIMITS.commands }, (_, index) => ({
+          purpose: `手順${index}`,
+          run: `bun run s${index}`,
+        })),
+        {
+          purpose: "罠",
+          get run(): string {
+            throw new Error(TRAP);
+          },
+        },
+      ];
+      expect(() => finish({ commands })).not.toThrow();
+    });
+
+    test("does not examine the pointers after the limit is filled", () => {
+      const pointers = [
+        ...Array.from({ length: CLAUDE_MD_LIMITS.pointers }, () => ({
+          path: "src",
+          about: "実装",
+        })),
+        {
+          path: "src",
+          get about(): string {
+            throw new Error(TRAP);
+          },
+        },
+      ];
+      expect(() => finish({ pointers })).not.toThrow();
+    });
+
+    // 追跡しているパスを読んだ回数を数える。
+    function iterationsWith(pointerCount: number): number {
+      let iterations = 0;
+      class CountingSet extends Set<string> {
+        override [Symbol.iterator](): SetIterator<string> {
+          iterations += 1;
+          return super[Symbol.iterator]();
+        }
+      }
+      const pointers = Array.from({ length: pointerCount }, () => ({
+        path: "docs",
+        about: "場所",
+      }));
+      finish({ pointers }, new CountingSet(PATHS));
+      return iterations;
+    }
+
+    test("reads the tracked paths as many times for ten pointers as for one", () => {
+      expect(iterationsWith(10)).toBe(iterationsWith(1));
+    });
+  });
+
   describe("empty drafts", () => {
     test("returns null when commands and conventions are both empty", () => {
       expect(finish({ commands: [], conventions: [] })).toBe(null);
