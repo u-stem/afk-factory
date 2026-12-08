@@ -1,4 +1,9 @@
-import type { RepositorySummary } from "@/client/features/products/api/products-api";
+import type {
+  RecheckFailure,
+  RepositorySummary,
+} from "@/client/features/products/api/products-api";
+import { describeRepositoryError } from "@/client/features/products/lib/product-errors";
+import { connectionFailureMessage } from "@/client/lib/form-errors";
 import { githubUrl } from "@/client/lib/github-repository";
 import {
   code,
@@ -94,7 +99,7 @@ export function repositoryRecheckLabel(
  * 使えない結果を、GitHub で確かめた時刻の文(`12月5日 9:05 に確かめました`)。
  *
  * 結果は使い回さないので、古いことがある。今のことと取り違えないよう、帯に控えめに添える。
- * 日時の書き方は、CI の受け入れの時刻と同じである(`formatDateTime`)。今年でなければ年を添える。表示する場所の時間帯で書く。
+ * 今年でなければ年を添える(`formatDateTime`)。表示する場所の時間帯で書く。
  *
  * @param checkedAt 確かめた時刻(ISO 8601)。
  * @param now 今の時刻。年を添えるかを決める。
@@ -110,4 +115,21 @@ export function repositoryCheckedAtText(checkedAt: string, now: Date): string {
  */
 export function configFileUrl(fullName: string): string {
   return `${githubUrl(fullName)}/blob/HEAD/.afk-factory/config.json`;
+}
+
+/**
+ * 「確かめ直す」が確かめ直せなかった理由を、その表示の下に出す文にする。
+ *
+ * gh の失敗は、リポジトリの欄のエラーと同じ文(`gh-failure-text.ts` の種類ごとの文)にする。ログインとトークンの問題には、直し方を添える。
+ * プロダクトかリポジトリがないこと(`not_found`)は受けない。文を出さずに、画面を読み直すため。
+ *
+ * @param failure 確かめ直しの API の失敗。
+ * @returns 日本語の文。
+ */
+export function recheckFailureMessage(
+  failure: Exclude<RecheckFailure, { readonly reason: "not_found" }>,
+): string {
+  return failure.reason === "gh"
+    ? describeRepositoryError({ field: "repository", code: failure.code })
+    : connectionFailureMessage(failure.reason);
 }

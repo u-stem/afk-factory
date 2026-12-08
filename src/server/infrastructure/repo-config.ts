@@ -5,6 +5,7 @@ import type {
   RepoConfigProblem,
   RepoConfigRead,
 } from "@/server/application/ports/repo-config";
+import { WORKFLOW_CHANGES } from "@/server/domain/config-rules";
 
 /** 1回の読みで持つ、形の誤りの場所の上限。超えた分は、件数だけを持つ。 */
 const MAX_CONFIG_ISSUES = 5;
@@ -19,6 +20,7 @@ const repoConfigSchema = z.object({
   prTemplate: command.nullish().transform((path) => path ?? null),
   // 空の glob はどのパスにも合わないので、書き間違いとして断る。
   protectedPaths: z.array(z.string().min(1)).default([]),
+  workflowChanges: z.enum(WORKFLOW_CHANGES).default("hold"),
 });
 
 // 読んだ JSON の中で、場所をたどって値があるかを見る。zod の `input` は、既定では付かないので頼らない。

@@ -165,7 +165,6 @@ const FACTORY: Factory = {
       reason: "ci_files_changed",
       workItemId: ID,
       title: "Add a work item",
-      productId: null,
     },
   ],
 };

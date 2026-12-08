@@ -19,6 +19,7 @@ const PRESENT: RepoConfigRead = {
     checks: [{ name: "test", run: "bun test" }],
     prTemplate: null,
     protectedPaths: [],
+    workflowChanges: "hold",
   },
 };
 

@@ -3,13 +3,11 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { createAcceptCiExposure } from "@/server/application/accept-ci-exposure";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
-import { createCheckCiExposure } from "@/server/application/check-ci-exposure";
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
@@ -31,7 +29,6 @@ import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
-import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
 import { createRecheckRepository } from "@/server/application/recheck-repository";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
@@ -48,14 +45,12 @@ import { createStartState } from "@/server/application/start-state";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
-import type { CiSettings } from "@/server/domain/ci-exposure";
 import type { GithubRepository } from "@/server/domain/repository-access";
 import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { workItems } from "@/server/infrastructure/db/schema";
-import { createSqliteCiExposureRecords } from "@/server/infrastructure/db/sqlite-ci-exposure-records";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -74,23 +69,6 @@ let api: ReturnType<typeof createApi>;
 
 // GitHub へ ID で問い合わせた回数と、一覧を読んだ回数。実物の gh とネットワークには出ない。
 let asked: { byId: number; lists: number };
-
-// 偽の GitHub が答える CI の設定。テストが書き換える。
-let ciSettings: CiSettings;
-
-// 何も見つからない CI の設定。
-const SAFE_CI: CiSettings = {
-  actionsEnabled: true,
-  repositorySecrets: [],
-  organizationSecrets: [],
-  environments: [],
-  branchProtection: null,
-  workflowPermissions: { tokenWrite: false, canApproveReviews: false },
-  workflows: [],
-};
-
-// リポジトリの secret が1つある CI の設定。
-const EXPOSED_CI: CiSettings = { ...SAFE_CI, repositorySecrets: ["NPM_TOKEN"] };
 
 // 偽の GitHub が答えるリポジトリ。ID は `R_` に名前を続けたもので、どれも push できる組織のリポジトリとして答える。
 function fakeRepository(fullName: string): GithubRepository {
@@ -136,7 +114,6 @@ const HELD_GIT = {
 beforeEach(() => {
   db = openDatabase(":memory:");
   asked = { byId: 0, lists: 0 };
-  ciSettings = SAFE_CI;
   const repository = createSqliteWorkItemRepository(db);
   const productRepository = createSqliteProductRepository(db);
   const runRepository = createSqliteRunRepository(db);
@@ -171,13 +148,6 @@ beforeEach(() => {
   const blocks = createStartBlocks();
   const control = createRunControl();
   const ports = { clock: systemClock, idGenerator: uuidV7IdGenerator };
-  const ciRecords = createSqliteCiExposureRecords(db);
-  const checkCiExposure = createCheckCiExposure({
-    records: ciRecords,
-    source: { read: async () => ({ ok: true, value: ciSettings }) },
-    blocks,
-    clock: systemClock,
-  });
   api = createApi({
     addWorkItem: createAddWorkItem({
       repository,
@@ -218,7 +188,6 @@ beforeEach(() => {
     }),
     getProduct: createGetProduct({
       repository: productRepository,
-      ciRecords,
       configs: { last: () => undefined },
     }),
     renameProduct: createRenameProduct({
@@ -233,7 +202,6 @@ beforeEach(() => {
     addRepository: createAddRepository({
       repository: productRepository,
       github,
-      checkCiExposure,
       ...ports,
       onMayStart: () => undefined,
     }),
@@ -241,13 +209,7 @@ beforeEach(() => {
     restoreRepository: createRestoreRepository({
       repository: productRepository,
       github,
-      checkCiExposure,
       ...ports,
-      onMayStart: () => undefined,
-    }),
-    recheckCiExposure: createRecheckCiExposure({
-      records: ciRecords,
-      checkCiExposure,
       onMayStart: () => undefined,
     }),
     recheckRepository: createRecheckRepository({
@@ -262,13 +224,6 @@ beforeEach(() => {
       },
       blocks,
       gitTurn: (task) => task(),
-      onMayStart: () => undefined,
-    }),
-    acceptCiExposure: createAcceptCiExposure({
-      records: ciRecords,
-      blocks,
-      clock: systemClock,
-      ids: uuidV7IdGenerator,
       onMayStart: () => undefined,
     }),
     listRepositoryCandidates: createListRepositoryCandidates({
@@ -924,78 +879,7 @@ describe("assembled product API", () => {
   });
 });
 
-describe("assembled CI API", () => {
-  const ciSchema = z.object({
-    repositories: z.array(
-      z.object({
-        ci: z.object({
-          state: z.string(),
-          findingsKey: z.string(),
-        }),
-      }),
-    ),
-  });
-
-  // プロダクトの最初のリポジトリの CI の状態を読む。
-  async function ciOf(productId: string) {
-    const [repository] = ciSchema.parse(
-      await get(`/api/products/${productId}`),
-    ).repositories;
-    if (repository === undefined) throw new Error("No repository");
-    return repository.ci;
-  }
-
-  test("shows the CI state found at registration", async () => {
-    ciSettings = EXPOSED_CI;
-    const id = await addProduct("ブログ");
-    await addRepository(id, "acme/blog-web");
-
-    expect((await ciOf(id)).state).toBe("needs_decision");
-  });
-
-  test("accepts the findings the screen showed", async () => {
-    ciSettings = EXPOSED_CI;
-    const id = await addProduct("ブログ");
-    const repositoryId = await addRepository(id, "acme/blog-web");
-    const shown = await ciOf(id);
-    await send(
-      "POST",
-      `/api/products/${id}/repositories/${repositoryId}/ci-acceptance`,
-      { findingsKey: shown.findingsKey, choice: "accept" },
-    );
-
-    expect((await ciOf(id)).state).toBe("accepted");
-  });
-
-  test("refuses to accept findings the screen did not show", async () => {
-    ciSettings = EXPOSED_CI;
-    const id = await addProduct("ブログ");
-    const repositoryId = await addRepository(id, "acme/blog-web");
-
-    const response = await send(
-      "POST",
-      `/api/products/${id}/repositories/${repositoryId}/ci-acceptance`,
-      { findingsKey: "[]", choice: "accept" },
-    );
-
-    expect(response.status).toBe(409);
-  });
-
-  test("checks the CI again on request", async () => {
-    ciSettings = EXPOSED_CI;
-    const id = await addProduct("ブログ");
-    const repositoryId = await addRepository(id, "acme/blog-web");
-    ciSettings = SAFE_CI;
-
-    await send(
-      "POST",
-      `/api/products/${id}/repositories/${repositoryId}/ci-check`,
-      {},
-    );
-
-    expect((await ciOf(id)).state).toBe("safe");
-  });
-
+describe("assembled repository check API", () => {
   test("checks the repository again on request", async () => {
     const id = await addProduct("ブログ");
     const repositoryId = await addRepository(id, "acme/blog-web");
@@ -1018,36 +902,6 @@ describe("assembled CI API", () => {
       "POST",
       `/api/products/${id}/repositories/${repositoryId}/repository-check`,
       {},
-    );
-
-    expect(response.status).toBe(404);
-  });
-
-  test("does not check a repository of another product", async () => {
-    const id = await addProduct("ブログ");
-    const otherId = await addProduct("メモ");
-    const repositoryId = await addRepository(otherId, "acme/blog-web");
-
-    const response = await send(
-      "POST",
-      `/api/products/${id}/repositories/${repositoryId}/ci-check`,
-      {},
-    );
-
-    expect(response.status).toBe(404);
-  });
-
-  test("does not accept for a repository of another product", async () => {
-    ciSettings = EXPOSED_CI;
-    const id = await addProduct("ブログ");
-    const otherId = await addProduct("メモ");
-    const repositoryId = await addRepository(otherId, "acme/blog-web");
-    const shown = await ciOf(otherId);
-
-    const response = await send(
-      "POST",
-      `/api/products/${id}/repositories/${repositoryId}/ci-acceptance`,
-      { findingsKey: shown.findingsKey, choice: "accept" },
     );
 
     expect(response.status).toBe(404);

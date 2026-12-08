@@ -51,11 +51,6 @@ describe("hidesResume", () => {
       { resumeRequested: false, pauseReason: "ci_files_changed" },
       true,
     ],
-    [
-      "CI exposure",
-      { resumeRequested: false, pauseReason: "ci_exposure" },
-      true,
-    ],
   ] as const)(
     "decides whether to hide the resume (%s)",
     (_case, run, expected) => {

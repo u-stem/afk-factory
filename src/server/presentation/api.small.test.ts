@@ -12,7 +12,6 @@ import { HTTPException } from "hono/http-exception";
 
 import type { ListedRun } from "@/server/application/list-runs";
 import type { Run } from "@/server/application/ports/run-repository";
-import type { CiExposureView } from "@/server/domain/ci-exposure";
 import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
@@ -32,38 +31,6 @@ const UPDATED_AT = new Date("2026-12-01T10:30:00.456Z");
 const HOST = { Host: "127.0.0.1:3000" };
 const ANCHOR = "0192ce07-8c4f-7d66-afec-2482b5c9b03d";
 const REPOSITORY_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03e";
-
-// 判断が要る CI の状態と、その応答の形。
-const CI_VIEW: CiExposureView = {
-  state: "needs_decision",
-  findings: [{ kind: "repository_secret", name: "NPM_TOKEN" }],
-  findingsKey: "key-a",
-  checkedAt: new Date("2026-12-01T09:00:00.123Z"),
-  acceptedAt: null,
-};
-const CI_RESPONSE = {
-  state: "needs_decision",
-  findings: [{ kind: "repository_secret", name: "NPM_TOKEN" }],
-  findingsKey: "key-a",
-  checkedAt: "2026-12-01T09:00:00.123Z",
-  acceptedAt: null,
-};
-
-// まだ調べていない CI の状態と、その応答の形。
-const UNCHECKED_VIEW: CiExposureView = {
-  state: "unchecked",
-  findings: [],
-  findingsKey: "[]",
-  checkedAt: null,
-  acceptedAt: null,
-};
-const UNCHECKED_RESPONSE = {
-  state: "unchecked",
-  findings: [],
-  findingsKey: "[]",
-  checkedAt: null,
-  acceptedAt: null,
-};
 
 const RUN_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b040";
 const STARTED_AT = new Date("2026-12-04T09:00:00.000Z");
@@ -190,9 +157,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     addRepository: async () => ({ ok: true, value: { id: REPOSITORY_ID } }),
     removeRepository: () => ({ ok: true }),
     restoreRepository: async () => ({ ok: true }),
-    recheckCiExposure: async () => ({ ok: true, value: CI_VIEW }),
     recheckRepository: async () => ({ ok: true }),
-    acceptCiExposure: () => ({ ok: true, value: CI_VIEW }),
     listRepositoryCandidates: async () => ({
       ok: true,
       value: { fetchedAt: CREATED_AT, candidates: [] },
@@ -1632,7 +1597,6 @@ describe("GET /api/products/:id", () => {
             id: REPOSITORY_ID,
             fullName: "acme/blog-web",
             githubId: null,
-            ci: CI_VIEW,
             configMissing: false,
             blocker: {
               kind: "access",
@@ -1659,7 +1623,6 @@ describe("GET /api/products/:id", () => {
             id: REPOSITORY_ID,
             fullName: "acme/blog-web",
             githubId: null,
-            ci: CI_RESPONSE,
             configMissing: false,
             blocker: {
               kind: "access",
@@ -1670,34 +1633,6 @@ describe("GET /api/products/:id", () => {
         ],
         workItemCount: 3,
       },
-    });
-  });
-
-  test("returns a repository that was never checked with null times", async () => {
-    const useCases = fakeUseCases({
-      getProduct: (id) => ({
-        id,
-        name: "ブログ",
-        createdAt: CREATED_AT,
-        updatedAt: UPDATED_AT,
-        repositories: [
-          {
-            id: REPOSITORY_ID,
-            fullName: "acme/blog-web",
-            githubId: null,
-            ci: UNCHECKED_VIEW,
-            configMissing: false,
-            blocker: null,
-          },
-        ],
-        workItemCount: 0,
-      }),
-    });
-
-    const result = await send(useCases, `/api/products/${ID}`);
-
-    expect(result.body).toMatchObject({
-      repositories: [{ ci: UNCHECKED_RESPONSE }],
     });
   });
 
@@ -1713,7 +1648,6 @@ describe("GET /api/products/:id", () => {
             id: REPOSITORY_ID,
             fullName: "acme/blog-web",
             githubId: null,
-            ci: UNCHECKED_VIEW,
             configMissing: true,
             blocker: null,
           },
@@ -2285,144 +2219,6 @@ describe("POST /api/products/:id/repositories/:repositoryId/repository-check", (
       body: { code: "gh_timeout" },
     });
   });
-});
-
-describe("POST /api/products/:id/repositories/:repositoryId/ci-check", () => {
-  const PATH = `/api/products/${ID}/repositories/${REPOSITORY_ID}/ci-check`;
-
-  test("returns the CI state after checking again", async () => {
-    expect(await send(fakeUseCases(), PATH, post("{}"))).toEqual({
-      status: 200,
-      body: CI_RESPONSE,
-    });
-  });
-
-  test("passes the product and the repository to the use case", async () => {
-    const calls: Parameters<ApiUseCases["recheckCiExposure"]>[] = [];
-    const useCases = fakeUseCases({
-      recheckCiExposure: async (...call) => {
-        calls.push(call);
-        return { ok: true, value: CI_VIEW };
-      },
-    });
-
-    await send(useCases, PATH, post("{}"));
-
-    expect(calls).toEqual([[ID, REPOSITORY_ID]]);
-  });
-
-  test("returns 404 for an unknown repository", async () => {
-    const useCases = fakeUseCases({
-      recheckCiExposure: async () => ({ ok: false, reason: "not_found" }),
-    });
-
-    expect(await send(useCases, PATH, post("{}"))).toEqual({
-      status: 404,
-      body: { error: "Not Found" },
-    });
-  });
-
-  test("returns 503 with the kind of gh failure", async () => {
-    const useCases = fakeUseCases({
-      recheckCiExposure: async () => ({
-        ok: false,
-        reason: "unavailable",
-        failure: "gh_timeout",
-      }),
-    });
-
-    expect(await send(useCases, PATH, post("{}"))).toEqual({
-      status: 503,
-      body: { code: "gh_timeout" },
-    });
-  });
-
-  test("does not check a repository id that is not a UUID", async () => {
-    const calls: unknown[] = [];
-    const useCases = fakeUseCases({
-      recheckCiExposure: async (...call) => {
-        calls.push(call);
-        return { ok: true, value: CI_VIEW };
-      },
-    });
-
-    await send(
-      useCases,
-      `/api/products/${ID}/repositories/not-a-uuid/ci-check`,
-      post("{}"),
-    );
-
-    expect(calls).toEqual([]);
-  });
-});
-
-describe("POST /api/products/:id/repositories/:repositoryId/ci-acceptance", () => {
-  const PATH = `/api/products/${ID}/repositories/${REPOSITORY_ID}/ci-acceptance`;
-  const BODY = JSON.stringify({
-    findingsKey: "key-a",
-    choice: "hold_ci_files",
-  });
-
-  test("returns the CI state after accepting", async () => {
-    expect(await send(fakeUseCases(), PATH, post(BODY))).toEqual({
-      status: 200,
-      body: CI_RESPONSE,
-    });
-  });
-
-  test("passes the key of the findings and the choice", async () => {
-    const calls: Parameters<ApiUseCases["acceptCiExposure"]>[] = [];
-    const useCases = fakeUseCases({
-      acceptCiExposure: (...call) => {
-        calls.push(call);
-        return { ok: true, value: CI_VIEW };
-      },
-    });
-
-    await send(useCases, PATH, post(BODY));
-
-    expect(calls).toEqual([
-      [ID, REPOSITORY_ID, { findingsKey: "key-a", choice: "hold_ci_files" }],
-    ]);
-  });
-
-  test("returns 409 when the findings changed since the screen showed them", async () => {
-    const useCases = fakeUseCases({
-      acceptCiExposure: () => ({ ok: false, reason: "stale" }),
-    });
-
-    expect(await send(useCases, PATH, post(BODY))).toEqual({
-      status: 409,
-      body: { error: "Conflict", reason: "stale" },
-    });
-  });
-
-  test("returns 404 for an unknown repository", async () => {
-    const useCases = fakeUseCases({
-      acceptCiExposure: () => ({ ok: false, reason: "not_found" }),
-    });
-
-    expect(await send(useCases, PATH, post(BODY))).toEqual({
-      status: 404,
-      body: { error: "Not Found" },
-    });
-  });
-
-  test.each([
-    ["no key", '{"choice":"accept"}'],
-    ["a key that is not a string", '{"findingsKey":1,"choice":"accept"}'],
-    ["no choice", '{"findingsKey":"key-a"}'],
-    ["an unknown choice", '{"findingsKey":"key-a","choice":"maybe"}'],
-    [
-      "an extra field",
-      '{"findingsKey":"key-a","choice":"accept","checkedAt":"x"}',
-    ],
-  ])(
-    "returns 400 for a body without the key and the choice (%s)",
-    async (_case, body) => {
-      expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
-    },
-  );
 });
 
 describe("GET /api/github/repositories", () => {

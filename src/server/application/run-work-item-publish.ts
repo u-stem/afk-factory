@@ -24,6 +24,7 @@ import {
   pushApproved,
   type TreeChange,
 } from "@/server/domain/ci-files";
+import { holdsWorkflowChanges } from "@/server/domain/config-rules";
 import { codeSpan } from "@/server/domain/markdown-code";
 import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
@@ -44,8 +45,9 @@ const REPOSITORY_TEMPLATES = [
  * 本文を書かせる前に、着手のコミットの後から検証した HEAD までを、秘密の値の走査にかける。
  * 見つかれば `leak_found` に、走査できなければ `leak_scan_failed` にし、push も PR の作成もしない。
  * 書かせた題と本文も、PR を作る前に走査する。見つかったときと走査できないときの扱いは、コミットと同じ。
- * 走査の後、本文を書かせる前に、CI を確かめ直す。判断が要るか確かめられなければ、push せずに一時停止にする(`ci_exposure`)。
- * 差分が CI のファイルに触れ、止める側なら、人が承認したコミットでない限り、push せずに一時停止にする(`ci_files_changed`)。
+ * 走査の後、本文を書かせる前に、push の向かう先が正しいリポジトリかを確かめる。確かめられなければ、push せずに `publish_failed` にする。
+ * 差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)なら、人が承認したコミットでない限り、push せずに一時停止にする(`ci_files_changed`)。
+ * 設定は、着手のコミットから読んだものを使う。初期設定の項目は、設定のファイルがまだないので、いつも止める。
  * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
  * HEAD がブランチを離れていれば、`publish_failed` にする。ブランチの先頭が、検証したコミットとは言えないため。
  * push するのは、検証した HEAD のコミット。人の確認が要る変更の印も、そのコミットまでの変更から決める。
@@ -213,8 +215,8 @@ async function ciFilePaths(
     .map((change) => change.path);
 }
 
-// push の直前に、CI を確かめ直す。判断が要るか確かめられなければ、`ci_exposure` で止める。
-// 止める側で、差分に CI のファイルがあれば、人が承認したコミットでない限り、`ci_files_changed` で止める。
+// push の直前に、向かう先が正しいリポジトリかを確かめる。確かめられなければ、`publish_failed` にする。
+// 止める側の設定(`holdsWorkflowChanges`)で、差分に CI のファイルがあれば、人が承認したコミットでない限り、`ci_files_changed` で止める。
 // PR の文を書かせる前(`newTarget` より前)に行う。止めるときに、書かせる費用を払わないため。
 // `enterCritical` より前なので、確かめの間も一時停止と中止を受ける。
 async function checkBeforePush(
@@ -223,16 +225,22 @@ async function checkBeforePush(
   ciPaths: readonly string[],
 ): Promise<void> {
   const { deps, run } = context;
-  const gate = await deps.checkBeforePush({
+  const target = await deps.checkPushTarget({
     workItemId: run.workItemId,
     repository: run.repository,
   });
   context.stop.check();
-  if (gate.kind === "blocked") throw new RunPaused("ci_exposure", null);
-  if (!gate.holdCiFiles || ciPaths.length === 0 || pushApproved(run, head)) {
+  if (target.kind === "blocked") {
+    throw new RunFailure("publish_failed", target.detail);
+  }
+  if (
+    !holdsWorkflowChanges(context.config) ||
+    ciPaths.length === 0 ||
+    pushApproved(run, head)
+  ) {
     return;
   }
-  throw new RunPaused("ci_files_changed", head);
+  throw new RunPaused(head);
 }
 
 // 向き先を先に読む。読めずに失敗する実行に、本文を書かせる費用を払わないため。

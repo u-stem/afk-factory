@@ -16,8 +16,6 @@ const REPOSITORY: GithubRepository = {
 
 function setUp(repository: GithubRepository | null = REPOSITORY) {
   const asked: string[] = [];
-  // CI を確かめたリポジトリの名前。
-  const ciChecked: string[] = [];
   // 着手の確かめを頼んだ回数。
   const mayStart = { count: 0 };
   const answer = {
@@ -46,17 +44,13 @@ function setUp(repository: GithubRepository | null = REPOSITORY) {
         return answer;
       },
     },
-    checkCiExposure: async (target) => {
-      ciChecked.push(target.fullName);
-      return { kind: "clear" };
-    },
     clock: { now: () => NOW },
     idGenerator: { generate: () => "repository-b" },
     onMayStart: () => {
       mayStart.count += 1;
     },
   });
-  return { restoreRepository, asked, ciChecked, mayStart };
+  return { restoreRepository, asked, mayStart };
 }
 
 describe("createRestoreRepository", () => {
@@ -94,14 +88,6 @@ describe("createRestoreRepository", () => {
       reason: "invalid",
       errors: [{ field: "repository", code: "not_found" }],
     });
-  });
-
-  test("checks the CI of the restored repository", async () => {
-    const { restoreRepository, ciChecked } = setUp();
-
-    await restoreRepository("product-a", { githubId: "R_1" });
-
-    expect(ciChecked).toEqual(["acme/blog-web"]);
   });
 
   test("asks for a start check after registering it again", async () => {

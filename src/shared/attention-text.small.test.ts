@@ -46,22 +46,8 @@ describe("attentionText", () => {
         reason: "ci_files_changed",
         workItemId: "w",
         title: "ログインを直す",
-        productId: null,
       },
       "ワークフローの変更を確かめてください",
-      "ログインを直す",
-    ],
-    [
-      "CI settings to check",
-      {
-        key: "a",
-        kind: "decision_needed",
-        reason: "ci_exposure",
-        workItemId: "w",
-        title: "ログインを直す",
-        productId: "p",
-      },
-      "CI の設定を確かめてください",
       "ログインを直す",
     ],
     [

@@ -1,4 +1,3 @@
-import type { CheckCiExposure } from "@/server/application/check-ci-exposure";
 import type { Clock } from "@/server/application/ports/clock";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
@@ -43,12 +42,9 @@ function invalid(code: RepositoryFieldError["code"]): RegisterRepositoryResult {
  * 使ってよければ(`judgeRepositoryAccess`)、GitHub が返した今の名前と ID で書く。確かめた結果は書かない(着手の前に確かめ直す)。
  * 消したプロダクトや、ない ID のために gh を起動しないよう、プロダクトを先に軽く確かめる。
  * gh を待つ間に消されることもあるので、書き込みと同じトランザクションでも、保存先が確かめる。
- * 登録したら、続けて CI の状態を調べて記録する(`checkCiExposure`)。記録した結果は使わない。
- * 応答は、調べ終えてから返す。画面に、すぐ結果を出すため。
- * 調べられなくても(gh の失敗)、登録は取り消さない。状態は、まだ調べていないままになる。
  * 登録したら、着手を確かめさせる(`onMayStart`)。新しいリポジトリの設定のファイルの確かめを、次の間隔まで待たないため。
  *
- * @param deps 保存先、GitHub の問い合わせ、CI の確かめ、時刻と ID の ports、着手を確かめさせる関数。
+ * @param deps 保存先、GitHub の問い合わせ、時刻と ID の ports、着手を確かめさせる関数。
  * @param productId 登録先のプロダクトの ID。
  * @param reference 登録するリポジトリの ID か、ID を持たない行の正式な名前。
  * @returns 登録した行の ID か、理由。使ってはいけないか登録済みなら `invalid`、gh で問い合わせられなければ `unavailable`、
@@ -58,7 +54,6 @@ export async function registerRepository(
   deps: {
     readonly repository: Pick<ProductRepository, "findById" | "addRepository">;
     readonly github: Pick<GithubRepositories, "findById" | "findByName">;
-    readonly checkCiExposure: CheckCiExposure;
     readonly clock: Clock;
     readonly idGenerator: IdGenerator;
     readonly onMayStart: () => void;
@@ -94,14 +89,6 @@ export async function registerRepository(
   };
   const written = deps.repository.addRepository(newRepository);
   if (written === "added") {
-    await deps.checkCiExposure(
-      {
-        productId,
-        fullName: newRepository.fullName,
-        githubId: newRepository.githubId,
-      },
-      { reuse: false },
-    );
     deps.onMayStart();
     return { ok: true, value: { id: newRepository.id } };
   }

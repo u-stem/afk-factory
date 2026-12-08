@@ -57,18 +57,3 @@ describe("startBlocker for repository checks", () => {
     expect(startBlocker({ ...READY, status: "paused", block })).toBeNull();
   });
 });
-
-describe("startBlocker for CI checks", () => {
-  const READY = {
-    productRepositories: ["acme/web"],
-    repository: "acme/web",
-    block: "ci_exposure",
-  } as const;
-
-  test.each([["todo"], ["paused"]] as const)(
-    "answers the CI mark (%s)",
-    (status) => {
-      expect(startBlocker({ ...READY, status })).toBe("ci_exposure");
-    },
-  );
-});

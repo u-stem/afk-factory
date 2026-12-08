@@ -153,7 +153,6 @@ describe("rowNoteOf", () => {
     ["owner_outside", "リポジトリが、あなたか所属する組織の下にありません"],
     ["no_push", "リポジトリに push できません"],
     ["archived", "リポジトリがアーカイブされています"],
-    ["ci_exposure", "CI の設定を確かめてください"],
   ] as const)(
     "tells why the factory cannot start a todo item (%s)",
     (startBlocker, text) => {
@@ -259,11 +258,6 @@ describe("rowNoteOf for paused items", () => {
       "CI files changed",
       { pauseReason: "ci_files_changed" },
       "ワークフローの変更を確かめてください",
-    ],
-    [
-      "CI exposure",
-      { pauseReason: "ci_exposure" },
-      "CI の設定を確かめてください",
     ],
     [
       "resume requested",
@@ -539,10 +533,9 @@ const FAILURE_KINDS: Record<FailureKind, true> = {
 };
 
 const CI_PAUSE_REASONS: Record<
-  Extract<PauseReason, "ci_files_changed" | "ci_exposure">,
+  Extract<PauseReason, "ci_files_changed">,
   true
 > = {
-  ci_exposure: true,
   ci_files_changed: true,
 };
 

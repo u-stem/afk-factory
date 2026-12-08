@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { BeforePushOutcome } from "@/server/application/check-before-push";
+import type { PushTargetOutcome } from "@/server/application/check-push-target";
 import type {
   AgentOutcome,
   AgentRequest,
@@ -134,6 +134,7 @@ const CONFIG: RepoConfig = {
   ],
   prTemplate: null,
   protectedPaths: [],
+  workflowChanges: "hold",
 };
 
 const FACTORY_STAGE: StageExtensions = {
@@ -291,8 +292,8 @@ type Options = {
   leakScan?: LeakScanResult<CommitLeakFinding>;
   /** PR の文の走査の結果。省くと、見つからない。 */
   textScan?: LeakScanResult<PrTextLeakFinding>;
-  /** push の直前の CI の確かめの答え。省くと、push してよく、CI のファイルは止める。 */
-  beforePush?: BeforePushOutcome;
+  /** push の直前の、向き先の確かめの答え。省くと、push してよい。 */
+  pushTarget?: PushTargetOutcome;
   /** この手順の途中で、利用者が止めたことにする。 */
   stopDuring?:
     | "sync"
@@ -310,7 +311,7 @@ type Options = {
     | "leakScan"
     | "textScan"
     | "listSymlinks"
-    | "checkBeforePush";
+    | "checkPushTarget";
 };
 
 // 偽の ports で流れを組み立て、呼び出しと書き込みを記録する。
@@ -526,10 +527,15 @@ function setUp(options: Options = {}) {
         return options.textScan ?? { kind: "clean" };
       },
     },
-    checkBeforePush: async (target) => {
+    checkPushTarget: async (target) => {
       gateTargets.push(target);
-      stopAt("checkBeforePush");
-      return options.beforePush ?? { kind: "clear", holdCiFiles: true };
+      stopAt("checkPushTarget");
+      return options.pushTarget ?? { kind: "clear" };
+    },
+    ciExposure: {
+      read: async () => {
+        throw new Error("the CI settings are read only for a setup item");
+      },
     },
     extensions: {
       write:
@@ -1630,7 +1636,7 @@ describe("createRunWorkItem", () => {
     test.each<[string, LeakScanResult<CommitLeakFinding>]>([
       ["found", FOUND],
       ["failed", SCAN_FAILED],
-    ])("checks no CI when the scan %s", async (_case, leakScan) => {
+    ])("checks no push target when the scan %s", async (_case, leakScan) => {
       const world = setUp({ leakScan });
 
       await world.start();
@@ -2314,7 +2320,7 @@ describe("createRunWorkItem", () => {
     const HEAD = SIGNED_COMMIT.sha;
     const HELD_AT = new Date(NOW.getTime() - 60_000);
 
-    test("checks the CI with the work item and the repository of the run", async () => {
+    test("checks the push target with the work item and the repository of the run", async () => {
       const world = setUp();
 
       await world.start();
@@ -2324,37 +2330,29 @@ describe("createRunWorkItem", () => {
       ]);
     });
 
-    test("pauses the run for the CI exposure when the check blocks", async () => {
-      const world = setUp({ beforePush: { kind: "blocked" } });
+    test("fails the run when the push target cannot be verified", async () => {
+      const world = setUp({
+        pushTarget: { kind: "blocked", detail: "the target moved" },
+      });
 
       await world.start();
 
-      expect(world.changes).toEqual([
-        {
-          at: NOW,
-          actor: "factory",
-          reason: "ci_exposure",
-          runId: RUN.id,
-          run: {
-            result: "paused",
-            pauseReason: "ci_exposure",
-            pausedAt: NOW,
-            resumeAt: null,
-            resumeRequestedAt: null,
-          },
-        },
-      ]);
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        failureKind: "publish_failed",
+        failureDetail: "the target moved",
+      });
     });
 
     test.each<[string, Options]>([
-      ["blocked", { beforePush: { kind: "blocked" } }],
+      ["blocked", { pushTarget: { kind: "blocked", detail: "moved" } }],
       ["CI files held", { changes: [WORKFLOW] }],
       [
         "blocked with an open PR",
         {
           run: PUBLISHING,
           openPullRequest: OPEN_PR,
-          beforePush: { kind: "blocked" },
+          pushTarget: { kind: "blocked", detail: "moved" },
         },
       ],
       [
@@ -2370,7 +2368,7 @@ describe("createRunWorkItem", () => {
     });
 
     test.each<[string, Options]>([
-      ["blocked", { beforePush: { kind: "blocked" } }],
+      ["blocked", { pushTarget: { kind: "blocked", detail: "moved" } }],
       ["CI files held", { changes: [WORKFLOW] }],
     ])(
       "does not ask for the pull request text (%s)",
@@ -2391,6 +2389,17 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.cleanups).toEqual([]);
+    });
+
+    test("holds the CI files when the config says hold", async () => {
+      const world = setUp({
+        config: { ...CONFIG, workflowChanges: "hold" },
+        changes: [WORKFLOW],
+      });
+
+      await world.start();
+
+      expect(world.changes[0]?.run?.pauseReason).toBe("ci_files_changed");
     });
 
     test("pauses the run for the CI files and records the held commit", async () => {
@@ -2447,9 +2456,9 @@ describe("createRunWorkItem", () => {
 
     test.each<[string, Options]>([
       [
-        "not holding",
+        "the config allows the workflow changes",
         {
-          beforePush: { kind: "clear", holdCiFiles: false },
+          config: { ...CONFIG, workflowChanges: "allow" },
           changes: [WORKFLOW],
         },
       ],
@@ -2500,9 +2509,9 @@ describe("createRunWorkItem", () => {
       expect(world.changes[0]?.run?.pauseReason).toBe("ci_files_changed");
     });
 
-    test("flags the CI files in the record when it does not hold", async () => {
+    test("flags the CI files in the record when the config allows them", async () => {
       const world = setUp({
-        beforePush: { kind: "clear", holdCiFiles: false },
+        config: { ...CONFIG, workflowChanges: "allow" },
         changes: [WORKFLOW],
       });
 
@@ -2526,14 +2535,14 @@ describe("createRunWorkItem", () => {
     });
 
     test("writes nothing when stopped during the check", async () => {
-      const world = setUp({ stopDuring: "checkBeforePush" });
+      const world = setUp({ stopDuring: "checkPushTarget" });
 
       await world.start();
 
       expect(world.changes).toEqual([]);
     });
 
-    test("checks no CI after a stop while reading the links", async () => {
+    test("checks no push target after a stop while reading the links", async () => {
       const world = setUp({ stopDuring: "listSymlinks" });
 
       await world.start();
@@ -2542,7 +2551,7 @@ describe("createRunWorkItem", () => {
     });
 
     test("reads no pull request template after a stop during the check", async () => {
-      const world = setUp({ run: RESUMED, stopDuring: "checkBeforePush" });
+      const world = setUp({ run: RESUMED, stopDuring: "checkPushTarget" });
 
       await world.start();
 

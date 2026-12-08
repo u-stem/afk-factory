@@ -14,7 +14,6 @@ export const CONFLICT_REASONS = [
   "not_resumable",
   "not_cancelable",
   "not_undoable",
-  "stale",
   "conflict",
 ] as const;
 

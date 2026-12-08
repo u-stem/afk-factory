@@ -10,6 +10,7 @@ describe("parseRepoConfig", () => {
       checks: [{ name: "test", run: "bun test" }],
       prTemplate: ".github/pull_request_template.md",
       protectedPaths: ["infra/**"],
+      workflowChanges: "allow",
     });
 
     expect(parseRepoConfig(text)).toEqual({
@@ -19,6 +20,7 @@ describe("parseRepoConfig", () => {
         checks: [{ name: "test", run: "bun test" }],
         prTemplate: ".github/pull_request_template.md",
         protectedPaths: ["infra/**"],
+        workflowChanges: "allow",
       },
     });
   });
@@ -35,6 +37,40 @@ describe("parseRepoConfig", () => {
         checks: [{ name: "test", run: "bun test" }],
         prTemplate: null,
         protectedPaths: [],
+        workflowChanges: "hold",
+      },
+    });
+  });
+
+  test.each(["hold", "allow"] as const)(
+    "reads workflowChanges %s as it is",
+    (workflowChanges) => {
+      const text = JSON.stringify({
+        checks: [{ name: "test", run: "bun test" }],
+        workflowChanges,
+      });
+
+      expect(parseRepoConfig(text)).toMatchObject({
+        config: { workflowChanges },
+      });
+    },
+  );
+
+  test.each([
+    ["an unknown word", "ask"],
+    ["a boolean", true],
+    ["null", null],
+  ])("reports workflowChanges that is %s", (_case, workflowChanges) => {
+    const text = JSON.stringify({
+      checks: [{ name: "test", run: "bun test" }],
+      workflowChanges,
+    });
+
+    expect(parseRepoConfig(text)).toEqual({
+      kind: "invalid",
+      issues: {
+        items: [{ kind: "shape", path: "workflowChanges", problem: "invalid" }],
+        omitted: 0,
       },
     });
   });

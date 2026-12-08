@@ -599,8 +599,8 @@ function WorkItemDetailView({
   const omittedIssuesText = omittedConfigIssuesText(
     item.configIssues?.omitted ?? 0,
   );
-  // 設定の画面で解く印(`settingsTarget`)のときだけ、知らせの帯から、そのプロダクトの設定の画面の、リポジトリの行へ移れるようにする。CI の判断と、設定のファイルがないことは、そこで見るため。
-  const target = settingsTarget({ ...item, run: run ?? null });
+  // 設定の画面で解く印(`settingsTarget`)のときだけ、知らせの帯から、そのプロダクトの設定の画面の、リポジトリの行へ移れるようにする。設定のファイルがないことと、使えない理由は、そこで見るため。
+  const target = settingsTarget(item);
   const progress = progressNoteOf(itemWithRun, fixLimit);
   const edit = useScreenDialog();
   // 実行のタブで人が開閉した回。画面が持つので、タブを移っても、読み直しても残る。

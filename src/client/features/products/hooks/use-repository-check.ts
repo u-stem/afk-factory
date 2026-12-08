@@ -5,7 +5,7 @@ import {
   recheckRepository,
   type RepositorySummary,
 } from "@/client/features/products/api/products-api";
-import { recheckFailureMessage } from "@/client/features/products/lib/ci-exposure-text";
+import { recheckFailureMessage } from "@/client/features/products/lib/repository-blocker-text";
 import { focusRowIfLost } from "@/client/features/products/lib/row-focus";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { createSingleFlight } from "@/client/lib/single-flight";

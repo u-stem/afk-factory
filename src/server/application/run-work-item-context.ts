@@ -1,8 +1,9 @@
-import type { CheckBeforePush } from "@/server/application/check-before-push";
+import type { CheckPushTarget } from "@/server/application/check-push-target";
 import type {
   AgentOutcome,
   AgentRunner,
 } from "@/server/application/ports/agent-runner";
+import type { CiExposureSource } from "@/server/application/ports/ci-exposure-source";
 import type { Clock } from "@/server/application/ports/clock";
 import type { CommandRunner } from "@/server/application/ports/command-runner";
 import type { ExtensionStore } from "@/server/application/ports/extension-store";
@@ -31,7 +32,7 @@ import type {
   MergedExtensions,
   StageExtensions,
 } from "@/server/domain/extension";
-import type { CiPauseReason, FailureKind, RunPhase } from "@/server/domain/run";
+import type { FailureKind, RunPhase } from "@/server/domain/run";
 import type { WorkItem } from "@/server/domain/work-item";
 
 /** 作業項目を進める流れが使う ports と、`main.ts` が渡す infrastructure の値。 */
@@ -48,8 +49,10 @@ export type RunWorkItemDeps = {
   >;
   /** push の前に、push するコミットと、エージェントが書いた PR の文を走査する。 */
   readonly leaks: Pick<LeakScanner, "scan" | "scanText">;
-  /** push の直前に、CI の状態を確かめ直す。CI のファイルの変更を止めるかも答える。 */
-  readonly checkBeforePush: CheckBeforePush;
+  /** push の直前に、push の向かう先が、正しいリポジトリかを確かめる。 */
+  readonly checkPushTarget: CheckPushTarget;
+  /** 初期設定の PR の本文に書く、CI の設定を、GitHub で読む。 */
+  readonly ciExposure: CiExposureSource;
   readonly extensions: Pick<ExtensionStore, "write">;
   readonly status: Pick<FactoryStatus, "recordRateLimit">;
   readonly clock: Clock;
@@ -98,15 +101,13 @@ export class UsageLimitReached extends Error {
   }
 }
 
-/** push の直前の確かめで、実行を一時停止にすることを知らせる例外。失敗にせず、`settle` が一時停止を書く。 */
+/** push する差分が CI のファイルに触れ、止める側の設定のとき、実行を一時停止にすることを知らせる例外。失敗にせず、`settle` が一時停止を書く。 */
 export class RunPaused extends Error {
-  readonly reason: CiPauseReason;
-  /** CI のファイルの変更で止めたコミット。`ci_exposure` では null。 */
-  readonly heldSha: string | null;
+  /** 止めたコミット。 */
+  readonly heldSha: string;
 
-  constructor(reason: CiPauseReason, heldSha: string | null) {
-    super(`the run was paused before the push: ${reason}`);
-    this.reason = reason;
+  constructor(heldSha: string) {
+    super("the run was paused before the push: ci_files_changed");
     this.heldSha = heldSha;
   }
 }

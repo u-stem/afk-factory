@@ -25,15 +25,20 @@ type SetupPrNotes = {
 /**
  * 初期設定の PR の本文に足す節を作る。
  *
- * 決まった文(`SETUP_PR_NOTICE`)と、判断が要る点と、入れなかったコマンドの2つの節を、この順に並べる。
+ * 決まった文(`SETUP_PR_NOTICE`)と、判断が要る点と、入れなかったコマンドと、CI の3つの節を、この順に並べる。
+ * CI の節は、呼ぶ側が作ったもの(`ciSection`)をそのまま置く。ファクトリーが GitHub の設定から書く文で、エージェントの文を含まない。
  * エージェントの文(点、コマンド、理由)は、すべてコードの範囲に入れる。`@` の通知と `#12` の参照が効かず、HTML としても読まれないため。
  * どの行も、決まった文か、`- ` に続く決まった文かコードの範囲で始まる。行の頭にエージェントの文が来ないので、開いたままのコメントや折りたたみは残らない。
  * 空の文は、コードの範囲にできないので、点は外し、理由は「理由なし」にする。
  *
  * @param notes エージェントが決まった形で返した値。返さなかったときは undefined。
+ * @param ci CI の節(`ciSection`)。
  * @returns 本文の後に足す、空の行でつないだ文。
  */
-export function setupPrSections(notes: SetupPrNotes | undefined): string {
+export function setupPrSections(
+  notes: SetupPrNotes | undefined,
+  ci: string,
+): string {
   const points =
     notes === undefined
       ? [NOT_REPORTED]
@@ -53,6 +58,7 @@ export function setupPrSections(notes: SetupPrNotes | undefined): string {
     bulletsOrNone(points),
     "#### 入れなかったコマンド",
     bulletsOrNone(excluded),
+    ci,
   ].join("\n\n");
 }
 
@@ -64,13 +70,15 @@ export function setupPrSections(notes: SetupPrNotes | undefined): string {
  *
  * @param notes エージェントが決まった形で返した値。返さなかったときは undefined。
  * @param body エージェントが書いた本文。
+ * @param ci CI の節(`ciSection`)。
  * @returns PR の本文。この後に、ファクトリーの記録が足される。
  */
 export function setupPrBody(
   notes: SetupPrNotes | undefined,
   body: string,
+  ci: string,
 ): string {
-  return [setupPrSections(notes), "---", body].join("\n\n");
+  return [setupPrSections(notes, ci), "---", body].join("\n\n");
 }
 
 function reasonText(reason: string): string {

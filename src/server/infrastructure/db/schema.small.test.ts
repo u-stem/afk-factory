@@ -6,7 +6,6 @@ import { getTableConfig, SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 import {
   products,
   repositories,
-  repositoryCiAcceptances,
   runs,
   workItems,
   workItemStatusChanges,
@@ -31,14 +30,6 @@ describe("schema", () => {
     ).toEqual(["products"]);
   });
 
-  test("refers to the products from the CI acceptances", () => {
-    const { foreignKeys } = getTableConfig(repositoryCiAcceptances);
-
-    expect(
-      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
-    ).toEqual(["products"]);
-  });
-
   test("refers to the work items from the runs", () => {
     const { foreignKeys } = getTableConfig(runs);
 
@@ -57,7 +48,6 @@ describe("schema", () => {
 
   test.each([
     ["repositories", repositories, [undefined]],
-    ["repository_ci_acceptances", repositoryCiAcceptances, [undefined]],
     ["work_items", workItems, [undefined]],
     ["runs", runs, [undefined]],
     ["work_item_status_changes", workItemStatusChanges, [undefined, undefined]],

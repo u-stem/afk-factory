@@ -60,7 +60,6 @@ describe("notificationContent", () => {
       reason: "ci_files_changed",
       workItemId: "item-1",
       title: "Add a login form",
-      productId: "product-1",
     };
 
     expect(notificationContent(entry)).toEqual({
@@ -69,37 +68,6 @@ describe("notificationContent", () => {
       tag: "paused:run-1",
       url: "/items/item-1/runs",
     });
-  });
-
-  test("sends the CI settings check to the settings of the product", () => {
-    const entry: AttentionEntry = {
-      key: "paused:run-1",
-      kind: "decision_needed",
-      reason: "ci_exposure",
-      workItemId: "item-1",
-      title: "Add a login form",
-      productId: "product-1",
-    };
-
-    expect(notificationContent(entry)).toEqual({
-      title: "CI の設定を確かめてください",
-      body: "Add a login form",
-      tag: "paused:run-1",
-      url: "/products/product-1/settings",
-    });
-  });
-
-  test("sends the CI settings check to the item when it has no product", () => {
-    const entry: AttentionEntry = {
-      key: "paused:run-1",
-      kind: "decision_needed",
-      reason: "ci_exposure",
-      workItemId: "item-1",
-      title: "Add a login form",
-      productId: null,
-    };
-
-    expect(notificationContent(entry).url).toBe("/items/item-1/runs");
   });
 
   test("tells a repeated failure with the failure sentence only", () => {

@@ -338,10 +338,9 @@ describe("factoryStatusLine", () => {
         {
           key: "paused:r1",
           kind: "decision_needed",
-          reason: "ci_exposure",
+          reason: "ci_files_changed",
           workItemId: "item-1",
           title: "ログインを直す",
-          productId: "p",
         },
       ],
     });

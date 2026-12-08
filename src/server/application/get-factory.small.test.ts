@@ -287,7 +287,6 @@ describe("createGetFactory", () => {
         reason: "ci_files_changed",
         workItemId: "item-p",
         title: "Title of item-p",
-        productId: null,
       },
     ]);
   });

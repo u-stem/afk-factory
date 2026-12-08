@@ -158,32 +158,19 @@ describe("listAttention", () => {
     ]);
   });
 
-  describe("a paused item that waits for a decision", () => {
-    test.each(["ci_files_changed", "ci_exposure"] as const)(
-      "lists the run paused for %s",
-      (pauseReason) => {
-        const run = pausedRun({ id: "run-9", pauseReason });
+  describe("a paused item that waits for an approval", () => {
+    test("lists the run paused for a change of the CI files", () => {
+      const run = pausedRun({ id: "run-9", pauseReason: "ci_files_changed" });
 
-        expect(attentionOf({ pausedRuns: [run] })).toEqual([
-          {
-            key: "paused:run-9",
-            kind: "decision_needed",
-            reason: pauseReason,
-            workItemId: "item-1",
-            title: "Title of item-1",
-            productId: null,
-          },
-        ]);
-      },
-    );
-
-    test("tells the product that the item belongs to", () => {
-      const run = pausedRun({ pauseReason: "ci_exposure" });
-      const items = [workItem("item-1", { effectiveProductId: "product-1" })];
-
-      const [entry] = attentionOf({ pausedRuns: [run], items });
-
-      expect(entry).toMatchObject({ productId: "product-1" });
+      expect(attentionOf({ pausedRuns: [run] })).toEqual([
+        {
+          key: "paused:run-9",
+          kind: "decision_needed",
+          reason: "ci_files_changed",
+          workItemId: "item-1",
+          title: "Title of item-1",
+        },
+      ]);
     });
 
     test.each([

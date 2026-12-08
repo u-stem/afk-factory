@@ -15,6 +15,7 @@ const PRESENT = {
     checks: [{ name: "test", run: "bun test" }],
     prTemplate: null,
     protectedPaths: [],
+    workflowChanges: "hold",
   },
 } as const;
 
