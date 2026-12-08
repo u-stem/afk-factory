@@ -191,12 +191,15 @@
   - `.claude/CLAUDE.md`
   - `AGENTS.md`
   - 大文字と小文字は区別しない
+  - この3つは、ファクトリーが実装の実行に指示として渡すファイルと同じである（[agent.md](./agent.md) の「リポジトリの拡張として読むもの」）
   - 判定の SSOT は `src/server/domain/claude-md.ts` の `existingInstructionPath` である
 - 理由は、次のとおりである
   - 人が書いたものを上書きしない
-  - Claude Code は、`CLAUDE.md` がないときだけ `AGENTS.md` を読む
+  - Claude Code は、`CLAUDE.md` も `.claude/CLAUDE.md` もないときだけ `AGENTS.md` を読む
     - `CLAUDE.md` を足すと、`AGENTS.md` が読まれなくなる
   - 大文字と小文字を区別しないファイルシステムでは、`claude.md` と `CLAUDE.md` がぶつかる
+    - ファクトリーが指示として読むのは、綴りが一致するファイルだけである
+    - 足さない判定は、この衝突を避けるため、区別せずに探す
 - git が `CLAUDE.md` を無視していれば、足さない
   - マージの後の取り込みが、人の手元の、無視された `CLAUDE.md` を黙って上書きするため
   - 案の確かめの作業のフォルダで、`git check-ignore` で確かめる
@@ -208,7 +211,6 @@
 - 設定のファイルが既にあるリポジトリには、案を作らない
   - 人が、作業項目として頼む
     - ファクトリーは、`CLAUDE.md` の変更に、人の確認が要る印を付ける
-- ファクトリーが `AGENTS.md` を実装の実行に渡すかは、この文書の外である
 
 ## 頼み方
 

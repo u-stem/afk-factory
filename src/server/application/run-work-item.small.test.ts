@@ -139,7 +139,7 @@ const CONFIG: RepoConfig = {
 const FACTORY_STAGE: StageExtensions = {
   stage: "factory",
   sha: null,
-  instructions: "factory rules",
+  instructions: [{ name: "instructions.md", content: "factory rules" }],
   skills: [],
   agents: [],
   mcpServers: {},
@@ -153,7 +153,7 @@ const REPOSITORY_STAGE: StageExtensions = {
   ...FACTORY_STAGE,
   stage: "repository",
   sha: SHA,
-  instructions: null,
+  instructions: [],
   reserved: [],
   skipped: [],
 };

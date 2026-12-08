@@ -8,6 +8,12 @@ import { codeSpan } from "@/server/domain/markdown-code";
 /** リポジトリに足す指示のファイルの、リポジトリ直下からのパス。 */
 export const CLAUDE_MD_PATH = "CLAUDE.md";
 
+/** Claude Code が `CLAUDE.md` と並べて読む、`.claude/` の下の指示のファイルの、リポジトリ直下からのパス。 */
+export const DOT_CLAUDE_MD_PATH = ".claude/CLAUDE.md";
+
+/** Claude Code が、`CLAUDE.md` も `.claude/CLAUDE.md` もないときだけ読む指示のファイルの、リポジトリ直下からのパス。 */
+export const AGENTS_MD_PATH = "AGENTS.md";
+
 /**
  * `CLAUDE.md` の案の部品の上限。
  *
@@ -44,13 +50,13 @@ export type ClaudeMdParts = {
   }[];
 };
 
-// 足さない対象にするファイルの名前。小文字で持ち、パスを小文字にしてから比べる。
+// 足さない対象にするファイルの名前。ファクトリーが指示として読むファイルと同じ3つで、パスを小文字にしてから比べる。
 // 大文字と小文字を区別しないファイルシステムでは、`claude.md` と `CLAUDE.md` がぶつかるため。
-const INSTRUCTION_PATHS: ReadonlySet<string> = new Set([
-  "claude.md",
-  ".claude/claude.md",
-  "agents.md",
-]);
+const INSTRUCTION_PATHS: ReadonlySet<string> = new Set(
+  [CLAUDE_MD_PATH, DOT_CLAUDE_MD_PATH, AGENTS_MD_PATH].map((path) =>
+    path.toLowerCase(),
+  ),
+);
 
 /**
  * リポジトリのルートにある、人が書いた指示のファイルのパスを答える。

@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import { existingInstructionPath } from "@/server/domain/claude-md";
 import {
   type MergedExtensions,
   mergeExtensions,
@@ -130,11 +131,13 @@ describe("FACTORY_STAGE", () => {
   });
 
   test("asks the agent to leave push and pull requests to the factory", () => {
-    expect(FACTORY_STAGE.instructions).toContain("push、PR の作成");
+    expect(FACTORY_STAGE.instructions[0]?.content).toContain("push、PR の作成");
   });
 
   test("leaves the co-author trailer to the commit attribution setting", () => {
-    expect(FACTORY_STAGE.instructions).not.toContain("Co-Authored-By");
+    expect(FACTORY_STAGE.instructions[0]?.content).not.toContain(
+      "Co-Authored-By",
+    );
   });
 
   test("denies git push and gh", () => {
@@ -168,7 +171,7 @@ describe("readRepositoryStage", () => {
     ).toEqual({
       stage: "repository",
       sha,
-      instructions: null,
+      instructions: [],
       skills: [],
       agents: [],
       mcpServers: {},
@@ -185,16 +188,99 @@ describe("readRepositoryStage", () => {
     expect(
       (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
         .instructions,
-    ).toBe("be careful");
+    ).toEqual([{ name: "CLAUDE.md", content: "be careful" }]);
   });
 
-  test("does not read a nested CLAUDE.md", async () => {
-    const sha = await commitToOrigin({ "sub/CLAUDE.md": "nested" });
+  test("reads .claude/CLAUDE.md as instructions", async () => {
+    const sha = await commitToOrigin({ ".claude/CLAUDE.md": "dot rules" });
 
     expect(
       (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
         .instructions,
-    ).toBeNull();
+    ).toEqual([{ name: ".claude/CLAUDE.md", content: "dot rules" }]);
+  });
+
+  test("reads the root CLAUDE.md and then .claude/CLAUDE.md when both exist", async () => {
+    const sha = await commitToOrigin({
+      ".claude/CLAUDE.md": "dot rules",
+      "CLAUDE.md": "root rules",
+    });
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([
+      { name: "CLAUDE.md", content: "root rules" },
+      { name: ".claude/CLAUDE.md", content: "dot rules" },
+    ]);
+  });
+
+  test("reads AGENTS.md when neither CLAUDE.md exists", async () => {
+    const sha = await commitToOrigin({ "AGENTS.md": "agent rules" });
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([{ name: "AGENTS.md", content: "agent rules" }]);
+  });
+
+  test("does not read AGENTS.md when the root CLAUDE.md exists", async () => {
+    const sha = await commitToOrigin({
+      "AGENTS.md": "agent rules",
+      "CLAUDE.md": "root rules",
+    });
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([{ name: "CLAUDE.md", content: "root rules" }]);
+  });
+
+  test("does not read AGENTS.md when .claude/CLAUDE.md exists", async () => {
+    const sha = await commitToOrigin({
+      ".claude/CLAUDE.md": "dot rules",
+      "AGENTS.md": "agent rules",
+    });
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([{ name: ".claude/CLAUDE.md", content: "dot rules" }]);
+  });
+
+  test.each([
+    ["a nested CLAUDE.md", "sub/CLAUDE.md"],
+    ["a nested AGENTS.md", "sub/AGENTS.md"],
+    ["a lower-case claude.md", "claude.md"],
+    ["a lower-case agents.md", "agents.md"],
+  ])("does not read %s", async (_name, path) => {
+    const sha = await commitToOrigin({ [path]: "ignored" });
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toEqual([]);
+  });
+
+  test("reads only paths that existingInstructionPath treats as instruction files", async () => {
+    const sha = await commitToOrigin({ "README.md": "hello" });
+    const paths: string[] = [];
+    const spy: GitWorkspace = {
+      ...git,
+      readFile: (fullName, readSha, path) => {
+        paths.push(path);
+        return git.readFile(fullName, readSha, path);
+      },
+    };
+
+    await readRepositoryStage(spy, FULL_NAME, sha, FACTORY_PORTS);
+
+    const instructionPaths = paths.filter(
+      (path) => path !== ".mcp.json" && path !== ".claude/settings.json",
+    );
+    expect(
+      instructionPaths.map((path) => existingInstructionPath([path])),
+    ).toEqual(instructionPaths);
   });
 
   test("reads skills by folder name", async () => {
@@ -610,7 +696,7 @@ describe("readRepositoryStage", () => {
     expect(
       (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
         .instructions,
-    ).toBe("still read");
+    ).toEqual([{ name: "CLAUDE.md", content: "still read" }]);
   });
 
   test("records nothing when every part is missing or fine", async () => {

@@ -18,7 +18,7 @@ function factoryStage(
   return {
     stage: "factory",
     sha: null,
-    instructions: "factory rules",
+    instructions: [{ name: "instructions.md", content: "factory rules" }],
     skills: [],
     agents: [],
     mcpServers: {},
@@ -36,7 +36,7 @@ function repositoryStage(
   return {
     stage: "repository",
     sha: "abc123",
-    instructions: "repository rules",
+    instructions: [{ name: "CLAUDE.md", content: "repository rules" }],
     skills: [],
     agents: [],
     mcpServers: {},
@@ -66,7 +66,7 @@ describe("mergeExtensions", () => {
   test("omits the heading of a stage without instructions", () => {
     const merged = mergedOk([
       factoryStage(),
-      repositoryStage({ instructions: null }),
+      repositoryStage({ instructions: [] }),
     ]);
 
     expect(merged.instructions).toBe(
@@ -75,7 +75,7 @@ describe("mergeExtensions", () => {
   });
 
   test("is empty when no stage has instructions", () => {
-    const merged = mergedOk([factoryStage({ instructions: null })]);
+    const merged = mergedOk([factoryStage({ instructions: [] })]);
 
     expect(merged.instructions).toBe("");
   });
@@ -228,7 +228,7 @@ describe("mergeExtensions", () => {
       }),
       repositoryStage({
         skills: [{ name: "lint", source: "skills/lint" }],
-        instructions: null,
+        instructions: [],
       }),
     ]);
 
@@ -245,23 +245,42 @@ describe("mergeExtensions", () => {
     ]);
   });
 
-  test.each([
-    ["factory", factoryStage(), "instructions.md"],
-    ["repository", repositoryStage(), "CLAUDE.md"],
-  ] as const)(
-    "records the instructions of the %s stage under their own file name",
-    (_stage, stage, name) => {
-      const merged = mergedOk([stage]);
+  test("joins the files of one stage with a blank line under a single heading", () => {
+    const merged = mergedOk([
+      repositoryStage({
+        instructions: [
+          { name: "CLAUDE.md", content: "root rules" },
+          { name: ".claude/CLAUDE.md", content: "dot rules" },
+        ],
+      }),
+    ]);
 
-      expect(merged.record[0]?.name).toBe(name);
-    },
-  );
+    expect(merged.instructions).toBe(
+      `## リポジトリの拡張\n\nroot rules\n\ndot rules\n\n${PRIORITY}`,
+    );
+  });
+
+  test("records each instruction file of a stage under its own name", () => {
+    const merged = mergedOk([
+      repositoryStage({
+        instructions: [
+          { name: "CLAUDE.md", content: "root rules" },
+          { name: ".claude/CLAUDE.md", content: "dot rules" },
+        ],
+      }),
+    ]);
+
+    expect(merged.record.map((entry) => entry.name)).toEqual([
+      "CLAUDE.md",
+      ".claude/CLAUDE.md",
+    ]);
+  });
 
   test("carries the skipped notes of each stage into the record", () => {
     const merged = mergedOk([
-      factoryStage({ instructions: null }),
+      factoryStage({ instructions: [] }),
       repositoryStage({
-        instructions: null,
+        instructions: [],
         skipped: [".mcp.json: ignored", "dropped a rule"],
       }),
     ]);

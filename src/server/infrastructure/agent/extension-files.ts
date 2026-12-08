@@ -22,7 +22,13 @@ import type {
   TreeEntry,
 } from "@/server/application/ports/git-workspace";
 import {
+  AGENTS_MD_PATH,
+  CLAUDE_MD_PATH,
+  DOT_CLAUDE_MD_PATH,
+} from "@/server/domain/claude-md";
+import {
   type ExpectedInit,
+  type InstructionFile,
   isValidPermissionRule,
   type MergedExtensions,
   type NamedItem,
@@ -111,7 +117,7 @@ const DANGEROUS_SERVER_NAMES = new Set([
 ]);
 
 async function loadFactoryStage(): Promise<StageExtensions> {
-  const [instructions, settingsText] = await Promise.all([
+  const [content, settingsText] = await Promise.all([
     Bun.file(join(FACTORY_STAGE_DIR, "instructions.md")).text(),
     Bun.file(join(FACTORY_STAGE_DIR, "settings.json")).text(),
   ]);
@@ -120,7 +126,7 @@ async function loadFactoryStage(): Promise<StageExtensions> {
   return {
     stage: "factory",
     sha: null,
-    instructions,
+    instructions: [{ name: "instructions.md", content }],
     skills: [],
     agents: [],
     mcpServers: {},
@@ -235,11 +241,31 @@ function noteSkillLinks(entries: readonly TreeEntry[], skipped: string[]) {
   }
 }
 
+// リポジトリの指示を、Claude Code が既定で読むとおりに読む。
+// ルートの `CLAUDE.md` と `.claude/CLAUDE.md` は、あれば両方を、この順で読む。
+// ルートの `AGENTS.md` は、その2つのどちらもないときだけ読む。
+// 名前は綴りが一致するものだけを読み、`@path` の取り込みは広げない。
+async function readInstructionFiles(
+  git: GitWorkspace,
+  fullName: string,
+  sha: string,
+): Promise<readonly InstructionFile[]> {
+  const read = async (name: string): Promise<InstructionFile[]> => {
+    const content = await git.readFile(fullName, sha, name);
+    return content === undefined ? [] : [{ name, content }];
+  };
+  const claude = (
+    await Promise.all([read(CLAUDE_MD_PATH), read(DOT_CLAUDE_MD_PATH)])
+  ).flat();
+  return claude.length > 0 ? claude : read(AGENTS_MD_PATH);
+}
+
 /**
  * 段3(リポジトリの拡張)を、着手のコミットの時点から読む。
  *
- * 読むのは、ルートの `CLAUDE.md`、`.claude/skills/<name>/`、`.claude/agents/<name>.md`、`.mcp.json` の `mcpServers`、`.claude/settings.json` の `permissions.allow` と `permissions.deny` だけ。
- * 入れ子の `CLAUDE.md` と、`settings.json` のほかのキーは読まない。
+ * 読むのは、指示のファイル、`.claude/skills/<name>/`、`.claude/agents/<name>.md`、`.mcp.json` の `mcpServers`、`.claude/settings.json` の `permissions.allow` と `permissions.deny` だけ。
+ * 指示のファイルは、ルートの `CLAUDE.md` と `.claude/CLAUDE.md`(あれば両方)で、どちらもないときだけルートの `AGENTS.md`(`readInstructionFiles`)。
+ * 入れ子の指示のファイル、指示の `@path` の取り込み、`settings.json` のほかのキーは読まない。
  * 読めない JSON は、その部品がないものとして扱い、警告を残す。
  * skill は `SKILL.md` があるフォルダだけを数える。ないものを数えると、`system/init` に現れず食い違いになるため。
  * シンボリックリンクとサブモジュールの skill とサブエージェントは読まず、警告を残す。
@@ -262,7 +288,7 @@ export async function readRepositoryStage(
   const skipped: string[] = [];
   const [instructions, skillFiles, agentFiles, mcp, settings] =
     await Promise.all([
-      git.readFile(fullName, sha, "CLAUDE.md"),
+      readInstructionFiles(git, fullName, sha),
       git.listFiles(fullName, sha, SKILLS_DIR),
       git.listFiles(fullName, sha, AGENTS_DIR),
       readJsonFile(git, fullName, sha, ".mcp.json", mcpConfigSchema, skipped),
@@ -289,7 +315,7 @@ export async function readRepositoryStage(
   return {
     stage: "repository",
     sha,
-    instructions: instructions ?? null,
+    instructions,
     skills,
     agents,
     mcpServers: safeServers(mcp?.mcpServers ?? {}, skipped, factoryPorts),
