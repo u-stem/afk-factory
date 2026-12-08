@@ -213,7 +213,7 @@
   - 表に移して、この決まりを避けない
   - 数え方と検査の限界は、`docs/development/testing.md` の「文書の行」にある
 - 文書は日本語で書く
-- README と `docs/guide/` は です・ます調、ほかの `docs/` は だ・である調で書く
+- README と `docs/guide/` は「です・ます調」、ほかの `docs/` は「だ・である調」で書く
   - 利用者向けの説明は、README の文体を保つため
 - 仕様書や実装計画などの作業用の文書は `docs/superpowers/` に置く
 - 作業用の文書はコミットしない（`.gitignore` で除外している）
