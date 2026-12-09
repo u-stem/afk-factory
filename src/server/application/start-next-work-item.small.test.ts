@@ -106,17 +106,30 @@ const RUNNING: Run = {
 const HIGH_USAGE: RateLimitInfo = {
   status: "allowed_warning",
   resetsAt: null,
-  fiveHourUtilization: 0.8,
-  fiveHourResetsAt: LATER,
+  limitType: "five_hour",
+  windows: [{ key: "five_hour", utilization: 0.8, resetsAt: LATER }],
 };
 
 // 利用の上限に達した知らせ。5時間の枠も使い切っている。
 const REJECTED: RateLimitInfo = {
   status: "rejected",
   resetsAt: LATER,
-  fiveHourUtilization: 1,
-  fiveHourResetsAt: LATER,
+  limitType: "five_hour",
+  windows: [{ key: "five_hour", utilization: 1, resetsAt: LATER }],
 };
+
+// 週の枠だけを持つアカウントで、週の枠を 90% 使い、解除はまだ先。既定の設定(週の枠は 90%)では着手しない。
+const HIGH_WEEKLY_USAGE: RateLimitInfo = {
+  status: "allowed",
+  resetsAt: LATER,
+  limitType: "seven_day",
+  windows: [{ key: "seven_day", utilization: 0.9, resetsAt: LATER }],
+};
+
+// 上限には達しておらず、使用率も低い。
+const LOW_USAGE_WINDOWS: RateLimitInfo["windows"] = [
+  { key: "five_hour", utilization: 0.1, resetsAt: LATER },
+];
 
 // gh にログインしている答えと、gitleaks を起動できた答えを使い回す長さ。
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
@@ -685,6 +698,7 @@ describe("reading the configs", () => {
   test.each<[string, Options]>([
     ["the usage limit", { rateLimit: REJECTED }],
     ["the usage threshold", { rateLimit: HIGH_USAGE }],
+    ["the weekly usage threshold", { rateLimit: HIGH_WEEKLY_USAGE }],
     ["the review backlog", { inReview: 3 }],
   ])(
     "reads the configs even when %s holds the start",
@@ -891,6 +905,7 @@ describe("resuming", () => {
   test.each<[string, Options]>([
     ["the review backlog", { inReview: 3 }],
     ["the usage threshold", { rateLimit: HIGH_USAGE }],
+    ["the weekly usage threshold", { rateLimit: HIGH_WEEKLY_USAGE }],
   ])("resumes despite %s", async (_case, options) => {
     const world = setUp({ ...WITH_PAUSED, ...options });
 
@@ -1083,6 +1098,7 @@ describe("usage-limit pauses", () => {
   test.each<[string, Options]>([
     ["the review backlog", { inReview: 3 }],
     ["the usage threshold", { rateLimit: HIGH_USAGE }],
+    ["the weekly usage threshold", { rateLimit: HIGH_WEEKLY_USAGE }],
   ])("resumes after the reset despite %s", async (_case, options) => {
     const world = setUp({
       ...WITH_PAUSED,
@@ -1179,15 +1195,38 @@ describe("createStartNextWorkItem", () => {
   test.each([
     [
       "usage below the threshold",
-      { rateLimit: { ...HIGH_USAGE, fiveHourUtilization: 0.79 } },
+      {
+        rateLimit: {
+          ...HIGH_USAGE,
+          windows: [{ key: "five_hour", utilization: 0.79, resetsAt: LATER }],
+        },
+      },
     ],
-    [
-      "usage not reported",
-      { rateLimit: { ...HIGH_USAGE, fiveHourUtilization: null } },
-    ],
+    ["usage not reported", { rateLimit: { ...HIGH_USAGE, windows: [] } }],
     [
       "usage window already reset",
-      { rateLimit: { ...HIGH_USAGE, fiveHourResetsAt: NOW } },
+      {
+        rateLimit: {
+          ...HIGH_USAGE,
+          windows: [{ key: "five_hour", utilization: 0.8, resetsAt: NOW }],
+        },
+      },
+    ],
+    [
+      "a weekly window above the five hour threshold but below its own",
+      {
+        rateLimit: {
+          ...HIGH_WEEKLY_USAGE,
+          windows: [{ key: "seven_day", utilization: 0.85, resetsAt: LATER }],
+        },
+      },
+    ],
+    [
+      "a raised weekly threshold",
+      {
+        rateLimit: HIGH_WEEKLY_USAGE,
+        settings: { weeklyUsageThresholdPercent: 95 },
+      },
     ],
     ["login without an expiry", { login: { loggedIn: true, expiresAt: null } }],
     ["review backlog below the limit", { inReview: 2 }],
@@ -1225,12 +1264,18 @@ describe("createStartNextWorkItem", () => {
   test.each([
     [
       "reset time passed",
-      { rateLimit: { ...REJECTED, resetsAt: NOW, fiveHourUtilization: 0.1 } },
+      {
+        rateLimit: {
+          ...REJECTED,
+          resetsAt: NOW,
+          windows: LOW_USAGE_WINDOWS,
+        },
+      },
     ],
     [
       "unknown reset time and a while passed",
       {
-        rateLimit: { ...REJECTED, resetsAt: null, fiveHourUtilization: 0.1 },
+        rateLimit: { ...REJECTED, resetsAt: null, windows: LOW_USAGE_WINDOWS },
         recordedAt: new Date(NOW.getTime() - UNKNOWN_RESET_WAIT_MS),
       },
     ],
@@ -1245,10 +1290,42 @@ describe("createStartNextWorkItem", () => {
 
   test("starts over the usage threshold when its reset time is unknown", async () => {
     const { startNext } = setUp({
-      rateLimit: { ...HIGH_USAGE, fiveHourResetsAt: null },
+      rateLimit: { ...HIGH_USAGE, windows: [] },
     });
 
     expect(await startNext()).toEqual({ started: "item-a" });
+  });
+
+  describe("usage threshold of each window", () => {
+    test.each([
+      ["a weekly window at its threshold", HIGH_WEEKLY_USAGE],
+      [
+        "a window of an unknown name at the weekly threshold",
+        {
+          ...HIGH_WEEKLY_USAGE,
+          windows: [
+            { key: "seven_day_opus", utilization: 0.9, resetsAt: LATER },
+          ],
+        },
+      ],
+      [
+        "a weekly window over its threshold next to a five hour window under it",
+        {
+          ...HIGH_WEEKLY_USAGE,
+          windows: [
+            { key: "five_hour", utilization: 0.1, resetsAt: LATER },
+            { key: "seven_day", utilization: 0.95, resetsAt: LATER },
+          ],
+        },
+      ],
+    ] satisfies [string, RateLimitInfo][])(
+      "stays idle at the usage threshold (%s)",
+      async (_case, rateLimit) => {
+        const { startNext } = setUp({ rateLimit, candidates: [] });
+
+        expect(await startNext()).toEqual({ idle: "usage_threshold" });
+      },
+    );
   });
 
   describe("gh login", () => {
@@ -3294,6 +3371,45 @@ describe("change requests", () => {
       expect(await world.startNext()).toEqual({ idle: "usage_threshold" });
     });
 
+    test.each<[string, RateLimitInfo]>([
+      ["a weekly window at its threshold", HIGH_WEEKLY_USAGE],
+      [
+        "a window of an unknown name at the weekly threshold",
+        {
+          ...HIGH_WEEKLY_USAGE,
+          windows: [
+            { key: "seven_day_opus", utilization: 0.9, resetsAt: LATER },
+          ],
+        },
+      ],
+      [
+        "a weekly window over its threshold next to a five hour window under it",
+        {
+          ...HIGH_WEEKLY_USAGE,
+          windows: [
+            { key: "five_hour", utilization: 0.1, resetsAt: LATER },
+            { key: "seven_day", utilization: 0.95, resetsAt: LATER },
+          ],
+        },
+      ],
+    ])("does not start with %s", async (_case, rateLimit) => {
+      const world = setUp({ ...WITH_GITHUB_ONLY, rateLimit });
+
+      expect(await world.startNext()).toEqual({ idle: "usage_threshold" });
+    });
+
+    test("starts a weekly window under its own threshold but over the five hour one", async () => {
+      const world = setUp({
+        ...WITH_GITHUB_ONLY,
+        rateLimit: {
+          ...HIGH_WEEKLY_USAGE,
+          windows: [{ key: "seven_day", utilization: 0.85, resetsAt: LATER }],
+        },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+
     test("starts despite the review backlog", async () => {
       const world = setUp({ ...WITH_GITHUB_ONLY, inReview: 3 });
 
@@ -3368,6 +3484,16 @@ describe("change requests", () => {
       expect(await world.startNext()).toEqual({ started: "item-r" });
     });
 
+    test("starts above the weekly usage threshold", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        requests: [MIXED],
+        rateLimit: HIGH_WEEKLY_USAGE,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+
     test("starts before an older request of GitHub comments while auto run is off", async () => {
       const world = setUp({
         requests: [
@@ -3401,6 +3527,7 @@ describe("change requests", () => {
   test.each<[string, Options]>([
     ["the review backlog", { inReview: 3 }],
     ["the usage threshold", { rateLimit: HIGH_USAGE }],
+    ["the weekly usage threshold", { rateLimit: HIGH_WEEKLY_USAGE }],
   ])("starts despite %s", async (_case, options) => {
     const world = setUp({ ...WITH_REQUEST, ...options });
 

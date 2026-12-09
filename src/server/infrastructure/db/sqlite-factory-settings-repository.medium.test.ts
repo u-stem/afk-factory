@@ -33,6 +33,7 @@ describe("createSqliteFactorySettingsRepository", () => {
       autoRun: true,
       keepAwake: false,
       timeLimitMinutes: 30,
+      weeklyUsageThresholdPercent: 70,
       reviewBacklogLimit: 5,
     });
 
@@ -42,6 +43,7 @@ describe("createSqliteFactorySettingsRepository", () => {
       timeLimitMinutes: 30,
       budgetUsd: 10,
       usageThresholdPercent: 80,
+      weeklyUsageThresholdPercent: 70,
       reviewBacklogLimit: 5,
     });
   });
@@ -93,6 +95,15 @@ describe("createSqliteFactorySettingsRepository", () => {
     const repository = createSqliteFactorySettingsRepository(db);
 
     expect(repository.get().keepAwake).toBe(true);
+  });
+
+  test("reads the weekly threshold as 90 for a row saved without it", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 1, 60, 10, 80, 3)`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db);
+
+    expect(repository.get().weeklyUsageThresholdPercent).toBe(90);
   });
 
   test("throws for a row with a value out of range", () => {

@@ -23,16 +23,16 @@ const LATER = new Date("2026-12-03T10:00:00.000Z");
 const USAGE: RateLimitInfo = {
   status: "allowed",
   resetsAt: null,
-  fiveHourUtilization: 0.4,
-  fiveHourResetsAt: NOW,
+  limitType: "five_hour",
+  windows: [{ key: "five_hour", utilization: 0.4, resetsAt: NOW }],
 };
 
 // 利用の上限に達した知らせ。解除は1時間後。
 const REJECTED_USAGE: RateLimitInfo = {
   status: "rejected",
   resetsAt: LATER,
-  fiveHourUtilization: 1,
-  fiveHourResetsAt: LATER,
+  limitType: "five_hour",
+  windows: [{ key: "five_hour", utilization: 1, resetsAt: LATER }],
 };
 
 const RUNNING: Run = {
@@ -269,6 +269,7 @@ describe("createGetFactory", () => {
       inReviewCount: 2,
       pausedCount: 0,
       configsUnread: false,
+      usageBlockingWindow: null,
       usageLimitEndsAtMs: null,
       fixLimit: MAX_FIXES,
       blocked: [{ workItemId: "item-2", reason: "missing_config" }],
@@ -608,6 +609,56 @@ describe("createGetFactory", () => {
     const { getFactory } = setUp({ usage: null });
 
     expect((await getFactory()).usage).toBeNull();
+  });
+
+  test("returns no blocking window before a rate limit is recorded", async () => {
+    const { getFactory } = setUp({
+      usage: null,
+      idleReason: "usage_threshold",
+    });
+
+    expect((await getFactory()).usageBlockingWindow).toBeNull();
+  });
+
+  test("returns the window that holds back the start, the one that resets last", async () => {
+    const weekly = {
+      key: "seven_day",
+      utilization: 0.95,
+      resetsAt: new Date("2026-12-08T09:00:00.000Z"),
+    };
+    const { getFactory } = setUp({
+      idleReason: "usage_threshold",
+      usage: {
+        ...REJECTED_USAGE,
+        windows: [...REJECTED_USAGE.windows, weekly],
+      },
+    });
+
+    expect((await getFactory()).usageBlockingWindow).toEqual(weekly);
+  });
+
+  test.each<[string, StartIdleReason | null]>([
+    ["another idle reason", "busy"],
+    ["no idle reason, as when human requested work started", null],
+  ])("returns no blocking window with %s", async (_case, idleReason) => {
+    const { getFactory } = setUp({
+      idleReason,
+      usage: { ...REJECTED_USAGE, status: "allowed_warning" },
+    });
+
+    expect((await getFactory()).usageBlockingWindow).toBeNull();
+  });
+
+  test("returns no blocking window below the thresholds", async () => {
+    const { getFactory } = setUp({
+      idleReason: "usage_threshold",
+      usage: {
+        ...USAGE,
+        windows: [{ key: "five_hour", utilization: 0.1, resetsAt: LATER }],
+      },
+    });
+
+    expect((await getFactory()).usageBlockingWindow).toBeNull();
   });
 
   test("returns no idle reason when the last check started", async () => {

@@ -69,6 +69,7 @@ import type { ProductFieldError } from "@/server/domain/product";
 import type { RepositoryFieldError } from "@/server/domain/repository";
 import { isFullName } from "@/server/domain/repository-name";
 import { CLOSE_REASONS } from "@/server/domain/run";
+import type { UsageWindow } from "@/server/domain/usage-window";
 import type { FieldError } from "@/server/domain/validation";
 import { type ConflictReason } from "@/server/presentation/conflict-reasons";
 import { entityId } from "@/server/presentation/entity-id";
@@ -303,6 +304,7 @@ const factorySettingsBody = z
     timeLimitMinutes: z.unknown().optional(),
     budgetUsd: z.unknown().optional(),
     usageThresholdPercent: z.unknown().optional(),
+    weeklyUsageThresholdPercent: z.unknown().optional(),
     reviewBacklogLimit: z.unknown().optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
@@ -484,6 +486,14 @@ export function resumesAtOf(run: Run): string | null {
   return ms === null ? null : new Date(ms).toISOString();
 }
 
+function toUsageWindowResponse(window: UsageWindow) {
+  return {
+    key: window.key,
+    utilization: window.utilization,
+    resetsAt: window.resetsAt.toISOString(),
+  };
+}
+
 export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
   const { settings, login, usage } = factory;
   return {
@@ -493,6 +503,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       timeLimitMinutes: settings.timeLimitMinutes,
       budgetUsd: settings.budgetUsd,
       usageThresholdPercent: settings.usageThresholdPercent,
+      weeklyUsageThresholdPercent: settings.weeklyUsageThresholdPercent,
       reviewBacklogLimit: settings.reviewBacklogLimit,
     },
     login: {
@@ -506,9 +517,13 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
         : {
             status: usage.status,
             resetsAt: toIsoOrNull(usage.resetsAt),
-            fiveHourUtilization: usage.fiveHourUtilization,
-            fiveHourResetsAt: toIsoOrNull(usage.fiveHourResetsAt),
+            limitType: usage.limitType,
+            windows: usage.windows.map(toUsageWindowResponse),
           },
+    usageBlockingWindow:
+      factory.usageBlockingWindow === null
+        ? null
+        : toUsageWindowResponse(factory.usageBlockingWindow),
     running: factory.running,
     idleReason: factory.idleReason,
     inReviewCount: factory.inReviewCount,

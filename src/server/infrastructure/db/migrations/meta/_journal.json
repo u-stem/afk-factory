@@ -320,29 +320,36 @@
     {
       "idx": 45,
       "version": "6",
-      "when": 1796804940335,
-      "tag": "0045_add_change_request_entries",
+      "when": 1796816368058,
+      "tag": "0045_add_weekly_usage_threshold",
       "breakpoints": true
     },
     {
       "idx": 46,
       "version": "6",
-      "when": 1796804943245,
-      "tag": "0046_move_change_request_content",
+      "when": 1796816428058,
+      "tag": "0046_add_change_request_entries",
       "breakpoints": true
     },
     {
       "idx": 47,
       "version": "6",
-      "when": 1796804950795,
-      "tag": "0047_drop_change_request_content_and_source",
+      "when": 1796816430968,
+      "tag": "0047_move_change_request_content",
       "breakpoints": true
     },
     {
       "idx": 48,
       "version": "6",
-      "when": 1796807788617,
-      "tag": "0048_github_comment_intake",
+      "when": 1796816438518,
+      "tag": "0048_drop_change_request_content_and_source",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1796819276340,
+      "tag": "0049_github_comment_intake",
       "breakpoints": true
     }
   ]

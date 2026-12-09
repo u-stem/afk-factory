@@ -177,6 +177,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       settings: DEFAULT_FACTORY_SETTINGS,
       login: { loggedIn: false, expiresAt: null, command: LOGIN_COMMAND },
       usage: null,
+      usageBlockingWindow: null,
       running: false,
       idleReason: null,
       inReviewCount: 0,
@@ -2422,8 +2423,16 @@ describe("GET /api/factory", () => {
         usage: {
           status: "allowed_warning",
           resetsAt: STARTED_AT,
-          fiveHourUtilization: 0.85,
-          fiveHourResetsAt: FINISHED_AT,
+          limitType: "five_hour",
+          windows: [
+            { key: "five_hour", utilization: 0.85, resetsAt: FINISHED_AT },
+            { key: "seven_day", utilization: 0.2, resetsAt: STARTED_AT },
+          ],
+        },
+        usageBlockingWindow: {
+          key: "five_hour",
+          utilization: 0.85,
+          resetsAt: FINISHED_AT,
         },
         running: true,
         idleReason: "busy",
@@ -2454,6 +2463,7 @@ describe("GET /api/factory", () => {
           timeLimitMinutes: 60,
           budgetUsd: 10,
           usageThresholdPercent: 80,
+          weeklyUsageThresholdPercent: 90,
           reviewBacklogLimit: 3,
         },
         login: {
@@ -2464,8 +2474,24 @@ describe("GET /api/factory", () => {
         usage: {
           status: "allowed_warning",
           resetsAt: "2026-12-04T09:00:00.000Z",
-          fiveHourUtilization: 0.85,
-          fiveHourResetsAt: "2026-12-04T09:40:00.000Z",
+          limitType: "five_hour",
+          windows: [
+            {
+              key: "five_hour",
+              utilization: 0.85,
+              resetsAt: "2026-12-04T09:40:00.000Z",
+            },
+            {
+              key: "seven_day",
+              utilization: 0.2,
+              resetsAt: "2026-12-04T09:00:00.000Z",
+            },
+          ],
+        },
+        usageBlockingWindow: {
+          key: "five_hour",
+          utilization: 0.85,
+          resetsAt: "2026-12-04T09:40:00.000Z",
         },
         running: true,
         idleReason: "busy",
@@ -2494,9 +2520,10 @@ describe("GET /api/factory", () => {
         usage: {
           status: "rejected",
           resetsAt: null,
-          fiveHourUtilization: null,
-          fiveHourResetsAt: null,
+          limitType: null,
+          windows: [],
         },
+        usageBlockingWindow: null,
         running: false,
         idleReason: null,
         inReviewCount: 0,
@@ -2513,7 +2540,8 @@ describe("GET /api/factory", () => {
 
     expect(result.body).toMatchObject({
       login: { expiresAt: null },
-      usage: { resetsAt: null, fiveHourResetsAt: null },
+      usage: { resetsAt: null, limitType: null, windows: [] },
+      usageBlockingWindow: null,
       usageLimitEndsAt: null,
     });
   });

@@ -1160,9 +1160,9 @@ describe("0044_unique_queued_change_request", () => {
   });
 });
 
-describe("0046_move_change_request_content", () => {
-  const FILE = "0046_move_change_request_content.sql";
-  const DROP_FILE = "0047_drop_change_request_content_and_source.sql";
+describe("0047_move_change_request_content", () => {
+  const FILE = "0047_move_change_request_content.sql";
+  const DROP_FILE = "0048_drop_change_request_content_and_source.sql";
 
   beforeEach(() => {
     migrateBefore(FILE);

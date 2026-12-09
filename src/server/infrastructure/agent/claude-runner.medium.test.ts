@@ -9,6 +9,9 @@ import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner"
 import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 
+// 利用の枠を重ねるときの今の時刻。RATE_LIMIT の解除(Unix 秒 1_800_000_000)より前。
+const NOW = new Date("2026-12-03T09:00:00.000Z");
+
 // テストの上限。負荷が高くても、すぐ終わる偽の claude が間に合う長さにする。
 const TIMEOUT_MS = 10_000;
 // 時間切れを確かめるテストと、時間切れで終わらせるテストの上限。眠り続ける偽の claude は、これより十分長く眠る。
@@ -167,6 +170,7 @@ function runner(
       ANTHROPIC_API_KEY: "secret",
     },
     registry,
+    clock: { now: () => NOW },
   });
 }
 
@@ -205,6 +209,33 @@ describe("createClaudeRunner", () => {
     });
   });
 
+  test("keeps the windows that a later rate limit event does not carry", async () => {
+    const weeklyOnly = {
+      type: "rate_limit_event",
+      rate_limit_info: {
+        status: "allowed",
+        resetsAt: 1_800_500_000,
+        rateLimitType: "seven_day",
+        unifiedWindows: {
+          seven_day: { utilization: 0.2, resetsAt: 1_800_500_000 },
+        },
+      },
+    };
+    const command = fakeClaude(lines(INIT, RATE_LIMIT, weeklyOnly, SUCCESS));
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({
+      rateLimit: {
+        limitType: "seven_day",
+        windows: [
+          { key: "five_hour", utilization: 0.34 },
+          { key: "seven_day", utilization: 0.2 },
+        ],
+      },
+    });
+  });
+
   test("returns the last rate limit", async () => {
     const command = fakeClaude(lines(INIT, RATE_LIMIT, SUCCESS));
 
@@ -214,8 +245,13 @@ describe("createClaudeRunner", () => {
       rateLimit: {
         status: "allowed",
         resetsAt: new Date(1_800_000_000_000),
-        fiveHourUtilization: 0.34,
-        fiveHourResetsAt: new Date(1_800_000_000_000),
+        windows: [
+          {
+            key: "five_hour",
+            utilization: 0.34,
+            resetsAt: new Date(1_800_000_000_000),
+          },
+        ],
       },
     });
   });

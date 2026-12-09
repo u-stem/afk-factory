@@ -113,6 +113,7 @@ const FACTORY = toFactoryResponse({
   settings: DEFAULT_FACTORY_SETTINGS,
   login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
   usage: null,
+  usageBlockingWindow: null,
   running: false,
   idleReason: null,
   inReviewCount: 0,
@@ -198,6 +199,8 @@ const CASES: readonly Case[] = [
     hidden: {
       usage:
         "Usage figures of the Claude account; the user reads them on the screen.",
+      usageBlockingWindow:
+        "The usage window that holds back new work; the user reads it on the screen.",
       configsUnread:
         "A hint for the screen to keep refreshing until the config files are read; no use for the caller.",
       fixLimit: SETTING_HIDDEN,
@@ -214,6 +217,7 @@ const CASES: readonly Case[] = [
       timeLimitMinutes: SETTING_HIDDEN,
       budgetUsd: SETTING_HIDDEN,
       usageThresholdPercent: SETTING_HIDDEN,
+      weeklyUsageThresholdPercent: SETTING_HIDDEN,
       reviewBacklogLimit: SETTING_HIDDEN,
     },
   },

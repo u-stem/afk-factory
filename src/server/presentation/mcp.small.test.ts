@@ -157,9 +157,10 @@ const FACTORY: Factory = {
   usage: {
     status: "allowed",
     resetsAt: null,
-    fiveHourUtilization: 0.34,
-    fiveHourResetsAt: null,
+    limitType: "five_hour",
+    windows: [{ key: "five_hour", utilization: 0.34, resetsAt: new Date(0) }],
   },
+  usageBlockingWindow: null,
   running: true,
   idleReason: "busy",
   inReviewCount: 2,

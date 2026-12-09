@@ -496,21 +496,23 @@
 
 ### factory_settings
 
-| 列                        | 型      | 意味                                                                   |
-| ------------------------- | ------- | ---------------------------------------------------------------------- |
-| `id`                      | integer | 主キー。常に 1                                                         |
-| `auto_run`                | integer | 自動で次の項目を始めるか。NOT NULL。0 か 1                             |
-| `time_limit_minutes`      | integer | 1 回の実行に使える時間の上限（分）。NOT NULL                           |
-| `budget_usd`              | real    | 1 回の実行に使える金額の上限（米ドル）。NOT NULL                       |
-| `usage_threshold_percent` | integer | 5時間の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL    |
-| `review_backlog_limit`    | integer | 確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL   |
-| `keep_awake`              | integer | 実行の間と待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1 |
+| 列                               | 型      | 意味                                                                        |
+| -------------------------------- | ------- | --------------------------------------------------------------------------- |
+| `id`                             | integer | 主キー。常に 1                                                              |
+| `auto_run`                       | integer | 自動で次の項目を始めるか。NOT NULL。0 か 1                                  |
+| `time_limit_minutes`             | integer | 1 回の実行に使える時間の上限（分）。NOT NULL                                |
+| `budget_usd`                     | real    | 1 回の実行に使える金額の上限（米ドル）。NOT NULL                            |
+| `usage_threshold_percent`        | integer | 5時間の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL         |
+| `weekly_usage_threshold_percent` | integer | 週の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL。既定値 90 |
+| `review_backlog_limit`           | integer | 確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL        |
+| `keep_awake`                     | integer | 実行の間と待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1      |
 
 - ファクトリー全体で 1 行だけを持つ
 - 行がないときは、既定値として扱う
   - 既定値と値の範囲は、domain の `factory-settings.ts` にある
   - 行は、最初に設定を変えたときに足す
-- `keep_awake` に既定値 1 を付けるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
+- `keep_awake` と `weekly_usage_threshold_percent` には、既定値を付ける
+  - 行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
 
 ### counters

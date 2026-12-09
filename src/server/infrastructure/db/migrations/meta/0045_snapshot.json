@@ -1,174 +1,9 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "877de662-8cdc-438f-a712-35f44a7a3a4d",
+  "id": "63be30c3-f180-434d-849b-3b31849601ee",
   "prevId": "8a9a7202-d939-4039-9a2e-dae1f882c1da",
   "tables": {
-    "change_request_entries": {
-      "name": "change_request_entries",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "change_request_id": {
-          "name": "change_request_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "github_node_id": {
-          "name": "github_node_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "github_database_id": {
-          "name": "github_database_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "thread_node_id": {
-          "name": "thread_node_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "path": {
-          "name": "path",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "line": {
-          "name": "line",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "original_line": {
-          "name": "original_line",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "start_line": {
-          "name": "start_line",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "diff_hunk": {
-          "name": "diff_hunk",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "commit_oid": {
-          "name": "commit_oid",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "outdated": {
-          "name": "outdated",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "commented_at": {
-          "name": "commented_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "reply_kind": {
-          "name": "reply_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "reply_body": {
-          "name": "reply_body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "replied_at": {
-          "name": "replied_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "change_request_entries_change_request_id_idx": {
-          "name": "change_request_entries_change_request_id_idx",
-          "columns": [
-            "change_request_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "change_request_entries_change_request_id_change_requests_id_fk": {
-          "name": "change_request_entries_change_request_id_change_requests_id_fk",
-          "tableFrom": "change_request_entries",
-          "tableTo": "change_requests",
-          "columnsFrom": [
-            "change_request_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "change_requests": {
       "name": "change_requests",
       "columns": {
@@ -374,6 +209,14 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "weekly_usage_threshold_percent": {
+          "name": "weekly_usage_threshold_percent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 90
         },
         "review_backlog_limit": {
           "name": "review_backlog_limit",

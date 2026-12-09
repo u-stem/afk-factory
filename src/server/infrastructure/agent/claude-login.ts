@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
+import { mergeUsageWindows } from "@/server/domain/usage-window";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 import { runCommand } from "@/server/infrastructure/process/spawn-command";
 
@@ -60,11 +61,12 @@ export function loginCommandLine(loginDir: string): string {
  * 起動できないか、時間内に終わらなければ、読めなかった(`undefined`)と答える。前の答えを残すかは、呼ぶ側が決めるため。
  * 未ログインのときは JSON を出して 1 で終わるので、終わりのコードは見ない。
  * 利用の上限の状態は、メモリにだけ持つ。サーバーを起動し直すと消える。
+ * 記録するたびに、状態と解除の時刻は新しいものに替え、枠は名前ごとに重ねる(`mergeUsageWindows`)。
  *
  * @param options `command` は実行する claude のパスか名前。
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを子に写す。
- *   `clock` は、利用の上限の状態を記録した時刻を決める。
+ *   `clock` は、利用の上限の状態を記録した時刻と、枠を重ねるときの今の時刻を決める。
  * @returns 状態の ports。
  */
 export function createClaudeLogin(options: {
@@ -96,7 +98,18 @@ export function createClaudeLogin(options: {
       return rateLimit;
     },
     recordRateLimit(info) {
-      rateLimit = { info, recordedAt: options.clock.now() };
+      const now = options.clock.now();
+      rateLimit = {
+        info: {
+          ...info,
+          windows: mergeUsageWindows(
+            rateLimit?.info.windows ?? [],
+            info.windows,
+            now,
+          ),
+        },
+        recordedAt: now,
+      };
     },
   };
 }

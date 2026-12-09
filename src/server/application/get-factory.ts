@@ -30,6 +30,10 @@ import type {
 } from "@/server/application/start-state";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
+import {
+  blockingUsageWindow,
+  type UsageWindow,
+} from "@/server/domain/usage-window";
 
 /** ファクトリー全体の今の状態。 */
 type Factory = {
@@ -40,6 +44,14 @@ type Factory = {
   };
   /** 最後に知らされた利用の上限の状態。起動してからまだなければ null。 */
   readonly usage: RateLimitInfo | null;
+  /**
+   * 着手しなかった理由が新しく着手しない使用率(`usage_threshold`)のとき、ファクトリーが解けるのを待っている枠。
+   * 使用率が閾値に達した枠のうち、解ける時刻が一番遅いもの。
+   * 理由がほかのとき、枠が閾値に達していないとき、利用の状態を知らないときは null。
+   * 人が頼んだ作業は閾値で控えないので、理由のないときは、閾値に達した枠があっても null にする。
+   * 画面と CLI が、どの枠をいつまで待つのかを書くのに使う。
+   */
+  readonly usageBlockingWindow: UsageWindow | null;
   /**
    * 実行が進行中か、実行の流れが動いているか。項目が消えていれば、実行はないものとする。
    * 画面が、読み直しを続けるかを決めるのに使う。
@@ -212,10 +224,17 @@ export function createGetFactory(deps: {
     const idleReason = deps.state.lastIdleReason();
     // 修正の実行が動いている項目も、開いた PR を持つので数える(確認待ちの上限と同じ数え方)。
     const inReviewCount = deps.workItems.countOpenPullRequests();
+    const settings = deps.settings.get();
+    const usage = deps.status.lastRateLimit()?.info ?? null;
     return {
-      settings: deps.settings.get(),
+      settings,
       login: { ...(await readLogin()), command: deps.status.loginCommand() },
-      usage: deps.status.lastRateLimit()?.info ?? null,
+      usage,
+      usageBlockingWindow:
+        usage === null || idleReason !== "usage_threshold"
+          ? null
+          : (blockingUsageWindow(usage.windows, settings, deps.clock.now()) ??
+            null),
       running: hasRunning() || deps.control.hasActive(),
       idleReason,
       inReviewCount,

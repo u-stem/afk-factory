@@ -41,9 +41,11 @@ const STRUCTURED_OUTPUT_TOOL = "StructuredOutput";
 // 呼び出しの種類ごとに、セッションの合計に足す金額(米ドル)。
 const COSTS = { implement: 0.42, fix: 0.17, answer: 0.05 } as const;
 
-// 5時間の枠の使用率と、枠が戻るまでの秒数。
+// 5時間の枠と週の枠の使用率と、枠が戻るまでの秒数。
 const FIVE_HOUR_UTILIZATION = 0.34;
-const RESET_AFTER_SECONDS = 60 * 60;
+const FIVE_HOUR_RESET_AFTER_SECONDS = 60 * 60;
+const SEVEN_DAY_UTILIZATION = 0.04;
+const SEVEN_DAY_RESET_AFTER_SECONDS = 3 * 24 * 60 * 60;
 
 // ログインの期限までの日数。
 const LOGIN_DAYS = 20;
@@ -172,20 +174,29 @@ export function initEvent(sessionId: string, call: PrintCall, found: Found) {
 }
 
 /**
- * 5時間の枠の 34% を使った、上限に達していない `rate_limit_event` を作る。
+ * 5時間の枠の 34% と週の枠の 4% を使った、上限に達していない `rate_limit_event` を作る。
  *
- * @param nowMs 今の時刻(Unix ミリ秒)。枠は、その1時間後に戻る。
+ * @param nowMs 今の時刻(Unix ミリ秒)。5時間の枠は1時間後に、週の枠は3日後に戻る。
  * @returns 時刻は Unix 秒。
  */
 export function rateLimitEvent(nowMs: number) {
-  const resetsAt = Math.floor(nowMs / 1000) + RESET_AFTER_SECONDS;
+  const nowSeconds = Math.floor(nowMs / 1000);
+  const fiveHourResetsAt = nowSeconds + FIVE_HOUR_RESET_AFTER_SECONDS;
   return {
     type: "rate_limit_event",
     rate_limit_info: {
       status: "allowed",
-      resetsAt,
+      resetsAt: fiveHourResetsAt,
+      rateLimitType: "five_hour",
       unifiedWindows: {
-        five_hour: { utilization: FIVE_HOUR_UTILIZATION, resetsAt },
+        five_hour: {
+          utilization: FIVE_HOUR_UTILIZATION,
+          resetsAt: fiveHourResetsAt,
+        },
+        seven_day: {
+          utilization: SEVEN_DAY_UTILIZATION,
+          resetsAt: nowSeconds + SEVEN_DAY_RESET_AFTER_SECONDS,
+        },
       },
     },
   };

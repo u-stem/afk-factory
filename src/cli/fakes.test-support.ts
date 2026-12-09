@@ -270,6 +270,7 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
       timeLimitMinutes: 60,
       budgetUsd: 5,
       usageThresholdPercent: 80,
+      weeklyUsageThresholdPercent: 90,
       reviewBacklogLimit: 3,
     },
     login: {
@@ -278,6 +279,7 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
       command: "claude auth login",
     },
     usage: null,
+    usageBlockingWindow: null,
     running: false,
     idleReason: null,
     inReviewCount: 0,

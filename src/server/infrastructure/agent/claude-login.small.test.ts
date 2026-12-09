@@ -9,8 +9,14 @@ import {
 const RATE_LIMIT: RateLimitInfo = {
   status: "allowed",
   resetsAt: new Date(1_800_000_000_000),
-  fiveHourUtilization: 0.34,
-  fiveHourResetsAt: new Date(1_800_000_000_000),
+  limitType: "five_hour",
+  windows: [
+    {
+      key: "five_hour",
+      utilization: 0.34,
+      resetsAt: new Date(1_800_000_000_000),
+    },
+  ],
 };
 
 const RECORDED_AT = new Date("2026-12-03T09:00:00.000Z");
@@ -37,6 +43,58 @@ describe("createClaudeLogin", () => {
     factory.recordRateLimit(RATE_LIMIT);
 
     expect(factory.lastRateLimit()?.info).toEqual(RATE_LIMIT);
+  });
+
+  test("keeps a window that the next record does not carry", () => {
+    const factory = status();
+    factory.recordRateLimit(RATE_LIMIT);
+    const weekly = {
+      key: "seven_day",
+      utilization: 0.2,
+      resetsAt: new Date(1_800_500_000_000),
+    };
+
+    factory.recordRateLimit({
+      ...RATE_LIMIT,
+      status: "allowed_warning",
+      limitType: "seven_day",
+      windows: [weekly],
+    });
+
+    expect(factory.lastRateLimit()?.info).toEqual({
+      ...RATE_LIMIT,
+      status: "allowed_warning",
+      limitType: "seven_day",
+      windows: [...RATE_LIMIT.windows, weekly],
+    });
+  });
+
+  test("drops a kept window once its reset time has passed", () => {
+    const factory = status();
+    const past = {
+      key: "five_hour",
+      utilization: 0.9,
+      resetsAt: new Date(RECORDED_AT.getTime() - 1),
+    };
+    factory.recordRateLimit({ ...RATE_LIMIT, windows: [past] });
+
+    factory.recordRateLimit({ ...RATE_LIMIT, windows: [] });
+
+    expect(factory.lastRateLimit()?.info.windows).toEqual([]);
+  });
+
+  test("replaces a window that arrives again", () => {
+    const factory = status();
+    factory.recordRateLimit(RATE_LIMIT);
+    const again = {
+      key: "five_hour",
+      utilization: 0.1,
+      resetsAt: new Date(1_800_000_000_000),
+    };
+
+    factory.recordRateLimit({ ...RATE_LIMIT, windows: [again] });
+
+    expect(factory.lastRateLimit()?.info.windows).toEqual([again]);
   });
 
   test("returns the command that logs in to the login folder", () => {

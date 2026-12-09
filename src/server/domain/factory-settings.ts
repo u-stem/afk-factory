@@ -12,6 +12,8 @@ export type FactorySettings = {
   readonly budgetUsd: number;
   /** 5時間の枠の使用率(%)がこの値に達したら、新しい実行を始めない。 */
   readonly usageThresholdPercent: number;
+  /** 週の枠(5時間の枠以外の枠)の使用率(%)がこの値に達したら、新しい実行を始めない。 */
+  readonly weeklyUsageThresholdPercent: number;
   /** 確認待ちの項目がこの数に達したら、新しい実行を始めない。人のレビューが追いつかなくなるのを防ぐため。 */
   readonly reviewBacklogLimit: number;
 };
@@ -23,6 +25,7 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   timeLimitMinutes: 60,
   budgetUsd: 10,
   usageThresholdPercent: 80,
+  weeklyUsageThresholdPercent: 90,
   reviewBacklogLimit: 3,
 };
 
@@ -31,6 +34,7 @@ const NUMBER_RULES = [
   { field: "timeLimitMinutes", min: 5, max: 480, integer: true },
   { field: "budgetUsd", min: 0.5, max: 100, integer: false },
   { field: "usageThresholdPercent", min: 10, max: 100, integer: true },
+  { field: "weeklyUsageThresholdPercent", min: 10, max: 100, integer: true },
   { field: "reviewBacklogLimit", min: 1, max: 20, integer: true },
 ] as const satisfies readonly {
   readonly field: NumberSettingKey;

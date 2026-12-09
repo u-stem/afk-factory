@@ -185,8 +185,8 @@ const UNSIGNED_COMMIT = { sha: "c".repeat(40), message: "feat: add search" };
 const RATE_LIMIT: RateLimitInfo = {
   status: "allowed",
   resetsAt: null,
-  fiveHourUtilization: 0.4,
-  fiveHourResetsAt: null,
+  limitType: "five_hour",
+  windows: [],
 };
 
 const RESETS_AT = new Date("2026-12-03T10:00:00.000Z");
@@ -195,8 +195,8 @@ const RESETS_AT = new Date("2026-12-03T10:00:00.000Z");
 const REJECTED: RateLimitInfo = {
   status: "rejected",
   resetsAt: RESETS_AT,
-  fiveHourUtilization: 1,
-  fiveHourResetsAt: RESETS_AT,
+  limitType: "five_hour",
+  windows: [{ key: "five_hour", utilization: 1, resetsAt: RESETS_AT }],
 };
 
 type CommandResult = Awaited<ReturnType<CommandRunner["run"]>>;

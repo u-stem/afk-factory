@@ -403,7 +403,12 @@ const runWorkItem = createRunWorkItem({
   settings: settingsRepository,
   git,
   commands: shellCommands,
-  agent: createClaudeRunner({ command: "claude", ...agentDirs, registry }),
+  agent: createClaudeRunner({
+    command: "claude",
+    ...agentDirs,
+    registry,
+    clock: systemClock,
+  }),
   pullRequests,
   changeRequests: changeRequestRepository,
   leaks: leakScanner,

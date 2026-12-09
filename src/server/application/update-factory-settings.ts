@@ -10,7 +10,11 @@ export type UpdateFactorySettings = (
 ) => Result<FactorySettings>;
 
 // 着手しない理由になる上限。変わったら、着手できるようになったかもしれない。
-const START_LIMITS = ["reviewBacklogLimit", "usageThresholdPercent"] as const;
+const START_LIMITS = [
+  "reviewBacklogLimit",
+  "usageThresholdPercent",
+  "weeklyUsageThresholdPercent",
+] as const;
 
 /**
  * ファクトリー全体の設定を変えるユースケースを作る。
@@ -19,7 +23,7 @@ const START_LIMITS = ["reviewBacklogLimit", "usageThresholdPercent"] as const;
  * 保存したら、設定を使う仕組み(スリープの防止など)が、次の見張りを待たずに合わせ直せるよう知らせる。
  * 保存の後に自動進行が入っていて、次のどちらかのときは、着手を確かめるよう知らせる。
  * - 切れていた自動進行が入った
- * - 確認待ちの上限か、着手しない使用率が、前と違う値になった
+ * - 確認待ちの上限か、着手しない使用率(5時間の枠か週の枠)が、前と違う値になった
  *
  * @param deps 設定の保存先と、保存を知らせる関数と、着手を確かめるよう知らせる関数。
  * @returns 変えた後の設定か、決まりに合わない理由のすべてを返す関数。
