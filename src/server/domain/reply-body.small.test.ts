@@ -1,0 +1,433 @@
+import { describe, expect, test } from "bun:test";
+
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+import {
+  RENDERED_BODY_MAX_LENGTH,
+  renderReplyBody,
+  TRUNCATION_NOTE,
+} from "@/server/domain/reply-body";
+
+const REPOSITORY = "o/r";
+
+// 幅のない文字と、向きの制御の文字。
+const ZERO_WIDTH = String.fromCodePoint(0x200b);
+const BIDI_OVERRIDE = String.fromCodePoint(0x202e);
+const WORD_JOINER = String.fromCodePoint(0x2060);
+const BYTE_ORDER_MARK = String.fromCodePoint(0xfeff);
+const TAG_LATIN_A = String.fromCodePoint(0xe0041);
+const LINE_SEPARATOR = String.fromCodePoint(0x2028);
+const IDEOGRAPHIC_SPACE = String.fromCodePoint(0x3000);
+
+function rendered(body: string): string {
+  const result = renderReplyBody(body, REPOSITORY);
+  if (result.kind !== "text") throw new Error(`held: ${result.reason}`);
+  return result.text;
+}
+
+// GitHub と同じ GFM の規則(CommonMark と、表、取り消し線、自動リンク、タスク)で描いた HTML。
+// 通知と参照は、GitHub が描いた後の文字から見つけるので、ここでは確かめない(`markdown-prose.cases.ts` の確かめに頼る)。
+function html(text: string): string {
+  return renderToStaticMarkup(
+    createElement(Markdown, { remarkPlugins: [remarkGfm] }, text),
+  );
+}
+
+function tagNames(text: string): string[] {
+  return Array.from(html(text).matchAll(/<\/?([a-z0-9]+)/g), (m) => m[1] ?? "");
+}
+
+// タグを外し、実体参照を戻した、見える文字。
+function visible(text: string): string {
+  return html(text)
+    .replaceAll(/<[^>]*>/g, "")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#x27;", "'")
+    .replaceAll("&amp;", "&");
+}
+
+// コードの範囲の外の、見える文字。
+function visibleOutsideCode(text: string): string {
+  return visible(html(text).replaceAll(/<code>.*?<\/code>/gs, ""));
+}
+
+// [入力, 見える文字に含まれるはずの文字列]。入力は、GitHub が何かに変えうる並び。
+const ATTACKS: readonly (readonly [string, string])[] = [
+  ["@org/team please look", "@org/team please look"],
+  ["@user", "@user"],
+  ["thanks @user!", "thanks @user!"],
+  ["#1", "#1"],
+  ["fixes #123", "fixes #123"],
+  ["GH-1", "GH-1"],
+  ["owner/repo#1", "owner/repo#1"],
+  ["/deploy", "/deploy"],
+  ["   /deploy", "/deploy"],
+  [`${IDEOGRAPHIC_SPACE}/deploy`, "/deploy"],
+  ["ok\n  /deploy now\nnext", "/deploy now"],
+  ["/", "/"],
+  ["```suggestion\nfoo\n```", "```suggestion"],
+  ["    ```suggestion\nfoo\n```", "```suggestion"],
+  ["~~~\nfoo\n~~~", "~~~"],
+  ["~~~suggestion\nfoo", "~~~suggestion"],
+  ['<img src="y.png" onerror="x">', '<img src="y.png" onerror="x">'],
+  ["<!-- hidden -->", "<!-- hidden -->"],
+  ["<details><summary>s</summary>x</details>", "<details><summary>s</summary>"],
+  ["<script>alert(1)</script>", "<script>alert(1)</script>"],
+  ["![alt](pic.png)", "![alt](pic.png)"],
+  ["[text](page.md)", "[text](page.md)"],
+  ["[text][ref]\n\n[ref]: page.md", "[ref]"],
+  ["[ref]: page.md", "[ref]"],
+  ["Title\n=====", "====="],
+  ["Title\n-----", "-----"],
+  ["# h1\n## h2", "# h1"],
+  ["> quote\n> more", "> quote"],
+  ["- a\n- b", "- a"],
+  ["* a\n+ b", "* a"],
+  ["1. one\n2) two", "1. one"],
+  ["| a | b |\n|---|---|\n| 1 | 2 |", "| a | b |"],
+  ["- [ ] todo\n- [x] done", "[x]"],
+  ["***\n---\n___", "***"],
+  ["&#64;user &commat;user", "&#64;user"],
+  ["a\\\nb", "a\\"],
+  ["`code` and ``more`` and `", "code"],
+  ["\\`@user\\`", "\\"],
+  ["$x$ and $$y$$", "$x$"],
+  [":+1: :smile:", ":+1:"],
+  ["a@example.com", "a@example.com"],
+  [`a${ZERO_WIDTH}@${WORD_JOINER}user`, "a@user"],
+  [`${BIDI_OVERRIDE}@user${BYTE_ORDER_MARK}${TAG_LATIN_A}`, "@user"],
+  ["a\r\n/deploy\r\nb", "/deploy"],
+  [`x${LINE_SEPARATOR}/deploy`, "/deploy"],
+  ["`a`/deploy", "/deploy"],
+];
+
+describe("renderReplyBody on text that GitHub could turn into markup", () => {
+  test.each(ATTACKS)("makes %j only paragraphs and code spans", (input) => {
+    expect(
+      tagNames(rendered(input)).filter((tag) => tag !== "p" && tag !== "code"),
+    ).toEqual([]);
+  });
+
+  test.each(ATTACKS)("keeps the words of %j readable", (input, expected) => {
+    expect(visible(rendered(input))).toContain(expected);
+  });
+
+  test.each(ATTACKS)(
+    "leaves no mention or reference of %j in plain text",
+    (input) => {
+      expect(visibleOutsideCode(rendered(input))).not.toMatch(
+        /[@#]\w|GH-\d|\w\/\w+#\d/i,
+      );
+    },
+  );
+
+  test.each(ATTACKS)(
+    "starts no line of %j with a markup character",
+    (input) => {
+      const lines = rendered(input).split("\n");
+      expect(
+        lines.filter((line) =>
+          /^([/>#*+|=~$-]|\d+[.)]|`{3,}[^`]*$)/.test(line),
+        ),
+      ).toEqual([]);
+    },
+  );
+});
+
+describe("renderReplyBody on text that must reach the reader", () => {
+  test.each([
+    ["Japanese", "検証を直しました。ボタンの色は青です。"],
+    [
+      "Japanese with full-width marks",
+      "（確認済み）：「はい」、問題ありません。",
+    ],
+    ["emoji", "直しました 🎉"],
+    ["plain English", "Fixed the check and updated the test"],
+  ])("passes %s through unchanged", (_name, input) => {
+    expect(rendered(input)).toBe(input);
+  });
+
+  test("keeps the paragraphs of a long reply", () => {
+    expect(rendered("一つ目。\n\n二つ目。\n三つ目。")).toBe(
+      "一つ目。\n\n二つ目。\n三つ目。",
+    );
+  });
+
+  test("collapses runs of blank lines to one", () => {
+    expect(rendered("a\n\n\n\nb")).toBe("a\n\nb");
+  });
+
+  test("drops blank lines at both ends", () => {
+    expect(rendered("\n\n a \n\n")).toBe("a");
+  });
+
+  test("turns CRLF, CR and the line separator into line breaks", () => {
+    expect(rendered(`a\r\nb\rc${LINE_SEPARATOR}d`)).toBe("a\nb\nc\nd");
+  });
+
+  test("removes zero-width, bidi, tag and byte order mark characters", () => {
+    expect(
+      rendered(
+        `a${ZERO_WIDTH}b${BIDI_OVERRIDE}c${WORD_JOINER}d${BYTE_ORDER_MARK}e${TAG_LATIN_A}f`,
+      ),
+    ).toBe("abcdef");
+  });
+
+  test("removes control characters", () => {
+    expect(
+      rendered(`a${String.fromCodePoint(0)}b${String.fromCodePoint(7)}c`),
+    ).toBe("abc");
+  });
+
+  test("turns a tab into a space", () => {
+    expect(rendered("a\tb")).toBe("a b");
+  });
+});
+
+describe("renderReplyBody on a long text", () => {
+  test("cuts the text and ends with the factory's note", () => {
+    const text = rendered("あ".repeat(RENDERED_BODY_MAX_LENGTH + 50));
+    expect(text).toBe(
+      `${"あ".repeat(RENDERED_BODY_MAX_LENGTH)}\n\n${TRUNCATION_NOTE}`,
+    );
+  });
+
+  test("keeps a text of exactly the limit", () => {
+    expect(rendered("あ".repeat(RENDERED_BODY_MAX_LENGTH))).toBe(
+      "あ".repeat(RENDERED_BODY_MAX_LENGTH),
+    );
+  });
+
+  test("cuts at a space near the limit, not in the middle of a word", () => {
+    const text = rendered(
+      `${"あ".repeat(RENDERED_BODY_MAX_LENGTH - 10)} word wordword`,
+    );
+    expect(text).toBe(
+      `${"あ".repeat(RENDERED_BODY_MAX_LENGTH - 10)} word\n\n${TRUNCATION_NOTE}`,
+    );
+  });
+
+  test("counts the limit in code points, not UTF-16 units", () => {
+    expect(rendered("🎉".repeat(RENDERED_BODY_MAX_LENGTH))).toBe(
+      "🎉".repeat(RENDERED_BODY_MAX_LENGTH),
+    );
+  });
+
+  test("leaves nothing but the note when only blanks come before the cut", () => {
+    expect(rendered(`${" ".repeat(RENDERED_BODY_MAX_LENGTH)}x`)).toBe(
+      TRUNCATION_NOTE,
+    );
+  });
+});
+
+describe("renderReplyBody on URLs", () => {
+  test.each([
+    ["a URL of another host", "see https://example.com/x"],
+    ["a URL of another host in angle brackets", "<https://example.com>"],
+    ["a URL of another host in a link", "[a](https://example.com)"],
+    ["an image from another host", "![a](https://example.com/a.png)"],
+    ["a reference link target", "[a]: https://example.com"],
+    ["a plain http URL", "http://github.com/o/r/pull/1"],
+    ["a www address", "see www.example.com"],
+    ["a URL in capitals", "HTTPS://EXAMPLE.COM"],
+    ["an ftp URL", "ftp://example.com"],
+    ["a file URL", "file:///etc/passwd"],
+    ["a mailto address", "mailto:a@example.com"],
+    ["a javascript scheme", "javascript:alert(1)"],
+    ["a scheme with no host", "https://"],
+    ["a URL of another repository", "https://github.com/other/r/pull/1"],
+    ["a URL of a repository with a longer name", "https://github.com/o/r2"],
+    ["a URL of a repository with a suffix", "https://github.com/o/r-x/pull/1"],
+    ["a user info trick", "https://github.com@evil.example/o/r"],
+    ["a user info trick after the name", "https://github.com/o/r@evil.example"],
+    ["a path that leaves the repository", "https://github.com/o/r/../x/y"],
+    ["a path with a dot segment", "https://github.com/o/r/./x"],
+    ["an encoded dot segment", "https://github.com/o/r/%2e%2e/x"],
+    ["a gist", "https://gist.github.com/o/abc"],
+    ["a subdomain of github.com", "https://www.github.com/o/r"],
+    ["a scheme glued to a word", "xhttps://github.com/o/r"],
+    [
+      "one foreign URL among allowed ones",
+      "https://github.com/o/r/pull/1 https://e.example",
+    ],
+  ])("holds %s", (_name, input) => {
+    expect(renderReplyBody(input, REPOSITORY)).toEqual({
+      kind: "held",
+      reason: "url",
+    });
+  });
+
+  test.each([
+    ["a pull request", "https://github.com/o/r/pull/3"],
+    ["the repository", "https://github.com/o/r"],
+    ["a comment anchor", "https://github.com/o/r/pull/3#issuecomment-9"],
+    ["a file with a query", "https://github.com/o/r/blob/main/a.ts?plain=1#L3"],
+    ["a different case of the name", "HTTPS://GitHub.com/O/R/pull/3"],
+    ["a three-dot compare", "https://github.com/o/r/compare/a...b"],
+  ])("lets through %s of the same repository", (_name, input) => {
+    expect(renderReplyBody(input, REPOSITORY).kind).toBe("text");
+  });
+
+  test("lets through a URL at the end of a sentence", () => {
+    expect(rendered("詳しくは https://github.com/o/r/pull/3。")).toBe(
+      "詳しくは `https://github.com/o/r/pull/3`。",
+    );
+  });
+
+  test("lets through a URL in parentheses", () => {
+    expect(rendered("(see https://github.com/o/r/pull/3).")).toBe(
+      "\\(see `https://github.com/o/r/pull/3`\\)\\.",
+    );
+  });
+
+  test("lets through a URL that touches Japanese text", () => {
+    expect(rendered("https://github.com/o/r/pull/3を見てください")).toBe(
+      "`https://github.com/o/r/pull/3`を見てください",
+    );
+  });
+
+  test("never makes a link of an allowed URL", () => {
+    expect(
+      tagNames(rendered("see https://github.com/o/r/pull/3 now")),
+    ).not.toContain("a");
+  });
+
+  test("holds every URL when the repository name is malformed", () => {
+    expect(renderReplyBody("https://github.com/o/r", "o/../r").kind).toBe(
+      "held",
+    );
+  });
+
+  test("keeps Japanese text next to a word that is not a URL", () => {
+    expect(rendered("data: 追加, file: abc")).toBe(
+      "data\\: 追加\\, file\\: abc",
+    );
+  });
+});
+
+describe("renderReplyBody's plain text", () => {
+  test("is the text before escaping, without the URLs of the repository", () => {
+    expect(
+      renderReplyBody(
+        "see https://github.com/o/r/pull/3 and @user\n/deploy",
+        REPOSITORY,
+      ),
+    ).toEqual({
+      kind: "text",
+      text: "see `https://github.com/o/r/pull/3` and `@user`\n`/deploy`",
+      plain: "see  and @user\n/deploy",
+    });
+  });
+});
+
+// 乱数の種から決まる並びで、危ない文字の組み合わせを大量に作る。
+function sequence(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return state / 2_147_483_648;
+  };
+}
+
+const PIECES = [
+  "@",
+  "#",
+  "`",
+  "```",
+  "~~~",
+  "<",
+  ">",
+  "[",
+  "]",
+  "(",
+  ")",
+  "|",
+  "-",
+  "---",
+  "===",
+  "*",
+  "_",
+  "~",
+  "\\",
+  "&",
+  "!",
+  "$",
+  ":",
+  "/",
+  "1.",
+  "2)",
+  " ",
+  "  ",
+  "\n",
+  "\n\n",
+  "GH-1",
+  "#12",
+  "@user",
+  "a/b#3",
+  "<b>",
+  "</b>",
+  "<!--",
+  "-->",
+  "word",
+  "あ",
+  ZERO_WIDTH,
+  BIDI_OVERRIDE,
+  "\r\n",
+  "\t",
+];
+
+describe("renderReplyBody on generated combinations", () => {
+  const next = sequence(20_261_209);
+  const inputs = Array.from({ length: 400 }, () =>
+    Array.from({ length: 1 + Math.floor(next() * 14) }, () =>
+      PIECES.at(Math.floor(next() * PIECES.length)),
+    ).join(""),
+  );
+
+  test("makes only paragraphs and code spans, or holds", () => {
+    const tags = inputs.flatMap((input) => {
+      const result = renderReplyBody(input, REPOSITORY);
+      return result.kind === "text" ? tagNames(result.text) : [];
+    });
+    expect(tags.filter((tag) => tag !== "p" && tag !== "code")).toEqual([]);
+  });
+
+  test("leaves no mention or reference in the plain text", () => {
+    const leaks = inputs.flatMap((input) => {
+      const result = renderReplyBody(input, REPOSITORY);
+      return result.kind === "text" &&
+        /[@#]\w|GH-\d|\w\/\w+#\d/i.test(visibleOutsideCode(result.text))
+        ? [input]
+        : [];
+    });
+    expect(leaks).toEqual([]);
+  });
+
+  test("starts no line with a markup character", () => {
+    const starts = inputs.flatMap((input) => {
+      const result = renderReplyBody(input, REPOSITORY);
+      return result.kind === "text"
+        ? result.text
+            .split("\n")
+            .filter((line) => /^([/>#*+|=~$-]|\d+[.)]|`{3,}[^`]*$)/.test(line))
+        : [];
+    });
+    expect(starts).toEqual([]);
+  });
+
+  test("leaves no control or invisible character", () => {
+    const found = inputs.flatMap((input) => {
+      const result = renderReplyBody(input, REPOSITORY);
+      return result.kind === "text" &&
+        /[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/u.test(result.text.replaceAll("\n", ""))
+        ? [input]
+        : [];
+    });
+    expect(found).toEqual([]);
+  });
+});
