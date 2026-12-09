@@ -281,6 +281,8 @@ type Options = {
    * 結んである拡張リポジトリの ID は、最初の名前に `X_` を付けたもの。改名しても変わらない。
    */
   extensionAnswers?: Readonly<Record<string, GithubAnswer<FoundRepository>>>;
+  /** 拡張リポジトリを GitHub で引いている間に呼ぶ。結んである拡張リポジトリの名前(プロダクトの ID ごと)を、書き換えられる。 */
+  onExtensionLookup?: (links: Record<string, string>) => void;
   /** ブランチの空きを確かめた後に、プロダクトの ID ごとに結び直す拡張リポジトリの名前。確かめの途中で結び直されたとき。 */
   relinkAfterBranchCheck?: Readonly<Record<string, string>>;
 };
@@ -429,6 +431,7 @@ function setUp(options: Options = {}) {
     github: {
       findById: async (githubId) => {
         extensionLookups.push(githubId);
+        options.onExtensionLookup?.(links);
         return (
           extensionAnswers[githubId] ?? foundByName(githubId.slice(2), githubId)
         );
@@ -1165,6 +1168,25 @@ describe("re-validating the extension repository by its GitHub id", () => {
       expect(world.blocks.get("item-a")).toEqual({
         reason: "extension_unavailable",
         repository: "acme/kit-new",
+      });
+    });
+
+    test("marks the item under the name it read before the check when the link is gone afterwards", async () => {
+      const unlink = { armed: false };
+      const world = await knownValidThenRenamed({
+        ...LINKED,
+        extensionAnswers: { [KIT_ID]: answer({ isArchived: true }) },
+        onExtensionLookup: (links) => {
+          if (unlink.armed) delete links.web;
+        },
+      });
+      unlink.armed = true;
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-a")).toEqual({
+        reason: "extension_unavailable",
+        repository: "acme/kit",
       });
     });
 
