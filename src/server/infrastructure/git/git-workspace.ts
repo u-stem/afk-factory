@@ -527,6 +527,8 @@ export function createGitWorkspace(options: {
         gitDir: clonePath(fullName),
       });
       if (outcome.exitCode !== 0) {
+        // 根の木は、コミットがあれば必ずある。読めなければ、空と取り違えないよう、いつも投げる。
+        if (dir === "") throw new Error(failureDetail("ls-tree", outcome));
         // フォルダがないか、ファイルであることは、空として答える。コミットを読めないことは、空と取り違えないよう、投げる。
         const commit = await finished("cat-file", ["-e", `${sha}^{commit}`], {
           gitDir: clonePath(fullName),

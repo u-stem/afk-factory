@@ -458,6 +458,7 @@ const runWorkItem = createRunWorkItem({
   // リポジトリの `.mcp.json` が、このサーバー自身の MCP の入口を指していたら、エージェントに渡さない。
   // ポートは、待ち受けを始めた後に決まる(`PORT=0` のときは、OS が割り当てる)ので、読むときに答える。
   // 開発用のサーバーでも、本番の固定のポートの入口は渡さない。同じ利用者の、動いている本番のサーバーを、エージェントに操作させないため。
+  logError,
   readProductStage: (git, fullName, sha) =>
     readProductStage(git, fullName, sha, [
       server.port ?? PRODUCTION_PORT,

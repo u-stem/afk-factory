@@ -295,6 +295,10 @@ type Options = {
   repositoryStage?: StageExtensions;
   /** プロダクトの拡張リポジトリを読んだ結果。省くと、`PRODUCT_STAGE`。 */
   productStage?: ProductStageRead;
+  /** リポジトリの拡張を読むときに投げる例外。省くと、読める。 */
+  repositoryStageError?: Error;
+  /** プロダクトの拡張リポジトリを読むときに投げる例外。省くと、読める。 */
+  productStageError?: Error;
   /** 拡張リポジトリを取り込んだ結果。省くと、`EXTENSION_SHA` を返す。 */
   extensionSync?: SyncResult;
   /** 拡張リポジトリの PR のテンプレート。省くと、ない。 */
@@ -374,6 +378,7 @@ function setUp(options: Options = {}) {
   const written: MergedExtensions[] = [];
   const sources: ExtensionSources[] = [];
   const productReads: [string, string][] = [];
+  const logged: [string, unknown][] = [];
   const worktrees: string[] = [];
   const syncs: string[] = [];
   const openLookups: string[] = [];
@@ -640,12 +645,21 @@ function setUp(options: Options = {}) {
     control,
     ids: { generate: () => NONCE },
     dirs: { runs: RUNS_DIR },
+    logError: (message, error) => {
+      logged.push([message, error]);
+    },
     readProductStage: async (_git, fullName, sha) => {
       productReads.push([fullName, sha]);
+      if (options.productStageError !== undefined) {
+        throw options.productStageError;
+      }
       return options.productStage ?? { ok: true, stage: PRODUCT_STAGE };
     },
     readRepositoryStage: async () => {
       stopAt("readRepositoryStage");
+      if (options.repositoryStageError !== undefined) {
+        throw options.repositoryStageError;
+      }
       return options.repositoryStage ?? REPOSITORY_STAGE;
     },
     factoryStage: FACTORY_STAGE,
@@ -693,6 +707,7 @@ function setUp(options: Options = {}) {
     written,
     sources,
     productReads,
+    logged,
     worktrees,
     syncs,
     openLookups,
@@ -3701,6 +3716,56 @@ describe("createRunWorkItem with a product extension", () => {
       await world.start();
 
       expect(world.latest().failureKind).toBe("extension_mismatch");
+    });
+  });
+
+  describe("when a stage cannot be read from its commit", () => {
+    const RAW = new Error(
+      "git ls-tree failed: fatal: bad object /Users/someone/.afk/repos/acme/blog.git",
+    );
+
+    test("fails the repository stage with a plain sentence, not git's output", async () => {
+      const world = setUp({ repositoryStageError: RAW });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual([
+        "setup_failed",
+        "could not read the extension of the repository acme/blog at aaaaaaa, so the run was not started",
+      ]);
+    });
+
+    test("fails the product stage with a plain sentence, not git's output", async () => {
+      const world = setUp({
+        run: WITH_EXTENSION,
+        productStageError: RAW,
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual([
+        "setup_failed",
+        `could not read the product extension ${EXTENSION} at eeeeeee, so the run was not started`,
+      ]);
+    });
+
+    test("keeps the raw detail in the log", async () => {
+      const world = setUp({ repositoryStageError: RAW });
+
+      await world.start();
+
+      expect(world.logged).toEqual([
+        [
+          "Failed to read the repository extension of run run-1 (the extension of the repository acme/blog at aaaaaaa):",
+          RAW,
+        ],
+      ]);
     });
   });
 

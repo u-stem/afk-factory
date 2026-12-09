@@ -72,6 +72,8 @@ export type RunWorkItemDeps = {
   readonly ids: IdGenerator;
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
+  /** 拡張を読めなかった理由を、ログに残す。`message` は、どの実行のどの読み出しかを書いた英語の文。 */
+  readonly logError: (message: string, error: unknown) => void;
   /** プロダクトの拡張リポジトリを、決めたコミットの時点から読む。壊れていれば、誤りの場所を返す。 */
   readonly readProductStage: ReadProductStage;
   /** リポジトリの拡張を、着手のコミットの時点から読む。 */

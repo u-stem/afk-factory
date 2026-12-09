@@ -116,7 +116,8 @@ export interface GitWorkspace {
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param sha 読む時点のコミット。
    * @param dir リポジトリ直下からのフォルダのパス。空文字なら、リポジトリの全体。
-   * @returns パスの名前の順の項目。フォルダがないか、ファイルなら空。
+   * @returns パスの名前の順の項目。空になるのは、コミットが読めて、`dir` が、ないフォルダか、ファイルか、空のフォルダのときだけ。
+   * @throws コミットを読めないとき(複製にない、壊れている)。`dir` が空文字のときは、木を読めなければ、いつも投げる。空の答えと取り違えさせない。
    */
   listFiles(
     fullName: string,

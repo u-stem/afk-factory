@@ -385,6 +385,7 @@ function setUp(options: Options = {}) {
     control: createRunControl(),
     ids: { generate: () => NONCE },
     dirs: { runs: "/data/runs" },
+    logError: () => {},
     readProductStage: async () => ({
       ok: true,
       stage: {

@@ -169,6 +169,7 @@ export function fakeContext(
       control: { begin: unused },
       ids: { generate: () => "nonce" },
       dirs: { runs: "/data/runs" },
+      logError: unused,
       readProductStage: unused,
       readRepositoryStage: unused,
       factoryStage: EMPTY_STAGE,
