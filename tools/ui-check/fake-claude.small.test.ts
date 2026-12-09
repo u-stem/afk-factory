@@ -14,6 +14,7 @@ import {
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
 import {
+  asksForExternalDoc,
   commitsNothing,
   editWorkflow,
   entryReplies,
@@ -430,6 +431,24 @@ describe("entryReplies", () => {
     expect(ENTRY_REPLIES_FORMAT.parse(replies, 3)).toHaveLength(3);
   });
 
+  test("answers a question about a limit with a pointer outside the repository", () => {
+    const replies = entryReplies(
+      entryRepliesPrompt(2, false),
+      ["answer", "answer"],
+      [true, false],
+    );
+
+    expect(
+      replies.replies.map((reply) => reply.body.includes("https://")),
+    ).toEqual([true, false]);
+  });
+
+  test("does not point outside the repository when the entry is a fix", () => {
+    const replies = entryReplies(entryRepliesPrompt(1, false), ["fix"], [true]);
+
+    expect(replies.replies[0]?.body).not.toContain("https://");
+  });
+
   test("writes a plain-text body for every kind", () => {
     const replies = entryReplies(entryRepliesPrompt(3, false), [
       "answer",
@@ -522,6 +541,42 @@ describe("nextSession and the reply kinds", () => {
     );
 
     expect(session.replyKinds).toEqual(["answer", "decline"]);
+  });
+
+  test("finds the entry that asks for a document outside the repository", () => {
+    expect([
+      asksForExternalDoc("注文番号が 6 桁を超えたときは、どうなりますか?"),
+      asksForExternalDoc("件名の長さに、上限はありますか?"),
+    ]).toEqual([true, false]);
+  });
+
+  test("decides for each entry whether the reply points outside the repository", () => {
+    const session = nextSession(undefined, {
+      resume: null,
+      jsonSchema: null,
+      prompt: revisionPrompt(
+        { title: "Add a cart", description: "" },
+        {
+          entries: [
+            { kind: "screen", body: "6 桁を超えたら?" },
+            { kind: "screen", body: "Why?" },
+          ],
+        },
+        "abc",
+        () => "n1",
+      ),
+    });
+
+    expect(session.replyExternal).toEqual([true, false]);
+  });
+
+  test("keeps that for the call that asks for the replies", () => {
+    const session = nextSession(
+      { costUsd: 0.42, title: "t", replyExternal: [true] },
+      { resume: "s", jsonSchema: "{}", prompt: entryRepliesPrompt(1, false) },
+    );
+
+    expect(session.replyExternal).toEqual([true]);
   });
 
   test("has no kinds for a run that is not a revision", () => {

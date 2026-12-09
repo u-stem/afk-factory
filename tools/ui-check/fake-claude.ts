@@ -245,17 +245,24 @@ export function workItemTitle(prompt: string): string | null {
 /** 修正依頼の中身1件への、偽の claude の答えの種類。形は `infrastructure/agent/entry-replies.ts` に合わせる。 */
 export type ReplyKind = "fix" | "answer" | "decline";
 
-/** 置き場に残す、セッションごとの値。`replyKinds` は、修正依頼の実行が頼まれた中身ごとの、答えの種類。 */
+/**
+ * 置き場に残す、セッションごとの値。
+ *
+ * `replyKinds` は、修正依頼の実行が頼まれた中身ごとの、答えの種類。
+ * `replyExternal` は、中身ごとに、答えがこのリポジトリの外の資料を案内するか。
+ */
 type Session = {
   readonly costUsd: number;
   readonly title: string | null;
   readonly replyKinds?: readonly ReplyKind[] | undefined;
+  readonly replyExternal?: readonly boolean[] | undefined;
 };
 
 const sessionSchema = z.object({
   costUsd: z.number(),
   title: z.string().nullable(),
   replyKinds: z.array(z.enum(["fix", "answer", "decline"])).optional(),
+  replyExternal: z.array(z.boolean()).optional(),
 });
 
 // サーバーの修正依頼の文で、中身を1件ずつ囲む区切り。区切りの名前は、前後で同じ。
@@ -284,6 +291,21 @@ export function revisionEntries(prompt: string): string[] {
 export function replyKindOf(text: string): ReplyKind {
   if (/[?？]\s*$/.test(text)) return "answer";
   return text.includes("書き直") ? "decline" : "fix";
+}
+
+// 注文番号の桁数を尋ねる質問と、別のライブラリへの書き直しの頼み。答えは、チームの資料を案内する(`EXTERNAL_DOC_BODIES`)。
+// 見本の依頼の文を、不自然な印なしで書き分けるため、文の形で決める。
+const EXTERNAL_DOC_QUESTION = /6 桁|別のライブラリ/;
+
+/**
+ * 依頼の中身の文が、このリポジトリの外の資料を案内する答えを呼ぶ質問かを答える。
+ *
+ * ファクトリーが、リポジトリの外を指す URL を含む返信を、止める場面を撮るために使う。
+ *
+ * @param text 依頼の中身の文。
+ */
+export function asksForExternalDoc(text: string): boolean {
+  return EXTERNAL_DOC_QUESTION.test(text);
 }
 
 /**
@@ -321,14 +343,18 @@ export function nextSession(
         ? COSTS.fix
         : COSTS.implement;
   // 修正依頼の実行の最初の呼び出しが、中身ごとの答えの種類を決め、答えを頼む呼び出しまで残す。
-  const replyKinds =
-    call.jsonSchema === null && isRevisionPrompt(call.prompt)
-      ? revisionEntries(call.prompt).map(replyKindOf)
-      : previous?.replyKinds;
+  const revising = call.jsonSchema === null && isRevisionPrompt(call.prompt);
+  const replyKinds = revising
+    ? revisionEntries(call.prompt).map(replyKindOf)
+    : previous?.replyKinds;
+  const replyExternal = revising
+    ? revisionEntries(call.prompt).map(asksForExternalDoc)
+    : previous?.replyExternal;
   return {
     costUsd: Math.round(((previous?.costUsd ?? 0) + cost) * 100) / 100,
     title: previous?.title ?? workItemTitle(call.prompt),
     ...(replyKinds === undefined ? {} : { replyKinds }),
+    ...(replyExternal === undefined ? {} : { replyExternal }),
   };
 }
 
@@ -390,15 +416,25 @@ const REPLY_BODIES = {
     "この作業項目の範囲を超える大きな変更なので、見送りました。別の作業項目に分けると、安全に進められます。",
 } as const satisfies Record<ReplyKind, string>;
 
+// リポジトリの外の資料を案内する答え。外を指す URL を含むので、ファクトリーは返信を止める。
+const EXTERNAL_DOC_BODIES = {
+  answer:
+    "桁数の上限は、チームの資料にまとめてあります。https://docs.example.com/orders を見てください。コードは変えていません。",
+  decline:
+    "移行の方針は、チームの資料にまとめてあります。https://docs.example.com/migration を見てください。この項目では見送ります。",
+} as const;
+
 /**
  * 修正依頼の答えを作る。形は `infrastructure/agent/entry-replies.ts` の JSON Schema に合わせる。
  *
  * @param prompt 答えの頼みの文。中身の数を読む。読めなければ 1 件とみなす。
  * @param kinds 中身ごとの答えの種類。足りない分は「直した」とする。
+ * @param external 中身ごとに、質問への答えか見送りが、リポジトリの外の資料を案内するか。足りない分は案内しない。
  */
 export function entryReplies(
   prompt: string,
   kinds: readonly ReplyKind[] = [],
+  external: readonly boolean[] = [],
 ): {
   replies: { entry: number; kind: ReplyKind; body: string }[];
 } {
@@ -406,7 +442,11 @@ export function entryReplies(
   return {
     replies: Array.from({ length: count }, (_, index) => {
       const kind = kinds[index] ?? "fix";
-      return { entry: index + 1, kind, body: REPLY_BODIES[kind] };
+      const body =
+        kind !== "fix" && external[index] === true
+          ? EXTERNAL_DOC_BODIES[kind]
+          : REPLY_BODIES[kind];
+      return { entry: index + 1, kind, body };
     }),
   };
 }
@@ -654,7 +694,11 @@ async function main(): Promise<void> {
         call.jsonSchema === null
           ? null
           : isEntryRepliesSchema(call.jsonSchema)
-            ? entryReplies(call.prompt, session.replyKinds)
+            ? entryReplies(
+                call.prompt,
+                session.replyKinds,
+                session.replyExternal,
+              )
             : isSetupPrTextSchema(call.jsonSchema)
               ? setupPrText(session.title)
               : prText(session.title),

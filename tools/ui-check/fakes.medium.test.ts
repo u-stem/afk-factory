@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -14,6 +15,7 @@ import { z } from "zod";
 
 import { UNREADABLE } from "@/server/domain/ci-exposure";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
+import { createGhReplies } from "@/server/infrastructure/gh/gh-replies";
 
 import { repositoryOverridePath } from "./fake-gh";
 import { type Fakes, writeFakes } from "./fakes";
@@ -495,5 +497,107 @@ describe("gh wrapper creating a pull request", () => {
     );
 
     expect(git(["rev-parse", "refs/pull/1/head"])).toBe(tip);
+  });
+});
+
+// 偽の gh が、本物の書き込み(`createGhReplies`)を受けて、GitHub には何も書かずに答えることを確かめる。
+describe("gh wrapper written to by the real writer", () => {
+  const writer = () =>
+    createGhReplies({
+      command: join(fakes.bin, "gh"),
+      timeoutMs: 20_000,
+      maxStdoutBytes: 1_000_000,
+      log: () => undefined,
+    });
+
+  // PR 5 のコメントと、PR を作ったリポジトリの名前を、置き場に置く。
+  function addPullRequest(): void {
+    writeFileSync(
+      join(fakes.ghState, "comments-5.json"),
+      JSON.stringify({
+        since: "2026-12-09T00:00:00.000Z",
+        comments: [
+          {
+            kind: "review_comment",
+            id: "PRRC_1",
+            databaseId: 1,
+            body: "なぜですか?",
+            path: "a.ts",
+            line: 3,
+            diffHunk: "@@",
+          },
+        ],
+      }),
+    );
+    writeFileSync(join(fakes.ghState, "pr-repo-5"), "acme/store-web");
+  }
+
+  function posted(): unknown[] {
+    return readFileSync(join(fakes.ghState, "posted.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line): unknown => JSON.parse(line));
+  }
+
+  test("answers a reply in a thread with the URL of the comment", async () => {
+    addPullRequest();
+
+    expect(
+      await writer().replyToThread({
+        threadId: "PRRT_PRRC_1",
+        body: "[自動返信]",
+      }),
+    ).toEqual({
+      ok: true,
+      comment: {
+        nodeId: "PRRC_fake_1",
+        url: "https://github.com/acme/store-web/pull/5#discussion_r1",
+      },
+    });
+  });
+
+  test("answers a comment on a pull request with the URL of the comment", async () => {
+    addPullRequest();
+
+    expect(
+      await writer().commentOnPullRequest({
+        pullRequestId: "PR_5",
+        body: "[自動返信]",
+      }),
+    ).toEqual({
+      ok: true,
+      comment: {
+        nodeId: "IC_fake_1",
+        url: "https://github.com/acme/store-web/pull/5#issuecomment-1",
+      },
+    });
+  });
+
+  test("keeps the body that looks like a file name as text in the log of the writes", async () => {
+    addPullRequest();
+
+    await writer().commentOnPullRequest({
+      pullRequestId: "PR_5",
+      body: "@/etc/passwd",
+    });
+
+    expect(posted()).toEqual([
+      { number: 5, kind: "add_comment", body: "@/etc/passwd" },
+    ]);
+  });
+
+  test("numbers the comments that it answers", async () => {
+    addPullRequest();
+    await writer().commentOnPullRequest({ pullRequestId: "PR_5", body: "a" });
+
+    expect(
+      await writer().commentOnPullRequest({ pullRequestId: "PR_5", body: "b" }),
+    ).toMatchObject({ ok: true, comment: { nodeId: "IC_fake_2" } });
+  });
+
+  test("refuses a write to a pull request that it does not know", async () => {
+    expect(
+      await writer().commentOnPullRequest({ pullRequestId: "PR_9", body: "a" }),
+    ).toEqual({ ok: false, outcome: "unknown" });
   });
 });

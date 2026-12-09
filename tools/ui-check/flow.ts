@@ -5,6 +5,7 @@
  * 本番のコードに、見本のための抜け道を作らないため。
  */
 
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -344,6 +345,12 @@ async function assertHumanCommitCounted(baseUrl: string): Promise<void> {
   }
 }
 
+// GitHub への返信の投稿の記録。待ちと確かめに使う値だけを読む。
+const postSchema = z.object({
+  state: z.string(),
+  reason: z.string().nullable(),
+});
+
 const runsSchema = z.object({
   items: z.array(
     z.object({
@@ -351,6 +358,17 @@ const runsSchema = z.object({
       branch: z.string(),
       result: z.string(),
       originRunId: z.string().nullable(),
+      changeRequest: z
+        .object({
+          entries: z.array(
+            z.object({
+              github: z.object({}).nullable(),
+              reply: z.object({ post: postSchema.nullable() }).nullable(),
+            }),
+          ),
+          notice: postSchema.nullable(),
+        })
+        .nullable(),
     }),
   ),
 });
@@ -368,6 +386,146 @@ async function runsOf(baseUrl: string, workItemId: string) {
     );
   }
   return runsSchema.parse(await response.json()).items;
+}
+
+/**
+ * 作業項目の、GitHub のコメントへの返信の投稿の記録を、古い順の実行から、API で読む。
+ *
+ * 答えを持つ GitHub の中身ごとに、記録(なければ null)を返す。画面と CLI で打った中身は、数えない。
+ */
+async function replyPostsOf(baseUrl: string, workItemId: string) {
+  const runs = await runsOf(baseUrl, workItemId);
+  return runs
+    .toReversed()
+    .flatMap((run) =>
+      (run.changeRequest?.entries ?? []).flatMap((entry) =>
+        entry.github === null || entry.reply === null ? [] : [entry.reply.post],
+      ),
+    );
+}
+
+/**
+ * GitHub のコメントへの答えが、すべて投稿の記録を持ち、投稿の途中のものがなくなるのを待つ。
+ *
+ * 投稿は、修正の実行が終わった直後の見張りが行う。サーバーを起動し直す前に待つ。
+ * 途中で止めると、結果が分からない記録が残り、撮る画面が変わるため。
+ *
+ * @param count GitHub のコメントへの答えの数。
+ */
+async function waitForPosts(
+  baseUrl: string,
+  label: string,
+  workItemId: string,
+  count: number,
+): Promise<void> {
+  const deadline = performance.now() + INTAKE_WAIT_LIMIT_MS;
+  for (;;) {
+    const posts = await replyPostsOf(baseUrl, workItemId);
+    if (
+      posts.length === count &&
+      posts.every((post) => post !== null && post.state !== "posting")
+    ) {
+      return;
+    }
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${INTAKE_WAIT_LIMIT_MS} ms waiting for the replies of ${label} to be posted: ${JSON.stringify(posts)}`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+}
+
+/**
+ * 返信の投稿の状態が、見本の意図どおりかを確かめる。
+ *
+ * - `merged`: 行コメントと会話のコメントへの返信が、どちらも書かれる
+ * - `revised`: 1回目は書かれ、2回目は止められ(URL)、3回目は枠だけが書かれる(コメントで動くワークフロー)
+ * - `closed`: 見送りの答えが、外の資料を案内するので、止められる(URL)
+ * - 偽の gh が受けた書き込みは、すべて `[自動返信]` で始まり、画面で打った依頼の文を含まない
+ *
+ * @throws 食い違えば `Error`。撮る画面が、意図した状態でなくなるため。
+ */
+async function assertReplyPosts(
+  baseUrl: string,
+  fakes: Fakes,
+  items: {
+    readonly merged: string;
+    readonly revised: string;
+    readonly closed: string;
+  },
+): Promise<void> {
+  const summarize = async (id: string) =>
+    (await replyPostsOf(baseUrl, id)).map(
+      (post) => `${post?.state}:${post?.reason ?? ""}`,
+    );
+  const expected = [
+    [items.merged, ["posted:", "posted:"]],
+    [
+      items.revised,
+      ["posted:", "held:url", "posted_frame_only:comment_workflow"],
+    ],
+    [items.closed, ["held:url"]],
+  ] as const;
+  for (const [id, states] of expected) {
+    const actual = await summarize(id);
+    if (JSON.stringify(actual) !== JSON.stringify(states)) {
+      throw new Error(
+        `Expected the posts of ${id} to be ${JSON.stringify(states)}, got ${JSON.stringify(actual)}`,
+      );
+    }
+  }
+  const written = (await Bun.file(join(fakes.ghState, "posted.jsonl")).text())
+    .trim()
+    .split("\n")
+    .map((line): unknown => JSON.parse(line));
+  const bodies = written.flatMap(
+    (line) => z.object({ body: z.string() }).safeParse(line).data?.body ?? [],
+  );
+  const typed = Object.values(REVISION_REQUESTS).flat();
+  if (
+    bodies.length !== 4 ||
+    bodies.some(
+      (body) =>
+        !body.startsWith("[自動返信]\n") ||
+        typed.some((text) => body.includes(text)),
+    )
+  ) {
+    throw new Error(
+      `Expected 4 posts that start with the marker and carry no typed request, got ${JSON.stringify(bodies)}`,
+    );
+  }
+}
+
+/**
+ * 偽の gh に、リポジトリの既定のブランチへ、コメントで動くワークフローを足すか、外す。
+ *
+ * 足している間に受け取る返信は、本文を外した枠だけになる。外す前の上書きは、このリポジトリには、ほかにない。
+ */
+async function setCommentWorkflow(
+  fakes: Fakes,
+  repository: string,
+  on: boolean,
+): Promise<void> {
+  const path = repositoryOverridePath(fakes.ghState, repository);
+  if (!on) {
+    await rm(path, { force: true });
+    return;
+  }
+  await Bun.write(
+    path,
+    `${JSON.stringify({
+      ci: {
+        workflows: [
+          {
+            path: ".github/workflows/triage.yml",
+            content:
+              "on:\n  issue_comment:\n    types: [created]\njobs:\n  triage:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo triage\n",
+          },
+        ],
+      },
+    })}\n`,
+  );
 }
 
 /** 作業項目の一番新しい実行を、API から読む。 */
@@ -654,6 +812,8 @@ export async function seedAndRun(input: {
     );
     url = await input.restart();
     await waitForRevisions(url, label, id, count);
+    // 答えは、実行が終わった直後に GitHub へ返信される(偽の gh が受ける)。次に起動し直す前に、投稿が終わるのを待つ。
+    await waitForPosts(url, label, id, comments.length);
   };
   // GitHub のコメントだけの依頼は、自動進行が切れていると始まらない。受け取らせる間は、自動進行を入れる。
   // 待機中の項目は、まだ足していないので、ほかの項目は始まらない。
@@ -666,13 +826,29 @@ export async function seedAndRun(input: {
     2,
   );
   // 画面からの依頼を3回挟んだ項目に、GitHub の質問を3回続けて足す。続けて受け取った3回の後に、受け取りが止まる。
+  // 1回目は返信が書かれ、2回目は、リポジトリの外の資料を案内するので止められ、3回目は、コメントで動くワークフローがあるので、枠だけが書かれる。
   for (const count of [1, 2, 3]) {
+    const workflow = count === 3;
+    if (workflow) {
+      await setCommentWorkflow(
+        input.fakes,
+        STORE_WORK_ITEMS.revised.repository,
+        true,
+      );
+    }
     await receive(
       `GitHub comments ${count} of the revised item`,
       revised,
       GITHUB_COMMENTS.revised.slice(0, count),
       REVISION_REQUESTS.revised.length + count,
     );
+    if (workflow) {
+      await setCommentWorkflow(
+        input.fakes,
+        STORE_WORK_ITEMS.revised.repository,
+        false,
+      );
+    }
   }
   const revisedIntake = await readIntake(url, revised);
   if (revisedIntake.commentIntake !== "paused_limit") {
@@ -688,6 +864,16 @@ export async function seedAndRun(input: {
     REVISION_REQUESTS.declined,
     1,
   );
+  // 見送られる項目にも、GitHub の頼みを足す。見送りの答えは、外の資料を案内するので、ファクトリーが返信を止める。
+  await send(url, "PATCH", "api/factory/settings", { autoRun: true });
+  await receive(
+    "GitHub comment of the item to decline",
+    closed,
+    GITHUB_COMMENTS.declined,
+    2,
+  );
+  await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  await assertReplyPosts(url, input.fakes, { merged, revised, closed });
   // マージした PR の参照に、人のコミットを1つ足す。起動し直した後の取り込みで、人のコミットを数えさせるため。
   // マージ済みと書く前に足す。書いた後だと、起動し直す前の取り込み(5分ごと)が、足す前の参照を数えうるため。
   await addHumanCommit(

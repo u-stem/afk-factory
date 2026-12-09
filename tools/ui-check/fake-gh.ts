@@ -15,6 +15,10 @@
  * 更新の時刻は、1回目と2回目の問い合わせで同じにする。2回目で違うと、サーバーは、間に編集されたものとして飛ばす。
  * コメントは、送ったレビューの行コメントと、会話のコメントだけを答える。
  * ファイルがない PR は、コメントのない PR として答える。PR のブランチの先頭は、`pr create` が覚えたブランチの名前で、origin から引く。
+ * ファクトリーが GitHub に書く2つの変更(スレッドへの返信と、PR の会話へのコメント)は、標準入力の JSON(`api graphql --input -`)で受ける。
+ * GitHub には何も書かず、書くはずだった本文を、置き場の `posted.jsonl` に1行ずつ足す。コメントの ID と URL は、置き場の `posted-counter` から振る。
+ * 変更の文は、サーバーの `gh-replies.ts` が持つ2つの文と、そのまま同じものだけを受ける。ほかの文は、書き込みなので受けない。
+ * 書き込みの宛先の PR は、スレッドの ID(`PRRT_<コメントの ID>`)か、PR の ID(`PR_<番号>`)から引く。リポジトリは、`pr create` が置き場の `pr-repo-<番号>` に覚える。
  * サーバーの `infrastructure/gh/` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように標準エラーに出して 2 で終わる。
  */
 
@@ -25,6 +29,10 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { INTAKE_QUIET_PERIOD_MS } from "@/server/domain/github-comment";
+import {
+  ADD_COMMENT_MUTATION,
+  REPLY_TO_THREAD_MUTATION,
+} from "@/server/infrastructure/gh/gh-replies";
 
 type GhCall =
   | {
@@ -32,6 +40,7 @@ type GhCall =
       readonly query: string;
       readonly variables: Readonly<Record<string, string>>;
     }
+  | { readonly kind: "mutation" }
   | { readonly kind: "rest"; readonly path: string }
   | { readonly kind: "auth_status" }
   | {
@@ -96,6 +105,15 @@ const PAGING_FLAGS: ReadonlySet<string> = new Set(["--paginate", "--slurp"]);
 export function parseGhCall(args: readonly string[]): GhCall {
   const [command, subcommand, first] = args;
   const pair = `${command ?? ""} ${subcommand ?? ""}`;
+  // 書き込みは、標準入力に JSON を渡す形だけをまねる(`gh-replies.ts`)。本文は引数に載らない。
+  if (
+    pair === "api graphql" &&
+    args.length === 4 &&
+    args[2] === "--input" &&
+    args[3] === "-"
+  ) {
+    return { kind: "mutation" };
+  }
   if (pair === "api graphql") return parseGraphql(args.slice(2));
   if (
     command === "api" &&
@@ -120,6 +138,114 @@ export function parseGhCall(args: readonly string[]): GhCall {
     return { kind: "pr_close", number: Number.parseInt(first, 10) };
   }
   return UNSUPPORTED;
+}
+
+// 書き込みの要求。標準入力の JSON で、`gh-replies.ts` が作る形である。
+const mutationRequestSchema = z.object({
+  query: z.string(),
+  variables: z.record(z.string(), z.string()),
+});
+
+/** 偽の gh が受けた書き込み。宛先は、スレッドの ID か、PR の ID。 */
+export type FakeMutation =
+  | {
+      readonly kind: "thread_reply";
+      readonly thread: string;
+      readonly body: string;
+    }
+  | {
+      readonly kind: "add_comment";
+      readonly subject: string;
+      readonly body: string;
+    };
+
+/**
+ * 標準入力の JSON を、書き込みとして読む。
+ *
+ * @param stdin 標準入力の中身。
+ * @returns 書き込み。サーバーが書く2つの変更の文と同じものでなければ、undefined。本文か宛先がなくても undefined。
+ */
+export function parseMutation(stdin: string): FakeMutation | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(stdin);
+  } catch {
+    return undefined;
+  }
+  const parsed = mutationRequestSchema.safeParse(value);
+  if (!parsed.success) return undefined;
+  const { query, variables } = parsed.data;
+  const { body, thread, subject } = variables;
+  if (body === undefined || body === "") return undefined;
+  if (query === REPLY_TO_THREAD_MUTATION && thread !== undefined) {
+    return { kind: "thread_reply", thread, body };
+  }
+  if (query === ADD_COMMENT_MUTATION && subject !== undefined) {
+    return { kind: "add_comment", subject, body };
+  }
+  return undefined;
+}
+
+/**
+ * 書き込みの宛先の PR の番号を、宛先の ID から引く。
+ *
+ * PR の ID は `PR_<番号>`。スレッドの ID は `PRRT_<コメントの ID>` で、コメントの置き場のファイルから、PR の番号を引く。
+ *
+ * @param mutation 受けた書き込み。
+ * @param owners PR の番号ごとの、置き場のコメントの ID。
+ * @returns PR の番号。引けなければ undefined。
+ */
+export function mutationTarget(
+  mutation: FakeMutation,
+  owners: ReadonlyMap<number, readonly string[]>,
+): number | undefined {
+  if (mutation.kind === "add_comment") {
+    const matched = /^PR_(\d+)$/.exec(mutation.subject);
+    return matched === null ? undefined : Number.parseInt(matched[1] ?? "", 10);
+  }
+  const commentId = mutation.thread.replace(/^PRRT_/, "");
+  return [...owners].find(([, ids]) => ids.includes(commentId))?.[0];
+}
+
+/**
+ * 書き込みへの答えを作る。本物の GitHub が返す形で、ID と URL だけを持つ。
+ *
+ * @param mutation 受けた書き込み。
+ * @param place 書き込み先の PR のリポジトリと番号。
+ * @param databaseId コメントの整数の ID。
+ */
+export function mutationAnswer(
+  mutation: FakeMutation,
+  place: { readonly repository: string; readonly number: number },
+  databaseId: number,
+): Answer {
+  const base = `https://github.com/${place.repository}/pull/${place.number}`;
+  if (mutation.kind === "thread_reply") {
+    return json({
+      data: {
+        addPullRequestReviewThreadReply: {
+          comment: {
+            id: `PRRC_fake_${databaseId}`,
+            databaseId,
+            url: `${base}#discussion_r${databaseId}`,
+          },
+        },
+      },
+    });
+  }
+  return json({
+    data: {
+      addComment: {
+        commentEdge: {
+          node: {
+            id: `IC_fake_${databaseId}`,
+            databaseId,
+            url: `${base}#issuecomment-${databaseId}`,
+          },
+        },
+      },
+    },
+  });
 }
 
 /**
@@ -991,6 +1117,59 @@ async function commentContent(
   return commentContentAnswer(ids === "" ? [] : ids.split("\n"), sources);
 }
 
+// 置き場のコメントのファイルから、PR の番号ごとのコメントの ID を集める。スレッドの ID から、PR の番号を引くため。
+async function commentOwners(
+  stateDir: string,
+): Promise<ReadonlyMap<number, readonly string[]>> {
+  const owners = new Map<number, readonly string[]>();
+  for (const name of await readdir(stateDir)) {
+    const matched = /^comments-(\d+)\.json$/.exec(name);
+    if (matched === null) continue;
+    const saved = await readText(join(stateDir, name));
+    if (saved === undefined) continue;
+    owners.set(
+      Number.parseInt(matched[1] ?? "", 10),
+      parseCommentsFile(saved).comments.map((comment) => comment.id),
+    );
+  }
+  return owners;
+}
+
+// ファクトリーの書き込みを受ける。GitHub には書かず、本文を置き場の `posted.jsonl` に足し、書いたコメントの ID と URL を答える。
+async function mutation(stateDir: string): Promise<Answer> {
+  const parsed = parseMutation(await Bun.stdin.text());
+  const number =
+    parsed === undefined
+      ? undefined
+      : mutationTarget(parsed, await commentOwners(stateDir));
+  const repository =
+    number === undefined
+      ? undefined
+      : (await readText(join(stateDir, `pr-repo-${number}`)))?.trim();
+  if (
+    parsed === undefined ||
+    number === undefined ||
+    repository === undefined
+  ) {
+    return {
+      exitCode: 2,
+      stdout: "",
+      stderr: "fake gh: unsupported mutation\n",
+    };
+  }
+  const counter = join(stateDir, "posted-counter");
+  const databaseId = Number.parseInt((await readText(counter)) ?? "0", 10) + 1;
+  await Bun.write(counter, String(databaseId));
+  const line = JSON.stringify({
+    number,
+    kind: parsed.kind,
+    body: parsed.body,
+  });
+  const log = join(stateDir, "posted.jsonl");
+  await Bun.write(log, `${(await readText(log)) ?? ""}${line}\n`);
+  return mutationAnswer(parsed, { repository, number }, databaseId);
+}
+
 async function main(): Promise<number> {
   const [stateDir = "", originsDir = "", gitPath = "", ...args] =
     Bun.argv.slice(2);
@@ -1007,6 +1186,12 @@ async function main(): Promise<number> {
               gitPath,
             )
           : graphqlAnswer(call, await readRepositories(stateDir, originsDir));
+      process.stdout.write(answer.stdout);
+      process.stderr.write(answer.stderr);
+      return answer.exitCode;
+    }
+    case "mutation": {
+      const answer = await mutation(stateDir);
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);
       return answer.exitCode;
@@ -1046,6 +1231,8 @@ async function main(): Promise<number> {
       await Bun.write(counter, String(number));
       // コメントの問い合わせが、PR のブランチの先頭を引くために、ブランチの名前を覚える。
       await Bun.write(join(stateDir, `pr-head-${number}`), call.head);
+      // 書き込みが、PR のリポジトリを引くために、リポジトリの名前を覚える。
+      await Bun.write(join(stateDir, `pr-repo-${number}`), call.repository);
       console.log(pullRequestUrl(call.repository, number));
       return 0;
     }
