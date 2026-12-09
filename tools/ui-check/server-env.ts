@@ -12,12 +12,14 @@ const PASSED_VARIABLES = ["PATH", "HOME", "USER", "LANG", "TMPDIR", "SHELL"];
  * @param root 使い捨ての置き場。DB、データの置き場、ログインのフォルダを、この中に置く。
  * @param fakesBin 偽の claude、gh と git の包みを置いたフォルダ。PATH の先頭に足す。
  * @param parent ui-check を動かした環境(`process.env`)。許した変数だけを写す。
+ * @param port サーバーが待ち受けるポート。省くと、OS が選ぶ空きポートにする。
  * @returns サーバーに渡す環境変数のすべて。
  */
 export function serverEnv(
   root: string,
   fakesBin: string,
   parent: Readonly<Record<string, string | undefined>>,
+  port = 0,
 ): Record<string, string> {
   const passed = Object.fromEntries(
     PASSED_VARIABLES.flatMap((name) => {
@@ -28,8 +30,9 @@ export function serverEnv(
   return {
     ...passed,
     NODE_ENV: "production",
-    // サーバーは PORT を読む。固定のポートに当たらないよう、0（OS が選ぶ空きポート）にする。
-    PORT: "0",
+    // サーバーは PORT を読む。既定では固定のポートに当たらないよう、0（OS が選ぶ空きポート）にする。
+    // サーバーは、どのポートでも 127.0.0.1 だけで待ち受ける。
+    PORT: String(port),
     // 本番モードでは普段使う DB を開くので、使い捨ての DB にする。
     // メモリの DB にしないのは、PR の取り込みのために、同じ DB で起動し直すため。
     DATABASE_PATH: join(root, "afk-factory.db"),

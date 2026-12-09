@@ -41,6 +41,7 @@ import {
   RUNNING_ITEM_PATH,
   RUNNING_RUNS_PATH,
   scenarioName,
+  seededPaths,
   SETUP_RUNS_PATH,
   STORE_DONE_PATH,
   STORE_PATH,
@@ -305,6 +306,27 @@ describe("resolvePath", () => {
 
   test("keeps other paths", () => {
     expect(resolvePath("/settings", IDS)).toBe("/settings");
+  });
+});
+
+describe("seededPaths", () => {
+  test("lists a placeholder path with the path it opens", () => {
+    expect(seededPaths(IDS)).toContainEqual({
+      template: INVESTIGATION_RESULT_PATH,
+      path: "/items/0190-investigation/result",
+    });
+  });
+
+  test("leaves out the paths that have no placeholder", () => {
+    expect(seededPaths(IDS).map(({ template }) => template)).not.toContain(
+      "/settings",
+    );
+  });
+
+  test("leaves no placeholder in the paths to open", () => {
+    expect(seededPaths(IDS).filter(({ path }) => path.includes(":"))).toEqual(
+      [],
+    );
   });
 });
 

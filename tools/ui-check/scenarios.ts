@@ -476,6 +476,23 @@ export function resolvePath(path: Path, ids: SeededIds): string {
 }
 
 /**
+ * 置き場を持つパスの一覧を、見本の ID に差し替えたパスと組にして返す。
+ *
+ * `--serve` が、起動したままの画面を開くパスを知らせるために使う。置き場のない固定のパスは含めない。
+ *
+ * @param ids 見本として登録したものの ID。
+ * @returns 標準の一式の順に並べた、置き場のパスと、開けるパスの組。
+ */
+export function seededPaths(
+  ids: SeededIds,
+): { readonly template: string; readonly path: string }[] {
+  return PATHS.filter((path) => path.includes(":")).map((path) => ({
+    template: path,
+    path: resolvePath(path, ids),
+  }));
+}
+
+/**
  * 撮影の条件から、画像のファイル名(拡張子なし)を作る。
  *
  * @param scenario 撮影の条件。
