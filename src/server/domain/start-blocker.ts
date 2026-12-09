@@ -2,17 +2,21 @@ import type { RepositoryDenial } from "@/server/domain/repository-access";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
 /**
- * 着手の確かめが付ける印の理由。設定のファイルがないか壊れていること、リポジトリを使ってはいけない理由。
+ * 着手の確かめが付ける印の理由。設定のファイルがないか壊れていること、拡張リポジトリを読めないか壊れていること、リポジトリを使ってはいけない理由。
  *
  * `config_present` と `setup_in_progress` は初期設定の項目だけが持つ。
  * `config_present` は、設定のファイルが、もうあること。
  * `setup_in_progress` は、同じリポジトリの別の初期設定の項目が、もう進んでいること。
+ * `extension_unavailable` は、プロダクトの拡張リポジトリを取り込めないこと。
+ * `extension_invalid` は、拡張リポジトリの中身が、読めないか形に合わないこと。
  */
 export type StartBlockReason =
   | "missing_config"
   | "invalid_config"
   | "config_present"
   | "setup_in_progress"
+  | "extension_unavailable"
+  | "extension_invalid"
   | RepositoryDenial;
 
 /** 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由。 */
@@ -24,6 +28,7 @@ export type StartBlocker =
  *
  * 待機中の項目は、状態、プロダクト、プロダクトのリポジトリの数、使うリポジトリ、着手の確かめの印の順に確かめる。
  * 一時停止の項目には、再開の前の確かめが付けた、リポジトリを使ってはいけない印だけを答える。
+ * 拡張リポジトリの印は、一時停止の項目には答えない。一時停止の実行は、準備のときに決めたコミットで続くため。
  *
  * @param input 項目の状態と、着手の判定に使う値。
  * @returns 着手できない理由。待機中でも一時停止でもないか、着手できれば null。
@@ -41,7 +46,9 @@ export function startBlocker(input: {
     return input.block === "missing_config" ||
       input.block === "invalid_config" ||
       input.block === "config_present" ||
-      input.block === "setup_in_progress"
+      input.block === "setup_in_progress" ||
+      input.block === "extension_unavailable" ||
+      input.block === "extension_invalid"
       ? null
       : input.block;
   }

@@ -6,6 +6,7 @@ import type {
 } from "@/server/application/ports/github-repositories";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
+import { createStartBlocks } from "@/server/application/start-blocks";
 import type { Product, ProductExtension } from "@/server/domain/product";
 import type { ExtensionFieldError } from "@/server/domain/repository";
 import type { GithubRepository } from "@/server/domain/repository-access";
@@ -62,6 +63,13 @@ function setUp(
   const askedByName: string[] = [];
   const set: { productId: string; extension: ProductExtension }[] = [];
   const modes: (boolean | undefined)[] = [];
+  const forgotten: string[] = [];
+  const events: string[] = [];
+  const blocks = createStartBlocks();
+  blocks.set("item-1", {
+    reason: "extension_unavailable",
+    repository: "acme/old-kit",
+  });
   const setProductExtension = createSetProductExtension({
     repository: {
       findById: () => stored,
@@ -82,8 +90,26 @@ function setUp(
         return byName(fullName);
       },
     },
+    extensionChecks: {
+      forget: (fullName) => {
+        forgotten.push(fullName);
+      },
+    },
+    blocks,
+    onMayStart: () => {
+      events.push("may start");
+    },
   });
-  return { setProductExtension, asked, askedByName, set, modes };
+  return {
+    setProductExtension,
+    asked,
+    askedByName,
+    set,
+    modes,
+    forgotten,
+    events,
+    blocks,
+  };
 }
 
 describe("createSetProductExtension", () => {
@@ -322,4 +348,57 @@ describe("createSetProductExtension", () => {
       }),
     ).toEqual({ ok: false, reason: "occupied" });
   });
+
+  describe("after it linked the repository", () => {
+    const OLD: Product = {
+      ...PRODUCT,
+      extension: { fullName: "acme/old-kit", githubId: "R_old" },
+    };
+
+    test("forgets the memory of the new extension repository by the name GitHub gave", async () => {
+      const { setProductExtension, forgotten } = setUp();
+
+      await setProductExtension("product-a", { githubId: "R_kit" });
+
+      expect(forgotten).toEqual(["Acme/Blog-Kit"]);
+    });
+
+    test("has the start checked", async () => {
+      const { setProductExtension, events } = setUp();
+
+      await setProductExtension("product-a", { githubId: "R_kit" });
+
+      expect(events).toEqual(["may start"]);
+    });
+
+    test("clears the marks of the extension repository it replaced", async () => {
+      const { setProductExtension, blocks } = setUp({ stored: OLD });
+
+      await setProductExtension("product-a", { githubId: "R_kit" });
+
+      expect(blocks.list()).toEqual([]);
+    });
+
+    test("keeps the marks of another extension repository when nothing was replaced", async () => {
+      const { setProductExtension, blocks } = setUp();
+
+      await setProductExtension("product-a", { githubId: "R_kit" });
+
+      expect(blocks.list().length).toBe(1);
+    });
+  });
+
+  test.each([
+    ["the storage refuses", { written: "occupied" }],
+    ["GitHub finds nothing", { answer: found(null) }],
+  ] as const)(
+    "forgets nothing and has no start checked when %s",
+    async (_case, options) => {
+      const { setProductExtension, forgotten, events } = setUp(options);
+
+      await setProductExtension("product-a", { githubId: "R_kit" });
+
+      expect([forgotten, events]).toEqual([[], []]);
+    },
+  );
 });

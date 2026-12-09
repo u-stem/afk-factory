@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { createCheckRegisteredExtensions } from "@/server/application/check-registered-extensions";
 import {
   type CheckRepository,
   createCheckRepository,
@@ -12,6 +13,7 @@ import type {
   GithubAnswer,
 } from "@/server/application/ports/github-repositories";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
+import type { ProductStageRead } from "@/server/application/ports/product-stage";
 import type {
   RepoConfig,
   RepoConfigIssues,
@@ -26,6 +28,7 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
+import { createProductExtensionChecks } from "@/server/application/product-extension-checks";
 import {
   type ConfigRound,
   createRepositoryConfigs,
@@ -36,6 +39,7 @@ import {
   type StartNextWorkItem,
 } from "@/server/application/start-next-work-item";
 import type { ChangeRequest } from "@/server/domain/change-request";
+import type { StageExtensions } from "@/server/domain/extension";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
@@ -269,6 +273,36 @@ type Options = {
   revisionUnstartable?: boolean;
   /** プロダクトの ID ごとの、結んである拡張リポジトリの正式な表記。ないプロダクトは、結んでいない。 */
   extensions?: Readonly<Record<string, string>>;
+  /** 拡張リポジトリごとの、中身を読んだ結果。ないものは、何も持たない正しい拡張。 */
+  extensionStages?: Readonly<Record<string, ProductStageRead>>;
+};
+
+// 拡張リポジトリの既定のブランチの先頭。
+const EXTENSION_SHA = "e".repeat(40);
+
+// 何も持たない、正しい拡張。
+const EMPTY_EXTENSION: ProductStageRead = {
+  ok: true,
+  stage: {
+    stage: "product",
+    sha: EXTENSION_SHA,
+    instructions: [],
+    skills: [],
+    agents: [],
+    mcpServers: {},
+    allow: [],
+    deny: [],
+    reserved: [],
+    skipped: [],
+  },
+};
+
+// 初期設定の項目に渡す本体の、予約した名前だけを持つ偽物。
+const FACTORY_SETUP_STAGE: StageExtensions = {
+  ...EMPTY_EXTENSION.stage,
+  stage: "factory",
+  sha: null,
+  reserved: ["initial-setup"],
 };
 
 // 名前で引いたリポジトリの答え。ID は、偽の確かめが使ってよいと答えるリポジトリと同じ R_1 にする。
@@ -353,6 +387,36 @@ function setUp(options: Options = {}) {
   const configChecks = { count: 0 };
   // 修正の実行を始めた書き込み。
   const revisions: Parameters<WorkItemRepository["startRevision"]>[0][] = [];
+
+  // 拡張リポジトリの確かめは、実物の記憶に、偽の複製と偽の読み出しをつないで使う。
+  const extensionReads: string[] = [];
+  // テストが書き換える、拡張リポジトリごとの、中身を読んだ結果。
+  const extensionStages: Record<string, ProductStageRead> = {
+    ...options.extensionStages,
+  };
+  const extensionChecks = createProductExtensionChecks({
+    git: {
+      sync: async (fullName) => {
+        synced.push(fullName);
+        return (
+          syncResults[fullName] ?? {
+            ok: true,
+            defaultBranch: "main",
+            sha: EXTENSION_SHA,
+          }
+        );
+      },
+    },
+    readStage: async (fullName) => {
+      extensionReads.push(fullName);
+      return extensionStages[fullName] ?? EMPTY_EXTENSION;
+    },
+    factorySetupStage: FACTORY_SETUP_STAGE,
+    clock: { now: () => clock.now },
+    onError: (error) => {
+      errors.push(error);
+    },
+  });
 
   const startNext = createStartNextWorkItem({
     settings: {
@@ -557,6 +621,17 @@ function setUp(options: Options = {}) {
       configChecks.count += 1;
       await options.checkConfigs?.(round);
     },
+    extensionChecks,
+    checkExtensions: createCheckRegisteredExtensions({
+      products: {
+        listLiveExtensions: () =>
+          Object.values(options.extensions ?? {}).map((fullName) => ({
+            fullName,
+            githubId: `X_${fullName}`,
+          })),
+      },
+      checks: extensionChecks,
+    }),
     blocks,
     state: {
       record: (result) => {
@@ -607,6 +682,9 @@ function setUp(options: Options = {}) {
     accessAnswers,
     configChecks,
     revisions,
+    extensionReads,
+    extensionStages,
+    extensionChecks,
   };
 }
 
@@ -625,6 +703,255 @@ const WITH_PAUSED: Options = {
   paused: [PAUSED],
   candidates: [ITEM_A, PAUSED_ITEM],
 };
+
+describe("checking the extension repository", () => {
+  const LINKED: Options = {
+    candidates: [ITEM_A],
+    extensions: { web: "acme/kit" },
+  };
+  const BROKEN: ProductStageRead = {
+    ok: false,
+    issues: [{ file: "mcp.json", problem: "not_json" }],
+  };
+
+  test("starts an item whose extension repository is valid", async () => {
+    const { startNext } = setUp(LINKED);
+
+    expect(await startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("syncs the extension repository and the work repository once each", async () => {
+    const { startNext, synced } = setUp(LINKED);
+
+    await startNext();
+
+    expect(synced.toSorted()).toEqual(["acme/kit", "acme/web"]);
+  });
+
+  test("syncs an extension repository once per check, however many items and the sweep want it", async () => {
+    const { startNext, synced } = setUp({
+      candidates: [ITEM_A, candidate("item-c", 2)],
+      extensions: { web: "acme/kit" },
+      extensionStages: { "acme/kit": BROKEN },
+    });
+
+    await startNext();
+
+    expect(synced.filter((name) => name === "acme/kit")).toEqual(["acme/kit"]);
+  });
+
+  test("checks nothing for a product without an extension repository", async () => {
+    const { startNext, extensionReads } = setUp({ candidates: [ITEM_A] });
+
+    await startNext();
+
+    expect(extensionReads).toEqual([]);
+  });
+
+  test("marks the item and starts nothing when the extension repository is invalid", async () => {
+    const { startNext, blocks } = setUp({
+      ...LINKED,
+      extensionStages: { "acme/kit": BROKEN },
+    });
+
+    const result = await startNext();
+
+    expect([result, blocks.get("item-a")]).toEqual([
+      { idle: "nothing_to_start" },
+      {
+        reason: "extension_invalid",
+        repository: "acme/kit",
+        issues: {
+          items: [{ file: "mcp.json", problem: "not_json" }],
+          omitted: 0,
+        },
+      },
+    ]);
+  });
+
+  test("marks the item when the extension repository cannot be synced", async () => {
+    const { startNext, blocks } = setUp({
+      ...LINKED,
+      syncs: { "acme/kit": { ok: false, detail: "not found" } },
+    });
+
+    await startNext();
+
+    expect(blocks.get("item-a")).toEqual({
+      reason: "extension_unavailable",
+      repository: "acme/kit",
+    });
+  });
+
+  test("starts the next item of a product that has no extension when this one is blocked", async () => {
+    const { startNext } = setUp({
+      candidates: [ITEM_A, ITEM_B],
+      extensions: { web: "acme/kit" },
+      extensionStages: { "acme/kit": BROKEN },
+    });
+
+    expect(await startNext()).toEqual({ started: "item-b" });
+  });
+
+  test("starts nothing when the config is missing, whatever the extension repository says", async () => {
+    const { startNext } = setUp({ ...LINKED, configs: {} });
+
+    expect(await startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("keeps the config mark when both are wrong", async () => {
+    const { startNext, blocks } = setUp({
+      ...LINKED,
+      configs: {},
+      extensionStages: { "acme/kit": BROKEN },
+    });
+
+    await startNext();
+
+    expect(blocks.get("item-a")?.reason).toBe("missing_config");
+  });
+
+  test("removes the mark of an item whose extension repository was fixed", async () => {
+    const { startNext, blocks } = setUp(LINKED);
+    blocks.set("item-a", {
+      reason: "extension_invalid",
+      repository: "acme/kit",
+      issues: {
+        items: [{ file: "mcp.json", problem: "not_json" }],
+        omitted: 0,
+      },
+    });
+
+    await startNext();
+
+    expect(blocks.list()).toEqual([]);
+  });
+
+  test("removes the mark of an item whose product no longer has an extension repository", async () => {
+    const { startNext, blocks } = setUp({ candidates: [ITEM_A] });
+    blocks.set("item-a", {
+      reason: "extension_unavailable",
+      repository: "acme/kit",
+    });
+
+    await startNext();
+
+    expect(blocks.list()).toEqual([]);
+  });
+
+  test("keeps the extension mark through the check of the repository", async () => {
+    const { startNext, blocks } = setUp({
+      ...LINKED,
+      extensionStages: { "acme/kit": BROKEN },
+    });
+
+    await startNext();
+    await startNext();
+
+    expect(blocks.get("item-a")?.reason).toBe("extension_invalid");
+  });
+
+  describe("the recheck wait", () => {
+    test("does not sync a blocked item's extension repository again within the wait", async () => {
+      const { startNext, synced, clock } = setUp({
+        ...LINKED,
+        extensionStages: { "acme/kit": BROKEN },
+      });
+      await startNext();
+      clock.now = new Date(clock.now.getTime() + TICK_MS);
+
+      await startNext();
+
+      expect(synced.filter((name) => name === "acme/kit")).toEqual([
+        "acme/kit",
+      ]);
+    });
+
+    test("keeps the mark within the wait", async () => {
+      const { startNext, blocks, clock } = setUp({
+        ...LINKED,
+        extensionStages: { "acme/kit": BROKEN },
+      });
+      await startNext();
+      clock.now = new Date(clock.now.getTime() + TICK_MS);
+
+      await startNext();
+
+      expect(blocks.get("item-a")?.reason).toBe("extension_invalid");
+    });
+
+    test("syncs again after the wait and clears the mark when it passes", async () => {
+      const world = setUp({
+        ...LINKED,
+        extensionStages: { "acme/kit": BROKEN },
+      });
+      await world.startNext();
+      world.clock.now = new Date(world.clock.now.getTime() + RECHECK_WAIT_MS);
+      // 拡張リポジトリを直す。直したコミットが、既定のブランチの先頭になる。
+      world.extensionStages["acme/kit"] = EMPTY_EXTENSION;
+      world.syncResults["acme/kit"] = {
+        ok: true,
+        defaultBranch: "main",
+        sha: "f".repeat(40),
+      };
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("does not make an item wait that shares an extension repository with a free item", async () => {
+      const { startNext, blocks, clock, extensionChecks } = setUp({
+        candidates: [ITEM_A, candidate("item-c", 2)],
+        extensions: { web: "acme/kit" },
+        extensionStages: { "acme/kit": BROKEN },
+      });
+      await startNext();
+      blocks.delete("item-c");
+      clock.now = new Date(clock.now.getTime() + TICK_MS);
+
+      await startNext();
+
+      expect(extensionChecks.last("acme/kit")?.kind).toBe("checked");
+    });
+  });
+
+  test("reads the extension repository of a paused item's product only for items to start", async () => {
+    const { startNext, extensionReads } = setUp({
+      ...WITH_PAUSED,
+      extensions: { web: "acme/kit" },
+    });
+
+    await startNext();
+
+    expect(extensionReads.length).toBeLessThanOrEqual(1);
+  });
+
+  test("sweeps the extension repositories even when there is no item to start", async () => {
+    const { startNext, blocks, extensionChecks } = setUp({
+      candidates: [],
+      extensions: { web: "acme/kit" },
+      extensionStages: { "acme/kit": BROKEN },
+    });
+
+    await startNext();
+
+    expect([blocks.list(), extensionChecks.last("acme/kit")?.kind]).toEqual([
+      [],
+      "checked",
+    ]);
+  });
+
+  test("sweeps the extension repositories while auto-run is off", async () => {
+    const { startNext, extensionChecks } = setUp({
+      settings: { autoRun: false },
+      candidates: [],
+      extensions: { web: "acme/kit" },
+    });
+
+    await startNext();
+
+    expect(extensionChecks.last("acme/kit")?.kind).toBe("checked");
+  });
+});
 
 describe("reading the configs", () => {
   test("checks the configs after the factory-wide gates", async () => {

@@ -62,6 +62,7 @@ const DETAIL: WorkItemDetail = {
   effectiveRepository: null,
   startBlocker: "no_product",
   configIssues: null,
+  extensionIssues: null,
   canceledMidRun: false,
   commentIntake: null,
   commentIntakeResumesAtMs: null,
@@ -1366,6 +1367,7 @@ describe("tools/call: results", () => {
         repository: null,
         startBlocker: "no_product",
         configIssues: null,
+        extensionIssues: null,
         canceledMidRun: false,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
@@ -1396,6 +1398,39 @@ describe("tools/call: results", () => {
           originRunId: null,
         },
       ],
+    });
+  });
+
+  describe("an item blocked by its extension repository", () => {
+    const blocked = () =>
+      fakeUseCases({
+        getWorkItem: () => ({
+          ...DETAIL,
+          startBlocker: "extension_invalid",
+          extensionIssues: {
+            items: [
+              { file: "skills/repository-wrote-this", problem: "symlink" },
+            ],
+            omitted: 2,
+          },
+        }),
+      }).useCases;
+
+    test("returns the kind of each extension issue", async () => {
+      const result = await callTool(blocked(), "get_work_item", { id: ID });
+
+      expect(result.structuredContent).toMatchObject({
+        item: {
+          startBlocker: "extension_invalid",
+          extensionIssues: { items: [{ problem: "symlink" }], omitted: 2 },
+        },
+      });
+    });
+
+    test("leaves the file names out", async () => {
+      const result = await callTool(blocked(), "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result)).not.toContain("repository-wrote-this");
     });
   });
 

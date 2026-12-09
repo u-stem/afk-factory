@@ -102,6 +102,7 @@ const DETAIL: WorkItemDetail = {
   effectiveRepository: null,
   startBlocker: null,
   configIssues: null,
+  extensionIssues: null,
   canceledMidRun: false,
   commentIntake: null,
   commentIntakeResumesAtMs: null,

@@ -1486,6 +1486,28 @@ describe("addRepository next to the extension repositories", () => {
   });
 });
 
+describe("listLiveExtensions", () => {
+  test("lists the extensions of the live products, one per product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.add(product("q"));
+    repository.add(product("none"));
+    repository.setExtension("p", EXTENSION);
+    repository.setExtension("q", EXTENSION);
+
+    expect(repository.listLiveExtensions()).toEqual([EXTENSION, EXTENSION]);
+  });
+
+  test("leaves out the extension of a deleted product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", EXTENSION);
+    repository.markDeleted("p", DELETED_AT);
+
+    expect(repository.listLiveExtensions()).toEqual([]);
+  });
+});
+
 describe("listExtensionRepositories and listWorkRepositories", () => {
   test("lists the extension repositories of every product, deleted ones included", () => {
     const repository = createSqliteProductRepository(db);

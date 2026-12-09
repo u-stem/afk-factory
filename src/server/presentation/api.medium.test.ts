@@ -33,6 +33,7 @@ import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
+import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
 import { createRecheckRepository } from "@/server/application/recheck-repository";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
@@ -222,6 +223,7 @@ beforeEach(() => {
     getProduct: createGetProduct({
       repository: productRepository,
       configs: { last: () => undefined },
+      extensionChecks: { last: () => undefined },
     }),
     renameProduct: createRenameProduct({
       repository: productRepository,
@@ -242,9 +244,24 @@ beforeEach(() => {
     setProductExtension: createSetProductExtension({
       repository: productRepository,
       github,
+      extensionChecks: { forget: () => undefined },
+      blocks,
+      onMayStart: () => undefined,
     }),
     clearProductExtension: createClearProductExtension({
       repository: productRepository,
+      blocks,
+      onMayStart: () => undefined,
+    }),
+    recheckProductExtension: createRecheckProductExtension({
+      products: productRepository,
+      extensionChecks: {
+        forget: () => undefined,
+        beginRound: () => ({ check: async () => ({ kind: "unsynced" }) }),
+      },
+      blocks,
+      gitTurn: (task) => task(),
+      onMayStart: () => undefined,
     }),
     restoreRepository: createRestoreRepository({
       repository: productRepository,
@@ -274,6 +291,7 @@ beforeEach(() => {
       onError: () => undefined,
     }),
     getFactory: createGetFactory({
+      extensionChecks: { last: () => undefined, requestedAt: () => undefined },
       settings: settingsRepository,
       status: {
         login: async () => ({ loggedIn: false, expiresAt: null }),
@@ -536,6 +554,7 @@ describe("assembled API", () => {
         repository: null,
         startBlocker: "no_product",
         configIssues: null,
+        extensionIssues: null,
         canceledMidRun: false,
         commentIntake: null,
         commentIntakeResumesAt: null,

@@ -9,28 +9,35 @@ import { MAX_REPORTED_ISSUES } from "@/server/domain/reported-issues";
 // 誤りの場所の、パスの長さの上限。パスの名前はリポジトリの側が決めるので、記録が膨らまないよう切る。
 const MAX_ISSUE_FILE_LENGTH = 200;
 
+/**
+ * 拡張リポジトリの誤りの種類の一覧。
+ *
+ * - `not_json`: JSON として読めない
+ * - `invalid_shape`: JSON だが、形が合わない
+ * - `invalid_rule`: 権限の規則が、エージェントの受け付ける形でない
+ * - `symlink`: シンボリックリンクで、中身を読めない
+ * - `submodule`: サブモジュールで、中身を読めない
+ * - `unreadable`: コミットにあるのに、中身を読めない
+ * - `missing_skill_file`: skill のフォルダに `SKILL.md` がない
+ * - `unexpected_entry`: 部品だけを置くフォルダに、部品でないものがある
+ * - `reserved_name`: 本体が予約した名前を使っている
+ * - `colliding_name`: 別の部品と、綴りだけが違い、同じフォルダやファイルになる
+ */
+export const EXTENSION_PROBLEMS = [
+  "not_json",
+  "invalid_shape",
+  "invalid_rule",
+  "symlink",
+  "submodule",
+  "unreadable",
+  "missing_skill_file",
+  "unexpected_entry",
+  "reserved_name",
+  "colliding_name",
+] as const;
+
 /** 拡張リポジトリの誤りの種類。 */
-export type ExtensionProblem =
-  /** JSON として読めない。 */
-  | "not_json"
-  /** JSON だが、形が合わない。 */
-  | "invalid_shape"
-  /** 権限の規則が、エージェントの受け付ける形でない。 */
-  | "invalid_rule"
-  /** シンボリックリンクで、中身を読めない。 */
-  | "symlink"
-  /** サブモジュールで、中身を読めない。 */
-  | "submodule"
-  /** コミットにあるのに、中身を読めない。 */
-  | "unreadable"
-  /** skill のフォルダに `SKILL.md` がない。 */
-  | "missing_skill_file"
-  /** 部品だけを置くフォルダに、部品でないものがある。 */
-  | "unexpected_entry"
-  /** 本体が予約した名前を使っている。 */
-  | "reserved_name"
-  /** 別の部品と、綴りだけが違い、同じフォルダやファイルになる。 */
-  | "colliding_name";
+export type ExtensionProblem = (typeof EXTENSION_PROBLEMS)[number];
 
 /**
  * 拡張リポジトリの、誤りの1か所。

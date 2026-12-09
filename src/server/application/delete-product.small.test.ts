@@ -29,6 +29,7 @@ function setUp(marks: boolean) {
     setExtension: () => "set",
     clearExtension: () => "cleared",
     listExtensionRepositories: () => [],
+    listLiveExtensions: () => [],
     listWorkRepositories: () => [],
   };
   const deleteProduct = createDeleteProduct({

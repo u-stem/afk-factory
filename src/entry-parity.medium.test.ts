@@ -111,6 +111,7 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "POST /products/:id/repositories/restore": screenOnly("catalog"),
   "PUT /products/:id/extension": screenOnly("catalog"),
   "DELETE /products/:id/extension": screenOnly("catalog"),
+  "POST /products/:id/extension/check": screenOnly("catalog"),
   "GET /github/repositories": screenOnly("catalog"),
   "POST /products/:id/repositories/:repositoryId/repository-check":
     screenOnly("catalog"),
@@ -149,6 +150,7 @@ const API_USE_CASES: ApiUseCases = {
   restoreRepository: unused,
   setProductExtension: unused,
   clearProductExtension: unused,
+  recheckProductExtension: unused,
   recheckRepository: unused,
   listRepositoryCandidates: unused,
   getFactory: unused,

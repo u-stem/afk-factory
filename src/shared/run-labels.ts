@@ -47,6 +47,7 @@ const PAUSE_LABELS = {
  * 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由の文。
  *
  * リポジトリの単位の理由(設定のファイルの形、リポジトリを使えないこと)は、設定の画面のリポジトリの行も、同じ文を見出しに使う。
+ * 拡張リポジトリの理由(取り込めないこと、中身が正しくないこと)は、設定の画面の拡張リポジトリの行が、同じ文を見出しに使う。
  */
 export const START_BLOCKER_LABELS = {
   no_product: "プロダクトを選んでください",
@@ -56,6 +57,8 @@ export const START_BLOCKER_LABELS = {
   invalid_config: ".afk-factory/config.json の形が正しくありません",
   config_present: "設定のファイルは、もうあります",
   setup_in_progress: "このリポジトリの初期設定が、もう進んでいます",
+  extension_unavailable: "拡張リポジトリを取り込めません",
+  extension_invalid: "拡張リポジトリの中身が正しくありません",
   not_found: "リポジトリが見つかりません",
   owner_outside: "リポジトリが、あなたか所属する組織の下にありません",
   no_push: "リポジトリに push できません",

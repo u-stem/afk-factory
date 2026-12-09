@@ -48,6 +48,19 @@ describe("settingsTarget", () => {
     },
   );
 
+  test.each([
+    ["an extension repository that cannot be synced", "extension_unavailable"],
+    ["an extension repository with wrong contents", "extension_invalid"],
+  ] as const)(
+    "leads an item blocked by %s to the settings without a row",
+    (_case, startBlocker) => {
+      expect(settingsTarget(blocked({ startBlocker }))).toEqual({
+        productId: "product-a",
+        repository: null,
+      });
+    },
+  );
+
   test("leads a todo item whose repository is missing to its repository's row", () => {
     expect(settingsTarget(blocked({ startBlocker: "not_found" }))).toEqual({
       productId: "product-a",

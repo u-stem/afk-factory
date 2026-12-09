@@ -119,6 +119,9 @@ export interface ProductRepository {
   /** 消したプロダクトのものも含めて、すべてのプロダクトの拡張リポジトリを返す。作業するリポジトリの候補から除くために使う。 */
   listExtensionRepositories(): readonly RepositoryOwner[];
 
+  /** 生きているプロダクトの拡張リポジトリを、作った順に返す。結んでいないプロダクトは含めない。同じリポジトリを結んだプロダクトの数だけ、重ねて返す。拡張リポジトリの中身を確かめるために使う。 */
+  listLiveExtensions(): readonly ProductExtension[];
+
   /** 消したプロダクトのものも含めて、すべてのプロダクトの作業するリポジトリを返す。拡張リポジトリの候補から除くために使う。 */
   listWorkRepositories(): readonly RepositoryOwner[];
 

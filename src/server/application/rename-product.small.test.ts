@@ -49,6 +49,7 @@ function setUp(
     setExtension: () => "set",
     clearExtension: () => "cleared",
     listExtensionRepositories: () => [],
+    listLiveExtensions: () => [],
     listWorkRepositories: () => [],
   };
   const renameProduct = createRenameProduct({

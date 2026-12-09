@@ -15,9 +15,11 @@ import {
 import { SpokenResult } from "@/client/components/spoken-result";
 import { Label } from "@/client/components/ui/label";
 import type { ProductDetail } from "@/client/features/products/api/products-api";
+import { ExtensionBlockerStatus } from "@/client/features/products/components/extension-blocker-status";
 import { RepositoryPicker } from "@/client/features/products/components/repository-picker";
 import { useClearExtension } from "@/client/features/products/hooks/use-clear-extension";
 import { useSetExtensionForm } from "@/client/features/products/hooks/use-set-extension-form";
+import { extensionBlockerTitle } from "@/client/features/products/lib/extension-blocker-text";
 import { extensionBoundAnnouncement } from "@/client/features/products/lib/repository-picker";
 import { useSpokenResult } from "@/client/hooks/use-spoken-result";
 
@@ -27,7 +29,8 @@ import { useSpokenResult } from "@/client/hooks/use-spoken-result";
  * 欄から開く一覧で GitHub のリポジトリを選んで結び、結んだ行の「…」から外す。
  * 結べるのは1つだけなので、別のリポジトリを選ぶと、結んでいるものと入れ替わる。
  * 欄は「リポジトリ」の節と同じ部品で、候補は、作業するリポジトリを除いたものになる。
- * 結んだ中身は、このプロダクトの実行が、プロダクトの拡張として読む。この節は、結ぶことだけを受け持つ。
+ * 結んだ中身は、このプロダクトの実行が、プロダクトの拡張として読む。この節は、結ぶことと、結んだものを読めない理由を出すことを受け持つ。
+ * 取り込めないときと、中身が正しくないときは、行の下に、その理由の帯を出す(`ExtensionBlockerStatus`)。
  */
 export function ExtensionSection({ product }: { product: ProductDetail }) {
   const headingId = useId();
@@ -91,15 +94,33 @@ export function ExtensionSection({ product }: { product: ProductDetail }) {
         </BelowFieldReveal>
         <RowList empty={extension === null}>
           {extension !== null && (
-            <RowListItem key={extension.githubId}>
+            // 行の全体を、拡張リポジトリの名前と今の状態を持つまとまりにする。リポジトリの行と同じ形である。
+            <RowListItem
+              key={extension.githubId}
+              group={{
+                name: extension.fullName,
+                description:
+                  extension.blocker === null
+                    ? undefined
+                    : extensionBlockerTitle(extension.blocker),
+                arrival: false,
+              }}
+              below={
+                <ExtensionBlockerStatus
+                  productId={product.id}
+                  extension={extension}
+                />
+              }
+            >
               <PuzzleIcon
                 aria-hidden="true"
                 className="size-4 shrink-0 text-muted-foreground"
               />
-              {/* 戻した行へフォーカスを移す目印(use-clear-extension.ts)。 */}
+              {/* 戻した行と、帯が替わってボタンが消えた行へ、フォーカスを移す目印(use-clear-extension.ts、row-focus.ts)。 */}
               <RepositoryLink
                 fullName={extension.fullName}
                 data-extension-link=""
+                data-repository-link={extension.fullName}
               />
               <RemoveRowMenu
                 label={`${extension.fullName} の操作`}

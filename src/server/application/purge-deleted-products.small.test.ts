@@ -29,6 +29,7 @@ function setUp() {
     setExtension: () => "set",
     clearExtension: () => "cleared",
     listExtensionRepositories: () => [],
+    listLiveExtensions: () => [],
     listWorkRepositories: () => [],
   };
   const purge = createPurgeDeletedProducts({

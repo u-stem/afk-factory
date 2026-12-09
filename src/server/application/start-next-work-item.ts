@@ -1,5 +1,6 @@
 import { CHANGED_BEFORE_START_DETAIL } from "@/server/application/aborted-runs";
 import type { CheckRegisteredConfigs } from "@/server/application/check-registered-configs";
+import type { CheckRegisteredExtensions } from "@/server/application/check-registered-extensions";
 import type {
   CheckRepository,
   RepositoryCheckOutcome,
@@ -25,6 +26,10 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type {
+  ExtensionRound,
+  ProductExtensionChecks,
+} from "@/server/application/product-extension-checks";
 import {
   BLOCKED_RECHECK_MS,
   type ConfigRound,
@@ -108,6 +113,10 @@ type StartNextDeps = {
   readonly configs: Pick<RepositoryConfigs, "beginRound">;
   /** 登録した全リポジトリの設定のファイルの確かめ。`configs` と同じ回を渡す。 */
   readonly checkConfigs: CheckRegisteredConfigs;
+  /** 拡張リポジトリの確かめの記憶。確かめの回ごとに `beginRound` し、同じ回では同じ拡張リポジトリを1回だけ取り込む。 */
+  readonly extensionChecks: Pick<ProductExtensionChecks, "beginRound">;
+  /** 生きているプロダクトが結んだ全拡張リポジトリの確かめ。`extensionChecks` と同じ回を渡す。 */
+  readonly checkExtensions: CheckRegisteredExtensions;
   readonly blocks: StartBlocks;
   /** 確かめの結果の記録先。画面が、着手しない理由を出すために読む。 */
   readonly state: Pick<StartState, "record">;
@@ -222,6 +231,10 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 選んだ項目のリポジトリの `.afk-factory/config.json` は、ない、壊れている(JSON でないか形が合わない)、あるの3つに分ける。
  * ないか壊れていれば、それぞれの印(`missing_config`、`invalid_config`)を付けて次の候補へ進む。壊れている印は、形が合わない場所を持つ。
  * 設定のファイルの確かめと、その間隔は `repository-configs.ts` が受け持つ。
+ * 設定のファイルの後に、プロダクトが結んだ拡張リポジトリを確かめる(`hasExtension`)。
+ * 取り込めなければ `extension_unavailable`、中身が読めないか形に合わなければ `extension_invalid` の印を付けて、次の候補へ進む。
+ * 確かめと間隔は `product-extension-checks.ts` が受け持つ。結んだ全拡張リポジトリも、設定のファイルと同じ回に確かめる(`checkExtensions`)。
+ * 着手では、そのときプロダクトに結んである拡張リポジトリを、実行に写す。
  * 着手では、ブランチを選び、実行を足し、作業項目を進行中にして、実行を待たずに始める。実行の終わりは、実行自身が記録する。
  * 実行が終わったら(失敗でも)、`onRunSettled` を呼ぶ。
  * ブランチは、複製のローカルにも origin にもない名前にする。ぶつかる名前は、次の接尾辞へ進む。
@@ -328,6 +341,9 @@ async function startNext(
   // 作業項目の着手も同じ回を使い、この回で取り込んだリポジトリを取り込み直さない。
   const round = deps.configs.beginRound();
   await deps.checkConfigs(round);
+  // 拡張リポジトリも、同じ間隔で確かめる。設定の画面の行が、取り込めないことと中身の誤りを言えるようにするため。
+  const extensionRound = deps.extensionChecks.beginRound();
+  await deps.checkExtensions(extensionRound);
   const usage = usageIdle(deps, settings, paused, human);
   // 打った中身を持たない依頼は、自動進行が入っていて、使用率が上限の内のときだけ始める。人の作業と違い、2つとも守る。
   // ここでの `usageIdle` は、人の作業でないものとして、使用率の上限も見る。
@@ -355,6 +371,11 @@ async function startNext(
     deps.changeRequests.listQueued(),
   );
   const unthrottled = syncedAnyway(deps.blocks, candidates);
+  const unthrottledExtensions = extensionsSyncedAnyway(
+    deps,
+    deps.blocks,
+    candidates,
+  );
   const skipped = new Set<string>();
   const checks = new Map<string, RoundCheck>();
   for (;;) {
@@ -401,6 +422,12 @@ async function startNext(
     // 2つの名前は別のリポジトリを指しうるので、その回は複製も印もせずに次の候補へ進む。
     if (snapshot(deps, ready) === undefined) continue;
     if (!(await hasConfig(deps, round, ready, unthrottled))) continue;
+    // 拡張リポジトリは、設定のファイルより後に確かめる。ネットワークの不通は、作業するリポジトリが先に見つける。
+    if (
+      !(await hasExtension(deps, extensionRound, ready, unthrottledExtensions))
+    ) {
+      continue;
+    }
     const outcome = await start(deps, memory, ready, settings.autoRun);
     if (outcome === "started") return { started: candidate.id };
     if (outcome === "resume") {
@@ -448,7 +475,7 @@ function ownerOf(
   );
 }
 
-// 自動進行が切れている回に、登録した全リポジトリの設定のファイルを読む。何も始めない。
+// 自動進行が切れている回に、登録した全リポジトリの設定のファイルと、全拡張リポジトリの中身を読む。何も始めない。
 // 枠を使っている間と、gh にログインしていない間は読まない。複製の取り込みは、進行中の実行と同じ複製に触れ、gh の認証を使うため。
 async function readConfigsOnly(
   deps: StartNextDeps,
@@ -456,6 +483,7 @@ async function readConfigsOnly(
 ): Promise<void> {
   if (slotTaken(deps) || !(await memory.sweepGhLoggedIn())) return;
   await deps.checkConfigs(deps.configs.beginRound());
+  await deps.checkExtensions(deps.extensionChecks.beginRound());
 }
 
 // 一時停止で止めた流れは、git の clone や worktree の手順を終えるまで動き続ける。その間は、枠を使っているとみなす。
@@ -980,14 +1008,34 @@ function deny(
   return { kind: "denied", block };
 }
 
-// リポジトリの印を外す。設定のファイルの印(ないものと壊れているもの)は、`hasConfig` が受け持つので残す。
+// リポジトリの印を外す。設定のファイルの印(ないものと壊れているもの)は、`hasConfig` が、拡張リポジトリの印は、`hasExtension` が受け持つので残す。
 function clearAccessBlock(deps: StartNextDeps, workItemId: string): void {
   const reason = deps.blocks.get(workItemId)?.reason;
   if (
     reason !== "missing_config" &&
     reason !== "invalid_config" &&
-    reason !== "config_present"
+    reason !== "config_present" &&
+    !isExtensionReason(reason)
   ) {
+    deps.blocks.delete(workItemId);
+  }
+}
+
+// 拡張リポジトリの印の理由か。
+function isExtensionReason(reason: string | undefined): boolean {
+  return reason === "extension_unavailable" || reason === "extension_invalid";
+}
+
+// 設定のファイルの印を外す。拡張リポジトリの印は、`hasExtension` が受け持つので残す。
+function clearConfigBlock(deps: StartNextDeps, workItemId: string): void {
+  if (!isExtensionReason(deps.blocks.get(workItemId)?.reason)) {
+    deps.blocks.delete(workItemId);
+  }
+}
+
+// 拡張リポジトリの印を外す。
+function clearExtensionBlock(deps: StartNextDeps, workItemId: string): void {
+  if (isExtensionReason(deps.blocks.get(workItemId)?.reason)) {
     deps.blocks.delete(workItemId);
   }
 }
@@ -1032,7 +1080,7 @@ async function hasConfig(
       return false;
     }
     if (read.kind === "missing") {
-      deps.blocks.delete(id);
+      clearConfigBlock(deps, id);
       return true;
     }
   }
@@ -1048,7 +1096,63 @@ async function hasConfig(
     });
     return false;
   }
-  deps.blocks.delete(id);
+  clearConfigBlock(deps, id);
+  return true;
+}
+
+// 印のない待機中の項目のプロダクトが結んだ拡張リポジトリ(小文字にした名前)。この回に、どのみち取り込む。
+function extensionsSyncedAnyway(
+  deps: StartNextDeps,
+  blocks: StartBlocks,
+  candidates: readonly ReadyCandidate[],
+): ReadonlySet<string> {
+  return new Set(
+    candidates
+      .filter(
+        (candidate) =>
+          candidate.status === "todo" && blocks.get(candidate.id) === undefined,
+      )
+      .flatMap((candidate) => extensionOf(deps, candidate.productId) ?? [])
+      .map((name) => name.toLowerCase()),
+  );
+}
+
+// プロダクトの拡張リポジトリが、読めて、中身が正しいかを答える。取り込めないか、正しくなければ、それぞれの印を付ける。
+// 結んでいなければ、拡張リポジトリの印を外して、着手してよいと答える。
+// 印のある項目の拡張リポジトリは、最近取り込んだなら、取り込まずに、最後の答えを使う。
+// ただし、この回にどのみち取り込む拡張リポジトリ(`unthrottled`)は待たない。印のない項目だけが新しい中身を見て、上にある印のある項目より先に着手しないため。
+async function hasExtension(
+  deps: StartNextDeps,
+  round: ExtensionRound,
+  candidate: ReadyCandidate,
+  unthrottled: ReadonlySet<string>,
+): Promise<boolean> {
+  const { id } = candidate;
+  const extension = extensionOf(deps, candidate.productId);
+  if (extension === null) {
+    clearExtensionBlock(deps, id);
+    return true;
+  }
+  const blocked = isExtensionReason(deps.blocks.get(id)?.reason);
+  const outcome = await round.check(extension, {
+    throttle: blocked && !unthrottled.has(extension.toLowerCase()),
+  });
+  if (outcome.kind === "unsynced") {
+    deps.blocks.set(id, {
+      reason: "extension_unavailable",
+      repository: extension,
+    });
+    return false;
+  }
+  if (outcome.verdict.kind === "invalid") {
+    deps.blocks.set(id, {
+      reason: "extension_invalid",
+      repository: extension,
+      issues: outcome.verdict.issues,
+    });
+    return false;
+  }
+  clearExtensionBlock(deps, id);
   return true;
 }
 

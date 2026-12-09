@@ -440,6 +440,22 @@ describe("stallReasonText", () => {
     );
   });
 
+  test("tells that the extension repository cannot be synced", () => {
+    const blocked = item("todo", { startBlocker: "extension_unavailable" });
+
+    expect(stallReasonText(blocked, NOW_MS)).toBe(
+      "拡張リポジトリを取り込めません",
+    );
+  });
+
+  test("tells that the extension repository is not valid", () => {
+    const blocked = item("todo", { startBlocker: "extension_invalid" });
+
+    expect(stallReasonText(blocked, NOW_MS)).toBe(
+      "拡張リポジトリの中身が正しくありません",
+    );
+  });
+
   test("puts the repository reason before the pause reason", () => {
     const paused = item("paused", {
       startBlocker: "no_push",

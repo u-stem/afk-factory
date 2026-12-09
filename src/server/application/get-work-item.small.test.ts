@@ -221,6 +221,7 @@ describe("createGetWorkItem", () => {
       effectiveRepository: null,
       startBlocker: "no_product",
       configIssues: null,
+      extensionIssues: null,
       canceledMidRun: false,
       commentIntake: null,
       commentIntakeResumesAtMs: null,
