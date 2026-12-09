@@ -32,24 +32,31 @@ import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
  *
  * @param itemId 依頼を出す作業項目の ID。
  * @param runs 作業項目の実行。新しい順。修正が続いているかを決めるのに使う。
+ * 依頼に成功して閉じるときは、押した「修正依頼」が「依頼の取り消し」と入れ替わっているので、開く前の要素へは戻さず、今ある操作へフォーカスを移す。
+ *
  * @param dialog 画面が持つダイアログの開閉(`useScreenDialog`)。
+ * @param focusActions 状態の操作の、今ある最初のボタンへフォーカスを移す関数。依頼に成功して閉じたときに使う。
  */
 export function RequestChangesDialog({
   itemId,
   runs,
   dialog,
+  focusActions,
 }: {
   itemId: string;
   runs: readonly Run[];
   dialog: ReturnType<typeof useScreenDialog>;
+  focusActions: () => void;
 }) {
-  const { open, setOpen, restoreFocus, discardFocusReturn } = dialog;
+  const { open, setOpen, restoreFocusOr, discardFocusReturn } = dialog;
   const form = useChangeRequestForm(itemId, open, () => setOpen(false));
   const dialogProps = useFormDialogLifecycle({
     open,
     focusFirst: form.focusField,
     resetAfterClose: form.resetAfterClose,
-    restoreFocus,
+    // 開く前の要素が消えていく間か、もうなければ、依頼に成功したときだけ、今ある操作へ移す。
+    restoreFocus: () =>
+      restoreFocusOr(form.takeRequested() ? focusActions : undefined),
     discardFocusReturn,
   });
   const handleKeyDown = useFormShortcuts(undefined, () => {

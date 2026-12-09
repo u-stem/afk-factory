@@ -4,7 +4,7 @@ import {
   type ConflictAction,
   conflictReason,
   conflictText,
-  isRequestConflictReason,
+  requestConflictReasonOf,
   requestConflictText,
 } from "@/shared/action-conflict-text";
 
@@ -57,13 +57,21 @@ describe("requestConflictText", () => {
   });
 });
 
-describe("isRequestConflictReason", () => {
+describe("requestConflictReasonOf", () => {
   test.each([
-    ["a reason of the request", "change_request_queued", true],
-    ["a reason of another operation", "not_retryable", false],
-    ["a name of the object prototype", "toString", false],
-    ["a value that is not a string", 409, false],
-  ] as const)("tells %s", (_case, value, expected) => {
-    expect(isRequestConflictReason(value)).toBe(expected);
+    [
+      "a reason of the request",
+      { reason: "change_request_queued" },
+      "change_request_queued",
+    ],
+    ["a reason of another operation", { reason: "not_retryable" }, undefined],
+    ["a name of the object prototype", { reason: "toString" }, undefined],
+    ["a reason that is not a string", { reason: 409 }, undefined],
+    ["a body without a reason", { error: "conflict" }, undefined],
+    ["a body that is null", null, undefined],
+    ["a body that is a string", "change_request_queued", undefined],
+    ["a body that is a number", 409, undefined],
+  ] as const)("reads %s", (_case, body, expected) => {
+    expect(requestConflictReasonOf(body)).toBe(expected);
   });
 });

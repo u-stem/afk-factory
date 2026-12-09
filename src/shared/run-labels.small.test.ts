@@ -11,12 +11,14 @@ import { CI_PAUSE_TEXTS } from "@/shared/run-failure-text";
 import {
   FAILURE_LABELS,
   hasStallReason,
+  isRevisionRun,
   phaseText,
   progressNoteOf,
   revisionNoticeText,
   revisionStateOf,
   rowNoteOf,
   RUN_RESULT_LABELS,
+  stallBandTextOf,
   stallReasonText,
 } from "@/shared/run-labels";
 
@@ -572,6 +574,20 @@ describe("hasStallReason", () => {
   });
 });
 
+describe("isRevisionRun", () => {
+  test("is true for a run that has an origin run", () => {
+    expect(isRevisionRun({ originRunId: "run-0" })).toBe(true);
+  });
+
+  test("is false for a run that made the pull request", () => {
+    expect(isRevisionRun({ originRunId: null })).toBe(false);
+  });
+
+  test.each([null, undefined] as const)("is false for %p", (run) => {
+    expect(isRevisionRun(run)).toBe(false);
+  });
+});
+
 describe("revisionStateOf", () => {
   const REVISION = { originRunId: "run-0", result: "failed" } as const;
   const IMPLEMENTATION = { originRunId: null, result: "succeeded" } as const;
@@ -625,6 +641,45 @@ describe("revisionNoticeText", () => {
     ["failed", "修正できませんでした。PR は、依頼の前のままです"],
   ] as const)("says what happens next (%s)", (state, text) => {
     expect(revisionNoticeText(state)).toBe(text);
+  });
+});
+
+describe("stallBandTextOf", () => {
+  const FAILED_REVISION = {
+    ...RUN,
+    result: "failed",
+    failureKind: "checks_failed",
+    originRunId: "run-0",
+  } as const;
+
+  test("is the stall reason for a failed item", () => {
+    const failed = item("failed", { run: FAILED_REVISION });
+
+    expect(stallBandTextOf(failed, NOW_MS)).toBe(
+      stallReasonText(failed, NOW_MS),
+    );
+  });
+
+  test("is the notice of a waiting request for an item in review", () => {
+    expect(
+      stallBandTextOf(item("in_review", { changeRequestQueued: true }), NOW_MS),
+    ).toBe("実行の枠が空いたら、修正を始めます");
+  });
+
+  test("is the notice of a failed revision for an item in review", () => {
+    expect(
+      stallBandTextOf(item("in_review", { run: FAILED_REVISION }), NOW_MS),
+    ).toBe("修正できませんでした。PR は、依頼の前のままです");
+  });
+
+  test("is nothing for an item in review with nothing to tell", () => {
+    expect(stallBandTextOf(item("in_review"), NOW_MS)).toBeUndefined();
+  });
+
+  test("is nothing for a running item", () => {
+    expect(
+      stallBandTextOf(item("running", { run: RUN }), NOW_MS),
+    ).toBeUndefined();
   });
 });
 

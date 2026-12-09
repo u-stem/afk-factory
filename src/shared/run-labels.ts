@@ -92,6 +92,19 @@ const REVISION_NOTICE_TEXTS = {
 } as const satisfies Record<RevisionState, string>;
 
 /**
+ * 実行が修正の実行(確認待ちの PR を、修正依頼で直す実行)か。
+ *
+ * 修正の実行は、PR を作った実行への参照(`originRunId`)を持つ。
+ *
+ * @param run 実行。まだ決まっていないときは null か undefined。
+ */
+export function isRevisionRun(
+  run: Pick<WorkItemRunSummary, "originRunId"> | null | undefined,
+): boolean {
+  return run != null && run.originRunId !== null;
+}
+
+/**
  * 修正依頼に関わる状態の、詳細の知らせの帯の文。
  *
  * @param state 確認待ちの項目の、修正依頼に関わる状態(`revisionStateOf`)。
@@ -116,9 +129,7 @@ export function revisionStateOf(
 ): RevisionState | undefined {
   if (item.status !== "in_review") return undefined;
   if (item.changeRequestQueued) return "queued";
-  return run != null && run.originRunId !== null && run.result === "failed"
-    ? "failed"
-    : undefined;
+  return isRevisionRun(run) && run?.result === "failed" ? "failed" : undefined;
 }
 
 /**
@@ -218,7 +229,7 @@ export function progressNoteOf(
   const { run } = item;
   if (item.status !== "running" || run === null) return undefined;
   return {
-    revision: run.originRunId !== null,
+    revision: isRevisionRun(run),
     phase: phaseText(run.phase, run.fixCount, fixLimit),
     activeSinceMs: Date.parse(run.startedAt) + run.pausedMs,
   };
@@ -264,14 +275,38 @@ export function stallReasonText(
 }
 
 /**
+ * 詳細の知らせの帯に出す文を決める。
+ *
+ * 進まない理由の文(`stallReasonText`)を先に出し、なければ、確認待ちの修正依頼に関わる文(`revisionNoticeText`)を出す。
+ * 帯を出すかの決め(`hasStallReason`)と、帯の文を、この関数1つにそろえるため。
+ *
+ * @param item 作業項目の状態、今の実行の要約、着手できない理由、実行を始めていない依頼があるか。
+ * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
+ * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
+ * @returns 帯の文。帯を出さないときは undefined。
+ */
+export function stallBandTextOf(
+  item: Pick<
+    WorkItemSummary,
+    "status" | "run" | "startBlocker" | "changeRequestQueued"
+  >,
+  now: number,
+  timeZone?: string,
+): string | undefined {
+  const reason = stallReasonText(item, now, timeZone);
+  if (reason !== undefined) return reason;
+  const state = revisionStateOf(item, item.run);
+  return state === undefined ? undefined : revisionNoticeText(state);
+}
+
+/**
  * 項目が進まない理由(`stallReasonText`)を持つか。人が手を付けないと進まない項目かを決める。
  *
+ * 確認待ちで、修正依頼が並んでいるか、一番新しい修正の実行が失敗しているときも持つ(`stallBandTextOf`)。
  * 一覧の行は、持つ項目を詳細の「実行」のタブへ向ける。進まない理由の文、設定のファイルの誤りの並び、「承認して進める」、失敗の出力は、「実行」のタブにだけあるため。
  * 時刻は理由の文の書き方にしか効かないので、ここでは使わない。
  *
- * @param item 作業項目の状態、今の実行の要約、着手できない理由。
- * 確認待ちで、修正依頼が並んでいるか、一番新しい修正の実行が失敗しているときも持つ(`revisionStateOf`)。その文も、「実行」のタブの知らせの帯にある。
- *
+ * @param item 作業項目の状態、今の実行の要約、着手できない理由、実行を始めていない依頼があるか。
  * @returns 失敗、一時停止、着手できない待機中のどれかで、理由が揃っていれば true。確認待ちで、修正依頼に関わる状態があるときも true。
  */
 export function hasStallReason(
@@ -280,10 +315,7 @@ export function hasStallReason(
     "status" | "run" | "startBlocker" | "changeRequestQueued"
   >,
 ): boolean {
-  return (
-    stallReasonText(item, 0) !== undefined ||
-    revisionStateOf(item, item.run) !== undefined
-  );
+  return stallBandTextOf(item, 0) !== undefined;
 }
 
 /**

@@ -4,8 +4,8 @@ import { readFieldErrors, toActionResult } from "@/client/lib/api-result";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
 import {
-  isRequestConflictReason,
   type RequestConflictReason,
+  requestConflictReasonOf,
 } from "@/shared/action-conflict-text";
 import type {
   ApiFieldError,
@@ -547,9 +547,8 @@ export async function requestChanges(
     return {
       ok: false,
       reason: "conflict",
-      conflict: isRequestConflictReason(payload.reason)
-        ? payload.reason
-        : undefined,
+      // 本文が JSON として読めても、`null` のようにオブジェクトでないことがある。
+      conflict: requestConflictReasonOf(payload),
     };
   }
   return { ok: false, reason: "server" };

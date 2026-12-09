@@ -10,9 +10,39 @@ import {
   attemptPullRequestOf,
   isAttemptExpandable,
   isAttemptOpen,
+  isNewestRun,
+  newestAttemptId,
+  QUEUED_ATTEMPT_ID,
 } from "@/client/features/work-items/lib/run-attempts";
 
 const MINUTE_MS = 60_000;
+
+describe("newestAttemptId", () => {
+  const RUNS = [{ id: "run-2" }, { id: "run-1" }];
+
+  test("is the latest run when no request waits", () => {
+    expect(newestAttemptId(RUNS, false)).toBe("run-2");
+  });
+
+  test("is the waiting request when one waits", () => {
+    expect(newestAttemptId(RUNS, true)).toBe(QUEUED_ATTEMPT_ID);
+  });
+
+  test("is empty when there is no attempt", () => {
+    expect(newestAttemptId([], false)).toBe("");
+  });
+});
+
+describe("isNewestRun", () => {
+  test.each<[string, number, boolean, boolean]>([
+    ["the first run with no request waiting", 0, false, true],
+    ["an older run with no request waiting", 1, false, false],
+    ["the first run while a request waits", 0, true, false],
+    ["an older run while a request waits", 1, true, false],
+  ])("is decided for %s", (_case, index, queuedWaiting, expected) => {
+    expect(isNewestRun(index, queuedWaiting)).toBe(expected);
+  });
+});
 
 describe("isAttemptOpen", () => {
   test.each<[string, string, boolean]>([

@@ -23,6 +23,9 @@ import {
   attemptPullRequestOf,
   isAttemptExpandable,
   isAttemptOpen,
+  isNewestRun,
+  newestAttemptId,
+  QUEUED_ATTEMPT_ID,
 } from "@/client/features/work-items/lib/run-attempts";
 import {
   attemptText,
@@ -38,6 +41,7 @@ import {
 import { cn } from "@/client/lib/utils";
 import { formatDateTime } from "@/shared/date-format";
 import {
+  isRevisionRun,
   REVISION_MARK,
   REVISION_QUEUED_RESULT,
   RUN_RESULT_LABELS,
@@ -45,9 +49,6 @@ import {
 
 /** 実行を始めていない修正依頼。詳細の応答の `changeRequest` で、内容と依頼した時刻(ISO 8601)を持つ。 */
 type QueuedRequest = NonNullable<WorkItemDetail["changeRequest"]>;
-
-/** 実行を始めていない依頼の回を、開閉の記録(`toggled`)で見分ける名前。実行の ID と重ならない。 */
-const QUEUED_ATTEMPT_ID = "queued";
 
 // 失敗した回の中身。理由の文、通らなかった検証の名前、出力の末尾を出す。何を出すかは attemptFailureOf が決める。
 // 理由の文は、見出しの形(少し強い文字)にし、その下の説明の文と見分ける。知らせの帯に出ている回では省く。
@@ -400,7 +401,7 @@ function Attempt({
         title={
           <AttemptTitle
             attempt={run.attempt}
-            revision={run.originRunId !== null}
+            revision={isRevisionRun(run)}
             result={RUN_RESULT_LABELS[run.result]}
           />
         }
@@ -449,7 +450,7 @@ function Attempt({
               </BodyPart>
             )}
             {/* 修正の実行を中止すると、項目は確認待ちに戻る。やり直す操作はないので、最初から進める文は出さない。 */}
-            {run.result === "canceled" && run.originRunId === null && (
+            {run.result === "canceled" && !isRevisionRun(run) && (
               <BodyPart key="canceled">
                 <p className="text-[13px] text-pretty text-muted-foreground">
                   <Phrases text="やり直すと、新しい回として最初から進めます。" />
@@ -557,7 +558,7 @@ export function RunAttempts({
   now: number;
 }) {
   // 一番新しい回は、実行を始めていない依頼があればその回、なければ最新の実行である。既定で開くのは、その回だけ。
-  const newestId = queued === null ? (runs[0]?.id ?? "") : QUEUED_ATTEMPT_ID;
+  const newestId = newestAttemptId(runs, queued !== null);
   return (
     <>
       {runs.length === 0 && (
@@ -586,7 +587,7 @@ export function RunAttempts({
               key={run.id}
               itemId={itemId}
               run={run}
-              newest={queued === null && index === 0}
+              newest={isNewestRun(index, queued !== null)}
               last={index === runs.length - 1}
               open={isAttemptOpen(run.id, newestId, toggled)}
               onToggle={(open) => onToggle(run.id, open)}

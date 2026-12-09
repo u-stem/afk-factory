@@ -14,7 +14,7 @@ import {
   restoreFailureMessage,
   type RestoreScreen,
 } from "@/client/features/work-items/lib/deletion";
-import { editDraftKey } from "@/client/features/work-items/lib/edit-form";
+import { itemDraftKeys } from "@/client/features/work-items/lib/item-drafts";
 import { isOnScreen } from "@/client/lib/arrival-focus";
 import { returnStoredDraft, takeStoredDraft } from "@/client/lib/draft-storage";
 import { type ListTab, parseListPath } from "@/client/lib/list-tabs";
@@ -26,6 +26,9 @@ import {
 import { focusRestoredElement } from "@/client/lib/undo-focus";
 
 type Router = ReturnType<typeof useRouter>;
+
+/** 消すときに取り出した下書き。戻すときに、同じキーへ書き戻す。 */
+type TakenDraft = { readonly key: string; readonly draft: string | null };
 
 // 戻している途中の項目は、重ねて戻さない。「元に戻す」は、トーストが消えた後も、別のトーストから押されうるので、モジュールで持つ。
 const restoreOnce = createKeyedSingleFlight<string>();
@@ -64,7 +67,7 @@ type DeletedItem = {
 function restoreItem(
   router: Router,
   item: DeletedItem,
-  draft: string | null,
+  drafts: readonly TakenDraft[],
 ): Promise<void> {
   const { id } = item;
   return restoreOnce(id, async () => {
@@ -76,14 +79,14 @@ function restoreItem(
         result.reason === "not_found"
           ? undefined
           : () => {
-              void restoreItem(router, item, draft);
+              void restoreItem(router, item, drafts);
             },
       );
       return;
     }
     // 読み直しに失敗しても、戻すことはできている。
     await router.invalidate().catch(() => undefined);
-    returnStoredDraft(editDraftKey(id), draft);
+    for (const { key, draft } of drafts) returnStoredDraft(key, draft);
     // 戻した行が並ぶ一覧なら、その行へ移す。
     // ほかのプロダクトのページでは、戻した行が見えないので、行き場を失ったフォーカスを見出しへ移す。
     // 一覧のない画面では、フォーカスを動かさない。
@@ -111,7 +114,10 @@ async function removeItem(router: Router, item: DeletedItem): Promise<void> {
     return;
   }
   // 戻すときに書き戻せるよう、中身を手元に残して消す。
-  const draft = takeStoredDraft(editDraftKey(id));
+  const drafts = itemDraftKeys(id).map((key) => ({
+    key,
+    draft: takeStoredDraft(key),
+  }));
   // 「戻る」で、消した項目の「見つかりません」の画面へ戻らないよう、履歴を置き換える。
   // 一覧の読み込みは移動の中で終わる(`defaultStaleReloadMode: "blocking"`)ので、トーストは読み終えてから出る。
   // 消している間にほかの画面へ移っていたら、その画面から動かさず、一覧だけ読み直す。
@@ -127,7 +133,7 @@ async function removeItem(router: Router, item: DeletedItem): Promise<void> {
     await router.invalidate().catch(() => undefined);
   }
   notifyUndoable(deletedMessage(title), () => {
-    void restoreItem(router, item, draft);
+    void restoreItem(router, item, drafts);
   });
 }
 
@@ -135,7 +141,7 @@ async function removeItem(router: Router, item: DeletedItem): Promise<void> {
  * 作業項目を消す関数を返す。消したら、詳細を開く前の一覧へ移り、「元に戻す」を持つトーストを出す。
  *
  * 確認は出さない。戻す機会は、トーストの「元に戻す」である。
- * 消すときに編集の下書きを取り出し、戻したときに書き戻す。
+ * 消すときに、編集と修正依頼の下書きを取り出し(`itemDraftKeys`)、戻したときに書き戻す。
  *
  * @param item 消す作業項目。トーストの文にタイトルを、戻した後のフォーカスにプロダクトと並ぶタブを、移る先に「戻る」の行き先を使う。
  * @returns 消す関数。項目が変わらなければ、同じ関数を返す。

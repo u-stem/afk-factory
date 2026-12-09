@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import {
   changeRequestDraftKey,
+  dropsDraftAfterRequestFailure,
   isBlankRequest,
+  isChangeRequestDraftStale,
   parseChangeRequestDraft,
   reloadsAfterRequestFailure,
   requestFailureErrors,
@@ -162,5 +164,61 @@ describe("reloadsAfterRequestFailure", () => {
         errors: [],
       }),
     ).toBe(false);
+  });
+});
+
+describe("dropsDraftAfterRequestFailure", () => {
+  test.each([
+    ["the item is gone", { ok: false, reason: "not_found" }],
+    [
+      "the item is not in review any more",
+      { ok: false, reason: "conflict", conflict: "not_change_requestable" },
+    ],
+    [
+      "the item is a setup item",
+      {
+        ok: false,
+        reason: "conflict",
+        conflict: "setup_not_change_requestable",
+      },
+    ],
+  ] as const)("drops the draft when %s", (_case, failure) => {
+    expect(dropsDraftAfterRequestFailure(failure)).toBe(true);
+  });
+
+  test.each([
+    [
+      "a request is already waiting",
+      { ok: false, reason: "conflict", conflict: "change_request_queued" },
+    ],
+    [
+      "the server gave a reason this screen does not know",
+      { ok: false, reason: "conflict", conflict: undefined },
+    ],
+    ["the content was refused", { ok: false, reason: "invalid", errors: [] }],
+    ["the connection failed", { ok: false, reason: "network" }],
+    ["the server failed", { ok: false, reason: "server" }],
+  ] as const)("keeps the draft when %s", (_case, failure) => {
+    expect(dropsDraftAfterRequestFailure(failure)).toBe(false);
+  });
+});
+
+describe("isChangeRequestDraftStale", () => {
+  test.each(["done", "canceled"] as const)(
+    "is true for an item that is %s",
+    (status) => {
+      expect(isChangeRequestDraftStale(status)).toBe(true);
+    },
+  );
+
+  test.each([
+    "todo",
+    "running",
+    "paused",
+    "failed",
+    "on_hold",
+    "in_review",
+  ] as const)("is false for an item that is %s", (status) => {
+    expect(isChangeRequestDraftStale(status)).toBe(false);
   });
 });

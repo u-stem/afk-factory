@@ -60,17 +60,30 @@ const REQUEST_CONFLICT_TEXTS = {
 /** 修正依頼を出す操作が、今の状態では断られた理由。 */
 export type RequestConflictReason = keyof typeof REQUEST_CONFLICT_TEXTS;
 
-/**
- * 値が、修正依頼を出す操作の 409 の理由かを答える。サーバーが理由を足した後の、古い画面の応答も見分けるために使う。
- *
- * @param value 409 の本文の `reason`。
- */
-export function isRequestConflictReason(
+function isRequestConflictReason(
   value: unknown,
 ): value is RequestConflictReason {
   return (
     typeof value === "string" && Object.hasOwn(REQUEST_CONFLICT_TEXTS, value)
   );
+}
+
+/**
+ * 修正依頼を出す操作の 409 の本文から、断られた理由を読む。
+ *
+ * サーバーが理由を足した後の、古い画面の応答も見分けるため、知らない理由は読まない。
+ * 本文は信頼しない値として扱う。JSON として読めても、オブジェクトでなければ(`null` など)、理由を持たない。
+ *
+ * @param body 409 の本文を JSON として読んだ値。
+ * @returns 断られた理由。理由を読めないときは undefined。
+ */
+export function requestConflictReasonOf(
+  body: unknown,
+): RequestConflictReason | undefined {
+  if (typeof body !== "object" || body === null || !("reason" in body)) {
+    return undefined;
+  }
+  return isRequestConflictReason(body.reason) ? body.reason : undefined;
 }
 
 /**

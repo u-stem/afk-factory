@@ -1,4 +1,7 @@
-import type { RequestChangesResult } from "@/client/features/work-items/api/work-items-api";
+import type {
+  RequestChangesResult,
+  WorkItemStatus,
+} from "@/client/features/work-items/api/work-items-api";
 import {
   connectionFailureMessage,
   type FormErrors as SharedFormErrors,
@@ -103,4 +106,44 @@ export function reloadsAfterRequestFailure(
     failure.reason === "conflict" &&
     failure.conflict !== "setup_not_change_requestable"
   );
+}
+
+/**
+ * 修正依頼を出せなかったときに、書きかけの下書きを捨てるか。
+ *
+ * 項目がないときと、確認待ちでなくなったとき、初期設定の項目のときは、この項目にもう依頼を出せないので、捨てる。
+ * もう依頼が並んでいるときは、並んだ依頼が動いた後に出したくなるかもしれないので、残す。
+ * 通信やサーバーの失敗と、知らない理由は、依頼を出せるかが分からないので、残す。
+ *
+ * @param failure 修正依頼を出した結果のうち、失敗のもの。
+ */
+export function dropsDraftAfterRequestFailure(
+  failure: Exclude<RequestChangesResult, { readonly ok: true }>,
+): boolean {
+  switch (failure.reason) {
+    case "not_found":
+      return true;
+    case "conflict":
+      return (
+        failure.conflict === "not_change_requestable" ||
+        failure.conflict === "setup_not_change_requestable"
+      );
+    case "invalid":
+    case "network":
+    case "server":
+      return false;
+  }
+}
+
+/**
+ * 項目の状態から、修正依頼の下書きが、もう使われないか。
+ *
+ * 完了と中止の項目には、もう依頼を出せないので、残った下書きは捨てる。
+ * ほかの状態は、確認待ちに戻って依頼を出せるようになるかもしれないので、残す。
+ * 例えば、別の入口(CLI など)で出した依頼で、修正の実行が動いている間である。
+ *
+ * @param status 作業項目の状態。
+ */
+export function isChangeRequestDraftStale(status: WorkItemStatus): boolean {
+  return status === "done" || status === "canceled";
 }
