@@ -16,6 +16,7 @@ import {
 } from "@/server/domain/config-rules";
 import { SETUP_SKILL_NAME } from "@/server/domain/extension";
 import { PR_NOTE_GUIDANCE } from "@/server/domain/setup-pr";
+import { hasFrontmatterHooks } from "@/server/infrastructure/agent/frontmatter-hooks";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
 // 本体の初期設定の skill は、エージェントが読む手順の SSOT である。
@@ -49,6 +50,10 @@ describe("the frontmatter of the setup skill", () => {
 
   test("names the skill after its folder", () => {
     expect(fields).toMatchObject({ name: SETUP_SKILL_NAME });
+  });
+
+  test("has no hooks, which would run commands outside the agent's tool calls", () => {
+    expect(hasFrontmatterHooks(skill)).toBe(false);
   });
 
   test("describes when to use the skill", () => {

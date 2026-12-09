@@ -41,6 +41,7 @@ import {
   type StageExtensions,
 } from "@/server/domain/extension";
 import { COMMIT_TRAILER } from "@/server/domain/run";
+import { hasFrontmatterHooks } from "@/server/infrastructure/agent/frontmatter-hooks";
 
 // 本体のファイルは、サーバーのソースと一緒に置き、実行時にこのファイルからの相対で読む。
 const FACTORY_STAGE_DIR = join(import.meta.dir, "factory-stage");
@@ -265,6 +266,43 @@ function noteSkillLinks(entries: readonly TreeEntry[], skipped: string[]) {
   }
 }
 
+// frontmatter に `hooks` を持つか、読めない skill とサブエージェントを、部品から除く。除いた理由は、`skipped` に足す。
+// `hooks` は、呼び出されたときに、道具の呼び出しの外で、ホストのコマンドを動かせる。信頼しないリポジトリの拡張には渡さない。
+// 読めないものは、`hooks` の有無を確かめられないので、同じく除く。
+async function withoutHooks(
+  git: GitWorkspace,
+  fullName: string,
+  sha: string,
+  items: readonly NamedItem[],
+  fileOf: (item: NamedItem) => string,
+  skipped: string[],
+): Promise<NamedItem[]> {
+  const checks = await Promise.all(
+    items.map(async (item) => {
+      const path = fileOf(item);
+      const text = await git.readFile(fullName, sha, path);
+      if (text === undefined) {
+        return {
+          item,
+          note: `${path}: ignored because its content could not be read`,
+        };
+      }
+      return {
+        item,
+        note: hasFrontmatterHooks(text)
+          ? `${path}: ignored because its frontmatter has hooks`
+          : undefined,
+      };
+    }),
+  );
+  const kept: NamedItem[] = [];
+  for (const { item, note } of checks) {
+    if (note === undefined) kept.push(item);
+    else skipped.push(note);
+  }
+  return kept;
+}
+
 // 指示のファイルを読んだ結果。読めたファイルか、読まずに捨てた理由。
 type InstructionRead =
   { readonly file: InstructionFile } | { readonly note: string };
@@ -371,6 +409,7 @@ async function readInstructionFiles(
  * 読めない JSON は、その部品がないものとして扱い、警告を残す。
  * skill は `SKILL.md` があるフォルダだけを数える。ないものを数えると、`system/init` に現れず食い違いになるため。
  * シンボリックリンクとサブモジュールの skill とサブエージェントは読まず、警告を残す。
+ * frontmatter に `hooks` のキーを持つ skill とサブエージェントも、読まず、警告を残す(`hasFrontmatterHooks`)。
  *
  * `.mcp.json` のサーバーのうち、このファクトリー自身の入口(ループバックのこのサーバーの `/mcp`)を指すものは渡さない。
  * リポジトリに「プロジェクトの範囲」で登録されていると、その作業のフォルダのエージェントが、ファクトリーを操作するツールを持ってしまうため。
@@ -405,16 +444,28 @@ export async function readRepositoryStage(
     ]);
   skipped.push(...instructionRead.skipped);
   noteSkillLinks(skillFiles, skipped);
-  const skills: NamedItem[] = namesMatching(
-    skillFiles,
-    /^\.claude\/skills\/([^/]+)\/SKILL\.md$/,
+  const skills = await withoutHooks(
+    git,
+    fullName,
+    sha,
+    namesMatching(
+      skillFiles,
+      /^\.claude\/skills\/([^/]+)\/SKILL\.md$/,
+      skipped,
+    ).map((name) => ({ name, source: `${SKILLS_DIR}/${name}` })),
+    (item) => `${item.source}/SKILL.md`,
     skipped,
-  ).map((name) => ({ name, source: `${SKILLS_DIR}/${name}` }));
-  const agents: NamedItem[] = namesMatching(
-    agentFiles,
-    /^\.claude\/agents\/([^/]+)\.md$/,
+  );
+  const agents = await withoutHooks(
+    git,
+    fullName,
+    sha,
+    namesMatching(agentFiles, /^\.claude\/agents\/([^/]+)\.md$/, skipped).map(
+      (name) => ({ name, source: `${AGENTS_DIR}/${name}.md` }),
+    ),
+    (item) => item.source,
     skipped,
-  ).map((name) => ({ name, source: `${AGENTS_DIR}/${name}.md` }));
+  );
   return {
     stage: "repository",
     sha,

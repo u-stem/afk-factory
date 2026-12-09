@@ -803,6 +803,86 @@ describe("readRepositoryStage", () => {
     ]);
   });
 
+  describe("with frontmatter hooks", () => {
+    const withHooks = "---\nname: x\nhooks:\n  Stop: []\n---\nbody\n";
+    const withoutHooks = "---\nname: x\n---\nbody\n";
+
+    test("does not read a skill whose SKILL.md has hooks", async () => {
+      const sha = await commitToOrigin({
+        ".claude/skills/guard/SKILL.md": withHooks,
+        ".claude/skills/lint/SKILL.md": withoutHooks,
+      });
+
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skills,
+      ).toEqual([{ name: "lint", source: ".claude/skills/lint" }]);
+    });
+
+    test("does not read an agent whose file has hooks", async () => {
+      const sha = await commitToOrigin({
+        ".claude/agents/guard.md": withHooks,
+        ".claude/agents/reviewer.md": withoutHooks,
+      });
+
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).agents,
+      ).toEqual([{ name: "reviewer", source: ".claude/agents/reviewer.md" }]);
+    });
+
+    test("records why the skill and the agent were left out", async () => {
+      const sha = await commitToOrigin({
+        ".claude/skills/guard/SKILL.md": withHooks,
+        ".claude/agents/guard.md": withHooks,
+      });
+
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+      ).toEqual([
+        ".claude/skills/guard/SKILL.md: ignored because its frontmatter has hooks",
+        ".claude/agents/guard.md: ignored because its frontmatter has hooks",
+      ]);
+    });
+
+    test("does not read a skill whose hooks key is spelled in another case", async () => {
+      const sha = await commitToOrigin({
+        ".claude/skills/guard/SKILL.md": "---\nHooks: {}\n---\n",
+      });
+
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skills,
+      ).toEqual([]);
+    });
+
+    test("reads a skill that mentions hooks only in its body", async () => {
+      const sha = await commitToOrigin({
+        ".claude/skills/docs/SKILL.md": "---\nname: docs\n---\nhooks:\n",
+      });
+
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+      ).toEqual([]);
+    });
+
+    test("leaves out a skill whose SKILL.md cannot be read", async () => {
+      const sha = await commitToOrigin({
+        ".claude/skills/lint/SKILL.md": withoutHooks,
+      });
+      const failing: GitWorkspace = {
+        ...git,
+        readFile: async () => undefined,
+      };
+
+      expect(
+        await readRepositoryStage(failing, FULL_NAME, sha, FACTORY_PORTS),
+      ).toMatchObject({
+        skills: [],
+        skipped: [
+          ".claude/skills/lint/SKILL.md: ignored because its content could not be read",
+        ],
+      });
+    });
+  });
+
   test("ignores a skill folder without SKILL.md", async () => {
     const sha = await commitToOrigin({
       ".claude/skills/draft/notes.md": "notes",
