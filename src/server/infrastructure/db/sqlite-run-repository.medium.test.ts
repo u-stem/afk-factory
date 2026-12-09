@@ -101,6 +101,7 @@ describe("createSqliteRunRepository", () => {
       humanCommitCount: null,
       originRunId: null,
       baseSha: null,
+      pushedSha: null,
     });
   });
 
@@ -356,6 +357,7 @@ describe("createSqliteRunRepository", () => {
       humanCommitCount: null,
       originRunId: null,
       baseSha: null,
+      pushedSha: null,
     });
   });
 
@@ -1135,5 +1137,68 @@ describe("closedPullRequestRunIds", () => {
     expect(
       createSqliteRunRepository(db).closedPullRequestRunIds("item-a").size,
     ).toBe(0);
+  });
+});
+
+describe("lastPushedSha", () => {
+  const FIRST = "1".repeat(40);
+  const SECOND = "2".repeat(40);
+
+  test("returns the commit that the run which created the pull request pushed", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { pushedSha: FIRST });
+
+    expect(repository.lastPushedSha("run-1")).toBe(FIRST);
+  });
+
+  test("returns the commit of the latest revision run that pushed", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { pushedSha: FIRST });
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+    repository.update("run-2", { pushedSha: SECOND });
+
+    expect(repository.lastPushedSha("run-1")).toBe(SECOND);
+  });
+
+  test("skips a later revision run that pushed nothing", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { pushedSha: FIRST });
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+
+    expect(repository.lastPushedSha("run-1")).toBe(FIRST);
+  });
+
+  test("does not read the commit of another pull request of the same item", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { pushedSha: FIRST });
+    repository.add(
+      newRun("run-3", {
+        workItemId: "item-a",
+        attempt: 3,
+        startedAt: new Date(STARTED_AT.getTime() + 5000),
+      }),
+    );
+    repository.update("run-3", { pushedSha: SECOND });
+
+    expect(repository.lastPushedSha("run-1")).toBe(FIRST);
+  });
+
+  test("returns null when no run pushed", () => {
+    addWorkItem("item-a");
+    addSucceededRun("run-1", "item-a");
+
+    expect(createSqliteRunRepository(db).lastPushedSha("run-1")).toBeNull();
   });
 });

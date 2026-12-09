@@ -75,6 +75,7 @@ const RUN_COLUMNS = {
   humanCommitCount: runs.humanCommitCount,
   originRunId: runs.originRunId,
   baseSha: runs.baseSha,
+  pushedSha: runs.pushedSha,
 };
 
 type RunRow = Omit<
@@ -293,6 +294,22 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
           .limit(1)
           .get() !== undefined
       );
+    },
+
+    lastPushedSha(originRunId) {
+      // PR を作った実行と、その PR への修正の実行のうち、push した実行の最後のものを選ぶ。
+      const row = db
+        .select({ pushedSha: runs.pushedSha })
+        .from(runs)
+        .where(
+          and(
+            or(eq(runs.id, originRunId), eq(runs.originRunId, originRunId)),
+            isNotNull(runs.pushedSha),
+          ),
+        )
+        .orderBy(desc(runs.startedAt), desc(runs.attempt))
+        .get();
+      return row?.pushedSha ?? null;
     },
 
     update(id, changes) {

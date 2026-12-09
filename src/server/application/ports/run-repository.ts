@@ -86,6 +86,8 @@ export type Run = NewRun & {
   readonly originRunId: string | null;
   /** 修正の実行が、始めたときの PR の先頭。この実行が足したコミットの範囲の起点。PR を作る実行と、準備を終えていない修正の実行は null。 */
   readonly baseSha: string | null;
+  /** この実行が push したコミット。push しなかった実行(答えだけで終えた修正の実行を含む)と、失敗した実行は null。 */
+  readonly pushedSha: string | null;
 };
 
 /** 確認待ちの項目の実行。マージを見つけたときの扱いが種別で違うので、作業項目の種別を添える。 */
@@ -156,6 +158,17 @@ export interface RunRepository {
    * `runId` の修正の実行は、`runId` と同じ作業のフォルダとブランチを使うので、ほかの実行に数えない。
    */
   hasOtherOnBranch(runId: string, repository: string, branch: string): boolean;
+
+  /**
+   * PR にファクトリーが最後に push したコミットを返す。
+   *
+   * PR を作った実行と、その PR への修正の実行のうち、push した実行の最後のものの `pushedSha` である。
+   * 答えだけで終えた修正の実行は push しないので、その前の実行のコミットを返す。
+   *
+   * @param originRunId PR を作った実行の ID。
+   * @returns コミット。push した実行がなければ null。この列を足す前の PR は、すべて null になる。
+   */
+  lastPushedSha(originRunId: string): string | null;
 
   /**
    * 実行の、送った列だけを書き換える。

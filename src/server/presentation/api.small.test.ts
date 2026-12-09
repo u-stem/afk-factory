@@ -73,6 +73,7 @@ const RUNNING_RUN: Run = {
   humanCommitCount: null,
   originRunId: null,
   baseSha: null,
+  pushedSha: null,
 };
 
 // 実行のタブに並べる形の、進行中の実行。PR はまだない。
@@ -2764,6 +2765,7 @@ describe("GET /api/work-items/:id/runs", () => {
               {
                 id: "entry-1",
                 kind: "screen",
+                github: null,
                 body: "Rename the helper.",
                 reply: null,
               },
@@ -2785,6 +2787,7 @@ describe("GET /api/work-items/:id/runs", () => {
               {
                 id: "entry-1",
                 kind: "screen",
+                github: null,
                 body: "Rename the helper.",
                 reply: null,
               },
@@ -2807,6 +2810,7 @@ describe("GET /api/work-items/:id/runs", () => {
               {
                 id: "entry-1",
                 kind: "screen",
+                github: null,
                 body: "Why is it named so?",
                 reply: {
                   kind: "answer",
@@ -3825,6 +3829,7 @@ describe("GET /api/work-items/:id with a change request", () => {
             {
               id: "entry-1",
               kind: "screen",
+              github: null,
               body: "Fix the title.",
               reply: null,
             },
@@ -3844,6 +3849,7 @@ describe("GET /api/work-items/:id with a change request", () => {
             {
               id: "entry-1",
               kind: "screen",
+              github: null,
               body: "Fix the title.",
               reply: null,
             },
@@ -3852,6 +3858,86 @@ describe("GET /api/work-items/:id with a change request", () => {
         },
       },
     });
+  });
+});
+
+describe("GET /api/work-items/:id with a GitHub entry", () => {
+  const ORIGIN = {
+    nodeId: "PRRC_1",
+    databaseId: 11,
+    threadNodeId: "PRRT_1",
+    path: "src/a.ts",
+    line: null,
+    originalLine: 12,
+    startLine: 10,
+    diffHunk: "@@ -1 +1 @@",
+    commitOid: "abc",
+    outdated: true,
+    commentedAt: UPDATED_AT,
+  };
+
+  function detailWithEntry() {
+    return fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        source: "ui",
+        number: 1,
+        title: "Add a work item",
+        kind: "bug",
+        description: "",
+        status: "in_review",
+        position: 0,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        productId: null,
+        effectiveProductId: null,
+        repository: null,
+        effectiveRepository: null,
+        startBlocker: null,
+        configIssues: null,
+        canceledMidRun: false,
+        changeRequest: {
+          entries: [
+            {
+              id: "entry-1",
+              kind: "review_comment",
+              github: ORIGIN,
+              body: "Rename it.",
+              reply: null,
+            },
+          ],
+          requestedAt: UPDATED_AT,
+        },
+      }),
+    });
+  }
+
+  test("returns the position of the comment", async () => {
+    const result = await send(detailWithEntry(), `/api/work-items/${ID}`);
+
+    expect(result).toMatchObject({
+      body: {
+        changeRequest: {
+          entries: [
+            {
+              github: {
+                path: "src/a.ts",
+                line: null,
+                originalLine: 12,
+                startLine: 10,
+                outdated: true,
+              },
+            },
+          ],
+        },
+      },
+    });
+  });
+
+  test("does not return the IDs and the diff of the comment", async () => {
+    const result = await send(detailWithEntry(), `/api/work-items/${ID}`);
+
+    expect(JSON.stringify(result.body)).not.toContain("PRRC_1");
   });
 });
 

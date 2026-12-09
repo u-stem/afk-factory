@@ -1,12 +1,27 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+} from "drizzle-orm";
 
-import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
+import type {
+  ChangeRequestRepository,
+  NewChangeRequest,
+} from "@/server/application/ports/change-request-repository";
 import {
   type ChangeRequest,
   type ChangeRequestEntry,
+  type ChangeRequestEntryKind,
   type ChangeRequestReply,
+  type GithubEntryOrigin,
   isChangeRequestEntryKind,
   isChangeRequestReplyKind,
+  type NewChangeRequestEntry,
 } from "@/server/domain/change-request";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -44,6 +59,125 @@ function toReply(
   return { kind: replyKind, body: replyBody, repliedAt };
 }
 
+// 中身の行の、GitHub の列を読み戻す。`screen` は、どの列も NULL で、`screen` 以外は、ID と整数の ID と書いた時刻を必ず持つ。
+// 種別と列が食い違う行は、正しくない行として扱う。
+function toGithubOrigin(
+  row: typeof changeRequestEntries.$inferSelect,
+  kind: ChangeRequestEntryKind,
+): GithubEntryOrigin | null {
+  const { githubNodeId, githubDatabaseId, commentedAt } = row;
+  if (kind === "screen") {
+    if (githubNodeId !== null) {
+      throw new Error(
+        `Invalid change request entry row ${row.id}: github columns on a screen entry`,
+      );
+    }
+    return null;
+  }
+  if (
+    githubNodeId === null ||
+    githubDatabaseId === null ||
+    commentedAt === null
+  ) {
+    throw new Error(
+      `Invalid change request entry row ${row.id}: github columns incomplete`,
+    );
+  }
+  return {
+    nodeId: githubNodeId,
+    databaseId: githubDatabaseId,
+    threadNodeId: row.threadNodeId,
+    path: row.path,
+    line: row.line,
+    originalLine: row.originalLine,
+    startLine: row.startLine,
+    diffHunk: row.diffHunk,
+    commitOid: row.commitOid,
+    outdated: row.outdated ?? false,
+    commentedAt,
+  };
+}
+
+type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
+
+// 中身を、行に書く形にする。位置を持たない種別の列は NULL にする。
+function toEntryRow(
+  entry: NewChangeRequestEntry,
+  changeRequestId: string,
+  position: number,
+) {
+  const { github } = entry;
+  return {
+    id: entry.id,
+    changeRequestId,
+    position,
+    kind: entry.kind,
+    body: entry.body,
+    githubNodeId: github?.nodeId ?? null,
+    githubDatabaseId: github?.databaseId ?? null,
+    threadNodeId: github?.threadNodeId ?? null,
+    path: github?.path ?? null,
+    line: github?.line ?? null,
+    originalLine: github?.originalLine ?? null,
+    startLine: github?.startLine ?? null,
+    diffHunk: github?.diffHunk ?? null,
+    commitOid: github?.commitOid ?? null,
+    outdated: github?.outdated ?? null,
+    commentedAt: github?.commentedAt ?? null,
+  };
+}
+
+/**
+ * 並んでいる依頼を、中身と一緒に足す。実行を始めておらず、取り下げてもいない依頼として書く。
+ *
+ * @param tx 呼ぶ側のトランザクション。
+ * @param request 足す依頼。中身は1件以上で、並び順は渡した順に 0 から振る。
+ */
+export function insertRequest(
+  tx: Transaction,
+  request: NewChangeRequest,
+): void {
+  const { entries, ...row } = request;
+  tx.insert(changeRequests)
+    .values({ ...row, runId: null, withdrawnAt: null })
+    .run();
+  tx.insert(changeRequestEntries)
+    .values(
+      entries.map((entry, position) => toEntryRow(entry, row.id, position)),
+    )
+    .run();
+}
+
+/**
+ * 依頼の末尾に、中身を足す。並び順は、今の最後の次から、渡した順に振る。
+ *
+ * 依頼が並んでいることの確かめは、呼ぶ側がトランザクションの中で済ませる。
+ *
+ * @param tx 呼ぶ側のトランザクション。
+ * @param requestId 足し先の依頼の ID。
+ * @param entries 足す中身。1件以上。
+ */
+export function appendEntries(
+  tx: Transaction,
+  requestId: string,
+  entries: readonly NewChangeRequestEntry[],
+): void {
+  // 並び順は 0 から切れ目なく振り、中身を1件ずつは消さない。今の数が、次の並び順になる。
+  const first = tx
+    .select({ total: count() })
+    .from(changeRequestEntries)
+    .where(eq(changeRequestEntries.changeRequestId, requestId))
+    .all()
+    .reduce((sum, row) => sum + row.total, 0);
+  tx.insert(changeRequestEntries)
+    .values(
+      entries.map((entry, index) =>
+        toEntryRow(entry, requestId, first + index),
+      ),
+    )
+    .run();
+}
+
 // 依頼の行に、中身を並び順に付ける。種別は DB では検査しない文字列なので、読み戻すときに確かめる。
 // 中身は、依頼の数にかかわらず、1回の問い合わせで読む。
 function toChangeRequests(
@@ -76,6 +210,7 @@ function toChangeRequests(
       id: entry.id,
       kind,
       body: entry.body,
+      github: toGithubOrigin(entry, kind),
       reply: toReply(entry),
     });
     byRequest.set(entry.changeRequestId, entries);
@@ -105,21 +240,24 @@ export function createSqliteChangeRequestRepository(
           `Change request ${request.id} has no entries; a request needs at least one`,
         );
       }
-      const { entries, ...row } = request;
-      db.transaction(
+      db.transaction((tx) => insertRequest(tx, request), {
+        behavior: "immediate",
+      });
+    },
+
+    appendToQueued(workItemId, entries) {
+      if (entries.length === 0) return false;
+      // 並んでいることの確かめと書き込みは、1つのトランザクションにする。実行を始めた依頼には、足さない。
+      return db.transaction(
         (tx) => {
-          tx.insert(changeRequests)
-            .values({ ...row, runId: null, withdrawnAt: null })
-            .run();
-          tx.insert(changeRequestEntries)
-            .values(
-              entries.map((entry, position) => ({
-                ...entry,
-                changeRequestId: row.id,
-                position,
-              })),
-            )
-            .run();
+          const queued = tx
+            .select({ id: changeRequests.id })
+            .from(changeRequests)
+            .where(and(eq(changeRequests.workItemId, workItemId), ...QUEUED))
+            .get();
+          if (queued === undefined) return false;
+          appendEntries(tx, queued.id, entries);
+          return true;
         },
         { behavior: "immediate" },
       );

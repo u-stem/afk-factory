@@ -99,6 +99,7 @@ const RUNNING: Run = {
   humanCommitCount: null,
   originRunId: null,
   baseSha: null,
+  pushedSha: null,
 };
 
 // 5時間の枠を 80% 使い、解除はまだ先。既定の設定(80%)では着手しない。
@@ -3156,6 +3157,7 @@ describe("change requests", () => {
       {
         id: "entry-1",
         kind: "screen",
+        github: null,
         body: "Rename the helper.",
         reply: null,
       },

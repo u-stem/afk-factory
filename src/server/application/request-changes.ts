@@ -75,6 +75,7 @@ export function createRequestChanges(deps: {
         {
           id: deps.idGenerator.generate(),
           kind: "screen",
+          github: null,
           body: content.value,
         },
       ],

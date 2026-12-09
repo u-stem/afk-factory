@@ -81,18 +81,54 @@ export type ChangeRequestReply = {
   readonly repliedAt: Date;
 };
 
+/**
+ * 依頼の中身が GitHub のコメントのときの、コメントの出どころ。
+ *
+ * コメントの位置(`path` から `commitOid` まで)は、レビューのコメントだけが持つ。ほかの種別では null である。
+ */
+export type GithubEntryOrigin = {
+  /** コメントの ID(GraphQL のノードの ID)。 */
+  readonly nodeId: string;
+  /** コメントの整数の ID。REST の API で返信するときに使う。 */
+  readonly databaseId: number;
+  /** コメントが属するレビューのスレッドの ID。 */
+  readonly threadNodeId: string | null;
+  readonly path: string | null;
+  /** コメントを付けた、今の差分の行。差分が変わって、行がなくなったコメントは null。 */
+  readonly line: number | null;
+  /** コメントを付けた時点の行。 */
+  readonly originalLine: number | null;
+  /** 複数行のコメントの先頭の行。 */
+  readonly startLine: number | null;
+  /** コメントを付けた差分の断片。リポジトリの文なので、エージェントには区切りに入れて渡す。 */
+  readonly diffHunk: string | null;
+  /** コメントを付けたコミット。 */
+  readonly commitOid: string | null;
+  /** 差分が変わって、コメントの行が古くなったか。 */
+  readonly outdated: boolean;
+  /** コメントを書いた時刻。 */
+  readonly commentedAt: Date;
+};
+
 /** 人が頼んだことの1件。依頼は、1つ以上の中身を並び順に持つ。 */
 export type ChangeRequestEntry = {
   readonly id: string;
   readonly kind: ChangeRequestEntryKind;
   /** 人が書いた文。画面で打った文は、前後の空白を除いてある。 */
   readonly body: string;
+  /** GitHub のコメントの出どころ。`screen` は null で、ほかの種別は必ず持つ。 */
+  readonly github: GithubEntryOrigin | null;
   /** 修正の実行が返した答え。返すまでは null。 */
   readonly reply: ChangeRequestReply | null;
 };
 
 /** 依頼を出すときに決まる中身。答えは、実行が返すまで持たない。 */
 export type NewChangeRequestEntry = Omit<ChangeRequestEntry, "reply">;
+
+/** GitHub のコメントから作る、依頼の中身。出どころを必ず持つ。 */
+export type NewGithubEntry = NewChangeRequestEntry & {
+  readonly github: GithubEntryOrigin;
+};
 
 /**
  * コミットを足さなかった修正の実行が、成功で終われるときの、作業項目を確認待ちへ戻す理由。

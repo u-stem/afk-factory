@@ -34,6 +34,21 @@ export interface ChangeRequestRepository {
   add(request: NewChangeRequest): void;
 
   /**
+   * 作業項目の、並んでいる依頼の末尾に、中身を足す。並んでいる依頼がなければ、何も書かず false を返す。
+   *
+   * 確かめと書き込みは、1つのトランザクションで行う。実行を始めた依頼の中身は、変えない。
+   * 並び順は、今の最後の次から、渡した順に振る。
+   *
+   * @param workItemId 作業項目の ID。
+   * @param entries 足す中身。空なら何も書かず false を返す。
+   * @returns 足したら true。
+   */
+  appendToQueued(
+    workItemId: string,
+    entries: readonly NewChangeRequestEntry[],
+  ): boolean;
+
+  /**
    * 作業項目の、実行を始めていない、取り下げていない依頼を返す。なければ `undefined` を返す。
    *
    * 並んでいる依頼は、作業項目ごとに1件までである。DB の一意の制約が、2件目の追加を断る。

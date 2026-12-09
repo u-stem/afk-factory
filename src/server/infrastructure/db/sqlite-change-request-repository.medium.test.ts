@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import type { NewChangeRequest } from "@/server/application/ports/change-request-repository";
+import type { GithubEntryOrigin } from "@/server/domain/change-request";
 import {
   type AppDatabase,
   openDatabase,
@@ -69,7 +70,14 @@ function request(
     id,
     workItemId: "item-a",
     originRunId: "run-of-item-a",
-    entries: [{ id: `entry-of-${id}`, kind: "screen", body: "Fix the title." }],
+    entries: [
+      {
+        id: `entry-of-${id}`,
+        kind: "screen",
+        github: null,
+        body: "Fix the title.",
+      },
+    ],
     requestedAt: REQUESTED_AT,
     ...overrides,
   };
@@ -77,6 +85,27 @@ function request(
 
 function repository() {
   return createSqliteChangeRequestRepository(db);
+}
+
+// GitHub のコメントの出どころ。位置は、レビューのコメントだけが持つので、既定では持たない。
+function githubOrigin(
+  nodeId: string,
+  overrides: Partial<GithubEntryOrigin> = {},
+): GithubEntryOrigin {
+  return {
+    nodeId,
+    databaseId: 1001,
+    threadNodeId: null,
+    path: null,
+    line: null,
+    originalLine: null,
+    startLine: null,
+    diffHunk: null,
+    commitOid: null,
+    outdated: false,
+    commentedAt: CREATED_AT,
+    ...overrides,
+  };
 }
 
 describe("createSqliteChangeRequestRepository", () => {
@@ -90,6 +119,7 @@ describe("createSqliteChangeRequestRepository", () => {
         {
           id: "entry-of-req-1",
           kind: "screen",
+          github: null,
           body: "Fix the title.",
           reply: null,
         },
@@ -104,8 +134,13 @@ describe("createSqliteChangeRequestRepository", () => {
     requests.add(
       request("req-1", {
         entries: [
-          { id: "z-first", kind: "screen", body: "First." },
-          { id: "a-second", kind: "review_comment", body: "Second." },
+          { id: "z-first", kind: "screen", github: null, body: "First." },
+          {
+            id: "a-second",
+            kind: "issue_comment",
+            github: githubOrigin("IC_second"),
+            body: "Second.",
+          },
         ],
       }),
     );
@@ -120,8 +155,8 @@ describe("createSqliteChangeRequestRepository", () => {
     requests.add(
       request("req-1", {
         entries: [
-          { id: "entry-1", kind: "screen", body: "First." },
-          { id: "entry-2", kind: "screen", body: "Second." },
+          { id: "entry-1", kind: "screen", github: null, body: "First." },
+          { id: "entry-2", kind: "screen", github: null, body: "Second." },
         ],
       }),
     );
@@ -149,8 +184,8 @@ describe("createSqliteChangeRequestRepository", () => {
       requests.add(
         request("req-1", {
           entries: [
-            { id: "entry-1", kind: "screen", body: "First." },
-            { id: "entry-1", kind: "screen", body: "Same ID." },
+            { id: "entry-1", kind: "screen", github: null, body: "First." },
+            { id: "entry-1", kind: "screen", github: null, body: "Same ID." },
           ],
         }),
       ),
@@ -454,8 +489,8 @@ describe("recordReplies", () => {
     requests.add(
       request("req-1", {
         entries: [
-          { id: "entry-1", kind: "screen", body: "First." },
-          { id: "entry-2", kind: "screen", body: "Second." },
+          { id: "entry-1", kind: "screen", github: null, body: "First." },
+          { id: "entry-2", kind: "screen", github: null, body: "Second." },
         ],
       }),
     );
@@ -557,6 +592,165 @@ describe("recordReplies", () => {
 
     expect(() => requests.findByRunId("run-revision")).toThrow(
       "Invalid change request entry row entry-1: reply incomplete",
+    );
+  });
+  test("reads back the origin of a review comment", () => {
+    const requests = repository();
+    const github = githubOrigin("PRRC_1", {
+      databaseId: 77,
+      threadNodeId: "PRRT_1",
+      path: "src/a.ts",
+      line: 12,
+      originalLine: 10,
+      startLine: 9,
+      diffHunk: "@@ -1 +1 @@\n-a\n+b",
+      commitOid: "abc123",
+      outdated: true,
+      commentedAt: LATER,
+    });
+    requests.add(
+      request("req-1", {
+        entries: [
+          { id: "entry-1", kind: "review_comment", github, body: "Rename." },
+        ],
+      }),
+    );
+
+    expect(requests.findQueued("item-a")?.entries[0]?.github).toEqual(github);
+  });
+
+  test("stops on a screen row that has GitHub columns", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    db.update(changeRequestEntries)
+      .set({ githubNodeId: "IC_1" })
+      .where(sql`id = 'entry-of-req-1'`)
+      .run();
+
+    expect(() => requests.findQueued("item-a")).toThrow(
+      "Invalid change request entry row entry-of-req-1: github columns on a screen entry",
+    );
+  });
+
+  test("stops on a GitHub row that lacks the integer ID", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          {
+            id: "entry-1",
+            kind: "issue_comment",
+            github: githubOrigin("IC_1"),
+            body: "Hello.",
+          },
+        ],
+      }),
+    );
+    db.update(changeRequestEntries)
+      .set({ githubDatabaseId: null })
+      .where(sql`id = 'entry-1'`)
+      .run();
+
+    expect(() => requests.findQueued("item-a")).toThrow(
+      "Invalid change request entry row entry-1: github columns incomplete",
+    );
+  });
+
+  test("appends entries after the last one of the queued request", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+
+    requests.appendToQueued("item-a", [
+      { id: "entry-2", kind: "screen", github: null, body: "Also this." },
+      { id: "entry-3", kind: "screen", github: null, body: "And this." },
+    ]);
+
+    expect(
+      db.values(
+        sql`SELECT id, position FROM change_request_entries ORDER BY position`,
+      ),
+    ).toEqual([
+      ["entry-of-req-1", 0],
+      ["entry-2", 1],
+      ["entry-3", 2],
+    ]);
+  });
+
+  test("reports that it appended to the queued request", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+
+    expect(
+      requests.appendToQueued("item-a", [
+        { id: "entry-2", kind: "screen", github: null, body: "Also this." },
+      ]),
+    ).toBe(true);
+  });
+
+  test("appends nothing when the item has no queued request", () => {
+    const requests = repository();
+
+    expect(
+      requests.appendToQueued("item-a", [
+        { id: "entry-2", kind: "screen", github: null, body: "Also this." },
+      ]),
+    ).toBe(false);
+  });
+
+  test("does not append to a request that started a run", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    db.update(changeRequests)
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'req-1'`)
+      .run();
+
+    expect(
+      requests.appendToQueued("item-a", [
+        { id: "entry-2", kind: "screen", github: null, body: "Late." },
+      ]),
+    ).toBe(false);
+  });
+
+  test("does not append to a withdrawn request", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    requests.withdrawQueued("item-a", LATER);
+
+    expect(
+      requests.appendToQueued("item-a", [
+        { id: "entry-2", kind: "screen", github: null, body: "Late." },
+      ]),
+    ).toBe(false);
+  });
+
+  test("appends nothing when it is given no entries", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+
+    expect(requests.appendToQueued("item-a", [])).toBe(false);
+  });
+  test("reads a missing outdated flag of a GitHub entry as not outdated", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          {
+            id: "entry-1",
+            kind: "issue_comment",
+            github: githubOrigin("IC_1"),
+            body: "Hello.",
+          },
+        ],
+      }),
+    );
+    db.update(changeRequestEntries)
+      .set({ outdated: null })
+      .where(sql`id = 'entry-1'`)
+      .run();
+
+    expect(requests.findQueued("item-a")?.entries[0]?.github?.outdated).toBe(
+      false,
     );
   });
 });

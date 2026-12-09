@@ -62,6 +62,7 @@ const RUN: Run = {
   humanCommitCount: null,
   originRunId: null,
   baseSha: null,
+  pushedSha: null,
 };
 
 type Options = {

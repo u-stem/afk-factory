@@ -70,6 +70,7 @@ function run(id: string, workItemId: string): InReviewRun {
     humanCommitCount: null,
     originRunId: null,
     baseSha: null,
+    pushedSha: null,
     workItemKind: "feature",
   };
 }
@@ -79,7 +80,13 @@ const QUEUED: ChangeRequest = {
   workItemId: "item-1",
   originRunId: "run-1",
   entries: [
-    { id: "entry-0", kind: "screen", body: "Earlier request", reply: null },
+    {
+      id: "entry-0",
+      kind: "screen",
+      github: null,
+      body: "Earlier request",
+      reply: null,
+    },
   ],
   requestedAt: NOW,
   runId: null,
@@ -162,7 +169,9 @@ describe("createRequestChanges", () => {
         id: "req-1",
         workItemId: "item-1",
         originRunId: "run-1",
-        entries: [{ id: "entry-1", kind: "screen", body: "Fix it" }],
+        entries: [
+          { id: "entry-1", kind: "screen", github: null, body: "Fix it" },
+        ],
         requestedAt: NOW,
       },
     ]);

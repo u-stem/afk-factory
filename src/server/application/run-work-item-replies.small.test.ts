@@ -17,7 +17,7 @@ function entry(
   id: string,
   reply: ChangeRequestEntry["reply"] = null,
 ): ChangeRequestEntry {
-  return { id, kind: "screen", body: `Body of ${id}`, reply };
+  return { id, kind: "screen", github: null, body: `Body of ${id}`, reply };
 }
 
 function requestOf(entries: readonly ChangeRequestEntry[]): ChangeRequest {

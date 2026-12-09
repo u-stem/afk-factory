@@ -14,6 +14,7 @@ import {
 import {
   changeRequestEntries,
   changeRequests,
+  githubComments,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -899,6 +900,30 @@ describe("number", () => {
 
     expect(db.values(sql`SELECT id FROM change_request_entries`)).toEqual([
       ["entry-of-alive"],
+    ]);
+  });
+
+  // 受け取り記録は PR を作った実行を指すので、実行より先に消さないと、外部キーが実行の削除を止める。
+  test("purges the ledger rows of the purged items and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    addChangeRequestFor("before");
+    addChangeRequestFor("alive");
+    for (const id of ["before", "alive"]) {
+      db.insert(githubComments)
+        .values({
+          kind: "issue_comment",
+          githubNodeId: `IC_${id}`,
+          originRunId: `run-origin-of-${id}`,
+          disposition: "ingested",
+          seenAt: CREATED_AT,
+        })
+        .run();
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT github_node_id FROM github_comments`)).toEqual([
+      ["IC_alive"],
     ]);
   });
 

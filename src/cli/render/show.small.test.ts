@@ -357,6 +357,7 @@ describe("renderDetail", () => {
           {
             id: "e-1",
             kind: "screen",
+            github: null,
             body: "名前を直す。\n\n実行\n  偽の節",
             reply: null,
           },
@@ -387,8 +388,20 @@ describe("renderDetail", () => {
           status: "in_review",
           changeRequest: {
             entries: [
-              { id: "e-1", kind: "screen", body: "一つ目", reply: null },
-              { id: "e-2", kind: "screen", body: "二つ目", reply: null },
+              {
+                id: "e-1",
+                kind: "screen",
+                github: null,
+                body: "一つ目",
+                reply: null,
+              },
+              {
+                id: "e-2",
+                kind: "screen",
+                github: null,
+                body: "二つ目",
+                reply: null,
+              },
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
           },
@@ -416,7 +429,15 @@ describe("renderDetail", () => {
       const lines = show(
         detail({
           changeRequest: {
-            entries: [{ id: "e-1", kind: "screen", body: "  ", reply: null }],
+            entries: [
+              {
+                id: "e-1",
+                kind: "screen",
+                github: null,
+                body: "  ",
+                reply: null,
+              },
+            ],
             requestedAt: "2026-12-07T03:00:00.000Z",
           },
         }),
@@ -446,6 +467,7 @@ describe("renderDetail", () => {
           entries: entries.map((entry, index) => ({
             id: `e-${index + 1}`,
             kind: "screen" as const,
+            github: null,
             body: entry.body,
             reply:
               entry.reply === null

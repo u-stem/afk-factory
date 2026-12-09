@@ -49,6 +49,7 @@ function pausedRun(id: string, workItemId: string): Run {
     humanCommitCount: null,
     originRunId: null,
     baseSha: null,
+    pushedSha: null,
   };
 }
 

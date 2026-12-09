@@ -59,6 +59,7 @@ const RUN: Run = {
   humanCommitCount: null,
   originRunId: null,
   baseSha: null,
+  pushedSha: null,
 };
 
 function product(id: string, repositories: readonly string[]): ProductListItem {
@@ -115,6 +116,7 @@ function setUp(
             {
               id: "entry-1",
               kind: "screen" as const,
+              github: null,
               body: "Rename the helper",
               reply: null,
             },

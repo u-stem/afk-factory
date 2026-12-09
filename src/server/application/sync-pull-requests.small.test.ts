@@ -61,6 +61,7 @@ function run(
     humanCommitCount: null,
     originRunId: null,
     baseSha: null,
+    pushedSha: null,
     workItemKind: "feature",
   };
 }

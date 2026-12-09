@@ -449,6 +449,17 @@ function toEntryResponse(entry: ChangeRequestEntry) {
     id: entry.id,
     kind: entry.kind,
     body: entry.body,
+    // GitHub のコメントの位置。画面と CLI が、出どころの印に使う。位置を持たない種別は、すべて null になる。
+    github:
+      entry.github === null
+        ? null
+        : {
+            path: entry.github.path,
+            line: entry.github.line,
+            originalLine: entry.github.originalLine,
+            startLine: entry.github.startLine,
+            outdated: entry.github.outdated,
+          },
     reply:
       entry.reply === null
         ? null

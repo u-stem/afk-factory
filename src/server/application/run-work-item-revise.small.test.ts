@@ -66,6 +66,7 @@ const REQUEST: ChangeRequest = {
     {
       id: "entry-1",
       kind: "screen",
+      github: null,
       body: "Rename the helper to findPosts.",
       reply: null,
     },
@@ -82,6 +83,7 @@ const REPLIED: ChangeRequest = {
     {
       id: "entry-1",
       kind: "screen",
+      github: null,
       body: "Rename the helper to findPosts.",
       reply: { kind: "fix", body: "Renamed the helper.", repliedAt: NOW },
     },
@@ -93,7 +95,13 @@ const TWO_ENTRIES: ChangeRequest = {
   ...REQUEST,
   entries: [
     ...REQUEST.entries,
-    { id: "entry-2", kind: "screen", body: "Add a test.", reply: null },
+    {
+      id: "entry-2",
+      kind: "screen",
+      github: null,
+      body: "Add a test.",
+      reply: null,
+    },
   ],
 };
 
@@ -104,6 +112,7 @@ const ANSWERED: ChangeRequest = {
     {
       id: "entry-1",
       kind: "screen",
+      github: null,
       body: "Why is it named so?",
       reply: { kind: "answer", body: "On purpose.", repliedAt: NOW },
     },
@@ -562,6 +571,7 @@ describe("a revision run", () => {
 
       expect(world.changes[0]?.[2].run).toEqual({
         result: "succeeded",
+        pushedSha: NEW_COMMIT,
         finishedAt: NOW,
       });
     });
@@ -745,6 +755,7 @@ describe("a revision run", () => {
 
       expect(world.changes[0]?.[2].run).toEqual({
         result: "succeeded",
+        pushedSha: NEW_COMMIT,
         finishedAt: NOW,
         failureDetail: "could not rewrite the factory record: forbidden",
       });
@@ -757,6 +768,7 @@ describe("a revision run", () => {
 
       expect(world.updates.at(-1)).toEqual({
         result: "succeeded",
+        pushedSha: NEW_COMMIT,
         finishedAt: NOW,
         failureDetail: "work item moved before review",
       });

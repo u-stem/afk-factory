@@ -91,6 +91,7 @@ const RUN: Run = {
   humanCommitCount: null,
   originRunId: null,
   baseSha: null,
+  pushedSha: null,
 };
 
 type Mark = ReturnType<StartBlocks["get"]>;
@@ -113,7 +114,13 @@ const QUEUED_REQUEST: ChangeRequest = {
   workItemId: "id-1",
   originRunId: "run-1",
   entries: [
-    { id: "entry-1", kind: "screen", body: "Fix the title.", reply: null },
+    {
+      id: "entry-1",
+      kind: "screen",
+      github: null,
+      body: "Fix the title.",
+      reply: null,
+    },
   ],
   requestedAt: new Date("2026-12-02T00:00:00.000Z"),
   runId: null,

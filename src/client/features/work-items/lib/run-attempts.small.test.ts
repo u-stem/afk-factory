@@ -66,6 +66,7 @@ describe("isAttemptExpandable", () => {
       {
         id: "entry-1",
         kind: "screen" as const,
+        github: null,
         body: "Rename the helper",
         reply: null,
       },

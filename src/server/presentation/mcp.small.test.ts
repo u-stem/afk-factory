@@ -113,6 +113,7 @@ const FAILED_RUN: ListedRun = {
   humanCommitCount: null,
   originRunId: null,
   baseSha: null,
+  pushedSha: null,
   prClosed: false,
   changeRequest: null,
 };

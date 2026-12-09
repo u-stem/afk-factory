@@ -98,6 +98,7 @@ const RUN: Run = {
   humanCommitCount: null,
   originRunId: null,
   baseSha: null,
+  pushedSha: null,
 };
 
 const NONCE = "0190-nonce";
@@ -715,6 +716,7 @@ describe("createRunWorkItem", () => {
         result: "succeeded",
         prNumber: 7,
         prUrl: "https://github.com/acme/blog/pull/7",
+        pushedSha: SIGNED_COMMIT.sha,
         finishedAt: NOW,
       });
     });

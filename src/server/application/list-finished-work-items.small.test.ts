@@ -53,6 +53,7 @@ const RUN: Run = {
   humanCommitCount: null,
   originRunId: null,
   baseSha: null,
+  pushedSha: null,
 };
 
 function items(count: number): WorkItemSummary[] {

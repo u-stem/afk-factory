@@ -323,6 +323,8 @@ async function publishRevision(
   const finishedAt = deps.clock.now();
   const succeeded: RunChanges = {
     result: "succeeded",
+    // GitHub のコメントの受け取りが、PR の先頭と照らす、ファクトリーが最後に push したコミット。
+    pushedSha: verified.head,
     finishedAt,
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
   };

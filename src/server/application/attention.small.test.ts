@@ -46,6 +46,7 @@ const RUN: Run = {
   humanCommitCount: null,
   originRunId: null,
   baseSha: null,
+  pushedSha: null,
 };
 
 function pausedRun(overrides: Partial<Run> = {}): Run {

@@ -42,6 +42,7 @@ const RUN: Run = {
   humanCommitCount: null,
   originRunId: null,
   baseSha: null,
+  pushedSha: null,
 };
 
 const ITEM: WorkItem = {
@@ -66,7 +67,13 @@ const REQUEST: ChangeRequest = {
   workItemId: "item-1",
   originRunId: "run-0",
   entries: [
-    { id: "entry-1", kind: "screen", body: "Rename the helper.", reply: null },
+    {
+      id: "entry-1",
+      kind: "screen",
+      github: null,
+      body: "Rename the helper.",
+      reply: null,
+    },
   ],
   requestedAt: NOW,
   runId: "run-1",

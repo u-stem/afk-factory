@@ -89,6 +89,7 @@ function runAt(now: Date): Run {
     humanCommitCount: null,
     originRunId: null,
     baseSha: null,
+    pushedSha: null,
   };
 }
 
