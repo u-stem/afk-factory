@@ -1,9 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import {
-  type CallToolResult,
-  ErrorCode,
-} from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -47,6 +43,7 @@ import {
   workItemList,
   workItemWithRuns,
 } from "@/server/presentation/mcp-results";
+import { serveStatelessMcp } from "@/server/presentation/mcp-transport";
 import { requestGuard } from "@/server/presentation/request-guard";
 
 /**
@@ -721,65 +718,6 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
   );
 }
 
-// JSON-RPC の誤りの応答。`id` は、要求の `id` が分かるときだけ入れる。
-function jsonRpcError(
-  status: 400 | 504,
-  code: number,
-  message: string,
-  id: string | number | null = null,
-): Response {
-  return Response.json(
-    { jsonrpc: "2.0", error: { code, message }, id },
-    { status },
-  );
-}
-
-const requestId = z.object({ id: z.union([z.string(), z.number()]) });
-
-// 本文を読んで、JSON として解く。バッチは受けない。
-// SDK に渡す前に読むのは、バッチの中の `tools/call` と、同じ id の `notifications/cancelled` が答えを持たなくなり、
-// idleTimeout を外した接続とサーバーを握り続けるため。
-async function readJsonRpcBody(
-  request: Request,
-): Promise<
-  | { readonly ok: true; readonly body: unknown }
-  | { readonly ok: false; readonly response: Response }
-> {
-  let body: unknown;
-  try {
-    body = JSON.parse(await request.text());
-  } catch {
-    return {
-      ok: false,
-      response: jsonRpcError(
-        400,
-        ErrorCode.ParseError,
-        "Parse error: Invalid JSON",
-      ),
-    };
-  }
-  if (Array.isArray(body)) {
-    return {
-      ok: false,
-      response: jsonRpcError(
-        400,
-        ErrorCode.InvalidRequest,
-        "Invalid Request: batches are not supported",
-      ),
-    };
-  }
-  return { ok: true, body };
-}
-
-// 閉じるのに失敗しても、作った応答は変えない。ログにだけ出す。
-async function closeQuietly(server: McpServer): Promise<void> {
-  try {
-    await server.close();
-  } catch (error) {
-    console.error("Failed to close the MCP server:", error);
-  }
-}
-
 /**
  * `/mcp` の Hono のアプリを作る。
  *
@@ -806,49 +744,20 @@ export function createMcp(useCases: McpUseCases, options: McpOptions = {}) {
     console.error("Unexpected error in the MCP entry:", error);
     return c.json({ error: "Internal Server Error" }, 500);
   });
-  app.post("/mcp", async (c) => {
-    const read = await readJsonRpcBody(c.req.raw);
-    if (!read.ok) return read.response;
-    // 検査を通り、本文を読み終えた。ここから先は、ツールの待ちで長引くので、idleTimeout を外す。
-    options.liftIdleTimeout?.(c.req.raw);
-
-    const server = new McpServer(
-      { name: SERVER_NAME, version },
-      { instructions: INSTRUCTIONS },
-    );
-    registerTools(server, useCases);
-    // ツールを登録すると、一覧の変更の通知を出す宣言が入る。状態を持たず、通知の流れもないので、出さない。
-    server.server.registerCapabilities({ tools: { listChanged: false } });
-    // セッションの ID の生成関数を渡さないと、状態を持たない形になる。
-    // JSON で返す。ツールの結果は1つで、通知の流れが要らないため。
-    const transport = new WebStandardStreamableHTTPServerTransport({
-      enableJsonResponse: true,
-    });
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      await server.connect(transport);
-      const timedOut = new Promise<Response>((resolve) => {
-        timer = setTimeout(() => {
-          const id = requestId.safeParse(read.body);
-          resolve(
-            jsonRpcError(
-              504,
-              ErrorCode.RequestTimeout,
-              "Request timed out",
-              id.success ? id.data.id : null,
-            ),
-          );
-        }, deadlineMs);
-      });
-      return await Promise.race([
-        transport.handleRequest(c.req.raw, { parsedBody: read.body }),
-        timedOut,
-      ]);
-    } finally {
-      clearTimeout(timer);
-      await closeQuietly(server);
-    }
-  });
+  app.post("/mcp", (c) =>
+    serveStatelessMcp(
+      c.req.raw,
+      () => {
+        const server = new McpServer(
+          { name: SERVER_NAME, version },
+          { instructions: INSTRUCTIONS },
+        );
+        registerTools(server, useCases);
+        return server;
+      },
+      { deadlineMs, liftIdleTimeout: options.liftIdleTimeout },
+    ),
+  );
   app.all("/mcp", (c) =>
     c.json({ error: "Method Not Allowed" }, 405, { Allow: "POST" }),
   );

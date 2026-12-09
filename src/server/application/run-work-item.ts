@@ -377,9 +377,14 @@ async function layerStages(
   prepared: PreparedRun,
 ): Promise<readonly StageExtensions[]> {
   const { deps, run, item } = flow;
-  const factory = isSetupKind(item.kind)
+  const bundled = isSetupKind(item.kind)
     ? deps.factorySetupStage
     : deps.factoryStage;
+  // GitHub を読む MCP サーバーは、実行ごとに接続の値が変わるので、段を組み立てるたびに足す。
+  const factory = {
+    ...bundled,
+    mcpServers: { ...bundled.mcpServers, ...deps.factoryMcpServers(run) },
+  };
   const repository = await readStage(
     flow,
     {

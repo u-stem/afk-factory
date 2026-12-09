@@ -181,15 +181,18 @@ describe("FACTORY_STAGE", () => {
     expect(FACTORY_STAGE.deny).toEqual(["Bash(git push:*)", "Bash(gh:*)"]);
   });
 
-  test("has no skills, agents, MCP servers, allowed rules or reserved names", () => {
+  test("has no skills, agents, MCP servers or allowed rules", () => {
     expect([
       FACTORY_STAGE.skills,
       FACTORY_STAGE.agents,
       FACTORY_STAGE.mcpServers,
       FACTORY_STAGE.allow,
-      FACTORY_STAGE.reserved,
       FACTORY_STAGE.skipped,
-    ]).toEqual([[], [], {}, [], [], []]);
+    ]).toEqual([[], [], {}, [], []]);
+  });
+
+  test("reserves the name of the MCP server that reads GitHub", () => {
+    expect(FACTORY_STAGE.reserved).toEqual(["afk-github"]);
   });
 });
 
@@ -200,8 +203,11 @@ describe("FACTORY_SETUP_STAGE", () => {
     ]);
   });
 
-  test("reserves the name of the bundled skill", () => {
-    expect(FACTORY_SETUP_STAGE.reserved).toEqual(["initial-setup"]);
+  test("reserves the name of the bundled skill on top of the factory's names", () => {
+    expect(FACTORY_SETUP_STAGE.reserved).toEqual([
+      "afk-github",
+      "initial-setup",
+    ]);
   });
 
   test("differs from the ordinary factory stage only by the skill and the reserved name", () => {

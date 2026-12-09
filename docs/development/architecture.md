@@ -162,7 +162,10 @@
 - infrastructure には、`bun:sqlite` や、`Bun.spawn` で動かす `claude`、`gh`、`git` などを使う実装を置く
 - presentation は、入力を `zod` で検証し、ユースケースを呼び、レスポンスに変換する
 - presentation は、ユースケースを `main.ts` から受け取る
-- presentation の入口は、画面の API（`api.ts`）と MCP の入口（`mcp.ts`）の2つである
+- presentation の入口は、次の3つである
+  - 画面の API（`api.ts`）
+  - 利用者の側の MCP の入口（`mcp.ts`）
+  - エージェントが GitHub を読む入口（`agent-mcp.ts`）
   - 入口の作り方と、どの操作をどの入口に出すかは、[entries.md](./entries.md) にある
 - `import.meta` を通した読み込みや環境変数の参照も、内側の層では使わない
   - 例: `import.meta.require`、`import.meta.env` など
