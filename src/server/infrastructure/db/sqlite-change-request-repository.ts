@@ -7,6 +7,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  sql,
 } from "drizzle-orm";
 
 import type {
@@ -326,6 +327,33 @@ export function createSqliteChangeRequestRepository(
           .orderBy(desc(changeRequests.requestedAt), desc(changeRequests.id))
           .all(),
       );
+    },
+
+    listMarksByPullRequest(workItemId, originRunId) {
+      return db
+        .select({
+          id: changeRequests.id,
+          runId: changeRequests.runId,
+          withdrawnAt: changeRequests.withdrawnAt,
+          // 中身の本文は読まない。打った中身があるかだけを、1つの文で決める。
+          // drizzle は、1つの表だけを読む文では、列の表の名前を省く。相関する副問い合わせは、表の名前を書く。
+          hasScreen: sql<number>`exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind = 'screen')`,
+        })
+        .from(changeRequests)
+        .where(
+          and(
+            eq(changeRequests.workItemId, workItemId),
+            eq(changeRequests.originRunId, originRunId),
+          ),
+        )
+        .orderBy(desc(changeRequests.requestedAt), desc(changeRequests.id))
+        .all()
+        .map((row) => ({
+          id: row.id,
+          runId: row.runId,
+          withdrawn: row.withdrawnAt !== null,
+          hasScreen: row.hasScreen === 1,
+        }));
     },
 
     withdrawQueued(workItemId, at) {

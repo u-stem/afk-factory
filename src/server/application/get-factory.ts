@@ -108,7 +108,7 @@ export function createGetFactory(deps: {
   >;
   readonly changeRequests: Pick<
     ChangeRequestRepository,
-    "findQueued" | "listStartedByWorkItem"
+    "listMarksByPullRequest"
   >;
   readonly control: Pick<RunControl, "hasActive">;
   /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */

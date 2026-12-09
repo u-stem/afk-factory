@@ -483,6 +483,130 @@ describe("listStartedByWorkItem", () => {
   });
 });
 
+describe("listMarksByPullRequest", () => {
+  function githubOnly(id: string, overrides: Partial<NewChangeRequest> = {}) {
+    return request(id, {
+      entries: [
+        {
+          id: `entry-of-${id}`,
+          kind: "issue_comment",
+          github: githubOrigin(`IC_${id}`),
+          body: "Look.",
+        },
+      ],
+      ...overrides,
+    });
+  }
+
+  test("lists every request of the pull request, newest first", () => {
+    const requests = repository();
+    requests.add(request("old"));
+    db.update(changeRequests)
+      .set({ runId: "run-of-item-a" })
+      .where(sql`id = 'old'`)
+      .run();
+    requests.add(request("new", { requestedAt: LATER }));
+
+    expect(
+      requests
+        .listMarksByPullRequest("item-a", "run-of-item-a")
+        .map((mark) => mark.id),
+    ).toEqual(["new", "old"]);
+  });
+
+  test("tells the run that a request started and whether it was withdrawn", () => {
+    const requests = repository();
+    requests.add(request("started"));
+    db.update(changeRequests)
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'started'`)
+      .run();
+    requests.add(request("withdrawn", { requestedAt: LATER }));
+    requests.withdrawQueued("item-a", LATER);
+
+    expect(
+      requests
+        .listMarksByPullRequest("item-a", "run-of-item-a")
+        .map(({ id, runId, withdrawn }) => ({ id, runId, withdrawn })),
+    ).toEqual([
+      { id: "withdrawn", runId: null, withdrawn: true },
+      { id: "started", runId: "run-revision", withdrawn: false },
+    ]);
+  });
+
+  test("tells whether a request holds an entry that was typed", () => {
+    const requests = repository();
+    requests.add(request("typed"));
+    db.update(changeRequests)
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'typed'`)
+      .run();
+    requests.add(githubOnly("comments", { requestedAt: LATER }));
+
+    expect(
+      requests
+        .listMarksByPullRequest("item-a", "run-of-item-a")
+        .map(({ id, hasScreen }) => ({ id, hasScreen })),
+    ).toEqual([
+      { id: "comments", hasScreen: false },
+      { id: "typed", hasScreen: true },
+    ]);
+  });
+
+  test("tells a request that holds both kinds of entries as typed", () => {
+    const requests = repository();
+    requests.add(githubOnly("mixed"));
+    requests.appendToQueued("item-a", [
+      { id: "later", kind: "screen", github: null, body: "More." },
+    ]);
+
+    expect(
+      requests
+        .listMarksByPullRequest("item-a", "run-of-item-a")
+        .map((mark) => mark.hasScreen),
+    ).toEqual([true]);
+  });
+
+  test("breaks a tie of the time by the larger ID first", () => {
+    const requests = repository();
+    requests.add(request("req-a"));
+    db.update(changeRequests)
+      .set({ runId: "run-of-item-a" })
+      .where(sql`id = 'req-a'`)
+      .run();
+    requests.add(request("req-b"));
+
+    expect(
+      requests
+        .listMarksByPullRequest("item-a", "run-of-item-a")
+        .map((mark) => mark.id),
+    ).toEqual(["req-b", "req-a"]);
+  });
+
+  test("leaves out the requests of another pull request of the item", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+
+    expect(requests.listMarksByPullRequest("item-a", "run-revision")).toEqual(
+      [],
+    );
+  });
+
+  test("leaves out the requests of other items", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        workItemId: "item-b",
+        originRunId: "run-of-item-b",
+      }),
+    );
+
+    expect(requests.listMarksByPullRequest("item-a", "run-of-item-b")).toEqual(
+      [],
+    );
+  });
+});
+
 describe("recordReplies", () => {
   function startedRequest() {
     const requests = repository();

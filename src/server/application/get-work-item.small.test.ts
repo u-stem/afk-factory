@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { marksOf } from "@/server/application/change-request-marks.test-support";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
@@ -188,7 +189,14 @@ function setUp(
     },
     changeRequests: {
       findQueued: () => queued,
-      listStartedByWorkItem: () => intake.started ?? [],
+      listMarksByPullRequest: (_workItemId, originRunId) =>
+        marksOf(
+          [
+            ...(queued === undefined ? [] : [queued]),
+            ...(intake.started ?? []),
+          ],
+          originRunId,
+        ),
     },
     blocks,
     holds: { holdOf: () => intake.hold ?? null },

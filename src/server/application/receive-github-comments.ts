@@ -54,7 +54,7 @@ export type ReceiveGithubComments = () => Promise<void>;
  * 8. 待ちの後に、受け取りの状態を同期で読み直し、受け取れる状態でなければ、何もしない。受け取れれば、確かめと書き込みを、await を挟まずに行う(`CommentIntakeStore.receive`)。並んでいる依頼があれば足し、なければ新しく作る
  *
  * 修正の実行が動いている項目は、確認待ちでないので、対象にならない。コメントは、実行が終わった後に拾う。
- * 新しい依頼を作ったときは、前の修正の実行が答えずに終えたコメントを、先頭に持ち越す(`carriedEntries`)。
+ * 新しい依頼を作ったときは、前の修正の実行が失敗したか中止された依頼のコメントを、先頭に持ち越す(`carriedEntries`)。
  * 回数の上限に当たったときは、`RATE_LIMIT_BACKOFF_MS` の間、問い合わせない。
  * 新しい依頼を作ったときは、着手の確かめを促す。
  *
@@ -70,7 +70,7 @@ export function createReceiveGithubComments(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById">;
   readonly changeRequests: Pick<
     ChangeRequestRepository,
-    "findQueued" | "listStartedByWorkItem"
+    "findQueued" | "listMarksByPullRequest" | "findByRunId"
   >;
   readonly store: CommentIntakeStore;
   readonly comments: GithubComments;

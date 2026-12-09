@@ -51,7 +51,7 @@ export function createGetWorkItem(deps: {
   readonly runs: Pick<RunRepository, "listByWorkItem">;
   readonly changeRequests: Pick<
     ChangeRequestRepository,
-    "findQueued" | "listStartedByWorkItem"
+    "findQueued" | "listMarksByPullRequest"
   >;
   readonly blocks: Pick<StartBlocks, "get">;
   /** 先頭が違うために、受け取りを止めている項目の印。 */

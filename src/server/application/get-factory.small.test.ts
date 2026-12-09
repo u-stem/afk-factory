@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { marksOf } from "@/server/application/change-request-marks.test-support";
 import { createGetFactory } from "@/server/application/get-factory";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type {
@@ -201,8 +202,8 @@ function setUp(options: Options = {}) {
       listInReview: () => options.inReviewRuns ?? [],
     },
     changeRequests: {
-      findQueued: () => undefined,
-      listStartedByWorkItem: () => options.started ?? [],
+      listMarksByPullRequest: (_workItemId, originRunId) =>
+        marksOf(options.started ?? [], originRunId),
     },
     finishedRuns: { recent: () => options.finished ?? [] },
     workItems: {

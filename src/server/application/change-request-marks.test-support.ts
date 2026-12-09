@@ -1,0 +1,22 @@
+import type { ChangeRequestMark } from "@/server/application/ports/change-request-repository";
+import type { ChangeRequest } from "@/server/domain/change-request";
+
+/**
+ * 依頼から、保存先の `listMarksByPullRequest` が返す印を作る。テストの偽の保存先が使う。
+ *
+ * @param requests 1つの項目の依頼。新しい順に渡す。
+ * @param originRunId PR を作った実行の ID。ほかの PR の依頼は、印にしない。
+ */
+export function marksOf(
+  requests: readonly ChangeRequest[],
+  originRunId: string,
+): ChangeRequestMark[] {
+  return requests
+    .filter((request) => request.originRunId === originRunId)
+    .map((request) => ({
+      id: request.id,
+      runId: request.runId,
+      withdrawn: request.withdrawnAt !== null,
+      hasScreen: request.entries.some((entry) => entry.kind === "screen"),
+    }));
+}

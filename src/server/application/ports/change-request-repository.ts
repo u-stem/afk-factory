@@ -19,6 +19,20 @@ export type EntryReply = {
 };
 
 /**
+ * 依頼の中身を読まずに得る、1件の依頼の印。
+ *
+ * GitHub のコメントの受け取りが、回数を数えたり、持ち越すかを決めたりするのに使う。中身の本文は要らないので、読まない。
+ */
+export type ChangeRequestMark = {
+  readonly id: string;
+  /** 依頼が始めた実行の ID。実行を始めていなければ null。 */
+  readonly runId: string | null;
+  readonly withdrawn: boolean;
+  /** 画面か CLI で打った中身(`screen`)を持つか。 */
+  readonly hasScreen: boolean;
+};
+
+/**
  * 修正依頼の保存先。
  *
  * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。黙って行を飛ばさない。
@@ -89,6 +103,19 @@ export interface ChangeRequestRepository {
    * 順は、依頼した時刻の新しい順。時刻が同じなら、ID の大きい順にする。
    */
   listStartedByWorkItem(workItemId: string): readonly ChangeRequest[];
+
+  /**
+   * 作業項目の、1つの PR への依頼すべての印を返す。実行を始めた依頼、並んでいる依頼、取り下げた依頼を含む。
+   *
+   * 中身は読まない。順は、依頼した時刻の新しい順。時刻が同じなら、ID の大きい順にする。
+   *
+   * @param workItemId 作業項目の ID。
+   * @param originRunId PR を作った実行の ID。ほかの PR への依頼は含めない。
+   */
+  listMarksByPullRequest(
+    workItemId: string,
+    originRunId: string,
+  ): readonly ChangeRequestMark[];
 
   /**
    * 作業項目の、実行を始めていない、取り下げていない依頼を、取り下げる。

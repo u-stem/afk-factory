@@ -35,14 +35,14 @@ export type CommentHold = "head" | "overflow";
  *
  * 新しい依頼から順に見て、画面か CLI で打った中身(`screen`)を持つ依頼で止める。そこから先は、人が頼んだ回なので数えない。
  *
- * @param startedNewestFirst 同じ PR の、実行を始めた依頼。新しい順。
+ * @param startedNewestFirst 同じ PR の、実行を始めた依頼の印(`hasScreen`: 打った中身を持つか)。新しい順。
  */
 export function automatedStreak(
-  startedNewestFirst: readonly Pick<ChangeRequest, "entries">[],
+  startedNewestFirst: readonly { readonly hasScreen: boolean }[],
 ): number {
   let streak = 0;
   for (const request of startedNewestFirst) {
-    if (request.entries.some((entry) => entry.kind === "screen")) break;
+    if (request.hasScreen) break;
     streak += 1;
   }
   return streak;
@@ -76,18 +76,20 @@ export function judgeCommentIntake(input: {
 }
 
 /**
- * 依頼の中身のうち、GitHub のコメントで、まだ答えを持たないものを返す。
+ * 依頼の中身のうち、GitHub のコメントを返す。答えを持つものも含める。
  *
  * 失敗したか、中止した修正の実行の依頼から、次の依頼へ持ち越すのに使う。
+ * 答えは、実行が失敗しても保存される。持ち越すときは、答えを写さず、新しい中身は答えを持たない。
+ * 答えがあるコメントを外すと、実行が一部だけ答えて失敗したときに、答えたコメントが、新しい依頼から消えるため。
  *
  * @param request 前の修正の実行を始めた依頼。
- * @returns 答えのない GitHub のコメントの中身。並びは、依頼の並びのまま。ID は、前の中身のまま。
+ * @returns GitHub のコメントの中身。並びは、依頼の並びのまま。ID は、前の中身のまま。
  */
-export function unansweredGithubEntries(
+export function githubEntriesOf(
   request: Pick<ChangeRequest, "entries">,
 ): NewGithubEntry[] {
   return request.entries.flatMap((entry) =>
-    entry.github !== null && entry.reply === null
+    entry.github !== null
       ? [
           {
             id: entry.id,

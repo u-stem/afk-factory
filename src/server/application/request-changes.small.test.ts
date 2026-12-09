@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { marksOf } from "@/server/application/change-request-marks.test-support";
 import type { NewChangeRequest } from "@/server/application/ports/change-request-repository";
 import type {
   InReviewRun,
@@ -154,7 +155,10 @@ function setup(options: Options = {}) {
         appended.push([...entries]);
         return options.queued === true;
       },
-      listStartedByWorkItem: () => options.started ?? [],
+      listMarksByPullRequest: (_workItemId, originRunId) =>
+        marksOf(options.started ?? [], originRunId),
+      findByRunId: (runId) =>
+        options.started?.find((started) => started.runId === runId),
     },
     clock: { now: () => NOW },
     idGenerator: { generate: () => ids.shift() ?? "unexpected" },
@@ -329,12 +333,12 @@ describe("createRequestChanges", () => {
     ).toEqual({ ok: false, reason: "not_change_requestable" });
   });
 
-  describe("when the latest run for the pull request did not answer", () => {
+  describe("when the latest run for the pull request did not finish", () => {
     function failedRun(result: Run["result"]): Run {
       return { ...run("run-prev", "item-1"), result, originRunId: "run-1" };
     }
 
-    test("puts the comments of that run that have no reply before the typed text", () => {
+    test("puts the comments of that run before the typed text", () => {
       const { requestChanges, added } = setup({
         started: [FAILED_REQUEST],
         findRun: () => failedRun("failed"),
@@ -357,6 +361,54 @@ describe("createRequestChanges", () => {
       requestChanges("item-1", { content: "Retry it" });
 
       expect(added[0]?.entries).toHaveLength(2);
+    });
+
+    test("carries the comments that have a reply too", () => {
+      const [typed, comment] = FAILED_REQUEST.entries;
+      const replied = {
+        ...FAILED_REQUEST,
+        entries: [
+          ...(typed === undefined ? [] : [typed]),
+          ...(comment === undefined
+            ? []
+            : [
+                {
+                  ...comment,
+                  reply: { kind: "fix", body: "Done.", repliedAt: NOW },
+                } as const,
+              ]),
+        ],
+      };
+      const { requestChanges, added } = setup({
+        started: [replied],
+        findRun: () => failedRun("failed"),
+      });
+
+      requestChanges("item-1", { content: "Retry it" });
+
+      expect(added[0]?.entries.map((entry) => entry.body)).toEqual([
+        "From GitHub",
+        "Retry it",
+      ]);
+    });
+
+    test("carries nothing after a request that was withdrawn after the run failed", () => {
+      // 失敗の後に並べた依頼(持ち越しで作った依頼)を取り下げた。その依頼のコメントは、受け取り直さない。
+      const withdrawn: ChangeRequest = {
+        ...FAILED_REQUEST,
+        id: "req-withdrawn",
+        runId: null,
+        withdrawnAt: NOW,
+        requestedAt: new Date(NOW.getTime() + 1000),
+      };
+      const { requestChanges, added } = setup({
+        started: [withdrawn, FAILED_REQUEST],
+        findRun: () => failedRun("failed"),
+      });
+
+      requestChanges("item-1", { content: "Retry it" });
+
+      expect(added[0]?.entries.map((entry) => entry.id)).toEqual(["entry-1"]);
     });
 
     test("carries nothing after a run that succeeded", () => {

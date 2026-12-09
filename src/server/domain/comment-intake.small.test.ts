@@ -4,8 +4,8 @@ import type { ChangeRequestEntry } from "@/server/domain/change-request";
 import {
   AUTOMATED_REVISION_LIMIT,
   automatedStreak,
+  githubEntriesOf,
   judgeCommentIntake,
-  unansweredGithubEntries,
 } from "@/server/domain/comment-intake";
 
 const AT = new Date("2026-12-09T00:00:00.000Z");
@@ -53,31 +53,25 @@ describe("automatedStreak", () => {
   });
 
   test("counts the requests that hold no entry that a person typed", () => {
-    expect(
-      automatedStreak([
-        { entries: [fromGithub("a")] },
-        { entries: [fromGithub("b"), fromGithub("c")] },
-      ]),
-    ).toBe(2);
+    expect(automatedStreak([{ hasScreen: false }, { hasScreen: false }])).toBe(
+      2,
+    );
   });
 
   test("stops at the newest request that holds an entry that a person typed", () => {
     expect(
       automatedStreak([
-        { entries: [fromGithub("a")] },
-        { entries: [entry("typed"), fromGithub("b")] },
-        { entries: [fromGithub("c")] },
+        { hasScreen: false },
+        { hasScreen: true },
+        { hasScreen: false },
       ]),
     ).toBe(1);
   });
 
   test("is zero when the newest request holds an entry that a person typed", () => {
-    expect(
-      automatedStreak([
-        { entries: [entry("typed")] },
-        { entries: [fromGithub("a")] },
-      ]),
-    ).toBe(0);
+    expect(automatedStreak([{ hasScreen: true }, { hasScreen: false }])).toBe(
+      0,
+    );
   });
 });
 
@@ -139,31 +133,41 @@ describe("judgeCommentIntake", () => {
   });
 });
 
-describe("unansweredGithubEntries", () => {
-  test("keeps the GitHub comments without a reply, in order", () => {
+describe("githubEntriesOf", () => {
+  test("keeps the GitHub comments, in order", () => {
     expect(
-      unansweredGithubEntries({
+      githubEntriesOf({
         entries: [fromGithub("a"), entry("typed"), fromGithub("b")],
       }).map((kept) => kept.id),
     ).toEqual(["a", "b"]);
   });
 
-  test("drops the comments that have a reply", () => {
+  test("keeps the comments that have a reply", () => {
     expect(
-      unansweredGithubEntries({
+      githubEntriesOf({
         entries: [
           fromGithub("a", {
             reply: { kind: "answer", body: "Because.", repliedAt: AT },
           }),
         ],
-      }),
-    ).toEqual([]);
+      }).map((kept) => kept.id),
+    ).toEqual(["a"]);
   });
 
-  test("keeps the origin of a comment and drops the reply field", () => {
+  test("drops the reply of a comment", () => {
     expect(
-      unansweredGithubEntries({ entries: [fromGithub("a")] })[0],
-    ).toMatchObject({
+      githubEntriesOf({
+        entries: [
+          fromGithub("a", {
+            reply: { kind: "fix", body: "Done.", repliedAt: AT },
+          }),
+        ],
+      })[0],
+    ).not.toHaveProperty("reply");
+  });
+
+  test("keeps the origin of a comment", () => {
+    expect(githubEntriesOf({ entries: [fromGithub("a")] })[0]).toMatchObject({
       id: "a",
       kind: "issue_comment",
       body: "a",

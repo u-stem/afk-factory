@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { marksOf } from "@/server/application/change-request-marks.test-support";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import type {
   CommentIntakeStore,
@@ -290,7 +291,16 @@ function setUp(options: Options = {}) {
     workItems: { findById: (id) => items.find((found) => found.id === id) },
     changeRequests: {
       findQueued: () => state.queued,
-      listStartedByWorkItem: () => state.started,
+      listMarksByPullRequest: (_workItemId, originRunId) =>
+        marksOf(
+          [
+            ...(state.queued === undefined ? [] : [state.queued]),
+            ...state.started,
+          ],
+          originRunId,
+        ),
+      findByRunId: (runId) =>
+        state.started.find((started) => started.runId === runId),
     },
     store: {
       enabledAt: (now) => {
@@ -1598,7 +1608,7 @@ describe("the entries of a request", () => {
   });
 });
 
-describe("carrying over the comments that a run did not answer", () => {
+describe("carrying over the comments of a run that did not finish", () => {
   const failedRequest = request(
     "req-prev",
     [
@@ -1615,7 +1625,7 @@ describe("carrying over the comments that a run did not answer", () => {
     return run("run-r1", "item-1", { result, originRunId: "run-1" });
   }
 
-  test("copies the comments without a reply to the front of a new request", async () => {
+  test("copies the comments, with or without a reply, to the front of a new request", async () => {
     const world = setUp({
       ...received("IC_1"),
       started: [failedRequest],
@@ -1630,7 +1640,24 @@ describe("carrying over the comments that a run did not answer", () => {
         body: "Body of g-open",
         github: { nodeId: "IC_g-open" },
       },
+      {
+        kind: "issue_comment",
+        body: "Body of g-done",
+        github: { nodeId: "IC_g-done" },
+      },
     ]);
+  });
+
+  test("gives the copies no reply", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      started: [failedRequest],
+      findRun: () => failedRun("failed"),
+    });
+
+    await world.receive();
+
+    expect(world.calls.received[0]?.carried[1]).not.toHaveProperty("reply");
   });
 
   test("copies the comments of a run that was canceled", async () => {
@@ -1642,7 +1669,25 @@ describe("carrying over the comments that a run did not answer", () => {
 
     await world.receive();
 
-    expect(world.calls.received[0]?.carried).toHaveLength(1);
+    expect(world.calls.received[0]?.carried).toHaveLength(2);
+  });
+
+  test("copies nothing after a request that was withdrawn after the run failed", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      started: [
+        request("req-withdrawn", [githubEntry("g-w")], {
+          requestedAt: new Date(T0.getTime() + 1000),
+          withdrawnAt: NOW,
+        }),
+        failedRequest,
+      ],
+      findRun: () => failedRun("failed"),
+    });
+
+    await world.receive();
+
+    expect(world.calls.received[0]?.carried).toEqual([]);
   });
 
   test("gives a copy a new ID", async () => {

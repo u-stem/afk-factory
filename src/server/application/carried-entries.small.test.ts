@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { carriedEntries } from "@/server/application/carried-entries";
+import { marksOf } from "@/server/application/change-request-marks.test-support";
 import type { Run } from "@/server/application/ports/run-repository";
 import type {
   ChangeRequest,
@@ -98,7 +99,12 @@ function carry(
   let next = 0;
   return carriedEntries(
     {
-      changeRequests: { listStartedByWorkItem: () => started },
+      changeRequests: {
+        listMarksByPullRequest: (_workItemId, origin) =>
+          marksOf(started, origin),
+        findByRunId: (runId) =>
+          started.find((request) => request.runId === runId),
+      },
       runs: { findById: () => run ?? undefined },
       idGenerator: { generate: () => `new-${(next += 1)}` },
     },
@@ -108,7 +114,7 @@ function carry(
 }
 
 describe("carriedEntries", () => {
-  test("copies the comments without a reply of a run that failed", () => {
+  test("copies the comments of a run that failed", () => {
     expect(carry([request([githubEntry("a"), githubEntry("b")])])).toEqual([
       {
         id: "new-1",
@@ -131,7 +137,7 @@ describe("carriedEntries", () => {
     ).toHaveLength(1);
   });
 
-  test("skips a comment that has a reply", () => {
+  test("copies a comment that has a reply, so that a run that answered some and failed loses none", () => {
     expect(
       carry([
         request([
@@ -139,8 +145,20 @@ describe("carriedEntries", () => {
             reply: { kind: "fix", body: "Done.", repliedAt: AT },
           }),
         ]),
-      ]),
-    ).toEqual([]);
+      ]).map((entry) => entry.body),
+    ).toEqual(["Body of a"]);
+  });
+
+  test("copies a comment that has a reply without the reply", () => {
+    expect(
+      carry([
+        request([
+          githubEntry("a", {
+            reply: { kind: "fix", body: "Done.", repliedAt: AT },
+          }),
+        ]),
+      ])[0],
+    ).not.toHaveProperty("reply");
   });
 
   test("skips an entry that a person typed", () => {
@@ -164,6 +182,30 @@ describe("carriedEntries", () => {
     expect(carry([request([githubEntry("a")])], null)).toEqual([]);
   });
 
+  test("copies nothing when the request that started the run cannot be read", () => {
+    expect(
+      carriedEntries(
+        {
+          changeRequests: {
+            listMarksByPullRequest: () => [
+              {
+                id: "req-1",
+                runId: "run-r1",
+                withdrawn: false,
+                hasScreen: false,
+              },
+            ],
+            findByRunId: () => undefined,
+          },
+          runs: { findById: () => RUN },
+          idGenerator: { generate: () => "new" },
+        },
+        "item-1",
+        "run-1",
+      ),
+    ).toEqual([]);
+  });
+
   test("copies nothing when no request started a run", () => {
     expect(carry([])).toEqual([]);
   });
@@ -174,6 +216,69 @@ describe("carriedEntries", () => {
 
   test("copies nothing from the request of another pull request", () => {
     expect(carry([request([githubEntry("a")])], RUN, "run-other")).toEqual([]);
+  });
+
+  describe("a request that came after the run that failed", () => {
+    const failed = request([githubEntry("a")], { id: "req-a" });
+    const LATER = new Date(AT.getTime() + 1000);
+
+    test("copies nothing after a request that was withdrawn", () => {
+      expect(
+        carry([
+          request([githubEntry("b")], {
+            id: "req-b",
+            runId: null,
+            withdrawnAt: LATER,
+            requestedAt: LATER,
+          }),
+          failed,
+        ]),
+      ).toEqual([]);
+    });
+
+    test("copies nothing after a request that is queued", () => {
+      expect(
+        carry([
+          request([githubEntry("b")], {
+            id: "req-b",
+            runId: null,
+            requestedAt: LATER,
+          }),
+          failed,
+        ]),
+      ).toEqual([]);
+    });
+
+    test("copies nothing of the run before when the run after it did not fail", () => {
+      expect(
+        carry(
+          [
+            request([githubEntry("b")], {
+              id: "req-b",
+              runId: "run-r2",
+              requestedAt: LATER,
+            }),
+            failed,
+          ],
+          { ...RUN, id: "run-r2", result: "succeeded" },
+        ),
+      ).toEqual([]);
+    });
+
+    test("copies the comments of a withdrawn request of another pull request nowhere", () => {
+      expect(
+        carry([
+          request([githubEntry("b")], {
+            id: "req-b",
+            originRunId: "run-other",
+            runId: null,
+            withdrawnAt: LATER,
+            requestedAt: LATER,
+          }),
+          failed,
+        ]).map((entry) => entry.body),
+      ).toEqual(["Body of a"]);
+    });
   });
 
   test("uses only the latest request of the pull request", () => {

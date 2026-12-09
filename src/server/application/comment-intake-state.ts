@@ -22,21 +22,22 @@ export function commentIntakeOf(
   deps: {
     readonly changeRequests: Pick<
       ChangeRequestRepository,
-      "findQueued" | "listStartedByWorkItem"
+      "listMarksByPullRequest"
     >;
   },
   workItemId: string,
   originRunId: string,
   hold: CommentHold | null,
 ): CommentIntakeState {
-  const started = deps.changeRequests
-    .listStartedByWorkItem(workItemId)
-    .filter((request) => request.originRunId === originRunId);
-  const queued = deps.changeRequests.findQueued(workItemId);
+  // 中身は読まない。数える依頼は、実行を始めたものだけで、並んでいる依頼は、打った中身を持つかだけを見る。
+  const marks = deps.changeRequests.listMarksByPullRequest(
+    workItemId,
+    originRunId,
+  );
+  const queued = marks.find((mark) => mark.runId === null && !mark.withdrawn);
   return judgeCommentIntake({
-    streak: automatedStreak(started),
-    queuedHasScreen:
-      queued?.entries.some((entry) => entry.kind === "screen") ?? false,
+    streak: automatedStreak(marks.filter((mark) => mark.runId !== null)),
+    queuedHasScreen: queued?.hasScreen ?? false,
     hold,
   });
 }
