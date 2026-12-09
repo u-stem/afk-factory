@@ -18,7 +18,7 @@ export interface ChangeRequestRepository {
   /**
    * 作業項目の、実行を始めていない、取り下げていない依頼を返す。なければ `undefined` を返す。
    *
-   * 並んでいる依頼は、作業項目ごとに1件までである。複数あれば、依頼した時刻の古いものを返す。
+   * 並んでいる依頼は、作業項目ごとに1件までである。DB の一意の制約が、2件目の追加を断る。
    */
   findQueued(workItemId: string): ChangeRequest | undefined;
 

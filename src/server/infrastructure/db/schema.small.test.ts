@@ -86,6 +86,7 @@ describe("schema", () => {
       ["change_requests_work_item_id_idx", false, ["work_item_id"]],
       ["change_requests_origin_run_id_idx", false, ["origin_run_id"]],
       ["change_requests_run_id_unique", true, ["run_id"]],
+      ["change_requests_queued_work_item_unique", true, ["work_item_id"]],
     ]);
   });
 
@@ -106,6 +107,18 @@ describe("schema", () => {
       ).toEqual([[]]);
     },
   );
+
+  test("embeds no values in the condition of the partial index of the queued requests", () => {
+    const dialect = new SQLiteSyncDialect();
+    const index = getTableConfig(changeRequests).indexes.find(
+      (entry) =>
+        entry.config.name === "change_requests_queued_work_item_unique",
+    );
+
+    expect(
+      index?.config.where && dialect.sqlToQuery(index.config.where).params,
+    ).toEqual([]);
+  });
 
   // 5秒ごとの状態の読み出しが引く索引。列の並びは、引き方(等しい列、並べる列の順)に合わせる。
   test.each([

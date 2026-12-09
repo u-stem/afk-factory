@@ -124,12 +124,37 @@ describe("createSqliteChangeRequestRepository", () => {
     expect(requests.findQueued("item-a")?.id).toBe("req-2");
   });
 
-  test("finds the oldest of several queued requests", () => {
+  test("refuses a second queued request of the same item", () => {
     const requests = repository();
-    requests.add(request("req-2", { requestedAt: LATER }));
     requests.add(request("req-1"));
 
-    expect(requests.findQueued("item-a")?.id).toBe("req-1");
+    expect(() =>
+      requests.add(request("req-2", { requestedAt: LATER })),
+    ).toThrow("UNIQUE constraint failed: change_requests.work_item_id");
+  });
+
+  test("accepts a queued request of another item", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+
+    requests.add(
+      request("req-2", { workItemId: "item-b", originRunId: "run-of-item-b" }),
+    );
+
+    expect(requests.findQueued("item-b")?.id).toBe("req-2");
+  });
+
+  test("accepts a new request after the earlier one started a run", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    db.update(changeRequests)
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'req-1'`)
+      .run();
+
+    requests.add(request("req-2", { requestedAt: LATER }));
+
+    expect(requests.findQueued("item-a")?.id).toBe("req-2");
   });
 
   test("withdraws the queued request and records the time", () => {
@@ -266,21 +291,21 @@ describe("listQueued", () => {
   test("leaves out a request that started a run and a request that was withdrawn", () => {
     const requests = repository();
     requests.add(request("started"));
+    db.update(changeRequests)
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'started'`)
+      .run();
     requests.add(
       request("withdrawn", {
         workItemId: "item-b",
         originRunId: "run-of-item-b",
       }),
     );
-    requests.add(request("queued", { requestedAt: LATER }));
-    db.update(changeRequests)
-      .set({ runId: "run-revision" })
-      .where(sql`id = 'started'`)
-      .run();
     db.update(changeRequests)
       .set({ withdrawnAt: LATER })
       .where(sql`id = 'withdrawn'`)
       .run();
+    requests.add(request("queued", { requestedAt: LATER }));
 
     expect(requests.listQueued().map((queued) => queued.id)).toEqual([
       "queued",
@@ -292,16 +317,16 @@ describe("listStartedByWorkItem", () => {
   test("lists the requests of the item that started a run, newest first", () => {
     const requests = repository();
     requests.add(request("old"));
-    requests.add(request("new", { requestedAt: LATER }));
-    requests.add(request("queued", { requestedAt: LATER }));
     db.update(changeRequests)
       .set({ runId: "run-of-item-a" })
       .where(sql`id = 'old'`)
       .run();
+    requests.add(request("new", { requestedAt: LATER }));
     db.update(changeRequests)
       .set({ runId: "run-revision" })
       .where(sql`id = 'new'`)
       .run();
+    requests.add(request("queued", { requestedAt: LATER }));
 
     expect(
       requests.listStartedByWorkItem("item-a").map((started) => started.id),
@@ -311,11 +336,11 @@ describe("listStartedByWorkItem", () => {
   test("breaks a tie of the time by the larger ID first", () => {
     const requests = repository();
     requests.add(request("req-a"));
-    requests.add(request("req-b"));
     db.update(changeRequests)
       .set({ runId: "run-of-item-a" })
       .where(sql`id = 'req-a'`)
       .run();
+    requests.add(request("req-b"));
     db.update(changeRequests)
       .set({ runId: "run-revision" })
       .where(sql`id = 'req-b'`)

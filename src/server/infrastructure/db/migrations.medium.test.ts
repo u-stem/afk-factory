@@ -985,12 +985,6 @@ describe("0041_add_change_requests", () => {
     );
   }
 
-  test("allows many requests that have not started a run", () => {
-    insertRequest("a");
-
-    expect(() => insertRequest("b")).not.toThrow();
-  });
-
   test("refuses two requests that started the same run", () => {
     insertRequest("a", { runId: "run-2" });
 
@@ -1100,5 +1094,68 @@ describe("0043_add_revision_runs", () => {
         )
         .values(),
     ).toEqual([["runs_origin_run_id_idx"]]);
+  });
+});
+
+describe("0044_unique_queued_change_request", () => {
+  beforeEach(() => {
+    for (const file of migrationFiles()) runMigration(file);
+    db.run("PRAGMA foreign_keys = ON");
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES ('item-a', 't', 'feature', '', 0, 'todo', 0, 0, 1),
+              ('item-b', 't', 'feature', '', 1, 'todo', 0, 0, 2)`,
+    );
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+       VALUES ('run-a', 'item-a', 1, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 0, 0, 0),
+              ('run-b', 'item-b', 1, 'acme/web', 'feature/afk-2', 'preparing', 0, 'running', 0, 0, 0),
+              ('run-a2', 'item-a', 2, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 0, 0, 0)`,
+    );
+  });
+
+  function insertRequest(
+    id: string,
+    columns: { item?: string; runId?: string; withdrawnAt?: number } = {},
+  ) {
+    const item = columns.item ?? "item-a";
+    db.run(
+      `INSERT INTO change_requests (id, work_item_id, origin_run_id, source, content, requested_at, run_id, withdrawn_at)
+       VALUES (?, ?, ?, 'human', 'Fix it', 0, ?, ?)`,
+      [
+        id,
+        item,
+        item === "item-a" ? "run-a" : "run-b",
+        columns.runId ?? null,
+        columns.withdrawnAt ?? null,
+      ],
+    );
+  }
+
+  test("refuses a second queued request of the same work item", () => {
+    insertRequest("a");
+
+    expect(() => insertRequest("b")).toThrow(
+      "UNIQUE constraint failed: change_requests.work_item_id",
+    );
+  });
+
+  test("allows a queued request of each work item", () => {
+    insertRequest("a");
+
+    expect(() => insertRequest("b", { item: "item-b" })).not.toThrow();
+  });
+
+  test("allows a queued request next to one that started a run", () => {
+    insertRequest("a", { runId: "run-a2" });
+
+    expect(() => insertRequest("b")).not.toThrow();
+  });
+
+  test("allows a queued request next to withdrawn ones", () => {
+    insertRequest("a", { withdrawnAt: 1 });
+    insertRequest("b", { withdrawnAt: 2 });
+
+    expect(() => insertRequest("c")).not.toThrow();
   });
 });

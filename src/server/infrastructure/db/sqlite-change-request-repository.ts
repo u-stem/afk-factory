@@ -55,7 +55,6 @@ export function createSqliteChangeRequestRepository(
         .select()
         .from(changeRequests)
         .where(and(eq(changeRequests.workItemId, workItemId), ...QUEUED))
-        .orderBy(asc(changeRequests.requestedAt), asc(changeRequests.id))
         .get();
       return row === undefined ? undefined : toChangeRequest(row);
     },

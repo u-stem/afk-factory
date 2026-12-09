@@ -4,7 +4,7 @@
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
-import { isNotNull, isNull } from "drizzle-orm";
+import { isNotNull, isNull, sql } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
   index,
@@ -276,6 +276,12 @@ export const changeRequests = sqliteTable(
     index("change_requests_origin_run_id_idx").on(table.originRunId),
     // 実行を指す列は、1つの実行に1つの依頼だけを許す。NULL は重ならない。
     uniqueIndex("change_requests_run_id_unique").on(table.runId),
+    // 並んでいる依頼(実行を始めておらず、取り下げていない)は、作業項目ごとに1件までにする。
+    // ユースケースが先に確かめるので、この制約に当たるのは、確かめをすり抜けた書き込みだけである。
+    // where に値を埋め込まない。drizzle-kit は SQL の文だけを取り、埋め込んだ値を捨てるため。
+    uniqueIndex("change_requests_queued_work_item_unique")
+      .on(table.workItemId)
+      .where(sql`(${table.runId} is null and ${table.withdrawnAt} is null)`),
   ],
 );
 
