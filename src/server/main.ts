@@ -21,6 +21,7 @@ import { createClearProductExtension } from "@/server/application/clear-product-
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
+import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
@@ -116,6 +117,11 @@ import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
 import { createGhReplies } from "@/server/infrastructure/gh/gh-replies";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
+import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-repository-creator";
+import {
+  createGitExtensionTemplate,
+  readExtensionTemplate,
+} from "@/server/infrastructure/git/git-extension-template";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
 import {
@@ -197,6 +203,14 @@ const LEAK_SCANNER_CHECK_TIMEOUT_MS = 10_000;
 // idleTimeout を外さない要求でも、1回分が収まるよう、Bun.serve の既定の idleTimeout(10 秒)より短く保つ。
 // idleTimeout は処理中の要求にもかかり、超えると 503 の失敗の種類ではなく、接続の切断が返るため。
 const GH_TIMEOUT_MS = 8_000;
+// 拡張リポジトリを新しく作る gh を、諦めるまでの時間。作る操作は、時間切れでも GitHub に残りうるので、余裕を持たせる。
+// この要求は、Bun.serve の idleTimeout を外す(`needsNoIdleTimeout`)ので、GH_TIMEOUT_MS より長くとれる。
+const GH_CREATE_TIMEOUT_MS = 30_000;
+// gh が標準出力に出す、作ったリポジトリの URL の大きさの上限。
+const GH_CREATE_MAX_STDOUT_BYTES = 64 * 1024;
+// ひな形を push する git のコマンドを1つ諦めるまでの時間。ひな形は数 KB なので、PR の push より短くてよい。
+const TEMPLATE_PUSH_TIMEOUT_MS = 60_000;
+
 // 登録の候補の一覧を、gh で読み終えるのを諦めるまでの時間。すべてのページを合わせた長さ。
 // 大きな組織のメンバーは数百件のリポジトリを持ち、100 件のページごとに1秒ほどかかるため、長くとる。
 // この要求だけは、Bun.serve の idleTimeout を外す(`handleApi`)。
@@ -284,6 +298,21 @@ const githubRepositories = createGhRepositories({
   listTimeoutMs: GH_LIST_TIMEOUT_MS,
   listPageCap: GH_LIST_PAGE_CAP,
 });
+
+// 拡張リポジトリのひな形。同梱のフォルダを、起動のときに1度だけ読む。
+// 本番も開発も、リポジトリの中から `src/server/main.ts` を直接動かすので、リポジトリ直下からの相対で探す。
+// 壊れた同梱のひな形で、空のリポジトリを作らないよう、読めなければ待ち受けを始める前に終える。
+function readTemplateOrExit() {
+  try {
+    return readExtensionTemplate(
+      join(REPOSITORY_ROOT, "templates", "product-extension"),
+    );
+  } catch (error) {
+    console.error("Failed to read the product extension template:", error);
+    process.exit(1);
+  }
+}
+const extensionTemplateFiles = readTemplateOrExit();
 
 // 失敗を、どこで何が起きたかの文(`message`)と一緒に、ログに残す。呼んだ側の結果は変えない。
 function logError(message: string, error: unknown): void {
@@ -638,6 +667,14 @@ const retryWorkItem = createRetryWorkItem({
   dirs,
   clock: systemClock,
 });
+// 画面の API と、拡張リポジトリを新しく作る操作が、同じ結ぶ道を使う。
+const setProductExtension = createSetProductExtension({
+  repository: productRepository,
+  github: githubRepositories,
+  extensionChecks: productExtensionChecks,
+  blocks,
+  onMayStart: startSoon,
+});
 const apiUseCases: ApiUseCases = {
   addWorkItem,
   listWorkItems: createListWorkItems({
@@ -703,12 +740,27 @@ const apiUseCases: ApiUseCases = {
     onMayStart: startSoon,
   }),
   removeRepository: createRemoveRepository({ repository: productRepository }),
-  setProductExtension: createSetProductExtension({
-    repository: productRepository,
+  setProductExtension,
+  createExtensionRepository: createCreateExtensionRepository({
+    products: productRepository,
+    creator: createGhRepositoryCreator({
+      command: "gh",
+      env: process.env,
+      timeoutMs: GH_CREATE_TIMEOUT_MS,
+      maxStdoutBytes: GH_CREATE_MAX_STDOUT_BYTES,
+    }),
     github: githubRepositories,
-    extensionChecks: productExtensionChecks,
-    blocks,
-    onMayStart: startSoon,
+    template: createGitExtensionTemplate({
+      files: extensionTemplateFiles,
+      env: process.env,
+      timeoutMs: TEMPLATE_PUSH_TIMEOUT_MS,
+      registry,
+    }),
+    link: setProductExtension,
+    clock: systemClock,
+    log: (message) => {
+      console.error(message);
+    },
   }),
   clearProductExtension: createClearProductExtension({
     repository: productRepository,

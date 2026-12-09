@@ -13,6 +13,7 @@ import { createClearProductExtension } from "@/server/application/clear-product-
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
+import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
@@ -86,6 +87,9 @@ let pullRequestState: "open" | "closed";
 let closeSucceeds: boolean;
 let closedPullRequests: number[];
 
+// 偽の GitHub に、作るよう頼まれたリポジトリの引数と、ひな形を push した先。実物の gh と git には出ない。
+let createdRepositories: { created: string[]; templates: string[] };
+
 // 偽の GitHub が答えるリポジトリ。ID は `R_` に名前を続けたもので、どれも push できる組織のリポジトリとして答える。
 function fakeRepository(fullName: string): GithubRepository {
   return {
@@ -133,6 +137,7 @@ beforeEach(() => {
   pullRequestState = "open";
   closeSucceeds = true;
   closedPullRequests = [];
+  createdRepositories = { created: [], templates: [] };
   const repository = createSqliteWorkItemRepository(db);
   const productRepository = createSqliteProductRepository(db);
   const runRepository = createSqliteRunRepository(db);
@@ -168,6 +173,13 @@ beforeEach(() => {
   const blocks = createStartBlocks();
   const control = createRunControl();
   const ports = { clock: systemClock, idGenerator: uuidV7IdGenerator };
+  const setProductExtension = createSetProductExtension({
+    repository: productRepository,
+    github,
+    extensionChecks: { forget: () => undefined },
+    blocks,
+    onMayStart: () => undefined,
+  });
   const retryWorkItem = createRetryWorkItem({
     workItems: repository,
     runs: runRepository,
@@ -241,12 +253,28 @@ beforeEach(() => {
       onMayStart: () => undefined,
     }),
     removeRepository: createRemoveRepository({ repository: productRepository }),
-    setProductExtension: createSetProductExtension({
-      repository: productRepository,
+    setProductExtension,
+    createExtensionRepository: createCreateExtensionRepository({
+      products: productRepository,
+      creator: {
+        createPrivate: async (argument) => {
+          createdRepositories.created.push(argument);
+          return {
+            ok: true,
+            fullName: argument.includes("/") ? argument : `me/${argument}`,
+          };
+        },
+      },
       github,
-      extensionChecks: { forget: () => undefined },
-      blocks,
-      onMayStart: () => undefined,
+      template: {
+        push: async (fullName) => {
+          createdRepositories.templates.push(fullName);
+          return { ok: true };
+        },
+      },
+      link: setProductExtension,
+      clock: systemClock,
+      log: () => undefined,
     }),
     clearProductExtension: createClearProductExtension({
       repository: productRepository,
@@ -1007,6 +1035,16 @@ async function clearExtension(
   });
 }
 
+// 拡張リポジトリを新しく作る。応答をそのまま返す。
+async function createExtensionRepository(
+  productId: string,
+  name: string,
+): Promise<Response> {
+  return send("POST", `/api/products/${productId}/extension/repository`, {
+    name,
+  });
+}
+
 async function extensionOf(id: string) {
   return z
     .object({
@@ -1016,6 +1054,83 @@ async function extensionOf(id: string) {
     })
     .parse(await get(`/api/products/${id}`)).extension;
 }
+
+describe("assembled extension repository creation", () => {
+  test("creates the repository, pushes the template and links it", async () => {
+    const id = await addProduct("ブログ");
+
+    const response = await createExtensionRepository(id, "acme/blog-kit");
+
+    expect([
+      response.status,
+      await response.json(),
+      createdRepositories.templates,
+      await extensionOf(id),
+    ]).toEqual([
+      201,
+      { fullName: "acme/blog-kit", templatePushed: true },
+      ["acme/blog-kit"],
+      { fullName: "acme/blog-kit", githubId: "R_acme/blog-kit" },
+    ]);
+  });
+
+  test("creates nothing when the product already has an extension repository", async () => {
+    const id = await addProduct("ブログ");
+    await setExtension(id, "acme/blog-kit");
+
+    const response = await createExtensionRepository(id, "acme/other-kit");
+
+    expect([
+      response.status,
+      await response.json(),
+      createdRepositories.created,
+    ]).toEqual([409, { code: "extension_occupied" }, []]);
+  });
+
+  test("creates nothing for a name that is not a repository name", async () => {
+    const id = await addProduct("ブログ");
+
+    const response = await createExtensionRepository(id, "--public");
+
+    expect([
+      response.status,
+      await response.json(),
+      createdRepositories.created,
+    ]).toEqual([
+      400,
+      { errors: [{ field: "name", code: "invalid_name" }] },
+      [],
+    ]);
+  });
+
+  test("answers 404 for a product that does not exist", async () => {
+    const response = await createExtensionRepository(
+      "0192ce07-8c4f-7d66-afec-2482b5c9b03c",
+      "acme/blog-kit",
+    );
+
+    expect(response.status).toBe(404);
+  });
+
+  test("stops creating once the hourly bound is reached", async () => {
+    const id = await addProduct("ブログ");
+    const other = await addProduct("ストア");
+    for (let index = 0; index < 5; index += 1) {
+      await createExtensionRepository(
+        index % 2 === 0 ? id : other,
+        `acme/r${index}`,
+      );
+      await clearExtension(index % 2 === 0 ? id : other, `acme/r${index}`);
+    }
+
+    const response = await createExtensionRepository(id, "acme/one-more");
+
+    expect([response.status, await response.json()]).toEqual([
+      429,
+      { code: "rate_limited", limit: 5 },
+    ]);
+  });
+});
 
 describe("assembled extension API", () => {
   test("shows the extension repository set on the product", async () => {

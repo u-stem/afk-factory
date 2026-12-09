@@ -12,6 +12,7 @@ import type { ApprovePush } from "@/server/application/approve-push";
 import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { ClearProductExtension } from "@/server/application/clear-product-extension";
 import type { CloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
+import type { CreateExtensionRepository } from "@/server/application/create-extension-repository";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
 import type { GetFactory } from "@/server/application/get-factory";
@@ -68,6 +69,7 @@ import {
   EXTENSION_STAGES,
   type MergedExtensions,
 } from "@/server/domain/extension";
+import type { ExtensionRepositoryFieldError } from "@/server/domain/extension-repository";
 import {
   MAX_POST_ATTEMPTS,
   type ReplyPost,
@@ -111,6 +113,7 @@ export type ApiUseCases = {
   readonly removeRepository: RemoveRepository;
   readonly restoreRepository: RestoreRepository;
   readonly setProductExtension: SetProductExtension;
+  readonly createExtensionRepository: CreateExtensionRepository;
   readonly clearProductExtension: ClearProductExtension;
   readonly recheckProductExtension: RecheckProductExtension;
   readonly recheckRepository: RecheckRepository;
@@ -144,6 +147,8 @@ type ApiFieldError = FieldError | InvalidType;
 type ApiProductFieldError = ProductFieldError | InvalidType;
 type ApiRepositoryFieldError = RepositoryFieldError | InvalidType;
 type ApiExtensionFieldError = ExtensionFieldError | InvalidType;
+type ApiExtensionRepositoryFieldError =
+  ExtensionRepositoryFieldError | InvalidType;
 
 const NOT_FOUND = { error: "Not Found" } as const;
 
@@ -319,6 +324,15 @@ const clearExtensionBody = z.object({ githubId: githubNodeId });
 
 const EXTENSION_INVALID_TYPE: InvalidType = {
   field: "extension",
+  code: "invalid_type",
+};
+
+// 拡張リポジトリを新しく作る要求の本文。リポジトリの名前(`name` か `owner/name`)だけを送る。
+// 公開の種類や中身は選べない。形だけを見る。名前の決まりは domain が見る。
+const createExtensionRepositoryBody = z.object({ name: z.string() });
+
+const CREATE_INVALID_TYPE: InvalidType = {
+  field: "name",
   code: "invalid_type",
 };
 
@@ -988,6 +1002,56 @@ export function createApi(useCases: ApiUseCases) {
         if (result.reason === "occupied")
           return c.json(EXTENSION_OCCUPIED, 409);
         const errors: readonly ApiExtensionFieldError[] = result.errors;
+        // gh で問い合わせられないのは、入力の誤りではなく、手元の環境の問題なので、503 にする。本文の形は 400 と同じ。
+        if (result.reason === "unavailable") return c.json({ errors }, 503);
+        return c.json({ errors }, 400);
+      },
+    )
+    .post(
+      "/products/:id/extension/repository",
+      pathParams(idPath),
+      jsonBody(createExtensionRepositoryBody, () => [CREATE_INVALID_TYPE]),
+      async (c) => {
+        const result = await useCases.createExtensionRepository(
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        if (result.ok) {
+          return c.json(
+            {
+              fullName: result.fullName,
+              templatePushed: result.templatePushed,
+            },
+            201,
+          );
+        }
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // もう結んでいるので、何も作っていない。今の状態とのぶつかりなので 409 にする。
+        if (result.reason === "occupied")
+          return c.json(EXTENSION_OCCUPIED, 409);
+        // 作ったが、結べなかった。GitHub には、作ったリポジトリが残っている。
+        if (result.reason === "not_linked") {
+          return c.json(
+            {
+              code: "created_not_linked" as const,
+              fullName: result.fullName,
+              templatePushed: result.templatePushed,
+            },
+            409,
+          );
+        }
+        if (result.reason === "rate_limited") {
+          return c.json(
+            { code: "rate_limited" as const, limit: result.limit },
+            429,
+          );
+        }
+        // 作ったかどうか分からない。GitHub に問い合わせられなかった 503 とは分け、リポジトリが残っているかもしれないと伝える。
+        if (result.reason === "unconfirmed") {
+          return c.json({ code: "create_unconfirmed" as const }, 502);
+        }
+        const errors: readonly ApiExtensionRepositoryFieldError[] =
+          result.errors;
         // gh で問い合わせられないのは、入力の誤りではなく、手元の環境の問題なので、503 にする。本文の形は 400 と同じ。
         if (result.reason === "unavailable") return c.json({ errors }, 503);
         return c.json({ errors }, 400);

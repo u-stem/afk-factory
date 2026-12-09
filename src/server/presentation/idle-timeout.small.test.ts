@@ -15,6 +15,11 @@ describe("needsNoIdleTimeout", () => {
       "/api/products/product-a/repositories/repository-a/repository-check",
     ],
     [
+      "creating an extension repository",
+      "POST",
+      "/api/products/product-a/extension/repository",
+    ],
+    [
       "closing a pull request and starting over",
       "POST",
       `/api/work-items/${ITEM_ID}/close-and-retry`,
@@ -41,6 +46,12 @@ describe("needsNoIdleTimeout", () => {
     ["restoring by GET", "GET", "/api/products/product-a/repositories/restore"],
     ["a trailing slash", "POST", "/api/products/product-a/repositories/"],
     ["registration", "POST", "/api/products/product-a/repositories"],
+    ["creating by GET", "GET", "/api/products/product-a/extension/repository"],
+    [
+      "creating without a product",
+      "POST",
+      "/api/products//extension/repository",
+    ],
     ["restore", "POST", "/api/products/product-a/repositories/restore"],
     [
       "closing and starting over by GET",
