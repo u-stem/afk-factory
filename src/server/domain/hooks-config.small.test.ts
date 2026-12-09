@@ -472,6 +472,10 @@ describe("hookScriptIssues", () => {
     ["groups that are not an array", { hooks: { Stop: {} } }],
     ["a group that is not an object", { hooks: { Stop: ["x"] } }],
     ["handlers that are not an array", { hooks: { Stop: [{ hooks: {} }] } }],
+    [
+      "a handler that is not an object",
+      { hooks: { Stop: [{ hooks: ["x"] }] } },
+    ],
     ["a handler without a command", { hooks: { Stop: [{ hooks: [{}] }] } }],
   ])("skips %s", (_case, value) => {
     expect(hookScriptIssues(FILE, value, isFile)).toEqual([]);

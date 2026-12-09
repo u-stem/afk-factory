@@ -205,7 +205,8 @@ const SCRIPT_REFERENCE =
 export function hookScriptReferences(command: string): string[] {
   return Array.from(
     command.matchAll(SCRIPT_REFERENCE),
-    (match) => match[2] ?? match[3] ?? "",
+    // 引用符で包んだ形か、そうでない形の、どちらか一方だけが、グループに入る。入らなかったほうは undefined で、空に連なる。
+    (match) => match.slice(2).join(""),
   );
 }
 
