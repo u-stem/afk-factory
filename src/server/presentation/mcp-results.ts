@@ -1,6 +1,7 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
+import { EXTENSION_PROBLEMS } from "@/server/domain/extension-issue";
 import {
   CLOSE_REASONS,
   FAILURE_KINDS,
@@ -62,6 +63,9 @@ const configIssue = z.discriminatedUnion("kind", [
   }),
 ]);
 
+// 拡張リポジトリの誤りは、種類だけを返す。悪いファイルのパスは、拡張リポジトリが決めた名前なので、返さない。
+const extensionIssue = z.object({ problem: z.enum(EXTENSION_PROBLEMS) });
+
 /** 作業項目1件の全体。 */
 export const workItemDetail = z.object({
   id: z.string(),
@@ -76,6 +80,9 @@ export const workItemDetail = z.object({
   startBlocker: z.string().nullable(),
   configIssues: z
     .object({ items: z.array(configIssue), omitted: count })
+    .nullable(),
+  extensionIssues: z
+    .object({ items: z.array(extensionIssue), omitted: count })
     .nullable(),
   canceledMidRun: z.boolean(),
   createdAt: isoTime,

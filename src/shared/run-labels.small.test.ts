@@ -220,10 +220,7 @@ describe("rowNoteOf", () => {
     ["no_commits", "エージェントが何もコミットしませんでした"],
     ["time_exceeded", "時間の上限に達しました"],
     ["budget_exceeded", "金額の上限に達しました"],
-    [
-      "extension_mismatch",
-      "エージェントが読んだ拡張が、渡したものと違いました",
-    ],
+    ["extension_mismatch", "拡張に食い違いがありました"],
     ["agent_error", "エージェントが途中で止まりました"],
     ["leak_found", "push する変更に、秘密の値が見つかりました"],
     ["leak_scan_failed", "秘密の値の走査ができませんでした"],
@@ -474,6 +471,22 @@ describe("stallReasonText", () => {
 
     expect(stallReasonText(blocked, NOW_MS)).toBe(
       "このリポジトリの初期設定が、もう進んでいます",
+    );
+  });
+
+  test("tells that the extension repository cannot be synced", () => {
+    const blocked = item("todo", { startBlocker: "extension_unavailable" });
+
+    expect(stallReasonText(blocked, NOW_MS)).toBe(
+      "拡張リポジトリを取り込めません",
+    );
+  });
+
+  test("tells that the extension repository is not valid", () => {
+    const blocked = item("todo", { startBlocker: "extension_invalid" });
+
+    expect(stallReasonText(blocked, NOW_MS)).toBe(
+      "拡張リポジトリの中身が正しくありません",
     );
   });
 

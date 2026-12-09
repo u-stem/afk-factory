@@ -4,6 +4,7 @@ import type {
   AgentOutcome,
   AgentRequest,
 } from "@/server/application/ports/agent-runner";
+import type { ProductStageRead } from "@/server/application/ports/product-stage";
 import type {
   RepoConfig,
   RepoConfigRead,
@@ -16,7 +17,10 @@ import type {
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { CONTINUE_PROMPT } from "@/server/application/run-work-item-prompts";
-import type { StageExtensions } from "@/server/domain/extension";
+import type {
+  MergedExtensions,
+  StageExtensions,
+} from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -26,8 +30,13 @@ const NOW = new Date("2026-12-10T09:00:00.000Z");
 const SHA = "a".repeat(40);
 const NONCE = "0190-nonce";
 const CONFIG_PATH = ".afk-factory/config.json";
+// プロダクトの拡張リポジトリと、着手の前の確かめが決めた、その先頭のコミット。
+const EXTENSION = "acme/blog-kit";
+const EXTENSION_SHA = "e".repeat(40);
 
 const RUN: Run = {
+  extensionRepository: null,
+  extensionSha: null,
   id: "run-1",
   workItemId: "item-1",
   attempt: 1,
@@ -64,6 +73,13 @@ const RUN: Run = {
   baseSha: null,
   pushedSha: null,
   report: null,
+};
+
+// 着手の前の確かめが、拡張リポジトリの中身を判定した実行。コミットも、着手のときに書いてある。
+const WITH_EXTENSION: Run = {
+  ...RUN,
+  extensionRepository: EXTENSION,
+  extensionSha: EXTENSION_SHA,
 };
 
 // 準備を終えて、調査の途中で止まった実行。
@@ -110,6 +126,13 @@ const FACTORY_STAGE: StageExtensions = {
   deny: [],
   reserved: [],
   skipped: [],
+};
+
+const PRODUCT_STAGE: StageExtensions = {
+  ...FACTORY_STAGE,
+  stage: "product",
+  sha: EXTENSION_SHA,
+  instructions: [{ name: "instructions.md", content: "product rules" }],
 };
 
 const SETUP_FACTORY_STAGE: StageExtensions = {
@@ -164,6 +187,12 @@ type Options = {
   moved?: boolean;
   /** 作業のフォルダが、残っているか。 */
   hasWorktree?: boolean;
+  /** プロダクトの拡張リポジトリを読んだ結果。省くと、`PRODUCT_STAGE`。 */
+  productStage?: ProductStageRead;
+  /** リポジトリの拡張を読むときに投げる。 */
+  repositoryStageError?: Error;
+  /** リポジトリの拡張の指示。省くと、なし。 */
+  repositoryInstructions?: StageExtensions["instructions"];
 };
 
 function setUp(options: Options = {}) {
@@ -174,6 +203,10 @@ function setUp(options: Options = {}) {
   const statuses: { from: string; to: string; reason: string }[] = [];
   const cleanups: RunCleanup[] = [];
   const patches: string[] = [];
+  const written: MergedExtensions[] = [];
+  const productReads: (readonly [string, string])[] = [];
+  const repositoryReads: (readonly [string, string])[] = [];
+  const logged: unknown[] = [];
   const outcomes = [...(options.outcomes ?? [])];
   const run = options.run ?? RUN;
   const fixedRead: RepoConfigRead = options.startConfig ?? { kind: "missing" };
@@ -287,19 +320,22 @@ function setUp(options: Options = {}) {
       },
     },
     extensions: {
-      write: async (runDir, merged) => ({
-        dir: `${runDir}/ext`,
-        expected: {
-          tools: ["Bash", "Edit"],
-          mcpServers: [],
-          pluginName: "afk",
-          skills: [],
-          agents: [],
-          permissionMode: "bypassPermissions",
-        },
-        record: merged.record,
-        findChange: async () => undefined,
-      }),
+      write: async (runDir, merged) => {
+        written.push(merged);
+        return {
+          dir: `${runDir}/ext`,
+          expected: {
+            tools: ["Bash", "Edit"],
+            mcpServers: [],
+            pluginName: "afk",
+            skills: [],
+            agents: [],
+            permissionMode: "bypassPermissions",
+          },
+          record: merged.record,
+          findChange: async () => undefined,
+        };
+      },
     },
     status: { recordRateLimit: () => {} },
     clock: { now: () => NOW },
@@ -312,12 +348,25 @@ function setUp(options: Options = {}) {
     control: createRunControl(),
     ids: { generate: () => NONCE },
     dirs: { runs: "/data/runs" },
-    readRepositoryStage: async () => ({
-      ...FACTORY_STAGE,
-      stage: "repository",
-      sha: SHA,
-      instructions: [],
-    }),
+    logError: (message, error) => {
+      logged.push([message, error]);
+    },
+    readProductStage: async (_git, fullName, sha) => {
+      productReads.push([fullName, sha]);
+      return options.productStage ?? { ok: true, stage: PRODUCT_STAGE };
+    },
+    readRepositoryStage: async (_git, fullName, sha) => {
+      repositoryReads.push([fullName, sha]);
+      if (options.repositoryStageError !== undefined) {
+        throw options.repositoryStageError;
+      }
+      return {
+        ...FACTORY_STAGE,
+        stage: "repository",
+        sha: SHA,
+        instructions: options.repositoryInstructions ?? [],
+      };
+    },
     factoryStage: FACTORY_STAGE,
     factorySetupStage: SETUP_FACTORY_STAGE,
     factoryPrTemplate: "factory template",
@@ -338,6 +387,10 @@ function setUp(options: Options = {}) {
     statuses,
     cleanups,
     patches,
+    written,
+    productReads,
+    repositoryReads,
+    logged,
     latest: (): RunChanges =>
       updates.reduce<RunChanges>(
         (all, changes) => ({ ...all, ...changes }),
@@ -541,6 +594,85 @@ describe("an investigation", () => {
       await world.start();
 
       expect(world.commands).toEqual([]);
+    });
+  });
+
+  describe("the extension stages", () => {
+    test("layers the product between the factory and the repository, without a config file", async () => {
+      const world = setUp({
+        run: WITH_EXTENSION,
+        repositoryInstructions: [
+          { name: "CLAUDE.md", content: "repository rules" },
+        ],
+      });
+
+      await world.start();
+
+      expect(world.written[0]?.instructions).toBe(
+        "## ファクトリーの本体\n\nfactory rules\n\n## プロダクトの拡張\n\nproduct rules\n\n## リポジトリの拡張\n\nrepository rules\n\n見出しどうしで指示が食い違うときは、より後の見出しの指示を優先してください。",
+      );
+    });
+
+    test("reads the product extension at the commit the start pinned", async () => {
+      const world = setUp({ run: WITH_EXTENSION });
+
+      await world.start();
+
+      expect(world.productReads).toEqual([[EXTENSION, EXTENSION_SHA]]);
+    });
+
+    test("reads the repository stage at the start commit when the repository has no config file", async () => {
+      const world = setUp({ startConfig: { kind: "missing" } });
+
+      await world.start();
+
+      expect(world.repositoryReads).toEqual([["acme/blog", SHA]]);
+    });
+
+    test("uses an empty repository stage as it is, so only the factory body is passed", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.written[0]?.instructions).toBe(
+        "## ファクトリーの本体\n\nfactory rules\n\n見出しどうしで指示が食い違うときは、より後の見出しの指示を優先してください。",
+      );
+    });
+
+    test("does not read a product extension for an investigation that started without one", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.productReads).toEqual([]);
+    });
+
+    test("fails with setup_failed when the commit of the repository cannot be read", async () => {
+      const world = setUp({ repositoryStageError: new Error("bad object") });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual([
+        "setup_failed",
+        "could not read the extension of the repository acme/blog at aaaaaaa, so the run was not started",
+      ]);
+    });
+
+    test("fails with extension_mismatch when the pinned product extension is broken", async () => {
+      const world = setUp({
+        run: WITH_EXTENSION,
+        productStage: {
+          ok: false,
+          issues: [{ file: "mcp.json", problem: "not_json" }],
+        },
+      });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("extension_mismatch");
     });
   });
 

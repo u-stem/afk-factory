@@ -81,6 +81,8 @@ const RUN_COLUMNS = {
   originRunId: runs.originRunId,
   baseSha: runs.baseSha,
   pushedSha: runs.pushedSha,
+  extensionRepository: runs.extensionRepository,
+  extensionSha: runs.extensionSha,
   report: runs.report,
 };
 

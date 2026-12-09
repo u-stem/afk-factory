@@ -26,6 +26,8 @@ function run(
   prNumber: number | null,
 ): InReviewRun {
   return {
+    extensionRepository: null,
+    extensionSha: null,
     id,
     workItemId,
     attempt: 1,

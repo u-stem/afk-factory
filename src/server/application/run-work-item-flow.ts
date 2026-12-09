@@ -5,6 +5,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import type { RunStop } from "@/server/application/run-control";
 import {
+  type PinnedExtension,
   RunFailure,
   type RunUsage,
   type RunWorkItemDeps,
@@ -41,6 +42,8 @@ export type PreparedRun = {
   readonly worktree: string;
   /** 着手のコミットから読んだ設定。初期設定の項目は、まだないので null。 */
   readonly config: RepoConfig | null;
+  /** プロダクトの拡張リポジトリと、準備のときに決めたコミット。結んでいなければ null。 */
+  readonly extension: PinnedExtension | null;
   readonly usage: RunUsage;
 };
 
@@ -91,4 +94,23 @@ export async function readConfig(
     throw new RunFailure("setup_failed", `${CONFIG_PATH} is malformed`);
   }
   return read.config;
+}
+
+/**
+ * 実行が、着手のときに決めた拡張リポジトリとコミットを返す。ネットワークには出ない。
+ *
+ * 準備と、再開と、修正の実行が使う。
+ *
+ * @param run 実行。修正の実行は、PR を作った実行から写した値を持つ。
+ * @returns 拡張リポジトリとコミット。持たなければ null。
+ */
+export function pinnedExtension(run: Run): PinnedExtension | null {
+  if (run.extensionRepository === null) return null;
+  if (run.extensionSha === null) {
+    throw new RunFailure(
+      "agent_error",
+      `the run has the extension repository ${run.extensionRepository} but not the commit it was pinned at`,
+    );
+  }
+  return { repository: run.extensionRepository, sha: run.extensionSha };
 }

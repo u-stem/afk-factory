@@ -55,6 +55,8 @@ export const BRANCH = "feature/afk-12";
 
 function runAt(now: Date): Run {
   return {
+    extensionRepository: null,
+    extensionSha: null,
     id: "run-1",
     workItemId: "item-1",
     attempt: 1,
@@ -168,6 +170,8 @@ export function fakeContext(
       control: { begin: unused },
       ids: { generate: () => "nonce" },
       dirs: { runs: "/data/runs" },
+      logError: unused,
+      readProductStage: unused,
       readRepositoryStage: unused,
       factoryStage: EMPTY_STAGE,
       factorySetupStage: EMPTY_STAGE,
@@ -192,6 +196,7 @@ export function fakeContext(
       protectedPaths: [],
       workflowChanges: "hold",
     },
+    extension: null,
     record: [],
     usage: {
       budgetLeft: unused,

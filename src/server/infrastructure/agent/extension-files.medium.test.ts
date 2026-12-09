@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { ExtensionWriteError } from "@/server/application/ports/extension-store";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import { existingInstructionPath } from "@/server/domain/claude-md";
 import {
@@ -26,6 +27,7 @@ import {
   FACTORY_STAGE,
   readRepositoryStage,
 } from "@/server/infrastructure/agent/extension-files";
+import { readProductStage } from "@/server/infrastructure/agent/product-stage";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 
 // テストの上限。git はすぐ終わるが、負荷の高い CI でも間に合う長さにする。
@@ -228,7 +230,9 @@ describe("FACTORY_SETUP_STAGE", () => {
 
     expect(mergeExtensions([FACTORY_SETUP_STAGE, repository])).toEqual({
       ok: false,
-      errors: [{ kind: "reserved_name", name: "initial-setup" }],
+      errors: [
+        { kind: "reserved_name", name: "initial-setup", stage: "repository" },
+      ],
     });
   });
 
@@ -247,7 +251,9 @@ describe("FACTORY_SETUP_STAGE", () => {
 
       expect(mergeExtensions([FACTORY_SETUP_STAGE, repository])).toEqual({
         ok: false,
-        errors: [{ kind: "reserved_name", name: "initial-setup" }],
+        errors: [
+          { kind: "reserved_name", name: "initial-setup", stage: "repository" },
+        ],
       });
     },
   );
@@ -1257,8 +1263,8 @@ async function mergedWithExtra(
 function writeExtensions(merged: MergedExtensions, sha: string) {
   return createExtensionStore().write(runDir, merged, {
     git,
-    fullName: FULL_NAME,
-    sha,
+    product: null,
+    repository: { fullName: FULL_NAME, sha },
   });
 }
 
@@ -1451,6 +1457,210 @@ describe("createExtensionStore", () => {
       expect(existsSync(join(runDir, "ext", "plugin", "skills", "ghost"))).toBe(
         false,
       );
+    });
+  });
+
+  describe("with a product extension", () => {
+    const PRODUCT_NAME = "acme/blog-kit";
+
+    // 拡張リポジトリの SHA で、プロダクトの拡張を読み、作業するリポジトリの拡張と重ねる。
+    // どちらも同じ origin に置くので、別々のコミットを、別々の名前で複製して、段ごとの元を見分けられるようにする。
+    async function layered(
+      productFiles: Readonly<Record<string, string>>,
+      repositoryFiles: Readonly<Record<string, string>>,
+    ) {
+      const productSha = await commitToOrigin(productFiles);
+      expect((await git.sync(PRODUCT_NAME)).ok).toBe(true);
+      const product = await readProductStage(
+        git,
+        PRODUCT_NAME,
+        productSha,
+        FACTORY_PORTS,
+      );
+      if (!product.ok) throw new Error("the product stage should read");
+      const sha = await commitToOrigin(repositoryFiles);
+      const repository = await readRepositoryStage(
+        git,
+        FULL_NAME,
+        sha,
+        FACTORY_PORTS,
+      );
+      const merged = mergeExtensions([
+        FACTORY_STAGE,
+        product.stage,
+        repository,
+      ]);
+      if (!merged.ok) throw new Error("the stages should merge");
+      return { merged: merged.value, productSha, sha };
+    }
+
+    function writeLayered(
+      merged: MergedExtensions,
+      productSha: string,
+      sha: string,
+    ) {
+      return createExtensionStore().write(runDir, merged, {
+        git,
+        product: { fullName: PRODUCT_NAME, sha: productSha },
+        repository: { fullName: FULL_NAME, sha },
+      });
+    }
+
+    test("copies a skill of the product from the extension repository", async () => {
+      const { merged, productSha, sha } = await layered(
+        { "skills/lint/SKILL.md": "product lint" },
+        { "README.md": "x" },
+      );
+
+      await writeLayered(merged, productSha, sha);
+
+      expect(await readText("plugin", "skills", "lint", "SKILL.md")).toBe(
+        "product lint",
+      );
+    });
+
+    test("copies an agent of the product from the extension repository", async () => {
+      const { merged, productSha, sha } = await layered(
+        { "agents/reviewer.md": "product review" },
+        { "README.md": "x" },
+      );
+
+      await writeLayered(merged, productSha, sha);
+
+      expect(await readText("plugin", "agents", "reviewer.md")).toBe(
+        "product review",
+      );
+    });
+
+    test("lets the skill of the repository replace the one of the product", async () => {
+      const { merged, productSha, sha } = await layered(
+        { "skills/lint/SKILL.md": "product lint" },
+        { ".claude/skills/lint/SKILL.md": "repository lint" },
+      );
+
+      await writeLayered(merged, productSha, sha);
+
+      expect(await readText("plugin", "skills", "lint", "SKILL.md")).toBe(
+        "repository lint",
+      );
+    });
+
+    test("records the parts with the stage and the commit they came from", async () => {
+      const { merged, productSha, sha } = await layered(
+        { "skills/lint/SKILL.md": "product lint" },
+        { ".claude/agents/reviewer.md": "repository review" },
+      );
+
+      const { record } = await writeLayered(merged, productSha, sha);
+
+      expect(record).toEqual([
+        {
+          kind: "instructions",
+          name: "instructions.md",
+          stage: "factory",
+          sha: null,
+        },
+        { kind: "skill", name: "lint", stage: "product", sha: productSha },
+        { kind: "agent", name: "reviewer", stage: "repository", sha },
+      ]);
+    });
+
+    test("attributes a dropped part of the repository to the repository commit", async () => {
+      const { merged, productSha, sha } = await layered(
+        { "skills/lint/SKILL.md": "product lint" },
+        { "README.md": "x" },
+      );
+      const withGhost: MergedExtensions = {
+        ...merged,
+        agents: [
+          {
+            name: "ghost",
+            source: ".claude/agents/ghost.md",
+            stage: "repository",
+          },
+        ],
+      };
+
+      const { record } = await writeLayered(withGhost, productSha, sha);
+
+      expect(record).toContainEqual({
+        kind: "skipped",
+        name: ".claude/agents/ghost.md: ignored because its content could not be read",
+        stage: "repository",
+        sha,
+      });
+    });
+
+    test("stops instead of dropping a skill of the product that cannot be written", async () => {
+      // 拡張のフォルダはあるが、`SKILL.md` を取り出せない。読み手は断るので、重ねた結果を自分で作る。
+      const productSha = await commitToOrigin({ "skills/ghost/notes.md": "x" });
+      expect((await git.sync(PRODUCT_NAME)).ok).toBe(true);
+      const { merged, sha } = await mergedWith({ "README.md": "y" });
+      const withGhost: MergedExtensions = {
+        ...merged,
+        skills: [{ name: "ghost", source: "skills/ghost", stage: "product" }],
+      };
+
+      expect(
+        await failureMessage(writeLayered(withGhost, productSha, sha)),
+      ).toBe(
+        "skills/ghost: ignored because its SKILL.md could not be extracted",
+      );
+    });
+
+    test("stops instead of dropping an agent of the product that cannot be read", async () => {
+      const { merged, productSha, sha } = await layered(
+        { "README.md": "x" },
+        { "README.md": "y" },
+      );
+      const withGhost: MergedExtensions = {
+        ...merged,
+        agents: [
+          { name: "ghost", source: "agents/ghost.md", stage: "product" },
+        ],
+      };
+
+      expect(
+        await failureMessage(writeLayered(withGhost, productSha, sha)),
+      ).toBe("agents/ghost.md: ignored because its content could not be read");
+    });
+
+    test("names the stage in the error for a part of the product", async () => {
+      const { merged, productSha, sha } = await layered(
+        { "README.md": "x" },
+        { "README.md": "y" },
+      );
+      const withGhost: MergedExtensions = {
+        ...merged,
+        agents: [
+          { name: "ghost", source: "agents/ghost.md", stage: "product" },
+        ],
+      };
+
+      const error = await writeLayered(withGhost, productSha, sha).catch(
+        (thrown: unknown) => thrown,
+      );
+
+      expect(error instanceof ExtensionWriteError && error.stage).toBe(
+        "product",
+      );
+    });
+
+    test("refuses a part of the product when no product extension was given", async () => {
+      const { merged, sha } = await layered(
+        { "agents/reviewer.md": "product review" },
+        { "README.md": "x" },
+      );
+
+      expect(
+        await failureMessage(
+          createExtensionStore().write(runDir, merged, {
+            git,
+            product: null,
+            repository: { fullName: FULL_NAME, sha },
+          }),
+        ),
+      ).toContain("Cannot read agent reviewer from the product stage");
     });
   });
 
@@ -1722,7 +1932,7 @@ describe("createExtensionStore", () => {
     });
   });
 
-  test("refuses an agent that does not come from the repository", async () => {
+  test("refuses an agent of the factory stage, which has no source repository", async () => {
     const stage: StageExtensions = {
       ...FACTORY_STAGE,
       agents: [{ name: "bundled", source: "bundled/agent.md" }],

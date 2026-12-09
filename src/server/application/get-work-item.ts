@@ -11,12 +11,13 @@ import { resolveWorkItemStart } from "@/server/application/resolve-work-item-sta
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type { ChangeRequestEntry } from "@/server/domain/change-request";
 import type { CommentIntakeState } from "@/server/domain/comment-intake";
+import type { ExtensionIssues } from "@/server/domain/extension-issue";
 import { confirmableRunId } from "@/server/domain/investigation";
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import { followsPullRequest, type WorkItem } from "@/server/domain/work-item";
 
-/** 詳細に出す作業項目。実際に使うリポジトリと、着手できない理由と、設定のファイルの形が合わない場所を足してある。 */
+/** 詳細に出す作業項目。実際に使うリポジトリと、着手できない理由と、設定のファイルの形が合わない場所と、拡張リポジトリの悪いファイルを足してある。 */
 export type WorkItemDetail = WorkItem & {
   /** 実際に使うリポジトリの正式な表記。決まらなければ null。 */
   readonly effectiveRepository: string | null;
@@ -24,6 +25,8 @@ export type WorkItemDetail = WorkItem & {
   readonly startBlocker: StartBlocker | null;
   /** 設定のファイルの形が合わない場所と、上限を超えて持たなかった件数。着手できない理由が `invalid_config` のときだけで、ほかは null。 */
   readonly configIssues: RepoConfigIssues | null;
+  /** 拡張リポジトリの悪いファイルと、上限を超えて持たなかった件数。着手できない理由が `extension_invalid` のときだけで、ほかは null。 */
+  readonly extensionIssues: ExtensionIssues | null;
   /** 進行中か一時停止から中止したか(`isCanceledMidRun`。PR を作る側の最新の実行で決める)。画面が、プロダクトとリポジトリを変えられないかを決めるのに使う。 */
   readonly canceledMidRun: boolean;
   /** 並んでいる修正依頼(実行を始めていない、取り下げていない依頼)。なければ null。 */

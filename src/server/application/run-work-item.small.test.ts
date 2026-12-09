@@ -7,6 +7,10 @@ import type {
   RateLimitInfo,
 } from "@/server/application/ports/agent-runner";
 import type { CommandRunner } from "@/server/application/ports/command-runner";
+import {
+  type ExtensionSources,
+  ExtensionWriteError,
+} from "@/server/application/ports/extension-store";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type {
   LeakScanInput,
@@ -14,6 +18,7 @@ import type {
   LeakTextInput,
 } from "@/server/application/ports/leak-scanner";
 import type { PrText } from "@/server/application/ports/pr-text";
+import type { ProductStageRead } from "@/server/application/ports/product-stage";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
 import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
@@ -64,6 +69,8 @@ const WORKTREE = "/data/runs/run-1/worktree";
 const SCHEMA = '{"type":"object"}';
 
 const RUN: Run = {
+  extensionRepository: null,
+  extensionSha: null,
   id: "run-1",
   workItemId: "item-1",
   attempt: 1,
@@ -159,6 +166,19 @@ const SETUP_FACTORY_STAGE: StageExtensions = {
   ...FACTORY_STAGE,
   skills: [{ name: "initial-setup", source: "/bundled/initial-setup" }],
   reserved: ["initial-setup"],
+};
+
+// プロダクトの拡張リポジトリと、準備のときに読む、その既定のブランチの先頭。
+const EXTENSION = "acme/blog-kit";
+const EXTENSION_SHA = "e".repeat(40);
+
+const PRODUCT_STAGE: StageExtensions = {
+  ...FACTORY_STAGE,
+  stage: "product",
+  sha: EXTENSION_SHA,
+  instructions: [{ name: "instructions.md", content: "product rules" }],
+  reserved: [],
+  skipped: [],
 };
 
 const REPOSITORY_STAGE: StageExtensions = {
@@ -274,6 +294,14 @@ type Options = {
   worktreeCreated?: boolean;
   commandResults?: Readonly<Record<string, readonly CommandResult[]>>;
   repositoryStage?: StageExtensions;
+  /** プロダクトの拡張リポジトリを読んだ結果。省くと、`PRODUCT_STAGE`。 */
+  productStage?: ProductStageRead;
+  /** リポジトリの拡張を読むときに投げる例外。省くと、読める。 */
+  repositoryStageError?: Error;
+  /** プロダクトの拡張リポジトリを読むときに投げる例外。省くと、読める。 */
+  productStageError?: Error;
+  /** 拡張リポジトリの PR のテンプレート。省くと、ない。 */
+  productTemplate?: string;
   writeExtensions?: () => Promise<never>;
   /** 拡張の書き手が返す記録。省くと、重ねた拡張の記録をそのまま返す。 */
   writtenRecord?: MergedExtensions["record"];
@@ -347,6 +375,9 @@ function setUp(options: Options = {}) {
     base: string;
   }[] = [];
   const written: MergedExtensions[] = [];
+  const sources: ExtensionSources[] = [];
+  const productReads: [string, string][] = [];
+  const logged: [string, unknown][] = [];
   const worktrees: string[] = [];
   const syncs: string[] = [];
   const openLookups: string[] = [];
@@ -423,9 +454,14 @@ function setUp(options: Options = {}) {
         return options.sync ?? { ok: true, defaultBranch: "trunk", sha: SHA };
       },
       branchTaken: async () => false,
-      readFile: async (_fullName, _sha, path) => {
+      readFile: async (fullName, _sha, path) => {
         readPaths.push(path);
         stopAt("readFile");
+        if (fullName === EXTENSION) {
+          return path === "pr-template.md"
+            ? options.productTemplate
+            : undefined;
+        }
         return files[path];
       },
       listFiles: async () => [],
@@ -564,8 +600,9 @@ function setUp(options: Options = {}) {
     extensions: {
       write:
         options.writeExtensions ??
-        (async (runDir, merged) => {
+        (async (runDir, merged, writeSources) => {
           written.push(merged);
+          sources.push(writeSources);
           return {
             dir: `${runDir}/ext`,
             expected: {
@@ -598,8 +635,21 @@ function setUp(options: Options = {}) {
     control,
     ids: { generate: () => NONCE },
     dirs: { runs: RUNS_DIR },
+    logError: (message, error) => {
+      logged.push([message, error]);
+    },
+    readProductStage: async (_git, fullName, sha) => {
+      productReads.push([fullName, sha]);
+      if (options.productStageError !== undefined) {
+        throw options.productStageError;
+      }
+      return options.productStage ?? { ok: true, stage: PRODUCT_STAGE };
+    },
     readRepositoryStage: async () => {
       stopAt("readRepositoryStage");
+      if (options.repositoryStageError !== undefined) {
+        throw options.repositoryStageError;
+      }
       return options.repositoryStage ?? REPOSITORY_STAGE;
     },
     factoryStage: FACTORY_STAGE,
@@ -647,6 +697,9 @@ function setUp(options: Options = {}) {
     rateLimits,
     created,
     written,
+    sources,
+    productReads,
+    logged,
     worktrees,
     syncs,
     openLookups,
@@ -3442,6 +3495,454 @@ describe("createRunWorkItem", () => {
           path.endsWith("pull_request_template.md"),
         ),
       ).toEqual([]);
+    });
+  });
+});
+
+// 着手の前の確かめが、拡張リポジトリの中身を判定した実行。コミットも、着手のときに書いてある。
+const WITH_EXTENSION: Run = {
+  ...RUN,
+  extensionRepository: EXTENSION,
+  extensionSha: EXTENSION_SHA,
+};
+
+// 拡張リポジトリを取り込んで、読むコミットを決めた後に、一時停止から再開した実行。
+const RESUMED_WITH_EXTENSION: Run = {
+  ...RESUMED,
+  extensionRepository: EXTENSION,
+  extensionSha: EXTENSION_SHA,
+};
+
+describe("createRunWorkItem with a product extension", () => {
+  test("does not sync the extension repository, because the check pinned its commit at the start", async () => {
+    const world = setUp({ run: WITH_EXTENSION });
+
+    await world.start();
+
+    expect(world.syncs).toEqual(["acme/blog"]);
+  });
+
+  test("writes the start commit and the default branch, and leaves the extension commit as it was", async () => {
+    const world = setUp({ run: WITH_EXTENSION });
+
+    await world.start();
+
+    expect(world.updates[1]).toEqual({
+      startSha: SHA,
+      defaultBranch: "trunk",
+    });
+  });
+
+  test("reads the product extension at the commit it pinned", async () => {
+    const world = setUp({ run: WITH_EXTENSION });
+
+    await world.start();
+
+    expect(world.productReads).toEqual([[EXTENSION, EXTENSION_SHA]]);
+  });
+
+  test("layers the product between the factory and the repository", async () => {
+    const world = setUp({
+      run: WITH_EXTENSION,
+      repositoryStage: {
+        ...REPOSITORY_STAGE,
+        instructions: [{ name: "CLAUDE.md", content: "repository rules" }],
+      },
+    });
+
+    await world.start();
+
+    expect(world.written[0]?.instructions).toBe(
+      "## ファクトリーの本体\n\nfactory rules\n\n## プロダクトの拡張\n\nproduct rules\n\n## リポジトリの拡張\n\nrepository rules\n\n見出しどうしで指示が食い違うときは、より後の見出しの指示を優先してください。",
+    );
+  });
+
+  test("hands the writer the extension repository and the start commit as separate sources", async () => {
+    const world = setUp({ run: WITH_EXTENSION });
+
+    await world.start();
+
+    expect(
+      world.sources.map(({ product, repository }) => ({ product, repository })),
+    ).toEqual([
+      {
+        product: { fullName: EXTENSION, sha: EXTENSION_SHA },
+        repository: { fullName: "acme/blog", sha: SHA },
+      },
+    ]);
+  });
+
+  test("records the parts of the product stage with the commit of the extension repository", async () => {
+    const world = setUp({
+      run: WITH_EXTENSION,
+      productStage: {
+        ok: true,
+        stage: {
+          ...PRODUCT_STAGE,
+          skills: [{ name: "lint", source: "skills/lint" }],
+        },
+      },
+    });
+
+    await world.start();
+
+    expect(JSON.parse(world.latest().extensions ?? "[]")).toContainEqual({
+      kind: "skill",
+      name: "lint",
+      stage: "product",
+      sha: EXTENSION_SHA,
+    });
+  });
+
+  test("does not read a product extension for a run that started without one", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect([world.productReads, world.syncs]).toEqual([[], ["acme/blog"]]);
+  });
+
+  test("hands the writer no product source for a run without an extension repository", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.sources[0]?.product).toBeNull();
+  });
+
+  describe("when the product extension is broken at the pinned commit", () => {
+    const broken: ProductStageRead = {
+      ok: false,
+      issues: [
+        { file: "mcp.json", problem: "not_json" },
+        { file: "skills/lint", problem: "missing_skill_file" },
+      ],
+    };
+
+    test("fails with extension_mismatch and lists the files and what is wrong", async () => {
+      const world = setUp({ run: WITH_EXTENSION, productStage: broken });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual([
+        "extension_mismatch",
+        `the product extension ${EXTENSION} at eeeeeee is invalid: mcp.json is not valid JSON; skills/lint has no SKILL.md. Fix the extension repository, then retry`,
+      ]);
+    });
+
+    test("counts the issues over the cap as more", async () => {
+      const world = setUp({
+        run: WITH_EXTENSION,
+        productStage: {
+          ok: false,
+          issues: Array.from({ length: 7 }, (_, index) => ({
+            file: `skills/s${index}`,
+            problem: "missing_skill_file" as const,
+          })),
+        },
+      });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toContain("; and 2 more.");
+    });
+
+    test("writes no extension files", async () => {
+      const world = setUp({ run: WITH_EXTENSION, productStage: broken });
+
+      await world.start();
+
+      expect(world.written).toEqual([]);
+    });
+
+    test("fails a resumed run the same way, from the commit it pinned", async () => {
+      const world = setUp({
+        run: RESUMED_WITH_EXTENSION,
+        productStage: broken,
+      });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("extension_mismatch");
+    });
+  });
+
+  describe("when a stage cannot be read from its commit", () => {
+    const RAW = new Error(
+      "git ls-tree failed: fatal: bad object /Users/someone/.afk/repos/acme/blog.git",
+    );
+
+    test("fails the repository stage with a plain sentence, not git's output", async () => {
+      const world = setUp({ repositoryStageError: RAW });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual([
+        "setup_failed",
+        "could not read the extension of the repository acme/blog at aaaaaaa, so the run was not started",
+      ]);
+    });
+
+    test("fails the product stage with a plain sentence, not git's output", async () => {
+      const world = setUp({
+        run: WITH_EXTENSION,
+        productStageError: RAW,
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual([
+        "setup_failed",
+        `could not read the product extension ${EXTENSION} at eeeeeee, so the run was not started`,
+      ]);
+    });
+
+    test("keeps the raw detail in the log", async () => {
+      const world = setUp({ repositoryStageError: RAW });
+
+      await world.start();
+
+      expect(world.logged).toEqual([
+        [
+          "Failed to read the repository extension of run run-1 (the extension of the repository acme/blog at aaaaaaa):",
+          RAW,
+        ],
+      ]);
+    });
+  });
+
+  describe("when the product extension uses a reserved name", () => {
+    const reserved: ProductStageRead = {
+      ok: true,
+      stage: {
+        ...PRODUCT_STAGE,
+        skills: [{ name: "afk-review", source: "skills/afk-review" }],
+      },
+    };
+
+    test("fails with extension_mismatch that names the product extension", async () => {
+      const world = setUp({ run: WITH_EXTENSION, productStage: reserved });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual([
+        "extension_mismatch",
+        "the product extension uses names reserved by the factory: afk-review. The factory ships these itself and a product extension cannot replace them: rename or remove them in the extension repository",
+      ]);
+    });
+
+    test("names both stages when both use the reserved name", async () => {
+      const world = setUp({
+        run: WITH_EXTENSION,
+        productStage: reserved,
+        repositoryStage: {
+          ...REPOSITORY_STAGE,
+          skills: [{ name: "afk-review", source: ".claude/skills/afk-review" }],
+        },
+      });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toBe(
+        "the product extension uses names reserved by the factory: afk-review. The factory ships these itself and a product extension cannot replace them: rename or remove them in the extension repository; the repository uses names reserved by the factory: afk-review. The factory ships these itself and a repository cannot replace them: rename or remove them in the repository",
+      );
+    });
+  });
+
+  describe("when parts of the product and the repository would overwrite each other", () => {
+    test("fails with extension_mismatch and names the stage of each part", async () => {
+      const world = setUp({
+        run: WITH_EXTENSION,
+        productStage: {
+          ok: true,
+          stage: {
+            ...PRODUCT_STAGE,
+            skills: [{ name: "Foo", source: "skills/Foo" }],
+          },
+        },
+        repositoryStage: {
+          ...REPOSITORY_STAGE,
+          skills: [{ name: "foo", source: ".claude/skills/foo" }],
+        },
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual([
+        "extension_mismatch",
+        "the product extension and the repository have parts whose names differ only in case or form, so they would overwrite each other: Foo (the product extension) and foo (the repository). Rename or remove one of each pair",
+      ]);
+    });
+
+    test("names the product extension alone when both parts are its own", async () => {
+      const world = setUp({
+        run: WITH_EXTENSION,
+        productStage: {
+          ok: true,
+          stage: {
+            ...PRODUCT_STAGE,
+            agents: [
+              { name: "Bar", source: "agents/Bar.md" },
+              { name: "bar", source: "agents/bar.md" },
+            ],
+          },
+        },
+      });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toBe(
+        "the product extension has parts whose names differ only in case or form, so they would overwrite each other: Bar and bar. Rename or remove one of each pair",
+      );
+    });
+  });
+
+  test("fails with extension_mismatch when a part of the product cannot be written", async () => {
+    const world = setUp({
+      run: WITH_EXTENSION,
+      writeExtensions: async () => {
+        throw new ExtensionWriteError(
+          "product",
+          "skills/lint: ignored because its SKILL.md could not be extracted",
+        );
+      },
+    });
+
+    await world.start();
+
+    expect([world.latest().failureKind, world.latest().failureDetail]).toEqual([
+      "extension_mismatch",
+      "a part of the product extension could not be written: skills/lint: ignored because its SKILL.md could not be extracted",
+    ]);
+  });
+
+  test("lets an error that is not about the product extension fail the run as it is", async () => {
+    const world = setUp({
+      run: WITH_EXTENSION,
+      writeExtensions: async () => {
+        throw new Error("disk full");
+      },
+    });
+
+    await world.start();
+
+    expect([world.latest().failureKind, world.latest().failureDetail]).toEqual([
+      "agent_error",
+      "Error: disk full",
+    ]);
+  });
+
+  describe("when the run resumes", () => {
+    test("does not sync the extension repository", async () => {
+      const world = setUp({ run: RESUMED_WITH_EXTENSION });
+
+      await world.start();
+
+      expect(world.syncs).toEqual([]);
+    });
+
+    test("reads the product extension at the commit pinned on the run", async () => {
+      const world = setUp({ run: RESUMED_WITH_EXTENSION });
+
+      await world.start();
+
+      expect(world.productReads).toEqual([[EXTENSION, EXTENSION_SHA]]);
+    });
+
+    test("fails when the run has the repository but not the commit it was pinned at", async () => {
+      const world = setUp({
+        run: { ...RESUMED, extensionRepository: EXTENSION },
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual([
+        "agent_error",
+        `the run has the extension repository ${EXTENSION} but not the commit it was pinned at`,
+      ]);
+    });
+  });
+
+  describe("the pull request template", () => {
+    const templateOf = async (options: Parameters<typeof setUp>[0]) => {
+      const world = setUp(options);
+      await world.start();
+      return world.requests[1]?.prompt ?? "";
+    };
+    const promptWith = (template: string) =>
+      `<pr-template-${NONCE}>\n${template}\n</pr-template-${NONCE}>`;
+
+    test("uses the template of the product extension when the repository has none", async () => {
+      expect(
+        await templateOf({
+          run: WITH_EXTENSION,
+          productTemplate: "product template",
+        }),
+      ).toContain(promptWith("product template"));
+    });
+
+    test("prefers the template of the repository over the one of the product extension", async () => {
+      expect(
+        await templateOf({
+          run: WITH_EXTENSION,
+          productTemplate: "product template",
+          files: {
+            ".afk-factory/config.json": "config",
+            ".github/pull_request_template.md": "github template",
+          },
+        }),
+      ).toContain(promptWith("github template"));
+    });
+
+    test("prefers the template named in the config over the one of the product extension", async () => {
+      expect(
+        await templateOf({
+          run: WITH_EXTENSION,
+          productTemplate: "product template",
+          config: { ...CONFIG, prTemplate: "docs/pr.md" },
+          files: {
+            ".afk-factory/config.json": "config",
+            "docs/pr.md": "configured template",
+          },
+        }),
+      ).toContain(promptWith("configured template"));
+    });
+
+    test("falls back to the factory template when the product extension has none", async () => {
+      expect(await templateOf({ run: WITH_EXTENSION })).toContain(
+        promptWith("factory template"),
+      );
+    });
+
+    test("reads the template at the commit pinned on a resumed run", async () => {
+      const world = setUp({
+        run: RESUMED_WITH_EXTENSION,
+        productTemplate: "product template",
+      });
+
+      await world.start();
+
+      expect(world.requests.at(-1)?.prompt).toContain(
+        promptWith("product template"),
+      );
     });
   });
 });

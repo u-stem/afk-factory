@@ -12,10 +12,12 @@ import { join, posix } from "node:path";
 
 import { z } from "zod";
 
-import type {
-  ExtensionSources,
-  ExtensionStore,
-  WrittenExtensions,
+import {
+  type ExtensionSource,
+  type ExtensionSources,
+  type ExtensionStore,
+  ExtensionWriteError,
+  type WrittenExtensions,
 } from "@/server/application/ports/extension-store";
 import type {
   GitWorkspace,
@@ -30,6 +32,7 @@ import {
   AGENT_PLUGIN_NAME,
   collidingNames,
   type ExpectedInit,
+  type ExtensionStage,
   type InstructionFile,
   isValidPermissionRule,
   type MergedExtensions,
@@ -64,11 +67,11 @@ const AGENTS_DIR = ".claude/agents";
 // skill のフォルダそのものの項目。
 const SKILL_FOLDER = /^\.claude\/skills\/[^/]+$/;
 
-// リポジトリの拡張の `.claude/settings.json` のうち、読むのは permissions の allow と deny だけ。
-// hooks は、プロダクトの拡張を足すときに、そこへ置く。env と model は、接続先や認証を書き換えられるので読まない。
+// 拡張の設定のファイル(リポジトリの拡張は `.claude/settings.json`、プロダクトの拡張は `settings.json`)のうち、読むのは permissions の allow と deny だけ。
+// hooks は読まない。env と model は、接続先や認証を書き換えられるので読まない。
 // zod は知らないキーを捨てるので、ほかのキーは読んだ結果に残らない。
-// 規則は1つずつ確かめて捨てるので、ここでは中身を問わない。
-const repositorySettingsSchema = z.object({
+// 規則は1つずつ確かめるので、ここでは中身を問わない。
+export const permissionsSettingsSchema = z.object({
   permissions: z
     .object({
       allow: z.array(z.unknown()).default([]),
@@ -91,7 +94,7 @@ const writtenSettingsSchema = z.object({
 });
 
 // z.record は `__proto__` のキーを黙って捨てるので使わない。捨てたことを記録に残すため、キーはそのまま読む。
-const mcpConfigSchema = z.object({
+export const mcpConfigSchema = z.object({
   mcpServers: z
     .custom<Record<string, unknown>>(
       (value) =>
@@ -191,6 +194,7 @@ async function readJsonFile<T>(
   return parsed;
 }
 
+// JSON の文面を読んで、形を確かめる。JSON でないか形が合わなければ undefined を返す。
 function parseJson<T>(text: string, schema: z.ZodType<T>): T | undefined {
   let json: unknown;
   try {
@@ -395,7 +399,7 @@ export async function readRepositoryStage(
         fullName,
         sha,
         ".claude/settings.json",
-        repositorySettingsSchema,
+        permissionsSettingsSchema,
         skipped,
       ),
     ]);
@@ -417,7 +421,12 @@ export async function readRepositoryStage(
     instructions: instructionRead.files,
     skills,
     agents,
-    mcpServers: safeServers(mcp?.mcpServers ?? {}, skipped, factoryPorts),
+    mcpServers: safeServers(
+      mcp?.mcpServers ?? {},
+      skipped,
+      factoryPorts,
+      ".mcp.json",
+    ),
     allow: validRules(settings?.permissions.allow ?? [], "allow", skipped),
     deny: validRules(settings?.permissions.deny ?? [], "deny", skipped),
     reserved: [],
@@ -447,23 +456,33 @@ function pointsAtFactory(
   return LOOPBACK_HOSTNAMES.has(hostname) && factoryPorts.includes(port);
 }
 
-// 渡さないサーバーを除く。除いたものは、理由を `skipped` に足す。
-// 危ない名前のサーバーと、ファクトリー自身を指すサーバーを除く。
-// 非同期の読み取りがすべて終わった後で呼ぶので、`skipped` の並びは、いつも MCP、allow、deny の順になる。
-function safeServers(
+/**
+ * 渡さないサーバーを除く。除いたものは、理由を `skipped` に足す。
+ *
+ * 危ない名前のサーバーと、ファクトリー自身を指すサーバーを除く。
+ * 非同期の読み取りがすべて終わった後で呼ぶと、`skipped` の並びは、いつも MCP、allow、deny の順になる。
+ *
+ * @param servers 設定のファイルの `mcpServers`。
+ * @param skipped 除いた理由を足す先。
+ * @param factoryPorts このファクトリーが待ち受けているポート。
+ * @param file 理由に書く、設定のファイルのパス。
+ * @returns 渡すサーバー。
+ */
+export function safeServers(
   servers: Readonly<Record<string, unknown>>,
   skipped: string[],
   factoryPorts: readonly number[],
+  file: string,
 ): Record<string, unknown> {
   const safe: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(servers)) {
     if (DANGEROUS_SERVER_NAMES.has(name)) {
       skipped.push(
-        `.mcp.json: dropped the MCP server named ${JSON.stringify(name)}`,
+        `${file}: dropped the MCP server named ${JSON.stringify(name)}`,
       );
     } else if (pointsAtFactory(value, factoryPorts)) {
       skipped.push(
-        `.mcp.json: dropped the MCP server named ${JSON.stringify(name)} because it points at this factory`,
+        `${file}: dropped the MCP server named ${JSON.stringify(name)} because it points at this factory`,
       );
     } else {
       safe[name] = value;
@@ -472,16 +491,20 @@ function safeServers(
   return safe;
 }
 
-// サブエージェントは、リポジトリの拡張のものだけを、リポジトリから取り出せる。本体にサブエージェントを持たせるときに、ここを広げる。
-function assertAgentFromRepository(item: {
-  readonly name: string;
-  readonly stage: string;
-}): void {
-  if (item.stage !== "repository") {
+// 部品の中身を読む、段のリポジトリとコミット。本体の部品は同梱したファイルなので、元を持たない。
+// 本体にサブエージェントを持たせるときは、同梱したフォルダから写す書き方を足す。
+function sourceOf(
+  sources: ExtensionSources,
+  stage: ExtensionStage,
+  label: string,
+): ExtensionSource {
+  const source = stage === "product" ? sources.product : sources.repository;
+  if (stage === "factory" || source === null) {
     throw new Error(
-      `Cannot read agent ${item.name} from the ${item.stage} stage: only repository extensions can be copied`,
+      `Cannot read ${label} from the ${stage} stage: it has no source repository`,
     );
   }
+  return source;
 }
 
 // 本体の skill は、同梱したフォルダを、そのまま plugin に写す。
@@ -508,10 +531,11 @@ async function writeSkill(
     copyBundledSkill(pluginDir, item);
     return undefined;
   }
+  const source = sourceOf(sources, item.stage, `skill ${item.name}`);
   const dest = join(pluginDir, "skills", item.name);
   await sources.git.exportDirectory(
-    sources.fullName,
-    sources.sha,
+    source.fullName,
+    source.sha,
     item.source,
     dest,
   );
@@ -528,10 +552,10 @@ async function writeAgent(
   pluginDir: string,
   item: MergedExtensions["agents"][number],
 ): Promise<string | undefined> {
-  assertAgentFromRepository(item);
+  const source = sourceOf(sources, item.stage, `agent ${item.name}`);
   const text = await sources.git.readFile(
-    sources.fullName,
-    sources.sha,
+    source.fullName,
+    source.sha,
     item.source,
   );
   if (text === undefined) {
@@ -549,10 +573,11 @@ type Dropped = {
 };
 
 // 捨てた部品を、記録の部品から除き、理由を `skipped` として足す。
+// 捨てるのはリポジトリの拡張の部品だけである(`discard`)ので、リポジトリの拡張のものとして足す。
 function writtenRecord(
   merged: MergedExtensions,
   dropped: readonly Dropped[],
-  sha: string,
+  repositorySha: string,
 ): MergedExtensions["record"] {
   return [
     ...merged.record.filter(
@@ -565,7 +590,7 @@ function writtenRecord(
       kind: "skipped",
       name: item.note,
       stage: "repository",
-      sha,
+      sha: repositorySha,
     })),
   ];
 }
@@ -649,6 +674,18 @@ function assertNoCollisions(merged: MergedExtensions): void {
   }
 }
 
+// 書けなかった部品を、捨てる理由として返す。プロダクトの拡張の部品は、捨てずに実行を止める。
+// 人が1人で書く場所なので、黙って抜けると、決まりが消えるため。
+function discard(
+  stage: ExtensionStage,
+  note: string | undefined,
+): string | undefined {
+  if (note !== undefined && stage === "product") {
+    throw new ExtensionWriteError(stage, note);
+  }
+  return note;
+}
+
 /**
  * 拡張のファイルを書く `ExtensionStore` を作る。
  */
@@ -664,13 +701,19 @@ export function createExtensionStore(): ExtensionStore {
       );
       const dropped: Dropped[] = [];
       for (const item of merged.skills) {
-        const note = await writeSkill(sources, pluginDir, item);
+        const note = discard(
+          item.stage,
+          await writeSkill(sources, pluginDir, item),
+        );
         if (note !== undefined) {
           dropped.push({ kind: "skill", name: item.name, note });
         }
       }
       for (const item of merged.agents) {
-        const note = await writeAgent(sources, pluginDir, item);
+        const note = discard(
+          item.stage,
+          await writeAgent(sources, pluginDir, item),
+        );
         if (note !== undefined) {
           dropped.push({ kind: "agent", name: item.name, note });
         }
@@ -679,7 +722,7 @@ export function createExtensionStore(): ExtensionStore {
       return {
         dir,
         expected: expectedInit(merged, dropped),
-        record: writtenRecord(merged, dropped, sources.sha),
+        record: writtenRecord(merged, dropped, sources.repository.sha),
         findChange: async () => firstDifference(written, fingerprint(dir)),
       };
     },

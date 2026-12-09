@@ -44,7 +44,7 @@ type RegisteredRepository = {
  * プロダクトに結んだ拡張リポジトリ。`fullName` は、結んだときに GitHub が返した正式な `owner/name`。
  *
  * `githubId` は、いつも持つ。登録のときに、ID で GitHub に確かめ直して結ぶため。
- * 改名は追従しない。名前は、結んだときのままである。
+ * 名前は、着手の前の確かめが GitHub に ID で問い合わせたときに、今の名前に書き戻す。
  */
 export type ProductExtension = {
   readonly fullName: string;

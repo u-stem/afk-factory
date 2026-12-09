@@ -21,6 +21,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { ProductExtensionChecks } from "@/server/application/product-extension-checks";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import type { RunControl } from "@/server/application/run-control";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
@@ -69,6 +70,7 @@ type Factory = {
    * 登録したリポジトリの設定のファイルを、まだ読んでいないか。画面が、読み直しを続けるかを決めるのに使う。
    * 読むまで、行は「設定のファイルがありません」と言えないので、自動進行が切れていても、読み終えた結果を出すために続ける。
    * 読めない理由(gh にログインしていない、枠が埋まっている、取り込めない)では、いつまでも続けない。
+   * 結んだ拡張リポジトリの中身を、まだ読んでいないときも、同じに真にする。
    * 読んでいないリポジトリの、登録した時刻とサーバーを起こした時刻の遅い方から、`UNREAD_CONFIG_POLLING_MS` の間だけ、真にする。
    */
   readonly configsUnread: boolean;
@@ -141,9 +143,16 @@ export function createGetFactory(deps: {
   >;
   readonly products: Pick<
     ProductRepository,
-    "listRegisteredRepositories" | "listRepositoryRegistrations"
+    | "listRegisteredRepositories"
+    | "listRepositoryRegistrations"
+    | "listLiveExtensions"
   >;
   readonly configs: Pick<RepositoryConfigs, "last">;
+  /** 拡張リポジトリの確かめの記憶。まだ読んでいない拡張リポジトリがあるかを決めるのに使う。 */
+  readonly extensionChecks: Pick<
+    ProductExtensionChecks,
+    "last" | "requestedAt"
+  >;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
   /** PR の取り込みの、次に鳴る時刻。 */
@@ -197,16 +206,34 @@ export function createGetFactory(deps: {
     const unread = deps.products
       .listRegisteredRepositories()
       .filter((row) => deps.configs.last(row.fullName) === undefined);
-    if (unread.length === 0) return false;
     const now = deps.clock.now().getTime();
     const registrations = deps.products.listRepositoryRegistrations();
-    return unread.some((row) => {
-      const since = Math.max(
-        startedAtMs,
-        registrations.get(row.id)?.getTime() ?? startedAtMs,
+    return (
+      unread.some((row) => {
+        const since = Math.max(
+          startedAtMs,
+          registrations.get(row.id)?.getTime() ?? startedAtMs,
+        );
+        return now - since < UNREAD_CONFIG_POLLING_MS;
+      }) || extensionsUnread(now)
+    );
+  }
+
+  // 結んだ拡張リポジトリで、まだ読んでいないものがあり、確かめを頼まれた時刻(なければサーバーを起こした時刻)から、`UNREAD_CONFIG_POLLING_MS` が経っていなければ真。
+  // 結んだ直後の画面が、確かめの結果を読み直せるようにするため。
+  function extensionsUnread(now: number): boolean {
+    return deps.products
+      .listLiveExtensions()
+      .some(
+        ({ githubId }) =>
+          deps.extensionChecks.last(githubId) === undefined &&
+          now -
+            Math.max(
+              startedAtMs,
+              deps.extensionChecks.requestedAt(githubId) ?? 0,
+            ) <
+            UNREAD_CONFIG_POLLING_MS,
       );
-      return now - since < UNREAD_CONFIG_POLLING_MS;
-    });
   }
 
   // GitHub のコメントの受け取りを、上限のために止めている、確認待ちの項目の PR。

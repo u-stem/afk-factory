@@ -1,13 +1,27 @@
+import {
+  type ExtensionBlocker,
+  extensionBlocker,
+} from "@/server/application/extension-blocker";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type { ProductExtensionChecks } from "@/server/application/product-extension-checks";
 import {
   type RepositoryBlocker,
   repositoryBlocker,
 } from "@/server/application/repository-blocker";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
-import type { Product } from "@/server/domain/product";
+import type { Product, ProductExtension } from "@/server/domain/product";
 
-/** 1件のプロダクト。登録したリポジトリごとに、設定のファイルがないと分かっているか(`configMissing`)と、使えない理由(`blocker`)を持つ。 */
-export type ProductDetail = Omit<Product, "repositories"> & {
+/**
+ * 1件のプロダクト。登録したリポジトリごとに、設定のファイルがないと分かっているか(`configMissing`)と、使えない理由(`blocker`)を持つ。
+ * 拡張リポジトリは、そのプロダクトの作業項目のすべてを着手できなくしている理由(`blocker`)を持つ。
+ */
+export type ProductDetail = Omit<Product, "repositories" | "extension"> & {
+  readonly extension:
+    | (ProductExtension & {
+        /** 拡張リポジトリを取り込めないか、中身が正しくない理由。なければ null。まだ確かめていないときも null。 */
+        readonly blocker: ExtensionBlocker | null;
+      })
+    | null;
   readonly repositories: readonly (Product["repositories"][number] & {
     /**
      * 設定のファイルがないと分かっているか。まだ読んでいないときと、読んだ結果がほかのときは偽。
@@ -26,8 +40,9 @@ export type GetProduct = (id: string) => ProductDetail | undefined;
  *
  * 各リポジトリに、設定のファイルがないと分かっているかと、使えない理由を添える。
  * 使えない理由は、新しく GitHub に問い合わせず、保存した最後の確かめの結果と、設定のファイルの確かめの記憶から決める(`repositoryBlocker`)。
+ * 拡張リポジトリの理由は、拡張リポジトリの確かめの記憶から決める(`extensionBlocker`)。
  *
- * @param deps プロダクトの保存先と、設定のファイルの確かめの記憶。
+ * @param deps プロダクトの保存先と、設定のファイルの確かめの記憶と、拡張リポジトリの確かめの記憶。
  * @returns 生きているプロダクトを、リポジトリと一緒に返す関数。なければ undefined を返す。
  */
 export function createGetProduct(deps: {
@@ -36,13 +51,24 @@ export function createGetProduct(deps: {
     "findById" | "listRepositoryChecks"
   >;
   readonly configs: Pick<RepositoryConfigs, "last">;
+  readonly extensionChecks: Pick<ProductExtensionChecks, "last">;
 }): GetProduct {
   return (id) => {
     const product = deps.repository.findById(id);
     if (product === undefined) return undefined;
     const checks = deps.repository.listRepositoryChecks(id);
+    const { extension } = product;
     return {
       ...product,
+      extension:
+        extension === null
+          ? null
+          : {
+              ...extension,
+              blocker: extensionBlocker(
+                deps.extensionChecks.last(extension.githubId),
+              ),
+            },
       repositories: product.repositories.map((repository) => {
         const config = deps.configs.last(repository.fullName)?.read;
         const blocker = repositoryBlocker({

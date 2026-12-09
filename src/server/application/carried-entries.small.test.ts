@@ -12,6 +12,8 @@ import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 const AT = new Date("2026-12-09T00:00:00.000Z");
 
 const RUN: Run = {
+  extensionRepository: null,
+  extensionSha: null,
   id: "run-r1",
   workItemId: "item-1",
   attempt: 2,

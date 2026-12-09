@@ -11,6 +11,8 @@ type StatusChange = Parameters<WorkItemRepository["setStatus"]>[3];
 
 function run(id: string): Run {
   return {
+    extensionRepository: null,
+    extensionSha: null,
     id,
     workItemId: "item-1",
     attempt: 1,

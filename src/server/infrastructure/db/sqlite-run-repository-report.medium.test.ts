@@ -58,6 +58,8 @@ function newRun(id: string, overrides: Partial<NewRun> = {}): NewRun {
     repository: "acme/web",
     branch: "chore/afk-1",
     startedAt: STARTED_AT,
+    extensionRepository: null,
+    extensionSha: null,
     ...overrides,
   };
 }

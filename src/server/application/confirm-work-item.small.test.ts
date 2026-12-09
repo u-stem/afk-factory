@@ -34,6 +34,8 @@ const ITEM: WorkItem = {
 
 function run(id: string, overrides: Partial<Run> = {}): Run {
   return {
+    extensionRepository: null,
+    extensionSha: null,
     id,
     workItemId: "item-1",
     attempt: 1,

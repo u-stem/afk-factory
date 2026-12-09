@@ -52,6 +52,11 @@ export type ConfigIssue = NonNullable<
   WorkItemDetail["configIssues"]
 >["items"][number];
 
+/** 拡張リポジトリの、悪いファイルの1か所。 */
+export type ExtensionIssue = NonNullable<
+  WorkItemDetail["extensionIssues"]
+>["items"][number];
+
 /** 終わっていない項目の一覧と、終わった項目の数。 */
 export type WorkItemList = InferResponseType<WorkItemsRoute["$get"], 200>;
 

@@ -14,6 +14,8 @@ const NOW = new Date("2026-12-03T09:00:00.000Z");
 
 function run(id: string, workItemId: string): Run {
   return {
+    extensionRepository: null,
+    extensionSha: null,
     id,
     workItemId,
     attempt: 1,

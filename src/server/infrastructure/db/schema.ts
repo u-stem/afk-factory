@@ -207,6 +207,12 @@ export const runs = sqliteTable(
     // この実行が push したコミット。成功で終えた、push をした実行だけが持つ。
     // 答えだけで終えた実行は push しないので NULL。GitHub のコメントの受け取りが、PR の先頭と照らす。
     pushedSha: text("pushed_sha"),
+    // 着手のときに、作業項目のプロダクトに結んであった拡張リポジトリの正式な表記(owner/name)。
+    // 結んでいないプロダクトと、プロダクトのない項目は NULL。着手の後にプロダクトの結びが変わっても、動かさない。
+    extensionRepository: text("extension_repository"),
+    // 準備のときに読んだ、拡張リポジトリの既定のブランチの先頭のコミット。再開のときに、ネットワークに出ずに拡張を組み直すために持つ。
+    // 拡張リポジトリを持たない実行と、準備を終えていない実行は NULL。
+    extensionSha: text("extension_sha"),
     // 調査報告の JSON 文字列。調査の流れの実行だけが、成功で終えるときに書く。ほかの実行と、報告を残せなかった実行は NULL。
     // 形は domain の `InvestigationReport` で、読み戻すときに infrastructure で確かめる(`parseStoredReport`)。
     report: text("report"),

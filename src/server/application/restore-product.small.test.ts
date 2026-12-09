@@ -23,6 +23,8 @@ function setUp(result: "restored" | "not_found" | "name_taken") {
     setExtension: () => "set",
     clearExtension: () => "cleared",
     listExtensionRepositories: () => [],
+    listLiveExtensions: () => [],
+    renameExtension: () => {},
     listWorkRepositories: () => [],
   };
   return createRestoreProduct({ repository });

@@ -6,6 +6,7 @@ import type {
 } from "@/server/application/ports/github-repositories";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
+import { createStartBlocks } from "@/server/application/start-blocks";
 import type { Product, ProductExtension } from "@/server/domain/product";
 import type { ExtensionFieldError } from "@/server/domain/repository";
 import type { GithubRepository } from "@/server/domain/repository-access";
@@ -49,6 +50,8 @@ function setUp(
     works?: readonly RepositoryOwner[];
     // 名前で引いたときの答え。
     byName?: (fullName: string) => GithubAnswer<FoundRepository>;
+    // 最初に読んだ後、GitHub の答えを待つ間に結び直された拡張リポジトリ。書き込みの直前に読むと、これが見える。
+    linkedMeanwhile?: ProductExtension;
   } = {},
 ) {
   const {
@@ -62,9 +65,24 @@ function setUp(
   const askedByName: string[] = [];
   const set: { productId: string; extension: ProductExtension }[] = [];
   const modes: (boolean | undefined)[] = [];
+  const forgotten: string[] = [];
+  const events: string[] = [];
+  const blocks = createStartBlocks();
+  blocks.set("item-1", {
+    reason: "extension_unavailable",
+    repository: "acme/old-kit",
+  });
+  let reads = 0;
   const setProductExtension = createSetProductExtension({
     repository: {
-      findById: () => stored,
+      findById: () => {
+        reads += 1;
+        return reads > 1 &&
+          stored !== undefined &&
+          options.linkedMeanwhile !== undefined
+          ? { ...stored, extension: options.linkedMeanwhile }
+          : stored;
+      },
       listWorkRepositories: () => works,
       setExtension: (productId, extension, mode) => {
         set.push({ productId, extension });
@@ -82,8 +100,26 @@ function setUp(
         return byName(fullName);
       },
     },
+    extensionChecks: {
+      forget: (githubId) => {
+        forgotten.push(githubId);
+      },
+    },
+    blocks,
+    onMayStart: () => {
+      events.push("may start");
+    },
   });
-  return { setProductExtension, asked, askedByName, set, modes };
+  return {
+    setProductExtension,
+    asked,
+    askedByName,
+    set,
+    modes,
+    forgotten,
+    events,
+    blocks,
+  };
 }
 
 describe("createSetProductExtension", () => {
@@ -322,4 +358,67 @@ describe("createSetProductExtension", () => {
       }),
     ).toEqual({ ok: false, reason: "occupied" });
   });
+
+  describe("after it linked the repository", () => {
+    const OLD: Product = {
+      ...PRODUCT,
+      extension: { fullName: "acme/old-kit", githubId: "R_old" },
+    };
+
+    test("forgets the memory of the new extension repository by its GitHub id", async () => {
+      const { setProductExtension, forgotten } = setUp();
+
+      await setProductExtension("product-a", { githubId: "R_kit" });
+
+      expect(forgotten).toEqual(["R_kit"]);
+    });
+
+    test("clears the marks of the repository linked just before it wrote, not the one it read first", async () => {
+      const { setProductExtension, blocks } = setUp({
+        linkedMeanwhile: { fullName: "acme/old-kit", githubId: "R_old" },
+      });
+
+      await setProductExtension("product-a", { githubId: "R_kit" });
+
+      expect(blocks.list()).toEqual([]);
+    });
+
+    test("has the start checked", async () => {
+      const { setProductExtension, events } = setUp();
+
+      await setProductExtension("product-a", { githubId: "R_kit" });
+
+      expect(events).toEqual(["may start"]);
+    });
+
+    test("clears the marks of the extension repository it replaced", async () => {
+      const { setProductExtension, blocks } = setUp({ stored: OLD });
+
+      await setProductExtension("product-a", { githubId: "R_kit" });
+
+      expect(blocks.list()).toEqual([]);
+    });
+
+    test("keeps the marks of another extension repository when nothing was replaced", async () => {
+      const { setProductExtension, blocks } = setUp();
+
+      await setProductExtension("product-a", { githubId: "R_kit" });
+
+      expect(blocks.list().length).toBe(1);
+    });
+  });
+
+  test.each([
+    ["the storage refuses", { written: "occupied" }],
+    ["GitHub finds nothing", { answer: found(null) }],
+  ] as const)(
+    "forgets nothing and has no start checked when %s",
+    async (_case, options) => {
+      const { setProductExtension, forgotten, events } = setUp(options);
+
+      await setProductExtension("product-a", { githubId: "R_kit" });
+
+      expect([forgotten, events]).toEqual([[], []]);
+    },
+  );
 });

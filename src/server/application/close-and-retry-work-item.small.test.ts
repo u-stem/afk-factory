@@ -43,6 +43,8 @@ function item(
 
 function run(id: string, prNumber: number | null = 7): InReviewRun {
   return {
+    extensionRepository: null,
+    extensionSha: null,
     id,
     workItemId: "item-1",
     attempt: 1,

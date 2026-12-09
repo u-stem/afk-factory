@@ -1,10 +1,10 @@
 import type { Result } from "@/server/domain/validation";
 
-/** 本体と拡張の段の一覧。プロダクトの拡張を足すときは、`"product"` を足す。 */
-export const EXTENSION_STAGES = ["factory", "repository"] as const;
+/** 本体と拡張の段の一覧。広い順に並べる。 */
+export const EXTENSION_STAGES = ["factory", "product", "repository"] as const;
 
 /** 拡張の段。 */
-type ExtensionStage = (typeof EXTENSION_STAGES)[number];
+export type ExtensionStage = (typeof EXTENSION_STAGES)[number];
 
 /** 拡張の記録の種類の一覧。 */
 export const EXTENSION_RECORD_KINDS = [
@@ -31,13 +31,13 @@ export const SETUP_SKILL_INVOCATION = `${AGENT_PLUGIN_NAME}:${SETUP_SKILL_NAME}`
 /** 名前を持つ拡張の部品。 */
 export type NamedItem = {
   readonly name: string;
-  /** 本体と拡張を書く側がファイルを取り出すための場所の目印。本体は同梱したフォルダの絶対パス、リポジトリの拡張は SHA の時点のパス。 */
+  /** 本体と拡張を書く側がファイルを取り出すための場所の目印。本体は同梱したフォルダの絶対パス、プロダクトとリポジトリの拡張は、それぞれのリポジトリの SHA の時点のパス。 */
   readonly source: string;
 };
 
 /** 段の指示のファイル1つ。 */
 export type InstructionFile = {
-  /** 記録に残す名前。リポジトリの拡張はリポジトリ直下からのパス、本体は同梱したファイルの名前。 */
+  /** 記録に残す名前。プロダクトとリポジトリの拡張は、それぞれのリポジトリ直下からのパス、本体は同梱したファイルの名前。 */
   readonly name: string;
   readonly content: string;
 };
@@ -53,13 +53,13 @@ export type StageExtensions = {
   readonly skills: readonly NamedItem[];
   /** 名前はファイル名から `.md` を除いたもの。 */
   readonly agents: readonly NamedItem[];
-  /** `.mcp.json` の `mcpServers`。中身は検証済みの JSON で、ここでは名前だけを見る。 */
+  /** MCP の設定(リポジトリの拡張は `.mcp.json`、プロダクトの拡張は `mcp.json`)の `mcpServers`。中身は検証済みの JSON で、ここでは名前だけを見る。 */
   readonly mcpServers: Readonly<Record<string, unknown>>;
   readonly allow: readonly string[];
   readonly deny: readonly string[];
-  /** 本体だけが持つ。本体の skill の名前を、より後の段が使うとエラーにする。置き換えを許さず、実行を止める。 */
+  /** 本体だけが持つ。本体の skill の名前を、より後の段(プロダクトの拡張とリポジトリの拡張)が使うとエラーにする。置き換えを許さず、実行を止める。 */
   readonly reserved: readonly string[];
-  /** 読めずに捨てた部品や規則の、短い英語の理由。パスを含む。読み取りが失敗しても実行は止めず、記録にだけ残す。 */
+  /** 捨てた部品や規則の、短い英語の理由。パスを含む。実行は止めず、記録にだけ残す。プロダクトの拡張は、読めない部品を捨てずに壊れたものとして扱うので、ここに入るのは安全のために外した部品だけ。 */
   readonly skipped: readonly string[];
 };
 
@@ -95,16 +95,25 @@ export type ExtensionError =
       readonly kind: "reserved_name";
       /** 本体が予約した名前。 */
       readonly name: string;
+      /** その名前を使った段。 */
+      readonly stage: ExtensionStage;
     }
   | {
       readonly kind: "colliding_names";
       readonly name: string;
       /** `name` と綴りだけが違い、同じフォルダやファイルになる名前。 */
       readonly other: string;
+      /** 綴りだけが違う部品の種類。 */
+      readonly part: "skill" | "agent";
+      /** `name` の部品を残した段。 */
+      readonly stage: ExtensionStage;
+      /** `other` の部品を残した段。 */
+      readonly otherStage: ExtensionStage;
     };
 
 const STAGE_HEADINGS: Readonly<Record<ExtensionStage, string>> = {
   factory: "ファクトリーの本体",
+  product: "プロダクトの拡張",
   repository: "リポジトリの拡張",
 };
 
@@ -119,7 +128,7 @@ const PRIORITY_SENTENCE =
  * allow と deny は、すべての段の和を取る。
  *
  * @param stages 広い順に並べた段。先頭が最も広い段。
- * @returns 重ねた結果。より後の段が、前の段の `reserved` にある名前を使っていたら(大文字小文字と全角半角の違いも同じ名前とみなす)、予約した名前をすべて返す。綴りだけが違う skill どうしか、サブエージェントどうしがあれば、その組を返す。
+ * @returns 重ねた結果。より後の段が、前の段の `reserved` にある名前を使っていたら(大文字小文字と全角半角の違いも同じ名前とみなす)、予約した名前を、使った段ごとにすべて返す。綴りだけが違う skill どうしか、サブエージェントどうしがあれば、その組と、それぞれを残した段を返す。
  */
 export function mergeExtensions(
   stages: readonly StageExtensions[],
@@ -129,7 +138,10 @@ export function mergeExtensions(
 
   const skills = mergeItems(stages, (stage) => stage.skills);
   const agents = mergeItems(stages, (stage) => stage.agents);
-  const collisions = collisionErrors(skills, agents);
+  const collisions = [
+    ...collisionErrors("skill", skills),
+    ...collisionErrors("agent", agents),
+  ];
   if (collisions.length > 0) return { ok: false, errors: collisions };
   const mcpServers = new Map<
     string,
@@ -277,8 +289,8 @@ export function collidingNames(
 function reservedNameErrors(
   stages: readonly StageExtensions[],
 ): ExtensionError[] {
-  // 同じ名前を、skill とサブエージェントなど、複数の部品が使っても、エラーは名前ごとに1つにする。報告するのは、予約した名前である。
-  const names = new Set<string>();
+  // 同じ名前を、skill とサブエージェントなど、複数の部品が使っても、エラーは段と名前ごとに1つにする。報告するのは、予約した名前である。
+  const errors: ExtensionError[] = [];
   const reserved = new Map<string, string>();
   for (const stage of stages) {
     const used = [
@@ -286,24 +298,46 @@ function reservedNameErrors(
       ...stage.agents.map((item) => item.name),
       ...Object.keys(stage.mcpServers),
     ];
+    const names = new Set<string>();
     for (const name of used) {
       const original = reserved.get(foldName(name));
       if (original !== undefined) names.add(original);
     }
+    for (const name of names) {
+      errors.push({ kind: "reserved_name", name, stage: stage.stage });
+    }
     for (const name of stage.reserved) reserved.set(foldName(name), name);
   }
-  return [...names].map((name) => ({ kind: "reserved_name", name }));
+  return errors;
 }
 
 // 綴りだけが違い、同じフォルダやファイルになる、skill どうし、サブエージェントどうしを見つける。
+// 名前は Map の鍵なので、綴りが同じ名前は重ならない。
 function collisionErrors(
-  skills: ReadonlyMap<string, unknown>,
-  agents: ReadonlyMap<string, unknown>,
+  part: "skill" | "agent",
+  items: ReadonlyMap<string, SurvivingItem>,
 ): ExtensionError[] {
-  return [
-    ...collidingNames(skills.keys()),
-    ...collidingNames(agents.keys()),
-  ].map(([name, other]) => ({ kind: "colliding_names", name, other }));
+  const seen = new Map<
+    string,
+    { readonly name: string; readonly stage: ExtensionStage }
+  >();
+  const errors: ExtensionError[] = [];
+  for (const [name, item] of items) {
+    const first = seen.get(foldName(name));
+    if (first === undefined) {
+      seen.set(foldName(name), { name, stage: item.stage });
+    } else {
+      errors.push({
+        kind: "colliding_names",
+        name: first.name,
+        other: name,
+        part,
+        stage: first.stage,
+        otherStage: item.stage,
+      });
+    }
+  }
+  return errors;
 }
 
 // ツールの名前。MCP の道具は、サーバー名にハイフンなどを含められる。

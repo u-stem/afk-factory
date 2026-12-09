@@ -1,5 +1,9 @@
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
-import type { ExpectedInit, MergedExtensions } from "@/server/domain/extension";
+import type {
+  ExpectedInit,
+  ExtensionStage,
+  MergedExtensions,
+} from "@/server/domain/extension";
 
 /**
  * 実行のために書いた拡張。
@@ -22,13 +26,40 @@ export type WrittenExtensions = {
   findChange(): Promise<string | undefined>;
 };
 
-/** リポジトリの拡張の skill とサブエージェントの中身を読む、リポジトリと着手の SHA。 */
-export type ExtensionSources = {
-  readonly git: GitWorkspace;
+/** 拡張のリポジトリと、読む時点のコミット。 */
+export type ExtensionSource = {
   /** GitHub の `owner/name`。 */
   readonly fullName: string;
   readonly sha: string;
 };
+
+/**
+ * skill とサブエージェントの中身を読む元。段ごとに、別のリポジトリのコミットを指す。
+ *
+ * 本体は同梱したファイルなので、元を持たない。
+ */
+export type ExtensionSources = {
+  readonly git: GitWorkspace;
+  /** プロダクトの拡張リポジトリの、着手のときに決めたコミット。結んでいないプロダクトと、プロダクトのない項目は null。 */
+  readonly product: ExtensionSource | null;
+  /** 作業するリポジトリの、着手のコミット。 */
+  readonly repository: ExtensionSource;
+};
+
+/**
+ * プロダクトの拡張の部品を、書けなかったことを知らせる例外。
+ *
+ * プロダクトの拡張は、読めない部品を捨てずに、実行を止める。リポジトリの拡張と違い、人が1人で書く場所なので、黙って抜けると、決まりが消えるため。
+ */
+export class ExtensionWriteError extends Error {
+  /** 書けなかった部品の段。 */
+  readonly stage: ExtensionStage;
+
+  constructor(stage: ExtensionStage, detail: string) {
+    super(detail);
+    this.stage = stage;
+  }
+}
 
 /**
  * 重ねた拡張を、エージェントに渡すファイルとして書く。
@@ -39,11 +70,12 @@ export interface ExtensionStore {
    *
    * 書く前に `ext/` を空にする。前の書き込みの skill とサブエージェントが、起動時の `system/init` に紛れないようにするため。
    * 書いた設定は読み戻して検証する。エージェントは、検証を通らない設定を黙って無視するため。
-   * 中身を書けない skill とサブエージェントは捨てる。`system/init` に現れず、理由の分からない食い違いになるため。
+   * リポジトリの拡張の、中身を書けない skill とサブエージェントは捨てる。`system/init` に現れず、理由の分からない食い違いになるため。
+   * プロダクトの拡張の、中身を書けない skill とサブエージェントは、捨てずに `ExtensionWriteError` を投げる。
    *
    * @param runDir 実行の場所の絶対パス。
    * @param merged 重ねた拡張。
-   * @param sources リポジトリの拡張の skill とサブエージェントの中身を読む元。
+   * @param sources プロダクトの拡張とリポジトリの拡張の、skill とサブエージェントの中身を読む元。
    * @returns 書いたフォルダと、起動時に現れるはずの値と、渡した拡張の記録。
    */
   write(

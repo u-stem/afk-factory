@@ -306,6 +306,7 @@ describe("sync", () => {
     expect(await workspace().sync(FULL_NAME)).toEqual({
       ok: false,
       detail: "origin has no default branch",
+      empty: true,
     });
   });
 
@@ -943,6 +944,76 @@ describe("listFiles", () => {
       expect(await workspace().listFiles(FULL_NAME, sha, dir)).toEqual([]);
     },
   );
+});
+
+describe("listFiles on a commit the clone does not have", () => {
+  test.each([
+    ["a folder", ".claude/agents"],
+    ["the whole repository", ""],
+  ])("throws instead of returning nothing (%s)", async (_case, dir) => {
+    commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    const message = await workspace()
+      .listFiles(FULL_NAME, "a".repeat(40), dir)
+      .then(
+        () => "",
+        (error: unknown) => (error instanceof Error ? error.message : ""),
+      );
+
+    expect(message).toStartWith("git ls-tree");
+  });
+});
+
+describe("listFiles on a commit whose tree cannot be read", () => {
+  // 木のオブジェクトがない、壊れたコミットを、複製に直に足して、その SHA を返す。コミットは読めるが、木は読めない。
+  function commitWithoutTree(): string {
+    const clone = join(repos, "acme", "blog.git");
+    const source = join(folder, "broken-commit");
+    writeFileSync(
+      source,
+      [
+        `tree ${"1".repeat(40)}`,
+        "author Test <test@example.com> 1700000000 +0000",
+        "committer Test <test@example.com> 1700000000 +0000",
+        "",
+        "broken",
+        "",
+      ].join("\n"),
+    );
+    return gitOk([
+      `--git-dir=${clone}`,
+      "hash-object",
+      "-t",
+      "commit",
+      "-w",
+      "--literally",
+      source,
+    ]).trim();
+  }
+
+  test("throws for the root, which exists whenever the commit does", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const sha = commitWithoutTree();
+
+    const message = await workspace()
+      .listFiles(FULL_NAME, sha, "")
+      .then(
+        () => "",
+        (error: unknown) => (error instanceof Error ? error.message : ""),
+      );
+
+    expect(message).toStartWith("git ls-tree failed");
+  });
+
+  test("returns nothing for a folder, because the commit probe cannot tell it from a missing one", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const sha = commitWithoutTree();
+
+    expect(await workspace().listFiles(FULL_NAME, sha, "skills")).toEqual([]);
+  });
 });
 
 describe("exportDirectory", () => {

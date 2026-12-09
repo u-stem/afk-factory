@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "7bbd0f73-6b3f-4189-b378-41e52c842dbb",
+  "id": "88ca67d8-7681-4b4b-9baa-c49601564b52",
   "prevId": "e4d5f614-a8f8-4265-b8df-f9f8088b532f",
   "tables": {
     "change_request_entries": {
@@ -1113,8 +1113,15 @@
           "notNull": false,
           "autoincrement": false
         },
-        "report": {
-          "name": "report",
+        "extension_repository": {
+          "name": "extension_repository",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "extension_sha": {
+          "name": "extension_sha",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

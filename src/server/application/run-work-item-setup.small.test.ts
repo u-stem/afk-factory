@@ -37,6 +37,8 @@ const NONCE = "0190-nonce";
 const CONFIG_PATH = ".afk-factory/config.json";
 
 const RUN: Run = {
+  extensionRepository: null,
+  extensionSha: null,
   id: "run-1",
   workItemId: "item-1",
   attempt: 1,
@@ -205,6 +207,8 @@ type Options = {
   startConfig?: string;
   /** リポジトリの拡張に上書きする値。 */
   repositoryStage?: Partial<StageExtensions>;
+  /** プロダクトの拡張に上書きする値。渡すと、プロダクトに拡張リポジトリを結んでいた実行にする。 */
+  productStage?: Partial<StageExtensions>;
   /** HEAD の `CLAUDE.md` の中身。省くと、決まりを守る短い文。null なら、読めない。 */
   claudeMd?: string | null;
   /** git が `CLAUDE.md` を無視するか。 */
@@ -227,7 +231,15 @@ function setUp(options: Options = {}) {
   const ciReads: string[] = [];
   const ignoreChecks: boolean[] = [];
   const nextHead = sequence(options.heads ?? [], { text: "agent" });
-  const run = options.run ?? RUN;
+  const run =
+    options.run ??
+    (options.productStage === undefined
+      ? RUN
+      : {
+          ...RUN,
+          extensionRepository: "acme/blog-kit",
+          extensionSha: "e".repeat(40),
+        });
   const commandResults = new Map(
     Object.entries(options.commandResults ?? {}).map(([command, results]) => [
       command,
@@ -261,7 +273,10 @@ function setUp(options: Options = {}) {
     },
     settings: { get: () => DEFAULT_FACTORY_SETTINGS },
     git: {
-      sync: async () => ({ ok: true, defaultBranch: "trunk", sha: SHA }),
+      sync: async (fullName) =>
+        fullName === "acme/blog-kit"
+          ? { ok: true, defaultBranch: "main", sha: "e".repeat(40) }
+          : { ok: true, defaultBranch: "trunk", sha: SHA },
       branchTaken: async () => false,
       readFile: async (_fullName, sha, path) => {
         readPaths.push(`${sha} ${path}`);
@@ -375,6 +390,17 @@ function setUp(options: Options = {}) {
     control: createRunControl(),
     ids: { generate: () => NONCE },
     dirs: { runs: "/data/runs" },
+    logError: () => {},
+    readProductStage: async () => ({
+      ok: true,
+      stage: {
+        ...FACTORY_STAGE,
+        stage: "product",
+        sha: "e".repeat(40),
+        instructions: [],
+        ...options.productStage,
+      },
+    }),
     readRepositoryStage: async () => ({
       ...FACTORY_STAGE,
       stage: "repository",
@@ -464,6 +490,30 @@ describe("a setup item", () => {
         detail:
           "the repository uses names reserved by the factory: initial-setup. The factory ships these itself and a repository cannot replace them: rename or remove them in the repository",
       });
+    });
+
+    test("fails the run when the product extension has a skill of the reserved name", async () => {
+      const result = await failure({
+        productStage: {
+          skills: [{ name: "initial-setup", source: "skills/initial-setup" }],
+        },
+      });
+
+      expect(result).toEqual({
+        kind: "extension_mismatch",
+        detail:
+          "the product extension uses names reserved by the factory: initial-setup. The factory ships these itself and a product extension cannot replace them: rename or remove them in the extension repository",
+      });
+    });
+
+    test("fails the run when the product extension has a skill of the reserved name in another case", async () => {
+      const result = await failure({
+        productStage: {
+          skills: [{ name: "Initial-Setup", source: "skills/Initial-Setup" }],
+        },
+      });
+
+      expect(result?.kind).toBe("extension_mismatch");
     });
 
     test("does not ask the agent when the repository has a skill of the reserved name", async () => {

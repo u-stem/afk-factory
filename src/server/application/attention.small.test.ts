@@ -12,6 +12,8 @@ import type { WorkItem } from "@/server/domain/work-item";
 const NOW = new Date("2026-12-07T09:00:00.000Z");
 
 const RUN: Run = {
+  extensionRepository: null,
+  extensionSha: null,
   id: "run-1",
   workItemId: "item-1",
   attempt: 1,

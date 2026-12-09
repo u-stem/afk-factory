@@ -165,6 +165,7 @@ beforeEach(async () => {
     listProducts: createListProducts({ repository: productRepository }),
     getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
     getFactory: createGetFactory({
+      extensionChecks: { last: () => undefined, requestedAt: () => undefined },
       settings: settingsRepository,
       status: {
         login: async () => ({ loggedIn: true, expiresAt: null }),

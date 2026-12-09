@@ -40,6 +40,8 @@ function setUp() {
     updatedAt: AT,
   });
   runs.add({
+    extensionRepository: null,
+    extensionSha: null,
     id: "run-1",
     workItemId: "item-a",
     attempt: 1,
@@ -104,6 +106,8 @@ describe("createRecentFinishedRuns with the SQLite repositories", () => {
     const { cache, runs } = setUp();
     runs.update("run-1", { result: "failed", finishedAt: FINISHED_AT });
     runs.add({
+      extensionRepository: null,
+      extensionSha: null,
       id: "run-2",
       workItemId: "item-a",
       attempt: 2,

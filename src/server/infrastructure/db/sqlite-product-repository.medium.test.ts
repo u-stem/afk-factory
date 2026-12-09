@@ -1033,6 +1033,8 @@ describe("removeRepository with work items", () => {
     results.forEach((result, index) => {
       const id = `run-${index + 1}`;
       store.add({
+        extensionRepository: null,
+        extensionSha: null,
         id,
         workItemId: "w",
         attempt: index + 1,
@@ -1482,6 +1484,64 @@ describe("addRepository next to the extension repositories", () => {
         repositoryOf("p", EXTENSION.fullName, "r", EXTENSION.githubId),
       ),
     ).toBe("added");
+  });
+});
+
+describe("listLiveExtensions", () => {
+  test("lists the extensions of the live products, one per product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.add(product("q"));
+    repository.add(product("none"));
+    repository.setExtension("p", EXTENSION);
+    repository.setExtension("q", EXTENSION);
+
+    expect(repository.listLiveExtensions()).toEqual([EXTENSION, EXTENSION]);
+  });
+
+  test("leaves out the extension of a deleted product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", EXTENSION);
+    repository.markDeleted("p", DELETED_AT);
+
+    expect(repository.listLiveExtensions()).toEqual([]);
+  });
+});
+
+describe("renameExtension", () => {
+  const RENAMED = { fullName: "acme/blog-kit-new", githubId: "R_kit" };
+
+  test("writes the new name to every product that links the id, live or deleted", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.add(product("q"));
+    repository.setExtension("p", EXTENSION);
+    repository.setExtension("q", EXTENSION);
+    repository.markDeleted("q", DELETED_AT);
+
+    repository.renameExtension("R_kit", RENAMED.fullName);
+
+    expect(repository.listExtensionRepositories()).toEqual([RENAMED, RENAMED]);
+  });
+
+  test("leaves the extension of another id alone", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", OTHER_EXTENSION);
+
+    repository.renameExtension("R_kit", RENAMED.fullName);
+
+    expect(repository.listExtensionRepositories()).toEqual([OTHER_EXTENSION]);
+  });
+
+  test("leaves a product without an extension without one", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+
+    repository.renameExtension("R_kit", RENAMED.fullName);
+
+    expect(repository.findById("p")?.extension).toBeNull();
   });
 });
 

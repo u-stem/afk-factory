@@ -320,6 +320,7 @@ function setUp(options: Options = {}) {
   // 答えの頼み、答えの保存、push が起きた順。
   const order: string[] = [];
   const syncs: string[] = [];
+  const productReads: [string, string][] = [];
   const syncedBranches: (string | undefined)[] = [];
   const sinceBase: [string, string][] = [];
   const diffs: [string, string][] = [];
@@ -530,6 +531,13 @@ function setUp(options: Options = {}) {
     clock: { now: () => NOW },
     control,
     ids: { generate: () => "nonce" },
+    readProductStage: async (_git: unknown, fullName: string, sha: string) => {
+      productReads.push([fullName, sha]);
+      return {
+        ok: true as const,
+        stage: { ...EMPTY_STAGE, stage: "product" as const },
+      };
+    },
     readRepositoryStage: async () => EMPTY_STAGE,
     parseRepoConfig: (text: string | undefined) =>
       text === "config"
@@ -557,6 +565,7 @@ function setUp(options: Options = {}) {
     scheduledCleanups,
     pushes,
     syncs,
+    productReads,
     syncedBranches,
     sinceBase,
     diffs,
@@ -691,6 +700,42 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.requests[0]?.cwd).toBe(WORKTREE);
+    });
+
+    test("reads the product extension at the commit copied from the run that created the pull request", async () => {
+      const world = setUp({
+        run: {
+          ...REVISION,
+          extensionRepository: "acme/blog-kit",
+          extensionSha: "e".repeat(40),
+        },
+      });
+
+      await world.start();
+
+      expect(world.productReads).toEqual([["acme/blog-kit", "e".repeat(40)]]);
+    });
+
+    test("does not sync the extension repository again", async () => {
+      const world = setUp({
+        run: {
+          ...REVISION,
+          extensionRepository: "acme/blog-kit",
+          extensionSha: "e".repeat(40),
+        },
+      });
+
+      await world.start();
+
+      expect(world.syncs).toEqual(["acme/blog"]);
+    });
+
+    test("reads no product extension for a pull request that started without one", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.productReads).toEqual([]);
     });
 
     test("syncs the clone", async () => {

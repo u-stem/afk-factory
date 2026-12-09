@@ -19,6 +19,8 @@ const SUMMARY: WorkItemSummary = {
 };
 
 const RUN: Run = {
+  extensionRepository: null,
+  extensionSha: null,
   id: "run-1",
   workItemId: "id-1",
   attempt: 1,

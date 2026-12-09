@@ -14,6 +14,18 @@ const INVALID = {
   issues: { items: [{ kind: "json" }], omitted: 0 },
 } as const;
 
+const BACKLOG = { reason: "investigation_backlog" } as const;
+
+const UNAVAILABLE = {
+  reason: "extension_unavailable",
+  repository: "acme/kit",
+} as const;
+const BROKEN = {
+  reason: "extension_invalid",
+  repository: "acme/kit",
+  issues: { items: [{ file: "mcp.json", problem: "not_json" }], omitted: 0 },
+} as const;
+
 describe("createStartBlocks", () => {
   test("clears the repository marks of the repository regardless of case", () => {
     const blocks = createStartBlocks();
@@ -34,6 +46,9 @@ describe("createStartBlocks", () => {
     ["an invalid config mark", INVALID],
     ["a config present mark", PRESENT],
     ["a setup in progress mark", IN_PROGRESS],
+    ["an unavailable extension mark", UNAVAILABLE],
+    ["an invalid extension mark", BROKEN],
+    ["an investigation backlog mark", BACKLOG],
   ] as const)(
     "keeps other marks when clearing repository marks (%s)",
     (_case, block) => {
@@ -78,6 +93,8 @@ describe("createStartBlocks", () => {
     ["a repository mark", { reason: "no_push", repository: "acme/web" }],
     ["a config present mark", PRESENT],
     ["a setup in progress mark", IN_PROGRESS],
+    ["an unavailable extension mark", UNAVAILABLE],
+    ["an invalid extension mark", BROKEN],
   ] as const)(
     "keeps other marks when clearing config marks (%s)",
     (_case, block) => {
@@ -109,6 +126,68 @@ describe("createStartBlocks", () => {
 
     expect(blocks.list()).toEqual([
       { workItemId: "item-1", reason: block.reason },
+    ]);
+  });
+
+  test.each([
+    ["unavailable", UNAVAILABLE],
+    ["invalid", BROKEN],
+  ] as const)(
+    "clears the extension marks of the repository (%s)",
+    (_case, block) => {
+      const blocks = createStartBlocks();
+      blocks.set("item-1", block);
+
+      blocks.clearExtension("acme/kit");
+
+      expect(blocks.list()).toEqual([]);
+    },
+  );
+
+  test("matches the repository of an extension mark regardless of case", () => {
+    const blocks = createStartBlocks();
+    blocks.set("item-1", UNAVAILABLE);
+
+    blocks.clearExtension("Acme/Kit");
+
+    expect(blocks.list()).toEqual([]);
+  });
+
+  test.each([
+    [
+      "another extension repository's mark",
+      { reason: "extension_unavailable", repository: "acme/other" },
+    ],
+    ["a missing config mark", MISSING],
+    ["a repository mark", { reason: "no_push", repository: "acme/kit" }],
+    ["an investigation backlog mark", BACKLOG],
+  ] as const)(
+    "keeps other marks when clearing extension marks (%s)",
+    (_case, block) => {
+      const blocks = createStartBlocks();
+      blocks.set("item-1", block);
+
+      blocks.clearExtension("acme/kit");
+
+      expect(blocks.get("item-1")).toEqual(block);
+    },
+  );
+
+  test("lists the reason of an invalid extension mark", () => {
+    const blocks = createStartBlocks();
+    blocks.set("item-1", BROKEN);
+
+    expect(blocks.list()).toEqual([
+      { workItemId: "item-1", reason: "extension_invalid" },
+    ]);
+  });
+
+  test("lists the reason of an investigation backlog mark", () => {
+    const blocks = createStartBlocks();
+    blocks.set("item-1", BACKLOG);
+
+    expect(blocks.list()).toEqual([
+      { workItemId: "item-1", reason: "investigation_backlog" },
     ]);
   });
 });

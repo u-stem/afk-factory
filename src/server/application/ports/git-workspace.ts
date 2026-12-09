@@ -1,6 +1,10 @@
 import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
 
-/** 複製を最新にした結果。失敗なら、その理由を人が読める文で持つ。 */
+/**
+ * 複製を最新にした結果。失敗なら、その理由を人が読める文で持つ。
+ *
+ * `empty` は、origin にコミットが1つもないために失敗したこと。それ以外の失敗では、ない。
+ */
 type SyncResult =
   | {
       readonly ok: true;
@@ -9,7 +13,11 @@ type SyncResult =
       /** 求めたブランチの先頭。求めなかったか、origin にブランチがなければ、ない。 */
       readonly branchHead?: string;
     }
-  | { readonly ok: false; readonly detail: string };
+  | {
+      readonly ok: false;
+      readonly detail: string;
+      readonly empty?: boolean;
+    };
 
 /**
  * コミットの木の中の1つの項目。
@@ -116,7 +124,8 @@ export interface GitWorkspace {
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param sha 読む時点のコミット。
    * @param dir リポジトリ直下からのフォルダのパス。空文字なら、リポジトリの全体。
-   * @returns パスの名前の順の項目。フォルダがないか、ファイルなら空。
+   * @returns パスの名前の順の項目。空になるのは、コミットが読めて、`dir` が、ないフォルダか、ファイルか、空のフォルダのときだけ。
+   * @throws コミットを読めないとき(複製にない、壊れている)。`dir` が空文字のときは、木を読めなければ、いつも投げる。空の答えと取り違えさせない。
    */
   listFiles(
     fullName: string,

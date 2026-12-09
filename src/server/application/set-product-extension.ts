@@ -1,5 +1,7 @@
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type { ProductExtensionChecks } from "@/server/application/product-extension-checks";
+import type { StartBlocks } from "@/server/application/start-blocks";
 import type { ExtensionFieldError } from "@/server/domain/repository";
 import { judgeRepositoryAccess } from "@/server/domain/repository-access";
 
@@ -75,9 +77,11 @@ async function refuseLegacyWorkRepository(
  * 消したプロダクトや、ない ID のために gh を起動しないよう、プロダクトを先に軽く確かめる。
  * 作業するリポジトリと兼ねないことは、書き込みと同じトランザクションで、保存先が確かめる。
  * その前に、ID を持たない作業するリポジトリが、選んだリポジトリの古い名前でないかを、名前で引いて確かめる。
- * 拡張リポジトリの中身は読まない。
+ * 拡張リポジトリの中身は、ここでは読まない。
+ * 結べたら、その拡張リポジトリの確かめの記憶を忘れ、書く直前に読んだ前の拡張リポジトリの印を外し、着手を確かめさせる(`onMayStart`)。
+ * 次の着手の確かめが、取り込み直して中身を読む。
  *
- * @param deps 保存先と、GitHub の問い合わせ。
+ * @param deps 保存先と、GitHub の問い合わせと、拡張リポジトリの確かめの記憶と、着手できない印の置き場と、着手を確かめさせる関数。
  * @returns 結んだら成功を返す関数。使ってはいけないか、作業するリポジトリなら `invalid`、
  *   gh で問い合わせられなければ `unavailable`、プロダクトがなければ `not_found`、
  *   `ifEmpty` で、別のリポジトリを結んでいれば `occupied` を返す。
@@ -88,11 +92,13 @@ export function createSetProductExtension(deps: {
     "findById" | "setExtension" | "listWorkRepositories"
   >;
   readonly github: Pick<GithubRepositories, "findById" | "findByName">;
+  readonly extensionChecks: Pick<ProductExtensionChecks, "forget">;
+  readonly blocks: Pick<StartBlocks, "clearExtension">;
+  readonly onMayStart: () => void;
 }): SetProductExtension {
   return async (productId, input) => {
-    if (deps.repository.findById(productId) === undefined) {
-      return { ok: false, reason: "not_found" };
-    }
+    const product = deps.repository.findById(productId);
+    if (product === undefined) return { ok: false, reason: "not_found" };
     const answer = await deps.github.findById(input.githubId);
     if (!answer.ok) {
       return {
@@ -109,13 +115,20 @@ export function createSetProductExtension(deps: {
     // 改名の後の今の名前と、古い名前の行は、名前では同じに見えないので、名前で引いて ID を知る。
     const refusal = await refuseLegacyWorkRepository(deps, repository.githubId);
     if (refusal !== undefined) return refusal;
-    // ここから書き込みまでは同期で走る。
+    // ここから書き込みまでは同期で走る。上で await している間に、結び直されているかもしれないので、前に結んでいたものは、書く直前に読み直す。
+    const previous = deps.repository.findById(productId)?.extension ?? null;
     const written = deps.repository.setExtension(
       productId,
       { fullName: repository.fullName, githubId: repository.githubId },
       { ifEmpty: input.ifEmpty === true },
     );
-    if (written === "set") return { ok: true };
+    if (written === "set") {
+      // 前の拡張リポジトリで付けた印は、もう当たらない。新しい拡張リポジトリは、次の確かめで読み直す。
+      if (previous !== null) deps.blocks.clearExtension(previous.fullName);
+      deps.extensionChecks.forget(repository.githubId);
+      deps.onMayStart();
+      return { ok: true };
+    }
     if (written === "product_not_found") {
       return { ok: false, reason: "not_found" };
     }
