@@ -414,6 +414,16 @@
     - 渡す道具の一覧が空なら、フックを切る設定のファイルを渡す
   - どの段の `settings.json` も、`disableAllHooks` を持ち込めない
     - 権限の規則しか読まないため
+- skill の本文のシェルコマンドは、動かさない
+  - skill の本文の `` !`コマンド` `` は、skill を呼び出したときに、ホストで動く
+    - エージェントの道具の呼び出しの外で動くので、権限の規則も効かない
+  - 2つの設定のファイルに、どちらも `disableSkillShellExecution: true` を書く
+    - どの段の skill にも効く（本体、プロダクトの拡張、リポジトリの拡張）
+    - 道具を渡す起動も、渡さない起動も、同じである
+  - コマンドを動かしたいときは、プロダクトの拡張のフックを使う
+  - どの段の `settings.json` も、このキーを書き換えられない
+    - ファクトリーが書く最上位のキーは、`permissions`、`attribution`、`disableSkillShellExecution` だけである
+    - 検査は、`extension-files.medium.test.ts` の「the settings of every session」にある
 - 重ねない
   - 名前での置き換えの対象にならない
   - リポジトリの拡張は、フックを足せず、消せず、置き換えられない

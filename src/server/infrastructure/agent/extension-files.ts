@@ -105,6 +105,7 @@ const bundledSettingsSchema = z.object({ permissions: permissionsSchema });
 const writtenSettingsSchema = z.object({
   permissions: permissionsSchema,
   attribution: z.object({ commit: z.string(), pr: z.string() }),
+  disableSkillShellExecution: z.literal(true),
 });
 const writtenNoHooksSettingsSchema = writtenSettingsSchema.extend({
   disableAllHooks: z.literal(true),
@@ -1001,6 +1002,9 @@ async function writeSettings(
     permissions: { allow: merged.allow, deny: merged.deny },
     // 末尾の行は指示には書かない。二重に付くのを防ぐため。
     attribution: { commit: COMMIT_TRAILER, pr: "" },
+    // skill の本文の `` !`コマンド` `` を、動かさない。呼び出されたときに、道具の呼び出しの外で、ホストのコマンドが動くため。
+    // どの段の skill にも効く。コマンドを動かすには、プロダクトの拡張のフックを使う。
+    disableSkillShellExecution: true,
   };
   for (const [file, content, schema] of [
     [SETTINGS_FILE, settings, writtenSettingsSchema],

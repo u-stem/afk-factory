@@ -1434,7 +1434,7 @@ describe("createExtensionStore", () => {
     expect(await readText("instructions.md")).toBe(merged.instructions);
   });
 
-  test("writes the settings with the permissions and the attribution", async () => {
+  test("writes the settings with the permissions, the attribution and the shell switch", async () => {
     const { merged, sha } = await mergedWith({
       ".claude/settings.json": jsonText({
         permissions: { allow: ["Bash(bun test:*)"] },
@@ -1452,6 +1452,58 @@ describe("createExtensionStore", () => {
         commit: "Co-Authored-By: Claude <noreply@anthropic.com>",
         pr: "",
       },
+      disableSkillShellExecution: true,
+    });
+  });
+
+  describe("the settings of every session", () => {
+    test.each([["settings.json"], ["settings.no-hooks.json"]])(
+      "%s turns off the shell commands in skill bodies",
+      async (file) => {
+        const { merged, sha } = await mergedWith({ "README.md": "x" });
+
+        await writeExtensions(merged, sha);
+
+        expect(JSON.parse(await readText(file))).toHaveProperty(
+          "disableSkillShellExecution",
+          true,
+        );
+      },
+    );
+
+    test("keeps the shell commands off whatever the settings of the repository say", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/settings.json": jsonText({
+          disableSkillShellExecution: false,
+          permissions: {},
+        }),
+      });
+
+      await writeExtensions(merged, sha);
+
+      expect(JSON.parse(await readText("settings.json"))).toHaveProperty(
+        "disableSkillShellExecution",
+        true,
+      );
+    });
+
+    test("has no top-level key besides the ones the factory sets", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/settings.json": jsonText({
+          model: "other",
+          env: { A: "1" },
+          hooks: {},
+          permissions: {},
+        }),
+      });
+
+      await writeExtensions(merged, sha);
+
+      expect(Object.keys(JSON.parse(await readText("settings.json")))).toEqual([
+        "permissions",
+        "attribution",
+        "disableSkillShellExecution",
+      ]);
     });
   });
 
