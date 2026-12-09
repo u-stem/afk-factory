@@ -372,12 +372,20 @@ async function latestRunOf(baseUrl: string, workItemId: string) {
   return latest;
 }
 
-/** 作業項目の一番新しい実行の ID を、API から読む。 */
-async function latestRunIdOf(
+/**
+ * 作業項目の、PR を作った実行のうち、一番新しいものの ID を、API から読む。
+ * 閉じた理由は、修正の実行ではなく、PR を作った実行に付ける。
+ */
+async function pullRequestRunIdOf(
   baseUrl: string,
   workItemId: string,
 ): Promise<string> {
-  return (await latestRunOf(baseUrl, workItemId)).id;
+  const run = (await runsOf(baseUrl, workItemId)).find(
+    (candidate) => candidate.originRunId === null,
+  );
+  if (run === undefined)
+    throw new Error(`No pull request run for ${workItemId}`);
+  return run.id;
 }
 
 /**
@@ -534,6 +542,22 @@ export async function seedAndRun(input: {
     REVISION_REQUESTS.failedRevision,
     1,
   );
+  // 後でマージされる項目には質問を、後で閉じられる項目には、見送られる頼みを出す。
+  // どちらも、コミットを足さずに、答えだけで終わる。確認待ちに戻ってから、PR が終わる。
+  await requestAndWait(
+    url,
+    "item to answer",
+    merged,
+    REVISION_REQUESTS.answered,
+    1,
+  );
+  await requestAndWait(
+    url,
+    "item to decline",
+    closed,
+    REVISION_REQUESTS.declined,
+    1,
+  );
   // マージした PR の参照に、人のコミットを1つ足す。起動し直した後の取り込みで、人のコミットを数えさせるため。
   // マージ済みと書く前に足す。書いた後だと、起動し直す前の取り込み(5分ごと)が、足す前の参照を数えうるため。
   await addHumanCommit(
@@ -586,7 +610,7 @@ export async function seedAndRun(input: {
   await assertHumanCommitCounted(url);
 
   // 閉じた PR の回に、閉じた理由を付ける。実行のタブで、選んだ見た目を撮るため。
-  const closedRunId = await latestRunIdOf(url, closed);
+  const closedRunId = await pullRequestRunIdOf(url, closed);
   await send(url, "PATCH", `api/work-items/${closed}/runs/${closedRunId}`, {
     closeReason: "approach",
   });
@@ -695,6 +719,8 @@ export async function seedAndRun(input: {
       canceledItem: canceled,
       closedItem: closed,
       mcpItem,
+      answeredItem: merged,
+      declinedItem: closed,
       revisedItem: revised,
       failedRevisionItem: failedRevision,
       revisionItem: revision,

@@ -165,7 +165,7 @@ const CASES: readonly Case[] = [
     mcp: workItemDetail,
     hidden: {
       changeRequest:
-        "A request that the user wrote on the screen; the MCP entry does not carry change requests (docs/development/entries.md).",
+        "A request that the user wrote on the screen, with the replies of the agent to it; the MCP entry does not carry change requests (docs/development/entries.md).",
     },
   },
   {
@@ -181,7 +181,7 @@ const CASES: readonly Case[] = [
       extensions:
         "Names of the repository's extensions; written by the repository.",
       changeRequest:
-        "A request that the user wrote on the screen; the MCP entry does not carry change requests (docs/development/entries.md).",
+        "A request that the user wrote on the screen, with the replies of the agent to it; the MCP entry does not carry change requests (docs/development/entries.md).",
     },
   },
   {

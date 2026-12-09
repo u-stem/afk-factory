@@ -63,7 +63,12 @@ describe("isAttemptOpen", () => {
 describe("isAttemptExpandable", () => {
   const REQUEST = {
     entries: [
-      { id: "entry-1", kind: "screen" as const, body: "Rename the helper" },
+      {
+        id: "entry-1",
+        kind: "screen" as const,
+        body: "Rename the helper",
+        reply: null,
+      },
     ],
     requestedAt: "2026-12-04T01:00:00.000Z",
   };

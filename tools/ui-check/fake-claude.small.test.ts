@@ -14,6 +14,7 @@ import {
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
 import {
+  commitsNothing,
   editWorkflow,
   entryReplies,
   initEvent,
@@ -24,7 +25,9 @@ import {
   parseClaudeArgs,
   prText,
   rateLimitEvent,
+  replyKindOf,
   resultEvent,
+  revisionEntries,
   setupConfigFile,
   setupPrText,
   workItemTitle,
@@ -388,5 +391,133 @@ describe("entryReplies", () => {
 
   test("answers one entry when the prompt does not say how many", () => {
     expect(entryReplies("hello").replies).toHaveLength(1);
+  });
+
+  test("answers with the kind that was decided for each entry", () => {
+    const replies = entryReplies(entryRepliesPrompt(3, false), [
+      "answer",
+      "decline",
+      "fix",
+    ]);
+
+    expect(replies.replies.map((reply) => reply.kind)).toEqual([
+      "answer",
+      "decline",
+      "fix",
+    ]);
+  });
+
+  test("answers in the asked shape for every kind", () => {
+    const replies = entryReplies(entryRepliesPrompt(3, false), [
+      "answer",
+      "decline",
+      "fix",
+    ]);
+
+    expect(ENTRY_REPLIES_FORMAT.parse(replies, 3)).toHaveLength(3);
+  });
+
+  test("writes a plain-text body for every kind", () => {
+    const replies = entryReplies(entryRepliesPrompt(3, false), [
+      "answer",
+      "decline",
+      "fix",
+    ]);
+
+    expect(replies.replies.every((reply) => !/[`*[#]/.test(reply.body))).toBe(
+      true,
+    );
+  });
+});
+
+describe("replyKindOf", () => {
+  test.each([
+    ["an ASCII question mark", "Is it on purpose?", "answer"],
+    ["a full-width question mark", "なぜ、この名前なのですか？", "answer"],
+    ["a question mark and a trailing space", "なぜですか? \n", "answer"],
+    ["a request to rewrite", "全体を書き直してください。", "decline"],
+    ["an ordinary request", "名前を直してください。", "fix"],
+    ["a question mark in the middle", "なぜ?を使うかを説明に足して。", "fix"],
+  ] as const)("reads %s", (_case, text, kind) => {
+    expect(replyKindOf(text)).toBe(kind);
+  });
+});
+
+describe("revisionEntries", () => {
+  const ITEM = { title: "Add a cart", description: "Details" };
+
+  test("reads the entries of a revision prompt in order", () => {
+    const prompt = revisionPrompt(
+      ITEM,
+      {
+        entries: [
+          { kind: "screen", body: "First.\nSecond line." },
+          { kind: "screen", body: "Third?" },
+        ],
+      },
+      "abc",
+      () => "n1",
+    );
+
+    expect(revisionEntries(prompt)).toEqual(["First.\nSecond line.", "Third?"]);
+  });
+
+  test("reads nothing from the prompt of a first implementation", () => {
+    expect(revisionEntries(implementPrompt(ITEM, () => "n1"))).toEqual([]);
+  });
+});
+
+describe("commitsNothing", () => {
+  test.each([
+    ["a run that is not a revision", undefined, false],
+    ["a revision run without entries", [], false],
+    ["only answers", ["answer", "answer"], true],
+    ["an answer and a decline", ["answer", "decline"], true],
+    ["a fix among answers", ["answer", "fix"], false],
+  ] as const)("decides for %s", (_case, kinds, expected) => {
+    expect(commitsNothing(kinds)).toBe(expected);
+  });
+});
+
+describe("nextSession and the reply kinds", () => {
+  const PROMPT = revisionPrompt(
+    { title: "Add a cart", description: "" },
+    {
+      entries: [
+        { kind: "screen", body: "Why?" },
+        { kind: "screen", body: "Rewrite all of it. 書き直してください。" },
+      ],
+    },
+    "abc",
+    () => "n1",
+  );
+
+  test("decides the kind of each entry from the first prompt of a revision run", () => {
+    const session = nextSession(undefined, {
+      resume: null,
+      jsonSchema: null,
+      prompt: PROMPT,
+    });
+
+    expect(session.replyKinds).toEqual(["answer", "decline"]);
+  });
+
+  test("keeps the kinds for the call that asks for the replies", () => {
+    const session = nextSession(
+      { costUsd: 0.42, title: "t", replyKinds: ["answer", "decline"] },
+      { resume: "s", jsonSchema: "{}", prompt: entryRepliesPrompt(2, false) },
+    );
+
+    expect(session.replyKinds).toEqual(["answer", "decline"]);
+  });
+
+  test("has no kinds for a run that is not a revision", () => {
+    const session = nextSession(undefined, {
+      resume: null,
+      jsonSchema: null,
+      prompt: implementPrompt({ title: "t", description: "" }, () => "n1"),
+    });
+
+    expect(session.replyKinds).toBeUndefined();
   });
 });

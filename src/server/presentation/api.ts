@@ -442,9 +442,22 @@ export function toDetailResponse(item: WorkItemDetail) {
   };
 }
 
-// 修正依頼の中身1件。画面と CLI が、種別と文を出す。
+// 修正依頼の中身1件。画面と CLI が、種別と文と、修正の実行の答えを出す。
+// 答えは、エージェントの出力なので、画面と CLI は平文で出す。MCP の入口には、出さない。
 function toEntryResponse(entry: ChangeRequestEntry) {
-  return { id: entry.id, kind: entry.kind, body: entry.body };
+  return {
+    id: entry.id,
+    kind: entry.kind,
+    body: entry.body,
+    reply:
+      entry.reply === null
+        ? null
+        : {
+            kind: entry.reply.kind,
+            body: entry.reply.body,
+            repliedAt: entry.reply.repliedAt.toISOString(),
+          },
+  };
 }
 
 // 時刻は ISO の文字列にする。分からない時刻は null のまま返す。

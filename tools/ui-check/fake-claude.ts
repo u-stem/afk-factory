@@ -6,7 +6,9 @@
  * 動き方が `workflow` のときは、ワークフロー(`UI_CHECK_WORKFLOW`)に secrets を使うステップを足してコミットする。
  * 動き方が `setup` のときは、設定のファイルを足してコミットする(初期設定の項目)。
  * 修正依頼の実行(プロンプトに依頼の区切りがある呼び出し)は、ふつうにコミットする。置き場に `REVISION_SLEEP_FILE` があるあいだだけ、動き方によらず、止められるまで待つ。
- * `--json-schema` が修正依頼の答えの形なら、すべての中身に「直した」と答える。初期設定の PR の文の形ならその文を、ほかは PR の題と本文を返す。
+ * ただし、依頼の中身が、質問(末尾が「?」)か、書き直しの頼み(「書き直」を含む)だけのときは、コミットしない(`replyKindOf`)。
+ * `--json-schema` が修正依頼の答えの形なら、中身ごとに答える。質問には「回答」、書き直しの頼みには「見送り」、ほかには「修正」を返す。
+ * 初期設定の PR の文の形ならその文を、ほかは PR の題と本文を返す。
  * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
  */
 
@@ -229,13 +231,64 @@ export function workItemTitle(prompt: string): string | null {
   return title === "" ? null : title;
 }
 
-/** 置き場に残す、セッションごとの値。 */
-type Session = { readonly costUsd: number; readonly title: string | null };
+/** 修正依頼の中身1件への、偽の claude の答えの種類。形は `infrastructure/agent/entry-replies.ts` に合わせる。 */
+export type ReplyKind = "fix" | "answer" | "decline";
+
+/** 置き場に残す、セッションごとの値。`replyKinds` は、修正依頼の実行が頼まれた中身ごとの、答えの種類。 */
+type Session = {
+  readonly costUsd: number;
+  readonly title: string | null;
+  readonly replyKinds?: readonly ReplyKind[] | undefined;
+};
 
 const sessionSchema = z.object({
   costUsd: z.number(),
   title: z.string().nullable(),
+  replyKinds: z.array(z.enum(["fix", "answer", "decline"])).optional(),
 });
+
+// サーバーの修正依頼の文で、中身を1件ずつ囲む区切り。区切りの名前は、前後で同じ。
+const CHANGE_REQUEST_ENTRY =
+  /<change-request-([^>\n]+)>\n([\s\S]*?)\n<\/change-request-\1>/g;
+
+/**
+ * 修正依頼の実行のプロンプトから、依頼の中身の文を、並び順に取り出す。
+ *
+ * @param prompt 渡されたプロンプト。
+ */
+export function revisionEntries(prompt: string): string[] {
+  return [...prompt.matchAll(CHANGE_REQUEST_ENTRY)].map(
+    (match) => match[2] ?? "",
+  );
+}
+
+/**
+ * 依頼の中身の文から、偽の claude が返す答えの種類を決める。
+ *
+ * 末尾が「?」か「？」なら質問なので、答える(`answer`)。「書き直」を含めば、大きすぎる頼みとみなして、見送る(`decline`)。ほかは、直す(`fix`)。
+ * 見本の依頼の文を、不自然な印なしで書き分けるため、文の形で決める。
+ *
+ * @param text 依頼の中身の文。
+ */
+export function replyKindOf(text: string): ReplyKind {
+  if (/[?？]\s*$/.test(text)) return "answer";
+  return text.includes("書き直") ? "decline" : "fix";
+}
+
+/**
+ * 修正依頼の実行が、コミットしない動き方かを答える。すべての中身が、直さない答え(質問と見送り)のときである。
+ *
+ * @param kinds 中身ごとの答えの種類。修正依頼の実行でなければ undefined。
+ */
+export function commitsNothing(
+  kinds: readonly ReplyKind[] | undefined,
+): boolean {
+  return (
+    kinds !== undefined &&
+    kinds.length > 0 &&
+    kinds.every((kind) => kind !== "fix")
+  );
+}
 
 /**
  * 呼び出しの後のセッションの値を決める。
@@ -256,9 +309,15 @@ export function nextSession(
       : call.resume !== null
         ? COSTS.fix
         : COSTS.implement;
+  // 修正依頼の実行の最初の呼び出しが、中身ごとの答えの種類を決め、答えを頼む呼び出しまで残す。
+  const replyKinds =
+    call.jsonSchema === null && isRevisionPrompt(call.prompt)
+      ? revisionEntries(call.prompt).map(replyKindOf)
+      : previous?.replyKinds;
   return {
     costUsd: Math.round(((previous?.costUsd ?? 0) + cost) * 100) / 100,
     title: previous?.title ?? workItemTitle(call.prompt),
+    ...(replyKinds === undefined ? {} : { replyKinds }),
   };
 }
 
@@ -311,22 +370,33 @@ export function isEntryRepliesSchema(jsonSchema: string): boolean {
 // サーバーの答えの頼み(`run-work-item-prompts.ts` の `entryRepliesPrompt`)が、中身の数を書く文。
 const ENTRY_COUNT = /修正依頼は (\d+) 件あります/;
 
+// 答えの種類ごとの、偽の claude の答えの文。依頼した人に向けた、日本語の平文である。
+const REPLY_BODIES = {
+  fix: "ご依頼の内容を直して、コミットしました。",
+  answer:
+    "合計は、カートの小計に送料を足して、注文を確定する処理の中で計算しています。コードは変えていません。",
+  decline:
+    "この作業項目の範囲を超える大きな変更なので、見送りました。別の作業項目に分けると、安全に進められます。",
+} as const satisfies Record<ReplyKind, string>;
+
 /**
  * 修正依頼の答えを作る。形は `infrastructure/agent/entry-replies.ts` の JSON Schema に合わせる。
  *
  * @param prompt 答えの頼みの文。中身の数を読む。読めなければ 1 件とみなす。
- * @returns すべての中身に、「直した」と答える。
+ * @param kinds 中身ごとの答えの種類。足りない分は「直した」とする。
  */
-export function entryReplies(prompt: string): {
-  replies: { entry: number; kind: "fix"; body: string }[];
+export function entryReplies(
+  prompt: string,
+  kinds: readonly ReplyKind[] = [],
+): {
+  replies: { entry: number; kind: ReplyKind; body: string }[];
 } {
   const count = Number(ENTRY_COUNT.exec(prompt)?.[1] ?? 1);
   return {
-    replies: Array.from({ length: count }, (_, index) => ({
-      entry: index + 1,
-      kind: "fix",
-      body: "ご依頼の内容を直して、コミットしました。",
-    })),
+    replies: Array.from({ length: count }, (_, index) => {
+      const kind = kinds[index] ?? "fix";
+      return { entry: index + 1, kind, body: REPLY_BODIES[kind] };
+    }),
   };
 }
 
@@ -562,7 +632,7 @@ async function main(): Promise<void> {
     }
     if (mode === "workflow") await commitWorkflow(session.title);
     else if (mode === "setup") await commitSetup(session.title);
-    else await commit(session.title);
+    else if (!commitsNothing(session.replyKinds)) await commit(session.title);
   }
   emit(
     resultEvent({
@@ -573,7 +643,7 @@ async function main(): Promise<void> {
         call.jsonSchema === null
           ? null
           : isEntryRepliesSchema(call.jsonSchema)
-            ? entryReplies(call.prompt)
+            ? entryReplies(call.prompt, session.replyKinds)
             : isSetupPrTextSchema(call.jsonSchema)
               ? setupPrText(session.title)
               : prText(session.title),

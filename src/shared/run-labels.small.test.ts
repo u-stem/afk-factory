@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type {
+  EntryReplyKind,
   FailureKind,
   PauseReason,
   WorkItemRunSummary,
@@ -14,6 +15,7 @@ import {
   isRevisionRun,
   phaseText,
   progressNoteOf,
+  REPLY_KIND_LABELS,
   revisionNoticeText,
   revisionStateOf,
   rowNoteOf,
@@ -744,6 +746,12 @@ const FAILURE_KINDS: Record<FailureKind, true> = {
   branch_diverged: true,
 };
 
+const REPLY_KINDS: Record<EntryReplyKind, true> = {
+  fix: true,
+  answer: true,
+  decline: true,
+};
+
 const CI_PAUSE_REASONS: Record<
   Extract<PauseReason, "ci_files_changed">,
   true
@@ -756,6 +764,20 @@ describe("the shared texts", () => {
     expect(Object.keys(FAILURE_LABELS).sort()).toEqual(
       Object.keys(FAILURE_KINDS).sort(),
     );
+  });
+
+  test("have a name for every kind of reply and no other", () => {
+    expect(Object.keys(REPLY_KIND_LABELS).sort()).toEqual(
+      Object.keys(REPLY_KINDS).sort(),
+    );
+  });
+
+  test.each([
+    ["fix", "修正"],
+    ["answer", "回答"],
+    ["decline", "見送り"],
+  ] as const)("names the reply kind %s as %s", (kind, name) => {
+    expect(REPLY_KIND_LABELS[kind]).toBe(name);
   });
 
   test("have a pause sentence for every CI pause reason and no other", () => {

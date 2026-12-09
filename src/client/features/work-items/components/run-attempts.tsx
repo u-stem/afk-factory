@@ -42,6 +42,7 @@ import { cn } from "@/client/lib/utils";
 import { formatDateTime } from "@/shared/date-format";
 import {
   isRevisionRun,
+  REPLY_KIND_LABELS,
   REVISION_MARK,
   REVISION_QUEUED_RESULT,
   RUN_RESULT_LABELS,
@@ -49,6 +50,9 @@ import {
 
 /** 実行を始めていない修正依頼。詳細の応答の `changeRequest` で、中身と依頼した時刻(ISO 8601)を持つ。 */
 type QueuedRequest = NonNullable<WorkItemDetail["changeRequest"]>;
+
+/** 修正依頼の中身1件。修正の実行が答えを返していれば、`reply` を持つ。 */
+type RequestEntry = QueuedRequest["entries"][number];
 
 // 失敗した回の中身。理由の文、通らなかった検証の名前、出力の末尾を出す。何を出すかは attemptFailureOf が決める。
 // 理由の文は、見出しの形(少し強い文字)にし、その下の説明の文と見分ける。知らせの帯に出ている回では省く。
@@ -167,14 +171,27 @@ function AttemptTitle({
   );
 }
 
+// 修正の実行が、依頼の中身1件に返した答え。種類の名前を小さく出し、その下に、そのままの文字で出す。
+// 答えはエージェントの出力なので、Markdown としても、リンクとしても読まない。行の区切りは残す。
+// 依頼の文と見分けるため、左に細い線を引く。色では分けない。
+// ダークでは、区切り線の色だと背景に沈むので、薄めた文字の色にする(回の左の縦の線と同じ)。
+function EntryReply({ reply }: { reply: NonNullable<RequestEntry["reply"]> }) {
+  return (
+    <div className="mt-1.5 border-l-2 border-border pl-3 dark:border-muted-foreground/30">
+      <p className="text-xs text-muted-foreground">
+        {REPLY_KIND_LABELS[reply.kind]}
+      </p>
+      <p className="mt-0.5 text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
+        <Phrases text={reply.body} />
+      </p>
+    </div>
+  );
+}
+
 // 修正の実行に頼んだことを、そのままの文字で出す。行の区切りを残し、Markdown や HTML としては読まない(信頼しないデータ)。
-// 中身は、並び順に、1件ずつの段落にする。
+// 中身は、並び順に、1件ずつの段落にする。答えがあれば、その中身の下に出す。
 // 見た目は、失敗の出力の箱と同じ控えめなトークンにする。
-function RequestContent({
-  entries,
-}: {
-  entries: readonly { id: string; body: string }[];
-}) {
+function RequestContent({ entries }: { entries: readonly RequestEntry[] }) {
   const labelId = useId();
   return (
     <div
@@ -186,15 +203,12 @@ function RequestContent({
         {REQUEST_CONTENT_LABEL}
       </p>
       {entries.map((entry, index) => (
-        <p
-          key={entry.id}
-          className={cn(
-            "text-[13px] leading-relaxed text-pretty whitespace-pre-wrap",
-            index === 0 ? "mt-1" : "mt-2",
-          )}
-        >
-          <Phrases text={entry.body} />
-        </p>
+        <div key={entry.id} className={cn(index === 0 ? "mt-1" : "mt-3")}>
+          <p className="text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
+            <Phrases text={entry.body} />
+          </p>
+          {entry.reply !== null && <EntryReply reply={entry.reply} />}
+        </div>
       ))}
     </div>
   );

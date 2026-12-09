@@ -2786,9 +2786,56 @@ describe("GET /api/work-items/:id/runs", () => {
                 id: "entry-1",
                 kind: "screen",
                 body: "Rename the helper.",
+                reply: null,
               },
             ],
             requestedAt: STARTED_AT.toISOString(),
+          },
+        },
+      ],
+    });
+  });
+
+  test("returns the reply of the agent to an entry with an ISO time", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...LISTED_RUN,
+          originRunId: "run-0",
+          changeRequest: {
+            entries: [
+              {
+                id: "entry-1",
+                kind: "screen",
+                body: "Why is it named so?",
+                reply: {
+                  kind: "answer",
+                  body: "On purpose.",
+                  repliedAt: STARTED_AT,
+                },
+              },
+            ],
+            requestedAt: STARTED_AT,
+          },
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({
+      items: [
+        {
+          changeRequest: {
+            entries: [
+              {
+                reply: {
+                  kind: "answer",
+                  body: "On purpose.",
+                  repliedAt: STARTED_AT.toISOString(),
+                },
+              },
+            ],
           },
         },
       ],
@@ -3793,7 +3840,14 @@ describe("GET /api/work-items/:id with a change request", () => {
       status: 200,
       body: {
         changeRequest: {
-          entries: [{ id: "entry-1", kind: "screen", body: "Fix the title." }],
+          entries: [
+            {
+              id: "entry-1",
+              kind: "screen",
+              body: "Fix the title.",
+              reply: null,
+            },
+          ],
           requestedAt: "2026-12-01T10:30:00.456Z",
         },
       },

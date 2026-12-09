@@ -6,7 +6,11 @@ import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { formatDateTime } from "@/shared/date-format";
 import { formatMinutes, formatUsd } from "@/shared/duration";
-import { FAILURE_LABELS, RUN_RESULT_LABELS } from "@/shared/run-labels";
+import {
+  FAILURE_LABELS,
+  REPLY_KIND_LABELS,
+  RUN_RESULT_LABELS,
+} from "@/shared/run-labels";
 import { sourceLabel } from "@/shared/source-label";
 import {
   ATTRIBUTE_LABELS,
@@ -161,6 +165,48 @@ function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
   ];
 }
 
+/**
+ * 修正の実行が、依頼の中身に返した答えの節。答えのある実行ごとに、新しい順に出す。
+ *
+ * 実行の数と、依頼した時刻の下に、中身を並び順に出す。答えのある中身は、その下に、答えの種類と答えを出す。
+ * 中身も答えも、エージェントか人が書いた文なので、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
+ * Markdown としては読まず、そのままの文字で出す。
+ * 中身が何も答えを持たない実行(失敗した実行など)は、出さない。
+ */
+function replyLines(runs: Runs, env: RenderEnv): string[][] {
+  const { style } = env;
+  return runs.flatMap((run) => {
+    const request = run.changeRequest;
+    if (
+      request === null ||
+      request.entries.every((entry) => entry.reply === null)
+    ) {
+      return [];
+    }
+    const at = formatDateTime(
+      new Date(request.requestedAt),
+      env.now,
+      env.timeZone,
+    );
+    return [
+      [
+        style.bold("修正依頼の答え"),
+        `  ${style.dim(`${run.attempt} 回目 · ${at}に依頼`)}`,
+        ...request.entries.flatMap((entry, index) => [
+          ...(index === 0 ? [] : [""]),
+          ...bordered(entry.body, "内容はありません。", env),
+          ...(entry.reply === null
+            ? []
+            : [
+                `  ${style.dim(REPLY_KIND_LABELS[entry.reply.kind])}`,
+                ...bordered(entry.reply.body, "内容はありません。", env),
+              ]),
+        ]),
+      ],
+    ];
+  });
+}
+
 // 回の下に添える、失敗や一時停止の理由。
 function runReason(run: Safe<Run>, env: RenderEnv): string | undefined {
   if (run.failureKind !== null) return FAILURE_LABELS[run.failureKind];
@@ -200,6 +246,7 @@ function runRow(run: Safe<Run>, env: RenderEnv): Row {
  *
  * 属性は画面の詳細の右の欄と同じ言葉と順で、「追加元」は画面以外から足した項目だけに出す。
  * 説明は、左に線を引く。サーバーの値は、洗った型(`Safe`)でだけ受ける。
+ * 実行の表の後ろに、修正の実行が依頼に返した答えを、依頼と一緒に出す(`replyLines`)。
  *
  * @param detail 作業項目。
  * @param runs 実行の記録。新しい順。
@@ -242,5 +289,6 @@ export function renderDetail(
       },
     ),
   );
+  for (const section of replyLines(runs, env)) lines.push("", ...section);
   return lines;
 }

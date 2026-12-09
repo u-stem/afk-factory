@@ -1,4 +1,5 @@
 import type {
+  EntryReplyKind,
   FailureKind,
   PauseReason,
   RunPhase,
@@ -72,6 +73,13 @@ export const RUN_RESULT_LABELS = {
 
 /** 修正の実行(確認待ちの PR を、修正依頼で直す実行)を示す短い印。回の見出しと、進行中の行の文に出す。 */
 export const REVISION_MARK = "修正";
+
+/** 修正の実行が、依頼の中身に返した答えの種類の表示名。依頼の下の答えの見出しと、CLI の見出しに出す。 */
+export const REPLY_KIND_LABELS = {
+  fix: "修正",
+  answer: "回答",
+  decline: "見送り",
+} as const satisfies Record<EntryReplyKind, string>;
 
 /** 実行を始めていない依頼の回の、結果の位置に出す文。 */
 export const REVISION_QUEUED_RESULT = "修正待ち";

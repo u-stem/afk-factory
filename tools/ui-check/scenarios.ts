@@ -91,6 +91,20 @@ export const FAILED_REVISION_RUNS_PATH = "/items/:failed-revision-id/runs";
  */
 export const REVISION_RUNS_PATH = "/items/:revision-id/runs";
 
+/**
+ * 質問に、コミットを足さずに答えた修正の実行がある項目の、実行のタブの置き場のパス。依頼の下の「回答」を撮る。
+ *
+ * 項目は、答えた後に、PR がマージされて完了になる。
+ */
+export const ANSWERED_RUNS_PATH = "/items/:answered-id/runs";
+
+/**
+ * 頼みを見送った修正の実行がある項目の、実行のタブの置き場のパス。依頼の下の「見送り」を撮る。
+ *
+ * 項目は、見送った後に、PR が閉じられて中止になる。
+ */
+export const DECLINED_RUNS_PATH = "/items/:declined-id/runs";
+
 /** MCP の入口から足した(保留の)項目の、詳細の画面の置き場のパス。「追加元」の行を撮るため。文書に残す画像には入れない。 */
 export const MCP_ITEM_PATH = "/items/:mcp-id";
 
@@ -130,6 +144,8 @@ const PATHS = [
   REVISED_RUNS_PATH,
   FAILED_REVISION_RUNS_PATH,
   REVISION_RUNS_PATH,
+  ANSWERED_RUNS_PATH,
+  DECLINED_RUNS_PATH,
   MCP_ITEM_PATH,
   "/settings",
   "/settings/agent",
@@ -170,6 +186,8 @@ export type SeededIds = {
   readonly canceledItem: string;
   readonly closedItem: string;
   readonly mcpItem: string;
+  readonly answeredItem: string;
+  readonly declinedItem: string;
   readonly revisedItem: string;
   readonly failedRevisionItem: string;
   readonly revisionItem: string;
@@ -392,6 +410,10 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.failedRevisionItem}/runs`;
     case REVISION_RUNS_PATH:
       return `/items/${ids.revisionItem}/runs`;
+    case ANSWERED_RUNS_PATH:
+      return `/items/${ids.answeredItem}/runs`;
+    case DECLINED_RUNS_PATH:
+      return `/items/${ids.declinedItem}/runs`;
     case MCP_ITEM_PATH:
       return `/items/${ids.mcpItem}`;
     default:

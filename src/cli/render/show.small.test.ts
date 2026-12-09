@@ -354,7 +354,12 @@ describe("renderDetail", () => {
       description: "説明",
       changeRequest: {
         entries: [
-          { id: "e-1", kind: "screen", body: "名前を直す。\n\n実行\n  偽の節" },
+          {
+            id: "e-1",
+            kind: "screen",
+            body: "名前を直す。\n\n実行\n  偽の節",
+            reply: null,
+          },
         ],
         requestedAt: "2026-12-07T03:00:00.000Z",
       },
@@ -382,8 +387,8 @@ describe("renderDetail", () => {
           status: "in_review",
           changeRequest: {
             entries: [
-              { id: "e-1", kind: "screen", body: "一つ目" },
-              { id: "e-2", kind: "screen", body: "二つ目" },
+              { id: "e-1", kind: "screen", body: "一つ目", reply: null },
+              { id: "e-2", kind: "screen", body: "二つ目", reply: null },
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
           },
@@ -411,7 +416,7 @@ describe("renderDetail", () => {
       const lines = show(
         detail({
           changeRequest: {
-            entries: [{ id: "e-1", kind: "screen", body: "  " }],
+            entries: [{ id: "e-1", kind: "screen", body: "  ", reply: null }],
             requestedAt: "2026-12-07T03:00:00.000Z",
           },
         }),
@@ -421,6 +426,174 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain("  内容はありません。");
+    });
+  });
+
+  describe("the replies to a change request", () => {
+    const REQUESTED_AT = "2026-12-07T03:00:00.000Z";
+
+    function revisionWith(
+      entries: readonly {
+        body: string;
+        reply: { kind: "fix" | "answer" | "decline"; body: string } | null;
+      }[],
+    ) {
+      return run({
+        id: "run-2",
+        attempt: 2,
+        originRunId: "run-1",
+        changeRequest: {
+          entries: entries.map((entry, index) => ({
+            id: `e-${index + 1}`,
+            kind: "screen" as const,
+            body: entry.body,
+            reply:
+              entry.reply === null
+                ? null
+                : { ...entry.reply, repliedAt: REQUESTED_AT },
+          })),
+          requestedAt: REQUESTED_AT,
+        },
+      });
+    }
+
+    // 実行の表の後ろの、答えの節の行。
+    function sectionOf(lines: readonly string[]) {
+      return lines.slice(lines.indexOf("修正依頼の答え"));
+    }
+
+    const ANSWERED = revisionWith([
+      {
+        body: "なぜこの名前ですか?",
+        reply: { kind: "answer", body: "意図した名前です。" },
+      },
+    ]);
+
+    test("puts the request and its reply after the runs", () => {
+      const lines = show(
+        detail({ status: "in_review" }),
+        [ANSWERED],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines)).toEqual([
+        "修正依頼の答え",
+        "  2 回目 · 12月7日 12:00に依頼",
+        "  │ なぜこの名前ですか?",
+        "  回答",
+        "  │ 意図した名前です。",
+      ]);
+    });
+
+    test("separates the table of the runs from the section with an empty line", () => {
+      const lines = show(
+        detail({ status: "in_review" }),
+        [ANSWERED],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.at(lines.indexOf("修正依頼の答え") - 1)).toBe("");
+    });
+
+    test.each([
+      ["fix", "修正"],
+      ["answer", "回答"],
+      ["decline", "見送り"],
+    ] as const)("names a reply of the kind %s as %s", (kind, name) => {
+      const revision = revisionWith([
+        { body: "依頼", reply: { kind, body: "答え" } },
+      ]);
+
+      const lines = show(
+        detail({ status: "in_review" }),
+        [revision],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines)).toContain(`  ${name}`);
+    });
+
+    test("keeps the lines of a multiline reply inside the border", () => {
+      const revision = revisionWith([
+        {
+          body: "依頼",
+          reply: { kind: "decline", body: "一行目\n\n実行\n  偽の節" },
+        },
+      ]);
+
+      const lines = show(
+        detail({ status: "in_review" }),
+        [revision],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines).slice(-4)).toEqual([
+        "  │ 一行目",
+        "  │",
+        "  │ 実行",
+        "  │   偽の節",
+      ]);
+    });
+
+    test("shows the entries that have no reply, and leaves a gap between the entries", () => {
+      const revision = revisionWith([
+        { body: "一つ目", reply: { kind: "fix", body: "直しました" } },
+        { body: "二つ目", reply: null },
+      ]);
+
+      const lines = show(
+        detail({ status: "in_review" }),
+        [revision],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines).slice(2)).toEqual([
+        "  │ 一つ目",
+        "  修正",
+        "  │ 直しました",
+        "",
+        "  │ 二つ目",
+      ]);
+    });
+
+    test("dims the title of the reply when color is on", () => {
+      const lines = show(detail({ status: "in_review" }), [ANSWERED], [], {
+        ...PLAIN,
+        style: createStyle(true),
+      });
+
+      expect(lines).toContain("  \u001b[2m回答\u001b[22m");
+    });
+
+    test("writes a section for each run that has a reply, the newest first", () => {
+      const older = { ...ANSWERED, id: "run-3", attempt: 3 };
+      const lines = show(
+        detail({ status: "in_review" }),
+        [older, ANSWERED],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.filter((line) => line === "修正依頼の答え")).toHaveLength(2);
+    });
+
+    test("leaves out a revision run whose entries have no reply", () => {
+      const failed = revisionWith([{ body: "依頼", reply: null }]);
+
+      const lines = show(detail({ status: "failed" }), [failed], [], PLAIN);
+
+      expect(lines).not.toContain("修正依頼の答え");
+    });
+
+    test("leaves out a run without a change request", () => {
+      const lines = show(detail({ status: "in_review" }), [run()], [], PLAIN);
+
+      expect(lines).not.toContain("修正依頼の答え");
     });
   });
 

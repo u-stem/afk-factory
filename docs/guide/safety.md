@@ -110,7 +110,7 @@ MCP の入口（[mcp.md](./mcp.md)）を登録すると、あなたの別の Cla
     - 切るには、vim は `set nomodeline`、Emacs は `(setq enable-local-variables nil)` です
 - `afkctl show --json` は、MCP の入口が返さないと決めている文を返します
   - 実行の記録の、失敗の詳細、失敗した検証の名前、本体と拡張の名前、エージェントのセッションの ID です（[mcp.md](./mcp.md) の「返さないもの」）
-  - 修正依頼の内容（`changeRequest`）も返します
+  - 修正依頼の内容と、エージェントの答え（`changeRequest`）も返します
     - MCP の入口は、作業項目の `changeRequest` も、実行の `changeRequest` も、返しません
   - リポジトリやエージェントの書いた文が混じるので、読んだ Claude が、紛れた指示に従うこともあります
   - エージェントに `afkctl` の出力を読ませると、MCP の入口で絞った境界を、通り抜けることになります
