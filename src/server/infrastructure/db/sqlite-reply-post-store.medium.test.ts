@@ -144,6 +144,19 @@ describe("listPostable", () => {
     expect(createSqliteReplyPostStore(db).listPostable(SINCE)).toEqual([]);
   });
 
+  test.each([
+    ["a kind that it does not know", "weird", "text"],
+    ["a kind without a body", "answer", null],
+    ["a body without a kind", null, "text"],
+  ])("refuses a row with %s", (_name, replyKind, replyBody) => {
+    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
+    db.update(changeRequestEntries).set({ replyKind, replyBody }).run();
+
+    expect(() => createSqliteReplyPostStore(db).listPostable(SINCE)).toThrow(
+      "Invalid change request entry row e1: reply invalid_value",
+    );
+  });
+
   test("returns an entry that has no reply yet with a null reply", () => {
     seed({ entries: [{ id: "e1", reply: null }] });
 

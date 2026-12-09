@@ -32,10 +32,19 @@ import { renderReplyBody } from "@/server/domain/reply-body";
 
 export type PostGithubReplies = () => Promise<void>;
 
-// 投稿する1件。中身への返信か、依頼ごとの知らせ(`entry` が null)。
-type Job = {
+// 投稿する1件。答えを持つ中身への返信(`entry`)か、依頼ごとの知らせ(`notice`)。
+type Reply = NonNullable<PostableEntry["reply"]>;
+type EntryJob = {
   readonly target: PostTarget;
-  readonly entry: PostableEntry | null;
+  readonly entry: PostableEntry;
+  readonly reply: Reply;
+};
+type NoticeJob = { readonly target: PostTarget };
+type Job = EntryJob | NoticeJob;
+// 依頼ごとに、知らせ(失敗か中止の実行)か、中身ごとの返信(成功した実行)のどちらかだけが入る。
+type Plan = {
+  readonly notices: readonly NoticeJob[];
+  readonly entries: readonly EntryJob[];
 };
 
 // 本文を載せてよいかの、ワークフローの関所の答え。`null` は、載せてよいこと。
@@ -191,17 +200,14 @@ export function createPostGithubReplies(deps: {
   // 中身1件への返信を投稿する。関所2から4を通ったものだけを、本文つきで投稿する。
   async function postEntry(
     request: PostableRequest,
-    job: Job,
-    entry: PostableEntry,
+    job: EntryJob,
     context: {
       readonly pullRequestId: string;
       readonly frameOnly: FrameOnly;
       readonly screenBodies: readonly string[];
     },
   ): Promise<void> {
-    const { reply } = entry;
-    // 候補の選び方が、答えを持つ中身だけを渡す。型のために、もう一度確かめる。
-    if (reply === null) return;
+    const { entry, reply } = job;
     const destination: Destination | undefined =
       entry.kind === "review_comment"
         ? entry.threadNodeId === null
@@ -274,35 +280,38 @@ export function createPostGithubReplies(deps: {
 
   // 投稿する対象を決める。成功した実行は、答えを持つ中身ごとに。失敗か中止の実行は、依頼ごとの知らせ。
   // 記録が終わっていて、試し直せないものは、対象にしない。
-  function jobsOf(request: PostableRequest, now: Date): Job[] {
+  function planOf(request: PostableRequest, now: Date): Plan {
     const open = (post: ReplyPost | null): boolean =>
       post === null || canRetryPost(post, now);
     if (request.result !== "succeeded") {
-      return open(request.notice)
-        ? [
-            {
-              target: { requestId: request.requestId, entryId: null },
-              entry: null,
-            },
-          ]
-        : [];
+      return {
+        notices: open(request.notice)
+          ? [{ target: { requestId: request.requestId, entryId: null } }]
+          : [],
+        entries: [],
+      };
     }
-    return request.entries.flatMap((entry): Job[] =>
-      entry.reply !== null && open(entry.post)
-        ? [
-            {
-              target: { requestId: request.requestId, entryId: entry.id },
-              entry,
-            },
-          ]
-        : [],
-    );
+    return {
+      notices: [],
+      entries: request.entries.flatMap((entry): EntryJob[] =>
+        entry.reply !== null && open(entry.post)
+          ? [
+              {
+                target: { requestId: request.requestId, entryId: entry.id },
+                entry,
+                reply: entry.reply,
+              },
+            ]
+          : [],
+      ),
+    };
   }
 
   async function postFor(
     request: PostableRequest,
   ): Promise<"done" | "backoff"> {
-    const jobs = jobsOf(request, deps.clock.now());
+    const plan = planOf(request, deps.clock.now());
+    const jobs: readonly Job[] = [...plan.notices, ...plan.entries];
     if (jobs.length === 0) return "done";
     const where = `${request.repository}#${request.prNumber}`;
     // 関所5。
@@ -330,15 +339,17 @@ export function createPostGithubReplies(deps: {
       settleAll(jobs, "skipped", "head_changed");
       return "done";
     }
-    const notice = jobs.find((job) => job.entry === null);
-    if (notice !== undefined) {
-      await send(request, notice, {
-        text: FAILURE_NOTICE,
-        destination: { kind: "conversation" },
-        pullRequestId: pullRequest.id,
-        state: "posted",
-        reason: null,
-      });
+    // 知らせには本文がないので、関所1から4は要らない。
+    if (plan.notices.length > 0) {
+      for (const notice of plan.notices) {
+        await send(request, notice, {
+          text: FAILURE_NOTICE,
+          destination: { kind: "conversation" },
+          pullRequestId: pullRequest.id,
+          state: "posted",
+          reason: null,
+        });
+      }
       return "done";
     }
     // 関所1。
@@ -357,9 +368,8 @@ export function createPostGithubReplies(deps: {
           ? "comment_workflow"
           : "workflow_unreadable";
     const screenBodies = deps.store.screenBodies(request.originRunId);
-    for (const job of jobs) {
-      if (job.entry === null) continue;
-      await postEntry(request, job, job.entry, {
+    for (const job of plan.entries) {
+      await postEntry(request, job, {
         pullRequestId: pullRequest.id,
         frameOnly,
         screenBodies,

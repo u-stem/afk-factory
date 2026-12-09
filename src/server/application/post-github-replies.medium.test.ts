@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import type { GithubComments } from "@/server/application/ports/github-comments";
 import type { WriteAnswer } from "@/server/application/ports/github-replies";
 import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
+import type { ReplyPostStore } from "@/server/application/ports/reply-post-store";
 import {
   createPostGithubReplies,
   type PostGithubReplies,
@@ -82,7 +83,10 @@ function pullRequestOf(
   };
 }
 
-function setUp(overrides: Partial<Config> = {}) {
+function setUp(
+  overrides: Partial<Config> = {},
+  wrapStore: (store: ReplyPostStore) => ReplyPostStore = (store) => store,
+) {
   const config: Config = {
     pullRequest: pullRequestOf(),
     workflows: { ok: true, value: [] },
@@ -106,7 +110,7 @@ function setUp(overrides: Partial<Config> = {}) {
   const logs: string[] = [];
   let nextId = 0;
   const post: PostGithubReplies = createPostGithubReplies({
-    store: createSqliteReplyPostStore(db),
+    store: wrapStore(createSqliteReplyPostStore(db)),
     comments: {
       readPullRequest: async (fullName, number) => {
         reads.push(`${fullName}#${number}`);
@@ -847,6 +851,29 @@ describe("a fix without a commit", () => {
     ]);
   });
 
+  test("is skipped even when only the frame would be posted", async () => {
+    const { post, posted } = setUp({
+      workflows: {
+        ok: true,
+        value: [
+          {
+            path: ".github/workflows/a.yml",
+            triggers: ["issue_comment"],
+            writePermissions: [],
+          },
+        ],
+      },
+    });
+    seed({ pushedSha: null, entries: [REVIEW_COMMENT] });
+
+    await post();
+
+    expect([posted, records()]).toEqual([
+      [],
+      [["e1", "skipped", "no_pushed_commit", 0, null]],
+    ]);
+  });
+
   test("does not stop an answer that a run gave without a commit", async () => {
     const { post, posted } = setUp();
     seed({ pushedSha: null, entries: [{ id: "e1", kind: "issue_comment" }] });
@@ -1199,5 +1226,31 @@ describe("a server that stops in the middle of a post", () => {
     expect(restarted.logs).toEqual([
       "Marked 1 post(s) to GitHub as unknown: the server stopped before it wrote the result",
     ]);
+  });
+});
+
+describe("a record that another process wrote first", () => {
+  test("does not call GitHub when the right to post is taken meanwhile", async () => {
+    const { post, posted } = setUp({}, (store) => ({
+      ...store,
+      begin: () => false,
+    }));
+    seed({ entries: [REVIEW_COMMENT] });
+
+    await post();
+
+    expect(posted).toEqual([]);
+  });
+
+  test("does not log a decision that it could not record", async () => {
+    const { post, logs } = setUp(
+      { pullRequest: pullRequestOf({ state: "CLOSED" }) },
+      (store) => ({ ...store, settle: () => false }),
+    );
+    seed({ entries: [REVIEW_COMMENT] });
+
+    await post();
+
+    expect(logs).toEqual([]);
   });
 });

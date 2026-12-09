@@ -150,18 +150,10 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
         .all();
       if (requests.length === 0) return [];
       const requestIds = requests.map((request) => request.requestId);
-      // 種別が GitHub のコメントで、GitHub の ID を持つ中身だけを読む。ここで絞るので、画面で打った中身は、候補にならない。
       const entryRows = db
         .select()
         .from(changeRequestEntries)
-        .where(
-          and(
-            inArray(changeRequestEntries.changeRequestId, requestIds),
-            inArray(changeRequestEntries.kind, GITHUB_KINDS),
-            isNotNull(changeRequestEntries.githubNodeId),
-            isNotNull(changeRequestEntries.githubDatabaseId),
-          ),
-        )
+        .where(inArray(changeRequestEntries.changeRequestId, requestIds))
         .orderBy(
           asc(changeRequestEntries.position),
           asc(changeRequestEntries.id),
@@ -187,7 +179,7 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
       const entriesOf = new Map<string, PostableEntry[]>();
       for (const row of entryRows) {
         const { githubDatabaseId } = row;
-        // 問い合わせが、種別と GitHub の ID で絞っている。型のために、もう一度確かめる。
+        // GitHub のコメントの種別と ID を持つ中身だけを返す。画面で打った中身は、候補にならない。
         const kind = GITHUB_KINDS.find((candidate) => candidate === row.kind);
         if (githubDatabaseId === null || kind === undefined) continue;
         const entry: PostableEntry = {

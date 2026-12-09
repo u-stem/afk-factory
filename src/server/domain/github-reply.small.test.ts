@@ -179,7 +179,7 @@ describe("trustedCommentUrl", () => {
   test.each([
     ["another host", "https://evil.example/o/r/pull/3#issuecomment-12"],
     ["a lookalike host", "https://github.com.evil.example/o/r/pull/3#a"],
-    ["http", "http://github.com/o/r/pull/3#issuecomment-12"],
+    ["a plain http URL", "http://github.com/o/r/pull/3#issuecomment-12"],
     ["another repository", "https://github.com/o/x/pull/3#issuecomment-12"],
     ["no anchor", "https://github.com/o/r/pull/3"],
     ["an anchor with a space", "https://github.com/o/r/pull/3#a b"],
