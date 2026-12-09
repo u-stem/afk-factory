@@ -208,12 +208,17 @@ function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
 }
 
 /**
- * GitHub のコメントの受け取りを止めているときの節。止めた理由と、戻し方を出す。
+ * GitHub のコメントの受け取りを止めているときと、待っているときの節。止めた理由と戻し方、待つ理由と再開の時刻を出す。
  *
- * 受け取っているとき(`active`)と、対象でない項目は、何も出さない。
+ * 受け取っていて、問い合わせを控えてもいないとき(`active`)と、対象でない項目は、何も出さない。
  */
 function commentIntakeLines(detail: Detail, env: RenderEnv): string[] {
-  const notice = commentIntakeNotice(detail.commentIntake);
+  const notice = commentIntakeNotice(
+    detail.commentIntake,
+    detail.commentIntakeResumesAt,
+    env.now,
+    env.timeZone,
+  );
   if (notice === undefined) return [];
   return [
     env.style.bold(notice.title),

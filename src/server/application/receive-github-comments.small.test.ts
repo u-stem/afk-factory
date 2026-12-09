@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { marksOf } from "@/server/application/change-request-marks.test-support";
+import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import type {
   CommentIntakeStore,
@@ -280,6 +281,7 @@ function setUp(options: Options = {}) {
   };
 
   const holds = createCommentIntakeHolds();
+  const backoff = createCommentIntakeBackoff();
   const ids = Array.from({ length: 100 }, (_, index) => `id-${index + 1}`);
   const receive = createReceiveGithubComments({
     runs: {
@@ -341,6 +343,7 @@ function setUp(options: Options = {}) {
       },
     },
     holds,
+    backoff,
     clock: { now: () => state.now },
     idGenerator: { generate: () => ids.shift() ?? "unexpected" },
     onMayStart: () => {
@@ -350,7 +353,7 @@ function setUp(options: Options = {}) {
       calls.logs.push(message);
     },
   });
-  return { receive, calls, holds, state };
+  return { receive, calls, holds, backoff, state };
 }
 
 // 受け取る1件のコメント。印と本文を、同じ ID で作る。
@@ -1382,6 +1385,22 @@ describe("a round that cannot read GitHub", () => {
     await world.receive();
 
     expect(world.calls.pulls).toHaveLength(1);
+  });
+
+  test("records the time when the backoff is over", async () => {
+    const world = setUp({ pull: { ok: false, failure: "gh_rate_limited" } });
+
+    await world.receive();
+
+    expect(world.backoff.untilMs()).toBe(NOW.getTime() + RATE_LIMIT_BACKOFF_MS);
+  });
+
+  test("records no backoff while GitHub answers", async () => {
+    const world = setUp({ pull: { ok: true, value: null } });
+
+    await world.receive();
+
+    expect(world.backoff.untilMs()).toBe(0);
   });
 
   test("asks GitHub again once the backoff is over", async () => {

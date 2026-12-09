@@ -152,6 +152,8 @@ type Options = {
   unreadConfigs?: readonly string[];
   /** リポジトリの行の登録した時刻。鍵は行の ID。省いた行は、サーバーを起こした時刻より前に登録したものとする。 */
   registeredAt?: Readonly<Record<string, Date>>;
+  /** PR の取り込みの、次の時刻。省くと、まだ一度も鳴っていない。 */
+  nextPullRequestCheckAtMs?: number;
 };
 
 function setUp(options: Options = {}) {
@@ -237,6 +239,9 @@ function setUp(options: Options = {}) {
     control: { hasActive: () => options.active ?? false },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
+    pullRequestSchedule: {
+      nextAtMs: () => options.nextPullRequestCheckAtMs ?? null,
+    },
     clock: { now: () => clock.now },
     loginTimeoutMs: LOGIN_TIMEOUT_MS,
   });
@@ -274,7 +279,21 @@ describe("createGetFactory", () => {
       fixLimit: MAX_FIXES,
       blocked: [{ workItemId: "item-2", reason: "missing_config" }],
       attention: [],
+      nextPullRequestCheckAtMs: null,
     });
+  });
+
+  test("tells when the pull requests are checked next", async () => {
+    const next = Date.parse("2026-12-01T09:05:00.000Z");
+    const { getFactory } = setUp({ nextPullRequestCheckAtMs: next });
+
+    expect((await getFactory()).nextPullRequestCheckAtMs).toBe(next);
+  });
+
+  test("tells no time before the first check of the pull requests", async () => {
+    const { getFactory } = setUp();
+
+    expect((await getFactory()).nextPullRequestCheckAtMs).toBeNull();
   });
 
   test("lists what needs a person from the idle reason", async () => {

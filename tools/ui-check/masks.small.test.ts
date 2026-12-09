@@ -122,6 +122,16 @@ describe("the shape of a span", () => {
     ["a pause", "利用の上限に達しました · 9:05 に解除"],
     ["a resume", "利用の上限に達しました。9:05 に再開します。"],
     ["a wait", "5時間の枠の残りを取っておくため、9:05 まで待ちます"],
+    ["the next check", "次は 9:10 に状態を確かめます"],
+    ["the next check tomorrow", "次は 12月10日 0:05 に状態を確かめます"],
+    [
+      "the end of a back-off",
+      "GitHub への問い合わせが回数の上限に当たったためです。9:15 より後に、受け取りを再開します。",
+    ],
+    [
+      "the end of a back-off tomorrow",
+      "GitHub への問い合わせが回数の上限に当たったためです。12月10日 0:05 より後に、受け取りを再開します。",
+    ],
   ])("treats a release time as one shape (%s)", (_case, text) => {
     expect(spansOf([text]).map((span) => span.shape)).toContain("<relative>");
   });

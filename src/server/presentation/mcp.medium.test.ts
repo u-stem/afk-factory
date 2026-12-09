@@ -8,6 +8,7 @@ import { z } from "zod";
 import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
+import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
@@ -28,6 +29,7 @@ import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartState } from "@/server/application/start-state";
+import { createTickSchedule } from "@/server/application/tick-schedule";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
@@ -99,6 +101,8 @@ beforeEach(async () => {
       changeRequests: createSqliteChangeRequestRepository(db),
       blocks,
       holds: createCommentIntakeHolds(),
+      backoff: createCommentIntakeBackoff(),
+      clock: systemClock,
     }),
     listRuns: createListRuns({
       runs: runRepository,
@@ -174,6 +178,10 @@ beforeEach(async () => {
       configs: { last: () => undefined },
       blocks,
       state: createStartState(),
+      pullRequestSchedule: createTickSchedule({
+        intervalMs: 5 * 60 * 1000,
+        clock: systemClock,
+      }),
       clock: systemClock,
       loginTimeoutMs: 1000,
     }),

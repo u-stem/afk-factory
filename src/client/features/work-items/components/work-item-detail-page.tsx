@@ -70,6 +70,7 @@ import {
   itemActionsOf,
   requestAvailabilityOf,
 } from "@/client/features/work-items/lib/item-actions";
+import { nextPullRequestCheckText } from "@/client/features/work-items/lib/next-check";
 import { hasClockText } from "@/client/features/work-items/lib/run-labels";
 import {
   type CurrentPullRequest,
@@ -180,9 +181,11 @@ function Property({
 // はみ出しは切るが、切る縁を外へ広げ、リンクのフォーカスの輪を切らない。
 function RevealedProperty({
   label,
+  stacked = false,
   children,
 }: {
   label: string;
+  stacked?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -193,7 +196,7 @@ function RevealedProperty({
       exit={{ height: 0, opacity: 0 }}
       transition={HEIGHT_REVEAL}
     >
-      <PropertyTerms label={label} stacked={false}>
+      <PropertyTerms label={label} stacked={stacked}>
         {children}
       </PropertyTerms>
     </m.div>
@@ -439,18 +442,30 @@ function ActionButtons({
 }
 
 // 項目の今の PR。PR ができたときと、待機中に戻したときは、行が高さごと出入りする。
+// 確認待ちの間は、リンクの下に、次に状態を確かめる時刻を添える。出入りは、「状態」の値の下の文と同じく、高さごと動かす。
+// 2行目の下の余白(pb-1)も、高さが動く箱の中に持たせる。
 function PullRequestProperty({
   pullRequest,
+  nextCheckText,
 }: {
   pullRequest: CurrentPullRequest | undefined;
+  nextCheckText: string | undefined;
 }) {
   return (
     <AnimatePresence initial={false}>
       {pullRequest !== undefined && (
-        <RevealedProperty key="pr" label={ATTRIBUTE_LABELS.pullRequest}>
-          <ExternalLink href={pullRequest.url}>
-            <span className="tabular-nums">#{pullRequest.number}</span>
-          </ExternalLink>
+        <RevealedProperty key="pr" label={ATTRIBUTE_LABELS.pullRequest} stacked>
+          {/* 2行目が下に入っても、リンクがラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
+          <span className="flex min-h-7 items-center">
+            <ExternalLink href={pullRequest.url}>
+              <span className="tabular-nums">#{pullRequest.number}</span>
+            </ExternalLink>
+          </span>
+          <BelowFieldReveal show={nextCheckText !== undefined}>
+            <p className="pb-1 text-pretty text-muted-foreground tabular-nums">
+              {nextCheckText !== undefined && <Phrases text={nextCheckText} />}
+            </p>
+          </BelowFieldReveal>
         </RevealedProperty>
       )}
     </AnimatePresence>
@@ -463,12 +478,14 @@ function Properties({
   item,
   products,
   pullRequest,
+  nextCheckText,
   progress,
   now,
 }: {
   item: WorkItemDetail;
   products: readonly ProductOption[];
   pullRequest: CurrentPullRequest | undefined;
+  nextCheckText: string | undefined;
   progress: RunProgressNote | undefined;
   now: number;
 }) {
@@ -501,7 +518,10 @@ function Properties({
           </p>
         </BelowFieldReveal>
       </Property>
-      <PullRequestProperty pullRequest={pullRequest} />
+      <PullRequestProperty
+        pullRequest={pullRequest}
+        nextCheckText={nextCheckText}
+      />
       <ProductProperty productId={item.productId} products={products} />
       {/* リポジトリが1つのプロダクトでは、それに決まるので出さない。選んだリポジトリを外されて決まらない項目では出す。入力の欄と揃える。 */}
       {/* 進行中、一時停止、確認待ちの間と、続きのある中止の間は選び直せないので、そのためには出さない。 */}
@@ -557,7 +577,8 @@ function Description({ source }: { source: string }) {
  * 説明は Markdown として出す。生の HTML は解釈せず、リンクと画像を絞る(`MarkdownBody`)。
  * 上の帯の右端の「編集」から、追加と同じ形のダイアログで直す。
  * 「…」のメニューと ⌘K から、確認なしで消す。戻すのは、トーストの「元に戻す」である。
- * 今の実行に PR があれば、属性の欄の「PR」に出す。段階、時間、金額は、実行のタブの回に出す。
+ * 今の実行に PR があれば、属性の欄の「PR」に出す。確認待ちの間は、その下に、次に状態を確かめる時刻を添える。
+ * 段階、時間、金額は、実行のタブの回に出す。
  * 進行中は、「状態」の値の下に、一覧の行と同じ段階と経った時間を出す。
  * 項目が進まない理由(失敗、一時停止、着手できない)は、実行のタブの本文の先頭の知らせの帯(`StallNotice`)に出す。
  * 見出しの下のタブで、説明(`/items/$id`)と実行(`/items/$id/runs`)を切り替える。
@@ -566,6 +587,7 @@ function Description({ source }: { source: string }) {
  * @param runs 作業項目の実行。新しい順。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
  * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined。並んでいる依頼が始まらない理由に使う。
+ * @param nextPullRequestCheckAt 次に PR の状態を確かめる時刻(ISO 8601)。ファクトリーの状態が読めていないか、まだ知らなければ null か undefined で、時刻の文を省く。
  * @param ciFiles 実行のタブの「ワークフローの変更」の節に出すもの。出さないときは null。
  */
 export function WorkItemDetailPage({
@@ -575,6 +597,7 @@ export function WorkItemDetailPage({
   products,
   fixLimit,
   autoRun,
+  nextPullRequestCheckAt,
   ciFiles,
 }: {
   tab: WorkItemTab;
@@ -583,6 +606,7 @@ export function WorkItemDetailPage({
   products: readonly ProductOption[];
   fixLimit: number | undefined;
   autoRun: boolean | undefined;
+  nextPullRequestCheckAt: string | null | undefined;
   ciFiles: CiFilesData | null;
 }) {
   // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
@@ -596,6 +620,7 @@ export function WorkItemDetailPage({
       products={products}
       fixLimit={fixLimit}
       autoRun={autoRun}
+      nextPullRequestCheckAt={nextPullRequestCheckAt}
       ciFiles={ciFiles}
     />
   );
@@ -608,6 +633,7 @@ function WorkItemDetailView({
   products,
   fixLimit,
   autoRun,
+  nextPullRequestCheckAt,
   ciFiles,
 }: {
   tab: WorkItemTab;
@@ -616,11 +642,17 @@ function WorkItemDetailView({
   products: readonly ProductOption[];
   fixLimit: number | undefined;
   autoRun: boolean | undefined;
+  nextPullRequestCheckAt: string | null | undefined;
   ciFiles: CiFilesData | null;
 }) {
   const run = currentRunOf(item.status, runs);
   // 時計は、時刻とともに変わる文(進んでいる実行の時間、一時停止の解除の時刻)を出すときだけ動かす。
-  const now = useMinuteClock(runs.some(hasClockText));
+  // 次に確かめる時刻と、受け取りを再開する時刻は、今日かどうかを書き分けるので、出すときは動かす。
+  const now = useMinuteClock(
+    runs.some(hasClockText) ||
+      (item.status === "in_review" && nextPullRequestCheckAt != null) ||
+      item.commentIntakeResumesAt !== null,
+  );
   // 知らせの帯の文と、「状態」の値の下の文は、一覧の行と同じ関数で決める。待機中は、今の実行を持たない(currentRunOf)。
   const itemWithRun = {
     status: item.status,
@@ -633,6 +665,11 @@ function WorkItemDetailView({
       waitsForAutoRun(item.changeRequest.entries, autoRun),
   };
   const pullRequest = currentPullRequestOf(run);
+  const nextCheckText = nextPullRequestCheckText(
+    item.status,
+    nextPullRequestCheckAt,
+    new Date(now),
+  );
   const stallText = stallBandTextOf(itemWithRun, now);
   // 設定のファイルが壊れているときだけ、知らせの帯の文の下に、誤りの場所を並べる。並べきれない分は、数を最後の行に出す。
   const configIssueItems = (item.configIssues?.items ?? []).map(
@@ -816,6 +853,7 @@ function WorkItemDetailView({
             item={item}
             products={products}
             pullRequest={pullRequest}
+            nextCheckText={nextCheckText}
             progress={progress}
             now={now}
           />
@@ -904,8 +942,14 @@ function WorkItemDetailView({
                 omittedText={omittedIssuesText}
                 target={target}
               />
-              {/* GitHub のコメントの受け取りを止めている知らせ。止めた訳と戻し方を出す。 */}
-              <IntakeNotice notice={commentIntakeNotice(item.commentIntake)} />
+              {/* GitHub のコメントの受け取りの知らせ。止めた訳と戻し方、または回数の上限で待つ訳と再開の時刻を出す。 */}
+              <IntakeNotice
+                notice={commentIntakeNotice(
+                  item.commentIntake,
+                  item.commentIntakeResumesAt,
+                  new Date(now),
+                )}
+              />
               {/* CI のファイルの変更で止めた実行の、触れたファイルと「承認して進める」。承認した後の読み直しで、高さごと消える。 */}
               {/* 止めたコミットが替わったときと、読めなかった表示との間では、節を残し、中身をその場で置き換える(key を替えない)。 */}
               <AnimatePresence initial={false}>

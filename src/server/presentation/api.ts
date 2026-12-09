@@ -467,6 +467,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     canceledMidRun: item.canceledMidRun,
     // GitHub のコメントの受け取りの状態。画面が、止めている理由を出す。MCP の入口には出さない。
     commentIntake: item.commentIntake,
+    // 受け取りが、回数の上限で待っているときの、再開の時刻。画面と CLI が、待っていることを出す。MCP の入口には出さない。
+    commentIntakeResumesAt: isoOfMsOrNull(item.commentIntakeResumesAtMs),
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null
@@ -509,6 +511,11 @@ function toEntryResponse(entry: ChangeRequestEntry) {
 // 時刻は ISO の文字列にする。分からない時刻は null のまま返す。
 export function toIsoOrNull(date: Date | null): string | null {
   return date === null ? null : date.toISOString();
+}
+
+// ミリ秒の時刻は ISO の文字列にする。分からない時刻は null のまま返す。
+function isoOfMsOrNull(ms: number | null): string | null {
+  return ms === null ? null : new Date(ms).toISOString();
 }
 
 // 利用の上限で止めた実行が、再開してよくなる時刻。解除の時刻が知らされていなければ、止めた時刻から決めた値になる。
@@ -567,6 +574,8 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     fixLimit: factory.fixLimit,
     blocked: factory.blocked,
     attention: factory.attention,
+    // 次に PR を取り込む時刻。画面が、確認待ちの項目の詳細に出す。MCP の入口には出さない。
+    nextPullRequestCheckAt: isoOfMsOrNull(factory.nextPullRequestCheckAtMs),
   };
 }
 

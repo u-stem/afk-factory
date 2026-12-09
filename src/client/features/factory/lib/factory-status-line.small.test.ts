@@ -38,6 +38,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     fixLimit: 2,
     blocked: [],
     attention: [],
+    nextPullRequestCheckAt: null,
     ...overrides,
   };
 }

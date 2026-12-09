@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
+import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import type { GithubComments } from "@/server/application/ports/github-comments";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
@@ -156,6 +157,7 @@ function setUp(
     store,
     comments: github,
     holds: createCommentIntakeHolds(),
+    backoff: createCommentIntakeBackoff(),
     clock: { now: () => now },
     idGenerator: { generate: () => `id-${(counter += 1)}` },
     onMayStart: () => {

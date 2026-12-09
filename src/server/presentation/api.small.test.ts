@@ -189,6 +189,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       fixLimit: 2,
       blocked: [],
       attention: [],
+      nextPullRequestCheckAtMs: null,
     }),
     updateFactorySettings: () => ({
       ok: true,
@@ -647,6 +648,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         canceledMidRun: true,
         commentIntake: null,
+        commentIntakeResumesAtMs: null,
         changeRequest: null,
         status: "todo",
         position: 4,
@@ -673,10 +675,44 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         canceledMidRun: true,
         commentIntake: null,
+        commentIntakeResumesAt: null,
         changeRequest: null,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
       },
+    });
+  });
+
+  test("returns the time to resume the receipt of comments as an ISO time", async () => {
+    const useCases = fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        source: "ui",
+        number: 1,
+        title: "Add a work item",
+        kind: "bug",
+        description: "",
+        status: "in_review",
+        position: 0,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        productId: null,
+        effectiveProductId: null,
+        repository: null,
+        effectiveRepository: null,
+        startBlocker: null,
+        configIssues: null,
+        canceledMidRun: false,
+        commentIntake: "active",
+        commentIntakeResumesAtMs: UPDATED_AT.getTime(),
+        changeRequest: null,
+      }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result).toMatchObject({
+      body: { commentIntakeResumesAt: "2026-12-01T10:30:00.456Z" },
     });
   });
 
@@ -701,6 +737,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         canceledMidRun: false,
         commentIntake: null,
+        commentIntakeResumesAtMs: null,
         changeRequest: null,
       }),
     });
@@ -731,6 +768,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         canceledMidRun: false,
         commentIntake: null,
+        commentIntakeResumesAtMs: null,
         changeRequest: null,
       }),
     });
@@ -770,6 +808,7 @@ describe("GET /api/work-items/:id", () => {
         },
         canceledMidRun: false,
         commentIntake: null,
+        commentIntakeResumesAtMs: null,
         changeRequest: null,
       }),
     });
@@ -2735,6 +2774,7 @@ describe("GET /api/factory", () => {
             reason: "gh_missing",
           },
         ],
+        nextPullRequestCheckAtMs: Date.UTC(2026, 11, 4, 9, 45),
       }),
     });
 
@@ -2794,6 +2834,7 @@ describe("GET /api/factory", () => {
             reason: "gh_missing",
           },
         ],
+        nextPullRequestCheckAt: "2026-12-04T09:45:00.000Z",
       },
     });
   });
@@ -2819,6 +2860,7 @@ describe("GET /api/factory", () => {
         fixLimit: 2,
         blocked: [],
         attention: [],
+        nextPullRequestCheckAtMs: null,
       }),
     });
 
@@ -2826,6 +2868,7 @@ describe("GET /api/factory", () => {
 
     expect(result.body).toMatchObject({
       login: { expiresAt: null },
+      nextPullRequestCheckAt: null,
       usage: { resetsAt: null, limitType: null, windows: [] },
       usageBlockingWindow: null,
       usageLimitEndsAt: null,
@@ -4159,6 +4202,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         configIssues: null,
         canceledMidRun: false,
         commentIntake: null,
+        commentIntakeResumesAtMs: null,
         changeRequest: {
           entries: [
             {
@@ -4232,6 +4276,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         configIssues: null,
         canceledMidRun: false,
         commentIntake: null,
+        commentIntakeResumesAtMs: null,
         changeRequest: {
           entries: [
             {

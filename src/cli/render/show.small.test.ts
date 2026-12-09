@@ -914,6 +914,38 @@ describe("renderDetail", () => {
       );
     });
 
+    test("tells the time to resume while it waits for the limit of GitHub", () => {
+      const lines = show(
+        detail({
+          status: "in_review",
+          commentIntake: "active",
+          commentIntakeResumesAt: "2026-12-07T03:45:00.000Z",
+        }),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).toContain(
+        "12:45 より後に、受け取りを再開します。",
+      );
+    });
+
+    test("tells that it waits, not that it stopped, for the limit of GitHub", () => {
+      const lines = show(
+        detail({
+          status: "in_review",
+          commentIntake: "active",
+          commentIntakeResumesAt: "2026-12-07T03:45:00.000Z",
+        }),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain("GitHub のコメントの受け取りを待っています");
+    });
+
     test.each(["active", null] as const)(
       "says nothing when it is %s",
       (commentIntake) => {
