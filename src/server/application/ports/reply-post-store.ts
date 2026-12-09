@@ -94,6 +94,15 @@ type PostedComment = {
  */
 export interface ReplyPostStore {
   /**
+   * 返信の投稿を初めて動かした時刻を返す。まだ書いていなければ、`now` を書いて返す。
+   *
+   * 一度書いた時刻は変えない。この時刻より前に終わった実行の返信は、投稿しない。
+   *
+   * @param now 今の時刻。
+   */
+  enabledAt(now: Date): Date;
+
+  /**
    * 投稿の候補の依頼を返す。
    *
    * 次をすべて満たす依頼だけを返す。
@@ -104,7 +113,7 @@ export interface ReplyPostStore {
    * 中身は、種別が GitHub のコメントで、GitHub の ID を持つものだけを返す。画面と CLI で打った中身は返さない。
    * 並びは、実行が終わった古い順にする。
    *
-   * @param sinceMs この時刻(UTC のミリ秒)より前に終わった実行は、返さない。
+   * @param sinceMs この時刻(UTC のミリ秒)より前に終わった実行は、返さない。呼ぶ側が、初めて動かした時刻と、投稿する期間の始まりの、遅い方を渡す。
    */
   listPostable(sinceMs: number): readonly PostableRequest[];
 

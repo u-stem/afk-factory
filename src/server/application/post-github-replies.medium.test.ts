@@ -37,10 +37,13 @@ const OTHER_SHA = "f".repeat(40);
 
 let db: AppDatabase;
 let now: Date;
+// 返信の投稿を初めて動かした時刻。既定は、実行が終わる前。null なら、最初の回が今の時刻を書く。
+let enabledAt: Date | null;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
   now = START;
+  enabledAt = new Date(FINISHED_AT.getTime() - 3_600_000);
 });
 
 afterEach(() => {
@@ -109,8 +112,10 @@ function setUp(
   const scans: { title: string; body: string }[] = [];
   const logs: string[] = [];
   let nextId = 0;
+  const base = createSqliteReplyPostStore(db);
+  if (enabledAt !== null) base.enabledAt(enabledAt);
   const post: PostGithubReplies = createPostGithubReplies({
-    store: wrapStore(createSqliteReplyPostStore(db)),
+    store: wrapStore(base),
     comments: {
       readPullRequest: async (fullName, number) => {
         reads.push(`${fullName}#${number}`);
@@ -1033,6 +1038,85 @@ describe("a request that is not ready or is out of the window", () => {
     await post();
 
     expect(posted).toEqual([]);
+  });
+});
+
+describe("a run that ended before the replies were enabled", () => {
+  test("gets no reply, however recent it is", async () => {
+    enabledAt = null;
+    const { post, posted } = setUp();
+    seed({ entries: [REVIEW_COMMENT] });
+
+    await post();
+
+    expect(posted).toEqual([]);
+  });
+
+  test("gets no failure notice", async () => {
+    enabledAt = null;
+    const { post, posted } = setUp();
+    seed({ result: "failed", pushedSha: null, entries: [REVIEW_COMMENT] });
+
+    await post();
+
+    expect(posted).toEqual([]);
+  });
+
+  test("is still left out on later rounds", async () => {
+    enabledAt = null;
+    const { post, posted } = setUp();
+    seed({ entries: [REVIEW_COMMENT] });
+    await post();
+    after(60_000);
+
+    await post();
+
+    expect(posted).toEqual([]);
+  });
+
+  test("leaves a run that ends after the first round to be posted", async () => {
+    enabledAt = null;
+    const { post, posted } = setUp();
+    await post();
+    seed({
+      finishedAt: new Date(START.getTime() + 1000),
+      entries: [REVIEW_COMMENT],
+    });
+    after(60_000);
+
+    await post();
+
+    expect(posted).toHaveLength(1);
+  });
+
+  test("gets a failure notice when it ended after the first round", async () => {
+    enabledAt = null;
+    const { post, posted } = setUp();
+    await post();
+    seed({
+      result: "failed",
+      pushedSha: null,
+      finishedAt: new Date(START.getTime() + 1000),
+      entries: [REVIEW_COMMENT],
+    });
+    after(60_000);
+
+    await post();
+
+    expect(posted.map((comment) => comment.body)).toEqual([FAILURE_NOTICE]);
+  });
+
+  test("keeps the time of the first round", async () => {
+    enabledAt = null;
+    const { post } = setUp();
+    await post();
+    const first = createSqliteReplyPostStore(db).enabledAt(new Date(0));
+    after(3_600_000);
+    await post();
+
+    expect(createSqliteReplyPostStore(db).enabledAt(new Date(0))).toEqual(
+      first,
+    );
   });
 });
 

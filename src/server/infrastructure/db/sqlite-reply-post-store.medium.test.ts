@@ -70,6 +70,19 @@ function posts(): unknown[][] {
   );
 }
 
+describe("enabledAt", () => {
+  test("writes the given time on the first call and returns it", () => {
+    expect(createSqliteReplyPostStore(db).enabledAt(NOW)).toEqual(NOW);
+  });
+
+  test("keeps the first time on a later call", () => {
+    const store = createSqliteReplyPostStore(db);
+    store.enabledAt(NOW);
+
+    expect(store.enabledAt(new Date(NOW.getTime() + 1000))).toEqual(NOW);
+  });
+});
+
 describe("listPostable", () => {
   test("returns a request that ended with its GitHub entries and their replies", () => {
     const { request, item, origin, run } = seed({

@@ -26,6 +26,7 @@ import {
   changeRequests,
   githubComments,
   githubPosts,
+  replyPosting,
   runs,
   workItems,
 } from "@/server/infrastructure/db/schema";
@@ -42,6 +43,9 @@ const GITHUB_KINDS: readonly GithubCommentKind[] = [
 const ENDED = ["succeeded", "failed", "canceled"] as const;
 
 const FACTORY_POSTED: GithubCommentDisposition = "factory_posted";
+
+// 設定の行の `id`。1 行だけを持つので、常にこの値にする。
+const POSTING_ID = 1;
 
 type PostRow = typeof githubPosts.$inferSelect;
 
@@ -123,6 +127,25 @@ function updatePosting(
  */
 export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
   return {
+    enabledAt(now) {
+      return db.transaction(
+        (tx) => {
+          tx.insert(replyPosting)
+            .values({ id: POSTING_ID, enabledAt: now })
+            .onConflictDoNothing()
+            .run();
+          // 行は、いま足したか、前からある。集計は常に値を返すので、行がなければ、足した時刻になる。
+          return tx
+            .select({ enabledAt: replyPosting.enabledAt })
+            .from(replyPosting)
+            .where(eq(replyPosting.id, POSTING_ID))
+            .all()
+            .reduce((_first, row) => row.enabledAt, now);
+        },
+        { behavior: "immediate" },
+      );
+    },
+
     listPostable(sinceMs) {
       const requests = db
         .select({

@@ -405,6 +405,14 @@ export const commentIntake = sqliteTable("comment_intake", {
   enabledAt: integer("enabled_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+// GitHub への返信の投稿を、初めて動かした時刻。`id` が常に 1 の 1 行だけを持つ。
+// この時刻より前に終わった実行の返信は、投稿しない。1度書いたら変えない。
+export const replyPosting = sqliteTable("reply_posting", {
+  id: integer("id").primaryKey(),
+  // UTC のミリ秒。DB の既定値は付けない。
+  enabledAt: integer("enabled_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 // 実行の worktree と、複製のローカルのブランチを、後で片付ける予定。片付けたら行を消す。
 // 作業項目を完全に消して実行の行が消えた後も残すので、外部キーを付けない。
 export const runCleanups = sqliteTable("run_cleanups", {

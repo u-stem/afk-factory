@@ -312,6 +312,7 @@ describe("openDatabase", () => {
       ["github_comments"],
       ["github_posts"],
       ["products"],
+      ["reply_posting"],
       ["repositories"],
       ["repository_candidate_cache"],
       ["run_cleanups"],

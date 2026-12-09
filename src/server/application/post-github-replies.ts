@@ -64,6 +64,7 @@ const NO_RESULT = undefined;
  * 投稿するのは、GitHub のコメントから受け取った中身への返信と、失敗か中止で終わった依頼への、PR の1つの知らせだけである。
  * 画面と CLI で打った依頼と、その答えは、投稿しない。対象は保存先が決める(`ReplyPostStore.listPostable`)。
  * 投稿は、依頼の実行が終わった後に流す。実行の結果と作業項目の状態は、変えない。
+ * 初めて流した時刻(`ReplyPostStore.enabledAt`)より前に終わった実行は、対象にしない。止まっていた間に終わった実行の返信を、後からまとめて投稿しないため。
  *
  * 1つの依頼は、次の順に進める。
  * 1. 結果が成功なら、答えを持つ中身ごとの返信を、失敗か中止なら、依頼ごとの知らせを、投稿の対象にする。記録が終わった(試し直せない)ものは除く
@@ -390,7 +391,11 @@ export function createPostGithubReplies(deps: {
         `Marked ${abandoned} post(s) to GitHub as unknown: the server stopped before it wrote the result`,
       );
     }
-    const requests = deps.store.listPostable(now.getTime() - POST_WINDOW_MS);
+    // 初めて動かす前に終わった実行の返信は、さかのぼって投稿しない。
+    const enabledAt = deps.store.enabledAt(now);
+    const requests = deps.store.listPostable(
+      Math.max(enabledAt.getTime(), now.getTime() - POST_WINDOW_MS),
+    );
     for (const request of requests) {
       if ((await postFor(request)) === "backoff") {
         backoffUntilMs = deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS;
