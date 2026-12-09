@@ -104,6 +104,7 @@ function attentionOf(
     recentlyFinished: input.recentlyFinished ?? [],
     failedRevisions: input.failedRevisions ?? [],
     answeredRevisions: input.answeredRevisions ?? [],
+    pausedIntakes: input.pausedIntakes ?? [],
     workItems: { findById: (id) => items.find((item) => item.id === id) },
   });
 }
@@ -240,6 +241,53 @@ describe("listAttention", () => {
           answeredRevisions: [ANSWERED],
         }).map((attention) => attention.kind),
       ).toEqual(["change_request_failed", "change_request_answered"]);
+    });
+  });
+
+  describe("a pause of the receipt of GitHub comments", () => {
+    const PAUSED = { originRunId: "run-0", workItemId: "item-1" };
+
+    test("lists the item whose receipt was paused", () => {
+      expect(attentionOf({ pausedIntakes: [PAUSED] })).toEqual([
+        {
+          key: "comment_intake:run-0",
+          kind: "comment_intake_paused",
+          workItemId: "item-1",
+          title: "Title of item-1",
+        },
+      ]);
+    });
+
+    test("keys the entry by the run that created the pull request", () => {
+      expect(
+        attentionOf({
+          pausedIntakes: [{ ...PAUSED, originRunId: "run-9" }],
+        }).map((attention) => attention.key),
+      ).toEqual(["comment_intake:run-9"]);
+    });
+
+    test("skips an item that is gone", () => {
+      expect(attentionOf({ pausedIntakes: [PAUSED], items: [] })).toEqual([]);
+    });
+
+    test("lists the pauses after the answered change requests", () => {
+      expect(
+        attentionOf({
+          pausedIntakes: [PAUSED],
+          answeredRevisions: [
+            {
+              run: {
+                ...RUN,
+                id: "run-revision",
+                result: "succeeded",
+                originRunId: "run-0",
+                finishedAt: NOW,
+              },
+              reason: "request_answered",
+            },
+          ],
+        }).map((attention) => attention.kind),
+      ).toEqual(["change_request_answered", "comment_intake_paused"]);
     });
   });
 

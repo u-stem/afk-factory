@@ -96,6 +96,17 @@ describe("attentionText", () => {
       "修正依頼を見送りました",
       "ログインを直す",
     ],
+    [
+      "a pause of the receipt of GitHub comments",
+      {
+        key: "a",
+        kind: "comment_intake_paused",
+        workItemId: "w",
+        title: "ログインを直す",
+      },
+      "GitHub のコメントの受け取りを止めました",
+      "ログインを直す",
+    ],
   ])("tells the entry (%s)", (_case, entry, title, body) => {
     expect(attentionText(entry)).toEqual({ title, body });
   });
@@ -111,6 +122,7 @@ describe("ATTENTION_CONDITIONS", () => {
       "change_request_failed",
       "change_request_answered",
       "change_request_declined",
+      "comment_intake_paused",
     ]);
   });
 });

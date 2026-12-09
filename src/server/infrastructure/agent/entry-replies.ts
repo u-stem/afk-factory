@@ -1,7 +1,10 @@
 import { z } from "zod";
 
 import type { EntryRepliesFormat } from "@/server/application/ports/entry-replies";
-import { REPLY_BODY_MAX_LENGTH } from "@/server/domain/change-request";
+import {
+  REPLIES_TOTAL_MAX_LENGTH,
+  REPLY_BODY_MAX_LENGTH,
+} from "@/server/domain/change-request";
 
 // エージェントの出力なので、形は JSON Schema に頼らず、ここで確かめる。
 // 長さの上限を超えた答えは、決まった形でないものとして扱う。
@@ -47,6 +50,8 @@ export const ENTRY_REPLIES_FORMAT: EntryRepliesFormat = {
     const exact =
       sorted.length === entryCount &&
       sorted.every((reply, index) => reply.entry === index + 1);
-    return exact ? sorted : undefined;
+    // 中身が多いと、1件ずつは上限に収まっても、全体が大きくなる。合計にも上限を置く。
+    const total = sorted.reduce((sum, reply) => sum + reply.body.length, 0);
+    return exact && total <= REPLIES_TOTAL_MAX_LENGTH ? sorted : undefined;
   },
 };

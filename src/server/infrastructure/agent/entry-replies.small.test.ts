@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { REPLY_BODY_MAX_LENGTH } from "@/server/domain/change-request";
+import {
+  REPLIES_TOTAL_MAX_LENGTH,
+  REPLY_BODY_MAX_LENGTH,
+} from "@/server/domain/change-request";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 
 function reply(entry: number, overrides: Record<string, unknown> = {}) {
@@ -60,6 +63,33 @@ describe("ENTRY_REPLIES_FORMAT.parse", () => {
     ],
   ])("returns undefined (%s)", (_case, value, count) => {
     expect(ENTRY_REPLIES_FORMAT.parse(value, count)).toBeUndefined();
+  });
+});
+
+describe("ENTRY_REPLIES_FORMAT.parse with the total length", () => {
+  // 1件ずつは上限に収まる、長さが同じ答え。
+  function replies(count: number, length: number) {
+    return {
+      replies: Array.from({ length: count }, (_, index) =>
+        reply(index + 1, { body: "a".repeat(length) }),
+      ),
+    };
+  }
+
+  test("accepts replies whose total is the maximum", () => {
+    const count = REPLIES_TOTAL_MAX_LENGTH / REPLY_BODY_MAX_LENGTH;
+
+    expect(
+      ENTRY_REPLIES_FORMAT.parse(replies(count, REPLY_BODY_MAX_LENGTH), count),
+    ).toHaveLength(count);
+  });
+
+  test("returns undefined when the total is over the maximum", () => {
+    const count = REPLIES_TOTAL_MAX_LENGTH / REPLY_BODY_MAX_LENGTH + 1;
+
+    expect(
+      ENTRY_REPLIES_FORMAT.parse(replies(count, REPLY_BODY_MAX_LENGTH), count),
+    ).toBeUndefined();
   });
 });
 

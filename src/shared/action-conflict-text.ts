@@ -53,8 +53,6 @@ export function conflictReason(action: ConflictAction): string {
 const REQUEST_CONFLICT_TEXTS = {
   not_change_requestable: "この項目は今、修正を依頼できません。",
   setup_not_change_requestable: "初期設定の項目には、修正を依頼できません。",
-  change_request_queued:
-    "この項目には、実行を始めていない修正依頼が、もうあります。",
 } as const;
 
 /** 修正依頼を出す操作が、今の状態では断られた理由。 */

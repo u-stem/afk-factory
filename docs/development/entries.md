@@ -140,7 +140,6 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
   - `not_undoable`: 中止を元に戻せない状態である
   - `not_change_requestable`: 確認待ちでない項目に、修正依頼を出した
   - `setup_not_change_requestable`: 初期設定の項目に、修正依頼を出した
-  - `change_request_queued`: 実行を始めていない依頼が、すでにある
   - `not_withdrawable`: 取り下げられる依頼がない
   - `conflict`: 画面が見せたコミットと違う、止めた実行でない、PR を閉じていない実行である
     - PR を閉じてやり直す操作では、PR がもう閉じているかマージされている、または閉じる前に項目が動いたことも表す

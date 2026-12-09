@@ -8,6 +8,7 @@ import { z } from "zod";
 import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
+import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
@@ -97,6 +98,7 @@ beforeEach(async () => {
       runs: runRepository,
       changeRequests: createSqliteChangeRequestRepository(db),
       blocks,
+      holds: createCommentIntakeHolds(),
     }),
     listRuns: createListRuns({
       runs: runRepository,
@@ -164,6 +166,7 @@ beforeEach(async () => {
         lastRateLimit: () => null,
       },
       runs: runRepository,
+      changeRequests: createSqliteChangeRequestRepository(db),
       control,
       finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
       workItems: repository,

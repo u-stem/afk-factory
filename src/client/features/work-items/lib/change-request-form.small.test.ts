@@ -81,11 +81,6 @@ describe("requestFailureErrors", () => {
 
   test.each([
     [
-      "a request that waits already",
-      "change_request_queued",
-      "この項目には、実行を始めていない修正依頼が、もうあります。",
-    ],
-    [
       "an item that left review",
       "not_change_requestable",
       "この項目は今、修正を依頼できません。",
@@ -124,7 +119,6 @@ describe("requestFailureErrors", () => {
 
 describe("reloadsAfterRequestFailure", () => {
   test.each([
-    ["a request that waits already", { conflict: "change_request_queued" }],
     ["an item that left review", { conflict: "not_change_requestable" }],
     ["a reason that the screen does not know", { conflict: undefined }],
   ] as const)("reloads after %s", (_case, { conflict }) => {
@@ -187,10 +181,6 @@ describe("dropsDraftAfterRequestFailure", () => {
   });
 
   test.each([
-    [
-      "a request is already waiting",
-      { ok: false, reason: "conflict", conflict: "change_request_queued" },
-    ],
     [
       "the server gave a reason this screen does not know",
       { ok: false, reason: "conflict", conflict: undefined },

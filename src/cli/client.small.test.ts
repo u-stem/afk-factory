@@ -418,14 +418,14 @@ describe("requestChanges", () => {
   test("returns the reason of the conflict on 409", async () => {
     const { api } = clientFor({
       [ROUTE]: json(
-        { error: "Conflict", reason: "change_request_queued" },
+        { error: "Conflict", reason: "setup_not_change_requestable" },
         409,
       ),
     });
 
     expect(await api.requestChanges(ID, "a")).toEqual({
       kind: "conflict",
-      reason: "change_request_queued",
+      reason: "setup_not_change_requestable",
     });
   });
 

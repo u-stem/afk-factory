@@ -1,3 +1,5 @@
+import type { CommentIntakeHolds } from "@/server/application/comment-intake-holds";
+import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
@@ -6,9 +8,10 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type { ChangeRequestEntry } from "@/server/domain/change-request";
+import type { CommentIntakeState } from "@/server/domain/comment-intake";
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
-import type { WorkItem } from "@/server/domain/work-item";
+import { isSetupKind, type WorkItem } from "@/server/domain/work-item";
 
 /** 詳細に出す作業項目。実際に使うリポジトリと、着手できない理由と、設定のファイルの形が合わない場所を足してある。 */
 export type WorkItemDetail = WorkItem & {
@@ -25,6 +28,11 @@ export type WorkItemDetail = WorkItem & {
     readonly entries: readonly ChangeRequestEntry[];
     readonly requestedAt: Date;
   } | null;
+  /**
+   * GitHub のコメントの受け取りの状態。確認待ちで、初期設定でなく、PR を持つ項目だけが持つ。ほかは null。
+   * 画面が、止めている理由を出すのに使う。MCP の入口には出さない。
+   */
+  readonly commentIntake: CommentIntakeState | null;
 };
 
 export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
@@ -32,17 +40,22 @@ export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
 /**
  * 作業項目を1件返すユースケースを作る。
  *
- * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、修正依頼の保存先と、着手できない印の置き場。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
+ * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、修正依頼の保存先と、着手できない印の置き場と、受け取りを止めている印の置き場。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
  *   実行の保存先は、進行中か一時停止から中止したかを決めるのに使う。
  *   修正依頼の保存先は、並んでいる依頼を読むのに使う。
- * @returns ID の作業項目の全体に実際に使うリポジトリと着手できない理由と設定のファイルの形が合わない場所を足して返し、なければ `undefined` を返す関数。
+ * @returns ID の作業項目の全体に実際に使うリポジトリと着手できない理由と設定のファイルの形が合わない場所と受け取りの状態を足して返し、なければ `undefined` を返す関数。
  */
 export function createGetWorkItem(deps: {
   readonly repository: WorkItemRepository;
   readonly products: Pick<ProductRepository, "findById">;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
-  readonly changeRequests: Pick<ChangeRequestRepository, "findQueued">;
+  readonly changeRequests: Pick<
+    ChangeRequestRepository,
+    "findQueued" | "listStartedByWorkItem"
+  >;
   readonly blocks: Pick<StartBlocks, "get">;
+  /** 先頭が違うために、受け取りを止めている項目の印。 */
+  readonly holds: Pick<CommentIntakeHolds, "isHeld">;
 }): GetWorkItem {
   return (id) => {
     const item = deps.repository.findById(id);
@@ -58,6 +71,13 @@ export function createGetWorkItem(deps: {
     // 実行は新しい順に並ぶので、修正の実行を除いた最初が最新である。中止の分け方は、PR を作る側の実行で決まる。
     const latestRun = latestImplementationRun(deps.runs.listByWorkItem(id));
     const queued = deps.changeRequests.findQueued(id);
+    // 受け取りの対象は、確認待ちで、初期設定でなく、PR を作った実行を持つ項目である。
+    const commentIntake =
+      item.status === "in_review" &&
+      !isSetupKind(item.kind) &&
+      latestRun?.prNumber != null
+        ? commentIntakeOf(deps, id, latestRun.id, deps.holds.isHeld(id))
+        : null;
     return {
       ...item,
       ...resolveWorkItemStart(item, repositories, deps.blocks),
@@ -66,6 +86,7 @@ export function createGetWorkItem(deps: {
         queued === undefined
           ? null
           : { entries: queued.entries, requestedAt: queued.requestedAt },
+      commentIntake,
     };
   };
 }

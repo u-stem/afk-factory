@@ -129,12 +129,18 @@ const QUEUED_REQUEST: ChangeRequest = {
 
 // `mark` は、着手の確かめが項目に付けた印。`latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。
 // `queued` は、項目に並んでいる修正依頼。`newer` は、最新の実行より新しい、修正の実行。
+// `intake` は、GitHub のコメントの受け取りを決める、実行を始めた依頼(新しい順)と、先頭が違うための止めの印。
 function setUp(
   stored: WorkItem,
   mark?: Mark,
   latestRunResult: RunResult | null = null,
   queued?: ChangeRequest,
   newer: readonly Run[] = [],
+  intake: {
+    started?: readonly ChangeRequest[];
+    held?: boolean;
+    prNumber?: number | null;
+  } = {},
 ) {
   const repository: WorkItemRepository = {
     add: () => {},
@@ -170,11 +176,21 @@ function setUp(
         ...newer,
         ...(latestRunResult === null
           ? []
-          : [{ ...RUN, result: latestRunResult }]),
+          : [
+              {
+                ...RUN,
+                result: latestRunResult,
+                prNumber: intake.prNumber ?? null,
+              },
+            ]),
       ],
     },
-    changeRequests: { findQueued: () => queued },
+    changeRequests: {
+      findQueued: () => queued,
+      listStartedByWorkItem: () => intake.started ?? [],
+    },
     blocks,
+    holds: { isHeld: () => intake.held ?? false },
   });
 }
 
@@ -190,6 +206,7 @@ describe("createGetWorkItem", () => {
       startBlocker: "no_product",
       configIssues: null,
       canceledMidRun: false,
+      commentIntake: null,
       changeRequest: null,
     });
   });
@@ -384,5 +401,118 @@ describe("createGetWorkItem", () => {
     const getWorkItem = setUp({ ...ITEM, ...overrides }, mark);
 
     expect(getWorkItem("id-1")?.configIssues).toEqual(expected);
+  });
+});
+
+describe("commentIntake", () => {
+  const IN_REVIEW: WorkItem = { ...ITEM, status: "in_review" };
+  const WITH_PR: Run = { ...RUN, result: "succeeded", prNumber: 7 };
+
+  function fromGithub(id: string, runId: string): ChangeRequest {
+    return {
+      ...QUEUED_REQUEST,
+      id,
+      runId,
+      entries: [
+        {
+          id: `entry-${id}`,
+          kind: "issue_comment",
+          github: {
+            nodeId: `IC_${id}`,
+            databaseId: 1,
+            threadNodeId: null,
+            path: null,
+            line: null,
+            originalLine: null,
+            startLine: null,
+            diffHunk: null,
+            commitOid: null,
+            outdated: false,
+            commentedAt: NOW,
+          },
+          body: "From GitHub",
+          reply: null,
+        },
+      ],
+    };
+  }
+
+  const AUTOMATED = [
+    fromGithub("req-3", "run-4"),
+    fromGithub("req-2", "run-3"),
+    fromGithub("req-1", "run-2"),
+  ];
+
+  function intakeOf(
+    stored: WorkItem,
+    latest: Run,
+    intake: { started?: readonly ChangeRequest[]; held?: boolean } = {},
+    queued?: ChangeRequest,
+  ) {
+    return setUp(stored, undefined, latest.result, queued, [], {
+      ...intake,
+      prNumber: latest.prNumber,
+    })(stored.id)?.commentIntake;
+  }
+
+  test("is active for an item in review with a pull request", () => {
+    expect(intakeOf(IN_REVIEW, WITH_PR)).toBe("active");
+  });
+
+  test("is null for an item that is not in review", () => {
+    expect(intakeOf({ ...ITEM, status: "running" }, WITH_PR)).toBeNull();
+  });
+
+  test("is null for an item of the setup kind", () => {
+    expect(intakeOf({ ...IN_REVIEW, kind: "setup" }, WITH_PR)).toBeNull();
+  });
+
+  test("is null when the run has no pull request", () => {
+    expect(intakeOf(IN_REVIEW, { ...WITH_PR, prNumber: null })).toBeNull();
+  });
+
+  test("is paused by the limit after three runs in a row that no person asked for", () => {
+    expect(intakeOf(IN_REVIEW, WITH_PR, { started: AUTOMATED })).toBe(
+      "paused_limit",
+    );
+  });
+
+  test("counts only the requests of the pull request", () => {
+    expect(
+      intakeOf(IN_REVIEW, WITH_PR, {
+        started: AUTOMATED.map((request) => ({
+          ...request,
+          originRunId: "run-other",
+        })),
+      }),
+    ).toBe("active");
+  });
+
+  test("is active again when a person asked in the latest request", () => {
+    const typed: ChangeRequest = {
+      ...QUEUED_REQUEST,
+      id: "req-4",
+      runId: "run-5",
+    };
+
+    expect(
+      intakeOf(IN_REVIEW, WITH_PR, { started: [typed, ...AUTOMATED] }),
+    ).toBe("active");
+  });
+
+  test("is active while a queued request holds what a person typed", () => {
+    expect(
+      intakeOf(IN_REVIEW, WITH_PR, { started: AUTOMATED }, QUEUED_REQUEST),
+    ).toBe("active");
+  });
+
+  test("is paused by the head when the receipt holds the item", () => {
+    expect(intakeOf(IN_REVIEW, WITH_PR, { held: true })).toBe("paused_head");
+  });
+
+  test("tells the limit before the head", () => {
+    expect(
+      intakeOf(IN_REVIEW, WITH_PR, { started: AUTOMATED, held: true }),
+    ).toBe("paused_limit");
   });
 });

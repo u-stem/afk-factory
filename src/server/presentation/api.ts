@@ -429,6 +429,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     startBlocker: item.startBlocker,
     configIssues: item.configIssues,
     canceledMidRun: item.canceledMidRun,
+    // GitHub のコメントの受け取りの状態。画面が、止めている理由を出す。MCP の入口には出さない。
+    commentIntake: item.commentIntake,
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null

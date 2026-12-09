@@ -62,8 +62,17 @@ export function isChangeRequestReplyKind(
   return CHANGE_REQUEST_REPLY_KINDS.some((kind) => kind === value);
 }
 
+/** GitHub のコメントの本文を、エージェントに渡す長さの上限(コードポイントの数)。超えた分は、先頭だけを渡す。 */
+export const ENTRY_BODY_PROMPT_MAX_LENGTH = 4000;
+
+/** GitHub のコメントの差分の断片を、エージェントに渡す長さの上限(コードポイントの数)。コメントを付けた行は末尾にあるので、超えた分は、末尾だけを渡す。 */
+export const DIFF_HUNK_PROMPT_MAX_LENGTH = 2000;
+
 /** 答えの文の長さの上限(UTF-16 の単位の数)。エージェントの出力なので、保存の前にここで切る代わりに、超えた答えは決まった形でないものとして扱う。 */
 export const REPLY_BODY_MAX_LENGTH = 2000;
+
+/** すべての中身への答えの文の長さの合計の上限(UTF-16 の単位の数)。依頼は最大 50 件の中身を持つので、1件ずつの上限だけでは、答えが大きくなりすぎる。超えた答えは、決まった形でないものとして扱う。 */
+export const REPLIES_TOTAL_MAX_LENGTH = 30_000;
 
 /** 答えの形に沿った結果を、2回聞いても得られなかったとき、直した依頼の中身に書く文。 */
 export const FALLBACK_FIX_REPLY_BODY =
@@ -200,26 +209,23 @@ export function validateChangeRequestContent(content: string): Result<string> {
  *
  * - `not_change_requestable`: 確認待ちでない
  * - `setup_not_change_requestable`: 初期設定の項目である
- * - `change_request_queued`: 実行を始めていない依頼が、すでにある
  */
 export type ChangeRequestRefusal =
-  | "not_change_requestable"
-  | "setup_not_change_requestable"
-  | "change_request_queued";
+  "not_change_requestable" | "setup_not_change_requestable";
 
 /**
  * 作業項目が、修正依頼を受けられるかを答える。
  *
  * 件数の上限は置かない。人が毎回自分で頼むので、勝手には回らないため。
+ * 実行を始めていない依頼があっても、受ける。その依頼の末尾に、中身を足す。
  *
  * @param item 作業項目の状態と種別。
- * @param hasQueuedRequest 実行を始めていない、取り下げていない依頼が、すでにあるか。
- * @returns 受けられれば成功を、受けられなければ理由を返す。理由は、確認待ちか、種別か、並んでいる依頼の順に見る。
+ * @returns 受けられれば成功を、受けられなければ理由を返す。理由は、確認待ちか、種別の順に見る。
  */
-export function judgeChangeRequest(
-  item: { readonly status: WorkItemStatus; readonly kind: WorkItemKind },
-  hasQueuedRequest: boolean,
-):
+export function judgeChangeRequest(item: {
+  readonly status: WorkItemStatus;
+  readonly kind: WorkItemKind;
+}):
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: ChangeRequestRefusal } {
   if (item.status !== "in_review") {
@@ -228,6 +234,5 @@ export function judgeChangeRequest(
   if (isSetupKind(item.kind)) {
     return { ok: false, reason: "setup_not_change_requestable" };
   }
-  if (hasQueuedRequest) return { ok: false, reason: "change_request_queued" };
   return { ok: true };
 }

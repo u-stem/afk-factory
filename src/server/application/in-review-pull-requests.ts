@@ -1,0 +1,29 @@
+import type { InReviewRun } from "@/server/application/ports/run-repository";
+import { isSetupKind } from "@/server/domain/work-item";
+
+/** 確認待ちの項目の PR。PR を作った実行と、その PR の番号。 */
+export type InReviewPullRequest = {
+  readonly run: InReviewRun;
+  readonly number: number;
+};
+
+/**
+ * 確認待ちの項目の、今の PR を選ぶ。
+ *
+ * 項目ごとに、新しい順で最初の実行を、今の PR を作った実行とする。初期設定の項目と、PR の番号のない実行は含めない。
+ * GitHub のコメントの受け取りが対象にする PR と、その止まりを知らせる対象が、同じ PR になるようにするため。
+ *
+ * @param runs 確認待ちの項目の、PR を作った実行。新しい順(`RunRepository.listInReview`)。
+ */
+export function inReviewPullRequests(
+  runs: readonly InReviewRun[],
+): InReviewPullRequest[] {
+  const seen = new Set<string>();
+  return runs.flatMap((run) => {
+    if (seen.has(run.workItemId)) return [];
+    seen.add(run.workItemId);
+    return run.prNumber === null || isSetupKind(run.workItemKind)
+      ? []
+      : [{ run, number: run.prNumber }];
+  });
+}

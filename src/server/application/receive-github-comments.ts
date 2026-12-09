@@ -1,5 +1,7 @@
 import { carriedEntries } from "@/server/application/carried-entries";
 import type { CommentIntakeHolds } from "@/server/application/comment-intake-holds";
+import { commentIntakeOf } from "@/server/application/comment-intake-state";
+import { inReviewPullRequests } from "@/server/application/in-review-pull-requests";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type {
@@ -15,10 +17,6 @@ import type {
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { NewGithubEntry } from "@/server/domain/change-request";
 import {
-  automatedStreak,
-  judgeCommentIntake,
-} from "@/server/domain/comment-intake";
-import {
   isQuiet,
   judgeBody,
   judgeComment,
@@ -27,27 +25,11 @@ import {
   sortOldestFirst,
   toGithubEntry,
 } from "@/server/domain/github-comment";
-import { isSetupKind } from "@/server/domain/work-item";
 
 /** 問い合わせの回数の上限に当たったとき、次の回まで待つ長さ(ミリ秒)。 */
 export const RATE_LIMIT_BACKOFF_MS = 10 * 60 * 1000;
 
 export type ReceiveGithubComments = () => Promise<void>;
-
-// 確認待ちの PR を作った実行と、その PR の番号。初期設定の項目と、PR の番号のない実行は含めない。
-function pullRequestsOf(
-  runs: readonly InReviewRun[],
-): { readonly run: InReviewRun; readonly number: number }[] {
-  const seen = new Set<string>();
-  return runs.flatMap((run) => {
-    // 新しい順に並ぶので、項目ごとに最初の実行が、今の PR を作った実行である。
-    if (seen.has(run.workItemId)) return [];
-    seen.add(run.workItemId);
-    return run.prNumber === null || isSetupKind(run.workItemKind)
-      ? []
-      : [{ run, number: run.prNumber }];
-  });
-}
 
 /**
  * GitHub のコメントを、修正依頼として受け取るユースケースを作る。
@@ -104,18 +86,11 @@ export function createReceiveGithubComments(deps: {
   ): Promise<"done" | "backoff"> {
     const item = deps.workItems.findById(origin.workItemId);
     if (item?.status !== "in_review") return "done";
-    const started = deps.changeRequests
-      .listStartedByWorkItem(item.id)
-      .filter((request) => request.originRunId === origin.id);
     const queued = deps.changeRequests.findQueued(item.id);
     if (queued !== undefined && queued.originRunId !== origin.id) return "done";
-    const state = judgeCommentIntake({
-      streak: automatedStreak(started),
-      queuedHasScreen:
-        queued?.entries.some((entry) => entry.kind === "screen") ?? false,
-      headHeld: false,
-    });
-    if (state === "paused_limit") {
+    // 画面と CLI からの依頼を挟まずに、修正の実行が上限まで続いていれば、GitHub に問い合わせない。
+    // 先頭が合うかは、GitHub を読んでから決める。
+    if (commentIntakeOf(deps, item.id, origin.id, false) === "paused_limit") {
       deps.holds.set(item.id, false);
       return "done";
     }
@@ -248,7 +223,7 @@ export function createReceiveGithubComments(deps: {
   return async () => {
     if (deps.clock.now().getTime() < backoffUntilMs) return;
     const enabledAt = deps.store.enabledAt(deps.clock.now());
-    const pullRequests = pullRequestsOf(deps.runs.listInReview());
+    const pullRequests = inReviewPullRequests(deps.runs.listInReview());
     deps.holds.retain(new Set(pullRequests.map(({ run }) => run.workItemId)));
     for (const { run, number } of pullRequests) {
       if ((await receiveFor(run, number, enabledAt)) === "backoff") {

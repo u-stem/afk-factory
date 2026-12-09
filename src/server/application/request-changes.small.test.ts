@@ -1,9 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
 import type { NewChangeRequest } from "@/server/application/ports/change-request-repository";
-import type { InReviewRun } from "@/server/application/ports/run-repository";
+import type {
+  InReviewRun,
+  Run,
+} from "@/server/application/ports/run-repository";
 import { createRequestChanges } from "@/server/application/request-changes";
-import type { ChangeRequest } from "@/server/domain/change-request";
+import type {
+  ChangeRequest,
+  NewChangeRequestEntry,
+} from "@/server/domain/change-request";
 import {
   DESCRIPTION_MAX_LENGTH,
   type WorkItem,
@@ -75,21 +81,40 @@ function run(id: string, workItemId: string): InReviewRun {
   };
 }
 
-const QUEUED: ChangeRequest = {
-  id: "req-0",
+const FAILED_REQUEST: ChangeRequest = {
+  id: "req-prev",
   workItemId: "item-1",
   originRunId: "run-1",
   entries: [
     {
-      id: "entry-0",
+      id: "typed",
       kind: "screen",
       github: null,
-      body: "Earlier request",
+      body: "Typed",
+      reply: null,
+    },
+    {
+      id: "from-github",
+      kind: "issue_comment",
+      github: {
+        nodeId: "IC_1",
+        databaseId: 1,
+        threadNodeId: null,
+        path: null,
+        line: null,
+        originalLine: null,
+        startLine: null,
+        diffHunk: null,
+        commitOid: null,
+        outdated: false,
+        commentedAt: NOW,
+      },
+      body: "From GitHub",
       reply: null,
     },
   ],
   requestedAt: NOW,
-  runId: null,
+  runId: "run-prev",
   withdrawnAt: null,
 };
 
@@ -97,35 +122,47 @@ type Options = {
   /** null なら項目がない。 */
   readonly stored?: WorkItem | null;
   readonly inReview?: readonly InReviewRun[];
-  readonly queued?: ChangeRequest;
+  /** 並んでいる依頼があるか。あれば、中身を足す。 */
+  readonly queued?: boolean;
+  /** 実行を始めた依頼。新しい順。 */
+  readonly started?: readonly ChangeRequest[];
+  readonly findRun?: (id: string) => Run | undefined;
 };
 
-// `added` に、追加の呼び出しを記録する。
+// `added` に新しい依頼を、`appended` に足した中身を記録する。
 function setup(options: Options = {}) {
   const { stored = item("in_review"), inReview = [run("run-1", "item-1")] } =
     options;
   const added: NewChangeRequest[] = [];
-  const ids = ["req-1", "entry-1"];
+  const appended: NewChangeRequestEntry[][] = [];
+  // 中身の ID を先に、依頼の ID を次に作る。
+  const ids = ["entry-1", "req-1", "carried-1", "carried-2"];
   const nudges = { count: 0 };
   const requestChanges = createRequestChanges({
     workItems: {
       findById: (id) => (stored?.id === id ? stored : undefined),
     },
-    runs: { listInReview: () => inReview },
+    runs: {
+      listInReview: () => inReview,
+      findById: (id) => options.findRun?.(id),
+    },
     changeRequests: {
       add: (request) => {
         added.push(request);
       },
-      findQueued: () => options.queued,
+      appendToQueued: (_workItemId, entries) => {
+        appended.push([...entries]);
+        return options.queued === true;
+      },
+      listStartedByWorkItem: () => options.started ?? [],
     },
     clock: { now: () => NOW },
-    // 依頼の ID を先に、中身の ID を次に作る。
     idGenerator: { generate: () => ids.shift() ?? "unexpected" },
     onMayStart: () => {
       nudges.count += 1;
     },
   });
-  return { requestChanges, added, nudges };
+  return { requestChanges, added, appended, nudges };
 }
 
 describe("createRequestChanges", () => {
@@ -147,7 +184,6 @@ describe("createRequestChanges", () => {
     ["an invalid request", {}, "  "],
     ["a missing item", { stored: null }, "Fix it"],
     ["an item that is not in review", { stored: item("running") }, "Fix it"],
-    ["a request that is already queued", { queued: QUEUED }, "Fix it"],
   ])(
     "does not ask the start check to run for %s",
     (_case, options, content) => {
@@ -158,6 +194,14 @@ describe("createRequestChanges", () => {
       expect(nudges.count).toBe(0);
     },
   );
+
+  test("does not ask the start check to run when it only added to the queued request", () => {
+    const { requestChanges, nudges } = setup({ queued: true });
+
+    requestChanges("item-1", { content: "Fix it" });
+
+    expect(nudges.count).toBe(0);
+  });
 
   test("adds a request with one screen entry to the run that created the pull request", () => {
     const { requestChanges, added } = setup();
@@ -175,6 +219,23 @@ describe("createRequestChanges", () => {
         requestedAt: NOW,
       },
     ]);
+  });
+
+  test("adds the entry to the queued request instead of adding a request", () => {
+    const { requestChanges, appended, added } = setup({ queued: true });
+
+    requestChanges("item-1", { content: "Fix it" });
+
+    expect([appended, added]).toEqual([
+      [[{ id: "entry-1", kind: "screen", github: null, body: "Fix it" }]],
+      [],
+    ]);
+  });
+
+  test("returns ok when it added to the queued request", () => {
+    expect(
+      setup({ queued: true }).requestChanges("item-1", { content: "Fix it" }),
+    ).toEqual({ ok: true });
   });
 
   test("adds the content without the surrounding whitespace", () => {
@@ -249,20 +310,15 @@ describe("createRequestChanges", () => {
     ).toEqual({ ok: false, reason: "setup_not_change_requestable" });
   });
 
-  test("returns change_request_queued when a request is already queued", () => {
-    expect(
-      setup({ queued: QUEUED }).requestChanges("item-1", {
-        content: "Fix it",
-      }),
-    ).toEqual({ ok: false, reason: "change_request_queued" });
-  });
-
   test("adds nothing when the item cannot receive a request", () => {
-    const { requestChanges, added } = setup({ queued: QUEUED });
+    const { requestChanges, added, appended } = setup({
+      stored: item("running"),
+      queued: true,
+    });
 
     requestChanges("item-1", { content: "Fix it" });
 
-    expect(added).toEqual([]);
+    expect([added, appended]).toEqual([[], []]);
   });
 
   test("returns not_change_requestable when no run created the pull request", () => {
@@ -271,5 +327,59 @@ describe("createRequestChanges", () => {
         content: "Fix it",
       }),
     ).toEqual({ ok: false, reason: "not_change_requestable" });
+  });
+
+  describe("when the latest run for the pull request did not answer", () => {
+    function failedRun(result: Run["result"]): Run {
+      return { ...run("run-prev", "item-1"), result, originRunId: "run-1" };
+    }
+
+    test("puts the comments of that run that have no reply before the typed text", () => {
+      const { requestChanges, added } = setup({
+        started: [FAILED_REQUEST],
+        findRun: () => failedRun("failed"),
+      });
+
+      requestChanges("item-1", { content: "Retry it" });
+
+      expect(added[0]?.entries.map((entry) => [entry.id, entry.body])).toEqual([
+        ["carried-1", "From GitHub"],
+        ["entry-1", "Retry it"],
+      ]);
+    });
+
+    test("puts the comments of a run that was canceled before the typed text too", () => {
+      const { requestChanges, added } = setup({
+        started: [FAILED_REQUEST],
+        findRun: () => failedRun("canceled"),
+      });
+
+      requestChanges("item-1", { content: "Retry it" });
+
+      expect(added[0]?.entries).toHaveLength(2);
+    });
+
+    test("carries nothing after a run that succeeded", () => {
+      const { requestChanges, added } = setup({
+        started: [FAILED_REQUEST],
+        findRun: () => failedRun("succeeded"),
+      });
+
+      requestChanges("item-1", { content: "Retry it" });
+
+      expect(added[0]?.entries.map((entry) => entry.id)).toEqual(["entry-1"]);
+    });
+
+    test("carries nothing into a queued request", () => {
+      const { requestChanges, appended } = setup({
+        queued: true,
+        started: [FAILED_REQUEST],
+        findRun: () => failedRun("failed"),
+      });
+
+      requestChanges("item-1", { content: "Retry it" });
+
+      expect(appended[0]?.map((entry) => entry.id)).toEqual(["entry-1"]);
+    });
   });
 });

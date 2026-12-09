@@ -100,6 +100,7 @@ const DETAIL: WorkItemDetail = {
   startBlocker: null,
   configIssues: null,
   canceledMidRun: false,
+  commentIntake: null,
   changeRequest: null,
   status: "todo",
   position: 0,
@@ -166,7 +167,9 @@ const CASES: readonly Case[] = [
     mcp: workItemDetail,
     hidden: {
       changeRequest:
-        "A request that the user wrote on the screen, with the replies of the agent to it; the MCP entry does not carry change requests (docs/development/entries.md).",
+        "A request that the user wrote, on the screen or on GitHub, with the replies of the agent to it; the MCP entry does not carry change requests (docs/development/entries.md).",
+      commentIntake:
+        "A hint for the screen about the receipt of GitHub comments; the MCP entry does not carry change requests (docs/development/entries.md).",
     },
   },
   {
@@ -182,7 +185,7 @@ const CASES: readonly Case[] = [
       extensions:
         "Names of the repository's extensions; written by the repository.",
       changeRequest:
-        "A request that the user wrote on the screen, with the replies of the agent to it; the MCP entry does not carry change requests (docs/development/entries.md).",
+        "A request that the user wrote, on the screen or on GitHub, with the replies of the agent to it; the MCP entry does not carry change requests (docs/development/entries.md).",
     },
   },
   {

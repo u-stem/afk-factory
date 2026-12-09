@@ -160,11 +160,6 @@ describe("afkctl request-changes", () => {
       "今の状態: 確認待ち",
     ],
     [
-      "change_request_queued",
-      "この項目には、実行を始めていない修正依頼が、もうあります。",
-      "取り下げるには: afkctl withdraw-change-request 16",
-    ],
-    [
       "not_resumable",
       "この項目は今、修正を依頼できません。",
       "今の状態: 確認待ち",

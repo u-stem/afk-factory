@@ -641,6 +641,7 @@ describe("GET /api/work-items/:id", () => {
         startBlocker: "no_product",
         configIssues: null,
         canceledMidRun: true,
+        commentIntake: null,
         changeRequest: null,
         status: "todo",
         position: 4,
@@ -666,6 +667,7 @@ describe("GET /api/work-items/:id", () => {
         startBlocker: "no_product",
         configIssues: null,
         canceledMidRun: true,
+        commentIntake: null,
         changeRequest: null,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
@@ -693,6 +695,7 @@ describe("GET /api/work-items/:id", () => {
         startBlocker: null,
         configIssues: null,
         canceledMidRun: false,
+        commentIntake: null,
         changeRequest: null,
       }),
     });
@@ -722,6 +725,7 @@ describe("GET /api/work-items/:id", () => {
         startBlocker: null,
         configIssues: null,
         canceledMidRun: false,
+        commentIntake: null,
         changeRequest: null,
       }),
     });
@@ -760,6 +764,7 @@ describe("GET /api/work-items/:id", () => {
           omitted: 2,
         },
         canceledMidRun: false,
+        commentIntake: null,
         changeRequest: null,
       }),
     });
@@ -3736,7 +3741,6 @@ describe("POST /api/work-items/:id/change-request", () => {
   test.each([
     "not_change_requestable",
     "setup_not_change_requestable",
-    "change_request_queued",
   ] as const)("returns 409 with the reason (%s)", async (reason) => {
     const useCases = fakeUseCases({
       requestChanges: () => ({ ok: false, reason }),
@@ -3824,6 +3828,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         startBlocker: null,
         configIssues: null,
         canceledMidRun: false,
+        commentIntake: null,
         changeRequest: {
           entries: [
             {
@@ -3896,6 +3901,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         startBlocker: null,
         configIssues: null,
         canceledMidRun: false,
+        commentIntake: null,
         changeRequest: {
           entries: [
             {

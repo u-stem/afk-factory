@@ -77,12 +77,8 @@ describe("isChangeRequestEntryKind", () => {
 });
 
 describe("judgeChangeRequest", () => {
-  function judge(
-    status: WorkItemStatus,
-    kind: WorkItemKind,
-    hasQueuedRequest = false,
-  ) {
-    return judgeChangeRequest({ status, kind }, hasQueuedRequest);
+  function judge(status: WorkItemStatus, kind: WorkItemKind) {
+    return judgeChangeRequest({ status, kind });
   }
 
   test.each([["feature"], ["bug"], ["chore"]] as const)(
@@ -114,15 +110,8 @@ describe("judgeChangeRequest", () => {
     });
   });
 
-  test("refuses an item that has a queued request", () => {
-    expect(judge("in_review", "feature", true)).toEqual({
-      ok: false,
-      reason: "change_request_queued",
-    });
-  });
-
-  test("names the status first when an item is not in review and has a queued request", () => {
-    expect(judge("running", "setup", true)).toEqual({
+  test("names the status first when an item is not in review and is of the setup kind", () => {
+    expect(judge("running", "setup")).toEqual({
       ok: false,
       reason: "not_change_requestable",
     });

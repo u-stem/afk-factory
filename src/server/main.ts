@@ -551,6 +551,7 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     changeRequests: changeRequestRepository,
     blocks,
+    holds: commentIntakeHolds,
   }),
   updateWorkItem: createUpdateWorkItem({
     repository,
@@ -620,6 +621,7 @@ const apiUseCases: ApiUseCases = {
     settings: settingsRepository,
     status: factoryStatus,
     runs: runRepository,
+    changeRequests: changeRequestRepository,
     control,
     finishedRuns,
     workItems: repository,

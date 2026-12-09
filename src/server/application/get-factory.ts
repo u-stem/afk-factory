@@ -1,10 +1,13 @@
 import { type Attention, listAttention } from "@/server/application/attention";
 import { LOGIN_CACHE_MS } from "@/server/application/cached-login-status";
+import { commentIntakeOf } from "@/server/application/comment-intake-state";
+import { inReviewPullRequests } from "@/server/application/in-review-pull-requests";
 import {
   livePausedRuns,
   usageLimitEndsMs,
 } from "@/server/application/paused-runs";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
+import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type {
@@ -85,7 +88,7 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 読めなかったとき(時間切れや、読み出しが投げたとき)は、前の答えを残す。一度も読めていなければ、ログインしていないと答える。
  * 読み出しの元(`status.login`)は、着手の確かめと分け合う使い回しの層(`createCachedLoginStatus`)を渡す。画面の状態の古さの上限は、docs/factory/limits.md にある。
  *
- * @param deps 設定と実行と作業項目の保存先、動いている流れ、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
+ * @param deps 設定と実行と作業項目と修正依頼の保存先、動いている流れ、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
  *   プロダクトの保存先と設定のファイルの確かめの記憶は、設定のファイルをまだ読んでいないリポジトリがあるかを決めるのに使う。
  * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れがあるか、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印、人の出番(`listAttention`)を返す関数。
  */
@@ -101,6 +104,11 @@ export function createGetFactory(deps: {
     | "listPaused"
     | "listFailedRevisionsInReview"
     | "listAnsweredRevisionsInReview"
+    | "listInReview"
+  >;
+  readonly changeRequests: Pick<
+    ChangeRequestRepository,
+    "findQueued" | "listStartedByWorkItem"
   >;
   readonly control: Pick<RunControl, "hasActive">;
   /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
@@ -177,6 +185,18 @@ export function createGetFactory(deps: {
     });
   }
 
+  // GitHub のコメントの受け取りを、上限のために止めている、確認待ちの項目の PR。
+  // 先頭が違うための止めは、ここに含めない。ほかの人が push したことは、人の出番ではないため。
+  function pausedIntakes() {
+    return inReviewPullRequests(deps.runs.listInReview())
+      .filter(
+        ({ run }) =>
+          commentIntakeOf(deps, run.workItemId, run.id, false) ===
+          "paused_limit",
+      )
+      .map(({ run }) => ({ originRunId: run.id, workItemId: run.workItemId }));
+  }
+
   function hasRunning(): boolean {
     const run = deps.runs.findRunning();
     return (
@@ -214,6 +234,7 @@ export function createGetFactory(deps: {
         recentlyFinished: deps.finishedRuns.recent(),
         failedRevisions: deps.runs.listFailedRevisionsInReview(),
         answeredRevisions: deps.runs.listAnsweredRevisionsInReview(),
+        pausedIntakes: pausedIntakes(),
         workItems: deps.workItems,
       }),
     };

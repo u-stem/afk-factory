@@ -10,6 +10,42 @@ export type UntrustedPart = {
 };
 
 /**
+ * 信頼しない文を、決まった長さに切る。
+ *
+ * 長さは、コードポイントの数で数える。サロゲートペアを、途中で切らないため。
+ * 切ったかどうかを一緒に返す。切ったことは、区切りの外に、ファクトリーが書くため。
+ *
+ * @param text 切る文。
+ * @param max 残す長さの上限(コードポイントの数)。
+ * @param keep どちら側を残すか。`start` は先頭、`end` は末尾。
+ */
+export function truncateText(
+  text: string,
+  max: number,
+  keep: "start" | "end",
+): { readonly text: string; readonly truncated: boolean } {
+  const points = Array.from(text);
+  if (points.length <= max) return { text, truncated: false };
+  const kept = keep === "start" ? points.slice(0, max) : points.slice(-max);
+  return { text: kept.join(""), truncated: true };
+}
+
+/**
+ * 信頼しない文を、区切りの外に書ける、1行の短い文にする。
+ *
+ * 改行と、制御文字と、見えない書式の文字は、`?` にする。長ければ、末尾を `…` にして切る。
+ * ファイルのパスのように、区切りの外の1行に書く、リポジトリ由来の文に使う。
+ *
+ * @param text 1行にする文。
+ * @param max 残す長さの上限(コードポイントの数)。
+ */
+export function toSingleLine(text: string, max: number): string {
+  const line = text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?");
+  const cut = truncateText(line, max, "start");
+  return cut.truncated ? `${cut.text}…` : cut.text;
+}
+
+/**
  * 信頼しない文を、中身が閉じられない区切りで囲む。
  *
  * 区切りの名前の後ろに、推測できない値(nonce)を付ける。nonce がどれかの文の中に現れるときは、別の値で作り直す。

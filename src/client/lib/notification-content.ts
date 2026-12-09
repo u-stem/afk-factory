@@ -55,6 +55,7 @@ function urlOf(entry: AttentionEntry): string {
     case "change_request_failed":
     case "change_request_answered":
     case "change_request_declined":
+    case "comment_intake_paused":
       return itemRunsPath(entry.workItemId);
   }
 }

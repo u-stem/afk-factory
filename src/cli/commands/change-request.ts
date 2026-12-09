@@ -23,8 +23,6 @@ const REQUEST_REFUSED = "この項目は今、修正を依頼できません。"
 const REQUEST_CONFLICTS: Readonly<Partial<Record<ConflictReason, string>>> = {
   not_change_requestable: REQUEST_REFUSED,
   setup_not_change_requestable: "初期設定の項目には、修正を依頼できません。",
-  change_request_queued:
-    "この項目には、実行を始めていない修正依頼が、もうあります。",
 };
 
 // 取り下げられないときの文。
@@ -49,9 +47,7 @@ async function runRequest(args: ParsedArgs, context: Context): Promise<void> {
     case "conflict":
       throw failure(
         REQUEST_CONFLICTS[result.reason] ?? REQUEST_REFUSED,
-        result.reason === "change_request_queued"
-          ? `取り下げるには: afkctl withdraw-change-request ${item.number}`
-          : `今の状態: ${STATUS_LABELS[item.status]}`,
+        `今の状態: ${STATUS_LABELS[item.status]}`,
       );
     case "ok":
       println(context, `${nameOf(item)}に修正を依頼しました。`);
