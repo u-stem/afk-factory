@@ -140,8 +140,11 @@
   - 作業するリポジトリが信頼できなくても、そのプロダクトのどの実行でも動きます
   - 作業するリポジトリの `.claude/settings.json` の hooks は、渡しません
   - 作業するリポジトリの skill とサブエージェントの `hooks` も、渡しません
-    - 見つけたものは、その部品だけを外して進み、PR の本文の記録に理由を書きます
+    - frontmatter のキーの扱いは、下の「作業するリポジトリの skill とサブエージェントのキー」にあります
   - 拡張リポジトリの skill とサブエージェントの `hooks` は、渡します
+    - 作業するリポジトリは、同じ名前の部品を置いて、拡張リポジトリの skill とサブエージェントを置き換えられます
+    - 置き換えられると、その frontmatter の `hooks` は動きません
+    - 守りのフックは、`hooks/hooks.json` に置いてください
 - 作業するリポジトリは、フックを足せず、消せず、置き換えられません
 - 渡したフックは、PR の本文の「ファクトリーの記録」に、`hooks/hooks.json` として書きます
 - 次のものは、形の合わないものとして扱います
@@ -152,6 +155,30 @@
     - よく使う名前は、`PreToolUse`、`PostToolUse`、`UserPromptSubmit`、`Stop` です
     - ほかに、`SubagentStop`、`SessionStart`、`SessionEnd` があります
     - ほかのイベントの名前は、そのまま通します
+
+#### 作業するリポジトリの skill とサブエージェントのキー
+
+作業するリポジトリの skill とサブエージェントは、frontmatter を作り直して渡します。
+対象は、`.claude/skills/<名前>/SKILL.md` と `.claude/agents/<名前>.md` です。
+frontmatter のキーには、ツールの呼び出しの外で、この Mac のコマンドを動かしたり、サーバーを起動したりするものがあるためです。
+
+- 渡すキーは、次のものだけです
+  - skill は、`name`、`description`、`argument-hint` と、
+    `disable-model-invocation`、`user-invocable` です
+  - サブエージェントは、`name`、`description`、`tools` です
+- ほかのキーは、捨てます
+  - 例: `hooks`、`mcpServers`、`permissionMode`、`model`、`context`、`agent`
+  - 捨てたキーの名前は、PR の本文の「ファクトリーの記録」に書きます
+  - 部品は、渡します
+- 次のときは、その部品を渡しません
+  - frontmatter が、`---` の行で閉じていないか、YAML として読めないか、表でない
+  - frontmatter が長すぎる（256 KiB の文字数）
+  - 渡すキーの値の型が違う
+  - 値に `---` が入っている
+  - 理由は、記録に書きます
+- 本文は、そのまま渡します
+- 書き出すファイルの frontmatter は、ファクトリーが書いたものです
+  - skill のフォルダの `.gitattributes` で、`SKILL.md` を書き換えることはできません
 
 #### 渡すものの扱い
 

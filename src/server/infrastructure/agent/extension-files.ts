@@ -33,6 +33,7 @@ import {
   collidingNames,
   type ExpectedInit,
   type ExtensionStage,
+  foldName,
   HOOKS_DIR,
   HOOKS_FILE,
   type InstructionFile,
@@ -46,9 +47,10 @@ import {
 } from "@/server/domain/extension";
 import { COMMIT_TRAILER } from "@/server/domain/run";
 import {
-  checkFrontmatterHooks,
-  MAX_FRONTMATTER_LENGTH,
-} from "@/server/infrastructure/agent/frontmatter-hooks";
+  describeDroppedKeys,
+  normaliseFrontmatter,
+  type PartKind,
+} from "@/server/infrastructure/agent/frontmatter-normalise";
 import { gitBlobId } from "@/server/infrastructure/git/blob-id";
 
 // 本体のファイルは、サーバーのソースと一緒に置き、実行時にこのファイルからの相対で読む。
@@ -70,6 +72,9 @@ const PERMISSION_MODE = "bypassPermissions";
 
 // 記録に残す、捨てた値の長さの上限。
 const MAX_NOTE_VALUE = 80;
+
+// skill の本体のファイルの名前を、`foldName` にかけた形。
+const SKILL_FILE_FOLDED = "skill.md";
 
 const SKILLS_DIR = ".claude/skills";
 const AGENTS_DIR = ".claude/agents";
@@ -277,13 +282,15 @@ function noteSkillLinks(entries: readonly TreeEntry[], skipped: string[]) {
   }
 }
 
-// frontmatter に `hooks` を持つか、読めない skill とサブエージェントを、部品から除く。除いた理由は、`skipped` に足す。
-// `hooks` は、呼び出されたときに、道具の呼び出しの外で、ホストのコマンドを動かせる。信頼しないリポジトリの拡張には渡さない。
-// 読めないものと、frontmatter が長すぎて調べないものは、`hooks` の有無を確かめられないので、同じく除く。
-async function withoutHooks(
+// 渡せない skill とサブエージェントを除く。理由は、`skipped` に足す。
+// 渡すファイルは、ファクトリーが作り直す(`normaliseFrontmatter`)。ここでは、作り直せるかを確かめ、捨てるキーの名前を残す。
+// frontmatter に `hooks` や `mcpServers` を持てると、道具の呼び出しの外で、ホストのコマンドやサーバーが動くため。
+// 読めないものも、作り直せないので、除く。
+async function passableParts(
   git: GitWorkspace,
   fullName: string,
   sha: string,
+  kind: PartKind,
   items: readonly NamedItem[],
   fileOf: (item: NamedItem) => string,
   skipped: string[],
@@ -295,30 +302,38 @@ async function withoutHooks(
       if (text === undefined) {
         return {
           item,
-          note: `${path}: ignored because its content could not be read`,
+          kept: false,
+          notes: [`${path}: ignored because its content could not be read`],
         };
       }
-      return { item, note: frontmatterNote(path, text) };
+      const result = normaliseFrontmatter(kind, text, item.name);
+      if (!result.ok) {
+        return {
+          item,
+          kept: false,
+          notes: [`${path}: ignored because ${result.reason}`],
+        };
+      }
+      return {
+        item,
+        kept: true,
+        notes: droppedKeysNotes(path, result.dropped),
+      };
     }),
   );
   const kept: NamedItem[] = [];
-  for (const { item, note } of checks) {
-    if (note === undefined) kept.push(item);
-    else skipped.push(note);
+  for (const { item, kept: passes, notes } of checks) {
+    if (passes) kept.push(item);
+    skipped.push(...notes);
   }
   return kept;
 }
 
-// frontmatter が、渡せない理由を持てば、その理由の文。持たなければ undefined。
-function frontmatterNote(path: string, text: string): string | undefined {
-  switch (checkFrontmatterHooks(text)) {
-    case "hooks":
-      return `${path}: ignored because its frontmatter has hooks`;
-    case "too_large":
-      return `${path}: ignored because its frontmatter is longer than ${MAX_FRONTMATTER_LENGTH} characters`;
-    case "none":
-      return undefined;
-  }
+// 捨てたキーの名前を、1つの理由の文にする。捨てたキーがなければ、文はない。
+function droppedKeysNotes(path: string, dropped: readonly string[]): string[] {
+  return dropped.length === 0
+    ? []
+    : [`${path}: ignored frontmatter keys: ${describeDroppedKeys(dropped)}`];
 }
 
 // 指示のファイルを読んだ結果。読めたファイルか、読まずに捨てた理由。
@@ -427,7 +442,8 @@ async function readInstructionFiles(
  * 読めない JSON は、その部品がないものとして扱い、警告を残す。
  * skill は `SKILL.md` があるフォルダだけを数える。ないものを数えると、`system/init` に現れず食い違いになるため。
  * シンボリックリンクとサブモジュールの skill とサブエージェントは読まず、警告を残す。
- * frontmatter に `hooks` のキーを持つ skill とサブエージェントも、読まず、警告を残す(`checkFrontmatterHooks`)。
+ * skill とサブエージェントの frontmatter は、渡すキーだけを選んで、ファクトリーが作り直す(`normaliseFrontmatter`)。
+ * 作り直せない部品は、読まず、警告を残す。渡さないキーは、捨てて、名前を警告に残す。
  *
  * `.mcp.json` のサーバーのうち、このファクトリー自身の入口(ループバックのこのサーバーの `/mcp`)を指すものは渡さない。
  * リポジトリに「プロジェクトの範囲」で登録されていると、その作業のフォルダのエージェントが、ファクトリーを操作するツールを持ってしまうため。
@@ -462,10 +478,11 @@ export async function readRepositoryStage(
     ]);
   skipped.push(...instructionRead.skipped);
   noteSkillLinks(skillFiles, skipped);
-  const skills = await withoutHooks(
+  const skills = await passableParts(
     git,
     fullName,
     sha,
+    "skill",
     namesMatching(
       skillFiles,
       /^\.claude\/skills\/([^/]+)\/SKILL\.md$/,
@@ -474,10 +491,11 @@ export async function readRepositoryStage(
     (item) => `${item.source}/SKILL.md`,
     skipped,
   );
-  const agents = await withoutHooks(
+  const agents = await passableParts(
     git,
     fullName,
     sha,
+    "agent",
     namesMatching(agentFiles, /^\.claude\/agents\/([^/]+)\.md$/, skipped).map(
       (name) => ({ name, source: `${AGENTS_DIR}/${name}.md` }),
     ),
@@ -667,9 +685,58 @@ async function writeSkill(
     dest,
     item.stage === "product",
   );
-  if (difference === undefined) return undefined;
-  rmSync(dest, { recursive: true, force: true });
-  return `${item.source}: ignored because its export differs from the tree at ${difference}`;
+  if (difference !== undefined) {
+    rmSync(dest, { recursive: true, force: true });
+    return `${item.source}: ignored because its export differs from the tree at ${difference}`;
+  }
+  if (item.stage === "product") return undefined;
+  const note = await replaceSkillFile(sources.git, source, item, dest);
+  if (note !== undefined) rmSync(dest, { recursive: true, force: true });
+  return note;
+}
+
+// フォルダの下の、名前を `foldName` にかけると `folded` になる、すべての項目の、フォルダからの相対パス。
+// ファイルのほか、フォルダとシンボリックリンクも数える。名前の綴りと、置き場所の違いで、同じ名前に見える項目を、すべて見つけるため。
+function pathsFoldingTo(dir: string, folded: string): string[] {
+  const found: string[] = [];
+  const walk = (relative: string) => {
+    for (const entry of readdirSync(join(dir, relative), {
+      withFileTypes: true,
+    })) {
+      const path = relative === "" ? entry.name : `${relative}/${entry.name}`;
+      if (foldName(entry.name) === folded) found.push(path);
+      if (entry.isDirectory()) walk(path);
+    }
+  };
+  walk("");
+  return found;
+}
+
+// 信頼しない段の skill の `SKILL.md` を、ファクトリーが作り直したファイルで置き換える。
+// `git archive` が書いたファイルは使わない。`.gitattributes` が、チェックしたバイトと違うファイルに書き換えられるため。
+// 読むのは、コミットの blob である。置き換える前に、`skill.md` と読める名前の項目が、`SKILL.md` の1つだけであることを確かめる。
+// 綴りか置き場所が違う `skill.md` があると、エージェントの読み手が、どれを skill の本体とするか、決められないため。
+// 作り直せないか、確かめに通らなければ、理由を返す。
+async function replaceSkillFile(
+  git: GitWorkspace,
+  source: ExtensionSource,
+  item: MergedExtensions["skills"][number],
+  dest: string,
+): Promise<string | undefined> {
+  const names = pathsFoldingTo(dest, SKILL_FILE_FOLDED);
+  if (names.length !== 1 || names[0] !== "SKILL.md") {
+    return `${item.source}: ignored because it has another file whose name is SKILL.md in another spelling or place`;
+  }
+  const path = `${item.source}/SKILL.md`;
+  const text = await git.readFile(source.fullName, source.sha, path);
+  if (text === undefined) {
+    return `${path}: ignored because its content could not be read`;
+  }
+  const result = normaliseFrontmatter("skill", text, item.name);
+  if (!result.ok) return `${path}: ignored because ${result.reason}`;
+  rmSync(join(dest, "SKILL.md"));
+  await Bun.write(join(dest, "SKILL.md"), result.text);
+  return undefined;
 }
 
 // 中身を読めないもの(サブモジュールやシンボリックリンク)は写さずに捨てる。理由を返す。
@@ -687,7 +754,16 @@ async function writeAgent(
   if (text === undefined) {
     return `${item.source}: ignored because its content could not be read`;
   }
-  await Bun.write(join(pluginDir, "agents", `${item.name}.md`), text);
+  const file = join(pluginDir, "agents", `${item.name}.md`);
+  // プロダクトの拡張は、信頼するので、そのまま書く。
+  if (item.stage === "product") {
+    await Bun.write(file, text);
+    return undefined;
+  }
+  // 信頼しない段のファイルは、frontmatter をファクトリーが作り直して書く。
+  const result = normaliseFrontmatter("agent", text, item.name);
+  if (!result.ok) return `${item.source}: ignored because ${result.reason}`;
+  await Bun.write(file, result.text);
   return undefined;
 }
 
