@@ -139,6 +139,23 @@ function allWorkRepositories(
     .all();
 }
 
+// 生きているプロダクトの、今の拡張リポジトリを読む。生きているプロダクトがなければ undefined、結んでいなければ null。
+function currentExtension(
+  executor: Pick<AppDatabase, "select">,
+  productId: string,
+): ProductExtension | null | undefined {
+  const row = executor
+    .select({
+      id: products.id,
+      extensionFullName: products.extensionFullName,
+      extensionGithubId: products.extensionGithubId,
+    })
+    .from(products)
+    .where(and(eq(products.id, productId), ALIVE))
+    .get();
+  return row === undefined ? undefined : readExtension(row);
+}
+
 // 生きているプロダクトを ID で選ぶ問い合わせ。副問い合わせにも、トランザクションの中の読み出しにも使う。
 function aliveProduct(executor: Pick<AppDatabase, "select">, id: string) {
   return executor
@@ -467,12 +484,24 @@ export function createSqliteProductRepository(
       );
     },
 
-    setExtension(productId, extension) {
+    setExtension(productId, extension, options) {
       // 作業するリポジトリを読んでから書くまでの間に、登録が入らないよう、IMMEDIATE で始める。
       return db.transaction(
-        (tx): "set" | "product_not_found" | "registered_as_work_repository" => {
-          if (aliveProduct(tx, productId).get() === undefined) {
-            return "product_not_found";
+        (
+          tx,
+        ):
+          | "set"
+          | "product_not_found"
+          | "registered_as_work_repository"
+          | "occupied" => {
+          const current = currentExtension(tx, productId);
+          if (current === undefined) return "product_not_found";
+          if (
+            options?.ifEmpty === true &&
+            current !== null &&
+            current.githubId !== extension.githubId
+          ) {
+            return "occupied";
           }
           // 作業するリポジトリは、消したプロダクトの行も数える。
           if (includesRepository(allWorkRepositories(tx), extension)) {
@@ -491,14 +520,20 @@ export function createSqliteProductRepository(
       );
     },
 
-    clearExtension(productId) {
-      return (
-        db
-          .update(products)
-          .set({ extensionFullName: null, extensionGithubId: null })
-          .where(and(eq(products.id, productId), ALIVE))
-          .returning({ id: products.id })
-          .all().length > 0
+    clearExtension(productId, expectedGithubId) {
+      // 読んでから書くまでの間に、結び直しが入らないよう、IMMEDIATE で始める。
+      return db.transaction(
+        (tx): "cleared" | "product_not_found" | "changed" => {
+          const current = currentExtension(tx, productId);
+          if (current === undefined) return "product_not_found";
+          if (current?.githubId !== expectedGithubId) return "changed";
+          tx.update(products)
+            .set({ extensionFullName: null, extensionGithubId: null })
+            .where(eq(products.id, productId))
+            .run();
+          return "cleared";
+        },
+        { behavior: "immediate" },
       );
     },
 

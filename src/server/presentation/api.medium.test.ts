@@ -948,8 +948,20 @@ describe("assembled product API", () => {
 async function setExtension(
   productId: string,
   fullName: string,
+  ifEmpty = false,
 ): Promise<Response> {
   return send("PUT", `/api/products/${productId}/extension`, {
+    githubId: `R_${fullName}`,
+    ...(ifEmpty ? { ifEmpty } : {}),
+  });
+}
+
+// 拡張リポジトリを外す。外すつもりのリポジトリの ID を送る。
+async function clearExtension(
+  productId: string,
+  fullName: string,
+): Promise<Response> {
+  return send("DELETE", `/api/products/${productId}/extension`, {
     githubId: `R_${fullName}`,
   });
 }
@@ -978,14 +990,59 @@ describe("assembled extension API", () => {
   test("shows no extension repository once it is cleared", async () => {
     const id = await addProduct("ブログ");
     await setExtension(id, "acme/blog-kit");
-    expectNoContent(
-      await api.request(`/api/products/${id}/extension`, {
-        method: "DELETE",
-        headers: HEADERS,
-      }),
-    );
+    expectNoContent(await clearExtension(id, "acme/blog-kit"));
 
     expect(await extensionOf(id)).toBeNull();
+  });
+
+  test("keeps a newer link when an old screen clears the earlier one", async () => {
+    const id = await addProduct("ブログ");
+    await setExtension(id, "acme/blog-kit");
+    await setExtension(id, "acme/other-kit");
+
+    await clearExtension(id, "acme/blog-kit");
+
+    expect(await extensionOf(id)).toMatchObject({ fullName: "acme/other-kit" });
+  });
+
+  test("answers 409 when an old screen clears the earlier link", async () => {
+    const id = await addProduct("ブログ");
+    await setExtension(id, "acme/blog-kit");
+    await setExtension(id, "acme/other-kit");
+
+    const cleared = await clearExtension(id, "acme/blog-kit");
+
+    expect(cleared.status).toBe(409);
+  });
+
+  test("does not replace a newer link when undoing a clear", async () => {
+    const id = await addProduct("ブログ");
+    await setExtension(id, "acme/blog-kit");
+    await clearExtension(id, "acme/blog-kit");
+    await setExtension(id, "acme/other-kit");
+
+    const undone = await setExtension(id, "acme/blog-kit", true);
+
+    expect(undone.status).toBe(409);
+  });
+
+  test("keeps the newer link when undoing a clear is refused", async () => {
+    const id = await addProduct("ブログ");
+    await setExtension(id, "acme/other-kit");
+
+    await setExtension(id, "acme/blog-kit", true);
+
+    expect(await extensionOf(id)).toMatchObject({ fullName: "acme/other-kit" });
+  });
+
+  test("links again when undoing a clear and nothing is linked", async () => {
+    const id = await addProduct("ブログ");
+    await setExtension(id, "acme/blog-kit");
+    await clearExtension(id, "acme/blog-kit");
+
+    expectNoContent(await setExtension(id, "acme/blog-kit", true));
+
+    expect(await extensionOf(id)).toMatchObject({ fullName: "acme/blog-kit" });
   });
 
   test("refuses to register the extension repository as a work repository", async () => {

@@ -446,6 +446,31 @@ export type ExtensionSaveFailure =
   | { readonly ok: false; readonly reason: "not_found" }
   | { readonly ok: false; readonly reason: "network" | "server" };
 
+// 結ぶ API を呼んで、応答を読む。`ifEmpty` が真なら、結んでいるものがないときだけ結ばせる。
+async function putExtension(
+  productId: string,
+  githubId: string,
+  ifEmpty: boolean,
+): Promise<
+  | { readonly ok: true }
+  | ExtensionSaveFailure
+  | { readonly ok: false; readonly reason: "occupied" }
+> {
+  const response = await products[":id"].extension
+    .$put({
+      param: { id: encodeURIComponent(productId) },
+      json: ifEmpty ? { githubId, ifEmpty } : { githubId },
+    })
+    .catch(() => undefined);
+  if (response?.status === 400 || response?.status === 503) {
+    const read = await readFieldErrors(response);
+    if (read.reason === "server" || response.status === 400) return read;
+    return { ok: false, reason: "unavailable", errors: read.errors };
+  }
+  if (response?.status === 409) return { ok: false, reason: "occupied" };
+  return toActionResult(response);
+}
+
 /**
  * プロダクトに、候補の一覧から選んだリポジトリを、拡張リポジトリとして結ぶ。失敗しても例外は投げず、理由を返す。
  *
@@ -459,28 +484,56 @@ export async function setProductExtension(
   productId: string,
   body: { readonly githubId: string },
 ): Promise<{ readonly ok: true } | ExtensionSaveFailure> {
-  const response = await products[":id"].extension
-    .$put({ param: { id: encodeURIComponent(productId) }, json: body })
-    .catch(() => undefined);
-  if (response?.status === 400 || response?.status === 503) {
-    const read = await readFieldErrors(response);
-    if (read.reason === "server" || response.status === 400) return read;
-    return { ok: false, reason: "unavailable", errors: read.errors };
-  }
-  return toActionResult(response);
+  const result = await putExtension(productId, body.githubId, false);
+  // 空のときに限らないので、別のリポジトリを結んでいても、サーバーは `occupied` を返さない。
+  return !result.ok && result.reason === "occupied"
+    ? { ok: false, reason: "server" }
+    : result;
 }
+
+/** 外した拡張リポジトリを結び直せなかった理由。`occupied` は、今は別のリポジトリを結んでいること。 */
+export type ExtensionRestoreFailure =
+  ExtensionSaveFailure | { readonly ok: false; readonly reason: "occupied" };
+
+/**
+ * 外した拡張リポジトリを、結び直す。結んでいるものがないときだけ結ぶ。失敗しても例外は投げず、理由を返す。
+ *
+ * 別のリポジトリを結んでいれば、置き換えずに `occupied` を返す。サーバーが GitHub に確かめ直す。
+ *
+ * @param productId プロダクトの ID。
+ * @param githubId 外したリポジトリの GitHub の ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function restoreProductExtension(
+  productId: string,
+  githubId: string,
+): Promise<{ readonly ok: true } | ExtensionRestoreFailure> {
+  return putExtension(productId, githubId, true);
+}
+
+/** 拡張リポジトリを外した結果。`changed` は、今結んでいるものが外すつもりのものと違うか、何も結んでいないこと。 */
+export type ExtensionClearResult =
+  ActionResult | { readonly ok: false; readonly reason: "changed" };
 
 /**
  * プロダクトの拡張リポジトリを外す。失敗しても例外は投げず、理由を返す。
  *
+ * 今結んでいるものが `githubId` と同じときだけ、サーバーが外す。別の画面で結び直した後に、古い画面が消さないため。
+ *
  * @param productId プロダクトの ID。
- * @returns 成功か、失敗の理由。結んでいなくても成功になる。
+ * @param githubId 外すつもりのリポジトリの GitHub の ID。
+ * @returns 成功か、失敗の理由。
  */
 export async function clearProductExtension(
   productId: string,
-): Promise<ActionResult> {
+  githubId: string,
+): Promise<ExtensionClearResult> {
   const response = await products[":id"].extension
-    .$delete({ param: { id: encodeURIComponent(productId) } })
+    .$delete({
+      param: { id: encodeURIComponent(productId) },
+      json: { githubId },
+    })
     .catch(() => undefined);
+  if (response?.status === 409) return { ok: false, reason: "changed" };
   return toActionResult(response);
 }

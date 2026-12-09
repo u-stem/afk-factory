@@ -2428,6 +2428,41 @@ describe("PUT /api/products/:id/extension", () => {
     expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
   });
 
+  test("passes the only-if-empty flag to the use case", async () => {
+    const calls: Parameters<ApiUseCases["setProductExtension"]>[] = [];
+    const useCases = fakeUseCases({
+      setProductExtension: async (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      PATH,
+      put(JSON.stringify({ githubId: "R_kit", ifEmpty: true })),
+    );
+
+    expect(calls).toEqual([[ID, { githubId: "R_kit", ifEmpty: true }]]);
+  });
+
+  test("returns 409 when another repository is linked and only-if-empty was asked", async () => {
+    const useCases = fakeUseCases({
+      setProductExtension: async () => ({ ok: false, reason: "occupied" }),
+    });
+
+    const result = await send(
+      useCases,
+      PATH,
+      put(JSON.stringify({ githubId: "R_kit", ifEmpty: true })),
+    );
+
+    expect(result).toEqual({
+      status: 409,
+      body: { code: "extension_occupied" },
+    });
+  });
+
   test("returns 415 without a JSON content type", async () => {
     const status = await statusOf(fakeUseCases(), PATH, {
       method: "PUT",
@@ -2442,32 +2477,70 @@ describe("PUT /api/products/:id/extension", () => {
 describe("DELETE /api/products/:id/extension", () => {
   const PATH = `/api/products/${ID}/extension`;
 
+  function clear(body: string): Init {
+    return {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body,
+    };
+  }
+
+  const KIT = JSON.stringify({ githubId: "R_kit" });
+
   test("returns 204 after clearing", async () => {
-    expect(await statusOf(fakeUseCases(), PATH, remove())).toBe(204);
+    expect(await statusOf(fakeUseCases(), PATH, clear(KIT))).toBe(204);
   });
 
-  test("passes the product to the use case", async () => {
-    const calls: string[] = [];
+  test("passes the product and the expected id to the use case", async () => {
+    const calls: Parameters<ApiUseCases["clearProductExtension"]>[] = [];
     const useCases = fakeUseCases({
-      clearProductExtension: (productId) => {
-        calls.push(productId);
+      clearProductExtension: (...call) => {
+        calls.push(call);
         return { ok: true };
       },
     });
 
-    await statusOf(useCases, PATH, remove());
+    await statusOf(useCases, PATH, clear(KIT));
 
-    expect(calls).toEqual([ID]);
+    expect(calls).toEqual([[ID, { githubId: "R_kit" }]]);
   });
+
+  test.each([
+    ["missing id", "{}"],
+    ["id with a space", JSON.stringify({ githubId: "R 1" })],
+  ])(
+    "returns 400 on the extension field for a bad body (%s)",
+    async (_case, body) => {
+      const result = await send(fakeUseCases(), PATH, clear(body));
+
+      expect(result).toEqual({
+        status: 400,
+        body: { errors: [{ field: "extension", code: "invalid_type" }] },
+      });
+    },
+  );
 
   test("returns 404 when the product is gone", async () => {
     const useCases = fakeUseCases({
       clearProductExtension: () => ({ ok: false, reason: "not_found" }),
     });
 
-    const result = await send(useCases, PATH, remove());
+    const result = await send(useCases, PATH, clear(KIT));
 
     expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test("returns 409 when another repository is linked now", async () => {
+    const useCases = fakeUseCases({
+      clearProductExtension: () => ({ ok: false, reason: "changed" }),
+    });
+
+    const result = await send(useCases, PATH, clear(KIT));
+
+    expect(result).toEqual({
+      status: 409,
+      body: { code: "extension_changed" },
+    });
   });
 });
 

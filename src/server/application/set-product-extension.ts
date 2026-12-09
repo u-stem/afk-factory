@@ -3,7 +3,7 @@ import type { ProductRepository } from "@/server/application/ports/product-repos
 import type { ExtensionFieldError } from "@/server/domain/repository";
 import { judgeRepositoryAccess } from "@/server/domain/repository-access";
 
-/** 結べなかった理由。`invalid` と `unavailable` は、欄のエラーを持つ。 */
+/** 結べなかった理由。`invalid` と `unavailable` は、欄のエラーを持つ。`occupied` は、結ぶのを空のときに限り、別のリポジトリを結んでいたこと。 */
 type SetProductExtensionResult =
   | { readonly ok: true }
   | {
@@ -11,11 +11,12 @@ type SetProductExtensionResult =
       readonly reason: "invalid" | "unavailable";
       readonly errors: readonly ExtensionFieldError[];
     }
-  | { readonly ok: false; readonly reason: "not_found" };
+  | { readonly ok: false; readonly reason: "not_found" }
+  | { readonly ok: false; readonly reason: "occupied" };
 
 export type SetProductExtension = (
   productId: string,
-  input: { readonly githubId: string },
+  input: { readonly githubId: string; readonly ifEmpty?: boolean | undefined },
 ) => Promise<SetProductExtensionResult>;
 
 function invalid(code: ExtensionFieldError["code"]): SetProductExtensionResult {
@@ -70,6 +71,7 @@ async function refuseLegacyWorkRepository(
  * 画面の一覧は信じず、毎回 ID で GitHub に問い合わせ直す。覚えた結果も使わない。
  * 使ってよいかは、作業するリポジトリと同じ決まりで見る(`judgeRepositoryAccess`)。
  * 使ってよければ、GitHub が返した今の名前と ID で結ぶ。前の拡張リポジトリは置き換える。
+ * `ifEmpty` を渡すと、結んでいるものがないときだけ結ぶ。別のリポジトリを結んでいれば、置き換えずに断る。「元に戻す」が使う。
  * 消したプロダクトや、ない ID のために gh を起動しないよう、プロダクトを先に軽く確かめる。
  * 作業するリポジトリと兼ねないことは、書き込みと同じトランザクションで、保存先が確かめる。
  * その前に、ID を持たない作業するリポジトリが、選んだリポジトリの古い名前でないかを、名前で引いて確かめる。
@@ -77,7 +79,8 @@ async function refuseLegacyWorkRepository(
  *
  * @param deps 保存先と、GitHub の問い合わせ。
  * @returns 結んだら成功を返す関数。使ってはいけないか、作業するリポジトリなら `invalid`、
- *   gh で問い合わせられなければ `unavailable`、プロダクトがなければ `not_found` を返す。
+ *   gh で問い合わせられなければ `unavailable`、プロダクトがなければ `not_found`、
+ *   `ifEmpty` で、別のリポジトリを結んでいれば `occupied` を返す。
  */
 export function createSetProductExtension(deps: {
   readonly repository: Pick<
@@ -107,14 +110,16 @@ export function createSetProductExtension(deps: {
     const refusal = await refuseLegacyWorkRepository(deps, repository.githubId);
     if (refusal !== undefined) return refusal;
     // ここから書き込みまでは同期で走る。
-    const written = deps.repository.setExtension(productId, {
-      fullName: repository.fullName,
-      githubId: repository.githubId,
-    });
+    const written = deps.repository.setExtension(
+      productId,
+      { fullName: repository.fullName, githubId: repository.githubId },
+      { ifEmpty: input.ifEmpty === true },
+    );
     if (written === "set") return { ok: true };
     if (written === "product_not_found") {
       return { ok: false, reason: "not_found" };
     }
+    if (written === "occupied") return { ok: false, reason: "occupied" };
     return invalid(written);
   };
 }

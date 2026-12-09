@@ -10,6 +10,7 @@ import {
   extensionRestoreFailureMessage,
   productDeletedMessage,
   productRestoreFailureMessage,
+  reloadsOnExtensionRestoreFailure,
   removeRepositoryConfirmationMessage,
   removeRepositoryConfirmationTitle,
   REPOSITORY_IN_USE_MESSAGE,
@@ -222,6 +223,11 @@ describe("extensionRestoreFailureMessage", () => {
       "元に戻せませんでした。もう一度お試しください。",
     ],
     [
+      "occupied",
+      { ok: false, reason: "occupied" },
+      "別のリポジトリを結んであるので、戻せません。",
+    ],
+    [
       "product gone",
       { ok: false, reason: "not_found" },
       "このプロダクトは見つかりません。",
@@ -244,10 +250,26 @@ describe("canRetryExtensionRestore", () => {
     },
   );
 
-  test.each(["invalid", "not_found"] as const)(
+  test.each(["invalid", "not_found", "occupied"] as const)(
     "offers no retry for a failure that stays (%s)",
     (reason) => {
       expect(canRetryExtensionRestore(reason)).toBe(false);
+    },
+  );
+});
+
+describe("reloadsOnExtensionRestoreFailure", () => {
+  test.each(["invalid", "occupied"] as const)(
+    "reloads the screen for a refusal (%s)",
+    (reason) => {
+      expect(reloadsOnExtensionRestoreFailure(reason)).toBe(true);
+    },
+  );
+
+  test.each(["unavailable", "not_found", "network", "server"] as const)(
+    "leaves the screen alone for a failure that changed nothing (%s)",
+    (reason) => {
+      expect(reloadsOnExtensionRestoreFailure(reason)).toBe(false);
     },
   );
 });

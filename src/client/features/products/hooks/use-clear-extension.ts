@@ -3,14 +3,15 @@ import { useCallback } from "react";
 
 import {
   clearProductExtension,
-  type ExtensionSaveFailure,
+  type ExtensionRestoreFailure,
   type ProductExtension,
-  setProductExtension,
+  restoreProductExtension,
 } from "@/client/features/products/api/products-api";
 import {
   canRetryExtensionRestore,
   extensionRemovedMessage,
   extensionRestoreFailureMessage,
+  reloadsOnExtensionRestoreFailure,
   REPOSITORY_REMOVE_FAILED_MESSAGE,
 } from "@/client/features/products/lib/product-messages";
 import { createUndoableRemoval } from "@/client/lib/undoable-removal";
@@ -22,12 +23,18 @@ type RemovalRequest = {
 
 const removeWithUndo = createUndoableRemoval<
   RemovalRequest,
-  ExtensionSaveFailure
+  ExtensionRestoreFailure
 >({
-  remove: ({ productId }) => clearProductExtension(productId),
-  // 結んだ ID で戻す。サーバーが GitHub に確かめ直す。
+  remove: async ({ productId, extension }) => {
+    const result = await clearProductExtension(productId, extension.githubId);
+    // 別のタブで結び直したなどで、外すつもりのものと違うときは、何も外さない。見つからないときと同じに、トーストを出さずに読み直す。
+    return !result.ok && result.reason === "changed"
+      ? { ok: false, reason: "not_found" }
+      : result;
+  },
+  // 結んだ ID で戻す。結んでいるものがないときだけ結ぶ。サーバーが GitHub に確かめ直す。
   restore: ({ productId, extension }) =>
-    setProductExtension(productId, { githubId: extension.githubId }),
+    restoreProductExtension(productId, extension.githubId),
   removingKey: ({ productId }) => productId,
   restoringKey: ({ productId, extension }) =>
     `${productId} ${extension.githubId}`,
@@ -41,8 +48,8 @@ const removeWithUndo = createUndoableRemoval<
   restoreFailedMessage: extensionRestoreFailureMessage,
   // 断られたこと(400)と、プロダクトがもうないことは、やり直しても戻らない。
   canRetryRestore: canRetryExtensionRestore,
-  // 断られたとき(別のタブで作業するリポジトリにしたなど)は、読み直して今の状態を出す。
-  reloadsOnRestoreFailure: (reason) => reason === "invalid",
+  // 断られたとき(別のタブで作業するリポジトリにしたなど)と、別のリポジトリを結んでいたときは、読み直して今の状態を出す。
+  reloadsOnRestoreFailure: reloadsOnExtensionRestoreFailure,
 });
 
 /**

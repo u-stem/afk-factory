@@ -151,6 +151,10 @@ function conflict(reason: ConflictReason) {
 // 使う項目があってリポジトリを外さないときの答え。`code` を文字列の型に広げないため、`as const` にする。
 const REPOSITORY_IN_USE = { code: "in_use" } as const;
 
+// 拡張リポジトリの結び直しと外す操作が、前提とぶつかったときの答え。`code` を文字列の型に広げないため、`as const` にする。
+const EXTENSION_OCCUPIED = { code: "extension_occupied" } as const;
+const EXTENSION_CHANGED = { code: "extension_changed" } as const;
+
 // 例外のメッセージ、SQL、入力の中身は含めない。
 const INTERNAL_SERVER_ERROR = { error: "Internal Server Error" } as const;
 
@@ -298,7 +302,14 @@ const REPOSITORY_INVALID_TYPE: InvalidType = {
 
 // 拡張リポジトリを結ぶ要求の本文。候補の一覧から選んだリポジトリの ID だけを送る。
 // 欄の名前は、作業するリポジトリの欄(`repository`)と分けて `extension` にする。
-const setExtensionBody = z.object({ githubId: githubNodeId });
+// `ifEmpty` が真なら、結んでいるものがないときだけ結ぶ。「元に戻す」が、新しく結んだものを置き換えないために送る。
+const setExtensionBody = z.object({
+  githubId: githubNodeId,
+  ifEmpty: z.boolean().optional(),
+});
+
+// 外す要求の本文。外すリポジトリの ID を送る。今結んでいるものと違えば、外さずに 409 を返す。
+const clearExtensionBody = z.object({ githubId: githubNodeId });
 
 const EXTENSION_INVALID_TYPE: InvalidType = {
   field: "extension",
@@ -933,17 +944,30 @@ export function createApi(useCases: ApiUseCases) {
         );
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // 結ぶのを空のときに限ったのに、別のリポジトリを結んでいた。今の状態とのぶつかりなので 409 にする。
+        if (result.reason === "occupied")
+          return c.json(EXTENSION_OCCUPIED, 409);
         const errors: readonly ApiExtensionFieldError[] = result.errors;
         // gh で問い合わせられないのは、入力の誤りではなく、手元の環境の問題なので、503 にする。本文の形は 400 と同じ。
         if (result.reason === "unavailable") return c.json({ errors }, 503);
         return c.json({ errors }, 400);
       },
     )
-    .delete("/products/:id/extension", pathParams(idPath), (c) => {
-      const result = useCases.clearProductExtension(c.req.valid("param").id);
-      if (result.ok) return c.body(null, 204);
-      return c.json(NOT_FOUND, 404);
-    })
+    .delete(
+      "/products/:id/extension",
+      pathParams(idPath),
+      jsonBody(clearExtensionBody, () => [EXTENSION_INVALID_TYPE]),
+      (c) => {
+        const result = useCases.clearProductExtension(
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // 結んでいるものが、外すつもりのものと違う。今の状態とのぶつかりなので 409 にする。
+        return c.json(EXTENSION_CHANGED, 409);
+      },
+    )
     .post(
       "/products/:id/repositories/:repositoryId/repository-check",
       pathParams(repositoryPath),

@@ -1,5 +1,5 @@
 import type {
-  ExtensionSaveFailure,
+  ExtensionRestoreFailure,
   ProductRestoreFailure,
   RepositoryRestoreFailure,
 } from "@/client/features/products/api/products-api";
@@ -157,12 +157,16 @@ export function extensionRemovedMessage(fullName: string): string {
 /**
  * 外した拡張リポジトリを結び直すのに失敗したときの文。
  *
- * @param failure 結ぶ API の失敗。`invalid` と `unavailable` は、サーバーが返したエラーのコードから文を作る。
+ * @param failure 結び直す API の失敗。`invalid` と `unavailable` は、サーバーが返したエラーのコードから文を作る。
+ *   `occupied` は、今は別のリポジトリを結んでいることを、1文で言う。
  * @returns エラーのトーストの文。
  */
 export function extensionRestoreFailureMessage(
-  failure: ExtensionSaveFailure,
+  failure: ExtensionRestoreFailure,
 ): string {
+  if (failure.reason === "occupied") {
+    return "別のリポジトリを結んであるので、戻せません。";
+  }
   if (failure.reason === "invalid" || failure.reason === "unavailable") {
     const [first] = failure.errors;
     return first === undefined
@@ -176,16 +180,29 @@ export function extensionRestoreFailureMessage(
 /**
  * 拡張リポジトリを結び直すのに失敗したとき、エラーのトーストに再試行の「元に戻す」を置くかを決める。
  *
- * 断られたことと、プロダクトがもうないことは、何度試しても直らないので置かない。gh で問い合わせられなかったことは、やり直せば戻ることがあるので置く。
+ * 断られたこと、別のリポジトリを結んでいること、プロダクトがもうないことは、何度試しても直らないので置かない。gh で問い合わせられなかったことは、やり直せば戻ることがあるので置く。
  *
  * @param reason 失敗の理由。
  */
 export function canRetryExtensionRestore(
-  reason: ExtensionSaveFailure["reason"],
+  reason: ExtensionRestoreFailure["reason"],
 ): boolean {
   return (
     reason === "network" || reason === "server" || reason === "unavailable"
   );
+}
+
+/**
+ * 拡張リポジトリを結び直すのに失敗したとき、画面を読み直すかを決める。
+ *
+ * 断られたこと(別のタブで作業するリポジトリにしたなど)と、別のリポジトリを結んでいたことは、今の状態を出すために読み直す。
+ *
+ * @param reason 失敗の理由。
+ */
+export function reloadsOnExtensionRestoreFailure(
+  reason: ExtensionRestoreFailure["reason"],
+): boolean {
+  return reason === "invalid" || reason === "occupied";
 }
 
 /**

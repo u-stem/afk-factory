@@ -1229,33 +1229,92 @@ describe("the extension repository", () => {
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
 
-    repository.clearExtension("p");
+    repository.clearExtension("p", EXTENSION.githubId);
 
     expect(repository.findById("p")?.extension).toBeNull();
   });
 
-  test("returns true after clearing", () => {
+  test("returns cleared after clearing", () => {
     const repository = createSqliteProductRepository(db);
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
 
-    expect(repository.clearExtension("p")).toBe(true);
+    expect(repository.clearExtension("p", EXTENSION.githubId)).toBe("cleared");
   });
 
-  test("returns true when clearing a product without one", () => {
+  test("returns changed when another repository is linked now", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", OTHER_EXTENSION);
+
+    expect(repository.clearExtension("p", EXTENSION.githubId)).toBe("changed");
+  });
+
+  test("keeps another repository that is linked now", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", OTHER_EXTENSION);
+
+    repository.clearExtension("p", EXTENSION.githubId);
+
+    expect(repository.findById("p")?.extension).toEqual(OTHER_EXTENSION);
+  });
+
+  test("returns changed when clearing a product that has none", () => {
     const repository = createSqliteProductRepository(db);
     repository.add(product("p"));
 
-    expect(repository.clearExtension("p")).toBe(true);
+    expect(repository.clearExtension("p", EXTENSION.githubId)).toBe("changed");
   });
 
-  test("returns false when clearing a deleted product", () => {
+  test("returns product_not_found when clearing a deleted product", () => {
     const repository = createSqliteProductRepository(db);
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
     repository.markDeleted("p", DELETED_AT);
 
-    expect(repository.clearExtension("p")).toBe(false);
+    expect(repository.clearExtension("p", EXTENSION.githubId)).toBe(
+      "product_not_found",
+    );
+  });
+
+  test("sets the repository when it is set only if empty and nothing is linked", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+
+    expect(repository.setExtension("p", EXTENSION, { ifEmpty: true })).toBe(
+      "set",
+    );
+  });
+
+  test("returns occupied when it is set only if empty and another is linked", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", OTHER_EXTENSION);
+
+    expect(repository.setExtension("p", EXTENSION, { ifEmpty: true })).toBe(
+      "occupied",
+    );
+  });
+
+  test("keeps the linked repository when it is occupied", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", OTHER_EXTENSION);
+
+    repository.setExtension("p", EXTENSION, { ifEmpty: true });
+
+    expect(repository.findById("p")?.extension).toEqual(OTHER_EXTENSION);
+  });
+
+  test("sets again when it is set only if empty and the same one is linked", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", EXTENSION);
+
+    expect(repository.setExtension("p", EXTENSION, { ifEmpty: true })).toBe(
+      "set",
+    );
   });
 
   test("keeps the extension repository of a deleted product it does not clear", () => {
@@ -1264,7 +1323,7 @@ describe("the extension repository", () => {
     repository.setExtension("p", EXTENSION);
     repository.markDeleted("p", DELETED_AT);
 
-    repository.clearExtension("p");
+    repository.clearExtension("p", EXTENSION.githubId);
 
     expect(repository.listExtensionRepositories()).toEqual([EXTENSION]);
   });
@@ -1371,7 +1430,7 @@ describe("addRepository next to the extension repositories", () => {
     const repository = createSqliteProductRepository(db);
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
-    repository.clearExtension("p");
+    repository.clearExtension("p", EXTENSION.githubId);
 
     expect(
       repository.addRepository(

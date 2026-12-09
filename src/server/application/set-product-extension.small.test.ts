@@ -61,12 +61,14 @@ function setUp(
   const asked: string[] = [];
   const askedByName: string[] = [];
   const set: { productId: string; extension: ProductExtension }[] = [];
+  const modes: (boolean | undefined)[] = [];
   const setProductExtension = createSetProductExtension({
     repository: {
       findById: () => stored,
       listWorkRepositories: () => works,
-      setExtension: (productId, extension) => {
+      setExtension: (productId, extension, mode) => {
         set.push({ productId, extension });
+        modes.push(mode?.ifEmpty);
         return written;
       },
     },
@@ -81,7 +83,7 @@ function setUp(
       },
     },
   });
-  return { setProductExtension, asked, askedByName, set };
+  return { setProductExtension, asked, askedByName, set, modes };
 }
 
 describe("createSetProductExtension", () => {
@@ -295,5 +297,29 @@ describe("createSetProductExtension", () => {
     await setProductExtension("product-a", { githubId: "R_kit" });
 
     expect(askedByName).toEqual([]);
+  });
+  test.each<[string, { ifEmpty?: boolean }, boolean]>([
+    ["by default", {}, false],
+    ["when asked", { ifEmpty: true }, true],
+  ])(
+    "tells the storage to set only if empty %s",
+    async (_case, extra, expected) => {
+      const { setProductExtension, modes } = setUp();
+
+      await setProductExtension("product-a", { githubId: "R_kit", ...extra });
+
+      expect(modes).toEqual([expected]);
+    },
+  );
+
+  test("answers occupied when another repository is linked", async () => {
+    const { setProductExtension } = setUp({ written: "occupied" });
+
+    expect(
+      await setProductExtension("product-a", {
+        githubId: "R_kit",
+        ifEmpty: true,
+      }),
+    ).toEqual({ ok: false, reason: "occupied" });
   });
 });

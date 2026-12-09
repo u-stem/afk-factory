@@ -95,14 +95,26 @@ export interface ProductRepository {
    * どれかのプロダクトの作業するリポジトリの行と同じリポジトリなら、書かずに `registered_as_work_repository` を返す。
    * 作業するリポジトリの行は、消したプロダクトのものも数える。見分け方は domain の `isSameRepository` と同じ。
    * 同じリポジトリを、複数のプロダクトの拡張リポジトリにしてよい。
+   *
+   * `ifEmpty` が真なら、結んでいるものがないときだけ書く。別のリポジトリを結んでいれば、置き換えずに `occupied` を返す。
+   * 同じリポジトリを結んでいるときは、そのまま `set` にする。「元に戻す」が、新しく結んだものを消さないために使う。
    */
   setExtension(
     productId: string,
     extension: ProductExtension,
-  ): "set" | "product_not_found" | "registered_as_work_repository";
+    options?: { readonly ifEmpty?: boolean },
+  ): "set" | "product_not_found" | "registered_as_work_repository" | "occupied";
 
-  /** 生きているプロダクトの拡張リポジトリを外す。結んでいなくても成功にする。生きているプロダクトがあれば true、なければ false を返す。 */
-  clearExtension(productId: string): boolean;
+  /**
+   * 生きているプロダクトの拡張リポジトリを、外す。
+   *
+   * 今結んでいるものが `expectedGithubId` のときだけ外す。確かめと書き込みは、1つのトランザクションで行う。
+   * 別のリポジトリを結んでいるか、何も結んでいなければ、外さずに `changed` を返す。古い画面が、別の画面で結んだものを消さないため。
+   */
+  clearExtension(
+    productId: string,
+    expectedGithubId: string,
+  ): "cleared" | "product_not_found" | "changed";
 
   /** 消したプロダクトのものも含めて、すべてのプロダクトの拡張リポジトリを返す。作業するリポジトリの候補から除くために使う。 */
   listExtensionRepositories(): readonly RepositoryOwner[];

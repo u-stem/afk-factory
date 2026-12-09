@@ -28,7 +28,7 @@ function setUp(result: "added" | "name_taken" = "added") {
     listRepositoryRegistrations: () => new Map(),
     listRegisteredRepositories: () => [],
     setExtension: () => "set",
-    clearExtension: () => true,
+    clearExtension: () => "cleared",
     listExtensionRepositories: () => [],
     listWorkRepositories: () => [],
   };
