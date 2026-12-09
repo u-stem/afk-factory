@@ -97,7 +97,8 @@ export function createAgentSession(
     answer: (prompt, jsonSchema) =>
       start({
         prompt,
-        expected: { ...extensions.expected, tools: [] },
+        // 道具を渡さない起動には、MCP サーバーも渡さない。答えを書くだけの起動に、外を読む道具を残さないため。
+        expected: { ...extensions.expected, tools: [], mcpServers: [] },
         jsonSchema,
       }),
   };

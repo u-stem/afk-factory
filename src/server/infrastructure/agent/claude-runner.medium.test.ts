@@ -723,7 +723,7 @@ describe("createClaudeRunner", () => {
       ]);
     });
 
-    test("gives a session without tools the settings file that turns the hooks off", async () => {
+    test("gives a session without tools the settings file that turns the hooks off, and no MCP config", async () => {
       const command = fakeClaude(lines({ ...INIT, tools: [] }, SUCCESS));
 
       await runner(command).run(
@@ -752,8 +752,6 @@ describe("createClaudeRunner", () => {
         "/run/ext/instructions.md",
         "--settings",
         "/run/ext/settings.no-hooks.json",
-        "--mcp-config",
-        "/run/ext/mcp.json",
         "--plugin-dir",
         "/run/ext/plugin",
         "--max-budget-usd",

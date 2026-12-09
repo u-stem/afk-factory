@@ -23,6 +23,7 @@ import type {
   GitWorkspace,
   TreeEntry,
 } from "@/server/application/ports/git-workspace";
+import { AGENT_GITHUB_SERVER_NAME } from "@/server/domain/agent-github";
 import {
   AGENTS_MD_PATH,
   CLAUDE_MD_PATH,
@@ -156,7 +157,9 @@ async function loadFactoryStages(): Promise<{
     mcpServers: {},
     allow: settings.permissions.allow,
     deny: settings.permissions.deny,
-    reserved: [],
+    // GitHub を読む MCP サーバーは、実行ごとに中身が決まるので、ここでは名前だけを予約する。
+    // 後の段が同じ名前のサーバーを持って、本体のサーバーを置き換えないようにするため。
+    reserved: [AGENT_GITHUB_SERVER_NAME],
     skipped: [],
   };
   return {
@@ -165,7 +168,7 @@ async function loadFactoryStages(): Promise<{
     setup: {
       ...ordinary,
       skills: [setupSkill],
-      reserved: [SETUP_SKILL_NAME],
+      reserved: [...ordinary.reserved, SETUP_SKILL_NAME],
     },
   };
 }
@@ -446,7 +449,7 @@ async function readInstructionFiles(
  * skill とサブエージェントの frontmatter は、渡すキーだけを選んで、ファクトリーが作り直す(`normaliseFrontmatter`)。
  * 作り直せない部品は、読まず、警告を残す。渡さないキーは、捨てて、名前を警告に残す。
  *
- * `.mcp.json` のサーバーのうち、このファクトリー自身の入口(ループバックのこのサーバーの `/mcp`)を指すものは渡さない。
+ * `.mcp.json` のサーバーのうち、このファクトリー自身の入口(ループバックのこのサーバー。パスは問わない)を指すものは渡さない。
  * リポジトリに「プロジェクトの範囲」で登録されていると、その作業のフォルダのエージェントが、ファクトリーを操作するツールを持ってしまうため。
  *
  * @param git 複製を読む `GitWorkspace`。先に `sync` してあること。
