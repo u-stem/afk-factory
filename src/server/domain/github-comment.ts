@@ -11,10 +11,12 @@ export type GithubCommentKind = Exclude<ChangeRequestEntryKind, "screen">;
  *
  * - `ingested`: 依頼にした
  * - `skipped`: 見送った。解決済みのスレッドと、ほかの人も書いたスレッドのコメント、本文が空か自動返信の文、引用を含む本文
+ * - `factory_posted`: ファクトリーが投稿した返信。受け取りが、自分の返信を依頼にしないために書く
  *
  * `github_comments.disposition` は CHECK を付けず、この値で決める。
  */
-export type GithubCommentDisposition = "ingested" | "skipped";
+export type GithubCommentDisposition =
+  "ingested" | "skipped" | "factory_posted";
 
 /** 受け取りの対象にする、1つの依頼の中身の数の上限。古いコメントから入れ、残りは次の回に回す。 */
 export const REQUEST_ENTRIES_MAX = 50;

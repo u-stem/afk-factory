@@ -7,6 +7,7 @@ import {
   changeRequestEntries,
   changeRequests,
   githubComments,
+  githubPosts,
   products,
   repositories,
   runs,
@@ -73,6 +74,14 @@ describe("schema", () => {
     ).toEqual(["runs"]);
   });
 
+  test("refers to the change requests and their entries from the post records", () => {
+    const { foreignKeys } = getTableConfig(githubPosts);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["change_requests", "change_request_entries"]);
+  });
+
   test("identifies a GitHub comment by its kind and its node ID", () => {
     const { primaryKeys } = getTableConfig(githubComments);
 
@@ -88,6 +97,7 @@ describe("schema", () => {
     ["work_item_status_changes", workItemStatusChanges, [undefined, undefined]],
     ["change_requests", changeRequests, [undefined, undefined, undefined]],
     ["github_comments", githubComments, [undefined]],
+    ["github_posts", githubPosts, [undefined, undefined]],
   ] as const)(
     "gives the foreign keys no ON DELETE action (%s)",
     (_case, table, expected) => {

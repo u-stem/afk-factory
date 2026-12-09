@@ -15,6 +15,7 @@ import {
   changeRequestEntries,
   changeRequests,
   githubComments,
+  githubPosts,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -924,6 +925,44 @@ describe("number", () => {
 
     expect(db.values(sql`SELECT github_node_id FROM github_comments`)).toEqual([
       ["IC_alive"],
+    ]);
+  });
+
+  // 投稿の記録は、依頼と依頼の中身を指すので、それらより先に消さないと、外部キーが削除を止める。
+  test("purges the post records of the purged items and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    addChangeRequestFor("before");
+    addChangeRequestFor("alive");
+    for (const id of ["before", "alive"]) {
+      db.insert(githubPosts)
+        .values([
+          {
+            id: `post-of-${id}`,
+            changeRequestId: `request-of-${id}`,
+            entryId: `entry-of-${id}`,
+            state: "posted",
+            reason: null,
+            attempts: 1,
+            updatedAt: CREATED_AT,
+          },
+          {
+            id: `notice-of-${id}`,
+            changeRequestId: `request-of-${id}`,
+            entryId: null,
+            state: "posted",
+            reason: null,
+            attempts: 1,
+            updatedAt: CREATED_AT,
+          },
+        ])
+        .run();
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT id FROM github_posts ORDER BY id`)).toEqual([
+      ["notice-of-alive"],
+      ["post-of-alive"],
     ]);
   });
 

@@ -330,7 +330,7 @@
 | `kind`               | text    | 種別。NOT NULL。値は `screen`、`review_comment`、`review`、`issue_comment`           |
 | `body`               | text    | 人が書いた文。NOT NULL。`screen` は、前後の空白を除いた文                            |
 | `github_node_id`     | text    | GitHub のコメントの ID（GraphQL のノードの ID）。`screen` では NULL                  |
-| `github_database_id` | integer | GitHub のコメントの整数の ID。REST の API で返信するときに使う。`screen` では NULL   |
+| `github_database_id` | integer | GitHub のコメントの整数の ID。返信が答える先のリンクを作る。`screen` では NULL       |
 | `thread_node_id`     | text    | コメントが属するレビューのスレッドの ID。NULL を許す                                 |
 | `path`               | text    | コメントを付けたファイルのパス。NULL を許す                                          |
 | `line`               | integer | コメントを付けた行。NULL を許す                                                      |
@@ -385,7 +385,7 @@
 | `kind`           | text    | 種別。NOT NULL。値は `review_comment`、`review`、`issue_comment` |
 | `github_node_id` | text    | GitHub のコメントの ID（GraphQL のノードの ID）。NOT NULL        |
 | `origin_run_id`  | text    | コメントがある PR を作った実行。NOT NULL。`runs.id` への外部キー |
-| `disposition`    | text    | 扱い。NOT NULL。値は `ingested`、`skipped`                       |
+| `disposition`    | text    | 扱い。NOT NULL。値は `ingested`、`skipped`、`factory_posted`     |
 | `seen_at`        | integer | ファクトリーが見た時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`） |
 
 - ファクトリーが見た GitHub のコメントを、1件1行で持つ受け取り記録である
@@ -406,12 +406,71 @@
     - 本文が空のレビュー
     - `[自動返信]` で始まる本文
     - ほかの人のコメントがある PR の、引用を含む本文
+  - `factory_posted` は、ファクトリーが GitHub に投稿した返信である
+    - 受け取りが、ファクトリー自身の返信を、依頼にしないための行である
+    - 書くのは、返信の投稿である（[change-requests.md](../guide/change-requests.md) の「GitHub への返信」）
+    - 返信の記録（`github_posts`）の更新と、同じトランザクションで書く
+    - `origin_run_id` は、返信した PR を作った実行である
 - 受け取る条件を満たさないコメントは、書かない
   - ほかの人が書いたコメントは、行を作らず、本文も読まない
   - 後から条件を満たすことがあるコメントは、書かずに、次の回にまた確かめる
 - `origin_run_id` に索引を置く
   - 外部キーの子の列で、作業項目と実行を完全に消すときの、外部キーの確かめと行の削除が、表を総なめにしないため
 - 作業項目を完全に消すときは、その項目の受け取り記録も消す（消す順は「削除」を参照）
+
+### github_posts
+
+| 列                  | 型      | 意味                                                                                             |
+| ------------------- | ------- | ------------------------------------------------------------------------------------------------ |
+| `id`                | text    | 主キー。NOT NULL                                                                                 |
+| `change_request_id` | text    | 返信した依頼。NOT NULL。`change_requests.id` への外部キー                                        |
+| `entry_id`          | text    | 返信した依頼の中身。`change_request_entries.id` への外部キー。NULL なら、依頼ごとの知らせ        |
+| `state`             | text    | 投稿の状態。NOT NULL。値は `posting`、`posted`、`posted_frame_only`、`held`、`failed`、`skipped` |
+| `reason`            | text    | 状態の理由の区分。NULL ならない                                                                  |
+| `attempts`          | integer | GitHub を呼んだ回数。NOT NULL                                                                    |
+| `comment_node_id`   | text    | 投稿したコメントの ID（GraphQL のノードの ID）。NULL なら、投稿していない                        |
+| `comment_url`       | text    | 投稿したコメントの URL。NULL なら、投稿していないか、使える URL ではなかった                     |
+| `updated_at`        | integer | 状態を最後に書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                 |
+
+- ファクトリーが GitHub に投稿する返信を、1件1行で持つ
+  - 依頼の中身への返信は、中身ごとに1行になる
+  - 実行が失敗か中止で終わったときの、PR への1つの知らせは、依頼ごとに1行になる
+    - この行は `entry_id` が NULL である
+  - 何を投稿するかは、[change-requests.md](../guide/change-requests.md) の「GitHub への返信」にある
+- `entry_id` に一意の索引を置く
+  - 1つの中身は、1回だけ返信するため
+  - NULL は重ならない
+- 依頼ごとの知らせは、一意の部分索引（`github_posts_notice_unique`）で1行までにする
+  - 対象は `change_request_id` で、`entry_id` が NULL の行だけである
+- `change_request_id` に索引を置く
+  - 外部キーの子の列で、作業項目を完全に消すときの確かめと、依頼ごとの読み出しが、表を総なめにしないため
+- 投稿は、1回までにする
+  - GitHub を呼ぶ前に、`posting` の行を書く（保存先の `begin`）
+    - 記録がないか、確かに断られた記録を試し直すときだけ、書ける
+    - 確かめと書き込みは、1つのトランザクションで行う
+  - 呼んだ結果は、同じ行に書く
+    - 投稿できたら、`posted` か `posted_frame_only` にする
+      - 同じトランザクションで、受け取り記録（`github_comments`）に `factory_posted` の行を書く
+    - 確かに断られたら、`failed` と理由 `rejected` にする
+      - 数回まで、間を空けて試し直す（定数は `src/server/domain/github-reply.ts` にある）
+    - 結果が分からなければ、`failed` と理由 `unknown_outcome` にする
+      - 試し直さない
+  - 結果を書く前に、サーバーが止まった行は、`posting` のまま残る
+    - 一定の時間が経つと、`unknown_outcome` に書き換える（保存先の `abandonStale`）
+    - `posting` の行は、書き換わる前も、試し直さない
+- GitHub を呼ばずに決めた結果は、`posting` を通さずに書く（保存先の `settle`）
+  - `held` は、本文を止めたこと
+  - `skipped` は、投稿しなかったこと
+  - 回数は 0 である
+- `state` と `reason` の値は、domain が決める
+  - 値は、`src/server/domain/github-reply.ts` にある
+    - `ReplyPostState` と `ReplyPostReason` である
+  - CHECK 制約は付けない（「列と制約の決まり」）
+- `comment_url` は、GitHub が返した URL のうち、使えるものだけを書く
+  - 使えるのは、同じリポジトリの `https://github.com/` の PR を指す URL である
+  - 形は `trustedCommentUrl` が決める
+  - 画面は、この列があるときだけリンクを出す
+- 作業項目を完全に消すときは、その項目の投稿の記録も消す（消す順は「削除」を参照）
 
 ### comment_intake
 
@@ -568,13 +627,15 @@
 - 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
   - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
   - ちょうど保持期間の行も消す
-  - 消すときは、先にその項目の次の4つをこの順に消し、次に `runs` を消す
+  - 消すときは、先にその項目の次の5つをこの順に消し、次に `runs` を消す
     - 状態の履歴（`work_item_status_changes`）
+    - 返信の投稿の記録（`github_posts`）
     - 修正依頼の中身（`change_request_entries`）
     - 修正依頼（`change_requests`）
     - 受け取り記録（`github_comments`）
   - この順に消すのは、次の外部キーが親の削除を止めるため
     - 履歴と修正依頼が、実行と作業項目を指す
+    - 返信の投稿の記録が、修正依頼と修正依頼の中身を指す
     - 修正依頼の中身が、修正依頼を指す
     - 受け取り記録が、実行を指す
     - 実行が、作業項目を指す

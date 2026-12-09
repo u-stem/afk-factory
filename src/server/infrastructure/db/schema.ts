@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.pushed_sha`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.pushed_sha`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -345,7 +345,7 @@ export const githubComments = sqliteTable(
     originRunId: text("origin_run_id")
       .notNull()
       .references(() => runs.id),
-    // 扱い。`ingested`(依頼にした)、`skipped`(見送った)。値は domain が決め、CHECK を付けない。
+    // 扱い。`ingested`(依頼にした)、`skipped`(見送った)、`factory_posted`(ファクトリーが投稿した)。値は domain が決め、CHECK を付けない。
     disposition: text("disposition").notNull(),
     // 見た時刻。UTC のミリ秒。DB の既定値は付けない。
     seenAt: integer("seen_at", { mode: "timestamp_ms" }).notNull(),
@@ -354,6 +354,46 @@ export const githubComments = sqliteTable(
     primaryKey({ columns: [table.kind, table.githubNodeId] }),
     // 外部キーの子の列に索引を置く。作業項目と実行を完全に消すときの、外部キーの確かめと行の削除が、表を総なめにしないため。
     index("github_comments_origin_run_id_idx").on(table.originRunId),
+  ],
+);
+
+// GitHub への返信の投稿の記録。依頼の中身への返信は、中身ごとに1行になる。
+// 実行が失敗か中止で終わったときの、PR への1つの知らせは、依頼ごとに1行になり、`entry_id` が NULL になる。
+// 行を足すのは、GitHub を呼ぶ前である。呼んだ結果は、同じ行に書く。結果を書く前に止まった行は、結果が分からないものとして、試し直さない。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const githubPosts = sqliteTable(
+  "github_posts",
+  {
+    id: text("id").primaryKey(),
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    changeRequestId: text("change_request_id")
+      .notNull()
+      .references(() => changeRequests.id),
+    // 返信した中身。依頼ごとの知らせ(失敗か中止の知らせ)では NULL。
+    entryId: text("entry_id").references(() => changeRequestEntries.id),
+    // 投稿の状態。値は domain が決め(`ReplyPostState`)、CHECK を付けない。
+    state: text("state").notNull(),
+    // 止めた理由、本文を外した理由、投稿しなかった理由、失敗の種類。値は domain が決め(`ReplyPostReason`)、CHECK を付けない。NULL なら理由がない。
+    reason: text("reason"),
+    // GitHub を呼んだ回数。
+    attempts: integer("attempts").notNull(),
+    // 投稿したコメントの ID(GraphQL のノードの ID)。投稿していなければ NULL。
+    commentNodeId: text("comment_node_id"),
+    // 投稿したコメントの URL。GitHub が返した、同じリポジトリの URL だけを持つ。それ以外は NULL。
+    commentUrl: text("comment_url"),
+    // 状態を最後に書いた時刻。UTC のミリ秒。DB の既定値は付けない。
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // 外部キーの子の列に索引を置く。作業項目を完全に消すときの外部キーの確かめと、依頼ごとの読み出しが、表を総なめにしないため。
+    index("github_posts_change_request_id_idx").on(table.changeRequestId),
+    // 中身ごとに1行まで。NULL は重ならない。
+    uniqueIndex("github_posts_entry_id_unique").on(table.entryId),
+    // 依頼ごとの知らせは、依頼ごとに1行まで。中身への返信は、索引に入らない。
+    // where に値を埋め込まない。drizzle-kit は SQL の文だけを取り、埋め込んだ値を捨てるため。
+    uniqueIndex("github_posts_notice_unique")
+      .on(table.changeRequestId)
+      .where(sql`${table.entryId} is null`),
   ],
 );
 
