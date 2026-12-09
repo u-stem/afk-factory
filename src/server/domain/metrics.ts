@@ -24,7 +24,7 @@ export type PullRequestOutcome = {
   readonly closeReason: CloseReason | null;
   /** 人が足したコミットの数。数えていないか、閉じた PR なら null。 */
   readonly humanCommitCount: number | null;
-  /** この実行が作った PR に、人が出した修正依頼のうち、実行を始めたものの数。 */
+  /** この実行が作った PR に、人が出した修正依頼のうち、人が直しを求めたものの数。実行を始めた依頼から、答えだけで終えたものと、PR の終わりで中止になったものを除く。 */
   readonly humanChangeRequestCount: number;
   readonly fixCount: number;
   /** 作業項目を登録した時刻。 */
