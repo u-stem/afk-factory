@@ -8,6 +8,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import type { AddMcpWorkItem } from "@/server/application/add-mcp-work-item";
+import type { DeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import type { ListedRun } from "@/server/application/list-runs";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { FULL_NAME_PATTERN } from "@/server/domain/repository-name";
@@ -64,7 +65,6 @@ export type McpUseCases = Pick<
   | "listRuns"
   | "updateWorkItem"
   | "moveWorkItem"
-  | "deleteWorkItem"
   | "restoreWorkItem"
   | "retryWorkItem"
   | "holdWorkItem"
@@ -78,6 +78,7 @@ export type McpUseCases = Pick<
   | "getMetrics"
 > & {
   readonly addWorkItem: AddMcpWorkItem;
+  readonly deleteWorkItem: DeleteMcpWorkItem;
   readonly stopAutoRun: () => ReturnType<UpdateFactorySettings>;
   /** 通し番号の項目の ID。ない番号なら undefined。削除した項目の番号も引く。 */
   readonly findWorkItemIdByNumber: (number: number) => string | undefined;
@@ -559,7 +560,7 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
     {
       title: "Delete a work item",
       description:
-        "Delete a work item. It disappears from the lists and can be brought back with restore_work_item for 30 days, after which it is removed for good.",
+        "Delete a work item. It disappears from the lists and can be brought back with restore_work_item for 30 days, after which it is removed for good. Fails with reason not_deletable for an investigation whose result waits to be read (only the user can delete that).",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: DESTRUCTIVE,
@@ -593,7 +594,7 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
     {
       title: "Retry a work item",
       description:
-        "Put a failed or canceled work item back in the queue so that it runs again from the start. Fails with reason not_retryable for items in another status. It can take several seconds, because it removes the old working copies.",
+        "Put a failed or canceled work item back in the queue so that it runs again from the start. Fails with reason not_retryable for items in another status, including an investigation whose result waits to be read (only the user can redo that). It can take several seconds, because it removes the old working copies.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: WRITE,
@@ -601,7 +602,7 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
     ({ id }) =>
       respond(() =>
         withItem(id, async (itemId) =>
-          acknowledge(await useCases.retryWorkItem(itemId)),
+          acknowledge(await useCases.retryWorkItem(itemId, "mcp")),
         ),
       ),
   );

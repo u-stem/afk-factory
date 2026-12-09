@@ -22,6 +22,7 @@ import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retr
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
+import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
@@ -866,7 +867,10 @@ const mcp = createMcp(
     listRuns: apiUseCases.listRuns,
     updateWorkItem: apiUseCases.updateWorkItem,
     moveWorkItem: apiUseCases.moveWorkItem,
-    deleteWorkItem: apiUseCases.deleteWorkItem,
+    deleteWorkItem: createDeleteMcpWorkItem({
+      delete: apiUseCases.deleteWorkItem,
+      workItems: repository,
+    }),
     restoreWorkItem: apiUseCases.restoreWorkItem,
     retryWorkItem,
     holdWorkItem: apiUseCases.holdWorkItem,

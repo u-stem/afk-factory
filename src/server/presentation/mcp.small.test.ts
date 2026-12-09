@@ -246,8 +246,8 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
       calls.push(["restoreWorkItem", id]);
       return { ok: true };
     },
-    retryWorkItem: async (id) => {
-      calls.push(["retryWorkItem", id]);
+    retryWorkItem: async (id, entry) => {
+      calls.push(["retryWorkItem", id, entry]);
       return { ok: true };
     },
     holdWorkItem: (id) => {
@@ -1151,7 +1151,7 @@ describe("tools/call: the use case behind each tool", () => {
     ["move_work_item", { id: ID, afterId: null }, [["moveWorkItem", ID, null]]],
     ["delete_work_item", { id: ID }, [["deleteWorkItem", ID]]],
     ["restore_work_item", { id: ID }, [["restoreWorkItem", ID]]],
-    ["retry_work_item", { id: ID }, [["retryWorkItem", ID]]],
+    ["retry_work_item", { id: ID }, [["retryWorkItem", ID, "mcp"]]],
     ["hold_work_item", { id: ID }, [["holdWorkItem", ID]]],
     ["release_work_item", { id: ID }, [["releaseWorkItem", ID]]],
     ["pause_work_item", { id: ID }, [["pauseWorkItem", ID]]],

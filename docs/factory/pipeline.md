@@ -724,7 +724,12 @@ PR を作らず、何も push しない。
       - MCP の入口には出さない（[docs/development/entries.md](../development/entries.md)）
   - 「やり直す」は、結果が良くなかったときに使う
     - 待機中に戻す
+    - 人の入口（画面、CLI、API）だけができる
+      - MCP の入口の `retry_work_item` は、`not_retryable` を返す
     - 説明を直してから、もう一度着手できる
+- 結果確認待ちの調査は、MCP の入口から消せない
+  - `delete_work_item` は、`not_deletable` を返す
+  - 画面、CLI、API は消せる
 - 結果確認待ちと完了の間は、タイトルと説明を変えられない
   - 問いと結果が、食い違わないようにするため
   - やり直して待機中に戻すと、また変えられる

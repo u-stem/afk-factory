@@ -338,7 +338,7 @@ describe("closing a pull request and starting over", () => {
         clock: { now: () => CLOSED_AT },
       });
 
-      await retry("item-a");
+      await retry("item-a", "human");
 
       expect(items.findById("item-a")?.status).toBe("todo");
     });

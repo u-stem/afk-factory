@@ -3734,6 +3734,20 @@ describe("POST /api/work-items/:id/retry", () => {
     expect(ids).toEqual([ID]);
   });
 
+  test("retries as a human, so that a reported investigation can be redone", async () => {
+    const entries: string[] = [];
+    const useCases = fakeUseCases({
+      retryWorkItem: async (_id, entry) => {
+        entries.push(entry);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, `/api/work-items/${ID}/retry`, restore());
+
+    expect(entries).toEqual(["human"]);
+  });
+
   test.each<[string, RetryResult, number, unknown]>([
     [
       "not found",

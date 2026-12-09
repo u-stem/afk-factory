@@ -148,7 +148,7 @@ describe("createRetryWorkItem", () => {
     async (status) => {
       const { retry } = setUp({ status });
 
-      expect(await retry("item-1")).toEqual({ ok: true });
+      expect(await retry("item-1", "human")).toEqual({ ok: true });
     },
   );
 
@@ -157,7 +157,7 @@ describe("createRetryWorkItem", () => {
     async (status) => {
       const { retry, statuses } = setUp({ status });
 
-      await retry("item-1");
+      await retry("item-1", "human");
 
       expect(statuses).toEqual([["item-1", status, "todo"]]);
     },
@@ -166,7 +166,7 @@ describe("createRetryWorkItem", () => {
   test("records the retry as a human change without a run", async () => {
     const { retry, changes } = setUp();
 
-    await retry("item-1");
+    await retry("item-1", "human");
 
     expect(changes).toEqual([
       {
@@ -182,7 +182,7 @@ describe("createRetryWorkItem", () => {
   test("removes the worktrees of every run", async () => {
     const { retry, removed } = setUp();
 
-    await retry("item-1");
+    await retry("item-1", "human");
 
     expect(removed).toEqual([
       "acme/web /data/runs/run-2/worktree feature/afk-12-2",
@@ -198,7 +198,7 @@ describe("createRetryWorkItem", () => {
       ],
     });
 
-    await retry("item-1");
+    await retry("item-1", "human");
 
     expect(removed).toEqual([
       "acme/web /data/runs/run-1/worktree feature/afk-12",
@@ -209,7 +209,7 @@ describe("createRetryWorkItem", () => {
   test("forgets the cleanups of every run", async () => {
     const { retry, forgotten } = setUp();
 
-    await retry("item-1");
+    await retry("item-1", "human");
 
     expect(forgotten).toEqual(["run-2", "run-1"]);
   });
@@ -217,7 +217,7 @@ describe("createRetryWorkItem", () => {
   test("takes the cleanup of a run before removing its worktree", async () => {
     const { retry, steps } = setUp();
 
-    await retry("item-1");
+    await retry("item-1", "human");
 
     expect(steps).toEqual([
       "take run-2",
@@ -233,7 +233,7 @@ describe("createRetryWorkItem", () => {
       removeError: new Error("locked"),
     });
 
-    await retry("item-1").catch(() => {});
+    await retry("item-1", "human").catch(() => {});
 
     expect(scheduled).toEqual([CLEANUP]);
   });
@@ -242,21 +242,24 @@ describe("createRetryWorkItem", () => {
     const error = new Error("locked");
     const { retry } = setUp({ removeError: error });
 
-    expect(await retry("item-1").catch((caught: unknown) => caught)).toBe(
-      error,
-    );
+    expect(
+      await retry("item-1", "human").catch((caught: unknown) => caught),
+    ).toBe(error);
   });
 
   test("retries an item without runs", async () => {
     const { retry } = setUp({ runs: [] });
 
-    expect(await retry("item-1")).toEqual({ ok: true });
+    expect(await retry("item-1", "human")).toEqual({ ok: true });
   });
 
   test("returns not_found for a missing item", async () => {
     const { retry } = setUp({ status: null });
 
-    expect(await retry("item-1")).toEqual({ ok: false, reason: "not_found" });
+    expect(await retry("item-1", "human")).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
   });
 
   test.each([
@@ -269,17 +272,46 @@ describe("createRetryWorkItem", () => {
     async (status) => {
       const { retry } = setUp({ status });
 
-      expect(await retry("item-1")).toEqual({
+      expect(await retry("item-1", "human")).toEqual({
         ok: false,
         reason: "not_retryable",
       });
     },
   );
 
+  test("retries a reported investigation for a human", async () => {
+    const { retry } = setUp({ status: "reported" });
+
+    expect(await retry("item-1", "human")).toEqual({ ok: true });
+  });
+
+  test("refuses a reported investigation for the MCP entry", async () => {
+    const { retry } = setUp({ status: "reported" });
+
+    expect(await retry("item-1", "mcp")).toEqual({
+      ok: false,
+      reason: "not_retryable",
+    });
+  });
+
+  test("removes no worktree of a reported investigation for the MCP entry", async () => {
+    const { retry, removed } = setUp({ status: "reported" });
+
+    await retry("item-1", "mcp");
+
+    expect(removed).toEqual([]);
+  });
+
+  test("retries a failed item for the MCP entry", async () => {
+    const { retry } = setUp({ status: "failed" });
+
+    expect(await retry("item-1", "mcp")).toEqual({ ok: true });
+  });
+
   test("keeps the worktree of an item it cannot retry", async () => {
     const { retry, removed } = setUp({ status: "running" });
 
-    await retry("item-1");
+    await retry("item-1", "human");
 
     expect(removed).toEqual([]);
   });
@@ -287,7 +319,7 @@ describe("createRetryWorkItem", () => {
   test("refuses while a stopped flow of the item has not ended", async () => {
     const { retry } = setUp({ active: true });
 
-    expect(await retry("item-1")).toEqual({
+    expect(await retry("item-1", "human")).toEqual({
       ok: false,
       reason: "not_retryable",
     });
@@ -296,7 +328,7 @@ describe("createRetryWorkItem", () => {
   test("removes no worktree while a stopped flow has not ended", async () => {
     const { retry, removed } = setUp({ active: true });
 
-    await retry("item-1");
+    await retry("item-1", "human");
 
     expect(removed).toEqual([]);
   });
@@ -304,7 +336,7 @@ describe("createRetryWorkItem", () => {
   test("returns not_retryable when the status changed while removing", async () => {
     const { retry } = setUp({ moved: false });
 
-    expect(await retry("item-1")).toEqual({
+    expect(await retry("item-1", "human")).toEqual({
       ok: false,
       reason: "not_retryable",
     });

@@ -1083,7 +1083,10 @@ export function createApi(useCases: ApiUseCases) {
       pathParams(idPath),
       jsonBody(emptyBody),
       async (c) => {
-        const result = await useCases.retryWorkItem(c.req.valid("param").id);
+        const result = await useCases.retryWorkItem(
+          c.req.valid("param").id,
+          "human",
+        );
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(conflict(result.reason), 409);
