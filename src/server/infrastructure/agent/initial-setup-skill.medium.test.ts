@@ -14,7 +14,7 @@ import {
   configViolations,
   isNoOpCheck,
 } from "@/server/domain/config-rules";
-import { SETUP_SKILL_NAME } from "@/server/domain/extension";
+import { foldName, SETUP_SKILL_NAME } from "@/server/domain/extension";
 import { PR_NOTE_GUIDANCE } from "@/server/domain/setup-pr";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
@@ -49,6 +49,10 @@ describe("the frontmatter of the setup skill", () => {
 
   test("names the skill after its folder", () => {
     expect(fields).toMatchObject({ name: SETUP_SKILL_NAME });
+  });
+
+  test("has no hooks, which would run commands outside the agent's tool calls", () => {
+    expect(Object.keys(Object(fields)).map(foldName)).not.toContain("hooks");
   });
 
   test("describes when to use the skill", () => {

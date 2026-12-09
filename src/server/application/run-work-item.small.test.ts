@@ -608,6 +608,7 @@ function setUp(options: Options = {}) {
             dir: `${runDir}/ext`,
             expected: {
               tools: ["Bash", "Edit"],
+              disallowedTools: [],
               mcpServers: [],
               pluginName: "afk",
               skills: [],

@@ -344,6 +344,7 @@ function setUp(options: Options = {}) {
             skills: [],
             agents: [],
             permissionMode: "bypassPermissions",
+            disallowedTools: [],
           },
           record: merged.record,
           findChange: async () => undefined,

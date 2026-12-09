@@ -8,7 +8,7 @@ import {
 } from "./line-length";
 
 // 文書の行が、長すぎず、2文以上を含まないことを確かめる。
-// 対象は、CLAUDE.md、README.md、docs/ の下の Markdown。作業用の docs/superpowers/ は除く。
+// 対象は、CLAUDE.md、README.md、docs/ と templates/ の下の Markdown。作業用の docs/superpowers/ は除く。
 // 決まりは CLAUDE.md の「文書」にある。検査の決まりと限界は docs/development/testing.md の「文書の行」にある。
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
@@ -22,6 +22,7 @@ const documents = [
   "CLAUDE.md",
   "README.md",
   ...Array.from(new Bun.Glob("docs/**/*.md").scanSync({ cwd: REPO_ROOT })),
+  ...Array.from(new Bun.Glob("templates/**/*.md").scanSync({ cwd: REPO_ROOT })),
 ]
   .filter((file) => !file.startsWith(WORKING_DOCS))
   .sort();

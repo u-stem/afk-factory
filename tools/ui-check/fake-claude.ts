@@ -23,7 +23,7 @@ import {
   investigationWorkText,
 } from "./investigation-fixtures";
 
-// 値を1つ取る引数。`claude-runner.ts` の `claudeArgs` が渡すものと、`--agents`。
+// 値を1つ取る引数。`claude-runner.ts` の `claudeArgs` が渡すものと、`--agents`。値をいくつも取る引数は、下の `VARIADIC_FLAGS`。
 const VALUE_FLAGS = new Set([
   "--output-format",
   "--setting-sources",
@@ -40,6 +40,9 @@ const VALUE_FLAGS = new Set([
 ]);
 
 const BOOLEAN_FLAGS = new Set(["-p", "--verbose", "--strict-mcp-config"]);
+
+// 次の `-` で始まる引数まで、値をいくつでも取る引数。値は、まねる動きに要らないので読み捨てる。
+const VARIADIC_FLAGS = new Set(["--disallowedTools"]);
 
 // `--json-schema` を渡すと、本物の claude が自分で足す道具。
 const STRUCTURED_OUTPUT_TOOL = "StructuredOutput";
@@ -108,6 +111,9 @@ export function parseClaudeArgs(args: readonly string[]): ClaudeCall {
     } else if (VALUE_FLAGS.has(arg) && value !== undefined) {
       values.set(arg, value);
       index += 2;
+    } else if (VARIADIC_FLAGS.has(arg) && value?.startsWith("-") === false) {
+      index += 1;
+      while (args[index]?.startsWith("-") === false) index += 1;
     } else {
       throw unsupported(args);
     }

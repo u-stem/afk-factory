@@ -6,7 +6,14 @@
  */
 
 // このリポジトリのパスとみなす、先頭のフォルダ。
-const REPOSITORY_FOLDERS = ["src/", "tools/", "docs/", "bin/", ".github/"];
+const REPOSITORY_FOLDERS = [
+  "src/",
+  "tools/",
+  "docs/",
+  "bin/",
+  ".github/",
+  "templates/",
+];
 
 /**
  * このリポジトリの直下にあるファイルのうち、文書が名前で指すもの。

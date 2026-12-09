@@ -541,9 +541,12 @@ export function createGitWorkspace(options: {
       // 項目は `<mode> <type> <object>\t<path>` の形。パスには空白が入りうるので、タブで分ける。
       return splitNul(outcome.stdout).map((record) => {
         const tab = record.indexOf("\t");
+        const [mode, ...rest] = record.slice(0, tab).split(" ");
         return {
           path: posix.join(dir, record.slice(tab + 1)),
-          kind: entryKind(record.slice(0, tab).split(" ")[0]),
+          kind: entryKind(mode),
+          // 残りは `<type> <object>`。
+          oid: rest.slice(1).join(""),
         };
       });
     },

@@ -77,6 +77,11 @@ describe("extensionIssueText", () => {
     ["submodule", "is a submodule"],
     ["unreadable", "could not be read"],
     ["missing_skill_file", "has no SKILL.md"],
+    ["missing_hooks_file", "has no hooks.json"],
+    [
+      "missing_hook_script",
+      "calls a script it cannot find as a file under hooks/",
+    ],
     ["unexpected_entry", "is not a part the extension reads"],
     ["not_a_folder", "is not a folder"],
     [
