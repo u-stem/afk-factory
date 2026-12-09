@@ -12,6 +12,7 @@ import {
   RowList,
   RowListItem,
 } from "@/client/components/row-list";
+import { SpokenResult } from "@/client/components/spoken-result";
 import { Label } from "@/client/components/ui/label";
 import type {
   ProductDetail,
@@ -25,6 +26,7 @@ import { useAddRepositoryForm } from "@/client/features/products/hooks/use-add-r
 import { useRemoveRepository } from "@/client/features/products/hooks/use-remove-repository";
 import { addedAnnouncement } from "@/client/features/products/lib/repository-picker";
 import { rowStateSentence } from "@/client/features/products/lib/row-state";
+import { useSpokenResult } from "@/client/hooks/use-spoken-result";
 import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
 
 // 行の下の表示。1行の小さな文を帯より上に、帯は行の最後に置く(docs/ui/products.md の「行の下の表示」)。
@@ -111,21 +113,11 @@ export function RepositoriesSection({
   const empty = product.repositories.length === 0;
   // 欄に結べないエラー(通信の失敗)も、この欄の下に出す。登録の操作が、欄そのものであるため。
   const message = form.errors.fields.repository ?? form.errors.form;
-  const { lastResult } = form;
-  // 読み上げる文は、知らせごとに、知らせた描画で1度だけ決める。
-  // 一覧から引き続けると、後でその行を外したときに文が替わり、追加したことを読み上げ直してしまうため。
-  const [spoken, setSpoken] = useState<
-    { readonly key: number; readonly text: string } | undefined
-  >(undefined);
-  if (lastResult !== undefined && spoken?.key !== lastResult.key) {
-    setSpoken({
-      key: lastResult.key,
-      text:
-        lastResult.kind === "added"
-          ? addedAnnouncement(lastResult.id, product.repositories)
-          : lastResult.text,
-    });
-  }
+  const spoken = useSpokenResult(form.lastResult, (result) =>
+    result.kind === "added"
+      ? addedAnnouncement(result.id, product.repositories)
+      : result.text,
+  );
 
   return (
     <section aria-labelledby={headingId} className="mt-9">
@@ -192,10 +184,7 @@ export function RepositoriesSection({
           onConfirm={removal.confirm}
         />
       )}
-      {/* 登録の結果を読み上げる。key を替えて、同じ文が続いても知らせ直す。 */}
-      <p aria-live="polite" className="sr-only">
-        <span key={spoken?.key}>{spoken?.text}</span>
-      </p>
+      <SpokenResult spoken={spoken} />
     </section>
   );
 }
