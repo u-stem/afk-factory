@@ -2166,6 +2166,17 @@ describe("writePatch", () => {
     expect(gitOk(["status", "--porcelain"], path)).toBe(before);
   });
 
+  test("creates the folder of the patch when it is missing", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    writeFileSync(join(path, "new.txt"), "new\n");
+    const patch = join(folder, "missing", "run-2", "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect(existsSync(patch)).toBe(true);
+  });
+
   test("leaves only the patch next to it", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
     const path = await worktreeAt(sha);
@@ -2377,6 +2388,304 @@ describe("isIgnored", () => {
       await rejection(workspace().isIgnored(folder, "CLAUDE.md")),
     ).toMatchObject({
       message: expect.stringContaining("git check-ignore failed"),
+    });
+  });
+});
+
+// origin に、ブランチを `sha` で作る(あれば動かす)。
+function branchOnOrigin(branch: string, sha: string): void {
+  gitOk([`--git-dir=${origin}`, "update-ref", `refs/heads/${branch}`, sha]);
+}
+
+// どのコミットの子孫でもない、新しいコミットを origin に足し、その SHA を返す。
+function unrelatedCommitOnOrigin(): string {
+  const tree = gitOk([
+    `--git-dir=${origin}`,
+    "rev-parse",
+    "trunk^{tree}",
+  ]).trim();
+  return gitOk([
+    `--git-dir=${origin}`,
+    "commit-tree",
+    tree,
+    "-m",
+    "unrelated",
+  ]).trim();
+}
+
+describe("remoteBranchHead", () => {
+  test("returns the head of the branch on origin as of the last sync", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    const second = commitToOrigin({ "a.txt": "a\n" });
+    branchOnOrigin("feature/afk-1", second);
+    await synced();
+
+    expect(await workspace().remoteBranchHead(FULL_NAME, "feature/afk-1")).toBe(
+      second,
+    );
+  });
+
+  test("does not see a commit that origin got after the last sync", async () => {
+    const first = commitToOrigin({ "README.md": "hello\n" });
+    branchOnOrigin("feature/afk-1", first);
+    await synced();
+    branchOnOrigin("feature/afk-1", commitToOrigin({ "a.txt": "a\n" }));
+
+    expect(await workspace().remoteBranchHead(FULL_NAME, "feature/afk-1")).toBe(
+      first,
+    );
+  });
+
+  test("returns undefined for a branch that origin does not have", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    expect(
+      await workspace().remoteBranchHead(FULL_NAME, "feature/afk-1"),
+    ).toBeUndefined();
+  });
+
+  test("returns undefined for a branch that origin deleted since the last sync", async () => {
+    const first = commitToOrigin({ "README.md": "hello\n" });
+    branchOnOrigin("feature/afk-1", first);
+    await synced();
+    gitOk([
+      `--git-dir=${origin}`,
+      "update-ref",
+      "-d",
+      "refs/heads/feature/afk-1",
+    ]);
+    await synced();
+
+    expect(
+      await workspace().remoteBranchHead(FULL_NAME, "feature/afk-1"),
+    ).toBeUndefined();
+  });
+
+  test("throws when git fails", async () => {
+    expect(
+      await rejection(workspace().remoteBranchHead(FULL_NAME, "feature/afk-1")),
+    ).toMatchObject({
+      message: expect.stringContaining("git rev-parse failed"),
+    });
+  });
+});
+
+describe("isAncestor", () => {
+  test("is true for a commit and its descendant", async () => {
+    const first = commitToOrigin({ "README.md": "hello\n" });
+    const second = commitToOrigin({ "a.txt": "a\n" });
+    await synced();
+
+    expect(await workspace().isAncestor(FULL_NAME, first, second)).toBe(true);
+  });
+
+  test("is true for the same commit", async () => {
+    const first = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    expect(await workspace().isAncestor(FULL_NAME, first, first)).toBe(true);
+  });
+
+  test("is false for a descendant and its ancestor", async () => {
+    const first = commitToOrigin({ "README.md": "hello\n" });
+    const second = commitToOrigin({ "a.txt": "a\n" });
+    await synced();
+
+    expect(await workspace().isAncestor(FULL_NAME, second, first)).toBe(false);
+  });
+
+  test("is false for commits of unrelated histories", async () => {
+    const first = commitToOrigin({ "README.md": "hello\n" });
+    const other = unrelatedCommitOnOrigin();
+    branchOnOrigin("other", other);
+    await synced();
+
+    expect(await workspace().isAncestor(FULL_NAME, first, other)).toBe(false);
+  });
+
+  test.each(["--all", "feature/afk-1", "abc"])(
+    "refuses a value that is not a commit sha (%s)",
+    async (value) => {
+      const first = commitToOrigin({ "README.md": "hello\n" });
+      await synced();
+
+      expect(
+        await rejection(workspace().isAncestor(FULL_NAME, value, first)),
+      ).toMatchObject({
+        message: `invalid commit sha: ${value}`,
+      });
+    },
+  );
+
+  test("throws when git fails on a commit that the clone does not have", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    expect(
+      await rejection(
+        workspace().isAncestor(FULL_NAME, "1".repeat(40), "2".repeat(40)),
+      ),
+    ).toMatchObject({
+      message: expect.stringContaining("git merge-base failed"),
+    });
+  });
+});
+
+describe("restoreWorktree", () => {
+  // 複製して、PR のブランチを origin に作り、その worktree を、ブランチの先頭より前に作る。
+  async function onPullRequestBranch() {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    const head = commitToOrigin({ "a.txt": "a\n" }, "human commit");
+    // 先に複製しておく。ブランチを足してから複製すると、bare の複製は、ブランチを `refs/heads` に写す。
+    await synced();
+    branchOnOrigin("feature/afk-1", head);
+    const path = await worktreeAt(base);
+    return { base, head, path };
+  }
+
+  test("moves the branch of an existing worktree to the commit", async () => {
+    const { head, path } = await onPullRequestBranch();
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(await workspace().branchHead(path, "feature/afk-1")).toBe(head);
+  });
+
+  test("puts the files of the commit in the existing worktree", async () => {
+    const { head, path } = await onPullRequestBranch();
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(readFileSync(join(path, "a.txt"), "utf8")).toBe("a\n");
+  });
+
+  test("moves the branch back before the commits that the agent made", async () => {
+    const { head, path } = await onPullRequestBranch();
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+    commitIn(path, { "agent.txt": "agent\n" }, "feat: agent");
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(existsSync(join(path, "agent.txt"))).toBe(false);
+  });
+
+  test("discards the changes that are not committed", async () => {
+    const { head, path } = await onPullRequestBranch();
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+    writeFileSync(join(path, "README.md"), "changed\n");
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(readFileSync(join(path, "README.md"), "utf8")).toBe("hello\n");
+  });
+
+  test("removes the new files and the folders of new files", async () => {
+    const { head, path } = await onPullRequestBranch();
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+    mkdirSync(join(path, "tmp"));
+    writeFileSync(join(path, "tmp", "new.txt"), "new\n");
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(existsSync(join(path, "tmp"))).toBe(false);
+  });
+
+  test("removes a repository that the agent put inside", async () => {
+    const { head, path } = await onPullRequestBranch();
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+    const nested = join(path, "nested");
+    mkdirSync(nested);
+    gitOk(["init", "--quiet"], nested);
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(existsSync(nested)).toBe(false);
+  });
+
+  test("keeps the files that are ignored", async () => {
+    const base = commitToOrigin({ ".gitignore": "ignored.txt\n" });
+    const path = await worktreeAt(base);
+    writeFileSync(join(path, "ignored.txt"), "kept\n");
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", base);
+
+    expect(readFileSync(join(path, "ignored.txt"), "utf8")).toBe("kept\n");
+  });
+
+  test("switches a detached HEAD back to the branch", async () => {
+    const { head, path } = await onPullRequestBranch();
+    gitOk(["checkout", "--quiet", "--detach"], path);
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(await workspace().currentBranch(path)).toBe("feature/afk-1");
+  });
+
+  test("switches back from another branch", async () => {
+    const { head, path } = await onPullRequestBranch();
+    gitOk(["checkout", "--quiet", "-b", "other"], path);
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(await workspace().currentBranch(path)).toBe("feature/afk-1");
+  });
+
+  test("recreates a worktree whose folder is gone, on the branch it had", async () => {
+    const { head, path } = await onPullRequestBranch();
+    rmSync(path, { recursive: true, force: true });
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(await workspace().branchHead(path, "feature/afk-1")).toBe(head);
+  });
+
+  test("creates a worktree for a branch that the clone does not have", async () => {
+    const { head, path } = await onPullRequestBranch();
+    await workspace().removeWorktree(FULL_NAME, path, "feature/afk-1");
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(await workspace().currentBranch(path)).toBe("feature/afk-1");
+  });
+
+  test("throws when another worktree uses the branch", async () => {
+    const { head, path } = await onPullRequestBranch();
+    const other = join(folder, "other-worktree");
+    rmSync(path, { recursive: true, force: true });
+    gitOk([
+      `--git-dir=${join(repos, "acme", "blog.git")}`,
+      "worktree",
+      "add",
+      "--quiet",
+      "--force",
+      other,
+      "feature/afk-1",
+    ]);
+
+    expect(
+      await rejection(
+        workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head),
+      ),
+    ).toMatchObject({
+      message: expect.stringContaining("git worktree failed"),
+    });
+  });
+
+  test("throws when git fails in an existing worktree", async () => {
+    const { path } = await onPullRequestBranch();
+
+    expect(
+      await rejection(
+        workspace().restoreWorktree(
+          FULL_NAME,
+          path,
+          "feature/afk-1",
+          "1".repeat(40),
+        ),
+      ),
+    ).toMatchObject({
+      message: expect.stringContaining("git checkout failed"),
     });
   });
 });

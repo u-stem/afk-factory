@@ -157,6 +157,53 @@ export interface GitWorkspace {
     sha: string,
   ): Promise<boolean>;
   /**
+   * origin のブランチの、最後の `sync` の時点の先頭のコミットを返す。
+   *
+   * ブランチは `sync` が取り込んだ `refs/remotes/origin/` から読む。origin で消されたブランチは、`sync` が消すので、見つからない。
+   * ネットワークは使わない。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param branch ブランチの名前(`refs/heads/` を除いたもの)。
+   * @returns コミットの SHA。ブランチがなければ undefined。
+   */
+  remoteBranchHead(
+    fullName: string,
+    branch: string,
+  ): Promise<string | undefined>;
+  /**
+   * 複製で、`ancestor` が `descendant` の祖先か(同じコミットも含む)を答える。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param ancestor 祖先かを確かめるコミットの SHA。複製にあること。
+   * @param descendant 子孫かを確かめるコミットの SHA。複製にあること。
+   * @returns 祖先なら true。
+   */
+  isAncestor(
+    fullName: string,
+    ancestor: string,
+    descendant: string,
+  ): Promise<boolean>;
+  /**
+   * worktree を、ブランチがコミットを指す状態に揃える。コミットしていない変更も、新しいファイルも消す。
+   *
+   * worktree のフォルダがなければ、複製から作り直す。あれば、その中でブランチをコミットへ動かし、ブランチに切り替える。
+   * ブランチが別の場所を指していても、HEAD がブランチを離れていても、コミットに揃える。
+   * git が無視するファイル(`node_modules` など)は残す。
+   * 準備の前に、PR のブランチの先頭へ揃えることと、修正の実行の失敗の後に、前の先頭へ戻すことに使う。
+   * ほかの worktree が同じブランチを使っていれば、git が断るので、例外を投げる。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param path worktree のフォルダの絶対パス。
+   * @param branch 揃えるブランチの名前。
+   * @param sha ブランチを動かす先のコミット。複製にあること。
+   */
+  restoreWorktree(
+    fullName: string,
+    path: string,
+    branch: string,
+    sha: string,
+  ): Promise<void>;
+  /**
    * worktree のフォルダが、git の worktree として残っているかを答える。
    *
    * 一時停止から再開するときに、続きの作業のフォルダが消されていないかを確かめる。ネットワークは使わない。
@@ -281,7 +328,7 @@ export interface GitWorkspace {
    *
    * @param path worktree のフォルダの絶対パス。
    * @param sha 比べる元のコミット。
-   * @param file 書く patch のファイルの絶対パス。フォルダは先にあること。
+   * @param file 書く patch のファイルの絶対パス。フォルダがなければ作る。
    */
   writePatch(path: string, sha: string, file: string): Promise<void>;
   /**

@@ -2,12 +2,13 @@ import {
   copyFileSync,
   existsSync,
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   renameSync,
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, posix } from "node:path";
+import { dirname, join, posix } from "node:path";
 
 import type {
   BlobRead,
@@ -555,6 +556,57 @@ export function createGitWorkspace(options: {
       return splitNul(stdout);
     },
 
+    async remoteBranchHead(fullName, branch) {
+      // `--quiet` では、参照がないときに、何も出さずに 1 で終わる。
+      const outcome = await finished(
+        "rev-parse",
+        ["--verify", "--quiet", `${TRACKING_PREFIX}${branch}^{commit}`],
+        { gitDir: clonePath(fullName) },
+      );
+      if (outcome.exitCode === 1) return undefined;
+      if (outcome.exitCode !== 0) {
+        throw new Error(failureDetail("rev-parse", outcome));
+      }
+      return outcome.stdout.trim();
+    },
+
+    async isAncestor(fullName, ancestor, descendant) {
+      // 引数をオプションと読ませないため、SHA の形だけを受ける。
+      for (const sha of [ancestor, descendant]) {
+        if (!COMMIT_SHA.test(sha))
+          throw new Error(`invalid commit sha: ${sha}`);
+      }
+      // 祖先なら 0、祖先でなければ 1 で終わる。ほかの終わりは、git の失敗である。
+      const outcome = await finished(
+        "merge-base",
+        ["--is-ancestor", ancestor, descendant],
+        { gitDir: clonePath(fullName) },
+      );
+      if (outcome.exitCode === 0) return true;
+      if (outcome.exitCode === 1) return false;
+      throw new Error(failureDetail("merge-base", outcome));
+    },
+
+    async restoreWorktree(fullName, path, branch, sha) {
+      const repo = clonePath(fullName);
+      if (!existsSync(join(path, ".git"))) {
+        // フォルダだけが先に消えた worktree の、git の記録を先に片付けてから、ブランチを `sha` に動かして作る。
+        await must("worktree", ["prune"], { gitDir: repo });
+        await must(
+          "worktree",
+          ["add", "--quiet", "-B", branch, "--", path, sha],
+          { gitDir: repo },
+        );
+        return;
+      }
+      // `-f` は、コミットしていない変更を捨てる。`-B` は、ブランチを `sha` に動かして、ブランチに切り替える。
+      await must("checkout", ["--quiet", "-f", "-B", branch, sha], {
+        cwd: path,
+      });
+      // 新しいファイルは、`checkout` では消えない。入れ子の git のリポジトリも、`-ff` で消す。git が無視するファイルは残す。
+      await must("clean", ["--quiet", "-ffd"], { cwd: path });
+    },
+
     async hasWorktree(path) {
       // worktree のフォルダには、複製を指す `.git` のファイルがある。フォルダごと消されていれば、ない。
       return existsSync(join(path, ".git"));
@@ -737,6 +789,7 @@ export function createGitWorkspace(options: {
     async writePatch(path, sha, file) {
       // 新しいファイルも含めるため、worktree の索引の写しにすべてを足して、写しと比べる。
       // worktree の索引そのものは変えない。
+      mkdirSync(dirname(file), { recursive: true });
       const index = `${file}.index`;
       const source = await must(
         "rev-parse",

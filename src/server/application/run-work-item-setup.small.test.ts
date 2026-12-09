@@ -295,6 +295,9 @@ function setUp(options: Options = {}) {
       readBlob: async () => ({ kind: "text", text: "" }),
       blobSizes: async () => new Map(),
       changedPaths: async () => options.changedPaths,
+      remoteBranchHead: async () => undefined,
+      isAncestor: async () => false,
+      restoreWorktree: async () => {},
       isIgnored: async (_path, _relativePath, ignoringIndex) => {
         ignoreChecks.push(ignoringIndex === true);
         return options.ignored ?? false;
