@@ -23,6 +23,8 @@ const REQUEST_REFUSED = "この項目は今、修正を依頼できません。"
 const REQUEST_CONFLICTS: Readonly<Partial<Record<ConflictReason, string>>> = {
   not_change_requestable: REQUEST_REFUSED,
   setup_not_change_requestable: "初期設定の項目には、修正を依頼できません。",
+  change_request_full:
+    "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度依頼してください。",
 };
 
 // 取り下げられないときの文。

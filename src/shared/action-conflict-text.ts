@@ -53,6 +53,8 @@ export function conflictReason(action: ConflictAction): string {
 const REQUEST_CONFLICT_TEXTS = {
   not_change_requestable: "この項目は今、修正を依頼できません。",
   setup_not_change_requestable: "初期設定の項目には、修正を依頼できません。",
+  change_request_full:
+    "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度依頼してください。",
 } as const;
 
 /** 修正依頼を出す操作が、今の状態では断られた理由。 */

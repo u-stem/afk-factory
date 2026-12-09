@@ -91,6 +91,11 @@ describe("requestFailureErrors", () => {
       "初期設定の項目には、修正を依頼できません。",
     ],
     [
+      "a queued request that holds the most entries",
+      "change_request_full",
+      "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度依頼してください。",
+    ],
+    [
       "a reason that the screen does not know",
       undefined,
       "この項目は今、修正を依頼できません。",
@@ -143,6 +148,16 @@ describe("reloadsAfterRequestFailure", () => {
     ).toBe(false);
   });
 
+  test("reloads when the queued request is full, to show it", () => {
+    expect(
+      reloadsAfterRequestFailure({
+        ok: false,
+        reason: "conflict",
+        conflict: "change_request_full",
+      }),
+    ).toBe(true);
+  });
+
   test.each(["network", "server"] as const)(
     "does not reload after a failure to connect (%s)",
     (reason) => {
@@ -184,6 +199,10 @@ describe("dropsDraftAfterRequestFailure", () => {
     [
       "the server gave a reason this screen does not know",
       { ok: false, reason: "conflict", conflict: undefined },
+    ],
+    [
+      "the queued request is full",
+      { ok: false, reason: "conflict", conflict: "change_request_full" },
     ],
     ["the content was refused", { ok: false, reason: "invalid", errors: [] }],
     ["the connection failed", { ok: false, reason: "network" }],

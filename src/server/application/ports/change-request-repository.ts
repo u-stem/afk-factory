@@ -33,6 +33,15 @@ export type ChangeRequestMark = {
 };
 
 /**
+ * `appendToQueued` の結果。
+ *
+ * - `appended`: 足した
+ * - `none`: 並んでいる依頼がないか、足す中身がなかった
+ * - `full`: 足すと、1つの依頼の中身の数の上限を超える
+ */
+export type AppendResult = "appended" | "none" | "full";
+
+/**
  * 修正依頼の保存先。
  *
  * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。黙って行を飛ばさない。
@@ -48,19 +57,21 @@ export interface ChangeRequestRepository {
   add(request: NewChangeRequest): void;
 
   /**
-   * 作業項目の、並んでいる依頼の末尾に、中身を足す。並んでいる依頼がなければ、何も書かず false を返す。
+   * 作業項目の、並んでいる依頼の末尾に、中身を足す。足せなければ、何も書かない。
    *
    * 確かめと書き込みは、1つのトランザクションで行う。実行を始めた依頼の中身は、変えない。
    * 並び順は、今の最後の次から、渡した順に振る。
    *
    * @param workItemId 作業項目の ID。
-   * @param entries 足す中身。空なら何も書かず false を返す。
-   * @returns 足したら true。
+   * @param entries 足す中身。空なら何も書かず `none` を返す。
+   * @param maxEntries 1つの依頼が持てる中身の数。今ある数に足すと超えるときは、足さない。
+   * @returns 足したら `appended`。並んでいる依頼がないか、足す中身がなければ `none`。超えるなら `full`。
    */
   appendToQueued(
     workItemId: string,
     entries: readonly NewChangeRequestEntry[],
-  ): boolean;
+    maxEntries: number,
+  ): AppendResult;
 
   /**
    * 作業項目の、実行を始めていない、取り下げていない依頼を返す。なければ `undefined` を返す。

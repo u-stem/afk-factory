@@ -363,9 +363,11 @@ describe("receive", () => {
 
   test("adds a human's entry to the room that the queued request holds", () => {
     receive();
-    createSqliteChangeRequestRepository(db).appendToQueued("item-a", [
-      { id: "typed", kind: "screen", github: null, body: "Typed." },
-    ]);
+    createSqliteChangeRequestRepository(db).appendToQueued(
+      "item-a",
+      [{ id: "typed", kind: "screen", github: null, body: "Typed." }],
+      50,
+    );
     receive({ entries: [entry("IC_2")] });
 
     expect(entryIds()).toEqual([

@@ -11,6 +11,7 @@ import {
 } from "drizzle-orm";
 
 import type {
+  AppendResult,
   ChangeRequestRepository,
   NewChangeRequest,
 } from "@/server/application/ports/change-request-repository";
@@ -246,19 +247,26 @@ export function createSqliteChangeRequestRepository(
       });
     },
 
-    appendToQueued(workItemId, entries) {
-      if (entries.length === 0) return false;
+    appendToQueued(workItemId, entries, maxEntries) {
+      if (entries.length === 0) return "none";
       // 並んでいることの確かめと書き込みは、1つのトランザクションにする。実行を始めた依頼には、足さない。
       return db.transaction(
-        (tx) => {
+        (tx): AppendResult => {
           const queued = tx
             .select({ id: changeRequests.id })
             .from(changeRequests)
             .where(and(eq(changeRequests.workItemId, workItemId), ...QUEUED))
             .get();
-          if (queued === undefined) return false;
+          if (queued === undefined) return "none";
+          const existing = tx
+            .select({ total: count() })
+            .from(changeRequestEntries)
+            .where(eq(changeRequestEntries.changeRequestId, queued.id))
+            .all()
+            .reduce((sum, row) => sum + row.total, 0);
+          if (existing + entries.length > maxEntries) return "full";
           appendEntries(tx, queued.id, entries);
-          return true;
+          return "appended";
         },
         { behavior: "immediate" },
       );

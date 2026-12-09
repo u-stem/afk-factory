@@ -209,14 +209,18 @@ export function validateChangeRequestContent(content: string): Result<string> {
  *
  * - `not_change_requestable`: 確認待ちでない
  * - `setup_not_change_requestable`: 初期設定の項目である
+ * - `change_request_full`: 並んでいる依頼の中身が、上限の数に達している
  */
 export type ChangeRequestRefusal =
-  "not_change_requestable" | "setup_not_change_requestable";
+  | "not_change_requestable"
+  | "setup_not_change_requestable"
+  | "change_request_full";
 
 /**
  * 作業項目が、修正依頼を受けられるかを答える。
  *
- * 件数の上限は置かない。人が毎回自分で頼むので、勝手には回らないため。
+ * 依頼の回数の上限は置かない。人が毎回自分で頼むので、勝手には回らないため。
+ * 1つの依頼が持てる中身の数の上限は、別にある(`REQUEST_ENTRIES_MAX`)。この関数は見ない。
  * 実行を始めていない依頼があっても、受ける。その依頼の末尾に、中身を足す。
  *
  * @param item 作業項目の状態と種別。

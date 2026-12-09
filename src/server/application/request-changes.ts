@@ -9,6 +9,7 @@ import {
   judgeChangeRequest,
   validateChangeRequestContent,
 } from "@/server/domain/change-request";
+import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 import type { FieldError } from "@/server/domain/validation";
 
 type RequestChangesResult =
@@ -39,6 +40,9 @@ export type RequestChanges = (
  * 確かめと書き込みの間に await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
  *
  * @param deps 作業項目、実行、修正依頼の保存先と、時刻と ID の ports、並べた後に着手の確かめを促す関数。
+ * 並んでいる依頼の中身が、上限(`REQUEST_ENTRIES_MAX`)に達しているときは、足さずに `change_request_full` で断る。
+ * 新しい依頼の中身は、持ち越した中身と打った中身を合わせて、上限を超えない。持ち越しは、打った中身の分を空けて切る。
+ *
  * @returns 項目がないか消してあれば `not_found` を、内容が決まりに合わなければ `invalid` を、受けられなければ `ChangeRequestRefusal` の理由を、並べたら成功を返す関数。
  */
 export function createRequestChanges(deps: {
@@ -78,14 +82,27 @@ export function createRequestChanges(deps: {
       body: content.value,
     } as const;
     // 並んでいる依頼があれば、足して終わる。確かめと書き込みは、保存先の1つのトランザクションで行う。
-    if (deps.changeRequests.appendToQueued(workItemId, [typed])) {
-      return { ok: true };
-    }
+    // 並んでいる依頼の中身が上限なら、足せない。実行が始まって、新しい依頼を作れるようになるまで待ってもらう。
+    const appended = deps.changeRequests.appendToQueued(
+      workItemId,
+      [typed],
+      REQUEST_ENTRIES_MAX,
+    );
+    if (appended === "appended") return { ok: true };
+    if (appended === "full")
+      return { ok: false, reason: "change_request_full" };
     deps.changeRequests.add({
       id: deps.idGenerator.generate(),
       workItemId,
       originRunId: origin.id,
-      entries: [...carriedEntries(deps, workItemId, origin.id), typed],
+      // 持ち越した中身と打った中身を合わせて、上限を超えないようにする。
+      entries: [
+        ...carriedEntries(deps, workItemId, origin.id).slice(
+          0,
+          REQUEST_ENTRIES_MAX - 1,
+        ),
+        typed,
+      ],
       requestedAt: deps.clock.now(),
     });
     deps.onMayStart();

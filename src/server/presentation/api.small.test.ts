@@ -3741,6 +3741,7 @@ describe("POST /api/work-items/:id/change-request", () => {
   test.each([
     "not_change_requestable",
     "setup_not_change_requestable",
+    "change_request_full",
   ] as const)("returns 409 with the reason (%s)", async (reason) => {
     const useCases = fakeUseCases({
       requestChanges: () => ({ ok: false, reason }),

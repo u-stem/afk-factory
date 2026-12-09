@@ -45,6 +45,10 @@ describe("requestConflictText", () => {
       "setup_not_change_requestable",
       "初期設定の項目には、修正を依頼できません。",
     ],
+    [
+      "change_request_full",
+      "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度依頼してください。",
+    ],
   ] as const)("says why the request was refused (%s)", (reason, text) => {
     expect(requestConflictText(reason)).toBe(text);
   });
@@ -62,6 +66,11 @@ describe("requestConflictReasonOf", () => {
       "a reason of the request",
       { reason: "setup_not_change_requestable" },
       "setup_not_change_requestable",
+    ],
+    [
+      "the reason of a request that is full",
+      { reason: "change_request_full" },
+      "change_request_full",
     ],
     ["a reason of another operation", { reason: "not_retryable" }, undefined],
     ["a name of the object prototype", { reason: "toString" }, undefined],

@@ -9,8 +9,10 @@ import type {
 import { createRequestChanges } from "@/server/application/request-changes";
 import type {
   ChangeRequest,
+  ChangeRequestEntry,
   NewChangeRequestEntry,
 } from "@/server/domain/change-request";
+import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 import {
   DESCRIPTION_MAX_LENGTH,
   type WorkItem,
@@ -82,6 +84,29 @@ function run(id: string, workItemId: string): InReviewRun {
   };
 }
 
+// GitHub の会話のコメントの中身。
+function githubEntry(id: string): ChangeRequestEntry {
+  return {
+    id,
+    kind: "issue_comment",
+    github: {
+      nodeId: `IC_${id}`,
+      databaseId: 1,
+      threadNodeId: null,
+      path: null,
+      line: null,
+      originalLine: null,
+      startLine: null,
+      diffHunk: null,
+      commitOid: null,
+      outdated: false,
+      commentedAt: NOW,
+    },
+    body: `Body of ${id}`,
+    reply: null,
+  };
+}
+
 const FAILED_REQUEST: ChangeRequest = {
   id: "req-prev",
   workItemId: "item-1",
@@ -125,9 +150,13 @@ type Options = {
   readonly inReview?: readonly InReviewRun[];
   /** 並んでいる依頼があるか。あれば、中身を足す。 */
   readonly queued?: boolean;
+  /** 並んでいる依頼の中身が、上限に達している。`queued` と一緒に使う。 */
+  readonly full?: boolean;
   /** 実行を始めた依頼。新しい順。 */
   readonly started?: readonly ChangeRequest[];
   readonly findRun?: (id: string) => Run | undefined;
+  /** 作る ID の並び。省くと、少ない数の ID。 */
+  readonly ids?: readonly string[];
 };
 
 // `added` に新しい依頼を、`appended` に足した中身を記録する。
@@ -136,8 +165,11 @@ function setup(options: Options = {}) {
     options;
   const added: NewChangeRequest[] = [];
   const appended: NewChangeRequestEntry[][] = [];
+  const maxima: number[] = [];
   // 中身の ID を先に、依頼の ID を次に作る。
-  const ids = ["entry-1", "req-1", "carried-1", "carried-2"];
+  const ids = [
+    ...(options.ids ?? ["entry-1", "req-1", "carried-1", "carried-2"]),
+  ];
   const nudges = { count: 0 };
   const requestChanges = createRequestChanges({
     workItems: {
@@ -151,9 +183,12 @@ function setup(options: Options = {}) {
       add: (request) => {
         added.push(request);
       },
-      appendToQueued: (_workItemId, entries) => {
+      appendToQueued: (_workItemId, entries, maxEntries) => {
+        maxima.push(maxEntries);
+        if (options.queued !== true) return "none";
+        if (options.full === true) return "full";
         appended.push([...entries]);
-        return options.queued === true;
+        return "appended";
       },
       listMarksByPullRequest: (_workItemId, originRunId) =>
         marksOf(options.started ?? [], originRunId),
@@ -166,7 +201,7 @@ function setup(options: Options = {}) {
       nudges.count += 1;
     },
   });
-  return { requestChanges, added, appended, nudges };
+  return { requestChanges, added, appended, nudges, maxima };
 }
 
 describe("createRequestChanges", () => {
@@ -323,6 +358,78 @@ describe("createRequestChanges", () => {
     requestChanges("item-1", { content: "Fix it" });
 
     expect([added, appended]).toEqual([[], []]);
+  });
+
+  describe("the cap of the entries of a request", () => {
+    test("refuses to add to a queued request that holds the cap", () => {
+      expect(
+        setup({ queued: true, full: true }).requestChanges("item-1", {
+          content: "Fix it",
+        }),
+      ).toEqual({ ok: false, reason: "change_request_full" });
+    });
+
+    test("creates no request when it refuses", () => {
+      const { requestChanges, added } = setup({ queued: true, full: true });
+
+      requestChanges("item-1", { content: "Fix it" });
+
+      expect(added).toEqual([]);
+    });
+
+    test("does not ask the start check to run when it refuses", () => {
+      const { requestChanges, nudges } = setup({ queued: true, full: true });
+
+      requestChanges("item-1", { content: "Fix it" });
+
+      expect(nudges.count).toBe(0);
+    });
+
+    test("passes the cap of the entries to the store", () => {
+      const { requestChanges, maxima } = setup({ queued: true });
+
+      requestChanges("item-1", { content: "Fix it" });
+
+      expect(maxima).toEqual([REQUEST_ENTRIES_MAX]);
+    });
+
+    test("leaves room for the typed entry when it carries comments into a new request", () => {
+      const comments = Array.from({ length: REQUEST_ENTRIES_MAX }, (_, index) =>
+        githubEntry(`g-${index}`),
+      );
+      const { requestChanges, added } = setup({
+        started: [{ ...FAILED_REQUEST, entries: comments }],
+        findRun: () => ({
+          ...run("run-prev", "item-1"),
+          result: "failed",
+          originRunId: "run-1",
+        }),
+        ids: Array.from({ length: 100 }, (_, index) => `id-${index}`),
+      });
+
+      requestChanges("item-1", { content: "Retry it" });
+
+      expect(added[0]?.entries).toHaveLength(REQUEST_ENTRIES_MAX);
+    });
+
+    test("keeps the typed entry last when it cuts the carried comments", () => {
+      const comments = Array.from({ length: REQUEST_ENTRIES_MAX }, (_, index) =>
+        githubEntry(`g-${index}`),
+      );
+      const { requestChanges, added } = setup({
+        started: [{ ...FAILED_REQUEST, entries: comments }],
+        findRun: () => ({
+          ...run("run-prev", "item-1"),
+          result: "failed",
+          originRunId: "run-1",
+        }),
+        ids: Array.from({ length: 100 }, (_, index) => `id-${index}`),
+      });
+
+      requestChanges("item-1", { content: "Retry it" });
+
+      expect(added[0]?.entries.at(-1)?.kind).toBe("screen");
+    });
   });
 
   test("returns not_change_requestable when no run created the pull request", () => {

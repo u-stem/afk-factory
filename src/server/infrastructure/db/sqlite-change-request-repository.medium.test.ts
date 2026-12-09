@@ -556,9 +556,11 @@ describe("listMarksByPullRequest", () => {
   test("tells a request that holds both kinds of entries as typed", () => {
     const requests = repository();
     requests.add(githubOnly("mixed"));
-    requests.appendToQueued("item-a", [
-      { id: "later", kind: "screen", github: null, body: "More." },
-    ]);
+    requests.appendToQueued(
+      "item-a",
+      [{ id: "later", kind: "screen", github: null, body: "More." }],
+      50,
+    );
 
     expect(
       requests
@@ -784,10 +786,14 @@ describe("recordReplies", () => {
     const requests = repository();
     requests.add(request("req-1"));
 
-    requests.appendToQueued("item-a", [
-      { id: "entry-2", kind: "screen", github: null, body: "Also this." },
-      { id: "entry-3", kind: "screen", github: null, body: "And this." },
-    ]);
+    requests.appendToQueued(
+      "item-a",
+      [
+        { id: "entry-2", kind: "screen", github: null, body: "Also this." },
+        { id: "entry-3", kind: "screen", github: null, body: "And this." },
+      ],
+      50,
+    );
 
     expect(
       db.values(
@@ -805,20 +811,24 @@ describe("recordReplies", () => {
     requests.add(request("req-1"));
 
     expect(
-      requests.appendToQueued("item-a", [
-        { id: "entry-2", kind: "screen", github: null, body: "Also this." },
-      ]),
-    ).toBe(true);
+      requests.appendToQueued(
+        "item-a",
+        [{ id: "entry-2", kind: "screen", github: null, body: "Also this." }],
+        50,
+      ),
+    ).toBe("appended");
   });
 
   test("appends nothing when the item has no queued request", () => {
     const requests = repository();
 
     expect(
-      requests.appendToQueued("item-a", [
-        { id: "entry-2", kind: "screen", github: null, body: "Also this." },
-      ]),
-    ).toBe(false);
+      requests.appendToQueued(
+        "item-a",
+        [{ id: "entry-2", kind: "screen", github: null, body: "Also this." }],
+        50,
+      ),
+    ).toBe("none");
   });
 
   test("does not append to a request that started a run", () => {
@@ -830,10 +840,12 @@ describe("recordReplies", () => {
       .run();
 
     expect(
-      requests.appendToQueued("item-a", [
-        { id: "entry-2", kind: "screen", github: null, body: "Late." },
-      ]),
-    ).toBe(false);
+      requests.appendToQueued(
+        "item-a",
+        [{ id: "entry-2", kind: "screen", github: null, body: "Late." }],
+        50,
+      ),
+    ).toBe("none");
   });
 
   test("does not append to a withdrawn request", () => {
@@ -842,17 +854,72 @@ describe("recordReplies", () => {
     requests.withdrawQueued("item-a", LATER);
 
     expect(
-      requests.appendToQueued("item-a", [
-        { id: "entry-2", kind: "screen", github: null, body: "Late." },
-      ]),
-    ).toBe(false);
+      requests.appendToQueued(
+        "item-a",
+        [{ id: "entry-2", kind: "screen", github: null, body: "Late." }],
+        50,
+      ),
+    ).toBe("none");
   });
 
   test("appends nothing when it is given no entries", () => {
     const requests = repository();
     requests.add(request("req-1"));
 
-    expect(requests.appendToQueued("item-a", [])).toBe(false);
+    expect(requests.appendToQueued("item-a", [], 50)).toBe("none");
+  });
+
+  describe("the cap of the entries of a request", () => {
+    function full(requests: ReturnType<typeof repository>, count: number) {
+      requests.add(
+        request("req-1", {
+          entries: Array.from({ length: count }, (_, index) => ({
+            id: `e-${index}`,
+            kind: "screen" as const,
+            github: null,
+            body: `Entry ${index}.`,
+          })),
+        }),
+      );
+    }
+    const MORE = [
+      { id: "more", kind: "screen", github: null, body: "More." },
+    ] as const;
+
+    test("refuses an entry when the request already holds the cap", () => {
+      const requests = repository();
+      full(requests, 3);
+
+      expect(requests.appendToQueued("item-a", MORE, 3)).toBe("full");
+    });
+
+    test("writes nothing when it refuses", () => {
+      const requests = repository();
+      full(requests, 3);
+      requests.appendToQueued("item-a", MORE, 3);
+
+      expect(requests.findQueued("item-a")?.entries).toHaveLength(3);
+    });
+
+    test("appends the entry that reaches the cap", () => {
+      const requests = repository();
+      full(requests, 2);
+
+      expect(requests.appendToQueued("item-a", MORE, 3)).toBe("appended");
+    });
+
+    test("refuses entries that would go over the cap together", () => {
+      const requests = repository();
+      full(requests, 2);
+
+      expect(
+        requests.appendToQueued(
+          "item-a",
+          [...MORE, { id: "more-2", kind: "screen", github: null, body: "2." }],
+          3,
+        ),
+      ).toBe("full");
+    });
   });
   test("reads a missing outdated flag of a GitHub entry as not outdated", () => {
     const requests = repository();
