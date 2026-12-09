@@ -6,6 +6,8 @@
  * - `cart`: 決まった形の報告。結論は 2 文、根拠は 3 件(囲みコード、箇条書き、文の中のコード)、参照は 2〜3 件ずつ、確かめていないことは 2 件、次の一手は 2 件
  * - `logging`: 決まった形で書けなかった報告。結論の欄にある平文だけを、本文として出す
  * - `search`: 決まった形の報告で、確かめていないことを持たない。項目のない節を出さない形を撮る
+ * - `long`: 決まった形の報告で、根拠が上限(8 件)を超える 10 件ある。ファクトリーが 8 件に切り、「長いため、一部を省いています。」が出る形を撮る
+ * - `broken`: 調べたあとの最後の文も、報告の答えも、空である。報告が書けず、`no_result` で失敗する形を撮る
  */
 
 /** 見本の項目の題と説明。 */
@@ -35,6 +37,32 @@ export const INVESTIGATION_ITEMS = {
       "## 背景",
       "",
       "障害のときに、2つのログを横に並べて読むのに時間がかかった。",
+    ].join("\n"),
+  },
+  long: {
+    title: "管理画面の一覧が、重くなる箇所を洗い出す",
+    description: [
+      "## 知りたいこと",
+      "",
+      "管理画面の一覧が、件数が増えると重くなる。",
+      "重くなっている箇所を、見つかる限り挙げてほしい。",
+      "",
+      "## 背景",
+      "",
+      "注文と商品が増えて、開くまでに数秒かかる画面がある。",
+    ].join("\n"),
+  },
+  broken: {
+    title: "ビルドの失敗が、ときどき再現しない理由を調べる",
+    description: [
+      "## 知りたいこと",
+      "",
+      "CI のビルドが、同じコミットで、通ったり落ちたりする。",
+      "落ちる条件を知りたい。",
+      "",
+      "## 背景",
+      "",
+      "手元で流すと、いつも通る。",
     ].join("\n"),
   },
   search: {
@@ -150,6 +178,72 @@ const SEARCH_REPORT: FixtureReport = {
   nextSteps: ["全文検索のインデックスを足すか、前方一致に絞る"],
 };
 
+// 根拠が上限(8 件)を超える報告。ファクトリーが 8 件に切り、省いたことの印を付ける。
+const LONG_REPORT: FixtureReport = {
+  conclusion:
+    "管理画面の一覧が重いのは、問い合わせの回数と、1 回で読む件数の、どちらも多いためです。大きいのは、注文一覧の問い合わせの重なりと、商品一覧の全件の読み込みです。",
+  findings: [
+    {
+      title: "注文一覧が、行ごとに顧客を引いている",
+      body: "`listOrders()` が、注文の行ごとに `findCustomer()` を呼んでいます。50 行の一覧で、問い合わせが 51 回になります。",
+      references: ["src/admin/orders/list.ts:31"],
+    },
+    {
+      title: "商品一覧が、全件を読んでから絞っている",
+      body: "絞り込みを、問い合わせではなく、読んだ後のコードでしています。8 万件を毎回読みます。",
+      references: ["src/admin/products/list.ts:18"],
+    },
+    {
+      title: "在庫の集計が、画面を開くたびに走る",
+      body: "`stockSummary()` の結果を、どこにも保存していません。",
+      references: ["src/admin/stock/summary.ts:44"],
+    },
+    {
+      title: "返品の一覧に、並び順のインデックスがない",
+      body: "`returns.requested_at` で並べていますが、この列のインデックスは見つかりませんでした。",
+      references: ["db/schema.sql:204", "src/admin/returns/list.ts:22"],
+    },
+    {
+      title: "画像のサムネイルを、元の大きさで読んでいる",
+      body: "一覧の 1 行が、元の画像(最大 2 MB)をそのまま読んでいます。",
+      references: ["src/admin/components/thumbnail.tsx:12"],
+    },
+    {
+      title: "一覧の自動更新が、5 秒ごとに全件を取り直す",
+      body: "差分ではなく、毎回、全件を取り直しています。",
+      references: ["src/admin/hooks/use-polling.ts:27"],
+    },
+    {
+      title: "検索の入力のたびに、問い合わせを送っている",
+      body: "入力を待つ処理(デバウンス)がなく、1 文字ごとに送っています。",
+      references: ["src/admin/components/search-box.tsx:35"],
+    },
+    {
+      title: "CSV の書き出しが、画面と同じ問い合わせを使い回している",
+      body: "書き出しは、画面の 50 件の絞り込みを外せず、全件を、画面と同じ重い問い合わせで読みます。",
+      references: ["src/admin/orders/export.ts:9"],
+    },
+    {
+      title: "権限の確認を、行ごとに呼んでいる",
+      body: "`canEdit()` が、行ごとにデータベースを引いています。",
+      references: ["src/admin/auth/can-edit.ts:15"],
+    },
+    {
+      title: "ログの出力が、一覧の読み込みごとに、同期で書いている",
+      body: "`appendFileSync` で、1 回の読み込みに 20 行ほどを書いています。",
+      references: ["src/admin/log.ts:8"],
+    },
+  ],
+  unverified: [
+    "本番のデータの件数と、各問い合わせにかかる実際の時間は、確かめていません。",
+    "ブラウザ側の描画が重いかどうかは、確かめていません。",
+  ],
+  nextSteps: [
+    "注文一覧の顧客を、1 回の問い合わせでまとめて引く",
+    "商品一覧の絞り込みを、問い合わせの条件に移す",
+  ],
+};
+
 // 決まった形で書けなかった報告の、平文。エージェントの最後の文を、そのまま結論の欄に入れた形である。
 const LOGGING_TEXT = [
   "ログの形式がそろっていない原因は、サービスごとに別のロガーを使っていることです。",
@@ -190,6 +284,11 @@ export function investigationOutputFor(
       return { kind: "structured", report: CART_REPORT };
     case INVESTIGATION_ITEMS.search.title:
       return { kind: "structured", report: SEARCH_REPORT };
+    case INVESTIGATION_ITEMS.long.title:
+      return { kind: "structured", report: LONG_REPORT };
+    // 報告の答えも、調べたあとの最後の文も、空にする。ファクトリーは、報告を作れず、`no_result` で失敗にする。
+    case INVESTIGATION_ITEMS.broken.title:
+      return { kind: "plain", text: "" };
     case INVESTIGATION_ITEMS.logging.title:
       return { kind: "plain", text: LOGGING_TEXT };
     default:
@@ -203,4 +302,15 @@ export function investigationOutputFor(
         },
       };
   }
+}
+
+/**
+ * 偽の claude が、調査の起動(報告ではない、調べる起動)の最後に返す文。
+ *
+ * `broken` の題だけ、空にする。報告の答えも空なら、ファクトリーは、報告に使える文を持たない。
+ *
+ * @param title 作業項目の題。分からなければ null。
+ */
+export function investigationWorkText(title: string | null): string {
+  return title === INVESTIGATION_ITEMS.broken.title ? "" : "Done.";
 }

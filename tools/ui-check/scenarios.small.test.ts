@@ -18,7 +18,9 @@ import {
   FAILED_RUNS_PATH,
   INVALID_CONFIG_RUNS_PATH,
   INVESTIGATION_DONE_RESULT_PATH,
+  INVESTIGATION_FAILED_RUNS_PATH,
   INVESTIGATION_ITEM_PATH,
+  INVESTIGATION_LONG_RESULT_PATH,
   INVESTIGATION_PLAIN_RESULT_PATH,
   INVESTIGATION_RESULT_PATH,
   INVESTIGATION_RUNS_PATH,
@@ -70,11 +72,13 @@ const IDS = {
   investigationItem: "0190-investigation",
   investigationPlainItem: "0190-investigation-plain",
   investigationDoneItem: "0190-investigation-done",
+  investigationLongItem: "0190-investigation-long",
+  investigationBrokenItem: "0190-investigation-broken",
 };
 
 describe("buildScenarios", () => {
-  test("takes 222 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(254);
+  test("takes 262 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(262);
   });
 
   test("never takes the same shot twice", () => {
@@ -245,7 +249,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(240);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(248);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -293,6 +297,8 @@ describe("resolvePath", () => {
     [INVESTIGATION_RUNS_PATH, "/items/0190-investigation/runs"],
     [INVESTIGATION_PLAIN_RESULT_PATH, "/items/0190-investigation-plain/result"],
     [INVESTIGATION_DONE_RESULT_PATH, "/items/0190-investigation-done/result"],
+    [INVESTIGATION_LONG_RESULT_PATH, "/items/0190-investigation-long/result"],
+    [INVESTIGATION_FAILED_RUNS_PATH, "/items/0190-investigation-broken/runs"],
   ] as const)("opens the seeded thing (%s)", (path, resolved) => {
     expect(resolvePath(path, IDS)).toBe(resolved);
   });

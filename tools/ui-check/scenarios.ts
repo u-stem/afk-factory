@@ -122,6 +122,14 @@ export const INVESTIGATION_PLAIN_RESULT_PATH =
 export const INVESTIGATION_DONE_RESULT_PATH =
   "/items/:investigation-done-id/result";
 
+/** 結果確認待ちの調査(報告が上限を超えて切られた)の、調査結果のタブの置き場のパス。末尾の「長いため、一部を省いています。」を撮る。 */
+export const INVESTIGATION_LONG_RESULT_PATH =
+  "/items/:investigation-long-id/result";
+
+/** 報告で失敗した調査の、実行のタブの置き場のパス。止まった段階(報告)と、失敗の文を撮る。 */
+export const INVESTIGATION_FAILED_RUNS_PATH =
+  "/items/:investigation-broken-id/runs";
+
 /** MCP の入口から足した(保留の)項目の、詳細の画面の置き場のパス。「追加元」の行を撮るため。文書に残す画像には入れない。 */
 export const MCP_ITEM_PATH = "/items/:mcp-id";
 
@@ -168,6 +176,8 @@ const PATHS = [
   INVESTIGATION_RUNS_PATH,
   INVESTIGATION_PLAIN_RESULT_PATH,
   INVESTIGATION_DONE_RESULT_PATH,
+  INVESTIGATION_LONG_RESULT_PATH,
+  INVESTIGATION_FAILED_RUNS_PATH,
   MCP_ITEM_PATH,
   "/settings",
   "/settings/agent",
@@ -216,6 +226,8 @@ export type SeededIds = {
   readonly investigationItem: string;
   readonly investigationPlainItem: string;
   readonly investigationDoneItem: string;
+  readonly investigationLongItem: string;
+  readonly investigationBrokenItem: string;
 };
 
 /**
@@ -452,6 +464,10 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.investigationPlainItem}/result`;
     case INVESTIGATION_DONE_RESULT_PATH:
       return `/items/${ids.investigationDoneItem}/result`;
+    case INVESTIGATION_LONG_RESULT_PATH:
+      return `/items/${ids.investigationLongItem}/result`;
+    case INVESTIGATION_FAILED_RUNS_PATH:
+      return `/items/${ids.investigationBrokenItem}/runs`;
     case MCP_ITEM_PATH:
       return `/items/${ids.mcpItem}`;
     default:

@@ -800,6 +800,8 @@ export async function seedAndRun(input: {
   const investigation = await add(STORE_WORK_ITEMS.investigation);
   const investigationPlain = await add(STORE_WORK_ITEMS.investigationPlain);
   const investigationDone = await add(STORE_WORK_ITEMS.investigationDone);
+  const investigationLong = await add(STORE_WORK_ITEMS.investigationLong);
+  const investigationBroken = await add(STORE_WORK_ITEMS.investigationBroken);
   // 確認待ちが既定の上限(3)に届くと、4つ目に着手しないので、上限を上げる。
   await send(url, "PATCH", "api/factory/settings", {
     reviewBacklogLimit: 20,
@@ -833,6 +835,17 @@ export async function seedAndRun(input: {
       label: "investigation to complete",
       id: investigationDone,
       status: "reported",
+    },
+    {
+      label: "investigation whose report is cut",
+      id: investigationLong,
+      status: "reported",
+    },
+    {
+      label: "investigation that cannot write a report",
+      id: investigationBroken,
+      status: "failed",
+      phase: "reporting",
     },
   ]);
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
@@ -1133,6 +1146,8 @@ export async function seedAndRun(input: {
       investigationItem: investigation,
       investigationPlainItem: investigationPlain,
       investigationDoneItem: investigationDone,
+      investigationLongItem: investigationLong,
+      investigationBrokenItem: investigationBroken,
     },
   };
 }

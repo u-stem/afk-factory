@@ -1,6 +1,7 @@
 import type {
   Run,
   RunResult,
+  WorkItemKind,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import {
@@ -66,13 +67,20 @@ export function isAttemptOpen(
  * 回の見出しの下に、開いて見る中身があるか。
  *
  * 成功した回には、見出しより多く出すものがない。ただし、修正の実行は、頼まれたこと(`changeRequest`)を出す。
+ * 調査の回は、成功しても開ける。ほかの種別と同じように、段階の並び(準備、調査、報告)を見せるため。
  *
  * @param run 実行の結果と、始めた修正依頼(なければ null)。
+ * @param kind 作業項目の種別。
  */
 export function isAttemptExpandable(
   run: Pick<Run, "result" | "changeRequest">,
+  kind: WorkItemKind,
 ): boolean {
-  return run.result !== "succeeded" || run.changeRequest !== null;
+  return (
+    run.result !== "succeeded" ||
+    run.changeRequest !== null ||
+    kind === "investigation"
+  );
 }
 
 /**

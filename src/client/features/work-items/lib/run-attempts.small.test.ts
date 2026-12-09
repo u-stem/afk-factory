@@ -80,12 +80,35 @@ describe("isAttemptExpandable", () => {
     ["failed", true],
     ["succeeded", false],
   ])("has a body to open unless it succeeded (%s)", (result, expected) => {
-    expect(isAttemptExpandable({ result, changeRequest: null })).toBe(expected);
+    expect(
+      isAttemptExpandable({ result, changeRequest: null }, "feature"),
+    ).toBe(expected);
+  });
+
+  test.each<[RunResult]>([["running"], ["failed"], ["succeeded"]])(
+    "has a body to open for an investigation, whatever its result (%s)",
+    (result) => {
+      expect(
+        isAttemptExpandable({ result, changeRequest: null }, "investigation"),
+      ).toBe(true);
+    },
+  );
+
+  test("has no body to open for a setup that succeeded", () => {
+    expect(
+      isAttemptExpandable(
+        { result: "succeeded", changeRequest: null },
+        "setup",
+      ),
+    ).toBe(false);
   });
 
   test("has a body to open when a revision that succeeded shows its request", () => {
     expect(
-      isAttemptExpandable({ result: "succeeded", changeRequest: REQUEST }),
+      isAttemptExpandable(
+        { result: "succeeded", changeRequest: REQUEST },
+        "feature",
+      ),
     ).toBe(true);
   });
 });

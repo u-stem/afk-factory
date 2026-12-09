@@ -38,7 +38,10 @@ import {
   setupPrText,
   workItemTitle,
 } from "./fake-claude";
-import { INVESTIGATION_ITEMS } from "./investigation-fixtures";
+import {
+  INVESTIGATION_ITEMS,
+  investigationWorkText,
+} from "./investigation-fixtures";
 
 // `claude-runner.ts` が渡す引数の形。値は短くしてある。
 const PRINT_ARGS = [
@@ -662,9 +665,41 @@ describe("investigationOutput", () => {
     expect(text).toContain("ログの形式");
   });
 
+  test("cuts a report that is longer than the limits, and marks it", () => {
+    const { structuredOutput } = investigationOutput(
+      INVESTIGATION_ITEMS.long.title,
+    );
+
+    expect(INVESTIGATION_REPORT_FORMAT.parse(structuredOutput)).toMatchObject({
+      truncated: true,
+    });
+  });
+
+  test("answers with empty text for the title that has no result", () => {
+    const { text, structuredOutput } = investigationOutput(
+      INVESTIGATION_ITEMS.broken.title,
+    );
+
+    expect([text, structuredOutput]).toEqual(["", null]);
+  });
+
   test("keeps the result of a shaped report short", () => {
     const { text } = investigationOutput(INVESTIGATION_ITEMS.cart.title);
 
     expect(text).toBe("Done.");
+  });
+});
+
+describe("investigationWorkText", () => {
+  test("is empty for the title that has no result", () => {
+    expect(investigationWorkText(INVESTIGATION_ITEMS.broken.title)).toBe("");
+  });
+
+  test("is a short sentence for another title", () => {
+    expect(investigationWorkText(INVESTIGATION_ITEMS.cart.title)).toBe("Done.");
+  });
+
+  test("is a short sentence when the title is unknown", () => {
+    expect(investigationWorkText(null)).toBe("Done.");
   });
 });

@@ -536,7 +536,7 @@ function Attempt({
   const bodyId = useId();
   const pullRequest = attemptPullRequestOf(run, currentPrUrl);
   const failure = attemptFailureOf(run, newest, itemStatus);
-  const expandable = isAttemptExpandable(run);
+  const expandable = isAttemptExpandable(run, itemKind);
   const reportNote = attemptReportNote(
     { kind: itemKind, status: itemStatus },
     runs,

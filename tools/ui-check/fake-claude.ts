@@ -18,7 +18,10 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { investigationOutputFor } from "./investigation-fixtures";
+import {
+  investigationOutputFor,
+  investigationWorkText,
+} from "./investigation-fixtures";
 
 // 値を1つ取る引数。`claude-runner.ts` の `claudeArgs` が渡すものと、`--agents`。
 const VALUE_FLAGS = new Set([
@@ -739,7 +742,11 @@ async function main(): Promise<void> {
     resultEvent({
       sessionId,
       totalCostUsd: session.costUsd,
-      text: investigation?.text ?? "Done.",
+      text:
+        investigation?.text ??
+        (isInvestigationPrompt(call.prompt)
+          ? investigationWorkText(session.title)
+          : "Done."),
       structuredOutput:
         investigation !== undefined
           ? investigation.structuredOutput
