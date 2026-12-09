@@ -208,6 +208,8 @@ function setUp(options: Options = {}) {
   const commands: string[] = [];
   const statuses: { from: string; to: string; reason: string }[] = [];
   const cleanups: RunCleanup[] = [];
+  // 作業のフォルダを消し始めるときに、片付けの予定がいくつあったか。
+  const cleanupsWhenRemoving: number[] = [];
   const patches: string[] = [];
   const written: MergedExtensions[] = [];
   const productReads: (readonly [string, string])[] = [];
@@ -234,6 +236,10 @@ function setUp(options: Options = {}) {
         statuses.push({ from, to, reason: String(change.reason) });
         if (options.moved === false && to === "reported") return false;
         if (change.run !== undefined) updates.push(change.run);
+        // 状態と同じトランザクションで、片付けの予定が書かれる。
+        if (change.cleanup?.kind === "schedule") {
+          cleanups.push(change.cleanup.cleanup);
+        }
         return true;
       },
     },
@@ -253,6 +259,7 @@ function setUp(options: Options = {}) {
       hasWorktree: async () => options.hasWorktree ?? true,
       removeWorktree: async () => {
         events.push("removeWorktree");
+        cleanupsWhenRemoving.push(cleanups.length);
         if (options.removeFails === true) throw new Error("locked");
       },
       currentBranch: async () => RUN.branch,
@@ -350,6 +357,11 @@ function setUp(options: Options = {}) {
         events.push("schedule");
         cleanups.push(cleanup);
       },
+      take: (runId) => {
+        events.push(`take ${runId}`);
+        const index = cleanups.findIndex((cleanup) => cleanup.runId === runId);
+        return index < 0 ? undefined : cleanups.splice(index, 1)[0];
+      },
     },
     control: createRunControl(),
     ids: { generate: () => NONCE },
@@ -392,6 +404,7 @@ function setUp(options: Options = {}) {
     commands,
     statuses,
     cleanups,
+    cleanupsWhenRemoving,
     patches,
     written,
     productReads,
@@ -436,9 +449,10 @@ describe("an investigation", () => {
 
       await world.start();
 
-      expect(world.events.slice(-2)).toEqual([
+      expect(world.events.slice(-3)).toEqual([
         "status reported",
         "removeWorktree",
+        "take run-1",
       ]);
     });
 
@@ -493,6 +507,40 @@ describe("an investigation", () => {
       expect(world.statuses).toEqual([
         { from: "running", to: "failed", reason: "agent_error" },
       ]);
+    });
+
+    test("registers the cleanup in the same status change, before it removes the work tree", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.cleanupsWhenRemoving).toEqual([1]);
+    });
+
+    test("takes the cleanup back once the work tree is removed", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.cleanups).toEqual([]);
+    });
+
+    test("does not take the cleanup back when the work tree cannot be removed", async () => {
+      const world = setUp({ removeFails: true });
+
+      await world.start();
+
+      expect(world.events.filter((event) => event.startsWith("take"))).toEqual(
+        [],
+      );
+    });
+
+    test("registers the cleanup when the item moved before the report was written", async () => {
+      const world = setUp({ moved: false, removeFails: true });
+
+      await world.start();
+
+      expect(world.cleanups.map((cleanup) => cleanup.runId)).toEqual(["run-1"]);
     });
 
     test("keeps the run succeeded and schedules the cleanup when the work tree cannot be removed", async () => {

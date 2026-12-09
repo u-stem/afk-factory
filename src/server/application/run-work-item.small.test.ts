@@ -632,6 +632,7 @@ function setUp(options: Options = {}) {
       schedule: (cleanup) => {
         scheduled.push(cleanup);
       },
+      take: () => undefined,
     },
     control,
     ids: { generate: () => NONCE },

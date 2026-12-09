@@ -167,7 +167,7 @@ export function fakeContext(
       extensions: { write: unused },
       status: { recordRateLimit: unused },
       clock: { now: () => now },
-      cleanups: { schedule: unused },
+      cleanups: { schedule: unused, take: unused },
       control: { begin: unused },
       ids: { generate: () => "nonce" },
       dirs: { runs: "/data/runs" },

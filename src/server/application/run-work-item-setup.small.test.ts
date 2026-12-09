@@ -387,7 +387,7 @@ function setUp(options: Options = {}) {
     },
     status: { recordRateLimit: () => {} },
     clock: { now: () => NOW },
-    cleanups: { schedule: () => {} },
+    cleanups: { schedule: () => {}, take: () => undefined },
     control: createRunControl(),
     ids: { generate: () => NONCE },
     dirs: { runs: "/data/runs" },

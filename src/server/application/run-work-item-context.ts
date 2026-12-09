@@ -66,7 +66,7 @@ export type RunWorkItemDeps = {
   readonly status: Pick<FactoryStatus, "recordRateLimit">;
   readonly clock: Clock;
   /** 消せなかった worktree を、後で片付ける予定。 */
-  readonly cleanups: Pick<RunCleanupRepository, "schedule">;
+  readonly cleanups: Pick<RunCleanupRepository, "schedule" | "take">;
   /** 実行の流れを、一時停止と中止で止める。 */
   readonly control: Pick<RunControl, "begin">;
   /** 区切りの名前に付ける、推測できない値を作る。 */

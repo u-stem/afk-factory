@@ -1,4 +1,5 @@
 import type { RepoConfig } from "@/server/application/ports/repo-config";
+import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import {
   type RunContext,
@@ -132,8 +133,9 @@ async function writeReport(
 
 // 報告を書いて終える。次の順に行う。
 // 1. 作業のフォルダに、コミットか編集が残っていれば、差分を patch に残す。ローカルにだけ残し、push はしない
-// 2. 実行の成功と、調査報告と、作業項目の進行中から結果確認待ちへの移り変わりを、1つのトランザクションで書く
-// 3. 作業のフォルダと、ローカルのブランチを消す。消せなければ、片付けの予定に残す
+// 2. 実行の成功と、調査報告と、作業項目の進行中から結果確認待ちへの移り変わりと、作業のフォルダの片付けの予定を、1つのトランザクションで書く
+// 3. 作業のフォルダと、ローカルのブランチを消す。消せたら、片付けの予定を取り出す。消せなければ、予定が残り、片付けの回が消す
+// 2 の後に落ちても、片付けの予定が残るので、作業のフォルダは、片付けの回が消す。
 // 2 に入る前に止められた流れは、何も書かずに抜ける。2 の後は、止められない。
 async function conclude(
   context: RunContext,
@@ -155,6 +157,14 @@ async function conclude(
   // ここから書き終えるまで、一時停止と中止を受けない。報告を書いた後に、作業項目を止めないため。
   stop.enterCritical();
   const finishedAt = deps.clock.now();
+  // 状態と同じトランザクションで書く。状態を移した後、消す前に落ちても、作業のフォルダとブランチが、片付けの回で消えるようにするため。
+  const cleanup: RunCleanup = {
+    runId: run.id,
+    repository: run.repository,
+    branch: run.branch,
+    removeRunFolder: false,
+    dueAtMs: finishedAt.getTime(),
+  };
   // 報告の起動が失敗して、調査の文で終えたときは、そのことを実行に残す。成功の実行の `failureDetail` は、画面に出さない記録である。
   const succeeded: RunChanges = {
     result: "succeeded",
@@ -171,6 +181,7 @@ async function conclude(
       reason: "reported",
       runId: run.id,
       run: succeeded,
+      cleanup: { kind: "schedule", cleanup },
     })
   ) {
     deps.runs.update(run.id, {
@@ -179,17 +190,14 @@ async function conclude(
         .filter((line) => line !== undefined)
         .join("\n\n"),
     });
+    // 状態が移らなかったので、予定は書かれていない。ここで足す。
+    deps.cleanups.schedule(cleanup);
   }
-  // 報告は書いてあるので、片付けに失敗しても、実行は成功のまま残す。
+  // 報告は書いてあるので、片付けに失敗しても、実行は成功のまま残す。消せなければ、予定が残り、片付けの回がまた試す。
   try {
     await deps.git.removeWorktree(run.repository, worktree, run.branch);
+    deps.cleanups.take(run.id);
   } catch {
-    deps.cleanups.schedule({
-      runId: run.id,
-      repository: run.repository,
-      branch: run.branch,
-      removeRunFolder: false,
-      dueAtMs: deps.clock.now().getTime(),
-    });
+    // 予定を残す。
   }
 }
