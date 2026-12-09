@@ -30,7 +30,7 @@ export function loginState(login: Factory["login"], now: number): LoginState {
  * @param login ファクトリーの状態にあるログイン。期限は ISO の文字列。
  * @param now 今の時刻。期限の判断に使う。
  * @param timeZone 日付を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
- * @returns 日本語の文。隣の「最後に見た使用率: …」と揃えるため、文末に「。」を付けない。
+ * @returns 日本語の文。隣の使用率の行（「5時間の枠: 34%」など）と揃えるため、文末に「。」を付けない。
  */
 export function loginSentence(
   login: Factory["login"],

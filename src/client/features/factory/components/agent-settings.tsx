@@ -25,7 +25,7 @@ import {
   type NumberSettingField,
   useSettingForm,
 } from "@/client/features/factory/hooks/use-setting-form";
-import { usageSentence } from "@/client/features/factory/lib/usage";
+import { usageLines } from "@/client/features/factory/lib/usage";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
@@ -70,11 +70,20 @@ function limitFields<
 
 const LIMIT_FIELDS = limitFields("timeLimitMinutes", "budgetUsd");
 
+// 2つの欄の単位が同じ(%)なので、見分ける名前を、欄の上にも見せる(`NumberSettingRow` の `showLabels`)。
 const USAGE_THRESHOLD_FIELDS = [
   {
     field: "usageThresholdPercent",
     unit: "%",
     unitBefore: false,
+    label: "5時間の枠",
+    inputMode: "numeric",
+  },
+  {
+    field: "weeklyUsageThresholdPercent",
+    unit: "%",
+    unitBefore: false,
+    label: "週の枠",
     inputMode: "numeric",
   },
 ] as const satisfies readonly FieldSpec<NumberSettingField>[];
@@ -96,18 +105,23 @@ const LOGIN_ICONS: Readonly<Record<LoginState, LucideIcon>> = {
   logged_out: CircleAlertIcon,
 };
 
-/** 設定の画面の1行の、数の欄と「保存」。欄の下に、エラーと `children`(添え書き)を置く。 */
+/**
+ * 設定の画面の1行の、数の欄と「保存」。欄の下に、エラーと `children`(添え書き)を置く。
+ * `showLabels` が真なら、欄の見分ける名前(`label`)を、欄の上にも見せる。単位だけでは欄を見分けられない行が使う。
+ */
 function NumberSettingRow<Field extends NumberSettingField>({
   title,
   description,
   fields,
   initial,
+  showLabels = false,
   children,
 }: {
   title: string;
   description: string;
   fields: readonly FieldSpec<Field>[];
   initial: Readonly<Record<Field, number>>;
+  showLabels?: boolean;
   children?: ReactNode;
 }) {
   const rowTitleId = useId();
@@ -129,7 +143,12 @@ function NumberSettingRow<Field extends NumberSettingField>({
           void form.save();
         }}
       >
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          className={cn(
+            "flex flex-wrap gap-2",
+            showLabels ? "items-end" : "items-center",
+          )}
+        >
           {fields.map((spec) => {
             const unitId = `${baseId}-${spec.field}-unit`;
             const labelId = `${baseId}-${spec.field}-label`;
@@ -148,46 +167,55 @@ function NumberSettingRow<Field extends NumberSettingField>({
               </span>
             );
             return (
-              <div key={spec.field} className="relative w-28 shrink-0">
+              <div key={spec.field} className="w-28 shrink-0">
                 {spec.label !== undefined && (
-                  <span id={labelId} hidden>
+                  <span
+                    id={labelId}
+                    className={
+                      showLabels
+                        ? "block pb-1 text-xs text-muted-foreground"
+                        : "hidden"
+                    }
+                  >
                     {spec.label}
                   </span>
                 )}
-                {spec.unitBefore && unit}
-                {/* 外観の行と同じく、行の名前で欄を名付け、欄が2つなら見分ける名前と単位を足す。 */}
-                <Input
-                  ref={form.inputRef(spec.field)}
-                  aria-labelledby={[
-                    rowTitleId,
-                    ...(spec.label === undefined ? [] : [labelId]),
-                    unitId,
-                  ].join(" ")}
-                  value={form.text(spec.field)}
-                  onChange={(event) =>
-                    form.setText(spec.field, event.target.value)
-                  }
-                  onKeyDown={(event) => {
-                    // 変換を確定する Enter で、フォームを送らない。
-                    if (
-                      event.key === "Enter" &&
-                      isComposing(event.nativeEvent)
-                    ) {
-                      event.preventDefault();
+                <div className="relative">
+                  {spec.unitBefore && unit}
+                  {/* 外観の行と同じく、行の名前で欄を名付け、欄が2つなら見分ける名前と単位を足す。 */}
+                  <Input
+                    ref={form.inputRef(spec.field)}
+                    aria-labelledby={[
+                      rowTitleId,
+                      ...(spec.label === undefined ? [] : [labelId]),
+                      unitId,
+                    ].join(" ")}
+                    value={form.text(spec.field)}
+                    onChange={(event) =>
+                      form.setText(spec.field, event.target.value)
                     }
-                  }}
-                  aria-invalid={invalid || undefined}
-                  aria-describedby={invalid ? errorId(spec.field) : undefined}
-                  inputMode={spec.inputMode}
-                  autoComplete="off"
-                  spellCheck={false}
-                  enterKeyHint="done"
-                  className={cn(
-                    "tabular-nums",
-                    spec.unitBefore ? "pl-7" : "pr-9",
-                  )}
-                />
-                {!spec.unitBefore && unit}
+                    onKeyDown={(event) => {
+                      // 変換を確定する Enter で、フォームを送らない。
+                      if (
+                        event.key === "Enter" &&
+                        isComposing(event.nativeEvent)
+                      ) {
+                        event.preventDefault();
+                      }
+                    }}
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={invalid ? errorId(spec.field) : undefined}
+                    inputMode={spec.inputMode}
+                    autoComplete="off"
+                    spellCheck={false}
+                    enterKeyHint="done"
+                    className={cn(
+                      "tabular-nums",
+                      spec.unitBefore ? "pl-7" : "pr-9",
+                    )}
+                  />
+                  {!spec.unitBefore && unit}
+                </div>
               </div>
             );
           })}
@@ -279,13 +307,18 @@ function AgentSettingRows({
       />
       <NumberSettingRow
         title="新しく着手しない使用率"
-        description="5時間の枠の使用率がこの値に達したら、下がるまで新しく着手しません。"
+        description="枠ごとに、使用率がその枠の値に達したら、下がるまで新しく着手しません。5時間の枠以外の枠は、週の枠の値を使います。"
         fields={USAGE_THRESHOLD_FIELDS}
         initial={settings}
+        showLabels
       >
-        <p className="pt-2 text-[13px] text-pretty text-muted-foreground tabular-nums">
-          <Phrases text={usageSentence(factory.usage, now)} />
-        </p>
+        <div className="pt-2 text-[13px] text-pretty text-muted-foreground tabular-nums">
+          {usageLines(factory.usage, now).map((line) => (
+            <p key={line}>
+              <Phrases text={line} />
+            </p>
+          ))}
+        </div>
       </NumberSettingRow>
       <NumberSettingRow
         title="確認待ちの上限"

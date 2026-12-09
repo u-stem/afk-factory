@@ -2,9 +2,10 @@ import { z } from "zod";
 
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { InitEvent } from "@/server/domain/extension";
+import type { UsageWindow } from "@/server/domain/usage-window";
 
 // `claude -p --output-format stream-json` の1行ずつのイベントのうち、ファクトリーが読むものの形。
-// 形は claude 2.1.335 で確かめた。知らない項目は読み飛ばし、版が上がって項目が増えても読めるようにする。
+// 形は claude 2.1.340 で確かめた。知らない項目は読み飛ばし、版が上がって項目が増えても読めるようにする。
 // 判断に要らない項目は、形が違っても行ごと捨てず、空の値に置き換える(`.catch`)。
 
 const named = z.object({ name: z.string() });
@@ -33,9 +34,12 @@ const rateLimitSchema = z.object({
     status: z.string(),
     // Unix 秒。拒否のイベントでも欠けうるので、行ごと捨てない。
     resetsAt: z.number().nullable().catch(null),
+    // `status` と `resetsAt` が指す枠の名前。
+    rateLimitType: z.string().nullable().catch(null),
+    // 枠の名前はアカウントのプランで変わるので、決め打ちせずに全部読む。形が違う枠は、1つずつ null にして捨てる。
     unifiedWindows: z
-      .object({ five_hour: windowSchema.nullable().catch(null) })
-      .catch({ five_hour: null }),
+      .record(z.string(), windowSchema.nullable().catch(null))
+      .catch({}),
   }),
 });
 
@@ -105,22 +109,35 @@ export function toInitEvent(event: InitStreamEvent): InitEvent {
  * `rate_limit_event` を、利用の上限の状態にする。
  *
  * @param event 読んだ `rate_limit_event`。
- * @returns 時刻を `Date` にしたもの。解除の時刻か5時間の枠が知らされていないか、形が違えば、その値は null。
+ * @returns 時刻を `Date` にしたもの。解除の時刻と元の枠の名前は、知らされていないか形が違えば null。
+ *   枠は、形が違うものと、時刻が範囲を外れたものを除き、知らされた順に並べる。解除の時刻が範囲を外れたときも null。
  */
 export function toRateLimit(event: RateLimitStreamEvent): RateLimitInfo {
   const info = event.rate_limit_info;
-  const fiveHour = info.unifiedWindows.five_hour;
+  const windows: UsageWindow[] = [];
+  for (const [key, window] of Object.entries(info.unifiedWindows)) {
+    if (window === null) continue;
+    const resetsAt = fromUnixSeconds(window.resetsAt);
+    if (!isValidDate(resetsAt)) continue;
+    windows.push({ key, utilization: window.utilization, resetsAt });
+  }
+  const resetsAt =
+    info.resetsAt === null ? null : fromUnixSeconds(info.resetsAt);
   return {
     status: info.status,
-    resetsAt: info.resetsAt === null ? null : fromUnixSeconds(info.resetsAt),
-    fiveHourUtilization: fiveHour === null ? null : fiveHour.utilization,
-    fiveHourResetsAt:
-      fiveHour === null ? null : fromUnixSeconds(fiveHour.resetsAt),
+    resetsAt: resetsAt !== null && isValidDate(resetsAt) ? resetsAt : null,
+    limitType: info.rateLimitType,
+    windows,
   };
 }
 
 function fromUnixSeconds(seconds: number): Date {
   return new Date(seconds * 1000);
+}
+
+// 範囲を外れた時刻(1e20 秒など)は、不正な `Date` になる。`toISOString` が投げ、期限切れの判断もできないので、分からない時刻として扱う。
+function isValidDate(date: Date): boolean {
+  return !Number.isNaN(date.getTime());
 }
 
 /**

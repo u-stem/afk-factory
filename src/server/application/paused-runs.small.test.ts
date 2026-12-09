@@ -101,8 +101,8 @@ const LATER = new Date("2026-12-04T10:00:00.000Z");
 const REJECTED: RateLimitInfo = {
   status: "rejected",
   resetsAt: LATER,
-  fiveHourUtilization: 1,
-  fiveHourResetsAt: LATER,
+  limitType: "five_hour",
+  windows: [{ key: "five_hour", utilization: 1, resetsAt: LATER }],
 };
 
 function limited(resumeAt: Date | null): Run {

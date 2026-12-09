@@ -117,11 +117,8 @@ describe("the shape of a span", () => {
   });
 
   test.each([
-    ["a usage window", "最後に見た使用率: 34%（10:52 に戻ります）"],
-    [
-      "a usage window tomorrow",
-      "最後に見た使用率: 34%（12月8日 0:30 に戻ります）",
-    ],
+    ["a usage window", "5時間の枠: 34%（10:52 に戻ります）"],
+    ["a usage window tomorrow", "週の枠: 4%（12月8日 0:30 に戻ります）"],
     ["a pause", "利用の上限に達しました · 9:05 に解除"],
     ["a resume", "利用の上限に達しました。9:05 に再開します。"],
     ["a wait", "5時間の枠の残りを取っておくため、9:05 まで待ちます"],

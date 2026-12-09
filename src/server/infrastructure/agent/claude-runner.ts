@@ -7,7 +7,9 @@ import type {
   AgentRunner,
   RateLimitInfo,
 } from "@/server/application/ports/agent-runner";
+import type { Clock } from "@/server/application/ports/clock";
 import { type ExpectedInit, initMismatches } from "@/server/domain/extension";
+import { mergeUsageWindows } from "@/server/domain/usage-window";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import {
   isUsageLimited,
@@ -26,6 +28,8 @@ type RunnerOptions = {
   readonly emptyGhConfig: string;
   readonly runsDir: string;
   readonly env: Readonly<Record<string, string | undefined>>;
+  /** 利用の枠を重ねるときに、解けた枠を見分ける今の時刻を決める。 */
+  readonly clock: Clock;
   readonly registry?: ProcessRegistry;
   readonly resultGraceMs?: number;
 };
@@ -159,7 +163,8 @@ type Ending =
  *
  * 標準出力を1行ずつ `logFile` に追記しながら、次のイベントを見る。
  * - `system/init`: セッションの ID を `onInit` で知らせる。渡したつもりの拡張と食い違えば、止めて `extension_mismatch` にする
- * - `rate_limit_event`: 上限に達した(`rejected`)なら、止めて `usage_limited` にする。警告も含めて、最後のものを結果に持たせる
+ * - `rate_limit_event`: 上限に達した(`rejected`)なら、止めて `usage_limited` にする。警告も含めて、最後のものを結果に持たせる。
+ *   枠は、イベントごとに置き換えず、名前ごとに重ねる(`mergeUsageWindows`)。届かなかった枠は、解除の前なら覚えておく
  * - `result`: 終わり方を決める。`system/init` より先に来たら、拡張を確かめられないので `extension_mismatch` にする
  *
  * `result` を受けた後は、claude が自分で終わるのを少しだけ待ち、終わらなければ止めて結果を返す。
@@ -173,6 +178,7 @@ type Ending =
  *   `emptyGhConfig` は、`GH_CONFIG_DIR` に渡す空のフォルダ。
  *   `runsDir` は、実行の場所を置くフォルダ。
  *   `env` はサーバーの環境(`process.env`)。子の環境は、これから `agentEnv` で組み立てる。
+ *   `clock` は、利用の枠を重ねるときの今の時刻。
  *   `registry` があれば、動いている間の止め方を登録する。`stopAll` で止まると、`error` にする。
  *   `resultGraceMs` は、`result` を受けてから終わりを待つミリ秒。省くと 10 秒。テストが短い時間を渡す。
  * @returns エージェントの ports。
@@ -217,7 +223,14 @@ async function runClaude(
   const onLine = (line: string) => {
     if (closed) return;
     appendFileSync(request.logFile, `${line}\n`);
-    const observation = observe(seen, line, expected, elapsed, request.onInit);
+    const observation = observe(
+      seen,
+      line,
+      expected,
+      elapsed,
+      request.onInit,
+      options.clock,
+    );
     if (observation === undefined) return;
     if ("stop" in observation) {
       interrupt({ kind: "decided", outcome: observation.stop });
@@ -280,6 +293,7 @@ function observe(
   expected: ExpectedInit,
   elapsed: () => number,
   onInit: AgentRequest["onInit"],
+  clock: Clock,
 ): Observation | undefined {
   const event = parseStreamLine(line);
   if (event === undefined) return undefined;
@@ -300,7 +314,16 @@ function observe(
       };
     }
     case "rate_limit_event": {
-      const rateLimit = toRateLimit(event);
+      const arrived = toRateLimit(event);
+      // 状態と解除の時刻は、いつも最新のイベントのもの。枠だけを、名前ごとに重ねる。
+      const rateLimit = {
+        ...arrived,
+        windows: mergeUsageWindows(
+          seen.rateLimit?.windows ?? [],
+          arrived.windows,
+          clock.now(),
+        ),
+      };
       seen.rateLimit = rateLimit;
       if (!isUsageLimited(rateLimit)) return undefined;
       return {

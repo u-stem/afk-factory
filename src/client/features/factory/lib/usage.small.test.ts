@@ -1,52 +1,85 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Factory } from "@/client/features/factory/api/factory-api";
-import { usageSentence } from "@/client/features/factory/lib/usage";
+import { usageLines } from "@/client/features/factory/lib/usage";
 
 // 時刻は、実行する場所の時間帯で組み立てる。書き出す文字も同じ時間帯のものなので、どの時間帯でも同じ結果になる。
 const NOW = new Date(2026, 11, 4, 8, 30);
 const LATER_TODAY = new Date(2026, 11, 4, 9, 0).toISOString();
 const TOMORROW = new Date(2026, 11, 5, 9, 0).toISOString();
 const EARLIER_TODAY = new Date(2026, 11, 4, 8, 0).toISOString();
+const NOT_RECEIVED = ["今の使用率は、まだ受け取っていません。"];
 
-function usage(
-  fiveHourUtilization: number | null,
-  fiveHourResetsAt: string | null,
-): Factory["usage"] {
-  return {
-    status: "allowed",
-    resetsAt: null,
-    fiveHourUtilization,
-    fiveHourResetsAt,
-  };
+type Windows = NonNullable<Factory["usage"]>["windows"];
+
+function usage(windows: Windows): Factory["usage"] {
+  return { status: "allowed", resetsAt: null, limitType: null, windows };
 }
 
-describe("usageSentence", () => {
-  test.each<[string, Factory["usage"], string]>([
-    ["nothing received yet", null, "まだ使用率を受け取っていません。"],
-    [
-      "no five-hour window received",
-      usage(null, null),
-      "まだ使用率を受け取っていません。",
-    ],
+function window(key: string, utilization: number, resetsAt: string) {
+  return { key, utilization, resetsAt };
+}
+
+describe("usageLines", () => {
+  test.each<[string, Factory["usage"], string[]]>([
+    ["nothing received yet", null, NOT_RECEIVED],
+    ["an event without windows", usage([]), NOT_RECEIVED],
     [
       "a reset later today",
-      usage(0.34, LATER_TODAY),
-      "最後に見た使用率: 34%（9:00 に戻ります）",
+      usage([window("five_hour", 0.34, LATER_TODAY)]),
+      ["5時間の枠: 34%（9:00 に戻ります）"],
     ],
     [
       "a reset on another day",
-      usage(0.34, TOMORROW),
-      "最後に見た使用率: 34%（12月5日 9:00 に戻ります）",
+      usage([window("seven_day", 0.66, TOMORROW)]),
+      ["週の枠: 66%（12月5日 9:00 に戻ります）"],
     ],
-    ["no reset time", usage(0.34, null), "最後に見た使用率: 34%"],
     [
-      "a reset already past",
-      usage(0.34, EARLIER_TODAY),
-      "最後に見た使用率: 34%",
+      "every window already reset",
+      usage([
+        window("five_hour", 0.34, EARLIER_TODAY),
+        window("seven_day", 0.9, EARLIER_TODAY),
+      ]),
+      NOT_RECEIVED,
+    ],
+    [
+      "a reset exactly now",
+      usage([window("five_hour", 0.34, NOW.toISOString())]),
+      NOT_RECEIVED,
     ],
   ])("tells the last usage (%s)", (_case, value, expected) => {
-    expect(usageSentence(value, NOW)).toBe(expected);
+    expect(usageLines(value, NOW)).toEqual(expected);
+  });
+
+  test("tells every window in the order received", () => {
+    expect(
+      usageLines(
+        usage([
+          window("five_hour", 0.34, LATER_TODAY),
+          window("seven_day", 0.04, TOMORROW),
+          window("seven_day_opus", 0.2, TOMORROW),
+          window("overage", 0.1, TOMORROW),
+        ]),
+        NOW,
+      ),
+    ).toEqual([
+      "5時間の枠: 34%（9:00 に戻ります）",
+      "週の枠: 4%（12月5日 9:00 に戻ります）",
+      "週の枠（opus）: 20%（12月5日 9:00 に戻ります）",
+      "overage: 10%（12月5日 9:00 に戻ります）",
+    ]);
+  });
+
+  test("leaves out only the windows that already reset", () => {
+    expect(
+      usageLines(
+        usage([
+          window("five_hour", 0.9, EARLIER_TODAY),
+          window("seven_day", 0.04, TOMORROW),
+        ]),
+        NOW,
+      ),
+    ).toEqual(["週の枠: 4%（12月5日 9:00 に戻ります）"]);
   });
 
   test.each([
@@ -57,9 +90,9 @@ describe("usageSentence", () => {
   ])(
     "rounds the percent down so it never shows the threshold early (%s)",
     (_case, utilization, percent) => {
-      expect(usageSentence(usage(utilization, null), NOW)).toBe(
-        `最後に見た使用率: ${percent}`,
-      );
+      expect(
+        usageLines(usage([window("five_hour", utilization, LATER_TODAY)]), NOW),
+      ).toEqual([`5時間の枠: ${percent}（9:00 に戻ります）`]);
     },
   );
 });

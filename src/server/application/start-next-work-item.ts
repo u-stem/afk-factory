@@ -62,6 +62,7 @@ import {
 } from "@/server/domain/repository-identity";
 import { branchName } from "@/server/domain/run";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
+import { blockingUsageWindow } from "@/server/domain/usage-window";
 import {
   isSetupKind,
   type WorkItem,
@@ -208,7 +209,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 修正依頼で始めるときも、再開と同じく、作業項目が使うリポジトリを GitHub で確かめる。
  * 依頼を出した後に PR が替わった(閉じて、やり直した)依頼と、確認待ちでなくなった項目の依頼は、始めない。
  * 修正の実行の行を足すことと、依頼が実行を指すことと、作業項目を確認待ちから進行中にすることは、1つのトランザクションで行う。
- * 作業項目の着手は、確認待ちの件数、利用の上限、5時間の枠の使用率の順に確かめ、当たれば着手しない。
+ * 作業項目の着手は、確認待ちの件数、利用の上限、利用の枠ごとの使用率の順に確かめ、当たれば着手しない。
  * gh のログインと gitleaks の起動は、通った答えだけを5分間使い回す。通らなかった答えは、次の回にすぐ確かめ直す。
  * 候補は、並び順の上から、リポジトリが決まった待機中の項目を選ぶ。
  * 選んだ項目のリポジトリは、設定のファイルを読む前に、GitHub で確かめる(`checkRepository`)。
@@ -506,10 +507,7 @@ function usageIdle(
   ) {
     return "usage_limited";
   }
-  if (
-    !human &&
-    overUsageThreshold(rateLimit, settings.usageThresholdPercent, now)
-  ) {
+  if (!human && overUsageThreshold(rateLimit, settings, now)) {
     return "usage_threshold";
   }
   return undefined;
@@ -783,22 +781,16 @@ function launch(deps: StartNextDeps, runId: string): void {
     });
 }
 
-// 5時間の枠の使用率が、設定の値以上で、その枠がまだ解けていないかを答える。
-// 使用率か解除の時刻が知らされていなければ、着手してよいとみなす。
-// 解除の時刻が分からないまま待つと、着手しない間は新しい知らせも届かず、起こし直すまで止まり続けるため。
+// 使用率が、その枠の種類の設定の値以上で、まだ解けていない枠があるかを答える。
+// 枠が知らされていなければ、着手してよいとみなす。
+// 解除の時刻が分からない枠は、知らされた枠に含めない(`toRateLimit`)。待つ時間が決まらないまま止まり続けないため。
 function overUsageThreshold(
   rateLimit: RecordedRateLimit,
-  thresholdPercent: number,
+  settings: FactorySettings,
   now: Date,
 ): boolean {
-  const info = rateLimit?.info;
-  if (info?.fiveHourUtilization == null || info.fiveHourResetsAt === null) {
-    return false;
-  }
-  // 解除の時刻を過ぎた枠は、使用率を 0 とみなす。
-  if (info.fiveHourResetsAt.getTime() <= now.getTime()) return false;
-  // 割合どうしで比べる。百分率に直すと、0.57 * 100 が 57 を下回るなど、丸めで食い違うため。
-  return info.fiveHourUtilization >= thresholdPercent / 100;
+  const windows = rateLimit?.info.windows ?? [];
+  return blockingUsageWindow(windows, settings, now) !== undefined;
 }
 
 // 実際に使うリポジトリを当て、決まらない項目を除く。

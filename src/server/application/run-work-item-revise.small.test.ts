@@ -135,8 +135,8 @@ const RESETS_AT = new Date(NOW.getTime() + 60 * 60 * 1000);
 const REJECTED: RateLimitInfo = {
   status: "rejected",
   resetsAt: RESETS_AT,
-  fiveHourUtilization: 1,
-  fiveHourResetsAt: RESETS_AT,
+  limitType: "five_hour",
+  windows: [{ key: "five_hour", utilization: 1, resetsAt: RESETS_AT }],
 };
 
 // 呼ぶたびに、次の値を返す。尽きたら最後の値を返し続ける。

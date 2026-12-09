@@ -23,10 +23,12 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       timeLimitMinutes: 30,
       budgetUsd: 5,
       usageThresholdPercent: 80,
+      weeklyUsageThresholdPercent: 90,
       reviewBacklogLimit: 3,
     },
     login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
     usage: null,
+    usageBlockingWindow: null,
     running: false,
     idleReason: null,
     inReviewCount: 0,
@@ -53,8 +55,8 @@ function usage(overrides: Partial<NonNullable<Factory["usage"]>>) {
   return {
     status: "rejected",
     resetsAt: null,
-    fiveHourUtilization: null,
-    fiveHourResetsAt: null,
+    limitType: null,
+    windows: [],
     ...overrides,
   };
 }
@@ -87,10 +89,14 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     },
   ],
   [
-    "the usage threshold is reached and the window reset is known",
+    "the usage threshold is reached and a window blocks",
     autoRunning({
       idleReason: "usage_threshold",
-      usage: usage({ fiveHourResetsAt: LATER_TODAY }),
+      usageBlockingWindow: {
+        key: "five_hour",
+        utilization: 0.9,
+        resetsAt: LATER_TODAY,
+      },
     }),
     {
       text: "5時間の枠の残りを取っておくため、9:05 まで待ちます",
@@ -99,10 +105,10 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     },
   ],
   [
-    "the usage threshold is reached and the window reset is unknown",
+    "the usage threshold is reached and no window blocks",
     autoRunning({ idleReason: "usage_threshold", usage: usage({}) }),
     {
-      text: "5時間の枠の残りを取っておくため、待っています",
+      text: "利用の枠の残りを取っておくため、待っています",
       link: null,
       tone: "waiting",
     },
@@ -111,7 +117,7 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     "the usage threshold is reached and no usage is known",
     autoRunning({ idleReason: "usage_threshold" }),
     {
-      text: "5時間の枠の残りを取っておくため、待っています",
+      text: "利用の枠の残りを取っておくため、待っています",
       link: null,
       tone: "waiting",
     },

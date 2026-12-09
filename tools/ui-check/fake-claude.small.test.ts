@@ -202,11 +202,24 @@ describe("rateLimitEvent", () => {
     ).toBe(0.34);
   });
 
-  test("resets the window an hour later in Unix seconds", () => {
+  test("resets the five-hour window an hour later in Unix seconds", () => {
     expect(
       rateLimitEvent(1_000_000).rate_limit_info.unifiedWindows.five_hour
         .resetsAt,
     ).toBe(4600);
+  });
+
+  test("reports the weekly window as barely used", () => {
+    expect(
+      rateLimitEvent(0).rate_limit_info.unifiedWindows.seven_day.utilization,
+    ).toBe(0.04);
+  });
+
+  test("resets the weekly window days later in Unix seconds", () => {
+    expect(
+      rateLimitEvent(1_000_000).rate_limit_info.unifiedWindows.seven_day
+        .resetsAt,
+    ).toBe(1000 + 3 * 24 * 60 * 60);
   });
 });
 

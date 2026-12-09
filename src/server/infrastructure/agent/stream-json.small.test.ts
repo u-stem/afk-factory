@@ -8,7 +8,7 @@ import {
   toRateLimit,
 } from "@/server/infrastructure/agent/stream-json";
 
-// 実物(claude 2.1.335)と同じ項目名を持つ、最小の行。知らない項目も混ぜ、読み飛ばすことを確かめる。
+// 実物(claude 2.1.340)と同じ項目名を持つ、最小の行。知らない項目も混ぜ、読み飛ばすことを確かめる。
 const INIT = {
   type: "system",
   subtype: "init",
@@ -32,6 +32,27 @@ const RATE_LIMIT = {
     unifiedWindows: {
       five_hour: { utilization: 0.34, resetsAt: 1_800_000_000, status: "ok" },
       seven_day: { utilization: 0.04, resetsAt: 1_800_500_000 },
+    },
+  },
+  session_id: "session-1",
+};
+
+// 週の枠だけを持つアカウントで、claude 2.1.340 が出した実物の形。
+const WEEKLY_ONLY = {
+  type: "rate_limit_event",
+  rate_limit_info: {
+    status: "allowed",
+    resetsAt: 1_796_889_600,
+    rateLimitType: "seven_day",
+    overageStatus: "rejected",
+    overageDisabledReason: "org_level_disabled",
+    isUsingOverage: false,
+    unifiedWindows: {
+      seven_day: {
+        utilization: 0.66,
+        resetsAt: 1_796_889_600,
+        status: "allowed",
+      },
     },
   },
   session_id: "session-1",
@@ -126,60 +147,138 @@ describe("toInitEvent", () => {
 });
 
 describe("toRateLimit", () => {
-  test("reads the status, the reset time and the five hour window", () => {
+  function readEvent(value: unknown) {
+    const event = parseStreamLine(line(value));
+    if (event?.type !== "rate_limit_event") throw new Error("not a rate limit");
+    return toRateLimit(event);
+  }
+
+  function read(info: unknown) {
+    return readEvent({ type: "rate_limit_event", rate_limit_info: info });
+  }
+
+  test("reads the status, the reset time, the limit type and every window", () => {
     const event = parseStreamLine(line(RATE_LIMIT));
     if (event?.type !== "rate_limit_event") throw new Error("not a rate limit");
 
     expect(toRateLimit(event)).toEqual({
       status: "allowed",
       resetsAt: new Date(1_800_000_000_000),
-      fiveHourUtilization: 0.34,
-      fiveHourResetsAt: new Date(1_800_000_000_000),
+      limitType: "five_hour",
+      windows: [
+        {
+          key: "five_hour",
+          utilization: 0.34,
+          resetsAt: new Date(1_800_000_000_000),
+        },
+        {
+          key: "seven_day",
+          utilization: 0.04,
+          resetsAt: new Date(1_800_500_000_000),
+        },
+      ],
+    });
+  });
+
+  test("reads an account that has only a weekly window", () => {
+    expect(readEvent(WEEKLY_ONLY)).toEqual({
+      status: "allowed",
+      resetsAt: new Date(1_796_889_600_000),
+      limitType: "seven_day",
+      windows: [
+        {
+          key: "seven_day",
+          utilization: 0.66,
+          resetsAt: new Date(1_796_889_600_000),
+        },
+      ],
     });
   });
 
   test.each([
     ["no windows", { status: "rejected", resetsAt: 1_800_000_000 }],
     [
-      "no five hour window",
-      {
-        status: "rejected",
-        resetsAt: 1_800_000_000,
-        unifiedWindows: { seven_day: { utilization: 1, resetsAt: 1 } },
-      },
+      "windows that are not an object",
+      { status: "rejected", resetsAt: 1_800_000_000, unifiedWindows: "none" },
     ],
     [
-      "a broken five hour window",
+      "windows that are null",
+      { status: "rejected", resetsAt: 1_800_000_000, unifiedWindows: null },
+    ],
+    [
+      "windows that are an array",
+      { status: "rejected", resetsAt: 1_800_000_000, unifiedWindows: [] },
+    ],
+    [
+      "only broken windows",
       {
         status: "rejected",
         resetsAt: 1_800_000_000,
-        unifiedWindows: { five_hour: { utilization: "high" } },
+        unifiedWindows: { five_hour: { utilization: "high" }, seven_day: null },
       },
     ],
-  ])("leaves the five hour window unknown (%s)", (_case, info) => {
-    const event = parseStreamLine(
-      line({ type: "rate_limit_event", rate_limit_info: info }),
-    );
-    if (event?.type !== "rate_limit_event") throw new Error("not a rate limit");
-
-    expect(toRateLimit(event)).toEqual({
+  ])("leaves the windows empty (%s)", (_case, info) => {
+    expect(read(info)).toEqual({
       status: "rejected",
       resetsAt: new Date(1_800_000_000_000),
-      fiveHourUtilization: null,
-      fiveHourResetsAt: null,
+      limitType: null,
+      windows: [],
     });
   });
 
-  test("leaves the reset time unknown when it is not reported", () => {
-    const event = parseStreamLine(
-      line({
-        type: "rate_limit_event",
-        rate_limit_info: { status: "rejected" },
-      }),
-    );
-    if (event?.type !== "rate_limit_event") throw new Error("not a rate limit");
+  test("drops a broken window and keeps the others", () => {
+    expect(
+      read({
+        status: "allowed",
+        unifiedWindows: {
+          five_hour: { utilization: "high", resetsAt: 1 },
+          seven_day: { utilization: 0.5, resetsAt: 2 },
+        },
+      }).windows,
+    ).toEqual([
+      { key: "seven_day", utilization: 0.5, resetsAt: new Date(2000) },
+    ]);
+  });
 
-    expect(toRateLimit(event).resetsAt).toBeNull();
+  test("keeps a window whose name is not known", () => {
+    expect(
+      read({
+        status: "allowed",
+        unifiedWindows: { seven_day_opus: { utilization: 0.2, resetsAt: 3 } },
+      }).windows,
+    ).toEqual([
+      { key: "seven_day_opus", utilization: 0.2, resetsAt: new Date(3000) },
+    ]);
+  });
+
+  test.each([
+    ["absent", {}],
+    ["null", { rateLimitType: null }],
+    ["not a string", { rateLimitType: 5 }],
+  ])("leaves the limit type unknown when it is %s", (_case, extra) => {
+    expect(read({ status: "allowed", ...extra }).limitType).toBeNull();
+  });
+
+  test("leaves the reset time unknown when it is not reported", () => {
+    expect(read({ status: "rejected" }).resetsAt).toBeNull();
+  });
+
+  test("drops a window whose time is out of range and keeps the others", () => {
+    expect(
+      read({
+        status: "allowed",
+        unifiedWindows: {
+          five_hour: { utilization: 0.5, resetsAt: 1e20 },
+          seven_day: { utilization: 0.5, resetsAt: 2 },
+        },
+      }).windows,
+    ).toEqual([
+      { key: "seven_day", utilization: 0.5, resetsAt: new Date(2000) },
+    ]);
+  });
+
+  test("leaves the reset time unknown when it is out of range", () => {
+    expect(read({ status: "rejected", resetsAt: 1e20 }).resetsAt).toBeNull();
   });
 });
 
@@ -193,8 +292,8 @@ describe("isUsageLimited", () => {
       isUsageLimited({
         status,
         resetsAt: new Date(0),
-        fiveHourUtilization: null,
-        fiveHourResetsAt: null,
+        limitType: null,
+        windows: [],
       }),
     ).toBe(limited);
   });
