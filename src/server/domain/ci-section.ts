@@ -79,6 +79,7 @@ function foundLines(findings: readonly CiFinding[]): string[] {
     lines.push("ワークフローが、PR の承認をできます");
   }
   lines.push(...baseContextLines(findings));
+  lines.push(...writePermissionLines(findings));
   return lines;
 }
 
@@ -96,6 +97,17 @@ function baseContextLines(findings: readonly CiFinding[]): string[] {
   return [...triggers].map(
     ([path, names]) =>
       `既定のブランチの立場（secrets と権限を持つ）で動くワークフロー ${codeSpan(path)}: ${names.map(codeSpan).join(", ")}`,
+  );
+}
+
+// 書き込みの権限を許したワークフローを、1つずつ行にする。パスと権限の名前は、リポジトリにある文なので、コードの範囲に入れる。
+function writePermissionLines(findings: readonly CiFinding[]): string[] {
+  return findings.flatMap((finding) =>
+    finding.kind === "workflow_write_permissions"
+      ? [
+          `書き込みの権限で動くワークフロー ${codeSpan(finding.path)}: ${finding.permissions.map(codeSpan).join(", ")}`,
+        ]
+      : [],
   );
 }
 
@@ -119,7 +131,8 @@ function unreadableLines(findings: readonly CiFinding[]): string[] {
  *
  * エージェントが push したコードが、CI で何に触れうるかを、種類ごとに書く。PR は公開のこともあるので、secrets と Environment の名前は書かず、件数だけを書く。
  * 書くのは、リポジトリの secrets、組織の secrets、Environment の secrets(Environment の数も)、`GITHUB_TOKEN` の書き込み権限、
- * ワークフローによる PR の承認と、既定のブランチの立場で動くワークフローのパスときっかけである。パスときっかけは、コードの範囲に入れる。
+ * ワークフローによる PR の承認、既定のブランチの立場で動くワークフローのパスときっかけ、
+ * 書き込みの権限を許したワークフローのパスと権限の名前である。パス、きっかけ、権限の名前は、コードの範囲に入れる。
  * 何も見つからなければ、そのことを1文で書く。読めなかった設定があれば、その種類の名前を書く。
  * 最後に、既定の `workflowChanges` が防ぐものと防がないものと、方針を変える場所を、いつも同じ文で書く。
  *

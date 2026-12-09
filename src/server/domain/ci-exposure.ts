@@ -46,18 +46,45 @@ const BASE_CONTEXT_TRIGGERS = [
   "issue_comment",
 ] as const;
 
+/**
+ * ファクトリーの push と PR が、エージェントのコードごと動かすきっかけ。
+ *
+ * 作業のブランチの push、その PR、PR へのレビューが起こす。
+ * `schedule`、`workflow_dispatch`、`issues`、`release` などは含めない。人がマージするまで、エージェントの push したコードが動かないため。
+ * `BASE_CONTEXT_TRIGGERS` も、同じく起こしうる。
+ */
+const HEAD_CONTEXT_TRIGGERS = [
+  "push",
+  "pull_request",
+  "pull_request_review",
+  "pull_request_review_comment",
+  "create",
+] as const;
+
+// エージェントの push と PR が起こしうるきっかけの全部。
+const AGENT_REACHABLE_TRIGGERS: ReadonlySet<string> = new Set([
+  ...HEAD_CONTEXT_TRIGGERS,
+  ...BASE_CONTEXT_TRIGGERS,
+]);
+
 // 既定のブランチの立場で動くきっかけ。
 type BaseContextTrigger = (typeof BASE_CONTEXT_TRIGGERS)[number];
 
 /**
  * gh で読んだ、既定のブランチの1つのワークフローのファイル。
  *
- * `path` はリポジトリの直下からのパス。`triggers` は `on` に書かれたきっかけの名前。読めなければ `UNREADABLE`。
+ * `path` はリポジトリの直下からのパス。
+ * `triggers` は `on` に書かれたきっかけの名前。
+ * `writePermissions` は、最上位と各ジョブの `permissions` で、書き込みを許した権限の名前。重複はなく、現れた順に並ぶ。
+ * 読めなければ、`triggers` が `UNREADABLE` で、`writePermissions` はない。ファイルの全体で、どちらかに決まる。
  */
-export type WorkflowRead = {
-  readonly path: string;
-  readonly triggers: readonly string[] | typeof UNREADABLE;
-};
+export type WorkflowRead =
+  | {
+      readonly path: string;
+      readonly triggers: readonly string[];
+      readonly writePermissions: readonly string[];
+    }
+  | { readonly path: string; readonly triggers: typeof UNREADABLE };
 
 type RepositoryCiSource = (typeof REPOSITORY_CI_SOURCES)[number];
 type EnvironmentCiSource = (typeof ENVIRONMENT_CI_SOURCES)[number];
@@ -68,6 +95,7 @@ type EnvironmentCiSource = (typeof ENVIRONMENT_CI_SOURCES)[number];
  * secrets は名前だけを持つ。GitHub も値は返さない。
  * `unreadable` は、読めなかった設定(`source`)。Environment ごとの設定なら、その名前を `environment` に持ち、ほかは null。
  * `base_context_workflow` は、既定のブランチの立場で動くきっかけ(`trigger`)を持つワークフロー(`path`)。
+ * `workflow_write_permissions` は、書き込みの権限(`permissions`)を許し、エージェントのコードを動かしうるきっかけを持つワークフロー(`path`)。権限の名前を `permissions` に持つ。
  * ワークフローのファイルを読めなかったときは、`source` が `workflow_files` で、そのパス(フォルダごと読めなければ `WORKFLOW_DIR`)を `path` に持つ。
  */
 export type CiFinding =
@@ -94,6 +122,11 @@ export type CiFinding =
       readonly kind: "base_context_workflow";
       readonly path: string;
       readonly trigger: BaseContextTrigger;
+    }
+  | {
+      readonly kind: "workflow_write_permissions";
+      readonly path: string;
+      readonly permissions: readonly string[];
     }
   | {
       readonly kind: "unreadable";
@@ -410,13 +443,25 @@ function unreadableWorkflow(path: string): CiFinding {
   };
 }
 
-// 1つのワークフローの見つかったもの。きっかけは `BASE_CONTEXT_TRIGGERS` の順に並べる。
+// 1つのワークフローの見つかったもの。きっかけは `BASE_CONTEXT_TRIGGERS` の順に並べ、書き込みの権限は最後に置く。
 function workflowFileFindings(workflow: WorkflowRead): CiFinding[] {
-  const { path, triggers } = workflow;
-  if (triggers === UNREADABLE) return [unreadableWorkflow(path)];
-  return BASE_CONTEXT_TRIGGERS.filter((trigger) =>
+  const { path } = workflow;
+  if (workflow.triggers === UNREADABLE) return [unreadableWorkflow(path)];
+  const { triggers, writePermissions } = workflow;
+  const findings: CiFinding[] = BASE_CONTEXT_TRIGGERS.filter((trigger) =>
     triggers.includes(trigger),
   ).map((trigger) => ({ kind: "base_context_workflow", path, trigger }));
+  if (
+    writePermissions.length > 0 &&
+    triggers.some((trigger) => AGENT_REACHABLE_TRIGGERS.has(trigger))
+  ) {
+    findings.push({
+      kind: "workflow_write_permissions",
+      path,
+      permissions: writePermissions,
+    });
+  }
+  return findings;
 }
 
 /**
@@ -426,6 +471,8 @@ function workflowFileFindings(workflow: WorkflowRead): CiFinding[] {
  * ワークフローのファイルがなくても、安全とはみなさない。エージェントが足せるため。
  * Dependabot の secrets は見ない。push で動くワークフローには渡らないため。
  * 並びは、リポジトリ、組織、ブランチの保護、Environment の secrets、`GITHUB_TOKEN`、ワークフローの順。読めなかった設定は、その場所に並ぶ。
+ * 1つのワークフローの中では、既定のブランチの立場で動くきっかけ、書き込みの権限の順に並ぶ。
+ * 書き込みの権限は、`GITHUB_TOKEN` の既定の権限が読み取りでも、並べる。ワークフローが自分で許せるため。
  *
  * @param settings gh で読んだ設定。
  * @returns 見つかったもの。

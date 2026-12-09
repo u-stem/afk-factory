@@ -5,11 +5,11 @@ import type { GraphqlAnswer } from "@/server/infrastructure/gh/gh-outcome";
 import {
   MAX_WORKFLOW_BYTES,
   MAX_WORKFLOW_FILES,
+  parseWorkflow,
   readWorkflows,
-  workflowTriggers,
 } from "@/server/infrastructure/gh/gh-workflow-files";
 
-describe("workflowTriggers", () => {
+describe("parseWorkflow", () => {
   test.each([
     ["a string", "on: pull_request_target\n", ["pull_request_target"]],
     ["a list", "on: [push, workflow_run]\n", ["push", "workflow_run"]],
@@ -21,7 +21,10 @@ describe("workflowTriggers", () => {
     ["on kept as a key, not true", "on: check_run\n", ["check_run"]],
     ["a cyclic alias elsewhere", "loop: &a [*a]\non: push\n", ["push"]],
   ])("reads the triggers (%s)", (_case, text, expected) => {
-    expect(workflowTriggers(text)).toEqual(expected);
+    expect(parseWorkflow(text)).toEqual({
+      triggers: expected,
+      writePermissions: [],
+    });
   });
 
   test.each([
@@ -33,8 +36,125 @@ describe("workflowTriggers", () => {
     ["no on", "name: ci\n"],
     ["on of another shape", "on: 1\n"],
     ["a list with a table", "on: [push, {a: 1}]\n"],
+    ["permissions of a list", "on: push\npermissions: [contents]\n"],
+    ["permissions of null", "on: push\npermissions:\n"],
+    ["a permission value of a number", "on: push\npermissions:\n  a: 1\n"],
+    ["a permission value of a list", "on: push\npermissions:\n  a: [x]\n"],
+    ["jobs of a list", "on: push\njobs: [a]\n"],
+    ["jobs of a string", "on: push\njobs: a\n"],
+    ["a job of a string", "on: push\njobs:\n  a: build\n"],
+    ["a job of null", "on: push\njobs:\n  a:\n"],
+    [
+      "permissions of a job of a list",
+      "on: push\njobs:\n  a:\n    permissions: [contents]\n",
+    ],
+    [
+      "a permission value of a job of a number",
+      "on: push\njobs:\n  a:\n    permissions:\n      contents: 1\n",
+    ],
+    [
+      "a permission scope of __proto__",
+      "on: push\npermissions:\n  __proto__: 1\n",
+    ],
+    ["an empty permission scope", 'on: push\npermissions:\n  "": write\n'],
+    [
+      "an empty permission scope of a job",
+      'on: push\njobs:\n  a:\n    permissions:\n      "": write\n',
+    ],
+    ["Permissions at the top", "on: push\nPermissions: write-all\n"],
+    ["PERMISSIONS at the top", "on: push\nPERMISSIONS:\n  contents: write\n"],
+    ["Jobs at the top", "on: push\nJobs:\n  a:\n    permissions: write-all\n"],
+    ["JOBS at the top", "on: push\nJOBS: {}\n"],
+    [
+      "Permissions in a job",
+      "on: push\njobs:\n  a:\n    Permissions: write-all\n",
+    ],
+    [
+      "PERMISSIONS in a job",
+      "on: push\njobs:\n  a:\n    PERMISSIONS:\n      contents: write\n",
+    ],
   ])("cannot read the workflow (%s)", (_case, text) => {
-    expect(workflowTriggers(text)).toBe(UNREADABLE);
+    expect(parseWorkflow(text)).toBe(UNREADABLE);
+  });
+
+  test("reads a workflow without jobs as one without permissions", () => {
+    expect(parseWorkflow("on: push\n")).toEqual({
+      triggers: ["push"],
+      writePermissions: [],
+    });
+  });
+
+  test.each([
+    ["a top-level map", "permissions:\n  contents: write\n", ["contents"]],
+    [
+      "write only among the values",
+      "permissions:\n  contents: read\n  issues: write\n  actions: none\n",
+      ["issues"],
+    ],
+    ["id-token", "permissions:\n  id-token: write\n", ["id-token"]],
+    ["write-all", "permissions: write-all\n", ["write-all"]],
+    ["read-all", "permissions: read-all\n", []],
+    ["an empty map", "permissions: {}\n", []],
+    ["read values", "permissions:\n  contents: read\n", []],
+    [
+      "a job",
+      "jobs:\n  build:\n    permissions:\n      packages: write\n",
+      ["packages"],
+    ],
+    [
+      "a job with write-all",
+      "jobs:\n  build:\n    permissions: write-all\n",
+      ["write-all"],
+    ],
+    [
+      "a job that calls a reusable workflow",
+      "jobs:\n  call:\n    uses: ./.github/workflows/b.yml\n    permissions:\n      contents: write\n",
+      ["contents"],
+    ],
+    [
+      "the top level and the jobs in the file order, without duplicates",
+      "permissions:\n  contents: write\njobs:\n  a:\n    permissions:\n      packages: write\n      contents: write\n  b:\n    permissions:\n      issues: write\n      packages: write\n",
+      ["contents", "packages", "issues"],
+    ],
+    [
+      "a job that has no permissions",
+      "jobs:\n  a:\n    runs-on: ubuntu-latest\n",
+      [],
+    ],
+    [
+      "a job permission that lowers the top level",
+      "permissions:\n  contents: write\njobs:\n  a:\n    permissions:\n      contents: read\n",
+      ["contents"],
+    ],
+    [
+      "a string that spells the unreadable marker",
+      "permissions: unreadable\n",
+      [],
+    ],
+    ["Write in a map", "permissions:\n  contents: Write\n", ["contents"]],
+    ["WRITE in a map", "permissions:\n  contents: WRITE\n", ["contents"]],
+    ["Write-All", "permissions: Write-All\n", ["write-all"]],
+    [
+      "WRITE-ALL in a job",
+      "jobs:\n  a:\n    permissions: WRITE-ALL\n",
+      ["write-all"],
+    ],
+    ["a quoted write", 'permissions:\n  contents: "write"\n', ["contents"]],
+    [
+      "a job named __proto__",
+      "jobs:\n  __proto__:\n    permissions: write-all\n",
+      ["write-all"],
+    ],
+    [
+      "a merge key that carries permissions into a job",
+      "x-base: &base\n  permissions:\n    contents: write\njobs:\n  a:\n    <<: *base\n    runs-on: ubuntu-latest\n",
+      ["contents"],
+    ],
+  ])("reads the write permissions (%s)", (_case, body, expected) => {
+    expect(parseWorkflow(`on: push\n${body}`)).toEqual({
+      triggers: ["push"],
+      writePermissions: expected,
+    });
   });
 });
 
@@ -162,12 +282,51 @@ describe("readWorkflows", () => {
     expect(answer).toEqual({
       ok: true,
       value: [
-        { path: ".github/workflows/ci.yml", triggers: ["push"] },
+        {
+          path: ".github/workflows/ci.yml",
+          triggers: ["push"],
+          writePermissions: [],
+        },
         {
           path: ".github/workflows/deploy.YAML",
           triggers: ["pull_request_target"],
+          writePermissions: [],
         },
       ],
+    });
+  });
+
+  test("reads the write permissions of a workflow", async () => {
+    const { answer } = await readWith(
+      entriesAnswer([entry("ci.yml")]),
+      contentsOf({
+        "oid-ci.yml": blob(
+          "on: pull_request\npermissions:\n  contents: write\n",
+        ),
+      }),
+    );
+
+    expect(answer).toEqual({
+      ok: true,
+      value: [
+        {
+          path: ".github/workflows/ci.yml",
+          triggers: ["pull_request"],
+          writePermissions: ["contents"],
+        },
+      ],
+    });
+  });
+
+  test("marks a workflow whose content cannot be parsed unreadable", async () => {
+    const { answer } = await readWith(
+      entriesAnswer([entry("ci.yml")]),
+      contentsOf({ "oid-ci.yml": blob("on: [\n") }),
+    );
+
+    expect(answer).toEqual({
+      ok: true,
+      value: [{ path: ".github/workflows/ci.yml", triggers: UNREADABLE }],
     });
   });
 
@@ -187,9 +346,17 @@ describe("readWorkflows", () => {
     expect(answer).toEqual({
       ok: true,
       value: [
-        { path: ".github/workflows/a.yml", triggers: ["push"] },
+        {
+          path: ".github/workflows/a.yml",
+          triggers: ["push"],
+          writePermissions: [],
+        },
         { path: ".github/workflows/b.yml", triggers: UNREADABLE },
-        { path: ".github/workflows/c.yml", triggers: ["workflow_run"] },
+        {
+          path: ".github/workflows/c.yml",
+          triggers: ["workflow_run"],
+          writePermissions: [],
+        },
       ],
     });
   });

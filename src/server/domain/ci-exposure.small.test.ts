@@ -17,6 +17,7 @@ import {
   rulesetCouldMatchAgentBranch,
   UNREADABLE,
   WORKFLOW_FILES_SOURCE,
+  type WorkflowRead,
 } from "@/server/domain/ci-exposure";
 
 // Actions が有効で、何も見つからない設定。各テストは、1つの項目だけを差し替える。
@@ -152,7 +153,13 @@ describe("judgeCiExposure", () => {
       ],
       branchProtection: { classicPatterns: UNREADABLE, rulesetPatterns: [] },
       workflowPermissions: { tokenWrite: true, canApproveReviews: true },
-      workflows: [{ path: ".github/workflows/a.yml", triggers: ["status"] }],
+      workflows: [
+        {
+          path: ".github/workflows/a.yml",
+          triggers: ["status"],
+          writePermissions: [],
+        },
+      ],
     };
 
     expect(judgeCiExposure(settings)).toEqual([
@@ -493,14 +500,16 @@ describe("workflow findings", () => {
     environment: null,
     path,
   });
+  const readable = (
+    triggers: readonly string[],
+    writePermissions: readonly string[] = [],
+  ): WorkflowRead => ({ path: A_YML, triggers, writePermissions });
 
   test("finds the base-context triggers in the order of the list", () => {
     expect(
       judgeCiExposure({
         ...SAFE,
-        workflows: [
-          { path: A_YML, triggers: ["push", "status", "pull_request_target"] },
-        ],
+        workflows: [readable(["push", "status", "pull_request_target"])],
       }),
     ).toEqual([
       {
@@ -516,7 +525,7 @@ describe("workflow findings", () => {
     expect(
       judgeCiExposure({
         ...SAFE,
-        workflows: [{ path: A_YML, triggers: ["issue_comment"] }],
+        workflows: [readable(["issue_comment"])],
       }),
     ).toEqual([
       { kind: "base_context_workflow", path: A_YML, trigger: "issue_comment" },
@@ -527,7 +536,7 @@ describe("workflow findings", () => {
     expect(
       judgeCiExposure({
         ...SAFE,
-        workflows: [{ path: A_YML, triggers: ["push", "pull_request"] }],
+        workflows: [readable(["push", "pull_request"])],
       }),
     ).toEqual([]);
   });
@@ -544,6 +553,102 @@ describe("workflow findings", () => {
   test("marks the workflow folder when it could not read the folder", () => {
     expect(judgeCiExposure({ ...SAFE, workflows: UNREADABLE })).toEqual([
       unreadable(".github/workflows"),
+    ]);
+  });
+
+  test.each(["push", "pull_request", "pull_request_review", "create"])(
+    "finds the write permissions of a workflow run by %s",
+    (trigger) => {
+      expect(
+        judgeCiExposure({
+          ...SAFE,
+          workflows: [readable([trigger], ["contents"])],
+        }),
+      ).toEqual([
+        {
+          kind: "workflow_write_permissions",
+          path: A_YML,
+          permissions: ["contents"],
+        },
+      ]);
+    },
+  );
+
+  test("finds the write permissions of a workflow run by pull_request_review_comment", () => {
+    expect(
+      judgeCiExposure({
+        ...SAFE,
+        workflows: [readable(["pull_request_review_comment"], ["contents"])],
+      }),
+    ).toEqual([
+      {
+        kind: "workflow_write_permissions",
+        path: A_YML,
+        permissions: ["contents"],
+      },
+    ]);
+  });
+
+  test("finds the write permissions of a workflow run by a base-context trigger", () => {
+    expect(
+      judgeCiExposure({
+        ...SAFE,
+        workflows: [readable(["workflow_run"], ["contents"])],
+      }),
+    ).toContainEqual({
+      kind: "workflow_write_permissions",
+      path: A_YML,
+      permissions: ["contents"],
+    });
+  });
+
+  test.each(["schedule", "workflow_dispatch", "issues", "release"])(
+    "finds nothing in a write-permission workflow run only by %s",
+    (trigger) => {
+      expect(
+        judgeCiExposure({
+          ...SAFE,
+          workflows: [readable([trigger], ["contents"])],
+        }),
+      ).toEqual([]);
+    },
+  );
+
+  test("finds nothing in a workflow run by the pushed code without write permissions", () => {
+    expect(
+      judgeCiExposure({ ...SAFE, workflows: [readable(["push"], [])] }),
+    ).toEqual([]);
+  });
+
+  test("lists the write permissions even when the default token is read", () => {
+    expect(
+      judgeCiExposure({
+        ...SAFE,
+        workflowPermissions: { tokenWrite: false, canApproveReviews: false },
+        workflows: [readable(["pull_request"], ["contents", "id-token"])],
+      }),
+    ).toEqual([
+      {
+        kind: "workflow_write_permissions",
+        path: A_YML,
+        permissions: ["contents", "id-token"],
+      },
+    ]);
+  });
+
+  test("lists the base-context findings of a workflow before its write permissions", () => {
+    expect(
+      judgeCiExposure({
+        ...SAFE,
+        workflows: [readable(["push", "status"], ["contents"])],
+      }),
+    ).toEqual([
+      { kind: "base_context_workflow", path: A_YML, trigger: "status" },
+      {
+        kind: "workflow_write_permissions",
+        path: A_YML,
+        permissions: ["contents"],
+      },
     ]);
   });
 });

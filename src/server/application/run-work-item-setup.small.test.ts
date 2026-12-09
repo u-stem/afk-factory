@@ -1274,6 +1274,7 @@ describe("a setup item", () => {
                 {
                   path: ".github/workflows/preview.yml",
                   triggers: ["pull_request_target"],
+                  writePermissions: [],
                 },
               ],
             },
