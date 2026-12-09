@@ -5,6 +5,7 @@ import {
   composeReply,
   COPIED_TEXT_MIN_LENGTH,
   copiesText,
+  copyFragments,
   FAILURE_NOTICE,
   FRAME_ONLY_NOTE,
   isReplyPostReason,
@@ -251,18 +252,22 @@ describe("copiesText", () => {
   const source =
     "ログイン画面のボタンの色を青にして、さらに文字を大きくしてください";
 
+  // 元の文から、連なりの組を作り、文と比べる。
+  function copies(text: string, sources: readonly string[]): boolean {
+    return copiesText(text, copyFragments(sources));
+  }
+
   test("finds a long stretch that the text shares with a source", () => {
     expect(
-      copiesText(
-        "対応: ログイン画面のボタンの色を青にして、さらに文字を大きく",
-        [source],
-      ),
+      copies("対応: ログイン画面のボタンの色を青にして、さらに文字を大きく", [
+        source,
+      ]),
     ).toBe(true);
   });
 
   test("finds the stretch when the spaces differ", () => {
     expect(
-      copiesText("a  b\n c  d  e  f  g  h  i  j  k  l  m", [
+      copies("a  b\n c  d  e  f  g  h  i  j  k  l  m", [
         "x a b c d e f g h i j k l m y",
       ]),
     ).toBe(true);
@@ -270,24 +275,65 @@ describe("copiesText", () => {
 
   test("does not find a stretch just under the limit", () => {
     const shared = "あ".repeat(COPIED_TEXT_MIN_LENGTH - 1);
-    expect(copiesText(`い${shared}う`, [`え${shared}お`])).toBe(false);
+    expect(copies(`い${shared}う`, [`え${shared}お`])).toBe(false);
   });
 
   test("finds a stretch of exactly the limit", () => {
     const shared = "あ".repeat(COPIED_TEXT_MIN_LENGTH);
-    expect(copiesText(`い${shared}う`, [`え${shared}お`])).toBe(true);
+    expect(copies(`い${shared}う`, [`え${shared}お`])).toBe(true);
   });
 
   test("does not find anything without sources", () => {
-    expect(copiesText(source, [])).toBe(false);
+    expect(copies(source, [])).toBe(false);
   });
 
   test("does not find anything when the source is shorter than the limit", () => {
-    expect(copiesText(source, ["短い文"])).toBe(false);
+    expect(copies(source, ["短い文"])).toBe(false);
   });
 
   test("checks every source", () => {
-    expect(copiesText(source, ["関係のない文です", source])).toBe(true);
+    expect(copies(source, ["関係のない文です", source])).toBe(true);
+  });
+
+  test("answers for many texts from the one set that was built once", () => {
+    const fragments = copyFragments([source]);
+
+    expect([
+      copiesText(source, fragments),
+      copiesText(
+        "まったく別の、長い文章を書いています。これは重ならない",
+        fragments,
+      ),
+      copiesText(`前${source}後`, fragments),
+    ]).toEqual([true, false, true]);
+  });
+});
+
+describe("copyFragments", () => {
+  test("makes one fragment for each place where a stretch starts", () => {
+    const distinct = Array.from(
+      { length: COPIED_TEXT_MIN_LENGTH + 6 },
+      (_, i) => String.fromCodePoint(0x3042 + i),
+    ).join("");
+
+    expect(copyFragments([distinct]).size).toBe(7);
+  });
+
+  test("makes no fragment from a source shorter than the limit", () => {
+    expect(copyFragments(["短い"]).size).toBe(0);
+  });
+
+  test("joins the fragments of all the sources", () => {
+    const first = "あ".repeat(COPIED_TEXT_MIN_LENGTH);
+    const second = "い".repeat(COPIED_TEXT_MIN_LENGTH);
+
+    expect(copyFragments([first, second]).size).toBe(2);
+  });
+
+  test("makes the same fragments when the spaces differ", () => {
+    expect([...copyFragments(["a  b\n c"])]).toEqual([
+      ...copyFragments(["a b c"]),
+    ]);
   });
 });
 

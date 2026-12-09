@@ -330,23 +330,40 @@ function collapse(text: string): string {
 }
 
 /**
+ * 元の文から、`COPIED_TEXT_MIN_LENGTH` の長さの連なりを、すべて集める。
+ *
+ * 空白の並びは1つにそろえてから切る。
+ * 依頼ごとに1回だけ作り、その依頼のすべての返信の確かめ(`copiesText`)に使う。
+ *
+ * @param sources 元の文。
+ * @returns 連なりの集まり。
+ */
+export function copyFragments(sources: readonly string[]): ReadonlySet<string> {
+  const fragments = new Set<string>();
+  for (const source of sources.map(collapse)) {
+    for (let at = 0; at + COPIED_TEXT_MIN_LENGTH <= source.length; at += 1) {
+      fragments.add(source.slice(at, at + COPIED_TEXT_MIN_LENGTH));
+    }
+  }
+  return fragments;
+}
+
+/**
  * 文が、元の文のどれかと、`COPIED_TEXT_MIN_LENGTH` 以上、連なって同じかを答える。
  *
  * 空白の並びは1つにそろえてから比べる。画面で打った依頼の文が、GitHub に写らないようにするため。
  *
  * @param text 確かめる文。
- * @param sources 元の文。
+ * @param fragments 元の文の連なり(`copyFragments`)。
  */
-export function copiesText(text: string, sources: readonly string[]): boolean {
-  const seen = new Set<string>();
-  for (const source of sources.map(collapse)) {
-    for (let at = 0; at + COPIED_TEXT_MIN_LENGTH <= source.length; at += 1) {
-      seen.add(source.slice(at, at + COPIED_TEXT_MIN_LENGTH));
-    }
-  }
+export function copiesText(
+  text: string,
+  fragments: ReadonlySet<string>,
+): boolean {
   const target = collapse(text);
   for (let at = 0; at + COPIED_TEXT_MIN_LENGTH <= target.length; at += 1) {
-    if (seen.has(target.slice(at, at + COPIED_TEXT_MIN_LENGTH))) return true;
+    if (fragments.has(target.slice(at, at + COPIED_TEXT_MIN_LENGTH)))
+      return true;
   }
   return false;
 }

@@ -10,6 +10,8 @@ import {
   createPostGithubReplies,
   MAX_WRITES_PER_ROUND,
   type PostGithubReplies,
+  READ_RETRY_BASE_MS,
+  READ_RETRY_MAX_MS,
   WRITE_PAUSE_MS,
 } from "@/server/application/post-github-replies";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
@@ -66,8 +68,13 @@ type WorkflowsAnswer = Awaited<
 
 type HeadAnswer = Awaited<ReturnType<GithubComments["readPullRequestHead"]>>;
 
+type PullRequestAnswer = Awaited<ReturnType<GithubComments["readPullRequest"]>>;
+
 type Config = {
-  pullRequest: Awaited<ReturnType<GithubComments["readPullRequest"]>>;
+  // 読むたびに答えが違うときは、リポジトリと番号から答える関数にする。
+  pullRequest:
+    | PullRequestAnswer
+    | ((fullName: string, number: number) => PullRequestAnswer);
   // 書き込みの直前に、もう一度読む PR の印。関数なら、読むたびに呼ぶ。
   head: HeadAnswer | (() => HeadAnswer);
   // 既定のブランチのワークフロー。
@@ -80,7 +87,7 @@ type Config = {
 
 function pullRequestOf(
   overrides: { state?: string; headSha?: string } = {},
-): Config["pullRequest"] {
+): PullRequestAnswer {
   return {
     ok: true,
     value: {
@@ -147,7 +154,9 @@ function setUp(
     comments: {
       readPullRequest: async (fullName, number) => {
         reads.push(`${fullName}#${number}`);
-        return config.pullRequest;
+        return typeof config.pullRequest === "function"
+          ? config.pullRequest(fullName, number)
+          : config.pullRequest;
       },
       readPullRequestHead: async (fullName, number) => {
         headReads.push(`${fullName}#${number}`);
@@ -646,6 +655,7 @@ describe("the gate of the workflows", () => {
     seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
     await post();
     config.workflows = { ok: true, value: [] };
+    after(READ_RETRY_BASE_MS);
 
     await post();
 
@@ -1012,6 +1022,7 @@ describe("the gate of the state of the pull request", () => {
     await post();
     const recordedAfterFailure = records();
     config.pullRequest = pullRequestOf();
+    after(READ_RETRY_BASE_MS);
 
     await post();
 
@@ -1453,6 +1464,7 @@ describe("the state of the pull request just before a write", () => {
     seed({ entries: [REVIEW_COMMENT] });
     await post();
     config.head = headOf();
+    after(READ_RETRY_BASE_MS);
 
     await post();
 
@@ -1482,6 +1494,220 @@ describe("the state of the pull request just before a write", () => {
     await post();
 
     expect(headReads).toHaveLength(1);
+  });
+});
+
+describe("a read that fails for a reason other than a rate limit", () => {
+  const FAILED: PullRequestAnswer = { ok: false, failure: "gh_network" };
+
+  // 失敗が続く間に、読んだ回数を数える。待った分だけ時計を進めて、1回だけ回す。
+  async function readsAfter(
+    post: PostGithubReplies,
+    reads: readonly string[],
+    waitMs: number,
+  ): Promise<number> {
+    after(waitMs);
+    await post();
+    return reads.length;
+  }
+
+  test("is not tried again before the first interval", async () => {
+    const { post, reads } = setUp({ pullRequest: FAILED });
+    seed({ entries: [REVIEW_COMMENT] });
+    await post();
+
+    expect(await readsAfter(post, reads, READ_RETRY_BASE_MS - 1)).toBe(1);
+  });
+
+  test("is tried again once the first interval has passed", async () => {
+    const { post, reads } = setUp({ pullRequest: FAILED });
+    seed({ entries: [REVIEW_COMMENT] });
+    await post();
+    await readsAfter(post, reads, READ_RETRY_BASE_MS - 1);
+
+    expect(await readsAfter(post, reads, 1)).toBe(2);
+  });
+
+  test("waits twice as long after the second failure", async () => {
+    const { post, reads } = setUp({ pullRequest: FAILED });
+    seed({ entries: [REVIEW_COMMENT] });
+    await post();
+    await readsAfter(post, reads, READ_RETRY_BASE_MS);
+
+    expect(await readsAfter(post, reads, 2 * READ_RETRY_BASE_MS - 1)).toBe(2);
+  });
+
+  test("is tried again after twice the interval", async () => {
+    const { post, reads } = setUp({ pullRequest: FAILED });
+    seed({ entries: [REVIEW_COMMENT] });
+    await post();
+    await readsAfter(post, reads, READ_RETRY_BASE_MS);
+    await readsAfter(post, reads, 2 * READ_RETRY_BASE_MS - 1);
+
+    expect(await readsAfter(post, reads, 1)).toBe(3);
+  });
+
+  test("never waits longer than the limit", async () => {
+    const { post, reads } = setUp({ pullRequest: FAILED });
+    seed({ entries: [REVIEW_COMMENT] });
+    await post();
+    // 間隔は、2分、4分、8分、16分、32分、60分(上限)と伸びる。
+    for (let failure = 1; failure <= 6; failure += 1) {
+      await readsAfter(post, reads, READ_RETRY_MAX_MS);
+    }
+    const before = reads.length;
+
+    await readsAfter(post, reads, READ_RETRY_MAX_MS - 1);
+    const stillWaiting = reads.length;
+    await readsAfter(post, reads, 1);
+
+    expect([stillWaiting - before, reads.length - before]).toEqual([0, 1]);
+  });
+
+  test("reads only a few times in three days, not once a minute", async () => {
+    const { post, reads } = setUp({ pullRequest: FAILED });
+    seed({ entries: [REVIEW_COMMENT] });
+
+    // 1分ごとの見張りを、5分ごとにまとめて確かめる。上限は60分なので、3日で百回に届かない。
+    for (let step = 0; step < (3 * 24 * 60) / 5; step += 1) {
+      await post();
+      after(5 * 60_000);
+    }
+
+    expect(reads.length).toBeLessThan(100);
+  });
+
+  test("starts again from the first interval after a read that worked", async () => {
+    const { config, post, reads } = setUp({ pullRequest: FAILED });
+    seed({
+      entries: Array.from({ length: MAX_WRITES_PER_ROUND + 2 }, (_, index) => ({
+        id: `e${index}`,
+        kind: "issue_comment" as const,
+      })),
+    });
+    await post();
+    await readsAfter(post, reads, READ_RETRY_BASE_MS);
+    config.pullRequest = pullRequestOf();
+    await readsAfter(post, reads, 2 * READ_RETRY_BASE_MS);
+    config.pullRequest = FAILED;
+    after(60_000);
+    await post();
+    const before = reads.length;
+
+    await readsAfter(post, reads, READ_RETRY_BASE_MS - 1);
+    const stillWaiting = reads.length;
+    await readsAfter(post, reads, 1);
+
+    expect([stillWaiting - before, reads.length - before]).toEqual([0, 1]);
+  });
+
+  test("does not hold back the other requests", async () => {
+    const { post, posted } = setUp({
+      pullRequest: (_fullName, number) =>
+        number === 7 ? FAILED : pullRequestOf(),
+    });
+    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
+    seedOther({
+      prNumber: 8,
+      entries: [{ id: "e2", kind: "issue_comment" }],
+    });
+
+    await post();
+
+    expect(posted).toHaveLength(1);
+  });
+
+  test("keeps holding back only the request that failed", async () => {
+    const { post, reads } = setUp({
+      pullRequest: (_fullName, number) =>
+        number === 7 ? FAILED : pullRequestOf(),
+    });
+    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
+    seedOther({
+      prNumber: 8,
+      entries: Array.from({ length: MAX_WRITES_PER_ROUND + 1 }, (_, index) => ({
+        id: `o${index}`,
+        kind: "issue_comment" as const,
+      })),
+    });
+    await post();
+    after(60_000);
+
+    await post();
+
+    expect(reads).toEqual(["acme/web#7", "acme/web#8", "acme/web#8"]);
+  });
+
+  test("is not tried again at once when the workflows could not be read", async () => {
+    const { post, workflowReads } = setUp({
+      workflows: { ok: false, failure: "gh_network" },
+    });
+    seed({ entries: [REVIEW_COMMENT] });
+    await post();
+    after(READ_RETRY_BASE_MS - 1);
+
+    await post();
+
+    expect(workflowReads).toHaveLength(1);
+  });
+
+  test("is not tried again at once when the pushed commit could not be read", async () => {
+    const { post, workflowReads } = setUp({
+      headWorkflows: { ok: false, failure: "gh_network" },
+    });
+    seed({ entries: [REVIEW_COMMENT] });
+    await post();
+    after(READ_RETRY_BASE_MS - 1);
+
+    await post();
+
+    expect(workflowReads).toHaveLength(2);
+  });
+
+  test("is not tried again at once when the state before a write could not be read", async () => {
+    const { post, headReads } = setUp({
+      head: { ok: false, failure: "gh_network" },
+    });
+    seed({ entries: [REVIEW_COMMENT] });
+    await post();
+    after(READ_RETRY_BASE_MS - 1);
+
+    await post();
+
+    expect(headReads).toHaveLength(1);
+  });
+
+  test("does not read the state again for each of the replies of the same request", async () => {
+    const { post, headReads } = setUp({
+      head: { ok: false, failure: "gh_network" },
+    });
+    seed({
+      entries: [
+        { id: "e1", kind: "issue_comment" },
+        { id: "e2", kind: "issue_comment" },
+        { id: "e3", kind: "issue_comment" },
+      ],
+    });
+
+    await post();
+
+    expect(headReads).toHaveLength(1);
+  });
+
+  test("is not tried again at once after the request threw", async () => {
+    const { post, reads } = setUp({}, (store) => ({
+      ...store,
+      begin: () => {
+        throw new Error("database failure");
+      },
+    }));
+    seed({ entries: [REVIEW_COMMENT] });
+    await post();
+    after(READ_RETRY_BASE_MS - 1);
+
+    await post();
+
+    expect(reads).toHaveLength(1);
   });
 });
 

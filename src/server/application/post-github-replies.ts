@@ -21,6 +21,7 @@ import {
   canRetryPost,
   composeReply,
   copiesText,
+  copyFragments,
   FAILURE_NOTICE,
   type LocalNames,
   POST_WINDOW_MS,
@@ -41,8 +42,18 @@ export const MAX_WRITES_PER_ROUND = 10;
 /** 1回の回の中で、続けて書く2つの間に置く長さ(ミリ秒)。GitHub は、書き込みを1秒以上空けるよう求めている。 */
 export const WRITE_PAUSE_MS = 1000;
 
-// 1つの対象を進めた後の、続け方。`go` は、次に進む。`backoff` は、回数の上限に当たったので、回を終える。`full` は、書く数の上限に達したので、回を終える。
-type Next = "go" | "backoff" | "full";
+/** 回数の上限以外の理由で、GitHub を読めなかった依頼を、最初に試し直すまでの長さ(ミリ秒)。続けて読めなければ、倍にする。 */
+export const READ_RETRY_BASE_MS = 2 * 60 * 1000;
+
+/** 読めなかった依頼を、試し直すまでの長さの上限(ミリ秒)。3日の間に、1分ごとに読み続けないため。 */
+export const READ_RETRY_MAX_MS = 60 * 60 * 1000;
+
+// 1つの対象を進めた後の、続け方。
+// - `go`: 次に進む
+// - `later`: 回数の上限以外の理由で、読めなかったか、例外が出た。この依頼は、間を空けて試し直し、ほかの依頼に進む
+// - `backoff`: 回数の上限に当たったので、回を終える
+// - `full`: 書く数の上限に達したので、回を終える
+type Next = "go" | "later" | "backoff" | "full";
 
 // 1回の回で、GitHub に書いた数。
 type Round = { writes: number };
@@ -124,6 +135,22 @@ export function createPostGithubReplies(deps: {
 }): PostGithubReplies {
   // 問い合わせの回数の上限に当たったときに、問い合わせを控える時刻(ミリ秒)。
   let backoffUntilMs = 0;
+  // 回数の上限以外の理由で、読めなかった依頼の、続けて読めなかった回数と、次に試す時刻(ミリ秒)。メモリだけに持つ。
+  // 依頼を、読み切れて終えたら消す。サーバーを起こし直すと、消える。
+  const retries = new Map<string, { failures: number; untilMs: number }>();
+
+  // 読めなかった依頼を、続けて読めなかった回数に応じて、間を空けて試し直す。間は、倍に伸び、上限(`READ_RETRY_MAX_MS`)で止まる。
+  function retryLater(requestId: string): void {
+    const failures = (retries.get(requestId)?.failures ?? 0) + 1;
+    const wait = Math.min(
+      READ_RETRY_BASE_MS * 2 ** (failures - 1),
+      READ_RETRY_MAX_MS,
+    );
+    retries.set(requestId, {
+      failures,
+      untilMs: deps.clock.now().getTime() + wait,
+    });
+  }
 
   function id(): string {
     return deps.idGenerator.generate();
@@ -194,7 +221,7 @@ export function createPostGithubReplies(deps: {
       deps.log(
         `Skipped a reply of ${request.repository}#${request.prNumber} for now: could not read the pull request (${current.failure})`,
       );
-      return current.failure === "gh_rate_limited" ? "backoff" : "go";
+      return current.failure === "gh_rate_limited" ? "backoff" : "later";
     }
     const stopped =
       current.value === null
@@ -276,7 +303,8 @@ export function createPostGithubReplies(deps: {
     context: {
       readonly pullRequestId: string;
       readonly frameOnly: FrameOnly;
-      readonly screenBodies: readonly string[];
+      // 画面で打った依頼の文の連なり。依頼ごとに1回だけ作る。
+      readonly screenFragments: ReadonlySet<string>;
     },
   ): Promise<Next> {
     const { entry, reply } = job;
@@ -331,7 +359,7 @@ export function createPostGithubReplies(deps: {
       settle(job, "held", "local_path");
       return "go";
     }
-    if (checked.some((part) => copiesText(part, context.screenBodies))) {
+    if (checked.some((part) => copiesText(part, context.screenFragments))) {
       settle(job, "held", "copied_text");
       return "go";
     }
@@ -404,7 +432,7 @@ export function createPostGithubReplies(deps: {
       deps.log(
         `Skipped the replies of ${where} for now: could not read the pull request (${snapshot.failure})`,
       );
-      return snapshot.failure === "gh_rate_limited" ? "backoff" : "go";
+      return snapshot.failure === "gh_rate_limited" ? "backoff" : "later";
     }
     if (snapshot.value === null) {
       settleAll(jobs, "skipped", "pull_request_unreadable");
@@ -443,7 +471,7 @@ export function createPostGithubReplies(deps: {
         deps.log(
           `Skipped the replies of ${where} for now: could not read the workflows (${workflows.failure})`,
         );
-        return workflows.failure === "gh_rate_limited" ? "backoff" : "go";
+        return workflows.failure === "gh_rate_limited" ? "backoff" : "later";
       }
       verdicts.push(judgeCommentWorkflows(workflows.value));
     }
@@ -454,12 +482,14 @@ export function createPostGithubReplies(deps: {
         : verdict === "comment_workflow"
           ? "comment_workflow"
           : "workflow_unreadable";
-    const screenBodies = deps.store.screenBodies(request.originRunId);
+    const screenFragments = copyFragments(
+      deps.store.screenBodies(request.originRunId),
+    );
     for (const job of plan.entries) {
       const next = await postEntry(request, job, round, {
         pullRequestId: pullRequest.id,
         frameOnly,
-        screenBodies,
+        screenFragments,
       });
       if (next !== "go") return next;
     }
@@ -490,17 +520,24 @@ export function createPostGithubReplies(deps: {
     );
     const round: Round = { writes: 0 };
     for (const request of requests) {
+      const hold = retries.get(request.requestId);
+      if (hold !== undefined && deps.clock.now().getTime() < hold.untilMs) {
+        continue;
+      }
       // 1つの依頼の例外で、ほかの依頼の投稿を止めない。例外の文は、本文を含みうるので、ログに書かない。
+      // 例外が続く依頼も、間を空けて試し直す。
       const next = await postFor(request, round).catch((): Next => {
         deps.log(
           `Failed to post the replies of the change request ${request.requestId} (${request.repository}#${request.prNumber}); going on with the next request`,
         );
-        return "go";
+        return "later";
       });
+      if (next === "later") retryLater(request.requestId);
+      else retries.delete(request.requestId);
       if (next === "backoff") {
         backoffUntilMs = deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS;
       }
-      if (next !== "go") return;
+      if (next === "backoff" || next === "full") return;
     }
   };
 }
