@@ -10,6 +10,7 @@ import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
 import type { ApprovePush } from "@/server/application/approve-push";
 import type { CancelWorkItem } from "@/server/application/cancel-work-item";
+import type { CloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
 import type { GetFactory } from "@/server/application/get-factory";
@@ -66,6 +67,7 @@ import { isFullName } from "@/server/domain/repository-name";
 import { CLOSE_REASONS } from "@/server/domain/run";
 import type { FieldError } from "@/server/domain/validation";
 import { type ConflictReason } from "@/server/presentation/conflict-reasons";
+import { entityId } from "@/server/presentation/entity-id";
 import {
   JST_DAY_PATTERN,
   jstPeriod,
@@ -100,6 +102,7 @@ export type ApiUseCases = {
   readonly updateFactorySettings: UpdateFactorySettings;
   readonly listRuns: ListRuns;
   readonly retryWorkItem: RetryWorkItem;
+  readonly closeAndRetryWorkItem: CloseAndRetryWorkItem;
   readonly pauseWorkItem: PauseWorkItem;
   readonly holdWorkItem: HoldWorkItem;
   readonly releaseWorkItem: ReleaseWorkItem;
@@ -143,9 +146,6 @@ const CONTENT_TOO_LARGE = { error: "Content Too Large" } as const;
 
 // 標準の状態の文言にない状態に付ける本文。
 const FALLBACK_MESSAGE = "Request Failed";
-
-// 作業項目、プロダクト、リポジトリの ID は、どれも UUID である。MCP の入口も、ツールの入力に使う。
-export const entityId = z.uuid();
 
 // 形だけを見る。文字数などの決まりは domain が見る。
 // プロダクトは、省くと未定(null)にする。生きているかは domain が見る。
@@ -209,6 +209,14 @@ const pushApprovalBody = z.strictObject({ head: commitSha });
 
 // 修正依頼の本文。形だけを見る。空か、上限を超えるかは domain が見る。余計な項目を持つ本文は断る。
 const changeRequestBody = z.strictObject({ content: z.string() });
+
+// 「PR を閉じてやり直す」の本文。余計な項目を持つ本文は断る。
+// 閉じた理由は必須で、値は domain の一覧から作る。
+// `prNumber` は、人が確かめた PR の番号で、必須である。今の PR と違えば、サーバーは GitHub に触れずに断る。
+const closeAndRetryBody = z.strictObject({
+  reason: z.enum(CLOSE_REASONS),
+  prNumber: z.number().int().positive(),
+});
 
 // 実行の値を変える本文。今変えられるのは、PR を閉じた理由だけである。値は domain の一覧から作る。余計な項目を持つ本文は断る。
 const runChangeBody = z.strictObject({ closeReason: z.enum(CLOSE_REASONS) });
@@ -892,6 +900,31 @@ export function createApi(useCases: ApiUseCases) {
         const result = await useCases.retryWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/close-and-retry",
+      pathParams(idPath),
+      jsonBody(closeAndRetryBody),
+      async (c) => {
+        const result = await useCases.closeAndRetryWorkItem(
+          c.req.valid("param").id,
+          {
+            closeReason: c.req.valid("json").reason,
+            prNumber: c.req.valid("json").prNumber,
+          },
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // gh で PR を閉じられないのは、手元の環境か GitHub の側の問題で、状態の食い違いではないので、503 にする。画面は `code` で文を選ぶ。
+        // `close_unconfirmed` は、gh が終わりを返さなかったとき。PR が閉じたか分からないので、`close_failed` と文を分ける。
+        if (
+          result.reason === "close_failed" ||
+          result.reason === "close_unconfirmed"
+        ) {
+          return c.json({ code: result.reason }, 503);
+        }
         return c.json(conflict(result.reason), 409);
       },
     )

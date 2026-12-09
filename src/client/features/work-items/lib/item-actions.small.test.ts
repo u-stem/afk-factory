@@ -26,7 +26,7 @@ describe("itemActionsOf", () => {
     ["canceled", false, ["retry"]],
     ["todo", false, ["hold"]],
     ["on_hold", false, ["release"]],
-    ["in_review", false, ["requestChanges"]],
+    ["in_review", false, ["requestChanges", "closeAndRetry"]],
     ["done", false, []],
   ] satisfies [WorkItemStatus, boolean, ItemAction[]][])(
     "offers the actions of the state (%s, resume hidden %s)",
@@ -38,9 +38,9 @@ describe("itemActionsOf", () => {
   );
 
   test.each([
-    ["available", ["requestChanges"]],
+    ["available", ["requestChanges", "closeAndRetry"]],
     ["queued", ["withdraw"]],
-    ["unavailable", []],
+    ["unavailable", ["closeAndRetry"]],
   ] satisfies [RequestAvailability, ItemAction[]][])(
     "offers the change request of an item in review (%s)",
     (request, expected) => {

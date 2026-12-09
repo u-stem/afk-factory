@@ -20,7 +20,6 @@ import {
 } from "@/server/domain/work-item";
 import {
   type ApiUseCases,
-  entityId,
   finishedWorkItemsQuery,
   jstDay,
   metricsQuery,
@@ -34,6 +33,7 @@ import {
   updateWorkItemBody,
 } from "@/server/presentation/api";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
+import { entityId } from "@/server/presentation/entity-id";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import {
   acknowledged,

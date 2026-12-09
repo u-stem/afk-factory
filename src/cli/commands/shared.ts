@@ -9,7 +9,8 @@ import type { Context } from "@/cli/context";
 import { type CliError, failure, usageError } from "@/cli/errors";
 import type { Safe } from "@/cli/lib/safe";
 import { excerpt } from "@/cli/lib/text";
-import type { WorkItemKind } from "@/shared/api-types";
+import type { CloseReason, WorkItemKind } from "@/shared/api-types";
+import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
 import { describeFieldError } from "@/shared/field-error-text";
 import {
   FIELD_LABELS,
@@ -21,6 +22,16 @@ import {
 export const KIND_CHOICES: readonly Choice[] = Object.entries(KIND_LABELS).map(
   ([value, note]) => ({ value, note }),
 );
+
+/** 補完に出す、PR を閉じた理由。API の名前に、画面の名前を添える。 */
+export const CLOSE_REASON_CHOICES: readonly Choice[] = CLOSE_REASONS.map(
+  (value) => ({ value, note: CLOSE_REASON_LABELS[value] }),
+);
+
+/** `--reason` の説明に出す、理由の一覧。画面の選択肢と同じ順である。 */
+export const CLOSE_REASON_LIST = CLOSE_REASONS.map(
+  (reason) => `${reason}（${CLOSE_REASON_LABELS[reason]}）`,
+).join("、");
 
 /** 種別を省いたときの既定。画面の追加のダイアログと同じである。 */
 export const DEFAULT_KIND: WorkItemKind = "feature";
@@ -66,6 +77,25 @@ export function parseKind(text: string): WorkItemKind {
   throw usageError(
     `種別を読めません: ${text}`,
     `次のどれかにしてください: ${names}`,
+  );
+}
+
+/**
+ * `--reason` の値を、PR を閉じた理由として読む。API の名前(`defect`)でも、画面の名前(`不具合`)でも受ける。
+ *
+ * @param text `--reason` の値。
+ * @throws {CliError} 理由にない値(使い方の誤り)。
+ */
+export function parseCloseReason(text: string): CloseReason {
+  const wanted = text.trim();
+  const found = CLOSE_REASONS.find(
+    (reason) =>
+      reason === wanted.toLowerCase() || CLOSE_REASON_LABELS[reason] === wanted,
+  );
+  if (found !== undefined) return found;
+  throw usageError(
+    `PR を閉じた理由を読めません: ${excerpt(text)}`,
+    `次のどれかにしてください: ${CLOSE_REASON_LIST}`,
   );
 }
 

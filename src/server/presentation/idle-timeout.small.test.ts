@@ -2,6 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
 
+// API が受ける ID の形(UUID)。
+const ITEM_ID = "0192ce07-0000-7000-8000-000000000016";
+
 describe("needsNoIdleTimeout", () => {
   test.each([
     ["candidate list", "GET", "/api/github/repositories"],
@@ -10,6 +13,11 @@ describe("needsNoIdleTimeout", () => {
       "recheck of the repository",
       "POST",
       "/api/products/product-a/repositories/repository-a/repository-check",
+    ],
+    [
+      "closing a pull request and starting over",
+      "POST",
+      `/api/work-items/${ITEM_ID}/close-and-retry`,
     ],
   ])("lifts the idle timeout (%s)", (_case, method, pathname) => {
     expect(needsNoIdleTimeout(method, pathname)).toBe(true);
@@ -34,6 +42,32 @@ describe("needsNoIdleTimeout", () => {
     ["a trailing slash", "POST", "/api/products/product-a/repositories/"],
     ["registration", "POST", "/api/products/product-a/repositories"],
     ["restore", "POST", "/api/products/product-a/repositories/restore"],
+    [
+      "closing and starting over by GET",
+      "GET",
+      `/api/work-items/${ITEM_ID}/close-and-retry`,
+    ],
+    [
+      "closing and starting over for an id that is not a UUID",
+      "POST",
+      "/api/work-items/item-a/close-and-retry",
+    ],
+    [
+      "closing and starting over for a slice that is not an id",
+      "POST",
+      "/api/work-items/..%2F..%2Fx/close-and-retry",
+    ],
+    [
+      "closing and starting over below an item",
+      "POST",
+      `/api/work-items/${ITEM_ID}/x/close-and-retry`,
+    ],
+    [
+      "closing and starting over without an item",
+      "POST",
+      "/api/work-items//close-and-retry",
+    ],
+    ["plain retry", "POST", `/api/work-items/${ITEM_ID}/retry`],
     [
       "rechecking the repository by GET",
       "GET",

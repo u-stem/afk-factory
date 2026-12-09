@@ -3,6 +3,7 @@
  *
  * `fakes.ts` が書き出すシェルの包みから、`bun fake-gh.ts <置き場> <origin の置き場> <git の包み> <gh の引数>` で動く。
  * 置き場には、PR の番号の数(`counter`)と、PR の状態(`pr-<番号>` の中身が `MERGED` か `CLOSED`)を置く。
+ * `pr close <番号>` は、`pr-<番号>` に `CLOSED` を書く。
  * PR を作るときは、本物の GitHub と同じく、origin の bare リポジトリに `refs/pull/<番号>/head` を `--head` のブランチの先で書く。
  * リポジトリの権限、アーカイブ、非公開、CI の設定は、置き場の `repos/<owner>/<name>.json` で変えられる。
  * `api graphql` と `api repos/...` には、origin の置き場にある bare リポジトリ(`<owner>/<name>.git`)だけを、リポジトリとして答える。
@@ -31,6 +32,7 @@ type GhCall =
       readonly head: string;
     }
   | { readonly kind: "pr_view"; readonly number: number }
+  | { readonly kind: "pr_close"; readonly number: number }
   | { readonly kind: "unsupported" };
 
 const UNSUPPORTED: GhCall = { kind: "unsupported" };
@@ -99,6 +101,10 @@ export function parseGhCall(args: readonly string[]): GhCall {
   }
   if (pair === "pr view" && first !== undefined && /^\d+$/.test(first)) {
     return { kind: "pr_view", number: Number.parseInt(first, 10) };
+  }
+  // 閉じるだけ。ブランチを消す `--delete-branch` と、`--comment` は、サーバーが渡さないのでまねない。
+  if (pair === "pr close" && first !== undefined && /^\d+$/.test(first)) {
+    return { kind: "pr_close", number: Number.parseInt(first, 10) };
   }
   return UNSUPPORTED;
 }
@@ -734,6 +740,10 @@ async function main(): Promise<number> {
       console.log(
         stateJson(await readText(join(stateDir, `pr-${call.number}`))),
       );
+      return 0;
+    case "pr_close":
+      // 閉じた後の `pr view` が `CLOSED` を答えるよう、置き場に書く。ブランチと参照は、本物の GitHub と同じく残す。
+      await Bun.write(join(stateDir, `pr-${call.number}`), "CLOSED");
       return 0;
     case "unsupported":
       console.error(`fake gh: unsupported call: ${args.join(" ")}`);

@@ -190,6 +190,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
+    closeAndRetryWorkItem: async () => ({ ok: true }),
     pauseWorkItem: () => ({ ok: true }),
     holdWorkItem: () => ({ ok: true }),
     releaseWorkItem: () => ({ ok: true }),
@@ -3038,6 +3039,107 @@ describe("POST /api/work-items/:id/retry", () => {
       status: 400,
       body: { errors: [{ field: "", code: "invalid_type" }] },
     });
+  });
+});
+
+describe("POST /api/work-items/:id/close-and-retry", () => {
+  const PATH = `/api/work-items/${ID}/close-and-retry`;
+  const BODY = JSON.stringify({ reason: "approach", prNumber: 7 });
+
+  test("returns 204 after closing and starting over", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post(BODY))).toBe(204);
+  });
+
+  test("passes the id, the close reason and the confirmed pull request to the use case", async () => {
+    const calls: unknown[] = [];
+    const useCases = fakeUseCases({
+      closeAndRetryWorkItem: async (id, input) => {
+        calls.push([id, input]);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post(BODY));
+
+    expect(calls).toEqual([[ID, { closeReason: "approach", prNumber: 7 }]]);
+  });
+
+  test.each([
+    ["not_found", 404, { error: "Not Found" }],
+    ["not_closable", 409, { error: "Conflict", reason: "not_closable" }],
+    ["pr_changed", 409, { error: "Conflict", reason: "pr_changed" }],
+    ["conflict", 409, { error: "Conflict", reason: "conflict" }],
+    [
+      "closed_not_finished",
+      409,
+      { error: "Conflict", reason: "closed_not_finished" },
+    ],
+    ["not_retryable", 409, { error: "Conflict", reason: "not_retryable" }],
+    ["close_failed", 503, { code: "close_failed" }],
+    ["close_unconfirmed", 503, { code: "close_unconfirmed" }],
+  ] as const)(
+    "answers a refusal of the use case (%s)",
+    async (reason, status, body) => {
+      const useCases = fakeUseCases({
+        closeAndRetryWorkItem: async () => ({ ok: false, reason }),
+      });
+
+      expect(await send(useCases, PATH, post(BODY))).toEqual({ status, body });
+    },
+  );
+
+  test.each([
+    ["no keys", "{}"],
+    ["no pull request", JSON.stringify({ reason: "approach" })],
+    ["no reason", JSON.stringify({ prNumber: 7 })],
+    [
+      "a reason that is not listed",
+      JSON.stringify({ reason: "boring", prNumber: 7 }),
+    ],
+    [
+      "a reason that is not a string",
+      JSON.stringify({ reason: 1, prNumber: 7 }),
+    ],
+    [
+      "a pull request number of 0",
+      JSON.stringify({ reason: "approach", prNumber: 0 }),
+    ],
+    [
+      "a negative pull request number",
+      JSON.stringify({ reason: "approach", prNumber: -7 }),
+    ],
+    [
+      "a fractional pull request number",
+      JSON.stringify({ reason: "approach", prNumber: 7.5 }),
+    ],
+    [
+      "a pull request number as a string",
+      JSON.stringify({ reason: "approach", prNumber: "7" }),
+    ],
+    [
+      "an extra key",
+      JSON.stringify({ reason: "approach", prNumber: 7, force: true }),
+    ],
+  ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
+    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
+
+  test("returns 400 with the fields of the reason and the pull request", async () => {
+    expect(await send(fakeUseCases(), PATH, post("{}"))).toEqual({
+      status: 400,
+      body: {
+        errors: [
+          { field: "reason", code: "invalid_type" },
+          { field: "prNumber", code: "invalid_type" },
+        ],
+      },
+    });
+  });
+
+  test("returns 404 for an id that is not a UUID", async () => {
+    const path = "/api/work-items/not-a-uuid/close-and-retry";
+
+    expect(await statusOf(fakeUseCases(), path, post(BODY))).toBe(404);
   });
 });
 
