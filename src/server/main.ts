@@ -22,6 +22,7 @@ import { createClearProductExtension } from "@/server/application/clear-product-
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
+import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
@@ -75,6 +76,7 @@ import { createUpdateFactorySettings } from "@/server/application/update-factory
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
 import { AGENT_GITHUB_PATH } from "@/server/domain/agent-github";
+import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
@@ -121,6 +123,8 @@ import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-request
 import { createGhReader } from "@/server/infrastructure/gh/gh-reader";
 import { createGhReplies } from "@/server/infrastructure/gh/gh-replies";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
+import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-repository-creator";
+import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
 import {
@@ -203,6 +207,14 @@ const LEAK_SCANNER_CHECK_TIMEOUT_MS = 10_000;
 // idleTimeout を外さない要求でも、1回分が収まるよう、Bun.serve の既定の idleTimeout(10 秒)より短く保つ。
 // idleTimeout は処理中の要求にもかかり、超えると 503 の失敗の種類ではなく、接続の切断が返るため。
 const GH_TIMEOUT_MS = 8_000;
+// 拡張リポジトリを新しく作る gh を、諦めるまでの時間。作る操作は、時間切れでも GitHub に残りうるので、余裕を持たせる。
+// この要求は、Bun.serve の idleTimeout を外す(`needsNoIdleTimeout`)ので、GH_TIMEOUT_MS より長くとれる。
+const GH_CREATE_TIMEOUT_MS = 30_000;
+// gh が標準出力に出す、作ったリポジトリの URL の大きさの上限。
+const GH_CREATE_MAX_STDOUT_BYTES = 64 * 1024;
+// ひな形を push する git のコマンドを1つ諦めるまでの時間。ひな形は数 KB なので、PR の push より短くてよい。
+const TEMPLATE_PUSH_TIMEOUT_MS = 60_000;
+
 // 登録の候補の一覧を、gh で読み終えるのを諦めるまでの時間。すべてのページを合わせた長さ。
 // 大きな組織のメンバーは数百件のリポジトリを持ち、100 件のページごとに1秒ほどかかるため、長くとる。
 // この要求だけは、Bun.serve の idleTimeout を外す(`handleApi`)。
@@ -665,6 +677,14 @@ const retryWorkItem = createRetryWorkItem({
   dirs,
   clock: systemClock,
 });
+// 画面の API と、拡張リポジトリを新しく作る操作が、同じ結ぶ道を使う。
+const setProductExtension = createSetProductExtension({
+  repository: productRepository,
+  github: githubRepositories,
+  extensionChecks: productExtensionChecks,
+  blocks,
+  onMayStart: startSoon,
+});
 const apiUseCases: ApiUseCases = {
   addWorkItem,
   listWorkItems: createListWorkItems({
@@ -730,12 +750,31 @@ const apiUseCases: ApiUseCases = {
     onMayStart: startSoon,
   }),
   removeRepository: createRemoveRepository({ repository: productRepository }),
-  setProductExtension: createSetProductExtension({
-    repository: productRepository,
+  setProductExtension,
+  createExtensionRepository: createCreateExtensionRepository({
+    products: productRepository,
+    creator: createGhRepositoryCreator({
+      command: "gh",
+      env: process.env,
+      timeoutMs: GH_CREATE_TIMEOUT_MS,
+      maxStdoutBytes: GH_CREATE_MAX_STDOUT_BYTES,
+    }),
     github: githubRepositories,
-    extensionChecks: productExtensionChecks,
-    blocks,
-    onMayStart: startSoon,
+    // ひな形は、リポジトリを作る要求のたびに読む。本番も開発も、リポジトリの中から `src/server/main.ts` を直接動かすので、
+    // リポジトリ直下からの相対で探す。読めなければ、その要求だけが何も作らずに断られる。起動は止めない。
+    template: createGitExtensionTemplate({
+      directory: join(REPOSITORY_ROOT, "templates", "product-extension"),
+      names: EXTENSION_TEMPLATE_FILES,
+      sleep: (ms) => Bun.sleep(ms),
+      env: process.env,
+      timeoutMs: TEMPLATE_PUSH_TIMEOUT_MS,
+      registry,
+    }),
+    link: setProductExtension,
+    clock: systemClock,
+    log: (message) => {
+      console.error(message);
+    },
   }),
   clearProductExtension: createClearProductExtension({
     repository: productRepository,

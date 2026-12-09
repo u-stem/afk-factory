@@ -568,3 +568,119 @@ export async function clearProductExtension(
   if (response?.status === 409) return { ok: false, reason: "changed" };
   return toActionResult(response);
 }
+
+/** 拡張リポジトリを新しく作る API が、名前の欄に返すエラー。400 と 503 で返す。 */
+export type CreateExtensionFieldError = InferResponseType<
+  (typeof products)[":id"]["extension"]["repository"]["$post"],
+  400
+>["errors"][number];
+
+/**
+ * 拡張リポジトリを新しく作れなかった理由。
+ *
+ * GitHub にリポジトリが残るのは、`not_linked`(作ったが結べなかった。名前を持つ)だけである。
+ * `unconfirmed`、`network`、`server` は、作ったかどうか分からない。
+ * - `invalid`: 名前が決まりに合わないか、GitHub が断った(欄のエラーを持つ。何も作っていない)
+ * - `unavailable`: gh で問い合わせられなかった(欄のエラーを持つ。何も作っていない)
+ * - `not_found`: プロダクトがない
+ * - `occupied`: もう拡張リポジトリを結んでいる。何も作っていない
+ * - `rate_limited`: 1時間に作れる数(`limit`)に達している。何も作っていない
+ * - `unconfirmed`: gh が、作ったかどうかを答えなかった
+ * - `template_unreadable`: 同梱のひな形を読めない。何も作っていない
+ */
+export type CreateExtensionFailure =
+  | {
+      readonly ok: false;
+      readonly reason: "invalid" | "unavailable";
+      readonly errors: readonly CreateExtensionFieldError[];
+    }
+  // `not_found` を分けて置く。呼び出し側が先に扱ったとき、残りの型が絞られるようにするため。
+  | { readonly ok: false; readonly reason: "not_found" }
+  | { readonly ok: false; readonly reason: "occupied" }
+  | {
+      readonly ok: false;
+      readonly reason:
+        "unconfirmed" | "template_unreadable" | "network" | "server";
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "rate_limited";
+      readonly limit: number;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "not_linked";
+      readonly fullName: string;
+      readonly templatePushed: boolean;
+    };
+
+/**
+ * プロダクトに、新しい非公開のリポジトリを、ひな形つきで作って結ぶ。失敗しても例外は投げず、理由を返す。
+ *
+ * サーバーが gh でリポジトリを作り、ひな形を push して、結ぶ。数秒から数十秒かかることがある。
+ * 作ったリポジトリは、失敗でも消えない。
+ *
+ * @param productId プロダクトの ID。
+ * @param body 作るリポジトリの名前。`name` か `owner/name`。形の確かめは、サーバーが行う。
+ * @returns 作って結んだ名前と、ひな形を push できたか。失敗なら、その理由。
+ */
+export async function createExtensionRepository(
+  productId: string,
+  body: { readonly name: string },
+): Promise<
+  | {
+      readonly ok: true;
+      readonly fullName: string;
+      readonly templatePushed: boolean;
+    }
+  | CreateExtensionFailure
+> {
+  const response = await products[":id"].extension.repository
+    .$post({ param: { id: encodeURIComponent(productId) }, json: body })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 201) {
+    const payload = await response.json().catch(() => undefined);
+    return payload === undefined
+      ? { ok: false, reason: "server" }
+      : {
+          ok: true,
+          fullName: payload.fullName,
+          templatePushed: payload.templatePushed,
+        };
+  }
+  if (response.status === 400) return readFieldErrors(response);
+  if (response.status === 503) {
+    // 503 は2つある。gh で問い合わせられなかったとき(欄のエラー)と、同梱のひな形を読めないとき(`code`)。
+    const payload = await response.json().catch(() => undefined);
+    if (payload === undefined) return { ok: false, reason: "server" };
+    if ("code" in payload) return { ok: false, reason: "template_unreadable" };
+    return Array.isArray(payload.errors)
+      ? { ok: false, reason: "unavailable", errors: payload.errors }
+      : { ok: false, reason: "server" };
+  }
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 409) {
+    const payload = await response.json().catch(() => undefined);
+    if (payload?.code === "extension_occupied") {
+      return { ok: false, reason: "occupied" };
+    }
+    return payload?.code === "created_not_linked"
+      ? {
+          ok: false,
+          reason: "not_linked",
+          fullName: payload.fullName,
+          templatePushed: payload.templatePushed,
+        }
+      : { ok: false, reason: "server" };
+  }
+  if (response.status === 429) {
+    const payload = await response.json().catch(() => undefined);
+    return payload === undefined
+      ? { ok: false, reason: "server" }
+      : { ok: false, reason: "rate_limited", limit: payload.limit };
+  }
+  if (response.status === 502) return { ok: false, reason: "unconfirmed" };
+  // RPC の型にない状態(500、403、415 など)も届きうる。
+  return { ok: false, reason: "server" };
+}

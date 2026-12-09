@@ -100,6 +100,21 @@ async function openCloseAndRetryDialog(view: Bun.WebView): Promise<void> {
   await waitForDialog(view);
 }
 
+// 拡張リポジトリを新しく作るダイアログを開く。拡張リポジトリの節の「新しく作る」を押す。作成は押さない。
+async function openCreateExtensionDialog(view: Bun.WebView): Promise<void> {
+  // 設定の画面は長く、節は見えている範囲の外にある。押せるよう、ボタンを見える位置へ運ぶ。
+  await view.evaluate(`(() => {
+    const button = [...document.querySelectorAll("button")].find((element) =>
+      (element.textContent ?? "").includes("新しく作る"),
+    );
+    button?.scrollIntoView({ block: "center" });
+    return button !== undefined;
+  })()`);
+  await Bun.sleep(MOTION_SETTLE_MS / 4);
+  await clickWithText(view, "button", "新しく作る");
+  await waitForDialog(view);
+}
+
 // 確認のダイアログの、閉じる理由を選ぶ。選んだ地が滑って移る動きが終わるまで待つ。
 async function chooseCloseReason(
   view: Bun.WebView,
@@ -136,6 +151,9 @@ export async function performOpener(
     case "close-and-retry-reason":
       await openCloseAndRetryDialog(view);
       await chooseCloseReason(view, "方針違い");
+      return;
+    case "create-extension":
+      await openCreateExtensionDialog(view);
       return;
   }
 }

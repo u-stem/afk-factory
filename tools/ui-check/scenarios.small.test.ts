@@ -65,8 +65,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 222 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(230);
+  test("takes 234 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(234);
   });
 
   test("never takes the same shot twice", () => {
@@ -192,6 +192,13 @@ describe("buildScenarios", () => {
     expect(shots.length).toBe(8);
   });
 
+  test("shoots the dialog that creates an extension repository from the settings of a product without one", () => {
+    const shots = buildScenarios({ path: STORE_SETTINGS_PATH }).filter(
+      (s) => s.opener === "create-extension",
+    );
+    expect(shots.length).toBe(4);
+  });
+
   test("names a shot with an opener after the opener", () => {
     expect(
       scenarioName({
@@ -233,7 +240,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(216);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(220);
   });
 
   test("uses the requested width for the accent sweep too", () => {
