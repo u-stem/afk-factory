@@ -89,6 +89,7 @@ describe("proseText on a long input", () => {
   const LENGTH = 200_000;
 
   // 二乗の時間になる書き方があると、数秒から数十秒かかる。線形なら、数十ミリ秒で終わる。
+  // 上限は、その間の 1 秒にする。ファイルを並べて流すと CPU を取り合い、線形でも 100 ミリ秒を超えることがあるため。
   test.each([
     ["a", "a"],
     ["ab", "ab"],
@@ -109,6 +110,6 @@ describe("proseText on a long input", () => {
 
     proseText(text);
 
-    expect(Date.now() - start).toBeLessThan(100);
+    expect(Date.now() - start).toBeLessThan(1000);
   });
 });

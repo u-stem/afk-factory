@@ -1,0 +1,103 @@
+// `bun test --parallel` を流し、ワーカーごとの計測データを1つに合わせて、下限を判定する。
+// `bun run test:parallel` から動く。引数は `bun test` にそのまま渡す。
+// 理由と仕組みは docs/development/testing.md にある。
+
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+
+import { decideExitCode } from "./exit-code";
+import { FRAGMENT_DIR_ENV } from "./fragment";
+import { mergeFragments, readFragments } from "./merge";
+import { evaluateCoverage, writeReports } from "./report";
+import { ROOT } from "./root";
+import { createRunDir } from "./run-dir";
+
+const FRAGMENTS_PARENT = join(ROOT, "node_modules/.cache/coverage-fragments");
+const REPORT_DIR = join(ROOT, "coverage");
+// ファイルごとの時間の記録。Bun が、遅いファイルを先に、ワーカーへ均して配るために読む。
+// 流すたびに書き直す。なくても流せる。CI は、このファイルをキャッシュに残す(.github/workflows/ci.yml)。
+const TIMINGS_FILE = join(ROOT, "node_modules/.cache/test-timings.json");
+
+const HANDLED_SIGNALS = ["SIGINT", "SIGTERM"] as const;
+
+type HandledSignal = (typeof HANDLED_SIGNALS)[number];
+
+// シグナルで終わったときの、シェルの慣例の終了コード（128 + シグナルの番号）。
+const SIGNAL_EXIT_CODES: Record<HandledSignal, number> = {
+  SIGINT: 130,
+  SIGTERM: 143,
+};
+
+async function main(): Promise<number> {
+  const state: {
+    interrupted?: HandledSignal;
+    child?: ReturnType<typeof Bun.spawn>;
+  } = {};
+  // 中断されたら、子にも伝える。子が残らず、書き出し先も後で消せる。
+  const listeners = HANDLED_SIGNALS.map((signal) => {
+    const listener = () => {
+      state.interrupted = signal;
+      state.child?.kill(signal);
+    };
+    process.on(signal, listener);
+    return { signal, listener };
+  });
+
+  const fragmentDir = createRunDir(FRAGMENTS_PARENT, Date.now());
+  try {
+    state.child = Bun.spawn(
+      [
+        process.execPath,
+        "test",
+        "--parallel",
+        "--pass-with-no-tests",
+        `--timings=${TIMINGS_FILE}`,
+        "--update-timings",
+        ...process.argv.slice(2),
+      ],
+      {
+        cwd: ROOT,
+        stdio: ["inherit", "inherit", "inherit"],
+        env: { ...process.env, [FRAGMENT_DIR_ENV]: fragmentDir },
+      },
+    );
+    // 起動の前に中断されていたときのため。
+    if (state.interrupted !== undefined) state.child.kill(state.interrupted);
+    await state.child.exited;
+    if (state.interrupted !== undefined) {
+      return SIGNAL_EXIT_CODES[state.interrupted];
+    }
+
+    const coverageOff = process.env.COVERAGE === "off";
+    // `COVERAGE=off` のときは、ワーカーが何も書かないので、読まない。
+    const merged = coverageOff
+      ? undefined
+      : mergeFragments(readFragments(fragmentDir));
+    const evaluation =
+      merged &&
+      // 埋め込んだのにデータが無いことは、断片ごとに調べ済みなので、数は渡さない。
+      evaluateCoverage(merged.data, 0);
+    if (evaluation?.coverageMap !== undefined) {
+      await writeReports(evaluation.coverageMap, REPORT_DIR);
+    }
+
+    const { exitCode, messages } = decideExitCode({
+      testExitCode:
+        state.child.signalCode === null ? state.child.exitCode : null,
+      coverageOff,
+      coverageErrors: [
+        ...(merged?.errors ?? []),
+        ...(evaluation?.error === undefined ? [] : [evaluation.error]),
+      ],
+    });
+    for (const message of messages) console.error(message);
+    return exitCode;
+  } finally {
+    rmSync(fragmentDir, { recursive: true, force: true });
+    for (const { signal, listener } of listeners) {
+      process.off(signal, listener);
+    }
+  }
+}
+
+process.exitCode = await main();

@@ -5,7 +5,8 @@
     "src/client/components/ui/*.tsx",
     "src/client/pwa/sw.ts",
     "src/**/*.test.{ts,tsx,mts,cts}",
-    "tools/build/*.ts"
+    "tools/build/*.ts",
+    "tools/coverage/*.ts"
   ],
   "project": ["src/**/*.{ts,tsx,css}"],
   "ignoreDependencies": ["bun-plugin-tailwind", "@swc/core"]
