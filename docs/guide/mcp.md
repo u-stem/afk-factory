@@ -110,7 +110,7 @@ Claude に、消す操作として伝わります。
   - 理由は、[docs/factory/limits.md](../factory/limits.md) の「結果確認待ちの調査の上限」にあります
 - 調査の項目の状態は、`reported`（結果確認待ち）で返ります
   - 完了にするのは人で、MCP の入口にその操作はありません
-- 調査のタイトルと説明は、結果が出た後（`reported` と `done`）は、変えられません（`locked`）
+- 調査のタイトルと説明と、プロダクトとリポジトリは、結果が出た後（`reported` と `done`）は、変えられません（`locked`）
   - 種別は、実装の種別、`setup`、`investigation` の間で変えられません（`locked`）
 - `get_metrics` の結果には、費用の数字（マージ 1 件あたりの費用 `costUsdPerMerge`）が入ります
   - 読むだけです

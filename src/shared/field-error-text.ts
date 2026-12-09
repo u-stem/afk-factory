@@ -25,8 +25,8 @@ export function describeFieldError(error: ApiFieldError): string {
         default:
           return "選択肢から選んでください。";
       }
-    // locked は、進行中、一時停止、確認待ちの項目のプロダクトかリポジトリを変えようとしたことを表す。
-    // 開いている間に着手されたときなどに届く。
+    // locked は、進行中、一時停止、確認待ちの項目と、結果が出た後(結果確認待ちと完了)の調査の、プロダクトかリポジトリを変えようとしたことを表す。
+    // 開いている間に着手されたときなどに届く。画面は、結果が出た後の調査には、編集を出さない。
     // 種別の locked は、流れをまたぐ変更(初期設定へ、初期設定から、調査へ、調査から)を表す。状態によらず、断る。
     // タイトルと説明の locked は、結果確認待ちと完了の調査の問いを変えようとしたことを表す。
     case "locked":
@@ -37,7 +37,7 @@ export function describeFieldError(error: ApiFieldError): string {
         case "description":
           return "結果確認待ちと完了の間は、タイトルと説明を変えられません。";
         default:
-          return "進行中、一時停止、確認待ちの間は変えられません。";
+          return "進行中、一時停止、確認待ちの間と、調査の結果が出た後は変えられません。";
       }
     // out_of_range は、作業項目の API は返さない。設定の API と共有する型を網羅するために、形式の誤りと同じ文にする。
     case "out_of_range":

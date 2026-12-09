@@ -801,6 +801,63 @@ describe("the title and the description of an investigation with a result", () =
     });
   });
 
+  describe("the product and the repository", () => {
+    const placed = (status: WorkItemStatus) => ({
+      ...placedItem(status),
+      kind: "investigation" as const,
+    });
+
+    test.each(["reported", "done"] as const)(
+      "rejects a new product when the investigation is %s",
+      (status) => {
+        expect(
+          validateWorkItemChanges(
+            { productId: OTHER_PRODUCT },
+            placed(status),
+            repositoriesOf,
+          ),
+        ).toEqual({
+          ok: false,
+          errors: [{ field: "productId", code: "locked" }],
+        });
+      },
+    );
+
+    test.each(["reported", "done"] as const)(
+      "rejects a new repository when the investigation is %s",
+      (status) => {
+        expect(
+          validateWorkItemChanges(
+            { repository: API },
+            placed(status),
+            repositoriesOf,
+          ),
+        ).toEqual({
+          ok: false,
+          errors: [{ field: "repository", code: "locked" }],
+        });
+      },
+    );
+
+    test("accepts the product and the repository it already has", () => {
+      const changes = { productId: ALIVE_PRODUCT, repository: WEB };
+
+      expect(
+        validateWorkItemChanges(changes, placed("reported"), repositoriesOf).ok,
+      ).toBe(true);
+    });
+
+    test("accepts a new repository once the item waits again", () => {
+      expect(
+        validateWorkItemChanges(
+          { repository: API },
+          placed("todo"),
+          repositoriesOf,
+        ).ok,
+      ).toBe(true);
+    });
+  });
+
   test("rejects a new title when the item is done", () => {
     const done = { ...reported, status: "done" as const };
 

@@ -485,7 +485,7 @@ export type ValidWorkItemChanges = {
  * リポジトリは、送ったあとのプロダクト(送らなければ今のプロダクト)にあるかを確かめる。
  * 進行中、一時停止、確認待ちの項目と、そこから続きのある中止をした項目では、プロダクトとリポジトリを、今使っている値と違う値にする変更を `locked` で断る(`locksPlacement`)。
  * 種別を、流れをまたいで変える変更(初期設定へ、初期設定から、調査へ、調査から)も、状態によらず `locked` で断る(`crossesFlowBoundary`)。
- * 調査の結果を出した後(`locksQuestion`)は、タイトルと説明を、今の値と違う値にする変更も `locked` で断る。
+ * 調査の結果を出した後(`locksQuestion`)は、タイトルと説明を、今の値と違う値にする変更も `locked` で断る。プロダクトとリポジトリも、上と同じく断る。
  * 今使っている値とは、効いているプロダクト(`effectiveProductId`)と、`effectiveRepository` が決めるリポジトリである。
  *
  * @param input 確かめる変更。
@@ -520,9 +520,11 @@ export function validateWorkItemChanges(
           productRepositories,
         );
 
-  // 進行中、一時停止、確認待ちの間と、続きのある中止の間は、プロダクトとリポジトリを変えない。
+  // 進行中、一時停止、確認待ちの間と、続きのある中止の間と、調査の結果を出した後は、プロダクトとリポジトリを変えない。
+  // 調査の結果は、調べたリポジトリのものなので、結果を出した後に、リポジトリを付け替えない。
   // 今使っている値と同じなら、変えないので受ける。画面は、生の値ではなく、今使っている値を出して送るため。
-  const holding = locksPlacement(item.status, item.canceledMidRun);
+  const holding =
+    locksPlacement(item.status, item.canceledMidRun) || locksQuestion(item);
   const productLocked =
     holding && productId !== undefined && productId !== item.effectiveProductId;
   const repositoryLocked =
