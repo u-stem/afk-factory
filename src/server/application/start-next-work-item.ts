@@ -226,7 +226,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 修正の実行の行を足すことと、依頼が実行を指すことと、作業項目を確認待ちから進行中にすることは、1つのトランザクションで行う。
  * 作業項目の着手は、確認待ちの件数、利用の上限、利用の枠ごとの使用率の順に確かめ、当たれば着手しない。
  * 調査の項目は、確認待ちの上限の外にある。PR を作らないので、上限に達していても着手し、上限にも数えない。
- * 調査には、結果確認待ちの数の上限がある(`INVESTIGATION_REPORTED_LIMIT`)。達していれば、調査には着手せず、印(`investigation_backlog`)を付ける。ほかの種別には効かない。
+ * 調査には、確認待ちの調査の数の上限がある(`INVESTIGATION_REPORTED_LIMIT`)。達していれば、調査には着手せず、印(`investigation_backlog`)を付ける。ほかの種別には効かない。
  * 調査は、設定のファイルを求めない。初期設定より前にも着手できる。
  * gh のログインと gitleaks の起動は、通った答えだけを5分間使い回す。通らなかった答えは、次の回にすぐ確かめ直す。
  * 候補は、並び順の上から、リポジトリが決まった待機中の項目を選ぶ。
@@ -433,7 +433,7 @@ async function startNext(
     if (deps.blocks.get(candidate.id)?.reason === "setup_in_progress") {
       deps.blocks.delete(candidate.id);
     }
-    // 結果確認待ちの調査が上限に達していれば、調査には着手しない。人が結果を確認すると、次の回で外れる。
+    // 確認待ちの調査が上限に達していれば、調査には着手しない。人が結果を確認すると、次の回で外れる。
     // 上限の印は、確かめの印とは別に付ける。上限が空いたときに、間隔を置いていた確かめを、待たずにやり直さないため。
     if (investigationBacklogFull(deps, candidate)) {
       deps.blocks.setBacklog(candidate.id);
@@ -498,7 +498,7 @@ function hasInvestigationToStart(deps: StartNextDeps): boolean {
     );
 }
 
-// 調査の候補が、結果確認待ちの調査の上限に当たっているかを答える。ほかの種別の候補は当たらない。
+// 調査の候補が、確認待ちの調査の上限に当たっているかを答える。ほかの種別の候補は当たらない。
 function investigationBacklogFull(
   deps: StartNextDeps,
   candidate: ReadyCandidate,

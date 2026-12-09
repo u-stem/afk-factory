@@ -69,7 +69,7 @@ export const START_BLOCKER_LABELS = {
   extension_unavailable: "拡張リポジトリを取り込めません",
   extension_invalid: "拡張リポジトリの中身が正しくありません",
   investigation_backlog:
-    "結果確認待ちの調査が上限に達しています。結果を確認すると、着手します",
+    "確認待ちの調査が上限に達しています。結果を確認すると、着手します",
   not_found: "リポジトリが見つかりません",
   owner_outside: "リポジトリが、あなたか所属する組織の下にありません",
   no_push: "リポジトリに push できません",
@@ -387,7 +387,7 @@ export function hasStallReason(
 }
 
 /**
- * 調査の結果が出たことを伝える文。結果確認待ちの行の2行目と、人の出番の通知の題が、同じ文を使う。
+ * 調査の結果が出たことを伝える文。調査の確認待ちの行の2行目と、人の出番の通知の題が、同じ文を使う。
  * 結果そのものは、エージェントが書いた文なので、一覧にも通知にも出さない。
  */
 export const INVESTIGATION_REPORTED_TEXT = "調査の結果が出ました";
@@ -426,7 +426,7 @@ export const REPORT_UNREADABLE_TEXT = "調査結果を読み込めませんで�
  *
  * - `progress`: 進行中の段階と、経った時間を数え始める時刻(`progressNoteOf`)
  * - `pull_request`: 確認待ちの項目の PR の名前と URL。修正依頼に関わる状態(`revisionStateOf`)があれば、PR の後ろに添える文(`after`)
- * - `text`: 進まない理由の文(`stallReasonText`)。利用者が止めた一時停止では、止まった段階と、それまでに動いていた時間。結果確認待ちでは、結果が出たこと(`INVESTIGATION_REPORTED_TEXT`)
+ * - `text`: 進まない理由の文(`stallReasonText`)。利用者が止めた一時停止では、止まった段階と、それまでに動いていた時間。確認待ちでは、結果が出たこと(`INVESTIGATION_REPORTED_TEXT`)
  */
 export type RowNote =
   | ({ readonly kind: "progress" } & RunProgressNote)
@@ -478,7 +478,7 @@ export function rowNoteOf(
       ...(state === undefined ? {} : { after: REVISION_ROW_TEXTS[state] }),
     };
   }
-  // 結果確認待ちの行にも、人の出番の理由を付ける。要対応のタブの、失敗や確認待ちの行と同じ形にするため。結果は、詳細の「調査結果」のタブで読む。
+  // 調査の確認待ちの行にも、人の出番の理由を付ける。PR の確認待ちの行と同じ形にするため。結果は、詳細の「調査結果」のタブで読む。
   if (item.status === "reported") {
     return { kind: "text", text: INVESTIGATION_REPORTED_TEXT };
   }

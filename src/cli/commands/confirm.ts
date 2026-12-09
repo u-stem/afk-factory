@@ -61,11 +61,11 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   }
 }
 
-/** 結果確認待ちの調査を、人が結果を読んで完了にするコマンド。 */
+/** 確認待ちの調査を、人が結果を読んで完了にするコマンド。 */
 export const confirmCommand: CommandSpec = {
   name: "confirm",
   group: "状態を変える",
-  summary: "結果確認待ちの調査を、結果を読んで完了にする",
+  summary: "確認待ちの調査を、結果を読んで完了にする",
   positionals: [{ name: "項目", candidates: "item" }],
   options: {
     // 補完は出さない。回は、完了にすると決めた結果を、打つ人が確かめて書くためのもの。サーバーが埋めると、確かめにならない。

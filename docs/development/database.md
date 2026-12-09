@@ -70,10 +70,12 @@
     - `LIVE_POLLING_INTERVAL_MS`: `src/client/features/factory/lib/live-polling.ts`
     - `START_INTERVAL_MS`: `src/server/main.ts`
   - 件数は、行を読まずに `COUNT` で数える
-  - 結果確認待ちの件数も、同じ索引で数える
-    - 調査の着手の上限が、着手の前の確かめごとに数える（[limits.md](../factory/limits.md) の「結果確認待ちの調査の上限」）
+  - 調査の結果の確認待ち（`reported`）の件数も、同じ索引で数える
+    - 調査の着手の上限が、着手の前の確かめごとに数える（[limits.md](../factory/limits.md) の「確認待ちの調査の上限」）
     - 開いた PR の件数（`countOpenPullRequests`）には、数えない
-- 開いた PR が人の確認を待つ項目の件数（`countOpenPullRequests`）は、確認待ちの項目と、修正の実行が進行中か一時停止の項目を数える
+- 開いた PR が人の確認を待つ項目の件数（`countOpenPullRequests`）は、次の2つを数える
+  - 数えるのは、PR の確認待ち（`in_review`）の項目である
+  - 数えるのは、修正の実行が進行中か一時停止の項目である
   - 確認待ちの上限と、状態の API の `inReviewCount` が使う（[limits.md](../factory/limits.md) の「確認待ちの上限」）
   - 修正の実行が進行中か一時停止の項目は、実行の表の `work_item_id` の索引で引く
 
@@ -276,7 +278,7 @@
     - 長さか件数の上限で省いたことの印（`truncated`）を持つ
   - 長さと件数の上限は、書く前に domain が収める（`toInvestigationReport`）
     - 上限は `INVESTIGATION_REPORT_LIMITS` にある
-  - 実行の成功と、作業項目の進行中から結果確認待ちへの移り変わりと、同じトランザクションで書く
+  - 実行の成功と、作業項目の進行中から確認待ちへの移り変わりと、同じトランザクションで書く
   - ほかの実行と、報告を残せなかった実行は、NULL である
   - JSON のまま持ち、列を分けない
     - 枠は、ファクトリーが決めるので、枠の変更で表を作り直さないため
@@ -294,7 +296,7 @@
       - 型は `RunSummary` で、`report` を持たない
       - 一覧の読み直しのたびに、長い JSON を解かないため
     - 書くのは、報告を残すときだけである（消す書き換えはない）
-  - 結果確認待ちの項目の、最新の実行を引く読み出し（`listReported`）が、人の出番を作る
+  - 調査の結果の確認待ち（`reported`）の項目の、最新の実行を引く読み出し（`listReported`）が、人の出番を作る
 - 一時停止から再開しても、行は増やさない
   - 同じ実行を続きから進める
 - `pause_reason` の値は、domain が決める

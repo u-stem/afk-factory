@@ -5,7 +5,7 @@ import { SECTION_ORDER, type SectionId } from "@/shared/work-item-sections";
 /**
  * 作業項目の一覧のタブ。次に動くのが誰かで分ける。
  *
- * - `attention`: 次に動くのは人(失敗、確認待ち、結果確認待ち、一時停止)
+ * - `attention`: 次に動くのは人(失敗、確認待ち、一時停止)
  * - `auto`: 次に動くのはファクトリー(進行中、待機中)
  * - `held`: 人が戻すまで、誰も動かない(保留)
  * - `done`: 終わった(完了、中止)

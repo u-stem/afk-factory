@@ -644,7 +644,7 @@ export type ConfirmResult =
   | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
 
 /**
- * 結果確認待ちの調査を、完了にする。
+ * 確認待ちの調査を、完了にする。
  *
  * 失敗しても例外は投げず、理由を返す。
  *

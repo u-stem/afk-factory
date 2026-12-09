@@ -47,7 +47,7 @@ export type WorkItemDetail = WorkItem & {
   readonly commentIntakeResumesAtMs: number | null;
   /**
    * 「完了にする」を受けられるときの、人が見た結果の実行(最新の実行)の ID。受けられなければ null。
-   * 結果確認待ちの調査だけが持つ。画面は、この ID を完了にする操作に添える。MCP の入口には出さない。
+   * 確認待ちの調査だけが持つ。画面は、この ID を完了にする操作に添える。MCP の入口には出さない。
    */
   readonly confirmRunId: string | null;
 };

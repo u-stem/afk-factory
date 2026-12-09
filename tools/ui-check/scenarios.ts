@@ -105,16 +105,16 @@ export const ANSWERED_RUNS_PATH = "/items/:answered-id/runs";
  */
 export const DECLINED_RUNS_PATH = "/items/:declined-id/runs";
 
-/** 結果確認待ちの調査(決まった形の報告)の、詳細の画面の置き場のパス。説明のタブを、ふつうの項目の説明と並べて見るため。 */
+/** 確認待ちの調査(決まった形の報告)の、詳細の画面の置き場のパス。説明のタブを、ふつうの項目の説明と並べて見るため。 */
 export const INVESTIGATION_ITEM_PATH = "/items/:investigation-id";
 
-/** 結果確認待ちの調査(決まった形の報告)の、調査結果のタブの置き場のパス。報告の組み方を撮る。 */
+/** 確認待ちの調査(決まった形の報告)の、調査結果のタブの置き場のパス。報告の組み方を撮る。 */
 export const INVESTIGATION_RESULT_PATH = "/items/:investigation-id/result";
 
-/** 結果確認待ちの調査の、実行のタブの置き場のパス。成功した回の下の、調査結果への一行を撮る。 */
+/** 確認待ちの調査の、実行のタブの置き場のパス。成功した回の下の、調査結果への一行を撮る。 */
 export const INVESTIGATION_RUNS_PATH = "/items/:investigation-id/runs";
 
-/** 結果確認待ちの調査(決まった形で書けなかった報告)の、調査結果のタブの置き場のパス。平文だけの本文を撮る。 */
+/** 確認待ちの調査(決まった形で書けなかった報告)の、調査結果のタブの置き場のパス。平文だけの本文を撮る。 */
 export const INVESTIGATION_PLAIN_RESULT_PATH =
   "/items/:investigation-plain-id/result";
 
@@ -122,7 +122,7 @@ export const INVESTIGATION_PLAIN_RESULT_PATH =
 export const INVESTIGATION_DONE_RESULT_PATH =
   "/items/:investigation-done-id/result";
 
-/** 結果確認待ちの調査(報告が上限を超えて切られた)の、調査結果のタブの置き場のパス。末尾の「長いため、一部を省いています。」を撮る。 */
+/** 確認待ちの調査(報告が上限を超えて切られた)の、調査結果のタブの置き場のパス。末尾の「長いため、一部を省いています。」を撮る。 */
 export const INVESTIGATION_LONG_RESULT_PATH =
   "/items/:investigation-long-id/result";
 

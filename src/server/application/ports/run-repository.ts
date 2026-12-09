@@ -254,10 +254,10 @@ export interface RunRepository {
   listRevising(): readonly RevisingRun[];
 
   /**
-   * 結果確認待ち(`reported`)の項目の、最新の実行を返す。
+   * 確認待ち(`reported`)の項目の、最新の実行を返す。
    *
    * 調査が結果を残して終えた実行である。削除の印を付けた項目は含めない。
-   * 順は、開始の新しい順にする。項目が結果確認待ちを離れると、返さなくなる。
+   * 順は、開始の新しい順にする。項目が確認待ちを離れると、返さなくなる。
    * 人の出番(`investigation_reported`)を集めるのに使う。
    */
   listReported(): readonly Run[];

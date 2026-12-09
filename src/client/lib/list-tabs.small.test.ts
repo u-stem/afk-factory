@@ -54,7 +54,7 @@ describe("tabOfStatus", () => {
 
 describe("sectionsOfTab", () => {
   test.each([
-    ["attention", ["failed", "in_review", "reported", "paused"]],
+    ["attention", ["failed", "in_review", "paused"]],
     ["auto", ["running", "todo"]],
     ["held", ["on_hold"]],
     ["done", []],

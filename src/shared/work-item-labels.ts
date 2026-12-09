@@ -19,7 +19,7 @@ export const STATUS_LABELS = {
   running: "進行中",
   paused: "一時停止",
   in_review: "確認待ち",
-  reported: "結果確認待ち",
+  reported: "確認待ち",
   done: "完了",
   canceled: "中止",
   failed: "失敗",

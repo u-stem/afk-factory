@@ -120,7 +120,7 @@ const DYNAMIC: Readonly<
   },
   "in-review-item": {
     name: "in_review_items",
-    message: "確認待ちの作業項目",
+    message: "PR の確認待ちの作業項目",
   },
   product: { name: "products", message: "プロダクト" },
 };

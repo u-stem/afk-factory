@@ -17,7 +17,7 @@ import {
  * `requestChanges` は、修正依頼のダイアログを開く。`closeAndRetry` は、PR を閉じてやり直す確認のダイアログを開く。
  * ほかは、押すと状態を変える API を呼ぶ(`CallAction`)。
  * `withdraw` は、並んでいる修正依頼を取り消す。
- * `confirm` は、結果確認待ちの調査を完了にする。
+ * `confirm` は、確認待ちの調査を完了にする。
  */
 export type ItemAction =
   | "hold"
@@ -155,13 +155,13 @@ const IN_REVIEW_ACTIONS = {
  * 「再開」を隠す一時停止(`hidesResume`)は、中止だけにする。
  * 確認待ちは、修正依頼を出せれば修正依頼とやり直す、並んでいる依頼があれば修正依頼と依頼の取り消し、初期設定の項目はやり直すだけを置く。
  * 確認待ちは、PR を閉じたときだけ中止になるので、中止は置かない。確認待ちの「やり直す」は、PR を閉じてから、やり直す。
- * 結果確認待ちは、完了にするを先に、やり直すを後ろに置く。完了にできる結果がないとき(`confirmable` が偽)は、やり直すだけを置く。
- * 結果確認待ちも、中止は置かない。結果を読んで、完了にするか、やり直すかを決める状態であるため。
+ * 調査の確認待ちは、完了にするを先に、やり直すを後ろに置く。完了にできる結果がないとき(`confirmable` が偽)は、やり直すだけを置く。
+ * 調査の確認待ちも、中止は置かない。結果を読んで、完了にするか、やり直すかを決める状態であるため。
  *
  * @param status 作業項目の状態。
  * @param resumeHidden 「再開」を隠すか(`hidesResume`)。
  * @param request 確認待ちの項目の、修正依頼の状態(`requestAvailabilityOf`)。
- * @param confirmable 結果確認待ちの調査を、今、完了にできるか。サーバーが返す `confirmRunId` を持つかで決める。
+ * @param confirmable 確認待ちの調査を、今、完了にできるか。サーバーが返す `confirmRunId` を持つかで決める。
  * @returns 操作。並べる順。
  */
 export function itemActionsOf(

@@ -74,7 +74,7 @@ const NOT_RUNNING_DETAIL = "the work item is not running";
  * 着手した実行を、準備から PR の作成まで進めるユースケースを作る。
  *
  * 段階を順に実行に書く。準備、拡張、実装、検証と直し、PR の本文、push と PR の順に進める。
- * 調査の項目は、検証と PR を通らず、結果の文を残して結果確認待ちで終わる(`run-work-item-investigation.ts`)。
+ * 調査の項目は、検証と PR を通らず、結果の文を残して確認待ちで終わる(`run-work-item-investigation.ts`)。
  * 初期設定の項目も同じ順に進む。違うのは次の3つである(`run-work-item-setup.ts`)。
  * - 設定のファイルを読まず、`setup` を流さずに、準備を終える
  * - 実装の頼みと PR の本文の頼みが、初期設定のものになる

@@ -143,10 +143,10 @@ export const MCP_WORK_ITEM = {
  * - `noPush`: store-mobile の権限を外した後に、着手の前の確かめで「リポジトリに push できません」の印が付く
  * - `paused`、`canceled`: store-admin で、エージェントが動き出した後に、利用者が一時停止と中止にする
  * - `running`: store-admin で、エージェントが止められるまで動き続ける
- * - `investigationLong`: 調査の項目。根拠が上限を超える報告を返し、ファクトリーが切って、結果確認待ちで終わる(省いたことを伝える一行を撮る)
+ * - `investigationLong`: 調査の項目。根拠が上限を超える報告を返し、ファクトリーが切って、確認待ちで終わる(省いたことを伝える一行を撮る)
  * - `investigationBroken`: 調査の項目。報告に使える文がなく、報告で失敗する(実行のタブの、失敗した調査の回を撮る)
- * - `investigation`、`investigationPlain`、`investigationDone`: 調査の項目。コードを変えず、PR も作らずに、結果確認待ちで終わる(`investigation-fixtures.ts` の報告を返す)。
- *   `investigation` は決まった形の報告、`investigationPlain` は決まった形で書けず平文だけの報告。どちらも結果確認待ちのまま残る。
+ * - `investigation`、`investigationPlain`、`investigationDone`: 調査の項目。コードを変えず、PR も作らずに、確認待ちで終わる(`investigation-fixtures.ts` の報告を返す)。
+ *   `investigation` は決まった形の報告、`investigationPlain` は決まった形で書けず平文だけの報告。どちらも確認待ちのまま残る。
  *   `investigationDone` は、決まった形の報告を、項目の完了にする(人が結果を読んだ後の画面を撮る)
  * - `revised`: store-web で PR まで進み、3回続けて修正の依頼を出して、そのつど直して確認待ちに戻る。依頼のダイアログの、修正が続いているという添え書きを撮る
  * - `failedRevision`: store-web で PR まで進む。その後、origin のブランチの履歴を書き換え、修正の依頼を出すと、ブランチの食い違いで失敗する。確認待ちのまま残る

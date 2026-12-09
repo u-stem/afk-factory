@@ -192,7 +192,7 @@ type Options = {
   removeFails?: boolean;
   /** patch を書くときに投げる。 */
   patchFails?: boolean;
-  /** 作業項目を結果確認待ちへ移せるか。省くと、移せる。 */
+  /** 作業項目を確認待ちへ移せるか。省くと、移せる。 */
   moved?: boolean;
   /** 作業のフォルダが、残っているか。 */
   hasWorktree?: boolean;

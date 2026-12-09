@@ -176,9 +176,9 @@ export function closeFailureCodeOf(
 }
 
 /**
- * 結果確認待ちの調査を完了にする操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
+ * 確認待ちの調査を完了にする操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
  *
- * - `not_confirmable`: 今の状態では完了にできない(結果確認待ちでない、結果がない、状態が動いた)
+ * - `not_confirmable`: 今の状態では完了にできない(確認待ちでない、結果がない、状態が動いた)
  * - `run_changed`: 確かめた結果と、項目の今の結果が違う。やり直した後の新しい結果を、読まずに完了にしないための印である
  */
 export const CONFIRM_CONFLICT_TEXTS = {
@@ -186,11 +186,11 @@ export const CONFIRM_CONFLICT_TEXTS = {
   run_changed: "調査の結果が、確かめたものから変わっています。",
 } as const;
 
-/** 結果確認待ちの調査を完了にする操作が、断られた理由。 */
+/** 確認待ちの調査を完了にする操作が、断られた理由。 */
 export type ConfirmConflict = keyof typeof CONFIRM_CONFLICT_TEXTS;
 
 /**
- * 結果確認待ちの調査を完了にする操作の 409 の本文から、断られた理由を読む。
+ * 確認待ちの調査を完了にする操作の 409 の本文から、断られた理由を読む。
  *
  * 知らない理由と、読めない本文は、`not_confirmable` として扱う。画面は読み直すので、今の状態が出る。
  *

@@ -348,7 +348,7 @@ describe("the MCP entry with a real database", () => {
   });
 
   describe("an investigation whose result waits to be read", () => {
-    // 結果確認待ちにする。調査の実行が書く移り変わりと同じ値を、保存先に書く。
+    // 確認待ちにする。調査の実行が書く移り変わりと同じ値を、保存先に書く。
     async function addReported() {
       const id = await addItem({ kind: "investigation" });
       createSqliteWorkItemRepository(db).setStatus(id, "todo", "reported", {

@@ -9,7 +9,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
  * `setup_in_progress` は、同じリポジトリの別の初期設定の項目が、もう進んでいること。
  * `extension_unavailable` は、プロダクトの拡張リポジトリを取り込めないこと。
  * `extension_invalid` は、拡張リポジトリの中身が、読めないか形に合わないこと。
- * `investigation_backlog` は調査の項目だけが持つ。結果確認待ちの調査が上限に達していて、人が結果を確認するまで着手しないこと。
+ * `investigation_backlog` は調査の項目だけが持つ。確認待ちの調査が上限に達していて、人が結果を確認するまで着手しないこと。
  */
 export type StartBlockReason =
   | "missing_config"

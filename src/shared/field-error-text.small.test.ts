@@ -39,12 +39,12 @@ describe("describeFieldError", () => {
     [
       "locked title",
       { field: "title", code: "locked" },
-      "結果確認待ちと完了の間は、タイトルと説明を変えられません。",
+      "調査は、結果が出た後（確認待ちと完了）は、タイトルと説明を変えられません。",
     ],
     [
       "locked description",
       { field: "description", code: "locked" },
-      "結果確認待ちと完了の間は、タイトルと説明を変えられません。",
+      "調査は、結果が出た後（確認待ちと完了）は、タイトルと説明を変えられません。",
     ],
     [
       "out_of_range",

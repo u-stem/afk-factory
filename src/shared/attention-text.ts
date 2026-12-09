@@ -33,7 +33,7 @@ export const ATTENTION_CONDITIONS = {
   change_request_declined: "修正依頼の、直さないと決めたものがあるとき",
   comment_intake_paused: "GitHub のコメントの受け取りを止めたとき",
   reply_held: "GitHub への返信を止めたとき",
-  investigation_reported: "調査の結果が出て、確認を待っているとき",
+  investigation_reported: "調査の結果が出て、確認待ちになったとき",
 } as const satisfies Record<AttentionEntry["kind"], string>;
 
 /** 人の出番の文。題には、何が起きたか、何をしてほしいかを、本文には、何が止まっているかを出す。 */

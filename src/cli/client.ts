@@ -102,7 +102,7 @@ type CloseAndRetryResult =
   | { readonly kind: "close_failed" }
   | { readonly kind: "close_unconfirmed" };
 
-/** 結果確認待ちの調査を完了にした結果。`conflict` の `reason` で、完了にできなかったか、確かめた結果から変わっていたかが分かる。 */
+/** 確認待ちの調査を完了にした結果。`conflict` の `reason` で、完了にできなかったか、確かめた結果から変わっていたかが分かる。 */
 type ConfirmResult =
   | { readonly kind: "ok" }
   | { readonly kind: "not_found" }
@@ -147,7 +147,7 @@ export type AfkApi = {
     reason: CloseReason,
     prNumber: number,
   ) => Promise<CloseAndRetryResult>;
-  /** 結果確認待ちの調査を完了にする。人が確かめた結果の実行の ID は必須。 */
+  /** 確認待ちの調査を完了にする。人が確かめた結果の実行の ID は必須。 */
   readonly confirm: (id: string, runId: string) => Promise<ConfirmResult>;
   /** 並んでいる修正依頼を取り下げる。 */
   readonly withdrawChangeRequest: (id: string) => Promise<WithdrawResult>;

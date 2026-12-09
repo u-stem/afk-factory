@@ -481,7 +481,7 @@ export function toDetailResponse(item: WorkItemDetail) {
     commentIntake: item.commentIntake,
     // 受け取りが、回数の上限で待っているときの、再開の時刻。画面と CLI が、待っていることを出す。MCP の入口には出さない。
     commentIntakeResumesAt: isoOfMsOrNull(item.commentIntakeResumesAtMs),
-    // 結果確認待ちの調査を完了にできるときの、人が見る結果の実行の ID。できなければ null。画面が、「完了にする」を出すかと、送る実行の ID に使う。MCP の入口には出さない。
+    // 確認待ちの調査を完了にできるときの、人が見る結果の実行の ID。できなければ null。画面が、「完了にする」を出すかと、送る実行の ID に使う。MCP の入口には出さない。
     confirmRunId: item.confirmRunId,
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:

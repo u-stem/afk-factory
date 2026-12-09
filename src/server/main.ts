@@ -786,7 +786,7 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     onError: logRunnerError,
   }),
-  // 人が選んだときだけ、結果確認待ちの調査を完了にする。MCP の入口には渡さない。
+  // 人が選んだときだけ、確認待ちの調査を完了にする。MCP の入口には渡さない。
   confirmWorkItem: createConfirmWorkItem({
     workItems: repository,
     runs: runRepository,

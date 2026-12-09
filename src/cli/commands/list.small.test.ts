@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseStatus } from "@/cli/commands/list";
+import { parseStatuses } from "@/cli/commands/list";
 import { CliError } from "@/cli/errors";
 import { cli, factory, json, product, summary } from "@/cli/fakes.test-support";
 import type { WorkItemStatus } from "@/shared/api-types";
@@ -41,6 +41,60 @@ describe("afkctl list", () => {
         "",
       ].join("\n"),
     ]);
+  });
+
+  test("lists a pull request that waits and a result that waits under one heading", async () => {
+    const result = await cli(["list"], {
+      ...ROUTES,
+      "GET /api/work-items": json({
+        ...UNFINISHED,
+        items: [
+          summary({ number: 4, title: "調べた", status: "reported" }),
+          summary({ number: 3, title: "直した", status: "in_review" }),
+        ],
+      }),
+    });
+
+    expect(result.stdout).toBe(
+      [
+        "確認待ち (2)",
+        "  #4  機能  調べた  12月4日",
+        "            調査の結果が出ました",
+        "  #3  機能  直した  12月4日",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("keeps both kinds of waiting when it is asked for by the name on the screen", async () => {
+    const result = await cli(["list", "--status", "確認待ち"], {
+      ...ROUTES,
+      "GET /api/work-items": json({
+        ...UNFINISHED,
+        items: [
+          summary({ number: 4, title: "調べた", status: "reported" }),
+          summary({ number: 3, title: "直した", status: "in_review" }),
+          summary({ number: 2, title: "待つ", status: "todo" }),
+        ],
+      }),
+    });
+
+    expect(result.stdout).toContain("確認待ち (2)");
+  });
+
+  test("keeps only the results that wait when it is asked for by the API name", async () => {
+    const result = await cli(["list", "--status", "reported"], {
+      ...ROUTES,
+      "GET /api/work-items": json({
+        ...UNFINISHED,
+        items: [
+          summary({ number: 4, title: "調べた", status: "reported" }),
+          summary({ number: 3, title: "直した", status: "in_review" }),
+        ],
+      }),
+    });
+
+    expect(result.stdout).toContain("確認待ち (1)");
   });
 
   test("says nothing starts when auto-run is off, as the screen does", async () => {
@@ -383,17 +437,20 @@ describe("afkctl list", () => {
   });
 });
 
-describe("parseStatus", () => {
-  test.each<[string, string, WorkItemStatus]>([
-    ["the API name", "on_hold", "on_hold"],
-    ["the API name in capitals", "ON_HOLD", "on_hold"],
-    ["the name on the screen", "保留", "on_hold"],
-    ["a name with spaces", " failed ", "failed"],
-  ])("reads %s", (_case, text, status) => {
-    expect(parseStatus(text)).toBe(status);
+describe("parseStatuses", () => {
+  test.each<[string, string, WorkItemStatus[]]>([
+    ["the API name", "on_hold", ["on_hold"]],
+    ["the API name in capitals", "ON_HOLD", ["on_hold"]],
+    ["the name on the screen", "保留", ["on_hold"]],
+    ["a name with spaces", " failed ", ["failed"]],
+    ["the API name of the PRs that wait", "in_review", ["in_review"]],
+    ["the API name of the results that wait", "reported", ["reported"]],
+    ["the name that two statuses share", "確認待ち", ["in_review", "reported"]],
+  ])("reads %s", (_case, text, statuses) => {
+    expect(parseStatuses(text)).toEqual(statuses);
   });
 
   test("rejects an unknown status with the list of statuses", () => {
-    expect(() => parseStatus("かも")).toThrow(CliError);
+    expect(() => parseStatuses("かも")).toThrow(CliError);
   });
 });

@@ -456,7 +456,7 @@ describe("stallReasonText", () => {
     const blocked = item("todo", { startBlocker: "investigation_backlog" });
 
     expect(stallReasonText(blocked, NOW_MS)).toBe(
-      "結果確認待ちの調査が上限に達しています。結果を確認すると、着手します",
+      "確認待ちの調査が上限に達しています。結果を確認すると、着手します",
     );
   });
 

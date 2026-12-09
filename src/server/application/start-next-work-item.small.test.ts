@@ -258,7 +258,7 @@ type Options = {
   renamedTo?: Readonly<Record<string, string>>;
   /** GitHub で確かめた後に返す、一時停止の実行。確かめを待つ間に、中止して元に戻されたとき。 */
   pausedAfterCheck?: readonly Run[];
-  /** 状態ごとの項目の数。結果確認待ちの調査の上限を確かめるときに渡す。 */
+  /** 状態ごとの項目の数。確認待ちの調査の上限を確かめるときに渡す。 */
   statusCounts?: Partial<Record<WorkItemStatus, number>>;
   /** GitHub での確かめを差し替える。`access` と `renamedTo` より先に効く。 */
   checkRepository?: CheckRepository;
