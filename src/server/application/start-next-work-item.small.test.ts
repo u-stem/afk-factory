@@ -1141,6 +1141,59 @@ describe("re-validating the extension repository by its GitHub id", () => {
       expect(world.added[0]?.extensionRepository).toBe("acme/kit-new");
     });
 
+    // 拡張リポジトリは、正しいと分かっている。全体の確かめは飛ばされ、改名は、着手の確かめの中で見つかる。
+    async function knownValidThenRenamed(options: Options) {
+      const world = setUp(options);
+      const answer = world.extensionAnswers[KIT_ID];
+      delete world.extensionAnswers[KIT_ID];
+      await world.extensionChecks
+        .beginRound()
+        .check({ fullName: "acme/kit", githubId: KIT_ID }, { throttle: false });
+      world.clock.now = new Date(world.clock.now.getTime() + 10 * 60_000);
+      if (answer !== undefined) world.extensionAnswers[KIT_ID] = answer;
+      return world;
+    }
+
+    test("marks the item under the new name when the sync fails after the rename was found", async () => {
+      const world = await knownValidThenRenamed({
+        ...RENAMED,
+        syncs: { "acme/kit-new": { ok: false, detail: "offline" } },
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-a")).toEqual({
+        reason: "extension_unavailable",
+        repository: "acme/kit-new",
+      });
+    });
+
+    test("marks the item under the new name when the contents turn out invalid", async () => {
+      const world = await knownValidThenRenamed({
+        ...RENAMED,
+        syncs: {
+          "acme/kit-new": {
+            ok: true,
+            defaultBranch: "main",
+            sha: "f".repeat(40),
+          },
+        },
+        extensionStages: {
+          "acme/kit-new": {
+            ok: false,
+            issues: [{ file: "mcp.json", problem: "not_json" }],
+          },
+        },
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-a")).toMatchObject({
+        reason: "extension_invalid",
+        repository: "acme/kit-new",
+      });
+    });
+
     test("follows the id when the old name has since become another repository", async () => {
       // 結んだ名前は、別のリポジトリのものになった。ID が指す今の名前だけを使う。
       const world = setUp(RENAMED);

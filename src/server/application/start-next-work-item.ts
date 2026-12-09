@@ -1202,15 +1202,18 @@ async function hasExtension(
       },
     };
   }
+  // 印の名前は、確かめの後に保存先から読み直した名前にする。確かめが改名を書き戻していると、確かめる前に読んだ名前は古い。
+  const name =
+    extensionOf(deps, candidate.productId)?.fullName ?? link.fullName;
   deps.blocks.set(
     id,
     outcome.kind === "checked" && outcome.verdict.kind === "invalid"
       ? {
           reason: "extension_invalid",
-          repository: outcome.fullName,
+          repository: name,
           issues: outcome.verdict.issues,
         }
-      : { reason: "extension_unavailable", repository: link.fullName },
+      : { reason: "extension_unavailable", repository: name },
   );
   return { kind: "blocked" };
 }
