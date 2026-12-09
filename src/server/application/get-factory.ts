@@ -15,6 +15,7 @@ import type {
   LoginStatus,
 } from "@/server/application/ports/factory-status";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type { ReplyPostStore } from "@/server/application/ports/reply-post-store";
 import type {
   Run,
   RunRepository,
@@ -128,6 +129,8 @@ export function createGetFactory(deps: {
     ChangeRequestRepository,
     "listMarksByPullRequest"
   >;
+  /** GitHub への返信の投稿の記録。止めた返信を、人の出番にするために読む。 */
+  readonly posts: Pick<ReplyPostStore, "listHeld">;
   readonly control: Pick<RunControl, "hasActive">;
   /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
   readonly finishedRuns: { readonly recent: () => readonly Run[] };
@@ -262,6 +265,7 @@ export function createGetFactory(deps: {
         failedRevisions: deps.runs.listFailedRevisionsInReview(),
         answeredRevisions: deps.runs.listAnsweredRevisionsInReview(),
         pausedIntakes: pausedIntakes(),
+        heldReplies: deps.posts.listHeld(),
         workItems: deps.workItems,
       }),
       nextPullRequestCheckAtMs: deps.pullRequestSchedule.nextAtMs(),

@@ -75,7 +75,7 @@ export function createReceiveGithubComments(deps: {
     "findQueued" | "listMarksByPullRequest" | "findByRunId"
   >;
   readonly store: CommentIntakeStore;
-  readonly comments: GithubComments;
+  readonly comments: Pick<GithubComments, "readPullRequest" | "readContents">;
   readonly holds: CommentIntakeHolds;
   /** 回数の上限に当たったときに、問い合わせを控える時刻の置き場。項目の詳細が、受け取りを再開する時刻を出すのに読む。 */
   readonly backoff: CommentIntakeBackoff;

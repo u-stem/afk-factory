@@ -159,7 +159,7 @@ export function fakeContext(
       changeRequests: { findByRunId: unused, recordReplies: unused },
       leaks: { scan: unused, scanText: unused },
       checkPushTarget: unused,
-      ciExposure: { read: unused },
+      ciExposure: { read: unused, readWorkflows: unused },
       extensions: { write: unused },
       status: { recordRateLimit: unused },
       clock: { now: () => now },

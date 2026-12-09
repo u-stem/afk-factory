@@ -1,0 +1,227 @@
+import type { ChangeRequestReplyKind } from "@/server/domain/change-request";
+import type { GithubCommentKind } from "@/server/domain/github-comment";
+import type { ReplyPost, ReplyPostReason } from "@/server/domain/github-reply";
+
+/**
+ * 投稿の対象。依頼の中身への返信か、依頼ごとの知らせ。
+ *
+ * `entryId` が null なら、実行が失敗か中止で終わったときの、PR への1つの知らせである。
+ */
+export type PostTarget = {
+  readonly requestId: string;
+  readonly entryId: string | null;
+};
+
+/**
+ * 投稿の候補になる、GitHub から受け取った中身。
+ *
+ * 画面と CLI で打った中身(`screen`)は、候補にならない。保存先が、種別と GitHub の ID で絞る。
+ */
+export type PostableEntry = {
+  readonly id: string;
+  readonly kind: GithubCommentKind;
+  /** コメントの整数の ID。 */
+  readonly databaseId: number;
+  /** レビューのコメントが属するスレッドの ID。ほかの種別は null。 */
+  readonly threadNodeId: string | null;
+  /** 修正の実行の答え。まだ答えていなければ null。 */
+  readonly reply: {
+    readonly kind: ChangeRequestReplyKind;
+    readonly body: string;
+  } | null;
+  /** 投稿の記録。まだ何も書いていなければ null。 */
+  readonly post: ReplyPost | null;
+};
+
+/** 実行が終わった、GitHub のコメントを含む依頼。 */
+export type PostableRequest = {
+  readonly requestId: string;
+  readonly workItemId: string;
+  /** PR を作った実行。 */
+  readonly originRunId: string;
+  /** 依頼で始めた修正の実行。 */
+  readonly runId: string;
+  /** 修正の実行の結果。 */
+  readonly result: "succeeded" | "failed" | "canceled";
+  /** 実行が返信する、PR のリポジトリの正式な表記。 */
+  readonly repository: string;
+  readonly prNumber: number;
+  /** 修正の実行が push したコミット。push していなければ null。 */
+  readonly pushedSha: string | null;
+  /** GitHub から受け取った中身。並び順に。 */
+  readonly entries: readonly PostableEntry[];
+  /** 依頼ごとの知らせの記録。まだ何も書いていなければ null。 */
+  readonly notice: ReplyPost | null;
+};
+
+/** 投稿の記録1行。画面が、中身と依頼に結ぶ。 */
+export type RecordedPost = {
+  readonly requestId: string;
+  /** 返信した中身。依頼ごとの知らせなら null。 */
+  readonly entryId: string | null;
+  readonly post: ReplyPost;
+};
+
+/** 返信を止めた依頼。人の出番になる。 */
+export type HeldRequest = {
+  /** 依頼で始めた修正の実行。 */
+  readonly runId: string;
+  readonly workItemId: string;
+};
+
+/** `complete` に渡す、投稿できた結果。 */
+type PostedComment = {
+  /** 本文を含めたか、枠だけか。 */
+  readonly state: "posted" | "posted_frame_only";
+  /** 枠だけにした理由。本文を含めたなら null。 */
+  readonly reason: ReplyPostReason | null;
+  /** 投稿したコメントの ID(GraphQL のノードの ID)。 */
+  readonly nodeId: string;
+  /** 記録に残してよい URL(`trustedCommentUrl`)。残せなければ null。 */
+  readonly url: string | null;
+  /** 投稿したコメントの種別。受け取り記録に書く。 */
+  readonly kind: GithubCommentKind;
+  /** コメントがある PR を作った実行。受け取り記録に書く。 */
+  readonly originRunId: string;
+};
+
+/**
+ * GitHub への返信の投稿の記録の保存先。
+ *
+ * 投稿は、1回までにする。`begin` が、GitHub を呼ぶ前に、呼ぶ権利を1つのトランザクションで取る。
+ * 呼んだ結果が分からないものは、`posting` のまま残るか、`fail` で分からなかったと書く。どちらも、`begin` は二度と許さない。
+ * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。ただし、投稿の候補の読み出し(`listPostable`)は、その行の依頼だけを外す。
+ */
+export interface ReplyPostStore {
+  /**
+   * 返信の投稿を初めて動かした時刻を返す。まだ書いていなければ、`now` を書いて返す。
+   *
+   * 一度書いた時刻は変えない。この時刻より前に終わった実行の返信は、投稿しない。
+   *
+   * @param now 今の時刻。
+   */
+  enabledAt(now: Date): Date;
+
+  /**
+   * 投稿の候補の依頼を返す。
+   *
+   * 次をすべて満たす依頼だけを返す。
+   * - 実行を始めていて、その実行が `sinceMs` 以降に、成功、失敗、中止のどれかで終わった
+   * - 作業項目が消えておらず、実行が PR を持つ
+   * - GitHub のコメントから受け取った中身を、1つ以上持つ
+   *
+   * 中身は、種別が GitHub のコメントで、GitHub の ID を持つものだけを返す。画面と CLI で打った中身は返さない。
+   * 並びは、実行が終わった古い順にする。
+   * 依頼の中身か投稿の記録に、正しくない行(知らない状態、知らない理由、片方だけの答え)があれば、その依頼だけを外す。
+   * ほかの依頼は、返す。
+   *
+   * @param sinceMs この時刻(UTC のミリ秒)より前に終わった実行は、返さない。呼ぶ側が、初めて動かした時刻と、投稿する期間の始まりの、遅い方を渡す。
+   * @param onInvalid 正しくない行のために外した依頼の ID を受け取る関数。
+   */
+  listPostable(
+    sinceMs: number,
+    onInvalid: (requestId: string) => void,
+  ): readonly PostableRequest[];
+
+  /**
+   * 同じ PR への、すべての依頼の、画面と CLI で打った中身の文を返す。
+   *
+   * 返信の本文が、打った文を写していないかの確かめに使う。
+   *
+   * @param originRunId PR を作った実行。
+   */
+  screenBodies(originRunId: string): readonly string[];
+
+  /**
+   * 投稿を始める印を書き、GitHub を呼ぶ権利を取る。
+   *
+   * 確かめと書き込みは、1つのトランザクションで行う。
+   * - 記録がなければ、`posting` の行を足す。呼ぶ回数は 1
+   * - 確かに書かれていない(`rejected`、`rate_limited`)記録を、試し直してよいとき(`canRetryPost`)は、`posting` に戻し、回数を 1 足す
+   * - それ以外は、何も書かない
+   *
+   * @param target 投稿の対象。
+   * @param id 行を足すときの ID。
+   * @param at 今の時刻。
+   * @returns 権利を取れたら true。記録があるか、試し直せなければ false。
+   */
+  begin(target: PostTarget, id: string, at: Date): boolean;
+
+  /**
+   * GitHub を呼ばずに決めた結果を書く。止めたか、投稿しなかった。
+   *
+   * 記録がないか、確かに書かれていない(`rejected`、`rate_limited`)記録のときだけ書く。
+   *
+   * @param target 投稿の対象。
+   * @param result 状態と理由。
+   * @param id 行を足すときの ID。
+   * @param at 今の時刻。
+   * @returns 書けたら true。
+   */
+  settle(
+    target: PostTarget,
+    result: {
+      readonly state: "held" | "skipped";
+      readonly reason: ReplyPostReason;
+    },
+    id: string,
+    at: Date,
+  ): boolean;
+
+  /**
+   * 投稿できたことを書く。
+   *
+   * 記録の更新と、受け取り記録(`github_comments`)への `factory_posted` の行を、1つのトランザクションで書く。
+   * 受け取りが、ファクトリー自身の返信を、依頼にしないため。
+   * `posting` の記録がなければ、例外を投げる。
+   *
+   * @param target 投稿の対象。
+   * @param comment 投稿したコメント。
+   * @param at 今の時刻。
+   */
+  complete(target: PostTarget, comment: PostedComment, at: Date): void;
+
+  /**
+   * 投稿できなかったことを書く。
+   *
+   * `rejected` は確かに断られたこと(何も書かれていない)。数回まで試し直す。
+   * `rate_limited` は、GitHub の回数の上限に当たったこと(何も書かれていない)。試す回数に数えず、上限なしで試し直す。
+   * `unknown_outcome` は、書かれたか分からないこと。試し直さない。
+   * `posting` の記録がなければ、例外を投げる。
+   *
+   * @param target 投稿の対象。
+   * @param reason 失敗の種類。
+   * @param at 今の時刻。
+   */
+  fail(
+    target: PostTarget,
+    reason: "rejected" | "rate_limited" | "unknown_outcome",
+    at: Date,
+  ): void;
+
+  /**
+   * `before` より前に始めた、結果を書いていない投稿(`posting`)を、結果が分からないものにする。
+   *
+   * サーバーが、GitHub を呼んだ後、結果を書く前に止まったときの行である。試し直さない。
+   *
+   * @param beforeMs この時刻(UTC のミリ秒)より前に書いた行を対象にする。
+   * @param at 今の時刻。
+   * @returns 書き換えた行の数。
+   */
+  abandonStale(beforeMs: number, at: Date): number;
+
+  /**
+   * 作業項目の、投稿の記録をすべて返す。画面が、返信の下の1行にするために使う。
+   *
+   * @param workItemId 作業項目の ID。
+   */
+  listByWorkItem(workItemId: string): readonly RecordedPost[];
+
+  /**
+   * 返信を止めた依頼を返す。人の出番になる。
+   *
+   * 作業項目が確認待ちで、その依頼で始めた実行が、項目の最新の実行であるものだけ。
+   * 新しい実行が始まるか、項目が確認待ちを離れると、返さなくなる。
+   */
+  listHeld(): readonly HeldRequest[];
+}

@@ -12,6 +12,12 @@ export type CommentToRead = {
   readonly id: string;
 };
 
+/** PR の今の印。書き込みの直前に、PR が書いてよい状態かを確かめるために読む。 */
+type PullRequestHead = Pick<
+  GithubPullRequestComments["pullRequest"],
+  "id" | "state" | "headSha"
+>;
+
 /**
  * PR のコメントを GitHub から読む。
  *
@@ -36,6 +42,20 @@ export interface GithubComments {
     fullName: string,
     number: number,
   ): Promise<GithubAnswer<GithubPullRequestComments | null>>;
+
+  /**
+   * PR の ID と状態と先頭のコミットだけを読む。コメントは読まない。
+   *
+   * 書き込みの直前に、PR が開いていて、先頭が変わっていないかを、軽い問い合わせで確かめるために使う。
+   *
+   * @param fullName リポジトリの正式な表記(`owner/name`)。
+   * @param number PR の番号。
+   * @returns PR の印。リポジトリか PR が読めない(見つからない、権限がない)ときは null。
+   */
+  readPullRequestHead(
+    fullName: string,
+    number: number,
+  ): Promise<GithubAnswer<PullRequestHead | null>>;
 
   /**
    * コメントの本文と位置を読む。

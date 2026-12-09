@@ -179,6 +179,7 @@ describe("readPullRequest", () => {
       value: {
         viewerId: "U_me",
         pullRequest: {
+          id: "PR_1",
           author: { kind: "user", id: "U_me" },
           headSha: HEAD,
           state: "OPEN",
@@ -810,6 +811,114 @@ describe("readPullRequest", () => {
     );
 
     expect(answer).toEqual({ ok: false, failure: "gh_missing" });
+  });
+});
+
+describe("readPullRequestHead", () => {
+  const LIGHT = { data: { repository: { pullRequest: null } } };
+
+  function head(overrides: Record<string, unknown> = {}) {
+    return {
+      data: {
+        repository: {
+          pullRequest: {
+            id: "PR_1",
+            headRefOid: HEAD,
+            state: "OPEN",
+            ...overrides,
+          },
+        },
+      },
+    };
+  }
+
+  test("reads the id, the state and the head, and nothing else", async () => {
+    const gh = fakeGh([{ json: head() }]);
+
+    expect(await comments(gh).readPullRequestHead("acme/web", 7)).toEqual({
+      ok: true,
+      value: { id: "PR_1", state: "OPEN", headSha: HEAD },
+    });
+  });
+
+  test("asks for no comment of the pull request, with the repository as variables", async () => {
+    const gh = fakeGh([{ json: head() }]);
+
+    await comments(gh).readPullRequestHead("acme/web", 7);
+
+    expect(
+      argsOf(1).filter((arg) =>
+        /comments|reviews|owner=|name=|number=/.test(arg),
+      ),
+    ).toEqual(["owner=acme", "name=web", "number=7"]);
+  });
+
+  test("calls gh once", async () => {
+    const gh = fakeGh([{ json: head() }]);
+
+    await comments(gh).readPullRequestHead("acme/web", 7);
+
+    expect(calls()).toBe(1);
+  });
+
+  test("answers null for a pull request that cannot be read", async () => {
+    const gh = fakeGh([{ json: LIGHT }]);
+
+    expect(await comments(gh).readPullRequestHead("acme/web", 7)).toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  test("answers null for a repository that cannot be read", async () => {
+    const gh = fakeGh([{ json: { data: { repository: null } } }]);
+
+    expect(await comments(gh).readPullRequestHead("acme/web", 7)).toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  test.each([
+    ["an abbreviated head", { headRefOid: "abc" }],
+    ["no state", { state: undefined }],
+    ["an empty id", { id: "" }],
+  ])("fails for %s", async (_case, overrides) => {
+    const gh = fakeGh([{ json: head(overrides) }]);
+
+    expect(await comments(gh).readPullRequestHead("acme/web", 7)).toEqual({
+      ok: false,
+      failure: "gh_unexpected",
+    });
+  });
+
+  test.each([
+    ["a repository name that is malformed", "acme", 7],
+    ["a number that is zero", "acme/web", 0],
+    ["a number that is not an integer", "acme/web", 1.5],
+  ])("fails without calling gh for %s", async (_case, fullName, number) => {
+    const gh = fakeGh([{ json: head() }]);
+
+    const answer = await comments(gh).readPullRequestHead(fullName, number);
+
+    expect([answer, calls()]).toEqual([
+      { ok: false, failure: "gh_unexpected" },
+      0,
+    ]);
+  });
+
+  test("fails with the rate limit", async () => {
+    const gh = fakeGh([
+      {
+        json: { errors: [{ type: "RATE_LIMITED", message: "slow down" }] },
+        exitCode: 1,
+      },
+    ]);
+
+    expect(await comments(gh).readPullRequestHead("acme/web", 7)).toEqual({
+      ok: false,
+      failure: "gh_rate_limited",
+    });
   });
 });
 

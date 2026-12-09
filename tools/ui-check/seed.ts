@@ -304,6 +304,7 @@ export type SeedGithubComment = FakeCommentsFile["comments"][number];
  *
  * - `answered`: `merged` の項目。画面からの質問に答えた後に、行コメントと会話のコメントを1件ずつ置く。どちらも末尾が「?」なので、コミットせずに答える
  * - `revised`: `revised` の項目。3回に分けて、会話の質問を1件ずつ置く。そのつど受け取って答え、画面からの依頼を挟まずに3回続けて、受け取りが止まる
+ * - `declined`: `closed` の項目。見送られる頼みを出した後に、会話のコメントを1件置く。「書き直」を含むので見送り、答えは外の資料を案内するので、ファクトリーが返信を止める
  * - `revision`: `revision` の項目。行コメントと会話のコメントを1件ずつ置く。実行の枠が埋まっている間は、並んだままになる
  */
 export const GITHUB_COMMENTS = {
@@ -348,6 +349,14 @@ export const GITHUB_COMMENTS = {
       id: "IC_revised_3",
       databaseId: 5103,
       body: "英語版の件名は、どのファイルで決めていますか?",
+    },
+  ],
+  declined: [
+    {
+      kind: "issue_comment",
+      id: "IC_declined_1",
+      databaseId: 5301,
+      body: "画像の読み込みは、別のライブラリに書き直してもらえますか。",
     },
   ],
   revision: [

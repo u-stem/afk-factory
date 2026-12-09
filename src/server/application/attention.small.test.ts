@@ -105,6 +105,7 @@ function attentionOf(
     failedRevisions: input.failedRevisions ?? [],
     answeredRevisions: input.answeredRevisions ?? [],
     pausedIntakes: input.pausedIntakes ?? [],
+    heldReplies: input.heldReplies ?? [],
     workItems: { findById: (id) => items.find((item) => item.id === id) },
   });
 }
@@ -288,6 +289,42 @@ describe("listAttention", () => {
           ],
         }).map((attention) => attention.kind),
       ).toEqual(["change_request_answered", "comment_intake_paused"]);
+    });
+  });
+
+  describe("a reply that was held", () => {
+    const HELD = { runId: "run-revision", workItemId: "item-1" };
+
+    test("lists the item with a held reply", () => {
+      expect(attentionOf({ heldReplies: [HELD] })).toEqual([
+        {
+          key: "reply_held:run-revision",
+          kind: "reply_held",
+          workItemId: "item-1",
+          title: "Title of item-1",
+        },
+      ]);
+    });
+
+    test("keys the entry by the revision run", () => {
+      expect(
+        attentionOf({
+          heldReplies: [{ ...HELD, runId: "run-9" }],
+        }).map((attention) => attention.key),
+      ).toEqual(["reply_held:run-9"]);
+    });
+
+    test("skips an item that is gone", () => {
+      expect(attentionOf({ heldReplies: [HELD], items: [] })).toEqual([]);
+    });
+
+    test("lists the held replies after the paused receipts", () => {
+      expect(
+        attentionOf({
+          heldReplies: [HELD],
+          pausedIntakes: [{ originRunId: "run-0", workItemId: "item-1" }],
+        }).map((attention) => attention.kind),
+      ).toEqual(["comment_intake_paused", "reply_held"]);
     });
   });
 

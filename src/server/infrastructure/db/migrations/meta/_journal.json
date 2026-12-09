@@ -358,6 +358,20 @@
       "when": 1796824005393,
       "tag": "0050_add_product_extension",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "6",
+      "when": 1796824065393,
+      "tag": "0051_github_posts",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "6",
+      "when": 1796827733283,
+      "tag": "0052_reply_posting_enabled_at",
+      "breakpoints": true
     }
   ]
 }

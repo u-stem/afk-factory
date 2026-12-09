@@ -171,6 +171,18 @@ export interface RunRepository {
   lastPushedSha(originRunId: string): string | null;
 
   /**
+   * `runId` の実行より後に、同じ PR への実行が push したかを答える。
+   *
+   * 後かどうかは、始めた時刻と、同じなら実行の番号(`attempt`)で決める(`lastPushedSha` と同じ並び)。
+   * `runId` の実行自身は、数えない。失敗か中止で終わった実行の知らせが、後の push と食い違わないかの確かめに使う。
+   *
+   * @param originRunId PR を作った実行の ID。
+   * @param runId 確かめる実行の ID。
+   * @returns 後に push した実行があれば true。`runId` の実行がなければ false。
+   */
+  pushedAfter(originRunId: string, runId: string): boolean;
+
+  /**
    * PR にファクトリーが push したコミットを、すべて返す。
    *
    * PR を作った実行と、その PR への修正の実行の `pushedSha` を、重ならないように並べる。並びは決めない。

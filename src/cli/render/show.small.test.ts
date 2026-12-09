@@ -7,6 +7,7 @@ import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
 import { displayWidth } from "@/cli/lib/text";
 import { renderDetail } from "@/cli/render/show";
+import type { ReplyPost } from "@/shared/api-types";
 
 const PLAIN: RenderEnv = {
   style: createStyle(false),
@@ -457,7 +458,9 @@ describe("renderDetail", () => {
       entries: readonly {
         body: string;
         reply: { kind: "fix" | "answer" | "decline"; body: string } | null;
+        post?: ReplyPost;
       }[],
+      notice: ReplyPost | null = null,
     ) {
       return run({
         id: "run-2",
@@ -472,9 +475,14 @@ describe("renderDetail", () => {
             reply:
               entry.reply === null
                 ? null
-                : { ...entry.reply, repliedAt: REQUESTED_AT },
+                : {
+                    ...entry.reply,
+                    repliedAt: REQUESTED_AT,
+                    post: entry.post ?? null,
+                  },
           })),
           requestedAt: REQUESTED_AT,
+          notice,
         },
       });
     }
@@ -505,6 +513,78 @@ describe("renderDetail", () => {
         "  │ なぜこの名前ですか?",
         "  回答",
         "  │ 意図した名前です。",
+      ]);
+    });
+
+    test("tells below the reply that it was posted to GitHub, with the link", () => {
+      const revision = revisionWith([
+        {
+          body: "なぜですか?",
+          reply: { kind: "answer", body: "意図です。" },
+          post: {
+            state: "posted",
+            reason: null,
+            url: "https://github.com/acme/web/pull/7#issuecomment-9",
+            retry: false,
+          },
+        },
+      ]);
+
+      const lines = show(
+        detail({ status: "in_review" }),
+        [revision],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines).slice(-2)).toEqual([
+        "  │ 意図です。",
+        "  GitHub に返信しました · https://github.com/acme/web/pull/7#issuecomment-9",
+      ]);
+    });
+
+    test("tells below the reply why it was held", () => {
+      const revision = revisionWith([
+        {
+          body: "なぜですか?",
+          reply: { kind: "answer", body: "意図です。" },
+          post: { state: "held", reason: "url", url: null, retry: false },
+        },
+      ]);
+
+      const lines = show(
+        detail({ status: "in_review" }),
+        [revision],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines).at(-1)).toBe(
+        "  GitHub への返信を止めました（本文に、このリポジトリの外を指す URL があるため）",
+      );
+    });
+
+    test("tells the notice of a failed request after its entries", () => {
+      const revision = revisionWith([{ body: "直して", reply: null }], {
+        state: "posted",
+        reason: null,
+        url: null,
+        retry: false,
+      });
+
+      const lines = show(
+        detail({ status: "in_review" }),
+        [revision],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines)).toEqual([
+        "修正依頼の答え",
+        "  2 回目 · 12月7日 12:00に依頼",
+        "  │ 直して",
+        "",
+        "  GitHub に、失敗の知らせを書きました",
       ]);
     });
 
@@ -848,10 +928,12 @@ describe("renderDetail", () => {
                 kind: "answer",
                 body: "意図です。",
                 repliedAt: REQUESTED_AT,
+                post: null,
               },
             },
           ],
           requestedAt: REQUESTED_AT,
+          notice: null,
         },
       });
 

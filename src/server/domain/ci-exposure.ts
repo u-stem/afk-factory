@@ -506,3 +506,59 @@ export function judgeCiExposure(settings: CiSettings): CiFinding[] {
       : settings.workflows.flatMap(workflowFileFindings)),
   ];
 }
+
+// コメントで動くきっかけ。PR への会話のコメント、レビューのコメント、レビューが、ワークフローを起こす。
+// コメントの文は、これらのワークフローが読むので、ファクトリーが書く本文が、ワークフローに届きうる。
+const COMMENT_TRIGGERS: readonly string[] = [
+  "issue_comment",
+  "pull_request_review_comment",
+  "pull_request_review",
+];
+
+/**
+ * ワークフローが、ファクトリーのコメントで動くかを決める。既定のブランチの分と、PR の先頭のコミットの分に、それぞれ使う。
+ *
+ * - `comment_workflow`: コメントで動くワークフローが1つ以上ある
+ * - `unreadable`: 読めなかったワークフローがある(フォルダごと読めなかった場合を含む)
+ * - `clear`: どのワークフローも、コメントで動かない
+ *
+ * コメントで動くものが見つかれば、読めなかったものがあっても `comment_workflow` を返す。
+ * きっかけの名前は、大文字と小文字を区別せずに照らす。
+ * ワークフローがなければ `clear` を返す。Actions が無効かは見ない。無効でも、有効にされうるため。
+ * ワークフローを読む処理は、CI の設定の確かめ(`judgeCiExposure`)と同じものを使う(`readWorkflows`)。
+ *
+ * @param workflows gh で読んだ、1つの版のワークフロー。フォルダごと読めなければ `UNREADABLE`。
+ */
+export function judgeCommentWorkflows(
+  workflows: readonly WorkflowRead[] | typeof UNREADABLE,
+): "clear" | "comment_workflow" | "unreadable" {
+  if (workflows === UNREADABLE) return "unreadable";
+  const reads = workflows.map((workflow) =>
+    workflow.triggers === UNREADABLE
+      ? UNREADABLE
+      : workflow.triggers.some((trigger) =>
+          COMMENT_TRIGGERS.includes(trigger.toLowerCase()),
+        ),
+  );
+  if (reads.includes(true)) return "comment_workflow";
+  return reads.includes(UNREADABLE) ? "unreadable" : "clear";
+}
+
+/** `judgeCommentWorkflows` の答え。 */
+type CommentWorkflowVerdict = ReturnType<typeof judgeCommentWorkflows>;
+
+/**
+ * 複数の版のワークフローの答えから、いちばん厳しいものを選ぶ。
+ *
+ * 厳しい順は、`comment_workflow`、`unreadable`、`clear` である。
+ * 既定のブランチと、PR の先頭のコミットのように、どちらでコメントが動くか決められないときに使う。
+ * 答えがなければ `clear` を返す。
+ *
+ * @param verdicts `judgeCommentWorkflows` の答えの並び。
+ */
+export function strictestCommentVerdict(
+  verdicts: readonly CommentWorkflowVerdict[],
+): CommentWorkflowVerdict {
+  if (verdicts.includes("comment_workflow")) return "comment_workflow";
+  return verdicts.includes("unreadable") ? "unreadable" : "clear";
+}

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import { createGetFactory } from "@/server/application/get-factory";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
+import type { HeldRequest } from "@/server/application/ports/reply-post-store";
 import type {
   AnsweredRevision,
   InReviewRun,
@@ -140,6 +141,8 @@ type Options = {
   started?: readonly ChangeRequest[];
   /** 一時停止の実行。作業項目も一時停止にある。 */
   pausedRuns?: readonly Run[];
+  /** 返信を止めた依頼。 */
+  heldReplies?: readonly HeldRequest[];
   /** 項目がないか、消えているとき。 */
   noItem?: boolean;
   /** 実行の流れが動いているとき。 */
@@ -207,6 +210,7 @@ function setUp(options: Options = {}) {
       listMarksByPullRequest: (_workItemId, originRunId) =>
         marksOf(options.started ?? [], originRunId),
     },
+    posts: { listHeld: () => options.heldReplies ?? [] },
     finishedRuns: { recent: () => options.finished ?? [] },
     workItems: {
       findById: (id) =>
@@ -464,6 +468,21 @@ describe("createGetFactory", () => {
         {
           key: "comment_intake:run-0",
           kind: "comment_intake_paused",
+          workItemId: "item-1",
+          title: "Title of item-1",
+        },
+      ]);
+    });
+
+    test("lists a request whose reply was held", async () => {
+      const { getFactory } = setUp({
+        heldReplies: [{ runId: "run-1", workItemId: "item-1" }],
+      });
+
+      expect((await getFactory()).attention).toEqual([
+        {
+          key: "reply_held:run-1",
+          kind: "reply_held",
           workItemId: "item-1",
           title: "Title of item-1",
         },

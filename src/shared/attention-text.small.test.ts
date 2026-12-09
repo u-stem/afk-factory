@@ -107,6 +107,17 @@ describe("attentionText", () => {
       "GitHub のコメントの受け取りを止めました",
       "ログインを直す",
     ],
+    [
+      "a reply to GitHub that was held",
+      {
+        key: "a",
+        kind: "reply_held",
+        workItemId: "w",
+        title: "ログインを直す",
+      },
+      "GitHub への返信を止めました",
+      "ログインを直す",
+    ],
   ])("tells the entry (%s)", (_case, entry, title, body) => {
     expect(attentionText(entry)).toEqual({ title, body });
   });
@@ -123,6 +134,7 @@ describe("ATTENTION_CONDITIONS", () => {
       "change_request_answered",
       "change_request_declined",
       "comment_intake_paused",
+      "reply_held",
     ]);
   });
 });

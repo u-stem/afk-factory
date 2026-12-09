@@ -85,6 +85,43 @@ describe("proseText on invisible characters and line breaks", () => {
   });
 });
 
+describe("proseText on characters that show nothing", () => {
+  // [名前, 文字]。範囲は、両端を確かめる。
+  const INVISIBLE_CHARACTERS: readonly (readonly [string, string])[] = [
+    ["the first variation selector", "\uFE00"],
+    ["the last variation selector", "\uFE0F"],
+    ["the first variation selector of the supplement", "\u{E0100}"],
+    ["the last variation selector of the supplement", "\u{E01EF}"],
+    ["the combining grapheme joiner", "\u034F"],
+    ["the Hangul choseong filler", "\u115F"],
+    ["the Hangul jungseong filler", "\u1160"],
+    ["the Hangul filler", "\u3164"],
+    ["the halfwidth Hangul filler", "\uFFA0"],
+    ["the braille pattern blank", "\u2800"],
+  ];
+
+  test.each(INVISIBLE_CHARACTERS)("removes %s", (_name, character) => {
+    expect(proseText(`@${character}octocat`)).toBe("`@octocat`");
+  });
+
+  test.each(INVISIBLE_CHARACTERS)(
+    "leaves nothing of a line made only of %s",
+    (_name, character) => {
+      expect(proseText(character.repeat(3))).toBe("");
+    },
+  );
+
+  test.each([
+    ["the character after the variation selectors", "\uFE10"],
+    ["the Hangul letter after the filler", "\u3165"],
+    ["a braille pattern with a dot", "\u2801"],
+    ["the character before the variation selector supplement", "\u{E00FF}"],
+    ["the character after the variation selector supplement", "\u{E01F0}"],
+  ])("keeps %s", (_name, character) => {
+    expect(proseText(`a${character}b`)).toBe(`a${character}b`);
+  });
+});
+
 describe("proseText on a long input", () => {
   const LENGTH = 200_000;
 

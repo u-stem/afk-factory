@@ -3136,6 +3136,8 @@ describe("GET /api/work-items/:id/runs", () => {
               },
             ],
             requestedAt: STARTED_AT,
+            posts: new Map(),
+            notice: null,
           },
         },
       ],
@@ -3185,6 +3187,8 @@ describe("GET /api/work-items/:id/runs", () => {
               },
             ],
             requestedAt: STARTED_AT,
+            posts: new Map(),
+            notice: null,
           },
         },
       ],
@@ -3205,6 +3209,104 @@ describe("GET /api/work-items/:id/runs", () => {
                 },
               },
             ],
+          },
+        },
+      ],
+    });
+  });
+
+  test("returns the state of the post of a reply, and whether it will be tried again", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...LISTED_RUN,
+          originRunId: "run-0",
+          changeRequest: {
+            entries: [
+              {
+                id: "entry-1",
+                kind: "issue_comment",
+                github: null,
+                body: "Why?",
+                reply: {
+                  kind: "answer",
+                  body: "On purpose.",
+                  repliedAt: STARTED_AT,
+                },
+              },
+            ],
+            requestedAt: STARTED_AT,
+            posts: new Map([
+              [
+                "entry-1",
+                {
+                  state: "failed",
+                  reason: "rejected",
+                  attempts: 1,
+                  url: null,
+                  updatedAt: STARTED_AT,
+                },
+              ],
+            ]),
+            notice: null,
+          },
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({
+      items: [
+        {
+          changeRequest: {
+            entries: [
+              {
+                reply: {
+                  post: {
+                    state: "failed",
+                    reason: "rejected",
+                    url: null,
+                    retry: true,
+                  },
+                },
+              },
+            ],
+            notice: null,
+          },
+        },
+      ],
+    });
+  });
+
+  test("stops saying that it will try again at the limit of attempts", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...LISTED_RUN,
+          changeRequest: {
+            entries: [],
+            requestedAt: STARTED_AT,
+            posts: new Map(),
+            notice: {
+              state: "failed",
+              reason: "rejected",
+              attempts: 3,
+              url: null,
+              updatedAt: STARTED_AT,
+            },
+          },
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({
+      items: [
+        {
+          changeRequest: {
+            notice: { state: "failed", reason: "rejected", retry: false },
           },
         },
       ],

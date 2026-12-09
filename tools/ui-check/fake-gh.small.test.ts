@@ -4,6 +4,10 @@ import {
   INTAKE_QUIET_PERIOD_MS,
   isQuiet,
 } from "@/server/domain/github-comment";
+import {
+  ADD_COMMENT_MUTATION,
+  REPLY_TO_THREAD_MUTATION,
+} from "@/server/infrastructure/gh/gh-replies";
 
 import {
   commentContentAnswer,
@@ -18,8 +22,11 @@ import {
   graphqlAnswer,
   isCommentContentQuery,
   isCommentMetaQuery,
+  mutationAnswer,
+  mutationTarget,
   parseCommentsFile,
   parseGhCall,
+  parseMutation,
   pullRequestUrl,
   repositoryOverridePath,
   restAnswer,
@@ -88,6 +95,11 @@ describe("parseGhCall", () => {
       { kind: "graphql", query: "q", variables: { ids: "a\nb" } },
     ],
     [
+      "write with the request on the standard input",
+      ["api", "graphql", "--input", "-"],
+      { kind: "mutation" },
+    ],
+    [
       "CI query",
       ["api", "repos/acme/store-web/actions/permissions"],
       { kind: "rest", path: "repos/acme/store-web/actions/permissions" },
@@ -119,6 +131,11 @@ describe("parseGhCall", () => {
       ["repo", "view", "--json", "nameWithOwner", "--", "acme/store-web"],
     ],
     ["graphql without a query", ["api", "graphql", "-f", "id=R_1"]],
+    ["graphql input from a file", ["api", "graphql", "--input", "body.json"]],
+    [
+      "graphql input with a field besides",
+      ["api", "graphql", "--input", "-", "-f", "x=y"],
+    ],
     ["graphql field without a value", ["api", "graphql", "-f", "query"]],
     ["REST call outside a repository", ["api", "user"]],
     [
@@ -305,6 +322,59 @@ describe("graphqlAnswer", () => {
   };
   const ENTRIES_QUERY =
     'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { object(expression: "HEAD:.github/workflows") { ... on Tree { entries { name type mode object { ... on Blob { oid byteSize isBinary } } } } } } }';
+
+  const AT_COMMIT_QUERY =
+    "query($owner: String!, $name: String!, $expression: String!, $revision: String!) { repository(owner: $owner, name: $name) { revision: object(expression: $revision) { oid } object(expression: $expression) { ... on Tree { entries { name } } } } }";
+
+  test("answers the workflows of a commit as it does those of HEAD, with the commit", () => {
+    const answer = graphqlAnswer(
+      {
+        kind: "graphql",
+        query: AT_COMMIT_QUERY,
+        variables: {
+          owner: "acme",
+          name: "store-web",
+          expression: `${"1".repeat(40)}:.github/workflows`,
+          revision: "1".repeat(40),
+        },
+      },
+      [WITH_WORKFLOWS],
+    );
+
+    expect(JSON.parse(answer.stdout).data.repository.revision.oid).toBe(
+      "1".repeat(40),
+    );
+  });
+
+  test("answers the files of a commit in the same way as those of HEAD", () => {
+    const answer = graphqlAnswer(
+      {
+        kind: "graphql",
+        query: AT_COMMIT_QUERY,
+        variables: { owner: "acme", name: "store-web", expression: "x" },
+      },
+      [WITH_WORKFLOWS],
+    );
+
+    expect(
+      JSON.parse(answer.stdout).data.repository.object.entries.map(
+        (entry: { name: string }) => entry.name,
+      ),
+    ).toEqual(["preview.yml"]);
+  });
+
+  test("answers an empty commit when the call names none", () => {
+    const answer = graphqlAnswer(
+      {
+        kind: "graphql",
+        query: AT_COMMIT_QUERY,
+        variables: { owner: "acme", name: "store-web" },
+      },
+      [WITH_WORKFLOWS],
+    );
+
+    expect(JSON.parse(answer.stdout).data.repository.revision.oid).toBe("");
+  });
 
   test("answers the workflows right under the folder", () => {
     const answer = graphqlAnswer(
@@ -664,6 +734,14 @@ describe("comment queries", () => {
     ]).toEqual([true, true, false]);
   });
 
+  test("takes the light query of the head of a pull request for the first query", () => {
+    expect(
+      isCommentMetaQuery(
+        "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id headRefOid state } } }",
+      ),
+    ).toBe(true);
+  });
+
   test("answers the pull request as owned by the viewer", () => {
     const data = JSON.parse(
       commentMetaAnswer({ number: 7, head: HEAD, state: "OPEN", file: FILE })
@@ -825,5 +903,159 @@ describe("comment queries", () => {
 
   test("keeps the file of a pull request under its number", () => {
     expect(commentsPath("/s", 7)).toBe("/s/comments-7.json");
+  });
+});
+
+describe("writes", () => {
+  const thread = JSON.stringify({
+    query: REPLY_TO_THREAD_MUTATION,
+    variables: { thread: "PRRT_PRRC_1", body: "[自動返信]" },
+  });
+  const comment = JSON.stringify({
+    query: ADD_COMMENT_MUTATION,
+    variables: { subject: "PR_7", body: "[自動返信]" },
+  });
+
+  test("reads a reply in a thread", () => {
+    expect(parseMutation(thread)).toEqual({
+      kind: "thread_reply",
+      thread: "PRRT_PRRC_1",
+      body: "[自動返信]",
+    });
+  });
+
+  test("reads a comment on a pull request", () => {
+    expect(parseMutation(comment)).toEqual({
+      kind: "add_comment",
+      subject: "PR_7",
+      body: "[自動返信]",
+    });
+  });
+
+  test.each([
+    ["text that is not JSON", "not json"],
+    ["JSON of another shape", "{}"],
+    [
+      "a mutation that the factory does not write",
+      JSON.stringify({
+        query: "mutation { closePullRequest }",
+        variables: { body: "x" },
+      }),
+    ],
+    [
+      "a reply without a body",
+      JSON.stringify({
+        query: REPLY_TO_THREAD_MUTATION,
+        variables: { thread: "PRRT_1" },
+      }),
+    ],
+    [
+      "a reply with an empty body",
+      JSON.stringify({
+        query: REPLY_TO_THREAD_MUTATION,
+        variables: { thread: "PRRT_1", body: "" },
+      }),
+    ],
+    [
+      "a reply without a thread",
+      JSON.stringify({
+        query: REPLY_TO_THREAD_MUTATION,
+        variables: { body: "x" },
+      }),
+    ],
+    [
+      "a comment without a subject",
+      JSON.stringify({
+        query: ADD_COMMENT_MUTATION,
+        variables: { body: "x" },
+      }),
+    ],
+  ])("refuses %s", (_case, stdin) => {
+    expect(parseMutation(stdin)).toBeUndefined();
+  });
+
+  test("finds the pull request of a comment on it by its ID", () => {
+    expect(
+      mutationTarget(
+        { kind: "add_comment", subject: "PR_7", body: "x" },
+        new Map(),
+      ),
+    ).toBe(7);
+  });
+
+  test("does not find a pull request from an ID of another form", () => {
+    expect(
+      mutationTarget(
+        { kind: "add_comment", subject: "X_7", body: "x" },
+        new Map(),
+      ),
+    ).toBeUndefined();
+  });
+
+  test("finds the pull request of a thread by the comment in it", () => {
+    expect(
+      mutationTarget(
+        { kind: "thread_reply", thread: "PRRT_PRRC_2", body: "x" },
+        new Map([
+          [3, ["IC_1"]],
+          [5, ["PRRC_2"]],
+        ]),
+      ),
+    ).toBe(5);
+  });
+
+  test("does not find the pull request of a thread that no comment is in", () => {
+    expect(
+      mutationTarget(
+        { kind: "thread_reply", thread: "PRRT_PRRC_9", body: "x" },
+        new Map([[5, ["PRRC_2"]]]),
+      ),
+    ).toBeUndefined();
+  });
+
+  test("answers a reply in a thread with the ID and the URL of the comment", () => {
+    expect(
+      JSON.parse(
+        mutationAnswer(
+          { kind: "thread_reply", thread: "PRRT_1", body: "x" },
+          { repository: "acme/store-web", number: 5 },
+          12,
+        ).stdout,
+      ),
+    ).toEqual({
+      data: {
+        addPullRequestReviewThreadReply: {
+          comment: {
+            id: "PRRC_fake_12",
+            databaseId: 12,
+            url: "https://github.com/acme/store-web/pull/5#discussion_r12",
+          },
+        },
+      },
+    });
+  });
+
+  test("answers a comment on a pull request with the ID and the URL of the comment", () => {
+    expect(
+      JSON.parse(
+        mutationAnswer(
+          { kind: "add_comment", subject: "PR_5", body: "x" },
+          { repository: "acme/store-web", number: 5 },
+          13,
+        ).stdout,
+      ),
+    ).toEqual({
+      data: {
+        addComment: {
+          commentEdge: {
+            node: {
+              id: "IC_fake_13",
+              databaseId: 13,
+              url: "https://github.com/acme/store-web/pull/5#issuecomment-13",
+            },
+          },
+        },
+      },
+    });
   });
 });

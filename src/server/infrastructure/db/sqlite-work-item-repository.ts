@@ -35,6 +35,7 @@ import {
   changeRequests,
   counters,
   githubComments,
+  githubPosts,
   products,
   runCleanups,
   runs,
@@ -366,8 +367,20 @@ export function createSqliteWorkItemRepository(
             });
           }
           // 履歴と修正依頼は、実行と作業項目を指すので、先に消す。依頼の中身は、依頼を指すので、依頼より先に消す。受け取り記録は、実行を指すので、実行より先に消す。
+          // 投稿の記録は、依頼と依頼の中身を指すので、それらより先に消す。
           tx.delete(workItemStatusChanges)
             .where(inArray(workItemStatusChanges.workItemId, expiredIds))
+            .run();
+          tx.delete(githubPosts)
+            .where(
+              inArray(
+                githubPosts.changeRequestId,
+                tx
+                  .select({ id: changeRequests.id })
+                  .from(changeRequests)
+                  .where(inArray(changeRequests.workItemId, expiredIds)),
+              ),
+            )
             .run();
           tx.delete(changeRequestEntries)
             .where(

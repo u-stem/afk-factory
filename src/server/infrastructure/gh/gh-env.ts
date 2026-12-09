@@ -47,12 +47,20 @@ export function ghLoginEnv(
 // 利用者の環境から、問い合わせの gh に渡さずに外す値。
 // GH_FORCE_TTY は、パイプでも端末として振る舞わせ、JSON に色を付けさせ、ページャーなども動かす。
 // gh 2.106.0 では、CLICOLOR_FORCE=0 を渡しても GH_FORCE_TTY の色は止まらない。
-const OMITTED_QUERY_ENV: ReadonlySet<string> = new Set(["GH_FORCE_TTY"]);
+// GH_DEBUG と DEBUG(gh は古い名前として読む)は、gh に詳しい出力を標準エラーに出させる。`GH_DEBUG=api` は、HTTP の通信の中身も出す。
+// 書き込みの本文と、標準エラーの文で結果を見分ける読み取りの両方で、通信の中身を出させず、見分けを乱させないため。
+// GODEBUG は、Go の実行環境の診断である。`http2debug=2` は、HTTP/2 の通信を標準エラーに出す。
+const OMITTED_QUERY_ENV: ReadonlySet<string> = new Set([
+  "GH_FORCE_TTY",
+  "GH_DEBUG",
+  "DEBUG",
+  "GODEBUG",
+]);
 
 /**
  * GitHub に問い合わせる gh に渡す環境変数を作る。
  *
- * サーバーの環境をそのまま渡し、`GH_FORCE_TTY` だけを外して、`GH_PINNED_ENV` で上書きする。
+ * サーバーの環境をそのまま渡し、`GH_FORCE_TTY` と、詳しい出力の変数(`GH_DEBUG`、`DEBUG`、`GODEBUG`)を外して、`GH_PINNED_ENV` で上書きする。
  * Bun が .env から読み込んだ `GITHUB_TOKEN` や `GH_TOKEN` も渡す。認証を gh に任せるため。
  *
  * @param env サーバーの環境(`process.env`)。
