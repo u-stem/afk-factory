@@ -1,4 +1,7 @@
-import { truncateText } from "@/server/domain/untrusted-text";
+import {
+  stripControlCharacters,
+  truncateText,
+} from "@/server/domain/untrusted-text";
 import {
   flowOf,
   type WorkItemKind,
@@ -82,9 +85,11 @@ const sizeOfText = (text: string): number => Array.from(text).length;
 // 欄を整える間に、省いたものがあったかを覚える。
 type Tally = { truncated: boolean };
 
-// 前後の空白を除き、決まった長さに切る。切ったら、省いたことを覚える。
+// 制御文字と見えない書式の文字を除き、前後の空白を除き、決まった長さに切る。切ったら、省いたことを覚える。
+// 除くのは、エージェントが書いた文に、端末を操る文字や、並びを偽る向きの文字が混じっていても、画面と端末に届かないため。
+// 改行とタブは残す。1行の欄は、`oneLine` が、改行とタブを先に空白にする。
 function clip(text: string, max: number, tally: Tally): string {
-  const cut = truncateText(text.trim(), max, "start");
+  const cut = truncateText(stripControlCharacters(text).trim(), max, "start");
   if (cut.truncated) tally.truncated = true;
   return cut.text;
 }

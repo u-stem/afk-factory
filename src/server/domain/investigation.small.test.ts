@@ -353,6 +353,89 @@ describe("toInvestigationReport", () => {
   });
 });
 
+describe("toInvestigationReport: control characters", () => {
+  const ESC = "\u001b";
+  const RLO = "\u202e";
+
+  test("strips an escape sequence from the conclusion", () => {
+    expect(
+      toInvestigationReport(draft({ conclusion: `ok${ESC}[31mred${ESC}[0m` }))
+        ?.conclusion,
+    ).toBe("ok[31mred[0m");
+  });
+
+  test("strips a bidi override from the conclusion", () => {
+    expect(
+      toInvestigationReport(draft({ conclusion: `a${RLO}b` }))?.conclusion,
+    ).toBe("ab");
+  });
+
+  test("strips the control characters of a title", () => {
+    const report = toInvestigationReport(
+      draft({
+        findings: [{ title: `t${ESC}[2J${RLO}x`, body: "b", references: [] }],
+      }),
+    );
+
+    expect(report?.findings[0]?.title).toBe("t[2Jx");
+  });
+
+  test("strips the control characters of a body and keeps its line breaks and tabs", () => {
+    const report = toInvestigationReport(
+      draft({
+        findings: [
+          {
+            title: "t",
+            body: `a${ESC}[0m\n\tb${RLO}\r\nc`,
+            references: [],
+          },
+        ],
+      }),
+    );
+
+    expect(report?.findings[0]?.body).toBe("a[0m\n\tb\nc");
+  });
+
+  test("strips the control characters of a reference", () => {
+    const report = toInvestigationReport(
+      draft({
+        findings: [
+          { title: "t", body: "b", references: [`a.ts${ESC}]8;;x${RLO}`] },
+        ],
+      }),
+    );
+
+    expect(report?.findings[0]?.references).toEqual(["a.ts]8;;x"]);
+  });
+
+  test("strips the control characters of an item that is not verified", () => {
+    expect(
+      toInvestigationReport(draft({ unverified: [`u${ESC}[0m${RLO}`] }))
+        ?.unverified,
+    ).toEqual(["u[0m"]);
+  });
+
+  test("strips the control characters of a next step", () => {
+    expect(
+      toInvestigationReport(draft({ nextSteps: [`n${ESC}[0m${RLO}`] }))
+        ?.nextSteps,
+    ).toEqual(["n[0m"]);
+  });
+
+  test("strips a zero width character that hides a word", () => {
+    expect(
+      toInvestigationReport(draft({ conclusion: "a\u200bb\ufeffc" }))
+        ?.conclusion,
+    ).toBe("abc");
+  });
+
+  test("does not mark a report as truncated only because a character was stripped", () => {
+    expect(
+      toInvestigationReport(draft({ conclusion: `a${RLO}` }))?.truncated,
+    ).toBe(false);
+  });
+});
+
 describe("toInvestigationReport: the truncated flag", () => {
   test("is false for a report that is within the limits", () => {
     expect(toInvestigationReport(draft())?.truncated).toBe(false);
@@ -432,6 +515,12 @@ describe("unstructuredInvestigationReport", () => {
       unstructured: true,
       truncated: false,
     });
+  });
+
+  test("strips the control characters of the plain text and keeps its line breaks", () => {
+    expect(
+      unstructuredInvestigationReport(["a\u001b[0m\n\tb\u202e"])?.conclusion,
+    ).toBe("a[0m\n\tb");
   });
 
   test("marks a text that was cut as truncated", () => {

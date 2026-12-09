@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   fenceUntrusted,
+  stripControlCharacters,
   toSingleLine,
   truncateText,
 } from "@/server/domain/untrusted-text";
@@ -108,5 +109,29 @@ describe("toSingleLine", () => {
 
   test("cuts a long line and ends it with an ellipsis", () => {
     expect(toSingleLine("abcdef", 3)).toBe("abc…");
+  });
+});
+
+describe("stripControlCharacters", () => {
+  test("removes the escape character", () => {
+    expect(stripControlCharacters("a\u001b[31mb")).toBe("a[31mb");
+  });
+
+  test("removes the characters that reorder text", () => {
+    expect(stripControlCharacters("a\u202eb\u2066c")).toBe("abc");
+  });
+
+  test("keeps the line feed and the tab", () => {
+    expect(stripControlCharacters("a\n\tb")).toBe("a\n\tb");
+  });
+
+  test("turns CRLF, CR and the Unicode line separators into one line feed", () => {
+    expect(stripControlCharacters("a\r\nb\rc\u2028d\u2029e")).toBe(
+      "a\nb\nc\nd\ne",
+    );
+  });
+
+  test("keeps ordinary text, including emoji and Japanese", () => {
+    expect(stripControlCharacters("調べた 😀")).toBe("調べた 😀");
   });
 });

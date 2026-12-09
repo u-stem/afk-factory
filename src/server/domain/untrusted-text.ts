@@ -31,6 +31,21 @@ export function truncateText(
 }
 
 /**
+ * 信頼しない文から、制御文字と、見えない書式の文字を除く。
+ *
+ * 除くのは、端末の操作(ESC など)と、文字の並びを偽る向きの文字(U+202E など)である。
+ * 改行(`\n`)とタブ(`\t`)は残す。CRLF、CR、行の区切り(U+2028)、段落の区切り(U+2029)は、改行1つにする。
+ * 複数行の文に使う。1行の文には `toSingleLine` を使う。
+ *
+ * @param text 整える文。
+ */
+export function stripControlCharacters(text: string): string {
+  return text
+    .replace(/\r\n?|[\u2028\u2029]/g, "\n")
+    .replace(/[^\P{Cc}\n\t]|\p{Cf}/gu, "");
+}
+
+/**
  * 信頼しない文を、区切りの外に書ける、1行の短い文にする。
  *
  * 改行と、制御文字と、見えない書式の文字は、`?` にする。長ければ、末尾を `…` にして切る。
