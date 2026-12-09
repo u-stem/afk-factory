@@ -12,6 +12,7 @@ import {
   judgeComment,
   judgeContent,
   judgePullRequest,
+  keepPositionOfPushedCommit,
   sortOldestFirst,
   toGithubEntry,
 } from "@/server/domain/github-comment";
@@ -331,6 +332,62 @@ describe("judgeContent", () => {
     expect(judgeContent({ editor: null, isMinimized: true }, "U_me")).toBe(
       "minimized",
     );
+  });
+});
+
+describe("keepPositionOfPushedCommit", () => {
+  const PUSHED = "a".repeat(40);
+  const positioned: GithubCommentContent = {
+    kind: "review_comment",
+    id: "PRRC_1",
+    updatedAt: WRITTEN_AT,
+    editor: null,
+    isMinimized: false,
+    body: "Rename it.",
+    path: "src/a.ts",
+    line: 12,
+    originalLine: 10,
+    startLine: 9,
+    diffHunk: "@@ -1 +1 @@",
+    commitOid: PUSHED,
+    outdated: false,
+  };
+
+  test("keeps the content whose commit the factory pushed", () => {
+    expect(keepPositionOfPushedCommit(positioned, new Set([PUSHED]))).toEqual(
+      positioned,
+    );
+  });
+
+  test("drops the path of a comment on a commit that the factory did not push", () => {
+    expect(
+      keepPositionOfPushedCommit(positioned, new Set(["b".repeat(40)])).path,
+    ).toBeNull();
+  });
+
+  test("drops the diff hunk of a comment on a commit that the factory did not push", () => {
+    expect(
+      keepPositionOfPushedCommit(positioned, new Set(["b".repeat(40)]))
+        .diffHunk,
+    ).toBeNull();
+  });
+
+  test("keeps the body and the lines of a comment on a commit that the factory did not push", () => {
+    expect(keepPositionOfPushedCommit(positioned, new Set())).toMatchObject({
+      body: "Rename it.",
+      line: 12,
+      originalLine: 10,
+      startLine: 9,
+    });
+  });
+
+  test("drops the path and the diff hunk of a comment without a commit", () => {
+    expect(
+      keepPositionOfPushedCommit(
+        { ...positioned, commitOid: null },
+        new Set([PUSHED]),
+      ),
+    ).toMatchObject({ path: null, diffHunk: null });
   });
 });
 

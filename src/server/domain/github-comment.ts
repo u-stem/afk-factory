@@ -269,6 +269,27 @@ export function judgeContent(
 }
 
 /**
+ * レビューコメントの、ファイルのパスと差分の断片を、出どころが確かな場合にだけ残す。
+ *
+ * パスと差分の断片は、リポジトリの文で、コメントを付けたコミットに属する。
+ * そのコミットが、ファクトリーが push したものでなければ、ほかの人が足したコードの文かもしれないので、両方とも捨てる。
+ * 本文と行の数は、本人が書いたものなので、残す。
+ *
+ * @param content 本文を読んだ答え。
+ * @param pushedShas ファクトリーが、この PR に push したコミット。
+ * @returns 出どころが確かなら、そのまま。確かでなければ、パスと差分の断片を null にしたもの。
+ */
+export function keepPositionOfPushedCommit(
+  content: GithubCommentContent,
+  pushedShas: ReadonlySet<string>,
+): GithubCommentContent {
+  if (content.commitOid !== null && pushedShas.has(content.commitOid)) {
+    return content;
+  }
+  return { ...content, path: null, diffHunk: null };
+}
+
+/**
  * 候補の本文を、受け取ってよいかを決める。
  *
  * 次の本文は、見送る。

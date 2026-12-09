@@ -244,6 +244,8 @@ type Options = {
   readonly queued?: ChangeRequest;
   readonly outcome?: ReceiveOutcome;
   readonly pushedSha?: string | null;
+  /** ファクトリーが、この PR に push したコミット。省くと `HEAD` だけ。 */
+  readonly pushedShas?: readonly string[];
   readonly findRun?: (id: string) => Run | undefined;
   /** 本文を読んでいる間に呼ぶ。待っている間に起きることを再現する。 */
   readonly duringRead?: () => void;
@@ -282,6 +284,7 @@ function setUp(options: Options = {}) {
     runs: {
       listInReview: () => runs,
       lastPushedSha: () => state.pushedSha,
+      pushedShas: () => options.pushedShas ?? [HEAD],
       findById: (id) => options.findRun?.(id),
     },
     workItems: { findById: (id) => items.find((found) => found.id === id) },
@@ -389,6 +392,7 @@ describe("a comment that is received", () => {
   test("keeps the position of a review comment", async () => {
     const thread = { id: "PRRT_1", resolved: false, authors: [ME] };
     const world = setUp({
+      pushedShas: ["abc"],
       pull: {
         ok: true,
         value: snapshot([
@@ -427,6 +431,75 @@ describe("a comment that is received", () => {
         commitOid: "abc",
         outdated: true,
       },
+    });
+  });
+
+  describe("the position of a review comment on a commit that the factory did not push", () => {
+    function onCommit(commitOid: string | null) {
+      return setUp({
+        pushedShas: ["abc"],
+        pull: {
+          ok: true,
+          value: snapshot([
+            meta("PRRC_1", {
+              kind: "review_comment",
+              state: "SUBMITTED",
+              thread: { id: "PRRT_1", resolved: false, authors: [ME] },
+            }),
+          ]),
+        },
+        contents: [
+          content("PRRC_1", {
+            kind: "review_comment",
+            body: "Rename it.",
+            path: "src/a.ts",
+            line: 12,
+            diffHunk: "@@ -1 +1 @@",
+            commitOid,
+          }),
+        ],
+      });
+    }
+
+    test.each([
+      ["a commit of someone else", "def"],
+      ["no commit", null],
+    ])("drops the path and the hunk of a comment on %s", async (_case, oid) => {
+      const world = onCommit(oid);
+
+      await world.receive();
+
+      expect(world.calls.received[0]?.entries[0]?.github).toMatchObject({
+        path: null,
+        diffHunk: null,
+      });
+    });
+
+    test("still receives the body of such a comment", async () => {
+      const world = onCommit("def");
+
+      await world.receive();
+
+      expect(world.calls.received[0]?.entries[0]?.body).toBe("Rename it.");
+    });
+
+    test("keeps the line of such a comment", async () => {
+      const world = onCommit("def");
+
+      await world.receive();
+
+      expect(world.calls.received[0]?.entries[0]?.github.line).toBe(12);
+    });
+
+    test("keeps the path and the hunk of a comment on a commit that the factory pushed", async () => {
+      const world = onCommit("abc");
+
+      await world.receive();
+
+      expect(world.calls.received[0]?.entries[0]?.github).toMatchObject({
+        path: "src/a.ts",
+        diffHunk: "@@ -1 +1 @@",
+      });
     });
   });
 

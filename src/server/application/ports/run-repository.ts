@@ -171,6 +171,17 @@ export interface RunRepository {
   lastPushedSha(originRunId: string): string | null;
 
   /**
+   * PR にファクトリーが push したコミットを、すべて返す。
+   *
+   * PR を作った実行と、その PR への修正の実行の `pushedSha` を、重ならないように並べる。並びは決めない。
+   * GitHub のレビューコメントが付いたコミットが、ファクトリーの push したものかを確かめるのに使う。
+   *
+   * @param originRunId PR を作った実行の ID。
+   * @returns コミットの並び。push した実行がなければ空。
+   */
+  pushedShas(originRunId: string): readonly string[];
+
+  /**
    * 実行の、送った列だけを書き換える。
    *
    * @returns 実行があれば true。ない ID には何も書かず、false を返す。

@@ -740,17 +740,21 @@ export function commentMetaAnswer(input: {
  * コメントの本文と位置を読む、2回目の問い合わせ(`gh-comments.ts` の `CONTENT_QUERY`)の答えを作る。
  *
  * 見つからない ID は、消えたコメントとして null で答える。
+ * 行コメントを付けたコミットは、その PR のブランチの先頭にする。ファクトリーが push したコミットなので、パスと差分の断片が残る。
  *
  * @param ids 頼まれたノードの ID。
- * @param files 引き当てるコメントの置き場のファイル。すべての PR のものを渡す。
+ * @param sources 引き当てるコメントの置き場のファイルと、その PR のブランチの先頭。すべての PR のものを渡す。先頭が引けない PR は undefined。
  * @returns gh の終了コードと標準出力。
  */
 export function commentContentAnswer(
   ids: readonly string[],
-  files: readonly FakeCommentsFile[],
+  sources: readonly {
+    readonly file: FakeCommentsFile;
+    readonly head: string | undefined;
+  }[],
 ): Answer {
   const nodes = ids.map((id) => {
-    for (const file of files) {
+    for (const { file, head } of sources) {
       const comment = file.comments.find((candidate) => candidate.id === id);
       if (comment === undefined) continue;
       const base = {
@@ -771,7 +775,7 @@ export function commentContentAnswer(
             startLine: null,
             diffHunk: comment.diffHunk,
             outdated: false,
-            originalCommit: null,
+            originalCommit: head === undefined ? null : { oid: head },
           };
     }
     return null;
@@ -915,15 +919,55 @@ async function commentMeta(
   });
 }
 
-// 2回目の問い合わせに答える。ID は PR を示さないので、置き場のすべてのコメントのファイルから引く。
-async function commentContent(ids: string, stateDir: string): Promise<Answer> {
-  const files: FakeCommentsFile[] = [];
-  for (const name of await readdir(stateDir)) {
-    if (!/^comments-\d+\.json$/.test(name)) continue;
-    const saved = await readText(join(stateDir, name));
-    if (saved !== undefined) files.push(parseCommentsFile(saved));
+// PR のブランチの先頭。PR の番号から、`pr create` が覚えたブランチを引き、origin から読む。引けなければ undefined。
+// リポジトリは、PR の番号からは分からないので、origin の置き場のすべてのリポジトリを試す。
+async function pullRequestHead(
+  number: number,
+  stateDir: string,
+  originsDir: string,
+  gitPath: string,
+): Promise<string | undefined> {
+  const branch = (await readText(join(stateDir, `pr-head-${number}`)))?.trim();
+  if (branch === undefined || branch === "") return undefined;
+  for (const repository of await readRepositories(stateDir, originsDir)) {
+    const resolved = Bun.spawnSync(
+      [
+        gitPath,
+        `--git-dir=${join(originsDir, `${repository.fullName}.git`)}`,
+        "rev-parse",
+        `refs/heads/${branch}`,
+      ],
+      { stdout: "pipe", stderr: "ignore" },
+    );
+    if (resolved.exitCode === 0) return resolved.stdout.toString().trim();
   }
-  return commentContentAnswer(ids === "" ? [] : ids.split("\n"), files);
+  return undefined;
+}
+
+// 2回目の問い合わせに答える。ID は PR を示さないので、置き場のすべてのコメントのファイルから引く。
+async function commentContent(
+  ids: string,
+  stateDir: string,
+  originsDir: string,
+  gitPath: string,
+): Promise<Answer> {
+  const sources: { file: FakeCommentsFile; head: string | undefined }[] = [];
+  for (const name of await readdir(stateDir)) {
+    const matched = /^comments-(\d+)\.json$/.exec(name);
+    if (matched === null) continue;
+    const saved = await readText(join(stateDir, name));
+    if (saved === undefined) continue;
+    sources.push({
+      file: parseCommentsFile(saved),
+      head: await pullRequestHead(
+        Number.parseInt(matched[1] ?? "", 10),
+        stateDir,
+        originsDir,
+        gitPath,
+      ),
+    });
+  }
+  return commentContentAnswer(ids === "" ? [] : ids.split("\n"), sources);
 }
 
 async function main(): Promise<number> {
@@ -935,7 +979,12 @@ async function main(): Promise<number> {
       const answer = isCommentMetaQuery(call.query)
         ? await commentMeta(call.variables, stateDir, originsDir, gitPath)
         : isCommentContentQuery(call.query)
-          ? await commentContent(call.variables.ids ?? "", stateDir)
+          ? await commentContent(
+              call.variables.ids ?? "",
+              stateDir,
+              originsDir,
+              gitPath,
+            )
           : graphqlAnswer(call, await readRepositories(stateDir, originsDir));
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);

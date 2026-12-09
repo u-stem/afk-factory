@@ -23,6 +23,7 @@ import {
   judgeComment,
   judgeContent,
   judgePullRequest,
+  keepPositionOfPushedCommit,
   REQUEST_ENTRIES_MAX,
   sortOldestFirst,
   toGithubEntry,
@@ -47,6 +48,7 @@ export type ReceiveGithubComments = () => Promise<void>;
  * 5. 候補のうち一番新しい更新から、静かな時間が過ぎていなければ、この回は待つ
  * 6. 古い順に、並んでいる依頼の空きの数まで、本文と位置を読む。その間に編集されたコメントと、消えたコメントは、この回は飛ばす。
  *    本文を読んだ答えで、編集した人と折りたたみを、もう一度確かめる。外れたコメントも、この回は飛ばす
+ *    レビューコメントのパスと差分の断片は、ファクトリーが push したコミットに付いたものだけを残す(`keepPositionOfPushedCommit`)
  * 7. 本文が空か自動返信の文なら、見送ったと記録する。ほかの人がコメントしている PR では、引用の行を含む会話のコメントとレビューの本文も、見送ったと記録する。見送った本文は、保存もログにも書かない
  * 8. 待ちの後に、受け取りの状態を同期で読み直し、受け取れる状態でなければ、何もしない。受け取れれば、確かめと書き込みを、await を挟まずに行う(`CommentIntakeStore.receive`)。並んでいる依頼があれば足し、なければ新しく作る
  *
@@ -62,7 +64,7 @@ export type ReceiveGithubComments = () => Promise<void>;
 export function createReceiveGithubComments(deps: {
   readonly runs: Pick<
     RunRepository,
-    "listInReview" | "lastPushedSha" | "findById"
+    "listInReview" | "lastPushedSha" | "pushedShas" | "findById"
   >;
   readonly workItems: Pick<WorkItemRepository, "findById">;
   readonly changeRequests: Pick<
@@ -196,6 +198,8 @@ export function createReceiveGithubComments(deps: {
     ) {
       return "done";
     }
+    // パスと差分の断片は、ファクトリーが push したコミットに付いたものだけを残す。
+    const pushed = new Set(deps.runs.pushedShas(origin.id));
     const entries: NewGithubEntry[] = [];
     const skipped: SkippedComment[] = [];
     for (const meta of batch) {
@@ -210,7 +214,13 @@ export function createReceiveGithubComments(deps: {
       // 本文を読んだ答えで、編集した人と折りたたみを、もう一度確かめる。外れたコメントは、記録しない。次の回に、印から確かめ直す。
       if (judgeContent(content, pullRequest.viewerId) !== "ok") continue;
       if (judgeBody(content.body, meta.kind, othersCommented) === "ok") {
-        entries.push(toGithubEntry(meta, content, deps.idGenerator.generate()));
+        entries.push(
+          toGithubEntry(
+            meta,
+            keepPositionOfPushedCommit(content, pushed),
+            deps.idGenerator.generate(),
+          ),
+        );
       } else {
         skipped.push({ kind: meta.kind, nodeId: meta.id });
       }

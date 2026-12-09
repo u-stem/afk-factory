@@ -312,6 +312,21 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
       return row?.pushedSha ?? null;
     },
 
+    pushedShas(originRunId) {
+      return db
+        .selectDistinct({ pushedSha: runs.pushedSha })
+        .from(runs)
+        .where(
+          and(
+            or(eq(runs.id, originRunId), eq(runs.originRunId, originRunId)),
+            isNotNull(runs.pushedSha),
+          ),
+        )
+        .all()
+        .map((row) => row.pushedSha)
+        .filter((sha): sha is string => sha !== null);
+    },
+
     update(id, changes) {
       // drizzle は、書く列が 1 つもない更新を例外にする。行があるかだけを答える。
       if (Object.values(changes).every((value) => value === undefined)) {

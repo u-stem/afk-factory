@@ -730,8 +730,9 @@ describe("comment queries", () => {
   });
 
   test("answers the body of a conversation comment", () => {
-    const nodes = JSON.parse(commentContentAnswer(["IC_1"], [FILE]).stdout).data
-      .nodes;
+    const nodes = JSON.parse(
+      commentContentAnswer(["IC_1"], [{ file: FILE, head: HEAD }]).stdout,
+    ).data.nodes;
 
     expect(nodes).toEqual([
       {
@@ -746,8 +747,9 @@ describe("comment queries", () => {
   });
 
   test("answers the place of a line comment", () => {
-    const [node] = JSON.parse(commentContentAnswer(["RC_1"], [FILE]).stdout)
-      .data.nodes;
+    const [node] = JSON.parse(
+      commentContentAnswer(["RC_1"], [{ file: FILE, head: HEAD }]).stdout,
+    ).data.nodes;
 
     expect([node.path, node.line, node.diffHunk]).toEqual([
       "src/a.ts",
@@ -756,9 +758,27 @@ describe("comment queries", () => {
     ]);
   });
 
+  test("answers the head of the pull request as the commit of a line comment", () => {
+    const [node] = JSON.parse(
+      commentContentAnswer(["RC_1"], [{ file: FILE, head: HEAD }]).stdout,
+    ).data.nodes;
+
+    expect(node.originalCommit).toEqual({ oid: HEAD });
+  });
+
+  test("answers no commit when the head is not known", () => {
+    const [node] = JSON.parse(
+      commentContentAnswer(["RC_1"], [{ file: FILE, head: undefined }]).stdout,
+    ).data.nodes;
+
+    expect(node.originalCommit).toBeNull();
+  });
+
   test("answers an unknown id as a deleted node", () => {
     expect(
-      JSON.parse(commentContentAnswer(["IC_9"], [FILE]).stdout).data.nodes,
+      JSON.parse(
+        commentContentAnswer(["IC_9"], [{ file: FILE, head: HEAD }]).stdout,
+      ).data.nodes,
     ).toEqual([null]);
   });
 

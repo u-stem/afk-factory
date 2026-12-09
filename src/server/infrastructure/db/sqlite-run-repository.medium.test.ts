@@ -1202,3 +1202,58 @@ describe("lastPushedSha", () => {
     expect(createSqliteRunRepository(db).lastPushedSha("run-1")).toBeNull();
   });
 });
+
+describe("pushedShas", () => {
+  const FIRST = "1".repeat(40);
+  const SECOND = "2".repeat(40);
+
+  test("returns the commits that the run of the pull request and its revision runs pushed", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { pushedSha: FIRST });
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+    repository.update("run-2", { pushedSha: SECOND });
+
+    expect(repository.pushedShas("run-1").toSorted()).toEqual([FIRST, SECOND]);
+  });
+
+  test("returns a commit once when two runs pushed it", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { pushedSha: FIRST });
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+    repository.update("run-2", { pushedSha: FIRST });
+
+    expect(repository.pushedShas("run-1")).toEqual([FIRST]);
+  });
+
+  test("does not return the commits of another pull request of the same item", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { pushedSha: FIRST });
+    repository.add(
+      newRun("run-3", {
+        workItemId: "item-a",
+        attempt: 3,
+        startedAt: new Date(STARTED_AT.getTime() + 5000),
+      }),
+    );
+    repository.update("run-3", { pushedSha: SECOND });
+
+    expect(repository.pushedShas("run-1")).toEqual([FIRST]);
+  });
+
+  test("returns nothing when no run pushed", () => {
+    addWorkItem("item-a");
+    addSucceededRun("run-1", "item-a");
+
+    expect(createSqliteRunRepository(db).pushedShas("run-1")).toEqual([]);
+  });
+});
