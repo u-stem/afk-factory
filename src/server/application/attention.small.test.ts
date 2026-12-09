@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { INTERRUPTED_RUN_DETAIL } from "@/server/application/aborted-runs";
 import { type Attention, listAttention } from "@/server/application/attention";
-import type { Run } from "@/server/application/ports/run-repository";
+import type {
+  AnsweredRevision,
+  Run,
+} from "@/server/application/ports/run-repository";
 import type { StartIdleReason } from "@/server/application/start-state";
 import type { WorkItem } from "@/server/domain/work-item";
 
@@ -99,6 +102,7 @@ function attentionOf(
     pausedRuns: input.pausedRuns ?? [],
     recentlyFinished: input.recentlyFinished ?? [],
     failedRevisions: input.failedRevisions ?? [],
+    answeredRevisions: input.answeredRevisions ?? [],
     workItems: { findById: (id) => items.find((item) => item.id === id) },
   });
 }
@@ -179,6 +183,62 @@ describe("listAttention", () => {
           failedRevisions: [REVISION],
         }).map((attention) => attention.kind),
       ).toEqual(["change_request_failed"]);
+    });
+  });
+
+  describe("a change request that was answered without a commit", () => {
+    const ANSWERED: AnsweredRevision = {
+      run: {
+        ...RUN,
+        id: "run-revision",
+        result: "succeeded",
+        originRunId: "run-0",
+        finishedAt: NOW,
+      },
+      reason: "request_answered",
+    };
+
+    test("lists an answered request", () => {
+      expect(attentionOf({ answeredRevisions: [ANSWERED] })).toEqual([
+        {
+          key: "change_request:run-revision",
+          kind: "change_request_answered",
+          workItemId: "item-1",
+          title: "Title of item-1",
+        },
+      ]);
+    });
+
+    test("lists a declined request as its own kind", () => {
+      expect(
+        attentionOf({
+          answeredRevisions: [{ ...ANSWERED, reason: "request_declined" }],
+        }),
+      ).toEqual([
+        {
+          key: "change_request:run-revision",
+          kind: "change_request_declined",
+          workItemId: "item-1",
+          title: "Title of item-1",
+        },
+      ]);
+    });
+
+    test("skips an item that is gone", () => {
+      expect(attentionOf({ answeredRevisions: [ANSWERED], items: [] })).toEqual(
+        [],
+      );
+    });
+
+    test("lists the answered requests after the failed ones", () => {
+      expect(
+        attentionOf({
+          failedRevisions: [
+            failedRun({ id: "run-failed", originRunId: "run-0" }),
+          ],
+          answeredRevisions: [ANSWERED],
+        }).map((attention) => attention.kind),
+      ).toEqual(["change_request_failed", "change_request_answered"]);
     });
   });
 

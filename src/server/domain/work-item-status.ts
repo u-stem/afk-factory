@@ -47,6 +47,8 @@ export type StatusActor = "factory" | "human";
  * `push_approved` は、人が「承認して進める」を押したとき（状態は一時停止のまま変わらない）。
  * `change_requested` は、並んでいる修正依頼で、確認待ちから修正の実行を始めたとき。
  * `pr_updated` は、修正の実行が PR を更新して、確認待ちへ戻ったとき。
+ * `request_answered` と `request_declined` は、修正の実行がコミットを足さずに成功して、確認待ちへ戻ったとき。
+ * 前者は、すべての中身に答えたとき。後者は、直さないと決めた中身があるとき。どちらも、PR は更新していない。
  * 修正の実行が失敗して確認待ちへ戻るときは、失敗の種類を理由にする。利用者が中止して戻るときは、`cancel`。
  * `pr_merged` と `pr_closed` は、修正の実行が進行中か一時停止の間に PR が終わったときも使う。進行中か一時停止から、完了か中止へ直に移る。
  */
@@ -69,7 +71,9 @@ export type StatusChangeReason =
   | "ci_files_changed"
   | "push_approved"
   | "change_requested"
-  | "pr_updated";
+  | "pr_updated"
+  | "request_answered"
+  | "request_declined";
 
 /**
  * 作業項目の状態を、`from` から `to` へ移してよいかを答える。

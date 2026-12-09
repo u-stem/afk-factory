@@ -180,6 +180,18 @@ const FACTORY: Factory = {
       workItemId: ID,
       title: "Add a work item",
     },
+    {
+      key: "change_request:run-3",
+      kind: "change_request_answered",
+      workItemId: ID,
+      title: "Add a work item",
+    },
+    {
+      key: "change_request:run-4",
+      kind: "change_request_declined",
+      workItemId: ID,
+      title: "Add a work item",
+    },
   ],
 };
 

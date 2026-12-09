@@ -76,6 +76,24 @@ describe("stageProgress", () => {
     ]);
   });
 
+  test("leaves the stages after the last one that a succeeded run reached", () => {
+    expect(states("verifying", "succeeded")).toEqual([
+      "done",
+      "done",
+      "done",
+      "upcoming",
+    ]);
+  });
+
+  test("treats every stage as done when a succeeded run is at a stage that is not in the list", () => {
+    const { stages } = stageProgress(run("fixing", "succeeded"), 2, [
+      { id: "preparing", label: "A" },
+      { id: "publishing", label: "B" },
+    ]);
+
+    expect(stages.map((stage) => stage.state)).toEqual(["done", "done"]);
+  });
+
   test("names the stages in order", () => {
     const { stages } = stageProgress(run("preparing", "running"), 2);
 
@@ -92,6 +110,7 @@ describe("stageProgress", () => {
     ["fixing counts as verifying", "fixing", "running", "検証", "3/4"],
     ["failed", "implementing", "failed", "実装", "2/4"],
     ["succeeded", "publishing", "succeeded", "PR", "4/4"],
+    ["succeeded without publishing", "verifying", "succeeded", "検証", "3/4"],
   ])(
     "names the stage to show and its position (%s)",
     (_case, phase, result, label, position) => {

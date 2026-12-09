@@ -88,6 +88,28 @@ const REPLIED: ChangeRequest = {
   ],
 };
 
+// 中身が2件の依頼。
+const TWO_ENTRIES: ChangeRequest = {
+  ...REQUEST,
+  entries: [
+    ...REQUEST.entries,
+    { id: "entry-2", kind: "screen", body: "Add a test.", reply: null },
+  ],
+};
+
+// 質問に答えた後の依頼。
+const ANSWERED: ChangeRequest = {
+  ...REQUEST,
+  entries: [
+    {
+      id: "entry-1",
+      kind: "screen",
+      body: "Why is it named so?",
+      reply: { kind: "answer", body: "On purpose.", repliedAt: NOW },
+    },
+  ],
+};
+
 const BASE_RUN = fakeContext(NOW).run;
 
 // 準備の前の、修正の実行。PR を作った実行 run-1 から、写した値を持つ。
@@ -228,6 +250,10 @@ type Options = {
    */
   replies?: readonly (readonly EntryReplyDraft[] | undefined)[];
 };
+
+function fix(entry: number): EntryReplyDraft {
+  return { entry, kind: "fix", body: "Renamed the helper." };
+}
 
 // 省いたときの答え。
 const FIXED: readonly EntryReplyDraft[] = [
@@ -856,6 +882,227 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.recordedReplies).toHaveLength(1);
+    });
+  });
+
+  describe("when the agent adds no commit", () => {
+    // 作業ツリーが手つかずで、ブランチの先頭が範囲の起点のまま。
+    const UNTOUCHED: Options = { commits: [[]], branchHead: REMOTE_HEAD };
+    const answer = (entry: number): EntryReplyDraft => ({
+      entry,
+      kind: "answer",
+      body: "It is named so on purpose.",
+    });
+    const decline = (entry: number): EntryReplyDraft => ({
+      entry,
+      kind: "decline",
+      body: "That is out of scope.",
+    });
+
+    test("puts the work item back in review as answered when every reply is an answer", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
+
+      await world.start();
+
+      expect(world.changes).toMatchObject([
+        [
+          "running",
+          "in_review",
+          {
+            at: NOW,
+            actor: "factory",
+            reason: "request_answered",
+            runId: "run-2",
+          },
+        ],
+      ]);
+    });
+
+    test("writes the success of the run with the status in one change", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
+
+      await world.start();
+
+      expect(world.changes[0]?.[2].run).toEqual({
+        result: "succeeded",
+        finishedAt: NOW,
+      });
+    });
+
+    test("puts the work item back in review as declined when a reply is a decline", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[decline(1)]] });
+
+      await world.start();
+
+      expect(world.changes[0]?.[2].reason).toBe("request_declined");
+    });
+
+    test("is declined when a decline sits among answers", async () => {
+      const world = setUp({
+        ...UNTOUCHED,
+        request: TWO_ENTRIES,
+        replies: [[answer(1), decline(2)]],
+      });
+
+      await world.start();
+
+      expect(world.changes[0]?.[2].reason).toBe("request_declined");
+    });
+
+    test("stores the replies", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
+
+      await world.start();
+
+      expect(world.recordedReplies[0]?.replies).toEqual([
+        {
+          entryId: "entry-1",
+          kind: "answer",
+          body: "It is named so on purpose.",
+        },
+      ]);
+    });
+
+    test("pushes nothing and rewrites nothing", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
+
+      await world.start();
+
+      expect([world.pushes, world.rewritten]).toEqual([[], []]);
+    });
+
+    test("runs no check and no leak scan", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
+
+      await world.start();
+
+      expect([world.commands, world.leakScans]).toEqual([["bun install"], []]);
+    });
+
+    test("stops at the verifying phase and never enters the publishing phase", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
+
+      await world.start();
+
+      expect(world.latest().phase).toBe("verifying");
+    });
+
+    test("keeps the worktree and writes no patch", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
+
+      await world.start();
+
+      expect(world.patches).toEqual([]);
+    });
+
+    test("writes the success on the run alone when the work item moved", async () => {
+      const world = setUp({
+        ...UNTOUCHED,
+        replies: [[answer(1)]],
+        movedBefore: "in_review",
+      });
+
+      await world.start();
+
+      expect(world.updates.at(-1)).toEqual({
+        result: "succeeded",
+        finishedAt: NOW,
+        failureDetail: "work item moved before review",
+      });
+    });
+
+    test("fails with no_commits when the reply says that it fixed something", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[fix(1)]] });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("no_commits");
+    });
+
+    test("fails with no_commits when one of the replies says that it fixed something", async () => {
+      const world = setUp({
+        ...UNTOUCHED,
+        request: TWO_ENTRIES,
+        replies: [[decline(1), fix(2)]],
+      });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("no_commits");
+    });
+
+    test("keeps the replies when it fails for a fix without a commit", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[fix(1)]] });
+
+      await world.start();
+
+      expect(world.recordedReplies).toHaveLength(1);
+    });
+
+    test("saves the patch and puts the work item back in review when it fails", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[fix(1)]] });
+
+      await world.start();
+
+      expect(world.changes).toMatchObject([
+        ["running", "in_review", { reason: "no_commits" }],
+      ]);
+    });
+
+    test("fails with no_commits and stores nothing when no answer is usable", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [undefined, undefined] });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.recordedReplies]).toEqual([
+        "no_commits",
+        [],
+      ]);
+    });
+
+    test("fails with no_commits without asking when the worktree has uncommitted changes", async () => {
+      const world = setUp({ ...UNTOUCHED, clean: false });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.requests.map((request) => request.jsonSchema),
+      ]).toEqual(["no_commits", [null]]);
+    });
+
+    test("fails with no_commits without asking when the branch is not at the range base", async () => {
+      const world = setUp({ ...UNTOUCHED, branchHead: "f".repeat(40) });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.requests.map((request) => request.jsonSchema),
+      ]).toEqual(["no_commits", [null]]);
+    });
+
+    test("fails with no_commits without asking when the branch cannot be read", async () => {
+      const world = setUp({ ...UNTOUCHED, branchHead: undefined });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("no_commits");
+    });
+
+    test("does not ask again after a pause when the replies are stored", async () => {
+      const world = setUp({
+        ...UNTOUCHED,
+        run: PUBLISHING,
+        request: ANSWERED,
+      });
+
+      await world.start();
+
+      expect([
+        world.requests,
+        world.changes.map((change) => change[2].reason),
+      ]).toEqual([[], ["request_answered"]]);
     });
   });
 

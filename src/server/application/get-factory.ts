@@ -97,7 +97,10 @@ export function createGetFactory(deps: {
   >;
   readonly runs: Pick<
     RunRepository,
-    "findRunning" | "listPaused" | "listFailedRevisionsInReview"
+    | "findRunning"
+    | "listPaused"
+    | "listFailedRevisionsInReview"
+    | "listAnsweredRevisionsInReview"
   >;
   readonly control: Pick<RunControl, "hasActive">;
   /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
@@ -210,6 +213,7 @@ export function createGetFactory(deps: {
         pausedRuns: paused,
         recentlyFinished: deps.finishedRuns.recent(),
         failedRevisions: deps.runs.listFailedRevisionsInReview(),
+        answeredRevisions: deps.runs.listAnsweredRevisionsInReview(),
         workItems: deps.workItems,
       }),
     };

@@ -35,7 +35,10 @@ import {
   type Verified,
   verifyWithFixes,
 } from "@/server/application/run-work-item-verify";
-import type { ChangeRequest } from "@/server/domain/change-request";
+import {
+  type ChangeRequest,
+  judgeNoCommitEnding,
+} from "@/server/domain/change-request";
 import { reviewFlags } from "@/server/domain/review-flags";
 import { workTreeOwnerId } from "@/server/domain/run";
 
@@ -161,12 +164,81 @@ function requestOf(context: RunContext): ChangeRequest {
  * 答えは、検証を通った後、秘密の値の走査と push の前に頼む(`recordEntryReplies`)。
  * 直しの後のコミットを、答えに反映させるため。走査か push で失敗しても、答えは残る。
  *
+ * コミットがなく、作業ツリーが手つかずのときだけ、成功で終われる(`finishWithoutCommits`)。
+ * 手つかずでなければ、コミットがないことは、これまでどおり `no_commits` の失敗である。
+ *
  * @param context 作業を終えた、修正の実行。
  */
 export async function reviseWork(context: RunContext): Promise<void> {
-  const verified = await verifyWithFixes(context);
+  let verified: Verified;
+  try {
+    verified = await verifyWithFixes(context);
+  } catch (error) {
+    if (
+      error instanceof RunFailure &&
+      error.kind === "no_commits" &&
+      (await untouched(context))
+    ) {
+      await finishWithoutCommits(context);
+      return;
+    }
+    throw error;
+  }
   await recordEntryReplies(context, requestOf(context), true);
   await publishRevision(context, verified);
+}
+
+// 作業ツリーが手つかずか。コミットがないと分かった後に、コミットしていない変更がなく、ブランチの先頭が範囲の起点のままかを見る。
+// 検証が、HEAD が実行のブランチにあることを、先に確かめている。
+async function untouched(context: RunContext): Promise<boolean> {
+  const { git } = context.deps;
+  const clean = await git.isClean(context.worktree);
+  const head = await git.branchHead(context.worktree, context.run.branch);
+  context.stop.check();
+  return clean && head === context.base;
+}
+
+/**
+ * コミットを足さなかった修正の実行を、答えだけで終わらせる。PR は更新しない。
+ *
+ * 次の順に進める。
+ * 1. 依頼の中身ごとの答えを書かせて、保存する(`recordEntryReplies`)。形に沿った答えが得られなければ、`no_commits` で失敗にする
+ * 2. 答えの種類から、終わり方を決める(`judgeNoCommitEnding`)。直したと答えた中身があれば、コミットがないのは食い違いなので、`no_commits` で失敗にする
+ * 3. 1つのトランザクションで、実行を成功にし、作業項目を確認待ちへ戻す。理由は、すべて質問への答えなら `request_answered`、直さない中身があれば `request_declined`
+ *
+ * 秘密の値の走査も、push も、ファクトリーの記録の書き換えもしない。push するものがないため。
+ * 作業項目が先に進行中から動かされていれば、実行だけを成功にする。
+ *
+ * @param context 作業を終えた、修正の実行。コミットも、コミットしていない変更もない。
+ */
+async function finishWithoutCommits(context: RunContext): Promise<void> {
+  const { deps, run } = context;
+  const kinds = await recordEntryReplies(context, requestOf(context), false);
+  const reason = judgeNoCommitEnding(kinds);
+  if (reason === undefined) {
+    throw new RunFailure(
+      "no_commits",
+      "the agent made no commits, but it replied that it fixed the request",
+    );
+  }
+  // ここから書き終えるまで、await を挟まない。止めた後に、成功を書かないため。
+  context.stop.check();
+  const finishedAt = deps.clock.now();
+  const succeeded: RunChanges = { result: "succeeded", finishedAt };
+  if (
+    !deps.workItems.setStatus(run.workItemId, "running", "in_review", {
+      at: finishedAt,
+      actor: "factory",
+      reason,
+      runId: run.id,
+      run: succeeded,
+    })
+  ) {
+    deps.runs.update(run.id, {
+      ...succeeded,
+      failureDetail: "work item moved before review",
+    });
+  }
 }
 
 /**

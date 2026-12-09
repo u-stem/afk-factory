@@ -87,6 +87,28 @@ describe("notificationContent", () => {
     });
   });
 
+  test.each([
+    ["change_request_answered", "修正依頼に答えました"],
+    ["change_request_declined", "修正依頼を見送りました"],
+  ] as const)(
+    "tells a change request that ended as %s with the name of the item",
+    (kind, title) => {
+      const entry: AttentionEntry = {
+        key: "change_request:run-3",
+        kind,
+        workItemId: "item-2",
+        title: "Fix the layout",
+      };
+
+      expect(notificationContent(entry)).toEqual({
+        title,
+        body: "Fix the layout",
+        tag: "change_request:run-3",
+        url: "/items/item-2/runs",
+      });
+    },
+  );
+
   test("tells a change request that could not be applied with the name of the item", () => {
     const entry: AttentionEntry = {
       key: "change_request:run-3",

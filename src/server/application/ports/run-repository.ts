@@ -1,3 +1,4 @@
+import type { NoCommitEnding } from "@/server/domain/change-request";
 import type {
   CloseReason,
   FailureKind,
@@ -93,6 +94,16 @@ export type InReviewRun = Run & { readonly workItemKind: WorkItemKind };
 /** 進行中か一時停止の修正の実行。PR の見張りが、作業項目の種別と一緒に読む。 */
 export type RevisingRun = Run & { readonly workItemKind: WorkItemKind };
 
+/**
+ * 答えだけで終えた修正の実行。`reason` は、作業項目を確認待ちへ戻した理由。
+ *
+ * `request_answered` は、すべての中身に答えたとき、`request_declined` は、直さないと決めた中身があるとき。
+ */
+export type AnsweredRevision = {
+  readonly run: Run;
+  readonly reason: NoCommitEnding;
+};
+
 /** 実行の書き換える列。送らなかった列は変えない。 */
 export type RunChanges = Partial<Omit<Run, keyof NewRun>>;
 
@@ -178,6 +189,16 @@ export interface RunRepository {
    * 順は、開始の新しい順にする。
    */
   listFailedRevisionsInReview(): readonly Run[];
+
+  /**
+   * 確認待ちの項目のうち、最新の実行が、答えだけで終えた修正の実行であるものを、その実行で返す。
+   *
+   * 答えだけで終えたとは、コミットを足さずに成功したことである。
+   * 状態の履歴の、理由 `request_answered` と `request_declined` の行で見分ける。
+   * 削除の印を付けた項目は含めない。新しい実行が始まるか、項目が確認待ちを離れると、返さなくなる。
+   * 順は、開始の新しい順にする。
+   */
+  listAnsweredRevisionsInReview(): readonly AnsweredRevision[];
 
   /**
    * 作業項目の実行のうち、PR がマージされずに閉じられたものの ID を返す。

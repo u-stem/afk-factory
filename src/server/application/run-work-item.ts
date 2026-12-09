@@ -77,6 +77,7 @@ const NOT_RUNNING_DETAIL = "the work item is not running";
  * - 実装の頼みは、修正依頼を区切って渡すものになる
  * - 検証、走査、CI のファイルの検出は、始めたときの PR の先頭の後から行う
  * - PR を作らず、同じ PR のブランチに push し、ファクトリーの記録だけを書き換える
+ * - 検証を通った後に、依頼の中身ごとの答えを書かせる。コミットがなく、作業ツリーが手つかずなら、答えだけで成功にできる
  * - どの失敗でも、開いた PR と worktree を残し、作業項目を確認待ちへ戻す。作業項目を失敗にしない
  *
  * @param deps ports と、`main.ts` が渡す infrastructure の値。

@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { createGetFactory } from "@/server/application/get-factory";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
-import type { Run } from "@/server/application/ports/run-repository";
+import type {
+  AnsweredRevision,
+  Run,
+} from "@/server/application/ports/run-repository";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import type { StartIdleReason } from "@/server/application/start-state";
@@ -126,6 +129,7 @@ type Options = {
   paused?: number;
   /** 最新の実行が失敗した修正の実行である、確認待ちの項目の、その実行。 */
   failedRevisions?: readonly Run[];
+  answeredRevisions?: readonly AnsweredRevision[];
   /** 一時停止の実行。作業項目も一時停止にある。 */
   pausedRuns?: readonly Run[];
   /** 項目がないか、消えているとき。 */
@@ -186,6 +190,7 @@ function setUp(options: Options = {}) {
       findRunning: () => options.running,
       listPaused: () => [...(options.pausedRuns ?? [])],
       listFailedRevisionsInReview: () => options.failedRevisions ?? [],
+      listAnsweredRevisionsInReview: () => options.answeredRevisions ?? [],
     },
     finishedRuns: { recent: () => options.finished ?? [] },
     workItems: {
@@ -334,6 +339,27 @@ describe("createGetFactory", () => {
         key: "change_request:run-revision",
         kind: "change_request_failed",
         failureKind: "branch_diverged",
+        workItemId: "item-1",
+        title: "Title of item-1",
+      },
+    ]);
+  });
+
+  test("lists a change request that was answered without a commit", async () => {
+    const answered: Run = {
+      ...RUNNING,
+      id: "run-revision",
+      result: "succeeded",
+      originRunId: "run-0",
+    };
+    const { getFactory } = setUp({
+      answeredRevisions: [{ run: answered, reason: "request_declined" }],
+    });
+
+    expect((await getFactory()).attention).toEqual([
+      {
+        key: "change_request:run-revision",
+        kind: "change_request_declined",
         workItemId: "item-1",
         title: "Title of item-1",
       },

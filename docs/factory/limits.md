@@ -679,13 +679,15 @@
 
 ### 人の出番になるもの
 
-| 種類                    | 当たるとき                                                                          | `key`                        |
-| ----------------------- | ----------------------------------------------------------------------------------- | ---------------------------- |
-| `start_blocked`         | 最後の着手の前の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まった | `idle:<理由>`                |
-| `review_backlog`        | 確認待ちが上限に達して、着手を控えている                                            | `idle:review_backlog`        |
-| `decision_needed`       | CI のファイルの変更で一時停止した項目が、人の承認を待っている                       | `paused:<実行の ID>`         |
-| `repeated_failure`      | 直近に終わった2回の実行が、同じ失敗の種類で続けて失敗した                           | `failures:<新しい実行の ID>` |
-| `change_request_failed` | 確認待ちの項目の、最新の実行が、失敗した修正の実行である                            | `change_request:<実行の ID>` |
+| 種類                      | 当たるとき                                                                                   | `key`                        |
+| ------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------- |
+| `start_blocked`           | 最後の着手の前の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まった          | `idle:<理由>`                |
+| `review_backlog`          | 確認待ちが上限に達して、着手を控えている                                                     | `idle:review_backlog`        |
+| `decision_needed`         | CI のファイルの変更で一時停止した項目が、人の承認を待っている                                | `paused:<実行の ID>`         |
+| `repeated_failure`        | 直近に終わった2回の実行が、同じ失敗の種類で続けて失敗した                                    | `failures:<新しい実行の ID>` |
+| `change_request_failed`   | 確認待ちの項目の、最新の実行が、失敗した修正の実行である                                     | `change_request:<実行の ID>` |
+| `change_request_answered` | 確認待ちの項目の、最新の実行が、すべての中身に答えただけで終えた修正の実行である             | `change_request:<実行の ID>` |
+| `change_request_declined` | 確認待ちの項目の、最新の実行が、直さないと決めた中身がある、答えだけで終えた修正の実行である | `change_request:<実行の ID>` |
 
 - `start_blocked` の理由は、`classifyIdleReason` が `person` に振り分けるものである
   - 着手しない理由は、自動進行が切れていれば `auto_run_off` になる
@@ -723,6 +725,22 @@
 - `change_request_failed` には、項目の名前を添える
 - `change_request_failed` の対象は、実行の表から、状態の API を読むたびに調べる
   - 対象は確認待ちの項目だけで、数が少ないため
+- `change_request_answered` と `change_request_declined` の対象は、次の3つを満たす実行である
+  - 項目が確認待ちで、その項目の最新の実行である
+  - 結果が成功の修正の実行である
+  - 状態の履歴の、その実行の行の理由が、`request_answered` か `request_declined` である
+    - コミットを足さずに終えたときの理由である（[pipeline.md](./pipeline.md) の「答えだけで終える」）
+- 履歴の理由と、人の出番の種類は、次のように対応する
+  - `request_answered` は、`change_request_answered` になる
+  - `request_declined` は、`change_request_declined` になる
+  - 修正の失敗ではないので、失敗の区切りには数えない
+  - 答えは、ファクトリーの画面と CLI でしか読めないので、知らせる
+  - 直さないと決めた依頼は、頼み直すか、そのまま進めるかを、人が決める
+- この2つは、`change_request_failed` と同じ決まりで現れ、消える
+  - 新しい実行が始まると、現れなくなる
+  - 項目が確認待ちを離れても、現れなくなる
+  - `key` は実行の ID である
+- `change_request_answered` と `change_request_declined` には、項目の名前を添える
 - 直近に終わった実行は、メモリに持ち、実行が終わるまで読み直さない
   - 実装は `src/server/application/recent-finished-runs.ts` にある
   - 状態の API を画面が `LIVE_POLLING_INTERVAL_MS` ごとに読んでも、実行の表を調べないため

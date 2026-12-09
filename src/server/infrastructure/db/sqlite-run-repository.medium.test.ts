@@ -8,6 +8,7 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
+import { workItemStatusChanges } from "@/server/infrastructure/db/schema";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
@@ -767,6 +768,122 @@ describe("listRevising", () => {
     expect(() => createSqliteRunRepository(db).listRevising()).toThrow(
       "Invalid work item row item-a: kind invalid_value",
     );
+  });
+});
+
+describe("listAnsweredRevisionsInReview", () => {
+  // 答えだけで終えた修正の実行を足す。成功にし、確認待ちへ戻した履歴の行を書く。
+  function addAnsweredRevision(
+    id: string,
+    workItemId: string,
+    origin: string,
+    reason: string,
+    overrides: Partial<NewRun> = {},
+  ) {
+    addRevisionRun(id, workItemId, origin, { attempt: 2, ...overrides });
+    createSqliteRunRepository(db).update(id, {
+      result: "succeeded",
+      finishedAt: FINISHED_AT,
+    });
+    db.insert(workItemStatusChanges)
+      .values({
+        workItemId,
+        runId: id,
+        fromStatus: "running",
+        toStatus: "in_review",
+        changedAt: FINISHED_AT,
+        reason,
+        actor: "factory",
+      })
+      .run();
+  }
+
+  function listed() {
+    return createSqliteRunRepository(db)
+      .listAnsweredRevisionsInReview()
+      .map(({ run, reason }) => [run.id, reason]);
+  }
+
+  test.each(["request_answered", "request_declined"] as const)(
+    "lists the revision run that ended with %s and is the latest run of an item in review",
+    (reason) => {
+      addWorkItem("item-a", "in_review");
+      addSucceededRun("run-1", "item-a");
+      addAnsweredRevision("run-2", "item-a", "run-1", reason);
+
+      expect(listed()).toEqual([["run-2", reason]]);
+    },
+  );
+
+  test("leaves out a revision run that updated the pull request", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    addAnsweredRevision("run-2", "item-a", "run-1", "pr_updated");
+
+    expect(listed()).toEqual([]);
+  });
+
+  test("leaves out an answered run when a newer run exists", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    addAnsweredRevision("run-2", "item-a", "run-1", "request_answered");
+    addRevisionRun("run-3", "item-a", "run-1", {
+      attempt: 3,
+      startedAt: new Date(FINISHED_AT.getTime() + 1000),
+    });
+
+    expect(listed()).toEqual([]);
+  });
+
+  test("leaves out an item that is no longer in review", () => {
+    addWorkItem("item-a", "done");
+    addSucceededRun("run-1", "item-a");
+    addAnsweredRevision("run-2", "item-a", "run-1", "request_answered");
+
+    expect(listed()).toEqual([]);
+  });
+
+  test("leaves out an item that was deleted", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    addAnsweredRevision("run-2", "item-a", "run-1", "request_answered");
+    createSqliteWorkItemRepository(db).markDeleted("item-a", FINISHED_AT);
+
+    expect(listed()).toEqual([]);
+  });
+
+  test("leaves out a run that creates a pull request", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    db.insert(workItemStatusChanges)
+      .values({
+        workItemId: "item-a",
+        runId: "run-1",
+        fromStatus: "running",
+        toStatus: "in_review",
+        changedAt: FINISHED_AT,
+        reason: "request_answered",
+        actor: "factory",
+      })
+      .run();
+
+    expect(listed()).toEqual([]);
+  });
+
+  test("lists the newest first across items", () => {
+    addWorkItem("item-a", "in_review");
+    addWorkItem("item-b", "in_review");
+    addSucceededRun("run-1", "item-a");
+    addSucceededRun("run-3", "item-b");
+    addAnsweredRevision("run-2", "item-a", "run-1", "request_answered");
+    addAnsweredRevision("run-4", "item-b", "run-3", "request_declined", {
+      startedAt: FINISHED_AT,
+    });
+
+    expect(listed()).toEqual([
+      ["run-4", "request_declined"],
+      ["run-2", "request_answered"],
+    ]);
   });
 });
 

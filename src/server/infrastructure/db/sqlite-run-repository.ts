@@ -16,6 +16,7 @@ import {
 import { alias } from "drizzle-orm/sqlite-core";
 
 import type {
+  AnsweredRevision,
   InReviewRun,
   NewRevisionRun,
   NewRun,
@@ -89,6 +90,28 @@ type RunRow = Omit<
 
 // 段階、結果、失敗の種類、一時停止の理由、閉じた理由は、DB では検査しない文字列なので、読み戻すときに確かめる。
 // 不正な値の行を黙って飛ばさず、行の ID を付けて止める。
+// 項目の最新の実行は、開始の新しい順、回数の大きい順の先頭(`listByWorkItem`)。同じ項目に、それより新しい実行がない実行を選ぶ条件。
+function isLatestRunOfItem(db: AppDatabase) {
+  const newer = alias(runs, "newer_runs");
+  return notExists(
+    db
+      .select({ id: newer.id })
+      .from(newer)
+      .where(
+        and(
+          eq(newer.workItemId, runs.workItemId),
+          or(
+            gt(newer.startedAt, runs.startedAt),
+            and(
+              eq(newer.startedAt, runs.startedAt),
+              gt(newer.attempt, runs.attempt),
+            ),
+          ),
+        ),
+      ),
+  );
+}
+
 function toRun(row: RunRow): Run {
   const { phase, result, failureKind, pauseReason, closeReason } = row;
   if (
@@ -342,8 +365,6 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
     },
 
     listFailedRevisionsInReview() {
-      // 項目の最新の実行は、開始の新しい順、回数の大きい順の先頭(`listByWorkItem`)。同じ項目に、それより新しい実行がない実行を選ぶ。
-      const newer = alias(runs, "newer_runs");
       return db
         .select(RUN_COLUMNS)
         .from(runs)
@@ -354,28 +375,46 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
             isNotNull(runs.originRunId),
             eq(workItems.status, "in_review"),
             isNull(workItems.deletedAt),
-            notExists(
-              db
-                .select({ id: newer.id })
-                .from(newer)
-                .where(
-                  and(
-                    eq(newer.workItemId, runs.workItemId),
-                    or(
-                      gt(newer.startedAt, runs.startedAt),
-                      and(
-                        eq(newer.startedAt, runs.startedAt),
-                        gt(newer.attempt, runs.attempt),
-                      ),
-                    ),
-                  ),
-                ),
-            ),
+            isLatestRunOfItem(db),
           ),
         )
         .orderBy(desc(runs.startedAt), asc(runs.id))
         .all()
         .map(toRun);
+    },
+
+    listAnsweredRevisionsInReview() {
+      return db
+        .select({ ...RUN_COLUMNS, reason: workItemStatusChanges.reason })
+        .from(runs)
+        .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+        .innerJoin(
+          workItemStatusChanges,
+          eq(workItemStatusChanges.runId, runs.id),
+        )
+        .where(
+          and(
+            eq(runs.result, "succeeded"),
+            isNotNull(runs.originRunId),
+            eq(workItems.status, "in_review"),
+            isNull(workItems.deletedAt),
+            inArray(workItemStatusChanges.reason, [
+              "request_answered",
+              "request_declined",
+            ]),
+            isLatestRunOfItem(db),
+          ),
+        )
+        .orderBy(desc(runs.startedAt), asc(runs.id))
+        .all()
+        .map(({ reason, ...row }): AnsweredRevision => ({
+          run: toRun(row),
+          // 問い合わせが、2つの理由の行だけに絞っている。
+          reason:
+            reason === "request_declined"
+              ? "request_declined"
+              : "request_answered",
+        }));
     },
 
     closedPullRequestRunIds(workItemId) {
