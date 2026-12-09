@@ -86,6 +86,16 @@ export type RunWorkItemDeps = {
   readonly factoryStage: StageExtensions;
   /** 初期設定の項目に渡す本体。`factoryStage` に、本体の初期設定の skill を足し、その名前を予約したもの。 */
   readonly factorySetupStage: StageExtensions;
+  /**
+   * 本体が、実行ごとに渡す MCP サーバー。
+   *
+   * 作業するリポジトリの GitHub を読むサーバーを返す。呼ぶたびに、その実行の前の接続の値は使えなくなる。
+   * 返すサーバーの名前は、本体の段(`factoryStage` と `factorySetupStage`)が予約している。
+   */
+  readonly factoryMcpServers: (run: {
+    readonly id: string;
+    readonly repository: string;
+  }) => Readonly<Record<string, unknown>>;
   /** 本体の PR のテンプレート。 */
   readonly factoryPrTemplate: string;
   /** `.afk-factory/config.json` の文面を読む。ないか、壊れているかも答える。 */
