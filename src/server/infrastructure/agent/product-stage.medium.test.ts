@@ -732,6 +732,31 @@ describe("readProductStage", () => {
         ).toEqual([{ file: "hooks/vendor", problem: "submodule" }]);
       });
 
+      test.each([
+        ["hooks/.gitattributes"],
+        ["hooks/lib/deep/.gitattributes"],
+        ["hooks/.GitAttributes"],
+      ])(
+        "rejects %s, which can change the files of the export",
+        async (path) => {
+          expect(
+            await readIssues({
+              "hooks/hooks.json": good,
+              [path]: "*.sh export-ignore\n",
+            }),
+          ).toEqual([{ file: path, problem: "unexpected_entry" }]);
+        },
+      );
+
+      test("accepts a .gitattributes outside the hooks folder", async () => {
+        const { stage } = await readStage({
+          "hooks/hooks.json": good,
+          ".gitattributes": "* text=auto\n",
+        });
+
+        expect(stage.hooks).toBe(true);
+      });
+
       test("rejects a file named hooks", async () => {
         expect(await readIssues({ hooks: "x" })).toEqual([
           { file: "hooks", problem: "not_a_folder" },

@@ -1,3 +1,5 @@
+import { posix } from "node:path";
+
 import { z } from "zod";
 
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
@@ -270,6 +272,14 @@ async function readHooks(reading: Reading): Promise<boolean> {
     for (const entry of entries) {
       const problem = linkProblem(entry);
       if (problem !== undefined) reading.fail(entry.path, problem);
+    }
+  }
+  // `git archive` は、`.gitattributes` に従い、スクリプトを落とすか、中身を変える。守りのフックが、黙って消えないよう、断る。
+  for (const entries of children.values()) {
+    for (const entry of entries) {
+      if (foldName(posix.basename(entry.path)) === ".gitattributes") {
+        reading.fail(entry.path, "unexpected_entry");
+      }
     }
   }
   // 綴りだけが違う `Hooks.json` は、読まれないまま、黙って効かなくなる。

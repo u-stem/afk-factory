@@ -575,6 +575,55 @@ function sourceOf(
   return source;
 }
 
+// フォルダの下のすべての通常のファイルの、フォルダからの相対パス(`/` 区切り)。シンボリックリンクはたどらず、数えない。
+function regularFiles(dir: string): string[] {
+  const files: string[] = [];
+  const walk = (relative: string) => {
+    for (const entry of readdirSync(join(dir, relative), {
+      withFileTypes: true,
+    })) {
+      const path = relative === "" ? entry.name : `${relative}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else if (entry.isFile()) files.push(path);
+    }
+  };
+  walk("");
+  return files;
+}
+
+// 書き出したフォルダが、コミットの木のフォルダと同じかを確かめる。違う最初のパス(名前の順)を返す。同じなら undefined。
+// `git archive` は、フォルダの中の `.gitattributes` に従い、ファイルを黙って落とすか(`export-ignore`)、中身を変える(`text` と `eol` の変換)。
+// 木の名前で書き出すので、`export-subst` は働かない。
+// 比べるのは、木にある通常のファイルの一覧と、書き出した通常のファイルの一覧である。
+// `content` が真なら、中身も比べる。信頼する段(プロダクトの拡張)の、小さなフォルダのためで、信頼しない段では一覧だけにする。
+// 中身は、`readFile` が返す文字列どうしで比べる。バイナリも、同じ復号を通るので、バイトの違いは見つかる。
+async function exportDifference(
+  git: GitWorkspace,
+  source: ExtensionSource,
+  dir: string,
+  dest: string,
+  content: boolean,
+): Promise<string | undefined> {
+  const tree = (await git.listFiles(source.fullName, source.sha, dir))
+    .filter((entry) => entry.kind === "file")
+    .map((entry) => entry.path.slice(dir.length + 1));
+  const written = new Set(regularFiles(dest));
+  const expected = new Set(tree);
+  const missing = tree.filter((path) => !written.has(path));
+  const extra = [...written].filter((path) => !expected.has(path));
+  const [first] = [...missing, ...extra].sort();
+  if (first !== undefined || !content) return first;
+  for (const path of tree.toSorted()) {
+    const original = await git.readFile(
+      source.fullName,
+      source.sha,
+      `${dir}/${path}`,
+    );
+    if (original !== (await Bun.file(join(dest, path)).text())) return path;
+  }
+  return undefined;
+}
+
 // 本体の skill は、同梱したフォルダを、そのまま plugin に写す。
 // 起動のときに読めると確かめた本体のファイルなので、写せなければ例外にして、実行を止める。捨てて進めない。
 // 捨てると、初期設定の仕事が、手順なしで始まってしまう。
@@ -607,11 +656,20 @@ async function writeSkill(
     item.source,
     dest,
   );
-  if (statSync(join(dest, "SKILL.md"), { throwIfNoEntry: false })?.isFile()) {
-    return undefined;
+  if (!statSync(join(dest, "SKILL.md"), { throwIfNoEntry: false })?.isFile()) {
+    rmSync(dest, { recursive: true, force: true });
+    return `${item.source}: ignored because its SKILL.md could not be extracted`;
   }
+  const difference = await exportDifference(
+    sources.git,
+    source,
+    item.source,
+    dest,
+    item.stage === "product",
+  );
+  if (difference === undefined) return undefined;
   rmSync(dest, { recursive: true, force: true });
-  return `${item.source}: ignored because its SKILL.md could not be extracted`;
+  return `${item.source}: ignored because its export differs from the tree at ${difference}`;
 }
 
 // 中身を読めないもの(サブモジュールやシンボリックリンク)は写さずに捨てる。理由を返す。
@@ -653,6 +711,20 @@ async function writeHooks(
     throw new ExtensionWriteError(
       "product",
       `${HOOKS_FILE}: could not be extracted`,
+    );
+  }
+  // `hooks/` の中の `.gitattributes` が、スクリプトを落とすか書き換えると、守りのフックが黙って消える。
+  const difference = await exportDifference(
+    sources.git,
+    source,
+    HOOKS_DIR,
+    join(pluginDir, HOOKS_DIR),
+    true,
+  );
+  if (difference !== undefined) {
+    throw new ExtensionWriteError(
+      "product",
+      `${HOOKS_DIR}: the export differs from the tree at ${difference}`,
     );
   }
 }

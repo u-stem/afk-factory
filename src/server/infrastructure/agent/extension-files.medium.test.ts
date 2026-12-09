@@ -1558,6 +1558,33 @@ describe("createExtensionStore", () => {
     ).toBe(false);
   });
 
+  test("drops a skill of the repository whose export lost a file, and notes it", async () => {
+    const { merged, sha } = await mergedWith({
+      ".claude/skills/lint/SKILL.md": "lint",
+      ".claude/skills/lint/run.sh": "echo",
+      ".claude/skills/lint/.gitattributes": "*.sh export-ignore\n",
+    });
+
+    const written = await writeExtensions(merged, sha);
+
+    expect([
+      written.expected.skills,
+      written.record.filter((entry) => entry.kind === "skipped"),
+      existsSync(join(runDir, "ext", "plugin", "skills", "lint")),
+    ]).toEqual([
+      [],
+      [
+        {
+          kind: "skipped",
+          name: ".claude/skills/lint: ignored because its export differs from the tree at run.sh",
+          stage: "repository",
+          sha,
+        },
+      ],
+      false,
+    ]);
+  });
+
   describe("with a skill and an agent it cannot write", () => {
     // `ghost` の SKILL.md は外を指すシンボリックリンクで、取り出せない。`phantom` はサブモジュールで、中身を読めない。
     async function partlyWritable() {
@@ -1772,6 +1799,45 @@ describe("createExtensionStore", () => {
         await failureMessage(writeLayered(withGhost, productSha, sha)),
       ).toBe(
         "skills/ghost: ignored because its SKILL.md could not be extracted",
+      );
+    });
+
+    test("stops when an attribute changes a skill of the product in the export", async () => {
+      const productSha = await commitToOrigin({
+        "skills/lint/SKILL.md": "lint\n",
+        "skills/lint/.gitattributes": "SKILL.md text eol=crlf\n",
+      });
+      expect((await git.sync(PRODUCT_NAME)).ok).toBe(true);
+      const { merged, sha } = await mergedWith({ "README.md": "y" });
+      const withSkill: MergedExtensions = {
+        ...merged,
+        skills: [{ name: "lint", source: "skills/lint", stage: "product" }],
+      };
+
+      expect(
+        await failureMessage(writeLayered(withSkill, productSha, sha)),
+      ).toBe(
+        "skills/lint: ignored because its export differs from the tree at SKILL.md",
+      );
+    });
+
+    test("stops when an attribute drops a file of a skill of the product from the export", async () => {
+      const productSha = await commitToOrigin({
+        "skills/lint/SKILL.md": "lint",
+        "skills/lint/run.sh": "echo",
+        "skills/lint/.gitattributes": "*.sh export-ignore\n",
+      });
+      expect((await git.sync(PRODUCT_NAME)).ok).toBe(true);
+      const { merged, sha } = await mergedWith({ "README.md": "y" });
+      const withSkill: MergedExtensions = {
+        ...merged,
+        skills: [{ name: "lint", source: "skills/lint", stage: "product" }],
+      };
+
+      expect(
+        await failureMessage(writeLayered(withSkill, productSha, sha)),
+      ).toBe(
+        "skills/lint: ignored because its export differs from the tree at run.sh",
       );
     });
 
@@ -1992,6 +2058,41 @@ describe("createExtensionStore", () => {
           error instanceof ExtensionWriteError && error.stage,
           error instanceof Error && error.message,
         ]).toEqual(["product", "hooks/hooks.json: could not be extracted"]);
+      });
+
+      // 書き出しを変える `.gitattributes` を持つ拡張。読み手は断るので、重ねた結果を自分で作る。
+      async function writeWithAttributes(attributes: string, files: object) {
+        const productSha = await commitToOrigin({
+          "hooks/hooks.json": HOOKS_JSON,
+          "hooks/guard.sh": "echo guard\n",
+          "hooks/.gitattributes": attributes,
+          ...files,
+        });
+        expect((await git.sync(PRODUCT_NAME)).ok).toBe(true);
+        const { merged, sha } = await mergedWith({ "README.md": "y" });
+        return writeLayered({ ...merged, hooks: true }, productSha, sha).catch(
+          (thrown: unknown) => thrown,
+        );
+      }
+
+      test("stops when an export-ignore attribute drops a script from the export", async () => {
+        const error = await writeWithAttributes("*.sh export-ignore\n", {});
+
+        expect([
+          error instanceof ExtensionWriteError && error.stage,
+          error instanceof Error && error.message,
+        ]).toEqual([
+          "product",
+          "hooks: the export differs from the tree at guard.sh",
+        ]);
+      });
+
+      test("stops when an eol attribute changes a script in the export", async () => {
+        const error = await writeWithAttributes("guard.sh text eol=crlf\n", {});
+
+        expect(error instanceof Error && error.message).toBe(
+          "hooks: the export differs from the tree at guard.sh",
+        );
       });
 
       test("refuses hooks when no product extension was given", async () => {

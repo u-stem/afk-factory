@@ -349,6 +349,13 @@
 - 渡し方は、`hooks/` を、実行の場所の `ext/plugin/hooks/` に、そのまま書き出す
   - 実行の着手のときに決めたコミットから、`skills/` と同じ書き出し方で写す
     - 実行ビットとバイナリを保つ
+  - 書き出した後に、書き出したフォルダを、着手のコミットの木と比べる
+    - `git archive` は、フォルダの中の `.gitattributes` に従い、ファイルを落とすか、中身を変えるため
+    - 比べるのは、通常のファイルの一覧と、それぞれの中身である
+    - 違えば、最初に違うパスを書いて、実行を拡張の食い違いの失敗にする
+    - プロダクトの拡張の skill のフォルダにも、同じ比べ方を使う
+    - リポジトリの拡張の skill のフォルダは、一覧だけを比べる
+      - 違えば、その skill だけを捨て、実行の記録の `skipped` に理由を残す
   - エージェントは、plugin の `hooks/hooks.json` を、自分で読む
   - コマンドは、`${CLAUDE_PLUGIN_ROOT}/hooks/...` で、書き出した場所のスクリプトを呼べる
   - `settings.json` の `hooks` は、読まない
@@ -402,6 +409,8 @@
         - 名前は、`PreToolUse`、`PostToolUse`、`UserPromptSubmit`、`Stop` である
         - ほかに、`SubagentStop`、`SessionStart`、`SessionEnd` がある
   - `hooks/` の中のシンボリックリンクとサブモジュールは、誤りにする
+  - `hooks/` の中の `.gitattributes` は、どの深さでも誤りにする
+    - 書き出しの比べで失敗する前に、着手の前の確かめで知らせるため
   - 読み方の SSOT は、`product-stage.ts` の `readProductStage` である
 - 渡したことは、実行の記録に残す
   - 種類は `hooks` で、名前は `hooks/hooks.json` である
@@ -489,6 +498,7 @@
   - `hooks/` に `hooks.json` がないこと
   - `hooks/hooks.json` の、JSON として読めないことと、形の誤り（上の「フック」）
   - `hooks/` の中のシンボリックリンクとサブモジュール
+  - `hooks/` の中の `.gitattributes`
   - ファイルである `hooks`
   - `hooks/` と、大文字と小文字だけ違う、`Hooks/` と `hooks/Hooks.json`
   - `settings.json` の最上位の、これ以外のキー（`hooks`、`env`、`model` など）は、読まずに、誤りにもしない
@@ -506,6 +516,7 @@
   - 失敗の詳細は、読めなかった段とコミットだけを書く
   - git の出力とホストのパスは、ログにだけ残す
 - 拡張リポジトリの skill とサブエージェントの中身を書けなければ、捨てずに、拡張の食い違いの失敗にする
+  - フックと skill の書き出しが、木と違うときも、同じである（上の「フック」）
 
 ### 食い違いの扱い
 
