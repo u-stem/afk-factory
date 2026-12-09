@@ -157,7 +157,9 @@ export function createPostGithubReplies(deps: {
   function headStop(
     pullRequest: { readonly state: string; readonly headSha: string },
     request: PostableRequest,
-  ): "pull_request_closed" | "head_changed" | undefined {
+  ):
+    "pull_request_closed" | "pull_request_merged" | "head_changed" | undefined {
+    if (pullRequest.state === "MERGED") return "pull_request_merged";
     if (pullRequest.state !== "OPEN") return "pull_request_closed";
     const pushed = deps.runs.lastPushedSha(request.originRunId);
     return pushed === null || pullRequest.headSha !== pushed

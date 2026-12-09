@@ -61,6 +61,7 @@ describe("replyPostLine of a reply", () => {
       "head_changed",
       "PR の先頭が、ファクトリーが最後に push したコミットと違うため",
     ],
+    ["pull_request_merged", "PR がマージされたため"],
     ["pull_request_unreadable", "GitHub から PR を読めなかったため"],
     ["no_thread", "返信先のスレッドが分からないため"],
     ["no_pushed_commit", "この実行が push したコミットがないため"],
@@ -181,7 +182,16 @@ describe("replyPostLine of a notice", () => {
     ).toBe(text);
   });
 
-  test("keeps the same words for the states that a notice never has", () => {
+  test("does not call a merged pull request closed", () => {
+    expect(
+      replyPostLine(
+        post({ state: "skipped", reason: "pull_request_merged" }),
+        "notice",
+      ).text,
+    ).toBe("GitHub に、失敗の知らせを書いていません（PR がマージされたため）");
+  });
+
+  test("answers a state that a notice never has in the words of a reply", () => {
     expect([
       replyPostLine(
         post({ state: "posted_frame_only", reason: "comment_workflow" }),
@@ -189,8 +199,8 @@ describe("replyPostLine of a notice", () => {
       ).text,
       replyPostLine(post({ state: "held", reason: "url" }), "notice").text,
     ]).toEqual([
-      "GitHub には、失敗の知らせを枠だけ書きました（コメントで動くワークフローがあるため）",
-      "GitHub への失敗の知らせを止めました（本文に、このリポジトリの外を指す URL があるため）",
+      "GitHub には枠だけ返信しました（コメントで動くワークフローがあるため）",
+      "GitHub への返信を止めました（本文に、このリポジトリの外を指す URL があるため）",
     ]);
   });
 });

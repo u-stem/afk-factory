@@ -61,7 +61,8 @@ type FrameOnlyReason = "comment_workflow" | "workflow_unreadable";
 /**
  * 投稿しなかった理由。
  *
- * - `pull_request_closed`: PR が開いていない
+ * - `pull_request_closed`: PR が、マージされずに閉じられた(開いていなく、マージされてもいない)
+ * - `pull_request_merged`: PR がマージされた
  * - `head_changed`: PR の先頭が、ファクトリーが最後に push したコミットではない
  * - `pull_request_unreadable`: GitHub が PR を返さない(見つからない、権限がない)
  * - `no_thread`: レビューのコメントなのに、スレッドの ID がない
@@ -70,6 +71,7 @@ type FrameOnlyReason = "comment_workflow" | "workflow_unreadable";
  */
 type SkippedReason =
   | "pull_request_closed"
+  | "pull_request_merged"
   | "head_changed"
   | "pull_request_unreadable"
   | "no_thread"
@@ -98,6 +100,7 @@ const REPLY_POST_REASONS: readonly string[] = [
   "comment_workflow",
   "workflow_unreadable",
   "pull_request_closed",
+  "pull_request_merged",
   "head_changed",
   "pull_request_unreadable",
   "no_thread",

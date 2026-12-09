@@ -943,19 +943,24 @@ describe("the gate of the scan for secrets", () => {
 
 describe("the gate of the state of the pull request", () => {
   test.each([
-    ["merged", "MERGED"],
-    ["closed", "CLOSED"],
-  ])("posts nothing to a pull request that is %s", async (_name, state) => {
-    const { post, posted } = setUp({ pullRequest: pullRequestOf({ state }) });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
+    ["merged", "MERGED", "pull_request_merged"],
+    ["closed", "CLOSED", "pull_request_closed"],
+  ])(
+    "posts nothing to a pull request that is %s",
+    async (_name, state, reason) => {
+      const { post, posted } = setUp({
+        pullRequest: pullRequestOf({ state }),
+      });
+      seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
 
-    await post();
+      await post();
 
-    expect([posted, records()]).toEqual([
-      [],
-      [["e1", "skipped", "pull_request_closed", 0, null]],
-    ]);
-  });
+      expect([posted, records()]).toEqual([
+        [],
+        [["e1", "skipped", reason, 0, null]],
+      ]);
+    },
+  );
 
   test("posts nothing when the head is not the commit that the factory pushed", async () => {
     const { post, posted } = setUp({
@@ -1174,6 +1179,20 @@ describe("a request whose run failed or was canceled", () => {
     expect([posted, records()]).toEqual([
       [],
       [[null, "skipped", "pull_request_closed", 0, null]],
+    ]);
+  });
+
+  test("is not posted when the pull request was merged, and says so", async () => {
+    const { post, posted } = setUp({
+      pullRequest: pullRequestOf({ state: "MERGED" }),
+    });
+    seed({ result: "failed", entries: [REVIEW_COMMENT] });
+
+    await post();
+
+    expect([posted, records()]).toEqual([
+      [],
+      [[null, "skipped", "pull_request_merged", 0, null]],
     ]);
   });
 
@@ -1422,7 +1441,7 @@ describe("the state of the pull request just before a write", () => {
       1,
       [
         ["e1", "posted", null],
-        ["e2", "skipped", "pull_request_closed"],
+        ["e2", "skipped", "pull_request_merged"],
       ],
     ]);
   });
@@ -1967,7 +1986,7 @@ describe("posting at most once", () => {
 
     expect([posted.length, records()]).toEqual([
       1,
-      [["e1", "skipped", "pull_request_closed", 1, null]],
+      [["e1", "skipped", "pull_request_merged", 1, null]],
     ]);
   });
 
