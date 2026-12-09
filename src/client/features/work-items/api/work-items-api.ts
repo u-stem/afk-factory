@@ -7,6 +7,8 @@ import {
   type CloseAndRetryConflict,
   closeAndRetryConflictOf,
   closeFailureCodeOf,
+  type ConfirmConflict,
+  confirmConflictOf,
   type RequestConflictReason,
   requestConflictReasonOf,
 } from "@/shared/action-conflict-text";
@@ -621,6 +623,54 @@ export async function closeAndRetryWorkItem(
       ok: false,
       reason: "conflict",
       conflict: closeAndRetryConflictOf(payload),
+    };
+  }
+  return { ok: false, reason: "server" };
+}
+
+/**
+ * 調査の結果を完了にした結果。
+ *
+ * `conflict` は今の状態ではできないこと(409)で、断られ方(`ConfirmConflict`)を持つ。
+ * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ */
+export type ConfirmResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "conflict";
+      readonly conflict: ConfirmConflict;
+    }
+  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
+
+/**
+ * 結果確認待ちの調査を、完了にする。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @param runId 人が結果を読んだ実行の ID。項目の今の結果と違えば、サーバーは何も変えない。
+ * @returns 成功か、失敗の理由。
+ */
+export async function confirmWorkItem(
+  id: string,
+  runId: string,
+): Promise<ConfirmResult> {
+  const response = await workItems[":id"].confirm
+    .$post({ param: { id: encodeURIComponent(id) }, json: { runId } })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  // RPC の型にない状態(500、403、415 など)も届きうる。数値として比べる。
+  const status: number = response.status;
+  if (status === 204) return { ok: true };
+  if (status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 409) {
+    // JSON として読めなければ、今の状態ではできなかったものとして扱う。読み直すので、今の状態が出る。
+    const payload = await response.json().catch(() => undefined);
+    return {
+      ok: false,
+      reason: "conflict",
+      conflict: confirmConflictOf(payload),
     };
   }
   return { ok: false, reason: "server" };

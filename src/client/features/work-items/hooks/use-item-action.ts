@@ -8,6 +8,7 @@ import {
 } from "@/client/components/toaster";
 import {
   cancelWorkItem,
+  confirmWorkItem,
   holdWorkItem,
   type ItemActionResult,
   pauseWorkItem,
@@ -21,6 +22,7 @@ import {
   type CallAction,
   CANCELED_REVISION_MESSAGE,
   canceledMessage,
+  confirmFailureOf,
   itemActionFailureOf,
   uncancelFailureOf,
 } from "@/client/features/work-items/lib/item-actions";
@@ -132,6 +134,25 @@ export type ActionControl = {
   readonly start: () => Promise<void>;
 };
 
+// 送っている途中の状態と、重ねて送らない仕組み。
+// 始める関数は、送っている途中に呼ばれたら、新しくは送らず、途中の Promise を返す(ボタンとコマンドパレットが、本当に終わるまで待つため)。
+function useSerializedAction(send: () => Promise<void>): ActionControl {
+  // 送っている途中なら、その処理の Promise を返す。部品ごとに1つ持ち、項目が変わっても持ち続ける。
+  const [once] = useState(() => createSingleFlight<void>());
+  const [saving, setSaving] = useState(false);
+  const pending = usePendingDelay(saving);
+  // `send` は失敗を知らせて解決し、投げないので、終わりの処理は await の後に置く。
+  const start = useCallback(async () => {
+    setSaving(true);
+    await once(send);
+    // できたときは、読み直しで状態が替わり、ボタンが消え始める。読み直しはルーターが transition で描く。
+    // 送っている途中の表示を下ろすのも transition にして、同じ描画に乗せる。
+    // 先に下ろすと、消えていくボタンの文字が、回る印と入れ替わって戻って見えるため。
+    startTransition(() => setSaving(false));
+  }, [once, send]);
+  return useMemo(() => ({ saving, pending, start }), [saving, pending, start]);
+}
+
 /**
  * 作業項目の状態を変える操作を返す。上の帯のボタンと ⌘K が使う。
  *
@@ -145,19 +166,53 @@ export type ActionControl = {
  */
 export function useItemAction(item: Item, action: CallAction): ActionControl {
   const router = useRouter();
-  // 送っている途中なら、その処理の Promise を返す。部品ごとに1つ持ち、項目が変わっても持ち続ける。
-  const [once] = useState(() => createSingleFlight<void>());
-  const [saving, setSaving] = useState(false);
-  const pending = usePendingDelay(saving);
   const { id, title, revising } = item;
-  // `perform` は失敗を知らせて解決し、投げないので、終わりの処理は await の後に置く。
-  const start = useCallback(async () => {
-    setSaving(true);
-    await once(() => perform(router, { id, title, revising }, action));
-    // できたときは、読み直しで状態が替わり、ボタンが消え始める。読み直しはルーターが transition で描く。
-    // 送っている途中の表示を下ろすのも transition にして、同じ描画に乗せる。
-    // 先に下ろすと、消えていくボタンの文字が、回る印と入れ替わって戻って見えるため。
-    startTransition(() => setSaving(false));
-  }, [once, router, id, title, revising, action]);
-  return useMemo(() => ({ saving, pending, start }), [saving, pending, start]);
+  const send = useCallback(
+    () => perform(router, { id, title, revising }, action),
+    [router, id, title, revising, action],
+  );
+  return useSerializedAction(send);
+}
+
+// 結果を読んだ実行の ID を送って、調査を完了にする。失敗は、エラーのトーストで知らせる。
+// 完了にした結果は、状態とボタンの組が替わることで伝わるので、トーストは出さない。
+async function performConfirm(
+  router: Router,
+  id: string,
+  runId: string | null,
+): Promise<void> {
+  // 実行の ID を持たないときは、ボタンを出さない(`itemActionsOf`)。⌘K など、ほかの入口から呼ばれても、送らない。
+  if (runId === null) return;
+  const result = await confirmWorkItem(id, runId);
+  if (result.ok) {
+    // 読み直しに失敗しても、操作はできている。
+    await router.invalidate().catch(() => undefined);
+    return;
+  }
+  const failure = confirmFailureOf(result);
+  // 今の状態ではできなかったときは、読み直して今の状態を出してから知らせる。
+  if (failure.reload) await router.invalidate().catch(() => undefined);
+  notifyError(failure.message);
+}
+
+/**
+ * 結果確認待ちの調査を完了にする操作を返す。上の帯のボタンと ⌘K が使う。
+ *
+ * 人が読んだ結果の実行の ID(`runId`)を送る。やり直した後の新しい結果を、読まずに完了にしないため。
+ * 断られたときは、読み直して、サーバーの今の状態を出してから、エラーのトーストで知らせる。
+ *
+ * @param id 作業項目の ID。
+ * @param runId 完了にできる結果の実行の ID(`confirmRunId`)。完了にできなければ null。
+ * @returns `useItemAction` と同じ、送っている途中か、保存中の表示を出すか、始める関数。
+ */
+export function useConfirmAction(
+  id: string,
+  runId: string | null,
+): ActionControl {
+  const router = useRouter();
+  const send = useCallback(
+    () => performConfirm(router, id, runId),
+    [router, id, runId],
+  );
+  return useSerializedAction(send);
 }

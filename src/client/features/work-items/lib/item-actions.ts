@@ -1,11 +1,15 @@
 import type {
+  ConfirmResult,
   ItemActionFailure,
   PauseReason,
   WorkItemKind,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import type { QuotedMessage } from "@/client/lib/quoted-message";
-import { conflictText } from "@/shared/action-conflict-text";
+import {
+  CONFIRM_CONFLICT_TEXTS,
+  conflictText,
+} from "@/shared/action-conflict-text";
 
 /**
  * 詳細の画面の上の帯と ⌘K に置く操作。
@@ -13,6 +17,7 @@ import { conflictText } from "@/shared/action-conflict-text";
  * `requestChanges` は、修正依頼のダイアログを開く。`closeAndRetry` は、PR を閉じてやり直す確認のダイアログを開く。
  * ほかは、押すと状態を変える API を呼ぶ(`CallAction`)。
  * `withdraw` は、並んでいる修正依頼を取り消す。
+ * `confirm` は、結果確認待ちの調査を完了にする。
  */
 export type ItemAction =
   | "hold"
@@ -23,12 +28,16 @@ export type ItemAction =
   | "retry"
   | "requestChanges"
   | "closeAndRetry"
-  | "withdraw";
+  | "withdraw"
+  | "confirm";
 
-/** 押すと API を呼ぶ操作。ダイアログを開く操作(`requestChanges`、`closeAndRetry`)を除く。 */
+/**
+ * 押すと、項目の ID だけで API を呼ぶ操作。
+ * ダイアログを開く操作(`requestChanges`、`closeAndRetry`)と、見た結果の実行の ID を送る `confirm` を除く。
+ */
 export type CallAction = Exclude<
   ItemAction,
-  "requestChanges" | "closeAndRetry"
+  "requestChanges" | "closeAndRetry" | "confirm"
 >;
 
 /** 操作の名前。ボタンと ⌘K に同じ名前を出す。 */
@@ -43,6 +52,7 @@ export const ITEM_ACTION_LABELS = {
   // 確認待ちでは、「やり直す」は PR を閉じる。失敗と中止の「やり直す」(`retry`)と、同じ名前で、同じ状態には並ばない。
   closeAndRetry: "やり直す",
   withdraw: "依頼の取り消し",
+  confirm: "完了にする",
 } as const satisfies Record<ItemAction, string>;
 
 /** ⌘K で操作を探す語。 */
@@ -63,6 +73,7 @@ export const ITEM_ACTION_KEYWORDS = {
   ],
   closeAndRetry: ["やり直す", "PR を閉じる", "retry", "close"],
   withdraw: ["依頼の取り消し", "取り下げ", "withdraw"],
+  confirm: ["完了にする", "完了", "確認", "調査", "confirm", "done"],
 } as const satisfies Record<ItemAction, readonly string[]>;
 
 // 通信やサーバーの失敗の文。もう一度押せば通りうるので、読み直さない。
@@ -75,6 +86,10 @@ const TRY_AGAIN_MESSAGES = {
   retry: "やり直せませんでした。もう一度お試しください。",
   withdraw: "修正の依頼を取り消せませんでした。もう一度お試しください。",
 } as const satisfies Record<CallAction, string>;
+
+// 調査の結果を完了にする操作の、通信やサーバーの失敗の文。
+const CONFIRM_TRY_AGAIN_MESSAGE =
+  "完了にできませんでした。もう一度お試しください。";
 
 /**
  * 一時停止の項目で、「再開」を隠すかを決める。
@@ -140,16 +155,20 @@ const IN_REVIEW_ACTIONS = {
  * 「再開」を隠す一時停止(`hidesResume`)は、中止だけにする。
  * 確認待ちは、修正依頼を出せれば修正依頼とやり直す、並んでいる依頼があれば修正依頼と依頼の取り消し、初期設定の項目はやり直すだけを置く。
  * 確認待ちは、PR を閉じたときだけ中止になるので、中止は置かない。確認待ちの「やり直す」は、PR を閉じてから、やり直す。
+ * 結果確認待ちは、完了にするを先に、やり直すを後ろに置く。完了にできる結果がないとき(`confirmable` が偽)は、やり直すだけを置く。
+ * 結果確認待ちも、中止は置かない。結果を読んで、完了にするか、やり直すかを決める状態であるため。
  *
  * @param status 作業項目の状態。
  * @param resumeHidden 「再開」を隠すか(`hidesResume`)。
  * @param request 確認待ちの項目の、修正依頼の状態(`requestAvailabilityOf`)。
+ * @param confirmable 結果確認待ちの調査を、今、完了にできるか。サーバーが返す `confirmRunId` を持つかで決める。
  * @returns 操作。並べる順。
  */
 export function itemActionsOf(
   status: WorkItemStatus,
   resumeHidden: boolean,
   request: RequestAvailability,
+  confirmable: boolean,
 ): readonly ItemAction[] {
   switch (status) {
     case "running":
@@ -166,9 +185,8 @@ export function itemActionsOf(
       return ["release"];
     case "in_review":
       return IN_REVIEW_ACTIONS[request];
-    // 結果確認待ちの操作は、「完了にする」と「やり直す」。ここでは、サーバーが受ける「やり直す」だけを置く。
     case "reported":
-      return ["retry"];
+      return confirmable ? ["confirm", "retry"] : ["retry"];
     case "done":
       return [];
   }
@@ -248,6 +266,36 @@ export function itemActionFailureOf(
   return reason === "not_found" || reason === "conflict"
     ? { reload: true, message: conflictText(action) }
     : { reload: false, message: TRY_AGAIN_MESSAGES[action] };
+}
+
+/**
+ * 調査の結果を完了にする操作に失敗したときの扱いを決める。
+ *
+ * 項目がないときと、今の状態ではできないときは、読み直して今の状態を出してから知らせる。
+ * 文は、`afkctl` と同じ文である(`shared/action-conflict-text`)。
+ * 項目がないときは、「今、完了にできません」と言う。読み直した画面が、見つからないことを伝える。
+ *
+ * @param failure 失敗した結果。
+ * @returns 読み直すかと、エラーのトーストの文。
+ */
+export function confirmFailureOf(
+  failure: Exclude<ConfirmResult, { readonly ok: true }>,
+): { readonly reload: boolean; readonly message: string } {
+  switch (failure.reason) {
+    case "conflict":
+      return {
+        reload: true,
+        message: CONFIRM_CONFLICT_TEXTS[failure.conflict],
+      };
+    case "not_found":
+      return {
+        reload: true,
+        message: CONFIRM_CONFLICT_TEXTS.not_confirmable,
+      };
+    case "network":
+    case "server":
+      return { reload: false, message: CONFIRM_TRY_AGAIN_MESSAGE };
+  }
 }
 
 /**

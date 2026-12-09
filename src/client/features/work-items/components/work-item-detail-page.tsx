@@ -1,5 +1,6 @@
 import { Link, linkOptions } from "@tanstack/react-router";
 import {
+  CheckIcon,
   CircleSlashIcon,
   HandIcon,
   type LucideIcon,
@@ -56,6 +57,7 @@ import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete
 import { useDropStaleChangeRequestDraft } from "@/client/features/work-items/hooks/use-drop-stale-change-request-draft";
 import {
   type ActionControl,
+  useConfirmAction,
   useItemAction,
 } from "@/client/features/work-items/hooks/use-item-action";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
@@ -243,6 +245,7 @@ const ACTION_ICONS = {
   requestChanges: MessageSquareTextIcon,
   closeAndRetry: RotateCcwIcon,
   withdraw: MessageSquareXIcon,
+  confirm: CheckIcon,
 } as const satisfies Record<ItemAction, LucideIcon>;
 
 // ボタンの形。理由は docs/ui/detail.md の「状態の操作」にある。
@@ -256,6 +259,7 @@ const ACTION_VARIANTS = {
   requestChanges: "outline",
   closeAndRetry: "outline",
   withdraw: "ghost",
+  confirm: "outline",
 } as const satisfies Record<ItemAction, "outline" | "ghost">;
 
 // 上の帯の「編集」の左に置く、状態を変える操作のボタン。
@@ -728,6 +732,8 @@ function WorkItemDetailView({
   const cancel = useItemAction(actionTarget, "cancel");
   const retry = useItemAction(actionTarget, "retry");
   const withdraw = useItemAction(actionTarget, "withdraw");
+  // 調査の結果を完了にする。画面が見せた結果の実行の ID を送り、やり直して替わった結果を、読まずに完了にしない。
+  const confirm = useConfirmAction(item.id, item.confirmRunId);
   // GitHub のコメントを含む依頼は、取り消すと、そのコメントをもう受け取らない。確認を出してから取り消す。
   const { setOpen: setWithdrawOpen } = withdrawDialog;
   const queuedHasGithub =
@@ -774,6 +780,7 @@ function WorkItemDetailView({
       requestChanges,
       closeAndRetry,
       withdraw: withdrawControl,
+      confirm,
     }),
     [
       hold,
@@ -785,13 +792,20 @@ function WorkItemDetailView({
       requestChanges,
       closeAndRetry,
       withdrawControl,
+      confirm,
     ],
   );
   const resumeHidden = hidesResume(run);
   const request = requestAvailabilityOf(item);
   const actions = useMemo(
-    () => itemActionsOf(item.status, resumeHidden, request),
-    [item.status, resumeHidden, request],
+    () =>
+      itemActionsOf(
+        item.status,
+        resumeHidden,
+        request,
+        item.confirmRunId !== null,
+      ),
+    [item.status, resumeHidden, request, item.confirmRunId],
   );
   // コマンドは、始める関数だけを見る。保存中の表示が替わるたびに、コマンドを作り直さないため。
   const starts = useMemo(
@@ -805,6 +819,7 @@ function WorkItemDetailView({
       requestChanges: requestChanges.start,
       closeAndRetry: closeAndRetry.start,
       withdraw: withdrawControl.start,
+      confirm: confirm.start,
     }),
     [
       hold.start,
@@ -816,6 +831,7 @@ function WorkItemDetailView({
       requestChanges.start,
       closeAndRetry.start,
       withdrawControl.start,
+      confirm.start,
     ],
   );
   const commands = useMemo<PageCommandGroup>(

@@ -8,7 +8,10 @@ import {
   actionLayoutOf,
   CANCELED_REVISION_MESSAGE,
   canceledMessage,
+  confirmFailureOf,
   hidesResume,
+  ITEM_ACTION_KEYWORDS,
+  ITEM_ACTION_LABELS,
   type ItemAction,
   itemActionFailureOf,
   itemActionsOf,
@@ -27,12 +30,12 @@ describe("itemActionsOf", () => {
     ["todo", false, ["hold"]],
     ["on_hold", false, ["release"]],
     ["in_review", false, ["requestChanges", "closeAndRetry"]],
-    ["reported", false, ["retry"]],
+    ["reported", false, ["confirm", "retry"]],
     ["done", false, []],
   ] satisfies [WorkItemStatus, boolean, ItemAction[]][])(
     "offers the actions of the state (%s, resume hidden %s)",
     (status, resumeHidden, expected) => {
-      expect(itemActionsOf(status, resumeHidden, "available")).toEqual(
+      expect(itemActionsOf(status, resumeHidden, "available", true)).toEqual(
         expected,
       );
     },
@@ -45,12 +48,20 @@ describe("itemActionsOf", () => {
   ] satisfies [RequestAvailability, ItemAction[]][])(
     "offers the change request of an item in review (%s)",
     (request, expected) => {
-      expect(itemActionsOf("in_review", false, request)).toEqual(expected);
+      expect(itemActionsOf("in_review", false, request, true)).toEqual(
+        expected,
+      );
     },
   );
 
+  test("offers only a retry for a reported item that has no result to confirm", () => {
+    expect(itemActionsOf("reported", false, "available", false)).toEqual([
+      "retry",
+    ]);
+  });
+
   test("ignores the change request of an item that is not in review", () => {
-    expect(itemActionsOf("running", false, "queued")).toEqual([
+    expect(itemActionsOf("running", false, "queued", true)).toEqual([
       "pause",
       "cancel",
     ]);
@@ -241,4 +252,63 @@ describe("CANCELED_REVISION_MESSAGE", () => {
   test("says that the revision was dropped, without a title to undo", () => {
     expect(CANCELED_REVISION_MESSAGE).toBe("修正をやめました");
   });
+});
+
+describe("confirm action", () => {
+  test("is named for what it does to the item", () => {
+    expect(ITEM_ACTION_LABELS.confirm).toBe("完了にする");
+  });
+
+  test("can be found in the palette by the old and the new words", () => {
+    expect(ITEM_ACTION_KEYWORDS.confirm).toEqual([
+      "完了にする",
+      "完了",
+      "確認",
+      "調査",
+      "confirm",
+      "done",
+    ]);
+  });
+});
+
+describe("confirmFailureOf", () => {
+  test("reloads and says the result changed when the run is not the one that was read", () => {
+    expect(
+      confirmFailureOf({
+        ok: false,
+        reason: "conflict",
+        conflict: "run_changed",
+      }),
+    ).toEqual({
+      reload: true,
+      message: "調査の結果が、確かめたものから変わっています。",
+    });
+  });
+
+  test("reloads and says the item cannot be completed when the state moved", () => {
+    expect(
+      confirmFailureOf({
+        ok: false,
+        reason: "conflict",
+        conflict: "not_confirmable",
+      }),
+    ).toEqual({ reload: true, message: "この項目は今、完了にできません。" });
+  });
+
+  test("reloads and says the item cannot be completed when it is gone", () => {
+    expect(confirmFailureOf({ ok: false, reason: "not_found" })).toEqual({
+      reload: true,
+      message: "この項目は今、完了にできません。",
+    });
+  });
+
+  test.each(["network", "server"] as const)(
+    "asks to try again without reloading (%s)",
+    (reason) => {
+      expect(confirmFailureOf({ ok: false, reason })).toEqual({
+        reload: false,
+        message: "完了にできませんでした。もう一度お試しください。",
+      });
+    },
+  );
 });
