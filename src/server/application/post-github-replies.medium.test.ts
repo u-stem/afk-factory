@@ -8,7 +8,9 @@ import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
 import type { ReplyPostStore } from "@/server/application/ports/reply-post-store";
 import {
   createPostGithubReplies,
+  MAX_WRITES_PER_ROUND,
   type PostGithubReplies,
+  WRITE_PAUSE_MS,
 } from "@/server/application/post-github-replies";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
 import { UNREADABLE, type WorkflowRead } from "@/server/domain/ci-exposure";
@@ -111,6 +113,7 @@ function setUp(
   const workflowReads: string[] = [];
   const scans: { title: string; body: string }[] = [];
   const logs: string[] = [];
+  const pauses: number[] = [];
   let nextId = 0;
   const base = createSqliteReplyPostStore(db);
   if (enabledAt !== null) base.enabledAt(enabledAt);
@@ -147,6 +150,10 @@ function setUp(
     runs: createSqliteRunRepository(db),
     local: { paths: ["/Users/alice"], userName: "alice" },
     clock: { now: () => now },
+    // 本当には眠らない。呼ばれた長さだけを控える。
+    pause: async (ms) => {
+      pauses.push(ms);
+    },
     idGenerator: {
       generate: () => {
         nextId += 1;
@@ -155,13 +162,20 @@ function setUp(
     },
     log: (message) => logs.push(message),
   });
-  return { config, post, posted, reads, workflowReads, scans, logs };
+  return { config, post, posted, reads, workflowReads, scans, logs, pauses };
 }
 
 function seed(
   options: Omit<Parameters<typeof seedReplyRequest>[1], "item"> = {},
 ) {
   return seedReplyRequest(db, { item: "item-1", ...options });
+}
+
+// 同じ PR を別の作業項目として持つ、2つ目の依頼を足す。
+function seedOther(
+  options: Omit<Parameters<typeof seedReplyRequest>[1], "item"> = {},
+) {
+  return seedReplyRequest(db, { item: "item-2", ...options });
 }
 
 function records(): unknown[][] {
@@ -1117,6 +1131,200 @@ describe("a run that ended before the replies were enabled", () => {
     expect(createSqliteReplyPostStore(db).enabledAt(new Date(0))).toEqual(
       first,
     );
+  });
+});
+
+describe("a rate limit of GitHub on a write", () => {
+  const LIMITED: WriteAnswer = { ok: false, outcome: "rate_limited" };
+
+  test("does not count as an attempt", async () => {
+    const { post } = setUp({ write: () => LIMITED });
+    seed({ entries: [REVIEW_COMMENT] });
+
+    await post();
+
+    expect(records()).toEqual([["e1", "failed", "rate_limited", 0, null]]);
+  });
+
+  test("ends the round at once, so that no other reply is written", async () => {
+    const { post, posted } = setUp({ write: () => LIMITED });
+    seed({
+      entries: [
+        { id: "e1", kind: "issue_comment" },
+        { id: "e2", kind: "issue_comment" },
+      ],
+    });
+
+    await post();
+
+    expect(posted).toHaveLength(1);
+  });
+
+  test("ends the round for the requests that come after, too", async () => {
+    const { post, posted } = setUp({ write: () => LIMITED });
+    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
+    seedOther({
+      finishedAt: new Date(FINISHED_AT.getTime() + 1000),
+      entries: [{ id: "e2", kind: "issue_comment" }],
+    });
+
+    await post();
+
+    expect(posted).toHaveLength(1);
+  });
+
+  test("holds off for as long as after a rate limit of a read", async () => {
+    const { config, post, posted } = setUp({ write: () => LIMITED });
+    seed({ entries: [REVIEW_COMMENT] });
+    await post();
+    config.write = () => ({
+      ok: true,
+      comment: { nodeId: "N", url: "https://github.com/acme/web/pull/7#x" },
+    });
+    after(RATE_LIMIT_BACKOFF_MS - 1);
+
+    await post();
+
+    expect(posted).toHaveLength(1);
+  });
+
+  test("posts the reply after the holding off, however often it was limited", async () => {
+    const { config, post } = setUp({ write: () => LIMITED });
+    seed({ entries: [REVIEW_COMMENT] });
+    for (let round = 0; round < MAX_POST_ATTEMPTS + 1; round += 1) {
+      await post();
+      after(RATE_LIMIT_BACKOFF_MS);
+    }
+    config.write = () => ({
+      ok: true,
+      comment: { nodeId: "N", url: "https://github.com/acme/web/pull/7#x" },
+    });
+
+    await post();
+
+    expect(records()).toEqual([
+      ["e1", "posted", null, 1, "https://github.com/acme/web/pull/7#x"],
+    ]);
+  });
+
+  test("ends the round when the failure notice is limited", async () => {
+    const { post, posted } = setUp({ write: () => LIMITED });
+    seed({ result: "failed", pushedSha: null, entries: [REVIEW_COMMENT] });
+    seedOther({
+      result: "failed",
+      pushedSha: null,
+      finishedAt: new Date(FINISHED_AT.getTime() + 1000),
+      entries: [{ ...REVIEW_COMMENT, id: "e9" }],
+    });
+
+    await post();
+
+    expect(posted).toHaveLength(1);
+  });
+
+  test("logs a fixed line without the reply", async () => {
+    const { post, logs } = setUp({ write: () => LIMITED });
+    seed({ entries: [REVIEW_COMMENT] });
+
+    await post();
+
+    expect(logs).toContain(
+      "Stopped posting to GitHub for a while: a rate limit on the reply of the change request request-of-item-1",
+    );
+  });
+});
+
+describe("the pace of the writes", () => {
+  function manyEntries(count: number): SeededEntry[] {
+    return Array.from({ length: count }, (_, index) => ({
+      id: `e${index}`,
+      kind: "issue_comment" as const,
+    }));
+  }
+
+  test("puts a pause between two writes, and none before the first", async () => {
+    const { post, pauses } = setUp();
+    seed({ entries: manyEntries(3) });
+
+    await post();
+
+    expect(pauses).toEqual([WRITE_PAUSE_MS, WRITE_PAUSE_MS]);
+  });
+
+  test("puts a pause between the writes of two requests, too", async () => {
+    const { post, pauses } = setUp();
+    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
+    seedOther({
+      finishedAt: new Date(FINISHED_AT.getTime() + 1000),
+      entries: [{ id: "e2", kind: "issue_comment" }],
+    });
+
+    await post();
+
+    expect(pauses).toEqual([WRITE_PAUSE_MS]);
+  });
+
+  test("writes no more than the limit in a round", async () => {
+    const { post, posted } = setUp();
+    seed({ entries: manyEntries(MAX_WRITES_PER_ROUND + 3) });
+
+    await post();
+
+    expect(posted).toHaveLength(MAX_WRITES_PER_ROUND);
+  });
+
+  test("leaves the rest to the next round", async () => {
+    const { post, posted } = setUp();
+    seed({ entries: manyEntries(MAX_WRITES_PER_ROUND + 3) });
+    await post();
+    after(60_000);
+
+    await post();
+
+    expect(posted).toHaveLength(MAX_WRITES_PER_ROUND + 3);
+  });
+
+  test("writes the replies that the limit left, in their order", async () => {
+    const { post, posted } = setUp();
+    seed({ entries: manyEntries(MAX_WRITES_PER_ROUND + 3) });
+    await post();
+    const first = posted.length;
+    after(60_000);
+
+    await post();
+
+    expect(
+      posted
+        .slice(first)
+        .map((comment) => /Reply to (e\d+)/.exec(comment.body)?.[1]),
+    ).toEqual(["e10", "e11", "e12"]);
+  });
+
+  test("records nothing for a reply that the limit left", async () => {
+    const { post } = setUp();
+    seed({ entries: manyEntries(MAX_WRITES_PER_ROUND + 3) });
+
+    await post();
+
+    expect(records()).toHaveLength(MAX_WRITES_PER_ROUND);
+  });
+
+  test("does not count a held reply as a write", async () => {
+    const { post, posted } = setUp();
+    seed({
+      entries: [
+        ...Array.from({ length: MAX_WRITES_PER_ROUND }, (_, index) => ({
+          id: `h${index}`,
+          kind: "issue_comment" as const,
+          reply: { kind: "answer" as const, body: "see https://example.com" },
+        })),
+        { id: "last", kind: "issue_comment" as const },
+      ],
+    });
+
+    await post();
+
+    expect(posted).toHaveLength(1);
   });
 });
 

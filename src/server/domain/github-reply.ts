@@ -78,9 +78,10 @@ type SkippedReason =
  * 投稿できなかった理由。
  *
  * - `rejected`: GitHub か gh が、確かに断った。何も書かれていない。数回まで試し直す
+ * - `rate_limited`: GitHub の回数の上限に当たった。何も書かれていない。試す回数に数えず、間を空けて試し直す
  * - `unknown_outcome`: 書かれたか分からない(時間切れ、サーバーが止まった、答えが読めない)。試し直さない
  */
-type FailedReason = "rejected" | "unknown_outcome";
+type FailedReason = "rejected" | "rate_limited" | "unknown_outcome";
 
 /** 投稿の記録に書く理由の区分。状態ごとに、取りうる区分が決まる。 */
 export type ReplyPostReason =
@@ -100,6 +101,7 @@ const REPLY_POST_REASONS: readonly string[] = [
   "no_thread",
   "no_pushed_commit",
   "rejected",
+  "rate_limited",
   "unknown_outcome",
 ];
 
@@ -137,9 +139,20 @@ export const STALE_POSTING_MS = 15 * 60 * 1000;
 export const POST_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 
 /**
+ * 確かに書かれていない失敗の理由かを答える。結果が分からない失敗(`unknown_outcome`)は、含まない。
+ *
+ * @param reason 失敗の理由。
+ */
+export function isNotWrittenReason(reason: ReplyPostReason | null): boolean {
+  return reason === "rejected" || reason === "rate_limited";
+}
+
+/**
  * 投稿を、いま試し直してよいかを答える。
  *
- * 確かに断られた(`rejected`)投稿だけが、回数の上限(`MAX_POST_ATTEMPTS`)と待つ長さ(`POST_RETRY_DELAY_MS`)の中で試し直せる。
+ * 確かに書かれていない失敗(`isNotWrittenReason`)だけが、待つ長さ(`POST_RETRY_DELAY_MS`)の後に試し直せる。
+ * 断られた(`rejected`)投稿は、さらに回数の上限(`MAX_POST_ATTEMPTS`)の中でだけ試し直せる。
+ * 回数の上限に当たった(`rate_limited`)投稿は、回数に数えないので、上限なしで試し直せる。
  * 結果が分からない投稿は、書かれているかもしれないので、試し直さない。
  *
  * @param post 投稿の記録。
@@ -148,8 +161,8 @@ export const POST_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 export function canRetryPost(post: ReplyPost, now: Date): boolean {
   return (
     post.state === "failed" &&
-    post.reason === "rejected" &&
-    post.attempts < MAX_POST_ATTEMPTS &&
+    isNotWrittenReason(post.reason) &&
+    (post.reason === "rate_limited" || post.attempts < MAX_POST_ATTEMPTS) &&
     now.getTime() - post.updatedAt.getTime() >= POST_RETRY_DELAY_MS
   );
 }

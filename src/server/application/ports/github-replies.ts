@@ -10,11 +10,15 @@ type WrittenComment = {
  * コメントを書いた結果。
  *
  * - `rejected`: GitHub か gh が、確かに断った。何も書かれていない。試し直してよい
+ * - `rate_limited`: GitHub の回数の上限に当たった。何も書かれていない。試す回数には数えず、間を空けて試し直す
  * - `unknown`: 書かれたか分からない。時間切れ、出力が大きすぎた、答えが読めない、GitHub の側の障害など。試し直してはいけない
  */
 export type WriteAnswer =
   | { readonly ok: true; readonly comment: WrittenComment }
-  | { readonly ok: false; readonly outcome: "rejected" | "unknown" };
+  | {
+      readonly ok: false;
+      readonly outcome: "rejected" | "rate_limited" | "unknown";
+    };
 
 /**
  * GitHub にコメントを書く。読むだけの `GithubComments` とは分けた、書く側の ports である。

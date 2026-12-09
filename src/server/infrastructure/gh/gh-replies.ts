@@ -58,9 +58,18 @@ const addCommentSchema = z.object({
 });
 
 // GraphQL の誤りの本文。誤りが1つ以上あり、書いたコメントがなければ、GitHub が断ったことである。
+// `type` は、読めなければ空文字にする。
 const graphqlErrorsSchema = z.object({
-  errors: z.array(z.unknown()).min(1),
+  errors: z
+    .array(z.object({ type: z.string().optional() }).passthrough())
+    .min(1),
 });
+
+// GraphQL の誤りの種類のうち、回数の上限。書き込みを断られたのではなく、待つことを表す。
+const RATE_LIMITED_TYPE = "RATE_LIMITED";
+
+// HTTP の 429。回数の上限の文がなくても、回数の上限である。
+const HTTP_TOO_MANY_REQUESTS = "HTTP 429";
 
 // リクエストを GitHub に送る前に起きた失敗の文。接続できない、名前を引けない。送っていないので、何も書かれていない。
 const NEVER_SENT = /^error connecting to |connection refused|no such host/m;
@@ -86,7 +95,8 @@ function written(
  * `gh api graphql` を1回動かした結果を、書いたコメントか、断られたか、分からないかに読み替える。
  *
  * 書き込みは、結果が分からないときに、試し直すと二重に書く。そのため、確かに書かれていないと言えるものだけを `rejected` にする。
- * - 起動できなかった、gh が認証を求めた(終了コード 4)、HTTP 401 と 4xx、回数の上限の文、送る前の接続の失敗: `rejected`
+ * - 回数の上限(GraphQL の `RATE_LIMITED`、標準エラーの回数の上限の文、HTTP 429): `rate_limited`。書かれていないが、試す回数には数えない
+ * - 起動できなかった、gh が認証を求めた(終了コード 4)、HTTP 401 と 4xx、送る前の接続の失敗: `rejected`
  * - 終了コード 1 で、本文が GraphQL の誤りを1つ以上持ち、書いたコメントを持たない: `rejected`
  * - 終了コード 0 で、書いたコメントが読める: 成功
  * - 時間切れ、出力が大きすぎた、答えが読めない、HTTP の 5xx、ほかの失敗: `unknown`
@@ -108,17 +118,21 @@ function judgeWrite(
     return { ok: false, outcome: "rejected" };
   }
   if (result.exitCode !== EXIT_FAILED) return { ok: false, outcome: "unknown" };
-  if (graphqlErrorsSchema.safeParse(body).success) {
+  const errors = graphqlErrorsSchema.safeParse(body);
+  if (errors.success) {
     // 誤りと一緒に、書いたコメントが返ることはない。返っていれば、書かれているので、結果が分からないものとする。
-    return written(body, schema).ok
-      ? { ok: false, outcome: "unknown" }
+    if (written(body, schema).ok) return { ok: false, outcome: "unknown" };
+    return errors.data.errors.some((error) => error.type === RATE_LIMITED_TYPE)
+      ? { ok: false, outcome: "rate_limited" }
       : { ok: false, outcome: "rejected" };
   }
   const { stderr } = result;
+  if (RATE_LIMIT_TEXT.test(stderr) || stderr.includes(HTTP_TOO_MANY_REQUESTS)) {
+    return { ok: false, outcome: "rate_limited" };
+  }
   const refused =
     stderr.includes(HTTP_UNAUTHORIZED) ||
     HTTP_REFUSED.test(stderr) ||
-    RATE_LIMIT_TEXT.test(stderr) ||
     NEVER_SENT.test(stderr);
   return { ok: false, outcome: refused ? "rejected" : "unknown" };
 }

@@ -1,4 +1,15 @@
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 
 import type {
   HeldRequest,
@@ -15,6 +26,7 @@ import {
 } from "@/server/domain/github-comment";
 import {
   canRetryPost,
+  isNotWrittenReason,
   isReplyPostReason,
   isReplyPostState,
   type ReplyPost,
@@ -100,11 +112,17 @@ function findPost(tx: Transaction, target: PostTarget): PostRow | undefined {
   return tx.select().from(githubPosts).where(targetOf(target)).get();
 }
 
+// 書き換える列。値は、そのまま書くか、SQL の式で書く。
+type PostChanges = {
+  readonly [Column in keyof typeof githubPosts.$inferInsert]?:
+    (typeof githubPosts.$inferInsert)[Column] | SQL;
+};
+
 // 結果を書く行を、`posting` の行に限って更新する。なければ、結果を書く先がないので、例外を投げる。
 function updatePosting(
   tx: Transaction,
   target: PostTarget,
-  changes: Partial<typeof githubPosts.$inferInsert>,
+  changes: PostChanges,
 ): void {
   const updated = tx
     .update(githubPosts)
@@ -322,7 +340,8 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
             return true;
           }
           const retryable =
-            existing.state === "failed" && existing.reason === "rejected";
+            existing.state === "failed" &&
+            isNotWrittenReason(toPost(existing).reason);
           if (!retryable) return false;
           tx.update(githubPosts)
             .set({ state: result.state, reason: result.reason, updatedAt: at })
@@ -366,6 +385,10 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
           updatePosting(tx, target, {
             state: "failed",
             reason,
+            // 回数の上限に当たったときは、書かれていないので、試す回数に数えない。
+            ...(reason === "rate_limited"
+              ? { attempts: sql`max(${githubPosts.attempts} - 1, 0)` }
+              : {}),
             updatedAt: at,
           });
         },

@@ -564,6 +564,7 @@ const postGithubReplies = createPostGithubReplies({
     userName: osUserName(),
   },
   clock: systemClock,
+  pause: (ms) => Bun.sleep(ms),
   idGenerator: uuidV7IdGenerator,
   log: (message) => {
     console.log(message);

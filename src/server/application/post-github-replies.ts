@@ -32,6 +32,18 @@ import { renderReplyBody } from "@/server/domain/reply-body";
 
 export type PostGithubReplies = () => Promise<void>;
 
+/** 1回の回で GitHub に書く数の上限。残りは、次の回に回す。GitHub の、書き込みの続けて出す数の決まりに、近づけないため。 */
+export const MAX_WRITES_PER_ROUND = 10;
+
+/** 1回の回の中で、続けて書く2つの間に置く長さ(ミリ秒)。GitHub は、書き込みを1秒以上空けるよう求めている。 */
+export const WRITE_PAUSE_MS = 1000;
+
+// 1つの対象を進めた後の、続け方。`go` は、次に進む。`backoff` は、回数の上限に当たったので、回を終える。`full` は、書く数の上限に達したので、回を終える。
+type Next = "go" | "backoff" | "full";
+
+// 1回の回で、GitHub に書いた数。
+type Round = { writes: number };
+
 // 投稿する1件。答えを持つ中身への返信(`entry`)か、依頼ごとの知らせ(`notice`)。
 type Reply = NonNullable<PostableEntry["reply"]>;
 type EntryJob = {
@@ -79,10 +91,11 @@ const NO_RESULT = undefined;
  * 7. 投稿し、結果を記録する。確かに断られたら、数回まで間を空けて試し直す。結果が分からなければ、試し直さない
  *
  * 止めた返信は、自動では試し直さない。GitHub を読めなかったときは、何も記録せず、次の回に回す。
- * 回数の上限に当たったら、`RATE_LIMIT_BACKOFF_MS` の間、問い合わせない。
+ * 回数の上限に当たったら、`RATE_LIMIT_BACKOFF_MS` の間、問い合わせない。書き込みで当たったときは、試す回数に数えず、回をすぐに終える。
+ * 書き込みは、1回の回に `MAX_WRITES_PER_ROUND` 件までにし、続けて書く2つの間に `WRITE_PAUSE_MS` を置く。上限を超えた分は、次の回に回す。
  * ログには、固定の文と、ID と区分だけを書く。返信の本文と、見つかった値は書かない。
  *
- * @param deps 投稿の記録、PR を読む ports、投稿する ports、ワークフローを読む ports、秘密の値の走査、実行の記録、この Mac の名前、時刻と ID の ports。
+ * @param deps 投稿の記録、PR を読む ports、投稿する ports、ワークフローを読む ports、秘密の値の走査、実行の記録、この Mac の名前、時刻と待ちと ID の ports。
  *   `log` は、英語の1行を渡す。
  * @returns 1回分の投稿を流す関数。GitHub に問い合わせるので、数秒かかることがある。
  */
@@ -96,6 +109,8 @@ export function createPostGithubReplies(deps: {
   /** 本文に出してはいけない、この Mac のパスとユーザー名。 */
   readonly local: LocalNames;
   readonly clock: Clock;
+  /** 続けて書く2つの間の待ち。ミリ秒を渡す。テストは、眠らずに長さだけを控える。 */
+  readonly pause: (ms: number) => Promise<void>;
   readonly idGenerator: IdGenerator;
   readonly log: (message: string) => void;
 }): PostGithubReplies {
@@ -131,9 +146,11 @@ export function createPostGithubReplies(deps: {
 
   // 権利を取り、投稿し、結果を書く。権利を取れなければ(記録がある)、何もしない。
   // GitHub を呼んだ後に、結果を書く前に止まると、記録は `posting` のまま残り、結果が分からないものになる。
+  // 書く数の上限に達していれば、権利を取らずに、回を終える。2つ目からは、間を空けてから権利を取る。
   async function send(
     request: PostableRequest,
     job: Job,
+    round: Round,
     input: {
       readonly text: string;
       readonly destination: Destination;
@@ -141,8 +158,11 @@ export function createPostGithubReplies(deps: {
       readonly state: "posted" | "posted_frame_only";
       readonly reason: ReplyPostReason | null;
     },
-  ): Promise<void> {
-    if (!deps.store.begin(job.target, id(), deps.clock.now())) return;
+  ): Promise<Next> {
+    if (round.writes >= MAX_WRITES_PER_ROUND) return "full";
+    if (round.writes > 0) await deps.pause(WRITE_PAUSE_MS);
+    if (!deps.store.begin(job.target, id(), deps.clock.now())) return "go";
+    round.writes += 1;
     const answer =
       input.destination.kind === "thread"
         ? await deps.replies.replyToThread({
@@ -157,13 +177,19 @@ export function createPostGithubReplies(deps: {
     if (!answer.ok) {
       deps.store.fail(
         job.target,
-        answer.outcome === "rejected" ? "rejected" : "unknown_outcome",
+        answer.outcome === "unknown" ? "unknown_outcome" : answer.outcome,
         at,
       );
+      if (answer.outcome === "rate_limited") {
+        deps.log(
+          `Stopped posting to GitHub for a while: a rate limit on the reply of the change request ${request.requestId}`,
+        );
+        return "backoff";
+      }
       deps.log(
         `Could not post a reply of the change request ${request.requestId} to GitHub: ${answer.outcome}`,
       );
-      return;
+      return "go";
     }
     const kind: GithubCommentKind =
       input.destination.kind === "thread" ? "review_comment" : "issue_comment";
@@ -182,6 +208,7 @@ export function createPostGithubReplies(deps: {
     deps.log(
       `Posted a reply of the change request ${request.requestId} to ${request.repository}#${request.prNumber} (${input.state})`,
     );
+    return "go";
   }
 
   // 秘密の値の走査。見つかったか、走査できなければ、止める理由を返す。
@@ -202,12 +229,13 @@ export function createPostGithubReplies(deps: {
   async function postEntry(
     request: PostableRequest,
     job: EntryJob,
+    round: Round,
     context: {
       readonly pullRequestId: string;
       readonly frameOnly: FrameOnly;
       readonly screenBodies: readonly string[];
     },
-  ): Promise<void> {
+  ): Promise<Next> {
     const { entry, reply } = job;
     const destination: Destination | undefined =
       entry.kind === "review_comment"
@@ -217,7 +245,7 @@ export function createPostGithubReplies(deps: {
         : { kind: "conversation" };
     if (destination === undefined) {
       settle(job, "skipped", "no_thread");
-      return;
+      return "go";
     }
     const link = replyLink({
       repository: request.repository,
@@ -234,43 +262,42 @@ export function createPostGithubReplies(deps: {
       const frame = composeReply({ ...base, body: null });
       if (frame === undefined) {
         settle(job, "skipped", "no_pushed_commit");
-        return;
+        return "go";
       }
-      await send(request, job, {
+      return send(request, job, round, {
         text: frame,
         destination,
         pullRequestId: context.pullRequestId,
         state: "posted_frame_only",
         reason: context.frameOnly,
       });
-      return;
     }
     const rendered = renderReplyBody(reply.body, request.repository);
     if (rendered.kind === "held") {
       settle(job, "held", rendered.reason);
-      return;
+      return "go";
     }
     const text = composeReply({ ...base, body: rendered.text });
     if (text === undefined) {
       settle(job, "skipped", "no_pushed_commit");
-      return;
+      return "go";
     }
     // 関所3。エスケープの前の文と、投稿する全文の両方を確かめる。
     const checked = [rendered.plain, text];
     if (checked.some((part) => revealsLocalName(part, deps.local))) {
       settle(job, "held", "local_path");
-      return;
+      return "go";
     }
     if (checked.some((part) => copiesText(part, context.screenBodies))) {
       settle(job, "held", "copied_text");
-      return;
+      return "go";
     }
     const leak = await scan(rendered.plain, text);
     if (leak !== undefined) {
       settle(job, "held", leak);
-      return;
+      return "go";
     }
-    await send(request, job, {
+    return send(request, job, round, {
       text,
       destination,
       pullRequestId: context.pullRequestId,
@@ -310,10 +337,11 @@ export function createPostGithubReplies(deps: {
 
   async function postFor(
     request: PostableRequest,
-  ): Promise<"done" | "backoff"> {
+    round: Round,
+  ): Promise<Next> {
     const plan = planOf(request, deps.clock.now());
     const jobs: readonly Job[] = [...plan.notices, ...plan.entries];
-    if (jobs.length === 0) return "done";
+    if (jobs.length === 0) return "go";
     const where = `${request.repository}#${request.prNumber}`;
     // 関所5。
     const snapshot = await deps.comments.readPullRequest(
@@ -324,34 +352,35 @@ export function createPostGithubReplies(deps: {
       deps.log(
         `Skipped the replies of ${where} for now: could not read the pull request (${snapshot.failure})`,
       );
-      return snapshot.failure === "gh_rate_limited" ? "backoff" : "done";
+      return snapshot.failure === "gh_rate_limited" ? "backoff" : "go";
     }
     if (snapshot.value === null) {
       settleAll(jobs, "skipped", "pull_request_unreadable");
-      return "done";
+      return "go";
     }
     const { pullRequest } = snapshot.value;
     if (pullRequest.state !== "OPEN") {
       settleAll(jobs, "skipped", "pull_request_closed");
-      return "done";
+      return "go";
     }
     const pushed = deps.runs.lastPushedSha(request.originRunId);
     if (pushed === null || pullRequest.headSha !== pushed) {
       settleAll(jobs, "skipped", "head_changed");
-      return "done";
+      return "go";
     }
     // 知らせには本文がないので、関所1から4は要らない。
     if (plan.notices.length > 0) {
       for (const notice of plan.notices) {
-        await send(request, notice, {
+        const next = await send(request, notice, round, {
           text: FAILURE_NOTICE,
           destination: { kind: "conversation" },
           pullRequestId: pullRequest.id,
           state: "posted",
           reason: null,
         });
+        if (next !== "go") return next;
       }
-      return "done";
+      return "go";
     }
     // 関所1。
     const workflows = await deps.ciExposure.readWorkflows(request.repository);
@@ -359,7 +388,7 @@ export function createPostGithubReplies(deps: {
       deps.log(
         `Skipped the replies of ${where} for now: could not read the workflows (${workflows.failure})`,
       );
-      return workflows.failure === "gh_rate_limited" ? "backoff" : "done";
+      return workflows.failure === "gh_rate_limited" ? "backoff" : "go";
     }
     const verdict = judgeCommentWorkflows(workflows.value);
     const frameOnly: FrameOnly =
@@ -370,13 +399,14 @@ export function createPostGithubReplies(deps: {
           : "workflow_unreadable";
     const screenBodies = deps.store.screenBodies(request.originRunId);
     for (const job of plan.entries) {
-      await postEntry(request, job, {
+      const next = await postEntry(request, job, round, {
         pullRequestId: pullRequest.id,
         frameOnly,
         screenBodies,
       });
+      if (next !== "go") return next;
     }
-    return "done";
+    return "go";
   }
 
   return async () => {
@@ -396,11 +426,13 @@ export function createPostGithubReplies(deps: {
     const requests = deps.store.listPostable(
       Math.max(enabledAt.getTime(), now.getTime() - POST_WINDOW_MS),
     );
+    const round: Round = { writes: 0 };
     for (const request of requests) {
-      if ((await postFor(request)) === "backoff") {
+      const next = await postFor(request, round);
+      if (next === "backoff") {
         backoffUntilMs = deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS;
-        return;
       }
+      if (next !== "go") return;
     }
   };
 }

@@ -453,6 +453,9 @@
       - 同じトランザクションで、受け取り記録（`github_comments`）に `factory_posted` の行を書く
     - 確かに断られたら、`failed` と理由 `rejected` にする
       - 数回まで、間を空けて試し直す（定数は `src/server/domain/github-reply.ts` にある）
+    - GitHub の回数の上限に当たったら、`failed` と理由 `rate_limited` にする
+      - 何も書かれていないので、`attempts` を、書く前に増やした分、1つ戻す
+      - 回数の上限なしで、間を空けて試し直す
     - 結果が分からなければ、`failed` と理由 `unknown_outcome` にする
       - 試し直さない
   - 結果を書く前に、サーバーが止まった行は、`posting` のまま残る

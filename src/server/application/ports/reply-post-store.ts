@@ -131,7 +131,7 @@ export interface ReplyPostStore {
    *
    * 確かめと書き込みは、1つのトランザクションで行う。
    * - 記録がなければ、`posting` の行を足す。呼ぶ回数は 1
-   * - 確かに断られた(`rejected`)記録を、試し直してよいとき(`canRetryPost`)は、`posting` に戻し、回数を 1 足す
+   * - 確かに書かれていない(`rejected`、`rate_limited`)記録を、試し直してよいとき(`canRetryPost`)は、`posting` に戻し、回数を 1 足す
    * - それ以外は、何も書かない
    *
    * @param target 投稿の対象。
@@ -144,7 +144,7 @@ export interface ReplyPostStore {
   /**
    * GitHub を呼ばずに決めた結果を書く。止めたか、投稿しなかった。
    *
-   * 記録がないか、確かに断られた(`rejected`)記録のときだけ書く。
+   * 記録がないか、確かに書かれていない(`rejected`、`rate_limited`)記録のときだけ書く。
    *
    * @param target 投稿の対象。
    * @param result 状態と理由。
@@ -179,6 +179,7 @@ export interface ReplyPostStore {
    * 投稿できなかったことを書く。
    *
    * `rejected` は確かに断られたこと(何も書かれていない)。数回まで試し直す。
+   * `rate_limited` は、GitHub の回数の上限に当たったこと(何も書かれていない)。試す回数に数えず、上限なしで試し直す。
    * `unknown_outcome` は、書かれたか分からないこと。試し直さない。
    * `posting` の記録がなければ、例外を投げる。
    *
@@ -188,7 +189,7 @@ export interface ReplyPostStore {
    */
   fail(
     target: PostTarget,
-    reason: "rejected" | "unknown_outcome",
+    reason: "rejected" | "rate_limited" | "unknown_outcome",
     at: Date,
   ): void;
 

@@ -309,30 +309,12 @@ describe("the answer of gh", () => {
       },
     ],
     [
-      "a GraphQL error of a rate limit",
-      {
-        exitCode: 1,
-        stdout: JSON.stringify({ errors: [{ type: "RATE_LIMITED" }] }),
-      },
-    ],
-    [
       "a rejected token",
       { exitCode: 1, stderr: "gh: Bad credentials (HTTP 401)" },
     ],
     [
       "a refusal by HTTP 403",
       { exitCode: 1, stderr: "gh: Forbidden (HTTP 403)" },
-    ],
-    [
-      "a rate limit in the message",
-      { exitCode: 1, stderr: "gh: API rate limit exceeded" },
-    ],
-    [
-      "a secondary rate limit",
-      {
-        exitCode: 1,
-        stderr: "gh: You have exceeded a secondary rate limit (HTTP 403)",
-      },
     ],
     ["a login that is required", { exitCode: 4, stderr: "gh auth login" }],
     [
@@ -352,6 +334,56 @@ describe("the answer of gh", () => {
     ],
   ])("reads %s as a refusal", async (_name, answer) => {
     expect(await outcome(answer)).toEqual({ ok: false, outcome: "rejected" });
+  });
+
+  test.each([
+    [
+      "a GraphQL error of a rate limit",
+      {
+        exitCode: 1,
+        stdout: JSON.stringify({ errors: [{ type: "RATE_LIMITED" }] }),
+      },
+    ],
+    [
+      "a rate limit among other GraphQL errors",
+      {
+        exitCode: 1,
+        stdout: JSON.stringify({
+          errors: [{ type: "FORBIDDEN" }, { type: "RATE_LIMITED" }],
+        }),
+      },
+    ],
+    [
+      "a primary rate limit by HTTP 403",
+      {
+        exitCode: 1,
+        stderr: "gh: API rate limit exceeded for user ID 1. (HTTP 403)",
+      },
+    ],
+    [
+      "a rate limit in the message",
+      { exitCode: 1, stderr: "gh: API rate limit exceeded" },
+    ],
+    [
+      "a secondary rate limit by HTTP 403",
+      {
+        exitCode: 1,
+        stderr: "gh: You have exceeded a secondary rate limit (HTTP 403)",
+      },
+    ],
+    [
+      "a rate limit by HTTP 429 with its text",
+      { exitCode: 1, stderr: "gh: rate limit exceeded (HTTP 429)" },
+    ],
+    [
+      "HTTP 429 without any text of a rate limit",
+      { exitCode: 1, stderr: "gh: Too Many Requests (HTTP 429)" },
+    ],
+  ])("reads %s as a rate limit", async (_name, answer) => {
+    expect(await outcome(answer)).toEqual({
+      ok: false,
+      outcome: "rate_limited",
+    });
   });
 
   test.each([

@@ -91,6 +91,14 @@ describe("replyPostLine of a reply", () => {
     ).toBe("GitHub が返信を受け付けませんでした。試し直しは終わりました");
   });
 
+  test("says that it will try again after a rate limit, even at the last attempt", () => {
+    expect(
+      replyPostLine(
+        post({ state: "failed", reason: "rate_limited", retry: false }),
+      ).text,
+    ).toBe("GitHub の回数の上限に当たりました。間を空けて、試し直します");
+  });
+
   test("says that it does not know whether the reply was posted", () => {
     expect(
       replyPostLine(post({ state: "failed", reason: "unknown_outcome" })).text,
@@ -134,6 +142,15 @@ describe("replyPostLine of a notice", () => {
         "notice",
       ).text,
     ).toBe("GitHub に、失敗の知らせを書けたか分かりません。書き直しません");
+  });
+
+  test("says that it will try the notice again after a rate limit", () => {
+    expect(
+      replyPostLine(post({ state: "failed", reason: "rate_limited" }), "notice")
+        .text,
+    ).toBe(
+      "GitHub の回数の上限に当たりました。間を空けて、失敗の知らせを試し直します",
+    );
   });
 
   test("says that the notice is being posted", () => {

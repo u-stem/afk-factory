@@ -55,6 +55,7 @@ const WORDS = {
     held: "GitHub への返信を止めました",
     skipped: "GitHub に返信していません",
     unknown: "GitHub に返信できたか分かりません。書き直しません",
+    rateLimited: "GitHub の回数の上限に当たりました。間を空けて、試し直します",
     retry: "GitHub が返信を受け付けませんでした。間を空けて、試し直します",
     final: "GitHub が返信を受け付けませんでした。試し直しは終わりました",
   },
@@ -65,6 +66,8 @@ const WORDS = {
     held: "GitHub への失敗の知らせを止めました",
     skipped: "GitHub に、失敗の知らせを書いていません",
     unknown: "GitHub に、失敗の知らせを書けたか分かりません。書き直しません",
+    rateLimited:
+      "GitHub の回数の上限に当たりました。間を空けて、失敗の知らせを試し直します",
     retry:
       "GitHub が失敗の知らせを受け付けませんでした。間を空けて、試し直します",
     final:
@@ -79,7 +82,7 @@ const WORDS = {
  * - 枠だけを書いた: 本文を外した理由を、かっこで添える。リンクを添える
  * - 止めた: 止めた理由の区分を、かっこで添える。本文は画面で読める
  * - 書かなかった: 書かなかった理由を、かっこで添える
- * - 書けなかった: 確かに断られたなら、試し直すかを添える。結果が分からなければ、書き直さないと添える
+ * - 書けなかった: 確かに断られたなら、試し直すかを添える。回数の上限に当たったなら、間を空けて試し直すと添える。結果が分からなければ、書き直さないと添える
  *
  * @param post 投稿の記録。API の応答の `post`。
  * @param kind 何の投稿か。`reply` は中身への返信、`notice` は、失敗か中止で終わった依頼への、PR の知らせ。
@@ -105,12 +108,8 @@ export function replyPostLine(
     case "skipped":
       return line(`${words.skipped}${because(SKIPPED_TEXTS, post.reason)}`);
     case "failed":
-      return line(
-        post.reason === "unknown_outcome"
-          ? words.unknown
-          : post.retry
-            ? words.retry
-            : words.final,
-      );
+      if (post.reason === "unknown_outcome") return line(words.unknown);
+      if (post.reason === "rate_limited") return line(words.rateLimited);
+      return line(post.retry ? words.retry : words.final);
   }
 }

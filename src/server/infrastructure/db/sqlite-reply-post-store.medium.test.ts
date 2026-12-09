@@ -434,6 +434,66 @@ describe("fail", () => {
     expect(grants).toEqual([true, true, true, false, false]);
   });
 
+  test("does not count a rate limit as an attempt", () => {
+    const { request } = seed();
+    const entry = target(request, "entry-a-of-item-1");
+    const store = createSqliteReplyPostStore(db);
+    store.begin(entry, "p1", NOW);
+
+    store.fail(entry, "rate_limited", NOW);
+
+    expect(posts()).toEqual([
+      ["entry-a-of-item-1", "failed", "rate_limited", 0, null, null],
+    ]);
+  });
+
+  test("lets a rate-limited post be tried again after the delay, however often it hit the limit", () => {
+    const { request } = seed();
+    const entry = target(request, "entry-a-of-item-1");
+    const store = createSqliteReplyPostStore(db);
+    let at = NOW;
+    const grants: boolean[] = [];
+    for (let round = 0; round < 6; round += 1) {
+      grants.push(store.begin(entry, `p${round}`, at));
+      store.fail(entry, "rate_limited", at);
+      at = new Date(at.getTime() + POST_RETRY_DELAY_MS);
+    }
+
+    expect(grants).toEqual([true, true, true, true, true, true]);
+  });
+
+  test("does not let a rate-limited post be tried again before the delay", () => {
+    const { request } = seed();
+    const entry = target(request, "entry-a-of-item-1");
+    const store = createSqliteReplyPostStore(db);
+    store.begin(entry, "p1", NOW);
+    store.fail(entry, "rate_limited", NOW);
+
+    expect(
+      store.begin(
+        entry,
+        "p2",
+        new Date(NOW.getTime() + POST_RETRY_DELAY_MS - 1),
+      ),
+    ).toBe(false);
+  });
+
+  test("keeps the attempts that rejections counted before a rate limit", () => {
+    const { request } = seed();
+    const entry = target(request, "entry-a-of-item-1");
+    const store = createSqliteReplyPostStore(db);
+    store.begin(entry, "p1", NOW);
+    store.fail(entry, "rejected", NOW);
+    const later = new Date(NOW.getTime() + POST_RETRY_DELAY_MS);
+    store.begin(entry, "p2", later);
+
+    store.fail(entry, "rate_limited", later);
+
+    expect(posts()).toEqual([
+      ["entry-a-of-item-1", "failed", "rate_limited", 1, null, null],
+    ]);
+  });
+
   test("never lets a post of unknown outcome be tried again", () => {
     const { request } = seed();
     const entry = target(request, "entry-a-of-item-1");
@@ -618,6 +678,25 @@ describe("settle", () => {
 
     expect(posts()).toEqual([
       ["entry-a-of-item-1", "held", "leak_found", 1, null, null],
+    ]);
+  });
+
+  test("settles a post that hit a rate limit before", () => {
+    const { request } = seed();
+    const entry = target(request, "entry-a-of-item-1");
+    const store = createSqliteReplyPostStore(db);
+    store.begin(entry, "p1", NOW);
+    store.fail(entry, "rate_limited", NOW);
+
+    store.settle(
+      entry,
+      { state: "skipped", reason: "head_changed" },
+      "p2",
+      NOW,
+    );
+
+    expect(posts()).toEqual([
+      ["entry-a-of-item-1", "skipped", "head_changed", 0, null, null],
     ]);
   });
 

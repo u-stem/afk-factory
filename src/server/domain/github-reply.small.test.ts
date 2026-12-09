@@ -316,6 +316,24 @@ describe("canRetryPost", () => {
     ).toBe(false);
   });
 
+  test("retries a rate-limited post after the delay, whatever the attempts", () => {
+    expect(
+      canRetryPost(
+        { ...failed, reason: "rate_limited", attempts: MAX_POST_ATTEMPTS },
+        later,
+      ),
+    ).toBe(true);
+  });
+
+  test("waits for the delay after a rate limit too", () => {
+    expect(
+      canRetryPost(
+        { ...failed, reason: "rate_limited" },
+        new Date(later.getTime() - 1),
+      ),
+    ).toBe(false);
+  });
+
   test("never retries a post whose outcome is unknown", () => {
     expect(canRetryPost({ ...failed, reason: "unknown_outcome" }, later)).toBe(
       false,
@@ -344,6 +362,10 @@ describe("isReplyPostState and isReplyPostReason", () => {
 
   test("accept the known reasons", () => {
     expect(isReplyPostReason("leak_scan_failed")).toBe(true);
+  });
+
+  test("accept the reason of a rate limit", () => {
+    expect(isReplyPostReason("rate_limited")).toBe(true);
   });
 
   test("refuse an unknown reason", () => {
