@@ -45,7 +45,13 @@ function pullRequest(
 ): GithubPullRequestComments {
   return {
     viewerId: "U_me",
-    pullRequest: { author: ME, headSha: HEAD, state: "OPEN", ...overrides },
+    pullRequest: {
+      id: "PR_1",
+      author: ME,
+      headSha: HEAD,
+      state: "OPEN",
+      ...overrides,
+    },
     comments: [],
     truncated: false,
   };

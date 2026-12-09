@@ -41,7 +41,7 @@ const CONTENT_CHUNK = 100;
 const STORED_TEXT_MAX = 100_000;
 
 // GitHub のノードの ID。問い合わせの変数に渡す前に、この形だけを通す。
-const NODE_ID = /^[A-Za-z0-9_=-]{1,200}$/;
+export const NODE_ID = /^[A-Za-z0-9_=-]{1,200}$/;
 
 const nodeIdSchema = z.string().regex(NODE_ID);
 
@@ -414,6 +414,7 @@ export function createGhComments(options: {
             value: {
               viewerId: first.viewer,
               pullRequest: {
+                id: first.id,
                 author: pullRequest.author,
                 headSha: first.head,
                 state: pullRequest.state,

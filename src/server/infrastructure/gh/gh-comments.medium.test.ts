@@ -179,6 +179,7 @@ describe("readPullRequest", () => {
       value: {
         viewerId: "U_me",
         pullRequest: {
+          id: "PR_1",
           author: { kind: "user", id: "U_me" },
           headSha: HEAD,
           state: "OPEN",

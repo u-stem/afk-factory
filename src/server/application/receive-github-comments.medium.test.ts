@@ -133,7 +133,7 @@ function setUp(
       ok: true,
       value: {
         viewerId: "U_me",
-        pullRequest: { author: ME, headSha: HEAD, state: "OPEN" },
+        pullRequest: { id: "PR_1", author: ME, headSha: HEAD, state: "OPEN" },
         comments: comments(),
         truncated: false,
       },

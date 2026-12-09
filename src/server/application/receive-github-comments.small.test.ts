@@ -164,7 +164,7 @@ function snapshot(
 ): GithubPullRequestComments {
   return {
     viewerId: "U_me",
-    pullRequest: { author: ME, headSha: HEAD, state: "OPEN" },
+    pullRequest: { id: "PR_1", author: ME, headSha: HEAD, state: "OPEN" },
     comments,
     truncated: false,
     ...overrides,
@@ -975,7 +975,12 @@ describe("the gates of the pull request", () => {
       pull: {
         ok: true,
         value: snapshot([meta("IC_1")], {
-          pullRequest: { author: OTHER_USER, headSha: HEAD, state: "OPEN" },
+          pullRequest: {
+            id: "PR_1",
+            author: OTHER_USER,
+            headSha: HEAD,
+            state: "OPEN",
+          },
         }),
       },
       contents: [content("IC_1")],
@@ -992,6 +997,7 @@ describe("the gates of the pull request", () => {
         ok: true,
         value: snapshot([meta("IC_1")], {
           pullRequest: {
+            id: "PR_1",
             author: { kind: "other" },
             headSha: HEAD,
             state: "OPEN",
@@ -1011,7 +1017,12 @@ describe("the gates of the pull request", () => {
       pull: {
         ok: true,
         value: snapshot([meta("IC_1")], {
-          pullRequest: { author: ME, headSha: HEAD, state: "MERGED" },
+          pullRequest: {
+            id: "PR_1",
+            author: ME,
+            headSha: HEAD,
+            state: "MERGED",
+          },
         }),
       },
       contents: [content("IC_1")],
@@ -1071,7 +1082,12 @@ describe("the gates of the pull request", () => {
       pull: {
         ok: true,
         value: snapshot([], {
-          pullRequest: { author: ME, headSha: "c".repeat(40), state: "CLOSED" },
+          pullRequest: {
+            id: "PR_1",
+            author: ME,
+            headSha: "c".repeat(40),
+            state: "CLOSED",
+          },
         }),
       },
     });
@@ -1320,7 +1336,12 @@ describe("a round that cannot read GitHub", () => {
           ok: true,
           value: snapshot([], {
             truncated: true,
-            pullRequest: { author: ME, headSha: HEAD, state: "MERGED" },
+            pullRequest: {
+              id: "PR_1",
+              author: ME,
+              headSha: HEAD,
+              state: "MERGED",
+            },
           }),
         },
       });

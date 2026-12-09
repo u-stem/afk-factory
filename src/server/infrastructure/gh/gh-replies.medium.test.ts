@@ -1,0 +1,455 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { z } from "zod";
+
+import type { WriteAnswer } from "@/server/application/ports/github-replies";
+import {
+  ADD_COMMENT_MUTATION,
+  createGhReplies,
+  REPLY_TO_THREAD_MUTATION,
+} from "@/server/infrastructure/gh/gh-replies";
+
+// テストの上限。負荷の下でも、すぐ終わる偽の gh が間に合う長さにする。
+const TIMEOUT_MS = 5000;
+// 期限で諦めることを確かめるテストの上限。遅い偽の gh は、これより十分長く眠る。
+const DEADLINE_MS = 500;
+const MAX_STDOUT_BYTES = 1_000_000;
+
+let folder: string;
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), "gh-replies-"));
+});
+
+afterEach(() => {
+  rmSync(folder, { recursive: true, force: true });
+});
+
+type Answer = {
+  readonly stdout?: string;
+  readonly stderr?: string;
+  readonly exitCode?: number;
+};
+
+// 偽の gh を置き、そのパスを返す。実物の gh とネットワークには出ない。
+// 受けた引数は `args` にヌル文字で区切って、標準入力は `stdin` に、渡された環境変数の一部は `env` に書く。
+function fakeGh(answer: Answer = {}): string {
+  writeFileSync(join(folder, "out"), answer.stdout ?? "");
+  writeFileSync(join(folder, "err"), answer.stderr ?? "");
+  writeFileSync(join(folder, "exit"), String(answer.exitCode ?? 0));
+  const path = join(folder, "gh");
+  writeFileSync(
+    path,
+    [
+      "#!/bin/sh",
+      `dir='${folder}'`,
+      'n=$(cat "$dir/count" 2>/dev/null || echo 0)',
+      'echo $((n + 1)) > "$dir/count"',
+      'printf \'%s\\0\' "$@" > "$dir/args"',
+      'cat > "$dir/stdin"',
+      'echo "$GH_HOST $GH_PROMPT_DISABLED $LC_ALL" > "$dir/env"',
+      'cat "$dir/out"',
+      'cat "$dir/err" >&2',
+      'exit "$(cat "$dir/exit")"',
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  return path;
+}
+
+function calls(): number {
+  return existsSync(join(folder, "count"))
+    ? Number(readFileSync(join(folder, "count"), "utf8"))
+    : 0;
+}
+
+function args(): string[] {
+  return readFileSync(join(folder, "args"), "utf8").split("\0").slice(0, -1);
+}
+
+const requestSchema = z.object({
+  query: z.string(),
+  variables: z.record(z.string(), z.string()),
+});
+
+function request() {
+  return requestSchema.parse(
+    JSON.parse(readFileSync(join(folder, "stdin"), "utf8")),
+  );
+}
+
+function replies(
+  command: string,
+  overrides: {
+    timeoutMs?: number;
+    maxStdoutBytes?: number;
+    log?: (message: string) => void;
+  } = {},
+) {
+  return createGhReplies({
+    command,
+    timeoutMs: overrides.timeoutMs ?? TIMEOUT_MS,
+    maxStdoutBytes: overrides.maxStdoutBytes ?? MAX_STDOUT_BYTES,
+    log: overrides.log ?? (() => undefined),
+  });
+}
+
+const THREAD_OK = JSON.stringify({
+  data: {
+    addPullRequestReviewThreadReply: {
+      comment: {
+        id: "PRRC_posted",
+        databaseId: 55,
+        url: "https://github.com/acme/web/pull/7#discussion_r55",
+      },
+    },
+  },
+});
+
+const COMMENT_OK = JSON.stringify({
+  data: {
+    addComment: {
+      commentEdge: {
+        node: {
+          id: "IC_posted",
+          databaseId: 56,
+          url: "https://github.com/acme/web/pull/7#issuecomment-56",
+        },
+      },
+    },
+  },
+});
+
+describe("the mutations", () => {
+  test("reply in a thread and resolve nothing", () => {
+    expect(REPLY_TO_THREAD_MUTATION).toBe(
+      "mutation($thread: ID!, $body: String!) { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $thread, body: $body}) { comment { id databaseId url } } }",
+    );
+  });
+
+  test("comment on a pull request", () => {
+    expect(ADD_COMMENT_MUTATION).toBe(
+      "mutation($subject: ID!, $body: String!) { addComment(input: {subjectId: $subject, body: $body}) { commentEdge { node { id databaseId url } } } }",
+    );
+  });
+});
+
+describe("replyToThread", () => {
+  test("sends the mutation with the thread and the body, and returns the comment", async () => {
+    const answer = await replies(fakeGh({ stdout: THREAD_OK })).replyToThread({
+      threadId: "PRRT_1",
+      body: "[自動返信]\n質問に回答します。",
+    });
+
+    expect(answer).toEqual({
+      ok: true,
+      comment: {
+        nodeId: "PRRC_posted",
+        url: "https://github.com/acme/web/pull/7#discussion_r55",
+      },
+    });
+  });
+
+  test("puts the whole request on the standard input", async () => {
+    await replies(fakeGh({ stdout: THREAD_OK })).replyToThread({
+      threadId: "PRRT_1",
+      body: "[自動返信]\n質問に回答します。",
+    });
+
+    expect(request()).toEqual({
+      query: REPLY_TO_THREAD_MUTATION,
+      variables: { thread: "PRRT_1", body: "[自動返信]\n質問に回答します。" },
+    });
+  });
+
+  test("passes nothing but the endpoint and the input flag on the command line", async () => {
+    await replies(fakeGh({ stdout: THREAD_OK })).replyToThread({
+      threadId: "PRRT_1",
+      body: "text",
+    });
+
+    expect(args()).toEqual(["api", "graphql", "--input", "-"]);
+  });
+
+  test("pins the environment of gh like the reader does", async () => {
+    await replies(fakeGh({ stdout: THREAD_OK })).replyToThread({
+      threadId: "PRRT_1",
+      body: "text",
+    });
+
+    expect(readFileSync(join(folder, "env"), "utf8").trim()).toBe(
+      "github.com 1 C",
+    );
+  });
+});
+
+describe("commentOnPullRequest", () => {
+  test("sends the mutation with the pull request and the body, and returns the comment", async () => {
+    const answer = await replies(
+      fakeGh({ stdout: COMMENT_OK }),
+    ).commentOnPullRequest({ pullRequestId: "PR_1", body: "[自動返信]" });
+
+    expect(answer).toEqual({
+      ok: true,
+      comment: {
+        nodeId: "IC_posted",
+        url: "https://github.com/acme/web/pull/7#issuecomment-56",
+      },
+    });
+  });
+
+  test("puts the whole request on the standard input", async () => {
+    await replies(fakeGh({ stdout: COMMENT_OK })).commentOnPullRequest({
+      pullRequestId: "PR_1",
+      body: "[自動返信]",
+    });
+
+    expect(request()).toEqual({
+      query: ADD_COMMENT_MUTATION,
+      variables: { subject: "PR_1", body: "[自動返信]" },
+    });
+  });
+});
+
+describe("a body that looks like a flag or a file", () => {
+  test.each([
+    ["a file reference", "@/etc/passwd"],
+    ["a file reference in the home folder", "@~/.ssh/id_rsa"],
+    ["a standard input reference", "@-"],
+    ["a flag", "-f body=@/etc/passwd"],
+    ["a long flag", "--input /etc/passwd"],
+    ["a field that looks typed", "true"],
+    ["a number", "123"],
+    ["a placeholder", "{owner}/{repo}"],
+  ])("reaches GitHub as it is: %s", async (_name, body) => {
+    await replies(fakeGh({ stdout: COMMENT_OK })).commentOnPullRequest({
+      pullRequestId: "PR_1",
+      body,
+    });
+
+    expect(request().variables.body).toBe(body);
+  });
+
+  test.each(["@/etc/passwd", "-f body=@/etc/passwd"])(
+    "never reaches the command line: %s",
+    async (body) => {
+      await replies(fakeGh({ stdout: COMMENT_OK })).commentOnPullRequest({
+        pullRequestId: "PR_1",
+        body,
+      });
+
+      expect(args().join(" ")).not.toContain(body);
+    },
+  );
+});
+
+describe("a request that gh is not given", () => {
+  test.each([
+    ["a destination with a quote", 'PRRT_1"; x'],
+    ["a destination with a space", "PRRT 1"],
+    ["a destination that is empty", ""],
+    ["a destination with a newline", "PRRT_1\nx"],
+    ["a destination that is too long", "A".repeat(201)],
+  ])("rejects %s without calling gh", async (_name, threadId) => {
+    const answer = await replies(fakeGh({ stdout: THREAD_OK })).replyToThread({
+      threadId,
+      body: "text",
+    });
+
+    expect([answer, calls()]).toEqual([{ ok: false, outcome: "rejected" }, 0]);
+  });
+
+  test("rejects an empty body without calling gh", async () => {
+    const answer = await replies(fakeGh({ stdout: THREAD_OK })).replyToThread({
+      threadId: "PRRT_1",
+      body: "",
+    });
+
+    expect([answer, calls()]).toEqual([{ ok: false, outcome: "rejected" }, 0]);
+  });
+
+  test("rejects a body that is too long without calling gh", async () => {
+    const answer = await replies(
+      fakeGh({ stdout: COMMENT_OK }),
+    ).commentOnPullRequest({
+      pullRequestId: "PR_1",
+      body: "a".repeat(60_001),
+    });
+
+    expect([answer, calls()]).toEqual([{ ok: false, outcome: "rejected" }, 0]);
+  });
+});
+
+describe("the answer of gh", () => {
+  async function outcome(answer: Answer): Promise<WriteAnswer> {
+    return replies(fakeGh(answer)).commentOnPullRequest({
+      pullRequestId: "PR_1",
+      body: "text",
+    });
+  }
+
+  test.each([
+    [
+      "a GraphQL error with no comment",
+      {
+        exitCode: 1,
+        stdout: JSON.stringify({
+          data: { addComment: null },
+          errors: [{ type: "NOT_FOUND", message: "x" }],
+        }),
+      },
+    ],
+    [
+      "a GraphQL error of a rate limit",
+      {
+        exitCode: 1,
+        stdout: JSON.stringify({ errors: [{ type: "RATE_LIMITED" }] }),
+      },
+    ],
+    [
+      "a rejected token",
+      { exitCode: 1, stderr: "gh: Bad credentials (HTTP 401)" },
+    ],
+    [
+      "a refusal by HTTP 403",
+      { exitCode: 1, stderr: "gh: Forbidden (HTTP 403)" },
+    ],
+    [
+      "a rate limit in the message",
+      { exitCode: 1, stderr: "gh: API rate limit exceeded" },
+    ],
+    [
+      "a secondary rate limit",
+      {
+        exitCode: 1,
+        stderr: "gh: You have exceeded a secondary rate limit (HTTP 403)",
+      },
+    ],
+    ["a login that is required", { exitCode: 4, stderr: "gh auth login" }],
+    [
+      "a connection that was refused",
+      {
+        exitCode: 1,
+        stderr: "dial tcp 1.2.3.4:443: connect: connection refused",
+      },
+    ],
+    [
+      "a name that does not resolve",
+      { exitCode: 1, stderr: "dial tcp: lookup api.github.com: no such host" },
+    ],
+    [
+      "gh that cannot reach GitHub",
+      { exitCode: 1, stderr: "error connecting to api.github.com" },
+    ],
+  ])("reads %s as a refusal", async (_name, answer) => {
+    expect(await outcome(answer)).toEqual({ ok: false, outcome: "rejected" });
+  });
+
+  test.each([
+    [
+      "an error of GitHub",
+      { exitCode: 1, stderr: "gh: Bad Gateway (HTTP 502)" },
+    ],
+    [
+      "a timeout of the connection",
+      { exitCode: 1, stderr: "dial tcp: i/o timeout" },
+    ],
+    [
+      "a TLS timeout",
+      { exitCode: 1, stderr: "net/http: TLS handshake timeout" },
+    ],
+    [
+      "a reset connection",
+      { exitCode: 1, stderr: "read tcp: connection reset by peer" },
+    ],
+    ["a failure with no message", { exitCode: 1 }],
+    ["an unknown exit code", { exitCode: 2 }],
+    ["a success that is not JSON", { exitCode: 0, stdout: "ok" }],
+    ["a success of another shape", { exitCode: 0, stdout: "{}" }],
+    [
+      "a success with no comment",
+      { exitCode: 0, stdout: '{"data":{"addComment":null}}' },
+    ],
+    [
+      "a comment of an ID that is not a node ID",
+      {
+        exitCode: 0,
+        stdout: JSON.stringify({
+          data: {
+            addComment: {
+              commentEdge: { node: { id: "a b", databaseId: 1, url: "u" } },
+            },
+          },
+        }),
+      },
+    ],
+    [
+      "a GraphQL error that came with the comment",
+      {
+        exitCode: 1,
+        stdout: JSON.stringify({
+          errors: [{ type: "X" }],
+          data: {
+            addComment: {
+              commentEdge: { node: { id: "IC_1", databaseId: 1, url: "u" } },
+            },
+          },
+        }),
+      },
+    ],
+  ])("reads %s as an outcome that is unknown", async (_name, answer) => {
+    expect(await outcome(answer)).toEqual({ ok: false, outcome: "unknown" });
+  });
+});
+
+describe("a gh that does not answer in time", () => {
+  test("reads a timeout as an outcome that is unknown", async () => {
+    const path = join(folder, "slow");
+    writeFileSync(path, "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
+
+    expect(
+      await replies(path, { timeoutMs: DEADLINE_MS }).commentOnPullRequest({
+        pullRequestId: "PR_1",
+        body: "text",
+      }),
+    ).toEqual({ ok: false, outcome: "unknown" });
+  });
+
+  test("reads an answer that is too large as an outcome that is unknown", async () => {
+    expect(
+      await replies(fakeGh({ stdout: COMMENT_OK }), {
+        maxStdoutBytes: 10,
+      }).commentOnPullRequest({ pullRequestId: "PR_1", body: "text" }),
+    ).toEqual({ ok: false, outcome: "unknown" });
+  });
+
+  test("logs a fixed line for an answer that is too large, without the body", async () => {
+    const lines: string[] = [];
+    await replies(fakeGh({ stdout: COMMENT_OK }), {
+      maxStdoutBytes: 10,
+      log: (message) => lines.push(message),
+    }).commentOnPullRequest({ pullRequestId: "PR_1", body: "SECRET BODY" });
+
+    expect(lines).toEqual([
+      "Stopped gh: the output of a GraphQL mutation was larger than 10 bytes",
+    ]);
+  });
+
+  test("reads a gh that cannot start as a refusal, because nothing was sent", async () => {
+    expect(
+      await replies(join(folder, "missing")).commentOnPullRequest({
+        pullRequestId: "PR_1",
+        body: "text",
+      }),
+    ).toEqual({ ok: false, outcome: "rejected" });
+  });
+});

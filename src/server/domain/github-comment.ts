@@ -71,6 +71,8 @@ export type GithubPullRequestComments = {
   /** ログインしているユーザーの ID。 */
   readonly viewerId: string;
   readonly pullRequest: {
+    /** PR の ID(GraphQL のノードの ID)。PR の会話にコメントを書くときの宛先になる。 */
+    readonly id: string;
     readonly author: GithubActor;
     /** PR の先頭のコミット。 */
     readonly headSha: string;

@@ -557,5 +557,8 @@ export function createGhCiExposure(options: {
     ]);
     return judgeGraphql(result, envToken, answerTypes);
   };
-  return { read: (fullName) => readCiSettings(fullName, call, graphql) };
+  return {
+    read: (fullName) => readCiSettings(fullName, call, graphql),
+    readWorkflows: (fullName) => readWorkflows(fullName, graphql),
+  };
 }

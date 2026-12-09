@@ -1,0 +1,203 @@
+import { tmpdir } from "node:os";
+
+import { z } from "zod";
+
+import type {
+  GithubReplies,
+  WriteAnswer,
+} from "@/server/application/ports/github-replies";
+import { NODE_ID } from "@/server/infrastructure/gh/gh-comments";
+import { ghQueryEnv } from "@/server/infrastructure/gh/gh-env";
+import {
+  EXIT_AUTH_REQUIRED,
+  EXIT_FAILED,
+  EXIT_OK,
+  HTTP_UNAUTHORIZED,
+  parseJson,
+  RATE_LIMIT_TEXT,
+} from "@/server/infrastructure/gh/gh-outcome";
+import {
+  type CappedCommandResult,
+  runCommandResult,
+} from "@/server/infrastructure/process/spawn-command";
+
+/**
+ * レビューのスレッドに返信を書く GraphQL の変更。ファクトリーが書く変更は、この2つだけで、ここにだけ書く。
+ *
+ * スレッドは解決しない。返信の ID と URL だけを返させる。
+ */
+export const REPLY_TO_THREAD_MUTATION =
+  "mutation($thread: ID!, $body: String!) { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $thread, body: $body}) { comment { id databaseId url } } }";
+
+/** PR の会話にコメントを書く GraphQL の変更。コメントの ID と URL だけを返させる。 */
+export const ADD_COMMENT_MUTATION =
+  "mutation($subject: ID!, $body: String!) { addComment(input: {subjectId: $subject, body: $body}) { commentEdge { node { id databaseId url } } } }";
+
+// 本文の長さの上限。GitHub のコメントの上限(65536)より小さく、想定外の大きさを断るためだけに置く。
+const BODY_MAX_LENGTH = 60_000;
+
+// 書いたコメント。GitHub が返す3つの値のうち、ID と URL を使う。
+const writtenSchema = z.object({
+  id: z.string().regex(NODE_ID),
+  databaseId: z.number().int(),
+  url: z.string().min(1),
+});
+
+const threadReplySchema = z.object({
+  data: z.object({
+    addPullRequestReviewThreadReply: z.object({ comment: writtenSchema }),
+  }),
+});
+
+const addCommentSchema = z.object({
+  data: z.object({
+    addComment: z.object({
+      commentEdge: z.object({ node: writtenSchema }),
+    }),
+  }),
+});
+
+// GraphQL の誤りの本文。誤りが1つ以上あり、書いたコメントがなければ、GitHub が断ったことである。
+const graphqlErrorsSchema = z.object({
+  errors: z.array(z.unknown()).min(1),
+});
+
+// リクエストを GitHub に送る前に起きた失敗の文。接続できない、名前を引けない。送っていないので、何も書かれていない。
+const NEVER_SENT = /^error connecting to |connection refused|no such host/m;
+
+// GitHub が HTTP の 4xx で断った文。gh 2.106.0 は `gh: <message> (HTTP 403)` と出す。
+const HTTP_REFUSED = /HTTP 4\d\d\b/;
+
+// 読んだ答えを、書いたコメントか、結果が分からないものにする。
+function written(
+  body: unknown,
+  schema: typeof threadReplySchema | typeof addCommentSchema,
+): WriteAnswer {
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) return { ok: false, outcome: "unknown" };
+  const comment =
+    "addPullRequestReviewThreadReply" in parsed.data.data
+      ? parsed.data.data.addPullRequestReviewThreadReply.comment
+      : parsed.data.data.addComment.commentEdge.node;
+  return { ok: true, comment: { nodeId: comment.id, url: comment.url } };
+}
+
+/**
+ * `gh api graphql` を1回動かした結果を、書いたコメントか、断られたか、分からないかに読み替える。
+ *
+ * 書き込みは、結果が分からないときに、試し直すと二重に書く。そのため、確かに書かれていないと言えるものだけを `rejected` にする。
+ * - 起動できなかった、gh が認証を求めた(終了コード 4)、HTTP 401 と 4xx、回数の上限の文、送る前の接続の失敗: `rejected`
+ * - 終了コード 1 で、本文が GraphQL の誤りを1つ以上持ち、書いたコメントを持たない: `rejected`
+ * - 終了コード 0 で、書いたコメントが読める: 成功
+ * - 時間切れ、出力が大きすぎた、答えが読めない、HTTP の 5xx、ほかの失敗: `unknown`
+ *
+ * @param result gh を動かした結果。
+ * @param schema 成功の答えの形。
+ */
+function judgeWrite(
+  result: CappedCommandResult,
+  schema: typeof threadReplySchema | typeof addCommentSchema,
+): WriteAnswer {
+  if (result === "not_started") return { ok: false, outcome: "rejected" };
+  if (result === "stopped" || result === "too_large") {
+    return { ok: false, outcome: "unknown" };
+  }
+  const body = parseJson(result.stdout);
+  if (result.exitCode === EXIT_OK) return written(body, schema);
+  if (result.exitCode === EXIT_AUTH_REQUIRED) {
+    return { ok: false, outcome: "rejected" };
+  }
+  if (result.exitCode !== EXIT_FAILED) return { ok: false, outcome: "unknown" };
+  if (graphqlErrorsSchema.safeParse(body).success) {
+    // 誤りと一緒に、書いたコメントが返ることはない。返っていれば、書かれているので、結果が分からないものとする。
+    return written(body, schema).ok
+      ? { ok: false, outcome: "unknown" }
+      : { ok: false, outcome: "rejected" };
+  }
+  const { stderr } = result;
+  const refused =
+    stderr.includes(HTTP_UNAUTHORIZED) ||
+    HTTP_REFUSED.test(stderr) ||
+    RATE_LIMIT_TEXT.test(stderr) ||
+    NEVER_SENT.test(stderr);
+  return { ok: false, outcome: refused ? "rejected" : "unknown" };
+}
+
+/**
+ * `gh api graphql` で GitHub にコメントを書く `GithubReplies` を作る。
+ *
+ * 認証は `gh` に任せる。環境変数は、読む側(`createGhComments`)と同じ作り方で渡す(`ghQueryEnv`)。
+ * リクエストの全体を、標準入力に JSON で渡す(`--input -`)。本文は引数に載らないので、`@` や `-` で始まる本文も、ファイルや引数として読まれない。
+ * 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダのリポジトリを、gh に読ませないため。
+ * 標準出力の大きさに上限があり、超えたら結果が分からないものとして扱う。
+ * ID は、GitHub のノードの ID の形だけを通し、本文は空でなく、上限の長さに収まるものだけを通す。通らなければ、gh を動かさずに `rejected` を返す。
+ * ログには、固定の文だけを書く。本文は書かない。
+ * 結果の読み替えは、`judgeWrite` が決める。
+ *
+ * @param options `command` は実行する gh のパスか名前。
+ *   `timeoutMs` は、gh を1回動かすのを諦めるまでのミリ秒。
+ *   `maxStdoutBytes` は、gh の標準出力の大きさの上限。
+ *   `log` は、出力が上限を超えて止めたときに、英語の1行を渡す。出力の中身は渡さない。
+ *   どれも `main.ts` が既定を渡し、テストは偽の gh を渡す。
+ * @returns コメントを書く ports。
+ */
+export function createGhReplies(options: {
+  readonly command: string;
+  readonly timeoutMs: number;
+  readonly maxStdoutBytes: number;
+  readonly log: (message: string) => void;
+}): GithubReplies {
+  async function mutate(
+    query: string,
+    variables: Readonly<Record<string, string>>,
+    destination: string,
+    body: string,
+    schema: typeof threadReplySchema | typeof addCommentSchema,
+  ): Promise<WriteAnswer> {
+    if (
+      !NODE_ID.test(destination) ||
+      body === "" ||
+      body.length > BODY_MAX_LENGTH
+    ) {
+      return { ok: false, outcome: "rejected" };
+    }
+    const result = await runCommandResult(
+      [options.command, "api", "graphql", "--input", "-"],
+      {
+        cwd: tmpdir(),
+        env: ghQueryEnv(process.env),
+        timeoutMs: options.timeoutMs,
+        maxStdoutBytes: options.maxStdoutBytes,
+        stdin: JSON.stringify({ query, variables }),
+      },
+    );
+    if (result === "too_large") {
+      options.log(
+        `Stopped gh: the output of a GraphQL mutation was larger than ${options.maxStdoutBytes} bytes`,
+      );
+    }
+    return judgeWrite(result, schema);
+  }
+
+  return {
+    replyToThread({ threadId, body }) {
+      return mutate(
+        REPLY_TO_THREAD_MUTATION,
+        { thread: threadId, body },
+        threadId,
+        body,
+        threadReplySchema,
+      );
+    },
+
+    commentOnPullRequest({ pullRequestId, body }) {
+      return mutate(
+        ADD_COMMENT_MUTATION,
+        { subject: pullRequestId, body },
+        pullRequestId,
+        body,
+        addCommentSchema,
+      );
+    },
+  };
+}
