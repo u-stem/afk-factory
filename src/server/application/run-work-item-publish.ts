@@ -57,7 +57,7 @@ const REPOSITORY_TEMPLATES = [
  * PR を作るときに、同じブランチの開いた PR が既にあれば、それを使う。
  * 使う PR の本文は、ファクトリーの記録を、今回検証したコミットの記録に書き換える。
  * 書き換えられなくても、実行は成功にし、作業項目を確認待ちにする。書き換えられなかったことは `failureDetail` に残す。
- * 記録より前の部分は変えない。記録より後に人が足した文は消える。
+ * 記録の前後の文は、そのまま残す(`withRecord`)。人が記録の後に足した文も消さない。
  *
  * 題と本文を決める手順(`writeText`)は、呼ぶ側が渡す。実装の実行は `writePrText`、初期設定の実行は `writeSetupPrText` を渡す。
  *
@@ -369,18 +369,34 @@ export async function findTemplate(context: RunContext): Promise<string> {
   return context.deps.factoryPrTemplate;
 }
 
-// 本文の末尾の、ファクトリーの記録の折りたたみの見出し。記録を書き換えるときは、この始まりで本文を切る。
+// ファクトリーの記録の折りたたみの見出し。記録を書き換えるときは、この始まりから閉じるタグまでを置き換える。
 const RECORD_SUMMARY = "ファクトリーの記録";
-const RECORD_START = `<details>\n\n<summary>${RECORD_SUMMARY}`;
+// GitHub の画面で直した本文は、改行が CRLF になる。
+const RECORD_START = new RegExp(
+  `<details>\\r?\\n\\r?\\n<summary>${RECORD_SUMMARY}`,
+  "g",
+);
+const RECORD_END = "</details>";
 
-// 前の流れが作った PR の本文の、ファクトリーの記録を置き換える。記録は本文の最後にあるので、最後に現れた始まりで切る。
-// 人が記録を消していれば、本文の後に足す。記録より後に人が足した文は残さない。
+// 前の流れが作った PR の本文の、ファクトリーの記録を置き換える。
+// 最後に現れた始まりから、その後の最初の閉じるタグまでが、記録である(記録は折りたたみを入れ子にしない)。
+// 記録の前後の文は、改行も含めて、そのまま残す。人が記録の後に足した文を消さないため。
+// 閉じるタグが見つからなければ、記録の始まりから本文の終わりまでを置き換える。改行は LF にそろえる。
+// 人が記録を消していれば、本文の後に足す。
 export function withRecord(body: string, record: string): string {
-  // GitHub の画面で直した本文は、改行が CRLF になる。
+  const start = [...body.matchAll(RECORD_START)].at(-1)?.index;
+  if (start !== undefined) {
+    const end = body.indexOf(RECORD_END, start);
+    if (end !== -1) {
+      return `${body.slice(0, start)}${record}${body.slice(end + RECORD_END.length)}`;
+    }
+  }
   const normalized = body.replaceAll("\r\n", "\n");
-  const start = normalized.lastIndexOf(RECORD_START);
-  const above = start === -1 ? normalized : normalized.slice(0, start);
-  return joinBody(above, record);
+  const cut = [...normalized.matchAll(RECORD_START)].at(-1)?.index;
+  return joinBody(
+    cut === undefined ? normalized : normalized.slice(0, cut),
+    record,
+  );
 }
 
 /**

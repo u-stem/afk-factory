@@ -211,7 +211,8 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
       );
     } catch (error) {
       detail += `\n\ncleanup failed: ${String(error)}`;
-      scheduleCleanup(deps, run);
+      // 修正の実行の ID には、片付ける worktree がない。PR を作った実行の片付けが、請け負う。
+      if (!isRevision(run)) scheduleCleanup(deps, run);
     }
     throw new RunFailure("worktree_missing", detail);
   }

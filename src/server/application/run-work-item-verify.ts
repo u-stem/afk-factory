@@ -14,7 +14,11 @@ import {
   type Problem,
   type VerifiedConfig,
 } from "@/server/application/run-work-item-verification";
-import { COMMIT_TRAILER, hasCommitTrailer } from "@/server/domain/run";
+import {
+  COMMIT_TRAILER,
+  hasCommitTrailer,
+  isRevision,
+} from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
 type Commit = Awaited<
@@ -59,6 +63,7 @@ function toFixProblem(problem: Problem): FixProblem {
  * worktree の HEAD が実行のブランチを指していなければ、ほかを確かめずに、ブランチへ戻らせる。
  * 確かめるのは HEAD のコミットで、push の前にはブランチの先頭がそれと同じかを確かめるので、違えば検証が通っても push できないため。
  * コミットがなければ、直させずに失敗にする。
+ * 修正の実行は、範囲の起点が HEAD の祖先でなければ(履歴を書き換えた)、検証のコマンドを流さずに、書き換える前へ戻らせる。
  *
  * 初期設定の項目は、検証のコマンドを、エージェントが書いた設定から読む(`findSetupProblems`)。読めない設定と、許していない変更も、直させる問題にする。
  *
@@ -182,6 +187,29 @@ async function verify(context: RunContext): Promise<{
   const head = commits.at(-1);
   if (head === undefined) {
     throw new RunFailure("no_commits", "the agent made no commits");
+  }
+  // 修正の実行は、PR のコミットを書き換えられない。起点が HEAD の祖先でなければ、検証のコマンドを流す前に、直させる。
+  if (
+    isRevision(context.run) &&
+    !(await context.deps.git.isAncestor(
+      context.run.repository,
+      context.base,
+      head.sha,
+    ))
+  ) {
+    const { branch } = context.run;
+    const base = context.base.slice(0, SHORT_SHA_LENGTH);
+    return {
+      problems: [
+        {
+          kind: "checks_failed",
+          detail: `the history of the branch ${branch} was rewritten: ${base}, the commit the run started from, is not in the history of HEAD. Do not rewrite, rebase or reset the commits: restore the branch to ${base} and add your changes as new commits on top of it`,
+        },
+      ],
+      commits: "",
+      head: "",
+      config: NO_CONFIG,
+    };
   }
   return {
     ...(await findProblems(context, commits, head.sha)),

@@ -18,7 +18,8 @@ export const FAILURE_TEXTS = {
   publish_failed: "push か PR の作成が通りませんでした",
   worktree_missing: "再開する作業のフォルダが見つかりませんでした",
   config_exists: "着手のコミットに、もう設定のファイルがあります",
-  branch_diverged: "PR のブランチが、前に push したコミットから食い違いました",
+  branch_diverged:
+    "PR のブランチが、作業を始めたコミットを含まなくなったか、origin からなくなりました",
 } as const;
 
 /**

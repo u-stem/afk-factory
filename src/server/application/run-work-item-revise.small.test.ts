@@ -164,8 +164,12 @@ type Options = {
   remoteHead?: string | null;
   /** 着手のコミットが、先頭の祖先か。省くと、祖先。 */
   isAncestor?: boolean;
+  /** 範囲の起点が、エージェントの作業の後の HEAD の祖先か。省くと、祖先。 */
+  baseIsAncestor?: boolean;
   /** 準備で worktree を揃えるときに投げる例外。 */
   restoreError?: Error;
+  /** worktree の登録を消すときに投げる例外。 */
+  removeError?: Error;
   /** 失敗の後に、worktree を揃え直すときに投げる例外。 */
   restoreAfterFailureError?: Error;
   writePatchError?: Error;
@@ -205,6 +209,7 @@ function setUp(options: Options = {}) {
   const restores: [string, string, string][] = [];
   const patches: [string, string, string][] = [];
   const removed: string[] = [];
+  const scheduledCleanups: unknown[] = [];
   const pushes: string[] = [];
   const syncs: string[] = [];
   const syncedBranches: (string | undefined)[] = [];
@@ -242,7 +247,10 @@ function setUp(options: Options = {}) {
         }
       );
     },
-    isAncestor: async () => options.isAncestor ?? true,
+    isAncestor: async (_fullName, ancestor) =>
+      ancestor === START
+        ? (options.isAncestor ?? true)
+        : (options.baseIsAncestor ?? true),
     readFile: async () => "config",
     restoreWorktree: async (_fullName, path, branch, sha) => {
       restores.push([path, branch, sha]);
@@ -255,6 +263,7 @@ function setUp(options: Options = {}) {
     hasWorktree: async () => options.worktreeExists ?? true,
     removeWorktree: async (_fullName, path, branch) => {
       removed.push(`${path} ${branch}`);
+      if (options.removeError !== undefined) throw options.removeError;
     },
     currentBranch: async () => BRANCH,
     commitsSince: async (_path, sha) => {
@@ -390,8 +399,8 @@ function setUp(options: Options = {}) {
         ? { kind: "present" as const, config: options.config ?? CONFIG }
         : { kind: "missing" as const },
     cleanups: {
-      schedule: () => {
-        throw new Error("a revision run keeps its worktree");
+      schedule: (cleanup: unknown) => {
+        scheduledCleanups.push(cleanup);
       },
     },
   };
@@ -408,6 +417,7 @@ function setUp(options: Options = {}) {
     restores,
     patches,
     removed,
+    scheduledCleanups,
     pushes,
     syncs,
     syncedBranches,
@@ -646,6 +656,53 @@ describe("a revision run", () => {
         finishedAt: NOW,
         failureDetail: "work item moved before review",
       });
+    });
+  });
+
+  describe("when the agent rewrote the history of the branch", () => {
+    test("fails with a checks failure", async () => {
+      const world = setUp({ baseIsAncestor: false });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        failureKind: "checks_failed",
+      });
+    });
+
+    test("does not run the checks", async () => {
+      const world = setUp({ baseIsAncestor: false });
+
+      await world.start();
+
+      expect(world.commands).toEqual(["bun install"]);
+    });
+
+    test("asks the agent to put its work on top of the range base", async () => {
+      const world = setUp({ baseIsAncestor: false });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        `the history of the branch ${BRANCH} was rewritten`,
+      );
+    });
+
+    test("says which commit is missing from the history in the failure", async () => {
+      const world = setUp({ baseIsAncestor: false });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toContain(REMOTE_HEAD.slice(0, 7));
+    });
+
+    test("pushes nothing", async () => {
+      const world = setUp({ baseIsAncestor: false });
+
+      await world.start();
+
+      expect(world.pushes).toEqual([]);
     });
   });
 
@@ -1140,6 +1197,33 @@ describe("a revision run", () => {
         "worktree_missing",
         [`${WORKTREE} null`],
       ]);
+    });
+
+    test("schedules no cleanup when the registration of the gone worktree cannot be removed", async () => {
+      // 修正の実行の ID には、片付ける worktree がない。PR を作った実行の片付けが、請け負う。
+      const world = setUp({
+        run: PUBLISHING,
+        worktreeExists: false,
+        removeError: new Error("locked"),
+      });
+
+      await world.start();
+
+      expect(world.scheduledCleanups).toEqual([]);
+    });
+
+    test("still reports the failed cleanup in the detail of the run", async () => {
+      const world = setUp({
+        run: PUBLISHING,
+        worktreeExists: false,
+        removeError: new Error("locked"),
+      });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toContain(
+        "cleanup failed: Error: locked",
+      );
     });
 
     test("returns the work item to review when the worktree is gone", async () => {

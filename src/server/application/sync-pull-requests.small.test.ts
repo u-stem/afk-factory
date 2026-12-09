@@ -382,6 +382,31 @@ describe("createSyncPullRequests", () => {
     expect(config).toEqual(["clear acme/web", "forget acme/web", "may start"]);
   });
 
+  test("does not remove the worktree when the work item had already moved", async () => {
+    const { sync, removed } = setUp({
+      states: { 7: "merged" },
+      finished: false,
+    });
+
+    await sync();
+
+    expect(removed).toEqual([]);
+  });
+
+  test("does not schedule a cleanup when the work item had already moved and the removal would fail", async () => {
+    const { sync, scheduled } = setUp({
+      states: { 7: "merged" },
+      finished: false,
+      removeWorktree: async () => {
+        throw new Error("locked");
+      },
+    });
+
+    await sync();
+
+    expect(scheduled).toEqual([]);
+  });
+
   test("leaves the config alone when the work item had already moved", async () => {
     const { sync, config } = setUp({
       runs: [setupRun("run-1", "item-1", 7)],
@@ -649,6 +674,29 @@ describe("createSyncPullRequests", () => {
         expect({ statuses, stopped }).toEqual({ statuses: [], stopped: [] });
       },
     );
+
+    test("does not remove the worktree when the item had already moved", async () => {
+      const { sync, removed } = revising(RUNNING, {
+        states: { 7: "closed" },
+        finished: false,
+      });
+
+      await sync();
+
+      expect(removed).toEqual([]);
+    });
+
+    test("does not schedule a cleanup when the item had already moved", async () => {
+      const { sync, scheduled } = revising(RUNNING, {
+        states: { 7: "closed" },
+        finished: false,
+        active: true,
+      });
+
+      await sync();
+
+      expect(scheduled).toEqual([]);
+    });
 
     test("does not stop the flow when the item had already moved", async () => {
       const { sync, stopped } = revising(RUNNING, {

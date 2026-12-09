@@ -12,7 +12,10 @@ import {
   START,
   TRAILER,
 } from "@/server/application/run-work-item-context.test-support";
-import { publish } from "@/server/application/run-work-item-publish";
+import {
+  publish,
+  withRecord,
+} from "@/server/application/run-work-item-publish";
 import type { Verified } from "@/server/application/run-work-item-verify";
 import type { TreeChange } from "@/server/domain/ci-files";
 
@@ -236,5 +239,61 @@ describe("publish", () => {
 
       expect(world.diffFrom).toEqual([START]);
     });
+  });
+});
+
+describe("withRecord", () => {
+  const OLD =
+    "<details>\n\n<summary>ファクトリーの記録</summary>\n\n古い記録\n\n</details>";
+  const RECORD =
+    "<details>\n\n<summary>ファクトリーの記録</summary>\n\n新しい記録\n\n</details>";
+
+  test("replaces the record and keeps the text above it", () => {
+    expect(withRecord(`本文\n\n${OLD}`, RECORD)).toBe(`本文\n\n${RECORD}`);
+  });
+
+  test("keeps the text a person added below the record", () => {
+    expect(withRecord(`本文\n\n${OLD}\n\nFixes #12`, RECORD)).toBe(
+      `本文\n\n${RECORD}\n\nFixes #12`,
+    );
+  });
+
+  test("keeps the text below the record byte for byte, with its trailing blanks", () => {
+    expect(withRecord(`本文\n\n${OLD}\n\n\nFixes #12  \n\n`, RECORD)).toBe(
+      `本文\n\n${RECORD}\n\n\nFixes #12  \n\n`,
+    );
+  });
+
+  test("does not change the line endings of the text outside the record", () => {
+    const body = `本文\r\n\r\n${OLD.replaceAll("\n", "\r\n")}\r\n\r\nFixes #12\r\n`;
+
+    expect(withRecord(body, RECORD)).toBe(
+      `本文\r\n\r\n${RECORD}\r\n\r\nFixes #12\r\n`,
+    );
+  });
+
+  test("replaces only the last record when an earlier one is quoted above", () => {
+    expect(withRecord(`${OLD}\n\n本文\n\n${OLD}\n\n後`, RECORD)).toBe(
+      `${OLD}\n\n本文\n\n${RECORD}\n\n後`,
+    );
+  });
+
+  test("appends the record when the body has none", () => {
+    expect(withRecord("本文", RECORD)).toBe(`本文\n\n${RECORD}`);
+  });
+
+  test("closes a block that the body left open before it appends the record", () => {
+    expect(withRecord("<details>本文", RECORD)).toBe(
+      `<details>本文\n\n</details>\n\n${RECORD}`,
+    );
+  });
+
+  test("cuts to the end when the record has no closing tag", () => {
+    expect(
+      withRecord(
+        "本文\n\n<details>\n\n<summary>ファクトリーの記録</summary>\n\n壊れた記録\n\nFixes #12",
+        RECORD,
+      ),
+    ).toBe(`本文\n\n${RECORD}`);
   });
 });

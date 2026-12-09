@@ -153,20 +153,19 @@ async function syncRun(
       withdrawRequests: true,
     },
   );
-  if (finished && revision !== undefined) deps.control.stop(revision.id);
+  // 状態を移せなかったときは、worktree もブランチも消さない。
+  // 読んでから移すまでの間に、項目が動いている。確認待ちから修正の実行が始まっていれば、その流れが使っている。
+  if (!finished) return;
+  if (revision !== undefined) deps.control.stop(revision.id);
   // 初期設定の PR がマージされて、設定のファイルが入った。待っていた項目が、すぐ着手できるようにする。
   // 項目が消えていても行う。PR はマージされていて、設定のファイルはもう入っているため。
-  if (finished && merged && isSetupKind(run.workItemKind)) {
+  if (merged && isSetupKind(run.workItemKind)) {
     deps.blocks.clearConfig(run.repository);
     deps.configs.forget(run.repository);
     deps.onMayStart();
   }
   // 止めた流れが、git の手順の途中のことがある。同じ worktree を重ねて触らないよう、流れが終わった後の片付けに任せる。
-  if (
-    finished &&
-    revision !== undefined &&
-    deps.control.isActive(revision.id)
-  ) {
+  if (revision !== undefined && deps.control.isActive(revision.id)) {
     deps.cleanups.schedule({
       runId: run.id,
       repository: run.repository,

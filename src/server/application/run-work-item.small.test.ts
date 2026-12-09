@@ -3270,7 +3270,8 @@ describe("createRunWorkItem", () => {
       );
     });
 
-    test("drops the text below the record", async () => {
+    test("keeps the text below the record", async () => {
+      const record = await composedRecord();
       const world = setUp({
         run: PUBLISHING,
         openPullRequest: OPEN_PR,
@@ -3279,7 +3280,9 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.rewritten[0]?.body).not.toContain("人が後で足した文");
+      expect(world.rewritten[0]?.body).toBe(
+        `人が書いた本文\n\n${record}\n\n人が後で足した文`,
+      );
     });
 
     test("rewrites no pull request it opened", async () => {

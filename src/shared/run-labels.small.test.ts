@@ -135,6 +135,10 @@ describe("rowNoteOf", () => {
     ["leak_scan_failed", "秘密の値の走査ができませんでした"],
     ["publish_failed", "push か PR の作成が通りませんでした"],
     ["worktree_missing", "再開する作業のフォルダが見つかりませんでした"],
+    [
+      "branch_diverged",
+      "PR のブランチが、作業を始めたコミットを含まなくなったか、origin からなくなりました",
+    ],
   ] as const)("tells why a failed item failed (%s)", (failureKind, text) => {
     const failed = item("failed", {
       run: { ...RUN, result: "failed", failureKind },
