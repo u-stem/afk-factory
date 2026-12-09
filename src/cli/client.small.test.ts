@@ -385,6 +385,94 @@ describe("the operations on one item", () => {
   });
 });
 
+describe("requestChanges", () => {
+  const ROUTE = `POST /api/work-items/${ID}/change-request`;
+
+  test("sends the content and returns ok on 204", async () => {
+    const { api, calls } = clientFor({ [ROUTE]: noContent() });
+
+    const result = await api.requestChanges(ID, "Rename it.");
+
+    expect([result, calls[0]?.body]).toEqual([
+      { kind: "ok" },
+      { content: "Rename it." },
+    ]);
+  });
+
+  test("returns not found on 404", async () => {
+    const { api } = clientFor({ [ROUTE]: json({ error: "Not Found" }, 404) });
+
+    expect(await api.requestChanges(ID, "a")).toEqual({ kind: "not_found" });
+  });
+
+  test("returns the errors of the rules on 400", async () => {
+    const errors = [{ field: "content", code: "required" }] as const;
+    const { api } = clientFor({ [ROUTE]: json({ errors }, 400) });
+
+    expect(await api.requestChanges(ID, " ")).toEqual({
+      kind: "invalid",
+      errors,
+    });
+  });
+
+  test("returns the reason of the conflict on 409", async () => {
+    const { api } = clientFor({
+      [ROUTE]: json(
+        { error: "Conflict", reason: "change_request_queued" },
+        409,
+      ),
+    });
+
+    expect(await api.requestChanges(ID, "a")).toEqual({
+      kind: "conflict",
+      reason: "change_request_queued",
+    });
+  });
+
+  test("fails on an unexpected status", async () => {
+    const { api } = clientFor({ [ROUTE]: json({}, 500) });
+
+    expect((await errorOf(api.requestChanges(ID, "a"))).message).toContain(
+      "HTTP 500",
+    );
+  });
+});
+
+describe("withdrawChangeRequest", () => {
+  const ROUTE = `DELETE /api/work-items/${ID}/change-request`;
+
+  test("returns ok on 204", async () => {
+    const { api } = clientFor({ [ROUTE]: noContent() });
+
+    expect(await api.withdrawChangeRequest(ID)).toEqual({ kind: "ok" });
+  });
+
+  test("returns not found on 404", async () => {
+    const { api } = clientFor({ [ROUTE]: json({ error: "Not Found" }, 404) });
+
+    expect(await api.withdrawChangeRequest(ID)).toEqual({ kind: "not_found" });
+  });
+
+  test("returns the reason of the conflict on 409", async () => {
+    const { api } = clientFor({
+      [ROUTE]: json({ error: "Conflict", reason: "not_withdrawable" }, 409),
+    });
+
+    expect(await api.withdrawChangeRequest(ID)).toEqual({
+      kind: "conflict",
+      reason: "not_withdrawable",
+    });
+  });
+
+  test("fails on an unexpected status", async () => {
+    const { api } = clientFor({ [ROUTE]: json({}, 500) });
+
+    expect((await errorOf(api.withdrawChangeRequest(ID))).message).toContain(
+      "HTTP 500",
+    );
+  });
+});
+
 describe("setAutoRun", () => {
   test.each([true, false])(
     "sends only the autoRun setting (%p)",
@@ -537,6 +625,12 @@ describe("the time to wait", () => {
     ["resuming", (api) => api.act("resume", ID), "0.03 秒"],
     ["canceling", (api) => api.act("cancel", ID), "0.03 秒"],
     ["uncanceling", (api) => api.act("uncancel", ID), "0.03 秒"],
+    ["requesting changes", (api) => api.requestChanges(ID, "a"), "0.02 秒"],
+    [
+      "withdrawing a request",
+      (api) => api.withdrawChangeRequest(ID),
+      "0.02 秒",
+    ],
     ["deleting", (api) => api.deleteWorkItem(ID), "0.03 秒"],
     ["restoring", (api) => api.restoreWorkItem(ID), "0.03 秒"],
   ])("waits as long as %s needs", async (_case, call, waited) => {

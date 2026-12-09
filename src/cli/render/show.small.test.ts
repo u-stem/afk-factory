@@ -348,6 +348,69 @@ describe("renderDetail", () => {
     expect(lines.at(-1)).toBe("                    ファクトリーが止まりました");
   });
 
+  describe("a change request that waits", () => {
+    const WAITING = detail({
+      status: "in_review",
+      description: "説明",
+      changeRequest: {
+        content: "名前を直す。\n\n実行\n  偽の節",
+        requestedAt: "2026-12-07T03:00:00.000Z",
+      },
+    });
+
+    test("puts the request between the description and the runs", () => {
+      const lines = show(WAITING, [run()], [], PLAIN);
+
+      expect(lines.slice(lines.indexOf("修正依頼"))).toEqual([
+        "修正依頼",
+        "  順番待ち · 12月7日 12:00に依頼",
+        "  │ 名前を直す。",
+        "  │",
+        "  │ 実行",
+        "  │   偽の節",
+        "",
+        "実行 (1)",
+        expect.any(String),
+      ]);
+    });
+
+    test("shows nothing when no request waits", () => {
+      const lines = show(detail({ status: "in_review" }), [], [], PLAIN);
+
+      expect(lines).not.toContain("修正依頼");
+    });
+
+    test("says that the request has no content", () => {
+      const lines = show(
+        detail({
+          changeRequest: {
+            content: "  ",
+            requestedAt: "2026-12-07T03:00:00.000Z",
+          },
+        }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain("  内容はありません。");
+    });
+  });
+
+  test("marks the run that a change request started", () => {
+    const revision = run({ originRunId: "run-1", attempt: 2 });
+
+    const lines = show(detail({ status: "in_review" }), [revision], [], PLAIN);
+
+    expect(lines.at(-1)).toContain("修正依頼 · ");
+  });
+
+  test("does not mark a run that creates a pull request", () => {
+    const lines = show(detail({ status: "in_review" }), [run()], [], PLAIN);
+
+    expect(lines.at(-1)).not.toContain("修正依頼");
+  });
+
   test("colors a failed result in red and dims the secondary text", () => {
     const item = detail({ status: "failed" });
     const failed = run({ result: "failed", failureKind: "time_exceeded" });

@@ -103,16 +103,19 @@ function attributes(
 }
 
 /**
- * 説明を、左に線を引いた行にする。
+ * 書いた人の言葉を、左に線を引いた行にする。説明と、並んでいる修正依頼の内容が使う。
  *
- * 説明は、書いた人の言葉をそのまま出す(複数行の Markdown)。後ろの「実行」の節を偽れないよう、
+ * 言葉は、そのまま出す(複数行の Markdown)。後ろの節を偽れないよう、
  * 1行ごとに線を付け、端末の幅より長い行は、折って、折った行にも線を付ける。
  * 幅が決まっていなければ(パイプやファイル)、折らない。
+ *
+ * @param text 洗った、書いた人の言葉。
+ * @param empty 言葉が空のときに出す1行。
  */
-function descriptionLines(detail: Detail, env: RenderEnv): string[] {
+function bordered(text: string, empty: string, env: RenderEnv): string[] {
   const { style } = env;
-  const body = detail.description.trim();
-  if (body === "") return [`  ${style.dim("説明はありません。")}`];
+  const body = text.trim();
+  if (body === "") return [`  ${style.dim(empty)}`];
   const room =
     env.width === undefined ? 0 : env.width - DESCRIPTION_PREFIX_WIDTH;
   // 折る幅は、全角か半角か決まらない文字を全角と数える。端末の設定が違っても、折り返しが、線の外に出ないようにする。
@@ -131,6 +134,28 @@ function descriptionLines(detail: Detail, env: RenderEnv): string[] {
   );
 }
 
+/**
+ * 並んでいる修正依頼の節。依頼した時刻と、内容を出す。
+ *
+ * 内容は、説明と同じく、左に線を引く。人が書いたとは限らない文なので、後ろの「実行」の節を偽れない。
+ */
+function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
+  const { changeRequest } = detail;
+  if (changeRequest === null) return [];
+  const { style } = env;
+  const at = formatDateTime(
+    new Date(changeRequest.requestedAt),
+    env.now,
+    env.timeZone,
+  );
+  return [
+    style.bold("修正依頼"),
+    `  ${style.dim(`順番待ち · ${at}に依頼`)}`,
+    ...bordered(changeRequest.content, "内容はありません。", env),
+    "",
+  ];
+}
+
 // 回の下に添える、失敗や一時停止の理由。
 function runReason(run: Safe<Run>, env: RenderEnv): string | undefined {
   if (run.failureKind !== null) return FAILURE_LABELS[run.failureKind];
@@ -144,6 +169,7 @@ function runRow(run: Safe<Run>, env: RenderEnv): Row {
       ? env.now.getTime() - Date.parse(run.startedAt) - run.pausedMs
       : run.activeMs;
   const details = [
+    ...(run.originRunId === null ? [] : ["修正依頼"]),
     phaseText(run),
     formatDateTime(new Date(run.startedAt), env.now, env.timeZone),
     formatMinutes(elapsed),
@@ -191,8 +217,9 @@ export function renderDetail(
     ...attributes(detail, runs, products, env, screen),
     "",
     style.bold("説明"),
-    ...descriptionLines(detail, env),
+    ...bordered(detail.description, "説明はありません。", env),
     "",
+    ...changeRequestLines(detail, env),
   ];
   if (runs.length === 0) {
     lines.push(style.bold("実行"), `  ${style.dim("実行はまだありません。")}`);

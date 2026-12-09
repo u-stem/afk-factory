@@ -154,6 +154,32 @@ describe("afkctl __complete", () => {
     });
   });
 
+  describe("the items in review", () => {
+    test("lists only the items in review", async () => {
+      const result = await cli(["__complete", "in-review-item"], {
+        "GET /api/work-items": json({
+          items: [
+            summary({ number: 4, title: "確認待ち", status: "in_review" }),
+            summary({ number: 5, title: "待つ", status: "todo" }),
+          ],
+          doneCount: 0,
+          doneCountByProduct: {},
+        }),
+      });
+
+      expect(result.stdout).toBe("4\t確認待ち\n");
+    });
+
+    test.each([
+      ["request-changes", "in-review-item"],
+      ["withdraw-change-request", "in-review-item"],
+    ] as const)("completes %s with the kind %s", (name, kind) => {
+      const command = COMMANDS.find((each) => each.name === name);
+
+      expect(command?.positionals[0]?.candidates).toBe(kind);
+    });
+  });
+
   test("prints nothing for a kind it does not know", async () => {
     const result = await cli(["__complete", "other"], ROUTES);
 

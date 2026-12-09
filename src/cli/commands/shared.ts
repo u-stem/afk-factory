@@ -69,44 +69,69 @@ export function parseKind(text: string): WorkItemKind {
   );
 }
 
-// 説明が、サーバーが受け取れる本文の上限を超えたときの失敗。
-function tooLarge(source: string): CliError {
+// 本文が、サーバーが受け取れる本文の上限を超えたときの失敗。`noun` は、入力の呼び名(説明、修正依頼の内容)。
+function tooLarge(noun: string, source: string): CliError {
   return failure(
-    `説明が大きすぎます（${source}）。${MAX_BODY_BYTES / 1024} KiB までです。`,
-    "説明を短くしてください。",
+    `${noun}が大きすぎます（${source}）。${MAX_BODY_BYTES / 1024} KiB までです。`,
+    `${noun}を短くしてください。`,
   );
 }
 
+/** 文を、オプションの文か、ファイル(`-` なら標準入力)から読むときの、オプションの名前と入力の呼び名。 */
+type TextInput = {
+  /** 文を渡すオプションの名前。 */
+  readonly text: string;
+  /** ファイルのパスを渡すオプションの名前。 */
+  readonly file: string;
+  /** 入力の呼び名。失敗の文に出す。 */
+  readonly noun: string;
+};
+
+const DESCRIPTION_INPUT: TextInput = {
+  text: "description",
+  file: "description-file",
+  noun: "説明",
+};
+
+// 修正依頼の内容を渡す、オプションの名前と呼び名。
+const CONTENT_INPUT: TextInput = {
+  text: "content",
+  file: "content-file",
+  noun: "修正依頼の内容",
+};
+
 /**
- * 説明を読む。`--description` の文か、`--description-file` のファイル(`-` なら標準入力)から読む。
+ * 長い文を、オプションの文か、ファイル(`-` なら標準入力)から読む。
  *
  * ファイルは、通常のファイルだけを読む。標準入力とファイルは、サーバーの本文の上限(512 KiB)までしか読まない。
  *
  * @param args 解いた引数。
  * @param context 呼び出しの文脈。
- * @returns 説明。どちらも付いていなければ undefined。
+ * @param input オプションの名前と、入力の呼び名。
+ * @returns 文。どちらも付いていなければ undefined。
  * @throws {CliError} 両方が付いているとき(使い方の誤り)、ファイルを読めないとき、大きすぎるとき。
  */
-export async function readDescription(
+async function readText(
   args: ParsedArgs,
   context: Context,
+  input: TextInput,
 ): Promise<string | undefined> {
-  const text = stringOption(args, "description");
-  const path = stringOption(args, "description-file");
+  const text = stringOption(args, input.text);
+  const path = stringOption(args, input.file);
   if (text !== undefined && path !== undefined) {
     throw usageError(
-      "--description と --description-file は、どちらか一方だけ付けてください。",
+      `--${input.text} と --${input.file} は、どちらか一方だけ付けてください。`,
     );
   }
   if (text !== undefined || path === undefined) return text;
   if (path === "-") {
     if (context.io.inIsTty) {
       context.io.err(
-        "標準入力から説明を読みます。終えるには Ctrl-D を押してください。\n",
+        `標準入力から${input.noun}を読みます。終えるには Ctrl-D を押してください。\n`,
       );
     }
     const read = await context.io.readStdin(MAX_BODY_BYTES);
-    if (read.kind === "too_large") throw tooLarge("標準入力");
+    if (read.kind === "too_large") throw tooLarge(input.noun, "標準入力");
     return read.text;
   }
   const read = await context.io.readFile(path, MAX_BODY_BYTES);
@@ -114,18 +139,48 @@ export async function readDescription(
     case "ok":
       return read.text;
     case "too_large":
-      throw tooLarge(path);
+      throw tooLarge(input.noun, path);
     case "not_file":
       throw failure(
-        `説明のファイルが、通常のファイルではありません: ${path}`,
+        `${input.noun}のファイルが、通常のファイルではありません: ${path}`,
         "フォルダやパイプではなく、ファイルを指してください。標準入力から読むときは、- を渡します。",
       );
     case "unreadable":
       throw failure(
-        `説明のファイルを読めません: ${path}`,
+        `${input.noun}のファイルを読めません: ${path}`,
         "パスと読む権限を確かめてください。",
       );
   }
+}
+
+/**
+ * 説明を読む。`--description` の文か、`--description-file` のファイル(`-` なら標準入力)から読む。
+ *
+ * @param args 解いた引数。
+ * @param context 呼び出しの文脈。
+ * @returns 説明。どちらも付いていなければ undefined。
+ * @throws {CliError} 両方が付いているとき(使い方の誤り)、ファイルを読めないとき、大きすぎるとき。
+ */
+export function readDescription(
+  args: ParsedArgs,
+  context: Context,
+): Promise<string | undefined> {
+  return readText(args, context, DESCRIPTION_INPUT);
+}
+
+/**
+ * 修正依頼の内容を読む。`--content` の文か、`--content-file` のファイル(`-` なら標準入力)から読む。
+ *
+ * @param args 解いた引数。
+ * @param context 呼び出しの文脈。
+ * @returns 内容。どちらも付いていなければ undefined。
+ * @throws {CliError} 両方が付いているとき(使い方の誤り)、ファイルを読めないとき、大きすぎるとき。
+ */
+export function readContent(
+  args: ParsedArgs,
+  context: Context,
+): Promise<string | undefined> {
+  return readText(args, context, CONTENT_INPUT);
 }
 
 /**
@@ -229,7 +284,7 @@ export async function editDescription(
         'ウィンドウを閉じるまで戻らない形で起動してください（例: EDITOR="code --wait"）。',
       );
     case "too_large":
-      throw tooLarge("エディタ");
+      throw tooLarge("説明", "エディタ");
     case "invalid_command":
       throw failure(
         `${outcome.variable} の書き方を読めません。引用符が閉じていません。`,

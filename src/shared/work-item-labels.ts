@@ -46,6 +46,7 @@ export const FIELD_LABELS = {
   productId: "プロダクト",
   repository: "リポジトリ",
   description: "説明",
+  content: "修正依頼の内容",
 } as const;
 
 /** 詳細の属性の見出し。画面の右の欄と、`afkctl show` が、同じ言葉を使う。 */

@@ -118,6 +118,10 @@ const DYNAMIC: Readonly<
     name: "retryable_items",
     message: "やり直せる作業項目",
   },
+  "in-review-item": {
+    name: "in_review_items",
+    message: "確認待ちの作業項目",
+  },
   product: { name: "products", message: "プロダクト" },
 };
 
@@ -125,6 +129,7 @@ const DYNAMIC_KINDS: readonly DynamicKind[] = [
   "item",
   "canceled-item",
   "retryable-item",
+  "in-review-item",
   "product",
 ];
 
