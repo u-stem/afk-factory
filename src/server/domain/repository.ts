@@ -19,6 +19,18 @@ export type RepositoryFieldError = {
 };
 
 /**
+ * 拡張リポジトリを結べない理由。API の本文に、そのまま載る。
+ *
+ * 使ってはいけない理由(`RepositoryDenial`)、gh で問い合わせられなかった理由(`GhFailure`)、
+ * どれかのプロダクトの作業するリポジトリであること(`registered_as_work_repository`)のどれか。
+ * 欄の名前は `extension` にする。作業するリポジトリの欄(`repository`)と、画面の欄を取り違えないため。
+ */
+export type ExtensionFieldError = {
+  readonly field: "extension";
+  readonly code: RepositoryDenial | GhFailure | "registered_as_work_repository";
+};
+
+/**
  * 新しく登録するリポジトリ。`fullName` は、GitHub が返した正式な表記。
  *
  * `githubId` は、GitHub のリポジトリの ID。null は、ID を持たない行(この列を足す前に登録した行と同じ形)を表す。

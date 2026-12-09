@@ -399,7 +399,7 @@ export async function fetchRepositoryCandidates(
   | CandidateListFailure
 > {
   const response = await github.repositories
-    .$get({ query: refresh ? { refresh: "1" } : {} })
+    .$get({ query: refresh ? { refresh: "1", for: "work" } : { for: "work" } })
     .catch(() => undefined);
   if (response === undefined) return { ok: false, reason: "network" };
   if (response.status === 200) {

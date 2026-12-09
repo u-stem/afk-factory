@@ -10,6 +10,7 @@ import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
 import type { ApprovePush } from "@/server/application/approve-push";
 import type { CancelWorkItem } from "@/server/application/cancel-work-item";
+import type { ClearProductExtension } from "@/server/application/clear-product-extension";
 import type { CloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
@@ -52,6 +53,7 @@ import type { RestoreRepository } from "@/server/application/restore-repository"
 import type { RestoreWorkItem } from "@/server/application/restore-work-item";
 import type { ResumeWorkItem } from "@/server/application/resume-work-item";
 import type { RetryWorkItem } from "@/server/application/retry-work-item";
+import type { SetProductExtension } from "@/server/application/set-product-extension";
 import type { UncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
@@ -66,7 +68,10 @@ import {
   type MergedExtensions,
 } from "@/server/domain/extension";
 import type { ProductFieldError } from "@/server/domain/product";
-import type { RepositoryFieldError } from "@/server/domain/repository";
+import type {
+  ExtensionFieldError,
+  RepositoryFieldError,
+} from "@/server/domain/repository";
 import { isFullName } from "@/server/domain/repository-name";
 import { CLOSE_REASONS } from "@/server/domain/run";
 import type { UsageWindow } from "@/server/domain/usage-window";
@@ -100,6 +105,8 @@ export type ApiUseCases = {
   readonly addRepository: AddRepository;
   readonly removeRepository: RemoveRepository;
   readonly restoreRepository: RestoreRepository;
+  readonly setProductExtension: SetProductExtension;
+  readonly clearProductExtension: ClearProductExtension;
   readonly recheckRepository: RecheckRepository;
   readonly listRepositoryCandidates: ListRepositoryCandidates;
   readonly getFactory: GetFactory;
@@ -130,6 +137,7 @@ type InvalidType = { readonly field: string; readonly code: "invalid_type" };
 type ApiFieldError = FieldError | InvalidType;
 type ApiProductFieldError = ProductFieldError | InvalidType;
 type ApiRepositoryFieldError = RepositoryFieldError | InvalidType;
+type ApiExtensionFieldError = ExtensionFieldError | InvalidType;
 
 const NOT_FOUND = { error: "Not Found" } as const;
 
@@ -288,9 +296,21 @@ const REPOSITORY_INVALID_TYPE: InvalidType = {
   code: "invalid_type",
 };
 
+// 拡張リポジトリを結ぶ要求の本文。候補の一覧から選んだリポジトリの ID だけを送る。
+// 欄の名前は、作業するリポジトリの欄(`repository`)と分けて `extension` にする。
+const setExtensionBody = z.object({ githubId: githubNodeId });
+
+const EXTENSION_INVALID_TYPE: InvalidType = {
+  field: "extension",
+  code: "invalid_type",
+};
+
 // 候補の一覧の問い合わせ。`refresh=1` なら、覚えた一覧を使わずに読み直す。
+// `for` は候補の使い道。省くと、作業するリポジトリの候補にする(`work`)。
+// 使い道ごとに、もう一方に使われているリポジトリを除く。
 const repositoryCandidatesQuery = z.object({
   refresh: z.literal("1").optional(),
+  for: z.enum(["work", "extension"]).default("work"),
 });
 
 // 形だけを見る。範囲などの決まりは domain が見る。送った項目だけを変え、省いた項目は変えない。
@@ -902,6 +922,28 @@ export function createApi(useCases: ApiUseCases) {
         return c.json({ errors }, 400);
       },
     )
+    .put(
+      "/products/:id/extension",
+      pathParams(idPath),
+      jsonBody(setExtensionBody, () => [EXTENSION_INVALID_TYPE]),
+      async (c) => {
+        const result = await useCases.setProductExtension(
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        const errors: readonly ApiExtensionFieldError[] = result.errors;
+        // gh で問い合わせられないのは、入力の誤りではなく、手元の環境の問題なので、503 にする。本文の形は 400 と同じ。
+        if (result.reason === "unavailable") return c.json({ errors }, 503);
+        return c.json({ errors }, 400);
+      },
+    )
+    .delete("/products/:id/extension", pathParams(idPath), (c) => {
+      const result = useCases.clearProductExtension(c.req.valid("param").id);
+      if (result.ok) return c.body(null, 204);
+      return c.json(NOT_FOUND, 404);
+    })
     .post(
       "/products/:id/repositories/:repositoryId/repository-check",
       pathParams(repositoryPath),
@@ -919,8 +961,10 @@ export function createApi(useCases: ApiUseCases) {
       "/github/repositories",
       queryParams(repositoryCandidatesQuery),
       async (c) => {
+        const query = c.req.valid("query");
         const result = await useCases.listRepositoryCandidates({
-          refresh: c.req.valid("query").refresh === "1",
+          refresh: query.refresh === "1",
+          purpose: query.for,
         });
         if (result.ok)
           return c.json(toCandidateListResponse(result.value), 200);
