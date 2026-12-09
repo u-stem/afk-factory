@@ -1,8 +1,8 @@
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type {
-  Run,
   RunRepository,
+  RunSummary,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
@@ -13,7 +13,7 @@ import type { WorkItemSummary } from "@/server/domain/work-item";
 /** 一覧に並べる作業項目に、最後の実行と、実際に使うリポジトリと、着手できない理由を足したもの。 */
 export type ListedWorkItem = WorkItemSummary & {
   /** 回数が一番大きい実行。実行がなければ null。 */
-  readonly run: Run | null;
+  readonly run: RunSummary | null;
   /** 実際に使うリポジトリの正式な表記。決まらなければ null。終わった項目は、決める読みをしないので、持たない(null と区別する)。 */
   readonly effectiveRepository?: string | null;
   /** 待機中の項目に着手できない理由。待機中でないか、着手できれば null。 */

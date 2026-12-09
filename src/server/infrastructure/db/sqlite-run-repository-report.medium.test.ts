@@ -76,15 +76,24 @@ describe("the investigation report of a run", () => {
     expect(repository.findById("run-1")?.report).toEqual(REPORT);
   });
 
-  test("clears a report that was written", () => {
+  test("does not read the report of the latest runs that a list shows", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
     repository.add(newRun("run-1"));
     repository.update("run-1", { report: REPORT });
 
-    repository.update("run-1", { report: null });
+    expect(repository.listLatest(["item-a"]).get("item-a")).not.toHaveProperty(
+      "report",
+    );
+  });
 
-    expect(repository.findById("run-1")?.report).toBeNull();
+  test("lists the latest runs when a stored report cannot be read", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    db.run(sql`UPDATE runs SET report = '{broken' WHERE id = 'run-1'`);
+
+    expect(repository.listLatest(["item-a"]).get("item-a")?.id).toBe("run-1");
   });
 
   test("leaves the report alone when a change does not name it", () => {

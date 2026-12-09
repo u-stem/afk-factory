@@ -124,8 +124,21 @@ export type AnsweredRevision = {
   readonly reason: NoCommitEnding;
 };
 
-/** 実行の書き換える列。送らなかった列は変えない。 */
-export type RunChanges = Partial<Omit<Run, keyof NewRun>>;
+/**
+ * 実行の書き換える列。送らなかった列は変えない。
+ *
+ * 調査報告は、書くだけで、消さない。報告を持つ実行が、報告を持たない実行に戻ることはない。
+ */
+export type RunChanges = Partial<Omit<Run, keyof NewRun | "report">> & {
+  readonly report?: InvestigationReport;
+};
+
+/**
+ * 調査報告を読まない実行。一覧の行が使う。
+ *
+ * 報告は、エージェントが書いた長い文なので、一覧の読み直しのたびには、読んで解かない。
+ */
+export type RunSummary = Omit<Run, "report">;
 
 /**
  * 実行の記録の保存先。
@@ -164,8 +177,9 @@ export interface RunRepository {
    *
    * 実行のない作業項目と、指定していない作業項目はキーに入らない。
    * 一覧に並べる項目の分だけを読み、並べない項目(終わった項目など)の実行は読まないため、ID で絞る。
+   * 調査報告は読まない(`RunSummary`)。報告を読むのは、詳細と実行の記録の読み出しだけである。
    */
-  listLatest(workItemIds: readonly string[]): ReadonlyMap<string, Run>;
+  listLatest(workItemIds: readonly string[]): ReadonlyMap<string, RunSummary>;
 
   /** 作業項目の実行の数を返す。 */
   countByWorkItem(workItemId: string): number;

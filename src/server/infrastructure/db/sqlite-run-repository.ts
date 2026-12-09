@@ -24,6 +24,7 @@ import type {
   Run,
   RunChanges,
   RunRepository,
+  RunSummary,
 } from "@/server/application/ports/run-repository";
 import {
   isCloseReason,
@@ -86,6 +87,9 @@ const RUN_COLUMNS = {
   report: runs.report,
 };
 
+// 一覧の行が使う列。調査報告は、長い JSON なので、読まない(`RunSummary`)。
+const { report: _report, ...RUN_SUMMARY_COLUMNS } = RUN_COLUMNS;
+
 type RunRow = Omit<
   Run,
   "phase" | "result" | "failureKind" | "pauseReason" | "closeReason" | "report"
@@ -122,7 +126,7 @@ export function isLatestRunOfItem(db: AppDatabase) {
   );
 }
 
-function toRun(row: RunRow): Run {
+function toRunSummary(row: Omit<RunRow, "report">): RunSummary {
   const { phase, result, failureKind, pauseReason, closeReason } = row;
   if (
     isRunPhase(phase) &&
@@ -131,16 +135,7 @@ function toRun(row: RunRow): Run {
     (pauseReason === null || isPauseReason(pauseReason)) &&
     (closeReason === null || isCloseReason(closeReason))
   ) {
-    return {
-      ...row,
-      phase,
-      result,
-      failureKind,
-      pauseReason,
-      closeReason,
-      // 読み戻せない報告は、その実行の報告なしにする。ほかの実行と一覧を、読めなくしないため。
-      report: parseStoredReport(row.report),
-    };
+    return { ...row, phase, result, failureKind, pauseReason, closeReason };
   }
   const fields = [
     ...(isRunPhase(phase) ? [] : ["phase"]),
@@ -159,6 +154,14 @@ function toRun(row: RunRow): Run {
   throw new Error(`Invalid run row ${row.id}: ${reasons}`);
 }
 
+function toRun(row: RunRow): Run {
+  return {
+    ...toRunSummary(row),
+    // 読み戻せない報告は、その実行の報告なしにする。ほかの実行と一覧を、読めなくしないため。
+    report: parseStoredReport(row.report),
+  };
+}
+
 /**
  * 実行に書く変更を、列の値にする。調査報告は、JSON の文字列にする。
  *
@@ -170,9 +173,7 @@ export function toRunSet(changes: RunChanges) {
   const { report, ...rest } = changes;
   return {
     ...rest,
-    ...(report === undefined
-      ? {}
-      : { report: report === null ? null : stringifyReport(report) }),
+    ...(report === undefined ? {} : { report: stringifyReport(report) }),
   };
 }
 
@@ -285,7 +286,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .groupBy(runs.workItemId)
         .as("latest");
       const rows = db
-        .select(RUN_COLUMNS)
+        .select(RUN_SUMMARY_COLUMNS)
         .from(runs)
         .innerJoin(
           latest,
@@ -296,7 +297,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         )
         .orderBy(asc(runs.workItemId), asc(runs.id))
         .all()
-        .map(toRun);
+        .map(toRunSummary);
       // DB は、同じ作業項目で回数が同じ実行を防がない。そのときは、ID の順で後の実行を返す。
       // 並びを ID の昇順に決めてあり、Map は同じキーの後の値で上書きするので、呼ぶたびに同じ実行になる。
       return new Map(rows.map((run) => [run.workItemId, run]));

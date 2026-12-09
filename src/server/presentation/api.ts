@@ -552,7 +552,9 @@ function isoOfMsOrNull(ms: number | null): string | null {
 }
 
 // 利用の上限で止めた実行が、再開してよくなる時刻。解除の時刻が知らされていなければ、止めた時刻から決めた値になる。
-export function resumesAtOf(run: Run): string | null {
+export function resumesAtOf(
+  run: Pick<Run, "pauseReason" | "pausedAt" | "resumeAt">,
+): string | null {
   const ms = autoResumeAtMs(run);
   return ms === null ? null : new Date(ms).toISOString();
 }
