@@ -65,9 +65,12 @@ type Options = {
   /** 同期の失敗が、コミットのない origin によること。 */
   readonly emptyOrigin?: boolean;
   readonly read?: ProductStageRead;
-  readonly readError?: Error;
+  /** 読み出しが投げる値。 */
+  readonly readError?: unknown;
   /** GitHub が答えるリポジトリ。省くと、使ってよいもの。null は、見つからない。 */
   readonly repository?: GithubRepository | null;
+  /** 名前を書き戻すときに投げる例外。 */
+  readonly renameError?: Error;
   /** GitHub に問い合わせられない失敗。 */
   readonly ghFailure?: "gh_unauthenticated" | "gh_network";
 };
@@ -109,6 +112,7 @@ function setUp(options: Options = {}) {
       },
     },
     renameExtension: (githubId, fullName) => {
+      if (options.renameError !== undefined) throw options.renameError;
       renames.push([githubId, fullName]);
     },
     readStage: async () => {
@@ -342,6 +346,38 @@ describe("createProductExtensionChecks", () => {
     ]);
   });
 
+  test("reports a read that keeps throwing once within the recheck wait", async () => {
+    const { checks, errors, later } = setUp({
+      readError: new Error("git broke"),
+    });
+    await checks.beginRound().check(KIT, { throttle: false });
+    later(1000);
+
+    await checks.beginRound().check(KIT, { throttle: false });
+
+    expect(errors.length).toBe(1);
+  });
+
+  test("reports a thrown value that is not an Error as an Error", async () => {
+    const { checks, errors } = setUp({ readError: "plain string" });
+
+    await checks.beginRound().check(KIT, { throttle: false });
+
+    expect(String(errors[0])).toBe("Error: plain string");
+  });
+
+  test("reports a read that throws again after the recheck wait", async () => {
+    const { checks, errors, later } = setUp({
+      readError: new Error("git broke"),
+    });
+    await checks.beginRound().check(KIT, { throttle: false });
+    later(BLOCKED_RECHECK_MS);
+
+    await checks.beginRound().check(KIT, { throttle: false });
+
+    expect(errors.length).toBe(2);
+  });
+
   test("does not keep the verdict of a read that threw", async () => {
     const { checks, calls } = setUp({ readError: new Error("git broke") });
     await checks.beginRound().check(KIT, { throttle: false });
@@ -521,6 +557,24 @@ describe("createProductExtensionChecks", () => {
       await checks.beginRound().check(KIT, { throttle: false });
 
       expect(renames).toEqual([["R_kit", "acme/kit-renamed"]]);
+    });
+
+    test("does not keep the allowed answer when writing the new name back throws", async () => {
+      const world = setUp({
+        repository: { ...USABLE, fullName: "acme/kit-renamed" },
+        renameError: new Error("database is locked"),
+      });
+      await world.checks
+        .beginRound()
+        .check(KIT, { throttle: false })
+        .catch(() => undefined);
+
+      await world.checks
+        .beginRound()
+        .check(KIT, { throttle: false })
+        .catch(() => undefined);
+
+      expect(world.calls.lookups).toBe(2);
     });
 
     test("syncs and reads under the new name after a rename", async () => {

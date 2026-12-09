@@ -177,10 +177,14 @@ export function createProductExtensionChecks(deps: {
       const { verdict, keep } = await judge(fullName, sha);
       if (keep) verdicts.set(key, { sha, verdict });
       else verdicts.delete(key);
+      report(`read ${key}`, undefined);
       return { kind: "checked", fullName, sha, verdict };
     } catch (error) {
-      // 読めなかったことは、判定として覚えない。次の確かめで読み直す。
-      deps.onError(error);
+      // 読めなかったことは、判定として覚えない。次の確かめで読み直す。知らせは、ほかの失敗と同じく、間隔に1回にする。
+      report(
+        `read ${key}`,
+        error instanceof Error ? error : new Error(String(error)),
+      );
       return { kind: "unsynced", empty: false };
     }
   }
@@ -228,10 +232,11 @@ export function createProductExtensionChecks(deps: {
     if (repository === null) return deny(key, "not_found");
     const denial = judgeRepositoryAccess(repository, viewerLogin);
     if (denial !== null) return deny(key, denial);
-    allowed.set(key, { at: deps.clock.now(), fullName: repository.fullName });
+    // 名前を書き戻してから、使ってよい答えを覚える。書き戻しが投げたときに、保存先が古い名前のまま、10分間、問い合わせないことを避けるため。
     if (repository.fullName !== link.fullName) {
       deps.renameExtension(link.githubId, repository.fullName);
     }
+    allowed.set(key, { at: deps.clock.now(), fullName: repository.fullName });
     return { kind: "allowed", fullName: repository.fullName };
   }
 
