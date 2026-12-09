@@ -21,6 +21,7 @@ import {
   isQuiet,
   judgeBody,
   judgeComment,
+  judgeContent,
   judgePullRequest,
   REQUEST_ENTRIES_MAX,
   sortOldestFirst,
@@ -44,9 +45,10 @@ export type ReceiveGithubComments = () => Promise<void>;
  * 3. PR が開いていて、ログインしているユーザーが作り、先頭がファクトリーが最後に push したコミットのときだけ進む。先頭が違えば、その印を付けて止める
  * 4. 印だけで受け取ってよいコメントを選ぶ。記録にあるものは除く。解決済みのスレッドと、ほかの人も書いたスレッドのコメントは、見送ったと記録する
  * 5. 候補のうち一番新しい更新から、静かな時間が過ぎていなければ、この回は待つ
- * 6. 古い順に、並んでいる依頼の空きの数まで、本文と位置を読む。その間に編集されたコメントと、消えたコメントは、この回は飛ばす
+ * 6. 古い順に、並んでいる依頼の空きの数まで、本文と位置を読む。その間に編集されたコメントと、消えたコメントは、この回は飛ばす。
+ *    本文を読んだ答えで、編集した人と折りたたみを、もう一度確かめる。外れたコメントも、この回は飛ばす
  * 7. 本文が空か自動返信の文なら、見送ったと記録する。ほかの人がコメントしている PR では、引用の行を含む会話のコメントとレビューの本文も、見送ったと記録する。見送った本文は、保存もログにも書かない
- * 8. 待ちの後に、確かめと書き込みを、await を挟まずに行う(`CommentIntakeStore.receive`)。並んでいる依頼があれば足し、なければ新しく作る
+ * 8. 待ちの後に、受け取りの状態を同期で読み直し、受け取れる状態でなければ、何もしない。受け取れれば、確かめと書き込みを、await を挟まずに行う(`CommentIntakeStore.receive`)。並んでいる依頼があれば足し、なければ新しく作る
  *
  * 修正の実行が動いている項目は、確認待ちでないので、対象にならない。コメントは、実行が終わった後に拾う。
  * 新しい依頼を作ったときは、前の修正の実行が答えずに終えたコメントを、先頭に持ち越す(`carriedEntries`)。
@@ -182,6 +184,18 @@ export function createReceiveGithubComments(deps: {
     );
 
     // ここから書き込みまで、await を挟まない。待っている間に、依頼が実行を始めたかもしれない。
+    // 待っている間に、受け取りの状態が変わったかもしれない。同期で読み直し、受け取れる状態でなければ、何もしない。
+    // 上限は、実行が始まって数が増えると当たり、先頭は、ファクトリーが push すると変わる。
+    if (
+      commentIntakeOf(
+        deps,
+        item.id,
+        origin.id,
+        !judgePullRequest(pullRequest, deps.runs.lastPushedSha(origin.id)).ok,
+      ) !== "active"
+    ) {
+      return "done";
+    }
     const entries: NewGithubEntry[] = [];
     const skipped: SkippedComment[] = [];
     for (const meta of batch) {
@@ -193,6 +207,8 @@ export function createReceiveGithubComments(deps: {
       ) {
         continue;
       }
+      // 本文を読んだ答えで、編集した人と折りたたみを、もう一度確かめる。外れたコメントは、記録しない。次の回に、印から確かめ直す。
+      if (judgeContent(content, pullRequest.viewerId) !== "ok") continue;
       if (judgeBody(content.body, meta.kind, othersCommented) === "ok") {
         entries.push(toGithubEntry(meta, content, deps.idGenerator.generate()));
       } else {

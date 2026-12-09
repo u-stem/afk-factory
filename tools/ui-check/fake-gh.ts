@@ -668,6 +668,7 @@ function commentMarks(
     databaseId: comment.databaseId,
     createdAt: since,
     updatedAt: since,
+    lastEditedAt: null,
     isMinimized: false,
     createdViaEmail: false,
     author: { __typename: "User", id: VIEWER_USER_ID },
@@ -755,6 +756,8 @@ export function commentContentAnswer(
       const base = {
         id: comment.id,
         updatedAt: file.since,
+        isMinimized: false,
+        editor: null,
         body: comment.body,
       };
       return comment.kind === "issue_comment"

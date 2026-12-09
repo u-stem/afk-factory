@@ -24,15 +24,15 @@ import { runCommandResult } from "@/server/infrastructure/process/spawn-command"
 // 他人の文を読む前に、印だけを読む問い合わせ(1回目)。本文、パス、差分の断片は、1つも頼まない。
 // 3つの一覧は、それぞれ `$with…` が真のときだけ読み、次のページがあるものだけを、次の回に読む。
 // 応答の大きさを抑えるため、会話とレビューは 100 件、スレッドは 50 件、スレッドの中のコメントは 50 件ずつ読む。
-const COMMENT_FIELDS =
-  "id databaseId createdAt updatedAt isMinimized createdViaEmail author { __typename ... on User { id } } editor { __typename ... on User { id } }";
+const ACTOR = "__typename ... on User { id }";
+const COMMENT_FIELDS = `id databaseId createdAt updatedAt lastEditedAt isMinimized createdViaEmail author { ${ACTOR} } editor { ${ACTOR} }`;
 const PAGE_INFO = "pageInfo { hasNextPage endCursor }";
-const META_QUERY = `query($owner: String!, $name: String!, $number: Int!, $withComments: Boolean!, $commentsAfter: String, $withReviews: Boolean!, $reviewsAfter: String, $withThreads: Boolean!, $threadsAfter: String) { viewer { id } repository(owner: $owner, name: $name) { pullRequest(number: $number) { id headRefOid state author { __typename ... on User { id } } comments(first: 100, after: $commentsAfter) @include(if: $withComments) { ${PAGE_INFO} nodes { ${COMMENT_FIELDS} } } reviews(first: 100, after: $reviewsAfter) @include(if: $withReviews) { ${PAGE_INFO} nodes { ${COMMENT_FIELDS} state } } reviewThreads(first: 50, after: $threadsAfter) @include(if: $withThreads) { ${PAGE_INFO} nodes { id isResolved comments(first: 50) { ${PAGE_INFO} nodes { ${COMMENT_FIELDS} state } } } } } } }`;
+const META_QUERY = `query($owner: String!, $name: String!, $number: Int!, $withComments: Boolean!, $commentsAfter: String, $withReviews: Boolean!, $reviewsAfter: String, $withThreads: Boolean!, $threadsAfter: String) { viewer { id } repository(owner: $owner, name: $name) { pullRequest(number: $number) { id headRefOid state author { ${ACTOR} } comments(first: 100, after: $commentsAfter) @include(if: $withComments) { ${PAGE_INFO} nodes { ${COMMENT_FIELDS} } } reviews(first: 100, after: $reviewsAfter) @include(if: $withReviews) { ${PAGE_INFO} nodes { ${COMMENT_FIELDS} state } } reviewThreads(first: 50, after: $threadsAfter) @include(if: $withThreads) { ${PAGE_INFO} nodes { id isResolved comments(first: 50) { ${PAGE_INFO} nodes { ${COMMENT_FIELDS} state } } } } } } }`;
 
 // 受け取ると決めたコメントの本文と位置だけを読む問い合わせ(2回目)。ID で引き、書いた人は読み直さない。
-// `updatedAt` は、1回目から本文を読むまでの間に、編集されていないかを確かめるために読む。
-const CONTENT_QUERY =
-  "query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on IssueComment { id updatedAt body } ... on PullRequestReview { id updatedAt body } ... on PullRequestReviewComment { id updatedAt body path line originalLine startLine diffHunk outdated originalCommit { oid } } } }";
+// `updatedAt`、`editor`、`isMinimized` は、1回目から本文を読むまでの間に、編集か折りたたみが起きていないかを確かめるために読む。
+const CONTENT_COMMON = `id updatedAt isMinimized editor { ${ACTOR} } body`;
+const CONTENT_QUERY = `query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on IssueComment { ${CONTENT_COMMON} } ... on PullRequestReview { ${CONTENT_COMMON} } ... on PullRequestReviewComment { ${CONTENT_COMMON} path line originalLine startLine diffHunk outdated originalCommit { oid } } } }`;
 
 // 1回の問い合わせで引く ID の数。GitHub の `nodes` の上限は 100 である。
 const CONTENT_CHUNK = 100;
@@ -74,6 +74,7 @@ const commentFields = {
   databaseId: z.number().int(),
   createdAt: timeSchema,
   updatedAt: timeSchema,
+  lastEditedAt: timeSchema.nullable(),
   isMinimized: z.boolean(),
   createdViaEmail: z.boolean(),
   author: authorSchema,
@@ -130,6 +131,8 @@ type MetaPage = z.infer<typeof metaPageSchema>;
 const contentBase = {
   id: nodeIdSchema,
   updatedAt: timeSchema,
+  isMinimized: z.boolean(),
+  editor: editorSchema,
   body: z.string(),
 };
 
@@ -194,6 +197,8 @@ function toContent(node: ContentNode): GithubCommentContent {
     kind: kindOf(node.__typename),
     id: node.id,
     updatedAt: node.updatedAt,
+    editor: node.editor,
+    isMinimized: node.isMinimized,
     body: node.body.slice(0, STORED_TEXT_MAX),
   };
   if (node.__typename !== "PullRequestReviewComment") {

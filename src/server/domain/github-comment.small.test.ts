@@ -10,6 +10,7 @@ import {
   isQuiet,
   judgeBody,
   judgeComment,
+  judgeContent,
   judgePullRequest,
   sortOldestFirst,
   toGithubEntry,
@@ -27,6 +28,7 @@ function meta(overrides: Partial<GithubCommentMeta> = {}): GithubCommentMeta {
     databaseId: 11,
     createdAt: WRITTEN_AT,
     updatedAt: WRITTEN_AT,
+    lastEditedAt: null,
     author: ME,
     editor: null,
     state: null,
@@ -104,6 +106,19 @@ describe("judgeComment", () => {
 
   test("takes a comment that the viewer edited", () => {
     expect(judge({ editor: ME })).toEqual({ verdict: "candidate" });
+  });
+
+  test("takes a comment that the viewer edited and whose edit time is known", () => {
+    expect(judge({ editor: ME, lastEditedAt: WRITTEN_AT })).toEqual({
+      verdict: "candidate",
+    });
+  });
+
+  test("ignores a comment that has an edit time but no known editor", () => {
+    expect(judge({ editor: null, lastEditedAt: WRITTEN_AT })).toEqual({
+      verdict: "ignored",
+      gate: "editor",
+    });
   });
 
   test("takes a comment that was written at the moment of enabling", () => {
@@ -292,6 +307,33 @@ describe("hasOtherAuthors", () => {
   });
 });
 
+describe("judgeContent", () => {
+  const OTHER = { kind: "user", id: "U_other" } as const;
+
+  test("takes a body that nobody edited and that is not minimized", () => {
+    expect(judgeContent({ editor: null, isMinimized: false }, "U_me")).toBe(
+      "ok",
+    );
+  });
+
+  test("takes a body that the viewer edited", () => {
+    expect(judgeContent({ editor: ME, isMinimized: false }, "U_me")).toBe("ok");
+  });
+
+  test.each([
+    ["another user", OTHER],
+    ["a non-user", { kind: "other" }],
+  ] as const)("refuses a body that %s edited", (_case, editor) => {
+    expect(judgeContent({ editor, isMinimized: false }, "U_me")).toBe("editor");
+  });
+
+  test("refuses a body that is minimized", () => {
+    expect(judgeContent({ editor: null, isMinimized: true }, "U_me")).toBe(
+      "minimized",
+    );
+  });
+});
+
 describe("judgeBody", () => {
   test.each([
     ["a body", "Rename it.", "ok"],
@@ -409,6 +451,8 @@ describe("toGithubEntry", () => {
     kind: "review_comment",
     id: "PRRC_1",
     updatedAt: WRITTEN_AT,
+    editor: null,
+    isMinimized: false,
     body: "Rename it.",
     path: "src/a.ts",
     line: 12,

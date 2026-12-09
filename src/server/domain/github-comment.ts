@@ -47,6 +47,8 @@ export type GithubCommentMeta = {
   readonly databaseId: number;
   readonly createdAt: Date;
   readonly updatedAt: Date;
+  /** 最後に編集した時刻。編集されていなければ null。 */
+  readonly lastEditedAt: Date | null;
   readonly author: GithubActor;
   /** 最後に編集した人。編集されていなければ null。 */
   readonly editor: GithubActor | null;
@@ -85,6 +87,10 @@ export type GithubCommentContent = {
   readonly id: string;
   /** 本文を読んだ時点の更新時刻。印を読んだときと違えば、その間に編集されている。 */
   readonly updatedAt: Date;
+  /** 本文を読んだ時点の、最後に編集した人。編集されていなければ null。印を読んだ後の編集を見つけるために、もう一度読む。 */
+  readonly editor: GithubActor | null;
+  /** 本文を読んだ時点で、折りたたまれているか。 */
+  readonly isMinimized: boolean;
   readonly body: string;
   readonly path: string | null;
   readonly line: number | null;
@@ -134,7 +140,7 @@ export function judgePullRequest(
  * コメントを受け取らない関所。名前は、ログとテストで見分けるために付ける。
  *
  * - `author`: 書いたのが、ログインしているユーザーではない
- * - `editor`: ほかの人が編集した
+ * - `editor`: ほかの人が編集した。編集の時刻があるのに、編集した人が分からないときも含む
  * - `draft`: まだ公開していない(レビューを送っていない)
  * - `minimized`: 折りたたまれている
  * - `email`: メールから作られた
@@ -177,7 +183,7 @@ function isDraft(meta: GithubCommentMeta): boolean {
  *
  * 次をすべて満たすコメントだけが、受け取りの候補になる。
  * - ログインしているユーザーが書いた
- * - ほかの人が編集していない
+ * - ほかの人が編集していない。編集した時刻があるのに、編集した人が分からないコメントも、受け取らない
  * - 公開されている
  * - 折りたたまれていない
  * - メールから作られていない
@@ -197,7 +203,12 @@ export function judgeComment(
   if (!isViewer(meta.author, viewerId)) {
     return { verdict: "ignored", gate: "author" };
   }
-  if (meta.editor !== null && !isViewer(meta.editor, viewerId)) {
+  // 編集した人が分からないのは、編集されたのに、ほかの人でないと言えない状態である。
+  if (
+    meta.editor === null
+      ? meta.lastEditedAt !== null
+      : !isViewer(meta.editor, viewerId)
+  ) {
     return { verdict: "ignored", gate: "editor" };
   }
   if (isDraft(meta)) return { verdict: "ignored", gate: "draft" };
@@ -236,6 +247,26 @@ export function hasOtherAuthors(
 
 // 最初の空白でない文字が `>` の行。Markdown の引用の行である。
 const QUOTE_LINE = /^[ \t]*>/m;
+
+/**
+ * 本文を読んだ答えで、編集した人と折りたたみを、もう一度確かめる。
+ *
+ * 印を読んでから本文を読むまでの間に、ほかの人が編集したか、折りたたまれたコメントを、受け取らないため。
+ * 更新の時刻が同じでも、この確かめを省かない。
+ *
+ * @param content 本文を読んだ答え。
+ * @param viewerId ログインしているユーザーの ID。
+ * @returns 受け取ってよければ `ok`。よくなければ、外れた関所の名前。
+ */
+export function judgeContent(
+  content: Pick<GithubCommentContent, "editor" | "isMinimized">,
+  viewerId: string,
+): "ok" | "editor" | "minimized" {
+  if (content.editor !== null && !isViewer(content.editor, viewerId)) {
+    return "editor";
+  }
+  return content.isMinimized ? "minimized" : "ok";
+}
 
 /**
  * 候補の本文を、受け取ってよいかを決める。

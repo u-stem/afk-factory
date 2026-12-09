@@ -738,6 +738,8 @@ describe("comment queries", () => {
         __typename: "IssueComment",
         id: "IC_1",
         updatedAt: FILE.since,
+        isMinimized: false,
+        editor: null,
         body: "overall",
       },
     ]);

@@ -98,6 +98,7 @@ function commentNode(id: string, overrides: Record<string, unknown> = {}) {
     databaseId: 1,
     createdAt: "2026-12-09T01:00:00Z",
     updatedAt: "2026-12-09T01:05:00Z",
+    lastEditedAt: null,
     isMinimized: false,
     createdViaEmail: false,
     author: USER,
@@ -322,6 +323,39 @@ describe("readPullRequest", () => {
 
     expect(answer).toMatchObject({
       value: { comments: [{ author: { kind: "other" } }] },
+    });
+  });
+
+  test("asks for the time of the last edit of every kind of comment", async () => {
+    const gh = fakeGh([{ json: metaAnswer({}) }]);
+
+    await readMeta(gh);
+
+    const query = argsOf(1).find((arg) => arg.startsWith("query=")) ?? "";
+    expect(query.split("lastEditedAt").length - 1).toBe(3);
+  });
+
+  test("reads the time of the last edit", async () => {
+    const gh = fakeGh([
+      {
+        json: metaAnswer({
+          comments: connection([
+            commentNode("IC_1", { lastEditedAt: "2026-12-09T01:03:00Z" }),
+            commentNode("IC_2"),
+          ]),
+        }),
+      },
+    ]);
+
+    const answer = await readMeta(gh);
+
+    expect(answer).toMatchObject({
+      value: {
+        comments: [
+          { lastEditedAt: new Date("2026-12-09T01:03:00Z") },
+          { lastEditedAt: null },
+        ],
+      },
     });
   });
 
@@ -687,6 +721,8 @@ function reviewCommentContent(
     __typename: "PullRequestReviewComment",
     id,
     updatedAt: "2026-12-09T01:05:00Z",
+    isMinimized: false,
+    editor: null,
     body: "Rename it.",
     path: "src/a.ts",
     line: 12,
@@ -712,6 +748,8 @@ describe("readContents", () => {
             __typename: "IssueComment",
             id: "IC_1",
             updatedAt: "2026-12-09T01:05:00Z",
+            isMinimized: false,
+            editor: null,
             body: "Looks wrong.",
           },
         ]),
@@ -729,6 +767,8 @@ describe("readContents", () => {
           kind: "issue_comment",
           id: "IC_1",
           updatedAt: new Date("2026-12-09T01:05:00Z"),
+          editor: null,
+          isMinimized: false,
           body: "Looks wrong.",
           path: null,
           line: null,
@@ -750,6 +790,8 @@ describe("readContents", () => {
             __typename: "PullRequestReview",
             id: "PRR_1",
             updatedAt: "2026-12-09T01:05:00Z",
+            isMinimized: false,
+            editor: null,
             body: "Overall.",
           },
         ]),
@@ -843,7 +885,49 @@ describe("readContents", () => {
     await comments(gh).readContents([{ kind: "issue_comment", id: "IC_1" }]);
 
     const query = argsOf(1).find((arg) => arg.startsWith("query=")) ?? "";
-    expect(query).not.toMatch(/\bauthor\b|\beditor\b/);
+    expect(query).not.toMatch(/\bauthor\b/);
+  });
+
+  test.each(["editor", "isMinimized"])(
+    "asks again for %s of every kind of comment",
+    async (field) => {
+      const gh = fakeGh([{ json: contentAnswer([]) }]);
+
+      await comments(gh).readContents([{ kind: "issue_comment", id: "IC_1" }]);
+
+      const query = argsOf(1).find((arg) => arg.startsWith("query=")) ?? "";
+      expect(query.split(field).length - 1).toBe(3);
+    },
+  );
+
+  test("reads who edited the body and whether it is minimized", async () => {
+    const gh = fakeGh([
+      {
+        json: contentAnswer([
+          {
+            __typename: "IssueComment",
+            id: "IC_1",
+            updatedAt: "2026-12-09T01:05:00Z",
+            isMinimized: true,
+            editor: { __typename: "User", id: "U_other" },
+            body: "Looks wrong.",
+          },
+        ]),
+      },
+    ]);
+
+    const answer = await comments(gh).readContents([
+      { kind: "issue_comment", id: "IC_1" },
+    ]);
+
+    expect(answer).toMatchObject({
+      value: [
+        {
+          isMinimized: true,
+          editor: { kind: "user", id: "U_other" },
+        },
+      ],
+    });
   });
 
   test("skips a comment that was deleted", async () => {
@@ -857,6 +941,8 @@ describe("readContents", () => {
                 __typename: "IssueComment",
                 id: "IC_2",
                 updatedAt: "2026-12-09T01:05:00Z",
+                isMinimized: false,
+                editor: null,
                 body: "Still here.",
               },
             ],

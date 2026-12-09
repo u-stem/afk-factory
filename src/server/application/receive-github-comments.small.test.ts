@@ -124,6 +124,7 @@ function meta(
     databaseId: 100,
     createdAt: WRITTEN_AT,
     updatedAt: WRITTEN_AT,
+    lastEditedAt: null,
     author: ME,
     editor: null,
     state: null,
@@ -142,6 +143,8 @@ function content(
     kind: "issue_comment",
     id,
     updatedAt: WRITTEN_AT,
+    editor: null,
+    isMinimized: false,
     body: `Body of ${id}`,
     path: null,
     line: null,
@@ -221,6 +224,13 @@ function request(
   };
 }
 
+// GitHub のコメントだけで始まった、3回の修正の実行の依頼。新しい順。
+const AUTOMATED = [
+  request("req-3", [githubEntry("g3")], { runId: "run-r3" }),
+  request("req-2", [githubEntry("g2")], { runId: "run-r2" }),
+  request("req-1", [githubEntry("g1")], { runId: "run-r1" }),
+];
+
 type Pull = GithubAnswer<GithubPullRequestComments | null>;
 
 type Options = {
@@ -242,7 +252,12 @@ type Options = {
 function setUp(options: Options = {}) {
   const items = options.items ?? [item("item-1")];
   const runs = options.runs ?? [run("run-1", "item-1")];
-  const state = { now: NOW, queued: options.queued };
+  const state = {
+    now: NOW,
+    queued: options.queued,
+    started: options.started ?? [],
+    pushedSha: options.pushedSha === undefined ? HEAD : options.pushedSha,
+  };
   const calls: {
     pulls: [string, number][];
     reads: CommentToRead[][];
@@ -266,14 +281,13 @@ function setUp(options: Options = {}) {
   const receive = createReceiveGithubComments({
     runs: {
       listInReview: () => runs,
-      lastPushedSha: () =>
-        options.pushedSha === undefined ? HEAD : options.pushedSha,
+      lastPushedSha: () => state.pushedSha,
       findById: (id) => options.findRun?.(id),
     },
     workItems: { findById: (id) => items.find((found) => found.id === id) },
     changeRequests: {
       findQueued: () => state.queued,
-      listStartedByWorkItem: () => options.started ?? [],
+      listStartedByWorkItem: () => state.started,
     },
     store: {
       enabledAt: (now) => {
@@ -1297,12 +1311,6 @@ describe("which pull requests it reads", () => {
 });
 
 describe("the limit of the runs that the comments start", () => {
-  const AUTOMATED = [
-    request("req-3", [githubEntry("g3")], { runId: "run-r3" }),
-    request("req-2", [githubEntry("g2")], { runId: "run-r2" }),
-    request("req-1", [githubEntry("g1")], { runId: "run-r1" }),
-  ];
-
   test("does not ask GitHub after three runs in a row that no person asked for", async () => {
     const world = setUp({ ...received("IC_1"), started: AUTOMATED });
 
@@ -1562,6 +1570,156 @@ describe("carrying over the comments that a run did not answer", () => {
     await world.receive();
 
     expect(world.calls.received[0]?.carried).toEqual([]);
+  });
+});
+
+describe("a state that changes while it reads", () => {
+  test("receives nothing when the runs that the comments started reached the limit meanwhile", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      started: AUTOMATED.slice(0, 2),
+      duringRead: () => {
+        world.state.started = AUTOMATED;
+      },
+    });
+
+    await world.receive();
+
+    expect(world.calls.received).toEqual([]);
+  });
+
+  test("records nothing as skipped when the limit was reached meanwhile", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([meta("IC_1", { createdAt: WRITTEN_AT })]),
+      },
+      contents: [content("IC_1", { body: "" })],
+      started: AUTOMATED.slice(0, 2),
+      duringRead: () => {
+        world.state.started = AUTOMATED;
+      },
+    });
+
+    await world.receive();
+
+    expect(world.calls.skipped).toEqual([]);
+  });
+
+  test("receives nothing when the head is not the pushed commit any more", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      duringRead: () => {
+        world.state.pushedSha = "b".repeat(40);
+      },
+    });
+
+    await world.receive();
+
+    expect(world.calls.received).toEqual([]);
+  });
+
+  test("receives nothing when the factory has no record of the push any more", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      duringRead: () => {
+        world.state.pushedSha = null;
+      },
+    });
+
+    await world.receive();
+
+    expect(world.calls.received).toEqual([]);
+  });
+
+  test("receives the comments when nothing changed", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      started: AUTOMATED.slice(0, 2),
+    });
+
+    await world.receive();
+
+    expect(world.calls.received).toHaveLength(1);
+  });
+});
+
+describe("the edit and the fold that the text read shows", () => {
+  function withContent(overrides: Partial<GithubCommentContent>) {
+    return setUp({
+      pull: { ok: true, value: snapshot([meta("IC_1")]) },
+      contents: [content("IC_1", overrides)],
+    });
+  }
+
+  test.each([
+    ["another user", OTHER_USER],
+    ["a non-user", { kind: "other" }],
+  ] as const)(
+    "does not receive a body that %s edited after the marks were read",
+    async (_case, editor) => {
+      const world = withContent({ editor });
+
+      await world.receive();
+
+      expect(world.calls.received).toEqual([]);
+    },
+  );
+
+  test("does not receive a body that was minimized after the marks were read", async () => {
+    const world = withContent({ isMinimized: true });
+
+    await world.receive();
+
+    expect(world.calls.received).toEqual([]);
+  });
+
+  test("does not record such a comment as skipped", async () => {
+    const world = withContent({ editor: OTHER_USER, body: "" });
+
+    await world.receive();
+
+    expect(world.calls.skipped).toEqual([]);
+  });
+
+  test("receives a body that the viewer edited", async () => {
+    const world = withContent({ editor: ME });
+
+    await world.receive();
+
+    expect(world.calls.received).toHaveLength(1);
+  });
+
+  test("does not read a comment that has an edit time but no known editor", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([meta("IC_1", { lastEditedAt: WRITTEN_AT })]),
+      },
+      contents: [content("IC_1")],
+    });
+
+    await world.receive();
+
+    expect(world.calls.reads).toEqual([]);
+  });
+
+  test("reads a comment that the viewer edited", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([
+          meta("IC_1", { lastEditedAt: WRITTEN_AT, editor: ME }),
+        ]),
+      },
+      contents: [content("IC_1", { editor: ME })],
+    });
+
+    await world.receive();
+
+    expect(world.calls.reads[0]?.map((comment) => comment.id)).toEqual([
+      "IC_1",
+    ]);
   });
 });
 
