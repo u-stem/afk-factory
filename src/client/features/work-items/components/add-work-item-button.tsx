@@ -16,7 +16,7 @@ export function AddWorkItemButton() {
   const { setOpen } = useAddWorkItemDialog();
   const reduceMotion = usePrefersReducedMotion();
   return (
-    // 狭い幅(sm 未満)では、帯の「編集…」と同じく、アイコンだけにする。
+    // 狭い幅(sm 未満)では、帯の「編集」と同じく、アイコンだけにする。
     // 名前は sr-only の文字で保ち、aria-label は重ねない。
     <Button
       asChild
@@ -32,7 +32,7 @@ export function AddWorkItemButton() {
         {...tapMotion(reduceMotion)}
       >
         <PlusIcon className="size-3.5" />
-        <span className="max-sm:sr-only">項目を追加…</span>
+        <span className="max-sm:sr-only">項目を追加</span>
       </m.button>
     </Button>
   );

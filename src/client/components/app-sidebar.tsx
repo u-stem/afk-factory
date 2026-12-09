@@ -483,7 +483,7 @@ function ProductsSectionPart({
 /**
  * 「プロダクト」の節。各プロダクトを、作った順に並べる。
  *
- * 0 件のときは、見出しの代わりに、控えめな「プロダクトを追加…」の項目を1つだけ出す。
+ * 0 件のときは、見出しの代わりに、控えめな「プロダクトを追加」の項目を1つだけ出す。
  * 足した項目と戻した項目は、高さが 0 から伸びて入り、消した項目は縮んで出ていく。
  */
 function ProductsSection({
@@ -501,13 +501,13 @@ function ProductsSection({
   const empty = products.status === "loaded" && items.length === 0;
   // 見出しの行の2つの状態は、広げたサイドバーでは同じ高さ(h-8)なので、重ねて入れ替えれば下の項目は動かない。
   // アイコンだけに畳んだサイドバーでは、見出しは高さを持たない(SidebarGroupLabel の -mt-8)。
-  // 高さを持つ「プロダクトを追加…」の項目だけを伸び縮みさせ、入れ替わり終えたときに、下の項目が一度に動かないようにする。
+  // 高さを持つ「プロダクトを追加」の項目だけを伸び縮みさせ、入れ替わり終えたときに、下の項目が一度に動かないようにする。
   // 開閉しても、出入りの最中でなければ高さは動かない。
   const railCollapsed = state === "collapsed" && !isMobile;
 
   return (
     <SidebarGroup>
-      {/* 0 件と 1 件の間で、「プロダクトを追加…」の項目と見出しを、同じ場所で不透明度で入れ替える。 */}
+      {/* 0 件と 1 件の間で、「プロダクトを追加」の項目と見出しを、同じ場所で不透明度で入れ替える。 */}
       {/* 下の一覧の項目が伸び縮みする間に、見出しの行だけが一瞬で替わって見えないようにするため。 */}
       {/* 外側の箱に position を付けない。＋(SidebarGroupAction)の位置は、SidebarGroup を基準にするため。 */}
       <div className="grid grid-cols-1">
@@ -521,8 +521,8 @@ function ProductsSection({
             >
               <SidebarActionItem
                 icon={PlusIcon}
-                label="プロダクトを追加…"
-                tooltip="プロダクトを追加…"
+                label="プロダクトを追加"
+                tooltip="プロダクトを追加"
                 onClick={onAddProduct}
               />
             </ProductsSectionPart>
@@ -537,11 +537,11 @@ function ProductsSection({
                 <h2>プロダクト</h2>
               </SidebarGroupLabel>
               {/* 見出しの横の＋で意味が分かるので、ツールチップは付けない。 */}
-              {/* 畳んだときは、部品の既定で隠れる。⌘K の「プロダクトを追加…」は、いつでも使える。 */}
+              {/* 畳んだときは、部品の既定で隠れる。⌘K の「プロダクトを追加」は、いつでも使える。 */}
               <SidebarGroupAction asChild className={MOTION_BUTTON_TRANSITION}>
                 <m.button
                   type="button"
-                  aria-label="プロダクトを追加…"
+                  aria-label="プロダクトを追加"
                   onClick={onAddProduct}
                   {...tapMotion(reduceMotion)}
                 >

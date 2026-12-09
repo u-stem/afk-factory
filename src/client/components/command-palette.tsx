@@ -77,7 +77,7 @@ const THEMES: readonly {
  * ⌘K(Apple 以外では Ctrl+K)で開く、操作、画面の移動、外観の切替のパレット。
  *
  * パレットは機能を import できないので、追加のダイアログを直接は開かない。
- * 「項目を追加…」と「プロダクトを追加…」を選んだときは、パレットを閉じてから、アプリの枠から受け取った関数を呼ぶ。
+ * 「項目を追加」と「プロダクトを追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った関数を呼ぶ。
  * プロダクトの一覧も、アプリの枠から受け取り、「移動」に並べる。
  * 「自動進行」と「スリープの防止」と「通知」の入切も、アプリの枠から受け取り、「操作」の最後に、この順で並べる。
  * 「自動進行」と「スリープの防止」は、ファクトリーを読めていなければ並べない。
@@ -180,14 +180,14 @@ export function CommandPalette({
                 onSelect={() => handOffFocus(onAddWorkItem)}
               >
                 <PlusIcon />
-                項目を追加…
+                項目を追加
               </CommandItem>
               <CommandItem
                 keywords={["add", "new", "product", "プロダクト", "追加"]}
                 onSelect={() => handOffFocus(onAddProduct)}
               >
                 <PlusIcon />
-                プロダクトを追加…
+                プロダクトを追加
               </CommandItem>
               {autoRun !== undefined && (
                 <CommandItem

@@ -59,7 +59,7 @@ export function AddProductDialog() {
       return undefined;
     },
   });
-  // 開いたまま「プロダクトを追加…」を選ばれたときは、パレットが閉じた後に、名前の欄へ移す。
+  // 開いたまま「プロダクトを追加」を選ばれたときは、パレットが閉じた後に、名前の欄へ移す。
   useFocusOnOpenRequest(
     focusRequests,
     () => form.inputRef.current,

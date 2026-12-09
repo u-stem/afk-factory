@@ -26,7 +26,7 @@ import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 const EDIT_CHOICES = kindChoices(EDIT_KINDS, EDIT_KINDS);
 
 /**
- * 作業項目を編集するダイアログ。詳細の画面の「編集…」から開く。
+ * 作業項目を編集するダイアログ。詳細の画面の「編集」から開く。
  *
  * 形と動きは、追加のダイアログと同じにする。保存に成功したら、画面の読み直しを待ってから閉じる。
  * 成功はトーストで知らせない。閉じると、新しい値が後ろの画面に見えるため。
