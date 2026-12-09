@@ -13,6 +13,7 @@ const ALLOWED: readonly [WorkItemStatus, WorkItemStatus][] = [
   ["running", "canceled"],
   ["paused", "running"],
   ["paused", "canceled"],
+  ["in_review", "running"],
   ["in_review", "done"],
   ["in_review", "canceled"],
   ["failed", "todo"],

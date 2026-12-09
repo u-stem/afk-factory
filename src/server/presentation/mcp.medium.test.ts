@@ -97,7 +97,11 @@ beforeEach(async () => {
       changeRequests: createSqliteChangeRequestRepository(db),
       blocks,
     }),
-    listRuns: createListRuns({ runs: runRepository, workItems: repository }),
+    listRuns: createListRuns({
+      runs: runRepository,
+      changeRequests: createSqliteChangeRequestRepository(db),
+      workItems: repository,
+    }),
     updateWorkItem: createUpdateWorkItem({
       repository,
       products: productRepository,

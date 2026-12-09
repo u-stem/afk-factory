@@ -1,11 +1,12 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
 import { isNotNull, isNull } from "drizzle-orm";
 import {
+  type AnySQLiteColumn,
   index,
   integer,
   real,
@@ -190,10 +191,19 @@ export const runs = sqliteTable(
     closeReason: text("close_reason"),
     // PR に人が足したコミットの数。マージを見つけたときに数える。数えていないか、数えられなければ NULL。
     humanCommitCount: integer("human_commit_count"),
+    // 修正の実行が指す、PR を作った実行。NULL なら、PR を作る実行である。
+    // 修正の実行は、この実行の作業のフォルダと PR を使う。ON DELETE の動作は付けない。
+    originRunId: text("origin_run_id").references(
+      (): AnySQLiteColumn => runs.id,
+    ),
+    // 修正の実行が、始めたときの PR の先頭。この実行が足したコミットの範囲の起点になる。PR を作る実行は NULL。
+    baseSha: text("base_sha"),
   },
   (table) => [
     // 外部キーの子の列に索引を置く。作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため。
     index("runs_work_item_id_idx").on(table.workItemId),
+    // 同じく外部キーの子の列。修正の実行から PR を作った実行を引く読み出しと、完全に消すときの確かめが、表を総なめにしないため。
+    index("runs_origin_run_id_idx").on(table.originRunId),
     // 進行中と一時停止の実行を、5秒ごとの状態の読み出しと15秒ごとの着手の確かめで探す。増え続ける実行を総なめにしないため。
     index("runs_result_started_at_idx").on(
       table.result,

@@ -45,6 +45,8 @@ const HELD: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
 };
 
 // 止めた実行の、着手のコミットと範囲の起点と止めたコミットが決まった値。
@@ -73,6 +75,14 @@ describe("heldRunOf", () => {
       ok: true,
       run: HELD_RUN,
     });
+  });
+
+  test("starts the range of a held revision run at the head of the pull request it began from", () => {
+    const revision: Run = { ...HELD, originRunId: "run-0", baseSha: BASE };
+
+    expect(
+      heldRunOf({ findById: () => revision }, "item-1", "run-1"),
+    ).toMatchObject({ ok: true, run: { startSha: START, base: BASE } });
   });
 
   test.each<[string, Run | undefined]>([

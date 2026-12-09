@@ -85,6 +85,8 @@ function runAt(now: Date): Run {
     pushAllowedAt: null,
     closeReason: null,
     humanCommitCount: null,
+    originRunId: null,
+    baseSha: null,
   };
 }
 

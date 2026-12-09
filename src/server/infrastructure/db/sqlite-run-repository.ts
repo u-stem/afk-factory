@@ -6,12 +6,16 @@ import {
   eq,
   inArray,
   isNotNull,
+  isNull,
   max,
   ne,
+  or,
 } from "drizzle-orm";
 
 import type {
   InReviewRun,
+  NewRevisionRun,
+  NewRun,
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
@@ -64,6 +68,8 @@ const RUN_COLUMNS = {
   pushAllowedAt: runs.pushAllowedAt,
   closeReason: runs.closeReason,
   humanCommitCount: runs.humanCommitCount,
+  originRunId: runs.originRunId,
+  baseSha: runs.baseSha,
 };
 
 type RunRow = Omit<
@@ -108,6 +114,25 @@ function toRun(row: RunRow): Run {
 }
 
 /**
+ * 足す実行の行の値を返す。段階は `preparing`、結果は `running` で始め、数は 0、ほかの値は空にする。
+ *
+ * PR を作る実行も、修正の実行も、同じ始め方にする。実行を足す2か所(ここと、修正を始める保存先)が使う。
+ *
+ * @param run 実行を始めるときに決まる値。
+ */
+export function newRunRow(run: NewRun | NewRevisionRun) {
+  return {
+    ...run,
+    phase: "preparing",
+    fixCount: 0,
+    result: "running",
+    activeMs: 0,
+    costUsd: 0,
+    pausedMs: 0,
+  };
+}
+
+/**
  * SQLite に保存する `RunRepository` を作る。
  *
  * @param db `openDatabase` で開いた接続。
@@ -116,17 +141,7 @@ function toRun(row: RunRow): Run {
 export function createSqliteRunRepository(db: AppDatabase): RunRepository {
   return {
     add(run) {
-      db.insert(runs)
-        .values({
-          ...run,
-          phase: "preparing",
-          fixCount: 0,
-          result: "running",
-          activeMs: 0,
-          costUsd: 0,
-          pausedMs: 0,
-        })
-        .run();
+      db.insert(runs).values(newRunRow(run)).run();
     },
 
     findById(id) {
@@ -242,6 +257,8 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
           .where(
             and(
               ne(runs.id, runId),
+              // `runId` の修正の実行は、同じ作業のフォルダとブランチを使うので、ほかの実行に数えない。
+              or(isNull(runs.originRunId), ne(runs.originRunId, runId)),
               eq(runs.repository, repository),
               eq(runs.branch, branch),
             ),
@@ -278,6 +295,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
           and(
             eq(runs.result, "succeeded"),
             isNotNull(runs.prNumber),
+            isNull(runs.originRunId),
             eq(workItems.status, "in_review"),
           ),
         )

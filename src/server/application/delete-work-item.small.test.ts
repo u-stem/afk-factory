@@ -28,6 +28,7 @@ function setUp(marks: boolean) {
     listStartCandidates: () => [],
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
+    startRevision: () => false,
   };
   const deleteWorkItem = createDeleteWorkItem({
     repository,

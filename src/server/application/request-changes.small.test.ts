@@ -68,6 +68,8 @@ function run(id: string, workItemId: string): InReviewRun {
     pushAllowedAt: null,
     closeReason: null,
     humanCommitCount: null,
+    originRunId: null,
+    baseSha: null,
     workItemKind: "feature",
   };
 }

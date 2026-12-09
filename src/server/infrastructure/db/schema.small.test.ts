@@ -31,12 +31,12 @@ describe("schema", () => {
     ).toEqual(["products"]);
   });
 
-  test("refers to the work items from the runs", () => {
+  test("refers to the work items and the runs from the runs", () => {
     const { foreignKeys } = getTableConfig(runs);
 
     expect(
       foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
-    ).toEqual(["work_items"]);
+    ).toEqual(["work_items", "runs"]);
   });
 
   test("refers to the work items and the runs from the status changes", () => {

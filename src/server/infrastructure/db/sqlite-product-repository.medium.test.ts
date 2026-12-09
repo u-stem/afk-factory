@@ -1012,6 +1012,18 @@ describe("removeRepository with work items", () => {
     },
   );
 
+  test("decides by the latest run that creates the pull request, not by a newer revision run", () => {
+    const repository = withItem();
+    db.update(workItems).set({ status: "canceled" }).run();
+    withRuns(["canceled", "succeeded"]);
+    db.update(runs)
+      .set({ originRunId: "run-1" })
+      .where(eq(runs.id, "run-2"))
+      .run();
+
+    expect(repository.removeRepository("p", "r", true).kind).toBe("in_use");
+  });
+
   test("stops at a run row with an unknown result", () => {
     const repository = withItem();
     db.update(workItems).set({ status: "canceled" }).run();

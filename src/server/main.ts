@@ -575,7 +575,11 @@ const apiUseCases: ApiUseCases = {
   }),
   getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
   updateFactorySettings,
-  listRuns: createListRuns({ runs: runRepository, workItems: repository }),
+  listRuns: createListRuns({
+    runs: runRepository,
+    changeRequests: changeRequestRepository,
+    workItems: repository,
+  }),
   retryWorkItem: createRetryWorkItem({
     workItems: repository,
     runs: runRepository,

@@ -30,6 +30,7 @@ function setUp() {
     listStartCandidates: () => [],
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
+    startRevision: () => false,
   };
   const purge = createPurgeDeletedWorkItems({
     repository,

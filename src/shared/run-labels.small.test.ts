@@ -530,6 +530,7 @@ const FAILURE_KINDS: Record<FailureKind, true> = {
   publish_failed: true,
   worktree_missing: true,
   config_exists: true,
+  branch_diverged: true,
 };
 
 const CI_PAUSE_REASONS: Record<

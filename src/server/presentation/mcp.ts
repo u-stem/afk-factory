@@ -220,6 +220,7 @@ function toRunResult(run: ListedRun) {
     resumesAt: resumesAtOf(run),
     closeReason: run.closeReason,
     prClosed: run.prClosed,
+    originRunId: run.originRunId,
   };
 }
 

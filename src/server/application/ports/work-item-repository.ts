@@ -1,5 +1,8 @@
 import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
-import type { RunChanges } from "@/server/application/ports/run-repository";
+import type {
+  NewRevisionRun,
+  RunChanges,
+} from "@/server/application/ports/run-repository";
 import type {
   FinishedWorkItemStatus,
   NewWorkItem,
@@ -162,6 +165,25 @@ export interface WorkItemRepository {
     to: FinishedWorkItemStatus,
     change: StatusChange,
   ): boolean;
+
+  /**
+   * 並んでいる修正依頼で、修正の実行を始める。次の3つを、1つのトランザクションで書く。
+   *
+   * - 修正の実行の行を足す
+   * - 依頼が、足した実行を指すようにする(`change_requests.run_id`)
+   * - 作業項目を、確認待ちから進行中にして、履歴に1行足す
+   *
+   * 依頼がまだ並んでいて(実行を始めておらず、取り下げてもいない)、項目が確認待ちのときだけ書く。
+   * 履歴の `runId` には、足した実行の ID を渡す。
+   *
+   * @param input `requestId` は始める依頼の ID。`run` は足す実行。`change` は履歴の1行。
+   * @returns 書いたら true。依頼が並んでいないか、項目が確認待ちでなければ、何も書かずに false。
+   */
+  startRevision(input: {
+    readonly requestId: string;
+    readonly run: NewRevisionRun;
+    readonly change: StatusChange;
+  }): boolean;
 
   /** 削除の印のない項目を、実行を始める候補として、並び順の順に返す。並び順が同じなら ID の順にする。 */
   listStartCandidates(): readonly StartCandidate[];

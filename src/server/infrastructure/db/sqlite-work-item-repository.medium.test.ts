@@ -1535,3 +1535,202 @@ describe("findIdByNumber", () => {
     expect(repository.findIdByNumber(9)).toBeUndefined();
   });
 });
+
+describe("startRevision", () => {
+  const PR_URL = "https://github.com/acme/web/pull/7";
+  const START = "a".repeat(40);
+
+  // PR を作った実行 run-1 と、並んでいる依頼 request-1 を持つ、確認待ちの項目。
+  function inReviewWithRequest() {
+    const { repository, runs, cleanups } = withRun();
+    repository.setStatus("item-a", "todo", "running", {
+      ...change(),
+      runId: "run-1",
+    });
+    repository.setStatus("item-a", "running", "in_review", {
+      ...change(),
+      reason: "pr_created",
+      runId: "run-1",
+      run: {
+        result: "succeeded",
+        startSha: START,
+        prNumber: 7,
+        prUrl: PR_URL,
+        defaultBranch: "main",
+      },
+    });
+    db.insert(changeRequests)
+      .values({
+        id: "request-1",
+        workItemId: "item-a",
+        originRunId: "run-1",
+        source: "human",
+        content: "Rename the helper.",
+        requestedAt: CHANGED_AT,
+        runId: null,
+        withdrawnAt: null,
+      })
+      .run();
+    return { repository, runs, cleanups };
+  }
+
+  const REVISION = {
+    id: "run-2",
+    workItemId: "item-a",
+    attempt: 2,
+    repository: "acme/web",
+    branch: "feature/afk-1",
+    startedAt: CHANGED_AT,
+    originRunId: "run-1",
+    startSha: START,
+    prNumber: 7,
+    prUrl: PR_URL,
+    defaultBranch: "main",
+  } as const;
+
+  const REQUESTED: StatusChange = {
+    at: CHANGED_AT,
+    actor: "human",
+    reason: "change_requested",
+    runId: "run-2",
+  };
+
+  function start(repository: WorkItemRepository, requestId = "request-1") {
+    return repository.startRevision({
+      requestId,
+      run: REVISION,
+      change: REQUESTED,
+    });
+  }
+
+  test("starts the revision run of a queued request", () => {
+    const { repository } = inReviewWithRequest();
+
+    expect(start(repository)).toBe(true);
+  });
+
+  test("puts the work item in progress", () => {
+    const { repository } = inReviewWithRequest();
+
+    start(repository);
+
+    expect(repository.findById("item-a")?.status).toBe("running");
+  });
+
+  test("adds the run with the values copied from the run that created the PR", () => {
+    const { repository, runs } = inReviewWithRequest();
+
+    start(repository);
+
+    expect(runs.findById("run-2")).toMatchObject({
+      attempt: 2,
+      branch: "feature/afk-1",
+      startSha: START,
+      prNumber: 7,
+      prUrl: PR_URL,
+      defaultBranch: "main",
+      originRunId: "run-1",
+      baseSha: null,
+      phase: "preparing",
+      result: "running",
+      sessionId: null,
+      fixCount: 0,
+    });
+  });
+
+  test("points the request at the run", () => {
+    const { repository } = inReviewWithRequest();
+
+    start(repository);
+
+    expect(db.values(sql`SELECT run_id FROM change_requests`)).toEqual([
+      ["run-2"],
+    ]);
+  });
+
+  test("records the move to in progress with the run", () => {
+    const { repository } = inReviewWithRequest();
+
+    start(repository);
+
+    expect(statusChanges().at(-1)).toMatchObject({
+      fromStatus: "in_review",
+      toStatus: "running",
+      reason: "change_requested",
+      actor: "human",
+      runId: "run-2",
+    });
+  });
+
+  test("starts nothing for a request that was withdrawn", () => {
+    const { repository, runs } = inReviewWithRequest();
+    db.update(changeRequests).set({ withdrawnAt: CHANGED_AT }).run();
+
+    expect([start(repository), runs.findById("run-2")]).toEqual([
+      false,
+      undefined,
+    ]);
+  });
+
+  test("starts nothing for a request that already started a run", () => {
+    const { repository, runs } = inReviewWithRequest();
+    db.update(changeRequests).set({ runId: "run-1" }).run();
+
+    expect([start(repository), runs.findById("run-2")]).toEqual([
+      false,
+      undefined,
+    ]);
+  });
+
+  test("starts nothing for a request of another work item", () => {
+    const { repository } = inReviewWithRequest();
+    repository.add(newItem("item-b"));
+    db.update(changeRequests).set({ workItemId: "item-b" }).run();
+
+    expect(start(repository)).toBe(false);
+  });
+
+  test("starts nothing for an unknown request", () => {
+    const { repository } = inReviewWithRequest();
+
+    expect(start(repository, "missing")).toBe(false);
+  });
+
+  test("starts nothing and leaves the request queued when the work item is not in review", () => {
+    const { repository } = inReviewWithRequest();
+    repository.finish("item-a", "in_review", "done", change());
+
+    const started = start(repository);
+
+    expect([
+      started,
+      db.values(sql`SELECT run_id FROM change_requests`),
+      db.values(sql`SELECT count(*) FROM runs`),
+    ]).toEqual([false, [[null]], [[1]]]);
+  });
+
+  test("leaves no history row for a refused start", () => {
+    const { repository } = inReviewWithRequest();
+    const before = statusChanges().length;
+    db.update(changeRequests).set({ withdrawnAt: CHANGED_AT }).run();
+
+    start(repository);
+
+    expect(statusChanges()).toHaveLength(before);
+  });
+
+  test("purges a work item with a revision run and schedules its cleanup after the run that created the PR", () => {
+    const { repository, cleanups } = inReviewWithRequest();
+    start(repository);
+    repository.markDeleted("item-a", DELETED_AT);
+
+    repository.purgeDeletedBefore(DELETED_AT.getTime(), NOW_MS);
+
+    expect(
+      cleanups.listDue(NOW_MS + 1).map((due) => [due.runId, due.dueAtMs]),
+    ).toEqual([
+      ["run-1", NOW_MS],
+      ["run-2", NOW_MS + 1],
+    ]);
+  });
+});

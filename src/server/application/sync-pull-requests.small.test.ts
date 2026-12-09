@@ -54,6 +54,8 @@ function run(
     pushAllowedAt: null,
     closeReason: null,
     humanCommitCount: null,
+    originRunId: null,
+    baseSha: null,
     workItemKind: "feature",
   };
 }

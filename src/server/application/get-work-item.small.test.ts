@@ -89,6 +89,8 @@ const RUN: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
 };
 
 type Mark = ReturnType<StartBlocks["get"]>;
@@ -118,12 +120,13 @@ const QUEUED_REQUEST: ChangeRequest = {
 };
 
 // `mark` は、着手の確かめが項目に付けた印。`latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。
-// `queued` は、項目に並んでいる修正依頼。
+// `queued` は、項目に並んでいる修正依頼。`newer` は、最新の実行より新しい、修正の実行。
 function setUp(
   stored: WorkItem,
   mark?: Mark,
   latestRunResult: RunResult | null = null,
   queued?: ChangeRequest,
+  newer: readonly Run[] = [],
 ) {
   const repository: WorkItemRepository = {
     add: () => {},
@@ -142,6 +145,7 @@ function setUp(
     listStartCandidates: () => [],
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
+    startRevision: () => false,
   };
   const blocks: Pick<StartBlocks, "get"> = { get: () => mark };
   return createGetWorkItem({
@@ -153,8 +157,12 @@ function setUp(
         ),
     },
     runs: {
-      listByWorkItem: () =>
-        latestRunResult === null ? [] : [{ ...RUN, result: latestRunResult }],
+      listByWorkItem: () => [
+        ...newer,
+        ...(latestRunResult === null
+          ? []
+          : [{ ...RUN, result: latestRunResult }]),
+      ],
     },
     changeRequests: { findQueued: () => queued },
     blocks,
@@ -184,6 +192,24 @@ describe("createGetWorkItem", () => {
       content: "Fix the title.",
       requestedAt: QUEUED_REQUEST.requestedAt,
     });
+  });
+
+  test("decides the cancel from the run that creates the pull request, not from a newer revision run", () => {
+    const revision: Run = {
+      ...RUN,
+      id: "run-2",
+      originRunId: "run-1",
+      result: "succeeded",
+    };
+    const getWorkItem = setUp(
+      { ...ITEM, status: "canceled" },
+      undefined,
+      "canceled",
+      undefined,
+      [revision],
+    );
+
+    expect(getWorkItem("id-1")?.canceledMidRun).toBe(true);
   });
 
   test.each<[string, RunResult | null, boolean]>([

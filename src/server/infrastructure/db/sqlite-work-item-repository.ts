@@ -37,6 +37,7 @@ import {
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { scheduleCleanupIn } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
+import { newRunRow } from "@/server/infrastructure/db/sqlite-run-repository";
 
 // 作業項目の通し番号の、`counters` での名前。マイグレーション 0010 の SQL と同じ値にする。
 const WORK_ITEM_NUMBER = "work_item_number";
@@ -320,6 +321,7 @@ export function createSqliteWorkItemRepository(
               id: runs.id,
               repository: runs.repository,
               branch: runs.branch,
+              originRunId: runs.originRunId,
             })
             .from(runs)
             .where(inArray(runs.workItemId, expiredIds))
@@ -330,7 +332,9 @@ export function createSqliteWorkItemRepository(
               repository: run.repository,
               branch: run.branch,
               removeRunFolder: true,
-              dueAtMs: nowMs,
+              // 修正の実行は、PR を作った実行と同じ worktree とブランチを使う。PR を作った実行の worktree を先に片付けさせるため、1ミリ秒遅らせる。
+              // 先にブランチを消そうとすると、worktree が使っているブランチは消せず、失敗の記録が残る。
+              dueAtMs: run.originRunId === null ? nowMs : nowMs + 1,
             });
           }
           // 履歴と修正依頼は、実行と作業項目を指すので、先に消す。
@@ -424,6 +428,54 @@ export function createSqliteWorkItemRepository(
             .all();
           if (changed.length === 0) return false;
           recordStatusChange(tx, id, from, to, change);
+          return true;
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    startRevision({ requestId, run, change }) {
+      // 依頼がまだ並んでいて、項目が確認待ちのときだけ、3つを書く。書き込みの鍵を先に取るので、確かめてから書くまでの間に、取り下げは入らない。
+      // 実行を先に足してから、依頼が実行を指す(外部キーの確かめは、文の終わりで行う)。
+      return db.transaction(
+        (tx) => {
+          const queued = tx
+            .select({ id: changeRequests.id })
+            .from(changeRequests)
+            .where(
+              and(
+                eq(changeRequests.id, requestId),
+                eq(changeRequests.workItemId, run.workItemId),
+                isNull(changeRequests.runId),
+                isNull(changeRequests.withdrawnAt),
+              ),
+            )
+            .get();
+          if (queued === undefined) return false;
+          const moved = tx
+            .update(workItems)
+            .set({ status: "running", finishedAt: null })
+            .where(
+              and(
+                eq(workItems.id, run.workItemId),
+                eq(workItems.status, "in_review"),
+              ),
+            )
+            .returning({ id: workItems.id })
+            .all();
+          if (moved.length === 0) return false;
+          tx.insert(runs).values(newRunRow(run)).run();
+          tx.update(changeRequests)
+            .set({ runId: run.id })
+            .where(eq(changeRequests.id, requestId))
+            .run();
+          recordStatusChange(
+            tx,
+            run.workItemId,
+            "in_review",
+            "running",
+            change,
+          );
           return true;
         },
         { behavior: "immediate" },

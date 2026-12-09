@@ -110,7 +110,10 @@ const FAILED_RUN: ListedRun = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
   prClosed: false,
+  changeRequest: null,
 };
 
 const METRICS: Metrics = {
@@ -1362,6 +1365,7 @@ describe("tools/call: results", () => {
           resumesAt: null,
           closeReason: null,
           prClosed: false,
+          originRunId: null,
         },
       ],
     });

@@ -23,6 +23,20 @@ export interface ChangeRequestRepository {
   findQueued(workItemId: string): ChangeRequest | undefined;
 
   /**
+   * すべての作業項目の、実行を始めていない、取り下げていない依頼を、依頼した時刻の古い順に返す。
+   *
+   * 依頼した時刻が同じなら、ID の順にする。実行を始めるかどうかは、呼ぶ側が項目の状態から決める。
+   */
+  listQueued(): readonly ChangeRequest[];
+
+  /**
+   * 作業項目の、実行を始めた依頼を返す。取り下げた依頼も含む。実行の画面が、実行ごとの依頼を読むのに使う。
+   *
+   * 順は、依頼した時刻の新しい順。時刻が同じなら、ID の大きい順にする。
+   */
+  listStartedByWorkItem(workItemId: string): readonly ChangeRequest[];
+
+  /**
    * 作業項目の、実行を始めていない、取り下げていない依頼を、取り下げる。
    *
    * 確かめと書き込みは、1つの文で行う。実行を始めた依頼を、取り下げないため。

@@ -261,7 +261,11 @@ beforeEach(() => {
       onSaved: () => {},
       onMayStart: () => {},
     }),
-    listRuns: createListRuns({ runs: runRepository, workItems: repository }),
+    listRuns: createListRuns({
+      runs: runRepository,
+      changeRequests: changeRequestRepository,
+      workItems: repository,
+    }),
     recordCloseReason: createRecordCloseReason({
       workItems: repository,
       runs: runRepository,

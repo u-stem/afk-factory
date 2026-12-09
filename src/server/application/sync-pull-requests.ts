@@ -11,7 +11,7 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import { workTreePath } from "@/server/application/run-paths";
 import type { StartBlocks } from "@/server/application/start-blocks";
-import { countHumanCommits } from "@/server/domain/run";
+import { countHumanCommits, workTreeOwnerId } from "@/server/domain/run";
 import { isSetupKind } from "@/server/domain/work-item";
 
 export type SyncPullRequests = () => Promise<void>;
@@ -108,7 +108,7 @@ async function syncRun(
   try {
     await deps.git.removeWorktree(
       run.repository,
-      workTreePath(deps.dirs, run.id),
+      workTreePath(deps.dirs, workTreeOwnerId(run)),
       run.branch,
     );
   } catch (error) {

@@ -29,6 +29,7 @@ function setUp(result: MoveResult) {
     listStartCandidates: () => [],
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
+    startRevision: () => false,
   };
   return { moveWorkItem: createMoveWorkItem({ repository }), calls };
 }

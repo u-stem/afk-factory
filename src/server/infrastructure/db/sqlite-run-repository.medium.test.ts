@@ -98,6 +98,8 @@ describe("createSqliteRunRepository", () => {
       pushAllowedAt: null,
       closeReason: null,
       humanCommitCount: null,
+      originRunId: null,
+      baseSha: null,
     });
   });
 
@@ -222,6 +224,31 @@ describe("createSqliteRunRepository", () => {
     },
   );
 
+  test("does not count the revision runs of the run as other runs on the branch", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.add(newRun("run-2", { attempt: 2 }));
+    repository.update("run-2", { originRunId: "run-1" });
+
+    expect(
+      repository.hasOtherOnBranch("run-1", "acme/web", "feature/afk-1"),
+    ).toBe(false);
+  });
+
+  test("counts a revision run of another run as another run on the branch", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.add(newRun("run-2", { attempt: 2 }));
+    repository.add(newRun("run-3", { attempt: 3 }));
+    repository.update("run-3", { originRunId: "run-2" });
+
+    expect(
+      repository.hasOtherOnBranch("run-1", "acme/web", "feature/afk-1"),
+    ).toBe(true);
+  });
+
   test("does not count the run itself as another run on the branch", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
@@ -326,6 +353,8 @@ describe("createSqliteRunRepository", () => {
       pushAllowedAt: null,
       closeReason: null,
       humanCommitCount: null,
+      originRunId: null,
+      baseSha: null,
     });
   });
 
@@ -490,6 +519,36 @@ describe("createSqliteRunRepository", () => {
     expect(repository.listInReview().map((run) => run.id)).toEqual([
       "in-review",
     ]);
+  });
+
+  test("leaves the revision runs out of the runs in review", () => {
+    addWorkItem("item-a", "in_review");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    addSucceededRun("run-2", "item-a");
+    repository.update("run-2", {
+      originRunId: "run-1",
+      baseSha: "b".repeat(40),
+    });
+
+    expect(repository.listInReview().map((run) => run.id)).toEqual(["run-1"]);
+  });
+
+  test("reads back the origin and the base of a revision run", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.add(newRun("run-2", { attempt: 2 }));
+
+    repository.update("run-2", {
+      originRunId: "run-1",
+      baseSha: "b".repeat(40),
+    });
+
+    expect(repository.findById("run-2")).toMatchObject({
+      originRunId: "run-1",
+      baseSha: "b".repeat(40),
+    });
   });
 
   test("tells the kind of the work item of a run in review", () => {

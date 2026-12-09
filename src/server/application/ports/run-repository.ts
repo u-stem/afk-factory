@@ -19,6 +19,21 @@ export type NewRun = {
   readonly startedAt: Date;
 };
 
+/**
+ * 修正の実行を始めるときに決まる値。
+ *
+ * PR を作った実行から写す列(リポジトリ、ブランチ、着手のコミット、PR、PR の向き先)を持つ。
+ * セッションは写さない。修正の実行は、いつも新しいセッションで始める。
+ */
+export type NewRevisionRun = NewRun & {
+  /** PR を作った実行。作業のフォルダを持つ実行でもある。 */
+  readonly originRunId: string;
+  readonly startSha: string;
+  readonly prNumber: number;
+  readonly prUrl: string;
+  readonly defaultBranch: string | null;
+};
+
 /** 実行1回の記録。 */
 export type Run = NewRun & {
   /** 作業を始める前のコミット。まだ決まっていなければ null。 */
@@ -66,6 +81,10 @@ export type Run = NewRun & {
   readonly closeReason: CloseReason | null;
   /** PR に人が足したコミットの数。マージを見つけたときに数える。数えていないか、数えられなければ null。 */
   readonly humanCommitCount: number | null;
+  /** 修正の実行が指す、PR を作った実行。PR を作る実行は null。 */
+  readonly originRunId: string | null;
+  /** 修正の実行が、始めたときの PR の先頭。この実行が足したコミットの範囲の起点。PR を作る実行と、準備を終えていない修正の実行は null。 */
+  readonly baseSha: string | null;
 };
 
 /** 確認待ちの項目の実行。マージを見つけたときの扱いが種別で違うので、作業項目の種別を添える。 */
@@ -80,7 +99,7 @@ export type RunChanges = Partial<Omit<Run, keyof NewRun>>;
  * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。黙って行を飛ばさない。
  */
 export interface RunRepository {
-  /** 実行を追加する。段階は `preparing`、結果は `running` で始め、数は 0、ほかの値は空にする。 */
+  /** 実行を追加する。段階は `preparing`、結果は `running` で始め、数は 0、ほかの値は空にする。PR を作る実行を足す。 */
   add(run: NewRun): void;
 
   /** ID の実行を返す。なければ `undefined` を返す。 */
@@ -116,7 +135,11 @@ export interface RunRepository {
   /** 作業項目の実行の数を返す。 */
   countByWorkItem(workItemId: string): number;
 
-  /** `runId` のほかに、同じリポジトリの同じブランチを使う実行があるか。作業項目を消した実行の行は、残っていないので数えない。 */
+  /**
+   * `runId` のほかに、同じリポジトリの同じブランチを使う実行があるか。作業項目を消した実行の行は、残っていないので数えない。
+   *
+   * `runId` の修正の実行は、`runId` と同じ作業のフォルダとブランチを使うので、ほかの実行に数えない。
+   */
   hasOtherOnBranch(runId: string, repository: string, branch: string): boolean;
 
   /**
@@ -127,8 +150,9 @@ export interface RunRepository {
   update(id: string, changes: RunChanges): boolean;
 
   /**
-   * 結果が `succeeded` で、PR があり、作業項目が確認待ちの実行を返す。
+   * 結果が `succeeded` で、PR があり、作業項目が確認待ちの、PR を作った実行を返す。
    *
+   * 修正の実行は含めない。PR の結果(マージ、閉じる、人のコミットの数、閉じた理由)と修正依頼の数は、PR を作った実行に残すため。
    * 順は開始の新しい順にする。開始の時刻が同じなら、ID の小さい順にする。
    * 作業項目の種別も添える。削除の印を付けた項目も含める。
    */

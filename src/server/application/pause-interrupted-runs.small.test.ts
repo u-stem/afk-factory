@@ -46,6 +46,8 @@ function run(id: string, workItemId: string): Run {
     pushAllowedAt: null,
     closeReason: null,
     humanCommitCount: null,
+    originRunId: null,
+    baseSha: null,
   };
 }
 

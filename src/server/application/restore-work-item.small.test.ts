@@ -26,6 +26,7 @@ function setUp(found: boolean) {
     listStartCandidates: () => [],
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
+    startRevision: () => false,
   };
   return { restoreWorkItem: createRestoreWorkItem({ repository }), ids };
 }

@@ -105,6 +105,7 @@ export const runRecord = z.object({
   resumesAt: isoTime.nullable(),
   closeReason: z.enum(CLOSE_REASONS).nullable(),
   prClosed: z.boolean(),
+  originRunId: z.string().nullable(),
 });
 
 const attention = z.discriminatedUnion("kind", [

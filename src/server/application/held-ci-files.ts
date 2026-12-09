@@ -7,6 +7,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import { ciLinkTargets, isCiFile } from "@/server/domain/ci-files";
+import { rangeBaseOf } from "@/server/domain/run";
 
 /** CI のファイルの中身を返す上限(バイト)。超えれば、中身を返さない。 */
 export const CI_FILE_CONTENT_MAX_BYTES = 5 * 1024 * 1024;
@@ -49,7 +50,10 @@ export function heldRunOf(
   ) {
     return CONFLICT;
   }
-  return { ok: true, run: { ...run, startSha, base: startSha, heldSha } };
+  return {
+    ok: true,
+    run: { ...run, startSha, base: rangeBaseOf({ ...run, startSha }), heldSha },
+  };
 }
 
 /** 覚えておく差分の数の既定。止めた実行ごとに1つ使う。 */

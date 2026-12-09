@@ -514,6 +514,17 @@ export function toRunResponse(run: ListedRun) {
     closeReason: run.closeReason,
     // 画面が、閉じた理由を選ぶ並びを置く回を決める。
     prClosed: run.prClosed,
+    // 修正の実行は、PR を作った実行を指す。PR を作る実行は null。
+    originRunId: run.originRunId,
+    // 修正の実行を始めた依頼。画面が、実行ごとに何を頼んだかを出す。
+    changeRequest:
+      run.changeRequest === null
+        ? null
+        : {
+            content: run.changeRequest.content,
+            source: run.changeRequest.source,
+            requestedAt: run.changeRequest.requestedAt.toISOString(),
+          },
   };
 }
 

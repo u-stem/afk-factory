@@ -1043,3 +1043,62 @@ describe("0042_rename_change_request_content", () => {
     ]);
   });
 });
+
+describe("0043_add_revision_runs", () => {
+  const FILE = "0043_add_revision_runs.sql";
+
+  function insertRun(id: string, attempt: number): void {
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+       VALUES (?, 'item-a', ?, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 0, 0, 0)`,
+      [id, attempt],
+    );
+  }
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES ('item-a', 't', 'feature', '', 0, 'todo', 0, 0, 1)`,
+    );
+    insertRun("run-1", 1);
+    runMigration(FILE);
+    db.run("PRAGMA foreign_keys = ON");
+  });
+
+  test("leaves the origin and the base of an existing run empty", () => {
+    expect(
+      db.query("SELECT origin_run_id, base_sha FROM runs").values(),
+    ).toEqual([[null, null]]);
+  });
+
+  test("lets a revision run point at the run that created the PR", () => {
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd, origin_run_id, base_sha)
+       VALUES ('run-2', 'item-a', 2, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 0, 0, 0, 'run-1', 'b')`,
+    );
+
+    expect(
+      db.query("SELECT origin_run_id FROM runs WHERE id = 'run-2'").values(),
+    ).toEqual([["run-1"]]);
+  });
+
+  test("refuses an origin run that does not exist", () => {
+    expect(() =>
+      db.run(
+        `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd, origin_run_id)
+         VALUES ('run-2', 'item-a', 2, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 0, 0, 0, 'missing')`,
+      ),
+    ).toThrow("FOREIGN KEY constraint failed");
+  });
+
+  test("indexes the origin run", () => {
+    expect(
+      db
+        .query(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'runs_origin_run_id_idx'",
+        )
+        .values(),
+    ).toEqual([["runs_origin_run_id_idx"]]);
+  });
+});

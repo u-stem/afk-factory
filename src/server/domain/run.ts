@@ -14,6 +14,7 @@ export const FAILURE_KINDS = [
   "publish_failed",
   "worktree_missing",
   "config_exists",
+  "branch_diverged",
 ] as const;
 
 export const RUN_PHASES = [
@@ -228,4 +229,60 @@ export function finishedPreparing<
   T extends { readonly startSha: string | null; readonly phase: RunPhase },
 >(run: T): run is T & { readonly startSha: string } {
   return run.startSha !== null && run.phase !== "preparing";
+}
+
+/**
+ * 実行が修正の実行かを答える。
+ *
+ * 修正の実行は、確認待ちの PR を直す実行で、PR を作った実行(`originRunId`)を指す。PR を作る実行は、指さない。
+ *
+ * @param run 実行の、PR を作った実行への参照。
+ */
+export function isRevision<T extends { readonly originRunId: string | null }>(
+  run: T,
+): run is T & { readonly originRunId: string } {
+  return run.originRunId !== null;
+}
+
+/**
+ * 実行が足したコミットの範囲の起点を返す。範囲は、このコミットの後から HEAD まで。
+ *
+ * 修正の実行は、始めたときの PR の先頭(`baseSha`)から。PR を作る実行は、着手のコミット(`startSha`)から。
+ * 検証、走査、CI のファイルの検出、残す patch が使う。
+ *
+ * @param run 実行の、着手のコミットと、修正の実行が始めたときの PR の先頭。
+ */
+export function rangeBaseOf(run: {
+  readonly baseSha: string | null;
+  readonly startSha: string;
+}): string {
+  return run.baseSha ?? run.startSha;
+}
+
+/**
+ * 実行の作業のフォルダ(worktree)を持つ実行の ID を返す。
+ *
+ * 修正の実行は、PR を作った実行の作業のフォルダと、ブランチを使う。実行の場所のフォルダは、実行ごとに別である。
+ *
+ * @param run 実行の ID と、PR を作った実行への参照。
+ */
+export function workTreeOwnerId(run: {
+  readonly id: string;
+  readonly originRunId: string | null;
+}): string {
+  return run.originRunId ?? run.id;
+}
+
+/**
+ * 新しい順の実行から、PR を作る側の実行のうち、最新のものを返す。
+ *
+ * 作業項目の状態を決めるのは、PR を作る実行である。修正の実行は、確認待ちのまま、PR を直すだけであるため。
+ *
+ * @param runs 作業項目の実行。新しい順。
+ * @returns 修正の実行を除いた先頭。なければ undefined。
+ */
+export function latestImplementationRun<
+  T extends { readonly originRunId: string | null },
+>(runs: readonly T[]): T | undefined {
+  return runs.find((run) => !isRevision(run));
 }

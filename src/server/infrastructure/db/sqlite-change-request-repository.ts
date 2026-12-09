@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import {
@@ -13,6 +13,26 @@ const QUEUED = [
   isNull(changeRequests.runId),
   isNull(changeRequests.withdrawnAt),
 ];
+
+// 出どころは DB では検査しない文字列なので、読み戻すときに確かめる。
+function toChangeRequest(row: {
+  readonly id: string;
+  readonly workItemId: string;
+  readonly originRunId: string;
+  readonly source: string;
+  readonly content: string;
+  readonly requestedAt: Date;
+  readonly runId: string | null;
+  readonly withdrawnAt: Date | null;
+}): ChangeRequest {
+  const { source } = row;
+  if (!isChangeRequestSource(source)) {
+    throw new Error(
+      `Invalid change request row ${row.id}: source invalid_value`,
+    );
+  }
+  return { ...row, source };
+}
 
 /**
  * SQLite に保存する `ChangeRequestRepository` を作る。
@@ -37,16 +57,32 @@ export function createSqliteChangeRequestRepository(
         .where(and(eq(changeRequests.workItemId, workItemId), ...QUEUED))
         .orderBy(asc(changeRequests.requestedAt), asc(changeRequests.id))
         .get();
-      if (row === undefined) return undefined;
-      const { source } = row;
-      // 出どころは DB では検査しない文字列なので、読み戻すときに確かめる。
-      if (!isChangeRequestSource(source)) {
-        throw new Error(
-          `Invalid change request row ${row.id}: source invalid_value`,
-        );
-      }
-      const request: ChangeRequest = { ...row, source };
-      return request;
+      return row === undefined ? undefined : toChangeRequest(row);
+    },
+
+    listQueued() {
+      return db
+        .select()
+        .from(changeRequests)
+        .where(and(...QUEUED))
+        .orderBy(asc(changeRequests.requestedAt), asc(changeRequests.id))
+        .all()
+        .map(toChangeRequest);
+    },
+
+    listStartedByWorkItem(workItemId) {
+      return db
+        .select()
+        .from(changeRequests)
+        .where(
+          and(
+            eq(changeRequests.workItemId, workItemId),
+            isNotNull(changeRequests.runId),
+          ),
+        )
+        .orderBy(desc(changeRequests.requestedAt), desc(changeRequests.id))
+        .all()
+        .map(toChangeRequest);
     },
 
     withdrawQueued(workItemId, at) {

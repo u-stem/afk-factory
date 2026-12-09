@@ -95,6 +95,7 @@ function aliveProduct(executor: Pick<AppDatabase, "select">, id: string) {
 
 // プロダクトの生きている作業項目の、状態、選んだリポジトリ、最新の実行の結果を読む。登録と外す操作が、トランザクションの中で使う。
 // 最新の実行は、`sqlite-run-repository.ts` の `listByWorkItem` と同じく、開始の新しい順、回数の大きい順の先頭である。
+// ただし、修正の実行は数えない。中止の分け方(`isCanceledMidRun`)は、PR を作る側の最新の実行で決めるため。
 function liveWorkItemsOf(
   executor: Pick<AppDatabase, "select">,
   productId: string,
@@ -112,7 +113,7 @@ function liveWorkItemsOf(
       // drizzle は、1つの表から読むときに列を表の名前なしで書く。副問い合わせの中の `id` が runs の列を指さないよう、表の名前を付けて書く。
       latestRunResult: sql<
         string | null
-      >`(SELECT "runs"."result" FROM "runs" WHERE "runs"."work_item_id" = "work_items"."id" ORDER BY "runs"."started_at" DESC, "runs"."attempt" DESC LIMIT 1)`,
+      >`(SELECT "runs"."result" FROM "runs" WHERE "runs"."work_item_id" = "work_items"."id" AND "runs"."origin_run_id" IS NULL ORDER BY "runs"."started_at" DESC, "runs"."attempt" DESC LIMIT 1)`,
     })
     .from(workItems)
     .where(and(eq(workItems.productId, productId), isNull(workItems.deletedAt)))

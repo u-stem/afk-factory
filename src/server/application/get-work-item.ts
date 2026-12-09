@@ -5,7 +5,7 @@ import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
-import { isCanceledMidRun } from "@/server/domain/run";
+import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItem } from "@/server/domain/work-item";
 
@@ -17,7 +17,7 @@ export type WorkItemDetail = WorkItem & {
   readonly startBlocker: StartBlocker | null;
   /** 設定のファイルの形が合わない場所と、上限を超えて持たなかった件数。着手できない理由が `invalid_config` のときだけで、ほかは null。 */
   readonly configIssues: RepoConfigIssues | null;
-  /** 進行中か一時停止から中止したか(`isCanceledMidRun`)。画面が、プロダクトとリポジトリを変えられないかを決めるのに使う。 */
+  /** 進行中か一時停止から中止したか(`isCanceledMidRun`。PR を作る側の最新の実行で決める)。画面が、プロダクトとリポジトリを変えられないかを決めるのに使う。 */
   readonly canceledMidRun: boolean;
   /** 並んでいる修正依頼(実行を始めていない、取り下げていない依頼)。なければ null。 */
   readonly changeRequest: {
@@ -54,8 +54,8 @@ export function createGetWorkItem(deps: {
     const repositories = product?.repositories.map(
       (repository) => repository.fullName,
     );
-    // 実行は新しい順に並ぶので、最初が最新である。
-    const [latestRun] = deps.runs.listByWorkItem(id);
+    // 実行は新しい順に並ぶので、修正の実行を除いた最初が最新である。中止の分け方は、PR を作る側の実行で決まる。
+    const latestRun = latestImplementationRun(deps.runs.listByWorkItem(id));
     const queued = deps.changeRequests.findQueued(id);
     return {
       ...item,

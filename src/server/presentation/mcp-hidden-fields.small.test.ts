@@ -61,7 +61,10 @@ const RUN: ListedRun = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
   prClosed: false,
+  changeRequest: null,
 };
 
 const LISTED: ListedWorkItem = {
@@ -170,6 +173,8 @@ const CASES: readonly Case[] = [
       sessionId: "The session of the agent; not for the caller.",
       extensions:
         "Names of the repository's extensions; written by the repository.",
+      changeRequest:
+        "A request that the user wrote on the screen; the MCP entry does not carry change requests (docs/development/entries.md).",
     },
   },
   {

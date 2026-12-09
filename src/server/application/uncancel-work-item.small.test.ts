@@ -57,6 +57,8 @@ const RUN: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
 };
 
 type Options = {
@@ -64,6 +66,8 @@ type Options = {
   status?: WorkItemStatus | null;
   /** null なら、実行はない。 */
   runResult?: RunResult | null;
+  /** あれば、最新の実行より新しい、修正の実行の結果。 */
+  revisionResult?: RunResult;
   phase?: RunPhase;
   startSha?: string | null;
   /** 実行の worktree が残っているか。 */
@@ -87,8 +91,18 @@ function setUp(options: Options = {}) {
       },
     },
     runs: {
-      listByWorkItem: () =>
-        options.runResult === null
+      listByWorkItem: () => [
+        ...(options.revisionResult === undefined
+          ? []
+          : [
+              {
+                ...RUN,
+                id: "run-2",
+                originRunId: "run-1",
+                result: options.revisionResult,
+              },
+            ]),
+        ...(options.runResult === null
           ? []
           : [
               {
@@ -100,7 +114,8 @@ function setUp(options: Options = {}) {
                     ? RUN.startSha
                     : options.startSha,
               },
-            ],
+            ]),
+      ],
     },
     git: {
       hasWorktree: async (path) =>
@@ -113,6 +128,18 @@ function setUp(options: Options = {}) {
 }
 
 describe("createUncancelWorkItem", () => {
+  test("does not turn an item canceled by closing the pull request into a failed one because of a failed revision run", async () => {
+    const { uncancel, changes } = setUp({
+      runResult: "succeeded",
+      revisionResult: "failed",
+    });
+
+    expect([await uncancel("item-1"), changes]).toEqual([
+      { ok: false, reason: "not_undoable" },
+      [],
+    ]);
+  });
+
   test("pauses the item and the run again and forgets the cleanup in one human change", async () => {
     const { uncancel, changes } = setUp();
 

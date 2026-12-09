@@ -71,10 +71,16 @@ const RUNNING_RUN: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
 };
 
 // 実行のタブに並べる形の、進行中の実行。PR はまだない。
-const LISTED_RUN: ListedRun = { ...RUNNING_RUN, prClosed: false };
+const LISTED_RUN: ListedRun = {
+  ...RUNNING_RUN,
+  prClosed: false,
+  changeRequest: null,
+};
 
 const EXTENSION_RECORD = [
   {
@@ -2694,9 +2700,42 @@ describe("GET /api/work-items/:id/runs", () => {
             extensions: EXTENSION_RECORD,
             closeReason: null,
             prClosed: false,
+            originRunId: null,
+            changeRequest: null,
           },
         ],
       },
+    });
+  });
+
+  test("returns the run that created the pull request and the request of a revision run", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...LISTED_RUN,
+          originRunId: "run-0",
+          changeRequest: {
+            content: "Rename the helper.",
+            source: "human",
+            requestedAt: STARTED_AT,
+          },
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({
+      items: [
+        {
+          originRunId: "run-0",
+          changeRequest: {
+            content: "Rename the helper.",
+            source: "human",
+            requestedAt: STARTED_AT.toISOString(),
+          },
+        },
+      ],
     });
   });
 
