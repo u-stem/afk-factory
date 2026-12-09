@@ -57,6 +57,7 @@ function fakeGh(answer: Answer = {}): string {
       'printf \'%s\\0\' "$@" > "$dir/args"',
       'cat > "$dir/stdin"',
       'echo "$GH_HOST $GH_PROMPT_DISABLED $LC_ALL" > "$dir/env"',
+      'env > "$dir/fullenv"',
       'cat "$dir/out"',
       'cat "$dir/err" >&2',
       'exit "$(cat "$dir/exit")"',
@@ -289,6 +290,56 @@ describe("a request that gh is not given", () => {
   });
 });
 
+describe("the environment of gh", () => {
+  const DEBUG_VARIABLES = ["GH_DEBUG", "DEBUG", "GODEBUG", "GH_FORCE_TTY"];
+  const saved = new Map<string, string | undefined>();
+
+  beforeEach(() => {
+    for (const name of DEBUG_VARIABLES) saved.set(name, process.env[name]);
+    process.env["GH_DEBUG"] = "api";
+    process.env["DEBUG"] = "1";
+    process.env["GODEBUG"] = "http2debug=2";
+    process.env["GH_FORCE_TTY"] = "1";
+  });
+
+  afterEach(() => {
+    for (const name of DEBUG_VARIABLES) {
+      const value = saved.get(name);
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+
+  function names(): string[] {
+    return readFileSync(join(folder, "fullenv"), "utf8")
+      .split("\n")
+      .map((line) => line.split("=")[0] ?? "");
+  }
+
+  test.each(DEBUG_VARIABLES)(
+    "does not hand %s to gh for a write",
+    async (name) => {
+      await replies(fakeGh({ stdout: COMMENT_OK })).commentOnPullRequest({
+        pullRequestId: "PR_1",
+        body: "text",
+      });
+
+      expect(names()).not.toContain(name);
+    },
+  );
+
+  test("hands the pinned variables to gh for a write", async () => {
+    await replies(fakeGh({ stdout: COMMENT_OK })).replyToThread({
+      threadId: "PRRT_1",
+      body: "text",
+    });
+
+    expect(readFileSync(join(folder, "env"), "utf8").trim()).toBe(
+      "github.com 1 C",
+    );
+  });
+});
+
 describe("the answer of gh", () => {
   async function outcome(answer: Answer): Promise<WriteAnswer> {
     return replies(fakeGh(answer)).commentOnPullRequest({
@@ -335,6 +386,48 @@ describe("the answer of gh", () => {
   ])("reads %s as a refusal", async (_name, answer) => {
     expect(await outcome(answer)).toEqual({ ok: false, outcome: "rejected" });
   });
+
+  test.each(["FORBIDDEN", "NOT_FOUND", "UNPROCESSABLE", "INSUFFICIENT_SCOPES"])(
+    "reads a GraphQL error of the type %s, with no comment, as a refusal",
+    async (type) => {
+      expect(
+        await outcome({
+          exitCode: 1,
+          stdout: JSON.stringify({ errors: [{ type, message: "x" }] }),
+        }),
+      ).toEqual({ ok: false, outcome: "rejected" });
+    },
+  );
+
+  test("reads several GraphQL errors that are all of a refusing type as a refusal", async () => {
+    expect(
+      await outcome({
+        exitCode: 1,
+        stdout: JSON.stringify({
+          errors: [{ type: "FORBIDDEN" }, { type: "UNPROCESSABLE" }],
+        }),
+      }),
+    ).toEqual({ ok: false, outcome: "rejected" });
+  });
+
+  test.each([
+    ["a type that is not on the list", [{ type: "INTERNAL" }]],
+    ["a type of a server error", [{ type: "SERVICE_UNAVAILABLE" }]],
+    ["an error with no type", [{ message: "something" }]],
+    ["an error whose type is not a string", [{ type: 5 }]],
+    [
+      "a refusing type among a type that is not on the list",
+      [{ type: "FORBIDDEN" }, { type: "INTERNAL" }],
+    ],
+    ["a type in other letters", [{ type: "forbidden" }]],
+  ])(
+    "reads a GraphQL error of %s, with no comment, as an outcome that is unknown",
+    async (_name, errors) => {
+      expect(
+        await outcome({ exitCode: 1, stdout: JSON.stringify({ errors }) }),
+      ).toEqual({ ok: false, outcome: "unknown" });
+    },
+  );
 
   test.each([
     [

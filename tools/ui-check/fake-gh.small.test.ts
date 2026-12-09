@@ -734,6 +734,14 @@ describe("comment queries", () => {
     ]).toEqual([true, true, false]);
   });
 
+  test("takes the light query of the head of a pull request for the first query", () => {
+    expect(
+      isCommentMetaQuery(
+        "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id headRefOid state } } }",
+      ),
+    ).toBe(true);
+  });
+
   test("answers the pull request as owned by the viewer", () => {
     const data = JSON.parse(
       commentMetaAnswer({ number: 7, head: HEAD, state: "OPEN", file: FILE })

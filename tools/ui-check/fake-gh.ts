@@ -939,9 +939,16 @@ export function commentContentAnswer(
   return json({ data: { nodes } });
 }
 
-/** 1回目の問い合わせか。`gh-comments.ts` の `META_QUERY` だけが、スレッドの一覧を読む。 */
+/**
+ * PR の印を読む問い合わせか。
+ *
+ * `gh-comments.ts` の `META_QUERY`(1回目。スレッドの一覧を読む)と、`HEAD_QUERY`(書き込みの直前の、軽い確かめ)である。
+ * どちらも、PR の番号で `pullRequest(` を引く。軽い方は、答えの余分な項目を読まないので、同じ答えを返す。
+ */
 export function isCommentMetaQuery(query: string): boolean {
-  return query.includes("reviewThreads(");
+  return (
+    query.includes("reviewThreads(") || query.includes("pullRequest(number:")
+  );
 }
 
 /** 2回目の問い合わせか。`gh-comments.ts` の `CONTENT_QUERY` だけが、ID の一覧で引く。 */

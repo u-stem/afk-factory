@@ -91,7 +91,8 @@ const NO_RESULT = undefined;
  *    - 関所2: 本文を、ふつうの文にする(`renderReplyBody`)。外を指す URL があれば、止める(`held`)
  *    - 関所3: この Mac のパスや、画面で打った依頼の文との長い重なりがあれば、止める
  *    - 関所4: 秘密の値の走査にかける。見つかったか、走査できなければ、止める
- * 6. 投稿の権利を取る(`begin`)。GitHub を呼ぶ前に書くので、結果が分からない呼び出しは、試し直さない
+ * 6. 書く直前に、PR の状態と先頭を、軽い問い合わせで読み直す(`readPullRequestHead`)。関所5と同じ決まりで、違えば、`skipped` を書いて、書かない
+ *    投稿の権利を取る(`begin`)。GitHub を呼ぶ前に書くので、結果が分からない呼び出しは、試し直さない
  * 7. 投稿し、結果を記録する。確かに断られたら、数回まで間を空けて試し直す。結果が分からなければ、試し直さない
  *
  * 止めた返信は、自動では試し直さない。GitHub を読めなかったときは、何も記録せず、次の回に回す。
@@ -105,7 +106,10 @@ const NO_RESULT = undefined;
  */
 export function createPostGithubReplies(deps: {
   readonly store: ReplyPostStore;
-  readonly comments: Pick<GithubComments, "readPullRequest">;
+  readonly comments: Pick<
+    GithubComments,
+    "readPullRequest" | "readPullRequestHead"
+  >;
   readonly replies: GithubReplies;
   readonly ciExposure: Pick<CiExposureSource, "readWorkflows">;
   readonly leaks: Pick<LeakScanner, "scanText">;
@@ -148,6 +152,19 @@ export function createPostGithubReplies(deps: {
     }
   }
 
+  // PR が書いてよい状態でなければ、書かない理由を返す。書いてよければ undefined。
+  // PR が開いていて、先頭が、ファクトリーが最後に push したコミットのときだけ、書いてよい(関所5)。
+  function headStop(
+    pullRequest: { readonly state: string; readonly headSha: string },
+    request: PostableRequest,
+  ): "pull_request_closed" | "head_changed" | undefined {
+    if (pullRequest.state !== "OPEN") return "pull_request_closed";
+    const pushed = deps.runs.lastPushedSha(request.originRunId);
+    return pushed === null || pullRequest.headSha !== pushed
+      ? "head_changed"
+      : undefined;
+  }
+
   // 権利を取り、投稿し、結果を書く。権利を取れなければ(記録がある)、何もしない。
   // GitHub を呼んだ後に、結果を書く前に止まると、記録は `posting` のまま残り、結果が分からないものになる。
   // 書く数の上限に達していれば、権利を取らずに、回を終える。2つ目からは、間を空けてから権利を取る。
@@ -165,6 +182,26 @@ export function createPostGithubReplies(deps: {
   ): Promise<Next> {
     if (round.writes >= MAX_WRITES_PER_ROUND) return "full";
     if (round.writes > 0) await deps.pause(WRITE_PAUSE_MS);
+    // 権利を取る直前に、PR が今も開いていて、先頭が変わっていないかを、軽い問い合わせで確かめる。
+    // 最初に PR を読んでから、ここまでに、間が空く(待ちと、ほかの書き込み)ためである。
+    const current = await deps.comments.readPullRequestHead(
+      request.repository,
+      request.prNumber,
+    );
+    if (!current.ok) {
+      deps.log(
+        `Skipped a reply of ${request.repository}#${request.prNumber} for now: could not read the pull request (${current.failure})`,
+      );
+      return current.failure === "gh_rate_limited" ? "backoff" : "go";
+    }
+    const stopped =
+      current.value === null
+        ? "pull_request_unreadable"
+        : headStop(current.value, request);
+    if (stopped !== undefined) {
+      settle(job, "skipped", stopped);
+      return "go";
+    }
     if (!deps.store.begin(job.target, id(), deps.clock.now())) return "go";
     round.writes += 1;
     const answer =
@@ -372,13 +409,9 @@ export function createPostGithubReplies(deps: {
       return "go";
     }
     const { pullRequest } = snapshot.value;
-    if (pullRequest.state !== "OPEN") {
-      settleAll(jobs, "skipped", "pull_request_closed");
-      return "go";
-    }
-    const pushed = deps.runs.lastPushedSha(request.originRunId);
-    if (pushed === null || pullRequest.headSha !== pushed) {
-      settleAll(jobs, "skipped", "head_changed");
+    const stopped = headStop(pullRequest, request);
+    if (stopped !== undefined) {
+      settleAll(jobs, "skipped", stopped);
       return "go";
     }
     // 知らせには本文がないので、関所1から4は要らない。
@@ -398,7 +431,8 @@ export function createPostGithubReplies(deps: {
     // 関所1。既定のブランチと、ファクトリーが push したコミット(PR の先頭)の、両方を読む。
     // コメントで動くかは、PR の先頭のワークフローにも左右される。厳しい方に合わせる。
     const verdicts: ReturnType<typeof judgeCommentWorkflows>[] = [];
-    for (const commit of [undefined, pushed]) {
+    // ここまでで、PR の先頭は、ファクトリーが最後に push したコミットと同じである。
+    for (const commit of [undefined, pullRequest.headSha]) {
       const workflows = await deps.ciExposure.readWorkflows(
         request.repository,
         commit,

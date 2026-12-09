@@ -205,18 +205,9 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
         .from(githubPosts)
         .where(inArray(githubPosts.changeRequestId, requestIds))
         .all();
-      const entryRowsOf = Map.groupBy(entryRows, (row) => row.changeRequestId);
       const postRowsOf = Map.groupBy(posts, (row) => row.changeRequestId);
       return requests.flatMap((request): PostableRequest[] => {
         const { result, prNumber } = request;
-        if (
-          prNumber === null ||
-          (result !== "succeeded" &&
-            result !== "failed" &&
-            result !== "canceled")
-        ) {
-          return [];
-        }
         // 正しくない行は、その行の依頼だけを外す。ほかの依頼の投稿を、止めないため。
         try {
           const postRows = postRowsOf.get(request.requestId) ?? [];
@@ -226,8 +217,9 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
             ),
           );
           const noticeRow = postRows.find((row) => row.entryId === null);
-          const entries = (entryRowsOf.get(request.requestId) ?? []).flatMap(
-            (row): PostableEntry[] => {
+          const entries = entryRows
+            .filter((row) => row.changeRequestId === request.requestId)
+            .flatMap((row): PostableEntry[] => {
               const { githubDatabaseId } = row;
               // GitHub のコメントの種別と ID を持つ中身だけを返す。画面で打った中身は、候補にならない。
               const kind = GITHUB_KINDS.find(
@@ -244,9 +236,16 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
                   post: postOfEntry.get(row.id) ?? null,
                 },
               ];
-            },
-          );
-          if (entries.length === 0) return [];
+            });
+          if (
+            entries.length === 0 ||
+            prNumber === null ||
+            (result !== "succeeded" &&
+              result !== "failed" &&
+              result !== "canceled")
+          ) {
+            return [];
+          }
           return [
             {
               requestId: request.requestId,

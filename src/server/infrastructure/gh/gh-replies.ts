@@ -68,6 +68,15 @@ const graphqlErrorsSchema = z.object({
 // GraphQL の誤りの種類のうち、回数の上限。書き込みを断られたのではなく、待つことを表す。
 const RATE_LIMITED_TYPE = "RATE_LIMITED";
 
+// 確かに断られたと言える、GraphQL の誤りの種類。権限がない、宛先がない、内容を受け付けない、トークンの範囲が足りない。
+// すべての誤りがこの中にあるときだけ、断られたものとする。知らない種類は、サーバーの側の障害のように、書かれたかもしれない。
+const REFUSING_TYPES: ReadonlySet<string> = new Set([
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "UNPROCESSABLE",
+  "INSUFFICIENT_SCOPES",
+]);
+
 // HTTP の 429。回数の上限の文がなくても、回数の上限である。
 const HTTP_TOO_MANY_REQUESTS = "HTTP 429";
 
@@ -97,7 +106,8 @@ function written(
  * 書き込みは、結果が分からないときに、試し直すと二重に書く。そのため、確かに書かれていないと言えるものだけを `rejected` にする。
  * - 回数の上限(GraphQL の `RATE_LIMITED`、標準エラーの回数の上限の文、HTTP 429): `rate_limited`。書かれていないが、試す回数には数えない
  * - 起動できなかった、gh が認証を求めた(終了コード 4)、HTTP 401 と 4xx、送る前の接続の失敗: `rejected`
- * - 終了コード 1 で、本文が GraphQL の誤りを1つ以上持ち、書いたコメントを持たない: `rejected`
+ * - 終了コード 1 で、本文が GraphQL の誤りを1つ以上持ち、書いたコメントを持たず、すべての誤りの種類が `REFUSING_TYPES` にある: `rejected`
+ * - 同じで、1つでも別の種類(種類がない誤りを含む)がある: `unknown`。書かれたかもしれないため
  * - 終了コード 0 で、書いたコメントが読める: 成功
  * - 時間切れ、出力が大きすぎた、答えが読めない、HTTP の 5xx、ほかの失敗: `unknown`
  *
@@ -122,9 +132,13 @@ function judgeWrite(
   if (errors.success) {
     // 誤りと一緒に、書いたコメントが返ることはない。返っていれば、書かれているので、結果が分からないものとする。
     if (written(body, schema).ok) return { ok: false, outcome: "unknown" };
-    return errors.data.errors.some((error) => error.type === RATE_LIMITED_TYPE)
-      ? { ok: false, outcome: "rate_limited" }
-      : { ok: false, outcome: "rejected" };
+    const types = errors.data.errors.map((error) => error.type ?? "");
+    if (types.includes(RATE_LIMITED_TYPE)) {
+      return { ok: false, outcome: "rate_limited" };
+    }
+    return types.every((type) => REFUSING_TYPES.has(type))
+      ? { ok: false, outcome: "rejected" }
+      : { ok: false, outcome: "unknown" };
   }
   const { stderr } = result;
   if (RATE_LIMIT_TEXT.test(stderr) || stderr.includes(HTTP_TOO_MANY_REQUESTS)) {

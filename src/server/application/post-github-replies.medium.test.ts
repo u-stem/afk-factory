@@ -64,8 +64,12 @@ type WorkflowsAnswer = Awaited<
   >
 >;
 
+type HeadAnswer = Awaited<ReturnType<GithubComments["readPullRequestHead"]>>;
+
 type Config = {
   pullRequest: Awaited<ReturnType<GithubComments["readPullRequest"]>>;
+  // 書き込みの直前に、もう一度読む PR の印。関数なら、読むたびに呼ぶ。
+  head: HeadAnswer | (() => HeadAnswer);
   // 既定のブランチのワークフロー。
   workflows: WorkflowsAnswer;
   // ファクトリーが push したコミットのワークフロー。
@@ -93,12 +97,26 @@ function pullRequestOf(
   };
 }
 
+function headOf(
+  overrides: { state?: string; headSha?: string } = {},
+): HeadAnswer {
+  return {
+    ok: true,
+    value: {
+      id: "PR_node",
+      state: overrides.state ?? "OPEN",
+      headSha: overrides.headSha ?? PUSHED_SHA,
+    },
+  };
+}
+
 function setUp(
   overrides: Partial<Config> = {},
   wrapStore: (store: ReplyPostStore) => ReplyPostStore = (store) => store,
 ) {
   const config: Config = {
     pullRequest: pullRequestOf(),
+    head: headOf(),
     workflows: { ok: true, value: [] },
     headWorkflows: { ok: true, value: [] },
     write: (call) => ({
@@ -116,6 +134,7 @@ function setUp(
   };
   const posted: (Thread | Conversation)[] = [];
   const reads: string[] = [];
+  const headReads: string[] = [];
   const workflowReads: string[] = [];
   const scans: { title: string; body: string }[] = [];
   const logs: string[] = [];
@@ -129,6 +148,10 @@ function setUp(
       readPullRequest: async (fullName, number) => {
         reads.push(`${fullName}#${number}`);
         return config.pullRequest;
+      },
+      readPullRequestHead: async (fullName, number) => {
+        headReads.push(`${fullName}#${number}`);
+        return typeof config.head === "function" ? config.head() : config.head;
       },
     },
     replies: {
@@ -170,7 +193,17 @@ function setUp(
     },
     log: (message) => logs.push(message),
   });
-  return { config, post, posted, reads, workflowReads, scans, logs, pauses };
+  return {
+    config,
+    post,
+    posted,
+    reads,
+    headReads,
+    workflowReads,
+    scans,
+    logs,
+    pauses,
+  };
 }
 
 function seed(
@@ -1255,6 +1288,181 @@ describe("a failure notice that came too late", () => {
     await post();
 
     expect(posted.map((comment) => comment.body)).toEqual([FAILURE_NOTICE]);
+  });
+});
+
+describe("the state of the pull request just before a write", () => {
+  test("is read again for each write", async () => {
+    const { post, headReads } = setUp();
+    seed({
+      entries: [
+        { id: "e1", kind: "issue_comment" },
+        { id: "e2", kind: "review" },
+        { id: "e3", kind: "issue_comment" },
+      ],
+    });
+
+    await post();
+
+    expect(headReads).toEqual(["acme/web#7", "acme/web#7", "acme/web#7"]);
+  });
+
+  test("is read again for the failure notice", async () => {
+    const { post, headReads } = setUp();
+    seed({ result: "failed", pushedSha: null, entries: [REVIEW_COMMENT] });
+
+    await post();
+
+    expect(headReads).toEqual(["acme/web#7"]);
+  });
+
+  test("is not read when nothing is written", async () => {
+    const { post, headReads } = setUp();
+    seed({
+      entries: [
+        {
+          id: "e1",
+          kind: "issue_comment",
+          reply: { kind: "answer", body: "see https://example.com" },
+        },
+      ],
+    });
+
+    await post();
+
+    expect(headReads).toEqual([]);
+  });
+
+  test("keeps the first write when the pull request has not changed", async () => {
+    const { post, posted } = setUp();
+    seed({ entries: [REVIEW_COMMENT] });
+
+    await post();
+
+    expect(posted).toHaveLength(1);
+  });
+
+  test("stops a reply when the head moved after the first read", async () => {
+    const { post, posted } = setUp({ head: headOf({ headSha: OTHER_SHA }) });
+    seed({ entries: [REVIEW_COMMENT] });
+
+    await post();
+
+    expect([posted, records()]).toEqual([
+      [],
+      [["e1", "skipped", "head_changed", 0, null]],
+    ]);
+  });
+
+  test("stops a reply when the pull request was closed after the first read", async () => {
+    const { post, posted } = setUp({ head: headOf({ state: "CLOSED" }) });
+    seed({ entries: [REVIEW_COMMENT] });
+
+    await post();
+
+    expect([posted, records()]).toEqual([
+      [],
+      [["e1", "skipped", "pull_request_closed", 0, null]],
+    ]);
+  });
+
+  test("stops a reply when the pull request is gone after the first read", async () => {
+    const { post, posted } = setUp({ head: { ok: true, value: null } });
+    seed({ entries: [REVIEW_COMMENT] });
+
+    await post();
+
+    expect([posted, records()]).toEqual([
+      [],
+      [["e1", "skipped", "pull_request_unreadable", 0, null]],
+    ]);
+  });
+
+  test("writes no intent when it stops the reply", async () => {
+    const { post } = setUp({ head: headOf({ state: "CLOSED" }) });
+    seed({ entries: [REVIEW_COMMENT] });
+
+    await post();
+
+    expect(
+      db.values(sql`SELECT count(*) FROM github_posts WHERE state = 'posting'`),
+    ).toEqual([[0]]);
+  });
+
+  test("stops the failure notice, too", async () => {
+    const { post, posted } = setUp({ head: headOf({ headSha: OTHER_SHA }) });
+    seed({ result: "failed", pushedSha: null, entries: [REVIEW_COMMENT] });
+
+    await post();
+
+    expect([posted, records()]).toEqual([
+      [],
+      [[null, "skipped", "head_changed", 0, null]],
+    ]);
+  });
+
+  test("stops only the writes after the pull request changed", async () => {
+    let reads = 0;
+    const { post, posted } = setUp({
+      head: () => {
+        reads += 1;
+        return reads === 1 ? headOf() : headOf({ state: "MERGED" });
+      },
+    });
+    seed({
+      entries: [
+        { id: "e1", kind: "issue_comment" },
+        { id: "e2", kind: "issue_comment" },
+      ],
+    });
+
+    await post();
+
+    expect([posted.length, records().map((row) => row.slice(0, 3))]).toEqual([
+      1,
+      [
+        ["e1", "posted", null],
+        ["e2", "skipped", "pull_request_closed"],
+      ],
+    ]);
+  });
+
+  test("goes on to the next round when gh cannot read the state", async () => {
+    const { config, post, posted } = setUp({
+      head: { ok: false, failure: "gh_network" },
+    });
+    seed({ entries: [REVIEW_COMMENT] });
+    await post();
+    config.head = headOf();
+
+    await post();
+
+    expect([posted.length, records().length]).toEqual([1, 1]);
+  });
+
+  test("records nothing when gh cannot read the state", async () => {
+    const { post, posted } = setUp({
+      head: { ok: false, failure: "gh_network" },
+    });
+    seed({ entries: [REVIEW_COMMENT] });
+
+    await post();
+
+    expect([posted, records()]).toEqual([[], []]);
+  });
+
+  test("holds off for a while after a rate limit of the read", async () => {
+    const { config, post, headReads } = setUp({
+      head: { ok: false, failure: "gh_rate_limited" },
+    });
+    seed({ entries: [REVIEW_COMMENT] });
+    await post();
+    config.head = headOf();
+    after(RATE_LIMIT_BACKOFF_MS - 1);
+
+    await post();
+
+    expect(headReads).toHaveLength(1);
   });
 });
 

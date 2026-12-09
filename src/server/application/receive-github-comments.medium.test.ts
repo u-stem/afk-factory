@@ -128,7 +128,7 @@ function setUp(
   const store = createSqliteCommentIntakeStore(db);
   let counter = 0;
   const nudges = { count: 0 };
-  const github: GithubComments = {
+  const github: Pick<GithubComments, "readPullRequest" | "readContents"> = {
     readPullRequest: async () => ({
       ok: true,
       value: {
