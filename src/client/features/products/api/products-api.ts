@@ -586,6 +586,7 @@ export type CreateExtensionFieldError = InferResponseType<
  * - `occupied`: もう拡張リポジトリを結んでいる。何も作っていない
  * - `rate_limited`: 1時間に作れる数(`limit`)に達している。何も作っていない
  * - `unconfirmed`: gh が、作ったかどうかを答えなかった
+ * - `template_unreadable`: 同梱のひな形を読めない。何も作っていない
  */
 export type CreateExtensionFailure =
   | {
@@ -598,7 +599,8 @@ export type CreateExtensionFailure =
   | { readonly ok: false; readonly reason: "occupied" }
   | {
       readonly ok: false;
-      readonly reason: "unconfirmed" | "network" | "server";
+      readonly reason:
+        "unconfirmed" | "template_unreadable" | "network" | "server";
     }
   | {
       readonly ok: false;
@@ -647,10 +649,15 @@ export async function createExtensionRepository(
           templatePushed: payload.templatePushed,
         };
   }
-  if (response.status === 400 || response.status === 503) {
-    const read = await readFieldErrors(response);
-    if (read.reason === "server" || response.status === 400) return read;
-    return { ok: false, reason: "unavailable", errors: read.errors };
+  if (response.status === 400) return readFieldErrors(response);
+  if (response.status === 503) {
+    // 503 は2つある。gh で問い合わせられなかったとき(欄のエラー)と、同梱のひな形を読めないとき(`code`)。
+    const payload = await response.json().catch(() => undefined);
+    if (payload === undefined) return { ok: false, reason: "server" };
+    if ("code" in payload) return { ok: false, reason: "template_unreadable" };
+    return Array.isArray(payload.errors)
+      ? { ok: false, reason: "unavailable", errors: payload.errors }
+      : { ok: false, reason: "server" };
   }
   if (response.status === 404) return { ok: false, reason: "not_found" };
   if (response.status === 409) {

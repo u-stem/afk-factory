@@ -123,6 +123,10 @@ export function describeCreateError(error: CreateExtensionFieldError): string {
 export const UNKNOWN_RESULT_MESSAGE =
   "作成できたか分かりません。GitHub でリポジトリを確かめてから、もう一度お試しください。";
 
+/** 同梱のひな形を読めないときの文。何も作っていない。 */
+export const TEMPLATE_UNREADABLE_MESSAGE =
+  "ひな形を読めないので、何も作っていません。ファクトリーのファイルが、そろっていないようです。";
+
 /** 別の画面で、もう拡張リポジトリを結んでいたときの文。何も作っていない。 */
 export const OCCUPIED_MESSAGE =
   "別の画面で拡張リポジトリを結んだので、何も作りませんでした。";
@@ -150,6 +154,7 @@ export function createFailureErrors(
         | "unavailable"
         | "rate_limited"
         | "unconfirmed"
+        | "template_unreadable"
         | "network"
         | "server";
     }
@@ -163,6 +168,9 @@ export function createFailureErrors(
       ...NO_ERRORS,
       form: `1時間に作れるリポジトリは ${failure.limit} 個までです。何も作っていません。しばらくしてから、もう一度お試しください。`,
     };
+  }
+  if (failure.reason === "template_unreadable") {
+    return { ...NO_ERRORS, form: TEMPLATE_UNREADABLE_MESSAGE };
   }
   return { ...NO_ERRORS, form: UNKNOWN_RESULT_MESSAGE };
 }
@@ -203,7 +211,9 @@ export function notLinkedNotice(
   fullName: string,
   templatePushed: boolean,
 ): string {
-  const how = "欄の一覧を再読み込みして選ぶと、結べます。";
+  // 結べなかった理由は、別のリポジトリを先に結んだ、権限の確かめに通らない、などである。選び直しても通らないことがあるので、そのときの手立ても言う。
+  const how =
+    "欄の一覧を再読み込みして選ぶと、結べます。それでも結べないときは、GitHub で確かめてください。要らなければ、GitHub で消せます。";
   return templatePushed
     ? `「${fullName}」を GitHub に作りましたが、結べませんでした。${how}`
     : `「${fullName}」を GitHub に作りましたが、ひな形を push できず、結べませんでした。${how}`;

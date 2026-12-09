@@ -11,6 +11,7 @@ import {
   notLinkedNotice,
   notLinkedToast,
   OCCUPIED_MESSAGE,
+  TEMPLATE_UNREADABLE_MESSAGE,
   UNKNOWN_RESULT_MESSAGE,
 } from "@/client/features/products/lib/create-extension";
 import { NO_ERRORS } from "@/client/lib/form-errors";
@@ -180,6 +181,12 @@ describe("createFailureErrors", () => {
     });
   });
 
+  test("says that nothing was created when the template cannot be read", () => {
+    expect(
+      createFailureErrors({ ok: false, reason: "template_unreadable" }),
+    ).toEqual({ ...NO_ERRORS, form: TEMPLATE_UNREADABLE_MESSAGE });
+  });
+
   test.each(["unconfirmed", "network", "server"] as const)(
     "says that it is not known whether it was created (%s)",
     (reason) => {
@@ -212,13 +219,13 @@ describe("the messages of the result", () => {
 
   test("tells how to link a repository that was created", () => {
     expect(notLinkedNotice("acme/blog-extension", true)).toBe(
-      "「acme/blog-extension」を GitHub に作りましたが、結べませんでした。欄の一覧を再読み込みして選ぶと、結べます。",
+      "「acme/blog-extension」を GitHub に作りましたが、結べませんでした。欄の一覧を再読み込みして選ぶと、結べます。それでも結べないときは、GitHub で確かめてください。要らなければ、GitHub で消せます。",
     );
   });
 
   test("tells that the template is missing from a repository that was created", () => {
     expect(notLinkedNotice("acme/blog-extension", false)).toBe(
-      "「acme/blog-extension」を GitHub に作りましたが、ひな形を push できず、結べませんでした。欄の一覧を再読み込みして選ぶと、結べます。",
+      "「acme/blog-extension」を GitHub に作りましたが、ひな形を push できず、結べませんでした。欄の一覧を再読み込みして選ぶと、結べます。それでも結べないときは、GitHub で確かめてください。要らなければ、GitHub で消せます。",
     );
   });
 

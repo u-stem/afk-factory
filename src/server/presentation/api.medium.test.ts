@@ -267,10 +267,13 @@ beforeEach(() => {
       },
       github,
       template: {
-        push: async (fullName) => {
-          createdRepositories.templates.push(fullName);
-          return { ok: true };
-        },
+        prepare: () => ({
+          ok: true,
+          push: async (fullName) => {
+            createdRepositories.templates.push(fullName);
+            return { ok: true };
+          },
+        }),
       },
       link: setProductExtension,
       clock: systemClock,

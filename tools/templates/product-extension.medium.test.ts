@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { EXTENSION_TEMPLATE_FILES } from "@/client/features/products/lib/create-extension";
+import { EXTENSION_TEMPLATE_FILES as SERVER_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { readProductStage } from "@/server/infrastructure/agent/product-stage";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 
@@ -161,11 +162,15 @@ describe("the template", () => {
     ]);
   });
 
-  // 作るダイアログは、これらのファイルを push すると、作る前に言う。
+  // 作るダイアログは、これらのファイルを push すると、作る前に言う。サーバーが push するのも、同じファイルだけである。
   test("holds the files that the creation dialog names", async () => {
     expect(Object.keys(await templateFiles())).toEqual([
       ...EXTENSION_TEMPLATE_FILES,
     ]);
+  });
+
+  test("holds the files that the server pushes", async () => {
+    expect([...EXTENSION_TEMPLATE_FILES]).toEqual([...SERVER_TEMPLATE_FILES]);
   });
 
   test("has settings.json with empty allow and deny", async () => {

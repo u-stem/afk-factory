@@ -14,14 +14,12 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { UNREADABLE } from "@/server/domain/ci-exposure";
+import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhReplies } from "@/server/infrastructure/gh/gh-replies";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
 import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-repository-creator";
-import {
-  createGitExtensionTemplate,
-  readExtensionTemplate,
-} from "@/server/infrastructure/git/git-extension-template";
+import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 
 import { repositoryOverridePath } from "./fake-gh";
 import { type Fakes, writeFakes } from "./fakes";
@@ -635,11 +633,15 @@ describe("wrappers used by the creation of an extension repository", () => {
       maxStdoutBytes: 1_000_000,
     }).createPrivate(argument);
     if (!created.ok) throw new Error("The fake gh did not create it");
-    const pushed = await createGitExtensionTemplate({
-      files: readExtensionTemplate(TEMPLATE_DIR),
+    const prepared = createGitExtensionTemplate({
+      directory: TEMPLATE_DIR,
+      names: EXTENSION_TEMPLATE_FILES,
       env,
       timeoutMs: 20_000,
-    }).push(created.fullName);
+      sleep: async () => undefined,
+    }).prepare();
+    if (!prepared.ok) throw new Error(prepared.detail);
+    const pushed = await prepared.push(created.fullName);
     const found = await createGhRepositories({
       command: gh,
       timeoutMs: 20_000,

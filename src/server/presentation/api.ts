@@ -1046,6 +1046,10 @@ export function createApi(useCases: ApiUseCases) {
             429,
           );
         }
+        // 同梱のひな形を読めない。サーバーの側の前提が崩れていて、何も作っていない。gh で問い合わせられないときと同じに 503 にする。
+        if (result.reason === "template_unreadable") {
+          return c.json({ code: "template_unreadable" as const }, 503);
+        }
         // 作ったかどうか分からない。GitHub に問い合わせられなかった 503 とは分け、リポジトリが残っているかもしれないと伝える。
         if (result.reason === "unconfirmed") {
           return c.json({ code: "create_unconfirmed" as const }, 502);

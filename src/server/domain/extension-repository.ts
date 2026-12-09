@@ -1,5 +1,14 @@
 import type { GhFailure } from "@/server/domain/gh-failure";
 
+/**
+ * 新しい拡張リポジトリに push するひな形のファイル。`templates/product-extension/` の直下にある、これだけである。
+ *
+ * ひな形のフォルダは、このファイルだけを持つ。足りないファイルか、ほかの項目があれば、ひな形を読めないものとして扱う。
+ * 画面のダイアログが、作る前に、push するファイルとして言う名前も、同じ並びである。
+ * 画面(`client`)は server を import できないので、ダイアログは同じ並びを自分で持ち、`tools/templates` のテストが突き合わせる。
+ */
+export const EXTENSION_TEMPLATE_FILES = ["README.md", "settings.json"] as const;
+
 /** リポジトリの名前の長さの上限。GitHub の上限と同じ。 */
 export const EXTENSION_REPOSITORY_NAME_MAX_LENGTH = 100;
 
@@ -22,6 +31,9 @@ export const EXTENSION_REPOSITORY_WINDOW_MS = 60 * 60 * 1000;
 const OWNER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 
 // 名前は英数字と `.`、`_`、`-` だけで、先頭はハイフンにしない(理由は owner と同じ)。
+// 名前の終わりに置かない文字列。GitHub は、`.git` を取り除き、`.wiki` を予約している。大文字と小文字は区別しない。
+const RESERVED_SUFFIX = /\.(?:git|wiki)$/i;
+
 const NAME_PATTERN = /^[A-Za-z0-9._][A-Za-z0-9._-]*$/;
 
 /**
@@ -42,7 +54,7 @@ export type ExtensionRepositoryNameError =
  * GitHub が作ることを断った理由。
  *
  * `name_taken` は同じ名前のリポジトリが既にあること、`owner_denied` は owner がないか、その owner に作る権限がないこと、
- * `rejected` はそれ以外で、GitHub が作ることを断ったことを表す。どれも、作られていない。
+ * `rejected` はそれ以外で、GitHub が HTTP の 4xx で作ることを断ったことを表す。どれも、確かに作られていない。
  */
 export type ExtensionRepositoryRefusal =
   "name_taken" | "owner_denied" | "rejected";
@@ -75,7 +87,7 @@ export type ExtensionRepositoryName = {
  * - スラッシュは1つまで。owner と名前のどちらも空にしない
  * - owner は英数字とハイフンだけで、先頭はハイフンにしない。39 文字まで
  * - 名前は英数字と `.`、`_`、`-` だけで、先頭はハイフンにしない。100 文字まで
- * - 名前は、`.` だけの並びにも、`.git` の終わりにもしない
+ * - 名前は、`.` だけの並びにも、`.git` と `.wiki` の終わりにもしない。終わりの大文字と小文字は区別しない(`.wiki` は GitHub が予約している)
  *
  * 空白、`..`、パスの区切り、先頭のハイフンは、どこにも入らない。gh の引数とリポジトリのパスに、そのまま使えるため。
  * 文字の決まりを先に見て、長さは、文字が決まりに合う名前にだけ見る。
@@ -101,7 +113,11 @@ export function parseExtensionRepositoryName(
   ) {
     return refuse({ code: "invalid_owner" });
   }
-  if (!NAME_PATTERN.test(name) || /^\.+$/.test(name) || name.endsWith(".git")) {
+  if (
+    !NAME_PATTERN.test(name) ||
+    /^\.+$/.test(name) ||
+    RESERVED_SUFFIX.test(name)
+  ) {
     return refuse({ code: "invalid_name" });
   }
   if (name.length > EXTENSION_REPOSITORY_NAME_MAX_LENGTH) {

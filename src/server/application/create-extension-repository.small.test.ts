@@ -48,6 +48,12 @@ type Options = {
   pushed?: TemplatePushAnswer;
   byName?: GithubAnswer<FoundRepository>;
   linked?: Awaited<ReturnType<SetProductExtension>>;
+  /** 読めないひな形の理由。渡すと、ひな形を読めない。 */
+  unreadable?: string;
+  /** 例外を投げる手順。 */
+  throws?: readonly ("prepare" | "create" | "push" | "lookup" | "link")[];
+  /** 渡すと、作る gh は、これが解けるまで答えない。同時に届く要求を作るため。 */
+  gate?: Promise<void>;
 };
 
 // プロダクト、gh の答え、push の結果、結んだ結果を決めて組み立てる。呼ばれた順と引数を記録する。
@@ -58,6 +64,7 @@ function setUp(options: Options = {}) {
     pushed = { ok: true },
     byName = found(CREATED),
     linked = { ok: true },
+    throws = [],
   } = options;
   const stored = "stored" in options ? options.stored : PRODUCT;
   const events: string[] = [];
@@ -69,23 +76,37 @@ function setUp(options: Options = {}) {
     creator: {
       createPrivate: async (argument) => {
         events.push(`create ${argument}`);
+        await options.gate;
+        if (throws.includes("create")) throw new Error("create boom");
         return created;
       },
     },
     github: {
       findByName: async (fullName) => {
         events.push(`find ${fullName}`);
+        if (throws.includes("lookup")) throw new Error("lookup boom");
         return byName;
       },
     },
     template: {
-      push: async (fullName) => {
-        events.push(`push ${fullName}`);
-        return pushed;
+      prepare: () => {
+        if (throws.includes("prepare")) throw new Error("prepare boom");
+        if (options.unreadable !== undefined) {
+          return { ok: false, detail: options.unreadable };
+        }
+        return {
+          ok: true,
+          push: async (fullName) => {
+            events.push(`push ${fullName}`);
+            if (throws.includes("push")) throw new Error("push boom");
+            return pushed;
+          },
+        };
       },
     },
     link: async (...call) => {
       events.push("link");
+      if (throws.includes("link")) throw new Error("link boom");
       linkCalls.push(call);
       return linked;
     },
@@ -321,6 +342,173 @@ describe("createCreateExtensionRepository", () => {
   });
 });
 
+describe("when the bundled template cannot be read", () => {
+  test("creates nothing and says so", async () => {
+    const { run, events } = setUp({ unreadable: "missing" });
+
+    const result = await run("product-a", { name: "blog-extension" });
+
+    expect([result, events]).toEqual([
+      { ok: false, reason: "template_unreadable" },
+      [],
+    ]);
+  });
+
+  test("logs the detail", async () => {
+    const { run, logs } = setUp({ unreadable: "missing" });
+
+    await run("product-a", { name: "blog-extension" });
+
+    expect(logs).toEqual(["Cannot read the bundled template: missing"]);
+  });
+
+  test("does not take a slot of the hourly bound", async () => {
+    const { run } = setUp({ unreadable: "missing" });
+    for (let index = 0; index < 10; index += 1) {
+      await run("product-a", { name: `repo-${index}` });
+    }
+    // 読めない間に数えていれば、ここで上限に当たる。
+
+    expect(await run("product-a", { name: "one-more" })).toEqual({
+      ok: false,
+      reason: "template_unreadable",
+    });
+  });
+
+  test("treats a template that throws on reading as unreadable", async () => {
+    const { run, events, logs } = setUp({ throws: ["prepare"] });
+
+    const result = await run("product-a", { name: "blog-extension" });
+
+    expect([result, events, logs]).toEqual([
+      { ok: false, reason: "template_unreadable" },
+      [],
+      ["Cannot read the bundled template: Error: prepare boom"],
+    ]);
+  });
+});
+
+describe("when a step after creating the repository throws", () => {
+  test.each([
+    ["the push of the template", "push", false],
+    ["the lookup by name", "lookup", true],
+    ["the link", "link", true],
+  ] as const)(
+    "names the created repository when %s throws",
+    async (_case, step, templatePushed) => {
+      const { run } = setUp({ throws: [step] });
+
+      expect(await run("product-a", { name: "blog-extension" })).toEqual({
+        ok: false,
+        reason: "not_linked",
+        fullName: "kumo-labs/blog-extension",
+        templatePushed,
+      });
+    },
+  );
+
+  test("logs the raw error", async () => {
+    const { run, logs } = setUp({ throws: ["link"] });
+
+    await run("product-a", { name: "blog-extension" });
+
+    expect(logs).toEqual([
+      "Created kumo-labs/blog-extension but a step after creating it threw: Error: link boom",
+    ]);
+  });
+
+  test("names the repository by the canonical name when only the link threw", async () => {
+    const { run } = setUp({
+      created: { ok: true, fullName: "kumo-labs/Blog-Extension" },
+      throws: ["link"],
+    });
+
+    expect(await run("product-a", { name: "blog-extension" })).toMatchObject({
+      fullName: "kumo-labs/blog-extension",
+    });
+  });
+
+  test("keeps the slot, because the repository exists", async () => {
+    const { run } = setUp({ throws: ["link"] });
+    for (
+      let index = 0;
+      index < EXTENSION_REPOSITORY_CREATION_LIMIT;
+      index += 1
+    ) {
+      await run("product-a", { name: `repo-${index}` });
+    }
+
+    expect(await run("product-a", { name: "one-more" })).toMatchObject({
+      reason: "rate_limited",
+    });
+  });
+
+  test("says it is unconfirmed when the creation itself throws", async () => {
+    const { run, logs } = setUp({ throws: ["create"] });
+
+    const result = await run("product-a", { name: "blog-extension" });
+
+    expect([result, logs]).toEqual([
+      { ok: false, reason: "unconfirmed" },
+      ["gh repo create threw: Error: create boom"],
+    ]);
+  });
+});
+
+describe("two requests for the same product", () => {
+  test("create one repository, and the second one is told it is occupied", async () => {
+    const release = Promise.withResolvers<void>();
+    const { run, events } = setUp({ gate: release.promise });
+
+    const first = run("product-a", { name: "first" });
+    const second = await run("product-a", { name: "second" });
+    release.resolve();
+    await first;
+
+    expect([
+      second,
+      events.filter((event) => event.startsWith("create")),
+    ]).toEqual([{ ok: false, reason: "occupied" }, ["create first"]]);
+  });
+
+  test("can create again once the first one has finished", async () => {
+    const { run } = setUp({
+      created: { ok: false, outcome: "refused", code: "name_taken" },
+    });
+    await run("product-a", { name: "first" });
+
+    expect(await run("product-a", { name: "second" })).toMatchObject({
+      reason: "invalid",
+    });
+  });
+
+  test("do not wait for each other when they are for different products", async () => {
+    const release = Promise.withResolvers<void>();
+    const { run, events } = setUp({ gate: release.promise });
+
+    const first = run("product-a", { name: "first" });
+    const second = run("product-b", { name: "second" });
+    release.resolve();
+    await Promise.all([first, second]);
+
+    expect(events.filter((event) => event.startsWith("create"))).toEqual([
+      "create first",
+      "create second",
+    ]);
+  });
+
+  test("lets the next request in even when the first one threw", async () => {
+    const { run, events } = setUp({ throws: ["link"] });
+    await run("product-a", { name: "first" });
+    await run("product-a", { name: "second" });
+
+    expect(events.filter((event) => event.startsWith("create"))).toEqual([
+      "create first",
+      "create second",
+    ]);
+  });
+});
+
 describe("the hourly bound on creations", () => {
   async function createMany(
     run: ReturnType<typeof setUp>["run"],
@@ -404,7 +592,7 @@ describe("the hourly bound on creations", () => {
 
     const results = await Promise.all(
       Array.from({ length: EXTENSION_REPOSITORY_CREATION_LIMIT + 2 }, (_, i) =>
-        run("product-a", { name: `repo-${i}` }),
+        run(`product-${i}`, { name: `repo-${i}` }),
       ),
     );
 

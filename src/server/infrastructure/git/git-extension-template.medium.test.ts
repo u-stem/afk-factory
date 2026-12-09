@@ -12,8 +12,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import {
   createGitExtensionTemplate,
+  PUSH_RETRY_DELAY_MS,
   readExtensionTemplate,
   TEMPLATE_COMMIT_IDENTITY,
 } from "@/server/infrastructure/git/git-extension-template";
@@ -47,6 +49,7 @@ beforeEach(() => {
   scratch = join(folder, "scratch");
   origin = join(folder, "origin.git");
   source = join(folder, "template");
+  slept.length = 0;
   mkdirSync(home);
   mkdirSync(scratch);
   mkdirSync(source);
@@ -115,16 +118,24 @@ function recorded(): string {
   return readFileSync(join(folder, "git-env"), "utf8");
 }
 
-function template(
-  env: Record<string, string> = serverEnv(),
-  files = readExtensionTemplate(source),
-) {
-  return createGitExtensionTemplate({
-    files,
+const NAMES = ["README.md", "settings.json"];
+
+// ひな形を読んで、送る道具を返す。送り直すまでの待ちは、待たずに記録する(`slept`)。
+const slept: number[] = [];
+
+function template(env: Record<string, string> = serverEnv()) {
+  const prepared = createGitExtensionTemplate({
+    directory: source,
+    names: NAMES,
     env,
     timeoutMs: TIMEOUT_MS,
     pushUrl: () => origin,
-  });
+    sleep: async (ms) => {
+      slept.push(ms);
+    },
+  }).prepare();
+  if (!prepared.ok) throw new Error(prepared.detail);
+  return prepared;
 }
 
 describe("createGitExtensionTemplate", () => {
@@ -248,11 +259,15 @@ describe("createGitExtensionTemplate", () => {
         'for arg; do [ "$arg" = push ] && exit 1; done',
       );
 
-      await createGitExtensionTemplate({
-        files: readExtensionTemplate(source),
+      const prepared = createGitExtensionTemplate({
+        directory: source,
+        names: NAMES,
         env,
         timeoutMs: TIMEOUT_MS,
-      }).push(FULL_NAME);
+        sleep: async () => undefined,
+      }).prepare();
+      if (!prepared.ok) throw new Error(prepared.detail);
+      await prepared.push(FULL_NAME);
 
       expect(recorded()).toContain(
         "-- https://github.com/acme/blog-extension.git refs/heads/main:refs/heads/main",
@@ -341,10 +356,10 @@ describe("createGitExtensionTemplate", () => {
       expect(recorded()).not.toContain(" push ");
     });
 
-    test("answers a reason when a file cannot be written", async () => {
-      const answer = await template(serverEnv(), [
-        { path: "bad\0name", content: new Uint8Array() },
-      ]).push(FULL_NAME);
+    test("answers a reason when the temporary folder cannot be made", async () => {
+      process.env.TMPDIR = join(folder, "no-such-folder");
+
+      const answer = await template().push(FULL_NAME);
 
       expect(answer.ok).toBe(false);
     });
@@ -359,6 +374,55 @@ describe("createGitExtensionTemplate", () => {
         ok: false,
         detail: "git init could not run or did not finish",
       });
+    });
+  });
+
+  describe("a send right after the repository was created", () => {
+    // 先頭の `times` 回だけ、GitHub の遅れの文で断り、あとは通す。回数は `push-count` に数える。
+    function lagging(times: number): Record<string, string> {
+      return wrappedGitEnv(
+        [
+          'for arg; do if [ "$arg" = push ]; then',
+          `  n=$(cat "${folder}/push-count" 2>/dev/null || echo 0)`,
+          `  echo $((n + 1)) > "${folder}/push-count"`,
+          `  if [ "$n" -lt ${times} ]; then`,
+          '    echo "remote: Repository not found." >&2; exit 1',
+          "  fi",
+          "fi; done",
+        ].join("\n"),
+      );
+    }
+
+    test("is sent again once, after the fixed delay, when GitHub does not know the repository yet", async () => {
+      const answer = await template(lagging(1)).push(FULL_NAME);
+
+      expect([answer, slept]).toEqual([{ ok: true }, [PUSH_RETRY_DELAY_MS]]);
+    });
+
+    test("gives the template up when the repository is still not found", async () => {
+      const answer = await template(lagging(2)).push(FULL_NAME);
+
+      expect([answer.ok, slept]).toEqual([false, [PUSH_RETRY_DELAY_MS]]);
+    });
+
+    test("is sent no more than twice", async () => {
+      await template(lagging(5)).push(FULL_NAME);
+
+      expect(readFileSync(join(folder, "push-count"), "utf8").trim()).toBe("2");
+    });
+
+    test("is not sent again after a failure that is not a lag", async () => {
+      const env = wrappedGitEnv(
+        'for arg; do [ "$arg" = push ] && { echo "denied by test" >&2; exit 1; }; done',
+      );
+
+      await template(env).push(FULL_NAME);
+
+      expect(slept).toEqual([]);
+    });
+
+    test("waits for three seconds", () => {
+      expect(PUSH_RETRY_DELAY_MS).toBe(3000);
     });
   });
 
@@ -423,49 +487,102 @@ describe("createGitExtensionTemplate", () => {
 });
 
 describe("readExtensionTemplate", () => {
-  test("reads every file of the bundled template", () => {
-    const names = readExtensionTemplate(BUNDLED_TEMPLATE).map(
-      (file) => file.path,
+  test("reads exactly the files of the bundled template", () => {
+    const read = readExtensionTemplate(
+      BUNDLED_TEMPLATE,
+      EXTENSION_TEMPLATE_FILES,
     );
 
-    expect(names).toEqual(["README.md", "settings.json"]);
+    expect(read.map((file) => file.path)).toEqual([
+      "README.md",
+      "settings.json",
+    ]);
   });
 
   test("keeps the bytes of a file", () => {
-    const [readme] = readExtensionTemplate(source);
+    const [readme] = readExtensionTemplate(source, NAMES);
 
     expect(new TextDecoder().decode(readme?.content)).toBe(
       "# Extension\n\n日本語の説明\n",
     );
   });
 
-  test("reads files in folders, in order of their paths", () => {
-    mkdirSync(join(source, "hooks"));
-    writeFileSync(join(source, "hooks", "guard.sh"), "#!/bin/sh\n");
-
-    expect(readExtensionTemplate(source).map((file) => file.path)).toEqual([
-      "README.md",
-      "hooks/guard.sh",
-      "settings.json",
-    ]);
+  test("reads the files in the order of the names", () => {
+    expect(
+      readExtensionTemplate(source, ["settings.json", "README.md"]).map(
+        (file) => file.path,
+      ),
+    ).toEqual(["settings.json", "README.md"]);
   });
 
   test("throws when the folder does not exist", () => {
-    expect(() => readExtensionTemplate(join(folder, "missing"))).toThrow(
+    expect(() => readExtensionTemplate(join(folder, "missing"), NAMES)).toThrow(
       /extension template/,
     );
   });
 
-  test("throws when the folder holds no file", () => {
-    const empty = join(folder, "empty");
-    mkdirSync(empty);
+  test("throws when a file is missing", () => {
+    rmSync(join(source, "settings.json"));
 
-    expect(() => readExtensionTemplate(empty)).toThrow(/holds no file/);
+    expect(() => readExtensionTemplate(source, NAMES)).toThrow(
+      /lacks the regular file settings.json/,
+    );
   });
 
-  test("throws on a symbolic link, which a template must not hold", () => {
-    symlinkSync("/etc/passwd", join(source, "link"));
+  test.each([
+    [".DS_Store", "a file of the OS"],
+    ["README.md~", "a backup of an editor"],
+    ["notes.txt", "a stray file"],
+  ])("throws on the entry %s (%s), which must not be sent", (name) => {
+    writeFileSync(join(source, name), "x");
 
-    expect(() => readExtensionTemplate(source)).toThrow(/not a regular file/);
+    expect(() => readExtensionTemplate(source, NAMES)).toThrow(
+      /entries that are not part of it/,
+    );
+  });
+
+  test("throws on a folder next to the files", () => {
+    mkdirSync(join(source, "hooks"));
+
+    expect(() => readExtensionTemplate(source, NAMES)).toThrow(/hooks/);
+  });
+
+  test("throws when a named file is a symbolic link", () => {
+    rmSync(join(source, "settings.json"));
+    symlinkSync("/etc/passwd", join(source, "settings.json"));
+
+    expect(() => readExtensionTemplate(source, NAMES)).toThrow(
+      /lacks the regular file settings.json/,
+    );
+  });
+});
+
+describe("prepare", () => {
+  test("says why the template cannot be read, without throwing", () => {
+    writeFileSync(join(source, ".DS_Store"), "x");
+
+    const prepared = createGitExtensionTemplate({
+      directory: source,
+      names: NAMES,
+      env: serverEnv(),
+      timeoutMs: TIMEOUT_MS,
+      sleep: async () => undefined,
+    }).prepare();
+
+    expect(prepared.ok).toBe(false);
+  });
+
+  test("reads the folder again at every call", () => {
+    const creator = createGitExtensionTemplate({
+      directory: source,
+      names: NAMES,
+      env: serverEnv(),
+      timeoutMs: TIMEOUT_MS,
+      sleep: async () => undefined,
+    });
+    const before = creator.prepare().ok;
+    writeFileSync(join(source, ".DS_Store"), "x");
+
+    expect([before, creator.prepare().ok]).toEqual([true, false]);
   });
 });

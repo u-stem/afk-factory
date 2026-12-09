@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   EXTENSION_REPOSITORY_NAME_MAX_LENGTH,
+  EXTENSION_TEMPLATE_FILES,
   parseExtensionRepositoryName,
 } from "@/server/domain/extension-repository";
 
@@ -46,6 +47,8 @@ describe("parseExtensionRepositoryName", () => {
     ["a name of the longest length", "a".repeat(100)],
     ["a name with a leading dot", ".github"],
     ["a name with dots inside", "a..b"],
+    ["a name that only contains git", "git"],
+    ["a name that only contains wiki in the middle", "wiki.blog"],
     ["an owner of the longest length", `${"a".repeat(39)}/blog`],
     ["an owner with hyphens inside", "my-org/blog"],
   ])("accepts %s", (_case, input) => {
@@ -92,6 +95,9 @@ describe("parseExtensionRepositoryName", () => {
     ["the current folder", "."],
     ["only dots", "..."],
     ["a .git suffix", "blog.git"],
+    ["a .git suffix in capitals", "blog.GIT"],
+    ["a .wiki suffix", "blog.wiki"],
+    ["a .wiki suffix in capitals", "Blog.Wiki"],
     ["a question mark", "blog?"],
     ["a percent escape", "blog%2F"],
     ["non-ASCII letters", "ブログ"],
@@ -116,5 +122,11 @@ describe("parseExtensionRepositoryName", () => {
       ok: false,
       error: { code: "invalid_owner" },
     });
+  });
+});
+
+describe("EXTENSION_TEMPLATE_FILES", () => {
+  test("lists the README and the settings of the bundled template", () => {
+    expect(EXTENSION_TEMPLATE_FILES).toEqual(["README.md", "settings.json"]);
   });
 });

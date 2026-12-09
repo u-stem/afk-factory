@@ -2758,6 +2758,22 @@ describe("POST /api/products/:id/extension/repository", () => {
     });
   });
 
+  test("returns 503 with a code when the bundled template cannot be read", async () => {
+    const useCases = fakeUseCases({
+      createExtensionRepository: async () => ({
+        ok: false,
+        reason: "template_unreadable",
+      }),
+    });
+
+    const result = await send(useCases, PATH, post(BODY));
+
+    expect(result).toEqual({
+      status: 503,
+      body: { code: "template_unreadable" },
+    });
+  });
+
   test("returns 404 when the product is gone", async () => {
     const useCases = fakeUseCases({
       createExtensionRepository: async () => ({

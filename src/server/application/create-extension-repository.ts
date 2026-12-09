@@ -1,6 +1,13 @@
 import type { Clock } from "@/server/application/ports/clock";
-import type { ExtensionRepositoryCreator } from "@/server/application/ports/extension-repository-creator";
-import type { ExtensionTemplate } from "@/server/application/ports/extension-template";
+import type {
+  CreateRepositoryAnswer,
+  ExtensionRepositoryCreator,
+} from "@/server/application/ports/extension-repository-creator";
+import type {
+  ExtensionTemplate,
+  TemplatePreparation,
+  TemplatePushAnswer,
+} from "@/server/application/ports/extension-template";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { SetProductExtension } from "@/server/application/set-product-extension";
@@ -18,12 +25,13 @@ import type { GhFailure } from "@/server/domain/gh-failure";
  *
  * 失敗のうち、GitHub にリポジトリが残るのは `unconfirmed` と `not_linked` だけである。
  * - `not_found`: プロダクトがない
- * - `occupied`: もう拡張リポジトリを結んでいる
+ * - `occupied`: もう拡張リポジトリを結んでいるか、同じプロダクトの作る操作が動いている
  * - `rate_limited`: 1時間に作れる数(`limit`)に達している
  * - `invalid`: 名前が決まりに合わないか、GitHub が作ることを断った(欄のエラーを持つ)
  * - `unavailable`: gh で GitHub に問い合わせられなかった(欄のエラーを持つ)
  * - `unconfirmed`: 作ったかどうか分からない(GitHub に残っているかもしれない)
- * - `not_linked`: GitHub には作ったが、プロダクトに結べなかった。`fullName` を持つ
+ * - `not_linked`: GitHub には作ったが、プロダクトに結べなかった。`fullName` を持つ。作った後の手順で例外が出たときも、これにする
+ * - `template_unreadable`: 同梱のひな形を読めない。何も作っていない
  *
  * 成功と `not_linked` は、ひな形を push できたか(`templatePushed`)を持つ。
  */
@@ -47,6 +55,8 @@ type CreateExtensionRepositoryResult =
       readonly errors: readonly ExtensionRepositoryFieldError[];
     }
   | { readonly ok: false; readonly reason: "unconfirmed" }
+  // 同梱のひな形を読めない。何も作っていない。
+  | { readonly ok: false; readonly reason: "template_unreadable" }
   | {
       readonly ok: false;
       readonly reason: "not_linked";
@@ -69,7 +79,10 @@ const REFUSALS: ReadonlySet<ExtensionRepositoryRefusal | GhFailure> = new Set<
  *
  * 作業項目を介さずに GitHub へ作る、ファクトリーで唯一の経路である。
  * 作るのは、非公開のリポジトリだけで、中身は、同梱のひな形だけである(`ExtensionTemplate`)。
- * 順は、確かめる(名前、プロダクト、まだ結んでいないこと、1時間の上限)、作る、ひな形を push する、結ぶ、である。
+ * 順は、確かめる(プロダクト、まだ結んでいないこと、名前、ひな形を読めること、1時間の上限)、作る、ひな形を push する、結ぶ、である。
+ * ひな形は、要求のたびに読む(`ExtensionTemplate.prepare`)。読めなければ、何も作らずに `template_unreadable` を返す。
+ * 同じプロダクトの作る操作は、同時に1つだけ動く。2つ目は、`occupied` を返し、gh を動かさない。
+ * 作った後の手順で、どんな例外が出ても、`not_linked` にする。例外は外へ出さず、記録に残す。
  * 結ぶのは、`set-product-extension` と同じ道で、結んでいるものがないときだけに限る(`ifEmpty`)。
  * 持ち主と権限の確かめ、作業するリポジトリと兼ねない決まり、忘れる記憶、着手の確かめは、そちらがそのまま行う。
  *
@@ -117,17 +130,75 @@ export function createCreateExtensionRepository(deps: {
     };
   }
 
-  return async (productId, input) => {
-    const product = deps.products.findById(productId);
-    if (product === undefined) return { ok: false, reason: "not_found" };
-    if (product.extension !== null) return { ok: false, reason: "occupied" };
-    const name = parseExtensionRepositoryName(input.name);
+  // 作っている最中のプロダクト。同じプロダクトへの2つ目の要求が、もう1つリポジトリを作って、結べないまま残さないための印。
+  const inFlight = new Set<string>();
+
+  // 作った後の手順(ひな形の push、名前で引く、結ぶ)。どこで例外が出ても、作ったリポジトリの名前を持つ `not_linked` にする。
+  async function finish(
+    productId: string,
+    created: string,
+    push: (fullName: string) => Promise<TemplatePushAnswer>,
+  ): Promise<CreateExtensionRepositoryResult> {
+    let fullName = created;
+    let templatePushed = false;
+    try {
+      // 結べなくても、ひな形は、作ったリポジトリに入れておく。
+      const pushed = await push(created);
+      if (!pushed.ok) {
+        deps.log(`Failed to push the template to ${created}: ${pushed.detail}`);
+      }
+      templatePushed = pushed.ok;
+      const answer = await deps.github.findByName(created);
+      const repository = answer.ok ? answer.value.repository : null;
+      if (repository === null) {
+        deps.log(
+          `Created ${created} but could not link it: ${
+            answer.ok ? "not_found" : answer.failure
+          }`,
+        );
+        return { ok: false, reason: "not_linked", fullName, templatePushed };
+      }
+      fullName = repository.fullName;
+      const linked = await deps.link(productId, {
+        githubId: repository.githubId,
+        ifEmpty: true,
+      });
+      if (!linked.ok) {
+        deps.log(`Created ${fullName} but could not link it: ${linked.reason}`);
+        return { ok: false, reason: "not_linked", fullName, templatePushed };
+      }
+      return { ok: true, fullName, templatePushed };
+    } catch (error) {
+      // 作ったリポジトリは残っている。例外を外へ出さず、名前を持つ結果にして、利用者が結ぶか消せるようにする。
+      deps.log(
+        `Created ${fullName} but a step after creating it threw: ${String(error)}`,
+      );
+      return { ok: false, reason: "not_linked", fullName, templatePushed };
+    }
+  }
+
+  async function create(
+    productId: string,
+    rawName: string,
+  ): Promise<CreateExtensionRepositoryResult> {
+    const name = parseExtensionRepositoryName(rawName);
     if (!name.ok) {
       return {
         ok: false,
         reason: "invalid",
         errors: [{ field: "name", ...name.error }],
       };
+    }
+    // 何も作る前に、ひな形を読めるかを確かめる。読めなければ、空のリポジトリを作らない。枠も取らない。
+    let prepared: TemplatePreparation;
+    try {
+      prepared = deps.template.prepare();
+    } catch (error) {
+      prepared = { ok: false, detail: String(error) };
+    }
+    if (!prepared.ok) {
+      deps.log(`Cannot read the bundled template: ${prepared.detail}`);
+      return { ok: false, reason: "template_unreadable" };
     }
     const releaseSlot = takeSlot();
     if (releaseSlot === undefined) {
@@ -137,7 +208,14 @@ export function createCreateExtensionRepository(deps: {
         limit: EXTENSION_REPOSITORY_CREATION_LIMIT,
       };
     }
-    const created = await deps.creator.createPrivate(name.argument);
+    let created: CreateRepositoryAnswer;
+    try {
+      created = await deps.creator.createPrivate(name.argument);
+    } catch (error) {
+      // 作ったかどうか分からない。枠は返さない。
+      deps.log(`gh repo create threw: ${String(error)}`);
+      return { ok: false, reason: "unconfirmed" };
+    }
     if (!created.ok) {
       if (created.outcome === "unknown") {
         return { ok: false, reason: "unconfirmed" };
@@ -150,44 +228,20 @@ export function createCreateExtensionRepository(deps: {
         errors: [{ field: "name", code: created.code }],
       };
     }
-    // 結べなくても、ひな形は、作ったリポジトリに入れておく。
-    const pushed = await deps.template.push(created.fullName);
-    if (!pushed.ok) {
-      deps.log(
-        `Failed to push the template to ${created.fullName}: ${pushed.detail}`,
-      );
+    return finish(productId, created.fullName, prepared.push);
+  }
+
+  return async (productId, input) => {
+    const product = deps.products.findById(productId);
+    if (product === undefined) return { ok: false, reason: "not_found" };
+    if (product.extension !== null) return { ok: false, reason: "occupied" };
+    // 同じプロダクトの作る操作が動いているときは、結んだ後と同じに断る。2つ目は、gh を動かさない。
+    if (inFlight.has(productId)) return { ok: false, reason: "occupied" };
+    inFlight.add(productId);
+    try {
+      return await create(productId, input.name);
+    } finally {
+      inFlight.delete(productId);
     }
-    const templatePushed = pushed.ok;
-    const answer = await deps.github.findByName(created.fullName);
-    const repository = answer.ok ? answer.value.repository : null;
-    if (repository === null) {
-      deps.log(
-        `Created ${created.fullName} but could not link it: ${
-          answer.ok ? "not_found" : answer.failure
-        }`,
-      );
-      return {
-        ok: false,
-        reason: "not_linked",
-        fullName: created.fullName,
-        templatePushed,
-      };
-    }
-    const linked = await deps.link(productId, {
-      githubId: repository.githubId,
-      ifEmpty: true,
-    });
-    if (!linked.ok) {
-      deps.log(
-        `Created ${repository.fullName} but could not link it: ${linked.reason}`,
-      );
-      return {
-        ok: false,
-        reason: "not_linked",
-        fullName: repository.fullName,
-        templatePushed,
-      };
-    }
-    return { ok: true, fullName: repository.fullName, templatePushed };
   };
 }

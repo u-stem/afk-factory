@@ -3,16 +3,31 @@ export type TemplatePushAnswer =
   { readonly ok: true } | { readonly ok: false; readonly detail: string };
 
 /**
+ * ひな形を読んだ結果。
+ *
+ * 読めたときは、読んだ中身を push する関数 `push` を持つ。
+ * 読めなかったときの `detail` は、ログに残すための理由で、画面には出さない。
+ */
+export type TemplatePreparation =
+  | {
+      readonly ok: true;
+      /**
+       * ひな形を、既定のブランチ(`main`)の最初のコミットとして push する。
+       *
+       * @param fullName push 先の `owner/name`。
+       */
+      readonly push: (fullName: string) => Promise<TemplatePushAnswer>;
+    }
+  | { readonly ok: false; readonly detail: string };
+
+/**
  * 拡張リポジトリのひな形を、空のリポジトリへ、最初のコミットとして push する。
  *
  * ひな形の中身は、afk-factory に同梱したファイルである(`templates/product-extension/`)。
- * 例外は投げない。ネットワークを使うので、数秒かかることがある。
+ * 読むのは、決まったファイルだけで、1つでも足りないか、ほかのものがあれば、読めないものとする。
+ * 例外は投げない。ネットワークを使うので、push は数秒かかることがある。
  */
 export interface ExtensionTemplate {
-  /**
-   * ひな形を、既定のブランチ(`main`)の最初のコミットとして push する。
-   *
-   * @param fullName push 先の `owner/name`。
-   */
-  push(fullName: string): Promise<TemplatePushAnswer>;
+  /** 同梱のひな形を読む。リポジトリを作る前に呼び、読めなければ何も作らない。要求のたびに読み直す。 */
+  prepare(): TemplatePreparation;
 }

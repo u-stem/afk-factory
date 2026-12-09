@@ -73,6 +73,7 @@ import { createUncancelWorkItem } from "@/server/application/uncancel-work-item"
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
+import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
@@ -118,10 +119,7 @@ import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-request
 import { createGhReplies } from "@/server/infrastructure/gh/gh-replies";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
 import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-repository-creator";
-import {
-  createGitExtensionTemplate,
-  readExtensionTemplate,
-} from "@/server/infrastructure/git/git-extension-template";
+import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
 import {
@@ -298,21 +296,6 @@ const githubRepositories = createGhRepositories({
   listTimeoutMs: GH_LIST_TIMEOUT_MS,
   listPageCap: GH_LIST_PAGE_CAP,
 });
-
-// 拡張リポジトリのひな形。同梱のフォルダを、起動のときに1度だけ読む。
-// 本番も開発も、リポジトリの中から `src/server/main.ts` を直接動かすので、リポジトリ直下からの相対で探す。
-// 壊れた同梱のひな形で、空のリポジトリを作らないよう、読めなければ待ち受けを始める前に終える。
-function readTemplateOrExit() {
-  try {
-    return readExtensionTemplate(
-      join(REPOSITORY_ROOT, "templates", "product-extension"),
-    );
-  } catch (error) {
-    console.error("Failed to read the product extension template:", error);
-    process.exit(1);
-  }
-}
-const extensionTemplateFiles = readTemplateOrExit();
 
 // 失敗を、どこで何が起きたかの文(`message`)と一緒に、ログに残す。呼んだ側の結果は変えない。
 function logError(message: string, error: unknown): void {
@@ -750,8 +733,12 @@ const apiUseCases: ApiUseCases = {
       maxStdoutBytes: GH_CREATE_MAX_STDOUT_BYTES,
     }),
     github: githubRepositories,
+    // ひな形は、リポジトリを作る要求のたびに読む。本番も開発も、リポジトリの中から `src/server/main.ts` を直接動かすので、
+    // リポジトリ直下からの相対で探す。読めなければ、その要求だけが何も作らずに断られる。起動は止めない。
     template: createGitExtensionTemplate({
-      files: extensionTemplateFiles,
+      directory: join(REPOSITORY_ROOT, "templates", "product-extension"),
+      names: EXTENSION_TEMPLATE_FILES,
+      sleep: (ms) => Bun.sleep(ms),
       env: process.env,
       timeoutMs: TEMPLATE_PUSH_TIMEOUT_MS,
       registry,
