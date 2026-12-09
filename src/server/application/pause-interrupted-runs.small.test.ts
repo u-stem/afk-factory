@@ -202,4 +202,48 @@ describe("createPauseInterruptedRuns", () => {
 
     expect(updates[0]?.[1].failedCheck).toBeNull();
   });
+
+  describe("a revision run", () => {
+    const REVISION = { ...run("run-2", "item-1"), originRunId: "run-1" };
+
+    test("pauses the item and the run like any other run", () => {
+      const { pauseInterrupted, statuses } = setUp([REVISION]);
+
+      pauseInterrupted();
+
+      expect(statuses).toEqual([
+        [
+          "item-1",
+          "running",
+          "paused",
+          {
+            at: NOW,
+            actor: "factory",
+            reason: "factory_stopped",
+            runId: "run-2",
+            run: PAUSE,
+          },
+        ],
+      ]);
+    });
+
+    test("schedules no cleanup of the worktree and the branch of the run that made the pull request", () => {
+      const { pauseInterrupted, scheduled } = setUp([REVISION]);
+
+      pauseInterrupted();
+
+      expect(scheduled).toEqual([]);
+    });
+
+    test("fails the run of an item that moved on without scheduling a cleanup", () => {
+      const { pauseInterrupted, scheduled, updates } = setUp([REVISION], true);
+
+      pauseInterrupted();
+
+      expect({ failed: updates.map(([id]) => id), scheduled }).toEqual({
+        failed: ["run-2"],
+        scheduled: [],
+      });
+    });
+  });
 });

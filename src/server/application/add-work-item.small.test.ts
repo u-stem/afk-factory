@@ -57,6 +57,7 @@ function setUp() {
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
     startRevision: () => false,
+    countOpenPullRequests: () => 0,
   };
   let issued = 0;
   const addWorkItem = createAddWorkItem({

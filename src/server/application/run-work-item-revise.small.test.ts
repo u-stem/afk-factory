@@ -4,6 +4,7 @@ import type { PushTargetOutcome } from "@/server/application/check-push-target";
 import type {
   AgentOutcome,
   AgentRequest,
+  RateLimitInfo,
 } from "@/server/application/ports/agent-runner";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type {
@@ -116,7 +117,8 @@ function completed(
 }
 
 function stopped(
-  kind: "budget_exceeded" | "timed_out" | "error",
+  kind: "budget_exceeded" | "timed_out" | "error" | "usage_limited",
+  rateLimit: RateLimitInfo | null = null,
 ): AgentOutcome {
   return {
     kind,
@@ -124,9 +126,18 @@ function stopped(
     totalCostUsd: null,
     detail: `the agent stopped: ${kind}`,
     durationMs: 100,
-    rateLimit: null,
+    rateLimit,
   };
 }
+
+// 利用の上限に達した知らせ。解除は1時間後。
+const RESETS_AT = new Date(NOW.getTime() + 60 * 60 * 1000);
+const REJECTED: RateLimitInfo = {
+  status: "rejected",
+  resetsAt: RESETS_AT,
+  fiveHourUtilization: 1,
+  fiveHourResetsAt: RESETS_AT,
+};
 
 // 呼ぶたびに、次の値を返す。尽きたら最後の値を返し続ける。
 function sequence<T>(values: readonly T[], fallback: T): () => T {
@@ -363,6 +374,7 @@ function setUp(options: Options = {}) {
         findChange: async () => undefined,
       }),
     },
+    status: { recordRateLimit: () => undefined },
     clock: { now: () => NOW },
     control,
     ids: { generate: () => "nonce" },
@@ -996,6 +1008,47 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.latest().failureKind).toBe("agent_error");
+    });
+  });
+
+  describe("at the usage limit", () => {
+    test("pauses the item and the run like any other run, and does not return to review", async () => {
+      const world = setUp({ outcomes: [stopped("usage_limited", REJECTED)] });
+
+      await world.start();
+
+      expect(world.changes).toEqual([
+        [
+          "running",
+          "paused",
+          {
+            at: NOW,
+            actor: "factory",
+            reason: "usage_limit",
+            runId: "run-2",
+            run: {
+              result: "paused",
+              pauseReason: "usage_limit",
+              pausedAt: NOW,
+              resumeAt: RESETS_AT,
+              resumeRequestedAt: null,
+            },
+          },
+        ],
+      ]);
+    });
+
+    test("keeps the worktree and the branch of the run that created the pull request", async () => {
+      const world = setUp({ outcomes: [stopped("usage_limited", REJECTED)] });
+
+      await world.start();
+
+      // 片付けの予定を足すと、この組み立ての `cleanups.schedule` が投げて、実行が失敗になる。
+      expect([world.removed, world.patches, world.latest().result]).toEqual([
+        [],
+        [],
+        "paused",
+      ]);
     });
   });
 

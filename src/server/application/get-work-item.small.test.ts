@@ -146,6 +146,7 @@ function setUp(
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
     startRevision: () => false,
+    countOpenPullRequests: () => 0,
   };
   const blocks: Pick<StartBlocks, "get"> = { get: () => mark };
   return createGetWorkItem({
@@ -211,6 +212,33 @@ describe("createGetWorkItem", () => {
 
     expect(getWorkItem("id-1")?.canceledMidRun).toBe(true);
   });
+
+  test.each<[string, Partial<Run>]>([
+    ["failed", { result: "failed", failureKind: "branch_diverged" }],
+    ["canceled", { result: "canceled" }],
+  ])(
+    "does not take an item in review for canceled when its newest run is a %s revision run",
+    (_case, changes) => {
+      const revision: Run = {
+        ...RUN,
+        id: "run-2",
+        originRunId: "run-1",
+        ...changes,
+      };
+      const getWorkItem = setUp(
+        { ...ITEM, status: "in_review" },
+        undefined,
+        "succeeded",
+        undefined,
+        [revision],
+      );
+
+      expect([
+        getWorkItem("id-1")?.status,
+        getWorkItem("id-1")?.canceledMidRun,
+      ]).toEqual(["in_review", false]);
+    },
+  );
 
   test.each<[string, RunResult | null, boolean]>([
     ["canceled while running or paused", "canceled", true],

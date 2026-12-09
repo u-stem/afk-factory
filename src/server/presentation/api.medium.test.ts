@@ -1577,21 +1577,50 @@ describe("assembled revision run API", () => {
     });
   });
 
-  test("refuses to pause the revision run", async () => {
-    const id = await addRevisedItem();
-
-    const response = await api.request(`/api/work-items/${id}/pause`, {
+  // 項目を指す、本文が空の操作を送る。
+  function act(id: string, action: string) {
+    return api.request(`/api/work-items/${id}/${action}`, {
       method: "POST",
       headers: { ...HEADERS, "Content-Type": "application/json" },
       body: "{}",
     });
+  }
 
-    expect({
-      status: response.status,
-      body: await response.json(),
-    }).toEqual({
-      status: 409,
-      body: { error: "Conflict", reason: "not_pausable" },
+  test("pauses the revision run and the item", async () => {
+    const id = await addRevisedItem();
+
+    const response = await act(id, "pause");
+
+    expect(response.status).toBe(204);
+  });
+
+  test("shows the item as paused after the revision run was paused", async () => {
+    const id = await addRevisedItem();
+
+    await act(id, "pause");
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "paused",
+    });
+  });
+
+  test("takes a request to resume the paused revision run", async () => {
+    const id = await addRevisedItem();
+    await act(id, "pause");
+
+    const response = await act(id, "resume");
+
+    expect(response.status).toBe(204);
+  });
+
+  test("returns the item to review when a person stops the paused revision run", async () => {
+    const id = await addRevisedItem();
+    await act(id, "pause");
+
+    await act(id, "cancel");
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "in_review",
     });
   });
 

@@ -403,8 +403,7 @@ function setUp(options: Options = {}) {
         revisions.push(input);
         return options.revisionUnstartable !== true;
       },
-      countByStatus: (status) =>
-        status === "in_review" ? (options.inReview ?? 0) : 0,
+      countOpenPullRequests: () => options.inReview ?? 0,
     },
     changeRequests: {
       listQueued: () =>
@@ -842,6 +841,44 @@ describe("resuming", () => {
     await world.startNext();
 
     expect(world.started).toEqual(["run-p"]);
+  });
+
+  describe("a paused revision run", () => {
+    const REVISION_PAUSED: Options = {
+      ...WITH_PAUSED,
+      paused: [{ ...PAUSED, originRunId: "run-0" }],
+    };
+
+    test("resumes like any other paused run", async () => {
+      const world = setUp(REVISION_PAUSED);
+
+      expect(await world.startNext()).toEqual({ started: "item-p" });
+    });
+
+    test("moves the item from paused back to running, and not to review", async () => {
+      const world = setUp(REVISION_PAUSED);
+
+      await world.startNext();
+
+      expect(world.statuses).toEqual([["item-p", "paused", "running"]]);
+    });
+
+    test("starts the same run", async () => {
+      const world = setUp(REVISION_PAUSED);
+
+      await world.startNext();
+
+      expect(world.started).toEqual(["run-p"]);
+    });
+
+    test("resumes while auto run is off", async () => {
+      const world = setUp({
+        ...REVISION_PAUSED,
+        settings: { autoRun: false },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-p" });
+    });
   });
 
   test("resumes while auto run is off", async () => {

@@ -90,6 +90,9 @@ export type Run = NewRun & {
 /** 確認待ちの項目の実行。マージを見つけたときの扱いが種別で違うので、作業項目の種別を添える。 */
 export type InReviewRun = Run & { readonly workItemKind: WorkItemKind };
 
+/** 進行中か一時停止の修正の実行。PR の見張りが、作業項目の種別と一緒に読む。 */
+export type RevisingRun = Run & { readonly workItemKind: WorkItemKind };
+
 /** 実行の書き換える列。送らなかった列は変えない。 */
 export type RunChanges = Partial<Omit<Run, keyof NewRun>>;
 
@@ -118,6 +121,7 @@ export interface RunRepository {
    * 終わった実行(終わった時刻のある実行)を、終わった時刻の新しい順に最大 `limit` 件返す。時刻が同じなら、ID の大きい順にする。
    *
    * 成功、失敗、中止のどれで終わった実行も含む。作業項目が消えているかは見ない。
+   * 修正の実行は含めない。修正の実行は、作業項目を失敗にしないので、同じ失敗の繰り返しに数えないため。
    */
   listRecentlyFinished(limit: number): readonly Run[];
 
@@ -157,6 +161,23 @@ export interface RunRepository {
    * 作業項目の種別も添える。削除の印を付けた項目も含める。
    */
   listInReview(): readonly InReviewRun[];
+
+  /**
+   * 結果が `running` か `paused` の修正の実行を、開始の古い順に返す。開始の時刻が同じなら ID の順にする。
+   *
+   * 作業項目が進行中か一時停止のものだけを含める。削除の印を付けた項目も含める。
+   * PR の見張りが、修正の実行が動いている間の PR の終わりを見つけるために使う。
+   */
+  listRevising(): readonly RevisingRun[];
+
+  /**
+   * 確認待ちの項目のうち、最新の実行が、失敗した修正の実行であるものを、その実行で返す。
+   *
+   * 最新は、`listByWorkItem` の先頭である。中止した修正の実行と、成功した修正の実行は含めない。
+   * 削除の印を付けた項目は含めない。新しい実行が始まるか、項目が確認待ちを離れると、返さなくなる。
+   * 順は、開始の新しい順にする。
+   */
+  listFailedRevisionsInReview(): readonly Run[];
 
   /**
    * 作業項目の実行のうち、PR がマージされずに閉じられたものの ID を返す。

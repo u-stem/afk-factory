@@ -48,6 +48,10 @@ type CleanupChange =
  * - `run`: 状態と同じトランザクションで、`runId` の実行に書く変更。`runId` が null なら書かない
  *   - 一時停止、再開、中止のように、作業項目と実行を一緒に移すときに渡す。片方だけが移った状態を残さないため
  * - `cleanup`: 状態と同じトランザクションで行う、片付けの予定の変更
+ * - `otherRun`: 状態と同じトランザクションで、`runId` のほかに書く実行の変更
+ *   - 修正の実行が動いている間に PR が終わったときに、PR を作った実行(`runId`)の記録と一緒に、修正の実行を中止にするために渡す
+ * - `withdrawRequests`: 真なら、状態と同じトランザクションで、項目の並んでいる修正依頼を取り下げる(`at` を取り下げた時刻にする)
+ *   - 項目が完了、中止、待機中へ移るときに渡す。そこから先は、並んでいる依頼を始められないため
  */
 export type StatusChange = {
   readonly at: Date;
@@ -56,6 +60,8 @@ export type StatusChange = {
   readonly runId: string | null;
   readonly run?: RunChanges;
   readonly cleanup?: CleanupChange;
+  readonly otherRun?: { readonly id: string; readonly changes: RunChanges };
+  readonly withdrawRequests?: boolean;
 };
 
 /** 実行を始める候補の項目。プロダクトとリポジトリは、効いている値ではなく生の値。 */
@@ -190,6 +196,14 @@ export interface WorkItemRepository {
 
   /** 削除の印のない項目のうち、状態が `status` のものの数を返す。 */
   countByStatus(status: WorkItemStatus): number;
+
+  /**
+   * 削除の印のない項目のうち、開いた PR が人の確認を待っているものの数を返す。
+   *
+   * 確認待ちの項目と、修正の実行が進行中か一時停止の項目を数える。
+   * 修正の実行の間も、PR は開いたまま、人が読む列に残るため。確認待ちの上限が数える。
+   */
+  countOpenPullRequests(): number;
 
   /** 削除の印のない、終わっていない(完了でも中止でもない)項目のうち、入口が `source` のものの数を返す。 */
   countUnfinishedBySource(source: WorkItemSource): number;

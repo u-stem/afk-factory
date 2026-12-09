@@ -121,6 +121,7 @@ type Options = {
   running?: Run;
   usage?: RateLimitInfo | null;
   idleReason?: StartIdleReason | null;
+  /** 開いた PR が人の確認を待っている項目の数。確認待ちと、修正の実行が動いている項目。 */
   inReview?: number;
   paused?: number;
   /** 一時停止の実行。作業項目も一時停止にある。 */
@@ -195,11 +196,8 @@ function setUp(options: Options = {}) {
                 : "running",
             },
       countByStatus: (status) =>
-        status === "in_review"
-          ? (options.inReview ?? 0)
-          : status === "paused"
-            ? (options.paused ?? 0)
-            : 0,
+        status === "paused" ? (options.paused ?? 0) : 0,
+      countOpenPullRequests: () => options.inReview ?? 0,
     },
     products: {
       listRepositoryRegistrations: () =>

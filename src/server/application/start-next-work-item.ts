@@ -88,7 +88,7 @@ type StartNextDeps = {
     | "findById"
     | "setStatus"
     | "startRevision"
-    | "countByStatus"
+    | "countOpenPullRequests"
   >;
   /** 並んでいる修正依頼。実行を始めていない、取り下げていない依頼を読む。 */
   readonly changeRequests: Pick<ChangeRequestRepository, "listQueued">;
@@ -331,9 +331,8 @@ async function startNext(
       ? humanWorkOrIdle(deps, memory, settings.autoRun)
       : { idle: usage };
   }
-  if (
-    deps.workItems.countByStatus("in_review") >= settings.reviewBacklogLimit
-  ) {
+  // 修正の実行が動いている間も、PR は開いたまま、人の確認を待っている。確認待ちと同じく数える。
+  if (deps.workItems.countOpenPullRequests() >= settings.reviewBacklogLimit) {
     return { idle: "review_backlog" };
   }
   if (usage !== undefined) return { idle: usage };

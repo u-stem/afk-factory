@@ -36,6 +36,8 @@ function cancelChange(run: Run, now: Date): StatusChange {
     actor: "human",
     reason: "cancel",
     runId: run.id,
+    // 並んでいる修正依頼は、完了と中止の項目では始められない。取り下げて、取り下げ済みにそろえる。
+    withdrawRequests: true,
   };
   if (run.result === "failed") return change;
   return {

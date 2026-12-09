@@ -70,6 +70,8 @@ export function createRetryWorkItem(deps: {
       actor: "human",
       reason: "retry",
       runId: null,
+      // やり直すと新しい PR になる。古い PR への依頼は始められないので、取り下げる。
+      withdrawRequests: true,
     })
       ? { ok: true }
       : { ok: false, reason: "not_retryable" };

@@ -4,10 +4,13 @@ import {
   count,
   desc,
   eq,
+  exists,
   inArray,
+  isNotNull,
   isNull,
   lte,
   notInArray,
+  or,
   sql,
 } from "drizzle-orm";
 
@@ -129,6 +132,29 @@ function recordStatusChange(
     Object.values(change.run).some((value) => value !== undefined)
   ) {
     tx.update(runs).set(change.run).where(eq(runs.id, change.runId)).run();
+  }
+  // 書く列のない変更は、`run` と同じく、触れない。
+  if (
+    change.otherRun !== undefined &&
+    Object.values(change.otherRun.changes).some((value) => value !== undefined)
+  ) {
+    tx.update(runs)
+      .set(change.otherRun.changes)
+      .where(eq(runs.id, change.otherRun.id))
+      .run();
+  }
+  // 項目が、並んでいる依頼を始められない状態へ移るときは、並んでいる依頼を取り下げる。取り下げは、実行を始めていない依頼にだけ効く。
+  if (change.withdrawRequests === true) {
+    tx.update(changeRequests)
+      .set({ withdrawnAt: change.at })
+      .where(
+        and(
+          eq(changeRequests.workItemId, id),
+          isNull(changeRequests.runId),
+          isNull(changeRequests.withdrawnAt),
+        ),
+      )
+      .run();
   }
   tx.insert(workItemStatusChanges)
     .values({
@@ -517,6 +543,39 @@ export function createSqliteWorkItemRepository(
           .select({ n: count() })
           .from(workItems)
           .where(and(ALIVE, eq(workItems.status, status)))
+          .all(),
+      );
+    },
+
+    countOpenPullRequests() {
+      // 確認待ちの項目と、修正の実行が進行中か一時停止の項目。修正の実行の間も、PR は開いたままである。
+      // 項目の状態と実行の結果は、同じトランザクションで移すので、動いている修正の実行は、進行中か一時停止の項目にしかない。
+      const revising = db
+        .select({ id: runs.id })
+        .from(runs)
+        .where(
+          and(
+            eq(runs.workItemId, workItems.id),
+            isNotNull(runs.originRunId),
+            inArray(runs.result, ["running", "paused"]),
+          ),
+        );
+      return countOf(
+        db
+          .select({ n: count() })
+          .from(workItems)
+          .where(
+            and(
+              ALIVE,
+              or(
+                eq(workItems.status, "in_review"),
+                and(
+                  inArray(workItems.status, ["running", "paused"]),
+                  exists(revising),
+                ),
+              ),
+            ),
+          )
           .all(),
       );
     },

@@ -129,6 +129,7 @@ describe("createCancelWorkItem", () => {
             actor: "human",
             reason: "cancel",
             runId: "run-1",
+            withdrawRequests: true,
             run: {
               result: "canceled",
               finishedAt: NOW,
@@ -191,7 +192,13 @@ describe("createCancelWorkItem", () => {
       [
         "failed",
         "canceled",
-        { at: NOW, actor: "human", reason: "cancel", runId: "run-1" },
+        {
+          at: NOW,
+          actor: "human",
+          reason: "cancel",
+          runId: "run-1",
+          withdrawRequests: true,
+        },
       ],
     ]);
   });

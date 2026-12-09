@@ -451,6 +451,8 @@ const startNextWorkItem = createStartNextWorkItem({
 });
 const syncPullRequests = createSyncPullRequests({
   runs: runRepository,
+  // 修正の実行が動いている間に PR が終わったら、その流れを止める。
+  control,
   workItems: repository,
   pullRequests,
   git,

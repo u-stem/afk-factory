@@ -118,13 +118,42 @@ function setUp(options: Options = {}) {
 }
 
 describe("createPauseWorkItem", () => {
-  test("refuses to pause a revision run", () => {
+  test("pauses a revision run like any other run", () => {
     const { pause, changes } = setUp({ revision: true });
 
-    expect([pause("item-1"), changes]).toEqual([
-      { ok: false, reason: "not_pausable" },
-      [],
+    expect([pause("item-1"), changes.map(([from, to]) => [from, to])]).toEqual([
+      { ok: true },
+      [["running", "paused"]],
     ]);
+  });
+
+  test("writes the pause of a revision run as a user pause of the run", () => {
+    const { pause, changes } = setUp({ revision: true });
+
+    pause("item-1");
+
+    expect(changes[0]?.[2].run).toEqual({
+      result: "paused",
+      pauseReason: "user",
+      pausedAt: NOW,
+      resumeAt: null,
+      resumeRequestedAt: null,
+    });
+  });
+
+  test("stops the flow of a revision run", () => {
+    const { pause, stopped } = setUp({ revision: true });
+
+    pause("item-1");
+
+    expect(stopped).toEqual(["run-1"]);
+  });
+
+  test("refuses to pause a revision run in the critical section", () => {
+    expect(setUp({ revision: true, canStop: false }).pause("item-1")).toEqual({
+      ok: false,
+      reason: "not_pausable",
+    });
   });
 
   test("pauses the item and the run in one human change", () => {

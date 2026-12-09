@@ -100,6 +100,28 @@ describe("createRecentFinishedRuns with the SQLite repositories", () => {
     expect(cache.recent().map((run) => run.id)).toEqual(["run-1"]);
   });
 
+  test("leaves out a failed revision run, so that it does not join a repeated failure", () => {
+    const { cache, runs } = setUp();
+    runs.update("run-1", { result: "failed", finishedAt: FINISHED_AT });
+    runs.add({
+      id: "run-2",
+      workItemId: "item-a",
+      attempt: 2,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: AT,
+    });
+
+    runs.update("run-2", {
+      originRunId: "run-1",
+      result: "failed",
+      failureKind: "branch_diverged",
+      finishedAt: new Date(FINISHED_AT.getTime() + 1000),
+    });
+
+    expect(cache.recent().map((run) => run.id)).toEqual(["run-1"]);
+  });
+
   test("reads the finished runs again after a restart", () => {
     const { runs } = setUp();
     runs.update("run-1", { result: "failed", finishedAt: FINISHED_AT });

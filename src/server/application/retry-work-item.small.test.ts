@@ -165,7 +165,13 @@ describe("createRetryWorkItem", () => {
     await retry("item-1");
 
     expect(changes).toEqual([
-      { at: NOW, actor: "human", reason: "retry", runId: null },
+      {
+        at: NOW,
+        actor: "human",
+        reason: "retry",
+        runId: null,
+        withdrawRequests: true,
+      },
     ]);
   });
 

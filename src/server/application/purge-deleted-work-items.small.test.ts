@@ -31,6 +31,7 @@ function setUp() {
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
     startRevision: () => false,
+    countOpenPullRequests: () => 0,
   };
   const purge = createPurgeDeletedWorkItems({
     repository,

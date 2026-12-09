@@ -4,18 +4,22 @@ import {
   count,
   desc,
   eq,
+  gt,
   inArray,
   isNotNull,
   isNull,
   max,
   ne,
+  notExists,
   or,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 
 import type {
   InReviewRun,
   NewRevisionRun,
   NewRun,
+  RevisingRun,
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
@@ -191,7 +195,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
       return db
         .select(RUN_COLUMNS)
         .from(runs)
-        .where(isNotNull(runs.finishedAt))
+        .where(and(isNotNull(runs.finishedAt), isNull(runs.originRunId)))
         .orderBy(desc(runs.finishedAt), desc(runs.id))
         .limit(limit)
         .all()
@@ -310,6 +314,68 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
           }
           return { ...run, workItemKind };
         });
+    },
+
+    listRevising() {
+      return db
+        .select({ ...RUN_COLUMNS, workItemKind: workItems.kind })
+        .from(runs)
+        .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+        .where(
+          and(
+            isNotNull(runs.originRunId),
+            inArray(runs.result, ["running", "paused"]),
+            inArray(workItems.status, ["running", "paused"]),
+          ),
+        )
+        .orderBy(asc(runs.startedAt), asc(runs.id))
+        .all()
+        .map(({ workItemKind, ...row }): RevisingRun => {
+          const run = toRun(row);
+          if (!isWorkItemKind(workItemKind)) {
+            throw new Error(
+              `Invalid work item row ${run.workItemId}: kind invalid_value`,
+            );
+          }
+          return { ...run, workItemKind };
+        });
+    },
+
+    listFailedRevisionsInReview() {
+      // 項目の最新の実行は、開始の新しい順、回数の大きい順の先頭(`listByWorkItem`)。同じ項目に、それより新しい実行がない実行を選ぶ。
+      const newer = alias(runs, "newer_runs");
+      return db
+        .select(RUN_COLUMNS)
+        .from(runs)
+        .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+        .where(
+          and(
+            eq(runs.result, "failed"),
+            isNotNull(runs.originRunId),
+            eq(workItems.status, "in_review"),
+            isNull(workItems.deletedAt),
+            notExists(
+              db
+                .select({ id: newer.id })
+                .from(newer)
+                .where(
+                  and(
+                    eq(newer.workItemId, runs.workItemId),
+                    or(
+                      gt(newer.startedAt, runs.startedAt),
+                      and(
+                        eq(newer.startedAt, runs.startedAt),
+                        gt(newer.attempt, runs.attempt),
+                      ),
+                    ),
+                  ),
+                ),
+            ),
+          ),
+        )
+        .orderBy(desc(runs.startedAt), asc(runs.id))
+        .all()
+        .map(toRun);
     },
 
     closedPullRequestRunIds(workItemId) {
