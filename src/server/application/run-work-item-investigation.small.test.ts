@@ -867,6 +867,188 @@ describe("an investigation", () => {
     });
   });
 
+  describe("a report call that fails hard", () => {
+    function stopped(
+      kind: "budget_exceeded" | "timed_out" | "error" | "usage_limited",
+    ): AgentOutcome {
+      return {
+        kind,
+        sessionId: "session-1",
+        totalCostUsd: 1,
+        detail: "secret agent words",
+        durationMs: 60_000,
+        rateLimit: null,
+      };
+    }
+
+    test.each(["budget_exceeded", "timed_out", "error"] as const)(
+      "concludes with the text of the investigation when the report call ends with %s",
+      async (kind) => {
+        const world = setUp({
+          outcomes: [completed(null, "Looked at it."), stopped(kind)],
+        });
+
+        await world.start();
+
+        expect(world.latest().report).toEqual({
+          conclusion: "Looked at it.",
+          findings: [],
+          unverified: [],
+          nextSteps: [],
+          unstructured: true,
+          truncated: false,
+        });
+      },
+    );
+
+    test("moves the item to reported", async () => {
+      const world = setUp({
+        outcomes: [completed(null, "Looked at it."), stopped("error")],
+      });
+
+      await world.start();
+
+      expect(world.statuses).toEqual([
+        { from: "running", to: "reported", reason: "reported" },
+      ]);
+    });
+
+    test("keeps the run succeeded", async () => {
+      const world = setUp({
+        outcomes: [completed(null, "Looked at it."), stopped("error")],
+      });
+
+      await world.start();
+
+      expect(world.latest().result).toBe("succeeded");
+    });
+
+    test.each([
+      ["budget_exceeded", "the report call used up the budget"],
+      ["timed_out", "the report call used up the time limit"],
+      ["error", "the report call failed"],
+    ] as const)(
+      "records on the run that the report call ended with %s",
+      async (kind, note) => {
+        const world = setUp({
+          outcomes: [completed(null, "Looked at it."), stopped(kind)],
+        });
+
+        await world.start();
+
+        expect(world.latest().failureDetail).toBe(
+          `${note}; the text of the investigation is the report`,
+        );
+      },
+    );
+
+    test("records both when the item moved before the report was written", async () => {
+      const world = setUp({
+        moved: false,
+        outcomes: [completed(null, "Looked at it."), stopped("error")],
+      });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toBe(
+        "the report call failed; the text of the investigation is the report\n\nwork item moved before the report was written",
+      );
+    });
+
+    test("does not copy the words of the agent into the record", async () => {
+      const world = setUp({
+        outcomes: [completed(null, "Looked at it."), stopped("error")],
+      });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).not.toContain("secret");
+    });
+
+    test("uses the plain text of the first report answer when the second call fails", async () => {
+      const world = setUp({
+        outcomes: [
+          completed(null, "Looked at it."),
+          completed({ nope: 1 }, "plain A"),
+          stopped("error"),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().report?.conclusion).toBe("plain A");
+    });
+
+    test("fails as before when the investigation left no text", async () => {
+      const world = setUp({
+        outcomes: [completed(null, ""), stopped("error")],
+      });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        failureKind: "agent_error",
+      });
+    });
+
+    test("fails as before when a run asked again for the report has no text", async () => {
+      const world = setUp({
+        run: { ...PAUSED_RUN, phase: "reporting" },
+        outcomes: [stopped("budget_exceeded")],
+      });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        failureKind: "budget_exceeded",
+      });
+    });
+
+    test("pauses and does not conclude when the report call reaches the usage limit", async () => {
+      const world = setUp({
+        outcomes: [completed(null, "Looked at it."), stopped("usage_limited")],
+      });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({ result: "paused" });
+    });
+
+    test("fails when the report call finds that the extension files changed", async () => {
+      const world = setUp({
+        outcomes: [
+          completed(null, "Looked at it."),
+          {
+            kind: "extension_mismatch",
+            sessionId: "session-1",
+            mismatches: ["changed"],
+            durationMs: 1,
+          },
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        failureKind: "extension_mismatch",
+      });
+    });
+
+    test("does not turn a failure of the investigation itself into a report", async () => {
+      const world = setUp({ outcomes: [stopped("error")] });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        failureKind: "agent_error",
+      });
+    });
+  });
+
   describe("continuing a paused run", () => {
     test("asks the same session to continue the investigation", async () => {
       const world = setUp({ run: PAUSED_RUN });

@@ -15,6 +15,7 @@ import {
   type InvestigationReport,
   unstructuredInvestigationReport,
 } from "@/server/domain/investigation";
+import type { FailureKind } from "@/server/domain/run";
 
 /**
  * 調査の項目の、設定のファイルを読む。
@@ -68,28 +69,65 @@ export async function investigate(
     workText = worked.resultText;
   }
   setPhase(context, "reporting");
+  const written = await writeReport(context, workText);
+  await conclude(context, written.report, written.note);
+}
+
+// 報告の起動の失敗のうち、調べた結果を捨てずに、調査の文で終えてよいもの。
+// 利用の上限は一時停止にして再開で頼み直すので、含めない。拡張のファイルの食い違いは、守りの失敗なので、含めない。
+const REPORT_FALLBACK_NOTES: Readonly<Partial<Record<FailureKind, string>>> = {
+  budget_exceeded: "the report call used up the budget",
+  time_exceeded: "the report call used up the time limit",
+  agent_error: "the report call failed",
+};
+
+// 報告を書かせる。決まった形の報告を得るか、平文の報告にするか、失敗にする。
+// 報告の起動が、予算か時間の上限に達するか、エージェントの誤りで終わったときは、平文があれば、それを結論に入れて終える。
+// 調べた作業を、報告の起動の失敗で捨てないため。平文は、報告の起動の最後の文、調査の最後の文の順に使う。
+// 終えたことの印(`note`)は、エージェントの文を含まない決まった文にする。
+async function writeReport(
+  context: RunContext,
+  workText: string | undefined,
+): Promise<{ report: InvestigationReport; note?: string }> {
   const { investigationReport: format } = context.deps;
-  const first = await context.session.answer(
-    reportPrompt(false),
-    format.jsonSchema,
-  );
-  let report = format.parse(first.structuredOutput);
-  let plain = first.resultText;
-  if (report === undefined) {
-    const second = await context.session.answer(
-      reportPrompt(true),
+  let plain: string | undefined;
+  try {
+    const first = await context.session.answer(
+      reportPrompt(false),
       format.jsonSchema,
     );
-    report = format.parse(second.structuredOutput);
-    // 平文は、新しい答えを先に使う。
-    plain =
-      second.resultText.trim() === "" ? first.resultText : second.resultText;
+    let report = format.parse(first.structuredOutput);
+    plain = first.resultText;
+    if (report === undefined) {
+      const second = await context.session.answer(
+        reportPrompt(true),
+        format.jsonSchema,
+      );
+      report = format.parse(second.structuredOutput);
+      // 平文は、新しい答えを先に使う。
+      plain =
+        second.resultText.trim() === "" ? first.resultText : second.resultText;
+    }
+    const result = report ?? unstructuredInvestigationReport([plain, workText]);
+    if (result === undefined) {
+      throw new RunFailure("no_result", "the agent wrote no result");
+    }
+    return { report: result };
+  } catch (error) {
+    const note =
+      error instanceof RunFailure
+        ? REPORT_FALLBACK_NOTES[error.kind]
+        : undefined;
+    const fallback =
+      note === undefined
+        ? undefined
+        : unstructuredInvestigationReport([plain, workText]);
+    if (note === undefined || fallback === undefined) throw error;
+    return {
+      report: fallback,
+      note: `${note}; the text of the investigation is the report`,
+    };
   }
-  const result = report ?? unstructuredInvestigationReport([plain, workText]);
-  if (result === undefined) {
-    throw new RunFailure("no_result", "the agent wrote no result");
-  }
-  await conclude(context, result);
 }
 
 // 報告を書いて終える。次の順に行う。
@@ -100,6 +138,7 @@ export async function investigate(
 async function conclude(
   context: RunContext,
   report: InvestigationReport,
+  note: string | undefined,
 ): Promise<void> {
   const { deps, run, stop, worktree, base } = context;
   stop.check();
@@ -116,10 +155,12 @@ async function conclude(
   // ここから書き終えるまで、一時停止と中止を受けない。報告を書いた後に、作業項目を止めないため。
   stop.enterCritical();
   const finishedAt = deps.clock.now();
+  // 報告の起動が失敗して、調査の文で終えたときは、そのことを実行に残す。成功の実行の `failureDetail` は、画面に出さない記録である。
   const succeeded: RunChanges = {
     result: "succeeded",
     report,
     finishedAt,
+    ...(note === undefined ? {} : { failureDetail: note }),
   };
   // 実行と作業項目は、1つのトランザクションで移す。間で止まると、報告を持つ実行だけが終わり、作業項目が進行中のまま残るため。
   // 作業項目が先に動かされていれば、報告は実行に残し、そのことだけを書く。
@@ -134,7 +175,9 @@ async function conclude(
   ) {
     deps.runs.update(run.id, {
       ...succeeded,
-      failureDetail: "work item moved before the report was written",
+      failureDetail: [note, "work item moved before the report was written"]
+        .filter((line) => line !== undefined)
+        .join("\n\n"),
     });
   }
   // 報告は書いてあるので、片付けに失敗しても、実行は成功のまま残す。
