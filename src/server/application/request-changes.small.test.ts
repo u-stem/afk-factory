@@ -97,6 +97,7 @@ function setup(options: Options = {}) {
   const { stored = item("in_review"), inReview = [run("run-1", "item-1")] } =
     options;
   const added: NewChangeRequest[] = [];
+  const nudges = { count: 0 };
   const requestChanges = createRequestChanges({
     workItems: {
       findById: (id) => (stored?.id === id ? stored : undefined),
@@ -110,8 +111,11 @@ function setup(options: Options = {}) {
     },
     clock: { now: () => NOW },
     idGenerator: { generate: () => "req-1" },
+    onMayStart: () => {
+      nudges.count += 1;
+    },
   });
-  return { requestChanges, added };
+  return { requestChanges, added, nudges };
 }
 
 describe("createRequestChanges", () => {
@@ -120,6 +124,30 @@ describe("createRequestChanges", () => {
       ok: true,
     });
   });
+
+  test("asks the start check to run once after it queued the request", () => {
+    const { requestChanges, nudges } = setup();
+
+    requestChanges("item-1", { content: "Fix it" });
+
+    expect(nudges.count).toBe(1);
+  });
+
+  test.each<[string, Options, string]>([
+    ["an invalid request", {}, "  "],
+    ["a missing item", { stored: null }, "Fix it"],
+    ["an item that is not in review", { stored: item("running") }, "Fix it"],
+    ["a request that is already queued", { queued: QUEUED }, "Fix it"],
+  ])(
+    "does not ask the start check to run for %s",
+    (_case, options, content) => {
+      const { requestChanges, nudges } = setup(options);
+
+      requestChanges("item-1", { content });
+
+      expect(nudges.count).toBe(0);
+    },
+  );
 
   test("adds a human request to the run that created the pull request", () => {
     const { requestChanges, added } = setup();

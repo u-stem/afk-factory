@@ -29,12 +29,13 @@ export type RequestChanges = (
 /**
  * 確認待ちの作業項目に、人の修正依頼を出すユースケースを作る。
  *
- * 依頼を並べるだけで、実行は始めない。
+ * 依頼を並べて、着手の確かめを促す。実行を始めるのは、着手の確かめである(`start-next-work-item.ts`)。
+ * 枠が空いていれば、次の間隔を待たずに始める。
  * 出どころは、いつも人(`human`)にする。入口の本文からは受け取らない。
  * 依頼は、PR を作った実行に結ぶ。同期の取り込み(`createSyncPullRequests`)と同じく、`listInReview` が返す、項目の最新の実行を使う。
  * 確かめと書き込みの間に await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
  *
- * @param deps 作業項目、実行、修正依頼の保存先と、時刻と ID の ports。
+ * @param deps 作業項目、実行、修正依頼の保存先と、時刻と ID の ports、並べた後に着手の確かめを促す関数。
  * @returns 項目がないか消してあれば `not_found` を、内容が決まりに合わなければ `invalid` を、受けられなければ `ChangeRequestRefusal` の理由を、並べたら成功を返す関数。
  */
 export function createRequestChanges(deps: {
@@ -43,6 +44,8 @@ export function createRequestChanges(deps: {
   readonly changeRequests: Pick<ChangeRequestRepository, "add" | "findQueued">;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
+  /** 依頼を並べた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
+  readonly onMayStart: () => void;
 }): RequestChanges {
   return (workItemId, input) => {
     const item = deps.workItems.findById(workItemId);
@@ -73,6 +76,7 @@ export function createRequestChanges(deps: {
       content: content.value,
       requestedAt: deps.clock.now(),
     });
+    deps.onMayStart();
     return { ok: true };
   };
 }

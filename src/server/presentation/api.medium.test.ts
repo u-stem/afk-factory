@@ -274,6 +274,7 @@ beforeEach(() => {
       workItems: repository,
       runs: runRepository,
       changeRequests: changeRequestRepository,
+      onMayStart: () => {},
       ...ports,
     }),
     withdrawChangeRequest: createWithdrawChangeRequest({
@@ -1491,5 +1492,120 @@ describe("assembled change request API", () => {
     const response = await withdraw("0192ce07-8c4f-7d66-afec-2482b5c9b03c");
 
     expect(response.status).toBe(404);
+  });
+});
+
+describe("assembled revision run API", () => {
+  // PR を作った実行 run-1 と、その依頼で始めた修正の実行 run-2 を持つ項目。修正の実行は、確認待ちから始まる。
+  async function addRevisedItem(): Promise<string> {
+    const id = await addItem();
+    const runs = createSqliteRunRepository(db);
+    runs.add({
+      id: "run-1",
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: new Date("2026-12-04T09:00:00.000Z"),
+    });
+    runs.update("run-1", {
+      result: "succeeded",
+      startSha: "a".repeat(40),
+      prNumber: 7,
+      prUrl: "https://github.com/acme/web/pull/7",
+    });
+    db.update(workItems)
+      .set({ status: "in_review" })
+      .where(eq(workItems.id, id))
+      .run();
+    await api.request(`/api/work-items/${id}/change-request`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify({ content: "Rename the helper." }),
+    });
+    const [queued] = createSqliteChangeRequestRepository(db).listQueued();
+    createSqliteWorkItemRepository(db).startRevision({
+      requestId: queued?.id ?? "",
+      run: {
+        id: "run-2",
+        workItemId: id,
+        attempt: 2,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: new Date("2026-12-04T10:00:00.000Z"),
+        originRunId: "run-1",
+        startSha: "a".repeat(40),
+        prNumber: 7,
+        prUrl: "https://github.com/acme/web/pull/7",
+        defaultBranch: "main",
+      },
+      change: {
+        at: new Date("2026-12-04T10:00:00.000Z"),
+        actor: "human",
+        reason: "change_requested",
+        runId: "run-2",
+      },
+    });
+    return id;
+  }
+
+  test("shows the run that created the pull request and the request on the revision run", async () => {
+    const id = await addRevisedItem();
+
+    expect(await get(`/api/work-items/${id}/runs`)).toMatchObject({
+      items: [
+        {
+          id: "run-2",
+          originRunId: "run-1",
+          changeRequest: {
+            content: "Rename the helper.",
+            source: "human",
+            requestedAt: expect.any(String),
+          },
+        },
+        { id: "run-1", originRunId: null, changeRequest: null },
+      ],
+    });
+  });
+
+  test("no longer shows the request as queued once it started a run", async () => {
+    const id = await addRevisedItem();
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "running",
+      changeRequest: null,
+    });
+  });
+
+  test("refuses to pause the revision run", async () => {
+    const id = await addRevisedItem();
+
+    const response = await api.request(`/api/work-items/${id}/pause`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: "{}",
+    });
+
+    expect({
+      status: response.status,
+      body: await response.json(),
+    }).toEqual({
+      status: 409,
+      body: { error: "Conflict", reason: "not_pausable" },
+    });
+  });
+
+  test("returns the item to review when a person stops the revision run", async () => {
+    const id = await addRevisedItem();
+
+    await api.request(`/api/work-items/${id}/cancel`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: "{}",
+    });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "in_review",
+    });
   });
 });

@@ -439,6 +439,7 @@ const startNextWorkItem = createStartNextWorkItem({
     products: productRepository,
     configs: repositoryConfigs,
   }),
+  changeRequests: changeRequestRepository,
   blocks,
   state: startState,
   clock: systemClock,
@@ -638,13 +639,14 @@ const apiUseCases: ApiUseCases = {
     workItems: repository,
     runs: runRepository,
   }),
-  // 依頼を並べるだけで、実行は始めない。
+  // 依頼を並べ、着手の確かめを促す。実行は、着手の確かめが始める。
   requestChanges: createRequestChanges({
     workItems: repository,
     runs: runRepository,
     changeRequests: changeRequestRepository,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
+    onMayStart: startSoon,
   }),
   withdrawChangeRequest: createWithdrawChangeRequest({
     workItems: repository,
