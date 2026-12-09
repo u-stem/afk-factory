@@ -10,7 +10,8 @@ import type { CoverageMapData } from "istanbul-lib-coverage";
 import type { Instrumenter } from "istanbul-lib-instrument";
 import instrumenterPackage from "istanbul-lib-instrument/package.json";
 
-import { findShortfalls, MINIMUM_PCT, shouldInstrument } from "./policy";
+import { FRAGMENT_DIR_ENV, writeFragment } from "./fragment";
+import { shouldInstrument } from "./policy";
 
 const ROOT = resolve(import.meta.dir, "../..");
 const CACHE_DIR = join(ROOT, "node_modules/.cache/coverage-instrument");
@@ -69,49 +70,55 @@ function isCoverageData(value: unknown): value is CoverageMapData {
   return typeof value === "object" && value !== null;
 }
 
-async function reportAndCheck() {
+function readCoverageData(): CoverageMapData | null {
   const data: unknown = Reflect.get(globalThis, "__coverage__");
-  if (!isCoverageData(data)) {
-    // 埋め込んだのにデータが無いなら、埋め込んだコードが記録していない。
-    // 黙って通すと 100% の検査が無効になるので、失敗させる。
-    if (instrumentedFiles > 0) {
-      console.error("Coverage data is missing: instrumentation did not run");
-      process.exitCode = 1;
-    }
-    return;
-  }
+  return isCoverageData(data) ? data : null;
+}
 
-  const [{ createCoverageMap }, { createContext }, reports] = await Promise.all(
-    [
-      import("istanbul-lib-coverage"),
-      import("istanbul-lib-report"),
-      import("istanbul-reports"),
-    ],
-  );
-  const coverageMap = createCoverageMap(data);
-  const context = createContext({ dir: REPORT_DIR, coverageMap });
-  reports.create("text", { skipFull: true }).execute(context);
-  reports.create("text-summary").execute(context);
-  // 書き出しは数ミリ秒で済むので、毎回出す。
-  reports.create("html").execute(context);
-  reports.create("lcovonly").execute(context);
+// ワーカーごと(隔離するときはファイルごと)に、別のグローバルでこのファイルが読まれる。
+// 書き出す名前は、グローバルごとに変える。
+const FRAGMENT_ID = `${process.pid}-${crypto.randomUUID()}`;
 
-  const { statements, branches, functions, lines } =
-    coverageMap.getCoverageSummary();
-  const shortfalls = findShortfalls(
-    { statements, branches, functions, lines },
-    MINIMUM_PCT,
+// `bun test --parallel` では、1つのプロセスだけでは全体の数字が分からない。
+// run.ts が渡したフォルダに書き出し、run.ts が合わせて判定する。
+function writeCoverageFragment(dir: string) {
+  mkdirSync(dir, { recursive: true });
+  writeFragment(dir, FRAGMENT_ID, {
+    instrumentedFiles,
+    data: readCoverageData(),
+  });
+}
+
+async function reportAndCheck() {
+  const { evaluateCoverage, writeReports } = await import("./report");
+  const { coverageMap, error } = evaluateCoverage(
+    readCoverageData(),
+    instrumentedFiles,
   );
-  if (shortfalls.length > 0) {
-    const list = shortfalls.map((s) => `${s.metric} ${s.pct}%`).join(", ");
-    console.error(`Coverage is below ${MINIMUM_PCT}%: ${list}`);
+  if (coverageMap !== undefined) await writeReports(coverageMap, REPORT_DIR);
+  if (error !== undefined) {
+    console.error(error);
     process.exitCode = 1;
   }
+}
+
+function finish() {
+  const fragmentDir = process.env[FRAGMENT_DIR_ENV];
+  if (fragmentDir !== undefined) return writeCoverageFragment(fragmentDir);
+  if (process.env.BUN_TEST_WORKER_ID !== undefined) {
+    // ワーカーの終了コードは、`bun test` の終了コードに届かない。
+    // 渡し先が無いまま黙って通すと、検査が無効になるので、せめて目立たせる。
+    console.error(
+      "Coverage is not checked: run the tests with `bun run test:parallel`",
+    );
+    return;
+  }
+  return reportAndCheck();
 }
 
 // `COVERAGE=off bun test ...` で計測を外せる。
 // `-t` などで一部のテストだけを流すと、下限を割って失敗するため。
 if (process.env.COVERAGE !== "off") {
   registerInstrumentation();
-  afterAll(reportAndCheck);
+  afterAll(finish);
 }

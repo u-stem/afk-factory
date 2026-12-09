@@ -38,5 +38,6 @@ jobs:
       # afkctl の zsh の補完のテストが、本物の zsh を動かす。ランナーには入っていないので入れる。
       # CI では、zsh か bash がなければ、そのテストを飛ばさず失敗にする(src/cli/completion.medium.test.ts)。
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends zsh
-      - run: bun test --pass-with-no-tests
+      # ファイルを複数のプロセスに分けて流し、カバレッジを1つに合わせて下限を判定する(docs/development/testing.md)。
+      - run: bun run test:parallel
       - run: gitleaks git --redact

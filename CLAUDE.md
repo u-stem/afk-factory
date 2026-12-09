@@ -17,7 +17,7 @@
 | 型検査                 | `bunx tsc --noEmit`                                         |
 | 依存の向きの検査       | `bunx --bun depcruise --config .dependency-cruiser.cjs src` |
 | 未使用コードの検出     | `bunx knip`                                                 |
-| テスト                 | `bun test --pass-with-no-tests`                             |
+| テスト                 | `bun run test:parallel`                                     |
 | 依存の脆弱性の検査     | `bun audit`                                                 |
 
 変更を終える前に、表の次の7つを、すべて実行して通すこと。
@@ -201,6 +201,9 @@
 
 - `bun:test` を使う
   - テストは対象のファイルの隣に置く
+- 全体は `bun run test:parallel` で流す
+  - 一部のファイルだけを流すときは `COVERAGE=off bun test <パス>` を使う
+  - 並行して流す理由と仕組みは `docs/development/testing.md` の「並行して流す」にある
 - ファイル名でサイズを示す（`*.small.test.ts`、`*.medium.test.ts`）
 - テストが読み込んだ `src/` のファイルは、カバレッジをすべて 100% にする
 - 書き方、テストを書くファイル、カバレッジの基準、計測を外す `COVERAGE=off` は `docs/development/testing.md` にある

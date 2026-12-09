@@ -11,6 +11,7 @@
     "db:reset": "bun tools/db/reset.ts",
     "dev": "bun tools/dev/main.ts",
     "start": "NODE_ENV=production bun src/server/main.ts",
+    "test:parallel": "bun tools/coverage/run.ts",
     "typecheck": "tsc --noEmit",
     "ui-check": "bun tools/ui-check/main.ts"
   },
