@@ -186,6 +186,7 @@ export function summary(
     run: null,
     repository: null,
     startBlocker: null,
+    changeRequestQueued: false,
     ...overrides,
   };
 }

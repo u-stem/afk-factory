@@ -307,6 +307,7 @@ describe("GET /api/work-items", () => {
             repository: null,
             run: null,
             startBlocker: null,
+            changeRequestQueued: false,
             effectiveRepository: null,
           },
         ],
@@ -333,6 +334,7 @@ describe("GET /api/work-items", () => {
             finishedAt: null,
             run: null,
             startBlocker: null,
+            changeRequestQueued: false,
             repository: null,
           },
         ],
@@ -374,6 +376,7 @@ describe("GET /api/work-items", () => {
               pausedMs: 0,
             },
             startBlocker: null,
+            changeRequestQueued: false,
             effectiveRepository: "acme/blog",
           },
         ],
@@ -411,13 +414,51 @@ describe("GET /api/work-items", () => {
               activeMs: 480_000,
               pausedMs: 0,
               resumesAt: null,
+              originRunId: null,
             },
             startBlocker: null,
+            changeRequestQueued: false,
             repository: "acme/blog",
           },
         ],
         doneCount: 0,
         doneCountByProduct: {},
+      },
+    });
+  });
+
+  test("tells that a change request is queued and which run the latest run revises", async () => {
+    const useCases = fakeUseCases({
+      listWorkItems: () => ({
+        items: [
+          {
+            id: ID,
+            source: "ui",
+            number: 12,
+            title: "Add a work item",
+            kind: "feature",
+            status: "in_review",
+            position: 0,
+            createdAt: CREATED_AT,
+            effectiveProductId: null,
+            finishedAt: null,
+            repository: "acme/blog",
+            run: { ...RUNNING_RUN, originRunId: "run-0", result: "failed" },
+            startBlocker: null,
+            effectiveRepository: "acme/blog",
+            changeRequestQueued: true,
+          },
+        ],
+        doneCount: 0,
+        doneCountByProduct: new Map(),
+      }),
+    });
+
+    const result = await send(useCases, "/api/work-items");
+
+    expect(result).toMatchObject({
+      body: {
+        items: [{ changeRequestQueued: true, run: { originRunId: "run-0" } }],
       },
     });
   });
@@ -440,6 +481,7 @@ describe("GET /api/work-items", () => {
             repository: null,
             run: null,
             startBlocker: "no_product",
+            changeRequestQueued: false,
             effectiveRepository: null,
           },
         ],
@@ -498,6 +540,7 @@ describe("GET /api/work-items/done", () => {
               repository: null,
               run: null,
               startBlocker: null,
+              changeRequestQueued: false,
             },
           ],
           hasMore: true,
@@ -528,6 +571,7 @@ describe("GET /api/work-items/done", () => {
             finishedAt: "2026-12-04T09:40:00.000Z",
             run: null,
             startBlocker: null,
+            changeRequestQueued: false,
           },
         ],
         hasMore: true,

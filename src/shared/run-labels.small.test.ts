@@ -13,6 +13,8 @@ import {
   hasStallReason,
   phaseText,
   progressNoteOf,
+  revisionNoticeText,
+  revisionStateOf,
   rowNoteOf,
   RUN_RESULT_LABELS,
   stallReasonText,
@@ -31,6 +33,7 @@ const RUN: WorkItemRunSummary = {
   activeMs: 0,
   pausedMs: 0,
   resumesAt: null,
+  originRunId: null,
 };
 
 // 時刻は、実行する場所の時間帯で組み立てる。書き出す文字も同じ時間帯のものなので、どの時間帯でも同じ結果になる。
@@ -38,12 +41,18 @@ const NOW_MS = new Date(2026, 11, 4, 8, 30).getTime();
 
 function item(
   status: WorkItemStatus,
-  overrides: Partial<Pick<WorkItemSummary, "run" | "startBlocker">> = {},
-): Pick<WorkItemSummary, "status" | "run" | "startBlocker"> {
+  overrides: Partial<
+    Pick<WorkItemSummary, "run" | "startBlocker" | "changeRequestQueued">
+  > = {},
+): Pick<
+  WorkItemSummary,
+  "status" | "run" | "startBlocker" | "changeRequestQueued"
+> {
   return {
     status,
     run: null,
     startBlocker: null,
+    changeRequestQueued: false,
     ...overrides,
   };
 }
@@ -87,6 +96,7 @@ describe("rowNoteOf", () => {
 
     expect(rowNoteOf(running, 3, NOW_MS)).toEqual({
       kind: "progress",
+      revision: false,
       phase: "直し 2/3",
       activeSinceMs: Date.parse(RUN.startedAt),
     });
@@ -116,6 +126,71 @@ describe("rowNoteOf", () => {
       kind: "pull_request",
       text: "PR #34",
       url: "https://github.com/example/repo/pull/34",
+    });
+  });
+
+  describe("an item in review with a change request", () => {
+    const REVIEWED = {
+      ...RUN,
+      result: "succeeded" as const,
+      prNumber: 34,
+      prUrl: "https://github.com/example/repo/pull/34",
+    };
+
+    test("adds that a queued request waits after the pull request", () => {
+      const queued = item("in_review", {
+        run: REVIEWED,
+        changeRequestQueued: true,
+      });
+
+      expect(rowNoteOf(queued, 2, NOW_MS)).toMatchObject({
+        kind: "pull_request",
+        text: "PR #34",
+        after: "修正待ち",
+      });
+    });
+
+    test("adds that the latest revision failed after the pull request", () => {
+      const failedRevision = item("in_review", {
+        run: { ...REVIEWED, result: "failed", originRunId: "run-0" },
+      });
+
+      expect(rowNoteOf(failedRevision, 2, NOW_MS)).toMatchObject({
+        kind: "pull_request",
+        after: "修正できませんでした",
+      });
+    });
+
+    test("adds nothing after a canceled revision", () => {
+      const canceledRevision = item("in_review", {
+        run: { ...REVIEWED, result: "canceled", originRunId: "run-0" },
+      });
+
+      expect(rowNoteOf(canceledRevision, 2, NOW_MS)).toEqual({
+        kind: "pull_request",
+        text: "PR #34",
+        url: "https://github.com/example/repo/pull/34",
+      });
+    });
+
+    test("adds nothing without a pull request", () => {
+      const withoutPullRequest = item("in_review", {
+        run: { ...REVIEWED, prNumber: null },
+        changeRequestQueued: true,
+      });
+
+      expect(rowNoteOf(withoutPullRequest, 2, NOW_MS)).toBeUndefined();
+    });
+  });
+
+  test("puts the revision mark before the phase of a running revision", () => {
+    const revising = item("running", {
+      run: { ...RUN, originRunId: "run-0" },
+    });
+
+    expect(rowNoteOf(revising, 2, NOW_MS)).toMatchObject({
+      kind: "progress",
+      revision: true,
     });
   });
 
@@ -302,6 +377,7 @@ describe("progressNoteOf", () => {
     });
 
     expect(progressNoteOf(running, 2)).toEqual({
+      revision: false,
       phase: "直し 1/2",
       activeSinceMs: Date.parse(RUN.startedAt) + 60_000,
     });
@@ -493,6 +569,82 @@ describe("hasStallReason", () => {
     ],
   ])("is false for %s", (_case, target) => {
     expect(hasStallReason(target)).toBe(false);
+  });
+});
+
+describe("revisionStateOf", () => {
+  const REVISION = { originRunId: "run-0", result: "failed" } as const;
+  const IMPLEMENTATION = { originRunId: null, result: "succeeded" } as const;
+
+  test("is queued while a request waits, whatever the latest run is", () => {
+    expect(
+      revisionStateOf(
+        { status: "in_review", changeRequestQueued: true },
+        REVISION,
+      ),
+    ).toBe("queued");
+  });
+
+  test("is failed after the latest run, a revision, failed", () => {
+    expect(
+      revisionStateOf(
+        { status: "in_review", changeRequestQueued: false },
+        REVISION,
+      ),
+    ).toBe("failed");
+  });
+
+  test.each([
+    ["a revision that succeeded", { ...REVISION, result: "succeeded" }],
+    ["a revision that was canceled", { ...REVISION, result: "canceled" }],
+    [
+      "an implementation run that failed",
+      { ...IMPLEMENTATION, result: "failed" },
+    ],
+    ["no run", null],
+    ["a run that is not known", undefined],
+  ] as const)("is nothing after %s", (_case, run) => {
+    expect(
+      revisionStateOf({ status: "in_review", changeRequestQueued: false }, run),
+    ).toBeUndefined();
+  });
+
+  test.each(["running", "failed", "paused", "done"] as const)(
+    "is nothing while the item is %s",
+    (status) => {
+      expect(
+        revisionStateOf({ status, changeRequestQueued: true }, REVISION),
+      ).toBeUndefined();
+    },
+  );
+});
+
+describe("revisionNoticeText", () => {
+  test.each([
+    ["queued", "実行の枠が空いたら、修正を始めます"],
+    ["failed", "修正できませんでした。PR は、依頼の前のままです"],
+  ] as const)("says what happens next (%s)", (state, text) => {
+    expect(revisionNoticeText(state)).toBe(text);
+  });
+});
+
+describe("hasStallReason for an item in review", () => {
+  test("is true while a change request waits", () => {
+    expect(
+      hasStallReason(item("in_review", { changeRequestQueued: true })),
+    ).toBe(true);
+  });
+
+  test("is true after a revision failed", () => {
+    const failedRevision = item("in_review", {
+      run: { ...RUN, result: "failed", originRunId: "run-0" },
+    });
+
+    expect(hasStallReason(failedRevision)).toBe(true);
+  });
+
+  test("is false for an item in review with nothing to tell", () => {
+    expect(hasStallReason(item("in_review"))).toBe(false);
   });
 });
 

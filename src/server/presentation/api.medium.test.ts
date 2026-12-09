@@ -162,6 +162,7 @@ beforeEach(() => {
       repository,
       runs: runRepository,
       products: productRepository,
+      changeRequests: changeRequestRepository,
       blocks,
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
@@ -465,6 +466,7 @@ describe("assembled API", () => {
             run: null,
             repository: null,
             startBlocker: "no_product",
+            changeRequestQueued: false,
           },
         ],
         doneCount: 0,

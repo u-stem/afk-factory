@@ -135,6 +135,7 @@ describe("createListFinishedWorkItems", () => {
         ...SUMMARY,
         run: RUN,
         startBlocker: null,
+        changeRequestQueued: false,
       },
     ]);
   });

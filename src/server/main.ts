@@ -486,6 +486,7 @@ const apiUseCases: ApiUseCases = {
     repository,
     runs: runRepository,
     products: productRepository,
+    changeRequests: changeRequestRepository,
     blocks,
   }),
   listFinishedWorkItems: createListFinishedWorkItems({

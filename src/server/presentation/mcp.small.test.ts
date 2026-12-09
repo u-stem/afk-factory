@@ -46,6 +46,7 @@ const SUMMARY: ListedWorkItem = {
   run: null,
   startBlocker: "no_product",
   effectiveRepository: null,
+  changeRequestQueued: false,
 };
 
 const DETAIL: WorkItemDetail = {

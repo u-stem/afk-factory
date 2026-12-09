@@ -394,9 +394,13 @@ export function toSummaryResponse(item: ListedWorkItem) {
             activeMs: item.run.activeMs,
             pausedMs: item.run.pausedMs,
             resumesAt: resumesAtOf(item.run),
+            // 修正の実行は、PR を作った実行を指す。行が、修正の実行の進み具合と失敗を、ふつうの実行と分けて出すため。
+            originRunId: item.run.originRunId,
           },
     repository: item.effectiveRepository,
     startBlocker: item.startBlocker,
+    // 実行を始めていない修正依頼があるか。内容は、一覧には載せない。
+    changeRequestQueued: item.changeRequestQueued,
   };
 }
 

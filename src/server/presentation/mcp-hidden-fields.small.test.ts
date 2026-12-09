@@ -82,6 +82,7 @@ const LISTED: ListedWorkItem = {
   effectiveRepository: null,
   run: RUN,
   startBlocker: null,
+  changeRequestQueued: false,
 };
 
 const DETAIL: WorkItemDetail = {
@@ -144,13 +145,19 @@ const CASES: readonly Case[] = [
     name: "a row of the list",
     api: toSummaryResponse(LISTED),
     mcp: workItemSummary,
-    hidden: {},
+    hidden: {
+      changeRequestQueued:
+        "A hint for the row on the screen; the MCP entry does not carry change requests (docs/development/entries.md).",
+    },
   },
   {
     name: "the latest run in a row of the list",
     api: toSummaryResponse(LISTED).run ?? {},
     mcp: workItemSummary.shape.run.unwrap(),
-    hidden: {},
+    hidden: {
+      originRunId:
+        "A hint for the row on the screen; the caller reads originRunId in the runs of the item instead.",
+    },
   },
   {
     name: "an item",

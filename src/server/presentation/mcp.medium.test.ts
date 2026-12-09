@@ -84,6 +84,7 @@ beforeEach(async () => {
       repository,
       runs: runRepository,
       products: productRepository,
+      changeRequests: createSqliteChangeRequestRepository(db),
       blocks,
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
