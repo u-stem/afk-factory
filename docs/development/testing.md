@@ -65,7 +65,7 @@ test.each([
 
 `tools/doc-check/references.medium.test.ts` が、文書の指す先が残っているかを確かめる。
 
-- 読む文書は、CLAUDE.md、README.md、`docs/` の Markdown である
+- 読む文書は、CLAUDE.md、README.md、`docs/` と `templates/` の Markdown である
 - 作業用の `docs/superpowers/` は読まない
 - 次の5つを確かめる
   - バッククォートで囲んだ、次のパスが、リポジトリにある
@@ -96,7 +96,7 @@ test.each([
 `tools/doc-check/line-length.medium.test.ts` が、文書の行が長すぎないか、2文以上を含まないかを確かめる。
 
 - 決まりの本文は、CLAUDE.md の「文書」にある
-- 読む文書は、README.md、CLAUDE.md、`docs/` の下の Markdown である
+- 読む文書は、README.md、CLAUDE.md、`docs/` と `templates/` の下の Markdown である
   - 作業用の `docs/superpowers/` は読まない
 - 失敗は、`パス:行` と、文字数と、文の数で示す
   - 失敗の文には、上限と直し方も添える
@@ -131,11 +131,11 @@ test.each([
 `tools/doc-check/textlint.medium.test.ts` が、文書の書き方が決まりに合っているかを確かめる。
 
 - 決まりの根拠は、`docs/development/writing.md` にある
-- 読む文書は、README.md、CLAUDE.md、`docs/` の下の Markdown である
+- 読む文書は、README.md、CLAUDE.md、`docs/` と `templates/` の下の Markdown である
   - 作業用の `docs/superpowers/` は読まない
 - textlint の API を、`bun test` の中で呼ぶ
   - 設定は、`.textlintrc.json`（だ・である調）と `.textlintrc.desumasu.json`（です・ます調）にある
-  - README.md と `docs/guide/` は、です・ます調の設定で読む
+  - README.md と `docs/guide/` と `templates/` は、です・ます調の設定で読む
   - 2つの設定の違いが、文体の指定だけであることも確かめる
   - 固定の悪い文を渡して、規則が読まれていることも確かめる
     - 文体の混在、英字のスペース、辞書の語、コロン、鉤括弧の中と外
@@ -153,6 +153,31 @@ test.each([
   - 鉤括弧で引用した文字列の中
   - 数字の前後のスペース
   - `docs/development/writing.md` の「機械で確かめないこと」
+
+## ひな形の検査
+
+`tools/templates/product-extension.medium.test.ts` が、拡張リポジトリのひな形を確かめる。
+
+- 確かめるのは、ひな形が読み方に合っていることである
+  - 対象は、`templates/product-extension/` である
+  - 使い方と、置かないものの理由は、`docs/guide/repositories.md` の「ひな形から作る」にある
+- ひな形を、本物の git のリポジトリにして、`readProductStage` で読む
+  - 読めることと、何も重ねないことを確かめる
+  - 持つファイルが、`README.md` と、規則が空の `settings.json` だけであることも確かめる
+- ひな形の `README.md` に書いた、1つのファイル全体の例も確かめる
+  - 例は、コードブロックの直前の行で示す
+    - その行は、パスをバッククォートで囲み、「の例です。」を続けた1行である
+  - 取り出しは、`tools/templates/readme-examples.ts` にある
+  - 例を、空の拡張リポジトリの同じパスに置いて、読めることを確かめる
+  - `hooks/` の下の例は、`hooks.json` が呼ぶスクリプトのため、まとめて置く
+  - 全部の例を一緒に置いて、種類ごとに1つずつ重なることも確かめる
+- 例のパスの一覧は、テストの中に固定している
+  - README の綴りの違いで、例が読まれない場所に置かれるのを防ぐため
+  - 種類を足したり、例のパスを変えたりしたら、この一覧も直す
+- 印のないコードブロックは、コマンドや抜粋とみなし、確かめない
+- 確かめないもの
+  - 例の意味（フックのスクリプトが、書いたとおりに止めること）
+  - 作ったリポジトリが、ひな形の新しい版に追いつくこと
 
 ## 基準
 

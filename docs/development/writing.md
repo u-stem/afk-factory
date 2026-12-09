@@ -2,7 +2,7 @@
 
 この文書が、文の書き方（用語、文体、句読点、スペース）の決まりの SSOT である。
 
-- 対象は、README.md、CLAUDE.md、`docs/` の Markdown である
+- 対象は、README.md、CLAUDE.md、`docs/` と `templates/` の Markdown である
   - 作業用の `docs/superpowers/` は含まない
 - 1行の長さと文の数、SSOT の方針は、CLAUDE.md の「文書」にある
 - 用語の意味と使い分けは、[docs/glossary.md](../glossary.md) にある
