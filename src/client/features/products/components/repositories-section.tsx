@@ -145,6 +145,7 @@ export function RepositoriesSection({
             リポジトリ
           </Label>
           <RepositoryPicker
+            purpose="work"
             inputId={inputId}
             inputRef={form.inputRef}
             value={form.value}

@@ -213,6 +213,11 @@ async function seedProducts(
         "a repository",
       );
     }
+    if (product.extension !== undefined) {
+      await send(baseUrl, "PUT", `api/products/${id}/extension`, {
+        githubId: idOf(product.extension),
+      });
+    }
     seeded.push({ name: product.name, id });
   }
   return seeded;

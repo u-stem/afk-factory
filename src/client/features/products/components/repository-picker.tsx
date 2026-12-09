@@ -23,6 +23,7 @@ import { useRepositoryCandidates } from "@/client/features/products/hooks/use-re
 import {
   fullNameParts,
   hidesPicker,
+  type PickerPurpose,
   pickerView,
   readAtText,
 } from "@/client/features/products/lib/repository-picker";
@@ -109,11 +110,13 @@ function CandidateRow({
   candidate,
   saving,
   pending,
+  pendingText,
   onSelect,
 }: {
   candidate: RepositoryCandidate;
   saving: boolean;
   pending: boolean;
+  pendingText: string;
   onSelect: () => void;
 }) {
   const { owner, name } = fullNameParts(candidate.fullName);
@@ -124,7 +127,7 @@ function CandidateRow({
       aria-busy={saving || undefined}
       className="relative"
     >
-      <PendingLabel pending={pending} pendingText="登録中">
+      <PendingLabel pending={pending} pendingText={pendingText}>
         <span className="min-w-0 truncate">
           <span className="text-muted-foreground">{owner}</span>
           <span className="font-medium">{name}</span>
@@ -139,6 +142,27 @@ function CandidateRow({
   );
 }
 
+// 使い道ごとの、欄と一覧の文。
+const PICKER_LABELS: Record<
+  PickerPurpose,
+  {
+    readonly placeholder: string;
+    readonly list: string;
+    readonly pending: string;
+  }
+> = {
+  work: {
+    placeholder: "リポジトリを検索",
+    list: "リポジトリの候補",
+    pending: "登録中",
+  },
+  extension: {
+    placeholder: "拡張リポジトリを検索",
+    list: "拡張リポジトリの候補",
+    pending: "結んでいます",
+  },
+};
+
 /**
  * リポジトリを登録する欄。押すと、登録できるリポジトリの一覧が、下の行の上に重なって開く。
  *
@@ -147,8 +171,11 @@ function CandidateRow({
  * 一覧の下の端の左に、最後に読んだ時刻を置き、右の端に「再読み込み」を置く。
  * 一覧の中を押しても、フォーカスは欄に残す。フォーカスが一覧の外へ出たら閉じる。
  * 読んでいる間の表示と、「再読み込み」の読んでいる表示は、待ちが少し続いたときだけ出す(`usePendingDelay`)。
+ * `purpose` は候補の使い道で、作業するリポジトリの登録(`work`)にも、拡張リポジトリを結ぶこと(`extension`)にも使う。
+ * 使い道ごとに、サーバーがもう一方に使われているリポジトリを除き、欄と一覧の文も替わる。
  */
 export function RepositoryPicker({
+  purpose,
   inputId,
   inputRef,
   value,
@@ -164,6 +191,7 @@ export function RepositoryPicker({
   arrivalFocus,
   onChoose,
 }: {
+  purpose: PickerPurpose;
   inputId: string;
   inputRef: Ref<HTMLInputElement>;
   value: string;
@@ -182,12 +210,13 @@ export function RepositoryPicker({
   arrivalFocus: string | undefined;
   onChoose: (githubId: string) => void;
 }) {
-  const candidates = useRepositoryCandidates();
+  const candidates = useRepositoryCandidates(purpose);
+  const labels = PICKER_LABELS[purpose];
   const now = useMinuteClock(open);
   const listId = useId();
   // 選んでいる候補の ID。打つたびに先頭へ戻すため、cmdk に任せずに持つ。
   const [active, setActive] = useState("");
-  const view = pickerView(candidates.state, registered, value);
+  const view = pickerView(candidates.state, registered, value, purpose);
   const { state } = candidates;
   const refreshing = state.kind === "loaded" && state.refreshing;
   const refreshPending = usePendingDelay(refreshing);
@@ -242,7 +271,7 @@ export function RepositoryPicker({
           const next = event.target.value;
           onValueChange(next);
           // 打つたびに、絞った後の先頭の候補を選ぶ。cmdk の Input を使わないので、cmdk はこれをしない。
-          const nextView = pickerView(state, registered, next);
+          const nextView = pickerView(state, registered, next, purpose);
           setActive(
             nextView.kind === "items"
               ? (nextView.items[0]?.githubId ?? "")
@@ -251,7 +280,7 @@ export function RepositoryPicker({
           show();
         }}
         onPointerDown={show}
-        placeholder="リポジトリを検索"
+        placeholder={labels.placeholder}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
         data-arrival-focus={arrivalFocus}
@@ -269,7 +298,7 @@ export function RepositoryPicker({
           onMouseDown={(event) => event.preventDefault()}
           className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md"
         >
-          <CommandList label="リポジトリの候補">
+          <CommandList label={labels.list}>
             {view.kind === "loading" && <LoadingRows />}
             {view.kind === "message" && (
               <p
@@ -286,6 +315,7 @@ export function RepositoryPicker({
                   candidate={candidate}
                   saving={saving && choosing === candidate.githubId}
                   pending={pending && choosing === candidate.githubId}
+                  pendingText={labels.pending}
                   onSelect={() => onChoose(candidate.githubId)}
                 />
               ))}

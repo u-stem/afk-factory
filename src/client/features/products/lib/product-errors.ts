@@ -1,5 +1,7 @@
 import type {
   CandidateListFailure,
+  ExtensionFieldError,
+  ExtensionSaveFailure,
   NameFieldError,
   NameSaveFailure,
   RepositoryFieldError,
@@ -25,11 +27,17 @@ const NAME_FIELDS = ["name"] as const;
 // リポジトリの入力欄。
 const REPOSITORY_FIELDS = ["repository"] as const;
 
+// 拡張リポジトリの入力欄。
+const EXTENSION_FIELDS = ["extension"] as const;
+
 /** 名前の欄のフォーム(追加のダイアログと、設定の画面の「名前」の節)に出すエラー。 */
 export type NameFormErrors = FormErrors<"name">;
 
 /** リポジトリの入力欄に出すエラー。 */
 type RepositoryFormErrors = FormErrors<"repository">;
+
+/** 拡張リポジトリの入力欄に出すエラー。 */
+type ExtensionFormErrors = FormErrors<"extension">;
 
 /**
  * 名前の欄のエラーのコードから、画面に出す文を作る。
@@ -109,6 +117,43 @@ export function describeRepositoryError(error: RepositoryFieldError): string {
     case "gh_unexpected":
       return `${GH_QUERY_FAILURE_TEXTS[error.code]}。`;
   }
+}
+
+/**
+ * 拡張リポジトリの欄のエラーのコードから、画面に出す文を作る。
+ *
+ * 作業するリポジトリと同じ理由は、同じ文にする(`describeRepositoryError`)。
+ *
+ * @param error 結ぶ API が返したエラーの1件。
+ * @returns 日本語の文。
+ */
+export function describeExtensionError(error: ExtensionFieldError): string {
+  if (error.code === "registered_as_work_repository") {
+    return "このリポジトリは、作業するリポジトリに登録してあるため結べません。";
+  }
+  return describeRepositoryError({ field: "repository", code: error.code });
+}
+
+/**
+ * 拡張リポジトリを結ぶ失敗を、欄の下に出すエラーにする。
+ *
+ * プロダクトがないこと(`not_found`)は受けない。欄には出さず、画面を読み直して「見つかりません」にするため。
+ * 欄に結べないエラー(通信の失敗)も、欄の下に出す。結ぶ操作が、欄そのものであるため。
+ *
+ * @param failure 結ぶ API の失敗。
+ * @returns 欄のエラー。
+ */
+export function extensionSaveErrors(
+  failure: Exclude<ExtensionSaveFailure, { readonly reason: "not_found" }>,
+): ExtensionFormErrors {
+  if (failure.reason === "invalid" || failure.reason === "unavailable") {
+    return groupFieldErrors(
+      failure.errors,
+      EXTENSION_FIELDS,
+      describeExtensionError,
+    );
+  }
+  return { ...NO_ERRORS, form: connectionFailureMessage(failure.reason) };
 }
 
 /**

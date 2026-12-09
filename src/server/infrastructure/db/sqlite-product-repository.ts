@@ -4,7 +4,6 @@ import {
   eq,
   exists,
   inArray,
-  isNotNull,
   isNull,
   lte,
   ne,
@@ -116,12 +115,6 @@ function allExtensions(
       extensionGithubId: products.extensionGithubId,
     })
     .from(products)
-    .where(
-      or(
-        isNotNull(products.extensionFullName),
-        isNotNull(products.extensionGithubId),
-      ),
-    )
     .orderBy(asc(products.createdAt), asc(products.id))
     .all()
     .flatMap((row) => readExtension(row) ?? []);
