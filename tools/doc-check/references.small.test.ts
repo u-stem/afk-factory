@@ -22,6 +22,7 @@ describe("pathReferences", () => {
     ["docs", "docs/README.md"],
     ["bin", "bin/afkctl"],
     [".github", ".github/workflows/ci.yml"],
+    ["templates", "templates/product-extension/README.md"],
   ])("accepts the %s folder", (_case, path) => {
     expect(pathReferences(`\`${path}\``)).toEqual([path]);
   });

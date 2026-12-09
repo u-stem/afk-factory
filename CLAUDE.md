@@ -232,7 +232,7 @@
   - 表に移して、この決まりを避けない
   - 数え方と検査の限界は、`docs/development/testing.md` の「文書の行」にある
 - 文書は日本語で書く
-- README と `docs/guide/` は「です・ます調」、ほかの `docs/` は「だ・である調」で書く
+- README と `docs/guide/` と `templates/` は「です・ます調」、ほかの `docs/` は「だ・である調」で書く
   - 利用者向けの説明は、README の文体を保つため
 - 文の書き方（用語、文体、句読点、スペース）の決まりと検査は、`docs/development/writing.md` にある
 - 仕様書や実装計画などの作業用の文書は `docs/superpowers/` に置く
