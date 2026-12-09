@@ -20,9 +20,13 @@ import {
   isRepositoryCheckResult,
   type RepositoryCheck,
 } from "@/server/domain/github-cache";
-import { restoreProduct } from "@/server/domain/product";
+import { type ProductExtension, restoreProduct } from "@/server/domain/product";
 import { judgeRepositoryAddition } from "@/server/domain/repository-addition";
-import { planRepositoryIdentity } from "@/server/domain/repository-identity";
+import {
+  includesRepository,
+  planRepositoryIdentity,
+  type RepositoryOwner,
+} from "@/server/domain/repository-identity";
 import { judgeRepositoryRemoval } from "@/server/domain/repository-removal";
 import { isRunResult, type RunResult } from "@/server/domain/run";
 import type { Result } from "@/server/domain/validation";
@@ -83,6 +87,74 @@ function unwrap<T>(result: Result<T>, id: string): T {
     .map((error) => `${error.field} ${error.code}`)
     .join(", ");
   throw new Error(`Invalid product row ${id}: ${reasons}`);
+}
+
+// 拡張リポジトリの2つの列を、値に戻す。2つとも NULL なら結んでいない。
+// 片方だけ値を持つ行は、壊れた行なので、「結んでいない」として読まずに例外で表に出す(CHECK 制約を付けない代わりの、読み戻しの確かめ)。
+function readExtension(row: {
+  readonly id: string;
+  readonly extensionFullName: string | null;
+  readonly extensionGithubId: string | null;
+}): ProductExtension | null {
+  const { extensionFullName: fullName, extensionGithubId: githubId } = row;
+  if (fullName === null && githubId === null) return null;
+  if (fullName === null || githubId === null) {
+    throw new Error(`Invalid product row ${row.id}: extension invalid_value`);
+  }
+  return { fullName, githubId };
+}
+
+// 消したプロダクトも含めて、すべてのプロダクトの拡張リポジトリを読む。
+// 消したプロダクトの拡張リポジトリも、掃除まで作業するリポジトリとして登録させないため。
+function allExtensions(
+  executor: Pick<AppDatabase, "select">,
+): ProductExtension[] {
+  return executor
+    .select({
+      id: products.id,
+      extensionFullName: products.extensionFullName,
+      extensionGithubId: products.extensionGithubId,
+    })
+    .from(products)
+    .orderBy(asc(products.createdAt), asc(products.id))
+    .all()
+    .flatMap((row) => readExtension(row) ?? []);
+}
+
+// 消したプロダクトの行も含めて、すべてのリポジトリの行を読む。
+// 消したプロダクトを戻すと、その行も戻るので、拡張リポジトリにさせないため。
+function allWorkRepositories(
+  executor: Pick<AppDatabase, "select">,
+): RepositoryOwner[] {
+  return executor
+    .select({
+      fullName: repositories.fullName,
+      githubId: repositories.githubId,
+    })
+    .from(repositories)
+    .orderBy(
+      sql`lower(${repositories.fullName})`,
+      asc(repositories.fullName),
+      asc(repositories.id),
+    )
+    .all();
+}
+
+// 生きているプロダクトの、今の拡張リポジトリを読む。生きているプロダクトがなければ undefined、結んでいなければ null。
+function currentExtension(
+  executor: Pick<AppDatabase, "select">,
+  productId: string,
+): ProductExtension | null | undefined {
+  const row = executor
+    .select({
+      id: products.id,
+      extensionFullName: products.extensionFullName,
+      extensionGithubId: products.extensionGithubId,
+    })
+    .from(products)
+    .where(and(eq(products.id, productId), ALIVE))
+    .get();
+  return row === undefined ? undefined : readExtension(row);
 }
 
 // 生きているプロダクトを ID で選ぶ問い合わせ。副問い合わせにも、トランザクションの中の読み出しにも使う。
@@ -204,6 +276,8 @@ export function createSqliteProductRepository(
           name: products.name,
           createdAt: products.createdAt,
           updatedAt: products.updatedAt,
+          extensionFullName: products.extensionFullName,
+          extensionGithubId: products.extensionGithubId,
           // 画面に見えている(消していない)作業項目だけを数える。
           workItemCount: db.$count(
             workItems,
@@ -217,8 +291,14 @@ export function createSqliteProductRepository(
         .where(and(eq(products.id, id), ALIVE))
         .get();
       if (row === undefined) return undefined;
-      const { workItemCount, ...stored } = row;
+      const { workItemCount, extensionFullName, extensionGithubId, ...stored } =
+        row;
       const values = unwrap(restoreProduct(stored), id);
+      const extension = readExtension({
+        id,
+        extensionFullName,
+        extensionGithubId,
+      });
       const registered = db
         .select({
           id: repositories.id,
@@ -229,7 +309,7 @@ export function createSqliteProductRepository(
         .where(eq(repositories.productId, id))
         .orderBy(...REPOSITORY_ORDER)
         .all();
-      return { ...values, repositories: registered, workItemCount };
+      return { ...values, repositories: registered, extension, workItemCount };
     },
 
     rename(id, name, updatedAt) {
@@ -307,9 +387,19 @@ export function createSqliteProductRepository(
       // IMMEDIATE で始め、最初から書き込みの鍵を取る(sqlite-work-item-repository.ts の move と同じ理由)。
       return db.transaction(
         // 戻り値の型を書き、"added" が string に広がらないようにする。
-        (tx): "added" | "product_not_found" | "already_registered" => {
+        (
+          tx,
+        ):
+          | "added"
+          | "product_not_found"
+          | "already_registered"
+          | "registered_as_extension" => {
           if (aliveProduct(tx, repository.productId).get() === undefined) {
             return "product_not_found";
+          }
+          // 拡張リポジトリは、消したプロダクトのものも数える。確かめと書き込みは、同じトランザクションで行う。
+          if (includesRepository(allExtensions(tx), repository)) {
+            return "registered_as_extension";
           }
           const before = tx
             .select({ fullName: repositories.fullName })
@@ -395,6 +485,67 @@ export function createSqliteProductRepository(
       );
     },
 
+    setExtension(productId, extension, options) {
+      // 作業するリポジトリを読んでから書くまでの間に、登録が入らないよう、IMMEDIATE で始める。
+      return db.transaction(
+        (
+          tx,
+        ):
+          | "set"
+          | "product_not_found"
+          | "registered_as_work_repository"
+          | "occupied" => {
+          const current = currentExtension(tx, productId);
+          if (current === undefined) return "product_not_found";
+          if (
+            options?.ifEmpty === true &&
+            current !== null &&
+            current.githubId !== extension.githubId
+          ) {
+            return "occupied";
+          }
+          // 作業するリポジトリは、消したプロダクトの行も数える。
+          if (includesRepository(allWorkRepositories(tx), extension)) {
+            return "registered_as_work_repository";
+          }
+          tx.update(products)
+            .set({
+              extensionFullName: extension.fullName,
+              extensionGithubId: extension.githubId,
+            })
+            .where(eq(products.id, productId))
+            .run();
+          return "set";
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    clearExtension(productId, expectedGithubId) {
+      // 読んでから書くまでの間に、結び直しが入らないよう、IMMEDIATE で始める。
+      return db.transaction(
+        (tx): "cleared" | "product_not_found" | "changed" => {
+          const current = currentExtension(tx, productId);
+          if (current === undefined) return "product_not_found";
+          if (current?.githubId !== expectedGithubId) return "changed";
+          tx.update(products)
+            .set({ extensionFullName: null, extensionGithubId: null })
+            .where(eq(products.id, productId))
+            .run();
+          return "cleared";
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    listExtensionRepositories() {
+      return allExtensions(db);
+    },
+
+    listWorkRepositories() {
+      return allWorkRepositories(db);
+    },
+
     findRepository(productId, fullName): RepositoryRow | undefined {
       const row = db
         .select({
@@ -474,7 +625,13 @@ export function createSqliteProductRepository(
             .from(repositories)
             .where(eq(repositories.id, repositoryId))
             .get();
-          if (identity !== null) {
+          // 拡張リポジトリと同じリポジトリには、ID と名前を書き戻さない。
+          // ID のない行に書くと、1つのリポジトリが、作業するリポジトリと拡張リポジトリを兼ねてしまうため。
+          // 行は今のまま残り、確かめた結果の書き込みだけを続ける。
+          if (
+            identity !== null &&
+            !includesRepository(allExtensions(tx), identity)
+          ) {
             const linkedProducts = tx
               .select({ productId: repositories.productId })
               .from(repositories)

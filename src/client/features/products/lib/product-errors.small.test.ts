@@ -3,8 +3,10 @@ import { describe, expect, test } from "bun:test";
 import type { NameFieldError } from "@/client/features/products/api/products-api";
 import {
   candidateListMessage,
+  describeExtensionError,
   describeNameError,
   describeRepositoryError,
+  extensionSaveErrors,
   nameSaveFailureErrors,
   repositorySaveErrors,
 } from "@/client/features/products/lib/product-errors";
@@ -73,6 +75,11 @@ describe("describeRepositoryError", () => {
     ["no push", "no_push", "リポジトリに push できません。"],
     ["archived", "archived", "リポジトリがアーカイブされています。"],
     ["registered", "already_registered", "このリポジトリは登録済みです。"],
+    [
+      "extension",
+      "registered_as_extension",
+      "このリポジトリは、拡張リポジトリに結んであるため登録できません。",
+    ],
     ["bad body", "invalid_type", "入力の形式が正しくありません。"],
     [
       "no login",
@@ -136,4 +143,50 @@ describe("candidateListMessage", () => {
       expect(candidateListMessage(failure)).toBe(message);
     },
   );
+});
+
+describe("describeExtensionError", () => {
+  test.each([
+    [
+      "work repository",
+      "registered_as_work_repository",
+      "このリポジトリは、作業するリポジトリに登録してあるため結べません。",
+    ],
+    ["not found", "not_found", "リポジトリが見つかりません。"],
+    ["no push", "no_push", "リポジトリに push できません。"],
+    ["bad body", "invalid_type", "入力の形式が正しくありません。"],
+    ["gh", "gh_network", "GitHub につながりません。"],
+  ] as const)("describes the error (%s)", (_case, code, message) => {
+    expect(describeExtensionError({ field: "extension", code })).toBe(message);
+  });
+});
+
+describe("extensionSaveErrors", () => {
+  test("puts a refusal under the extension field", () => {
+    expect(
+      extensionSaveErrors({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "extension", code: "registered_as_work_repository" }],
+      }).fields.extension,
+    ).toBe(
+      "このリポジトリは、作業するリポジトリに登録してあるため結べません。",
+    );
+  });
+
+  test("puts a gh failure under the extension field", () => {
+    expect(
+      extensionSaveErrors({
+        ok: false,
+        reason: "unavailable",
+        errors: [{ field: "extension", code: "gh_network" }],
+      }).fields.extension,
+    ).toBe("GitHub につながりません。");
+  });
+
+  test("puts a connection failure on the form", () => {
+    expect(extensionSaveErrors({ ok: false, reason: "network" }).form).toBe(
+      "サーバーに接続できませんでした。もう一度お試しください。",
+    );
+  });
 });

@@ -121,6 +121,21 @@ export function isSameRepository(
 }
 
 /**
+ * 値の並びの中に、同じリポジトリを指すものがあるかを答える。見分け方は `isSameRepository` と同じ。
+ *
+ * 作業するリポジトリと拡張リポジトリが、同じリポジトリを取り合わないかを確かめるために使う。
+ *
+ * @param others 見比べる先の値。
+ * @param candidate 探すリポジトリ。
+ */
+export function includesRepository(
+  others: readonly RepositoryOwner[],
+  candidate: RepositoryOwner,
+): boolean {
+  return others.some((other) => isSameRepository(other, candidate));
+}
+
+/**
  * 登録した行の中から、名前に合う行を探し、リポジトリを見分ける値にする。
  *
  * 名前は大文字と小文字を区別せずに比べる。行が見つからなければ、ID を持たない値を返す。

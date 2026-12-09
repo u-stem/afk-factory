@@ -5,6 +5,7 @@ import type {
   FoundRepository,
   GithubAnswer,
 } from "@/server/application/ports/github-repositories";
+import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { Product } from "@/server/domain/product";
 import type {
   NewRepository,
@@ -20,6 +21,7 @@ const PRODUCT: Product = {
   createdAt: NOW,
   updatedAt: NOW,
   repositories: [],
+  extension: null,
   workItemCount: 0,
 };
 
@@ -44,7 +46,7 @@ function setUp(
   options: {
     stored?: Product | undefined;
     answer?: GithubAnswer<FoundRepository>;
-    written?: "added" | "product_not_found" | "already_registered";
+    written?: ReturnType<ProductRepository["addRepository"]>;
   } = {},
 ) {
   const { answer = found(REPOSITORY), written = "added" } = options;
@@ -175,6 +177,16 @@ describe("createAddRepository", () => {
     });
   });
 
+  test("refuses a repository that is the extension repository of a product", async () => {
+    const { addRepository } = setUp({ written: "registered_as_extension" });
+
+    expect(await addRepository("product-a", { githubId: "R_1" })).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "repository", code: "registered_as_extension" }],
+    });
+  });
+
   test("asks for a start check after registering", async () => {
     const { addRepository, mayStart } = setUp();
 
@@ -186,6 +198,7 @@ describe("createAddRepository", () => {
   test.each<[string, Parameters<typeof setUp>[0]]>([
     ["gh fails", { answer: { ok: false, failure: "gh_timeout" } }],
     ["already registered", { written: "already_registered" }],
+    ["extension repository", { written: "registered_as_extension" }],
     ["product gone while asking", { written: "product_not_found" }],
   ])(
     "does not ask for a start check when registering fails (%s)",

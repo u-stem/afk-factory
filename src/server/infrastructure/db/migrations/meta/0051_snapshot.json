@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "e4d5f614-a8f8-4265-b8df-f9f8088b532f",
-  "prevId": "9ef3bf83-c5fb-4a25-8dd3-6f5d3d0e3c0d",
+  "id": "9ef3bf83-c5fb-4a25-8dd3-6f5d3d0e3c0d",
+  "prevId": "9aaaec62-e791-40e7-9547-2d3d3602a5c2",
   "tables": {
     "change_request_entries": {
       "name": "change_request_entries",
@@ -642,6 +642,20 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "extension_full_name": {
+          "name": "extension_full_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "extension_github_id": {
+          "name": "extension_github_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -654,30 +668,6 @@
           "where": "\"products\".\"deleted_at\" is null"
         }
       },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "reply_posting": {
-      "name": "reply_posting",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "enabled_at": {
-          "name": "enabled_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  includesRepository,
   isSameRepository,
   ownerOfRepository,
   planRepositoryIdentity,
@@ -141,6 +142,32 @@ describe("isSameRepository", () => {
       expect(isSameRepository(a, b)).toBe(same);
     },
   );
+});
+
+describe("includesRepository", () => {
+  const candidate = { githubId: "R_1", fullName: "acme/web" };
+
+  test("finds a value with the same GitHub ID after a rename", () => {
+    const others = [{ githubId: "R_1", fullName: "acme/old-name" }];
+
+    expect(includesRepository(others, candidate)).toBe(true);
+  });
+
+  test("finds a value without an ID by the name in any case", () => {
+    const others = [{ githubId: null, fullName: "ACME/Web" }];
+
+    expect(includesRepository(others, candidate)).toBe(true);
+  });
+
+  test("does not find another repository", () => {
+    const others = [{ githubId: "R_2", fullName: "acme/api" }];
+
+    expect(includesRepository(others, candidate)).toBe(false);
+  });
+
+  test("does not find anything in an empty list", () => {
+    expect(includesRepository([], candidate)).toBe(false);
+  });
 });
 
 describe("ownerOfRepository", () => {

@@ -17,6 +17,7 @@ const PRODUCT: Product = {
     { id: "repository-a", fullName: "acme/blog-web", githubId: null },
     { id: "repository-b", fullName: "acme/blog-api", githubId: "R_2" },
   ],
+  extension: null,
   workItemCount: 0,
 };
 
@@ -65,6 +66,19 @@ describe("createGetProduct", () => {
         },
       ],
     });
+  });
+
+  test("returns the extension repository of the product", () => {
+    const extension = { fullName: "acme/blog-kit", githubId: "R_kit" };
+    const get = createGetProduct({
+      repository: {
+        findById: () => ({ ...PRODUCT, extension }),
+        listRepositoryChecks: () => new Map(),
+      },
+      configs: configsOf(undefined),
+    });
+
+    expect(get("product-a")?.extension).toEqual(extension);
   });
 
   test("tells that the config file is missing when the last read says so", () => {

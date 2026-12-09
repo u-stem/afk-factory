@@ -2,7 +2,10 @@ import type {
   RepositoryCandidate,
   RepositoryCandidateList,
 } from "@/client/features/products/api/products-api";
-import { repositoryAddedMessage } from "@/client/features/products/lib/product-messages";
+import {
+  extensionBoundMessage,
+  repositoryAddedMessage,
+} from "@/client/features/products/lib/product-messages";
 
 /**
  * 候補の一覧を読む状態。
@@ -18,6 +21,19 @@ export type CandidateState =
       readonly refreshing: boolean;
       readonly refreshFailure: string | undefined;
     };
+
+/**
+ * 候補の使い道。`work` は作業するリポジトリの登録、`extension` は拡張リポジトリを結ぶこと。
+ *
+ * サーバーの候補の問い合わせ(`for`)の値と同じ。使い道ごとに、もう一方に使われているリポジトリがサーバーで除かれる。
+ */
+export type PickerPurpose = "work" | "extension";
+
+// 候補がすべて使い済みのときの、使い道ごとの文。
+const ALL_TAKEN_TEXTS: Record<PickerPurpose, string> = {
+  work: "push できるリポジトリは、すべて登録済みです。",
+  extension: "ほかに結べるリポジトリはありません。",
+};
 
 /** 一覧の中に出すもの。 */
 export type PickerView =
@@ -94,13 +110,15 @@ export function readAtText(fetchedAt: string, nowMs: number): string {
  * @param state 候補の一覧を読む状態。
  * @param registered このプロダクトのリポジトリ。
  * @param query 欄に打った文字。
+ * @param purpose 候補の使い道。
  * @returns 読んでいる間の仮の表示、理由の文、候補のどれか。
- *   候補が1つもないときと、すべてこのプロダクトに登録済みのときは、文を分ける。
+ *   候補が1つもないときと、すべてこのプロダクトで使い済みのときは、文を分ける。
  */
 export function pickerView(
   state: CandidateState,
   registered: readonly Registered[],
   query: string,
+  purpose: PickerPurpose,
 ): PickerView {
   if (state.kind === "loading") return { kind: "loading" };
   if (state.kind === "failed") return { kind: "message", text: state.message };
@@ -108,10 +126,7 @@ export function pickerView(
     return { kind: "message", text: "push できるリポジトリがありません。" };
   }
   if (pickableRepositories(state.list.items, registered, "").length === 0) {
-    return {
-      kind: "message",
-      text: "push できるリポジトリは、すべて登録済みです。",
-    };
+    return { kind: "message", text: ALL_TAKEN_TEXTS[purpose] };
   }
   const items = pickableRepositories(state.list.items, registered, query);
   return items.length === 0
@@ -184,4 +199,20 @@ export function addedAnnouncement(
   return fullName === undefined
     ? "リポジトリを追加しました。"
     : repositoryAddedMessage(fullName);
+}
+
+/**
+ * 拡張リポジトリを結んだことの読み上げの文を作る。正式な表記は、読み直したプロダクトから引く。
+ *
+ * @param githubId 結ぶ API に送ったリポジトリの ID。
+ * @param extension 読み直したプロダクトの拡張リポジトリ。結んでいなければ null。
+ * @returns 送った ID のものを結んでいれば `<owner/name> を拡張リポジトリに結びました。`。別のタブで替えられるなどして、違えば名前を省いた文。
+ */
+export function extensionBoundAnnouncement(
+  githubId: string,
+  extension: { readonly fullName: string; readonly githubId: string } | null,
+): string {
+  return extension?.githubId === githubId
+    ? extensionBoundMessage(extension.fullName)
+    : "拡張リポジトリを結びました。";
 }

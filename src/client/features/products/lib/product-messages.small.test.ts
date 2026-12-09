@@ -1,11 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  canRetryExtensionRestore,
   canRetryProductRestore,
   canRetryRepositoryRestore,
   deleteConfirmationTitle,
+  extensionBoundMessage,
+  extensionRemovedMessage,
+  extensionRestoreFailureMessage,
   productDeletedMessage,
   productRestoreFailureMessage,
+  reloadsOnExtensionRestoreFailure,
   removeRepositoryConfirmationMessage,
   removeRepositoryConfirmationTitle,
   REPOSITORY_IN_USE_MESSAGE,
@@ -174,4 +179,97 @@ describe("repository removal texts", () => {
       "作業の途中の項目が使っているので、外せません。",
     );
   });
+});
+
+describe("extensionBoundMessage", () => {
+  test("names the repository that was bound", () => {
+    expect(extensionBoundMessage("acme/kit")).toBe(
+      "acme/kit を拡張リポジトリに結びました。",
+    );
+  });
+});
+
+describe("extensionRemovedMessage", () => {
+  test("names the repository that was removed", () => {
+    expect(extensionRemovedMessage("acme/kit")).toBe(
+      "acme/kit を拡張リポジトリから外しました。",
+    );
+  });
+});
+
+describe("extensionRestoreFailureMessage", () => {
+  test.each([
+    [
+      "refused",
+      {
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "extension", code: "registered_as_work_repository" }],
+      },
+      "このリポジトリは、作業するリポジトリに登録してあるため結べません。",
+    ],
+    [
+      "gh",
+      {
+        ok: false,
+        reason: "unavailable",
+        errors: [{ field: "extension", code: "gh_timeout" }],
+      },
+      "GitHub に問い合わせられません（時間切れ）。",
+    ],
+    [
+      "no error in the body",
+      { ok: false, reason: "invalid", errors: [] },
+      "元に戻せませんでした。もう一度お試しください。",
+    ],
+    [
+      "occupied",
+      { ok: false, reason: "occupied" },
+      "別のリポジトリを結んであるので、戻せません。",
+    ],
+    [
+      "product gone",
+      { ok: false, reason: "not_found" },
+      "このプロダクトは見つかりません。",
+    ],
+    [
+      "network",
+      { ok: false, reason: "network" },
+      "元に戻せませんでした。もう一度お試しください。",
+    ],
+  ] as const)("describes the failure (%s)", (_case, failure, expected) => {
+    expect(extensionRestoreFailureMessage(failure)).toBe(expected);
+  });
+});
+
+describe("canRetryExtensionRestore", () => {
+  test.each(["network", "server", "unavailable"] as const)(
+    "offers a retry for a failure that may pass next time (%s)",
+    (reason) => {
+      expect(canRetryExtensionRestore(reason)).toBe(true);
+    },
+  );
+
+  test.each(["invalid", "not_found", "occupied"] as const)(
+    "offers no retry for a failure that stays (%s)",
+    (reason) => {
+      expect(canRetryExtensionRestore(reason)).toBe(false);
+    },
+  );
+});
+
+describe("reloadsOnExtensionRestoreFailure", () => {
+  test.each(["invalid", "occupied"] as const)(
+    "reloads the screen for a refusal (%s)",
+    (reason) => {
+      expect(reloadsOnExtensionRestoreFailure(reason)).toBe(true);
+    },
+  );
+
+  test.each(["unavailable", "not_found", "network", "server"] as const)(
+    "leaves the screen alone for a failure that changed nothing (%s)",
+    (reason) => {
+      expect(reloadsOnExtensionRestoreFailure(reason)).toBe(false);
+    },
+  );
 });

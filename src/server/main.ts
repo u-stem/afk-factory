@@ -16,6 +16,7 @@ import { createCheckPushTarget } from "@/server/application/check-push-target";
 import { createCheckRegisteredConfigs } from "@/server/application/check-registered-configs";
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
+import { createClearProductExtension } from "@/server/application/clear-product-extension";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createDeleteProduct } from "@/server/application/delete-product";
@@ -56,6 +57,7 @@ import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
+import { createSetProductExtension } from "@/server/application/set-product-extension";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
 import { createStartState } from "@/server/application/start-state";
@@ -656,6 +658,13 @@ const apiUseCases: ApiUseCases = {
     onMayStart: startSoon,
   }),
   removeRepository: createRemoveRepository({ repository: productRepository }),
+  setProductExtension: createSetProductExtension({
+    repository: productRepository,
+    github: githubRepositories,
+  }),
+  clearProductExtension: createClearProductExtension({
+    repository: productRepository,
+  }),
   restoreRepository: createRestoreRepository({
     repository: productRepository,
     github: githubRepositories,
@@ -674,6 +683,7 @@ const apiUseCases: ApiUseCases = {
   listRepositoryCandidates: createListRepositoryCandidates({
     cache: createSqliteRepositoryCandidateCache(db),
     github: githubRepositories,
+    products: productRepository,
     clock: systemClock,
     onError: (error) => {
       console.error("Error in the repository candidates:", error);

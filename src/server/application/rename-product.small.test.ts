@@ -13,6 +13,7 @@ const PRODUCT: Product = {
   createdAt: CREATED_AT,
   updatedAt: CREATED_AT,
   repositories: [],
+  extension: null,
   workItemCount: 0,
 };
 
@@ -45,6 +46,10 @@ function setUp(
     listRepositoryChecks: () => new Map(),
     listRepositoryRegistrations: () => new Map(),
     listRegisteredRepositories: () => [],
+    setExtension: () => "set",
+    clearExtension: () => "cleared",
+    listExtensionRepositories: () => [],
+    listWorkRepositories: () => [],
   };
   const renameProduct = createRenameProduct({
     repository,

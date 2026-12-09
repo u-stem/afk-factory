@@ -4,6 +4,7 @@ import type { RepositoryCandidateList } from "@/client/features/products/api/pro
 import {
   addedAnnouncement,
   type CandidateState,
+  extensionBoundAnnouncement,
   failLoading,
   fullNameParts,
   hidesPicker,
@@ -75,13 +76,15 @@ describe("readAtText", () => {
 
 describe("pickerView", () => {
   test("shows the loading rows while loading", () => {
-    expect(pickerView({ kind: "loading" }, [], "")).toEqual({
+    expect(pickerView({ kind: "loading" }, [], "", "work")).toEqual({
       kind: "loading",
     });
   });
 
   test("shows the failure in the list", () => {
-    expect(pickerView({ kind: "failed", message: "x" }, [], "")).toEqual({
+    expect(
+      pickerView({ kind: "failed", message: "x" }, [], "", "work"),
+    ).toEqual({
       kind: "message",
       text: "x",
     });
@@ -90,7 +93,7 @@ describe("pickerView", () => {
   test("tells that there is nothing to register", () => {
     const empty: CandidateState = { ...LOADED, list: { ...LIST, items: [] } };
 
-    expect(pickerView(empty, [], "")).toEqual({
+    expect(pickerView(empty, [], "", "work")).toEqual({
       kind: "message",
       text: "push できるリポジトリがありません。",
     });
@@ -102,21 +105,42 @@ describe("pickerView", () => {
       githubId: item.githubId,
     }));
 
-    expect(pickerView(LOADED, registered, "")).toEqual({
+    expect(pickerView(LOADED, registered, "", "work")).toEqual({
       kind: "message",
       text: "push できるリポジトリは、すべて登録済みです。",
     });
   });
 
+  test("tells that there is nothing to bind as the extension repository", () => {
+    const empty: CandidateState = { ...LOADED, list: { ...LIST, items: [] } };
+
+    expect(pickerView(empty, [], "", "extension")).toEqual({
+      kind: "message",
+      text: "push できるリポジトリがありません。",
+    });
+  });
+
+  test("tells that no other repository can be bound as the extension repository", () => {
+    const registered = LIST.items.map((item) => ({
+      fullName: item.fullName,
+      githubId: item.githubId,
+    }));
+
+    expect(pickerView(LOADED, registered, "", "extension")).toEqual({
+      kind: "message",
+      text: "ほかに結べるリポジトリはありません。",
+    });
+  });
+
   test("tells that nothing matches", () => {
-    expect(pickerView(LOADED, [], "zzz")).toEqual({
+    expect(pickerView(LOADED, [], "zzz", "work")).toEqual({
       kind: "message",
       text: "一致するリポジトリはありません。",
     });
   });
 
   test("shows the matching candidates", () => {
-    expect(pickerView(LOADED, [], "web")).toEqual({
+    expect(pickerView(LOADED, [], "web", "work")).toEqual({
       kind: "items",
       items: [WEB],
     });
@@ -183,5 +207,25 @@ describe("addedAnnouncement", () => {
 
   test("still tells it was added when the row is gone", () => {
     expect(addedAnnouncement("r", [])).toBe("リポジトリを追加しました。");
+  });
+});
+
+describe("extensionBoundAnnouncement", () => {
+  test("names the repository once the product shows it", () => {
+    expect(
+      extensionBoundAnnouncement("R_1", {
+        fullName: "acme/kit",
+        githubId: "R_1",
+      }),
+    ).toBe("acme/kit を拡張リポジトリに結びました。");
+  });
+
+  test.each([
+    ["another repository", { fullName: "acme/other", githubId: "R_9" }],
+    ["none", null],
+  ])("leaves the name out when the product shows %s", (_case, extension) => {
+    expect(extensionBoundAnnouncement("R_1", extension)).toBe(
+      "拡張リポジトリを結びました。",
+    );
   });
 });
