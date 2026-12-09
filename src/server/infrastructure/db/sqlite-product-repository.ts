@@ -89,7 +89,8 @@ function unwrap<T>(result: Result<T>, id: string): T {
   throw new Error(`Invalid product row ${id}: ${reasons}`);
 }
 
-// 拡張リポジトリの2つの列を、値に戻す。2つとも NULL なら結んでいない。片方だけ値を持つ行は、壊れた行として止める。
+// 拡張リポジトリの2つの列を、値に戻す。2つとも NULL なら結んでいない。
+// 片方だけ値を持つ行は、壊れた行なので、「結んでいない」として読まずに例外で表に出す(CHECK 制約を付けない代わりの、読み戻しの確かめ)。
 function readExtension(row: {
   readonly id: string;
   readonly extensionFullName: string | null;
