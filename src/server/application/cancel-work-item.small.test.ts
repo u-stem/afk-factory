@@ -60,6 +60,8 @@ const RUN: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
 };
 
 type Options = {
@@ -75,6 +77,7 @@ type Options = {
 // 偽の ports で中止を組み立て、書き込みと止めた実行を記録する。
 function setUp(options: Options = {}) {
   const finishes: [WorkItemStatus, WorkItemStatus, StatusChange][] = [];
+  const returns: [WorkItemStatus, WorkItemStatus, StatusChange][] = [];
   const stopped: string[] = [];
   const cancel = createCancelWorkItem({
     workItems: {
@@ -84,6 +87,10 @@ function setUp(options: Options = {}) {
           : { ...ITEM, status: options.status ?? "running" },
       finish: (_id, from, to, change) => {
         finishes.push([from, to, change]);
+        return options.moved !== true;
+      },
+      setStatus: (_id, from, to, change) => {
+        returns.push([from, to, change]);
         return options.moved !== true;
       },
     },
@@ -99,7 +106,7 @@ function setUp(options: Options = {}) {
     },
     clock: { now: () => NOW },
   });
-  return { cancel, finishes, stopped };
+  return { cancel, finishes, returns, stopped };
 }
 
 describe("createCancelWorkItem", () => {
@@ -122,6 +129,7 @@ describe("createCancelWorkItem", () => {
             actor: "human",
             reason: "cancel",
             runId: "run-1",
+            withdrawRequests: true,
             run: {
               result: "canceled",
               finishedAt: NOW,
@@ -184,9 +192,85 @@ describe("createCancelWorkItem", () => {
       [
         "failed",
         "canceled",
-        { at: NOW, actor: "human", reason: "cancel", runId: "run-1" },
+        {
+          at: NOW,
+          actor: "human",
+          reason: "cancel",
+          runId: "run-1",
+          withdrawRequests: true,
+        },
       ],
     ]);
+  });
+
+  describe("a revision run", () => {
+    const REVISION = { originRunId: "run-0", baseSha: "b".repeat(40) };
+
+    test.each([
+      ["running", "running"],
+      ["paused", "paused"],
+    ] satisfies [WorkItemStatus, RunResult][])(
+      "cancels the run of a %s item and returns the item to review in one human change",
+      (status, result) => {
+        const { cancel, returns } = setUp({
+          status,
+          run: { ...REVISION, result },
+        });
+
+        cancel("item-1");
+
+        expect(returns).toEqual([
+          [
+            status,
+            "in_review",
+            {
+              at: NOW,
+              actor: "human",
+              reason: "cancel",
+              runId: "run-1",
+              run: {
+                result: "canceled",
+                finishedAt: NOW,
+                pauseReason: null,
+                pausedAt: null,
+                resumeAt: null,
+                resumeRequestedAt: null,
+              },
+            },
+          ],
+        ]);
+      },
+    );
+
+    test("does not cancel the item or schedule a cleanup", () => {
+      const { cancel, finishes } = setUp({ run: REVISION });
+
+      cancel("item-1");
+
+      expect(finishes).toEqual([]);
+    });
+
+    test("stops the flow of the run", () => {
+      const { cancel, stopped } = setUp({ run: REVISION });
+
+      cancel("item-1");
+
+      expect(stopped).toEqual(["run-1"]);
+    });
+
+    test("leaves the flow running when the item moved meanwhile", () => {
+      const { cancel, stopped } = setUp({ run: REVISION, moved: true });
+
+      cancel("item-1");
+
+      expect(stopped).toEqual([]);
+    });
+
+    test("refuses to cancel a run inside the critical section", () => {
+      expect(setUp({ run: REVISION, canStop: false }).cancel("item-1")).toEqual(
+        { ok: false, reason: "not_cancelable" },
+      );
+    });
   });
 
   test("stops the flow of the run", () => {

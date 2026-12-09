@@ -9,7 +9,7 @@ import type {
 } from "@/server/application/ports/work-item-repository";
 import type { RunControl } from "@/server/application/run-control";
 import { canceledCleanupDueMs } from "@/server/domain/retention";
-import type { RunResult } from "@/server/domain/run";
+import { isRevision, type RunResult } from "@/server/domain/run";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
 type CancelWorkItemResult =
@@ -36,6 +36,8 @@ function cancelChange(run: Run, now: Date): StatusChange {
     actor: "human",
     reason: "cancel",
     runId: run.id,
+    // 並んでいる修正依頼は、完了と中止の項目では始められない。取り下げて、取り下げ済みにそろえる。
+    withdrawRequests: true,
   };
   if (run.result === "failed") return change;
   return {
@@ -63,6 +65,25 @@ function cancelChange(run: Run, now: Date): StatusChange {
   };
 }
 
+// 修正の実行の中止の記録。修正の実行を中止しても、作業項目は確認待ちへ戻る。開いた PR は残るので、中止にしない。
+// 作業のフォルダは PR を作った実行のもので、片付けの予定は足さない。元に戻す操作もない。
+function revisionCancelChange(run: Run, now: Date): StatusChange {
+  return {
+    at: now,
+    actor: "human",
+    reason: "cancel",
+    runId: run.id,
+    run: {
+      result: "canceled",
+      finishedAt: now,
+      pauseReason: null,
+      pausedAt: null,
+      resumeAt: null,
+      resumeRequestedAt: null,
+    },
+  };
+}
+
 /**
  * 進行中、一時停止、失敗の作業項目を、利用者の操作で中止にするユースケースを作る。
  *
@@ -70,6 +91,7 @@ function cancelChange(run: Run, now: Date): StatusChange {
  * worktree、ブランチ、セッションは残す。「元に戻す」で一時停止に戻し、続きから再開できるようにするため。
  * worktree とブランチは、中止から 30 日後に片付ける予定にする。やり直せば、その時に片付ける。
  * 失敗の項目は、作業項目だけを中止にする。終わっていない項目の一覧から外すため。
+ * 修正の実行(確認待ちの PR を直している実行)を中止すると、実行を中止にし、作業項目は確認待ちへ戻す。開いた PR と worktree は残し、片付けの予定は足さない。
  * push と PR の作成の途中と、失敗を書いている途中(止められない区間)は、中止にしない。
  * 止められるかを確かめてから止めるまで、await を挟まない。流れが間に失敗を書き始めないようにするため。
  *
@@ -77,7 +99,10 @@ function cancelChange(run: Run, now: Date): StatusChange {
  * @returns 中止にしたら成功を、項目がないか消してあれば `not_found` を、中止できない状態なら `not_cancelable` を返す関数。
  */
 export function createCancelWorkItem(deps: {
-  readonly workItems: Pick<WorkItemRepository, "findById" | "finish">;
+  readonly workItems: Pick<
+    WorkItemRepository,
+    "findById" | "finish" | "setStatus"
+  >;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
   readonly control: Pick<RunControl, "canStop" | "stop">;
   readonly clock: Clock;
@@ -93,16 +118,21 @@ export function createCancelWorkItem(deps: {
     ) {
       return { ok: false, reason: "not_cancelable" };
     }
-    if (
-      !deps.workItems.finish(
-        id,
-        item.status,
-        "canceled",
-        cancelChange(run, deps.clock.now()),
-      )
-    ) {
-      return { ok: false, reason: "not_cancelable" };
-    }
+    const now = deps.clock.now();
+    const canceled = isRevision(run)
+      ? deps.workItems.setStatus(
+          id,
+          item.status,
+          "in_review",
+          revisionCancelChange(run, now),
+        )
+      : deps.workItems.finish(
+          id,
+          item.status,
+          "canceled",
+          cancelChange(run, now),
+        );
+    if (!canceled) return { ok: false, reason: "not_cancelable" };
     // 流れのない実行(一時停止と失敗)では、何もしない。
     deps.control.stop(run.id);
     return { ok: true };

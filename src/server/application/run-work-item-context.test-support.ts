@@ -38,6 +38,8 @@ export const NO_GIT: GitWorkspace = {
   commitsSince: unused,
   pullRequestCommits: unused,
   branchHead: unused,
+  isAncestor: unused,
+  restoreWorktree: unused,
   isClean: unused,
   changesSince: unused,
   writePatch: unused,
@@ -85,6 +87,8 @@ function runAt(now: Date): Run {
     pushAllowedAt: null,
     closeReason: null,
     humanCommitCount: null,
+    originRunId: null,
+    baseSha: null,
   };
 }
 
@@ -149,7 +153,9 @@ export function fakeContext(
         create: unused,
         findOpen: unused,
         rewriteBody: unused,
+        state: unused,
       },
+      changeRequests: { findByRunId: unused },
       leaks: { scan: unused, scanText: unused },
       checkPushTarget: unused,
       ciExposure: { read: unused },

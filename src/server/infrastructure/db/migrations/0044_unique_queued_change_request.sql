@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `change_requests_queued_work_item_unique` ON `change_requests` (`work_item_id`) WHERE ("change_requests"."run_id" is null and "change_requests"."withdrawn_at" is null);

@@ -3,6 +3,7 @@ import { hc, type InferRequestType } from "hono/client";
 import { failure, usageError } from "@/cli/errors";
 import { excerpt } from "@/cli/lib/text";
 import type { AppType } from "@/server/presentation/api";
+import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 import type {
   ApiFieldError,
   Factory,
@@ -66,6 +67,19 @@ export type UpdateResult =
   | { readonly kind: "not_found" }
   | { readonly kind: "invalid"; readonly errors: FieldErrors };
 
+/** 修正依頼を出した結果。`conflict` は、今の状態では受けられないこと。`reason` は、API が 409 で返した理由の名前。 */
+type RequestChangesResult =
+  | { readonly kind: "ok" }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "invalid"; readonly errors: FieldErrors }
+  | { readonly kind: "conflict"; readonly reason: ConflictReason };
+
+/** 並んでいる修正依頼を取り下げた結果。 */
+type WithdrawResult =
+  | { readonly kind: "ok" }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "conflict"; readonly reason: ConflictReason };
+
 /**
  * CLI が使える操作。サーバーの API のうち、CLI に出すものだけを並べる。
  *
@@ -94,6 +108,13 @@ export type AfkApi = {
   readonly deleteWorkItem: (id: string) => Promise<ActionResult>;
   readonly restoreWorkItem: (id: string) => Promise<ActionResult>;
   readonly act: (action: ItemAction, id: string) => Promise<ActionResult>;
+  /** 確認待ちの項目に、修正依頼を出す。出どころは、サーバーが人に決める。 */
+  readonly requestChanges: (
+    id: string,
+    content: string,
+  ) => Promise<RequestChangesResult>;
+  /** 並んでいる修正依頼を取り下げる。 */
+  readonly withdrawChangeRequest: (id: string) => Promise<WithdrawResult>;
   readonly listProducts: () => Promise<readonly Product[]>;
   readonly getFactory: () => Promise<Factory>;
   /** 期間の数字。日付は JST の暦にある `YYYY-MM-DD` で、省けばその側に端を置かない。形は、呼ぶ側が確かめる。 */
@@ -412,6 +433,43 @@ export function createClient(
         SLOW_ACTIONS.has(action) ? timeouts.slow : timeouts.write,
       );
       return toActionResult(response.status);
+    },
+    async requestChanges(id, content) {
+      const response = await send(
+        (options) =>
+          items[":id"]["change-request"].$post(
+            { param: { id }, json: { content } },
+            options,
+          ),
+        timeouts.write,
+      );
+      const status: number = response.status;
+      if (response.status === 204) return { kind: "ok" };
+      if (response.status === 404) return { kind: "not_found" };
+      if (response.status === 400) {
+        const body = await readJson(() => response.json(), status);
+        return { kind: "invalid", errors: body.errors };
+      }
+      if (response.status === 409) {
+        const body = await readJson(() => response.json(), status);
+        return { kind: "conflict", reason: body.reason };
+      }
+      throw unexpected(status, base);
+    },
+    async withdrawChangeRequest(id) {
+      const response = await send(
+        (options) =>
+          items[":id"]["change-request"].$delete({ param: { id } }, options),
+        timeouts.write,
+      );
+      const status: number = response.status;
+      if (response.status === 204) return { kind: "ok" };
+      if (response.status === 404) return { kind: "not_found" };
+      if (response.status === 409) {
+        const body = await readJson(() => response.json(), status);
+        return { kind: "conflict", reason: body.reason };
+      }
+      throw unexpected(status, base);
     },
     async listProducts() {
       const response = await send(

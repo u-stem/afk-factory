@@ -28,6 +28,8 @@ function setUp(marks: boolean) {
     listStartCandidates: () => [],
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
+    startRevision: () => false,
+    countOpenPullRequests: () => 0,
   };
   const deleteWorkItem = createDeleteWorkItem({
     repository,

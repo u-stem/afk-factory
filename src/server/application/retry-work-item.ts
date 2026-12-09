@@ -5,6 +5,7 @@ import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { RunControl } from "@/server/application/run-control";
 import { workTreePath } from "@/server/application/run-paths";
+import { workTreeOwnerId } from "@/server/domain/run";
 import { canTransition } from "@/server/domain/work-item-status";
 
 type RetryWorkItemResult =
@@ -54,7 +55,7 @@ export function createRetryWorkItem(deps: {
       try {
         await deps.git.removeWorktree(
           run.repository,
-          workTreePath(deps.dirs, run.id),
+          workTreePath(deps.dirs, workTreeOwnerId(run)),
           run.branch,
         );
       } catch (error) {
@@ -69,6 +70,8 @@ export function createRetryWorkItem(deps: {
       actor: "human",
       reason: "retry",
       runId: null,
+      // やり直すと新しい PR になる。古い PR への依頼は始められないので、取り下げる。
+      withdrawRequests: true,
     })
       ? { ok: true }
       : { ok: false, reason: "not_retryable" };

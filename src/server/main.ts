@@ -44,6 +44,7 @@ import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
+import { createRequestChanges } from "@/server/application/request-changes";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -59,6 +60,7 @@ import { createSyncPullRequests } from "@/server/application/sync-pull-requests"
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
@@ -85,6 +87,7 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
+import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -258,6 +261,7 @@ ensureFactoryDirs(dirs);
 const runRepository = finishedRuns.trackRuns(rawRunRepository);
 const runCleanupRepository = createSqliteRunCleanupRepository(db);
 const settingsRepository = createSqliteFactorySettingsRepository(db);
+const changeRequestRepository = createSqliteChangeRequestRepository(db);
 // 子のプロセスは、どれもこの1つに登録する。見張りを止めるときに、まとめて止めるため。
 const registry = createProcessRegistry();
 // caffeinate がなくても、起動は止めない(macOS 以外など)。スリープを防げないだけになる。
@@ -380,6 +384,7 @@ const runWorkItem = createRunWorkItem({
   commands: shellCommands,
   agent: createClaudeRunner({ command: "claude", ...agentDirs, registry }),
   pullRequests,
+  changeRequests: changeRequestRepository,
   leaks: leakScanner,
   checkPushTarget,
   // 初期設定の PR の本文に、CI の設定を書くために読む。
@@ -434,6 +439,7 @@ const startNextWorkItem = createStartNextWorkItem({
     products: productRepository,
     configs: repositoryConfigs,
   }),
+  changeRequests: changeRequestRepository,
   blocks,
   state: startState,
   clock: systemClock,
@@ -445,6 +451,8 @@ const startNextWorkItem = createStartNextWorkItem({
 });
 const syncPullRequests = createSyncPullRequests({
   runs: runRepository,
+  // 修正の実行が動いている間に PR が終わったら、その流れを止める。
+  control,
   workItems: repository,
   pullRequests,
   git,
@@ -488,6 +496,7 @@ const apiUseCases: ApiUseCases = {
     repository,
     products: productRepository,
     runs: runRepository,
+    changeRequests: changeRequestRepository,
     blocks,
   }),
   updateWorkItem: createUpdateWorkItem({
@@ -570,7 +579,11 @@ const apiUseCases: ApiUseCases = {
   }),
   getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
   updateFactorySettings,
-  listRuns: createListRuns({ runs: runRepository, workItems: repository }),
+  listRuns: createListRuns({
+    runs: runRepository,
+    changeRequests: changeRequestRepository,
+    workItems: repository,
+  }),
   retryWorkItem: createRetryWorkItem({
     workItems: repository,
     runs: runRepository,
@@ -627,6 +640,20 @@ const apiUseCases: ApiUseCases = {
   recordCloseReason: createRecordCloseReason({
     workItems: repository,
     runs: runRepository,
+  }),
+  // 依頼を並べ、着手の確かめを促す。実行は、着手の確かめが始める。
+  requestChanges: createRequestChanges({
+    workItems: repository,
+    runs: runRepository,
+    changeRequests: changeRequestRepository,
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
+    onMayStart: startSoon,
+  }),
+  withdrawChangeRequest: createWithdrawChangeRequest({
+    workItems: repository,
+    changeRequests: changeRequestRepository,
+    clock: systemClock,
   }),
 };
 const api = createApi(apiUseCases);

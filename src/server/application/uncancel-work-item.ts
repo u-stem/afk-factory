@@ -6,7 +6,11 @@ import type {
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
 import { workTreePath } from "@/server/application/run-paths";
-import { finishedPreparing } from "@/server/domain/run";
+import {
+  finishedPreparing,
+  latestImplementationRun,
+  workTreeOwnerId,
+} from "@/server/domain/run";
 
 type UncancelWorkItemResult =
   | { readonly ok: true }
@@ -40,7 +44,8 @@ export function createUncancelWorkItem(deps: {
   return async (id) => {
     const item = deps.workItems.findById(id);
     if (item === undefined) return { ok: false, reason: "not_found" };
-    const [run] = deps.runs.listByWorkItem(id);
+    // 中止を戻せるかは、PR を作る側の最新の実行で決まる。修正の実行は、確認待ちの PR を直すだけで、中止の後の状態を決めない。
+    const run = latestImplementationRun(deps.runs.listByWorkItem(id));
     if (
       item.status !== "canceled" ||
       run === undefined ||
@@ -63,7 +68,9 @@ export function createUncancelWorkItem(deps: {
     // 準備を終えていない実行は、再開で準備からやり直すので、worktree が要らない。
     if (
       finishedPreparing(run) &&
-      !(await deps.git.hasWorktree(workTreePath(deps.dirs, run.id)))
+      !(await deps.git.hasWorktree(
+        workTreePath(deps.dirs, workTreeOwnerId(run)),
+      ))
     ) {
       return { ok: false, reason: "not_undoable" };
     }

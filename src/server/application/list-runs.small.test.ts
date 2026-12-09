@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { createListRuns } from "@/server/application/list-runs";
 import type { Run } from "@/server/application/ports/run-repository";
+import type { ChangeRequest } from "@/server/domain/change-request";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
@@ -39,6 +40,8 @@ const RUN: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
 };
 
 const ITEM: WorkItem = {
@@ -57,19 +60,37 @@ const ITEM: WorkItem = {
   effectiveProductId: null,
 };
 
-function listRuns(closed: readonly string[] = []) {
+// 修正の実行を始めた依頼。
+const REQUEST: ChangeRequest = {
+  id: "request-1",
+  workItemId: "item-1",
+  originRunId: "run-0",
+  source: "human",
+  content: "Rename the helper.",
+  requestedAt: NOW,
+  runId: "run-1",
+  withdrawnAt: null,
+};
+
+function listRuns(
+  closed: readonly string[] = [],
+  requests: readonly ChangeRequest[] = [],
+) {
   return createListRuns({
     runs: {
       listByWorkItem: (workItemId) => (workItemId === "item-1" ? [RUN] : []),
       closedPullRequestRunIds: () => new Set(closed),
     },
+    changeRequests: { listStartedByWorkItem: () => requests },
     workItems: { findById: (id) => (id === "item-1" ? ITEM : undefined) },
   });
 }
 
 describe("createListRuns", () => {
   test("returns the runs of the work item", () => {
-    expect(listRuns()("item-1")).toEqual([{ ...RUN, prClosed: false }]);
+    expect(listRuns()("item-1")).toEqual([
+      { ...RUN, prClosed: false, changeRequest: null },
+    ]);
   });
 
   test("returns an empty list for a work item without runs", () => {
@@ -78,6 +99,7 @@ describe("createListRuns", () => {
         listByWorkItem: () => [],
         closedPullRequestRunIds: () => new Set(),
       },
+      changeRequests: { listStartedByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
     });
 
@@ -92,5 +114,29 @@ describe("createListRuns", () => {
     expect(listRuns(["run-1"])("item-1")?.map((run) => run.prClosed)).toEqual([
       true,
     ]);
+  });
+
+  test("adds the request that started a revision run", () => {
+    expect(
+      listRuns([], [REQUEST])("item-1")?.map((run) => run.changeRequest),
+    ).toEqual([
+      { content: "Rename the helper.", source: "human", requestedAt: NOW },
+    ]);
+  });
+
+  test("leaves the request empty on a run that no request started", () => {
+    const other: ChangeRequest = { ...REQUEST, runId: "run-9" };
+
+    expect(
+      listRuns([], [other])("item-1")?.map((run) => run.changeRequest),
+    ).toEqual([null]);
+  });
+
+  test("ignores a request without a run", () => {
+    const queued: ChangeRequest = { ...REQUEST, runId: null };
+
+    expect(
+      listRuns([], [queued])("item-1")?.map((run) => run.changeRequest),
+    ).toEqual([null]);
   });
 });

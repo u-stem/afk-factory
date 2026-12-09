@@ -61,7 +61,10 @@ const RUN: ListedRun = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
   prClosed: false,
+  changeRequest: null,
 };
 
 const LISTED: ListedWorkItem = {
@@ -95,6 +98,7 @@ const DETAIL: WorkItemDetail = {
   startBlocker: null,
   configIssues: null,
   canceledMidRun: false,
+  changeRequest: null,
   status: "todo",
   position: 0,
   createdAt: AT,
@@ -152,7 +156,10 @@ const CASES: readonly Case[] = [
     name: "an item",
     api: toDetailResponse(DETAIL),
     mcp: workItemDetail,
-    hidden: {},
+    hidden: {
+      changeRequest:
+        "A request that the user wrote on the screen; the MCP entry does not carry change requests (docs/development/entries.md).",
+    },
   },
   {
     name: "a run",
@@ -166,6 +173,8 @@ const CASES: readonly Case[] = [
       sessionId: "The session of the agent; not for the caller.",
       extensions:
         "Names of the repository's extensions; written by the repository.",
+      changeRequest:
+        "A request that the user wrote on the screen; the MCP entry does not carry change requests (docs/development/entries.md).",
     },
   },
   {

@@ -12,7 +12,10 @@ import {
   START,
   TRAILER,
 } from "@/server/application/run-work-item-context.test-support";
-import { publish } from "@/server/application/run-work-item-publish";
+import {
+  publish,
+  withRecord,
+} from "@/server/application/run-work-item-publish";
 import type { Verified } from "@/server/application/run-work-item-verify";
 import type { TreeChange } from "@/server/domain/ci-files";
 
@@ -39,6 +42,8 @@ type Options = {
   readonly base?: string;
   /** 比べる起点のコミットごとの、変わったファイル。ないコミットは、変更なし。 */
   readonly changes?: Readonly<Record<string, readonly TreeChange[]>>;
+  /** コミットごとの、シンボリックリンクのパス。ないコミットは、リンクなし。 */
+  readonly links?: Readonly<Record<string, readonly string[]>>;
 };
 
 // 準備を終えた実行を、検証を通った後の PR の段階から流し、読んだものと書いたものを記録する。
@@ -59,7 +64,7 @@ function setUp(options: Options = {}) {
         },
         listSymlinks: async (_fullName, sha) => {
           symlinkReads.push(sha);
-          return [];
+          return (options.links?.[sha] ?? []).map((path) => ({ path }));
         },
         currentBranch: async () => BRANCH,
         commitsSince: async () => [SIGNED],
@@ -87,6 +92,7 @@ function setUp(options: Options = {}) {
         },
         findOpen: async () => undefined,
         rewriteBody: async () => ({ ok: true, detail: "" }),
+        state: async () => "open",
       },
       workItems: { findById: () => undefined, setStatus: () => true },
     },
@@ -126,12 +132,50 @@ describe("publish", () => {
   });
 
   describe("the CI files", () => {
-    test("reads the links of the start commit", async () => {
-      const world = setUp();
+    test("reads the links of the start commit once when the range base is the start commit", async () => {
+      const world = setUp({ base: START });
 
       await world.run();
 
       expect(world.symlinkReads).toEqual([START]);
+    });
+
+    test("reads the links of the range base too, when it is not the start commit", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.symlinkReads).toEqual([START, BASE]);
+    });
+
+    test("pauses the run for any change when a CI link was added before the range base", async () => {
+      const world = setUp({
+        links: { [BASE]: ["x/action.yml"] },
+        changes: { [BASE]: [MANIFEST] },
+      });
+
+      expect(await thrown(world.run())).toBeInstanceOf(RunPaused);
+    });
+
+    test("does not pause the run for the same change when no CI link was added", async () => {
+      const world = setUp({ changes: { [BASE]: [MANIFEST] } });
+
+      await world.run();
+
+      expect(world.created).toHaveLength(1);
+    });
+
+    test("flags the whole pull request for a CI link added before the range base", async () => {
+      const world = setUp({
+        links: { [BASE]: ["x/action.yml"] },
+        changes: { [START]: [MANIFEST], [BASE]: [] },
+      });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "CI のファイル（ワークフロー、action、シンボリックリンク）を変えた",
+      );
     });
 
     test("pauses the run for a CI file changed after the range base", async () => {
@@ -195,5 +239,61 @@ describe("publish", () => {
 
       expect(world.diffFrom).toEqual([START]);
     });
+  });
+});
+
+describe("withRecord", () => {
+  const OLD =
+    "<details>\n\n<summary>ファクトリーの記録</summary>\n\n古い記録\n\n</details>";
+  const RECORD =
+    "<details>\n\n<summary>ファクトリーの記録</summary>\n\n新しい記録\n\n</details>";
+
+  test("replaces the record and keeps the text above it", () => {
+    expect(withRecord(`本文\n\n${OLD}`, RECORD)).toBe(`本文\n\n${RECORD}`);
+  });
+
+  test("keeps the text a person added below the record", () => {
+    expect(withRecord(`本文\n\n${OLD}\n\nFixes #12`, RECORD)).toBe(
+      `本文\n\n${RECORD}\n\nFixes #12`,
+    );
+  });
+
+  test("keeps the text below the record byte for byte, with its trailing blanks", () => {
+    expect(withRecord(`本文\n\n${OLD}\n\n\nFixes #12  \n\n`, RECORD)).toBe(
+      `本文\n\n${RECORD}\n\n\nFixes #12  \n\n`,
+    );
+  });
+
+  test("does not change the line endings of the text outside the record", () => {
+    const body = `本文\r\n\r\n${OLD.replaceAll("\n", "\r\n")}\r\n\r\nFixes #12\r\n`;
+
+    expect(withRecord(body, RECORD)).toBe(
+      `本文\r\n\r\n${RECORD}\r\n\r\nFixes #12\r\n`,
+    );
+  });
+
+  test("replaces only the last record when an earlier one is quoted above", () => {
+    expect(withRecord(`${OLD}\n\n本文\n\n${OLD}\n\n後`, RECORD)).toBe(
+      `${OLD}\n\n本文\n\n${RECORD}\n\n後`,
+    );
+  });
+
+  test("appends the record when the body has none", () => {
+    expect(withRecord("本文", RECORD)).toBe(`本文\n\n${RECORD}`);
+  });
+
+  test("closes a block that the body left open before it appends the record", () => {
+    expect(withRecord("<details>本文", RECORD)).toBe(
+      `<details>本文\n\n</details>\n\n${RECORD}`,
+    );
+  });
+
+  test("cuts to the end when the record has no closing tag", () => {
+    expect(
+      withRecord(
+        "本文\n\n<details>\n\n<summary>ファクトリーの記録</summary>\n\n壊れた記録\n\nFixes #12",
+        RECORD,
+      ),
+    ).toBe(`本文\n\n${RECORD}`);
   });
 });

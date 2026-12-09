@@ -1,0 +1,388 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { sql } from "drizzle-orm";
+
+import type { NewChangeRequest } from "@/server/application/ports/change-request-repository";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import { changeRequests } from "@/server/infrastructure/db/schema";
+import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+
+const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
+const REQUESTED_AT = new Date("2026-12-02T00:00:00.000Z");
+const LATER = new Date("2026-12-03T00:00:00.000Z");
+
+let db: AppDatabase;
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+  const items = createSqliteWorkItemRepository(db);
+  const runs = createSqliteRunRepository(db);
+  for (const id of ["item-a", "item-b"]) {
+    items.add({
+      id,
+      source: "ui",
+      title: `Title of ${id}`,
+      kind: "feature",
+      description: "",
+      productId: null,
+      repository: null,
+      status: "todo",
+      createdAt: CREATED_AT,
+      updatedAt: CREATED_AT,
+    });
+    runs.add({
+      id: `run-of-${id}`,
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: `feature/afk-${id}`,
+      startedAt: CREATED_AT,
+    });
+  }
+  runs.add({
+    id: "run-revision",
+    workItemId: "item-a",
+    attempt: 2,
+    repository: "acme/web",
+    branch: "feature/afk-item-a",
+    startedAt: CREATED_AT,
+  });
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+function request(
+  id: string,
+  overrides: Partial<NewChangeRequest> = {},
+): NewChangeRequest {
+  return {
+    id,
+    workItemId: "item-a",
+    originRunId: "run-of-item-a",
+    source: "human",
+    content: "Fix the title.",
+    requestedAt: REQUESTED_AT,
+    ...overrides,
+  };
+}
+
+function repository() {
+  return createSqliteChangeRequestRepository(db);
+}
+
+describe("createSqliteChangeRequestRepository", () => {
+  test("reads back the request that it added", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+
+    expect(requests.findQueued("item-a")).toEqual({
+      ...request("req-1"),
+      runId: null,
+      withdrawnAt: null,
+    });
+  });
+
+  test("finds nothing for an item without a request", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+
+    expect(requests.findQueued("item-b")).toBeUndefined();
+  });
+
+  test("does not find a request that started a run", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    db.update(changeRequests)
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'req-1'`)
+      .run();
+
+    expect(requests.findQueued("item-a")).toBeUndefined();
+  });
+
+  test("does not find a withdrawn request", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    requests.withdrawQueued("item-a", LATER);
+
+    expect(requests.findQueued("item-a")).toBeUndefined();
+  });
+
+  test("finds the queued request when an older one was withdrawn", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    requests.withdrawQueued("item-a", LATER);
+    requests.add(request("req-2", { requestedAt: LATER }));
+
+    expect(requests.findQueued("item-a")?.id).toBe("req-2");
+  });
+
+  test("refuses a second queued request of the same item", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+
+    expect(() =>
+      requests.add(request("req-2", { requestedAt: LATER })),
+    ).toThrow("UNIQUE constraint failed: change_requests.work_item_id");
+  });
+
+  test("accepts a queued request of another item", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+
+    requests.add(
+      request("req-2", { workItemId: "item-b", originRunId: "run-of-item-b" }),
+    );
+
+    expect(requests.findQueued("item-b")?.id).toBe("req-2");
+  });
+
+  test("accepts a new request after the earlier one started a run", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    db.update(changeRequests)
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'req-1'`)
+      .run();
+
+    requests.add(request("req-2", { requestedAt: LATER }));
+
+    expect(requests.findQueued("item-a")?.id).toBe("req-2");
+  });
+
+  test("withdraws the queued request and records the time", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+
+    requests.withdrawQueued("item-a", LATER);
+
+    expect(db.values(sql`SELECT withdrawn_at FROM change_requests`)).toEqual([
+      [LATER.getTime()],
+    ]);
+  });
+
+  test("answers true when it withdrew a request", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+
+    expect(requests.withdrawQueued("item-a", LATER)).toBe(true);
+  });
+
+  test("answers false when there is no queued request", () => {
+    expect(repository().withdrawQueued("item-a", LATER)).toBe(false);
+  });
+
+  test("does not withdraw a request that started a run", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    db.update(changeRequests)
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'req-1'`)
+      .run();
+
+    expect(requests.withdrawQueued("item-a", LATER)).toBe(false);
+  });
+
+  test("does not withdraw the request of another item", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        workItemId: "item-b",
+        originRunId: "run-of-item-b",
+      }),
+    );
+
+    expect(requests.withdrawQueued("item-a", LATER)).toBe(false);
+  });
+
+  test("stops on a row with a source that the domain does not know", () => {
+    const requests = repository();
+    requests.add(request("req-1", { source: "human" }));
+    db.update(changeRequests)
+      .set({ source: "agent" })
+      .where(sql`id = 'req-1'`)
+      .run();
+
+    expect(() => requests.findQueued("item-a")).toThrow(
+      "Invalid change request row req-1: source invalid_value",
+    );
+  });
+
+  test("stops on a queued row with a source that the domain does not know", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    db.update(changeRequests)
+      .set({ source: "agent" })
+      .where(sql`id = 'req-1'`)
+      .run();
+
+    expect(() => requests.listQueued()).toThrow(
+      "Invalid change request row req-1: source invalid_value",
+    );
+  });
+});
+
+describe("findByRunId", () => {
+  test("finds the request that started the run", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    db.update(changeRequests).set({ runId: "run-revision" }).run();
+
+    expect(requests.findByRunId("run-revision")?.id).toBe("req-1");
+  });
+
+  test("finds nothing for a run that no request started", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+
+    expect(requests.findByRunId("run-revision")).toBeUndefined();
+  });
+
+  test("stops on a row with a source that the domain does not know", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    db.update(changeRequests)
+      .set({ runId: "run-revision", source: "agent" })
+      .run();
+
+    expect(() => requests.findByRunId("run-revision")).toThrow(
+      "Invalid change request row req-1: source invalid_value",
+    );
+  });
+});
+
+describe("listQueued", () => {
+  test("lists the queued requests of every item from the oldest", () => {
+    const requests = repository();
+    requests.add(request("req-2", { requestedAt: LATER }));
+    requests.add(
+      request("req-1", {
+        workItemId: "item-b",
+        originRunId: "run-of-item-b",
+      }),
+    );
+
+    expect(requests.listQueued().map((queued) => queued.id)).toEqual([
+      "req-1",
+      "req-2",
+    ]);
+  });
+
+  test("breaks a tie of the time by the ID", () => {
+    const requests = repository();
+    requests.add(request("req-b"));
+    requests.add(
+      request("req-a", { workItemId: "item-b", originRunId: "run-of-item-b" }),
+    );
+
+    expect(requests.listQueued().map((queued) => queued.id)).toEqual([
+      "req-a",
+      "req-b",
+    ]);
+  });
+
+  test("leaves out a request that started a run and a request that was withdrawn", () => {
+    const requests = repository();
+    requests.add(request("started"));
+    db.update(changeRequests)
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'started'`)
+      .run();
+    requests.add(
+      request("withdrawn", {
+        workItemId: "item-b",
+        originRunId: "run-of-item-b",
+      }),
+    );
+    db.update(changeRequests)
+      .set({ withdrawnAt: LATER })
+      .where(sql`id = 'withdrawn'`)
+      .run();
+    requests.add(request("queued", { requestedAt: LATER }));
+
+    expect(requests.listQueued().map((queued) => queued.id)).toEqual([
+      "queued",
+    ]);
+  });
+});
+
+describe("listStartedByWorkItem", () => {
+  test("lists the requests of the item that started a run, newest first", () => {
+    const requests = repository();
+    requests.add(request("old"));
+    db.update(changeRequests)
+      .set({ runId: "run-of-item-a" })
+      .where(sql`id = 'old'`)
+      .run();
+    requests.add(request("new", { requestedAt: LATER }));
+    db.update(changeRequests)
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'new'`)
+      .run();
+    requests.add(request("queued", { requestedAt: LATER }));
+
+    expect(
+      requests.listStartedByWorkItem("item-a").map((started) => started.id),
+    ).toEqual(["new", "old"]);
+  });
+
+  test("breaks a tie of the time by the larger ID first", () => {
+    const requests = repository();
+    requests.add(request("req-a"));
+    db.update(changeRequests)
+      .set({ runId: "run-of-item-a" })
+      .where(sql`id = 'req-a'`)
+      .run();
+    requests.add(request("req-b"));
+    db.update(changeRequests)
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'req-b'`)
+      .run();
+
+    expect(
+      requests.listStartedByWorkItem("item-a").map((started) => started.id),
+    ).toEqual(["req-b", "req-a"]);
+  });
+
+  test("includes a request that was withdrawn after it started a run", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    db.update(changeRequests)
+      .set({ runId: "run-revision", withdrawnAt: LATER })
+      .run();
+
+    expect(requests.listStartedByWorkItem("item-a")).toHaveLength(1);
+  });
+
+  test("leaves out the requests of other items", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        workItemId: "item-b",
+        originRunId: "run-of-item-b",
+      }),
+    );
+    db.update(changeRequests).set({ runId: "run-of-item-b" }).run();
+
+    expect(requests.listStartedByWorkItem("item-a")).toEqual([]);
+  });
+
+  test("stops on a row with a source that the domain does not know", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    db.update(changeRequests)
+      .set({ runId: "run-revision", source: "agent" })
+      .run();
+
+    expect(() => requests.listStartedByWorkItem("item-a")).toThrow(
+      "Invalid change request row req-1: source invalid_value",
+    );
+  });
+});

@@ -171,6 +171,44 @@ describe("afkctl against a real server", () => {
     expect([released.code, (await itemOf(number)).status]).toEqual([0, "todo"]);
   });
 
+  test("refuses a change request for an item that is not in review", async () => {
+    const number = await addItem("確認待ちでない項目");
+
+    const requested = await run([
+      "request-changes",
+      String(number),
+      "--content",
+      "名前を直す",
+    ]);
+
+    expect([requested.code, requested.stderr]).toEqual([
+      1,
+      "afkctl: この項目は今、修正を依頼できません。\n  今の状態: 待機中\n",
+    ]);
+  });
+
+  test("reads the change request from the standard input", async () => {
+    const number = await addItem("標準入力で依頼する項目");
+
+    const requested = await run(
+      ["request-changes", String(number), "--content-file", "-"],
+      "標準入力の依頼",
+    );
+
+    expect(requested.stderr).toContain("修正を依頼できません");
+  });
+
+  test("says that there is no change request to withdraw", async () => {
+    const number = await addItem("取り下げる依頼のない項目");
+
+    const withdrawn = await run(["withdraw-change-request", String(number)]);
+
+    expect([withdrawn.code, withdrawn.stderr]).toEqual([
+      1,
+      "afkctl: 取り下げられる修正依頼がありません。\n  実行を始めた依頼は、取り下げられません。\n",
+    ]);
+  });
+
   test("deletes an item and restores it from the command it prints", async () => {
     const number = await addItem("消して戻す項目");
     const deleted = await run(["delete", String(number)]);

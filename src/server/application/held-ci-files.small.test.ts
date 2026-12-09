@@ -45,6 +45,8 @@ const HELD: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
 };
 
 // 止めた実行の、着手のコミットと範囲の起点と止めたコミットが決まった値。
@@ -73,6 +75,14 @@ describe("heldRunOf", () => {
       ok: true,
       run: HELD_RUN,
     });
+  });
+
+  test("starts the range of a held revision run at the head of the pull request it began from", () => {
+    const revision: Run = { ...HELD, originRunId: "run-0", baseSha: BASE };
+
+    expect(
+      heldRunOf({ findById: () => revision }, "item-1", "run-1"),
+    ).toMatchObject({ ok: true, run: { startSha: START, base: BASE } });
   });
 
   test.each<[string, Run | undefined]>([
@@ -106,7 +116,11 @@ describe("createHeldCiChanges", () => {
   // `failures` の回数だけ、差分の読み取りを失敗させる。
   function fakeGit(
     links: readonly { readonly path: string }[],
-    options: { failures?: number } = {},
+    options: {
+      failures?: number;
+      /** 範囲の起点のコミットだけに、別のリンクがあるとき。 */
+      linksAtBase?: readonly { readonly path: string }[];
+    } = {},
   ) {
     const reads: string[] = [];
     let failures = options.failures ?? 0;
@@ -121,7 +135,7 @@ describe("createHeldCiChanges", () => {
       },
       listSymlinks: async (_fullName: string, sha: string) => {
         reads.push(`links ${sha}`);
-        return links;
+        return sha === BASE ? (options.linksAtBase ?? links) : links;
       },
     };
     return { git, reads };
@@ -157,13 +171,31 @@ describe("createHeldCiChanges", () => {
     expect(reads).toEqual([`links ${START}`, `diff ${START} ${HEAD}`]);
   });
 
-  test("reads the diff from the range base and the links of the start commit", async () => {
+  test("reads the links of the start commit and the range base, and the diff from the range base", async () => {
     const { git, reads } = fakeGit([]);
     const heldCiChanges = createHeldCiChanges(git);
 
     await heldCiChanges({ ...HELD_RUN, base: BASE }, HEAD);
 
-    expect(reads).toEqual([`links ${START}`, `diff ${BASE} ${HEAD}`]);
+    expect(reads).toEqual([
+      `links ${START}`,
+      `links ${BASE}`,
+      `diff ${BASE} ${HEAD}`,
+    ]);
+  });
+
+  test("keeps every file when the pull request added a CI link before the range base", async () => {
+    const { git } = fakeGit([], {
+      linksAtBase: [{ path: "x/action.yml" }],
+    });
+    const heldCiChanges = createHeldCiChanges(git);
+
+    const changes = await heldCiChanges({ ...HELD_RUN, base: BASE }, HEAD);
+
+    expect(changes.map((change) => change.path)).toEqual([
+      ".github/workflows/ci.yml",
+      "src/index.ts",
+    ]);
   });
 
   test("reads the clone once for the same commits, even at the same time", async () => {
@@ -179,19 +211,20 @@ describe("createHeldCiChanges", () => {
     expect(reads).toHaveLength(2);
   });
 
-  test.each<[string, typeof HELD_RUN, string]>([
-    ["another head", HELD_RUN, OTHER_HEAD],
-    ["another start", { ...HELD_RUN, startSha: OTHER_HEAD }, HEAD],
-    ["another base", { ...HELD_RUN, base: OTHER_HEAD }, HEAD],
-    ["another repository", { ...HELD_RUN, repository: "acme/api" }, HEAD],
-  ])("reads the clone again (%s)", async (_case, run, head) => {
+  // 2回目の読み取りの数。着手のコミットと起点が違えば、リンクを2回読むので、1つ増える。
+  test.each<[string, typeof HELD_RUN, string, number]>([
+    ["another head", HELD_RUN, OTHER_HEAD, 4],
+    ["another start", { ...HELD_RUN, startSha: OTHER_HEAD }, HEAD, 5],
+    ["another base", { ...HELD_RUN, base: OTHER_HEAD }, HEAD, 5],
+    ["another repository", { ...HELD_RUN, repository: "acme/api" }, HEAD, 4],
+  ])("reads the clone again (%s)", async (_case, run, head, total) => {
     const { git, reads } = fakeGit([]);
     const heldCiChanges = createHeldCiChanges(git);
     await heldCiChanges(HELD_RUN, HEAD);
 
     await heldCiChanges(run, head);
 
-    expect(reads).toHaveLength(4);
+    expect(reads).toHaveLength(total);
   });
 
   test("reads the clone again after a failed read", async () => {

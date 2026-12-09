@@ -58,6 +58,8 @@ function run(id: string, branch: string): Run {
     pushAllowedAt: null,
     closeReason: null,
     humanCommitCount: null,
+    originRunId: null,
+    baseSha: null,
   };
 }
 
@@ -163,7 +165,13 @@ describe("createRetryWorkItem", () => {
     await retry("item-1");
 
     expect(changes).toEqual([
-      { at: NOW, actor: "human", reason: "retry", runId: null },
+      {
+        at: NOW,
+        actor: "human",
+        reason: "retry",
+        runId: null,
+        withdrawRequests: true,
+      },
     ]);
   });
 
@@ -174,6 +182,22 @@ describe("createRetryWorkItem", () => {
 
     expect(removed).toEqual([
       "acme/web /data/runs/run-2/worktree feature/afk-12-2",
+      "acme/web /data/runs/run-1/worktree feature/afk-12",
+    ]);
+  });
+
+  test("removes the worktree of the run that created the pull request for a revision run", async () => {
+    const { retry, removed } = setUp({
+      runs: [
+        { ...run("run-2", "feature/afk-12"), originRunId: "run-1" },
+        run("run-1", "feature/afk-12"),
+      ],
+    });
+
+    await retry("item-1");
+
+    expect(removed).toEqual([
+      "acme/web /data/runs/run-1/worktree feature/afk-12",
       "acme/web /data/runs/run-1/worktree feature/afk-12",
     ]);
   });

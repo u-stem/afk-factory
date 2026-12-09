@@ -11,8 +11,12 @@ import {
   isCloseReason,
   isFailureKind,
   isPauseReason,
+  isRevision,
   isRunPhase,
   isRunResult,
+  latestImplementationRun,
+  rangeBaseOf,
+  workTreeOwnerId,
 } from "@/server/domain/run";
 import type { RunPhase, RunResult } from "@/server/domain/run";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
@@ -86,6 +90,62 @@ describe("finishedPreparing", () => {
       expect(finishedPreparing({ startSha, phase })).toBe(expected);
     },
   );
+});
+
+describe("isRevision", () => {
+  test.each([
+    ["a run that points at the run that created the PR", "run-1", true],
+    ["a run that creates the PR", null, false],
+  ])(
+    "tells a revision run from a run that creates the PR (%s)",
+    (_case, originRunId, expected) => {
+      expect(isRevision({ originRunId })).toBe(expected);
+    },
+  );
+});
+
+describe("rangeBaseOf", () => {
+  test("starts a revision run after the head of the PR it began from", () => {
+    expect(
+      rangeBaseOf({ baseSha: "b".repeat(40), startSha: "a".repeat(40) }),
+    ).toBe("b".repeat(40));
+  });
+
+  test("starts a run that creates the PR after its start commit", () => {
+    expect(rangeBaseOf({ baseSha: null, startSha: "a".repeat(40) })).toBe(
+      "a".repeat(40),
+    );
+  });
+});
+
+describe("workTreeOwnerId", () => {
+  test("gives the run that created the PR for a revision run", () => {
+    expect(workTreeOwnerId({ id: "run-2", originRunId: "run-1" })).toBe(
+      "run-1",
+    );
+  });
+
+  test("gives the run itself for a run that creates the PR", () => {
+    expect(workTreeOwnerId({ id: "run-1", originRunId: null })).toBe("run-1");
+  });
+});
+
+describe("latestImplementationRun", () => {
+  test("skips the revision runs at the front", () => {
+    const runs = [
+      { id: "run-3", originRunId: "run-2" },
+      { id: "run-2", originRunId: null },
+      { id: "run-1", originRunId: null },
+    ];
+
+    expect(latestImplementationRun(runs)?.id).toBe("run-2");
+  });
+
+  test("gives nothing when every run is a revision run", () => {
+    expect(
+      latestImplementationRun([{ id: "run-2", originRunId: "run-1" }]),
+    ).toBeUndefined();
+  });
 });
 
 describe("run value guards", () => {

@@ -105,6 +105,7 @@ export const runRecord = z.object({
   resumesAt: isoTime.nullable(),
   closeReason: z.enum(CLOSE_REASONS).nullable(),
   prClosed: z.boolean(),
+  originRunId: z.string().nullable(),
 });
 
 const attention = z.discriminatedUnion("kind", [
@@ -128,6 +129,13 @@ const attention = z.discriminatedUnion("kind", [
   z.object({
     key: z.string(),
     kind: z.literal("repeated_failure"),
+    failureKind: z.enum(FAILURE_KINDS),
+    workItemId: z.string(),
+    title: z.string(),
+  }),
+  z.object({
+    key: z.string(),
+    kind: z.literal("change_request_failed"),
     failureKind: z.enum(FAILURE_KINDS),
     workItemId: z.string(),
     title: z.string(),

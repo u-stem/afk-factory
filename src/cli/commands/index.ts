@@ -6,6 +6,10 @@ import {
   restoreCommand,
 } from "@/cli/commands/actions";
 import { addCommand } from "@/cli/commands/add";
+import {
+  requestChangesCommand,
+  withdrawChangeRequestCommand,
+} from "@/cli/commands/change-request";
 import { createCompletionCommand } from "@/cli/commands/completion";
 import { editCommand } from "@/cli/commands/edit";
 import {
@@ -29,6 +33,8 @@ export const COMMANDS: readonly CommandSpec[] = [
   editCommand,
   moveCommand,
   ...actionCommands,
+  requestChangesCommand,
+  withdrawChangeRequestCommand,
   deleteCommand,
   restoreCommand,
   statusCommand,

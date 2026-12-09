@@ -74,6 +74,8 @@ const RUN: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
 };
 
 // 1件だけを持つ保存先と、読んだ回数を数える Clock で組み立てる。
@@ -82,6 +84,7 @@ const RUN: Run = {
 function setUp(
   stored: WorkItem | null = ITEM,
   latestRunResult: RunResult | null = null,
+  newer: readonly Run[] = [],
 ) {
   const updates: { id: string; values: WorkItemUpdate }[] = [];
   let readings = 0;
@@ -104,12 +107,18 @@ function setUp(
     listStartCandidates: () => [],
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
+    startRevision: () => false,
+    countOpenPullRequests: () => 0,
   };
   const updateWorkItem = createUpdateWorkItem({
     repository,
     runs: {
-      listByWorkItem: () =>
-        latestRunResult === null ? [] : [{ ...RUN, result: latestRunResult }],
+      listByWorkItem: () => [
+        ...newer,
+        ...(latestRunResult === null
+          ? []
+          : [{ ...RUN, result: latestRunResult }]),
+      ],
     },
     products: {
       findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined),
@@ -222,6 +231,28 @@ describe("createUpdateWorkItem", () => {
       );
     },
   );
+
+  test("decides whether a canceled item may change its repository from the run that creates the pull request, not from a newer revision run", () => {
+    const revision: Run = {
+      ...RUN,
+      id: "run-2",
+      originRunId: "run-1",
+      result: "succeeded",
+    };
+    const { updateWorkItem } = setUp(
+      {
+        ...ITEM,
+        productId: "product-a",
+        effectiveProductId: "product-a",
+        repository: "acme/web",
+        status: "canceled",
+      },
+      "canceled",
+      [revision],
+    );
+
+    expect(updateWorkItem("item-a", { repository: "acme/api" }).ok).toBe(false);
+  });
 
   test("makes an item of a deleted product undecided", () => {
     const { updateWorkItem, updates } = setUp({

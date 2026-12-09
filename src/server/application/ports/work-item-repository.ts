@@ -1,5 +1,8 @@
 import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
-import type { RunChanges } from "@/server/application/ports/run-repository";
+import type {
+  NewRevisionRun,
+  RunChanges,
+} from "@/server/application/ports/run-repository";
 import type {
   FinishedWorkItemStatus,
   NewWorkItem,
@@ -45,6 +48,10 @@ type CleanupChange =
  * - `run`: 状態と同じトランザクションで、`runId` の実行に書く変更。`runId` が null なら書かない
  *   - 一時停止、再開、中止のように、作業項目と実行を一緒に移すときに渡す。片方だけが移った状態を残さないため
  * - `cleanup`: 状態と同じトランザクションで行う、片付けの予定の変更
+ * - `otherRun`: 状態と同じトランザクションで、`runId` のほかに書く実行の変更
+ *   - 修正の実行が動いている間に PR が終わったときに、PR を作った実行(`runId`)の記録と一緒に、修正の実行を中止にするために渡す
+ * - `withdrawRequests`: 真なら、状態と同じトランザクションで、項目の並んでいる修正依頼を取り下げる(`at` を取り下げた時刻にする)
+ *   - 項目が完了、中止、待機中へ移るときに渡す。そこから先は、並んでいる依頼を始められないため
  */
 export type StatusChange = {
   readonly at: Date;
@@ -53,6 +60,8 @@ export type StatusChange = {
   readonly runId: string | null;
   readonly run?: RunChanges;
   readonly cleanup?: CleanupChange;
+  readonly otherRun?: { readonly id: string; readonly changes: RunChanges };
+  readonly withdrawRequests?: boolean;
 };
 
 /** 実行を始める候補の項目。プロダクトとリポジトリは、効いている値ではなく生の値。 */
@@ -163,11 +172,38 @@ export interface WorkItemRepository {
     change: StatusChange,
   ): boolean;
 
+  /**
+   * 並んでいる修正依頼で、修正の実行を始める。次の3つを、1つのトランザクションで書く。
+   *
+   * - 修正の実行の行を足す
+   * - 依頼が、足した実行を指すようにする(`change_requests.run_id`)
+   * - 作業項目を、確認待ちから進行中にして、履歴に1行足す
+   *
+   * 依頼がまだ並んでいて(実行を始めておらず、取り下げてもいない)、項目が確認待ちのときだけ書く。
+   * 履歴の `runId` には、足した実行の ID を渡す。
+   *
+   * @param input `requestId` は始める依頼の ID。`run` は足す実行。`change` は履歴の1行。
+   * @returns 書いたら true。依頼が並んでいないか、項目が確認待ちでなければ、何も書かずに false。
+   */
+  startRevision(input: {
+    readonly requestId: string;
+    readonly run: NewRevisionRun;
+    readonly change: StatusChange;
+  }): boolean;
+
   /** 削除の印のない項目を、実行を始める候補として、並び順の順に返す。並び順が同じなら ID の順にする。 */
   listStartCandidates(): readonly StartCandidate[];
 
   /** 削除の印のない項目のうち、状態が `status` のものの数を返す。 */
   countByStatus(status: WorkItemStatus): number;
+
+  /**
+   * 削除の印のない項目のうち、開いた PR が人の確認を待っているものの数を返す。
+   *
+   * 確認待ちの項目と、修正の実行が進行中か一時停止の項目を数える。
+   * 修正の実行の間も、PR は開いたまま、人が読む列に残るため。確認待ちの上限が数える。
+   */
+  countOpenPullRequests(): number;
 
   /** 削除の印のない、終わっていない(完了でも中止でもない)項目のうち、入口が `source` のものの数を返す。 */
   countUnfinishedBySource(source: WorkItemSource): number;

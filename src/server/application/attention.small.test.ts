@@ -41,6 +41,8 @@ const RUN: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
 };
 
 function pausedRun(overrides: Partial<Run> = {}): Run {
@@ -96,6 +98,7 @@ function attentionOf(
     inReviewCount: input.inReviewCount ?? 0,
     pausedRuns: input.pausedRuns ?? [],
     recentlyFinished: input.recentlyFinished ?? [],
+    failedRevisions: input.failedRevisions ?? [],
     workItems: { findById: (id) => items.find((item) => item.id === id) },
   });
 }
@@ -105,7 +108,7 @@ describe("listAttention", () => {
     expect(attentionOf()).toEqual([]);
   });
 
-  test("lists the start reasons before the decisions and the repeated failures", () => {
+  test("lists the start reasons before the decisions, the repeated failures and the failed change requests", () => {
     expect(
       attentionOf({
         idleReason: "not_logged_in",
@@ -114,8 +117,69 @@ describe("listAttention", () => {
           failedRun({ id: "run-new" }),
           failedRun({ id: "run-old" }),
         ],
+        failedRevisions: [
+          failedRun({ id: "run-revision", originRunId: "run-0" }),
+        ],
       }).map((attention) => attention.kind),
-    ).toEqual(["start_blocked", "decision_needed", "repeated_failure"]);
+    ).toEqual([
+      "start_blocked",
+      "decision_needed",
+      "repeated_failure",
+      "change_request_failed",
+    ]);
+  });
+
+  describe("a change request that could not be applied", () => {
+    const REVISION = failedRun({
+      id: "run-revision",
+      originRunId: "run-0",
+      failureKind: "branch_diverged",
+    });
+
+    test("lists the failed revision run of an item in review", () => {
+      expect(attentionOf({ failedRevisions: [REVISION] })).toEqual([
+        {
+          key: "change_request:run-revision",
+          kind: "change_request_failed",
+          failureKind: "branch_diverged",
+          workItemId: "item-1",
+          title: "Title of item-1",
+        },
+      ]);
+    });
+
+    test("keys the entry by the run so that a newer failure is a new entry", () => {
+      const keys = attentionOf({
+        failedRevisions: [{ ...REVISION, id: "run-revision-2" }],
+      }).map((attention) => attention.key);
+
+      expect(keys).toEqual(["change_request:run-revision-2"]);
+    });
+
+    test("lists nothing when no revision run is the latest failure", () => {
+      expect(attentionOf({ failedRevisions: [] })).toEqual([]);
+    });
+
+    test("skips an item that is gone", () => {
+      expect(attentionOf({ failedRevisions: [REVISION], items: [] })).toEqual(
+        [],
+      );
+    });
+
+    test("skips a run that did not fail", () => {
+      expect(
+        attentionOf({ failedRevisions: [{ ...REVISION, result: "canceled" }] }),
+      ).toEqual([]);
+    });
+
+    test("does not join the repeated failure of the finished runs", () => {
+      expect(
+        attentionOf({
+          recentlyFinished: [failedRun({ id: "run-new" })],
+          failedRevisions: [REVISION],
+        }).map((attention) => attention.kind),
+      ).toEqual(["change_request_failed"]);
+    });
   });
 
   describe("a start that a person must unblock", () => {

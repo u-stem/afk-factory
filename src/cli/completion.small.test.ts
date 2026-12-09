@@ -176,6 +176,17 @@ describe("renderCompletion", () => {
     ).toEqual([]);
   });
 
+  test("completes the change request commands from the items in review", () => {
+    const zsh = renderCompletion("zsh", COMMANDS).join("\n");
+
+    expect(
+      [
+        "_afkctl_in_review_items() {",
+        "afkctl __complete in-review-item",
+      ].filter((text) => !zsh.includes(text)),
+    ).toEqual([]);
+  });
+
   test("tells zsh which command the file completes", () => {
     expect(renderCompletion("zsh", COMMANDS)[0]).toBe("#compdef afkctl");
   });

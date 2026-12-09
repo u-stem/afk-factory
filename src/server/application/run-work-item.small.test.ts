@@ -96,6 +96,8 @@ const RUN: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
 };
 
 const NONCE = "0190-nonce";
@@ -474,6 +476,8 @@ function setUp(options: Options = {}) {
       blobSizes: async () => new Map(),
       changedPaths: async () => [],
       isIgnored: async () => false,
+      isAncestor: async () => false,
+      restoreWorktree: async () => {},
     },
     commands: {
       run: async (_cwd, command, timeoutMs, _signal) => {
@@ -523,7 +527,9 @@ function setUp(options: Options = {}) {
         });
         return options.rewriteBody ?? { ok: true, detail: "" };
       },
+      state: async () => "open",
     },
+    changeRequests: { findByRunId: () => undefined },
     leaks: {
       scan: async (input) => {
         leakScans.push(input);
@@ -3264,7 +3270,8 @@ describe("createRunWorkItem", () => {
       );
     });
 
-    test("drops the text below the record", async () => {
+    test("keeps the text below the record", async () => {
+      const record = await composedRecord();
       const world = setUp({
         run: PUBLISHING,
         openPullRequest: OPEN_PR,
@@ -3273,7 +3280,9 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.rewritten[0]?.body).not.toContain("人が後で足した文");
+      expect(world.rewritten[0]?.body).toBe(
+        `人が書いた本文\n\n${record}\n\n人が後で足した文`,
+      );
     });
 
     test("rewrites no pull request it opened", async () => {

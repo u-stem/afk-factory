@@ -4,10 +4,13 @@ import {
   count,
   desc,
   eq,
+  exists,
   inArray,
+  isNotNull,
   isNull,
   lte,
   notInArray,
+  or,
   sql,
 } from "drizzle-orm";
 
@@ -37,6 +40,7 @@ import {
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { scheduleCleanupIn } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
+import { newRunRow } from "@/server/infrastructure/db/sqlite-run-repository";
 
 // 作業項目の通し番号の、`counters` での名前。マイグレーション 0010 の SQL と同じ値にする。
 const WORK_ITEM_NUMBER = "work_item_number";
@@ -128,6 +132,29 @@ function recordStatusChange(
     Object.values(change.run).some((value) => value !== undefined)
   ) {
     tx.update(runs).set(change.run).where(eq(runs.id, change.runId)).run();
+  }
+  // 書く列のない変更は、`run` と同じく、触れない。
+  if (
+    change.otherRun !== undefined &&
+    Object.values(change.otherRun.changes).some((value) => value !== undefined)
+  ) {
+    tx.update(runs)
+      .set(change.otherRun.changes)
+      .where(eq(runs.id, change.otherRun.id))
+      .run();
+  }
+  // 項目が、並んでいる依頼を始められない状態へ移るときは、並んでいる依頼を取り下げる。取り下げは、実行を始めていない依頼にだけ効く。
+  if (change.withdrawRequests === true) {
+    tx.update(changeRequests)
+      .set({ withdrawnAt: change.at })
+      .where(
+        and(
+          eq(changeRequests.workItemId, id),
+          isNull(changeRequests.runId),
+          isNull(changeRequests.withdrawnAt),
+        ),
+      )
+      .run();
   }
   tx.insert(workItemStatusChanges)
     .values({
@@ -320,6 +347,7 @@ export function createSqliteWorkItemRepository(
               id: runs.id,
               repository: runs.repository,
               branch: runs.branch,
+              originRunId: runs.originRunId,
             })
             .from(runs)
             .where(inArray(runs.workItemId, expiredIds))
@@ -330,7 +358,9 @@ export function createSqliteWorkItemRepository(
               repository: run.repository,
               branch: run.branch,
               removeRunFolder: true,
-              dueAtMs: nowMs,
+              // 修正の実行は、PR を作った実行と同じ worktree とブランチを使う。PR を作った実行の worktree を先に片付けさせるため、1ミリ秒遅らせる。
+              // 先にブランチを消そうとすると、worktree が使っているブランチは消せず、失敗の記録が残る。
+              dueAtMs: run.originRunId === null ? nowMs : nowMs + 1,
             });
           }
           // 履歴と修正依頼は、実行と作業項目を指すので、先に消す。
@@ -430,6 +460,54 @@ export function createSqliteWorkItemRepository(
       );
     },
 
+    startRevision({ requestId, run, change }) {
+      // 依頼がまだ並んでいて、項目が確認待ちのときだけ、3つを書く。書き込みの鍵を先に取るので、確かめてから書くまでの間に、取り下げは入らない。
+      // 実行を先に足してから、依頼が実行を指す(外部キーの確かめは、文の終わりで行う)。
+      return db.transaction(
+        (tx) => {
+          const queued = tx
+            .select({ id: changeRequests.id })
+            .from(changeRequests)
+            .where(
+              and(
+                eq(changeRequests.id, requestId),
+                eq(changeRequests.workItemId, run.workItemId),
+                isNull(changeRequests.runId),
+                isNull(changeRequests.withdrawnAt),
+              ),
+            )
+            .get();
+          if (queued === undefined) return false;
+          const moved = tx
+            .update(workItems)
+            .set({ status: "running", finishedAt: null })
+            .where(
+              and(
+                eq(workItems.id, run.workItemId),
+                eq(workItems.status, "in_review"),
+              ),
+            )
+            .returning({ id: workItems.id })
+            .all();
+          if (moved.length === 0) return false;
+          tx.insert(runs).values(newRunRow(run)).run();
+          tx.update(changeRequests)
+            .set({ runId: run.id })
+            .where(eq(changeRequests.id, requestId))
+            .run();
+          recordStatusChange(
+            tx,
+            run.workItemId,
+            "in_review",
+            "running",
+            change,
+          );
+          return true;
+        },
+        { behavior: "immediate" },
+      );
+    },
+
     listStartCandidates() {
       return db
         .select({
@@ -465,6 +543,39 @@ export function createSqliteWorkItemRepository(
           .select({ n: count() })
           .from(workItems)
           .where(and(ALIVE, eq(workItems.status, status)))
+          .all(),
+      );
+    },
+
+    countOpenPullRequests() {
+      // 確認待ちの項目と、修正の実行が進行中か一時停止の項目。修正の実行の間も、PR は開いたままである。
+      // 項目の状態と実行の結果は、同じトランザクションで移すので、動いている修正の実行は、進行中か一時停止の項目にしかない。
+      const revising = db
+        .select({ id: runs.id })
+        .from(runs)
+        .where(
+          and(
+            eq(runs.workItemId, workItems.id),
+            isNotNull(runs.originRunId),
+            inArray(runs.result, ["running", "paused"]),
+          ),
+        );
+      return countOf(
+        db
+          .select({ n: count() })
+          .from(workItems)
+          .where(
+            and(
+              ALIVE,
+              or(
+                eq(workItems.status, "in_review"),
+                and(
+                  inArray(workItems.status, ["running", "paused"]),
+                  exists(revising),
+                ),
+              ),
+            ),
+          )
           .all(),
       );
     },

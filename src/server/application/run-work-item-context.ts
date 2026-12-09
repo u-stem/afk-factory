@@ -3,6 +3,7 @@ import type {
   AgentOutcome,
   AgentRunner,
 } from "@/server/application/ports/agent-runner";
+import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { CiExposureSource } from "@/server/application/ports/ci-exposure-source";
 import type { Clock } from "@/server/application/ports/clock";
 import type { CommandRunner } from "@/server/application/ports/command-runner";
@@ -45,8 +46,10 @@ export type RunWorkItemDeps = {
   readonly agent: AgentRunner;
   readonly pullRequests: Pick<
     PullRequestHost,
-    "push" | "create" | "findOpen" | "rewriteBody"
+    "push" | "create" | "findOpen" | "rewriteBody" | "state"
   >;
+  /** 修正の実行が、始めた依頼の内容を読む。 */
+  readonly changeRequests: Pick<ChangeRequestRepository, "findByRunId">;
   /** push の前に、push するコミットと、エージェントが書いた PR の文を走査する。 */
   readonly leaks: Pick<LeakScanner, "scan" | "scanText">;
   /** push の直前に、push の向かう先が、正しいリポジトリかを確かめる。 */
@@ -176,6 +179,7 @@ export type RunContext = {
   /**
    * この実行が足したコミットの範囲の起点。範囲は、このコミットの後から HEAD まで。
    *
+   * PR を作る実行は着手のコミット、修正の実行は始めたときの PR の先頭(`rangeBaseOf`)。
    * 検証するコミット、走査する範囲、CI のファイルの検出、残す patch に使う。
    */
   readonly base: string;

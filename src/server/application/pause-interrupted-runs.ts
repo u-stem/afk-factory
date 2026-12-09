@@ -3,6 +3,7 @@ import type { Clock } from "@/server/application/ports/clock";
 import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { isRevision } from "@/server/domain/run";
 
 export type PauseInterruptedRuns = () => void;
 
@@ -15,6 +16,8 @@ export type PauseInterruptedRuns = () => void;
  * 作業項目が既に別の状態へ移っていれば、実行は再開できないので、失敗にする。
  * 進行中のまま残すと、着手が「進行中の実行がある」とみなし、いつまでも次に着手しないため。
  * 失敗にした実行の worktree とブランチは、patch を残さずに、すぐ片付ける予定にする。
+ * 修正の実行は、ほかの実行と同じく一時停止にする。失敗にするときも、片付けの予定は足さない。
+ * worktree とブランチは、開いた PR を持つ、PR を作った実行のものなので、消さない。
  *
  * @param deps 実行と作業項目の保存先、片付けの予定の保存先、時刻の ports。
  * @returns 進行中の実行を、すべて一時停止にする関数。
@@ -48,13 +51,16 @@ export function createPauseInterruptedRuns(deps: {
       );
       if (paused) continue;
       // 予定を先に足す。失敗を書く前に止まっても、次の起動でまた同じ実行を見て、予定をまとめるだけで済むため。
-      deps.cleanups.schedule({
-        runId: run.id,
-        repository: run.repository,
-        branch: run.branch,
-        removeRunFolder: false,
-        dueAtMs: now.getTime(),
-      });
+      // 修正の実行の worktree とブランチは、PR を作った実行のもの。開いた PR の続きに使うので、片付けない。
+      if (!isRevision(run)) {
+        deps.cleanups.schedule({
+          runId: run.id,
+          repository: run.repository,
+          branch: run.branch,
+          removeRunFolder: false,
+          dueAtMs: now.getTime(),
+        });
+      }
       // 作業項目が進行中でない実行を一時停止にしても、だれも再開できない。失敗にして、着手を止めないようにする。
       deps.runs.update(run.id, {
         result: "failed",

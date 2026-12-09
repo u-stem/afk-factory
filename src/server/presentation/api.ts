@@ -45,6 +45,7 @@ import type { RecordCloseReason } from "@/server/application/record-close-reason
 import type { ReleaseWorkItem } from "@/server/application/release-work-item";
 import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
+import type { RequestChanges } from "@/server/application/request-changes";
 import type { RestoreProduct } from "@/server/application/restore-product";
 import type { RestoreRepository } from "@/server/application/restore-repository";
 import type { RestoreWorkItem } from "@/server/application/restore-work-item";
@@ -53,6 +54,7 @@ import type { RetryWorkItem } from "@/server/application/retry-work-item";
 import type { UncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
+import type { WithdrawChangeRequest } from "@/server/application/withdraw-change-request";
 import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
@@ -108,6 +110,8 @@ export type ApiUseCases = {
   readonly readCiFile: ReadCiFile;
   readonly approvePush: ApprovePush;
   readonly recordCloseReason: RecordCloseReason;
+  readonly requestChanges: RequestChanges;
+  readonly withdrawChangeRequest: WithdrawChangeRequest;
 };
 
 // zod が見つけた形の違い。どの欄の決まりにも当たらないので、どの経路でも同じ形にする。
@@ -202,6 +206,9 @@ const ciFileQuery = z.object({ path: z.string().min(1), head: commitSha });
 
 // 「承認して進める」の本文。画面が見せたコミットを送る。余計な項目を持つ本文は断る。
 const pushApprovalBody = z.strictObject({ head: commitSha });
+
+// 修正依頼の本文。形だけを見る。空か、上限を超えるかは domain が見る。余計な項目を持つ本文は断る。
+const changeRequestBody = z.strictObject({ content: z.string() });
 
 // 実行の値を変える本文。今変えられるのは、PR を閉じた理由だけである。値は domain の一覧から作る。余計な項目を持つ本文は断る。
 const runChangeBody = z.strictObject({ closeReason: z.enum(CLOSE_REASONS) });
@@ -409,6 +416,14 @@ export function toDetailResponse(item: WorkItemDetail) {
     startBlocker: item.startBlocker,
     configIssues: item.configIssues,
     canceledMidRun: item.canceledMidRun,
+    // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
+    changeRequest:
+      item.changeRequest === null
+        ? null
+        : {
+            content: item.changeRequest.content,
+            requestedAt: item.changeRequest.requestedAt.toISOString(),
+          },
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
   };
@@ -499,6 +514,17 @@ export function toRunResponse(run: ListedRun) {
     closeReason: run.closeReason,
     // 画面が、閉じた理由を選ぶ並びを置く回を決める。
     prClosed: run.prClosed,
+    // 修正の実行は、PR を作った実行を指す。PR を作る実行は null。
+    originRunId: run.originRunId,
+    // 修正の実行を始めた依頼。画面が、実行ごとに何を頼んだかを出す。
+    changeRequest:
+      run.changeRequest === null
+        ? null
+        : {
+            content: run.changeRequest.content,
+            source: run.changeRequest.source,
+            requestedAt: run.changeRequest.requestedAt.toISOString(),
+          },
   };
 }
 
@@ -667,6 +693,31 @@ export function createApi(useCases: ApiUseCases) {
         return c.json(conflict(result.reason), 409);
       },
     )
+    .post(
+      "/work-items/:id/change-request",
+      pathParams(idPath),
+      jsonBody(changeRequestBody),
+      (c) => {
+        const result = useCases.requestChanges(
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        if (result.reason === "invalid") {
+          // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
+          const errors: readonly ApiFieldError[] = result.errors;
+          return c.json({ errors }, 400);
+        }
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .delete("/work-items/:id/change-request", pathParams(idPath), (c) => {
+      const result = useCases.withdrawChangeRequest(c.req.valid("param").id);
+      if (result.ok) return c.body(null, 204);
+      if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+      return c.json(conflict(result.reason), 409);
+    })
     .get("/products", (c) =>
       c.json(
         { items: useCases.listProducts().map(toProductSummaryResponse) },

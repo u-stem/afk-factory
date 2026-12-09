@@ -4,14 +4,22 @@ import {
   count,
   desc,
   eq,
+  gt,
   inArray,
   isNotNull,
+  isNull,
   max,
   ne,
+  notExists,
+  or,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 
 import type {
   InReviewRun,
+  NewRevisionRun,
+  NewRun,
+  RevisingRun,
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
@@ -64,6 +72,8 @@ const RUN_COLUMNS = {
   pushAllowedAt: runs.pushAllowedAt,
   closeReason: runs.closeReason,
   humanCommitCount: runs.humanCommitCount,
+  originRunId: runs.originRunId,
+  baseSha: runs.baseSha,
 };
 
 type RunRow = Omit<
@@ -108,6 +118,25 @@ function toRun(row: RunRow): Run {
 }
 
 /**
+ * 足す実行の行の値を返す。段階は `preparing`、結果は `running` で始め、数は 0、ほかの値は空にする。
+ *
+ * PR を作る実行も、修正の実行も、同じ始め方にする。実行を足す2か所(ここと、修正を始める保存先)が使う。
+ *
+ * @param run 実行を始めるときに決まる値。
+ */
+export function newRunRow(run: NewRun | NewRevisionRun) {
+  return {
+    ...run,
+    phase: "preparing",
+    fixCount: 0,
+    result: "running",
+    activeMs: 0,
+    costUsd: 0,
+    pausedMs: 0,
+  };
+}
+
+/**
  * SQLite に保存する `RunRepository` を作る。
  *
  * @param db `openDatabase` で開いた接続。
@@ -116,17 +145,7 @@ function toRun(row: RunRow): Run {
 export function createSqliteRunRepository(db: AppDatabase): RunRepository {
   return {
     add(run) {
-      db.insert(runs)
-        .values({
-          ...run,
-          phase: "preparing",
-          fixCount: 0,
-          result: "running",
-          activeMs: 0,
-          costUsd: 0,
-          pausedMs: 0,
-        })
-        .run();
+      db.insert(runs).values(newRunRow(run)).run();
     },
 
     findById(id) {
@@ -176,7 +195,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
       return db
         .select(RUN_COLUMNS)
         .from(runs)
-        .where(isNotNull(runs.finishedAt))
+        .where(and(isNotNull(runs.finishedAt), isNull(runs.originRunId)))
         .orderBy(desc(runs.finishedAt), desc(runs.id))
         .limit(limit)
         .all()
@@ -242,6 +261,8 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
           .where(
             and(
               ne(runs.id, runId),
+              // `runId` の修正の実行は、同じ作業のフォルダとブランチを使うので、ほかの実行に数えない。
+              or(isNull(runs.originRunId), ne(runs.originRunId, runId)),
               eq(runs.repository, repository),
               eq(runs.branch, branch),
             ),
@@ -278,6 +299,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
           and(
             eq(runs.result, "succeeded"),
             isNotNull(runs.prNumber),
+            isNull(runs.originRunId),
             eq(workItems.status, "in_review"),
           ),
         )
@@ -292,6 +314,68 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
           }
           return { ...run, workItemKind };
         });
+    },
+
+    listRevising() {
+      return db
+        .select({ ...RUN_COLUMNS, workItemKind: workItems.kind })
+        .from(runs)
+        .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+        .where(
+          and(
+            isNotNull(runs.originRunId),
+            inArray(runs.result, ["running", "paused"]),
+            inArray(workItems.status, ["running", "paused"]),
+          ),
+        )
+        .orderBy(asc(runs.startedAt), asc(runs.id))
+        .all()
+        .map(({ workItemKind, ...row }): RevisingRun => {
+          const run = toRun(row);
+          if (!isWorkItemKind(workItemKind)) {
+            throw new Error(
+              `Invalid work item row ${run.workItemId}: kind invalid_value`,
+            );
+          }
+          return { ...run, workItemKind };
+        });
+    },
+
+    listFailedRevisionsInReview() {
+      // 項目の最新の実行は、開始の新しい順、回数の大きい順の先頭(`listByWorkItem`)。同じ項目に、それより新しい実行がない実行を選ぶ。
+      const newer = alias(runs, "newer_runs");
+      return db
+        .select(RUN_COLUMNS)
+        .from(runs)
+        .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+        .where(
+          and(
+            eq(runs.result, "failed"),
+            isNotNull(runs.originRunId),
+            eq(workItems.status, "in_review"),
+            isNull(workItems.deletedAt),
+            notExists(
+              db
+                .select({ id: newer.id })
+                .from(newer)
+                .where(
+                  and(
+                    eq(newer.workItemId, runs.workItemId),
+                    or(
+                      gt(newer.startedAt, runs.startedAt),
+                      and(
+                        eq(newer.startedAt, runs.startedAt),
+                        gt(newer.attempt, runs.attempt),
+                      ),
+                    ),
+                  ),
+                ),
+            ),
+          ),
+        )
+        .orderBy(desc(runs.startedAt), asc(runs.id))
+        .all()
+        .map(toRun);
     },
 
     closedPullRequestRunIds(workItemId) {

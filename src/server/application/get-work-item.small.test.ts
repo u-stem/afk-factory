@@ -5,6 +5,7 @@ import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import type { ChangeRequest } from "@/server/domain/change-request";
 import type { Product } from "@/server/domain/product";
 import type { RunResult } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
@@ -88,6 +89,8 @@ const RUN: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
 };
 
 type Mark = ReturnType<StartBlocks["get"]>;
@@ -105,11 +108,25 @@ const INVALID_CONFIG: Mark = {
   },
 };
 
+const QUEUED_REQUEST: ChangeRequest = {
+  id: "request-1",
+  workItemId: "id-1",
+  originRunId: "run-1",
+  source: "human",
+  content: "Fix the title.",
+  requestedAt: new Date("2026-12-02T00:00:00.000Z"),
+  runId: null,
+  withdrawnAt: null,
+};
+
 // `mark` は、着手の確かめが項目に付けた印。`latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。
+// `queued` は、項目に並んでいる修正依頼。`newer` は、最新の実行より新しい、修正の実行。
 function setUp(
   stored: WorkItem,
   mark?: Mark,
   latestRunResult: RunResult | null = null,
+  queued?: ChangeRequest,
+  newer: readonly Run[] = [],
 ) {
   const repository: WorkItemRepository = {
     add: () => {},
@@ -128,6 +145,8 @@ function setUp(
     listStartCandidates: () => [],
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
+    startRevision: () => false,
+    countOpenPullRequests: () => 0,
   };
   const blocks: Pick<StartBlocks, "get"> = { get: () => mark };
   return createGetWorkItem({
@@ -139,9 +158,14 @@ function setUp(
         ),
     },
     runs: {
-      listByWorkItem: () =>
-        latestRunResult === null ? [] : [{ ...RUN, result: latestRunResult }],
+      listByWorkItem: () => [
+        ...newer,
+        ...(latestRunResult === null
+          ? []
+          : [{ ...RUN, result: latestRunResult }]),
+      ],
     },
+    changeRequests: { findQueued: () => queued },
     blocks,
   });
 }
@@ -158,8 +182,63 @@ describe("createGetWorkItem", () => {
       startBlocker: "no_product",
       configIssues: null,
       canceledMidRun: false,
+      changeRequest: null,
     });
   });
+
+  test("fills the queued change request", () => {
+    const getWorkItem = setUp(ITEM, undefined, null, QUEUED_REQUEST);
+
+    expect(getWorkItem("id-1")?.changeRequest).toEqual({
+      content: "Fix the title.",
+      requestedAt: QUEUED_REQUEST.requestedAt,
+    });
+  });
+
+  test("decides the cancel from the run that creates the pull request, not from a newer revision run", () => {
+    const revision: Run = {
+      ...RUN,
+      id: "run-2",
+      originRunId: "run-1",
+      result: "succeeded",
+    };
+    const getWorkItem = setUp(
+      { ...ITEM, status: "canceled" },
+      undefined,
+      "canceled",
+      undefined,
+      [revision],
+    );
+
+    expect(getWorkItem("id-1")?.canceledMidRun).toBe(true);
+  });
+
+  test.each<[string, Partial<Run>]>([
+    ["failed", { result: "failed", failureKind: "branch_diverged" }],
+    ["canceled", { result: "canceled" }],
+  ])(
+    "does not take an item in review for canceled when its newest run is a %s revision run",
+    (_case, changes) => {
+      const revision: Run = {
+        ...RUN,
+        id: "run-2",
+        originRunId: "run-1",
+        ...changes,
+      };
+      const getWorkItem = setUp(
+        { ...ITEM, status: "in_review" },
+        undefined,
+        "succeeded",
+        undefined,
+        [revision],
+      );
+
+      expect([
+        getWorkItem("id-1")?.status,
+        getWorkItem("id-1")?.canceledMidRun,
+      ]).toEqual(["in_review", false]);
+    },
+  );
 
   test.each<[string, RunResult | null, boolean]>([
     ["canceled while running or paused", "canceled", true],

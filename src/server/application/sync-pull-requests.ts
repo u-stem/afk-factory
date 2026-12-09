@@ -4,20 +4,28 @@ import type { PullRequestHost } from "@/server/application/ports/pull-request-ho
 import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type {
   InReviewRun,
+  RevisingRun,
   Run,
+  RunChanges,
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
+import type { RunControl } from "@/server/application/run-control";
 import { workTreePath } from "@/server/application/run-paths";
 import type { StartBlocks } from "@/server/application/start-blocks";
-import { countHumanCommits } from "@/server/domain/run";
+import { countHumanCommits, workTreeOwnerId } from "@/server/domain/run";
 import { isSetupKind } from "@/server/domain/work-item";
 
 export type SyncPullRequests = () => Promise<void>;
 
 type SyncPullRequestsDeps = {
-  readonly runs: Pick<RunRepository, "listInReview">;
+  readonly runs: Pick<
+    RunRepository,
+    "listInReview" | "listRevising" | "findById"
+  >;
+  /** 修正の実行の流れを止める。止められない区間(push の途中)の修正の実行は、その回は扱わない。 */
+  readonly control: Pick<RunControl, "canStop" | "stop" | "isActive">;
   readonly workItems: Pick<WorkItemRepository, "finish">;
   /** 設定のファイルの確かめの記憶。着手の確かめと同じものを渡す。 */
   readonly configs: Pick<RepositoryConfigs, "forget">;
@@ -47,6 +55,11 @@ type SyncPullRequestsDeps = {
  * 数は、完了への移り変わりと同じトランザクションで、実行に書く。複製に触るので、git の順番待ち(`gitTurn`)の中で読む。
  * 数えられなければ、数を書かずに完了にする。PR の結果を作業項目に出すことを優先するため。
  * 閉じた PR では数えない。
+ * 修正の実行が進行中か一時停止の項目も、同じく読む。PR は開いたままで、実行が終わるまで確認待ちには戻らないため。
+ * 修正の実行の間に PR が終わったときは、1つのトランザクションで、実行を中止にし、項目を完了か中止にする。
+ * 履歴の理由は、確認待ちのときと同じ(`pr_merged`、`pr_closed`)で、PR を作った実行に結ぶ。そのあと、動いている流れを止める。
+ * 修正の実行が止められない区間(push の途中)にいれば、何も変えない。確認待ちへ戻った後の、次の回に扱う。
+ * 項目が完了か中止になったときは、並んでいる修正依頼も取り下げる。始められないため。
  * worktree を消せなければ、片付けの予定に残し、次の片付けの回にまた試す。
  * 初期設定の項目の PR がマージされたときは、完了にした後に、そのリポジトリの設定のファイルの印(ないものと壊れているもの)を外し、設定のファイルの確かめの記憶を忘れ、着手の確かめを頼む。
  * 設定のファイルがない記憶と印のまま、確かめ直しの間隔を待たず、そのリポジトリの待機中の項目が着手できるようにするため。
@@ -55,7 +68,7 @@ type SyncPullRequestsDeps = {
  * 削除の印を付けた作業項目の PR も読む。PR は GitHub に残っていて、項目は 30 日の間は元に戻せるため。
  *
  * @param deps ports と、git の順番待ちと、実行の場所の置き場。
- * @returns 確認待ちの実行を順に調べ、終わるまで待つ関数。
+ * @returns 確認待ちと、修正の実行が動いている項目の実行を順に調べ、終わるまで待つ関数。
  */
 export function createSyncPullRequests(
   deps: SyncPullRequestsDeps,
@@ -67,48 +80,106 @@ export function createSyncPullRequests(
       // 前の実行の PR は、閉じてからやり直したものなので、今の状態を決めない。
       if (seen.has(run.workItemId)) continue;
       seen.add(run.workItemId);
-      await syncRun(deps, run);
+      await syncRun(deps, run, undefined);
+    }
+    for (const revision of deps.runs.listRevising()) {
+      if (seen.has(revision.workItemId)) continue;
+      seen.add(revision.workItemId);
+      // PR の結果は、PR を作った実行に残す。修正の実行は、PR と worktree をその実行から写している。
+      const origin = deps.runs.findById(workTreeOwnerId(revision));
+      if (origin === undefined) continue;
+      await syncRun(
+        deps,
+        { ...origin, workItemKind: revision.workItemKind },
+        revision,
+      );
     }
   };
 }
 
+// 動いている修正の実行を中止にする、実行の変更。人の中止(`revisionCancelChange`)と同じ列を書く。
+function canceledRevision(now: Date): RunChanges {
+  return {
+    result: "canceled",
+    finishedAt: now,
+    pauseReason: null,
+    pausedAt: null,
+    resumeAt: null,
+    resumeRequestedAt: null,
+  };
+}
+
+// `run` は PR を作った実行。`revision` は、項目が進行中か一時停止のときに動いている、修正の実行。
 async function syncRun(
   deps: SyncPullRequestsDeps,
   run: InReviewRun,
+  revision: RevisingRun | undefined,
 ): Promise<void> {
   const { prNumber } = run;
   if (prNumber === null) return;
   const state = await deps.pullRequests.state(run.repository, prNumber);
   if (state !== "merged" && state !== "closed") return;
+  // push の途中は止められない。ここで書くと、push した後に、項目を完了にして実行を中止にする。確認待ちへ戻った後の回に扱う。
+  if (revision !== undefined && !deps.control.canStop(revision.id)) return;
   const merged = state === "merged";
   // worktree を片付ける前に数える。
   const humanCommitCount = merged
     ? await deps.gitTurn(() => countOnPullRequest(deps, run, prNumber))
     : null;
+  // 読んだ後に await を挟んでいるので、修正の実行の今の様子を読み直す。この後、書いて止めるまで、await を挟まない。
+  const current =
+    revision === undefined ? undefined : deps.runs.findById(revision.id);
+  if (
+    revision !== undefined &&
+    ((current?.result !== "running" && current?.result !== "paused") ||
+      !deps.control.canStop(revision.id))
+  ) {
+    return;
+  }
+  const now = deps.clock.now();
   const finished = deps.workItems.finish(
     run.workItemId,
-    "in_review",
+    current === undefined ? "in_review" : statusOf(current),
     merged ? "done" : "canceled",
     {
-      at: deps.clock.now(),
+      at: now,
       actor: "factory",
       reason: merged ? "pr_merged" : "pr_closed",
       runId: run.id,
       ...(humanCommitCount === null ? {} : { run: { humanCommitCount } }),
+      ...(current === undefined
+        ? {}
+        : { otherRun: { id: current.id, changes: canceledRevision(now) } }),
+      withdrawRequests: true,
     },
   );
+  // 状態を移せなかったときは、worktree もブランチも消さない。
+  // 読んでから移すまでの間に、項目が動いている。確認待ちから修正の実行が始まっていれば、その流れが使っている。
+  if (!finished) return;
+  if (revision !== undefined) deps.control.stop(revision.id);
   // 初期設定の PR がマージされて、設定のファイルが入った。待っていた項目が、すぐ着手できるようにする。
   // 項目が消えていても行う。PR はマージされていて、設定のファイルはもう入っているため。
-  if (finished && merged && isSetupKind(run.workItemKind)) {
+  if (merged && isSetupKind(run.workItemKind)) {
     deps.blocks.clearConfig(run.repository);
     deps.configs.forget(run.repository);
     deps.onMayStart();
+  }
+  // 止めた流れが、git の手順の途中のことがある。同じ worktree を重ねて触らないよう、流れが終わった後の片付けに任せる。
+  if (revision !== undefined && deps.control.isActive(revision.id)) {
+    deps.cleanups.schedule({
+      runId: run.id,
+      repository: run.repository,
+      branch: run.branch,
+      removeRunFolder: false,
+      dueAtMs: now.getTime(),
+    });
+    return;
   }
   // 状態は先に移す。worktree を消せなくても、PR の結果は作業項目に出すため。
   try {
     await deps.git.removeWorktree(
       run.repository,
-      workTreePath(deps.dirs, run.id),
+      workTreePath(deps.dirs, workTreeOwnerId(run)),
       run.branch,
     );
   } catch (error) {
@@ -121,6 +192,11 @@ async function syncRun(
     });
     deps.onError(error);
   }
+}
+
+// 動いている修正の実行がいるときの、項目の状態。実行の結果と同じトランザクションで移しているので、一致する。
+function statusOf(revision: Run): "running" | "paused" {
+  return revision.result === "paused" ? "paused" : "running";
 }
 
 // origin の PR の参照を読み、着手のコミットより後の、人のコミットを数える。数えられなければ null を返す。

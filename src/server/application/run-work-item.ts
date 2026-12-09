@@ -1,9 +1,4 @@
-import type { RepoConfig } from "@/server/application/ports/repo-config";
-import type {
-  Run,
-  RunChanges,
-} from "@/server/application/ports/run-repository";
-import type { RunStop } from "@/server/application/run-control";
+import type { Run } from "@/server/application/ports/run-repository";
 import { workTreePath } from "@/server/application/run-paths";
 import { createAgentSession } from "@/server/application/run-work-item-agent";
 import {
@@ -11,11 +6,17 @@ import {
   type RunContext,
   RunFailure,
   RunPaused,
-  type RunUsage,
   type RunWorkItemDeps,
   setPhase,
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
+import {
+  failureChanges,
+  type PreparedRun,
+  readConfig,
+  type RunFlow,
+  type Workspace,
+} from "@/server/application/run-work-item-flow";
 import {
   CONTINUE_PROMPT,
   implementPrompt,
@@ -24,6 +25,12 @@ import {
   publish,
   writePrText,
 } from "@/server/application/run-work-item-publish";
+import {
+  failRevision,
+  prepareRevision,
+  publishRevision,
+  revisionTask,
+} from "@/server/application/run-work-item-revise";
 import { writeSetupPrText } from "@/server/application/run-work-item-setup-pr";
 import { setupPrompt } from "@/server/application/run-work-item-setup-prompts";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
@@ -33,41 +40,17 @@ import {
   type ExtensionError,
   mergeExtensions,
 } from "@/server/domain/extension";
-import type { FactorySettings } from "@/server/domain/factory-settings";
-import { finishedPreparing } from "@/server/domain/run";
-import { isSetupKind, type WorkItem } from "@/server/domain/work-item";
+import {
+  finishedPreparing,
+  isRevision,
+  rangeBaseOf,
+  workTreeOwnerId,
+} from "@/server/domain/run";
+import { isSetupKind } from "@/server/domain/work-item";
 
 export type RunWorkItem = (runId: string) => Promise<void>;
 
 const NOT_RUNNING_DETAIL = "the work item is not running";
-
-// 失敗で worktree を消す前に、作業を残すための worktree。作ったか、引き継いだときだけ持つ。
-// `base` は、残す patch の起点。実行が足した変更だけを残すため、範囲の起点(`RunContext.base`)を使う。
-type Workspace = { worktree: string; base: string } | null;
-
-// 1回の流れで決まる値。手順ごとの関数が受け取る。
-type Flow = {
-  readonly deps: RunWorkItemDeps;
-  readonly run: Run;
-  readonly item: WorkItem;
-  readonly stop: RunStop;
-  /** 流れを始めた時の設定。再開したときは、再開した時の設定。 */
-  readonly settings: FactorySettings;
-  readonly workspace: { current: Workspace };
-};
-
-// 準備で決まり、セッションを開くのに使う値。
-type Prepared = {
-  readonly sha: string;
-  /** この実行が足したコミットの範囲の起点。 */
-  readonly base: string;
-  /** `default_branch` を足す前に準備した実行を再開したときは null。 */
-  readonly defaultBranch: string | null;
-  readonly worktree: string;
-  /** 着手のコミットから読んだ設定。初期設定の項目は、まだないので null。 */
-  readonly config: RepoConfig | null;
-  readonly usage: RunUsage;
-};
 
 /**
  * 着手した実行を、準備から PR の作成まで進めるユースケースを作る。
@@ -89,6 +72,13 @@ type Prepared = {
  * push の直前の確かめで止めたときも、失敗にせず一時停止にする(`publish`)。
  * 失敗か利用の上限の一時停止を書き始めた後と、push を始めた後は、止められない。
  *
+ * 確認待ちの PR を直す修正の実行も、同じ入口から進める。違うのは、次の点である(`run-work-item-revise.ts`)。
+ * - 準備は、PR のブランチの先頭を origin から読み、PR を作った実行の worktree をそこへ揃える。ブランチが食い違っていれば、エージェントを起こさずに失敗にする
+ * - 実装の頼みは、修正依頼を区切って渡すものになる
+ * - 検証、走査、CI のファイルの検出は、始めたときの PR の先頭の後から行う
+ * - PR を作らず、同じ PR のブランチに push し、ファクトリーの記録だけを書き換える
+ * - どの失敗でも、開いた PR と worktree を残し、作業項目を確認待ちへ戻す。作業項目を失敗にしない
+ *
  * @param deps ports と、`main.ts` が渡す infrastructure の値。
  * @returns 実行の ID を受け取り、終わるまで進める関数。実行が進行中でなければ、何もしない。
  *   作業項目が進行中でないか、消してあれば、実行を `agent_error` の失敗にする。
@@ -104,7 +94,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
       if (item?.status !== "running") {
         throw new RunFailure("agent_error", NOT_RUNNING_DETAIL);
       }
-      const flow: Flow = {
+      const flow: RunFlow = {
         deps,
         run,
         item,
@@ -113,9 +103,12 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
         workspace,
       };
       // 準備を終えた実行は、続きから進める。準備の途中で止まった実行は、準備からやり直す。
+      // 修正の実行の準備は、毎回、PR のブランチの先頭から始める(`prepareRevision`)。
       const context = finishedPreparing(run)
         ? await reopen(flow, run.startSha)
-        : await prepare(flow);
+        : isRevision(run)
+          ? await openSession(flow, await prepareRevision(flow))
+          : await prepare(flow);
       await work(context);
     } catch (error) {
       // 止めた側(一時停止と中止)が、実行と作業項目の状態を書いてある。worktree は、再開できるよう残す。
@@ -131,7 +124,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
   };
 }
 
-async function prepare(flow: Flow): Promise<RunContext> {
+async function prepare(flow: RunFlow): Promise<RunContext> {
   const { deps, run, stop } = flow;
   // 止めた後に始まった流れ(開発中の評価し直しの後など)は、何も書かずに抜ける。
   stop.check();
@@ -167,7 +160,7 @@ async function prepare(flow: Flow): Promise<RunContext> {
     );
   }
   // 範囲の起点は、着手のコミット。
-  const base = sha;
+  const base = rangeBaseOf({ ...run, startSha: sha });
   flow.workspace.current = { worktree, base };
   stop.check();
   const usage = createRunUsage(deps, {
@@ -197,9 +190,10 @@ async function prepare(flow: Flow): Promise<RunContext> {
 
 // 準備を終えた実行を、worktree と着手のコミットを引き継いで開き直す。setup は流し直さない。
 // ネットワークには出ない。複製を最新にしないので、着手のコミットも、読む設定と拡張も変わらない。
-async function reopen(flow: Flow, sha: string): Promise<RunContext> {
+// 修正の実行は、PR を作った実行の worktree を使う。
+async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
   const { deps, run, stop } = flow;
-  const worktree = workTreePath(deps.dirs, run.id);
+  const worktree = workTreePath(deps.dirs, workTreeOwnerId(run));
   const exists = await deps.git.hasWorktree(worktree);
   // 止めた後は、フォルダがなくてもブランチを消さない。止めた後に始まった流れ(開発中の評価し直しの後など)も、ここで抜ける。
   stop.check();
@@ -208,16 +202,22 @@ async function reopen(flow: Flow, sha: string): Promise<RunContext> {
     // フォルダがないので、作業を残す patch は書けない。worktree は引き継がず、失敗の後始末に渡さない。
     // 消せなくても、失敗の種類は変えない。消えた理由を利用者に伝えるため。
     let detail = `the worktree ${worktree} is gone, so the paused run cannot continue`;
+    // 修正の実行のブランチは、開いた PR のブランチなので、消さない。
     try {
-      await deps.git.removeWorktree(run.repository, worktree, run.branch);
+      await deps.git.removeWorktree(
+        run.repository,
+        worktree,
+        isRevision(run) ? null : run.branch,
+      );
     } catch (error) {
       detail += `\n\ncleanup failed: ${String(error)}`;
-      scheduleCleanup(deps, run);
+      // 修正の実行の ID には、片付ける worktree がない。PR を作った実行の片付けが、請け負う。
+      if (!isRevision(run)) scheduleCleanup(deps, run);
     }
     throw new RunFailure("worktree_missing", detail);
   }
-  // 範囲の起点は、着手のコミット。
-  const base = sha;
+  // 範囲の起点は、着手のコミット。修正の実行は、始めたときの PR の先頭。
+  const base = rangeBaseOf({ ...run, startSha: sha });
   flow.workspace.current = { worktree, base };
   const config = isSetupKind(flow.item.kind)
     ? null
@@ -239,7 +239,7 @@ async function reopen(flow: Flow, sha: string): Promise<RunContext> {
 }
 
 // 着手のコミットに設定のファイルがあれば、初期設定の実行を失敗にする。直させる問題ではない。
-async function refuseExistingConfig(flow: Flow, sha: string): Promise<void> {
+async function refuseExistingConfig(flow: RunFlow, sha: string): Promise<void> {
   const text = await flow.deps.git.readFile(
     flow.run.repository,
     sha,
@@ -252,20 +252,6 @@ async function refuseExistingConfig(flow: Flow, sha: string): Promise<void> {
       `${CONFIG_PATH} is already in the commit the run started from`,
     );
   }
-}
-
-async function readConfig(flow: Flow, sha: string): Promise<RepoConfig> {
-  const read = flow.deps.parseRepoConfig(
-    await flow.deps.git.readFile(flow.run.repository, sha, CONFIG_PATH),
-  );
-  flow.stop.check();
-  if (read.kind === "missing") {
-    throw new RunFailure("setup_failed", `could not read ${CONFIG_PATH}`);
-  }
-  if (read.kind === "invalid") {
-    throw new RunFailure("setup_failed", `${CONFIG_PATH} is malformed`);
-  }
-  return read.config;
 }
 
 // 拡張を重ねられなかった理由の文。予約した名前は、置き換えられない理由と直し方を添える。
@@ -295,8 +281,8 @@ function extensionErrorText(errors: readonly ExtensionError[]): string {
 // 拡張を組み立てて書き、セッションを開く。再開のときも書き直す。
 // 止めている間に `ext/` が書き換えられていても、渡すものを着手のコミットの時点に戻すため。
 async function openSession(
-  flow: Flow,
-  prepared: Prepared,
+  flow: RunFlow,
+  prepared: PreparedRun,
 ): Promise<RunContext> {
   const { deps, run, item, stop } = flow;
   const runDir = `${deps.dirs.runs}/${run.id}`;
@@ -356,15 +342,22 @@ async function work(context: RunContext): Promise<void> {
         : CONTINUE_PROMPT,
     );
   }
-  await publish(context, await verifyWithFixes(context), (changes) =>
+  const verified = await verifyWithFixes(context);
+  // 修正の実行は、同じ PR を更新する。PR の文は書かせない。
+  if (isRevision(context.run)) {
+    await publishRevision(context, verified);
+    return;
+  }
+  await publish(context, verified, (changes) =>
     isSetupKind(context.item.kind)
       ? writeSetupPrText(context, changes)
       : writePrText(context),
   );
 }
 
-// 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を頼む。
+// 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を頼む。修正の実行は、修正依頼を頼む。
 function taskPrompt(context: RunContext): string {
+  if (isRevision(context.run)) return revisionTask(context);
   const nextNonce = () => context.deps.ids.generate();
   return isSetupKind(context.item.kind)
     ? setupPrompt(context.item, nextNonce)
@@ -476,12 +469,17 @@ function scheduleCleanup(deps: RunWorkItemDeps, run: Run): void {
 
 // 後始末に失敗しても、実行と作業項目は失敗にする。進行中のまま残さないため。
 // patch を書けなければ、作業を失わないよう worktree を残し、片付けの予定にもしない。やり直すときに消す。
+// 修正の実行は、開いた PR と作業のフォルダを残し、作業項目を確認待ちへ戻す(`failRevision`)。
 async function fail(
   deps: RunWorkItemDeps,
   run: Run,
   workspace: Workspace,
   failure: RunFailure,
 ): Promise<void> {
+  if (isRevision(run)) {
+    await failRevision(deps, run, workspace, failure);
+    return;
+  }
   let detail = failure.message;
   if (workspace !== null) {
     let saved = false;
@@ -503,14 +501,7 @@ async function fail(
     }
   }
   const finishedAt = deps.clock.now();
-  const failed: RunChanges = {
-    result: "failed",
-    failureKind: failure.kind,
-    failureDetail: detail,
-    // 検証が通らなかった失敗だけが、検証の名前を持つ。直しの途中で書いた名前を残さない。
-    ...(failure.kind === "checks_failed" ? {} : { failedCheck: null }),
-    finishedAt,
-  };
+  const failed = failureChanges(failure, detail, finishedAt);
   // 実行と作業項目は、1つのトランザクションで失敗にする。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。
   // 作業項目が進行中でなければ(消してあるか、ほかの状態へ移った)、実行だけを失敗にする。
   if (

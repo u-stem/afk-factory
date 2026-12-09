@@ -1,0 +1,275 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  cli,
+  json,
+  noContent,
+  type Route,
+  summary,
+} from "@/cli/fakes.test-support";
+
+const ITEM = summary({
+  id: "0192ce07-0000-7000-8000-000000000016",
+  number: 16,
+  title: "ログインを直す",
+  status: "in_review",
+});
+const OTHER = summary({
+  id: "0192ce07-0000-7000-8000-000000000012",
+  number: 12,
+  title: "別の項目",
+  status: "in_review",
+});
+
+const LISTS: Record<string, Route> = {
+  "GET /api/work-items": json({
+    items: [ITEM, OTHER],
+    doneCount: 0,
+    doneCountByProduct: {},
+  }),
+  "GET /api/work-items/done?limit=1000": json({ items: [], hasMore: false }),
+};
+
+const REQUEST = `POST /api/work-items/${ITEM.id}/change-request`;
+const WITHDRAW = (id: string) => `DELETE /api/work-items/${id}/change-request`;
+
+function conflict(reason: string): Response {
+  return json({ error: "Conflict", reason }, 409);
+}
+
+describe("afkctl request-changes", () => {
+  test("files the request and tells what happens next", async () => {
+    const result = await cli(
+      ["request-changes", "16", "--content", "名前を直す"],
+      { ...LISTS, [REQUEST]: noContent() },
+    );
+
+    expect([result.code, result.stdout, result.stderr]).toEqual([
+      0,
+      "#16 「ログインを直す」に修正を依頼しました。\n",
+      "実行の枠が空くと、修正を始めます。取り下げるには: afkctl withdraw-change-request 16\n",
+    ]);
+  });
+
+  test("sends the content as the body", async () => {
+    const result = await cli(
+      ["request-changes", "16", "--content", "名前を直す"],
+      { ...LISTS, [REQUEST]: noContent() },
+    );
+
+    expect(result.calls.at(-1)?.body).toEqual({ content: "名前を直す" });
+  });
+
+  test("reads the content from a file", async () => {
+    const result = await cli(
+      ["request-changes", "16", "--content-file", "review.md"],
+      { ...LISTS, [REQUEST]: noContent() },
+      { readFile: async () => ({ kind: "ok", text: "from a file" }) },
+    );
+
+    expect(result.calls.at(-1)?.body).toEqual({ content: "from a file" });
+  });
+
+  test("reads the content from the standard input", async () => {
+    const result = await cli(
+      ["request-changes", "16", "--content-file", "-"],
+      { ...LISTS, [REQUEST]: noContent() },
+      { readStdin: async () => ({ kind: "ok", text: "from stdin" }) },
+    );
+
+    expect(result.calls.at(-1)?.body).toEqual({ content: "from stdin" });
+  });
+
+  test("refuses a content that is too large before it asks the server", async () => {
+    const result = await cli(
+      ["request-changes", "16", "--content-file", "-"],
+      LISTS,
+      { readStdin: async () => ({ kind: "too_large" }) },
+    );
+
+    expect([result.code, result.stderr.split("\n")[0], result.calls]).toEqual([
+      1,
+      "afkctl: 修正依頼の内容が大きすぎます（標準入力）。512 KiB までです。",
+      [],
+    ]);
+  });
+
+  test("exits with 2 when no content is given", async () => {
+    const result = await cli(["request-changes", "16"], LISTS);
+
+    expect([result.code, result.stderr]).toEqual([
+      2,
+      "afkctl: 修正の内容を渡してください。\n  --content か --content-file で渡します。\n  使い方: afkctl request-changes --help\n",
+    ]);
+  });
+
+  test("exits with 2 when the text and the file are both given", async () => {
+    const result = await cli(
+      ["request-changes", "16", "--content", "a", "--content-file", "b"],
+      LISTS,
+    );
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      2,
+      "afkctl: --content と --content-file は、どちらか一方だけ付けてください。",
+    ]);
+  });
+
+  test("exits with 2 when no item is given", async () => {
+    const result = await cli(["request-changes", "--content", "a"], LISTS);
+
+    expect(result.code).toBe(2);
+  });
+
+  test("tells the field that the server refused", async () => {
+    const result = await cli(["request-changes", "16", "--content", " "], {
+      ...LISTS,
+      [REQUEST]: json(
+        { errors: [{ field: "content", code: "required" }] },
+        400,
+      ),
+    });
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      "afkctl: 入力に誤りがあります。\n  修正依頼の内容: 入力してください。\n",
+    ]);
+  });
+
+  test("exits with 1 when the item is gone", async () => {
+    const result = await cli(["request-changes", "16", "--content", "a"], {
+      ...LISTS,
+      [REQUEST]: json({ error: "Not Found" }, 404),
+    });
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      1,
+      "afkctl: この項目は見つかりません。",
+    ]);
+  });
+
+  test.each([
+    [
+      "not_change_requestable",
+      "この項目は今、修正を依頼できません。",
+      "今の状態: 確認待ち",
+    ],
+    [
+      "setup_not_change_requestable",
+      "初期設定の項目には、修正を依頼できません。",
+      "今の状態: 確認待ち",
+    ],
+    [
+      "change_request_queued",
+      "この項目には、実行を始めていない修正依頼が、もうあります。",
+      "取り下げるには: afkctl withdraw-change-request 16",
+    ],
+    [
+      "not_resumable",
+      "この項目は今、修正を依頼できません。",
+      "今の状態: 確認待ち",
+    ],
+  ])("words the refusal for %s", async (reason, message, hint) => {
+    const result = await cli(["request-changes", "16", "--content", "a"], {
+      ...LISTS,
+      [REQUEST]: conflict(reason),
+    });
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      `afkctl: ${message}\n  ${hint}\n`,
+    ]);
+  });
+
+  test("fails on an answer it does not know", async () => {
+    const result = await cli(["request-changes", "16", "--content", "a"], {
+      ...LISTS,
+      [REQUEST]: json({ error: "x" }, 500),
+    });
+
+    expect(result.code).toBe(1);
+  });
+});
+
+describe("afkctl withdraw-change-request", () => {
+  test("withdraws the queued request", async () => {
+    const result = await cli(["withdraw-change-request", "16"], {
+      ...LISTS,
+      [WITHDRAW(ITEM.id)]: noContent(),
+    });
+
+    expect([result.code, result.stdout, result.stderr]).toEqual([
+      0,
+      "#16 「ログインを直す」の修正依頼を取り下げました。\n",
+      "",
+    ]);
+  });
+
+  test("withdraws the requests of several items in the order given", async () => {
+    const result = await cli(["withdraw-change-request", "12", "16"], {
+      ...LISTS,
+      [WITHDRAW(ITEM.id)]: noContent(),
+      [WITHDRAW(OTHER.id)]: noContent(),
+    });
+
+    expect(
+      result.calls
+        .filter((call) => call.method === "DELETE")
+        .map((call) => call.path),
+    ).toEqual([
+      `/api/work-items/${OTHER.id}/change-request`,
+      `/api/work-items/${ITEM.id}/change-request`,
+    ]);
+  });
+
+  test("tells why a request cannot be withdrawn", async () => {
+    const result = await cli(["withdraw-change-request", "16"], {
+      ...LISTS,
+      [WITHDRAW(ITEM.id)]: conflict("not_withdrawable"),
+    });
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      "afkctl: 取り下げられる修正依頼がありません。\n  実行を始めた依頼は、取り下げられません。\n",
+    ]);
+  });
+
+  test("goes on after an item that cannot be withdrawn and says so at the end", async () => {
+    const result = await cli(["withdraw-change-request", "16", "12"], {
+      ...LISTS,
+      [WITHDRAW(ITEM.id)]: conflict("not_withdrawable"),
+      [WITHDRAW(OTHER.id)]: noContent(),
+    });
+
+    expect([result.code, result.stdout, result.stderr]).toEqual([
+      1,
+      "#12 「別の項目」の修正依頼を取り下げました。\n",
+      [
+        "afkctl: #16 「ログインを直す」: 取り下げられる修正依頼がありません。（実行を始めた依頼は、取り下げられません。）",
+        "afkctl: 2 件のうち 1 件が、できませんでした。",
+        "",
+      ].join("\n"),
+    ]);
+  });
+
+  test("exits with 1 when the item is gone", async () => {
+    const result = await cli(["withdraw-change-request", "16"], {
+      ...LISTS,
+      [WITHDRAW(ITEM.id)]: json({ error: "Not Found" }, 404),
+    });
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      1,
+      "afkctl: この項目は見つかりません。",
+    ]);
+  });
+
+  test("fails on an answer it does not know", async () => {
+    const result = await cli(["withdraw-change-request", "16"], {
+      ...LISTS,
+      [WITHDRAW(ITEM.id)]: json({ error: "x" }, 500),
+    });
+
+    expect(result.code).toBe(1);
+  });
+});

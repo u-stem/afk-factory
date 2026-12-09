@@ -45,6 +45,8 @@ const HELD: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
 };
 
 const NOW = new Date("2026-12-06T09:10:00.000Z");
@@ -158,6 +160,16 @@ describe("createApprovePush", () => {
     const { approve, worktrees } = setUp();
 
     await approve("item-1", "run-1", { head: HEAD });
+
+    expect(worktrees).toEqual(["/data/runs/run-1/worktree"]);
+  });
+
+  test("checks the worktree of the run that created the pull request for a revision run", async () => {
+    const { approve, worktrees } = setUp({
+      run: { ...HELD, id: "run-2", originRunId: "run-1" },
+    });
+
+    await approve("item-1", "run-2", { head: HEAD });
 
     expect(worktrees).toEqual(["/data/runs/run-1/worktree"]);
   });

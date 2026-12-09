@@ -17,6 +17,7 @@ import type {
   RepoConfigIssues,
 } from "@/server/application/ports/repo-config";
 import type {
+  InReviewRun,
   NewRun,
   Run,
   RunChanges,
@@ -34,6 +35,7 @@ import {
   createStartNextWorkItem,
   type StartNextWorkItem,
 } from "@/server/application/start-next-work-item";
+import type { ChangeRequest } from "@/server/domain/change-request";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
@@ -95,6 +97,8 @@ const RUNNING: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
 };
 
 // 5時間の枠を 80% 使い、解除はまだ先。既定の設定(80%)では着手しない。
@@ -237,6 +241,16 @@ type Options = {
   runNameAnswer?: GithubAnswer<FoundRepository>;
   /** 全リポジトリの設定のファイルの確かめの偽物を差し替える。省くと、何もしない偽物。 */
   checkConfigs?: (round: ConfigRound) => Promise<void>;
+  /** 並んでいる修正依頼。 */
+  requests?: readonly ChangeRequest[];
+  /** ブランチの空きを確かめた後に返す、並んでいる修正依頼。確かめの途中で依頼が出されたとき。 */
+  requestsAfterBranchCheck?: readonly ChangeRequest[];
+  /** 確認待ちの項目の、今の PR を作った実行。新しい順。 */
+  origins?: readonly InReviewRun[];
+  /** 項目の読み直しに返す値の、項目ごとの上書き。 */
+  items?: Readonly<Record<string, Partial<WorkItem>>>;
+  /** 修正の実行を始められない(依頼が取り下げられたか、項目が確認待ちでなくなった)。 */
+  revisionUnstartable?: boolean;
 };
 
 // 名前で引いたリポジトリの答え。ID は、偽の確かめが使ってよいと答えるリポジトリと同じ R_1 にする。
@@ -319,6 +333,8 @@ function setUp(options: Options = {}) {
   };
   // 全リポジトリの設定のファイルの確かめを頼んだ回数。
   const configChecks = { count: 0 };
+  // 修正の実行を始めた書き込み。
+  const revisions: Parameters<WorkItemRepository["startRevision"]>[0][] = [];
 
   const startNext = createStartNextWorkItem({
     settings: {
@@ -330,6 +346,7 @@ function setUp(options: Options = {}) {
     },
     runs: {
       findRunning: () => options.running,
+      listInReview: () => options.origins ?? [],
       listPaused: () => {
         if (checked.length > 0 && options.pausedAfterCheck !== undefined) {
           return options.pausedAfterCheck;
@@ -371,6 +388,7 @@ function setUp(options: Options = {}) {
           : workItem(id, {
               // 候補を決めたときの値。変えるときは、`changed` で上書きする。
               ...candidateValues(id),
+              ...options.items?.[id],
               ...options.changed,
               ...(branchChecks.length > 0
                 ? options.changedAfterBranchCheck
@@ -381,8 +399,18 @@ function setUp(options: Options = {}) {
         changes.push(change);
         return options.unmovable?.includes(id) !== true;
       },
-      countByStatus: (status) =>
-        status === "in_review" ? (options.inReview ?? 0) : 0,
+      startRevision: (input) => {
+        revisions.push(input);
+        return options.revisionUnstartable !== true;
+      },
+      countOpenPullRequests: () => options.inReview ?? 0,
+    },
+    changeRequests: {
+      listQueued: () =>
+        branchChecks.length > 0 &&
+        options.requestsAfterBranchCheck !== undefined
+          ? options.requestsAfterBranchCheck
+          : (options.requests ?? []),
     },
     products: {
       list: () => [...listedProducts.list],
@@ -553,6 +581,7 @@ function setUp(options: Options = {}) {
     runNameAnswer,
     accessAnswers,
     configChecks,
+    revisions,
   };
 }
 
@@ -812,6 +841,44 @@ describe("resuming", () => {
     await world.startNext();
 
     expect(world.started).toEqual(["run-p"]);
+  });
+
+  describe("a paused revision run", () => {
+    const REVISION_PAUSED: Options = {
+      ...WITH_PAUSED,
+      paused: [{ ...PAUSED, originRunId: "run-0" }],
+    };
+
+    test("resumes like any other paused run", async () => {
+      const world = setUp(REVISION_PAUSED);
+
+      expect(await world.startNext()).toEqual({ started: "item-p" });
+    });
+
+    test("moves the item from paused back to running, and not to review", async () => {
+      const world = setUp(REVISION_PAUSED);
+
+      await world.startNext();
+
+      expect(world.statuses).toEqual([["item-p", "paused", "running"]]);
+    });
+
+    test("starts the same run", async () => {
+      const world = setUp(REVISION_PAUSED);
+
+      await world.startNext();
+
+      expect(world.started).toEqual(["run-p"]);
+    });
+
+    test("resumes while auto run is off", async () => {
+      const world = setUp({
+        ...REVISION_PAUSED,
+        settings: { autoRun: false },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-p" });
+    });
   });
 
   test("resumes while auto run is off", async () => {
@@ -3062,5 +3129,375 @@ describe("one setup item at a time for a repository", () => {
     });
 
     expect(await world.startNext()).toEqual({ started: "item-c" });
+  });
+});
+
+describe("change requests", () => {
+  // 確認待ちの項目 item-r の、PR を作った実行。着手のコミットと PR の番号を持つ。
+  const ORIGIN: InReviewRun = {
+    ...RUNNING,
+    id: "run-o",
+    workItemId: "item-r",
+    attempt: 1,
+    branch: "feature/afk-9",
+    result: "succeeded",
+    phase: "publishing",
+    startSha: SHA,
+    prNumber: 7,
+    prUrl: "https://github.com/acme/web/pull/7",
+    defaultBranch: "main",
+    workItemKind: "feature",
+  };
+  const REQUEST: ChangeRequest = {
+    id: "request-1",
+    workItemId: "item-r",
+    originRunId: "run-o",
+    source: "human",
+    content: "Rename the helper.",
+    requestedAt: NOW,
+    runId: null,
+    withdrawnAt: null,
+  };
+  const WITH_REQUEST: Options = {
+    requests: [REQUEST],
+    origins: [ORIGIN],
+    items: { "item-r": { status: "in_review" } },
+  };
+
+  test("starts a queued request before the todo items", async () => {
+    const world = setUp(WITH_REQUEST);
+
+    expect(await world.startNext()).toEqual({ started: "item-r" });
+  });
+
+  test("starts the revision run in one write of the item, the request and the run", async () => {
+    const world = setUp({ ...WITH_REQUEST, runCount: 2 });
+
+    await world.startNext();
+
+    expect(world.revisions).toEqual([
+      {
+        requestId: "request-1",
+        run: {
+          id: "run-1",
+          workItemId: "item-r",
+          attempt: 3,
+          repository: "acme/web",
+          branch: "feature/afk-9",
+          startedAt: NOW,
+          originRunId: "run-o",
+          startSha: SHA,
+          prNumber: 7,
+          prUrl: "https://github.com/acme/web/pull/7",
+          defaultBranch: "main",
+        },
+        change: {
+          at: NOW,
+          actor: "human",
+          reason: "change_requested",
+          runId: "run-1",
+        },
+      },
+    ]);
+  });
+
+  test("adds no todo run and moves no other item", async () => {
+    const world = setUp(WITH_REQUEST);
+
+    await world.startNext();
+
+    expect([world.added, world.statuses]).toEqual([[], []]);
+  });
+
+  test("starts the revision run", async () => {
+    const world = setUp(WITH_REQUEST);
+
+    await world.startNext();
+
+    expect(world.started).toEqual(["run-1"]);
+  });
+
+  test("starts while auto run is off", async () => {
+    const world = setUp({ ...WITH_REQUEST, settings: { autoRun: false } });
+
+    expect(await world.startNext()).toEqual({ started: "item-r" });
+  });
+
+  test.each<[string, Options]>([
+    ["the review backlog", { inReview: 3 }],
+    ["the usage threshold", { rateLimit: HIGH_USAGE }],
+  ])("starts despite %s", async (_case, options) => {
+    const world = setUp({ ...WITH_REQUEST, ...options });
+
+    expect(await world.startNext()).toEqual({ started: "item-r" });
+  });
+
+  test.each<[string, Options, IdleReason]>([
+    ["another run is running", { running: RUNNING }, "busy"],
+    ["a stopped flow has not ended", { active: true }, "busy"],
+    [
+      "claude is logged out",
+      { login: { loggedIn: false, expiresAt: null } },
+      "not_logged_in",
+    ],
+    ["gh is logged out", { ghLoggedIn: false }, "gh_not_logged_in"],
+    [
+      "gitleaks cannot be started",
+      { leakScannerAvailable: false },
+      "leak_scanner_missing",
+    ],
+    ["the usage limit holds", { rateLimit: REJECTED }, "usage_limited"],
+  ])("waits while %s", async (_case, options, idle) => {
+    const world = setUp({ ...WITH_REQUEST, ...options });
+
+    expect(await world.startNext()).toEqual({ idle });
+  });
+
+  test("resumes a requested run before a queued request", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      ...WITH_PAUSED,
+      items: { "item-r": { status: "in_review" } },
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test("does not start the request in the round that resumed a run", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      ...WITH_PAUSED,
+      items: { "item-r": { status: "in_review" } },
+    });
+
+    await world.startNext();
+
+    expect(world.revisions).toEqual([]);
+  });
+
+  test("starts the request when the run to resume cannot be resumed", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      ...WITH_PAUSED,
+      items: { "item-r": { status: "in_review" } },
+      pausedAfterCheck: [],
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-r" });
+  });
+
+  test("starts the oldest request of two", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      requests: [
+        REQUEST,
+        {
+          ...REQUEST,
+          id: "request-2",
+          workItemId: "item-s",
+          originRunId: "run-s",
+        },
+      ],
+      origins: [ORIGIN, { ...ORIGIN, id: "run-s", workItemId: "item-s" }],
+      items: {
+        "item-r": { status: "in_review" },
+        "item-s": { status: "in_review" },
+      },
+    });
+
+    await world.startNext();
+
+    expect(world.revisions.map((revision) => revision.requestId)).toEqual([
+      "request-1",
+    ]);
+  });
+
+  test.each<[string, Options]>([
+    [
+      "the item is no longer in review",
+      { items: { "item-r": { status: "done" } } },
+    ],
+    ["the item is gone", { deleted: ["item-r"] }],
+    [
+      "the item is a setup item",
+      { items: { "item-r": { status: "in_review", kind: "setup" } } },
+    ],
+    [
+      "the pull request was replaced",
+      { origins: [{ ...ORIGIN, id: "run-new" }] },
+    ],
+    ["the item has no pull request", { origins: [] }],
+  ])("starts the next todo item when %s", async (_case, options) => {
+    const world = setUp({ ...WITH_REQUEST, ...options });
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("stays idle with auto run off when the request cannot start", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      origins: [],
+      settings: { autoRun: false },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+  });
+
+  test("checks the repository of the item before it starts", async () => {
+    const world = setUp(WITH_REQUEST);
+
+    await world.startNext();
+
+    expect(world.checked).toEqual([["web", "acme/web"]]);
+  });
+
+  test("asks GitHub again instead of using an earlier answer", async () => {
+    const world = setUp(WITH_REQUEST);
+
+    await world.startNext();
+
+    expect(world.checkOptions).toEqual([{ reuse: false }]);
+  });
+
+  test("starts nothing and marks the item when its repository may not be used", async () => {
+    const world = setUp({ ...WITH_REQUEST, access: { "acme/web": DENIED } });
+
+    expect([await world.startNext(), world.blocks.get("item-r")]).toEqual([
+      { idle: "nothing_to_start" },
+      { reason: "no_push", repository: "acme/web" },
+    ]);
+  });
+
+  test("starts the todo item of another repository after the request was denied", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      access: { "acme/web": DENIED },
+      candidates: [ITEM_B],
+    });
+    await world.startNext();
+    world.clock.now = new Date(NOW.getTime() + TICK_MS);
+
+    expect(await world.startNext()).toEqual({ started: "item-b" });
+  });
+
+  test("starts the request again once the repository may be used again", async () => {
+    const world = setUp({ ...WITH_REQUEST, access: { "acme/web": DENIED } });
+    await world.startNext();
+    delete world.accessAnswers["acme/web"];
+    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
+
+    expect(await world.startNext()).toEqual({ started: "item-r" });
+  });
+
+  test("stays idle when gh fails before the request", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      access: { "acme/web": { kind: "failed", failure: "gh_rate_limited" } },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "gh_rate_limited" });
+  });
+
+  test("clears the mark of the item once its repository may be used", async () => {
+    const world = setUp(WITH_REQUEST);
+    world.blocks.set("item-r", { reason: "no_push", repository: "acme/web" });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-r")).toBeUndefined();
+  });
+
+  test("looks up the name of the run after the repository was renamed", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      renamedTo: { "acme/web": "acme/site" },
+    });
+
+    await world.startNext();
+
+    expect(world.lookedUp).toEqual(["acme/web"]);
+  });
+
+  test("starts nothing when the name of the run points at another repository", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      renamedTo: { "acme/web": "acme/site" },
+      runNameAnswer: foundByName("acme/web", "R_2"),
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("stays idle when gh cannot look up the name of the run", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      renamedTo: { "acme/web": "acme/site" },
+      runNameAnswer: { ok: false, failure: "gh_rate_limited" },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "gh_rate_limited" });
+  });
+
+  test("starts nothing when the request was withdrawn before the write", async () => {
+    const world = setUp({ ...WITH_REQUEST, revisionUnstartable: true });
+
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("launches no run when the request was withdrawn before the write", async () => {
+    const world = setUp({ ...WITH_REQUEST, revisionUnstartable: true });
+
+    await world.startNext();
+
+    expect(world.started).toEqual([]);
+  });
+
+  test("starts nothing when the run that created the pull request has no start commit", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      origins: [{ ...ORIGIN, startSha: null }],
+    });
+
+    expect([await world.startNext(), world.revisions]).toEqual([
+      { idle: "nothing_to_start" },
+      [],
+    ]);
+  });
+
+  test.each<[string, Partial<InReviewRun>]>([
+    ["number", { prNumber: null }],
+    ["address", { prUrl: null }],
+  ])(
+    "starts nothing when the pull request has no %s",
+    async (_case, overrides) => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        origins: [{ ...ORIGIN, ...overrides }],
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    },
+  );
+
+  test("starts the request filed during the check, not a todo item", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      requests: [],
+      requestsAfterBranchCheck: [REQUEST],
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-r" });
+  });
+
+  test("adds no todo run when a request is filed during the check", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      requests: [],
+      requestsAfterBranchCheck: [REQUEST],
+    });
+
+    await world.startNext();
+
+    expect(world.added).toEqual([]);
   });
 });

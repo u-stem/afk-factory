@@ -57,6 +57,8 @@ const RUN: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
 };
 
 function product(id: string, repositories: readonly string[]): ProductListItem {
@@ -151,6 +153,28 @@ describe("createListWorkItems", () => {
 
     expect(listWorkItems().items.map((item) => item.run)).toEqual([RUN]);
   });
+
+  test.each<[string, Partial<Run>]>([
+    ["failed", { result: "failed", failureKind: "branch_diverged" }],
+    ["canceled", { result: "canceled" }],
+  ])(
+    "keeps an item in review in review when its latest run is a %s revision run",
+    (_case, changes) => {
+      const revision: Run = {
+        ...RUN,
+        id: "run-2",
+        originRunId: "run-1",
+        ...changes,
+      };
+      const listWorkItems = setUp([{ ...SUMMARY, status: "in_review" }], {
+        runs: new Map([["id-1", revision]]),
+      });
+
+      const [item] = listWorkItems().items;
+
+      expect([item?.status, item?.run]).toEqual(["in_review", revision]);
+    },
+  );
 
   test("reads the latest runs of the listed items only", () => {
     const listWorkItems = setUp([{ ...SUMMARY, status: "running" }]);

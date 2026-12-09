@@ -33,6 +33,8 @@ const REASONS = {
     "Only the add dialog reads it, to explain which kinds fit a repository. The start rules of the server decide, so no other entry needs it.",
   close_reason:
     "Why a pull request was closed is the user's judgement, and it feeds the numbers of the screen.",
+  human_request:
+    "A change request counts as the work of a human in the headline numbers. An agent that could file it would count itself as a human.",
 } as const;
 
 type Reason = keyof typeof REASONS;
@@ -83,6 +85,10 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/:id/runs/:runId/ci-files/content": screenOnly("push_gate"),
   "POST /work-items/:id/runs/:runId/push-approval": screenOnly("push_gate"),
   "PATCH /work-items/:id/runs/:runId": screenOnly("close_reason"),
+
+  // 修正依頼。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
+  "POST /work-items/:id/change-request": { cli: true, mcp: "human_request" },
+  "DELETE /work-items/:id/change-request": { cli: true, mcp: "human_request" },
 
   // プロダクトとリポジトリ。一覧(`GET /products`)だけが、外に出る。
   "GET /products": both("list_products"),
@@ -148,6 +154,8 @@ const API_USE_CASES: ApiUseCases = {
   readCiFile: unused,
   approvePush: unused,
   recordCloseReason: unused,
+  requestChanges: unused,
+  withdrawChangeRequest: unused,
 };
 
 const MCP_USE_CASES: McpUseCases = {
@@ -238,6 +246,8 @@ const CALLS: Readonly<{
   restoreWorkItem: (api) => api.restoreWorkItem(ID),
   act: (api) =>
     Promise.all(Object.values(ACTS).map((call) => ignoreFailure(call(api)))),
+  requestChanges: (api) => api.requestChanges(ID, "Rename the helper."),
+  withdrawChangeRequest: (api) => api.withdrawChangeRequest(ID),
   listProducts: (api) => api.listProducts(),
   getFactory: (api) => api.getFactory(),
   getMetrics: (api) => api.getMetrics({ since: undefined, until: undefined }),
@@ -437,7 +447,7 @@ describe("the guides list what the entries have", () => {
 
     const problems = absent(
       COMMANDS.map((command) => command.name),
-      namesInTable(section, /^\| `afkctl ([a-z]+)/gm),
+      namesInTable(section, /^\| `afkctl ([a-z-]+)/gm),
     ).map(
       (name) =>
         `afkctl has the command "${name}", but the tables of "コマンド" in docs/guide/cli.md do not list it. Add a row.`,
@@ -454,7 +464,7 @@ describe("the guides list what the entries have", () => {
     );
 
     const problems = absent(
-      namesInTable(section, /^\| `afkctl ([a-z]+)/gm),
+      namesInTable(section, /^\| `afkctl ([a-z-]+)/gm),
       new Set(COMMANDS.map((command) => command.name)),
     ).map(
       (name) =>

@@ -62,6 +62,7 @@ const DETAIL: WorkItemDetail = {
   startBlocker: "no_product",
   configIssues: null,
   canceledMidRun: false,
+  changeRequest: null,
   status: "todo",
   position: 4,
   createdAt: CREATED_AT,
@@ -109,7 +110,10 @@ const FAILED_RUN: ListedRun = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
   prClosed: false,
+  changeRequest: null,
 };
 
 const METRICS: Metrics = {
@@ -165,6 +169,13 @@ const FACTORY: Factory = {
       key: "paused:run-1",
       kind: "decision_needed",
       reason: "ci_files_changed",
+      workItemId: ID,
+      title: "Add a work item",
+    },
+    {
+      key: "change_request:run-2",
+      kind: "change_request_failed",
+      failureKind: "branch_diverged",
       workItemId: ID,
       title: "Add a work item",
     },
@@ -1361,6 +1372,7 @@ describe("tools/call: results", () => {
           resumesAt: null,
           closeReason: null,
           prClosed: false,
+          originRunId: null,
         },
       ],
     });

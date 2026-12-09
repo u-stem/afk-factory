@@ -98,6 +98,8 @@ describe("createSqliteRunRepository", () => {
       pushAllowedAt: null,
       closeReason: null,
       humanCommitCount: null,
+      originRunId: null,
+      baseSha: null,
     });
   });
 
@@ -222,6 +224,31 @@ describe("createSqliteRunRepository", () => {
     },
   );
 
+  test("does not count the revision runs of the run as other runs on the branch", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.add(newRun("run-2", { attempt: 2 }));
+    repository.update("run-2", { originRunId: "run-1" });
+
+    expect(
+      repository.hasOtherOnBranch("run-1", "acme/web", "feature/afk-1"),
+    ).toBe(false);
+  });
+
+  test("counts a revision run of another run as another run on the branch", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.add(newRun("run-2", { attempt: 2 }));
+    repository.add(newRun("run-3", { attempt: 3 }));
+    repository.update("run-3", { originRunId: "run-2" });
+
+    expect(
+      repository.hasOtherOnBranch("run-1", "acme/web", "feature/afk-1"),
+    ).toBe(true);
+  });
+
   test("does not count the run itself as another run on the branch", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
@@ -326,6 +353,8 @@ describe("createSqliteRunRepository", () => {
       pushAllowedAt: null,
       closeReason: null,
       humanCommitCount: null,
+      originRunId: null,
+      baseSha: null,
     });
   });
 
@@ -492,6 +521,36 @@ describe("createSqliteRunRepository", () => {
     ]);
   });
 
+  test("leaves the revision runs out of the runs in review", () => {
+    addWorkItem("item-a", "in_review");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    addSucceededRun("run-2", "item-a");
+    repository.update("run-2", {
+      originRunId: "run-1",
+      baseSha: "b".repeat(40),
+    });
+
+    expect(repository.listInReview().map((run) => run.id)).toEqual(["run-1"]);
+  });
+
+  test("reads back the origin and the base of a revision run", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.add(newRun("run-2", { attempt: 2 }));
+
+    repository.update("run-2", {
+      originRunId: "run-1",
+      baseSha: "b".repeat(40),
+    });
+
+    expect(repository.findById("run-2")).toMatchObject({
+      originRunId: "run-1",
+      baseSha: "b".repeat(40),
+    });
+  });
+
   test("tells the kind of the work item of a run in review", () => {
     addWorkItem("item-a", "in_review");
     createSqliteWorkItemRepository(db).update("item-a", {
@@ -600,6 +659,249 @@ describe("listRecentlyFinished", () => {
     const repository = createSqliteRunRepository(db);
 
     expect(repository.listRecentlyFinished(2)).toEqual([]);
+  });
+
+  test("leaves out the revision runs", () => {
+    addWorkItem("item-a");
+    addFinishedRun("run-1", new Date(1000));
+    addRevisionRun("run-2", "item-a", "run-1");
+    createSqliteRunRepository(db).update("run-2", {
+      result: "failed",
+      finishedAt: new Date(2000),
+    });
+
+    expect(
+      createSqliteRunRepository(db)
+        .listRecentlyFinished(2)
+        .map((run) => run.id),
+    ).toEqual(["run-1"]);
+  });
+});
+
+// 修正の実行を足す。PR を作った実行 `origin` を指す。
+function addRevisionRun(
+  id: string,
+  workItemId: string,
+  origin: string,
+  overrides: Partial<NewRun> = {},
+) {
+  const repository = createSqliteRunRepository(db);
+  repository.add(newRun(id, { workItemId, attempt: 2, ...overrides }));
+  repository.update(id, { originRunId: origin, baseSha: "b".repeat(40) });
+}
+
+describe("listRevising", () => {
+  test("lists the running and paused revision runs of an item that is running or paused, oldest first", () => {
+    addWorkItem("item-a", "running");
+    addWorkItem("item-b", "paused");
+    addSucceededRun("run-1", "item-a");
+    addSucceededRun("run-3", "item-b");
+    addRevisionRun("run-4", "item-b", "run-3", {
+      startedAt: FINISHED_AT,
+    });
+    createSqliteRunRepository(db).update("run-4", { result: "paused" });
+    addRevisionRun("run-2", "item-a", "run-1");
+    const repository = createSqliteRunRepository(db);
+
+    expect(repository.listRevising().map((run) => run.id)).toEqual([
+      "run-2",
+      "run-4",
+    ]);
+  });
+
+  test("tells the kind of the work item", () => {
+    addWorkItem("item-a", "running");
+    addSucceededRun("run-1", "item-a");
+    addRevisionRun("run-2", "item-a", "run-1");
+
+    expect(
+      createSqliteRunRepository(db)
+        .listRevising()
+        .map((run) => run.workItemKind),
+    ).toEqual(["feature"]);
+  });
+
+  test("leaves out a revision run that has ended", () => {
+    addWorkItem("item-a", "running");
+    addSucceededRun("run-1", "item-a");
+    addRevisionRun("run-2", "item-a", "run-1");
+    createSqliteRunRepository(db).update("run-2", { result: "canceled" });
+
+    expect(createSqliteRunRepository(db).listRevising()).toEqual([]);
+  });
+
+  test("leaves out the runs that create a pull request", () => {
+    addWorkItem("item-a", "running");
+    createSqliteRunRepository(db).add(newRun("run-1"));
+
+    expect(createSqliteRunRepository(db).listRevising()).toEqual([]);
+  });
+
+  test("leaves out a revision run of an item that is not running or paused", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    addRevisionRun("run-2", "item-a", "run-1");
+
+    expect(createSqliteRunRepository(db).listRevising()).toEqual([]);
+  });
+
+  test("includes an item that was deleted", () => {
+    addWorkItem("item-a", "running");
+    addSucceededRun("run-1", "item-a");
+    addRevisionRun("run-2", "item-a", "run-1");
+    createSqliteWorkItemRepository(db).markDeleted("item-a", FINISHED_AT);
+
+    expect(
+      createSqliteRunRepository(db)
+        .listRevising()
+        .map((run) => run.id),
+    ).toEqual(["run-2"]);
+  });
+
+  test("throws for an item with an invalid kind", () => {
+    addWorkItem("item-a", "running");
+    addSucceededRun("run-1", "item-a");
+    addRevisionRun("run-2", "item-a", "run-1");
+    db.run(sql`UPDATE work_items SET kind = 'unknown'`);
+
+    expect(() => createSqliteRunRepository(db).listRevising()).toThrow(
+      "Invalid work item row item-a: kind invalid_value",
+    );
+  });
+});
+
+describe("listFailedRevisionsInReview", () => {
+  // 失敗で終えた修正の実行を足す。
+  function addFailedRevision(
+    id: string,
+    workItemId: string,
+    origin: string,
+    attempt: number,
+  ) {
+    addRevisionRun(id, workItemId, origin, { attempt });
+    createSqliteRunRepository(db).update(id, {
+      result: "failed",
+      failureKind: "branch_diverged",
+      finishedAt: FINISHED_AT,
+    });
+  }
+
+  test("lists the failed revision run that is the latest run of an item in review", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    addFailedRevision("run-2", "item-a", "run-1", 2);
+
+    expect(
+      createSqliteRunRepository(db)
+        .listFailedRevisionsInReview()
+        .map((run) => run.id),
+    ).toEqual(["run-2"]);
+  });
+
+  test("leaves out a failed revision run when a newer run exists", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    addFailedRevision("run-2", "item-a", "run-1", 2);
+    addRevisionRun("run-3", "item-a", "run-1", {
+      attempt: 3,
+      startedAt: STARTED_AT,
+    });
+
+    expect(createSqliteRunRepository(db).listFailedRevisionsInReview()).toEqual(
+      [],
+    );
+  });
+
+  test("breaks a tie of the start time by the attempt", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    addFailedRevision("run-2", "item-a", "run-1", 2);
+    addRevisionRun("run-3", "item-a", "run-1", { attempt: 3 });
+    createSqliteRunRepository(db).update("run-3", { result: "succeeded" });
+
+    expect(createSqliteRunRepository(db).listFailedRevisionsInReview()).toEqual(
+      [],
+    );
+  });
+
+  test("leaves out a failed revision run that an older run precedes", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    addFailedRevision("run-2", "item-a", "run-1", 2);
+    addRevisionRun("run-0", "item-a", "run-1", {
+      attempt: 1,
+      startedAt: new Date(STARTED_AT.getTime() - 1000),
+    });
+
+    expect(
+      createSqliteRunRepository(db)
+        .listFailedRevisionsInReview()
+        .map((run) => run.id),
+    ).toEqual(["run-2"]);
+  });
+
+  test.each([
+    ["canceled", { result: "canceled" }],
+    ["succeeded", { result: "succeeded" }],
+  ] as const)("leaves out a %s revision run", (_case, changes) => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    addRevisionRun("run-2", "item-a", "run-1");
+    createSqliteRunRepository(db).update("run-2", changes);
+
+    expect(createSqliteRunRepository(db).listFailedRevisionsInReview()).toEqual(
+      [],
+    );
+  });
+
+  test("leaves out a failed run that creates a pull request", () => {
+    addWorkItem("item-a", "in_review");
+    createSqliteRunRepository(db).add(newRun("run-1"));
+    createSqliteRunRepository(db).update("run-1", { result: "failed" });
+
+    expect(createSqliteRunRepository(db).listFailedRevisionsInReview()).toEqual(
+      [],
+    );
+  });
+
+  test("leaves out an item that is no longer in review", () => {
+    addWorkItem("item-a", "done");
+    addSucceededRun("run-1", "item-a");
+    addFailedRevision("run-2", "item-a", "run-1", 2);
+
+    expect(createSqliteRunRepository(db).listFailedRevisionsInReview()).toEqual(
+      [],
+    );
+  });
+
+  test("leaves out an item that was deleted", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    addFailedRevision("run-2", "item-a", "run-1", 2);
+    createSqliteWorkItemRepository(db).markDeleted("item-a", FINISHED_AT);
+
+    expect(createSqliteRunRepository(db).listFailedRevisionsInReview()).toEqual(
+      [],
+    );
+  });
+
+  test("lists the newest first across items", () => {
+    addWorkItem("item-a", "in_review");
+    addWorkItem("item-b", "in_review");
+    addSucceededRun("run-1", "item-a");
+    addSucceededRun("run-3", "item-b");
+    addFailedRevision("run-2", "item-a", "run-1", 2);
+    addRevisionRun("run-4", "item-b", "run-3", {
+      attempt: 2,
+      startedAt: FINISHED_AT,
+    });
+    createSqliteRunRepository(db).update("run-4", { result: "failed" });
+
+    expect(
+      createSqliteRunRepository(db)
+        .listFailedRevisionsInReview()
+        .map((run) => run.id),
+    ).toEqual(["run-4", "run-2"]);
   });
 });
 

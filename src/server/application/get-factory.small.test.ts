@@ -62,6 +62,8 @@ const RUNNING: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
 };
 
 // 利用の上限で一時停止した実行。解除は1時間後。
@@ -119,8 +121,11 @@ type Options = {
   running?: Run;
   usage?: RateLimitInfo | null;
   idleReason?: StartIdleReason | null;
+  /** 開いた PR が人の確認を待っている項目の数。確認待ちと、修正の実行が動いている項目。 */
   inReview?: number;
   paused?: number;
+  /** 最新の実行が失敗した修正の実行である、確認待ちの項目の、その実行。 */
+  failedRevisions?: readonly Run[];
   /** 一時停止の実行。作業項目も一時停止にある。 */
   pausedRuns?: readonly Run[];
   /** 項目がないか、消えているとき。 */
@@ -180,6 +185,7 @@ function setUp(options: Options = {}) {
     runs: {
       findRunning: () => options.running,
       listPaused: () => [...(options.pausedRuns ?? [])],
+      listFailedRevisionsInReview: () => options.failedRevisions ?? [],
     },
     finishedRuns: { recent: () => options.finished ?? [] },
     workItems: {
@@ -193,11 +199,8 @@ function setUp(options: Options = {}) {
                 : "running",
             },
       countByStatus: (status) =>
-        status === "in_review"
-          ? (options.inReview ?? 0)
-          : status === "paused"
-            ? (options.paused ?? 0)
-            : 0,
+        status === "paused" ? (options.paused ?? 0) : 0,
+      countOpenPullRequests: () => options.inReview ?? 0,
     },
     products: {
       listRepositoryRegistrations: () =>
@@ -310,6 +313,27 @@ describe("createGetFactory", () => {
         key: "failures:run-new",
         kind: "repeated_failure",
         failureKind: "checks_failed",
+        workItemId: "item-1",
+        title: "Title of item-1",
+      },
+    ]);
+  });
+
+  test("lists a change request that could not be applied", async () => {
+    const failed: Run = {
+      ...RUNNING,
+      id: "run-revision",
+      result: "failed",
+      failureKind: "branch_diverged",
+      originRunId: "run-0",
+    };
+    const { getFactory } = setUp({ failedRevisions: [failed] });
+
+    expect((await getFactory()).attention).toEqual([
+      {
+        key: "change_request:run-revision",
+        kind: "change_request_failed",
+        failureKind: "branch_diverged",
         workItemId: "item-1",
         title: "Title of item-1",
       },

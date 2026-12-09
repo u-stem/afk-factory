@@ -87,6 +87,23 @@ describe("notificationContent", () => {
     });
   });
 
+  test("tells a change request that could not be applied with the name of the item", () => {
+    const entry: AttentionEntry = {
+      key: "change_request:run-3",
+      kind: "change_request_failed",
+      failureKind: "branch_diverged",
+      workItemId: "item-2",
+      title: "Fix the layout",
+    };
+
+    expect(notificationContent(entry)).toEqual({
+      title: "修正依頼に対応できませんでした",
+      body: "Fix the layout",
+      tag: "change_request:run-3",
+      url: "/items/item-2/runs",
+    });
+  });
+
   test("escapes the ID in the path", () => {
     const entry: AttentionEntry = {
       key: "failures:run-2",

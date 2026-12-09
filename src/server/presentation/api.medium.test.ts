@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { createAddProduct } from "@/server/application/add-product";
@@ -34,6 +34,7 @@ import { createRecordCloseReason } from "@/server/application/record-close-reaso
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
+import { createRequestChanges } from "@/server/application/request-changes";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -45,12 +46,14 @@ import { createStartState } from "@/server/application/start-state";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
 import type { GithubRepository } from "@/server/domain/repository-access";
 import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { workItems } from "@/server/infrastructure/db/schema";
+import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -118,6 +121,7 @@ beforeEach(() => {
   const productRepository = createSqliteProductRepository(db);
   const runRepository = createSqliteRunRepository(db);
   const settingsRepository = createSqliteFactorySettingsRepository(db);
+  const changeRequestRepository = createSqliteChangeRequestRepository(db);
   const github: GithubRepositories = {
     listViewerRepositories: async () => {
       asked.lists += 1;
@@ -168,6 +172,7 @@ beforeEach(() => {
       repository,
       products: productRepository,
       runs: runRepository,
+      changeRequests: changeRequestRepository,
       blocks,
     }),
     updateWorkItem: createUpdateWorkItem({
@@ -256,10 +261,26 @@ beforeEach(() => {
       onSaved: () => {},
       onMayStart: () => {},
     }),
-    listRuns: createListRuns({ runs: runRepository, workItems: repository }),
+    listRuns: createListRuns({
+      runs: runRepository,
+      changeRequests: changeRequestRepository,
+      workItems: repository,
+    }),
     recordCloseReason: createRecordCloseReason({
       workItems: repository,
       runs: runRepository,
+    }),
+    requestChanges: createRequestChanges({
+      workItems: repository,
+      runs: runRepository,
+      changeRequests: changeRequestRepository,
+      onMayStart: () => {},
+      ...ports,
+    }),
+    withdrawChangeRequest: createWithdrawChangeRequest({
+      workItems: repository,
+      changeRequests: changeRequestRepository,
+      clock: systemClock,
     }),
     retryWorkItem: createRetryWorkItem({
       workItems: repository,
@@ -462,6 +483,7 @@ describe("assembled API", () => {
         startBlocker: "no_product",
         configIssues: null,
         canceledMidRun: false,
+        changeRequest: null,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       },
@@ -1307,6 +1329,312 @@ describe("assembled setup API", () => {
     }).toEqual({
       status: 400,
       body: { errors: [{ field: "kind", code: "locked" }] },
+    });
+  });
+});
+
+describe("assembled change request API", () => {
+  // 作業項目を足し、PR を作った実行を持つ確認待ちにする。
+  async function addInReviewItem(): Promise<string> {
+    const id = await addItem();
+    const runs = createSqliteRunRepository(db);
+    runs.add({
+      id: "run-1",
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: new Date("2026-12-04T09:00:00.000Z"),
+    });
+    runs.update("run-1", {
+      result: "succeeded",
+      prNumber: 7,
+      prUrl: "https://github.com/acme/web/pull/7",
+    });
+    db.update(workItems)
+      .set({ status: "in_review" })
+      .where(eq(workItems.id, id))
+      .run();
+    return id;
+  }
+
+  function requestChanges(id: string, body: unknown) {
+    return api.request(`/api/work-items/${id}/change-request`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  function withdraw(id: string) {
+    return api.request(`/api/work-items/${id}/change-request`, {
+      method: "DELETE",
+      headers: HEADERS,
+    });
+  }
+
+  test("answers 204 when it queues a request", async () => {
+    const id = await addInReviewItem();
+
+    expect((await requestChanges(id, { content: "Fix it" })).status).toBe(204);
+  });
+
+  test("shows the queued request on the item", async () => {
+    const id = await addInReviewItem();
+
+    await requestChanges(id, { content: "  Fix it  " });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      changeRequest: { content: "Fix it", requestedAt: expect.any(String) },
+    });
+  });
+
+  test("stores a human request for the run that created the pull request", async () => {
+    const id = await addInReviewItem();
+
+    await requestChanges(id, { content: "Fix it" });
+
+    expect(
+      db.values(sql`SELECT source, origin_run_id, run_id FROM change_requests`),
+    ).toEqual([["human", "run-1", null]]);
+  });
+
+  test("answers 409 with a reason when a request is already queued", async () => {
+    const id = await addInReviewItem();
+    await requestChanges(id, { content: "Fix it" });
+
+    const response = await requestChanges(id, { content: "Fix it too" });
+
+    expect({
+      status: response.status,
+      body: await response.json(),
+    }).toEqual({
+      status: 409,
+      body: { error: "Conflict", reason: "change_request_queued" },
+    });
+  });
+
+  test("answers 409 with a reason for an item that is not in review", async () => {
+    const id = await addItem();
+
+    const response = await requestChanges(id, { content: "Fix it" });
+
+    expect({
+      status: response.status,
+      body: await response.json(),
+    }).toEqual({
+      status: 409,
+      body: { error: "Conflict", reason: "not_change_requestable" },
+    });
+  });
+
+  test("answers 400 with the field error for an empty content", async () => {
+    const id = await addInReviewItem();
+
+    const response = await requestChanges(id, { content: " " });
+
+    expect({
+      status: response.status,
+      body: await response.json(),
+    }).toEqual({
+      status: 400,
+      body: { errors: [{ field: "content", code: "required" }] },
+    });
+  });
+
+  test("withdraws the queued request", async () => {
+    const id = await addInReviewItem();
+    await requestChanges(id, { content: "Fix it" });
+
+    await withdraw(id);
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      changeRequest: null,
+    });
+  });
+
+  test("keeps a withdrawn request as a row with its time", async () => {
+    const id = await addInReviewItem();
+    await requestChanges(id, { content: "Fix it" });
+
+    await withdraw(id);
+
+    expect(
+      db.values(sql`SELECT withdrawn_at IS NOT NULL FROM change_requests`),
+    ).toEqual([[1]]);
+  });
+
+  test("lets the item receive a request again after a withdrawal", async () => {
+    const id = await addInReviewItem();
+    await requestChanges(id, { content: "Fix it" });
+    await withdraw(id);
+
+    expect((await requestChanges(id, { content: "Fix it again" })).status).toBe(
+      204,
+    );
+  });
+
+  test("answers 409 with a reason when there is nothing to withdraw", async () => {
+    const id = await addInReviewItem();
+
+    const response = await withdraw(id);
+
+    expect({
+      status: response.status,
+      body: await response.json(),
+    }).toEqual({
+      status: 409,
+      body: { error: "Conflict", reason: "not_withdrawable" },
+    });
+  });
+
+  test("answers 404 for an unknown item", async () => {
+    const response = await withdraw("0192ce07-8c4f-7d66-afec-2482b5c9b03c");
+
+    expect(response.status).toBe(404);
+  });
+});
+
+describe("assembled revision run API", () => {
+  // PR を作った実行 run-1 と、その依頼で始めた修正の実行 run-2 を持つ項目。修正の実行は、確認待ちから始まる。
+  async function addRevisedItem(): Promise<string> {
+    const id = await addItem();
+    const runs = createSqliteRunRepository(db);
+    runs.add({
+      id: "run-1",
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: new Date("2026-12-04T09:00:00.000Z"),
+    });
+    runs.update("run-1", {
+      result: "succeeded",
+      startSha: "a".repeat(40),
+      prNumber: 7,
+      prUrl: "https://github.com/acme/web/pull/7",
+    });
+    db.update(workItems)
+      .set({ status: "in_review" })
+      .where(eq(workItems.id, id))
+      .run();
+    await api.request(`/api/work-items/${id}/change-request`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify({ content: "Rename the helper." }),
+    });
+    const [queued] = createSqliteChangeRequestRepository(db).listQueued();
+    createSqliteWorkItemRepository(db).startRevision({
+      requestId: queued?.id ?? "",
+      run: {
+        id: "run-2",
+        workItemId: id,
+        attempt: 2,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: new Date("2026-12-04T10:00:00.000Z"),
+        originRunId: "run-1",
+        startSha: "a".repeat(40),
+        prNumber: 7,
+        prUrl: "https://github.com/acme/web/pull/7",
+        defaultBranch: "main",
+      },
+      change: {
+        at: new Date("2026-12-04T10:00:00.000Z"),
+        actor: "human",
+        reason: "change_requested",
+        runId: "run-2",
+      },
+    });
+    return id;
+  }
+
+  test("shows the run that created the pull request and the request on the revision run", async () => {
+    const id = await addRevisedItem();
+
+    expect(await get(`/api/work-items/${id}/runs`)).toMatchObject({
+      items: [
+        {
+          id: "run-2",
+          originRunId: "run-1",
+          changeRequest: {
+            content: "Rename the helper.",
+            source: "human",
+            requestedAt: expect.any(String),
+          },
+        },
+        { id: "run-1", originRunId: null, changeRequest: null },
+      ],
+    });
+  });
+
+  test("no longer shows the request as queued once it started a run", async () => {
+    const id = await addRevisedItem();
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "running",
+      changeRequest: null,
+    });
+  });
+
+  // 項目を指す、本文が空の操作を送る。
+  function act(id: string, action: string) {
+    return api.request(`/api/work-items/${id}/${action}`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: "{}",
+    });
+  }
+
+  test("pauses the revision run and the item", async () => {
+    const id = await addRevisedItem();
+
+    const response = await act(id, "pause");
+
+    expect(response.status).toBe(204);
+  });
+
+  test("shows the item as paused after the revision run was paused", async () => {
+    const id = await addRevisedItem();
+
+    await act(id, "pause");
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "paused",
+    });
+  });
+
+  test("takes a request to resume the paused revision run", async () => {
+    const id = await addRevisedItem();
+    await act(id, "pause");
+
+    const response = await act(id, "resume");
+
+    expect(response.status).toBe(204);
+  });
+
+  test("returns the item to review when a person stops the paused revision run", async () => {
+    const id = await addRevisedItem();
+    await act(id, "pause");
+
+    await act(id, "cancel");
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "in_review",
+    });
+  });
+
+  test("returns the item to review when a person stops the revision run", async () => {
+    const id = await addRevisedItem();
+
+    await api.request(`/api/work-items/${id}/cancel`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: "{}",
+    });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "in_review",
     });
   });
 });

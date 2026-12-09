@@ -6,7 +6,12 @@ import type {
 } from "@/server/application/ports/git-workspace";
 import type { PullRequestState } from "@/server/application/ports/pull-request-host";
 import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
-import type { InReviewRun } from "@/server/application/ports/run-repository";
+import type {
+  InReviewRun,
+  RevisingRun,
+  Run,
+  RunChanges,
+} from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import { COMMIT_TRAILER } from "@/server/domain/run";
@@ -54,6 +59,8 @@ function run(
     pushAllowedAt: null,
     closeReason: null,
     humanCommitCount: null,
+    originRunId: null,
+    baseSha: null,
     workItemKind: "feature",
   };
 }
@@ -65,6 +72,25 @@ function setupRun(
   prNumber: number,
 ): InReviewRun {
   return { ...run(id, workItemId, prNumber), workItemKind: "setup" };
+}
+
+// 修正の実行。PR を作った実行(`origin`)から、リポジトリ、ブランチ、着手のコミット、PR を写している。
+function revision(
+  id: string,
+  origin: InReviewRun,
+  result: "running" | "paused" = "running",
+): RevisingRun {
+  return {
+    ...origin,
+    id,
+    attempt: 2,
+    phase: "implementing",
+    result,
+    finishedAt: null,
+    prNumber: origin.prNumber,
+    originRunId: origin.id,
+    baseSha: "d".repeat(40),
+  };
 }
 
 const AGENT_COMMIT: BranchCommit = {
@@ -80,6 +106,14 @@ const HUMAN_COMMIT: BranchCommit = {
 
 type Options = {
   runs?: readonly InReviewRun[];
+  /** 修正の実行が動いている項目の、修正の実行。 */
+  revising?: readonly RevisingRun[];
+  /** 修正の実行を引いた結果。鍵は ID。PR を作った実行と、読み直した修正の実行。 */
+  byId?: Readonly<Record<string, Run>>;
+  /** 修正の実行の流れが、止められない区間(push の途中)にいるか。`after_turn` は、PR の参照を読んだ後に入る。 */
+  critical?: boolean | "after_turn";
+  /** 止めた後も、修正の実行の流れが動き続けているか。 */
+  active?: boolean;
   /** PR の番号ごとの状態。ない番号は読めない。 */
   states?: Readonly<Record<number, PullRequestState>>;
   removeWorktree?: () => Promise<void>;
@@ -99,8 +133,23 @@ function setUp(options: Options = {}) {
   const scheduled: RunCleanup[] = [];
   const calls: string[] = [];
   const config: string[] = [];
+  const stopped: string[] = [];
   const sync = createSyncPullRequests({
-    runs: { listInReview: () => options.runs ?? [run("run-1", "item-1", 7)] },
+    runs: {
+      listInReview: () => options.runs ?? [run("run-1", "item-1", 7)],
+      listRevising: () => options.revising ?? [],
+      findById: (id) => options.byId?.[id],
+    },
+    control: {
+      canStop: () =>
+        options.critical !== true &&
+        !(options.critical === "after_turn" && calls.includes("turn")),
+      stop: (runId) => {
+        calls.push("stop");
+        stopped.push(runId);
+      },
+      isActive: () => options.active === true,
+    },
     workItems: {
       finish: (id, from, to, change) => {
         calls.push("finish");
@@ -155,7 +204,17 @@ function setUp(options: Options = {}) {
       errors.push(error);
     },
   });
-  return { sync, statuses, removed, read, errors, scheduled, calls, config };
+  return {
+    sync,
+    statuses,
+    removed,
+    read,
+    errors,
+    scheduled,
+    calls,
+    config,
+    stopped,
+  };
 }
 
 describe("createSyncPullRequests", () => {
@@ -179,6 +238,7 @@ describe("createSyncPullRequests", () => {
             actor: "factory",
             reason: state === "merged" ? "pr_merged" : "pr_closed",
             runId: "run-1",
+            withdrawRequests: true,
             ...counted,
           },
         ],
@@ -322,6 +382,31 @@ describe("createSyncPullRequests", () => {
     expect(config).toEqual(["clear acme/web", "forget acme/web", "may start"]);
   });
 
+  test("does not remove the worktree when the work item had already moved", async () => {
+    const { sync, removed } = setUp({
+      states: { 7: "merged" },
+      finished: false,
+    });
+
+    await sync();
+
+    expect(removed).toEqual([]);
+  });
+
+  test("does not schedule a cleanup when the work item had already moved and the removal would fail", async () => {
+    const { sync, scheduled } = setUp({
+      states: { 7: "merged" },
+      finished: false,
+      removeWorktree: async () => {
+        throw new Error("locked");
+      },
+    });
+
+    await sync();
+
+    expect(scheduled).toEqual([]);
+  });
+
   test("leaves the config alone when the work item had already moved", async () => {
     const { sync, config } = setUp({
       runs: [setupRun("run-1", "item-1", 7)],
@@ -399,6 +484,7 @@ describe("createSyncPullRequests", () => {
         actor: "factory",
         reason: "pr_merged",
         runId: "run-1",
+        withdrawRequests: true,
       });
     },
   );
@@ -416,5 +502,242 @@ describe("createSyncPullRequests", () => {
     await sync();
 
     expect(errors).toEqual([new Error(message)]);
+  });
+
+  describe("a revision run that is running or paused", () => {
+    const ORIGIN = run("run-1", "item-1", 7);
+    const RUNNING = revision("run-2", ORIGIN);
+    const PAUSED = revision("run-2", ORIGIN, "paused");
+
+    // 項目が確認待ちにない。修正の実行だけが、項目の PR を指す。
+    function revising(
+      current: RevisingRun,
+      options: Options = {},
+    ): ReturnType<typeof setUp> {
+      return setUp({
+        runs: [],
+        revising: [current],
+        byId: { "run-1": ORIGIN, "run-2": current },
+        ...options,
+      });
+    }
+
+    const CANCELED_REVISION: RunChanges = {
+      result: "canceled",
+      finishedAt: SYNCED_AT,
+      pauseReason: null,
+      pausedAt: null,
+      resumeAt: null,
+      resumeRequestedAt: null,
+    };
+
+    test("finishes a running item in one change when the pull request is merged", async () => {
+      const { sync, statuses } = revising(RUNNING, { states: { 7: "merged" } });
+
+      await sync();
+
+      expect(statuses).toEqual([
+        [
+          "item-1",
+          "running",
+          "done",
+          {
+            at: SYNCED_AT,
+            actor: "factory",
+            reason: "pr_merged",
+            runId: "run-1",
+            run: { humanCommitCount: 0 },
+            otherRun: { id: "run-2", changes: CANCELED_REVISION },
+            withdrawRequests: true,
+          },
+        ],
+      ]);
+    });
+
+    test("cancels a paused item in one change when the pull request is closed", async () => {
+      const { sync, statuses } = revising(PAUSED, {
+        states: { 7: "closed" },
+        byId: { "run-1": ORIGIN, "run-2": PAUSED },
+      });
+
+      await sync();
+
+      expect(statuses).toEqual([
+        [
+          "item-1",
+          "paused",
+          "canceled",
+          {
+            at: SYNCED_AT,
+            actor: "factory",
+            reason: "pr_closed",
+            runId: "run-1",
+            otherRun: { id: "run-2", changes: CANCELED_REVISION },
+            withdrawRequests: true,
+          },
+        ],
+      ]);
+    });
+
+    test("counts the human commits from the start commit of the run that made the pull request", async () => {
+      const { sync, calls } = revising(RUNNING, { states: { 7: "merged" } });
+
+      await sync();
+
+      expect(calls[1]).toBe(`commits acme/web #7 ${"a".repeat(40)}`);
+    });
+
+    test("stops the flow of the revision run after writing, then removes the worktree of the run that made the pull request", async () => {
+      const { sync, calls, stopped, removed } = revising(RUNNING, {
+        states: { 7: "closed" },
+      });
+
+      await sync();
+
+      expect({ calls, stopped, removed }).toEqual({
+        calls: ["finish", "stop", "remove"],
+        stopped: ["run-2"],
+        removed: ["acme/web /data/runs/run-1/worktree feature/afk-run-1"],
+      });
+    });
+
+    test("leaves the worktree to the cleanup while the stopped flow is still running", async () => {
+      const { sync, removed, scheduled } = revising(RUNNING, {
+        states: { 7: "closed" },
+        active: true,
+      });
+
+      await sync();
+
+      expect({ removed, scheduled }).toEqual({
+        removed: [],
+        scheduled: [
+          {
+            runId: "run-1",
+            repository: "acme/web",
+            branch: "feature/afk-run-1",
+            removeRunFolder: false,
+            dueAtMs: SYNCED_AT.getTime(),
+          },
+        ],
+      });
+    });
+
+    test.each([
+      ["merged", { 7: "merged" }],
+      ["closed", { 7: "closed" }],
+    ] satisfies [string, Record<number, PullRequestState>][])(
+      "leaves a revision run in the critical section alone when the pull request is %s",
+      async (_case, states) => {
+        const { sync, statuses, stopped, removed } = revising(RUNNING, {
+          states,
+          critical: true,
+        });
+
+        await sync();
+
+        expect({ statuses, stopped, removed }).toEqual({
+          statuses: [],
+          stopped: [],
+          removed: [],
+        });
+      },
+    );
+
+    test("leaves the run alone when it enters the critical section while the commits are counted", async () => {
+      const { sync, statuses, stopped } = revising(RUNNING, {
+        states: { 7: "merged" },
+        critical: "after_turn",
+      });
+
+      await sync();
+
+      expect({ statuses, stopped }).toEqual({ statuses: [], stopped: [] });
+    });
+
+    test.each([
+      [
+        "has finished",
+        { "run-1": ORIGIN, "run-2": { ...RUNNING, result: "succeeded" } },
+      ],
+      ["is gone", { "run-1": ORIGIN }],
+    ] satisfies [string, Record<string, Run>][])(
+      "leaves the item for the next round when the revision run %s while the commits are counted",
+      async (_case, byId) => {
+        const { sync, statuses, stopped } = revising(RUNNING, {
+          states: { 7: "merged" },
+          byId,
+        });
+
+        await sync();
+
+        expect({ statuses, stopped }).toEqual({ statuses: [], stopped: [] });
+      },
+    );
+
+    test("does not remove the worktree when the item had already moved", async () => {
+      const { sync, removed } = revising(RUNNING, {
+        states: { 7: "closed" },
+        finished: false,
+      });
+
+      await sync();
+
+      expect(removed).toEqual([]);
+    });
+
+    test("does not schedule a cleanup when the item had already moved", async () => {
+      const { sync, scheduled } = revising(RUNNING, {
+        states: { 7: "closed" },
+        finished: false,
+        active: true,
+      });
+
+      await sync();
+
+      expect(scheduled).toEqual([]);
+    });
+
+    test("does not stop the flow when the item had already moved", async () => {
+      const { sync, stopped } = revising(RUNNING, {
+        states: { 7: "closed" },
+        finished: false,
+      });
+
+      await sync();
+
+      expect(stopped).toEqual([]);
+    });
+
+    test("leaves the item while the pull request is open", async () => {
+      const { sync, statuses } = revising(RUNNING, { states: { 7: "open" } });
+
+      await sync();
+
+      expect(statuses).toEqual([]);
+    });
+
+    test("skips a revision run whose run that made the pull request is gone", async () => {
+      const { sync, read } = revising(RUNNING, {
+        states: { 7: "closed" },
+        byId: { "run-2": RUNNING },
+      });
+
+      await sync();
+
+      expect(read).toEqual([]);
+    });
+
+    test("reads the pull request of an item only once", async () => {
+      const { sync, read } = setUp({
+        states: { 7: "open" },
+        revising: [RUNNING],
+        byId: { "run-1": ORIGIN, "run-2": RUNNING },
+      });
+
+      await sync();
+
+      expect(read).toEqual([7]);
+    });
   });
 });

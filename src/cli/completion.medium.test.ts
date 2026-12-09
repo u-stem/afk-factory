@@ -190,6 +190,7 @@ describe.each(BASHES)("the script for bash (%s), run", (_name, shellPath) => {
   test("offers only the commands that start with what is typed", async () => {
     expect((await candidates("re")).toSorted()).toEqual([
       "release",
+      "request-changes",
       "restore",
       "resume",
       "retry",
@@ -446,17 +447,17 @@ describe("the functions of zsh that fetch the candidates, run", () => {
   );
 
   test.skipIf(ZSH_SKIPPED)(
-    "defines the functions for the canceled and the retryable items",
+    "defines the functions for the canceled, the retryable and the in-review items",
     async () => {
       const result = await run([
         "zsh",
         "-f",
         "-c",
-        `source ${script("zsh", "afkctl")} && whence -w _afkctl_canceled_items _afkctl_retryable_items`,
+        `source ${script("zsh", "afkctl")} && whence -w _afkctl_canceled_items _afkctl_retryable_items _afkctl_in_review_items`,
       ]);
 
       expect(result.stdout).toBe(
-        "_afkctl_canceled_items: function\n_afkctl_retryable_items: function\n",
+        "_afkctl_canceled_items: function\n_afkctl_retryable_items: function\n_afkctl_in_review_items: function\n",
       );
     },
   );

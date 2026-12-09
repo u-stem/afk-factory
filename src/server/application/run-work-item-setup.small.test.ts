@@ -69,6 +69,8 @@ const RUN: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
 };
 
 const ITEM: WorkItem = {
@@ -293,6 +295,8 @@ function setUp(options: Options = {}) {
       readBlob: async () => ({ kind: "text", text: "" }),
       blobSizes: async () => new Map(),
       changedPaths: async () => options.changedPaths,
+      isAncestor: async () => false,
+      restoreWorktree: async () => {},
       isIgnored: async (_path, _relativePath, ignoringIndex) => {
         ignoreChecks.push(ignoringIndex === true);
         return options.ignored ?? false;
@@ -327,7 +331,9 @@ function setUp(options: Options = {}) {
       },
       findOpen: async () => undefined,
       rewriteBody: async () => ({ ok: true, detail: "" }),
+      state: async () => "open",
     },
+    changeRequests: { findByRunId: () => undefined },
     leaks: {
       scan: async () => ({ kind: "clean" }),
       scanText: async () => ({ kind: "clean" }),

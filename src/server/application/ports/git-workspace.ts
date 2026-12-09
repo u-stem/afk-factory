@@ -2,7 +2,13 @@ import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
 
 /** 複製を最新にした結果。失敗なら、その理由を人が読める文で持つ。 */
 type SyncResult =
-  | { readonly ok: true; readonly defaultBranch: string; readonly sha: string }
+  | {
+      readonly ok: true;
+      readonly defaultBranch: string;
+      readonly sha: string;
+      /** 求めたブランチの先頭。求めなかったか、origin にブランチがなければ、ない。 */
+      readonly branchHead?: string;
+    }
   | { readonly ok: false; readonly detail: string };
 
 /**
@@ -73,9 +79,12 @@ export interface GitWorkspace {
    * ネットワークを使うので、時間がかかることがある。例外は投げない。
    *
    * @param fullName GitHub の `owner/name`。
-   * @returns 既定のブランチの名前と、その今の SHA。読めなければ失敗の理由。
+   * @param branch 先頭も知りたい、origin のブランチの名前(`refs/heads/` を除いたもの)。省くと、読まない。
+   *   先頭は、今の fetch の結果から返す。複製の `refs/remotes/origin/` は読まない。複製の中の参照は、残ったプロセスが書き換えられるため。
+   * @returns 既定のブランチの名前と、その今の SHA。`branch` を渡したときは、その先頭の SHA も返す(origin にブランチがなければ、ない)。
+   *   読めなければ失敗の理由。
    */
-  sync(fullName: string): Promise<SyncResult>;
+  sync(fullName: string, branch?: string): Promise<SyncResult>;
   /**
    * 複製に、ブランチの名前がすでにあるかを返す。
    *
@@ -156,6 +165,39 @@ export interface GitWorkspace {
     branch: string,
     sha: string,
   ): Promise<boolean>;
+  /**
+   * 複製で、`ancestor` が `descendant` の祖先か(同じコミットも含む)を答える。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param ancestor 祖先かを確かめるコミットの SHA。複製にあること。
+   * @param descendant 子孫かを確かめるコミットの SHA。複製にあること。
+   * @returns 祖先なら true。
+   */
+  isAncestor(
+    fullName: string,
+    ancestor: string,
+    descendant: string,
+  ): Promise<boolean>;
+  /**
+   * worktree を、ブランチがコミットを指す状態に揃える。コミットしていない変更も、新しいファイルも消す。
+   *
+   * worktree のフォルダがなければ、複製から作り直す。あれば、その中でブランチをコミットへ動かし、ブランチに切り替える。
+   * ブランチが別の場所を指していても、HEAD がブランチを離れていても、コミットに揃える。
+   * git が無視するファイル(`node_modules` など)は残す。
+   * 準備の前に、PR のブランチの先頭へ揃えることと、修正の実行の失敗の後に、前の先頭へ戻すことに使う。
+   * ほかの worktree が同じブランチを使っていれば、git が断るので、例外を投げる。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param path worktree のフォルダの絶対パス。
+   * @param branch 揃えるブランチの名前。
+   * @param sha ブランチを動かす先のコミット。複製にあること。
+   */
+  restoreWorktree(
+    fullName: string,
+    path: string,
+    branch: string,
+    sha: string,
+  ): Promise<void>;
   /**
    * worktree のフォルダが、git の worktree として残っているかを答える。
    *
@@ -281,7 +323,7 @@ export interface GitWorkspace {
    *
    * @param path worktree のフォルダの絶対パス。
    * @param sha 比べる元のコミット。
-   * @param file 書く patch のファイルの絶対パス。フォルダは先にあること。
+   * @param file 書く patch のファイルの絶対パス。フォルダがなければ作る。
    */
   writePatch(path: string, sha: string, file: string): Promise<void>;
   /**

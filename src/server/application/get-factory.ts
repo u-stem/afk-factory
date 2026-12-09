@@ -44,7 +44,7 @@ type Factory = {
   readonly running: boolean;
   /** 最後の着手の確かめが着手しなかった理由。まだ確かめていないか、最後に着手したなら null。 */
   readonly idleReason: StartIdleReason | null;
-  /** 確認待ちの作業項目の数。 */
+  /** 開いた PR が人の確認を待っている作業項目の数。確認待ちと、修正の実行が動いている項目を数える。 */
   readonly inReviewCount: number;
   /** 一時停止の作業項目の数。画面が、読み直しを続けるかを決めるのに使う。 */
   readonly pausedCount: number;
@@ -95,11 +95,17 @@ export function createGetFactory(deps: {
     FactoryStatus,
     "login" | "loginCommand" | "lastRateLimit"
   >;
-  readonly runs: Pick<RunRepository, "findRunning" | "listPaused">;
+  readonly runs: Pick<
+    RunRepository,
+    "findRunning" | "listPaused" | "listFailedRevisionsInReview"
+  >;
   readonly control: Pick<RunControl, "hasActive">;
   /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
   readonly finishedRuns: { readonly recent: () => readonly Run[] };
-  readonly workItems: Pick<WorkItemRepository, "findById" | "countByStatus">;
+  readonly workItems: Pick<
+    WorkItemRepository,
+    "findById" | "countByStatus" | "countOpenPullRequests"
+  >;
   readonly products: Pick<
     ProductRepository,
     "listRegisteredRepositories" | "listRepositoryRegistrations"
@@ -181,7 +187,8 @@ export function createGetFactory(deps: {
       workItems: deps.workItems,
     });
     const idleReason = deps.state.lastIdleReason();
-    const inReviewCount = deps.workItems.countByStatus("in_review");
+    // 修正の実行が動いている項目も、開いた PR を持つので数える(確認待ちの上限と同じ数え方)。
+    const inReviewCount = deps.workItems.countOpenPullRequests();
     return {
       settings: deps.settings.get(),
       login: { ...(await readLogin()), command: deps.status.loginCommand() },
@@ -202,6 +209,7 @@ export function createGetFactory(deps: {
         inReviewCount,
         pausedRuns: paused,
         recentlyFinished: deps.finishedRuns.recent(),
+        failedRevisions: deps.runs.listFailedRevisionsInReview(),
         workItems: deps.workItems,
       }),
     };
