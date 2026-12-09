@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { cli, detail, json, run, summary } from "@/cli/fakes.test-support";
+import type { Run } from "@/shared/api-types";
 
 const ITEM = summary({
   id: "0192ce07-0000-7000-8000-000000000016",
@@ -111,8 +112,10 @@ describe("afkctl show of an investigation", () => {
     kind: "investigation",
     status: "reported",
   });
-  const REPORT = {
+  const REPORT: NonNullable<Run["report"]> = {
     conclusion: "キャッシュが毎回空になっています。",
+    confidence: "medium",
+    confidenceReason: "ワークフローを読んだが、動かしていない。",
     findings: [
       {
         title: "キャッシュの鍵がない",
@@ -121,6 +124,7 @@ describe("afkctl show of an investigation", () => {
       },
       { title: "並列度", body: "", references: [] },
     ],
+    scope: ["`.github/workflows/` を読んだ"],
     unverified: ["ランナーが共有か"],
     nextSteps: ["鍵を設定する"],
     unstructured: false,
@@ -165,6 +169,7 @@ describe("afkctl show of an investigation", () => {
             "調査結果",
             "  結論",
             "  根拠",
+            "  調べた範囲",
             "  確かめていないこと",
             "  次の一手",
           ].includes(line),
@@ -173,16 +178,59 @@ describe("afkctl show of an investigation", () => {
       "調査結果",
       "  結論",
       "  根拠",
+      "  調べた範囲",
       "  確かめていないこと",
       "  次の一手",
     ]);
+  });
+
+  test("prints the confidence and its reason on one line under the conclusion", async () => {
+    const result = await cli(["show", "16"], routesOf({}, { report: REPORT }));
+
+    expect(result.stdout).toContain(
+      "  │ キャッシュが毎回空になっています。\n    確信度: 中 · ワークフローを読んだが、動かしていない。\n",
+    );
+  });
+
+  test("prints the confidence on one line even when the reason has a line break", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf(
+        {},
+        { report: { ...REPORT, confidenceReason: "読んだ\n動かした" } },
+      ),
+    );
+
+    expect(result.stdout).toContain("    確信度: 中 · 読んだ 動かした\n");
+  });
+
+  test("prints the scope as bullets between the findings and what is not verified", async () => {
+    const result = await cli(["show", "16"], routesOf({}, { report: REPORT }));
+
+    expect(result.stdout).toContain(
+      "  調べた範囲\n    - `.github/workflows/` を読んだ\n\n  確かめていないこと\n",
+    );
+  });
+
+  test("prints no confidence line for a report without one", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf(
+        {},
+        {
+          report: { ...REPORT, confidence: null, confidenceReason: null },
+        },
+      ),
+    );
+
+    expect(result.stdout).not.toContain("確信度");
   });
 
   test("prints the conclusion and the body of a finding with a border on each line", async () => {
     const result = await cli(["show", "16"], routesOf({}, { report: REPORT }));
 
     expect(result.stdout).toContain(
-      "  │ キャッシュが毎回空になっています。\n\n  根拠\n  1. キャッシュの鍵がない\n  │ 鍵を設定していません。\n  │\n  │ 直せば速くなります。\n",
+      "  │ キャッシュが毎回空になっています。\n    確信度: 中 · ワークフローを読んだが、動かしていない。\n\n  根拠\n  1. キャッシュの鍵がない\n  │ 鍵を設定していません。\n  │\n  │ 直せば速くなります。\n",
     );
   });
 
@@ -197,7 +245,7 @@ describe("afkctl show of an investigation", () => {
   test("prints a finding without a body or references as its title only", async () => {
     const result = await cli(["show", "16"], routesOf({}, { report: REPORT }));
 
-    expect(result.stdout).toContain("  2. 並列度\n\n  確かめていないこと\n");
+    expect(result.stdout).toContain("  2. 並列度\n\n  調べた範囲\n");
   });
 
   test("prints what is not verified and the next steps as bullets", async () => {
@@ -217,6 +265,7 @@ describe("afkctl show of an investigation", () => {
           report: {
             ...REPORT,
             findings: [],
+            scope: [],
             unverified: [],
             nextSteps: [],
           },
@@ -235,7 +284,10 @@ describe("afkctl show of an investigation", () => {
         {
           report: {
             conclusion: "平文の答え",
+            confidence: null,
+            confidenceReason: null,
             findings: [],
+            scope: [],
             unverified: [],
             nextSteps: [],
             unstructured: true,
@@ -267,7 +319,10 @@ describe("afkctl show of an investigation", () => {
         {
           report: {
             conclusion: "平文の答え",
+            confidence: null,
+            confidenceReason: null,
             findings: [],
+            scope: [],
             unverified: [],
             nextSteps: [],
             unstructured: true,

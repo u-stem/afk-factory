@@ -21,6 +21,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   validateFactorySettingsChanges,
 } from "@/server/domain/factory-settings";
+import type { InvestigationReport } from "@/server/domain/investigation";
 import type { Metrics, MetricsPeriod } from "@/server/domain/metrics";
 import type { FieldError } from "@/server/domain/validation";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
@@ -3355,9 +3356,12 @@ describe("GET /api/work-items/:id/runs", () => {
   });
 
   test("returns the report of an investigation run as it is stored", async () => {
-    const report = {
+    const report: InvestigationReport = {
       conclusion: "The cache is stale.",
+      confidence: "medium",
+      confidenceReason: "I read the code.",
       findings: [{ title: "Cache", body: "Old.", references: ["a.ts:1"] }],
+      scope: ["Read src/cache/"],
       unverified: ["Production"],
       nextSteps: ["Add a TTL"],
       unstructured: false,

@@ -17,7 +17,10 @@ function draft(
 ): InvestigationReportDraft {
   return {
     conclusion: "It is the cache.",
+    confidence: "medium",
+    confidenceReason: "I read the code but did not run it.",
     findings: [],
+    scope: [],
     unverified: [],
     nextSteps: [],
     ...overrides,
@@ -30,7 +33,10 @@ function length(text: string | undefined): number {
 
 const REPORT: InvestigationReport = {
   conclusion: "It is the cache.",
+  confidence: "medium",
+  confidenceReason: "I read the code but did not run it.",
   findings: [],
+  scope: [],
   unverified: [],
   nextSteps: [],
   unstructured: false,
@@ -41,6 +47,7 @@ describe("toInvestigationReport", () => {
   test("keeps the fields of a report that is within the limits", () => {
     const input = draft({
       findings: [{ title: "Cache", body: "Stale.", references: ["a.ts:1"] }],
+      scope: ["Read src/cache/"],
       unverified: ["Production"],
       nextSteps: ["Flush it"],
     });
@@ -76,6 +83,54 @@ describe("toInvestigationReport", () => {
     );
 
     expect(report?.conclusion).toBe("😀".repeat(LIMITS.conclusion));
+  });
+
+  test("returns nothing when the reason for the confidence is empty", () => {
+    expect(
+      toInvestigationReport(draft({ confidenceReason: " \n" })),
+    ).toBeUndefined();
+  });
+
+  test("keeps the level of the confidence", () => {
+    expect(
+      toInvestigationReport(draft({ confidence: "low" }))?.confidence,
+    ).toBe("low");
+  });
+
+  test("puts the reason for the confidence on one line and trims it", () => {
+    expect(
+      toInvestigationReport(draft({ confidenceReason: " a\n b " }))
+        ?.confidenceReason,
+    ).toBe("a b");
+  });
+
+  test("cuts the reason for the confidence at its limit", () => {
+    const report = toInvestigationReport(
+      draft({ confidenceReason: "r".repeat(LIMITS.confidenceReason + 1) }),
+    );
+
+    expect(length(report?.confidenceReason ?? undefined)).toBe(
+      LIMITS.confidenceReason,
+    );
+  });
+
+  test("limits the number of the items of the scope", () => {
+    const report = toInvestigationReport(
+      draft({ scope: Array.from({ length: LIMITS.scope + 2 }, () => "a") }),
+    );
+
+    expect(report?.scope).toHaveLength(LIMITS.scope);
+  });
+
+  test("cuts an item of the scope, puts it on one line and drops an empty one", () => {
+    const report = toInvestigationReport(
+      draft({ scope: ["a\nb", "z".repeat(LIMITS.scopeItem + 1), " "] }),
+    );
+
+    expect([report?.scope[0], length(report?.scope[1])]).toEqual([
+      "a b",
+      LIMITS.scopeItem,
+    ]);
   });
 
   test("cuts the title of a finding at its limit", () => {
@@ -248,6 +303,31 @@ describe("toInvestigationReport", () => {
     ]).toEqual([6, 1, 1]);
   });
 
+  test("keeps the scope and the reason for the confidence when long findings fill the total", () => {
+    const findings = Array.from({ length: LIMITS.findings }, (_, index) => ({
+      title: `t${index}`,
+      body: "b".repeat(LIMITS.findingBody),
+      references: [],
+    }));
+    const item = "s".repeat(LIMITS.scopeItem);
+
+    const report = toInvestigationReport(
+      draft({
+        conclusion: "c".repeat(LIMITS.conclusion),
+        confidenceReason: "r".repeat(LIMITS.confidenceReason),
+        findings,
+        scope: Array.from({ length: LIMITS.scope }, () => item),
+        unverified: Array.from({ length: LIMITS.unverified }, () => item),
+        nextSteps: Array.from({ length: LIMITS.nextSteps }, () => item),
+      }),
+    );
+
+    expect([
+      length(report?.confidenceReason ?? undefined),
+      report?.scope.length,
+    ]).toEqual([LIMITS.confidenceReason, LIMITS.scope]);
+  });
+
   test("keeps every item that is not verified and every next step when long findings fill the total", () => {
     const findings = Array.from({ length: LIMITS.findings }, (_, index) => ({
       title: `t${index}`,
@@ -408,6 +488,19 @@ describe("toInvestigationReport: control characters", () => {
     expect(report?.findings[0]?.references).toEqual(["a.ts]8;;x"]);
   });
 
+  test("strips the control characters of the reason for the confidence", () => {
+    expect(
+      toInvestigationReport(draft({ confidenceReason: `r${ESC}[0m${RLO}` }))
+        ?.confidenceReason,
+    ).toBe("r[0m");
+  });
+
+  test("strips the control characters of an item of the scope", () => {
+    expect(
+      toInvestigationReport(draft({ scope: [`s${ESC}[0m${RLO}`] }))?.scope,
+    ).toEqual(["s[0m"]);
+  });
+
   test("strips the control characters of an item that is not verified", () => {
     expect(
       toInvestigationReport(draft({ unverified: [`u${ESC}[0m${RLO}`] }))
@@ -445,6 +538,7 @@ describe("toInvestigationReport: the truncated flag", () => {
     const report = toInvestigationReport(
       draft({
         findings: [{ title: " ", body: "", references: [" "] }],
+        scope: [" "],
         unverified: [" "],
         nextSteps: [""],
       }),
@@ -482,6 +576,20 @@ describe("toInvestigationReport: the truncated flag", () => {
     ).toBe(true);
   });
 
+  test("is true when the items of the scope beyond the count limit were dropped", () => {
+    const scope = Array.from({ length: LIMITS.scope + 1 }, () => "a");
+
+    expect(toInvestigationReport(draft({ scope }))?.truncated).toBe(true);
+  });
+
+  test("is true when the reason for the confidence was cut", () => {
+    expect(
+      toInvestigationReport(
+        draft({ confidenceReason: "r".repeat(LIMITS.confidenceReason + 1) }),
+      )?.truncated,
+    ).toBe(true);
+  });
+
   test("is true when the items that are not verified beyond the count limit were dropped", () => {
     const unverified = Array.from({ length: LIMITS.unverified + 1 }, () => "a");
 
@@ -509,7 +617,10 @@ describe("unstructuredInvestigationReport", () => {
       unstructuredInvestigationReport([undefined, " ", " Plain \n", "x"]),
     ).toEqual({
       conclusion: "Plain",
+      confidence: null,
+      confidenceReason: null,
       findings: [],
+      scope: [],
       unverified: [],
       nextSteps: [],
       unstructured: true,

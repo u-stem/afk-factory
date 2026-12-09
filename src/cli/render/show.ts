@@ -15,6 +15,7 @@ import {
   WITHDRAW_GITHUB_NOTE,
 } from "@/shared/request-entry-text";
 import {
+  confidenceLabelText,
   FAILURE_LABELS,
   REPLY_KIND_LABELS,
   REPORT_TRUNCATED_TEXT,
@@ -329,6 +330,7 @@ const REPORT_LABELS = {
   conclusion: "結論",
   findings: "根拠",
   references: "参照",
+  scope: "調べた範囲",
   unverified: "確かめていないこと",
   nextSteps: "次の一手",
 } as const;
@@ -338,12 +340,20 @@ function bulletLines(items: readonly string[]): string[] {
   return items.map((item) => `    - ${toOneLine(item)}`);
 }
 
+// 結論の下の、確信度の1行。段と理由がそろっているときだけ出す。理由は、エージェントが書いた文なので、1行に直す。
+function confidenceLines(report: Report, env: RenderEnv): string[] {
+  if (report.confidence === null || report.confidenceReason === null) return [];
+  return [
+    `    ${env.style.dim(`${confidenceLabelText(report.confidence)} · ${toOneLine(report.confidenceReason)}`)}`,
+  ];
+}
+
 /**
- * 調査報告の行。結論、根拠、確かめていないこと、次の一手の順に出す。空の欄は出さない。
+ * 調査報告の行。結論(確信度を添える)、根拠、調べた範囲、確かめていないこと、次の一手の順に出す。空の欄は出さない。
  *
  * 文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
  * Markdown としては読まず、そのままの文字で出す。リンクも、文字のまま出る。
- * 見出しと、参照と、1行の項目は、1行に直して出す。
+ * 見出しと、参照と、1行の項目と、確信度の理由は、1行に直して出す。確信度は、結論の下に、線を付けずに1行で出す。
  * 決まった形の報告が得られなかった実行(`unstructured`)は、平文を、結論の見出しなしで出す。
  * 長さか件数の上限で省いた分があれば(`truncated`)、最後に、そのことを1行で添える。画面と同じ文である。
  */
@@ -362,6 +372,7 @@ function reportBodyLines(report: Report, env: RenderEnv): string[] {
   return [
     `  ${style.bold(REPORT_LABELS.conclusion)}`,
     ...bordered(report.conclusion, "結論はありません。", env),
+    ...confidenceLines(report, env),
     ...(report.findings.length === 0
       ? []
       : [
@@ -382,6 +393,13 @@ function reportBodyLines(report: Report, env: RenderEnv): string[] {
                   ),
                 ]),
           ]),
+        ]),
+    ...(report.scope.length === 0
+      ? []
+      : [
+          "",
+          `  ${style.bold(REPORT_LABELS.scope)}`,
+          ...bulletLines(report.scope),
         ]),
     ...(report.unverified.length === 0
       ? []

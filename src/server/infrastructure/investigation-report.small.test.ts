@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import type { InvestigationReport } from "@/server/domain/investigation";
+import type {
+  InvestigationConfidence,
+  InvestigationReport,
+} from "@/server/domain/investigation";
 import {
   INVESTIGATION_REPORT_FORMAT,
   parseStoredReport,
@@ -9,22 +12,50 @@ import {
 
 const REPORT: InvestigationReport = {
   conclusion: "The cache is stale.",
+  confidence: "high",
+  confidenceReason: "I read the code and ran the tests.",
   findings: [
     { title: "Cache", body: "It never expires.", references: ["a.ts:1"] },
   ],
+  scope: ["Read src/cache/"],
   unverified: ["Production"],
   nextSteps: ["Add a TTL"],
   unstructured: false,
   truncated: false,
 };
 
+const MINIMUM: {
+  conclusion: string;
+  confidence: InvestigationConfidence;
+  confidenceReason: string;
+} = {
+  conclusion: "Done",
+  confidence: "low",
+  confidenceReason: "I only read part of it.",
+};
+
 describe("INVESTIGATION_REPORT_FORMAT", () => {
-  test("describes the four fields of a report to the agent", () => {
+  test("describes the fields of a report to the agent", () => {
     expect(
       Object.keys(
         JSON.parse(INVESTIGATION_REPORT_FORMAT.jsonSchema).properties,
       ),
-    ).toEqual(["conclusion", "findings", "unverified", "nextSteps"]);
+    ).toEqual([
+      "conclusion",
+      "confidence",
+      "confidenceReason",
+      "findings",
+      "scope",
+      "unverified",
+      "nextSteps",
+    ]);
+  });
+
+  test("lets the agent pick one of three levels of confidence", () => {
+    expect(
+      JSON.parse(INVESTIGATION_REPORT_FORMAT.jsonSchema).properties.confidence
+        .enum,
+    ).toEqual(["high", "medium", "low"]);
   });
 
   test("reads an answer of the right shape", () => {
@@ -33,10 +64,11 @@ describe("INVESTIGATION_REPORT_FORMAT", () => {
     expect(INVESTIGATION_REPORT_FORMAT.parse(answer)).toEqual(REPORT);
   });
 
-  test("treats the fields that are left out as empty", () => {
-    expect(INVESTIGATION_REPORT_FORMAT.parse({ conclusion: "Done" })).toEqual({
-      conclusion: "Done",
+  test("treats the lists that are left out as empty", () => {
+    expect(INVESTIGATION_REPORT_FORMAT.parse(MINIMUM)).toEqual({
+      ...MINIMUM,
       findings: [],
+      scope: [],
       unverified: [],
       nextSteps: [],
       unstructured: false,
@@ -47,7 +79,7 @@ describe("INVESTIGATION_REPORT_FORMAT", () => {
   test("treats the references that are left out as empty", () => {
     expect(
       INVESTIGATION_REPORT_FORMAT.parse({
-        conclusion: "Done",
+        ...MINIMUM,
         findings: [{ title: "t", body: "b" }],
       })?.findings[0]?.references,
     ).toEqual([]);
@@ -55,6 +87,7 @@ describe("INVESTIGATION_REPORT_FORMAT", () => {
 
   test("cuts an answer that is too long instead of refusing it", () => {
     const report = INVESTIGATION_REPORT_FORMAT.parse({
+      ...MINIMUM,
       conclusion: "a".repeat(5000),
     });
 
@@ -65,12 +98,20 @@ describe("INVESTIGATION_REPORT_FORMAT", () => {
     ["nothing", undefined],
     ["a string", "text"],
     ["a null", null],
-    ["a conclusion that is not a string", { conclusion: 1 }],
+    ["a conclusion that is not a string", { ...MINIMUM, conclusion: 1 }],
     ["no conclusion", { findings: [] }],
-    ["a conclusion that is empty", { conclusion: "  " }],
-    ["findings that are not a list", { conclusion: "a", findings: "x" }],
-    ["a finding that is not an object", { conclusion: "a", findings: ["x"] }],
-    ["next steps that are not strings", { conclusion: "a", nextSteps: [1] }],
+    ["a conclusion that is empty", { ...MINIMUM, conclusion: "  " }],
+    ["no confidence", { conclusion: "a", confidenceReason: "r" }],
+    ["a confidence that is not a level", { ...MINIMUM, confidence: "sure" }],
+    ["no reason for the confidence", { conclusion: "a", confidence: "low" }],
+    [
+      "a reason for the confidence that is empty",
+      { ...MINIMUM, confidenceReason: " " },
+    ],
+    ["findings that are not a list", { ...MINIMUM, findings: "x" }],
+    ["a finding that is not an object", { ...MINIMUM, findings: ["x"] }],
+    ["a scope that is not strings", { ...MINIMUM, scope: [1] }],
+    ["next steps that are not strings", { ...MINIMUM, nextSteps: [1] }],
   ])("does not read %s", (_name, answer) => {
     expect(INVESTIGATION_REPORT_FORMAT.parse(answer)).toBeUndefined();
   });
@@ -98,11 +139,28 @@ describe("parseStoredReport", () => {
     });
   });
 
-  test("reads a report that was stored before the report had the truncated flag as unreadable", () => {
-    const { truncated: _truncated, ...old } = REPORT;
+  test("reads a report that was stored without the confidence as unreadable", () => {
+    const { confidence: _confidence, ...old } = REPORT;
 
     expect(parseStoredReport(JSON.stringify(old))).toEqual({
       kind: "unreadable",
+    });
+  });
+
+  test("reads a report that was stored without the scope as unreadable", () => {
+    const { scope: _scope, ...old } = REPORT;
+
+    expect(parseStoredReport(JSON.stringify(old))).toEqual({
+      kind: "unreadable",
+    });
+  });
+
+  test("reads a report without a confidence, as the unstructured one has", () => {
+    const plain = { ...REPORT, confidence: null, confidenceReason: null };
+
+    expect(parseStoredReport(stringifyReport(plain))).toEqual({
+      kind: "report",
+      report: plain,
     });
   });
 

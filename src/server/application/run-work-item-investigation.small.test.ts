@@ -144,8 +144,10 @@ const SETUP_FACTORY_STAGE: StageExtensions = {
 };
 
 // エージェントが、形に沿って返した報告。
-const ANSWER = {
+const ANSWER: Omit<InvestigationReport, "unstructured" | "truncated"> = {
   conclusion: "The cache is cold on every run.",
+  confidence: "medium",
+  confidenceReason: "I read the workflow but did not run it.",
   findings: [
     {
       title: "No cache key",
@@ -153,6 +155,7 @@ const ANSWER = {
       references: [".github/workflows/ci.yml:12"],
     },
   ],
+  scope: ["Read .github/workflows/"],
   unverified: ["Whether the runners are shared"],
   nextSteps: ["Set the key"],
 };
@@ -635,6 +638,14 @@ describe("an investigation", () => {
       expect(world.requests[0]?.prompt).toContain("src/foo/bar.ts:42");
     });
 
+    test("tells the agent how the confidence is decided", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain("確信度");
+    });
+
     test("passes the factory stage, not the setup stage", async () => {
       const world = setUp();
 
@@ -787,6 +798,37 @@ describe("an investigation", () => {
       expect(world.latest().report).toEqual(REPORT);
     });
 
+    test("asks for the confidence, its reason and the scope in the report request", async () => {
+      const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
+
+      await world.start();
+
+      const prompt = world.requests[1]?.prompt ?? "";
+      expect([
+        prompt.includes("`confidence`"),
+        prompt.includes("`confidenceReason`"),
+        prompt.includes("`scope`"),
+      ]).toEqual([true, true, true]);
+    });
+
+    test("tells the agent to keep what it observed apart from what it inferred", async () => {
+      const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "観察したこと(読んだ、動かして分かった)と、そこから推測したことを、分けて",
+      );
+    });
+
+    test("tells the agent to put a comparison in a table and the recommendation in the conclusion", async () => {
+      const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain("Markdown の表");
+    });
+
     test("says in the second request that the first answer had the wrong shape", async () => {
       const world = setUp({
         outcomes: [completed(null), completed({ nope: 1 }), completed(ANSWER)],
@@ -826,7 +868,10 @@ describe("an investigation", () => {
 
       expect(world.latest().report).toEqual({
         conclusion: "plain B",
+        confidence: null,
+        confidenceReason: null,
         findings: [],
+        scope: [],
         unverified: [],
         nextSteps: [],
         unstructured: true,
@@ -942,7 +987,10 @@ describe("an investigation", () => {
 
         expect(world.latest().report).toEqual({
           conclusion: "Looked at it.",
+          confidence: null,
+          confidenceReason: null,
           findings: [],
+          scope: [],
           unverified: [],
           nextSteps: [],
           unstructured: true,

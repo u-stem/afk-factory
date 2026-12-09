@@ -3,10 +3,10 @@
  *
  * 偽の claude は、項目の題で、返す報告を選ぶ(`investigationOutputFor`)。見本の項目(`seed.ts`)は、ここの題と説明を使う。
  * 画面で報告をどう組むかを撮るための見本なので、中身は、実際の調査に近い、信じられる日本語にしてある。
- * - `cart`: 決まった形の報告。結論は 2 文、根拠は 3 件(囲みコード、箇条書きと表、文の中のコード)、参照は 2〜3 件ずつ、確かめていないことは 2 件、次の一手は 2 件
- * - `logging`: 決まった形で書けなかった報告。結論の欄にある平文だけを、本文として出す。小さな表を含む
- * - `search`: 決まった形の報告で、確かめていないことを持たない。項目のない節を出さない形を撮る
- * - `long`: 決まった形の報告で、根拠が上限(8 件)を超える 10 件ある。ファクトリーが 8 件に切り、「長いため、一部を省いています。」が出る形を撮る。最初の根拠に、横にあふれる広い表を含む
+ * - `cart`: 決まった形の報告。確信度は中。結論は 2 文、根拠は 3 件(囲みコード、箇条書きと表、文の中のコード)、参照は 2〜3 件ずつ、調べた範囲は 3 件、確かめていないことは 2 件、次の一手は 2 件
+ * - `logging`: 決まった形で書けなかった報告。結論の欄にある平文だけを、本文として出す。小さな表を含む。確信度を持たない
+ * - `search`: 決まった形の報告で、確信度は高。確かめていないことを持たない。項目のない節を出さない形を撮る
+ * - `long`: 決まった形の報告で、確信度は低。根拠が上限(8 件)を超える 10 件ある。ファクトリーが 8 件に切り、「長いため、一部を省いています。」が出る形を撮る。最初の根拠に、横にあふれる広い表を含む
  * - `broken`: 調べたあとの最後の文も、報告の答えも、空である。報告が書けず、`no_result` で失敗する形を撮る
  */
 
@@ -91,11 +91,14 @@ export const INVESTIGATION_ITEMS = {
 /** 調査報告の、見本の中身。形は `src/server/domain/investigation.ts` の `InvestigationReportDraft` と同じ。 */
 type FixtureReport = {
   readonly conclusion: string;
+  readonly confidence: "high" | "medium" | "low";
+  readonly confidenceReason: string;
   readonly findings: readonly {
     readonly title: string;
     readonly body: string;
     readonly references: readonly string[];
   }[];
+  readonly scope: readonly string[];
   readonly unverified: readonly string[];
   readonly nextSteps: readonly string[];
 };
@@ -103,6 +106,9 @@ type FixtureReport = {
 const CART_REPORT: FixtureReport = {
   conclusion:
     "合計がずれるのは、カートの画面と注文の確定が、別々の関数で送料を決めているためです。送料無料の判定に使う小計が、画面は割引の前、確定は割引の後なので、割引で 5,000 円を割る注文でだけ、送料の分だけずれます。",
+  confidence: "medium",
+  confidenceReason:
+    "関係するコードとテストを読んで確かめたが、ずれる注文を動かして再現してはいない。",
   findings: [
     {
       title: "合計の計算が、2 か所に分かれている",
@@ -156,6 +162,11 @@ const CART_REPORT: FixtureReport = {
       ],
     },
   ],
+  scope: [
+    "`src/cart/` と `src/orders/` を読んだ",
+    "`src/shipping/fee.ts` と、その呼び出し元を読んだ",
+    "`bun test src/cart` を動かした(割引のない注文だけで、通った)",
+  ],
   unverified: [
     "本番の注文データで、実際に何件がずれているかは、確かめていません。",
     "クーポンを併用した注文で、ほかのずれ方がないかは、確かめていません。",
@@ -169,6 +180,9 @@ const CART_REPORT: FixtureReport = {
 const SEARCH_REPORT: FixtureReport = {
   conclusion:
     "商品名の部分一致が、インデックスを使えない形になっていることが原因です。検索のたびに、商品の全件を読んでいます。",
+  confidence: "high",
+  confidenceReason:
+    "検索の SQL を読み、開発用のデータベースで `EXPLAIN` を動かして、全件の走査になることを確かめた。",
   findings: [
     {
       title: "部分一致が、前方に `%` を付けている",
@@ -190,6 +204,10 @@ const SEARCH_REPORT: FixtureReport = {
       references: ["src/search/query.ts:27", "db/schema.sql:112"],
     },
   ],
+  scope: [
+    "`src/search/` を読んだ",
+    "開発用のデータベースで、検索の SQL に `EXPLAIN` を動かした",
+  ],
   unverified: [],
   nextSteps: ["全文検索のインデックスを足すか、前方一致に絞る"],
 };
@@ -198,6 +216,9 @@ const SEARCH_REPORT: FixtureReport = {
 const LONG_REPORT: FixtureReport = {
   conclusion:
     "管理画面の一覧が重いのは、問い合わせの回数と、1 回で読む件数の、どちらも多いためです。大きいのは、注文一覧の問い合わせの重なりと、商品一覧の全件の読み込みです。",
+  confidence: "low",
+  confidenceReason:
+    "管理画面の一部のコードを読んだだけで、動かして重さを測ってはいない。挙げた箇所の多くは推測を含む。",
   findings: [
     {
       title: "注文一覧が、行ごとに顧客を引いている",
@@ -261,6 +282,10 @@ const LONG_REPORT: FixtureReport = {
       body: "`appendFileSync` で、1 回の読み込みに 20 行ほどを書いています。",
       references: ["src/admin/log.ts:8"],
     },
+  ],
+  scope: [
+    "`src/admin/orders/` と `src/admin/products/` を読んだ",
+    "`src/admin/returns/` は、一覧の関数だけを読んだ",
   ],
   unverified: [
     "本番のデータの件数と、各問い合わせにかかる実際の時間は、確かめていません。",
@@ -332,7 +357,10 @@ export function investigationOutputFor(
         kind: "structured",
         report: {
           conclusion: "ui-check の偽の claude が書いた、調査の結論です。",
+          confidence: "medium",
+          confidenceReason: "ui-check の偽の claude が、理由を書いた。",
           findings: [],
+          scope: [],
           unverified: [],
           nextSteps: [],
         },

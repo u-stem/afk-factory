@@ -10,6 +10,7 @@ import type {
 } from "@/shared/api-types";
 import { CI_PAUSE_TEXTS } from "@/shared/run-failure-text";
 import {
+  confidenceLabelText,
   FAILURE_LABELS,
   hasStallReason,
   isRevisionRun,
@@ -917,5 +918,15 @@ describe("the shared texts", () => {
     expect(Object.keys(CI_PAUSE_TEXTS).sort()).toEqual(
       Object.keys(CI_PAUSE_REASONS).sort(),
     );
+  });
+});
+
+describe("confidenceLabelText", () => {
+  test.each([
+    ["high", "確信度: 高"],
+    ["medium", "確信度: 中"],
+    ["low", "確信度: 低"],
+  ] as const)("writes the level %s as %s", (level, text) => {
+    expect(confidenceLabelText(level)).toBe(text);
   });
 });

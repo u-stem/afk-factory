@@ -44,6 +44,11 @@ export type PauseReason = NonNullable<WorkItemRunSummary["pauseReason"]>;
 /** PR をマージせずに閉じた理由。 */
 export type CloseReason = NonNullable<Run["closeReason"]>;
 
+/** 調査報告の確信度の段。 */
+export type ReportConfidence = NonNullable<
+  NonNullable<Run["report"]>["confidence"]
+>;
+
 /** 待機中の項目に、ファクトリーが着手できない理由。 */
 export type StartBlocker = NonNullable<WorkItemSummary["startBlocker"]>;
 

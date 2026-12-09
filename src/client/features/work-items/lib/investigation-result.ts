@@ -5,7 +5,8 @@ import type {
   WorkItemSummary,
 } from "@/client/features/work-items/api/work-items-api";
 import { code, plain, type TextPart } from "@/client/lib/text-parts";
-import { hasStallReason } from "@/shared/run-labels";
+import type { ReportConfidence } from "@/shared/api-types";
+import { confidenceLabelText, hasStallReason } from "@/shared/run-labels";
 
 /** 調査報告。エージェントが書いた文なので、信頼しないデータとして出す。 */
 export type ReportData = NonNullable<Run["report"]>;
@@ -139,13 +140,20 @@ type FindingLayout = {
  *
  * - `unstructured`: 決まった形で書けなかった報告。結論の欄にある平文だけを、本文として出す
  * - `structured`: 結論と、項目のある節。項目のない節は空の並びで、描かない
+ *
+ * 確信度(`confidence`)は、段と理由がそろっているときだけ持つ。結論の下に、1行で出す。
  */
 export type ReportLayout =
   | { readonly kind: "unstructured"; readonly text: string }
   | {
       readonly kind: "structured";
       readonly conclusion: string;
+      readonly confidence: {
+        readonly level: ReportConfidence;
+        readonly reason: string;
+      } | null;
       readonly findings: readonly FindingLayout[];
+      readonly scope: readonly string[];
       readonly unverified: readonly string[];
       readonly nextSteps: readonly string[];
     };
@@ -166,11 +174,16 @@ export function reportLayoutOf(report: ReportData): ReportLayout {
   return {
     kind: "structured",
     conclusion: report.conclusion,
+    confidence:
+      report.confidence === null || report.confidenceReason === null
+        ? null
+        : { level: report.confidence, reason: report.confidenceReason },
     findings: report.findings.map((finding) => ({
       title: finding.title,
       body: finding.body,
       references: filled(finding.references),
     })),
+    scope: filled(report.scope),
     unverified: filled(report.unverified),
     nextSteps: filled(report.nextSteps),
   };
@@ -212,7 +225,7 @@ function section(heading: string | undefined, body: string): string {
  *
  * 報告を Markdown として描けなかったとき(深い入れ子で描画が落ちたときなど)に、代わりに出す。
  * 上の帯の「完了にする」と「やり直す」は、報告が描けなくても使えるので、読んで決められるようにするため。
- * 節は、結論、根拠、確かめていないこと、次の一手の順に、空行で区切る。決まった形で書けなかった報告は、結論の欄の平文だけである。
+ * 節は、結論(確信度を添える)、根拠、調べた範囲、確かめていないこと、次の一手の順に、空行で区切る。決まった形で書けなかった報告は、結論の欄の平文だけである。
  *
  * @param report 調査報告。
  */
@@ -226,9 +239,14 @@ export function reportPlainText(report: ReportData): string {
         .join("\n"),
     )
     .join("\n\n");
+  const confidence =
+    layout.confidence === null
+      ? ""
+      : `${confidenceLabelText(layout.confidence.level)} · ${layout.confidence.reason}`;
   return [
-    section(undefined, layout.conclusion),
+    section(undefined, [layout.conclusion.trim(), confidence].join("\n")),
     section("根拠", findings),
+    section("調べた範囲", layout.scope.map((item) => `- ${item}`).join("\n")),
     section(
       "確かめていないこと",
       layout.unverified.map((item) => `- ${item}`).join("\n"),

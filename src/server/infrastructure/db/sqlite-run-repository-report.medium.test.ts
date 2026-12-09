@@ -17,9 +17,12 @@ const FINISHED_AT = new Date("2026-12-01T09:30:00.456Z");
 
 const REPORT: InvestigationReport = {
   conclusion: "The cache is stale.",
+  confidence: "high",
+  confidenceReason: "I read the code and ran the tests.",
   findings: [
     { title: "Cache", body: "It never expires.", references: ["a.ts:1"] },
   ],
+  scope: ["Read src/cache/"],
   unverified: ["Production"],
   nextSteps: ["Add a TTL"],
   unstructured: false,

@@ -8,7 +8,11 @@ import {
   reportLayoutOf,
   titleParts,
 } from "@/client/features/work-items/lib/investigation-result";
-import { REPORT_TRUNCATED_TEXT } from "@/shared/run-labels";
+import type { ReportConfidence } from "@/shared/api-types";
+import {
+  confidenceLabelText,
+  REPORT_TRUNCATED_TEXT,
+} from "@/shared/run-labels";
 
 // 節の見出し。本文より小さく控えめにし、節の題としてだけ働かせる(属性の欄のラベルと同じ大きさと色)。
 // 結論には付けない。結論は、報告の最初に置く答えそのものであるため(読み上げには、見出しを付ける)。
@@ -38,7 +42,32 @@ function References({ items }: { items: readonly string[] }) {
   );
 }
 
-// 静かな箇条書きの節(確かめていないこと、次の一手)。項目は1行の文で、`code` などの書式だけを読む。
+// 結論の下の、確信度の1行。「確信度: 中」の印は、ファクトリーが決める固定の文字で、理由は、エージェントが書いた1行の文である。
+// 結論の続きとして読めるよう、枠も色も付けない。段は文字で伝え、色では分けない。
+// 理由は、バッククォートで囲んだ名前だけをコードの字体にする(根拠の題と同じ)。リンクは出さない。
+// 印と理由の間の点は、見た目の区切りである。読み上げには、点の代わりに読点を読ませる。
+function Confidence({
+  level,
+  reason,
+}: {
+  level: ReportConfidence;
+  reason: string;
+}) {
+  return (
+    <p className="mt-3 text-sm/relaxed text-muted-foreground">
+      <span className="font-medium whitespace-nowrap text-foreground">
+        {confidenceLabelText(level)}
+      </span>
+      <span aria-hidden="true" className="px-1.5">
+        ·
+      </span>
+      <span className="sr-only">、</span>
+      <TextParts parts={titleParts(reason)} />
+    </p>
+  );
+}
+
+// 静かな箇条書きの節(調べた範囲、確かめていないこと、次の一手)。項目は1行の文で、`code` などの書式だけを読む。
 function ListSection({
   title,
   items,
@@ -66,11 +95,11 @@ function ListSection({
 }
 
 /**
- * 「調査結果」のタブの本文。調査報告を、結論、根拠、確かめていないこと、次の一手の順に、1つの文書として組む。
+ * 「調査結果」のタブの本文。調査報告を、結論、根拠、調べた範囲、確かめていないこと、次の一手の順に、1つの文書として組む。
  *
- * - 結論: 先頭に、本文より少し大きい文字で置く。枠は付けない
+ * - 結論: 先頭に、本文より少し大きい文字で置く。枠は付けない。すぐ下に、確信度と理由を、小さく静かな1行で添える(`Confidence`)
  * - 根拠: 1件ごとに、題(h3)、本文(Markdown)、参照の並びを置く。題が空の根拠は、題の見出しを付けず、本文と参照だけを置く
- * - 確かめていないこと、次の一手: 項目がなければ、見出しごと出さない
+ * - 調べた範囲、確かめていないこと、次の一手: 項目がなければ、見出しごと出さない
  * - 決まった形で書けなかった報告(`unstructured`): 結論の欄の平文を、本文として出す。節の見出しは付けない
  *
  * 文はすべて、エージェントが書いたものなので、リンクを出さない(`AgentMarkdown`)。
@@ -95,6 +124,12 @@ export function ReportView({ report }: { report: ReportData }) {
               headingBase={3}
               size="lead"
             />
+            {layout.confidence !== null && (
+              <Confidence
+                level={layout.confidence.level}
+                reason={layout.confidence.reason}
+              />
+            )}
           </section>
           {layout.findings.length > 0 && (
             <section aria-labelledby={findingsId}>
@@ -123,6 +158,9 @@ export function ReportView({ report }: { report: ReportData }) {
                 ))}
               </ol>
             </section>
+          )}
+          {layout.scope.length > 0 && (
+            <ListSection title="調べた範囲" items={layout.scope} />
           )}
           {layout.unverified.length > 0 && (
             <ListSection title="確かめていないこと" items={layout.unverified} />

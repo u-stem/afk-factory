@@ -14,10 +14,13 @@ import {
 
 const STRUCTURED: ReportData = {
   conclusion: "結論です。",
+  confidence: "medium",
+  confidenceReason: "読んだが、動かしていない。",
   findings: [
     { title: "根拠1", body: "本文1", references: ["src/a.ts:1", "src/b.ts:2"] },
     { title: "根拠2", body: "本文2", references: [] },
   ],
+  scope: ["`src/` を読んだ"],
   unverified: ["未確認1"],
   nextSteps: ["次の一手1"],
   unstructured: false,
@@ -200,7 +203,10 @@ describe("reportLayoutOf", () => {
       reportLayoutOf({
         ...STRUCTURED,
         conclusion: "長い文",
+        confidence: null,
+        confidenceReason: null,
         findings: [],
+        scope: [],
         unverified: [],
         nextSteps: [],
         unstructured: true,
@@ -216,6 +222,34 @@ describe("reportLayoutOf", () => {
     });
   });
 
+  test("keeps the confidence with its reason", () => {
+    expect(reportLayoutOf(STRUCTURED)).toMatchObject({
+      confidence: { level: "medium", reason: "読んだが、動かしていない。" },
+    });
+  });
+
+  test("has no confidence when the report has none", () => {
+    expect(
+      reportLayoutOf({
+        ...STRUCTURED,
+        confidence: null,
+        confidenceReason: null,
+      }),
+    ).toMatchObject({ confidence: null });
+  });
+
+  test("has no confidence when the level has no reason", () => {
+    expect(
+      reportLayoutOf({ ...STRUCTURED, confidenceReason: null }),
+    ).toMatchObject({ confidence: null });
+  });
+
+  test("keeps the scope", () => {
+    expect(reportLayoutOf(STRUCTURED)).toMatchObject({
+      scope: ["`src/` を読んだ"],
+    });
+  });
+
   test("keeps the findings with their references", () => {
     const layout = reportLayoutOf(STRUCTURED);
 
@@ -228,6 +262,7 @@ describe("reportLayoutOf", () => {
     const layout = reportLayoutOf({
       ...STRUCTURED,
       findings: [],
+      scope: [],
       unverified: [],
       nextSteps: [],
     });
@@ -235,6 +270,7 @@ describe("reportLayoutOf", () => {
     expect(layout).toMatchObject({
       kind: "structured",
       findings: [],
+      scope: [],
       unverified: [],
       nextSteps: [],
     });
@@ -243,11 +279,13 @@ describe("reportLayoutOf", () => {
   test("drops items that are only white space", () => {
     const layout = reportLayoutOf({
       ...STRUCTURED,
+      scope: [" ", "読んだ"],
       unverified: ["  ", "確かめていない"],
       nextSteps: ["", "\n"],
     });
 
     expect(layout).toMatchObject({
+      scope: ["読んだ"],
       unverified: ["確かめていない"],
       nextSteps: [],
     });
@@ -301,8 +339,9 @@ describe("reportPlainText", () => {
   test("puts the sections in order, separated by a blank line", () => {
     expect(reportPlainText(STRUCTURED)).toBe(
       [
-        "結論です。",
+        "結論です。\n確信度: 中 · 読んだが、動かしていない。",
         "根拠\n根拠1\n本文1\nsrc/a.ts:1\nsrc/b.ts:2\n\n根拠2\n本文2",
+        "調べた範囲\n- `src/` を読んだ",
         "確かめていないこと\n- 未確認1",
         "次の一手\n- 次の一手1",
       ].join("\n\n"),
@@ -313,7 +352,10 @@ describe("reportPlainText", () => {
     expect(
       reportPlainText({
         ...STRUCTURED,
+        confidence: null,
+        confidenceReason: null,
         findings: [],
+        scope: [],
         unverified: [],
         nextSteps: [],
       }),
@@ -325,7 +367,10 @@ describe("reportPlainText", () => {
       reportPlainText({
         ...STRUCTURED,
         conclusion: "答え",
+        confidence: null,
+        confidenceReason: null,
         findings: [{ title: "題", body: "  ", references: [] }],
+        scope: [],
         unverified: [],
         nextSteps: [],
       }),
@@ -338,6 +383,7 @@ describe("reportPlainText", () => {
         ...STRUCTURED,
         conclusion: "平文の\n答え",
         findings: [],
+        scope: [],
         unverified: [],
         nextSteps: [],
         unstructured: true,

@@ -602,7 +602,10 @@ describe("commentIntakeResumesAtMs", () => {
 describe("an investigation", () => {
   const REPORT: InvestigationReport = {
     conclusion: "The cache is stale.",
+    confidence: "medium",
+    confidenceReason: "I read the code.",
     findings: [],
+    scope: [],
     unverified: [],
     nextSteps: [],
     unstructured: false,

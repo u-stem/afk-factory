@@ -2,6 +2,7 @@ import type {
   EntryReplyKind,
   FailureKind,
   PauseReason,
+  ReportConfidence,
   RunPhase,
   RunResult,
   StartBlocker,
@@ -390,6 +391,23 @@ export function hasStallReason(
  * 結果そのものは、エージェントが書いた文なので、一覧にも通知にも出さない。
  */
 export const INVESTIGATION_REPORTED_TEXT = "調査の結果が出ました";
+
+/** 調査報告の確信度の段の表示名。 */
+const CONFIDENCE_LEVEL_LABELS = {
+  high: "高",
+  medium: "中",
+  low: "低",
+} as const satisfies Record<ReportConfidence, string>;
+
+/**
+ * 調査報告の確信度を、結論の下に出す印の文にする。例: 「確信度: 中」。
+ * 画面の調査結果のタブと、`afkctl show` が、同じ文を使う。段の色分けはしない。段は、文字で伝える。
+ *
+ * @param level 確信度の段。
+ */
+export function confidenceLabelText(level: ReportConfidence): string {
+  return `確信度: ${CONFIDENCE_LEVEL_LABELS[level]}`;
+}
 
 /**
  * 調査報告の一部を、長さか件数の上限で省いたときに、報告の最後に添える文。

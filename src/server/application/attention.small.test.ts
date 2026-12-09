@@ -559,7 +559,10 @@ describe("a reported investigation", () => {
         reportedRun({
           report: {
             conclusion: "secret conclusion",
+            confidence: "low",
+            confidenceReason: "secret reason",
             findings: [],
+            scope: ["secret scope"],
             unverified: [],
             nextSteps: [],
             unstructured: false,

@@ -10,7 +10,10 @@ const NOW = new Date("2026-12-10T09:00:00.000Z");
 
 const REPORT: InvestigationReport = {
   conclusion: "The cache is stale.",
+  confidence: "medium",
+  confidenceReason: "I read the code.",
   findings: [],
+  scope: [],
   unverified: [],
   nextSteps: [],
   unstructured: false,

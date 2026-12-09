@@ -6,10 +6,16 @@ import {
   toInvestigationReport,
 } from "@/server/domain/investigation";
 
+// 確信度の段。画面と CLI が、この値から日本語の語を決める。
+const confidenceSchema = z.enum(["high", "medium", "low"]);
+
 // エージェントの出力の形。長さと件数は、ここでは見ない。domain が、断らずに上限へ切る(`toInvestigationReport`)。
-// 並びの欄は、省かれたら空とみなす。結論だけが、なくてはならない。
+// 並びの欄は、省かれたら空とみなす。結論と確信度(と、その理由)は、なくてはならない。
+// 確信度が決まった段でなければ、形が合わない答えとして断る。呼ぶ側が、頼み直す。
 const draftSchema = z.object({
   conclusion: z.string(),
+  confidence: confidenceSchema,
+  confidenceReason: z.string(),
   findings: z
     .array(
       z.object({
@@ -19,6 +25,7 @@ const draftSchema = z.object({
       }),
     )
     .default([]),
+  scope: z.array(z.string()).default([]),
   unverified: z.array(z.string()).default([]),
   nextSteps: z.array(z.string()).default([]),
 });
@@ -34,6 +41,8 @@ export const INVESTIGATION_REPORT_FORMAT: InvestigationReportFormat = {
     type: "object",
     properties: {
       conclusion: { type: "string" },
+      confidence: { type: "string", enum: ["high", "medium", "low"] },
+      confidenceReason: { type: "string" },
       findings: {
         type: "array",
         items: {
@@ -46,10 +55,19 @@ export const INVESTIGATION_REPORT_FORMAT: InvestigationReportFormat = {
           required: ["title", "body", "references"],
         },
       },
+      scope: { type: "array", items: { type: "string" } },
       unverified: { type: "array", items: { type: "string" } },
       nextSteps: { type: "array", items: { type: "string" } },
     },
-    required: ["conclusion", "findings", "unverified", "nextSteps"],
+    required: [
+      "conclusion",
+      "confidence",
+      "confidenceReason",
+      "findings",
+      "scope",
+      "unverified",
+      "nextSteps",
+    ],
   }),
   parse(value) {
     const parsed = draftSchema.safeParse(value);
@@ -60,6 +78,8 @@ export const INVESTIGATION_REPORT_FORMAT: InvestigationReportFormat = {
 // 保存した報告の形。上限は見ない。後で上限を変えても、古い報告を読めるようにするため。
 const storedSchema = z.object({
   conclusion: z.string(),
+  confidence: confidenceSchema.nullable(),
+  confidenceReason: z.string().nullable(),
   findings: z.array(
     z.object({
       title: z.string(),
@@ -67,6 +87,7 @@ const storedSchema = z.object({
       references: z.array(z.string()),
     }),
   ),
+  scope: z.array(z.string()),
   unverified: z.array(z.string()),
   nextSteps: z.array(z.string()),
   unstructured: z.boolean(),
