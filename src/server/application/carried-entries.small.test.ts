@@ -1,0 +1,199 @@
+import { describe, expect, test } from "bun:test";
+
+import { carriedEntries } from "@/server/application/carried-entries";
+import type { Run } from "@/server/application/ports/run-repository";
+import type {
+  ChangeRequest,
+  ChangeRequestEntry,
+} from "@/server/domain/change-request";
+import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
+
+const AT = new Date("2026-12-09T00:00:00.000Z");
+
+const RUN: Run = {
+  id: "run-r1",
+  workItemId: "item-1",
+  attempt: 2,
+  repository: "acme/web",
+  branch: "feature/afk-1",
+  startedAt: AT,
+  startSha: null,
+  phase: "publishing",
+  fixCount: 0,
+  result: "failed",
+  failureKind: "no_commits",
+  failureDetail: null,
+  failedCheck: null,
+  finishedAt: AT,
+  activeMs: 0,
+  costUsd: 0,
+  sessionId: null,
+  prNumber: 7,
+  prUrl: null,
+  extensions: null,
+  pauseReason: null,
+  pausedAt: null,
+  resumeAt: null,
+  resumeRequestedAt: null,
+  pausedMs: 0,
+  defaultBranch: null,
+  heldSha: null,
+  heldAt: null,
+  pushAllowedSha: null,
+  pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
+  originRunId: "run-1",
+  baseSha: null,
+  pushedSha: null,
+};
+
+function githubEntry(
+  id: string,
+  overrides: Partial<ChangeRequestEntry> = {},
+): ChangeRequestEntry {
+  return {
+    id,
+    kind: "issue_comment",
+    body: `Body of ${id}`,
+    github: {
+      nodeId: `IC_${id}`,
+      databaseId: 1,
+      threadNodeId: null,
+      path: null,
+      line: null,
+      originalLine: null,
+      startLine: null,
+      diffHunk: null,
+      commitOid: null,
+      outdated: false,
+      commentedAt: AT,
+    },
+    reply: null,
+    ...overrides,
+  };
+}
+
+function request(
+  entries: readonly ChangeRequestEntry[],
+  overrides: Partial<ChangeRequest> = {},
+): ChangeRequest {
+  return {
+    id: "req-1",
+    workItemId: "item-1",
+    originRunId: "run-1",
+    entries,
+    requestedAt: AT,
+    runId: "run-r1",
+    withdrawnAt: null,
+    ...overrides,
+  };
+}
+
+function carry(
+  started: readonly ChangeRequest[],
+  run: Run | null = RUN,
+  originRunId = "run-1",
+) {
+  let next = 0;
+  return carriedEntries(
+    {
+      changeRequests: { listStartedByWorkItem: () => started },
+      runs: { findById: () => run ?? undefined },
+      idGenerator: { generate: () => `new-${(next += 1)}` },
+    },
+    "item-1",
+    originRunId,
+  );
+}
+
+describe("carriedEntries", () => {
+  test("copies the comments without a reply of a run that failed", () => {
+    expect(carry([request([githubEntry("a"), githubEntry("b")])])).toEqual([
+      {
+        id: "new-1",
+        kind: "issue_comment",
+        body: "Body of a",
+        github: githubEntry("a").github,
+      },
+      {
+        id: "new-2",
+        kind: "issue_comment",
+        body: "Body of b",
+        github: githubEntry("b").github,
+      },
+    ]);
+  });
+
+  test("copies the comments of a run that was canceled", () => {
+    expect(
+      carry([request([githubEntry("a")])], { ...RUN, result: "canceled" }),
+    ).toHaveLength(1);
+  });
+
+  test("skips a comment that has a reply", () => {
+    expect(
+      carry([
+        request([
+          githubEntry("a", {
+            reply: { kind: "fix", body: "Done.", repliedAt: AT },
+          }),
+        ]),
+      ]),
+    ).toEqual([]);
+  });
+
+  test("skips an entry that a person typed", () => {
+    expect(
+      carry([
+        request([githubEntry("typed", { kind: "screen", github: null })]),
+      ]),
+    ).toEqual([]);
+  });
+
+  test.each(["succeeded", "running", "paused"] as const)(
+    "copies nothing after a run that is %s",
+    (result) => {
+      expect(carry([request([githubEntry("a")])], { ...RUN, result })).toEqual(
+        [],
+      );
+    },
+  );
+
+  test("copies nothing when the run cannot be found", () => {
+    expect(carry([request([githubEntry("a")])], null)).toEqual([]);
+  });
+
+  test("copies nothing when no request started a run", () => {
+    expect(carry([])).toEqual([]);
+  });
+
+  test("copies nothing from a request that has no run", () => {
+    expect(carry([request([githubEntry("a")], { runId: null })])).toEqual([]);
+  });
+
+  test("copies nothing from the request of another pull request", () => {
+    expect(carry([request([githubEntry("a")])], RUN, "run-other")).toEqual([]);
+  });
+
+  test("uses only the latest request of the pull request", () => {
+    expect(
+      carry([
+        request([githubEntry("new")], { id: "req-2" }),
+        request([githubEntry("old")], { id: "req-1" }),
+      ]).map((entry) => entry.body),
+    ).toEqual(["Body of new"]);
+  });
+
+  test("copies no more than the cap of a request", () => {
+    expect(
+      carry([
+        request(
+          Array.from({ length: REQUEST_ENTRIES_MAX + 3 }, (_, index) =>
+            githubEntry(`g-${index}`),
+          ),
+        ),
+      ]),
+    ).toHaveLength(REQUEST_ENTRIES_MAX);
+  });
+});

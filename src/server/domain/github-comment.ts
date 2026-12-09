@@ -1,4 +1,7 @@
-import type { ChangeRequestEntryKind } from "@/server/domain/change-request";
+import type {
+  ChangeRequestEntryKind,
+  NewGithubEntry,
+} from "@/server/domain/change-request";
 
 /** GitHub のコメントの種別。依頼の中身の種別のうち、画面で打つ `screen` 以外である。 */
 export type GithubCommentKind = Exclude<ChangeRequestEntryKind, "screen">;
@@ -13,6 +16,19 @@ export type GithubCommentKind = Exclude<ChangeRequestEntryKind, "screen">;
  * `github_comments.disposition` は CHECK を付けず、この値で決める。
  */
 export type GithubCommentDisposition = "ingested" | "skipped";
+
+/** 受け取りの対象にする、1つの依頼の中身の数の上限。古いコメントから入れ、残りは次の回に回す。 */
+export const REQUEST_ENTRIES_MAX = 50;
+
+/** 最後に更新されてから、この時間が経つまで、コメントを受け取らない。続けて書いている途中を、分けて受け取らないため。 */
+export const INTAKE_QUIET_PERIOD_MS = 2 * 60 * 1000;
+
+/**
+ * ファクトリーが書いた返信の先頭に付ける印。この印で始まるコメントは受け取らない。
+ *
+ * ファクトリーの返信が、自分の依頼として戻ってこないようにするため。
+ */
+export const AUTO_REPLY_MARKER = "[自動返信]";
 
 /** コメントを書いた人や、編集した人。GitHub のユーザー以外(Bot、消えたユーザーなど)は `other` である。 */
 export type GithubActor =
@@ -76,3 +92,191 @@ export type GithubCommentContent = {
   readonly commitOid: string | null;
   readonly outdated: boolean;
 };
+
+/**
+ * PR を受け取りの対象にしてよいかを、PR の印から決める。
+ *
+ * 次の3つをすべて満たすときだけ、対象にする。
+ * - PR が開いている
+ * - PR を作ったのが、ログインしているユーザーである。ファクトリーは、このログインで PR を作る
+ * - PR の先頭が、ファクトリーが最後に push したコミットである。ほかの人が push した PR は、受け取りを止める
+ *
+ * @param snapshot GitHub から読んだ、PR の印。
+ * @param pushedSha ファクトリーが最後に push したコミット。分からなければ null で、先頭が合わないものとして止める。
+ * @returns 対象にしてよければ成功を、よくなければ理由を返す。
+ */
+export function judgePullRequest(
+  snapshot: GithubPullRequestComments,
+  pushedSha: string | null,
+):
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "not_open" | "not_own" | "head_changed";
+    } {
+  const { pullRequest, viewerId } = snapshot;
+  if (pullRequest.state !== "OPEN") return { ok: false, reason: "not_open" };
+  if (
+    pullRequest.author.kind !== "user" ||
+    pullRequest.author.id !== viewerId
+  ) {
+    return { ok: false, reason: "not_own" };
+  }
+  if (pushedSha === null || pullRequest.headSha !== pushedSha) {
+    return { ok: false, reason: "head_changed" };
+  }
+  return { ok: true };
+}
+
+/**
+ * コメントを受け取らない関所。名前は、ログとテストで見分けるために付ける。
+ *
+ * - `author`: 書いたのが、ログインしているユーザーではない
+ * - `editor`: ほかの人が編集した
+ * - `draft`: まだ公開していない(レビューを送っていない)
+ * - `minimized`: 折りたたまれている
+ * - `email`: メールから作られた
+ * - `before_enabled`: 受け取りを動かす前に書かれた
+ */
+type CommentGate =
+  "author" | "editor" | "draft" | "minimized" | "email" | "before_enabled";
+
+/** `judgeComment` の答え。`resolved` は、解決済みのスレッドのコメントで、見送ったと記録する。 */
+export type CommentVerdict =
+  | { readonly verdict: "candidate" }
+  | { readonly verdict: "resolved" }
+  | { readonly verdict: "ignored"; readonly gate: CommentGate };
+
+// 書いた人も編集した人も、ログインしているユーザー本人の ID と、一致することを見る。
+function isViewer(actor: GithubActor, viewerId: string): boolean {
+  return actor.kind === "user" && actor.id === viewerId;
+}
+
+// 公開していないか。レビューのコメントは、送ったレビューのものだけが公開で、レビューは、下書き(`PENDING`)でないものが公開である。
+function isDraft(meta: GithubCommentMeta): boolean {
+  switch (meta.kind) {
+    case "review_comment":
+      return meta.state !== "SUBMITTED";
+    case "review":
+      return meta.state === "PENDING";
+    case "issue_comment":
+      return false;
+  }
+}
+
+/**
+ * コメントを、本文を読まずに、印だけで受け取ってよいかを決める。
+ *
+ * 次をすべて満たすコメントだけが、受け取りの候補になる。
+ * - ログインしているユーザーが書いた
+ * - ほかの人が編集していない
+ * - 公開されている
+ * - 折りたたまれていない
+ * - メールから作られていない
+ * - 受け取りを動かした時刻より後に書かれた
+ * 候補のうち、解決済みのスレッドのコメントは `resolved` にする。見送ったと記録するため。
+ *
+ * @param meta コメントの印。
+ * @param viewerId ログインしているユーザーの ID。
+ * @param enabledAt 受け取りを初めて動かした時刻。
+ */
+export function judgeComment(
+  meta: GithubCommentMeta,
+  viewerId: string,
+  enabledAt: Date,
+): CommentVerdict {
+  if (!isViewer(meta.author, viewerId)) {
+    return { verdict: "ignored", gate: "author" };
+  }
+  if (meta.editor !== null && !isViewer(meta.editor, viewerId)) {
+    return { verdict: "ignored", gate: "editor" };
+  }
+  if (isDraft(meta)) return { verdict: "ignored", gate: "draft" };
+  if (meta.isMinimized) return { verdict: "ignored", gate: "minimized" };
+  if (meta.createdViaEmail) return { verdict: "ignored", gate: "email" };
+  if (meta.createdAt.getTime() < enabledAt.getTime()) {
+    return { verdict: "ignored", gate: "before_enabled" };
+  }
+  return meta.thread?.resolved === true
+    ? { verdict: "resolved" }
+    : { verdict: "candidate" };
+}
+
+/**
+ * 候補の本文を、受け取ってよいかを決める。
+ *
+ * 前後の空白を除いて空の本文と、`AUTO_REPLY_MARKER` で始まる本文は、見送る。
+ * 空の本文は、線のコメントだけを持つレビューの本文である。
+ *
+ * @param body 本文。
+ */
+export function judgeBody(body: string): "ok" | "empty" | "auto_reply" {
+  const trimmed = body.trim();
+  if (trimmed === "") return "empty";
+  return trimmed.startsWith(AUTO_REPLY_MARKER) ? "auto_reply" : "ok";
+}
+
+/**
+ * 候補の中で一番新しい更新から、静かな時間が過ぎたかを答える。
+ *
+ * 続けて書いている途中を、分けて受け取らないため。候補がなければ、真である。
+ *
+ * @param candidates 候補の印。
+ * @param now 今の時刻。
+ */
+export function isQuiet(
+  candidates: readonly Pick<GithubCommentMeta, "updatedAt">[],
+  now: Date,
+): boolean {
+  return candidates.every(
+    (candidate) =>
+      now.getTime() - candidate.updatedAt.getTime() >= INTAKE_QUIET_PERIOD_MS,
+  );
+}
+
+/**
+ * 候補を、書かれた古い順に並べる。同じ時刻なら ID の順にする。
+ *
+ * @param candidates 候補の印。
+ */
+export function sortOldestFirst<T extends GithubCommentMeta>(
+  candidates: readonly T[],
+): T[] {
+  return candidates.toSorted(
+    (left, right) =>
+      left.createdAt.getTime() - right.createdAt.getTime() ||
+      Number(left.id > right.id) - Number(left.id < right.id),
+  );
+}
+
+/**
+ * コメントの印と本文から、依頼の中身を作る。
+ *
+ * @param meta コメントの印。
+ * @param content 同じコメントの本文と位置。
+ * @param id 中身の ID。
+ */
+export function toGithubEntry(
+  meta: GithubCommentMeta,
+  content: GithubCommentContent,
+  id: string,
+): NewGithubEntry {
+  return {
+    id,
+    kind: meta.kind,
+    body: content.body,
+    github: {
+      nodeId: meta.id,
+      databaseId: meta.databaseId,
+      threadNodeId: meta.thread?.id ?? null,
+      path: content.path,
+      line: content.line,
+      originalLine: content.originalLine,
+      startLine: content.startLine,
+      diffHunk: content.diffHunk,
+      commitOid: content.commitOid,
+      outdated: content.outdated,
+      commentedAt: meta.createdAt,
+    },
+  };
+}

@@ -1,0 +1,84 @@
+import type {
+  ChangeRequest,
+  NewGithubEntry,
+} from "@/server/domain/change-request";
+
+/**
+ * GitHub のコメントだけで続けて始められる、修正の実行の数の上限。
+ *
+ * コメントは、エージェントが届きうるアカウントで書かれる。「人が毎回頼む」という前提が、この入口では成り立たない。
+ * そのため、画面と CLI からの依頼を挟まずに続けて始めた修正の実行が、この数に達したら、受け取りを止める。
+ */
+export const AUTOMATED_REVISION_LIMIT = 3;
+
+/**
+ * 項目の GitHub のコメントの受け取りの状態。
+ *
+ * - `active`: 受け取っている
+ * - `paused_limit`: 画面と CLI からの依頼を挟まずに、修正の実行が上限まで続いたので、止めている
+ * - `paused_head`: PR の先頭が、ファクトリーが最後に push したコミットと違うので、止めている
+ */
+export type CommentIntakeState = "active" | "paused_limit" | "paused_head";
+
+/**
+ * 画面と CLI からの依頼を挟まずに続いた、修正の実行の数を数える。
+ *
+ * 新しい依頼から順に見て、画面か CLI で打った中身(`screen`)を持つ依頼で止める。そこから先は、人が頼んだ回なので数えない。
+ *
+ * @param startedNewestFirst 同じ PR の、実行を始めた依頼。新しい順。
+ */
+export function automatedStreak(
+  startedNewestFirst: readonly Pick<ChangeRequest, "entries">[],
+): number {
+  let streak = 0;
+  for (const request of startedNewestFirst) {
+    if (request.entries.some((entry) => entry.kind === "screen")) break;
+    streak += 1;
+  }
+  return streak;
+}
+
+/**
+ * 受け取りの状態を決める。
+ *
+ * 上限は、PR の先頭より先に見る。並んでいる依頼が、人の打った中身を持つときは、人が頼んだ回になるので、止めない。
+ *
+ * @param input `streak` は、続いた修正の実行の数(`automatedStreak`)。
+ *   `queuedHasScreen` は、並んでいる依頼が、人の打った中身を持つか。
+ *   `headHeld` は、PR の先頭が、ファクトリーが最後に push したコミットと違うか。
+ */
+export function judgeCommentIntake(input: {
+  readonly streak: number;
+  readonly queuedHasScreen: boolean;
+  readonly headHeld: boolean;
+}): CommentIntakeState {
+  if (input.streak >= AUTOMATED_REVISION_LIMIT && !input.queuedHasScreen) {
+    return "paused_limit";
+  }
+  return input.headHeld ? "paused_head" : "active";
+}
+
+/**
+ * 依頼の中身のうち、GitHub のコメントで、まだ答えを持たないものを返す。
+ *
+ * 失敗したか、中止した修正の実行の依頼から、次の依頼へ持ち越すのに使う。
+ *
+ * @param request 前の修正の実行を始めた依頼。
+ * @returns 答えのない GitHub のコメントの中身。並びは、依頼の並びのまま。ID は、前の中身のまま。
+ */
+export function unansweredGithubEntries(
+  request: Pick<ChangeRequest, "entries">,
+): NewGithubEntry[] {
+  return request.entries.flatMap((entry) =>
+    entry.github !== null && entry.reply === null
+      ? [
+          {
+            id: entry.id,
+            kind: entry.kind,
+            body: entry.body,
+            github: entry.github,
+          },
+        ]
+      : [],
+  );
+}

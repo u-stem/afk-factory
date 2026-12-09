@@ -17,6 +17,7 @@ import { createCheckRegisteredConfigs } from "@/server/application/check-registe
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
+import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
@@ -38,6 +39,7 @@ import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
 import { createReadCiFile } from "@/server/application/read-ci-file";
+import { createReceiveGithubComments } from "@/server/application/receive-github-comments";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createRecheckRepository } from "@/server/application/recheck-repository";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
@@ -90,6 +92,7 @@ import {
 } from "@/server/infrastructure/db/open-database";
 import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
+import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -98,6 +101,7 @@ import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sql
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
+import { createGhComments } from "@/server/infrastructure/gh/gh-comments";
 import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
@@ -156,6 +160,10 @@ const START_INTERVAL_MS = 15 * 1000;
 // `gh event listen` は試験中の機能なので使わず、間隔ごとに調べる。
 const PULL_REQUEST_INTERVAL_MS = 5 * 60 * 1000;
 
+// GitHub のコメントを、修正依頼として受け取る間隔。
+// 受け取るのは、コメントを書いてから静かな時間(2分)が過ぎた後なので、短くしすぎても、その前には動かない。
+const COMMENT_INTAKE_INTERVAL_MS = 60 * 1000;
+
 // git のコマンドを1つ諦めるまでの時間。大きなリポジトリの最初の複製に間に合う長さにする。
 const GIT_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -185,6 +193,14 @@ const GH_LIST_TIMEOUT_MS = 60_000;
 // 登録の候補の一覧で読むページの数の上限。1ページ 100 件なので 5,000 件になる。
 // 1ページに1秒ほどかかるので、GH_LIST_TIMEOUT_MS の中で読み切れる数にする。カーソルが終わらないときの歯止め。
 const GH_LIST_PAGE_CAP = 50;
+
+// PR のコメントの印を、gh で読むときの上限。見張りの中で動くので、API の GH_TIMEOUT_MS より長くとる。
+const GH_COMMENTS_TIMEOUT_MS = 30_000;
+// コメントの印を読む回の数の上限。1回で会話、レビュー、スレッドの次の1ページずつを読む。
+// 超える PR は、読み切れないので、その回は見送る。
+const GH_COMMENTS_PAGE_CAP = 10;
+// gh が標準出力に出す大きさの上限。想定外に大きな答えで、メモリを使い切らないため。
+const GH_COMMENTS_MAX_STDOUT_BYTES = 8 * 1024 * 1024;
 
 // 画面の応答で、claude のログインを読むのを諦めるまでの時間。
 // Bun.serve の既定の idleTimeout(10 秒)より短く保つ。同じ長さだと、claude が遅いときに、応答ではなく接続の切断が返るため。
@@ -264,6 +280,9 @@ const runRepository = finishedRuns.trackRuns(rawRunRepository);
 const runCleanupRepository = createSqliteRunCleanupRepository(db);
 const settingsRepository = createSqliteFactorySettingsRepository(db);
 const changeRequestRepository = createSqliteChangeRequestRepository(db);
+const commentIntakeStore = createSqliteCommentIntakeStore(db);
+// 先頭が、ファクトリーが最後に push したコミットと違う PR の印。見張りが付け外しし、詳細の画面が読む。
+const commentIntakeHolds = createCommentIntakeHolds();
 // 子のプロセスは、どれもこの1つに登録する。見張りを止めるときに、まとめて止めるため。
 const registry = createProcessRegistry();
 // caffeinate がなくても、起動は止めない(macOS 以外など)。スリープを防げないだけになる。
@@ -468,6 +487,26 @@ const syncPullRequests = createSyncPullRequests({
   clock: systemClock,
   dirs,
   onError: logRunnerError,
+});
+// GitHub のコメントを、修正依頼として受け取る。実行は、依頼を並べた後の着手の確かめが始める。
+const receiveGithubComments = createReceiveGithubComments({
+  runs: runRepository,
+  workItems: repository,
+  changeRequests: changeRequestRepository,
+  store: commentIntakeStore,
+  comments: createGhComments({
+    command: "gh",
+    timeoutMs: GH_COMMENTS_TIMEOUT_MS,
+    pageCap: GH_COMMENTS_PAGE_CAP,
+    maxStdoutBytes: GH_COMMENTS_MAX_STDOUT_BYTES,
+  }),
+  holds: commentIntakeHolds,
+  clock: systemClock,
+  idGenerator: uuidV7IdGenerator,
+  onMayStart: startSoon,
+  log: (message) => {
+    console.log(message);
+  },
 });
 // 画面の API と MCP の入口が、同じ追加のユースケースを使う。入口は、それぞれの presentation が決めて渡す。
 // MCP の入口の追加は、入口を `mcp` に決め、終わっていない項目の数に上限を掛ける。画面の入口は、上限を受けない。
@@ -850,6 +889,10 @@ const watchStart = createWatcher("start the next work item", () =>
 const watchPullRequests = createWatcher("sync the pull requests", () =>
   syncPullRequests(),
 );
+// 前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
+const watchComments = createWatcher("receive the GitHub comments", () =>
+  stopped ? Promise.resolve() : receiveGithubComments(),
+);
 
 // 見張りを始める前に、前のプロセスや前の評価で途中になった実行を一時停止にする。
 // 進行中のまま残すと、着手が「進行中の実行がある」とみなし、いつまでも始めないため。
@@ -863,15 +906,18 @@ createPauseInterruptedRuns({
 purge();
 watchStart();
 watchPullRequests();
+watchComments();
 const startTimer = setInterval(watchStart, START_INTERVAL_MS);
 const pullRequestTimer = setInterval(
   watchPullRequests,
   PULL_REQUEST_INTERVAL_MS,
 );
+const commentTimer = setInterval(watchComments, COMMENT_INTAKE_INTERVAL_MS);
 Reflect.set(globalThis, RUNNER_SLOT, () => {
   stopped = true;
   clearInterval(startTimer);
   clearInterval(pullRequestTimer);
+  clearInterval(commentTimer);
   control.stopAll();
   registry.stopAll();
 });

@@ -5,7 +5,7 @@ import type {
 import type { GithubCommentKind } from "@/server/domain/github-comment";
 
 /** 受け取り記録に書く、見送ったコメント1件。 */
-type SkippedComment = {
+export type SkippedComment = {
   readonly kind: GithubCommentKind;
   /** コメントの ID(GraphQL のノードの ID)。 */
   readonly nodeId: string;
