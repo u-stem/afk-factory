@@ -31,7 +31,7 @@ export type Attention =
     }
   | {
       readonly key: string;
-      /** 確認待ちが上限に達し、着手を控えている。 */
+      /** PR の確認待ちが上限に達し、着手を控えている。 */
       readonly kind: "review_backlog";
       /** そのときの確認待ちの項目の数。文に書く。 */
       readonly inReviewCount: number;
@@ -148,7 +148,7 @@ export type PausedCommentIntake = {
  * 人の出番は、次の10個である。
  *
  * - 着手の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まっている(`classifyIdleReason`)
- * - 確認待ちが上限に達している
+ * - PR の確認待ちが上限に達している
  * - CI のファイルの変更で一時停止した項目が、人の承認を待っている。「再開」を求めた後は、待っていない
  * - 直近に終わった2回の実行が、同じ理由で続けて失敗した。ファクトリーが打ち切った実行(`isAbortedRun`)と、修正の実行は、数えない
  * - 確認待ちの項目の、最新の実行が、失敗した修正の実行である。修正の実行は項目を失敗にしないので、ほかに気づく場所がない。
@@ -170,7 +170,7 @@ export type PausedCommentIntake = {
  * 利用の上限で止めた一時停止は、解除されれば自分で再開するので含めない。
  *
  * @param input `idleReason` は、最後の着手の確かめが着手しなかった理由。
- *   `inReviewCount` は、確認待ちの項目の数。確認待ちの上限の文に書く。
+ *   `inReviewCount` は、PR の確認待ちの項目の数。PR の確認待ちの上限の文に書く。
  *   `pausedRuns` は、生きている一時停止の実行(`livePausedRuns`)。
  *   `recentlyFinished` は、直近に終わった実行。終わった時刻の新しい順。打ち切られた実行を除いて2件残る数を渡す。
  *   `failedRevisions` は、最新の実行が失敗した修正の実行である、確認待ちの項目の、その実行(`listFailedRevisionsInReview`)。

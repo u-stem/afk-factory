@@ -76,7 +76,7 @@
 - 開いた PR が人の確認を待つ項目の件数（`countOpenPullRequests`）は、次の2つを数える
   - 数えるのは、PR の確認待ち（`in_review`）の項目である
   - 数えるのは、修正の実行が進行中か一時停止の項目である
-  - 確認待ちの上限と、状態の API の `inReviewCount` が使う（[limits.md](../factory/limits.md) の「確認待ちの上限」）
+  - PR の確認待ちの上限と、状態の API の `inReviewCount` が使う（[limits.md](../factory/limits.md) の「PR の確認待ちの上限」）
   - 修正の実行が進行中か一時停止の項目は、実行の表の `work_item_id` の索引で引く
 
 ### products
@@ -640,7 +640,7 @@
 | `budget_usd`                     | real    | 1 回の実行に使える金額の上限（米ドル）。NOT NULL                            |
 | `usage_threshold_percent`        | integer | 5時間の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL         |
 | `weekly_usage_threshold_percent` | integer | 週の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL。既定値 90 |
-| `review_backlog_limit`           | integer | 確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL        |
+| `review_backlog_limit`           | integer | PR の確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL   |
 | `keep_awake`                     | integer | 実行の間と待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1      |
 
 - ファクトリー全体で 1 行だけを持つ

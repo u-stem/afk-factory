@@ -290,7 +290,7 @@ describe("runCli", () => {
       { outIsTty: true, columns: 80 },
     );
 
-    expect(result.stdout.split("\n")[0]).toBe("自動進行      切");
+    expect(result.stdout.split("\n")[0]).toBe("自動進行       切");
   });
 
   test("does not paint the error with --no-color", async () => {
@@ -332,7 +332,7 @@ describe("runCli", () => {
     );
 
     expect(result.stdout.split("\n")[0]).toBe(
-      "\u001b[2m自動進行\u001b[22m      切",
+      "\u001b[2m自動進行\u001b[22m       切",
     );
   });
 

@@ -34,7 +34,7 @@ function itemResultPath(workItemId: string): string {
  *
  * 題と本文は、`afkctl status` と同じ文である(`attentionText`)。
  * 行き先は、claude のログインの問題なら設定の「エージェント」のページ、項目の問題なら項目の実行のタブ、調査の結果なら項目の調査結果のタブ、
- * 確認待ちの上限なら一覧の要対応のタブ、ほかはホーム。
+ * PR の確認待ちの上限なら一覧の要対応のタブ、ほかはホーム。
  *
  * @param entry 人の出番の1件。
  * @returns 通知の文、添える内容、`tag`、行き先。

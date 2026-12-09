@@ -25,7 +25,7 @@ export type AttentionEntry = Factory["attention"][number];
 export const ATTENTION_CONDITIONS = {
   start_blocked:
     "着手が止まって、人が直す必要があるとき（claude や gh のログイン、gitleaks など）",
-  review_backlog: "確認待ちが上限に達して、着手を控えているとき",
+  review_backlog: "PR の確認待ちが上限に達して、着手を控えているとき",
   decision_needed: "ワークフローの変更で、人の承認を待っているとき",
   repeated_failure: "同じ理由の失敗が続いたとき",
   change_request_failed: "修正依頼に対応できなかったとき",

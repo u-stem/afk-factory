@@ -796,7 +796,7 @@ export async function seedAndRun(input: {
   // ワークフローを書き換える項目も、自動進行を始める前に足す。枠は1つなので、「ストア」の4項目の後に流れ、push の前で止まる。
   // 一時停止の実行は枠を使わないので、後の段の着手を止めない。
   const ciFiles = await add(CI_FILES_WORK_ITEM);
-  // 調査の項目も、自動進行を始める前に足す。PR を作らず、確認待ちで終わる。確認待ちの上限には数えない。
+  // 調査の項目も、自動進行を始める前に足す。PR を作らず、確認待ちで終わる。PR の確認待ちの上限には数えない。
   const investigation = await add(STORE_WORK_ITEMS.investigation);
   const investigationPlain = await add(STORE_WORK_ITEMS.investigationPlain);
   const investigationDone = await add(STORE_WORK_ITEMS.investigationDone);

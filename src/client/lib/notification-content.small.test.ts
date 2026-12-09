@@ -46,7 +46,7 @@ describe("notificationContent", () => {
     };
 
     expect(notificationContent(entry)).toEqual({
-      title: "確認待ちが 3 件あるため、待っています",
+      title: "PR の確認待ちが 3 件あるため、待っています",
       body: "PR を確認すると、次の項目に着手します",
       tag: "idle:review_backlog",
       url: "/attention",

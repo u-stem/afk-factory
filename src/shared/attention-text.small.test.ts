@@ -35,7 +35,7 @@ describe("attentionText", () => {
     [
       "full review backlog",
       { key: "a", kind: "review_backlog", inReviewCount: 3 },
-      "確認待ちが 3 件あるため、待っています",
+      "PR の確認待ちが 3 件あるため、待っています",
       "PR を確認すると、次の項目に着手します",
     ],
     [
