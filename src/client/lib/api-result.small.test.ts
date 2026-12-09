@@ -38,4 +38,16 @@ describe("readFieldErrors", () => {
 
     expect(result).toEqual({ ok: false, reason: "server" });
   });
+
+  test("treats a null body as a server failure", async () => {
+    const result = await readFieldErrors({ json: async () => null });
+
+    expect(result).toEqual({ ok: false, reason: "server" });
+  });
+
+  test("treats a body without errors as a server failure", async () => {
+    const result = await readFieldErrors({ json: async () => ({}) });
+
+    expect(result).toEqual({ ok: false, reason: "server" });
+  });
 });
