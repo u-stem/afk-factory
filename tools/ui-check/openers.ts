@@ -88,6 +88,12 @@ async function openAddDialog(
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
+// 追加のダイアログの、種別を選ぶ。選んだ地が滑って移る動きと、説明のテンプレートが替わるのが終わるまで待つ。
+async function chooseKind(view: Bun.WebView, label: string): Promise<void> {
+  await clickWithText(view, '[role="dialog"] [role="radio"]', label);
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
 // 修正依頼のダイアログを開く。上の帯の「修正依頼・質問」を押す。
 async function openRequestDialog(view: Bun.WebView): Promise<void> {
   await clickWithText(view, "button", "修正依頼・質問");
@@ -126,6 +132,10 @@ export async function performOpener(
       return;
     case "add-setup-in-progress":
       await openAddDialog(view, "acme/store-site");
+      return;
+    case "add-investigation":
+      await openAddDialog(view, "acme/store-docs");
+      await chooseKind(view, "調査");
       return;
     case "request-changes":
       await openRequestDialog(view);

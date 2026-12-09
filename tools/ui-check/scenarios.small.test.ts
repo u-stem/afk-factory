@@ -17,6 +17,11 @@ import {
   FAILED_REVISION_RUNS_PATH,
   FAILED_RUNS_PATH,
   INVALID_CONFIG_RUNS_PATH,
+  INVESTIGATION_DONE_RESULT_PATH,
+  INVESTIGATION_ITEM_PATH,
+  INVESTIGATION_PLAIN_RESULT_PATH,
+  INVESTIGATION_RESULT_PATH,
+  INVESTIGATION_RUNS_PATH,
   MCP_ITEM_PATH,
   NO_PUSH_RUNS_PATH,
   parseFilters,
@@ -62,11 +67,14 @@ const IDS = {
   revisedItem: "0190-revised",
   failedRevisionItem: "0190-failed-revision",
   revisionItem: "0190-revision",
+  investigationItem: "0190-investigation",
+  investigationPlainItem: "0190-investigation-plain",
+  investigationDoneItem: "0190-investigation-done",
 };
 
 describe("buildScenarios", () => {
   test("takes 222 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(230);
+    expect(buildScenarios({}).length).toBe(254);
   });
 
   test("never takes the same shot twice", () => {
@@ -187,9 +195,13 @@ describe("buildScenarios", () => {
       (s) => s.opener !== undefined,
     );
     expect(new Set(shots.map((s) => s.opener))).toEqual(
-      new Set(["add-config-missing", "add-setup-in-progress"]),
+      new Set([
+        "add-config-missing",
+        "add-setup-in-progress",
+        "add-investigation",
+      ]),
     );
-    expect(shots.length).toBe(8);
+    expect(shots.length).toBe(12);
   });
 
   test("names a shot with an opener after the opener", () => {
@@ -233,7 +245,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(216);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(240);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -276,6 +288,11 @@ describe("resolvePath", () => {
     [REVISION_RUNS_PATH, "/items/0190-revision/runs"],
     [ANSWERED_RUNS_PATH, "/items/0190-answered/runs"],
     [DECLINED_RUNS_PATH, "/items/0190-declined/runs"],
+    [INVESTIGATION_ITEM_PATH, "/items/0190-investigation"],
+    [INVESTIGATION_RESULT_PATH, "/items/0190-investigation/result"],
+    [INVESTIGATION_RUNS_PATH, "/items/0190-investigation/runs"],
+    [INVESTIGATION_PLAIN_RESULT_PATH, "/items/0190-investigation-plain/result"],
+    [INVESTIGATION_DONE_RESULT_PATH, "/items/0190-investigation-done/result"],
   ] as const)("opens the seeded thing (%s)", (path, resolved) => {
     expect(resolvePath(path, IDS)).toBe(resolved);
   });

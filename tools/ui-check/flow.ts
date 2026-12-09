@@ -649,6 +649,32 @@ async function readIntake(baseUrl: string, workItemId: string) {
   };
 }
 
+const confirmableSchema = z.object({ confirmRunId: z.string().nullable() });
+
+/**
+ * 結果確認待ちの調査を、人が読んだものとして完了にする。画面の「完了にする」と同じ API を、結果の実行の ID を付けて呼ぶ。
+ *
+ * 見本で完了の調査を作るため。結果の実行の ID は、詳細から読む。
+ */
+async function confirmInvestigation(
+  baseUrl: string,
+  workItemId: string,
+): Promise<void> {
+  const response = await call(baseUrl, "GET", `api/work-items/${workItemId}`);
+  if (response.status !== 200) {
+    throw new Error(
+      `GET ${workItemId} failed: ${response.status} ${await response.text()}`,
+    );
+  }
+  const { confirmRunId } = confirmableSchema.parse(await response.json());
+  if (confirmRunId === null) {
+    throw new Error(`The investigation ${workItemId} has no result to confirm`);
+  }
+  await send(baseUrl, "POST", `api/work-items/${workItemId}/confirm`, {
+    runId: confirmRunId,
+  });
+}
+
 /**
  * 偽の gh の置き場に、PR の GitHub のコメントを書く。
  *
@@ -770,6 +796,10 @@ export async function seedAndRun(input: {
   // ワークフローを書き換える項目も、自動進行を始める前に足す。枠は1つなので、「ストア」の4項目の後に流れ、push の前で止まる。
   // 一時停止の実行は枠を使わないので、後の段の着手を止めない。
   const ciFiles = await add(CI_FILES_WORK_ITEM);
+  // 調査の項目も、自動進行を始める前に足す。PR を作らず、結果確認待ちで終わる。確認待ちの上限には数えない。
+  const investigation = await add(STORE_WORK_ITEMS.investigation);
+  const investigationPlain = await add(STORE_WORK_ITEMS.investigationPlain);
+  const investigationDone = await add(STORE_WORK_ITEMS.investigationDone);
   // 確認待ちが既定の上限(3)に届くと、4つ目に着手しないので、上限を上げる。
   await send(url, "PATCH", "api/factory/settings", {
     reviewBacklogLimit: 20,
@@ -793,8 +823,21 @@ export async function seedAndRun(input: {
       status: "paused",
       phase: "publishing",
     },
+    { label: "investigation", id: investigation, status: "reported" },
+    {
+      label: "investigation without a shaped report",
+      id: investigationPlain,
+      status: "reported",
+    },
+    {
+      label: "investigation to complete",
+      id: investigationDone,
+      status: "reported",
+    },
   ]);
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  // 結果を読んだ調査を、完了にする。完了の調査の「調査結果」のタブと、終了のタブの行を撮るため。
+  await confirmInvestigation(url, investigationDone);
   // 修正の依頼は、枠が空いているうちに出す。依頼は、自動進行が切れていても始まる。
   for (const [index, content] of REVISION_REQUESTS.revised.entries()) {
     await requestAndWait(url, "revised item", revised, content, index + 1);
@@ -1087,6 +1130,9 @@ export async function seedAndRun(input: {
       revisedItem: revised,
       failedRevisionItem: failedRevision,
       revisionItem: revision,
+      investigationItem: investigation,
+      investigationPlainItem: investigationPlain,
+      investigationDoneItem: investigationDone,
     },
   };
 }

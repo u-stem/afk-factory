@@ -105,6 +105,23 @@ export const ANSWERED_RUNS_PATH = "/items/:answered-id/runs";
  */
 export const DECLINED_RUNS_PATH = "/items/:declined-id/runs";
 
+/** 結果確認待ちの調査(決まった形の報告)の、詳細の画面の置き場のパス。説明のタブを、ふつうの項目の説明と並べて見るため。 */
+export const INVESTIGATION_ITEM_PATH = "/items/:investigation-id";
+
+/** 結果確認待ちの調査(決まった形の報告)の、調査結果のタブの置き場のパス。報告の組み方を撮る。 */
+export const INVESTIGATION_RESULT_PATH = "/items/:investigation-id/result";
+
+/** 結果確認待ちの調査の、実行のタブの置き場のパス。成功した回の下の、調査結果への一行を撮る。 */
+export const INVESTIGATION_RUNS_PATH = "/items/:investigation-id/runs";
+
+/** 結果確認待ちの調査(決まった形で書けなかった報告)の、調査結果のタブの置き場のパス。平文だけの本文を撮る。 */
+export const INVESTIGATION_PLAIN_RESULT_PATH =
+  "/items/:investigation-plain-id/result";
+
+/** 完了にした調査(確かめていないことを持たない報告)の、調査結果のタブの置き場のパス。完了の状態と、項目のない節を出さない形を撮る。 */
+export const INVESTIGATION_DONE_RESULT_PATH =
+  "/items/:investigation-done-id/result";
+
 /** MCP の入口から足した(保留の)項目の、詳細の画面の置き場のパス。「追加元」の行を撮るため。文書に残す画像には入れない。 */
 export const MCP_ITEM_PATH = "/items/:mcp-id";
 
@@ -146,6 +163,11 @@ const PATHS = [
   REVISION_RUNS_PATH,
   ANSWERED_RUNS_PATH,
   DECLINED_RUNS_PATH,
+  INVESTIGATION_ITEM_PATH,
+  INVESTIGATION_RESULT_PATH,
+  INVESTIGATION_RUNS_PATH,
+  INVESTIGATION_PLAIN_RESULT_PATH,
+  INVESTIGATION_DONE_RESULT_PATH,
   MCP_ITEM_PATH,
   "/settings",
   "/settings/agent",
@@ -191,6 +213,9 @@ export type SeededIds = {
   readonly revisedItem: string;
   readonly failedRevisionItem: string;
   readonly revisionItem: string;
+  readonly investigationItem: string;
+  readonly investigationPlainItem: string;
+  readonly investigationDoneItem: string;
 };
 
 /**
@@ -198,6 +223,7 @@ export type SeededIds = {
  *
  * - `add-config-missing`: 追加のダイアログを開き、設定のファイルがなく、初期設定が進んでいないリポジトリ(store-docs)を選ぶ
  * - `add-setup-in-progress`: 追加のダイアログを開き、初期設定が進んでいるリポジトリ(store-site)を選ぶ
+ * - `add-investigation`: 追加のダイアログを開き、設定のファイルがないリポジトリ(store-docs)を選んでから、種別の「調査」を選ぶ
  * - `request-changes`: 修正依頼のダイアログを開く(「修正依頼・質問」のボタンを押す)
  * - `close-and-retry`: PR を閉じてやり直す確認のダイアログを開く(確認待ちの「やり直す」のボタンを押す)。理由は選ばない
  * - `close-and-retry-reason`: 同じダイアログを開き、閉じる理由(方針違い)を選ぶ
@@ -207,6 +233,7 @@ export type SeededIds = {
 export type Opener =
   | "add-config-missing"
   | "add-setup-in-progress"
+  | "add-investigation"
   | "request-changes"
   | "close-and-retry"
   | "close-and-retry-reason";
@@ -215,6 +242,7 @@ export type Opener =
 const OPENER_PAGES: readonly (readonly [Opener, Path])[] = [
   ["add-config-missing", STORE_PATH],
   ["add-setup-in-progress", STORE_PATH],
+  ["add-investigation", STORE_PATH],
   // 修正が続いていない項目と、3回続いた項目の、2つのダイアログを撮る。
   ["request-changes", REVIEW_ITEM_PATH],
   ["request-changes", REVISED_ITEM_PATH],
@@ -414,6 +442,16 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.answeredItem}/runs`;
     case DECLINED_RUNS_PATH:
       return `/items/${ids.declinedItem}/runs`;
+    case INVESTIGATION_ITEM_PATH:
+      return `/items/${ids.investigationItem}`;
+    case INVESTIGATION_RESULT_PATH:
+      return `/items/${ids.investigationItem}/result`;
+    case INVESTIGATION_RUNS_PATH:
+      return `/items/${ids.investigationItem}/runs`;
+    case INVESTIGATION_PLAIN_RESULT_PATH:
+      return `/items/${ids.investigationPlainItem}/result`;
+    case INVESTIGATION_DONE_RESULT_PATH:
+      return `/items/${ids.investigationDoneItem}/result`;
     case MCP_ITEM_PATH:
       return `/items/${ids.mcpItem}`;
     default:

@@ -9,6 +9,7 @@ import type { Theme } from "@/client/lib/theme";
 
 import {
   FAILED_RUNS_PATH,
+  INVESTIGATION_RESULT_PATH,
   PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
   REVIEW_ITEM_PATH,
@@ -114,6 +115,13 @@ export const DOC_IMAGES: readonly DocImage[] = [
   {
     name: "detail-runs-revision",
     path: REVISION_RUNS_PATH,
+    theme: "light",
+    accent: "blue",
+    width: 1280,
+  },
+  {
+    name: "detail-result",
+    path: INVESTIGATION_RESULT_PATH,
     theme: "light",
     accent: "blue",
     width: 1280,

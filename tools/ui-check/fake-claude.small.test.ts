@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { investigationPrompt } from "@/server/application/run-work-item-investigation-prompts";
 import {
   entryRepliesPrompt,
   implementPrompt,
@@ -11,6 +12,7 @@ import {
   PR_TEXT_FORMAT,
   SETUP_PR_TEXT_FORMAT,
 } from "@/server/infrastructure/agent/pr-text";
+import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
 import {
@@ -19,7 +21,10 @@ import {
   editWorkflow,
   entryReplies,
   initEvent,
+  investigationOutput,
   isEntryRepliesSchema,
+  isInvestigationPrompt,
+  isInvestigationReportSchema,
   isRevisionPrompt,
   isSetupPrTextSchema,
   nextSession,
@@ -33,6 +38,7 @@ import {
   setupPrText,
   workItemTitle,
 } from "./fake-claude";
+import { INVESTIGATION_ITEMS } from "./investigation-fixtures";
 
 // `claude-runner.ts` が渡す引数の形。値は短くしてある。
 const PRINT_ARGS = [
@@ -587,5 +593,78 @@ describe("nextSession and the reply kinds", () => {
     });
 
     expect(session.replyKinds).toBeUndefined();
+  });
+});
+
+describe("isInvestigationPrompt", () => {
+  test("recognizes the request to investigate", () => {
+    const prompt = investigationPrompt(
+      { title: "Why is it slow", description: "" },
+      () => "n1",
+    );
+
+    expect(isInvestigationPrompt(prompt)).toBe(true);
+  });
+
+  test("tells the request to implement apart", () => {
+    const prompt = implementPrompt(
+      { title: "Add a cart", description: "" },
+      () => "n1",
+    );
+
+    expect(isInvestigationPrompt(prompt)).toBe(false);
+  });
+
+  test("takes the title of an investigation like any other item", () => {
+    const prompt = investigationPrompt(
+      { title: "Why is it slow", description: "" },
+      () => "n1",
+    );
+
+    expect(workItemTitle(prompt)).toBe("Why is it slow");
+  });
+});
+
+describe("isInvestigationReportSchema", () => {
+  test("recognizes the shape of an investigation report", () => {
+    expect(
+      isInvestigationReportSchema(INVESTIGATION_REPORT_FORMAT.jsonSchema),
+    ).toBe(true);
+  });
+
+  test("tells the shape of the pull request text apart", () => {
+    expect(isInvestigationReportSchema(PR_TEXT_FORMAT.jsonSchema)).toBe(false);
+  });
+});
+
+describe("investigationOutput", () => {
+  test("answers in the asked shape for a title that has a report", () => {
+    const { structuredOutput } = investigationOutput(
+      INVESTIGATION_ITEMS.cart.title,
+    );
+
+    expect(INVESTIGATION_REPORT_FORMAT.parse(structuredOutput)).toMatchObject({
+      unstructured: false,
+    });
+  });
+
+  test("answers with plain text only for a title whose report has no shape", () => {
+    const { structuredOutput } = investigationOutput(
+      INVESTIGATION_ITEMS.logging.title,
+    );
+
+    expect(structuredOutput).toBeNull();
+  });
+
+  test("puts the plain text in the result", () => {
+    const { text } = investigationOutput(INVESTIGATION_ITEMS.logging.title);
+
+    expect(text).toContain("ログの形式");
+  });
+
+  test("keeps the result of a shaped report short", () => {
+    const { text } = investigationOutput(INVESTIGATION_ITEMS.cart.title);
+
+    expect(text).toBe("Done.");
   });
 });

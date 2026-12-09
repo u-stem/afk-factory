@@ -5,6 +5,7 @@
  * 置き場には、セッションごとの金額と題、眠っている自分の pid を書く。
  * 動き方が `workflow` のときは、ワークフロー(`UI_CHECK_WORKFLOW`)に secrets を使うステップを足してコミットする。
  * 動き方が `setup` のときは、設定のファイルを足してコミットする(初期設定の項目)。
+ * 調査の実行(プロンプトが調査を頼む文)は、動き方によらず、コミットしない。調査の報告を頼まれたら(`--json-schema` が報告の形なら)、題に合う見本の報告を返す(`investigation-fixtures.ts`)。
  * 修正依頼の実行(プロンプトに依頼の区切りがある呼び出し)は、ふつうにコミットする。置き場に `REVISION_SLEEP_FILE` があるあいだだけ、動き方によらず、止められるまで待つ。
  * ただし、依頼の中身が、質問(末尾が「?」)か、書き直しの頼み(「書き直」を含む)だけのときは、コミットしない(`replyKindOf`)。
  * `--json-schema` が修正依頼の答えの形なら、中身ごとに答える。質問には「回答」、書き直しの頼みには「見送り」、ほかには「修正」を返す。
@@ -16,6 +17,8 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
+
+import { investigationOutputFor } from "./investigation-fixtures";
 
 // 値を1つ取る引数。`claude-runner.ts` の `claudeArgs` が渡すものと、`--agents`。
 const VALUE_FLAGS = new Set([
@@ -425,6 +428,45 @@ const EXTERNAL_DOC_BODIES = {
 } as const;
 
 /**
+ * 渡された形が、調査の報告のものかを答える。`conclusion` を持てばそうとみなす。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isInvestigationReportSchema(jsonSchema: string): boolean {
+  const parsed = schemaShape.safeParse(JSON.parse(jsonSchema));
+  return parsed.success && Object.hasOwn(parsed.data.properties, "conclusion");
+}
+
+// サーバーの調査の頼みの文(`run-work-item-investigation-prompts.ts` の `investigationPrompt`)の、最初の文。
+const INVESTIGATION_PROMPT = "次の作業項目は、調査です。";
+
+/**
+ * 渡されたプロンプトが、調査を頼むものかを答える。調査の頼みの最初の文で始まればそうとみなす。
+ *
+ * @param prompt 渡されたプロンプト。
+ */
+export function isInvestigationPrompt(prompt: string): boolean {
+  return prompt.startsWith(INVESTIGATION_PROMPT);
+}
+
+/**
+ * 調査の報告を頼まれたときの、答えの文と、決まった形の答え。
+ *
+ * 決まった形の報告を持たない題には、形のある答えを返さず、平文だけを返す。ファクトリーは、その平文を結論の欄に入れた報告にする。
+ *
+ * @param title 作業項目の題。分からなければ null。
+ */
+export function investigationOutput(title: string | null): {
+  readonly text: string;
+  readonly structuredOutput: unknown;
+} {
+  const output = investigationOutputFor(title);
+  return output.kind === "structured"
+    ? { text: "Done.", structuredOutput: output.report }
+    : { text: output.text, structuredOutput: null };
+}
+
+/**
  * 修正依頼の答えを作る。形は `infrastructure/agent/entry-replies.ts` の JSON Schema に合わせる。
  *
  * @param prompt 答えの頼みの文。中身の数を読む。読めなければ 1 件とみなす。
@@ -681,27 +723,37 @@ async function main(): Promise<void> {
       setInterval(() => {}, 2 ** 31 - 1);
       return;
     }
-    if (mode === "workflow") await commitWorkflow(session.title);
+    // 調査は、コードを変えない。動き方によらず、コミットしない。
+    if (isInvestigationPrompt(call.prompt)) {
+      // 何もしない。
+    } else if (mode === "workflow") await commitWorkflow(session.title);
     else if (mode === "setup") await commitSetup(session.title);
     else if (!commitsNothing(session.replyKinds)) await commit(session.title);
   }
+  // 調査の報告を頼む呼び出しは、見本の報告で答える。形のない報告の題には、平文だけを返す。
+  const investigation =
+    call.jsonSchema !== null && isInvestigationReportSchema(call.jsonSchema)
+      ? investigationOutput(session.title)
+      : undefined;
   emit(
     resultEvent({
       sessionId,
       totalCostUsd: session.costUsd,
-      text: "Done.",
+      text: investigation?.text ?? "Done.",
       structuredOutput:
-        call.jsonSchema === null
-          ? null
-          : isEntryRepliesSchema(call.jsonSchema)
-            ? entryReplies(
-                call.prompt,
-                session.replyKinds,
-                session.replyExternal,
-              )
-            : isSetupPrTextSchema(call.jsonSchema)
-              ? setupPrText(session.title)
-              : prText(session.title),
+        investigation !== undefined
+          ? investigation.structuredOutput
+          : call.jsonSchema === null
+            ? null
+            : isEntryRepliesSchema(call.jsonSchema)
+              ? entryReplies(
+                  call.prompt,
+                  session.replyKinds,
+                  session.replyExternal,
+                )
+              : isSetupPrTextSchema(call.jsonSchema)
+                ? setupPrText(session.title)
+                : prText(session.title),
     }),
   );
 }
