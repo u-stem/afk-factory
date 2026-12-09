@@ -10,6 +10,14 @@ export const RENDERED_BODY_MAX_LENGTH = REPLY_BODY_MAX_LENGTH;
 export const TRUNCATION_NOTE =
   "（長いため、ここから先は省略しました。続きはファクトリーの画面で読めます。）";
 
+/**
+ * 本文のすべての行の頭に付ける、ファクトリーが決めた引用の印。空行にも付ける。
+ *
+ * 本文の行が、エージェントの選んだ文字で始まらないようにするため。
+ * コメントの行頭の文字を読んで動く自動化(`bors merge`、`ok to test`、`/deploy` など)に、エージェントの文を、命令として渡さない。
+ */
+export const BODY_QUOTE_LEAD = "> ";
+
 // 切るときに、語の途中を避けて空白まで戻る長さの上限(コードポイントの数)。URL を途中で切らないため。
 const BACKOFF_LENGTH = 100;
 
@@ -31,7 +39,7 @@ const URL_TRAILING = /[.,;:!?)\]}>'"*_~]+$/;
 /**
  * `renderReplyBody` の答え。
  *
- * - `text`: GitHub に載せてよい本文。`plain` は、同じ本文の、エスケープの前の文で、同じリポジトリの URL を除いたもの(関所3の確かめに使う)
+ * - `text`: GitHub に載せてよい本文。すべての行が `BODY_QUOTE_LEAD` で始まる、1つの引用である。`plain` は、同じ本文の、エスケープの前の文で、引用の印も付けず、同じリポジトリの URL を除いたもの(関所3の確かめに使う)
  * - `held`: 止める。`url` は、同じリポジトリの github.com の外を指す URL(や、URL に見える並び)が本文にあること
  */
 export type RenderedBody =
@@ -89,6 +97,16 @@ function cut(text: string): { text: string; truncated: boolean } {
   };
 }
 
+// 本文のすべての行に、引用の印を付ける。空行にも付ける。
+function quote(text: string): string {
+  return text === ""
+    ? ""
+    : text
+        .split("\n")
+        .map((line) => `${BODY_QUOTE_LEAD}${line}`)
+        .join("\n");
+}
+
 /**
  * エージェントが書いた答えの文を、GitHub のコメントに載せられる、ふつうの文にする。
  *
@@ -98,13 +116,15 @@ function cut(text: string): { text: string; truncated: boolean } {
  * 2. 長さの上限(`RENDERED_BODY_MAX_LENGTH`)で切る。切ったときは、末尾にファクトリーの文(`TRUNCATION_NOTE`)を足す
  * 3. URL に見える並びを調べる。同じリポジトリの github.com を指さないものが1つでもあれば、止める(`held`)
  * 4. 1行ずつ `proseText` に通す。連なる空行は1行にする
+ * 5. すべての行(空行も)の頭に、ファクトリーの引用の印(`BODY_QUOTE_LEAD`)を付け、1つの引用にする
  *
  * 次のことが、返した `text` で成り立つ。
  * - ASCII の記号は、コードの範囲の中か、バックスラッシュの後にしかない。HTML のタグ、リンク、画像、参照定義、見出し、引用、箇条書き、表、タスク、コードの囲い(` ```suggestion ` を含む)を作れない
  * - `@` の宛先、`#12`、`GH-12`、`owner/repo#12`、メールアドレス、URL は、コードの範囲に入るので、リンクにも通知にもならない
  * - 行の頭は、ASCII の英数字の語、ASCII 以外の文字、コードの範囲の始まり、バックスラッシュのどれかである。`/` で始まる行(スラッシュコマンドの形)がない
  * - 同じリポジトリの URL は、コードの範囲に入るので、リンクにならない
- * - 制御文字と見えない書式の文字がない。長さは、上限と `TRUNCATION_NOTE` に収まる
+ * - すべての行が、`BODY_QUOTE_LEAD` で始まる。エージェントの選んだ文字で始まる行がない。描画は、引用1つになり、中は、段落とコードの範囲だけである
+ * - 制御文字と見えない書式の文字がない。長さは、上限と `TRUNCATION_NOTE` に収まる(引用の印は数えない)
  * 出力の1行は、前後の行を巻き込まない(`proseText` の決まり)。
  * `proseText` が頼る GitHub の描画の振る舞いは、`markdown-prose.ts` の冒頭にある。
  *
@@ -132,9 +152,11 @@ export function renderReplyBody(
   const text = lines.join("\n").trim();
   return {
     kind: "text",
-    text: limited.truncated
-      ? [text, TRUNCATION_NOTE].filter((part) => part !== "").join("\n\n")
-      : text,
+    text: quote(
+      limited.truncated
+        ? [text, TRUNCATION_NOTE].filter((part) => part !== "").join("\n\n")
+        : text,
+    ),
     plain: scanned.plain.trim(),
   };
 }

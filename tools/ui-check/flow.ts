@@ -10,6 +10,8 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { FRAME_ONLY_NOTE } from "@/server/domain/github-reply";
+
 import { REVISION_SLEEP_FILE } from "./fake-claude";
 import { commentsPath, repositoryOverridePath } from "./fake-gh";
 import type { Fakes } from "./fakes";
@@ -443,6 +445,7 @@ async function waitForPosts(
  * - `revised`: 1回目は書かれ、2回目は止められ(URL)、3回目は枠だけが書かれる(コメントで動くワークフロー)
  * - `closed`: 見送りの答えが、外の資料を案内するので、止められる(URL)
  * - 偽の gh が受けた書き込みは、すべて `[自動返信]` で始まり、画面で打った依頼の文を含まない
+ * - 書き込みの本文(最初の空行より後)は、すべての行が引用の印(`> `)で始まる
  *
  * @throws 食い違えば `Error`。撮る画面が、意図した状態でなくなるため。
  */
@@ -493,6 +496,24 @@ async function assertReplyPosts(
   ) {
     throw new Error(
       `Expected 4 posts that start with the marker and carry no typed request, got ${JSON.stringify(bodies)}`,
+    );
+  }
+  // 枠は、最初の空行までである。その後の本文は、すべての行が、引用の印で始まる。
+  // 本文を外した枠だけが、本文の代わりに、決まった1行(`FRAME_ONLY_NOTE`)を置く。
+  const unquoted = bodies.filter((body) =>
+    body
+      .split("\n\n")
+      .slice(1)
+      .join("\n\n")
+      .split("\n")
+      .some(
+        (line) =>
+          line !== "" && line !== FRAME_ONLY_NOTE && !line.startsWith("> "),
+      ),
+  );
+  if (unquoted.length > 0) {
+    throw new Error(
+      `Expected every line of the text of a post to start with the quote lead, got ${JSON.stringify(unquoted)}`,
     );
   }
 }

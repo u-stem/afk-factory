@@ -206,7 +206,7 @@ describe("a reply to a review comment", () => {
     expect(posted).toEqual([
       {
         threadId: "THREAD_e1",
-        body: "[自動返信]\n`0123456` で対応しました。\n\nボタンの色を青にしました。",
+        body: "[自動返信]\n`0123456` で対応しました。\n\n> ボタンの色を青にしました。",
       },
     ]);
   });
@@ -273,7 +273,7 @@ describe("a reply to a comment in the conversation or to a review", () => {
     expect(posted).toEqual([
       {
         pullRequestId: "PR_node",
-        body: "[自動返信]\n質問に回答します。\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n理由は次のとおりです。",
+        body: "[自動返信]\n質問に回答します。\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n> 理由は次のとおりです。",
       },
     ]);
   });
@@ -295,7 +295,7 @@ describe("a reply to a comment in the conversation or to a review", () => {
     expect(posted).toEqual([
       {
         pullRequestId: "PR_node",
-        body: "[自動返信]\n対応を見送りました。\n返信先: https://github.com/acme/web/pull/7#pullrequestreview-100\n\n方針に合いません。",
+        body: "[自動返信]\n対応を見送りました。\n返信先: https://github.com/acme/web/pull/7#pullrequestreview-100\n\n> 方針に合いません。",
       },
     ]);
   });
@@ -547,7 +547,49 @@ describe("the gate of the rendering", () => {
 
     await post();
 
-    expect(posted[0]?.body).toContain("`@user` fixes `#1`\n`/deploy` now");
+    expect(posted[0]?.body).toContain("> `@user` fixes `#1`\n> `/deploy` now");
+  });
+
+  test.each([
+    "bors merge",
+    "bors r+",
+    "ok to test",
+    "test this please",
+    "/deploy",
+    "@dependabot merge",
+    "/retest",
+  ])(
+    "lets no line of the comment begin with the agent's %j",
+    async (command) => {
+      const { post, posted } = setUp();
+      seed({ entries: [replying(`${command}\n\n${command} now\n${command}`)] });
+
+      await post();
+
+      expect(
+        (posted[0]?.body ?? "")
+          .split("\n")
+          .filter((line) => line.startsWith(command.slice(0, 3))),
+      ).toEqual([]);
+    },
+  );
+
+  test("leaves only the lines of the frame outside the quote", async () => {
+    const { post, posted } = setUp();
+    seed({ entries: [replying("理由\n\n別の段落\nbors merge")] });
+
+    await post();
+
+    expect(
+      (posted[0]?.body ?? "")
+        .split("\n")
+        .filter((line) => !line.startsWith("> ")),
+    ).toEqual([
+      "[自動返信]",
+      "質問に回答します。",
+      "返信先: https://github.com/acme/web/pull/7#issuecomment-100",
+      "",
+    ]);
   });
 
   test("holds a reply that has a URL of another host", async () => {
@@ -673,7 +715,7 @@ describe("the gate of the scan for secrets", () => {
     expect(scans).toEqual([
       {
         title: "ghp_abc を使います",
-        body: "[自動返信]\n質問に回答します。\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n`ghp_abc` を使います",
+        body: "[自動返信]\n質問に回答します。\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n> `ghp_abc` を使います",
       },
     ]);
   });

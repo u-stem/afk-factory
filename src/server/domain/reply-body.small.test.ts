@@ -6,6 +6,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import {
+  BODY_QUOTE_LEAD,
   RENDERED_BODY_MAX_LENGTH,
   renderReplyBody,
   TRUNCATION_NOTE,
@@ -22,10 +23,32 @@ const TAG_LATIN_A = String.fromCodePoint(0xe0041);
 const LINE_SEPARATOR = String.fromCodePoint(0x2028);
 const IDEOGRAPHIC_SPACE = String.fromCodePoint(0x3000);
 
+// 返した本文の全体。1つの引用になっている。
 function rendered(body: string): string {
   const result = renderReplyBody(body, REPOSITORY);
   if (result.kind !== "text") throw new Error(`held: ${result.reason}`);
   return result.text;
+}
+
+// 引用の印を外した、本文の中身。印のない行があれば、落とす。
+function unquoted(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      if (!line.startsWith(BODY_QUOTE_LEAD)) {
+        throw new Error(
+          `A line without the quote lead: ${JSON.stringify(line)}`,
+        );
+      }
+      return line.slice(BODY_QUOTE_LEAD.length);
+    })
+    .join("\n");
+}
+
+// 引用の印を外した、本文の中身。
+function inner(body: string): string {
+  const text = rendered(body);
+  return text === "" ? "" : unquoted(text);
 }
 
 // GitHub と同じ GFM の規則(CommonMark と、表、取り消し線、自動リンク、タスク)で描いた HTML。
@@ -107,10 +130,27 @@ const ATTACKS: readonly (readonly [string, string])[] = [
 ];
 
 describe("renderReplyBody on text that GitHub could turn into markup", () => {
-  test.each(ATTACKS)("makes %j only paragraphs and code spans", (input) => {
-    expect(
-      tagNames(rendered(input)).filter((tag) => tag !== "p" && tag !== "code"),
-    ).toEqual([]);
+  test.each(ATTACKS)(
+    "makes %j only a quote of paragraphs and code spans",
+    (input) => {
+      expect(
+        tagNames(rendered(input)).filter(
+          (tag) => tag !== "blockquote" && tag !== "p" && tag !== "code",
+        ),
+      ).toEqual([]);
+    },
+  );
+
+  test.each(ATTACKS)("makes %j a single quote", (input) => {
+    expect(html(rendered(input)).match(/<blockquote>/g)).toHaveLength(1);
+  });
+
+  test.each(ATTACKS)("makes the whole of %j one quote", (input) => {
+    const markup = html(rendered(input));
+    expect([
+      markup.startsWith("<blockquote>"),
+      markup.endsWith("</blockquote>"),
+    ]).toEqual([true, true]);
   });
 
   test.each(ATTACKS)("keeps the words of %j readable", (input, expected) => {
@@ -129,7 +169,7 @@ describe("renderReplyBody on text that GitHub could turn into markup", () => {
   test.each(ATTACKS)(
     "starts no line of %j with a markup character",
     (input) => {
-      const lines = rendered(input).split("\n");
+      const lines = inner(input).split("\n");
       expect(
         lines.filter((line) =>
           /^([/>#*+|=~$-]|\d+[.)]|`{3,}[^`]*$)/.test(line),
@@ -137,6 +177,56 @@ describe("renderReplyBody on text that GitHub could turn into markup", () => {
       ).toEqual([]);
     },
   );
+
+  test.each(ATTACKS)("starts every line of %j with the quote lead", (input) => {
+    expect(
+      rendered(input)
+        .split("\n")
+        .filter((line) => !line.startsWith(BODY_QUOTE_LEAD)),
+    ).toEqual([]);
+  });
+});
+
+describe("renderReplyBody's quote", () => {
+  test("starts every line with the lead, a blank line too", () => {
+    expect(rendered("一つ目。\n\n二つ目。")).toBe("> 一つ目。\n> \n> 二つ目。");
+  });
+
+  test("starts the note of a cut text with the lead", () => {
+    expect(
+      rendered("あ".repeat(RENDERED_BODY_MAX_LENGTH + 50))
+        .split("\n")
+        .at(-1),
+    ).toBe(`> ${TRUNCATION_NOTE}`);
+  });
+
+  test("leaves a text with nothing in it as an empty text", () => {
+    expect(rendered(" \n ")).toBe("");
+  });
+
+  test.each([
+    "bors merge",
+    "bors r+",
+    "ok to test",
+    "test this please",
+    "/deploy",
+    "@dependabot merge",
+    "@dependabot rebase",
+    "/retest",
+    "!merge",
+    "retest this please",
+    "LGTM",
+  ])("puts %j after the lead, so that no line starts with it", (command) => {
+    expect(
+      rendered(`${command}\nnext line\n\n${command}`)
+        .split("\n")
+        .filter((line) => !line.startsWith("> ")),
+    ).toEqual([]);
+  });
+
+  test("keeps a command that the agent wrote as words in the quote", () => {
+    expect(inner("bors merge\nok to test")).toBe("bors merge\nok to test");
+  });
 });
 
 describe("renderReplyBody on text that must reach the reader", () => {
@@ -149,30 +239,30 @@ describe("renderReplyBody on text that must reach the reader", () => {
     ["emoji", "直しました 🎉"],
     ["plain English", "Fixed the check and updated the test"],
   ])("passes %s through unchanged", (_name, input) => {
-    expect(rendered(input)).toBe(input);
+    expect(inner(input)).toBe(input);
   });
 
   test("keeps the paragraphs of a long reply", () => {
-    expect(rendered("一つ目。\n\n二つ目。\n三つ目。")).toBe(
+    expect(inner("一つ目。\n\n二つ目。\n三つ目。")).toBe(
       "一つ目。\n\n二つ目。\n三つ目。",
     );
   });
 
   test("collapses runs of blank lines to one", () => {
-    expect(rendered("a\n\n\n\nb")).toBe("a\n\nb");
+    expect(inner("a\n\n\n\nb")).toBe("a\n\nb");
   });
 
   test("drops blank lines at both ends", () => {
-    expect(rendered("\n\n a \n\n")).toBe("a");
+    expect(inner("\n\n a \n\n")).toBe("a");
   });
 
   test("turns CRLF, CR and the line separator into line breaks", () => {
-    expect(rendered(`a\r\nb\rc${LINE_SEPARATOR}d`)).toBe("a\nb\nc\nd");
+    expect(inner(`a\r\nb\rc${LINE_SEPARATOR}d`)).toBe("a\nb\nc\nd");
   });
 
   test("removes zero-width, bidi, tag and byte order mark characters", () => {
     expect(
-      rendered(
+      inner(
         `a${ZERO_WIDTH}b${BIDI_OVERRIDE}c${WORD_JOINER}d${BYTE_ORDER_MARK}e${TAG_LATIN_A}f`,
       ),
     ).toBe("abcdef");
@@ -180,31 +270,31 @@ describe("renderReplyBody on text that must reach the reader", () => {
 
   test("removes control characters", () => {
     expect(
-      rendered(`a${String.fromCodePoint(0)}b${String.fromCodePoint(7)}c`),
+      inner(`a${String.fromCodePoint(0)}b${String.fromCodePoint(7)}c`),
     ).toBe("abc");
   });
 
   test("turns a tab into a space", () => {
-    expect(rendered("a\tb")).toBe("a b");
+    expect(inner("a\tb")).toBe("a b");
   });
 });
 
 describe("renderReplyBody on a long text", () => {
   test("cuts the text and ends with the factory's note", () => {
-    const text = rendered("あ".repeat(RENDERED_BODY_MAX_LENGTH + 50));
+    const text = inner("あ".repeat(RENDERED_BODY_MAX_LENGTH + 50));
     expect(text).toBe(
       `${"あ".repeat(RENDERED_BODY_MAX_LENGTH)}\n\n${TRUNCATION_NOTE}`,
     );
   });
 
   test("keeps a text of exactly the limit", () => {
-    expect(rendered("あ".repeat(RENDERED_BODY_MAX_LENGTH))).toBe(
+    expect(inner("あ".repeat(RENDERED_BODY_MAX_LENGTH))).toBe(
       "あ".repeat(RENDERED_BODY_MAX_LENGTH),
     );
   });
 
   test("cuts at a space near the limit, not in the middle of a word", () => {
-    const text = rendered(
+    const text = inner(
       `${"あ".repeat(RENDERED_BODY_MAX_LENGTH - 10)} word wordword`,
     );
     expect(text).toBe(
@@ -213,13 +303,13 @@ describe("renderReplyBody on a long text", () => {
   });
 
   test("counts the limit in code points, not UTF-16 units", () => {
-    expect(rendered("🎉".repeat(RENDERED_BODY_MAX_LENGTH))).toBe(
+    expect(inner("🎉".repeat(RENDERED_BODY_MAX_LENGTH))).toBe(
       "🎉".repeat(RENDERED_BODY_MAX_LENGTH),
     );
   });
 
   test("leaves nothing but the note when only blanks come before the cut", () => {
-    expect(rendered(`${" ".repeat(RENDERED_BODY_MAX_LENGTH)}x`)).toBe(
+    expect(inner(`${" ".repeat(RENDERED_BODY_MAX_LENGTH)}x`)).toBe(
       TRUNCATION_NOTE,
     );
   });
@@ -274,19 +364,19 @@ describe("renderReplyBody on URLs", () => {
   });
 
   test("lets through a URL at the end of a sentence", () => {
-    expect(rendered("詳しくは https://github.com/o/r/pull/3。")).toBe(
+    expect(inner("詳しくは https://github.com/o/r/pull/3。")).toBe(
       "詳しくは `https://github.com/o/r/pull/3`。",
     );
   });
 
   test("lets through a URL in parentheses", () => {
-    expect(rendered("(see https://github.com/o/r/pull/3).")).toBe(
+    expect(inner("(see https://github.com/o/r/pull/3).")).toBe(
       "\\(see `https://github.com/o/r/pull/3`\\)\\.",
     );
   });
 
   test("lets through a URL that touches Japanese text", () => {
-    expect(rendered("https://github.com/o/r/pull/3を見てください")).toBe(
+    expect(inner("https://github.com/o/r/pull/3を見てください")).toBe(
       "`https://github.com/o/r/pull/3`を見てください",
     );
   });
@@ -304,9 +394,7 @@ describe("renderReplyBody on URLs", () => {
   });
 
   test("keeps Japanese text next to a word that is not a URL", () => {
-    expect(rendered("data: 追加, file: abc")).toBe(
-      "data\\: 追加\\, file\\: abc",
-    );
+    expect(inner("data: 追加, file: abc")).toBe("data\\: 追加\\, file\\: abc");
   });
 });
 
@@ -319,7 +407,7 @@ describe("renderReplyBody's plain text", () => {
       ),
     ).toEqual({
       kind: "text",
-      text: "see `https://github.com/o/r/pull/3` and `@user`\n`/deploy`",
+      text: "> see `https://github.com/o/r/pull/3` and `@user`\n> `/deploy`",
       plain: "see  and @user\n/deploy",
     });
   });
@@ -389,12 +477,16 @@ describe("renderReplyBody on generated combinations", () => {
     ).join(""),
   );
 
-  test("makes only paragraphs and code spans, or holds", () => {
+  test("makes only a quote of paragraphs and code spans, or holds", () => {
     const tags = inputs.flatMap((input) => {
       const result = renderReplyBody(input, REPOSITORY);
       return result.kind === "text" ? tagNames(result.text) : [];
     });
-    expect(tags.filter((tag) => tag !== "p" && tag !== "code")).toEqual([]);
+    expect(
+      tags.filter(
+        (tag) => tag !== "blockquote" && tag !== "p" && tag !== "code",
+      ),
+    ).toEqual([]);
   });
 
   test("leaves no mention or reference in the plain text", () => {
@@ -411,8 +503,8 @@ describe("renderReplyBody on generated combinations", () => {
   test("starts no line with a markup character", () => {
     const starts = inputs.flatMap((input) => {
       const result = renderReplyBody(input, REPOSITORY);
-      return result.kind === "text"
-        ? result.text
+      return result.kind === "text" && result.text !== ""
+        ? unquoted(result.text)
             .split("\n")
             .filter((line) => /^([/>#*+|=~$-]|\d+[.)]|`{3,}[^`]*$)/.test(line))
         : [];
