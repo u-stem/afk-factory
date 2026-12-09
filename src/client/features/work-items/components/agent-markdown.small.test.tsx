@@ -85,6 +85,51 @@ describe("AgentMarkdown images and html", () => {
   });
 });
 
+// セルの中でも、リンク、画像、生の HTML は、本文と同じに扱う。
+const TABLE_WITH_UNSAFE_CELLS = [
+  "| link | autolink | image | html |",
+  "| - | - | - | - |",
+  "| [text](https://example.com/a) | <https://example.com/b> | ![hidden alt](https://example.com/c.png) | <b>x</b> |",
+].join("\n");
+
+describe("AgentMarkdown tables", () => {
+  test("renders no anchor in a cell", () => {
+    expect(render(TABLE_WITH_UNSAFE_CELLS)).not.toMatch(/<a[\s>]/);
+  });
+
+  test("renders no href attribute in a cell", () => {
+    expect(render(TABLE_WITH_UNSAFE_CELLS)).not.toContain("href=");
+  });
+
+  test("prints the text and the address of a link in a cell", () => {
+    expect(readText(TABLE_WITH_UNSAFE_CELLS)).toContain(
+      "text (https://example.com/a)",
+    );
+  });
+
+  test("prints an autolink in a cell as text", () => {
+    expect(readText(TABLE_WITH_UNSAFE_CELLS)).toContain(
+      "https://example.com/b",
+    );
+  });
+
+  test("renders no image in a cell", () => {
+    expect(render(TABLE_WITH_UNSAFE_CELLS)).not.toMatch(/<img[\s>]/);
+  });
+
+  test("does not print the alternative text of an image in a cell", () => {
+    expect(render(TABLE_WITH_UNSAFE_CELLS)).not.toContain("hidden alt");
+  });
+
+  test("prints raw html in a cell as text", () => {
+    expect(render(TABLE_WITH_UNSAFE_CELLS)).toContain("&lt;b&gt;x&lt;/b&gt;");
+  });
+
+  test("does not render raw html in a cell as an element", () => {
+    expect(render(TABLE_WITH_UNSAFE_CELLS)).not.toContain("<b>");
+  });
+});
+
 describe("AgentMarkdown headings", () => {
   test("moves a top-level heading below the heading of a finding", () => {
     expect(render("# Title")).toContain("<h4");
@@ -115,6 +160,18 @@ describe("AgentMarkdown body", () => {
   test("scrolls a table sideways inside its own box", () => {
     expect(render("| a | b |\n| - | - |\n| 1 | 2 |")).toContain(
       "overflow-x-auto",
+    );
+  });
+
+  test("labels the scrolling box of a table", () => {
+    expect(render("| a | b |\n| - | - |\n| 1 | 2 |")).toContain(
+      'role="group" aria-label="表"',
+    );
+  });
+
+  test("keeps the right alignment of a column", () => {
+    expect(render("| a | b |\n| :- | -: |\n| 1 | 2 |")).toContain(
+      "text-align:right",
     );
   });
 

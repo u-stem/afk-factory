@@ -42,6 +42,17 @@ const SPACING = [
   "prose-hr:my-[1.5em]",
   // 表の余白は、横にスクロールさせる外側の div(COMPONENTS の `table`)が持つ。
   "prose-table:my-0",
+  // 表は、中身の幅で止める(`w-max`)。列の少ない表が、広い画面で横いっぱいに伸びて、表計算の画面のように見えるのを防ぐ。
+  // 箱より広い表は、列を詰めて収めず、外側の div の中で横にスクロールする。詰めると、行が縦に伸びて、長いパスは途中で割れる。
+  // 長い文のセルだけは、幅の上限(28em と画面の幅の 8 割の小さいほう)で折り返す。1 つの列が、表を何画面分も広げないため。
+  // 画面の幅の 8 割は、スマホで、1 列の表が、箱の幅に収まるようにするため。
+  // 数字は、桁のそろう幅(`tabular-nums`)にする。列の右そろえ(`:--:`、`--:`)は、GFM の指定のまま、react-markdown が行に付ける。
+  "prose-table:w-max prose-table:tabular-nums [&_:is(th,td)]:max-w-[min(28em,80vw)]",
+  // 列の間は、本文の字の幅で2文字分ほど空ける。prose の既定(約1文字分)は、列が詰まって見える。端の列の余白は、prose のまま 0 にして、本文の左右にそろえる。
+  "[&_:is(th,td):not(:last-child)]:pe-[1.5em]",
+  // 本文の `overflow-wrap: anywhere` は、セルでは使わない。使うと、列が1文字幅まで縮み、長いパスが文字ごとに割れる。
+  // 日本語の文節の切れ目は、本文と同じく、文節の切れ目の改行(`rehypePhraseBreaks`)が残す。
+  "[&_:is(th,td)]:[overflow-wrap:normal]",
   // 入れ子の一覧は、外側の項目の間隔に任せる。項目の中の段落は、項目どうしと同じ間隔にする。
   "prose-li:my-[.25em] [&_:is(ul,ol)_:is(ul,ol)]:my-0 [&_li>p]:my-[.25em]",
   // 先頭の余白と末尾の余白は、外側の枠の余白に任せる。prose の既定にも同じ決まりがあるが、上の余白に負けるので、ここで詰め直す。
@@ -125,8 +136,15 @@ function TaskMark({ checked }: { checked: boolean }) {
  */
 export const SHARED_COMPONENTS: Components = {
   // 表だけを横にスクロールさせ、本文の幅を保つ。
+  // 横にあふれたときだけ、Chrome が、この箱をキーボードの止まり先にする(囲みコードの `pre` と同じ)。あふれない表は、止まり先を増やさない。
+  // 止まり先になったときに読み上げられるよう、名前を付ける。
+  // 続きがある側の縁には、影が出る(`scroll-shadow-x`)。縁で列が切れても、続きがあることが見えるようにするため。
   table: ({ node: _node, ...props }) => (
-    <div className="my-[.75em] overflow-x-auto">
+    <div
+      role="group"
+      aria-label="表"
+      className="my-[.75em] scroll-shadow-x overflow-x-auto"
+    >
       <table {...props} />
     </div>
   ),
