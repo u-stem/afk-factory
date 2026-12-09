@@ -1,4 +1,5 @@
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
+import type { ExtensionIssues } from "@/server/domain/extension-issue";
 import type { RepositoryDenial } from "@/server/domain/repository-access";
 import type { StartBlockReason } from "@/server/domain/start-blocker";
 
@@ -19,6 +20,9 @@ export type AccessBlock = {
  * 設定のファイルが壊れている印は、形が合わない場所と、上限を超えて持たなかった件数(`issues`)を持つ。詳細の画面が、どこを直すかを出すため。
  * 設定のファイルが、もうある印(`config_present`)と、同じリポジトリの別の初期設定が進んでいる印(`setup_in_progress`)は、初期設定の項目だけが持つ。
  * 初期設定は、設定のファイルがないときだけ、リポジトリに1つずつ着手できる。`setup_in_progress` は、着手の確かめが毎回付け外しする。
+ * 拡張リポジトリの印は、拡張リポジトリの名前(`repository`)を持つ。作業するリポジトリではない。
+ * 拡張リポジトリを結び直したときと、確かめ直して通ったときに、その拡張リポジトリの印をまとめて外すため。
+ * 壊れている印(`extension_invalid`)は、悪いファイルと、上限を超えて持たなかった件数(`issues`)を持つ。
  */
 type StartBlock =
   | { readonly reason: "missing_config"; readonly repository: string }
@@ -28,6 +32,12 @@ type StartBlock =
       readonly reason: "invalid_config";
       readonly repository: string;
       readonly issues: RepoConfigIssues;
+    }
+  | { readonly reason: "extension_unavailable"; readonly repository: string }
+  | {
+      readonly reason: "extension_invalid";
+      readonly repository: string;
+      readonly issues: ExtensionIssues;
     }
   | AccessBlock;
 
@@ -44,7 +54,7 @@ export type StartBlocks = {
   /** 作業項目に印を付ける。前の印は置き換える。 */
   set(workItemId: string, block: StartBlock): void;
   delete(workItemId: string): void;
-  /** リポジトリを使ってはいけない印のうち、`repository` のものを、すべて外す。設定のファイルの印は外さない。名前は大文字と小文字を区別しない。 */
+  /** リポジトリを使ってはいけない印のうち、`repository` のものを、すべて外す。設定のファイルと拡張リポジトリの印は外さない。名前は大文字と小文字を区別しない。 */
   clearAccess(repository: string): void;
   /**
    * 設定のファイルの印(ないものと壊れているもの)のうち、`repository` のものを、すべて外す。名前は大文字と小文字を区別しない。
@@ -52,12 +62,38 @@ export type StartBlocks = {
    * 初期設定の項目の、設定のファイルがもうある印(`config_present`)は外さない。設定の PR がマージされて、その印が正しくなるため。
    */
   clearConfig(repository: string): void;
+  /** 拡張リポジトリの印(取り込めないものと壊れているもの)のうち、`repository` のものを、すべて外す。名前は大文字と小文字を区別しない。 */
+  clearExtension(repository: string): void;
   /** 印のある作業項目と理由を、最初に印を付けた順に返す。 */
   list(): readonly {
     readonly workItemId: string;
     readonly reason: StartBlockReason;
   }[];
 };
+
+/**
+ * 印の分類。リポジトリを使ってはいけない印は、設定のファイルと拡張リポジトリの印のどちらでもないもの。
+ *
+ * 間隔を置いて確かめ直す仕組みは、それぞれ、自分の分類の印だけを見る。別の分類の印のために、確かめを飛ばさないため。
+ *
+ * @param block 着手できない印。
+ */
+export function startBlockKind(
+  block: Pick<StartBlock, "reason">,
+): "access" | "config" | "extension" {
+  switch (block.reason) {
+    case "missing_config":
+    case "invalid_config":
+    case "config_present":
+    case "setup_in_progress":
+      return "config";
+    case "extension_unavailable":
+    case "extension_invalid":
+      return "extension";
+    default:
+      return "access";
+  }
+}
 
 /**
  * 空の、着手できない印の置き場を作る。
@@ -78,10 +114,7 @@ export function createStartBlocks(): StartBlocks {
       const name = repository.toLowerCase();
       for (const [workItemId, block] of blocks) {
         if (
-          block.reason !== "missing_config" &&
-          block.reason !== "invalid_config" &&
-          block.reason !== "config_present" &&
-          block.reason !== "setup_in_progress" &&
+          startBlockKind(block) === "access" &&
           block.repository.toLowerCase() === name
         ) {
           blocks.delete(workItemId);
@@ -94,6 +127,17 @@ export function createStartBlocks(): StartBlocks {
         if (
           (block.reason === "missing_config" ||
             block.reason === "invalid_config") &&
+          block.repository.toLowerCase() === name
+        ) {
+          blocks.delete(workItemId);
+        }
+      }
+    },
+    clearExtension: (repository) => {
+      const name = repository.toLowerCase();
+      for (const [workItemId, block] of blocks) {
+        if (
+          startBlockKind(block) === "extension" &&
           block.repository.toLowerCase() === name
         ) {
           blocks.delete(workItemId);

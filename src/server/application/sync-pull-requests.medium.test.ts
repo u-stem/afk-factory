@@ -49,6 +49,8 @@ function inReviewWithRequest() {
     updatedAt: AT,
   });
   runs.add({
+    extensionRepository: null,
+    extensionSha: null,
     id: "run-1",
     workItemId: "item-a",
     attempt: 1,
@@ -87,6 +89,8 @@ function startRevision(
   items.startRevision({
     requestId: "request-1",
     run: {
+      extensionRepository: null,
+      extensionSha: null,
       id: "run-2",
       workItemId: "item-a",
       attempt: 2,

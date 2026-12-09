@@ -40,6 +40,8 @@ const SHA = "a".repeat(40);
 
 // 進行中の実行。終わりの時刻と拡張の記録は、まだない。
 const RUNNING_RUN: Run = {
+  extensionRepository: null,
+  extensionSha: null,
   id: RUN_ID,
   workItemId: ID,
   attempt: 1,
@@ -170,6 +172,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     restoreRepository: async () => ({ ok: true }),
     setProductExtension: async () => ({ ok: true }),
     clearProductExtension: () => ({ ok: true }),
+    recheckProductExtension: async () => ({ ok: true }),
     recheckRepository: async () => ({ ok: true }),
     listRepositoryCandidates: async () => ({
       ok: true,
@@ -646,6 +649,7 @@ describe("GET /api/work-items/:id", () => {
         effectiveRepository: null,
         startBlocker: "no_product",
         configIssues: null,
+        extensionIssues: null,
         canceledMidRun: true,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
@@ -673,6 +677,7 @@ describe("GET /api/work-items/:id", () => {
         repository: null,
         startBlocker: "no_product",
         configIssues: null,
+        extensionIssues: null,
         canceledMidRun: true,
         commentIntake: null,
         commentIntakeResumesAt: null,
@@ -702,6 +707,7 @@ describe("GET /api/work-items/:id", () => {
         effectiveRepository: null,
         startBlocker: null,
         configIssues: null,
+        extensionIssues: null,
         canceledMidRun: false,
         commentIntake: "active",
         commentIntakeResumesAtMs: UPDATED_AT.getTime(),
@@ -735,6 +741,7 @@ describe("GET /api/work-items/:id", () => {
         effectiveRepository: null,
         startBlocker: null,
         configIssues: null,
+        extensionIssues: null,
         canceledMidRun: false,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
@@ -766,6 +773,7 @@ describe("GET /api/work-items/:id", () => {
         effectiveRepository: "acme/web",
         startBlocker: null,
         configIssues: null,
+        extensionIssues: null,
         canceledMidRun: false,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
@@ -806,6 +814,7 @@ describe("GET /api/work-items/:id", () => {
           ],
           omitted: 2,
         },
+        extensionIssues: null,
         canceledMidRun: false,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
@@ -826,6 +835,45 @@ describe("GET /api/work-items/:id", () => {
           omitted: 2,
         },
       },
+    });
+  });
+
+  test("returns where the extension repository is wrong on the detail of an item it blocks", async () => {
+    const extensionIssues = {
+      items: [{ file: "mcp.json", problem: "not_json" }],
+      omitted: 1,
+    } as const;
+    const useCases = fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        source: "ui",
+        number: 1,
+        title: "Add a work item",
+        kind: "bug",
+        description: "",
+        status: "todo",
+        position: 0,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        productId: ANCHOR,
+        effectiveProductId: ANCHOR,
+        repository: null,
+        effectiveRepository: "acme/web",
+        startBlocker: "extension_invalid",
+        configIssues: null,
+        extensionIssues,
+        canceledMidRun: false,
+        commentIntake: null,
+        commentIntakeResumesAtMs: null,
+        changeRequest: null,
+      }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result).toMatchObject({
+      status: 200,
+      body: { startBlocker: "extension_invalid", extensionIssues },
     });
   });
 
@@ -1756,7 +1804,11 @@ describe("GET /api/products/:id", () => {
         createdAt: CREATED_AT,
         updatedAt: UPDATED_AT,
         repositories: [],
-        extension: { fullName: "acme/blog-kit", githubId: "R_kit" },
+        extension: {
+          fullName: "acme/blog-kit",
+          githubId: "R_kit",
+          blocker: null,
+        },
         workItemCount: 0,
       }),
     });
@@ -1764,8 +1816,37 @@ describe("GET /api/products/:id", () => {
     const result = await send(useCases, `/api/products/${ID}`);
 
     expect(result.body).toMatchObject({
-      extension: { fullName: "acme/blog-kit", githubId: "R_kit" },
+      extension: {
+        fullName: "acme/blog-kit",
+        githubId: "R_kit",
+        blocker: null,
+      },
     });
+  });
+
+  test("returns why the extension repository blocks the work items", async () => {
+    const blocker = {
+      kind: "invalid",
+      issues: {
+        items: [{ file: "mcp.json", problem: "not_json" }],
+        omitted: 0,
+      },
+    } as const;
+    const useCases = fakeUseCases({
+      getProduct: (id) => ({
+        id,
+        name: "ブログ",
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        repositories: [],
+        extension: { fullName: "acme/blog-kit", githubId: "R_kit", blocker },
+        workItemCount: 0,
+      }),
+    });
+
+    const result = await send(useCases, `/api/products/${ID}`);
+
+    expect(result.body).toMatchObject({ extension: { blocker } });
   });
 
   test("returns whether the config file of a repository is missing", async () => {
@@ -2351,6 +2432,68 @@ describe("POST /api/products/:id/repositories/:repositoryId/repository-check", (
       status: 503,
       body: { code: "gh_timeout" },
     });
+  });
+});
+
+describe("POST /api/products/:id/extension/check", () => {
+  const PATH = `/api/products/${ID}/extension/check`;
+
+  test("returns 204 after checking again", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post("{}"))).toBe(204);
+  });
+
+  test("passes the product to the use case", async () => {
+    const calls: Parameters<ApiUseCases["recheckProductExtension"]>[] = [];
+    const useCases = fakeUseCases({
+      recheckProductExtension: async (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post("{}"));
+
+    expect(calls).toEqual([[ID]]);
+  });
+
+  test("returns 404 for an unknown product or one without an extension repository", async () => {
+    const useCases = fakeUseCases({
+      recheckProductExtension: async () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await send(useCases, PATH, post("{}"))).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test("returns 503 with the kind of gh failure", async () => {
+    const useCases = fakeUseCases({
+      recheckProductExtension: async () => ({
+        ok: false,
+        reason: "unavailable",
+        failure: "gh_timeout",
+      }),
+    });
+
+    expect(await send(useCases, PATH, post("{}"))).toEqual({
+      status: 503,
+      body: { code: "gh_timeout" },
+    });
+  });
+
+  test("returns 404 for an id that is not a UUID", async () => {
+    expect(
+      await statusOf(
+        fakeUseCases(),
+        "/api/products/not-a-uuid/extension/check",
+        post("{}"),
+      ),
+    ).toBe(404);
+  });
+
+  test("returns 400 for a body that is not JSON", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post("{"))).toBe(400);
   });
 });
 
@@ -4302,6 +4445,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         effectiveRepository: null,
         startBlocker: null,
         configIssues: null,
+        extensionIssues: null,
         canceledMidRun: false,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
@@ -4376,6 +4520,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         effectiveRepository: null,
         startBlocker: null,
         configIssues: null,
+        extensionIssues: null,
         canceledMidRun: false,
         commentIntake: null,
         commentIntakeResumesAtMs: null,

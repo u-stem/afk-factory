@@ -76,6 +76,8 @@ function run(
   overrides: Partial<InReviewRun> = {},
 ): InReviewRun {
   return {
+    extensionRepository: null,
+    extensionSha: null,
     id,
     workItemId,
     attempt: 1,

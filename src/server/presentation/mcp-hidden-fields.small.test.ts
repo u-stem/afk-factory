@@ -29,6 +29,8 @@ import {
 const AT = new Date("2026-12-04T09:00:00.000Z");
 
 const RUN: ListedRun = {
+  extensionRepository: null,
+  extensionSha: null,
   id: "run-1",
   workItemId: "item-1",
   attempt: 1,
@@ -100,6 +102,7 @@ const DETAIL: WorkItemDetail = {
   effectiveRepository: null,
   startBlocker: null,
   configIssues: null,
+  extensionIssues: null,
   canceledMidRun: false,
   commentIntake: null,
   commentIntakeResumesAtMs: null,

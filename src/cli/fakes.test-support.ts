@@ -207,6 +207,7 @@ export function detail(
     repository: null,
     startBlocker: null,
     configIssues: null,
+    extensionIssues: null,
     canceledMidRun: false,
     commentIntake: null,
     commentIntakeResumesAt: null,

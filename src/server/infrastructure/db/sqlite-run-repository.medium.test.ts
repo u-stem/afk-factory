@@ -43,6 +43,8 @@ function addWorkItem(id: string, status: NewWorkItem["status"] = "todo") {
 
 function newRun(id: string, overrides: Partial<NewRun> = {}): NewRun {
   return {
+    extensionRepository: null,
+    extensionSha: null,
     id,
     workItemId: "item-a",
     attempt: 1,
@@ -65,6 +67,29 @@ function addSucceededRun(id: string, workItemId: string) {
 }
 
 describe("createSqliteRunRepository", () => {
+  test("reads back the extension repository the run was added with", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+
+    repository.add(newRun("run-1", { extensionRepository: "acme/kit" }));
+
+    expect(repository.findById("run-1")?.extensionRepository).toBe("acme/kit");
+  });
+
+  test("reads back the commit of the extension repository the run was added with", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+
+    repository.add(
+      newRun("run-1", {
+        extensionRepository: "acme/kit",
+        extensionSha: "e".repeat(40),
+      }),
+    );
+
+    expect(repository.findById("run-1")?.extensionSha).toBe("e".repeat(40));
+  });
+
   test("reads back an added run with the initial values", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);

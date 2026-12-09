@@ -18,6 +18,7 @@ import type {
   PrTextFormat,
   SetupPrTextFormat,
 } from "@/server/application/ports/pr-text";
+import type { ReadProductStage } from "@/server/application/ports/product-stage";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type {
   RepoConfig,
@@ -71,6 +72,10 @@ export type RunWorkItemDeps = {
   readonly ids: IdGenerator;
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
+  /** 拡張を読めなかった理由を、ログに残す。`message` は、どの実行のどの読み出しかを書いた英語の文。 */
+  readonly logError: (message: string, error: unknown) => void;
+  /** プロダクトの拡張リポジトリを、決めたコミットの時点から読む。壊れていれば、誤りの場所を返す。 */
+  readonly readProductStage: ReadProductStage;
   /** リポジトリの拡張を、着手のコミットの時点から読む。 */
   readonly readRepositoryStage: (
     git: GitWorkspace,
@@ -171,6 +176,14 @@ export type RunUsage = {
   runCommand(command: string): Promise<{ ok: boolean; output: string }>;
 };
 
+/** 実行が読む、プロダクトの拡張リポジトリと、準備のときに決めたコミット。 */
+export type PinnedExtension = {
+  /** 拡張リポジトリの正式な表記(`owner/name`)。着手のときに、作業項目のプロダクトに結んであったもの。 */
+  readonly repository: string;
+  /** 準備のときに読んだ、既定のブランチの先頭。この実行は、このコミットだけを読む。 */
+  readonly sha: string;
+};
+
 /** 1つの実行の、準備で決まった値。手順ごとの関数が受け取る。 */
 export type RunContext = {
   readonly deps: RunWorkItemDeps;
@@ -194,6 +207,8 @@ export type RunContext = {
   readonly worktree: string;
   /** 着手のコミットから読んだ設定。初期設定の項目は、まだないので null。 */
   readonly config: RepoConfig | null;
+  /** プロダクトの拡張リポジトリと、そのコミット。結んでいないプロダクトと、プロダクトのない項目は null。 */
+  readonly extension: PinnedExtension | null;
   /** 渡した拡張の記録。 */
   readonly record: MergedExtensions["record"];
   readonly usage: RunUsage;

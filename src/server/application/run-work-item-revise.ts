@@ -17,6 +17,7 @@ import type {
 } from "@/server/application/run-work-item-flow";
 import {
   failureChanges,
+  pinnedExtension,
   readConfig,
 } from "@/server/application/run-work-item-flow";
 import { revisionPrompt } from "@/server/application/run-work-item-prompts";
@@ -158,6 +159,7 @@ export async function prepareRevision(
     defaultBranch: run.defaultBranch,
     worktree,
     config,
+    extension: pinnedExtension(run),
     usage,
   };
 }

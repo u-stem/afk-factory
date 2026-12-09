@@ -108,6 +108,7 @@ function readExtension(row: {
 // 消したプロダクトの拡張リポジトリも、掃除まで作業するリポジトリとして登録させないため。
 function allExtensions(
   executor: Pick<AppDatabase, "select">,
+  options: { readonly aliveOnly: boolean } = { aliveOnly: false },
 ): ProductExtension[] {
   return executor
     .select({
@@ -116,6 +117,7 @@ function allExtensions(
       extensionGithubId: products.extensionGithubId,
     })
     .from(products)
+    .where(options.aliveOnly ? isNull(products.deletedAt) : undefined)
     .orderBy(asc(products.createdAt), asc(products.id))
     .all()
     .flatMap((row) => readExtension(row) ?? []);
@@ -538,8 +540,19 @@ export function createSqliteProductRepository(
       );
     },
 
+    renameExtension(githubId, fullName) {
+      db.update(products)
+        .set({ extensionFullName: fullName })
+        .where(eq(products.extensionGithubId, githubId))
+        .run();
+    },
+
     listExtensionRepositories() {
       return allExtensions(db);
+    },
+
+    listLiveExtensions() {
+      return allExtensions(db, { aliveOnly: true });
     },
 
     listWorkRepositories() {

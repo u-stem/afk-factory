@@ -18,12 +18,22 @@ export type NewRun = {
   readonly repository: string;
   readonly branch: string;
   readonly startedAt: Date;
+  /**
+   * 着手のときに、作業項目のプロダクトに結んであった拡張リポジトリの正式な表記(`owner/name`)。結んでいなければ null。
+   * 着手の後に、プロダクトの結びが変わっても、この値は動かさない。
+   */
+  readonly extensionRepository: string | null;
+  /**
+   * 着手の前の確かめが、拡張リポジトリの中身を判定した、既定のブランチの先頭のコミット。`extensionRepository` が null なら null。
+   * この実行は、以後このコミットだけを、複製から読む。準備でも、再開でも、ネットワークには出ない。
+   */
+  readonly extensionSha: string | null;
 };
 
 /**
  * 修正の実行を始めるときに決まる値。
  *
- * PR を作った実行から写す列(リポジトリ、ブランチ、着手のコミット、PR、PR の向き先)を持つ。
+ * PR を作った実行から写す列(リポジトリ、ブランチ、着手のコミット、PR、PR の向き先、拡張リポジトリとそのコミット)を持つ。
  * セッションは写さない。修正の実行は、いつも新しいセッションで始める。
  */
 export type NewRevisionRun = NewRun & {

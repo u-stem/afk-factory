@@ -6,9 +6,7 @@ import type {
   RepoConfigRead,
 } from "@/server/application/ports/repo-config";
 import { WORKFLOW_CHANGES } from "@/server/domain/config-rules";
-
-/** 1回の読みで持つ、形の誤りの場所の上限。超えた分は、件数だけを持つ。 */
-const MAX_CONFIG_ISSUES = 5;
+import { MAX_REPORTED_ISSUES } from "@/server/domain/reported-issues";
 
 // 空のコマンドは流しても意味がないので、すべて1文字以上にする。
 const command = z.string().min(1);
@@ -51,7 +49,7 @@ function problemOf(issue: z.core.$ZodIssue, json: unknown): RepoConfigProblem {
  * `.afk-factory/config.json` の文面を読む。
  *
  * @param text ファイルの中身。ファイルがなければ undefined。
- * @returns ファイルがなければ `missing`。JSON でないか形が合わなければ、誤りの場所(出た順に `MAX_CONFIG_ISSUES` 件まで)と、上限を超えた件数を添えた `invalid`。読めれば、既定値を埋めた設定を添えた `present`。
+ * @returns ファイルがなければ `missing`。JSON でないか形が合わなければ、誤りの場所(出た順に `MAX_REPORTED_ISSUES` 件まで)と、上限を超えた件数を添えた `invalid`。読めれば、既定値を埋めた設定を添えた `present`。
  */
 export function parseRepoConfig(text: string | undefined): RepoConfigRead {
   if (text === undefined) return { kind: "missing" };
@@ -69,7 +67,7 @@ export function parseRepoConfig(text: string | undefined): RepoConfigRead {
   // 中身の値(zod の `message` や受け取った値)は持たない。リポジトリが書いた文を画面とログへ出さないため。
   const found = parsed.error.issues;
   const items = found
-    .slice(0, MAX_CONFIG_ISSUES)
+    .slice(0, MAX_REPORTED_ISSUES)
     .map((issue): RepoConfigIssue => ({
       kind: "shape",
       path: issue.path.map(String).join("."),

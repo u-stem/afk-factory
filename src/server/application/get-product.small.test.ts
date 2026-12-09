@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { createGetProduct } from "@/server/application/get-product";
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
+import type { ExtensionCheckOutcome } from "@/server/application/product-extension-checks";
 import type { RepositoryCheck } from "@/server/domain/github-cache";
 import type { Product } from "@/server/domain/product";
 
@@ -42,6 +43,7 @@ function setUp(
         ),
     },
     configs,
+    extensionChecks: { last: () => undefined },
   });
 }
 
@@ -49,6 +51,7 @@ describe("createGetProduct", () => {
   test("returns the product with the state of each repository", () => {
     expect(setUp()("product-a")).toEqual({
       ...PRODUCT,
+      extension: null,
       repositories: [
         {
           id: "repository-a",
@@ -68,17 +71,95 @@ describe("createGetProduct", () => {
     });
   });
 
-  test("returns the extension repository of the product", () => {
+  describe("the extension repository", () => {
     const extension = { fullName: "acme/blog-kit", githubId: "R_kit" };
-    const get = createGetProduct({
-      repository: {
-        findById: () => ({ ...PRODUCT, extension }),
-        listRepositoryChecks: () => new Map(),
-      },
-      configs: configsOf(undefined),
+
+    function withExtension(last: ExtensionCheckOutcome | undefined) {
+      return createGetProduct({
+        repository: {
+          findById: () => ({ ...PRODUCT, extension }),
+          listRepositoryChecks: () => new Map(),
+        },
+        configs: configsOf(undefined),
+        extensionChecks: { last: () => last },
+      })("product-a");
+    }
+
+    test("is returned with the product", () => {
+      expect(withExtension(undefined)?.extension).toEqual({
+        ...extension,
+        blocker: null,
+      });
     });
 
-    expect(get("product-a")?.extension).toEqual(extension);
+    test("is null when the product has none", () => {
+      expect(setUp()("product-a")?.extension).toBeNull();
+    });
+
+    test("shows that it cannot be synced", () => {
+      expect(
+        withExtension({ kind: "unsynced", empty: false })?.extension?.blocker,
+      ).toEqual({ kind: "unavailable", cause: "sync" });
+    });
+
+    test("shows that it has no commit", () => {
+      expect(
+        withExtension({ kind: "unsynced", empty: true })?.extension?.blocker,
+      ).toEqual({ kind: "unavailable", cause: "empty" });
+    });
+
+    test("shows why GitHub denied it", () => {
+      expect(
+        withExtension({ kind: "denied", reason: "owner_outside" })?.extension
+          ?.blocker,
+      ).toEqual({ kind: "unavailable", cause: "owner_outside" });
+    });
+
+    test("shows where its contents are wrong", () => {
+      const issues = {
+        items: [{ file: "mcp.json", problem: "not_json" as const }],
+        omitted: 0,
+      };
+
+      expect(
+        withExtension({
+          kind: "checked",
+          fullName: "acme/blog-kit",
+          sha: "a".repeat(40),
+          verdict: { kind: "invalid", issues },
+        })?.extension?.blocker,
+      ).toEqual({ kind: "invalid", issues });
+    });
+
+    test("shows nothing when its contents are valid", () => {
+      expect(
+        withExtension({
+          kind: "checked",
+          fullName: "acme/blog-kit",
+          sha: "a".repeat(40),
+          verdict: { kind: "valid" },
+        })?.extension?.blocker,
+      ).toBeNull();
+    });
+
+    test("asks the memory by the GitHub id it is linked under", () => {
+      const asked: string[] = [];
+      createGetProduct({
+        repository: {
+          findById: () => ({ ...PRODUCT, extension }),
+          listRepositoryChecks: () => new Map(),
+        },
+        configs: configsOf(undefined),
+        extensionChecks: {
+          last: (githubId) => {
+            asked.push(githubId);
+            return undefined;
+          },
+        },
+      })("product-a");
+
+      expect(asked).toEqual(["R_kit"]);
+    });
   });
 
   test("tells that the config file is missing when the last read says so", () => {

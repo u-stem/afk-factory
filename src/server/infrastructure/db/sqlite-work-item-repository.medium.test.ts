@@ -95,6 +95,8 @@ function withRun() {
   const runs = createSqliteRunRepository(db);
   repository.add(newItem("item-a"));
   runs.add({
+    extensionRepository: null,
+    extensionSha: null,
     id: "run-1",
     workItemId: "item-a",
     attempt: 1,
@@ -831,6 +833,8 @@ describe("number", () => {
     const repository = deletedAroundThreshold();
     for (const id of ["before", "alive"]) {
       createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
         id: `run-of-${id}`,
         workItemId: id,
         attempt: 1,
@@ -850,6 +854,8 @@ describe("number", () => {
     const runRepository = createSqliteRunRepository(db);
     for (const suffix of ["origin", "revision"]) {
       runRepository.add({
+        extensionRepository: null,
+        extensionSha: null,
         id: `run-${suffix}-of-${id}`,
         workItemId: id,
         attempt: 1,
@@ -1336,6 +1342,8 @@ describe("status changes", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));
     createSqliteRunRepository(db).add({
+      extensionRepository: null,
+      extensionSha: null,
       id: "run-1",
       workItemId: "item-a",
       attempt: 1,
@@ -1357,6 +1365,8 @@ describe("status changes", () => {
     const runs = createSqliteRunRepository(db);
     repository.add(newItem("item-a"));
     runs.add({
+      extensionRepository: null,
+      extensionSha: null,
       id: "run-1",
       workItemId: "item-a",
       attempt: 1,
@@ -1378,6 +1388,8 @@ describe("status changes", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));
     createSqliteRunRepository(db).add({
+      extensionRepository: null,
+      extensionSha: null,
       id: "run-1",
       workItemId: "item-a",
       attempt: 1,
@@ -1400,6 +1412,8 @@ describe("status changes", () => {
     const runs = createSqliteRunRepository(db);
     repository.add(newItem("item-a"));
     runs.add({
+      extensionRepository: null,
+      extensionSha: null,
       id: "run-1",
       workItemId: "item-a",
       attempt: 1,
@@ -1668,6 +1682,8 @@ describe("startRevision", () => {
     prNumber: 7,
     prUrl: PR_URL,
     defaultBranch: "main",
+    extensionRepository: null,
+    extensionSha: null,
   } as const;
 
   const REQUESTED: StatusChange = {
@@ -1717,6 +1733,25 @@ describe("startRevision", () => {
       result: "running",
       sessionId: null,
       fixCount: 0,
+    });
+  });
+
+  test("adds the run with the extension repository and its commit", () => {
+    const { repository, runs } = inReviewWithRequest();
+
+    repository.startRevision({
+      requestId: "request-1",
+      run: {
+        ...REVISION,
+        extensionRepository: "acme/kit",
+        extensionSha: "e".repeat(40),
+      },
+      change: REQUESTED,
+    });
+
+    expect(runs.findById("run-2")).toMatchObject({
+      extensionRepository: "acme/kit",
+      extensionSha: "e".repeat(40),
     });
   });
 
@@ -1862,6 +1897,8 @@ describe("the end of a pull request while a revision run is going", () => {
     return repository.startRevision({
       requestId: "request-1",
       run: {
+        extensionRepository: null,
+        extensionSha: null,
         id: "run-2",
         workItemId: "item-a",
         attempt: 2,
@@ -2097,6 +2134,8 @@ describe("countOpenPullRequests", () => {
     const runs = createSqliteRunRepository(db);
     repository.add({ ...newItem(id), status });
     runs.add({
+      extensionRepository: null,
+      extensionSha: null,
       id: `${id}-origin`,
       workItemId: id,
       attempt: 1,
@@ -2106,6 +2145,8 @@ describe("countOpenPullRequests", () => {
     });
     runs.update(`${id}-origin`, { result: "succeeded", startSha: START });
     runs.add({
+      extensionRepository: null,
+      extensionSha: null,
       id: `${id}-revision`,
       workItemId: id,
       attempt: 2,
@@ -2142,6 +2183,8 @@ describe("countOpenPullRequests", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add({ ...newItem("a"), status: "running" });
     createSqliteRunRepository(db).add({
+      extensionRepository: null,
+      extensionSha: null,
       id: "run-a",
       workItemId: "a",
       attempt: 1,
@@ -2162,6 +2205,8 @@ describe("countOpenPullRequests", () => {
   test("counts an item once even when it has several revision runs", () => {
     addRevising("a", "running", "running");
     createSqliteRunRepository(db).add({
+      extensionRepository: null,
+      extensionSha: null,
       id: "a-revision-2",
       workItemId: "a",
       attempt: 3,

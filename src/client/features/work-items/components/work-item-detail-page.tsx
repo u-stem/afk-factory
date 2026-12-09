@@ -97,6 +97,7 @@ import {
   configIssueText,
   omittedConfigIssuesText,
 } from "@/client/lib/config-issue-text";
+import { extensionIssueText } from "@/client/lib/extension-issue-text";
 import { firstHoldingCandidate } from "@/client/lib/focus-holder";
 import { listPathOfStatus, tabOfStatus } from "@/client/lib/list-tabs";
 import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
@@ -671,12 +672,14 @@ function WorkItemDetailView({
     new Date(now),
   );
   const stallText = stallBandTextOf(itemWithRun, now);
-  // 設定のファイルが壊れているときだけ、知らせの帯の文の下に、誤りの場所を並べる。並べきれない分は、数を最後の行に出す。
-  const configIssueItems = (item.configIssues?.items ?? []).map(
-    configIssueText,
-  );
+  // 設定のファイルか拡張リポジトリが壊れているときだけ、知らせの帯の文の下に、誤りの場所を並べる。並べきれない分は、数を最後の行に出す。
+  // 同時に壊れて持つことはない。着手の確かめが、設定のファイルを先に確かめるため。
+  const configIssueItems = [
+    ...(item.configIssues?.items ?? []).map(configIssueText),
+    ...(item.extensionIssues?.items ?? []).map(extensionIssueText),
+  ];
   const omittedIssuesText = omittedConfigIssuesText(
-    item.configIssues?.omitted ?? 0,
+    (item.configIssues?.omitted ?? 0) + (item.extensionIssues?.omitted ?? 0),
   );
   // 設定の画面で解く印(`settingsTarget`)のときだけ、知らせの帯から、そのプロダクトの設定の画面の、リポジトリの行へ移れるようにする。設定のファイルがないことと、使えない理由は、そこで見るため。
   const target = settingsTarget(item);

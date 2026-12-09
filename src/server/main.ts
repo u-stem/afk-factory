@@ -14,6 +14,7 @@ import { createCachedLoginStatus } from "@/server/application/cached-login-statu
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckPushTarget } from "@/server/application/check-push-target";
 import { createCheckRegisteredConfigs } from "@/server/application/check-registered-configs";
+import { createCheckRegisteredExtensions } from "@/server/application/check-registered-extensions";
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createClearProductExtension } from "@/server/application/clear-product-extension";
@@ -39,11 +40,13 @@ import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { createPostGithubReplies } from "@/server/application/post-github-replies";
+import { createProductExtensionChecks } from "@/server/application/product-extension-checks";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createReceiveGithubComments } from "@/server/application/receive-github-comments";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
+import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
 import { createRecheckRepository } from "@/server/application/recheck-repository";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
@@ -84,6 +87,7 @@ import {
   PR_TEXT_FORMAT,
   SETUP_PR_TEXT_FORMAT,
 } from "@/server/infrastructure/agent/pr-text";
+import { readProductStage } from "@/server/infrastructure/agent/product-stage";
 import { createCaffeinateSleepGuard } from "@/server/infrastructure/caffeinate/caffeinate-sleep-guard";
 import {
   ensureFactoryDirs,
@@ -454,6 +458,12 @@ const runWorkItem = createRunWorkItem({
   // リポジトリの `.mcp.json` が、このサーバー自身の MCP の入口を指していたら、エージェントに渡さない。
   // ポートは、待ち受けを始めた後に決まる(`PORT=0` のときは、OS が割り当てる)ので、読むときに答える。
   // 開発用のサーバーでも、本番の固定のポートの入口は渡さない。同じ利用者の、動いている本番のサーバーを、エージェントに操作させないため。
+  logError,
+  readProductStage: (git, fullName, sha) =>
+    readProductStage(git, fullName, sha, [
+      server.port ?? PRODUCTION_PORT,
+      PRODUCTION_PORT,
+    ]),
   readRepositoryStage: (git, fullName, sha) =>
     readRepositoryStage(git, fullName, sha, [
       server.port ?? PRODUCTION_PORT,
@@ -471,6 +481,23 @@ const runWorkItem = createRunWorkItem({
 const repositoryConfigs = createRepositoryConfigs({
   git,
   parseRepoConfig,
+  clock: systemClock,
+  onError: logRunnerError,
+});
+// 拡張リポジトリの確かめの記憶。着手の確かめと画面の読み出しが、同じ取り込みの間隔と結果を使う。
+// 拡張を読むときは、作業するリポジトリの拡張と同じに、このサーバー自身の MCP の入口を指すサーバーを捨てる。
+const productExtensionChecks = createProductExtensionChecks({
+  git,
+  github: githubRepositories,
+  renameExtension: (githubId, fullName) => {
+    productRepository.renameExtension(githubId, fullName);
+  },
+  readStage: (fullName, sha) =>
+    readProductStage(git, fullName, sha, [
+      server.port ?? PRODUCTION_PORT,
+      PRODUCTION_PORT,
+    ]),
+  factorySetupStage: FACTORY_SETUP_STAGE,
   clock: systemClock,
   onError: logRunnerError,
 });
@@ -494,6 +521,11 @@ const startNextWorkItem = createStartNextWorkItem({
   checkConfigs: createCheckRegisteredConfigs({
     products: productRepository,
     configs: repositoryConfigs,
+  }),
+  extensionChecks: productExtensionChecks,
+  checkExtensions: createCheckRegisteredExtensions({
+    products: productRepository,
+    checks: productExtensionChecks,
   }),
   changeRequests: changeRequestRepository,
   blocks,
@@ -652,6 +684,7 @@ const apiUseCases: ApiUseCases = {
   getProduct: createGetProduct({
     repository: productRepository,
     configs: repositoryConfigs,
+    extensionChecks: productExtensionChecks,
   }),
   renameProduct: createRenameProduct({
     repository: productRepository,
@@ -673,9 +706,21 @@ const apiUseCases: ApiUseCases = {
   setProductExtension: createSetProductExtension({
     repository: productRepository,
     github: githubRepositories,
+    extensionChecks: productExtensionChecks,
+    blocks,
+    onMayStart: startSoon,
   }),
   clearProductExtension: createClearProductExtension({
     repository: productRepository,
+    blocks,
+    onMayStart: startSoon,
+  }),
+  recheckProductExtension: createRecheckProductExtension({
+    products: productRepository,
+    extensionChecks: productExtensionChecks,
+    blocks,
+    gitTurn,
+    onMayStart: startSoon,
   }),
   restoreRepository: createRestoreRepository({
     repository: productRepository,
@@ -712,6 +757,7 @@ const apiUseCases: ApiUseCases = {
     workItems: repository,
     products: productRepository,
     configs: repositoryConfigs,
+    extensionChecks: productExtensionChecks,
     blocks,
     state: startState,
     pullRequestSchedule,

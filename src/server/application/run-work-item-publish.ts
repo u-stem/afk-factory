@@ -29,6 +29,9 @@ import { codeSpan } from "@/server/domain/markdown-code";
 import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
+// プロダクトの拡張リポジトリの、PR のテンプレートのパス。
+const PRODUCT_TEMPLATE = "pr-template.md";
+
 // リポジトリの標準の、PR のテンプレートの置き場。探す順に並べる。
 // テンプレートが複数ある形(`PULL_REQUEST_TEMPLATE/`)は、`prTemplate` で指したときだけ使う。
 const REPOSITORY_TEMPLATES = [
@@ -349,10 +352,13 @@ async function readDefaultBranch(context: RunContext): Promise<string> {
 }
 
 /**
- * PR のテンプレートを探す。狭い段から探し、リポジトリのものは、エージェントが変えられないよう着手のコミットから読む。
+ * PR のテンプレートを探す。狭い段から探す。
+ *
+ * 順は、設定のファイルの `prTemplate`、リポジトリの標準の場所、プロダクトの拡張リポジトリの `pr-template.md`、本体のものである。
+ * リポジトリのものは、エージェントが変えられないよう着手のコミットから、プロダクトのものは、準備のときに決めたコミットから読む。
  *
  * @param context 準備を終えた実行。
- * @returns テンプレートの中身。リポジトリになければ、本体のもの。
+ * @returns テンプレートの中身。リポジトリにもプロダクトの拡張にもなければ、本体のもの。
  */
 export async function findTemplate(context: RunContext): Promise<string> {
   const prTemplate = context.config?.prTemplate ?? null;
@@ -368,7 +374,16 @@ export async function findTemplate(context: RunContext): Promise<string> {
     );
     if (text !== undefined) return text;
   }
-  return context.deps.factoryPrTemplate;
+  const { extension } = context;
+  const productTemplate =
+    extension === null
+      ? undefined
+      : await context.deps.git.readFile(
+          extension.repository,
+          extension.sha,
+          PRODUCT_TEMPLATE,
+        );
+  return productTemplate ?? context.deps.factoryPrTemplate;
 }
 
 // ファクトリーの記録の折りたたみの見出し。記録を書き換えるときは、この始まりから閉じるタグまでを置き換える。

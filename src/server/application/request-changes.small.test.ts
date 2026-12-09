@@ -45,6 +45,8 @@ function item(
 
 function run(id: string, workItemId: string): InReviewRun {
   return {
+    extensionRepository: null,
+    extensionSha: null,
     id,
     workItemId,
     attempt: 1,

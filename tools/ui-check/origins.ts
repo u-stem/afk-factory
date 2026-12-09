@@ -68,13 +68,17 @@ const BLOG_WORKER_WORKFLOW = [
 /** 「ブログ」の拡張リポジトリ。見本の流れが、プロダクトに結ぶ(`SEED_PRODUCTS`)。 */
 export const BLOG_EXTENSION = "acme/blog-kit";
 
+/** 最初のプロダクトの拡張リポジトリ。中身が正しくない(`FIRST_EXTENSION_ORIGIN`)。 */
+export const FIRST_EXTENSION = "acme/afk-kit";
+
 /**
  * 「ブログ」のリポジトリの origin。どれも検証が通る。
  *
  * - blog-web、blog-api: 見本の流れは、着手しない。上にある store-admin の項目が、止められるまで動き続けるため。
  *   それでも置き場を作るのは、手で触ったときに、複製できないエラーがログに出続けないため
  * - blog-worker: 最初から `.github/workflows/ci.yml` を持つ。偽の claude がそれを書き換え、push の前に、ワークフローの変更で止まる
- * - blog-kit: 「ブログ」の拡張リポジトリ。作業するリポジトリには登録しないので、着手しない。置き場を作るのは、偽の gh が、置き場のあるリポジトリを候補に返すため
+ * - blog-kit: 「ブログ」の拡張リポジトリ。作業するリポジトリには登録しない。中身は正しく、「ブログ」の実行に、プロダクトの拡張として渡る
+ *   置き場を作るのは、偽の gh が、置き場のあるリポジトリを候補に返すため
  */
 export const BLOG_ORIGINS: readonly Origin[] = [
   { fullName: "acme/blog-web", check: "true", mode: "commit" },
@@ -85,8 +89,32 @@ export const BLOG_ORIGINS: readonly Origin[] = [
     mode: "workflow",
     files: { [UI_CHECK_WORKFLOW]: BLOG_WORKER_WORKFLOW },
   },
-  { fullName: BLOG_EXTENSION, check: "true", mode: "commit" },
+  {
+    fullName: BLOG_EXTENSION,
+    check: "true",
+    mode: "commit",
+    files: {
+      "instructions.md":
+        "コミットのメッセージは、変えた理由から書いてください。\n",
+      "skills/changelog/SKILL.md":
+        "---\nname: changelog\ndescription: Write a changelog entry for the change.\n---\n\nAdd one line to CHANGELOG.md.\n",
+      "pr-template.md": "## 何を変えたか\n\n## 確かめたこと\n",
+    },
+  },
 ];
+
+/**
+ * 最初のプロダクト(リポジトリも作業項目もない)の拡張リポジトリの origin。
+ *
+ * 中身が正しくない。`mcp.json` が JSON として読めず、`skills/lint` に `SKILL.md` がない。
+ * 設定の画面の拡張リポジトリの行に、中身が正しくない理由の帯と、悪いファイルの並びが写る。
+ */
+export const FIRST_EXTENSION_ORIGIN: Origin = {
+  fullName: FIRST_EXTENSION,
+  check: "true",
+  mode: "commit",
+  files: { "mcp.json": "{\n", "skills/lint/notes.md": "メモ\n" },
+};
 
 // 形は `src/server/infrastructure/repo-config.ts` の zod に合わせる。
 function configText(check: string): string {
@@ -143,12 +171,16 @@ async function createOrigin(fakes: Fakes, origin: Origin): Promise<void> {
 }
 
 /**
- * 「ストア」と「ブログ」の origin をすべて作る。
+ * 「ストア」と「ブログ」と最初のプロダクトの拡張リポジトリの origin をすべて作る。
  *
  * @param fakes 書き出した偽物。origin は `fakes.origins` に置く。
  */
 export async function createOrigins(fakes: Fakes): Promise<void> {
-  for (const origin of [...STORE_ORIGINS, ...BLOG_ORIGINS]) {
+  for (const origin of [
+    ...STORE_ORIGINS,
+    ...BLOG_ORIGINS,
+    FIRST_EXTENSION_ORIGIN,
+  ]) {
     await createOrigin(fakes, origin);
   }
 }

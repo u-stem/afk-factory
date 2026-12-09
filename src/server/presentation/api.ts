@@ -42,6 +42,7 @@ import type { ProductListItem } from "@/server/application/ports/product-reposit
 import type { CachedCandidates } from "@/server/application/ports/repository-candidate-cache";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { ReadCiFile } from "@/server/application/read-ci-file";
+import type { RecheckProductExtension } from "@/server/application/recheck-product-extension";
 import type { RecheckRepository } from "@/server/application/recheck-repository";
 import type { RecordCloseReason } from "@/server/application/record-close-reason";
 import type { ReleaseWorkItem } from "@/server/application/release-work-item";
@@ -111,6 +112,7 @@ export type ApiUseCases = {
   readonly restoreRepository: RestoreRepository;
   readonly setProductExtension: SetProductExtension;
   readonly clearProductExtension: ClearProductExtension;
+  readonly recheckProductExtension: RecheckProductExtension;
   readonly recheckRepository: RecheckRepository;
   readonly listRepositoryCandidates: ListRepositoryCandidates;
   readonly getFactory: GetFactory;
@@ -468,6 +470,7 @@ export function toDetailResponse(item: WorkItemDetail) {
     repository: item.effectiveRepository,
     startBlocker: item.startBlocker,
     configIssues: item.configIssues,
+    extensionIssues: item.extensionIssues,
     canceledMidRun: item.canceledMidRun,
     // GitHub のコメントの受け取りの状態。画面が、止めている理由を出す。MCP の入口には出さない。
     commentIntake: item.commentIntake,
@@ -699,6 +702,7 @@ function toProductResponse(product: ProductDetail) {
         : {
             fullName: product.extension.fullName,
             githubId: product.extension.githubId,
+            blocker: product.extension.blocker,
           },
     workItemCount: product.workItemCount,
   };
@@ -1002,6 +1006,20 @@ export function createApi(useCases: ApiUseCases) {
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         // 結んでいるものが、外すつもりのものと違う。今の状態とのぶつかりなので 409 にする。
         return c.json(EXTENSION_CHANGED, 409);
+      },
+    )
+    .post(
+      "/products/:id/extension/check",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      async (c) => {
+        const result = await useCases.recheckProductExtension(
+          c.req.valid("param").id,
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // gh で問い合わせられないのは、手元の環境の問題なので、503 にする。画面は `code` で文を選ぶ(リポジトリの「再確認」と同じ形)。
+        return c.json({ code: result.failure }, 503);
       },
     )
     .post(

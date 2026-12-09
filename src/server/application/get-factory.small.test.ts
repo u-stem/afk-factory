@@ -37,6 +37,8 @@ const REJECTED_USAGE: RateLimitInfo = {
 };
 
 const RUNNING: Run = {
+  extensionRepository: null,
+  extensionSha: null,
   id: "run-1",
   workItemId: "item-1",
   attempt: 1,
@@ -153,6 +155,12 @@ type Options = {
   finished?: readonly Run[];
   /** 設定のファイルの確かめの記憶に、まだ読んだ結果がないリポジトリ。省くと、すべて読んである。 */
   unreadConfigs?: readonly string[];
+  /** 生きているプロダクトが結んだ拡張リポジトリ。 */
+  extensions?: readonly string[];
+  /** 拡張リポジトリのうち、まだ中身を読んでいないもの。 */
+  unreadExtensions?: readonly string[];
+  /** 拡張リポジトリの確かめを頼まれた時刻(ミリ秒)。 */
+  extensionRequestedAt?: Readonly<Record<string, number>>;
   /** リポジトリの行の登録した時刻。鍵は行の ID。省いた行は、サーバーを起こした時刻より前に登録したものとする。 */
   registeredAt?: Readonly<Record<string, Date>>;
   /** PR の取り込みの、次の時刻。省くと、まだ一度も鳴っていない。 */
@@ -227,6 +235,11 @@ function setUp(options: Options = {}) {
       countOpenPullRequests: () => options.inReview ?? 0,
     },
     products: {
+      listLiveExtensions: () =>
+        (options.extensions ?? []).map((fullName) => ({
+          fullName,
+          githubId: `X_${fullName}`,
+        })),
       listRepositoryRegistrations: () =>
         new Map(Object.entries(options.registeredAt ?? {})),
       listRegisteredRepositories: () => {
@@ -239,6 +252,15 @@ function setUp(options: Options = {}) {
         !reads.readAll && options.unreadConfigs?.includes(repository) === true
           ? undefined
           : { sha: "a".repeat(40), read: { kind: "missing" } },
+    },
+    extensionChecks: {
+      // 結んだ拡張リポジトリの ID は、`X_` に名前を続けたもの。
+      last: (githubId) =>
+        options.unreadExtensions?.includes(githubId.slice(2)) === true
+          ? undefined
+          : { kind: "unsynced", empty: false },
+      requestedAt: (githubId) =>
+        options.extensionRequestedAt?.[githubId.slice(2)],
     },
     control: { hasActive: () => options.active ?? false },
     blocks,
@@ -523,6 +545,54 @@ describe("createGetFactory", () => {
     await getFactory();
 
     expect(reads.rows).toBe(1);
+  });
+
+  describe("configsUnread for the extension repositories", () => {
+    const UNREAD = {
+      extensions: ["acme/kit"],
+      unreadExtensions: ["acme/kit"],
+    };
+
+    test("is true while the contents of a linked extension repository have not been read", async () => {
+      const { getFactory } = setUp(UNREAD);
+
+      expect((await getFactory()).configsUnread).toBe(true);
+    });
+
+    test("is false once they have been read", async () => {
+      const { getFactory } = setUp({ extensions: ["acme/kit"] });
+
+      expect((await getFactory()).configsUnread).toBe(false);
+    });
+
+    test("stops after a while from the start of the server", async () => {
+      const { getFactory, clock } = setUp(UNREAD);
+      clock.now = new Date(NOW.getTime() + 60_000);
+
+      expect((await getFactory()).configsUnread).toBe(false);
+    });
+
+    test("counts from the time the check was asked for", async () => {
+      const { getFactory, clock } = setUp({
+        ...UNREAD,
+        extensionRequestedAt: {
+          "acme/kit": NOW.getTime() + 30_000,
+        },
+      });
+      clock.now = new Date(NOW.getTime() + 89_999);
+
+      expect((await getFactory()).configsUnread).toBe(true);
+    });
+
+    test("stops a while after the check was asked for", async () => {
+      const { getFactory, clock } = setUp({
+        ...UNREAD,
+        extensionRequestedAt: { "acme/kit": NOW.getTime() + 30_000 },
+      });
+      clock.now = new Date(NOW.getTime() + 90_000);
+
+      expect((await getFactory()).configsUnread).toBe(false);
+    });
   });
 
   describe("configsUnread", () => {

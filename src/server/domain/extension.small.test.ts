@@ -50,6 +50,24 @@ function repositoryStage(
   };
 }
 
+function productStage(
+  overrides: Partial<StageExtensions> = {},
+): StageExtensions {
+  return {
+    stage: "product",
+    sha: "def456",
+    instructions: [{ name: "instructions.md", content: "product rules" }],
+    skills: [],
+    agents: [],
+    mcpServers: {},
+    allow: [],
+    deny: [],
+    reserved: [],
+    skipped: [],
+    ...overrides,
+  };
+}
+
 function mergedOk(stages: readonly StageExtensions[]) {
   const result = mergeExtensions(stages);
   if (!result.ok) throw new Error("expected the merge to succeed");
@@ -63,6 +81,71 @@ describe("mergeExtensions", () => {
     expect(merged.instructions).toBe(
       `## ファクトリーの本体\n\nfactory rules\n\n## リポジトリの拡張\n\nrepository rules\n\n${PRIORITY}`,
     );
+  });
+
+  test("lays the product stage between the factory and the repository with its own heading", () => {
+    const merged = mergedOk([
+      factoryStage(),
+      productStage(),
+      repositoryStage(),
+    ]);
+
+    expect(merged.instructions).toBe(
+      `## ファクトリーの本体\n\nfactory rules\n\n## プロダクトの拡張\n\nproduct rules\n\n## リポジトリの拡張\n\nrepository rules\n\n${PRIORITY}`,
+    );
+  });
+
+  test("lets the repository replace a skill of the product, which replaced one of the factory", () => {
+    const merged = mergedOk([
+      factoryStage({ skills: [{ name: "lint", source: "bundled/lint" }] }),
+      productStage({ skills: [{ name: "lint", source: "skills/lint" }] }),
+      repositoryStage({
+        skills: [{ name: "lint", source: ".claude/skills/lint" }],
+      }),
+    ]);
+
+    expect(merged.skills).toEqual([
+      { name: "lint", source: ".claude/skills/lint", stage: "repository" },
+    ]);
+  });
+
+  test("keeps the skill of the product when the repository has none by that name", () => {
+    const merged = mergedOk([
+      factoryStage(),
+      productStage({ skills: [{ name: "lint", source: "skills/lint" }] }),
+      repositoryStage(),
+    ]);
+
+    expect(merged.skills).toEqual([
+      { name: "lint", source: "skills/lint", stage: "product" },
+    ]);
+  });
+
+  test("records parts of the product stage with its stage and commit", () => {
+    const merged = mergedOk([
+      factoryStage(),
+      productStage({ mcpServers: { docs: {} } }),
+    ]);
+
+    expect(merged.record).toContainEqual({
+      kind: "mcp",
+      name: "docs",
+      stage: "product",
+      sha: "def456",
+    });
+  });
+
+  test("unions the rules of the product with the others and lets deny win", () => {
+    const merged = mergedOk([
+      factoryStage({ deny: ["Bash(gh:*)"] }),
+      productStage({ allow: ["Bash(gh:*)"], deny: ["Edit"] }),
+      repositoryStage({ allow: ["Read"] }),
+    ]);
+
+    expect([merged.allow, merged.deny]).toEqual([
+      ["Bash(gh:*)", "Read"],
+      ["Bash(gh:*)", "Edit"],
+    ]);
   });
 
   test("omits the heading of a stage without instructions", () => {
@@ -168,7 +251,9 @@ describe("mergeExtensions", () => {
 
       expect(result).toEqual({
         ok: false,
-        errors: [{ kind: "reserved_name", name: "afk-core" }],
+        errors: [
+          { kind: "reserved_name", name: "afk-core", stage: "repository" },
+        ],
       });
     },
   );
@@ -187,7 +272,9 @@ describe("mergeExtensions", () => {
 
       expect(result).toEqual({
         ok: false,
-        errors: [{ kind: "reserved_name", name: "afk-core" }],
+        errors: [
+          { kind: "reserved_name", name: "afk-core", stage: "repository" },
+        ],
       });
     },
   );
@@ -202,7 +289,9 @@ describe("mergeExtensions", () => {
 
     expect(result).toEqual({
       ok: false,
-      errors: [{ kind: "reserved_name", name: "afk-caf\u00e9" }],
+      errors: [
+        { kind: "reserved_name", name: "afk-caf\u00e9", stage: "repository" },
+      ],
     });
   });
 
@@ -219,7 +308,16 @@ describe("mergeExtensions", () => {
 
     expect(result).toEqual({
       ok: false,
-      errors: [{ kind: "colliding_names", name: "Foo", other: "foo" }],
+      errors: [
+        {
+          kind: "colliding_names",
+          name: "Foo",
+          other: "foo",
+          part: "skill",
+          stage: "repository",
+          otherStage: "repository",
+        },
+      ],
     });
   });
 
@@ -236,7 +334,16 @@ describe("mergeExtensions", () => {
 
     expect(result).toEqual({
       ok: false,
-      errors: [{ kind: "colliding_names", name: "Bar", other: "bar" }],
+      errors: [
+        {
+          kind: "colliding_names",
+          name: "Bar",
+          other: "bar",
+          part: "agent",
+          stage: "repository",
+          otherStage: "repository",
+        },
+      ],
     });
   });
 
@@ -252,6 +359,65 @@ describe("mergeExtensions", () => {
     expect(result.ok).toBe(true);
   });
 
+  test("reports a reserved name used by the product stage under the product stage", () => {
+    const result = mergeExtensions([
+      factoryStage({ reserved: ["afk-core"] }),
+      productStage({
+        skills: [{ name: "afk-core", source: "skills/afk-core" }],
+      }),
+      repositoryStage(),
+    ]);
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [{ kind: "reserved_name", name: "afk-core", stage: "product" }],
+    });
+  });
+
+  test("reports a reserved name once for each stage that uses it", () => {
+    const result = mergeExtensions([
+      factoryStage({ reserved: ["afk-core"] }),
+      productStage({
+        skills: [{ name: "afk-core", source: "skills/afk-core" }],
+      }),
+      repositoryStage({
+        agents: [{ name: "afk-core", source: ".claude/agents/afk-core.md" }],
+      }),
+    ]);
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [
+        { kind: "reserved_name", name: "afk-core", stage: "product" },
+        { kind: "reserved_name", name: "afk-core", stage: "repository" },
+      ],
+    });
+  });
+
+  test("reports skills of the product and the repository whose names differ only in case", () => {
+    const result = mergeExtensions([
+      factoryStage(),
+      productStage({ skills: [{ name: "Foo", source: "skills/Foo" }] }),
+      repositoryStage({
+        skills: [{ name: "foo", source: ".claude/skills/foo" }],
+      }),
+    ]);
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [
+        {
+          kind: "colliding_names",
+          name: "Foo",
+          other: "foo",
+          part: "skill",
+          stage: "product",
+          otherStage: "repository",
+        },
+      ],
+    });
+  });
+
   test("reports a reserved name once when several parts use it", () => {
     const result = mergeExtensions([
       factoryStage({ reserved: ["afk-core"] }),
@@ -264,7 +430,9 @@ describe("mergeExtensions", () => {
 
     expect(result).toEqual({
       ok: false,
-      errors: [{ kind: "reserved_name", name: "afk-core" }],
+      errors: [
+        { kind: "reserved_name", name: "afk-core", stage: "repository" },
+      ],
     });
   });
 
@@ -282,8 +450,8 @@ describe("mergeExtensions", () => {
     expect(result).toEqual({
       ok: false,
       errors: [
-        { kind: "reserved_name", name: "afk-core" },
-        { kind: "reserved_name", name: "afk-rules" },
+        { kind: "reserved_name", name: "afk-core", stage: "repository" },
+        { kind: "reserved_name", name: "afk-rules", stage: "repository" },
       ],
     });
   });

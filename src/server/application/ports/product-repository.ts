@@ -116,8 +116,19 @@ export interface ProductRepository {
     expectedGithubId: string,
   ): "cleared" | "product_not_found" | "changed";
 
+  /**
+   * 拡張リポジトリの名前を、GitHub が答えた今の名前に書き換える。
+   *
+   * その `githubId` を結んでいる、消したプロダクトも含むすべてのプロダクトの行を、1つの文で書き換える。ID と、結んだプロダクトは変えない。
+   * 着手の前の確かめが、改名に気づいたときに呼ぶ。
+   */
+  renameExtension(githubId: string, fullName: string): void;
+
   /** 消したプロダクトのものも含めて、すべてのプロダクトの拡張リポジトリを返す。作業するリポジトリの候補から除くために使う。 */
   listExtensionRepositories(): readonly RepositoryOwner[];
+
+  /** 生きているプロダクトの拡張リポジトリを、作った順に返す。結んでいないプロダクトは含めない。同じリポジトリを結んだプロダクトの数だけ、重ねて返す。拡張リポジトリの中身を確かめるために使う。 */
+  listLiveExtensions(): readonly ProductExtension[];
 
   /** 消したプロダクトのものも含めて、すべてのプロダクトの作業するリポジトリを返す。拡張リポジトリの候補から除くために使う。 */
   listWorkRepositories(): readonly RepositoryOwner[];

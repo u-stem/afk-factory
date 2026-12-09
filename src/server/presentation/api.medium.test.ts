@@ -33,6 +33,7 @@ import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
+import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
 import { createRecheckRepository } from "@/server/application/recheck-repository";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
@@ -222,6 +223,7 @@ beforeEach(() => {
     getProduct: createGetProduct({
       repository: productRepository,
       configs: { last: () => undefined },
+      extensionChecks: { last: () => undefined },
     }),
     renameProduct: createRenameProduct({
       repository: productRepository,
@@ -242,9 +244,26 @@ beforeEach(() => {
     setProductExtension: createSetProductExtension({
       repository: productRepository,
       github,
+      extensionChecks: { forget: () => undefined },
+      blocks,
+      onMayStart: () => undefined,
     }),
     clearProductExtension: createClearProductExtension({
       repository: productRepository,
+      blocks,
+      onMayStart: () => undefined,
+    }),
+    recheckProductExtension: createRecheckProductExtension({
+      products: productRepository,
+      extensionChecks: {
+        invalidate: () => undefined,
+        beginRound: () => ({
+          check: async () => ({ kind: "unsynced", empty: false }),
+        }),
+      },
+      blocks,
+      gitTurn: (task) => task(),
+      onMayStart: () => undefined,
     }),
     restoreRepository: createRestoreRepository({
       repository: productRepository,
@@ -260,7 +279,9 @@ beforeEach(() => {
         clock: systemClock,
       }),
       configs: {
-        beginRound: () => ({ check: async () => ({ kind: "unsynced" }) }),
+        beginRound: () => ({
+          check: async () => ({ kind: "unsynced", empty: false }),
+        }),
       },
       blocks,
       gitTurn: (task) => task(),
@@ -274,6 +295,7 @@ beforeEach(() => {
       onError: () => undefined,
     }),
     getFactory: createGetFactory({
+      extensionChecks: { last: () => undefined, requestedAt: () => undefined },
       settings: settingsRepository,
       status: {
         login: async () => ({ loggedIn: false, expiresAt: null }),
@@ -460,6 +482,8 @@ async function addItem(): Promise<string> {
 async function addRunningItem(): Promise<string> {
   const id = await addItem();
   createSqliteRunRepository(db).add({
+    extensionRepository: null,
+    extensionSha: null,
     id: "run-1",
     workItemId: id,
     attempt: 1,
@@ -535,6 +559,7 @@ describe("assembled API", () => {
         repository: null,
         startBlocker: "no_product",
         configIssues: null,
+        extensionIssues: null,
         canceledMidRun: false,
         commentIntake: null,
         commentIntakeResumesAt: null,
@@ -549,6 +574,8 @@ describe("assembled API", () => {
     const id = await addItem();
     const runs = createSqliteRunRepository(db);
     runs.add({
+      extensionRepository: null,
+      extensionSha: null,
       id: "run-1",
       workItemId: id,
       attempt: 1,
@@ -565,6 +592,8 @@ describe("assembled API", () => {
       prUrl: "https://github.com/acme/web/pull/7",
     });
     runs.add({
+      extensionRepository: null,
+      extensionSha: null,
       id: "run-2",
       workItemId: id,
       attempt: 2,
@@ -1449,6 +1478,8 @@ describe("assembled close-and-retry API", () => {
     const id = await addItem();
     const runs = createSqliteRunRepository(db);
     runs.add({
+      extensionRepository: null,
+      extensionSha: null,
       id: "run-1",
       workItemId: id,
       attempt: 1,
@@ -1575,6 +1606,8 @@ describe("assembled CI files API", () => {
     const id = await addItem();
     const at = new Date("2026-12-06T09:00:00.000Z");
     createSqliteRunRepository(db).add({
+      extensionRepository: null,
+      extensionSha: null,
       id: HELD_RUN_ID,
       workItemId: id,
       attempt: 1,
@@ -1695,6 +1728,8 @@ describe("assembled change request API", () => {
     const id = await addItem();
     const runs = createSqliteRunRepository(db);
     runs.add({
+      extensionRepository: null,
+      extensionSha: null,
       id: "run-1",
       workItemId: id,
       attempt: 1,
@@ -1889,6 +1924,8 @@ describe("assembled revision run API", () => {
     const id = await addItem();
     const runs = createSqliteRunRepository(db);
     runs.add({
+      extensionRepository: null,
+      extensionSha: null,
       id: "run-1",
       workItemId: id,
       attempt: 1,
@@ -1915,6 +1952,8 @@ describe("assembled revision run API", () => {
     createSqliteWorkItemRepository(db).startRevision({
       requestId: queued?.id ?? "",
       run: {
+        extensionRepository: null,
+        extensionSha: null,
         id: "run-2",
         workItemId: id,
         attempt: 2,

@@ -30,6 +30,8 @@ function setUp(result: "added" | "name_taken" = "added") {
     setExtension: () => "set",
     clearExtension: () => "cleared",
     listExtensionRepositories: () => [],
+    listLiveExtensions: () => [],
+    renameExtension: () => {},
     listWorkRepositories: () => [],
   };
   let issued = 0;

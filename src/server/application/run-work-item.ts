@@ -1,8 +1,10 @@
+import { ExtensionWriteError } from "@/server/application/ports/extension-store";
 import type { Run } from "@/server/application/ports/run-repository";
 import { workTreePath } from "@/server/application/run-paths";
 import { createAgentSession } from "@/server/application/run-work-item-agent";
 import {
   outputTail,
+  type PinnedExtension,
   type RunContext,
   RunFailure,
   RunPaused,
@@ -12,6 +14,7 @@ import {
 } from "@/server/application/run-work-item-context";
 import {
   failureChanges,
+  pinnedExtension,
   type PreparedRun,
   readConfig,
   type RunFlow,
@@ -38,14 +41,23 @@ import { verifyWithFixes } from "@/server/application/run-work-item-verify";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
 import {
   type ExtensionError,
+  type ExtensionStage,
+  type MergedExtensions,
   mergeExtensions,
+  type StageExtensions,
 } from "@/server/domain/extension";
+import {
+  boundIssues,
+  type ExtensionIssue,
+  extensionIssueText,
+} from "@/server/domain/extension-issue";
 import {
   finishedPreparing,
   isRevision,
   rangeBaseOf,
   workTreeOwnerId,
 } from "@/server/domain/run";
+import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 import { isSetupKind } from "@/server/domain/work-item";
 
 export type RunWorkItem = (runId: string) => Promise<void>;
@@ -143,6 +155,8 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
   stop.check();
   if (!synced.ok) throw new RunFailure("setup_failed", synced.detail);
   const { sha } = synced;
+  // 拡張リポジトリのコミットは、着手の前の確かめが決めて、実行に書いてある。ここでは取り込まず、複製のそのコミットだけを読む。
+  const extension = pinnedExtension(run);
   // 向き先も書く。再開のときに、ネットワークに出ずに使うため。
   deps.runs.update(run.id, {
     startSha: sha,
@@ -188,12 +202,13 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
     defaultBranch: synced.defaultBranch,
     worktree,
     config,
+    extension,
     usage,
   });
 }
 
 // 準備を終えた実行を、worktree と着手のコミットを引き継いで開き直す。setup は流し直さない。
-// ネットワークには出ない。複製を最新にしないので、着手のコミットも、読む設定と拡張も変わらない。
+// ネットワークには出ない。複製を最新にしないので、着手のコミットも、拡張リポジトリのコミットも、読む設定と拡張も変わらない。
 // 修正の実行は、PR を作った実行の worktree を使う。
 async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
   const { deps, run, stop } = flow;
@@ -238,6 +253,7 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
     defaultBranch: run.defaultBranch,
     worktree,
     config,
+    extension: pinnedExtension(run),
     usage,
   });
 }
@@ -258,28 +274,140 @@ async function refuseExistingConfig(flow: RunFlow, sha: string): Promise<void> {
   }
 }
 
+// 段の、失敗の詳細での言い方。
+const STAGE_SUBJECTS: Readonly<Record<ExtensionStage, string>> = {
+  factory: "the factory",
+  product: "the product extension",
+  repository: "the repository",
+};
+
+// 本体が予約した名前を使える、後の段。
+const LATER_STAGES = ["product", "repository"] as const;
+
+// 予約した名前を使った段が、置き換えられない理由と、直す場所。
+const RESERVED_NAME_GUIDANCE: Readonly<
+  Record<(typeof LATER_STAGES)[number], string>
+> = {
+  product:
+    "a product extension cannot replace them: rename or remove them in the extension repository",
+  repository:
+    "a repository cannot replace them: rename or remove them in the repository",
+};
+
 // 拡張を重ねられなかった理由の文。予約した名前は、置き換えられない理由と直し方を添える。
+// 段ごとに文を分ける。どの段の拡張を直すかが分かるようにするため。
 function extensionErrorText(errors: readonly ExtensionError[]): string {
-  const reserved = errors.flatMap((error) =>
-    error.kind === "reserved_name" ? [error.name] : [],
-  );
-  const colliding = errors.flatMap((error) =>
-    error.kind === "colliding_names"
-      ? [`${error.name} and ${error.other}`]
-      : [],
-  );
-  return [
-    ...(reserved.length === 0
+  const reserved = LATER_STAGES.flatMap((stage) => {
+    const names = errors.flatMap((error) =>
+      error.kind === "reserved_name" && error.stage === stage
+        ? [error.name]
+        : [],
+    );
+    return names.length === 0
       ? []
       : [
-          `the repository uses names reserved by the factory: ${reserved.join(", ")}. The factory ships these itself and a repository cannot replace them: rename or remove them in the repository`,
-        ]),
+          `${STAGE_SUBJECTS[stage]} uses names reserved by the factory: ${names.join(", ")}. The factory ships these itself and ${RESERVED_NAME_GUIDANCE[stage]}`,
+        ];
+  });
+  const colliding = errors.flatMap((error) =>
+    error.kind === "colliding_names" ? [error] : [],
+  );
+  const stages = [
+    ...new Set(colliding.flatMap((error) => [error.stage, error.otherStage])),
+  ];
+  const subject = stages.map((stage) => STAGE_SUBJECTS[stage]);
+  const pairs = colliding.map((error) =>
+    stages.length === 1
+      ? `${error.name} and ${error.other}`
+      : `${error.name} (${STAGE_SUBJECTS[error.stage]}) and ${error.other} (${STAGE_SUBJECTS[error.otherStage]})`,
+  );
+  return [
+    ...reserved,
     ...(colliding.length === 0
       ? []
       : [
-          `the repository has parts whose names differ only in case or form, so they would overwrite each other: ${colliding.join(", ")}. Rename or remove one of each pair`,
+          `${subject.join(" and ")} ${subject.length === 1 ? "has" : "have"} parts whose names differ only in case or form, so they would overwrite each other: ${pairs.join(", ")}. Rename or remove one of each pair`,
         ]),
   ].join("; ");
+}
+
+// 拡張リポジトリの読み出しが、決めたコミットで失敗した理由の文。
+function productIssuesText(
+  extension: PinnedExtension,
+  issues: readonly ExtensionIssue[],
+): string {
+  const bounded = boundIssues(issues);
+  const more = bounded.omitted > 0 ? [`and ${bounded.omitted} more`] : [];
+  return `the product extension ${extension.repository} at ${extension.sha.slice(0, SHORT_SHA_LENGTH)} is invalid: ${[...bounded.items.map(extensionIssueText), ...more].join("; ")}. Fix the extension repository, then retry`;
+}
+
+// 段を決めたコミットから読む。コミットを読めなければ、拡張なしで走らせず、実行を失敗にする。
+// 利用者に見せる文には、git の出力とホストのパスを入れない。詳細はログに残す。
+async function readStage<T>(
+  flow: RunFlow,
+  target: {
+    readonly stage: "product" | "repository";
+    /** 利用者に見せる文での呼び方。 */
+    readonly subject: string;
+    readonly sha: string;
+  },
+  read: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    // 止めた後の失敗は、止めた側が書く。
+    flow.stop.check();
+    const short = target.sha.slice(0, SHORT_SHA_LENGTH);
+    flow.deps.logError(
+      `Failed to read the ${target.stage} extension of run ${flow.run.id} (${target.subject} at ${short}):`,
+      error,
+    );
+    throw new RunFailure(
+      "setup_failed",
+      `could not read ${target.subject} at ${short}, so the run was not started`,
+    );
+  }
+}
+
+// 本体にプロダクトの拡張、リポジトリの拡張を、広い順に重ねる段を組み立てる。
+// プロダクトの拡張は、読めない部品を捨てずに、壊れていれば実行を止める。
+async function layerStages(
+  flow: RunFlow,
+  prepared: PreparedRun,
+): Promise<readonly StageExtensions[]> {
+  const { deps, run, item } = flow;
+  const factory = isSetupKind(item.kind)
+    ? deps.factorySetupStage
+    : deps.factoryStage;
+  const repository = await readStage(
+    flow,
+    {
+      stage: "repository",
+      subject: `the extension of the repository ${run.repository}`,
+      sha: prepared.sha,
+    },
+    () => deps.readRepositoryStage(deps.git, run.repository, prepared.sha),
+  );
+  if (prepared.extension === null) return [factory, repository];
+  const { extension } = prepared;
+  const product = await readStage(
+    flow,
+    {
+      stage: "product",
+      subject: `the product extension ${extension.repository}`,
+      sha: extension.sha,
+    },
+    () => deps.readProductStage(deps.git, extension.repository, extension.sha),
+  );
+  if (!product.ok) {
+    flow.stop.check();
+    throw new RunFailure(
+      "extension_mismatch",
+      productIssuesText(extension, product.issues),
+    );
+  }
+  return [factory, product.stage, repository];
 }
 
 // 拡張を組み立てて書き、セッションを開く。再開のときも書き直す。
@@ -291,10 +419,7 @@ async function openSession(
   const { deps, run, item, stop } = flow;
   const runDir = `${deps.dirs.runs}/${run.id}`;
   // 初期設定の skill は、初期設定の項目にだけ渡す。ふつうの作業項目の記録と指示を、ふやさないため。
-  const merged = mergeExtensions([
-    isSetupKind(item.kind) ? deps.factorySetupStage : deps.factoryStage,
-    await deps.readRepositoryStage(deps.git, run.repository, prepared.sha),
-  ]);
+  const merged = mergeExtensions(await layerStages(flow, prepared));
   stop.check();
   if (!merged.ok) {
     throw new RunFailure(
@@ -302,11 +427,12 @@ async function openSession(
       extensionErrorText(merged.errors),
     );
   }
-  const extensions = await deps.extensions.write(runDir, merged.value, {
-    git: deps.git,
-    fullName: run.repository,
-    sha: prepared.sha,
-  });
+  const extensions = await writeExtensions(
+    flow,
+    runDir,
+    merged.value,
+    prepared,
+  );
   stop.check();
   deps.runs.update(run.id, {
     extensions: JSON.stringify(extensions.record),
@@ -321,6 +447,7 @@ async function openSession(
     defaultBranch: prepared.defaultBranch,
     worktree: prepared.worktree,
     config: prepared.config,
+    extension: prepared.extension,
     record: extensions.record,
     usage: prepared.usage,
     session: createAgentSession(deps, {
@@ -331,6 +458,37 @@ async function openSession(
       stop,
     }),
   };
+}
+
+// 拡張のファイルを書く。プロダクトの拡張の部品を書けなければ、捨てずに、拡張の食い違いの失敗にする。
+async function writeExtensions(
+  flow: RunFlow,
+  runDir: string,
+  merged: MergedExtensions,
+  prepared: PreparedRun,
+) {
+  const { deps, run } = flow;
+  try {
+    return await deps.extensions.write(runDir, merged, {
+      git: deps.git,
+      product:
+        prepared.extension === null
+          ? null
+          : {
+              fullName: prepared.extension.repository,
+              sha: prepared.extension.sha,
+            },
+      repository: { fullName: run.repository, sha: prepared.sha },
+    });
+  } catch (error) {
+    if (error instanceof ExtensionWriteError) {
+      throw new RunFailure(
+        "extension_mismatch",
+        `a part of ${STAGE_SUBJECTS[error.stage]} could not be written: ${error.message}`,
+      );
+    }
+    throw error;
+  }
 }
 
 // 止まった段階から続ける。準備からなら実装を頼み、実装か直しの途中なら、同じセッションに続きを頼む。
