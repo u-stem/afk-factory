@@ -9,6 +9,7 @@ import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckRepository } from "@/server/application/check-repository";
+import { createClearProductExtension } from "@/server/application/clear-product-extension";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createDeleteProduct } from "@/server/application/delete-product";
@@ -43,6 +44,7 @@ import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
+import { createSetProductExtension } from "@/server/application/set-product-extension";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartState } from "@/server/application/start-state";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
@@ -232,6 +234,13 @@ beforeEach(() => {
       onMayStart: () => undefined,
     }),
     removeRepository: createRemoveRepository({ repository: productRepository }),
+    setProductExtension: createSetProductExtension({
+      repository: productRepository,
+      github,
+    }),
+    clearProductExtension: createClearProductExtension({
+      repository: productRepository,
+    }),
     restoreRepository: createRestoreRepository({
       repository: productRepository,
       github,
@@ -255,6 +264,7 @@ beforeEach(() => {
     listRepositoryCandidates: createListRepositoryCandidates({
       cache: createSqliteRepositoryCandidateCache(db),
       github,
+      products: productRepository,
       clock: systemClock,
       onError: () => undefined,
     }),
@@ -931,6 +941,179 @@ describe("assembled product API", () => {
     await get("/api/github/repositories?refresh=1");
 
     expect(asked.lists).toBe(2);
+  });
+});
+
+// 拡張リポジトリを結ぶ。応答をそのまま返す。
+async function setExtension(
+  productId: string,
+  fullName: string,
+  ifEmpty = false,
+): Promise<Response> {
+  return send("PUT", `/api/products/${productId}/extension`, {
+    githubId: `R_${fullName}`,
+    ...(ifEmpty ? { ifEmpty } : {}),
+  });
+}
+
+// 拡張リポジトリを外す。外すつもりのリポジトリの ID を送る。
+async function clearExtension(
+  productId: string,
+  fullName: string,
+): Promise<Response> {
+  return send("DELETE", `/api/products/${productId}/extension`, {
+    githubId: `R_${fullName}`,
+  });
+}
+
+async function extensionOf(id: string) {
+  return z
+    .object({
+      extension: z.nullable(
+        z.object({ fullName: z.string(), githubId: z.string() }),
+      ),
+    })
+    .parse(await get(`/api/products/${id}`)).extension;
+}
+
+describe("assembled extension API", () => {
+  test("shows the extension repository set on the product", async () => {
+    const id = await addProduct("ブログ");
+    await setExtension(id, "acme/blog-kit");
+
+    expect(await extensionOf(id)).toEqual({
+      fullName: "acme/blog-kit",
+      githubId: "R_acme/blog-kit",
+    });
+  });
+
+  test("shows no extension repository once it is cleared", async () => {
+    const id = await addProduct("ブログ");
+    await setExtension(id, "acme/blog-kit");
+    expectNoContent(await clearExtension(id, "acme/blog-kit"));
+
+    expect(await extensionOf(id)).toBeNull();
+  });
+
+  test("keeps a newer link when an old screen clears the earlier one", async () => {
+    const id = await addProduct("ブログ");
+    await setExtension(id, "acme/blog-kit");
+    await setExtension(id, "acme/other-kit");
+
+    await clearExtension(id, "acme/blog-kit");
+
+    expect(await extensionOf(id)).toMatchObject({ fullName: "acme/other-kit" });
+  });
+
+  test("answers 409 when an old screen clears the earlier link", async () => {
+    const id = await addProduct("ブログ");
+    await setExtension(id, "acme/blog-kit");
+    await setExtension(id, "acme/other-kit");
+
+    const cleared = await clearExtension(id, "acme/blog-kit");
+
+    expect(cleared.status).toBe(409);
+  });
+
+  test("does not replace a newer link when undoing a clear", async () => {
+    const id = await addProduct("ブログ");
+    await setExtension(id, "acme/blog-kit");
+    await clearExtension(id, "acme/blog-kit");
+    await setExtension(id, "acme/other-kit");
+
+    const undone = await setExtension(id, "acme/blog-kit", true);
+
+    expect(undone.status).toBe(409);
+  });
+
+  test("keeps the newer link when undoing a clear is refused", async () => {
+    const id = await addProduct("ブログ");
+    await setExtension(id, "acme/other-kit");
+
+    await setExtension(id, "acme/blog-kit", true);
+
+    expect(await extensionOf(id)).toMatchObject({ fullName: "acme/other-kit" });
+  });
+
+  test("links again when undoing a clear and nothing is linked", async () => {
+    const id = await addProduct("ブログ");
+    await setExtension(id, "acme/blog-kit");
+    await clearExtension(id, "acme/blog-kit");
+
+    expectNoContent(await setExtension(id, "acme/blog-kit", true));
+
+    expect(await extensionOf(id)).toMatchObject({ fullName: "acme/blog-kit" });
+  });
+
+  test("refuses to register the extension repository as a work repository", async () => {
+    const id = await addProduct("ブログ");
+    await setExtension(id, "acme/blog-web");
+
+    const added = await send("POST", `/api/products/${id}/repositories`, {
+      githubId: "R_acme/blog-web",
+    });
+
+    expect(await added.json()).toEqual({
+      errors: [{ field: "repository", code: "registered_as_extension" }],
+    });
+  });
+
+  test("refuses to set a work repository as the extension repository", async () => {
+    const id = await addProduct("ブログ");
+    await addRepository(id, "acme/blog-web");
+
+    const set = await setExtension(id, "acme/blog-web");
+
+    expect(await set.json()).toEqual({
+      errors: [{ field: "extension", code: "registered_as_work_repository" }],
+    });
+  });
+
+  test("keeps the extension repository of a deleted product from work registration", async () => {
+    const id = await addProduct("ブログ");
+    const other = await addProduct("ストア");
+    await setExtension(id, "acme/blog-web");
+    await deleteProduct(id);
+
+    const added = await send("POST", `/api/products/${other}/repositories`, {
+      githubId: "R_acme/blog-web",
+    });
+
+    expect(added.status).toBe(400);
+  });
+
+  test("keeps the extension repository when the product is restored", async () => {
+    const id = await addProduct("ブログ");
+    await setExtension(id, "acme/blog-kit");
+    await deleteProduct(id);
+    expectNoContent(await send("POST", `/api/products/${id}/restore`, {}));
+
+    expect(await extensionOf(id)).toMatchObject({ fullName: "acme/blog-kit" });
+  });
+
+  test("leaves the extension repository out of the work candidates", async () => {
+    const id = await addProduct("ブログ");
+    await setExtension(id, "acme/blog-web");
+
+    expect(await get("/api/github/repositories")).toMatchObject({ items: [] });
+  });
+
+  test("leaves the work repository out of the extension candidates", async () => {
+    const id = await addProduct("ブログ");
+    await addRepository(id, "acme/blog-web");
+
+    expect(await get("/api/github/repositories?for=extension")).toMatchObject({
+      items: [],
+    });
+  });
+
+  test("offers a work repository as a work candidate", async () => {
+    const id = await addProduct("ブログ");
+    await addRepository(id, "acme/blog-web");
+
+    expect(await get("/api/github/repositories")).toMatchObject({
+      items: [{ fullName: "acme/blog-web" }],
+    });
   });
 });
 

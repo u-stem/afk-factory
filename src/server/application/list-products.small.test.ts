@@ -24,6 +24,10 @@ describe("createListProducts", () => {
       listRepositoryChecks: () => new Map(),
       listRepositoryRegistrations: () => new Map(),
       listRegisteredRepositories: () => [],
+      setExtension: () => "set",
+      clearExtension: () => "cleared",
+      listExtensionRepositories: () => [],
+      listWorkRepositories: () => [],
     };
 
     expect(createListProducts({ repository })()).toEqual(products);

@@ -75,6 +75,11 @@ export const products = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
     // 削除の印を付けた時刻。UTC のミリ秒。NULL なら生きているプロダクト。
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+    // 拡張リポジトリの正式な owner/name と GitHub の ID。2つとも NULL か、2つとも値を持つ。
+    // repositories の行にはしない。そこの行は、設定のファイルの確かめの対象で、作業項目が選べるため。
+    // 複数のプロダクトが、同じ拡張リポジトリを持ってよい。作業するリポジトリとの排他は、保存先のトランザクションが守る。
+    extensionFullName: text("extension_full_name"),
+    extensionGithubId: text("extension_github_id"),
   },
   (table) => [
     // 名前は、生きている行の中でだけ一意にする。消したプロダクトと同じ名前を、新しく付けられるようにするため。

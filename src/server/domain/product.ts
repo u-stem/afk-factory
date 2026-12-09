@@ -41,13 +41,25 @@ type RegisteredRepository = {
 };
 
 /**
+ * プロダクトに結んだ拡張リポジトリ。`fullName` は、結んだときに GitHub が返した正式な `owner/name`。
+ *
+ * `githubId` は、いつも持つ。登録のときに、ID で GitHub に確かめ直して結ぶため。
+ * 改名は追従しない。名前は、結んだときのままである。
+ */
+export type ProductExtension = {
+  readonly fullName: string;
+  readonly githubId: string;
+};
+
+/**
  * DB から読み戻した、生きているプロダクト。
  *
  * プロダクトは、作業項目が属する単位で、スクラムの「プロダクトのバックログ」にあたる。
- * リポジトリは `fullName` の順に並ぶ。
+ * リポジトリは `fullName` の順に並ぶ。拡張リポジトリは、結んでいなければ null。
  */
 export type Product = ProductValues & {
   readonly repositories: readonly RegisteredRepository[];
+  readonly extension: ProductExtension | null;
   /** 属する作業項目のうち、生きているものの数。消す前に確かめるかを、画面が決めるのに使う。 */
   readonly workItemCount: number;
 };

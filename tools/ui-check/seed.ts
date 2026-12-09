@@ -1,7 +1,7 @@
 import type { AddWorkItemBody } from "@/client/features/work-items/api/work-items-api";
 
 import type { FakeCommentsFile } from "./fake-gh";
-import { STORE_ORIGINS } from "./origins";
+import { BLOG_EXTENSION, STORE_ORIGINS } from "./origins";
 
 /** 実行を流す見本のプロダクトの名前。 */
 export const STORE_PRODUCT = "ストア";
@@ -96,17 +96,21 @@ export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
  * 最初のプロダクトは、リポジトリも作業項目もない。`/products/:empty-id` と `/products/:empty-id/settings` で撮る。
  * 2つ目はリポジトリと作業項目がある。`/products/:id` と `/products/:id/settings` で撮る。サイドバーでは、こちらが選ばれた状態も写る。
  * リポジトリは、候補の一覧の API から ID を引き、登録の API に ID を渡して登録する。偽の gh は、置き場のあるリポジトリを候補に返す。
- * 「ブログ」は3つのリポジトリを持つ。
+ * 「ブログ」は3つのリポジトリと、拡張リポジトリを持つ。
+ * 拡張リポジトリは、登録の API とは別の API で結ぶ。最初のプロダクトは結ばない。設定の画面に、結んでいない状態が写る。
  * 3つ目の「ストア」は、一時フォルダの origin(`origins.ts`)を持ち、エージェントの実行を本当に流す。
  */
 export const SEED_PRODUCTS: readonly {
   readonly name: string;
   readonly repositories: readonly string[];
+  /** 結ぶ拡張リポジトリの `owner/name`。省くと結ばない。 */
+  readonly extension?: string;
 }[] = [
   { name: "afk-factory", repositories: [] },
   {
     name: "ブログ",
     repositories: ["acme/blog-web", "acme/blog-api", "acme/blog-worker"],
+    extension: BLOG_EXTENSION,
   },
   {
     name: STORE_PRODUCT,

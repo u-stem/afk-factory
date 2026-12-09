@@ -47,7 +47,7 @@ function invalid(code: RepositoryFieldError["code"]): RegisterRepositoryResult {
  * @param deps 保存先、GitHub の問い合わせ、時刻と ID の ports、着手を確かめさせる関数。
  * @param productId 登録先のプロダクトの ID。
  * @param reference 登録するリポジトリの ID か、ID を持たない行の正式な名前。
- * @returns 登録した行の ID か、理由。使ってはいけないか登録済みなら `invalid`、gh で問い合わせられなければ `unavailable`、
+ * @returns 登録した行の ID か、理由。使ってはいけないか、登録済みか、どれかのプロダクトの拡張リポジトリなら `invalid`、gh で問い合わせられなければ `unavailable`、
  *   プロダクトがなければ `not_found`。
  */
 export async function registerRepository(
@@ -94,5 +94,5 @@ export async function registerRepository(
   }
   if (written === "product_not_found")
     return { ok: false, reason: "not_found" };
-  return invalid("already_registered");
+  return invalid(written);
 }

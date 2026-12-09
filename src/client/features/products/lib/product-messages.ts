@@ -1,8 +1,10 @@
 import type {
+  ExtensionRestoreFailure,
   ProductRestoreFailure,
   RepositoryRestoreFailure,
 } from "@/client/features/products/api/products-api";
 import {
+  describeExtensionError,
   describeRepositoryError,
   PRODUCT_NOT_FOUND_MESSAGE,
 } from "@/client/features/products/lib/product-errors";
@@ -130,6 +132,77 @@ export function canRetryRepositoryRestore(
   return (
     reason === "network" || reason === "server" || reason === "unavailable"
   );
+}
+
+/**
+ * 拡張リポジトリを結んだことの読み上げの文。
+ *
+ * @param fullName 結んだリポジトリの正式な `owner/name`。
+ * @returns `aria-live` で読み上げる文。
+ */
+export function extensionBoundMessage(fullName: string): string {
+  return `${fullName} を拡張リポジトリに結びました。`;
+}
+
+/**
+ * 拡張リポジトリを外したことを知らせる文。
+ *
+ * @param fullName 外したリポジトリの `owner/name`。
+ * @returns トーストの文。
+ */
+export function extensionRemovedMessage(fullName: string): string {
+  return `${fullName} を拡張リポジトリから外しました。`;
+}
+
+/**
+ * 外した拡張リポジトリを結び直すのに失敗したときの文。
+ *
+ * @param failure 結び直す API の失敗。`invalid` と `unavailable` は、サーバーが返したエラーのコードから文を作る。
+ *   `occupied` は、今は別のリポジトリを結んでいることを、1文で言う。
+ * @returns エラーのトーストの文。
+ */
+export function extensionRestoreFailureMessage(
+  failure: ExtensionRestoreFailure,
+): string {
+  if (failure.reason === "occupied") {
+    return "別のリポジトリを結んであるので、戻せません。";
+  }
+  if (failure.reason === "invalid" || failure.reason === "unavailable") {
+    const [first] = failure.errors;
+    return first === undefined
+      ? RESTORE_FAILED_MESSAGE
+      : describeExtensionError(first);
+  }
+  if (failure.reason === "not_found") return PRODUCT_NOT_FOUND_MESSAGE;
+  return RESTORE_FAILED_MESSAGE;
+}
+
+/**
+ * 拡張リポジトリを結び直すのに失敗したとき、エラーのトーストに再試行の「元に戻す」を置くかを決める。
+ *
+ * 断られたこと、別のリポジトリを結んでいること、プロダクトがもうないことは、何度試しても直らないので置かない。gh で問い合わせられなかったことは、やり直せば戻ることがあるので置く。
+ *
+ * @param reason 失敗の理由。
+ */
+export function canRetryExtensionRestore(
+  reason: ExtensionRestoreFailure["reason"],
+): boolean {
+  return (
+    reason === "network" || reason === "server" || reason === "unavailable"
+  );
+}
+
+/**
+ * 拡張リポジトリを結び直すのに失敗したとき、画面を読み直すかを決める。
+ *
+ * 断られたこと(別のタブで作業するリポジトリにしたなど)と、別のリポジトリを結んでいたことは、今の状態を出すために読み直す。
+ *
+ * @param reason 失敗の理由。
+ */
+export function reloadsOnExtensionRestoreFailure(
+  reason: ExtensionRestoreFailure["reason"],
+): boolean {
+  return reason === "invalid" || reason === "occupied";
 }
 
 /**
