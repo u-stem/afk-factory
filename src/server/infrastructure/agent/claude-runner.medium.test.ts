@@ -19,6 +19,7 @@ const SHORT_TIMEOUT_MS = 1000;
 
 const EXPECTED: ExpectedInit = {
   tools: ["Task", "Bash", "Read"],
+  disallowedTools: [],
   mcpServers: ["docs"],
   pluginName: "afk",
   skills: ["review"],
@@ -619,6 +620,166 @@ describe("createClaudeRunner", () => {
       "--",
       "Implement #12",
     ]);
+  });
+
+  describe("with deny rules to pass as launch arguments", () => {
+    const denying = {
+      ...EXPECTED,
+      disallowedTools: ["Bash(git push:*)", "Bash(gh:*)"],
+    };
+
+    test("passes each rule as its own value of --disallowedTools after --tools", async () => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+
+      await runner(command).run(request({ expected: denying }));
+
+      expect(writtenArgs().slice(9, 15)).toEqual([
+        "--tools",
+        "Task,Bash,Read",
+        "--disallowedTools",
+        "Bash(git push:*)",
+        "Bash(gh:*)",
+        "--append-system-prompt-file",
+      ]);
+    });
+
+    test("keeps the prompt after -- in the exact argument list", async () => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+
+      await runner(command).run(request({ expected: denying }));
+
+      expect(writtenArgs()).toEqual([
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--setting-sources",
+        "",
+        "--permission-mode",
+        "bypassPermissions",
+        "--strict-mcp-config",
+        "--tools",
+        "Task,Bash,Read",
+        "--disallowedTools",
+        "Bash(git push:*)",
+        "Bash(gh:*)",
+        "--append-system-prompt-file",
+        "/run/ext/instructions.md",
+        "--settings",
+        "/run/ext/settings.json",
+        "--mcp-config",
+        "/run/ext/mcp.json",
+        "--plugin-dir",
+        "/run/ext/plugin",
+        "--max-budget-usd",
+        "2.5",
+        "--",
+        "Implement #12",
+      ]);
+    });
+
+    test("keeps the exact argument list with --resume and --json-schema", async () => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+
+      await runner(command).run(
+        request({
+          expected: denying,
+          resumeSessionId: "session-0",
+          jsonSchema: '{"type":"object"}',
+        }),
+      );
+
+      expect(writtenArgs()).toEqual([
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--setting-sources",
+        "",
+        "--permission-mode",
+        "bypassPermissions",
+        "--strict-mcp-config",
+        "--tools",
+        "Task,Bash,Read",
+        "--disallowedTools",
+        "Bash(git push:*)",
+        "Bash(gh:*)",
+        "--append-system-prompt-file",
+        "/run/ext/instructions.md",
+        "--settings",
+        "/run/ext/settings.json",
+        "--mcp-config",
+        "/run/ext/mcp.json",
+        "--plugin-dir",
+        "/run/ext/plugin",
+        "--max-budget-usd",
+        "2.5",
+        "--resume",
+        "session-0",
+        "--json-schema",
+        '{"type":"object"}',
+        "--",
+        "Implement #12",
+      ]);
+    });
+
+    test("gives a session without tools the settings file that turns the hooks off", async () => {
+      const command = fakeClaude(lines({ ...INIT, tools: [] }, SUCCESS));
+
+      await runner(command).run(
+        request({
+          expected: { ...denying, tools: [] },
+          jsonSchema: '{"type":"object"}',
+        }),
+      );
+
+      expect(writtenArgs()).toEqual([
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--setting-sources",
+        "",
+        "--permission-mode",
+        "bypassPermissions",
+        "--strict-mcp-config",
+        "--tools",
+        "",
+        "--disallowedTools",
+        "Bash(git push:*)",
+        "Bash(gh:*)",
+        "--append-system-prompt-file",
+        "/run/ext/instructions.md",
+        "--settings",
+        "/run/ext/settings.no-hooks.json",
+        "--mcp-config",
+        "/run/ext/mcp.json",
+        "--plugin-dir",
+        "/run/ext/plugin",
+        "--max-budget-usd",
+        "2.5",
+        "--json-schema",
+        '{"type":"object"}',
+        "--",
+        "Implement #12",
+      ]);
+    });
+
+    test("gives a session with tools the settings file that keeps the hooks", async () => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+
+      await runner(command).run(request({ expected: denying }));
+
+      expect(writtenArgs()).toContain("/run/ext/settings.json");
+    });
+
+    test("leaves out --disallowedTools when there are no rules", async () => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+
+      await runner(command).run(request());
+
+      expect(writtenArgs()).not.toContain("--disallowedTools");
+    });
   });
 
   test("turns off every built-in tool when none are expected", async () => {

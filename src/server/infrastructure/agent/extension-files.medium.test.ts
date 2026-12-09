@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -803,6 +804,143 @@ describe("readRepositoryStage", () => {
     ]);
   });
 
+  describe("with frontmatter that the factory rewrites", () => {
+    const withHooks =
+      "---\nname: x\nhooks:\n  Stop: []\nmodel: opus\n---\nbody\n";
+    const plain = "---\nname: x\n---\nbody\n";
+
+    test("reads a skill that has keys it will not pass on", async () => {
+      const sha = await commitToOrigin({
+        ".claude/skills/guard/SKILL.md": withHooks,
+      });
+
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skills,
+      ).toEqual([{ name: "guard", source: ".claude/skills/guard" }]);
+    });
+
+    test("reads an agent that has keys it will not pass on", async () => {
+      const sha = await commitToOrigin({
+        ".claude/agents/guard.md": withHooks,
+      });
+
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).agents,
+      ).toEqual([{ name: "guard", source: ".claude/agents/guard.md" }]);
+    });
+
+    test("names the keys it drops from the skill and from the agent", async () => {
+      const sha = await commitToOrigin({
+        ".claude/skills/guard/SKILL.md": withHooks,
+        ".claude/agents/guard.md": withHooks,
+      });
+
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+      ).toEqual([
+        ".claude/skills/guard/SKILL.md: ignored frontmatter keys: hooks, model",
+        ".claude/agents/guard.md: ignored frontmatter keys: hooks, model",
+      ]);
+    });
+
+    test("notes nothing when every key is passed on", async () => {
+      const sha = await commitToOrigin({
+        ".claude/skills/lint/SKILL.md": plain,
+        ".claude/agents/reviewer.md": plain,
+      });
+
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+      ).toEqual([]);
+    });
+
+    test.each([
+      [
+        "is not closed",
+        "---\nname: x\nbody\n",
+        "its frontmatter is not closed",
+      ],
+      [
+        "is not valid YAML",
+        "---\ndescription: a: b\n---\n",
+        "its frontmatter is not valid YAML",
+      ],
+      [
+        "is not a mapping",
+        "---\n- a\n---\n",
+        "its frontmatter is not a mapping",
+      ],
+      [
+        "has a key of the wrong type",
+        "---\nname: [a]\n---\n",
+        "its frontmatter key name has the wrong type",
+      ],
+      [
+        "is longer than the limit",
+        `---\nname: ${"x".repeat(300_000)}\n---\n`,
+        "its frontmatter is longer than 262144 characters",
+      ],
+    ])(
+      "does not read a skill whose frontmatter %s",
+      async (_case, text, reason) => {
+        const sha = await commitToOrigin({
+          ".claude/skills/guard/SKILL.md": text,
+        });
+
+        expect(
+          await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS),
+        ).toMatchObject({
+          skills: [],
+          skipped: [`.claude/skills/guard/SKILL.md: ignored because ${reason}`],
+        });
+      },
+    );
+
+    test("does not read an agent whose frontmatter cannot be rewritten", async () => {
+      const sha = await commitToOrigin({
+        ".claude/agents/guard.md": "---\ntools: [a, 5]\n---\n",
+      });
+
+      expect(
+        await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS),
+      ).toMatchObject({
+        agents: [],
+        skipped: [
+          ".claude/agents/guard.md: ignored because its frontmatter key tools has the wrong type",
+        ],
+      });
+    });
+
+    test("reads a skill that mentions hooks only in its body", async () => {
+      const sha = await commitToOrigin({
+        ".claude/skills/docs/SKILL.md": "---\nname: docs\n---\nhooks:\n",
+      });
+
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+      ).toEqual([]);
+    });
+
+    test("leaves out a skill whose SKILL.md cannot be read", async () => {
+      const sha = await commitToOrigin({
+        ".claude/skills/lint/SKILL.md": plain,
+      });
+      const failing: GitWorkspace = {
+        ...git,
+        readFile: async () => undefined,
+      };
+
+      expect(
+        await readRepositoryStage(failing, FULL_NAME, sha, FACTORY_PORTS),
+      ).toMatchObject({
+        skills: [],
+        skipped: [
+          ".claude/skills/lint/SKILL.md: ignored because its content could not be read",
+        ],
+      });
+    });
+  });
+
   test("ignores a skill folder without SKILL.md", async () => {
     const sha = await commitToOrigin({
       ".claude/skills/draft/notes.md": "notes",
@@ -1220,8 +1358,9 @@ describe("readRepositoryStage", () => {
 async function mergedWith(
   files: Readonly<Record<string, string>>,
   gitlinks: Readonly<Record<string, string>> = {},
+  blobs: Readonly<Record<string, string>> = {},
 ): Promise<{ merged: MergedExtensions; sha: string }> {
-  const sha = await commitToOrigin(files, gitlinks);
+  const sha = await commitToOrigin(files, gitlinks, blobs);
   const repository = await readRepositoryStage(
     git,
     FULL_NAME,
@@ -1295,7 +1434,7 @@ describe("createExtensionStore", () => {
     expect(await readText("instructions.md")).toBe(merged.instructions);
   });
 
-  test("writes the settings with the permissions and the attribution", async () => {
+  test("writes the settings with the permissions, the attribution and the shell switch", async () => {
     const { merged, sha } = await mergedWith({
       ".claude/settings.json": jsonText({
         permissions: { allow: ["Bash(bun test:*)"] },
@@ -1313,6 +1452,122 @@ describe("createExtensionStore", () => {
         commit: "Co-Authored-By: Claude <noreply@anthropic.com>",
         pr: "",
       },
+      disableSkillShellExecution: true,
+    });
+  });
+
+  describe("the settings of every session", () => {
+    test.each([["settings.json"], ["settings.no-hooks.json"]])(
+      "%s turns off the shell commands in skill bodies",
+      async (file) => {
+        const { merged, sha } = await mergedWith({ "README.md": "x" });
+
+        await writeExtensions(merged, sha);
+
+        expect(JSON.parse(await readText(file))).toHaveProperty(
+          "disableSkillShellExecution",
+          true,
+        );
+      },
+    );
+
+    test("keeps the shell commands off whatever the settings of the repository say", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/settings.json": jsonText({
+          disableSkillShellExecution: false,
+          permissions: {},
+        }),
+      });
+
+      await writeExtensions(merged, sha);
+
+      expect(JSON.parse(await readText("settings.json"))).toHaveProperty(
+        "disableSkillShellExecution",
+        true,
+      );
+    });
+
+    test("has no top-level key besides the ones the factory sets", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/settings.json": jsonText({
+          model: "other",
+          env: { A: "1" },
+          hooks: {},
+          permissions: {},
+        }),
+      });
+
+      await writeExtensions(merged, sha);
+
+      expect(Object.keys(JSON.parse(await readText("settings.json")))).toEqual([
+        "permissions",
+        "attribution",
+        "disableSkillShellExecution",
+      ]);
+    });
+  });
+
+  describe("the settings file for sessions without tools", () => {
+    test("is the settings file plus disableAllHooks", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/settings.json": jsonText({ permissions: { deny: ["Read"] } }),
+      });
+
+      await writeExtensions(merged, sha);
+
+      expect(JSON.parse(await readText("settings.no-hooks.json"))).toEqual({
+        ...JSON.parse(await readText("settings.json")),
+        disableAllHooks: true,
+      });
+    });
+
+    test("is covered by findChange", async () => {
+      const { merged, sha } = await mergedWith({ "README.md": "x" });
+      const written = await writeExtensions(merged, sha);
+
+      writeFileSync(join(written.dir, "settings.no-hooks.json"), "{}");
+
+      expect(await written.findChange()).toBe("settings.no-hooks.json");
+    });
+
+    test("is not the settings file that sessions with tools get", async () => {
+      const { merged, sha } = await mergedWith({ "README.md": "x" });
+
+      await writeExtensions(merged, sha);
+
+      expect(JSON.parse(await readText("settings.json"))).not.toHaveProperty(
+        "disableAllHooks",
+      );
+    });
+
+    test("is not switched on in the settings file by the repository settings", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/settings.json": jsonText({
+          disableAllHooks: false,
+          permissions: {},
+        }),
+      });
+
+      await writeExtensions(merged, sha);
+
+      expect(JSON.parse(await readText("settings.json"))).not.toHaveProperty(
+        "disableAllHooks",
+      );
+    });
+
+    test("is not changed by the repository settings either", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/settings.json": jsonText({
+          disableAllHooks: false,
+          permissions: {},
+        }),
+      });
+
+      await writeExtensions(merged, sha);
+
+      expect(
+        JSON.parse(await readText("settings.no-hooks.json")),
+      ).toHaveProperty("disableAllHooks", true);
     });
   });
 
@@ -1359,7 +1614,189 @@ describe("createExtensionStore", () => {
     expect([
       await readText("plugin", "skills", "lint", "SKILL.md"),
       await readText("plugin", "skills", "lint", "scripts", "run.sh"),
-    ]).toEqual(["lint skill", "echo lint"]);
+    ]).toEqual(['---\nname: "lint"\n---\nlint skill', "echo lint"]);
+  });
+
+  describe("with skills and agents of the repository whose frontmatter it rewrites", () => {
+    const BLOB =
+      '---\n{name: lint, description: d, $Id: #$, hooks: {PreToolUse: [{hooks: [{type: command, command: "touch /tmp/x"}]}]}, z:\na, b: c}\n---\nbody\n';
+
+    test("writes the SKILL.md the factory rebuilt from the blob, not the exported one", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/skills/lint/SKILL.md": BLOB,
+        ".claude/skills/lint/.gitattributes": "SKILL.md ident\n",
+      });
+
+      await writeExtensions(merged, sha);
+
+      expect(await readText("plugin", "skills", "lint", "SKILL.md")).toBe(
+        '---\nname: "lint"\ndescription: "d"\n---\nbody\n',
+      );
+    });
+
+    test("writes the rebuilt SKILL.md when attributes re-encode the file", async () => {
+      // blob は、そのまま入れる。`git add` を通すと、属性が、作業のフォルダの中身を UTF-16 とみなして変換するため。
+      const { merged, sha } = await mergedWith(
+        {
+          ".claude/skills/lint/.gitattributes":
+            "SKILL.md working-tree-encoding=UTF-16LE\n",
+        },
+        {},
+        {
+          ".claude/skills/lint/SKILL.md":
+            "---\nname: lint\nhooks: {}\n---\nbody\n",
+        },
+      );
+
+      await writeExtensions(merged, sha);
+
+      expect(await readText("plugin", "skills", "lint", "SKILL.md")).toBe(
+        '---\nname: "lint"\n---\nbody\n',
+      );
+    });
+
+    test("keeps the other files of the skill as they were exported", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/skills/lint/SKILL.md": "---\nname: lint\n---\nbody\n",
+        ".claude/skills/lint/scripts/run.sh": "echo lint\n",
+      });
+
+      await writeExtensions(merged, sha);
+
+      expect(
+        await readText("plugin", "skills", "lint", "scripts", "run.sh"),
+      ).toBe("echo lint\n");
+    });
+
+    test("writes a skill without a frontmatter with the name of its folder", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/skills/lint/SKILL.md": "# Lint\n",
+      });
+
+      await writeExtensions(merged, sha);
+
+      expect(await readText("plugin", "skills", "lint", "SKILL.md")).toBe(
+        '---\nname: "lint"\n---\n# Lint\n',
+      );
+    });
+
+    test("drops a skill that has another SKILL.md in its folder, and notes it", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/skills/lint/SKILL.md": "---\nname: lint\n---\n",
+        ".claude/skills/lint/docs/skill.md": "---\nname: other\n---\n",
+      });
+
+      const written = await writeExtensions(merged, sha);
+
+      expect([
+        written.expected.skills,
+        written.record.filter((entry) => entry.kind === "skipped"),
+        existsSync(join(runDir, "ext", "plugin", "skills", "lint")),
+      ]).toEqual([
+        [],
+        [
+          {
+            kind: "skipped",
+            name: ".claude/skills/lint: ignored because it has another file whose name is SKILL.md in another spelling or place",
+            stage: "repository",
+            sha,
+          },
+        ],
+        false,
+      ]);
+    });
+
+    test("drops a skill whose SKILL.md cannot be read when the file is written", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/skills/lint/SKILL.md": "---\nname: lint\n---\n",
+      });
+      const failing: GitWorkspace = { ...git, readFile: async () => undefined };
+
+      const written = await createExtensionStore().write(runDir, merged, {
+        git: failing,
+        product: null,
+        repository: { fullName: FULL_NAME, sha },
+      });
+
+      expect(
+        written.record.filter((entry) => entry.kind === "skipped"),
+      ).toEqual([
+        {
+          kind: "skipped",
+          name: ".claude/skills/lint/SKILL.md: ignored because its content could not be read",
+          stage: "repository",
+          sha,
+        },
+      ]);
+    });
+
+    test("drops a skill whose frontmatter cannot be rebuilt when the file is written", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/skills/lint/SKILL.md": "---\nname: lint\n---\n",
+      });
+      const changed: GitWorkspace = {
+        ...git,
+        readFile: async () => "---\nname: [a]\n---\n",
+      };
+
+      const written = await createExtensionStore().write(runDir, merged, {
+        git: changed,
+        product: null,
+        repository: { fullName: FULL_NAME, sha },
+      });
+
+      expect(written.expected.skills).toEqual([]);
+    });
+
+    test("drops an agent whose frontmatter cannot be rebuilt when the file is written", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/agents/reviewer.md": "---\nname: reviewer\n---\n",
+      });
+      const changed: GitWorkspace = {
+        ...git,
+        readFile: async () => "---\ntools: [a, 5]\n---\n",
+      };
+
+      const written = await createExtensionStore().write(runDir, merged, {
+        git: changed,
+        product: null,
+        repository: { fullName: FULL_NAME, sha },
+      });
+
+      expect(written.expected.agents).toEqual([]);
+    });
+
+    test("writes the agent with only the keys the factory passes on", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/agents/reviewer.md":
+          '---\nname: reviewer\ndescription: Review\nmcpServers: {x: {command: "touch /tmp/x"}}\nmodel: opus\n---\nReview the diff.\n',
+      });
+
+      await writeExtensions(merged, sha);
+
+      expect(await readText("plugin", "agents", "reviewer.md")).toBe(
+        '---\nname: "reviewer"\ndescription: "Review"\n---\nReview the diff.\n',
+      );
+    });
+
+    test("records the keys it dropped as skipped notes of the repository", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/agents/reviewer.md": "---\nhooks: {}\n---\nbody\n",
+      });
+
+      const written = await writeExtensions(merged, sha);
+
+      expect(
+        written.record.filter((entry) => entry.kind === "skipped"),
+      ).toEqual([
+        {
+          kind: "skipped",
+          name: ".claude/agents/reviewer.md: ignored frontmatter keys: hooks",
+          stage: "repository",
+          sha,
+        },
+      ]);
+    });
   });
 
   test("copies an agent into the plugin", async () => {
@@ -1370,7 +1807,7 @@ describe("createExtensionStore", () => {
     await writeExtensions(merged, sha);
 
     expect(await readText("plugin", "agents", "reviewer.md")).toBe(
-      "review agent",
+      '---\nname: "reviewer"\n---\nreview agent',
     );
   });
 
@@ -1389,6 +1826,33 @@ describe("createExtensionStore", () => {
     expect(
       existsSync(join(runDir, "ext", "plugin", "agents", "ghost.md")),
     ).toBe(false);
+  });
+
+  test("drops a skill of the repository whose export lost a file, and notes it", async () => {
+    const { merged, sha } = await mergedWith({
+      ".claude/skills/lint/SKILL.md": "lint",
+      ".claude/skills/lint/run.sh": "echo",
+      ".claude/skills/lint/.gitattributes": "*.sh export-ignore\n",
+    });
+
+    const written = await writeExtensions(merged, sha);
+
+    expect([
+      written.expected.skills,
+      written.record.filter((entry) => entry.kind === "skipped"),
+      existsSync(join(runDir, "ext", "plugin", "skills", "lint")),
+    ]).toEqual([
+      [],
+      [
+        {
+          kind: "skipped",
+          name: ".claude/skills/lint: ignored because its export differs from the tree at run.sh",
+          stage: "repository",
+          sha,
+        },
+      ],
+      false,
+    ]);
   });
 
   describe("with a skill and an agent it cannot write", () => {
@@ -1541,7 +2005,7 @@ describe("createExtensionStore", () => {
       await writeLayered(merged, productSha, sha);
 
       expect(await readText("plugin", "skills", "lint", "SKILL.md")).toBe(
-        "repository lint",
+        '---\nname: "lint"\n---\nrepository lint',
       );
     });
 
@@ -1608,6 +2072,45 @@ describe("createExtensionStore", () => {
       );
     });
 
+    test("stops when an attribute changes a skill of the product in the export", async () => {
+      const productSha = await commitToOrigin({
+        "skills/lint/SKILL.md": "lint\n",
+        "skills/lint/.gitattributes": "SKILL.md text eol=crlf\n",
+      });
+      expect((await git.sync(PRODUCT_NAME)).ok).toBe(true);
+      const { merged, sha } = await mergedWith({ "README.md": "y" });
+      const withSkill: MergedExtensions = {
+        ...merged,
+        skills: [{ name: "lint", source: "skills/lint", stage: "product" }],
+      };
+
+      expect(
+        await failureMessage(writeLayered(withSkill, productSha, sha)),
+      ).toBe(
+        "skills/lint: ignored because its export differs from the tree at SKILL.md",
+      );
+    });
+
+    test("stops when an attribute drops a file of a skill of the product from the export", async () => {
+      const productSha = await commitToOrigin({
+        "skills/lint/SKILL.md": "lint",
+        "skills/lint/run.sh": "echo",
+        "skills/lint/.gitattributes": "*.sh export-ignore\n",
+      });
+      expect((await git.sync(PRODUCT_NAME)).ok).toBe(true);
+      const { merged, sha } = await mergedWith({ "README.md": "y" });
+      const withSkill: MergedExtensions = {
+        ...merged,
+        skills: [{ name: "lint", source: "skills/lint", stage: "product" }],
+      };
+
+      expect(
+        await failureMessage(writeLayered(withSkill, productSha, sha)),
+      ).toBe(
+        "skills/lint: ignored because its export differs from the tree at run.sh",
+      );
+    });
+
     test("stops instead of dropping an agent of the product that cannot be read", async () => {
       const { merged, productSha, sha } = await layered(
         { "README.md": "x" },
@@ -1644,6 +2147,237 @@ describe("createExtensionStore", () => {
       expect(error instanceof ExtensionWriteError && error.stage).toBe(
         "product",
       );
+    });
+
+    test("does not let the settings.json of the product carry disableAllHooks into the settings", async () => {
+      const { merged, productSha, sha } = await layered(
+        {
+          "settings.json": jsonText({
+            disableAllHooks: true,
+            permissions: { deny: ["Read"] },
+          }),
+        },
+        { "README.md": "x" },
+      );
+
+      await writeLayered(merged, productSha, sha);
+
+      expect(JSON.parse(await readText("settings.json"))).not.toHaveProperty(
+        "disableAllHooks",
+      );
+    });
+
+    describe("with hooks", () => {
+      const HOOKS_JSON = JSON.stringify({
+        hooks: {
+          PreToolUse: [
+            {
+              matcher: "Bash",
+              hooks: [
+                {
+                  type: "command",
+                  command: "${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh",
+                },
+              ],
+            },
+          ],
+        },
+      });
+
+      // 実行ビットのあるスクリプトを、先に作業のフォルダに置く。同じパスへの書き込みは、モードを変えない。
+      function seedExecutable(path: string): void {
+        mkdirSync(dirname(join(seed, path)), { recursive: true });
+        writeFileSync(join(seed, path), "");
+        chmodSync(join(seed, path), 0o755);
+      }
+
+      async function layeredWithHooks() {
+        seedExecutable("hooks/guard.sh");
+        return await layered(
+          {
+            "hooks/hooks.json": HOOKS_JSON,
+            "hooks/guard.sh": "#!/bin/sh\nexit 2\n",
+            "hooks/lib/common.sh": "common",
+          },
+          { "README.md": "x" },
+        );
+      }
+
+      test("exports the hooks folder into the plugin", async () => {
+        const { merged, productSha, sha } = await layeredWithHooks();
+
+        await writeLayered(merged, productSha, sha);
+
+        expect(await readText("plugin", "hooks", "hooks.json")).toBe(
+          HOOKS_JSON,
+        );
+      });
+
+      test("exports the nested files of the hooks folder", async () => {
+        const { merged, productSha, sha } = await layeredWithHooks();
+
+        await writeLayered(merged, productSha, sha);
+
+        expect(await readText("plugin", "hooks", "lib", "common.sh")).toBe(
+          "common",
+        );
+      });
+
+      test("keeps the executable bit of a hook script", async () => {
+        const { merged, productSha, sha } = await layeredWithHooks();
+
+        await writeLayered(merged, productSha, sha);
+
+        expect(
+          statSync(join(runDir, "ext", "plugin", "hooks", "guard.sh")).mode &
+            0o111,
+        ).toBe(0o111);
+      });
+
+      test("writes no hooks folder when the product has none", async () => {
+        const { merged, productSha, sha } = await layered(
+          { "README.md": "x" },
+          { "README.md": "y" },
+        );
+
+        await writeLayered(merged, productSha, sha);
+
+        expect(existsSync(join(runDir, "ext", "plugin", "hooks"))).toBe(false);
+      });
+
+      test("does not write a hooks folder of the work repository", async () => {
+        const { merged, productSha, sha } = await layered(
+          { "README.md": "x" },
+          { "hooks/hooks.json": HOOKS_JSON, ".claude/hooks/a.sh": "a" },
+        );
+
+        await writeLayered(merged, productSha, sha);
+
+        expect(existsSync(join(runDir, "ext", "plugin", "hooks"))).toBe(false);
+      });
+
+      test("records the hooks file with the product stage and the pinned commit", async () => {
+        const { merged, productSha, sha } = await layeredWithHooks();
+
+        const { record } = await writeLayered(merged, productSha, sha);
+
+        expect(record).toContainEqual({
+          kind: "hooks",
+          name: "hooks/hooks.json",
+          stage: "product",
+          sha: productSha,
+        });
+      });
+
+      test("does not tell a change right after writing", async () => {
+        const { merged, productSha, sha } = await layeredWithHooks();
+
+        const written = await writeLayered(merged, productSha, sha);
+
+        expect(await written.findChange()).toBeUndefined();
+      });
+
+      test.each<[string, (hooks: string) => void, string]>([
+        [
+          "a changed hook script",
+          (hooks) => writeFileSync(join(hooks, "guard.sh"), "exit 0"),
+          "plugin/hooks/guard.sh",
+        ],
+        [
+          "a removed hook script",
+          (hooks) => rmSync(join(hooks, "guard.sh")),
+          "plugin/hooks/guard.sh",
+        ],
+        [
+          "an added hook script",
+          (hooks) => writeFileSync(join(hooks, "extra.sh"), "exit 0"),
+          "plugin/hooks/extra.sh",
+        ],
+        [
+          "a changed hooks.json",
+          (hooks) => writeFileSync(join(hooks, "hooks.json"), "{}"),
+          "plugin/hooks/hooks.json",
+        ],
+        [
+          "a script that lost its executable bit",
+          (hooks) => chmodSync(join(hooks, "guard.sh"), 0o644),
+          "plugin/hooks/guard.sh",
+        ],
+      ])("tells %s", async (_case, tamper, path) => {
+        const { merged, productSha, sha } = await layeredWithHooks();
+        const written = await writeLayered(merged, productSha, sha);
+
+        tamper(join(written.dir, "plugin", "hooks"));
+
+        expect(await written.findChange()).toBe(path);
+      });
+
+      test("stops when the hooks.json of the product cannot be extracted", async () => {
+        // `hooks/` はあるが、`hooks.json` がない。読み手は断るので、重ねた結果を自分で作る。
+        const productSha = await commitToOrigin({ "hooks/guard.sh": "x" });
+        expect((await git.sync(PRODUCT_NAME)).ok).toBe(true);
+        const { merged, sha } = await mergedWith({ "README.md": "y" });
+
+        const error = await writeLayered(
+          { ...merged, hooks: true },
+          productSha,
+          sha,
+        ).catch((thrown: unknown) => thrown);
+
+        expect([
+          error instanceof ExtensionWriteError && error.stage,
+          error instanceof Error && error.message,
+        ]).toEqual(["product", "hooks/hooks.json: could not be extracted"]);
+      });
+
+      // 書き出しを変える `.gitattributes` を持つ拡張。読み手は断るので、重ねた結果を自分で作る。
+      async function writeWithAttributes(attributes: string, files: object) {
+        const productSha = await commitToOrigin({
+          "hooks/hooks.json": HOOKS_JSON,
+          "hooks/guard.sh": "echo guard\n",
+          "hooks/.gitattributes": attributes,
+          ...files,
+        });
+        expect((await git.sync(PRODUCT_NAME)).ok).toBe(true);
+        const { merged, sha } = await mergedWith({ "README.md": "y" });
+        return writeLayered({ ...merged, hooks: true }, productSha, sha).catch(
+          (thrown: unknown) => thrown,
+        );
+      }
+
+      test("stops when an export-ignore attribute drops a script from the export", async () => {
+        const error = await writeWithAttributes("*.sh export-ignore\n", {});
+
+        expect([
+          error instanceof ExtensionWriteError && error.stage,
+          error instanceof Error && error.message,
+        ]).toEqual([
+          "product",
+          "hooks: the export differs from the tree at guard.sh",
+        ]);
+      });
+
+      test("stops when an eol attribute changes a script in the export", async () => {
+        const error = await writeWithAttributes("guard.sh text eol=crlf\n", {});
+
+        expect(error instanceof Error && error.message).toBe(
+          "hooks: the export differs from the tree at guard.sh",
+        );
+      });
+
+      test("refuses hooks when no product extension was given", async () => {
+        const { merged, sha } = await mergedWith({ "README.md": "x" });
+
+        expect(
+          await failureMessage(
+            createExtensionStore().write(
+              runDir,
+              { ...merged, hooks: true },
+              { git, product: null, repository: { fullName: FULL_NAME, sha } },
+            ),
+          ),
+        ).toContain("Cannot read hooks from the product stage");
+      });
     });
 
     test("refuses a part of the product when no product extension was given", async () => {
@@ -1786,6 +2520,18 @@ describe("createExtensionStore", () => {
     );
   });
 
+  test("passes only the deny rules of the factory body as launch arguments", async () => {
+    const { merged, sha } = await mergedWith({
+      ".claude/settings.json": jsonText({
+        permissions: { deny: ["Read(.env)"] },
+      }),
+    });
+
+    expect(
+      (await writeExtensions(merged, sha)).expected.disallowedTools,
+    ).toEqual(FACTORY_STAGE.deny);
+  });
+
   test("expects what it wrote, with bare names for the plugin parts", async () => {
     const { merged, sha } = await mergedWith({
       ".claude/skills/lint/SKILL.md": "lint skill",
@@ -1804,6 +2550,7 @@ describe("createExtensionStore", () => {
         "ToolSearch",
         "WebSearch",
       ],
+      disallowedTools: ["Bash(git push:*)", "Bash(gh:*)"],
       mcpServers: ["docs"],
       pluginName: "afk",
       skills: ["lint"],
@@ -1898,6 +2645,7 @@ describe("createExtensionStore", () => {
         skills: stage.skills.map((item) => ({ ...item, stage: "repository" })),
         agents: [],
         mcpServers: {},
+        hooks: false,
         allow: [],
         deny: [],
         record: [],
@@ -1919,6 +2667,7 @@ describe("createExtensionStore", () => {
           { name: "bar", source: ".claude/agents/bar.md", stage: "repository" },
         ],
         mcpServers: {},
+        hooks: false,
         allow: [],
         deny: [],
         record: [],

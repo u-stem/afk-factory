@@ -47,6 +47,9 @@ const PRINT_ARGS = [
   "--strict-mcp-config",
   "--tools",
   "Task,Bash,Read",
+  "--disallowedTools",
+  "Bash(git push:*)",
+  "Bash(gh:*)",
   "--append-system-prompt-file",
   "/ext/instructions.md",
   "--settings",
@@ -76,6 +79,17 @@ describe("parseClaudeArgs", () => {
 
   test("reads the tools as a list", () => {
     expect(printCall(PRINT_ARGS).tools).toEqual(["Task", "Bash", "Read"]);
+  });
+
+  test("does not take the flag after the rules of --disallowedTools for a rule", () => {
+    expect(printCall(PRINT_ARGS).mcpConfig).toBe("/ext/mcp.json");
+  });
+
+  test("rejects --disallowedTools without a rule", () => {
+    const args = PRINT_ARGS.filter(
+      (arg) => arg !== "Bash(git push:*)" && arg !== "Bash(gh:*)",
+    );
+    expect(() => parseClaudeArgs(args)).toThrow("unsupported call");
   });
 
   test("reads empty tools as no tools", () => {

@@ -8,7 +8,12 @@ import type {
   RateLimitInfo,
 } from "@/server/application/ports/agent-runner";
 import type { Clock } from "@/server/application/ports/clock";
-import { type ExpectedInit, initMismatches } from "@/server/domain/extension";
+import {
+  type ExpectedInit,
+  initMismatches,
+  SETTINGS_FILE,
+  SETTINGS_NO_HOOKS_FILE,
+} from "@/server/domain/extension";
 import { mergeUsageWindows } from "@/server/domain/usage-window";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import {
@@ -57,6 +62,10 @@ function expectedFor(request: AgentRequest): ExpectedInit {
 // 起動引数。
 // `--setting-sources ""` と2つの `CLAUDE_CODE_DISABLE_*` で、利用者の設定、CLAUDE.md、メモリを読ませない。
 // 道具と権限のモードは、`system/init` と突き合わせる値をそのまま渡す。渡す値と比べる値を1か所で決めるため。
+// 本体の deny の規則は、`--disallowedTools` でも渡す。設定のファイルの deny と同じ規則を、起動の引数でも固定するため。
+// `--disallowedTools` は、続く値をいくつでも飲み込む。直後に別の引数が続く位置に置き、規則がないときは引数ごと省く。
+// 道具を1つも渡さない起動(PR の本文、修正依頼の答え)は、フックをすべて切る設定のファイルを渡す。
+// 止められる道具の呼び出しがなく、構造化した出力の内部の道具を止められたり、起動と終わりのフックが動いたりするため。
 // プロンプトは最後に `--` の後ろに置く。値を取る引数(`--mcp-config` など)が、続く値を飲み込むため。
 function claudeArgs(command: string, request: AgentRequest): string[] {
   const ext = request.extensionDir;
@@ -73,10 +82,18 @@ function claudeArgs(command: string, request: AgentRequest): string[] {
     "--strict-mcp-config",
     "--tools",
     request.expected.tools.join(","),
+    ...(request.expected.disallowedTools.length === 0
+      ? []
+      : ["--disallowedTools", ...request.expected.disallowedTools]),
     "--append-system-prompt-file",
     join(ext, "instructions.md"),
     "--settings",
-    join(ext, "settings.json"),
+    join(
+      ext,
+      request.expected.tools.length === 0
+        ? SETTINGS_NO_HOOKS_FILE
+        : SETTINGS_FILE,
+    ),
     "--mcp-config",
     join(ext, "mcp.json"),
     "--plugin-dir",

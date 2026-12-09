@@ -77,7 +77,7 @@ export const FIRST_EXTENSION = "acme/afk-kit";
  * - blog-web、blog-api: 見本の流れは、着手しない。上にある store-admin の項目が、止められるまで動き続けるため。
  *   それでも置き場を作るのは、手で触ったときに、複製できないエラーがログに出続けないため
  * - blog-worker: 最初から `.github/workflows/ci.yml` を持つ。偽の claude がそれを書き換え、push の前に、ワークフローの変更で止まる
- * - blog-kit: 「ブログ」の拡張リポジトリ。作業するリポジトリには登録しない。中身は正しく、「ブログ」の実行に、プロダクトの拡張として渡る
+ * - blog-kit: 「ブログ」の拡張リポジトリ。作業するリポジトリには登録しない。中身は正しく(指示、skill、PR のテンプレート、フック)、「ブログ」の実行に、プロダクトの拡張として渡る
  *   置き場を作るのは、偽の gh が、置き場のあるリポジトリを候補に返すため
  */
 export const BLOG_ORIGINS: readonly Origin[] = [
@@ -99,6 +99,27 @@ export const BLOG_ORIGINS: readonly Origin[] = [
       "skills/changelog/SKILL.md":
         "---\nname: changelog\ndescription: Write a changelog entry for the change.\n---\n\nAdd one line to CHANGELOG.md.\n",
       "pr-template.md": "## 何を変えたか\n\n## 確かめたこと\n",
+      // 実行ビットは付かないので、`sh` 越しに呼ぶ。偽の claude はフックを動かさないが、書き出しと記録の道は通る。
+      "hooks/hooks.json": `${JSON.stringify(
+        {
+          hooks: {
+            PreToolUse: [
+              {
+                matcher: "Bash",
+                hooks: [
+                  {
+                    type: "command",
+                    command: 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh"',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        null,
+        2,
+      )}\n`,
+      "hooks/guard.sh": "#!/bin/sh\n# 何も止めない、見本のフック。\nexit 0\n",
     },
   },
 ];
