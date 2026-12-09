@@ -255,15 +255,6 @@ describe("createGhRepositoryCreator", () => {
       "owner_denied",
     ],
     [
-      "GitHub refuses with another GraphQL error",
-      {
-        exitCode: 1,
-        stderr:
-          "GraphQL: Visibility can't be private for this owner (createRepository)",
-      },
-      "rejected",
-    ],
-    [
       "GitHub refuses with another HTTP 4xx",
       { exitCode: 1, stderr: "gh: Validation Failed (HTTP 422)" },
       "rejected",
@@ -317,6 +308,29 @@ describe("createGhRepositoryCreator", () => {
 
   test.each([
     ["an unknown failure", { exitCode: 1, stderr: "something unexpected" }],
+    [
+      "a generic GraphQL error, which GitHub can answer after doing the work",
+      {
+        exitCode: 1,
+        stderr:
+          "GraphQL: Something went wrong while executing your query. (createRepository)",
+      },
+    ],
+    [
+      "a GraphQL timeout",
+      {
+        exitCode: 1,
+        stderr: "GraphQL: Timeout on validation of query (createRepository)",
+      },
+    ],
+    [
+      "a GraphQL error that names no known cause",
+      {
+        exitCode: 1,
+        stderr:
+          "GraphQL: Visibility can't be private for this owner (createRepository)",
+      },
+    ],
     ["a server error", { exitCode: 1, stderr: "gh: Bad Gateway (HTTP 502)" }],
     ["an unknown exit code", { exitCode: 7 }],
     ["success without a URL", { stdout: "done\n" }],

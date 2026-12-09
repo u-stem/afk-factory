@@ -39,8 +39,9 @@ const OWNER_DENIED_TEXT =
 // リクエストを GitHub に送る前に起きた失敗の文。接続できない、名前を引けない。送っていないので、何も作られていない。
 const NEVER_SENT = /^error connecting to |connection refused|no such host/m;
 
-// GitHub が断った文。GraphQL の誤りと、HTTP の 4xx。
-const REFUSED_TEXT = /GraphQL:|HTTP 4\d\d\b/;
+// GitHub が確かに断った文。HTTP の 4xx(入力の検証の誤りなど)だけである。
+// `GraphQL:` で始まる誤りは含めない。GitHub は、作った後でも、「Something went wrong while executing your query」や時間切れの誤りを返しうる。
+const REFUSED_TEXT = /HTTP 4\d\d\b/;
 
 function refused(
   code: ExtensionRepositoryRefusal | GhFailure,
@@ -64,9 +65,9 @@ function createdName(stdout: string): string | undefined {
  *
  * 作るのは副作用なので、試し直すと二重に作りうる。確かに作られていないと言えるものだけを `refused` にする。
  * - 起動できなかった、認証が要る(終了コード 4、HTTP 401)、回数の上限、送る前の接続の失敗: 作られていない
- * - 終了コード 1 で、同じ名前がある、owner に作れない、そのほか GitHub が断った(GraphQL の誤りか HTTP の 4xx): 作られていない
+ * - 終了コード 1 で、同じ名前がある、owner に作れない、HTTP の 4xx で断られた: 作られていない
  * - 終了コード 0 で、リポジトリの URL が読める: 作った
- * - 時間切れ、出力が大きすぎた、終了コード 0 でも URL が読めない、HTTP の 5xx、読み取れないほかの失敗: 分からない。作られたかもしれない
+ * - 時間切れ、出力が大きすぎた、終了コード 0 でも URL が読めない、HTTP の 5xx、知らない文の GraphQL の誤り、読み取れないほかの失敗: 分からない。作られたかもしれない
  *
  * 文の見分けは、gh 2.106.0 の文で、LC_ALL=C で訳させない。見分けられない失敗は、`unknown` に倒れる。
  *
