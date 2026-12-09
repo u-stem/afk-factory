@@ -1674,6 +1674,7 @@ describe("GET /api/products/:id", () => {
             },
           },
         ],
+        extension: null,
         workItemCount: 3,
       }),
     });
@@ -1700,8 +1701,29 @@ describe("GET /api/products/:id", () => {
             },
           },
         ],
+        extension: null,
         workItemCount: 3,
       },
+    });
+  });
+
+  test("returns the extension repository of the product", async () => {
+    const useCases = fakeUseCases({
+      getProduct: (id) => ({
+        id,
+        name: "ブログ",
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        repositories: [],
+        extension: { fullName: "acme/blog-kit", githubId: "R_kit" },
+        workItemCount: 0,
+      }),
+    });
+
+    const result = await send(useCases, `/api/products/${ID}`);
+
+    expect(result.body).toMatchObject({
+      extension: { fullName: "acme/blog-kit", githubId: "R_kit" },
     });
   });
 
@@ -1721,6 +1743,7 @@ describe("GET /api/products/:id", () => {
             blocker: null,
           },
         ],
+        extension: null,
         workItemCount: 0,
       }),
     });

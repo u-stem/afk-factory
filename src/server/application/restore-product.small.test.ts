@@ -20,6 +20,10 @@ function setUp(result: "restored" | "not_found" | "name_taken") {
     listRepositoryChecks: () => new Map(),
     listRepositoryRegistrations: () => new Map(),
     listRegisteredRepositories: () => [],
+    setExtension: () => "set",
+    clearExtension: () => true,
+    listExtensionRepositories: () => [],
+    listWorkRepositories: () => [],
   };
   return createRestoreProduct({ repository });
 }

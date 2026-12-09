@@ -26,6 +26,10 @@ function setUp() {
     listRepositoryChecks: () => new Map(),
     listRepositoryRegistrations: () => new Map(),
     listRegisteredRepositories: () => [],
+    setExtension: () => "set",
+    clearExtension: () => true,
+    listExtensionRepositories: () => [],
+    listWorkRepositories: () => [],
   };
   const purge = createPurgeDeletedProducts({
     repository,

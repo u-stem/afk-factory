@@ -94,6 +94,8 @@ export function describeRepositoryError(error: RepositoryFieldError): string {
       return "リポジトリがアーカイブされています。";
     case "already_registered":
       return "このリポジトリは登録済みです。";
+    case "registered_as_extension":
+      return "このリポジトリは、拡張リポジトリに結んであるため登録できません。";
     case "invalid_type":
       return "入力の形式が正しくありません。";
     case "gh_unauthenticated":

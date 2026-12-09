@@ -1,12 +1,14 @@
 import type { RepositoryCheck } from "@/server/domain/github-cache";
 import type {
   Product,
+  ProductExtension,
   ProductSummary,
   ProductValues,
 } from "@/server/domain/product";
 import type { NewRepository } from "@/server/domain/repository";
 import type {
   RepositoryIdentity,
+  RepositoryOwner,
   StoredRepository,
 } from "@/server/domain/repository-identity";
 
@@ -74,11 +76,39 @@ export interface ProductRepository {
    *
    * プロダクトが生きているかの確かめと書き込みは、1つのトランザクションで行う。
    * 同じプロダクトに同じ `fullName` か同じ `githubId` があれば、書かずに `already_registered` を返す。
+   * どれかのプロダクトの拡張リポジトリと同じリポジトリなら、書かずに `registered_as_extension` を返す。
+   * 拡張リポジトリは、消したプロダクトのものも数える。見分け方は domain の `isSameRepository` と同じ。
    * 足すときは、同じトランザクションで、前のリポジトリの名前を作業項目に書く。書く項目は domain の `judgeRepositoryAddition` が決める。
    */
   addRepository(
     repository: NewRepository,
-  ): "added" | "product_not_found" | "already_registered";
+  ):
+    | "added"
+    | "product_not_found"
+    | "already_registered"
+    | "registered_as_extension";
+
+  /**
+   * 生きているプロダクトの拡張リポジトリを、結び直す。前のものは置き換える。
+   *
+   * プロダクトが生きているかの確かめと、作業するリポジトリとのぶつかりの確かめと、書き込みは、1つのトランザクションで行う。
+   * どれかのプロダクトの作業するリポジトリの行と同じリポジトリなら、書かずに `registered_as_work_repository` を返す。
+   * 作業するリポジトリの行は、消したプロダクトのものも数える。見分け方は domain の `isSameRepository` と同じ。
+   * 同じリポジトリを、複数のプロダクトの拡張リポジトリにしてよい。
+   */
+  setExtension(
+    productId: string,
+    extension: ProductExtension,
+  ): "set" | "product_not_found" | "registered_as_work_repository";
+
+  /** 生きているプロダクトの拡張リポジトリを外す。結んでいなくても成功にする。生きているプロダクトがあれば true、なければ false を返す。 */
+  clearExtension(productId: string): boolean;
+
+  /** 消したプロダクトのものも含めて、すべてのプロダクトの拡張リポジトリを返す。作業するリポジトリの候補から除くために使う。 */
+  listExtensionRepositories(): readonly RepositoryOwner[];
+
+  /** 消したプロダクトのものも含めて、すべてのプロダクトの作業するリポジトリを返す。拡張リポジトリの候補から除くために使う。 */
+  listWorkRepositories(): readonly RepositoryOwner[];
 
   /**
    * 生きているプロダクトから、そのプロダクトのリポジトリの行を消す。

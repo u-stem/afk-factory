@@ -73,6 +73,11 @@ describe("describeRepositoryError", () => {
     ["no push", "no_push", "リポジトリに push できません。"],
     ["archived", "archived", "リポジトリがアーカイブされています。"],
     ["registered", "already_registered", "このリポジトリは登録済みです。"],
+    [
+      "extension",
+      "registered_as_extension",
+      "このリポジトリは、拡張リポジトリに結んであるため登録できません。",
+    ],
     ["bad body", "invalid_type", "入力の形式が正しくありません。"],
     [
       "no login",

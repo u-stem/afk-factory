@@ -5,12 +5,17 @@ import type { RepositoryDenial } from "@/server/domain/repository-access";
  * リポジトリの登録と元に戻すが、受け付けられない理由。API の本文に、そのまま載る。
  *
  * 使ってはいけない理由(`RepositoryDenial`)、gh で問い合わせられなかった理由(`GhFailure`)、
- * 同じプロダクトに登録済みであること(`already_registered`)のどれか。
+ * 同じプロダクトに登録済みであること(`already_registered`)、
+ * どれかのプロダクトの拡張リポジトリであること(`registered_as_extension`)のどれか。
  * 作業項目の `FieldError` とは分ける(`ProductFieldError` と同じ理由)。
  */
 export type RepositoryFieldError = {
   readonly field: "repository";
-  readonly code: RepositoryDenial | GhFailure | "already_registered";
+  readonly code:
+    | RepositoryDenial
+    | GhFailure
+    | "already_registered"
+    | "registered_as_extension";
 };
 
 /**

@@ -351,6 +351,13 @@
       "when": 1796819276340,
       "tag": "0049_github_comment_intake",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1796824005393,
+      "tag": "0050_add_product_extension",
+      "breakpoints": true
     }
   ]
 }

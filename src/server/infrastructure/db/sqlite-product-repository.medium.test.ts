@@ -135,6 +135,7 @@ describe("createSqliteProductRepository", () => {
     expect(repository.findById("p")).toEqual({
       ...product("p"),
       repositories: [],
+      extension: null,
       workItemCount: 0,
     });
   });
@@ -1114,5 +1115,299 @@ describe("listRegisteredRepositories", () => {
     expect(
       repository.listRegisteredRepositories().map((row) => row.id),
     ).toEqual(["a", "b"]);
+  });
+});
+
+const EXTENSION = { fullName: "acme/blog-kit", githubId: "R_kit" };
+const OTHER_EXTENSION = { fullName: "acme/other", githubId: "R_other" };
+
+describe("the extension repository", () => {
+  test("is empty on a new product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+
+    expect(repository.findById("p")?.extension).toBeNull();
+  });
+
+  test("is shown on the product once set", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", EXTENSION);
+
+    expect(repository.findById("p")?.extension).toEqual(EXTENSION);
+  });
+
+  test("returns set after setting", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+
+    expect(repository.setExtension("p", EXTENSION)).toBe("set");
+  });
+
+  test("replaces the earlier extension repository", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", EXTENSION);
+    repository.setExtension("p", OTHER_EXTENSION);
+
+    expect(repository.findById("p")?.extension).toEqual(OTHER_EXTENSION);
+  });
+
+  test("lets two products share one extension repository", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.add(product("q"));
+    repository.setExtension("p", EXTENSION);
+
+    expect(repository.setExtension("q", EXTENSION)).toBe("set");
+  });
+
+  test("is not set on a deleted product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.markDeleted("p", DELETED_AT);
+
+    expect(repository.setExtension("p", EXTENSION)).toBe("product_not_found");
+  });
+
+  test("is not set on an unknown product", () => {
+    const repository = createSqliteProductRepository(db);
+
+    expect(repository.setExtension("p", EXTENSION)).toBe("product_not_found");
+  });
+
+  test("refuses a work repository of any product by its GitHub id", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.add(product("q"));
+    repository.addRepository(
+      repositoryOf("q", "acme/renamed", "r", EXTENSION.githubId),
+    );
+
+    expect(repository.setExtension("p", EXTENSION)).toBe(
+      "registered_as_work_repository",
+    );
+  });
+
+  test("refuses a work repository without an id by its name in any case", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.addRepository(repositoryOf("p", "Acme/Blog-Kit"));
+
+    expect(repository.setExtension("p", EXTENSION)).toBe(
+      "registered_as_work_repository",
+    );
+  });
+
+  test("refuses a work repository of a deleted product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.add(product("q"));
+    repository.addRepository(
+      repositoryOf("q", EXTENSION.fullName, "r", EXTENSION.githubId),
+    );
+    repository.markDeleted("q", DELETED_AT);
+
+    expect(repository.setExtension("p", EXTENSION)).toBe(
+      "registered_as_work_repository",
+    );
+  });
+
+  test("keeps the earlier extension repository when it refuses", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", EXTENSION);
+    repository.addRepository(repositoryOf("p", "acme/web", "r", "R_web"));
+
+    repository.setExtension("p", { fullName: "acme/web", githubId: "R_web" });
+
+    expect(repository.findById("p")?.extension).toEqual(EXTENSION);
+  });
+
+  test("clears the extension repository", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", EXTENSION);
+
+    repository.clearExtension("p");
+
+    expect(repository.findById("p")?.extension).toBeNull();
+  });
+
+  test("returns true after clearing", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", EXTENSION);
+
+    expect(repository.clearExtension("p")).toBe(true);
+  });
+
+  test("returns true when clearing a product without one", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+
+    expect(repository.clearExtension("p")).toBe(true);
+  });
+
+  test("returns false when clearing a deleted product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", EXTENSION);
+    repository.markDeleted("p", DELETED_AT);
+
+    expect(repository.clearExtension("p")).toBe(false);
+  });
+
+  test("keeps the extension repository of a deleted product it does not clear", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", EXTENSION);
+    repository.markDeleted("p", DELETED_AT);
+
+    repository.clearExtension("p");
+
+    expect(repository.listExtensionRepositories()).toEqual([EXTENSION]);
+  });
+
+  test("comes back with a restored product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", EXTENSION);
+    repository.markDeleted("p", DELETED_AT);
+
+    repository.restore("p");
+
+    expect(repository.findById("p")?.extension).toEqual(EXTENSION);
+  });
+
+  test("goes away with a purged product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", EXTENSION);
+    repository.markDeleted("p", DELETED_AT);
+
+    repository.purgeDeletedBefore(DELETED_AT.getTime());
+
+    expect(repository.listExtensionRepositories()).toEqual([]);
+  });
+
+  test("stops at a row with only one of the two columns", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    db.update(products)
+      .set({ extensionFullName: "acme/blog-kit" })
+      .where(eq(products.id, "p"))
+      .run();
+
+    expect(() => repository.findById("p")).toThrow(
+      "Invalid product row p: extension invalid_value",
+    );
+  });
+});
+
+describe("addRepository next to the extension repositories", () => {
+  test("refuses the extension repository of another product by its GitHub id", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.add(product("q"));
+    repository.setExtension("q", EXTENSION);
+
+    expect(
+      repository.addRepository(
+        repositoryOf("p", "acme/renamed", "r", EXTENSION.githubId),
+      ),
+    ).toBe("registered_as_extension");
+  });
+
+  test("refuses the extension repository of the same product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", EXTENSION);
+
+    expect(
+      repository.addRepository(
+        repositoryOf("p", EXTENSION.fullName, "r", EXTENSION.githubId),
+      ),
+    ).toBe("registered_as_extension");
+  });
+
+  test("refuses the extension repository of a deleted product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.add(product("q"));
+    repository.setExtension("q", EXTENSION);
+    repository.markDeleted("q", DELETED_AT);
+
+    expect(
+      repository.addRepository(
+        repositoryOf("p", EXTENSION.fullName, "r", EXTENSION.githubId),
+      ),
+    ).toBe("registered_as_extension");
+  });
+
+  test("refuses a repository without an id by its name in any case", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", EXTENSION);
+
+    expect(repository.addRepository(repositoryOf("p", "ACME/Blog-Kit"))).toBe(
+      "registered_as_extension",
+    );
+  });
+
+  test("does not write the refused repository", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", EXTENSION);
+
+    repository.addRepository(
+      repositoryOf("p", EXTENSION.fullName, "r", EXTENSION.githubId),
+    );
+
+    expect(countRows(repositories)).toBe(0);
+  });
+
+  test("registers a repository once its product stopped using it as the extension", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", EXTENSION);
+    repository.clearExtension("p");
+
+    expect(
+      repository.addRepository(
+        repositoryOf("p", EXTENSION.fullName, "r", EXTENSION.githubId),
+      ),
+    ).toBe("added");
+  });
+});
+
+describe("listExtensionRepositories and listWorkRepositories", () => {
+  test("lists the extension repositories of every product, deleted ones included", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.add(product("q"));
+    repository.add(product("none"));
+    repository.setExtension("p", EXTENSION);
+    repository.setExtension("q", OTHER_EXTENSION);
+    repository.markDeleted("q", DELETED_AT);
+
+    expect(repository.listExtensionRepositories()).toEqual([
+      EXTENSION,
+      OTHER_EXTENSION,
+    ]);
+  });
+
+  test("lists the work repositories of every product, deleted ones included", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.add(product("q"));
+    repository.addRepository(repositoryOf("p", "acme/web", "a", "R_web"));
+    repository.addRepository(repositoryOf("q", "acme/api"));
+    repository.markDeleted("q", DELETED_AT);
+
+    expect(repository.listWorkRepositories()).toEqual([
+      { fullName: "acme/api", githubId: null },
+      { fullName: "acme/web", githubId: "R_web" },
+    ]);
   });
 });

@@ -26,6 +26,10 @@ function setUp(marks: boolean) {
     listRepositoryChecks: () => new Map(),
     listRepositoryRegistrations: () => new Map(),
     listRegisteredRepositories: () => [],
+    setExtension: () => "set",
+    clearExtension: () => true,
+    listExtensionRepositories: () => [],
+    listWorkRepositories: () => [],
   };
   const deleteProduct = createDeleteProduct({
     repository,

@@ -626,6 +626,13 @@ function toProductResponse(product: ProductDetail) {
             }
           : repository.blocker,
     })),
+    extension:
+      product.extension === null
+        ? null
+        : {
+            fullName: product.extension.fullName,
+            githubId: product.extension.githubId,
+          },
     workItemCount: product.workItemCount,
   };
 }

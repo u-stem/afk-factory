@@ -15,6 +15,7 @@ const PRODUCT: Product = {
   createdAt: NOW,
   updatedAt: NOW,
   repositories: [WEB],
+  extension: null,
   workItemCount: 0,
 };
 const ALLOWED: RepositoryCheckOutcome = {

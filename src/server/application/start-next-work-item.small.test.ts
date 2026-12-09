@@ -437,6 +437,7 @@ function setUp(options: Options = {}) {
               name: listed.name,
               createdAt: NOW,
               updatedAt: NOW,
+              extension: null,
               workItemCount: 0,
               repositories: listed.repositories.map((fullName) => ({
                 id: `row-${fullName}`,

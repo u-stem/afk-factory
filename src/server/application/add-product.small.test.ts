@@ -27,6 +27,10 @@ function setUp(result: "added" | "name_taken" = "added") {
     listRepositoryChecks: () => new Map(),
     listRepositoryRegistrations: () => new Map(),
     listRegisteredRepositories: () => [],
+    setExtension: () => "set",
+    clearExtension: () => true,
+    listExtensionRepositories: () => [],
+    listWorkRepositories: () => [],
   };
   let issued = 0;
   const addProduct = createAddProduct({
