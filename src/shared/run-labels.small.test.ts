@@ -16,6 +16,8 @@ import {
   phaseText,
   progressNoteOf,
   REPLY_KIND_LABELS,
+  REVISION_MARK,
+  revisionMarkOf,
   revisionNoticeText,
   revisionStateOf,
   rowNoteOf,
@@ -591,6 +593,24 @@ describe("isRevisionRun", () => {
 
   test.each([null, undefined] as const)("is false for %p", (run) => {
     expect(isRevisionRun(run)).toBe(false);
+  });
+});
+
+describe("revisionMarkOf", () => {
+  test("is the revision mark for a run that did not end without a commit", () => {
+    expect(revisionMarkOf({ noCommitEnding: null })).toBe(REVISION_MARK);
+  });
+
+  test("is the answer label for a run that ended as answered", () => {
+    expect(revisionMarkOf({ noCommitEnding: "request_answered" })).toBe(
+      REPLY_KIND_LABELS.answer,
+    );
+  });
+
+  test("is the decline label for a run that ended as declined", () => {
+    expect(revisionMarkOf({ noCommitEnding: "request_declined" })).toBe(
+      REPLY_KIND_LABELS.decline,
+    );
   });
 });
 

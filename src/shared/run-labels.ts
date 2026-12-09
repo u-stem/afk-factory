@@ -71,7 +71,7 @@ export const RUN_RESULT_LABELS = {
   canceled: "中止",
 } as const satisfies Record<RunResult, string>;
 
-/** 修正の実行(確認待ちの PR を、修正依頼で直す実行)を示す短い印。回の見出しと、進行中の行の文に出す。 */
+/** 修正の実行(確認待ちの PR を、修正依頼で直す実行)を示す短い印。進行中の行の文と、実行を始める前の回に出す。終えた回の印は、終わり方で決まる(`revisionMarkOf`)。 */
 export const REVISION_MARK = "修正";
 
 /** 修正の実行が、依頼の中身に返した答えの種類の表示名。依頼の下の答えの見出しと、CLI の見出しに出す。 */
@@ -80,6 +80,27 @@ export const REPLY_KIND_LABELS = {
   answer: "回答",
   decline: "見送り",
 } as const satisfies Record<EntryReplyKind, string>;
+
+/**
+ * 修正の実行の印を、終わり方で決める。回の見出しと、CLI の実行の行に出す。
+ *
+ * コミットを足さずに成功で終えた実行は、答えの種類の名前で示す(答えだけなら「回答」、直さない中身があれば「見送り」)。
+ * ほかは、進行中でも、失敗や中止でも、PR を更新した実行でも、「修正」である。
+ *
+ * @param run 実行の、コミットを足さずに成功で終えたときの終わり方(`noCommitEnding`)。
+ */
+export function revisionMarkOf(run: {
+  readonly noCommitEnding: "request_answered" | "request_declined" | null;
+}): string {
+  switch (run.noCommitEnding) {
+    case "request_answered":
+      return REPLY_KIND_LABELS.answer;
+    case "request_declined":
+      return REPLY_KIND_LABELS.decline;
+    case null:
+      return REVISION_MARK;
+  }
+}
 
 /** 実行を始めていない依頼の回の、結果の位置に出す文。 */
 export const REVISION_QUEUED_RESULT = "修正待ち";

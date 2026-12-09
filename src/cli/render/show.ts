@@ -16,6 +16,7 @@ import {
 import {
   FAILURE_LABELS,
   REPLY_KIND_LABELS,
+  revisionMarkOf,
   RUN_RESULT_LABELS,
 } from "@/shared/run-labels";
 import { sourceLabel } from "@/shared/source-label";
@@ -277,7 +278,7 @@ function runRow(run: Safe<Run>, env: RenderEnv): Row {
       ? env.now.getTime() - Date.parse(run.startedAt) - run.pausedMs
       : run.activeMs;
   const details = [
-    ...(run.originRunId === null ? [] : ["修正依頼"]),
+    ...(run.originRunId === null ? [] : [revisionMarkOf(run)]),
     phaseText(run),
     formatDateTime(new Date(run.startedAt), env.now, env.timeZone),
     formatMinutes(elapsed),

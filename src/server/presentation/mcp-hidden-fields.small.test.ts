@@ -65,6 +65,7 @@ const RUN: ListedRun = {
   baseSha: null,
   pushedSha: null,
   prClosed: false,
+  noCommitEnding: null,
   changeRequest: null,
 };
 
@@ -186,6 +187,8 @@ const CASES: readonly Case[] = [
         "Names of the repository's extensions; written by the repository.",
       changeRequest:
         "A request that the user wrote, on the screen or on GitHub, with the replies of the agent to it; the MCP entry does not carry change requests (docs/development/entries.md).",
+      noCommitEnding:
+        "A hint for the mark of a revision run on the screen; the caller reads the replies, which the MCP entry does not carry (docs/development/entries.md).",
     },
   },
   {

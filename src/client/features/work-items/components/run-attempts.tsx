@@ -51,6 +51,7 @@ import {
   REPLY_KIND_LABELS,
   REVISION_MARK,
   REVISION_QUEUED_RESULT,
+  revisionMarkOf,
   RUN_RESULT_LABELS,
 } from "@/shared/run-labels";
 
@@ -150,10 +151,11 @@ function AttemptPullRequest({
 }
 
 // 修正の実行を示す小さな印。回数と結果の間に置く。枠線は、色ではなく形で区別するため、控えめなトークンにする。
-function RevisionMark() {
+// 文字は終わり方で替わる(revisionMarkOf)。色は替えない。
+function RevisionMark({ mark }: { mark: string }) {
   return (
     <span className="rounded-full border border-border px-2 text-[11px] leading-[18px] text-muted-foreground">
-      {REVISION_MARK}
+      {mark}
     </span>
   );
 }
@@ -161,17 +163,17 @@ function RevisionMark() {
 // 回の見出しの、回数と結果。修正の実行には、回数の後ろに印を置く。
 function AttemptTitle({
   attempt,
-  revision,
+  revisionMark,
   result,
 }: {
   attempt: number;
-  revision: boolean;
+  revisionMark: string | undefined;
   result: string;
 }) {
   return (
     <span className="flex items-center gap-2">
       <span className="font-semibold">{attemptText(attempt)}</span>
-      {revision && <RevisionMark />}
+      {revisionMark !== undefined && <RevisionMark mark={revisionMark} />}
       <span>{result}</span>
     </span>
   );
@@ -466,7 +468,7 @@ function Attempt({
         title={
           <AttemptTitle
             attempt={run.attempt}
-            revision={isRevisionRun(run)}
+            revisionMark={isRevisionRun(run) ? revisionMarkOf(run) : undefined}
             result={RUN_RESULT_LABELS[run.result]}
           />
         }
@@ -556,7 +558,7 @@ function QueuedAttempt({
         title={
           <AttemptTitle
             attempt={attempt}
-            revision
+            revisionMark={REVISION_MARK}
             result={REVISION_QUEUED_RESULT}
           />
         }

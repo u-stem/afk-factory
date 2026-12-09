@@ -624,13 +624,36 @@ describe("renderDetail", () => {
 
     const lines = show(detail({ status: "in_review" }), [revision], [], PLAIN);
 
-    expect(lines.at(-1)).toContain("修正依頼 · ");
+    expect(lines.at(-1)).toContain("修正 · ");
   });
+
+  test.each([
+    ["request_answered", "回答"],
+    ["request_declined", "見送り"],
+  ] as const)(
+    "marks a run that ended as %s with %s",
+    (noCommitEnding, mark) => {
+      const revision = run({
+        originRunId: "run-1",
+        attempt: 2,
+        noCommitEnding,
+      });
+
+      const lines = show(
+        detail({ status: "in_review" }),
+        [revision],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.at(-1)).toContain(`${mark} · `);
+    },
+  );
 
   test("does not mark a run that creates a pull request", () => {
     const lines = show(detail({ status: "in_review" }), [run()], [], PLAIN);
 
-    expect(lines.at(-1)).not.toContain("修正依頼");
+    expect(lines.at(-1)).not.toContain("修正");
   });
 
   test("colors a failed result in red and dims the secondary text", () => {

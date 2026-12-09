@@ -467,5 +467,34 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .all();
       return new Set(rows.map((row) => row.id));
     },
+
+    noCommitEndings(workItemId) {
+      const rows = db
+        .select({ id: runs.id, reason: workItemStatusChanges.reason })
+        .from(runs)
+        .innerJoin(
+          workItemStatusChanges,
+          eq(workItemStatusChanges.runId, runs.id),
+        )
+        .where(
+          and(
+            eq(runs.workItemId, workItemId),
+            inArray(workItemStatusChanges.reason, [
+              "request_answered",
+              "request_declined",
+            ]),
+          ),
+        )
+        .all();
+      return new Map(
+        rows.map(({ id, reason }) => [
+          id,
+          // 問い合わせが、2つの理由の行だけに絞っている。
+          reason === "request_declined"
+            ? "request_declined"
+            : "request_answered",
+        ]),
+      );
+    },
   };
 }

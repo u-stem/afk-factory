@@ -230,4 +230,12 @@ export interface RunRepository {
    * 状態の履歴の、理由 `pr_closed` の行で見分ける。実行の結果は、成功のまま残るため。
    */
   closedPullRequestRunIds(workItemId: string): ReadonlySet<string>;
+
+  /**
+   * 作業項目の実行のうち、コミットを足さずに成功で終えたものを、終わり方と一緒に返す。
+   *
+   * 状態の履歴の、理由 `request_answered` と `request_declined` の行で見分ける。
+   * 新しい実行が始まった後も、履歴の行は残るので、古い実行も返す。
+   */
+  noCommitEndings(workItemId: string): ReadonlyMap<string, NoCommitEnding>;
 }

@@ -244,6 +244,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     extensions: null,
     closeReason: null,
     prClosed: false,
+    noCommitEnding: null,
     originRunId: null,
     changeRequest: null,
     ...overrides,

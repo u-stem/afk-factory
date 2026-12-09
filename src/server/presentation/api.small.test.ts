@@ -81,6 +81,7 @@ const RUNNING_RUN: Run = {
 const LISTED_RUN: ListedRun = {
   ...RUNNING_RUN,
   prClosed: false,
+  noCommitEnding: null,
   changeRequest: null,
 };
 
@@ -2752,6 +2753,7 @@ describe("GET /api/work-items/:id/runs", () => {
             extensions: EXTENSION_RECORD,
             closeReason: null,
             prClosed: false,
+            noCommitEnding: null,
             originRunId: null,
             changeRequest: null,
           },
@@ -2863,6 +2865,18 @@ describe("GET /api/work-items/:id/runs", () => {
 
     expect(result.body).toMatchObject({
       items: [{ closeReason: "defect", prClosed: true }],
+    });
+  });
+
+  test("says how a run ended without a commit", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [{ ...LISTED_RUN, noCommitEnding: "request_declined" }],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({
+      items: [{ noCommitEnding: "request_declined" }],
     });
   });
 

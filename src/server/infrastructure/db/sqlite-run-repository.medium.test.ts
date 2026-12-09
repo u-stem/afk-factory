@@ -1140,6 +1140,76 @@ describe("closedPullRequestRunIds", () => {
   });
 });
 
+describe("noCommitEndings", () => {
+  // 修正の実行を、答えだけで終えたものにする。成功にし、確認待ちへ戻した履歴の行を書く。
+  function endWithoutCommit(id: string, workItemId: string, reason: string) {
+    addRevisionRun(id, workItemId, "run-1", { attempt: 2 });
+    createSqliteRunRepository(db).update(id, {
+      result: "succeeded",
+      finishedAt: FINISHED_AT,
+    });
+    db.insert(workItemStatusChanges)
+      .values({
+        workItemId,
+        runId: id,
+        fromStatus: "running",
+        toStatus: "in_review",
+        changedAt: FINISHED_AT,
+        reason,
+        actor: "factory",
+      })
+      .run();
+  }
+
+  test.each(["request_answered", "request_declined"] as const)(
+    "returns %s for the run that ended with it",
+    (reason) => {
+      addWorkItem("item-a", "in_review");
+      addSucceededRun("run-1", "item-a");
+      endWithoutCommit("run-2", "item-a", reason);
+
+      expect(
+        createSqliteRunRepository(db).noCommitEndings("item-a").get("run-2"),
+      ).toBe(reason);
+    },
+  );
+
+  test("leaves out a run that updated the pull request", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    endWithoutCommit("run-2", "item-a", "pr_updated");
+
+    expect(createSqliteRunRepository(db).noCommitEndings("item-a").size).toBe(
+      0,
+    );
+  });
+
+  test("still returns the ending of a run when a newer run exists", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    endWithoutCommit("run-2", "item-a", "request_answered");
+    addRevisionRun("run-3", "item-a", "run-1", {
+      attempt: 3,
+      startedAt: new Date(FINISHED_AT.getTime() + 1000),
+    });
+
+    expect(
+      createSqliteRunRepository(db).noCommitEndings("item-a").get("run-2"),
+    ).toBe("request_answered");
+  });
+
+  test("leaves out the runs of another work item", () => {
+    addWorkItem("item-a", "in_review");
+    addWorkItem("item-b", "in_review");
+    addSucceededRun("run-1", "item-a");
+    endWithoutCommit("run-2", "item-a", "request_answered");
+
+    expect(createSqliteRunRepository(db).noCommitEndings("item-b").size).toBe(
+      0,
+    );
+  });
+});
+
 describe("lastPushedSha", () => {
   const FIRST = "1".repeat(40);
   const SECOND = "2".repeat(40);
