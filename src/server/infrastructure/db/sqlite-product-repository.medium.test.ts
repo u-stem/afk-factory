@@ -857,6 +857,51 @@ describe("recordRepositoryCheck", () => {
     expect(repository.findRepository("p", "acme/blog")?.githubId).toBe("R_7");
   });
 
+  describe("when the repository is the extension repository of a product", () => {
+    // 改名の前に登録した、ID のない行 acme/old と、同じリポジトリ(R_1)を結んだ拡張リポジトリ。
+    function legacyAndExtension() {
+      const repository = createSqliteProductRepository(db);
+      repository.add(product("p"));
+      repository.add(product("q"));
+      repository.addRepository(repositoryOf("p", "acme/old", "r"));
+      repository.setExtension("q", RENAMED);
+      return repository;
+    }
+
+    test("does not write the id onto a row without one", () => {
+      const repository = legacyAndExtension();
+
+      repository.recordRepositoryCheck("r", { check: OK, identity: RENAMED });
+
+      expect(repository.findRepository("p", "acme/old")?.githubId).toBeNull();
+    });
+
+    test("does not rename the row", () => {
+      const repository = legacyAndExtension();
+
+      repository.recordRepositoryCheck("r", { check: OK, identity: RENAMED });
+
+      expect(fullNamesOf("p")).toEqual(["acme/old"]);
+    });
+
+    test("does not rename the work items that chose the old name", () => {
+      const repository = legacyAndExtension();
+      createSqliteWorkItemRepository(db).add(workItemOf("w", "p", "acme/old"));
+
+      repository.recordRepositoryCheck("r", { check: OK, identity: RENAMED });
+
+      expect(rawItemOf("w")?.repository).toBe("acme/old");
+    });
+
+    test("clears the earlier result of the row that kept the old name", () => {
+      const repository = legacyAndExtension();
+
+      repository.recordRepositoryCheck("r", { check: OK, identity: RENAMED });
+
+      expect(repository.findRepository("p", "acme/old")?.lastCheck).toBeNull();
+    });
+  });
+
   test("merges an old row without an id into the row that has the id", () => {
     const repository = createSqliteProductRepository(db);
     repository.add(product("p"));

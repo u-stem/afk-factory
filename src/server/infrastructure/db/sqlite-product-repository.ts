@@ -624,7 +624,13 @@ export function createSqliteProductRepository(
             .from(repositories)
             .where(eq(repositories.id, repositoryId))
             .get();
-          if (identity !== null) {
+          // 拡張リポジトリと同じリポジトリには、ID と名前を書き戻さない。
+          // ID のない行に書くと、1つのリポジトリが、作業するリポジトリと拡張リポジトリを兼ねてしまうため。
+          // 行は今のまま残り、確かめた結果の書き込みだけを続ける。
+          if (
+            identity !== null &&
+            !includesRepository(allExtensions(tx), identity)
+          ) {
             const linkedProducts = tx
               .select({ productId: repositories.productId })
               .from(repositories)
