@@ -23,6 +23,16 @@ export interface ChangeRequestRepository {
   findQueued(workItemId: string): ChangeRequest | undefined;
 
   /**
+   * 実行を始めた依頼を、その実行の ID で返す。
+   *
+   * 修正の実行が、何を頼まれたかを読むのに使う。
+   *
+   * @param runId 修正の実行の ID。
+   * @returns 依頼。その実行を始めた依頼がなければ `undefined`。
+   */
+  findByRunId(runId: string): ChangeRequest | undefined;
+
+  /**
    * すべての作業項目の、実行を始めていない、取り下げていない依頼を、依頼した時刻の古い順に返す。
    *
    * 依頼した時刻が同じなら、ID の順にする。実行を始めるかどうかは、呼ぶ側が項目の状態から決める。

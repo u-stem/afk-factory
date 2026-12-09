@@ -528,7 +528,9 @@ function setUp(options: Options = {}) {
         });
         return options.rewriteBody ?? { ok: true, detail: "" };
       },
+      state: async () => "open",
     },
+    changeRequests: { findByRunId: () => undefined },
     leaks: {
       scan: async (input) => {
         leakScans.push(input);

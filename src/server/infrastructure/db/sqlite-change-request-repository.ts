@@ -60,6 +60,15 @@ export function createSqliteChangeRequestRepository(
       return row === undefined ? undefined : toChangeRequest(row);
     },
 
+    findByRunId(runId) {
+      const row = db
+        .select()
+        .from(changeRequests)
+        .where(eq(changeRequests.runId, runId))
+        .get();
+      return row === undefined ? undefined : toChangeRequest(row);
+    },
+
     listQueued() {
       return db
         .select()

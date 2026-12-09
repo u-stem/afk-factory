@@ -384,6 +384,7 @@ const runWorkItem = createRunWorkItem({
   commands: shellCommands,
   agent: createClaudeRunner({ command: "claude", ...agentDirs, registry }),
   pullRequests,
+  changeRequests: changeRequestRepository,
   leaks: leakScanner,
   checkPushTarget,
   // 初期設定の PR の本文に、CI の設定を書くために読む。

@@ -66,6 +66,8 @@ type Options = {
   status?: WorkItemStatus | null;
   /** null なら、実行はない。 */
   runResult?: RunResult | null;
+  /** 実行が、確認待ちの PR を直す修正の実行か。 */
+  revision?: boolean;
   canStop?: boolean;
   /** 状態を書く前に、作業項目がほかの状態へ移っていたとき。 */
   moved?: boolean;
@@ -92,7 +94,13 @@ function setUp(options: Options = {}) {
       listByWorkItem: () =>
         options.runResult === null
           ? []
-          : [{ ...RUN, result: options.runResult ?? "running" }],
+          : [
+              {
+                ...RUN,
+                result: options.runResult ?? "running",
+                originRunId: options.revision === true ? "run-0" : null,
+              },
+            ],
     },
     control: {
       canStop: () => {
@@ -110,6 +118,15 @@ function setUp(options: Options = {}) {
 }
 
 describe("createPauseWorkItem", () => {
+  test("refuses to pause a revision run", () => {
+    const { pause, changes } = setUp({ revision: true });
+
+    expect([pause("item-1"), changes]).toEqual([
+      { ok: false, reason: "not_pausable" },
+      [],
+    ]);
+  });
+
   test("pauses the item and the run in one human change", () => {
     const { pause, changes } = setUp();
 

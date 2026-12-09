@@ -87,6 +87,7 @@ function setUp(options: Options = {}) {
         },
         findOpen: async () => undefined,
         rewriteBody: async () => ({ ok: true, detail: "" }),
+        state: async () => "open",
       },
       workItems: { findById: () => undefined, setStatus: () => true },
     },

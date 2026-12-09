@@ -332,7 +332,9 @@ function setUp(options: Options = {}) {
       },
       findOpen: async () => undefined,
       rewriteBody: async () => ({ ok: true, detail: "" }),
+      state: async () => "open",
     },
+    changeRequests: { findByRunId: () => undefined },
     leaks: {
       scan: async () => ({ kind: "clean" }),
       scanText: async () => ({ kind: "clean" }),

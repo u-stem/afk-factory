@@ -109,28 +109,8 @@ export async function publish(
       ? await newTarget(context, () => writeText(changes))
       : { kind: "existing", pullRequest: existing };
   // 道具を渡さずに書かせるが、念のため、検証したものと同じブランチだけを push する。
-  const left = await leftBranch(context);
-  if (left !== undefined) throw new RunFailure("publish_failed", left);
-  if (
-    (await committedShas(context)) !== verified.commits ||
-    !(await deps.git.isClean(context.worktree))
-  ) {
-    throw new RunFailure(
-      "checks_failed",
-      "the branch changed after verification",
-    );
-  }
+  await ensureVerifiedBranch(context, verified);
   const flags = reviewFlags(changes, verified.config.protectedPaths, ciPaths);
-  // 確かめてから push するまでの間に、エージェントの残したプロセスがブランチを動かしうる。
-  // push は渡したコミットを送るので、検証していないコミットは送らない。ここでは、送るものとブランチが食い違うことを知らせる。
-  const tip = await deps.git.branchHead(context.worktree, run.branch);
-  if (tip !== verified.head) {
-    const now = tip === undefined ? "now deleted" : `now at ${short(tip)}`;
-    throw new RunFailure(
-      "publish_failed",
-      `the branch ${run.branch} is not at the verified commit ${short(verified.head)} (${now})`,
-    );
-  }
   // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、作業項目を止めないため。
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
@@ -194,6 +174,42 @@ export async function publish(
   }
 }
 
+/**
+ * ブランチと作業ツリーが、検証した時から変わっていないかを確かめる。変わっていれば、push させずに失敗にする。
+ *
+ * HEAD がブランチを離れていれば `publish_failed`、検証の後にコミットが変わったか、コミットしていない変更があれば `checks_failed`。
+ * 確かめてから push するまでの間に、エージェントの残したプロセスがブランチを動かしうる。
+ * push は渡したコミットを送るので、検証していないコミットは送らない。ここでは、送るものとブランチが食い違うことを知らせる(`publish_failed`)。
+ *
+ * @param context 検証を通った実行。
+ * @param verified 検証の結果。
+ */
+export async function ensureVerifiedBranch(
+  context: RunContext,
+  verified: Verified,
+): Promise<void> {
+  const { deps, run } = context;
+  const left = await leftBranch(context);
+  if (left !== undefined) throw new RunFailure("publish_failed", left);
+  if (
+    (await committedShas(context)) !== verified.commits ||
+    !(await deps.git.isClean(context.worktree))
+  ) {
+    throw new RunFailure(
+      "checks_failed",
+      "the branch changed after verification",
+    );
+  }
+  const tip = await deps.git.branchHead(context.worktree, run.branch);
+  if (tip !== verified.head) {
+    const now = tip === undefined ? "now deleted" : `now at ${short(tip)}`;
+    throw new RunFailure(
+      "publish_failed",
+      `the branch ${run.branch} is not at the verified commit ${short(verified.head)} (${now})`,
+    );
+  }
+}
+
 // 作る PR。前の流れが作った PR を使うか、新しく作るか。
 type Target =
   | { readonly kind: "existing"; readonly pullRequest: OpenPullRequest }
@@ -202,7 +218,10 @@ type Target =
 // push するコミットを走査する。PR の本文を書かせる前に行い、見つかったときに書かせる費用を払わない。
 // 走査するのは、範囲の起点の後から。除外は、エージェントが変えられないよう、着手のコミットを `ignoreFrom` で渡す。
 // 一時停止と中止は、走査の間も受ける(`scanCommits`)。
-async function scanForLeaks(context: RunContext, head: string): Promise<void> {
+export async function scanForLeaks(
+  context: RunContext,
+  head: string,
+): Promise<void> {
   const { deps, run } = context;
   const verdict = await scanCommits(deps.leaks, context.stop, {
     fullName: run.repository,
@@ -214,7 +233,9 @@ async function scanForLeaks(context: RunContext, head: string): Promise<void> {
 }
 
 // CI のパスのリンクの集合。リンクは、エージェントが変えられないよう、着手のコミットから読む。
-async function ciLinks(context: RunContext): Promise<ReadonlySet<string>> {
+export async function ciLinks(
+  context: RunContext,
+): Promise<ReadonlySet<string>> {
   const links = ciLinkTargets(
     await context.deps.git.listSymlinks(context.run.repository, context.sha),
   );
@@ -223,7 +244,7 @@ async function ciLinks(context: RunContext): Promise<ReadonlySet<string>> {
 }
 
 // 差分のうち、CI のファイルのパス。
-function ciFilePaths(
+export function ciFilePaths(
   changes: readonly TreeChange[],
   links: ReadonlySet<string>,
 ): readonly string[] {
@@ -236,7 +257,7 @@ function ciFilePaths(
 // 止める側の設定(`holdsWorkflowChanges`)で、差分に CI のファイルがあれば、人が承認したコミットでない限り、`ci_files_changed` で止める。
 // PR の文を書かせる前(`newTarget` より前)に行う。止めるときに、書かせる費用を払わないため。
 // `enterCritical` より前なので、確かめの間も一時停止と中止を受ける。
-async function checkBeforePush(
+export async function checkBeforePush(
   context: RunContext,
   head: string,
   ciPaths: readonly string[],
@@ -351,7 +372,7 @@ const RECORD_START = `<details>\n\n<summary>${RECORD_SUMMARY}`;
 
 // 前の流れが作った PR の本文の、ファクトリーの記録を置き換える。記録は本文の最後にあるので、最後に現れた始まりで切る。
 // 人が記録を消していれば、本文の後に足す。記録より後に人が足した文は残さない。
-function withRecord(body: string, record: string): string {
+export function withRecord(body: string, record: string): string {
   // GitHub の画面で直した本文は、改行が CRLF になる。
   const normalized = body.replaceAll("\r\n", "\n");
   const start = normalized.lastIndexOf(RECORD_START);
@@ -409,7 +430,7 @@ function closeOpenBlocks(body: string): string[] {
 // 本文の末尾の折りたたみ。人の確認が要る変更があれば、閉じたままでも見えるよう、見出しにも印を出す。
 // リポジトリとエージェントから来た名前とパスは、コードとして書く。
 // `@org/team` のような名前で人に通知が飛ばず、HTML としても読まれないため。
-function factoryRecord(
+export function factoryRecord(
   context: RunContext,
   verified: Verified,
   flags: readonly ReviewFlag[],

@@ -204,6 +204,35 @@ describe("createSqliteChangeRequestRepository", () => {
   });
 });
 
+describe("findByRunId", () => {
+  test("finds the request that started the run", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    db.update(changeRequests).set({ runId: "run-revision" }).run();
+
+    expect(requests.findByRunId("run-revision")?.id).toBe("req-1");
+  });
+
+  test("finds nothing for a run that no request started", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+
+    expect(requests.findByRunId("run-revision")).toBeUndefined();
+  });
+
+  test("stops on a row with a source that the domain does not know", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    db.update(changeRequests)
+      .set({ runId: "run-revision", source: "agent" })
+      .run();
+
+    expect(() => requests.findByRunId("run-revision")).toThrow(
+      "Invalid change request row req-1: source invalid_value",
+    );
+  });
+});
+
 describe("listQueued", () => {
   test("lists the queued requests of every item from the oldest", () => {
     const requests = repository();
