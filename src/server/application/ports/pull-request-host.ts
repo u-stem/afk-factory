@@ -99,6 +99,19 @@ export interface PullRequestHost {
     readonly rewrite: (body: string) => string;
   }): Promise<{ readonly ok: boolean; readonly detail: string }>;
   /**
+   * プルリクエストを閉じる。
+   *
+   * 閉じるだけである。ブランチは消さず、コメントも付けない。
+   * 開いていないプルリクエストへの結果は、道具に任される。呼ぶ側は、先に `state` で開いていることを確かめる。
+   *
+   * @param input `fullName` はプルリクエストのあるリポジトリ、`number` はその番号。
+   * @returns 閉じたか。失敗なら、その理由を `detail` に持つ。成功のときの `detail` は空。
+   */
+  close(input: {
+    readonly fullName: string;
+    readonly number: number;
+  }): Promise<{ readonly ok: boolean; readonly detail: string }>;
+  /**
    * プルリクエストの今の状態を読む。
    *
    * @param fullName プルリクエストのあるリポジトリ。

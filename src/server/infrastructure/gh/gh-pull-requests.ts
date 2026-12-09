@@ -379,6 +379,14 @@ export function createGhPullRequests(options: {
         : { ok: false, detail: failureDetail("gh pr edit", edited) };
     },
 
+    async close({ fullName, number }) {
+      // ブランチを消す `--delete-branch` と、コメントを付ける `--comment` は渡さない。閉じるだけにするため。
+      const closed = await gh(["pr", "close", String(number), "-R", fullName]);
+      return closed?.exitCode === 0
+        ? { ok: true, detail: "" }
+        : { ok: false, detail: failureDetail("gh pr close", closed) };
+    },
+
     async state(fullName, number) {
       const outcome = await gh([
         "pr",

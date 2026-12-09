@@ -50,6 +50,11 @@ describe("parseGhCall", () => {
       { kind: "pr_view", number: 7 },
     ],
     [
+      "closing a pull request",
+      ["pr", "close", "7", "-R", "acme/store-web"],
+      { kind: "pr_close", number: 7 },
+    ],
+    [
       "graphql query",
       ["api", "graphql", "-f", "query=query { x }", "-f", "id=R_1"],
       { kind: "graphql", query: "query { x }", variables: { id: "R_1" } },
@@ -100,6 +105,7 @@ describe("parseGhCall", () => {
       "REST call with an input file",
       ["api", "repos/acme/store-web/actions/secrets", "--input", "body.json"],
     ],
+    ["closing without a number", ["pr", "close", "-R", "acme/store-web"]],
     ["nothing", []],
   ])("refuses a call it does not imitate (%s)", (_case, args) => {
     expect(parseGhCall(args).kind).toBe("unsupported");
