@@ -21,6 +21,7 @@ describe("groupWorkItems", () => {
       item("running", "running"),
       item("paused", "paused"),
       item("in-review", "in_review"),
+      item("reported", "reported"),
       item("failed", "failed"),
     ];
 
@@ -29,6 +30,7 @@ describe("groupWorkItems", () => {
     expect(sections.map((section) => section.id)).toEqual([
       "failed",
       "in_review",
+      "reported",
       "paused",
       "running",
       "todo",
@@ -81,6 +83,7 @@ describe("isFinished", () => {
     ["running", false],
     ["paused", false],
     ["in_review", false],
+    ["reported", false],
     ["failed", false],
   ] as const)("tells a finished status (%s)", (status, expected) => {
     expect(isFinished(status)).toBe(expected);

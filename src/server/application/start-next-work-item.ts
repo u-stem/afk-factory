@@ -50,6 +50,7 @@ import {
 import type { ChangeRequest } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import type { GhFailure } from "@/server/domain/gh-failure";
+import { INVESTIGATION_REPORTED_LIMIT } from "@/server/domain/investigation";
 import {
   nextResume,
   nextWorkItem,
@@ -64,6 +65,8 @@ import { branchName } from "@/server/domain/run";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
 import { blockingUsageWindow } from "@/server/domain/usage-window";
 import {
+  flowOf,
+  followsPullRequest,
   isSetupKind,
   type WorkItem,
   type WorkItemStatus,
@@ -90,6 +93,7 @@ type StartNextDeps = {
     | "setStatus"
     | "startRevision"
     | "countOpenPullRequests"
+    | "countByStatus"
   >;
   /** 並んでいる修正依頼。実行を始めていない、取り下げていない依頼を読む。 */
   readonly changeRequests: Pick<ChangeRequestRepository, "listQueued">;
@@ -210,6 +214,9 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 依頼を出した後に PR が替わった(閉じて、やり直した)依頼と、確認待ちでなくなった項目の依頼は、始めない。
  * 修正の実行の行を足すことと、依頼が実行を指すことと、作業項目を確認待ちから進行中にすることは、1つのトランザクションで行う。
  * 作業項目の着手は、確認待ちの件数、利用の上限、利用の枠ごとの使用率の順に確かめ、当たれば着手しない。
+ * 調査の項目は、確認待ちの上限の外にある。PR を作らないので、上限に達していても着手し、上限にも数えない。
+ * 調査には、結果確認待ちの数の上限がある(`INVESTIGATION_REPORTED_LIMIT`)。達していれば、調査には着手せず、印(`investigation_backlog`)を付ける。ほかの種別には効かない。
+ * 調査は、設定のファイルを求めない。初期設定より前にも着手できる。
  * gh のログインと gitleaks の起動は、通った答えだけを5分間使い回す。通らなかった答えは、次の回にすぐ確かめ直す。
  * 候補は、並び順の上から、リポジトリが決まった待機中の項目を選ぶ。
  * 選んだ項目のリポジトリは、設定のファイルを読む前に、GitHub で確かめる(`checkRepository`)。
@@ -343,7 +350,10 @@ async function startNext(
       : { idle: usage };
   }
   // 修正の実行が動いている間も、PR は開いたまま、人の確認を待っている。確認待ちと同じく数える。
-  if (deps.workItems.countOpenPullRequests() >= settings.reviewBacklogLimit) {
+  // 調査は PR を作らないので、上限の外にある。上限に達していても、着手する調査があれば、先へ進む。
+  const backlogFull =
+    deps.workItems.countOpenPullRequests() >= settings.reviewBacklogLimit;
+  if (backlogFull && !hasInvestigationToStart(deps)) {
     return { idle: "review_backlog" };
   }
   if (usage !== undefined) return { idle: usage };
@@ -355,16 +365,33 @@ async function startNext(
     deps.changeRequests.listQueued(),
   );
   const unthrottled = syncedAnyway(deps.blocks, candidates);
-  const skipped = new Set<string>();
+  // 確認待ちの上限に達しているときは、調査だけを着手の候補にする。
+  const skipped = new Set<string>(
+    backlogFull
+      ? candidates
+          .filter((ready) => flowOf(ready.kind) !== "investigation")
+          .map((ready) => ready.id)
+      : [],
+  );
   const checks = new Map<string, RoundCheck>();
+  // 着手の候補がなくなったときの結果。確認待ちの上限で候補を調査に絞っていれば、着手しない理由は、上限のままにする。
+  const nothingToStart = async (): Promise<StartNextResult> => {
+    const result = await humanWorkOrIdle(
+      deps,
+      memory,
+      settings.autoRun,
+      automatedAllowed,
+    );
+    return backlogFull && "idle" in result && result.idle === "nothing_to_start"
+      ? { idle: "review_backlog" }
+      : result;
+  };
   for (;;) {
     const id = nextWorkItem(candidates, skipped);
     const candidate = candidates.find((ready) => ready.id === id);
     // 着手できる項目がなくても、確かめの途中で「再開」を押されていれば、この回で再開する。
     // 押したときの確かめの催促は、この回に重なって飛ばされるので、次の回まで待たせないため。
-    if (candidate === undefined) {
-      return humanWorkOrIdle(deps, memory, settings.autoRun, automatedAllowed);
-    }
+    if (candidate === undefined) return nothingToStart();
     skipped.add(candidate.id);
     // 初期設定の項目は、同じリポジトリの別の初期設定が進んでいる間は着手しない。足す PR を2本作らないため。
     // GitHub に問い合わせる前に決められるので、先に確かめる。
@@ -376,6 +403,14 @@ async function startNext(
       continue;
     }
     if (deps.blocks.get(candidate.id)?.reason === "setup_in_progress") {
+      deps.blocks.delete(candidate.id);
+    }
+    // 結果確認待ちの調査が上限に達していれば、調査には着手しない。人が結果を確認すると、次の回で外れる。
+    if (investigationBacklogFull(deps, candidate)) {
+      deps.blocks.set(candidate.id, { reason: "investigation_backlog" });
+      continue;
+    }
+    if (deps.blocks.get(candidate.id)?.reason === "investigation_backlog") {
       deps.blocks.delete(candidate.id);
     }
     const access = await checkAccess(
@@ -403,10 +438,30 @@ async function startNext(
     if (!(await hasConfig(deps, round, ready, unthrottled))) continue;
     const outcome = await start(deps, memory, ready, settings.autoRun);
     if (outcome === "started") return { started: candidate.id };
-    if (outcome === "resume") {
-      return humanWorkOrIdle(deps, memory, settings.autoRun, automatedAllowed);
-    }
+    if (outcome === "resume") return nothingToStart();
   }
+}
+
+// 確認待ちの上限に達していても着手できる、待機中の調査があるかを答える。
+function hasInvestigationToStart(deps: StartNextDeps): boolean {
+  return deps.workItems
+    .listStartCandidates()
+    .some(
+      (candidate) =>
+        candidate.status === "todo" &&
+        flowOf(candidate.kind) === "investigation",
+    );
+}
+
+// 調査の候補が、結果確認待ちの調査の上限に当たっているかを答える。ほかの種別の候補は当たらない。
+function investigationBacklogFull(
+  deps: StartNextDeps,
+  candidate: ReadyCandidate,
+): boolean {
+  return (
+    flowOf(candidate.kind) === "investigation" &&
+    deps.workItems.countByStatus("reported") >= INVESTIGATION_REPORTED_LIMIT
+  );
 }
 
 // 初期設定の待機中の項目が、同じリポジトリの別の初期設定に、先を越されているかを答える。
@@ -575,7 +630,8 @@ function revisionCandidate(
       continue;
     }
     const item = deps.workItems.findById(request.workItemId);
-    if (item?.status !== "in_review" || isSetupKind(item.kind)) continue;
+    if (item?.status !== "in_review" || !followsPullRequest(item.kind))
+      continue;
     const origin = inReview.find((run) => run.workItemId === item.id);
     if (origin?.id !== request.originRunId) continue;
     if (
@@ -1015,6 +1071,13 @@ async function hasConfig(
   unthrottled: ReadonlySet<string>,
 ): Promise<boolean> {
   const { id, repository } = candidate;
+  const flow = flowOf(candidate.kind);
+  // 調査は、設定のファイルを求めない。あってもなくても、壊れていても着手する(`run-work-item-investigation.ts`)。
+  // 印は、ほかの理由のものが残らないよう外す。
+  if (flow === "investigation") {
+    deps.blocks.delete(id);
+    return true;
+  }
   const outcome = await round.check(repository, {
     throttle: deps.blocks.get(id) !== undefined && !unthrottled.has(repository),
   });
@@ -1023,7 +1086,7 @@ async function hasConfig(
   const { read } = outcome;
   // 初期設定の項目は、設定のファイルがないときだけ着手できる。あれば、足す必要がないので、着手しない。
   // 1本目の PR がマージされるまでは、設定のファイルは既定のブランチにない。その間の2本目は、ここでは止まらず、`setupInProgress` が止める。
-  if (isSetupKind(candidate.kind)) {
+  if (flow === "setup") {
     if (read.kind === "present") {
       deps.blocks.set(id, { reason: "config_present", repository });
       return false;

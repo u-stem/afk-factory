@@ -20,6 +20,7 @@ import { createClearProductExtension } from "@/server/application/clear-product-
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
+import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
@@ -114,6 +115,7 @@ import { createGhReplies } from "@/server/infrastructure/gh/gh-replies";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
+import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
 import {
   InvalidPortError,
   isAddressInUseError,
@@ -466,6 +468,7 @@ const runWorkItem = createRunWorkItem({
   prText: PR_TEXT_FORMAT,
   entryReplies: ENTRY_REPLIES_FORMAT,
   setupPrText: SETUP_PR_TEXT_FORMAT,
+  investigationReport: INVESTIGATION_REPORT_FORMAT,
 });
 // 設定のファイルの確かめの記憶。着手の確かめと画面の読み出しが、同じ取り込みの間隔と結果を使う。
 const repositoryConfigs = createRepositoryConfigs({
@@ -735,6 +738,12 @@ const apiUseCases: ApiUseCases = {
     retry: retryWorkItem,
     clock: systemClock,
     onError: logRunnerError,
+  }),
+  // 人が選んだときだけ、結果確認待ちの調査を完了にする。MCP の入口には渡さない。
+  confirmWorkItem: createConfirmWorkItem({
+    workItems: repository,
+    runs: runRepository,
+    clock: systemClock,
   }),
   holdWorkItem: createHoldWorkItem({
     workItems: repository,

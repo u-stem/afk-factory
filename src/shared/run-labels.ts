@@ -5,6 +5,7 @@ import type {
   RunPhase,
   RunResult,
   StartBlocker,
+  WorkItemKind,
   WorkItemRunSummary,
   WorkItemStatus,
   WorkItemSummary,
@@ -20,6 +21,13 @@ export const PHASE_LABELS = {
   verifying: "検証",
   fixing: "直し",
   publishing: "PR",
+  reporting: "報告",
+} as const satisfies Record<RunPhase, string>;
+
+/** 調査の流れでの、実行の段階の表示名。実装の段階を「調査」と呼ぶ。ほかは、`PHASE_LABELS` と同じ。 */
+const INVESTIGATION_PHASE_LABELS = {
+  ...PHASE_LABELS,
+  implementing: "調査",
 } as const satisfies Record<RunPhase, string>;
 
 /**
@@ -56,6 +64,8 @@ export const START_BLOCKER_LABELS = {
   invalid_config: ".afk-factory/config.json の形が正しくありません",
   config_present: "設定のファイルは、もうあります",
   setup_in_progress: "このリポジトリの初期設定が、もう進んでいます",
+  investigation_backlog:
+    "結果確認待ちの調査が上限に達しています。結果を確認すると、着手します",
   not_found: "リポジトリが見つかりません",
   owner_outside: "リポジトリが、あなたか所属する組織の下にありません",
   no_push: "リポジトリに push できません",
@@ -183,14 +193,20 @@ export function revisionStateOf(
  * @param phase 今の段階。
  * @param fixCount 直しに入った回数。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、分母を出さない(`直し 1`)。
+ * @param kind 作業項目の種別。調査なら、実装の段階を「調査」と書く。省くと、実装の流れの名前で書く。
  * @returns 書いた文字列。
  */
 export function phaseText(
   phase: RunPhase,
   fixCount: number,
   fixLimit: number | undefined,
+  kind?: WorkItemKind,
 ): string {
-  if (phase !== "fixing") return PHASE_LABELS[phase];
+  if (phase !== "fixing") {
+    return kind === "investigation"
+      ? INVESTIGATION_PHASE_LABELS[phase]
+      : PHASE_LABELS[phase];
+  }
   return fixLimit === undefined
     ? `${PHASE_LABELS.fixing} ${fixCount}`
     : `${PHASE_LABELS.fixing} ${fixCount}/${fixLimit}`;
@@ -268,14 +284,16 @@ export type RunProgressNote = {
  * @returns 段階の文と、経った時間を数え始める時刻。進行中でないか、実行がなければ undefined。
  */
 export function progressNoteOf(
-  item: Pick<WorkItemSummary, "status" | "run">,
+  item: Pick<WorkItemSummary, "status" | "run"> & {
+    readonly kind?: WorkItemKind;
+  },
   fixLimit: number | undefined,
 ): RunProgressNote | undefined {
   const { run } = item;
   if (item.status !== "running" || run === null) return undefined;
   return {
     revision: isRevisionRun(run),
-    phase: phaseText(run.phase, run.fixCount, fixLimit),
+    phase: phaseText(run.phase, run.fixCount, fixLimit, item.kind),
     activeSinceMs: Date.parse(run.startedAt) + run.pausedMs,
   };
 }
@@ -312,6 +330,7 @@ export function stallReasonText(
       return startBlockerText(item);
     case "running":
     case "in_review":
+    case "reported":
     case "done":
     case "canceled":
     case "on_hold":
@@ -393,7 +412,7 @@ export function rowNoteOf(
   item: Pick<
     WorkItemSummary,
     "status" | "run" | "startBlocker" | "changeRequestQueued"
-  >,
+  > & { readonly kind?: WorkItemKind },
   fixLimit: number | undefined,
   now: number,
   timeZone?: string,
@@ -429,7 +448,9 @@ export function rowNoteOf(
 // 進行中の行と同じ形にし、時間は止まったときのまま動かさない。どこまで進んだかを、開かずに見られるようにするため。
 // 一時停止の区切りの見出しが状態を伝えるので、止めたことは書かない。
 function userPauseText(
-  item: Pick<WorkItemSummary, "status" | "run">,
+  item: Pick<WorkItemSummary, "status" | "run"> & {
+    readonly kind?: WorkItemKind;
+  },
   fixLimit: number | undefined,
 ): string | undefined {
   const { run } = item;
@@ -441,5 +462,5 @@ function userPauseText(
   ) {
     return undefined;
   }
-  return `${phaseText(run.phase, run.fixCount, fixLimit)} · ${formatMinutes(run.activeMs)}`;
+  return `${phaseText(run.phase, run.fixCount, fixLimit, item.kind)} · ${formatMinutes(run.activeMs)}`;
 }

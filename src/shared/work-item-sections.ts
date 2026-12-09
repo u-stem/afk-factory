@@ -2,10 +2,16 @@ import type { Factory, WorkItemStatus } from "@/shared/api-types";
 
 /** 要対応、自動、保留のタブの、状態ごとの区切り。 */
 export type SectionId =
-  "failed" | "in_review" | "paused" | "running" | "todo" | "on_hold";
+  | "failed"
+  | "in_review"
+  | "reported"
+  | "paused"
+  | "running"
+  | "todo"
+  | "on_hold";
 
 /**
- * 区切りの並び。人の出番の順で、人が手を付けるもの(失敗、確認待ち、一時停止)を上に、ファクトリーに任せたもの(進行中、待機中)を下に置く。
+ * 区切りの並び。人の出番の順で、人が手を付けるもの(失敗、確認待ち、結果確認待ち、一時停止)を上に、ファクトリーに任せたもの(進行中、待機中)を下に置く。
  * 保留は、人が手を付ける必要もファクトリーが進める予定もないので、いちばん下に置く。
  *
  * 一時停止は、再開するか中止するかを人が決めるまで進まないので、進行中より上に置く。
@@ -13,6 +19,7 @@ export type SectionId =
 export const SECTION_ORDER = [
   "failed",
   "in_review",
+  "reported",
   "paused",
   "running",
   "todo",
@@ -92,6 +99,7 @@ export function sectionNote(
 const SECTION_OF = {
   failed: "failed",
   in_review: "in_review",
+  reported: "reported",
   paused: "paused",
   running: "running",
   todo: "todo",

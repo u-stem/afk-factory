@@ -7,12 +7,14 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
  * `config_present` と `setup_in_progress` は初期設定の項目だけが持つ。
  * `config_present` は、設定のファイルが、もうあること。
  * `setup_in_progress` は、同じリポジトリの別の初期設定の項目が、もう進んでいること。
+ * `investigation_backlog` は調査の項目だけが持つ。結果確認待ちの調査が上限に達していて、人が結果を確認するまで着手しないこと。
  */
 export type StartBlockReason =
   | "missing_config"
   | "invalid_config"
   | "config_present"
   | "setup_in_progress"
+  | "investigation_backlog"
   | RepositoryDenial;
 
 /** 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由。 */
@@ -41,7 +43,8 @@ export function startBlocker(input: {
     return input.block === "missing_config" ||
       input.block === "invalid_config" ||
       input.block === "config_present" ||
-      input.block === "setup_in_progress"
+      input.block === "setup_in_progress" ||
+      input.block === "investigation_backlog"
       ? null
       : input.block;
   }

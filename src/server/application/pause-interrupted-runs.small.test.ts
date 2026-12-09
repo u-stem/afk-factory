@@ -49,6 +49,7 @@ function run(id: string, workItemId: string): Run {
     originRunId: null,
     baseSha: null,
     pushedSha: null,
+    report: null,
   };
 }
 

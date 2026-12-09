@@ -16,6 +16,7 @@ export const FAILURE_KINDS = [
   "config_exists",
   "branch_diverged",
   "head_changed",
+  "no_result",
 ] as const;
 
 export const RUN_PHASES = [
@@ -24,6 +25,7 @@ export const RUN_PHASES = [
   "verifying",
   "fixing",
   "publishing",
+  "reporting",
 ] as const;
 
 export const RUN_RESULTS = [
@@ -186,6 +188,8 @@ const BRANCH_PREFIXES = {
   bug: "fix",
   chore: "chore",
   setup: "chore",
+  // 調査は、何も push しないので、ブランチは作業のフォルダの名前に過ぎない。新しい区切りを足さず、改善と同じにする。
+  investigation: "chore",
 } as const satisfies Record<WorkItemKind, string>;
 
 // エージェントのブランチの名前の、通し番号より前の部分。区切りの後ろに `/afk-` を続ける。

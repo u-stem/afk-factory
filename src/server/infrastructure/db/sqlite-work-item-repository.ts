@@ -43,7 +43,10 @@ import {
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { scheduleCleanupIn } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
-import { newRunRow } from "@/server/infrastructure/db/sqlite-run-repository";
+import {
+  newRunRow,
+  toRunSet,
+} from "@/server/infrastructure/db/sqlite-run-repository";
 
 // 作業項目の通し番号の、`counters` での名前。マイグレーション 0010 の SQL と同じ値にする。
 const WORK_ITEM_NUMBER = "work_item_number";
@@ -134,7 +137,10 @@ function recordStatusChange(
     change.runId !== null &&
     Object.values(change.run).some((value) => value !== undefined)
   ) {
-    tx.update(runs).set(change.run).where(eq(runs.id, change.runId)).run();
+    tx.update(runs)
+      .set(toRunSet(change.run))
+      .where(eq(runs.id, change.runId))
+      .run();
   }
   // 書く列のない変更は、`run` と同じく、触れない。
   if (
@@ -142,7 +148,7 @@ function recordStatusChange(
     Object.values(change.otherRun.changes).some((value) => value !== undefined)
   ) {
     tx.update(runs)
-      .set(change.otherRun.changes)
+      .set(toRunSet(change.otherRun.changes))
       .where(eq(runs.id, change.otherRun.id))
       .run();
   }

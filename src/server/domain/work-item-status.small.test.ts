@@ -9,6 +9,7 @@ const ALLOWED: readonly [WorkItemStatus, WorkItemStatus][] = [
   ["on_hold", "todo"],
   ["running", "paused"],
   ["running", "in_review"],
+  ["running", "reported"],
   ["running", "done"],
   ["running", "failed"],
   ["running", "canceled"],
@@ -19,6 +20,8 @@ const ALLOWED: readonly [WorkItemStatus, WorkItemStatus][] = [
   ["in_review", "running"],
   ["in_review", "done"],
   ["in_review", "canceled"],
+  ["reported", "done"],
+  ["reported", "todo"],
   ["failed", "todo"],
   ["failed", "canceled"],
   ["canceled", "todo"],
@@ -46,6 +49,13 @@ describe("canTransition", () => {
     ["in_review", "paused"],
     ["failed", "running"],
     ["failed", "paused"],
+    ["todo", "reported"],
+    ["paused", "reported"],
+    ["in_review", "reported"],
+    ["reported", "running"],
+    ["reported", "canceled"],
+    ["reported", "failed"],
+    ["reported", "in_review"],
   ])("rejects %s to %s", (from, to) => {
     expect(canTransition(from, to)).toBe(false);
   });

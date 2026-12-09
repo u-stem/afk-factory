@@ -52,6 +52,20 @@
 - 意味: `.afk-factory/config.json` を足す、種別 `setup` の作業項目
 - 定義: [pipeline.md](./factory/pipeline.md) の「初期設定の実行」
 
+### 調査
+
+- 意味: 調べて、結果を文で残す、種別 `investigation` の作業項目
+- 違い: PR を作らず、何も push しない
+  - 「確認待ち」は、PR を人が確認する状態である
+- 定義: [pipeline.md](./factory/pipeline.md) の「調査の実行」
+- 使い方: [investigation.md](./guide/investigation.md)
+
+### 調査結果
+
+- 意味: 調査の実行が残す、結論、根拠、確かめていないこと、次の一手の報告
+- 違い: エージェントが書いた文であり、MCP の入口には返さない
+- 定義: [pipeline.md](./factory/pipeline.md) の「調査の実行」
+
 ### 実行
 
 - 意味: 作業項目を進める1回
@@ -120,6 +134,14 @@
 
 - 意味: 作業項目の状態の1つ
   - PR を作り、人の判断を待っている
+- 定義: [pipeline.md](./factory/pipeline.md) の「作業項目の状態」
+
+### 結果確認待ち
+
+- 意味: 作業項目の状態の1つ
+  - 調査の結果が出て、人の確認を待っている
+- 違い: 「確認待ち」は、PR を作った項目の状態で、PR の確認を待っている
+  - 調査は、確認待ちにならない
 - 定義: [pipeline.md](./factory/pipeline.md) の「作業項目の状態」
 
 ### 一時停止

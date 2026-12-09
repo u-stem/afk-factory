@@ -166,6 +166,9 @@ export function itemActionsOf(
       return ["release"];
     case "in_review":
       return IN_REVIEW_ACTIONS[request];
+    // 結果確認待ちの操作は、「完了にする」と「やり直す」。ここでは、サーバーが受ける「やり直す」だけを置く。
+    case "reported":
+      return ["retry"];
     case "done":
       return [];
   }

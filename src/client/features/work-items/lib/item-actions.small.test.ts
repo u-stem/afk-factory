@@ -27,6 +27,7 @@ describe("itemActionsOf", () => {
     ["todo", false, ["hold"]],
     ["on_hold", false, ["release"]],
     ["in_review", false, ["requestChanges", "closeAndRetry"]],
+    ["reported", false, ["retry"]],
     ["done", false, []],
   ] satisfies [WorkItemStatus, boolean, ItemAction[]][])(
     "offers the actions of the state (%s, resume hidden %s)",

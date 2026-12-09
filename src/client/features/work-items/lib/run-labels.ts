@@ -6,6 +6,7 @@ import type { SectionId } from "@/shared/work-item-sections";
 export const SECTION_LABELS = {
   failed: STATUS_LABELS.failed,
   in_review: STATUS_LABELS.in_review,
+  reported: STATUS_LABELS.reported,
   paused: STATUS_LABELS.paused,
   running: STATUS_LABELS.running,
   todo: STATUS_LABELS.todo,

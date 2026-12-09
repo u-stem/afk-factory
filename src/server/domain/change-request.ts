@@ -1,7 +1,7 @@
 import { countGraphemes, type Result } from "@/server/domain/validation";
 import {
   DESCRIPTION_MAX_LENGTH,
-  isSetupKind,
+  flowOf,
   type WorkItemKind,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
@@ -260,8 +260,13 @@ export function judgeChangeRequest(item: {
   if (item.status !== "in_review") {
     return { ok: false, reason: "not_change_requestable" };
   }
-  if (isSetupKind(item.kind)) {
-    return { ok: false, reason: "setup_not_change_requestable" };
+  switch (flowOf(item.kind)) {
+    case "setup":
+      return { ok: false, reason: "setup_not_change_requestable" };
+    // 調査は、確認待ちにならないので、上の状態の確かめで断っている。ここに来る調査の項目はない。
+    case "investigation":
+      return { ok: false, reason: "not_change_requestable" };
+    case "implementation":
+      return { ok: true };
   }
-  return { ok: true };
 }

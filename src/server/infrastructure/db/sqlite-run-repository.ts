@@ -22,6 +22,7 @@ import type {
   NewRun,
   RevisingRun,
   Run,
+  RunChanges,
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import {
@@ -38,6 +39,10 @@ import {
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import {
+  parseStoredReport,
+  stringifyReport,
+} from "@/server/infrastructure/investigation-report";
 
 // 読み戻す列。`work_items` を結ぶ問い合わせでも、`runs` の列だけを読むため、名指しする。
 const RUN_COLUMNS = {
@@ -76,12 +81,14 @@ const RUN_COLUMNS = {
   originRunId: runs.originRunId,
   baseSha: runs.baseSha,
   pushedSha: runs.pushedSha,
+  report: runs.report,
 };
 
 type RunRow = Omit<
   Run,
-  "phase" | "result" | "failureKind" | "pauseReason" | "closeReason"
+  "phase" | "result" | "failureKind" | "pauseReason" | "closeReason" | "report"
 > & {
+  readonly report: string | null;
   readonly phase: string;
   readonly result: string;
   readonly failureKind: string | null;
@@ -122,7 +129,16 @@ function toRun(row: RunRow): Run {
     (pauseReason === null || isPauseReason(pauseReason)) &&
     (closeReason === null || isCloseReason(closeReason))
   ) {
-    return { ...row, phase, result, failureKind, pauseReason, closeReason };
+    return {
+      ...row,
+      phase,
+      result,
+      failureKind,
+      pauseReason,
+      closeReason,
+      // 読み戻せない報告は、その実行の報告なしにする。ほかの実行と一覧を、読めなくしないため。
+      report: parseStoredReport(row.report),
+    };
   }
   const fields = [
     ...(isRunPhase(phase) ? [] : ["phase"]),
@@ -139,6 +155,23 @@ function toRun(row: RunRow): Run {
   ];
   const reasons = fields.map((field) => `${field} invalid_value`).join(", ");
   throw new Error(`Invalid run row ${row.id}: ${reasons}`);
+}
+
+/**
+ * 実行に書く変更を、列の値にする。調査報告は、JSON の文字列にする。
+ *
+ * 実行を書き換える3か所(ここと、作業項目の状態と一緒に書く保存先の2か所)が使う。
+ *
+ * @param changes 書き換える列。送らなかった列は含めない。
+ */
+export function toRunSet(changes: RunChanges) {
+  const { report, ...rest } = changes;
+  return {
+    ...rest,
+    ...(report === undefined
+      ? {}
+      : { report: report === null ? null : stringifyReport(report) }),
+  };
 }
 
 /**
@@ -368,7 +401,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
       return (
         db
           .update(runs)
-          .set(changes)
+          .set(toRunSet(changes))
           .where(eq(runs.id, id))
           .returning({ id: runs.id })
           .all().length > 0
@@ -424,6 +457,24 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
           }
           return { ...run, workItemKind };
         });
+    },
+
+    listReported() {
+      return db
+        .select(RUN_COLUMNS)
+        .from(runs)
+        .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+        .where(
+          and(
+            eq(runs.result, "succeeded"),
+            eq(workItems.status, "reported"),
+            isNull(workItems.deletedAt),
+            isLatestRunOfItem(db),
+          ),
+        )
+        .orderBy(desc(runs.startedAt), asc(runs.id))
+        .all()
+        .map(toRun);
     },
 
     listFailedRevisionsInReview() {

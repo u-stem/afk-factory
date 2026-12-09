@@ -99,6 +99,7 @@ const RUN: Run = {
   originRunId: null,
   baseSha: null,
   pushedSha: null,
+  report: null,
 };
 
 const NONCE = "0190-nonce";
@@ -623,6 +624,8 @@ function setUp(options: Options = {}) {
     entryReplies: { jsonSchema: SCHEMA, parse: () => undefined },
     // 実装の項目は、初期設定の PR の文を使わない。
     setupPrText: { jsonSchema: SCHEMA, parse: () => undefined },
+    // 実装の項目は、調査の報告を使わない。
+    investigationReport: { jsonSchema: SCHEMA, parse: () => undefined },
   });
 
   // 実行に書いた値を、書いた順に重ねたもの。

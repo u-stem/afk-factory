@@ -1,4 +1,5 @@
 import type { NoCommitEnding } from "@/server/domain/change-request";
+import type { InvestigationReport } from "@/server/domain/investigation";
 import type {
   CloseReason,
   FailureKind,
@@ -88,6 +89,13 @@ export type Run = NewRun & {
   readonly baseSha: string | null;
   /** この実行が push したコミット。push しなかった実行(答えだけで終えた修正の実行を含む)と、失敗した実行は null。 */
   readonly pushedSha: string | null;
+  /**
+   * 調査報告。調査の流れの実行が、成功で終えるときに書く。ほかの実行と、報告を残せなかった実行は null。
+   *
+   * 保存した値が読み戻せない実行も null になる(その実行だけで、ほかの実行と一覧は読める)。
+   * エージェントが書いた文で、上限に収めてある(`toInvestigationReport`)。
+   */
+  readonly report: InvestigationReport | null;
 };
 
 /** 確認待ちの項目の実行。マージを見つけたときの扱いが種別で違うので、作業項目の種別を添える。 */
@@ -216,6 +224,15 @@ export interface RunRepository {
    * PR の見張りが、修正の実行が動いている間の PR の終わりを見つけるために使う。
    */
   listRevising(): readonly RevisingRun[];
+
+  /**
+   * 結果確認待ち(`reported`)の項目の、最新の実行を返す。
+   *
+   * 調査が結果を残して終えた実行である。削除の印を付けた項目は含めない。
+   * 順は、開始の新しい順にする。項目が結果確認待ちを離れると、返さなくなる。
+   * 人の出番(`investigation_reported`)を集めるのに使う。
+   */
+  listReported(): readonly Run[];
 
   /**
    * 確認待ちの項目のうち、最新の実行が、失敗した修正の実行であるものを、その実行で返す。

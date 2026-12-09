@@ -6,6 +6,7 @@ export const KIND_LABELS = {
   bug: "不具合",
   chore: "改善",
   setup: "初期設定",
+  investigation: "調査",
 } as const satisfies Record<WorkItemKind, string>;
 
 /**
@@ -18,6 +19,7 @@ export const STATUS_LABELS = {
   running: "進行中",
   paused: "一時停止",
   in_review: "確認待ち",
+  reported: "結果確認待ち",
   done: "完了",
   canceled: "中止",
   failed: "失敗",

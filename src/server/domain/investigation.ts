@@ -1,0 +1,253 @@
+import { truncateText } from "@/server/domain/untrusted-text";
+import {
+  flowOf,
+  type WorkItemKind,
+  type WorkItemStatus,
+} from "@/server/domain/work-item";
+
+/**
+ * 結果確認待ち(`reported`)の調査の数の上限。
+ *
+ * 達したら、新しい調査には着手しない。ほかの種別の着手には効かない。
+ * 設定にはしない。人が結果を読まないまま、調査だけが積み上がらないようにする歯止めで、MCP の入口から変えられないようにするため。
+ */
+export const INVESTIGATION_REPORTED_LIMIT = 5;
+
+/**
+ * 調査報告の、欄ごとの長さの上限(コードポイントの数)と、件数の上限。
+ *
+ * 報告の枠(結論、根拠、確かめていないこと、次の一手)は、ファクトリーが決める。エージェントは、欄を埋める。
+ * 長さと件数が上限を超えても、受け付けずに断らず、上限まで切る。調べた作業を、長さのために無駄にしないため。
+ * `total` は、全部の欄を合わせた上限である。超えたら、後ろの根拠と項目から落とす。
+ * `unstructured` は、決まった形の報告が得られず、平文を結論に入れたときの、結論の上限である。形のある報告の結論の上限(`conclusion`)は、ここには効かない。
+ */
+export const INVESTIGATION_REPORT_LIMITS = {
+  conclusion: 600,
+  findings: 8,
+  findingTitle: 80,
+  findingBody: 3000,
+  references: 10,
+  reference: 200,
+  unverified: 8,
+  unverifiedItem: 300,
+  nextSteps: 5,
+  nextStep: 300,
+  total: 20_000,
+  unstructured: 8000,
+} as const;
+
+/** 調査報告の根拠の1件。 */
+type InvestigationFinding = {
+  /** 短い見出し。 */
+  readonly title: string;
+  /** 本文。Markdown を使ってよい。 */
+  readonly body: string;
+  /** 根拠のファイルなど(`src/foo/bar.ts:42`)。1件が1行。 */
+  readonly references: readonly string[];
+};
+
+/**
+ * 調査報告。エージェントが欄を埋め、ファクトリーが枠を決める。
+ *
+ * 結論を先に、次に根拠、確かめていないこと、次の一手の順に読む。
+ * `unstructured` が真なら、決まった形の報告が得られず、エージェントの平文を `conclusion` に入れた報告で、ほかの欄は空である。
+ * 画面と CLI は、その `conclusion` を、結論ではなく本文として出す。
+ */
+export type InvestigationReport = {
+  readonly conclusion: string;
+  readonly findings: readonly InvestigationFinding[];
+  /** 確かめていないこと。 */
+  readonly unverified: readonly string[];
+  /** 次の一手。 */
+  readonly nextSteps: readonly string[];
+  readonly unstructured: boolean;
+};
+
+/** エージェントが埋めた欄。形(文字列と並び)は確かめてあり、長さと件数はまだ見ていない。 */
+export type InvestigationReportDraft = {
+  readonly conclusion: string;
+  readonly findings: readonly {
+    readonly title: string;
+    readonly body: string;
+    readonly references: readonly string[];
+  }[];
+  readonly unverified: readonly string[];
+  readonly nextSteps: readonly string[];
+};
+
+// 前後の空白を除き、決まった長さに切る。
+function clip(text: string, max: number): string {
+  return truncateText(text.trim(), max, "start").text;
+}
+
+// 1行の欄にする。改行と、続く空白は、空白1つにする。
+function oneLine(text: string, max: number): string {
+  return clip(text.replaceAll(/\s+/g, " "), max);
+}
+
+// 空でない行だけを、件数の上限まで残す。
+function lines(items: readonly string[], count: number, max: number): string[] {
+  return items
+    .map((item) => oneLine(item, max))
+    .filter((item) => item !== "")
+    .slice(0, count);
+}
+
+// 並びを、先頭から、合計の残りに収まる件数だけ残す。収まらなくなった件から後ろは落とす。
+function fit<T>(
+  items: readonly T[],
+  room: { left: number },
+  sizeOf: (item: T) => number,
+): T[] {
+  const kept: T[] = [];
+  for (const item of items) {
+    const size = sizeOf(item);
+    if (size > room.left) break;
+    room.left -= size;
+    kept.push(item);
+  }
+  return kept;
+}
+
+const sizeOfText = (text: string): number => Array.from(text).length;
+
+/**
+ * エージェントが埋めた欄を、上限に収めた調査報告にする。
+ *
+ * 長さの上限を超えた欄は切る。件数の上限を超えた件は落とす。空の根拠(見出しも本文も空)と、空の行は落とす。
+ * 全部の欄を合わせた上限(`total`)を超えるときは、結論、根拠、確かめていないこと、次の一手の順に数え、収まらなくなった件から後ろを落とす。
+ * 結論が空なら、報告にならないので undefined を返す。形が合わない答えと同じに扱い、呼ぶ側が頼み直すか、平文に落とす。
+ *
+ * @param draft 形を確かめた、エージェントの欄。
+ * @returns 上限に収めた報告。結論が空なら undefined。
+ */
+export function toInvestigationReport(
+  draft: InvestigationReportDraft,
+): InvestigationReport | undefined {
+  const limits = INVESTIGATION_REPORT_LIMITS;
+  const conclusion = clip(draft.conclusion, limits.conclusion);
+  if (conclusion === "") return undefined;
+  const room = { left: limits.total - sizeOfText(conclusion) };
+  const findings = fit(
+    draft.findings
+      .map((finding) => ({
+        title: oneLine(finding.title, limits.findingTitle),
+        body: clip(finding.body, limits.findingBody),
+        references: lines(
+          finding.references,
+          limits.references,
+          limits.reference,
+        ),
+      }))
+      .filter((finding) => finding.title !== "" || finding.body !== "")
+      .slice(0, limits.findings),
+    room,
+    (finding) =>
+      sizeOfText(finding.title) +
+      sizeOfText(finding.body) +
+      finding.references.reduce((sum, ref) => sum + sizeOfText(ref), 0),
+  );
+  const unverified = fit(
+    lines(draft.unverified, limits.unverified, limits.unverifiedItem),
+    room,
+    sizeOfText,
+  );
+  const nextSteps = fit(
+    lines(draft.nextSteps, limits.nextSteps, limits.nextStep),
+    room,
+    sizeOfText,
+  );
+  return { conclusion, findings, unverified, nextSteps, unstructured: false };
+}
+
+/**
+ * 決まった形の報告が得られなかったときの、平文の報告にする。
+ *
+ * 平文のうち、最初の空でないものを、結論に入れる。ほかの欄は空にし、`unstructured` を立てる。
+ * 呼ぶ側が、使いたい順(報告の起動の平文、調査の起動の最後の文)に並べて渡す。結論の上限(`conclusion`)は効かず、`unstructured` の上限まで残す。
+ *
+ * @param sources 平文の候補。値のないものは、空と同じに扱う。
+ * @returns 平文の報告。どれも空なら undefined。
+ */
+export function unstructuredInvestigationReport(
+  sources: readonly (string | null | undefined)[],
+): InvestigationReport | undefined {
+  for (const source of sources) {
+    const text = clip(source ?? "", INVESTIGATION_REPORT_LIMITS.unstructured);
+    if (text !== "") {
+      return {
+        conclusion: text,
+        findings: [],
+        unverified: [],
+        nextSteps: [],
+        unstructured: true,
+      };
+    }
+  }
+  return undefined;
+}
+
+/** `judgeConfirm` が見る、項目と最新の実行。 */
+type ConfirmInput = {
+  readonly item: {
+    readonly kind: WorkItemKind;
+    readonly status: WorkItemStatus;
+  };
+  /** 最新の実行。実行がなければ undefined。 */
+  readonly latestRun:
+    | {
+        readonly id: string;
+        readonly result: string;
+        readonly report: InvestigationReport | null;
+        readonly prNumber: number | null;
+      }
+    | undefined;
+};
+
+/**
+ * 結果確認待ちの調査を、今、完了にしてよいなら、完了にする実行(最新の実行)の ID を返す。
+ *
+ * 次のすべてを満たすときだけ、完了にしてよい。
+ * - 調査の流れの項目で、結果確認待ちである
+ * - 最新の実行が成功で、調査報告を持ち、PR を持たない
+ *
+ * 画面が「完了にする」を出すかと、画面が送る実行の ID に使う。
+ *
+ * @param input 項目の種別と状態、最新の実行。
+ * @returns 実行の ID。完了にしてよくなければ undefined。
+ */
+export function confirmableRunId(input: ConfirmInput): string | undefined {
+  const { item, latestRun } = input;
+  if (
+    flowOf(item.kind) !== "investigation" ||
+    item.status !== "reported" ||
+    latestRun === undefined ||
+    latestRun.result !== "succeeded" ||
+    latestRun.report === null ||
+    latestRun.prNumber !== null
+  ) {
+    return undefined;
+  }
+  return latestRun.id;
+}
+
+/**
+ * 結果確認待ちの調査を、人が見た実行のまま、完了にしてよいかを答える。
+ *
+ * 完了にしてよい条件は `confirmableRunId`。満たさなければ `not_confirmable`。
+ * 満たしたうえで、人が見た実行が最新の実行と違えば `run_changed`。
+ * やり直した後の新しい結果を、古い画面が、読まないまま完了にしないため。
+ *
+ * @param input 項目の種別と状態、最新の実行、人が見た実行の ID。
+ * @returns 完了にしてよければ、完了にする実行の ID。よくなければ理由。
+ */
+export function judgeConfirm(
+  input: ConfirmInput & { readonly seenRunId: string },
+):
+  | { readonly ok: true; readonly runId: string }
+  | { readonly ok: false; readonly reason: "not_confirmable" | "run_changed" } {
+  const runId = confirmableRunId(input);
+  if (runId === undefined) return { ok: false, reason: "not_confirmable" };
+  if (runId !== input.seenRunId) return { ok: false, reason: "run_changed" };
+  return { ok: true, runId };
+}

@@ -53,6 +53,7 @@ const RUNNING: Run = {
   originRunId: null,
   baseSha: null,
   pushedSha: null,
+  report: null,
 };
 
 // 時間が経つか、人が別の場所から PR を取り込むと解ける理由。

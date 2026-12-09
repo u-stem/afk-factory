@@ -72,6 +72,7 @@ const RUN: Run = {
   originRunId: null,
   baseSha: null,
   pushedSha: null,
+  report: null,
 };
 
 const ITEM: WorkItem = {
@@ -396,6 +397,11 @@ function setUp(options: Options = {}) {
       jsonSchema: '{"type":"setup"}',
       parse: () =>
         Object.hasOwn(options, "prText") ? options.prText : PR_OUTPUT,
+    },
+    // 初期設定の項目は、調査の報告を使わない。
+    investigationReport: {
+      jsonSchema: '{"type":"object"}',
+      parse: () => undefined,
     },
   });
 

@@ -8,6 +8,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 // 確認待ちから進行中へは、修正依頼で修正の実行を始めるときだけ移る。修正の実行は、終わるか失敗するか中止されると、確認待ちへ戻る。
 // 修正の実行が進行中か一時停止の間に、PR がマージされたか閉じられたときは、進行中と一時停止から完了と中止へ、直に移る。
 // 一時停止の修正の実行を中止すると、一時停止から確認待ちへ戻る。
+// 調査は、結果を残して、進行中から結果確認待ち(`reported`)へ移る。人が完了にするか、やり直して待機中へ戻す。
 const TRANSITIONS: ReadonlyMap<
   WorkItemStatus,
   ReadonlySet<WorkItemStatus>
@@ -19,6 +20,7 @@ const TRANSITIONS: ReadonlyMap<
     new Set<WorkItemStatus>([
       "paused",
       "in_review",
+      "reported",
       "done",
       "failed",
       "canceled",
@@ -29,6 +31,7 @@ const TRANSITIONS: ReadonlyMap<
     new Set<WorkItemStatus>(["running", "in_review", "done", "canceled"]),
   ],
   ["in_review", new Set<WorkItemStatus>(["running", "done", "canceled"])],
+  ["reported", new Set<WorkItemStatus>(["done", "todo"])],
   ["failed", new Set<WorkItemStatus>(["todo", "canceled"])],
   ["canceled", new Set<WorkItemStatus>(["todo", "paused", "failed"])],
 ]);
@@ -51,6 +54,7 @@ export type StatusActor = "factory" | "human";
  * 前者は、すべての中身に答えたとき。後者は、直さないと決めた中身があるとき。どちらも、PR は更新していない。
  * 修正の実行が失敗して確認待ちへ戻るときは、失敗の種類を理由にする。利用者が中止して戻るときは、`cancel`。
  * `pr_merged` と `pr_closed` は、修正の実行が進行中か一時停止の間に PR が終わったときも使う。進行中か一時停止から、完了か中止へ直に移る。
+ * `reported` は、調査が結果を残して、結果確認待ちへ移ったとき。`confirmed` は、人が「完了にする」を押して、結果確認待ちから完了へ移ったとき。
  */
 export type StatusChangeReason =
   | FailureKind
@@ -73,7 +77,9 @@ export type StatusChangeReason =
   | "change_requested"
   | "pr_updated"
   | "request_answered"
-  | "request_declined";
+  | "request_declined"
+  | "reported"
+  | "confirmed";
 
 /**
  * 作業項目の状態を、`from` から `to` へ移してよいかを答える。

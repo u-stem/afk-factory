@@ -1,3 +1,4 @@
+import type { RepoConfig } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
 import { workTreePath } from "@/server/application/run-paths";
 import { createAgentSession } from "@/server/application/run-work-item-agent";
@@ -17,6 +18,11 @@ import {
   type RunFlow,
   type Workspace,
 } from "@/server/application/run-work-item-flow";
+import {
+  investigate,
+  readOptionalConfig,
+} from "@/server/application/run-work-item-investigation";
+import { investigationPrompt } from "@/server/application/run-work-item-investigation-prompts";
 import {
   CONTINUE_PROMPT,
   implementPrompt,
@@ -46,7 +52,7 @@ import {
   rangeBaseOf,
   workTreeOwnerId,
 } from "@/server/domain/run";
-import { isSetupKind } from "@/server/domain/work-item";
+import { flowOf, type WorkItemKind } from "@/server/domain/work-item";
 
 export type RunWorkItem = (runId: string) => Promise<void>;
 
@@ -56,6 +62,7 @@ const NOT_RUNNING_DETAIL = "the work item is not running";
  * 着手した実行を、準備から PR の作成まで進めるユースケースを作る。
  *
  * 段階を順に実行に書く。準備、拡張、実装、検証と直し、PR の本文、push と PR の順に進める。
+ * 調査の項目は、検証と PR を通らず、結果の文を残して結果確認待ちで終わる(`run-work-item-investigation.ts`)。
  * 初期設定の項目も同じ順に進む。違うのは次の3つである(`run-work-item-setup.ts`)。
  * - 設定のファイルを読まず、`setup` を流さずに、準備を終える
  * - 実装の頼みと PR の本文の頼みが、初期設定のものになる
@@ -149,12 +156,7 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
     defaultBranch: synced.defaultBranch,
   });
   // 着手の前に調べてあるので、ここで読めないのは、その後に既定のブランチが変わったとき。
-  // 初期設定の項目は、設定のファイルがまだない。読まず、`setup` も流さない。
-  // 着手の前に調べてあるので、あるのは、読み出しの失敗で「ない」と取り違えたときか、その後に足されたとき。人が書いた設定を、書き換えさせない。
-  if (isSetupKind(flow.item.kind)) await refuseExistingConfig(flow, sha);
-  const config = isSetupKind(flow.item.kind)
-    ? null
-    : await readConfig(flow, sha);
+  const config = await configOf(flow, sha, true);
   if (
     !(await deps.git.createWorktree(run.repository, worktree, run.branch, sha))
   ) {
@@ -223,9 +225,7 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
   // 範囲の起点は、着手のコミット。修正の実行は、始めたときの PR の先頭。
   const base = rangeBaseOf({ ...run, startSha: sha });
   flow.workspace.current = { worktree, base };
-  const config = isSetupKind(flow.item.kind)
-    ? null
-    : await readConfig(flow, sha);
+  const config = await configOf(flow, sha, false);
   const usage = createRunUsage(deps, {
     run,
     settings: flow.settings,
@@ -255,6 +255,40 @@ async function refuseExistingConfig(flow: RunFlow, sha: string): Promise<void> {
       "config_exists",
       `${CONFIG_PATH} is already in the commit the run started from`,
     );
+  }
+}
+
+// 設定のファイルを、流れごとに扱う。
+// 初期設定の項目は、設定のファイルがまだない。読まず、`setup` も流さない。
+// 準備のときは、着手の前に調べてあるので、あるのは、読み出しの失敗で「ない」と取り違えたときか、その後に足されたとき。人が書いた設定を、書き換えさせない。
+// 調査の項目は、あれば読み、なければ(壊れていても)設定なしで進める。
+async function configOf(
+  flow: RunFlow,
+  sha: string,
+  preparing: boolean,
+): Promise<RepoConfig | null> {
+  switch (flowOf(flow.item.kind)) {
+    case "setup":
+      if (preparing) await refuseExistingConfig(flow, sha);
+      return null;
+    case "investigation":
+      return readOptionalConfig(flow, sha);
+    case "implementation":
+      return readConfig(flow, sha);
+  }
+}
+
+// 流れごとに、本体として渡す拡張を選ぶ。
+// 初期設定の skill は、初期設定の項目にだけ渡す。ふつうの作業項目の記録と指示を、ふやさないため。
+// 調査は、ふつうの本体を渡す。本体の指示は、push、PR、ブランチの切り替えを止め、最後に要約を書かせるだけで、コミットを求めない。
+// コミットしないことは、調査の頼み(`investigationPrompt`)が伝える。
+function factoryStageOf(deps: RunWorkItemDeps, kind: WorkItemKind) {
+  switch (flowOf(kind)) {
+    case "setup":
+      return deps.factorySetupStage;
+    case "implementation":
+    case "investigation":
+      return deps.factoryStage;
   }
 }
 
@@ -290,9 +324,8 @@ async function openSession(
 ): Promise<RunContext> {
   const { deps, run, item, stop } = flow;
   const runDir = `${deps.dirs.runs}/${run.id}`;
-  // 初期設定の skill は、初期設定の項目にだけ渡す。ふつうの作業項目の記録と指示を、ふやさないため。
   const merged = mergeExtensions([
-    isSetupKind(item.kind) ? deps.factorySetupStage : deps.factoryStage,
+    factoryStageOf(deps, item.kind),
     await deps.readRepositoryStage(deps.git, run.repository, prepared.sha),
   ]);
   stop.check();
@@ -337,6 +370,12 @@ async function openSession(
 // セッションがまだなければ(起動の報告の前に止まったとき)、実装から頼み直す。
 // 検証か PR の途中で止まったときは、エージェントを起こさずに、検証からやり直す。
 async function work(context: RunContext): Promise<void> {
+  const flow = flowOf(context.item.kind);
+  // 調査は、検証も PR も通らない。結果の文を残して終える。
+  if (flow === "investigation") {
+    await investigate(context, () => taskPrompt(context));
+    return;
+  }
   const { phase } = context.run;
   if (phase === "preparing" || phase === "implementing" || phase === "fixing") {
     if (phase !== "fixing") setPhase(context, "implementing");
@@ -353,19 +392,24 @@ async function work(context: RunContext): Promise<void> {
   }
   const verified = await verifyWithFixes(context);
   await publish(context, verified, (changes) =>
-    isSetupKind(context.item.kind)
+    flow === "setup"
       ? writeSetupPrText(context, changes)
       : writePrText(context),
   );
 }
 
-// 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を頼む。修正の実行は、修正依頼を頼む。
+// 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を、調査の項目は、調べる仕事を頼む。修正の実行は、修正依頼を頼む。
 function taskPrompt(context: RunContext): string {
   if (isRevision(context.run)) return revisionTask(context);
   const nextNonce = () => context.deps.ids.generate();
-  return isSetupKind(context.item.kind)
-    ? setupPrompt(context.item, nextNonce)
-    : implementPrompt(context.item, nextNonce);
+  switch (flowOf(context.item.kind)) {
+    case "setup":
+      return setupPrompt(context.item, nextNonce);
+    case "investigation":
+      return investigationPrompt(context.item, nextNonce);
+    case "implementation":
+      return implementPrompt(context.item, nextNonce);
+  }
 }
 
 // 流れを止めた例外を、利用の上限か CI のファイルの変更の一時停止か、失敗として書く。

@@ -70,6 +70,9 @@
     - `LIVE_POLLING_INTERVAL_MS`: `src/client/features/factory/lib/live-polling.ts`
     - `START_INTERVAL_MS`: `src/server/main.ts`
   - 件数は、行を読まずに `COUNT` で数える
+  - 結果確認待ちの件数も、同じ索引で数える
+    - 調査の着手の上限が、着手の前の確かめごとに数える（[limits.md](../factory/limits.md) の「結果確認待ちの調査の上限」）
+    - 開いた PR の件数（`countOpenPullRequests`）には、数えない
 - 開いた PR が人の確認を待つ項目の件数（`countOpenPullRequests`）は、確認待ちの項目と、修正の実行が進行中か一時停止の項目を数える
   - 確認待ちの上限と、状態の API の `inReviewCount` が使う（[limits.md](../factory/limits.md) の「確認待ちの上限」）
   - 修正の実行が進行中か一時停止の項目は、実行の表の `work_item_id` の索引で引く
@@ -196,6 +199,7 @@
 | `origin_run_id`       | text    | 修正の実行が指す、PR を作った実行。`runs.id` への外部キー。NULL なら PR を作る実行  |
 | `base_sha`            | text    | 修正の実行が、始めたときの PR の先頭。NULL なら PR を作る実行か、まだ決まっていない |
 | `pushed_sha`          | text    | この実行が push したコミット。NULL なら push していない                             |
+| `report`              | text    | 調査報告の JSON 文字列。NULL なら、調査報告を残していない                           |
 
 - 実行のたびに、1 行を足す
   - 作業項目を完全に消すときは、その項目の `runs` も消す（消す順は「削除」を参照）
@@ -259,6 +263,24 @@
   - レビューのコメントを付けたコミットが、ファクトリーが push したものかを、確かめるのにも使う
     - PR を作った実行と、その PR への修正の実行の `pushed_sha` を、重ならないように読む
     - 読むのは保存先の `pushedShas` である
+- `report` は、調査の項目の実行が、成功で終えるときに書く
+  - 値の形は、domain の `InvestigationReport` である（`src/server/domain/investigation.ts`）
+    - 結論、根拠、確かめていないこと、次の一手と、決まった形でなかったことの印（`unstructured`）を持つ
+  - 長さと件数の上限は、書く前に domain が収める（`toInvestigationReport`）
+    - 上限は `INVESTIGATION_REPORT_LIMITS` にある
+  - 実行の成功と、作業項目の進行中から結果確認待ちへの移り変わりと、同じトランザクションで書く
+  - ほかの実行と、報告を残せなかった実行は、NULL である
+  - JSON のまま持ち、列を分けない
+    - 枠は、ファクトリーが決めるので、枠の変更で表を作り直さないため
+  - 読み戻すときに、infrastructure が zod で確かめる
+    - 関数は、次のものである
+      - `src/server/infrastructure/investigation-report.ts` の `parseStoredReport`
+    - 読み戻せない値は、その実行の報告なしとして扱う
+    - ほかの実行と、一覧は、読める
+    - 上限は見ない
+      - 後で上限を変えても、古い報告を読めるようにするため
+  - 一覧と要約の応答には、出さない（API の実行の記録だけが返す）
+  - 結果確認待ちの項目の、最新の実行を引く読み出し（`listReported`）が、人の出番を作る
 - 一時停止から再開しても、行は増やさない
   - 同じ実行を続きから進める
 - `pause_reason` の値は、domain が決める

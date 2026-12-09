@@ -90,6 +90,7 @@ function runAt(now: Date): Run {
     originRunId: null,
     baseSha: null,
     pushedSha: null,
+    report: null,
   };
 }
 
@@ -175,6 +176,7 @@ export function fakeContext(
       prText: { jsonSchema: "{}", parse: unused },
       entryReplies: { jsonSchema: "{}", parse: unused },
       setupPrText: { jsonSchema: "{}", parse: unused },
+      investigationReport: { jsonSchema: "{}", parse: unused },
       ...depsOverrides,
     },
     run: runAt(now),

@@ -52,6 +52,7 @@ const HELD: Run = {
   originRunId: null,
   baseSha: null,
   pushedSha: null,
+  report: null,
 };
 
 function entry(

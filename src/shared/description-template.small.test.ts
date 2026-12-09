@@ -50,6 +50,18 @@ describe("descriptionTemplate", () => {
     );
   });
 
+  test("gives the investigation template, which asks what to know and why", () => {
+    expect(descriptionTemplate("investigation")).toBe(
+      [
+        "## 知りたいこと",
+        "<!-- 調べて答えを出したいこと。 -->",
+        "",
+        "## 背景",
+        "<!-- 調べる理由、これまでに分かっていること、手がかり。 -->",
+      ].join("\n"),
+    );
+  });
+
   test("replaces only the first section for a bug", () => {
     expect(descriptionTemplate("bug")).toBe(
       [

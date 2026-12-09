@@ -1,0 +1,172 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { sql } from "drizzle-orm";
+
+import type { NewRun } from "@/server/application/ports/run-repository";
+import type { InvestigationReport } from "@/server/domain/investigation";
+import type { NewWorkItem } from "@/server/domain/work-item";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+
+const STARTED_AT = new Date("2026-12-01T09:00:00.123Z");
+const FINISHED_AT = new Date("2026-12-01T09:30:00.456Z");
+
+const REPORT: InvestigationReport = {
+  conclusion: "The cache is stale.",
+  findings: [
+    { title: "Cache", body: "It never expires.", references: ["a.ts:1"] },
+  ],
+  unverified: ["Production"],
+  nextSteps: ["Add a TTL"],
+  unstructured: false,
+};
+
+let db: AppDatabase;
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+function addWorkItem(id: string, status: NewWorkItem["status"] = "todo") {
+  createSqliteWorkItemRepository(db).add({
+    id,
+    source: "ui",
+    title: `Title of ${id}`,
+    kind: "investigation",
+    description: "",
+    productId: null,
+    repository: null,
+    status,
+    createdAt: STARTED_AT,
+    updatedAt: STARTED_AT,
+  });
+}
+
+function newRun(id: string, overrides: Partial<NewRun> = {}): NewRun {
+  return {
+    id,
+    workItemId: "item-a",
+    attempt: 1,
+    repository: "acme/web",
+    branch: "chore/afk-1",
+    startedAt: STARTED_AT,
+    ...overrides,
+  };
+}
+
+describe("the investigation report of a run", () => {
+  test("reads back a report that was written", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    repository.update("run-1", { report: REPORT });
+
+    expect(repository.findById("run-1")?.report).toEqual(REPORT);
+  });
+
+  test("clears a report that was written", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.update("run-1", { report: REPORT });
+
+    repository.update("run-1", { report: null });
+
+    expect(repository.findById("run-1")?.report).toBeNull();
+  });
+
+  test("leaves the report alone when a change does not name it", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.update("run-1", { report: REPORT });
+
+    repository.update("run-1", { fixCount: 1 });
+
+    expect(repository.findById("run-1")?.report).toEqual(REPORT);
+  });
+
+  test("reads a report that cannot be read as no report, and still reads the other runs", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.add(newRun("run-2", { attempt: 2 }));
+    repository.update("run-2", { report: REPORT });
+    db.run(sql`UPDATE runs SET report = '{broken' WHERE id = 'run-1'`);
+
+    expect(
+      repository.listByWorkItem("item-a").map((run) => run.report),
+    ).toEqual([REPORT, null]);
+  });
+
+  test("writes the report with the status of the item, in one transaction", () => {
+    addWorkItem("item-a", "running");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    createSqliteWorkItemRepository(db).setStatus(
+      "item-a",
+      "running",
+      "reported",
+      {
+        at: FINISHED_AT,
+        actor: "factory",
+        reason: "reported",
+        runId: "run-1",
+        run: { result: "succeeded", report: REPORT, finishedAt: FINISHED_AT },
+      },
+    );
+
+    expect(repository.findById("run-1")).toMatchObject({
+      result: "succeeded",
+      report: REPORT,
+    });
+  });
+
+  test("lists the latest run of each reported item, newest first", () => {
+    addWorkItem("item-a", "reported");
+    addWorkItem("item-b", "reported");
+    addWorkItem("item-c", "done");
+    addWorkItem("item-d", "reported");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-a1", { workItemId: "item-a" }));
+    repository.add(
+      newRun("run-a2", {
+        workItemId: "item-a",
+        attempt: 2,
+        startedAt: FINISHED_AT,
+      }),
+    );
+    repository.add(newRun("run-b1", { workItemId: "item-b" }));
+    repository.add(newRun("run-c1", { workItemId: "item-c" }));
+    repository.add(newRun("run-d1", { workItemId: "item-d" }));
+    for (const id of ["run-a1", "run-a2", "run-b1", "run-c1"]) {
+      repository.update(id, { result: "succeeded" });
+    }
+    repository.update("run-d1", { result: "failed" });
+
+    expect(repository.listReported().map((run) => run.id)).toEqual([
+      "run-a2",
+      "run-b1",
+    ]);
+  });
+
+  test("does not list the run of a deleted item", () => {
+    addWorkItem("item-a", "reported");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.update("run-1", { result: "succeeded" });
+    createSqliteWorkItemRepository(db).markDeleted("item-a", FINISHED_AT);
+
+    expect(repository.listReported()).toEqual([]);
+  });
+});

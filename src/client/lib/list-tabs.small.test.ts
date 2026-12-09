@@ -21,6 +21,7 @@ import type { WorkItemStatus } from "@/shared/api-types";
 const STATUSES = [
   "failed",
   "in_review",
+  "reported",
   "paused",
   "running",
   "todo",
@@ -33,6 +34,7 @@ describe("tabOfStatus", () => {
   test.each([
     ["failed", "attention"],
     ["in_review", "attention"],
+    ["reported", "attention"],
     ["paused", "attention"],
     ["running", "auto"],
     ["todo", "auto"],
@@ -52,7 +54,7 @@ describe("tabOfStatus", () => {
 
 describe("sectionsOfTab", () => {
   test.each([
-    ["attention", ["failed", "in_review", "paused"]],
+    ["attention", ["failed", "in_review", "reported", "paused"]],
     ["auto", ["running", "todo"]],
     ["held", ["on_hold"]],
     ["done", []],
@@ -259,6 +261,7 @@ describe("listPathOfStatus", () => {
   test.each([
     ["failed", "/attention"],
     ["in_review", "/attention"],
+    ["reported", "/attention"],
     ["paused", "/attention"],
     ["running", "/auto"],
     ["todo", "/auto"],

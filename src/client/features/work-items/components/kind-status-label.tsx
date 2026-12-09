@@ -5,11 +5,13 @@ import {
   CircleDashedIcon,
   CirclePauseIcon,
   CircleSlashIcon,
+  ClipboardCheckIcon,
   FileCogIcon,
   GitPullRequestIcon,
   HandIcon,
   LoaderIcon,
   type LucideIcon,
+  SearchIcon,
   SparklesIcon,
   WrenchIcon,
 } from "lucide-react";
@@ -30,6 +32,7 @@ const KIND_ICONS = {
   bug: BugIcon,
   chore: WrenchIcon,
   setup: FileCogIcon,
+  investigation: SearchIcon,
 } as const satisfies Record<WorkItemKind, LucideIcon>;
 
 const STATUS_ICONS = {
@@ -38,6 +41,7 @@ const STATUS_ICONS = {
   running: LoaderIcon,
   paused: CirclePauseIcon,
   in_review: GitPullRequestIcon,
+  reported: ClipboardCheckIcon,
   done: CircleCheckIcon,
   canceled: CircleSlashIcon,
   failed: CircleAlertIcon,

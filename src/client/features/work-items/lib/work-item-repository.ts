@@ -125,6 +125,7 @@ export function locksPlacement(
     case "todo":
     case "on_hold":
     case "failed":
+    case "reported":
     case "done":
       return false;
   }

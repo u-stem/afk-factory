@@ -22,6 +22,7 @@ export const FAILURE_TEXTS = {
     "PR のブランチが、作業を始めたコミットを含まなくなったか、origin からなくなりました",
   head_changed:
     "PR の先頭が、ファクトリーが最後に push したコミットと違うか、push の記録がないため、コメントからの修正を始めませんでした",
+  no_result: "調査の結果を、エージェントが書きませんでした",
 } as const;
 
 /**

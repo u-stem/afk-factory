@@ -19,11 +19,13 @@ export type AccessBlock = {
  * 設定のファイルが壊れている印は、形が合わない場所と、上限を超えて持たなかった件数(`issues`)を持つ。詳細の画面が、どこを直すかを出すため。
  * 設定のファイルが、もうある印(`config_present`)と、同じリポジトリの別の初期設定が進んでいる印(`setup_in_progress`)は、初期設定の項目だけが持つ。
  * 初期設定は、設定のファイルがないときだけ、リポジトリに1つずつ着手できる。`setup_in_progress` は、着手の確かめが毎回付け外しする。
+ * 調査の項目の、結果確認待ちの調査が上限に達している印(`investigation_backlog`)は、リポジトリを持たない。これも、着手の確かめが毎回付け外しする。
  */
 type StartBlock =
   | { readonly reason: "missing_config"; readonly repository: string }
   | { readonly reason: "config_present"; readonly repository: string }
   | { readonly reason: "setup_in_progress"; readonly repository: string }
+  | { readonly reason: "investigation_backlog" }
   | {
       readonly reason: "invalid_config";
       readonly repository: string;
@@ -82,6 +84,7 @@ export function createStartBlocks(): StartBlocks {
           block.reason !== "invalid_config" &&
           block.reason !== "config_present" &&
           block.reason !== "setup_in_progress" &&
+          block.reason !== "investigation_backlog" &&
           block.repository.toLowerCase() === name
         ) {
           blocks.delete(workItemId);
