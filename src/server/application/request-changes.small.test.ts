@@ -83,6 +83,7 @@ function run(id: string, workItemId: string): InReviewRun {
     baseSha: null,
     pushedSha: null,
     report: null,
+    reportUnreadable: false,
     workItemKind: "feature",
   };
 }

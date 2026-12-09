@@ -121,6 +121,7 @@ const FAILED_RUN: ListedRun = {
   baseSha: null,
   pushedSha: null,
   report: null,
+  reportUnreadable: false,
   prClosed: false,
   noCommitEnding: null,
   changeRequest: null,

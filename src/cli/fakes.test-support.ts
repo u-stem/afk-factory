@@ -250,6 +250,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     noCommitEnding: null,
     originRunId: null,
     report: null,
+    reportUnreadable: false,
     changeRequest: null,
     ...overrides,
   };

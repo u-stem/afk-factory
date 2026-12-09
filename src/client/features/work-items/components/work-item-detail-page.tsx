@@ -126,6 +126,7 @@ import {
 import {
   isRevisionRun,
   progressNoteOf,
+  REPORT_UNREADABLE_TEXT,
   type RunProgressNote,
   stallBandTextOf,
 } from "@/shared/run-labels";
@@ -610,11 +611,12 @@ function Result({
   runs: readonly Run[];
 }) {
   const view = resultViewOf(item, runs);
-  return view.kind === "report" ? (
-    <ReportView report={view.report} />
-  ) : (
+  if (view.kind === "report") return <ReportView report={view.report} />;
+  return (
     <p className="text-[15px] text-muted-foreground">
-      調査結果はまだありません。
+      {view.kind === "unreadable"
+        ? REPORT_UNREADABLE_TEXT
+        : "調査結果はまだありません。"}
     </p>
   );
 }

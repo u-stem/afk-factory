@@ -78,6 +78,7 @@ const RUNNING_RUN: Run = {
   baseSha: null,
   pushedSha: null,
   report: null,
+  reportUnreadable: false,
 };
 
 // 実行のタブに並べる形の、進行中の実行。PR はまだない。
@@ -3289,6 +3290,7 @@ describe("GET /api/work-items/:id/runs", () => {
             prNumber: 7,
             prUrl: "https://github.com/acme/blog/pull/7",
             report: null,
+            reportUnreadable: false,
             pauseReason: null,
             resumeRequested: false,
             pausedMs: 0,

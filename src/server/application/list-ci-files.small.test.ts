@@ -55,6 +55,7 @@ const HELD: Run = {
   baseSha: null,
   pushedSha: null,
   report: null,
+  reportUnreadable: false,
 };
 
 function entry(

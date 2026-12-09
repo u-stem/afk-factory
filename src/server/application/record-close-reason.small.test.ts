@@ -48,6 +48,7 @@ const CLOSED_RUN: Run = {
   baseSha: null,
   pushedSha: null,
   report: null,
+  reportUnreadable: false,
 };
 
 const ITEM: WorkItem = {

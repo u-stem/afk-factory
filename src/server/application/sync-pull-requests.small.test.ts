@@ -65,6 +65,7 @@ function run(
     baseSha: null,
     pushedSha: null,
     report: null,
+    reportUnreadable: false,
     workItemKind: "feature",
   };
 }

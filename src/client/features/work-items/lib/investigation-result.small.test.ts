@@ -100,9 +100,10 @@ describe("detailEntryOf", () => {
 });
 
 describe("resultViewOf", () => {
-  const WITH = { id: "run-2", report: STRUCTURED };
-  const WITHOUT = { id: "run-2", report: null };
-  const OLD = { id: "run-1", report: STRUCTURED };
+  const WITH = { id: "run-2", report: STRUCTURED, reportUnreadable: false };
+  const WITHOUT = { id: "run-2", report: null, reportUnreadable: false };
+  const BROKEN = { id: "run-2", report: null, reportUnreadable: true };
+  const OLD = { id: "run-1", report: STRUCTURED, reportUnreadable: false };
   const REPORTED = { kind: "investigation", status: "reported" } as const;
 
   test.each(["reported", "done"] as const)(
@@ -142,6 +143,18 @@ describe("resultViewOf", () => {
 
   test("shows nothing without a run", () => {
     expect(resultViewOf(REPORTED, [])).toEqual({ kind: "empty" });
+  });
+
+  test("tells that the report could not be read when the latest run has one that cannot be read", () => {
+    expect(resultViewOf(REPORTED, [BROKEN, OLD])).toEqual({
+      kind: "unreadable",
+    });
+  });
+
+  test("does not tell that the report could not be read once the item waits again", () => {
+    expect(
+      resultViewOf({ kind: "investigation", status: "todo" }, [BROKEN]),
+    ).toEqual({ kind: "empty" });
   });
 });
 

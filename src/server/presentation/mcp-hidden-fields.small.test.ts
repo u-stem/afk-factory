@@ -67,6 +67,7 @@ const RUN: ListedRun = {
   baseSha: null,
   pushedSha: null,
   report: null,
+  reportUnreadable: false,
   prClosed: false,
   noCommitEnding: null,
   changeRequest: null,
@@ -203,6 +204,8 @@ const CASES: readonly Case[] = [
         "A hint for the mark of a revision run on the screen; the caller reads the replies, which the MCP entry does not carry (docs/development/entries.md).",
       report:
         "The report of an investigation, written by the agent from the repository; it could carry instructions. The user reads it on the screen (docs/guide/mcp.md).",
+      reportUnreadable:
+        "Whether the stored report of an investigation could not be read; it only goes with the report, which the MCP entry does not carry (docs/guide/mcp.md).",
     },
   },
   {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
@@ -107,17 +107,91 @@ describe("the investigation report of a run", () => {
     expect(repository.findById("run-1")?.report).toEqual(REPORT);
   });
 
-  test("reads a report that cannot be read as no report, and still reads the other runs", () => {
-    addWorkItem("item-a");
-    const repository = createSqliteRunRepository(db);
-    repository.add(newRun("run-1"));
-    repository.add(newRun("run-2", { attempt: 2 }));
-    repository.update("run-2", { report: REPORT });
-    db.run(sql`UPDATE runs SET report = '{broken' WHERE id = 'run-1'`);
+  describe("a stored report that cannot be read", () => {
+    function setUpBroken() {
+      addWorkItem("item-a");
+      const repository = createSqliteRunRepository(db);
+      repository.add(newRun("run-1"));
+      repository.add(newRun("run-2", { attempt: 2 }));
+      repository.update("run-2", { report: REPORT });
+      db.run(sql`UPDATE runs SET report = '{broken' WHERE id = 'run-1'`);
+      return repository;
+    }
 
-    expect(
-      repository.listByWorkItem("item-a").map((run) => run.report),
-    ).toEqual([REPORT, null]);
+    test("is read as no report, and the other runs are still read", () => {
+      const repository = setUpBroken();
+
+      expect(
+        repository.listByWorkItem("item-a").map((run) => run.report),
+      ).toEqual([REPORT, null]);
+    });
+
+    test("is marked as unreadable, and the other runs are not", () => {
+      const repository = setUpBroken();
+
+      expect(
+        repository.listByWorkItem("item-a").map((run) => run.reportUnreadable),
+      ).toEqual([false, true]);
+    });
+
+    test("is not marked for a run that has no report", () => {
+      addWorkItem("item-a");
+      const repository = createSqliteRunRepository(db);
+      repository.add(newRun("run-1"));
+
+      expect(repository.findById("run-1")?.reportUnreadable).toBe(false);
+    });
+
+    test("logs one fixed line with the id of the run, once", () => {
+      const lines: string[] = [];
+      const spy = spyOn(console, "error").mockImplementation((line) => {
+        lines.push(String(line));
+      });
+      try {
+        const repository = setUpBroken();
+        repository.listByWorkItem("item-a");
+        repository.findById("run-1");
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect(lines).toEqual(["Unreadable investigation report in run run-1"]);
+    });
+
+    test("does not put the stored text in the log", () => {
+      const lines: string[] = [];
+      const spy = spyOn(console, "error").mockImplementation((line) => {
+        lines.push(String(line));
+      });
+      try {
+        addWorkItem("item-a");
+        const repository = createSqliteRunRepository(db);
+        repository.add(newRun("run-9"));
+        db.run(
+          sql`UPDATE runs SET report = '{"secret":"x"' WHERE id = 'run-9'`,
+        );
+        repository.findById("run-9");
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect(lines.join("")).not.toContain("secret");
+    });
+
+    test("does not log when a list reads only the summaries", () => {
+      const lines: string[] = [];
+      const spy = spyOn(console, "error").mockImplementation((line) => {
+        lines.push(String(line));
+      });
+      try {
+        const repository = setUpBroken();
+        repository.listLatest(["item-a"]);
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect(lines).toEqual([]);
+    });
   });
 
   test("writes the report with the status of the item, in one transaction", () => {

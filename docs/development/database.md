@@ -282,7 +282,9 @@
   - 読み戻すときに、infrastructure が zod で確かめる
     - 関数は、次のものである
       - `src/server/infrastructure/investigation-report.ts` の `parseStoredReport`
-    - 読み戻せない値は、その実行の報告なしとして扱う
+    - 読み戻せない値は、その実行の報告なしとして扱い、読めなかったことの印（実行の記録の `reportUnreadable`）を立てる
+    - サーバーのログに、実行の ID だけの固定の1行を、実行ごとに1回書く
+      - 報告の中身は書かない
     - ほかの実行と、一覧は、読める
     - 上限は見ない
       - 後で上限を変えても、古い報告を読めるようにするため

@@ -654,6 +654,8 @@ export function toRunResponse(run: ListedRun) {
     originRunId: run.originRunId,
     // 調査報告(結論、根拠、確かめていないこと、次の一手)。エージェントが書いた文なので、画面と CLI は、安全に出す。調査の流れの、成功した実行だけが持つ。一覧の行と MCP の入口には、出さない。
     report: run.report,
+    // 報告が保存されているのに、読み戻せなかったか。画面が、「まだありません」とは別の文を出す。
+    reportUnreadable: run.reportUnreadable,
     // 修正の実行を始めた依頼。画面が、実行ごとに何を頼んだかを出す。
     changeRequest:
       run.changeRequest === null

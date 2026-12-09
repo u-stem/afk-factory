@@ -93,6 +93,7 @@ function runAt(now: Date): Run {
     baseSha: null,
     pushedSha: null,
     report: null,
+    reportUnreadable: false,
   };
 }
 

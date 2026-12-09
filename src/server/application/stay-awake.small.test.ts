@@ -56,6 +56,7 @@ const RUNNING: Run = {
   baseSha: null,
   pushedSha: null,
   report: null,
+  reportUnreadable: false,
 };
 
 // 時間が経つか、人が別の場所から PR を取り込むと解ける理由。

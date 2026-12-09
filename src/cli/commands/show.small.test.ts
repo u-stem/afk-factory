@@ -282,6 +282,24 @@ describe("afkctl show of an investigation", () => {
     );
   });
 
+  test("tells that the report could not be read, not that there is none", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({}, { report: null, reportUnreadable: true }),
+    );
+
+    expect(result.stdout).toContain("  調査結果を読み込めませんでした。\n");
+  });
+
+  test("prints no result section for a run that has no report and none that cannot be read", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({}, { report: null, reportUnreadable: false }),
+    );
+
+    expect(result.stdout).not.toContain("調査結果");
+  });
+
   test("does not tell that a part was left out when nothing was", async () => {
     const result = await cli(["show", "16"], routesOf({}, { report: REPORT }));
 

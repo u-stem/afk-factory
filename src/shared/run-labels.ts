@@ -398,6 +398,12 @@ export const INVESTIGATION_REPORTED_TEXT = "調査の結果が出ました";
 export const REPORT_TRUNCATED_TEXT = "長いため、一部を省いています。";
 
 /**
+ * 調査報告が保存されているのに、読み戻せなかったときに出す文。
+ * 画面の調査結果のタブと、`afkctl show` が、同じ文を使う。「まだありません」とは別の状態なので、別の文にする。
+ */
+export const REPORT_UNREADABLE_TEXT = "調査結果を読み込めませんでした。";
+
+/**
  * 一覧の行の、タイトルの下に付け足すもの。
  *
  * - `progress`: 進行中の段階と、経った時間を数え始める時刻(`progressNoteOf`)

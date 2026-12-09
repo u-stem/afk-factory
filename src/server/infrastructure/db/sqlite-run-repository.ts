@@ -92,7 +92,13 @@ const { report: _report, ...RUN_SUMMARY_COLUMNS } = RUN_COLUMNS;
 
 type RunRow = Omit<
   Run,
-  "phase" | "result" | "failureKind" | "pauseReason" | "closeReason" | "report"
+  | "phase"
+  | "result"
+  | "failureKind"
+  | "pauseReason"
+  | "closeReason"
+  | "report"
+  | "reportUnreadable"
 > & {
   readonly report: string | null;
   readonly phase: string;
@@ -154,11 +160,19 @@ function toRunSummary(row: Omit<RunRow, "report">): RunSummary {
   throw new Error(`Invalid run row ${row.id}: ${reasons}`);
 }
 
-function toRun(row: RunRow): Run {
+// 読み戻せない報告は、その実行の記録の1行を `logged` に覚え、1回だけ `console.error` に書く。読み直しのたびには書かない。
+function readRun(row: RunRow, logged: Set<string>): Run {
+  const stored = parseStoredReport(row.report);
+  if (stored.kind === "unreadable" && !logged.has(row.id)) {
+    logged.add(row.id);
+    // 報告の中身は、エージェントが書いた文なので、記録しない。実行の ID だけを書く。
+    console.error(`Unreadable investigation report in run ${row.id}`);
+  }
   return {
     ...toRunSummary(row),
-    // 読み戻せない報告は、その実行の報告なしにする。ほかの実行と一覧を、読めなくしないため。
-    report: parseStoredReport(row.report),
+    // 読み戻せない報告は、その実行の報告なしにし、読み戻せなかったことの印を立てる。ほかの実行と一覧を、読めなくしないため。
+    report: stored.kind === "report" ? stored.report : null,
+    reportUnreadable: stored.kind === "unreadable",
   };
 }
 
@@ -203,6 +217,9 @@ export function newRunRow(run: NewRun | NewRevisionRun) {
  * @returns 実行の記録の保存先。
  */
 export function createSqliteRunRepository(db: AppDatabase): RunRepository {
+  // 読み戻せなかった報告の実行の ID。1つの保存先につき、実行ごとに1回だけ記録する。
+  const logged = new Set<string>();
+  const toRun = (row: RunRow): Run => readRun(row, logged);
   return {
     add(run) {
       db.insert(runs).values(newRunRow(run)).run();

@@ -114,6 +114,7 @@ function run(
     baseSha: null,
     pushedSha: HEAD,
     report: null,
+    reportUnreadable: false,
     workItemKind: "feature",
     ...overrides,
   };

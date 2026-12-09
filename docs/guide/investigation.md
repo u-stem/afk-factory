@@ -109,6 +109,10 @@ afkctl add ビルドが遅い理由を調べる --kind investigation
   - `afkctl edit` と MCP の入口からも、変えられません
   - やり直すと、また変えられます
 
+- 保存した結果を読み込めなかったときは、調査結果のタブに「調査結果を読み込めませんでした。」と出ます
+  - 「やり直す」で、もう一度調べられます
+  - `afkctl show` も、同じ文を出します
+
 ## 通知
 
 結果が出ると、ブラウザの通知が出ます（[notifications.md](./notifications.md)）。

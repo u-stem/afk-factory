@@ -108,6 +108,7 @@ const RUNNING: Run = {
   baseSha: null,
   pushedSha: null,
   report: null,
+  reportUnreadable: false,
 };
 
 // 5時間の枠を 80% 使い、解除はまだ先。既定の設定(80%)では着手しない。

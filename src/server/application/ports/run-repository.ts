@@ -106,6 +106,8 @@ export type Run = NewRun & {
    * エージェントが書いた文で、上限に収めてある(`toInvestigationReport`)。
    */
   readonly report: InvestigationReport | null;
+  /** 報告が保存されているのに、読み戻せなかったか。真のとき、`report` は null である。 */
+  readonly reportUnreadable: boolean;
 };
 
 /** 確認待ちの項目の実行。マージを見つけたときの扱いが種別で違うので、作業項目の種別を添える。 */
@@ -129,7 +131,9 @@ export type AnsweredRevision = {
  *
  * 調査報告は、書くだけで、消さない。報告を持つ実行が、報告を持たない実行に戻ることはない。
  */
-export type RunChanges = Partial<Omit<Run, keyof NewRun | "report">> & {
+export type RunChanges = Partial<
+  Omit<Run, keyof NewRun | "report" | "reportUnreadable">
+> & {
   readonly report?: InvestigationReport;
 };
 
@@ -138,7 +142,7 @@ export type RunChanges = Partial<Omit<Run, keyof NewRun | "report">> & {
  *
  * 報告は、エージェントが書いた長い文なので、一覧の読み直しのたびには、読んで解かない。
  */
-export type RunSummary = Omit<Run, "report">;
+export type RunSummary = Omit<Run, "report" | "reportUnreadable">;
 
 /**
  * 実行の記録の保存先。

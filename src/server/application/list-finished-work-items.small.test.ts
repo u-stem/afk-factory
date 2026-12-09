@@ -57,6 +57,7 @@ const RUN: Run = {
   baseSha: null,
   pushedSha: null,
   report: null,
+  reportUnreadable: false,
 };
 
 function items(count: number): WorkItemSummary[] {

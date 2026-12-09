@@ -50,6 +50,7 @@ const RUN: Run = {
   baseSha: null,
   pushedSha: null,
   report: null,
+  reportUnreadable: false,
 };
 
 function pausedRun(overrides: Partial<Run> = {}): Run {

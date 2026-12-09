@@ -66,10 +66,12 @@ export function detailEntryOf(
  * 「調査結果」のタブが出すもの。
  *
  * - `report`: 出す報告
+ * - `unreadable`: 報告が保存されているのに、読み戻せなかった。そのことを伝える1行だけを出す
  * - `empty`: 出す報告がない。「まだありません」の1行だけを出す
  */
 export type ResultView =
   | { readonly kind: "report"; readonly report: ReportData }
+  | { readonly kind: "unreadable" }
   | { readonly kind: "empty" };
 
 /**
@@ -78,18 +80,20 @@ export type ResultView =
  * 結果を読める状態(`isReportEntry`、結果確認待ちと完了)で、いちばん新しい実行が報告を持つときだけ、その報告を出す。
  * ほかの状態(やり直した後の、待機中、進行中、失敗など)では、前の回の報告を出さない。
  * 説明を直せる状態で、前の問いへの答えを、今の問いの答えと読み違えないため。
+ * 結果を読める状態で、報告が読み戻せなかったときは、「まだありません」ではなく、読めなかったことを伝える。
+ * その項目は、「やり直す」で、もう一度調べられる。
  *
  * @param item 作業項目の種別と状態。
  * @param runs 作業項目の実行。新しい順。
  */
 export function resultViewOf(
   item: { readonly kind: WorkItemKind; readonly status: WorkItemStatus },
-  runs: readonly Pick<Run, "report">[],
+  runs: readonly Pick<Run, "report" | "reportUnreadable">[],
 ): ResultView {
-  const report = runs[0]?.report ?? null;
-  return isReportEntry(item) && report !== null
-    ? { kind: "report", report }
-    : { kind: "empty" };
+  const latest = runs[0];
+  if (!isReportEntry(item) || latest === undefined) return { kind: "empty" };
+  if (latest.report !== null) return { kind: "report", report: latest.report };
+  return latest.reportUnreadable ? { kind: "unreadable" } : { kind: "empty" };
 }
 
 /**

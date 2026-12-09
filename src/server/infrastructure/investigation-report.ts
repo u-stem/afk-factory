@@ -73,23 +73,30 @@ const storedSchema = z.object({
   truncated: z.boolean(),
 });
 
+/** 保存した調査報告の読み戻しの結果。 */
+type StoredReport =
+  | { readonly kind: "none" }
+  | { readonly kind: "unreadable" }
+  | { readonly kind: "report"; readonly report: InvestigationReport };
+
 /**
  * 保存した調査報告の文字列を、報告に読み戻す。
  *
- * 読み戻せない値(JSON でないか、形が合わない)は、その実行の報告なしとして扱う。ほかの実行と一覧を、読めなくしないため。
+ * 読み戻せない値(JSON でないか、形が合わない)は、その実行の報告が読めないこと(`unreadable`)として返す。
+ * 投げない。ほかの実行と一覧を、読めなくしないため。報告がないこと(`none`)とは分ける。画面が、違う文を出すため。
  *
  * @param text `runs.report` の値。
- * @returns 報告。列が NULL か、読み戻せなければ null。
+ * @returns 列が NULL なら `none`。読み戻せれば報告。読み戻せなければ `unreadable`。
  */
-export function parseStoredReport(
-  text: string | null,
-): InvestigationReport | null {
-  if (text === null) return null;
+export function parseStoredReport(text: string | null): StoredReport {
+  if (text === null) return { kind: "none" };
   try {
     const parsed = storedSchema.safeParse(JSON.parse(text));
-    return parsed.success ? parsed.data : null;
+    return parsed.success
+      ? { kind: "report", report: parsed.data }
+      : { kind: "unreadable" };
   } catch {
-    return null;
+    return { kind: "unreadable" };
   }
 }
 

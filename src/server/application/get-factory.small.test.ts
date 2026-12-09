@@ -75,6 +75,7 @@ const RUNNING: Run = {
   baseSha: null,
   pushedSha: null,
   report: null,
+  reportUnreadable: false,
 };
 
 // 利用の上限で一時停止した実行。解除は1時間後。

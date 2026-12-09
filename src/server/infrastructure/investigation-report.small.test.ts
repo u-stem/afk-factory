@@ -78,25 +78,39 @@ describe("INVESTIGATION_REPORT_FORMAT", () => {
 
 describe("parseStoredReport", () => {
   test("reads back what stringifyReport wrote", () => {
-    expect(parseStoredReport(stringifyReport(REPORT))).toEqual(REPORT);
+    expect(parseStoredReport(stringifyReport(REPORT))).toEqual({
+      kind: "report",
+      report: REPORT,
+    });
   });
 
   test("reads a missing value as no report", () => {
-    expect(parseStoredReport(null)).toBeNull();
+    expect(parseStoredReport(null)).toEqual({ kind: "none" });
   });
 
-  test("reads a value that is not JSON as no report", () => {
-    expect(parseStoredReport("{not json")).toBeNull();
+  test("reads a value that is not JSON as unreadable", () => {
+    expect(parseStoredReport("{not json")).toEqual({ kind: "unreadable" });
   });
 
-  test("reads a value of the wrong shape as no report", () => {
-    expect(parseStoredReport('{"conclusion":1}')).toBeNull();
+  test("reads a value of the wrong shape as unreadable", () => {
+    expect(parseStoredReport('{"conclusion":1}')).toEqual({
+      kind: "unreadable",
+    });
+  });
+
+  test("reads a report that was stored before the report had the truncated flag as unreadable", () => {
+    const { truncated: _truncated, ...old } = REPORT;
+
+    expect(parseStoredReport(JSON.stringify(old))).toEqual({
+      kind: "unreadable",
+    });
   });
 
   test("keeps a stored report that is longer than the present limits", () => {
     const long = { ...REPORT, conclusion: "a".repeat(5000) };
+    const read = parseStoredReport(stringifyReport(long));
 
-    expect(parseStoredReport(stringifyReport(long))?.conclusion).toHaveLength(
+    expect(read.kind === "report" ? read.report.conclusion : "").toHaveLength(
       5000,
     );
   });

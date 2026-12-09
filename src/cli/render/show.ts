@@ -18,6 +18,7 @@ import {
   FAILURE_LABELS,
   REPLY_KIND_LABELS,
   REPORT_TRUNCATED_TEXT,
+  REPORT_UNREADABLE_TEXT,
   revisionMarkOf,
   RUN_RESULT_LABELS,
 } from "@/shared/run-labels";
@@ -406,9 +407,20 @@ function reportBodyLines(report: Report, env: RenderEnv): string[] {
  */
 function resultLines(detail: Detail, runs: Runs, env: RenderEnv): string[] {
   const run = currentRun(detail, runs);
-  if (run === undefined || run.report === null) return [];
+  if (run === undefined) return [];
   const { style } = env;
   const at = formatDateTime(new Date(run.startedAt), env.now, env.timeZone);
+  // 保存した報告を読み戻せなかった実行は、「ない」とは別に、読めなかったことを伝える。
+  if (run.report === null) {
+    return run.reportUnreadable
+      ? [
+          style.bold("調査結果"),
+          `  ${style.dim(`${run.attempt} 回目 · ${at}`)}`,
+          `  ${REPORT_UNREADABLE_TEXT}`,
+          "",
+        ]
+      : [];
+  }
   return [
     style.bold("調査結果"),
     `  ${style.dim(`${run.attempt} 回目 · ${at}`)}`,

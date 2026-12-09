@@ -73,6 +73,7 @@ function run(id: string, overrides: Partial<Run> = {}): Run {
     baseSha: null,
     pushedSha: null,
     report: REPORT,
+    reportUnreadable: false,
     ...overrides,
   };
 }
