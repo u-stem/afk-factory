@@ -282,7 +282,11 @@ describe("the ledger", () => {
       meta("PRRC_1", WRITTEN, {
         kind: "review_comment",
         state: "SUBMITTED",
-        thread: { id: "PRRT_1", resolved: true },
+        thread: {
+          id: "PRRT_1",
+          resolved: true,
+          authors: [{ kind: "user", id: "U_me" }],
+        },
       }),
     ]);
     await world.receive();
@@ -301,7 +305,11 @@ describe("the ledger", () => {
       meta("PRRC_1", WRITTEN, {
         kind: "review_comment",
         state: "SUBMITTED",
-        thread: { id: "PRRT_1", resolved },
+        thread: {
+          id: "PRRT_1",
+          resolved,
+          authors: [{ kind: "user", id: "U_me" }],
+        },
       }),
     ]);
     await world.receive();

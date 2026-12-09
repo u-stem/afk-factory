@@ -58,6 +58,8 @@ export type GithubCommentMeta = {
   readonly thread: {
     readonly id: string;
     readonly resolved: boolean;
+    /** スレッドの全コメントの書いた人。ほかの人が返信したスレッドを見分けるために使う。 */
+    readonly authors: readonly GithubActor[];
   } | null;
 };
 
@@ -141,10 +143,16 @@ export function judgePullRequest(
 type CommentGate =
   "author" | "editor" | "draft" | "minimized" | "email" | "before_enabled";
 
-/** `judgeComment` の答え。`resolved` は、解決済みのスレッドのコメントで、見送ったと記録する。 */
+/**
+ * `judgeComment` の答え。
+ *
+ * - `candidate`: 受け取りの候補
+ * - `resolved`: 解決済みのスレッドのコメント。見送ったと記録する
+ * - `shared_thread`: ほかの人も書いたスレッドのコメント。見送ったと記録する
+ */
 export type CommentVerdict =
   | { readonly verdict: "candidate" }
-  | { readonly verdict: "resolved" }
+  | { readonly verdict: "resolved" | "shared_thread" }
   | { readonly verdict: "ignored"; readonly gate: CommentGate };
 
 // 書いた人も編集した人も、ログインしているユーザー本人の ID と、一致することを見る。
@@ -174,7 +182,8 @@ function isDraft(meta: GithubCommentMeta): boolean {
  * - 折りたたまれていない
  * - メールから作られていない
  * - 受け取りを動かした時刻より後に書かれた
- * 候補のうち、解決済みのスレッドのコメントは `resolved` にする。見送ったと記録するため。
+ * 候補のうち、ほかの人も書いたスレッドのコメントは `shared_thread`、解決済みのスレッドのコメントは `resolved` にする。見送ったと記録するため。
+ * ほかの人が返信したスレッドのコメントを受け取ると、その人の文が、本人のコメントの経路でエージェントに届くので、受け取らない。
  *
  * @param meta コメントの印。
  * @param viewerId ログインしているユーザーの ID。
@@ -197,23 +206,64 @@ export function judgeComment(
   if (meta.createdAt.getTime() < enabledAt.getTime()) {
     return { verdict: "ignored", gate: "before_enabled" };
   }
+  if (meta.thread?.authors.some((author) => !isViewer(author, viewerId))) {
+    return { verdict: "shared_thread" };
+  }
   return meta.thread?.resolved === true
     ? { verdict: "resolved" }
     : { verdict: "candidate" };
 }
 
 /**
+ * PR に、ログインしているユーザー以外が書いたコメントがあるかを答える。
+ *
+ * 会話のコメント、レビュー、スレッドの中のコメントの、書いた人を見る。
+ *
+ * @param comments PR のコメントの印。
+ * @param viewerId ログインしているユーザーの ID。
+ */
+export function hasOtherAuthors(
+  comments: readonly GithubCommentMeta[],
+  viewerId: string,
+): boolean {
+  return comments.some(
+    (comment) =>
+      !isViewer(comment.author, viewerId) ||
+      (comment.thread?.authors.some((author) => !isViewer(author, viewerId)) ??
+        false),
+  );
+}
+
+// 最初の空白でない文字が `>` の行。Markdown の引用の行である。
+const QUOTE_LINE = /^[ \t]*>/m;
+
+/**
  * 候補の本文を、受け取ってよいかを決める。
  *
- * 前後の空白を除いて空の本文と、`AUTO_REPLY_MARKER` で始まる本文は、見送る。
- * 空の本文は、線のコメントだけを持つレビューの本文である。
+ * 次の本文は、見送る。
+ * - 前後の空白を除いて空の本文。線のコメントだけを持つレビューの本文である
+ * - `AUTO_REPLY_MARKER` で始まる本文
+ * - 引用の行を含む、会話のコメントとレビューの本文。ほかの人がコメントしている PR のときだけ
+ *
+ * 引用は、ほかの人の文を、本人のコメントに写して、エージェントに届ける経路になる。
+ * 線のコメントは、スレッドに、ほかの人がいないことで見分けるので(`judgeComment`)、ここでは引用を見ない。
  *
  * @param body 本文。
+ * @param kind コメントの種別。
+ * @param othersCommented PR に、ほかの人が書いたコメントがあるか(`hasOtherAuthors`)。
  */
-export function judgeBody(body: string): "ok" | "empty" | "auto_reply" {
+export function judgeBody(
+  body: string,
+  kind: GithubCommentKind,
+  othersCommented: boolean,
+): "ok" | "empty" | "auto_reply" | "quoting" {
   const trimmed = body.trim();
   if (trimmed === "") return "empty";
-  return trimmed.startsWith(AUTO_REPLY_MARKER) ? "auto_reply" : "ok";
+  if (trimmed.startsWith(AUTO_REPLY_MARKER)) return "auto_reply";
+  if (othersCommented && kind !== "review_comment" && QUOTE_LINE.test(body)) {
+    return "quoting";
+  }
+  return "ok";
 }
 
 /**

@@ -254,8 +254,51 @@ describe("readPullRequest", () => {
             kind: "review_comment",
             id: "PRRC_1",
             state: "SUBMITTED",
-            thread: { id: "PRRT_1", resolved: true },
+            thread: {
+              id: "PRRT_1",
+              resolved: true,
+              authors: [{ kind: "user", id: "U_me" }],
+            },
           },
+        ],
+      },
+    });
+  });
+
+  test("reads the authors of every comment of a thread on each of its comments", async () => {
+    const gh = fakeGh([
+      {
+        json: metaAnswer({
+          reviewThreads: connection([
+            thread("PRRT_1", [
+              commentNode("PRRC_1", { state: "SUBMITTED" }),
+              commentNode("PRRC_2", {
+                state: "SUBMITTED",
+                author: { __typename: "User", id: "U_other" },
+              }),
+              null,
+            ]),
+          ]),
+        }),
+      },
+    ]);
+
+    const answer = await readMeta(gh);
+
+    expect(answer).toMatchObject({
+      value: {
+        comments: [
+          {
+            id: "PRRC_1",
+            thread: {
+              authors: [
+                { kind: "user", id: "U_me" },
+                { kind: "user", id: "U_other" },
+                { kind: "other" },
+              ],
+            },
+          },
+          { id: "PRRC_2" },
         ],
       },
     });

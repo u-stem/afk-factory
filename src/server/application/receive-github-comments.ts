@@ -17,6 +17,7 @@ import type {
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { NewGithubEntry } from "@/server/domain/change-request";
 import {
+  hasOtherAuthors,
   isQuiet,
   judgeBody,
   judgeComment,
@@ -41,10 +42,10 @@ export type ReceiveGithubComments = () => Promise<void>;
  * 1. 画面と CLI からの依頼を挟まずに、修正の実行が上限まで続いていれば、GitHub に問い合わせず、止める
  * 2. PR の印とコメントの印を読む。本文は読まない。読めない、ページの上限に達した、回数の上限に当たった、のどれかなら、この回は見送る
  * 3. PR が開いていて、ログインしているユーザーが作り、先頭がファクトリーが最後に push したコミットのときだけ進む。先頭が違えば、その印を付けて止める
- * 4. 印だけで受け取ってよいコメントを選ぶ。記録にあるものは除く。解決済みのスレッドのコメントは、見送ったと記録する
+ * 4. 印だけで受け取ってよいコメントを選ぶ。記録にあるものは除く。解決済みのスレッドと、ほかの人も書いたスレッドのコメントは、見送ったと記録する
  * 5. 候補のうち一番新しい更新から、静かな時間が過ぎていなければ、この回は待つ
  * 6. 古い順に、並んでいる依頼の空きの数まで、本文と位置を読む。その間に編集されたコメントと、消えたコメントは、この回は飛ばす
- * 7. 本文が空か自動返信の文なら、見送ったと記録する
+ * 7. 本文が空か自動返信の文なら、見送ったと記録する。ほかの人がコメントしている PR では、引用の行を含む会話のコメントとレビューの本文も、見送ったと記録する。見送った本文は、保存もログにも書かない
  * 8. 待ちの後に、確かめと書き込みを、await を挟まずに行う(`CommentIntakeStore.receive`)。並んでいる依頼があれば足し、なければ新しく作る
  *
  * 修正の実行が動いている項目は、確認待ちでないので、対象にならない。コメントは、実行が終わった後に拾う。
@@ -138,14 +139,12 @@ export function createReceiveGithubComments(deps: {
         meta,
         verdict: judgeComment(meta, pullRequest.viewerId, enabledAt).verdict,
       }))
-      .filter(
-        ({ verdict }) => verdict === "candidate" || verdict === "resolved",
-      );
+      .filter(({ verdict }) => verdict !== "ignored");
     const seen = deps.store.findSeen(relevant.map(({ meta }) => meta.id));
     const unseen = relevant.filter(({ meta }) => !seen.has(meta.id));
     deps.store.recordSkipped(
       unseen
-        .filter(({ verdict }) => verdict === "resolved")
+        .filter(({ verdict }) => verdict !== "candidate")
         .map(({ meta }) => ({ kind: meta.kind, nodeId: meta.id })),
       origin.id,
       deps.clock.now(),
@@ -176,6 +175,12 @@ export function createReceiveGithubComments(deps: {
       read.value.map((content) => [content.id, content]),
     );
 
+    // ほかの人のコメントがある PR では、本文に引用の行を含む、本人のコメントを受け取らない。ほかの人の文が、本人のコメントに写って届くため。
+    const othersCommented = hasOtherAuthors(
+      pullRequest.comments,
+      pullRequest.viewerId,
+    );
+
     // ここから書き込みまで、await を挟まない。待っている間に、依頼が実行を始めたかもしれない。
     const entries: NewGithubEntry[] = [];
     const skipped: SkippedComment[] = [];
@@ -188,7 +193,7 @@ export function createReceiveGithubComments(deps: {
       ) {
         continue;
       }
-      if (judgeBody(content.body) === "ok") {
+      if (judgeBody(content.body, meta.kind, othersCommented) === "ok") {
         entries.push(toGithubEntry(meta, content, deps.idGenerator.generate()));
       } else {
         skipped.push({ kind: meta.kind, nodeId: meta.id });

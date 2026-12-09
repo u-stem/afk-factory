@@ -58,6 +58,9 @@ function toActor(raw: z.infer<typeof rawActorSchema>): GithubActor {
     : { kind: "other" };
 }
 
+// 書いた人が分からないコメント。ユーザー以外の人が書いたものとして扱う。
+const NOT_A_USER: GithubActor = { kind: "other" };
+
 // 書いた人。消えたユーザー(null)は、ユーザーではないものとして扱う。
 const authorSchema = rawActorSchema.transform(toActor);
 
@@ -356,11 +359,19 @@ export function createGhComments(options: {
         for (const thread of present(reviewThreads?.nodes)) {
           // スレッドの中のコメントが、1ページに収まらないときは、読み切れていない。
           if (thread.comments.pageInfo.hasNextPage) threadsTruncated = true;
+          // 読めなかったコメント(null)は、書いた人が分からないので、ユーザー以外の人が書いたものとして数える。
+          const threadAuthors = thread.comments.nodes.map((node) =>
+            node === null ? NOT_A_USER : node.author,
+          );
           for (const node of present(thread.comments.nodes)) {
             comments.push({
               ...node,
               kind: "review_comment",
-              thread: { id: thread.id, resolved: thread.isResolved },
+              thread: {
+                id: thread.id,
+                resolved: thread.isResolved,
+                authors: threadAuthors,
+              },
             });
           }
         }

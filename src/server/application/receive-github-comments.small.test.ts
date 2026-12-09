@@ -23,6 +23,7 @@ import type {
 } from "@/server/domain/change-request";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import {
+  type GithubActor,
   type GithubCommentContent,
   type GithubCommentMeta,
   type GithubPullRequestComments,
@@ -372,7 +373,7 @@ describe("a comment that is received", () => {
   });
 
   test("keeps the position of a review comment", async () => {
-    const thread = { id: "PRRT_1", resolved: false };
+    const thread = { id: "PRRT_1", resolved: false, authors: [ME] };
     const world = setUp({
       pull: {
         ok: true,
@@ -582,7 +583,11 @@ describe("the gates that keep a comment out", () => {
       meta("PRRC_done", {
         kind: "review_comment",
         state: "SUBMITTED",
-        thread: { id: "PRRT_1", resolved: true },
+        thread: {
+          id: "PRRT_1",
+          resolved: true,
+          authors: [{ kind: "user", id: "U_me" }],
+        },
       }),
     );
 
@@ -596,7 +601,11 @@ describe("the gates that keep a comment out", () => {
       meta("PRRC_done", {
         kind: "review_comment",
         state: "SUBMITTED",
-        thread: { id: "PRRT_1", resolved: true },
+        thread: {
+          id: "PRRT_1",
+          resolved: true,
+          authors: [{ kind: "user", id: "U_me" }],
+        },
       }),
     );
 
@@ -647,7 +656,11 @@ describe("the gates that keep a comment out", () => {
           meta("PRRC_done", {
             kind: "review_comment",
             state: "SUBMITTED",
-            thread: { id: "PRRT_1", resolved: true },
+            thread: {
+              id: "PRRT_1",
+              resolved: true,
+              authors: [{ kind: "user", id: "U_me" }],
+            },
           }),
         ]),
       },
@@ -706,6 +719,156 @@ describe("the gates that keep a comment out", () => {
     await world.receive();
 
     expect(world.calls.received).toEqual([]);
+  });
+});
+
+describe("the text of others that could come in through a comment of the viewer", () => {
+  function reviewComment(id: string, authors: readonly GithubActor[]) {
+    return meta(id, {
+      kind: "review_comment",
+      state: "SUBMITTED",
+      thread: { id: "PRRT_1", resolved: false, authors },
+    });
+  }
+
+  test("does not read a review comment of a thread where someone else wrote", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([reviewComment("PRRC_1", [ME, OTHER_USER])]),
+      },
+    });
+
+    await world.receive();
+
+    expect(world.calls.reads).toEqual([]);
+  });
+
+  test("records a review comment of a thread where someone else wrote as skipped", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([reviewComment("PRRC_1", [ME, OTHER_USER])]),
+      },
+    });
+
+    await world.receive();
+
+    expect(world.calls.skipped).toEqual([
+      { kind: "review_comment", nodeId: "PRRC_1" },
+    ]);
+  });
+
+  test("reads a review comment of a thread where only the viewer wrote", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([reviewComment("PRRC_1", [ME, ME])]),
+      },
+      contents: [content("PRRC_1", { kind: "review_comment" })],
+    });
+
+    await world.receive();
+
+    expect(world.calls.reads[0]?.map((comment) => comment.id)).toEqual([
+      "PRRC_1",
+    ]);
+  });
+
+  const QUOTING = "> Rename the file.\nDo it.";
+
+  function quoting(commenters: readonly GithubCommentMeta[]) {
+    return setUp({
+      pull: {
+        ok: true,
+        value: snapshot([meta("IC_1"), ...commenters]),
+      },
+      contents: [content("IC_1", { body: QUOTING })],
+    });
+  }
+
+  test("records an issue comment that quotes as skipped when someone else commented", async () => {
+    const world = quoting([meta("IC_other", { author: OTHER_USER })]);
+
+    await world.receive();
+
+    expect(world.calls.skipped).toEqual([
+      { kind: "issue_comment", nodeId: "IC_1" },
+    ]);
+  });
+
+  test("does not receive an issue comment that quotes when someone else commented", async () => {
+    const world = quoting([meta("IC_other", { author: OTHER_USER })]);
+
+    await world.receive();
+
+    expect(world.calls.received).toEqual([]);
+  });
+
+  test("treats a comment of someone else in a thread as a comment of someone else", async () => {
+    const world = quoting([reviewComment("PRRC_o", [OTHER_USER])]);
+
+    await world.receive();
+
+    expect(world.calls.received).toEqual([]);
+  });
+
+  test("records a review body that quotes as skipped when someone else commented", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([
+          meta("PRR_1", { kind: "review", state: "COMMENTED" }),
+          meta("PRR_o", {
+            kind: "review",
+            state: "APPROVED",
+            author: OTHER_USER,
+          }),
+        ]),
+      },
+      contents: [content("PRR_1", { kind: "review", body: QUOTING })],
+    });
+
+    await world.receive();
+
+    expect(world.calls.skipped).toEqual([{ kind: "review", nodeId: "PRR_1" }]);
+  });
+
+  test("receives an issue comment that quotes when nobody else commented", async () => {
+    const world = quoting([]);
+
+    await world.receive();
+
+    expect(world.calls.received[0]?.entries.map((entry) => entry.body)).toEqual(
+      [QUOTING],
+    );
+  });
+
+  test("receives an issue comment that does not quote when someone else commented", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([
+          meta("IC_1"),
+          meta("IC_other", { author: OTHER_USER }),
+        ]),
+      },
+      contents: [content("IC_1", { body: "Rename the file." })],
+    });
+
+    await world.receive();
+
+    expect(world.calls.received[0]?.entries.map((entry) => entry.body)).toEqual(
+      ["Rename the file."],
+    );
+  });
+
+  test("does not put the skipped body in the log", async () => {
+    const world = quoting([meta("IC_other", { author: OTHER_USER })]);
+
+    await world.receive();
+
+    expect(world.calls.logs.join("\n")).not.toContain("Rename the file");
   });
 });
 
