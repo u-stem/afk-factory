@@ -43,6 +43,12 @@ describe("replaceLinksWithText", () => {
     ]);
   });
 
+  test("adds no address for a link into the same page", () => {
+    const tree = root(element("p", {}, link("#user-content-fn-1", text("1"))));
+
+    expect(firstChildrenOf(replaceLinksWithText(tree))).toEqual([text("1")]);
+  });
+
   test("prints a link whose text is its address once", () => {
     const tree = root(
       element(
@@ -160,35 +166,113 @@ describe("replaceLinksWithText", () => {
 describe("demoteHeadings", () => {
   test.each([
     ["h1", "h4"],
-    ["h2", "h5"],
-    ["h3", "h6"],
-    ["h4", "h6"],
-    ["h5", "h6"],
-    ["h6", "h6"],
-  ])("moves %s down to %s", (from, to) => {
+    ["h2", "h4"],
+    ["h3", "h4"],
+    ["h4", "h4"],
+  ])("puts the first heading %s in a text under h3 at %s", (from, to) => {
     const tree = root(element(from, {}, text("title")));
 
-    expect(demoteHeadings(tree).children?.[0]?.tagName).toBe(to);
+    expect(demoteHeadings(tree, 4).children?.[0]?.tagName).toBe(to);
+  });
+
+  test("moves the headings down by the base, one below the other", () => {
+    const tree = root(
+      element("h1", {}, text("a")),
+      element("h2", {}, text("b")),
+      element("h3", {}, text("c")),
+    );
+
+    expect(
+      demoteHeadings(tree, 4).children?.map((child) => child.tagName),
+    ).toEqual(["h4", "h5", "h6"]);
+  });
+
+  test("keeps the headings at h6 at the deepest", () => {
+    const tree = root(
+      element("h1", {}, text("a")),
+      element("h2", {}, text("b")),
+      element("h3", {}, text("c")),
+      element("h4", {}, text("d")),
+      element("h5", {}, text("e")),
+      element("h6", {}, text("f")),
+    );
+
+    expect(
+      demoteHeadings(tree, 4).children?.map((child) => child.tagName),
+    ).toEqual(["h4", "h5", "h6", "h6", "h6", "h6"]);
+  });
+
+  test("starts a text under the page heading at h2", () => {
+    const tree = root(
+      element("h1", {}, text("a")),
+      element("h2", {}, text("b")),
+      element("h3", {}, text("c")),
+    );
+
+    expect(
+      demoteHeadings(tree, 2).children?.map((child) => child.tagName),
+    ).toEqual(["h2", "h3", "h4"]);
+  });
+
+  test("does not jump over a level when the text starts with a deeper heading", () => {
+    const tree = root(
+      element("h3", {}, text("a")),
+      element("h5", {}, text("b")),
+    );
+
+    expect(
+      demoteHeadings(tree, 2).children?.map((child) => child.tagName),
+    ).toEqual(["h2", "h3"]);
+  });
+
+  test("lets a heading go back up to a shallower level", () => {
+    const tree = root(
+      element("h1", {}, text("a")),
+      element("h2", {}, text("b")),
+      element("h1", {}, text("c")),
+    );
+
+    expect(
+      demoteHeadings(tree, 2).children?.map((child) => child.tagName),
+    ).toEqual(["h2", "h3", "h2"]);
   });
 
   test("keeps the text of a heading", () => {
     const tree = root(element("h1", {}, text("title")));
 
-    expect(firstChildrenOf(demoteHeadings(tree))).toEqual([text("title")]);
+    expect(firstChildrenOf(demoteHeadings(tree, 4))).toEqual([text("title")]);
   });
 
-  test("reaches headings inside other elements", () => {
-    const tree = root(element("blockquote", {}, element("h2", {}, text("t"))));
-
-    expect(demoteHeadings(tree).children?.[0]?.children?.[0]?.tagName).toBe(
-      "h5",
+  test("reaches headings inside other elements, in the order of the document", () => {
+    const tree = root(
+      element("blockquote", {}, element("h2", {}, text("t"))),
+      element("h1", {}, text("u")),
     );
+
+    const result = demoteHeadings(tree, 2);
+
+    expect([
+      result.children?.[0]?.children?.[0]?.tagName,
+      result.children?.[1]?.tagName,
+    ]).toEqual(["h2", "h2"]);
   });
 
   test("leaves the other elements as they are", () => {
     const tree = root(element("p", {}, text("plain")));
 
-    expect(demoteHeadings(tree)).toEqual(tree);
+    expect(demoteHeadings(tree, 4)).toEqual(tree);
+  });
+
+  test("does not take an element named like a heading for one", () => {
+    const tree = root(element("h7", {}, text("x")), element("hr", {}));
+
+    expect(demoteHeadings(tree, 4).children?.[0]?.tagName).toBe("h7");
+  });
+
+  test("does not take an element without a name for a heading", () => {
+    const tree = root({ type: "element", children: [text("x")] });
+
+    expect(demoteHeadings(tree, 4).children?.[0]?.tagName).toBeUndefined();
   });
 });
 
@@ -199,7 +283,7 @@ describe("rehypeAgentText", () => {
       element("p", {}, link("https://x.test", text("x"))),
     );
 
-    expect(rehypeAgentText()(tree)).toEqual(
+    expect(rehypeAgentText({ base: 4 })(tree)).toEqual(
       root(
         element("h4", {}, text("t")),
         element("p", {}, text("x"), text(" (https://x.test)")),
@@ -265,18 +349,18 @@ describe("a deep nesting", () => {
       nested("blockquote", 10_000, element("h1", {}, text("x"))),
     );
 
-    expect(() => demoteHeadings(tree)).not.toThrow();
+    expect(() => demoteHeadings(tree, 4)).not.toThrow();
   });
 
   test("turns the levels below the limit of the headings into one text", () => {
     const tree = root(nested("blockquote", 100, element("h1", {}, text("x"))));
 
-    expect(descend(demoteHeadings(tree), 51)).toEqual(text("x"));
+    expect(descend(demoteHeadings(tree, 4), 51)).toEqual(text("x"));
   });
 
   test("demotes a heading in the levels up to the limit", () => {
     const tree = root(nested("blockquote", 10, element("h1", {}, text("x"))));
 
-    expect(descend(demoteHeadings(tree), 11)?.tagName).toBe("h4");
+    expect(descend(demoteHeadings(tree, 4), 11)?.tagName).toBe("h4");
   });
 });

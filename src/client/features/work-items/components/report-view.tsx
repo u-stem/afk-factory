@@ -57,7 +57,7 @@ function ListSection({
             key={`${index}-${item}`}
             className="relative pl-4 before:absolute before:top-[.8em] before:left-0.5 before:size-1 before:rounded-full before:bg-muted-foreground"
           >
-            <AgentMarkdown source={item} size="item" />
+            <AgentMarkdown source={item} headingBase={3} size="item" />
           </li>
         ))}
       </ul>
@@ -69,7 +69,7 @@ function ListSection({
  * 「調査結果」のタブの本文。調査報告を、結論、根拠、確かめていないこと、次の一手の順に、1つの文書として組む。
  *
  * - 結論: 先頭に、本文より少し大きい文字で置く。枠は付けない
- * - 根拠: 1件ごとに、題(h3)、本文(Markdown)、参照の並びを置く
+ * - 根拠: 1件ごとに、題(h3)、本文(Markdown)、参照の並びを置く。題が空の根拠は、題の見出しを付けず、本文と参照だけを置く
  * - 確かめていないこと、次の一手: 項目がなければ、見出しごと出さない
  * - 決まった形で書けなかった報告(`unstructured`): 結論の欄の平文を、本文として出す。節の見出しは付けない
  *
@@ -83,14 +83,18 @@ export function ReportView({ report }: { report: ReportData }) {
   return (
     <div className="flex flex-col gap-10">
       {layout.kind === "unstructured" ? (
-        <AgentMarkdown source={layout.text} />
+        <AgentMarkdown source={layout.text} headingBase={2} />
       ) : (
         <>
           <section aria-labelledby={conclusionId}>
             <h2 id={conclusionId} className="sr-only">
               結論
             </h2>
-            <AgentMarkdown source={layout.conclusion} size="lead" />
+            <AgentMarkdown
+              source={layout.conclusion}
+              headingBase={3}
+              size="lead"
+            />
           </section>
           {layout.findings.length > 0 && (
             <section aria-labelledby={findingsId}>
@@ -99,11 +103,18 @@ export function ReportView({ report }: { report: ReportData }) {
                 {layout.findings.map((finding, index) => (
                   // 同じ報告からは、いつも同じ並びになるので、位置を key にしてよい。
                   <li key={`${index}-${finding.title}`}>
-                    <h3 className="text-base font-semibold tracking-tight text-pretty">
-                      <TextParts parts={titleParts(finding.title)} />
-                    </h3>
-                    <div className="mt-2">
-                      <AgentMarkdown source={finding.body} />
+                    {/* 題が空なら、見出しを付けずに本文だけを出す。空の見出しは、読み上げの見出しの一覧に、名前のない項目を作るため。 */}
+                    {finding.title !== "" && (
+                      <h3 className="text-base font-semibold tracking-tight text-pretty">
+                        <TextParts parts={titleParts(finding.title)} />
+                      </h3>
+                    )}
+                    <div className={finding.title === "" ? undefined : "mt-2"}>
+                      {/* 本文の見出しは、題(h3)の下の段から始める。題がなければ、節の見出し(h2)の下から始める。 */}
+                      <AgentMarkdown
+                        source={finding.body}
+                        headingBase={finding.title === "" ? 3 : 4}
+                      />
                     </div>
                     {finding.references.length > 0 && (
                       <References items={finding.references} />

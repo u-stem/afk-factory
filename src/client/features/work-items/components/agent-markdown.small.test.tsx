@@ -5,7 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 
 function render(source: string): string {
-  return renderToStaticMarkup(<AgentMarkdown source={source} />);
+  return renderToStaticMarkup(
+    <AgentMarkdown source={source} headingBase={4} />,
+  );
 }
 
 // 文節の切れ目の印(`span` と `wbr`)を除いた、読む文字。
@@ -118,7 +120,7 @@ describe("AgentMarkdown body", () => {
 
   test("sets the lead one size larger than the body", () => {
     const html = renderToStaticMarkup(
-      <AgentMarkdown source="text" size="lead" />,
+      <AgentMarkdown source="text" headingBase={3} size="lead" />,
     );
 
     expect(html).toContain("text-[17px]/relaxed");
@@ -126,7 +128,7 @@ describe("AgentMarkdown body", () => {
 
   test("sets an item of a list without the pretty wrapping", () => {
     const html = renderToStaticMarkup(
-      <AgentMarkdown source="text" size="item" />,
+      <AgentMarkdown source="text" headingBase={3} size="item" />,
     );
 
     expect(html).not.toContain("text-pretty");
@@ -155,5 +157,77 @@ describe("AgentMarkdown with a deep nesting", () => {
     const source = `${">".repeat(80)} [x](https://example.com/a)`;
 
     expect(render(source)).not.toMatch(/<a[\s>]/);
+  });
+});
+
+describe("AgentMarkdown footnotes", () => {
+  const SOURCE = "It is the cache.[^1]\n\n[^1]: The key is never set.";
+
+  test("prints the reference as it was written", () => {
+    expect(readText(SOURCE)).toContain("It is the cache.[^1]");
+  });
+
+  test("prints the note as a paragraph that starts with its label", () => {
+    expect(readText(SOURCE)).toContain("[^1]: The key is never set.");
+  });
+
+  test("prints no address of a footnote", () => {
+    expect(readText(SOURCE)).not.toContain("user-content");
+  });
+
+  test("makes no section of footnotes", () => {
+    expect(render(SOURCE)).not.toContain("data-footnotes");
+  });
+
+  test("makes no id, so that two reports with a note do not share one", () => {
+    expect(render(SOURCE)).not.toContain("id=");
+  });
+
+  test("makes no link", () => {
+    expect(render(SOURCE)).not.toMatch(/<a[\s>]/);
+  });
+
+  test("keeps a note that has several paragraphs", () => {
+    expect(readText("x[^a]\n\n[^a]: first\n\n    second")).toContain("second");
+  });
+
+  test("leaves a bracket that is not a reference as it is", () => {
+    expect(readText("an array like a[^1] alone")).toContain("a[^1]");
+  });
+});
+
+describe("AgentMarkdown links that point into the page", () => {
+  test("prints no address for a link to an anchor", () => {
+    expect(readText("[jump](#section)")).toBe("jump");
+  });
+});
+
+describe("AgentMarkdown headings", () => {
+  function levels(source: string, headingBase: 2 | 3 | 4): string[] {
+    return [
+      ...renderToStaticMarkup(
+        <AgentMarkdown source={source} headingBase={headingBase} />,
+      ).matchAll(/<h([1-6])[\s>]/g),
+    ].map((match) => `h${match[1]}`);
+  }
+
+  test("starts a text under the page heading at h2", () => {
+    expect(levels("# a\n\n## b", 2)).toEqual(["h2", "h3"]);
+  });
+
+  test("never makes an h1, which the page heading already is", () => {
+    expect(levels("# a\n\n## b\n\n### c", 2)).not.toContain("h1");
+  });
+
+  test("starts a text under a section heading at h3", () => {
+    expect(levels("# a", 3)).toEqual(["h3"]);
+  });
+
+  test("starts a text under the title of a finding at h4", () => {
+    expect(levels("# a", 4)).toEqual(["h4"]);
+  });
+
+  test("does not jump over a level when the text starts with a deeper heading", () => {
+    expect(levels("### a\n\n##### b", 2)).toEqual(["h2", "h3"]);
   });
 });

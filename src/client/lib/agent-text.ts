@@ -20,7 +20,12 @@ function unwrapLink(node: HastNode, depth: number): readonly HastNode[] {
     replaceLinks(child, depth + 1),
   );
   const href = node.properties?.["href"];
-  if (typeof href !== "string" || showsHref(hastText(node), href)) {
+  // `#` で始まる行き先は、同じページの中への移動である。エージェントの文には、移る先がないので、添えない。
+  if (
+    typeof href !== "string" ||
+    href.startsWith("#") ||
+    showsHref(hastText(node), href)
+  ) {
     return children;
   }
   return [...children, { type: "text", value: ` (${href})` }];
@@ -45,6 +50,7 @@ function replaceLinks(node: HastNode, depth: number): HastNode {
  *
  * エージェントが書いた文には、押せるリンクを出さない。リンク先は、エージェントが選べる値であるため。
  * 書かれた文字を、そのまま出す。行き先が見えている文字と違えば、後ろに ` (行き先)` を添える。
+ * ただし `#` で始まる行き先(同じページの中への移動)は、添えない。
  * 行き先は文字として出すだけなので、`javascript:` のような値も、押せない。
  * `MAX_TREE_DEPTH` より深い入れ子は、中身を文字だけにする。呼び出しを重ねすぎて落ちないため。リンクは残らない。
  * 元の木は変えない。
@@ -62,47 +68,62 @@ export function replaceLinksWithText<T extends HastNode>(node: T): T {
   };
 }
 
-// 見出しを、3段下げる。h4 より下は、h6 に留める。
-const DEMOTED: ReadonlyMap<string, string> = new Map([
-  ["h1", "h4"],
-  ["h2", "h5"],
-  ["h3", "h6"],
-  ["h4", "h6"],
-  ["h5", "h6"],
-  ["h6", "h6"],
-]);
+// 見出しの要素の名前から、段(1から6)を読む。見出しでなければ undefined。
+function headingLevelOf(tagName: string | undefined): number | undefined {
+  const match = /^h([1-6])$/.exec(tagName ?? "");
+  return match?.[1] === undefined ? undefined : Number(match[1]);
+}
+
+/** 文書の中の、見出しの段の並び。直前に置いた見出しの段を覚える。 */
+type Outline = { previous: number };
 
 /**
- * 木の中の見出しを、3段下げた新しい木を返す(h1 は h4、h4 より下は h6)。
+ * 木の中の見出しを、文書の見出しの並びに合わせて下げた新しい木を返す。
  *
- * 根拠の本文の見出しが、根拠の題(h3)より目立たないようにするため。
+ * 文の見出しは、その文を置く場所の見出しの、すぐ下から始める。
+ * `base` は、文の h1 が置かれる段である。ページの見出し(h1)の直下なら 2、節の見出し(h2)の下なら 3、根拠の題(h3)の下なら 4。
+ * 文の h1 は `base` に、h2 はその1つ下に、と下げ、h6 を超えない。
+ * 段は、直前の見出しより2段以上は深くしない。文の最初の見出しが h3 でも、すぐ上の見出しの1つ下に置く。
+ * 見出しの段が飛ぶと、読み上げの見出しの一覧で、途中の段が抜けるため。
  * h4 より下は、本文と同じ大きさの太字になる(`MarkdownBody` と同じ決まり)。
  * 元の木は変えない。
  *
  * @param node 木の根か、その中の節。
+ * @param base 文の h1 を置く段(2 から 6)。
  * @returns 見出しを下げた木。子を持たない節は、そのまま返す。
  */
-export function demoteHeadings<T extends HastNode>(node: T): T {
+export function demoteHeadings<T extends HastNode>(node: T, base: number): T {
   if (node.children === undefined) return node;
-  const tagName =
-    node.tagName === undefined ? undefined : DEMOTED.get(node.tagName);
+  const outline: Outline = { previous: base - 1 };
   return {
     ...node,
-    ...(tagName === undefined ? {} : { tagName }),
-    children: node.children.map((child) => demote(child, 1)),
+    children: node.children.map((child) => demote(child, 1, base, outline)),
   };
 }
 
 // `depth` 段目の節の見出しを下げる。上限(`MAX_TREE_DEPTH`)より深ければ、中身を文字だけにする。
-function demote(node: HastNode, depth: number): HastNode {
+// 見出しは、文書の順(木の先頭から)に見る。
+function demote(
+  node: HastNode,
+  depth: number,
+  base: number,
+  outline: Outline,
+): HastNode {
   if (node.children === undefined) return node;
   if (depth > MAX_TREE_DEPTH) return { type: "text", value: hastText(node) };
-  const tagName =
-    node.tagName === undefined ? undefined : DEMOTED.get(node.tagName);
+  const level = headingLevelOf(node.tagName);
+  let tagName: string | undefined;
+  if (level !== undefined) {
+    const target = Math.min(level + base - 1, outline.previous + 1, 6);
+    outline.previous = target;
+    tagName = `h${target}`;
+  }
   return {
     ...node,
     ...(tagName === undefined ? {} : { tagName }),
-    children: node.children.map((child) => demote(child, depth + 1)),
+    children: node.children.map((child) =>
+      demote(child, depth + 1, base, outline),
+    ),
   };
 }
 
@@ -111,8 +132,11 @@ function demote(node: HastNode, depth: number): HastNode {
  *
  * リンクを押せない文字に替え(`replaceLinksWithText`)、見出しを下げる(`demoteHeadings`)。
  *
+ * @param options `base` は、文の h1 を置く段(`demoteHeadings`)。
  * @returns 木を受け取り、2つの変換をかけた木を返す変換の関数。
  */
-export function rehypeAgentText(): <T extends HastNode>(tree: T) => T {
-  return (tree) => demoteHeadings(replaceLinksWithText(tree));
+export function rehypeAgentText(options: {
+  readonly base: number;
+}): <T extends HastNode>(tree: T) => T {
+  return (tree) => demoteHeadings(replaceLinksWithText(tree), options.base);
 }

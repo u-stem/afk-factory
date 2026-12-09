@@ -41,7 +41,7 @@ export function hastText(root: HastNode): string {
       parts.push(node.value ?? "");
     } else if (node.children !== undefined) {
       // 後ろから積み、前の子から取り出す。
-      pending.push(...node.children.toReversed());
+      for (const child of node.children.toReversed()) pending.push(child);
     }
   }
   return parts.join("");
