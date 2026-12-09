@@ -47,7 +47,7 @@ import {
   RUN_RESULT_LABELS,
 } from "@/shared/run-labels";
 
-/** 実行を始めていない修正依頼。詳細の応答の `changeRequest` で、内容と依頼した時刻(ISO 8601)を持つ。 */
+/** 実行を始めていない修正依頼。詳細の応答の `changeRequest` で、中身と依頼した時刻(ISO 8601)を持つ。 */
 type QueuedRequest = NonNullable<WorkItemDetail["changeRequest"]>;
 
 // 失敗した回の中身。理由の文、通らなかった検証の名前、出力の末尾を出す。何を出すかは attemptFailureOf が決める。
@@ -168,8 +168,13 @@ function AttemptTitle({
 }
 
 // 修正の実行に頼んだことを、そのままの文字で出す。行の区切りを残し、Markdown や HTML としては読まない(信頼しないデータ)。
+// 中身は、並び順に、1件ずつの段落にする。
 // 見た目は、失敗の出力の箱と同じ控えめなトークンにする。
-function RequestContent({ content }: { content: string }) {
+function RequestContent({
+  entries,
+}: {
+  entries: readonly { id: string; body: string }[];
+}) {
   const labelId = useId();
   return (
     <div
@@ -180,9 +185,17 @@ function RequestContent({ content }: { content: string }) {
       <p id={labelId} className="text-xs text-muted-foreground">
         {REQUEST_CONTENT_LABEL}
       </p>
-      <p className="mt-1 text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
-        <Phrases text={content} />
-      </p>
+      {entries.map((entry, index) => (
+        <p
+          key={entry.id}
+          className={cn(
+            "text-[13px] leading-relaxed text-pretty whitespace-pre-wrap",
+            index === 0 ? "mt-1" : "mt-2",
+          )}
+        >
+          <Phrases text={entry.body} />
+        </p>
+      ))}
     </div>
   );
 }
@@ -422,7 +435,7 @@ function Attempt({
           {/* 修正の実行は、頼まれたことを段階の並びの上に出す。 */}
           {run.changeRequest !== null && (
             <div className="pb-3">
-              <RequestContent content={run.changeRequest.content} />
+              <RequestContent entries={run.changeRequest.entries} />
             </div>
           )}
           <RunProgress progress={stageProgress(run, fixLimit)} />
@@ -505,7 +518,7 @@ function QueuedAttempt({
       />
       <div id={bodyId}>
         <AttemptBody show={open}>
-          <RequestContent content={request.content} />
+          <RequestContent entries={request.entries} />
         </AttemptBody>
       </div>
     </AttemptItem>

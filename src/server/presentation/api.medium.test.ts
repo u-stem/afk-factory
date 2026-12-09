@@ -1540,18 +1540,31 @@ describe("assembled change request API", () => {
     await requestChanges(id, { content: "  Fix it  " });
 
     expect(await get(`/api/work-items/${id}`)).toMatchObject({
-      changeRequest: { content: "Fix it", requestedAt: expect.any(String) },
+      changeRequest: {
+        entries: [{ id: expect.any(String), kind: "screen", body: "Fix it" }],
+        requestedAt: expect.any(String),
+      },
     });
   });
 
-  test("stores a human request for the run that created the pull request", async () => {
+  test("stores the request for the run that created the pull request", async () => {
     const id = await addInReviewItem();
 
     await requestChanges(id, { content: "Fix it" });
 
     expect(
-      db.values(sql`SELECT source, origin_run_id, run_id FROM change_requests`),
-    ).toEqual([["human", "run-1", null]]);
+      db.values(sql`SELECT origin_run_id, run_id FROM change_requests`),
+    ).toEqual([["run-1", null]]);
+  });
+
+  test("stores the text as one screen entry", async () => {
+    const id = await addInReviewItem();
+
+    await requestChanges(id, { content: "Fix it" });
+
+    expect(
+      db.values(sql`SELECT position, kind, body FROM change_request_entries`),
+    ).toEqual([[0, "screen", "Fix it"]]);
   });
 
   test("answers 409 with a reason when a request is already queued", async () => {
@@ -1713,8 +1726,13 @@ describe("assembled revision run API", () => {
           id: "run-2",
           originRunId: "run-1",
           changeRequest: {
-            content: "Rename the helper.",
-            source: "human",
+            entries: [
+              {
+                id: expect.any(String),
+                kind: "screen",
+                body: "Rename the helper.",
+              },
+            ],
             requestedAt: expect.any(String),
           },
         },

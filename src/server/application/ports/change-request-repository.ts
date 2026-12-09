@@ -3,16 +3,22 @@ import type { ChangeRequest } from "@/server/domain/change-request";
 /** 依頼を出すときに決まる値。実行を始めていないので、`runId` と `withdrawnAt` は持たない。 */
 export type NewChangeRequest = Pick<
   ChangeRequest,
-  "id" | "workItemId" | "originRunId" | "source" | "content" | "requestedAt"
+  "id" | "workItemId" | "originRunId" | "entries" | "requestedAt"
 >;
 
 /**
  * 修正依頼の保存先。
  *
  * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。黙って行を飛ばさない。
+ * 中身のない依頼の行も、正しくない行として扱う。
  */
 export interface ChangeRequestRepository {
-  /** 依頼を追加する。実行を始めておらず、取り下げてもいない依頼として書く。 */
+  /**
+   * 依頼を、中身と一緒に追加する。実行を始めておらず、取り下げてもいない依頼として書く。
+   *
+   * 依頼と中身は、1つのトランザクションで書く。中身の並び順は、渡した順に 0 から振る。
+   * 中身がない依頼は、書かずに例外を投げる。
+   */
   add(request: NewChangeRequest): void;
 
   /**

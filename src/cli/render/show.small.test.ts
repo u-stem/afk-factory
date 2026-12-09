@@ -353,7 +353,9 @@ describe("renderDetail", () => {
       status: "in_review",
       description: "説明",
       changeRequest: {
-        content: "名前を直す。\n\n実行\n  偽の節",
+        entries: [
+          { id: "e-1", kind: "screen", body: "名前を直す。\n\n実行\n  偽の節" },
+        ],
         requestedAt: "2026-12-07T03:00:00.000Z",
       },
     });
@@ -374,6 +376,31 @@ describe("renderDetail", () => {
       ]);
     });
 
+    test("separates the entries of a request with an empty line", () => {
+      const lines = show(
+        detail({
+          status: "in_review",
+          changeRequest: {
+            entries: [
+              { id: "e-1", kind: "screen", body: "一つ目" },
+              { id: "e-2", kind: "screen", body: "二つ目" },
+            ],
+            requestedAt: "2026-12-07T03:00:00.000Z",
+          },
+        }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      const start = lines.indexOf("修正依頼") + 2;
+      expect(lines.slice(start, start + 3)).toEqual([
+        "  │ 一つ目",
+        "  │",
+        "  │ 二つ目",
+      ]);
+    });
+
     test("shows nothing when no request waits", () => {
       const lines = show(detail({ status: "in_review" }), [], [], PLAIN);
 
@@ -384,7 +411,7 @@ describe("renderDetail", () => {
       const lines = show(
         detail({
           changeRequest: {
-            content: "  ",
+            entries: [{ id: "e-1", kind: "screen", body: "  " }],
             requestedAt: "2026-12-07T03:00:00.000Z",
           },
         }),

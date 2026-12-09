@@ -57,8 +57,13 @@ const REQUEST: ChangeRequest = {
   id: "request-1",
   workItemId: "item-1",
   originRunId: "run-1",
-  source: "human",
-  content: "Rename the helper to findPosts.",
+  entries: [
+    {
+      id: "entry-1",
+      kind: "screen",
+      body: "Rename the helper to findPosts.",
+    },
+  ],
   requestedAt: NOW,
   runId: "run-2",
   withdrawnAt: null,

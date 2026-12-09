@@ -111,8 +111,13 @@ function setUp(
           id: `request-of-${workItemId}`,
           workItemId,
           originRunId: "run-1",
-          source: "human",
-          content: "Rename the helper",
+          entries: [
+            {
+              id: "entry-1",
+              kind: "screen" as const,
+              body: "Rename the helper",
+            },
+          ],
           requestedAt: STARTED_AT,
           runId: null,
           withdrawnAt: null,

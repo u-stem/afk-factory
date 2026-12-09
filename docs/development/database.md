@@ -263,8 +263,6 @@
 | `id`            | text    | 主キー。NOT NULL                                                            |
 | `work_item_id`  | text    | 依頼を出した作業項目。NOT NULL。`work_items.id` への外部キー                |
 | `origin_run_id` | text    | PR を作った実行。NOT NULL。`runs.id` への外部キー                           |
-| `source`        | text    | 出どころ。NOT NULL。今ある値は `human`（人）だけ                            |
-| `content`       | text    | 依頼の内容。NOT NULL。前後の空白を除いた文                                  |
 | `requested_at`  | integer | 依頼した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                      |
 | `run_id`        | text    | 依頼で始めた実行。`runs.id` への外部キー。NULL なら、まだ実行を始めていない |
 | `withdrawn_at`  | integer | 取り下げた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、取り下げていない |
@@ -300,16 +298,53 @@
     - 項目が完了、中止、待機中へ移るとき、同じトランザクションで、並んでいる依頼を取り下げる
     - 書くのは保存先の `setStatus` と `finish` で、移り変わりの記録が `withdrawRequests` を持つときである
     - 取り下げた時刻は、移り変わりの時刻である
-- `content` は、人が書いた文の前後の空白を除いて持つ
-  - 長さの上限は、作業項目の説明と同じである
-- `source` の値は、domain が決める
-  - 値は、`src/server/domain/change-request.ts` の `HUMAN_CHANGE_REQUEST_SOURCE` にある
-  - 集計は、`human` の依頼だけを数える
-  - CHECK 制約は付けない（「列と制約の決まり」）
+- 依頼の中身は、この表に持たない
+  - 中身は、`change_request_entries` が持つ（次の節）
+  - 1つの依頼は、1つ以上の中身を持つ
 - `work_item_id` と `origin_run_id` に索引を置く
   - 外部キーの子の列で、作業項目と実行を完全に消すときの参照の検査が、表を総なめにしないため
   - `origin_run_id` の索引は、PR を作った実行ごとの数え上げにも使う
 - 作業項目を完全に消すときは、その項目の `change_requests` も消す（消す順は「削除」を参照）
+
+### change_request_entries
+
+| 列                   | 型      | 意味                                                                               |
+| -------------------- | ------- | ---------------------------------------------------------------------------------- |
+| `id`                 | text    | 主キー。NOT NULL                                                                   |
+| `change_request_id`  | text    | 属する依頼。NOT NULL。`change_requests.id` への外部キー                            |
+| `position`           | integer | 依頼の中での並び順。NOT NULL。0 から始める                                         |
+| `kind`               | text    | 種別。NOT NULL。値は `screen`、`review_comment`、`review`、`issue_comment`         |
+| `body`               | text    | 人が書いた文。NOT NULL。`screen` は、前後の空白を除いた文                          |
+| `github_node_id`     | text    | GitHub のコメントの ID（GraphQL のノードの ID）。`screen` では NULL                |
+| `github_database_id` | integer | GitHub のコメントの整数の ID。REST の API で返信するときに使う。`screen` では NULL |
+| `thread_node_id`     | text    | コメントが属するレビューのスレッドの ID。NULL を許す                               |
+| `path`               | text    | コメントを付けたファイルのパス。NULL を許す                                        |
+| `line`               | integer | コメントを付けた行。NULL を許す                                                    |
+| `original_line`      | integer | コメントを付けた時点の行。NULL を許す                                              |
+| `start_line`         | integer | 複数行のコメントの先頭の行。NULL を許す                                            |
+| `diff_hunk`          | text    | コメントを付けた差分の断片。NULL を許す                                            |
+| `commit_oid`         | text    | コメントを付けたコミット。NULL を許す                                              |
+| `outdated`           | integer | コメントの行が古くなったか。0 か 1。NULL を許す                                    |
+| `commented_at`       | integer | コメントを書いた時刻。UTC のミリ秒（`timestamp_ms`）。`screen` では NULL           |
+| `reply_kind`         | text    | 返信の種類。NULL なら、まだ返していない                                            |
+| `reply_body`         | text    | 返信の文。NULL なら、まだ返していない                                              |
+| `replied_at`         | integer | 返した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ返していない            |
+
+- 人が頼んだことを、1件1行で持つ
+  - 画面と CLI で打った依頼は、`screen` の1行になる
+  - GitHub の列と返信の列は、まだ書く機能がなく、いつも NULL である
+- `kind` の値は、domain が決める
+  - 値は、`src/server/domain/change-request.ts` の `ChangeRequestEntryKind` にある
+  - CHECK 制約は付けない（「列と制約の決まり」）
+- 依頼は、1つ以上の中身を持つ
+  - 依頼と中身は、同じトランザクションで書く
+  - 中身のない依頼の行は、正しくない行として、読み戻すときに弾く
+- 並びは、`position`、ID の順にする
+  - `position` に UNIQUE 制約は付けない（「列と制約の決まり」）
+- `change_request_id` に索引を置く
+  - 外部キーの子の列で、依頼を読み出すときと、完全に消すときの参照の検査が、表を総なめにしないため
+- 画面で打った文の長さの上限は、作業項目の説明と同じである
+- 作業項目を完全に消すときは、その項目の依頼の中身も消す（消す順は「削除」を参照）
 
 ### work_item_status_changes
 
@@ -449,11 +484,13 @@
 - 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
   - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
   - ちょうど保持期間の行も消す
-  - 消すときは、先にその項目の次の2つを消し、次に `runs` を消す
+  - 消すときは、先にその項目の次の3つをこの順に消し、次に `runs` を消す
     - 状態の履歴（`work_item_status_changes`）
+    - 修正依頼の中身（`change_request_entries`）
     - 修正依頼（`change_requests`）
   - この順に消すのは、次の外部キーが親の削除を止めるため
     - 履歴と修正依頼が、実行と作業項目を指す
+    - 修正依頼の中身が、修正依頼を指す
     - 実行が、作業項目を指す
   - 修正の実行は、同じ表の PR を作った実行を指す
     - 実行は1つの文で消すので、消す順は要らない

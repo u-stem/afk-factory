@@ -1,12 +1,16 @@
-import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import {
   type ChangeRequest,
-  isChangeRequestSource,
+  type ChangeRequestEntry,
+  isChangeRequestEntryKind,
 } from "@/server/domain/change-request";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { changeRequests } from "@/server/infrastructure/db/schema";
+import {
+  changeRequestEntries,
+  changeRequests,
+} from "@/server/infrastructure/db/schema";
 
 // 実行を始めていなくて、取り下げてもいない依頼。
 const QUEUED = [
@@ -14,24 +18,46 @@ const QUEUED = [
   isNull(changeRequests.withdrawnAt),
 ];
 
-// 出どころは DB では検査しない文字列なので、読み戻すときに確かめる。
-function toChangeRequest(row: {
-  readonly id: string;
-  readonly workItemId: string;
-  readonly originRunId: string;
-  readonly source: string;
-  readonly content: string;
-  readonly requestedAt: Date;
-  readonly runId: string | null;
-  readonly withdrawnAt: Date | null;
-}): ChangeRequest {
-  const { source } = row;
-  if (!isChangeRequestSource(source)) {
-    throw new Error(
-      `Invalid change request row ${row.id}: source invalid_value`,
-    );
+type RequestRow = typeof changeRequests.$inferSelect;
+
+// 依頼の行に、中身を並び順に付ける。種別は DB では検査しない文字列なので、読み戻すときに確かめる。
+// 中身は、依頼の数にかかわらず、1回の問い合わせで読む。
+function toChangeRequests(
+  db: AppDatabase,
+  rows: readonly RequestRow[],
+): ChangeRequest[] {
+  // 空の `IN ()` は書けないので、読まずに返す。
+  if (rows.length === 0) return [];
+  const entryRows = db
+    .select()
+    .from(changeRequestEntries)
+    .where(
+      inArray(
+        changeRequestEntries.changeRequestId,
+        rows.map((row) => row.id),
+      ),
+    )
+    .orderBy(asc(changeRequestEntries.position), asc(changeRequestEntries.id))
+    .all();
+  const byRequest = new Map<string, ChangeRequestEntry[]>();
+  for (const entry of entryRows) {
+    const { kind } = entry;
+    if (!isChangeRequestEntryKind(kind)) {
+      throw new Error(
+        `Invalid change request entry row ${entry.id}: kind invalid_value`,
+      );
+    }
+    const entries = byRequest.get(entry.changeRequestId) ?? [];
+    entries.push({ id: entry.id, kind, body: entry.body });
+    byRequest.set(entry.changeRequestId, entries);
   }
-  return { ...row, source };
+  return rows.map((row) => {
+    const entries = byRequest.get(row.id);
+    if (entries === undefined) {
+      throw new Error(`Invalid change request row ${row.id}: entries missing`);
+    }
+    return { ...row, entries };
+  });
 }
 
 /**
@@ -45,9 +71,29 @@ export function createSqliteChangeRequestRepository(
 ): ChangeRequestRepository {
   return {
     add(request) {
-      db.insert(changeRequests)
-        .values({ ...request, runId: null, withdrawnAt: null })
-        .run();
+      if (request.entries.length === 0) {
+        throw new Error(
+          `Change request ${request.id} has no entries; a request needs at least one`,
+        );
+      }
+      const { entries, ...row } = request;
+      db.transaction(
+        (tx) => {
+          tx.insert(changeRequests)
+            .values({ ...row, runId: null, withdrawnAt: null })
+            .run();
+          tx.insert(changeRequestEntries)
+            .values(
+              entries.map((entry, position) => ({
+                ...entry,
+                changeRequestId: row.id,
+                position,
+              })),
+            )
+            .run();
+        },
+        { behavior: "immediate" },
+      );
     },
 
     findQueued(workItemId) {
@@ -56,7 +102,7 @@ export function createSqliteChangeRequestRepository(
         .from(changeRequests)
         .where(and(eq(changeRequests.workItemId, workItemId), ...QUEUED))
         .get();
-      return row === undefined ? undefined : toChangeRequest(row);
+      return row === undefined ? undefined : toChangeRequests(db, [row])[0];
     },
 
     findByRunId(runId) {
@@ -65,32 +111,36 @@ export function createSqliteChangeRequestRepository(
         .from(changeRequests)
         .where(eq(changeRequests.runId, runId))
         .get();
-      return row === undefined ? undefined : toChangeRequest(row);
+      return row === undefined ? undefined : toChangeRequests(db, [row])[0];
     },
 
     listQueued() {
-      return db
-        .select()
-        .from(changeRequests)
-        .where(and(...QUEUED))
-        .orderBy(asc(changeRequests.requestedAt), asc(changeRequests.id))
-        .all()
-        .map(toChangeRequest);
+      return toChangeRequests(
+        db,
+        db
+          .select()
+          .from(changeRequests)
+          .where(and(...QUEUED))
+          .orderBy(asc(changeRequests.requestedAt), asc(changeRequests.id))
+          .all(),
+      );
     },
 
     listStartedByWorkItem(workItemId) {
-      return db
-        .select()
-        .from(changeRequests)
-        .where(
-          and(
-            eq(changeRequests.workItemId, workItemId),
-            isNotNull(changeRequests.runId),
-          ),
-        )
-        .orderBy(desc(changeRequests.requestedAt), desc(changeRequests.id))
-        .all()
-        .map(toChangeRequest);
+      return toChangeRequests(
+        db,
+        db
+          .select()
+          .from(changeRequests)
+          .where(
+            and(
+              eq(changeRequests.workItemId, workItemId),
+              isNotNull(changeRequests.runId),
+            ),
+          )
+          .orderBy(desc(changeRequests.requestedAt), desc(changeRequests.id))
+          .all(),
+      );
     },
 
     withdrawQueued(workItemId, at) {

@@ -56,6 +56,7 @@ import type { UncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
 import type { WithdrawChangeRequest } from "@/server/application/withdraw-change-request";
+import type { ChangeRequestEntry } from "@/server/domain/change-request";
 import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
@@ -433,12 +434,17 @@ export function toDetailResponse(item: WorkItemDetail) {
       item.changeRequest === null
         ? null
         : {
-            content: item.changeRequest.content,
+            entries: item.changeRequest.entries.map(toEntryResponse),
             requestedAt: item.changeRequest.requestedAt.toISOString(),
           },
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
   };
+}
+
+// 修正依頼の中身1件。画面と CLI が、種別と文を出す。
+function toEntryResponse(entry: ChangeRequestEntry) {
+  return { id: entry.id, kind: entry.kind, body: entry.body };
 }
 
 // 時刻は ISO の文字列にする。分からない時刻は null のまま返す。
@@ -533,8 +539,7 @@ export function toRunResponse(run: ListedRun) {
       run.changeRequest === null
         ? null
         : {
-            content: run.changeRequest.content,
-            source: run.changeRequest.source,
+            entries: run.changeRequest.entries.map(toEntryResponse),
             requestedAt: run.changeRequest.requestedAt.toISOString(),
           },
   };

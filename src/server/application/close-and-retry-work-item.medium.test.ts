@@ -71,8 +71,7 @@ function inReview() {
     id: "request-1",
     workItemId: "item-a",
     originRunId: "run-1",
-    source: "human",
-    content: "Rename the helper.",
+    entries: [{ id: "entry-1", kind: "screen", body: "Rename the helper." }],
     requestedAt: AT,
   });
   return { items, runs };

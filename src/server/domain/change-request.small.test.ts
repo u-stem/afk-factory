@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  isChangeRequestSource,
+  isChangeRequestEntryKind,
   judgeChangeRequest,
   validateChangeRequestContent,
 } from "@/server/domain/change-request";
@@ -59,13 +59,16 @@ describe("validateChangeRequestContent", () => {
   });
 });
 
-describe("isChangeRequestSource", () => {
+describe("isChangeRequestEntryKind", () => {
   test.each([
-    ["human", true],
-    ["agent", false],
+    ["screen", true],
+    ["review_comment", true],
+    ["review", true],
+    ["issue_comment", true],
+    ["human", false],
     ["", false],
   ])("answers for %p", (value, expected) => {
-    expect(isChangeRequestSource(value)).toBe(expected);
+    expect(isChangeRequestEntryKind(value)).toBe(expected);
   });
 });
 

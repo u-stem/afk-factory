@@ -13,7 +13,6 @@ import {
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import type { MetricsSource } from "@/server/application/ports/metrics-source";
-import { HUMAN_CHANGE_REQUEST_SOURCE } from "@/server/domain/change-request";
 import type {
   MetricsPeriod,
   PullRequestOutcome,
@@ -74,7 +73,7 @@ function reviewTimes(
   return times;
 }
 
-// PR を作った実行ごとに、人が出した修正依頼のうち、実行を始めたものの数。
+// PR を作った実行ごとに、修正依頼のうち、実行を始めたものの数。
 // 実行を始めていない依頼(待っているものと、始める前に取り下げたもの)は、人の手が入ったとは数えない。
 // 取り下げた時刻は見ない。実行を始めた後に取り下げても、その実行は動いたため。
 function humanChangeRequestCounts(
@@ -90,7 +89,6 @@ function humanChangeRequestCounts(
     .where(
       and(
         inArray(changeRequests.originRunId, [...runIds]),
-        eq(changeRequests.source, HUMAN_CHANGE_REQUEST_SOURCE),
         isNotNull(changeRequests.runId),
       ),
     )

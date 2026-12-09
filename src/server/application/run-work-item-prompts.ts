@@ -87,14 +87,14 @@ export function implementPrompt(
  * 作業項目の番号は渡さない(`implementPrompt` と同じ理由)。
  *
  * @param item 作業項目のタイトルと説明。
- * @param request 修正依頼の内容。
+ * @param request 修正依頼。中身ごとに、同じ名前の区切りで囲んで、並び順に渡す。
  * @param startSha PR を作った実行の着手のコミット。このコミットの後から HEAD までが、PR のコミット。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
 export function revisionPrompt(
   item: Pick<WorkItem, "title" | "description">,
-  request: { readonly content: string },
+  request: { readonly entries: readonly { readonly body: string }[] },
   startSha: string,
   nextNonce: () => string,
 ): string {
@@ -102,7 +102,10 @@ export function revisionPrompt(
     [
       { label: "work-item-title", text: item.title },
       { label: "work-item-description", text: item.description },
-      { label: "change-request", text: request.content },
+      ...request.entries.map((entry) => ({
+        label: "change-request",
+        text: entry.body,
+      })),
     ],
     nextNonce,
   );

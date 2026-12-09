@@ -316,6 +316,27 @@
       "when": 1796789335401,
       "tag": "0044_unique_queued_change_request",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "6",
+      "when": 1796804940335,
+      "tag": "0045_add_change_request_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "6",
+      "when": 1796804943245,
+      "tag": "0046_move_change_request_content",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1796804950795,
+      "tag": "0047_drop_change_request_content_and_source",
+      "breakpoints": true
     }
   ]
 }

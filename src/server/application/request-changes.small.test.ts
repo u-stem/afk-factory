@@ -78,8 +78,7 @@ const QUEUED: ChangeRequest = {
   id: "req-0",
   workItemId: "item-1",
   originRunId: "run-1",
-  source: "human",
-  content: "Earlier request",
+  entries: [{ id: "entry-0", kind: "screen", body: "Earlier request" }],
   requestedAt: NOW,
   runId: null,
   withdrawnAt: null,
@@ -97,6 +96,7 @@ function setup(options: Options = {}) {
   const { stored = item("in_review"), inReview = [run("run-1", "item-1")] } =
     options;
   const added: NewChangeRequest[] = [];
+  const ids = ["req-1", "entry-1"];
   const nudges = { count: 0 };
   const requestChanges = createRequestChanges({
     workItems: {
@@ -110,7 +110,8 @@ function setup(options: Options = {}) {
       findQueued: () => options.queued,
     },
     clock: { now: () => NOW },
-    idGenerator: { generate: () => "req-1" },
+    // 依頼の ID を先に、中身の ID を次に作る。
+    idGenerator: { generate: () => ids.shift() ?? "unexpected" },
     onMayStart: () => {
       nudges.count += 1;
     },
@@ -149,7 +150,7 @@ describe("createRequestChanges", () => {
     },
   );
 
-  test("adds a human request to the run that created the pull request", () => {
+  test("adds a request with one screen entry to the run that created the pull request", () => {
     const { requestChanges, added } = setup();
 
     requestChanges("item-1", { content: "Fix it" });
@@ -159,8 +160,7 @@ describe("createRequestChanges", () => {
         id: "req-1",
         workItemId: "item-1",
         originRunId: "run-1",
-        source: "human",
-        content: "Fix it",
+        entries: [{ id: "entry-1", kind: "screen", body: "Fix it" }],
         requestedAt: NOW,
       },
     ]);
@@ -171,7 +171,7 @@ describe("createRequestChanges", () => {
 
     requestChanges("item-1", { content: "  Fix it\n" });
 
-    expect(added[0]?.content).toBe("Fix it");
+    expect(added[0]?.entries[0]?.body).toBe("Fix it");
   });
 
   test("uses the latest run of the item, as the sync of pull requests does", () => {

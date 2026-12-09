@@ -338,14 +338,13 @@ describe("createSqliteMetricsSource", () => {
   });
 });
 
-describe("human change requests", () => {
+describe("change requests", () => {
   function addRequest(
     id: string,
     originRunId: string,
     columns: {
       readonly runId?: string;
       readonly withdrawnAt?: Date;
-      readonly source?: string;
     } = {},
   ) {
     db.insert(changeRequests)
@@ -353,8 +352,6 @@ describe("human change requests", () => {
         id,
         workItemId: "item-a",
         originRunId,
-        source: columns.source ?? "human",
-        content: "Fix it",
         requestedAt: INSIDE,
         runId: columns.runId ?? null,
         withdrawnAt: columns.withdrawnAt ?? null,
@@ -442,14 +439,6 @@ describe("human change requests", () => {
     endPullRequest("run-1", "pr_merged");
 
     expect(countsByRun()).toEqual([["run-1", 1]]);
-  });
-
-  test("does not count a request of another source", () => {
-    addRun("run-2", "item-a", LATER);
-    addRequest("req-1", "run-1", { runId: "run-2", source: "other" });
-    endPullRequest("run-1", "pr_merged");
-
-    expect(countsByRun()).toEqual([["run-1", 0]]);
   });
 
   // 同じ作業項目の、PR を作った2つの実行に、それぞれの依頼を結ぶ。依頼で始めた実行は、数える先を変えない。

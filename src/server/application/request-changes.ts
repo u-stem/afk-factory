@@ -5,7 +5,6 @@ import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import {
   type ChangeRequestRefusal,
-  HUMAN_CHANGE_REQUEST_SOURCE,
   judgeChangeRequest,
   validateChangeRequestContent,
 } from "@/server/domain/change-request";
@@ -31,7 +30,7 @@ export type RequestChanges = (
  *
  * 依頼を並べて、着手の確かめを促す。実行を始めるのは、着手の確かめである(`start-next-work-item.ts`)。
  * 枠が空いていれば、次の間隔を待たずに始める。
- * 出どころは、いつも人(`human`)にする。入口の本文からは受け取らない。
+ * 依頼の中身は、画面で打った文の1件(`screen`)にする。種別は、入口の本文からは受け取らない。
  * 依頼は、PR を作った実行に結ぶ。同期の取り込み(`createSyncPullRequests`)と同じく、`listInReview` が返す、項目の最新の実行を使う。
  * 確かめと書き込みの間に await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
  *
@@ -72,8 +71,13 @@ export function createRequestChanges(deps: {
       id: deps.idGenerator.generate(),
       workItemId,
       originRunId: origin.id,
-      source: HUMAN_CHANGE_REQUEST_SOURCE,
-      content: content.value,
+      entries: [
+        {
+          id: deps.idGenerator.generate(),
+          kind: "screen",
+          body: content.value,
+        },
+      ],
       requestedAt: deps.clock.now(),
     });
     deps.onMayStart();

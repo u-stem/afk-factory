@@ -5,6 +5,7 @@ import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import type { ChangeRequestEntry } from "@/server/domain/change-request";
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -21,7 +22,7 @@ export type WorkItemDetail = WorkItem & {
   readonly canceledMidRun: boolean;
   /** 並んでいる修正依頼(実行を始めていない、取り下げていない依頼)。なければ null。 */
   readonly changeRequest: {
-    readonly content: string;
+    readonly entries: readonly ChangeRequestEntry[];
     readonly requestedAt: Date;
   } | null;
 };
@@ -64,7 +65,7 @@ export function createGetWorkItem(deps: {
       changeRequest:
         queued === undefined
           ? null
-          : { content: queued.content, requestedAt: queued.requestedAt },
+          : { entries: queued.entries, requestedAt: queued.requestedAt },
     };
   };
 }

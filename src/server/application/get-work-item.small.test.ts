@@ -112,8 +112,7 @@ const QUEUED_REQUEST: ChangeRequest = {
   id: "request-1",
   workItemId: "id-1",
   originRunId: "run-1",
-  source: "human",
-  content: "Fix the title.",
+  entries: [{ id: "entry-1", kind: "screen", body: "Fix the title." }],
   requestedAt: new Date("2026-12-02T00:00:00.000Z"),
   runId: null,
   withdrawnAt: null,
@@ -190,7 +189,7 @@ describe("createGetWorkItem", () => {
     const getWorkItem = setUp(ITEM, undefined, null, QUEUED_REQUEST);
 
     expect(getWorkItem("id-1")?.changeRequest).toEqual({
-      content: "Fix the title.",
+      entries: QUEUED_REQUEST.entries,
       requestedAt: QUEUED_REQUEST.requestedAt,
     });
   });

@@ -104,7 +104,7 @@ function attributes(
 }
 
 /**
- * 書いた人の言葉を、左に線を引いた行にする。説明と、並んでいる修正依頼の内容が使う。
+ * 書いた人の言葉を、左に線を引いた行にする。説明と、並んでいる修正依頼の中身が使う。
  *
  * 言葉は、そのまま出す(複数行の Markdown)。後ろの節を偽れないよう、
  * 1行ごとに線を付け、端末の幅より長い行は、折って、折った行にも線を付ける。
@@ -136,9 +136,9 @@ function bordered(text: string, empty: string, env: RenderEnv): string[] {
 }
 
 /**
- * 並んでいる修正依頼の節。依頼した時刻と、内容を出す。
+ * 並んでいる修正依頼の節。依頼した時刻と、中身を出す。
  *
- * 内容は、説明と同じく、左に線を引く。人が書いたとは限らない文なので、後ろの「実行」の節を偽れない。
+ * 中身は、並び順に、空の行で分けて出す。説明と同じく、左に線を引く。人が書いたとは限らない文なので、後ろの「実行」の節を偽れない。
  */
 function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
   const { changeRequest } = detail;
@@ -152,7 +152,11 @@ function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
   return [
     style.bold("修正依頼"),
     `  ${style.dim(`順番待ち · ${at}に依頼`)}`,
-    ...bordered(changeRequest.content, "内容はありません。", env),
+    ...bordered(
+      changeRequest.entries.map((entry) => entry.body).join("\n\n"),
+      "内容はありません。",
+      env,
+    ),
     "",
   ];
 }

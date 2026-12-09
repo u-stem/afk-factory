@@ -7,7 +7,10 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
-import { changeRequests } from "@/server/infrastructure/db/schema";
+import {
+  changeRequestEntries,
+  changeRequests,
+} from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -66,8 +69,7 @@ function request(
     id,
     workItemId: "item-a",
     originRunId: "run-of-item-a",
-    source: "human",
-    content: "Fix the title.",
+    entries: [{ id: `entry-of-${id}`, kind: "screen", body: "Fix the title." }],
     requestedAt: REQUESTED_AT,
     ...overrides,
   };
@@ -87,6 +89,65 @@ describe("createSqliteChangeRequestRepository", () => {
       runId: null,
       withdrawnAt: null,
     });
+  });
+
+  test("reads back the entries in the order that they were added", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          { id: "z-first", kind: "screen", body: "First." },
+          { id: "a-second", kind: "review_comment", body: "Second." },
+        ],
+      }),
+    );
+
+    expect(
+      requests.findQueued("item-a")?.entries.map((entry) => entry.body),
+    ).toEqual(["First.", "Second."]);
+  });
+
+  test("numbers the entries from zero in the order that they were added", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          { id: "entry-1", kind: "screen", body: "First." },
+          { id: "entry-2", kind: "screen", body: "Second." },
+        ],
+      }),
+    );
+
+    expect(
+      db.values(sql`SELECT id, position FROM change_request_entries`),
+    ).toEqual([
+      ["entry-1", 0],
+      ["entry-2", 1],
+    ]);
+  });
+
+  test("refuses a request without entries and writes nothing", () => {
+    const requests = repository();
+
+    expect(() => requests.add(request("req-1", { entries: [] }))).toThrow(
+      "Change request req-1 has no entries; a request needs at least one",
+    );
+  });
+
+  test("writes no request when its entries cannot be written", () => {
+    const requests = repository();
+
+    expect(() =>
+      requests.add(
+        request("req-1", {
+          entries: [
+            { id: "entry-1", kind: "screen", body: "First." },
+            { id: "entry-1", kind: "screen", body: "Same ID." },
+          ],
+        }),
+      ),
+    ).toThrow("UNIQUE constraint failed: change_request_entries.id");
+    expect(db.values(sql`SELECT id FROM change_requests`)).toEqual([]);
   });
 
   test("finds nothing for an item without a request", () => {
@@ -202,29 +263,23 @@ describe("createSqliteChangeRequestRepository", () => {
     expect(requests.withdrawQueued("item-a", LATER)).toBe(false);
   });
 
-  test("stops on a row with a source that the domain does not know", () => {
+  test("stops on a row with an entry kind that the domain does not know", () => {
     const requests = repository();
-    requests.add(request("req-1", { source: "human" }));
-    db.update(changeRequests)
-      .set({ source: "agent" })
-      .where(sql`id = 'req-1'`)
-      .run();
+    requests.add(request("req-1"));
+    db.update(changeRequestEntries).set({ kind: "agent" }).run();
 
     expect(() => requests.findQueued("item-a")).toThrow(
-      "Invalid change request row req-1: source invalid_value",
+      "Invalid change request entry row entry-of-req-1: kind invalid_value",
     );
   });
 
-  test("stops on a queued row with a source that the domain does not know", () => {
+  test("stops on a queued row without entries", () => {
     const requests = repository();
     requests.add(request("req-1"));
-    db.update(changeRequests)
-      .set({ source: "agent" })
-      .where(sql`id = 'req-1'`)
-      .run();
+    db.delete(changeRequestEntries).run();
 
     expect(() => requests.listQueued()).toThrow(
-      "Invalid change request row req-1: source invalid_value",
+      "Invalid change request row req-1: entries missing",
     );
   });
 });
@@ -245,15 +300,14 @@ describe("findByRunId", () => {
     expect(requests.findByRunId("run-revision")).toBeUndefined();
   });
 
-  test("stops on a row with a source that the domain does not know", () => {
+  test("stops on a row with an entry kind that the domain does not know", () => {
     const requests = repository();
     requests.add(request("req-1"));
-    db.update(changeRequests)
-      .set({ runId: "run-revision", source: "agent" })
-      .run();
+    db.update(changeRequests).set({ runId: "run-revision" }).run();
+    db.update(changeRequestEntries).set({ kind: "agent" }).run();
 
     expect(() => requests.findByRunId("run-revision")).toThrow(
-      "Invalid change request row req-1: source invalid_value",
+      "Invalid change request entry row entry-of-req-1: kind invalid_value",
     );
   });
 });
@@ -374,15 +428,14 @@ describe("listStartedByWorkItem", () => {
     expect(requests.listStartedByWorkItem("item-a")).toEqual([]);
   });
 
-  test("stops on a row with a source that the domain does not know", () => {
+  test("stops on a row with an entry kind that the domain does not know", () => {
     const requests = repository();
     requests.add(request("req-1"));
-    db.update(changeRequests)
-      .set({ runId: "run-revision", source: "agent" })
-      .run();
+    db.update(changeRequests).set({ runId: "run-revision" }).run();
+    db.update(changeRequestEntries).set({ kind: "agent" }).run();
 
     expect(() => requests.listStartedByWorkItem("item-a")).toThrow(
-      "Invalid change request row req-1: source invalid_value",
+      "Invalid change request entry row entry-of-req-1: kind invalid_value",
     );
   });
 });

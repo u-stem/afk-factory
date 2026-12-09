@@ -65,8 +65,7 @@ const REQUEST: ChangeRequest = {
   id: "request-1",
   workItemId: "item-1",
   originRunId: "run-0",
-  source: "human",
-  content: "Rename the helper.",
+  entries: [{ id: "entry-1", kind: "screen", body: "Rename the helper." }],
   requestedAt: NOW,
   runId: "run-1",
   withdrawnAt: null,
@@ -119,9 +118,7 @@ describe("createListRuns", () => {
   test("adds the request that started a revision run", () => {
     expect(
       listRuns([], [REQUEST])("item-1")?.map((run) => run.changeRequest),
-    ).toEqual([
-      { content: "Rename the helper.", source: "human", requestedAt: NOW },
-    ]);
+    ).toEqual([{ entries: REQUEST.entries, requestedAt: NOW }]);
   });
 
   test("leaves the request empty on a run that no request started", () => {

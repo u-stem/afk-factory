@@ -48,7 +48,7 @@ describe("implementPrompt", () => {
 
 describe("revisionPrompt", () => {
   const ITEM = { title: "Add search", description: "Search posts." };
-  const REQUEST = { content: "Rename the helper." };
+  const REQUEST = { entries: [{ body: "Rename the helper." }] };
   const START = "a".repeat(40);
 
   test("fences the title, the description and the change request", () => {
@@ -92,7 +92,7 @@ describe("revisionPrompt", () => {
   test("does not write the request outside the tags", () => {
     const prompt = revisionPrompt(
       ITEM,
-      { content: "UNIQUE-REQUEST" },
+      { entries: [{ body: "UNIQUE-REQUEST" }] },
       START,
       nonce,
     );

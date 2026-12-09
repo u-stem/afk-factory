@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -244,6 +244,7 @@ export const workItemStatusChanges = sqliteTable(
 );
 
 // 確認待ちの PR に出した修正依頼。PR を作った実行(`origin_run_id`)ごとに数える。
+// 依頼の中身は、`change_request_entries` が持つ。
 // 実行を始めるまでは `run_id` が NULL で、始めた修正の実行を `run_id` で指す。
 // 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const changeRequests = sqliteTable(
@@ -258,10 +259,6 @@ export const changeRequests = sqliteTable(
     originRunId: text("origin_run_id")
       .notNull()
       .references(() => runs.id),
-    // 出どころ。値は domain が決め(`HUMAN_CHANGE_REQUEST_SOURCE`)、CHECK を付けない。
-    source: text("source").notNull(),
-    // 依頼の内容。人が書いた文を、前後の空白を除いて持つ。
-    content: text("content").notNull(),
     // 依頼した時刻。UTC のミリ秒。DB の既定値は付けない。
     requestedAt: integer("requested_at", { mode: "timestamp_ms" }).notNull(),
     // この依頼で始めた修正の実行。始めるまでは NULL。1つの実行は、1つの依頼だけで始まる。
@@ -282,6 +279,51 @@ export const changeRequests = sqliteTable(
     uniqueIndex("change_requests_queued_work_item_unique")
       .on(table.workItemId)
       .where(sql`(${table.runId} is null and ${table.withdrawnAt} is null)`),
+  ],
+);
+
+// 修正依頼の中身。人が頼んだことを、1件1行で持つ。依頼(`change_requests`)は、1つ以上の行を持つ。
+// 画面と CLI で打った依頼は `screen` の1行になる。GitHub のコメントから受け取った依頼は、コメントごとに1行になる。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const changeRequestEntries = sqliteTable(
+  "change_request_entries",
+  {
+    id: text("id").primaryKey(),
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    changeRequestId: text("change_request_id")
+      .notNull()
+      .references(() => changeRequests.id),
+    // 依頼の中での並び順。0 から始める。UNIQUE は付けない(docs/development/database.md の「列と制約の決まり」)。
+    position: integer("position").notNull(),
+    // 種別。値は domain が決め(`ChangeRequestEntryKind`)、CHECK を付けない。
+    kind: text("kind").notNull(),
+    // 人が書いた文。画面で打った文は、前後の空白を除いて持つ。
+    body: text("body").notNull(),
+    // 次の GitHub の列は、`screen` では NULL である。
+    githubNodeId: text("github_node_id"),
+    // REST の API で返信するときに使う整数の ID。
+    githubDatabaseId: integer("github_database_id"),
+    threadNodeId: text("thread_node_id"),
+    path: text("path"),
+    line: integer("line"),
+    originalLine: integer("original_line"),
+    startLine: integer("start_line"),
+    diffHunk: text("diff_hunk"),
+    commitOid: text("commit_oid"),
+    outdated: integer("outdated", { mode: "boolean" }),
+    // コメントを書いた時刻。UTC のミリ秒。
+    commentedAt: integer("commented_at", { mode: "timestamp_ms" }),
+    // 次の返信の列は、返すまで NULL である。値は domain が決め、CHECK を付けない。
+    replyKind: text("reply_kind"),
+    replyBody: text("reply_body"),
+    // 返した時刻。UTC のミリ秒。
+    repliedAt: integer("replied_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    // 外部キーの子の列に索引を置く。作業項目と実行を完全に消すときの外部キーの確かめと、依頼ごとの読み出しが、表を総なめにしないため。
+    index("change_request_entries_change_request_id_idx").on(
+      table.changeRequestId,
+    ),
   ],
 );
 

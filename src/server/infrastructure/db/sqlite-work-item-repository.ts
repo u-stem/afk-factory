@@ -31,6 +31,7 @@ import {
 import { planMove } from "@/server/domain/work-item-order";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  changeRequestEntries,
   changeRequests,
   counters,
   products,
@@ -363,9 +364,20 @@ export function createSqliteWorkItemRepository(
               dueAtMs: run.originRunId === null ? nowMs : nowMs + 1,
             });
           }
-          // 履歴と修正依頼は、実行と作業項目を指すので、先に消す。
+          // 履歴と修正依頼は、実行と作業項目を指すので、先に消す。依頼の中身は、依頼を指すので、依頼より先に消す。
           tx.delete(workItemStatusChanges)
             .where(inArray(workItemStatusChanges.workItemId, expiredIds))
+            .run();
+          tx.delete(changeRequestEntries)
+            .where(
+              inArray(
+                changeRequestEntries.changeRequestId,
+                tx
+                  .select({ id: changeRequests.id })
+                  .from(changeRequests)
+                  .where(inArray(changeRequests.workItemId, expiredIds)),
+              ),
+            )
             .run();
           tx.delete(changeRequests)
             .where(inArray(changeRequests.workItemId, expiredIds))

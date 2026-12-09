@@ -4,6 +4,7 @@ import { getTableName } from "drizzle-orm";
 import { getTableConfig, SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 
 import {
+  changeRequestEntries,
   changeRequests,
   products,
   repositories,
@@ -53,6 +54,14 @@ describe("schema", () => {
     expect(
       foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
     ).toEqual(["work_items", "runs", "runs"]);
+  });
+
+  test("refers to the change requests from the change request entries", () => {
+    const { foreignKeys } = getTableConfig(changeRequestEntries);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["change_requests"]);
   });
 
   test.each([

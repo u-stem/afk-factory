@@ -6,27 +6,44 @@ import {
   type WorkItemStatus,
 } from "@/server/domain/work-item";
 
+const CHANGE_REQUEST_ENTRY_KINDS = [
+  "screen",
+  "review_comment",
+  "review",
+  "issue_comment",
+] as const;
+
 /**
- * 人が出した修正依頼の出どころ。
+ * 依頼の中身の種別。
  *
- * `change_requests.source` は CHECK を付けず、この値で決める。
+ * - `screen`: ファクトリーの画面か CLI で打った文
+ * - `review_comment`: PR の差分に付いたレビューのコメント
+ * - `review`: レビューの本文
+ * - `issue_comment`: PR の会話のコメント
+ *
+ * `change_request_entries.kind` は CHECK を付けず、この値で決める。
  */
-export const HUMAN_CHANGE_REQUEST_SOURCE = "human";
-
-const CHANGE_REQUEST_SOURCES = [HUMAN_CHANGE_REQUEST_SOURCE] as const;
-
-export type ChangeRequestSource = (typeof CHANGE_REQUEST_SOURCES)[number];
+export type ChangeRequestEntryKind =
+  (typeof CHANGE_REQUEST_ENTRY_KINDS)[number];
 
 /**
- * 値が `ChangeRequestSource` かを答える。DB の出どころの列は検査しないので、読み戻すときに使う。
+ * 値が `ChangeRequestEntryKind` かを答える。DB の種別の列は検査しないので、読み戻すときに使う。
  *
  * @param value DB から読んだ文字列。
  */
-export function isChangeRequestSource(
+export function isChangeRequestEntryKind(
   value: string,
-): value is ChangeRequestSource {
-  return CHANGE_REQUEST_SOURCES.some((source) => source === value);
+): value is ChangeRequestEntryKind {
+  return CHANGE_REQUEST_ENTRY_KINDS.some((kind) => kind === value);
 }
+
+/** 人が頼んだことの1件。依頼は、1つ以上の中身を並び順に持つ。 */
+export type ChangeRequestEntry = {
+  readonly id: string;
+  readonly kind: ChangeRequestEntryKind;
+  /** 人が書いた文。画面で打った文は、前後の空白を除いてある。 */
+  readonly body: string;
+};
 
 /** 確認待ちの PR に出した修正依頼。 */
 export type ChangeRequest = {
@@ -34,9 +51,8 @@ export type ChangeRequest = {
   readonly workItemId: string;
   /** PR を作った実行。 */
   readonly originRunId: string;
-  readonly source: ChangeRequestSource;
-  /** 依頼の内容。前後の空白を除いた文。 */
-  readonly content: string;
+  /** 依頼の中身。並び順に、1つ以上。 */
+  readonly entries: readonly ChangeRequestEntry[];
   readonly requestedAt: Date;
   /** 依頼で始めた実行。始めるまでは null。 */
   readonly runId: string | null;
@@ -45,7 +61,7 @@ export type ChangeRequest = {
 };
 
 /**
- * 依頼の内容が決まりに合うかを確かめる。
+ * 画面で打つ依頼の内容が決まりに合うかを確かめる。
  *
  * 前後の空白を除いた文が、空でなく、説明と同じ上限(`DESCRIPTION_MAX_LENGTH`)に収まることを求める。
  * 上限は、書記素の数で数える。

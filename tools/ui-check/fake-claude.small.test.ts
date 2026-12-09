@@ -350,7 +350,7 @@ describe("isRevisionPrompt", () => {
   test("recognizes the prompt the server writes for a change request", () => {
     const prompt = revisionPrompt(
       ITEM,
-      { content: "Rename it" },
+      { entries: [{ body: "Rename it" }] },
       "abc",
       () => "n1",
     );
