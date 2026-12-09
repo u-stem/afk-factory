@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { INVISIBLE } from "@/server/domain/markdown-prose";
 import {
   BODY_QUOTE_LEAD,
   RENDERED_BODY_MAX_LENGTH,
@@ -63,9 +64,9 @@ function tagNames(text: string): string[] {
   return Array.from(html(text).matchAll(/<\/?([a-z0-9]+)/g), (m) => m[1] ?? "");
 }
 
-// タグを外し、実体参照を戻した、見える文字。
-function visible(text: string): string {
-  return html(text)
+// HTML から、タグを外し、実体参照を戻した、見える文字。
+function textOf(markup: string): string {
+  return markup
     .replaceAll(/<[^>]*>/g, "")
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
@@ -74,10 +75,20 @@ function visible(text: string): string {
     .replaceAll("&amp;", "&");
 }
 
-// コードの範囲の外の、見える文字。
-function visibleOutsideCode(text: string): string {
-  return visible(html(text).replaceAll(/<code>.*?<\/code>/gs, ""));
+// 描いた後の、見える文字。
+function visible(text: string): string {
+  return textOf(html(text));
 }
+
+// コードの範囲の外の、見える文字。描くのは1回だけで、できた HTML から、コードの範囲を除く。
+function visibleOutsideCode(text: string): string {
+  return textOf(html(text).replaceAll(/<code>.*?<\/code>/gs, ""));
+}
+
+// GitHub が、描いた後の文字から、通知か参照にする並び。
+// 通知は、`@` に ASCII の英数字が続くもの(利用者名は、英数字とハイフンだけ)。参照は、`#` に数字、`GH-` に数字、`owner/repo#` に数字が続くもの。
+// `@_` と `#_` は、`_` が語の文字でも、通知にも参照にもならない。
+const ACTIVE_REFERENCE = /@[A-Za-z0-9]|#\d|GH-\d|[\w.-]+\/[\w.-]+#\d/i;
 
 // [入力, 見える文字に含まれるはずの文字列]。入力は、GitHub が何かに変えうる並び。
 const ATTACKS: readonly (readonly [string, string])[] = [
@@ -160,9 +171,7 @@ describe("renderReplyBody on text that GitHub could turn into markup", () => {
   test.each(ATTACKS)(
     "leaves no mention or reference of %j in plain text",
     (input) => {
-      expect(visibleOutsideCode(rendered(input))).not.toMatch(
-        /[@#]\w|GH-\d|\w\/\w+#\d/i,
-      );
+      expect(visibleOutsideCode(rendered(input))).not.toMatch(ACTIVE_REFERENCE);
     },
   );
 
@@ -496,19 +505,140 @@ const PIECES = [
   "\t",
 ];
 
+// 記号と語を、乱数で並べた入力。
+function generated(next: () => number, pieces: number): string {
+  return Array.from(
+    { length: pieces },
+    () => PIECES.at(Math.floor(next() * PIECES.length)) ?? "",
+  ).join("");
+}
+
+// 上限を超える長さまで、語と空白を足した入力。切る位置が、記号の途中にも、語の途中にも当たる。
+function longGenerated(next: () => number): string {
+  let text = "";
+  while (Array.from(text).length < RENDERED_BODY_MAX_LENGTH + 300) {
+    text += `${generated(next, 1 + Math.floor(next() * 14))} word `;
+  }
+  return text;
+}
+
+// 守られていない箇所を探す。
+// - すべての行が、引用の印で始まる
+// - 行の頭は、ASCII の英数字、ASCII 以外の文字、バッククォート、バックスラッシュのどれか
+// - ASCII の記号は、コードの範囲の中か、バックスラッシュの後にしかない
+// - バッククォートは、同じ長さの並びと対になって、コードの範囲を作る。対にならない並びは、バックスラッシュの後にしかない
+const ASCII_SYMBOL = /[\x21-\x2F\x3A-\x40\x5B-\x60\x7B-\x7E]/;
+
+function unprotected(text: string): string[] {
+  const found: string[] = [];
+  // 空の本文は、行を持たない。
+  for (const raw of text === "" ? [] : text.split("\n")) {
+    if (!raw.startsWith(BODY_QUOTE_LEAD)) {
+      found.push(`without the lead: ${raw}`);
+      continue;
+    }
+    const line = raw.slice(BODY_QUOTE_LEAD.length);
+    if (line !== "" && !/^(?:[A-Za-z0-9]|\P{ASCII}|`|\\)/u.test(line)) {
+      found.push(`bad start: ${line}`);
+    }
+    let at = 0;
+    while (at < line.length) {
+      const char = line.charAt(at);
+      if (char === "\\") {
+        if (!ASCII_SYMBOL.test(line.charAt(at + 1))) {
+          found.push(`backslash before a non-symbol: ${line}`);
+        }
+        at += 2;
+      } else if (char === "`") {
+        const fence = /^`+/.exec(line.slice(at))?.[0] ?? "`";
+        const closing = Array.from(
+          line.slice(at + fence.length).matchAll(/`+/g),
+        ).find((run) => run[0].length === fence.length);
+        if (closing === undefined) {
+          found.push(`a backtick with no pair: ${line}`);
+          at += fence.length;
+        } else {
+          at += fence.length + closing.index + fence.length;
+        }
+      } else {
+        if (ASCII_SYMBOL.test(char)) found.push(`bare ${char}: ${line}`);
+        at += 1;
+      }
+    }
+  }
+  return found;
+}
+
+describe("the check for what is not protected", () => {
+  test.each([
+    ["a bare mention", "> @user"],
+    ["a bare angle bracket", "> a < b"],
+    ["a bare hash", "> fixes #1"],
+    ["a line without the lead", "word"],
+    ["a line that starts with a slash", "> /deploy"],
+    ["a line that starts with a symbol", "> -a"],
+    ["a backtick with no pair", "> a ` b"],
+    ["a backtick run with a pair of another length", "> ``a`"],
+    ["a backslash before a letter", "> a\\b"],
+    ["a backslash at the end", "> a\\"],
+  ])("finds %s", (_name, text) => {
+    expect(unprotected(text)).not.toEqual([]);
+  });
+
+  test.each([
+    ["words", "> word あ"],
+    ["a blank line", "> "],
+    ["a code span", "> `@user` and `a < b`"],
+    ["a double backtick span", "> ``a`b``"],
+    ["escaped symbols", "> a\\. \\@ \\\\ \\`"],
+    ["a line that starts with a code span", "> `/deploy` now"],
+    ["a line that starts with a backslash", "> \\(see\\)"],
+  ])("lets through %s", (_name, text) => {
+    expect(unprotected(text)).toEqual([]);
+  });
+});
+
 describe("renderReplyBody on generated combinations", () => {
   const next = sequence(20_261_209);
-  const inputs = Array.from({ length: 400 }, () =>
-    Array.from({ length: 1 + Math.floor(next() * 14) }, () =>
-      PIECES.at(Math.floor(next() * PIECES.length)),
-    ).join(""),
+  const short = Array.from({ length: 400 }, () =>
+    generated(next, 1 + Math.floor(next() * 14)),
+  );
+  const long = Array.from({ length: 12 }, () => longGenerated(next));
+  const results = [...short, ...long].map((input) => ({
+    input,
+    result: renderReplyBody(input, REPOSITORY),
+  }));
+  // 止められなかったものの、本文。
+  const texts = results.flatMap(({ input, result }) =>
+    result.kind === "text"
+      ? [{ input, text: result.text, plain: result.plain }]
+      : [],
   );
 
-  test("makes only a quote of paragraphs and code spans, or holds", () => {
-    const tags = inputs.flatMap((input) => {
-      const result = renderReplyBody(input, REPOSITORY);
-      return result.kind === "text" ? tagNames(result.text) : [];
-    });
+  test("generates inputs that reach the limit of the length", () => {
+    expect(
+      long.every(
+        (input) => Array.from(input).length > RENDERED_BODY_MAX_LENGTH,
+      ),
+    ).toBe(true);
+  });
+
+  test("generates inputs that are not held", () => {
+    expect(texts.length).toBeGreaterThan(results.length / 2);
+  });
+
+  test("protects every symbol and starts every line with the lead", () => {
+    expect(
+      texts.flatMap(({ input, text }) =>
+        unprotected(text).map(
+          (problem) => `${JSON.stringify(input)}: ${problem}`,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  test("makes only a quote of paragraphs and code spans", () => {
+    const tags = texts.flatMap(({ text }) => tagNames(text));
     expect(
       tags.filter(
         (tag) => tag !== "blockquote" && tag !== "p" && tag !== "code",
@@ -516,37 +646,83 @@ describe("renderReplyBody on generated combinations", () => {
     ).toEqual([]);
   });
 
-  test("leaves no mention or reference in the plain text", () => {
-    const leaks = inputs.flatMap((input) => {
-      const result = renderReplyBody(input, REPOSITORY);
-      return result.kind === "text" &&
-        /[@#]\w|GH-\d|\w\/\w+#\d/i.test(visibleOutsideCode(result.text))
-        ? [input]
-        : [];
-    });
-    expect(leaks).toEqual([]);
+  test("makes a single quote of every text that is not empty", () => {
+    expect(
+      texts.filter(
+        ({ text }) =>
+          text !== "" && html(text).match(/<blockquote>/g)?.length !== 1,
+      ),
+    ).toEqual([]);
   });
 
-  test("starts no line with a markup character", () => {
-    const starts = inputs.flatMap((input) => {
-      const result = renderReplyBody(input, REPOSITORY);
-      return result.kind === "text" && result.text !== ""
-        ? unquoted(result.text)
-            .split("\n")
-            .filter((line) => /^([/>#*+|=~$-]|\d+[.)]|`{3,}[^`]*$)/.test(line))
-        : [];
-    });
-    expect(starts).toEqual([]);
+  test("leaves no mention or reference in the text outside the code spans", () => {
+    expect(
+      texts
+        .filter(({ text }) => ACTIVE_REFERENCE.test(visibleOutsideCode(text)))
+        .map(({ input }) => input),
+    ).toEqual([]);
   });
 
   test("leaves no control or invisible character", () => {
-    const found = inputs.flatMap((input) => {
-      const result = renderReplyBody(input, REPOSITORY);
-      return result.kind === "text" &&
-        /[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/u.test(result.text.replaceAll("\n", ""))
-        ? [input]
-        : [];
+    expect(
+      texts
+        .filter(
+          ({ text }) =>
+            text.replaceAll("\n", "").match(INVISIBLE) !== null ||
+            /[\p{Co}\p{Cs}]/u.test(text),
+        )
+        .map(({ input }) => input),
+    ).toEqual([]);
+  });
+
+  test("gives a text that is not empty whenever the input has something to show", () => {
+    expect(
+      texts
+        .filter(
+          ({ input, text }) =>
+            input.replaceAll(INVISIBLE, "").trim() !== "" && text === "",
+        )
+        .map(({ input }) => input),
+    ).toEqual([]);
+  });
+
+  test("gives no text for an input that has nothing to show", () => {
+    expect(
+      texts
+        .filter(
+          ({ input, text }) =>
+            input.replaceAll(INVISIBLE, "").trim() === "" && text !== "",
+        )
+        .map(({ input }) => input),
+    ).toEqual([]);
+  });
+
+  test("keeps the plain text within the limit", () => {
+    expect(
+      texts.filter(
+        ({ plain }) => Array.from(plain).length > RENDERED_BODY_MAX_LENGTH,
+      ),
+    ).toEqual([]);
+  });
+
+  test("ends the text that it cut with the note, as a line of the quote", () => {
+    expect(
+      long.filter(
+        (input) =>
+          !rendered(input).endsWith(`\n${BODY_QUOTE_LEAD}${TRUNCATION_NOTE}`),
+      ),
+    ).toEqual([]);
+  });
+
+  test("holds a body with a URL of another host wherever the URL is", () => {
+    const withUrl = short.map((input, index) => {
+      const at = index % (input.length + 1);
+      return `${input.slice(0, at)} https://evil.example/x ${input.slice(at)}`;
     });
-    expect(found).toEqual([]);
+    expect(
+      withUrl.filter(
+        (input) => renderReplyBody(input, REPOSITORY).kind !== "held",
+      ),
+    ).toEqual([]);
   });
 });
