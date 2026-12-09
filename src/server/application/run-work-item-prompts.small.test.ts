@@ -140,6 +140,14 @@ describe("revisionPrompt", () => {
     );
   });
 
+  test("asks to answer a question in the reply even when the code was changed for the entry", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).toContain(
+      "依頼に質問が含まれているときは、その依頼のコードを直した場合でも、答えの文で質問に答えてください。",
+    );
+  });
+
   test("says that the answer for each entry is asked for afterwards", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
@@ -393,6 +401,14 @@ describe("entryRepliesPrompt", () => {
 
     expect(prompt).toContain(
       "Markdown、リンク、コードの囲みは使わないでください",
+    );
+  });
+
+  test("asks a fix to carry the answer to a question in the entry", () => {
+    const prompt = entryRepliesPrompt(1, false);
+
+    expect(prompt).toContain(
+      "- `fix` は、直したときです。何を直したかを書いてください。依頼に質問が含まれていたときは、その答えも同じ文に書いてください。",
     );
   });
 
