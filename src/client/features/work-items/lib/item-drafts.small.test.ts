@@ -1,0 +1,25 @@
+import { describe, expect, test } from "bun:test";
+
+import { changeRequestDraftKey } from "@/client/features/work-items/lib/change-request-form";
+import { editDraftKey } from "@/client/features/work-items/lib/edit-form";
+import { itemDraftKeys } from "@/client/features/work-items/lib/item-drafts";
+
+describe("itemDraftKeys", () => {
+  test("includes the key of the edit draft", () => {
+    expect(itemDraftKeys("item-1")).toContain(editDraftKey("item-1"));
+  });
+
+  test("includes the key of the change request draft", () => {
+    expect(itemDraftKeys("item-1")).toContain(changeRequestDraftKey("item-1"));
+  });
+
+  test("has no key shared by two drafts", () => {
+    expect(new Set(itemDraftKeys("item-1")).size).toBe(
+      itemDraftKeys("item-1").length,
+    );
+  });
+
+  test("keeps the drafts of two items apart", () => {
+    expect(itemDraftKeys("item-1")).not.toContain(editDraftKey("item-2"));
+  });
+});

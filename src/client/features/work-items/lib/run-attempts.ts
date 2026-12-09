@@ -15,6 +15,35 @@ import {
 import { formatMinutes, formatUsd } from "@/shared/duration";
 import { FAILURE_LABELS } from "@/shared/run-labels";
 
+/** 実行を始めていない修正依頼の回の ID。実行の ID とぶつからない。開閉の状態と、一番新しい回の判断に使う。 */
+export const QUEUED_ATTEMPT_ID = "queued";
+
+/**
+ * 一番新しい回の ID を決める。
+ *
+ * 実行を始めていない修正依頼があれば、その回が一番新しい。なければ、一番新しい実行の回である。
+ *
+ * @param runs 作業項目の実行。新しい順。
+ * @param queuedWaiting 実行を始めていない修正依頼があるか。
+ * @returns 一番新しい回の ID。回が何もなければ空の文字列。
+ */
+export function newestAttemptId(
+  runs: readonly Pick<Run, "id">[],
+  queuedWaiting: boolean,
+): string {
+  return queuedWaiting ? QUEUED_ATTEMPT_ID : (runs[0]?.id ?? "");
+}
+
+/**
+ * 実行の回が、一番新しい回か。実行を始めていない依頼が並んでいる間は、どの実行の回も新しくない。
+ *
+ * @param index 実行の回の並びの位置。新しい順で、0 が一番新しい実行。
+ * @param queuedWaiting 実行を始めていない修正依頼があるか。
+ */
+export function isNewestRun(index: number, queuedWaiting: boolean): boolean {
+  return !queuedWaiting && index === 0;
+}
+
 /**
  * 実行のタブの、1回の実行(回)が開いているか。
  *
@@ -34,12 +63,16 @@ export function isAttemptOpen(
 }
 
 /**
- * 回の見出しの下に、開いて見る中身があるか。成功した回には、見出しより多く出すものがない。
+ * 回の見出しの下に、開いて見る中身があるか。
  *
- * @param result 実行の結果。
+ * 成功した回には、見出しより多く出すものがない。ただし、修正の実行は、頼まれたこと(`changeRequest`)を出す。
+ *
+ * @param run 実行の結果と、始めた修正依頼(なければ null)。
  */
-export function isAttemptExpandable(result: RunResult): boolean {
-  return result !== "succeeded";
+export function isAttemptExpandable(
+  run: Pick<Run, "result" | "changeRequest">,
+): boolean {
+  return run.result !== "succeeded" || run.changeRequest !== null;
 }
 
 /**

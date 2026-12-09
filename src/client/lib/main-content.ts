@@ -40,13 +40,17 @@ export function isFocusLost(element: Element | null): boolean {
  * 移した後にフォーカスがその要素になければ(見えなくなっていたときなど)、見出しへ移す。body に落としたままにしないため。
  *
  * @param target 戻す先の要素。開く前にフォーカスのあった要素を渡す。
+ * @param fallback 戻せないときに、見出しの代わりに呼ぶ関数。戻す先の代わりになる場所がある画面が渡す。
  */
-export function focusOrMainHeading(target: Element | null) {
+export function focusOrMainHeading(
+  target: Element | null,
+  fallback: () => void = focusMainHeading,
+) {
   if (target instanceof HTMLElement && !isFocusLost(target)) {
     target.focus({ preventScroll: true });
     if (document.activeElement === target) return;
   }
-  focusMainHeading();
+  fallback();
 }
 
 /**

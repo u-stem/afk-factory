@@ -107,6 +107,16 @@ describe("the shape of a span", () => {
   });
 
   test.each([
+    ["the line under a revision's state", "修正 · 実装 · 1 分"],
+    [
+      "the heading of a revision's attempt",
+      "2 回目 修正 進行中 12月5日 19:51 · 1 分 · $0.00",
+    ],
+  ])("treats the elapsed time of %s as a duration", (_case, text) => {
+    expect(spansOf([text]).map((span) => span.shape)).toContain("<duration>");
+  });
+
+  test.each([
     ["a usage window", "最後に見た使用率: 34%（10:52 に戻ります）"],
     [
       "a usage window tomorrow",

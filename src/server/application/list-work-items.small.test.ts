@@ -81,6 +81,8 @@ function setUp(
     /** 作業項目の ID ごとの、着手の確かめが付けた印。 */
     readonly marks?: Readonly<Record<string, Mark>>;
     readonly finishedCounts?: ReadonlyMap<string | null, number>;
+    /** 実行を始めていない修正依頼がある作業項目の ID。 */
+    readonly queuedItemIds?: readonly string[];
   } = {},
 ) {
   const runQueries: (readonly string[])[] = [];
@@ -103,6 +105,19 @@ function setUp(
       },
     },
     products: { list: () => options.products ?? [] },
+    changeRequests: {
+      listQueued: () =>
+        (options.queuedItemIds ?? []).map((workItemId) => ({
+          id: `request-of-${workItemId}`,
+          workItemId,
+          originRunId: "run-1",
+          source: "human",
+          content: "Rename the helper",
+          requestedAt: STARTED_AT,
+          runId: null,
+          withdrawnAt: null,
+        })),
+    },
     blocks,
   });
   return Object.assign(listWorkItems, { runQueries });
@@ -142,6 +157,7 @@ describe("createListWorkItems", () => {
         run: null,
         effectiveRepository: null,
         startBlocker: null,
+        changeRequestQueued: false,
       },
     ]);
   });
@@ -289,5 +305,19 @@ describe("createListWorkItems", () => {
     expect(listWorkItems().items.map((item) => "configIssues" in item)).toEqual(
       [false],
     );
+  });
+
+  test("marks only the items that have a queued change request", () => {
+    const listWorkItems = setUp(
+      [
+        { ...SUMMARY, id: "id-1", status: "in_review" },
+        { ...SUMMARY, id: "id-2", number: 2, status: "in_review" },
+      ],
+      { queuedItemIds: ["id-2"] },
+    );
+
+    expect(
+      listWorkItems().items.map((item) => item.changeRequestQueued),
+    ).toEqual([false, true]);
   });
 });

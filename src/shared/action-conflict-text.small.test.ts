@@ -4,6 +4,8 @@ import {
   type ConflictAction,
   conflictReason,
   conflictText,
+  requestConflictReasonOf,
+  requestConflictText,
 } from "@/shared/action-conflict-text";
 
 const TEXTS: readonly (readonly [ConflictAction, string, string])[] = [
@@ -14,6 +16,11 @@ const TEXTS: readonly (readonly [ConflictAction, string, string])[] = [
   ["cancel", "この項目は今、中止できません。", "今、中止できません。"],
   ["retry", "この項目は今、やり直せません。", "今、やり直せません。"],
   ["uncancel", "この項目は、もう元に戻せません。", "もう元に戻せません。"],
+  [
+    "withdraw",
+    "この項目は今、修正の依頼を取り消せません。",
+    "今、修正の依頼を取り消せません。",
+  ],
 ];
 
 describe("conflictText", () => {
@@ -25,5 +32,46 @@ describe("conflictText", () => {
 describe("conflictReason", () => {
   test.each(TEXTS)("leaves out the subject (%s)", (action, _text, reason) => {
     expect(conflictReason(action)).toBe(reason);
+  });
+});
+
+describe("requestConflictText", () => {
+  test.each([
+    ["not_change_requestable", "この項目は今、修正を依頼できません。"],
+    [
+      "setup_not_change_requestable",
+      "初期設定の項目には、修正を依頼できません。",
+    ],
+    [
+      "change_request_queued",
+      "この項目には、実行を始めていない修正依頼が、もうあります。",
+    ],
+  ] as const)("says why the request was refused (%s)", (reason, text) => {
+    expect(requestConflictText(reason)).toBe(text);
+  });
+
+  test("falls back to the text of an item that cannot take a request", () => {
+    expect(requestConflictText(undefined)).toBe(
+      "この項目は今、修正を依頼できません。",
+    );
+  });
+});
+
+describe("requestConflictReasonOf", () => {
+  test.each([
+    [
+      "a reason of the request",
+      { reason: "change_request_queued" },
+      "change_request_queued",
+    ],
+    ["a reason of another operation", { reason: "not_retryable" }, undefined],
+    ["a name of the object prototype", { reason: "toString" }, undefined],
+    ["a reason that is not a string", { reason: 409 }, undefined],
+    ["a body without a reason", { error: "conflict" }, undefined],
+    ["a body that is null", null, undefined],
+    ["a body that is a string", "change_request_queued", undefined],
+    ["a body that is a number", 409, undefined],
+  ] as const)("reads %s", (_case, body, expected) => {
+    expect(requestConflictReasonOf(body)).toBe(expected);
   });
 });

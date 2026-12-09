@@ -12,6 +12,7 @@ import {
   PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
   REVIEW_ITEM_PATH,
+  REVISION_RUNS_PATH,
   type Scenario,
   scenarioName,
 } from "./scenarios";
@@ -106,6 +107,13 @@ export const DOC_IMAGES: readonly DocImage[] = [
   {
     name: "detail-runs",
     path: FAILED_RUNS_PATH,
+    theme: "light",
+    accent: "blue",
+    width: 1280,
+  },
+  {
+    name: "detail-runs-revision",
+    path: REVISION_RUNS_PATH,
     theme: "light",
     accent: "blue",
     width: 1280,

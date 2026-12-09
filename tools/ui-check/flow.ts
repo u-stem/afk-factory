@@ -9,13 +9,15 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { REVISION_SLEEP_FILE } from "./fake-claude";
 import { repositoryOverridePath } from "./fake-gh";
 import type { Fakes } from "./fakes";
-import { addHumanCommit } from "./origins";
+import { addHumanCommit, divergeBranch } from "./origins";
 import type { SeededIds } from "./scenarios";
 import {
   CI_FILES_WORK_ITEM,
   MCP_WORK_ITEM,
+  REVISION_REQUESTS,
   SEED_PRODUCTS,
   SEED_WORK_ITEMS,
   type SeedWorkItem,
@@ -337,13 +339,19 @@ async function assertHumanCommitCounted(baseUrl: string): Promise<void> {
   }
 }
 
-const runsSchema = z.object({ items: z.array(z.object({ id: z.string() })) });
+const runsSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      branch: z.string(),
+      result: z.string(),
+      originRunId: z.string().nullable(),
+    }),
+  ),
+});
 
-/** 作業項目の一番新しい実行の ID を、API から読む。 */
-async function latestRunIdOf(
-  baseUrl: string,
-  workItemId: string,
-): Promise<string> {
+/** 作業項目の実行を、新しい順に、API から読む。 */
+async function runsOf(baseUrl: string, workItemId: string) {
   const response = await call(
     baseUrl,
     "GET",
@@ -354,18 +362,71 @@ async function latestRunIdOf(
       `GET runs of ${workItemId} failed: ${response.status} ${await response.text()}`,
     );
   }
-  const [latest] = runsSchema.parse(await response.json()).items;
+  return runsSchema.parse(await response.json()).items;
+}
+
+/** 作業項目の一番新しい実行を、API から読む。 */
+async function latestRunOf(baseUrl: string, workItemId: string) {
+  const [latest] = await runsOf(baseUrl, workItemId);
   if (latest === undefined) throw new Error(`No run for ${workItemId}`);
-  return latest.id;
+  return latest;
+}
+
+/** 作業項目の一番新しい実行の ID を、API から読む。 */
+async function latestRunIdOf(
+  baseUrl: string,
+  workItemId: string,
+): Promise<string> {
+  return (await latestRunOf(baseUrl, workItemId)).id;
+}
+
+/**
+ * 修正の依頼を出し、修正の実行が終わって、作業項目が確認待ちに戻るのを待つ。
+ *
+ * @param count 依頼を出した後の、修正の実行の数。
+ * @throws `WAIT_LIMIT_MS` を過ぎても、その数の修正の実行が終わらなければ `Error`。
+ */
+async function requestAndWait(
+  baseUrl: string,
+  label: string,
+  workItemId: string,
+  content: string,
+  count: number,
+): Promise<void> {
+  await send(baseUrl, "POST", `api/work-items/${workItemId}/change-request`, {
+    content,
+  });
+  const deadline = performance.now() + WAIT_LIMIT_MS;
+  for (;;) {
+    const runs = await runsOf(baseUrl, workItemId);
+    const revisions = runs.filter((run) => run.originRunId !== null);
+    const [latest] = runs;
+    if (revisions.length === count && latest?.result !== "running") {
+      // 実行が終わった後に、作業項目が確認待ちに戻るのと同じトランザクションで書かれる。念のため、一覧でも確かめる。
+      await waitFor(baseUrl, `${label} to return to review`, [
+        { label, id: workItemId, status: "in_review" },
+      ]);
+      return;
+    }
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${WAIT_LIMIT_MS} ms waiting for ${label}: ${revisions.length} revision runs, want ${count}`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
 }
 
 /**
  * 見本を登録し、実行を流して、撮る状態を作る。
  *
- * 1. プロダクトを登録し、「ストア」の4項目と、blog-worker の項目を足して自動進行を始める
+ * 1. プロダクトを登録し、「ストア」の4項目と、修正の依頼を出す3項目と、blog-worker の項目を足して自動進行を始める
  *    - 登録の後に、store-mobile の権限を、偽の gh の置き場で外す
- * 2. 3つが確認待ち、1つが失敗、blog-worker の項目がワークフローの変更で一時停止になるのを待つ
+ * 2. 修正の依頼を出す3項目を含め、6つが確認待ち、1つが失敗、blog-worker の項目がワークフローの変更で一時停止になるのを待つ
  *    - その後に、自動進行を止める
+ *    - 枠が空いているうちに、修正の依頼を出す。依頼は自動進行が切れていても始まる
+ *      - `revised` には、3回続けて依頼を出し、そのつど修正の実行が終わるのを待つ
+ *      - `failedRevision` は、origin のブランチの履歴を書き換えてから依頼を出し、ブランチの食い違いで失敗するのを待つ
  * 3. マージする PR の参照に人のコミットを1つ足し、偽の gh の置き場に、その PR をマージ、もう1つを閉じたと書く
  * 4. 「ストア」の残りの項目、blog-api の項目、ほかの見本の項目を足す
  * 5. サーバーを起動し直し、起動の直後の PR の取り込みで、完了と中止になるのを待ち、マージした PR の人のコミットが1つと数えられたことを API で確かめる
@@ -381,6 +442,10 @@ async function latestRunIdOf(
  *
  * 4 で最後の項目を保留にした後に、MCP の入口から、保留の項目を1件足す。「追加元」の行を撮るため。
  *
+ * 最後に、`revision` に修正の依頼を出す。止められるまで動く `running` が枠を取っているので、依頼は並んだまま残る。
+ * 返す `startRevision` は、`running` を一時停止して枠を空け、並んでいる依頼を始めさせる。依頼の実行は、止められるまで動く。
+ * 修正の実行が進行中の画面は、`running` と同時には作れないので、ほかの画面を撮り終えた後に呼ぶ。
+ *
  * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行も2回になる。
  *
  * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。
@@ -390,7 +455,11 @@ export async function seedAndRun(input: {
   readonly url: string;
   readonly fakes: Fakes;
   readonly restart: () => Promise<string>;
-}): Promise<{ readonly url: string; readonly ids: SeededIds }> {
+}): Promise<{
+  readonly url: string;
+  readonly ids: SeededIds;
+  readonly startRevision: () => Promise<void>;
+}> {
   let url = input.url;
   // 作業項目にプロダクトを付けるので、プロダクトを先に登録する。
   const products = await seedProducts(url);
@@ -415,6 +484,10 @@ export async function seedAndRun(input: {
   const merged = await add(STORE_WORK_ITEMS.merged);
   const closed = await add(STORE_WORK_ITEMS.closed);
   const failed = await add(STORE_WORK_ITEMS.failed);
+  // 修正の依頼を出す3項目。PR まで進めてから、枠が空いているうちに依頼を出す。
+  const revised = await add(STORE_WORK_ITEMS.revised);
+  const failedRevision = await add(STORE_WORK_ITEMS.failedRevision);
+  const revision = await add(STORE_WORK_ITEMS.revision);
   // ワークフローを書き換える項目も、自動進行を始める前に足す。枠は1つなので、「ストア」の4項目の後に流れ、push の前で止まる。
   // 一時停止の実行は枠を使わないので、後の段の着手を止めない。
   const ciFiles = await add(CI_FILES_WORK_ITEM);
@@ -428,6 +501,13 @@ export async function seedAndRun(input: {
     { label: "merged item", id: merged, status: "in_review" },
     { label: "closed item", id: closed, status: "in_review" },
     { label: "failed item", id: failed, status: "failed" },
+    { label: "item to revise", id: revised, status: "in_review" },
+    {
+      label: "item to fail a revision",
+      id: failedRevision,
+      status: "in_review",
+    },
+    { label: "item to wait for a revision", id: revision, status: "in_review" },
     {
       label: "item held for its workflow change",
       id: ciFiles,
@@ -436,6 +516,24 @@ export async function seedAndRun(input: {
     },
   ]);
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  // 修正の依頼は、枠が空いているうちに出す。依頼は、自動進行が切れていても始まる。
+  for (const [index, content] of REVISION_REQUESTS.revised.entries()) {
+    await requestAndWait(url, "revised item", revised, content, index + 1);
+  }
+  // PR のブランチの履歴を書き換えると、修正の実行は、エージェントを起こさずに、ブランチの食い違いで失敗する。
+  const failedRevisionRun = await latestRunOf(url, failedRevision);
+  await divergeBranch(
+    input.fakes,
+    STORE_WORK_ITEMS.failedRevision.repository,
+    failedRevisionRun.branch,
+  );
+  await requestAndWait(
+    url,
+    "item whose revision fails",
+    failedRevision,
+    REVISION_REQUESTS.failedRevision,
+    1,
+  );
   // マージした PR の参照に、人のコミットを1つ足す。起動し直した後の取り込みで、人のコミットを数えさせるため。
   // マージ済みと書く前に足す。書いた後だと、起動し直す前の取り込み(5分ごと)が、足す前の参照を数えうるため。
   await addHumanCommit(
@@ -553,8 +651,33 @@ export async function seedAndRun(input: {
     },
   ]);
 
+  // 止められるまで動く `running` が枠を取っているので、この依頼は並んだまま残る。
+  await send(url, "POST", `api/work-items/${revision}/change-request`, {
+    content: REVISION_REQUESTS.revision,
+  });
+  // 依頼が並んだことを、一覧で確かめる。確認待ちのまま、修正待ちの印が付く。
+  await waitFor(url, "the change request to queue", [
+    { label: "item with a queued request", id: revision, status: "in_review" },
+  ]);
+
+  // 枠を空けて、並んでいる依頼を始めさせる。依頼の実行は、置き場の印があるので、止められるまで動く。
+  // 修正の依頼は、待機中の項目より先に始まる。
+  const startRevision = async () => {
+    await Bun.write(join(input.fakes.claudeState, REVISION_SLEEP_FILE), "");
+    await send(url, "POST", `api/work-items/${running}/pause`, {});
+    await waitFor(url, "the revision run to start", [
+      {
+        label: "item under revision",
+        id: revision,
+        status: "running",
+        phase: "implementing",
+      },
+    ]);
+  };
+
   return {
     url,
+    startRevision,
     ids: {
       workItem,
       product: product.id,
@@ -572,6 +695,9 @@ export async function seedAndRun(input: {
       canceledItem: canceled,
       closedItem: closed,
       mcpItem,
+      revisedItem: revised,
+      failedRevisionItem: failedRevision,
+      revisionItem: revision,
     },
   };
 }

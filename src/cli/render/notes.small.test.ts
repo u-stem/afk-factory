@@ -22,6 +22,7 @@ function runSummary(overrides: Partial<RunSummary> = {}): RunSummary {
     activeMs: 8 * 60_000,
     pausedMs: 0,
     resumesAt: null,
+    originRunId: null,
     ...overrides,
   };
 }
@@ -52,6 +53,29 @@ describe("rowNote", () => {
         }),
       }),
       "PR #12",
+    ],
+    [
+      "the revision mark before the phase of a running revision",
+      summary({
+        status: "running",
+        run: runSummary({
+          originRunId: "0192ce07-0000-7000-8000-00000000000a",
+        }),
+      }),
+      "修正 · 実装 · 30 分",
+    ],
+    [
+      "that a change request waits after the pull request",
+      summary({
+        status: "in_review",
+        changeRequestQueued: true,
+        run: runSummary({
+          result: "succeeded",
+          prNumber: 12,
+          prUrl: "https://github.com/acme/web/pull/12",
+        }),
+      }),
+      "PR #12 · 修正待ち",
     ],
     [
       "the failure of a failed item",

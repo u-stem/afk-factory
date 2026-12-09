@@ -5,6 +5,7 @@
  * 置き場には、セッションごとの金額と題、眠っている自分の pid を書く。
  * 動き方が `workflow` のときは、ワークフロー(`UI_CHECK_WORKFLOW`)に secrets を使うステップを足してコミットする。
  * 動き方が `setup` のときは、設定のファイルを足してコミットする(初期設定の項目)。
+ * 修正依頼の実行(プロンプトに依頼の区切りがある呼び出し)は、ふつうにコミットする。置き場に `REVISION_SLEEP_FILE` があるあいだだけ、動き方によらず、止められるまで待つ。
  * `--json-schema` が初期設定の PR の文の形ならその文を、ほかは PR の題と本文を返す。
  * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
  */
@@ -345,6 +346,25 @@ export function setupPrText(title: string | null) {
   };
 }
 
+/**
+ * この名前のファイルが置き場にあるあいだ、偽の claude は、修正依頼の実行で、止められるまで待つ。
+ *
+ * 修正の実行が進行中のまま残る画面を撮るために、見本の流れが、最後に置く。それまでの修正の実行は、ふつうにコミットして終わる。
+ */
+export const REVISION_SLEEP_FILE = "revision-sleep";
+
+// サーバーの修正依頼の文(`run-work-item-prompts.ts` の `revisionPrompt`)で、依頼を囲む区切り。
+const CHANGE_REQUEST_BLOCK = /<change-request-[^>\n]+>/;
+
+/**
+ * 渡されたプロンプトが、修正依頼の実行のものかを答える。依頼を囲む区切りがあればそうとみなす。
+ *
+ * @param prompt 渡されたプロンプト。
+ */
+export function isRevisionPrompt(prompt: string): boolean {
+  return CHANGE_REQUEST_BLOCK.test(prompt);
+}
+
 /** 動き方が `setup` のときに、偽の claude が足す設定のファイルの置き場。 */
 const UI_CHECK_CONFIG = ".afk-factory/config.json";
 
@@ -498,7 +518,11 @@ async function main(): Promise<void> {
   emit(rateLimitEvent(Date.now()));
   if (call.jsonSchema === null) {
     const { mode } = modeSchema.parse(await readJson("ui-check-agent.json"));
-    if (mode === "sleep") {
+    // 修正依頼の実行は、見本の流れが置いた印があるときだけ待つ。
+    const revisionSleeps =
+      isRevisionPrompt(call.prompt) &&
+      existsSync(join(stateDir, REVISION_SLEEP_FILE));
+    if (mode === "sleep" || revisionSleeps) {
       // 止められるまで待つ。サーバーがプロセスグループごと止めたかを、ui-check が pid で確かめる。
       await Bun.write(join(stateDir, "sleeping", String(process.pid)), "");
       setInterval(() => {}, 2 ** 31 - 1);

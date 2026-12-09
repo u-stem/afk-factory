@@ -70,6 +70,68 @@ export const RUN_RESULT_LABELS = {
   canceled: "中止",
 } as const satisfies Record<RunResult, string>;
 
+/** 修正の実行(確認待ちの PR を、修正依頼で直す実行)を示す短い印。回の見出しと、進行中の行の文に出す。 */
+export const REVISION_MARK = "修正";
+
+/** 実行を始めていない依頼の回の、結果の位置に出す文。 */
+export const REVISION_QUEUED_RESULT = "修正待ち";
+
+/** 確認待ちの項目の、修正依頼に関わる状態。`queued` は実行を始めていない依頼がある、`failed` は一番新しい実行が失敗した修正の実行。 */
+export type RevisionState = "queued" | "failed";
+
+// 確認待ちの行の2行目に、PR の番号の後ろへ添える文。
+const REVISION_ROW_TEXTS = {
+  queued: REVISION_QUEUED_RESULT,
+  failed: "修正できませんでした",
+} as const satisfies Record<RevisionState, string>;
+
+// 詳細の知らせの帯の文。一覧の行の文より、何が起きるかまで書く。
+const REVISION_NOTICE_TEXTS = {
+  queued: "実行の枠が空いたら、修正を始めます",
+  failed: "修正できませんでした。PR は、依頼の前のままです",
+} as const satisfies Record<RevisionState, string>;
+
+/**
+ * 実行が修正の実行(確認待ちの PR を、修正依頼で直す実行)か。
+ *
+ * 修正の実行は、PR を作った実行への参照(`originRunId`)を持つ。
+ *
+ * @param run 実行。まだ決まっていないときは null か undefined。
+ */
+export function isRevisionRun(
+  run: Pick<WorkItemRunSummary, "originRunId"> | null | undefined,
+): boolean {
+  return run != null && run.originRunId !== null;
+}
+
+/**
+ * 修正依頼に関わる状態の、詳細の知らせの帯の文。
+ *
+ * @param state 確認待ちの項目の、修正依頼に関わる状態(`revisionStateOf`)。
+ */
+export function revisionNoticeText(state: RevisionState): string {
+  return REVISION_NOTICE_TEXTS[state];
+}
+
+/**
+ * 確認待ちの項目の、修正依頼に関わる状態を決める。
+ *
+ * 実行を始めていない依頼があれば、一番新しい実行の結果によらず `queued` にする。次の依頼がもう並んでいるため。
+ * 中止した修正の実行は、何も出さない。利用者が自分でやめたため。
+ *
+ * @param item 作業項目の状態と、実行を始めていない依頼があるか。
+ * @param run 一番新しい実行。修正の実行かは、PR を作った実行への参照で決める。
+ * @returns 確認待ちでなければ、依頼も失敗もなければ undefined。
+ */
+export function revisionStateOf(
+  item: Pick<WorkItemSummary, "status" | "changeRequestQueued">,
+  run: Pick<WorkItemRunSummary, "originRunId" | "result"> | null | undefined,
+): RevisionState | undefined {
+  if (item.status !== "in_review") return undefined;
+  if (item.changeRequestQueued) return "queued";
+  return isRevisionRun(run) && run?.result === "failed" ? "failed" : undefined;
+}
+
 /**
  * 実行の段階を書く。直しの段階では、何回目かを添える(`直し 1/2`)。
  *
@@ -145,6 +207,8 @@ export function pauseText(
 
 /** 進行中の項目の、段階の文と、経った時間を数え始める時刻。経った時間は、描くときに今の時刻から出す。 */
 export type RunProgressNote = {
+  /** 修正の実行か。そうなら、段階の前に「修正」を添える。 */
+  readonly revision: boolean;
   readonly phase: string;
   /** 経った時間を数え始める時刻(エポックからのミリ秒)。始めた時刻に、一時停止していた時間を足したもの。 */
   readonly activeSinceMs: number;
@@ -152,6 +216,7 @@ export type RunProgressNote = {
 
 /**
  * 進行中の項目の、段階と経った時間を決める。一覧の行の2行目と、詳細の「状態」の値の下に出す(`実装 · 12 分`)。
+ * 修正の実行では、段階の前に「修正」を添える(`修正 · 実装 · 12 分`)。
  *
  * @param item 作業項目の状態と、今の実行の要約。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を出さない。
@@ -164,6 +229,7 @@ export function progressNoteOf(
   const { run } = item;
   if (item.status !== "running" || run === null) return undefined;
   return {
+    revision: isRevisionRun(run),
     phase: phaseText(run.phase, run.fixCount, fixLimit),
     activeSinceMs: Date.parse(run.startedAt) + run.pausedMs,
   };
@@ -209,25 +275,54 @@ export function stallReasonText(
 }
 
 /**
+ * 詳細の知らせの帯に出す文を決める。
+ *
+ * 進まない理由の文(`stallReasonText`)を先に出し、なければ、確認待ちの修正依頼に関わる文(`revisionNoticeText`)を出す。
+ * 帯を出すかの決め(`hasStallReason`)と、帯の文を、この関数1つにそろえるため。
+ *
+ * @param item 作業項目の状態、今の実行の要約、着手できない理由、実行を始めていない依頼があるか。
+ * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
+ * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
+ * @returns 帯の文。帯を出さないときは undefined。
+ */
+export function stallBandTextOf(
+  item: Pick<
+    WorkItemSummary,
+    "status" | "run" | "startBlocker" | "changeRequestQueued"
+  >,
+  now: number,
+  timeZone?: string,
+): string | undefined {
+  const reason = stallReasonText(item, now, timeZone);
+  if (reason !== undefined) return reason;
+  const state = revisionStateOf(item, item.run);
+  return state === undefined ? undefined : revisionNoticeText(state);
+}
+
+/**
  * 項目が進まない理由(`stallReasonText`)を持つか。人が手を付けないと進まない項目かを決める。
  *
+ * 確認待ちで、修正依頼が並んでいるか、一番新しい修正の実行が失敗しているときも持つ(`stallBandTextOf`)。
  * 一覧の行は、持つ項目を詳細の「実行」のタブへ向ける。進まない理由の文、設定のファイルの誤りの並び、「承認して進める」、失敗の出力は、「実行」のタブにだけあるため。
  * 時刻は理由の文の書き方にしか効かないので、ここでは使わない。
  *
- * @param item 作業項目の状態、今の実行の要約、着手できない理由。
- * @returns 失敗、一時停止、着手できない待機中のどれかで、理由が揃っていれば true。
+ * @param item 作業項目の状態、今の実行の要約、着手できない理由、実行を始めていない依頼があるか。
+ * @returns 失敗、一時停止、着手できない待機中のどれかで、理由が揃っていれば true。確認待ちで、修正依頼に関わる状態があるときも true。
  */
 export function hasStallReason(
-  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker">,
+  item: Pick<
+    WorkItemSummary,
+    "status" | "run" | "startBlocker" | "changeRequestQueued"
+  >,
 ): boolean {
-  return stallReasonText(item, 0) !== undefined;
+  return stallBandTextOf(item, 0) !== undefined;
 }
 
 /**
  * 一覧の行の、タイトルの下に付け足すもの。
  *
  * - `progress`: 進行中の段階と、経った時間を数え始める時刻(`progressNoteOf`)
- * - `pull_request`: 確認待ちの項目の PR の名前と URL
+ * - `pull_request`: 確認待ちの項目の PR の名前と URL。修正依頼に関わる状態(`revisionStateOf`)があれば、PR の後ろに添える文(`after`)
  * - `text`: 進まない理由の文(`stallReasonText`)。利用者が止めた一時停止では、止まった段階と、それまでに動いていた時間
  */
 export type RowNote =
@@ -236,20 +331,24 @@ export type RowNote =
       readonly kind: "pull_request";
       readonly text: string;
       readonly url: string;
+      readonly after?: string;
     }
   | { readonly kind: "text"; readonly text: string };
 
 /**
  * 一覧の行の、タイトルの下に付け足すものを決める。
  *
- * @param item 行の作業項目。
+ * @param item 行の作業項目。実行を始めていない修正依頼があるかは、確認待ちの行の文に使う。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
  * @returns 付け足すもの。付け足さない状態と、付け足す材料が揃わないときは undefined。
  */
 export function rowNoteOf(
-  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker">,
+  item: Pick<
+    WorkItemSummary,
+    "status" | "run" | "startBlocker" | "changeRequestQueued"
+  >,
   fixLimit: number | undefined,
   now: number,
   timeZone?: string,
@@ -263,10 +362,18 @@ export function rowNoteOf(
   const { run } = item;
   // 確認待ちの行にだけ、PR を付ける。戻ったときの出番が PR の確認なので、詳細を開かずに GitHub へ行ける近道にするため。
   // 完了と中止の行には付けない。終了のタブの行は1行になる。
+  // 修正依頼に関わる状態は、PR の番号の後ろに添える。PR の番号は、これまでどおりリンクのままにする。
   if (item.status === "in_review") {
-    return run === null || run.prNumber === null || run.prUrl === null
-      ? undefined
-      : { kind: "pull_request", text: `PR #${run.prNumber}`, url: run.prUrl };
+    if (run === null || run.prNumber === null || run.prUrl === null) {
+      return undefined;
+    }
+    const state = revisionStateOf(item, run);
+    return {
+      kind: "pull_request",
+      text: `PR #${run.prNumber}`,
+      url: run.prUrl,
+      ...(state === undefined ? {} : { after: REVISION_ROW_TEXTS[state] }),
+    };
   }
   const text =
     stallReasonText(item, now, timeZone) ?? userPauseText(item, fixLimit);

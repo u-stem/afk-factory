@@ -178,3 +178,37 @@ export async function addHumanCommit(
   ]);
   await git(fakes, [gitDir, "update-ref", ref, commit]);
 }
+
+/**
+ * origin のブランチを、元の履歴を含まない1つのコミットに書き換える。人が履歴を書き換えた状態の代わり。
+ *
+ * サーバーの修正の実行は、PR のブランチが作業を始めたコミットを含まなくなると、エージェントを起こさずに `branch_diverged` で失敗にする。
+ * コミットは空の木で、親を持たない。
+ *
+ * @param fakes 書き出した偽物。origin は `fakes.origins` にある。
+ * @param fullName 書き換える origin の `owner/name`。
+ * @param branch 書き換えるブランチの名前。
+ */
+export async function divergeBranch(
+  fakes: Fakes,
+  fullName: string,
+  branch: string,
+): Promise<void> {
+  const gitDir = `--git-dir=${join(fakes.origins, `${fullName}.git`)}`;
+  const tree = await git(fakes, [
+    gitDir,
+    "hash-object",
+    "-w",
+    "-t",
+    "tree",
+    "/dev/null",
+  ]);
+  const commit = await git(fakes, [
+    gitDir,
+    "commit-tree",
+    tree,
+    "-m",
+    "Rewrite the history",
+  ]);
+  await git(fakes, [gitDir, "update-ref", `refs/heads/${branch}`, commit]);
+}

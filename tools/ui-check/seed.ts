@@ -136,6 +136,10 @@ export const MCP_WORK_ITEM = {
  * - `noPush`: store-mobile の権限を外した後に、着手の前の確かめで「リポジトリに push できません」の印が付く
  * - `paused`、`canceled`: store-admin で、エージェントが動き出した後に、利用者が一時停止と中止にする
  * - `running`: store-admin で、エージェントが止められるまで動き続ける
+ * - `revised`: store-web で PR まで進み、3回続けて修正の依頼を出して、そのつど直して確認待ちに戻る。依頼のダイアログの、修正が続いているという添え書きを撮る
+ * - `failedRevision`: store-web で PR まで進む。その後、origin のブランチの履歴を書き換え、修正の依頼を出すと、ブランチの食い違いで失敗する。確認待ちのまま残る
+ * - `revision`: store-web で PR まで進む。最後に修正の依頼を出し、止められるまで動く `running` が枠を取っているので、並んだまま残る。
+ *   最後に、`running` を一時停止して枠を空けると、依頼が始まり、止められるまで動く(修正の実行が進行中の画面)
  */
 export const STORE_WORK_ITEMS = {
   review: {
@@ -216,6 +220,27 @@ export const STORE_WORK_ITEMS = {
     repository: "acme/store-admin",
     description: "",
   },
+  revised: {
+    title: "注文の確認メールの件名に、注文番号を入れる",
+    kind: "feature",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description: "件名は「ご注文の確認 (注文番号 1234)」の形にする。",
+  },
+  failedRevision: {
+    title: "商品ページの価格の表示を、税込にそろえる",
+    kind: "bug",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description: "一覧は税込で、商品ページだけが税抜になっている。",
+  },
+  revision: {
+    title: "商品の検索結果に、並べ替えの選択を足す",
+    kind: "feature",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description: "新しい順、安い順、高い順から選べるようにする。",
+  },
   running: {
     title: "管理画面に、返品の受付の一覧を作る",
     kind: "feature",
@@ -237,3 +262,23 @@ export const CI_FILES_WORK_ITEM: SeedWorkItem = {
   repository: "acme/blog-worker",
   description: "配置には、既存の `scripts/deploy.sh` を使う。",
 };
+
+/**
+ * 「ストア」の項目に出す、修正の依頼の内容。流し方(`flow.ts`)が、API から出す。
+ *
+ * - `revised`: 3回続けて出す依頼。そのつど直して、確認待ちに戻る
+ * - `failedRevision`: ブランチの履歴を書き換えた後に出す依頼。失敗する
+ * - `revision`: 最後に出す依頼。折り返しと行の区切りが写るよう、長い文と2行にする。実行の枠が空くまで並び、後で始まる
+ */
+export const REVISION_REQUESTS = {
+  revised: [
+    "件名の注文番号は、数字の前に「#」を付けて出してください。",
+    "件名が長くなるときは、商品名を省いてください。",
+    "件名の英語版も、同じ形にそろえてください。",
+  ],
+  failedRevision: "価格の下に、税込であることを小さく書いてください。",
+  revision: [
+    "並べ替えの選択は、検索結果の見出しの右に置いてください。狭い画面では、見出しの下の行に移して、押しやすい大きさにしてください。",
+    "選んだ順は、次に開いたときも覚えておいてください。",
+  ].join("\n"),
+} as const;

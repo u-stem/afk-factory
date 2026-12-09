@@ -1,3 +1,4 @@
+import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type {
   Run,
@@ -17,6 +18,8 @@ export type ListedWorkItem = WorkItemSummary & {
   readonly effectiveRepository?: string | null;
   /** 待機中の項目に着手できない理由。待機中でないか、着手できれば null。 */
   readonly startBlocker: StartBlocker | null;
+  /** 実行を始めていない修正依頼が、並んでいるか。一覧の行が「修正待ち」を出すのに使う。 */
+  readonly changeRequestQueued: boolean;
 };
 
 /** 終わっていない項目の一覧と、終わった項目の数。 */
@@ -37,8 +40,9 @@ export type ListWorkItems = () => WorkItemList;
  * 終わった項目は、数だけを返す。中身は `ListFinishedWorkItems` が、件数を区切って返す。
  * 一覧は読み直しのたびに読むので、増え続ける終わった項目を、毎回は読まないため。
  *
- * @param deps 作業項目、実行、プロダクトの保存先と、着手できない印の置き場。プロダクトは、着手できない理由を決めるのに使う。
- * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由を足した、終わっていない作業項目と、終わった項目の数を返す関数。
+ * @param deps 作業項目、実行、プロダクト、修正依頼の保存先と、着手できない印の置き場。プロダクトは、着手できない理由を決めるのに使う。
+ *   修正依頼は、並んでいる依頼のある項目を決めるのに使う。
+ * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかを足した、終わっていない作業項目と、終わった項目の数を返す関数。
  */
 export function createListWorkItems(deps: {
   readonly repository: Pick<
@@ -47,10 +51,15 @@ export function createListWorkItems(deps: {
   >;
   readonly runs: Pick<RunRepository, "listLatest">;
   readonly products: Pick<ProductRepository, "list">;
+  readonly changeRequests: Pick<ChangeRequestRepository, "listQueued">;
   readonly blocks: Pick<StartBlocks, "get">;
 }): ListWorkItems {
   return () => {
     const items = deps.repository.listUnfinished();
+    // 並んでいる依頼は、作業項目ごとに1件までなので、項目の ID の集合で足りる。
+    const queuedItemIds = new Set(
+      deps.changeRequests.listQueued().map((request) => request.workItemId),
+    );
     const latestRuns = deps.runs.listLatest(items.map((item) => item.id));
     // 生きているプロダクトだけが並ぶ。効いているプロダクトの ID で引く。
     const productRepositories = new Map(
@@ -71,6 +80,7 @@ export function createListWorkItems(deps: {
           run: latestRuns.get(item.id) ?? null,
           effectiveRepository: start.effectiveRepository,
           startBlocker: start.startBlocker,
+          changeRequestQueued: queuedItemIds.has(item.id),
         };
       }),
       doneCount: [...finishedCounts.values()].reduce(

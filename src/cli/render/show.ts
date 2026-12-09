@@ -82,6 +82,7 @@ function attributes(
             status: detail.status,
             startBlocker: detail.startBlocker,
             run: run ?? null,
+            changeRequestQueued: detail.changeRequest !== null,
           },
           env,
         );

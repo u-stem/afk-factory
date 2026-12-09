@@ -12,6 +12,7 @@ import {
   EMPTY_PRODUCT_PATH,
   EMPTY_PRODUCT_SETTINGS_PATH,
   FAILED_ITEM_PATH,
+  FAILED_REVISION_RUNS_PATH,
   FAILED_RUNS_PATH,
   INVALID_CONFIG_RUNS_PATH,
   MCP_ITEM_PATH,
@@ -25,6 +26,9 @@ import {
   resolvePath,
   REVIEW_ITEM_PATH,
   REVIEW_RUNS_PATH,
+  REVISED_ITEM_PATH,
+  REVISED_RUNS_PATH,
+  REVISION_RUNS_PATH,
   RUNNING_ITEM_PATH,
   RUNNING_RUNS_PATH,
   scenarioName,
@@ -51,11 +55,14 @@ const IDS = {
   canceledItem: "0190-canceled",
   closedItem: "0190-closed",
   mcpItem: "0190-mcp",
+  revisedItem: "0190-revised",
+  failedRevisionItem: "0190-failed-revision",
+  revisionItem: "0190-revision",
 };
 
 describe("buildScenarios", () => {
-  test("takes 182 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(182);
+  test("takes 214 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(214);
   });
 
   test("never takes the same shot twice", () => {
@@ -90,12 +97,16 @@ describe("buildScenarios", () => {
     );
   });
 
-  test.each(["/", "/attention", "/auto", "/held", "/done"] as const)(
+  test.each(["/", "/attention", "/held", "/done"] as const)(
     "shoots the list at %s in both themes and widths, empty and seeded",
     (path) => {
       expect(buildScenarios({ path }).length).toBe(8);
     },
   );
+
+  test("shoots the auto tab again once a revision run is going on", () => {
+    expect(buildScenarios({ path: "/auto" }).length).toBe(12);
+  });
 
   test.each([
     PRODUCT_PATH,
@@ -122,6 +133,9 @@ describe("buildScenarios", () => {
     CANCELED_ITEM_PATH,
     CLOSED_RUNS_PATH,
     MCP_ITEM_PATH,
+    REVISED_ITEM_PATH,
+    REVISED_RUNS_PATH,
+    FAILED_REVISION_RUNS_PATH,
   ] as const)(
     "shoots the placeholder page in both themes and widths (%s)",
     (path) => {
@@ -130,6 +144,30 @@ describe("buildScenarios", () => {
       ).toBe(4);
     },
   );
+
+  test("shoots the queued request, and again once its revision run is going on", () => {
+    const data = buildScenarios({ path: REVISION_RUNS_PATH }).map(
+      (s) => s.data,
+    );
+    expect([data.filter((d) => d === "seeded").length, data.at(-1)]).toEqual([
+      4,
+      "revising",
+    ]);
+  });
+
+  test("shoots the revision run last, after everything else", () => {
+    const data = buildScenarios({}).map((s) => s.data);
+    expect(data.indexOf("revising")).toBeGreaterThan(
+      data.lastIndexOf("seeded"),
+    );
+  });
+
+  test("shoots the request dialog of an item whose revisions went on", () => {
+    const shots = buildScenarios({ path: REVISED_ITEM_PATH }).filter(
+      (s) => s.opener === "request-changes",
+    );
+    expect(shots.length).toBe(4);
+  });
 
   test("shoots the add dialogs from the store page in both themes and widths", () => {
     const shots = buildScenarios({ path: STORE_PATH }).filter(
@@ -182,7 +220,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(168);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(200);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -219,6 +257,10 @@ describe("resolvePath", () => {
     [CANCELED_ITEM_PATH, "/items/0190-canceled"],
     [CLOSED_RUNS_PATH, "/items/0190-closed/runs"],
     [MCP_ITEM_PATH, "/items/0190-mcp"],
+    [REVISED_ITEM_PATH, "/items/0190-revised"],
+    [REVISED_RUNS_PATH, "/items/0190-revised/runs"],
+    [FAILED_REVISION_RUNS_PATH, "/items/0190-failed-revision/runs"],
+    [REVISION_RUNS_PATH, "/items/0190-revision/runs"],
   ] as const)("opens the seeded thing (%s)", (path, resolved) => {
     expect(resolvePath(path, IDS)).toBe(resolved);
   });
@@ -267,6 +309,18 @@ describe("scenarioName", () => {
         data: "seeded",
       }),
     ).toBe(`${name}-light-blue-1280`);
+  });
+
+  test("names the list once a revision run is going on auto-revising", () => {
+    expect(
+      scenarioName({
+        path: "/auto",
+        theme: "light",
+        accent: "blue",
+        width: 1280,
+        data: "revising",
+      }),
+    ).toBe("auto-revising-light-blue-1280");
   });
 
   test("names the done list before seeding done-empty", () => {

@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import {
+  implementPrompt,
+  revisionPrompt,
+} from "@/server/application/run-work-item-prompts";
 import { isNoOpCheck } from "@/server/domain/config-rules";
 import {
   PR_TEXT_FORMAT,
@@ -10,6 +14,7 @@ import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 import {
   editWorkflow,
   initEvent,
+  isRevisionPrompt,
   isSetupPrTextSchema,
   nextSession,
   parseClaudeArgs,
@@ -336,5 +341,26 @@ describe("isSetupPrTextSchema", () => {
 
   test("tells the shape of the ordinary pull request text apart", () => {
     expect(isSetupPrTextSchema(PR_TEXT_FORMAT.jsonSchema)).toBe(false);
+  });
+});
+
+describe("isRevisionPrompt", () => {
+  const ITEM = { title: "Add a cart", description: "Details" };
+
+  test("recognizes the prompt the server writes for a change request", () => {
+    const prompt = revisionPrompt(
+      ITEM,
+      { content: "Rename it" },
+      "abc",
+      () => "n1",
+    );
+
+    expect(isRevisionPrompt(prompt)).toBe(true);
+  });
+
+  test("tells the prompt of a first implementation apart", () => {
+    const prompt = implementPrompt(ITEM, () => "n1");
+
+    expect(isRevisionPrompt(prompt)).toBe(false);
   });
 });

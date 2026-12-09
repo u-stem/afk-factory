@@ -117,6 +117,7 @@ const LIST = {
         activeMs: 0,
         pausedMs: 0,
         resumesAt: null,
+        originRunId: null,
       },
     }),
   ],
