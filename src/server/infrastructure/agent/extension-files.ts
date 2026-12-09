@@ -609,6 +609,8 @@ function expectedInit(
       );
   return {
     tools: ALLOWED_TOOLS,
+    // 本体の deny は、設定のファイルにも書く。同じ定義(`FACTORY_STAGE.deny`)から引数にも渡し、2つがずれないようにする。
+    disallowedTools: FACTORY_STAGE.deny,
     mcpServers: Object.keys(merged.mcpServers),
     pluginName: AGENT_PLUGIN_NAME,
     skills: written("skill", merged.skills),

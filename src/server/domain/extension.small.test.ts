@@ -588,6 +588,7 @@ describe("isValidPermissionRule", () => {
 function expectedInit(overrides: Partial<ExpectedInit> = {}): ExpectedInit {
   return {
     tools: ["Read", "Edit"],
+    disallowedTools: [],
     mcpServers: ["docs"],
     pluginName: "afk",
     skills: ["lint"],

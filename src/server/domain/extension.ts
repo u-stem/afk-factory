@@ -396,6 +396,12 @@ export type InitEvent = {
 /** ファクトリーが渡したつもりの内容。 */
 export type ExpectedInit = {
   readonly tools: readonly string[];
+  /**
+   * 起動の引数(`--disallowedTools`)でも禁じる規則。本体の deny の規則である。
+   *
+   * 設定のファイルの deny と同じ規則を、引数でも渡す。`system/init` には現れないので、突き合わせには使わない。
+   */
+  readonly disallowedTools: readonly string[];
   readonly mcpServers: readonly string[];
   /** ファクトリーの plugin の名前。skill とサブエージェントは `<pluginName>:<name>` で現れる。 */
   readonly pluginName: string;

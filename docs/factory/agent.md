@@ -84,6 +84,14 @@
   - 確認を求めずに動くモードにする
   - 作業のフォルダが、ファクトリー専用の git の worktree であるため
   - 禁じる規則（deny）は、このモードでも効く
+- 本体の deny の規則は、起動の引数 `--disallowedTools` でも渡す
+  - 設定のファイル（`ext/settings.json`）にも書くので、同じ規則が2か所で効く
+  - 設定のファイルは、エージェントが書き換えうる
+    - 書き換えは、次の起動の前の確かめ（下の「食い違いの扱い」）で見つける
+    - 引数は、書き換えられた設定のファイルに左右されない
+  - 規則の SSOT は本体の権限（`factory-stage/settings.json`）の1か所である
+    - 引数の規則は、`ExpectedInit` の `disallowedTools` に、同じ定義から入れる
+  - プロダクトの拡張とリポジトリの拡張の deny は、設定のファイルにだけ書く
 - 上限
   - 金額の上限の残りと、時間の上限の残り（[limits.md](./limits.md)）
 
@@ -106,6 +114,7 @@
 - git に、入力を待たせない
 - 本体の権限で、`git push` と `gh` のコマンドを禁じる
   - SSOT は `src/server/infrastructure/agent/factory-stage/settings.json` である
+  - 起動の引数でも渡す（上の「渡すもの」）
 - 本体の指示で、push、PR の作成、ブランチの切り替えをしないよう頼む
   - SSOT は `src/server/infrastructure/agent/factory-stage/instructions.md` である
 - `setup` と `checks` のコマンドも、エージェントと同じ環境で動かす

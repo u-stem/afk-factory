@@ -1786,6 +1786,18 @@ describe("createExtensionStore", () => {
     );
   });
 
+  test("passes only the deny rules of the factory body as launch arguments", async () => {
+    const { merged, sha } = await mergedWith({
+      ".claude/settings.json": jsonText({
+        permissions: { deny: ["Read(.env)"] },
+      }),
+    });
+
+    expect(
+      (await writeExtensions(merged, sha)).expected.disallowedTools,
+    ).toEqual(FACTORY_STAGE.deny);
+  });
+
   test("expects what it wrote, with bare names for the plugin parts", async () => {
     const { merged, sha } = await mergedWith({
       ".claude/skills/lint/SKILL.md": "lint skill",
@@ -1804,6 +1816,7 @@ describe("createExtensionStore", () => {
         "ToolSearch",
         "WebSearch",
       ],
+      disallowedTools: ["Bash(git push:*)", "Bash(gh:*)"],
       mcpServers: ["docs"],
       pluginName: "afk",
       skills: ["lint"],

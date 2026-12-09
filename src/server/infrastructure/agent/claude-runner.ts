@@ -57,6 +57,8 @@ function expectedFor(request: AgentRequest): ExpectedInit {
 // 起動引数。
 // `--setting-sources ""` と2つの `CLAUDE_CODE_DISABLE_*` で、利用者の設定、CLAUDE.md、メモリを読ませない。
 // 道具と権限のモードは、`system/init` と突き合わせる値をそのまま渡す。渡す値と比べる値を1か所で決めるため。
+// 本体の deny の規則は、`--disallowedTools` でも渡す。設定のファイルの deny と同じ規則を、起動の引数でも固定するため。
+// `--disallowedTools` は、続く値をいくつでも飲み込む。直後に別の引数が続く位置に置き、規則がないときは引数ごと省く。
 // プロンプトは最後に `--` の後ろに置く。値を取る引数(`--mcp-config` など)が、続く値を飲み込むため。
 function claudeArgs(command: string, request: AgentRequest): string[] {
   const ext = request.extensionDir;
@@ -73,6 +75,9 @@ function claudeArgs(command: string, request: AgentRequest): string[] {
     "--strict-mcp-config",
     "--tools",
     request.expected.tools.join(","),
+    ...(request.expected.disallowedTools.length === 0
+      ? []
+      : ["--disallowedTools", ...request.expected.disallowedTools]),
     "--append-system-prompt-file",
     join(ext, "instructions.md"),
     "--settings",
