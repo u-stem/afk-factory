@@ -274,6 +274,11 @@ describe("hooksConfigIssues", () => {
         "hooks.Stop[0].hooks[0].if",
       ],
       [
+        "an if that is empty",
+        { ...HANDLER, if: " " },
+        "hooks.Stop[0].hooks[0].if",
+      ],
+      [
         "a misspelled timeout key",
         { ...HANDLER, Timeout: 5 },
         "hooks.Stop[0].hooks[0].Timeout",
@@ -347,7 +352,7 @@ describe("hookScriptReferences", () => {
       "sh '${CLAUDE_PLUGIN_ROOT}/hooks/a.sh'",
       ["a.sh"],
     ],
-    ["a reference without braces", "$CLAUDE_PLUGIN_ROOT/hooks/a.sh", ["a.sh"]],
+    ["a reference without braces", "$CLAUDE_PLUGIN_ROOT/hooks/a.sh", []],
     [
       "a reference inside a longer quoted string",
       'sh -c "x ${CLAUDE_PLUGIN_ROOT}/hooks/a.sh | cat"',
@@ -408,10 +413,6 @@ describe("hookScriptIssues", () => {
       '"${CLAUDE_PLUGIN_ROOT}/hooks/./lib//run.sh"',
     ],
     ["a command without a reference", "echo hi"],
-    [
-      "a script of another folder, which is not checked",
-      "${CLAUDE_PLUGIN_ROOT}/skills/x/run.sh",
-    ],
   ])("finds nothing wrong with %s", (_case, command) => {
     expect(issuesFor(command)).toEqual([]);
   });
@@ -427,6 +428,36 @@ describe("hookScriptIssues", () => {
     [
       "a path spelled in another case",
       '"${CLAUDE_PLUGIN_ROOT}/hooks/Guard.sh"',
+    ],
+  ])("points at the command for %s", (_case, command) => {
+    expect(issuesFor(command)).toEqual([
+      {
+        file: `${FILE}:hooks.PreToolUse[0].hooks[0].command`,
+        problem: "missing_hook_script",
+      },
+    ]);
+  });
+
+  test.each([
+    [
+      "a quoted root followed by a path",
+      '"${CLAUDE_PLUGIN_ROOT}"/hooks/guard.sh',
+    ],
+    ["a doubled slash", "${CLAUDE_PLUGIN_ROOT}//hooks/guard.sh"],
+    ["a cd to the root", "cd ${CLAUDE_PLUGIN_ROOT} && ./hooks/guard.sh"],
+    [
+      "a variable that holds the root",
+      'R="${CLAUDE_PLUGIN_ROOT}"; "$R/hooks/guard.sh"',
+    ],
+    ["a reference without braces", "$CLAUDE_PLUGIN_ROOT/hooks/guard.sh"],
+    ["a root without a path", "echo ${CLAUDE_PLUGIN_ROOT}"],
+    [
+      "a script of another folder of the plugin",
+      "${CLAUDE_PLUGIN_ROOT}/skills/x/run.sh",
+    ],
+    [
+      "a good reference beside one that cannot be read",
+      '"${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh" && "${CLAUDE_PLUGIN_ROOT}"/hooks/guard.sh',
     ],
   ])("points at the command for %s", (_case, command) => {
     expect(issuesFor(command)).toEqual([

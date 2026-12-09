@@ -55,9 +55,15 @@ function handlerIssues(where: string, handler: unknown): ExtensionIssue[] {
       if (typeof value !== "number" || !(value > 0)) {
         issues.push(invalid(`${where}.timeout`));
       }
-    } else if (key === "statusMessage" || key === "if") {
-      // 動きを変えない、文字列の欄。
-      if (typeof value !== "string") issues.push(invalid(`${where}.${key}`));
+    } else if (key === "statusMessage") {
+      // 表示の文字列。動きは変えない。
+      if (typeof value !== "string")
+        issues.push(invalid(`${where}.statusMessage`));
+    } else if (key === "if") {
+      // フックが動く条件を狭める文字列。空では、条件にならない。
+      if (typeof value !== "string" || value.trim() === "") {
+        issues.push(invalid(`${where}.if`));
+      }
     } else {
       issues.push(invalid(`${where}.${key}`));
     }
@@ -120,7 +126,7 @@ function eventIssues(where: string, event: string, groups: unknown) {
  * - 最上位は、`hooks`(イベントの名前から、マッチャーのグループの並びへの対応)だけ。イベントは1つ以上
  *   - `description` は、リポジトリの文書にも依存の文書にも書かれていないので、読まないキーとして誤りにする
  * - グループは、`matcher`(文字列、任意)と、1つ以上のハンドラを持つ `hooks` だけ
- * - ハンドラは、`type` が `command`、空でない `command`、任意の正の `timeout`、任意の文字列の `statusMessage` と `if` だけ
+ * - ハンドラは、`type` が `command`、空でない `command`、任意の正の `timeout`、任意の文字列の `statusMessage`、任意の空でない文字列の `if` だけ
  *   - `command` のほかの種類は、モデルの利用を使うか、渡していない機能を要るので、渡さない
  * - 読まないキーは、書き違いが効かなくなるのを防ぐため、誤りにする
  * - イベントの名前は、どんな名前でも通す。ただし、よく使う名前の、大文字と小文字、`-`、`_` だけ違う綴りは、誤りにする
@@ -189,15 +195,15 @@ function forEachCommand(
   }
 }
 
-// `${CLAUDE_PLUGIN_ROOT}/hooks/<パス>`。`$CLAUDE_PLUGIN_ROOT` の形も拾う。
+// `${CLAUDE_PLUGIN_ROOT}/hooks/<パス>`。この形だけを、スクリプトの指し方とする。
 // 引用符で包まれていれば、閉じる引用符まで(空白を含められる)。そうでなければ、空白やシェルの記号の手前まで。
 const SCRIPT_REFERENCE =
-  /(["'])\$\{?CLAUDE_PLUGIN_ROOT\}?\/hooks\/(.*?)\1|\$\{?CLAUDE_PLUGIN_ROOT\}?\/hooks\/([^\s"'`;|&<>()$\\]*)/g;
+  /(["'])\$\{CLAUDE_PLUGIN_ROOT\}\/hooks\/(.*?)\1|\$\{CLAUDE_PLUGIN_ROOT\}\/hooks\/([^\s"'`;|&<>()$\\]*)/g;
 
 /**
  * フックのコマンドが指す、`hooks/` の下のスクリプトのパスを、すべて取り出す。
  *
- * `${CLAUDE_PLUGIN_ROOT}/hooks/<パス>` の形だけを拾う。ほかの場所を指すものと、パスのないコマンドは、拾わない。
+ * `${CLAUDE_PLUGIN_ROOT}/hooks/<パス>` の形だけを拾う。ほかの場所を指すものと、`CLAUDE_PLUGIN_ROOT` を含まないコマンドは、拾わない。
  *
  * @param command フックのコマンドの文字列。
  * @returns `hooks/` からの相対パス。空文字は、フォルダを指す参照。
@@ -216,6 +222,7 @@ export function hookScriptReferences(command: string): string[] {
  * ないスクリプトを呼ぶフックは、シェルが 126 か 127 で終わるだけで、ツールの呼び出しを止めない。守りのフックが、黙って効かなくなる。
  * 実行ビットは、確かめない。`sh "${CLAUDE_PLUGIN_ROOT}/hooks/x.sh"` のように、実行ビットなしで呼べるため。
  * `hooks/` の外へ出るパス(`..` を含むもの)も、誤りにする。
+ * `CLAUDE_PLUGIN_ROOT` を含むのに、`${CLAUDE_PLUGIN_ROOT}/hooks/<パス>` の形で取り出せない参照があるコマンドも、誤りにする。
  *
  * @param file 誤りの場所に使う、ファイルのパス。
  * @param value 形を確かめた後の、JSON の値。
@@ -229,7 +236,14 @@ export function hookScriptIssues(
 ): ExtensionIssue[] {
   const issues: ExtensionIssue[] = [];
   forEachCommand(file, value, (where, command) => {
-    for (const reference of hookScriptReferences(command)) {
+    const references = hookScriptReferences(command);
+    // `CLAUDE_PLUGIN_ROOT` が出てくる数と、取り出せた参照の数が合わなければ、取り出せない書き方がある。
+    // 例: `"${CLAUDE_PLUGIN_ROOT}"/hooks/x`、`${CLAUDE_PLUGIN_ROOT}//hooks/x`、`cd ${CLAUDE_PLUGIN_ROOT} && ./x`、変数に入れてからの参照。
+    // 確かめられないスクリプトは、ないものと同じに扱う。
+    if (command.split("CLAUDE_PLUGIN_ROOT").length - 1 !== references.length) {
+      issues.push({ file: where, problem: "missing_hook_script" });
+    }
+    for (const reference of references) {
       // `.` と空の区間は、同じ場所なので外す。`..` は、外へ出るので、誤りにする。
       const segments = reference
         .split("/")

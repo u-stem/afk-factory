@@ -452,7 +452,8 @@
       - `type`: `command` だけ
       - `command`: 空でない文字列
       - `timeout`: 任意の正の数
-      - `statusMessage` と `if`: 任意の文字列
+      - `statusMessage`: 任意の文字列で、表示だけである
+      - `if`: 任意の空でない文字列で、フックが動く条件を狭める
     - `command` のほかの種類は、モデルの利用を使うか、渡していない機能を要るので、渡さない
     - 読まないキーは、書き違いが黙って効かなくなるのを防ぐため、誤りにする
       - `async` は、結果を待たずに進み、止めるフックを効かなくするので、読まない
@@ -464,8 +465,12 @@
         - 名前は、`PreToolUse`、`PostToolUse`、`UserPromptSubmit`、`Stop` である
         - ほかに、`SubagentStop`、`SessionStart`、`SessionEnd` がある
   - コマンドが指すスクリプトは、着手のコミットの木に、通常のファイルとしてあることを確かめる
-    - 見るのは、`${CLAUDE_PLUGIN_ROOT}/hooks/<パス>` の形だけである
-      - `$CLAUDE_PLUGIN_ROOT` の形も、引用符で包んだパスも見る
+    - 指す書き方は、`${CLAUDE_PLUGIN_ROOT}/hooks/<パス>` の1つだけである
+      - 引用符で包んだパスも、引用符の中の空白も扱う
+      - `CLAUDE_PLUGIN_ROOT` が出てくる数と、この形で取り出せた数が合わなければ、誤りにする
+        - 例: `"${CLAUDE_PLUGIN_ROOT}"/hooks/x`、`//hooks/x`、`$CLAUDE_PLUGIN_ROOT/hooks/x`
+        - 例: `cd ... && ./x` や、変数に入れてからの参照
+        - 確かめられないスクリプトは、ないものと同じに扱う
     - ないスクリプトを呼ぶフックは、シェルが 126 か 127 で終わり、ツールの呼び出しを止めないため、守りが黙って効かなくなる
     - `hooks/` の外へ出るパス（`..`）は、誤りにする
     - 実行ビットは、確かめない

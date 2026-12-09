@@ -11,7 +11,8 @@ const PROBLEM_TEXTS = {
   unreadable: " を読めません",
   missing_skill_file: " に SKILL.md がありません",
   missing_hooks_file: " に hooks.json がありません",
-  missing_hook_script: " が呼ぶスクリプトが、hooks/ の下にありません",
+  missing_hook_script:
+    " が呼ぶスクリプトを、hooks/ の下のファイルとして見つけられません",
   unexpected_entry: " は、skill でもサブエージェントでもありません",
   not_a_folder: " は、フォルダではありません",
   misspelled_name:

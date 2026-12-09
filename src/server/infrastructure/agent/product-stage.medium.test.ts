@@ -790,6 +790,17 @@ describe("readProductStage", () => {
           ).toEqual([{ file: LOCATION, problem: "missing_hook_script" }]);
         });
 
+        test("rejects a command that uses the plugin root in a form that cannot be checked", async () => {
+          expect(
+            await readIssues({
+              "hooks/guard.sh": "exit 2",
+              "hooks/hooks.json": withCommand(
+                'cd "${CLAUDE_PLUGIN_ROOT}" && ./hooks/guard.sh',
+              ),
+            }),
+          ).toEqual([{ file: LOCATION, problem: "missing_hook_script" }]);
+        });
+
         test("rejects a folder in place of a script", async () => {
           expect(
             await readIssues({

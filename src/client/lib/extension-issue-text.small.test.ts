@@ -21,7 +21,10 @@ describe("extensionIssueText", () => {
     ["unreadable", "`x` を読めません"],
     ["missing_skill_file", "`x` に SKILL.md がありません"],
     ["missing_hooks_file", "`x` に hooks.json がありません"],
-    ["missing_hook_script", "`x` が呼ぶスクリプトが、hooks/ の下にありません"],
+    [
+      "missing_hook_script",
+      "`x` が呼ぶスクリプトを、hooks/ の下のファイルとして見つけられません",
+    ],
     ["unexpected_entry", "`x` は、skill でもサブエージェントでもありません"],
     ["not_a_folder", "`x` は、フォルダではありません"],
     [
