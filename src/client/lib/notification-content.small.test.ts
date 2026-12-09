@@ -91,6 +91,7 @@ describe("notificationContent", () => {
     ["change_request_answered", "修正依頼に答えました"],
     ["change_request_declined", "修正依頼を見送りました"],
     ["comment_intake_paused", "GitHub のコメントの受け取りを止めました"],
+    ["reply_held", "GitHub への返信を止めました"],
   ] as const)(
     "tells an entry of the kind %s with the name of the item",
     (kind, title) => {

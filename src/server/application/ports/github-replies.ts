@@ -1,5 +1,5 @@
 /** GitHub に書いたコメント。 */
-export type WrittenComment = {
+type WrittenComment = {
   /** コメントの ID(GraphQL のノードの ID)。 */
   readonly nodeId: string;
   /** コメントの URL。GitHub が返した文字列なので、記録に残す前に確かめる(`trustedCommentUrl`)。 */

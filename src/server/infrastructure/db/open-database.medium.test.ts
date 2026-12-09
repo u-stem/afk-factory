@@ -310,6 +310,7 @@ describe("openDatabase", () => {
       ["counters"],
       ["factory_settings"],
       ["github_comments"],
+      ["github_posts"],
       ["products"],
       ["repositories"],
       ["repository_candidate_cache"],

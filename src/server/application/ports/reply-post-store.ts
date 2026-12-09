@@ -70,7 +70,7 @@ export type HeldRequest = {
 };
 
 /** `complete` に渡す、投稿できた結果。 */
-export type PostedComment = {
+type PostedComment = {
   /** 本文を含めたか、枠だけか。 */
   readonly state: "posted" | "posted_frame_only";
   /** 枠だけにした理由。本文を含めたなら null。 */
@@ -97,16 +97,16 @@ export interface ReplyPostStore {
    * 投稿の候補の依頼を返す。
    *
    * 次をすべて満たす依頼だけを返す。
-   * - 実行を始めていて、その実行が `since` 以降に、成功、失敗、中止のどれかで終わった
+   * - 実行を始めていて、その実行が `sinceMs` 以降に、成功、失敗、中止のどれかで終わった
    * - 作業項目が消えておらず、実行が PR を持つ
    * - GitHub のコメントから受け取った中身を、1つ以上持つ
    *
    * 中身は、種別が GitHub のコメントで、GitHub の ID を持つものだけを返す。画面と CLI で打った中身は返さない。
    * 並びは、実行が終わった古い順にする。
    *
-   * @param since この時刻より前に終わった実行は、返さない。
+   * @param sinceMs この時刻(UTC のミリ秒)より前に終わった実行は、返さない。
    */
-  listPostable(since: Date): readonly PostableRequest[];
+  listPostable(sinceMs: number): readonly PostableRequest[];
 
   /**
    * 同じ PR への、すべての依頼の、画面と CLI で打った中身の文を返す。
@@ -188,11 +188,11 @@ export interface ReplyPostStore {
    *
    * サーバーが、GitHub を呼んだ後、結果を書く前に止まったときの行である。試し直さない。
    *
-   * @param before この時刻より前に書いた行を対象にする。
+   * @param beforeMs この時刻(UTC のミリ秒)より前に書いた行を対象にする。
    * @param at 今の時刻。
    * @returns 書き換えた行の数。
    */
-  abandonStale(before: Date, at: Date): number;
+  abandonStale(beforeMs: number, at: Date): number;
 
   /**
    * 作業項目の、投稿の記録をすべて返す。画面が、返信の下の1行にするために使う。

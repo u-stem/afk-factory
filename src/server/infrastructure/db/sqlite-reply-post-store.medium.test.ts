@@ -6,27 +6,26 @@ import { join } from "node:path";
 import { sql } from "drizzle-orm";
 
 import type { PostTarget } from "@/server/application/ports/reply-post-store";
-import type { RunChanges } from "@/server/application/ports/run-repository";
 import { POST_RETRY_DELAY_MS } from "@/server/domain/github-reply";
 import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import {
+  PUSHED_SHA as SHA,
+  type SeededEntry,
+  seedReplyRequest,
+} from "@/server/infrastructure/db/reply-request.test-support";
+import {
   changeRequestEntries,
-  changeRequests,
   githubComments,
   githubPosts,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
-import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
-const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
-const FINISHED_AT = new Date("2026-12-02T00:00:00.000Z");
 const NOW = new Date("2026-12-02T01:00:00.000Z");
-const SINCE = new Date("2026-12-01T12:00:00.000Z");
-const SHA = "0123456789abcdef0123456789abcdef01234567";
+const SINCE = new Date("2026-12-01T12:00:00.000Z").getTime();
 
 let dir: string;
 let db: AppDatabase;
@@ -48,105 +47,17 @@ function nextId(prefix: string): string {
   return `${prefix}-${seq}`;
 }
 
-type SeededEntry = {
-  id: string;
-  kind?: "screen" | "review_comment" | "review" | "issue_comment";
-  reply?: "fix" | "answer" | "decline" | null;
-};
-
-// 作業項目、PR を作った実行、修正の実行、依頼、中身を足す。
+// 作業項目ごとに、別の ID を振る。
 function seed(
-  options: {
-    item?: string;
-    status?: "in_review" | "running";
-    result?: "succeeded" | "failed" | "canceled" | "running";
-    finishedAt?: Date | null;
-    prNumber?: number | null;
-    entries?: readonly SeededEntry[];
-    deleted?: boolean;
+  options: Omit<Parameters<typeof seedReplyRequest>[1], "item"> & {
+    readonly item?: string;
+    readonly entries?: readonly SeededEntry[];
   } = {},
 ) {
-  const item = options.item ?? nextId("item");
-  const items = createSqliteWorkItemRepository(db);
-  const runs = createSqliteRunRepository(db);
-  items.add({
-    id: item,
-    source: "ui",
-    title: `Title of ${item}`,
-    kind: "feature",
-    description: "",
-    productId: null,
-    repository: null,
-    status: options.status ?? "in_review",
-    createdAt: CREATED_AT,
-    updatedAt: CREATED_AT,
+  return seedReplyRequest(db, {
+    ...options,
+    item: options.item ?? nextId("item"),
   });
-  runs.add({
-    id: `origin-of-${item}`,
-    workItemId: item,
-    attempt: 1,
-    repository: "acme/web",
-    branch: "feature/afk-1",
-    startedAt: CREATED_AT,
-  });
-  runs.add({
-    id: `revision-of-${item}`,
-    workItemId: item,
-    attempt: 2,
-    repository: "acme/web",
-    branch: "feature/afk-1",
-    startedAt: FINISHED_AT,
-  });
-  const result = options.result ?? "succeeded";
-  const changes: RunChanges = {
-    originRunId: `origin-of-${item}`,
-    result,
-    finishedAt:
-      options.finishedAt === undefined ? FINISHED_AT : options.finishedAt,
-    prNumber: options.prNumber === undefined ? 7 : options.prNumber,
-    pushedSha: SHA,
-  };
-  runs.update(`revision-of-${item}`, changes);
-  const request = `request-of-${item}`;
-  db.insert(changeRequests)
-    .values({
-      id: request,
-      workItemId: item,
-      originRunId: `origin-of-${item}`,
-      requestedAt: CREATED_AT,
-      runId: `revision-of-${item}`,
-      withdrawnAt: null,
-    })
-    .run();
-  (options.entries ?? [{ id: `entry-a-of-${item}` }]).forEach(
-    (entry, position) => {
-      const kind = entry.kind ?? "issue_comment";
-      const reply = entry.reply === undefined ? "answer" : entry.reply;
-      db.insert(changeRequestEntries)
-        .values({
-          id: entry.id,
-          changeRequestId: request,
-          position,
-          kind,
-          body: `Body of ${entry.id}`,
-          githubNodeId: kind === "screen" ? null : `NODE_${entry.id}`,
-          githubDatabaseId: kind === "screen" ? null : position + 100,
-          threadNodeId: kind === "review_comment" ? `THREAD_${entry.id}` : null,
-          commentedAt: kind === "screen" ? null : CREATED_AT,
-          replyKind: reply,
-          replyBody: reply === null ? null : `Reply to ${entry.id}`,
-          repliedAt: reply === null ? null : FINISHED_AT,
-        })
-        .run();
-    },
-  );
-  if (options.deleted === true) items.markDeleted(item, FINISHED_AT);
-  return {
-    item,
-    request,
-    origin: `origin-of-${item}`,
-    run: `revision-of-${item}`,
-  };
 }
 
 function target(request: string, entryId: string | null): PostTarget {
@@ -163,8 +74,12 @@ describe("listPostable", () => {
   test("returns a request that ended with its GitHub entries and their replies", () => {
     const { request, item, origin, run } = seed({
       entries: [
-        { id: "e1", kind: "review_comment", reply: "fix" },
-        { id: "e2", kind: "issue_comment", reply: "answer" },
+        {
+          id: "e1",
+          kind: "review_comment",
+          reply: { kind: "fix", body: "Reply to e1" },
+        },
+        { id: "e2", kind: "issue_comment" },
       ],
     });
 
@@ -204,7 +119,7 @@ describe("listPostable", () => {
   test("never returns an entry that a person typed on the screen", () => {
     seed({
       entries: [
-        { id: "typed", kind: "screen", reply: "answer" },
+        { id: "typed", kind: "screen" },
         { id: "github", kind: "review" },
       ],
     });
@@ -397,10 +312,7 @@ describe("a post whose outcome is unknown", () => {
     const store = createSqliteReplyPostStore(db);
     store.begin(target(request, "entry-a-of-item-1"), "p1", NOW);
 
-    store.abandonStale(
-      new Date(NOW.getTime() + 1),
-      new Date(NOW.getTime() + 2),
-    );
+    store.abandonStale(NOW.getTime() + 1, new Date(NOW.getTime() + 2));
 
     expect(posts()).toEqual([
       ["entry-a-of-item-1", "failed", "unknown_outcome", 1, null, null],
@@ -412,7 +324,7 @@ describe("a post whose outcome is unknown", () => {
     const entry = target(request, "entry-a-of-item-1");
     const store = createSqliteReplyPostStore(db);
     store.begin(entry, "p1", NOW);
-    store.abandonStale(new Date(NOW.getTime() + 1), NOW);
+    store.abandonStale(NOW.getTime() + 1, NOW);
 
     expect(
       store.begin(entry, "p2", new Date(NOW.getTime() + 24 * 3_600_000)),
@@ -424,7 +336,7 @@ describe("a post whose outcome is unknown", () => {
     const store = createSqliteReplyPostStore(db);
     store.begin(target(request, "entry-a-of-item-1"), "p1", NOW);
 
-    expect(store.abandonStale(NOW, NOW)).toBe(0);
+    expect(store.abandonStale(NOW.getTime(), NOW)).toBe(0);
   });
 
   test("counts the rows that it wrote as unknown", () => {
@@ -434,10 +346,7 @@ describe("a post whose outcome is unknown", () => {
     store.begin(target(request, null), "p2", NOW);
 
     expect(
-      store.abandonStale(
-        new Date(NOW.getTime() + 1),
-        new Date(NOW.getTime() + 2),
-      ),
+      store.abandonStale(NOW.getTime() + 1, new Date(NOW.getTime() + 2)),
     ).toBe(2);
   });
 });

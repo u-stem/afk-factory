@@ -123,7 +123,7 @@ function updatePosting(
  */
 export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
   return {
-    listPostable(since) {
+    listPostable(sinceMs) {
       const requests = db
         .select({
           requestId: changeRequests.id,
@@ -141,7 +141,7 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
         .where(
           and(
             inArray(runs.result, ENDED),
-            gte(runs.finishedAt, since),
+            gte(runs.finishedAt, new Date(sinceMs)),
             isNotNull(runs.prNumber),
             isNull(workItems.deletedAt),
           ),
@@ -358,14 +358,14 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
       );
     },
 
-    abandonStale(before, at) {
+    abandonStale(beforeMs, at) {
       return db
         .update(githubPosts)
         .set({ state: "failed", reason: "unknown_outcome", updatedAt: at })
         .where(
           and(
             eq(githubPosts.state, "posting"),
-            lt(githubPosts.updatedAt, before),
+            lt(githubPosts.updatedAt, new Date(beforeMs)),
           ),
         )
         .returning({ id: githubPosts.id })
