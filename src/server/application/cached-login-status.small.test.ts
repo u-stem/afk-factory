@@ -19,8 +19,8 @@ const LOGGED_OUT: LoginStatus = { loggedIn: false, expiresAt: null };
 const RATE_LIMIT: RateLimitInfo = {
   status: "allowed",
   resetsAt: null,
-  fiveHourUtilization: 0.2,
-  fiveHourResetsAt: null,
+  limitType: "five_hour",
+  windows: [],
 };
 
 // 読むたびに、次の答えを順に返す偽の状態。`held` に並べた番号(1 から数える)の読み出しは、`release` を呼ぶまで返さない。

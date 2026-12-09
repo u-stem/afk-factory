@@ -112,6 +112,11 @@ describe("createUpdateFactorySettings", () => {
       true,
       { usageThresholdPercent: 90 },
     ],
+    [
+      "the weekly usage threshold changes while on",
+      true,
+      { weeklyUsageThresholdPercent: 80 },
+    ],
   ])("asks for a start check (%s)", (_case, autoRun, input) => {
     const { update, events } = setUp(autoRun);
 

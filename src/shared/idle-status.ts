@@ -8,6 +8,28 @@ import {
   reviewBacklogText,
   START_BLOCKED_TEXTS,
 } from "@/shared/start-blocked-text";
+import { usageWindowLabel } from "@/shared/usage-window-label";
+
+/**
+ * `idleStatus` が読むファクトリーの状態。
+ *
+ * 配列を読まないので、CLI が洗った値(`Safe`、配列が読み取り専用)も、画面の値も受けられる。
+ */
+export type IdleStatusSource = Pick<
+  Factory,
+  "idleReason" | "inReviewCount" | "usageLimitEndsAt"
+> & {
+  readonly settings: Pick<Factory["settings"], "autoRun">;
+  readonly usage: {
+    readonly status: string;
+    readonly resetsAt: string | null;
+    readonly limitType: string | null;
+  } | null;
+  readonly usageBlockingWindow: {
+    readonly key: string;
+    readonly resetsAt: string;
+  } | null;
+};
 
 /**
  * 知らせの重さ。アイコンと文字の濃さを決める。色では分けない。
@@ -24,6 +46,25 @@ export type IdleStatus = {
   readonly tone: StatusTone;
 };
 
+// 利用の上限に達したことを書く文。
+// 枠の名前は、最後の知らせが上限への到達で、元の枠が分かり、その枠の解除の時刻が、再開の時刻と同じときだけ書く。
+// 再開の時刻は、一時停止した実行など、ほかの上限から決まることもあり、その枠が再開を決めているとは限らないため。
+function limitReachedText(
+  usage: IdleStatusSource["usage"],
+  endsAt: string | null,
+): string {
+  if (
+    usage?.status === "rejected" &&
+    usage.limitType !== null &&
+    usage.resetsAt !== null &&
+    endsAt !== null &&
+    new Date(usage.resetsAt).getTime() === new Date(endsAt).getTime()
+  ) {
+    return `${usageWindowLabel(usage.limitType)}の上限に達しました`;
+  }
+  return "利用の上限に達しました";
+}
+
 /**
  * 着手しなかった理由を、文と重さにする。
  *
@@ -36,7 +77,7 @@ export type IdleStatus = {
  * @returns 文と重さ。伝える理由がなければ null。
  */
 export function idleStatus(
-  factory: Factory,
+  factory: IdleStatusSource,
   now: Date,
   timeZone?: string,
 ): IdleStatus | null {
@@ -45,21 +86,22 @@ export function idleStatus(
     case "usage_limited": {
       // 解除の時刻は、サーバーが、最後の知らせと利用の上限で一時停止した実行から決める。起こし直しても消えないため。
       const endsAt = factory.usageLimitEndsAt;
+      const reached = limitReachedText(factory.usage, endsAt);
       return {
         text:
           endsAt === null
-            ? "利用の上限に達しました"
-            : `利用の上限に達しました。${formatReleaseTime(new Date(endsAt), now, timeZone)} に再開します。`,
+            ? reached
+            : `${reached}。${formatReleaseTime(new Date(endsAt), now, timeZone)} に再開します。`,
         tone: "waiting",
       };
     }
     case "usage_threshold": {
-      const resetsAt = factory.usage?.fiveHourResetsAt ?? null;
+      const blocking = factory.usageBlockingWindow;
       return {
         text:
-          resetsAt === null
-            ? "5時間の枠の残りを取っておくため、待っています"
-            : `5時間の枠の残りを取っておくため、${formatReleaseTime(new Date(resetsAt), now, timeZone)} まで待ちます`,
+          blocking === null
+            ? "利用の枠の残りを取っておくため、待っています"
+            : `${usageWindowLabel(blocking.key)}の残りを取っておくため、${formatReleaseTime(new Date(blocking.resetsAt), now, timeZone)} まで待ちます`,
         tone: "waiting",
       };
     }

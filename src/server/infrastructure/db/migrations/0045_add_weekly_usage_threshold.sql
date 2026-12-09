@@ -1,0 +1,1 @@
+ALTER TABLE `factory_settings` ADD `weekly_usage_threshold_percent` integer DEFAULT 90 NOT NULL;

@@ -1,15 +1,16 @@
 import type { ExpectedInit } from "@/server/domain/extension";
+import type { UsageWindow } from "@/server/domain/usage-window";
 
 /** エージェントが最後に知らせた、利用の上限の状態。 */
 export type RateLimitInfo = {
-  /** 利用の状態。claude 2.1.335 では `allowed`、`allowed_warning`、`rejected` のどれか。 */
+  /** 利用の状態。claude 2.1.335 で `allowed`、`allowed_warning`、`rejected` を確かめた。2.1.340 で確かめたのは `allowed` だけ。 */
   readonly status: string;
   /** 上限が解ける時刻。知らされていなければ null。 */
   readonly resetsAt: Date | null;
-  /** 5時間の枠の使用率。0 から 1 の割合。知らされていなければ null。 */
-  readonly fiveHourUtilization: number | null;
-  /** 5時間の枠が解ける時刻。知らされていなければ null。 */
-  readonly fiveHourResetsAt: Date | null;
+  /** この知らせの元になった枠の名前。知らされていなければ null。 */
+  readonly limitType: string | null;
+  /** 知らされた利用の枠。形が違う枠は含めない。アカウントのプランによって、枠の組み合わせが違い、1つの知らせがすべての枠を載せるとは限らない。 */
+  readonly windows: readonly UsageWindow[];
 };
 
 /** エージェントを1回起動するための値。 */

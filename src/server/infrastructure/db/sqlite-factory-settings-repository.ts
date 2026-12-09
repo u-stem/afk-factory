@@ -18,6 +18,7 @@ const COLUMNS = {
   timeLimitMinutes: factorySettings.timeLimitMinutes,
   budgetUsd: factorySettings.budgetUsd,
   usageThresholdPercent: factorySettings.usageThresholdPercent,
+  weeklyUsageThresholdPercent: factorySettings.weeklyUsageThresholdPercent,
   reviewBacklogLimit: factorySettings.reviewBacklogLimit,
 };
 

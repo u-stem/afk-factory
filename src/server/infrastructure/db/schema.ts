@@ -320,5 +320,9 @@ export const factorySettings = sqliteTable("factory_settings", {
   timeLimitMinutes: integer("time_limit_minutes").notNull(),
   budgetUsd: real("budget_usd").notNull(),
   usageThresholdPercent: integer("usage_threshold_percent").notNull(),
+  // 既定値 90 を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  weeklyUsageThresholdPercent: integer("weekly_usage_threshold_percent")
+    .notNull()
+    .default(90),
   reviewBacklogLimit: integer("review_backlog_limit").notNull(),
 });

@@ -13,6 +13,7 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       timeLimitMinutes: 60,
       budgetUsd: 10,
       usageThresholdPercent: 80,
+      weeklyUsageThresholdPercent: 90,
       reviewBacklogLimit: 3,
     });
   });
@@ -28,6 +29,8 @@ describe("validateFactorySettingsChanges", () => {
     ["fractional budget", { budgetUsd: 12.25 }],
     ["lowest threshold", { usageThresholdPercent: 10 }],
     ["highest threshold", { usageThresholdPercent: 100 }],
+    ["lowest weekly threshold", { weeklyUsageThresholdPercent: 10 }],
+    ["highest weekly threshold", { weeklyUsageThresholdPercent: 100 }],
     ["lowest review backlog", { reviewBacklogLimit: 1 }],
     ["highest review backlog", { reviewBacklogLimit: 20 }],
     ["auto run on", { autoRun: true }],
@@ -107,6 +110,24 @@ describe("validateFactorySettingsChanges", () => {
       "usageThresholdPercent",
       "not an integer",
       { usageThresholdPercent: 50.5 },
+      { min: 10, max: 100, integer: true },
+    ],
+    [
+      "weeklyUsageThresholdPercent",
+      "below the range",
+      { weeklyUsageThresholdPercent: 9 },
+      { min: 10, max: 100, integer: true },
+    ],
+    [
+      "weeklyUsageThresholdPercent",
+      "above the range",
+      { weeklyUsageThresholdPercent: 101 },
+      { min: 10, max: 100, integer: true },
+    ],
+    [
+      "weeklyUsageThresholdPercent",
+      "not an integer",
+      { weeklyUsageThresholdPercent: 50.5 },
       { min: 10, max: 100, integer: true },
     ],
     [
