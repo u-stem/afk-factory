@@ -22,7 +22,7 @@ import type {
   StartedRun,
 } from "@/server/domain/metrics";
 import { isCloseReason, isRunResult } from "@/server/domain/run";
-import { SETUP_KIND } from "@/server/domain/work-item";
+import { flowOf, WORK_ITEM_KINDS } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   changeRequests,
@@ -31,9 +31,13 @@ import {
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 
-// 初期設定の項目は、どの数字にも入れない。設定のファイルを足す作業の費用と時間は、
-// 作業項目の作業の数字に入れない。
-const NOT_SETUP = ne(workItems.kind, SETUP_KIND);
+// 数えるのは、実装の流れの項目だけにする。初期設定の項目は、設定のファイルを足す作業の費用と時間を、
+// 作業項目の作業の数字に入れない。調査の項目は、PR を作らず、コードを書く作業ではないので、
+// 止まった実行と、やり直しの数に入れない。流れを足したときは、`flowOf` が、数えるかを決めさせる。
+const IMPLEMENTATION_KINDS = WORK_ITEM_KINDS.filter(
+  (kind) => flowOf(kind) === "implementation",
+);
+const IMPLEMENTATION_ONLY = inArray(workItems.kind, IMPLEMENTATION_KINDS);
 
 // 列の時刻が期間に入るかの条件。端のない側は条件にしない(`and` は undefined を除く)。
 function within(
@@ -133,7 +137,7 @@ function readPullRequests(
       and(
         inArray(workItemStatusChanges.reason, ["pr_merged", "pr_closed"]),
         within(workItemStatusChanges.changedAt, period),
-        NOT_SETUP,
+        IMPLEMENTATION_ONLY,
       ),
     )
     .orderBy(asc(workItemStatusChanges.id))
@@ -179,7 +183,7 @@ function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
           within(runs.startedAt, period),
           eq(workItemStatusChanges.toStatus, "paused"),
           eq(workItemStatusChanges.actor, "factory"),
-          NOT_SETUP,
+          IMPLEMENTATION_ONLY,
         ),
       )
       .all()
@@ -189,7 +193,7 @@ function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
     .select({ id: runs.id, result: runs.result })
     .from(runs)
     .innerJoin(workItems, eq(workItems.id, runs.workItemId))
-    .where(and(within(runs.startedAt, period), NOT_SETUP))
+    .where(and(within(runs.startedAt, period), IMPLEMENTATION_ONLY))
     .orderBy(asc(runs.startedAt), asc(runs.id))
     .all()
     .map((row) => {
@@ -232,7 +236,7 @@ export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
             and(
               eq(workItemStatusChanges.reason, "retry"),
               within(workItemStatusChanges.changedAt, period),
-              NOT_SETUP,
+              IMPLEMENTATION_ONLY,
             ),
           )
           .all()
