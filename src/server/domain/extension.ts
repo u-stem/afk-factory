@@ -16,6 +16,17 @@ export const EXTENSION_RECORD_KINDS = [
   "skipped",
 ] as const;
 
+/** `ext/` の、エージェントに渡す設定のファイル。 */
+export const SETTINGS_FILE = "settings.json";
+
+/**
+ * `ext/` の、フックをすべて切る設定のファイル。
+ *
+ * `SETTINGS_FILE` と同じ中身に、`disableAllHooks: true` を足したもの。道具を1つも渡さない起動に使う。
+ * そこでは、フックが止められるものがなく、構造化した出力の内部の道具を止めたり、起動と終わりのフックが動いたりするだけなので、切る。
+ */
+export const SETTINGS_NO_HOOKS_FILE = "settings.no-hooks.json";
+
 /** プロダクトの拡張リポジトリで、フックを置くフォルダ。plugin の `hooks/` に、そのまま写す。 */
 export const HOOKS_DIR = "hooks";
 

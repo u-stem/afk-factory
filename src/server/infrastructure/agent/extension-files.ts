@@ -39,6 +39,8 @@ import {
   isValidPermissionRule,
   type MergedExtensions,
   type NamedItem,
+  SETTINGS_FILE,
+  SETTINGS_NO_HOOKS_FILE,
   SETUP_SKILL_NAME,
   type StageExtensions,
 } from "@/server/domain/extension";
@@ -97,6 +99,9 @@ const bundledSettingsSchema = z.object({ permissions: permissionsSchema });
 const writtenSettingsSchema = z.object({
   permissions: permissionsSchema,
   attribution: z.object({ commit: z.string(), pr: z.string() }),
+});
+const writtenNoHooksSettingsSchema = writtenSettingsSchema.extend({
+  disableAllHooks: z.literal(true),
 });
 
 // z.record は `__proto__` のキーを黙って捨てるので使わない。捨てたことを記録に残すため、キーはそのまま読む。
@@ -837,23 +842,28 @@ async function writeBase(
   return dir;
 }
 
-// 設定を書き、読み戻して検証する。形が違えば例外になる。
+// 設定を2つ書き、読み戻して検証する。形が違えば例外になる。
+// 2つ目は、1つ目に `disableAllHooks` だけを足したもの。道具を1つも渡さない起動が使う(`SETTINGS_NO_HOOKS_FILE`)。
+// どの段の設定も、このキーを持ち込めない。権限の規則しか読まないため。
 async function writeSettings(
   dir: string,
   merged: MergedExtensions,
 ): Promise<void> {
-  const path = join(dir, "settings.json");
-  await Bun.write(
-    path,
-    JSON.stringify(
-      {
-        permissions: { allow: merged.allow, deny: merged.deny },
-        // 末尾の行は指示には書かない。二重に付くのを防ぐため。
-        attribution: { commit: COMMIT_TRAILER, pr: "" },
-      },
-      null,
-      2,
-    ),
-  );
-  writtenSettingsSchema.parse(JSON.parse(await Bun.file(path).text()));
+  const settings = {
+    permissions: { allow: merged.allow, deny: merged.deny },
+    // 末尾の行は指示には書かない。二重に付くのを防ぐため。
+    attribution: { commit: COMMIT_TRAILER, pr: "" },
+  };
+  for (const [file, content, schema] of [
+    [SETTINGS_FILE, settings, writtenSettingsSchema],
+    [
+      SETTINGS_NO_HOOKS_FILE,
+      { ...settings, disableAllHooks: true },
+      writtenNoHooksSettingsSchema,
+    ],
+  ] as const) {
+    const path = join(dir, file);
+    await Bun.write(path, JSON.stringify(content, null, 2));
+    schema.parse(JSON.parse(await Bun.file(path).text()));
+  }
 }

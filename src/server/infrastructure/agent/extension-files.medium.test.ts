@@ -1419,6 +1419,70 @@ describe("createExtensionStore", () => {
     });
   });
 
+  describe("the settings file for sessions without tools", () => {
+    test("is the settings file plus disableAllHooks", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/settings.json": jsonText({ permissions: { deny: ["Read"] } }),
+      });
+
+      await writeExtensions(merged, sha);
+
+      expect(JSON.parse(await readText("settings.no-hooks.json"))).toEqual({
+        ...JSON.parse(await readText("settings.json")),
+        disableAllHooks: true,
+      });
+    });
+
+    test("is covered by findChange", async () => {
+      const { merged, sha } = await mergedWith({ "README.md": "x" });
+      const written = await writeExtensions(merged, sha);
+
+      writeFileSync(join(written.dir, "settings.no-hooks.json"), "{}");
+
+      expect(await written.findChange()).toBe("settings.no-hooks.json");
+    });
+
+    test("is not the settings file that sessions with tools get", async () => {
+      const { merged, sha } = await mergedWith({ "README.md": "x" });
+
+      await writeExtensions(merged, sha);
+
+      expect(JSON.parse(await readText("settings.json"))).not.toHaveProperty(
+        "disableAllHooks",
+      );
+    });
+
+    test("is not switched on in the settings file by the repository settings", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/settings.json": jsonText({
+          disableAllHooks: false,
+          permissions: {},
+        }),
+      });
+
+      await writeExtensions(merged, sha);
+
+      expect(JSON.parse(await readText("settings.json"))).not.toHaveProperty(
+        "disableAllHooks",
+      );
+    });
+
+    test("is not changed by the repository settings either", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/settings.json": jsonText({
+          disableAllHooks: false,
+          permissions: {},
+        }),
+      });
+
+      await writeExtensions(merged, sha);
+
+      expect(
+        JSON.parse(await readText("settings.no-hooks.json")),
+      ).toHaveProperty("disableAllHooks", true);
+    });
+  });
+
   test("writes the MCP servers", async () => {
     const { merged, sha } = await mergedWith({
       ".mcp.json": jsonText({
@@ -1746,6 +1810,24 @@ describe("createExtensionStore", () => {
 
       expect(error instanceof ExtensionWriteError && error.stage).toBe(
         "product",
+      );
+    });
+
+    test("does not let the settings.json of the product carry disableAllHooks into the settings", async () => {
+      const { merged, productSha, sha } = await layered(
+        {
+          "settings.json": jsonText({
+            disableAllHooks: true,
+            permissions: { deny: ["Read"] },
+          }),
+        },
+        { "README.md": "x" },
+      );
+
+      await writeLayered(merged, productSha, sha);
+
+      expect(JSON.parse(await readText("settings.json"))).not.toHaveProperty(
+        "disableAllHooks",
       );
     });
 
