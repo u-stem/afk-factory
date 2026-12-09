@@ -7,6 +7,7 @@ import {
   isReportEntry,
   type ReportData,
   reportLayoutOf,
+  reportPlainText,
   resultViewOf,
   titleParts,
 } from "@/client/features/work-items/lib/investigation-result";
@@ -111,7 +112,7 @@ describe("resultViewOf", () => {
     (status) => {
       expect(
         resultViewOf({ kind: "investigation", status }, [WITH, OLD]),
-      ).toEqual({ kind: "report", report: STRUCTURED });
+      ).toEqual({ kind: "report", runId: "run-2", report: STRUCTURED });
     },
   );
 
@@ -293,5 +294,54 @@ describe("titleParts", () => {
 
   test("keeps empty backticks as text", () => {
     expect(titleParts("a `` b")).toEqual([{ text: "a `` b", code: false }]);
+  });
+});
+
+describe("reportPlainText", () => {
+  test("puts the sections in order, separated by a blank line", () => {
+    expect(reportPlainText(STRUCTURED)).toBe(
+      [
+        "結論です。",
+        "根拠\n根拠1\n本文1\nsrc/a.ts:1\nsrc/b.ts:2\n\n根拠2\n本文2",
+        "確かめていないこと\n- 未確認1",
+        "次の一手\n- 次の一手1",
+      ].join("\n\n"),
+    );
+  });
+
+  test("leaves out the sections that are empty", () => {
+    expect(
+      reportPlainText({
+        ...STRUCTURED,
+        findings: [],
+        unverified: [],
+        nextSteps: [],
+      }),
+    ).toBe("結論です。");
+  });
+
+  test("leaves out the body of a finding that has none", () => {
+    expect(
+      reportPlainText({
+        ...STRUCTURED,
+        conclusion: "答え",
+        findings: [{ title: "題", body: "  ", references: [] }],
+        unverified: [],
+        nextSteps: [],
+      }),
+    ).toBe("答え\n\n根拠\n題");
+  });
+
+  test("gives the text of a report that could not take the form as it is", () => {
+    expect(
+      reportPlainText({
+        ...STRUCTURED,
+        conclusion: "平文の\n答え",
+        findings: [],
+        unverified: [],
+        nextSteps: [],
+        unstructured: true,
+      }),
+    ).toBe("平文の\n答え");
   });
 });

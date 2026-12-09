@@ -207,3 +207,76 @@ describe("rehypeAgentText", () => {
     );
   });
 });
+
+// 入れ子の段を、`levels` 段、内側から作る。呼び出しを重ねない。
+function nested(tagName: string, levels: number, leaf: HastNode): HastNode {
+  let tree = leaf;
+  for (let level = 0; level < levels; level++) {
+    tree = element(tagName, {}, tree);
+  }
+  return tree;
+}
+
+function descend(tree: HastNode, steps: number): HastNode | undefined {
+  let node: HastNode | undefined = tree;
+  for (let step = 0; step < steps; step++) node = node?.children?.[0];
+  return node;
+}
+
+describe("a deep nesting", () => {
+  test("keeps no link in a nesting of ten thousand levels, and does not run out of stack", () => {
+    const tree = root(
+      nested("blockquote", 10_000, link("https://example.com/a", text("x"))),
+    );
+
+    const replaced = replaceLinksWithText(tree);
+
+    expect(descend(replaced, 51)).toEqual({ type: "text", value: "x" });
+  });
+
+  test("keeps the elements up to the limit", () => {
+    const tree = root(nested("blockquote", 10, text("x")));
+
+    expect(descend(replaceLinksWithText(tree), 9)?.tagName).toBe("blockquote");
+  });
+
+  test("replaces a link in the levels up to the limit as before", () => {
+    const tree = root(
+      nested("blockquote", 10, link("https://example.com/a", text("page"))),
+    );
+
+    expect(descend(replaceLinksWithText(tree), 11)).toEqual(text("page"));
+  });
+
+  test("replaces a link whose text is below the limit with its text only", () => {
+    const tree = root(
+      nested(
+        "blockquote",
+        45,
+        link("https://example.com/a", nested("em", 20, text("deep"))),
+      ),
+    );
+
+    expect(JSON.stringify(replaceLinksWithText(tree))).not.toContain("href");
+  });
+
+  test("demotes the headings without running out of stack in ten thousand levels", () => {
+    const tree = root(
+      nested("blockquote", 10_000, element("h1", {}, text("x"))),
+    );
+
+    expect(() => demoteHeadings(tree)).not.toThrow();
+  });
+
+  test("turns the levels below the limit of the headings into one text", () => {
+    const tree = root(nested("blockquote", 100, element("h1", {}, text("x"))));
+
+    expect(descend(demoteHeadings(tree), 51)).toEqual(text("x"));
+  });
+
+  test("demotes a heading in the levels up to the limit", () => {
+    const tree = root(nested("blockquote", 10, element("h1", {}, text("x"))));
+
+    expect(descend(demoteHeadings(tree), 11)?.tagName).toBe("h4");
+  });
+});

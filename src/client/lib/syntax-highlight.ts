@@ -1,6 +1,6 @@
 import { common, createLowlight } from "lowlight";
 
-import type { HastNode } from "@/client/lib/phrase-breaks";
+import { type HastNode, MAX_TREE_DEPTH } from "@/client/lib/phrase-breaks";
 
 /**
  * highlight.js が登録していない、SQL の方言の名前。`sql` の別名にする。
@@ -95,13 +95,29 @@ export function highlightCodeBlocks<T extends HastNode>(
   highlighter: Highlighter = LOWLIGHT,
 ): T {
   if (node.children === undefined) return node;
-  const inPre = node.type === "element" && node.tagName === "pre";
   return {
     ...node,
     children: node.children.map((child) =>
-      inPre && isCode(child)
-        ? highlightedCode(child, highlighter)
-        : highlightCodeBlocks(child, highlighter),
+      highlightChild(node, child, highlighter, 1),
+    ),
+  };
+}
+
+// 親の下の子を、色分けする。`depth` が上限(`MAX_TREE_DEPTH`)を超えたら、たどらない。呼び出しを重ねすぎて落ちないため。
+function highlightChild(
+  parent: HastNode,
+  child: HastNode,
+  highlighter: Highlighter,
+  depth: number,
+): HastNode {
+  if (parent.type === "element" && parent.tagName === "pre" && isCode(child)) {
+    return highlightedCode(child, highlighter);
+  }
+  if (child.children === undefined || depth > MAX_TREE_DEPTH) return child;
+  return {
+    ...child,
+    children: child.children.map((grandchild) =>
+      highlightChild(child, grandchild, highlighter, depth + 1),
     ),
   };
 }

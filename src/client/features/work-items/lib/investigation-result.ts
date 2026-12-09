@@ -70,7 +70,12 @@ export function detailEntryOf(
  * - `empty`: 出す報告がない。「まだありません」の1行だけを出す
  */
 export type ResultView =
-  | { readonly kind: "report"; readonly report: ReportData }
+  | {
+      readonly kind: "report";
+      /** 報告を持つ実行の ID。描画が落ちた枠を、別の実行の報告に替わったときに戻すための印。 */
+      readonly runId: string;
+      readonly report: ReportData;
+    }
   | { readonly kind: "unreadable" }
   | { readonly kind: "empty" };
 
@@ -88,11 +93,13 @@ export type ResultView =
  */
 export function resultViewOf(
   item: { readonly kind: WorkItemKind; readonly status: WorkItemStatus },
-  runs: readonly Pick<Run, "report" | "reportUnreadable">[],
+  runs: readonly Pick<Run, "id" | "report" | "reportUnreadable">[],
 ): ResultView {
   const latest = runs[0];
   if (!isReportEntry(item) || latest === undefined) return { kind: "empty" };
-  if (latest.report !== null) return { kind: "report", report: latest.report };
+  if (latest.report !== null) {
+    return { kind: "report", runId: latest.id, report: latest.report };
+  }
   return latest.reportUnreadable ? { kind: "unreadable" } : { kind: "empty" };
 }
 
@@ -191,4 +198,43 @@ export function titleParts(title: string): readonly TextPart[] {
   }
   if (last < title.length) parts.push(plain(title.slice(last)));
   return parts;
+}
+
+// 見出しと本文を、空行で区切って並べる。空の欄は並べない。
+function section(heading: string | undefined, body: string): string {
+  const text = body.trim();
+  if (text === "") return "";
+  return heading === undefined ? text : `${heading}\n${text}`;
+}
+
+/**
+ * 報告を、Markdown として読まない、ただの文にする。
+ *
+ * 報告を Markdown として描けなかったとき(深い入れ子で描画が落ちたときなど)に、代わりに出す。
+ * 上の帯の「完了にする」と「やり直す」は、報告が描けなくても使えるので、読んで決められるようにするため。
+ * 節は、結論、根拠、確かめていないこと、次の一手の順に、空行で区切る。決まった形で書けなかった報告は、結論の欄の平文だけである。
+ *
+ * @param report 調査報告。
+ */
+export function reportPlainText(report: ReportData): string {
+  const layout = reportLayoutOf(report);
+  if (layout.kind === "unstructured") return layout.text;
+  const findings = layout.findings
+    .map((finding) =>
+      [finding.title, finding.body.trim(), ...finding.references]
+        .filter((line) => line !== "")
+        .join("\n"),
+    )
+    .join("\n\n");
+  return [
+    section(undefined, layout.conclusion),
+    section("根拠", findings),
+    section(
+      "確かめていないこと",
+      layout.unverified.map((item) => `- ${item}`).join("\n"),
+    ),
+    section("次の一手", layout.nextSteps.map((item) => `- ${item}`).join("\n")),
+  ]
+    .filter((part) => part !== "")
+    .join("\n\n");
 }

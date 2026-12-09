@@ -136,3 +136,24 @@ describe("AgentMarkdown body", () => {
     expect(render("text")).toContain("text-[15px]/relaxed");
   });
 });
+
+describe("AgentMarkdown with a deep nesting", () => {
+  test("renders a quote nested 7999 levels without running out of stack", () => {
+    expect(readText(`${">".repeat(7999)}a`)).toContain("a");
+  });
+
+  test("renders a list nested a hundred levels", () => {
+    const source = Array.from(
+      { length: 100 },
+      (_, level) => `${"  ".repeat(level)}- item ${level}`,
+    ).join("\n");
+
+    expect(readText(source)).toContain("item 99");
+  });
+
+  test("keeps no link in the levels below the limit", () => {
+    const source = `${">".repeat(80)} [x](https://example.com/a)`;
+
+    expect(render(source)).not.toMatch(/<a[\s>]/);
+  });
+});

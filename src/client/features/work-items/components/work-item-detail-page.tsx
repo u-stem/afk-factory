@@ -33,6 +33,7 @@ import type { PageCommandGroup } from "@/client/components/page-commands";
 import { PageTabs } from "@/client/components/page-tabs";
 import { PendingLabel } from "@/client/components/pending-label";
 import { Phrases } from "@/client/components/phrases";
+import { RenderGuard } from "@/client/components/render-guard";
 import { RepositoryLink } from "@/client/components/repository-link";
 import { Button } from "@/client/components/ui/button";
 import type {
@@ -66,6 +67,7 @@ import {
   type DetailTab,
   detailTabsOf,
   isReportEntry,
+  reportPlainText,
   resultViewOf,
 } from "@/client/features/work-items/lib/investigation-result";
 import {
@@ -611,7 +613,22 @@ function Result({
   runs: readonly Run[];
 }) {
   const view = resultViewOf(item, runs);
-  if (view.kind === "report") return <ReportView report={view.report} />;
+  if (view.kind === "report") {
+    // 報告の Markdown の描画が落ちても、画面全体を落とさない。落ちたときは、報告の文を、そのままの文字で出す。
+    // 上の帯の「完了にする」は、報告が描けなくても押せる。
+    return (
+      <RenderGuard
+        resetKey={view.runId}
+        fallback={
+          <p className="text-[15px]/relaxed wrap-anywhere whitespace-pre-wrap">
+            {reportPlainText(view.report)}
+          </p>
+        }
+      >
+        <ReportView report={view.report} />
+      </RenderGuard>
+    );
+  }
   return (
     <p className="text-[15px] text-muted-foreground">
       {view.kind === "unreadable"
