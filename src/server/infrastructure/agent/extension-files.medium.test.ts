@@ -854,6 +854,28 @@ describe("readRepositoryStage", () => {
       ).toEqual([]);
     });
 
+    test("does not read a skill whose opening delimiter is followed by a no-break space", async () => {
+      const sha = await commitToOrigin({
+        ".claude/skills/guard/SKILL.md": "---\u00A0\nhooks: {}\n---\n",
+      });
+
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skills,
+      ).toEqual([]);
+    });
+
+    test("does not read an agent whose frontmatter is too long to check", async () => {
+      const sha = await commitToOrigin({
+        ".claude/agents/long.md": `---\nname: ${"x".repeat(300_000)}\n---\n`,
+      });
+
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+      ).toEqual([
+        ".claude/agents/long.md: ignored because its frontmatter is longer than 262144 characters",
+      ]);
+    });
+
     test("reads a skill that mentions hooks only in its body", async () => {
       const sha = await commitToOrigin({
         ".claude/skills/docs/SKILL.md": "---\nname: docs\n---\nhooks:\n",

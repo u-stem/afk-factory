@@ -43,7 +43,10 @@ import {
   type StageExtensions,
 } from "@/server/domain/extension";
 import { COMMIT_TRAILER } from "@/server/domain/run";
-import { hasFrontmatterHooks } from "@/server/infrastructure/agent/frontmatter-hooks";
+import {
+  checkFrontmatterHooks,
+  MAX_FRONTMATTER_LENGTH,
+} from "@/server/infrastructure/agent/frontmatter-hooks";
 
 // 本体のファイルは、サーバーのソースと一緒に置き、実行時にこのファイルからの相対で読む。
 const FACTORY_STAGE_DIR = join(import.meta.dir, "factory-stage");
@@ -270,7 +273,7 @@ function noteSkillLinks(entries: readonly TreeEntry[], skipped: string[]) {
 
 // frontmatter に `hooks` を持つか、読めない skill とサブエージェントを、部品から除く。除いた理由は、`skipped` に足す。
 // `hooks` は、呼び出されたときに、道具の呼び出しの外で、ホストのコマンドを動かせる。信頼しないリポジトリの拡張には渡さない。
-// 読めないものは、`hooks` の有無を確かめられないので、同じく除く。
+// 読めないものと、frontmatter が長すぎて調べないものは、`hooks` の有無を確かめられないので、同じく除く。
 async function withoutHooks(
   git: GitWorkspace,
   fullName: string,
@@ -289,12 +292,7 @@ async function withoutHooks(
           note: `${path}: ignored because its content could not be read`,
         };
       }
-      return {
-        item,
-        note: hasFrontmatterHooks(text)
-          ? `${path}: ignored because its frontmatter has hooks`
-          : undefined,
-      };
+      return { item, note: frontmatterNote(path, text) };
     }),
   );
   const kept: NamedItem[] = [];
@@ -303,6 +301,18 @@ async function withoutHooks(
     else skipped.push(note);
   }
   return kept;
+}
+
+// frontmatter が、渡せない理由を持てば、その理由の文。持たなければ undefined。
+function frontmatterNote(path: string, text: string): string | undefined {
+  switch (checkFrontmatterHooks(text)) {
+    case "hooks":
+      return `${path}: ignored because its frontmatter has hooks`;
+    case "too_large":
+      return `${path}: ignored because its frontmatter is longer than ${MAX_FRONTMATTER_LENGTH} characters`;
+    case "none":
+      return undefined;
+  }
 }
 
 // 指示のファイルを読んだ結果。読めたファイルか、読まずに捨てた理由。
@@ -411,7 +421,7 @@ async function readInstructionFiles(
  * 読めない JSON は、その部品がないものとして扱い、警告を残す。
  * skill は `SKILL.md` があるフォルダだけを数える。ないものを数えると、`system/init` に現れず食い違いになるため。
  * シンボリックリンクとサブモジュールの skill とサブエージェントは読まず、警告を残す。
- * frontmatter に `hooks` のキーを持つ skill とサブエージェントも、読まず、警告を残す(`hasFrontmatterHooks`)。
+ * frontmatter に `hooks` のキーを持つ skill とサブエージェントも、読まず、警告を残す(`checkFrontmatterHooks`)。
  *
  * `.mcp.json` のサーバーのうち、このファクトリー自身の入口(ループバックのこのサーバーの `/mcp`)を指すものは渡さない。
  * リポジトリに「プロジェクトの範囲」で登録されていると、その作業のフォルダのエージェントが、ファクトリーを操作するツールを持ってしまうため。
