@@ -1036,15 +1036,10 @@ function clearAccessBlock(deps: StartNextDeps, workItemId: string): void {
     reason !== "missing_config" &&
     reason !== "invalid_config" &&
     reason !== "config_present" &&
-    !isExtensionReason(reason)
+    !hasBlockOf(deps.blocks, workItemId, "extension")
   ) {
     deps.blocks.delete(workItemId);
   }
-}
-
-// 拡張リポジトリの印の理由か。
-function isExtensionReason(reason: string | undefined): boolean {
-  return reason === "extension_unavailable" || reason === "extension_invalid";
 }
 
 // 項目に、`kind` の印があるか。
@@ -1059,14 +1054,14 @@ function hasBlockOf(
 
 // 設定のファイルの印を外す。拡張リポジトリの印は、`hasExtension` が受け持つので残す。
 function clearConfigBlock(deps: StartNextDeps, workItemId: string): void {
-  if (!isExtensionReason(deps.blocks.get(workItemId)?.reason)) {
+  if (!hasBlockOf(deps.blocks, workItemId, "extension")) {
     deps.blocks.delete(workItemId);
   }
 }
 
 // 拡張リポジトリの印を外す。
 function clearExtensionBlock(deps: StartNextDeps, workItemId: string): void {
-  if (isExtensionReason(deps.blocks.get(workItemId)?.reason)) {
+  if (hasBlockOf(deps.blocks, workItemId, "extension")) {
     deps.blocks.delete(workItemId);
   }
 }
