@@ -201,6 +201,7 @@ export type SeededIds = {
  * - `request-changes`: 修正依頼のダイアログを開く(「修正依頼・質問」のボタンを押す)
  * - `close-and-retry`: PR を閉じてやり直す確認のダイアログを開く(確認待ちの「やり直す」のボタンを押す)。理由は選ばない
  * - `close-and-retry-reason`: 同じダイアログを開き、閉じる理由(方針違い)を選ぶ
+ * - `create-extension`: 拡張リポジトリを新しく作るダイアログを開く(拡張リポジトリを結んでいないプロダクトの、「新しく作る」のボタンを押す)。押さないので、偽の gh の `repo create` は、撮影では呼ばれない
  *
  * 操作の中身は `openers.ts` にある。
  */
@@ -209,7 +210,8 @@ export type Opener =
   | "add-setup-in-progress"
   | "request-changes"
   | "close-and-retry"
-  | "close-and-retry-reason";
+  | "close-and-retry-reason"
+  | "create-extension";
 
 // 操作ごとの、開くページ。
 const OPENER_PAGES: readonly (readonly [Opener, Path])[] = [
@@ -221,6 +223,8 @@ const OPENER_PAGES: readonly (readonly [Opener, Path])[] = [
   // 閉じる理由を選ぶ前と、選んだ後の、確認のダイアログ。
   ["close-and-retry", REVIEW_ITEM_PATH],
   ["close-and-retry-reason", REVIEW_ITEM_PATH],
+  // 拡張リポジトリを結んでいない「ストア」の設定の画面から、作るダイアログ。
+  ["create-extension", STORE_SETTINGS_PATH],
 ];
 
 // 見本の流れの最後に、修正の実行が進行中になってから撮る画面。ほかの画面は、その前に撮る。
