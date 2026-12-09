@@ -63,62 +63,57 @@ export function detailEntryOf(
 }
 
 /**
- * 「調査結果」のタブが出す報告。
+ * 「調査結果」のタブが出すもの。
  *
- * - `runId`、`attempt`: 報告を持つ実行と、その回数
- * - `replaced`: やり直した後の、新しい回がまだ報告を持たないか。真なら、出す報告は古い回のものである
+ * - `report`: 出す報告
+ * - `empty`: 出す報告がない。「まだありません」の1行だけを出す
  */
-export type ShownReport = {
-  readonly runId: string;
-  readonly attempt: number;
-  readonly report: ReportData;
-  readonly replaced: boolean;
-};
+export type ResultView =
+  | { readonly kind: "report"; readonly report: ReportData }
+  | { readonly kind: "empty" };
 
 /**
- * 「調査結果」のタブが出す報告を選ぶ。
+ * 「調査結果」のタブが出すものを選ぶ。
  *
- * 報告は、それを書いた実行のものである。報告を持つ、いちばん新しい実行のものを出す。
- * それより新しい実行が、まだ報告を持たないとき(やり直して、進行中か、失敗)は、`replaced` を立てる。古い回の結果と分かるようにするため。
+ * 結果を読める状態(`isReportEntry`、結果確認待ちと完了)で、いちばん新しい実行が報告を持つときだけ、その報告を出す。
+ * ほかの状態(やり直した後の、待機中、進行中、失敗など)では、前の回の報告を出さない。
+ * 説明を直せる状態で、前の問いへの答えを、今の問いの答えと読み違えないため。
  *
+ * @param item 作業項目の種別と状態。
  * @param runs 作業項目の実行。新しい順。
- * @returns 出す報告。どの実行も報告を持たなければ undefined。
  */
-export function reportOfRuns(
-  runs: readonly Pick<Run, "id" | "attempt" | "report">[],
-): ShownReport | undefined {
-  const index = runs.findIndex((run) => run.report !== null);
-  const run = runs[index];
-  if (run === undefined || run.report === null) return undefined;
-  return {
-    runId: run.id,
-    attempt: run.attempt,
-    report: run.report,
-    replaced: index > 0,
-  };
+export function resultViewOf(
+  item: { readonly kind: WorkItemKind; readonly status: WorkItemStatus },
+  runs: readonly Pick<Run, "report">[],
+): ResultView {
+  const report = runs[0]?.report ?? null;
+  return isReportEntry(item) && report !== null
+    ? { kind: "report", report }
+    : { kind: "empty" };
 }
 
 /**
  * 実行のタブの、回の見出しの下に出す、報告への一行。
  *
  * - `open`: この回の報告を、「調査結果」のタブが出している。そのタブへ移るリンクを出す
- * - `replaced`: この回の報告は、やり直した後の回に替わって、どこにも出ていない。文だけを出す
+ * - `discarded`: この回の報告は、やり直しで破棄された。文だけを出す
  *
  * 報告の全文は、回の中に出さない。同じ文を2か所に出さないため。
  *
+ * @param item 作業項目の種別と状態。
  * @param runs 作業項目の実行。新しい順。
  * @param runId 調べる回の実行の ID。
- * @returns 出す一行。報告を持たない回は undefined。
+ * @returns 出す一行の種類。報告を持たない回は undefined。
  */
 export function attemptReportNote(
+  item: { readonly kind: WorkItemKind; readonly status: WorkItemStatus },
   runs: readonly Pick<Run, "id" | "report">[],
   runId: string,
-): { readonly kind: "open" | "replaced" } | undefined {
+): "open" | "discarded" | undefined {
   const run = runs.find((candidate) => candidate.id === runId);
   if (run === undefined || run.report === null) return undefined;
-  // 「調査結果」のタブが出すのは、報告を持つ、いちばん新しい実行のもの(`reportOfRuns`)。
-  const shown = runs.find((candidate) => candidate.report !== null);
-  return { kind: run.id === shown?.id ? "open" : "replaced" };
+  // 「調査結果」のタブが出すのは、いちばん新しい実行の報告だけ(`resultViewOf`)。
+  return isReportEntry(item) && runs[0]?.id === runId ? "open" : "discarded";
 }
 
 /** 報告の根拠の1件。 */

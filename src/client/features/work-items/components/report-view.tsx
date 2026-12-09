@@ -1,15 +1,13 @@
 import { useId } from "react";
 
 import { PathText } from "@/client/components/path-text";
-import { Phrases } from "@/client/components/phrases";
 import { TextParts } from "@/client/components/text-parts";
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import {
+  type ReportData,
   reportLayoutOf,
-  type ShownReport,
   titleParts,
 } from "@/client/features/work-items/lib/investigation-result";
-import { attemptText } from "@/client/features/work-items/lib/run-labels";
 import { REPORT_TRUNCATED_TEXT } from "@/shared/run-labels";
 
 // 節の見出し。本文より小さく控えめにし、節の題としてだけ働かせる(属性の欄のラベルと同じ大きさと色)。
@@ -77,21 +75,13 @@ function ListSection({
  *
  * 文はすべて、エージェントが書いたものなので、リンクを出さない(`AgentMarkdown`)。
  * 本文は、説明と同じ字組みにする。文の中身は動かさず、内側にスクロールの箱を作らない(囲みコードだけが横に流れる)。
- * 報告を書いた回が、やり直した後の回に替わっているとき(`replaced`)は、どの回の結果かを、最初に静かに添える。
  */
-export function ReportView({ view }: { view: ShownReport }) {
-  const layout = reportLayoutOf(view.report);
+export function ReportView({ report }: { report: ReportData }) {
+  const layout = reportLayoutOf(report);
   const conclusionId = useId();
   const findingsId = useId();
   return (
     <div className="flex flex-col gap-10">
-      {view.replaced && (
-        <p className="text-[13px] text-pretty text-muted-foreground">
-          <Phrases
-            text={`${attemptText(view.attempt)}の結果です。やり直した後の回には、まだ結果がありません。`}
-          />
-        </p>
-      )}
       {layout.kind === "unstructured" ? (
         <AgentMarkdown source={layout.text} />
       ) : (
@@ -131,7 +121,7 @@ export function ReportView({ view }: { view: ShownReport }) {
           )}
         </>
       )}
-      {view.report.truncated && (
+      {report.truncated && (
         <p className="text-[13px] text-muted-foreground">
           {REPORT_TRUNCATED_TEXT}
         </p>

@@ -159,7 +159,7 @@ function AttemptPullRequest({
 }
 
 // 調査の回の見出しの下に付け足す、報告への一行。報告の全文は、「調査結果」のタブにあるので、回の中には出さない。
-// 報告を、そのタブが出している回には、そのタブへ移るリンクを置く。やり直した後の回に替わった報告には、文だけを置く。
+// 報告を、そのタブが出している回には、そのタブへ移るリンクを置く。やり直しで破棄された報告には、文だけを置く。
 // 見出しのボタンを広げた面(after)より上に重ね、押しても開閉しないようにする(PR のリンクと同じ)。
 function AttemptReportNote({
   itemId,
@@ -170,7 +170,7 @@ function AttemptReportNote({
 }) {
   return (
     <p className="pt-0.5 text-[13px] text-muted-foreground">
-      {note.kind === "open" ? (
+      {note === "open" ? (
         <Link
           to="/items/$id/result"
           params={{ id: itemId }}
@@ -179,7 +179,7 @@ function AttemptReportNote({
           調査結果を開く
         </Link>
       ) : (
-        <Phrases text="この回の結果は、新しい回の結果に替わりました" />
+        <Phrases text="この回の結果は、やり直しで破棄されました" />
       )}
     </p>
   );
@@ -537,7 +537,11 @@ function Attempt({
   const pullRequest = attemptPullRequestOf(run, currentPrUrl);
   const failure = attemptFailureOf(run, newest, itemStatus);
   const expandable = isAttemptExpandable(run);
-  const reportNote = attemptReportNote(runs, run.id);
+  const reportNote = attemptReportNote(
+    { kind: itemKind, status: itemStatus },
+    runs,
+    run.id,
+  );
   return (
     <AttemptItem newest={newest} last={last}>
       <AttemptHeader

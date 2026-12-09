@@ -7,7 +7,7 @@ import {
   isReportEntry,
   type ReportData,
   reportLayoutOf,
-  reportOfRuns,
+  resultViewOf,
   titleParts,
 } from "@/client/features/work-items/lib/investigation-result";
 
@@ -99,29 +99,49 @@ describe("detailEntryOf", () => {
   });
 });
 
-describe("reportOfRuns", () => {
-  const OLD = { id: "run-1", attempt: 1, report: STRUCTURED };
-  const NEW_WITHOUT = { id: "run-2", attempt: 2, report: null };
-  const NEW_WITH = { id: "run-3", attempt: 3, report: STRUCTURED };
+describe("resultViewOf", () => {
+  const WITH = { id: "run-2", report: STRUCTURED };
+  const WITHOUT = { id: "run-2", report: null };
+  const OLD = { id: "run-1", report: STRUCTURED };
+  const REPORTED = { kind: "investigation", status: "reported" } as const;
 
-  test("is undefined while no run has a report", () => {
-    expect(reportOfRuns([NEW_WITHOUT])).toBeUndefined();
+  test.each(["reported", "done"] as const)(
+    "shows the report of the latest run of an investigation that is %s",
+    (status) => {
+      expect(
+        resultViewOf({ kind: "investigation", status }, [WITH, OLD]),
+      ).toEqual({ kind: "report", report: STRUCTURED });
+    },
+  );
+
+  test.each([
+    "todo",
+    "running",
+    "paused",
+    "failed",
+    "canceled",
+    "on_hold",
+  ] as const)(
+    "shows no report of an investigation that is %s, although an older run has one",
+    (status) => {
+      expect(
+        resultViewOf({ kind: "investigation", status }, [WITHOUT, OLD]),
+      ).toEqual({ kind: "empty" });
+    },
+  );
+
+  test("shows no report of an investigation that waits again, although the latest run still has one", () => {
+    expect(
+      resultViewOf({ kind: "investigation", status: "todo" }, [WITH]),
+    ).toEqual({ kind: "empty" });
   });
 
-  test("takes the report of the latest run that has one", () => {
-    expect(reportOfRuns([NEW_WITH, NEW_WITHOUT, OLD])?.runId).toBe("run-3");
+  test("shows nothing while the latest run has no report", () => {
+    expect(resultViewOf(REPORTED, [WITHOUT, OLD])).toEqual({ kind: "empty" });
   });
 
-  test("is not replaced when the latest run has the report", () => {
-    expect(reportOfRuns([NEW_WITH, OLD])?.replaced).toBe(false);
-  });
-
-  test("is replaced when a later run has no report yet", () => {
-    expect(reportOfRuns([NEW_WITHOUT, OLD])?.replaced).toBe(true);
-  });
-
-  test("keeps the attempt number of the run", () => {
-    expect(reportOfRuns([NEW_WITHOUT, OLD])?.attempt).toBe(1);
+  test("shows nothing without a run", () => {
+    expect(resultViewOf(REPORTED, [])).toEqual({ kind: "empty" });
   });
 });
 
@@ -131,17 +151,32 @@ describe("attemptReportNote", () => {
     { id: "run-2", report: null },
     { id: "run-1", report: STRUCTURED },
   ];
+  const REPORTED = { kind: "investigation", status: "reported" } as const;
 
   test("points to the result tab for the run whose report the tab shows", () => {
-    expect(attemptReportNote(RUNS, "run-3")).toEqual({ kind: "open" });
+    expect(attemptReportNote(REPORTED, RUNS, "run-3")).toBe("open");
   });
 
-  test("says an older report was replaced", () => {
-    expect(attemptReportNote(RUNS, "run-1")).toEqual({ kind: "replaced" });
+  test("says an older report was discarded", () => {
+    expect(attemptReportNote(REPORTED, RUNS, "run-1")).toBe("discarded");
+  });
+
+  test("says the report of the latest run was discarded once the item waits again", () => {
+    expect(
+      attemptReportNote(
+        { kind: "investigation", status: "todo" },
+        RUNS,
+        "run-3",
+      ),
+    ).toBe("discarded");
   });
 
   test("says nothing for a run without a report", () => {
-    expect(attemptReportNote(RUNS, "run-2")).toBeUndefined();
+    expect(attemptReportNote(REPORTED, RUNS, "run-2")).toBeUndefined();
+  });
+
+  test("says nothing for a run that is not in the list", () => {
+    expect(attemptReportNote(REPORTED, RUNS, "run-9")).toBeUndefined();
   });
 });
 

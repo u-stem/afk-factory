@@ -66,7 +66,7 @@ import {
   type DetailTab,
   detailTabsOf,
   isReportEntry,
-  reportOfRuns,
+  resultViewOf,
 } from "@/client/features/work-items/lib/investigation-result";
 import {
   acceptsActionClick,
@@ -601,14 +601,21 @@ function Description({ source }: { source: string }) {
 
 // 調査結果のタブの本文。タブの名前が「調査結果」なので、見出しは付けない。
 // 報告がまだなければ、実行のタブの空の文と同じ形の1行だけを出す。
-function Result({ runs }: { runs: readonly Run[] }) {
-  const shown = reportOfRuns(runs);
-  return shown === undefined ? (
+// 結果を読める状態(結果確認待ちと完了)のときだけ、報告を出す(`resultViewOf`)。やり直した後は、前の回の報告を出さない。
+function Result({
+  item,
+  runs,
+}: {
+  item: Pick<WorkItemDetail, "kind" | "status">;
+  runs: readonly Run[];
+}) {
+  const view = resultViewOf(item, runs);
+  return view.kind === "report" ? (
+    <ReportView report={view.report} />
+  ) : (
     <p className="text-[15px] text-muted-foreground">
       調査結果はまだありません。
     </p>
-  ) : (
-    <ReportView view={shown} />
   );
 }
 
@@ -623,7 +630,7 @@ function Result({ runs }: { runs: readonly Run[] }) {
  * 進行中は、「状態」の値の下に、一覧の行と同じ段階と経った時間を出す。
  * 項目が進まない理由(失敗、一時停止、着手できない)は、実行のタブの本文の先頭の知らせの帯(`StallNotice`)に出す。
  * 見出しの下のタブで、説明(`/items/$id`)と実行(`/items/$id/runs`)を切り替える。調査の項目は、その間に調査結果(`/items/$id/result`)を持つ。
- * 調査結果のタブは、報告を持つ、いちばん新しい実行の報告を出す(`reportOfRuns`)。実行のタブの回は、その報告へ移る一行だけを出す。
+ * 調査結果のタブは、結果確認待ちと完了のときだけ、いちばん新しい実行の報告を出す(`resultViewOf`)。実行のタブの回は、その報告へ移る一行だけを出す。
  *
  * @param tab 描くタブ。
  * @param runs 作業項目の実行。新しい順。
@@ -982,7 +989,7 @@ function WorkItemDetailView({
           {tab === "description" ? (
             <Description source={item.description} />
           ) : tab === "result" ? (
-            <Result runs={runs} />
+            <Result item={item} runs={runs} />
           ) : (
             <>
               {/* 項目が進まない理由。説明のタブは項目の中身を持つので、進み具合と同じ実行のタブにだけ出す。 */}
