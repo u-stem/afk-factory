@@ -8,7 +8,10 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
-import { workItemStatusChanges } from "@/server/infrastructure/db/schema";
+import {
+  changeRequests,
+  workItemStatusChanges,
+} from "@/server/infrastructure/db/schema";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -124,6 +127,7 @@ describe("createSqliteMetricsSource", () => {
         outcome: "merged",
         closeReason: null,
         humanCommitCount: 2,
+        humanChangeRequestCount: 0,
         fixCount: 1,
         createdAt: CREATED_AT.getTime(),
         reviewedAt: INSIDE.getTime(),
@@ -331,6 +335,147 @@ describe("createSqliteMetricsSource", () => {
     db.run(sql`UPDATE runs SET result = 'nope' WHERE id = 'run-1'`);
 
     expect(() => read()).toThrow("Invalid run row run-1: result invalid_value");
+  });
+});
+
+describe("human change requests", () => {
+  function addRequest(
+    id: string,
+    originRunId: string,
+    columns: {
+      readonly runId?: string;
+      readonly withdrawnAt?: Date;
+      readonly source?: string;
+    } = {},
+  ) {
+    db.insert(changeRequests)
+      .values({
+        id,
+        workItemId: "item-a",
+        originRunId,
+        source: columns.source ?? "human",
+        findings: "Fix it",
+        requestedAt: INSIDE,
+        runId: columns.runId ?? null,
+        withdrawnAt: columns.withdrawnAt ?? null,
+      })
+      .run();
+  }
+
+  // 作業項目の PR を、実行がマージか閉じるかで終える。
+  function endPullRequest(
+    runId: string,
+    reason: "pr_merged" | "pr_closed",
+    at: Date = LATER,
+  ) {
+    addChange("item-a", runId, {
+      from: "in_review",
+      to: reason === "pr_merged" ? "done" : "canceled",
+      at,
+      reason,
+      actor: "factory",
+    });
+  }
+
+  function countsByRun() {
+    return read().pullRequests.map((pr) => [
+      pr.runId,
+      pr.humanChangeRequestCount,
+    ]);
+  }
+
+  beforeEach(() => {
+    addItem("item-a");
+    addRun("run-1", "item-a", INSIDE, { result: "succeeded", prNumber: 7 });
+  });
+
+  test("counts the requests that started a run on a merged pull request", () => {
+    addRun("run-2", "item-a", LATER);
+    addRun("run-3", "item-a", LATER);
+    addRequest("req-1", "run-1", { runId: "run-2" });
+    addRequest("req-2", "run-1", { runId: "run-3" });
+    endPullRequest("run-1", "pr_merged");
+
+    expect(countsByRun()).toEqual([["run-1", 2]]);
+  });
+
+  test("counts the requests that started a run on a closed pull request", () => {
+    addRun("run-2", "item-a", LATER);
+    addRequest("req-1", "run-1", { runId: "run-2" });
+    endPullRequest("run-1", "pr_closed");
+
+    expect(countsByRun()).toEqual([["run-1", 1]]);
+  });
+
+  test("has no requests for a pull request nobody asked to change", () => {
+    endPullRequest("run-1", "pr_merged");
+
+    expect(countsByRun()).toEqual([["run-1", 0]]);
+  });
+
+  test("does not count a request that has not started a run", () => {
+    addRequest("req-1", "run-1");
+    endPullRequest("run-1", "pr_merged");
+
+    expect(countsByRun()).toEqual([["run-1", 0]]);
+  });
+
+  test("counts only the started request when another one is still waiting", () => {
+    addRun("run-2", "item-a", LATER);
+    addRequest("req-1", "run-1", { runId: "run-2" });
+    addRequest("req-2", "run-1");
+    endPullRequest("run-1", "pr_merged");
+
+    expect(countsByRun()).toEqual([["run-1", 1]]);
+  });
+
+  test("does not count a withdrawn request that has not started a run", () => {
+    addRequest("req-1", "run-1", { withdrawnAt: LATER });
+    endPullRequest("run-1", "pr_merged");
+
+    expect(countsByRun()).toEqual([["run-1", 0]]);
+  });
+
+  test("counts a withdrawn request that had started a run", () => {
+    addRun("run-2", "item-a", LATER);
+    addRequest("req-1", "run-1", { runId: "run-2", withdrawnAt: LATER });
+    endPullRequest("run-1", "pr_merged");
+
+    expect(countsByRun()).toEqual([["run-1", 1]]);
+  });
+
+  test("does not count a request of another source", () => {
+    addRun("run-2", "item-a", LATER);
+    addRequest("req-1", "run-1", { runId: "run-2", source: "other" });
+    endPullRequest("run-1", "pr_merged");
+
+    expect(countsByRun()).toEqual([["run-1", 0]]);
+  });
+
+  // 同じ作業項目の、PR を作った2つの実行に、それぞれの依頼を結ぶ。依頼で始めた実行は、数える先を変えない。
+  test("counts the requests for the run that made each pull request", () => {
+    addRun("run-2", "item-a", LATER, { result: "succeeded", prNumber: 8 });
+    addRun("run-3", "item-a", LATER);
+    addRun("run-4", "item-a", LATER);
+    addRun("run-5", "item-a", LATER);
+    addRequest("req-1", "run-1", { runId: "run-3" });
+    addRequest("req-2", "run-1", { runId: "run-4" });
+    addRequest("req-3", "run-2", { runId: "run-5" });
+    endPullRequest("run-1", "pr_closed", INSIDE);
+    endPullRequest("run-2", "pr_merged");
+
+    expect(countsByRun()).toEqual([
+      ["run-1", 2],
+      ["run-2", 1],
+    ]);
+  });
+
+  test("does not count the requests of a pull request outside the period", () => {
+    addRun("run-2", "item-a", LATER);
+    addRequest("req-1", "run-1", { runId: "run-2" });
+    endPullRequest("run-1", "pr_merged", OUTSIDE);
+
+    expect(countsByRun()).toEqual([]);
   });
 });
 

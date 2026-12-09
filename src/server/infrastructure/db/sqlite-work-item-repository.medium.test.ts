@@ -11,7 +11,10 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
-import { workItemStatusChanges } from "@/server/infrastructure/db/schema";
+import {
+  changeRequests,
+  workItemStatusChanges,
+} from "@/server/infrastructure/db/schema";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -837,6 +840,46 @@ describe("number", () => {
     repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
 
     expect(db.values(sql`SELECT id FROM runs`)).toEqual([["run-of-alive"]]);
+  });
+
+  // 依頼は作業項目と実行の両方を指す。PR を作った実行と、依頼で始めた実行の2つを持つ項目に、依頼を足す。
+  function addChangeRequestFor(id: string) {
+    const runRepository = createSqliteRunRepository(db);
+    for (const suffix of ["origin", "revision"]) {
+      runRepository.add({
+        id: `run-${suffix}-of-${id}`,
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CREATED_AT,
+      });
+    }
+    db.insert(changeRequests)
+      .values({
+        id: `request-of-${id}`,
+        workItemId: id,
+        originRunId: `run-origin-of-${id}`,
+        source: "human",
+        findings: "Fix it",
+        requestedAt: CREATED_AT,
+        runId: `run-revision-of-${id}`,
+        withdrawnAt: null,
+      })
+      .run();
+  }
+
+  // 依頼を、実行より先に消さないと、外部キーが実行の削除を止める。
+  test("purges the change requests of the purged items and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    addChangeRequestFor("before");
+    addChangeRequestFor("alive");
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT id FROM change_requests`)).toEqual([
+      ["request-of-alive"],
+    ]);
   });
 
   test("schedules the cleanup of the runs of a purged item", () => {

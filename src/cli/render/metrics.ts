@@ -50,7 +50,7 @@ function periodText(period: {
  *
  * 見出しの幅は、全角の字を2として数え、値の始まりをそろえる。
  * 出せない数字は「—」にする。
- * 確かめのための数(`humanCommitTotal`、`uncountedMergeCount`)は出さない。`--json` が返す。
+ * 確かめのための数(`humanCommitTotal`、`humanChangeRequestTotal`、`uncountedMergeCount`)は出さない。`--json` が返す。
  *
  * @param metrics 期間の数字。
  * @param period 指定された日付。1行目に出す。サーバーが、暦にある日付と確かめたものだけが入る。
@@ -81,6 +81,8 @@ export function renderMetrics(
       "閉じた理由: まだ選んでいない",
       String(metrics.closeReasonCounts.unset),
     ),
+    // 主な指標。人がコミットも修正依頼も足さずにマージした割合を、人のコミットだけで数える割合の上に置く。
+    row("人の手を入れずにマージ", ratioText(metrics.mergedUntouched)),
     row(
       "人がコミットを足さずにマージ",
       ratioText(metrics.mergedWithoutHumanCommits),

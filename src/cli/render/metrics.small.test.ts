@@ -38,6 +38,7 @@ describe("renderMetrics", () => {
       ["閉じた理由: 大きすぎる", "0"],
       ["閉じた理由: その他", "0"],
       ["閉じた理由: まだ選んでいない", "0"],
+      ["人の手を入れずにマージ", "33%（1 / 3）"],
       ["人がコミットを足さずにマージ", "67%（2 / 3）"],
       ["直しの回数の平均", "0.5"],
       ["止まった割合", "17%（1 / 6）"],
@@ -73,7 +74,28 @@ describe("renderMetrics", () => {
     expect(text).not.toContain("コミットの合計");
   });
 
+  test("leaves out the total of the change requests", () => {
+    const text = renderMetrics(metrics(), PERIOD, PLAIN).join("\n");
+
+    expect(text).not.toContain("修正依頼の合計");
+  });
+
+  test("puts the main number before the number without human commits", () => {
+    const labels = pairs(renderMetrics(metrics(), PERIOD, PLAIN)).map(
+      ([label]) => label,
+    );
+
+    expect(labels.indexOf("人の手を入れずにマージ")).toBe(
+      labels.indexOf("人がコミットを足さずにマージ") - 1,
+    );
+  });
+
   test.each([
+    [
+      "no main ratio",
+      { mergedUntouched: { numerator: 0, denominator: 0 } },
+      "人の手を入れずにマージ",
+    ],
     [
       "no ratio",
       { mergedWithoutHumanCommits: { numerator: 0, denominator: 0 } },

@@ -24,6 +24,8 @@ export type PullRequestOutcome = {
   readonly closeReason: CloseReason | null;
   /** 人が足したコミットの数。数えていないか、閉じた PR なら null。 */
   readonly humanCommitCount: number | null;
+  /** この実行が作った PR に、人が出した修正依頼のうち、実行を始めたものの数。 */
+  readonly humanChangeRequestCount: number;
   readonly fixCount: number;
   /** 作業項目を登録した時刻。 */
   readonly createdAt: number;
@@ -58,11 +60,15 @@ export type Metrics = {
   readonly closedCount: number;
   /** 閉じた PR の、理由ごとの数。`unset` はまだ選んでいないもの。 */
   readonly closeReasonCounts: Readonly<Record<CloseReason | "unset", number>>;
-  /** 主な指標。人がコミットを足さずにマージされた PR の、終わった PR の中の割合。 */
+  /** 主な指標。人がコミットも修正依頼も足さずにマージされた PR の、終わった PR の中の割合。 */
+  readonly mergedUntouched: Ratio;
+  /** 人がコミットを足さずにマージされた PR の、終わった PR の中の割合。修正依頼は見ない。 */
   readonly mergedWithoutHumanCommits: Ratio;
   /** 数えたマージの、人のコミットの合計。 */
   readonly humanCommitTotal: number;
-  /** 人のコミットを数えられなかったマージの数。主な指標から外したもの。 */
+  /** 終わった PR の、人の修正依頼の合計。実行を始めたものだけを数える。 */
+  readonly humanChangeRequestTotal: number;
+  /** 人のコミットを数えられなかったマージの数。`mergedUntouched` と `mergedWithoutHumanCommits` の両方から外したもの。 */
   readonly uncountedMergeCount: number;
   readonly averageFixCount: number | null;
   readonly stoppedRuns: Ratio;
@@ -119,6 +125,9 @@ function closeReasonCounts(
  *
  * 主な指標の分母は、マージされた PR と閉じられた PR の合計である。開いている PR は入れない。
  * 人のコミットの数が null のマージは、分母と分子の両方から外す。閉じた PR は数えないので、null でも分母に入れる。
+ * 人がコミットも修正依頼も足さずにマージされた PR の割合(`mergedUntouched`)は、同じ分母を使い、
+ * 分子には、人のコミットが 0 で、実行を始めた修正依頼も 0 のマージだけを入れる。
+ * 修正依頼の合計は、マージと閉じた PR のすべてを足す。
  * 止まった割合は、期間の中に始めた実行のうち、失敗したものと、ファクトリーが一時停止にしたことがあるものの割合である。
  * マージ1件あたりの費用と時間は、マージされた作業項目のすべての実行の合計を、マージの数で割る。
  *
@@ -131,16 +140,26 @@ export function computeMetrics(input: MetricsInput): Metrics {
   const counts = merged.flatMap((pr) =>
     pr.humanCommitCount === null ? [] : [pr.humanCommitCount],
   );
+  const denominator = counts.length + closed.length;
   return {
     pullRequestCount: input.pullRequests.length,
     mergedCount: merged.length,
     closedCount: closed.length,
     closeReasonCounts: closeReasonCounts(closed),
+    mergedUntouched: {
+      numerator: merged.filter(
+        (pr) => pr.humanCommitCount === 0 && pr.humanChangeRequestCount === 0,
+      ).length,
+      denominator,
+    },
     mergedWithoutHumanCommits: {
       numerator: counts.filter((count) => count === 0).length,
-      denominator: counts.length + closed.length,
+      denominator,
     },
     humanCommitTotal: sum(counts),
+    humanChangeRequestTotal: sum(
+      input.pullRequests.map((pr) => pr.humanChangeRequestCount),
+    ),
     uncountedMergeCount: merged.length - counts.length,
     averageFixCount: average(input.pullRequests.map((pr) => pr.fixCount)),
     stoppedRuns: {

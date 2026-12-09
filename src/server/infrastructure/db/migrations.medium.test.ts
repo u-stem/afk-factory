@@ -953,3 +953,67 @@ describe("0040_drop_ci_exposure", () => {
     ).toEqual([{ name: "acme/web" }]);
   });
 });
+
+describe("0041_add_change_requests", () => {
+  beforeEach(() => {
+    for (const file of migrationFiles()) runMigration(file);
+    db.run("PRAGMA foreign_keys = ON");
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES ('item-a', 't', 'feature', '', 0, 'todo', 0, 0, 1)`,
+    );
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+       VALUES ('run-1', 'item-a', 1, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 0, 0, 0),
+              ('run-2', 'item-a', 2, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 0, 0, 0)`,
+    );
+  });
+
+  function insertRequest(
+    id: string,
+    columns: { workItemId?: string; originRunId?: string; runId?: string } = {},
+  ) {
+    db.run(
+      `INSERT INTO change_requests (id, work_item_id, origin_run_id, source, findings, requested_at, run_id)
+       VALUES (?, ?, ?, 'human', 'Fix it', 0, ?)`,
+      [
+        id,
+        columns.workItemId ?? "item-a",
+        columns.originRunId ?? "run-1",
+        columns.runId ?? null,
+      ],
+    );
+  }
+
+  test("allows many requests that have not started a run", () => {
+    insertRequest("a");
+
+    expect(() => insertRequest("b")).not.toThrow();
+  });
+
+  test("refuses two requests that started the same run", () => {
+    insertRequest("a", { runId: "run-2" });
+
+    expect(() => insertRequest("b", { runId: "run-2" })).toThrow(
+      "UNIQUE constraint failed: change_requests.run_id",
+    );
+  });
+
+  test("refuses a request for a work item that does not exist", () => {
+    expect(() => insertRequest("a", { workItemId: "missing" })).toThrow(
+      "FOREIGN KEY constraint failed",
+    );
+  });
+
+  test("refuses a request for a run that does not exist", () => {
+    expect(() => insertRequest("a", { originRunId: "missing" })).toThrow(
+      "FOREIGN KEY constraint failed",
+    );
+  });
+
+  test("refuses a request that started a run that does not exist", () => {
+    expect(() => insertRequest("a", { runId: "missing" })).toThrow(
+      "FOREIGN KEY constraint failed",
+    );
+  });
+});
