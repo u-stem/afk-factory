@@ -426,7 +426,7 @@
 | `change_request_id` | text    | 返信した依頼。NOT NULL。`change_requests.id` への外部キー                                        |
 | `entry_id`          | text    | 返信した依頼の中身。`change_request_entries.id` への外部キー。NULL なら、依頼ごとの知らせ        |
 | `state`             | text    | 投稿の状態。NOT NULL。値は `posting`、`posted`、`posted_frame_only`、`held`、`failed`、`skipped` |
-| `reason`            | text    | 状態の理由の区分。NULL ならない                                                                  |
+| `reason`            | text    | 状態の理由の区分。NULL なら、理由がない                                                          |
 | `attempts`          | integer | GitHub を呼んだ回数。NOT NULL                                                                    |
 | `comment_node_id`   | text    | 投稿したコメントの ID（GraphQL のノードの ID）。NULL なら、投稿していない                        |
 | `comment_url`       | text    | 投稿したコメントの URL。NULL なら、投稿していないか、使える URL ではなかった                     |
