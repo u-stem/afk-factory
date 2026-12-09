@@ -1017,7 +1017,9 @@ export function createApi(useCases: ApiUseCases) {
           c.req.valid("param").id,
         );
         if (result.ok) return c.body(null, 204);
-        return c.json(NOT_FOUND, 404);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // gh で問い合わせられないのは、手元の環境の問題なので、503 にする。画面は `code` で文を選ぶ(リポジトリの「再確認」と同じ形)。
+        return c.json({ code: result.failure }, 503);
       },
     )
     .post(

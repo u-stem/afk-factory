@@ -75,7 +75,13 @@ export type ProductExtensionChecks = {
   /** 最後の答え。まだ確かめていなければ undefined。 */
   last(githubId: string): ExtensionCheckOutcome | undefined;
   /**
-   * 拡張リポジトリの、最後の答えと、確かめた時刻を忘れる。次の確かめは、間隔によらず、GitHub に問い合わせ、取り込んで読み直す。
+   * 拡張リポジトリの、最後の答えを残したまま、次の確かめが、間隔と覚えた答えによらず、GitHub に問い合わせ、取り込んで読み直すようにする。
+   * 画面の「再確認」が使う。問い合わせられなかったときも、行が、前の答えを出し続けるため。
+   * 確かめを頼まれた時刻(`requestedAt`)を覚える。
+   */
+  invalidate(githubId: string): void;
+  /**
+   * 拡張リポジトリの、最後の答えも含めて、覚えたものをすべて忘れる。結んだとき、結び直したときに使う。
    * 確かめを頼まれた時刻(`requestedAt`)を覚える。
    */
   forget(githubId: string): void;
@@ -287,6 +293,12 @@ export function createProductExtensionChecks(deps: {
       };
     },
     last: (githubId) => outcomes.get(githubId),
+    invalidate: (githubId) => {
+      verdicts.delete(githubId);
+      allowed.delete(githubId);
+      checkedAt.delete(githubId);
+      requested.set(githubId, deps.clock.now().getTime());
+    },
     forget: (githubId) => {
       outcomes.delete(githubId);
       verdicts.delete(githubId);

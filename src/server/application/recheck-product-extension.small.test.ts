@@ -48,8 +48,8 @@ function setUp(
       findById: () => ("product" in options ? options.product : PRODUCT),
     },
     extensionChecks: {
-      forget: (githubId) => {
-        events.push(`forget ${githubId}`);
+      invalidate: (githubId) => {
+        events.push(`invalidate ${githubId}`);
       },
       beginRound: () => ({
         check: async (link, { throttle }) => {
@@ -73,13 +73,13 @@ function setUp(
 }
 
 describe("createRecheckProductExtension", () => {
-  test("forgets the last answer and checks again without the throttle, inside the git turn", async () => {
+  test("invalidates the last answer and checks again without the throttle, inside the git turn", async () => {
     const { recheck, events } = setUp();
 
     await recheck("product-a");
 
     expect(events).toEqual([
-      "forget X_1",
+      "invalidate X_1",
       "turn",
       "check acme/kit X_1 throttle=false",
       "may start",
@@ -102,7 +102,6 @@ describe("createRecheckProductExtension", () => {
     ["invalid", INVALID],
     ["not synced", { kind: "unsynced", empty: false }],
     ["denied", { kind: "denied", reason: "no_push" }],
-    ["not verified", { kind: "unverified", failure: "gh_network" }],
   ] as const)(
     "keeps the marks when the extension repository is still %s",
     async (_case, outcome) => {
@@ -113,6 +112,36 @@ describe("createRecheckProductExtension", () => {
       expect(blocks.list().length).toBe(1);
     },
   );
+
+  describe("when GitHub cannot be asked", () => {
+    const OFFLINE = { kind: "unverified", failure: "gh_network" } as const;
+
+    test("tells the kind of gh failure instead of succeeding", async () => {
+      const { recheck } = setUp({ outcome: OFFLINE });
+
+      expect(await recheck("product-a")).toEqual({
+        ok: false,
+        reason: "unavailable",
+        failure: "gh_network",
+      });
+    });
+
+    test("keeps the marks, since nothing was learned", async () => {
+      const { recheck, blocks } = setUp({ outcome: OFFLINE });
+
+      await recheck("product-a");
+
+      expect(blocks.list().length).toBe(1);
+    });
+
+    test("does not have the start checked", async () => {
+      const { recheck, events } = setUp({ outcome: OFFLINE });
+
+      await recheck("product-a");
+
+      expect(events).not.toContain("may start");
+    });
+  });
 
   test("still succeeds and has the start checked when it is still wrong", async () => {
     const { recheck, events } = setUp({ outcome: INVALID });

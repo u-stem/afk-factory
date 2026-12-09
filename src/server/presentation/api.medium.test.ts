@@ -256,7 +256,7 @@ beforeEach(() => {
     recheckProductExtension: createRecheckProductExtension({
       products: productRepository,
       extensionChecks: {
-        forget: () => undefined,
+        invalidate: () => undefined,
         beginRound: () => ({
           check: async () => ({ kind: "unsynced", empty: false }),
         }),

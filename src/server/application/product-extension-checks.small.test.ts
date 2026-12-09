@@ -750,6 +750,51 @@ describe("createProductExtensionChecks", () => {
     });
   });
 
+  describe("invalidate", () => {
+    test("keeps the last outcome, so the row keeps what it shows until a new answer exists", async () => {
+      const { checks } = setUp();
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      checks.invalidate(KIT.githubId);
+
+      expect(checks.last(KIT.githubId)?.kind).toBe("checked");
+    });
+
+    test("keeps the last outcome when GitHub cannot be asked afterwards", async () => {
+      const { checks, github } = setUp({
+        repository: { ...USABLE, isArchived: true },
+      });
+      await checks.beginRound().check(KIT, { throttle: false });
+      checks.invalidate(KIT.githubId);
+      github.failure = "gh_network";
+
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      expect(checks.last(KIT.githubId)).toEqual({
+        kind: "denied",
+        reason: "archived",
+      });
+    });
+
+    test("makes the next check ask GitHub and sync again, however fresh the answers are", async () => {
+      const { checks, calls } = setUp();
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      checks.invalidate(KIT.githubId);
+      await checks.beginRound().check(KIT, { throttle: true });
+
+      expect([calls.lookups, calls.syncs, calls.reads]).toEqual([2, 2, 2]);
+    });
+
+    test("notes when the check was asked for", () => {
+      const { checks, clock } = setUp();
+
+      checks.invalidate(KIT.githubId);
+
+      expect(checks.requestedAt(KIT.githubId)).toBe(clock.now.getTime());
+    });
+  });
+
   describe("forget", () => {
     test("drops the outcome, so that the next check syncs and reads again", async () => {
       const { checks, calls } = setUp();

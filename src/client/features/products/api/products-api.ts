@@ -367,32 +367,29 @@ export async function recheckRepository(
 export type ExtensionSummary = NonNullable<ProductDetail["extension"]>;
 
 /**
- * 拡張リポジトリの「再確認」が確かめ直せなかった理由。
- *
- * `not_found` はプロダクトがないか、拡張リポジトリを結んでいないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答。
- */
-export type ExtensionRecheckFailure = {
-  readonly ok: false;
-  readonly reason: "not_found" | "network" | "server";
-};
-
-/**
  * 拡張リポジトリを取り込み直して、中身を、その場で読み直させる。失敗しても例外は投げず、理由を返す。
  *
  * 結果は、プロダクトを読み直して受け取る。数秒かかることがある。取り込めないと分かったときも、成功として返す(行がその理由を出す)。
+ * gh で問い合わせられなかったときは、種類を持つ失敗として返す(リポジトリの「再確認」と同じ形)。
  *
  * @param productId プロダクトの ID。
  * @returns 成功か、失敗の理由。
  */
 export async function recheckExtension(
   productId: string,
-): Promise<{ readonly ok: true } | ExtensionRecheckFailure> {
+): Promise<{ readonly ok: true } | RecheckFailure> {
   const response = await products[":id"].extension.check
     .$post({ param: { id: encodeURIComponent(productId) }, json: {} })
     .catch(() => undefined);
   if (response === undefined) return { ok: false, reason: "network" };
   if (response.status === 204) return { ok: true };
   if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 503) {
+    const payload = await response.json().catch(() => undefined);
+    return payload === undefined
+      ? { ok: false, reason: "server" }
+      : { ok: false, reason: "gh", code: payload.code };
+  }
   // RPC の型にない状態(500、403、415 など)も届きうる。
   return { ok: false, reason: "server" };
 }

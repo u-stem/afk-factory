@@ -2467,6 +2467,21 @@ describe("POST /api/products/:id/extension/check", () => {
     });
   });
 
+  test("returns 503 with the kind of gh failure", async () => {
+    const useCases = fakeUseCases({
+      recheckProductExtension: async () => ({
+        ok: false,
+        reason: "unavailable",
+        failure: "gh_timeout",
+      }),
+    });
+
+    expect(await send(useCases, PATH, post("{}"))).toEqual({
+      status: 503,
+      body: { code: "gh_timeout" },
+    });
+  });
+
   test("returns 404 for an id that is not a UUID", async () => {
     expect(
       await statusOf(

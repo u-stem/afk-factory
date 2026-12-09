@@ -5,9 +5,9 @@ import {
   type ExtensionSummary,
   recheckExtension,
 } from "@/client/features/products/api/products-api";
+import { recheckFailureMessage } from "@/client/features/products/lib/repository-blocker-text";
 import { focusRowIfLost } from "@/client/features/products/lib/row-focus";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
-import { connectionFailureMessage } from "@/client/lib/form-errors";
 import { createSingleFlight } from "@/client/lib/single-flight";
 
 /**
@@ -48,7 +48,7 @@ export function useExtensionCheck(
         await router.invalidate().catch(() => undefined);
         focusRowIfLost(fullName);
       } else {
-        setFailed({ message: connectionFailureMessage(result.reason), key });
+        setFailed({ message: recheckFailureMessage(result), key });
       }
       setChecking(false);
     });
