@@ -1,0 +1,231 @@
+import type { z } from "zod";
+
+import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { ProductStageRead } from "@/server/application/ports/product-stage";
+import {
+  isValidPermissionRule,
+  type NamedItem,
+} from "@/server/domain/extension";
+import type {
+  ExtensionIssue,
+  ExtensionProblem,
+} from "@/server/domain/extension-issue";
+import {
+  mcpConfigSchema,
+  permissionsSettingsSchema,
+  safeServers,
+} from "@/server/infrastructure/agent/extension-files";
+
+const INSTRUCTIONS_PATH = "instructions.md";
+const MCP_PATH = "mcp.json";
+const SETTINGS_PATH = "settings.json";
+const PR_TEMPLATE_PATH = "pr-template.md";
+const SKILLS_DIR = "skills";
+const AGENTS_DIR = "agents";
+
+type Entry = { readonly path: string; readonly kind: string };
+
+// 拡張リポジトリの木を読み、見つけた誤りを集める。
+type Reading = {
+  readonly issues: ExtensionIssue[];
+  readonly skipped: string[];
+  /**
+   * 通常のファイルの中身を読む。
+   *
+   * @returns 中身。なければ undefined。シンボリックリンクとサブモジュールと、読めないファイルは、誤りに足して undefined を返す。
+   */
+  text(path: string): Promise<string | undefined>;
+  /** JSON のファイルを読んで形を確かめる。なければ undefined。JSON でないか形が合わなければ、誤りに足して undefined を返す。 */
+  json<T>(path: string, schema: z.ZodType<T>): Promise<T | undefined>;
+  /** `dir` の直下の名前ごとに、その下の項目を並べる。木の順に、名前が現れた順で返す。 */
+  children(dir: string): Map<string, Entry[]>;
+  entry(path: string): Entry | undefined;
+  fail(file: string, problem: ExtensionProblem): void;
+};
+
+function createReading(
+  git: GitWorkspace,
+  fullName: string,
+  sha: string,
+  list: readonly Entry[],
+): Reading {
+  const entries = new Map(list.map((entry) => [entry.path, entry]));
+  const issues: ExtensionIssue[] = [];
+  const reading: Reading = {
+    issues,
+    skipped: [],
+    fail: (file, problem) => {
+      issues.push({ file, problem });
+    },
+    entry: (path) => entries.get(path),
+    async text(path) {
+      const entry = entries.get(path);
+      if (entry === undefined) return undefined;
+      if (entry.kind === "symlink" || entry.kind === "submodule") {
+        reading.fail(path, entry.kind);
+        return undefined;
+      }
+      const text = await git.readFile(fullName, sha, path);
+      if (text === undefined) reading.fail(path, "unreadable");
+      return text;
+    },
+    async json(path, schema) {
+      const text = await reading.text(path);
+      if (text === undefined) return undefined;
+      let json: unknown;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        reading.fail(path, "not_json");
+        return undefined;
+      }
+      const parsed = schema.safeParse(json);
+      if (!parsed.success) reading.fail(path, "invalid_shape");
+      return parsed.success ? parsed.data : undefined;
+    },
+    children(dir) {
+      const groups = new Map<string, Entry[]>();
+      for (const entry of entries.values()) {
+        if (!entry.path.startsWith(`${dir}/`)) continue;
+        const rest = entry.path.slice(dir.length + 1);
+        const slash = rest.indexOf("/");
+        const name = slash === -1 ? rest : rest.slice(0, slash);
+        groups.set(name, [...(groups.get(name) ?? []), entry]);
+      }
+      return groups;
+    },
+  };
+  return reading;
+}
+
+// skill のフォルダを1つ確かめる。`SKILL.md` が通常のファイルとして読めれば、skill にする。
+async function readSkill(
+  reading: Reading,
+  name: string,
+  entries: readonly Entry[],
+): Promise<NamedItem | undefined> {
+  const folder = `${SKILLS_DIR}/${name}`;
+  const [only] = entries;
+  // フォルダの代わりに、ファイルかシンボリックリンクかサブモジュールが、直に置いてある。
+  if (entries.length === 1 && only?.path === folder) {
+    reading.fail(
+      folder,
+      only.kind === "symlink" || only.kind === "submodule"
+        ? only.kind
+        : "unexpected_entry",
+    );
+    return undefined;
+  }
+  const skillFile = `${folder}/SKILL.md`;
+  if (reading.entry(skillFile) === undefined) {
+    reading.fail(folder, "missing_skill_file");
+    return undefined;
+  }
+  const text = await reading.text(skillFile);
+  return text === undefined ? undefined : { name, source: folder };
+}
+
+// agents/ の項目を確かめる。`agents/<名前>.md` の通常のファイルだけが、サブエージェントである。
+async function readAgents(reading: Reading): Promise<NamedItem[]> {
+  const agents: NamedItem[] = [];
+  const unexpected = new Set<string>();
+  for (const [name, entries] of reading.children(AGENTS_DIR)) {
+    const path = `${AGENTS_DIR}/${name}`;
+    const direct = entries.length === 1 && entries[0]?.path === path;
+    const agentName = /^(.+)\.md$/.exec(name)?.[1];
+    if (!direct || agentName === undefined) {
+      // フォルダの中の項目は、ファイルごとでなく、フォルダを1か所として報告する。
+      unexpected.add(path);
+    } else if ((await reading.text(path)) !== undefined) {
+      agents.push({ name: agentName, source: path });
+    }
+  }
+  for (const path of unexpected) reading.fail(path, "unexpected_entry");
+  return agents;
+}
+
+// エージェントが受け付ける形の権限の規則か。
+function isRule(rule: unknown): rule is string {
+  return typeof rule === "string" && isValidPermissionRule(rule);
+}
+
+/**
+ * プロダクトの拡張リポジトリを、決めたコミットの時点から読む。
+ *
+ * リポジトリの直下の次のファイルだけを読む。どれも、なくてよい。
+ * - `instructions.md`: 指示
+ * - `skills/<名前>/SKILL.md`: skill。フォルダごと渡す
+ * - `agents/<名前>.md`: サブエージェント
+ * - `mcp.json`: `mcpServers`
+ * - `settings.json`: `permissions.allow` と `permissions.deny`だけ
+ * - `pr-template.md`: PR のテンプレート。ここでは読めることだけを確かめる(`findTemplate` が読む)
+ * ほかのファイルは読まない。`CLAUDE.md` と `.claude/` は、拡張リポジトリ自身で作業するときの設定なので、渡さない。
+ *
+ * リポジトリの拡張と違い、読めない部品や、形の合わない部品を捨てて進めない。壊れているものとして、誤りの場所を返す。
+ * シンボリックリンク、サブモジュール、コミットにあるのに読めないファイル、JSON でないか形の合わないファイル、
+ * 形の合わない権限の規則、`SKILL.md` のない skill のフォルダ、`skills/` と `agents/` の中の部品でない項目が、誤りになる。
+ * 安全のために外すのは、危ない名前の MCP サーバーと、このファクトリー自身を指す MCP サーバーだけで、理由を `skipped` に残す。
+ *
+ * @param git 複製を読む `GitWorkspace`。先に `sync` してあること。
+ * @param fullName GitHub の `owner/name`。
+ * @param sha 読む時点のコミット。
+ * @param factoryPorts このファクトリーが待ち受けているポート。ここに並ぶポートのループバックを指すサーバーを、渡さない。
+ * @returns 読めれば、プロダクトの拡張の段。誤りがあれば、見つかったすべての誤りの場所。
+ */
+export async function readProductStage(
+  git: GitWorkspace,
+  fullName: string,
+  sha: string,
+  factoryPorts: readonly number[],
+): Promise<ProductStageRead> {
+  const reading = createReading(
+    git,
+    fullName,
+    sha,
+    await git.listFiles(fullName, sha, ""),
+  );
+  const instructions = await reading.text(INSTRUCTIONS_PATH);
+  const skills: NamedItem[] = [];
+  for (const [name, entries] of reading.children(SKILLS_DIR)) {
+    const skill = await readSkill(reading, name, entries);
+    if (skill !== undefined) skills.push(skill);
+  }
+  const agents = await readAgents(reading);
+  const mcp = await reading.json(MCP_PATH, mcpConfigSchema);
+  const servers = mcp?.mcpServers ?? {};
+  if (Object.values(servers).some((server) => !isObject(server))) {
+    reading.fail(MCP_PATH, "invalid_shape");
+  }
+  const settings = await reading.json(SETTINGS_PATH, permissionsSettingsSchema);
+  const allow = settings?.permissions.allow ?? [];
+  const deny = settings?.permissions.deny ?? [];
+  // 形の合わない規則が1つでもあれば、捨てずに、設定のファイルを壊れているものとして扱う。
+  if (![...allow, ...deny].every(isRule)) {
+    reading.fail(SETTINGS_PATH, "invalid_rule");
+  }
+  // テンプレートは、PR の本文を作るときに読む。ここでは、読めることだけを確かめる。
+  await reading.text(PR_TEMPLATE_PATH);
+  if (reading.issues.length > 0) return { ok: false, issues: reading.issues };
+  return {
+    ok: true,
+    stage: {
+      stage: "product",
+      sha,
+      instructions:
+        instructions === undefined || instructions.trim() === ""
+          ? []
+          : [{ name: INSTRUCTIONS_PATH, content: instructions }],
+      skills,
+      agents,
+      mcpServers: safeServers(servers, reading.skipped, factoryPorts, MCP_PATH),
+      allow: allow.filter(isRule),
+      deny: deny.filter(isRule),
+      reserved: [],
+      skipped: reading.skipped,
+    },
+  };
+}
+
+function isObject(value: unknown): boolean {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

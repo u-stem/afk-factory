@@ -84,6 +84,7 @@ import {
   PR_TEXT_FORMAT,
   SETUP_PR_TEXT_FORMAT,
 } from "@/server/infrastructure/agent/pr-text";
+import { readProductStage } from "@/server/infrastructure/agent/product-stage";
 import { createCaffeinateSleepGuard } from "@/server/infrastructure/caffeinate/caffeinate-sleep-guard";
 import {
   ensureFactoryDirs,
@@ -454,6 +455,11 @@ const runWorkItem = createRunWorkItem({
   // リポジトリの `.mcp.json` が、このサーバー自身の MCP の入口を指していたら、エージェントに渡さない。
   // ポートは、待ち受けを始めた後に決まる(`PORT=0` のときは、OS が割り当てる)ので、読むときに答える。
   // 開発用のサーバーでも、本番の固定のポートの入口は渡さない。同じ利用者の、動いている本番のサーバーを、エージェントに操作させないため。
+  readProductStage: (git, fullName, sha) =>
+    readProductStage(git, fullName, sha, [
+      server.port ?? PRODUCTION_PORT,
+      PRODUCTION_PORT,
+    ]),
   readRepositoryStage: (git, fullName, sha) =>
     readRepositoryStage(git, fullName, sha, [
       server.port ?? PRODUCTION_PORT,

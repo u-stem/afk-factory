@@ -667,6 +667,9 @@ function reviseRun(deps: StartNextDeps, candidate: RevisionCandidate): boolean {
       prNumber,
       prUrl,
       defaultBranch: origin.defaultBranch,
+      // 拡張リポジトリとそのコミットも写す。修正の実行は、PR を作った実行と同じ拡張を使う。
+      extensionRepository: origin.extensionRepository,
+      extensionSha: origin.extensionSha,
     },
     change: {
       at: startedAt,
@@ -1052,10 +1055,17 @@ async function hasConfig(
 // 着手の材料を、項目を読み直して集める。
 // 項目が消えているか、実際に使うリポジトリが調べた候補と変わっていれば、undefined を返す。
 // 設定を調べたのは候補のリポジトリなので、変わったリポジトリでは着手しない。
+// 拡張リポジトリは、着手のときにプロダクトに結んであるものを、実行に写す。
 function snapshot(
   deps: StartNextDeps,
   candidate: ReadyCandidate,
-): { readonly item: WorkItem; readonly attempt: number } | undefined {
+):
+  | {
+      readonly item: WorkItem;
+      readonly attempt: number;
+      readonly extension: string | null;
+    }
+  | undefined {
   const item = deps.workItems.findById(candidate.id);
   if (item === undefined) return undefined;
   if (
@@ -1066,7 +1076,16 @@ function snapshot(
   ) {
     return undefined;
   }
-  return { item, attempt: deps.runs.countByWorkItem(item.id) + 1 };
+  return {
+    item,
+    attempt: deps.runs.countByWorkItem(item.id) + 1,
+    extension: extensionOf(deps, candidate.productId),
+  };
+}
+
+// プロダクトに結んである拡張リポジトリの正式な表記。結んでいないか、プロダクトがなければ null。
+function extensionOf(deps: StartNextDeps, productId: string): string | null {
+  return deps.products.findById(productId)?.extension?.fullName ?? null;
 }
 
 // 調べている間に、項目が消されるか、リポジトリや状態が変わっていれば、着手しない。
@@ -1104,7 +1123,7 @@ async function start(
   ) {
     return "resume";
   }
-  const { item, attempt } = now;
+  const { item, attempt, extension } = now;
   const runId = deps.ids.generate();
   const startedAt = deps.clock.now();
   deps.runs.add({
@@ -1114,6 +1133,7 @@ async function start(
     repository: candidate.repository,
     branch,
     startedAt,
+    extensionRepository: extension,
   });
   if (
     !deps.workItems.setStatus(item.id, "todo", "running", {

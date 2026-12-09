@@ -13,6 +13,8 @@ const START = "a".repeat(40);
 const HEAD = "b".repeat(40);
 
 const HELD: Run = {
+  extensionRepository: null,
+  extensionSha: null,
   id: "run-1",
   workItemId: "item-1",
   attempt: 1,

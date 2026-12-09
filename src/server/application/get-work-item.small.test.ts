@@ -60,6 +60,8 @@ const TWO_PRODUCT: Product = {
 };
 
 const RUN: Run = {
+  extensionRepository: null,
+  extensionSha: null,
   id: "run-1",
   workItemId: "id-1",
   attempt: 1,

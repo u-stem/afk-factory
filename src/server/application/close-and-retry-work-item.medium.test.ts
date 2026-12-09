@@ -54,6 +54,7 @@ function inReview() {
     updatedAt: AT,
   });
   runs.add({
+    extensionRepository: null,
     id: "run-1",
     workItemId: "item-a",
     attempt: 1,
@@ -371,6 +372,8 @@ describe("closing a pull request and starting over", () => {
       createSqliteWorkItemRepository(db).startRevision({
         requestId: "request-1",
         run: {
+          extensionRepository: null,
+          extensionSha: null,
           id: "run-2",
           workItemId: "item-a",
           attempt: 2,
@@ -429,6 +432,8 @@ describe("closing a pull request and starting over", () => {
       createSqliteWorkItemRepository(db).startRevision({
         requestId: "request-1",
         run: {
+          extensionRepository: null,
+          extensionSha: null,
           id: "run-2",
           workItemId: "item-a",
           attempt: 2,

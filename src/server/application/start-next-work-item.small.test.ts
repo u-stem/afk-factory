@@ -65,6 +65,8 @@ const MANY_ISSUES: RepoConfigIssues = {
 };
 
 const RUNNING: Run = {
+  extensionRepository: null,
+  extensionSha: null,
   id: "run-0",
   workItemId: "item-0",
   attempt: 1,
@@ -265,6 +267,8 @@ type Options = {
   items?: Readonly<Record<string, Partial<WorkItem>>>;
   /** 修正の実行を始められない(依頼が取り下げられたか、項目が確認待ちでなくなった)。 */
   revisionUnstartable?: boolean;
+  /** プロダクトの ID ごとの、結んである拡張リポジトリの正式な表記。ないプロダクトは、結んでいない。 */
+  extensions?: Readonly<Record<string, string>>;
 };
 
 // 名前で引いたリポジトリの答え。ID は、偽の確かめが使ってよいと答えるリポジトリと同じ R_1 にする。
@@ -437,7 +441,13 @@ function setUp(options: Options = {}) {
               name: listed.name,
               createdAt: NOW,
               updatedAt: NOW,
-              extension: null,
+              extension:
+                options.extensions?.[listed.id] === undefined
+                  ? null
+                  : {
+                      fullName: options.extensions[listed.id] ?? "",
+                      githubId: `X_${listed.id}`,
+                    },
               workItemCount: 0,
               repositories: listed.repositories.map((fullName) => ({
                 id: `row-${fullName}`,
@@ -2091,6 +2101,7 @@ describe("createStartNextWorkItem", () => {
 
     expect(added).toEqual([
       {
+        extensionRepository: null,
         id: "run-1",
         workItemId: "item-a",
         attempt: 3,
@@ -2547,6 +2558,25 @@ describe("GitHub checks before start", () => {
     await world.startNext();
 
     expect(world.synced).toEqual(["acme/site"]);
+  });
+
+  test("adds the run with the extension repository the product has when it starts", async () => {
+    const world = setUp({
+      extensions: { web: "acme/kit" },
+      configs: { "acme/web": "config" },
+    });
+
+    await world.startNext();
+
+    expect(world.added[0]?.extensionRepository).toBe("acme/kit");
+  });
+
+  test("adds a run without an extension repository for a product that has none", async () => {
+    const world = setUp({ configs: { "acme/web": "config" } });
+
+    await world.startNext();
+
+    expect(world.added[0]?.extensionRepository).toBeNull();
   });
 
   test("adds the run of a renamed repository under its new name", async () => {
@@ -3250,6 +3280,38 @@ describe("change requests", () => {
     items: { "item-r": { status: "in_review" } },
   };
 
+  test("copies the extension repository and its commit from the run that created the pull request", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      origins: [
+        {
+          ...ORIGIN,
+          extensionRepository: "acme/kit",
+          extensionSha: "e".repeat(40),
+        },
+      ],
+    });
+
+    await world.startNext();
+
+    expect(world.revisions[0]?.run).toMatchObject({
+      extensionRepository: "acme/kit",
+      extensionSha: "e".repeat(40),
+    });
+  });
+
+  test("copies the extension of the origin even when the product has another one now", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      origins: [{ ...ORIGIN, extensionRepository: "acme/kit" }],
+      extensions: { web: "acme/other-kit" },
+    });
+
+    await world.startNext();
+
+    expect(world.revisions[0]?.run.extensionRepository).toBe("acme/kit");
+  });
+
   test("starts a queued request before the todo items", async () => {
     const world = setUp(WITH_REQUEST);
 
@@ -3265,6 +3327,8 @@ describe("change requests", () => {
       {
         requestId: "request-1",
         run: {
+          extensionRepository: null,
+          extensionSha: null,
           id: "run-1",
           workItemId: "item-r",
           attempt: 3,

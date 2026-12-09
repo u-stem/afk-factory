@@ -74,6 +74,8 @@ const DETAIL: WorkItemDetail = {
 
 // リポジトリとエージェントが書いた文を持つ、失敗した実行。
 const FAILED_RUN: ListedRun = {
+  extensionRepository: null,
+  extensionSha: null,
   id: "run-1",
   workItemId: ID,
   attempt: 2,

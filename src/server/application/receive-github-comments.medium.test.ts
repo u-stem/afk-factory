@@ -95,6 +95,7 @@ function inReviewItem() {
     updatedAt: T0,
   });
   runs.add({
+    extensionRepository: null,
     id: "run-1",
     workItemId: "item-1",
     attempt: 1,
@@ -333,6 +334,8 @@ describe("a request that starts while the text is read", () => {
     world.items.startRevision({
       requestId: "req-queued",
       run: {
+        extensionRepository: null,
+        extensionSha: null,
         id: "run-2",
         workItemId: "item-1",
         attempt: 2,
@@ -536,6 +539,8 @@ describe("the comments that a failed run did not answer", () => {
     world.items.startRevision({
       requestId: "req-prev",
       run: {
+        extensionRepository: null,
+        extensionSha: null,
         id: "run-2",
         workItemId: "item-1",
         attempt: 2,

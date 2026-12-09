@@ -27,7 +27,7 @@ import { useSpokenResult } from "@/client/hooks/use-spoken-result";
  * 欄から開く一覧で GitHub のリポジトリを選んで結び、結んだ行の「…」から外す。
  * 結べるのは1つだけなので、別のリポジトリを選ぶと、結んでいるものと入れ替わる。
  * 欄は「リポジトリ」の節と同じ部品で、候補は、作業するリポジトリを除いたものになる。
- * 結んだ後に何かが起きるわけではない。この節は、結ぶことだけを受け持つ。
+ * 結んだ中身は、このプロダクトの実行が、プロダクトの拡張として読む。この節は、結ぶことだけを受け持つ。
  */
 export function ExtensionSection({ product }: { product: ProductDetail }) {
   const headingId = useId();

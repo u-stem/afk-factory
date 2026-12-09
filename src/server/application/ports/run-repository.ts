@@ -18,12 +18,17 @@ export type NewRun = {
   readonly repository: string;
   readonly branch: string;
   readonly startedAt: Date;
+  /**
+   * 着手のときに、作業項目のプロダクトに結んであった拡張リポジトリの正式な表記(`owner/name`)。結んでいなければ null。
+   * 着手の後に、プロダクトの結びが変わっても、この値は動かさない。
+   */
+  readonly extensionRepository: string | null;
 };
 
 /**
  * 修正の実行を始めるときに決まる値。
  *
- * PR を作った実行から写す列(リポジトリ、ブランチ、着手のコミット、PR、PR の向き先)を持つ。
+ * PR を作った実行から写す列(リポジトリ、ブランチ、着手のコミット、PR、PR の向き先、拡張リポジトリとそのコミット)を持つ。
  * セッションは写さない。修正の実行は、いつも新しいセッションで始める。
  */
 export type NewRevisionRun = NewRun & {
@@ -33,6 +38,8 @@ export type NewRevisionRun = NewRun & {
   readonly prNumber: number;
   readonly prUrl: string;
   readonly defaultBranch: string | null;
+  /** PR を作った実行が、準備のときに読んだ拡張リポジトリのコミット。拡張リポジトリを持たない実行は null。 */
+  readonly extensionSha: string | null;
 };
 
 /** 実行1回の記録。 */
@@ -88,6 +95,8 @@ export type Run = NewRun & {
   readonly baseSha: string | null;
   /** この実行が push したコミット。push しなかった実行(答えだけで終えた修正の実行を含む)と、失敗した実行は null。 */
   readonly pushedSha: string | null;
+  /** 準備のときに読んだ、拡張リポジトリの既定のブランチの先頭。拡張リポジトリを持たない実行と、準備を終えていない実行は null。 */
+  readonly extensionSha: string | null;
 };
 
 /** 確認待ちの項目の実行。マージを見つけたときの扱いが種別で違うので、作業項目の種別を添える。 */

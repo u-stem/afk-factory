@@ -1,0 +1,140 @@
+import {
+  type ExtensionError,
+  foldName,
+  type NamedItem,
+  type StageExtensions,
+} from "@/server/domain/extension";
+import { MAX_REPORTED_ISSUES } from "@/server/domain/reported-issues";
+
+// 誤りの場所の、パスの長さの上限。パスの名前はリポジトリの側が決めるので、記録が膨らまないよう切る。
+const MAX_ISSUE_FILE_LENGTH = 200;
+
+/** 拡張リポジトリの誤りの種類。 */
+export type ExtensionProblem =
+  /** JSON として読めない。 */
+  | "not_json"
+  /** JSON だが、形が合わない。 */
+  | "invalid_shape"
+  /** 権限の規則が、エージェントの受け付ける形でない。 */
+  | "invalid_rule"
+  /** シンボリックリンクで、中身を読めない。 */
+  | "symlink"
+  /** サブモジュールで、中身を読めない。 */
+  | "submodule"
+  /** コミットにあるのに、中身を読めない。 */
+  | "unreadable"
+  /** skill のフォルダに `SKILL.md` がない。 */
+  | "missing_skill_file"
+  /** 部品だけを置くフォルダに、部品でないものがある。 */
+  | "unexpected_entry"
+  /** 本体が予約した名前を使っている。 */
+  | "reserved_name"
+  /** 別の部品と、綴りだけが違い、同じフォルダやファイルになる。 */
+  | "colliding_name";
+
+/**
+ * 拡張リポジトリの、誤りの1か所。
+ *
+ * ファイルの中身は持たない。リポジトリが書いた文を、画面とログへ出さないため。
+ */
+export type ExtensionIssue = {
+  /** 拡張リポジトリの直下からのパス。長ければ切ってある。 */
+  readonly file: string;
+  readonly problem: ExtensionProblem;
+};
+
+/** 誤りの場所の並び。持つ件数には上限(`MAX_REPORTED_ISSUES`)がある。超えた分は、件数だけを持つ。 */
+export type ExtensionIssues = {
+  /** 見つかった順の、上限までの場所。 */
+  readonly items: readonly ExtensionIssue[];
+  /** 上限を超えて、`items` に入れなかった件数。なければ 0。 */
+  readonly omitted: number;
+};
+
+/**
+ * 誤りの場所を、上限までに絞る。
+ *
+ * @param issues 見つかった順の、すべての誤りの場所。
+ * @returns 上限までの場所と、超えた件数。パスは長さの上限で切る。
+ */
+export function boundIssues(
+  issues: readonly ExtensionIssue[],
+): ExtensionIssues {
+  const items = issues.slice(0, MAX_REPORTED_ISSUES).map((issue) => ({
+    file: issue.file.slice(0, MAX_ISSUE_FILE_LENGTH),
+    problem: issue.problem,
+  }));
+  return { items, omitted: issues.length - items.length };
+}
+
+const PROBLEM_TEXTS: Readonly<Record<ExtensionProblem, string>> = {
+  not_json: "is not valid JSON",
+  invalid_shape: "does not have the expected shape",
+  invalid_rule: "has a permissions rule that is not valid",
+  symlink: "is a symbolic link",
+  submodule: "is a submodule",
+  unreadable: "could not be read",
+  missing_skill_file: "has no SKILL.md",
+  unexpected_entry: "is not a part the extension reads",
+  reserved_name: "uses a name reserved by the factory",
+  colliding_name:
+    "has a name that differs from another part only in case or form",
+};
+
+/**
+ * 誤りの1か所を、実行の失敗の詳細に書く、短い英語の文にする。
+ *
+ * @param issue 誤りの1か所。
+ */
+export function extensionIssueText(issue: ExtensionIssue): string {
+  return `${issue.file} ${PROBLEM_TEXTS[issue.problem]}`;
+}
+
+// 段の、`name` と同じ名前(`foldName` で比べる)の部品の場所。
+function partFiles(stage: StageExtensions, name: string): string[] {
+  const same = (item: NamedItem) => foldName(item.name) === foldName(name);
+  return [
+    ...stage.skills.filter(same).map((item) => item.source),
+    ...stage.agents.filter(same).map((item) => item.source),
+    ...(Object.keys(stage.mcpServers).some(
+      (server) => foldName(server) === foldName(name),
+    )
+      ? ["mcp.json"]
+      : []),
+  ];
+}
+
+/**
+ * 段を重ねたときのエラーのうち、`stage` が起こしたものを、誤りの場所にする。
+ *
+ * 予約した名前を使ったものと、綴りだけが違う部品どうしが、当たる。
+ * 部品の場所は、skill とサブエージェントの `source` と、MCP の設定のファイル(`mcp.json`)である。
+ *
+ * @param errors `mergeExtensions` が返したエラー。
+ * @param stage 場所を探す段。プロダクトの拡張。
+ * @returns 誤りの場所。
+ */
+export function mergeErrorIssues(
+  errors: readonly ExtensionError[],
+  stage: StageExtensions,
+): ExtensionIssue[] {
+  return errors.flatMap((error): ExtensionIssue[] => {
+    if (error.kind === "reserved_name") {
+      return error.stage === stage.stage
+        ? partFiles(stage, error.name).map((file) => ({
+            file,
+            problem: "reserved_name",
+          }))
+        : [];
+    }
+    const items = error.part === "skill" ? stage.skills : stage.agents;
+    return [
+      ...(error.stage === stage.stage ? [error.name] : []),
+      ...(error.otherStage === stage.stage ? [error.other] : []),
+    ].flatMap((name) =>
+      items
+        .filter((item) => item.name === name)
+        .map((item) => ({ file: item.source, problem: "colliding_name" })),
+    );
+  });
+}

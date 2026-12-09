@@ -40,6 +40,8 @@ const SHA = "a".repeat(40);
 
 // 進行中の実行。終わりの時刻と拡張の記録は、まだない。
 const RUNNING_RUN: Run = {
+  extensionRepository: null,
+  extensionSha: null,
   id: RUN_ID,
   workItemId: ID,
   attempt: 1,

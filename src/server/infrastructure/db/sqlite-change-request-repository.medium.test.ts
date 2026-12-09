@@ -40,6 +40,7 @@ beforeEach(() => {
       updatedAt: CREATED_AT,
     });
     runs.add({
+      extensionRepository: null,
       id: `run-of-${id}`,
       workItemId: id,
       attempt: 1,
@@ -49,6 +50,7 @@ beforeEach(() => {
     });
   }
   runs.add({
+    extensionRepository: null,
     id: "run-revision",
     workItemId: "item-a",
     attempt: 2,

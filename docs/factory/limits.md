@@ -469,7 +469,7 @@
 - ない作業項目には、「設定のファイルがない」印を付ける
 - 壊れている作業項目には、「設定のファイルの形が正しくない」印を付ける
 - 壊れているときは、誤りの場所を持つ
-  - 最大の件数は、`src/server/infrastructure/repo-config.ts` の `MAX_CONFIG_ISSUES` にある
+  - 最大の件数は、`src/server/domain/reported-issues.ts` の `MAX_REPORTED_ISSUES` にある
   - 最大の件数を超えた分は、場所を持たず、件数だけを持つ
   - 誤りの種類も持つ
     - 種類は、ない、空、ほかの3つに分ける
