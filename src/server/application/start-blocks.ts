@@ -116,21 +116,22 @@ export function startBlockKind(
  * @returns 着手、ファクトリーの状態、確かめ直し、設定の PR の取り込みのユースケースに、同じものを渡す置き場。
  */
 export function createStartBlocks(): StartBlocks {
-  // 印を付けた順に並べるため、確かめの印と調査の上限の印を、1つの表にまとめる。どちらの印も外れた項目は、表から除く。
-  const entries = new Map<
-    string,
-    { check: StartBlock | undefined; backlog: boolean }
-  >();
-  const drop = (workItemId: string) => {
-    const entry = entries.get(workItemId);
-    if (entry !== undefined && entry.check === undefined && !entry.backlog) {
+  // 印を付けた順に並べるため、確かめの印と調査の上限の印を、1つの表にまとめる。
+  // 調査の上限の印がなければ、確かめの印は必ずある。どちらの印も外れた項目は、表から除く。
+  // 項目の組は、書き換えずに、置き換える。型が、2つの印の組み合わせを見分けるため。
+  type Entry =
+    | { readonly backlog: true; readonly check: StartBlock | undefined }
+    | { readonly backlog: false; readonly check: StartBlock };
+  const entries = new Map<string, Entry>();
+  const reasonOfEntry = (entry: Entry): StartBlockReason =>
+    entry.backlog ? "investigation_backlog" : entry.check.reason;
+  // 確かめの印だけを外す。上限の印があれば残し、なければ項目ごと除く。
+  const dropCheck = (workItemId: string, entry: Entry) => {
+    if (entry.backlog) {
+      entries.set(workItemId, { backlog: true, check: undefined });
+    } else {
       entries.delete(workItemId);
     }
-  };
-  const reasonOf = (workItemId: string): StartBlockReason | undefined => {
-    const entry = entries.get(workItemId);
-    if (entry === undefined) return undefined;
-    return entry.backlog ? "investigation_backlog" : entry.check?.reason;
   };
   const clearChecks = (
     kind: "access" | "extension" | "config",
@@ -146,40 +147,42 @@ export function createStartBlocks(): StartBlocks {
         (only === undefined || only.has(check.reason)) &&
         check.repository.toLowerCase() === name
       ) {
-        entry.check = undefined;
-        drop(workItemId);
+        dropCheck(workItemId, entry);
       }
     }
   };
   return {
     get: (workItemId) => entries.get(workItemId)?.check,
     set: (workItemId, block) => {
-      const entry = entries.get(workItemId);
-      if (entry === undefined) {
-        entries.set(workItemId, { check: block, backlog: false });
-      } else {
-        entry.check = block;
-      }
+      entries.set(
+        workItemId,
+        entries.get(workItemId)?.backlog === true
+          ? { backlog: true, check: block }
+          : { backlog: false, check: block },
+      );
     },
     setBacklog: (workItemId) => {
-      const entry = entries.get(workItemId);
-      if (entry === undefined) {
-        entries.set(workItemId, { check: undefined, backlog: true });
-      } else {
-        entry.backlog = true;
-      }
+      entries.set(workItemId, {
+        backlog: true,
+        check: entries.get(workItemId)?.check,
+      });
     },
     clearBacklog: (workItemId) => {
       const entry = entries.get(workItemId);
-      if (entry !== undefined) {
-        entry.backlog = false;
-        drop(workItemId);
+      if (entry === undefined) return;
+      if (entry.check === undefined) {
+        entries.delete(workItemId);
+      } else {
+        entries.set(workItemId, { backlog: false, check: entry.check });
       }
     },
     delete: (workItemId) => {
       entries.delete(workItemId);
     },
-    reasonOf,
+    reasonOf: (workItemId) => {
+      const entry = entries.get(workItemId);
+      return entry === undefined ? undefined : reasonOfEntry(entry);
+    },
     clearAccess: (repository) => {
       clearChecks("access", repository);
     },
@@ -195,9 +198,9 @@ export function createStartBlocks(): StartBlocks {
       clearChecks("extension", repository);
     },
     list: () =>
-      [...entries.keys()].flatMap((workItemId) => {
-        const reason = reasonOf(workItemId);
-        return reason === undefined ? [] : [{ workItemId, reason }];
-      }),
+      [...entries].map(([workItemId, entry]) => ({
+        workItemId,
+        reason: reasonOfEntry(entry),
+      })),
   };
 }

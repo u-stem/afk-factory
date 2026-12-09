@@ -364,3 +364,24 @@ describe("a deep nesting", () => {
     expect(descend(demoteHeadings(tree, 4), 11)?.tagName).toBe("h4");
   });
 });
+
+describe("a node without children", () => {
+  test("is returned as it is by replaceLinksWithText", () => {
+    expect(replaceLinksWithText(text("x"))).toEqual(text("x"));
+  });
+
+  test("is returned as it is by demoteHeadings", () => {
+    expect(demoteHeadings(text("x"), 4)).toEqual(text("x"));
+  });
+});
+
+describe("a link that is a child of the root", () => {
+  test("is replaced by replaceLinksWithText as well", () => {
+    const tree = root(link("https://example.com/a", text("page")));
+
+    expect(replaceLinksWithText(tree).children).toEqual([
+      text("page"),
+      text(" (https://example.com/a)"),
+    ]);
+  });
+});

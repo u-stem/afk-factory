@@ -76,6 +76,19 @@ describe("literalFootnotes", () => {
     ]);
   });
 
+  test("keeps a first paragraph that has no children", () => {
+    const tree = root({
+      type: "footnoteDefinition",
+      identifier: "1",
+      label: "1",
+      children: [{ type: "paragraph" }],
+    });
+
+    expect(literalFootnotes(tree).children).toEqual([
+      paragraph(text("[^1]: ")),
+    ]);
+  });
+
   test("keeps the blocks that follow the first paragraph of a definition", () => {
     const tree = root({
       type: "footnoteDefinition",

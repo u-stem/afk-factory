@@ -18,7 +18,7 @@ type RetryWorkItemResult =
  * MCP の入口は、結果確認待ちの調査をやり直せない。まだ読まれていない結果を、呼んだ Claude が消し、
  * 結果確認待ちの上限(5件)を、人が読まないまま空けられないようにするため。
  */
-export type RetryEntry = "human" | "mcp";
+type RetryEntry = "human" | "mcp";
 
 export type RetryWorkItem = (
   id: string,
