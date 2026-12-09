@@ -6,8 +6,10 @@ import {
   setPhase,
 } from "@/server/application/run-work-item-context";
 import type { RunFlow } from "@/server/application/run-work-item-flow";
-import { reportPrompt } from "@/server/application/run-work-item-investigation-prompts";
-import { CONTINUE_PROMPT } from "@/server/application/run-work-item-prompts";
+import {
+  INVESTIGATION_CONTINUE_PROMPT,
+  reportPrompt,
+} from "@/server/application/run-work-item-investigation-prompts";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
 import {
   type InvestigationReport,
@@ -61,7 +63,7 @@ export async function investigate(
     const worked = await context.session.work(
       phase === "preparing" || context.usage.sessionId() === null
         ? task()
-        : CONTINUE_PROMPT,
+        : INVESTIGATION_CONTINUE_PROMPT,
     );
     workText = worked.resultText;
   }

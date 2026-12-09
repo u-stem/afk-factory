@@ -16,6 +16,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
+import { INVESTIGATION_CONTINUE_PROMPT } from "@/server/application/run-work-item-investigation-prompts";
 import { CONTINUE_PROMPT } from "@/server/application/run-work-item-prompts";
 import type {
   MergedExtensions,
@@ -866,7 +867,15 @@ describe("an investigation", () => {
 
       await world.start();
 
-      expect(world.requests[0]?.prompt).toBe(CONTINUE_PROMPT);
+      expect(world.requests[0]?.prompt).toBe(INVESTIGATION_CONTINUE_PROMPT);
+    });
+
+    test("does not ask an investigation to commit when it continues", async () => {
+      const world = setUp({ run: PAUSED_RUN });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).not.toBe(CONTINUE_PROMPT);
     });
 
     test("asks for the investigation again when the session has not started", async () => {
