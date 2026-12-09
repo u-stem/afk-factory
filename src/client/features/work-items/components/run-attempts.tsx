@@ -7,10 +7,15 @@ import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
 import type {
   Run,
+  WorkItemDetail,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import { CloseReasonPicker } from "@/client/features/work-items/components/close-reason-picker";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
+import {
+  queuedAttemptNumber,
+  REQUEST_CONTENT_LABEL,
+} from "@/client/features/work-items/lib/revision";
 import {
   type AttemptFailure,
   attemptFailureOf,
@@ -32,7 +37,17 @@ import {
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import { formatDateTime } from "@/shared/date-format";
-import { RUN_RESULT_LABELS } from "@/shared/run-labels";
+import {
+  REVISION_MARK,
+  REVISION_QUEUED_RESULT,
+  RUN_RESULT_LABELS,
+} from "@/shared/run-labels";
+
+/** 実行を始めていない修正依頼。詳細の応答の `changeRequest` で、内容と依頼した時刻(ISO 8601)を持つ。 */
+type QueuedRequest = NonNullable<WorkItemDetail["changeRequest"]>;
+
+/** 実行を始めていない依頼の回を、開閉の記録(`toggled`)で見分ける名前。実行の ID と重ならない。 */
+const QUEUED_ATTEMPT_ID = "queued";
 
 // 失敗した回の中身。理由の文、通らなかった検証の名前、出力の末尾を出す。何を出すかは attemptFailureOf が決める。
 // 理由の文は、見出しの形(少し強い文字)にし、その下の説明の文と見分ける。知らせの帯に出ている回では省く。
@@ -123,13 +138,51 @@ function AttemptPullRequest({
   );
 }
 
-// 回の見出しの、回数と結果。
-function AttemptTitle({ run }: { run: Run }) {
+// 修正の実行を示す小さな印。回数と結果の間に置く。枠線は、色ではなく形で区別するため、控えめなトークンにする。
+function RevisionMark() {
+  return (
+    <span className="rounded-full border border-border px-2 text-[11px] leading-[18px] text-muted-foreground">
+      {REVISION_MARK}
+    </span>
+  );
+}
+
+// 回の見出しの、回数と結果。修正の実行には、回数の後ろに印を置く。
+function AttemptTitle({
+  attempt,
+  revision,
+  result,
+}: {
+  attempt: number;
+  revision: boolean;
+  result: string;
+}) {
   return (
     <span className="flex items-center gap-2">
-      <span className="font-semibold">{attemptText(run.attempt)}</span>
-      <span>{RUN_RESULT_LABELS[run.result]}</span>
+      <span className="font-semibold">{attemptText(attempt)}</span>
+      {revision && <RevisionMark />}
+      <span>{result}</span>
     </span>
+  );
+}
+
+// 修正の実行に頼んだことを、そのままの文字で出す。行の区切りを残し、Markdown や HTML としては読まない(信頼しないデータ)。
+// 見た目は、失敗の出力の箱と同じ控えめなトークンにする。
+function RequestContent({ content }: { content: string }) {
+  const labelId = useId();
+  return (
+    <div
+      role="group"
+      aria-labelledby={labelId}
+      className="rounded-lg border border-border bg-muted/40 px-3 py-2.5"
+    >
+      <p id={labelId} className="text-xs text-muted-foreground">
+        {REQUEST_CONTENT_LABEL}
+      </p>
+      <p className="mt-1 text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
+        <Phrases text={content} />
+      </p>
+    </div>
   );
 }
 
@@ -171,6 +224,144 @@ function AttemptHeaderRow({
   );
 }
 
+// 回の1つ分の枠。左の列に、回の点と、次の回へつなぐ縦の線を置く。右の列に、見出しと中身を置く。
+// 新しい回は、高さ 0 から伸びて入る(一覧の行と同じ ROW_PRESENCE)。下の回を飛ばさずに押し下げるため。
+// 開いたときと読み直したときは、元からある回を動かさない(外の AnimatePresence の initial={false})。
+// 実行を始めていない依頼の回は、依頼を取り消したときと、実行に替わるときに、縮んで出る。
+function AttemptItem({
+  newest,
+  last,
+  children,
+}: {
+  newest: boolean;
+  last: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <m.li
+      className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3 overflow-clip [overflow-clip-margin:4px]"
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: "auto", opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={ROW_PRESENCE}
+    >
+      <div aria-hidden="true" className="flex flex-col items-center">
+        {/* 点の中心を、見出しの行(min-h-10)の中央にそろえる。 */}
+        {/* 状態は見出しの結果の文で1回だけ伝えるので、点は回の並びだけを表す。一番新しい回を塗り、ほかは輪にする。 */}
+        {/* 輪は、段階の並びのまだの段階の輪(StageMark)と同じ線にする。 */}
+        <span className="mt-3 grid h-4 place-items-center">
+          <span
+            className={cn(
+              "size-[9px] rounded-full",
+              newest
+                ? "bg-foreground"
+                : "border-[1.5px] border-muted-foreground/50",
+            )}
+          />
+        </span>
+        {/* 線は、点の箱から mt-3 離して始める。次の回の点は、その回の上端から mt-3 と点の箱の余白の下にあるので、上と下の点との間がどちらも同じになる。 */}
+        {/* ダークでは、区切り線の色だと背景に沈むので、薄めた文字の色にする。 */}
+        {!last && (
+          <span className="mt-3 w-px flex-1 bg-border dark:bg-muted-foreground/30" />
+        )}
+      </div>
+      {/* 回どうしの間は、下の余白で取る。中身が高さごと動いても、間が一緒に動くため。 */}
+      <div className={cn("min-w-0", !last && "pb-5")}>{children}</div>
+    </m.li>
+  );
+}
+
+// 回の見出し。開ける回は、見出しの行のどこを押しても開閉する。開けない回は、文字だけを出す。
+function AttemptHeader({
+  expandable,
+  open,
+  onToggle,
+  bodyId,
+  pullRequest,
+  title,
+  meta,
+}: {
+  expandable: boolean;
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  bodyId: string;
+  pullRequest: CurrentPullRequest | undefined;
+  title: ReactNode;
+  meta: ReactNode;
+}) {
+  if (!expandable) {
+    return (
+      <AttemptHeaderRow
+        pullRequest={pullRequest}
+        title={title}
+        meta={meta}
+        chevron={<span aria-hidden="true" className="size-4 shrink-0" />}
+      />
+    );
+  }
+  return (
+    <AttemptHeaderRow
+      pullRequest={pullRequest}
+      className="transition-[background-color] hover:bg-accent/60 active:bg-accent"
+      title={
+        // 見出しの行のどこを押しても開閉するよう、ボタンの押せる面(after)を行いっぱいに広げる。
+        // 焦点の輪も、その面に出す。
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => onToggle(!open)}
+          className="text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
+        >
+          {title}
+        </button>
+      }
+      meta={meta}
+      chevron={
+        // 開くと下を向く。動きを減らす設定では、回る動きは MotionConfig がすぐ終わらせる。
+        <m.span
+          aria-hidden="true"
+          className="inline-flex text-muted-foreground"
+          initial={false}
+          animate={{ rotate: open ? 90 : 0 }}
+          transition={SIDEBAR_LABEL_TRANSITION}
+        >
+          <ChevronRightIcon className="size-4" />
+        </m.span>
+      }
+    />
+  );
+}
+
+// 回の中身を、高さごと出し入れする箱。開いたときと読み直したときは、元から開いている中身を動かさない。
+// 中身は高さごと出し入れする。動きを減らす設定では、高さはすぐ変わり、不透明度だけが動く。
+// 見出しとの間(pt-2)も、高さが動く箱の中に持たせる。
+// はみ出しは切るが、切る縁を外へ広げ、リンクや出力の箱のフォーカスの輪を切らない。
+function AttemptBody({
+  show,
+  children,
+}: {
+  show: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <AnimatePresence initial={false}>
+      {show && (
+        <m.div
+          key="body"
+          className="overflow-clip [overflow-clip-margin:4px]"
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: "auto", opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={HEIGHT_REVEAL}
+        >
+          <div className="pt-2">{children}</div>
+        </m.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
 function Attempt({
   itemId,
   run,
@@ -197,143 +388,126 @@ function Attempt({
   const bodyId = useId();
   const pullRequest = attemptPullRequestOf(run, currentPrUrl);
   const failure = attemptFailureOf(run, newest, itemStatus);
-  const expandable = isAttemptExpandable(run.result);
+  const expandable = isAttemptExpandable(run);
   return (
-    // 左の列に、回の点と、次の回へつなぐ縦の線を置く。右の列に、見出しと中身を置く。
-    // 新しい回は、高さ 0 から伸びて入る(一覧の行と同じ ROW_PRESENCE)。下の回を飛ばさずに押し下げるため。
-    // 開いたときと読み直したときは、元からある回を動かさない(外の AnimatePresence の initial={false})。
-    <m.li
-      className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3 overflow-clip [overflow-clip-margin:4px]"
-      initial={{ height: 0, opacity: 0 }}
-      animate={{ height: "auto", opacity: 1 }}
-      transition={ROW_PRESENCE}
-    >
-      <div aria-hidden="true" className="flex flex-col items-center">
-        {/* 点の中心を、見出しの行(min-h-10)の中央にそろえる。 */}
-        {/* 状態は見出しの結果の文で1回だけ伝えるので、点は回の並びだけを表す。一番新しい回を塗り、ほかは輪にする。 */}
-        {/* 輪は、段階の並びのまだの段階の輪(StageMark)と同じ線にする。 */}
-        <span className="mt-3 grid h-4 place-items-center">
-          <span
-            className={cn(
-              "size-[9px] rounded-full",
-              newest
-                ? "bg-foreground"
-                : "border-[1.5px] border-muted-foreground/50",
-            )}
+    <AttemptItem newest={newest} last={last}>
+      <AttemptHeader
+        expandable={expandable}
+        open={open}
+        onToggle={onToggle}
+        bodyId={bodyId}
+        pullRequest={pullRequest}
+        title={
+          <AttemptTitle
+            attempt={run.attempt}
+            revision={run.originRunId !== null}
+            result={RUN_RESULT_LABELS[run.result]}
           />
-        </span>
-        {/* 線は、点の箱から mt-3 離して始める。次の回の点は、その回の上端から mt-3 と点の箱の余白の下にあるので、上と下の点との間がどちらも同じになる。 */}
-        {/* ダークでは、区切り線の色だと背景に沈むので、薄めた文字の色にする。 */}
-        {!last && (
-          <span className="mt-3 w-px flex-1 bg-border dark:bg-muted-foreground/30" />
-        )}
-      </div>
-      {/* 回どうしの間は、下の余白で取る。中身が高さごと動いても、間が一緒に動くため。 */}
-      <div className={cn("min-w-0", !last && "pb-5")}>
-        {expandable ? (
-          <AttemptHeaderRow
-            pullRequest={pullRequest}
-            className="transition-[background-color] hover:bg-accent/60 active:bg-accent"
-            title={
-              // 見出しの行のどこを押しても開閉するよう、ボタンの押せる面(after)を行いっぱいに広げる。
-              // 焦点の輪も、その面に出す。
-              <button
-                type="button"
-                aria-expanded={open}
-                aria-controls={bodyId}
-                onClick={() => onToggle(!open)}
-                className="text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
-              >
-                <AttemptTitle run={run} />
-              </button>
-            }
-            meta={<AttemptMeta run={run} now={now} />}
-            chevron={
-              // 開くと下を向く。動きを減らす設定では、回る動きは MotionConfig がすぐ終わらせる。
-              <m.span
-                aria-hidden="true"
-                className="inline-flex text-muted-foreground"
-                initial={false}
-                animate={{ rotate: open ? 90 : 0 }}
-                transition={SIDEBAR_LABEL_TRANSITION}
-              >
-                <ChevronRightIcon className="size-4" />
-              </m.span>
-            }
-          />
-        ) : (
-          <AttemptHeaderRow
-            pullRequest={pullRequest}
-            title={<AttemptTitle run={run} />}
-            meta={<AttemptMeta run={run} now={now} />}
-            chevron={<span aria-hidden="true" className="size-4 shrink-0" />}
-          />
-        )}
-        {/* PR を閉じた回は、見出しの下に閉じた理由を選ぶ並びを置く。成功した回は開けないので、いつも見える所に置く。 */}
-        {run.prClosed && (
-          <CloseReasonPicker
-            itemId={itemId}
-            runId={run.id}
-            recorded={run.closeReason}
-          />
-        )}
-        {/* `aria-controls` の先は、閉じている間も残す。 */}
-        {/* 進行中の回が成功して開けなくなったときも、中身は高さごと畳む。消えた瞬間に、下の回が跳ばないため。 */}
-        <div id={bodyId}>
-          {/* 開いたときと読み直したときは、元から開いている中身を動かさない。 */}
+        }
+        meta={<AttemptMeta run={run} now={now} />}
+      />
+      {/* PR を閉じた回は、見出しの下に閉じた理由を選ぶ並びを置く。成功した回は開けないので、いつも見える所に置く。 */}
+      {run.prClosed && (
+        <CloseReasonPicker
+          itemId={itemId}
+          runId={run.id}
+          recorded={run.closeReason}
+        />
+      )}
+      {/* `aria-controls` の先は、閉じている間も残す。 */}
+      {/* 進行中の回が成功して開けなくなったときも、中身は高さごと畳む。消えた瞬間に、下の回が跳ばないため。 */}
+      <div id={bodyId}>
+        <AttemptBody show={expandable && open}>
+          {/* 修正の実行は、頼まれたことを段階の並びの上に出す。 */}
+          {run.changeRequest !== null && (
+            <div className="pb-3">
+              <RequestContent content={run.changeRequest.content} />
+            </div>
+          )}
+          <RunProgress progress={stageProgress(run, fixLimit)} />
+          {/* 結果ごとの中身は、それぞれ高さごと出し入れする。進行中の回が失敗したとき、下の回を一度に跳ばさないため。 */}
           <AnimatePresence initial={false}>
-            {expandable && open && (
-              // 中身は高さごと出し入れする。動きを減らす設定では、高さはすぐ変わり、不透明度だけが動く。
-              // 見出しとの間(pt-2)も、高さが動く箱の中に持たせる。
-              // はみ出しは切るが、切る縁を外へ広げ、リンクや出力の箱のフォーカスの輪を切らない。
-              <m.div
-                key="body"
-                className="overflow-clip [overflow-clip-margin:4px]"
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={HEIGHT_REVEAL}
-              >
-                <div className="pt-2">
-                  <RunProgress progress={stageProgress(run, fixLimit)} />
-                  {/* 結果ごとの中身は、それぞれ高さごと出し入れする。進行中の回が失敗したとき、下の回を一度に跳ばさないため。 */}
-                  <AnimatePresence initial={false}>
-                    {failure !== undefined && (
-                      <BodyPart key="failure">
-                        <div className="flex flex-col gap-3">
-                          <FailureBody failure={failure} />
-                        </div>
-                      </BodyPart>
-                    )}
-                    {/* 一時停止と中止は、回の見出しの結果で伝わるので、ここでは続きから進むきっかけと、やり直したときのことだけを伝える。 */}
-                    {/* 一時停止の理由は、知らせの帯に出す。 */}
-                    {run.result === "paused" && (
-                      <BodyPart key="paused">
-                        {/* 「承認して進める」を押した後は文が替わるので、知らせの帯の文と同じく、その場で置き換える。 */}
-                        <StateSwap
-                          as="p"
-                          swapKey={pausedRunHint(run)}
-                          className="text-[13px] text-pretty text-muted-foreground"
-                        >
-                          <Phrases text={pausedRunHint(run)} />
-                        </StateSwap>
-                      </BodyPart>
-                    )}
-                    {run.result === "canceled" && (
-                      <BodyPart key="canceled">
-                        <p className="text-[13px] text-pretty text-muted-foreground">
-                          <Phrases text="やり直すと、新しい回として最初から進めます。" />
-                        </p>
-                      </BodyPart>
-                    )}
-                  </AnimatePresence>
+            {failure !== undefined && (
+              <BodyPart key="failure">
+                <div className="flex flex-col gap-3">
+                  <FailureBody failure={failure} />
                 </div>
-              </m.div>
+              </BodyPart>
+            )}
+            {/* 一時停止と中止は、回の見出しの結果で伝わるので、ここでは続きから進むきっかけと、やり直したときのことだけを伝える。 */}
+            {/* 一時停止の理由は、知らせの帯に出す。 */}
+            {run.result === "paused" && (
+              <BodyPart key="paused">
+                {/* 「承認して進める」を押した後は文が替わるので、知らせの帯の文と同じく、その場で置き換える。 */}
+                <StateSwap
+                  as="p"
+                  swapKey={pausedRunHint(run)}
+                  className="text-[13px] text-pretty text-muted-foreground"
+                >
+                  <Phrases text={pausedRunHint(run)} />
+                </StateSwap>
+              </BodyPart>
+            )}
+            {/* 修正の実行を中止すると、項目は確認待ちに戻る。やり直す操作はないので、最初から進める文は出さない。 */}
+            {run.result === "canceled" && run.originRunId === null && (
+              <BodyPart key="canceled">
+                <p className="text-[13px] text-pretty text-muted-foreground">
+                  <Phrases text="やり直すと、新しい回として最初から進めます。" />
+                </p>
+              </BodyPart>
             )}
           </AnimatePresence>
-        </div>
+        </AttemptBody>
       </div>
-    </m.li>
+    </AttemptItem>
+  );
+}
+
+// 実行を始めていない依頼の回。実行の枠が空くまで、一番上に、回数、印、「修正待ち」と、頼んだことを出す。
+// 実行を始めると、この回は、実行の回に替わる。取り消すと、縮んで消える。
+function QueuedAttempt({
+  attempt,
+  request,
+  open,
+  onToggle,
+  now,
+}: {
+  attempt: number;
+  request: QueuedRequest;
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  now: number;
+}) {
+  const bodyId = useId();
+  return (
+    <AttemptItem newest last={false}>
+      <AttemptHeader
+        expandable
+        open={open}
+        onToggle={onToggle}
+        bodyId={bodyId}
+        pullRequest={undefined}
+        title={
+          <AttemptTitle
+            attempt={attempt}
+            revision
+            result={REVISION_QUEUED_RESULT}
+          />
+        }
+        meta={
+          <span className="text-[13px] text-muted-foreground tabular-nums">
+            <time dateTime={request.requestedAt} className="whitespace-nowrap">
+              {formatDateTime(new Date(request.requestedAt), new Date(now))}
+            </time>
+          </span>
+        }
+      />
+      <div id={bodyId}>
+        <AttemptBody show={open}>
+          <RequestContent content={request.content} />
+        </AttemptBody>
+      </div>
+    </AttemptItem>
   );
 }
 
@@ -342,7 +516,9 @@ function Attempt({
  *
  * 見出しのボタンで開閉する。一番新しい回は、既定で開いている(`isAttemptOpen`)。
  * 開いている回の中身は、段階の並びと、失敗した回なら失敗の詳細、一時停止と中止した回なら1つの文である。
- * 成功した回には、見出しより多く出すものがないので、開けない。
+ * 成功した回には、見出しより多く出すものがないので、開けない。ただし、修正の実行は、頼まれたことを出すので、開ける。
+ * 修正の実行の回には、回数の後ろに「修正」の印を置き、開くと、頼まれたこと(「依頼の内容」)を段階の並びの上に出す。
+ * 実行を始めていない修正依頼があれば、一番上に、その回を足す(「修正待ち」)。回数は、実行の回数に続ける。
  * PR を閉じた回は、見出しの下に、閉じた理由を選ぶ並びを置く。
  * 右の欄に出ているもの(今の PR、知らせの帯の失敗の理由)は、回の中で繰り返さない。
  * 開閉の状態は、画面が持つ。タブを移っても、読み直しても、変わらない。
@@ -351,7 +527,8 @@ function Attempt({
  *
  * @param itemId 作業項目の ID。閉じた理由を送る先に使う。
  * @param runs 作業項目の実行。新しい順。
- * @param toggled 人が開閉した回の、実行の ID と開いているか。
+ * @param queued 実行を始めていない修正依頼。なければ null。
+ * @param toggled 人が開閉した回の、実行の ID と開いているか。実行を始めていない依頼の回は、`QUEUED_ATTEMPT_ID`。
  * @param onToggle 回を開閉したときに呼ぶ。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
  * @param itemStatus 作業項目の状態。知らせの帯に失敗の理由が出ているかの判断に使う。
@@ -361,6 +538,7 @@ function Attempt({
 export function RunAttempts({
   itemId,
   runs,
+  queued,
   toggled,
   onToggle,
   fixLimit,
@@ -370,6 +548,7 @@ export function RunAttempts({
 }: {
   itemId: string;
   runs: readonly Run[];
+  queued: QueuedRequest | null;
   toggled: ReadonlyMap<string, boolean>;
   onToggle: (runId: string, open: boolean) => void;
   fixLimit: number | undefined;
@@ -377,7 +556,8 @@ export function RunAttempts({
   currentPrUrl: string | null;
   now: number;
 }) {
-  const newestId = runs[0]?.id ?? "";
+  // 一番新しい回は、実行を始めていない依頼があればその回、なければ最新の実行である。既定で開くのは、その回だけ。
+  const newestId = queued === null ? (runs[0]?.id ?? "") : QUEUED_ATTEMPT_ID;
   return (
     <>
       {runs.length === 0 && (
@@ -386,14 +566,27 @@ export function RunAttempts({
         </p>
       )}
       {/* 空の間は、読み上げから外す。空の並びを読み上げないため。最初の回が伸びて入れるよう、枠は残す。 */}
-      <ol aria-label="実行の回" aria-hidden={runs.length === 0 || undefined}>
+      <ol
+        aria-label="実行の回"
+        aria-hidden={(runs.length === 0 && queued === null) || undefined}
+      >
         <AnimatePresence initial={false}>
+          {queued !== null && (
+            <QueuedAttempt
+              key={QUEUED_ATTEMPT_ID}
+              attempt={queuedAttemptNumber(runs)}
+              request={queued}
+              open={isAttemptOpen(QUEUED_ATTEMPT_ID, newestId, toggled)}
+              onToggle={(open) => onToggle(QUEUED_ATTEMPT_ID, open)}
+              now={now}
+            />
+          )}
           {runs.map((run, index) => (
             <Attempt
               key={run.id}
               itemId={itemId}
               run={run}
-              newest={index === 0}
+              newest={queued === null && index === 0}
               last={index === runs.length - 1}
               open={isAttemptOpen(run.id, newestId, toggled)}
               onToggle={(open) => onToggle(run.id, open)}

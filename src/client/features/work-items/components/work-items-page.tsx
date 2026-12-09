@@ -216,11 +216,20 @@ function RowNoteLine({
       {note.kind === "progress" && <ProgressNote progress={note} now={now} />}
       {note.kind === "pull_request" && (
         // 行全体を覆うタイトルのリンクより上に重ね、PR のリンクを押せるようにする。
-        <span className="relative z-10">
-          <ExternalLink href={note.url}>
-            <Phrases text={note.text} />
-          </ExternalLink>
-        </span>
+        // 修正依頼に関わる状態(修正待ちなど)は、PR の後ろに、リンクの外の文として添える。
+        <>
+          <span className="relative z-10">
+            <ExternalLink href={note.url}>
+              <Phrases text={note.text} />
+            </ExternalLink>
+          </span>
+          {note.after !== undefined && (
+            <>
+              {" · "}
+              <Phrases text={note.after} />
+            </>
+          )}
+        </>
       )}
       {note.kind === "text" &&
         (target === null ? (

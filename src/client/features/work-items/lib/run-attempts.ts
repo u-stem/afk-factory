@@ -34,12 +34,16 @@ export function isAttemptOpen(
 }
 
 /**
- * 回の見出しの下に、開いて見る中身があるか。成功した回には、見出しより多く出すものがない。
+ * 回の見出しの下に、開いて見る中身があるか。
  *
- * @param result 実行の結果。
+ * 成功した回には、見出しより多く出すものがない。ただし、修正の実行は、頼まれたこと(`changeRequest`)を出す。
+ *
+ * @param run 実行の結果と、始めた修正依頼(なければ null)。
  */
-export function isAttemptExpandable(result: RunResult): boolean {
-  return result !== "succeeded";
+export function isAttemptExpandable(
+  run: Pick<Run, "result" | "changeRequest">,
+): boolean {
+  return run.result !== "succeeded" || run.changeRequest !== null;
 }
 
 /**

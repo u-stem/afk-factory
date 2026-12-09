@@ -6,11 +6,14 @@ import {
   ACTION_ARRIVAL_GUARD_MS,
   type ActionLayout,
   actionLayoutOf,
+  CANCELED_REVISION_MESSAGE,
   canceledMessage,
   hidesResume,
   type ItemAction,
   itemActionFailureOf,
   itemActionsOf,
+  type RequestAvailability,
+  requestAvailabilityOf,
   uncancelFailureOf,
 } from "@/client/features/work-items/lib/item-actions";
 
@@ -23,14 +26,52 @@ describe("itemActionsOf", () => {
     ["canceled", false, ["retry"]],
     ["todo", false, ["hold"]],
     ["on_hold", false, ["release"]],
-    ["in_review", false, []],
+    ["in_review", false, ["requestChanges"]],
     ["done", false, []],
   ] satisfies [WorkItemStatus, boolean, ItemAction[]][])(
     "offers the actions of the state (%s, resume hidden %s)",
     (status, resumeHidden, expected) => {
-      expect(itemActionsOf(status, resumeHidden)).toEqual(expected);
+      expect(itemActionsOf(status, resumeHidden, "available")).toEqual(
+        expected,
+      );
     },
   );
+
+  test.each([
+    ["available", ["requestChanges"]],
+    ["queued", ["withdraw"]],
+    ["unavailable", []],
+  ] satisfies [RequestAvailability, ItemAction[]][])(
+    "offers the change request of an item in review (%s)",
+    (request, expected) => {
+      expect(itemActionsOf("in_review", false, request)).toEqual(expected);
+    },
+  );
+
+  test("ignores the change request of an item that is not in review", () => {
+    expect(itemActionsOf("running", false, "queued")).toEqual([
+      "pause",
+      "cancel",
+    ]);
+  });
+});
+
+describe("requestAvailabilityOf", () => {
+  test.each([
+    [
+      "an item without a request",
+      { kind: "feature", changeRequest: null },
+      "available",
+    ],
+    [
+      "an item with a queued request",
+      { kind: "bug", changeRequest: { content: "Rename it" } },
+      "queued",
+    ],
+    ["a setup item", { kind: "setup", changeRequest: null }, "unavailable"],
+  ] as const)("tells %s", (_case, item, expected) => {
+    expect(requestAvailabilityOf(item)).toBe(expected);
+  });
 });
 
 describe("hidesResume", () => {
@@ -67,6 +108,7 @@ describe("itemActionFailureOf", () => {
     ["resume", "この項目は今、再開できません。"],
     ["cancel", "この項目は今、中止できません。"],
     ["retry", "この項目は今、やり直せません。"],
+    ["withdraw", "この項目は今、修正の依頼を取り消せません。"],
   ] as const)("reloads when the state changed (%s)", (action, message) => {
     expect(itemActionFailureOf(action, "conflict")).toEqual({
       reload: true,
@@ -85,6 +127,7 @@ describe("itemActionFailureOf", () => {
     ["resume", "再開できませんでした。もう一度お試しください。"],
     ["cancel", "中止できませんでした。もう一度お試しください。"],
     ["retry", "やり直せませんでした。もう一度お試しください。"],
+    ["withdraw", "修正の依頼を取り消せませんでした。もう一度お試しください。"],
   ] as const)("asks to try again (%s)", (action, message) => {
     expect(itemActionFailureOf(action, "network")).toEqual({
       reload: false,
@@ -190,5 +233,11 @@ describe("uncancelFailureOf", () => {
     ],
   ] as const)("decides how to report the failure (%s)", (reason, expected) => {
     expect(uncancelFailureOf(reason)).toEqual(expected);
+  });
+});
+
+describe("CANCELED_REVISION_MESSAGE", () => {
+  test("says that the revision was dropped, without a title to undo", () => {
+    expect(CANCELED_REVISION_MESSAGE).toBe("修正をやめました");
   });
 });

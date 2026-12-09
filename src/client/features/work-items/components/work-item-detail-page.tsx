@@ -3,6 +3,8 @@ import {
   CircleSlashIcon,
   HandIcon,
   type LucideIcon,
+  MessageSquareTextIcon,
+  MessageSquareXIcon,
   PauseIcon,
   PencilIcon,
   PlayIcon,
@@ -44,6 +46,7 @@ import {
 } from "@/client/features/work-items/components/kind-status-label";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { ProgressNote } from "@/client/features/work-items/components/progress-note";
+import { RequestChangesDialog } from "@/client/features/work-items/components/request-changes-dialog";
 import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
 import { StallNotice } from "@/client/features/work-items/components/stall-notice";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
@@ -61,6 +64,7 @@ import {
   ITEM_ACTION_LABELS,
   type ItemAction,
   itemActionsOf,
+  requestAvailabilityOf,
 } from "@/client/features/work-items/lib/item-actions";
 import { hasClockText } from "@/client/features/work-items/lib/run-labels";
 import {
@@ -100,6 +104,8 @@ import { cn } from "@/client/lib/utils";
 import { formatDateTime } from "@/shared/date-format";
 import {
   progressNoteOf,
+  revisionNoticeText,
+  revisionStateOf,
   type RunProgressNote,
   stallReasonText,
 } from "@/shared/run-labels";
@@ -221,6 +227,8 @@ const ACTION_ICONS = {
   resume: PlayIcon,
   cancel: CircleSlashIcon,
   retry: RotateCcwIcon,
+  requestChanges: MessageSquareTextIcon,
+  withdraw: MessageSquareXIcon,
 } as const satisfies Record<ItemAction, LucideIcon>;
 
 // ボタンの形。理由は docs/ui/detail.md の「状態の操作」にある。
@@ -231,6 +239,8 @@ const ACTION_VARIANTS = {
   resume: "outline",
   cancel: "ghost",
   retry: "outline",
+  requestChanges: "outline",
+  withdraw: "ghost",
 } as const satisfies Record<ItemAction, "outline" | "ghost">;
 
 // 上の帯の「編集」の左に置く、状態を変える操作のボタン。
@@ -584,9 +594,16 @@ function WorkItemDetailView({
     status: item.status,
     startBlocker: item.startBlocker,
     run: run ?? null,
+    changeRequestQueued: item.changeRequest !== null,
   };
   const pullRequest = currentPullRequestOf(run);
-  const stallText = stallReasonText(itemWithRun, now);
+  // 確認待ちの項目では、修正依頼が並んでいるか、一番新しい修正の実行が失敗したときに、帯に出す。
+  const revisionState = revisionStateOf(itemWithRun, itemWithRun.run);
+  const stallText =
+    stallReasonText(itemWithRun, now) ??
+    (revisionState === undefined
+      ? undefined
+      : revisionNoticeText(revisionState));
   // 設定のファイルが壊れているときだけ、知らせの帯の文の下に、誤りの場所を並べる。並べきれない分は、数を最後の行に出す。
   const configIssueItems = (item.configIssues?.items ?? []).map(
     configIssueText,
@@ -598,6 +615,7 @@ function WorkItemDetailView({
   const target = settingsTarget(item);
   const progress = progressNoteOf(itemWithRun, fixLimit);
   const edit = useScreenDialog();
+  const requestDialog = useScreenDialog();
   // 実行のタブで人が開閉した回。画面が持つので、タブを移っても、読み直しても残る。
   const [toggledAttempts, setToggledAttempts] = useState<
     ReadonlyMap<string, boolean>
@@ -621,20 +639,47 @@ function WorkItemDetailView({
     tab: tabOfStatus(status),
     backHref: back.href,
   });
-  const hold = useItemAction(item, "hold");
-  const release = useItemAction(item, "release");
-  const pause = useItemAction(item, "pause");
-  const resume = useItemAction(item, "resume");
-  const cancel = useItemAction(item, "cancel");
-  const retry = useItemAction(item, "retry");
+  // 今の実行が修正の実行なら、中止しても元に戻せない(項目は確認待ちに戻る)。
+  const actionTarget = {
+    id: item.id,
+    title: item.title,
+    revising: run?.originRunId != null,
+  };
+  const hold = useItemAction(actionTarget, "hold");
+  const release = useItemAction(actionTarget, "release");
+  const pause = useItemAction(actionTarget, "pause");
+  const resume = useItemAction(actionTarget, "resume");
+  const cancel = useItemAction(actionTarget, "cancel");
+  const retry = useItemAction(actionTarget, "retry");
+  const withdraw = useItemAction(actionTarget, "withdraw");
+  const { setOpen: setRequestOpen } = requestDialog;
+  // 「修正依頼」は、API を呼ばずに、ダイアログを開く。
+  const requestChanges = useMemo<ActionControl>(
+    () => ({
+      saving: false,
+      pending: false,
+      start: async () => setRequestOpen(true),
+    }),
+    [setRequestOpen],
+  );
   const controls = useMemo(
-    () => ({ hold, release, pause, resume, cancel, retry }),
-    [hold, release, pause, resume, cancel, retry],
+    () => ({
+      hold,
+      release,
+      pause,
+      resume,
+      cancel,
+      retry,
+      requestChanges,
+      withdraw,
+    }),
+    [hold, release, pause, resume, cancel, retry, requestChanges, withdraw],
   );
   const resumeHidden = hidesResume(run);
+  const request = requestAvailabilityOf(item);
   const actions = useMemo(
-    () => itemActionsOf(item.status, resumeHidden),
-    [item.status, resumeHidden],
+    () => itemActionsOf(item.status, resumeHidden, request),
+    [item.status, resumeHidden, request],
   );
   // コマンドは、始める関数だけを見る。保存中の表示が替わるたびに、コマンドを作り直さないため。
   const starts = useMemo(
@@ -645,6 +690,8 @@ function WorkItemDetailView({
       resume: resume.start,
       cancel: cancel.start,
       retry: retry.start,
+      requestChanges: requestChanges.start,
+      withdraw: withdraw.start,
     }),
     [
       hold.start,
@@ -653,6 +700,8 @@ function WorkItemDetailView({
       resume.start,
       cancel.start,
       retry.start,
+      requestChanges.start,
+      withdraw.start,
     ],
   );
   const commands = useMemo<PageCommandGroup>(
@@ -665,6 +714,8 @@ function WorkItemDetailView({
           label: ITEM_ACTION_LABELS[action],
           icon: ACTION_ICONS[action],
           keywords: ITEM_ACTION_KEYWORDS[action],
+          // ダイアログを開くコマンドは、ダイアログが最初の欄へフォーカスを移す。
+          movesFocus: action === "requestChanges",
           onSelect: starts[action],
         })),
         {
@@ -787,6 +838,7 @@ function WorkItemDetailView({
               <RunAttempts
                 itemId={item.id}
                 runs={runs}
+                queued={item.changeRequest}
                 toggled={toggledAttempts}
                 onToggle={toggleAttempt}
                 fixLimit={fixLimit}
@@ -800,6 +852,11 @@ function WorkItemDetailView({
       </Page>
       {/* 開閉の状態はこの画面が持つ。画面を移ると、部品ごと外れて閉じる。 */}
       <EditWorkItemDialog item={item} products={products} dialog={edit} />
+      <RequestChangesDialog
+        itemId={item.id}
+        runs={runs}
+        dialog={requestDialog}
+      />
     </>
   );
 }

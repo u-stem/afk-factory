@@ -1,8 +1,12 @@
 import { hc, type InferRequestType, type InferResponseType } from "hono/client";
 
-import { toActionResult } from "@/client/lib/api-result";
+import { readFieldErrors, toActionResult } from "@/client/lib/api-result";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
+import {
+  isRequestConflictReason,
+  type RequestConflictReason,
+} from "@/shared/action-conflict-text";
 import type {
   ApiFieldError,
   CloseReason,
@@ -488,6 +492,82 @@ export async function uncancelWorkItem(id: string): Promise<ItemActionResult> {
 export async function retryWorkItem(id: string): Promise<ItemActionResult> {
   const response = await workItems[":id"].retry
     .$post({ param: { id: encodeURIComponent(id) }, json: {} })
+    .catch(() => undefined);
+  return toItemActionResult(response);
+}
+
+/**
+ * 修正依頼を出した結果。
+ *
+ * `invalid` は内容が決まりに合わないこと(400)、`conflict` は今の状態では出せないこと(409)。
+ * `conflict` の `reason` は、サーバーが返した理由。知らない理由(新しいサーバーが足したもの)は undefined。
+ * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ */
+export type RequestChangesResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly ApiFieldError[];
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "conflict";
+      readonly conflict: RequestConflictReason | undefined;
+    }
+  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
+
+/**
+ * 確認待ちの作業項目に、修正依頼を出す。依頼は、実行の枠が空いたときに、ファクトリーが始める。
+ *
+ * 失敗しても例外は投げず、理由を返す。ダイアログが、入力を残したまま理由を出すため。
+ *
+ * @param id 作業項目の ID。
+ * @param content 依頼の内容。
+ * @returns 成功か、失敗の理由。
+ */
+export async function requestChanges(
+  id: string,
+  content: string,
+): Promise<RequestChangesResult> {
+  // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+  const response = await workItems[":id"]["change-request"]
+    .$post({ param: { id: encodeURIComponent(id) }, json: { content } })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  // RPC の型にない状態(500、403、415 など)も届きうる。数値として比べる。
+  const status: number = response.status;
+  if (status === 204) return { ok: true };
+  if (status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 400) return readFieldErrors(response);
+  if (response.status === 409) {
+    // JSON として読めなければ `server` にする。
+    const payload = await response.json().catch(() => undefined);
+    if (payload === undefined) return { ok: false, reason: "server" };
+    return {
+      ok: false,
+      reason: "conflict",
+      conflict: isRequestConflictReason(payload.reason)
+        ? payload.reason
+        : undefined,
+    };
+  }
+  return { ok: false, reason: "server" };
+}
+
+/**
+ * 実行を始めていない修正依頼を取り消す。実行を始めた依頼は取り消せない。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @returns 成功か、失敗の理由。`conflict` は、取り消せる依頼がないこと。
+ */
+export async function withdrawChangeRequest(
+  id: string,
+): Promise<ItemActionResult> {
+  const response = await workItems[":id"]["change-request"]
+    .$delete({ param: { id: encodeURIComponent(id) } })
     .catch(() => undefined);
   return toItemActionResult(response);
 }

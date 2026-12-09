@@ -1,14 +1,30 @@
 import type {
   ItemActionFailure,
   PauseReason,
+  WorkItemKind,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import type { QuotedMessage } from "@/client/lib/quoted-message";
 import { conflictText } from "@/shared/action-conflict-text";
 
-/** 詳細の画面の上の帯と ⌘K に置く、状態を変える操作。 */
+/**
+ * 詳細の画面の上の帯と ⌘K に置く操作。
+ *
+ * `requestChanges` は、修正依頼のダイアログを開く。ほかは、押すと状態を変える API を呼ぶ(`CallAction`)。
+ * `withdraw` は、並んでいる修正依頼を取り消す。
+ */
 export type ItemAction =
-  "hold" | "release" | "pause" | "resume" | "cancel" | "retry";
+  | "hold"
+  | "release"
+  | "pause"
+  | "resume"
+  | "cancel"
+  | "retry"
+  | "requestChanges"
+  | "withdraw";
+
+/** 押すと API を呼ぶ操作。ダイアログを開く操作(`requestChanges`)を除く。 */
+export type CallAction = Exclude<ItemAction, "requestChanges">;
 
 /** 操作の名前。ボタンと ⌘K に同じ名前を出す。 */
 export const ITEM_ACTION_LABELS = {
@@ -18,6 +34,8 @@ export const ITEM_ACTION_LABELS = {
   resume: "再開",
   cancel: "中止",
   retry: "やり直す",
+  requestChanges: "修正依頼",
+  withdraw: "依頼の取り消し",
 } as const satisfies Record<ItemAction, string>;
 
 /** ⌘K で操作を探す語。 */
@@ -28,6 +46,8 @@ export const ITEM_ACTION_KEYWORDS = {
   resume: ["再開", "resume"],
   cancel: ["中止", "cancel"],
   retry: ["やり直す", "retry"],
+  requestChanges: ["修正依頼", "修正", "change request", "request changes"],
+  withdraw: ["依頼の取り消し", "取り下げ", "withdraw"],
 } as const satisfies Record<ItemAction, readonly string[]>;
 
 // 通信やサーバーの失敗の文。もう一度押せば通りうるので、読み直さない。
@@ -38,7 +58,8 @@ const TRY_AGAIN_MESSAGES = {
   resume: "再開できませんでした。もう一度お試しください。",
   cancel: "中止できませんでした。もう一度お試しください。",
   retry: "やり直せませんでした。もう一度お試しください。",
-} as const satisfies Record<ItemAction, string>;
+  withdraw: "修正の依頼を取り消せませんでした。もう一度お試しください。",
+} as const satisfies Record<CallAction, string>;
 
 /**
  * 一時停止の項目で、「再開」を隠すかを決める。
@@ -64,20 +85,54 @@ export function hidesResume(
 }
 
 /**
+ * 確認待ちの項目で、修正依頼がどうなっているか。
+ *
+ * - `available`: 出せる
+ * - `queued`: 実行を始めていない依頼が並んでいる。取り消せる
+ * - `unavailable`: 出せない(初期設定の項目)
+ */
+export type RequestAvailability = "available" | "queued" | "unavailable";
+
+/**
+ * 項目の修正依頼の状態を決める。確認待ちの項目の操作を決めるのに使う(`itemActionsOf`)。
+ *
+ * 初期設定の項目には、依頼を出せない。並んでいる依頼があれば、出す代わりに取り消せる。
+ *
+ * @param item 項目の種別と、並んでいる修正依頼(なければ null)。
+ */
+export function requestAvailabilityOf(item: {
+  readonly kind: WorkItemKind;
+  readonly changeRequest: object | null;
+}): RequestAvailability {
+  if (item.kind === "setup") return "unavailable";
+  return item.changeRequest === null ? "available" : "queued";
+}
+
+// 確認待ちの項目の操作。修正依頼の状態ごとに決まる。
+const IN_REVIEW_ACTIONS = {
+  available: ["requestChanges"],
+  queued: ["withdraw"],
+  unavailable: [],
+} as const satisfies Record<RequestAvailability, readonly ItemAction[]>;
+
+/**
  * 今の状態でできる操作を、帯に並べる順に返す。
  *
  * 待機中は保留、保留は保留を解く、進行中は一時停止と中止、一時停止は再開と中止、失敗はやり直すと中止、中止はやり直す。
  * 失敗の中止は、消さずに要対応のタブから外すため。
  * 「再開」を隠す一時停止(`hidesResume`)は、中止だけにする。
- * 確認待ちは、PR を閉じたときだけ中止になるので、操作を置かない。
+ * 確認待ちは、修正依頼を出せれば修正依頼、並んでいる依頼があれば依頼の取り消し、出せなければ操作を置かない。
+ * 確認待ちは、PR を閉じたときだけ中止になるので、中止は置かない。
  *
  * @param status 作業項目の状態。
  * @param resumeHidden 「再開」を隠すか(`hidesResume`)。
+ * @param request 確認待ちの項目の、修正依頼の状態(`requestAvailabilityOf`)。
  * @returns 操作。並べる順。
  */
 export function itemActionsOf(
   status: WorkItemStatus,
   resumeHidden: boolean,
+  request: RequestAvailability,
 ): readonly ItemAction[] {
   switch (status) {
     case "running":
@@ -93,6 +148,7 @@ export function itemActionsOf(
     case "on_hold":
       return ["release"];
     case "in_review":
+      return IN_REVIEW_ACTIONS[request];
     case "done":
       return [];
   }
@@ -166,7 +222,7 @@ export function acceptsActionClick(
  * @returns 読み直すかと、エラーのトーストの文。
  */
 export function itemActionFailureOf(
-  action: ItemAction,
+  action: CallAction,
   reason: ItemActionFailure,
 ): { readonly reload: boolean; readonly message: string } {
   return reason === "not_found" || reason === "conflict"
@@ -185,6 +241,9 @@ export function itemActionFailureOf(
 export function canceledMessage(title: string): QuotedMessage {
   return { quoted: title, after: "を中止しました" };
 }
+
+/** 修正の実行を中止したときのトーストの文。元に戻す操作はないので、やめたことだけを伝える。 */
+export const CANCELED_REVISION_MESSAGE = "修正をやめました";
 
 /**
  * 中止を元に戻すのに失敗したときの扱いを決める。

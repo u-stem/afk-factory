@@ -614,6 +614,8 @@ try {
   };
   // 0 件の画面を撮り終えてから、最初に見本が要る撮影の前で一度だけ、見本を登録して実行を流す。
   let seeded: SeededIds | undefined;
+  // 修正の実行が進行中になる状態へ移す関数。移した後は undefined に戻し、2回は呼ばない。
+  let startRevision: (() => Promise<void>) | undefined;
   {
     await using view = new Bun.WebView({
       console: (type, ...args) => {
@@ -624,10 +626,16 @@ try {
     });
     for (const scenario of scenarios) {
       current = scenarioName(scenario);
-      if (scenario.data === "seeded" && seeded === undefined) {
+      if (scenario.data !== "empty" && seeded === undefined) {
         const result = await seedAndRun({ url, fakes, restart });
         url = result.url;
         seeded = result.ids;
+        startRevision = result.startRevision;
+      }
+      // 修正の実行が進行中の画面は、ほかを撮り終えた後に撮る。見本の流れは、そのために枠を空ける。
+      if (scenario.data === "revising") {
+        await startRevision?.();
+        startRevision = undefined;
       }
       const path =
         seeded === undefined

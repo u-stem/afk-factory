@@ -88,6 +88,12 @@ async function openAddDialog(
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
+// 修正依頼のダイアログを開く。上の帯の「修正依頼」を押す。
+async function openRequestDialog(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, "button", "修正依頼");
+  await waitForDialog(view);
+}
+
 /**
  * 撮る前の操作を行う。
  *
@@ -106,18 +112,24 @@ export async function performOpener(
     case "add-setup-in-progress":
       await openAddDialog(view, "acme/store-site");
       return;
+    case "request-changes":
+      await openRequestDialog(view);
+      return;
   }
 }
 
 /**
  * ダイアログの入力が残した下書きを、ブラウザの保存から消す。
  *
- * キーは、追加のダイアログ(`use-add-work-item-form.ts` の `DRAFT_STORAGE_KEY`)の頭である。
+ * キーは、追加のダイアログ(`use-add-work-item-form.ts` の `DRAFT_STORAGE_KEY`)と、修正依頼のダイアログ(`change-request-form.ts` の `changeRequestDraftKey`)の頭である。
  * 次の撮影に、入力が戻らないようにする。
  */
 export const CLEAR_DRAFTS = `(() => {
   for (const key of Object.keys(localStorage)) {
-    if (key.startsWith("work-item-draft")) {
+    if (
+      key.startsWith("work-item-draft") ||
+      key.startsWith("work-item-change-request-draft")
+    ) {
       localStorage.removeItem(key);
     }
   }

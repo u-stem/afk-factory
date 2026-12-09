@@ -75,6 +75,22 @@ export const CANCELED_ITEM_PATH = "/items/:canceled-id";
 /** PR を閉じて中止になった項目の、実行のタブの置き場のパス。閉じた理由を選んだ回を撮る。 */
 export const CLOSED_RUNS_PATH = "/items/:closed-id/runs";
 
+/** 修正の依頼を3回続けて出した、確認待ちの項目の、詳細の画面の置き場のパス。依頼のダイアログに、修正が続いているという添え書きが出ることを撮るため。流した見本の項目の ID に差し替える。 */
+export const REVISED_ITEM_PATH = "/items/:revised-id";
+
+/** 修正の依頼を3回続けて出した項目の、実行のタブの置き場のパス。修正の実行の回と、頼んだことを撮る。 */
+export const REVISED_RUNS_PATH = "/items/:revised-id/runs";
+
+/** 最新の修正の実行が、ブランチの食い違いで失敗した、確認待ちの項目の、実行のタブの置き場のパス。知らせの帯と、失敗した修正の回を撮る。 */
+export const FAILED_REVISION_RUNS_PATH = "/items/:failed-revision-id/runs";
+
+/**
+ * 修正の依頼が並んでいる、確認待ちの項目の、実行のタブの置き場のパス。知らせの帯と、「修正待ち」の回を撮る。
+ *
+ * 見本の流れの最後(`data: "revising"`)に、同じ項目の依頼が始まり、修正の実行が進行中の画面も撮る。
+ */
+export const REVISION_RUNS_PATH = "/items/:revision-id/runs";
+
 /** MCP の入口から足した(保留の)項目の、詳細の画面の置き場のパス。「追加元」の行を撮るため。文書に残す画像には入れない。 */
 export const MCP_ITEM_PATH = "/items/:mcp-id";
 
@@ -110,6 +126,10 @@ const PATHS = [
   PAUSED_RUNS_PATH,
   CANCELED_ITEM_PATH,
   CLOSED_RUNS_PATH,
+  REVISED_ITEM_PATH,
+  REVISED_RUNS_PATH,
+  FAILED_REVISION_RUNS_PATH,
+  REVISION_RUNS_PATH,
   MCP_ITEM_PATH,
   "/settings",
   "/settings/agent",
@@ -150,6 +170,9 @@ export type SeededIds = {
   readonly canceledItem: string;
   readonly closedItem: string;
   readonly mcpItem: string;
+  readonly revisedItem: string;
+  readonly failedRevisionItem: string;
+  readonly revisionItem: string;
 };
 
 /**
@@ -157,16 +180,25 @@ export type SeededIds = {
  *
  * - `add-config-missing`: 追加のダイアログを開き、設定のファイルがなく、初期設定が進んでいないリポジトリ(store-docs)を選ぶ
  * - `add-setup-in-progress`: 追加のダイアログを開き、初期設定が進んでいるリポジトリ(store-site)を選ぶ
+ * - `request-changes`: 修正依頼のダイアログを開く(「修正依頼」のボタンを押す)
  *
  * 操作の中身は `openers.ts` にある。
  */
-export type Opener = "add-config-missing" | "add-setup-in-progress";
+export type Opener =
+  "add-config-missing" | "add-setup-in-progress" | "request-changes";
 
 // 操作ごとの、開くページ。
 const OPENER_PAGES: readonly (readonly [Opener, Path])[] = [
   ["add-config-missing", STORE_PATH],
   ["add-setup-in-progress", STORE_PATH],
+  // 修正が続いていない項目と、3回続いた項目の、2つのダイアログを撮る。
+  ["request-changes", REVIEW_ITEM_PATH],
+  ["request-changes", REVISED_ITEM_PATH],
 ];
+
+// 見本の流れの最後に、修正の実行が進行中になってから撮る画面。ほかの画面は、その前に撮る。
+// 進行中の修正の実行は、止められるまで動く `running` と同時には作れないので、`running` を一時停止して枠を空ける。
+const REVISING_PATHS: readonly Path[] = [REVISION_RUNS_PATH, "/auto"];
 
 /** 1 枚の撮影の条件。 */
 export type Scenario = {
@@ -176,8 +208,8 @@ export type Scenario = {
   theme: Theme;
   accent: AccentId;
   width: number;
-  /** `empty` は見本を登録する前、`seeded` は登録した後に撮る。 */
-  data: "empty" | "seeded";
+  /** `empty` は見本を登録する前、`seeded` は登録した後、`revising` は、その後に修正の実行が進行中になってから撮る。 */
+  data: "empty" | "seeded" | "revising";
 };
 
 const filtersSchema = z.object({
@@ -262,8 +294,16 @@ export function buildScenarios(filters: Filters): Scenario[] {
   );
   const seeded = combine(paths, themes, widths, accents, "seeded");
   const opened = openerScenarios(paths, themes, widths, accents);
+  // 修正の実行が進行中の画面は、いちばん最後に撮る。
+  const revising = combine(
+    paths.filter((path) => REVISING_PATHS.includes(path)),
+    themes,
+    widths,
+    accents,
+    "revising",
+  );
   if (filters.accent !== undefined || !paths.includes("/settings")) {
-    return [...empty, ...seeded, ...opened];
+    return [...empty, ...seeded, ...opened, ...revising];
   }
 
   // 色の一覧は、色を選ぶ外観のページを 1 つの幅で撮れば足りる。
@@ -274,6 +314,7 @@ export function buildScenarios(filters: Filters): Scenario[] {
     ...seeded,
     ...combine(["/settings"], themes, [sweepWidth], others, "seeded"),
     ...opened,
+    ...revising,
   ];
 }
 
@@ -334,6 +375,14 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.canceledItem}`;
     case CLOSED_RUNS_PATH:
       return `/items/${ids.closedItem}/runs`;
+    case REVISED_ITEM_PATH:
+      return `/items/${ids.revisedItem}`;
+    case REVISED_RUNS_PATH:
+      return `/items/${ids.revisedItem}/runs`;
+    case FAILED_REVISION_RUNS_PATH:
+      return `/items/${ids.failedRevisionItem}/runs`;
+    case REVISION_RUNS_PATH:
+      return `/items/${ids.revisionItem}/runs`;
     case MCP_ITEM_PATH:
       return `/items/${ids.mcpItem}`;
     default:
@@ -345,7 +394,7 @@ export function resolvePath(path: Path, ids: SeededIds): string {
  * 撮影の条件から、画像のファイル名(拡張子なし)を作る。
  *
  * @param scenario 撮影の条件。
- * @returns `<画面>-<テーマ>-<色>-<幅>`。操作つきの撮影は、画面の名前の後に操作の名前を付ける(`products-store-id-add-config-missing`)。一覧の根(`/`)は `items` と呼び、タブはパスのとおり `attention`、`auto`、`held`、`done` と呼ぶ。見本を登録する前は、画面の名前の後に `-empty` を付ける(`items-empty`、`done-empty`)。
+ * @returns `<画面>-<テーマ>-<色>-<幅>`。操作つきの撮影は、画面の名前の後に操作の名前を付ける(`products-store-id-add-config-missing`)。一覧の根(`/`)は `items` と呼び、タブはパスのとおり `attention`、`auto`、`held`、`done` と呼ぶ。見本を登録する前は、画面の名前の後に `-empty` を付ける(`items-empty`、`done-empty`)。修正の実行が進行中になってからは `-revising` を付ける(`auto-revising`)。
  */
 export function scenarioName({
   path,
@@ -359,7 +408,7 @@ export function scenarioName({
     path === "/"
       ? "items"
       : path.slice(1).replaceAll("/", "-").replaceAll(":", "");
-  const state = data === "empty" ? "-empty" : "";
+  const state = data === "seeded" ? "" : `-${data}`;
   const opened = opener === undefined ? "" : `-${opener}`;
   return `${page}${state}${opened}-${theme}-${accent}-${width}`;
 }

@@ -1,7 +1,11 @@
 import { useRouter } from "@tanstack/react-router";
 import { startTransition, useCallback, useMemo, useState } from "react";
 
-import { notifyError, notifyUndoable } from "@/client/components/toaster";
+import {
+  notifyDone,
+  notifyError,
+  notifyUndoable,
+} from "@/client/components/toaster";
 import {
   cancelWorkItem,
   holdWorkItem,
@@ -11,10 +15,12 @@ import {
   resumeWorkItem,
   retryWorkItem,
   uncancelWorkItem,
+  withdrawChangeRequest,
 } from "@/client/features/work-items/api/work-items-api";
 import {
+  type CallAction,
+  CANCELED_REVISION_MESSAGE,
   canceledMessage,
-  type ItemAction,
   itemActionFailureOf,
   uncancelFailureOf,
 } from "@/client/features/work-items/lib/item-actions";
@@ -27,8 +33,16 @@ import {
 
 type Router = ReturnType<typeof useRouter>;
 
-/** 操作する作業項目。中止のトーストの文に、タイトルを使う。 */
-type Item = { readonly id: string; readonly title: string };
+/**
+ * 操作する作業項目。中止のトーストの文に、タイトルを使う。
+ *
+ * `revising` は、今の実行が修正の実行か。修正の実行を中止すると、項目は確認待ちに戻り、元に戻す操作はない。
+ */
+type Item = {
+  readonly id: string;
+  readonly title: string;
+  readonly revising: boolean;
+};
 
 const CALLS = {
   hold: holdWorkItem,
@@ -37,8 +51,9 @@ const CALLS = {
   resume: resumeWorkItem,
   cancel: cancelWorkItem,
   retry: retryWorkItem,
+  withdraw: withdrawChangeRequest,
 } as const satisfies Record<
-  ItemAction,
+  CallAction,
   (id: string) => Promise<ItemActionResult>
 >;
 
@@ -85,7 +100,7 @@ function uncancel(router: Router, item: Item): Promise<void> {
 async function perform(
   router: Router,
   item: Item,
-  action: ItemAction,
+  action: CallAction,
 ): Promise<void> {
   const result = await CALLS[action](item.id);
   if (!result.ok) {
@@ -98,7 +113,12 @@ async function perform(
   // 読み直しに失敗しても、操作はできている。
   await router.invalidate().catch(() => undefined);
   // 結果は、状態の表示とボタンの組が替わることで伝わる。中止だけは、戻す入口として「元に戻す」を持つトーストを出す。
+  // 修正の実行の中止は、元に戻せない。項目は確認待ちに戻り、PR は依頼の前のままなので、やめたことだけを伝える。
   if (action === "cancel") {
+    if (item.revising) {
+      notifyDone(CANCELED_REVISION_MESSAGE);
+      return;
+    }
     notifyUndoable(canceledMessage(item.title), () => {
       void uncancel(router, item);
     });
@@ -115,7 +135,7 @@ export type ActionControl = {
 /**
  * 作業項目の状態を変える操作を返す。上の帯のボタンと ⌘K が使う。
  *
- * 成功したら、読み直しを待って終える。中止だけは、「元に戻す」を持つトーストを出す。
+ * 成功したら、読み直しを待って終える。中止だけは、「元に戻す」を持つトーストを出す(修正の実行の中止は、やめたことだけを知らせる)。
  * 失敗したら、エラーのトーストで知らせる。今の状態ではできなかったときは、読み直してから知らせる。
  *
  * @param item 操作する作業項目。
@@ -123,21 +143,21 @@ export type ActionControl = {
  * @returns 送っている途中か、保存中の表示を出すか、始める関数。
  *   始める関数は、送っている途中に呼ばれたら、新しくは送らず、途中の Promise を返す(ボタンとコマンドパレットが、本当に終わるまで待つため)。
  */
-export function useItemAction(item: Item, action: ItemAction): ActionControl {
+export function useItemAction(item: Item, action: CallAction): ActionControl {
   const router = useRouter();
   // 送っている途中なら、その処理の Promise を返す。部品ごとに1つ持ち、項目が変わっても持ち続ける。
   const [once] = useState(() => createSingleFlight<void>());
   const [saving, setSaving] = useState(false);
   const pending = usePendingDelay(saving);
-  const { id, title } = item;
+  const { id, title, revising } = item;
   // `perform` は失敗を知らせて解決し、投げないので、終わりの処理は await の後に置く。
   const start = useCallback(async () => {
     setSaving(true);
-    await once(() => perform(router, { id, title }, action));
+    await once(() => perform(router, { id, title, revising }, action));
     // できたときは、読み直しで状態が替わり、ボタンが消え始める。読み直しはルーターが transition で描く。
     // 送っている途中の表示を下ろすのも transition にして、同じ描画に乗せる。
     // 先に下ろすと、消えていくボタンの文字が、回る印と入れ替わって戻って見えるため。
     startTransition(() => setSaving(false));
-  }, [once, router, id, title, action]);
+  }, [once, router, id, title, revising, action]);
   return useMemo(() => ({ saving, pending, start }), [saving, pending, start]);
 }

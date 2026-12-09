@@ -206,6 +206,15 @@ export function notifyUndoable(
 }
 
 /**
+ * 操作の結果を、操作を持たないトーストで知らせる。戻す入口がなく、画面の変化だけでは足りないときに使う。
+ *
+ * @param message 知らせる文。文節の切れ目でだけ改行する。
+ */
+export function notifyDone(message: string): void {
+  toast.success(<ClampedText text={message} />);
+}
+
+/**
  * ダイアログの外で終わる操作の失敗を、トーストで知らせる。
  *
  * @param message 知らせる文。文節の切れ目でだけ改行する。

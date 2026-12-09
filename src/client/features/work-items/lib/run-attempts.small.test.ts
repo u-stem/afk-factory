@@ -31,12 +31,24 @@ describe("isAttemptOpen", () => {
 });
 
 describe("isAttemptExpandable", () => {
+  const REQUEST = {
+    content: "Rename the helper",
+    source: "human",
+    requestedAt: "2026-12-04T01:00:00.000Z",
+  } as const;
+
   test.each<[RunResult, boolean]>([
     ["running", true],
     ["failed", true],
     ["succeeded", false],
   ])("has a body to open unless it succeeded (%s)", (result, expected) => {
-    expect(isAttemptExpandable(result)).toBe(expected);
+    expect(isAttemptExpandable({ result, changeRequest: null })).toBe(expected);
+  });
+
+  test("has a body to open when a revision that succeeded shows its request", () => {
+    expect(
+      isAttemptExpandable({ result: "succeeded", changeRequest: REQUEST }),
+    ).toBe(true);
   });
 });
 
