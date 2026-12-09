@@ -412,6 +412,9 @@ function setUp(options: Options = {}) {
     }),
     factoryStage: FACTORY_STAGE,
     factorySetupStage: SETUP_FACTORY_STAGE,
+    factoryMcpServers: () => ({
+      "afk-github": { url: "http://127.0.0.1/agent-mcp" },
+    }),
     factoryPrTemplate: "factory template",
     parseRepoConfig: (text) => {
       if (text === "agent") return { kind: "present", config: AGENT_CONFIG };

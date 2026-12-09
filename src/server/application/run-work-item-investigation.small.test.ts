@@ -218,6 +218,7 @@ function setUp(options: Options = {}) {
   const productReads: (readonly [string, string])[] = [];
   const repositoryReads: (readonly [string, string])[] = [];
   const logged: unknown[] = [];
+  const mcpTargets: { id: string; repository: string }[] = [];
   const outcomes = [...(options.outcomes ?? [])];
   const run = options.run ?? RUN;
   const fixedRead: RepoConfigRead = options.startConfig ?? { kind: "missing" };
@@ -342,7 +343,7 @@ function setUp(options: Options = {}) {
           dir: `${runDir}/ext`,
           expected: {
             tools: ["Bash", "Edit"],
-            mcpServers: [],
+            mcpServers: Object.keys(merged.mcpServers),
             pluginName: "afk",
             skills: [],
             agents: [],
@@ -391,6 +392,10 @@ function setUp(options: Options = {}) {
     },
     factoryStage: FACTORY_STAGE,
     factorySetupStage: SETUP_FACTORY_STAGE,
+    factoryMcpServers: (target) => {
+      mcpTargets.push(target);
+      return { "afk-github": { url: "http://127.0.0.1/agent-mcp" } };
+    },
     factoryPrTemplate: "factory template",
     parseRepoConfig: (text) =>
       text === "config" ? fixedRead : { kind: "missing" },
@@ -413,6 +418,7 @@ function setUp(options: Options = {}) {
     written,
     productReads,
     repositoryReads,
+    mcpTargets,
     logged,
     latest: (): RunChanges =>
       updates.reduce<RunChanges>(
@@ -644,6 +650,32 @@ describe("an investigation", () => {
       await world.start();
 
       expect(world.requests[0]?.prompt).toContain("確信度");
+    });
+
+    test("hands the GitHub-reading MCP server to the investigation", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[0]?.expected.mcpServers).toEqual(["afk-github"]);
+    });
+
+    test("never hands an MCP server to the report call", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[1]?.expected.mcpServers).toEqual([]);
+    });
+
+    test("asks for the MCP server with the run and its repository", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.mcpTargets).toEqual([
+        expect.objectContaining({ id: "run-1", repository: "acme/blog" }),
+      ]);
     });
 
     test("passes the factory stage, not the setup stage", async () => {

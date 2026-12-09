@@ -415,7 +415,13 @@ async function layerStages(
 ): Promise<readonly StageExtensions[]> {
   const { deps, run, item } = flow;
   // 本体は流れごとに選ぶ(`factoryStageOf`)。プロダクトの拡張と、リポジトリの拡張は、どの流れでも同じに重ねる。
-  const factory = factoryStageOf(deps, item.kind);
+  const bundled = factoryStageOf(deps, item.kind);
+  // GitHub を読む MCP サーバーは、実行ごとに接続の値が変わるので、段を組み立てるたびに足す。
+  // どの流れの実行にも同じに渡す。
+  const factory = {
+    ...bundled,
+    mcpServers: { ...bundled.mcpServers, ...deps.factoryMcpServers(run) },
+  };
   const repository = await readStage(
     flow,
     {

@@ -1,0 +1,292 @@
+import type { AgentGithubSessions } from "@/server/application/agent-github-sessions";
+import type {
+  GithubComment,
+  GithubReader,
+  IssueDetail,
+  IssueStateFilter,
+  IssueSummary,
+  PullRequestCheck,
+  PullRequestDetail,
+  PullRequestFile,
+  PullRequestReview,
+  PullRequestStateFilter,
+  PullRequestSummary,
+} from "@/server/application/ports/github-reader";
+import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import { diffForFile, pageOfText } from "@/server/domain/diff-text";
+import type { GhFailure } from "@/server/domain/gh-failure";
+import { truncateText } from "@/server/domain/untrusted-text";
+
+/** 一覧で頼める件数の上限。 */
+export const AGENT_GITHUB_LIST_LIMIT_MAX = 50;
+
+/** 一覧で、件数を省いたときの件数。 */
+export const AGENT_GITHUB_LIST_LIMIT_DEFAULT = 30;
+
+/** 差分の1ページの長さ(UTF-16 の単位)。 */
+export const AGENT_GITHUB_DIFF_PAGE_SIZE = 40_000;
+
+/** PR と Issue の本文の長さの上限(コードポイント)。 */
+export const AGENT_GITHUB_BODY_MAX_POINTS = 20_000;
+
+/** 会話のコメントと、レビューの本文の長さの上限(コードポイント)。 */
+export const AGENT_GITHUB_COMMENT_MAX_POINTS = 4_000;
+
+/** 残す会話のコメントとレビューの件数。新しい側から残す。 */
+export const AGENT_GITHUB_KEPT_COMMENTS = 30;
+
+/**
+ * 残す会話のコメントの本文の、合わせた長さの上限(UTF-16 の単位)。レビューも、同じ長さまで残す。
+ *
+ * 1つのツールの結果を、エージェントが受け取れる大きさに収めるため。長いコメントが並ぶと、件数の上限より先に、ここで切る。
+ */
+const AGENT_GITHUB_COMMENTS_MAX_LENGTH = 24_000;
+
+/** 残す変更ファイルの件数。先頭から残す。 */
+export const AGENT_GITHUB_KEPT_FILES = 300;
+
+/** 残す CI の結果の件数。先頭から残す。 */
+export const AGENT_GITHUB_KEPT_CHECKS = 100;
+
+/**
+ * エージェントに返す GitHub の読み取りの失敗。
+ *
+ * `unknown_session` は、トークンが使えないこと(実行が終わった、など)。
+ * `call_limit` は、この実行で読める回数を使い切ったこと。
+ * `not_found` は、PR、Issue、差分の中のファイルがないこと。
+ * 残りは、`gh` で GitHub に問い合わせられなかった理由。
+ */
+export type AgentGithubFailure =
+  "unknown_session" | "call_limit" | "not_found" | GhFailure;
+
+/** エージェントに返す答え。 */
+export type AgentGithubAnswer<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly failure: AgentGithubFailure };
+
+/** 本文を切った、会話の1件。切ったら `bodyTruncated` が true になる。 */
+type Trimmed<T> = T & { readonly bodyTruncated: boolean };
+
+/**
+ * エージェントに返す PR の中身。
+ *
+ * 1つのツールの結果に収まるよう、長い項目を切る。
+ * `body` は先頭の一部を残し、切ったら `bodyTruncated` が true になる。
+ * `comments` と `reviews` は新しい側を残し、切った件数を `omittedComments` と `omittedReviews` に持つ。
+ * 残すのは、件数の上限と、本文を合わせた長さの上限までである。
+ * 残した1件ずつの本文も、先頭の一部を残し、切ったら、その件の `bodyTruncated` が true になる。
+ * `files` と `checks` は先頭を残し、切った件数を `omittedFiles` と `omittedChecks` に持つ。
+ * `omittedFiles` は、GitHub が返さなかったファイルも数える。`gh` が、ファイルの一覧を途中までしか返さないことがあるため。
+ */
+type TrimmedPullRequest = Omit<
+  PullRequestDetail,
+  "body" | "files" | "checks" | "comments" | "reviews"
+> & {
+  readonly body: string;
+  readonly bodyTruncated: boolean;
+  readonly files: readonly PullRequestFile[];
+  readonly omittedFiles: number;
+  readonly checks: readonly PullRequestCheck[];
+  readonly omittedChecks: number;
+  readonly comments: readonly Trimmed<GithubComment>[];
+  readonly omittedComments: number;
+  readonly reviews: readonly Trimmed<PullRequestReview>[];
+  readonly omittedReviews: number;
+};
+
+/** エージェントに返す Issue の中身。`body` と `comments` の切り方は `TrimmedPullRequest` と同じ。 */
+type TrimmedIssue = Omit<IssueDetail, "body" | "comments"> & {
+  readonly body: string;
+  readonly bodyTruncated: boolean;
+  readonly comments: readonly Trimmed<GithubComment>[];
+  readonly omittedComments: number;
+};
+
+/**
+ * エージェントが、実行のリポジトリの PR と Issue を読むユースケース。
+ *
+ * どの操作も、最初にトークンを確かめる。読むリポジトリは、トークンの実行のものに決まり、呼び出し側からは選べない。
+ * 例外は投げず、読めなければ失敗の種類を返す。
+ */
+export type ReadAgentGithub = {
+  /** PR の一覧を返す。 */
+  listPullRequests(
+    token: string,
+    filter: { state: PullRequestStateFilter; limit: number },
+  ): Promise<
+    AgentGithubAnswer<{ pullRequests: readonly PullRequestSummary[] }>
+  >;
+  /** PR の中身を返す。 */
+  getPullRequest(
+    token: string,
+    number: number,
+  ): Promise<AgentGithubAnswer<TrimmedPullRequest>>;
+  /**
+   * PR の差分の1ページを返す。
+   *
+   * `path` があれば、そのファイルの差分だけに絞ってから、ページに切る。
+   * `nextOffset` が null でなければ、次のページの `offset` である。
+   */
+  getPullRequestDiff(
+    token: string,
+    request: { number: number; path: string | null; offset: number },
+  ): Promise<
+    AgentGithubAnswer<{
+      text: string;
+      nextOffset: number | null;
+      total: number;
+    }>
+  >;
+  /** Issue の一覧を返す。 */
+  listIssues(
+    token: string,
+    filter: { state: IssueStateFilter; limit: number },
+  ): Promise<AgentGithubAnswer<{ issues: readonly IssueSummary[] }>>;
+  /** Issue の中身を返す。 */
+  getIssue(
+    token: string,
+    number: number,
+  ): Promise<AgentGithubAnswer<TrimmedIssue>>;
+};
+
+// 先頭から残す。切った件数を添える。
+function firstOf<T>(items: readonly T[], count: number) {
+  return {
+    kept: items.slice(0, count),
+    omitted: Math.max(0, items.length - count),
+  };
+}
+
+// 会話の1件の本文を切る。
+function trimBody<T extends { readonly body: string }>(item: T): Trimmed<T> {
+  const text = truncateText(
+    item.body,
+    AGENT_GITHUB_COMMENT_MAX_POINTS,
+    "start",
+  );
+  return { ...item, body: text.text, bodyTruncated: text.truncated };
+}
+
+// 会話を、新しい側から残す。件数の上限か、本文を合わせた長さの上限に達したら、古い側を切る。
+// 1件の本文は、合わせた長さの上限より短く切ってあるので、いちばん新しい1件は必ず残る。切った件数を添える。
+function lastOf<T extends { readonly body: string }>(items: readonly T[]) {
+  const kept: Trimmed<T>[] = [];
+  let length = 0;
+  for (const item of items.toReversed()) {
+    const trimmed = trimBody(item);
+    length += trimmed.body.length;
+    const full =
+      kept.length === AGENT_GITHUB_KEPT_COMMENTS ||
+      length > AGENT_GITHUB_COMMENTS_MAX_LENGTH;
+    if (full) break;
+    kept.unshift(trimmed);
+  }
+  return { kept, omitted: items.length - kept.length };
+}
+
+function trimIssue(issue: IssueDetail): TrimmedIssue {
+  const { body, comments, ...rest } = issue;
+  const text = truncateText(body, AGENT_GITHUB_BODY_MAX_POINTS, "start");
+  const last = lastOf(comments);
+  return {
+    ...rest,
+    body: text.text,
+    bodyTruncated: text.truncated,
+    comments: last.kept,
+    omittedComments: last.omitted,
+  };
+}
+
+function trimPullRequest(pullRequest: PullRequestDetail): TrimmedPullRequest {
+  const { body, files, checks, comments, reviews, ...rest } = pullRequest;
+  const text = truncateText(body, AGENT_GITHUB_BODY_MAX_POINTS, "start");
+  const keptFiles = firstOf(files, AGENT_GITHUB_KEPT_FILES);
+  const keptChecks = firstOf(checks, AGENT_GITHUB_KEPT_CHECKS);
+  const keptComments = lastOf(comments);
+  const keptReviews = lastOf(reviews);
+  return {
+    ...rest,
+    body: text.text,
+    bodyTruncated: text.truncated,
+    files: keptFiles.kept,
+    // 残した件数を、変えたファイルの数から引く。`gh` が返さなかったファイルも、切ったものとして数えるため。
+    omittedFiles: Math.max(
+      keptFiles.omitted,
+      rest.changedFiles - keptFiles.kept.length,
+    ),
+    checks: keptChecks.kept,
+    omittedChecks: keptChecks.omitted,
+    comments: keptComments.kept,
+    omittedComments: keptComments.omitted,
+    reviews: keptReviews.kept,
+    omittedReviews: keptReviews.omitted,
+  };
+}
+
+/**
+ * `ReadAgentGithub` を作る。
+ *
+ * @param deps.sessions トークンを確かめて、呼び出しを数える。
+ * @param deps.reader GitHub を読む。
+ * @returns 呼び出しのたびに、トークンから読むリポジトリを決めるユースケース。
+ */
+export function createReadAgentGithub(deps: {
+  readonly sessions: Pick<AgentGithubSessions, "use">;
+  readonly reader: GithubReader;
+}): ReadAgentGithub {
+  // トークンの確かめを通ったら、リポジトリを渡して読み、答えを作り直す。
+  // 作り直しが null を返したら、見つからなかったことにする。
+  async function read<T, R>(
+    token: string,
+    load: (repository: string) => Promise<GithubAnswer<T>>,
+    convert: (value: T) => R | null,
+  ): Promise<AgentGithubAnswer<R>> {
+    const session = deps.sessions.use(token);
+    if (!session.ok) return { ok: false, failure: session.reason };
+    const answer = await load(session.repository);
+    if (!answer.ok) return { ok: false, failure: answer.failure };
+    const value = convert(answer.value);
+    return value === null
+      ? { ok: false, failure: "not_found" }
+      : { ok: true, value };
+  }
+
+  return {
+    listPullRequests: (token, filter) =>
+      read(
+        token,
+        (repository) => deps.reader.listPullRequests(repository, filter),
+        (pullRequests) => ({ pullRequests }),
+      ),
+    getPullRequest: (token, number) =>
+      read(
+        token,
+        (repository) => deps.reader.readPullRequest(repository, number),
+        (detail) => (detail === null ? null : trimPullRequest(detail)),
+      ),
+    getPullRequestDiff: (token, { number, path, offset }) =>
+      read(
+        token,
+        (repository) => deps.reader.readPullRequestDiff(repository, number),
+        (diff) => {
+          const scoped =
+            diff === null || path === null ? diff : diffForFile(diff, path);
+          return scoped === null
+            ? null
+            : pageOfText(scoped, offset, AGENT_GITHUB_DIFF_PAGE_SIZE);
+        },
+      ),
+    listIssues: (token, filter) =>
+      read(
+        token,
+        (repository) => deps.reader.listIssues(repository, filter),
+        (issues) => ({ issues }),
+      ),
+    getIssue: (token, number) =>
+      read(
+        token,
+        (repository) => deps.reader.readIssue(repository, number),
+        (detail) => (detail === null ? null : trimIssue(detail)),
+      ),
+  };
+}

@@ -176,6 +176,7 @@ export function fakeContext(
       readRepositoryStage: unused,
       factoryStage: EMPTY_STAGE,
       factorySetupStage: EMPTY_STAGE,
+      factoryMcpServers: () => ({}),
       factoryPrTemplate: "factory template",
       parseRepoConfig: unused,
       prText: { jsonSchema: "{}", parse: unused },

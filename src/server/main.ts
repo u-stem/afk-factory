@@ -9,6 +9,7 @@ import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createAgentGithubSessions } from "@/server/application/agent-github-sessions";
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCachedLoginStatus } from "@/server/application/cached-login-status";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
@@ -45,6 +46,7 @@ import { createPostGithubReplies } from "@/server/application/post-github-replie
 import { createProductExtensionChecks } from "@/server/application/product-extension-checks";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
+import { createReadAgentGithub } from "@/server/application/read-agent-github";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createReceiveGithubComments } from "@/server/application/receive-github-comments";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
@@ -74,6 +76,7 @@ import { createUncancelWorkItem } from "@/server/application/uncancel-work-item"
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
+import { AGENT_GITHUB_PATH } from "@/server/domain/agent-github";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
@@ -85,6 +88,7 @@ import {
   FACTORY_STAGE,
   readRepositoryStage,
 } from "@/server/infrastructure/agent/extension-files";
+import { factoryMcpServers } from "@/server/infrastructure/agent/factory-mcp";
 import {
   PR_TEXT_FORMAT,
   SETUP_PR_TEXT_FORMAT,
@@ -116,6 +120,7 @@ import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhComments } from "@/server/infrastructure/gh/gh-comments";
 import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
+import { createGhReader } from "@/server/infrastructure/gh/gh-reader";
 import { createGhReplies } from "@/server/infrastructure/gh/gh-replies";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
@@ -136,6 +141,7 @@ import { createShellCommandRunner } from "@/server/infrastructure/shell-command-
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
 import { createWatcher } from "@/server/infrastructure/watcher";
+import { createAgentMcp } from "@/server/presentation/agent-mcp";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
 import { createMcp } from "@/server/presentation/mcp";
@@ -215,6 +221,14 @@ const GH_COMMENTS_TIMEOUT_MS = 30_000;
 const GH_COMMENTS_PAGE_CAP = 10;
 // gh が標準出力に出す大きさの上限。想定外に大きな答えで、メモリを使い切らないため。
 const GH_COMMENTS_MAX_STDOUT_BYTES = 8 * 1024 * 1024;
+
+// エージェントの道具が、PR と Issue を gh で読むときの上限。エージェントが待つので、コメントの読み出しと同じ長さにする。
+const GH_READER_TIMEOUT_MS = 30_000;
+// 大きな差分で、メモリを使い切らないため。超えた差分は、読めなかったものとして返す。
+const GH_READER_MAX_STDOUT_BYTES = 8 * 1024 * 1024;
+// 1つの接続の値で、GitHub を読める回数の上限。利用者の API の回数(1時間に 5,000 回)を、1つの実行が使い切らないため。
+// 1回の道具の呼び出しが使う API の回数は、決まっていない。gh が、コメントなどの続きのページを読むため。
+const AGENT_GITHUB_CALL_LIMIT = 300;
 
 // GitHub に返信を書くときの上限。見張りの中で動くので、API の GH_TIMEOUT_MS より長くとる。
 // 返ってくるのは、書いたコメントの ID と URL だけなので、出力の上限は小さい。
@@ -366,6 +380,13 @@ const agentDirs = {
 const blocks = createStartBlocks();
 // 実行の流れを止める合図は、流れ、一時停止、中止、着手で同じものを見る。
 const control = createRunControl();
+// エージェントが GitHub を読むための接続。実行の流れが動いている間だけ、その実行のリポジトリを読める。
+// 接続の値は、推測できない値にする。同じ Mac のほかのプロセスが、値を当てて読めないようにするため。
+const agentGithubSessions = createAgentGithubSessions({
+  nextToken: () => crypto.randomUUID(),
+  isActive: (runId) => control.isActive(runId),
+  callLimit: AGENT_GITHUB_CALL_LIMIT,
+});
 // 片付けの回、着手の確かめ、PR の取り込みで人のコミットを数える git は、錠を通して1つずつ流す。
 // 片付けと、着手の fetch や新しい流れと、取り込みの fetch が、同じ複製で git のロックを取り合わないため。
 // 着手した流れが動いている間は、片付けの側が予定を取り出さない(`createCleanUpRuns`)。
@@ -474,6 +495,12 @@ const runWorkItem = createRunWorkItem({
     ]),
   factoryStage: FACTORY_STAGE,
   factorySetupStage: FACTORY_SETUP_STAGE,
+  // 入口のポートは、待ち受けを始めた後に決まるので、渡すときに読む。
+  factoryMcpServers: (run) =>
+    factoryMcpServers(
+      `http://127.0.0.1:${server.port ?? PRODUCTION_PORT}`,
+      agentGithubSessions.open(run.id, run.repository),
+    ),
   factoryPrTemplate: FACTORY_PR_TEMPLATE,
   parseRepoConfig,
   prText: PR_TEXT_FORMAT,
@@ -894,6 +921,28 @@ const mcp = createMcp(
     version: packageVersion,
   },
 );
+// 実行の中のエージェントが、作業するリポジトリの GitHub を読む入口。読む道具だけを持つ。
+// 読むのは、利用者の gh のログインである。エージェントには、ログインを渡さない。
+const agentMcp = createAgentMcp(
+  {
+    github: createReadAgentGithub({
+      sessions: agentGithubSessions,
+      reader: createGhReader({
+        command: "gh",
+        timeoutMs: GH_READER_TIMEOUT_MS,
+        maxStdoutBytes: GH_READER_MAX_STDOUT_BYTES,
+        log: (message) => {
+          console.log(message);
+        },
+      }),
+    }),
+    nextNonce: () => uuidV7IdGenerator.generate(),
+  },
+  {
+    liftIdleTimeout: (request) => server.timeout(request, 0),
+    version: packageVersion,
+  },
+);
 const handleApi = (
   request: Request,
   server: Pick<Bun.Server<unknown>, "timeout">,
@@ -926,6 +975,8 @@ function serveOrExit() {
         // 完全に `/mcp` のときだけ。`/mcp/` から下は、これまでどおり SPA に流れる。
         // idleTimeout は、`createMcp` が、検査と本文の読み込みの後に外す。
         "/mcp": (request: Request) => mcp.fetch(request),
+        // エージェントが GitHub を読む入口。これも、完全に一致するパスだけで受ける。
+        [AGENT_GITHUB_PATH]: (request: Request) => agentMcp.fetch(request),
         "/*": index,
       },
 

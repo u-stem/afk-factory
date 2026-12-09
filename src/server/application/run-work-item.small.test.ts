@@ -376,6 +376,7 @@ function setUp(options: Options = {}) {
     base: string;
   }[] = [];
   const written: MergedExtensions[] = [];
+  const mcpTargets: { id: string; repository: string }[] = [];
   const sources: ExtensionSources[] = [];
   const productReads: [string, string][] = [];
   const logged: [string, unknown][] = [];
@@ -609,7 +610,7 @@ function setUp(options: Options = {}) {
             expected: {
               tools: ["Bash", "Edit"],
               disallowedTools: [],
-              mcpServers: [],
+              mcpServers: ["docs"],
               pluginName: "afk",
               skills: [],
               agents: [],
@@ -657,6 +658,10 @@ function setUp(options: Options = {}) {
     },
     factoryStage: FACTORY_STAGE,
     factorySetupStage: SETUP_FACTORY_STAGE,
+    factoryMcpServers: (target) => {
+      mcpTargets.push(target);
+      return { "afk-github": { url: "http://127.0.0.1/agent-mcp" } };
+    },
     factoryPrTemplate: "factory template",
     parseRepoConfig: (text) => {
       if (text === undefined) return { kind: "missing" };
@@ -700,6 +705,7 @@ function setUp(options: Options = {}) {
     rateLimits,
     created,
     written,
+    mcpTargets,
     sources,
     productReads,
     logged,
@@ -866,6 +872,7 @@ describe("createRunWorkItem", () => {
             stage: "factory",
             sha: null,
           },
+          { kind: "mcp", name: "afk-github", stage: "factory", sha: null },
         ]),
       );
     });
@@ -967,7 +974,7 @@ describe("createRunWorkItem", () => {
           "#### 検証",
           "- 直した回数: 0\n- `lint`: 通った\n- `test`: 通った",
           "#### 拡張",
-          "- instructions: `instructions.md`（factory）",
+          "- instructions: `instructions.md`（factory）\n- mcp: `afk-github`（factory）",
           "</details>",
         ].join("\n\n"),
       );
@@ -2000,6 +2007,16 @@ describe("createRunWorkItem", () => {
         ["Bash", "Edit"],
         [],
       ]);
+    });
+
+    test("writes the text without any MCP servers", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(
+        world.requests.map((request) => request.expected.mcpServers),
+      ).toEqual([["docs"], []]);
     });
 
     test("tells the agent not to edit files or commit", async () => {
@@ -3595,6 +3612,26 @@ describe("createRunWorkItem with a product extension", () => {
       stage: "product",
       sha: EXTENSION_SHA,
     });
+  });
+
+  test("adds the factory's MCP servers to the factory stage", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.written[0]?.mcpServers).toEqual({
+      "afk-github": { url: "http://127.0.0.1/agent-mcp" },
+    });
+  });
+
+  test("asks for the factory's MCP servers with the run and its repository", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.mcpTargets).toEqual([
+      expect.objectContaining({ id: "run-1", repository: "acme/blog" }),
+    ]);
   });
 
   test("does not read a product extension for a run that started without one", async () => {
