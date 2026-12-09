@@ -268,6 +268,33 @@ describe("renderReplyBody on text that must reach the reader", () => {
     ).toBe("abcdef");
   });
 
+  test.each([
+    ["the first variation selector", "\uFE00"],
+    ["the last variation selector", "\uFE0F"],
+    ["the first variation selector of the supplement", "\u{E0100}"],
+    ["the last variation selector of the supplement", "\u{E01EF}"],
+    ["the combining grapheme joiner", "\u034F"],
+    ["the Hangul choseong filler", "\u115F"],
+    ["the Hangul jungseong filler", "\u1160"],
+    ["the Hangul filler", "\u3164"],
+    ["the halfwidth Hangul filler", "\uFFA0"],
+    ["the braille pattern blank", "\u2800"],
+  ])("removes %s", (_name, character) => {
+    expect(inner(`a${character}b`)).toBe("ab");
+  });
+
+  test.each([
+    ["the first variation selector", "\uFE00"],
+    ["the Hangul filler", "\u3164"],
+    ["the braille pattern blank", "\u2800"],
+  ])("leaves no text of a body made only of %s", (_name, character) => {
+    expect(rendered(character.repeat(5))).toBe("");
+  });
+
+  test("keeps a braille pattern that has a dot", () => {
+    expect(inner("a\u2801b")).toBe("a\u2801b");
+  });
+
   test("removes control characters", () => {
     expect(
       inner(`a${String.fromCodePoint(0)}b${String.fromCodePoint(7)}c`),

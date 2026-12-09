@@ -1,5 +1,5 @@
 import { REPLY_BODY_MAX_LENGTH } from "@/server/domain/change-request";
-import { proseText } from "@/server/domain/markdown-prose";
+import { INVISIBLE, proseText } from "@/server/domain/markdown-prose";
 import { isFullName } from "@/server/domain/repository-name";
 import { truncateText } from "@/server/domain/untrusted-text";
 
@@ -24,8 +24,8 @@ const BACKOFF_LENGTH = 100;
 // 行の区切りとして読む文字。CRLF、CR、NEL、垂直タブ、改ページ、行と段落の区切り。
 const LINE_BREAKS = /\r\n|[\r\u0085\v\f\p{Zl}\p{Zp}]/gu;
 
-// 取り除く文字。制御文字(改行を除く)、書式の文字(幅のない文字、向きの制御、タグの文字、BOM)、私用領域、対にならないサロゲート。
-const STRIPPED = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/gu;
+// 取り除く文字のうち、`INVISIBLE`(制御文字、書式の文字、何も描かない文字)のほかのもの。私用領域と、対にならないサロゲート。
+const UNUSABLE = /[\p{Co}\p{Cs}]/gu;
 
 // URL に見える並びの始まりから、空白までの ASCII の並び。
 // スキームのある URL、`www.`、メールなどのスキーム(`mailto:` など)を拾う。
@@ -112,7 +112,7 @@ function quote(text: string): string {
  *
  * 文は、信頼しない平文として扱い、Markdown としても HTML としても読ませない。
  * 次の順に進める。
- * 1. 行の区切りを `\n` にそろえ、制御文字、見えない書式の文字(幅のない文字、向きの制御)を取り除く
+ * 1. 行の区切りを `\n` にそろえ、制御文字、見えない文字(幅のない文字、向きの制御、異体字選択子、ハングルの埋め字、点字の空白など。`INVISIBLE`)を取り除く
  * 2. 長さの上限(`RENDERED_BODY_MAX_LENGTH`)で切る。切ったときは、末尾にファクトリーの文(`TRUNCATION_NOTE`)を足す
  * 3. URL に見える並びを調べる。同じリポジトリの github.com を指さないものが1つでもあれば、止める(`held`)
  * 4. 1行ずつ `proseText` に通す。連なる空行は1行にする
@@ -139,7 +139,8 @@ export function renderReplyBody(
   const sanitized = body
     .replaceAll(LINE_BREAKS, "\n")
     .replaceAll("\t", " ")
-    .replaceAll(STRIPPED, (char) => (char === "\n" ? char : ""));
+    .replaceAll(INVISIBLE, (char) => (char === "\n" ? char : ""))
+    .replaceAll(UNUSABLE, "");
   const limited = cut(sanitized);
   const scanned = scanUrls(limited.text, repository);
   if (scanned.foreign) return { kind: "held", reason: "url" };
