@@ -506,3 +506,37 @@ export function judgeCiExposure(settings: CiSettings): CiFinding[] {
       : settings.workflows.flatMap(workflowFileFindings)),
   ];
 }
+
+// コメントで動くきっかけ。PR への会話のコメント、レビューのコメント、レビューが、ワークフローを起こす。
+// コメントの文は、これらのワークフローが読むので、ファクトリーが書く本文が、ワークフローに届きうる。
+const COMMENT_TRIGGERS: readonly string[] = [
+  "issue_comment",
+  "pull_request_review_comment",
+  "pull_request_review",
+];
+
+/**
+ * 既定のブランチのワークフローが、ファクトリーのコメントで動くかを決める。
+ *
+ * - `comment_workflow`: コメントで動くワークフローが1つ以上ある
+ * - `unreadable`: 読めなかったワークフローがある(フォルダごと読めなかった場合を含む)
+ * - `clear`: どのワークフローも、コメントで動かない
+ *
+ * コメントで動くものが見つかれば、読めなかったものがあっても `comment_workflow` を返す。
+ * ワークフローがなければ `clear` を返す。Actions が無効かは見ない。無効でも、有効にされうるため。
+ * ワークフローを読む処理は、CI の設定の確かめ(`judgeCiExposure`)と同じものを使う(`readWorkflows`)。
+ *
+ * @param workflows gh で読んだ、既定のブランチのワークフロー。フォルダごと読めなければ `UNREADABLE`。
+ */
+export function judgeCommentWorkflows(
+  workflows: readonly WorkflowRead[] | typeof UNREADABLE,
+): "clear" | "comment_workflow" | "unreadable" {
+  if (workflows === UNREADABLE) return "unreadable";
+  const reads = workflows.map((workflow) =>
+    workflow.triggers === UNREADABLE
+      ? UNREADABLE
+      : workflow.triggers.some((trigger) => COMMENT_TRIGGERS.includes(trigger)),
+  );
+  if (reads.includes(true)) return "comment_workflow";
+  return reads.includes(UNREADABLE) ? "unreadable" : "clear";
+}

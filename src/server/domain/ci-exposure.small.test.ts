@@ -11,6 +11,7 @@ import {
   environmentRestriction,
   excludesAgentBranches,
   judgeCiExposure,
+  judgeCommentWorkflows,
   needsBranchPolicyNames,
   needsBranchProtection,
   RULESET_ALL_BRANCHES,
@@ -650,5 +651,61 @@ describe("workflow findings", () => {
         permissions: ["contents"],
       },
     ]);
+  });
+});
+
+describe("judgeCommentWorkflows", () => {
+  const readable = (
+    path: string,
+    triggers: readonly string[],
+  ): WorkflowRead => ({
+    path,
+    triggers,
+    writePermissions: [],
+  });
+  const unreadableFile: WorkflowRead = {
+    path: ".github/workflows/x.yml",
+    triggers: UNREADABLE,
+  };
+
+  test("is clear when there are no workflows", () => {
+    expect(judgeCommentWorkflows([])).toBe("clear");
+  });
+
+  test("is clear when no workflow runs on a comment", () => {
+    expect(
+      judgeCommentWorkflows([
+        readable("a.yml", ["push", "pull_request", "issues"]),
+      ]),
+    ).toBe("clear");
+  });
+
+  test.each([
+    "issue_comment",
+    "pull_request_review_comment",
+    "pull_request_review",
+  ])("finds a workflow that runs on %s", (trigger) => {
+    expect(judgeCommentWorkflows([readable("a.yml", ["push", trigger])])).toBe(
+      "comment_workflow",
+    );
+  });
+
+  test("is unreadable when the folder cannot be read", () => {
+    expect(judgeCommentWorkflows(UNREADABLE)).toBe("unreadable");
+  });
+
+  test("is unreadable when a file cannot be read", () => {
+    expect(
+      judgeCommentWorkflows([readable("a.yml", ["push"]), unreadableFile]),
+    ).toBe("unreadable");
+  });
+
+  test("prefers the comment workflow that is known over a file that is unreadable", () => {
+    expect(
+      judgeCommentWorkflows([
+        unreadableFile,
+        readable("a.yml", ["issue_comment"]),
+      ]),
+    ).toBe("comment_workflow");
   });
 });
