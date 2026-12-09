@@ -6,6 +6,8 @@ import type {
   AgentRequest,
   RateLimitInfo,
 } from "@/server/application/ports/agent-runner";
+import type { EntryReply } from "@/server/application/ports/change-request-repository";
+import type { EntryReplyDraft } from "@/server/application/ports/entry-replies";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type {
   LeakScanInput,
@@ -24,7 +26,10 @@ import {
   fakeContext,
   NO_GIT,
 } from "@/server/application/run-work-item-context.test-support";
-import type { ChangeRequest } from "@/server/domain/change-request";
+import {
+  type ChangeRequest,
+  FALLBACK_FIX_REPLY_BODY,
+} from "@/server/domain/change-request";
 import type { TreeChange } from "@/server/domain/ci-files";
 import type {
   MergedExtensions,
@@ -62,11 +67,25 @@ const REQUEST: ChangeRequest = {
       id: "entry-1",
       kind: "screen",
       body: "Rename the helper to findPosts.",
+      reply: null,
     },
   ],
   requestedAt: NOW,
   runId: "run-2",
   withdrawnAt: null,
+};
+
+// 答えを保存した後の依頼。公開の途中まで進んだ実行は、答えを書き終えている。
+const REPLIED: ChangeRequest = {
+  ...REQUEST,
+  entries: [
+    {
+      id: "entry-1",
+      kind: "screen",
+      body: "Rename the helper to findPosts.",
+      reply: { kind: "fix", body: "Renamed the helper.", repliedAt: NOW },
+    },
+  ],
 };
 
 const BASE_RUN = fakeContext(NOW).run;
@@ -203,7 +222,26 @@ type Options = {
   agentError?: Error;
   /** ブランチの先頭。省くと、最後に読んだコミットの並びの最後。 */
   branchHead?: string | undefined;
+  /**
+   * 答えを頼むたびに、エージェントが返す答え。undefined は、決まった形でない答え。
+   * 尽きたら最後の値を返し続ける。省くと、最初の依頼の中身を「直した」と答える。
+   */
+  replies?: readonly (readonly EntryReplyDraft[] | undefined)[];
 };
+
+// 省いたときの答え。
+const FIXED: readonly EntryReplyDraft[] = [
+  { entry: 1, kind: "fix", body: "Renamed the helper." },
+];
+
+// 答えを頼む呼び出し1回の時間。
+const REPLY_DURATION_MS = 10_000;
+
+// 答えを頼む呼び出しの、結果の形。作業の呼び出しの結果の形(null)と見分ける。
+const REPLIES_SCHEMA = "replies-schema";
+
+// 答えを頼んだときに、エージェントが返す結果の印。`parse` が、印を見て、その回の答えを返す。
+const REPLIES_VALUE = "replies-value";
 
 function setUp(options: Options = {}) {
   const run = options.run ?? REVISION;
@@ -216,6 +254,8 @@ function setUp(options: Options = {}) {
   const removed: string[] = [];
   const scheduledCleanups: unknown[] = [];
   const pushes: string[] = [];
+  // 答えの頼み、答えの保存、push が起きた順。
+  const order: string[] = [];
   const syncs: string[] = [];
   const syncedBranches: (string | undefined)[] = [];
   const sinceBase: [string, string][] = [];
@@ -224,6 +264,13 @@ function setUp(options: Options = {}) {
   const rewritten: { number: number; body: string }[] = [];
   const control = createRunControl();
   const nextOutcome = sequence(options.outcomes ?? [], completed());
+  const nextReplies = sequence(
+    (options.replies ?? [FIXED]).map((drafts) => ({ drafts })),
+    { drafts: FIXED },
+  );
+  // 今の答えの頼みに、エージェントが返した答え。
+  let currentReplies: readonly EntryReplyDraft[] | undefined;
+  const recordedReplies: { replies: readonly EntryReply[]; at: Date }[] = [];
   const nextCommits = sequence(options.commits ?? [], [NEW_COMMIT_SIGNED]);
   const commandResults = new Map(
     Object.entries(options.commandResults ?? {}).map(([command, results]) => [
@@ -327,6 +374,16 @@ function setUp(options: Options = {}) {
         requests.push(request);
         if (options.stopDuring === "agent") control.stop(run.id);
         if (options.agentError !== undefined) throw options.agentError;
+        // 答えの頼みは、作業の結果の並びを使わない。
+        if (request.jsonSchema === REPLIES_SCHEMA) {
+          currentReplies = nextReplies().drafts;
+          order.push("ask");
+          return completed({
+            durationMs: REPLY_DURATION_MS,
+            structuredOutput:
+              currentReplies === undefined ? undefined : REPLIES_VALUE,
+          });
+        }
         const outcome = nextOutcome();
         if (outcome.sessionId !== null) request.onInit(outcome.sessionId);
         return outcome;
@@ -343,6 +400,7 @@ function setUp(options: Options = {}) {
         sha: string;
       }) => {
         pushes.push(`${fullName} ${branch} ${sha}`);
+        order.push("push");
         return options.push ?? { ok: true, detail: "" };
       },
       // 修正の実行は、PR を作らず、探さない。
@@ -367,6 +425,15 @@ function setUp(options: Options = {}) {
     changeRequests: {
       findByRunId: () =>
         options.request === null ? undefined : (options.request ?? REQUEST),
+      recordReplies: (replies: readonly EntryReply[], at: Date) => {
+        recordedReplies.push({ replies, at });
+        order.push("record");
+      },
+    },
+    entryReplies: {
+      jsonSchema: REPLIES_SCHEMA,
+      parse: (value: unknown) =>
+        value === REPLIES_VALUE ? currentReplies : undefined,
     },
     leaks: {
       scan: async (input: LeakScanInput) => {
@@ -431,6 +498,8 @@ function setUp(options: Options = {}) {
     leakScans,
     rewritten,
     control,
+    recordedReplies,
+    order,
   };
 }
 
@@ -513,13 +582,14 @@ describe("a revision run", () => {
       expect(world.latest()).not.toHaveProperty("prNumber");
     });
 
-    test("asks the agent once, for the work, and not for any pull request text", async () => {
+    test("asks the agent for the work, then for the replies, and not for any pull request text", async () => {
       const world = setUp();
 
       await world.start();
 
       expect(world.requests.map((request) => request.jsonSchema)).toEqual([
         null,
+        REPLIES_SCHEMA,
       ]);
     });
 
@@ -631,12 +701,15 @@ describe("a revision run", () => {
       expect(world.rewritten[0]?.body).toContain("`CLAUDE.md`");
     });
 
-    test("writes the cost and the time of the run itself", async () => {
+    test("writes the cost and the time of the run itself, with the call for the replies", async () => {
       const world = setUp();
 
       await world.start();
 
-      expect(world.latest()).toMatchObject({ costUsd: 1, activeMs: 60_000 });
+      expect(world.latest()).toMatchObject({
+        costUsd: 1,
+        activeMs: 60_000 + REPLY_DURATION_MS,
+      });
     });
 
     test("notes that the record could not be rewritten and still succeeds", async () => {
@@ -661,6 +734,128 @@ describe("a revision run", () => {
         finishedAt: NOW,
         failureDetail: "work item moved before review",
       });
+    });
+  });
+
+  describe("the reply to each entry", () => {
+    test("asks for the replies in the session of the work, with no tool", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[1]?.expected.tools).toEqual([]);
+    });
+
+    test("asks for a reply to every entry of the request", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain("修正依頼は 1 件あります。");
+    });
+
+    test("stores the reply on the entry that it answers", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.recordedReplies).toEqual([
+        {
+          replies: [
+            { entryId: "entry-1", kind: "fix", body: "Renamed the helper." },
+          ],
+          at: NOW,
+        },
+      ]);
+    });
+
+    test("asks and stores before the push", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.order).toEqual(["ask", "record", "push"]);
+    });
+
+    test("asks again when the first answer is unusable", async () => {
+      const world = setUp({ replies: [undefined, FIXED] });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.jsonSchema)).toEqual([
+        null,
+        REPLIES_SCHEMA,
+        REPLIES_SCHEMA,
+      ]);
+    });
+
+    test("marks every entry as fixed when no answer is usable and there are commits", async () => {
+      const world = setUp({ replies: [undefined, undefined] });
+
+      await world.start();
+
+      expect(world.recordedReplies[0]?.replies).toEqual([
+        {
+          entryId: "entry-1",
+          kind: "fix",
+          body: FALLBACK_FIX_REPLY_BODY,
+        },
+      ]);
+    });
+
+    test("still pushes when no answer is usable and there are commits", async () => {
+      const world = setUp({ replies: [undefined, undefined] });
+
+      await world.start();
+
+      expect(world.pushes).toHaveLength(1);
+    });
+
+    test("does not ask again when the entries already have their replies", async () => {
+      const world = setUp({ run: PUBLISHING, request: REPLIED });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.jsonSchema)).not.toContain(
+        REPLIES_SCHEMA,
+      );
+    });
+
+    test("does not ask when the verification keeps failing", async () => {
+      const world = setUp({ commandResults: { "bun test": [false] } });
+
+      await world.start();
+
+      expect(world.recordedReplies).toEqual([]);
+    });
+
+    test("keeps the replies when the leak scan stops the run", async () => {
+      const world = setUp({
+        leakScan: {
+          kind: "found",
+          findings: [
+            {
+              kind: "file",
+              rule: "r",
+              file: "a.ts",
+              line: 1,
+              commit: NEW_COMMIT,
+            },
+          ],
+        },
+      });
+
+      await world.start();
+
+      expect(world.recordedReplies).toHaveLength(1);
+    });
+
+    test("keeps the replies when the push is refused", async () => {
+      const world = setUp({ push: { ok: false, detail: "rejected" } });
+
+      await world.start();
+
+      expect(world.recordedReplies).toHaveLength(1);
     });
   });
 
@@ -1178,7 +1373,7 @@ describe("a revision run", () => {
     });
 
     test("does not wake the agent after the work was done", async () => {
-      const world = setUp({ run: PUBLISHING });
+      const world = setUp({ run: PUBLISHING, request: REPLIED });
 
       await world.start();
 

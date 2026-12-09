@@ -4,7 +4,9 @@ import type { ChangeRequestRepository } from "@/server/application/ports/change-
 import {
   type ChangeRequest,
   type ChangeRequestEntry,
+  type ChangeRequestReply,
   isChangeRequestEntryKind,
+  isChangeRequestReplyKind,
 } from "@/server/domain/change-request";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -19,6 +21,28 @@ const QUEUED = [
 ];
 
 type RequestRow = typeof changeRequests.$inferSelect;
+
+// 中身の行の、答えの3つの列を読み戻す。3つは、返すまで NULL で、返すときに揃って書く。
+// 種別は DB では検査しない文字列なので、読み戻すときに確かめる。揃っていない行は、正しくない行として扱う。
+function toReply(
+  row: typeof changeRequestEntries.$inferSelect,
+): ChangeRequestReply | null {
+  const { replyKind, replyBody, repliedAt } = row;
+  if (replyKind === null && replyBody === null && repliedAt === null) {
+    return null;
+  }
+  if (replyKind === null || replyBody === null || repliedAt === null) {
+    throw new Error(
+      `Invalid change request entry row ${row.id}: reply incomplete`,
+    );
+  }
+  if (!isChangeRequestReplyKind(replyKind)) {
+    throw new Error(
+      `Invalid change request entry row ${row.id}: replyKind invalid_value`,
+    );
+  }
+  return { kind: replyKind, body: replyBody, repliedAt };
+}
 
 // 依頼の行に、中身を並び順に付ける。種別は DB では検査しない文字列なので、読み戻すときに確かめる。
 // 中身は、依頼の数にかかわらず、1回の問い合わせで読む。
@@ -48,7 +72,12 @@ function toChangeRequests(
       );
     }
     const entries = byRequest.get(entry.changeRequestId) ?? [];
-    entries.push({ id: entry.id, kind, body: entry.body });
+    entries.push({
+      id: entry.id,
+      kind,
+      body: entry.body,
+      reply: toReply(entry),
+    });
     byRequest.set(entry.changeRequestId, entries);
   }
   return rows.map((row) => {
@@ -91,6 +120,24 @@ export function createSqliteChangeRequestRepository(
               })),
             )
             .run();
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    recordReplies(replies, at) {
+      db.transaction(
+        (tx) => {
+          for (const reply of replies) {
+            tx.update(changeRequestEntries)
+              .set({
+                replyKind: reply.kind,
+                replyBody: reply.body,
+                repliedAt: at,
+              })
+              .where(eq(changeRequestEntries.id, reply.entryId))
+              .run();
+          }
         },
         { behavior: "immediate" },
       );

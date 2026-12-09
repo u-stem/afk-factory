@@ -78,7 +78,9 @@ const QUEUED: ChangeRequest = {
   id: "req-0",
   workItemId: "item-1",
   originRunId: "run-1",
-  entries: [{ id: "entry-0", kind: "screen", body: "Earlier request" }],
+  entries: [
+    { id: "entry-0", kind: "screen", body: "Earlier request", reply: null },
+  ],
   requestedAt: NOW,
   runId: null,
   withdrawnAt: null,

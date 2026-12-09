@@ -6,7 +6,7 @@
  * 動き方が `workflow` のときは、ワークフロー(`UI_CHECK_WORKFLOW`)に secrets を使うステップを足してコミットする。
  * 動き方が `setup` のときは、設定のファイルを足してコミットする(初期設定の項目)。
  * 修正依頼の実行(プロンプトに依頼の区切りがある呼び出し)は、ふつうにコミットする。置き場に `REVISION_SLEEP_FILE` があるあいだだけ、動き方によらず、止められるまで待つ。
- * `--json-schema` が初期設定の PR の文の形ならその文を、ほかは PR の題と本文を返す。
+ * `--json-schema` が修正依頼の答えの形なら、すべての中身に「直した」と答える。初期設定の PR の文の形ならその文を、ほかは PR の題と本文を返す。
  * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
  */
 
@@ -299,6 +299,38 @@ export function isSetupPrTextSchema(jsonSchema: string): boolean {
 }
 
 /**
+ * 渡された形が、修正依頼の答えのものかを答える。`replies` を持てばそうとみなす。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isEntryRepliesSchema(jsonSchema: string): boolean {
+  const parsed = schemaShape.safeParse(JSON.parse(jsonSchema));
+  return parsed.success && Object.hasOwn(parsed.data.properties, "replies");
+}
+
+// サーバーの答えの頼み(`run-work-item-prompts.ts` の `entryRepliesPrompt`)が、中身の数を書く文。
+const ENTRY_COUNT = /修正依頼は (\d+) 件あります/;
+
+/**
+ * 修正依頼の答えを作る。形は `infrastructure/agent/entry-replies.ts` の JSON Schema に合わせる。
+ *
+ * @param prompt 答えの頼みの文。中身の数を読む。読めなければ 1 件とみなす。
+ * @returns すべての中身に、「直した」と答える。
+ */
+export function entryReplies(prompt: string): {
+  replies: { entry: number; kind: "fix"; body: string }[];
+} {
+  const count = Number(ENTRY_COUNT.exec(prompt)?.[1] ?? 1);
+  return {
+    replies: Array.from({ length: count }, (_, index) => ({
+      entry: index + 1,
+      kind: "fix",
+      body: "ご依頼の内容を直して、コミットしました。",
+    })),
+  };
+}
+
+/**
  * 初期設定の項目で、偽の claude が書く設定のファイルの中身。
  *
  * コマンドは、見本の origin の中で流して通る `git` のものだけにする。依存を入れるコマンドは、見本の origin にないので使わない。
@@ -540,9 +572,11 @@ async function main(): Promise<void> {
       structuredOutput:
         call.jsonSchema === null
           ? null
-          : isSetupPrTextSchema(call.jsonSchema)
-            ? setupPrText(session.title)
-            : prText(session.title),
+          : isEntryRepliesSchema(call.jsonSchema)
+            ? entryReplies(call.prompt)
+            : isSetupPrTextSchema(call.jsonSchema)
+              ? setupPrText(session.title)
+              : prText(session.title),
     }),
   );
 }

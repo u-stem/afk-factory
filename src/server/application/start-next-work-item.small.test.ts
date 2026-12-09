@@ -3152,7 +3152,14 @@ describe("change requests", () => {
     id: "request-1",
     workItemId: "item-r",
     originRunId: "run-o",
-    entries: [{ id: "entry-1", kind: "screen", body: "Rename the helper." }],
+    entries: [
+      {
+        id: "entry-1",
+        kind: "screen",
+        body: "Rename the helper.",
+        reply: null,
+      },
+    ],
     requestedAt: NOW,
     runId: null,
     withdrawnAt: null,

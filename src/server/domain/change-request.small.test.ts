@@ -1,8 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  type ChangeRequestReplyKind,
   isChangeRequestEntryKind,
+  isChangeRequestReplyKind,
   judgeChangeRequest,
+  judgeNoCommitEnding,
+  type NoCommitEnding,
   validateChangeRequestContent,
 } from "@/server/domain/change-request";
 import {
@@ -122,5 +126,30 @@ describe("judgeChangeRequest", () => {
       ok: false,
       reason: "not_change_requestable",
     });
+  });
+});
+
+describe("isChangeRequestReplyKind", () => {
+  test.each(["fix", "answer", "decline"])("accepts %s", (kind) => {
+    expect(isChangeRequestReplyKind(kind)).toBe(true);
+  });
+
+  test("refuses a kind the factory does not know", () => {
+    expect(isChangeRequestReplyKind("propose")).toBe(false);
+  });
+});
+
+describe("judgeNoCommitEnding", () => {
+  test.each<
+    [string, readonly ChangeRequestReplyKind[], NoCommitEnding | undefined]
+  >([
+    ["every reply is an answer", ["answer", "answer"], "request_answered"],
+    ["a decline sits among answers", ["answer", "decline"], "request_declined"],
+    ["every reply is a decline", ["decline"], "request_declined"],
+    ["a fix is the only reply", ["fix"], undefined],
+    ["a fix sits among declines", ["decline", "fix"], undefined],
+    ["there is no reply", [], undefined],
+  ])("%s", (_case, kinds, ending) => {
+    expect(judgeNoCommitEnding(kinds)).toBe(ending);
   });
 });

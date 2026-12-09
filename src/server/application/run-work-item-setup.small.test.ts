@@ -333,7 +333,10 @@ function setUp(options: Options = {}) {
       rewriteBody: async () => ({ ok: true, detail: "" }),
       state: async () => "open",
     },
-    changeRequests: { findByRunId: () => undefined },
+    changeRequests: {
+      findByRunId: () => undefined,
+      recordReplies: () => undefined,
+    },
     leaks: {
       scan: async () => ({ kind: "clean" }),
       scanText: async () => ({ kind: "clean" }),
@@ -382,6 +385,8 @@ function setUp(options: Options = {}) {
       return { kind: "missing" };
     },
     prText: { jsonSchema: '{"type":"object"}', parse: () => undefined },
+    // 初期設定の項目は、修正の実行ではないので、答えを書かせない。
+    entryReplies: { jsonSchema: '{"type":"object"}', parse: () => undefined },
     setupPrText: {
       jsonSchema: '{"type":"setup"}',
       parse: () =>

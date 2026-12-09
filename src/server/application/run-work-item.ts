@@ -28,7 +28,7 @@ import {
 import {
   failRevision,
   prepareRevision,
-  publishRevision,
+  reviseWork,
   revisionTask,
 } from "@/server/application/run-work-item-revise";
 import { writeSetupPrText } from "@/server/application/run-work-item-setup-pr";
@@ -342,12 +342,12 @@ async function work(context: RunContext): Promise<void> {
         : CONTINUE_PROMPT,
     );
   }
-  const verified = await verifyWithFixes(context);
-  // 修正の実行は、同じ PR を更新する。PR の文は書かせない。
+  // 修正の実行は、同じ PR を更新する。PR の文は書かせず、依頼の中身ごとの答えを書かせる。
   if (isRevision(context.run)) {
-    await publishRevision(context, verified);
+    await reviseWork(context);
     return;
   }
+  const verified = await verifyWithFixes(context);
   await publish(context, verified, (changes) =>
     isSetupKind(context.item.kind)
       ? writeSetupPrText(context, changes)

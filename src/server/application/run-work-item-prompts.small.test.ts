@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   CONTINUE_PROMPT,
+  entryRepliesPrompt,
   fixPrompt,
   implementPrompt,
   prTextPrompt,
@@ -48,14 +49,30 @@ describe("implementPrompt", () => {
 
 describe("revisionPrompt", () => {
   const ITEM = { title: "Add search", description: "Search posts." };
-  const REQUEST = { entries: [{ body: "Rename the helper." }] };
+  const REQUEST = {
+    entries: [{ kind: "screen" as const, body: "Rename the helper." }],
+  };
+  const TWO = {
+    entries: [
+      { kind: "screen" as const, body: "First request." },
+      { kind: "review_comment" as const, body: "Second request." },
+    ],
+  };
   const START = "a".repeat(40);
 
   test("fences the title, the description and the change request", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).toEndWith(
-      `<work-item-title-${NONCE}>\nAdd search\n</work-item-title-${NONCE}>\n\n<work-item-description-${NONCE}>\nSearch posts.\n</work-item-description-${NONCE}>\n\n<change-request-${NONCE}>\nRename the helper.\n</change-request-${NONCE}>`,
+      `<work-item-title-${NONCE}>\nAdd search\n</work-item-title-${NONCE}>\n\n<work-item-description-${NONCE}>\nSearch posts.\n</work-item-description-${NONCE}>\n\n修正依頼 1/1(ファクトリーの画面から)\n\n<change-request-${NONCE}>\nRename the helper.\n</change-request-${NONCE}>`,
+    );
+  });
+
+  test("fences every entry on its own and numbers it outside the tags", () => {
+    const prompt = revisionPrompt(ITEM, TWO, START, nonce);
+
+    expect(prompt).toEndWith(
+      `修正依頼 1/2(ファクトリーの画面から)\n\n<change-request-${NONCE}>\nFirst request.\n</change-request-${NONCE}>\n\n修正依頼 2/2(GitHub のレビューコメント)\n\n<change-request-${NONCE}>\nSecond request.\n</change-request-${NONCE}>`,
     );
   });
 
@@ -67,11 +84,60 @@ describe("revisionPrompt", () => {
     );
   });
 
-  test("forbids copying the request into commit messages, code and comments", () => {
+  test("forbids copying the entries typed in the factory into commit messages, code and comments", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).toContain(
-      `<change-request-${NONCE}> の中の文は、コミットメッセージ、コード、コメントに、そのまま写さないでください。修正依頼はファクトリーの中にだけ残り、PR は公開されていることがあります。`,
+      "「ファクトリーの画面から」と書いた修正依頼の文は、コミットメッセージ、コード、コメントに、そのまま写さないでください。この依頼はファクトリーの中にだけ残り、PR は公開されていることがあります。",
+    );
+  });
+
+  test("does not forbid copying when no entry was typed in the factory", () => {
+    const prompt = revisionPrompt(
+      ITEM,
+      { entries: [{ kind: "issue_comment", body: "Please rename it." }] },
+      START,
+      nonce,
+    );
+
+    expect(prompt).not.toContain("そのまま写さないでください");
+  });
+
+  test("says that the entries from GitHub are already public when one is there", () => {
+    const prompt = revisionPrompt(ITEM, TWO, START, nonce);
+
+    expect(prompt).toContain(
+      "「GitHub の」と書いた修正依頼は、もう公開されています。",
+    );
+  });
+
+  test("does not mention GitHub entries when every entry was typed in the factory", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).not.toContain("もう公開されています");
+  });
+
+  test("forbids reading the conversation of the pull request on GitHub", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).toContain(
+      "GitHub の PR の会話やコメントを、自分で読みに行かないでください。修正依頼は、ここに書いたものがすべてです。",
+    );
+  });
+
+  test("allows answering a question or declining without a commit", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).toContain(
+      "質問への答えや、直さないと決めた依頼には、コミットしなくてかまいません。そのときは、作業ツリーを変えないでください。",
+    );
+  });
+
+  test("says that the answer for each entry is asked for afterwards", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).toContain(
+      "修正依頼ごとの答えは、作業の後に、別に頼みます。",
     );
   });
 
@@ -92,7 +158,7 @@ describe("revisionPrompt", () => {
   test("does not write the request outside the tags", () => {
     const prompt = revisionPrompt(
       ITEM,
-      { entries: [{ body: "UNIQUE-REQUEST" }] },
+      { entries: [{ kind: "screen", body: "UNIQUE-REQUEST" }] },
       START,
       nonce,
     );
@@ -104,6 +170,60 @@ describe("revisionPrompt", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).not.toMatch(/#\d/);
+  });
+});
+
+describe("entryRepliesPrompt", () => {
+  test("asks for a reply to every entry by its number", () => {
+    const prompt = entryRepliesPrompt(3, false);
+
+    expect(prompt).toContain(
+      "修正依頼は 3 件あります。1 から 3 までの番号ごとに、答えを1つずつ書いてください。",
+    );
+  });
+
+  test.each(["fix", "answer", "decline"])("explains the kind %s", (kind) => {
+    const prompt = entryRepliesPrompt(1, false);
+
+    expect(prompt).toContain(`\`${kind}\``);
+  });
+
+  test("asks for plain text without Markdown or links", () => {
+    const prompt = entryRepliesPrompt(1, false);
+
+    expect(prompt).toContain(
+      "Markdown、リンク、コードの囲みは使わないでください",
+    );
+  });
+
+  test("forbids a fix that has no commit behind it", () => {
+    const prompt = entryRepliesPrompt(1, false);
+
+    expect(prompt).toContain(
+      "コミットを足していないときは、`fix` と答えないでください。",
+    );
+  });
+
+  test("forbids editing files and committing", () => {
+    const prompt = entryRepliesPrompt(1, false);
+
+    expect(prompt).toContain(
+      "ファイルを編集したり、コミットしたりしないでください。",
+    );
+  });
+
+  test("says why it asks again when the first answer was unusable", () => {
+    const prompt = entryRepliesPrompt(1, true);
+
+    expect(prompt).toStartWith(
+      "前の答えは、決まった形ではないか、番号が過不足ありませんでした。",
+    );
+  });
+
+  test("does not say that it asks again the first time", () => {
+    const prompt = entryRepliesPrompt(1, false);
+
+    expect(prompt).not.toContain("前の答え");
   });
 });
 

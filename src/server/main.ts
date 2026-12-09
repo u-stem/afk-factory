@@ -65,6 +65,7 @@ import { createWithdrawChangeRequest } from "@/server/application/withdraw-chang
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
+import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import {
   createExtensionStore,
   FACTORY_PR_TEMPLATE,
@@ -410,6 +411,7 @@ const runWorkItem = createRunWorkItem({
   factoryPrTemplate: FACTORY_PR_TEMPLATE,
   parseRepoConfig,
   prText: PR_TEXT_FORMAT,
+  entryReplies: ENTRY_REPLIES_FORMAT,
   setupPrText: SETUP_PR_TEXT_FORMAT,
 });
 // 設定のファイルの確かめの記憶。着手の確かめと画面の読み出しが、同じ取り込みの間隔と結果を使う。

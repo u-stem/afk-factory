@@ -86,6 +86,14 @@ describe("createSqliteChangeRequestRepository", () => {
 
     expect(requests.findQueued("item-a")).toEqual({
       ...request("req-1"),
+      entries: [
+        {
+          id: "entry-of-req-1",
+          kind: "screen",
+          body: "Fix the title.",
+          reply: null,
+        },
+      ],
       runId: null,
       withdrawnAt: null,
     });
@@ -436,6 +444,119 @@ describe("listStartedByWorkItem", () => {
 
     expect(() => requests.listStartedByWorkItem("item-a")).toThrow(
       "Invalid change request entry row entry-of-req-1: kind invalid_value",
+    );
+  });
+});
+
+describe("recordReplies", () => {
+  function startedRequest() {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          { id: "entry-1", kind: "screen", body: "First." },
+          { id: "entry-2", kind: "screen", body: "Second." },
+        ],
+      }),
+    );
+    db.update(changeRequests).set({ runId: "run-revision" }).run();
+    return requests;
+  }
+
+  test("reads back the reply of each entry", () => {
+    const requests = startedRequest();
+
+    requests.recordReplies(
+      [
+        { entryId: "entry-1", kind: "fix", body: "Renamed it." },
+        { entryId: "entry-2", kind: "decline", body: "Out of scope." },
+      ],
+      LATER,
+    );
+
+    expect(
+      requests.findByRunId("run-revision")?.entries.map((entry) => entry.reply),
+    ).toEqual([
+      { kind: "fix", body: "Renamed it.", repliedAt: LATER },
+      { kind: "decline", body: "Out of scope.", repliedAt: LATER },
+    ]);
+  });
+
+  test("reads an entry without a reply as null", () => {
+    const requests = startedRequest();
+
+    requests.recordReplies(
+      [{ entryId: "entry-1", kind: "answer", body: "Because." }],
+      LATER,
+    );
+
+    expect(
+      requests
+        .findByRunId("run-revision")
+        ?.entries.map((entry) => entry.reply?.kind ?? null),
+    ).toEqual(["answer", null]);
+  });
+
+  test("replaces a reply that is already there", () => {
+    const requests = startedRequest();
+    requests.recordReplies(
+      [{ entryId: "entry-1", kind: "fix", body: "Old." }],
+      REQUESTED_AT,
+    );
+
+    requests.recordReplies(
+      [{ entryId: "entry-1", kind: "answer", body: "New." }],
+      LATER,
+    );
+
+    expect(requests.findByRunId("run-revision")?.entries[0]?.reply).toEqual({
+      kind: "answer",
+      body: "New.",
+      repliedAt: LATER,
+    });
+  });
+
+  test("writes none of the replies when one of them cannot be written", () => {
+    const requests = startedRequest();
+    db.run(
+      sql`CREATE TRIGGER refuse_second BEFORE UPDATE ON change_request_entries WHEN NEW.id = 'entry-2' BEGIN SELECT RAISE(ABORT, 'refused'); END`,
+    );
+    try {
+      requests.recordReplies(
+        [
+          { entryId: "entry-1", kind: "fix", body: "First." },
+          { entryId: "entry-2", kind: "fix", body: "Second." },
+        ],
+        LATER,
+      );
+    } catch {
+      // 2件目で止まることが、この試験の前提。
+    }
+
+    expect(requests.findByRunId("run-revision")?.entries[0]?.reply).toBeNull();
+  });
+
+  test("stops on a row with a reply kind that the domain does not know", () => {
+    const requests = startedRequest();
+    db.update(changeRequestEntries)
+      .set({ replyKind: "propose", replyBody: "x", repliedAt: LATER })
+      .where(sql`id = 'entry-1'`)
+      .run();
+
+    expect(() => requests.findByRunId("run-revision")).toThrow(
+      "Invalid change request entry row entry-1: replyKind invalid_value",
+    );
+  });
+
+  test("stops on a row that has only some of the reply columns", () => {
+    const requests = startedRequest();
+    db.update(changeRequestEntries)
+      .set({ replyKind: "fix" })
+      .where(sql`id = 'entry-1'`)
+      .run();
+
+    expect(() => requests.findByRunId("run-revision")).toThrow(
+      "Invalid change request entry row entry-1: reply incomplete",
     );
   });
 });

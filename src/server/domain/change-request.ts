@@ -37,13 +37,86 @@ export function isChangeRequestEntryKind(
   return CHANGE_REQUEST_ENTRY_KINDS.some((kind) => kind === value);
 }
 
+const CHANGE_REQUEST_REPLY_KINDS = ["fix", "answer", "decline"] as const;
+
+/**
+ * 修正の実行が、依頼の中身1件に返す答えの種別。
+ *
+ * - `fix`: 直した。何を直したかを書く
+ * - `answer`: 質問に答えた。直す必要はない
+ * - `decline`: 直さない。理由を書く
+ *
+ * `change_request_entries.reply_kind` は CHECK を付けず、この値で決める。
+ */
+export type ChangeRequestReplyKind =
+  (typeof CHANGE_REQUEST_REPLY_KINDS)[number];
+
+/**
+ * 値が `ChangeRequestReplyKind` かを答える。DB の種別の列は検査しないので、読み戻すときに使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isChangeRequestReplyKind(
+  value: string,
+): value is ChangeRequestReplyKind {
+  return CHANGE_REQUEST_REPLY_KINDS.some((kind) => kind === value);
+}
+
+/** 答えの文の長さの上限(UTF-16 の単位の数)。エージェントの出力なので、保存の前にここで切る代わりに、超えた答えは決まった形でないものとして扱う。 */
+export const REPLY_BODY_MAX_LENGTH = 2000;
+
+/** 答えの形に沿った結果を、2回聞いても得られなかったとき、直した依頼の中身に書く文。 */
+export const FALLBACK_FIX_REPLY_BODY =
+  "この依頼に沿って、PR に修正を足しました。変更はコミットで確かめられます。";
+
+/**
+ * 修正の実行が、依頼の中身1件に返した答え。画面と CLI に平文で出す。
+ *
+ * エージェントの出力なので、Markdown としても、リンクとしても読まない。
+ */
+export type ChangeRequestReply = {
+  readonly kind: ChangeRequestReplyKind;
+  readonly body: string;
+  /** 答えを書いた時刻。 */
+  readonly repliedAt: Date;
+};
+
 /** 人が頼んだことの1件。依頼は、1つ以上の中身を並び順に持つ。 */
 export type ChangeRequestEntry = {
   readonly id: string;
   readonly kind: ChangeRequestEntryKind;
   /** 人が書いた文。画面で打った文は、前後の空白を除いてある。 */
   readonly body: string;
+  /** 修正の実行が返した答え。返すまでは null。 */
+  readonly reply: ChangeRequestReply | null;
 };
+
+/** 依頼を出すときに決まる中身。答えは、実行が返すまで持たない。 */
+export type NewChangeRequestEntry = Omit<ChangeRequestEntry, "reply">;
+
+/**
+ * コミットを足さなかった修正の実行が、成功で終われるときの、作業項目を確認待ちへ戻す理由。
+ *
+ * - `request_answered`: すべての中身に、質問への答え(`answer`)を返した
+ * - `request_declined`: 直さないと決めた中身(`decline`)があり、直した(`fix`)中身はない
+ */
+export type NoCommitEnding = "request_answered" | "request_declined";
+
+/**
+ * コミットを足さなかった修正の実行が、成功で終われるかを、答えの種別から決める。
+ *
+ * 直した(`fix`)と答えた中身が1つでもあれば、コミットがないのは食い違いなので、終われない。
+ * 答えが1つもないときも、終われない。
+ *
+ * @param kinds 依頼の中身ごとの、答えの種別。
+ * @returns 終われるときの理由。終われなければ undefined。
+ */
+export function judgeNoCommitEnding(
+  kinds: readonly ChangeRequestReplyKind[],
+): NoCommitEnding | undefined {
+  if (kinds.length === 0 || kinds.includes("fix")) return undefined;
+  return kinds.includes("decline") ? "request_declined" : "request_answered";
+}
 
 /** 確認待ちの PR に出した修正依頼。 */
 export type ChangeRequest = {

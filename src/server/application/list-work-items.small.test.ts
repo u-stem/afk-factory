@@ -116,6 +116,7 @@ function setUp(
               id: "entry-1",
               kind: "screen" as const,
               body: "Rename the helper",
+              reply: null,
             },
           ],
           requestedAt: STARTED_AT,

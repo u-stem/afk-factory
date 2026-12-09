@@ -2761,7 +2761,12 @@ describe("GET /api/work-items/:id/runs", () => {
           originRunId: "run-0",
           changeRequest: {
             entries: [
-              { id: "entry-1", kind: "screen", body: "Rename the helper." },
+              {
+                id: "entry-1",
+                kind: "screen",
+                body: "Rename the helper.",
+                reply: null,
+              },
             ],
             requestedAt: STARTED_AT,
           },
@@ -2777,7 +2782,11 @@ describe("GET /api/work-items/:id/runs", () => {
           originRunId: "run-0",
           changeRequest: {
             entries: [
-              { id: "entry-1", kind: "screen", body: "Rename the helper." },
+              {
+                id: "entry-1",
+                kind: "screen",
+                body: "Rename the helper.",
+              },
             ],
             requestedAt: STARTED_AT.toISOString(),
           },
@@ -3765,7 +3774,14 @@ describe("GET /api/work-items/:id with a change request", () => {
         configIssues: null,
         canceledMidRun: false,
         changeRequest: {
-          entries: [{ id: "entry-1", kind: "screen", body: "Fix the title." }],
+          entries: [
+            {
+              id: "entry-1",
+              kind: "screen",
+              body: "Fix the title.",
+              reply: null,
+            },
+          ],
           requestedAt: UPDATED_AT,
         },
       }),

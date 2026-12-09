@@ -65,7 +65,9 @@ const REQUEST: ChangeRequest = {
   id: "request-1",
   workItemId: "item-1",
   originRunId: "run-0",
-  entries: [{ id: "entry-1", kind: "screen", body: "Rename the helper." }],
+  entries: [
+    { id: "entry-1", kind: "screen", body: "Rename the helper.", reply: null },
+  ],
   requestedAt: NOW,
   runId: "run-1",
   withdrawnAt: null,

@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  entryRepliesPrompt,
   implementPrompt,
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
 import { isNoOpCheck } from "@/server/domain/config-rules";
+import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import {
   PR_TEXT_FORMAT,
   SETUP_PR_TEXT_FORMAT,
@@ -13,7 +15,9 @@ import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
 import {
   editWorkflow,
+  entryReplies,
   initEvent,
+  isEntryRepliesSchema,
   isRevisionPrompt,
   isSetupPrTextSchema,
   nextSession,
@@ -350,7 +354,7 @@ describe("isRevisionPrompt", () => {
   test("recognizes the prompt the server writes for a change request", () => {
     const prompt = revisionPrompt(
       ITEM,
-      { entries: [{ body: "Rename it" }] },
+      { entries: [{ kind: "screen", body: "Rename it" }] },
       "abc",
       () => "n1",
     );
@@ -362,5 +366,27 @@ describe("isRevisionPrompt", () => {
     const prompt = implementPrompt(ITEM, () => "n1");
 
     expect(isRevisionPrompt(prompt)).toBe(false);
+  });
+});
+
+describe("isEntryRepliesSchema", () => {
+  test("recognizes the shape of the replies to a change request", () => {
+    expect(isEntryRepliesSchema(ENTRY_REPLIES_FORMAT.jsonSchema)).toBe(true);
+  });
+
+  test("tells the shape of the pull request text apart", () => {
+    expect(isEntryRepliesSchema(PR_TEXT_FORMAT.jsonSchema)).toBe(false);
+  });
+});
+
+describe("entryReplies", () => {
+  test("answers every entry of the request in the asked shape", () => {
+    const replies = entryReplies(entryRepliesPrompt(3, false));
+
+    expect(ENTRY_REPLIES_FORMAT.parse(replies, 3)).toHaveLength(3);
+  });
+
+  test("answers one entry when the prompt does not say how many", () => {
+    expect(entryReplies("hello").replies).toHaveLength(1);
   });
 });

@@ -1,0 +1,259 @@
+import { describe, expect, test } from "bun:test";
+
+import type { AgentOutcome } from "@/server/application/ports/agent-runner";
+import type { EntryReply } from "@/server/application/ports/change-request-repository";
+import type { EntryReplyDraft } from "@/server/application/ports/entry-replies";
+import { fakeContext } from "@/server/application/run-work-item-context.test-support";
+import { recordEntryReplies } from "@/server/application/run-work-item-replies";
+import {
+  type ChangeRequest,
+  type ChangeRequestEntry,
+  FALLBACK_FIX_REPLY_BODY,
+} from "@/server/domain/change-request";
+
+const NOW = new Date("2026-12-09T09:00:00.000Z");
+
+function entry(
+  id: string,
+  reply: ChangeRequestEntry["reply"] = null,
+): ChangeRequestEntry {
+  return { id, kind: "screen", body: `Body of ${id}`, reply };
+}
+
+function requestOf(entries: readonly ChangeRequestEntry[]): ChangeRequest {
+  return {
+    id: "request-1",
+    workItemId: "item-1",
+    originRunId: "run-1",
+    entries,
+    requestedAt: NOW,
+    runId: "run-2",
+    withdrawnAt: null,
+  };
+}
+
+const TWO = requestOf([entry("entry-1"), entry("entry-2")]);
+
+function completed(
+  structuredOutput: unknown,
+): Extract<AgentOutcome, { kind: "completed" }> {
+  return {
+    kind: "completed",
+    sessionId: "session-1",
+    totalCostUsd: 1,
+    resultText: "text",
+    structuredOutput,
+    durationMs: 1,
+    rateLimit: null,
+  };
+}
+
+const DRAFTS: readonly EntryReplyDraft[] = [
+  { entry: 1, kind: "fix", body: "Renamed it." },
+  { entry: 2, kind: "answer", body: "It is on purpose." },
+];
+
+type Asked = { prompt: string; jsonSchema: string };
+
+// `answers` は、頼むたびに返す結果。`parsed` は、結果の中身を読んだ答え(読めなければ undefined)。
+function setUp(options: { answers: readonly unknown[] }) {
+  const asked: Asked[] = [];
+  const recorded: { replies: readonly EntryReply[]; at: Date }[] = [];
+  const parsedWith: [unknown, number][] = [];
+  let next = 0;
+  const context = fakeContext(NOW, {
+    session: {
+      work: async (): Promise<never> => {
+        throw new Error("the reply call does not work");
+      },
+      answer: async (prompt, jsonSchema) => {
+        asked.push({ prompt, jsonSchema });
+        const value = options.answers[next];
+        next += 1;
+        return completed(value);
+      },
+    },
+    deps: {
+      entryReplies: {
+        jsonSchema: "SCHEMA",
+        parse: (value, count) => {
+          parsedWith.push([value, count]);
+          if (value === "short") return DRAFTS.slice(0, 1);
+          return value === "valid" ? DRAFTS : undefined;
+        },
+      },
+      changeRequests: {
+        findByRunId: () => undefined,
+        recordReplies: (replies, at) => {
+          recorded.push({ replies, at });
+        },
+      },
+    },
+  });
+  return { context, asked, recorded, parsedWith };
+}
+
+describe("recordEntryReplies", () => {
+  test("asks without any tool, with the schema of the replies", async () => {
+    const world = setUp({ answers: ["valid"] });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.asked.map((call) => call.jsonSchema)).toEqual(["SCHEMA"]);
+  });
+
+  test("asks for as many replies as there are entries", async () => {
+    const world = setUp({ answers: ["valid"] });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.parsedWith).toEqual([["valid", 2]]);
+  });
+
+  test("stores the reply of each entry by the id of the entry", async () => {
+    const world = setUp({ answers: ["valid"] });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.recorded[0]?.replies).toEqual([
+      { entryId: "entry-1", kind: "fix", body: "Renamed it." },
+      { entryId: "entry-2", kind: "answer", body: "It is on purpose." },
+    ]);
+  });
+
+  test("stores the replies with the time of the clock", async () => {
+    const world = setUp({ answers: ["valid"] });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.recorded[0]?.at).toEqual(NOW);
+  });
+
+  test("returns the kinds of the replies in the order of the entries", async () => {
+    const world = setUp({ answers: ["valid"] });
+
+    const kinds = await recordEntryReplies(world.context, TWO, true);
+
+    expect(kinds).toEqual(["fix", "answer"]);
+  });
+
+  test("asks once more when the first answer cannot be read", async () => {
+    const world = setUp({ answers: ["broken", "valid"] });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.asked).toHaveLength(2);
+  });
+
+  test("tells the agent on the second ask that the first answer was unusable", async () => {
+    const world = setUp({ answers: ["broken", "valid"] });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.asked[1]?.prompt).toStartWith("前の答えは");
+  });
+
+  test("does not tell the agent about a retry on the first ask", async () => {
+    const world = setUp({ answers: ["valid"] });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.asked[0]?.prompt).not.toContain("前の答え");
+  });
+
+  test("stores the second answer when the first was unusable", async () => {
+    const world = setUp({ answers: ["broken", "valid"] });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.recorded).toHaveLength(1);
+  });
+
+  test("asks again when the answer has fewer replies than the entries", async () => {
+    const world = setUp({ answers: ["short", "valid"] });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.asked).toHaveLength(2);
+  });
+
+  test("stops asking after the second unusable answer", async () => {
+    const world = setUp({ answers: ["broken", "broken", "valid"] });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.asked).toHaveLength(2);
+  });
+
+  test("marks every entry as fixed with the fixed body when there are commits", async () => {
+    const world = setUp({ answers: ["broken", "broken"] });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.recorded[0]?.replies).toEqual([
+      { entryId: "entry-1", kind: "fix", body: FALLBACK_FIX_REPLY_BODY },
+      { entryId: "entry-2", kind: "fix", body: FALLBACK_FIX_REPLY_BODY },
+    ]);
+  });
+
+  test("returns fix for every entry after the fallback", async () => {
+    const world = setUp({ answers: ["broken", "broken"] });
+
+    const kinds = await recordEntryReplies(world.context, TWO, true);
+
+    expect(kinds).toEqual(["fix", "fix"]);
+  });
+
+  test("fails with no_commits when there are no commits", async () => {
+    const world = setUp({ answers: ["broken", "broken"] });
+
+    const error = await recordEntryReplies(world.context, TWO, false).catch(
+      (thrown: unknown) => thrown,
+    );
+
+    expect(error).toMatchObject({ kind: "no_commits" });
+  });
+
+  test("stores nothing when it fails for lack of commits", async () => {
+    const world = setUp({ answers: ["broken", "broken"] });
+
+    await recordEntryReplies(world.context, TWO, false).catch(() => undefined);
+
+    expect(world.recorded).toEqual([]);
+  });
+
+  test("does not ask when every entry already has a reply", async () => {
+    const replied = requestOf([
+      entry("entry-1", { kind: "answer", body: "Because.", repliedAt: NOW }),
+    ]);
+    const world = setUp({ answers: ["valid"] });
+
+    await recordEntryReplies(world.context, replied, false);
+
+    expect(world.asked).toEqual([]);
+  });
+
+  test("returns the kinds of the stored replies when it does not ask", async () => {
+    const replied = requestOf([
+      entry("entry-1", { kind: "decline", body: "No.", repliedAt: NOW }),
+      entry("entry-2", { kind: "answer", body: "Because.", repliedAt: NOW }),
+    ]);
+    const world = setUp({ answers: [] });
+
+    const kinds = await recordEntryReplies(world.context, replied, false);
+
+    expect(kinds).toEqual(["decline", "answer"]);
+  });
+
+  test("asks again for all entries when only some of them have a reply", async () => {
+    const partly = requestOf([
+      entry("entry-1", { kind: "fix", body: "Done.", repliedAt: NOW }),
+      entry("entry-2"),
+    ]);
+    const world = setUp({ answers: ["valid"] });
+
+    await recordEntryReplies(world.context, partly, true);
+
+    expect(world.asked).toHaveLength(1);
+  });
+});

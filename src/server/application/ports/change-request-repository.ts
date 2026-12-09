@@ -1,10 +1,22 @@
-import type { ChangeRequest } from "@/server/domain/change-request";
+import type {
+  ChangeRequest,
+  ChangeRequestReplyKind,
+  NewChangeRequestEntry,
+} from "@/server/domain/change-request";
 
-/** 依頼を出すときに決まる値。実行を始めていないので、`runId` と `withdrawnAt` は持たない。 */
+/** 依頼を出すときに決まる値。実行を始めていないので、`runId` と `withdrawnAt` は持たない。中身は、答えをまだ持たない。 */
 export type NewChangeRequest = Pick<
   ChangeRequest,
-  "id" | "workItemId" | "originRunId" | "entries" | "requestedAt"
->;
+  "id" | "workItemId" | "originRunId" | "requestedAt"
+> & { readonly entries: readonly NewChangeRequestEntry[] };
+
+/** 依頼の中身1件への答え。 */
+export type EntryReply = {
+  /** 答える中身の ID。 */
+  readonly entryId: string;
+  readonly kind: ChangeRequestReplyKind;
+  readonly body: string;
+};
 
 /**
  * 修正依頼の保存先。
@@ -44,6 +56,17 @@ export interface ChangeRequestRepository {
    * 依頼した時刻が同じなら、ID の順にする。実行を始めるかどうかは、呼ぶ側が項目の状態から決める。
    */
   listQueued(): readonly ChangeRequest[];
+
+  /**
+   * 依頼の中身への答えを、まとめて書く。
+   *
+   * すべてを1つのトランザクションで書く。途中で止まっても、一部の中身だけが答えを持つ状態にならない。
+   * すでに答えを持つ中身は、上書きする。
+   *
+   * @param replies 答える中身の ID と、答え。
+   * @param at 答えを書いた時刻。
+   */
+  recordReplies(replies: readonly EntryReply[], at: Date): void;
 
   /**
    * 作業項目の、実行を始めた依頼を返す。取り下げた依頼も含む。実行の画面が、実行ごとの依頼を読むのに使う。

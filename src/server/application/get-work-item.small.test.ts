@@ -112,7 +112,9 @@ const QUEUED_REQUEST: ChangeRequest = {
   id: "request-1",
   workItemId: "id-1",
   originRunId: "run-1",
-  entries: [{ id: "entry-1", kind: "screen", body: "Fix the title." }],
+  entries: [
+    { id: "entry-1", kind: "screen", body: "Fix the title.", reply: null },
+  ],
   requestedAt: new Date("2026-12-02T00:00:00.000Z"),
   runId: null,
   withdrawnAt: null,

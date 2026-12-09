@@ -29,8 +29,13 @@ import {
   scanForLeaks,
   withRecord,
 } from "@/server/application/run-work-item-publish";
+import { recordEntryReplies } from "@/server/application/run-work-item-replies";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
-import type { Verified } from "@/server/application/run-work-item-verify";
+import {
+  type Verified,
+  verifyWithFixes,
+} from "@/server/application/run-work-item-verify";
+import type { ChangeRequest } from "@/server/domain/change-request";
 import { reviewFlags } from "@/server/domain/review-flags";
 import { workTreeOwnerId } from "@/server/domain/run";
 
@@ -133,6 +138,13 @@ export async function prepareRevision(flow: RunFlow): Promise<PreparedRun> {
  * @returns 作業項目と、始めた修正依頼を区切って渡す文。
  */
 export function revisionTask(context: RunContext): string {
+  return revisionPrompt(context.item, requestOf(context), context.sha, () =>
+    context.deps.ids.generate(),
+  );
+}
+
+// 修正の実行を始めた依頼。保存した答えも持つので、頼む前ではなく、使うたびに読む。
+function requestOf(context: RunContext): ChangeRequest {
   const request = context.deps.changeRequests.findByRunId(context.run.id);
   if (request === undefined) {
     throw new RunFailure(
@@ -140,9 +152,21 @@ export function revisionTask(context: RunContext): string {
       "the change request that started the revision run is missing",
     );
   }
-  return revisionPrompt(context.item, request, context.sha, () =>
-    context.deps.ids.generate(),
-  );
+  return request;
+}
+
+/**
+ * 修正の実行の、エージェントの作業の後を進める。検証し、依頼の中身ごとの答えを書かせて保存し、push する。
+ *
+ * 答えは、検証を通った後、秘密の値の走査と push の前に頼む(`recordEntryReplies`)。
+ * 直しの後のコミットを、答えに反映させるため。走査か push で失敗しても、答えは残る。
+ *
+ * @param context 作業を終えた、修正の実行。
+ */
+export async function reviseWork(context: RunContext): Promise<void> {
+  const verified = await verifyWithFixes(context);
+  await recordEntryReplies(context, requestOf(context), true);
+  await publishRevision(context, verified);
 }
 
 /**
@@ -163,7 +187,7 @@ export function revisionTask(context: RunContext): string {
  * @param context 検証を通った、修正の実行。
  * @param verified 検証の結果。
  */
-export async function publishRevision(
+async function publishRevision(
   context: RunContext,
   verified: Verified,
 ): Promise<void> {
