@@ -26,7 +26,7 @@ export type LeakVerdict =
  *
  * @param leaks 秘密の値の走査。
  * @param stop 走査の間も受ける、止める合図。
- * @param input `fullName` は走査するリポジトリ。`from` の後から `to` までを走査する。`agentRetry` は、見つかったときの詳細に、やり直すとエージェントが書き直すことを添えるか。
+ * @param input `fullName` は走査するリポジトリ。`from` の後から `to` までを走査する。`ignoreFrom` は、除外を読むコミット。`agentRetry` は、見つかったときの詳細に、やり直すとエージェントが書き直すことを添えるか。
  * @returns 走査の結果。
  */
 export async function scanCommits(
@@ -35,12 +35,14 @@ export async function scanCommits(
   input: {
     readonly fullName: string;
     readonly from: string;
+    readonly ignoreFrom: string;
     readonly to: string;
   },
 ): Promise<LeakVerdict> {
   const result = await leaks.scan({
     fullName: input.fullName,
     from: input.from,
+    ignoreFrom: input.ignoreFrom,
     to: input.to,
     signal: stop.signal,
   });

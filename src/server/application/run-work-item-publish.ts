@@ -42,11 +42,11 @@ const REPOSITORY_TEMPLATES = [
  *
  * 本文の末尾には、ファクトリーの記録の折りたたみを1つだけ足す。
  * その前に、エージェントが閉じずに残したコメントと折りたたみを閉じる。記録が隠れないようにするため。
- * 本文を書かせる前に、着手のコミットの後から検証した HEAD までを、秘密の値の走査にかける。
+ * 本文を書かせる前に、範囲の起点(`RunContext.base`)の後から検証した HEAD までを、秘密の値の走査にかける。
  * 見つかれば `leak_found` に、走査できなければ `leak_scan_failed` にし、push も PR の作成もしない。
  * 書かせた題と本文も、PR を作る前に走査する。見つかったときと走査できないときの扱いは、コミットと同じ。
  * 走査の後、本文を書かせる前に、push の向かう先が正しいリポジトリかを確かめる。確かめられなければ、push せずに `publish_failed` にする。
- * 差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)なら、人が承認したコミットでない限り、push せずに一時停止にする(`ci_files_changed`)。
+ * 範囲の起点の後の差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)なら、人が承認したコミットでない限り、push せずに一時停止にする(`ci_files_changed`)。
  * 設定は、着手のコミットから読んだものを使う。初期設定の項目は、設定のファイルがまだないので、いつも止める。
  * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
  * HEAD がブランチを離れていれば、`publish_failed` にする。ブランチの先頭が、検証したコミットとは言えないため。
@@ -86,13 +86,24 @@ export async function publish(
   context.stop.check();
   setPhase(context, "publishing");
   await scanForLeaks(context, verified.head);
+  // PR ぜんたいの変更。PR の文と、人の確認が要る変更の印は、これから決める。
   const changes = await deps.git.changesSince(
     context.worktree,
     context.sha,
     verified.head,
   );
-  const ciPaths = await ciFilePaths(context, changes);
-  await checkBeforePush(context, verified.head, ciPaths);
+  // この実行が足した変更。止めるかどうかは、これで決める。起点が着手のコミットなら、同じ差分なので読み直さない。
+  const added =
+    context.base === context.sha
+      ? changes
+      : await deps.git.changesSince(
+          context.worktree,
+          context.base,
+          verified.head,
+        );
+  const links = await ciLinks(context);
+  const ciPaths = ciFilePaths(changes, links);
+  await checkBeforePush(context, verified.head, ciFilePaths(added, links));
   const target: Target =
     existing === undefined
       ? await newTarget(context, () => writeText(changes))
@@ -189,27 +200,33 @@ type Target =
   | { readonly kind: "new"; readonly text: PrText; readonly base: string };
 
 // push するコミットを走査する。PR の本文を書かせる前に行い、見つかったときに書かせる費用を払わない。
-// 除外は、エージェントが変えられないよう、走査の側が着手のコミットから読む。
+// 走査するのは、範囲の起点の後から。除外は、エージェントが変えられないよう、着手のコミットを `ignoreFrom` で渡す。
 // 一時停止と中止は、走査の間も受ける(`scanCommits`)。
 async function scanForLeaks(context: RunContext, head: string): Promise<void> {
   const { deps, run } = context;
   const verdict = await scanCommits(deps.leaks, context.stop, {
     fullName: run.repository,
-    from: context.sha,
+    from: context.base,
+    ignoreFrom: context.sha,
     to: head,
   });
   failOnLeak(verdict);
 }
 
-// 差分のうち、CI のファイルのパス。リンクは、エージェントが変えられないよう、着手のコミットから読む。
-async function ciFilePaths(
-  context: RunContext,
-  changes: readonly TreeChange[],
-): Promise<readonly string[]> {
+// CI のパスのリンクの集合。リンクは、エージェントが変えられないよう、着手のコミットから読む。
+async function ciLinks(context: RunContext): Promise<ReadonlySet<string>> {
   const links = ciLinkTargets(
     await context.deps.git.listSymlinks(context.run.repository, context.sha),
   );
   context.stop.check();
+  return links;
+}
+
+// 差分のうち、CI のファイルのパス。
+function ciFilePaths(
+  changes: readonly TreeChange[],
+  links: ReadonlySet<string>,
+): readonly string[] {
   return changes
     .filter((change) => isCiFile(change, links))
     .map((change) => change.path);

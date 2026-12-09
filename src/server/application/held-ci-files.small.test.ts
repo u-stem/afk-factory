@@ -10,6 +10,7 @@ import type { Run } from "@/server/application/ports/run-repository";
 const AT = new Date("2026-12-06T09:00:00.000Z");
 const START = "a".repeat(40);
 const HEAD = "b".repeat(40);
+const BASE = "e".repeat(40);
 
 const HELD: Run = {
   id: "run-1",
@@ -46,8 +47,8 @@ const HELD: Run = {
   humanCommitCount: null,
 };
 
-// 止めた実行の、着手のコミットと止めたコミットが決まった値。
-const HELD_RUN = { ...HELD, startSha: START, heldSha: HEAD };
+// 止めた実行の、着手のコミットと範囲の起点と止めたコミットが決まった値。
+const HELD_RUN = { ...HELD, startSha: START, base: START, heldSha: HEAD };
 
 function entry(
   path: string,
@@ -156,6 +157,15 @@ describe("createHeldCiChanges", () => {
     expect(reads).toEqual([`links ${START}`, `diff ${START} ${HEAD}`]);
   });
 
+  test("reads the diff from the range base and the links of the start commit", async () => {
+    const { git, reads } = fakeGit([]);
+    const heldCiChanges = createHeldCiChanges(git);
+
+    await heldCiChanges({ ...HELD_RUN, base: BASE }, HEAD);
+
+    expect(reads).toEqual([`links ${START}`, `diff ${BASE} ${HEAD}`]);
+  });
+
   test("reads the clone once for the same commits, even at the same time", async () => {
     const { git, reads } = fakeGit([]);
     const heldCiChanges = createHeldCiChanges(git);
@@ -172,6 +182,7 @@ describe("createHeldCiChanges", () => {
   test.each<[string, typeof HELD_RUN, string]>([
     ["another head", HELD_RUN, OTHER_HEAD],
     ["another start", { ...HELD_RUN, startSha: OTHER_HEAD }, HEAD],
+    ["another base", { ...HELD_RUN, base: OTHER_HEAD }, HEAD],
     ["another repository", { ...HELD_RUN, repository: "acme/api" }, HEAD],
   ])("reads the clone again (%s)", async (_case, run, head) => {
     const { git, reads } = fakeGit([]);
@@ -193,9 +204,9 @@ describe("createHeldCiChanges", () => {
     expect(reads).toHaveLength(4);
   });
 
-  // 着手のコミットだけが違う、止めた実行。
+  // 着手のコミットと範囲の起点だけが違う、止めた実行。
   function runFrom(start: string) {
-    return { ...HELD_RUN, startSha: start.repeat(40) };
+    return { ...HELD_RUN, startSha: start.repeat(40), base: start.repeat(40) };
   }
 
   test("forgets the least recently used commits past the bound", async () => {

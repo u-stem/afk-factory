@@ -4,6 +4,7 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import type { RunStop } from "@/server/application/run-control";
+import { workTreePath } from "@/server/application/run-paths";
 import { createAgentSession } from "@/server/application/run-work-item-agent";
 import {
   outputTail,
@@ -41,7 +42,8 @@ export type RunWorkItem = (runId: string) => Promise<void>;
 const NOT_RUNNING_DETAIL = "the work item is not running";
 
 // 失敗で worktree を消す前に、作業を残すための worktree。作ったか、引き継いだときだけ持つ。
-type Workspace = { worktree: string; sha: string } | null;
+// `base` は、残す patch の起点。実行が足した変更だけを残すため、範囲の起点(`RunContext.base`)を使う。
+type Workspace = { worktree: string; base: string } | null;
 
 // 1回の流れで決まる値。手順ごとの関数が受け取る。
 type Flow = {
@@ -57,6 +59,8 @@ type Flow = {
 // 準備で決まり、セッションを開くのに使う値。
 type Prepared = {
   readonly sha: string;
+  /** この実行が足したコミットの範囲の起点。 */
+  readonly base: string;
   /** `default_branch` を足す前に準備した実行を再開したときは null。 */
   readonly defaultBranch: string | null;
   readonly worktree: string;
@@ -131,7 +135,7 @@ async function prepare(flow: Flow): Promise<RunContext> {
   const { deps, run, stop } = flow;
   // 止めた後に始まった流れ(開発中の評価し直しの後など)は、何も書かずに抜ける。
   stop.check();
-  const worktree = `${deps.dirs.runs}/${run.id}/worktree`;
+  const worktree = workTreePath(deps.dirs, run.id);
   setPhase({ deps, run }, "preparing");
   // 準備の途中で止まった実行は、作りかけの worktree とブランチを消してから作り直す。
   // 着手のコミットが決まっていれば、複製はできている。
@@ -162,7 +166,9 @@ async function prepare(flow: Flow): Promise<RunContext> {
       `could not create a worktree for the branch ${run.branch}`,
     );
   }
-  flow.workspace.current = { worktree, sha };
+  // 範囲の起点は、着手のコミット。
+  const base = sha;
+  flow.workspace.current = { worktree, base };
   stop.check();
   const usage = createRunUsage(deps, {
     run,
@@ -181,6 +187,7 @@ async function prepare(flow: Flow): Promise<RunContext> {
   }
   return openSession(flow, {
     sha,
+    base,
     defaultBranch: synced.defaultBranch,
     worktree,
     config,
@@ -192,7 +199,7 @@ async function prepare(flow: Flow): Promise<RunContext> {
 // ネットワークには出ない。複製を最新にしないので、着手のコミットも、読む設定と拡張も変わらない。
 async function reopen(flow: Flow, sha: string): Promise<RunContext> {
   const { deps, run, stop } = flow;
-  const worktree = `${deps.dirs.runs}/${run.id}/worktree`;
+  const worktree = workTreePath(deps.dirs, run.id);
   const exists = await deps.git.hasWorktree(worktree);
   // 止めた後は、フォルダがなくてもブランチを消さない。止めた後に始まった流れ(開発中の評価し直しの後など)も、ここで抜ける。
   stop.check();
@@ -209,7 +216,9 @@ async function reopen(flow: Flow, sha: string): Promise<RunContext> {
     }
     throw new RunFailure("worktree_missing", detail);
   }
-  flow.workspace.current = { worktree, sha };
+  // 範囲の起点は、着手のコミット。
+  const base = sha;
+  flow.workspace.current = { worktree, base };
   const config = isSetupKind(flow.item.kind)
     ? null
     : await readConfig(flow, sha);
@@ -221,6 +230,7 @@ async function reopen(flow: Flow, sha: string): Promise<RunContext> {
   });
   return openSession(flow, {
     sha,
+    base,
     defaultBranch: run.defaultBranch,
     worktree,
     config,
@@ -317,6 +327,7 @@ async function openSession(
     item,
     stop,
     sha: prepared.sha,
+    base: prepared.base,
     defaultBranch: prepared.defaultBranch,
     worktree: prepared.worktree,
     config: prepared.config,
@@ -477,7 +488,7 @@ async function fail(
     try {
       await deps.git.writePatch(
         workspace.worktree,
-        workspace.sha,
+        workspace.base,
         `${deps.dirs.runs}/${run.id}/changes.patch`,
       );
       saved = true;

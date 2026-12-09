@@ -10,7 +10,7 @@ import type {
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import { entryKind } from "@/server/domain/ci-files";
 
-/** 1つのファイルの、着手のコミットと止めたコミットの中身。ない側は null。バイナリなら中身を持たない。 */
+/** 1つのファイルの、範囲の起点と止めたコミットの中身。ない側は null。バイナリなら中身を持たない。 */
 type CiFileContent =
   | {
       readonly kind: "text";

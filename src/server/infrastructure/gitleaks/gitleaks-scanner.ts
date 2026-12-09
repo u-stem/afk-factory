@@ -147,7 +147,7 @@ function writeView(view: string, clone: string): void {
  * gitleaks で、push するコミットを走査する `LeakScanner` を作る。
  *
  * 走査は、一時フォルダの中で、ファクトリーが書いた設定、除外、見るためのリポジトリだけを gitleaks に渡す。
- * 除外は、見るためのリポジトリから、着手のコミットの `.gitleaksignore` を読んで置く。なければ、除外なしで走査する。
+ * 除外は、見るためのリポジトリから、`ignoreFrom` のコミットの `.gitleaksignore` を読んで置く。なければ、除外なしで走査する。
  * 行の `gitleaks:allow` は効かせない。作業のフォルダは、cwd にも走査の対象にもしない。
  * cwd を一時フォルダにするのは、mise の shims が、作業するリポジトリの `mise.toml` で版を選ばないためでもある。
  * gitleaks は、マージのコミットが足した内容を走査しない。範囲にマージのコミットがあれば、走査できなかったとみなす。
@@ -185,7 +185,7 @@ export function createGitleaksScanner(options: {
   // gitleaks は、入力がファイルの形式に見えると、入力ぜんたいを走査せずに終わる(印の位置は先頭とは限らない)。見張りの行が報告に出なければ、`failed` にする(`textOutcome`)。
   // 長い入力は、gitleaks が途中で切り、境目をまたぐ値を見落とす。見張りでは気づけないので、上限で防ぐ(`batchSegments`)。上限を超える文があれば、gitleaks を動かさずに `failed` にする。
   // 除外は効かせない。報告の指紋は、ファクトリーが書いた入力のファイルと行を指し、文とは結び付かないため。
-  // 作業のフォルダには、着手のコミットから読んだ除外を置いている。除外が読まれないよう、cwd と除外のフォルダの両方を空のフォルダにする。
+  // 作業のフォルダには、`ignoreFrom` のコミットから読んだ除外を置いている。除外が読まれないよう、cwd と除外のフォルダの両方を空のフォルダにする。
   async function scanTexts<T extends Segment>(
     work: string,
     segments: readonly [T, ...T[]],
@@ -304,8 +304,12 @@ export function createGitleaksScanner(options: {
       return outcome?.exitCode === 0;
     },
 
-    async scan({ fullName, from, to, signal }) {
-      if (!SHA_PATTERN.test(from) || !SHA_PATTERN.test(to)) {
+    async scan({ fullName, from, ignoreFrom, to, signal }) {
+      if (
+        !SHA_PATTERN.test(from) ||
+        !SHA_PATTERN.test(ignoreFrom) ||
+        !SHA_PATTERN.test(to)
+      ) {
         return {
           kind: "failed",
           detail: "the commits to scan are not given as SHAs",
@@ -318,7 +322,7 @@ export function createGitleaksScanner(options: {
         writeView(view, clone);
         const config = join(work, "config.toml");
         writeFileSync(config, CONFIG);
-        // `-i` には、着手のコミットから読んだ除外だけを置く。複製の参照を通さないよう、見るためのリポジトリから読む。
+        // `-i` には、`ignoreFrom` のコミットから読んだ除外だけを置く。複製の参照を通さないよう、見るためのリポジトリから読む。
         // 読めなければ、除外なしで進む。除外が減る側に倒れるので安全である。止められたときは、次の確かめが失敗にする。
         const ignore = await runCommand(
           [
@@ -326,7 +330,7 @@ export function createGitleaksScanner(options: {
             `--git-dir=${view}`,
             "cat-file",
             "blob",
-            `${from}:${LEAK_IGNORE_PATH}`,
+            `${ignoreFrom}:${LEAK_IGNORE_PATH}`,
           ],
           {
             cwd: work,

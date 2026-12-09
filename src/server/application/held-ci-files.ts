@@ -11,9 +11,11 @@ import { ciLinkTargets, isCiFile } from "@/server/domain/ci-files";
 /** CI のファイルの中身を返す上限(バイト)。超えれば、中身を返さない。 */
 export const CI_FILE_CONTENT_MAX_BYTES = 5 * 1024 * 1024;
 
-/** CI のファイルの変更で止めた実行。着手のコミットと、止めたコミットを持つ。 */
+/** CI のファイルの変更で止めた実行。着手のコミットと、範囲の起点と、止めたコミットを持つ。 */
 export type HeldRun = Run & {
   readonly startSha: string;
+  /** この実行が足したコミットの範囲の起点。止めた差分は、このコミットの後から止めたコミットまで。 */
+  readonly base: string;
   readonly heldSha: string;
 };
 
@@ -47,14 +49,14 @@ export function heldRunOf(
   ) {
     return CONFLICT;
   }
-  return { ok: true, run: { ...run, startSha, heldSha } };
+  return { ok: true, run: { ...run, startSha, base: startSha, heldSha } };
 }
 
 /** 覚えておく差分の数の既定。止めた実行ごとに1つ使う。 */
 const HELD_CI_CHANGES_CACHE_SIZE = 32;
 
 /**
- * 止めた実行の、着手のコミットから `head` までの差分のうち、CI のファイルを返す関数。
+ * 止めた実行の、範囲の起点から `head` までの差分のうち、CI のファイルを返す関数。
  *
  * @param run 止めた実行。
  * @param head 差分の先のコミット。止めたコミットを渡す。
@@ -69,7 +71,7 @@ export type HeldCiChanges = (
  * 止めた実行の、CI のファイルの差分を返す関数を作る。
  *
  * 複製から読み、作業のフォルダは使わない。リンク先は、着手のコミットから読む(publish と同じ決まり)。
- * 結果は、リポジトリ、着手のコミット、差分の先のコミットの組で覚える。
+ * 結果は、リポジトリ、着手のコミット、範囲の起点、差分の先のコミットの組で覚える。
  * どれも変わらない値なので、覚えた結果は古くならない。
  * 一覧の API は、画面が開いている間、数秒ごとに呼ばれる。中身の API は、ファイルごとに呼ばれる。
  * そのたびに木の全体を読み直さないために覚える。
@@ -90,11 +92,11 @@ export function createHeldCiChanges(
     const links = ciLinkTargets(
       await git.listSymlinks(run.repository, run.startSha),
     );
-    const changes = await git.treeDiff(run.repository, run.startSha, head);
+    const changes = await git.treeDiff(run.repository, run.base, head);
     return changes.filter((change) => isCiFile(change, links));
   };
   return (run, head) => {
-    const key = `${run.repository}\0${run.startSha}\0${head}`;
+    const key = `${run.repository}\0${run.startSha}\0${run.base}\0${head}`;
     const cached = cache.get(key);
     if (cached !== undefined) {
       cache.delete(key);

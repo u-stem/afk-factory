@@ -28,7 +28,7 @@ export const MAX_FIXES = 2;
 export type Verified = {
   /** 直させた回数。 */
   readonly fixCount: number;
-  /** 検証を通ったときの、着手より後のコミットの SHA を、古い順に空白でつないだもの。 */
+  /** 検証を通ったときの、範囲の起点(`RunContext.base`)より後のコミットの SHA を、古い順に空白でつないだもの。 */
   readonly commits: string;
   /** 検証を通ったときの HEAD のコミットの SHA。push するのは、このコミット。 */
   readonly head: string;
@@ -126,14 +126,14 @@ function awayText(branch: string, current: string | null): string {
 }
 
 /**
- * 着手より後のコミットの SHA を、古い順に空白でつないで返す。
+ * 範囲の起点(`RunContext.base`)より後のコミットの SHA を、古い順に空白でつないで返す。
  *
  * @param context 準備を終えた実行。
  * @returns コミットの並び。検証の後にブランチが変わっていないかを比べるのに使う。
  */
 export async function committedShas(context: RunContext): Promise<string> {
   return shaList(
-    await context.deps.git.commitsSince(context.worktree, context.sha),
+    await context.deps.git.commitsSince(context.worktree, context.base),
   );
 }
 
@@ -176,7 +176,7 @@ async function verify(context: RunContext): Promise<{
   }
   const commits = await context.deps.git.commitsSince(
     context.worktree,
-    context.sha,
+    context.base,
   );
   // 並びの最後が HEAD のコミット。
   const head = commits.at(-1);

@@ -331,6 +331,7 @@ function setUp(options: Options = {}) {
   const commandTimeouts: number[] = [];
   const pushes: string[] = [];
   const comparisons: [string, string, string][] = [];
+  const patchStarts: string[] = [];
   let elapsedMs = 0;
   const cleanups: string[] = [];
   const rateLimits: RateLimitInfo[] = [];
@@ -458,8 +459,9 @@ function setUp(options: Options = {}) {
       },
       writePatch:
         options.writePatch ??
-        (async (_path, _sha, file) => {
+        (async (_path, from, file) => {
           stopAt("writePatch");
+          patchStarts.push(from);
           cleanups.push(`patch ${file}`);
         }),
       treeDiff: async () => [],
@@ -621,6 +623,7 @@ function setUp(options: Options = {}) {
     commandTimeouts,
     pushes,
     comparisons,
+    patchStarts,
     cleanups,
     rateLimits,
     created,
@@ -2190,6 +2193,14 @@ describe("createRunWorkItem", () => {
         "patch /data/runs/run-1/changes.patch",
         `remove ${WORKTREE}`,
       ]);
+    });
+
+    test("writes the patch of the changes since the start commit", async () => {
+      const world = setUp(failing);
+
+      await world.start();
+
+      expect(world.patchStarts).toEqual([SHA]);
     });
 
     test("does not touch a worktree it did not create", async () => {

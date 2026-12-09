@@ -4,6 +4,7 @@ import type { RunCleanupRepository } from "@/server/application/ports/run-cleanu
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { RunControl } from "@/server/application/run-control";
+import { workTreePath } from "@/server/application/run-paths";
 import { canTransition } from "@/server/domain/work-item-status";
 
 type RetryWorkItemResult =
@@ -53,7 +54,7 @@ export function createRetryWorkItem(deps: {
       try {
         await deps.git.removeWorktree(
           run.repository,
-          `${deps.dirs.runs}/${run.id}/worktree`,
+          workTreePath(deps.dirs, run.id),
           run.branch,
         );
       } catch (error) {
