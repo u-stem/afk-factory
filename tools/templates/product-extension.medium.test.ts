@@ -238,7 +238,7 @@ describe("the examples of the template README", () => {
       agents: ["reviewer"],
       mcpServers: ["docs"],
       allow: ["Bash(bun test:*)"],
-      deny: ["WebFetch"],
+      deny: ["WebSearch"],
       skipped: [],
       hooks: true,
     });

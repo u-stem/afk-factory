@@ -97,7 +97,7 @@ tools: Read, Grep, Glob
 {
   "permissions": {
     "allow": ["Bash(bun test:*)"],
-    "deny": ["WebFetch"]
+    "deny": ["WebSearch"]
   }
 }
 ```
@@ -145,9 +145,9 @@ tools: Read, Grep, Glob
 
 ```sh
 #!/bin/sh
-# 強制 push を含む Bash の呼び出しを、終了コード 2 で止める
-if grep -q 'git push --force'; then
-  echo "force push is blocked" >&2
+# rm -rf を含む Bash の呼び出しを、終了コード 2 で止める
+if grep -q 'rm -rf'; then
+  echo "rm -rf is blocked" >&2
   exit 2
 fi
 ```
