@@ -116,6 +116,66 @@ describe("ciSection", () => {
     ]);
   });
 
+  test("writes the path and the permissions of a write-permission workflow in code spans", () => {
+    const section = ciSection([
+      {
+        kind: "workflow_write_permissions",
+        path: ".github/workflows/ci.yml",
+        permissions: ["contents", "id-token"],
+      },
+    ]);
+
+    expect(lines(section)).toContain(
+      "- 書き込みの権限で動くワークフロー `.github/workflows/ci.yml`: `contents`, `id-token`",
+    );
+  });
+
+  test("does not say that nothing was found when a workflow has write permissions", () => {
+    const section = ciSection([
+      {
+        kind: "workflow_write_permissions",
+        path: ".github/workflows/ci.yml",
+        permissions: ["contents"],
+      },
+    ]);
+
+    expect(section).not.toContain("見つかりませんでした");
+  });
+
+  test("puts the write-permission lines after the base-context lines", () => {
+    const section = ciSection([
+      {
+        kind: "workflow_write_permissions",
+        path: ".github/workflows/ci.yml",
+        permissions: ["contents"],
+      },
+      {
+        kind: "base_context_workflow",
+        path: ".github/workflows/ci.yml",
+        trigger: "status",
+      },
+    ]);
+
+    expect(
+      lines(section).filter((line) => line.includes("ワークフロー `")),
+    ).toEqual([
+      "- 既定のブランチの立場（secrets と権限を持つ）で動くワークフロー `.github/workflows/ci.yml`: `status`",
+      "- 書き込みの権限で動くワークフロー `.github/workflows/ci.yml`: `contents`",
+    ]);
+  });
+
+  test("keeps a permission name that has a backtick inside a code span", () => {
+    const section = ciSection([
+      {
+        kind: "workflow_write_permissions",
+        path: ".github/workflows/ci.yml",
+        permissions: ["a`b"],
+      },
+    ]);
+
+    expect(section).toContain("``a`b``");
+  });
+
   test("keeps a path that has a backtick inside a code span", () => {
     const section = ciSection([
       {
