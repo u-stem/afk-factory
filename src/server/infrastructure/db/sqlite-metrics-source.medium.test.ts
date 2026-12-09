@@ -59,6 +59,7 @@ function addRun(
   const runs = createSqliteRunRepository(db);
   runs.add({
     extensionRepository: null,
+    extensionSha: null,
     id,
     workItemId,
     attempt: 1,

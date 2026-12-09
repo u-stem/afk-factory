@@ -14,7 +14,6 @@ import {
 } from "@/server/application/run-work-item-context";
 import {
   failureChanges,
-  pinExtension,
   pinnedExtension,
   type PreparedRun,
   readConfig,
@@ -156,13 +155,12 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
   stop.check();
   if (!synced.ok) throw new RunFailure("setup_failed", synced.detail);
   const { sha } = synced;
-  // 拡張リポジトリの先頭も、ここで決める。この実行は、以後このコミットだけを読む。
-  const extension = await pinExtension(flow);
-  // 向き先と拡張のコミットも書く。再開のときに、ネットワークに出ずに使うため。
+  // 拡張リポジトリのコミットは、着手の前の確かめが決めて、実行に書いてある。ここでは取り込まず、複製のそのコミットだけを読む。
+  const extension = pinnedExtension(run);
+  // 向き先も書く。再開のときに、ネットワークに出ずに使うため。
   deps.runs.update(run.id, {
     startSha: sha,
     defaultBranch: synced.defaultBranch,
-    extensionSha: extension?.sha ?? null,
   });
   // 着手の前に調べてあるので、ここで読めないのは、その後に既定のブランチが変わったとき。
   // 初期設定の項目は、設定のファイルがまだない。読まず、`setup` も流さない。

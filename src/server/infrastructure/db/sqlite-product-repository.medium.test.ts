@@ -1034,6 +1034,7 @@ describe("removeRepository with work items", () => {
       const id = `run-${index + 1}`;
       store.add({
         extensionRepository: null,
+        extensionSha: null,
         id,
         workItemId: "w",
         attempt: index + 1,

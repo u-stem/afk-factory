@@ -1042,6 +1042,11 @@ function clearAccessBlock(deps: StartNextDeps, workItemId: string): void {
   }
 }
 
+// 拡張リポジトリの印の理由か。
+function isExtensionReason(reason: string | undefined): boolean {
+  return reason === "extension_unavailable" || reason === "extension_invalid";
+}
+
 // 項目に、`kind` の印があるか。
 function hasBlockOf(
   blocks: StartBlocks,
@@ -1050,11 +1055,6 @@ function hasBlockOf(
 ): boolean {
   const block = blocks.get(workItemId);
   return block !== undefined && startBlockKind(block) === kind;
-}
-
-// 拡張リポジトリの印の理由か。
-function isExtensionReason(reason: string | undefined): boolean {
-  return reason === "extension_unavailable" || reason === "extension_invalid";
 }
 
 // 設定のファイルの印を外す。拡張リポジトリの印は、`hasExtension` が受け持つので残す。
@@ -1155,12 +1155,14 @@ function extensionsSyncedAnyway(
 /**
  * 拡張リポジトリの確かめの答え。
  *
- * - `go`: 着手してよい。`extension` は、確かめた拡張リポジトリの今の名前と ID。結んでいなければ null
+ * - `go`: 着手してよい。`extension` は、確かめた拡張リポジトリの今の名前と ID と、判定したコミット。結んでいなければ null
  * - `blocked`: 着手できない。印を付けてある
  * - `failed`: GitHub に問い合わせられず、使ってよいか確かめられなかった。印は付けない
  */
+type CheckedExtension = ProductExtension & { readonly sha: string };
+
 type ExtensionGate =
-  | { readonly kind: "go"; readonly extension: ProductExtension | null }
+  | { readonly kind: "go"; readonly extension: CheckedExtension | null }
   | { readonly kind: "blocked" }
   | { readonly kind: "failed"; readonly failure: GhFailure };
 
@@ -1193,7 +1195,11 @@ async function hasExtension(
     clearExtensionBlock(deps, id);
     return {
       kind: "go",
-      extension: { fullName: outcome.fullName, githubId: link.githubId },
+      extension: {
+        fullName: outcome.fullName,
+        githubId: link.githubId,
+        sha: outcome.sha,
+      },
     };
   }
   deps.blocks.set(
@@ -1263,7 +1269,7 @@ async function start(
   deps: StartNextDeps,
   memory: Memory,
   candidate: ReadyCandidate,
-  checked: ProductExtension | null,
+  checked: CheckedExtension | null,
   autoRun: boolean,
 ): Promise<"started" | "skipped" | "resume"> {
   // `startNext` が読んだ後に、`hasConfig` の await(複製の同期と設定のファイルの読み出し)が挟まるので、ここで読み直す。
@@ -1304,8 +1310,9 @@ async function start(
     repository: candidate.repository,
     branch,
     startedAt,
-    // 確かめたときの今の名前を、実行に写す。結んだときの名前は、改名で古くなっていることがある。
+    // 確かめたときの今の名前と、判定したコミットを、実行に写す。以後、この実行は、そのコミットだけを複製から読む。
     extensionRepository: checked?.fullName ?? null,
+    extensionSha: checked?.sha ?? null,
   });
   if (
     !deps.workItems.setStatus(item.id, "todo", "running", {

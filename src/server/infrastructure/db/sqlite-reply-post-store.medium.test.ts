@@ -907,6 +907,7 @@ describe("listHeld", () => {
       attempt: 3,
       repository: "acme/web",
       extensionRepository: null,
+      extensionSha: null,
       branch: "feature/afk-1",
       startedAt: NOW,
     });

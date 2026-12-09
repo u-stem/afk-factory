@@ -299,8 +299,6 @@ type Options = {
   repositoryStageError?: Error;
   /** プロダクトの拡張リポジトリを読むときに投げる例外。省くと、読める。 */
   productStageError?: Error;
-  /** 拡張リポジトリを取り込んだ結果。省くと、`EXTENSION_SHA` を返す。 */
-  extensionSync?: SyncResult;
   /** 拡張リポジトリの PR のテンプレート。省くと、ない。 */
   productTemplate?: string;
   writeExtensions?: () => Promise<never>;
@@ -452,15 +450,6 @@ function setUp(options: Options = {}) {
       sync: async (fullName) => {
         stopAt("sync");
         syncs.push(fullName);
-        if (fullName === EXTENSION) {
-          return (
-            options.extensionSync ?? {
-              ok: true,
-              defaultBranch: "main",
-              sha: EXTENSION_SHA,
-            }
-          );
-        }
         return options.sync ?? { ok: true, defaultBranch: "trunk", sha: SHA };
       },
       branchTaken: async () => false,
@@ -3507,8 +3496,12 @@ describe("createRunWorkItem", () => {
   });
 });
 
-// 着手のときに、プロダクトに拡張リポジトリを結んでいた実行。
-const WITH_EXTENSION: Run = { ...RUN, extensionRepository: EXTENSION };
+// 着手の前の確かめが、拡張リポジトリの中身を判定した実行。コミットも、着手のときに書いてある。
+const WITH_EXTENSION: Run = {
+  ...RUN,
+  extensionRepository: EXTENSION,
+  extensionSha: EXTENSION_SHA,
+};
 
 // 拡張リポジトリを取り込んで、読むコミットを決めた後に、一時停止から再開した実行。
 const RESUMED_WITH_EXTENSION: Run = {
@@ -3518,15 +3511,15 @@ const RESUMED_WITH_EXTENSION: Run = {
 };
 
 describe("createRunWorkItem with a product extension", () => {
-  test("syncs the extension repository after the work repository", async () => {
+  test("does not sync the extension repository, because the check pinned its commit at the start", async () => {
     const world = setUp({ run: WITH_EXTENSION });
 
     await world.start();
 
-    expect(world.syncs.slice(0, 2)).toEqual(["acme/blog", EXTENSION]);
+    expect(world.syncs).toEqual(["acme/blog"]);
   });
 
-  test("writes the commit of the extension repository on the run with the start commit", async () => {
+  test("writes the start commit and the default branch, and leaves the extension commit as it was", async () => {
     const world = setUp({ run: WITH_EXTENSION });
 
     await world.start();
@@ -3534,7 +3527,6 @@ describe("createRunWorkItem with a product extension", () => {
     expect(world.updates[1]).toEqual({
       startSha: SHA,
       defaultBranch: "trunk",
-      extensionSha: EXTENSION_SHA,
     });
   });
 
@@ -3607,56 +3599,12 @@ describe("createRunWorkItem with a product extension", () => {
     expect([world.productReads, world.syncs]).toEqual([[], ["acme/blog"]]);
   });
 
-  test("writes no extension commit for a run without an extension repository", async () => {
-    const world = setUp();
-
-    await world.start();
-
-    expect(world.updates[1]?.extensionSha).toBeNull();
-  });
-
   test("hands the writer no product source for a run without an extension repository", async () => {
     const world = setUp();
 
     await world.start();
 
     expect(world.sources[0]?.product).toBeNull();
-  });
-
-  describe("when the extension repository cannot be synced", () => {
-    const unsynced: SyncResult = { ok: false, detail: "repository not found" };
-
-    test("fails with setup_failed and names the repository", async () => {
-      const world = setUp({ run: WITH_EXTENSION, extensionSync: unsynced });
-
-      await world.start();
-
-      expect([
-        world.latest().failureKind,
-        world.latest().failureDetail,
-      ]).toEqual([
-        "setup_failed",
-        `could not sync the extension repository ${EXTENSION}: repository not found`,
-      ]);
-    });
-
-    test("starts no agent", async () => {
-      const world = setUp({ run: WITH_EXTENSION, extensionSync: unsynced });
-
-      await world.start();
-
-      expect(world.requests).toEqual([]);
-    });
-
-    test("writes no start commit, because the preparation did not finish", async () => {
-      const world = setUp({ run: WITH_EXTENSION, extensionSync: unsynced });
-
-      await world.start();
-
-      expect(world.updates.some((changes) => "startSha" in changes)).toBe(
-        false,
-      );
-    });
   });
 
   describe("when the product extension is broken at the pinned commit", () => {

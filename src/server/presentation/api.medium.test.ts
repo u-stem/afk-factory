@@ -483,6 +483,7 @@ async function addRunningItem(): Promise<string> {
   const id = await addItem();
   createSqliteRunRepository(db).add({
     extensionRepository: null,
+    extensionSha: null,
     id: "run-1",
     workItemId: id,
     attempt: 1,
@@ -574,6 +575,7 @@ describe("assembled API", () => {
     const runs = createSqliteRunRepository(db);
     runs.add({
       extensionRepository: null,
+      extensionSha: null,
       id: "run-1",
       workItemId: id,
       attempt: 1,
@@ -591,6 +593,7 @@ describe("assembled API", () => {
     });
     runs.add({
       extensionRepository: null,
+      extensionSha: null,
       id: "run-2",
       workItemId: id,
       attempt: 2,
@@ -1476,6 +1479,7 @@ describe("assembled close-and-retry API", () => {
     const runs = createSqliteRunRepository(db);
     runs.add({
       extensionRepository: null,
+      extensionSha: null,
       id: "run-1",
       workItemId: id,
       attempt: 1,
@@ -1603,6 +1607,7 @@ describe("assembled CI files API", () => {
     const at = new Date("2026-12-06T09:00:00.000Z");
     createSqliteRunRepository(db).add({
       extensionRepository: null,
+      extensionSha: null,
       id: HELD_RUN_ID,
       workItemId: id,
       attempt: 1,
@@ -1724,6 +1729,7 @@ describe("assembled change request API", () => {
     const runs = createSqliteRunRepository(db);
     runs.add({
       extensionRepository: null,
+      extensionSha: null,
       id: "run-1",
       workItemId: id,
       attempt: 1,
@@ -1919,6 +1925,7 @@ describe("assembled revision run API", () => {
     const runs = createSqliteRunRepository(db);
     runs.add({
       extensionRepository: null,
+      extensionSha: null,
       id: "run-1",
       workItemId: id,
       attempt: 1,

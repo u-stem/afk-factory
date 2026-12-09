@@ -96,6 +96,7 @@ function withRun() {
   repository.add(newItem("item-a"));
   runs.add({
     extensionRepository: null,
+    extensionSha: null,
     id: "run-1",
     workItemId: "item-a",
     attempt: 1,
@@ -833,6 +834,7 @@ describe("number", () => {
     for (const id of ["before", "alive"]) {
       createSqliteRunRepository(db).add({
         extensionRepository: null,
+        extensionSha: null,
         id: `run-of-${id}`,
         workItemId: id,
         attempt: 1,
@@ -853,6 +855,7 @@ describe("number", () => {
     for (const suffix of ["origin", "revision"]) {
       runRepository.add({
         extensionRepository: null,
+        extensionSha: null,
         id: `run-${suffix}-of-${id}`,
         workItemId: id,
         attempt: 1,
@@ -1340,6 +1343,7 @@ describe("status changes", () => {
     repository.add(newItem("item-a"));
     createSqliteRunRepository(db).add({
       extensionRepository: null,
+      extensionSha: null,
       id: "run-1",
       workItemId: "item-a",
       attempt: 1,
@@ -1362,6 +1366,7 @@ describe("status changes", () => {
     repository.add(newItem("item-a"));
     runs.add({
       extensionRepository: null,
+      extensionSha: null,
       id: "run-1",
       workItemId: "item-a",
       attempt: 1,
@@ -1384,6 +1389,7 @@ describe("status changes", () => {
     repository.add(newItem("item-a"));
     createSqliteRunRepository(db).add({
       extensionRepository: null,
+      extensionSha: null,
       id: "run-1",
       workItemId: "item-a",
       attempt: 1,
@@ -1407,6 +1413,7 @@ describe("status changes", () => {
     repository.add(newItem("item-a"));
     runs.add({
       extensionRepository: null,
+      extensionSha: null,
       id: "run-1",
       workItemId: "item-a",
       attempt: 1,
@@ -2128,6 +2135,7 @@ describe("countOpenPullRequests", () => {
     repository.add({ ...newItem(id), status });
     runs.add({
       extensionRepository: null,
+      extensionSha: null,
       id: `${id}-origin`,
       workItemId: id,
       attempt: 1,
@@ -2138,6 +2146,7 @@ describe("countOpenPullRequests", () => {
     runs.update(`${id}-origin`, { result: "succeeded", startSha: START });
     runs.add({
       extensionRepository: null,
+      extensionSha: null,
       id: `${id}-revision`,
       workItemId: id,
       attempt: 2,
@@ -2175,6 +2184,7 @@ describe("countOpenPullRequests", () => {
     repository.add({ ...newItem("a"), status: "running" });
     createSqliteRunRepository(db).add({
       extensionRepository: null,
+      extensionSha: null,
       id: "run-a",
       workItemId: "a",
       attempt: 1,
@@ -2196,6 +2206,7 @@ describe("countOpenPullRequests", () => {
     addRevising("a", "running", "running");
     createSqliteRunRepository(db).add({
       extensionRepository: null,
+      extensionSha: null,
       id: "a-revision-2",
       workItemId: "a",
       attempt: 3,

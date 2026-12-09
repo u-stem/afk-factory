@@ -43,6 +43,7 @@ export function seedLaterRun(
     attempt: 3,
     repository: "acme/web",
     extensionRepository: null,
+    extensionSha: null,
     branch: "feature/afk-1",
     startedAt,
   });
@@ -108,6 +109,7 @@ export function seedReplyRequest(
     attempt: 1,
     repository: "acme/web",
     extensionRepository: null,
+    extensionSha: null,
     branch: "feature/afk-1",
     startedAt: CREATED_AT,
   });
@@ -126,6 +128,7 @@ export function seedReplyRequest(
     attempt: 2,
     repository: "acme/web",
     extensionRepository: null,
+    extensionSha: null,
     branch: "feature/afk-1",
     startedAt: FINISHED_AT,
   });

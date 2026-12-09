@@ -44,6 +44,7 @@ function addWorkItem(id: string, status: NewWorkItem["status"] = "todo") {
 function newRun(id: string, overrides: Partial<NewRun> = {}): NewRun {
   return {
     extensionRepository: null,
+    extensionSha: null,
     id,
     workItemId: "item-a",
     attempt: 1,
@@ -75,21 +76,16 @@ describe("createSqliteRunRepository", () => {
     expect(repository.findById("run-1")?.extensionRepository).toBe("acme/kit");
   });
 
-  test("starts a run without the commit of the extension repository", () => {
+  test("reads back the commit of the extension repository the run was added with", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
 
-    repository.add(newRun("run-1", { extensionRepository: "acme/kit" }));
-
-    expect(repository.findById("run-1")?.extensionSha).toBeNull();
-  });
-
-  test("writes the commit of the extension repository on an update", () => {
-    addWorkItem("item-a");
-    const repository = createSqliteRunRepository(db);
-    repository.add(newRun("run-1", { extensionRepository: "acme/kit" }));
-
-    repository.update("run-1", { extensionSha: "e".repeat(40) });
+    repository.add(
+      newRun("run-1", {
+        extensionRepository: "acme/kit",
+        extensionSha: "e".repeat(40),
+      }),
+    );
 
     expect(repository.findById("run-1")?.extensionSha).toBe("e".repeat(40));
   });
@@ -101,7 +97,6 @@ describe("createSqliteRunRepository", () => {
     repository.add(newRun("run-1"));
 
     expect(repository.findById("run-1")).toEqual({
-      extensionSha: null,
       ...newRun("run-1"),
       startSha: null,
       phase: "preparing",
@@ -358,7 +353,6 @@ describe("createSqliteRunRepository", () => {
     });
 
     expect(repository.findById("run-1")).toEqual({
-      extensionSha: null,
       ...newRun("run-1"),
       startSha: null,
       phase: "verifying",

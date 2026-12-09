@@ -2782,6 +2782,7 @@ describe("createStartNextWorkItem", () => {
     expect(added).toEqual([
       {
         extensionRepository: null,
+        extensionSha: null,
         id: "run-1",
         workItemId: "item-a",
         attempt: 3,
@@ -3251,12 +3252,39 @@ describe("GitHub checks before start", () => {
     expect(world.added[0]?.extensionRepository).toBe("acme/kit");
   });
 
+  test("adds the run with the commit the check judged, so that the run reads only that commit", async () => {
+    const world = setUp({
+      extensions: { web: "acme/kit" },
+      configs: { "acme/web": "config" },
+    });
+
+    await world.startNext();
+
+    expect(world.added[0]?.extensionSha).toBe(EXTENSION_SHA);
+  });
+
+  test("adds the run with the head the check synced, not the commit of an earlier round", async () => {
+    const newHead = "f".repeat(40);
+    const world = setUp({
+      extensions: { web: "acme/kit" },
+      configs: { "acme/web": "config" },
+      syncs: { "acme/kit": { ok: true, defaultBranch: "main", sha: newHead } },
+    });
+
+    await world.startNext();
+
+    expect(world.added[0]?.extensionSha).toBe(newHead);
+  });
+
   test("adds a run without an extension repository for a product that has none", async () => {
     const world = setUp({ configs: { "acme/web": "config" } });
 
     await world.startNext();
 
-    expect(world.added[0]?.extensionRepository).toBeNull();
+    expect([
+      world.added[0]?.extensionRepository,
+      world.added[0]?.extensionSha,
+    ]).toEqual([null, null]);
   });
 
   test("adds the run of a renamed repository under its new name", async () => {

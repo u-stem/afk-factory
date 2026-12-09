@@ -234,7 +234,11 @@ function setUp(options: Options = {}) {
     options.run ??
     (options.productStage === undefined
       ? RUN
-      : { ...RUN, extensionRepository: "acme/blog-kit" });
+      : {
+          ...RUN,
+          extensionRepository: "acme/blog-kit",
+          extensionSha: "e".repeat(40),
+        });
   const commandResults = new Map(
     Object.entries(options.commandResults ?? {}).map(([command, results]) => [
       command,

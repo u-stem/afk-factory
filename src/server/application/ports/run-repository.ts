@@ -23,6 +23,11 @@ export type NewRun = {
    * 着手の後に、プロダクトの結びが変わっても、この値は動かさない。
    */
   readonly extensionRepository: string | null;
+  /**
+   * 着手の前の確かめが、拡張リポジトリの中身を判定した、既定のブランチの先頭のコミット。`extensionRepository` が null なら null。
+   * この実行は、以後このコミットだけを、複製から読む。準備でも、再開でも、ネットワークには出ない。
+   */
+  readonly extensionSha: string | null;
 };
 
 /**
@@ -38,8 +43,6 @@ export type NewRevisionRun = NewRun & {
   readonly prNumber: number;
   readonly prUrl: string;
   readonly defaultBranch: string | null;
-  /** PR を作った実行が、準備のときに読んだ拡張リポジトリのコミット。拡張リポジトリを持たない実行は null。 */
-  readonly extensionSha: string | null;
 };
 
 /** 実行1回の記録。 */
@@ -95,8 +98,6 @@ export type Run = NewRun & {
   readonly baseSha: string | null;
   /** この実行が push したコミット。push しなかった実行(答えだけで終えた修正の実行を含む)と、失敗した実行は null。 */
   readonly pushedSha: string | null;
-  /** 準備のときに読んだ、拡張リポジトリの既定のブランチの先頭。拡張リポジトリを持たない実行と、準備を終えていない実行は null。 */
-  readonly extensionSha: string | null;
 };
 
 /** 確認待ちの項目の実行。マージを見つけたときの扱いが種別で違うので、作業項目の種別を添える。 */

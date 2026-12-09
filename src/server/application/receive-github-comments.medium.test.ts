@@ -96,6 +96,7 @@ function inReviewItem() {
   });
   runs.add({
     extensionRepository: null,
+    extensionSha: null,
     id: "run-1",
     workItemId: "item-1",
     attempt: 1,
