@@ -9,7 +9,7 @@ import {
 } from "@/client/features/work-items/lib/kind-availability";
 import { partsKey } from "@/client/lib/text-parts";
 
-const WORK_KINDS = ["feature", "bug", "chore"] as const;
+const WORK_KINDS = ["feature", "bug", "chore", "investigation"] as const;
 
 function known(
   config: "missing" | "present" | "invalid" | "unknown",
@@ -27,7 +27,13 @@ describe("kindAvailability", () => {
   test("lets every kind be chosen when the list could not be read", () => {
     const { choosable } = kindAvailability({ kind: "unavailable" }, true);
 
-    expect(choosable).toEqual([...WORK_KINDS, "setup"]);
+    expect(choosable).toEqual([
+      "feature",
+      "bug",
+      "chore",
+      "setup",
+      "investigation",
+    ]);
   });
 
   test("gives no reason when the list could not be read", () => {
@@ -78,10 +84,10 @@ describe("kindAvailability", () => {
     expect(restriction).toEqual({ kind: "invalid" });
   });
 
-  test("lets only the setup kind be chosen when the config file is missing", () => {
+  test("lets the setup and investigation kinds be chosen when the config file is missing", () => {
     const { choosable } = kindAvailability(known("missing"), true);
 
-    expect(choosable).toEqual(["setup"]);
+    expect(choosable).toEqual(["setup", "investigation"]);
   });
 
   test("names the repository that needs a setup first", () => {
@@ -117,7 +123,7 @@ describe("kindAvailability", () => {
     expect(restriction).toEqual({ kind: "config_present" });
   });
 
-  test("lets only the work kinds be chosen when a setup item exists but the file is present", () => {
+  test("lets the work kinds be chosen when a setup item exists but the file is present", () => {
     const { choosable } = kindAvailability(known("present", true), true);
 
     expect(choosable).toEqual(WORK_KINDS);
@@ -198,11 +204,11 @@ function textOf(restriction: Parameters<typeof kindRestrictionParts>[0]) {
 }
 
 describe("kindRestrictionParts", () => {
-  test("says why a setup comes first, naming the repository and the file", () => {
+  test("says what can be chosen without the file, naming the repository and the file", () => {
     expect(
       textOf({ kind: "setup_needed", repository: "acme/store-docs" }),
     ).toBe(
-      "acme/store-docs には .afk-factory/config.json がないので、先に初期設定が要ります。",
+      "acme/store-docs には .afk-factory/config.json がないので、初期設定と調査だけ選べます。",
     );
   });
 
@@ -267,12 +273,16 @@ describe("kindRestrictionParts", () => {
 describe("kindChoices", () => {
   test("keeps every kind in order and marks the ones that cannot be chosen", () => {
     expect(
-      kindChoices(["setup"], ["feature", "bug", "chore", "setup"]),
+      kindChoices(
+        ["setup", "investigation"],
+        ["feature", "bug", "chore", "setup", "investigation"],
+      ),
     ).toEqual([
       { kind: "feature", disabled: true },
       { kind: "bug", disabled: true },
       { kind: "chore", disabled: true },
       { kind: "setup", disabled: false },
+      { kind: "investigation", disabled: false },
     ]);
   });
 });

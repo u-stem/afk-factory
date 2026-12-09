@@ -34,7 +34,17 @@ describe("describeFieldError", () => {
     [
       "locked kind",
       { field: "kind", code: "locked" },
-      "初期設定の種別は、あとから変えられません。",
+      "初期設定と調査の種別は、あとから変えられません。",
+    ],
+    [
+      "locked title",
+      { field: "title", code: "locked" },
+      "結果確認待ちと完了の間は、タイトルと説明を変えられません。",
+    ],
+    [
+      "locked description",
+      { field: "description", code: "locked" },
+      "結果確認待ちと完了の間は、タイトルと説明を変えられません。",
     ],
     [
       "out_of_range",

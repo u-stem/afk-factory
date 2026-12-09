@@ -27,11 +27,18 @@ export function describeFieldError(error: ApiFieldError): string {
       }
     // locked は、進行中、一時停止、確認待ちの項目のプロダクトかリポジトリを変えようとしたことを表す。
     // 開いている間に着手されたときなどに届く。
-    // 種別の locked は、初期設定へ変える、初期設定から変える、のどちらかを表す。状態によらず、断る。
+    // 種別の locked は、流れをまたぐ変更(初期設定へ、初期設定から、調査へ、調査から)を表す。状態によらず、断る。
+    // タイトルと説明の locked は、結果確認待ちと完了の調査の問いを変えようとしたことを表す。
     case "locked":
-      return error.field === "kind"
-        ? "初期設定の種別は、あとから変えられません。"
-        : "進行中、一時停止、確認待ちの間は変えられません。";
+      switch (error.field) {
+        case "kind":
+          return "初期設定と調査の種別は、あとから変えられません。";
+        case "title":
+        case "description":
+          return "結果確認待ちと完了の間は、タイトルと説明を変えられません。";
+        default:
+          return "進行中、一時停止、確認待ちの間は変えられません。";
+      }
     // out_of_range は、作業項目の API は返さない。設定の API と共有する型を網羅するために、形式の誤りと同じ文にする。
     case "out_of_range":
     case "invalid_type":

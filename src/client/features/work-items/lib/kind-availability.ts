@@ -31,9 +31,17 @@ export type KindRestriction =
 /** 選べる種別。1つはある(選べる種別がなければ、画面が選ぶ先を失う)。並べる順に並ぶ。 */
 export type ChoosableKinds = readonly [WorkItemKind, ...WorkItemKind[]];
 
-const WORK_KINDS: ChoosableKinds = ["feature", "bug", "chore"];
-const ALL_KINDS: ChoosableKinds = ["feature", "bug", "chore", "setup"];
-const SETUP_ONLY: ChoosableKinds = ["setup"];
+// 調査は、設定のファイルがなくても選べる。コードを変えず、PR も作らないので、設定のファイルを要しない。
+const WORK_KINDS: ChoosableKinds = ["feature", "bug", "chore", "investigation"];
+const ALL_KINDS: ChoosableKinds = [
+  "feature",
+  "bug",
+  "chore",
+  "setup",
+  "investigation",
+];
+// 先頭は、選んでいた種別が選べなくなったときの行き先になる。設定のファイルがないリポジトリでは、初期設定を先にする。
+const SETUP_AND_INVESTIGATION: ChoosableKinds = ["setup", "investigation"];
 
 /**
  * 選んだリポジトリの状態を、追加のダイアログの読み取りから引く。
@@ -67,8 +75,8 @@ export function setupTargetOf(
 /**
  * 選んだリポジトリで選べる種別と、絞っている理由を決める。
  *
- * - 設定のファイルがなく、終わっていない初期設定もないとき、選べるのは初期設定だけである。
- * - それ以外は、初期設定を選べない。理由は、リポジトリの状態ごとに違う。
+ * - 設定のファイルがなく、終わっていない初期設定もないとき、選べるのは初期設定と調査だけである。調査は、設定のファイルを要しないため。
+ * - それ以外は、初期設定を選べない。理由は、リポジトリの状態ごとに違う。調査は、どの状態でも選べる。
  * - 設定のファイルがなくて初期設定が進んでいるときは、ほかの種別を選べる。先に積んでおけて、初期設定が済むまで待つ。
  * - 状態の一覧そのものが読めていないときは、何も絞らず、理由の文も出さない。読めていないことを、リポジトリの設定のせいにしないため。
  * - 選べるかを決めるのは案内のためで、着手の決まりはサーバーが守る。
@@ -101,7 +109,7 @@ export function kindAvailability(
             restriction: { kind: "setup_in_progress" },
           }
         : {
-            choosable: SETUP_ONLY,
+            choosable: SETUP_AND_INVESTIGATION,
             restriction: {
               kind: "setup_needed",
               repository: target.repository,
@@ -133,7 +141,7 @@ export function kindRestrictionParts(
         code(restriction.repository),
         plain(" には "),
         code(CONFIG_PATH),
-        plain(" がないので、先に初期設定が要ります。"),
+        plain(" がないので、初期設定と調査だけ選べます。"),
       ];
     case "setup_in_progress":
       return [plain("このリポジトリの初期設定が、もう進んでいます。")];
