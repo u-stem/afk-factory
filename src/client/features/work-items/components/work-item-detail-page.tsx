@@ -39,6 +39,7 @@ import type {
   WorkItemDetail,
 } from "@/client/features/work-items/api/work-items-api";
 import { CiFilesSection } from "@/client/features/work-items/components/ci-files-section";
+import { CloseAndRetryDialog } from "@/client/features/work-items/components/close-and-retry-dialog";
 import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
 import {
   KindLabel,
@@ -229,6 +230,7 @@ const ACTION_ICONS = {
   cancel: CircleSlashIcon,
   retry: RotateCcwIcon,
   requestChanges: MessageSquareTextIcon,
+  closeAndRetry: RotateCcwIcon,
   withdraw: MessageSquareXIcon,
 } as const satisfies Record<ItemAction, LucideIcon>;
 
@@ -241,6 +243,7 @@ const ACTION_VARIANTS = {
   cancel: "ghost",
   retry: "outline",
   requestChanges: "outline",
+  closeAndRetry: "outline",
   withdraw: "ghost",
 } as const satisfies Record<ItemAction, "outline" | "ghost">;
 
@@ -625,6 +628,7 @@ function WorkItemDetailView({
   const progress = progressNoteOf(itemWithRun, fixLimit);
   const edit = useScreenDialog();
   const requestDialog = useScreenDialog();
+  const closeAndRetryDialog = useScreenDialog();
   // 状態の操作の組。修正依頼のダイアログが、依頼に成功して閉じたときに、入れ替わった操作へフォーカスを移す。
   const actionsGroup = useRef<HTMLDivElement>(null);
   // 完了と中止の項目には、もう依頼を出せない。残った依頼の下書きは捨てる。
@@ -675,6 +679,16 @@ function WorkItemDetailView({
     }),
     [setRequestOpen],
   );
+  const { setOpen: setCloseAndRetryOpen } = closeAndRetryDialog;
+  // 確認待ちの「やり直す」も、確認のダイアログを開く。PR を閉じるので、押しただけでは進めない。
+  const closeAndRetry = useMemo<ActionControl>(
+    () => ({
+      saving: false,
+      pending: false,
+      start: async () => setCloseAndRetryOpen(true),
+    }),
+    [setCloseAndRetryOpen],
+  );
   const controls = useMemo(
     () => ({
       hold,
@@ -684,9 +698,20 @@ function WorkItemDetailView({
       cancel,
       retry,
       requestChanges,
+      closeAndRetry,
       withdraw,
     }),
-    [hold, release, pause, resume, cancel, retry, requestChanges, withdraw],
+    [
+      hold,
+      release,
+      pause,
+      resume,
+      cancel,
+      retry,
+      requestChanges,
+      closeAndRetry,
+      withdraw,
+    ],
   );
   const resumeHidden = hidesResume(run);
   const request = requestAvailabilityOf(item);
@@ -704,6 +729,7 @@ function WorkItemDetailView({
       cancel: cancel.start,
       retry: retry.start,
       requestChanges: requestChanges.start,
+      closeAndRetry: closeAndRetry.start,
       withdraw: withdraw.start,
     }),
     [
@@ -714,6 +740,7 @@ function WorkItemDetailView({
       cancel.start,
       retry.start,
       requestChanges.start,
+      closeAndRetry.start,
       withdraw.start,
     ],
   );
@@ -728,7 +755,7 @@ function WorkItemDetailView({
           icon: ACTION_ICONS[action],
           keywords: ITEM_ACTION_KEYWORDS[action],
           // ダイアログを開くコマンドは、ダイアログが最初の欄へフォーカスを移す。
-          movesFocus: action === "requestChanges",
+          movesFocus: action === "requestChanges" || action === "closeAndRetry",
           onSelect: starts[action],
         })),
         {
@@ -873,6 +900,12 @@ function WorkItemDetailView({
         itemId={item.id}
         runs={runs}
         dialog={requestDialog}
+        focusActions={() => focusCurrentAction(actionsGroup.current)}
+      />
+      <CloseAndRetryDialog
+        itemId={item.id}
+        prNumber={pullRequest?.number ?? null}
+        dialog={closeAndRetryDialog}
         focusActions={() => focusCurrentAction(actionsGroup.current)}
       />
     </>

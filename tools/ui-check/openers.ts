@@ -10,12 +10,12 @@ import { z } from "zod";
 
 import type { Opener } from "./scenarios";
 
-// ダイアログが開き、CSS と Web Animations の動きが終わるまで待つ。時間内に開かなければ false。
+// ダイアログ(入力のダイアログは `dialog`、確認のダイアログは `alertdialog`)が開き、CSS と Web Animations の動きが終わるまで待つ。時間内に開かなければ false。
 const WAIT_FOR_DIALOG = `Promise.race([
   new Promise((resolve) => setTimeout(() => resolve(false), 10000)),
   new Promise((resolve) => {
     const check = () =>
-      document.querySelector('[role="dialog"]') ? resolve(true) : requestAnimationFrame(check);
+      document.querySelector('[role="dialog"], [role="alertdialog"]') ? resolve(true) : requestAnimationFrame(check);
     check();
   }).then(() =>
     Promise.all(
@@ -94,6 +94,21 @@ async function openRequestDialog(view: Bun.WebView): Promise<void> {
   await waitForDialog(view);
 }
 
+// PR を閉じてやり直す確認のダイアログを開く。上の帯の確認待ちの「やり直す」を押す。
+async function openCloseAndRetryDialog(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, "button", "やり直す");
+  await waitForDialog(view);
+}
+
+// 確認のダイアログの、閉じる理由を選ぶ。選んだ地が滑って移る動きが終わるまで待つ。
+async function chooseCloseReason(
+  view: Bun.WebView,
+  label: string,
+): Promise<void> {
+  await clickWithText(view, '[role="alertdialog"] [role="radio"]', label);
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
 /**
  * 撮る前の操作を行う。
  *
@@ -114,6 +129,13 @@ export async function performOpener(
       return;
     case "request-changes":
       await openRequestDialog(view);
+      return;
+    case "close-and-retry":
+      await openCloseAndRetryDialog(view);
+      return;
+    case "close-and-retry-reason":
+      await openCloseAndRetryDialog(view);
+      await chooseCloseReason(view, "方針違い");
       return;
   }
 }

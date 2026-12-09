@@ -6,6 +6,7 @@ import type { AppType } from "@/server/presentation/api";
 import {
   type RequestConflictReason,
   requestConflictReasonOf,
+  stoppedAfterClose,
 } from "@/shared/action-conflict-text";
 import type {
   ApiFieldError,
@@ -549,6 +550,59 @@ export async function requestChanges(
       reason: "conflict",
       // 本文が JSON として読めても、`null` のようにオブジェクトでないことがある。
       conflict: requestConflictReasonOf(payload),
+    };
+  }
+  return { ok: false, reason: "server" };
+}
+
+/**
+ * PR を閉じてやり直した結果。
+ *
+ * `conflict` は今の状態ではできないこと(409)で、`stoppedAfterClose` は、PR を閉じて項目を中止にした後に、やり直しが続かなかったことを表す。
+ * `close_failed` は、GitHub が PR を閉じさせなかったこと(503)で、何も変わっていない。
+ * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ */
+export type CloseAndRetryResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "conflict";
+      readonly stoppedAfterClose: boolean;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "close_failed" | "not_found" | "network" | "server";
+    };
+
+/**
+ * 確認待ちの作業項目の PR を閉じ、最初からやり直す。
+ *
+ * 失敗しても例外は投げず、理由を返す。ダイアログが、選んだ理由を残したまま、エラーを出すため。
+ *
+ * @param id 作業項目の ID。
+ * @param reason PR を閉じた理由。
+ * @returns 成功か、失敗の理由。
+ */
+export async function closeAndRetryWorkItem(
+  id: string,
+  reason: CloseReason,
+): Promise<CloseAndRetryResult> {
+  const response = await workItems[":id"]["close-and-retry"]
+    .$post({ param: { id: encodeURIComponent(id) }, json: { reason } })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  // RPC の型にない状態(500、403、415 など)も届きうる。数値として比べる。
+  const status: number = response.status;
+  if (status === 204) return { ok: true };
+  if (status === 404) return { ok: false, reason: "not_found" };
+  if (status === 503) return { ok: false, reason: "close_failed" };
+  if (response.status === 409) {
+    // JSON として読めなければ、閉じる前に断られたものとして扱う。読み直すので、今の状態が出る。
+    const payload = await response.json().catch(() => undefined);
+    return {
+      ok: false,
+      reason: "conflict",
+      stoppedAfterClose: stoppedAfterClose(payload),
     };
   }
   return { ok: false, reason: "server" };

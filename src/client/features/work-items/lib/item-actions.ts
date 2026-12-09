@@ -10,7 +10,8 @@ import { conflictText } from "@/shared/action-conflict-text";
 /**
  * 詳細の画面の上の帯と ⌘K に置く操作。
  *
- * `requestChanges` は、修正依頼のダイアログを開く。ほかは、押すと状態を変える API を呼ぶ(`CallAction`)。
+ * `requestChanges` は、修正依頼のダイアログを開く。`closeAndRetry` は、PR を閉じてやり直す確認のダイアログを開く。
+ * ほかは、押すと状態を変える API を呼ぶ(`CallAction`)。
  * `withdraw` は、並んでいる修正依頼を取り消す。
  */
 export type ItemAction =
@@ -21,10 +22,14 @@ export type ItemAction =
   | "cancel"
   | "retry"
   | "requestChanges"
+  | "closeAndRetry"
   | "withdraw";
 
-/** 押すと API を呼ぶ操作。ダイアログを開く操作(`requestChanges`)を除く。 */
-export type CallAction = Exclude<ItemAction, "requestChanges">;
+/** 押すと API を呼ぶ操作。ダイアログを開く操作(`requestChanges`、`closeAndRetry`)を除く。 */
+export type CallAction = Exclude<
+  ItemAction,
+  "requestChanges" | "closeAndRetry"
+>;
 
 /** 操作の名前。ボタンと ⌘K に同じ名前を出す。 */
 export const ITEM_ACTION_LABELS = {
@@ -35,6 +40,8 @@ export const ITEM_ACTION_LABELS = {
   cancel: "中止",
   retry: "やり直す",
   requestChanges: "修正依頼",
+  // 確認待ちでは、「やり直す」は PR を閉じる。失敗と中止の「やり直す」(`retry`)と、同じ名前で、同じ状態には並ばない。
+  closeAndRetry: "やり直す",
   withdraw: "依頼の取り消し",
 } as const satisfies Record<ItemAction, string>;
 
@@ -47,6 +54,7 @@ export const ITEM_ACTION_KEYWORDS = {
   cancel: ["中止", "cancel"],
   retry: ["やり直す", "retry"],
   requestChanges: ["修正依頼", "修正", "change request", "request changes"],
+  closeAndRetry: ["やり直す", "PR を閉じる", "retry", "close"],
   withdraw: ["依頼の取り消し", "取り下げ", "withdraw"],
 } as const satisfies Record<ItemAction, readonly string[]>;
 
@@ -109,10 +117,12 @@ export function requestAvailabilityOf(item: {
 }
 
 // 確認待ちの項目の操作。修正依頼の状態ごとに決まる。
+// 「やり直す」は、修正の次の手として、修正依頼の右に並べる。初期設定の項目も、やり直しは受ける(修正依頼は受けない)。
+// 依頼が並んでいる間は、先に依頼を取り消してもらうので、「依頼の取り消し」だけにする。
 const IN_REVIEW_ACTIONS = {
-  available: ["requestChanges"],
+  available: ["requestChanges", "closeAndRetry"],
   queued: ["withdraw"],
-  unavailable: [],
+  unavailable: ["closeAndRetry"],
 } as const satisfies Record<RequestAvailability, readonly ItemAction[]>;
 
 /**
@@ -121,8 +131,8 @@ const IN_REVIEW_ACTIONS = {
  * 待機中は保留、保留は保留を解く、進行中は一時停止と中止、一時停止は再開と中止、失敗はやり直すと中止、中止はやり直す。
  * 失敗の中止は、消さずに要対応のタブから外すため。
  * 「再開」を隠す一時停止(`hidesResume`)は、中止だけにする。
- * 確認待ちは、修正依頼を出せれば修正依頼、並んでいる依頼があれば依頼の取り消し、出せなければ操作を置かない。
- * 確認待ちは、PR を閉じたときだけ中止になるので、中止は置かない。
+ * 確認待ちは、修正依頼を出せれば修正依頼とやり直す、並んでいる依頼があれば依頼の取り消しだけ、初期設定の項目はやり直すだけを置く。
+ * 確認待ちは、PR を閉じたときだけ中止になるので、中止は置かない。確認待ちの「やり直す」は、PR を閉じてから、やり直す。
  *
  * @param status 作業項目の状態。
  * @param resumeHidden 「再開」を隠すか(`hidesResume`)。
