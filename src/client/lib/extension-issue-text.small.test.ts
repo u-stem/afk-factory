@@ -21,6 +21,8 @@ describe("extensionIssueText", () => {
     ["unreadable", "`x` を読めません"],
     ["missing_skill_file", "`x` に SKILL.md がありません"],
     ["unexpected_entry", "`x` は、skill でもサブエージェントでもありません"],
+    ["not_a_folder", "`x` は、フォルダではありません"],
+    ["misspelled_name", "`x` は、拡張が読む名前と、大文字と小文字だけ違います"],
     ["reserved_name", "`x` の名前は、ファクトリーが使うので、使えません"],
     [
       "colliding_name",

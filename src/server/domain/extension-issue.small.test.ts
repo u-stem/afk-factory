@@ -78,6 +78,11 @@ describe("extensionIssueText", () => {
     ["unreadable", "could not be read"],
     ["missing_skill_file", "has no SKILL.md"],
     ["unexpected_entry", "is not a part the extension reads"],
+    ["not_a_folder", "is not a folder"],
+    [
+      "misspelled_name",
+      "is spelled differently from the name the extension reads",
+    ],
     ["reserved_name", "uses a name reserved by the factory"],
     [
       "colliding_name",

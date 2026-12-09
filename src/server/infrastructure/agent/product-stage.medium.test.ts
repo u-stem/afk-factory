@@ -158,6 +158,15 @@ describe("readProductStage", () => {
     ]).toEqual([[], [], [], {}, [], [], [], []]);
   });
 
+  test("ignores other root files and a Skills folder that is not in the root", async () => {
+    const { stage } = await readStage({
+      Makefile: "all:",
+      "docs/Skills/notes.md": "x",
+    });
+
+    expect(stage.skills).toEqual([]);
+  });
+
   test("is the product stage pinned at the commit it was read at", async () => {
     const { sha, stage } = await readStage({ "README.md": "x" });
 
@@ -409,6 +418,80 @@ describe("readProductStage", () => {
       expect(await readIssues({ "skills/README.md": "x" })).toEqual([
         { file: "skills/README.md", problem: "unexpected_entry" },
       ]);
+    });
+
+    test("rejects a file named skills", async () => {
+      expect(await readIssues({ skills: "x" })).toEqual([
+        { file: "skills", problem: "not_a_folder" },
+      ]);
+    });
+
+    test("rejects a file named agents", async () => {
+      expect(await readIssues({ agents: "x" })).toEqual([
+        { file: "agents", problem: "not_a_folder" },
+      ]);
+    });
+
+    test("rejects a symbolic link named skills", async () => {
+      expect(await readIssues({}, { links: { skills: "elsewhere" } })).toEqual([
+        { file: "skills", problem: "symlink" },
+      ]);
+    });
+
+    test("rejects a submodule named agents", async () => {
+      expect(
+        await readIssues({}, { gitlinks: { agents: "1".repeat(40) } }),
+      ).toEqual([{ file: "agents", problem: "submodule" }]);
+    });
+
+    test("rejects a symbolic link beside the SKILL.md of a skill", async () => {
+      expect(
+        await readIssues(
+          { "skills/lint/SKILL.md": "x" },
+          { links: { "skills/lint/helper.sh": "../../../outside" } },
+        ),
+      ).toEqual([{ file: "skills/lint/helper.sh", problem: "symlink" }]);
+    });
+
+    test("rejects a symbolic link deep inside a skill", async () => {
+      expect(
+        await readIssues(
+          { "skills/lint/SKILL.md": "x", "skills/lint/lib/a.md": "y" },
+          { links: { "skills/lint/lib/deep/link": "/etc/passwd" } },
+        ),
+      ).toEqual([{ file: "skills/lint/lib/deep/link", problem: "symlink" }]);
+    });
+
+    test("rejects a submodule inside a skill", async () => {
+      expect(
+        await readIssues(
+          { "skills/lint/SKILL.md": "x" },
+          { gitlinks: { "skills/lint/vendor": "1".repeat(40) } },
+        ),
+      ).toEqual([{ file: "skills/lint/vendor", problem: "submodule" }]);
+    });
+
+    test.each([
+      ["Settings.json", "settings.json"],
+      ["INSTRUCTIONS.md", "instructions.md"],
+      ["MCP.json", "mcp.json"],
+      ["Pr-Template.md", "pr-template.md"],
+    ])("rejects %s, spelled differently from %s", async (name) => {
+      expect(await readIssues({ [name]: "x" })).toEqual([
+        { file: name, problem: "misspelled_name" },
+      ]);
+    });
+
+    test("rejects a folder Skills/, spelled differently from skills/", async () => {
+      expect(await readIssues({ "Skills/lint/SKILL.md": "x" })).toEqual([
+        { file: "Skills", problem: "misspelled_name" },
+      ]);
+    });
+
+    test("reports a misspelled folder once, not once per file", async () => {
+      expect(
+        await readIssues({ "Agents/a.md": "x", "Agents/b.md": "y" }),
+      ).toEqual([{ file: "Agents", problem: "misspelled_name" }]);
     });
 
     test("rejects an agent that is a symbolic link", async () => {

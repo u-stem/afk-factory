@@ -20,6 +20,8 @@ const MAX_ISSUE_FILE_LENGTH = 200;
  * - `unreadable`: コミットにあるのに、中身を読めない
  * - `missing_skill_file`: skill のフォルダに `SKILL.md` がない
  * - `unexpected_entry`: 部品だけを置くフォルダに、部品でないものがある
+ * - `not_a_folder`: フォルダのはずの `skills` と `agents` が、ファイルである
+ * - `misspelled_name`: 読む名前と、大文字と小文字だけ違う(`Settings.json`、`Skills/` など)
  * - `reserved_name`: 本体が予約した名前を使っている
  * - `colliding_name`: 別の部品と、綴りだけが違い、同じフォルダやファイルになる
  */
@@ -32,6 +34,8 @@ export const EXTENSION_PROBLEMS = [
   "unreadable",
   "missing_skill_file",
   "unexpected_entry",
+  "not_a_folder",
+  "misspelled_name",
   "reserved_name",
   "colliding_name",
 ] as const;
@@ -83,6 +87,8 @@ const PROBLEM_TEXTS: Readonly<Record<ExtensionProblem, string>> = {
   unreadable: "could not be read",
   missing_skill_file: "has no SKILL.md",
   unexpected_entry: "is not a part the extension reads",
+  not_a_folder: "is not a folder",
+  misspelled_name: "is spelled differently from the name the extension reads",
   reserved_name: "uses a name reserved by the factory",
   colliding_name:
     "has a name that differs from another part only in case or form",

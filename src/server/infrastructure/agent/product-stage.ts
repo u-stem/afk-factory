@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { ProductStageRead } from "@/server/application/ports/product-stage";
 import {
+  foldName,
   isValidPermissionRule,
   type NamedItem,
 } from "@/server/domain/extension";
@@ -23,6 +24,16 @@ const PR_TEMPLATE_PATH = "pr-template.md";
 const SKILLS_DIR = "skills";
 const AGENTS_DIR = "agents";
 
+// リポジトリの直下で、読むファイルとフォルダの名前。
+const KNOWN_ROOT_NAMES = [
+  INSTRUCTIONS_PATH,
+  MCP_PATH,
+  SETTINGS_PATH,
+  PR_TEMPLATE_PATH,
+  SKILLS_DIR,
+  AGENTS_DIR,
+];
+
 type Entry = { readonly path: string; readonly kind: string };
 
 // 拡張リポジトリの木を読み、見つけた誤りを集める。
@@ -39,6 +50,8 @@ type Reading = {
   json<T>(path: string, schema: z.ZodType<T>): Promise<T | undefined>;
   /** `dir` の直下の名前ごとに、その下の項目を並べる。木の順に、名前が現れた順で返す。 */
   children(dir: string): Map<string, Entry[]>;
+  /** リポジトリの直下の名前を、木の順に、1つずつ返す。フォルダは、中のファイルの数にかかわらず1つ。 */
+  rootNames(): Set<string>;
   entry(path: string): Entry | undefined;
   fail(file: string, problem: ExtensionProblem): void;
 };
@@ -83,6 +96,14 @@ function createReading(
       if (!parsed.success) reading.fail(path, "invalid_shape");
       return parsed.success ? parsed.data : undefined;
     },
+    rootNames() {
+      return new Set(
+        [...entries.keys()].map((path) => {
+          const slash = path.indexOf("/");
+          return slash === -1 ? path : path.slice(0, slash);
+        }),
+      );
+    },
     children(dir) {
       const groups = new Map<string, Entry[]>();
       for (const entry of entries.values()) {
@@ -90,12 +111,39 @@ function createReading(
         const rest = entry.path.slice(dir.length + 1);
         const slash = rest.indexOf("/");
         const name = slash === -1 ? rest : rest.slice(0, slash);
-        groups.set(name, [...(groups.get(name) ?? []), entry]);
+        const group = groups.get(name);
+        if (group === undefined) groups.set(name, [entry]);
+        else group.push(entry);
       }
       return groups;
     },
   };
   return reading;
+}
+
+// 中身を読めない、シンボリックリンクかサブモジュールなら、その種類。
+function linkProblem(entry: Entry): "symlink" | "submodule" | undefined {
+  return entry.kind === "symlink" || entry.kind === "submodule"
+    ? entry.kind
+    : undefined;
+}
+
+// フォルダのはずの名前に、フォルダでないものがあれば、誤りにする。
+function checkFolder(reading: Reading, dir: string): void {
+  const entry = reading.entry(dir);
+  if (entry === undefined) return;
+  reading.fail(dir, linkProblem(entry) ?? "not_a_folder");
+}
+
+// 読む名前と、大文字と小文字だけ違う、直下の名前を、誤りにする。読まれないまま、黙って効かなくなるため。
+function checkRootSpelling(reading: Reading): void {
+  const known = new Map(KNOWN_ROOT_NAMES.map((name) => [foldName(name), name]));
+  for (const name of reading.rootNames()) {
+    const expected = known.get(foldName(name));
+    if (expected !== undefined && expected !== name) {
+      reading.fail(name, "misspelled_name");
+    }
+  }
 }
 
 // skill のフォルダを1つ確かめる。`SKILL.md` が通常のファイルとして読めれば、skill にする。
@@ -116,6 +164,15 @@ async function readSkill(
     );
     return undefined;
   }
+  // フォルダごと渡すので、どの深さのシンボリックリンクとサブモジュールも、中身を読めない部品として扱う。
+  let linked = false;
+  for (const entry of entries) {
+    const problem = linkProblem(entry);
+    if (problem === undefined) continue;
+    reading.fail(entry.path, problem);
+    linked = true;
+  }
+  if (linked) return undefined;
   const skillFile = `${folder}/SKILL.md`;
   if (reading.entry(skillFile) === undefined) {
     reading.fail(folder, "missing_skill_file");
@@ -183,10 +240,12 @@ export async function readProductStage(
   const reading = createReading(git, fullName, sha, list);
   const instructions = await reading.text(INSTRUCTIONS_PATH);
   const skills: NamedItem[] = [];
+  checkFolder(reading, SKILLS_DIR);
   for (const [name, entries] of reading.children(SKILLS_DIR)) {
     const skill = await readSkill(reading, name, entries);
     if (skill !== undefined) skills.push(skill);
   }
+  checkFolder(reading, AGENTS_DIR);
   const agents = await readAgents(reading);
   const mcp = await reading.json(MCP_PATH, mcpConfigSchema);
   const servers = mcp?.mcpServers ?? {};
@@ -202,6 +261,7 @@ export async function readProductStage(
   }
   // テンプレートは、PR の本文を作るときに読む。ここでは、読めることだけを確かめる。
   await reading.text(PR_TEMPLATE_PATH);
+  checkRootSpelling(reading);
   if (reading.issues.length > 0) return { ok: false, issues: reading.issues };
   return {
     ok: true,
