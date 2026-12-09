@@ -20,5 +20,5 @@ export function nextPullRequestCheckText(
   timeZone?: string,
 ): string | undefined {
   if (status !== "in_review" || nextCheckAt == null) return undefined;
-  return `次は ${formatReleaseTime(new Date(nextCheckAt), now, timeZone)} に状態を確かめます`;
+  return `${formatReleaseTime(new Date(nextCheckAt), now, timeZone)} に再確認`;
 }
