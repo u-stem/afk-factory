@@ -143,6 +143,8 @@ function setUp(
     started?: readonly ChangeRequest[];
     hold?: CommentHold;
     prNumber?: number | null;
+    /** GitHub への問い合わせを控える時刻(ミリ秒)。 */
+    backoffUntilMs?: number;
   } = {},
 ) {
   const repository: WorkItemRepository = {
@@ -201,6 +203,8 @@ function setUp(
     },
     blocks,
     holds: { holdOf: () => intake.hold ?? null },
+    backoff: { untilMs: () => intake.backoffUntilMs ?? 0 },
+    clock: { now: () => NOW },
   });
 }
 
@@ -217,6 +221,7 @@ describe("createGetWorkItem", () => {
       configIssues: null,
       canceledMidRun: false,
       commentIntake: null,
+      commentIntakeResumesAtMs: null,
       changeRequest: null,
     });
   });
@@ -530,5 +535,53 @@ describe("commentIntake", () => {
     expect(
       intakeOf(IN_REVIEW, WITH_PR, { started: AUTOMATED, hold: "head" }),
     ).toBe("paused_limit");
+  });
+});
+
+describe("commentIntakeResumesAtMs", () => {
+  const IN_REVIEW: WorkItem = { ...ITEM, status: "in_review" };
+  const WITH_PR: Run = { ...RUN, result: "succeeded", prNumber: 7 };
+  const AHEAD_MS = NOW.getTime() + 10 * 60 * 1000;
+
+  function resumesAt(
+    intake: { hold?: CommentHold; backoffUntilMs?: number },
+    stored: WorkItem = IN_REVIEW,
+  ) {
+    return setUp(stored, undefined, WITH_PR.result, undefined, [], {
+      ...intake,
+      prNumber: WITH_PR.prNumber,
+    })(stored.id)?.commentIntakeResumesAtMs;
+  }
+
+  test("is the time when the back-off ends while the intake is active", () => {
+    expect(resumesAt({ backoffUntilMs: AHEAD_MS })).toBe(AHEAD_MS);
+  });
+
+  test("is null when no back-off was recorded", () => {
+    expect(resumesAt({})).toBeNull();
+  });
+
+  test("is null when the back-off ended before now", () => {
+    expect(resumesAt({ backoffUntilMs: NOW.getTime() - 1 })).toBeNull();
+  });
+
+  test("is null when the back-off ends exactly now", () => {
+    expect(resumesAt({ backoffUntilMs: NOW.getTime() })).toBeNull();
+  });
+
+  test("is null while the head pauses the intake", () => {
+    expect(resumesAt({ hold: "head", backoffUntilMs: AHEAD_MS })).toBeNull();
+  });
+
+  test("is null while the overflow pauses the intake", () => {
+    expect(
+      resumesAt({ hold: "overflow", backoffUntilMs: AHEAD_MS }),
+    ).toBeNull();
+  });
+
+  test("is null for an item that does not receive comments", () => {
+    expect(
+      resumesAt({ backoffUntilMs: AHEAD_MS }, { ...ITEM, status: "running" }),
+    ).toBeNull();
   });
 });

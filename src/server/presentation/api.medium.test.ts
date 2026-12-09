@@ -11,6 +11,7 @@ import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createClearProductExtension } from "@/server/application/clear-product-extension";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
+import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
@@ -47,6 +48,7 @@ import { createRunControl } from "@/server/application/run-control";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartState } from "@/server/application/start-state";
+import { createTickSchedule } from "@/server/application/tick-schedule";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
@@ -198,6 +200,8 @@ beforeEach(() => {
       changeRequests: changeRequestRepository,
       blocks,
       holds: createCommentIntakeHolds(),
+      backoff: createCommentIntakeBackoff(),
+      clock: systemClock,
     }),
     updateWorkItem: createUpdateWorkItem({
       repository,
@@ -286,6 +290,10 @@ beforeEach(() => {
       configs: { last: () => undefined },
       blocks,
       state: createStartState(),
+      pullRequestSchedule: createTickSchedule({
+        intervalMs: 5 * 60 * 1000,
+        clock: systemClock,
+      }),
       clock: systemClock,
       loginTimeoutMs: 1000,
     }),
@@ -529,6 +537,7 @@ describe("assembled API", () => {
         configIssues: null,
         canceledMidRun: false,
         commentIntake: null,
+        commentIntakeResumesAt: null,
         changeRequest: null,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
@@ -1401,6 +1410,7 @@ describe("assembled factory API", () => {
     expect(await get(`/api/work-items/${id}`)).toMatchObject({
       canceledMidRun: true,
       commentIntake: null,
+      commentIntakeResumesAt: null,
     });
   });
 

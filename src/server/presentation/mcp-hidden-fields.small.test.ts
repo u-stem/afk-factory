@@ -102,6 +102,7 @@ const DETAIL: WorkItemDetail = {
   configIssues: null,
   canceledMidRun: false,
   commentIntake: null,
+  commentIntakeResumesAtMs: null,
   changeRequest: null,
   status: "todo",
   position: 0,
@@ -123,6 +124,7 @@ const FACTORY = toFactoryResponse({
   fixLimit: 2,
   blocked: [],
   attention: [],
+  nextPullRequestCheckAtMs: null,
 });
 
 const PRODUCT = toProductSummaryResponse({
@@ -172,6 +174,8 @@ const CASES: readonly Case[] = [
         "A request that the user wrote, on the screen or on GitHub, with the replies of the agent to it; the MCP entry does not carry change requests (docs/development/entries.md).",
       commentIntake:
         "A hint for the screen about the receipt of GitHub comments; the MCP entry does not carry change requests (docs/development/entries.md).",
+      commentIntakeResumesAt:
+        "A hint for the screen about the wait of the receipt of GitHub comments; the MCP entry does not carry change requests (docs/development/entries.md).",
     },
   },
   {
@@ -206,6 +210,8 @@ const CASES: readonly Case[] = [
       fixLimit: SETTING_HIDDEN,
       blocked:
         "Start blocks carry repository details; the caller reads startBlocker of an item instead.",
+      nextPullRequestCheckAt:
+        "A hint for the detail screen of an item in review; no use for the caller, who reads the status of the item.",
     },
   },
   {

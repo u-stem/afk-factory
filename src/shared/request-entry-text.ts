@@ -5,6 +5,8 @@
  * 打った文には、出どころの印を出さない。印は、GitHub のコメントにだけ付ける。
  */
 
+import { formatReleaseTime } from "@/shared/date-format";
+
 /** GitHub のコメントの出どころの印。 */
 export const GITHUB_SOURCE_LABEL = "GitHub";
 
@@ -61,30 +63,52 @@ export function waitsForAutoRun(
  */
 export const COMMENT_INTAKE_NOTICES = {
   paused_limit: {
+    kind: "paused",
     title: "GitHub のコメントの受け取りを止めています",
     detail:
       "画面と端末からの依頼を挟まずに、コメントだけで修正の実行が続いたためです。修正依頼か質問を出すと、受け取りを再開します。",
   },
   paused_head: {
+    kind: "paused",
     title: "GitHub のコメントの受け取りを止めています",
     detail:
       "PR の先頭が、ファクトリーが最後に push したコミットと違うか、ファクトリーに push の記録がないためです。ほかの人が push したか、記録を持たない古い PR のときです。ファクトリーが次に push すると、再開します。修正依頼と質問は、画面と端末から出せます。",
   },
   paused_overflow: {
+    kind: "paused",
     title: "GitHub のコメントの受け取りを止めています",
     detail:
       "PR のコメントが多く、1回では読み切れないためです。読み切れるようになると、再開します。修正依頼と質問は、画面と端末から出せます。",
   },
 } as const satisfies Record<
   "paused_limit" | "paused_head" | "paused_overflow",
-  { readonly title: string; readonly detail: string }
+  CommentIntakeNotice
 >;
 
 /**
- * 項目の受け取りの状態から、止めているときの文を決める。
+ * GitHub のコメントの受け取りの知らせ。題と、止めた訳か待つ訳と戻し方を書いた説明からなる。
+ *
+ * `kind` は、知らせの重さである。止めている(`paused`)は、人が何かするまで戻らない。
+ * 待っている(`waiting`)は、問い合わせの回数の上限が解ければ、何もしなくても戻る。
+ */
+export type CommentIntakeNotice = {
+  readonly kind: "paused" | "waiting";
+  readonly title: string;
+  readonly detail: string;
+};
+
+/**
+ * 項目の受け取りの状態から、知らせの文を決める。
+ *
+ * 止めているときは、止めた理由の文(`COMMENT_INTAKE_NOTICES`)を返す。
+ * 受け取る状態(`active`)でも、GitHub への問い合わせを回数の上限のために控えている間は、再開の時刻を添えた、待っている文を返す。
+ * 時刻の書き方は `formatReleaseTime` に従う。今日のうちなら時刻だけを書く。
  *
  * @param state 詳細の応答の `commentIntake`。
- * @returns 止めているときの題と説明。受け取っているときと、対象でないときは undefined。
+ * @param resumesAt 詳細の応答の `commentIntakeResumesAt`(ISO 8601)。控えていなければ null。
+ * @param now 今の時刻。再開の時刻が今日か、過ぎたかの判断に使う。
+ * @param timeZone 書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
+ * @returns 知らせの種類と題と説明。受け取っていて控えてもいないときと、対象でないときは undefined。
  */
 export function commentIntakeNotice(
   state:
@@ -94,12 +118,26 @@ export function commentIntakeNotice(
     | "paused_overflow"
     | null
     | undefined,
-):
-  | (typeof COMMENT_INTAKE_NOTICES)[keyof typeof COMMENT_INTAKE_NOTICES]
-  | undefined {
-  return state === "paused_limit" ||
+  resumesAt: string | null | undefined,
+  now: Date,
+  timeZone?: string,
+): CommentIntakeNotice | undefined {
+  if (
+    state === "paused_limit" ||
     state === "paused_head" ||
     state === "paused_overflow"
-    ? COMMENT_INTAKE_NOTICES[state]
-    : undefined;
+  ) {
+    return COMMENT_INTAKE_NOTICES[state];
+  }
+  if (state !== "active" || resumesAt === null || resumesAt === undefined) {
+    return undefined;
+  }
+  const at = new Date(resumesAt);
+  // 時刻が過ぎた後も、読み直すまでは古い応答が残る。待っているとは言わない。
+  if (at.getTime() <= now.getTime()) return undefined;
+  return {
+    kind: "waiting",
+    title: "GitHub のコメントの受け取りを待っています",
+    detail: `GitHub への問い合わせが回数の上限に当たったためです。${formatReleaseTime(at, now, timeZone)} より後に、受け取りを再開します。`,
+  };
 }

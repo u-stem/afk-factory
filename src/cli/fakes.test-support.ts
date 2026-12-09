@@ -209,6 +209,7 @@ export function detail(
     configIssues: null,
     canceledMidRun: false,
     commentIntake: null,
+    commentIntakeResumesAt: null,
     changeRequest: null,
     createdAt: "2026-12-04T00:05:00.000Z",
     updatedAt: "2026-12-04T00:35:00.000Z",
@@ -289,6 +290,7 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
     fixLimit: 2,
     blocked: [],
     attention: [],
+    nextPullRequestCheckAt: null,
     ...overrides,
   };
 }

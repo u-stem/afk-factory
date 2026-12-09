@@ -109,7 +109,7 @@ export const CLOCK_PATTERN_SOURCE = [
  */
 export const RELATIVE_CONTEXT = {
   before: "(?:期限: |ログインの期限が )$",
-  after: "^ (?:に戻ります|に解除|に再開します|まで待ちます)",
+  after: "^ (?:に戻ります|に解除|に再開します|まで待ちます|に再確認|より後に)",
 };
 
 /** 時刻の形が、どの文字のノードのどこから、どこまでにあるか。 */

@@ -64,6 +64,7 @@ const DETAIL: WorkItemDetail = {
   configIssues: null,
   canceledMidRun: false,
   commentIntake: null,
+  commentIntakeResumesAtMs: null,
   changeRequest: null,
   status: "todo",
   position: 4,
@@ -167,6 +168,7 @@ const FACTORY: Factory = {
   pausedCount: 1,
   configsUnread: false,
   usageLimitEndsAtMs: Date.UTC(2026, 11, 7, 12),
+  nextPullRequestCheckAtMs: Date.UTC(2026, 11, 7, 12, 5),
   fixLimit: 2,
   blocked: [{ workItemId: ID, reason: "no_push" }],
   attention: [

@@ -1,6 +1,8 @@
+import type { CommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import type { CommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
+import type { Clock } from "@/server/application/ports/clock";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { RunRepository } from "@/server/application/ports/run-repository";
@@ -33,6 +35,12 @@ export type WorkItemDetail = WorkItem & {
    * 画面が、止めている理由を出すのに使う。MCP の入口には出さない。
    */
   readonly commentIntake: CommentIntakeState | null;
+  /**
+   * GitHub への問い合わせが回数の上限に当たり、控えている間に、受け取りを再開する時刻(UTC のミリ秒)。
+   * 受け取りの状態が `active` で、まだ控えている間だけ持つ。止めている(`paused_*`)間と、対象でない項目、控えていないときは null。
+   * 画面と CLI が、受け取りを待っていることを出すのに使う。MCP の入口には出さない。
+   */
+  readonly commentIntakeResumesAtMs: number | null;
 };
 
 export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
@@ -40,10 +48,10 @@ export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
 /**
  * 作業項目を1件返すユースケースを作る。
  *
- * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、修正依頼の保存先と、着手できない印の置き場と、受け取りを止めている印の置き場。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
+ * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、修正依頼の保存先と、着手できない印の置き場と、受け取りを止めている印の置き場と、問い合わせを控える時刻の置き場と、時刻。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
  *   実行の保存先は、進行中か一時停止から中止したかを決めるのに使う。
  *   修正依頼の保存先は、並んでいる依頼を読むのに使う。
- * @returns ID の作業項目の全体に実際に使うリポジトリと着手できない理由と設定のファイルの形が合わない場所と受け取りの状態を足して返し、なければ `undefined` を返す関数。
+ * @returns ID の作業項目の全体に実際に使うリポジトリと着手できない理由と設定のファイルの形が合わない場所と受け取りの状態と受け取りを再開する時刻を足して返し、なければ `undefined` を返す関数。
  */
 export function createGetWorkItem(deps: {
   readonly repository: WorkItemRepository;
@@ -56,6 +64,9 @@ export function createGetWorkItem(deps: {
   readonly blocks: Pick<StartBlocks, "get">;
   /** 先頭が違うために、受け取りを止めている項目の印。 */
   readonly holds: Pick<CommentIntakeHolds, "holdOf">;
+  /** 問い合わせの回数の上限に当たったために、問い合わせを控えている時刻。 */
+  readonly backoff: Pick<CommentIntakeBackoff, "untilMs">;
+  readonly clock: Clock;
 }): GetWorkItem {
   return (id) => {
     const item = deps.repository.findById(id);
@@ -78,6 +89,12 @@ export function createGetWorkItem(deps: {
       latestRun?.prNumber != null
         ? commentIntakeOf(deps, id, latestRun.id, deps.holds.holdOf(id))
         : null;
+    // 止めている項目は、控えが解けても受け取らないので、再開の時刻を持たない。
+    const backoffUntilMs = deps.backoff.untilMs();
+    const commentIntakeResumesAtMs =
+      commentIntake === "active" && deps.clock.now().getTime() < backoffUntilMs
+        ? backoffUntilMs
+        : null;
     return {
       ...item,
       ...resolveWorkItemStart(item, repositories, deps.blocks),
@@ -87,6 +104,7 @@ export function createGetWorkItem(deps: {
           ? null
           : { entries: queued.entries, requestedAt: queued.requestedAt },
       commentIntake,
+      commentIntakeResumesAtMs,
     };
   };
 }

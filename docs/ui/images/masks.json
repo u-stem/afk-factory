@@ -565,18 +565,29 @@
     "rects": [
       {
         "x": 2030,
-        "y": 542,
+        "y": 589,
         "width": 185,
         "height": 48
       }
     ],
     "clocks": [
       {
+        "shape": "<relative>",
+        "rects": [
+          {
+            "x": 2030,
+            "y": 402,
+            "width": 67,
+            "height": 39
+          }
+        ]
+      },
+      {
         "shape": "0月0日 0:0",
         "rects": [
           {
             "x": 2030,
-            "y": 546,
+            "y": 593,
             "width": 185,
             "height": 40
           }
@@ -667,7 +678,7 @@
     "rects": [
       {
         "x": 2030,
-        "y": 542,
+        "y": 589,
         "width": 185,
         "height": 48
       },
@@ -686,11 +697,22 @@
     ],
     "clocks": [
       {
+        "shape": "<relative>",
+        "rects": [
+          {
+            "x": 2030,
+            "y": 402,
+            "width": 67,
+            "height": 39
+          }
+        ]
+      },
+      {
         "shape": "0月0日 0:0",
         "rects": [
           {
             "x": 2030,
-            "y": 546,
+            "y": 593,
             "width": 185,
             "height": 40
           }

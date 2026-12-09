@@ -1,4 +1,5 @@
 import { carriedEntries } from "@/server/application/carried-entries";
+import type { CommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import type { CommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import { inReviewPullRequests } from "@/server/application/in-review-pull-requests";
@@ -59,7 +60,7 @@ export type ReceiveGithubComments = () => Promise<void>;
  * 回数の上限に当たったときは、`RATE_LIMIT_BACKOFF_MS` の間、問い合わせない。
  * 新しい依頼を作ったときは、着手の確かめを促す。
  *
- * @param deps 実行、作業項目、修正依頼、受け取りの保存先、GitHub のコメントを読む ports、止めている項目の置き場、時刻と ID の ports、着手の確かめを促す関数。
+ * @param deps 実行、作業項目、修正依頼、受け取りの保存先、GitHub のコメントを読む ports、止めている項目の置き場、問い合わせを控える時刻の置き場、時刻と ID の ports、着手の確かめを促す関数。
  *   `log` は、見送った理由の記録。英語の1行を渡す。
  * @returns 1回分の受け取りを流す関数。GitHub に問い合わせるので、数秒かかることがある。
  */
@@ -76,15 +77,14 @@ export function createReceiveGithubComments(deps: {
   readonly store: CommentIntakeStore;
   readonly comments: Pick<GithubComments, "readPullRequest" | "readContents">;
   readonly holds: CommentIntakeHolds;
+  /** 回数の上限に当たったときに、問い合わせを控える時刻の置き場。項目の詳細が、受け取りを再開する時刻を出すのに読む。 */
+  readonly backoff: CommentIntakeBackoff;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
   /** 新しい依頼を作った後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
   readonly onMayStart: () => void;
   readonly log: (message: string) => void;
 }): ReceiveGithubComments {
-  // 問い合わせの回数の上限に当たったときに、問い合わせを控える時刻(ミリ秒)。
-  let backoffUntilMs = 0;
-
   // 1つの PR を受け取る。回数の上限に当たったら `backoff` を返し、残りの項目も控える。
   async function receiveFor(
     origin: InReviewRun,
@@ -268,13 +268,13 @@ export function createReceiveGithubComments(deps: {
   }
 
   return async () => {
-    if (deps.clock.now().getTime() < backoffUntilMs) return;
+    if (deps.clock.now().getTime() < deps.backoff.untilMs()) return;
     const enabledAt = deps.store.enabledAt(deps.clock.now());
     const pullRequests = inReviewPullRequests(deps.runs.listInReview());
     deps.holds.retain(new Set(pullRequests.map(({ run }) => run.workItemId)));
     for (const { run, number } of pullRequests) {
       if ((await receiveFor(run, number, enabledAt)) === "backoff") {
-        backoffUntilMs = deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS;
+        deps.backoff.set(deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS);
         return;
       }
     }
