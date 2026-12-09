@@ -174,6 +174,11 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     removeRepository: () => ({ ok: true }),
     restoreRepository: async () => ({ ok: true }),
     setProductExtension: async () => ({ ok: true }),
+    createExtensionRepository: async () => ({
+      ok: true,
+      fullName: "kumo-labs/blog-extension",
+      templatePushed: true,
+    }),
     clearProductExtension: () => ({ ok: true }),
     recheckProductExtension: async () => ({ ok: true }),
     recheckRepository: async () => ({ ok: true }),
@@ -2697,6 +2702,228 @@ describe("PUT /api/products/:id/extension", () => {
     });
 
     expect(status).toBe(415);
+  });
+});
+
+describe("POST /api/products/:id/extension/repository", () => {
+  const PATH = `/api/products/${ID}/extension/repository`;
+  const BODY = JSON.stringify({ name: "blog-extension" });
+
+  test("returns 201 with the name and whether the template was pushed", async () => {
+    const result = await send(fakeUseCases(), PATH, post(BODY));
+
+    expect(result).toEqual({
+      status: 201,
+      body: { fullName: "kumo-labs/blog-extension", templatePushed: true },
+    });
+  });
+
+  test("returns 201 and says the template was not pushed", async () => {
+    const useCases = fakeUseCases({
+      createExtensionRepository: async () => ({
+        ok: true,
+        fullName: "kumo-labs/blog-extension",
+        templatePushed: false,
+      }),
+    });
+
+    const result = await send(useCases, PATH, post(BODY));
+
+    expect(result).toEqual({
+      status: 201,
+      body: { fullName: "kumo-labs/blog-extension", templatePushed: false },
+    });
+  });
+
+  test("passes the product and the name to the use case", async () => {
+    const calls: Parameters<ApiUseCases["createExtensionRepository"]>[] = [];
+    const useCases = fakeUseCases({
+      createExtensionRepository: async (...call) => {
+        calls.push(call);
+        return { ok: false, reason: "not_found" };
+      },
+    });
+
+    await statusOf(useCases, PATH, post(BODY));
+
+    expect(calls).toEqual([[ID, { name: "blog-extension" }]]);
+  });
+
+  test.each([
+    ["missing name", {}],
+    ["name that is not a string", { name: 1 }],
+  ])(
+    "returns 400 on the name field for a bad body (%s)",
+    async (_case, body) => {
+      const result = await send(
+        fakeUseCases(),
+        PATH,
+        post(JSON.stringify(body)),
+      );
+
+      expect(result).toEqual({
+        status: 400,
+        body: { errors: [{ field: "name", code: "invalid_type" }] },
+      });
+    },
+  );
+
+  test("returns 400 for a name the use case refuses", async () => {
+    const useCases = fakeUseCases({
+      createExtensionRepository: async () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "name", code: "too_long", max: 100 }],
+      }),
+    });
+
+    const result = await send(useCases, PATH, post(BODY));
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "name", code: "too_long", max: 100 }] },
+    });
+  });
+
+  test("returns 503 when gh cannot be used", async () => {
+    const useCases = fakeUseCases({
+      createExtensionRepository: async () => ({
+        ok: false,
+        reason: "unavailable",
+        errors: [{ field: "name", code: "gh_unauthenticated" }],
+      }),
+    });
+
+    const result = await send(useCases, PATH, post(BODY));
+
+    expect(result).toEqual({
+      status: 503,
+      body: { errors: [{ field: "name", code: "gh_unauthenticated" }] },
+    });
+  });
+
+  test("returns 503 with a code when the bundled template cannot be read", async () => {
+    const useCases = fakeUseCases({
+      createExtensionRepository: async () => ({
+        ok: false,
+        reason: "template_unreadable",
+      }),
+    });
+
+    const result = await send(useCases, PATH, post(BODY));
+
+    expect(result).toEqual({
+      status: 503,
+      body: { code: "template_unreadable" },
+    });
+  });
+
+  test("returns 404 when the product is gone", async () => {
+    const useCases = fakeUseCases({
+      createExtensionRepository: async () => ({
+        ok: false,
+        reason: "not_found",
+      }),
+    });
+
+    const result = await send(useCases, PATH, post(BODY));
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test("returns 409 when an extension repository is already linked", async () => {
+    const useCases = fakeUseCases({
+      createExtensionRepository: async () => ({
+        ok: false,
+        reason: "occupied",
+      }),
+    });
+
+    const result = await send(useCases, PATH, post(BODY));
+
+    expect(result).toEqual({
+      status: 409,
+      body: { code: "extension_occupied" },
+    });
+  });
+
+  test("returns 409 with the name when the repository was created but not linked", async () => {
+    const useCases = fakeUseCases({
+      createExtensionRepository: async () => ({
+        ok: false,
+        reason: "not_linked",
+        fullName: "kumo-labs/blog-extension",
+        templatePushed: false,
+      }),
+    });
+
+    const result = await send(useCases, PATH, post(BODY));
+
+    expect(result).toEqual({
+      status: 409,
+      body: {
+        code: "created_not_linked",
+        fullName: "kumo-labs/blog-extension",
+        templatePushed: false,
+      },
+    });
+  });
+
+  test("returns 429 with the limit when the hourly bound is reached", async () => {
+    const useCases = fakeUseCases({
+      createExtensionRepository: async () => ({
+        ok: false,
+        reason: "rate_limited",
+        limit: 5,
+      }),
+    });
+
+    const result = await send(useCases, PATH, post(BODY));
+
+    expect(result).toEqual({
+      status: 429,
+      body: { code: "rate_limited", limit: 5 },
+    });
+  });
+
+  test("returns 502 when it is not known whether the repository was created", async () => {
+    const useCases = fakeUseCases({
+      createExtensionRepository: async () => ({
+        ok: false,
+        reason: "unconfirmed",
+      }),
+    });
+
+    const result = await send(useCases, PATH, post(BODY));
+
+    expect(result).toEqual({
+      status: 502,
+      body: { code: "create_unconfirmed" },
+    });
+  });
+
+  test("returns 404 for an id that is not a UUID", async () => {
+    expect(
+      await statusOf(
+        fakeUseCases(),
+        "/api/products/not-a-uuid/extension/repository",
+        post(BODY),
+      ),
+    ).toBe(404);
+  });
+
+  test("returns 415 without a JSON content type", async () => {
+    const status = await statusOf(fakeUseCases(), PATH, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: BODY,
+    });
+
+    expect(status).toBe(415);
+  });
+
+  test("returns 400 for a body that is not JSON", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post("{"))).toBe(400);
   });
 });
 

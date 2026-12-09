@@ -14,8 +14,12 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { UNREADABLE } from "@/server/domain/ci-exposure";
+import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhReplies } from "@/server/infrastructure/gh/gh-replies";
+import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
+import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-repository-creator";
+import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 
 import { repositoryOverridePath } from "./fake-gh";
 import { type Fakes, writeFakes } from "./fakes";
@@ -599,5 +603,124 @@ describe("gh wrapper written to by the real writer", () => {
     expect(
       await writer().commentOnPullRequest({ pullRequestId: "PR_9", body: "a" }),
     ).toEqual({ ok: false, outcome: "unknown" });
+  });
+});
+
+// 偽の gh と git の包みが、拡張リポジトリを新しく作る流れの、本物の道具(作る gh、ひな形を push する git、名前で引く gh)を受けて動くことを確かめる。
+describe("wrappers used by the creation of an extension repository", () => {
+  const TEMPLATE_DIR = join(
+    import.meta.dir,
+    "..",
+    "..",
+    "templates",
+    "product-extension",
+  );
+
+  // 偽物を PATH の先頭に置いた、サーバーの環境で、本物のコードを動かす。HOME は一時フォルダにして、利用者の設定を読ませない。
+  async function create(argument: string) {
+    const realGit = Bun.which("git");
+    if (realGit === null) throw new Error("git is not on the PATH");
+    const real = await writeFakes(join(root, "real"), realGit);
+    const env = {
+      PATH: `${real.bin}:${process.env.PATH ?? ""}`,
+      HOME: join(root, "home"),
+    };
+    const gh = join(real.bin, "gh");
+    const created = await createGhRepositoryCreator({
+      command: gh,
+      env,
+      timeoutMs: 20_000,
+      maxStdoutBytes: 1_000_000,
+    }).createPrivate(argument);
+    if (!created.ok) throw new Error("The fake gh did not create it");
+    const prepared = createGitExtensionTemplate({
+      directory: TEMPLATE_DIR,
+      names: EXTENSION_TEMPLATE_FILES,
+      env,
+      timeoutMs: 20_000,
+      sleep: async () => undefined,
+    }).prepare();
+    if (!prepared.ok) throw new Error(prepared.detail);
+    const pushed = await prepared.push(created.fullName);
+    const found = await createGhRepositories({
+      command: gh,
+      timeoutMs: 20_000,
+      listTimeoutMs: 20_000,
+      listPageCap: 1,
+    }).findByName(created.fullName);
+    const origin = join(real.origins, `${created.fullName}.git`);
+    return { created, pushed, found, origin };
+  }
+
+  test("creates the repository under the login user when no owner is given", async () => {
+    expect((await create("blog-extension")).created).toEqual({
+      ok: true,
+      fullName: "kumo-labs/blog-extension",
+    });
+  });
+
+  test("creates the repository under the owner that is given", async () => {
+    expect((await create("acme/blog-extension")).created).toEqual({
+      ok: true,
+      fullName: "acme/blog-extension",
+    });
+  });
+
+  test("pushes the template to the main branch of the created origin", async () => {
+    const { pushed, origin } = await create("blog-extension");
+
+    const files = Bun.spawnSync([
+      "git",
+      `--git-dir=${origin}`,
+      "ls-tree",
+      "-r",
+      "--name-only",
+      "main",
+    ])
+      .stdout.toString()
+      .trim()
+      .split("\n");
+    expect([pushed, files]).toEqual([
+      { ok: true },
+      ["README.md", "settings.json"],
+    ]);
+  });
+
+  test("answers a lookup by name with a private repository of the login user", async () => {
+    const { found } = await create("blog-extension");
+
+    expect(found).toMatchObject({
+      ok: true,
+      value: {
+        viewerLogin: "kumo-labs",
+        repository: {
+          fullName: "kumo-labs/blog-extension",
+          isPrivate: true,
+          permission: "ADMIN",
+        },
+      },
+    });
+  });
+
+  test("refuses to create a name that is taken", async () => {
+    const realGit = Bun.which("git");
+    if (realGit === null) throw new Error("git is not on the PATH");
+    const real = await writeFakes(join(root, "taken"), realGit);
+    mkdirSync(join(real.origins, "acme", "blog-extension.git"), {
+      recursive: true,
+    });
+
+    const answer = await createGhRepositoryCreator({
+      command: join(real.bin, "gh"),
+      env: { PATH: `${real.bin}:${process.env.PATH ?? ""}` },
+      timeoutMs: 20_000,
+      maxStdoutBytes: 1_000_000,
+    }).createPrivate("acme/Blog-Extension");
+
+    expect(answer).toEqual({
+      ok: false,
+      outcome: "refused",
+      code: "name_taken",
+    });
   });
 });

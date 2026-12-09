@@ -14,6 +14,7 @@ import {
   commentMetaAnswer,
   commentsPath,
   commentUpdatedAt,
+  createdRepositoryName,
   fakeBlobId,
   type FakeCommentsFile,
   fakeNodeId,
@@ -28,6 +29,7 @@ import {
   parseGhCall,
   parseMutation,
   pullRequestUrl,
+  repositoryCreateAnswer,
   repositoryOverridePath,
   restAnswer,
   SAFE_CI,
@@ -100,6 +102,16 @@ describe("parseGhCall", () => {
       { kind: "mutation" },
     ],
     [
+      "private repository creation",
+      ["repo", "create", "--private", "--", "blog-extension"],
+      { kind: "repo_create", argument: "blog-extension" },
+    ],
+    [
+      "private repository creation under an organization",
+      ["repo", "create", "--private", "--", "acme/blog-extension"],
+      { kind: "repo_create", argument: "acme/blog-extension" },
+    ],
+    [
       "CI query",
       ["api", "repos/acme/store-web/actions/permissions"],
       { kind: "rest", path: "repos/acme/store-web/actions/permissions" },
@@ -151,9 +163,53 @@ describe("parseGhCall", () => {
       ["api", "repos/acme/store-web/actions/secrets", "--input", "body.json"],
     ],
     ["closing without a number", ["pr", "close", "-R", "acme/store-web"]],
+    ["public repository creation", ["repo", "create", "--public", "--", "x"]],
+    ["repository creation without a visibility", ["repo", "create", "--", "x"]],
+    [
+      "repository creation with the name before the options",
+      ["repo", "create", "x", "--private"],
+    ],
+    [
+      "repository creation that clones",
+      ["repo", "create", "--private", "--clone", "--", "x"],
+    ],
+    ["repository creation without a name", ["repo", "create", "--private"]],
     ["nothing", []],
   ])("refuses a call it does not imitate (%s)", (_case, args) => {
     expect(parseGhCall(args).kind).toBe("unsupported");
+  });
+});
+
+describe("createdRepositoryName", () => {
+  test("puts a bare name under the login user", () => {
+    expect(createdRepositoryName("blog-extension")).toBe(
+      `${VIEWER_LOGIN}/blog-extension`,
+    );
+  });
+
+  test("keeps the owner that was given", () => {
+    expect(createdRepositoryName("acme/blog-extension")).toBe(
+      "acme/blog-extension",
+    );
+  });
+});
+
+describe("repositoryCreateAnswer", () => {
+  test("prints the URL of the created repository, as gh does without a terminal", () => {
+    expect(repositoryCreateAnswer("acme/blog-extension", false)).toEqual({
+      exitCode: 0,
+      stdout: "https://github.com/acme/blog-extension\n",
+      stderr: "",
+    });
+  });
+
+  test("refuses a name that is taken, with the text GitHub gives", () => {
+    expect(repositoryCreateAnswer("acme/blog-extension", true)).toEqual({
+      exitCode: 1,
+      stdout: "",
+      stderr:
+        "GraphQL: Name already exists on this account (createRepository)\n",
+    });
   });
 });
 

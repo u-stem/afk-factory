@@ -19,12 +19,15 @@
  * GitHub には何も書かず、書くはずだった本文を、置き場の `posted.jsonl` に1行ずつ足す。コメントの ID と URL は、置き場の `posted-counter` から振る。
  * 変更の文は、サーバーの `gh-replies.ts` が持つ2つの文と、そのまま同じものだけを受ける。ほかの文は、書き込みなので受けない。
  * 書き込みの宛先の PR は、スレッドの ID(`PRRT_<コメントの ID>`)か、PR の ID(`PR_<番号>`)から引く。リポジトリは、`pr create` が置き場の `pr-repo-<番号>` に覚える。
+ * `repo create --private -- <name>` は、origin の置き場に、空の bare リポジトリ(`<owner>/<name>.git`、既定のブランチは `main`)を作る。
+ * owner を省くと、ログインしているユーザーの下に作る。同じ名前があれば、GitHub と同じ文で断る。作ったリポジトリは、非公開で答える。
+ * 作った origin に、ひな形の push が届き、結ぶ問い合わせにも答えられる。URL は標準出力に出す。
  * サーバーの `infrastructure/gh/` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように標準エラーに出して 2 で終わる。
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
@@ -50,6 +53,7 @@ type GhCall =
     }
   | { readonly kind: "pr_view"; readonly number: number }
   | { readonly kind: "pr_close"; readonly number: number }
+  | { readonly kind: "repo_create"; readonly argument: string }
   | { readonly kind: "unsupported" };
 
 const UNSUPPORTED: GhCall = { kind: "unsupported" };
@@ -121,6 +125,16 @@ export function parseGhCall(args: readonly string[]): GhCall {
     args.slice(2).every((arg) => PAGING_FLAGS.has(arg))
   ) {
     return { kind: "rest", path: subcommand.replace(/\?.*$/, "") };
+  }
+  // 非公開のリポジトリを作る。サーバーが渡す形(`gh-repository-creator.ts`)だけをまねる。clone も push もさせない。
+  if (
+    pair === "repo create" &&
+    args.length === 5 &&
+    args[2] === "--private" &&
+    args[3] === "--" &&
+    args[4] !== undefined
+  ) {
+    return { kind: "repo_create", argument: args[4] };
   }
   if (pair === "auth status") return { kind: "auth_status" };
   if (pair === "pr create") {
@@ -246,6 +260,40 @@ export function mutationAnswer(
       },
     },
   });
+}
+
+/**
+ * `repo create` の引数から、作るリポジトリの `owner/name` を決める。
+ *
+ * gh と同じく、owner を省くと、ログインしているユーザーの下に作る。
+ *
+ * @param argument `name` か `owner/name`。
+ */
+export function createdRepositoryName(argument: string): string {
+  return argument.includes("/") ? argument : `${VIEWER_LOGIN}/${argument}`;
+}
+
+/**
+ * `repo create` への答えを作る。
+ *
+ * 作れたら、gh が端末でないときと同じく、リポジトリの URL を標準出力に出す。
+ * 同じ名前があれば、GitHub が GraphQL の誤りとして返す文で断る。
+ *
+ * @param fullName 作る `owner/name`。
+ * @param taken 同じ名前のリポジトリが、もうあるか。
+ */
+export function repositoryCreateAnswer(
+  fullName: string,
+  taken: boolean,
+): Answer {
+  return taken
+    ? {
+        exitCode: 1,
+        stdout: "",
+        stderr:
+          "GraphQL: Name already exists on this account (createRepository)\n",
+      }
+    : { exitCode: 0, stdout: `https://github.com/${fullName}\n`, stderr: "" };
 }
 
 /**
@@ -1217,6 +1265,36 @@ async function main(): Promise<number> {
         call.path,
         await readRepositories(stateDir, originsDir),
       );
+      process.stdout.write(answer.stdout);
+      process.stderr.write(answer.stderr);
+      return answer.exitCode;
+    }
+    case "repo_create": {
+      const fullName = createdRepositoryName(call.argument);
+      const taken = (await readRepositories(stateDir, originsDir)).some(
+        (repository) =>
+          repository.fullName.toLowerCase() === fullName.toLowerCase(),
+      );
+      if (!taken) {
+        // 空の origin を置く。以降の問い合わせは、置き場の bare リポジトリを、リポジトリとして答える。
+        // 既定のブランチは `main` で、利用者の git の設定を読まない git の包みが決める。新しいリポジトリは、非公開で作る。
+        const bare = join(originsDir, `${fullName}.git`);
+        mkdirSync(bare, { recursive: true });
+        const initialised = Bun.spawnSync(
+          [gitPath, "init", "--quiet", "--bare", "--initial-branch=main", bare],
+          { stdout: "ignore", stderr: "pipe" },
+        );
+        if (initialised.exitCode !== 0) {
+          console.error(
+            `fake gh: could not create ${bare}: ${initialised.stderr.toString()}`,
+          );
+          return 1;
+        }
+        const override = repositoryOverridePath(stateDir, fullName);
+        mkdirSync(dirname(override), { recursive: true });
+        await Bun.write(override, JSON.stringify({ isPrivate: true }));
+      }
+      const answer = repositoryCreateAnswer(fullName, taken);
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);
       return answer.exitCode;
