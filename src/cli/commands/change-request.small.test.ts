@@ -99,7 +99,7 @@ describe("afkctl request-changes", () => {
 
     expect([result.code, result.stderr]).toEqual([
       2,
-      "afkctl: 修正の内容を渡してください。\n  --content か --content-file で渡します。\n  使い方: afkctl request-changes --help\n",
+      "afkctl: 修正か質問の内容を渡してください。\n  --content か --content-file で渡します。\n  使い方: afkctl request-changes --help\n",
     ]);
   });
 

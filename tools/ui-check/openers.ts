@@ -88,9 +88,9 @@ async function openAddDialog(
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
-// 修正依頼のダイアログを開く。上の帯の「修正依頼」を押す。
+// 修正依頼のダイアログを開く。上の帯の「修正依頼・質問」を押す。
 async function openRequestDialog(view: Bun.WebView): Promise<void> {
-  await clickWithText(view, "button", "修正依頼");
+  await clickWithText(view, "button", "修正依頼・質問");
   await waitForDialog(view);
 }
 

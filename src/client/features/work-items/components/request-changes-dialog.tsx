@@ -22,15 +22,22 @@ import {
 import { useFormDialogLifecycle } from "@/client/hooks/use-form-dialog-lifecycle";
 import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 
+/** 入力欄の見本。直してほしいことと、質問を1つずつ挙げる。 */
+const REQUEST_PLACEHOLDER = [
+  "例: 在庫が 0 個なら「在庫なし」と出す",
+  "例: 在庫は、どこで数えていますか",
+].join("\n");
+
 /** 依頼が並んでいないときの、ダイアログの説明。 */
-const DESCRIPTION = "同じ PR にコミットを足して直します。";
+const DESCRIPTION =
+  "直してほしいことや、質問を書いてください。質問には、コードを変えずに答えます。";
 
 /** 依頼が並んでいるときの、ダイアログの説明。新しい依頼は作らず、並んでいる依頼の末尾に足す。 */
 const QUEUED_DESCRIPTION =
-  "並んでいる修正依頼に、この内容を足します。実行を始める前なので、まとめて直します。";
+  "並んでいる修正依頼に、この内容を足します。実行を始める前なので、まとめて扱います。";
 
 /**
- * 修正依頼のダイアログ。詳細の画面の「修正依頼」から開く。
+ * 修正依頼と質問のダイアログ。詳細の画面の「修正依頼・質問」から開く。
  *
  * 形と動きは、編集のダイアログと同じにする。入力は下書きとして残り、「破棄」で捨てる。
  * 依頼に成功したら、画面の読み直しを待ってから閉じる。成功はトーストで知らせない。
@@ -81,8 +88,9 @@ export function RequestChangesDialog({
     <FormDialog
       open={open}
       onOpenChange={setOpen}
-      title="修正依頼"
-      description={queued ? QUEUED_DESCRIPTION : DESCRIPTION}
+      title="修正依頼・質問"
+      // 説明は、文節の切れ目でだけ改行する。
+      description={<Phrases text={queued ? QUEUED_DESCRIPTION : DESCRIPTION} />}
       {...dialogProps}
       onSubmit={() => {
         void form.submit();
@@ -145,7 +153,7 @@ export function RequestChangesDialog({
             aria-describedby={
               errors.fields.content === undefined ? undefined : errorId
             }
-            placeholder="例: 在庫が 0 個のときは、数の代わりに「在庫なし」と出す"
+            placeholder={REQUEST_PLACEHOLDER}
             className="max-h-[min(24rem,45dvh)] min-h-36"
           />
         </div>

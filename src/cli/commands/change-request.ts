@@ -35,7 +35,7 @@ async function runRequest(args: ParsedArgs, context: Context): Promise<void> {
   const content = await readContent(args, context);
   if (content === undefined) {
     throw usageError(
-      "修正の内容を渡してください。",
+      "修正か質問の内容を渡してください。",
       "--content か --content-file で渡します。",
     );
   }
@@ -64,13 +64,13 @@ async function runRequest(args: ParsedArgs, context: Context): Promise<void> {
 export const requestChangesCommand: CommandSpec = {
   name: "request-changes",
   group: "状態を変える",
-  summary: "確認待ちの PR を、同じ PR のまま直すよう依頼する",
+  summary: "確認待ちの PR の修正や、質問を依頼する",
   positionals: [{ name: "項目", candidates: "in-review-item" }],
   options: {
     content: {
       type: "string",
       value: "文",
-      description: "直してほしいこと。- で始まる文は = でつなぐ",
+      description: "直してほしいことか、質問。- で始まる文は = でつなぐ",
     },
     "content-file": {
       type: "string",

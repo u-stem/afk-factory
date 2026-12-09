@@ -198,7 +198,7 @@ export type SeededIds = {
  *
  * - `add-config-missing`: 追加のダイアログを開き、設定のファイルがなく、初期設定が進んでいないリポジトリ(store-docs)を選ぶ
  * - `add-setup-in-progress`: 追加のダイアログを開き、初期設定が進んでいるリポジトリ(store-site)を選ぶ
- * - `request-changes`: 修正依頼のダイアログを開く(「修正依頼」のボタンを押す)
+ * - `request-changes`: 修正依頼のダイアログを開く(「修正依頼・質問」のボタンを押す)
  * - `close-and-retry`: PR を閉じてやり直す確認のダイアログを開く(確認待ちの「やり直す」のボタンを押す)。理由は選ばない
  * - `close-and-retry-reason`: 同じダイアログを開き、閉じる理由(方針違い)を選ぶ
  *

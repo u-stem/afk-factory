@@ -39,7 +39,7 @@ export const ITEM_ACTION_LABELS = {
   resume: "再開",
   cancel: "中止",
   retry: "やり直す",
-  requestChanges: "修正依頼",
+  requestChanges: "修正依頼・質問",
   // 確認待ちでは、「やり直す」は PR を閉じる。失敗と中止の「やり直す」(`retry`)と、同じ名前で、同じ状態には並ばない。
   closeAndRetry: "やり直す",
   withdraw: "依頼の取り消し",
@@ -53,7 +53,14 @@ export const ITEM_ACTION_KEYWORDS = {
   resume: ["再開", "resume"],
   cancel: ["中止", "cancel"],
   retry: ["やり直す", "retry"],
-  requestChanges: ["修正依頼", "修正", "change request", "request changes"],
+  requestChanges: [
+    "修正依頼",
+    "修正",
+    "質問",
+    "change request",
+    "request changes",
+    "question",
+  ],
   closeAndRetry: ["やり直す", "PR を閉じる", "retry", "close"],
   withdraw: ["依頼の取り消し", "取り下げ", "withdraw"],
 } as const satisfies Record<ItemAction, readonly string[]>;

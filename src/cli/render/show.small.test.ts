@@ -874,7 +874,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines.join("\n")).toContain(
-        "修正依頼を出すと、受け取りを再開します。",
+        "修正依頼か質問を出すと、受け取りを再開します。",
       );
     });
 

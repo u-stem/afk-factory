@@ -135,7 +135,7 @@ ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl
 | `afkctl cancel <項目>...`                                   | 進行中、一時停止、失敗の項目を、中止する                                      |
 | `afkctl uncancel <項目>...`                                 | 中止した項目を、中止の前に戻す                                                |
 | `afkctl retry <項目>...`                                    | 失敗か中止の項目を、待機中に戻してやり直す                                    |
-| `afkctl request-changes <項目> --content <文>`              | 確認待ちの PR を、同じ PR のまま直すよう依頼する                              |
+| `afkctl request-changes <項目> --content <文>`              | 確認待ちの PR の修正や、質問を依頼する                                        |
 | `afkctl withdraw-change-request <項目>...`                  | 実行を始めていない修正依頼を、取り下げる                                      |
 | `afkctl close-and-retry <項目> --pr <番号> --reason <理由>` | 確認待ちの PR を閉じて、最初からやり直す                                      |
 | `afkctl delete <項目>...`                                   | 項目を削除する。戻せる期間は、[data.md](./data.md) の「増え方と片付け」にある |
@@ -302,6 +302,8 @@ cat spec.md | afkctl add 仕様を実装する --description-file -
 ### 修正を依頼する
 
 確認待ちの項目の PR を、同じ PR のまま直すよう頼みます。
+直してほしいことのほかに、質問も送れます。
+質問には、コードを変えずに答えます。
 依頼の流れと、結果は、[change-requests.md](./change-requests.md) にあります。
 
 ```bash
