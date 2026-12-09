@@ -37,7 +37,20 @@ jobs:
       - run: bunx knip
       # afkctl の zsh の補完のテストが、本物の zsh を動かす。ランナーには入っていないので入れる。
       # CI では、zsh か bash がなければ、そのテストを飛ばさず失敗にする(src/cli/completion.medium.test.ts)。
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends zsh
+      # 取得した .deb をキャッシュして、毎回の `apt-get update` と取得を省く。
+      - id: zsh-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/zsh-debs
+          key: zsh-debs-${{ runner.os }}-${{ runner.arch }}-v1
+      - if: steps.zsh-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          mkdir -p ~/.cache/zsh-debs
+          cd ~/.cache/zsh-debs
+          apt-get download zsh zsh-common
+      # キャッシュした .deb が、ランナーの新しいイメージに合わなければ、apt で入れ直す。
+      - run: sudo dpkg -i ~/.cache/zsh-debs/*.deb || (sudo apt-get update && sudo apt-get install -y --no-install-recommends zsh)
       # ファイルを複数のプロセスに分けて流し、カバレッジを1つに合わせて下限を判定する(docs/development/testing.md)。
       - run: bun run test:parallel
       - run: gitleaks git --redact
