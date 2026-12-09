@@ -56,6 +56,32 @@ export function heldRunOf(
   };
 }
 
+/**
+ * CI のパスのリンクの集合を読む。リンクは、エージェントが変えられないよう、複製の確定したコミットから読む。
+ *
+ * 着手のコミットと、範囲の起点のコミットの、リンクを合わせて見る。
+ * 修正の実行では、PR が着手のコミットの後に足したリンクを、起点が持つため。
+ * そのリンクの先を変える修正を、CI のファイルの変更として扱うために必要である。
+ * 起点が着手のコミットと同じなら、1回だけ読む。
+ *
+ * @param git 複製のリンクを読む ports。
+ * @param repository GitHub の `owner/name`。
+ * @param startSha 着手のコミット。
+ * @param base 範囲の起点のコミット。
+ * @returns `ciLinkTargets` の戻り値。
+ */
+export async function readCiLinks(
+  git: Pick<GitWorkspace, "listSymlinks">,
+  repository: string,
+  startSha: string,
+  base: string,
+): Promise<ReadonlySet<string>> {
+  const atStart = await git.listSymlinks(repository, startSha);
+  const atBase =
+    base === startSha ? [] : await git.listSymlinks(repository, base);
+  return ciLinkTargets([...atStart, ...atBase]);
+}
+
 /** 覚えておく差分の数の既定。止めた実行ごとに1つ使う。 */
 const HELD_CI_CHANGES_CACHE_SIZE = 32;
 
@@ -74,7 +100,7 @@ export type HeldCiChanges = (
 /**
  * 止めた実行の、CI のファイルの差分を返す関数を作る。
  *
- * 複製から読み、作業のフォルダは使わない。リンク先は、着手のコミットから読む(publish と同じ決まり)。
+ * 複製から読み、作業のフォルダは使わない。リンクは、着手のコミットと範囲の起点から読む(publish と同じ決まり。`readCiLinks`)。
  * 結果は、リポジトリ、着手のコミット、範囲の起点、差分の先のコミットの組で覚える。
  * どれも変わらない値なので、覚えた結果は古くならない。
  * 一覧の API は、画面が開いている間、数秒ごとに呼ばれる。中身の API は、ファイルごとに呼ばれる。
@@ -93,8 +119,11 @@ export function createHeldCiChanges(
   // Map は足した順を保つ。使うたびに入れ直し、先頭をいちばん古いものにする。
   const cache = new Map<string, Promise<readonly TreeDiffEntry[]>>();
   const compute = async (run: HeldRun, head: string) => {
-    const links = ciLinkTargets(
-      await git.listSymlinks(run.repository, run.startSha),
+    const links = await readCiLinks(
+      git,
+      run.repository,
+      run.startSha,
+      run.base,
     );
     const changes = await git.treeDiff(run.repository, run.base, head);
     return changes.filter((change) => isCiFile(change, links));

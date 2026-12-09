@@ -52,7 +52,7 @@ function pullRequestOf(run: Run): {
  * 修正の実行の準備をする。エージェントを起こす前に行い、費用を払わずに失敗にできるものは、ここで失敗にする。
  *
  * 次の順に進める。
- * 1. 複製を最新にし、origin の PR のブランチの先頭を読む。ブランチがないか、着手のコミットがその先祖でなければ、`branch_diverged` にする
+ * 1. 複製を最新にし、その fetch の結果から、origin の PR のブランチの先頭を受け取る。ブランチがないか、着手のコミットがその先祖でなければ、`branch_diverged` にする
  * 2. 着手のコミットから設定を読む。拡張も着手のコミットから読む(`openSession`)
  * 3. PR を作った実行の worktree を、PR のブランチの先頭に揃える。消されていれば、複製から作り直す
  * 4. 先頭を、この実行の範囲の起点(`base_sha`)として書く
@@ -69,11 +69,11 @@ export async function prepareRevision(flow: RunFlow): Promise<PreparedRun> {
   stop.check();
   setPhase({ deps, run }, "preparing");
   const { startSha } = pullRequestOf(run);
-  const synced = await deps.git.sync(run.repository);
+  // 先頭は、sync の fetch の結果から受け取る。複製の中の参照は、残ったプロセスが書き換えられるので読まない。
+  const synced = await deps.git.sync(run.repository, run.branch);
   stop.check();
   if (!synced.ok) throw new RunFailure("setup_failed", synced.detail);
-  const head = await deps.git.remoteBranchHead(run.repository, run.branch);
-  stop.check();
+  const head = synced.branchHead;
   if (head === undefined) {
     throw new RunFailure(
       "branch_diverged",

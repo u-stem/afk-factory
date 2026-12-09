@@ -476,7 +476,6 @@ function setUp(options: Options = {}) {
       blobSizes: async () => new Map(),
       changedPaths: async () => [],
       isIgnored: async () => false,
-      remoteBranchHead: async () => undefined,
       isAncestor: async () => false,
       restoreWorktree: async () => {},
     },

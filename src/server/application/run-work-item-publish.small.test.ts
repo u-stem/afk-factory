@@ -39,6 +39,8 @@ type Options = {
   readonly base?: string;
   /** 比べる起点のコミットごとの、変わったファイル。ないコミットは、変更なし。 */
   readonly changes?: Readonly<Record<string, readonly TreeChange[]>>;
+  /** コミットごとの、シンボリックリンクのパス。ないコミットは、リンクなし。 */
+  readonly links?: Readonly<Record<string, readonly string[]>>;
 };
 
 // 準備を終えた実行を、検証を通った後の PR の段階から流し、読んだものと書いたものを記録する。
@@ -59,7 +61,7 @@ function setUp(options: Options = {}) {
         },
         listSymlinks: async (_fullName, sha) => {
           symlinkReads.push(sha);
-          return [];
+          return (options.links?.[sha] ?? []).map((path) => ({ path }));
         },
         currentBranch: async () => BRANCH,
         commitsSince: async () => [SIGNED],
@@ -127,12 +129,50 @@ describe("publish", () => {
   });
 
   describe("the CI files", () => {
-    test("reads the links of the start commit", async () => {
-      const world = setUp();
+    test("reads the links of the start commit once when the range base is the start commit", async () => {
+      const world = setUp({ base: START });
 
       await world.run();
 
       expect(world.symlinkReads).toEqual([START]);
+    });
+
+    test("reads the links of the range base too, when it is not the start commit", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.symlinkReads).toEqual([START, BASE]);
+    });
+
+    test("pauses the run for any change when a CI link was added before the range base", async () => {
+      const world = setUp({
+        links: { [BASE]: ["x/action.yml"] },
+        changes: { [BASE]: [MANIFEST] },
+      });
+
+      expect(await thrown(world.run())).toBeInstanceOf(RunPaused);
+    });
+
+    test("does not pause the run for the same change when no CI link was added", async () => {
+      const world = setUp({ changes: { [BASE]: [MANIFEST] } });
+
+      await world.run();
+
+      expect(world.created).toHaveLength(1);
+    });
+
+    test("flags the whole pull request for a CI link added before the range base", async () => {
+      const world = setUp({
+        links: { [BASE]: ["x/action.yml"] },
+        changes: { [START]: [MANIFEST], [BASE]: [] },
+      });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "CI のファイル（ワークフロー、action、シンボリックリンク）を変えた",
+      );
     });
 
     test("pauses the run for a CI file changed after the range base", async () => {

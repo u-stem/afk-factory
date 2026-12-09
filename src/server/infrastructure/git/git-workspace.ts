@@ -94,6 +94,10 @@ type Attempt = { readonly ok: true; readonly stdout: string } | Failure;
 // コミットの SHA。SHA-1 か SHA-256 の小文字の16進だけを受ける。
 const COMMIT_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
+// 作業ブランチの名前の、受ける形。英数字で始まり、英数字と `.` `_` `/` `-` だけを使う。
+// オプションとも、参照の式とも、読み違えない形に絞る。ファクトリーが付ける名前は、この形に収まる。
+const BRANCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+
 function failureDetail(
   subcommand: string,
   outcome: CommandOutcome | undefined,
@@ -393,10 +397,13 @@ export function createGitWorkspace(options: {
   }
 
   // 一時のリポジトリで origin と話し、既定のブランチの SHA と、origin のブランチを複製に写す。
+  // `branch` があれば、その先頭も返す。複製の参照ではなく、fetch の結果(一時のリポジトリの参照)から読む。
+  // 複製の参照は、残ったプロセスが書き換えられるため、判断の根拠にしない。
   async function mirrorThrough(
     scratch: string,
     fullName: string,
     repo: string,
+    branch: string | undefined,
   ): Promise<SyncResult> {
     const url = cloneUrl(fullName);
     const prepared = await prepareScratch(scratch, repo);
@@ -426,7 +433,8 @@ export function createGitWorkspace(options: {
     const tracked = new Map(
       [...before].filter(([ref]) => ref.startsWith(TRACKING_PREFIX)),
     );
-    const changes = refChanges(tracked, parseRefs(now.stdout));
+    const fetchedRefs = parseRefs(now.stdout);
+    const changes = refChanges(tracked, fetchedRefs);
     // 消す参照は、書く参照より先に、別の呼び出しで消す。`fetch --prune` と同じ順。
     // 1つの呼び出しでは、origin が `a` を消して `a/b` を作ったとき、`a` があるために `a/b` を作れない。
     for (const stdin of [changes.deletes, changes.updates]) {
@@ -437,7 +445,16 @@ export function createGitWorkspace(options: {
       });
       if (!moved.ok) return moved;
     }
-    return { ok: true, defaultBranch: match[1], sha: match[2] };
+    const branchHead =
+      branch === undefined
+        ? undefined
+        : fetchedRefs.get(`${TRACKING_PREFIX}${branch}`);
+    return {
+      ok: true,
+      defaultBranch: match[1],
+      sha: match[2],
+      ...(branchHead === undefined ? {} : { branchHead }),
+    };
   }
 
   async function treeDiff(
@@ -467,7 +484,7 @@ export function createGitWorkspace(options: {
   }
 
   return {
-    async sync(fullName) {
+    async sync(fullName, branch) {
       if (!isFullName(fullName)) {
         return { ok: false, detail: invalidRepositoryName(fullName) };
       }
@@ -478,7 +495,9 @@ export function createGitWorkspace(options: {
       }
       // fetch は、alternates が指すリポジトリで、gh のログインを持ったまま、ファクトリーの設定を外した git を動かす。
       if (hasAlternates(repo)) return { ok: false, detail: ALTERNATES_DETAIL };
-      return inScratch((scratch) => mirrorThrough(scratch, fullName, repo));
+      return inScratch((scratch) =>
+        mirrorThrough(scratch, fullName, repo, branch),
+      );
     },
 
     async branchTaken(fullName, branch) {
@@ -556,20 +575,6 @@ export function createGitWorkspace(options: {
       return splitNul(stdout);
     },
 
-    async remoteBranchHead(fullName, branch) {
-      // `--quiet` では、参照がないときに、何も出さずに 1 で終わる。
-      const outcome = await finished(
-        "rev-parse",
-        ["--verify", "--quiet", `${TRACKING_PREFIX}${branch}^{commit}`],
-        { gitDir: clonePath(fullName) },
-      );
-      if (outcome.exitCode === 1) return undefined;
-      if (outcome.exitCode !== 0) {
-        throw new Error(failureDetail("rev-parse", outcome));
-      }
-      return outcome.stdout.trim();
-    },
-
     async isAncestor(fullName, ancestor, descendant) {
       // 引数をオプションと読ませないため、SHA の形だけを受ける。
       for (const sha of [ancestor, descendant]) {
@@ -588,6 +593,11 @@ export function createGitWorkspace(options: {
     },
 
     async restoreWorktree(fullName, path, branch, sha) {
+      // 引数をオプションと読ませないため、SHA とブランチの名前の形だけを受ける。
+      if (!COMMIT_SHA.test(sha)) throw new Error(`invalid commit sha: ${sha}`);
+      if (!BRANCH_NAME.test(branch)) {
+        throw new Error(`invalid branch name: ${branch}`);
+      }
       const repo = clonePath(fullName);
       if (!existsSync(join(path, ".git"))) {
         // フォルダだけが先に消えた worktree の、git の記録を先に片付けてから、ブランチを `sha` に動かして作る。
@@ -600,9 +610,12 @@ export function createGitWorkspace(options: {
         return;
       }
       // `-f` は、コミットしていない変更を捨てる。`-B` は、ブランチを `sha` に動かして、ブランチに切り替える。
-      await must("checkout", ["--quiet", "-f", "-B", branch, sha], {
-        cwd: path,
-      });
+      // `--end-of-options` で、後ろの値をオプションと読ませない。
+      await must(
+        "checkout",
+        ["--quiet", "-f", "-B", branch, "--end-of-options", sha],
+        { cwd: path },
+      );
       // 新しいファイルは、`checkout` では消えない。入れ子の git のリポジトリも、`-ff` で消す。git が無視するファイルは残す。
       await must("clean", ["--quiet", "-ffd"], { cwd: path });
     },

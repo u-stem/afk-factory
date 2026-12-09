@@ -2,7 +2,13 @@ import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
 
 /** 複製を最新にした結果。失敗なら、その理由を人が読める文で持つ。 */
 type SyncResult =
-  | { readonly ok: true; readonly defaultBranch: string; readonly sha: string }
+  | {
+      readonly ok: true;
+      readonly defaultBranch: string;
+      readonly sha: string;
+      /** 求めたブランチの先頭。求めなかったか、origin にブランチがなければ、ない。 */
+      readonly branchHead?: string;
+    }
   | { readonly ok: false; readonly detail: string };
 
 /**
@@ -73,9 +79,12 @@ export interface GitWorkspace {
    * ネットワークを使うので、時間がかかることがある。例外は投げない。
    *
    * @param fullName GitHub の `owner/name`。
-   * @returns 既定のブランチの名前と、その今の SHA。読めなければ失敗の理由。
+   * @param branch 先頭も知りたい、origin のブランチの名前(`refs/heads/` を除いたもの)。省くと、読まない。
+   *   先頭は、今の fetch の結果から返す。複製の `refs/remotes/origin/` は読まない。複製の中の参照は、残ったプロセスが書き換えられるため。
+   * @returns 既定のブランチの名前と、その今の SHA。`branch` を渡したときは、その先頭の SHA も返す(origin にブランチがなければ、ない)。
+   *   読めなければ失敗の理由。
    */
-  sync(fullName: string): Promise<SyncResult>;
+  sync(fullName: string, branch?: string): Promise<SyncResult>;
   /**
    * 複製に、ブランチの名前がすでにあるかを返す。
    *
@@ -156,20 +165,6 @@ export interface GitWorkspace {
     branch: string,
     sha: string,
   ): Promise<boolean>;
-  /**
-   * origin のブランチの、最後の `sync` の時点の先頭のコミットを返す。
-   *
-   * ブランチは `sync` が取り込んだ `refs/remotes/origin/` から読む。origin で消されたブランチは、`sync` が消すので、見つからない。
-   * ネットワークは使わない。
-   *
-   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
-   * @param branch ブランチの名前(`refs/heads/` を除いたもの)。
-   * @returns コミットの SHA。ブランチがなければ undefined。
-   */
-  remoteBranchHead(
-    fullName: string,
-    branch: string,
-  ): Promise<string | undefined>;
   /**
    * 複製で、`ancestor` が `descendant` の祖先か(同じコミットも含む)を答える。
    *

@@ -1,3 +1,4 @@
+import { readCiLinks } from "@/server/application/held-ci-files";
 import type { PrText } from "@/server/application/ports/pr-text";
 import type { OpenPullRequest } from "@/server/application/ports/pull-request-host";
 import type { RunChanges } from "@/server/application/ports/run-repository";
@@ -19,7 +20,6 @@ import {
   scanPullRequestText,
 } from "@/server/application/scan-before-push";
 import {
-  ciLinkTargets,
   isCiFile,
   pushApproved,
   type TreeChange,
@@ -232,12 +232,15 @@ export async function scanForLeaks(
   failOnLeak(verdict);
 }
 
-// CI のパスのリンクの集合。リンクは、エージェントが変えられないよう、着手のコミットから読む。
+// CI のパスのリンクの集合。リンクは、エージェントが変えられないよう、着手のコミットと範囲の起点から読む(`readCiLinks`)。
 export async function ciLinks(
   context: RunContext,
 ): Promise<ReadonlySet<string>> {
-  const links = ciLinkTargets(
-    await context.deps.git.listSymlinks(context.run.repository, context.sha),
+  const links = await readCiLinks(
+    context.deps.git,
+    context.run.repository,
+    context.sha,
+    context.base,
   );
   context.stop.check();
   return links;

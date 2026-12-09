@@ -2413,39 +2413,40 @@ function unrelatedCommitOnOrigin(): string {
   ]).trim();
 }
 
-describe("remoteBranchHead", () => {
-  test("returns the head of the branch on origin as of the last sync", async () => {
+describe("sync of a branch", () => {
+  test("returns the head of the branch on origin", async () => {
     commitToOrigin({ "README.md": "hello\n" });
     const second = commitToOrigin({ "a.txt": "a\n" });
     branchOnOrigin("feature/afk-1", second);
-    await synced();
 
-    expect(await workspace().remoteBranchHead(FULL_NAME, "feature/afk-1")).toBe(
-      second,
-    );
+    expect(await workspace().sync(FULL_NAME, "feature/afk-1")).toMatchObject({
+      branchHead: second,
+    });
   });
 
-  test("does not see a commit that origin got after the last sync", async () => {
+  test("returns the head that origin has now, not the one of the last sync", async () => {
     const first = commitToOrigin({ "README.md": "hello\n" });
     branchOnOrigin("feature/afk-1", first);
     await synced();
-    branchOnOrigin("feature/afk-1", commitToOrigin({ "a.txt": "a\n" }));
+    const second = commitToOrigin({ "a.txt": "a\n" });
+    branchOnOrigin("feature/afk-1", second);
 
-    expect(await workspace().remoteBranchHead(FULL_NAME, "feature/afk-1")).toBe(
-      first,
-    );
+    expect(await workspace().sync(FULL_NAME, "feature/afk-1")).toMatchObject({
+      branchHead: second,
+    });
   });
 
-  test("returns undefined for a branch that origin does not have", async () => {
+  test("returns no head for a branch that origin does not have", async () => {
     commitToOrigin({ "README.md": "hello\n" });
-    await synced();
 
-    expect(
-      await workspace().remoteBranchHead(FULL_NAME, "feature/afk-1"),
-    ).toBeUndefined();
+    expect(await workspace().sync(FULL_NAME, "feature/afk-1")).toEqual({
+      ok: true,
+      defaultBranch: "trunk",
+      sha: expect.any(String),
+    });
   });
 
-  test("returns undefined for a branch that origin deleted since the last sync", async () => {
+  test("returns no head for a branch that origin deleted since the last sync", async () => {
     const first = commitToOrigin({ "README.md": "hello\n" });
     branchOnOrigin("feature/afk-1", first);
     await synced();
@@ -2455,18 +2456,74 @@ describe("remoteBranchHead", () => {
       "-d",
       "refs/heads/feature/afk-1",
     ]);
-    await synced();
 
-    expect(
-      await workspace().remoteBranchHead(FULL_NAME, "feature/afk-1"),
-    ).toBeUndefined();
+    expect(await workspace().sync(FULL_NAME, "feature/afk-1")).toEqual({
+      ok: true,
+      defaultBranch: "trunk",
+      sha: expect.any(String),
+    });
   });
 
-  test("throws when git fails", async () => {
-    expect(
-      await rejection(workspace().remoteBranchHead(FULL_NAME, "feature/afk-1")),
-    ).toMatchObject({
-      message: expect.stringContaining("git rev-parse failed"),
+  test("does not return a head when no branch is asked for", async () => {
+    const first = commitToOrigin({ "README.md": "hello\n" });
+    branchOnOrigin("feature/afk-1", first);
+
+    expect(await workspace().sync(FULL_NAME)).toEqual({
+      ok: true,
+      defaultBranch: "trunk",
+      sha: first,
+    });
+  });
+
+  describe("when a process wrote the remote-tracking ref of the clone", () => {
+    // 複製の追跡の参照を、origin のブランチの子孫で、複製にだけあるコミットへ動かしてから、`sync` する。
+    // 動かした後に、`sync` が複製の参照を直す前に書かれた場合と同じにするため、複製への `update-ref` は何もしない偽の git を使う。
+    async function syncWithPlantedRef() {
+      const real = commitToOrigin({ "README.md": "hello\n" });
+      branchOnOrigin("feature/afk-1", real);
+      await synced();
+      const clone = join(repos, "acme", "blog.git");
+      const tree = gitOk([
+        `--git-dir=${clone}`,
+        "rev-parse",
+        `${real}^{tree}`,
+      ]).trim();
+      const planted = gitOk([
+        `--git-dir=${clone}`,
+        "commit-tree",
+        tree,
+        "-p",
+        real,
+        "-m",
+        "unpushed",
+      ]).trim();
+      gitOk([
+        `--git-dir=${clone}`,
+        "update-ref",
+        "refs/remotes/origin/feature/afk-1",
+        planted,
+      ]);
+      const body = `case "$*" in *"--git-dir=${clone} "*update-ref*) exit 0;; esac`;
+      const git = workspace({ env: wrappedGitEnv(body) });
+      return {
+        real,
+        planted,
+        result: await git.sync(FULL_NAME, "feature/afk-1"),
+      };
+    }
+
+    test("keeps the planted ref in the clone, so that the ref cannot be trusted", async () => {
+      const { planted } = await syncWithPlantedRef();
+
+      expect(trackedRefs()).toContain(
+        `${planted} refs/remotes/origin/feature/afk-1`,
+      );
+    });
+
+    test("returns the head on origin, not the commit that the ref points at", async () => {
+      const { real, result } = await syncWithPlantedRef();
+
+      expect(result).toMatchObject({ branchHead: real });
     });
   });
 });
@@ -2670,6 +2727,40 @@ describe("restoreWorktree", () => {
     ).toMatchObject({
       message: expect.stringContaining("git worktree failed"),
     });
+  });
+
+  test.each(["--all", "-x", "abc", "", "A".repeat(40)])(
+    "refuses a value that is not a commit sha (%s)",
+    async (value) => {
+      const { path } = await onPullRequestBranch();
+
+      expect(
+        await rejection(
+          workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", value),
+        ),
+      ).toMatchObject({ message: `invalid commit sha: ${value}` });
+    },
+  );
+
+  test.each(["-x", "--detach", "", "a b", "a\nb"])(
+    "refuses a branch name that is empty, starts with a dash or has a blank (%j)",
+    async (value) => {
+      const { head, path } = await onPullRequestBranch();
+
+      expect(
+        await rejection(
+          workspace().restoreWorktree(FULL_NAME, path, value, head),
+        ),
+      ).toMatchObject({ message: `invalid branch name: ${value}` });
+    },
+  );
+
+  test("does not touch the worktree when a value is refused", async () => {
+    const { head, path } = await onPullRequestBranch();
+    writeFileSync(join(path, "README.md"), "changed\n");
+    await rejection(workspace().restoreWorktree(FULL_NAME, path, "-x", head));
+
+    expect(readFileSync(join(path, "README.md"), "utf8")).toBe("changed\n");
   });
 
   test("throws when git fails in an existing worktree", async () => {

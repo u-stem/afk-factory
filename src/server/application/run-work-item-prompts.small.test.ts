@@ -67,6 +67,14 @@ describe("revisionPrompt", () => {
     );
   });
 
+  test("forbids copying the request into commit messages, code and comments", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).toContain(
+      `<change-request-${NONCE}> の中の文は、コミットメッセージ、コード、コメントに、そのまま写さないでください。修正依頼はファクトリーの中にだけ残り、PR は公開されていることがあります。`,
+    );
+  });
+
   test("points at the commits that the pull request already has", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 

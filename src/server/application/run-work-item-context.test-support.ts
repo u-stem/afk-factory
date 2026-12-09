@@ -38,7 +38,6 @@ export const NO_GIT: GitWorkspace = {
   commitsSince: unused,
   pullRequestCommits: unused,
   branchHead: unused,
-  remoteBranchHead: unused,
   isAncestor: unused,
   restoreWorktree: unused,
   isClean: unused,

@@ -178,6 +178,8 @@ type Options = {
   clean?: boolean;
   /** 範囲の起点から先頭までの差分。省くと、変更なし。 */
   addedChanges?: readonly TreeChange[];
+  /** コミットごとの、シンボリックリンクのパス。省くと、リンクなし。 */
+  links?: Readonly<Record<string, readonly string[]>>;
   /** 着手のコミットから先頭までの差分。省くと、`addedChanges`。 */
   prChanges?: readonly TreeChange[];
   prState?: PullRequestState | undefined;
@@ -205,6 +207,7 @@ function setUp(options: Options = {}) {
   const removed: string[] = [];
   const pushes: string[] = [];
   const syncs: string[] = [];
+  const syncedBranches: (string | undefined)[] = [];
   const sinceBase: [string, string][] = [];
   const diffs: [string, string][] = [];
   const leakScans: LeakScanInput[] = [];
@@ -223,20 +226,22 @@ function setUp(options: Options = {}) {
   const { deps: base } = fakeContext(NOW);
   const git: GitWorkspace = {
     ...NO_GIT,
-    sync: async (fullName) => {
+    sync: async (fullName, branch) => {
       syncs.push(fullName);
+      syncedBranches.push(branch);
+      const head =
+        options.remoteHead === null
+          ? undefined
+          : (options.remoteHead ?? REMOTE_HEAD);
       return (
         options.sync ?? {
           ok: true,
           defaultBranch: "trunk",
           sha: "e".repeat(40),
+          ...(head === undefined ? {} : { branchHead: head }),
         }
       );
     },
-    remoteBranchHead: async () =>
-      options.remoteHead === null
-        ? undefined
-        : (options.remoteHead ?? REMOTE_HEAD),
     isAncestor: async () => options.isAncestor ?? true,
     readFile: async () => "config",
     restoreWorktree: async (_fullName, path, branch, sha) => {
@@ -266,7 +271,8 @@ function setUp(options: Options = {}) {
         ? (options.prChanges ?? options.addedChanges ?? [])
         : (options.addedChanges ?? []);
     },
-    listSymlinks: async () => [],
+    listSymlinks: async (_fullName, sha) =>
+      (options.links?.[sha] ?? []).map((path) => ({ path })),
     writePatch: async (path, from, file) => {
       patches.push([path, from, file]);
       if (options.writePatchError !== undefined) throw options.writePatchError;
@@ -404,6 +410,7 @@ function setUp(options: Options = {}) {
     removed,
     pushes,
     syncs,
+    syncedBranches,
     sinceBase,
     diffs,
     leakScans,
@@ -543,6 +550,14 @@ describe("a revision run", () => {
       expect(world.syncs).toEqual(["acme/blog"]);
     });
 
+    test("asks the sync for the head of the branch of the pull request", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.syncedBranches).toEqual([BRANCH]);
+    });
+
     test("sets the worktree to the head of the branch on origin before any agent work", async () => {
       const world = setUp();
 
@@ -666,6 +681,27 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.pushes).toEqual([`acme/blog ${BRANCH} ${NEW_COMMIT}`]);
+    });
+
+    test("holds a change of any file when the pull request added a CI link before the range base", async () => {
+      const world = setUp({
+        links: { [REMOTE_HEAD]: ["x/action.yml"] },
+        addedChanges: [fileChange("src/impl.yml")],
+      });
+
+      await world.start();
+
+      expect(world.changes).toMatchObject([
+        ["running", "paused", { reason: "ci_files_changed", runId: "run-2" }],
+      ]);
+    });
+
+    test("does not hold the same change when the pull request has no CI link", async () => {
+      const world = setUp({ addedChanges: [fileChange("src/impl.yml")] });
+
+      await world.start();
+
+      expect(world.pushes).toHaveLength(1);
     });
 
     test("compares the added commits from the range base", async () => {
