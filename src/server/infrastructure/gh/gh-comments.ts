@@ -233,13 +233,14 @@ function toContent(node: ContentNode): GithubCommentContent {
  * 文字列の変数は `-f` で渡す。`-F` は `@` で始まる値をファイルとして読むので、外から来た文字列には使わない。
  * `-F` に渡すのは、PR の番号(安全な正の整数だけ)と、このファイルが書く真偽値だけである。
  * 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダのリポジトリを、gh に読ませないため。
- * 標準出力の大きさに上限があり、超えたら読めなかったものとして扱う。
+ * 標準出力の大きさに上限があり、超えたら読めなかったものとして扱う(時間切れとは分ける)。
  * 失敗の種類は `judgeGraphql` が決める。答えの形が読めなければ `gh_unexpected` にする。
  *
  * @param options `command` は実行する gh のパスか名前。
  *   `timeoutMs` は、gh を1回動かすのを諦めるまでのミリ秒。
  *   `pageCap` は、印を読む回の数の上限。1回で、3つの一覧の次のページを1ページずつ読む。
- *   `maxStdoutBytes` は、gh の標準出力の大きさの上限。
+ *   `maxStdoutBytes` は、gh の標準出力の大きさの上限。超えたら、時間切れではなく、読めない答えとして扱う。
+ *   `log` は、出力が上限を超えて止めたときに、英語の1行を渡す。出力の中身は渡さない。
  *   どれも `main.ts` が既定を渡し、テストは偽の gh と小さな上限を渡す。
  * @returns コメントを読む ports。
  */
@@ -248,6 +249,7 @@ export function createGhComments(options: {
   readonly timeoutMs: number;
   readonly pageCap: number;
   readonly maxStdoutBytes: number;
+  readonly log: (message: string) => void;
 }): GithubComments {
   async function query<T>(
     args: readonly string[],
@@ -255,16 +257,22 @@ export function createGhComments(options: {
     answerTypes?: ReadonlySet<string>,
   ): Promise<GithubAnswer<T>> {
     const env = ghQueryEnv(process.env);
-    const answer = judgeGraphql(
-      await runCommandResult([options.command, "api", "graphql", ...args], {
+    const result = await runCommandResult(
+      [options.command, "api", "graphql", ...args],
+      {
         cwd: tmpdir(),
         env,
         timeoutMs: options.timeoutMs,
         maxStdoutBytes: options.maxStdoutBytes,
-      }),
-      usesEnvToken(env),
-      answerTypes,
+      },
     );
+    // 出力が大きすぎて止めたことは、時間切れと分けて残す。文は固定で、出力の中身は書かない。
+    if (result === "too_large") {
+      options.log(
+        `Stopped gh: the output of a GraphQL query was larger than ${options.maxStdoutBytes} bytes`,
+      );
+    }
+    const answer = judgeGraphql(result, usesEnvToken(env), answerTypes);
     if (!answer.ok) return answer;
     const value = parse(answer.body);
     return value === undefined

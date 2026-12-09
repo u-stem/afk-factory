@@ -338,6 +338,17 @@ describe("runCommandResult with a cap on the standard output", () => {
     expect(result).toEqual({ exitCode: 0, stdout: "abc", stderr: "" });
   });
 
+  test("does not report the output that is too large as a stop at the deadline", async () => {
+    const result = await runCommandResult(printingThenSleeping(5000), {
+      cwd: folder,
+      env: { PATH: process.env.PATH ?? "" },
+      timeoutMs: TIMEOUT_MS,
+      maxStdoutBytes: 1000,
+    });
+
+    expect(result).not.toBe("stopped");
+  });
+
   test("stops the command that prints more than the cap", async () => {
     const started = Date.now();
 
@@ -349,7 +360,7 @@ describe("runCommandResult with a cap on the standard output", () => {
     });
 
     expect([result, Date.now() - started < SHORT_TIMEOUT_MS * 3]).toEqual([
-      "stopped",
+      "too_large",
       true,
     ]);
   });

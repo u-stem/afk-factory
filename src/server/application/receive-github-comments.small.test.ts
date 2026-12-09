@@ -1196,6 +1196,33 @@ describe("the text of a comment", () => {
     ).toEqual(["IC_2"]);
   });
 
+  test("logs how many comments came back without text, and nothing else", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([meta("IC_1"), meta("IC_2"), meta("IC_3")]),
+      },
+      contents: [content("IC_1")],
+    });
+
+    await world.receive();
+
+    expect(world.calls.logs).toEqual([
+      "Skipped 2 GitHub comment(s) of acme/web#7: their text could not be read or parsed",
+      "Received 1 GitHub comment(s) of acme/web#7 into a change request",
+    ]);
+  });
+
+  test("logs nothing about the text when every comment came back", async () => {
+    const world = setUp(received("IC_1"));
+
+    await world.receive();
+
+    expect(world.calls.logs).toEqual([
+      "Received 1 GitHub comment(s) of acme/web#7 into a change request",
+    ]);
+  });
+
   test("does not call a deleted comment a failed round", async () => {
     const world = setUp({
       pull: { ok: true, value: snapshot([meta("IC_1")]) },
@@ -1204,7 +1231,9 @@ describe("the text of a comment", () => {
 
     await world.receive();
 
-    expect(world.calls.logs).toEqual([]);
+    expect(world.calls.logs).toEqual([
+      "Skipped 1 GitHub comment(s) of acme/web#7: their text could not be read or parsed",
+    ]);
   });
 });
 

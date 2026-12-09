@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { GhFailure } from "@/server/domain/gh-failure";
-import type { CommandResult } from "@/server/infrastructure/process/spawn-command";
+import type { CappedCommandResult } from "@/server/infrastructure/process/spawn-command";
 
 /**
  * `gh auth status` に付ける引数。
@@ -125,12 +125,14 @@ function errorTypes(body: unknown): string[] {
  * @returns 本文を読んだ答えか、失敗の種類。
  */
 export function judgeGraphql(
-  result: CommandResult,
+  result: CappedCommandResult,
   envToken: boolean,
   answerTypes: ReadonlySet<string> = ANSWER_TYPES,
 ): GraphqlAnswer {
   if (result === "not_started") return graphqlFailure("gh_missing");
   if (result === "stopped") return graphqlFailure("gh_timeout");
+  // 出力が上限を超えたのは、時間切れではなく、読める大きさの答えが返らなかったことである。
+  if (result === "too_large") return graphqlFailure("gh_unexpected");
   if (result.exitCode === EXIT_AUTH_REQUIRED) {
     return graphqlFailure("gh_unauthenticated");
   }

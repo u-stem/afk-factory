@@ -48,6 +48,7 @@ export type ReceiveGithubComments = () => Promise<void>;
  * 4. 印だけで受け取ってよいコメントを選ぶ。記録にあるものは除く。解決済みのスレッドと、ほかの人も書いたスレッドのコメントは、見送ったと記録する
  * 5. 候補のうち一番新しい更新から、静かな時間が過ぎていなければ、この回は待つ
  * 6. 古い順に、並んでいる依頼の空きの数まで、本文と位置を読む。その間に編集されたコメントと、消えたコメントは、この回は飛ばす。
+ *    本文が返らなかったコメントは、数だけをログに残す(本文は書かない)。
  *    本文を読んだ答えで、編集した人と折りたたみを、もう一度確かめる。外れたコメントも、この回は飛ばす
  *    レビューコメントのパスと差分の断片は、ファクトリーが push したコミットに付いたものだけを残す(`keepPositionOfPushedCommit`)
  * 7. 本文が空か自動返信の文なら、見送ったと記録する。ほかの人がコメントしている PR では、引用の行を含む会話のコメントとレビューの本文も、見送ったと記録する。見送った本文は、保存もログにも書かない
@@ -184,6 +185,13 @@ export function createReceiveGithubComments(deps: {
     const contents = new Map(
       read.value.map((content) => [content.id, content]),
     );
+    // 頼んだのに本文が返らなかったコメントは、消えたか、形が読めなかったものである。次の回に確かめ直すので、数だけをログに残す。本文は書かない。
+    const unreadable = batch.filter((meta) => !contents.has(meta.id)).length;
+    if (unreadable > 0) {
+      deps.log(
+        `Skipped ${unreadable} GitHub comment(s) of ${where}: their text could not be read or parsed`,
+      );
+    }
 
     // ほかの人のコメントがある PR では、本文に引用の行を含む、本人のコメントを受け取らない。ほかの人の文が、本人のコメントに写って届くため。
     const othersCommented = hasOtherAuthors(

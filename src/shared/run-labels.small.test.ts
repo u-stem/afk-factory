@@ -220,7 +220,7 @@ describe("rowNoteOf", () => {
     ],
     [
       "head_changed",
-      "PR の先頭が、ファクトリーが最後に push したコミットと違うため、コメントからの修正を始めませんでした",
+      "PR の先頭が、ファクトリーが最後に push したコミットと違うか、push の記録がないため、コメントからの修正を始めませんでした",
     ],
   ] as const)("tells why a failed item failed (%s)", (failureKind, text) => {
     const failed = item("failed", {

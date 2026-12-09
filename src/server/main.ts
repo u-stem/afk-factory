@@ -499,6 +499,9 @@ const receiveGithubComments = createReceiveGithubComments({
     timeoutMs: GH_COMMENTS_TIMEOUT_MS,
     pageCap: GH_COMMENTS_PAGE_CAP,
     maxStdoutBytes: GH_COMMENTS_MAX_STDOUT_BYTES,
+    log: (message) => {
+      console.log(message);
+    },
   }),
   holds: commentIntakeHolds,
   clock: systemClock,

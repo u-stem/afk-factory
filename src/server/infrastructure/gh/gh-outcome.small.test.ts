@@ -71,6 +71,7 @@ describe("judgeGraphql", () => {
   test.each<[string, Parameters<typeof judgeGraphql>[0], boolean, GhFailure]>([
     ["gh could not start", "not_started", false, "gh_missing"],
     ["gh was stopped at the deadline", "stopped", false, "gh_timeout"],
+    ["the output of gh was too large", "too_large", false, "gh_unexpected"],
     [
       "no login",
       {

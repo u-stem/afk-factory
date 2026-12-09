@@ -80,13 +80,18 @@ function argsOf(call: number): string[] {
 
 function comments(
   command: string,
-  overrides: { pageCap?: number; maxStdoutBytes?: number } = {},
+  overrides: {
+    pageCap?: number;
+    maxStdoutBytes?: number;
+    log?: (message: string) => void;
+  } = {},
 ) {
   return createGhComments({
     command,
     timeoutMs: TIMEOUT_MS,
     pageCap: overrides.pageCap ?? PAGE_CAP,
     maxStdoutBytes: overrides.maxStdoutBytes ?? MAX_STDOUT_BYTES,
+    log: overrides.log ?? (() => undefined),
   });
 }
 
@@ -728,7 +733,55 @@ describe("readPullRequest", () => {
       7,
     );
 
-    expect(answer).toEqual({ ok: false, failure: "gh_timeout" });
+    expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
+  });
+
+  test("does not call the output that is too large a timeout", async () => {
+    const gh = fakeGh([
+      {
+        json: metaAnswer({
+          comments: connection([commentNode("IC_1", { databaseId: 1 })]),
+        }),
+      },
+    ]);
+
+    const answer = await comments(gh, { maxStdoutBytes: 100 }).readPullRequest(
+      "acme/web",
+      7,
+    );
+
+    expect(answer).not.toEqual({ ok: false, failure: "gh_timeout" });
+  });
+
+  test("logs that the output was too large, in words that are not about a timeout", async () => {
+    const gh = fakeGh([
+      {
+        json: metaAnswer({
+          comments: connection([commentNode("IC_1", { databaseId: 1 })]),
+        }),
+      },
+    ]);
+    const logs: string[] = [];
+
+    await comments(gh, {
+      maxStdoutBytes: 100,
+      log: (message) => logs.push(message),
+    }).readPullRequest("acme/web", 7);
+
+    expect(logs).toEqual([
+      "Stopped gh: the output of a GraphQL query was larger than 100 bytes",
+    ]);
+  });
+
+  test("logs nothing for an output within the cap", async () => {
+    const gh = fakeGh([{ json: metaAnswer({}) }]);
+    const logs: string[] = [];
+
+    await comments(gh, {
+      log: (message) => logs.push(message),
+    }).readPullRequest("acme/web", 7);
+
+    expect(logs).toEqual([]);
   });
 
   test.each([

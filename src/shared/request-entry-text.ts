@@ -81,7 +81,7 @@ export function waitsForAutoRun(
  * GitHub のコメントの受け取りを止めている理由の文。項目の詳細の画面と、`afkctl show` が出す。
  *
  * - `paused_limit`: 画面と CLI からの依頼を挟まずに、コメントだけで修正の実行が続いた
- * - `paused_head`: PR の先頭が、ファクトリーが最後に push したコミットと違う
+ * - `paused_head`: PR の先頭が、ファクトリーが最後に push したコミットと違うか、ファクトリーに push の記録がない
  * - `paused_overflow`: PR のコメントが多く、1回で読み切れない
  *
  * どちらも、画面と CLI から修正依頼は出せる。回数の上限は、文に書かない。上限の SSOT は、サーバーの `AUTOMATED_REVISION_LIMIT` である。
@@ -95,7 +95,7 @@ export const COMMENT_INTAKE_NOTICES = {
   paused_head: {
     title: "GitHub のコメントの受け取りを止めています",
     detail:
-      "PR の先頭が、ファクトリーが最後に push したコミットと違うためです。ファクトリーが次に push すると、再開します。修正依頼は、画面と端末から出せます。",
+      "PR の先頭が、ファクトリーが最後に push したコミットと違うか、ファクトリーに push の記録がないためです。ほかの人が push したか、記録を持たない古い PR のときです。ファクトリーが次に push すると、再開します。修正依頼は、画面と端末から出せます。",
   },
   paused_overflow: {
     title: "GitHub のコメントの受け取りを止めています",
