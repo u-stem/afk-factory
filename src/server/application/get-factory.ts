@@ -124,6 +124,7 @@ export function createGetFactory(deps: {
     | "listFailedRevisionsInReview"
     | "listAnsweredRevisionsInReview"
     | "listInReview"
+    | "listReported"
   >;
   readonly changeRequests: Pick<
     ChangeRequestRepository,
@@ -266,6 +267,7 @@ export function createGetFactory(deps: {
         answeredRevisions: deps.runs.listAnsweredRevisionsInReview(),
         pausedIntakes: pausedIntakes(),
         heldReplies: deps.posts.listHeld(),
+        reportedRuns: deps.runs.listReported(),
         workItems: deps.workItems,
       }),
       nextPullRequestCheckAtMs: deps.pullRequestSchedule.nextAtMs(),

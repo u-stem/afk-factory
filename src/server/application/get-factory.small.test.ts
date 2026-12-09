@@ -72,6 +72,7 @@ const RUNNING: Run = {
   originRunId: null,
   baseSha: null,
   pushedSha: null,
+  report: null,
 };
 
 // 利用の上限で一時停止した実行。解除は1時間後。
@@ -135,6 +136,7 @@ type Options = {
   /** 最新の実行が失敗した修正の実行である、確認待ちの項目の、その実行。 */
   failedRevisions?: readonly Run[];
   answeredRevisions?: readonly AnsweredRevision[];
+  reportedRuns?: readonly Run[];
   /** 確認待ちの項目の、PR を作った実行。新しい順。 */
   inReviewRuns?: readonly InReviewRun[];
   /** 実行を始めた依頼。新しい順。 */
@@ -205,6 +207,7 @@ function setUp(options: Options = {}) {
       listFailedRevisionsInReview: () => options.failedRevisions ?? [],
       listAnsweredRevisionsInReview: () => options.answeredRevisions ?? [],
       listInReview: () => options.inReviewRuns ?? [],
+      listReported: () => options.reportedRuns ?? [],
     },
     changeRequests: {
       listMarksByPullRequest: (_workItemId, originRunId) =>
@@ -397,6 +400,24 @@ describe("createGetFactory", () => {
       {
         key: "change_request:run-revision",
         kind: "change_request_declined",
+        workItemId: "item-1",
+        title: "Title of item-1",
+      },
+    ]);
+  });
+
+  test("lists an investigation that waits for the person", async () => {
+    const reported: Run = {
+      ...RUNNING,
+      id: "run-reported",
+      result: "succeeded",
+    };
+    const { getFactory } = setUp({ reportedRuns: [reported] });
+
+    expect((await getFactory()).attention).toEqual([
+      {
+        key: "investigation_reported:run-reported",
+        kind: "investigation_reported",
         workItemId: "item-1",
         title: "Title of item-1",
       },
