@@ -3231,6 +3231,173 @@ describe("change requests", () => {
     expect(await world.startNext()).toEqual({ started: "item-r" });
   });
 
+  // GitHub のコメントだけの依頼。画面と CLI で打った中身を持たない。
+  const GITHUB_ONLY: ChangeRequest = {
+    ...REQUEST,
+    entries: [
+      {
+        id: "entry-g",
+        kind: "issue_comment",
+        github: {
+          nodeId: "IC_1",
+          databaseId: 1,
+          threadNodeId: null,
+          path: null,
+          line: null,
+          originalLine: null,
+          startLine: null,
+          diffHunk: null,
+          commitOid: null,
+          outdated: false,
+          commentedAt: NOW,
+        },
+        body: "Rename the helper.",
+        reply: null,
+      },
+    ],
+  };
+  const WITH_GITHUB_ONLY: Options = {
+    ...WITH_REQUEST,
+    requests: [GITHUB_ONLY],
+  };
+
+  describe("a request that holds only GitHub comments", () => {
+    test("starts while auto run is on", async () => {
+      const world = setUp(WITH_GITHUB_ONLY);
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+
+    test("does not start while auto run is off", async () => {
+      const world = setUp({
+        ...WITH_GITHUB_ONLY,
+        settings: { autoRun: false },
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+    });
+
+    test("starts no revision run while auto run is off", async () => {
+      const world = setUp({
+        ...WITH_GITHUB_ONLY,
+        settings: { autoRun: false },
+      });
+
+      await world.startNext();
+
+      expect(world.revisions).toEqual([]);
+    });
+
+    test("does not start above the usage threshold", async () => {
+      const world = setUp({ ...WITH_GITHUB_ONLY, rateLimit: HIGH_USAGE });
+
+      expect(await world.startNext()).toEqual({ idle: "usage_threshold" });
+    });
+
+    test("starts despite the review backlog", async () => {
+      const world = setUp({ ...WITH_GITHUB_ONLY, inReview: 3 });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+
+    test("waits while the usage limit holds", async () => {
+      const world = setUp({ ...WITH_GITHUB_ONLY, rateLimit: REJECTED });
+
+      expect(await world.startNext()).toEqual({ idle: "usage_limited" });
+    });
+
+    test("waits while another run is running", async () => {
+      const world = setUp({ ...WITH_GITHUB_ONLY, running: RUNNING });
+
+      expect(await world.startNext()).toEqual({ idle: "busy" });
+    });
+
+    test("starts the request before the todo items while auto run is on", async () => {
+      const world = setUp({ ...WITH_GITHUB_ONLY, candidates: [ITEM_B] });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+
+    test("resumes a requested run while auto run is off", async () => {
+      const world = setUp({
+        ...WITH_GITHUB_ONLY,
+        ...WITH_PAUSED,
+        items: { "item-r": { status: "in_review" } },
+        settings: { autoRun: false },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-p" });
+    });
+
+    test("leaves it queued after the resume when auto run is off", async () => {
+      const world = setUp({
+        ...WITH_GITHUB_ONLY,
+        ...WITH_PAUSED,
+        items: { "item-r": { status: "in_review" } },
+        settings: { autoRun: false },
+        pausedAfterCheck: [],
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+  });
+
+  describe("a request that holds a typed entry", () => {
+    const MIXED: ChangeRequest = {
+      ...REQUEST,
+      entries: [...GITHUB_ONLY.entries, ...REQUEST.entries],
+    };
+
+    test("starts while auto run is off", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        requests: [MIXED],
+        settings: { autoRun: false },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+
+    test("starts above the usage threshold", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        requests: [MIXED],
+        rateLimit: HIGH_USAGE,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+
+    test("starts before an older request of GitHub comments while auto run is off", async () => {
+      const world = setUp({
+        requests: [
+          {
+            ...GITHUB_ONLY,
+            id: "request-g",
+            workItemId: "item-g",
+            originRunId: "run-g",
+          },
+          {
+            ...REQUEST,
+            id: "request-t",
+            requestedAt: new Date(NOW.getTime() + 1),
+          },
+        ],
+        origins: [ORIGIN, { ...ORIGIN, id: "run-g", workItemId: "item-g" }],
+        items: {
+          "item-r": { status: "in_review" },
+          "item-g": { status: "in_review" },
+        },
+        settings: { autoRun: false },
+      });
+      await world.startNext();
+
+      expect(world.revisions.map((revision) => revision.requestId)).toEqual([
+        "request-t",
+      ]);
+    });
+  });
+
   test.each<[string, Options]>([
     ["the review backlog", { inReview: 3 }],
     ["the usage threshold", { rateLimit: HIGH_USAGE }],

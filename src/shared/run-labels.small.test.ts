@@ -607,6 +607,32 @@ describe("revisionStateOf", () => {
     ).toBe("queued");
   });
 
+  test("is waiting for auto run while a request of comments waits and auto run is off", () => {
+    expect(
+      revisionStateOf(
+        {
+          status: "in_review",
+          changeRequestQueued: true,
+          changeRequestWaitsForAutoRun: true,
+        },
+        REVISION,
+      ),
+    ).toBe("waiting_auto_run");
+  });
+
+  test("is queued when the request does not wait for auto run", () => {
+    expect(
+      revisionStateOf(
+        {
+          status: "in_review",
+          changeRequestQueued: true,
+          changeRequestWaitsForAutoRun: false,
+        },
+        REVISION,
+      ),
+    ).toBe("queued");
+  });
+
   test("is failed after the latest run, a revision, failed", () => {
     expect(
       revisionStateOf(
@@ -644,6 +670,10 @@ describe("revisionStateOf", () => {
 describe("revisionNoticeText", () => {
   test.each([
     ["queued", "実行の枠が空いたら、修正を始めます"],
+    [
+      "waiting_auto_run",
+      "自動進行が切れているため、まだ始めません。自動進行を入れるか、画面から修正依頼を足すと、始めます",
+    ],
     ["failed", "修正できませんでした。PR は、依頼の前のままです"],
   ] as const)("says what happens next (%s)", (state, text) => {
     expect(revisionNoticeText(state)).toBe(text);
@@ -670,6 +700,18 @@ describe("stallBandTextOf", () => {
     expect(
       stallBandTextOf(item("in_review", { changeRequestQueued: true }), NOW_MS),
     ).toBe("実行の枠が空いたら、修正を始めます");
+  });
+
+  test("is the notice of the auto run for a request of comments that waits for it", () => {
+    expect(
+      stallBandTextOf(
+        {
+          ...item("in_review", { changeRequestQueued: true }),
+          changeRequestWaitsForAutoRun: true,
+        },
+        NOW_MS,
+      ),
+    ).toBe(revisionNoticeText("waiting_auto_run"));
   });
 
   test("is the notice of a failed revision for an item in review", () => {

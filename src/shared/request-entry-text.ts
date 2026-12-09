@@ -62,6 +62,22 @@ export function hasGithubEntry(
 }
 
 /**
+ * 並んでいる依頼が、自動進行が切れているために始まらないかを答える。
+ *
+ * 画面と端末で打った中身を持たない依頼(GitHub のコメントだけ)は、自動進行が切れていると始まらない。
+ * 打った中身を持つ依頼は、人が頼んだ作業なので、自動進行によらず始まる。
+ *
+ * @param entries 並んでいる依頼の中身。
+ * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined で、始まらないとは言わない。
+ */
+export function waitsForAutoRun(
+  entries: readonly { readonly kind: string }[],
+  autoRun: boolean | undefined,
+): boolean {
+  return autoRun === false && !entries.some((entry) => entry.kind === "screen");
+}
+
+/**
  * GitHub のコメントの受け取りを止めている理由の文。項目の詳細の画面と、`afkctl show` が出す。
  *
  * - `paused_limit`: 画面と CLI からの依頼を挟まずに、コメントだけで修正の実行が続いた

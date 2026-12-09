@@ -110,6 +110,7 @@ import { formatDateTime } from "@/shared/date-format";
 import {
   commentIntakeNotice,
   hasGithubEntry,
+  waitsForAutoRun,
 } from "@/shared/request-entry-text";
 import {
   isRevisionRun,
@@ -563,6 +564,7 @@ function Description({ source }: { source: string }) {
  * @param tab 描くタブ。
  * @param runs 作業項目の実行。新しい順。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
+ * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined。並んでいる依頼が始まらない理由に使う。
  * @param ciFiles 実行のタブの「ワークフローの変更」の節に出すもの。出さないときは null。
  */
 export function WorkItemDetailPage({
@@ -571,6 +573,7 @@ export function WorkItemDetailPage({
   runs,
   products,
   fixLimit,
+  autoRun,
   ciFiles,
 }: {
   tab: WorkItemTab;
@@ -578,6 +581,7 @@ export function WorkItemDetailPage({
   runs: readonly Run[];
   products: readonly ProductOption[];
   fixLimit: number | undefined;
+  autoRun: boolean | undefined;
   ciFiles: CiFilesData | null;
 }) {
   // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
@@ -590,6 +594,7 @@ export function WorkItemDetailPage({
       runs={runs}
       products={products}
       fixLimit={fixLimit}
+      autoRun={autoRun}
       ciFiles={ciFiles}
     />
   );
@@ -601,6 +606,7 @@ function WorkItemDetailView({
   runs,
   products,
   fixLimit,
+  autoRun,
   ciFiles,
 }: {
   tab: WorkItemTab;
@@ -608,6 +614,7 @@ function WorkItemDetailView({
   runs: readonly Run[];
   products: readonly ProductOption[];
   fixLimit: number | undefined;
+  autoRun: boolean | undefined;
   ciFiles: CiFilesData | null;
 }) {
   const run = currentRunOf(item.status, runs);
@@ -619,6 +626,10 @@ function WorkItemDetailView({
     startBlocker: item.startBlocker,
     run: run ?? null,
     changeRequestQueued: item.changeRequest !== null,
+    // GitHub のコメントだけの依頼は、自動進行が切れていると始まらない。帯が、その理由を言う。
+    changeRequestWaitsForAutoRun:
+      item.changeRequest !== null &&
+      waitsForAutoRun(item.changeRequest.entries, autoRun),
   };
   const pullRequest = currentPullRequestOf(run);
   const stallText = stallBandTextOf(itemWithRun, now);

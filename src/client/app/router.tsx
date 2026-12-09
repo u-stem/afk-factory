@@ -324,7 +324,7 @@ function WorkItemRoute() {
   // 描いているタブ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のタブの本文が出ているため)。
   const onRuns =
     useMatch({ from: workItemRunsRoute.id, shouldThrow: false }) !== undefined;
-  // 機能どうしは import しないので、ファクトリーの状態から直しの上限だけを取り出して渡す。
+  // 機能どうしは import しないので、ファクトリーの状態から直しの上限と自動進行の入切だけを取り出して渡す。
   return (
     <WorkItemDetailPage
       tab={onRuns ? "runs" : "description"}
@@ -332,6 +332,7 @@ function WorkItemRoute() {
       runs={runs}
       products={loadedItems(products)}
       fixLimit={factory?.fixLimit}
+      autoRun={factory?.settings.autoRun}
       ciFiles={ciFiles}
     />
   );

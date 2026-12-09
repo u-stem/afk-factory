@@ -5,6 +5,7 @@ import {
   commentIntakeNotice,
   entryLocation,
   hasGithubEntry,
+  waitsForAutoRun,
 } from "@/shared/request-entry-text";
 
 function place(overrides: {
@@ -61,6 +62,26 @@ describe("hasGithubEntry", () => {
 
   test("is false for no entries", () => {
     expect(hasGithubEntry([])).toBe(false);
+  });
+});
+
+describe("waitsForAutoRun", () => {
+  test("is true for comments only while auto run is off", () => {
+    expect(waitsForAutoRun([{ kind: "issue_comment" }], false)).toBe(true);
+  });
+
+  test("is false for comments only while auto run is on", () => {
+    expect(waitsForAutoRun([{ kind: "issue_comment" }], true)).toBe(false);
+  });
+
+  test("is false when auto run is not known", () => {
+    expect(waitsForAutoRun([{ kind: "issue_comment" }], undefined)).toBe(false);
+  });
+
+  test("is false when a typed entry is among the comments", () => {
+    expect(
+      waitsForAutoRun([{ kind: "issue_comment" }, { kind: "screen" }], false),
+    ).toBe(false);
   });
 });
 

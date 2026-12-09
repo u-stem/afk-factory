@@ -313,8 +313,10 @@ async function startNext(
   const settings = deps.settings.get();
   const resume = resumeCandidate(deps, memory, paused, settings.autoRun);
   const resumable = resume !== undefined;
-  // 人が頼んだ作業。「再開」を押された実行と、並んでいる修正依頼。
-  const human = resumable || revisionCandidate(deps, memory) !== undefined;
+  // 人が頼んだ作業。「再開」を押された実行と、画面か CLI で打った中身を持つ、並んでいる修正依頼。
+  // 打った中身を持たない依頼(GitHub のコメントだけ)は、人が今頼んだ作業ではないので、含めない。
+  const human =
+    resumable || revisionCandidate(deps, memory, false) !== undefined;
   const gate = await factoryGate(deps, memory, settings, human);
   if (gate !== undefined) {
     // 自動進行が切れていても、設定のファイルは読む。行が「設定のファイルがありません」と言えるのは、読んだ後だけであるため。
@@ -326,9 +328,17 @@ async function startNext(
   const round = deps.configs.beginRound();
   await deps.checkConfigs(round);
   const usage = usageIdle(deps, settings, paused, human);
-  if (human) {
+  // 打った中身を持たない依頼は、自動進行が入っていて、使用率が上限の内のときだけ始める。人の作業と違い、2つとも守る。
+  // ここでの `usageIdle` は、人の作業でないものとして、使用率の上限も見る。
+  const automatedAllowed =
+    settings.autoRun && usageIdle(deps, settings, paused, false) === undefined;
+  // 確認待ちの上限は、並んでいる依頼を数えない。PR は、すでに確認待ちの1件に数えているため。
+  if (
+    human ||
+    (automatedAllowed && revisionCandidate(deps, memory, true) !== undefined)
+  ) {
     return usage === undefined
-      ? humanWorkOrIdle(deps, memory, settings.autoRun)
+      ? humanWorkOrIdle(deps, memory, settings.autoRun, automatedAllowed)
       : { idle: usage };
   }
   // 修正の実行が動いている間も、PR は開いたまま、人の確認を待っている。確認待ちと同じく数える。
@@ -352,7 +362,7 @@ async function startNext(
     // 着手できる項目がなくても、確かめの途中で「再開」を押されていれば、この回で再開する。
     // 押したときの確かめの催促は、この回に重なって飛ばされるので、次の回まで待たせないため。
     if (candidate === undefined) {
-      return humanWorkOrIdle(deps, memory, settings.autoRun);
+      return humanWorkOrIdle(deps, memory, settings.autoRun, automatedAllowed);
     }
     skipped.add(candidate.id);
     // 初期設定の項目は、同じリポジトリの別の初期設定が進んでいる間は着手しない。足す PR を2本作らないため。
@@ -393,7 +403,7 @@ async function startNext(
     const outcome = await start(deps, memory, ready, settings.autoRun);
     if (outcome === "started") return { started: candidate.id };
     if (outcome === "resume") {
-      return humanWorkOrIdle(deps, memory, settings.autoRun);
+      return humanWorkOrIdle(deps, memory, settings.autoRun, automatedAllowed);
     }
   }
 }
@@ -546,18 +556,26 @@ type RevisionCandidate = {
 };
 
 // 今始められる修正依頼を、依頼の古い順に選ぶ。
+// `includeAutomated` が偽なら、画面か CLI で打った中身を持たない依頼(GitHub のコメントだけ)は選ばない。人が今頼んだ作業ではないため。
 // 項目が確認待ちで、依頼が、その項目の今の PR を作った実行を指すときだけ選ぶ。
 // 確認待ちでなくなった項目(PR がマージされたか閉じられた)と、閉じてやり直す前の PR への依頼は、始めない。
 // 再開の前の確かめで使ってはいけないと分かった項目は、確かめ直しの間隔の間、選ばない。ほかの作業を止めないため。
 function revisionCandidate(
   deps: StartNextDeps,
   memory: Memory,
+  includeAutomated: boolean,
 ): RevisionCandidate | undefined {
   const queued = deps.changeRequests.listQueued();
   if (queued.length === 0) return undefined;
   // 新しい順に並ぶので、項目ごとに最初の実行が、今の PR を作った実行である。
   const inReview = deps.runs.listInReview();
   for (const request of queued) {
+    if (
+      !includeAutomated &&
+      !request.entries.some((entry) => entry.kind === "screen")
+    ) {
+      continue;
+    }
     const item = deps.workItems.findById(request.workItemId);
     if (item?.status !== "in_review" || isSetupKind(item.kind)) continue;
     const origin = inReview.find((run) => run.workItemId === item.id);
@@ -578,16 +596,18 @@ function revisionCandidate(
 
 // 人が頼んだ作業を始める。再開を先にし、再開するものがなければ、並んでいる修正依頼を始める。
 // 再開が、ほかの理由(gh で確かめられないなど)で始めなかったときは、その理由を返す。
+// `automatedAllowed` が偽なら、打った中身を持たない依頼(GitHub のコメントだけ)は始めない。
 async function humanWorkOrIdle(
   deps: StartNextDeps,
   memory: Memory,
   autoRun: boolean,
+  automatedAllowed: boolean,
 ): Promise<StartNextResult> {
   const resumed = await resumeOrIdle(deps, memory, autoRun);
   if ("started" in resumed || resumed.idle !== "nothing_to_start") {
     return resumed;
   }
-  return reviseOrIdle(deps, memory);
+  return reviseOrIdle(deps, memory, automatedAllowed);
 }
 
 // 並んでいる修正依頼で、修正の実行を始める。
@@ -596,8 +616,9 @@ async function humanWorkOrIdle(
 async function reviseOrIdle(
   deps: StartNextDeps,
   memory: Memory,
+  automatedAllowed: boolean,
 ): Promise<StartNextResult> {
-  const candidate = revisionCandidate(deps, memory);
+  const candidate = revisionCandidate(deps, memory, automatedAllowed);
   if (candidate === undefined) return { idle: "nothing_to_start" };
   const { origin } = candidate;
   const access = await checkAccess(
@@ -618,7 +639,7 @@ async function reviseOrIdle(
   }
   if (runName.kind === "blocked") return { idle: "nothing_to_start" };
   clearAccessBlock(deps, origin.workItemId);
-  const again = revisionCandidate(deps, memory);
+  const again = revisionCandidate(deps, memory, automatedAllowed);
   return again?.request.id === candidate.request.id && reviseRun(deps, again)
     ? { started: origin.workItemId }
     : { idle: "nothing_to_start" };
@@ -1087,7 +1108,7 @@ async function start(
   if (
     resumeCandidate(deps, memory, livePausedRuns(deps), autoRun) !==
       undefined ||
-    revisionCandidate(deps, memory) !== undefined
+    revisionCandidate(deps, memory, true) !== undefined
   ) {
     return "resume";
   }
