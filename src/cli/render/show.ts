@@ -8,7 +8,6 @@ import { formatDateTime } from "@/shared/date-format";
 import { formatMinutes, formatUsd } from "@/shared/duration";
 import {
   commentIntakeNotice,
-  entryLocation,
   GITHUB_SOURCE_LABEL,
   hasGithubEntry,
   OUTDATED_LABEL,
@@ -158,10 +157,10 @@ function bordered(text: string, empty: string, env: RenderEnv): string[] {
 function entryHeader(entry: Entry, env: RenderEnv): string[] {
   const { github } = entry;
   if (github === null) return [];
-  const location = entryLocation(github);
+  const { location } = github;
   const parts = [
     GITHUB_SOURCE_LABEL,
-    ...(location === undefined ? [] : [toOneLine(location)]),
+    ...(location === null ? [] : [toOneLine(location)]),
     ...(github.outdated ? [OUTDATED_LABEL] : []),
   ];
   return [`  ${env.style.dim(parts.join(" · "))}`];

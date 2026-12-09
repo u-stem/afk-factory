@@ -12,6 +12,7 @@ import { HTTPException } from "hono/http-exception";
 
 import type { ListedRun } from "@/server/application/list-runs";
 import type { Run } from "@/server/application/ports/run-repository";
+import type { GithubEntryOrigin } from "@/server/domain/change-request";
 import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
@@ -3868,7 +3869,7 @@ describe("GET /api/work-items/:id with a change request", () => {
 });
 
 describe("GET /api/work-items/:id with a GitHub entry", () => {
-  const ORIGIN = {
+  const ORIGIN: GithubEntryOrigin = {
     nodeId: "PRRC_1",
     databaseId: 11,
     threadNodeId: "PRRT_1",
@@ -3882,7 +3883,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
     commentedAt: UPDATED_AT,
   };
 
-  function detailWithEntry() {
+  function detailWithEntry(github: GithubEntryOrigin = ORIGIN) {
     return fakeUseCases({
       getWorkItem: (id) => ({
         id,
@@ -3908,7 +3909,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
             {
               id: "entry-1",
               kind: "review_comment",
-              github: ORIGIN,
+              github,
               body: "Rename it.",
               reply: null,
             },
@@ -3919,26 +3920,35 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
     });
   }
 
-  test("returns the position of the comment", async () => {
+  test("returns the place of the comment as one text", async () => {
     const result = await send(detailWithEntry(), `/api/work-items/${ID}`);
 
     expect(result).toMatchObject({
       body: {
         changeRequest: {
-          entries: [
-            {
-              github: {
-                path: "src/a.ts",
-                line: null,
-                originalLine: 12,
-                startLine: 10,
-                outdated: true,
-              },
-            },
-          ],
+          entries: [{ github: { location: "src/a.ts:10-12", outdated: true } }],
         },
       },
     });
+  });
+
+  test("returns no place for a comment that has no file", async () => {
+    const result = await send(
+      detailWithEntry({ ...ORIGIN, path: null }),
+      `/api/work-items/${ID}`,
+    );
+
+    expect(result).toMatchObject({
+      body: {
+        changeRequest: { entries: [{ github: { location: null } }] },
+      },
+    });
+  });
+
+  test("does not return the numbers of the lines or the path on their own", async () => {
+    const result = await send(detailWithEntry(), `/api/work-items/${ID}`);
+
+    expect(JSON.stringify(result.body)).not.toContain("originalLine");
   });
 
   test("does not return the IDs and the diff of the comment", async () => {

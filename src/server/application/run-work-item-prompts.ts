@@ -2,6 +2,7 @@ import {
   type ChangeRequestEntry,
   DIFF_HUNK_PROMPT_MAX_LENGTH,
   ENTRY_BODY_PROMPT_MAX_LENGTH,
+  entryLocation,
   REPLIES_TOTAL_MAX_LENGTH,
   REPLY_BODY_MAX_LENGTH,
 } from "@/server/domain/change-request";
@@ -99,23 +100,18 @@ const ENTRY_SOURCE_TEXTS = {
   issue_comment: "GitHub の PR の会話",
 } as const satisfies Record<ChangeRequestEntry["kind"], string>;
 
-// 場所の区切りに入れる、ファイルのパスの長さの上限(コードポイントの数)。パスは、リポジトリが決める文なので、短く切る。
-const PATH_NOTE_MAX_LENGTH = 200;
+// 場所の区切りに入れる、ファイルと行の長さの上限(コードポイントの数)。パスは、リポジトリが決める文なので、短く切る。
+const LOCATION_MAX_LENGTH = 200;
 
-// コメントを付けた場所の文。`src/a.ts:12` か、複数行なら `src/a.ts:9-12`。
-// パスはリポジトリに置かれた名前なので、区切りに入れて渡す。区切りの中でも、1行に直して、長さを切る。行は、数だけを書く。
-// 差分が変わって行がなくなったコメントは、付けたときの行を書く。
+// コメントを付けた場所の文。`src/a.ts:12` か、複数行なら `src/a.ts:9-12`(`entryLocation`)。
+// ファイルのパスは、リポジトリに置かれた名前なので、区切りに入れて渡す。区切りの中でも、1行に直して、長さを切る。
 function locationText(
   github: ChangeRequestEntry["github"],
 ): string | undefined {
-  if (github === null || github.path === null) return undefined;
-  const path = toSingleLine(github.path, PATH_NOTE_MAX_LENGTH);
-  const end = github.line ?? github.originalLine;
-  if (end === null) return path;
-  const start = github.startLine;
-  return start === null || start === end
-    ? `${path}:${end}`
-    : `${path}:${start}-${end}`;
+  const location = github === null ? undefined : entryLocation(github);
+  return location === undefined
+    ? undefined
+    : toSingleLine(location, LOCATION_MAX_LENGTH);
 }
 
 // 1つの修正依頼を、区切りに入れる文に分ける。本文と、場所(ファイルと行)と、差分の断片を、別の区切りにする。

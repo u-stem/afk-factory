@@ -285,6 +285,40 @@ describe("receive", () => {
     expect(store.findSeen(["IC_1"])).toEqual(new Set());
   });
 
+  describe("a queued request of an item that left review", () => {
+    // 並んでいる依頼が残ったまま、項目が確認待ちを離れた(PR がマージされたなど)。足さない。
+    test.each([
+      ["moved on", "UPDATE work_items SET status = 'done' WHERE id = 'item-a'"],
+      [
+        "was deleted",
+        "UPDATE work_items SET deleted_at = 1 WHERE id = 'item-a'",
+      ],
+    ])("refuses to append when the item %s", (_case, statement) => {
+      receive();
+      db.run(sql.raw(statement));
+
+      expect(receive({ entries: [entry("IC_2")] })).toEqual({
+        kind: "refused",
+      });
+    });
+
+    test("keeps the entries that were there", () => {
+      receive();
+      db.run(sql`UPDATE work_items SET status = 'done' WHERE id = 'item-a'`);
+      receive({ entries: [entry("IC_2")] });
+
+      expect(entryIds()).toEqual([["entry-of-IC_1"]]);
+    });
+
+    test("does not consume the comment that it refused", () => {
+      receive();
+      db.run(sql`UPDATE work_items SET status = 'done' WHERE id = 'item-a'`);
+      receive({ entries: [entry("IC_2")] });
+
+      expect(store.findSeen(["IC_2"])).toEqual(new Set());
+    });
+  });
+
   test("refuses an item that was deleted", () => {
     db.run(sql`UPDATE work_items SET deleted_at = 1 WHERE id = 'item-a'`);
 

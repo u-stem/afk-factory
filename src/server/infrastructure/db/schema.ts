@@ -345,7 +345,7 @@ export const githubComments = sqliteTable(
     originRunId: text("origin_run_id")
       .notNull()
       .references(() => runs.id),
-    // 扱い。`ingested`(依頼にした)、`skipped`(見送った)、`factory_posted`(ファクトリーが書いたもの)。値は domain が決め、CHECK を付けない。
+    // 扱い。`ingested`(依頼にした)、`skipped`(見送った)。値は domain が決め、CHECK を付けない。
     disposition: text("disposition").notNull(),
     // 見た時刻。UTC のミリ秒。DB の既定値は付けない。
     seenAt: integer("seen_at", { mode: "timestamp_ms" }).notNull(),

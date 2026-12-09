@@ -650,13 +650,7 @@ describe("renderDetail", () => {
     type Place = NonNullable<
       NonNullable<WorkItemDetail["changeRequest"]>["entries"][number]["github"]
     >;
-    const ORIGIN: Place = {
-      path: "src/a.ts",
-      line: 12,
-      originalLine: 10,
-      startLine: null,
-      outdated: false,
-    };
+    const ORIGIN: Place = { location: "src/a.ts:12", outdated: false };
 
     function waiting(
       entries: readonly {
@@ -706,7 +700,9 @@ describe("renderDetail", () => {
 
     test("shows the range of a comment on several lines", () => {
       const lines = show(
-        waiting([{ body: "ここ", github: { ...ORIGIN, startLine: 9 } }]),
+        waiting([
+          { body: "ここ", github: { ...ORIGIN, location: "src/a.ts:9-12" } },
+        ]),
         [run()],
         [],
         PLAIN,
@@ -720,7 +716,7 @@ describe("renderDetail", () => {
         waiting([
           {
             body: "ここ",
-            github: { ...ORIGIN, line: null, outdated: true },
+            github: { location: "src/a.ts:10", outdated: true },
           },
         ]),
         [run()],
@@ -739,7 +735,7 @@ describe("renderDetail", () => {
           {
             kind: "issue_comment",
             body: "全体の話",
-            github: { ...ORIGIN, path: null, line: null, originalLine: null },
+            github: { ...ORIGIN, location: null },
           },
         ]),
         [run()],
@@ -791,7 +787,7 @@ describe("renderDetail", () => {
         waiting([
           {
             body: "ここ",
-            github: { ...ORIGIN, path: "src/\u001b[31mred.ts" },
+            github: { ...ORIGIN, location: "src/\u001b[31mred.ts:12" },
           },
         ]),
         [run()],

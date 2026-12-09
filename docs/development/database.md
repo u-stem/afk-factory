@@ -385,7 +385,7 @@
 | `kind`           | text    | 種別。NOT NULL。値は `review_comment`、`review`、`issue_comment` |
 | `github_node_id` | text    | GitHub のコメントの ID（GraphQL のノードの ID）。NOT NULL        |
 | `origin_run_id`  | text    | コメントがある PR を作った実行。NOT NULL。`runs.id` への外部キー |
-| `disposition`    | text    | 扱い。NOT NULL。値は `ingested`、`skipped`、`factory_posted`     |
+| `disposition`    | text    | 扱い。NOT NULL。値は `ingested`、`skipped`                       |
 | `seen_at`        | integer | ファクトリーが見た時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`） |
 
 - ファクトリーが見た GitHub のコメントを、1件1行で持つ受け取り記録である
@@ -402,10 +402,10 @@
   - `ingested` は、依頼にしたコメントである
   - `skipped` は、見送ったコメントである
     - 解決済みのスレッドのコメント
+    - ほかの人が書いたコメントのあるスレッドのコメント
     - 本文が空のレビュー
     - `[自動返信]` で始まる本文
-  - `factory_posted` は、ファクトリーが書いたコメントのために、取っておく値である
-    - まだ書く機能がなく、行はない
+    - ほかの人のコメントがある PR の、引用を含む本文
 - 受け取る条件を満たさないコメントは、書かない
   - ほかの人が書いたコメントは、行を作らず、本文も読まない
   - 後から条件を満たすことがあるコメントは、書かずに、次の回にまた確かめる

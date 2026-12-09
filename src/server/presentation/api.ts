@@ -56,7 +56,10 @@ import type { UncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
 import type { WithdrawChangeRequest } from "@/server/application/withdraw-change-request";
-import type { ChangeRequestEntry } from "@/server/domain/change-request";
+import {
+  type ChangeRequestEntry,
+  entryLocation,
+} from "@/server/domain/change-request";
 import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
@@ -451,15 +454,12 @@ function toEntryResponse(entry: ChangeRequestEntry) {
     id: entry.id,
     kind: entry.kind,
     body: entry.body,
-    // GitHub のコメントの位置。画面と CLI が、出どころの印に使う。位置を持たない種別は、すべて null になる。
+    // GitHub のコメントの出どころ。画面と CLI が、出どころの印に使う。`location` は `ファイル:行` で、ファイルを持たない種別は null になる。
     github:
       entry.github === null
         ? null
         : {
-            path: entry.github.path,
-            line: entry.github.line,
-            originalLine: entry.github.originalLine,
-            startLine: entry.github.startLine,
+            location: entryLocation(entry.github) ?? null,
             outdated: entry.github.outdated,
           },
     reply:

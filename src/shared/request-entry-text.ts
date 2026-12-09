@@ -23,33 +23,6 @@ export const WITHDRAW_GITHUB_CONFIRMATION = {
   confirm: "取り消す",
 } as const;
 
-/** GitHub のコメントの位置。API の応答の `github` と同じ形で受ける。 */
-type EntryPlace = {
-  readonly path: string | null;
-  readonly line: number | null;
-  readonly originalLine: number | null;
-  readonly startLine: number | null;
-};
-
-/**
- * GitHub のコメントを付けた場所を、`ファイル:行` の形にする。
- *
- * 複数行のコメントは `ファイル:先頭の行-末尾の行` にする。差分が変わって行がなくなったコメントは、付けたときの行を使う。
- * ファイルを持たないコメント(会話のコメントとレビューの本文)には、場所がない。
- *
- * @param github コメントの位置。
- * @returns 場所。ファイルがなければ undefined。行がなければ、ファイルだけ。
- */
-export function entryLocation(github: EntryPlace): string | undefined {
-  if (github.path === null) return undefined;
-  const end = github.line ?? github.originalLine;
-  if (end === null) return github.path;
-  const start = github.startLine;
-  return start === null || start === end
-    ? `${github.path}:${end}`
-    : `${github.path}:${start}-${end}`;
-}
-
 /**
  * 依頼の中身に、GitHub のコメントがあるかを答える。
  *

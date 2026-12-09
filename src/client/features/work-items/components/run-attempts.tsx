@@ -41,7 +41,6 @@ import {
 import { cn } from "@/client/lib/utils";
 import { formatDateTime } from "@/shared/date-format";
 import {
-  entryLocation,
   GITHUB_SOURCE_LABEL,
   hasGithubEntry,
   OUTDATED_LABEL,
@@ -202,11 +201,11 @@ function EntrySource({
 }: {
   github: NonNullable<RequestEntry["github"]>;
 }) {
-  const location = entryLocation(github);
+  const { location } = github;
   return (
     <p className="mb-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
       <span>{GITHUB_SOURCE_LABEL}</span>
-      {location !== undefined && (
+      {location !== null && (
         <span className="font-mono break-all">{location}</span>
       )}
       {github.outdated && <span>{OUTDATED_LABEL}</span>}

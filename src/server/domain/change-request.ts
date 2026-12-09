@@ -119,6 +119,31 @@ export type GithubEntryOrigin = {
   readonly commentedAt: Date;
 };
 
+/**
+ * GitHub のコメントを付けた場所を、`ファイル:行` の形にする。
+ *
+ * 複数行のコメントは `ファイル:先頭の行-末尾の行` にする。差分が変わって行がなくなったコメントは、付けたときの行を使う。
+ * ファイルを持たないコメント(会話のコメントとレビューの本文)には、場所がない。
+ * エージェントへの文と、画面と `afkctl` の出どころの行が、この1つの関数の結果を使う。
+ *
+ * @param github コメントの位置。
+ * @returns 場所。ファイルがなければ undefined。行がなければ、ファイルだけ。
+ */
+export function entryLocation(
+  github: Pick<
+    GithubEntryOrigin,
+    "path" | "line" | "originalLine" | "startLine"
+  >,
+): string | undefined {
+  if (github.path === null) return undefined;
+  const end = github.line ?? github.originalLine;
+  if (end === null) return github.path;
+  const start = github.startLine;
+  return start === null || start === end
+    ? `${github.path}:${end}`
+    : `${github.path}:${start}-${end}`;
+}
+
 /** 人が頼んだことの1件。依頼は、1つ以上の中身を並び順に持つ。 */
 export type ChangeRequestEntry = {
   readonly id: string;

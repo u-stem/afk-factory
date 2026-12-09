@@ -114,21 +114,20 @@ export function createSqliteCommentIntakeStore(
           ) {
             return { kind: "refused" };
           }
-          // 依頼を作れるのは、確認待ちの項目だけである。項目は、待っている間に動いたかもしれない。
-          if (queued === undefined) {
-            const inReview = tx
-              .select({ id: workItems.id })
-              .from(workItems)
-              .where(
-                and(
-                  eq(workItems.id, input.workItemId),
-                  eq(workItems.status, "in_review"),
-                  isNull(workItems.deletedAt),
-                ),
-              )
-              .get();
-            if (inReview === undefined) return { kind: "refused" };
-          }
+          // 依頼を作るのも、足すのも、確認待ちの項目だけである。項目は、待っている間に動いたかもしれない。
+          // 並んでいる依頼が残ったまま、項目が確認待ちを離れることがある(PR がマージされたなど)。
+          const inReview = tx
+            .select({ id: workItems.id })
+            .from(workItems)
+            .where(
+              and(
+                eq(workItems.id, input.workItemId),
+                eq(workItems.status, "in_review"),
+                isNull(workItems.deletedAt),
+              ),
+            )
+            .get();
+          if (inReview === undefined) return { kind: "refused" };
           const existing =
             queued === undefined
               ? input.carried.length

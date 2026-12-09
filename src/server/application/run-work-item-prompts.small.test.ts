@@ -315,7 +315,7 @@ describe("revisionPrompt", () => {
 
     test("cuts a long path", () => {
       expect(promptOf({ path: "p".repeat(300) })).toContain(
-        `\n${"p".repeat(200)}…:12\n`,
+        `\n${"p".repeat(200)}…\n`,
       );
     });
 
