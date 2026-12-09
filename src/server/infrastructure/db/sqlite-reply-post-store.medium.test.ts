@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import type { PostTarget } from "@/server/application/ports/reply-post-store";
 import { POST_RETRY_DELAY_MS } from "@/server/domain/github-reply";
@@ -60,6 +60,16 @@ function seed(
   });
 }
 
+// 候補を読む。正しくない行の依頼の ID は、`invalid` に集める。
+let invalid: string[] = [];
+
+function listPostable() {
+  invalid = [];
+  return createSqliteReplyPostStore(db).listPostable(SINCE, (requestId) => {
+    invalid.push(requestId);
+  });
+}
+
 function target(request: string, entryId: string | null): PostTarget {
   return { requestId: request, entryId };
 }
@@ -96,7 +106,7 @@ describe("listPostable", () => {
       ],
     });
 
-    expect(createSqliteReplyPostStore(db).listPostable(SINCE)).toEqual([
+    expect(listPostable()).toEqual([
       {
         requestId: request,
         workItemId: item,
@@ -138,45 +148,98 @@ describe("listPostable", () => {
     });
 
     expect(
-      createSqliteReplyPostStore(db)
-        .listPostable(SINCE)
-        .flatMap((request) => request.entries.map((entry) => entry.id)),
+      listPostable().flatMap((request) =>
+        request.entries.map((entry) => entry.id),
+      ),
     ).toEqual(["github"]);
   });
 
   test("returns no request that has only entries typed on the screen", () => {
     seed({ entries: [{ id: "typed", kind: "screen" }] });
 
-    expect(createSqliteReplyPostStore(db).listPostable(SINCE)).toEqual([]);
+    expect(listPostable()).toEqual([]);
   });
 
   test("never returns an entry of a GitHub kind that lacks its GitHub ids", () => {
     seed({ entries: [{ id: "broken", kind: "issue_comment" }] });
     db.update(changeRequestEntries).set({ githubDatabaseId: null }).run();
 
-    expect(createSqliteReplyPostStore(db).listPostable(SINCE)).toEqual([]);
+    expect(listPostable()).toEqual([]);
   });
 
   test.each([
     ["a kind that it does not know", "weird", "text"],
     ["a kind without a body", "answer", null],
     ["a body without a kind", null, "text"],
-  ])("refuses a row with %s", (_name, replyKind, replyBody) => {
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-    db.update(changeRequestEntries).set({ replyKind, replyBody }).run();
+  ])(
+    "leaves out the request of a row with %s",
+    (_name, replyKind, replyBody) => {
+      seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
+      db.update(changeRequestEntries).set({ replyKind, replyBody }).run();
 
-    expect(() => createSqliteReplyPostStore(db).listPostable(SINCE)).toThrow(
-      "Invalid change request entry row e1: reply invalid_value",
-    );
+      expect([listPostable(), invalid]).toEqual([[], ["request-of-item-1"]]);
+    },
+  );
+
+  test("leaves out only the request of the row that is not valid", () => {
+    seed({ item: "item-bad", entries: [{ id: "bad", kind: "issue_comment" }] });
+    seed({ item: "item-ok", entries: [{ id: "ok", kind: "issue_comment" }] });
+    db.update(changeRequestEntries)
+      .set({ replyKind: "weird" })
+      .where(eq(changeRequestEntries.id, "bad"))
+      .run();
+
+    expect([
+      listPostable().map((request) => request.requestId),
+      invalid,
+    ]).toEqual([["request-of-item-ok"], ["request-of-item-bad"]]);
+  });
+
+  test("leaves out the request whose post has a state that it does not know", () => {
+    const { request } = seed({
+      entries: [{ id: "e1", kind: "issue_comment" }],
+    });
+    createSqliteReplyPostStore(db).begin(target(request, "e1"), "p1", NOW);
+    db.update(githubPosts).set({ state: "weird" }).run();
+
+    expect([listPostable(), invalid]).toEqual([[], [request]]);
+  });
+
+  test("leaves out the request whose post has a reason that it does not know", () => {
+    const { request } = seed({
+      entries: [{ id: "e1", kind: "issue_comment" }],
+    });
+    createSqliteReplyPostStore(db).begin(target(request, "e1"), "p1", NOW);
+    db.update(githubPosts).set({ reason: "weird" }).run();
+
+    expect([listPostable(), invalid]).toEqual([[], [request]]);
+  });
+
+  test("leaves out the request whose notice is not valid, and keeps the others", () => {
+    const bad = seed({ item: "item-bad", result: "failed" });
+    seed({ item: "item-ok", result: "failed" });
+    createSqliteReplyPostStore(db).begin(target(bad.request, null), "p1", NOW);
+    db.update(githubPosts).set({ state: "weird" }).run();
+
+    expect([
+      listPostable().map((request) => request.requestId),
+      invalid,
+    ]).toEqual([["request-of-item-ok"], ["request-of-item-bad"]]);
+  });
+
+  test("reports nothing when every row is valid", () => {
+    seed();
+
+    expect([listPostable().length, invalid]).toEqual([1, []]);
   });
 
   test("returns an entry that has no reply yet with a null reply", () => {
     seed({ entries: [{ id: "e1", reply: null }] });
 
     expect(
-      createSqliteReplyPostStore(db)
-        .listPostable(SINCE)
-        .map((request) => request.entries.map((entry) => entry.reply)),
+      listPostable().map((request) =>
+        request.entries.map((entry) => entry.reply),
+      ),
     ).toEqual([[null]]);
   });
 
@@ -185,36 +248,32 @@ describe("listPostable", () => {
     (result) => {
       seed({ result });
 
-      expect(
-        createSqliteReplyPostStore(db)
-          .listPostable(SINCE)
-          .map((request) => request.result),
-      ).toEqual([result]);
+      expect(listPostable().map((request) => request.result)).toEqual([result]);
     },
   );
 
   test("does not return a request whose run is still running", () => {
     seed({ result: "running", finishedAt: null });
 
-    expect(createSqliteReplyPostStore(db).listPostable(SINCE)).toEqual([]);
+    expect(listPostable()).toEqual([]);
   });
 
   test("does not return a request whose run ended before the window", () => {
     seed({ finishedAt: new Date("2026-11-01T00:00:00.000Z") });
 
-    expect(createSqliteReplyPostStore(db).listPostable(SINCE)).toEqual([]);
+    expect(listPostable()).toEqual([]);
   });
 
   test("does not return a request of a deleted work item", () => {
     seed({ deleted: true });
 
-    expect(createSqliteReplyPostStore(db).listPostable(SINCE)).toEqual([]);
+    expect(listPostable()).toEqual([]);
   });
 
   test("does not return a request whose run has no pull request", () => {
     seed({ prNumber: null });
 
-    expect(createSqliteReplyPostStore(db).listPostable(SINCE)).toEqual([]);
+    expect(listPostable()).toEqual([]);
   });
 
   test("returns the records of the posts with the entries and the notice", () => {
@@ -223,7 +282,7 @@ describe("listPostable", () => {
     store.begin(target(request, "entry-a-of-item-1"), "p1", NOW);
     store.begin(target(request, null), "p2", NOW);
 
-    const [listed] = store.listPostable(SINCE);
+    const [listed] = listPostable();
 
     expect([listed?.entries[0]?.post?.state, listed?.notice?.state]).toEqual([
       "posting",

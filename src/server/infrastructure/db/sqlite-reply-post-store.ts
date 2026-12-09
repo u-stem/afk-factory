@@ -164,7 +164,7 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
       );
     },
 
-    listPostable(sinceMs) {
+    listPostable(sinceMs, onInvalid) {
       const requests = db
         .select({
           requestId: changeRequests.id,
@@ -205,42 +205,11 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
         .from(githubPosts)
         .where(inArray(githubPosts.changeRequestId, requestIds))
         .all();
-      const postOfEntry = new Map(
-        posts.flatMap((row) =>
-          row.entryId === null ? [] : [[row.entryId, toPost(row)] as const],
-        ),
-      );
-      const noticeOfRequest = new Map(
-        posts.flatMap((row) =>
-          row.entryId === null
-            ? [[row.changeRequestId, toPost(row)] as const]
-            : [],
-        ),
-      );
-      const entriesOf = new Map<string, PostableEntry[]>();
-      for (const row of entryRows) {
-        const { githubDatabaseId } = row;
-        // GitHub のコメントの種別と ID を持つ中身だけを返す。画面で打った中身は、候補にならない。
-        const kind = GITHUB_KINDS.find((candidate) => candidate === row.kind);
-        if (githubDatabaseId === null || kind === undefined) continue;
-        const entry: PostableEntry = {
-          id: row.id,
-          kind,
-          databaseId: githubDatabaseId,
-          threadNodeId: row.threadNodeId,
-          reply: toReply(row),
-          post: postOfEntry.get(row.id) ?? null,
-        };
-        entriesOf.set(row.changeRequestId, [
-          ...(entriesOf.get(row.changeRequestId) ?? []),
-          entry,
-        ]);
-      }
+      const entryRowsOf = Map.groupBy(entryRows, (row) => row.changeRequestId);
+      const postRowsOf = Map.groupBy(posts, (row) => row.changeRequestId);
       return requests.flatMap((request): PostableRequest[] => {
-        const entries = entriesOf.get(request.requestId) ?? [];
         const { result, prNumber } = request;
         if (
-          entries.length === 0 ||
           prNumber === null ||
           (result !== "succeeded" &&
             result !== "failed" &&
@@ -248,20 +217,54 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
         ) {
           return [];
         }
-        return [
-          {
-            requestId: request.requestId,
-            workItemId: request.workItemId,
-            originRunId: request.originRunId,
-            runId: request.runId,
-            result,
-            repository: request.repository,
-            prNumber,
-            pushedSha: request.pushedSha,
-            entries,
-            notice: noticeOfRequest.get(request.requestId) ?? null,
-          },
-        ];
+        // 正しくない行は、その行の依頼だけを外す。ほかの依頼の投稿を、止めないため。
+        try {
+          const postRows = postRowsOf.get(request.requestId) ?? [];
+          const postOfEntry = new Map(
+            postRows.flatMap((row) =>
+              row.entryId === null ? [] : [[row.entryId, toPost(row)] as const],
+            ),
+          );
+          const noticeRow = postRows.find((row) => row.entryId === null);
+          const entries = (entryRowsOf.get(request.requestId) ?? []).flatMap(
+            (row): PostableEntry[] => {
+              const { githubDatabaseId } = row;
+              // GitHub のコメントの種別と ID を持つ中身だけを返す。画面で打った中身は、候補にならない。
+              const kind = GITHUB_KINDS.find(
+                (candidate) => candidate === row.kind,
+              );
+              if (githubDatabaseId === null || kind === undefined) return [];
+              return [
+                {
+                  id: row.id,
+                  kind,
+                  databaseId: githubDatabaseId,
+                  threadNodeId: row.threadNodeId,
+                  reply: toReply(row),
+                  post: postOfEntry.get(row.id) ?? null,
+                },
+              ];
+            },
+          );
+          if (entries.length === 0) return [];
+          return [
+            {
+              requestId: request.requestId,
+              workItemId: request.workItemId,
+              originRunId: request.originRunId,
+              runId: request.runId,
+              result,
+              repository: request.repository,
+              prNumber,
+              pushedSha: request.pushedSha,
+              entries,
+              notice: noticeRow === undefined ? null : toPost(noticeRow),
+            },
+          ];
+        } catch {
+          onInvalid(request.requestId);
+          return [];
+        }
       });
     },
 

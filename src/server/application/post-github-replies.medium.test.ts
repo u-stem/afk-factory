@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import type { GithubComments } from "@/server/application/ports/github-comments";
 import type { WriteAnswer } from "@/server/application/ports/github-replies";
@@ -32,6 +32,7 @@ import {
   seedLaterRun,
   seedReplyRequest,
 } from "@/server/infrastructure/db/reply-request.test-support";
+import { changeRequestEntries } from "@/server/infrastructure/db/schema";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 
@@ -1096,6 +1097,86 @@ describe("a failure notice that came too late", () => {
     await post();
 
     expect(posted.map((comment) => comment.body)).toEqual([FAILURE_NOTICE]);
+  });
+});
+
+describe("a request that goes wrong", () => {
+  // 1つ目の依頼の権利を取るときだけ、例外を投げる。
+  function throwingFirst(store: ReplyPostStore): ReplyPostStore {
+    return {
+      ...store,
+      begin: (target, id, at) => {
+        if (target.requestId === "request-of-item-1") {
+          throw new Error("SECRET database failure");
+        }
+        return store.begin(target, id, at);
+      },
+    };
+  }
+
+  function seedTwo() {
+    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
+    seedOther({
+      finishedAt: new Date(FINISHED_AT.getTime() + 1000),
+      entries: [{ id: "e2", kind: "issue_comment" }],
+    });
+  }
+
+  test("does not stop the requests that come after it", async () => {
+    const { post, posted } = setUp({}, throwingFirst);
+    seedTwo();
+
+    await post();
+
+    expect(posted).toHaveLength(1);
+  });
+
+  test("logs a fixed line with the ids, without the error", async () => {
+    const { post, logs } = setUp({}, throwingFirst);
+    seedTwo();
+
+    await post();
+
+    expect(logs).toContain(
+      "Failed to post the replies of the change request request-of-item-1 (acme/web#7); going on with the next request",
+    );
+  });
+
+  test("never writes the message of the error to the log", async () => {
+    const { post, logs } = setUp({}, throwingFirst);
+    seedTwo();
+
+    await post();
+
+    expect(logs.join("\n")).not.toContain("SECRET");
+  });
+
+  test("posts the other requests when a stored row of one is not valid", async () => {
+    const { post, posted } = setUp();
+    seedTwo();
+    db.update(changeRequestEntries)
+      .set({ replyKind: "weird" })
+      .where(eq(changeRequestEntries.id, "e1"))
+      .run();
+
+    await post();
+
+    expect(posted).toHaveLength(1);
+  });
+
+  test("logs the request that it left out because a stored row is not valid", async () => {
+    const { post, logs } = setUp();
+    seedTwo();
+    db.update(changeRequestEntries)
+      .set({ replyKind: "weird" })
+      .where(eq(changeRequestEntries.id, "e1"))
+      .run();
+
+    await post();
+
+    expect(logs).toContain(
+      "Left out the change request request-of-item-1: a stored row is not valid",
+    );
   });
 });
 

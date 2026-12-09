@@ -435,10 +435,21 @@ export function createPostGithubReplies(deps: {
     const enabledAt = deps.store.enabledAt(now);
     const requests = deps.store.listPostable(
       Math.max(enabledAt.getTime(), now.getTime() - POST_WINDOW_MS),
+      (requestId) => {
+        deps.log(
+          `Left out the change request ${requestId}: a stored row is not valid`,
+        );
+      },
     );
     const round: Round = { writes: 0 };
     for (const request of requests) {
-      const next = await postFor(request, round);
+      // 1つの依頼の例外で、ほかの依頼の投稿を止めない。例外の文は、本文を含みうるので、ログに書かない。
+      const next = await postFor(request, round).catch((): Next => {
+        deps.log(
+          `Failed to post the replies of the change request ${request.requestId} (${request.repository}#${request.prNumber}); going on with the next request`,
+        );
+        return "go";
+      });
       if (next === "backoff") {
         backoffUntilMs = deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS;
       }

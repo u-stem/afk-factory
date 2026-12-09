@@ -90,7 +90,7 @@ type PostedComment = {
  *
  * 投稿は、1回までにする。`begin` が、GitHub を呼ぶ前に、呼ぶ権利を1つのトランザクションで取る。
  * 呼んだ結果が分からないものは、`posting` のまま残るか、`fail` で分からなかったと書く。どちらも、`begin` は二度と許さない。
- * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。
+ * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。ただし、投稿の候補の読み出し(`listPostable`)は、その行の依頼だけを外す。
  */
 export interface ReplyPostStore {
   /**
@@ -112,10 +112,16 @@ export interface ReplyPostStore {
    *
    * 中身は、種別が GitHub のコメントで、GitHub の ID を持つものだけを返す。画面と CLI で打った中身は返さない。
    * 並びは、実行が終わった古い順にする。
+   * 依頼の中身か投稿の記録に、正しくない行(知らない状態、知らない理由、片方だけの答え)があれば、その依頼だけを外す。
+   * ほかの依頼は、返す。
    *
    * @param sinceMs この時刻(UTC のミリ秒)より前に終わった実行は、返さない。呼ぶ側が、初めて動かした時刻と、投稿する期間の始まりの、遅い方を渡す。
+   * @param onInvalid 正しくない行のために外した依頼の ID を受け取る関数。
    */
-  listPostable(sinceMs: number): readonly PostableRequest[];
+  listPostable(
+    sinceMs: number,
+    onInvalid: (requestId: string) => void,
+  ): readonly PostableRequest[];
 
   /**
    * 同じ PR への、すべての依頼の、画面と CLI で打った中身の文を返す。
