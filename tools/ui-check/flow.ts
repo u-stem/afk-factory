@@ -9,8 +9,6 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { INTAKE_QUIET_PERIOD_MS } from "@/server/domain/github-comment";
-
 import { REVISION_SLEEP_FILE } from "./fake-claude";
 import { commentsPath, repositoryOverridePath } from "./fake-gh";
 import type { Fakes } from "./fakes";
@@ -37,9 +35,6 @@ const WAIT_LIMIT_MS = 120_000;
 
 // GitHub のコメントの取り込みの回は 60 秒ごと。1回待ちを逃しても受け取れるよう、2回分に余裕を足す。
 const INTAKE_WAIT_LIMIT_MS = 150_000;
-
-// コメントが「しばらく編集されていない」と見なされる時刻に、足す余裕。時計の刻みの差で、1回早く見に行かないため。
-const QUIET_MARGIN_MS = 3000;
 
 const createdSchema = z.object({ id: z.string() });
 
@@ -488,17 +483,6 @@ async function writeComments(
   );
 }
 
-/**
- * コメントの時刻から、サーバーが「しばらく編集されていない」と見なす時間が過ぎるまで待つ。
- *
- * 待つのは、本番の決まり(`INTAKE_QUIET_PERIOD_MS`)を、見本のためにゆるめないため。
- */
-async function waitUntilQuiet(since: string): Promise<void> {
-  const remaining =
-    Date.parse(since) + INTAKE_QUIET_PERIOD_MS + QUIET_MARGIN_MS - Date.now();
-  if (remaining > 0) await Bun.sleep(remaining);
-}
-
 /** 並んだ依頼が、その数の中身を持つのを待つ。取り込みの回は 60 秒ごとなので、待ちの上限を、ほかの待ちより長く取る。 */
 async function waitForQueuedEntries(
   baseUrl: string,
@@ -668,10 +652,12 @@ export async function seedAndRun(input: {
       commentSince,
       comments,
     );
-    await waitUntilQuiet(commentSince);
     url = await input.restart();
     await waitForRevisions(url, label, id, count);
   };
+  // GitHub のコメントだけの依頼は、自動進行が切れていると始まらない。受け取らせる間は、自動進行を入れる。
+  // 待機中の項目は、まだ足していないので、ほかの項目は始まらない。
+  await send(url, "PATCH", "api/factory/settings", { autoRun: true });
   // 質問に答えた項目に、GitHub の質問を足す。行コメントと会話のコメントが1つの依頼になり、どちらも答えで終わる。
   await receive(
     "item to answer GitHub comments",
@@ -694,6 +680,7 @@ export async function seedAndRun(input: {
       `Expected the comment intake of the revised item to pause, got ${revisedIntake.commentIntake}`,
     );
   }
+  await send(url, "PATCH", "api/factory/settings", { autoRun: false });
   await requestAndWait(
     url,
     "item to decline",

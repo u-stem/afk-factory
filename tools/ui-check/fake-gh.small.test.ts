@@ -1,9 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  INTAKE_QUIET_PERIOD_MS,
+  isQuiet,
+} from "@/server/domain/github-comment";
+
+import {
   commentContentAnswer,
   commentMetaAnswer,
   commentsPath,
+  commentUpdatedAt,
   fakeBlobId,
   type FakeCommentsFile,
   fakeNodeId,
@@ -693,14 +699,39 @@ describe("comment queries", () => {
     ).toEqual([["PRRT_RC_1", ["RC_1"]]]);
   });
 
-  test("writes the comments by the viewer with the time of the file", () => {
+  test("writes the comments by the viewer, created at the time of the file", () => {
     const node = metaPullRequest(FILE).comments.nodes[0];
 
-    expect([node.author.id, node.createdAt, node.updatedAt]).toEqual([
+    expect([node.author.id, node.createdAt]).toEqual([
       VIEWER_USER_ID,
       FILE.since,
-      FILE.since,
     ]);
+  });
+
+  test("writes the update before the creation by the quiet period and a margin", () => {
+    const node = metaPullRequest(FILE).comments.nodes[0];
+
+    expect(Date.parse(FILE.since) - Date.parse(node.updatedAt)).toBe(
+      INTAKE_QUIET_PERIOD_MS + 3000,
+    );
+  });
+
+  test("makes the time of the update of a comment old enough for the server to receive it", () => {
+    const node = metaPullRequest(FILE).comments.nodes[0];
+
+    expect(
+      isQuiet([{ updatedAt: new Date(node.updatedAt) }], new Date(FILE.since)),
+    ).toBe(true);
+  });
+
+  test("answers the same update time in both queries", () => {
+    const [content] = JSON.parse(
+      commentContentAnswer(["IC_1"], [{ file: FILE, head: HEAD }]).stdout,
+    ).data.nodes;
+
+    expect(content.updatedAt).toBe(
+      metaPullRequest(FILE).comments.nodes[0].updatedAt,
+    );
   });
 
   test("never answers a body, path or diff hunk in the first query", () => {
@@ -738,7 +769,7 @@ describe("comment queries", () => {
       {
         __typename: "IssueComment",
         id: "IC_1",
-        updatedAt: FILE.since,
+        updatedAt: commentUpdatedAt(FILE.since),
         isMinimized: false,
         editor: null,
         body: "overall",

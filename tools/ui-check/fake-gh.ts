@@ -10,7 +10,9 @@
  * ブランチの保護(classic なルールと ruleset)も、同じ置き場の `ci` で決める。
  * 既定のブランチのワークフロー(パスと中身)も、同じ置き場の `ci` の `workflows` で決める。
  * PR のコメントを読む2つの問い合わせ(印だけを読む1回目と、ID で本文を読む2回目)も、置き場の `comments-<番号>.json` から答える。
- * PR の作者、コメントの書き手、読み手は、ログインしているユーザーで、時刻は、ファイルの `since` にそろえる。
+ * PR の作者、コメントの書き手、読み手は、ログインしているユーザーで、作成の時刻は、ファイルの `since` にそろえる。
+ * 更新の時刻は、`since` から、サーバーが「しばらく編集されていない」と見なす時間と余裕を引いた時刻にする。本番の決まりを待たずに、撮れるようにするため。
+ * 更新の時刻は、1回目と2回目の問い合わせで同じにする。2回目で違うと、サーバーは、間に編集されたものとして飛ばす。
  * コメントは、送ったレビューの行コメントと、会話のコメントだけを答える。
  * ファイルがない PR は、コメントのない PR として答える。PR のブランチの先頭は、`pr create` が覚えたブランチの名前で、origin から引く。
  * サーバーの `infrastructure/gh/` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように標準エラーに出して 2 で終わる。
@@ -21,6 +23,8 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { z } from "zod";
+
+import { INTAKE_QUIET_PERIOD_MS } from "@/server/domain/github-comment";
 
 type GhCall =
   | {
@@ -608,6 +612,23 @@ export function restAnswer(
  */
 export const VIEWER_USER_ID = "U_viewer";
 
+// 更新の時刻を、`since` より前に置くときの余裕。時計の刻みの差で、静かな時間に1ミリ秒足りなくならないため。
+const QUIET_MARGIN_MS = 3000;
+
+/**
+ * コメントの更新の時刻。作成の時刻(`since`)から、静かな時間(`INTAKE_QUIET_PERIOD_MS`)と余裕を引く。
+ *
+ * サーバーは、一番新しい更新から静かな時間が過ぎるまで、コメントを受け取らない。本番の決まりをゆるめず、見本の側の時刻をずらす。
+ *
+ * @param since コメントの作成の時刻(ISO 8601)。
+ * @returns 更新の時刻(ISO 8601)。
+ */
+export function commentUpdatedAt(since: string): string {
+  return new Date(
+    Date.parse(since) - INTAKE_QUIET_PERIOD_MS - QUIET_MARGIN_MS,
+  ).toISOString();
+}
+
 // 置き場のコメントの1件。`kind` は、問い合わせの答えの種別に合わせる。
 // 行コメントは、パス、行、差分の断片を持つ。PR の会話のコメントは持たない。
 const fakeCommentSchema = z.discriminatedUnion("kind", [
@@ -667,7 +688,7 @@ function commentMarks(
     id: comment.id,
     databaseId: comment.databaseId,
     createdAt: since,
-    updatedAt: since,
+    updatedAt: commentUpdatedAt(since),
     lastEditedAt: null,
     isMinimized: false,
     createdViaEmail: false,
@@ -759,7 +780,7 @@ export function commentContentAnswer(
       if (comment === undefined) continue;
       const base = {
         id: comment.id,
-        updatedAt: file.since,
+        updatedAt: commentUpdatedAt(file.since),
         isMinimized: false,
         editor: null,
         body: comment.body,
