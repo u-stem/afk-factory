@@ -173,7 +173,10 @@ function setUp(
     startRevision: () => false,
     countOpenPullRequests: () => 0,
   };
-  const blocks: Pick<StartBlocks, "get"> = { get: () => mark };
+  const blocks: Pick<StartBlocks, "get" | "reasonOf"> = {
+    get: () => mark,
+    reasonOf: () => mark?.reason,
+  };
   return createGetWorkItem({
     repository,
     products: {

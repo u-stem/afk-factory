@@ -66,7 +66,7 @@ export function createKeepAwake(deps: {
     WorkItemRepository,
     "findById" | "listStartCandidates"
   >;
-  readonly blocks: Pick<StartBlocks, "get">;
+  readonly blocks: Pick<StartBlocks, "reasonOf">;
 }): () => void {
   // 人の手を借りずに進む項目の数。着手の印のある項目は、印が外れるまで進まないので数えない。
   // 一時停止は、利用者が止めた項目と、CI のファイルの変更の承認を待つ項目を数えない(`resumesByItself`)。
@@ -76,14 +76,15 @@ export function createKeepAwake(deps: {
       .filter(
         (candidate) =>
           candidate.status === "todo" &&
-          deps.blocks.get(candidate.id) === undefined,
+          deps.blocks.reasonOf(candidate.id) === undefined,
       ).length;
     const paused = livePausedRuns({
       runs: deps.runs,
       workItems: deps.workItems,
     }).filter(
       (run) =>
-        resumesByItself(run) && deps.blocks.get(run.workItemId) === undefined,
+        resumesByItself(run) &&
+        deps.blocks.reasonOf(run.workItemId) === undefined,
     ).length;
     return todo + paused;
   }

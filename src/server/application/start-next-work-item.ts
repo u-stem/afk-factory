@@ -434,13 +434,12 @@ async function startNext(
       deps.blocks.delete(candidate.id);
     }
     // 結果確認待ちの調査が上限に達していれば、調査には着手しない。人が結果を確認すると、次の回で外れる。
+    // 上限の印は、確かめの印とは別に付ける。上限が空いたときに、間隔を置いていた確かめを、待たずにやり直さないため。
     if (investigationBacklogFull(deps, candidate)) {
-      deps.blocks.set(candidate.id, { reason: "investigation_backlog" });
+      deps.blocks.setBacklog(candidate.id);
       continue;
     }
-    if (deps.blocks.get(candidate.id)?.reason === "investigation_backlog") {
-      deps.blocks.delete(candidate.id);
-    }
+    deps.blocks.clearBacklog(candidate.id);
     const access = await checkAccess(
       deps,
       memory,

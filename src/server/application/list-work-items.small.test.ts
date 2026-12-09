@@ -97,8 +97,9 @@ function setUp(
     listUnfinished: () => items,
     countFinished: () => options.finishedCounts ?? new Map(),
   };
-  const blocks: Pick<StartBlocks, "get"> = {
+  const blocks: Pick<StartBlocks, "get" | "reasonOf"> = {
     get: (id) => options.marks?.[id],
+    reasonOf: (id) => options.marks?.[id]?.reason,
   };
   const listWorkItems = createListWorkItems({
     repository,

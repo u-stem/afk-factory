@@ -52,7 +52,7 @@ export function createListWorkItems(deps: {
   readonly runs: Pick<RunRepository, "listLatest">;
   readonly products: Pick<ProductRepository, "list">;
   readonly changeRequests: Pick<ChangeRequestRepository, "listQueued">;
-  readonly blocks: Pick<StartBlocks, "get">;
+  readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
 }): ListWorkItems {
   return () => {
     const items = deps.repository.listUnfinished();

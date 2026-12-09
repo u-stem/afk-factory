@@ -23,13 +23,12 @@ export type AccessBlock = {
  * 拡張リポジトリの印は、拡張リポジトリの名前(`repository`)を持つ。作業するリポジトリではない。
  * 拡張リポジトリを結び直したときと、確かめ直して通ったときに、その拡張リポジトリの印をまとめて外すため。
  * 壊れている印(`extension_invalid`)は、悪いファイルと、上限を超えて持たなかった件数(`issues`)を持つ。
- * 調査の項目の、結果確認待ちの調査が上限に達している印(`investigation_backlog`)は、リポジトリを持たない。これも、着手の確かめが毎回付け外しする。
+ * 調査の項目の、結果確認待ちの調査が上限に達している印(`investigation_backlog`)は、この型には入れない。確かめの印とは別に持つ(`StartBlocks`)。
  */
 type StartBlock =
   | { readonly reason: "missing_config"; readonly repository: string }
   | { readonly reason: "config_present"; readonly repository: string }
   | { readonly reason: "setup_in_progress"; readonly repository: string }
-  | { readonly reason: "investigation_backlog" }
   | {
       readonly reason: "invalid_config";
       readonly repository: string;
@@ -46,16 +45,30 @@ type StartBlock =
 /**
  * 着手できない作業項目の印を、メモリに持つ。
  *
+ * 印は2種類ある。
+ * - 確かめの印: 設定のファイル、拡張リポジトリ、リポジトリを使ってはいけない理由の印。間隔を置いた確かめ直しの目印も兼ねる
+ * - 調査の上限の印(`investigation_backlog`): 結果確認待ちの調査が上限に達していて、調査に着手しない印。リポジトリを持たない
+ *
+ * 2つは、別に持つ。上限の印が確かめの印を置き換えると、上限が空いたときに、間隔を置いていた確かめが、待たずにやり直されるため。
+ * 画面と状態に出す理由(`reasonOf`)は、上限の印を先にする。着手の確かめは、上限の印の項目の確かめを、飛ばすため。
+ *
  * 着手のユースケースが付け外しし、ファクトリーの状態のユースケースが読む。
  * 設定の PR の取り込みは、マージされたリポジトリの設定のファイルの印を外す。
  * サーバーを起こし直すと消える。次の着手で調べ直すので、持ち越さなくてよい。
  */
 export type StartBlocks = {
-  /** 作業項目の印を返す。なければ undefined。 */
+  /** 作業項目の確かめの印を返す。なければ undefined。調査の上限の印は返さない(`reasonOf`)。 */
   get(workItemId: string): StartBlock | undefined;
-  /** 作業項目に印を付ける。前の印は置き換える。 */
+  /** 作業項目に確かめの印を付ける。前の確かめの印は置き換える。調査の上限の印は変えない。 */
   set(workItemId: string, block: StartBlock): void;
+  /** 作業項目に、調査の上限の印を付ける。確かめの印は変えない。 */
+  setBacklog(workItemId: string): void;
+  /** 作業項目の、調査の上限の印を外す。確かめの印は変えない。 */
+  clearBacklog(workItemId: string): void;
+  /** 作業項目の印を、確かめの印も調査の上限の印も、すべて外す。 */
   delete(workItemId: string): void;
+  /** 作業項目に出す、着手できない理由。調査の上限の印があればそれ、なければ確かめの印の理由。印がなければ undefined。 */
+  reasonOf(workItemId: string): StartBlockReason | undefined;
   /** リポジトリを使ってはいけない印のうち、`repository` のものを、すべて外す。設定のファイルと拡張リポジトリの印は外さない。名前は大文字と小文字を区別しない。 */
   clearAccess(repository: string): void;
   /**
@@ -66,7 +79,7 @@ export type StartBlocks = {
   clearConfig(repository: string): void;
   /** 拡張リポジトリの印(取り込めないものと壊れているもの)のうち、`repository` のものを、すべて外す。名前は大文字と小文字を区別しない。 */
   clearExtension(repository: string): void;
-  /** 印のある作業項目と理由を、最初に印を付けた順に返す。 */
+  /** 印のある作業項目と、出す理由(`reasonOf`)を、最初に印を付けた順に返す。 */
   list(): readonly {
     readonly workItemId: string;
     readonly reason: StartBlockReason;
@@ -74,8 +87,7 @@ export type StartBlocks = {
 };
 
 /**
- * 印の分類。リポジトリを使ってはいけない印は、設定のファイルと拡張リポジトリと調査の上限の印のどれでもないもの。
- * 調査の上限の印(`backlog`)は、リポジトリを持たず、着手の確かめが毎回付け外しする。
+ * 確かめの印の分類。リポジトリを使ってはいけない印は、設定のファイルと拡張リポジトリの印のどちらでもないもの。
  *
  * 間隔を置いて確かめ直す仕組みは、それぞれ、自分の分類の印だけを見る。別の分類の印のために、確かめを飛ばさないため。
  *
@@ -83,7 +95,7 @@ export type StartBlocks = {
  */
 export function startBlockKind(
   block: Pick<StartBlock, "reason">,
-): "access" | "config" | "extension" | "backlog" {
+): "access" | "config" | "extension" {
   switch (block.reason) {
     case "missing_config":
     case "invalid_config":
@@ -93,8 +105,6 @@ export function startBlockKind(
     case "extension_unavailable":
     case "extension_invalid":
       return "extension";
-    case "investigation_backlog":
-      return "backlog";
     default:
       return "access";
   }
@@ -106,52 +116,88 @@ export function startBlockKind(
  * @returns 着手、ファクトリーの状態、確かめ直し、設定の PR の取り込みのユースケースに、同じものを渡す置き場。
  */
 export function createStartBlocks(): StartBlocks {
-  const blocks = new Map<string, StartBlock>();
+  // 印を付けた順に並べるため、確かめの印と調査の上限の印を、1つの表にまとめる。どちらの印も外れた項目は、表から除く。
+  const entries = new Map<
+    string,
+    { check: StartBlock | undefined; backlog: boolean }
+  >();
+  const drop = (workItemId: string) => {
+    const entry = entries.get(workItemId);
+    if (entry !== undefined && entry.check === undefined && !entry.backlog) {
+      entries.delete(workItemId);
+    }
+  };
+  const reasonOf = (workItemId: string): StartBlockReason | undefined => {
+    const entry = entries.get(workItemId);
+    if (entry === undefined) return undefined;
+    return entry.backlog ? "investigation_backlog" : entry.check?.reason;
+  };
+  const clearChecks = (
+    kind: "access" | "extension" | "config",
+    repository: string,
+    only?: ReadonlySet<StartBlockReason>,
+  ) => {
+    const name = repository.toLowerCase();
+    for (const [workItemId, entry] of entries) {
+      const { check } = entry;
+      if (
+        check !== undefined &&
+        startBlockKind(check) === kind &&
+        (only === undefined || only.has(check.reason)) &&
+        check.repository.toLowerCase() === name
+      ) {
+        entry.check = undefined;
+        drop(workItemId);
+      }
+    }
+  };
   return {
-    get: (workItemId) => blocks.get(workItemId),
+    get: (workItemId) => entries.get(workItemId)?.check,
     set: (workItemId, block) => {
-      blocks.set(workItemId, block);
+      const entry = entries.get(workItemId);
+      if (entry === undefined) {
+        entries.set(workItemId, { check: block, backlog: false });
+      } else {
+        entry.check = block;
+      }
+    },
+    setBacklog: (workItemId) => {
+      const entry = entries.get(workItemId);
+      if (entry === undefined) {
+        entries.set(workItemId, { check: undefined, backlog: true });
+      } else {
+        entry.backlog = true;
+      }
+    },
+    clearBacklog: (workItemId) => {
+      const entry = entries.get(workItemId);
+      if (entry !== undefined) {
+        entry.backlog = false;
+        drop(workItemId);
+      }
     },
     delete: (workItemId) => {
-      blocks.delete(workItemId);
+      entries.delete(workItemId);
     },
+    reasonOf,
     clearAccess: (repository) => {
-      const name = repository.toLowerCase();
-      for (const [workItemId, block] of blocks) {
-        if (
-          block.reason !== "investigation_backlog" &&
-          startBlockKind(block) === "access" &&
-          block.repository.toLowerCase() === name
-        ) {
-          blocks.delete(workItemId);
-        }
-      }
+      clearChecks("access", repository);
     },
+    // 設定のファイルの印のうち、ないものと壊れているものだけを外す。もうある印と、別の初期設定が進んでいる印は残す。
     clearConfig: (repository) => {
-      const name = repository.toLowerCase();
-      for (const [workItemId, block] of blocks) {
-        if (
-          (block.reason === "missing_config" ||
-            block.reason === "invalid_config") &&
-          block.repository.toLowerCase() === name
-        ) {
-          blocks.delete(workItemId);
-        }
-      }
+      clearChecks(
+        "config",
+        repository,
+        new Set<StartBlockReason>(["missing_config", "invalid_config"]),
+      );
     },
     clearExtension: (repository) => {
-      const name = repository.toLowerCase();
-      for (const [workItemId, block] of blocks) {
-        if (
-          block.reason !== "investigation_backlog" &&
-          startBlockKind(block) === "extension" &&
-          block.repository.toLowerCase() === name
-        ) {
-          blocks.delete(workItemId);
-        }
-      }
+      clearChecks("extension", repository);
     },
     list: () =>
-      [...blocks].map(([workItemId, { reason }]) => ({ workItemId, reason })),
+      [...entries.keys()].flatMap((workItemId) => {
+        const reason = reasonOf(workItemId);
+        return reason === undefined ? [] : [{ workItemId, reason }];
+      }),
   };
 }

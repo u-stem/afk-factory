@@ -215,10 +215,8 @@ function setUp(options: Options = {}) {
       listStartCandidates: () => items,
     },
     blocks: {
-      get: (id) =>
-        options.blocked?.includes(id) === true
-          ? { reason: "missing_config", repository: "acme/web" }
-          : undefined,
+      reasonOf: (id) =>
+        options.blocked?.includes(id) === true ? "missing_config" : undefined,
     },
   });
   return { keepAwake, held };

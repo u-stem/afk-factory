@@ -4822,6 +4822,44 @@ describe("investigation items", () => {
       expect(world.blocks.get("item-a")?.reason).toBe("extension_invalid");
     });
 
+    test("does not sync a broken extension repository again when the limit of reported investigations came and went within the wait", async () => {
+      const statusCounts: Partial<Record<WorkItemStatus, number>> = {};
+      const { startNext, synced, clock } = setUp({
+        ...LINKED,
+        ...NO_CONFIGS,
+        statusCounts,
+        extensionStages: { "acme/kit": BROKEN },
+      });
+      await startNext();
+      statusCounts.reported = LIMIT;
+      clock.now = new Date(clock.now.getTime() + TICK_MS);
+      await startNext();
+      statusCounts.reported = 0;
+      clock.now = new Date(clock.now.getTime() + TICK_MS);
+
+      await startNext();
+
+      expect(synced.filter((name) => name === "acme/kit")).toEqual([
+        "acme/kit",
+      ]);
+    });
+
+    test("keeps the extension mark while the limit of reported investigations holds the item back", async () => {
+      const statusCounts: Partial<Record<WorkItemStatus, number>> = {};
+      const world = setUp({
+        ...LINKED,
+        ...NO_CONFIGS,
+        statusCounts,
+        extensionStages: { "acme/kit": BROKEN },
+      });
+      await world.startNext();
+      statusCounts.reported = LIMIT;
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-a")?.reason).toBe("extension_invalid");
+    });
+
     test("does not sync a broken extension repository again within the wait when the investigation is marked", async () => {
       const { startNext, synced, clock } = setUp({
         ...LINKED,
@@ -4928,9 +4966,7 @@ describe("investigation items", () => {
 
       await world.startNext();
 
-      expect(world.blocks.get("item-a")).toEqual({
-        reason: "investigation_backlog",
-      });
+      expect(world.blocks.reasonOf("item-a")).toBe("investigation_backlog");
     });
 
     test("starts an investigation when one place is left", async () => {
@@ -4962,11 +4998,11 @@ describe("investigation items", () => {
 
     test("clears the mark once a place is free", async () => {
       const world = setUp({ candidates: [INVESTIGATION_A] });
-      world.blocks.set("item-a", { reason: "investigation_backlog" });
+      world.blocks.setBacklog("item-a");
 
       await world.startNext();
 
-      expect(world.blocks.get("item-a")).toBeUndefined();
+      expect(world.blocks.reasonOf("item-a")).toBeUndefined();
     });
   });
 });

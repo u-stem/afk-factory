@@ -70,7 +70,7 @@ export function createGetWorkItem(deps: {
     ChangeRequestRepository,
     "findQueued" | "listMarksByPullRequest"
   >;
-  readonly blocks: Pick<StartBlocks, "get">;
+  readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
   /** 先頭が違うために、受け取りを止めている項目の印。 */
   readonly holds: Pick<CommentIntakeHolds, "holdOf">;
   /** 問い合わせの回数の上限に当たったために、問い合わせを控えている時刻。 */
