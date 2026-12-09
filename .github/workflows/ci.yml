@@ -42,6 +42,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/zsh-debs
+          # キーにランナーのイメージの版は入れない。合わなくなれば、下の apt への戻しで入れ直す。入れ替えたいときは、末尾の v1 を上げる。
           key: zsh-debs-${{ runner.os }}-${{ runner.arch }}-v1
       - if: steps.zsh-cache.outputs.cache-hit != 'true'
         run: |

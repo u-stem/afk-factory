@@ -37,7 +37,7 @@ describe("evaluateCoverage", () => {
     expect(error).toBe("Coverage data is missing: instrumentation did not run");
   });
 
-  test("passes when nothing was instrumented and there is no data", () => {
+  test("passes when no file under src was loaded", () => {
     const { error } = evaluateCoverage(null, 0);
 
     expect(error).toBeUndefined();

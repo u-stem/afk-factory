@@ -19,6 +19,16 @@ export type Fragment = {
 };
 
 /**
+ * `globalThis.__coverage__` などの値が、istanbul の計測データの形かを調べる。
+ * 中身までは調べない。計測用のコードが書いたものだけを渡す前提である。
+ *
+ * @param value 調べる値。
+ */
+export function isCoverageData(value: unknown): value is CoverageMapData {
+  return typeof value === "object" && value !== null;
+}
+
+/**
  * 計測データを、フォルダの中のファイルに書き出す。
  *
  * @param dir 書き出し先のフォルダ。存在している必要がある。

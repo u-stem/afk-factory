@@ -3,17 +3,19 @@
 
 import { afterAll } from "bun:test";
 import { mkdirSync, renameSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { plugin } from "bun";
 import type { CoverageMapData } from "istanbul-lib-coverage";
 import type { Instrumenter } from "istanbul-lib-instrument";
 import instrumenterPackage from "istanbul-lib-instrument/package.json";
 
-import { FRAGMENT_DIR_ENV, writeFragment } from "./fragment";
+import { claimMarker } from "./claim-marker";
+import { FRAGMENT_DIR_ENV, isCoverageData, writeFragment } from "./fragment";
 import { shouldInstrument } from "./policy";
+import { ROOT } from "./root";
 
-const ROOT = resolve(import.meta.dir, "../..");
 const CACHE_DIR = join(ROOT, "node_modules/.cache/coverage-instrument");
 const REPORT_DIR = join(ROOT, "coverage");
 
@@ -66,10 +68,6 @@ function registerInstrumentation() {
   });
 }
 
-function isCoverageData(value: unknown): value is CoverageMapData {
-  return typeof value === "object" && value !== null;
-}
-
 function readCoverageData(): CoverageMapData | null {
   const data: unknown = Reflect.get(globalThis, "__coverage__");
   return isCoverageData(data) ? data : null;
@@ -108,9 +106,13 @@ function finish() {
   if (process.env.BUN_TEST_WORKER_ID !== undefined) {
     // ワーカーの終了コードは、`bun test` の終了コードに届かない。
     // 渡し先が無いまま黙って通すと、検査が無効になるので、せめて目立たせる。
-    console.error(
-      "Coverage is not checked: run the tests with `bun run test:parallel`",
-    );
+    // 文は1回の実行で1回だけ出す。親(コーディネーター)の番号を使った印のファイルを、最初に作れたワーカーだけが出す。
+    const marker = join(tmpdir(), `afk-coverage-warning-${process.ppid}`);
+    if (claimMarker(marker, Date.now())) {
+      console.error(
+        "Coverage is not checked: run the tests with `bun run test:parallel`",
+      );
+    }
     return;
   }
   return reportAndCheck();

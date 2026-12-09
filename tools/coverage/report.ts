@@ -21,6 +21,8 @@ type Evaluation = {
  *
  * @param data istanbul の計測データ。計測用のコードが1度も動かなければ null。
  * @param instrumentedFiles 計測用のコードを埋め込んだファイルの数。
+ * @returns レポートに出す計測データと、失敗の理由。
+ *     `src/` を1つも読まなかったとき（埋め込んだ数が0でデータが無い）は、どちらも undefined で、失敗にしない。
  */
 export function evaluateCoverage(
   data: CoverageMapData | null,

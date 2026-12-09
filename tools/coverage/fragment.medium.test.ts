@@ -25,7 +25,7 @@ describe("readFragments", () => {
     };
     writeFragment(dir, "one", fragment);
 
-    expect(readFragments(dir)).toEqual([fragment]);
+    expect(readFragments(dir)).toEqual([{ name: "one", fragment }]);
   });
 
   test("reads one fragment per id", () => {
@@ -39,7 +39,9 @@ describe("readFragments", () => {
     writeFragment(dir, "one", { instrumentedFiles: 1, data: null });
     writeFragment(dir, "one", { instrumentedFiles: 5, data: null });
 
-    expect(readFragments(dir)).toEqual([{ instrumentedFiles: 5, data: null }]);
+    expect(readFragments(dir)).toEqual([
+      { name: "one", fragment: { instrumentedFiles: 5, data: null } },
+    ]);
   });
 
   test("skips a file that is still being written", () => {

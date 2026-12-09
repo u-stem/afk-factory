@@ -5,6 +5,7 @@ import type { FileCoverageData } from "istanbul-lib-coverage";
  *
  * @param path ファイルのパス。
  * @param hits 文ごとの実行回数。文は1行に1つ置く。
+ * @returns istanbul の1ファイルぶんの計測データ。
  */
 export function fileCoverage(path: string, hits: number[]): FileCoverageData {
   const range = (line: number) => ({
