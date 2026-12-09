@@ -28,6 +28,8 @@ export type TreeEntry = {
   /** リポジトリ直下からのパス。 */
   readonly path: string;
   readonly kind: "file" | "symlink" | "submodule";
+  /** git のオブジェクトの ID。ファイルでは blob の ID で、フィルタや属性の変換を通る前の中身から決まる。 */
+  readonly oid: string;
 };
 
 /**

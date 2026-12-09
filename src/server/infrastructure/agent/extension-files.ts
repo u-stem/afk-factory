@@ -49,6 +49,7 @@ import {
   checkFrontmatterHooks,
   MAX_FRONTMATTER_LENGTH,
 } from "@/server/infrastructure/agent/frontmatter-hooks";
+import { gitBlobId } from "@/server/infrastructure/git/blob-id";
 
 // 本体のファイルは、サーバーのソースと一緒に置き、実行時にこのファイルからの相対で読む。
 const FACTORY_STAGE_DIR = join(import.meta.dir, "factory-stage");
@@ -596,7 +597,8 @@ function regularFiles(dir: string): string[] {
 // 木の名前で書き出すので、`export-subst` は働かない。
 // 比べるのは、木にある通常のファイルの一覧と、書き出した通常のファイルの一覧である。
 // `content` が真なら、中身も比べる。信頼する段(プロダクトの拡張)の、小さなフォルダのためで、信頼しない段では一覧だけにする。
-// 中身は、`readFile` が返す文字列どうしで比べる。バイナリも、同じ復号を通るので、バイトの違いは見つかる。
+// 中身は、バイトで比べる。書き出したファイルの git の blob の ID を求め、木の項目の ID と合わせる(`gitBlobId`)。
+// 文字列への復号を通さないので、復号すると同じに見える、バイトだけの違いも見つかる。
 async function exportDifference(
   git: GitWorkspace,
   source: ExtensionSource,
@@ -606,20 +608,18 @@ async function exportDifference(
 ): Promise<string | undefined> {
   const tree = (await git.listFiles(source.fullName, source.sha, dir))
     .filter((entry) => entry.kind === "file")
-    .map((entry) => entry.path.slice(dir.length + 1));
+    .map((entry) => ({ ...entry, path: entry.path.slice(dir.length + 1) }));
   const written = new Set(regularFiles(dest));
-  const expected = new Set(tree);
-  const missing = tree.filter((path) => !written.has(path));
+  const expected = new Set(tree.map((entry) => entry.path));
+  const missing = tree.filter((entry) => !written.has(entry.path));
   const extra = [...written].filter((path) => !expected.has(path));
-  const [first] = [...missing, ...extra].sort();
+  const [first] = [...missing.map((entry) => entry.path), ...extra].sort();
   if (first !== undefined || !content) return first;
-  for (const path of tree.toSorted()) {
-    const original = await git.readFile(
-      source.fullName,
-      source.sha,
-      `${dir}/${path}`,
-    );
-    if (original !== (await Bun.file(join(dest, path)).text())) return path;
+  for (const entry of tree.toSorted(
+    (a, b) => Number(a.path > b.path) - Number(a.path < b.path),
+  )) {
+    const bytes = await Bun.file(join(dest, entry.path)).bytes();
+    if (gitBlobId(bytes, entry.oid.length) !== entry.oid) return entry.path;
   }
   return undefined;
 }

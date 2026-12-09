@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import { gitBlobId } from "@/server/infrastructure/git/blob-id";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import {
   createProcessRegistry,
@@ -27,6 +28,9 @@ import {
 const TIMEOUT_MS = 10_000;
 
 const FULL_NAME = "acme/blog";
+
+// 木の項目の、blob の ID の形。
+const OID = expect.stringMatching(/^[0-9a-f]{40}$/);
 
 let folder: string;
 let home: string;
@@ -887,9 +891,20 @@ describe("listFiles", () => {
     expect(
       await workspace().listFiles(FULL_NAME, sha, ".claude/skills"),
     ).toEqual([
-      { path: ".claude/skills/review/SKILL.md", kind: "file" },
-      { path: ".claude/skills/review/ref/guide.md", kind: "file" },
+      { path: ".claude/skills/review/SKILL.md", kind: "file", oid: OID },
+      { path: ".claude/skills/review/ref/guide.md", kind: "file", oid: OID },
     ]);
+  });
+
+  test("lists the blob id of a file as git computes it", async () => {
+    const sha = commitToOrigin({ "docs/guide.md": "guide\n" });
+    await synced();
+
+    expect(
+      (await workspace().listFiles(FULL_NAME, sha, "docs")).map(
+        (entry) => entry.oid,
+      ),
+    ).toEqual([gitBlobId(new TextEncoder().encode("guide\n"), 40)]);
   });
 
   test("tells symbolic links and submodules apart from files", async () => {
@@ -913,9 +928,9 @@ describe("listFiles", () => {
     expect(
       await workspace().listFiles(FULL_NAME, sha, ".claude/agents"),
     ).toEqual([
-      { path: ".claude/agents/link.md", kind: "symlink" },
-      { path: ".claude/agents/run.md", kind: "file" },
-      { path: ".claude/agents/sub.md", kind: "submodule" },
+      { path: ".claude/agents/link.md", kind: "symlink", oid: OID },
+      { path: ".claude/agents/run.md", kind: "file", oid: OID },
+      { path: ".claude/agents/sub.md", kind: "submodule", oid: "1".repeat(40) },
     ]);
   });
 
@@ -927,8 +942,8 @@ describe("listFiles", () => {
     await synced();
 
     expect(await workspace().listFiles(FULL_NAME, sha, "")).toEqual([
-      { path: "README.md", kind: "file" },
-      { path: "docs/guide.md", kind: "file" },
+      { path: "README.md", kind: "file", oid: OID },
+      { path: "docs/guide.md", kind: "file", oid: OID },
     ]);
   });
 
