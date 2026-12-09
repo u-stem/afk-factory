@@ -526,7 +526,16 @@ export function createGitWorkspace(options: {
       const outcome = await finished("ls-tree", ["-r", "-z", `${sha}:${dir}`], {
         gitDir: clonePath(fullName),
       });
-      if (outcome.exitCode !== 0) return [];
+      if (outcome.exitCode !== 0) {
+        // フォルダがないか、ファイルであることは、空として答える。コミットを読めないことは、空と取り違えないよう、投げる。
+        const commit = await finished("cat-file", ["-e", `${sha}^{commit}`], {
+          gitDir: clonePath(fullName),
+        });
+        if (commit.exitCode !== 0) {
+          throw new Error(failureDetail("ls-tree", outcome));
+        }
+        return [];
+      }
       // 項目は `<mode> <type> <object>\t<path>` の形。パスには空白が入りうるので、タブで分ける。
       return splitNul(outcome.stdout).map((record) => {
         const tab = record.indexOf("\t");

@@ -945,6 +945,25 @@ describe("listFiles", () => {
   );
 });
 
+describe("listFiles on a commit the clone does not have", () => {
+  test.each([
+    ["a folder", ".claude/agents"],
+    ["the whole repository", ""],
+  ])("throws instead of returning nothing (%s)", async (_case, dir) => {
+    commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    const message = await workspace()
+      .listFiles(FULL_NAME, "a".repeat(40), dir)
+      .then(
+        () => "",
+        (error: unknown) => (error instanceof Error ? error.message : ""),
+      );
+
+    expect(message).toStartWith("git ls-tree");
+  });
+});
+
 describe("exportDirectory", () => {
   // 動かす git のリポジトリの準備として、実行ビット、バイナリ、シンボリックリンクを含む1つのコミットを作る。
   function commitSkill(): string {

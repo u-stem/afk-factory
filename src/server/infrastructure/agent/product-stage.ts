@@ -178,12 +178,9 @@ export async function readProductStage(
   sha: string,
   factoryPorts: readonly number[],
 ): Promise<ProductStageRead> {
-  const reading = createReading(
-    git,
-    fullName,
-    sha,
-    await git.listFiles(fullName, sha, ""),
-  );
+  // コミットの木を読めなければ、`listFiles` が投げる。読めなかった拡張を、何もない拡張として通さない。
+  const list = await git.listFiles(fullName, sha, "");
+  const reading = createReading(git, fullName, sha, list);
   const instructions = await reading.text(INSTRUCTIONS_PATH);
   const skills: NamedItem[] = [];
   for (const [name, entries] of reading.children(SKILLS_DIR)) {
