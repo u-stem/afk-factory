@@ -41,6 +41,7 @@ import type {
 import { CiFilesSection } from "@/client/features/work-items/components/ci-files-section";
 import { CloseAndRetryDialog } from "@/client/features/work-items/components/close-and-retry-dialog";
 import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
+import { IntakeNotice } from "@/client/features/work-items/components/intake-notice";
 import {
   KindLabel,
   StatusLabel,
@@ -50,6 +51,7 @@ import { ProgressNote } from "@/client/features/work-items/components/progress-n
 import { RequestChangesDialog } from "@/client/features/work-items/components/request-changes-dialog";
 import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
 import { StallNotice } from "@/client/features/work-items/components/stall-notice";
+import { WithdrawChangeRequestDialog } from "@/client/features/work-items/components/withdraw-change-request-dialog";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import { useDropStaleChangeRequestDraft } from "@/client/features/work-items/hooks/use-drop-stale-change-request-draft";
 import {
@@ -105,6 +107,10 @@ import {
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import { formatDateTime } from "@/shared/date-format";
+import {
+  commentIntakeNotice,
+  hasGithubEntry,
+} from "@/shared/request-entry-text";
 import {
   isRevisionRun,
   progressNoteOf,
@@ -629,6 +635,7 @@ function WorkItemDetailView({
   const edit = useScreenDialog();
   const requestDialog = useScreenDialog();
   const closeAndRetryDialog = useScreenDialog();
+  const withdrawDialog = useScreenDialog();
   // 状態の操作の組。修正依頼のダイアログが、依頼に成功して閉じたときに、入れ替わった操作へフォーカスを移す。
   const actionsGroup = useRef<HTMLDivElement>(null);
   // 完了と中止の項目には、もう依頼を出せない。残った依頼の下書きは捨てる。
@@ -669,6 +676,21 @@ function WorkItemDetailView({
   const cancel = useItemAction(actionTarget, "cancel");
   const retry = useItemAction(actionTarget, "retry");
   const withdraw = useItemAction(actionTarget, "withdraw");
+  // GitHub のコメントを含む依頼は、取り消すと、そのコメントをもう受け取らない。確認を出してから取り消す。
+  const { setOpen: setWithdrawOpen } = withdrawDialog;
+  const queuedHasGithub =
+    item.changeRequest !== null && hasGithubEntry(item.changeRequest.entries);
+  const withdrawControl = useMemo<ActionControl>(
+    () =>
+      queuedHasGithub
+        ? {
+            saving: withdraw.saving,
+            pending: withdraw.pending,
+            start: async () => setWithdrawOpen(true),
+          }
+        : withdraw,
+    [queuedHasGithub, withdraw, setWithdrawOpen],
+  );
   const { setOpen: setRequestOpen } = requestDialog;
   // 「修正依頼」は、API を呼ばずに、ダイアログを開く。
   const requestChanges = useMemo<ActionControl>(
@@ -699,7 +721,7 @@ function WorkItemDetailView({
       retry,
       requestChanges,
       closeAndRetry,
-      withdraw,
+      withdraw: withdrawControl,
     }),
     [
       hold,
@@ -710,7 +732,7 @@ function WorkItemDetailView({
       retry,
       requestChanges,
       closeAndRetry,
-      withdraw,
+      withdrawControl,
     ],
   );
   const resumeHidden = hidesResume(run);
@@ -730,7 +752,7 @@ function WorkItemDetailView({
       retry: retry.start,
       requestChanges: requestChanges.start,
       closeAndRetry: closeAndRetry.start,
-      withdraw: withdraw.start,
+      withdraw: withdrawControl.start,
     }),
     [
       hold.start,
@@ -741,7 +763,7 @@ function WorkItemDetailView({
       retry.start,
       requestChanges.start,
       closeAndRetry.start,
-      withdraw.start,
+      withdrawControl.start,
     ],
   );
   const commands = useMemo<PageCommandGroup>(
@@ -870,6 +892,8 @@ function WorkItemDetailView({
                 omittedText={omittedIssuesText}
                 target={target}
               />
+              {/* GitHub のコメントの受け取りを止めている知らせ。止めた訳と戻し方を出す。 */}
+              <IntakeNotice notice={commentIntakeNotice(item.commentIntake)} />
               {/* CI のファイルの変更で止めた実行の、触れたファイルと「承認して進める」。承認した後の読み直しで、高さごと消える。 */}
               {/* 止めたコミットが替わったときと、読めなかった表示との間では、節を残し、中身をその場で置き換える(key を替えない)。 */}
               <AnimatePresence initial={false}>
@@ -899,7 +923,16 @@ function WorkItemDetailView({
       <RequestChangesDialog
         itemId={item.id}
         runs={runs}
+        queued={item.changeRequest !== null}
         dialog={requestDialog}
+        focusActions={() => focusCurrentAction(actionsGroup.current)}
+      />
+      <WithdrawChangeRequestDialog
+        dialog={withdrawDialog}
+        onConfirm={() => {
+          withdrawDialog.setOpen(false);
+          void withdraw.start();
+        }}
         focusActions={() => focusCurrentAction(actionsGroup.current)}
       />
       <CloseAndRetryDialog

@@ -1,5 +1,6 @@
 import type { AddWorkItemBody } from "@/client/features/work-items/api/work-items-api";
 
+import type { FakeCommentsFile } from "./fake-gh";
 import { STORE_ORIGINS } from "./origins";
 
 /** 実行を流す見本のプロダクトの名前。 */
@@ -290,3 +291,84 @@ export const REVISION_REQUESTS = {
     "選んだ順は、次に開いたときも覚えておいてください。",
   ].join("\n"),
 } as const;
+
+/** PR に付ける、GitHub のコメント1件。偽の gh が答える。ID と `databaseId` は、PR をまたいで重ならない値にする。 */
+export type SeedGithubComment = FakeCommentsFile["comments"][number];
+
+/**
+ * 「ストア」の項目の PR に付ける、GitHub のコメント。流し方(`flow.ts`)が、偽の gh の置き場に書く。
+ *
+ * - `answered`: `merged` の項目。画面からの質問に答えた後に、行コメントと会話のコメントを1件ずつ置く。どちらも末尾が「?」なので、コミットせずに答える
+ * - `revised`: `revised` の項目。3回に分けて、会話の質問を1件ずつ置く。そのつど受け取って答え、画面からの依頼を挟まずに3回続けて、受け取りが止まる
+ * - `revision`: `revision` の項目。行コメントと会話のコメントを1件ずつ置く。実行の枠が埋まっている間は、並んだままになる
+ */
+export const GITHUB_COMMENTS = {
+  answered: [
+    {
+      kind: "review_comment",
+      id: "PRRC_answered_1",
+      databaseId: 5001,
+      body: "ここで送料を足す前の額を返しているのは、意図したものですか?",
+      path: "src/cart/total.ts",
+      line: 42,
+      diffHunk: [
+        "@@ -38,7 +38,7 @@ export function cartTotal(cart: Cart): number {",
+        "   const items = sumItems(cart);",
+        "-  return items;",
+        "+  return items + shippingFee(cart);",
+        " }",
+      ].join("\n"),
+    },
+    {
+      kind: "issue_comment",
+      id: "IC_answered_1",
+      databaseId: 5002,
+      body: "送料が 0 円のときも、同じ処理を通りますか?",
+    },
+  ],
+  revised: [
+    {
+      kind: "issue_comment",
+      id: "IC_revised_1",
+      databaseId: 5101,
+      body: "件名の長さに、上限はありますか?",
+    },
+    {
+      kind: "issue_comment",
+      id: "IC_revised_2",
+      databaseId: 5102,
+      body: "注文番号が 6 桁を超えたときは、どうなりますか?",
+    },
+    {
+      kind: "issue_comment",
+      id: "IC_revised_3",
+      databaseId: 5103,
+      body: "英語版の件名は、どのファイルで決めていますか?",
+    },
+  ],
+  revision: [
+    {
+      kind: "review_comment",
+      id: "PRRC_revision_1",
+      databaseId: 5201,
+      body: "並べ替えの順は、`sortKey` の引数で受け取る形にしてください。",
+      path: "src/search/sort.ts",
+      line: 18,
+      diffHunk: [
+        "@@ -12,6 +12,10 @@ export function sortResults(results: Result[]) {",
+        "   return results;",
+        " }",
+        "+",
+        "+export function sortBy(results: Result[], order: Order) {",
+        "+  return [...results].sort(compare(order));",
+        "+}",
+      ].join("\n"),
+    },
+    {
+      kind: "issue_comment",
+      id: "IC_revision_1",
+      databaseId: 5202,
+      body: "選んだ順を覚える先は、localStorage でよいと思います。",
+    },
+  ],
+} as const satisfies Record<string, readonly SeedGithubComment[]>;

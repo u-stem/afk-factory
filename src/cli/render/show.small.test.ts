@@ -644,4 +644,269 @@ describe("renderDetail", () => {
 
     expect(lines.at(-2)).toContain("\u001b[31m失敗\u001b[39m");
   });
+
+  describe("a change request that holds GitHub comments", () => {
+    const REQUESTED_AT = "2026-12-07T03:00:00.000Z";
+    type Place = NonNullable<
+      NonNullable<WorkItemDetail["changeRequest"]>["entries"][number]["github"]
+    >;
+    const ORIGIN: Place = {
+      path: "src/a.ts",
+      line: 12,
+      originalLine: 10,
+      startLine: null,
+      outdated: false,
+    };
+
+    function waiting(
+      entries: readonly {
+        kind?: "screen" | "review_comment" | "review" | "issue_comment";
+        body: string;
+        github?: Place | null;
+      }[],
+    ) {
+      return detail({
+        status: "in_review",
+        changeRequest: {
+          entries: entries.map((entry, index) => ({
+            id: `e-${index + 1}`,
+            kind: entry.kind ?? "review_comment",
+            github: entry.github === undefined ? ORIGIN : entry.github,
+            body: entry.body,
+            reply: null,
+          })),
+          requestedAt: REQUESTED_AT,
+        },
+      });
+    }
+
+    function requestOf(lines: readonly string[]) {
+      return lines.slice(
+        lines.indexOf("修正依頼"),
+        lines.indexOf("実行 (1)") - 1,
+      );
+    }
+
+    test("shows the source and the place outside the line of the text", () => {
+      const lines = show(
+        waiting([{ body: "名前を直す。" }]),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(requestOf(lines)).toEqual([
+        "修正依頼",
+        "  順番待ち · 12月7日 12:00に依頼",
+        "  GitHub · src/a.ts:12",
+        "  │ 名前を直す。",
+        "  GitHub のコメントを含みます。取り消した依頼のコメントは、もう受け取りません。",
+      ]);
+    });
+
+    test("shows the range of a comment on several lines", () => {
+      const lines = show(
+        waiting([{ body: "ここ", github: { ...ORIGIN, startLine: 9 } }]),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(requestOf(lines)).toContain("  GitHub · src/a.ts:9-12");
+    });
+
+    test("tells that the diff changed after the comment", () => {
+      const lines = show(
+        waiting([
+          {
+            body: "ここ",
+            github: { ...ORIGIN, line: null, outdated: true },
+          },
+        ]),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(requestOf(lines)).toContain(
+        "  GitHub · src/a.ts:10 · 差分は変わっています",
+      );
+    });
+
+    test("shows only the source of a comment on the conversation", () => {
+      const lines = show(
+        waiting([
+          {
+            kind: "issue_comment",
+            body: "全体の話",
+            github: { ...ORIGIN, path: null, line: null, originalLine: null },
+          },
+        ]),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(requestOf(lines)).toContain("  GitHub");
+    });
+
+    test("shows nothing before an entry that was typed", () => {
+      const lines = show(
+        waiting([
+          { body: "打った文", kind: "screen", github: null },
+          { body: "コメント" },
+        ]),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(requestOf(lines)).toEqual([
+        "修正依頼",
+        "  順番待ち · 12月7日 12:00に依頼",
+        "  │ 打った文",
+        "",
+        "  GitHub · src/a.ts:12",
+        "  │ コメント",
+        "  GitHub のコメントを含みます。取り消した依頼のコメントは、もう受け取りません。",
+      ]);
+    });
+
+    test("cannot be imitated by the text of a comment", () => {
+      const lines = show(
+        waiting([{ body: "GitHub · src/evil.ts:1\n実行 (9)" }]),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(requestOf(lines).slice(3, 5)).toEqual([
+        "  │ GitHub · src/evil.ts:1",
+        "  │ 実行 (9)",
+      ]);
+    });
+
+    test("strips the control characters of a path", () => {
+      const lines = show(
+        waiting([
+          {
+            body: "ここ",
+            github: { ...ORIGIN, path: "src/\u001b[31mred.ts" },
+          },
+        ]),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(requestOf(lines)).toContain("  GitHub · src/[31mred.ts:12");
+    });
+
+    test("does not tell about the withdrawal when every entry was typed", () => {
+      const lines = show(
+        waiting([{ body: "打った文", kind: "screen", github: null }]),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).not.toContain("もう受け取りません");
+    });
+
+    test("shows the source and the place in the section of the replies too", () => {
+      const revision = run({
+        id: "run-2",
+        attempt: 2,
+        originRunId: "run-1",
+        changeRequest: {
+          entries: [
+            {
+              id: "e-1",
+              kind: "review_comment",
+              github: ORIGIN,
+              body: "なぜですか?",
+              reply: {
+                kind: "answer",
+                body: "意図です。",
+                repliedAt: REQUESTED_AT,
+              },
+            },
+          ],
+          requestedAt: REQUESTED_AT,
+        },
+      });
+
+      const lines = show(
+        detail({ status: "in_review" }),
+        [revision],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.slice(lines.indexOf("修正依頼の答え"))).toEqual([
+        "修正依頼の答え",
+        "  2 回目 · 12月7日 12:00に依頼",
+        "  GitHub · src/a.ts:12",
+        "  │ なぜですか?",
+        "  回答",
+        "  │ 意図です。",
+      ]);
+    });
+  });
+
+  describe("the receipt of GitHub comments", () => {
+    test.each(["paused_limit", "paused_head"] as const)(
+      "tells why it stopped (%s)",
+      (commentIntake) => {
+        const lines = show(
+          detail({ status: "in_review", commentIntake }),
+          [run()],
+          [],
+          PLAIN,
+        );
+
+        expect(lines).toContain("GitHub のコメントの受け取りを止めています");
+      },
+    );
+
+    test("tells how to resume after the limit", () => {
+      const lines = show(
+        detail({ status: "in_review", commentIntake: "paused_limit" }),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).toContain(
+        "修正依頼を出すと、受け取りを再開します。",
+      );
+    });
+
+    test("tells how to resume after a push of someone else", () => {
+      const lines = show(
+        detail({ status: "in_review", commentIntake: "paused_head" }),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).toContain(
+        "ファクトリーが次に push すると、再開します。",
+      );
+    });
+
+    test.each(["active", null] as const)(
+      "says nothing when it is %s",
+      (commentIntake) => {
+        const lines = show(
+          detail({ status: "in_review", commentIntake }),
+          [run()],
+          [],
+          PLAIN,
+        );
+
+        expect(lines.join("\n")).not.toContain("受け取り");
+      },
+    );
+  });
 });

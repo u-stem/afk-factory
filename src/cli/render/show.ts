@@ -7,6 +7,14 @@ import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { formatDateTime } from "@/shared/date-format";
 import { formatMinutes, formatUsd } from "@/shared/duration";
 import {
+  commentIntakeNotice,
+  entryLocation,
+  GITHUB_SOURCE_LABEL,
+  hasGithubEntry,
+  OUTDATED_LABEL,
+  WITHDRAW_GITHUB_NOTE,
+} from "@/shared/request-entry-text";
+import {
   FAILURE_LABELS,
   REPLY_KIND_LABELS,
   RUN_RESULT_LABELS,
@@ -34,6 +42,7 @@ const DESCRIPTION_PREFIX_WIDTH = displayWidth(`  ${BORDER} `, {
 type Detail = Safe<WorkItemDetail>;
 type Runs = readonly Safe<Run>[];
 type Products = readonly Safe<Product>[];
+type Entry = NonNullable<Detail["changeRequest"]>["entries"][number];
 
 // 今の実行。待機中に戻した項目(やり直した項目)は、前の実行を今の実行として出さない。
 function currentRun(detail: Detail, runs: Runs) {
@@ -140,9 +149,30 @@ function bordered(text: string, empty: string, env: RenderEnv): string[] {
 }
 
 /**
+ * GitHub のコメントの出どころの行。`GitHub · src/a.ts:12 · 差分は変わっています` の形で、線を引かずに、控えめに出す。
+ *
+ * 本文の行は、いつも線から始まる。この行は線がないので、本文が出どころを偽れない。
+ * 場所のファイルは、サーバーの値で、洗ってある(`Safe`)。1行に直して出す。
+ * 画面と端末で打った中身には、何も出さない。
+ */
+function entryHeader(entry: Entry, env: RenderEnv): string[] {
+  const { github } = entry;
+  if (github === null) return [];
+  const location = entryLocation(github);
+  const parts = [
+    GITHUB_SOURCE_LABEL,
+    ...(location === undefined ? [] : [toOneLine(location)]),
+    ...(github.outdated ? [OUTDATED_LABEL] : []),
+  ];
+  return [`  ${env.style.dim(parts.join(" · "))}`];
+}
+
+/**
  * 並んでいる修正依頼の節。依頼した時刻と、中身を出す。
  *
  * 中身は、並び順に、空の行で分けて出す。説明と同じく、左に線を引く。人が書いたとは限らない文なので、後ろの「実行」の節を偽れない。
+ * GitHub のコメントを含むときは、中身ごとに、出どころの行(`entryHeader`)を、線の外に置く。
+ * 取り下げると、そのコメントを受け取り直さないことを、最後の行に添える。
  */
 function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
   const { changeRequest } = detail;
@@ -153,14 +183,41 @@ function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
     env.now,
     env.timeZone,
   );
+  const { entries } = changeRequest;
+  const body = hasGithubEntry(entries)
+    ? entries.flatMap((entry, index) => [
+        ...(index === 0 ? [] : [""]),
+        ...entryHeader(entry, env),
+        ...bordered(entry.body, "内容はありません。", env),
+      ])
+    : bordered(
+        entries.map((entry) => entry.body).join("\n\n"),
+        "内容はありません。",
+        env,
+      );
   return [
     style.bold("修正依頼"),
     `  ${style.dim(`順番待ち · ${at}に依頼`)}`,
-    ...bordered(
-      changeRequest.entries.map((entry) => entry.body).join("\n\n"),
-      "内容はありません。",
-      env,
-    ),
+    ...body,
+    // 取り下げたコメントは、受け取り直さない。取り下げる前に、読めるようにする。
+    ...(hasGithubEntry(entries)
+      ? [`  ${style.dim(WITHDRAW_GITHUB_NOTE)}`]
+      : []),
+    "",
+  ];
+}
+
+/**
+ * GitHub のコメントの受け取りを止めているときの節。止めた理由と、戻し方を出す。
+ *
+ * 受け取っているとき(`active`)と、対象でない項目は、何も出さない。
+ */
+function commentIntakeLines(detail: Detail, env: RenderEnv): string[] {
+  const notice = commentIntakeNotice(detail.commentIntake);
+  if (notice === undefined) return [];
+  return [
+    env.style.bold(notice.title),
+    `  ${env.style.dim(notice.detail)}`,
     "",
   ];
 }
@@ -194,6 +251,7 @@ function replyLines(runs: Runs, env: RenderEnv): string[][] {
         `  ${style.dim(`${run.attempt} 回目 · ${at}に依頼`)}`,
         ...request.entries.flatMap((entry, index) => [
           ...(index === 0 ? [] : [""]),
+          ...entryHeader(entry, env),
           ...bordered(entry.body, "内容はありません。", env),
           ...(entry.reply === null
             ? []
@@ -271,6 +329,7 @@ export function renderDetail(
     style.bold("説明"),
     ...bordered(detail.description, "説明はありません。", env),
     "",
+    ...commentIntakeLines(detail, env),
     ...changeRequestLines(detail, env),
   ];
   if (runs.length === 0) {

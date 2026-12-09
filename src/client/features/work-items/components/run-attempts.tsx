@@ -41,6 +41,13 @@ import {
 import { cn } from "@/client/lib/utils";
 import { formatDateTime } from "@/shared/date-format";
 import {
+  entryLocation,
+  GITHUB_SOURCE_LABEL,
+  hasGithubEntry,
+  OUTDATED_LABEL,
+  WITHDRAW_GITHUB_NOTE,
+} from "@/shared/request-entry-text";
+import {
   isRevisionRun,
   REPLY_KIND_LABELS,
   REVISION_MARK,
@@ -188,10 +195,36 @@ function EntryReply({ reply }: { reply: NonNullable<RequestEntry["reply"]> }) {
   );
 }
 
+// GitHub のコメントの出どころ。小さく控えめな文字で、文の上に置く。「GitHub」、コメントを付けた場所、差分が変わった印の順である。
+// 場所のファイルは、リポジトリが決めた名前なので、コードの字体で、どこでも折る。画面で打った中身には、何も出さない。
+function EntrySource({
+  github,
+}: {
+  github: NonNullable<RequestEntry["github"]>;
+}) {
+  const location = entryLocation(github);
+  return (
+    <p className="mb-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
+      <span>{GITHUB_SOURCE_LABEL}</span>
+      {location !== undefined && (
+        <span className="font-mono break-all">{location}</span>
+      )}
+      {github.outdated && <span>{OUTDATED_LABEL}</span>}
+    </p>
+  );
+}
+
 // 修正の実行に頼んだことを、そのままの文字で出す。行の区切りを残し、Markdown や HTML としては読まない(信頼しないデータ)。
-// 中身は、並び順に、1件ずつの段落にする。答えがあれば、その中身の下に出す。
+// 中身は、並び順に、1件ずつの段落にする。GitHub のコメントには、出どころを文の上に出す。答えがあれば、その中身の下に出す。
 // 見た目は、失敗の出力の箱と同じ控えめなトークンにする。
-function RequestContent({ entries }: { entries: readonly RequestEntry[] }) {
+// `withdrawNote` が真なら、並んでいる依頼の取り消しで、GitHub のコメントを受け取り直さないことを、箱の下に添える。
+function RequestContent({
+  entries,
+  withdrawNote = false,
+}: {
+  entries: readonly RequestEntry[];
+  withdrawNote?: boolean;
+}) {
   const labelId = useId();
   return (
     <div
@@ -204,12 +237,18 @@ function RequestContent({ entries }: { entries: readonly RequestEntry[] }) {
       </p>
       {entries.map((entry, index) => (
         <div key={entry.id} className={cn(index === 0 ? "mt-1" : "mt-3")}>
+          {entry.github !== null && <EntrySource github={entry.github} />}
           <p className="text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
             <Phrases text={entry.body} />
           </p>
           {entry.reply !== null && <EntryReply reply={entry.reply} />}
         </div>
       ))}
+      {withdrawNote && hasGithubEntry(entries) && (
+        <p className="mt-3 text-xs text-muted-foreground text-pretty">
+          <Phrases text={WITHDRAW_GITHUB_NOTE} />
+        </p>
+      )}
     </div>
   );
 }
@@ -532,7 +571,7 @@ function QueuedAttempt({
       />
       <div id={bodyId}>
         <AttemptBody show={open}>
-          <RequestContent entries={request.entries} />
+          <RequestContent entries={request.entries} withdrawNote />
         </AttemptBody>
       </div>
     </AttemptItem>

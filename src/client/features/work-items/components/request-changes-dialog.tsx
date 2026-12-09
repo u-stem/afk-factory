@@ -22,29 +22,38 @@ import {
 import { useFormDialogLifecycle } from "@/client/hooks/use-form-dialog-lifecycle";
 import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 
+/** 依頼が並んでいないときの、ダイアログの説明。 */
+const DESCRIPTION = "同じ PR にコミットを足して直します。";
+
+/** 依頼が並んでいるときの、ダイアログの説明。新しい依頼は作らず、並んでいる依頼の末尾に足す。 */
+const QUEUED_DESCRIPTION =
+  "並んでいる修正依頼に、この内容を足します。実行を始める前なので、まとめて直します。";
+
 /**
  * 修正依頼のダイアログ。詳細の画面の「修正依頼」から開く。
  *
  * 形と動きは、編集のダイアログと同じにする。入力は下書きとして残り、「破棄」で捨てる。
  * 依頼に成功したら、画面の読み直しを待ってから閉じる。成功はトーストで知らせない。
- * 閉じると、上の帯が「依頼の取り消し」に替わり、実行のタブに並んだ依頼が出るため。
+ * 閉じると、上の帯に「依頼の取り消し」が加わり(並んでいたときは、並んだ依頼に中身が足され)、実行のタブに並んだ依頼が出るため。
  * 依頼の数に上限は置かない。修正が続いているときは、入力欄の上に、やり直せることを静かに添える(`revisionStreakNotice`)。
  *
  * @param itemId 依頼を出す作業項目の ID。
  * @param runs 作業項目の実行。新しい順。修正が続いているかを決めるのに使う。
- * 依頼に成功して閉じるときは、押した「修正依頼」が「依頼の取り消し」と入れ替わっているので、開く前の要素へは戻さず、今ある操作へフォーカスを移す。
- *
+ * @param queued 実行を始めていない依頼が並んでいるか。並んでいれば、その依頼に内容を足す。
  * @param dialog 画面が持つダイアログの開閉(`useScreenDialog`)。
  * @param focusActions 状態の操作の、今ある最初のボタンへフォーカスを移す関数。依頼に成功して閉じたときに使う。
+ *   ボタンの組が変わるので、開く前の要素へは戻さず、今ある操作へ移す。
  */
 export function RequestChangesDialog({
   itemId,
   runs,
+  queued,
   dialog,
   focusActions,
 }: {
   itemId: string;
   runs: readonly Run[];
+  queued: boolean;
   dialog: ReturnType<typeof useScreenDialog>;
   focusActions: () => void;
 }) {
@@ -73,7 +82,7 @@ export function RequestChangesDialog({
       open={open}
       onOpenChange={setOpen}
       title="修正依頼"
-      description="同じ PR にコミットを足して直します。"
+      description={queued ? QUEUED_DESCRIPTION : DESCRIPTION}
       {...dialogProps}
       onSubmit={() => {
         void form.submit();
