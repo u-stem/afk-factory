@@ -27,10 +27,11 @@ export function toActionResult(
  * 欄のエラーの応答(400 など)を、失敗の理由に直す。
  *
  * @param response 本文に `errors` を持つ応答。
- * @returns 本文のエラーを持つ `invalid`。本文が JSON として読めないときは `server`。
+ * @returns 本文のエラーを持つ `invalid`。本文が JSON として読めないときと、`errors` の並びを持たないときは `server`。
  */
 export async function readFieldErrors<E>(response: {
-  readonly json: () => Promise<{ readonly errors: readonly E[] }>;
+  // RPC の型は `errors` を約束するが、途中の代理などが別の本文(`null` など)を返すことがある。
+  readonly json: () => Promise<{ readonly errors?: readonly E[] } | null>;
 }): Promise<
   | {
       readonly ok: false;
@@ -40,6 +41,7 @@ export async function readFieldErrors<E>(response: {
   | { readonly ok: false; readonly reason: "server" }
 > {
   const payload = await response.json().catch(() => undefined);
-  if (payload === undefined) return { ok: false, reason: "server" };
-  return { ok: false, reason: "invalid", errors: payload.errors };
+  const errors = payload?.errors;
+  if (!Array.isArray(errors)) return { ok: false, reason: "server" };
+  return { ok: false, reason: "invalid", errors };
 }
