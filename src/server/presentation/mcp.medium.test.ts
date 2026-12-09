@@ -282,7 +282,9 @@ describe("the MCP entry with a real database", () => {
 
     expect(result.structuredContent).toMatchObject({
       pullRequestCount: 0,
+      mergedUntouched: { numerator: 0, denominator: 0 },
       mergedWithoutHumanCommits: { numerator: 0, denominator: 0 },
+      humanChangeRequestTotal: 0,
       medianMsToPullRequest: null,
     });
   });

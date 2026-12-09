@@ -233,6 +233,42 @@
   - NULL は、まだマージされていないか、数えられなかったか、PR を閉じた実行である
   - 後から埋めない
 
+### change_requests
+
+| 列              | 型      | 意味                                                                        |
+| --------------- | ------- | --------------------------------------------------------------------------- |
+| `id`            | text    | 主キー。NOT NULL                                                            |
+| `work_item_id`  | text    | 依頼を出した作業項目。NOT NULL。`work_items.id` への外部キー                |
+| `origin_run_id` | text    | PR を作った実行。NOT NULL。`runs.id` への外部キー                           |
+| `source`        | text    | 出どころ。NOT NULL。今ある値は `human`（人）だけ                            |
+| `findings`      | text    | 依頼の本文。NOT NULL                                                        |
+| `requested_at`  | integer | 依頼した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                      |
+| `run_id`        | text    | 依頼で始めた実行。`runs.id` への外部キー。NULL なら、まだ実行を始めていない |
+| `withdrawn_at`  | integer | 取り下げた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、取り下げていない |
+
+- 確認待ちの PR への修正依頼を、1件1行で持つ
+  - 行を書くのは、修正依頼の機能である
+  - 数字の集計は、行を読むだけで、書かない（[metrics.md](../guide/metrics.md)）
+- `origin_run_id` は、PR を作った実行を指す
+  - 同じ作業項目に実行が複数あっても、依頼を数える先は、PR を作った実行になる
+  - 依頼で始めた実行（`run_id`）は、数える先を変えない
+- `run_id` は、依頼で実行を始めたときに書く
+  - 一意の索引を置く
+    - 1つの実行は、1つの依頼だけで始まるため
+    - NULL は重ならない
+  - 集計は、`run_id` が NULL でない依頼だけを数える
+    - 待っている依頼と、実行を始める前に取り下げた依頼は、人の手として数えない
+    - 実行を始めた後に取り下げた依頼は数える
+    - `withdrawn_at` は見ない
+- `source` の値は、domain が決める
+  - 値は、`src/server/domain/change-request.ts` の `HUMAN_CHANGE_REQUEST_SOURCE` にある
+  - 集計は、`human` の依頼だけを数える
+  - CHECK 制約は付けない（「列と制約の決まり」）
+- `work_item_id` と `origin_run_id` に索引を置く
+  - 外部キーの子の列で、作業項目と実行を完全に消すときの参照の検査が、表を総なめにしないため
+  - `origin_run_id` の索引は、PR を作った実行ごとの数え上げにも使う
+- 作業項目を完全に消すときは、その項目の `change_requests` も消す（消す順は「削除」を参照）
+
 ### work_item_status_changes
 
 | 列             | 型      | 意味                                                                      |
@@ -367,9 +403,13 @@
 - 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
   - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
   - ちょうど保持期間の行も消す
-  - 消すときは、先にその項目の状態の履歴（`work_item_status_changes`）を消し、次に `runs` を消す
-    - 履歴が実行と作業項目を、実行が作業項目を外部キーで指し、親の削除を止めるため
-    - 実行や履歴だけが消えた状態を残さないよう、同じトランザクションで消す
+  - 消すときは、先にその項目の次の2つを消し、次に `runs` を消す
+    - 状態の履歴（`work_item_status_changes`）
+    - 修正依頼（`change_requests`）
+  - この順に消すのは、次の外部キーが親の削除を止めるため
+    - 履歴と修正依頼が、実行と作業項目を指す
+    - 実行が、作業項目を指す
+  - 実行、履歴、修正依頼の一部だけが消えた状態を残さないよう、同じトランザクションで消す
   - 完全に消す作業項目の実行は、実行のフォルダごと片付ける予定（`run_cleanups`）を、同じトランザクションで足す
     - 実行の行は消えるので、片付けに要る値（リポジトリとブランチ）を予定に写す
 

@@ -4,6 +4,7 @@ import { getTableName } from "drizzle-orm";
 import { getTableConfig, SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 
 import {
+  changeRequests,
   products,
   repositories,
   runs,
@@ -46,11 +47,20 @@ describe("schema", () => {
     ).toEqual(["work_items", "runs"]);
   });
 
+  test("refers to the work items and the runs from the change requests", () => {
+    const { foreignKeys } = getTableConfig(changeRequests);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["work_items", "runs", "runs"]);
+  });
+
   test.each([
     ["repositories", repositories, [undefined]],
     ["work_items", workItems, [undefined]],
     ["runs", runs, [undefined]],
     ["work_item_status_changes", workItemStatusChanges, [undefined, undefined]],
+    ["change_requests", changeRequests, [undefined, undefined, undefined]],
   ] as const)(
     "gives the foreign keys no ON DELETE action (%s)",
     (_case, table, expected) => {
@@ -59,6 +69,25 @@ describe("schema", () => {
       expect(foreignKeys.map((key) => key.onDelete)).toEqual([...expected]);
     },
   );
+
+  // 外部キーの子の列の索引。完全に消すときの確かめと、PR を作った実行ごとの数え上げが引く。
+  test("indexes the columns of the change requests that refer to the work items and the runs", () => {
+    const { indexes } = getTableConfig(changeRequests);
+
+    expect(
+      indexes.map((index) => [
+        index.config.name,
+        index.config.unique,
+        index.config.columns.map((column) =>
+          "name" in column ? column.name : undefined,
+        ),
+      ]),
+    ).toEqual([
+      ["change_requests_work_item_id_idx", false, ["work_item_id"]],
+      ["change_requests_origin_run_id_idx", false, ["origin_run_id"]],
+      ["change_requests_run_id_unique", true, ["run_id"]],
+    ]);
+  });
 
   test.each([
     ["products", products],

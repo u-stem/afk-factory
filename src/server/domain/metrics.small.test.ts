@@ -16,13 +16,17 @@ const EMPTY: MetricsInput = {
   mergedItemRuns: [],
 };
 
-function merged(humanCommitCount: number | null = 0): PullRequestOutcome {
+function merged(
+  humanCommitCount: number | null = 0,
+  humanChangeRequestCount = 0,
+): PullRequestOutcome {
   return {
     runId: "run-1",
     workItemId: "item-1",
     outcome: "merged",
     closeReason: null,
     humanCommitCount,
+    humanChangeRequestCount,
     fixCount: 0,
     createdAt: 0,
     reviewedAt: HOUR,
@@ -31,8 +35,13 @@ function merged(humanCommitCount: number | null = 0): PullRequestOutcome {
 
 function closed(
   closeReason: PullRequestOutcome["closeReason"] = null,
+  humanChangeRequestCount = 0,
 ): PullRequestOutcome {
-  return { ...merged(null), outcome: "closed", closeReason };
+  return {
+    ...merged(null, humanChangeRequestCount),
+    outcome: "closed",
+    closeReason,
+  };
 }
 
 function started(overrides: Partial<StartedRun> = {}): StartedRun {
@@ -102,6 +111,74 @@ describe("computeMetrics", () => {
       expect(
         computeMetrics({ ...EMPTY, pullRequests }).mergedWithoutHumanCommits,
       ).toEqual(expected);
+    },
+  );
+
+  test.each([
+    [
+      "a merge without human commits and requests",
+      [merged(0, 0)],
+      { numerator: 1, denominator: 1 },
+    ],
+    [
+      "a merge with a human change request",
+      [merged(0, 1)],
+      { numerator: 0, denominator: 1 },
+    ],
+    [
+      "a merge with a human commit",
+      [merged(1, 0)],
+      { numerator: 0, denominator: 1 },
+    ],
+    ["a merge with both", [merged(2, 3)], { numerator: 0, denominator: 1 }],
+    [
+      "a closed pull request",
+      [merged(0, 0), closed()],
+      { numerator: 1, denominator: 2 },
+    ],
+    [
+      "a closed pull request with a human change request",
+      [merged(0, 0), closed(null, 2)],
+      { numerator: 1, denominator: 2 },
+    ],
+    [
+      "an uncounted merge",
+      [merged(null, 0), merged(0, 0)],
+      { numerator: 1, denominator: 1 },
+    ],
+    ["nothing", [], { numerator: 0, denominator: 0 }],
+  ])(
+    "rates the merges with no human commit and no human change request among the ended pull requests (%s)",
+    (_case, pullRequests, expected) => {
+      expect(
+        computeMetrics({ ...EMPTY, pullRequests }).mergedUntouched,
+      ).toEqual(expected);
+    },
+  );
+
+  test("keeps the rate without human commits whatever the change requests are", () => {
+    const metrics = computeMetrics({
+      ...EMPTY,
+      pullRequests: [merged(0, 2), merged(1, 0)],
+    });
+
+    expect(metrics.mergedWithoutHumanCommits).toEqual({
+      numerator: 1,
+      denominator: 2,
+    });
+  });
+
+  test.each([
+    ["no pull request", [], 0],
+    ["merges and closed pull requests", [merged(0, 2), closed(null, 1)], 3],
+    ["an uncounted merge", [merged(null, 2), merged(0, 1)], 3],
+    ["pull requests without requests", [merged(), closed()], 0],
+  ])(
+    "adds up the human change requests of the ended pull requests (%s)",
+    (_case, pullRequests, expected) => {
+      expect(
+        computeMetrics({ ...EMPTY, pullRequests }).humanChangeRequestTotal,
+      ).toBe(expected);
     },
   );
 

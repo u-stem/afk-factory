@@ -28,6 +28,7 @@ import {
 import { planMove } from "@/server/domain/work-item-order";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  changeRequests,
   counters,
   products,
   runCleanups,
@@ -303,7 +304,7 @@ export function createSqliteWorkItemRepository(
       // Date は、domain と application が Date の global を使わないので、ここで作る。
       const threshold = new Date(thresholdMs);
       const expired = lte(workItems.deletedAt, threshold);
-      // 外部キーが項目の削除を止めるので、先にその項目の履歴と実行を消す。同じトランザクションで消し、履歴や実行だけが消えた状態を残さない。
+      // 外部キーが項目の削除を止めるので、先にその項目の履歴と修正依頼と実行を消す。同じトランザクションで消し、履歴や実行だけが消えた状態を残さない。
       // 実行の片付けの予定も、同じトランザクションで足す。実行の行だけが消え、worktree が残ったままにならないため。
       // IMMEDIATE で始める理由は `move` と同じ。
       return db.transaction(
@@ -332,9 +333,12 @@ export function createSqliteWorkItemRepository(
               dueAtMs: nowMs,
             });
           }
-          // 履歴は実行と作業項目を指すので、先に消す。
+          // 履歴と修正依頼は、実行と作業項目を指すので、先に消す。
           tx.delete(workItemStatusChanges)
             .where(inArray(workItemStatusChanges.workItemId, expiredIds))
+            .run();
+          tx.delete(changeRequests)
+            .where(inArray(changeRequests.workItemId, expiredIds))
             .run();
           tx.delete(runs).where(inArray(runs.workItemId, expiredIds)).run();
           return tx

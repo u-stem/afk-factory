@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -230,6 +230,42 @@ export const workItemStatusChanges = sqliteTable(
     // 外部キーの子の列に索引を置く。作業項目と実行を完全に消すときの外部キーの確かめが、表を総なめにしないため。
     index("work_item_status_changes_work_item_id_idx").on(table.workItemId),
     index("work_item_status_changes_run_id_idx").on(table.runId),
+  ],
+);
+
+// 確認待ちの PR に出した修正依頼。PR を作った実行(`origin_run_id`)ごとに数える。
+// 実行を始めるまでは `run_id` が NULL で、始めた修正の実行を `run_id` で指す。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const changeRequests = sqliteTable(
+  "change_requests",
+  {
+    id: text("id").primaryKey(),
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    workItemId: text("work_item_id")
+      .notNull()
+      .references(() => workItems.id),
+    // PR を作った実行。同じ作業項目の別の実行ではなく、この実行の PR への依頼として数える。
+    originRunId: text("origin_run_id")
+      .notNull()
+      .references(() => runs.id),
+    // 出どころ。値は domain が決め(`HUMAN_CHANGE_REQUEST_SOURCE`)、CHECK を付けない。
+    source: text("source").notNull(),
+    // 依頼の本文。
+    findings: text("findings").notNull(),
+    // 依頼した時刻。UTC のミリ秒。DB の既定値は付けない。
+    requestedAt: integer("requested_at", { mode: "timestamp_ms" }).notNull(),
+    // この依頼で始めた修正の実行。始めるまでは NULL。1つの実行は、1つの依頼だけで始まる。
+    runId: text("run_id").references(() => runs.id),
+    // 取り下げた時刻。UTC のミリ秒。取り下げていなければ NULL。
+    withdrawnAt: integer("withdrawn_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    // 外部キーの子の列に索引を置く。作業項目と実行を完全に消すときの外部キーの確かめと、
+    // PR を作った実行ごとの数え上げが、表を総なめにしないため。
+    index("change_requests_work_item_id_idx").on(table.workItemId),
+    index("change_requests_origin_run_id_idx").on(table.originRunId),
+    // 実行を指す列は、1つの実行に1つの依頼だけを許す。NULL は重ならない。
+    uniqueIndex("change_requests_run_id_unique").on(table.runId),
   ],
 );
 

@@ -464,7 +464,7 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
     {
       title: "Get metrics",
       description:
-        "Get the numbers of the factory for a period: pull requests merged or closed (with the reasons for closing), the share merged without commits added by a human, the average number of fixes, the share of runs that stopped, retries, the median time to a pull request, and the cost and active time per merge. Dates are in Japan time; until includes the whole day. A number that cannot be computed is null.",
+        "Get the numbers of the factory for a period: pull requests merged or closed (with the reasons for closing), the share merged with no commit and no change request from a human (mergedUntouched, the main number), the share merged without commits added by a human, the total of human change requests that started a run, the average number of fixes, the share of runs that stopped, retries, the median time to a pull request, and the cost and active time per merge. Dates are in Japan time; until includes the whole day. A number that cannot be computed is null.",
       inputSchema: metricsInput,
       outputSchema: metrics,
       annotations: READ_ONLY,

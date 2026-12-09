@@ -5,6 +5,7 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   lt,
   ne,
   type SQL,
@@ -12,6 +13,7 @@ import {
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import type { MetricsSource } from "@/server/application/ports/metrics-source";
+import { HUMAN_CHANGE_REQUEST_SOURCE } from "@/server/domain/change-request";
 import type {
   MetricsPeriod,
   PullRequestOutcome,
@@ -21,6 +23,7 @@ import { isCloseReason, isRunResult } from "@/server/domain/run";
 import { SETUP_KIND } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  changeRequests,
   runs,
   workItems,
   workItemStatusChanges,
@@ -71,6 +74,32 @@ function reviewTimes(
   return times;
 }
 
+// PR を作った実行ごとに、人が出した修正依頼のうち、実行を始めたものの数。
+// 実行を始めていない依頼(待っているものと、始める前に取り下げたもの)は、人の手が入ったとは数えない。
+// 取り下げた時刻は見ない。実行を始めた後に取り下げても、その実行は動いたため。
+function humanChangeRequestCounts(
+  db: AppDatabase,
+  runIds: readonly string[],
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  // 空の `IN ()` は書けないので、読まずに返す。
+  if (runIds.length === 0) return counts;
+  const rows = db
+    .select({ runId: changeRequests.originRunId, total: count() })
+    .from(changeRequests)
+    .where(
+      and(
+        inArray(changeRequests.originRunId, [...runIds]),
+        eq(changeRequests.source, HUMAN_CHANGE_REQUEST_SOURCE),
+        isNotNull(changeRequests.runId),
+      ),
+    )
+    .groupBy(changeRequests.originRunId)
+    .all();
+  for (const row of rows) counts.set(row.runId, row.total);
+  return counts;
+}
+
 function readPullRequests(
   db: AppDatabase,
   period: MetricsPeriod,
@@ -97,10 +126,9 @@ function readPullRequests(
     )
     .orderBy(asc(workItemStatusChanges.id))
     .all();
-  const reviewed = reviewTimes(
-    db,
-    rows.map((row) => row.runId),
-  );
+  const runIds = rows.map((row) => row.runId);
+  const reviewed = reviewTimes(db, runIds);
+  const requested = humanChangeRequestCounts(db, runIds);
   return rows.map((row) => {
     const { closeReason } = row;
     // 閉じた理由は DB では検査しない文字列なので、読み戻すときに確かめる(保存先の `toRun` と同じ)。
@@ -115,6 +143,7 @@ function readPullRequests(
       outcome: row.reason === "pr_merged" ? "merged" : "closed",
       closeReason,
       humanCommitCount: row.humanCommitCount,
+      humanChangeRequestCount: requested.get(row.runId) ?? 0,
       fixCount: row.fixCount,
       createdAt: row.createdAt.getTime(),
       reviewedAt: reviewed.get(row.runId) ?? null,
