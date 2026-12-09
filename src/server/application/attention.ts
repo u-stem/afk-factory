@@ -48,6 +48,14 @@ export type Attention =
       /** 新しい方の実行の作業項目。 */
       readonly workItemId: string;
       readonly title: string;
+    }
+  | {
+      readonly key: string;
+      /** 確認待ちの項目の、最新の修正依頼を、直せなかった。 */
+      readonly kind: "change_request_failed";
+      readonly failureKind: FailureKind;
+      readonly workItemId: string;
+      readonly title: string;
     };
 
 // 着手しなかった理由から、人の出番の項目を作る。人の出番でない理由は、何も作らない。
@@ -81,12 +89,14 @@ function failedKind(run: Run): FailureKind | null {
  * 今、人の出番になっているものを集める。
  *
  * 「今何が本当か」だけを返す。前に知らせたかは見ない。知らせるかの判断は、画面が持つ。
- * 人の出番は、次の4つである。
+ * 人の出番は、次の5つである。
  *
  * - 着手の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まっている(`classifyIdleReason`)
  * - 確認待ちが上限に達している
  * - CI のファイルの変更で一時停止した項目が、人の承認を待っている。「再開」を求めた後は、待っていない
- * - 直近に終わった2回の実行が、同じ理由で続けて失敗した。ファクトリーが打ち切った実行(`isAbortedRun`)は、数えない
+ * - 直近に終わった2回の実行が、同じ理由で続けて失敗した。ファクトリーが打ち切った実行(`isAbortedRun`)と、修正の実行は、数えない
+ * - 確認待ちの項目の、最新の実行が、失敗した修正の実行である。修正の実行は項目を失敗にしないので、ほかに気づく場所がない。
+ *   新しい実行が始まるか、項目が確認待ちを離れると、現れなくなる
  *
  * 利用者が止めた一時停止と、ファクトリーが止まった一時停止は含めない。止めた本人には、言わなくても分かるため。
  * 利用の上限で止めた一時停止は、解除されれば自分で再開するので含めない。
@@ -95,14 +105,16 @@ function failedKind(run: Run): FailureKind | null {
  *   `inReviewCount` は、確認待ちの項目の数。確認待ちの上限の文に書く。
  *   `pausedRuns` は、生きている一時停止の実行(`livePausedRuns`)。
  *   `recentlyFinished` は、直近に終わった実行。終わった時刻の新しい順。打ち切られた実行を除いて2件残る数を渡す。
+ *   `failedRevisions` は、最新の実行が失敗した修正の実行である、確認待ちの項目の、その実行(`listFailedRevisionsInReview`)。
  *   `workItems` は、項目の名前とプロダクトを引く保存先。
- * @returns 人の出番の項目。着手、判断、失敗の順。
+ * @returns 人の出番の項目。着手、判断、失敗、直せなかった修正依頼の順。
  */
 export function listAttention(input: {
   readonly idleReason: StartIdleReason | null;
   readonly inReviewCount: number;
   readonly pausedRuns: readonly Run[];
   readonly recentlyFinished: readonly Run[];
+  readonly failedRevisions: readonly Run[];
   readonly workItems: Pick<WorkItemRepository, "findById">;
 }): readonly Attention[] {
   const decisions = input.pausedRuns.flatMap((run): Attention[] => {
@@ -151,9 +163,25 @@ export function listAttention(input: {
         ]
       : [];
 
+  const failedRequests = input.failedRevisions.flatMap((run): Attention[] => {
+    const failureKind = failedKind(run);
+    const owner = input.workItems.findById(run.workItemId);
+    if (failureKind === null || owner === undefined) return [];
+    return [
+      {
+        key: `change_request:${run.id}`,
+        kind: "change_request_failed",
+        failureKind,
+        workItemId: run.workItemId,
+        title: owner.title,
+      },
+    ];
+  });
+
   return [
     ...idleAttention(input.idleReason, input.inReviewCount),
     ...decisions,
     ...repeated,
+    ...failedRequests,
   ];
 }

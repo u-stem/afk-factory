@@ -95,7 +95,10 @@ export function createGetFactory(deps: {
     FactoryStatus,
     "login" | "loginCommand" | "lastRateLimit"
   >;
-  readonly runs: Pick<RunRepository, "findRunning" | "listPaused">;
+  readonly runs: Pick<
+    RunRepository,
+    "findRunning" | "listPaused" | "listFailedRevisionsInReview"
+  >;
   readonly control: Pick<RunControl, "hasActive">;
   /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
   readonly finishedRuns: { readonly recent: () => readonly Run[] };
@@ -206,6 +209,7 @@ export function createGetFactory(deps: {
         inReviewCount,
         pausedRuns: paused,
         recentlyFinished: deps.finishedRuns.recent(),
+        failedRevisions: deps.runs.listFailedRevisionsInReview(),
         workItems: deps.workItems,
       }),
     };

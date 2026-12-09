@@ -52,6 +52,7 @@ function urlOf(entry: AttentionEntry): string {
       return tabPath("attention");
     case "decision_needed":
     case "repeated_failure":
+    case "change_request_failed":
       return itemRunsPath(entry.workItemId);
   }
 }

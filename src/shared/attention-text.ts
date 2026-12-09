@@ -19,7 +19,7 @@ export type AttentionEntry = Factory["attention"][number];
  * 人の出番の種類ごとに、通知する場面を説明する文。設定の画面の通知のページが並べる。
  *
  * 種類の一覧から導いた型(`AttentionEntry["kind"]`)で受けるので、サーバーが人の出番の種類を足すと、ここに文を足すまで型検査が通らない。
- * 並びは、サーバーが集める順(着手、確認待ち、判断、失敗)である。
+ * 並びは、サーバーが集める順(着手、確認待ち、判断、失敗、修正依頼)である。
  */
 export const ATTENTION_CONDITIONS = {
   start_blocked:
@@ -27,6 +27,7 @@ export const ATTENTION_CONDITIONS = {
   review_backlog: "確認待ちが上限に達して、着手を控えているとき",
   decision_needed: "ワークフローの変更で、人の承認を待っているとき",
   repeated_failure: "同じ理由の失敗が続いたとき",
+  change_request_failed: "修正依頼に対応できなかったとき",
 } as const satisfies Record<AttentionEntry["kind"], string>;
 
 /** 人の出番の文。題には、何が起きたか、何をしてほしいかを、本文には、何が止まっているかを出す。 */
@@ -37,11 +38,14 @@ export type AttentionText = {
 
 const REPEATED_FAILURE_TITLE = "同じ理由の失敗が続いています";
 
+const CHANGE_REQUEST_FAILED_TITLE = "修正依頼に対応できませんでした";
+
 /**
  * 人の出番の1件を、題と本文の文にする。ブラウザの通知と、`afkctl status` が使う。
  *
  * 文は、ファクトリーの知らせと、一覧の行が使うものと同じ(`START_BLOCKED_TEXTS`、`CI_PAUSE_TEXTS`、`FAILURE_TEXTS`)。
  * 失敗の繰り返しの本文は、失敗の文だけにする。2つの失敗は別の項目のものでもあり、項目の名前を出すと、その項目が2回失敗したと読めるため。
+ * 修正依頼に対応できなかったときの本文は、項目の名前にする。失敗した実行が、その項目のものであるため。
  *
  * @param entry 人の出番の1件。
  * @returns 題と本文。
@@ -65,5 +69,7 @@ export function attentionText(entry: AttentionEntry): AttentionText {
         title: REPEATED_FAILURE_TITLE,
         body: FAILURE_TEXTS[entry.failureKind],
       };
+    case "change_request_failed":
+      return { title: CHANGE_REQUEST_FAILED_TITLE, body: entry.title };
   }
 }

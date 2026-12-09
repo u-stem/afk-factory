@@ -172,6 +172,13 @@ const FACTORY: Factory = {
       workItemId: ID,
       title: "Add a work item",
     },
+    {
+      key: "change_request:run-2",
+      kind: "change_request_failed",
+      failureKind: "branch_diverged",
+      workItemId: ID,
+      title: "Add a work item",
+    },
   ],
 };
 

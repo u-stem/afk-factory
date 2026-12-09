@@ -62,6 +62,18 @@ describe("attentionText", () => {
       "同じ理由の失敗が続いています",
       "検証が通りませんでした",
     ],
+    [
+      "a change request that could not be applied",
+      {
+        key: "a",
+        kind: "change_request_failed",
+        failureKind: "branch_diverged",
+        workItemId: "w",
+        title: "ログインを直す",
+      },
+      "修正依頼に対応できませんでした",
+      "ログインを直す",
+    ],
   ])("tells the entry (%s)", (_case, entry, title, body) => {
     expect(attentionText(entry)).toEqual({ title, body });
   });
@@ -74,6 +86,7 @@ describe("ATTENTION_CONDITIONS", () => {
       "review_backlog",
       "decision_needed",
       "repeated_failure",
+      "change_request_failed",
     ]);
   });
 });
