@@ -312,6 +312,36 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
       return row?.pushedSha ?? null;
     },
 
+    pushedAfter(originRunId, runId) {
+      const self = db
+        .select({ startedAt: runs.startedAt, attempt: runs.attempt })
+        .from(runs)
+        .where(eq(runs.id, runId))
+        .get();
+      if (self === undefined) return false;
+      return (
+        db
+          .select({ id: runs.id })
+          .from(runs)
+          .where(
+            and(
+              or(eq(runs.id, originRunId), eq(runs.originRunId, originRunId)),
+              ne(runs.id, runId),
+              isNotNull(runs.pushedSha),
+              or(
+                gt(runs.startedAt, self.startedAt),
+                and(
+                  eq(runs.startedAt, self.startedAt),
+                  gt(runs.attempt, self.attempt),
+                ),
+              ),
+            ),
+          )
+          .limit(1)
+          .get() !== undefined
+      );
+    },
+
     pushedShas(originRunId) {
       return db
         .selectDistinct({ pushedSha: runs.pushedSha })

@@ -64,6 +64,10 @@ describe("replyPostLine of a reply", () => {
     ["pull_request_unreadable", "GitHub から PR を読めなかったため"],
     ["no_thread", "返信先のスレッドが分からないため"],
     ["no_pushed_commit", "この実行が push したコミットがないため"],
+    [
+      "newer_push",
+      "この実行の後に、ファクトリーが push したので、「PR は変わっていません」と言えないため",
+    ],
   ] as const)("says why no reply was posted (%s)", (reason, because) => {
     expect(replyPostLine(post({ state: "skipped", reason }))).toEqual({
       text: `GitHub に返信していません（${because}）`,

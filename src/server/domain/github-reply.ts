@@ -66,13 +66,15 @@ type FrameOnlyReason = "comment_workflow" | "workflow_unreadable";
  * - `pull_request_unreadable`: GitHub が PR を返さない(見つからない、権限がない)
  * - `no_thread`: レビューのコメントなのに、スレッドの ID がない
  * - `no_pushed_commit`: 直したと答えたのに、この実行が push したコミットがない
+ * - `newer_push`: 失敗か中止の知らせなのに、その実行の後に、同じ PR への実行が push した。「PR は変わっていません」が、事実と違うため
  */
 type SkippedReason =
   | "pull_request_closed"
   | "head_changed"
   | "pull_request_unreadable"
   | "no_thread"
-  | "no_pushed_commit";
+  | "no_pushed_commit"
+  | "newer_push";
 
 /**
  * 投稿できなかった理由。
@@ -100,6 +102,7 @@ const REPLY_POST_REASONS: readonly string[] = [
   "pull_request_unreadable",
   "no_thread",
   "no_pushed_commit",
+  "newer_push",
   "rejected",
   "rate_limited",
   "unknown_outcome",

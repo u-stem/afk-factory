@@ -80,7 +80,8 @@ const NO_RESULT = undefined;
  *
  * 1つの依頼は、次の順に進める。
  * 1. 結果が成功なら、答えを持つ中身ごとの返信を、失敗か中止なら、依頼ごとの知らせを、投稿の対象にする。記録が終わった(試し直せない)ものは除く
- * 2. 関所5: PR を GitHub から読む。PR が開いていて、先頭が、ファクトリーが最後に push したコミットのときだけ進む。違えば、何も投稿せず、`skipped` を書く
+ * 2. 知らせは、その実行の後に、同じ PR への実行が push していたら、書かずに `skipped` を書く(`newer_push`)。「PR は変わっていません」が、事実と違うため
+ *    関所5: PR を GitHub から読む。PR が開いていて、先頭が、ファクトリーが最後に push したコミットのときだけ進む。違えば、何も投稿せず、`skipped` を書く
  * 3. 知らせは、決まった文(`FAILURE_NOTICE`)を PR の会話に投稿する。本文がないので、次の関所は掛けない
  * 4. 関所1: 既定のブランチのワークフローを読む。コメントで動くものがあるか、読めなければ、本文を外した枠だけを投稿する
  * 5. 中身ごとに、本文を決める。
@@ -105,7 +106,7 @@ export function createPostGithubReplies(deps: {
   readonly replies: GithubReplies;
   readonly ciExposure: Pick<CiExposureSource, "readWorkflows">;
   readonly leaks: Pick<LeakScanner, "scanText">;
-  readonly runs: Pick<RunRepository, "lastPushedSha">;
+  readonly runs: Pick<RunRepository, "lastPushedSha" | "pushedAfter">;
   /** 本文に出してはいけない、この Mac のパスとユーザー名。 */
   readonly local: LocalNames;
   readonly clock: Clock;
@@ -343,6 +344,15 @@ export function createPostGithubReplies(deps: {
     const jobs: readonly Job[] = [...plan.notices, ...plan.entries];
     if (jobs.length === 0) return "go";
     const where = `${request.repository}#${request.prNumber}`;
+    // 失敗か中止の知らせは、その実行の後に、同じ PR への実行が push したら、書かない。「PR は変わっていません」が、事実と違うため。
+    // 知らせを書けずに待っている間に、次の実行が push することがある。
+    if (
+      plan.notices.length > 0 &&
+      deps.runs.pushedAfter(request.originRunId, request.runId)
+    ) {
+      settleAll(jobs, "skipped", "newer_push");
+      return "go";
+    }
     // 関所5。
     const snapshot = await deps.comments.readPullRequest(
       request.repository,

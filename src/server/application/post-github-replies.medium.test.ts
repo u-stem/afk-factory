@@ -29,6 +29,7 @@ import {
   FINISHED_AT,
   PUSHED_SHA,
   type SeededEntry,
+  seedLaterRun,
   seedReplyRequest,
 } from "@/server/infrastructure/db/reply-request.test-support";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
@@ -1022,6 +1023,79 @@ describe("a request whose run failed or was canceled", () => {
     await post();
 
     expect(posted).toHaveLength(1);
+  });
+});
+
+describe("a failure notice that came too late", () => {
+  const NEWER_SHA = "9".repeat(40);
+
+  test("is skipped when a later run pushed while the notice was waiting", async () => {
+    const { config, post, posted } = setUp({
+      write: () => ({ ok: false, outcome: "rejected" }),
+    });
+    seed({ result: "failed", pushedSha: null, entries: [REVIEW_COMMENT] });
+    await post();
+    seedLaterRun(db, { item: "item-1", pushedSha: NEWER_SHA });
+    config.pullRequest = pullRequestOf({ headSha: NEWER_SHA });
+    config.write = () => ({
+      ok: true,
+      comment: { nodeId: "N", url: "https://github.com/acme/web/pull/7#x" },
+    });
+    after(POST_RETRY_DELAY_MS);
+
+    await post();
+
+    expect(posted).toHaveLength(1);
+  });
+
+  test("records that a newer push made the notice untrue", async () => {
+    const { config, post } = setUp({
+      write: () => ({ ok: false, outcome: "rejected" }),
+    });
+    seed({ result: "failed", pushedSha: null, entries: [REVIEW_COMMENT] });
+    await post();
+    seedLaterRun(db, { item: "item-1", pushedSha: NEWER_SHA });
+    config.pullRequest = pullRequestOf({ headSha: NEWER_SHA });
+    after(POST_RETRY_DELAY_MS);
+
+    await post();
+
+    expect(records()).toEqual([[null, "skipped", "newer_push", 1, null]]);
+  });
+
+  test("is skipped when the first round could not read the pull request", async () => {
+    const { config, post, posted } = setUp({
+      pullRequest: { ok: false, failure: "gh_network" },
+    });
+    seed({ result: "failed", pushedSha: null, entries: [REVIEW_COMMENT] });
+    await post();
+    seedLaterRun(db, { item: "item-1", pushedSha: NEWER_SHA });
+    config.pullRequest = pullRequestOf({ headSha: NEWER_SHA });
+    after(60_000);
+
+    await post();
+
+    expect(posted).toEqual([]);
+  });
+
+  test("does not read the pull request for a notice that a push made untrue", async () => {
+    const { post, reads } = setUp();
+    seed({ result: "failed", pushedSha: null, entries: [REVIEW_COMMENT] });
+    seedLaterRun(db, { item: "item-1", pushedSha: NEWER_SHA });
+
+    await post();
+
+    expect(reads).toEqual([]);
+  });
+
+  test("is still posted when the later run pushed nothing", async () => {
+    const { post, posted } = setUp();
+    seed({ result: "failed", pushedSha: null, entries: [REVIEW_COMMENT] });
+    seedLaterRun(db, { item: "item-1", pushedSha: null });
+
+    await post();
+
+    expect(posted.map((comment) => comment.body)).toEqual([FAILURE_NOTICE]);
   });
 });
 

@@ -24,6 +24,37 @@ export type SeededEntry = {
   } | null;
 };
 
+/**
+ * 作業項目の PR に、修正の実行をもう1つ足す。`seedReplyRequest` の修正の実行より後に始める。
+ *
+ * @param db 開いた接続。
+ * @param options `item` は、`seedReplyRequest` で足した作業項目。`pushedSha` は、この実行が push したコミット。push しなければ null。
+ */
+export function seedLaterRun(
+  db: AppDatabase,
+  options: { readonly item: string; readonly pushedSha: string | null },
+): string {
+  const runs = createSqliteRunRepository(db);
+  const id = `later-run-of-${options.item}`;
+  const startedAt = new Date(FINISHED_AT.getTime() + 3_600_000);
+  runs.add({
+    id,
+    workItemId: options.item,
+    attempt: 3,
+    repository: "acme/web",
+    branch: "feature/afk-1",
+    startedAt,
+  });
+  runs.update(id, {
+    originRunId: `origin-of-${options.item}`,
+    result: "succeeded",
+    finishedAt: new Date(startedAt.getTime() + 60_000),
+    prNumber: 7,
+    pushedSha: options.pushedSha,
+  });
+  return id;
+}
+
 export type SeededRequest = {
   readonly item: string;
   readonly request: string;
