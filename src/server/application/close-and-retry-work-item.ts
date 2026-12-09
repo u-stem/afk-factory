@@ -6,7 +6,7 @@ import type { RetryWorkItem } from "@/server/application/retry-work-item";
 import type { CloseReason } from "@/server/domain/run";
 
 /** 閉じてやり直せなかった理由。 */
-export type CloseAndRetryRefusal =
+type CloseAndRetryRefusal =
   "not_found" | "not_closable" | "conflict" | "close_failed" | "not_retryable";
 
 type CloseAndRetryWorkItemResult =
