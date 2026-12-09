@@ -1,5 +1,5 @@
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
-import type { StageExtensions } from "@/server/domain/extension";
+import type { ProductStageExtensions } from "@/server/domain/extension";
 import type { ExtensionIssue } from "@/server/domain/extension-issue";
 
 /**
@@ -9,7 +9,7 @@ import type { ExtensionIssue } from "@/server/domain/extension-issue";
  * リポジトリの拡張と違い、人が1人で書く場所なので、黙って抜けると、決まりが消えるため。
  */
 export type ProductStageRead =
-  | { readonly ok: true; readonly stage: StageExtensions }
+  | { readonly ok: true; readonly stage: ProductStageExtensions }
   /** `issues` は、見つかったすべての誤りの場所。上限での絞りは、受け取る側が行う(`boundIssues`)。 */
   | { readonly ok: false; readonly issues: readonly ExtensionIssue[] };
 

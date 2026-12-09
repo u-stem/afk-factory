@@ -1,16 +1,20 @@
-import type { z } from "zod";
+import { z } from "zod";
 
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { ProductStageRead } from "@/server/application/ports/product-stage";
 import {
   foldName,
+  HOOKS_DIR,
+  HOOKS_FILE,
   isValidPermissionRule,
   type NamedItem,
 } from "@/server/domain/extension";
-import type {
-  ExtensionIssue,
-  ExtensionProblem,
+import {
+  type ExtensionIssue,
+  type ExtensionProblem,
+  keyShape,
 } from "@/server/domain/extension-issue";
+import { hooksConfigIssues } from "@/server/domain/hooks-config";
 import {
   mcpConfigSchema,
   permissionsSettingsSchema,
@@ -32,6 +36,7 @@ const KNOWN_ROOT_NAMES = [
   PR_TEMPLATE_PATH,
   SKILLS_DIR,
   AGENTS_DIR,
+  HOOKS_DIR,
 ];
 
 type Entry = { readonly path: string; readonly kind: string };
@@ -136,11 +141,6 @@ function createReading(
 // JSON の値が普通のオブジェクトなら、そのキーと値の組。そうでなければ空。
 function entriesOf(value: unknown): [string, unknown][] {
   return isObject(value) ? Object.entries(value) : [];
-}
-
-// キーを比べる形。大文字と小文字、`-`、`_` の違いを無くす。
-function keyShape(key: string): string {
-  return key.toLowerCase().replaceAll(/[-_]/g, "");
 }
 
 // 読むキーの名前と、それと取り違えられる書き方。取り違えは、この一覧にある形だけを数える。推測はしない。
@@ -259,6 +259,38 @@ async function readAgents(reading: Reading): Promise<NamedItem[]> {
   return agents;
 }
 
+// `hooks/` を確かめる。あれば、渡すものとして true を返す。
+// フックの定義(`hooks/hooks.json`)は形を確かめる。ほかのファイルは、フックのコマンドが使う道具なので、中身を見ない。
+// フォルダごと渡すので、どの深さのシンボリックリンクとサブモジュールも、誤りにする。
+async function readHooks(reading: Reading): Promise<boolean> {
+  checkFolder(reading, HOOKS_DIR);
+  const children = reading.children(HOOKS_DIR);
+  if (children.size === 0) return false;
+  for (const entries of children.values()) {
+    for (const entry of entries) {
+      const problem = linkProblem(entry);
+      if (problem !== undefined) reading.fail(entry.path, problem);
+    }
+  }
+  // 綴りだけが違う `Hooks.json` は、読まれないまま、黙って効かなくなる。
+  for (const name of children.keys()) {
+    if (foldName(name) === foldName(HOOKS_FILE.slice(HOOKS_DIR.length + 1))) {
+      if (`${HOOKS_DIR}/${name}` !== HOOKS_FILE) {
+        reading.fail(`${HOOKS_DIR}/${name}`, "misspelled_name");
+      }
+    }
+  }
+  const file = reading.entry(HOOKS_FILE);
+  if (file === undefined) {
+    reading.fail(HOOKS_FILE, "missing_hooks_file");
+  } else if (linkProblem(file) === undefined) {
+    await reading.json(HOOKS_FILE, z.unknown(), (value) =>
+      hooksConfigIssues(HOOKS_FILE, value),
+    );
+  }
+  return true;
+}
+
 // エージェントが受け付ける形の権限の規則か。
 function isRule(rule: unknown): rule is string {
   return typeof rule === "string" && isValidPermissionRule(rule);
@@ -273,6 +305,7 @@ function isRule(rule: unknown): rule is string {
  * - `agents/<名前>.md`: サブエージェント
  * - `mcp.json`: `mcpServers`
  * - `settings.json`: `permissions.allow` と `permissions.deny`だけ
+ * - `hooks/hooks.json`: フックの定義。形を確かめる(`hooksConfigIssues`)。`hooks/` は、中のファイルごと渡す
  * - `pr-template.md`: PR のテンプレート。ここでは読めることだけを確かめる(`findTemplate` が読む)
  * ほかのファイルは読まない。`CLAUDE.md` と `.claude/` は、拡張リポジトリ自身で作業するときの設定なので、渡さない。
  *
@@ -331,6 +364,7 @@ export async function readProductStage(
   if (![...allow, ...deny].every(isRule)) {
     reading.fail(SETTINGS_PATH, "invalid_rule");
   }
+  const hooks = await readHooks(reading);
   // テンプレートは、PR の本文を作るときに読む。ここでは、読めることだけを確かめる。
   await reading.text(PR_TEMPLATE_PATH);
   checkRootSpelling(reading);
@@ -351,6 +385,7 @@ export async function readProductStage(
       deny: deny.filter(isRule),
       reserved: [],
       skipped: reading.skipped,
+      hooks,
     },
   };
 }

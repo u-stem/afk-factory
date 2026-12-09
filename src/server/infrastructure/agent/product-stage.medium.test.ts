@@ -295,6 +295,67 @@ describe("readProductStage", () => {
     expect(stage.skills.length).toBe(1);
   });
 
+  describe("hooks", () => {
+    const hooksJson = JSON.stringify({
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: "Bash",
+            hooks: [
+              {
+                type: "command",
+                command: "${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh",
+                timeout: 10,
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    test("delivers no hooks when there is no hooks folder", async () => {
+      const { stage } = await readStage({ "README.md": "x" });
+
+      expect(stage.hooks).toBe(false);
+    });
+
+    test("delivers the hooks of a hooks folder with a hooks.json", async () => {
+      const { stage } = await readStage({
+        "hooks/hooks.json": hooksJson,
+        "hooks/guard.sh": "#!/bin/sh\nexit 2\n",
+      });
+
+      expect(stage.hooks).toBe(true);
+    });
+
+    test("does not read hooks from the hooks key of settings.json", async () => {
+      const { stage } = await readStage({
+        "settings.json": JSON.stringify({ hooks: JSON.parse(hooksJson).hooks }),
+      });
+
+      expect(stage.hooks).toBe(false);
+    });
+
+    test("does not look into the scripts beside hooks.json", async () => {
+      const { stage } = await readStage({
+        "hooks/hooks.json": hooksJson,
+        "hooks/lib/not-json.json": "{ broken",
+        "hooks/guard.sh": "not even a script",
+      });
+
+      expect(stage.hooks).toBe(true);
+    });
+
+    test("leaves the other parts alone", async () => {
+      const { stage } = await readStage({
+        "hooks/hooks.json": hooksJson,
+        "instructions.md": "rules",
+      });
+
+      expect([stage.instructions.length, stage.skipped]).toEqual([1, []]);
+    });
+  });
+
   describe("MCP servers the factory must not hand over", () => {
     test("drops a server that points at the factory and notes it", async () => {
       const { stage } = await readStage({
@@ -588,6 +649,150 @@ describe("readProductStage", () => {
           "agents/team/b.md": "y",
         }),
       ).toEqual([{ file: "agents/team", problem: "unexpected_entry" }]);
+    });
+
+    describe("with hooks", () => {
+      const good = JSON.stringify({
+        hooks: { Stop: [{ hooks: [{ type: "command", command: "./x.sh" }] }] },
+      });
+
+      test("rejects a hooks folder without a hooks.json", async () => {
+        expect(await readIssues({ "hooks/guard.sh": "x" })).toEqual([
+          { file: "hooks/hooks.json", problem: "missing_hooks_file" },
+        ]);
+      });
+
+      test("rejects a hooks.json that is not JSON", async () => {
+        expect(await readIssues({ "hooks/hooks.json": "{" })).toEqual([
+          { file: "hooks/hooks.json", problem: "not_json" },
+        ]);
+      });
+
+      test("rejects a hooks.json of the wrong shape, naming the place", async () => {
+        const wrong = JSON.stringify({
+          hooks: { Stop: [{ hooks: [{ type: "prompt" }] }] },
+        });
+
+        expect(await readIssues({ "hooks/hooks.json": wrong })).toEqual([
+          {
+            file: "hooks/hooks.json:hooks.Stop[0].hooks[0].type",
+            problem: "invalid_shape",
+          },
+        ]);
+      });
+
+      test("rejects an event spelled in another case", async () => {
+        const wrong = JSON.stringify({
+          hooks: {
+            pretooluse: [{ hooks: [{ type: "command", command: "./x.sh" }] }],
+          },
+        });
+
+        expect(await readIssues({ "hooks/hooks.json": wrong })).toEqual([
+          {
+            file: "hooks/hooks.json:hooks.pretooluse",
+            problem: "misspelled_name",
+          },
+        ]);
+      });
+
+      test("rejects a hooks.json that is a symbolic link", async () => {
+        expect(
+          await readIssues(
+            { "hooks/real.json": good },
+            { links: { "hooks/hooks.json": "real.json" } },
+          ),
+        ).toEqual([{ file: "hooks/hooks.json", problem: "symlink" }]);
+      });
+
+      test("rejects a symbolic link beside the hooks.json", async () => {
+        expect(
+          await readIssues(
+            { "hooks/hooks.json": good },
+            { links: { "hooks/guard.sh": "/usr/bin/true" } },
+          ),
+        ).toEqual([{ file: "hooks/guard.sh", problem: "symlink" }]);
+      });
+
+      test("rejects a symbolic link deep inside the hooks folder", async () => {
+        expect(
+          await readIssues(
+            { "hooks/hooks.json": good },
+            { links: { "hooks/lib/deep/run.sh": "../x" } },
+          ),
+        ).toEqual([{ file: "hooks/lib/deep/run.sh", problem: "symlink" }]);
+      });
+
+      test("rejects a submodule inside the hooks folder", async () => {
+        expect(
+          await readIssues(
+            { "hooks/hooks.json": good },
+            { gitlinks: { "hooks/vendor": "a".repeat(40) } },
+          ),
+        ).toEqual([{ file: "hooks/vendor", problem: "submodule" }]);
+      });
+
+      test("rejects a file named hooks", async () => {
+        expect(await readIssues({ hooks: "x" })).toEqual([
+          { file: "hooks", problem: "not_a_folder" },
+        ]);
+      });
+
+      test("rejects a symbolic link named hooks", async () => {
+        expect(
+          await readIssues(
+            { "elsewhere/hooks.json": good },
+            { links: { hooks: "elsewhere" } },
+          ),
+        ).toEqual([{ file: "hooks", problem: "symlink" }]);
+      });
+
+      test("rejects a submodule named hooks", async () => {
+        expect(
+          await readIssues({}, { gitlinks: { hooks: "a".repeat(40) } }),
+        ).toEqual([{ file: "hooks", problem: "submodule" }]);
+      });
+
+      test("rejects a folder Hooks/, spelled differently from hooks/", async () => {
+        expect(await readIssues({ "Hooks/hooks.json": good })).toEqual([
+          { file: "Hooks", problem: "misspelled_name" },
+        ]);
+      });
+
+      test("rejects a Hooks.json spelled differently from hooks.json", async () => {
+        expect(await readIssues({ "hooks/Hooks.json": good })).toEqual([
+          { file: "hooks/Hooks.json", problem: "misspelled_name" },
+          { file: "hooks/hooks.json", problem: "missing_hooks_file" },
+        ]);
+      });
+
+      test("rejects a hooks.json whose content cannot be read", async () => {
+        const sha = await commitToOrigin({ "hooks/hooks.json": good });
+        const failing: GitWorkspace = {
+          ...git,
+          readFile: async () => undefined,
+        };
+
+        expect(
+          await readProductStage(failing, FULL_NAME, sha, FACTORY_PORTS),
+        ).toEqual({
+          ok: false,
+          issues: [{ file: "hooks/hooks.json", problem: "unreadable" }],
+        });
+      });
+
+      test("reports the hooks in the order of the parts, after settings.json", async () => {
+        expect(
+          await readIssues({
+            "settings.json": "{",
+            "hooks/hooks.json": "{",
+            "pr-template.md": "x",
+          }),
+        ).toEqual([
+          { file: "settings.json", problem: "not_json" },
+          { file: "hooks/hooks.json", problem: "not_json" },
+        ]);
+      });
     });
 
     test("reports every broken file, in the order of the parts", async () => {

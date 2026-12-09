@@ -10,6 +10,7 @@ const PROBLEM_TEXTS = {
   submodule: " は、サブモジュールです",
   unreadable: " を読めません",
   missing_skill_file: " に SKILL.md がありません",
+  missing_hooks_file: " に hooks.json がありません",
   unexpected_entry: " は、skill でもサブエージェントでもありません",
   not_a_folder: " は、フォルダではありません",
   misspelled_name: " は、拡張が読む名前と、大文字と小文字だけ違います",

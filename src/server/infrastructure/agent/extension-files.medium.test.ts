@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -1726,6 +1727,184 @@ describe("createExtensionStore", () => {
       );
     });
 
+    describe("with hooks", () => {
+      const HOOKS_JSON = JSON.stringify({
+        hooks: {
+          PreToolUse: [
+            {
+              matcher: "Bash",
+              hooks: [
+                {
+                  type: "command",
+                  command: "${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh",
+                },
+              ],
+            },
+          ],
+        },
+      });
+
+      // 実行ビットのあるスクリプトを、先に作業のフォルダに置く。同じパスへの書き込みは、モードを変えない。
+      function seedExecutable(path: string): void {
+        mkdirSync(dirname(join(seed, path)), { recursive: true });
+        writeFileSync(join(seed, path), "");
+        chmodSync(join(seed, path), 0o755);
+      }
+
+      async function layeredWithHooks() {
+        seedExecutable("hooks/guard.sh");
+        return await layered(
+          {
+            "hooks/hooks.json": HOOKS_JSON,
+            "hooks/guard.sh": "#!/bin/sh\nexit 2\n",
+            "hooks/lib/common.sh": "common",
+          },
+          { "README.md": "x" },
+        );
+      }
+
+      test("exports the hooks folder into the plugin", async () => {
+        const { merged, productSha, sha } = await layeredWithHooks();
+
+        await writeLayered(merged, productSha, sha);
+
+        expect(await readText("plugin", "hooks", "hooks.json")).toBe(
+          HOOKS_JSON,
+        );
+      });
+
+      test("exports the nested files of the hooks folder", async () => {
+        const { merged, productSha, sha } = await layeredWithHooks();
+
+        await writeLayered(merged, productSha, sha);
+
+        expect(await readText("plugin", "hooks", "lib", "common.sh")).toBe(
+          "common",
+        );
+      });
+
+      test("keeps the executable bit of a hook script", async () => {
+        const { merged, productSha, sha } = await layeredWithHooks();
+
+        await writeLayered(merged, productSha, sha);
+
+        expect(
+          statSync(join(runDir, "ext", "plugin", "hooks", "guard.sh")).mode &
+            0o111,
+        ).toBe(0o111);
+      });
+
+      test("writes no hooks folder when the product has none", async () => {
+        const { merged, productSha, sha } = await layered(
+          { "README.md": "x" },
+          { "README.md": "y" },
+        );
+
+        await writeLayered(merged, productSha, sha);
+
+        expect(existsSync(join(runDir, "ext", "plugin", "hooks"))).toBe(false);
+      });
+
+      test("does not write a hooks folder of the work repository", async () => {
+        const { merged, productSha, sha } = await layered(
+          { "README.md": "x" },
+          { "hooks/hooks.json": HOOKS_JSON, ".claude/hooks/a.sh": "a" },
+        );
+
+        await writeLayered(merged, productSha, sha);
+
+        expect(existsSync(join(runDir, "ext", "plugin", "hooks"))).toBe(false);
+      });
+
+      test("records the hooks file with the product stage and the pinned commit", async () => {
+        const { merged, productSha, sha } = await layeredWithHooks();
+
+        const { record } = await writeLayered(merged, productSha, sha);
+
+        expect(record).toContainEqual({
+          kind: "hooks",
+          name: "hooks/hooks.json",
+          stage: "product",
+          sha: productSha,
+        });
+      });
+
+      test("does not tell a change right after writing", async () => {
+        const { merged, productSha, sha } = await layeredWithHooks();
+
+        const written = await writeLayered(merged, productSha, sha);
+
+        expect(await written.findChange()).toBeUndefined();
+      });
+
+      test.each<[string, (hooks: string) => void, string]>([
+        [
+          "a changed hook script",
+          (hooks) => writeFileSync(join(hooks, "guard.sh"), "exit 0"),
+          "plugin/hooks/guard.sh",
+        ],
+        [
+          "a removed hook script",
+          (hooks) => rmSync(join(hooks, "guard.sh")),
+          "plugin/hooks/guard.sh",
+        ],
+        [
+          "an added hook script",
+          (hooks) => writeFileSync(join(hooks, "extra.sh"), "exit 0"),
+          "plugin/hooks/extra.sh",
+        ],
+        [
+          "a changed hooks.json",
+          (hooks) => writeFileSync(join(hooks, "hooks.json"), "{}"),
+          "plugin/hooks/hooks.json",
+        ],
+        [
+          "a script that lost its executable bit",
+          (hooks) => chmodSync(join(hooks, "guard.sh"), 0o644),
+          "plugin/hooks/guard.sh",
+        ],
+      ])("tells %s", async (_case, tamper, path) => {
+        const { merged, productSha, sha } = await layeredWithHooks();
+        const written = await writeLayered(merged, productSha, sha);
+
+        tamper(join(written.dir, "plugin", "hooks"));
+
+        expect(await written.findChange()).toBe(path);
+      });
+
+      test("stops when the hooks.json of the product cannot be extracted", async () => {
+        // `hooks/` はあるが、`hooks.json` がない。読み手は断るので、重ねた結果を自分で作る。
+        const productSha = await commitToOrigin({ "hooks/guard.sh": "x" });
+        expect((await git.sync(PRODUCT_NAME)).ok).toBe(true);
+        const { merged, sha } = await mergedWith({ "README.md": "y" });
+
+        const error = await writeLayered(
+          { ...merged, hooks: true },
+          productSha,
+          sha,
+        ).catch((thrown: unknown) => thrown);
+
+        expect([
+          error instanceof ExtensionWriteError && error.stage,
+          error instanceof Error && error.message,
+        ]).toEqual(["product", "hooks/hooks.json: could not be extracted"]);
+      });
+
+      test("refuses hooks when no product extension was given", async () => {
+        const { merged, sha } = await mergedWith({ "README.md": "x" });
+
+        expect(
+          await failureMessage(
+            createExtensionStore().write(
+              runDir,
+              { ...merged, hooks: true },
+              { git, product: null, repository: { fullName: FULL_NAME, sha } },
+            ),
+          ),
+        ).toContain("Cannot read hooks from the product stage");
+      });
+    });
+
     test("refuses a part of the product when no product extension was given", async () => {
       const { merged, sha } = await layered(
         { "agents/reviewer.md": "product review" },
@@ -1991,6 +2170,7 @@ describe("createExtensionStore", () => {
         skills: stage.skills.map((item) => ({ ...item, stage: "repository" })),
         agents: [],
         mcpServers: {},
+        hooks: false,
         allow: [],
         deny: [],
         record: [],
@@ -2012,6 +2192,7 @@ describe("createExtensionStore", () => {
           { name: "bar", source: ".claude/agents/bar.md", stage: "repository" },
         ],
         mcpServers: {},
+        hooks: false,
         allow: [],
         deny: [],
         record: [],

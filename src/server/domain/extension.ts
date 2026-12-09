@@ -12,8 +12,15 @@ export const EXTENSION_RECORD_KINDS = [
   "skill",
   "agent",
   "mcp",
+  "hooks",
   "skipped",
 ] as const;
+
+/** プロダクトの拡張リポジトリで、フックを置くフォルダ。plugin の `hooks/` に、そのまま写す。 */
+export const HOOKS_DIR = "hooks";
+
+/** フックの定義のファイル。plugin の `hooks/hooks.json` として、エージェントが読む。記録には、このパスを残す。 */
+export const HOOKS_FILE = `${HOOKS_DIR}/hooks.json`;
 
 /** ファクトリーの plugin の名前。skill とサブエージェントは `<この名前>:<部品の名前>` で現れる。 */
 export const AGENT_PLUGIN_NAME = "afk";
@@ -63,6 +70,18 @@ export type StageExtensions = {
   readonly skipped: readonly string[];
 };
 
+/**
+ * プロダクトの拡張の段。フックを持てるのは、この型の段だけである。
+ *
+ * フックは、エージェントの道具の呼び出しの外で、ホストのコマンドを動かす。
+ * 信頼する段にだけ持たせるため、`hooks` は、この型にだけ置く。
+ * 重ねる側(`mergeExtensions`)も、`stage` が `product` の段の `hooks` だけを数える。
+ */
+export type ProductStageExtensions = StageExtensions & {
+  /** 拡張リポジトリの `hooks/` を、plugin に写して渡すか。省くと、渡さない。 */
+  readonly hooks?: boolean;
+};
+
 /** 重ねた後の部品。名前が同じなら、より後の段のものだけが残っている。 */
 type MergedItem = NamedItem & { readonly stage: ExtensionStage };
 
@@ -82,6 +101,8 @@ export type MergedExtensions = {
   readonly skills: readonly MergedItem[];
   readonly agents: readonly MergedItem[];
   readonly mcpServers: Readonly<Record<string, unknown>>;
+  /** プロダクトの拡張の `hooks/` を、plugin に写して渡すか。名前での置き換えはなく、ほかの段は足せず、消せない。 */
+  readonly hooks: boolean;
   /** 和。重複なし。 */
   readonly allow: readonly string[];
   /** 和。重複なし。 */
@@ -151,6 +172,8 @@ export function mergeExtensions(
   const deny = new Set<string>();
   const sections: string[] = [];
   const record: ExtensionRecord[] = [];
+  // フックは名前を持たず、置き換えの対象にならない。プロダクトの拡張の段だけが持てる。
+  const hooksStage = stages.find(carriesHooks);
 
   for (const stage of stages) {
     if (stage.instructions.length > 0) {
@@ -183,6 +206,15 @@ export function mergeExtensions(
     });
   }
 
+  if (hooksStage !== undefined) {
+    record.push({
+      kind: "hooks",
+      name: HOOKS_FILE,
+      stage: hooksStage.stage,
+      sha: hooksStage.sha,
+    });
+  }
+
   for (const stage of stages) {
     for (const reason of stage.skipped) {
       record.push({
@@ -206,11 +238,17 @@ export function mergeExtensions(
       mcpServers: Object.fromEntries(
         [...mcpServers].map(([name, item]) => [name, item.value]),
       ),
+      hooks: hooksStage !== undefined,
       allow: [...allow],
       deny: [...deny],
       record,
     },
   };
+}
+
+// フックを渡す段か。`stage` が `product` で、`hooks` が真のものだけ。ほかの段が `hooks` を持っていても、数えない。
+function carriesHooks(stage: StageExtensions): boolean {
+  return stage.stage === "product" && "hooks" in stage && stage.hooks === true;
 }
 
 /** 重ねた部品に、記録に使う段の SHA を添えたもの。 */

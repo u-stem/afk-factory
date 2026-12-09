@@ -19,6 +19,7 @@ const MAX_ISSUE_FILE_LENGTH = 200;
  * - `submodule`: サブモジュールで、中身を読めない
  * - `unreadable`: コミットにあるのに、中身を読めない
  * - `missing_skill_file`: skill のフォルダに `SKILL.md` がない
+ * - `missing_hooks_file`: `hooks/` のフォルダに `hooks.json` がない
  * - `unexpected_entry`: 部品だけを置くフォルダに、部品でないものがある
  * - `not_a_folder`: フォルダのはずの `skills` と `agents` が、ファイルである
  * - `misspelled_name`: 読む名前と、大文字と小文字だけ違う(`Settings.json`、`Skills/` など)。`settings.json` と `mcp.json` の、読むキーの代わりのキー(`settings.json:permission` など)も含む
@@ -33,6 +34,7 @@ export const EXTENSION_PROBLEMS = [
   "submodule",
   "unreadable",
   "missing_skill_file",
+  "missing_hooks_file",
   "unexpected_entry",
   "not_a_folder",
   "misspelled_name",
@@ -78,6 +80,18 @@ export function boundIssues(
   return { items, omitted: issues.length - items.length };
 }
 
+/**
+ * キーを、読むキーと取り違えやすい書き方かを比べるための形にする。
+ *
+ * 大文字と小文字、`-`、`_` の違いを無くす。
+ *
+ * @param key JSON のキー。
+ * @returns 比べる形。
+ */
+export function keyShape(key: string): string {
+  return key.toLowerCase().replaceAll(/[-_]/g, "");
+}
+
 const PROBLEM_TEXTS: Readonly<Record<ExtensionProblem, string>> = {
   not_json: "is not valid JSON",
   invalid_shape: "does not have the expected shape",
@@ -86,6 +100,7 @@ const PROBLEM_TEXTS: Readonly<Record<ExtensionProblem, string>> = {
   submodule: "is a submodule",
   unreadable: "could not be read",
   missing_skill_file: "has no SKILL.md",
+  missing_hooks_file: "has no hooks.json",
   unexpected_entry: "is not a part the extension reads",
   not_a_folder: "is not a folder",
   misspelled_name: "is spelled differently from the name the extension reads",

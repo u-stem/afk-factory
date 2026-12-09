@@ -33,6 +33,8 @@ import {
   collidingNames,
   type ExpectedInit,
   type ExtensionStage,
+  HOOKS_DIR,
+  HOOKS_FILE,
   type InstructionFile,
   isValidPermissionRule,
   type MergedExtensions,
@@ -616,6 +618,30 @@ async function writeAgent(
   return undefined;
 }
 
+// プロダクトの拡張の `hooks/` を、plugin の `hooks/` に、そのまま書き出す。
+// plugin に置くので、エージェントは `hooks/hooks.json` を自分で読み、フックのコマンドは `${CLAUDE_PLUGIN_ROOT}/hooks/...` で、同じ場所のスクリプトを呼べる。
+// 実行ビットは、`exportDirectory` が保つ。人が1人で書く場所なので、書けなければ、捨てずに実行を止める。
+async function writeHooks(
+  sources: ExtensionSources,
+  pluginDir: string,
+): Promise<void> {
+  const source = sourceOf(sources, "product", "hooks");
+  await sources.git.exportDirectory(
+    source.fullName,
+    source.sha,
+    HOOKS_DIR,
+    join(pluginDir, HOOKS_DIR),
+  );
+  if (
+    !statSync(join(pluginDir, HOOKS_FILE), { throwIfNoEntry: false })?.isFile()
+  ) {
+    throw new ExtensionWriteError(
+      "product",
+      `${HOOKS_FILE}: could not be extracted`,
+    );
+  }
+}
+
 // 書けずに捨てた skill とサブエージェント。
 type Dropped = {
   readonly kind: "skill" | "agent";
@@ -771,6 +797,8 @@ export function createExtensionStore(): ExtensionStore {
           dropped.push({ kind: "agent", name: item.name, note });
         }
       }
+      // フックは、プロダクトの拡張の段のものだけを写す(`mergeExtensions` が決める)。名前での置き換えはない。
+      if (merged.hooks) await writeHooks(sources, pluginDir);
       const written = fingerprint(dir);
       return {
         dir,

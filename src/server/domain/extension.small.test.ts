@@ -8,6 +8,7 @@ import {
   initMismatches,
   isValidPermissionRule,
   mergeExtensions,
+  type ProductStageExtensions,
   type StageExtensions,
 } from "@/server/domain/extension";
 
@@ -66,6 +67,18 @@ function productStage(
     skipped: [],
     ...overrides,
   };
+}
+
+function productStageWithHooks(hooks = true): ProductStageExtensions {
+  return { ...productStage(), hooks };
+}
+
+// リポジトリの段が、型に反して `hooks` を持っていても、重ねる側が数えないことを確かめるための段。
+function repositoryStageClaimingHooks(
+  overrides: Partial<StageExtensions> = {},
+): StageExtensions {
+  const stage = { ...repositoryStage(overrides), hooks: true };
+  return stage;
 }
 
 function mergedOk(stages: readonly StageExtensions[]) {
@@ -523,6 +536,75 @@ describe("mergeExtensions", () => {
       "CLAUDE.md",
       ".claude/CLAUDE.md",
     ]);
+  });
+
+  describe("hooks", () => {
+    test("delivers the hooks of the product stage", () => {
+      const merged = mergedOk([
+        factoryStage(),
+        productStageWithHooks(),
+        repositoryStage(),
+      ]);
+
+      expect(merged.hooks).toBe(true);
+    });
+
+    test("records the hooks file with the product stage and its commit", () => {
+      const merged = mergedOk([factoryStage(), productStageWithHooks()]);
+
+      expect(merged.record).toContainEqual({
+        kind: "hooks",
+        name: "hooks/hooks.json",
+        stage: "product",
+        sha: "def456",
+      });
+    });
+
+    test("delivers no hooks when the product stage has none", () => {
+      const merged = mergedOk([
+        factoryStage(),
+        productStageWithHooks(false),
+        repositoryStage(),
+      ]);
+
+      expect(merged.hooks).toBe(false);
+    });
+
+    test("delivers no hooks without a product stage", () => {
+      const merged = mergedOk([factoryStage(), repositoryStage()]);
+
+      expect(merged.hooks).toBe(false);
+    });
+
+    test("does not record hooks when there are none", () => {
+      const merged = mergedOk([factoryStage(), productStage()]);
+
+      expect(merged.record.some((entry) => entry.kind === "hooks")).toBe(false);
+    });
+
+    test("ignores hooks claimed by the repository stage", () => {
+      const merged = mergedOk([factoryStage(), repositoryStageClaimingHooks()]);
+
+      expect(merged.hooks).toBe(false);
+    });
+
+    test("does not record hooks claimed by the repository stage", () => {
+      const merged = mergedOk([factoryStage(), repositoryStageClaimingHooks()]);
+
+      expect(merged.record.some((entry) => entry.kind === "hooks")).toBe(false);
+    });
+
+    test("keeps the hooks of the product whatever the repository has", () => {
+      const merged = mergedOk([
+        factoryStage(),
+        productStageWithHooks(),
+        repositoryStage({
+          skills: [{ name: "hooks", source: ".claude/skills/hooks" }],
+        }),
+      ]);
+
+      expect(merged.hooks).toBe(true);
+    });
   });
 
   test("carries the skipped notes of each stage into the record", () => {
