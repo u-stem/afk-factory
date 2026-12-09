@@ -94,6 +94,7 @@ function attributes(
       ? undefined
       : rowNote(
           {
+            kind: detail.kind,
             status: detail.status,
             startBlocker: detail.startBlocker,
             run: run ?? null,
@@ -291,7 +292,7 @@ function runReason(run: Safe<Run>, env: RenderEnv): string | undefined {
   return pauseText(run, env);
 }
 
-function runRow(run: Safe<Run>, env: RenderEnv): Row {
+function runRow(run: Safe<Run>, kind: Detail["kind"], env: RenderEnv): Row {
   const { style } = env;
   const elapsed =
     run.result === "running"
@@ -299,7 +300,7 @@ function runRow(run: Safe<Run>, env: RenderEnv): Row {
       : run.activeMs;
   const details = [
     ...(run.originRunId === null ? [] : [revisionMarkOf(run)]),
-    phaseText(run),
+    phaseText(run, kind),
     formatDateTime(new Date(run.startedAt), env.now, env.timeZone),
     formatMinutes(elapsed),
     formatUsd(run.costUsd),
@@ -319,11 +320,106 @@ function runRow(run: Safe<Run>, env: RenderEnv): Row {
   };
 }
 
+type Report = NonNullable<Safe<Run>["report"]>;
+
+// 報告の小見出し。端末で読みやすいよう、見出しは太字、項目は字下げする。
+const REPORT_LABELS = {
+  conclusion: "結論",
+  findings: "根拠",
+  references: "参照",
+  unverified: "確かめていないこと",
+  nextSteps: "次の一手",
+} as const;
+
+// 1行の項目の並び。サーバーの値を、1行に直して、字下げの箇条書きにする。
+function bulletLines(items: readonly string[]): string[] {
+  return items.map((item) => `    - ${toOneLine(item)}`);
+}
+
+/**
+ * 調査報告の行。結論、根拠、確かめていないこと、次の一手の順に出す。空の欄は出さない。
+ *
+ * 文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
+ * Markdown としては読まず、そのままの文字で出す。リンクも、文字のまま出る。
+ * 見出しと、参照と、1行の項目は、1行に直して出す。
+ * 決まった形の報告が得られなかった実行(`unstructured`)は、平文を、結論の見出しなしで出す。
+ */
+function reportLines(report: Report, env: RenderEnv): string[] {
+  const { style } = env;
+  if (report.unstructured) {
+    return bordered(report.conclusion, "結果はありません。", env);
+  }
+  return [
+    `  ${style.bold(REPORT_LABELS.conclusion)}`,
+    ...bordered(report.conclusion, "結論はありません。", env),
+    ...(report.findings.length === 0
+      ? []
+      : [
+          "",
+          `  ${style.bold(REPORT_LABELS.findings)}`,
+          ...report.findings.flatMap((finding, index) => [
+            ...(index === 0 ? [] : [""]),
+            `  ${index + 1}. ${toOneLine(finding.title)}`,
+            ...(finding.body.trim() === ""
+              ? []
+              : bordered(finding.body, "", env)),
+            ...(finding.references.length === 0
+              ? []
+              : [
+                  `    ${style.dim(`${REPORT_LABELS.references}:`)}`,
+                  ...finding.references.map(
+                    (reference) => `      ${toOneLine(reference)}`,
+                  ),
+                ]),
+          ]),
+        ]),
+    ...(report.unverified.length === 0
+      ? []
+      : [
+          "",
+          `  ${style.bold(REPORT_LABELS.unverified)}`,
+          ...bulletLines(report.unverified),
+        ]),
+    ...(report.nextSteps.length === 0
+      ? []
+      : [
+          "",
+          `  ${style.bold(REPORT_LABELS.nextSteps)}`,
+          ...bulletLines(report.nextSteps),
+        ]),
+  ];
+}
+
+/**
+ * 調査報告の節。今の実行が報告を持つときだけ出す。
+ *
+ * 完了にできるとき(`confirmRunId`)は、完了にする操作を、最後に添える。
+ */
+function resultLines(detail: Detail, runs: Runs, env: RenderEnv): string[] {
+  const run = currentRun(detail, runs);
+  if (run === undefined || run.report === null) return [];
+  const { style } = env;
+  const at = formatDateTime(new Date(run.startedAt), env.now, env.timeZone);
+  return [
+    style.bold("調査結果"),
+    `  ${style.dim(`${run.attempt} 回目 · ${at}`)}`,
+    ...reportLines(run.report, env),
+    ...(detail.confirmRunId === null
+      ? []
+      : [
+          "",
+          `  ${style.dim(`読んだら: afkctl confirm ${detail.number} --run ${run.attempt}`)}`,
+        ]),
+    "",
+  ];
+}
+
 /**
  * 作業項目1件の説明と、実行の履歴を、読む形にする。
  *
  * 属性は画面の詳細の右の欄と同じ言葉と順で、「追加元」は画面以外から足した項目だけに出す。
  * 説明は、左に線を引く。サーバーの値は、洗った型(`Safe`)でだけ受ける。
+ * 調査の項目は、説明の後ろに、結果を出す(`resultLines`)。
  * 実行の表の後ろに、修正の実行が依頼に返した答えを、依頼と一緒に出す(`replyLines`)。
  *
  * @param detail 作業項目。
@@ -351,6 +447,7 @@ export function renderDetail(
     "",
     ...commentIntakeLines(detail, env),
     ...changeRequestLines(detail, env),
+    ...resultLines(detail, runs, env),
   ];
   if (runs.length === 0) {
     lines.push(style.bold("実行"), `  ${style.dim("実行はまだありません。")}`);
@@ -359,7 +456,7 @@ export function renderDetail(
   lines.push(
     style.bold(`実行 (${runs.length})`),
     ...formatTable(
-      runs.map((run) => runRow(run, env)),
+      runs.map((run) => runRow(run, detail.kind, env)),
       {
         align: ["left", "left", "left"],
         flex: 2,

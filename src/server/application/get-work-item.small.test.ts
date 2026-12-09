@@ -8,6 +8,7 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type { ChangeRequest } from "@/server/domain/change-request";
 import type { CommentHold } from "@/server/domain/comment-intake";
+import type { InvestigationReport } from "@/server/domain/investigation";
 import type { Product } from "@/server/domain/product";
 import type { RunResult } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
@@ -95,6 +96,7 @@ const RUN: Run = {
   originRunId: null,
   baseSha: null,
   pushedSha: null,
+  report: null,
 };
 
 type Mark = ReturnType<StartBlocks["get"]>;
@@ -143,6 +145,8 @@ function setUp(
     started?: readonly ChangeRequest[];
     hold?: CommentHold;
     prNumber?: number | null;
+    /** 最新の実行が持つ調査報告。 */
+    report?: InvestigationReport;
     /** GitHub への問い合わせを控える時刻(ミリ秒)。 */
     backoffUntilMs?: number;
   } = {},
@@ -186,6 +190,7 @@ function setUp(
                 ...RUN,
                 result: latestRunResult,
                 prNumber: intake.prNumber ?? null,
+                report: intake.report ?? null,
               },
             ]),
       ],
@@ -222,6 +227,7 @@ describe("createGetWorkItem", () => {
       canceledMidRun: false,
       commentIntake: null,
       commentIntakeResumesAtMs: null,
+      confirmRunId: null,
       changeRequest: null,
     });
   });
@@ -583,5 +589,60 @@ describe("commentIntakeResumesAtMs", () => {
     expect(
       resumesAt({ backoffUntilMs: AHEAD_MS }, { ...ITEM, status: "running" }),
     ).toBeNull();
+  });
+});
+
+describe("an investigation", () => {
+  const REPORT: InvestigationReport = {
+    conclusion: "The cache is stale.",
+    findings: [],
+    unverified: [],
+    nextSteps: [],
+    unstructured: false,
+  };
+  const REPORTED: WorkItem = {
+    ...ITEM,
+    kind: "investigation",
+    status: "reported",
+  };
+
+  test("gives the id of the run to confirm when the result waits", () => {
+    const getWorkItem = setUp(REPORTED, undefined, "succeeded", undefined, [], {
+      report: REPORT,
+    });
+
+    expect(getWorkItem("id-1")?.confirmRunId).toBe(RUN.id);
+  });
+
+  test("gives no run to confirm when the run has no report", () => {
+    const getWorkItem = setUp(REPORTED, undefined, "succeeded");
+
+    expect(getWorkItem("id-1")?.confirmRunId).toBeNull();
+  });
+
+  test("gives no run to confirm for an item that is not an investigation", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "reported" },
+      undefined,
+      "succeeded",
+      undefined,
+      [],
+      { report: REPORT },
+    );
+
+    expect(getWorkItem("id-1")?.confirmRunId).toBeNull();
+  });
+
+  test("does not receive the comments of GitHub", () => {
+    const getWorkItem = setUp(
+      { ...REPORTED, status: "in_review" },
+      undefined,
+      "succeeded",
+      undefined,
+      [],
+      { prNumber: 7 },
+    );
+
+    expect(getWorkItem("id-1")?.commentIntake).toBeNull();
   });
 });

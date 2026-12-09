@@ -36,7 +36,7 @@ type ActionCopy = {
 
 const COPY = {
   retry: {
-    summary: "失敗か中止の項目を、待機中に戻してやり直す",
+    summary: "失敗か中止の項目と、結果確認待ちの調査をやり直す",
     done: "をやり直します。待機中に戻しました。",
     candidates: "retryable-item",
     examples: [

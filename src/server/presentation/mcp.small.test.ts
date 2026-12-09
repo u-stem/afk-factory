@@ -65,6 +65,7 @@ const DETAIL: WorkItemDetail = {
   canceledMidRun: false,
   commentIntake: null,
   commentIntakeResumesAtMs: null,
+  confirmRunId: null,
   changeRequest: null,
   status: "todo",
   position: 4,
@@ -116,6 +117,7 @@ const FAILED_RUN: ListedRun = {
   originRunId: null,
   baseSha: null,
   pushedSha: null,
+  report: null,
   prClosed: false,
   noCommitEnding: null,
   changeRequest: null,
@@ -843,7 +845,7 @@ describe("tools/list", () => {
       const tool = (await listTools()).find((entry) => entry.name === name);
 
       expect(tool?.inputSchema.properties.kind).toMatchObject({
-        enum: ["feature", "bug", "chore", "setup"],
+        enum: ["feature", "bug", "chore", "setup", "investigation"],
       });
     },
   );
@@ -890,7 +892,15 @@ describe("tools/list", () => {
     expect(tool?.inputSchema.properties.status).toMatchObject({
       type: "array",
       items: {
-        enum: ["todo", "on_hold", "running", "paused", "in_review", "failed"],
+        enum: [
+          "todo",
+          "on_hold",
+          "running",
+          "paused",
+          "in_review",
+          "reported",
+          "failed",
+        ],
       },
     });
   });

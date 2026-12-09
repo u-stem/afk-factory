@@ -139,10 +139,20 @@ describe("pauseText", () => {
 
 describe("phaseText", () => {
   test("adds the number of fixes to the fix phase", () => {
-    expect(phaseText({ phase: "fixing", fixCount: 1 })).toBe("直し 1");
+    expect(phaseText({ phase: "fixing", fixCount: 1 }, "feature")).toBe(
+      "直し 1",
+    );
+  });
+
+  test("names the investigation phase of an investigation", () => {
+    expect(
+      phaseText({ phase: "implementing", fixCount: 0 }, "investigation"),
+    ).toBe("調査");
   });
 
   test("names the other phases", () => {
-    expect(phaseText({ phase: "verifying", fixCount: 0 })).toBe("検証");
+    expect(phaseText({ phase: "verifying", fixCount: 0 }, "feature")).toBe(
+      "検証",
+    );
   });
 });

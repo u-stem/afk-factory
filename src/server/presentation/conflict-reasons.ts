@@ -21,6 +21,8 @@ export const CONFLICT_REASONS = [
   "setup_not_change_requestable",
   "change_request_full",
   "not_withdrawable",
+  "not_confirmable",
+  "run_changed",
   "conflict",
 ] as const;
 

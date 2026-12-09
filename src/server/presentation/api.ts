@@ -12,6 +12,7 @@ import type { ApprovePush } from "@/server/application/approve-push";
 import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { ClearProductExtension } from "@/server/application/clear-product-extension";
 import type { CloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
+import type { ConfirmWorkItem } from "@/server/application/confirm-work-item";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
 import type { GetFactory } from "@/server/application/get-factory";
@@ -119,6 +120,7 @@ export type ApiUseCases = {
   readonly listRuns: ListRuns;
   readonly retryWorkItem: RetryWorkItem;
   readonly closeAndRetryWorkItem: CloseAndRetryWorkItem;
+  readonly confirmWorkItem: ConfirmWorkItem;
   readonly pauseWorkItem: PauseWorkItem;
   readonly holdWorkItem: HoldWorkItem;
   readonly releaseWorkItem: ReleaseWorkItem;
@@ -238,6 +240,9 @@ const closeAndRetryBody = z.strictObject({
   reason: z.enum(CLOSE_REASONS),
   prNumber: z.number().int().positive(),
 });
+
+// 「完了にする」の本文。人が見た結果の実行の ID は必須である。最新の実行と違えば、サーバーは断る。余計な項目を持つ本文は断る。
+const confirmBody = z.strictObject({ runId: entityId });
 
 // 実行の値を変える本文。今変えられるのは、PR を閉じた理由だけである。値は domain の一覧から作る。余計な項目を持つ本文は断る。
 const runChangeBody = z.strictObject({ closeReason: z.enum(CLOSE_REASONS) });
@@ -473,6 +478,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     commentIntake: item.commentIntake,
     // 受け取りが、回数の上限で待っているときの、再開の時刻。画面と CLI が、待っていることを出す。MCP の入口には出さない。
     commentIntakeResumesAt: isoOfMsOrNull(item.commentIntakeResumesAtMs),
+    // 結果確認待ちの調査を完了にできるときの、人が見る結果の実行の ID。できなければ null。画面が、「完了にする」を出すかと、送る実行の ID に使う。MCP の入口には出さない。
+    confirmRunId: item.confirmRunId,
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null
@@ -640,6 +647,8 @@ export function toRunResponse(run: ListedRun) {
     noCommitEnding: run.noCommitEnding,
     // 修正の実行は、PR を作った実行を指す。PR を作る実行は null。
     originRunId: run.originRunId,
+    // 調査報告(結論、根拠、確かめていないこと、次の一手)。エージェントが書いた文なので、画面と CLI は、安全に出す。調査の流れの、成功した実行だけが持つ。一覧の行と MCP の入口には、出さない。
+    report: run.report,
     // 修正の実行を始めた依頼。画面が、実行ごとに何を頼んだかを出す。
     changeRequest:
       run.changeRequest === null
@@ -1084,6 +1093,19 @@ export function createApi(useCases: ApiUseCases) {
         ) {
           return c.json({ code: result.reason }, 503);
         }
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/confirm",
+      pathParams(idPath),
+      jsonBody(confirmBody),
+      (c) => {
+        const result = useCases.confirmWorkItem(c.req.valid("param").id, {
+          runId: c.req.valid("json").runId,
+        });
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(conflict(result.reason), 409);
       },
     )

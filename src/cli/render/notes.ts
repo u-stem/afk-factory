@@ -1,6 +1,6 @@
 import type { Run } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
-import type { WorkItemSummary } from "@/shared/api-types";
+import type { WorkItemKind, WorkItemSummary } from "@/shared/api-types";
 import { formatMinutes } from "@/shared/duration";
 import {
   pauseText as sharedPauseText,
@@ -15,9 +15,13 @@ import {
  * ファクトリーの状態を読まないので、直しの上限(`直し 1/2` の分母)は書かない。
  *
  * @param run 実行の段階と、直しに入った回数。
+ * @param kind 作業項目の種別。調査なら、実装の段階を「調査」と書く。
  */
-export function phaseText(run: Pick<Run, "phase" | "fixCount">): string {
-  return sharedPhaseText(run.phase, run.fixCount, undefined);
+export function phaseText(
+  run: Pick<Run, "phase" | "fixCount">,
+  kind: WorkItemKind,
+): string {
+  return sharedPhaseText(run.phase, run.fixCount, undefined, kind);
 }
 
 /**
@@ -47,7 +51,7 @@ export function pauseText(
 export function rowNote(
   item: Pick<
     WorkItemSummary,
-    "status" | "run" | "startBlocker" | "changeRequestQueued"
+    "kind" | "status" | "run" | "startBlocker" | "changeRequestQueued"
   >,
   env: Pick<RenderEnv, "now" | "timeZone">,
 ): string | undefined {

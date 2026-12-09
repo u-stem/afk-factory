@@ -8,6 +8,8 @@ import {
   type CloseAndRetryConflict,
   closeAndRetryConflictOf,
   closeFailureCodeOf,
+  type ConfirmConflict,
+  confirmConflictOf,
 } from "@/shared/action-conflict-text";
 import type {
   ApiFieldError,
@@ -100,6 +102,12 @@ type CloseAndRetryResult =
   | { readonly kind: "close_failed" }
   | { readonly kind: "close_unconfirmed" };
 
+/** 結果確認待ちの調査を完了にした結果。`conflict` の `reason` で、完了にできなかったか、確かめた結果から変わっていたかが分かる。 */
+type ConfirmResult =
+  | { readonly kind: "ok" }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "conflict"; readonly reason: ConfirmConflict };
+
 /**
  * CLI が使える操作。サーバーの API のうち、CLI に出すものだけを並べる。
  *
@@ -139,6 +147,8 @@ export type AfkApi = {
     reason: CloseReason,
     prNumber: number,
   ) => Promise<CloseAndRetryResult>;
+  /** 結果確認待ちの調査を完了にする。人が確かめた結果の実行の ID は必須。 */
+  readonly confirm: (id: string, runId: string) => Promise<ConfirmResult>;
   /** 並んでいる修正依頼を取り下げる。 */
   readonly withdrawChangeRequest: (id: string) => Promise<WithdrawResult>;
   readonly listProducts: () => Promise<readonly Product[]>;
@@ -481,6 +491,24 @@ export function createClient(
         const code = closeFailureCodeOf(body);
         if (code === undefined) throw unexpected(status, base);
         return { kind: code };
+      }
+      throw unexpected(status, base);
+    },
+    async confirm(id, runId) {
+      const response = await send(
+        (options) =>
+          items[":id"].confirm.$post(
+            { param: { id }, json: { runId } },
+            options,
+          ),
+        timeouts.write,
+      );
+      const status: number = response.status;
+      if (response.status === 204) return { kind: "ok" };
+      if (response.status === 404) return { kind: "not_found" };
+      if (response.status === 409) {
+        const body = await readJson(() => response.json(), status);
+        return { kind: "conflict", reason: confirmConflictOf(body) };
       }
       throw unexpected(status, base);
     },
