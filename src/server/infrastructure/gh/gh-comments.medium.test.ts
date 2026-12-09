@@ -123,7 +123,9 @@ type Lists = {
   reviewThreads?: ReturnType<typeof connection>;
 };
 
+// 頼んだ一覧は、答えに必ずある。省いた一覧は、空の一覧にする。
 function metaAnswer(lists: Lists, pullRequest: Record<string, unknown> = {}) {
+  const empty = connection([]);
   return {
     data: {
       viewer: { id: "U_me" },
@@ -133,6 +135,9 @@ function metaAnswer(lists: Lists, pullRequest: Record<string, unknown> = {}) {
           headRefOid: HEAD,
           state: "OPEN",
           author: USER,
+          comments: empty,
+          reviews: empty,
+          reviewThreads: empty,
           ...lists,
           ...pullRequest,
         },
@@ -534,6 +539,48 @@ describe("readPullRequest", () => {
     const answer = await readMeta(gh);
 
     expect(answer).toMatchObject({ value: { truncated: true } });
+  });
+
+  test.each(["comments", "reviews", "reviewThreads"])(
+    "fails when the answer lacks the list of %s that it asked for",
+    async (list) => {
+      const gh = fakeGh([{ json: metaAnswer({}, { [list]: undefined }) }]);
+
+      const answer = await readMeta(gh);
+
+      expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
+    },
+  );
+
+  test("reads a later page that holds only the list that it asked for", async () => {
+    const gh = fakeGh([
+      {
+        json: metaAnswer({ comments: connection([commentNode("IC_1")], "c1") }),
+      },
+      {
+        json: metaAnswer(
+          { comments: connection([commentNode("IC_2")]) },
+          { reviews: undefined, reviewThreads: undefined },
+        ),
+      },
+    ]);
+
+    const answer = await readMeta(gh);
+
+    expect(answer).toMatchObject({
+      value: { comments: [{ id: "IC_1" }, { id: "IC_2" }] },
+    });
+  });
+
+  test("fails when a later page lacks the list that it asked for", async () => {
+    const gh = fakeGh([
+      { json: metaAnswer({ comments: connection([], "c1") }) },
+      { json: metaAnswer({}, { comments: undefined }) },
+    ]);
+
+    const answer = await readMeta(gh);
+
+    expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
   });
 
   test("does not ask for more pages than the cap", async () => {

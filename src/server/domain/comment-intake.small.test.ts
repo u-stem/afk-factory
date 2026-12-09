@@ -87,7 +87,7 @@ describe("judgeCommentIntake", () => {
       judgeCommentIntake({
         streak: AUTOMATED_REVISION_LIMIT - 1,
         queuedHasScreen: false,
-        headHeld: false,
+        hold: null,
       }),
     ).toBe("active");
   });
@@ -97,7 +97,7 @@ describe("judgeCommentIntake", () => {
       judgeCommentIntake({
         streak: AUTOMATED_REVISION_LIMIT,
         queuedHasScreen: false,
-        headHeld: false,
+        hold: null,
       }),
     ).toBe("paused_limit");
   });
@@ -107,15 +107,25 @@ describe("judgeCommentIntake", () => {
       judgeCommentIntake({
         streak: AUTOMATED_REVISION_LIMIT,
         queuedHasScreen: true,
-        headHeld: false,
+        hold: null,
       }),
     ).toBe("active");
   });
 
   test("pauses when the head is held", () => {
     expect(
-      judgeCommentIntake({ streak: 0, queuedHasScreen: false, headHeld: true }),
+      judgeCommentIntake({ streak: 0, queuedHasScreen: false, hold: "head" }),
     ).toBe("paused_head");
+  });
+
+  test("pauses when the comments cannot be read in one round", () => {
+    expect(
+      judgeCommentIntake({
+        streak: 0,
+        queuedHasScreen: false,
+        hold: "overflow",
+      }),
+    ).toBe("paused_overflow");
   });
 
   test("reports the limit before the head", () => {
@@ -123,7 +133,7 @@ describe("judgeCommentIntake", () => {
       judgeCommentIntake({
         streak: AUTOMATED_REVISION_LIMIT,
         queuedHasScreen: false,
-        headHeld: true,
+        hold: "head",
       }),
     ).toBe("paused_limit");
   });

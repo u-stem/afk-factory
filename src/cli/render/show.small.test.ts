@@ -855,7 +855,7 @@ describe("renderDetail", () => {
   });
 
   describe("the receipt of GitHub comments", () => {
-    test.each(["paused_limit", "paused_head"] as const)(
+    test.each(["paused_limit", "paused_head", "paused_overflow"] as const)(
       "tells why it stopped (%s)",
       (commentIntake) => {
         const lines = show(

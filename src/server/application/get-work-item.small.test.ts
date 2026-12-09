@@ -6,6 +6,7 @@ import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type { ChangeRequest } from "@/server/domain/change-request";
+import type { CommentHold } from "@/server/domain/comment-intake";
 import type { Product } from "@/server/domain/product";
 import type { RunResult } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
@@ -138,7 +139,7 @@ function setUp(
   newer: readonly Run[] = [],
   intake: {
     started?: readonly ChangeRequest[];
-    held?: boolean;
+    hold?: CommentHold;
     prNumber?: number | null;
   } = {},
 ) {
@@ -190,7 +191,7 @@ function setUp(
       listStartedByWorkItem: () => intake.started ?? [],
     },
     blocks,
-    holds: { isHeld: () => intake.held ?? false },
+    holds: { holdOf: () => intake.hold ?? null },
   });
 }
 
@@ -446,7 +447,7 @@ describe("commentIntake", () => {
   function intakeOf(
     stored: WorkItem,
     latest: Run,
-    intake: { started?: readonly ChangeRequest[]; held?: boolean } = {},
+    intake: { started?: readonly ChangeRequest[]; hold?: CommentHold } = {},
     queued?: ChangeRequest,
   ) {
     return setUp(stored, undefined, latest.result, queued, [], {
@@ -507,12 +508,18 @@ describe("commentIntake", () => {
   });
 
   test("is paused by the head when the receipt holds the item", () => {
-    expect(intakeOf(IN_REVIEW, WITH_PR, { held: true })).toBe("paused_head");
+    expect(intakeOf(IN_REVIEW, WITH_PR, { hold: "head" })).toBe("paused_head");
+  });
+
+  test("is paused by the overflow when the receipt cannot read the comments", () => {
+    expect(intakeOf(IN_REVIEW, WITH_PR, { hold: "overflow" })).toBe(
+      "paused_overflow",
+    );
   });
 
   test("tells the limit before the head", () => {
     expect(
-      intakeOf(IN_REVIEW, WITH_PR, { started: AUTOMATED, held: true }),
+      intakeOf(IN_REVIEW, WITH_PR, { started: AUTOMATED, hold: "head" }),
     ).toBe("paused_limit");
   });
 });

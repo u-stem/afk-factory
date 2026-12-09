@@ -86,7 +86,7 @@ describe("waitsForAutoRun", () => {
 });
 
 describe("commentIntakeNotice", () => {
-  test.each(["paused_limit", "paused_head"] as const)(
+  test.each(["paused_limit", "paused_head", "paused_overflow"] as const)(
     "tells why the receipt stopped (%s)",
     (state) => {
       expect(commentIntakeNotice(state)).toBe(COMMENT_INTAKE_NOTICES[state]);

@@ -16,9 +16,19 @@ export const AUTOMATED_REVISION_LIMIT = 3;
  *
  * - `active`: 受け取っている
  * - `paused_limit`: 画面と CLI からの依頼を挟まずに、修正の実行が上限まで続いたので、止めている
- * - `paused_head`: PR の先頭が、ファクトリーが最後に push したコミットと違うので、止めている
+ * - `paused_head`: PR の先頭が、ファクトリーが最後に push したコミットと違うか、ファクトリーに push の記録がないので、止めている
+ * - `paused_overflow`: PR のコメントが多く、1回で読み切れないので、止めている
  */
-export type CommentIntakeState = "active" | "paused_limit" | "paused_head";
+export type CommentIntakeState =
+  "active" | "paused_limit" | "paused_head" | "paused_overflow";
+
+/**
+ * 受け取りを止めている、GitHub の側の理由。見張りが GitHub を読んで決める。
+ *
+ * - `head`: 先頭が、ファクトリーが最後に push したコミットでない
+ * - `overflow`: コメントが読み切れない
+ */
+export type CommentHold = "head" | "overflow";
 
 /**
  * 画面と CLI からの依頼を挟まずに続いた、修正の実行の数を数える。
@@ -45,17 +55,24 @@ export function automatedStreak(
  *
  * @param input `streak` は、続いた修正の実行の数(`automatedStreak`)。
  *   `queuedHasScreen` は、並んでいる依頼が、人の打った中身を持つか。
- *   `headHeld` は、PR の先頭が、ファクトリーが最後に push したコミットと違うか。
+ *   `hold` は、GitHub を読んで決めた、止めている理由。止めていなければ null。
  */
 export function judgeCommentIntake(input: {
   readonly streak: number;
   readonly queuedHasScreen: boolean;
-  readonly headHeld: boolean;
+  readonly hold: CommentHold | null;
 }): CommentIntakeState {
   if (input.streak >= AUTOMATED_REVISION_LIMIT && !input.queuedHasScreen) {
     return "paused_limit";
   }
-  return input.headHeld ? "paused_head" : "active";
+  switch (input.hold) {
+    case "head":
+      return "paused_head";
+    case "overflow":
+      return "paused_overflow";
+    case null:
+      return "active";
+  }
 }
 
 /**

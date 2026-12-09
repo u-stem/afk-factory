@@ -55,7 +55,7 @@ export function createGetWorkItem(deps: {
   >;
   readonly blocks: Pick<StartBlocks, "get">;
   /** 先頭が違うために、受け取りを止めている項目の印。 */
-  readonly holds: Pick<CommentIntakeHolds, "isHeld">;
+  readonly holds: Pick<CommentIntakeHolds, "holdOf">;
 }): GetWorkItem {
   return (id) => {
     const item = deps.repository.findById(id);
@@ -76,7 +76,7 @@ export function createGetWorkItem(deps: {
       item.status === "in_review" &&
       !isSetupKind(item.kind) &&
       latestRun?.prNumber != null
-        ? commentIntakeOf(deps, id, latestRun.id, deps.holds.isHeld(id))
+        ? commentIntakeOf(deps, id, latestRun.id, deps.holds.holdOf(id))
         : null;
     return {
       ...item,

@@ -4,46 +4,55 @@ import { createCommentIntakeHolds } from "@/server/application/comment-intake-ho
 
 describe("createCommentIntakeHolds", () => {
   test("holds nothing at first", () => {
-    expect(createCommentIntakeHolds().isHeld("item-1")).toBe(false);
+    expect(createCommentIntakeHolds().holdOf("item-1")).toBeNull();
   });
 
-  test("holds an item that was marked", () => {
+  test("holds an item for the reason that was given", () => {
     const holds = createCommentIntakeHolds();
 
-    holds.set("item-1", true);
+    holds.set("item-1", "overflow");
 
-    expect(holds.isHeld("item-1")).toBe(true);
+    expect(holds.holdOf("item-1")).toBe("overflow");
+  });
+
+  test("replaces the reason of an item", () => {
+    const holds = createCommentIntakeHolds();
+    holds.set("item-1", "head");
+
+    holds.set("item-1", "overflow");
+
+    expect(holds.holdOf("item-1")).toBe("overflow");
   });
 
   test("releases an item", () => {
     const holds = createCommentIntakeHolds();
-    holds.set("item-1", true);
+    holds.set("item-1", "head");
 
-    holds.set("item-1", false);
+    holds.set("item-1", null);
 
-    expect(holds.isHeld("item-1")).toBe(false);
+    expect(holds.holdOf("item-1")).toBeNull();
   });
 
   test("keeps the other items when it releases one", () => {
     const holds = createCommentIntakeHolds();
-    holds.set("item-1", true);
-    holds.set("item-2", true);
+    holds.set("item-1", "head");
+    holds.set("item-2", "head");
 
-    holds.set("item-1", false);
+    holds.set("item-1", null);
 
-    expect(holds.isHeld("item-2")).toBe(true);
+    expect(holds.holdOf("item-2")).toBe("head");
   });
 
   test("keeps only the items that it is told to retain", () => {
     const holds = createCommentIntakeHolds();
-    holds.set("item-1", true);
-    holds.set("item-2", true);
+    holds.set("item-1", "head");
+    holds.set("item-2", "head");
 
     holds.retain(new Set(["item-2"]));
 
-    expect([holds.isHeld("item-1"), holds.isHeld("item-2")]).toEqual([
-      false,
-      true,
+    expect([holds.holdOf("item-1"), holds.holdOf("item-2")]).toEqual([
+      null,
+      "head",
     ]);
   });
 });

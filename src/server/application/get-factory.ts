@@ -191,7 +191,7 @@ export function createGetFactory(deps: {
     return inReviewPullRequests(deps.runs.listInReview())
       .filter(
         ({ run }) =>
-          commentIntakeOf(deps, run.workItemId, run.id, false) ===
+          commentIntakeOf(deps, run.workItemId, run.id, null) ===
           "paused_limit",
       )
       .map(({ run }) => ({ originRunId: run.id, workItemId: run.workItemId }));

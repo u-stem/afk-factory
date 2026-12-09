@@ -1,6 +1,7 @@
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import {
   automatedStreak,
+  type CommentHold,
   type CommentIntakeState,
   judgeCommentIntake,
 } from "@/server/domain/comment-intake";
@@ -15,7 +16,7 @@ import {
  * @param deps 修正依頼の保存先。
  * @param workItemId 作業項目の ID。
  * @param originRunId 今の PR を作った実行。ほかの PR の依頼は、数えない。
- * @param headHeld PR の先頭が、ファクトリーが最後に push したコミットと違うために、止めているか。
+ * @param hold GitHub を読んで決めた、止めている理由(先頭が違う、コメントが読み切れない)。止めていなければ null。
  */
 export function commentIntakeOf(
   deps: {
@@ -26,7 +27,7 @@ export function commentIntakeOf(
   },
   workItemId: string,
   originRunId: string,
-  headHeld: boolean,
+  hold: CommentHold | null,
 ): CommentIntakeState {
   const started = deps.changeRequests
     .listStartedByWorkItem(workItemId)
@@ -36,6 +37,6 @@ export function commentIntakeOf(
     streak: automatedStreak(started),
     queuedHasScreen:
       queued?.entries.some((entry) => entry.kind === "screen") ?? false,
-    headHeld,
+    hold,
   });
 }

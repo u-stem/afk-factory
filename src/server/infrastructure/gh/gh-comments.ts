@@ -350,6 +350,14 @@ export function createGhComments(options: {
           return { ok: false, failure: "gh_unexpected" };
         }
         const { comments: issueComments, reviews, reviewThreads } = pullRequest;
+        // 頼んだ一覧が答えにないのは、最後のページまで読めたことではなく、答えの形が違うことである。
+        if (
+          (pending.comments && issueComments === undefined) ||
+          (pending.reviews && reviews === undefined) ||
+          (pending.threads && reviewThreads === undefined)
+        ) {
+          return { ok: false, failure: "gh_unexpected" };
+        }
         for (const node of present(issueComments?.nodes)) {
           comments.push({
             ...node,

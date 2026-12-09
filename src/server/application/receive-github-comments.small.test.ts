@@ -1020,9 +1020,9 @@ describe("the gates of the pull request", () => {
 
     await world.receive();
 
-    expect([world.calls.reads, world.holds.isHeld("item-1")]).toEqual([
+    expect([world.calls.reads, world.holds.holdOf("item-1")]).toEqual([
       [],
-      true,
+      "head",
     ]);
   });
 
@@ -1031,7 +1031,7 @@ describe("the gates of the pull request", () => {
 
     await world.receive();
 
-    expect(world.holds.isHeld("item-1")).toBe(true);
+    expect(world.holds.holdOf("item-1")).toBe("head");
   });
 
   test("logs the hold once", async () => {
@@ -1049,11 +1049,11 @@ describe("the gates of the pull request", () => {
     const world = setUp({ ...received("IC_1"), pushedSha: "b".repeat(40) });
     await world.receive();
     const resumed = setUp({ ...received("IC_1") });
-    resumed.holds.set("item-1", true);
+    resumed.holds.set("item-1", "head");
 
     await resumed.receive();
 
-    expect(resumed.holds.isHeld("item-1")).toBe(false);
+    expect(resumed.holds.holdOf("item-1")).toBeNull();
   });
 
   test("does not hold the receipt because of a pull request that is not open", async () => {
@@ -1068,7 +1068,7 @@ describe("the gates of the pull request", () => {
 
     await world.receive();
 
-    expect(world.holds.isHeld("item-1")).toBe(false);
+    expect(world.holds.holdOf("item-1")).toBeNull();
   });
 });
 
@@ -1219,23 +1219,77 @@ describe("a round that cannot read GitHub", () => {
     ]);
   });
 
-  test("skips the pull request when there are more comments than the round reads", async () => {
-    const world = setUp({
-      pull: {
-        ok: true,
-        value: snapshot([meta("IC_1")], { truncated: true }),
-      },
-      contents: [content("IC_1")],
+  describe("a pull request with more comments than one round reads", () => {
+    function overflowing(overrides: Partial<Options> = {}) {
+      return setUp({
+        pull: {
+          ok: true,
+          value: snapshot([meta("IC_1")], { truncated: true }),
+        },
+        contents: [content("IC_1")],
+        ...overrides,
+      });
+    }
+
+    test("reads no text and receives nothing", async () => {
+      const world = overflowing();
+
+      await world.receive();
+
+      expect([world.calls.reads, world.calls.received]).toEqual([[], []]);
     });
 
-    await world.receive();
+    test("holds the receipt for the overflow", async () => {
+      const world = overflowing();
 
-    expect([world.calls.reads, world.calls.logs]).toEqual([
-      [],
-      [
-        "Skipped the GitHub comments of acme/web#7: there are more comments than one round reads",
-      ],
-    ]);
+      await world.receive();
+
+      expect(world.holds.holdOf("item-1")).toBe("overflow");
+    });
+
+    test("logs the pause once", async () => {
+      const world = overflowing();
+
+      await world.receive();
+      await world.receive();
+
+      expect(world.calls.logs).toEqual([
+        "Paused the GitHub comments of acme/web#7: there are more comments than one round reads",
+      ]);
+    });
+
+    test("releases the hold when the next round reads everything", async () => {
+      const resumed = setUp(received("IC_1"));
+      resumed.holds.set("item-1", "overflow");
+
+      await resumed.receive();
+
+      expect(resumed.holds.holdOf("item-1")).toBeNull();
+    });
+
+    test("tells the head before the overflow", async () => {
+      const world = overflowing({ pushedSha: "b".repeat(40) });
+
+      await world.receive();
+
+      expect(world.holds.holdOf("item-1")).toBe("head");
+    });
+
+    test("does not hold a pull request that is not open", async () => {
+      const world = setUp({
+        pull: {
+          ok: true,
+          value: snapshot([], {
+            truncated: true,
+            pullRequest: { author: ME, headSha: HEAD, state: "MERGED" },
+          }),
+        },
+      });
+
+      await world.receive();
+
+      expect(world.holds.holdOf("item-1")).toBeNull();
+    });
   });
 
   test("logs a failure to read the text and receives nothing", async () => {
@@ -1365,11 +1419,11 @@ describe("which pull requests it reads", () => {
 
   test("keeps the hold only for the items that are still in review", async () => {
     const world = setUp({ runs: [] });
-    world.holds.set("item-gone", true);
+    world.holds.set("item-gone", "head");
 
     await world.receive();
 
-    expect(world.holds.isHeld("item-gone")).toBe(false);
+    expect(world.holds.holdOf("item-gone")).toBeNull();
   });
 
   test("does not read the pull request of a queued request for another pull request", async () => {
@@ -1475,11 +1529,11 @@ describe("the limit of the runs that the comments start", () => {
 
   test("is not a head hold", async () => {
     const world = setUp({ started: AUTOMATED });
-    world.holds.set("item-1", true);
+    world.holds.set("item-1", "head");
 
     await world.receive();
 
-    expect(world.holds.isHeld("item-1")).toBe(false);
+    expect(world.holds.holdOf("item-1")).toBeNull();
   });
 });
 

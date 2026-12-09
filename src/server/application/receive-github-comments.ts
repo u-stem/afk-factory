@@ -16,6 +16,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { NewGithubEntry } from "@/server/domain/change-request";
+import type { CommentHold } from "@/server/domain/comment-intake";
 import {
   hasOtherAuthors,
   isQuiet,
@@ -42,8 +43,8 @@ export type ReceiveGithubComments = () => Promise<void>;
  *
  * 1つの項目は、次の順に進める。
  * 1. 画面と CLI からの依頼を挟まずに、修正の実行が上限まで続いていれば、GitHub に問い合わせず、止める
- * 2. PR の印とコメントの印を読む。本文は読まない。読めない、ページの上限に達した、回数の上限に当たった、のどれかなら、この回は見送る
- * 3. PR が開いていて、ログインしているユーザーが作り、先頭がファクトリーが最後に push したコミットのときだけ進む。先頭が違えば、その印を付けて止める
+ * 2. PR の印とコメントの印を読む。本文は読まない。読めない、回数の上限に当たった、のどちらかなら、この回は見送る
+ * 3. PR が開いていて、ログインしているユーザーが作り、先頭がファクトリーが最後に push したコミットで、読み切れているときだけ進む。先頭が違うか、読み切れていなければ、その印を付けて止める(画面が理由を出す)
  * 4. 印だけで受け取ってよいコメントを選ぶ。記録にあるものは除く。解決済みのスレッドと、ほかの人も書いたスレッドのコメントは、見送ったと記録する
  * 5. 候補のうち一番新しい更新から、静かな時間が過ぎていなければ、この回は待つ
  * 6. 古い順に、並んでいる依頼の空きの数まで、本文と位置を読む。その間に編集されたコメントと、消えたコメントは、この回は飛ばす。
@@ -95,8 +96,8 @@ export function createReceiveGithubComments(deps: {
     if (queued !== undefined && queued.originRunId !== origin.id) return "done";
     // 画面と CLI からの依頼を挟まずに、修正の実行が上限まで続いていれば、GitHub に問い合わせない。
     // 先頭が合うかは、GitHub を読んでから決める。
-    if (commentIntakeOf(deps, item.id, origin.id, false) === "paused_limit") {
-      deps.holds.set(item.id, false);
+    if (commentIntakeOf(deps, item.id, origin.id, null) === "paused_limit") {
+      deps.holds.set(item.id, null);
       return "done";
     }
     const where = `${origin.repository}#${prNumber}`;
@@ -117,25 +118,30 @@ export function createReceiveGithubComments(deps: {
       );
       return "done";
     }
-    // 読み切れていないと、受け取るべきコメントを見落とす。黙って受け取らず、見送ったことを記録する。
-    if (pullRequest.truncated) {
-      deps.log(
-        `Skipped the GitHub comments of ${where}: there are more comments than one round reads`,
-      );
-      return "done";
-    }
     const judged = judgePullRequest(
       pullRequest,
       deps.runs.lastPushedSha(origin.id),
     );
-    const headHeld = !judged.ok && judged.reason === "head_changed";
-    if (headHeld && !deps.holds.isHeld(item.id)) {
+    // 止める理由。先頭が違うことを先に見る。読み切れていないと、受け取るべきコメントを見落とすので、黙って受け取らず、止めて知らせる。
+    // 開いていない PR と、ログインしているユーザーが作っていない PR は、受け取りの対象でないので、止めた印を付けない。
+    const hold: CommentHold | null = !judged.ok
+      ? judged.reason === "head_changed"
+        ? "head"
+        : null
+      : pullRequest.truncated
+        ? "overflow"
+        : null;
+    if (hold !== null && deps.holds.holdOf(item.id) !== hold) {
       deps.log(
-        `Paused the GitHub comments of ${where}: the head is not the commit that the factory pushed last`,
+        `Paused the GitHub comments of ${where}: ${
+          hold === "head"
+            ? "the head is not the commit that the factory pushed last"
+            : "there are more comments than one round reads"
+        }`,
       );
     }
-    deps.holds.set(item.id, headHeld);
-    if (!judged.ok) return "done";
+    deps.holds.set(item.id, hold);
+    if (hold !== null || !judged.ok) return "done";
 
     // 印だけで決める。ほかの人のコメントは、ここで外れ、本文を読まない。
     const relevant = pullRequest.comments
@@ -193,7 +199,9 @@ export function createReceiveGithubComments(deps: {
         deps,
         item.id,
         origin.id,
-        !judgePullRequest(pullRequest, deps.runs.lastPushedSha(origin.id)).ok,
+        judgePullRequest(pullRequest, deps.runs.lastPushedSha(origin.id)).ok
+          ? null
+          : "head",
       ) !== "active"
     ) {
       return "done";
