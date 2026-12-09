@@ -70,6 +70,7 @@ const storedSchema = z.object({
   unverified: z.array(z.string()),
   nextSteps: z.array(z.string()),
   unstructured: z.boolean(),
+  truncated: z.boolean(),
 });
 
 /**

@@ -3359,6 +3359,7 @@ describe("GET /api/work-items/:id/runs", () => {
       unverified: ["Production"],
       nextSteps: ["Add a TTL"],
       unstructured: false,
+      truncated: false,
     };
     const useCases = fakeUseCases({
       listRuns: () => [{ ...LISTED_RUN, result: "succeeded", report }],

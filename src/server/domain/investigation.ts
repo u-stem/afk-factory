@@ -18,7 +18,7 @@ export const INVESTIGATION_REPORTED_LIMIT = 5;
  *
  * 報告の枠(結論、根拠、確かめていないこと、次の一手)は、ファクトリーが決める。エージェントは、欄を埋める。
  * 長さと件数が上限を超えても、受け付けずに断らず、上限まで切る。調べた作業を、長さのために無駄にしないため。
- * `total` は、全部の欄を合わせた上限である。超えたら、後ろの根拠と項目から落とす。
+ * `total` は、全部の欄を合わせた上限である。結論、確かめていないこと、次の一手を先に取り、残りに収まらない根拠を、後ろからまるごと落とす。
  * `unstructured` は、決まった形の報告が得られず、平文を結論に入れたときの、結論の上限である。形のある報告の結論の上限(`conclusion`)は、ここには効かない。
  */
 export const INVESTIGATION_REPORT_LIMITS = {
@@ -61,6 +61,8 @@ export type InvestigationReport = {
   /** 次の一手。 */
   readonly nextSteps: readonly string[];
   readonly unstructured: boolean;
+  /** 長さか件数の上限で、エージェントが書いた分の一部を省いたか。画面と CLI が、省いたことを1行で伝える。 */
+  readonly truncated: boolean;
 };
 
 /** エージェントが埋めた欄。形(文字列と並び)は確かめてあり、長さと件数はまだ見ていない。 */
@@ -75,47 +77,73 @@ export type InvestigationReportDraft = {
   readonly nextSteps: readonly string[];
 };
 
-// 前後の空白を除き、決まった長さに切る。
-function clip(text: string, max: number): string {
-  return truncateText(text.trim(), max, "start").text;
+const sizeOfText = (text: string): number => Array.from(text).length;
+
+// 欄を整える間に、省いたものがあったかを覚える。
+type Tally = { truncated: boolean };
+
+// 前後の空白を除き、決まった長さに切る。切ったら、省いたことを覚える。
+function clip(text: string, max: number, tally: Tally): string {
+  const cut = truncateText(text.trim(), max, "start");
+  if (cut.truncated) tally.truncated = true;
+  return cut.text;
 }
 
 // 1行の欄にする。改行と、続く空白は、空白1つにする。
-function oneLine(text: string, max: number): string {
-  return clip(text.replaceAll(/\s+/g, " "), max);
+function oneLine(text: string, max: number, tally: Tally): string {
+  return clip(text.replaceAll(/\s+/g, " "), max, tally);
+}
+
+// 空でない件だけを、件数の上限まで残す。上限を超えた件は落とし、省いたことを覚える。
+function capCount<T>(items: readonly T[], count: number, tally: Tally): T[] {
+  if (items.length > count) tally.truncated = true;
+  return items.slice(0, count);
 }
 
 // 空でない行だけを、件数の上限まで残す。
-function lines(items: readonly string[], count: number, max: number): string[] {
-  return items
-    .map((item) => oneLine(item, max))
-    .filter((item) => item !== "")
-    .slice(0, count);
+function lines(
+  items: readonly string[],
+  count: number,
+  max: number,
+  tally: Tally,
+): string[] {
+  return capCount(
+    items
+      .map((item) => oneLine(item, max, tally))
+      .filter((item) => item !== ""),
+    count,
+    tally,
+  );
 }
 
-// 並びを、先頭から、合計の残りに収まる件数だけ残す。収まらなくなった件から後ろは落とす。
+// 並びを、先頭から、合計の残りに収まる件数だけ残す。収まらなくなった件から後ろは、まるごと落とす。
 function fit<T>(
   items: readonly T[],
   room: { left: number },
   sizeOf: (item: T) => number,
+  tally: Tally,
 ): T[] {
   const kept: T[] = [];
   for (const item of items) {
     const size = sizeOf(item);
-    if (size > room.left) break;
+    if (size > room.left) {
+      tally.truncated = true;
+      break;
+    }
     room.left -= size;
     kept.push(item);
   }
   return kept;
 }
 
-const sizeOfText = (text: string): number => Array.from(text).length;
-
 /**
  * エージェントが埋めた欄を、上限に収めた調査報告にする。
  *
  * 長さの上限を超えた欄は切る。件数の上限を超えた件は落とす。空の根拠(見出しも本文も空)と、空の行は落とす。
- * 全部の欄を合わせた上限(`total`)を超えるときは、結論、根拠、確かめていないこと、次の一手の順に数え、収まらなくなった件から後ろを落とす。
+ * 全部の欄を合わせた上限(`total`)は、結論、確かめていないこと、次の一手を先に取り、残りを根拠に使う。
+ * 根拠が残りに収まらなければ、収まらなくなった件から後ろを、まるごと落とす。1件の根拠を、途中で切らない。
+ * 確かめていないことと次の一手は、長い根拠に押し出されない。報告の読み手が、確かめていないことを、見落とさないため。
+ * 切ったか、落としたものがあれば、`truncated` を立てる。空の欄を落としたことは、省いたとは数えない。
  * 結論が空なら、報告にならないので undefined を返す。形が合わない答えと同じに扱い、呼ぶ側が頼み直すか、平文に落とす。
  *
  * @param draft 形を確かめた、エージェントの欄。
@@ -125,39 +153,55 @@ export function toInvestigationReport(
   draft: InvestigationReportDraft,
 ): InvestigationReport | undefined {
   const limits = INVESTIGATION_REPORT_LIMITS;
-  const conclusion = clip(draft.conclusion, limits.conclusion);
+  const tally: Tally = { truncated: false };
+  const conclusion = clip(draft.conclusion, limits.conclusion, tally);
   if (conclusion === "") return undefined;
   const room = { left: limits.total - sizeOfText(conclusion) };
+  // 確かめていないことと次の一手を、根拠より先に取る。
+  const unverified = fit(
+    lines(draft.unverified, limits.unverified, limits.unverifiedItem, tally),
+    room,
+    sizeOfText,
+    tally,
+  );
+  const nextSteps = fit(
+    lines(draft.nextSteps, limits.nextSteps, limits.nextStep, tally),
+    room,
+    sizeOfText,
+    tally,
+  );
   const findings = fit(
-    draft.findings
-      .map((finding) => ({
-        title: oneLine(finding.title, limits.findingTitle),
-        body: clip(finding.body, limits.findingBody),
-        references: lines(
-          finding.references,
-          limits.references,
-          limits.reference,
-        ),
-      }))
-      .filter((finding) => finding.title !== "" || finding.body !== "")
-      .slice(0, limits.findings),
+    capCount(
+      draft.findings
+        .map((finding) => ({
+          title: oneLine(finding.title, limits.findingTitle, tally),
+          body: clip(finding.body, limits.findingBody, tally),
+          references: lines(
+            finding.references,
+            limits.references,
+            limits.reference,
+            tally,
+          ),
+        }))
+        .filter((finding) => finding.title !== "" || finding.body !== ""),
+      limits.findings,
+      tally,
+    ),
     room,
     (finding) =>
       sizeOfText(finding.title) +
       sizeOfText(finding.body) +
       finding.references.reduce((sum, ref) => sum + sizeOfText(ref), 0),
+    tally,
   );
-  const unverified = fit(
-    lines(draft.unverified, limits.unverified, limits.unverifiedItem),
-    room,
-    sizeOfText,
-  );
-  const nextSteps = fit(
-    lines(draft.nextSteps, limits.nextSteps, limits.nextStep),
-    room,
-    sizeOfText,
-  );
-  return { conclusion, findings, unverified, nextSteps, unstructured: false };
+  return {
+    conclusion,
+    findings,
+    unverified,
+    nextSteps,
+    unstructured: false,
+    truncated: tally.truncated,
+  };
 }
 
 /**
@@ -173,7 +217,12 @@ export function unstructuredInvestigationReport(
   sources: readonly (string | null | undefined)[],
 ): InvestigationReport | undefined {
   for (const source of sources) {
-    const text = clip(source ?? "", INVESTIGATION_REPORT_LIMITS.unstructured);
+    const tally: Tally = { truncated: false };
+    const text = clip(
+      source ?? "",
+      INVESTIGATION_REPORT_LIMITS.unstructured,
+      tally,
+    );
     if (text !== "") {
       return {
         conclusion: text,
@@ -181,6 +230,7 @@ export function unstructuredInvestigationReport(
         unverified: [],
         nextSteps: [],
         unstructured: true,
+        truncated: tally.truncated,
       };
     }
   }

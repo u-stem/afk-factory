@@ -14,6 +14,7 @@ const REPORT: InvestigationReport = {
   unverified: [],
   nextSteps: [],
   unstructured: false,
+  truncated: false,
 };
 
 const ITEM: WorkItem = {

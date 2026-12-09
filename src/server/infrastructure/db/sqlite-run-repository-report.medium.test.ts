@@ -23,6 +23,7 @@ const REPORT: InvestigationReport = {
   unverified: ["Production"],
   nextSteps: ["Add a TTL"],
   unstructured: false,
+  truncated: false,
 };
 
 let db: AppDatabase;

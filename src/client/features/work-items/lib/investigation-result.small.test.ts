@@ -20,6 +20,7 @@ const STRUCTURED: ReportData = {
   unverified: ["未確認1"],
   nextSteps: ["次の一手1"],
   unstructured: false,
+  truncated: false,
 };
 
 const ENTRY_BASE = {
@@ -154,6 +155,7 @@ describe("reportLayoutOf", () => {
         unverified: [],
         nextSteps: [],
         unstructured: true,
+        truncated: false,
       }),
     ).toEqual({ kind: "unstructured", text: "長い文" });
   });

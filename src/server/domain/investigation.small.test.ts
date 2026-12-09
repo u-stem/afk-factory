@@ -34,6 +34,7 @@ const REPORT: InvestigationReport = {
   unverified: [],
   nextSteps: [],
   unstructured: false,
+  truncated: false,
 };
 
 describe("toInvestigationReport", () => {
@@ -47,6 +48,7 @@ describe("toInvestigationReport", () => {
     expect(toInvestigationReport(input)).toEqual({
       ...input,
       unstructured: false,
+      truncated: false,
     });
   });
 
@@ -246,6 +248,98 @@ describe("toInvestigationReport", () => {
     ]).toEqual([6, 1, 1]);
   });
 
+  test("keeps every item that is not verified and every next step when long findings fill the total", () => {
+    const findings = Array.from({ length: LIMITS.findings }, (_, index) => ({
+      title: `t${index}`,
+      body: "b".repeat(LIMITS.findingBody),
+      references: [],
+    }));
+    const item = "u".repeat(LIMITS.unverifiedItem);
+
+    const report = toInvestigationReport(
+      draft({
+        conclusion: "c".repeat(LIMITS.conclusion),
+        findings,
+        unverified: Array.from({ length: LIMITS.unverified }, () => item),
+        nextSteps: Array.from({ length: LIMITS.nextSteps }, () => item),
+      }),
+    );
+
+    expect([
+      report?.findings.length,
+      report?.unverified.length,
+      report?.nextSteps.length,
+    ]).toEqual([5, LIMITS.unverified, LIMITS.nextSteps]);
+  });
+
+  test("drops the findings from the end and never cuts one in the middle", () => {
+    const findings = Array.from({ length: LIMITS.findings }, (_, index) => ({
+      title: `t${index}`,
+      body: "b".repeat(LIMITS.findingBody),
+      references: [],
+    }));
+
+    const report = toInvestigationReport(draft({ findings }));
+
+    expect(report?.findings.map((finding) => finding.title)).toEqual([
+      "t0",
+      "t1",
+      "t2",
+      "t3",
+      "t4",
+      "t5",
+    ]);
+  });
+
+  test("does not let a small finding after a dropped one in", () => {
+    const report = toInvestigationReport(
+      draft({
+        findings: [
+          {
+            title: "big",
+            body: "b".repeat(LIMITS.findingBody),
+            references: [],
+          },
+          {
+            title: "big",
+            body: "b".repeat(LIMITS.findingBody),
+            references: [],
+          },
+          {
+            title: "big",
+            body: "b".repeat(LIMITS.findingBody),
+            references: [],
+          },
+          {
+            title: "big",
+            body: "b".repeat(LIMITS.findingBody),
+            references: [],
+          },
+          {
+            title: "big",
+            body: "b".repeat(LIMITS.findingBody),
+            references: [],
+          },
+          {
+            title: "big",
+            body: "b".repeat(LIMITS.findingBody),
+            references: [],
+          },
+          {
+            title: "big",
+            body: "b".repeat(LIMITS.findingBody),
+            references: [],
+          },
+          { title: "small", body: "s", references: [] },
+        ],
+      }),
+    );
+
+    expect(report?.findings.map((finding) => finding.title)).not.toContain(
+      "small",
+    );
+  });
+
   test("keeps the sections after a small finding", () => {
     const report = toInvestigationReport(
       draft({
@@ -259,6 +353,73 @@ describe("toInvestigationReport", () => {
   });
 });
 
+describe("toInvestigationReport: the truncated flag", () => {
+  test("is false for a report that is within the limits", () => {
+    expect(toInvestigationReport(draft())?.truncated).toBe(false);
+  });
+
+  test("is false when only empty items were left out", () => {
+    const report = toInvestigationReport(
+      draft({
+        findings: [{ title: " ", body: "", references: [" "] }],
+        unverified: [" "],
+        nextSteps: [""],
+      }),
+    );
+
+    expect(report?.truncated).toBe(false);
+  });
+
+  test("is true when a finding was dropped by the total limit", () => {
+    const findings = Array.from({ length: LIMITS.findings }, (_, index) => ({
+      title: `t${index}`,
+      body: "b".repeat(LIMITS.findingBody),
+      references: [],
+    }));
+
+    expect(toInvestigationReport(draft({ findings }))?.truncated).toBe(true);
+  });
+
+  test("is true when the findings beyond the count limit were dropped", () => {
+    const findings = Array.from(
+      { length: LIMITS.findings + 1 },
+      (_, index) => ({ title: `t${index}`, body: "b", references: [] }),
+    );
+
+    expect(toInvestigationReport(draft({ findings }))?.truncated).toBe(true);
+  });
+
+  test("is true when the references beyond the count limit were dropped", () => {
+    const references = Array.from({ length: LIMITS.references + 1 }, () => "a");
+
+    expect(
+      toInvestigationReport(
+        draft({ findings: [{ title: "t", body: "b", references }] }),
+      )?.truncated,
+    ).toBe(true);
+  });
+
+  test("is true when the items that are not verified beyond the count limit were dropped", () => {
+    const unverified = Array.from({ length: LIMITS.unverified + 1 }, () => "a");
+
+    expect(toInvestigationReport(draft({ unverified }))?.truncated).toBe(true);
+  });
+
+  test("is true when the next steps beyond the count limit were dropped", () => {
+    const nextSteps = Array.from({ length: LIMITS.nextSteps + 1 }, () => "a");
+
+    expect(toInvestigationReport(draft({ nextSteps }))?.truncated).toBe(true);
+  });
+
+  test("is true when a field was cut at its own limit", () => {
+    expect(
+      toInvestigationReport(
+        draft({ conclusion: "a".repeat(LIMITS.conclusion + 1) }),
+      )?.truncated,
+    ).toBe(true);
+  });
+});
+
 describe("unstructuredInvestigationReport", () => {
   test("puts the first text that is not empty into the conclusion", () => {
     expect(
@@ -269,7 +430,19 @@ describe("unstructuredInvestigationReport", () => {
       unverified: [],
       nextSteps: [],
       unstructured: true,
+      truncated: false,
     });
+  });
+
+  test("marks a text that was cut as truncated", () => {
+    expect(
+      unstructuredInvestigationReport(["a".repeat(LIMITS.unstructured + 1)])
+        ?.truncated,
+    ).toBe(true);
+  });
+
+  test("does not mark a text that fits as truncated", () => {
+    expect(unstructuredInvestigationReport(["short"])?.truncated).toBe(false);
   });
 
   test("cuts the text at the limit of an unstructured report, not at the limit of a conclusion", () => {

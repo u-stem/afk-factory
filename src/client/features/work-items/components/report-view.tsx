@@ -10,6 +10,7 @@ import {
   titleParts,
 } from "@/client/features/work-items/lib/investigation-result";
 import { attemptText } from "@/client/features/work-items/lib/run-labels";
+import { REPORT_TRUNCATED_TEXT } from "@/shared/run-labels";
 
 // 節の見出し。本文より小さく控えめにし、節の題としてだけ働かせる(属性の欄のラベルと同じ大きさと色)。
 // 結論には付けない。結論は、報告の最初に置く答えそのものであるため(読み上げには、見出しを付ける)。
@@ -129,6 +130,11 @@ export function ReportView({ view }: { view: ShownReport }) {
             <ListSection title="次の一手" items={layout.nextSteps} />
           )}
         </>
+      )}
+      {view.report.truncated && (
+        <p className="text-[13px] text-muted-foreground">
+          {REPORT_TRUNCATED_TEXT}
+        </p>
       )}
     </div>
   );

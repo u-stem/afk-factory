@@ -124,6 +124,7 @@ describe("afkctl show of an investigation", () => {
     unverified: ["ランナーが共有か"],
     nextSteps: ["鍵を設定する"],
     unstructured: false,
+    truncated: false,
   };
 
   function routesOf(
@@ -238,12 +239,53 @@ describe("afkctl show of an investigation", () => {
             unverified: [],
             nextSteps: [],
             unstructured: true,
+            truncated: false,
           },
         },
       ),
     );
 
     expect(result.stdout).toContain("  │ 平文の答え\n");
+  });
+
+  test("tells at the end that a part of the report was left out", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({}, { report: { ...REPORT, truncated: true } }),
+    );
+
+    expect(result.stdout).toContain(
+      "    - 鍵を設定する\n\n  長いため、一部を省いています。\n",
+    );
+  });
+
+  test("tells that a part of an unstructured report was left out", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf(
+        {},
+        {
+          report: {
+            conclusion: "平文の答え",
+            findings: [],
+            unverified: [],
+            nextSteps: [],
+            unstructured: true,
+            truncated: true,
+          },
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain(
+      "  │ 平文の答え\n\n  長いため、一部を省いています。\n",
+    );
+  });
+
+  test("does not tell that a part was left out when nothing was", async () => {
+    const result = await cli(["show", "16"], routesOf({}, { report: REPORT }));
+
+    expect(result.stdout).not.toContain("長いため");
   });
 
   test("tells how to finish the item when the result can be confirmed", async () => {

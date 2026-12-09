@@ -17,6 +17,7 @@ import {
 import {
   FAILURE_LABELS,
   REPLY_KIND_LABELS,
+  REPORT_TRUNCATED_TEXT,
   revisionMarkOf,
   RUN_RESULT_LABELS,
 } from "@/shared/run-labels";
@@ -343,8 +344,16 @@ function bulletLines(items: readonly string[]): string[] {
  * Markdown としては読まず、そのままの文字で出す。リンクも、文字のまま出る。
  * 見出しと、参照と、1行の項目は、1行に直して出す。
  * 決まった形の報告が得られなかった実行(`unstructured`)は、平文を、結論の見出しなしで出す。
+ * 長さか件数の上限で省いた分があれば(`truncated`)、最後に、そのことを1行で添える。画面と同じ文である。
  */
 function reportLines(report: Report, env: RenderEnv): string[] {
+  const lines = reportBodyLines(report, env);
+  return report.truncated
+    ? [...lines, "", `  ${env.style.dim(REPORT_TRUNCATED_TEXT)}`]
+    : lines;
+}
+
+function reportBodyLines(report: Report, env: RenderEnv): string[] {
   const { style } = env;
   if (report.unstructured) {
     return bordered(report.conclusion, "結果はありません。", env);

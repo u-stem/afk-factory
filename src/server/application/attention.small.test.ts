@@ -562,6 +562,7 @@ describe("a reported investigation", () => {
             unverified: [],
             nextSteps: [],
             unstructured: false,
+            truncated: false,
           },
         }),
       ],

@@ -270,7 +270,9 @@
     - 読むのは保存先の `pushedShas` である
 - `report` は、調査の項目の実行が、成功で終えるときに書く
   - 値の形は、domain の `InvestigationReport` である（`src/server/domain/investigation.ts`）
-    - 結論、根拠、確かめていないこと、次の一手と、決まった形でなかったことの印（`unstructured`）を持つ
+    - 結論、根拠、確かめていないこと、次の一手を持つ
+    - 決まった形でなかったことの印（`unstructured`）を持つ
+    - 長さか件数の上限で省いたことの印（`truncated`）を持つ
   - 長さと件数の上限は、書く前に domain が収める（`toInvestigationReport`）
     - 上限は `INVESTIGATION_REPORT_LIMITS` にある
   - 実行の成功と、作業項目の進行中から結果確認待ちへの移り変わりと、同じトランザクションで書く

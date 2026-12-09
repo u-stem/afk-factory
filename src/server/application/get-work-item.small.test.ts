@@ -602,6 +602,7 @@ describe("an investigation", () => {
     unverified: [],
     nextSteps: [],
     unstructured: false,
+    truncated: false,
   };
   const REPORTED: WorkItem = {
     ...ITEM,

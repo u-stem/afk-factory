@@ -392,6 +392,12 @@ export function hasStallReason(
 export const INVESTIGATION_REPORTED_TEXT = "調査の結果が出ました";
 
 /**
+ * 調査報告の一部を、長さか件数の上限で省いたときに、報告の最後に添える文。
+ * 画面の調査結果のタブと、`afkctl show` が、同じ文を使う。
+ */
+export const REPORT_TRUNCATED_TEXT = "長いため、一部を省いています。";
+
+/**
  * 一覧の行の、タイトルの下に付け足すもの。
  *
  * - `progress`: 進行中の段階と、経った時間を数え始める時刻(`progressNoteOf`)

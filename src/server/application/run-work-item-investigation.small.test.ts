@@ -156,7 +156,11 @@ const ANSWER = {
   nextSteps: ["Set the key"],
 };
 
-const REPORT: InvestigationReport = { ...ANSWER, unstructured: false };
+const REPORT: InvestigationReport = {
+  ...ANSWER,
+  unstructured: false,
+  truncated: false,
+};
 
 function completed(structuredOutput: unknown, resultText = ""): AgentOutcome {
   return {
@@ -776,6 +780,7 @@ describe("an investigation", () => {
         unverified: [],
         nextSteps: [],
         unstructured: true,
+        truncated: false,
       });
     });
 
@@ -807,6 +812,7 @@ describe("an investigation", () => {
       expect(world.latest().report).toMatchObject({
         conclusion: "the summary of the work",
         unstructured: true,
+        truncated: false,
       });
     });
 

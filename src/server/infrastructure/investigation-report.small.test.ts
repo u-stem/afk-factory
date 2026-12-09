@@ -15,6 +15,7 @@ const REPORT: InvestigationReport = {
   unverified: ["Production"],
   nextSteps: ["Add a TTL"],
   unstructured: false,
+  truncated: false,
 };
 
 describe("INVESTIGATION_REPORT_FORMAT", () => {
@@ -39,6 +40,7 @@ describe("INVESTIGATION_REPORT_FORMAT", () => {
       unverified: [],
       nextSteps: [],
       unstructured: false,
+      truncated: false,
     });
   });
 
