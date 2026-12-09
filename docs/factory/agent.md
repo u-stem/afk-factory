@@ -396,11 +396,17 @@
   - 形が合わなければ、壊れている拡張として扱う（下の「読めない部品」）
   - 形を確かめるのは、`hooks.json` だけで、スクリプトの中身は見ない
   - 形の SSOT は、`src/server/domain/hooks-config.ts` の `hooksConfigIssues` である
-    - 最上位は、`hooks` と、任意の `description` だけ
+    - 最上位は、`hooks` だけで、イベントは1つ以上である
+      - `description` は、リポジトリの文書にも依存の文書にも書かれていないので、読まないキーとして誤りにする
     - グループは、`matcher`（文字列）と、1つ以上のハンドラを持つ `hooks` だけ
-    - ハンドラは、`type` が `command`、空でない `command`、任意の正の `timeout` だけ
-      - `command` のほかの種類は、モデルの利用を使うか、渡していない機能を要るので、渡さない
+    - ハンドラは、次のキーだけである
+      - `type`: `command` だけ
+      - `command`: 空でない文字列
+      - `timeout`: 任意の正の数
+      - `statusMessage` と `if`: 任意の文字列
+    - `command` のほかの種類は、モデルの利用を使うか、渡していない機能を要るので、渡さない
     - 読まないキーは、書き違いが黙って効かなくなるのを防ぐため、誤りにする
+      - `async` は、結果を待たずに進み、止めるフックを効かなくするので、読まない
     - イベントの名前は、どんな名前も通す
       - 版で増えるため
       - ただし、よく使う名前の綴り違いは、誤りにする
@@ -408,6 +414,14 @@
         - よく使う名前の SSOT は、`hooks-config.ts` の `COMMON_EVENTS` である
         - 名前は、`PreToolUse`、`PostToolUse`、`UserPromptSubmit`、`Stop` である
         - ほかに、`SubagentStop`、`SessionStart`、`SessionEnd` がある
+  - コマンドが指すスクリプトは、着手のコミットの木に、通常のファイルとしてあることを確かめる
+    - 見るのは、`${CLAUDE_PLUGIN_ROOT}/hooks/<パス>` の形だけである
+      - `$CLAUDE_PLUGIN_ROOT` の形も、引用符で包んだパスも見る
+    - ないスクリプトを呼ぶフックは、シェルが 126 か 127 で終わり、ツールの呼び出しを止めないため、守りが黙って効かなくなる
+    - `hooks/` の外へ出るパス（`..`）は、誤りにする
+    - 実行ビットは、確かめない
+      - `sh "<パス>"` のように、実行ビットなしで呼べるため
+    - SSOT は、`hooks-config.ts` の `hookScriptIssues` である
   - `hooks/` の中のシンボリックリンクとサブモジュールは、誤りにする
   - `hooks/` の中の `.gitattributes` は、どの深さでも誤りにする
     - 書き出しの比べで失敗する前に、着手の前の確かめで知らせるため
@@ -496,6 +510,7 @@
   - `settings.json` の `permissions` の下の、`allow` と `deny` のほかのキー
     - `Deny` のような書き違いで、書いた規則が捨てられるため
   - `hooks/` に `hooks.json` がないこと
+  - `hooks.json` のコマンドが指す、`hooks/` の下にないスクリプト
   - `hooks/hooks.json` の、JSON として読めないことと、形の誤り（上の「フック」）
   - `hooks/` の中のシンボリックリンクとサブモジュール
   - `hooks/` の中の `.gitattributes`

@@ -349,6 +349,7 @@ describe("readProductStage", () => {
     test("leaves the other parts alone", async () => {
       const { stage } = await readStage({
         "hooks/hooks.json": hooksJson,
+        "hooks/guard.sh": "exit 2",
         "instructions.md": "rules",
       });
 
@@ -755,6 +756,88 @@ describe("readProductStage", () => {
         });
 
         expect(stage.hooks).toBe(true);
+      });
+
+      describe("with a hook command that calls a script", () => {
+        function withCommand(command: string) {
+          return JSON.stringify({
+            hooks: {
+              PreToolUse: [{ hooks: [{ type: "command", command }] }],
+            },
+          });
+        }
+        const LOCATION =
+          "hooks/hooks.json:hooks.PreToolUse[0].hooks[0].command";
+
+        test("rejects a script that is not in the tree", async () => {
+          expect(
+            await readIssues({
+              "hooks/hooks.json": withCommand(
+                '"${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh"',
+              ),
+            }),
+          ).toEqual([{ file: LOCATION, problem: "missing_hook_script" }]);
+        });
+
+        test("rejects a script that climbs out of hooks", async () => {
+          expect(
+            await readIssues({
+              "run.sh": "echo",
+              "hooks/hooks.json": withCommand(
+                '"${CLAUDE_PLUGIN_ROOT}/hooks/../run.sh"',
+              ),
+            }),
+          ).toEqual([{ file: LOCATION, problem: "missing_hook_script" }]);
+        });
+
+        test("rejects a folder in place of a script", async () => {
+          expect(
+            await readIssues({
+              "hooks/lib/run.sh": "echo",
+              "hooks/hooks.json": withCommand(
+                '"${CLAUDE_PLUGIN_ROOT}/hooks/lib"',
+              ),
+            }),
+          ).toEqual([{ file: LOCATION, problem: "missing_hook_script" }]);
+        });
+
+        test("accepts a script without the executable bit when it is called through sh", async () => {
+          const { stage } = await readStage({
+            "hooks/lib/run.sh": "echo",
+            "hooks/hooks.json": withCommand(
+              'sh "${CLAUDE_PLUGIN_ROOT}/hooks/lib/run.sh"',
+            ),
+          });
+
+          expect(stage.hooks).toBe(true);
+        });
+
+        test("does not check the scripts when the shape is already wrong", async () => {
+          expect(
+            await readIssues({
+              "hooks/hooks.json": JSON.stringify({
+                hooks: {
+                  Stop: [
+                    {
+                      hooks: [
+                        {
+                          type: "command",
+                          command: '"${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh"',
+                          async: true,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              }),
+            }),
+          ).toEqual([
+            {
+              file: "hooks/hooks.json:hooks.Stop[0].hooks[0].async",
+              problem: "invalid_shape",
+            },
+          ]);
+        });
       });
 
       test("rejects a file named hooks", async () => {

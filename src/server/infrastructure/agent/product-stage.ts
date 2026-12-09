@@ -16,7 +16,10 @@ import {
   type ExtensionProblem,
   keyShape,
 } from "@/server/domain/extension-issue";
-import { hooksConfigIssues } from "@/server/domain/hooks-config";
+import {
+  hooksConfigIssues,
+  hookScriptIssues,
+} from "@/server/domain/hooks-config";
 import {
   mcpConfigSchema,
   permissionsSettingsSchema,
@@ -262,7 +265,7 @@ async function readAgents(reading: Reading): Promise<NamedItem[]> {
 }
 
 // `hooks/` を確かめる。あれば、渡すものとして true を返す。
-// フックの定義(`hooks/hooks.json`)は形を確かめる。ほかのファイルは、フックのコマンドが使う道具なので、中身を見ない。
+// フックの定義(`hooks/hooks.json`)は、形と、呼ぶスクリプトがあることを確かめる。ほかのファイルは、フックのコマンドが使う道具なので、中身を見ない。
 // フォルダごと渡すので、どの深さのシンボリックリンクとサブモジュールも、誤りにする。
 async function readHooks(reading: Reading): Promise<boolean> {
   checkFolder(reading, HOOKS_DIR);
@@ -294,9 +297,16 @@ async function readHooks(reading: Reading): Promise<boolean> {
   if (file === undefined) {
     reading.fail(HOOKS_FILE, "missing_hooks_file");
   } else if (linkProblem(file) === undefined) {
-    await reading.json(HOOKS_FILE, z.unknown(), (value) =>
+    const config = await reading.json(HOOKS_FILE, z.unknown(), (value) =>
       hooksConfigIssues(HOOKS_FILE, value),
     );
+    // 呼ぶスクリプトがないフックは、シェルが 126 か 127 で終わるだけで、止めない。守りが、黙って効かなくなる。
+    if (config !== undefined) {
+      const isFile = (path: string) => reading.entry(path)?.kind === "file";
+      for (const issue of hookScriptIssues(HOOKS_FILE, config, isFile)) {
+        reading.fail(issue.file, issue.problem);
+      }
+    }
   }
   return true;
 }

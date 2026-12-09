@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { hooksConfigIssues } from "@/server/domain/hooks-config";
+import {
+  hooksConfigIssues,
+  hookScriptIssues,
+  hookScriptReferences,
+} from "@/server/domain/hooks-config";
 
 const FILE = "hooks/hooks.json";
 
@@ -9,7 +13,10 @@ const HANDLER = {
   command: "${CLAUDE_PLUGIN_ROOT}/hooks/a.sh",
 };
 
-function configWith(event: string, groups: unknown): unknown {
+function configWith(
+  event: string,
+  groups: unknown,
+): { hooks: Record<string, unknown> } {
   return { hooks: { [event]: groups } };
 }
 
@@ -32,8 +39,18 @@ describe("hooksConfigIssues", () => {
         "a timeout",
         configWith("Stop", [{ hooks: [{ ...HANDLER, timeout: 5.5 }] }]),
       ],
-      ["a description", { description: "guards", hooks: {} }],
-      ["no event at all", { hooks: {} }],
+      [
+        "a status message",
+        configWith("Stop", [
+          { hooks: [{ ...HANDLER, statusMessage: "Checking..." }] },
+        ]),
+      ],
+      [
+        "an if condition",
+        configWith("PreToolUse", [
+          { hooks: [{ ...HANDLER, if: "Bash(git *)" }] },
+        ]),
+      ],
       [
         "an event the factory does not know",
         configWith("SomethingNew", [{ hooks: [HANDLER] }]),
@@ -58,10 +75,15 @@ describe("hooksConfigIssues", () => {
       ["an object without hooks", {}, `${FILE}:hooks`],
       ["a hooks that is an array", { hooks: [] }, `${FILE}:hooks`],
       ["a hooks that is a string", { hooks: "x" }, `${FILE}:hooks`],
-      ["a key it does not read", { hooks: {}, extra: 1 }, `${FILE}:extra`],
+      ["a hooks without events", { hooks: {} }, `${FILE}:hooks`],
       [
-        "a description that is not a string",
-        { hooks: {}, description: 1 },
+        "a key it does not read",
+        { ...configWith("Stop", [{ hooks: [HANDLER] }]), extra: 1 },
+        `${FILE}:extra`,
+      ],
+      [
+        "a description, which is not read",
+        { ...configWith("Stop", [{ hooks: [HANDLER] }]), description: "x" },
         `${FILE}:description`,
       ],
     ])("rejects %s", (_case, value, file) => {
@@ -237,6 +259,21 @@ describe("hooksConfigIssues", () => {
         "hooks.Stop[0].hooks[0].async",
       ],
       [
+        "async false, which would still be a silent hole when it is changed",
+        { ...HANDLER, async: false },
+        "hooks.Stop[0].hooks[0].async",
+      ],
+      [
+        "a status message that is not a string",
+        { ...HANDLER, statusMessage: 1 },
+        "hooks.Stop[0].hooks[0].statusMessage",
+      ],
+      [
+        "an if that is not a string",
+        { ...HANDLER, if: true },
+        "hooks.Stop[0].hooks[0].if",
+      ],
+      [
         "a misspelled timeout key",
         { ...HANDLER, Timeout: 5 },
         "hooks.Stop[0].hooks[0].Timeout",
@@ -280,5 +317,163 @@ describe("hooksConfigIssues", () => {
       },
       { file: `${FILE}:extra`, problem: "invalid_shape" },
     ]);
+  });
+});
+
+describe("hookScriptReferences", () => {
+  test.each<[string, string, string[]]>([
+    [
+      "a quoted braced reference",
+      '"${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh"',
+      ["guard.sh"],
+    ],
+    [
+      "an unquoted reference with an argument",
+      "${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh --strict",
+      ["guard.sh"],
+    ],
+    [
+      "a reference given to sh",
+      'sh "${CLAUDE_PLUGIN_ROOT}/hooks/lib/run.sh" x',
+      ["lib/run.sh"],
+    ],
+    [
+      "a quoted path with a space",
+      'sh "${CLAUDE_PLUGIN_ROOT}/hooks/my script.sh" x',
+      ["my script.sh"],
+    ],
+    [
+      "a single-quoted reference",
+      "sh '${CLAUDE_PLUGIN_ROOT}/hooks/a.sh'",
+      ["a.sh"],
+    ],
+    ["a reference without braces", "$CLAUDE_PLUGIN_ROOT/hooks/a.sh", ["a.sh"]],
+    [
+      "a reference inside a longer quoted string",
+      'sh -c "x ${CLAUDE_PLUGIN_ROOT}/hooks/a.sh | cat"',
+      ["a.sh"],
+    ],
+    [
+      "two references",
+      '"${CLAUDE_PLUGIN_ROOT}/hooks/a.sh" && ${CLAUDE_PLUGIN_ROOT}/hooks/b.sh',
+      ["a.sh", "b.sh"],
+    ],
+    [
+      "a reference that ends at a semicolon",
+      "${CLAUDE_PLUGIN_ROOT}/hooks/a.sh;echo",
+      ["a.sh"],
+    ],
+    [
+      "a reference to the folder itself",
+      "ls ${CLAUDE_PLUGIN_ROOT}/hooks/",
+      [""],
+    ],
+    [
+      "a reference that climbs out",
+      '"${CLAUDE_PLUGIN_ROOT}/hooks/../x.sh"',
+      ["../x.sh"],
+    ],
+    ["no reference", "echo hi", []],
+    ["a path of the work folder", "./local.sh", []],
+    [
+      "a reference to another folder of the plugin",
+      "${CLAUDE_PLUGIN_ROOT}/skills/x/run.sh",
+      [],
+    ],
+  ])("finds %s", (_case, command, expected) => {
+    expect(hookScriptReferences(command)).toEqual(expected);
+  });
+});
+
+describe("hookScriptIssues", () => {
+  const files = new Set(["hooks/guard.sh", "hooks/lib/run.sh"]);
+  const isFile = (path: string) => files.has(path);
+
+  function issuesFor(command: string) {
+    return hookScriptIssues(
+      FILE,
+      configWith("PreToolUse", [{ hooks: [{ type: "command", command }] }]),
+      isFile,
+    );
+  }
+
+  test.each([
+    ["a script that is there", '"${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh"'],
+    [
+      "a nested script that is there",
+      'sh "${CLAUDE_PLUGIN_ROOT}/hooks/lib/run.sh"',
+    ],
+    [
+      "a path with a dot segment",
+      '"${CLAUDE_PLUGIN_ROOT}/hooks/./lib//run.sh"',
+    ],
+    ["a command without a reference", "echo hi"],
+    [
+      "a script of another folder, which is not checked",
+      "${CLAUDE_PLUGIN_ROOT}/skills/x/run.sh",
+    ],
+  ])("finds nothing wrong with %s", (_case, command) => {
+    expect(issuesFor(command)).toEqual([]);
+  });
+
+  test.each([
+    ["a script that is missing", '"${CLAUDE_PLUGIN_ROOT}/hooks/missing.sh"'],
+    ["a folder", "ls ${CLAUDE_PLUGIN_ROOT}/hooks/lib"],
+    ["the hooks folder itself", "ls ${CLAUDE_PLUGIN_ROOT}/hooks/"],
+    [
+      "a path that climbs out of hooks",
+      '"${CLAUDE_PLUGIN_ROOT}/hooks/../hooks/guard.sh"',
+    ],
+    [
+      "a path spelled in another case",
+      '"${CLAUDE_PLUGIN_ROOT}/hooks/Guard.sh"',
+    ],
+  ])("points at the command for %s", (_case, command) => {
+    expect(issuesFor(command)).toEqual([
+      {
+        file: `${FILE}:hooks.PreToolUse[0].hooks[0].command`,
+        problem: "missing_hook_script",
+      },
+    ]);
+  });
+
+  test("points at the handler that is wrong", () => {
+    const value = configWith("Stop", [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: '"${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh"',
+          },
+          { type: "command", command: '"${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh"' },
+        ],
+      },
+    ]);
+
+    expect(hookScriptIssues(FILE, value, isFile)).toEqual([
+      {
+        file: `${FILE}:hooks.Stop[0].hooks[1].command`,
+        problem: "missing_hook_script",
+      },
+    ]);
+  });
+
+  test("reports each missing reference of a command", () => {
+    expect(
+      issuesFor(
+        '"${CLAUDE_PLUGIN_ROOT}/hooks/a.sh" && "${CLAUDE_PLUGIN_ROOT}/hooks/b.sh"',
+      ).length,
+    ).toBe(2);
+  });
+
+  test.each([
+    ["a value that is not an object", []],
+    ["a hooks that is not an object", { hooks: [] }],
+    ["groups that are not an array", { hooks: { Stop: {} } }],
+    ["a group that is not an object", { hooks: { Stop: ["x"] } }],
+    ["handlers that are not an array", { hooks: { Stop: [{ hooks: {} }] } }],
+    ["a handler without a command", { hooks: { Stop: [{ hooks: [{}] }] } }],
+  ])("skips %s", (_case, value) => {
+    expect(hookScriptIssues(FILE, value, isFile)).toEqual([]);
   });
 });

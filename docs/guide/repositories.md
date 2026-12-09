@@ -107,12 +107,30 @@
 - 形は、Claude Code の plugin の `hooks/hooks.json` と同じです
   - イベントの名前から、`matcher`（任意）と `hooks` を持つグループの並びへの対応を、`hooks` の下に書きます
 - フックの種類は、`type` が `command` のものだけです
-  - `command` は空でない文字列で、`timeout`（秒）は、書くなら正の数です
   - モデルを使う種類（`prompt` と `agent`）などは、渡せません
+- `hooks.json` に書けるキーは、次のものだけです
+  - 最上位は、`hooks` だけです
+    - `hooks` には、イベントを1つ以上書きます
+    - `description` は、書けません
+  - グループは、`matcher`（文字列、任意）と、ハンドラを1つ以上持つ `hooks` です
+  - ハンドラは、次のキーです
+    - `type`: `command` だけです
+    - `command`: 空でない文字列です
+    - `timeout`: 秒で、書くなら正の数です
+    - `statusMessage`: 文字列で、任意です
+    - `if`: 文字列で、任意です
+  - 上にないキーは、書き違いが黙って効かなくなるのを防ぐため、形の合わないものとして扱います
+    - 例: `async` は、結果を待たずに進み、止めるフックが効かなくなるので、書けません
 - コマンドの `${CLAUDE_PLUGIN_ROOT}` は、渡した `hooks/` を含むフォルダの場所になります
   - 上の例の `${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh` は、拡張リポジトリの `hooks/guard.sh` です
-- スクリプトは、実行ビットを付けてコミットします
+- コマンドが指すスクリプトは、`hooks/` の下に、通常のファイルとして置きます
+  - `${CLAUDE_PLUGIN_ROOT}/hooks/<パス>` の形で書いたものを、着手の前に確かめます
+  - ないスクリプトを呼ぶフックは、シェルが 126 か 127 で終わるだけで、ツールの呼び出しを止めないためです
+  - `hooks/` の外へ出るパス（`..`）は、形の合わないものとして扱います
+- スクリプトを直接呼ぶときは、実行ビットを付けてコミットします
   - 例: `git update-index --chmod=+x hooks/guard.sh`
+  - `sh "${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh"` のように呼ぶなら、実行ビットは要りません
+  - 実行ビットは、確かめません
 - フックが動くのは、エージェントがツールを使える間だけです
   - PR の本文と、修正依頼の答えを書かせる間は、フックを動かしません
 - `PreToolUse` のフックが終了コード 2 で終わると、そのツールの呼び出しを止めます
@@ -129,6 +147,7 @@
 - 次のものは、形の合わないものとして扱います
   - `hooks/` に `hooks.json` がないこと
   - `hooks.json` の、上の形でない部分や、読まないキー
+  - `command` が指す、`hooks/` の下にないスクリプト
   - `PreToolUse` を `pretooluse` と書くような、よく使うイベントの名前の、大文字と小文字、`-`、`_` の違い
     - よく使う名前は、`PreToolUse`、`PostToolUse`、`UserPromptSubmit`、`Stop` です
     - ほかに、`SubagentStop`、`SessionStart`、`SessionEnd` があります

@@ -20,9 +20,10 @@ const MAX_ISSUE_FILE_LENGTH = 200;
  * - `unreadable`: コミットにあるのに、中身を読めない
  * - `missing_skill_file`: skill のフォルダに `SKILL.md` がない
  * - `missing_hooks_file`: `hooks/` のフォルダに `hooks.json` がない
+ * - `missing_hook_script`: フックのコマンドが指すスクリプトが、`hooks/` の下の通常のファイルとして、ない
  * - `unexpected_entry`: 部品だけを置くフォルダに、部品でないものがある
  * - `not_a_folder`: フォルダのはずの `skills` と `agents` が、ファイルである
- * - `misspelled_name`: 読む名前と、大文字と小文字だけ違う(`Settings.json`、`Skills/` など)。`settings.json` と `mcp.json` の、読むキーの代わりのキー(`settings.json:permission` など)も含む
+ * - `misspelled_name`: 読む名前と、書き方だけ違う。ファイルとフォルダは、大文字と小文字だけ違う(`Settings.json`、`Skills/` など)。`settings.json` と `mcp.json` の、読むキーの代わりのキー(`settings.json:permission` など)も含む
  * - `reserved_name`: 本体が予約した名前を使っている
  * - `colliding_name`: 別の部品と、綴りだけが違い、同じフォルダやファイルになる
  */
@@ -35,6 +36,7 @@ export const EXTENSION_PROBLEMS = [
   "unreadable",
   "missing_skill_file",
   "missing_hooks_file",
+  "missing_hook_script",
   "unexpected_entry",
   "not_a_folder",
   "misspelled_name",
@@ -101,6 +103,7 @@ const PROBLEM_TEXTS: Readonly<Record<ExtensionProblem, string>> = {
   unreadable: "could not be read",
   missing_skill_file: "has no SKILL.md",
   missing_hooks_file: "has no hooks.json",
+  missing_hook_script: "calls a script that is not a file under hooks/",
   unexpected_entry: "is not a part the extension reads",
   not_a_folder: "is not a folder",
   misspelled_name: "is spelled differently from the name the extension reads",

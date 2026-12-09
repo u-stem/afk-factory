@@ -72,6 +72,11 @@ export interface ExtensionStore {
    * 書いた設定は読み戻して検証する。エージェントは、検証を通らない設定を黙って無視するため。
    * リポジトリの拡張の、中身を書けない skill とサブエージェントは捨てる。`system/init` に現れず、理由の分からない食い違いになるため。
    * プロダクトの拡張の、中身を書けない skill とサブエージェントは、捨てずに `ExtensionWriteError` を投げる。
+   * プロダクトの拡張のフック(`merged.hooks`)は、`hooks/` を plugin の `hooks/` にそのまま書き出す。
+   * 書き出したフォルダが、着手のコミットの木と違う(`.gitattributes` が、ファイルを落とすか、中身を変えた)ときと、
+   * `hooks/hooks.json` を取り出せないときも、捨てずに `ExtensionWriteError` を投げる。
+   * 書き出した skill のフォルダも、木と比べる。プロダクトの拡張のものは、違えば同じく投げる。リポジトリの拡張のものは、違えば捨てて、理由を `skipped` に足す。
+   * 設定は2つ書く。`settings.json` と、それに `disableAllHooks` を足した `settings.no-hooks.json`(道具を渡さない起動が使う)。
    *
    * @param runDir 実行の場所の絶対パス。
    * @param merged 重ねた拡張。

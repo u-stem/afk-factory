@@ -21,9 +21,13 @@ describe("extensionIssueText", () => {
     ["unreadable", "`x` を読めません"],
     ["missing_skill_file", "`x` に SKILL.md がありません"],
     ["missing_hooks_file", "`x` に hooks.json がありません"],
+    ["missing_hook_script", "`x` が呼ぶスクリプトが、hooks/ の下にありません"],
     ["unexpected_entry", "`x` は、skill でもサブエージェントでもありません"],
     ["not_a_folder", "`x` は、フォルダではありません"],
-    ["misspelled_name", "`x` は、拡張が読む名前と、大文字と小文字だけ違います"],
+    [
+      "misspelled_name",
+      "`x` は、拡張が読む名前と、書き方だけ違います（大文字と小文字、ハイフン、アンダースコアなど）",
+    ],
     ["reserved_name", "`x` の名前は、ファクトリーが使うので、使えません"],
     [
       "colliding_name",
