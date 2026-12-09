@@ -32,8 +32,19 @@ const ANSWER_TYPE_LIST = [
 ] as const;
 const ANSWER_TYPES: ReadonlySet<string> = new Set(ANSWER_TYPE_LIST);
 
-// 既定のブランチ(`HEAD`)のワークフローのフォルダの、直下の項目の名前、種類、mode、大きさ、バイナリかを読む。中身は読まない。
-const ENTRIES_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { object(expression: "HEAD:${WORKFLOW_DIR}") { ... on Tree { entries { name type mode object { ... on Blob { oid byteSize isBinary } } } } } } }`;
+// ワークフローのフォルダの、直下の項目の名前、種類、mode、大きさ、バイナリかを読む。中身は読まない。
+const TREE_ENTRIES =
+  "... on Tree { entries { name type mode object { ... on Blob { oid byteSize isBinary } } } }";
+
+// 既定のブランチ(`HEAD`)のフォルダを読む。
+const ENTRIES_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { object(expression: "HEAD:${WORKFLOW_DIR}") { ${TREE_ENTRIES} } } }`;
+
+// 指定したコミットのフォルダを読む。コミットは、問い合わせの文に埋め込まず、変数で渡す。
+// `revision` は、コミットがあるかの確かめである。コミットがなくても、フォルダの `object` は null になり、フォルダがないことと見分けられないため。
+const ENTRIES_AT_QUERY = `query($owner: String!, $name: String!, $expression: String!, $revision: String!) { repository(owner: $owner, name: $name) { revision: object(expression: $revision) { oid } object(expression: $expression) { ${TREE_ENTRIES} } } }`;
+
+// 読めるコミットの形。小文字の16進数の40桁か64桁(SHA-1 と SHA-256)。
+const COMMIT_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
 // 誤りがすべて答えとして読む種類なら、`data` が残っていても読めなかったものにする。一部しか読めていない恐れがあるため。
 const refusedSchema = z.object({
@@ -67,6 +78,8 @@ const entriesSchema = z.union([
       data: z.object({
         repository: z
           .object({
+            // コミットを指定したときだけ、答えに含まれる。null なら、コミットがない。
+            revision: z.object({ oid: z.string() }).nullable().optional(),
             object: z
               .object({ entries: z.array(entrySchema).optional() })
               .nullable(),
@@ -75,7 +88,7 @@ const entriesSchema = z.union([
       }),
     })
     .transform(({ data }): readonly Entry[] | typeof UNREADABLE =>
-      data.repository === null
+      data.repository === null || data.repository.revision === null
         ? UNREADABLE
         : data.repository.object === null
           ? []
@@ -315,7 +328,7 @@ async function readBatch(
 }
 
 /**
- * 既定のブランチの、ワークフローのフォルダの直下の `*.yml` と `*.yaml` を読み、きっかけと書き込みの権限を読む。
+ * 既定のブランチか、指定したコミットの、ワークフローのフォルダの直下の `*.yml` と `*.yaml` を読み、きっかけと書き込みの権限を読む。
  *
  * 1つのリポジトリの重い答えで、ファクトリー全体を止めないため、読み方を2回に分ける。
  * 1回目で、名前、種類、mode、大きさ、バイナリかを読む。2回目で、項目を 20 ずつに区切り、区切りの中の 512 KiB 以下の読めるファイルの中身だけを読む。
@@ -324,20 +337,39 @@ async function readBatch(
  * フォルダがファイルやシンボリックリンクなら、フォルダごと読めなかったものにする。ファイルが `MAX_WORKFLOW_FILES` を超えるときも同じ。
  * GraphQL の誤りが、すべて権限、見つからない、資源の上限のどれかなら、読めなかったものにする。
  *
+ * `commit` を渡すと、既定のブランチの代わりに、そのコミットのフォルダを読む。
+ * コミットは、小文字の16進数の40桁か64桁だけを通し、変数で渡す。形が違うか、GitHub にそのコミットがなければ、フォルダごと読めなかったものにする。
+ *
  * @param fullName `owner/name`。保存した正式な表記だけが来る。
  * @param graphql 1回の GraphQL の問い合わせ。
+ * @param commit 読むコミット。省くと、既定のブランチ。
  * @returns ファイルごとのきっかけと権限(フォルダの項目の順)、フォルダごと読めなければ `UNREADABLE`、問い合わせられなければ失敗の種類。
  */
 export async function readWorkflows(
   fullName: string,
   graphql: GraphqlCall,
+  commit?: string,
 ): Promise<GithubAnswer<readonly WorkflowRead[] | typeof UNREADABLE>> {
   const slash = fullName.indexOf("/");
   const repository = {
     owner: fullName.slice(0, slash),
     name: fullName.slice(slash + 1),
   };
-  const listed = await graphql(ENTRIES_QUERY, repository, ANSWER_TYPES);
+  if (commit !== undefined && !COMMIT_SHA.test(commit)) {
+    return { ok: true, value: UNREADABLE };
+  }
+  const listed =
+    commit === undefined
+      ? await graphql(ENTRIES_QUERY, repository, ANSWER_TYPES)
+      : await graphql(
+          ENTRIES_AT_QUERY,
+          {
+            ...repository,
+            expression: `${commit}:${WORKFLOW_DIR}`,
+            revision: commit,
+          },
+          ANSWER_TYPES,
+        );
   if (!listed.ok) return listed;
   const parsed = entriesSchema.safeParse(listed.body);
   if (!parsed.success) return { ok: false, failure: "gh_unexpected" };

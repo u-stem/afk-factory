@@ -196,6 +196,23 @@ describe("createGhCiExposure", () => {
     });
   });
 
+  test("reads the workflows of a commit through gh, with the commit as variables", async () => {
+    const commit = "1".repeat(40);
+    const source = createGhCiExposure({
+      command: fakeGh(
+        `  graphql) echo '{"data":{"repository":{"revision":{"oid":"${commit}"},"object":null}}}' ;;`,
+      ),
+      timeoutMs: TIMEOUT_MS,
+    });
+
+    const answer = await source.readWorkflows("acme/web", commit);
+
+    expect([answer, callsOf()[0]?.includes(`revision=${commit}`)]).toEqual([
+      { ok: true, value: [] },
+      true,
+    ]);
+  });
+
   test("calls gh for the workflows only through GraphQL", async () => {
     const source = createGhCiExposure({
       command: fakeGh(

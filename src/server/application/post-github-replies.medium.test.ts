@@ -58,15 +58,18 @@ type Thread = { readonly threadId: string; readonly body: string };
 type Conversation = { readonly pullRequestId: string; readonly body: string };
 
 // 偽の ports が答える値と、受けた呼び出し。各テストは、必要なものだけを差し替える。
+type WorkflowsAnswer = Awaited<
+  ReturnType<
+    Parameters<typeof createPostGithubReplies>[0]["ciExposure"]["readWorkflows"]
+  >
+>;
+
 type Config = {
   pullRequest: Awaited<ReturnType<GithubComments["readPullRequest"]>>;
-  workflows: Awaited<
-    ReturnType<
-      Parameters<
-        typeof createPostGithubReplies
-      >[0]["ciExposure"]["readWorkflows"]
-    >
-  >;
+  // 既定のブランチのワークフロー。
+  workflows: WorkflowsAnswer;
+  // ファクトリーが push したコミットのワークフロー。
+  headWorkflows: WorkflowsAnswer;
   write: (call: Thread | Conversation) => WriteAnswer | Promise<WriteAnswer>;
   leak: LeakScanResult<PrTextLeakFinding>;
 };
@@ -97,6 +100,7 @@ function setUp(
   const config: Config = {
     pullRequest: pullRequestOf(),
     workflows: { ok: true, value: [] },
+    headWorkflows: { ok: true, value: [] },
     write: (call) => ({
       ok: true,
       comment: {
@@ -138,9 +142,11 @@ function setUp(
       },
     },
     ciExposure: {
-      readWorkflows: async (fullName) => {
-        workflowReads.push(fullName);
-        return config.workflows;
+      readWorkflows: async (fullName, commit) => {
+        workflowReads.push(
+          commit === undefined ? fullName : `${fullName}@${commit}`,
+        );
+        return commit === undefined ? config.workflows : config.headWorkflows;
       },
     },
     leaks: {
@@ -470,13 +476,123 @@ describe("the gate of the workflows", () => {
     expect(posted[0]?.body).toContain("Reply to e1");
   });
 
+  test("reads the workflows at the commit that the factory pushed, too", async () => {
+    const { post, workflowReads } = setUp();
+    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
+
+    await post();
+
+    expect(workflowReads.at(-1)).toBe(`acme/web@${PUSHED_SHA}`);
+  });
+
+  test("posts the frame only when only the pushed commit has a workflow on a comment", async () => {
+    const { post, posted } = setUp({
+      headWorkflows: { ok: true, value: [workflow(["issue_comment"])] },
+    });
+    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
+
+    await post();
+
+    expect(posted.map((call) => call.body)).toEqual([
+      "[自動返信]\n質問に回答します。\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n内容は、ファクトリーの画面で読めます。",
+    ]);
+  });
+
+  test("records the reason when only the pushed commit has a workflow on a comment", async () => {
+    const { post } = setUp({
+      headWorkflows: { ok: true, value: [workflow(["pull_request_review"])] },
+    });
+    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
+
+    await post();
+
+    expect(records().map((row) => row.slice(0, 3))).toEqual([
+      ["e1", "posted_frame_only", "comment_workflow"],
+    ]);
+  });
+
+  test("posts the frame only when the pushed commit cannot be read", async () => {
+    const { post } = setUp({ headWorkflows: { ok: true, value: UNREADABLE } });
+    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
+
+    await post();
+
+    expect(records().map((row) => row.slice(0, 3))).toEqual([
+      ["e1", "posted_frame_only", "workflow_unreadable"],
+    ]);
+  });
+
+  test("takes the workflow on a comment over a side that cannot be read", async () => {
+    const { post } = setUp({
+      workflows: { ok: true, value: UNREADABLE },
+      headWorkflows: { ok: true, value: [workflow(["issue_comment"])] },
+    });
+    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
+
+    await post();
+
+    expect(records().map((row) => row.slice(0, 3))).toEqual([
+      ["e1", "posted_frame_only", "comment_workflow"],
+    ]);
+  });
+
+  test("posts the text only when both sides are clear", async () => {
+    const { post, posted } = setUp({
+      workflows: { ok: true, value: [workflow(["push"])] },
+      headWorkflows: { ok: true, value: [workflow(["pull_request"])] },
+    });
+    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
+
+    await post();
+
+    expect(posted[0]?.body).toContain("Reply to e1");
+  });
+
+  test("reads the trigger names without regard to letter case", async () => {
+    const { post } = setUp({
+      headWorkflows: { ok: true, value: [workflow(["Issue_Comment"])] },
+    });
+    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
+
+    await post();
+
+    expect(records().map((row) => row.slice(0, 3))).toEqual([
+      ["e1", "posted_frame_only", "comment_workflow"],
+    ]);
+  });
+
+  test("posts nothing and records nothing when gh cannot read the pushed commit", async () => {
+    const { post, posted } = setUp({
+      headWorkflows: { ok: false, failure: "gh_network" },
+    });
+    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
+
+    await post();
+
+    expect([posted, records()]).toEqual([[], []]);
+  });
+
+  test("holds off for a while after a rate limit of the pushed commit", async () => {
+    const { config, post, workflowReads } = setUp({
+      headWorkflows: { ok: false, failure: "gh_rate_limited" },
+    });
+    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
+    await post();
+    config.headWorkflows = { ok: true, value: [] };
+    after(RATE_LIMIT_BACKOFF_MS - 1);
+
+    await post();
+
+    expect(workflowReads).toHaveLength(2);
+  });
+
   test("reads the workflows of the repository of the pull request", async () => {
     const { post, workflowReads } = setUp();
     seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
 
     await post();
 
-    expect(workflowReads).toEqual(["acme/web"]);
+    expect(workflowReads).toEqual(["acme/web", `acme/web@${PUSHED_SHA}`]);
   });
 
   test("posts nothing and records nothing when gh cannot read the workflows", async () => {

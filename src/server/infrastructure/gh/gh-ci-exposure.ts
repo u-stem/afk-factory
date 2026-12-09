@@ -559,6 +559,7 @@ export function createGhCiExposure(options: {
   };
   return {
     read: (fullName) => readCiSettings(fullName, call, graphql),
-    readWorkflows: (fullName) => readWorkflows(fullName, graphql),
+    readWorkflows: (fullName, commit) =>
+      readWorkflows(fullName, graphql, commit),
   };
 }

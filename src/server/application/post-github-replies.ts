@@ -12,7 +12,10 @@ import type {
 } from "@/server/application/ports/reply-post-store";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
-import { judgeCommentWorkflows } from "@/server/domain/ci-exposure";
+import {
+  judgeCommentWorkflows,
+  strictestCommentVerdict,
+} from "@/server/domain/ci-exposure";
 import type { GithubCommentKind } from "@/server/domain/github-comment";
 import {
   canRetryPost,
@@ -83,7 +86,7 @@ const NO_RESULT = undefined;
  * 2. 知らせは、その実行の後に、同じ PR への実行が push していたら、書かずに `skipped` を書く(`newer_push`)。「PR は変わっていません」が、事実と違うため
  *    関所5: PR を GitHub から読む。PR が開いていて、先頭が、ファクトリーが最後に push したコミットのときだけ進む。違えば、何も投稿せず、`skipped` を書く
  * 3. 知らせは、決まった文(`FAILURE_NOTICE`)を PR の会話に投稿する。本文がないので、次の関所は掛けない
- * 4. 関所1: 既定のブランチのワークフローを読む。コメントで動くものがあるか、読めなければ、本文を外した枠だけを投稿する
+ * 4. 関所1: 既定のブランチと、ファクトリーが push したコミットの、ワークフローを読む。どちらかに、コメントで動くものがあるか、どちらかが読めなければ、本文を外した枠だけを投稿する
  * 5. 中身ごとに、本文を決める。
  *    - 関所2: 本文を、ふつうの文にする(`renderReplyBody`)。外を指す URL があれば、止める(`held`)
  *    - 関所3: この Mac のパスや、画面で打った依頼の文との長い重なりがあれば、止める
@@ -392,15 +395,23 @@ export function createPostGithubReplies(deps: {
       }
       return "go";
     }
-    // 関所1。
-    const workflows = await deps.ciExposure.readWorkflows(request.repository);
-    if (!workflows.ok) {
-      deps.log(
-        `Skipped the replies of ${where} for now: could not read the workflows (${workflows.failure})`,
+    // 関所1。既定のブランチと、ファクトリーが push したコミット(PR の先頭)の、両方を読む。
+    // コメントで動くかは、PR の先頭のワークフローにも左右される。厳しい方に合わせる。
+    const verdicts: ReturnType<typeof judgeCommentWorkflows>[] = [];
+    for (const commit of [undefined, pushed]) {
+      const workflows = await deps.ciExposure.readWorkflows(
+        request.repository,
+        commit,
       );
-      return workflows.failure === "gh_rate_limited" ? "backoff" : "go";
+      if (!workflows.ok) {
+        deps.log(
+          `Skipped the replies of ${where} for now: could not read the workflows (${workflows.failure})`,
+        );
+        return workflows.failure === "gh_rate_limited" ? "backoff" : "go";
+      }
+      verdicts.push(judgeCommentWorkflows(workflows.value));
     }
-    const verdict = judgeCommentWorkflows(workflows.value);
+    const verdict = strictestCommentVerdict(verdicts);
     const frameOnly: FrameOnly =
       verdict === "clear"
         ? null

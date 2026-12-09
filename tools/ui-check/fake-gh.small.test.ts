@@ -323,6 +323,59 @@ describe("graphqlAnswer", () => {
   const ENTRIES_QUERY =
     'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { object(expression: "HEAD:.github/workflows") { ... on Tree { entries { name type mode object { ... on Blob { oid byteSize isBinary } } } } } } }';
 
+  const AT_COMMIT_QUERY =
+    "query($owner: String!, $name: String!, $expression: String!, $revision: String!) { repository(owner: $owner, name: $name) { revision: object(expression: $revision) { oid } object(expression: $expression) { ... on Tree { entries { name } } } } }";
+
+  test("answers the workflows of a commit as it does those of HEAD, with the commit", () => {
+    const answer = graphqlAnswer(
+      {
+        kind: "graphql",
+        query: AT_COMMIT_QUERY,
+        variables: {
+          owner: "acme",
+          name: "store-web",
+          expression: `${"1".repeat(40)}:.github/workflows`,
+          revision: "1".repeat(40),
+        },
+      },
+      [WITH_WORKFLOWS],
+    );
+
+    expect(JSON.parse(answer.stdout).data.repository.revision.oid).toBe(
+      "1".repeat(40),
+    );
+  });
+
+  test("answers the files of a commit in the same way as those of HEAD", () => {
+    const answer = graphqlAnswer(
+      {
+        kind: "graphql",
+        query: AT_COMMIT_QUERY,
+        variables: { owner: "acme", name: "store-web", expression: "x" },
+      },
+      [WITH_WORKFLOWS],
+    );
+
+    expect(
+      JSON.parse(answer.stdout).data.repository.object.entries.map(
+        (entry: { name: string }) => entry.name,
+      ),
+    ).toEqual(["preview.yml"]);
+  });
+
+  test("answers an empty commit when the call names none", () => {
+    const answer = graphqlAnswer(
+      {
+        kind: "graphql",
+        query: AT_COMMIT_QUERY,
+        variables: { owner: "acme", name: "store-web" },
+      },
+      [WITH_WORKFLOWS],
+    );
+
+    expect(JSON.parse(answer.stdout).data.repository.revision.oid).toBe("");
+  });
+
   test("answers the workflows right under the folder", () => {
     const answer = graphqlAnswer(
       {

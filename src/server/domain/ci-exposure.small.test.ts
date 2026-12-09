@@ -16,6 +16,7 @@ import {
   needsBranchProtection,
   RULESET_ALL_BRANCHES,
   rulesetCouldMatchAgentBranch,
+  strictestCommentVerdict,
   UNREADABLE,
   WORKFLOW_FILES_SOURCE,
   type WorkflowRead,
@@ -690,6 +691,17 @@ describe("judgeCommentWorkflows", () => {
     );
   });
 
+  test.each([
+    "Issue_Comment",
+    "ISSUE_COMMENT",
+    "Pull_Request_Review_Comment",
+    "PULL_REQUEST_REVIEW",
+  ])("finds a workflow that spells %s in other letters", (trigger) => {
+    expect(judgeCommentWorkflows([readable("a.yml", [trigger])])).toBe(
+      "comment_workflow",
+    );
+  });
+
   test("is unreadable when the folder cannot be read", () => {
     expect(judgeCommentWorkflows(UNREADABLE)).toBe("unreadable");
   });
@@ -707,5 +719,24 @@ describe("judgeCommentWorkflows", () => {
         readable("a.yml", ["issue_comment"]),
       ]),
     ).toBe("comment_workflow");
+  });
+});
+
+describe("strictestCommentVerdict", () => {
+  test.each([
+    [["clear", "clear"], "clear"],
+    [["clear", "unreadable"], "unreadable"],
+    [["unreadable", "clear"], "unreadable"],
+    [["clear", "comment_workflow"], "comment_workflow"],
+    [["comment_workflow", "clear"], "comment_workflow"],
+    [["unreadable", "comment_workflow"], "comment_workflow"],
+    [["comment_workflow", "unreadable"], "comment_workflow"],
+    [["unreadable", "unreadable"], "unreadable"],
+  ] as const)("takes the stricter of %j", (verdicts, expected) => {
+    expect(strictestCommentVerdict(verdicts)).toBe(expected);
+  });
+
+  test("is clear when there is nothing to take", () => {
+    expect(strictestCommentVerdict([])).toBe("clear");
   });
 });
