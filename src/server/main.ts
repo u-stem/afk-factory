@@ -699,6 +699,7 @@ const apiUseCases: ApiUseCases = {
   listRuns: createListRuns({
     runs: runRepository,
     changeRequests: changeRequestRepository,
+    posts: replyPostStore,
     workItems: repository,
   }),
   retryWorkItem,

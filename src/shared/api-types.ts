@@ -79,6 +79,11 @@ type ChangeRequestEntry = NonNullable<Run["changeRequest"]>["entries"][number];
 /** 修正の実行が、依頼の中身1件に返した答えの種類。 */
 export type EntryReplyKind = NonNullable<ChangeRequestEntry["reply"]>["kind"];
 
+/** 答えの GitHub への返信の投稿の記録。失敗か中止の知らせの記録も、同じ形である。 */
+export type ReplyPost = NonNullable<
+  NonNullable<ChangeRequestEntry["reply"]>["post"]
+>;
+
 /** 一覧に並べるプロダクト。生きているものだけで、作った順に並ぶ。 */
 export type ProductSummary = InferResponseType<
   Client["api"]["products"]["$get"],

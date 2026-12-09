@@ -288,6 +288,7 @@ beforeEach(() => {
     listRuns: createListRuns({
       runs: runRepository,
       changeRequests: changeRequestRepository,
+      posts: createSqliteReplyPostStore(db),
       workItems: repository,
     }),
     recordCloseReason: createRecordCloseReason({

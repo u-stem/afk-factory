@@ -6,6 +6,7 @@ import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { formatDateTime } from "@/shared/date-format";
 import { formatMinutes, formatUsd } from "@/shared/duration";
+import { replyPostLine } from "@/shared/reply-post-text";
 import {
   commentIntakeNotice,
   GITHUB_SOURCE_LABEL,
@@ -43,6 +44,7 @@ type Detail = Safe<WorkItemDetail>;
 type Runs = readonly Safe<Run>[];
 type Products = readonly Safe<Product>[];
 type Entry = NonNullable<Detail["changeRequest"]>["entries"][number];
+type Post = NonNullable<NonNullable<Entry["reply"]>["post"]>;
 
 // 今の実行。待機中に戻した項目(やり直した項目)は、前の実行を今の実行として出さない。
 function currentRun(detail: Detail, runs: Runs) {
@@ -228,15 +230,22 @@ function commentIntakeLines(detail: Detail, env: RenderEnv): string[] {
  * 実行の数と、依頼した時刻の下に、中身を並び順に出す。答えのある中身は、その下に、答えの種類と答えを出す。
  * 中身も答えも、エージェントか人が書いた文なので、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
  * Markdown としては読まず、そのままの文字で出す。
- * 中身が何も答えを持たない実行(失敗した実行など)は、出さない。
+ * 答えの下には、GitHub への返信の投稿の状態を、1行で出す。書いたコメントがあれば、その URL も添える。
+ * 失敗か中止で終わった依頼には、PR への知らせの投稿の状態を、中身の後に出す。
+ * 中身が何も答えを持たず、知らせもない実行は、出さない。
  */
 function replyLines(runs: Runs, env: RenderEnv): string[][] {
   const { style } = env;
+  const postText = (post: Post, kind: "reply" | "notice") => {
+    const line = replyPostLine(post, kind);
+    return `  ${style.dim(line.link === null ? line.text : `${line.text} · ${line.link}`)}`;
+  };
   return runs.flatMap((run) => {
     const request = run.changeRequest;
     if (
       request === null ||
-      request.entries.every((entry) => entry.reply === null)
+      (request.entries.every((entry) => entry.reply === null) &&
+        request.notice === null)
     ) {
       return [];
     }
@@ -258,8 +267,14 @@ function replyLines(runs: Runs, env: RenderEnv): string[][] {
             : [
                 `  ${style.dim(REPLY_KIND_LABELS[entry.reply.kind])}`,
                 ...bordered(entry.reply.body, "内容はありません。", env),
+                ...(entry.reply.post === null
+                  ? []
+                  : [postText(entry.reply.post, "reply")]),
               ]),
         ]),
+        ...(request.notice === null
+          ? []
+          : ["", postText(request.notice, "notice")]),
       ],
     ];
   });
