@@ -1,0 +1,247 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  attemptReportNote,
+  detailEntryOf,
+  detailTabsOf,
+  isReportEntry,
+  type ReportData,
+  reportLayoutOf,
+  reportOfRuns,
+  titleParts,
+} from "@/client/features/work-items/lib/investigation-result";
+
+const STRUCTURED: ReportData = {
+  conclusion: "結論です。",
+  findings: [
+    { title: "根拠1", body: "本文1", references: ["src/a.ts:1", "src/b.ts:2"] },
+    { title: "根拠2", body: "本文2", references: [] },
+  ],
+  unverified: ["未確認1"],
+  nextSteps: ["次の一手1"],
+  unstructured: false,
+};
+
+const ENTRY_BASE = {
+  kind: "investigation",
+  status: "reported",
+  run: null,
+  startBlocker: null,
+  changeRequestQueued: false,
+} as const;
+
+describe("detailTabsOf", () => {
+  test("puts the result between the description and the runs for an investigation", () => {
+    expect(detailTabsOf("investigation")).toEqual([
+      "description",
+      "result",
+      "runs",
+    ]);
+  });
+
+  test.each(["feature", "bug", "chore", "setup"] as const)(
+    "keeps the description and the runs for the other kinds (%s)",
+    (kind) => {
+      expect(detailTabsOf(kind)).toEqual(["description", "runs"]);
+    },
+  );
+});
+
+describe("isReportEntry", () => {
+  test.each(["reported", "done"] as const)(
+    "is true for an investigation that is %s",
+    (status) => {
+      expect(isReportEntry({ kind: "investigation", status })).toBe(true);
+    },
+  );
+
+  test.each(["todo", "running", "paused", "failed", "canceled"] as const)(
+    "is false for an investigation that is %s",
+    (status) => {
+      expect(isReportEntry({ kind: "investigation", status })).toBe(false);
+    },
+  );
+
+  test("is false for another kind that is done", () => {
+    expect(isReportEntry({ kind: "feature", status: "done" })).toBe(false);
+  });
+});
+
+describe("detailEntryOf", () => {
+  test.each(["reported", "done"] as const)(
+    "opens the result of an investigation that is %s",
+    (status) => {
+      expect(detailEntryOf({ ...ENTRY_BASE, status })).toBe("result");
+    },
+  );
+
+  test("opens the description of an investigation that waits to start", () => {
+    expect(detailEntryOf({ ...ENTRY_BASE, status: "todo" })).toBe(
+      "description",
+    );
+  });
+
+  test("opens the runs of an investigation that cannot start", () => {
+    expect(
+      detailEntryOf({
+        ...ENTRY_BASE,
+        status: "todo",
+        startBlocker: "investigation_backlog",
+      }),
+    ).toBe("runs");
+  });
+
+  test("opens the description of a done feature", () => {
+    expect(
+      detailEntryOf({ ...ENTRY_BASE, kind: "feature", status: "done" }),
+    ).toBe("description");
+  });
+});
+
+describe("reportOfRuns", () => {
+  const OLD = { id: "run-1", attempt: 1, report: STRUCTURED };
+  const NEW_WITHOUT = { id: "run-2", attempt: 2, report: null };
+  const NEW_WITH = { id: "run-3", attempt: 3, report: STRUCTURED };
+
+  test("is undefined while no run has a report", () => {
+    expect(reportOfRuns([NEW_WITHOUT])).toBeUndefined();
+  });
+
+  test("takes the report of the latest run that has one", () => {
+    expect(reportOfRuns([NEW_WITH, NEW_WITHOUT, OLD])?.runId).toBe("run-3");
+  });
+
+  test("is not replaced when the latest run has the report", () => {
+    expect(reportOfRuns([NEW_WITH, OLD])?.replaced).toBe(false);
+  });
+
+  test("is replaced when a later run has no report yet", () => {
+    expect(reportOfRuns([NEW_WITHOUT, OLD])?.replaced).toBe(true);
+  });
+
+  test("keeps the attempt number of the run", () => {
+    expect(reportOfRuns([NEW_WITHOUT, OLD])?.attempt).toBe(1);
+  });
+});
+
+describe("attemptReportNote", () => {
+  const RUNS = [
+    { id: "run-3", report: STRUCTURED },
+    { id: "run-2", report: null },
+    { id: "run-1", report: STRUCTURED },
+  ];
+
+  test("points to the result tab for the run whose report the tab shows", () => {
+    expect(attemptReportNote(RUNS, "run-3")).toEqual({ kind: "open" });
+  });
+
+  test("says an older report was replaced", () => {
+    expect(attemptReportNote(RUNS, "run-1")).toEqual({ kind: "replaced" });
+  });
+
+  test("says nothing for a run without a report", () => {
+    expect(attemptReportNote(RUNS, "run-2")).toBeUndefined();
+  });
+});
+
+describe("reportLayoutOf", () => {
+  test("lays out an unstructured report as text only", () => {
+    expect(
+      reportLayoutOf({
+        ...STRUCTURED,
+        conclusion: "長い文",
+        findings: [],
+        unverified: [],
+        nextSteps: [],
+        unstructured: true,
+      }),
+    ).toEqual({ kind: "unstructured", text: "長い文" });
+  });
+
+  test("keeps the conclusion of a structured report", () => {
+    expect(reportLayoutOf(STRUCTURED)).toMatchObject({
+      kind: "structured",
+      conclusion: "結論です。",
+    });
+  });
+
+  test("keeps the findings with their references", () => {
+    const layout = reportLayoutOf(STRUCTURED);
+
+    expect(
+      layout.kind === "structured" && layout.findings[0]?.references,
+    ).toEqual(["src/a.ts:1", "src/b.ts:2"]);
+  });
+
+  test("leaves out a section without items", () => {
+    const layout = reportLayoutOf({
+      ...STRUCTURED,
+      findings: [],
+      unverified: [],
+      nextSteps: [],
+    });
+
+    expect(layout).toMatchObject({
+      kind: "structured",
+      findings: [],
+      unverified: [],
+      nextSteps: [],
+    });
+  });
+
+  test("drops items that are only white space", () => {
+    const layout = reportLayoutOf({
+      ...STRUCTURED,
+      unverified: ["  ", "確かめていない"],
+      nextSteps: ["", "\n"],
+    });
+
+    expect(layout).toMatchObject({
+      unverified: ["確かめていない"],
+      nextSteps: [],
+    });
+  });
+
+  test("drops references that are only white space", () => {
+    const layout = reportLayoutOf({
+      ...STRUCTURED,
+      findings: [{ title: "題", body: "本文", references: ["", "src/a.ts:1"] }],
+    });
+
+    expect(
+      layout.kind === "structured" && layout.findings[0]?.references,
+    ).toEqual(["src/a.ts:1"]);
+  });
+});
+
+describe("titleParts", () => {
+  test("keeps a title without code as one plain part", () => {
+    expect(titleParts("送料の計算")).toEqual([
+      { text: "送料の計算", code: false },
+    ]);
+  });
+
+  test("sets the text between backticks as a name", () => {
+    expect(titleParts("前方に `%` を付けている")).toEqual([
+      { text: "前方に ", code: false },
+      { text: "%", code: true },
+      { text: " を付けている", code: false },
+    ]);
+  });
+
+  test("handles code at both ends", () => {
+    expect(titleParts("`a` と `b`")).toEqual([
+      { text: "a", code: true },
+      { text: " と ", code: false },
+      { text: "b", code: true },
+    ]);
+  });
+
+  test("keeps a lone backtick as text", () => {
+    expect(titleParts("a ` b")).toEqual([{ text: "a ` b", code: false }]);
+  });
+
+  test("keeps empty backticks as text", () => {
+    expect(titleParts("a `` b")).toEqual([{ text: "a `` b", code: false }]);
+  });
+});

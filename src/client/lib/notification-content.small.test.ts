@@ -92,7 +92,6 @@ describe("notificationContent", () => {
     ["change_request_declined", "修正依頼を見送りました"],
     ["comment_intake_paused", "GitHub のコメントの受け取りを止めました"],
     ["reply_held", "GitHub への返信を止めました"],
-    ["investigation_reported", "調査の結果が出ました"],
   ] as const)(
     "tells an entry of the kind %s with the name of the item",
     (kind, title) => {
@@ -111,6 +110,22 @@ describe("notificationContent", () => {
       });
     },
   );
+
+  test("tells an investigation result with the name of the item and opens the result", () => {
+    const entry: AttentionEntry = {
+      key: "investigation_reported:run-3",
+      kind: "investigation_reported",
+      workItemId: "item-2",
+      title: "Why is the build slow",
+    };
+
+    expect(notificationContent(entry)).toEqual({
+      title: "調査の結果が出ました",
+      body: "Why is the build slow",
+      tag: "investigation_reported:run-3",
+      url: "/items/item-2/result",
+    });
+  });
 
   test("tells a change request that could not be applied with the name of the item", () => {
     const entry: AttentionEntry = {

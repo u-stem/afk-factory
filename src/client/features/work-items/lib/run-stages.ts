@@ -1,6 +1,7 @@
 import type {
   RunPhase,
   RunResult,
+  WorkItemKind,
 } from "@/client/features/work-items/api/work-items-api";
 import { PHASE_LABELS, phaseText } from "@/shared/run-labels";
 
@@ -18,6 +19,33 @@ const RUN_STAGES: readonly RunStage[] = [
   { id: "verifying", label: PHASE_LABELS.verifying },
   { id: "publishing", label: PHASE_LABELS.publishing },
 ];
+
+// 調査の流れの段階の並び(準備、調査、報告)。実装の段階を「調査」と呼び、検証と PR は通らない。
+const INVESTIGATION_STAGES: readonly RunStage[] = [
+  {
+    id: "preparing",
+    label: phaseText("preparing", 0, undefined, "investigation"),
+  },
+  {
+    id: "implementing",
+    label: phaseText("implementing", 0, undefined, "investigation"),
+  },
+  {
+    id: "reporting",
+    label: phaseText("reporting", 0, undefined, "investigation"),
+  },
+];
+
+/**
+ * 項目の種別が通る、段階の並び。
+ *
+ * 調査は、準備、調査、報告の3つ。ほかは、準備、実装、検証、PR の4つ。
+ *
+ * @param kind 作業項目の種別。
+ */
+export function runStagesOf(kind: WorkItemKind): readonly RunStage[] {
+  return kind === "investigation" ? INVESTIGATION_STAGES : RUN_STAGES;
+}
 
 /** 段階の状態。`failed`、`paused`、`canceled` は、その結果の実行が止まった段階。 */
 export type StageState =

@@ -49,6 +49,7 @@ import {
 } from "@/client/features/work-items/components/kind-status-label";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { ProgressNote } from "@/client/features/work-items/components/progress-note";
+import { ReportView } from "@/client/features/work-items/components/report-view";
 import { RequestChangesDialog } from "@/client/features/work-items/components/request-changes-dialog";
 import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
 import { StallNotice } from "@/client/features/work-items/components/stall-notice";
@@ -61,6 +62,12 @@ import {
   useItemAction,
 } from "@/client/features/work-items/hooks/use-item-action";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
+import {
+  type DetailTab,
+  detailTabsOf,
+  isReportEntry,
+  reportOfRuns,
+} from "@/client/features/work-items/lib/investigation-result";
 import {
   acceptsActionClick,
   type ActionLayout,
@@ -564,8 +571,24 @@ function Properties({
   );
 }
 
-/** 作業項目の詳細のタブ。`description` は説明、`runs` は実行。 */
-type WorkItemTab = "description" | "runs";
+// タブの名前。調査結果は、調査の項目だけが持つ(`detailTabsOf`)。
+const TAB_LABELS = {
+  description: "説明",
+  result: "調査結果",
+  runs: "実行",
+} as const satisfies Record<DetailTab, string>;
+
+// タブの行き先。`linkOptions` は、行き先の型を保ったまま作るので、タブごとに書く。
+function tabLink(tab: DetailTab, id: string) {
+  switch (tab) {
+    case "description":
+      return linkOptions({ to: "/items/$id", params: { id } });
+    case "result":
+      return linkOptions({ to: "/items/$id/result", params: { id } });
+    case "runs":
+      return linkOptions({ to: "/items/$id/runs", params: { id } });
+  }
+}
 
 // 説明のタブの本文。タブの名前が「説明」なので、見出しは付けない。
 function Description({ source }: { source: string }) {
@@ -576,8 +599,21 @@ function Description({ source }: { source: string }) {
   );
 }
 
+// 調査結果のタブの本文。タブの名前が「調査結果」なので、見出しは付けない。
+// 報告がまだなければ、実行のタブの空の文と同じ形の1行だけを出す。
+function Result({ runs }: { runs: readonly Run[] }) {
+  const shown = reportOfRuns(runs);
+  return shown === undefined ? (
+    <p className="text-[15px] text-muted-foreground">
+      調査結果はまだありません。
+    </p>
+  ) : (
+    <ReportView view={shown} />
+  );
+}
+
 /**
- * 作業項目の詳細の画面(`/items/$id` と `/items/$id/runs`)。
+ * 作業項目の詳細の画面(`/items/$id`、`/items/$id/result`、`/items/$id/runs`)。
  *
  * 説明は Markdown として出す。生の HTML は解釈せず、リンクと画像を絞る(`MarkdownBody`)。
  * 上の帯の右端の「編集」から、追加と同じ形のダイアログで直す。
@@ -586,7 +622,8 @@ function Description({ source }: { source: string }) {
  * 段階、時間、金額は、実行のタブの回に出す。
  * 進行中は、「状態」の値の下に、一覧の行と同じ段階と経った時間を出す。
  * 項目が進まない理由(失敗、一時停止、着手できない)は、実行のタブの本文の先頭の知らせの帯(`StallNotice`)に出す。
- * 見出しの下のタブで、説明(`/items/$id`)と実行(`/items/$id/runs`)を切り替える。
+ * 見出しの下のタブで、説明(`/items/$id`)と実行(`/items/$id/runs`)を切り替える。調査の項目は、その間に調査結果(`/items/$id/result`)を持つ。
+ * 調査結果のタブは、報告を持つ、いちばん新しい実行の報告を出す(`reportOfRuns`)。実行のタブの回は、その報告へ移る一行だけを出す。
  *
  * @param tab 描くタブ。
  * @param runs 作業項目の実行。新しい順。
@@ -605,7 +642,7 @@ export function WorkItemDetailPage({
   nextPullRequestCheckAt,
   ciFiles,
 }: {
-  tab: WorkItemTab;
+  tab: DetailTab;
   item: WorkItemDetail;
   runs: readonly Run[];
   products: readonly ProductOption[];
@@ -641,7 +678,7 @@ function WorkItemDetailView({
   nextPullRequestCheckAt,
   ciFiles,
 }: {
-  tab: WorkItemTab;
+  tab: DetailTab;
   item: WorkItemDetail;
   runs: readonly Run[];
   products: readonly ProductOption[];
@@ -651,6 +688,7 @@ function WorkItemDetailView({
   ciFiles: CiFilesData | null;
 }) {
   const run = currentRunOf(item.status, runs);
+  const tabs = detailTabsOf(item.kind);
   // 時計は、時刻とともに変わる文(進んでいる実行の時間、一時停止の解除の時刻)を出すときだけ動かす。
   // 次に確かめる時刻と、受け取りを再開する時刻は、今日かどうかを書き分けるので、出すときは動かす。
   const now = useMinuteClock(
@@ -660,6 +698,7 @@ function WorkItemDetailView({
   );
   // 知らせの帯の文と、「状態」の値の下の文は、一覧の行と同じ関数で決める。待機中は、今の実行を持たない(currentRunOf)。
   const itemWithRun = {
+    kind: item.kind,
     status: item.status,
     startBlocker: item.startBlocker,
     run: run ?? null,
@@ -881,23 +920,11 @@ function WorkItemDetailView({
         tabs={
           <PageTabs
             label="作業項目"
-            tabs={[
-              {
-                label: "説明",
-                link: linkOptions({
-                  to: "/items/$id",
-                  params: { id: item.id },
-                }),
-              },
-              {
-                label: "実行",
-                link: linkOptions({
-                  to: "/items/$id/runs",
-                  params: { id: item.id },
-                }),
-              },
-            ]}
-            current={tab === "description" ? 0 : 1}
+            tabs={tabs.map((name) => ({
+              label: TAB_LABELS[name],
+              link: tabLink(name, item.id),
+            }))}
+            current={tabs.indexOf(tab)}
           />
         }
         toolbar={
@@ -912,25 +939,28 @@ function WorkItemDetailView({
               controls={controls}
               groupRef={actionsGroup}
             />
-            <Button
-              asChild
-              variant="ghost"
-              size="sm"
-              className={cn(
-                "text-[13px] max-sm:size-8 max-sm:has-[>svg]:px-0",
-                MOTION_BUTTON_TRANSITION,
-              )}
-            >
-              <m.button
-                type="button"
-                onClick={() => edit.setOpen(true)}
-                {...tapMotion(reduceMotion)}
+            {/* 結果確認待ちと完了の調査は、問いと結果が食い違わないよう、編集できない。置かずに、断られる操作を見せない。 */}
+            {!isReportEntry(item) && (
+              <Button
+                asChild
+                variant="ghost"
+                size="sm"
+                className={cn(
+                  "text-[13px] max-sm:size-8 max-sm:has-[>svg]:px-0",
+                  MOTION_BUTTON_TRANSITION,
+                )}
               >
-                <PencilIcon className="size-3.5 text-muted-foreground" />
-                {/* 名前は sr-only の文字で保ち、aria-label は重ねない。 */}
-                <span className="max-sm:sr-only">編集</span>
-              </m.button>
-            </Button>
+                <m.button
+                  type="button"
+                  onClick={() => edit.setOpen(true)}
+                  {...tapMotion(reduceMotion)}
+                >
+                  <PencilIcon className="size-3.5 text-muted-foreground" />
+                  {/* 名前は sr-only の文字で保ち、aria-label は重ねない。 */}
+                  <span className="max-sm:sr-only">編集</span>
+                </m.button>
+              </Button>
+            )}
             {/* 削除を選ぶと一覧へ移る。消した項目の行はもう一覧にないので、フォーカスは一覧の見出しへ移る。 */}
             <MoreActionsMenu
               label="その他の操作"
@@ -951,6 +981,8 @@ function WorkItemDetailView({
         <div className="mt-9">
           {tab === "description" ? (
             <Description source={item.description} />
+          ) : tab === "result" ? (
+            <Result runs={runs} />
           ) : (
             <>
               {/* 項目が進まない理由。説明のタブは項目の中身を持つので、進み具合と同じ実行のタブにだけ出す。 */}
@@ -986,6 +1018,7 @@ function WorkItemDetailView({
                 onToggle={toggleAttempt}
                 fixLimit={fixLimit}
                 itemStatus={item.status}
+                itemKind={item.kind}
                 currentPrUrl={pullRequest?.url ?? null}
                 now={now}
               />

@@ -294,8 +294,9 @@ const ciFilesLoader = createCiFilesLoader({
   content: fetchCiFileContent,
 });
 
-// 作業項目の詳細の枠。見出し、タブ、属性の欄、上の帯の操作を持ち、2つのタブ(説明と実行)の本文も描く。
-// 2つのタブを子のルートにして、タブを移っても枠を作り直さない(docs/ui/detail.md の「詳細の実行の情報」)。
+// 作業項目の詳細の枠。見出し、タブ、属性の欄、上の帯の操作を持ち、タブ(説明、調査結果、実行)の本文も描く。
+// タブを子のルートにして、タブを移っても枠を作り直さない(docs/ui/detail.md の「詳細の実行の情報」)。
+// 調査結果のタブは、調査の項目だけが持つ。ほかの種別の項目で開いたときは、存在しないパスと同じ 404 の画面にする。
 // 子のルートは、どのタブかを URL で表すだけで、読むものも描くものも持たない。どちらのタブも、この枠が読んだ項目と実行を使うため。
 // 項目と実行は、並べて読む。
 const loadItemAndRuns = reloadSafe(
@@ -304,14 +305,20 @@ const loadItemAndRuns = reloadSafe(
   ([item, runs]) => item === undefined || runs === undefined,
 );
 
+// 調査結果のタブのパス。末尾の `/` は許す。
+const RESULT_PATH = /\/result\/?$/;
+
 const workItemRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/items/$id",
-  loader: async ({ params, ...context }) => {
+  loader: async ({ params, location, ...context }) => {
     const [item, runs] = await loadItemAndRuns(params.id, context);
     // ない ID は、存在しないパスと同じ 404 の画面にする。
     // 片方を読む間に消されたときも、同じにする。
     if (item === undefined || runs === undefined) throw notFound();
+    if (RESULT_PATH.test(location.pathname) && item.kind !== "investigation") {
+      throw notFound();
+    }
     // 止めた実行の CI のファイルは、実行を読んでから読む。止めた実行かは、実行で決まるため。
     return { item, runs, ciFiles: await ciFilesLoader.load(params.id, runs) };
   },
@@ -324,10 +331,13 @@ function WorkItemRoute() {
   // 描いているタブ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のタブの本文が出ているため)。
   const onRuns =
     useMatch({ from: workItemRunsRoute.id, shouldThrow: false }) !== undefined;
+  const onResult =
+    useMatch({ from: workItemResultRoute.id, shouldThrow: false }) !==
+    undefined;
   // 機能どうしは import しないので、ファクトリーの状態から直しの上限と自動進行の入切と、次に PR を確かめる時刻だけを取り出して渡す。
   return (
     <WorkItemDetailPage
-      tab={onRuns ? "runs" : "description"}
+      tab={onRuns ? "runs" : onResult ? "result" : "description"}
       item={item}
       runs={runs}
       products={loadedItems(products)}
@@ -342,6 +352,11 @@ function WorkItemRoute() {
 const workItemDescriptionRoute = createRoute({
   getParentRoute: () => workItemRoute,
   path: "/",
+});
+
+const workItemResultRoute = createRoute({
+  getParentRoute: () => workItemRoute,
+  path: "result",
 });
 
 const workItemRunsRoute = createRoute({
@@ -684,7 +699,11 @@ const routeTree = rootRoute.addChildren([
     heldItemsRoute,
     doneItemsRoute,
   ]),
-  workItemRoute.addChildren([workItemDescriptionRoute, workItemRunsRoute]),
+  workItemRoute.addChildren([
+    workItemDescriptionRoute,
+    workItemResultRoute,
+    workItemRunsRoute,
+  ]),
   settingsRoute.addChildren([
     settingsAppearanceRoute,
     settingsAgentRoute,

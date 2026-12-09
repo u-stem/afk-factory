@@ -202,6 +202,21 @@ describe("rowNoteOf", () => {
     });
   });
 
+  test("says that the result of a reported investigation is out", () => {
+    const reported = item("reported", { run: { ...RUN, result: "succeeded" } });
+
+    expect(rowNoteOf(reported, 2, NOW_MS)).toEqual({
+      kind: "text",
+      text: "調査の結果が出ました",
+    });
+  });
+
+  test("adds nothing to an item that is done", () => {
+    const done = item("done", { run: { ...RUN, result: "succeeded" } });
+
+    expect(rowNoteOf(done, 2, NOW_MS)).toBeUndefined();
+  });
+
   test("puts the revision mark before the phase of a running revision", () => {
     const revising = item("running", {
       run: { ...RUN, originRunId: "run-0" },

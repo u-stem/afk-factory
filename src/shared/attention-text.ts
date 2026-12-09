@@ -1,5 +1,6 @@
 import type { Factory } from "@/shared/api-types";
 import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
+import { INVESTIGATION_REPORTED_TEXT } from "@/shared/run-labels";
 import {
   REVIEW_BACKLOG_CONSEQUENCE,
   reviewBacklogText,
@@ -53,8 +54,6 @@ const COMMENT_INTAKE_PAUSED_TITLE = "GitHub のコメントの受け取りを止
 
 const REPLY_HELD_TITLE = "GitHub への返信を止めました";
 
-const INVESTIGATION_REPORTED_TITLE = "調査の結果が出ました";
-
 /**
  * 人の出番の1件を、題と本文の文にする。ブラウザの通知と、`afkctl status` が使う。
  *
@@ -98,6 +97,6 @@ export function attentionText(entry: AttentionEntry): AttentionText {
     case "reply_held":
       return { title: REPLY_HELD_TITLE, body: entry.title };
     case "investigation_reported":
-      return { title: INVESTIGATION_REPORTED_TITLE, body: entry.title };
+      return { title: INVESTIGATION_REPORTED_TEXT, body: entry.title };
   }
 }
