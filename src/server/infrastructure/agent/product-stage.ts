@@ -46,8 +46,17 @@ type Reading = {
    * @returns 中身。なければ undefined。シンボリックリンクとサブモジュールと、読めないファイルは、誤りに足して undefined を返す。
    */
   text(path: string): Promise<string | undefined>;
-  /** JSON のファイルを読んで形を確かめる。なければ undefined。JSON でないか形が合わなければ、誤りに足して undefined を返す。 */
-  json<T>(path: string, schema: z.ZodType<T>): Promise<T | undefined>;
+  /**
+   * JSON のファイルを読んで形を確かめる。なければ undefined。JSON でないか形が合わなければ、誤りに足して undefined を返す。
+   *
+   * `inspect` は、形を確かめる前に、JSON の値を調べる。返した誤りがあれば、足して undefined を返す。
+   * 形の確かめは、知らないキーを黙って捨てるので、捨てると効かなくなるキーを、ここで拾う。
+   */
+  json<T>(
+    path: string,
+    schema: z.ZodType<T>,
+    inspect: (value: unknown) => readonly ExtensionIssue[],
+  ): Promise<T | undefined>;
   /** `dir` の直下の名前ごとに、その下の項目を並べる。木の順に、名前が現れた順で返す。 */
   children(dir: string): Map<string, Entry[]>;
   /** リポジトリの直下の名前を、木の順に、1つずつ返す。フォルダは、中のファイルの数にかかわらず1つ。 */
@@ -82,7 +91,7 @@ function createReading(
       if (text === undefined) reading.fail(path, "unreadable");
       return text;
     },
-    async json(path, schema) {
+    async json(path, schema, inspect) {
       const text = await reading.text(path);
       if (text === undefined) return undefined;
       let json: unknown;
@@ -92,6 +101,9 @@ function createReading(
         reading.fail(path, "not_json");
         return undefined;
       }
+      const found = inspect(json);
+      for (const issue of found) reading.fail(issue.file, issue.problem);
+      if (found.length > 0) return undefined;
       const parsed = schema.safeParse(json);
       if (!parsed.success) reading.fail(path, "invalid_shape");
       return parsed.success ? parsed.data : undefined;
@@ -119,6 +131,52 @@ function createReading(
     },
   };
   return reading;
+}
+
+// JSON の値が普通のオブジェクトなら、そのキーと値の組。そうでなければ空。
+function entriesOf(value: unknown): [string, unknown][] {
+  return isObject(value) ? Object.entries(value) : [];
+}
+
+// キーを比べる形。大文字と小文字、`-`、`_` の違いを無くす。
+function keyShape(key: string): string {
+  return key.toLowerCase().replaceAll(/[-_]/g, "");
+}
+
+// 読むキーの名前と、それと取り違えられる書き方。取り違えは、この一覧にある形だけを数える。推測はしない。
+// 大文字と小文字、`-`、`_` だけ違うものと、単数形である。
+const PERMISSIONS_FORMS: ReadonlySet<string> = new Set([
+  "permissions",
+  "permission",
+]);
+const MCP_SERVERS_FORMS: ReadonlySet<string> = new Set([
+  "mcpservers",
+  "mcpserver",
+]);
+
+// 読むキーの代わりに書かれた、読まれないキーを、誤りにする。読まれないまま、書いた規則やサーバーが、黙って効かなくなるため。
+function lookalikeIssues(
+  path: string,
+  value: unknown,
+  known: string,
+  forms: ReadonlySet<string>,
+): ExtensionIssue[] {
+  return entriesOf(value)
+    .filter(([key]) => key !== known && forms.has(keyShape(key)))
+    .map(([key]) => ({ file: `${path}:${key}`, problem: "misspelled_name" }));
+}
+
+// `settings.json` の `permissions` の下に、`allow` と `deny` のほかのキーがあれば、誤りにする。`Deny` のような書き違いで、規則が捨てられるため。
+function permissionKeyIssues(value: unknown): ExtensionIssue[] {
+  const permissions = entriesOf(value).find(
+    ([key]) => key === "permissions",
+  )?.[1];
+  return entriesOf(permissions)
+    .filter(([key]) => key !== "allow" && key !== "deny")
+    .map(([key]) => ({
+      file: `${SETTINGS_PATH}:permissions.${key}`,
+      problem: "invalid_shape",
+    }));
 }
 
 // 中身を読めない、シンボリックリンクかサブモジュールなら、その種類。
@@ -247,12 +305,26 @@ export async function readProductStage(
   }
   checkFolder(reading, AGENTS_DIR);
   const agents = await readAgents(reading);
-  const mcp = await reading.json(MCP_PATH, mcpConfigSchema);
+  const mcp = await reading.json(MCP_PATH, mcpConfigSchema, (value) =>
+    lookalikeIssues(MCP_PATH, value, "mcpServers", MCP_SERVERS_FORMS),
+  );
   const servers = mcp?.mcpServers ?? {};
   if (Object.values(servers).some((server) => !isObject(server))) {
     reading.fail(MCP_PATH, "invalid_shape");
   }
-  const settings = await reading.json(SETTINGS_PATH, permissionsSettingsSchema);
+  const settings = await reading.json(
+    SETTINGS_PATH,
+    permissionsSettingsSchema,
+    (value) => [
+      ...lookalikeIssues(
+        SETTINGS_PATH,
+        value,
+        "permissions",
+        PERMISSIONS_FORMS,
+      ),
+      ...permissionKeyIssues(value),
+    ],
+  );
   const allow = settings?.permissions.allow ?? [];
   const deny = settings?.permissions.deny ?? [];
   // 形の合わない規則が1つでもあれば、捨てずに、設定のファイルを壊れているものとして扱う。
@@ -283,6 +355,6 @@ export async function readProductStage(
   };
 }
 
-function isObject(value: unknown): boolean {
+function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

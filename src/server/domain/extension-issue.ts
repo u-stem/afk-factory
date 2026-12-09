@@ -21,7 +21,7 @@ const MAX_ISSUE_FILE_LENGTH = 200;
  * - `missing_skill_file`: skill のフォルダに `SKILL.md` がない
  * - `unexpected_entry`: 部品だけを置くフォルダに、部品でないものがある
  * - `not_a_folder`: フォルダのはずの `skills` と `agents` が、ファイルである
- * - `misspelled_name`: 読む名前と、大文字と小文字だけ違う(`Settings.json`、`Skills/` など)
+ * - `misspelled_name`: 読む名前と、大文字と小文字だけ違う(`Settings.json`、`Skills/` など)。`settings.json` と `mcp.json` の、読むキーの代わりのキー(`settings.json:permission` など)も含む
  * - `reserved_name`: 本体が予約した名前を使っている
  * - `colliding_name`: 別の部品と、綴りだけが違い、同じフォルダやファイルになる
  */

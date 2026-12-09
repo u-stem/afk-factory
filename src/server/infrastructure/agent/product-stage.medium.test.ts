@@ -167,6 +167,23 @@ describe("readProductStage", () => {
     expect(stage.skills).toEqual([]);
   });
 
+  test("ignores the other top-level keys of settings.json as documented", async () => {
+    const { stage } = await readStage({
+      "settings.json":
+        '{"hooks":{"PreToolUse":[]},"env":{"A":"1"},"model":"x","other":1,"permissions":{"deny":["Bash"]}}',
+    });
+
+    expect(stage.deny).toEqual(["Bash"]);
+  });
+
+  test("ignores other top-level keys of mcp.json", async () => {
+    const { stage } = await readStage({
+      "mcp.json": '{"other":1,"mcpServers":{"docs":{"command":"docs-server"}}}',
+    });
+
+    expect(Object.keys(stage.mcpServers)).toEqual(["docs"]);
+  });
+
   test("is the product stage pinned at the commit it was read at", async () => {
     const { sha, stage } = await readStage({ "README.md": "x" });
 
@@ -492,6 +509,55 @@ describe("readProductStage", () => {
       expect(
         await readIssues({ "Agents/a.md": "x", "Agents/b.md": "y" }),
       ).toEqual([{ file: "Agents", problem: "misspelled_name" }]);
+    });
+
+    test.each([
+      ["permission", '{"permission":{"deny":["Bash"]}}'],
+      ["Permissions", '{"Permissions":{"deny":["Bash"]}}'],
+      ["PERMISSIONS", '{"PERMISSIONS":{"deny":["Bash"]}}'],
+    ])(
+      "rejects a settings.json key %s that stands in for permissions",
+      async (key, text) => {
+        expect(await readIssues({ "settings.json": text })).toEqual([
+          { file: `settings.json:${key}`, problem: "misspelled_name" },
+        ]);
+      },
+    );
+
+    test.each([
+      ["Deny", '{"permissions":{"Deny":["Bash"]}}'],
+      ["ask", '{"permissions":{"ask":["Bash"]}}'],
+      ["defaultMode", '{"permissions":{"deny":[],"defaultMode":"x"}}'],
+    ])("rejects the key %s under permissions", async (key, text) => {
+      expect(await readIssues({ "settings.json": text })).toEqual([
+        { file: `settings.json:permissions.${key}`, problem: "invalid_shape" },
+      ]);
+    });
+
+    test.each([
+      ["mcpservers", '{"mcpservers":{}}'],
+      ["MCPServers", '{"MCPServers":{}}'],
+      ["mcpServer", '{"mcpServer":{}}'],
+      ["mcp_servers", '{"mcp_servers":{}}'],
+      ["mcp-servers", '{"mcp-servers":{}}'],
+    ])(
+      "rejects an mcp.json key %s that stands in for mcpServers",
+      async (key, text) => {
+        expect(await readIssues({ "mcp.json": text })).toEqual([
+          { file: `mcp.json:${key}`, problem: "misspelled_name" },
+        ]);
+      },
+    );
+
+    test("reports every misspelled key, not only the first", async () => {
+      expect(
+        await readIssues({
+          "settings.json": '{"permission":{},"Permissions":{}}',
+        }),
+      ).toEqual([
+        { file: "settings.json:permission", problem: "misspelled_name" },
+        { file: "settings.json:Permissions", problem: "misspelled_name" },
+      ]);
     });
 
     test("rejects an agent that is a symbolic link", async () => {

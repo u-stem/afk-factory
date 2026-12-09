@@ -363,6 +363,13 @@
   - 読む名前と、大文字と小文字だけ違う、直下の名前
     - `Settings.json`、`INSTRUCTIONS.md`、`Skills/` など
     - 読まれないまま、黙って効かなくなるため
+  - `settings.json` と `mcp.json` の、読むキーの代わりに書かれたキー
+    - 読むキーは、`permissions` と `mcpServers` である
+    - 数えるのは、大文字と小文字、`-`、`_` だけ違うキーと、単数形（`permission`、`mcpServer`）である
+    - これ以外の書き違いは、推測せず、数えない
+  - `settings.json` の `permissions` の下の、`allow` と `deny` のほかのキー
+    - `Deny` のような書き違いで、書いた規則が捨てられるため
+  - 最上位の、これ以外のキー（`hooks`、`env`、`model` など）は、読まずに、誤りにもしない
   - 本体が予約した名前の使用と、綴りだけが違う部品どうし（`skills/Foo` と `skills/foo` など）
 - 理由: 拡張リポジトリは、利用者だけが書く場所で、将来は、黙って消えてはいけない決まりを持つため
 - 着手の前の確かめと、その印は、[limits.md](./limits.md) の「拡張リポジトリの確かめ方」にある
