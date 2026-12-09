@@ -35,6 +35,7 @@ import {
  * ファクトリーが PR を閉じる、ただ1つの場面なので、同意を求める。形は、ほかの確認のダイアログと同じにする。
  * 開くと「キャンセル」にフォーカスを置く(Radix の AlertDialog の既定)。
  * 「閉じる理由」は必須で、選ぶまで「閉じてやり直す」は押せない(`aria-disabled`)。理由は、選んでいない見た目で始める。
+ * 見せた PR の番号を、そのまま送る。開いた後に PR が変わると、サーバーが断る。閉じて読み直し、押し直してもらう。
  * 閉じる操作の間は、「キャンセル」も Esc も受け付けない。要求は取り消せないため。
  * 入力は下書きに残さない。閉じる動きが終わったら、選んだ理由を空に戻す。
  * 成功したら、画面の読み直しを待ってから閉じる。成功はトーストで知らせない。
@@ -42,7 +43,7 @@ import {
  * 「キャンセル」と Esc で閉じたときは、開く前の要素へ戻す。
  *
  * @param itemId 作業項目の ID。
- * @param prNumber 閉じる PR の番号。なければ null。
+ * @param prNumber 今の PR の番号。開いたときの値を見せて送る。なければ null で、「閉じてやり直す」は押せない。
  * @param dialog 画面が持つダイアログの開閉(`useScreenDialog`)。
  * @param focusActions 状態の操作の、今ある最初のボタンへフォーカスを移す関数。閉じるのに成功して閉じたときに使う。
  */
@@ -58,11 +59,14 @@ export function CloseAndRetryDialog({
   focusActions: () => void;
 }) {
   const { open, setOpen, restoreFocusOr, discardFocusReturn } = dialog;
-  const form = useCloseAndRetryForm(itemId, open, () => setOpen(false));
+  const form = useCloseAndRetryForm(itemId, prNumber, open, () =>
+    setOpen(false),
+  );
   const reduceMotion = usePrefersReducedMotion();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const labelId = useId();
-  const text = closeAndRetryText(prNumber);
+  // 見せる番号は、開いたときの番号である。読み直しで変わっても、確かめた番号と送る番号が食い違わない。
+  const text = closeAndRetryText(form.prNumber);
   const { markUnmounted, returnFocusAfterClose } = useDialogFocusLifecycle({
     open,
     focusFirst: () => cancelRef.current?.focus(),
@@ -151,7 +155,7 @@ export function CloseAndRetryDialog({
               saving={form.saving}
               pending={form.pending}
               showShortcut={false}
-              disabled={form.reason === null}
+              disabled={form.reason === null || form.prNumber === null}
             />
           </AlertDialogFooter>
         </form>

@@ -32,7 +32,7 @@ describe("closeAndRetryFailureOf", () => {
   test.each<[string, Failure, string]>([
     [
       "an item that cannot be closed or a pull request that ended",
-      { ok: false, reason: "conflict", stoppedAfterClose: false },
+      { ok: false, reason: "conflict", conflict: "refused" },
       "この項目は今、PR を閉じてやり直せません。",
     ],
     [
@@ -44,6 +44,11 @@ describe("closeAndRetryFailureOf", () => {
       "a pull request that gh cannot close",
       { ok: false, reason: "close_failed" },
       "PR を閉じられませんでした。",
+    ],
+    [
+      "a pull request that gh did not finish closing",
+      { ok: false, reason: "close_unconfirmed" },
+      "PR を閉じられたか、確かめられませんでした。GitHub で PR を確かめてください。項目は変えていません。",
     ],
   ])("says it inline for %s", (_case, failure, message) => {
     expect(closeAndRetryFailureOf(failure)).toMatchObject({
@@ -64,7 +69,7 @@ describe("closeAndRetryFailureOf", () => {
       closeAndRetryFailureOf({
         ok: false,
         reason: "conflict",
-        stoppedAfterClose: true,
+        conflict: "closed_not_retryable",
       }),
     ).toEqual({
       place: "toast",
@@ -74,16 +79,47 @@ describe("closeAndRetryFailureOf", () => {
     });
   });
 
+  test("tells with a toast that the pull request was closed and the item follows", () => {
+    expect(
+      closeAndRetryFailureOf({
+        ok: false,
+        reason: "conflict",
+        conflict: "closed_not_finished",
+      }),
+    ).toEqual({
+      place: "toast",
+      message:
+        "PR は閉じましたが、項目はまだ中止になっていません。項目は、次の確認で中止になります。閉じた理由は、「実行」タブで選べます。",
+      reload: true,
+    });
+  });
+
+  test("tells with a toast that the pull request changed and nothing was closed", () => {
+    expect(
+      closeAndRetryFailureOf({
+        ok: false,
+        reason: "conflict",
+        conflict: "pr_changed",
+      }),
+    ).toEqual({
+      place: "toast",
+      message:
+        "この項目の PR は、確かめたものから変わっています。何も閉じていません。「やり直す」を押し直して、今の PR を確かめてください。",
+      reload: true,
+    });
+  });
+
   test.each<[string, Failure, boolean]>([
-    [
-      "a refusal",
-      { ok: false, reason: "conflict", stoppedAfterClose: false },
-      true,
-    ],
+    ["a refusal", { ok: false, reason: "conflict", conflict: "refused" }, true],
     ["an item that is gone", { ok: false, reason: "not_found" }, true],
     [
       "a pull request gh cannot close",
       { ok: false, reason: "close_failed" },
+      false,
+    ],
+    [
+      "a pull request gh did not finish closing",
+      { ok: false, reason: "close_unconfirmed" },
       false,
     ],
     ["a lost connection", { ok: false, reason: "network" }, false],

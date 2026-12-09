@@ -19,12 +19,16 @@ import { useSaveState } from "@/client/hooks/use-save-state";
  * 画面が古いとき(今の状態ではできない、項目がない)は、読み直してから出す。
  * PR を閉じた後にやり直しが続かなかったときだけ、ダイアログを閉じて、エラーのトーストで知らせる。
  * PR は閉じ、項目は中止になっていて、このダイアログでできることがもうないため。
+ * 確かめた PR の番号は、開いたときに決め、開いている間は変えない。後ろの画面が読み直されても、見せた番号と送る番号が食い違わないため。
+ * 番号がなければ(今の実行に PR がない)、操作を受け付けない。
  * 操作の途中に閉じて開き直されたら、前の開き方で始めた結果は、開き直した後の入力、エラー、開閉に触れない。
  *
  * @param itemId 作業項目の ID。
+ * @param currentPrNumber 今の PR の番号。ダイアログを開いた時点の値を、確かめた番号として持つ。なければ null。
  * @param open ダイアログが開いているか。
  * @param close ダイアログを閉じる関数。
- * @returns `reason` は選んだ理由(まだなら null)で、`choose` は選ぶ関数。
+ * @returns `prNumber` は、ダイアログが見せ、送る PR の番号(なければ null)。
+ *   `reason` は選んだ理由(まだなら null)で、`choose` は選ぶ関数。
  *   `error` は保存の操作の近くに出す文で、`failures` は失敗した回数(同じ文が続いても、読み上げで知らせ直すために使う)。
  *   `saving` は操作の途中か。`pending` はそれが少し続いたか。成功して閉じるときは、閉じる動きが終わるまで、どちらも変えない。
  *   `session` は開いた回数。開き方ごとに作り直したい部品の `key` に使う。
@@ -33,12 +37,15 @@ import { useSaveState } from "@/client/hooks/use-save-state";
  */
 export function useCloseAndRetryForm(
   itemId: string,
+  currentPrNumber: number | null,
   open: boolean,
   close: () => void,
 ) {
   const router = useRouter();
   const [reason, setReason] = useState<CloseReason | null>(null);
   const [error, setError] = useState<string | undefined>(undefined);
+  // 開いたときの PR の番号。開いている間と、閉じる動きの間は、読み直しで変わっても、この値を見せて送る。
+  const [prNumber, setPrNumber] = useState(currentPrNumber);
   const saveState = useSaveState(open);
   // PR を閉じて、ダイアログを閉じるところか。閉じ終えたときのフォーカスの移し先を決めるのに使う(`takeFinished`)。
   const finished = useRef(false);
@@ -53,12 +60,13 @@ export function useCloseAndRetryForm(
     if (!open) return;
     finished.current = false;
     resetInputs();
+    setPrNumber(currentPrNumber);
     // 開閉が変わったときだけ動かす。
   }, [open]);
 
   const submit = async () => {
     // 理由を選ぶまでと、操作の途中は、受け付けない。状態は描画まで反映されないので、保存の途中は ref で見る。
-    if (reason === null || saveState.isSaving()) return;
+    if (reason === null || prNumber === null || saveState.isSaving()) return;
     finished.current = false;
     const sessionOf = saveState.startSaving();
     // 保存中の状態を、閉じる動きの終わりか開き直しまで残すか。成功したときと、閉じた後に失敗が届いたときに残す。
@@ -74,7 +82,7 @@ export function useCloseAndRetryForm(
       saveState.closeAfterSuccess(close, resetInputs);
     };
     try {
-      const result = await closeAndRetryWorkItem(itemId, reason);
+      const result = await closeAndRetryWorkItem(itemId, reason, prNumber);
       if (result.ok) {
         // 開き直されていたら、開き直した後の入力と開閉には触れない。後ろの画面だけを読み直す。
         if (sessionOf() === "superseded") {
@@ -113,6 +121,7 @@ export function useCloseAndRetryForm(
   };
 
   return {
+    prNumber,
     reason,
     choose: (next: CloseReason) => {
       setReason(next);

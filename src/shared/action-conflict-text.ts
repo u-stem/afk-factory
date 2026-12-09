@@ -101,29 +101,76 @@ export function requestConflictText(
 /**
  * PR を閉じてやり直す操作が、断られたときと、途中で止まったときの文。画面と `afkctl` が同じ文を使う。
  *
+ * 続きの文(`...Next`)は、画面と `afkctl` で同じ、次にすることである。ほかの次の手は、それぞれが書く。
+ *
  * - `refused`: 今の状態ではできなかった(確認待ちでない、PR がもう閉じているかマージされている、状態が動いた)。何も閉じていない
+ * - `prChanged`: 確かめた PR と、項目の今の PR が違う。何も閉じていない
  * - `closed`: PR は閉じて、項目は中止になったが、やり直しが続かなかった。普通の「やり直す」で続けられる
- * - `closeFailed`: GitHub が PR を閉じさせなかった(503)。何も変わっていない
+ * - `closedNotFinished`: PR は閉じたが、項目を中止にできなかった(修正の実行が始まったなど)。項目は次の PR の確認で追いつく
+ * - `closeFailed`: gh が終わりを返し、PR を閉じさせなかった。何も変わっていない
+ * - `closeUnconfirmed`: gh が終わりを返さなかった。PR が閉じたかは分からない。項目は変えていない
  */
 export const CLOSE_AND_RETRY_TEXTS = {
   refused: "この項目は今、PR を閉じてやり直せません。",
+  prChanged: "この項目の PR は、確かめたものから変わっています。",
   closed: "PR は閉じましたが、やり直せませんでした。",
+  closedNotFinished: "PR は閉じましたが、項目はまだ中止になっていません。",
+  closedNotFinishedNext:
+    "項目は、次の確認で中止になります。閉じた理由は、「実行」タブで選べます。",
   closeFailed: "PR を閉じられませんでした。",
+  closeUnconfirmed: "PR を閉じられたか、確かめられませんでした。",
+  closeUnconfirmedNext:
+    "GitHub で PR を確かめてください。項目は変えていません。",
 } as const;
 
 /**
- * PR を閉じてやり直す操作の 409 の本文が、PR を閉じた後に止まったことを表すか。
+ * PR を閉じてやり直す操作の 409 の本文が表す、断られ方。
  *
- * 閉じた後に止まるのは、やり直しが断られた(`not_retryable`)ときだけである。
- * ほかの理由は、何も閉じる前に断られている。理由を読めない本文も、何も閉じていないものとして扱う。
+ * - `refused`: PR を閉じる前に断られた。何も閉じていない
+ * - `pr_changed`: PR を閉じる前に、確かめた PR と違うと断られた
+ * - `closed_not_finished`: PR を閉じた後に、項目を中止にできなかった
+ * - `closed_not_retryable`: PR を閉じて項目を中止にした後に、やり直しが断られた
+ */
+export type CloseAndRetryConflict =
+  "refused" | "pr_changed" | "closed_not_finished" | "closed_not_retryable";
+
+/**
+ * PR を閉じてやり直す操作の 409 の本文から、断られ方を読む。
+ *
+ * 知らない理由と、読めない本文は、何も閉じる前に断られたものとして扱う。画面は読み直すので、今の状態が出る。
  *
  * @param body 409 の本文を JSON として読んだ値。信頼しない値として扱い、オブジェクトでなければ、閉じていないとする。
+ * @returns 断られ方。
  */
-export function stoppedAfterClose(body: unknown): boolean {
-  return (
-    typeof body === "object" &&
-    body !== null &&
-    "reason" in body &&
-    body.reason === "not_retryable"
-  );
+export function closeAndRetryConflictOf(body: unknown): CloseAndRetryConflict {
+  if (typeof body !== "object" || body === null || !("reason" in body)) {
+    return "refused";
+  }
+  switch (body.reason) {
+    case "pr_changed":
+      return "pr_changed";
+    case "closed_not_finished":
+      return "closed_not_finished";
+    case "not_retryable":
+      return "closed_not_retryable";
+    default:
+      return "refused";
+  }
+}
+
+/**
+ * PR を閉じてやり直す操作の 503 の本文から、閉じられなかった理由を読む。
+ *
+ * @param body 503 の本文を JSON として読んだ値。信頼しない値として扱う。
+ * @returns `close_failed` は何も変わっていないこと、`close_unconfirmed` は閉じたか分からないこと。読めなければ undefined。
+ */
+export function closeFailureCodeOf(
+  body: unknown,
+): "close_failed" | "close_unconfirmed" | undefined {
+  if (typeof body !== "object" || body === null || !("code" in body)) {
+    return undefined;
+  }
+  return body.code === "close_failed" || body.code === "close_unconfirmed"
+    ? body.code
+    : undefined;
 }

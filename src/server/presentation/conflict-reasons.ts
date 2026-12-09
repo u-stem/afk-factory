@@ -9,6 +9,8 @@ export const CONFLICT_REASONS = [
   "anchor_not_found",
   "not_retryable",
   "not_closable",
+  "pr_changed",
+  "closed_not_finished",
   "not_pausable",
   "not_holdable",
   "not_releasable",

@@ -4,9 +4,11 @@ import { readFieldErrors, toActionResult } from "@/client/lib/api-result";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
 import {
+  type CloseAndRetryConflict,
+  closeAndRetryConflictOf,
+  closeFailureCodeOf,
   type RequestConflictReason,
   requestConflictReasonOf,
-  stoppedAfterClose,
 } from "@/shared/action-conflict-text";
 import type {
   ApiFieldError,
@@ -558,8 +560,9 @@ export async function requestChanges(
 /**
  * PR を閉じてやり直した結果。
  *
- * `conflict` は今の状態ではできないこと(409)で、`stoppedAfterClose` は、PR を閉じて項目を中止にした後に、やり直しが続かなかったことを表す。
- * `close_failed` は、GitHub が PR を閉じさせなかったこと(503)で、何も変わっていない。
+ * `conflict` は今の状態ではできないこと(409)で、断られ方(`CloseAndRetryConflict`)を持つ。
+ * `close_failed` は、gh が終わりを返し、PR を閉じさせなかったこと(503)で、何も変わっていない。
+ * `close_unconfirmed` は、gh が終わりを返さなかったこと(503)で、PR が閉じたかは分からない。
  * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
 export type CloseAndRetryResult =
@@ -567,11 +570,16 @@ export type CloseAndRetryResult =
   | {
       readonly ok: false;
       readonly reason: "conflict";
-      readonly stoppedAfterClose: boolean;
+      readonly conflict: CloseAndRetryConflict;
     }
   | {
       readonly ok: false;
-      readonly reason: "close_failed" | "not_found" | "network" | "server";
+      readonly reason:
+        | "close_failed"
+        | "close_unconfirmed"
+        | "not_found"
+        | "network"
+        | "server";
     };
 
 /**
@@ -581,28 +589,38 @@ export type CloseAndRetryResult =
  *
  * @param id 作業項目の ID。
  * @param reason PR を閉じた理由。
+ * @param prNumber 人が確かめた PR の番号。ダイアログが開いたときに見せた番号である。今の PR と違えば、サーバーは何も閉じない。
  * @returns 成功か、失敗の理由。
  */
 export async function closeAndRetryWorkItem(
   id: string,
   reason: CloseReason,
+  prNumber: number,
 ): Promise<CloseAndRetryResult> {
   const response = await workItems[":id"]["close-and-retry"]
-    .$post({ param: { id: encodeURIComponent(id) }, json: { reason } })
+    .$post({
+      param: { id: encodeURIComponent(id) },
+      json: { reason, prNumber },
+    })
     .catch(() => undefined);
   if (response === undefined) return { ok: false, reason: "network" };
   // RPC の型にない状態(500、403、415 など)も届きうる。数値として比べる。
   const status: number = response.status;
   if (status === 204) return { ok: true };
   if (status === 404) return { ok: false, reason: "not_found" };
-  if (status === 503) return { ok: false, reason: "close_failed" };
+  if (status === 503) {
+    // 本文を読めないときは、何が起きたか分からない。閉じていないとは言わず、サーバーの失敗にする。
+    const payload = await response.json().catch(() => undefined);
+    const code = closeFailureCodeOf(payload);
+    return { ok: false, reason: code ?? "server" };
+  }
   if (response.status === 409) {
     // JSON として読めなければ、閉じる前に断られたものとして扱う。読み直すので、今の状態が出る。
     const payload = await response.json().catch(() => undefined);
     return {
       ok: false,
       reason: "conflict",
-      stoppedAfterClose: stoppedAfterClose(payload),
+      conflict: closeAndRetryConflictOf(payload),
     };
   }
   return { ok: false, reason: "server" };

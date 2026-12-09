@@ -106,11 +106,17 @@ export interface PullRequestHost {
    *
    * @param input `fullName` はプルリクエストのあるリポジトリ、`number` はその番号。
    * @returns 閉じたか。失敗なら、その理由を `detail` に持つ。成功のときの `detail` は空。
+   *   失敗のうち `unconfirmed` が真なのは、gh が終わりを返さなかったとき(時間切れ、止められた、動かせなかった)である。
+   *   GitHub が閉じた後かもしれず、閉じていないとは言えない。gh が終わりを返して失敗したときは、偽である。
    */
-  close(input: {
-    readonly fullName: string;
-    readonly number: number;
-  }): Promise<{ readonly ok: boolean; readonly detail: string }>;
+  close(input: { readonly fullName: string; readonly number: number }): Promise<
+    | { readonly ok: true; readonly detail: "" }
+    | {
+        readonly ok: false;
+        readonly detail: string;
+        readonly unconfirmed: boolean;
+      }
+  >;
   /**
    * プルリクエストの今の状態を読む。
    *

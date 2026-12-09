@@ -1,3 +1,5 @@
+import { entityId } from "@/server/presentation/entity-id";
+
 // gh を何度も待つ要求。
 // 登録の候補の一覧は、gh で数百件を読むと 10 秒を超えることがある。
 // リポジトリの「再確認」は、GitHub に確かめ直した後に、設定のファイルを取り込み直す。
@@ -5,6 +7,8 @@
 const LONG_REQUESTS: readonly {
   readonly methods: readonly string[];
   readonly pathname: RegExp;
+  /** パスの1つ目の括弧の部分が、API の ID の形か。ID を含まない要求は、省く。 */
+  readonly idAt?: true;
 }[] = [
   // Hono は HEAD を GET のハンドラーに渡すので、HEAD も同じに扱う。
   { methods: ["GET", "HEAD"], pathname: /^\/api\/github\/repositories$/ },
@@ -14,7 +18,9 @@ const LONG_REQUESTS: readonly {
   },
   {
     methods: ["POST"],
-    pathname: /^\/api\/work-items\/[^/]+\/close-and-retry$/,
+    // API が受けない形の ID には、時間の上限を外す理由がない。
+    pathname: /^\/api\/work-items\/([^/]+)\/close-and-retry$/,
+    idAt: true,
   },
 ];
 
@@ -29,7 +35,10 @@ const LONG_REQUESTS: readonly {
  * @returns idleTimeout を外すなら true。
  */
 export function needsNoIdleTimeout(method: string, pathname: string): boolean {
-  return LONG_REQUESTS.some(
-    (long) => long.methods.includes(method) && long.pathname.test(pathname),
-  );
+  return LONG_REQUESTS.some((long) => {
+    if (!long.methods.includes(method)) return false;
+    const found = long.pathname.exec(pathname);
+    if (found === null) return false;
+    return long.idAt === undefined || entityId.safeParse(found[1]).success;
+  });
 }

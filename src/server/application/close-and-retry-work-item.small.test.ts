@@ -1,10 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
-import type { PullRequestState } from "@/server/application/ports/pull-request-host";
-import type { InReviewRun } from "@/server/application/ports/run-repository";
+import type {
+  PullRequestHost,
+  PullRequestState,
+} from "@/server/application/ports/pull-request-host";
+import type {
+  InReviewRun,
+  RunChanges,
+} from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import type { RetryWorkItem } from "@/server/application/retry-work-item";
+import type { CloseReason } from "@/server/domain/run";
 import type {
   WorkItem,
   WorkItemKind,
@@ -77,26 +84,44 @@ function run(id: string, prNumber: number | null = 7): InReviewRun {
 type Options = {
   /** null なら項目がない。 */
   readonly stored?: WorkItem | null;
-  /** 順に読む、確認待ちの実行。使い切ったら、最後の値を返す。 */
-  readonly inReview?: readonly (readonly InReviewRun[])[];
+  /** PR を閉じた後に読む項目。省くと `stored` のまま。 */
+  readonly storedAfterClose?: WorkItem | null;
+  /** 確認待ちの実行。最初の読みと、状態を読んだ後の読み直し。 */
+  readonly inReview?: readonly InReviewRun[];
+  /** PR の状態を読んだ後の読み直しで見える、確認待ちの実行。省くと `inReview` のまま。 */
+  readonly inReviewAfterState?: readonly InReviewRun[];
+  /** PR を閉じた後に見える、確認待ちの実行。省くと `inReview` のまま。 */
+  readonly inReviewAfterClose?: readonly InReviewRun[];
   readonly state?: PullRequestState | undefined;
-  readonly closeResult?: { ok: boolean; detail: string };
+  readonly closeResult?: Awaited<ReturnType<PullRequestHost["close"]>>;
   /** 状態を移せたか。 */
   readonly finished?: boolean;
+  /** 状態の履歴が、PR を閉じたと残している実行の ID。 */
+  readonly closedRunIds?: readonly string[];
+  /** 実行が持っている、閉じた理由。 */
+  readonly storedCloseReason?: CloseReason | null;
   readonly retryResult?: Awaited<ReturnType<RetryWorkItem>>;
   readonly retryError?: Error;
 };
 
 // 偽の ports で組み立て、呼び出しを順に記録する。
 function setUp(options: Options = {}) {
-  const { stored = item("in_review"), inReview = [[run("run-1")]] } = options;
+  const { stored = item("in_review"), inReview = [run("run-1")] } = options;
   const steps: string[] = [];
   const finishes: { from: string; to: string; change: StatusChange }[] = [];
+  const updates: { id: string; changes: RunChanges }[] = [];
   const errors: unknown[] = [];
-  let reads = 0;
+  // 読む値は、どこまで進んだかで変わる。状態を読んだ後と、閉じた後に、ほかの処理が動いた場合を作る。
+  let phase: "start" | "stated" | "closed" = "start";
   const closeAndRetry = createCloseAndRetryWorkItem({
     workItems: {
-      findById: (id) => (stored?.id === id ? stored : undefined),
+      findById: (id) => {
+        const current =
+          phase === "closed" && "storedAfterClose" in options
+            ? options.storedAfterClose
+            : stored;
+        return current?.id === id ? current : undefined;
+      },
       finish: (_id, from, to, change) => {
         steps.push("finish");
         finishes.push({ from, to, change });
@@ -105,18 +130,32 @@ function setUp(options: Options = {}) {
     },
     runs: {
       listInReview: () => {
-        const read = inReview[Math.min(reads, inReview.length - 1)] ?? [];
-        reads += 1;
-        return read;
+        if (phase === "stated") return options.inReviewAfterState ?? inReview;
+        if (phase === "closed") return options.inReviewAfterClose ?? inReview;
+        return inReview;
+      },
+      closedPullRequestRunIds: () => new Set(options.closedRunIds ?? []),
+      findById: (id) => {
+        const found = [...inReview, run(id)].find((r) => r.id === id);
+        return found === undefined
+          ? undefined
+          : { ...found, closeReason: options.storedCloseReason ?? null };
+      },
+      update: (id, changes) => {
+        steps.push("update run");
+        updates.push({ id, changes });
+        return true;
       },
     },
     pullRequests: {
       state: async () => {
         steps.push("state");
+        phase = "stated";
         return "state" in options ? options.state : "open";
       },
       close: async (input) => {
         steps.push(`close ${input.fullName}#${input.number}`);
+        phase = "closed";
         return options.closeResult ?? { ok: true, detail: "" };
       },
     },
@@ -130,10 +169,22 @@ function setUp(options: Options = {}) {
       errors.push(error);
     },
   });
-  return { closeAndRetry, steps, finishes, errors };
+  return { closeAndRetry, steps, finishes, updates, errors };
 }
 
-const INPUT = { closeReason: "approach" } as const;
+const CLOSE_REFUSED = {
+  ok: false,
+  detail: "gh pr close failed (exit 1)",
+  unconfirmed: false,
+} as const;
+
+const CLOSE_UNCONFIRMED = {
+  ok: false,
+  detail: "gh pr close could not run or did not finish",
+  unconfirmed: true,
+} as const;
+
+const INPUT = { closeReason: "approach", prNumber: 7 } as const;
 
 describe("createCloseAndRetryWorkItem", () => {
   test("succeeds for an item in review", async () => {
@@ -216,7 +267,7 @@ describe("createCloseAndRetryWorkItem", () => {
   );
 
   test("refuses an item in review without a run that made the pull request", async () => {
-    const { closeAndRetry } = setUp({ inReview: [[]] });
+    const { closeAndRetry } = setUp({ inReview: [] });
 
     expect(await closeAndRetry("item-1", INPUT)).toEqual({
       ok: false,
@@ -225,7 +276,7 @@ describe("createCloseAndRetryWorkItem", () => {
   });
 
   test("refuses a run without a pull request number", async () => {
-    const { closeAndRetry } = setUp({ inReview: [[run("run-1", null)]] });
+    const { closeAndRetry } = setUp({ inReview: [run("run-1", null)] });
 
     expect(await closeAndRetry("item-1", INPUT)).toEqual({
       ok: false,
@@ -280,7 +331,7 @@ describe("createCloseAndRetryWorkItem", () => {
 
   test("fails when gh cannot close the pull request", async () => {
     const { closeAndRetry } = setUp({
-      closeResult: { ok: false, detail: "gh pr close failed (exit 1)" },
+      closeResult: CLOSE_REFUSED,
     });
 
     expect(await closeAndRetry("item-1", INPUT)).toEqual({
@@ -291,7 +342,7 @@ describe("createCloseAndRetryWorkItem", () => {
 
   test("changes nothing when gh cannot close the pull request", async () => {
     const { closeAndRetry, steps } = setUp({
-      closeResult: { ok: false, detail: "gh pr close failed (exit 1)" },
+      closeResult: CLOSE_REFUSED,
     });
 
     await closeAndRetry("item-1", INPUT);
@@ -301,7 +352,7 @@ describe("createCloseAndRetryWorkItem", () => {
 
   test("reports why gh could not close the pull request", async () => {
     const { closeAndRetry, errors } = setUp({
-      closeResult: { ok: false, detail: "gh pr close failed (exit 1)" },
+      closeResult: CLOSE_REFUSED,
     });
 
     await closeAndRetry("item-1", INPUT);
@@ -313,9 +364,67 @@ describe("createCloseAndRetryWorkItem", () => {
     ]);
   });
 
-  describe("when the item moved while gh was closing the pull request", () => {
-    test("answers conflict when the sync finished the item first", async () => {
-      const { closeAndRetry } = setUp({ finished: false });
+  test("answers close_unconfirmed when gh did not finish", async () => {
+    const { closeAndRetry } = setUp({ closeResult: CLOSE_UNCONFIRMED });
+
+    expect(await closeAndRetry("item-1", INPUT)).toEqual({
+      ok: false,
+      reason: "close_unconfirmed",
+    });
+  });
+
+  test("finishes nothing when gh did not finish", async () => {
+    const { closeAndRetry, steps } = setUp({ closeResult: CLOSE_UNCONFIRMED });
+
+    await closeAndRetry("item-1", INPUT);
+
+    expect(steps).toEqual(["state", "close acme/web#7"]);
+  });
+
+  test("reports why gh did not finish", async () => {
+    const { closeAndRetry, errors } = setUp({ closeResult: CLOSE_UNCONFIRMED });
+
+    await closeAndRetry("item-1", INPUT);
+
+    expect(errors).toEqual([
+      new Error(
+        "Failed to close pull request #7 of item item-1: gh pr close could not run or did not finish",
+      ),
+    ]);
+  });
+
+  describe("when the pull request is not the one the human confirmed", () => {
+    test("answers pr_changed", async () => {
+      const { closeAndRetry } = setUp();
+
+      expect(await closeAndRetry("item-1", { ...INPUT, prNumber: 6 })).toEqual({
+        ok: false,
+        reason: "pr_changed",
+      });
+    });
+
+    test("does not call GitHub", async () => {
+      const { closeAndRetry, steps } = setUp();
+
+      await closeAndRetry("item-1", { ...INPUT, prNumber: 6 });
+
+      expect(steps).toEqual([]);
+    });
+
+    test("answers not_closable first when the item is not in review", async () => {
+      const { closeAndRetry } = setUp({ stored: item("running") });
+
+      expect(await closeAndRetry("item-1", { ...INPUT, prNumber: 6 })).toEqual({
+        ok: false,
+        reason: "not_closable",
+      });
+    });
+  });
+
+  describe("when the item moved while gh read the state of the pull request", () => {
+    // 並んでいた修正依頼が自動で始まり、項目が確認待ちを離れる。
+    test("answers conflict when a revision started", async () => {
+      const { closeAndRetry } = setUp({ inReviewAfterState: [] });
 
       expect(await closeAndRetry("item-1", INPUT)).toEqual({
         ok: false,
@@ -323,37 +432,172 @@ describe("createCloseAndRetryWorkItem", () => {
       });
     });
 
-    test("does not retry when the sync finished the item first", async () => {
-      const { closeAndRetry, steps } = setUp({ finished: false });
+    test("does not close the pull request under the revision", async () => {
+      const { closeAndRetry, steps } = setUp({ inReviewAfterState: [] });
 
       await closeAndRetry("item-1", INPUT);
 
-      expect(steps).not.toContain("retry item-1");
+      expect(steps).toEqual(["state"]);
     });
 
-    test("answers conflict when the pull request is no longer the one it closed", async () => {
+    test("does not close the pull request when another run made it meanwhile", async () => {
+      const { closeAndRetry, steps } = setUp({
+        inReviewAfterState: [run("run-3")],
+      });
+
+      await closeAndRetry("item-1", INPUT);
+
+      expect(steps).toEqual(["state"]);
+    });
+  });
+
+  describe("when the sync already canceled the item while gh closed the pull request", () => {
+    const syncCanceled = {
+      storedAfterClose: item("canceled"),
+      inReviewAfterClose: [],
+      closedRunIds: ["run-1"],
+    } as const;
+
+    test("records the chosen reason on the run that made the pull request", async () => {
+      const { closeAndRetry, updates } = setUp(syncCanceled);
+
+      await closeAndRetry("item-1", INPUT);
+
+      expect(updates).toEqual([
+        { id: "run-1", changes: { closeReason: "approach" } },
+      ]);
+    });
+
+    test("carries on to the retry", async () => {
+      const { closeAndRetry, steps } = setUp(syncCanceled);
+
+      await closeAndRetry("item-1", INPUT);
+
+      expect(steps).toEqual([
+        "state",
+        "close acme/web#7",
+        "update run",
+        "retry item-1",
+      ]);
+    });
+
+    test("succeeds when the retry does", async () => {
+      const { closeAndRetry } = setUp(syncCanceled);
+
+      expect(await closeAndRetry("item-1", INPUT)).toEqual({ ok: true });
+    });
+
+    test("does not overwrite a reason already chosen", async () => {
+      const { closeAndRetry, updates } = setUp({
+        ...syncCanceled,
+        storedCloseReason: "defect",
+      });
+
+      await closeAndRetry("item-1", INPUT);
+
+      expect(updates).toEqual([]);
+    });
+
+    test("still retries when a reason was already chosen", async () => {
+      const { closeAndRetry, steps } = setUp({
+        ...syncCanceled,
+        storedCloseReason: "defect",
+      });
+
+      await closeAndRetry("item-1", INPUT);
+
+      expect(steps).toContain("retry item-1");
+    });
+
+    test("answers not_retryable when the retry refuses", async () => {
       const { closeAndRetry } = setUp({
-        inReview: [[run("run-1")], [run("run-3")]],
+        ...syncCanceled,
+        retryResult: { ok: false, reason: "not_retryable" },
       });
 
       expect(await closeAndRetry("item-1", INPUT)).toEqual({
         ok: false,
-        reason: "conflict",
+        reason: "not_retryable",
       });
     });
 
-    test("answers conflict when the item left the review", async () => {
-      const { closeAndRetry } = setUp({ inReview: [[run("run-1")], []] });
+    test("answers not_retryable when the retry throws", async () => {
+      const { closeAndRetry } = setUp({
+        ...syncCanceled,
+        retryError: new Error("locked"),
+      });
 
       expect(await closeAndRetry("item-1", INPUT)).toEqual({
         ok: false,
-        reason: "conflict",
+        reason: "not_retryable",
       });
     });
 
-    test("does not finish the item when the pull request is no longer the one it closed", async () => {
+    test("does not finish the item again", async () => {
+      const { closeAndRetry, finishes } = setUp(syncCanceled);
+
+      await closeAndRetry("item-1", INPUT);
+
+      expect(finishes).toEqual([]);
+    });
+  });
+
+  describe("when the item was not finished after gh closed the pull request", () => {
+    // 修正の実行が始まって、項目が進行中か一時停止になっている。
+    const revising = {
+      storedAfterClose: item("running"),
+      inReviewAfterClose: [],
+    } as const;
+
+    test.each([
+      ["a started revision (running)", revising],
+      [
+        "a paused revision",
+        { storedAfterClose: item("paused"), inReviewAfterClose: [] },
+      ],
+      [
+        "an item canceled by someone else, not by the pull request",
+        {
+          storedAfterClose: item("canceled"),
+          inReviewAfterClose: [],
+          closedRunIds: ["run-0"],
+        },
+      ],
+      [
+        "an item that is no longer there",
+        { storedAfterClose: null, inReviewAfterClose: [] },
+      ],
+      [
+        "another pull request run in review",
+        { inReviewAfterClose: [run("run-3")] },
+      ],
+      [
+        "a finish that lost while the item was still in review",
+        { finished: false },
+      ],
+    ] satisfies [string, Options][])(
+      "answers closed_not_finished for %s",
+      async (_case, options) => {
+        const { closeAndRetry } = setUp(options);
+
+        expect(await closeAndRetry("item-1", INPUT)).toEqual({
+          ok: false,
+          reason: "closed_not_finished",
+        });
+      },
+    );
+
+    test("neither records a reason nor retries", async () => {
+      const { closeAndRetry, steps } = setUp(revising);
+
+      await closeAndRetry("item-1", INPUT);
+
+      expect(steps).toEqual(["state", "close acme/web#7"]);
+    });
+
+    test("does not finish the item after a pull request of another run", async () => {
       const { closeAndRetry, finishes } = setUp({
-        inReview: [[run("run-1")], [run("run-3")]],
+        inReviewAfterClose: [run("run-3")],
       });
 
       await closeAndRetry("item-1", INPUT);

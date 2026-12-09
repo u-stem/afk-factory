@@ -308,7 +308,9 @@ beforeEach(() => {
       pullRequests: {
         state: async () => pullRequestState,
         close: async ({ number }) => {
-          if (!closeSucceeds) return { ok: false, detail: "gh failed" };
+          if (!closeSucceeds) {
+            return { ok: false, detail: "gh failed", unconfirmed: false };
+          }
           closedPullRequests.push(number);
           return { ok: true, detail: "" };
         },
@@ -1277,7 +1279,10 @@ describe("assembled close-and-retry API", () => {
   test("closes the pull request and returns the item to todo", async () => {
     const id = await addInReviewItem();
 
-    const response = await closeAndRetry(id, { reason: "approach" });
+    const response = await closeAndRetry(id, {
+      reason: "approach",
+      prNumber: 7,
+    });
 
     expect([
       response.status,
@@ -1289,7 +1294,7 @@ describe("assembled close-and-retry API", () => {
   test("keeps the close reason on the run that made the pull request", async () => {
     const id = await addInReviewItem();
 
-    await closeAndRetry(id, { reason: "approach" });
+    await closeAndRetry(id, { reason: "approach", prNumber: 7 });
 
     expect(await get(`/api/work-items/${id}/runs`)).toEqual({
       items: [
@@ -1302,7 +1307,10 @@ describe("assembled close-and-retry API", () => {
     const id = await addInReviewItem();
     closeSucceeds = false;
 
-    const response = await closeAndRetry(id, { reason: "approach" });
+    const response = await closeAndRetry(id, {
+      reason: "approach",
+      prNumber: 7,
+    });
 
     expect([
       response.status,
@@ -1315,11 +1323,29 @@ describe("assembled close-and-retry API", () => {
     ]);
   });
 
+  test("answers 409 and closes nothing for a pull request other than the confirmed one", async () => {
+    const id = await addInReviewItem();
+
+    const response = await closeAndRetry(id, {
+      reason: "approach",
+      prNumber: 8,
+    });
+
+    expect([
+      response.status,
+      await response.json(),
+      closedPullRequests,
+    ]).toEqual([409, { error: "Conflict", reason: "pr_changed" }, []]);
+  });
+
   test("answers 409 when the pull request was already closed on GitHub", async () => {
     const id = await addInReviewItem();
     pullRequestState = "closed";
 
-    const response = await closeAndRetry(id, { reason: "approach" });
+    const response = await closeAndRetry(id, {
+      reason: "approach",
+      prNumber: 7,
+    });
 
     expect([response.status, await response.json()]).toEqual([
       409,
@@ -1330,7 +1356,10 @@ describe("assembled close-and-retry API", () => {
   test("answers 409 for an item that is not in review", async () => {
     const id = await addItem();
 
-    const response = await closeAndRetry(id, { reason: "approach" });
+    const response = await closeAndRetry(id, {
+      reason: "approach",
+      prNumber: 7,
+    });
 
     expect([response.status, await response.json()]).toEqual([
       409,

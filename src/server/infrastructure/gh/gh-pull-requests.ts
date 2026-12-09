@@ -382,9 +382,13 @@ export function createGhPullRequests(options: {
     async close({ fullName, number }) {
       // ブランチを消す `--delete-branch` と、コメントを付ける `--comment` は渡さない。閉じるだけにするため。
       const closed = await gh(["pr", "close", String(number), "-R", fullName]);
-      return closed?.exitCode === 0
-        ? { ok: true, detail: "" }
-        : { ok: false, detail: failureDetail("gh pr close", closed) };
+      if (closed?.exitCode === 0) return { ok: true, detail: "" };
+      // gh が終わりを返さなかったとき(時間切れ、止められた)は、GitHub が閉じた後かもしれない。
+      return {
+        ok: false,
+        detail: failureDetail("gh pr close", closed),
+        unconfirmed: closed === undefined,
+      };
     },
 
     async state(fullName, number) {

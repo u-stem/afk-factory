@@ -1003,10 +1003,26 @@ describe("close", () => {
     ).toEqual({
       ok: false,
       detail: "gh pr close failed: cannot close the pull request",
+      unconfirmed: false,
     });
   });
 
-  test("reports a missing gh", async () => {
+  test("reports a gh that did not finish in time as unconfirmed", async () => {
+    const gh = fakeGh("exec sleep 5");
+
+    expect(
+      await host({ command: gh, timeoutMs: 1000 }).close({
+        fullName: FULL_NAME,
+        number: 42,
+      }),
+    ).toEqual({
+      ok: false,
+      detail: "gh pr close could not run or did not finish",
+      unconfirmed: true,
+    });
+  });
+
+  test("reports a missing gh as unconfirmed", async () => {
     const command = join(folder, "missing-gh");
 
     expect(
@@ -1014,6 +1030,7 @@ describe("close", () => {
     ).toEqual({
       ok: false,
       detail: "gh pr close could not run or did not finish",
+      unconfirmed: true,
     });
   });
 });

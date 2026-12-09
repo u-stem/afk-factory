@@ -4,6 +4,11 @@ import { failure, usageError } from "@/cli/errors";
 import { excerpt } from "@/cli/lib/text";
 import type { AppType } from "@/server/presentation/api";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
+import {
+  type CloseAndRetryConflict,
+  closeAndRetryConflictOf,
+  closeFailureCodeOf,
+} from "@/shared/action-conflict-text";
 import type {
   ApiFieldError,
   CloseReason,
@@ -81,12 +86,19 @@ type WithdrawResult =
   | { readonly kind: "not_found" }
   | { readonly kind: "conflict"; readonly reason: ConflictReason };
 
-/** PR を閉じてやり直した結果。`conflict` は、今の状態ではできないこと。`close_failed` は、GitHub が PR を閉じさせなかったこと(何も変わっていない)。 */
+/**
+ * PR を閉じてやり直した結果。
+ *
+ * - `conflict`: 今の状態ではできないこと。`reason` で、PR を閉じる前に断られたか、閉じた後に止まったかが分かる
+ * - `close_failed`: gh が終わりを返し、PR を閉じなかった。何も変わっていない
+ * - `close_unconfirmed`: gh が終わりを返さなかった。PR が閉じたかは分からない
+ */
 type CloseAndRetryResult =
   | { readonly kind: "ok" }
   | { readonly kind: "not_found" }
-  | { readonly kind: "conflict"; readonly reason: ConflictReason }
-  | { readonly kind: "close_failed" };
+  | { readonly kind: "conflict"; readonly reason: CloseAndRetryConflict }
+  | { readonly kind: "close_failed" }
+  | { readonly kind: "close_unconfirmed" };
 
 /**
  * CLI が使える操作。サーバーの API のうち、CLI に出すものだけを並べる。
@@ -121,10 +133,11 @@ export type AfkApi = {
     id: string,
     content: string,
   ) => Promise<RequestChangesResult>;
-  /** 確認待ちの項目の PR を閉じ、最初からやり直す。閉じた理由は必須。 */
+  /** 確認待ちの項目の PR を閉じ、最初からやり直す。閉じた理由と、人が確かめた PR の番号は必須。 */
   readonly closeAndRetry: (
     id: string,
     reason: CloseReason,
+    prNumber: number,
   ) => Promise<CloseAndRetryResult>;
   /** 並んでいる修正依頼を取り下げる。 */
   readonly withdrawChangeRequest: (id: string) => Promise<WithdrawResult>;
@@ -447,11 +460,11 @@ export function createClient(
       );
       return toActionResult(response.status);
     },
-    async closeAndRetry(id, reason) {
+    async closeAndRetry(id, reason, prNumber) {
       const response = await send(
         (options) =>
           items[":id"]["close-and-retry"].$post(
-            { param: { id }, json: { reason } },
+            { param: { id }, json: { reason, prNumber } },
             options,
           ),
         timeouts.slow,
@@ -461,9 +474,14 @@ export function createClient(
       if (response.status === 404) return { kind: "not_found" };
       if (response.status === 409) {
         const body = await readJson(() => response.json(), status);
-        return { kind: "conflict", reason: body.reason };
+        return { kind: "conflict", reason: closeAndRetryConflictOf(body) };
       }
-      if (response.status === 503) return { kind: "close_failed" };
+      if (response.status === 503) {
+        const body = await readJson(() => response.json(), status);
+        const code = closeFailureCodeOf(body);
+        if (code === undefined) throw unexpected(status, base);
+        return { kind: code };
+      }
       throw unexpected(status, base);
     },
     async requestChanges(id, content) {

@@ -255,7 +255,7 @@ const CALLS: Readonly<{
   restoreWorkItem: (api) => api.restoreWorkItem(ID),
   act: (api) =>
     Promise.all(Object.values(ACTS).map((call) => ignoreFailure(call(api)))),
-  closeAndRetry: (api) => api.closeAndRetry(ID, "approach"),
+  closeAndRetry: (api) => api.closeAndRetry(ID, "approach", 7),
   requestChanges: (api) => api.requestChanges(ID, "Rename the helper."),
   withdrawChangeRequest: (api) => api.withdrawChangeRequest(ID),
   listProducts: (api) => api.listProducts(),

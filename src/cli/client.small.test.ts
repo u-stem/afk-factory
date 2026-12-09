@@ -441,21 +441,21 @@ describe("requestChanges", () => {
 describe("closeAndRetry", () => {
   const ROUTE = `POST /api/work-items/${ID}/close-and-retry`;
 
-  test("sends the reason of the close and returns ok on 204", async () => {
+  test("sends the reason of the close and the confirmed pull request, and returns ok on 204", async () => {
     const { api, calls } = clientFor({ [ROUTE]: noContent() });
 
-    const result = await api.closeAndRetry(ID, "defect");
+    const result = await api.closeAndRetry(ID, "defect", 7);
 
     expect([result, calls[0]?.body]).toEqual([
       { kind: "ok" },
-      { reason: "defect" },
+      { reason: "defect", prNumber: 7 },
     ]);
   });
 
   test("returns not found on 404", async () => {
     const { api } = clientFor({ [ROUTE]: json({ error: "Not Found" }, 404) });
 
-    expect(await api.closeAndRetry(ID, "defect")).toEqual({
+    expect(await api.closeAndRetry(ID, "defect", 7)).toEqual({
       kind: "not_found",
     });
   });
@@ -465,28 +465,74 @@ describe("closeAndRetry", () => {
       [ROUTE]: json({ error: "Conflict", reason: "not_closable" }, 409),
     });
 
-    expect(await api.closeAndRetry(ID, "defect")).toEqual({
+    expect(await api.closeAndRetry(ID, "defect", 7)).toEqual({
       kind: "conflict",
-      reason: "not_closable",
+      reason: "refused",
     });
   });
+
+  test.each([
+    ["not_retryable", "closed_not_retryable"],
+    ["closed_not_finished", "closed_not_finished"],
+    ["pr_changed", "pr_changed"],
+  ] as const)(
+    "tells how the conflict stopped on 409 (%s)",
+    async (reason, expected) => {
+      const { api } = clientFor({
+        [ROUTE]: json({ error: "Conflict", reason }, 409),
+      });
+
+      expect(await api.closeAndRetry(ID, "defect", 7)).toEqual({
+        kind: "conflict",
+        reason: expected,
+      });
+    },
+  );
 
   test("returns a failure of the close on 503", async () => {
     const { api } = clientFor({
       [ROUTE]: json({ code: "close_failed" }, 503),
     });
 
-    expect(await api.closeAndRetry(ID, "defect")).toEqual({
+    expect(await api.closeAndRetry(ID, "defect", 7)).toEqual({
       kind: "close_failed",
     });
+  });
+
+  test("returns an unconfirmed close on 503 with that code", async () => {
+    const { api } = clientFor({
+      [ROUTE]: json({ code: "close_unconfirmed" }, 503),
+    });
+
+    expect(await api.closeAndRetry(ID, "defect", 7)).toEqual({
+      kind: "close_unconfirmed",
+    });
+  });
+
+  test("fails on a 503 with a code that is not known", async () => {
+    const { api } = clientFor({ [ROUTE]: json({ code: "other" }, 503) });
+
+    expect(
+      (await errorOf(api.closeAndRetry(ID, "defect", 7))).message,
+    ).toContain("HTTP 503");
+  });
+
+  test("fails on a 503 without a readable body", async () => {
+    const { api } = clientFor({
+      [ROUTE]: new Response("not json", { status: 503 }),
+    });
+
+    expect(
+      (await errorOf(api.closeAndRetry(ID, "defect", 7))).message,
+    ).toContain("HTTP 503");
   });
 
   test("fails on an unexpected status", async () => {
     const { api } = clientFor({ [ROUTE]: json({}, 500) });
 
-    expect((await errorOf(api.closeAndRetry(ID, "defect"))).message).toContain(
-      "HTTP 500",
-    );
+    expect(
+      (await errorOf(api.closeAndRetry(ID, "defect", 7))).message,
+    ).toContain("HTTP 500");
   });
 });
 
@@ -679,7 +725,7 @@ describe("the time to wait", () => {
     ["uncanceling", (api) => api.act("uncancel", ID), "0.03 秒"],
     [
       "closing and retrying",
-      (api) => api.closeAndRetry(ID, "other"),
+      (api) => api.closeAndRetry(ID, "other", 7),
       "0.03 秒",
     ],
     ["requesting changes", (api) => api.requestChanges(ID, "a"), "0.02 秒"],

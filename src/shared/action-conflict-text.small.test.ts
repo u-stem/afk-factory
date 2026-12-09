@@ -2,12 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import {
   CLOSE_AND_RETRY_TEXTS,
+  closeAndRetryConflictOf,
+  closeFailureCodeOf,
   type ConflictAction,
   conflictReason,
   conflictText,
   requestConflictReasonOf,
   requestConflictText,
-  stoppedAfterClose,
 } from "@/shared/action-conflict-text";
 
 const TEXTS: readonly (readonly [ConflictAction, string, string])[] = [
@@ -81,22 +82,63 @@ describe("requestConflictReasonOf", () => {
 describe("CLOSE_AND_RETRY_TEXTS", () => {
   test.each([
     ["refused", "この項目は今、PR を閉じてやり直せません。"],
+    ["prChanged", "この項目の PR は、確かめたものから変わっています。"],
     ["closed", "PR は閉じましたが、やり直せませんでした。"],
+    [
+      "closedNotFinished",
+      "PR は閉じましたが、項目はまだ中止になっていません。",
+    ],
+    [
+      "closedNotFinishedNext",
+      "項目は、次の確認で中止になります。閉じた理由は、「実行」タブで選べます。",
+    ],
     ["closeFailed", "PR を閉じられませんでした。"],
+    ["closeUnconfirmed", "PR を閉じられたか、確かめられませんでした。"],
+    [
+      "closeUnconfirmedNext",
+      "GitHub で PR を確かめてください。項目は変えていません。",
+    ],
   ] as const)("says what happened (%s)", (key, text) => {
     expect(CLOSE_AND_RETRY_TEXTS[key]).toBe(text);
   });
 });
 
-describe("stoppedAfterClose", () => {
+describe("closeAndRetryConflictOf", () => {
   test.each([
-    ["a retry that was refused", { reason: "not_retryable" }, true],
-    ["an item that cannot be closed", { reason: "not_closable" }, false],
-    ["a pull request that already ended", { reason: "conflict" }, false],
-    ["a body without a reason", { error: "Conflict" }, false],
-    ["a body that is null", null, false],
-    ["a body that is a string", "not_retryable", false],
+    [
+      "a retry that was refused",
+      { reason: "not_retryable" },
+      "closed_not_retryable",
+    ],
+    [
+      "an item left unfinished after the close",
+      { reason: "closed_not_finished" },
+      "closed_not_finished",
+    ],
+    ["a pull request that changed", { reason: "pr_changed" }, "pr_changed"],
+    ["an item that cannot be closed", { reason: "not_closable" }, "refused"],
+    ["a pull request that already ended", { reason: "conflict" }, "refused"],
+    ["a body without a reason", { error: "Conflict" }, "refused"],
+    ["a body that is null", null, "refused"],
+    ["a body that is a string", "not_retryable", "refused"],
   ] as const)("reads %s", (_case, body, expected) => {
-    expect(stoppedAfterClose(body)).toBe(expected);
+    expect(closeAndRetryConflictOf(body)).toBe(expected);
+  });
+});
+
+describe("closeFailureCodeOf", () => {
+  test.each([
+    ["a failed close", { code: "close_failed" }, "close_failed"],
+    [
+      "an unconfirmed close",
+      { code: "close_unconfirmed" },
+      "close_unconfirmed",
+    ],
+    ["a code that is not known", { code: "other" }, undefined],
+    ["a body without a code", { error: "x" }, undefined],
+    ["a body that is null", null, undefined],
+    ["a body that is a string", "close_failed", undefined],
+  ] as const)("reads %s", (_case, body, expected) => {
+    expect(closeFailureCodeOf(body)).toBe(expected);
   });
 });
