@@ -73,6 +73,12 @@ export type Run = InferResponseType<
   200
 >["items"][number];
 
+/** 修正依頼の中身1件。実行の記録の `changeRequest` が並べる。 */
+type ChangeRequestEntry = NonNullable<Run["changeRequest"]>["entries"][number];
+
+/** 修正の実行が、依頼の中身1件に返した答えの種類。 */
+export type EntryReplyKind = NonNullable<ChangeRequestEntry["reply"]>["kind"];
+
 /** 一覧に並べるプロダクト。生きているものだけで、作った順に並ぶ。 */
 export type ProductSummary = InferResponseType<
   Client["api"]["products"]["$get"],

@@ -153,6 +153,8 @@ export async function publish(
     result: "succeeded",
     prNumber: created.number,
     prUrl: created.url,
+    // GitHub のコメントの受け取りが、PR の先頭と照らす、ファクトリーが最後に push したコミット。
+    pushedSha: verified.head,
     finishedAt,
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
   };

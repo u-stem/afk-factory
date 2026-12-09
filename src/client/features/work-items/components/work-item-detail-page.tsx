@@ -41,6 +41,7 @@ import type {
 import { CiFilesSection } from "@/client/features/work-items/components/ci-files-section";
 import { CloseAndRetryDialog } from "@/client/features/work-items/components/close-and-retry-dialog";
 import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
+import { IntakeNotice } from "@/client/features/work-items/components/intake-notice";
 import {
   KindLabel,
   StatusLabel,
@@ -50,6 +51,7 @@ import { ProgressNote } from "@/client/features/work-items/components/progress-n
 import { RequestChangesDialog } from "@/client/features/work-items/components/request-changes-dialog";
 import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
 import { StallNotice } from "@/client/features/work-items/components/stall-notice";
+import { WithdrawChangeRequestDialog } from "@/client/features/work-items/components/withdraw-change-request-dialog";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import { useDropStaleChangeRequestDraft } from "@/client/features/work-items/hooks/use-drop-stale-change-request-draft";
 import {
@@ -105,6 +107,11 @@ import {
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import { formatDateTime } from "@/shared/date-format";
+import {
+  commentIntakeNotice,
+  hasGithubEntry,
+  waitsForAutoRun,
+} from "@/shared/request-entry-text";
 import {
   isRevisionRun,
   progressNoteOf,
@@ -300,7 +307,8 @@ function ActionButton({
         {...tapMotion(reduceMotion)}
       >
         <PendingLabel pending={control.pending} pendingText="処理中">
-          <Icon className="size-3.5 text-muted-foreground" />
+          {/* 375px 未満では、アイコンを隠して文字を残す。「修正依頼・質問」の長い名前を、320px の帯に、「編集」と「…」と並べて収めるため。 */}
+          <Icon className="hidden size-3.5 text-muted-foreground min-[375px]:block" />
           {ITEM_ACTION_LABELS[action]}
         </PendingLabel>
       </m.button>
@@ -557,6 +565,7 @@ function Description({ source }: { source: string }) {
  * @param tab 描くタブ。
  * @param runs 作業項目の実行。新しい順。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
+ * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined。並んでいる依頼が始まらない理由に使う。
  * @param ciFiles 実行のタブの「ワークフローの変更」の節に出すもの。出さないときは null。
  */
 export function WorkItemDetailPage({
@@ -565,6 +574,7 @@ export function WorkItemDetailPage({
   runs,
   products,
   fixLimit,
+  autoRun,
   ciFiles,
 }: {
   tab: WorkItemTab;
@@ -572,6 +582,7 @@ export function WorkItemDetailPage({
   runs: readonly Run[];
   products: readonly ProductOption[];
   fixLimit: number | undefined;
+  autoRun: boolean | undefined;
   ciFiles: CiFilesData | null;
 }) {
   // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
@@ -584,6 +595,7 @@ export function WorkItemDetailPage({
       runs={runs}
       products={products}
       fixLimit={fixLimit}
+      autoRun={autoRun}
       ciFiles={ciFiles}
     />
   );
@@ -595,6 +607,7 @@ function WorkItemDetailView({
   runs,
   products,
   fixLimit,
+  autoRun,
   ciFiles,
 }: {
   tab: WorkItemTab;
@@ -602,6 +615,7 @@ function WorkItemDetailView({
   runs: readonly Run[];
   products: readonly ProductOption[];
   fixLimit: number | undefined;
+  autoRun: boolean | undefined;
   ciFiles: CiFilesData | null;
 }) {
   const run = currentRunOf(item.status, runs);
@@ -613,6 +627,10 @@ function WorkItemDetailView({
     startBlocker: item.startBlocker,
     run: run ?? null,
     changeRequestQueued: item.changeRequest !== null,
+    // GitHub のコメントだけの依頼は、自動進行が切れていると始まらない。帯が、その理由を言う。
+    changeRequestWaitsForAutoRun:
+      item.changeRequest !== null &&
+      waitsForAutoRun(item.changeRequest.entries, autoRun),
   };
   const pullRequest = currentPullRequestOf(run);
   const stallText = stallBandTextOf(itemWithRun, now);
@@ -629,6 +647,7 @@ function WorkItemDetailView({
   const edit = useScreenDialog();
   const requestDialog = useScreenDialog();
   const closeAndRetryDialog = useScreenDialog();
+  const withdrawDialog = useScreenDialog();
   // 状態の操作の組。修正依頼のダイアログが、依頼に成功して閉じたときに、入れ替わった操作へフォーカスを移す。
   const actionsGroup = useRef<HTMLDivElement>(null);
   // 完了と中止の項目には、もう依頼を出せない。残った依頼の下書きは捨てる。
@@ -669,6 +688,21 @@ function WorkItemDetailView({
   const cancel = useItemAction(actionTarget, "cancel");
   const retry = useItemAction(actionTarget, "retry");
   const withdraw = useItemAction(actionTarget, "withdraw");
+  // GitHub のコメントを含む依頼は、取り消すと、そのコメントをもう受け取らない。確認を出してから取り消す。
+  const { setOpen: setWithdrawOpen } = withdrawDialog;
+  const queuedHasGithub =
+    item.changeRequest !== null && hasGithubEntry(item.changeRequest.entries);
+  const withdrawControl = useMemo<ActionControl>(
+    () =>
+      queuedHasGithub
+        ? {
+            saving: withdraw.saving,
+            pending: withdraw.pending,
+            start: async () => setWithdrawOpen(true),
+          }
+        : withdraw,
+    [queuedHasGithub, withdraw, setWithdrawOpen],
+  );
   const { setOpen: setRequestOpen } = requestDialog;
   // 「修正依頼」は、API を呼ばずに、ダイアログを開く。
   const requestChanges = useMemo<ActionControl>(
@@ -699,7 +733,7 @@ function WorkItemDetailView({
       retry,
       requestChanges,
       closeAndRetry,
-      withdraw,
+      withdraw: withdrawControl,
     }),
     [
       hold,
@@ -710,7 +744,7 @@ function WorkItemDetailView({
       retry,
       requestChanges,
       closeAndRetry,
-      withdraw,
+      withdrawControl,
     ],
   );
   const resumeHidden = hidesResume(run);
@@ -730,7 +764,7 @@ function WorkItemDetailView({
       retry: retry.start,
       requestChanges: requestChanges.start,
       closeAndRetry: closeAndRetry.start,
-      withdraw: withdraw.start,
+      withdraw: withdrawControl.start,
     }),
     [
       hold.start,
@@ -741,7 +775,7 @@ function WorkItemDetailView({
       retry.start,
       requestChanges.start,
       closeAndRetry.start,
-      withdraw.start,
+      withdrawControl.start,
     ],
   );
   const commands = useMemo<PageCommandGroup>(
@@ -870,6 +904,8 @@ function WorkItemDetailView({
                 omittedText={omittedIssuesText}
                 target={target}
               />
+              {/* GitHub のコメントの受け取りを止めている知らせ。止めた訳と戻し方を出す。 */}
+              <IntakeNotice notice={commentIntakeNotice(item.commentIntake)} />
               {/* CI のファイルの変更で止めた実行の、触れたファイルと「承認して進める」。承認した後の読み直しで、高さごと消える。 */}
               {/* 止めたコミットが替わったときと、読めなかった表示との間では、節を残し、中身をその場で置き換える(key を替えない)。 */}
               <AnimatePresence initial={false}>
@@ -899,7 +935,16 @@ function WorkItemDetailView({
       <RequestChangesDialog
         itemId={item.id}
         runs={runs}
+        queued={item.changeRequest !== null}
         dialog={requestDialog}
+        focusActions={() => focusCurrentAction(actionsGroup.current)}
+      />
+      <WithdrawChangeRequestDialog
+        dialog={withdrawDialog}
+        onConfirm={() => {
+          withdrawDialog.setOpen(false);
+          void withdraw.start();
+        }}
         focusActions={() => focusCurrentAction(actionsGroup.current)}
       />
       <CloseAndRetryDialog

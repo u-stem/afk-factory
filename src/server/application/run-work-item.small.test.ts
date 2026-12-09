@@ -98,6 +98,7 @@ const RUN: Run = {
   humanCommitCount: null,
   originRunId: null,
   baseSha: null,
+  pushedSha: null,
 };
 
 const NONCE = "0190-nonce";
@@ -389,6 +390,7 @@ function setUp(options: Options = {}) {
         updates.push(changes);
         return true;
       },
+      lastPushedSha: () => null,
     },
     workItems: {
       findById: (id) => {
@@ -529,7 +531,10 @@ function setUp(options: Options = {}) {
       },
       state: async () => "open",
     },
-    changeRequests: { findByRunId: () => undefined },
+    changeRequests: {
+      findByRunId: () => undefined,
+      recordReplies: () => undefined,
+    },
     leaks: {
       scan: async (input) => {
         leakScans.push(input);
@@ -611,6 +616,8 @@ function setUp(options: Options = {}) {
       parse: (value): PrText | undefined =>
         value === PR_OUTPUT ? PR_OUTPUT : undefined,
     },
+    // 実装の項目は、修正の実行ではないので、答えを書かせない。
+    entryReplies: { jsonSchema: SCHEMA, parse: () => undefined },
     // 実装の項目は、初期設定の PR の文を使わない。
     setupPrText: { jsonSchema: SCHEMA, parse: () => undefined },
   });
@@ -710,6 +717,7 @@ describe("createRunWorkItem", () => {
         result: "succeeded",
         prNumber: 7,
         prUrl: "https://github.com/acme/blog/pull/7",
+        pushedSha: SIGNED_COMMIT.sha,
         finishedAt: NOW,
       });
     });

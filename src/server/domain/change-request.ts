@@ -6,26 +6,186 @@ import {
   type WorkItemStatus,
 } from "@/server/domain/work-item";
 
+const CHANGE_REQUEST_ENTRY_KINDS = [
+  "screen",
+  "review_comment",
+  "review",
+  "issue_comment",
+] as const;
+
 /**
- * 人が出した修正依頼の出どころ。
+ * 依頼の中身の種別。
  *
- * `change_requests.source` は CHECK を付けず、この値で決める。
+ * - `screen`: ファクトリーの画面か CLI で打った文
+ * - `review_comment`: PR の差分に付いたレビューのコメント
+ * - `review`: レビューの本文
+ * - `issue_comment`: PR の会話のコメント
+ *
+ * `change_request_entries.kind` は CHECK を付けず、この値で決める。
  */
-export const HUMAN_CHANGE_REQUEST_SOURCE = "human";
-
-const CHANGE_REQUEST_SOURCES = [HUMAN_CHANGE_REQUEST_SOURCE] as const;
-
-export type ChangeRequestSource = (typeof CHANGE_REQUEST_SOURCES)[number];
+export type ChangeRequestEntryKind =
+  (typeof CHANGE_REQUEST_ENTRY_KINDS)[number];
 
 /**
- * 値が `ChangeRequestSource` かを答える。DB の出どころの列は検査しないので、読み戻すときに使う。
+ * 値が `ChangeRequestEntryKind` かを答える。DB の種別の列は検査しないので、読み戻すときに使う。
  *
  * @param value DB から読んだ文字列。
  */
-export function isChangeRequestSource(
+export function isChangeRequestEntryKind(
   value: string,
-): value is ChangeRequestSource {
-  return CHANGE_REQUEST_SOURCES.some((source) => source === value);
+): value is ChangeRequestEntryKind {
+  return CHANGE_REQUEST_ENTRY_KINDS.some((kind) => kind === value);
+}
+
+const CHANGE_REQUEST_REPLY_KINDS = ["fix", "answer", "decline"] as const;
+
+/**
+ * 修正の実行が、依頼の中身1件に返す答えの種別。
+ *
+ * - `fix`: 直した。何を直したかを書く
+ * - `answer`: 質問に答えた。直す必要はない
+ * - `decline`: 直さない。理由を書く
+ *
+ * `change_request_entries.reply_kind` は CHECK を付けず、この値で決める。
+ */
+export type ChangeRequestReplyKind =
+  (typeof CHANGE_REQUEST_REPLY_KINDS)[number];
+
+/**
+ * 値が `ChangeRequestReplyKind` かを答える。DB の種別の列は検査しないので、読み戻すときに使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isChangeRequestReplyKind(
+  value: string,
+): value is ChangeRequestReplyKind {
+  return CHANGE_REQUEST_REPLY_KINDS.some((kind) => kind === value);
+}
+
+/** GitHub のコメントの本文を、エージェントに渡す長さの上限(コードポイントの数)。超えた分は、先頭だけを渡す。 */
+export const ENTRY_BODY_PROMPT_MAX_LENGTH = 4000;
+
+/** GitHub のコメントの差分の断片を、エージェントに渡す長さの上限(コードポイントの数)。コメントを付けた行は末尾にあるので、超えた分は、末尾だけを渡す。 */
+export const DIFF_HUNK_PROMPT_MAX_LENGTH = 2000;
+
+/** 答えの文の長さの上限(UTF-16 の単位の数)。エージェントの出力なので、保存の前にここで切る代わりに、超えた答えは決まった形でないものとして扱う。 */
+export const REPLY_BODY_MAX_LENGTH = 2000;
+
+/** すべての中身への答えの文の長さの合計の上限(UTF-16 の単位の数)。依頼は最大 50 件の中身を持つので、1件ずつの上限だけでは、答えが大きくなりすぎる。超えた答えは、決まった形でないものとして扱う。 */
+export const REPLIES_TOTAL_MAX_LENGTH = 30_000;
+
+/** 答えの形に沿った結果を、2回聞いても得られなかったとき、直した依頼の中身に書く文。 */
+export const FALLBACK_FIX_REPLY_BODY =
+  "この依頼に沿って、PR に修正を足しました。変更はコミットで確かめられます。";
+
+/**
+ * 修正の実行が、依頼の中身1件に返した答え。画面と CLI に平文で出す。
+ *
+ * エージェントの出力なので、Markdown としても、リンクとしても読まない。
+ */
+export type ChangeRequestReply = {
+  readonly kind: ChangeRequestReplyKind;
+  readonly body: string;
+  /** 答えを書いた時刻。 */
+  readonly repliedAt: Date;
+};
+
+/**
+ * 依頼の中身が GitHub のコメントのときの、コメントの出どころ。
+ *
+ * コメントの位置(`path` から `commitOid` まで)は、レビューのコメントだけが持つ。ほかの種別では null である。
+ */
+export type GithubEntryOrigin = {
+  /** コメントの ID(GraphQL のノードの ID)。 */
+  readonly nodeId: string;
+  /** コメントの整数の ID。REST の API で返信するときに使う。 */
+  readonly databaseId: number;
+  /** コメントが属するレビューのスレッドの ID。 */
+  readonly threadNodeId: string | null;
+  readonly path: string | null;
+  /** コメントを付けた、今の差分の行。差分が変わって、行がなくなったコメントは null。 */
+  readonly line: number | null;
+  /** コメントを付けた時点の行。 */
+  readonly originalLine: number | null;
+  /** 複数行のコメントの先頭の行。 */
+  readonly startLine: number | null;
+  /** コメントを付けた差分の断片。リポジトリの文なので、エージェントには区切りに入れて渡す。 */
+  readonly diffHunk: string | null;
+  /** コメントを付けたコミット。 */
+  readonly commitOid: string | null;
+  /** 差分が変わって、コメントの行が古くなったか。 */
+  readonly outdated: boolean;
+  /** コメントを書いた時刻。 */
+  readonly commentedAt: Date;
+};
+
+/**
+ * GitHub のコメントを付けた場所を、`ファイル:行` の形にする。
+ *
+ * 複数行のコメントは `ファイル:先頭の行-末尾の行` にする。差分が変わって行がなくなったコメントは、付けたときの行を使う。
+ * ファイルを持たないコメント(会話のコメントとレビューの本文)には、場所がない。
+ * エージェントへの文と、画面と `afkctl` の出どころの行が、この1つの関数の結果を使う。
+ *
+ * @param github コメントの位置。
+ * @returns 場所。ファイルがなければ undefined。行がなければ、ファイルだけ。
+ */
+export function entryLocation(
+  github: Pick<
+    GithubEntryOrigin,
+    "path" | "line" | "originalLine" | "startLine"
+  >,
+): string | undefined {
+  if (github.path === null) return undefined;
+  const end = github.line ?? github.originalLine;
+  if (end === null) return github.path;
+  const start = github.startLine;
+  return start === null || start === end
+    ? `${github.path}:${end}`
+    : `${github.path}:${start}-${end}`;
+}
+
+/** 人が頼んだことの1件。依頼は、1つ以上の中身を並び順に持つ。 */
+export type ChangeRequestEntry = {
+  readonly id: string;
+  readonly kind: ChangeRequestEntryKind;
+  /** 人が書いた文。画面で打った文は、前後の空白を除いてある。 */
+  readonly body: string;
+  /** GitHub のコメントの出どころ。`screen` は null で、ほかの種別は必ず持つ。 */
+  readonly github: GithubEntryOrigin | null;
+  /** 修正の実行が返した答え。返すまでは null。 */
+  readonly reply: ChangeRequestReply | null;
+};
+
+/** 依頼を出すときに決まる中身。答えは、実行が返すまで持たない。 */
+export type NewChangeRequestEntry = Omit<ChangeRequestEntry, "reply">;
+
+/** GitHub のコメントから作る、依頼の中身。出どころを必ず持つ。 */
+export type NewGithubEntry = NewChangeRequestEntry & {
+  readonly github: GithubEntryOrigin;
+};
+
+/**
+ * コミットを足さなかった修正の実行が、成功で終われるときの、作業項目を確認待ちへ戻す理由。
+ *
+ * - `request_answered`: すべての中身に、質問への答え(`answer`)を返した
+ * - `request_declined`: 直さないと決めた中身(`decline`)があり、直した(`fix`)中身はない
+ */
+export type NoCommitEnding = "request_answered" | "request_declined";
+
+/**
+ * コミットを足さなかった修正の実行が、成功で終われるかを、答えの種別から決める。
+ *
+ * 直した(`fix`)と答えた中身が1つでもあれば、コミットがないのは食い違いなので、終われない。
+ * 答えが1つもないときも、終われない。
+ *
+ * @param kinds 依頼の中身ごとの、答えの種別。
+ * @returns 終われるときの理由。終われなければ undefined。
+ */
+export function judgeNoCommitEnding(
+  kinds: readonly ChangeRequestReplyKind[],
+): NoCommitEnding | undefined {
+  if (kinds.length === 0 || kinds.includes("fix")) return undefined;
+  return kinds.includes("decline") ? "request_declined" : "request_answered";
 }
 
 /** 確認待ちの PR に出した修正依頼。 */
@@ -34,9 +194,8 @@ export type ChangeRequest = {
   readonly workItemId: string;
   /** PR を作った実行。 */
   readonly originRunId: string;
-  readonly source: ChangeRequestSource;
-  /** 依頼の内容。前後の空白を除いた文。 */
-  readonly content: string;
+  /** 依頼の中身。並び順に、1つ以上。 */
+  readonly entries: readonly ChangeRequestEntry[];
   readonly requestedAt: Date;
   /** 依頼で始めた実行。始めるまでは null。 */
   readonly runId: string | null;
@@ -45,7 +204,7 @@ export type ChangeRequest = {
 };
 
 /**
- * 依頼の内容が決まりに合うかを確かめる。
+ * 画面で打つ依頼の内容が決まりに合うかを確かめる。
  *
  * 前後の空白を除いた文が、空でなく、説明と同じ上限(`DESCRIPTION_MAX_LENGTH`)に収まることを求める。
  * 上限は、書記素の数で数える。
@@ -75,26 +234,27 @@ export function validateChangeRequestContent(content: string): Result<string> {
  *
  * - `not_change_requestable`: 確認待ちでない
  * - `setup_not_change_requestable`: 初期設定の項目である
- * - `change_request_queued`: 実行を始めていない依頼が、すでにある
+ * - `change_request_full`: 並んでいる依頼の中身が、上限の数に達している
  */
 export type ChangeRequestRefusal =
   | "not_change_requestable"
   | "setup_not_change_requestable"
-  | "change_request_queued";
+  | "change_request_full";
 
 /**
  * 作業項目が、修正依頼を受けられるかを答える。
  *
- * 件数の上限は置かない。人が毎回自分で頼むので、勝手には回らないため。
+ * 依頼の回数の上限は置かない。人が毎回自分で頼むので、勝手には回らないため。
+ * 1つの依頼が持てる中身の数の上限は、別にある(`REQUEST_ENTRIES_MAX`)。この関数は見ない。
+ * 実行を始めていない依頼があっても、受ける。その依頼の末尾に、中身を足す。
  *
  * @param item 作業項目の状態と種別。
- * @param hasQueuedRequest 実行を始めていない、取り下げていない依頼が、すでにあるか。
- * @returns 受けられれば成功を、受けられなければ理由を返す。理由は、確認待ちか、種別か、並んでいる依頼の順に見る。
+ * @returns 受けられれば成功を、受けられなければ理由を返す。理由は、確認待ちか、種別の順に見る。
  */
-export function judgeChangeRequest(
-  item: { readonly status: WorkItemStatus; readonly kind: WorkItemKind },
-  hasQueuedRequest: boolean,
-):
+export function judgeChangeRequest(item: {
+  readonly status: WorkItemStatus;
+  readonly kind: WorkItemKind;
+}):
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: ChangeRequestRefusal } {
   if (item.status !== "in_review") {
@@ -103,6 +263,5 @@ export function judgeChangeRequest(
   if (isSetupKind(item.kind)) {
     return { ok: false, reason: "setup_not_change_requestable" };
   }
-  if (hasQueuedRequest) return { ok: false, reason: "change_request_queued" };
   return { ok: true };
 }

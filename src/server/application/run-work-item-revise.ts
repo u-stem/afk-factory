@@ -29,8 +29,16 @@ import {
   scanForLeaks,
   withRecord,
 } from "@/server/application/run-work-item-publish";
+import { recordEntryReplies } from "@/server/application/run-work-item-replies";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
-import type { Verified } from "@/server/application/run-work-item-verify";
+import {
+  type Verified,
+  verifyWithFixes,
+} from "@/server/application/run-work-item-verify";
+import {
+  type ChangeRequest,
+  judgeNoCommitEnding,
+} from "@/server/domain/change-request";
 import { reviewFlags } from "@/server/domain/review-flags";
 import { workTreeOwnerId } from "@/server/domain/run";
 
@@ -48,22 +56,49 @@ function pullRequestOf(run: Run): {
   return { startSha: run.startSha, prNumber: run.prNumber };
 }
 
+// 画面と CLI で打った中身を持たない依頼は、人が今頼んだものではなく、GitHub のコメントから始まる。
+// その実行は、ファクトリーが最後に push したコミットの上でだけ始める。受け取りの後に、ほかの人が push したコードの上で、動かさないため。
+// 記録がないとき(null)は、食い違いとして断る。依頼を探せないときも、打った中身がないものとして確かめる。
+function rejectUntrustedHead(
+  flow: RunFlow,
+  originRunId: string,
+  head: string,
+): void {
+  const { deps, run } = flow;
+  const request = deps.changeRequests.findByRunId(run.id);
+  if (request?.entries.some((entry) => entry.kind === "screen") === true) {
+    return;
+  }
+  const pushed = deps.runs.lastPushedSha(originRunId);
+  if (pushed !== head) {
+    throw new RunFailure(
+      "head_changed",
+      `the head of the branch ${run.branch} on origin (${head}) is not the commit the factory pushed last (${pushed ?? "unknown"})`,
+    );
+  }
+}
+
 /**
  * 修正の実行の準備をする。エージェントを起こす前に行い、費用を払わずに失敗にできるものは、ここで失敗にする。
  *
  * 次の順に進める。
  * 1. 複製を最新にし、その fetch の結果から、origin の PR のブランチの先頭を受け取る。ブランチがないか、着手のコミットがその先祖でなければ、`branch_diverged` にする
- * 2. 着手のコミットから設定を読む。拡張も着手のコミットから読む(`openSession`)
- * 3. PR を作った実行の worktree を、PR のブランチの先頭に揃える。消されていれば、複製から作り直す
- * 4. 先頭を、この実行の範囲の起点(`base_sha`)として書く
- * 5. `setup` のコマンドを流し直す。人のコミットが、ロックファイルを変えたかもしれないため
+ * 2. 依頼が画面と CLI で打った中身を持たないときは、先頭が、ファクトリーが最後に push したコミットと同じかを確かめる。違うか、記録がなければ、`head_changed` にする
+ * 3. 着手のコミットから設定を読む。拡張も着手のコミットから読む(`openSession`)
+ * 4. PR を作った実行の worktree を、PR のブランチの先頭に揃える。消されていれば、複製から作り直す
+ * 5. 先頭を、この実行の範囲の起点(`base_sha`)として書く
+ * 6. `setup` のコマンドを流し直す。人のコミットが、ロックファイルを変えたかもしれないため
  *
  * 揃える前の worktree の状態は、見ない。前の修正の実行が残したコミットも、コミットしていない変更も捨てる。
  *
  * @param flow 実行の流れ。実行は、修正の実行。
+ * @param originRunId PR を作った実行の ID。ファクトリーが最後に push したコミットを引くのに使う。
  * @returns セッションを開くのに使う値。
  */
-export async function prepareRevision(flow: RunFlow): Promise<PreparedRun> {
+export async function prepareRevision(
+  flow: RunFlow,
+  originRunId: string,
+): Promise<PreparedRun> {
   const { deps, run, stop } = flow;
   // 止めた後に始まった流れ(開発中の評価し直しの後など)は、何も書かずに抜ける。
   stop.check();
@@ -88,6 +123,7 @@ export async function prepareRevision(flow: RunFlow): Promise<PreparedRun> {
       `the branch ${run.branch} on origin (${head}) does not contain the commit the pull request started from (${startSha})`,
     );
   }
+  rejectUntrustedHead(flow, originRunId, head);
   const config = await readConfig(flow, startSha);
   const worktree = workTreePath(deps.dirs, workTreeOwnerId(run));
   try {
@@ -133,6 +169,13 @@ export async function prepareRevision(flow: RunFlow): Promise<PreparedRun> {
  * @returns 作業項目と、始めた修正依頼を区切って渡す文。
  */
 export function revisionTask(context: RunContext): string {
+  return revisionPrompt(context.item, requestOf(context), context.sha, () =>
+    context.deps.ids.generate(),
+  );
+}
+
+// 修正の実行を始めた依頼。保存した答えも持つので、頼む前ではなく、使うたびに読む。
+function requestOf(context: RunContext): ChangeRequest {
   const request = context.deps.changeRequests.findByRunId(context.run.id);
   if (request === undefined) {
     throw new RunFailure(
@@ -140,9 +183,90 @@ export function revisionTask(context: RunContext): string {
       "the change request that started the revision run is missing",
     );
   }
-  return revisionPrompt(context.item, request, context.sha, () =>
-    context.deps.ids.generate(),
-  );
+  return request;
+}
+
+/**
+ * 修正の実行の、エージェントの作業の後を進める。検証し、依頼の中身ごとの答えを書かせて保存し、push する。
+ *
+ * 答えは、検証を通った後、秘密の値の走査と push の前に頼む(`recordEntryReplies`)。
+ * 直しの後のコミットを、答えに反映させるため。走査か push で失敗しても、答えは残る。
+ *
+ * コミットがなく、作業ツリーが手つかずのときだけ、成功で終われる(`finishWithoutCommits`)。
+ * 手つかずでなければ、コミットがないことは、これまでどおり `no_commits` の失敗である。
+ *
+ * @param context 作業を終えた、修正の実行。
+ */
+export async function reviseWork(context: RunContext): Promise<void> {
+  let verified: Verified;
+  try {
+    verified = await verifyWithFixes(context);
+  } catch (error) {
+    if (
+      error instanceof RunFailure &&
+      error.kind === "no_commits" &&
+      (await untouched(context))
+    ) {
+      await finishWithoutCommits(context);
+      return;
+    }
+    throw error;
+  }
+  await recordEntryReplies(context, requestOf(context), true);
+  await publishRevision(context, verified);
+}
+
+// 作業ツリーが手つかずか。コミットがないと分かった後に、コミットしていない変更がなく、ブランチの先頭が範囲の起点のままかを見る。
+// 検証が、HEAD が実行のブランチにあることを、先に確かめている。
+async function untouched(context: RunContext): Promise<boolean> {
+  const { git } = context.deps;
+  const clean = await git.isClean(context.worktree);
+  const head = await git.branchHead(context.worktree, context.run.branch);
+  context.stop.check();
+  return clean && head === context.base;
+}
+
+/**
+ * コミットを足さなかった修正の実行を、答えだけで終わらせる。PR は更新しない。
+ *
+ * 次の順に進める。
+ * 1. 依頼の中身ごとの答えを書かせて、保存する(`recordEntryReplies`)。形に沿った答えが得られなければ、`no_commits` で失敗にする
+ * 2. 答えの種類から、終わり方を決める(`judgeNoCommitEnding`)。直したと答えた中身があれば、コミットがないのは食い違いなので、`no_commits` で失敗にする
+ * 3. 1つのトランザクションで、実行を成功にし、作業項目を確認待ちへ戻す。理由は、すべて質問への答えなら `request_answered`、直さない中身があれば `request_declined`
+ *
+ * 秘密の値の走査も、push も、ファクトリーの記録の書き換えもしない。push するものがないため。
+ * 作業項目が先に進行中から動かされていれば、実行だけを成功にする。
+ *
+ * @param context 作業を終えた、修正の実行。コミットも、コミットしていない変更もない。
+ */
+async function finishWithoutCommits(context: RunContext): Promise<void> {
+  const { deps, run } = context;
+  const kinds = await recordEntryReplies(context, requestOf(context), false);
+  const reason = judgeNoCommitEnding(kinds);
+  if (reason === undefined) {
+    throw new RunFailure(
+      "no_commits",
+      "the agent made no commits, but it replied that it fixed the request",
+    );
+  }
+  // ここから書き終えるまで、await を挟まない。止めた後に、成功を書かないため。
+  context.stop.check();
+  const finishedAt = deps.clock.now();
+  const succeeded: RunChanges = { result: "succeeded", finishedAt };
+  if (
+    !deps.workItems.setStatus(run.workItemId, "running", "in_review", {
+      at: finishedAt,
+      actor: "factory",
+      reason,
+      runId: run.id,
+      run: succeeded,
+    })
+  ) {
+    deps.runs.update(run.id, {
+      ...succeeded,
+      failureDetail: "work item moved before review",
+    });
+  }
 }
 
 /**
@@ -163,7 +287,7 @@ export function revisionTask(context: RunContext): string {
  * @param context 検証を通った、修正の実行。
  * @param verified 検証の結果。
  */
-export async function publishRevision(
+async function publishRevision(
   context: RunContext,
   verified: Verified,
 ): Promise<void> {
@@ -227,6 +351,8 @@ export async function publishRevision(
   const finishedAt = deps.clock.now();
   const succeeded: RunChanges = {
     result: "succeeded",
+    // GitHub のコメントの受け取りが、PR の先頭と照らす、ファクトリーが最後に push したコミット。
+    pushedSha: verified.head,
     finishedAt,
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
   };

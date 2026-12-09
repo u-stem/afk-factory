@@ -60,6 +60,7 @@ function run(id: string, branch: string): Run {
     humanCommitCount: null,
     originRunId: null,
     baseSha: null,
+    pushedSha: null,
   };
 }
 

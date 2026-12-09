@@ -1,8 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  isChangeRequestSource,
+  type ChangeRequestReplyKind,
+  entryLocation,
+  isChangeRequestEntryKind,
+  isChangeRequestReplyKind,
   judgeChangeRequest,
+  judgeNoCommitEnding,
+  type NoCommitEnding,
   validateChangeRequestContent,
 } from "@/server/domain/change-request";
 import {
@@ -59,23 +64,22 @@ describe("validateChangeRequestContent", () => {
   });
 });
 
-describe("isChangeRequestSource", () => {
+describe("isChangeRequestEntryKind", () => {
   test.each([
-    ["human", true],
-    ["agent", false],
+    ["screen", true],
+    ["review_comment", true],
+    ["review", true],
+    ["issue_comment", true],
+    ["human", false],
     ["", false],
   ])("answers for %p", (value, expected) => {
-    expect(isChangeRequestSource(value)).toBe(expected);
+    expect(isChangeRequestEntryKind(value)).toBe(expected);
   });
 });
 
 describe("judgeChangeRequest", () => {
-  function judge(
-    status: WorkItemStatus,
-    kind: WorkItemKind,
-    hasQueuedRequest = false,
-  ) {
-    return judgeChangeRequest({ status, kind }, hasQueuedRequest);
+  function judge(status: WorkItemStatus, kind: WorkItemKind) {
+    return judgeChangeRequest({ status, kind });
   }
 
   test.each([["feature"], ["bug"], ["chore"]] as const)(
@@ -107,17 +111,80 @@ describe("judgeChangeRequest", () => {
     });
   });
 
-  test("refuses an item that has a queued request", () => {
-    expect(judge("in_review", "feature", true)).toEqual({
-      ok: false,
-      reason: "change_request_queued",
-    });
-  });
-
-  test("names the status first when an item is not in review and has a queued request", () => {
-    expect(judge("running", "setup", true)).toEqual({
+  test("names the status first when an item is not in review and is of the setup kind", () => {
+    expect(judge("running", "setup")).toEqual({
       ok: false,
       reason: "not_change_requestable",
     });
+  });
+});
+
+describe("isChangeRequestReplyKind", () => {
+  test.each(["fix", "answer", "decline"])("accepts %s", (kind) => {
+    expect(isChangeRequestReplyKind(kind)).toBe(true);
+  });
+
+  test("refuses a kind the factory does not know", () => {
+    expect(isChangeRequestReplyKind("propose")).toBe(false);
+  });
+});
+
+describe("judgeNoCommitEnding", () => {
+  test.each<
+    [string, readonly ChangeRequestReplyKind[], NoCommitEnding | undefined]
+  >([
+    ["every reply is an answer", ["answer", "answer"], "request_answered"],
+    ["a decline sits among answers", ["answer", "decline"], "request_declined"],
+    ["every reply is a decline", ["decline"], "request_declined"],
+    ["a fix is the only reply", ["fix"], undefined],
+    ["a fix sits among declines", ["decline", "fix"], undefined],
+    ["there is no reply", [], undefined],
+  ])("%s", (_case, kinds, ending) => {
+    expect(judgeNoCommitEnding(kinds)).toBe(ending);
+  });
+});
+
+describe("entryLocation", () => {
+  function place(
+    overrides: {
+      path?: string | null;
+      line?: number | null;
+      originalLine?: number | null;
+      startLine?: number | null;
+    } = {},
+  ) {
+    return {
+      path: "src/a.ts",
+      line: 12,
+      originalLine: 10,
+      startLine: null,
+      ...overrides,
+    };
+  }
+
+  test("writes the file and the line", () => {
+    expect(entryLocation(place())).toBe("src/a.ts:12");
+  });
+
+  test("writes the range of a comment on several lines", () => {
+    expect(entryLocation(place({ startLine: 9 }))).toBe("src/a.ts:9-12");
+  });
+
+  test("writes the line once when the range is one line", () => {
+    expect(entryLocation(place({ startLine: 12 }))).toBe("src/a.ts:12");
+  });
+
+  test("writes the line at the time of the comment when the line is gone", () => {
+    expect(entryLocation(place({ line: null }))).toBe("src/a.ts:10");
+  });
+
+  test("writes only the file when the comment has no line", () => {
+    expect(entryLocation(place({ line: null, originalLine: null }))).toBe(
+      "src/a.ts",
+    );
+  });
+
+  test("has no place for a comment without a file", () => {
+    expect(entryLocation(place({ path: null }))).toBeUndefined();
   });
 });

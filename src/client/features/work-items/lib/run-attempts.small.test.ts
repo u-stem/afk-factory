@@ -62,10 +62,17 @@ describe("isAttemptOpen", () => {
 
 describe("isAttemptExpandable", () => {
   const REQUEST = {
-    content: "Rename the helper",
-    source: "human",
+    entries: [
+      {
+        id: "entry-1",
+        kind: "screen" as const,
+        github: null,
+        body: "Rename the helper",
+        reply: null,
+      },
+    ],
     requestedAt: "2026-12-04T01:00:00.000Z",
-  } as const;
+  };
 
   test.each<[RunResult, boolean]>([
     ["running", true],

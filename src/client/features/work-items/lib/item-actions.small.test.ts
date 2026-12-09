@@ -39,7 +39,7 @@ describe("itemActionsOf", () => {
 
   test.each([
     ["available", ["requestChanges", "closeAndRetry"]],
-    ["queued", ["withdraw"]],
+    ["queued", ["requestChanges", "withdraw"]],
     ["unavailable", ["closeAndRetry"]],
   ] satisfies [RequestAvailability, ItemAction[]][])(
     "offers the change request of an item in review (%s)",

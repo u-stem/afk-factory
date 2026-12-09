@@ -8,6 +8,7 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
+import { workItemStatusChanges } from "@/server/infrastructure/db/schema";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
@@ -100,6 +101,7 @@ describe("createSqliteRunRepository", () => {
       humanCommitCount: null,
       originRunId: null,
       baseSha: null,
+      pushedSha: null,
     });
   });
 
@@ -355,6 +357,7 @@ describe("createSqliteRunRepository", () => {
       humanCommitCount: null,
       originRunId: null,
       baseSha: null,
+      pushedSha: null,
     });
   });
 
@@ -770,6 +773,122 @@ describe("listRevising", () => {
   });
 });
 
+describe("listAnsweredRevisionsInReview", () => {
+  // 答えだけで終えた修正の実行を足す。成功にし、確認待ちへ戻した履歴の行を書く。
+  function addAnsweredRevision(
+    id: string,
+    workItemId: string,
+    origin: string,
+    reason: string,
+    overrides: Partial<NewRun> = {},
+  ) {
+    addRevisionRun(id, workItemId, origin, { attempt: 2, ...overrides });
+    createSqliteRunRepository(db).update(id, {
+      result: "succeeded",
+      finishedAt: FINISHED_AT,
+    });
+    db.insert(workItemStatusChanges)
+      .values({
+        workItemId,
+        runId: id,
+        fromStatus: "running",
+        toStatus: "in_review",
+        changedAt: FINISHED_AT,
+        reason,
+        actor: "factory",
+      })
+      .run();
+  }
+
+  function listed() {
+    return createSqliteRunRepository(db)
+      .listAnsweredRevisionsInReview()
+      .map(({ run, reason }) => [run.id, reason]);
+  }
+
+  test.each(["request_answered", "request_declined"] as const)(
+    "lists the revision run that ended with %s and is the latest run of an item in review",
+    (reason) => {
+      addWorkItem("item-a", "in_review");
+      addSucceededRun("run-1", "item-a");
+      addAnsweredRevision("run-2", "item-a", "run-1", reason);
+
+      expect(listed()).toEqual([["run-2", reason]]);
+    },
+  );
+
+  test("leaves out a revision run that updated the pull request", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    addAnsweredRevision("run-2", "item-a", "run-1", "pr_updated");
+
+    expect(listed()).toEqual([]);
+  });
+
+  test("leaves out an answered run when a newer run exists", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    addAnsweredRevision("run-2", "item-a", "run-1", "request_answered");
+    addRevisionRun("run-3", "item-a", "run-1", {
+      attempt: 3,
+      startedAt: new Date(FINISHED_AT.getTime() + 1000),
+    });
+
+    expect(listed()).toEqual([]);
+  });
+
+  test("leaves out an item that is no longer in review", () => {
+    addWorkItem("item-a", "done");
+    addSucceededRun("run-1", "item-a");
+    addAnsweredRevision("run-2", "item-a", "run-1", "request_answered");
+
+    expect(listed()).toEqual([]);
+  });
+
+  test("leaves out an item that was deleted", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    addAnsweredRevision("run-2", "item-a", "run-1", "request_answered");
+    createSqliteWorkItemRepository(db).markDeleted("item-a", FINISHED_AT);
+
+    expect(listed()).toEqual([]);
+  });
+
+  test("leaves out a run that creates a pull request", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    db.insert(workItemStatusChanges)
+      .values({
+        workItemId: "item-a",
+        runId: "run-1",
+        fromStatus: "running",
+        toStatus: "in_review",
+        changedAt: FINISHED_AT,
+        reason: "request_answered",
+        actor: "factory",
+      })
+      .run();
+
+    expect(listed()).toEqual([]);
+  });
+
+  test("lists the newest first across items", () => {
+    addWorkItem("item-a", "in_review");
+    addWorkItem("item-b", "in_review");
+    addSucceededRun("run-1", "item-a");
+    addSucceededRun("run-3", "item-b");
+    addAnsweredRevision("run-2", "item-a", "run-1", "request_answered");
+    addAnsweredRevision("run-4", "item-b", "run-3", "request_declined", {
+      startedAt: FINISHED_AT,
+    });
+
+    expect(listed()).toEqual([
+      ["run-4", "request_declined"],
+      ["run-2", "request_answered"],
+    ]);
+  });
+});
+
 describe("listFailedRevisionsInReview", () => {
   // 失敗で終えた修正の実行を足す。
   function addFailedRevision(
@@ -1018,5 +1137,193 @@ describe("closedPullRequestRunIds", () => {
     expect(
       createSqliteRunRepository(db).closedPullRequestRunIds("item-a").size,
     ).toBe(0);
+  });
+});
+
+describe("noCommitEndings", () => {
+  // 修正の実行を、答えだけで終えたものにする。成功にし、確認待ちへ戻した履歴の行を書く。
+  function endWithoutCommit(id: string, workItemId: string, reason: string) {
+    addRevisionRun(id, workItemId, "run-1", { attempt: 2 });
+    createSqliteRunRepository(db).update(id, {
+      result: "succeeded",
+      finishedAt: FINISHED_AT,
+    });
+    db.insert(workItemStatusChanges)
+      .values({
+        workItemId,
+        runId: id,
+        fromStatus: "running",
+        toStatus: "in_review",
+        changedAt: FINISHED_AT,
+        reason,
+        actor: "factory",
+      })
+      .run();
+  }
+
+  test.each(["request_answered", "request_declined"] as const)(
+    "returns %s for the run that ended with it",
+    (reason) => {
+      addWorkItem("item-a", "in_review");
+      addSucceededRun("run-1", "item-a");
+      endWithoutCommit("run-2", "item-a", reason);
+
+      expect(
+        createSqliteRunRepository(db).noCommitEndings("item-a").get("run-2"),
+      ).toBe(reason);
+    },
+  );
+
+  test("leaves out a run that updated the pull request", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    endWithoutCommit("run-2", "item-a", "pr_updated");
+
+    expect(createSqliteRunRepository(db).noCommitEndings("item-a").size).toBe(
+      0,
+    );
+  });
+
+  test("still returns the ending of a run when a newer run exists", () => {
+    addWorkItem("item-a", "in_review");
+    addSucceededRun("run-1", "item-a");
+    endWithoutCommit("run-2", "item-a", "request_answered");
+    addRevisionRun("run-3", "item-a", "run-1", {
+      attempt: 3,
+      startedAt: new Date(FINISHED_AT.getTime() + 1000),
+    });
+
+    expect(
+      createSqliteRunRepository(db).noCommitEndings("item-a").get("run-2"),
+    ).toBe("request_answered");
+  });
+
+  test("leaves out the runs of another work item", () => {
+    addWorkItem("item-a", "in_review");
+    addWorkItem("item-b", "in_review");
+    addSucceededRun("run-1", "item-a");
+    endWithoutCommit("run-2", "item-a", "request_answered");
+
+    expect(createSqliteRunRepository(db).noCommitEndings("item-b").size).toBe(
+      0,
+    );
+  });
+});
+
+describe("lastPushedSha", () => {
+  const FIRST = "1".repeat(40);
+  const SECOND = "2".repeat(40);
+
+  test("returns the commit that the run which created the pull request pushed", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { pushedSha: FIRST });
+
+    expect(repository.lastPushedSha("run-1")).toBe(FIRST);
+  });
+
+  test("returns the commit of the latest revision run that pushed", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { pushedSha: FIRST });
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+    repository.update("run-2", { pushedSha: SECOND });
+
+    expect(repository.lastPushedSha("run-1")).toBe(SECOND);
+  });
+
+  test("skips a later revision run that pushed nothing", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { pushedSha: FIRST });
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+
+    expect(repository.lastPushedSha("run-1")).toBe(FIRST);
+  });
+
+  test("does not read the commit of another pull request of the same item", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { pushedSha: FIRST });
+    repository.add(
+      newRun("run-3", {
+        workItemId: "item-a",
+        attempt: 3,
+        startedAt: new Date(STARTED_AT.getTime() + 5000),
+      }),
+    );
+    repository.update("run-3", { pushedSha: SECOND });
+
+    expect(repository.lastPushedSha("run-1")).toBe(FIRST);
+  });
+
+  test("returns null when no run pushed", () => {
+    addWorkItem("item-a");
+    addSucceededRun("run-1", "item-a");
+
+    expect(createSqliteRunRepository(db).lastPushedSha("run-1")).toBeNull();
+  });
+});
+
+describe("pushedShas", () => {
+  const FIRST = "1".repeat(40);
+  const SECOND = "2".repeat(40);
+
+  test("returns the commits that the run of the pull request and its revision runs pushed", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { pushedSha: FIRST });
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+    repository.update("run-2", { pushedSha: SECOND });
+
+    expect(repository.pushedShas("run-1").toSorted()).toEqual([FIRST, SECOND]);
+  });
+
+  test("returns a commit once when two runs pushed it", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { pushedSha: FIRST });
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+    repository.update("run-2", { pushedSha: FIRST });
+
+    expect(repository.pushedShas("run-1")).toEqual([FIRST]);
+  });
+
+  test("does not return the commits of another pull request of the same item", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { pushedSha: FIRST });
+    repository.add(
+      newRun("run-3", {
+        workItemId: "item-a",
+        attempt: 3,
+        startedAt: new Date(STARTED_AT.getTime() + 5000),
+      }),
+    );
+    repository.update("run-3", { pushedSha: SECOND });
+
+    expect(repository.pushedShas("run-1")).toEqual([FIRST]);
+  });
+
+  test("returns nothing when no run pushed", () => {
+    addWorkItem("item-a");
+    addSucceededRun("run-1", "item-a");
+
+    expect(createSqliteRunRepository(db).pushedShas("run-1")).toEqual([]);
   });
 });

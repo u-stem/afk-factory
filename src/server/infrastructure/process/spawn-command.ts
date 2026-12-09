@@ -12,6 +12,8 @@ type CommandOptions = {
   readonly env: Readonly<Record<string, string>>;
   readonly timeoutMs: number;
   readonly stdin?: string;
+  /** 標準出力の大きさの上限(バイト)。超えたら、コマンドを止めて、出力を捨てる。省くと、上限を置かない。 */
+  readonly maxStdoutBytes?: number | undefined;
   readonly registry?: ProcessRegistry | undefined;
   readonly signal?: AbortSignal | undefined;
 };
@@ -80,14 +82,41 @@ export function killProcessGroup(pid: number): void {
   }
 }
 
-async function readOutcome(child: ChildProcess): Promise<CommandOutcome> {
+// 標準出力を、`maxBytes` を超えるまで読む。超えたら、`onOverflow` を呼び、読むのをやめて undefined を返す。
+async function readCapped(
+  stream: ReadableStream<Uint8Array>,
+  maxBytes: number,
+  onOverflow: () => void,
+): Promise<string | undefined> {
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for await (const chunk of stream) {
+    total += chunk.byteLength;
+    if (total > maxBytes) {
+      onOverflow();
+      return undefined;
+    }
+    chunks.push(chunk);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
+// 読み終えた結果。標準出力が上限を超えたときは、コマンドを止めて `too_large` を返す。
+async function readOutcome(
+  child: ChildProcess,
+  maxStdoutBytes: number | undefined,
+): Promise<CommandOutcome | "too_large"> {
   // 出力を読み終える前に終わりを待つと、出力が多いときにパイプが詰まるので、同時に待つ。
   const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
+    maxStdoutBytes === undefined
+      ? new Response(child.stdout).text()
+      : readCapped(child.stdout, maxStdoutBytes, () =>
+          killProcessGroup(child.pid),
+        ),
     new Response(child.stderr).text(),
     child.exited,
   ]);
-  return { exitCode, stdout, stderr };
+  return stdout === undefined ? "too_large" : { exitCode, stdout, stderr };
 }
 
 /**
@@ -97,6 +126,13 @@ async function readOutcome(child: ChildProcess): Promise<CommandOutcome> {
  * `stopped` は、期限までに読み終えられずに止めたこと。`registry` の `stopAll` と `signal` で止めたときも同じ。
  */
 export type CommandResult = CommandOutcome | "not_started" | "stopped";
+
+/**
+ * 標準出力の上限を置いて動かした結果。
+ *
+ * `too_large` は、標準出力が `maxStdoutBytes` を超えたので、コマンドを止めたこと。時間切れ(`stopped`)とは別に扱う。
+ */
+export type CappedCommandResult = CommandResult | "too_large";
 
 /**
  * コマンドを1回動かし、`timeoutMs` ミリ秒までに読み終えた結果を返す。起動できなかったときと、止めたときを分けて返す。
@@ -111,14 +147,23 @@ export type CommandResult = CommandOutcome | "not_started" | "stopped";
  *   `env` は子に渡す環境変数のすべて。サーバーの環境は引き継がない。
  *   `timeoutMs` は、出力を読み終えるまでを諦めるミリ秒。
  *   `stdin` は標準入力に渡す文字列。省くと、標準入力には何も渡さない。
+ *   `maxStdoutBytes` は標準出力の大きさの上限。超えたら、プロセスグループごと止めて、`too_large` を返す。省くと、`too_large` は返らない。
  *   `registry` があれば、読み終えるまでの間、止め方を登録する。`stopAll` で止まると、`stopped` になる。
  *   `signal` があれば、合図で止める。止まると、`stopped` になる。
- * @returns 終わりまで読めた結果か、`not_started` か `stopped`。
+ * @returns 終わりまで読めた結果か、`not_started` か `stopped`。`maxStdoutBytes` を渡したときは、`too_large` もある。
  */
+export function runCommandResult(
+  argv: readonly string[],
+  options: CommandOptions & { readonly maxStdoutBytes?: undefined },
+): Promise<CommandResult>;
+export function runCommandResult(
+  argv: readonly string[],
+  options: CommandOptions,
+): Promise<CappedCommandResult>;
 export async function runCommandResult(
   argv: readonly string[],
   options: CommandOptions,
-): Promise<CommandResult> {
+): Promise<CappedCommandResult> {
   const child = spawnCommand(argv, options);
   if (child === undefined) return "not_started";
   const { promise: stopped, resolve } = Promise.withResolvers<"stopped">();
@@ -131,7 +176,10 @@ export async function runCommandResult(
   options.signal?.addEventListener("abort", stop, { once: true });
   if (options.signal?.aborted === true) stop();
   try {
-    const outcome = await Promise.race([readOutcome(child), stopped]);
+    const outcome = await Promise.race([
+      readOutcome(child, options.maxStdoutBytes),
+      stopped,
+    ]);
     // `&` で起動したサーバーや見張りなどが、ここで止まる。
     // 子を回収した後に pid が使い回される隙は、時間切れと同じく受け入れる(`claude-runner.ts` と同じ)。
     killProcessGroup(child.pid);
@@ -150,7 +198,7 @@ export async function runCommandResult(
  *
  * @param argv 実行するコマンドのパスか名前と、その引数。シェルを通さずに渡す。
  * @param options `runCommandResult` と同じ。
- * @returns 終わりまで読めた結果。起動できなかったとき、間に合わなかったとき、止められたときは `undefined`。
+ * @returns 終わりまで読めた結果。起動できなかったとき、間に合わなかったとき、止められたとき、出力が上限を超えたときは `undefined`。
  */
 export async function runCommand(
   argv: readonly string[],

@@ -9,6 +9,12 @@
  * `api graphql` と `api repos/...` には、origin の置き場にある bare リポジトリ(`<owner>/<name>.git`)だけを、リポジトリとして答える。
  * ブランチの保護(classic なルールと ruleset)も、同じ置き場の `ci` で決める。
  * 既定のブランチのワークフロー(パスと中身)も、同じ置き場の `ci` の `workflows` で決める。
+ * PR のコメントを読む2つの問い合わせ(印だけを読む1回目と、ID で本文を読む2回目)も、置き場の `comments-<番号>.json` から答える。
+ * PR の作者、コメントの書き手、読み手は、ログインしているユーザーで、作成の時刻は、ファイルの `since` にそろえる。
+ * 更新の時刻は、`since` から、サーバーが「しばらく編集されていない」と見なす時間と余裕を引いた時刻にする。本番の決まりを待たずに、撮れるようにするため。
+ * 更新の時刻は、1回目と2回目の問い合わせで同じにする。2回目で違うと、サーバーは、間に編集されたものとして飛ばす。
+ * コメントは、送ったレビューの行コメントと、会話のコメントだけを答える。
+ * ファイルがない PR は、コメントのない PR として答える。PR のブランチの先頭は、`pr create` が覚えたブランチの名前で、origin から引く。
  * サーバーの `infrastructure/gh/` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように標準エラーに出して 2 で終わる。
  */
 
@@ -17,6 +23,8 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { z } from "zod";
+
+import { INTAKE_QUIET_PERIOD_MS } from "@/server/domain/github-comment";
 
 type GhCall =
   | {
@@ -49,12 +57,13 @@ function headOption(args: readonly string[]): string | undefined {
   return index === -1 ? undefined : args[index + 1];
 }
 
-// `api graphql` の後ろの引数を読む。`-f key=value` の `query` を問い合わせの文に、ほかを変数にする。`-f` でない引数は読み飛ばす。
+// `api graphql` の後ろの引数を読む。`-f key=value` の `query` を問い合わせの文に、ほかを変数にする。`-f` と `-F` 以外の引数は読み飛ばす。
+// `key[]=value` は、`[]` を除いた名前の変数に、値を改行でつないで足す。ノードの ID に改行はないので、読み戻せる。
 function parseGraphql(rest: readonly string[]): GhCall {
   let query: string | undefined;
   const variables: Record<string, string> = {};
   for (let index = 0; index < rest.length; index += 1) {
-    if (rest[index] !== "-f") continue;
+    if (rest[index] !== "-f" && rest[index] !== "-F") continue;
     index += 1;
     const field = rest[index] ?? "";
     const equals = field.indexOf("=");
@@ -62,7 +71,11 @@ function parseGraphql(rest: readonly string[]): GhCall {
     const key = field.slice(0, equals);
     const value = field.slice(equals + 1);
     if (key === "query") query = value;
-    else variables[key] = value;
+    else if (key.endsWith("[]")) {
+      const name = key.slice(0, -"[]".length);
+      variables[name] =
+        variables[name] === undefined ? value : `${variables[name]}\n${value}`;
+    } else variables[key] = value;
   }
   return query === undefined
     ? UNSUPPORTED
@@ -592,6 +605,215 @@ export function restAnswer(
   }
 }
 
+/**
+ * 偽の gh が、PR の作者とコメントの書き手として答える、ログインしているユーザーの ID。読み手(viewer)も同じ。
+ *
+ * サーバーは、ログインしているユーザー本人のコメントだけを受け取る。
+ */
+export const VIEWER_USER_ID = "U_viewer";
+
+// 更新の時刻を、`since` より前に置くときの余裕。時計の刻みの差で、静かな時間に1ミリ秒足りなくならないため。
+const QUIET_MARGIN_MS = 3000;
+
+/**
+ * コメントの更新の時刻。作成の時刻(`since`)から、静かな時間(`INTAKE_QUIET_PERIOD_MS`)と余裕を引く。
+ *
+ * サーバーは、一番新しい更新から静かな時間が過ぎるまで、コメントを受け取らない。本番の決まりをゆるめず、見本の側の時刻をずらす。
+ *
+ * @param since コメントの作成の時刻(ISO 8601)。
+ * @returns 更新の時刻(ISO 8601)。
+ */
+export function commentUpdatedAt(since: string): string {
+  return new Date(
+    Date.parse(since) - INTAKE_QUIET_PERIOD_MS - QUIET_MARGIN_MS,
+  ).toISOString();
+}
+
+// 置き場のコメントの1件。`kind` は、問い合わせの答えの種別に合わせる。
+// 行コメントは、パス、行、差分の断片を持つ。PR の会話のコメントは持たない。
+const fakeCommentSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("issue_comment"),
+    id: z.string(),
+    databaseId: z.number().int(),
+    body: z.string(),
+  }),
+  z.strictObject({
+    kind: z.literal("review_comment"),
+    id: z.string(),
+    databaseId: z.number().int(),
+    body: z.string(),
+    path: z.string(),
+    line: z.number().int(),
+    diffHunk: z.string(),
+  }),
+]);
+
+// PR ごとのコメントの置き場のファイル。`since` は、すべてのコメントの作成と更新の時刻になる。
+const fakeCommentsFileSchema = z.strictObject({
+  since: z.iso.datetime(),
+  comments: z.array(fakeCommentSchema),
+});
+
+/** PR ごとの、偽のコメントの置き場のファイルの中身。 */
+export type FakeCommentsFile = z.infer<typeof fakeCommentsFileSchema>;
+
+/**
+ * PR のコメントを置くファイルの場所。ファイルがなければ、コメントのない PR として答える。
+ *
+ * @param stateDir 偽の gh の置き場。
+ * @param number PR の番号。
+ * @returns `<置き場>/comments-<番号>.json`。
+ */
+export function commentsPath(stateDir: string, number: number): string {
+  return join(stateDir, `comments-${number}.json`);
+}
+
+/**
+ * 偽のコメントの置き場のファイルを、読めるかたちに直す。
+ *
+ * @param saved ファイルの中身。
+ * @throws 形が違えば、zod の例外。書き間違えを、空の答えに黙って戻さないため。
+ */
+export function parseCommentsFile(saved: string): FakeCommentsFile {
+  return fakeCommentsFileSchema.parse(JSON.parse(saved));
+}
+
+// コメントの印。書き手は、すべてログインしているユーザーにする。
+function commentMarks(
+  comment: FakeCommentsFile["comments"][number],
+  since: string,
+) {
+  return {
+    id: comment.id,
+    databaseId: comment.databaseId,
+    createdAt: since,
+    updatedAt: commentUpdatedAt(since),
+    lastEditedAt: null,
+    isMinimized: false,
+    createdViaEmail: false,
+    author: { __typename: "User", id: VIEWER_USER_ID },
+    editor: null,
+  };
+}
+
+const LAST_PAGE = { hasNextPage: false, endCursor: null };
+
+/**
+ * PR のコメントの印を読む、1回目の問い合わせ(`gh-comments.ts` の `META_QUERY`)の答えを作る。
+ *
+ * 本文、パス、差分の断片は、答えに入れない。3つの一覧は、いつも1ページで返す。
+ * PR の作者と、コメントの書き手と、読み手は、ログインしているユーザーにする。
+ *
+ * @param input `head` は PR のブランチの先頭。なければ、PR が読めないものとして答える。
+ *   `state` は PR の状態(`OPEN`、`MERGED`、`CLOSED`)。`file` はコメントの置き場のファイル。
+ * @returns gh の終了コードと標準出力。
+ */
+export function commentMetaAnswer(input: {
+  readonly number: number;
+  readonly head: string | undefined;
+  readonly state: string;
+  readonly file: FakeCommentsFile | undefined;
+}): Answer {
+  const { file } = input;
+  const comments = (file?.comments ?? []).map((comment) => ({
+    comment,
+    marks: commentMarks(comment, file?.since ?? ""),
+  }));
+  const pullRequest =
+    input.head === undefined
+      ? null
+      : {
+          id: `PR_${input.number}`,
+          headRefOid: input.head,
+          state: input.state,
+          author: { __typename: "User", id: VIEWER_USER_ID },
+          comments: {
+            pageInfo: LAST_PAGE,
+            nodes: comments
+              .filter(({ comment }) => comment.kind === "issue_comment")
+              .map(({ marks }) => marks),
+          },
+          reviews: { pageInfo: LAST_PAGE, nodes: [] },
+          reviewThreads: {
+            pageInfo: LAST_PAGE,
+            nodes: comments
+              .filter(({ comment }) => comment.kind === "review_comment")
+              .map(({ comment, marks }) => ({
+                id: `PRRT_${comment.id}`,
+                isResolved: false,
+                comments: {
+                  pageInfo: LAST_PAGE,
+                  nodes: [{ ...marks, state: "SUBMITTED" }],
+                },
+              })),
+          },
+        };
+  return json({
+    data: {
+      viewer: { id: VIEWER_USER_ID },
+      repository: { pullRequest },
+    },
+  });
+}
+
+/**
+ * コメントの本文と位置を読む、2回目の問い合わせ(`gh-comments.ts` の `CONTENT_QUERY`)の答えを作る。
+ *
+ * 見つからない ID は、消えたコメントとして null で答える。
+ * 行コメントを付けたコミットは、その PR のブランチの先頭にする。ファクトリーが push したコミットなので、パスと差分の断片が残る。
+ *
+ * @param ids 頼まれたノードの ID。
+ * @param sources 引き当てるコメントの置き場のファイルと、その PR のブランチの先頭。すべての PR のものを渡す。先頭が引けない PR は undefined。
+ * @returns gh の終了コードと標準出力。
+ */
+export function commentContentAnswer(
+  ids: readonly string[],
+  sources: readonly {
+    readonly file: FakeCommentsFile;
+    readonly head: string | undefined;
+  }[],
+): Answer {
+  const nodes = ids.map((id) => {
+    for (const { file, head } of sources) {
+      const comment = file.comments.find((candidate) => candidate.id === id);
+      if (comment === undefined) continue;
+      const base = {
+        id: comment.id,
+        updatedAt: commentUpdatedAt(file.since),
+        isMinimized: false,
+        editor: null,
+        body: comment.body,
+      };
+      return comment.kind === "issue_comment"
+        ? { __typename: "IssueComment", ...base }
+        : {
+            __typename: "PullRequestReviewComment",
+            ...base,
+            path: comment.path,
+            line: comment.line,
+            originalLine: comment.line,
+            startLine: null,
+            diffHunk: comment.diffHunk,
+            outdated: false,
+            originalCommit: head === undefined ? null : { oid: head },
+          };
+    }
+    return null;
+  });
+  return json({ data: { nodes } });
+}
+
+/** 1回目の問い合わせか。`gh-comments.ts` の `META_QUERY` だけが、スレッドの一覧を読む。 */
+export function isCommentMetaQuery(query: string): boolean {
+  return query.includes("reviewThreads(");
+}
+
+/** 2回目の問い合わせか。`gh-comments.ts` の `CONTENT_QUERY` だけが、ID の一覧で引く。 */
+export function isCommentContentQuery(query: string): boolean {
+  return query.includes("nodes(ids:");
+}
+
 async function readText(path: string): Promise<string | undefined> {
   return existsSync(path) ? Bun.file(path).text() : undefined;
 }
@@ -686,16 +908,105 @@ async function readRepositories(
   return repositories;
 }
 
+// 1回目の問い合わせに答える。PR のブランチの先頭は、origin のブランチから引く。引けなければ、PR が読めないものとして答える。
+async function commentMeta(
+  variables: Readonly<Record<string, string>>,
+  stateDir: string,
+  originsDir: string,
+  gitPath: string,
+): Promise<Answer> {
+  const number = Number.parseInt(variables.number ?? "", 10);
+  const branch = (await readText(join(stateDir, `pr-head-${number}`)))?.trim();
+  let head: string | undefined;
+  if (branch !== undefined && branch !== "") {
+    const resolved = Bun.spawnSync(
+      [
+        gitPath,
+        `--git-dir=${join(originsDir, `${variables.owner ?? ""}/${variables.name ?? ""}.git`)}`,
+        "rev-parse",
+        `refs/heads/${branch}`,
+      ],
+      { stdout: "pipe", stderr: "ignore" },
+    );
+    if (resolved.exitCode === 0) head = resolved.stdout.toString().trim();
+  }
+  const saved = await readText(commentsPath(stateDir, number));
+  const word = (await readText(join(stateDir, `pr-${number}`)))?.trim();
+  return commentMetaAnswer({
+    number,
+    head,
+    state: word === "MERGED" || word === "CLOSED" ? word : "OPEN",
+    file: saved === undefined ? undefined : parseCommentsFile(saved),
+  });
+}
+
+// PR のブランチの先頭。PR の番号から、`pr create` が覚えたブランチを引き、origin から読む。引けなければ undefined。
+// リポジトリは、PR の番号からは分からないので、origin の置き場のすべてのリポジトリを試す。
+async function pullRequestHead(
+  number: number,
+  stateDir: string,
+  originsDir: string,
+  gitPath: string,
+): Promise<string | undefined> {
+  const branch = (await readText(join(stateDir, `pr-head-${number}`)))?.trim();
+  if (branch === undefined || branch === "") return undefined;
+  for (const repository of await readRepositories(stateDir, originsDir)) {
+    const resolved = Bun.spawnSync(
+      [
+        gitPath,
+        `--git-dir=${join(originsDir, `${repository.fullName}.git`)}`,
+        "rev-parse",
+        `refs/heads/${branch}`,
+      ],
+      { stdout: "pipe", stderr: "ignore" },
+    );
+    if (resolved.exitCode === 0) return resolved.stdout.toString().trim();
+  }
+  return undefined;
+}
+
+// 2回目の問い合わせに答える。ID は PR を示さないので、置き場のすべてのコメントのファイルから引く。
+async function commentContent(
+  ids: string,
+  stateDir: string,
+  originsDir: string,
+  gitPath: string,
+): Promise<Answer> {
+  const sources: { file: FakeCommentsFile; head: string | undefined }[] = [];
+  for (const name of await readdir(stateDir)) {
+    const matched = /^comments-(\d+)\.json$/.exec(name);
+    if (matched === null) continue;
+    const saved = await readText(join(stateDir, name));
+    if (saved === undefined) continue;
+    sources.push({
+      file: parseCommentsFile(saved),
+      head: await pullRequestHead(
+        Number.parseInt(matched[1] ?? "", 10),
+        stateDir,
+        originsDir,
+        gitPath,
+      ),
+    });
+  }
+  return commentContentAnswer(ids === "" ? [] : ids.split("\n"), sources);
+}
+
 async function main(): Promise<number> {
   const [stateDir = "", originsDir = "", gitPath = "", ...args] =
     Bun.argv.slice(2);
   const call = parseGhCall(args);
   switch (call.kind) {
     case "graphql": {
-      const answer = graphqlAnswer(
-        call,
-        await readRepositories(stateDir, originsDir),
-      );
+      const answer = isCommentMetaQuery(call.query)
+        ? await commentMeta(call.variables, stateDir, originsDir, gitPath)
+        : isCommentContentQuery(call.query)
+          ? await commentContent(
+              call.variables.ids ?? "",
+              stateDir,
+              originsDir,
+              gitPath,
+            )
+          : graphqlAnswer(call, await readRepositories(stateDir, originsDir));
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);
       return answer.exitCode;
@@ -733,6 +1044,8 @@ async function main(): Promise<number> {
         return 1;
       }
       await Bun.write(counter, String(number));
+      // コメントの問い合わせが、PR のブランチの先頭を引くために、ブランチの名前を覚える。
+      await Bun.write(join(stateDir, `pr-head-${number}`), call.head);
       console.log(pullRequestUrl(call.repository, number));
       return 0;
     }

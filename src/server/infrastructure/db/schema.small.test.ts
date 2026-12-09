@@ -4,7 +4,9 @@ import { getTableName } from "drizzle-orm";
 import { getTableConfig, SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 
 import {
+  changeRequestEntries,
   changeRequests,
+  githubComments,
   products,
   repositories,
   runs,
@@ -55,12 +57,37 @@ describe("schema", () => {
     ).toEqual(["work_items", "runs", "runs"]);
   });
 
+  test("refers to the change requests from the change request entries", () => {
+    const { foreignKeys } = getTableConfig(changeRequestEntries);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["change_requests"]);
+  });
+
+  test("refers to the runs from the ledger of the GitHub comments", () => {
+    const { foreignKeys } = getTableConfig(githubComments);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["runs"]);
+  });
+
+  test("identifies a GitHub comment by its kind and its node ID", () => {
+    const { primaryKeys } = getTableConfig(githubComments);
+
+    expect(
+      primaryKeys.flatMap((key) => key.columns.map((column) => column.name)),
+    ).toEqual(["kind", "github_node_id"]);
+  });
+
   test.each([
     ["repositories", repositories, [undefined]],
     ["work_items", workItems, [undefined]],
     ["runs", runs, [undefined]],
     ["work_item_status_changes", workItemStatusChanges, [undefined, undefined]],
     ["change_requests", changeRequests, [undefined, undefined, undefined]],
+    ["github_comments", githubComments, [undefined]],
   ] as const)(
     "gives the foreign keys no ON DELETE action (%s)",
     (_case, table, expected) => {

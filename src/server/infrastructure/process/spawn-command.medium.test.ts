@@ -305,3 +305,63 @@ describe("runCommandResult", () => {
     expect(result).toEqual({ exitCode: 0, stdout: "hi\n", stderr: "" });
   });
 });
+
+describe("runCommandResult with a cap on the standard output", () => {
+  // 標準出力に `bytes` バイトを出し、そのまま長く眠るコマンド。止められなければ、期限まで返らない。
+  function printingThenSleeping(bytes: number) {
+    return [
+      "/bin/sh",
+      "-c",
+      `head -c ${bytes} /dev/zero | tr '\\0' 'x'; exec sleep 30`,
+    ];
+  }
+
+  test("returns the output that fits in the cap", async () => {
+    const result = await runCommandResult(["/bin/sh", "-c", "echo hi"], {
+      cwd: folder,
+      env: {},
+      timeoutMs: TIMEOUT_MS,
+      maxStdoutBytes: 1024,
+    });
+
+    expect(result).toEqual({ exitCode: 0, stdout: "hi\n", stderr: "" });
+  });
+
+  test("returns the output that is exactly as large as the cap", async () => {
+    const result = await runCommandResult(["/bin/sh", "-c", "printf abc"], {
+      cwd: folder,
+      env: {},
+      timeoutMs: TIMEOUT_MS,
+      maxStdoutBytes: 3,
+    });
+
+    expect(result).toEqual({ exitCode: 0, stdout: "abc", stderr: "" });
+  });
+
+  test("does not report the output that is too large as a stop at the deadline", async () => {
+    const result = await runCommandResult(printingThenSleeping(5000), {
+      cwd: folder,
+      env: { PATH: process.env.PATH ?? "" },
+      timeoutMs: TIMEOUT_MS,
+      maxStdoutBytes: 1000,
+    });
+
+    expect(result).not.toBe("stopped");
+  });
+
+  test("stops the command that prints more than the cap", async () => {
+    const started = Date.now();
+
+    const result = await runCommandResult(printingThenSleeping(5000), {
+      cwd: folder,
+      env: { PATH: process.env.PATH ?? "" },
+      timeoutMs: TIMEOUT_MS,
+      maxStdoutBytes: 1000,
+    });
+
+    expect([result, Date.now() - started < SHORT_TIMEOUT_MS * 3]).toEqual([
+      "too_large",
+      true,
+    ]);
+  });
+});

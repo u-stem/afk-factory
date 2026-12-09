@@ -1,4 +1,5 @@
 import type {
+  EntryReplyKind,
   FailureKind,
   PauseReason,
   RunPhase,
@@ -70,24 +71,61 @@ export const RUN_RESULT_LABELS = {
   canceled: "中止",
 } as const satisfies Record<RunResult, string>;
 
-/** 修正の実行(確認待ちの PR を、修正依頼で直す実行)を示す短い印。回の見出しと、進行中の行の文に出す。 */
+/** 修正の実行(確認待ちの PR を、修正依頼で直す実行)を示す短い印。進行中の行の文と、実行を始める前の回に出す。終えた回の印は、終わり方で決まる(`revisionMarkOf`)。 */
 export const REVISION_MARK = "修正";
+
+/** 修正の実行が、依頼の中身に返した答えの種類の表示名。依頼の下の答えの見出しと、CLI の見出しに出す。 */
+export const REPLY_KIND_LABELS = {
+  fix: "修正",
+  answer: "回答",
+  decline: "見送り",
+} as const satisfies Record<EntryReplyKind, string>;
+
+/**
+ * 修正の実行の印を、終わり方で決める。回の見出しと、CLI の実行の行に出す。
+ *
+ * コミットを足さずに成功で終えた実行は、答えの種類の名前で示す(答えだけなら「回答」、直さない中身があれば「見送り」)。
+ * ほかは、進行中でも、失敗や中止でも、PR を更新した実行でも、「修正」である。
+ *
+ * @param run 実行の、コミットを足さずに成功で終えたときの終わり方(`noCommitEnding`)。
+ */
+export function revisionMarkOf(run: {
+  readonly noCommitEnding: "request_answered" | "request_declined" | null;
+}): string {
+  switch (run.noCommitEnding) {
+    case "request_answered":
+      return REPLY_KIND_LABELS.answer;
+    case "request_declined":
+      return REPLY_KIND_LABELS.decline;
+    case null:
+      return REVISION_MARK;
+  }
+}
 
 /** 実行を始めていない依頼の回の、結果の位置に出す文。 */
 export const REVISION_QUEUED_RESULT = "修正待ち";
 
-/** 確認待ちの項目の、修正依頼に関わる状態。`queued` は実行を始めていない依頼がある、`failed` は一番新しい実行が失敗した修正の実行。 */
-export type RevisionState = "queued" | "failed";
+/**
+ * 確認待ちの項目の、修正依頼に関わる状態。
+ *
+ * - `queued`: 実行を始めていない依頼がある
+ * - `waiting_auto_run`: 実行を始めていない依頼があるが、自動進行が切れているので、始まらない。GitHub のコメントだけの依頼である
+ * - `failed`: 一番新しい実行が失敗した修正の実行
+ */
+export type RevisionState = "queued" | "waiting_auto_run" | "failed";
 
 // 確認待ちの行の2行目に、PR の番号の後ろへ添える文。
 const REVISION_ROW_TEXTS = {
   queued: REVISION_QUEUED_RESULT,
+  waiting_auto_run: REVISION_QUEUED_RESULT,
   failed: "修正できませんでした",
 } as const satisfies Record<RevisionState, string>;
 
 // 詳細の知らせの帯の文。一覧の行の文より、何が起きるかまで書く。
 const REVISION_NOTICE_TEXTS = {
   queued: "実行の枠が空いたら、修正を始めます",
+  waiting_auto_run:
+    "自動進行が切れているため、まだ始めません。自動進行を入れるか、画面から修正依頼か質問を足すと、始めます",
   failed: "修正できませんでした。PR は、依頼の前のままです",
 } as const satisfies Record<RevisionState, string>;
 
@@ -120,15 +158,22 @@ export function revisionNoticeText(state: RevisionState): string {
  * 中止した修正の実行は、何も出さない。利用者が自分でやめたため。
  *
  * @param item 作業項目の状態と、実行を始めていない依頼があるか。
+ *   `changeRequestWaitsForAutoRun` が真なら、その依頼は、自動進行が切れているので始まらない(`waitsForAutoRun`)。一覧は、この印を持たない。
  * @param run 一番新しい実行。修正の実行かは、PR を作った実行への参照で決める。
  * @returns 確認待ちでなければ、依頼も失敗もなければ undefined。
  */
 export function revisionStateOf(
-  item: Pick<WorkItemSummary, "status" | "changeRequestQueued">,
+  item: Pick<WorkItemSummary, "status" | "changeRequestQueued"> & {
+    readonly changeRequestWaitsForAutoRun?: boolean;
+  },
   run: Pick<WorkItemRunSummary, "originRunId" | "result"> | null | undefined,
 ): RevisionState | undefined {
   if (item.status !== "in_review") return undefined;
-  if (item.changeRequestQueued) return "queued";
+  if (item.changeRequestQueued) {
+    return item.changeRequestWaitsForAutoRun === true
+      ? "waiting_auto_run"
+      : "queued";
+  }
   return isRevisionRun(run) && run?.result === "failed" ? "failed" : undefined;
 }
 
@@ -289,7 +334,7 @@ export function stallBandTextOf(
   item: Pick<
     WorkItemSummary,
     "status" | "run" | "startBlocker" | "changeRequestQueued"
-  >,
+  > & { readonly changeRequestWaitsForAutoRun?: boolean },
   now: number,
   timeZone?: string,
 ): string | undefined {

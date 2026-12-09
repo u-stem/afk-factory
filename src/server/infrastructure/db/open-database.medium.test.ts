@@ -304,9 +304,12 @@ describe("openDatabase", () => {
 
     expect(tables).toEqual([
       ["__drizzle_migrations"],
+      ["change_request_entries"],
       ["change_requests"],
+      ["comment_intake"],
       ["counters"],
       ["factory_settings"],
+      ["github_comments"],
       ["products"],
       ["repositories"],
       ["repository_candidate_cache"],

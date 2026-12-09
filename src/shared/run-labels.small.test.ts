@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type {
+  EntryReplyKind,
   FailureKind,
   PauseReason,
   WorkItemRunSummary,
@@ -14,6 +15,9 @@ import {
   isRevisionRun,
   phaseText,
   progressNoteOf,
+  REPLY_KIND_LABELS,
+  REVISION_MARK,
+  revisionMarkOf,
   revisionNoticeText,
   revisionStateOf,
   rowNoteOf,
@@ -215,6 +219,10 @@ describe("rowNoteOf", () => {
     [
       "branch_diverged",
       "PR のブランチが、作業を始めたコミットを含まなくなったか、origin からなくなりました",
+    ],
+    [
+      "head_changed",
+      "PR の先頭が、ファクトリーが最後に push したコミットと違うか、push の記録がないため、コメントからの修正を始めませんでした",
     ],
   ] as const)("tells why a failed item failed (%s)", (failureKind, text) => {
     const failed = item("failed", {
@@ -588,6 +596,24 @@ describe("isRevisionRun", () => {
   });
 });
 
+describe("revisionMarkOf", () => {
+  test("is the revision mark for a run that did not end without a commit", () => {
+    expect(revisionMarkOf({ noCommitEnding: null })).toBe(REVISION_MARK);
+  });
+
+  test("is the answer label for a run that ended as answered", () => {
+    expect(revisionMarkOf({ noCommitEnding: "request_answered" })).toBe(
+      REPLY_KIND_LABELS.answer,
+    );
+  });
+
+  test("is the decline label for a run that ended as declined", () => {
+    expect(revisionMarkOf({ noCommitEnding: "request_declined" })).toBe(
+      REPLY_KIND_LABELS.decline,
+    );
+  });
+});
+
 describe("revisionStateOf", () => {
   const REVISION = { originRunId: "run-0", result: "failed" } as const;
   const IMPLEMENTATION = { originRunId: null, result: "succeeded" } as const;
@@ -596,6 +622,32 @@ describe("revisionStateOf", () => {
     expect(
       revisionStateOf(
         { status: "in_review", changeRequestQueued: true },
+        REVISION,
+      ),
+    ).toBe("queued");
+  });
+
+  test("is waiting for auto run while a request of comments waits and auto run is off", () => {
+    expect(
+      revisionStateOf(
+        {
+          status: "in_review",
+          changeRequestQueued: true,
+          changeRequestWaitsForAutoRun: true,
+        },
+        REVISION,
+      ),
+    ).toBe("waiting_auto_run");
+  });
+
+  test("is queued when the request does not wait for auto run", () => {
+    expect(
+      revisionStateOf(
+        {
+          status: "in_review",
+          changeRequestQueued: true,
+          changeRequestWaitsForAutoRun: false,
+        },
         REVISION,
       ),
     ).toBe("queued");
@@ -638,6 +690,10 @@ describe("revisionStateOf", () => {
 describe("revisionNoticeText", () => {
   test.each([
     ["queued", "実行の枠が空いたら、修正を始めます"],
+    [
+      "waiting_auto_run",
+      "自動進行が切れているため、まだ始めません。自動進行を入れるか、画面から修正依頼か質問を足すと、始めます",
+    ],
     ["failed", "修正できませんでした。PR は、依頼の前のままです"],
   ] as const)("says what happens next (%s)", (state, text) => {
     expect(revisionNoticeText(state)).toBe(text);
@@ -664,6 +720,18 @@ describe("stallBandTextOf", () => {
     expect(
       stallBandTextOf(item("in_review", { changeRequestQueued: true }), NOW_MS),
     ).toBe("実行の枠が空いたら、修正を始めます");
+  });
+
+  test("is the notice of the auto run for a request of comments that waits for it", () => {
+    expect(
+      stallBandTextOf(
+        {
+          ...item("in_review", { changeRequestQueued: true }),
+          changeRequestWaitsForAutoRun: true,
+        },
+        NOW_MS,
+      ),
+    ).toBe(revisionNoticeText("waiting_auto_run"));
   });
 
   test("is the notice of a failed revision for an item in review", () => {
@@ -742,6 +810,13 @@ const FAILURE_KINDS: Record<FailureKind, true> = {
   worktree_missing: true,
   config_exists: true,
   branch_diverged: true,
+  head_changed: true,
+};
+
+const REPLY_KINDS: Record<EntryReplyKind, true> = {
+  fix: true,
+  answer: true,
+  decline: true,
 };
 
 const CI_PAUSE_REASONS: Record<
@@ -756,6 +831,20 @@ describe("the shared texts", () => {
     expect(Object.keys(FAILURE_LABELS).sort()).toEqual(
       Object.keys(FAILURE_KINDS).sort(),
     );
+  });
+
+  test("have a name for every kind of reply and no other", () => {
+    expect(Object.keys(REPLY_KIND_LABELS).sort()).toEqual(
+      Object.keys(REPLY_KINDS).sort(),
+    );
+  });
+
+  test.each([
+    ["fix", "修正"],
+    ["answer", "回答"],
+    ["decline", "見送り"],
+  ] as const)("names the reply kind %s as %s", (kind, name) => {
+    expect(REPLY_KIND_LABELS[kind]).toBe(name);
   });
 
   test("have a pause sentence for every CI pause reason and no other", () => {

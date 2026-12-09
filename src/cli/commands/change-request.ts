@@ -23,8 +23,8 @@ const REQUEST_REFUSED = "この項目は今、修正を依頼できません。"
 const REQUEST_CONFLICTS: Readonly<Partial<Record<ConflictReason, string>>> = {
   not_change_requestable: REQUEST_REFUSED,
   setup_not_change_requestable: "初期設定の項目には、修正を依頼できません。",
-  change_request_queued:
-    "この項目には、実行を始めていない修正依頼が、もうあります。",
+  change_request_full:
+    "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度依頼してください。",
 };
 
 // 取り下げられないときの文。
@@ -35,7 +35,7 @@ async function runRequest(args: ParsedArgs, context: Context): Promise<void> {
   const content = await readContent(args, context);
   if (content === undefined) {
     throw usageError(
-      "修正の内容を渡してください。",
+      "修正か質問の内容を渡してください。",
       "--content か --content-file で渡します。",
     );
   }
@@ -49,9 +49,7 @@ async function runRequest(args: ParsedArgs, context: Context): Promise<void> {
     case "conflict":
       throw failure(
         REQUEST_CONFLICTS[result.reason] ?? REQUEST_REFUSED,
-        result.reason === "change_request_queued"
-          ? `取り下げるには: afkctl withdraw-change-request ${item.number}`
-          : `今の状態: ${STATUS_LABELS[item.status]}`,
+        `今の状態: ${STATUS_LABELS[item.status]}`,
       );
     case "ok":
       println(context, `${nameOf(item)}に修正を依頼しました。`);
@@ -66,13 +64,13 @@ async function runRequest(args: ParsedArgs, context: Context): Promise<void> {
 export const requestChangesCommand: CommandSpec = {
   name: "request-changes",
   group: "状態を変える",
-  summary: "確認待ちの PR を、同じ PR のまま直すよう依頼する",
+  summary: "確認待ちの PR の修正や、質問を依頼する",
   positionals: [{ name: "項目", candidates: "in-review-item" }],
   options: {
     content: {
       type: "string",
       value: "文",
-      description: "直してほしいこと。- で始まる文は = でつなぐ",
+      description: "直してほしいことか、質問。- で始まる文は = でつなぐ",
     },
     "content-file": {
       type: "string",

@@ -44,6 +44,7 @@ const CLOSED_RUN: Run = {
   humanCommitCount: null,
   originRunId: null,
   baseSha: null,
+  pushedSha: null,
 };
 
 const ITEM: WorkItem = {

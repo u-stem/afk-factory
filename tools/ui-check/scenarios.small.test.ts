@@ -3,11 +3,13 @@ import { describe, expect, test } from "bun:test";
 import { ACCENT_IDS } from "@/client/lib/accent";
 
 import {
+  ANSWERED_RUNS_PATH,
   BLOCKED_RUNS_PATH,
   buildScenarios,
   CANCELED_ITEM_PATH,
   CI_FILES_RUNS_PATH,
   CLOSED_RUNS_PATH,
+  DECLINED_RUNS_PATH,
   DETAIL_PATH,
   EMPTY_PRODUCT_PATH,
   EMPTY_PRODUCT_SETTINGS_PATH,
@@ -55,6 +57,8 @@ const IDS = {
   canceledItem: "0190-canceled",
   closedItem: "0190-closed",
   mcpItem: "0190-mcp",
+  answeredItem: "0190-answered",
+  declinedItem: "0190-declined",
   revisedItem: "0190-revised",
   failedRevisionItem: "0190-failed-revision",
   revisionItem: "0190-revision",
@@ -62,7 +66,7 @@ const IDS = {
 
 describe("buildScenarios", () => {
   test("takes 222 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(222);
+    expect(buildScenarios({}).length).toBe(230);
   });
 
   test("never takes the same shot twice", () => {
@@ -229,7 +233,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(208);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(216);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -270,6 +274,8 @@ describe("resolvePath", () => {
     [REVISED_RUNS_PATH, "/items/0190-revised/runs"],
     [FAILED_REVISION_RUNS_PATH, "/items/0190-failed-revision/runs"],
     [REVISION_RUNS_PATH, "/items/0190-revision/runs"],
+    [ANSWERED_RUNS_PATH, "/items/0190-answered/runs"],
+    [DECLINED_RUNS_PATH, "/items/0190-declined/runs"],
   ] as const)("opens the seeded thing (%s)", (path, resolved) => {
     expect(resolvePath(path, IDS)).toBe(resolved);
   });

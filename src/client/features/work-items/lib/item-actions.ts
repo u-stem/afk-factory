@@ -39,7 +39,7 @@ export const ITEM_ACTION_LABELS = {
   resume: "再開",
   cancel: "中止",
   retry: "やり直す",
-  requestChanges: "修正依頼",
+  requestChanges: "修正依頼・質問",
   // 確認待ちでは、「やり直す」は PR を閉じる。失敗と中止の「やり直す」(`retry`)と、同じ名前で、同じ状態には並ばない。
   closeAndRetry: "やり直す",
   withdraw: "依頼の取り消し",
@@ -53,7 +53,14 @@ export const ITEM_ACTION_KEYWORDS = {
   resume: ["再開", "resume"],
   cancel: ["中止", "cancel"],
   retry: ["やり直す", "retry"],
-  requestChanges: ["修正依頼", "修正", "change request", "request changes"],
+  requestChanges: [
+    "修正依頼",
+    "修正",
+    "質問",
+    "change request",
+    "request changes",
+    "question",
+  ],
   closeAndRetry: ["やり直す", "PR を閉じる", "retry", "close"],
   withdraw: ["依頼の取り消し", "取り下げ", "withdraw"],
 } as const satisfies Record<ItemAction, readonly string[]>;
@@ -96,7 +103,7 @@ export function hidesResume(
  * 確認待ちの項目で、修正依頼がどうなっているか。
  *
  * - `available`: 出せる
- * - `queued`: 実行を始めていない依頼が並んでいる。取り消せる
+ * - `queued`: 実行を始めていない依頼が並んでいる。内容を足せる。取り消せる
  * - `unavailable`: 出せない(初期設定の項目)
  */
 export type RequestAvailability = "available" | "queued" | "unavailable";
@@ -118,10 +125,10 @@ export function requestAvailabilityOf(item: {
 
 // 確認待ちの項目の操作。修正依頼の状態ごとに決まる。
 // 「やり直す」は、修正の次の手として、修正依頼の右に並べる。初期設定の項目も、やり直しは受ける(修正依頼は受けない)。
-// 依頼が並んでいる間は、先に依頼を取り消してもらうので、「依頼の取り消し」だけにする。
+// 依頼が並んでいる間は、「修正依頼」で、並んでいる依頼に内容を足せる。「やり直す」は、並んだ依頼を先に取り消してもらうので、置かない。
 const IN_REVIEW_ACTIONS = {
   available: ["requestChanges", "closeAndRetry"],
-  queued: ["withdraw"],
+  queued: ["requestChanges", "withdraw"],
   unavailable: ["closeAndRetry"],
 } as const satisfies Record<RequestAvailability, readonly ItemAction[]>;
 
@@ -131,7 +138,7 @@ const IN_REVIEW_ACTIONS = {
  * 待機中は保留、保留は保留を解く、進行中は一時停止と中止、一時停止は再開と中止、失敗はやり直すと中止、中止はやり直す。
  * 失敗の中止は、消さずに要対応のタブから外すため。
  * 「再開」を隠す一時停止(`hidesResume`)は、中止だけにする。
- * 確認待ちは、修正依頼を出せれば修正依頼とやり直す、並んでいる依頼があれば依頼の取り消しだけ、初期設定の項目はやり直すだけを置く。
+ * 確認待ちは、修正依頼を出せれば修正依頼とやり直す、並んでいる依頼があれば修正依頼と依頼の取り消し、初期設定の項目はやり直すだけを置く。
  * 確認待ちは、PR を閉じたときだけ中止になるので、中止は置かない。確認待ちの「やり直す」は、PR を閉じてから、やり直す。
  *
  * @param status 作業項目の状態。

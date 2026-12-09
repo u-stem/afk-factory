@@ -41,14 +41,25 @@ import {
 import { cn } from "@/client/lib/utils";
 import { formatDateTime } from "@/shared/date-format";
 import {
+  GITHUB_SOURCE_LABEL,
+  hasGithubEntry,
+  OUTDATED_LABEL,
+  WITHDRAW_GITHUB_NOTE,
+} from "@/shared/request-entry-text";
+import {
   isRevisionRun,
+  REPLY_KIND_LABELS,
   REVISION_MARK,
   REVISION_QUEUED_RESULT,
+  revisionMarkOf,
   RUN_RESULT_LABELS,
 } from "@/shared/run-labels";
 
-/** 実行を始めていない修正依頼。詳細の応答の `changeRequest` で、内容と依頼した時刻(ISO 8601)を持つ。 */
+/** 実行を始めていない修正依頼。詳細の応答の `changeRequest` で、中身と依頼した時刻(ISO 8601)を持つ。 */
 type QueuedRequest = NonNullable<WorkItemDetail["changeRequest"]>;
+
+/** 修正依頼の中身1件。修正の実行が答えを返していれば、`reply` を持つ。 */
+type RequestEntry = QueuedRequest["entries"][number];
 
 // 失敗した回の中身。理由の文、通らなかった検証の名前、出力の末尾を出す。何を出すかは attemptFailureOf が決める。
 // 理由の文は、見出しの形(少し強い文字)にし、その下の説明の文と見分ける。知らせの帯に出ている回では省く。
@@ -140,10 +151,11 @@ function AttemptPullRequest({
 }
 
 // 修正の実行を示す小さな印。回数と結果の間に置く。枠線は、色ではなく形で区別するため、控えめなトークンにする。
-function RevisionMark() {
+// 文字は終わり方で替わる(revisionMarkOf)。色は替えない。
+function RevisionMark({ mark }: { mark: string }) {
   return (
     <span className="rounded-full border border-border px-2 text-[11px] leading-[18px] text-muted-foreground">
-      {REVISION_MARK}
+      {mark}
     </span>
   );
 }
@@ -151,25 +163,69 @@ function RevisionMark() {
 // 回の見出しの、回数と結果。修正の実行には、回数の後ろに印を置く。
 function AttemptTitle({
   attempt,
-  revision,
+  revisionMark,
   result,
 }: {
   attempt: number;
-  revision: boolean;
+  revisionMark: string | undefined;
   result: string;
 }) {
   return (
     <span className="flex items-center gap-2">
       <span className="font-semibold">{attemptText(attempt)}</span>
-      {revision && <RevisionMark />}
+      {revisionMark !== undefined && <RevisionMark mark={revisionMark} />}
       <span>{result}</span>
     </span>
   );
 }
 
+// 修正の実行が、依頼の中身1件に返した答え。種類の名前を小さく出し、その下に、そのままの文字で出す。
+// 答えはエージェントの出力なので、Markdown としても、リンクとしても読まない。行の区切りは残す。
+// 依頼の文と見分けるため、左に細い線を引く。色では分けない。
+// ダークでは、区切り線の色だと背景に沈むので、薄めた文字の色にする(回の左の縦の線と同じ)。
+function EntryReply({ reply }: { reply: NonNullable<RequestEntry["reply"]> }) {
+  return (
+    <div className="mt-1.5 border-l-2 border-border pl-3 dark:border-muted-foreground/30">
+      <p className="text-xs text-muted-foreground">
+        {REPLY_KIND_LABELS[reply.kind]}
+      </p>
+      <p className="mt-0.5 text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
+        <Phrases text={reply.body} />
+      </p>
+    </div>
+  );
+}
+
+// GitHub のコメントの出どころ。小さく控えめな文字で、文の上に置く。「GitHub」、コメントを付けた場所、差分が変わった印の順である。
+// 場所のファイルは、リポジトリが決めた名前なので、コードの字体で、どこでも折る。画面で打った中身には、何も出さない。
+function EntrySource({
+  github,
+}: {
+  github: NonNullable<RequestEntry["github"]>;
+}) {
+  const { location } = github;
+  return (
+    <p className="mb-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
+      <span>{GITHUB_SOURCE_LABEL}</span>
+      {location !== null && (
+        <span className="font-mono break-all">{location}</span>
+      )}
+      {github.outdated && <span>{OUTDATED_LABEL}</span>}
+    </p>
+  );
+}
+
 // 修正の実行に頼んだことを、そのままの文字で出す。行の区切りを残し、Markdown や HTML としては読まない(信頼しないデータ)。
+// 中身は、並び順に、1件ずつの段落にする。GitHub のコメントには、出どころを文の上に出す。答えがあれば、その中身の下に出す。
 // 見た目は、失敗の出力の箱と同じ控えめなトークンにする。
-function RequestContent({ content }: { content: string }) {
+// `withdrawNote` が真なら、並んでいる依頼の取り消しで、GitHub のコメントを受け取り直さないことを、箱の下に添える。
+function RequestContent({
+  entries,
+  withdrawNote = false,
+}: {
+  entries: readonly RequestEntry[];
+  withdrawNote?: boolean;
+}) {
   const labelId = useId();
   return (
     <div
@@ -180,9 +236,20 @@ function RequestContent({ content }: { content: string }) {
       <p id={labelId} className="text-xs text-muted-foreground">
         {REQUEST_CONTENT_LABEL}
       </p>
-      <p className="mt-1 text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
-        <Phrases text={content} />
-      </p>
+      {entries.map((entry, index) => (
+        <div key={entry.id} className={cn(index === 0 ? "mt-1" : "mt-3")}>
+          {entry.github !== null && <EntrySource github={entry.github} />}
+          <p className="text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
+            <Phrases text={entry.body} />
+          </p>
+          {entry.reply !== null && <EntryReply reply={entry.reply} />}
+        </div>
+      ))}
+      {withdrawNote && hasGithubEntry(entries) && (
+        <p className="mt-3 text-xs text-muted-foreground text-pretty">
+          <Phrases text={WITHDRAW_GITHUB_NOTE} />
+        </p>
+      )}
     </div>
   );
 }
@@ -401,7 +468,7 @@ function Attempt({
         title={
           <AttemptTitle
             attempt={run.attempt}
-            revision={isRevisionRun(run)}
+            revisionMark={isRevisionRun(run) ? revisionMarkOf(run) : undefined}
             result={RUN_RESULT_LABELS[run.result]}
           />
         }
@@ -422,7 +489,7 @@ function Attempt({
           {/* 修正の実行は、頼まれたことを段階の並びの上に出す。 */}
           {run.changeRequest !== null && (
             <div className="pb-3">
-              <RequestContent content={run.changeRequest.content} />
+              <RequestContent entries={run.changeRequest.entries} />
             </div>
           )}
           <RunProgress progress={stageProgress(run, fixLimit)} />
@@ -491,7 +558,7 @@ function QueuedAttempt({
         title={
           <AttemptTitle
             attempt={attempt}
-            revision
+            revisionMark={REVISION_MARK}
             result={REVISION_QUEUED_RESULT}
           />
         }
@@ -505,7 +572,7 @@ function QueuedAttempt({
       />
       <div id={bodyId}>
         <AttemptBody show={open}>
-          <RequestContent content={request.content} />
+          <RequestContent entries={request.entries} withdrawNote />
         </AttemptBody>
       </div>
     </AttemptItem>

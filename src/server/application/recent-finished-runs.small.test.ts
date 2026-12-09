@@ -45,6 +45,7 @@ function run(id: string): Run {
     humanCommitCount: null,
     originRunId: null,
     baseSha: null,
+    pushedSha: null,
   };
 }
 

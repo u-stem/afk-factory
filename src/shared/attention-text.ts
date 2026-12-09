@@ -19,7 +19,7 @@ export type AttentionEntry = Factory["attention"][number];
  * 人の出番の種類ごとに、通知する場面を説明する文。設定の画面の通知のページが並べる。
  *
  * 種類の一覧から導いた型(`AttentionEntry["kind"]`)で受けるので、サーバーが人の出番の種類を足すと、ここに文を足すまで型検査が通らない。
- * 並びは、サーバーが集める順(着手、確認待ち、判断、失敗、修正依頼)である。
+ * 並びは、サーバーが集める順(着手、確認待ち、判断、失敗、修正依頼の失敗、修正依頼への答え、修正依頼の見送り、コメントの受け取りの停止)である。
  */
 export const ATTENTION_CONDITIONS = {
   start_blocked:
@@ -28,6 +28,9 @@ export const ATTENTION_CONDITIONS = {
   decision_needed: "ワークフローの変更で、人の承認を待っているとき",
   repeated_failure: "同じ理由の失敗が続いたとき",
   change_request_failed: "修正依頼に対応できなかったとき",
+  change_request_answered: "修正依頼に、コミットを足さずに答えたとき",
+  change_request_declined: "修正依頼の、直さないと決めたものがあるとき",
+  comment_intake_paused: "GitHub のコメントの受け取りを止めたとき",
 } as const satisfies Record<AttentionEntry["kind"], string>;
 
 /** 人の出番の文。題には、何が起きたか、何をしてほしいかを、本文には、何が止まっているかを出す。 */
@@ -40,12 +43,19 @@ const REPEATED_FAILURE_TITLE = "同じ理由の失敗が続いています";
 
 const CHANGE_REQUEST_FAILED_TITLE = "修正依頼に対応できませんでした";
 
+const CHANGE_REQUEST_ANSWERED_TITLE = "修正依頼に答えました";
+
+const CHANGE_REQUEST_DECLINED_TITLE = "修正依頼を見送りました";
+
+const COMMENT_INTAKE_PAUSED_TITLE = "GitHub のコメントの受け取りを止めました";
+
 /**
  * 人の出番の1件を、題と本文の文にする。ブラウザの通知と、`afkctl status` が使う。
  *
  * 文は、ファクトリーの知らせと、一覧の行が使うものと同じ(`START_BLOCKED_TEXTS`、`CI_PAUSE_TEXTS`、`FAILURE_TEXTS`)。
  * 失敗の繰り返しの本文は、失敗の文だけにする。2つの失敗は別の項目のものでもあり、項目の名前を出すと、その項目が2回失敗したと読めるため。
- * 修正依頼に対応できなかったときの本文は、項目の名前にする。失敗した実行が、その項目のものであるため。
+ * 修正依頼に対応できなかったときと、答えたときと、見送ったときの本文は、項目の名前にする。その実行が、その項目のものであるため。
+ * GitHub のコメントの受け取りを止めたときの本文も、項目の名前にする。止めたのが、その項目の PR であるため。
  *
  * @param entry 人の出番の1件。
  * @returns 題と本文。
@@ -71,5 +81,11 @@ export function attentionText(entry: AttentionEntry): AttentionText {
       };
     case "change_request_failed":
       return { title: CHANGE_REQUEST_FAILED_TITLE, body: entry.title };
+    case "change_request_answered":
+      return { title: CHANGE_REQUEST_ANSWERED_TITLE, body: entry.title };
+    case "change_request_declined":
+      return { title: CHANGE_REQUEST_DECLINED_TITLE, body: entry.title };
+    case "comment_intake_paused":
+      return { title: COMMENT_INTAKE_PAUSED_TITLE, body: entry.title };
   }
 }

@@ -63,6 +63,7 @@ const DETAIL: WorkItemDetail = {
   startBlocker: "no_product",
   configIssues: null,
   canceledMidRun: false,
+  commentIntake: null,
   changeRequest: null,
   status: "todo",
   position: 4,
@@ -113,7 +114,9 @@ const FAILED_RUN: ListedRun = {
   humanCommitCount: null,
   originRunId: null,
   baseSha: null,
+  pushedSha: null,
   prClosed: false,
+  noCommitEnding: null,
   changeRequest: null,
 };
 
@@ -178,6 +181,18 @@ const FACTORY: Factory = {
       key: "change_request:run-2",
       kind: "change_request_failed",
       failureKind: "branch_diverged",
+      workItemId: ID,
+      title: "Add a work item",
+    },
+    {
+      key: "change_request:run-3",
+      kind: "change_request_answered",
+      workItemId: ID,
+      title: "Add a work item",
+    },
+    {
+      key: "change_request:run-4",
+      kind: "change_request_declined",
       workItemId: ID,
       title: "Add a work item",
     },

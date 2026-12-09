@@ -8,12 +8,14 @@ import {
   isNotNull,
   lt,
   ne,
+  not,
+  or,
   type SQL,
+  sql,
 } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import type { MetricsSource } from "@/server/application/ports/metrics-source";
-import { HUMAN_CHANGE_REQUEST_SOURCE } from "@/server/domain/change-request";
 import type {
   MetricsPeriod,
   PullRequestOutcome,
@@ -74,9 +76,17 @@ function reviewTimes(
   return times;
 }
 
-// PR を作った実行ごとに、人が出した修正依頼のうち、実行を始めたものの数。
+// 実行の、状態の履歴の行(`reason` は理由)があるかを問う条件。
+function hasStatusChange(reason: string): SQL {
+  return sql`exists (select 1 from ${workItemStatusChanges} where ${workItemStatusChanges.runId} = ${changeRequests.runId} and ${workItemStatusChanges.reason} = ${reason})`;
+}
+
+// PR を作った実行ごとに、人が頼んだ修正依頼の数。実行を始めた依頼のうち、次の2つを除く。
+// - 質問に答えただけで終えた実行(履歴の理由 `request_answered`)。人が直しを求めたのではない
+// - PR がマージされるか閉じられて、中止になった実行。人の「中止」は、履歴に理由 `cancel` の行を残すが、PR の終わりによる中止は、実行の行を残さない
 // 実行を始めていない依頼(待っているものと、始める前に取り下げたもの)は、人の手が入ったとは数えない。
 // 取り下げた時刻は見ない。実行を始めた後に取り下げても、その実行は動いたため。
+// コミットを足した実行、失敗した実行、進行中の実行、直さないと決めた実行(`request_declined`)、人が中止した実行は数える。
 function humanChangeRequestCounts(
   db: AppDatabase,
   runIds: readonly string[],
@@ -87,11 +97,13 @@ function humanChangeRequestCounts(
   const rows = db
     .select({ runId: changeRequests.originRunId, total: count() })
     .from(changeRequests)
+    .innerJoin(runs, eq(runs.id, changeRequests.runId))
     .where(
       and(
         inArray(changeRequests.originRunId, [...runIds]),
-        eq(changeRequests.source, HUMAN_CHANGE_REQUEST_SOURCE),
         isNotNull(changeRequests.runId),
+        not(hasStatusChange("request_answered")),
+        or(ne(runs.result, "canceled"), hasStatusChange("cancel")),
       ),
     )
     .groupBy(changeRequests.originRunId)

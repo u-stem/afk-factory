@@ -57,6 +57,10 @@ import type { UpdateFactorySettings } from "@/server/application/update-factory-
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
 import type { WithdrawChangeRequest } from "@/server/application/withdraw-change-request";
 import {
+  type ChangeRequestEntry,
+  entryLocation,
+} from "@/server/domain/change-request";
+import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
   type MergedExtensions,
@@ -430,16 +434,44 @@ export function toDetailResponse(item: WorkItemDetail) {
     startBlocker: item.startBlocker,
     configIssues: item.configIssues,
     canceledMidRun: item.canceledMidRun,
+    // GitHub のコメントの受け取りの状態。画面が、止めている理由を出す。MCP の入口には出さない。
+    commentIntake: item.commentIntake,
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null
         ? null
         : {
-            content: item.changeRequest.content,
+            entries: item.changeRequest.entries.map(toEntryResponse),
             requestedAt: item.changeRequest.requestedAt.toISOString(),
           },
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
+  };
+}
+
+// 修正依頼の中身1件。画面と CLI が、種別と文と、修正の実行の答えを出す。
+// 答えは、エージェントの出力なので、画面と CLI は平文で出す。MCP の入口には、出さない。
+function toEntryResponse(entry: ChangeRequestEntry) {
+  return {
+    id: entry.id,
+    kind: entry.kind,
+    body: entry.body,
+    // GitHub のコメントの出どころ。画面と CLI が、出どころの印に使う。`location` は `ファイル:行` で、ファイルを持たない種別は null になる。
+    github:
+      entry.github === null
+        ? null
+        : {
+            location: entryLocation(entry.github) ?? null,
+            outdated: entry.github.outdated,
+          },
+    reply:
+      entry.reply === null
+        ? null
+        : {
+            kind: entry.reply.kind,
+            body: entry.reply.body,
+            repliedAt: entry.reply.repliedAt.toISOString(),
+          },
   };
 }
 
@@ -541,6 +573,8 @@ export function toRunResponse(run: ListedRun) {
     closeReason: run.closeReason,
     // 画面が、閉じた理由を選ぶ並びを置く回を決める。
     prClosed: run.prClosed,
+    // コミットを足さずに成功で終えた実行の終わり方。画面が、修正の実行の印を終わり方で決める。
+    noCommitEnding: run.noCommitEnding,
     // 修正の実行は、PR を作った実行を指す。PR を作る実行は null。
     originRunId: run.originRunId,
     // 修正の実行を始めた依頼。画面が、実行ごとに何を頼んだかを出す。
@@ -548,8 +582,7 @@ export function toRunResponse(run: ListedRun) {
       run.changeRequest === null
         ? null
         : {
-            content: run.changeRequest.content,
-            source: run.changeRequest.source,
+            entries: run.changeRequest.entries.map(toEntryResponse),
             requestedAt: run.changeRequest.requestedAt.toISOString(),
           },
   };

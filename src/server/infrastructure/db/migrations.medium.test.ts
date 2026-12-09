@@ -974,8 +974,8 @@ describe("0041_add_change_requests", () => {
     columns: { workItemId?: string; originRunId?: string; runId?: string } = {},
   ) {
     db.run(
-      `INSERT INTO change_requests (id, work_item_id, origin_run_id, source, content, requested_at, run_id)
-       VALUES (?, ?, ?, 'human', 'Fix it', 0, ?)`,
+      `INSERT INTO change_requests (id, work_item_id, origin_run_id, requested_at, run_id)
+       VALUES (?, ?, ?, 0, ?)`,
       [
         id,
         columns.workItemId ?? "item-a",
@@ -1120,8 +1120,8 @@ describe("0044_unique_queued_change_request", () => {
   ) {
     const item = columns.item ?? "item-a";
     db.run(
-      `INSERT INTO change_requests (id, work_item_id, origin_run_id, source, content, requested_at, run_id, withdrawn_at)
-       VALUES (?, ?, ?, 'human', 'Fix it', 0, ?, ?)`,
+      `INSERT INTO change_requests (id, work_item_id, origin_run_id, requested_at, run_id, withdrawn_at)
+       VALUES (?, ?, ?, 0, ?, ?)`,
       [
         id,
         item,
@@ -1157,5 +1157,97 @@ describe("0044_unique_queued_change_request", () => {
     insertRequest("b", { withdrawnAt: 2 });
 
     expect(() => insertRequest("c")).not.toThrow();
+  });
+});
+
+describe("0047_move_change_request_content", () => {
+  const FILE = "0047_move_change_request_content.sql";
+  const DROP_FILE = "0048_drop_change_request_content_and_source.sql";
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES ('item-a', 't', 'feature', '', 0, 'todo', 0, 0, 1)`,
+    );
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+       VALUES ('run-1', 'item-a', 1, 'acme/web', 'feature/afk-1', 'preparing', 0, 'succeeded', 0, 0, 0),
+              ('run-2', 'item-a', 2, 'acme/web', 'feature/afk-1', 'preparing', 0, 'succeeded', 0, 0, 0)`,
+    );
+    db.run(
+      `INSERT INTO change_requests (id, work_item_id, origin_run_id, source, content, requested_at, run_id, withdrawn_at)
+       VALUES ('req-a', 'item-a', 'run-1', 'human', 'Fix it', 0, 'run-2', NULL),
+              ('req-b', 'item-a', 'run-1', 'human', ?, 5, NULL, 9)`,
+      ["Then\nthis"],
+    );
+    runMigration(FILE);
+  });
+
+  test("turns the content of each request into one screen entry at position 0", () => {
+    expect(
+      db
+        .query(
+          "SELECT change_request_id, position, kind, body FROM change_request_entries ORDER BY change_request_id",
+        )
+        .values(),
+    ).toEqual([
+      ["req-a", 0, "screen", "Fix it"],
+      ["req-b", 0, "screen", "Then\nthis"],
+    ]);
+  });
+
+  test("gives the entry an ID that follows from the request", () => {
+    expect(
+      db.query("SELECT id FROM change_request_entries ORDER BY id").values(),
+    ).toEqual([["entry-req-a"], ["entry-req-b"]]);
+  });
+
+  test("leaves the github and reply columns empty", () => {
+    expect(
+      db
+        .query(
+          "SELECT github_node_id, path, outdated, commented_at, reply_kind, reply_body, replied_at FROM change_request_entries WHERE change_request_id = 'req-a'",
+        )
+        .values(),
+    ).toEqual([[null, null, null, null, null, null, null]]);
+  });
+
+  test("keeps the run and the withdrawal of the request", () => {
+    runMigration(DROP_FILE);
+
+    expect(
+      db
+        .query(
+          "SELECT id, requested_at, run_id, withdrawn_at FROM change_requests ORDER BY id",
+        )
+        .values(),
+    ).toEqual([
+      ["req-a", 0, "run-2", null],
+      ["req-b", 5, null, 9],
+    ]);
+  });
+
+  test("drops the content and the source after the move", () => {
+    runMigration(DROP_FILE);
+
+    expect(
+      db
+        .query(
+          "SELECT name FROM pragma_table_info('change_requests') WHERE name IN ('content', 'source')",
+        )
+        .values(),
+    ).toEqual([]);
+  });
+
+  test("refuses an entry of a request that does not exist", () => {
+    db.run("PRAGMA foreign_keys = ON");
+
+    expect(() =>
+      db.run(
+        `INSERT INTO change_request_entries (id, change_request_id, position, kind, body)
+         VALUES ('e', 'missing', 0, 'screen', 'x')`,
+      ),
+    ).toThrow("FOREIGN KEY constraint failed");
   });
 });

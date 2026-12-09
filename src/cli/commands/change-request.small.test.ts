@@ -99,7 +99,7 @@ describe("afkctl request-changes", () => {
 
     expect([result.code, result.stderr]).toEqual([
       2,
-      "afkctl: 修正の内容を渡してください。\n  --content か --content-file で渡します。\n  使い方: afkctl request-changes --help\n",
+      "afkctl: 修正か質問の内容を渡してください。\n  --content か --content-file で渡します。\n  使い方: afkctl request-changes --help\n",
     ]);
   });
 
@@ -160,9 +160,9 @@ describe("afkctl request-changes", () => {
       "今の状態: 確認待ち",
     ],
     [
-      "change_request_queued",
-      "この項目には、実行を始めていない修正依頼が、もうあります。",
-      "取り下げるには: afkctl withdraw-change-request 16",
+      "change_request_full",
+      "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度依頼してください。",
+      "今の状態: 確認待ち",
     ],
     [
       "not_resumable",

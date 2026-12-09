@@ -54,7 +54,9 @@ const STATE_AT = {
 } as const satisfies Record<Exclude<RunResult, "succeeded">, StageState>;
 
 function stateOf(index: number, at: number, result: RunResult): StageState {
-  if (result === "succeeded") return "done";
+  // 成功した実行は、最後に着いた段階までを終えている。並びにない段階で成功したときは、すべてを終えたとみなす。
+  if (result === "succeeded")
+    return at === -1 || index <= at ? "done" : "upcoming";
   if (at === -1 || index > at) return "upcoming";
   if (index < at) return "done";
   return STATE_AT[result];
@@ -65,7 +67,8 @@ function stateOf(index: number, at: number, result: RunResult): StageState {
  *
  * 終えた段階は `done`、今の段階は `current`、まだの段階は `upcoming` にする。
  * 失敗、一時停止、中止した実行が止まった段階は、その結果の状態(`failed`、`paused`、`canceled`)にする。
- * 成功した実行は、すべての段階を終えている。
+ * 成功した実行は、最後に着いた段階までを終えている。PR を更新した実行は、最後の段階に着く。
+ * 答えだけで終えた修正の実行(コミットを足さなかった実行)は、検証で終わる。PR の段階は、通らないので、並びに出さない。
  *
  * @param run 実行の段階、結果、直しに入った回数。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、分母を出さない。
@@ -83,15 +86,22 @@ export function stageProgress(
 ): StageProgress {
   const id = stageIdOf(run.phase);
   const at = stages.findIndex((stage) => stage.id === id);
-  const shown = run.result === "succeeded" ? stages.length - 1 : at;
+  // PR の段階の前で成功した実行は、PR の段階を通っていない。まだの印を残さず、並びから外す。
+  const publishing = stages.findIndex((stage) => stage.id === "publishing");
+  const passed =
+    run.result === "succeeded" && at !== -1 && at < publishing
+      ? stages.slice(0, at + 1)
+      : stages;
+  const shown =
+    run.result === "succeeded" && at === -1 ? stages.length - 1 : at;
   const stage = stages[shown];
   return {
-    stages: stages.map((item, index) => ({
+    stages: passed.map((item, index) => ({
       ...item,
       state: stateOf(index, at, run.result),
     })),
     label: stage?.label ?? PHASE_LABELS[id],
-    position: stage === undefined ? undefined : `${shown + 1}/${stages.length}`,
+    position: stage === undefined ? undefined : `${shown + 1}/${passed.length}`,
     fixNote:
       run.phase === "fixing"
         ? phaseText(run.phase, run.fixCount, fixLimit)

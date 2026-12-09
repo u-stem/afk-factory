@@ -10,6 +10,7 @@ import { createApprovePush } from "@/server/application/approve-push";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
+import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
@@ -193,6 +194,7 @@ beforeEach(() => {
       runs: runRepository,
       changeRequests: changeRequestRepository,
       blocks,
+      holds: createCommentIntakeHolds(),
     }),
     updateWorkItem: createUpdateWorkItem({
       repository,
@@ -264,6 +266,7 @@ beforeEach(() => {
         lastRateLimit: () => null,
       },
       runs: runRepository,
+      changeRequests: createSqliteChangeRequestRepository(db),
       control,
       finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
       workItems: repository,
@@ -512,6 +515,7 @@ describe("assembled API", () => {
         startBlocker: "no_product",
         configIssues: null,
         canceledMidRun: false,
+        commentIntake: null,
         changeRequest: null,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
@@ -1210,6 +1214,7 @@ describe("assembled factory API", () => {
 
     expect(await get(`/api/work-items/${id}`)).toMatchObject({
       canceledMidRun: true,
+      commentIntake: null,
     });
   });
 
@@ -1540,33 +1545,65 @@ describe("assembled change request API", () => {
     await requestChanges(id, { content: "  Fix it  " });
 
     expect(await get(`/api/work-items/${id}`)).toMatchObject({
-      changeRequest: { content: "Fix it", requestedAt: expect.any(String) },
+      changeRequest: {
+        entries: [{ id: expect.any(String), kind: "screen", body: "Fix it" }],
+        requestedAt: expect.any(String),
+      },
     });
   });
 
-  test("stores a human request for the run that created the pull request", async () => {
+  test("stores the request for the run that created the pull request", async () => {
     const id = await addInReviewItem();
 
     await requestChanges(id, { content: "Fix it" });
 
     expect(
-      db.values(sql`SELECT source, origin_run_id, run_id FROM change_requests`),
-    ).toEqual([["human", "run-1", null]]);
+      db.values(sql`SELECT origin_run_id, run_id FROM change_requests`),
+    ).toEqual([["run-1", null]]);
   });
 
-  test("answers 409 with a reason when a request is already queued", async () => {
+  test("stores the text as one screen entry", async () => {
+    const id = await addInReviewItem();
+
+    await requestChanges(id, { content: "Fix it" });
+
+    expect(
+      db.values(sql`SELECT position, kind, body FROM change_request_entries`),
+    ).toEqual([[0, "screen", "Fix it"]]);
+  });
+
+  test("answers 204 when a request is already queued", async () => {
     const id = await addInReviewItem();
     await requestChanges(id, { content: "Fix it" });
 
     const response = await requestChanges(id, { content: "Fix it too" });
 
-    expect({
-      status: response.status,
-      body: await response.json(),
-    }).toEqual({
-      status: 409,
-      body: { error: "Conflict", reason: "change_request_queued" },
-    });
+    expect(response.status).toBe(204);
+  });
+
+  test("adds the second text to the queued request as another screen entry", async () => {
+    const id = await addInReviewItem();
+    await requestChanges(id, { content: "Fix it" });
+
+    await requestChanges(id, { content: "Fix it too" });
+
+    expect(
+      db.values(
+        sql`SELECT position, kind, body FROM change_request_entries ORDER BY position`,
+      ),
+    ).toEqual([
+      [0, "screen", "Fix it"],
+      [1, "screen", "Fix it too"],
+    ]);
+  });
+
+  test("keeps one request when a second text is added to the queued one", async () => {
+    const id = await addInReviewItem();
+    await requestChanges(id, { content: "Fix it" });
+
+    await requestChanges(id, { content: "Fix it too" });
+
+    expect(db.values(sql`SELECT count(*) FROM change_requests`)).toEqual([[1]]);
   });
 
   test("answers 409 with a reason for an item that is not in review", async () => {
@@ -1713,8 +1750,13 @@ describe("assembled revision run API", () => {
           id: "run-2",
           originRunId: "run-1",
           changeRequest: {
-            content: "Rename the helper.",
-            source: "human",
+            entries: [
+              {
+                id: expect.any(String),
+                kind: "screen",
+                body: "Rename the helper.",
+              },
+            ],
             requestedAt: expect.any(String),
           },
         },

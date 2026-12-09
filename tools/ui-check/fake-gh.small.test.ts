@@ -1,11 +1,24 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  INTAKE_QUIET_PERIOD_MS,
+  isQuiet,
+} from "@/server/domain/github-comment";
+
+import {
+  commentContentAnswer,
+  commentMetaAnswer,
+  commentsPath,
+  commentUpdatedAt,
   fakeBlobId,
+  type FakeCommentsFile,
   fakeNodeId,
   type FakeRepository,
   fakeRepository,
   graphqlAnswer,
+  isCommentContentQuery,
+  isCommentMetaQuery,
+  parseCommentsFile,
   parseGhCall,
   pullRequestUrl,
   repositoryOverridePath,
@@ -13,6 +26,7 @@ import {
   SAFE_CI,
   stateJson,
   VIEWER_LOGIN,
+  VIEWER_USER_ID,
 } from "./fake-gh";
 
 describe("parseGhCall", () => {
@@ -58,6 +72,20 @@ describe("parseGhCall", () => {
       "graphql query",
       ["api", "graphql", "-f", "query=query { x }", "-f", "id=R_1"],
       { kind: "graphql", query: "query { x }", variables: { id: "R_1" } },
+    ],
+    [
+      "graphql query with typed fields",
+      ["api", "graphql", "-f", "query=q", "-F", "number=7", "-F", "on=true"],
+      {
+        kind: "graphql",
+        query: "q",
+        variables: { number: "7", on: "true" },
+      },
+    ],
+    [
+      "graphql query with a list",
+      ["api", "graphql", "-f", "query=q", "-f", "ids[]=a", "-f", "ids[]=b"],
+      { kind: "graphql", query: "q", variables: { ids: "a\nb" } },
     ],
     [
       "CI query",
@@ -596,5 +624,206 @@ describe("restAnswer", () => {
         own,
       ]).exitCode,
     ).toBe(2);
+  });
+});
+
+const FILE: FakeCommentsFile = {
+  since: "2026-12-09T00:00:00.000Z",
+  comments: [
+    { kind: "issue_comment", id: "IC_1", databaseId: 11, body: "overall" },
+    {
+      kind: "review_comment",
+      id: "RC_1",
+      databaseId: 12,
+      body: "on a line",
+      path: "src/a.ts",
+      line: 4,
+      diffHunk: "@@ -1 +1 @@\n+x",
+    },
+  ],
+};
+
+const HEAD = "a".repeat(40);
+
+function metaPullRequest(file: FakeCommentsFile | undefined) {
+  const answer = commentMetaAnswer({
+    number: 7,
+    head: HEAD,
+    state: "OPEN",
+    file,
+  });
+  return JSON.parse(answer.stdout).data.repository.pullRequest;
+}
+
+describe("comment queries", () => {
+  test("tells the first query from the second", () => {
+    expect([
+      isCommentMetaQuery("{ reviewThreads(first: 50) }"),
+      isCommentContentQuery("{ nodes(ids: $ids) }"),
+      isCommentMetaQuery("{ nodes(ids: $ids) }"),
+    ]).toEqual([true, true, false]);
+  });
+
+  test("answers the pull request as owned by the viewer", () => {
+    const data = JSON.parse(
+      commentMetaAnswer({ number: 7, head: HEAD, state: "OPEN", file: FILE })
+        .stdout,
+    ).data;
+
+    expect([data.viewer.id, data.repository.pullRequest.author.id]).toEqual([
+      VIEWER_USER_ID,
+      VIEWER_USER_ID,
+    ]);
+  });
+
+  test("answers the head of the branch", () => {
+    expect(metaPullRequest(FILE).headRefOid).toBe(HEAD);
+  });
+
+  test("puts the conversation comment under comments", () => {
+    expect(
+      metaPullRequest(FILE).comments.nodes.map(
+        (node: { id: string }) => node.id,
+      ),
+    ).toEqual(["IC_1"]);
+  });
+
+  test("puts the line comment in its own thread", () => {
+    expect(
+      metaPullRequest(FILE).reviewThreads.nodes.map(
+        (thread: { id: string; comments: { nodes: { id: string }[] } }) => [
+          thread.id,
+          thread.comments.nodes.map((node) => node.id),
+        ],
+      ),
+    ).toEqual([["PRRT_RC_1", ["RC_1"]]]);
+  });
+
+  test("writes the comments by the viewer, created at the time of the file", () => {
+    const node = metaPullRequest(FILE).comments.nodes[0];
+
+    expect([node.author.id, node.createdAt]).toEqual([
+      VIEWER_USER_ID,
+      FILE.since,
+    ]);
+  });
+
+  test("writes the update before the creation by the quiet period and a margin", () => {
+    const node = metaPullRequest(FILE).comments.nodes[0];
+
+    expect(Date.parse(FILE.since) - Date.parse(node.updatedAt)).toBe(
+      INTAKE_QUIET_PERIOD_MS + 3000,
+    );
+  });
+
+  test("makes the time of the update of a comment old enough for the server to receive it", () => {
+    const node = metaPullRequest(FILE).comments.nodes[0];
+
+    expect(
+      isQuiet([{ updatedAt: new Date(node.updatedAt) }], new Date(FILE.since)),
+    ).toBe(true);
+  });
+
+  test("answers the same update time in both queries", () => {
+    const [content] = JSON.parse(
+      commentContentAnswer(["IC_1"], [{ file: FILE, head: HEAD }]).stdout,
+    ).data.nodes;
+
+    expect(content.updatedAt).toBe(
+      metaPullRequest(FILE).comments.nodes[0].updatedAt,
+    );
+  });
+
+  test("never answers a body, path or diff hunk in the first query", () => {
+    const text = commentMetaAnswer({
+      number: 7,
+      head: HEAD,
+      state: "OPEN",
+      file: FILE,
+    }).stdout;
+
+    expect(/overall|on a line|src\/a\.ts|@@/.test(text)).toBe(false);
+  });
+
+  test("answers no comments without a file", () => {
+    expect(metaPullRequest(undefined).comments.nodes).toEqual([]);
+  });
+
+  test("answers no pull request when the head is unknown", () => {
+    const answer = commentMetaAnswer({
+      number: 7,
+      head: undefined,
+      state: "OPEN",
+      file: FILE,
+    });
+
+    expect(JSON.parse(answer.stdout).data.repository.pullRequest).toBeNull();
+  });
+
+  test("answers the body of a conversation comment", () => {
+    const nodes = JSON.parse(
+      commentContentAnswer(["IC_1"], [{ file: FILE, head: HEAD }]).stdout,
+    ).data.nodes;
+
+    expect(nodes).toEqual([
+      {
+        __typename: "IssueComment",
+        id: "IC_1",
+        updatedAt: commentUpdatedAt(FILE.since),
+        isMinimized: false,
+        editor: null,
+        body: "overall",
+      },
+    ]);
+  });
+
+  test("answers the place of a line comment", () => {
+    const [node] = JSON.parse(
+      commentContentAnswer(["RC_1"], [{ file: FILE, head: HEAD }]).stdout,
+    ).data.nodes;
+
+    expect([node.path, node.line, node.diffHunk]).toEqual([
+      "src/a.ts",
+      4,
+      "@@ -1 +1 @@\n+x",
+    ]);
+  });
+
+  test("answers the head of the pull request as the commit of a line comment", () => {
+    const [node] = JSON.parse(
+      commentContentAnswer(["RC_1"], [{ file: FILE, head: HEAD }]).stdout,
+    ).data.nodes;
+
+    expect(node.originalCommit).toEqual({ oid: HEAD });
+  });
+
+  test("answers no commit when the head is not known", () => {
+    const [node] = JSON.parse(
+      commentContentAnswer(["RC_1"], [{ file: FILE, head: undefined }]).stdout,
+    ).data.nodes;
+
+    expect(node.originalCommit).toBeNull();
+  });
+
+  test("answers an unknown id as a deleted node", () => {
+    expect(
+      JSON.parse(
+        commentContentAnswer(["IC_9"], [{ file: FILE, head: HEAD }]).stdout,
+      ).data.nodes,
+    ).toEqual([null]);
+  });
+
+  test("reads the file of the store back", () => {
+    expect(parseCommentsFile(JSON.stringify(FILE))).toEqual(FILE);
+  });
+
+  test("refuses a file with an unknown field", () => {
+    expect(() =>
+      parseCommentsFile(JSON.stringify({ ...FILE, extra: 1 })),
+    ).toThrow();
+  });
+
+  test("keeps the file of a pull request under its number", () => {
+    expect(commentsPath("/s", 7)).toBe("/s/comments-7.json");
   });
 });

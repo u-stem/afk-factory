@@ -1,0 +1,43 @@
+import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
+import {
+  automatedStreak,
+  type CommentHold,
+  type CommentIntakeState,
+  judgeCommentIntake,
+} from "@/server/domain/comment-intake";
+
+/**
+ * 確認待ちの項目の、GitHub のコメントの受け取りの状態を決める。
+ *
+ * 同じ PR の、実行を始めた依頼から、画面と CLI からの依頼を挟まずに続いた回数を数える。
+ * 並んでいる依頼が、画面か CLI で打った中身を持つときは、数え直す。
+ * 状態の API が読むたびに調べる。確認待ちの項目だけなので、数が少ないため。
+ *
+ * @param deps 修正依頼の保存先。
+ * @param workItemId 作業項目の ID。
+ * @param originRunId 今の PR を作った実行。ほかの PR の依頼は、数えない。
+ * @param hold GitHub を読んで決めた、止めている理由(先頭が違う、コメントが読み切れない)。止めていなければ null。
+ */
+export function commentIntakeOf(
+  deps: {
+    readonly changeRequests: Pick<
+      ChangeRequestRepository,
+      "listMarksByPullRequest"
+    >;
+  },
+  workItemId: string,
+  originRunId: string,
+  hold: CommentHold | null,
+): CommentIntakeState {
+  // 中身は読まない。数える依頼は、実行を始めたものだけで、並んでいる依頼は、打った中身を持つかだけを見る。
+  const marks = deps.changeRequests.listMarksByPullRequest(
+    workItemId,
+    originRunId,
+  );
+  const queued = marks.find((mark) => mark.runId === null && !mark.withdrawn);
+  return judgeCommentIntake({
+    streak: automatedStreak(marks.filter((mark) => mark.runId !== null)),
+    queuedHasScreen: queued?.hasScreen ?? false,
+    hold,
+  });
+}

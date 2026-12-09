@@ -6,7 +6,19 @@ import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { formatDateTime } from "@/shared/date-format";
 import { formatMinutes, formatUsd } from "@/shared/duration";
-import { FAILURE_LABELS, RUN_RESULT_LABELS } from "@/shared/run-labels";
+import {
+  commentIntakeNotice,
+  GITHUB_SOURCE_LABEL,
+  hasGithubEntry,
+  OUTDATED_LABEL,
+  WITHDRAW_GITHUB_NOTE,
+} from "@/shared/request-entry-text";
+import {
+  FAILURE_LABELS,
+  REPLY_KIND_LABELS,
+  revisionMarkOf,
+  RUN_RESULT_LABELS,
+} from "@/shared/run-labels";
 import { sourceLabel } from "@/shared/source-label";
 import {
   ATTRIBUTE_LABELS,
@@ -30,6 +42,7 @@ const DESCRIPTION_PREFIX_WIDTH = displayWidth(`  ${BORDER} `, {
 type Detail = Safe<WorkItemDetail>;
 type Runs = readonly Safe<Run>[];
 type Products = readonly Safe<Product>[];
+type Entry = NonNullable<Detail["changeRequest"]>["entries"][number];
 
 // 今の実行。待機中に戻した項目(やり直した項目)は、前の実行を今の実行として出さない。
 function currentRun(detail: Detail, runs: Runs) {
@@ -104,7 +117,7 @@ function attributes(
 }
 
 /**
- * 書いた人の言葉を、左に線を引いた行にする。説明と、並んでいる修正依頼の内容が使う。
+ * 書いた人の言葉を、左に線を引いた行にする。説明と、並んでいる修正依頼の中身が使う。
  *
  * 言葉は、そのまま出す(複数行の Markdown)。後ろの節を偽れないよう、
  * 1行ごとに線を付け、端末の幅より長い行は、折って、折った行にも線を付ける。
@@ -136,9 +149,30 @@ function bordered(text: string, empty: string, env: RenderEnv): string[] {
 }
 
 /**
- * 並んでいる修正依頼の節。依頼した時刻と、内容を出す。
+ * GitHub のコメントの出どころの行。`GitHub · src/a.ts:12 · 差分は変わっています` の形で、線を引かずに、控えめに出す。
  *
- * 内容は、説明と同じく、左に線を引く。人が書いたとは限らない文なので、後ろの「実行」の節を偽れない。
+ * 本文の行は、いつも線から始まる。この行は線がないので、本文が出どころを偽れない。
+ * 場所のファイルは、サーバーの値で、洗ってある(`Safe`)。1行に直して出す。
+ * 画面と端末で打った中身には、何も出さない。
+ */
+function entryHeader(entry: Entry, env: RenderEnv): string[] {
+  const { github } = entry;
+  if (github === null) return [];
+  const { location } = github;
+  const parts = [
+    GITHUB_SOURCE_LABEL,
+    ...(location === null ? [] : [toOneLine(location)]),
+    ...(github.outdated ? [OUTDATED_LABEL] : []),
+  ];
+  return [`  ${env.style.dim(parts.join(" · "))}`];
+}
+
+/**
+ * 並んでいる修正依頼の節。依頼した時刻と、中身を出す。
+ *
+ * 中身は、並び順に、空の行で分けて出す。説明と同じく、左に線を引く。人が書いたとは限らない文なので、後ろの「実行」の節を偽れない。
+ * GitHub のコメントを含むときは、中身ごとに、出どころの行(`entryHeader`)を、線の外に置く。
+ * 取り下げると、そのコメントを受け取り直さないことを、最後の行に添える。
  */
 function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
   const { changeRequest } = detail;
@@ -149,12 +183,86 @@ function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
     env.now,
     env.timeZone,
   );
+  const { entries } = changeRequest;
+  const body = hasGithubEntry(entries)
+    ? entries.flatMap((entry, index) => [
+        ...(index === 0 ? [] : [""]),
+        ...entryHeader(entry, env),
+        ...bordered(entry.body, "内容はありません。", env),
+      ])
+    : bordered(
+        entries.map((entry) => entry.body).join("\n\n"),
+        "内容はありません。",
+        env,
+      );
   return [
     style.bold("修正依頼"),
     `  ${style.dim(`順番待ち · ${at}に依頼`)}`,
-    ...bordered(changeRequest.content, "内容はありません。", env),
+    ...body,
+    // 取り下げたコメントは、受け取り直さない。取り下げる前に、読めるようにする。
+    ...(hasGithubEntry(entries)
+      ? [`  ${style.dim(WITHDRAW_GITHUB_NOTE)}`]
+      : []),
     "",
   ];
+}
+
+/**
+ * GitHub のコメントの受け取りを止めているときの節。止めた理由と、戻し方を出す。
+ *
+ * 受け取っているとき(`active`)と、対象でない項目は、何も出さない。
+ */
+function commentIntakeLines(detail: Detail, env: RenderEnv): string[] {
+  const notice = commentIntakeNotice(detail.commentIntake);
+  if (notice === undefined) return [];
+  return [
+    env.style.bold(notice.title),
+    `  ${env.style.dim(notice.detail)}`,
+    "",
+  ];
+}
+
+/**
+ * 修正の実行が、依頼の中身に返した答えの節。答えのある実行ごとに、新しい順に出す。
+ *
+ * 実行の数と、依頼した時刻の下に、中身を並び順に出す。答えのある中身は、その下に、答えの種類と答えを出す。
+ * 中身も答えも、エージェントか人が書いた文なので、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
+ * Markdown としては読まず、そのままの文字で出す。
+ * 中身が何も答えを持たない実行(失敗した実行など)は、出さない。
+ */
+function replyLines(runs: Runs, env: RenderEnv): string[][] {
+  const { style } = env;
+  return runs.flatMap((run) => {
+    const request = run.changeRequest;
+    if (
+      request === null ||
+      request.entries.every((entry) => entry.reply === null)
+    ) {
+      return [];
+    }
+    const at = formatDateTime(
+      new Date(request.requestedAt),
+      env.now,
+      env.timeZone,
+    );
+    return [
+      [
+        style.bold("修正依頼の答え"),
+        `  ${style.dim(`${run.attempt} 回目 · ${at}に依頼`)}`,
+        ...request.entries.flatMap((entry, index) => [
+          ...(index === 0 ? [] : [""]),
+          ...entryHeader(entry, env),
+          ...bordered(entry.body, "内容はありません。", env),
+          ...(entry.reply === null
+            ? []
+            : [
+                `  ${style.dim(REPLY_KIND_LABELS[entry.reply.kind])}`,
+                ...bordered(entry.reply.body, "内容はありません。", env),
+              ]),
+        ]),
+      ],
+    ];
+  });
 }
 
 // 回の下に添える、失敗や一時停止の理由。
@@ -170,7 +278,7 @@ function runRow(run: Safe<Run>, env: RenderEnv): Row {
       ? env.now.getTime() - Date.parse(run.startedAt) - run.pausedMs
       : run.activeMs;
   const details = [
-    ...(run.originRunId === null ? [] : ["修正依頼"]),
+    ...(run.originRunId === null ? [] : [revisionMarkOf(run)]),
     phaseText(run),
     formatDateTime(new Date(run.startedAt), env.now, env.timeZone),
     formatMinutes(elapsed),
@@ -196,6 +304,7 @@ function runRow(run: Safe<Run>, env: RenderEnv): Row {
  *
  * 属性は画面の詳細の右の欄と同じ言葉と順で、「追加元」は画面以外から足した項目だけに出す。
  * 説明は、左に線を引く。サーバーの値は、洗った型(`Safe`)でだけ受ける。
+ * 実行の表の後ろに、修正の実行が依頼に返した答えを、依頼と一緒に出す(`replyLines`)。
  *
  * @param detail 作業項目。
  * @param runs 実行の記録。新しい順。
@@ -220,6 +329,7 @@ export function renderDetail(
     style.bold("説明"),
     ...bordered(detail.description, "説明はありません。", env),
     "",
+    ...commentIntakeLines(detail, env),
     ...changeRequestLines(detail, env),
   ];
   if (runs.length === 0) {
@@ -238,5 +348,6 @@ export function renderDetail(
       },
     ),
   );
+  for (const section of replyLines(runs, env)) lines.push("", ...section);
   return lines;
 }

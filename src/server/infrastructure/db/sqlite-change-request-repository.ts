@@ -1,12 +1,35 @@
-import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+} from "drizzle-orm";
 
-import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
+import type {
+  AppendResult,
+  ChangeRequestRepository,
+  NewChangeRequest,
+} from "@/server/application/ports/change-request-repository";
 import {
   type ChangeRequest,
-  isChangeRequestSource,
+  type ChangeRequestEntry,
+  type ChangeRequestEntryKind,
+  type ChangeRequestReply,
+  type GithubEntryOrigin,
+  isChangeRequestEntryKind,
+  isChangeRequestReplyKind,
+  type NewChangeRequestEntry,
 } from "@/server/domain/change-request";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { changeRequests } from "@/server/infrastructure/db/schema";
+import {
+  changeRequestEntries,
+  changeRequests,
+} from "@/server/infrastructure/db/schema";
 
 // 実行を始めていなくて、取り下げてもいない依頼。
 const QUEUED = [
@@ -14,24 +37,193 @@ const QUEUED = [
   isNull(changeRequests.withdrawnAt),
 ];
 
-// 出どころは DB では検査しない文字列なので、読み戻すときに確かめる。
-function toChangeRequest(row: {
-  readonly id: string;
-  readonly workItemId: string;
-  readonly originRunId: string;
-  readonly source: string;
-  readonly content: string;
-  readonly requestedAt: Date;
-  readonly runId: string | null;
-  readonly withdrawnAt: Date | null;
-}): ChangeRequest {
-  const { source } = row;
-  if (!isChangeRequestSource(source)) {
+type RequestRow = typeof changeRequests.$inferSelect;
+
+// 中身の行の、答えの3つの列を読み戻す。3つは、返すまで NULL で、返すときに揃って書く。
+// 種別は DB では検査しない文字列なので、読み戻すときに確かめる。揃っていない行は、正しくない行として扱う。
+function toReply(
+  row: typeof changeRequestEntries.$inferSelect,
+): ChangeRequestReply | null {
+  const { replyKind, replyBody, repliedAt } = row;
+  if (replyKind === null && replyBody === null && repliedAt === null) {
+    return null;
+  }
+  if (replyKind === null || replyBody === null || repliedAt === null) {
     throw new Error(
-      `Invalid change request row ${row.id}: source invalid_value`,
+      `Invalid change request entry row ${row.id}: reply incomplete`,
     );
   }
-  return { ...row, source };
+  if (!isChangeRequestReplyKind(replyKind)) {
+    throw new Error(
+      `Invalid change request entry row ${row.id}: replyKind invalid_value`,
+    );
+  }
+  return { kind: replyKind, body: replyBody, repliedAt };
+}
+
+// 中身の行の、GitHub の列を読み戻す。`screen` は、どの列も NULL で、`screen` 以外は、ID と整数の ID と書いた時刻を必ず持つ。
+// 種別と列が食い違う行は、正しくない行として扱う。
+function toGithubOrigin(
+  row: typeof changeRequestEntries.$inferSelect,
+  kind: ChangeRequestEntryKind,
+): GithubEntryOrigin | null {
+  const { githubNodeId, githubDatabaseId, commentedAt } = row;
+  if (kind === "screen") {
+    if (githubNodeId !== null) {
+      throw new Error(
+        `Invalid change request entry row ${row.id}: github columns on a screen entry`,
+      );
+    }
+    return null;
+  }
+  if (
+    githubNodeId === null ||
+    githubDatabaseId === null ||
+    commentedAt === null
+  ) {
+    throw new Error(
+      `Invalid change request entry row ${row.id}: github columns incomplete`,
+    );
+  }
+  return {
+    nodeId: githubNodeId,
+    databaseId: githubDatabaseId,
+    threadNodeId: row.threadNodeId,
+    path: row.path,
+    line: row.line,
+    originalLine: row.originalLine,
+    startLine: row.startLine,
+    diffHunk: row.diffHunk,
+    commitOid: row.commitOid,
+    outdated: row.outdated ?? false,
+    commentedAt,
+  };
+}
+
+type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
+
+// 中身を、行に書く形にする。位置を持たない種別の列は NULL にする。
+function toEntryRow(
+  entry: NewChangeRequestEntry,
+  changeRequestId: string,
+  position: number,
+) {
+  const { github } = entry;
+  return {
+    id: entry.id,
+    changeRequestId,
+    position,
+    kind: entry.kind,
+    body: entry.body,
+    githubNodeId: github?.nodeId ?? null,
+    githubDatabaseId: github?.databaseId ?? null,
+    threadNodeId: github?.threadNodeId ?? null,
+    path: github?.path ?? null,
+    line: github?.line ?? null,
+    originalLine: github?.originalLine ?? null,
+    startLine: github?.startLine ?? null,
+    diffHunk: github?.diffHunk ?? null,
+    commitOid: github?.commitOid ?? null,
+    outdated: github?.outdated ?? null,
+    commentedAt: github?.commentedAt ?? null,
+  };
+}
+
+/**
+ * 並んでいる依頼を、中身と一緒に足す。実行を始めておらず、取り下げてもいない依頼として書く。
+ *
+ * @param tx 呼ぶ側のトランザクション。
+ * @param request 足す依頼。中身は1件以上で、並び順は渡した順に 0 から振る。
+ */
+export function insertRequest(
+  tx: Transaction,
+  request: NewChangeRequest,
+): void {
+  const { entries, ...row } = request;
+  tx.insert(changeRequests)
+    .values({ ...row, runId: null, withdrawnAt: null })
+    .run();
+  tx.insert(changeRequestEntries)
+    .values(
+      entries.map((entry, position) => toEntryRow(entry, row.id, position)),
+    )
+    .run();
+}
+
+/**
+ * 依頼の末尾に、中身を足す。並び順は、今の最後の次から、渡した順に振る。
+ *
+ * 依頼が並んでいることの確かめは、呼ぶ側がトランザクションの中で済ませる。
+ *
+ * @param tx 呼ぶ側のトランザクション。
+ * @param requestId 足し先の依頼の ID。
+ * @param entries 足す中身。1件以上。
+ */
+export function appendEntries(
+  tx: Transaction,
+  requestId: string,
+  entries: readonly NewChangeRequestEntry[],
+): void {
+  // 並び順は 0 から切れ目なく振り、中身を1件ずつは消さない。今の数が、次の並び順になる。
+  const first = tx
+    .select({ total: count() })
+    .from(changeRequestEntries)
+    .where(eq(changeRequestEntries.changeRequestId, requestId))
+    .all()
+    .reduce((sum, row) => sum + row.total, 0);
+  tx.insert(changeRequestEntries)
+    .values(
+      entries.map((entry, index) =>
+        toEntryRow(entry, requestId, first + index),
+      ),
+    )
+    .run();
+}
+
+// 依頼の行に、中身を並び順に付ける。種別は DB では検査しない文字列なので、読み戻すときに確かめる。
+// 中身は、依頼の数にかかわらず、1回の問い合わせで読む。
+function toChangeRequests(
+  db: AppDatabase,
+  rows: readonly RequestRow[],
+): ChangeRequest[] {
+  // 空の `IN ()` は書けないので、読まずに返す。
+  if (rows.length === 0) return [];
+  const entryRows = db
+    .select()
+    .from(changeRequestEntries)
+    .where(
+      inArray(
+        changeRequestEntries.changeRequestId,
+        rows.map((row) => row.id),
+      ),
+    )
+    .orderBy(asc(changeRequestEntries.position), asc(changeRequestEntries.id))
+    .all();
+  const byRequest = new Map<string, ChangeRequestEntry[]>();
+  for (const entry of entryRows) {
+    const { kind } = entry;
+    if (!isChangeRequestEntryKind(kind)) {
+      throw new Error(
+        `Invalid change request entry row ${entry.id}: kind invalid_value`,
+      );
+    }
+    const entries = byRequest.get(entry.changeRequestId) ?? [];
+    entries.push({
+      id: entry.id,
+      kind,
+      body: entry.body,
+      github: toGithubOrigin(entry, kind),
+      reply: toReply(entry),
+    });
+    byRequest.set(entry.changeRequestId, entries);
+  }
+  return rows.map((row) => {
+    const entries = byRequest.get(row.id);
+    if (entries === undefined) {
+      throw new Error(`Invalid change request row ${row.id}: entries missing`);
+    }
+    return { ...row, entries };
+  });
 }
 
 /**
@@ -45,9 +237,57 @@ export function createSqliteChangeRequestRepository(
 ): ChangeRequestRepository {
   return {
     add(request) {
-      db.insert(changeRequests)
-        .values({ ...request, runId: null, withdrawnAt: null })
-        .run();
+      if (request.entries.length === 0) {
+        throw new Error(
+          `Change request ${request.id} has no entries; a request needs at least one`,
+        );
+      }
+      db.transaction((tx) => insertRequest(tx, request), {
+        behavior: "immediate",
+      });
+    },
+
+    appendToQueued(workItemId, entries, maxEntries) {
+      if (entries.length === 0) return "none";
+      // 並んでいることの確かめと書き込みは、1つのトランザクションにする。実行を始めた依頼には、足さない。
+      return db.transaction(
+        (tx): AppendResult => {
+          const queued = tx
+            .select({ id: changeRequests.id })
+            .from(changeRequests)
+            .where(and(eq(changeRequests.workItemId, workItemId), ...QUEUED))
+            .get();
+          if (queued === undefined) return "none";
+          const existing = tx
+            .select({ total: count() })
+            .from(changeRequestEntries)
+            .where(eq(changeRequestEntries.changeRequestId, queued.id))
+            .all()
+            .reduce((sum, row) => sum + row.total, 0);
+          if (existing + entries.length > maxEntries) return "full";
+          appendEntries(tx, queued.id, entries);
+          return "appended";
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    recordReplies(replies, at) {
+      db.transaction(
+        (tx) => {
+          for (const reply of replies) {
+            tx.update(changeRequestEntries)
+              .set({
+                replyKind: reply.kind,
+                replyBody: reply.body,
+                repliedAt: at,
+              })
+              .where(eq(changeRequestEntries.id, reply.entryId))
+              .run();
+          }
+        },
+        { behavior: "immediate" },
+      );
     },
 
     findQueued(workItemId) {
@@ -56,7 +296,7 @@ export function createSqliteChangeRequestRepository(
         .from(changeRequests)
         .where(and(eq(changeRequests.workItemId, workItemId), ...QUEUED))
         .get();
-      return row === undefined ? undefined : toChangeRequest(row);
+      return row === undefined ? undefined : toChangeRequests(db, [row])[0];
     },
 
     findByRunId(runId) {
@@ -65,32 +305,63 @@ export function createSqliteChangeRequestRepository(
         .from(changeRequests)
         .where(eq(changeRequests.runId, runId))
         .get();
-      return row === undefined ? undefined : toChangeRequest(row);
+      return row === undefined ? undefined : toChangeRequests(db, [row])[0];
     },
 
     listQueued() {
-      return db
-        .select()
-        .from(changeRequests)
-        .where(and(...QUEUED))
-        .orderBy(asc(changeRequests.requestedAt), asc(changeRequests.id))
-        .all()
-        .map(toChangeRequest);
+      return toChangeRequests(
+        db,
+        db
+          .select()
+          .from(changeRequests)
+          .where(and(...QUEUED))
+          .orderBy(asc(changeRequests.requestedAt), asc(changeRequests.id))
+          .all(),
+      );
     },
 
     listStartedByWorkItem(workItemId) {
+      return toChangeRequests(
+        db,
+        db
+          .select()
+          .from(changeRequests)
+          .where(
+            and(
+              eq(changeRequests.workItemId, workItemId),
+              isNotNull(changeRequests.runId),
+            ),
+          )
+          .orderBy(desc(changeRequests.requestedAt), desc(changeRequests.id))
+          .all(),
+      );
+    },
+
+    listMarksByPullRequest(workItemId, originRunId) {
       return db
-        .select()
+        .select({
+          id: changeRequests.id,
+          runId: changeRequests.runId,
+          withdrawnAt: changeRequests.withdrawnAt,
+          // 中身の本文は読まない。打った中身があるかだけを、1つの文で決める。
+          // drizzle は、1つの表だけを読む文では、列の表の名前を省く。相関する副問い合わせは、表の名前を書く。
+          hasScreen: sql<number>`exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind = 'screen')`,
+        })
         .from(changeRequests)
         .where(
           and(
             eq(changeRequests.workItemId, workItemId),
-            isNotNull(changeRequests.runId),
+            eq(changeRequests.originRunId, originRunId),
           ),
         )
         .orderBy(desc(changeRequests.requestedAt), desc(changeRequests.id))
         .all()
-        .map(toChangeRequest);
+        .map((row) => ({
+          id: row.id,
+          runId: row.runId,
+          withdrawn: row.withdrawnAt !== null,
+          hasScreen: row.hasScreen === 1,
+        }));
     },
 
     withdrawQueued(workItemId, at) {

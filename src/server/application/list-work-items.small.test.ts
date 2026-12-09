@@ -59,6 +59,7 @@ const RUN: Run = {
   humanCommitCount: null,
   originRunId: null,
   baseSha: null,
+  pushedSha: null,
 };
 
 function product(id: string, repositories: readonly string[]): ProductListItem {
@@ -111,8 +112,15 @@ function setUp(
           id: `request-of-${workItemId}`,
           workItemId,
           originRunId: "run-1",
-          source: "human",
-          content: "Rename the helper",
+          entries: [
+            {
+              id: "entry-1",
+              kind: "screen" as const,
+              github: null,
+              body: "Rename the helper",
+              reply: null,
+            },
+          ],
           requestedAt: STARTED_AT,
           runId: null,
           withdrawnAt: null,

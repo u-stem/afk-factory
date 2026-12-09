@@ -1,0 +1,383 @@
+import type {
+  ChangeRequestEntryKind,
+  NewGithubEntry,
+} from "@/server/domain/change-request";
+
+/** GitHub のコメントの種別。依頼の中身の種別のうち、画面で打つ `screen` 以外である。 */
+export type GithubCommentKind = Exclude<ChangeRequestEntryKind, "screen">;
+
+/**
+ * 受け取り記録(`github_comments`)に書く、コメントの扱い。
+ *
+ * - `ingested`: 依頼にした
+ * - `skipped`: 見送った。解決済みのスレッドと、ほかの人も書いたスレッドのコメント、本文が空か自動返信の文、引用を含む本文
+ *
+ * `github_comments.disposition` は CHECK を付けず、この値で決める。
+ */
+export type GithubCommentDisposition = "ingested" | "skipped";
+
+/** 受け取りの対象にする、1つの依頼の中身の数の上限。古いコメントから入れ、残りは次の回に回す。 */
+export const REQUEST_ENTRIES_MAX = 50;
+
+/** 最後に更新されてから、この時間が経つまで、コメントを受け取らない。続けて書いている途中を、分けて受け取らないため。 */
+export const INTAKE_QUIET_PERIOD_MS = 2 * 60 * 1000;
+
+/**
+ * ファクトリーが書いた返信の先頭に付ける印。この印で始まるコメントは受け取らない。
+ *
+ * ファクトリーの返信が、自分の依頼として戻ってこないようにするため。
+ */
+export const AUTO_REPLY_MARKER = "[自動返信]";
+
+/** コメントを書いた人や、編集した人。GitHub のユーザー以外(Bot、消えたユーザーなど)は `other` である。 */
+export type GithubActor =
+  { readonly kind: "user"; readonly id: string } | { readonly kind: "other" };
+
+/**
+ * コメントの本文を読む前に、GitHub から読んだ、コメントの印。本文は含まない。
+ *
+ * 受け取るかどうかは、この値だけで決める。他人の文を、読む前に断るため。
+ */
+export type GithubCommentMeta = {
+  readonly kind: GithubCommentKind;
+  /** コメントの ID(GraphQL のノードの ID)。 */
+  readonly id: string;
+  /** コメントの整数の ID。 */
+  readonly databaseId: number;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+  /** 最後に編集した時刻。編集されていなければ null。 */
+  readonly lastEditedAt: Date | null;
+  readonly author: GithubActor;
+  /** 最後に編集した人。編集されていなければ null。 */
+  readonly editor: GithubActor | null;
+  /** レビューのコメントとレビューの状態。会話のコメントは null。 */
+  readonly state: string | null;
+  readonly isMinimized: boolean;
+  readonly createdViaEmail: boolean;
+  /** レビューのコメントが属するスレッド。ほかの種別は null。 */
+  readonly thread: {
+    readonly id: string;
+    readonly resolved: boolean;
+    /** スレッドの全コメントの書いた人。ほかの人が返信したスレッドを見分けるために使う。 */
+    readonly authors: readonly GithubActor[];
+  } | null;
+};
+
+/** GitHub から読んだ、PR のコメントの印と、PR の印。 */
+export type GithubPullRequestComments = {
+  /** ログインしているユーザーの ID。 */
+  readonly viewerId: string;
+  readonly pullRequest: {
+    readonly author: GithubActor;
+    /** PR の先頭のコミット。 */
+    readonly headSha: string;
+    /** `OPEN`、`MERGED`、`CLOSED`。 */
+    readonly state: string;
+  };
+  readonly comments: readonly GithubCommentMeta[];
+  /** ページの数の上限か、スレッドの中のコメントの数の上限に達して、すべてを読めなかったか。 */
+  readonly truncated: boolean;
+};
+
+/** 受け取ると決めたコメントの、本文と位置。コメントの印を読んだ後に、GitHub から読む。 */
+export type GithubCommentContent = {
+  readonly kind: GithubCommentKind;
+  readonly id: string;
+  /** 本文を読んだ時点の更新時刻。印を読んだときと違えば、その間に編集されている。 */
+  readonly updatedAt: Date;
+  /** 本文を読んだ時点の、最後に編集した人。編集されていなければ null。印を読んだ後の編集を見つけるために、もう一度読む。 */
+  readonly editor: GithubActor | null;
+  /** 本文を読んだ時点で、折りたたまれているか。 */
+  readonly isMinimized: boolean;
+  readonly body: string;
+  readonly path: string | null;
+  readonly line: number | null;
+  readonly originalLine: number | null;
+  readonly startLine: number | null;
+  readonly diffHunk: string | null;
+  readonly commitOid: string | null;
+  readonly outdated: boolean;
+};
+
+/**
+ * PR を受け取りの対象にしてよいかを、PR の印から決める。
+ *
+ * 次の3つをすべて満たすときだけ、対象にする。
+ * - PR が開いている
+ * - PR を作ったのが、ログインしているユーザーである。ファクトリーは、このログインで PR を作る
+ * - PR の先頭が、ファクトリーが最後に push したコミットである。ほかの人が push した PR は、受け取りを止める
+ *
+ * @param snapshot GitHub から読んだ、PR の印。
+ * @param pushedSha ファクトリーが最後に push したコミット。分からなければ null で、先頭が合わないものとして止める。
+ * @returns 対象にしてよければ成功を、よくなければ理由を返す。
+ */
+export function judgePullRequest(
+  snapshot: GithubPullRequestComments,
+  pushedSha: string | null,
+):
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "not_open" | "not_own" | "head_changed";
+    } {
+  const { pullRequest, viewerId } = snapshot;
+  if (pullRequest.state !== "OPEN") return { ok: false, reason: "not_open" };
+  if (
+    pullRequest.author.kind !== "user" ||
+    pullRequest.author.id !== viewerId
+  ) {
+    return { ok: false, reason: "not_own" };
+  }
+  if (pushedSha === null || pullRequest.headSha !== pushedSha) {
+    return { ok: false, reason: "head_changed" };
+  }
+  return { ok: true };
+}
+
+/**
+ * コメントを受け取らない関所。名前は、ログとテストで見分けるために付ける。
+ *
+ * - `author`: 書いたのが、ログインしているユーザーではない
+ * - `editor`: ほかの人が編集した。編集の時刻があるのに、編集した人が分からないときも含む
+ * - `draft`: まだ公開していない(レビューを送っていない)
+ * - `minimized`: 折りたたまれている
+ * - `email`: メールから作られた
+ * - `before_enabled`: 受け取りを動かす前に書かれた
+ */
+type CommentGate =
+  "author" | "editor" | "draft" | "minimized" | "email" | "before_enabled";
+
+/**
+ * `judgeComment` の答え。
+ *
+ * - `candidate`: 受け取りの候補
+ * - `resolved`: 解決済みのスレッドのコメント。見送ったと記録する
+ * - `shared_thread`: ほかの人も書いたスレッドのコメント。見送ったと記録する
+ */
+export type CommentVerdict =
+  | { readonly verdict: "candidate" }
+  | { readonly verdict: "resolved" | "shared_thread" }
+  | { readonly verdict: "ignored"; readonly gate: CommentGate };
+
+// 書いた人も編集した人も、ログインしているユーザー本人の ID と、一致することを見る。
+function isViewer(actor: GithubActor, viewerId: string): boolean {
+  return actor.kind === "user" && actor.id === viewerId;
+}
+
+// 公開していないか。レビューのコメントは、送ったレビューのものだけが公開で、レビューは、下書き(`PENDING`)でないものが公開である。
+function isDraft(meta: GithubCommentMeta): boolean {
+  switch (meta.kind) {
+    case "review_comment":
+      return meta.state !== "SUBMITTED";
+    case "review":
+      return meta.state === "PENDING";
+    case "issue_comment":
+      return false;
+  }
+}
+
+/**
+ * コメントを、本文を読まずに、印だけで受け取ってよいかを決める。
+ *
+ * 次をすべて満たすコメントだけが、受け取りの候補になる。
+ * - ログインしているユーザーが書いた
+ * - ほかの人が編集していない。編集した時刻があるのに、編集した人が分からないコメントも、受け取らない
+ * - 公開されている
+ * - 折りたたまれていない
+ * - メールから作られていない
+ * - 受け取りを動かした時刻より後に書かれた
+ * 候補のうち、ほかの人も書いたスレッドのコメントは `shared_thread`、解決済みのスレッドのコメントは `resolved` にする。見送ったと記録するため。
+ * ほかの人が返信したスレッドのコメントを受け取ると、その人の文が、本人のコメントの経路でエージェントに届くので、受け取らない。
+ *
+ * @param meta コメントの印。
+ * @param viewerId ログインしているユーザーの ID。
+ * @param enabledAt 受け取りを初めて動かした時刻。
+ */
+export function judgeComment(
+  meta: GithubCommentMeta,
+  viewerId: string,
+  enabledAt: Date,
+): CommentVerdict {
+  if (!isViewer(meta.author, viewerId)) {
+    return { verdict: "ignored", gate: "author" };
+  }
+  // 編集した人が分からないのは、編集されたのに、ほかの人でないと言えない状態である。
+  if (
+    meta.editor === null
+      ? meta.lastEditedAt !== null
+      : !isViewer(meta.editor, viewerId)
+  ) {
+    return { verdict: "ignored", gate: "editor" };
+  }
+  if (isDraft(meta)) return { verdict: "ignored", gate: "draft" };
+  if (meta.isMinimized) return { verdict: "ignored", gate: "minimized" };
+  if (meta.createdViaEmail) return { verdict: "ignored", gate: "email" };
+  if (meta.createdAt.getTime() < enabledAt.getTime()) {
+    return { verdict: "ignored", gate: "before_enabled" };
+  }
+  if (meta.thread?.authors.some((author) => !isViewer(author, viewerId))) {
+    return { verdict: "shared_thread" };
+  }
+  return meta.thread?.resolved === true
+    ? { verdict: "resolved" }
+    : { verdict: "candidate" };
+}
+
+/**
+ * PR に、ログインしているユーザー以外が書いたコメントがあるかを答える。
+ *
+ * 会話のコメント、レビュー、スレッドの中のコメントの、書いた人を見る。
+ *
+ * @param comments PR のコメントの印。
+ * @param viewerId ログインしているユーザーの ID。
+ */
+export function hasOtherAuthors(
+  comments: readonly GithubCommentMeta[],
+  viewerId: string,
+): boolean {
+  return comments.some(
+    (comment) =>
+      !isViewer(comment.author, viewerId) ||
+      (comment.thread?.authors.some((author) => !isViewer(author, viewerId)) ??
+        false),
+  );
+}
+
+// 最初の空白でない文字が `>` の行。Markdown の引用の行である。
+const QUOTE_LINE = /^[ \t]*>/m;
+
+/**
+ * 本文を読んだ答えで、編集した人と折りたたみを、もう一度確かめる。
+ *
+ * 印を読んでから本文を読むまでの間に、ほかの人が編集したか、折りたたまれたコメントを、受け取らないため。
+ * 更新の時刻が同じでも、この確かめを省かない。
+ *
+ * @param content 本文を読んだ答え。
+ * @param viewerId ログインしているユーザーの ID。
+ * @returns 受け取ってよければ `ok`。よくなければ、外れた関所の名前。
+ */
+export function judgeContent(
+  content: Pick<GithubCommentContent, "editor" | "isMinimized">,
+  viewerId: string,
+): "ok" | "editor" | "minimized" {
+  if (content.editor !== null && !isViewer(content.editor, viewerId)) {
+    return "editor";
+  }
+  return content.isMinimized ? "minimized" : "ok";
+}
+
+/**
+ * レビューコメントの、ファイルのパスと差分の断片を、出どころが確かな場合にだけ残す。
+ *
+ * パスと差分の断片は、リポジトリの文で、コメントを付けたコミットに属する。
+ * そのコミットが、ファクトリーが push したものでなければ、ほかの人が足したコードの文かもしれないので、両方とも捨てる。
+ * 本文と行の数は、本人が書いたものなので、残す。
+ *
+ * @param content 本文を読んだ答え。
+ * @param pushedShas ファクトリーが、この PR に push したコミット。
+ * @returns 出どころが確かなら、そのまま。確かでなければ、パスと差分の断片を null にしたもの。
+ */
+export function keepPositionOfPushedCommit(
+  content: GithubCommentContent,
+  pushedShas: ReadonlySet<string>,
+): GithubCommentContent {
+  if (content.commitOid !== null && pushedShas.has(content.commitOid)) {
+    return content;
+  }
+  return { ...content, path: null, diffHunk: null };
+}
+
+/**
+ * 候補の本文を、受け取ってよいかを決める。
+ *
+ * 次の本文は、見送る。
+ * - 前後の空白を除いて空の本文。線のコメントだけを持つレビューの本文である
+ * - `AUTO_REPLY_MARKER` で始まる本文
+ * - 引用の行を含む、会話のコメントとレビューの本文。ほかの人がコメントしている PR のときだけ
+ *
+ * 引用は、ほかの人の文を、本人のコメントに写して、エージェントに届ける経路になる。
+ * 線のコメントは、スレッドに、ほかの人がいないことで見分けるので(`judgeComment`)、ここでは引用を見ない。
+ *
+ * @param body 本文。
+ * @param kind コメントの種別。
+ * @param othersCommented PR に、ほかの人が書いたコメントがあるか(`hasOtherAuthors`)。
+ */
+export function judgeBody(
+  body: string,
+  kind: GithubCommentKind,
+  othersCommented: boolean,
+): "ok" | "empty" | "auto_reply" | "quoting" {
+  const trimmed = body.trim();
+  if (trimmed === "") return "empty";
+  if (trimmed.startsWith(AUTO_REPLY_MARKER)) return "auto_reply";
+  if (othersCommented && kind !== "review_comment" && QUOTE_LINE.test(body)) {
+    return "quoting";
+  }
+  return "ok";
+}
+
+/**
+ * 候補の中で一番新しい更新から、静かな時間が過ぎたかを答える。
+ *
+ * 続けて書いている途中を、分けて受け取らないため。候補がなければ、真である。
+ *
+ * @param candidates 候補の印。
+ * @param now 今の時刻。
+ */
+export function isQuiet(
+  candidates: readonly Pick<GithubCommentMeta, "updatedAt">[],
+  now: Date,
+): boolean {
+  return candidates.every(
+    (candidate) =>
+      now.getTime() - candidate.updatedAt.getTime() >= INTAKE_QUIET_PERIOD_MS,
+  );
+}
+
+/**
+ * 候補を、書かれた古い順に並べる。同じ時刻なら ID の順にする。
+ *
+ * @param candidates 候補の印。
+ */
+export function sortOldestFirst<T extends GithubCommentMeta>(
+  candidates: readonly T[],
+): T[] {
+  return candidates.toSorted(
+    (left, right) =>
+      left.createdAt.getTime() - right.createdAt.getTime() ||
+      Number(left.id > right.id) - Number(left.id < right.id),
+  );
+}
+
+/**
+ * コメントの印と本文から、依頼の中身を作る。
+ *
+ * @param meta コメントの印。
+ * @param content 同じコメントの本文と位置。
+ * @param id 中身の ID。
+ */
+export function toGithubEntry(
+  meta: GithubCommentMeta,
+  content: GithubCommentContent,
+  id: string,
+): NewGithubEntry {
+  return {
+    id,
+    kind: meta.kind,
+    body: content.body,
+    github: {
+      nodeId: meta.id,
+      databaseId: meta.databaseId,
+      threadNodeId: meta.thread?.id ?? null,
+      path: content.path,
+      line: content.line,
+      originalLine: content.originalLine,
+      startLine: content.startLine,
+      diffHunk: content.diffHunk,
+      commitOid: content.commitOid,
+      outdated: content.outdated,
+      commentedAt: meta.createdAt,
+    },
+  };
+}

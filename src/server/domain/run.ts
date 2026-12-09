@@ -15,6 +15,7 @@ export const FAILURE_KINDS = [
   "worktree_missing",
   "config_exists",
   "branch_diverged",
+  "head_changed",
 ] as const;
 
 export const RUN_PHASES = [

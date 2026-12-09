@@ -46,8 +46,8 @@ describe("requestConflictText", () => {
       "初期設定の項目には、修正を依頼できません。",
     ],
     [
-      "change_request_queued",
-      "この項目には、実行を始めていない修正依頼が、もうあります。",
+      "change_request_full",
+      "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度依頼してください。",
     ],
   ] as const)("says why the request was refused (%s)", (reason, text) => {
     expect(requestConflictText(reason)).toBe(text);
@@ -64,15 +64,20 @@ describe("requestConflictReasonOf", () => {
   test.each([
     [
       "a reason of the request",
-      { reason: "change_request_queued" },
-      "change_request_queued",
+      { reason: "setup_not_change_requestable" },
+      "setup_not_change_requestable",
+    ],
+    [
+      "the reason of a request that is full",
+      { reason: "change_request_full" },
+      "change_request_full",
     ],
     ["a reason of another operation", { reason: "not_retryable" }, undefined],
     ["a name of the object prototype", { reason: "toString" }, undefined],
     ["a reason that is not a string", { reason: 409 }, undefined],
     ["a body without a reason", { error: "conflict" }, undefined],
     ["a body that is null", null, undefined],
-    ["a body that is a string", "change_request_queued", undefined],
+    ["a body that is a string", "not_change_requestable", undefined],
     ["a body that is a number", 409, undefined],
   ] as const)("reads %s", (_case, body, expected) => {
     expect(requestConflictReasonOf(body)).toBe(expected);

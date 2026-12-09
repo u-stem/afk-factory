@@ -1,9 +1,18 @@
 import { describe, expect, test } from "bun:test";
 
+import { marksOf } from "@/server/application/change-request-marks.test-support";
 import type { NewChangeRequest } from "@/server/application/ports/change-request-repository";
-import type { InReviewRun } from "@/server/application/ports/run-repository";
+import type {
+  InReviewRun,
+  Run,
+} from "@/server/application/ports/run-repository";
 import { createRequestChanges } from "@/server/application/request-changes";
-import type { ChangeRequest } from "@/server/domain/change-request";
+import type {
+  ChangeRequest,
+  ChangeRequestEntry,
+  NewChangeRequestEntry,
+} from "@/server/domain/change-request";
+import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 import {
   DESCRIPTION_MAX_LENGTH,
   type WorkItem,
@@ -70,18 +79,68 @@ function run(id: string, workItemId: string): InReviewRun {
     humanCommitCount: null,
     originRunId: null,
     baseSha: null,
+    pushedSha: null,
     workItemKind: "feature",
   };
 }
 
-const QUEUED: ChangeRequest = {
-  id: "req-0",
+// GitHub の会話のコメントの中身。
+function githubEntry(id: string): ChangeRequestEntry {
+  return {
+    id,
+    kind: "issue_comment",
+    github: {
+      nodeId: `IC_${id}`,
+      databaseId: 1,
+      threadNodeId: null,
+      path: null,
+      line: null,
+      originalLine: null,
+      startLine: null,
+      diffHunk: null,
+      commitOid: null,
+      outdated: false,
+      commentedAt: NOW,
+    },
+    body: `Body of ${id}`,
+    reply: null,
+  };
+}
+
+const FAILED_REQUEST: ChangeRequest = {
+  id: "req-prev",
   workItemId: "item-1",
   originRunId: "run-1",
-  source: "human",
-  content: "Earlier request",
+  entries: [
+    {
+      id: "typed",
+      kind: "screen",
+      github: null,
+      body: "Typed",
+      reply: null,
+    },
+    {
+      id: "from-github",
+      kind: "issue_comment",
+      github: {
+        nodeId: "IC_1",
+        databaseId: 1,
+        threadNodeId: null,
+        path: null,
+        line: null,
+        originalLine: null,
+        startLine: null,
+        diffHunk: null,
+        commitOid: null,
+        outdated: false,
+        commentedAt: NOW,
+      },
+      body: "From GitHub",
+      reply: null,
+    },
+  ],
   requestedAt: NOW,
-  runId: null,
+  runId: "run-prev",
   withdrawnAt: null,
 };
 
@@ -89,33 +148,60 @@ type Options = {
   /** null なら項目がない。 */
   readonly stored?: WorkItem | null;
   readonly inReview?: readonly InReviewRun[];
-  readonly queued?: ChangeRequest;
+  /** 並んでいる依頼があるか。あれば、中身を足す。 */
+  readonly queued?: boolean;
+  /** 並んでいる依頼の中身が、上限に達している。`queued` と一緒に使う。 */
+  readonly full?: boolean;
+  /** 実行を始めた依頼。新しい順。 */
+  readonly started?: readonly ChangeRequest[];
+  readonly findRun?: (id: string) => Run | undefined;
+  /** 作る ID の並び。省くと、少ない数の ID。 */
+  readonly ids?: readonly string[];
 };
 
-// `added` に、追加の呼び出しを記録する。
+// `added` に新しい依頼を、`appended` に足した中身を記録する。
 function setup(options: Options = {}) {
   const { stored = item("in_review"), inReview = [run("run-1", "item-1")] } =
     options;
   const added: NewChangeRequest[] = [];
+  const appended: NewChangeRequestEntry[][] = [];
+  const maxima: number[] = [];
+  // 中身の ID を先に、依頼の ID を次に作る。
+  const ids = [
+    ...(options.ids ?? ["entry-1", "req-1", "carried-1", "carried-2"]),
+  ];
   const nudges = { count: 0 };
   const requestChanges = createRequestChanges({
     workItems: {
       findById: (id) => (stored?.id === id ? stored : undefined),
     },
-    runs: { listInReview: () => inReview },
+    runs: {
+      listInReview: () => inReview,
+      findById: (id) => options.findRun?.(id),
+    },
     changeRequests: {
       add: (request) => {
         added.push(request);
       },
-      findQueued: () => options.queued,
+      appendToQueued: (_workItemId, entries, maxEntries) => {
+        maxima.push(maxEntries);
+        if (options.queued !== true) return "none";
+        if (options.full === true) return "full";
+        appended.push([...entries]);
+        return "appended";
+      },
+      listMarksByPullRequest: (_workItemId, originRunId) =>
+        marksOf(options.started ?? [], originRunId),
+      findByRunId: (runId) =>
+        options.started?.find((started) => started.runId === runId),
     },
     clock: { now: () => NOW },
-    idGenerator: { generate: () => "req-1" },
+    idGenerator: { generate: () => ids.shift() ?? "unexpected" },
     onMayStart: () => {
       nudges.count += 1;
     },
   });
-  return { requestChanges, added, nudges };
+  return { requestChanges, added, appended, nudges, maxima };
 }
 
 describe("createRequestChanges", () => {
@@ -137,7 +223,6 @@ describe("createRequestChanges", () => {
     ["an invalid request", {}, "  "],
     ["a missing item", { stored: null }, "Fix it"],
     ["an item that is not in review", { stored: item("running") }, "Fix it"],
-    ["a request that is already queued", { queued: QUEUED }, "Fix it"],
   ])(
     "does not ask the start check to run for %s",
     (_case, options, content) => {
@@ -149,7 +234,15 @@ describe("createRequestChanges", () => {
     },
   );
 
-  test("adds a human request to the run that created the pull request", () => {
+  test("does not ask the start check to run when it only added to the queued request", () => {
+    const { requestChanges, nudges } = setup({ queued: true });
+
+    requestChanges("item-1", { content: "Fix it" });
+
+    expect(nudges.count).toBe(0);
+  });
+
+  test("adds a request with one screen entry to the run that created the pull request", () => {
     const { requestChanges, added } = setup();
 
     requestChanges("item-1", { content: "Fix it" });
@@ -159,11 +252,29 @@ describe("createRequestChanges", () => {
         id: "req-1",
         workItemId: "item-1",
         originRunId: "run-1",
-        source: "human",
-        content: "Fix it",
+        entries: [
+          { id: "entry-1", kind: "screen", github: null, body: "Fix it" },
+        ],
         requestedAt: NOW,
       },
     ]);
+  });
+
+  test("adds the entry to the queued request instead of adding a request", () => {
+    const { requestChanges, appended, added } = setup({ queued: true });
+
+    requestChanges("item-1", { content: "Fix it" });
+
+    expect([appended, added]).toEqual([
+      [[{ id: "entry-1", kind: "screen", github: null, body: "Fix it" }]],
+      [],
+    ]);
+  });
+
+  test("returns ok when it added to the queued request", () => {
+    expect(
+      setup({ queued: true }).requestChanges("item-1", { content: "Fix it" }),
+    ).toEqual({ ok: true });
   });
 
   test("adds the content without the surrounding whitespace", () => {
@@ -171,7 +282,7 @@ describe("createRequestChanges", () => {
 
     requestChanges("item-1", { content: "  Fix it\n" });
 
-    expect(added[0]?.content).toBe("Fix it");
+    expect(added[0]?.entries[0]?.body).toBe("Fix it");
   });
 
   test("uses the latest run of the item, as the sync of pull requests does", () => {
@@ -238,20 +349,87 @@ describe("createRequestChanges", () => {
     ).toEqual({ ok: false, reason: "setup_not_change_requestable" });
   });
 
-  test("returns change_request_queued when a request is already queued", () => {
-    expect(
-      setup({ queued: QUEUED }).requestChanges("item-1", {
-        content: "Fix it",
-      }),
-    ).toEqual({ ok: false, reason: "change_request_queued" });
-  });
-
   test("adds nothing when the item cannot receive a request", () => {
-    const { requestChanges, added } = setup({ queued: QUEUED });
+    const { requestChanges, added, appended } = setup({
+      stored: item("running"),
+      queued: true,
+    });
 
     requestChanges("item-1", { content: "Fix it" });
 
-    expect(added).toEqual([]);
+    expect([added, appended]).toEqual([[], []]);
+  });
+
+  describe("the cap of the entries of a request", () => {
+    test("refuses to add to a queued request that holds the cap", () => {
+      expect(
+        setup({ queued: true, full: true }).requestChanges("item-1", {
+          content: "Fix it",
+        }),
+      ).toEqual({ ok: false, reason: "change_request_full" });
+    });
+
+    test("creates no request when it refuses", () => {
+      const { requestChanges, added } = setup({ queued: true, full: true });
+
+      requestChanges("item-1", { content: "Fix it" });
+
+      expect(added).toEqual([]);
+    });
+
+    test("does not ask the start check to run when it refuses", () => {
+      const { requestChanges, nudges } = setup({ queued: true, full: true });
+
+      requestChanges("item-1", { content: "Fix it" });
+
+      expect(nudges.count).toBe(0);
+    });
+
+    test("passes the cap of the entries to the store", () => {
+      const { requestChanges, maxima } = setup({ queued: true });
+
+      requestChanges("item-1", { content: "Fix it" });
+
+      expect(maxima).toEqual([REQUEST_ENTRIES_MAX]);
+    });
+
+    test("leaves room for the typed entry when it carries comments into a new request", () => {
+      const comments = Array.from({ length: REQUEST_ENTRIES_MAX }, (_, index) =>
+        githubEntry(`g-${index}`),
+      );
+      const { requestChanges, added } = setup({
+        started: [{ ...FAILED_REQUEST, entries: comments }],
+        findRun: () => ({
+          ...run("run-prev", "item-1"),
+          result: "failed",
+          originRunId: "run-1",
+        }),
+        ids: Array.from({ length: 100 }, (_, index) => `id-${index}`),
+      });
+
+      requestChanges("item-1", { content: "Retry it" });
+
+      expect(added[0]?.entries).toHaveLength(REQUEST_ENTRIES_MAX);
+    });
+
+    test("keeps the typed entry last when it cuts the carried comments", () => {
+      const comments = Array.from({ length: REQUEST_ENTRIES_MAX }, (_, index) =>
+        githubEntry(`g-${index}`),
+      );
+      const { requestChanges, added } = setup({
+        started: [{ ...FAILED_REQUEST, entries: comments }],
+        findRun: () => ({
+          ...run("run-prev", "item-1"),
+          result: "failed",
+          originRunId: "run-1",
+        }),
+        ids: Array.from({ length: 100 }, (_, index) => `id-${index}`),
+      });
+
+      requestChanges("item-1", { content: "Retry it" });
+
+      expect(added[0]?.entries.at(-1)?.kind).toBe("screen");
+    });
   });
 
   test("returns not_change_requestable when no run created the pull request", () => {
@@ -260,5 +438,107 @@ describe("createRequestChanges", () => {
         content: "Fix it",
       }),
     ).toEqual({ ok: false, reason: "not_change_requestable" });
+  });
+
+  describe("when the latest run for the pull request did not finish", () => {
+    function failedRun(result: Run["result"]): Run {
+      return { ...run("run-prev", "item-1"), result, originRunId: "run-1" };
+    }
+
+    test("puts the comments of that run before the typed text", () => {
+      const { requestChanges, added } = setup({
+        started: [FAILED_REQUEST],
+        findRun: () => failedRun("failed"),
+      });
+
+      requestChanges("item-1", { content: "Retry it" });
+
+      expect(added[0]?.entries.map((entry) => [entry.id, entry.body])).toEqual([
+        ["carried-1", "From GitHub"],
+        ["entry-1", "Retry it"],
+      ]);
+    });
+
+    test("puts the comments of a run that was canceled before the typed text too", () => {
+      const { requestChanges, added } = setup({
+        started: [FAILED_REQUEST],
+        findRun: () => failedRun("canceled"),
+      });
+
+      requestChanges("item-1", { content: "Retry it" });
+
+      expect(added[0]?.entries).toHaveLength(2);
+    });
+
+    test("carries the comments that have a reply too", () => {
+      const [typed, comment] = FAILED_REQUEST.entries;
+      const replied = {
+        ...FAILED_REQUEST,
+        entries: [
+          ...(typed === undefined ? [] : [typed]),
+          ...(comment === undefined
+            ? []
+            : [
+                {
+                  ...comment,
+                  reply: { kind: "fix", body: "Done.", repliedAt: NOW },
+                } as const,
+              ]),
+        ],
+      };
+      const { requestChanges, added } = setup({
+        started: [replied],
+        findRun: () => failedRun("failed"),
+      });
+
+      requestChanges("item-1", { content: "Retry it" });
+
+      expect(added[0]?.entries.map((entry) => entry.body)).toEqual([
+        "From GitHub",
+        "Retry it",
+      ]);
+    });
+
+    test("carries nothing after a request that was withdrawn after the run failed", () => {
+      // 失敗の後に並べた依頼(持ち越しで作った依頼)を取り下げた。その依頼のコメントは、受け取り直さない。
+      const withdrawn: ChangeRequest = {
+        ...FAILED_REQUEST,
+        id: "req-withdrawn",
+        runId: null,
+        withdrawnAt: NOW,
+        requestedAt: new Date(NOW.getTime() + 1000),
+      };
+      const { requestChanges, added } = setup({
+        started: [withdrawn, FAILED_REQUEST],
+        findRun: () => failedRun("failed"),
+      });
+
+      requestChanges("item-1", { content: "Retry it" });
+
+      expect(added[0]?.entries.map((entry) => entry.id)).toEqual(["entry-1"]);
+    });
+
+    test("carries nothing after a run that succeeded", () => {
+      const { requestChanges, added } = setup({
+        started: [FAILED_REQUEST],
+        findRun: () => failedRun("succeeded"),
+      });
+
+      requestChanges("item-1", { content: "Retry it" });
+
+      expect(added[0]?.entries.map((entry) => entry.id)).toEqual(["entry-1"]);
+    });
+
+    test("carries nothing into a queued request", () => {
+      const { requestChanges, appended } = setup({
+        queued: true,
+        started: [FAILED_REQUEST],
+        findRun: () => failedRun("failed"),
+      });
+
+      requestChanges("item-1", { content: "Retry it" });
+
+      expect(appended[0]?.map((entry) => entry.id)).toEqual(["entry-1"]);
+    });
   });
 });

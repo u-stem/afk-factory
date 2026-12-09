@@ -89,6 +89,7 @@ function runAt(now: Date): Run {
     humanCommitCount: null,
     originRunId: null,
     baseSha: null,
+    pushedSha: null,
   };
 }
 
@@ -142,7 +143,7 @@ export function fakeContext(
   const { deps: depsOverrides, ...rest } = overrides;
   return {
     deps: {
-      runs: { findById: unused, update: () => true },
+      runs: { findById: unused, update: () => true, lastPushedSha: unused },
       workItems: { findById: unused, setStatus: unused },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       git: NO_GIT,
@@ -155,7 +156,7 @@ export function fakeContext(
         rewriteBody: unused,
         state: unused,
       },
-      changeRequests: { findByRunId: unused },
+      changeRequests: { findByRunId: unused, recordReplies: unused },
       leaks: { scan: unused, scanText: unused },
       checkPushTarget: unused,
       ciExposure: { read: unused },
@@ -172,6 +173,7 @@ export function fakeContext(
       factoryPrTemplate: "factory template",
       parseRepoConfig: unused,
       prText: { jsonSchema: "{}", parse: unused },
+      entryReplies: { jsonSchema: "{}", parse: unused },
       setupPrText: { jsonSchema: "{}", parse: unused },
       ...depsOverrides,
     },

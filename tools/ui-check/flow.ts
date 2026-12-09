@@ -10,16 +10,18 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { REVISION_SLEEP_FILE } from "./fake-claude";
-import { repositoryOverridePath } from "./fake-gh";
+import { commentsPath, repositoryOverridePath } from "./fake-gh";
 import type { Fakes } from "./fakes";
 import { addHumanCommit, divergeBranch } from "./origins";
 import type { SeededIds } from "./scenarios";
 import {
   CI_FILES_WORK_ITEM,
+  GITHUB_COMMENTS,
   MCP_WORK_ITEM,
   REVISION_REQUESTS,
   SEED_PRODUCTS,
   SEED_WORK_ITEMS,
+  type SeedGithubComment,
   type SeedWorkItem,
   STORE_WORK_ITEMS,
 } from "./seed";
@@ -30,6 +32,9 @@ const REQUEST_TIMEOUT_MS = 12_000;
 // 状態が揃うのを待つ間に、一覧を読み直す間隔と、1つの待ちを諦めるまでの時間。
 const POLL_INTERVAL_MS = 500;
 const WAIT_LIMIT_MS = 120_000;
+
+// GitHub のコメントの取り込みの回は 60 秒ごと。1回待ちを逃しても受け取れるよう、2回分に余裕を足す。
+const INTAKE_WAIT_LIMIT_MS = 150_000;
 
 const createdSchema = z.object({ id: z.string() });
 
@@ -372,30 +377,34 @@ async function latestRunOf(baseUrl: string, workItemId: string) {
   return latest;
 }
 
-/** 作業項目の一番新しい実行の ID を、API から読む。 */
-async function latestRunIdOf(
+/**
+ * 作業項目の、PR を作った実行のうち、一番新しいものの ID を、API から読む。
+ * 閉じた理由は、修正の実行ではなく、PR を作った実行に付ける。
+ */
+async function pullRequestRunIdOf(
   baseUrl: string,
   workItemId: string,
 ): Promise<string> {
-  return (await latestRunOf(baseUrl, workItemId)).id;
+  const run = (await runsOf(baseUrl, workItemId)).find(
+    (candidate) => candidate.originRunId === null,
+  );
+  if (run === undefined)
+    throw new Error(`No pull request run for ${workItemId}`);
+  return run.id;
 }
 
 /**
- * 修正の依頼を出し、修正の実行が終わって、作業項目が確認待ちに戻るのを待つ。
+ * 修正の実行が、その数まで揃って終わり、作業項目が確認待ちに戻るのを待つ。
  *
- * @param count 依頼を出した後の、修正の実行の数。
+ * @param count 修正の実行の数。
  * @throws `WAIT_LIMIT_MS` を過ぎても、その数の修正の実行が終わらなければ `Error`。
  */
-async function requestAndWait(
+async function waitForRevisions(
   baseUrl: string,
   label: string,
   workItemId: string,
-  content: string,
   count: number,
 ): Promise<void> {
-  await send(baseUrl, "POST", `api/work-items/${workItemId}/change-request`, {
-    content,
-  });
   const deadline = performance.now() + WAIT_LIMIT_MS;
   for (;;) {
     const runs = await runsOf(baseUrl, workItemId);
@@ -418,6 +427,83 @@ async function requestAndWait(
 }
 
 /**
+ * 修正の依頼を出し、修正の実行が終わって、作業項目が確認待ちに戻るのを待つ。
+ *
+ * @param count 依頼を出した後の、修正の実行の数。
+ * @throws `WAIT_LIMIT_MS` を過ぎても、その数の修正の実行が終わらなければ `Error`。
+ */
+async function requestAndWait(
+  baseUrl: string,
+  label: string,
+  workItemId: string,
+  content: string,
+  count: number,
+): Promise<void> {
+  await send(baseUrl, "POST", `api/work-items/${workItemId}/change-request`, {
+    content,
+  });
+  await waitForRevisions(baseUrl, label, workItemId, count);
+}
+
+const detailSchema = z.object({
+  changeRequest: z.object({ entries: z.array(z.unknown()) }).nullable(),
+  commentIntake: z.string().nullable(),
+});
+
+/** 作業項目の詳細から、並んでいる依頼の中身の数と、GitHub のコメントの受け取りの状態を、API から読む。 */
+async function readIntake(baseUrl: string, workItemId: string) {
+  const response = await call(baseUrl, "GET", `api/work-items/${workItemId}`);
+  if (response.status !== 200) {
+    throw new Error(
+      `GET ${workItemId} failed: ${response.status} ${await response.text()}`,
+    );
+  }
+  const detail = detailSchema.parse(await response.json());
+  return {
+    queuedEntries: detail.changeRequest?.entries.length ?? 0,
+    commentIntake: detail.commentIntake,
+  };
+}
+
+/**
+ * 偽の gh の置き場に、PR の GitHub のコメントを書く。
+ *
+ * コメントの時刻は `since` にそろえる。サーバーは、受け取りを始めた時刻より後に作られ、しばらく編集されていないコメントだけを受け取る。
+ * 書いたコメントは、次の取り込みの回が受け取る。ファイルは書き換えるので、受け取った分も含めて渡す。
+ */
+async function writeComments(
+  fakes: Fakes,
+  prNumber: number,
+  since: string,
+  comments: readonly SeedGithubComment[],
+): Promise<void> {
+  await Bun.write(
+    commentsPath(fakes.ghState, prNumber),
+    `${JSON.stringify({ since, comments })}\n`,
+  );
+}
+
+/** 並んだ依頼が、その数の中身を持つのを待つ。取り込みの回は 60 秒ごとなので、待ちの上限を、ほかの待ちより長く取る。 */
+async function waitForQueuedEntries(
+  baseUrl: string,
+  label: string,
+  workItemId: string,
+  count: number,
+): Promise<void> {
+  const deadline = performance.now() + INTAKE_WAIT_LIMIT_MS;
+  for (;;) {
+    const { queuedEntries } = await readIntake(baseUrl, workItemId);
+    if (queuedEntries === count) return;
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${INTAKE_WAIT_LIMIT_MS} ms waiting for ${label}: ${queuedEntries} queued entries, want ${count}`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+}
+
+/**
  * 見本を登録し、実行を流して、撮る状態を作る。
  *
  * 1. プロダクトを登録し、「ストア」の4項目と、修正の依頼を出す3項目と、blog-worker の項目を足して自動進行を始める
@@ -427,11 +513,16 @@ async function requestAndWait(
  *    - 枠が空いているうちに、修正の依頼を出す。依頼は自動進行が切れていても始まる
  *      - `revised` には、3回続けて依頼を出し、そのつど修正の実行が終わるのを待つ
  *      - `failedRevision` は、origin のブランチの履歴を書き換えてから依頼を出し、ブランチの食い違いで失敗するのを待つ
- * 3. マージする PR の参照に人のコミットを1つ足し、偽の gh の置き場に、その PR をマージ、もう1つを閉じたと書く
- * 4. 「ストア」の残りの項目、blog-api の項目、ほかの見本の項目を足す
- * 5. サーバーを起動し直し、起動の直後の PR の取り込みで、完了と中止になるのを待ち、マージした PR の人のコミットが1つと数えられたことを API で確かめる
+ * 3. 画面からの依頼に答えた後に、GitHub のコメントを受け取らせる
+ *    - 偽の gh の置き場にコメントを書き、本番の決まりの 2 分が過ぎるまで待つ
+ *    - サーバーを起動し直し、起動の直後の回で受け取らせて、修正の実行が終わるのを待つ
+ *      - `merged` には、質問を2件（行コメントと会話）、1つの依頼として足す
+ *      - `revised` には、質問を1件ずつ3回に分けて足し、受け取りが止まったことを API で確かめる
+ * 4. マージする PR の参照に人のコミットを1つ足し、偽の gh の置き場に、その PR をマージ、もう1つを閉じたと書く
+ * 5. 「ストア」の残りの項目、blog-api の項目、ほかの見本の項目を足す
+ * 6. サーバーを起動し直し、起動の直後の PR の取り込みで、完了と中止になるのを待ち、マージした PR の人のコミットが1つと数えられたことを API で確かめる
  *    - 閉じた PR の項目に、閉じた理由（方針違い）を付ける
- * 6. 失敗した項目をやり直し、自動進行を始める
+ * 7. 失敗した項目をやり直し、自動進行を始める
  *    - やり直した項目は、もう一度失敗する
  *    - store-docs の項目に、設定のファイルがない印が付く
  *    - store-site の初期設定の項目が、設定のファイルを足して、確認待ちになる
@@ -440,9 +531,11 @@ async function requestAndWait(
  *    - store-admin の2項目を、動き出した後に一時停止と中止にする
  *    - store-admin の最後の項目が、進行中になるのを待つ
  *
- * 4 で最後の項目を保留にした後に、MCP の入口から、保留の項目を1件足す。「追加元」の行を撮るため。
+ * 5 で最後の項目を保留にした後に、MCP の入口から、保留の項目を1件足す。「追加元」の行を撮るため。
  *
- * 最後に、`revision` に修正の依頼を出す。止められるまで動く `running` が枠を取っているので、依頼は並んだまま残る。
+ * 最後に、`revision` に GitHub のコメントを受け取らせ、続けて画面から修正の依頼を足す。
+ * 止められるまで動く `running` が枠を取っているので、依頼は並んだまま残る。
+ * 起動し直すと `running` を失うので、60 秒ごとの取り込みの回を待って、コメントを受け取らせる。
  * 返す `startRevision` は、`running` を一時停止して枠を空け、並んでいる依頼を始めさせる。依頼の実行は、止められるまで動く。
  * 修正の実行が進行中の画面は、`running` と同時には作れないので、ほかの画面を撮り終えた後に呼ぶ。
  *
@@ -461,6 +554,8 @@ export async function seedAndRun(input: {
   readonly startRevision: () => Promise<void>;
 }> {
   let url = input.url;
+  // GitHub のコメントの時刻。サーバーが受け取りを始めた後で、受け取れるまで少し待てば足りる時刻にする。
+  const commentSince = new Date().toISOString();
   // 作業項目にプロダクトを付けるので、プロダクトを先に登録する。
   const products = await seedProducts(url);
   // 登録の後に、store-mobile の権限を読むだけに下げる。着手の前の確かめで「リポジトリに push できません」の印が付く項目を撮るため。
@@ -534,6 +629,65 @@ export async function seedAndRun(input: {
     REVISION_REQUESTS.failedRevision,
     1,
   );
+  // 後でマージされる項目には質問を、後で閉じられる項目には、見送られる頼みを出す。
+  // どちらも、コミットを足さずに、答えだけで終わる。確認待ちに戻ってから、PR が終わる。
+  await requestAndWait(
+    url,
+    "item to answer",
+    merged,
+    REVISION_REQUESTS.answered,
+    1,
+  );
+  // GitHub のコメントは、サーバーを起動し直した直後の回で受け取らせる。60 秒ごとの回を待たないため。
+  // 受け取りを始めてから変わった項目はなく、止まっている実行もない。起動し直しても、実行を失わない。
+  const receive = async (
+    label: string,
+    id: string,
+    comments: readonly SeedGithubComment[],
+    count: number,
+  ) => {
+    await writeComments(
+      input.fakes,
+      prNumberOf(settled, id),
+      commentSince,
+      comments,
+    );
+    url = await input.restart();
+    await waitForRevisions(url, label, id, count);
+  };
+  // GitHub のコメントだけの依頼は、自動進行が切れていると始まらない。受け取らせる間は、自動進行を入れる。
+  // 待機中の項目は、まだ足していないので、ほかの項目は始まらない。
+  await send(url, "PATCH", "api/factory/settings", { autoRun: true });
+  // 質問に答えた項目に、GitHub の質問を足す。行コメントと会話のコメントが1つの依頼になり、どちらも答えで終わる。
+  await receive(
+    "item to answer GitHub comments",
+    merged,
+    GITHUB_COMMENTS.answered,
+    2,
+  );
+  // 画面からの依頼を3回挟んだ項目に、GitHub の質問を3回続けて足す。続けて受け取った3回の後に、受け取りが止まる。
+  for (const count of [1, 2, 3]) {
+    await receive(
+      `GitHub comments ${count} of the revised item`,
+      revised,
+      GITHUB_COMMENTS.revised.slice(0, count),
+      REVISION_REQUESTS.revised.length + count,
+    );
+  }
+  const revisedIntake = await readIntake(url, revised);
+  if (revisedIntake.commentIntake !== "paused_limit") {
+    throw new Error(
+      `Expected the comment intake of the revised item to pause, got ${revisedIntake.commentIntake}`,
+    );
+  }
+  await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  await requestAndWait(
+    url,
+    "item to decline",
+    closed,
+    REVISION_REQUESTS.declined,
+    1,
+  );
   // マージした PR の参照に、人のコミットを1つ足す。起動し直した後の取り込みで、人のコミットを数えさせるため。
   // マージ済みと書く前に足す。書いた後だと、起動し直す前の取り込み(5分ごと)が、足す前の参照を数えうるため。
   await addHumanCommit(
@@ -586,7 +740,7 @@ export async function seedAndRun(input: {
   await assertHumanCommitCounted(url);
 
   // 閉じた PR の回に、閉じた理由を付ける。実行のタブで、選んだ見た目を撮るため。
-  const closedRunId = await latestRunIdOf(url, closed);
+  const closedRunId = await pullRequestRunIdOf(url, closed);
   await send(url, "PATCH", `api/work-items/${closed}/runs/${closedRunId}`, {
     closeReason: "approach",
   });
@@ -651,10 +805,31 @@ export async function seedAndRun(input: {
     },
   ]);
 
-  // 止められるまで動く `running` が枠を取っているので、この依頼は並んだまま残る。
+  // 止められるまで動く `running` が枠を取っているので、依頼は並んだまま残る。
+  // 先に、GitHub のコメントを受け取らせる。行コメントと会話のコメントが、1つの並んだ依頼になる。
+  // サーバーは起動し直さない。止められるまで動く `running` を、失わないため。60 秒ごとの回を待つ。
+  await writeComments(
+    input.fakes,
+    prNumberOf(settled, revision),
+    commentSince,
+    GITHUB_COMMENTS.revision,
+  );
+  await waitForQueuedEntries(
+    url,
+    "the GitHub comments to queue",
+    revision,
+    GITHUB_COMMENTS.revision.length,
+  );
+  // 並んだ依頼に、画面から打った中身を足す。同じ依頼に、中身が並ぶ。
   await send(url, "POST", `api/work-items/${revision}/change-request`, {
     content: REVISION_REQUESTS.revision,
   });
+  await waitForQueuedEntries(
+    url,
+    "the screen request to join the queued request",
+    revision,
+    GITHUB_COMMENTS.revision.length + 1,
+  );
   // 依頼が並んだことを、一覧で確かめる。確認待ちのまま、修正待ちの印が付く。
   await waitFor(url, "the change request to queue", [
     { label: "item with a queued request", id: revision, status: "in_review" },
@@ -695,6 +870,8 @@ export async function seedAndRun(input: {
       canceledItem: canceled,
       closedItem: closed,
       mcpItem,
+      answeredItem: merged,
+      declinedItem: closed,
       revisedItem: revised,
       failedRevisionItem: failedRevision,
       revisionItem: revision,

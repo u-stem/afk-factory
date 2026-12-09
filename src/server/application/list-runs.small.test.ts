@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { createListRuns } from "@/server/application/list-runs";
 import type { Run } from "@/server/application/ports/run-repository";
-import type { ChangeRequest } from "@/server/domain/change-request";
+import type {
+  ChangeRequest,
+  NoCommitEnding,
+} from "@/server/domain/change-request";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
@@ -42,6 +45,7 @@ const RUN: Run = {
   humanCommitCount: null,
   originRunId: null,
   baseSha: null,
+  pushedSha: null,
 };
 
 const ITEM: WorkItem = {
@@ -65,8 +69,15 @@ const REQUEST: ChangeRequest = {
   id: "request-1",
   workItemId: "item-1",
   originRunId: "run-0",
-  source: "human",
-  content: "Rename the helper.",
+  entries: [
+    {
+      id: "entry-1",
+      kind: "screen",
+      github: null,
+      body: "Rename the helper.",
+      reply: null,
+    },
+  ],
   requestedAt: NOW,
   runId: "run-1",
   withdrawnAt: null,
@@ -75,11 +86,13 @@ const REQUEST: ChangeRequest = {
 function listRuns(
   closed: readonly string[] = [],
   requests: readonly ChangeRequest[] = [],
+  endings: ReadonlyMap<string, NoCommitEnding> = new Map(),
 ) {
   return createListRuns({
     runs: {
       listByWorkItem: (workItemId) => (workItemId === "item-1" ? [RUN] : []),
       closedPullRequestRunIds: () => new Set(closed),
+      noCommitEndings: () => endings,
     },
     changeRequests: { listStartedByWorkItem: () => requests },
     workItems: { findById: (id) => (id === "item-1" ? ITEM : undefined) },
@@ -89,7 +102,7 @@ function listRuns(
 describe("createListRuns", () => {
   test("returns the runs of the work item", () => {
     expect(listRuns()("item-1")).toEqual([
-      { ...RUN, prClosed: false, changeRequest: null },
+      { ...RUN, prClosed: false, noCommitEnding: null, changeRequest: null },
     ]);
   });
 
@@ -98,6 +111,7 @@ describe("createListRuns", () => {
       runs: {
         listByWorkItem: () => [],
         closedPullRequestRunIds: () => new Set(),
+        noCommitEndings: () => new Map(),
       },
       changeRequests: { listStartedByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
@@ -116,12 +130,20 @@ describe("createListRuns", () => {
     ]);
   });
 
+  test("says how a run ended without a commit", () => {
+    expect(
+      listRuns(
+        [],
+        [],
+        new Map([["run-1", "request_answered"]]),
+      )("item-1")?.map((run) => run.noCommitEnding),
+    ).toEqual(["request_answered"]);
+  });
+
   test("adds the request that started a revision run", () => {
     expect(
       listRuns([], [REQUEST])("item-1")?.map((run) => run.changeRequest),
-    ).toEqual([
-      { content: "Rename the helper.", source: "human", requestedAt: NOW },
-    ]);
+    ).toEqual([{ entries: REQUEST.entries, requestedAt: NOW }]);
   });
 
   test("leaves the request empty on a run that no request started", () => {

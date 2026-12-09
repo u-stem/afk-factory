@@ -81,11 +81,6 @@ describe("requestFailureErrors", () => {
 
   test.each([
     [
-      "a request that waits already",
-      "change_request_queued",
-      "この項目には、実行を始めていない修正依頼が、もうあります。",
-    ],
-    [
       "an item that left review",
       "not_change_requestable",
       "この項目は今、修正を依頼できません。",
@@ -94,6 +89,11 @@ describe("requestFailureErrors", () => {
       "a setup item",
       "setup_not_change_requestable",
       "初期設定の項目には、修正を依頼できません。",
+    ],
+    [
+      "a queued request that holds the most entries",
+      "change_request_full",
+      "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度依頼してください。",
     ],
     [
       "a reason that the screen does not know",
@@ -124,7 +124,6 @@ describe("requestFailureErrors", () => {
 
 describe("reloadsAfterRequestFailure", () => {
   test.each([
-    ["a request that waits already", { conflict: "change_request_queued" }],
     ["an item that left review", { conflict: "not_change_requestable" }],
     ["a reason that the screen does not know", { conflict: undefined }],
   ] as const)("reloads after %s", (_case, { conflict }) => {
@@ -147,6 +146,16 @@ describe("reloadsAfterRequestFailure", () => {
         conflict: "setup_not_change_requestable",
       }),
     ).toBe(false);
+  });
+
+  test("reloads when the queued request is full, to show it", () => {
+    expect(
+      reloadsAfterRequestFailure({
+        ok: false,
+        reason: "conflict",
+        conflict: "change_request_full",
+      }),
+    ).toBe(true);
   });
 
   test.each(["network", "server"] as const)(
@@ -188,12 +197,12 @@ describe("dropsDraftAfterRequestFailure", () => {
 
   test.each([
     [
-      "a request is already waiting",
-      { ok: false, reason: "conflict", conflict: "change_request_queued" },
-    ],
-    [
       "the server gave a reason this screen does not know",
       { ok: false, reason: "conflict", conflict: undefined },
+    ],
+    [
+      "the queued request is full",
+      { ok: false, reason: "conflict", conflict: "change_request_full" },
     ],
     ["the content was refused", { ok: false, reason: "invalid", errors: [] }],
     ["the connection failed", { ok: false, reason: "network" }],

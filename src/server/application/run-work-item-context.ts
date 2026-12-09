@@ -7,6 +7,7 @@ import type { ChangeRequestRepository } from "@/server/application/ports/change-
 import type { CiExposureSource } from "@/server/application/ports/ci-exposure-source";
 import type { Clock } from "@/server/application/ports/clock";
 import type { CommandRunner } from "@/server/application/ports/command-runner";
+import type { EntryRepliesFormat } from "@/server/application/ports/entry-replies";
 import type { ExtensionStore } from "@/server/application/ports/extension-store";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
@@ -38,7 +39,7 @@ import type { WorkItem } from "@/server/domain/work-item";
 
 /** 作業項目を進める流れが使う ports と、`main.ts` が渡す infrastructure の値。 */
 export type RunWorkItemDeps = {
-  readonly runs: Pick<RunRepository, "findById" | "update">;
+  readonly runs: Pick<RunRepository, "findById" | "update" | "lastPushedSha">;
   readonly workItems: Pick<WorkItemRepository, "findById" | "setStatus">;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly git: GitWorkspace;
@@ -48,8 +49,11 @@ export type RunWorkItemDeps = {
     PullRequestHost,
     "push" | "create" | "findOpen" | "rewriteBody" | "state"
   >;
-  /** 修正の実行が、始めた依頼の内容を読む。 */
-  readonly changeRequests: Pick<ChangeRequestRepository, "findByRunId">;
+  /** 修正の実行が、始めた依頼の内容を読み、中身ごとの答えを書く。 */
+  readonly changeRequests: Pick<
+    ChangeRequestRepository,
+    "findByRunId" | "recordReplies"
+  >;
   /** push の前に、push するコミットと、エージェントが書いた PR の文を走査する。 */
   readonly leaks: Pick<LeakScanner, "scan" | "scanText">;
   /** push の直前に、push の向かう先が、正しいリポジトリかを確かめる。 */
@@ -82,6 +86,8 @@ export type RunWorkItemDeps = {
   /** `.afk-factory/config.json` の文面を読む。ないか、壊れているかも答える。 */
   readonly parseRepoConfig: (text: string | undefined) => RepoConfigRead;
   readonly prText: PrTextFormat;
+  /** 修正の実行が、依頼の中身ごとの答えを、エージェントに書かせる形。 */
+  readonly entryReplies: EntryRepliesFormat;
   /** 初期設定の項目の PR の文を、エージェントに書かせる形。 */
   readonly setupPrText: SetupPrTextFormat;
 };

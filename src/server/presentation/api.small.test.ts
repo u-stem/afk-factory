@@ -12,6 +12,7 @@ import { HTTPException } from "hono/http-exception";
 
 import type { ListedRun } from "@/server/application/list-runs";
 import type { Run } from "@/server/application/ports/run-repository";
+import type { GithubEntryOrigin } from "@/server/domain/change-request";
 import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
@@ -73,12 +74,14 @@ const RUNNING_RUN: Run = {
   humanCommitCount: null,
   originRunId: null,
   baseSha: null,
+  pushedSha: null,
 };
 
 // 実行のタブに並べる形の、進行中の実行。PR はまだない。
 const LISTED_RUN: ListedRun = {
   ...RUNNING_RUN,
   prClosed: false,
+  noCommitEnding: null,
   changeRequest: null,
 };
 
@@ -641,6 +644,7 @@ describe("GET /api/work-items/:id", () => {
         startBlocker: "no_product",
         configIssues: null,
         canceledMidRun: true,
+        commentIntake: null,
         changeRequest: null,
         status: "todo",
         position: 4,
@@ -666,6 +670,7 @@ describe("GET /api/work-items/:id", () => {
         startBlocker: "no_product",
         configIssues: null,
         canceledMidRun: true,
+        commentIntake: null,
         changeRequest: null,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
@@ -693,6 +698,7 @@ describe("GET /api/work-items/:id", () => {
         startBlocker: null,
         configIssues: null,
         canceledMidRun: false,
+        commentIntake: null,
         changeRequest: null,
       }),
     });
@@ -722,6 +728,7 @@ describe("GET /api/work-items/:id", () => {
         startBlocker: null,
         configIssues: null,
         canceledMidRun: false,
+        commentIntake: null,
         changeRequest: null,
       }),
     });
@@ -760,6 +767,7 @@ describe("GET /api/work-items/:id", () => {
           omitted: 2,
         },
         canceledMidRun: false,
+        commentIntake: null,
         changeRequest: null,
       }),
     });
@@ -2773,6 +2781,7 @@ describe("GET /api/work-items/:id/runs", () => {
             extensions: EXTENSION_RECORD,
             closeReason: null,
             prClosed: false,
+            noCommitEnding: null,
             originRunId: null,
             changeRequest: null,
           },
@@ -2788,8 +2797,15 @@ describe("GET /api/work-items/:id/runs", () => {
           ...LISTED_RUN,
           originRunId: "run-0",
           changeRequest: {
-            content: "Rename the helper.",
-            source: "human",
+            entries: [
+              {
+                id: "entry-1",
+                kind: "screen",
+                github: null,
+                body: "Rename the helper.",
+                reply: null,
+              },
+            ],
             requestedAt: STARTED_AT,
           },
         },
@@ -2803,9 +2819,63 @@ describe("GET /api/work-items/:id/runs", () => {
         {
           originRunId: "run-0",
           changeRequest: {
-            content: "Rename the helper.",
-            source: "human",
+            entries: [
+              {
+                id: "entry-1",
+                kind: "screen",
+                github: null,
+                body: "Rename the helper.",
+                reply: null,
+              },
+            ],
             requestedAt: STARTED_AT.toISOString(),
+          },
+        },
+      ],
+    });
+  });
+
+  test("returns the reply of the agent to an entry with an ISO time", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...LISTED_RUN,
+          originRunId: "run-0",
+          changeRequest: {
+            entries: [
+              {
+                id: "entry-1",
+                kind: "screen",
+                github: null,
+                body: "Why is it named so?",
+                reply: {
+                  kind: "answer",
+                  body: "On purpose.",
+                  repliedAt: STARTED_AT,
+                },
+              },
+            ],
+            requestedAt: STARTED_AT,
+          },
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({
+      items: [
+        {
+          changeRequest: {
+            entries: [
+              {
+                reply: {
+                  kind: "answer",
+                  body: "On purpose.",
+                  repliedAt: STARTED_AT.toISOString(),
+                },
+              },
+            ],
           },
         },
       ],
@@ -2823,6 +2893,18 @@ describe("GET /api/work-items/:id/runs", () => {
 
     expect(result.body).toMatchObject({
       items: [{ closeReason: "defect", prClosed: true }],
+    });
+  });
+
+  test("says how a run ended without a commit", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [{ ...LISTED_RUN, noCommitEnding: "request_declined" }],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({
+      items: [{ noCommitEnding: "request_declined" }],
     });
   });
 
@@ -3702,7 +3784,7 @@ describe("POST /api/work-items/:id/change-request", () => {
   test.each([
     "not_change_requestable",
     "setup_not_change_requestable",
-    "change_request_queued",
+    "change_request_full",
   ] as const)("returns 409 with the reason (%s)", async (reason) => {
     const useCases = fakeUseCases({
       requestChanges: () => ({ ok: false, reason }),
@@ -3790,7 +3872,19 @@ describe("GET /api/work-items/:id with a change request", () => {
         startBlocker: null,
         configIssues: null,
         canceledMidRun: false,
-        changeRequest: { content: "Fix the title.", requestedAt: UPDATED_AT },
+        commentIntake: null,
+        changeRequest: {
+          entries: [
+            {
+              id: "entry-1",
+              kind: "screen",
+              github: null,
+              body: "Fix the title.",
+              reply: null,
+            },
+          ],
+          requestedAt: UPDATED_AT,
+        },
       }),
     });
 
@@ -3800,11 +3894,109 @@ describe("GET /api/work-items/:id with a change request", () => {
       status: 200,
       body: {
         changeRequest: {
-          content: "Fix the title.",
+          entries: [
+            {
+              id: "entry-1",
+              kind: "screen",
+              github: null,
+              body: "Fix the title.",
+              reply: null,
+            },
+          ],
           requestedAt: "2026-12-01T10:30:00.456Z",
         },
       },
     });
+  });
+});
+
+describe("GET /api/work-items/:id with a GitHub entry", () => {
+  const ORIGIN: GithubEntryOrigin = {
+    nodeId: "PRRC_1",
+    databaseId: 11,
+    threadNodeId: "PRRT_1",
+    path: "src/a.ts",
+    line: null,
+    originalLine: 12,
+    startLine: 10,
+    diffHunk: "@@ -1 +1 @@",
+    commitOid: "abc",
+    outdated: true,
+    commentedAt: UPDATED_AT,
+  };
+
+  function detailWithEntry(github: GithubEntryOrigin = ORIGIN) {
+    return fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        source: "ui",
+        number: 1,
+        title: "Add a work item",
+        kind: "bug",
+        description: "",
+        status: "in_review",
+        position: 0,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        productId: null,
+        effectiveProductId: null,
+        repository: null,
+        effectiveRepository: null,
+        startBlocker: null,
+        configIssues: null,
+        canceledMidRun: false,
+        commentIntake: null,
+        changeRequest: {
+          entries: [
+            {
+              id: "entry-1",
+              kind: "review_comment",
+              github,
+              body: "Rename it.",
+              reply: null,
+            },
+          ],
+          requestedAt: UPDATED_AT,
+        },
+      }),
+    });
+  }
+
+  test("returns the place of the comment as one text", async () => {
+    const result = await send(detailWithEntry(), `/api/work-items/${ID}`);
+
+    expect(result).toMatchObject({
+      body: {
+        changeRequest: {
+          entries: [{ github: { location: "src/a.ts:10-12", outdated: true } }],
+        },
+      },
+    });
+  });
+
+  test("returns no place for a comment that has no file", async () => {
+    const result = await send(
+      detailWithEntry({ ...ORIGIN, path: null }),
+      `/api/work-items/${ID}`,
+    );
+
+    expect(result).toMatchObject({
+      body: {
+        changeRequest: { entries: [{ github: { location: null } }] },
+      },
+    });
+  });
+
+  test("does not return the numbers of the lines or the path on their own", async () => {
+    const result = await send(detailWithEntry(), `/api/work-items/${ID}`);
+
+    expect(JSON.stringify(result.body)).not.toContain("originalLine");
+  });
+
+  test("does not return the IDs and the diff of the comment", async () => {
+    const result = await send(detailWithEntry(), `/api/work-items/${ID}`);
+
+    expect(JSON.stringify(result.body)).not.toContain("PRRC_1");
   });
 });
 

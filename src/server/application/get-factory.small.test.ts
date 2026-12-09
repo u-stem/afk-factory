@@ -1,11 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
+import { marksOf } from "@/server/application/change-request-marks.test-support";
 import { createGetFactory } from "@/server/application/get-factory";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
-import type { Run } from "@/server/application/ports/run-repository";
+import type {
+  AnsweredRevision,
+  InReviewRun,
+  Run,
+} from "@/server/application/ports/run-repository";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import type { StartIdleReason } from "@/server/application/start-state";
+import type { ChangeRequest } from "@/server/domain/change-request";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { StoredRepository } from "@/server/domain/repository-identity";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -64,6 +70,7 @@ const RUNNING: Run = {
   humanCommitCount: null,
   originRunId: null,
   baseSha: null,
+  pushedSha: null,
 };
 
 // 利用の上限で一時停止した実行。解除は1時間後。
@@ -126,6 +133,11 @@ type Options = {
   paused?: number;
   /** 最新の実行が失敗した修正の実行である、確認待ちの項目の、その実行。 */
   failedRevisions?: readonly Run[];
+  answeredRevisions?: readonly AnsweredRevision[];
+  /** 確認待ちの項目の、PR を作った実行。新しい順。 */
+  inReviewRuns?: readonly InReviewRun[];
+  /** 実行を始めた依頼。新しい順。 */
+  started?: readonly ChangeRequest[];
   /** 一時停止の実行。作業項目も一時停止にある。 */
   pausedRuns?: readonly Run[];
   /** 項目がないか、消えているとき。 */
@@ -186,6 +198,12 @@ function setUp(options: Options = {}) {
       findRunning: () => options.running,
       listPaused: () => [...(options.pausedRuns ?? [])],
       listFailedRevisionsInReview: () => options.failedRevisions ?? [],
+      listAnsweredRevisionsInReview: () => options.answeredRevisions ?? [],
+      listInReview: () => options.inReviewRuns ?? [],
+    },
+    changeRequests: {
+      listMarksByPullRequest: (_workItemId, originRunId) =>
+        marksOf(options.started ?? [], originRunId),
     },
     finishedRuns: { recent: () => options.finished ?? [] },
     workItems: {
@@ -339,6 +357,126 @@ describe("createGetFactory", () => {
         title: "Title of item-1",
       },
     ]);
+  });
+
+  test("lists a change request that was answered without a commit", async () => {
+    const answered: Run = {
+      ...RUNNING,
+      id: "run-revision",
+      result: "succeeded",
+      originRunId: "run-0",
+    };
+    const { getFactory } = setUp({
+      answeredRevisions: [{ run: answered, reason: "request_declined" }],
+    });
+
+    expect((await getFactory()).attention).toEqual([
+      {
+        key: "change_request:run-revision",
+        kind: "change_request_declined",
+        workItemId: "item-1",
+        title: "Title of item-1",
+      },
+    ]);
+  });
+
+  describe("a pause of the receipt of GitHub comments", () => {
+    const IN_REVIEW: InReviewRun = {
+      ...RUNNING,
+      id: "run-0",
+      result: "succeeded",
+      prNumber: 7,
+      workItemKind: "feature",
+    };
+
+    function started(id: string, withText: boolean): ChangeRequest {
+      return {
+        id,
+        workItemId: "item-1",
+        originRunId: "run-0",
+        entries: [
+          withText
+            ? {
+                id: `entry-${id}`,
+                kind: "screen",
+                github: null,
+                body: "Typed",
+                reply: null,
+              }
+            : {
+                id: `entry-${id}`,
+                kind: "issue_comment",
+                github: {
+                  nodeId: `IC_${id}`,
+                  databaseId: 1,
+                  threadNodeId: null,
+                  path: null,
+                  line: null,
+                  originalLine: null,
+                  startLine: null,
+                  diffHunk: null,
+                  commitOid: null,
+                  outdated: false,
+                  commentedAt: NOW,
+                },
+                body: "From GitHub",
+                reply: null,
+              },
+        ],
+        requestedAt: NOW,
+        runId: `run-${id}`,
+        withdrawnAt: null,
+      };
+    }
+
+    const AUTOMATED = [
+      started("req-3", false),
+      started("req-2", false),
+      started("req-1", false),
+    ];
+
+    test("lists a pull request whose receipt stopped at the limit", async () => {
+      const { getFactory } = setUp({
+        inReviewRuns: [IN_REVIEW],
+        started: AUTOMATED,
+      });
+
+      expect((await getFactory()).attention).toEqual([
+        {
+          key: "comment_intake:run-0",
+          kind: "comment_intake_paused",
+          workItemId: "item-1",
+          title: "Title of item-1",
+        },
+      ]);
+    });
+
+    test("lists nothing below the limit", async () => {
+      const { getFactory } = setUp({
+        inReviewRuns: [IN_REVIEW],
+        started: AUTOMATED.slice(1),
+      });
+
+      expect((await getFactory()).attention).toEqual([]);
+    });
+
+    test("lists nothing once a person asked in the latest request", async () => {
+      const { getFactory } = setUp({
+        inReviewRuns: [IN_REVIEW],
+        started: [started("req-4", true), ...AUTOMATED],
+      });
+
+      expect((await getFactory()).attention).toEqual([]);
+    });
+
+    test("lists nothing for an item of the setup kind", async () => {
+      const { getFactory } = setUp({
+        inReviewRuns: [{ ...IN_REVIEW, workItemKind: "setup" }],
+        started: AUTOMATED,
+      });
+
+      expect((await getFactory()).attention).toEqual([]);
+    });
   });
 
   test("reads the registered rows once", async () => {

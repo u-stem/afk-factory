@@ -28,7 +28,7 @@ import {
 import {
   failRevision,
   prepareRevision,
-  publishRevision,
+  reviseWork,
   revisionTask,
 } from "@/server/application/run-work-item-revise";
 import { writeSetupPrText } from "@/server/application/run-work-item-setup-pr";
@@ -77,6 +77,7 @@ const NOT_RUNNING_DETAIL = "the work item is not running";
  * - 実装の頼みは、修正依頼を区切って渡すものになる
  * - 検証、走査、CI のファイルの検出は、始めたときの PR の先頭の後から行う
  * - PR を作らず、同じ PR のブランチに push し、ファクトリーの記録だけを書き換える
+ * - 検証を通った後に、依頼の中身ごとの答えを書かせる。コミットがなく、作業ツリーが手つかずなら、答えだけで成功にできる
  * - どの失敗でも、開いた PR と worktree を残し、作業項目を確認待ちへ戻す。作業項目を失敗にしない
  *
  * @param deps ports と、`main.ts` が渡す infrastructure の値。
@@ -107,7 +108,10 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
       const context = finishedPreparing(run)
         ? await reopen(flow, run.startSha)
         : isRevision(run)
-          ? await openSession(flow, await prepareRevision(flow))
+          ? await openSession(
+              flow,
+              await prepareRevision(flow, run.originRunId),
+            )
           : await prepare(flow);
       await work(context);
     } catch (error) {
@@ -342,12 +346,12 @@ async function work(context: RunContext): Promise<void> {
         : CONTINUE_PROMPT,
     );
   }
-  const verified = await verifyWithFixes(context);
-  // 修正の実行は、同じ PR を更新する。PR の文は書かせない。
+  // 修正の実行は、同じ PR を更新する。PR の文は書かせず、依頼の中身ごとの答えを書かせる。
   if (isRevision(context.run)) {
-    await publishRevision(context, verified);
+    await reviseWork(context);
     return;
   }
+  const verified = await verifyWithFixes(context);
   await publish(context, verified, (changes) =>
     isSetupKind(context.item.kind)
       ? writeSetupPrText(context, changes)

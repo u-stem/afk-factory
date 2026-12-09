@@ -3,11 +3,15 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import type { NewChangeRequest } from "@/server/application/ports/change-request-repository";
+import type { GithubEntryOrigin } from "@/server/domain/change-request";
 import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
-import { changeRequests } from "@/server/infrastructure/db/schema";
+import {
+  changeRequestEntries,
+  changeRequests,
+} from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -66,8 +70,14 @@ function request(
     id,
     workItemId: "item-a",
     originRunId: "run-of-item-a",
-    source: "human",
-    content: "Fix the title.",
+    entries: [
+      {
+        id: `entry-of-${id}`,
+        kind: "screen",
+        github: null,
+        body: "Fix the title.",
+      },
+    ],
     requestedAt: REQUESTED_AT,
     ...overrides,
   };
@@ -77,6 +87,27 @@ function repository() {
   return createSqliteChangeRequestRepository(db);
 }
 
+// GitHub のコメントの出どころ。位置は、レビューのコメントだけが持つので、既定では持たない。
+function githubOrigin(
+  nodeId: string,
+  overrides: Partial<GithubEntryOrigin> = {},
+): GithubEntryOrigin {
+  return {
+    nodeId,
+    databaseId: 1001,
+    threadNodeId: null,
+    path: null,
+    line: null,
+    originalLine: null,
+    startLine: null,
+    diffHunk: null,
+    commitOid: null,
+    outdated: false,
+    commentedAt: CREATED_AT,
+    ...overrides,
+  };
+}
+
 describe("createSqliteChangeRequestRepository", () => {
   test("reads back the request that it added", () => {
     const requests = repository();
@@ -84,9 +115,82 @@ describe("createSqliteChangeRequestRepository", () => {
 
     expect(requests.findQueued("item-a")).toEqual({
       ...request("req-1"),
+      entries: [
+        {
+          id: "entry-of-req-1",
+          kind: "screen",
+          github: null,
+          body: "Fix the title.",
+          reply: null,
+        },
+      ],
       runId: null,
       withdrawnAt: null,
     });
+  });
+
+  test("reads back the entries in the order that they were added", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          { id: "z-first", kind: "screen", github: null, body: "First." },
+          {
+            id: "a-second",
+            kind: "issue_comment",
+            github: githubOrigin("IC_second"),
+            body: "Second.",
+          },
+        ],
+      }),
+    );
+
+    expect(
+      requests.findQueued("item-a")?.entries.map((entry) => entry.body),
+    ).toEqual(["First.", "Second."]);
+  });
+
+  test("numbers the entries from zero in the order that they were added", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          { id: "entry-1", kind: "screen", github: null, body: "First." },
+          { id: "entry-2", kind: "screen", github: null, body: "Second." },
+        ],
+      }),
+    );
+
+    expect(
+      db.values(sql`SELECT id, position FROM change_request_entries`),
+    ).toEqual([
+      ["entry-1", 0],
+      ["entry-2", 1],
+    ]);
+  });
+
+  test("refuses a request without entries and writes nothing", () => {
+    const requests = repository();
+
+    expect(() => requests.add(request("req-1", { entries: [] }))).toThrow(
+      "Change request req-1 has no entries; a request needs at least one",
+    );
+  });
+
+  test("writes no request when its entries cannot be written", () => {
+    const requests = repository();
+
+    expect(() =>
+      requests.add(
+        request("req-1", {
+          entries: [
+            { id: "entry-1", kind: "screen", github: null, body: "First." },
+            { id: "entry-1", kind: "screen", github: null, body: "Same ID." },
+          ],
+        }),
+      ),
+    ).toThrow("UNIQUE constraint failed: change_request_entries.id");
+    expect(db.values(sql`SELECT id FROM change_requests`)).toEqual([]);
   });
 
   test("finds nothing for an item without a request", () => {
@@ -202,29 +306,23 @@ describe("createSqliteChangeRequestRepository", () => {
     expect(requests.withdrawQueued("item-a", LATER)).toBe(false);
   });
 
-  test("stops on a row with a source that the domain does not know", () => {
+  test("stops on a row with an entry kind that the domain does not know", () => {
     const requests = repository();
-    requests.add(request("req-1", { source: "human" }));
-    db.update(changeRequests)
-      .set({ source: "agent" })
-      .where(sql`id = 'req-1'`)
-      .run();
+    requests.add(request("req-1"));
+    db.update(changeRequestEntries).set({ kind: "agent" }).run();
 
     expect(() => requests.findQueued("item-a")).toThrow(
-      "Invalid change request row req-1: source invalid_value",
+      "Invalid change request entry row entry-of-req-1: kind invalid_value",
     );
   });
 
-  test("stops on a queued row with a source that the domain does not know", () => {
+  test("stops on a queued row without entries", () => {
     const requests = repository();
     requests.add(request("req-1"));
-    db.update(changeRequests)
-      .set({ source: "agent" })
-      .where(sql`id = 'req-1'`)
-      .run();
+    db.delete(changeRequestEntries).run();
 
     expect(() => requests.listQueued()).toThrow(
-      "Invalid change request row req-1: source invalid_value",
+      "Invalid change request row req-1: entries missing",
     );
   });
 });
@@ -245,15 +343,14 @@ describe("findByRunId", () => {
     expect(requests.findByRunId("run-revision")).toBeUndefined();
   });
 
-  test("stops on a row with a source that the domain does not know", () => {
+  test("stops on a row with an entry kind that the domain does not know", () => {
     const requests = repository();
     requests.add(request("req-1"));
-    db.update(changeRequests)
-      .set({ runId: "run-revision", source: "agent" })
-      .run();
+    db.update(changeRequests).set({ runId: "run-revision" }).run();
+    db.update(changeRequestEntries).set({ kind: "agent" }).run();
 
     expect(() => requests.findByRunId("run-revision")).toThrow(
-      "Invalid change request row req-1: source invalid_value",
+      "Invalid change request entry row entry-of-req-1: kind invalid_value",
     );
   });
 });
@@ -374,15 +471,477 @@ describe("listStartedByWorkItem", () => {
     expect(requests.listStartedByWorkItem("item-a")).toEqual([]);
   });
 
-  test("stops on a row with a source that the domain does not know", () => {
+  test("stops on a row with an entry kind that the domain does not know", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    db.update(changeRequests).set({ runId: "run-revision" }).run();
+    db.update(changeRequestEntries).set({ kind: "agent" }).run();
+
+    expect(() => requests.listStartedByWorkItem("item-a")).toThrow(
+      "Invalid change request entry row entry-of-req-1: kind invalid_value",
+    );
+  });
+});
+
+describe("listMarksByPullRequest", () => {
+  function githubOnly(id: string, overrides: Partial<NewChangeRequest> = {}) {
+    return request(id, {
+      entries: [
+        {
+          id: `entry-of-${id}`,
+          kind: "issue_comment",
+          github: githubOrigin(`IC_${id}`),
+          body: "Look.",
+        },
+      ],
+      ...overrides,
+    });
+  }
+
+  test("lists every request of the pull request, newest first", () => {
+    const requests = repository();
+    requests.add(request("old"));
+    db.update(changeRequests)
+      .set({ runId: "run-of-item-a" })
+      .where(sql`id = 'old'`)
+      .run();
+    requests.add(request("new", { requestedAt: LATER }));
+
+    expect(
+      requests
+        .listMarksByPullRequest("item-a", "run-of-item-a")
+        .map((mark) => mark.id),
+    ).toEqual(["new", "old"]);
+  });
+
+  test("tells the run that a request started and whether it was withdrawn", () => {
+    const requests = repository();
+    requests.add(request("started"));
+    db.update(changeRequests)
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'started'`)
+      .run();
+    requests.add(request("withdrawn", { requestedAt: LATER }));
+    requests.withdrawQueued("item-a", LATER);
+
+    expect(
+      requests
+        .listMarksByPullRequest("item-a", "run-of-item-a")
+        .map(({ id, runId, withdrawn }) => ({ id, runId, withdrawn })),
+    ).toEqual([
+      { id: "withdrawn", runId: null, withdrawn: true },
+      { id: "started", runId: "run-revision", withdrawn: false },
+    ]);
+  });
+
+  test("tells whether a request holds an entry that was typed", () => {
+    const requests = repository();
+    requests.add(request("typed"));
+    db.update(changeRequests)
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'typed'`)
+      .run();
+    requests.add(githubOnly("comments", { requestedAt: LATER }));
+
+    expect(
+      requests
+        .listMarksByPullRequest("item-a", "run-of-item-a")
+        .map(({ id, hasScreen }) => ({ id, hasScreen })),
+    ).toEqual([
+      { id: "comments", hasScreen: false },
+      { id: "typed", hasScreen: true },
+    ]);
+  });
+
+  test("tells a request that holds both kinds of entries as typed", () => {
+    const requests = repository();
+    requests.add(githubOnly("mixed"));
+    requests.appendToQueued(
+      "item-a",
+      [{ id: "later", kind: "screen", github: null, body: "More." }],
+      50,
+    );
+
+    expect(
+      requests
+        .listMarksByPullRequest("item-a", "run-of-item-a")
+        .map((mark) => mark.hasScreen),
+    ).toEqual([true]);
+  });
+
+  test("breaks a tie of the time by the larger ID first", () => {
+    const requests = repository();
+    requests.add(request("req-a"));
+    db.update(changeRequests)
+      .set({ runId: "run-of-item-a" })
+      .where(sql`id = 'req-a'`)
+      .run();
+    requests.add(request("req-b"));
+
+    expect(
+      requests
+        .listMarksByPullRequest("item-a", "run-of-item-a")
+        .map((mark) => mark.id),
+    ).toEqual(["req-b", "req-a"]);
+  });
+
+  test("leaves out the requests of another pull request of the item", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+
+    expect(requests.listMarksByPullRequest("item-a", "run-revision")).toEqual(
+      [],
+    );
+  });
+
+  test("leaves out the requests of other items", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        workItemId: "item-b",
+        originRunId: "run-of-item-b",
+      }),
+    );
+
+    expect(requests.listMarksByPullRequest("item-a", "run-of-item-b")).toEqual(
+      [],
+    );
+  });
+});
+
+describe("recordReplies", () => {
+  function startedRequest() {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          { id: "entry-1", kind: "screen", github: null, body: "First." },
+          { id: "entry-2", kind: "screen", github: null, body: "Second." },
+        ],
+      }),
+    );
+    db.update(changeRequests).set({ runId: "run-revision" }).run();
+    return requests;
+  }
+
+  test("reads back the reply of each entry", () => {
+    const requests = startedRequest();
+
+    requests.recordReplies(
+      [
+        { entryId: "entry-1", kind: "fix", body: "Renamed it." },
+        { entryId: "entry-2", kind: "decline", body: "Out of scope." },
+      ],
+      LATER,
+    );
+
+    expect(
+      requests.findByRunId("run-revision")?.entries.map((entry) => entry.reply),
+    ).toEqual([
+      { kind: "fix", body: "Renamed it.", repliedAt: LATER },
+      { kind: "decline", body: "Out of scope.", repliedAt: LATER },
+    ]);
+  });
+
+  test("reads an entry without a reply as null", () => {
+    const requests = startedRequest();
+
+    requests.recordReplies(
+      [{ entryId: "entry-1", kind: "answer", body: "Because." }],
+      LATER,
+    );
+
+    expect(
+      requests
+        .findByRunId("run-revision")
+        ?.entries.map((entry) => entry.reply?.kind ?? null),
+    ).toEqual(["answer", null]);
+  });
+
+  test("replaces a reply that is already there", () => {
+    const requests = startedRequest();
+    requests.recordReplies(
+      [{ entryId: "entry-1", kind: "fix", body: "Old." }],
+      REQUESTED_AT,
+    );
+
+    requests.recordReplies(
+      [{ entryId: "entry-1", kind: "answer", body: "New." }],
+      LATER,
+    );
+
+    expect(requests.findByRunId("run-revision")?.entries[0]?.reply).toEqual({
+      kind: "answer",
+      body: "New.",
+      repliedAt: LATER,
+    });
+  });
+
+  test("writes none of the replies when one of them cannot be written", () => {
+    const requests = startedRequest();
+    db.run(
+      sql`CREATE TRIGGER refuse_second BEFORE UPDATE ON change_request_entries WHEN NEW.id = 'entry-2' BEGIN SELECT RAISE(ABORT, 'refused'); END`,
+    );
+    try {
+      requests.recordReplies(
+        [
+          { entryId: "entry-1", kind: "fix", body: "First." },
+          { entryId: "entry-2", kind: "fix", body: "Second." },
+        ],
+        LATER,
+      );
+    } catch {
+      // 2件目で止まることが、この試験の前提。
+    }
+
+    expect(requests.findByRunId("run-revision")?.entries[0]?.reply).toBeNull();
+  });
+
+  test("stops on a row with a reply kind that the domain does not know", () => {
+    const requests = startedRequest();
+    db.update(changeRequestEntries)
+      .set({ replyKind: "propose", replyBody: "x", repliedAt: LATER })
+      .where(sql`id = 'entry-1'`)
+      .run();
+
+    expect(() => requests.findByRunId("run-revision")).toThrow(
+      "Invalid change request entry row entry-1: replyKind invalid_value",
+    );
+  });
+
+  test("stops on a row that has only some of the reply columns", () => {
+    const requests = startedRequest();
+    db.update(changeRequestEntries)
+      .set({ replyKind: "fix" })
+      .where(sql`id = 'entry-1'`)
+      .run();
+
+    expect(() => requests.findByRunId("run-revision")).toThrow(
+      "Invalid change request entry row entry-1: reply incomplete",
+    );
+  });
+  test("reads back the origin of a review comment", () => {
+    const requests = repository();
+    const github = githubOrigin("PRRC_1", {
+      databaseId: 77,
+      threadNodeId: "PRRT_1",
+      path: "src/a.ts",
+      line: 12,
+      originalLine: 10,
+      startLine: 9,
+      diffHunk: "@@ -1 +1 @@\n-a\n+b",
+      commitOid: "abc123",
+      outdated: true,
+      commentedAt: LATER,
+    });
+    requests.add(
+      request("req-1", {
+        entries: [
+          { id: "entry-1", kind: "review_comment", github, body: "Rename." },
+        ],
+      }),
+    );
+
+    expect(requests.findQueued("item-a")?.entries[0]?.github).toEqual(github);
+  });
+
+  test("stops on a screen row that has GitHub columns", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    db.update(changeRequestEntries)
+      .set({ githubNodeId: "IC_1" })
+      .where(sql`id = 'entry-of-req-1'`)
+      .run();
+
+    expect(() => requests.findQueued("item-a")).toThrow(
+      "Invalid change request entry row entry-of-req-1: github columns on a screen entry",
+    );
+  });
+
+  test("stops on a GitHub row that lacks the integer ID", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          {
+            id: "entry-1",
+            kind: "issue_comment",
+            github: githubOrigin("IC_1"),
+            body: "Hello.",
+          },
+        ],
+      }),
+    );
+    db.update(changeRequestEntries)
+      .set({ githubDatabaseId: null })
+      .where(sql`id = 'entry-1'`)
+      .run();
+
+    expect(() => requests.findQueued("item-a")).toThrow(
+      "Invalid change request entry row entry-1: github columns incomplete",
+    );
+  });
+
+  test("appends entries after the last one of the queued request", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+
+    requests.appendToQueued(
+      "item-a",
+      [
+        { id: "entry-2", kind: "screen", github: null, body: "Also this." },
+        { id: "entry-3", kind: "screen", github: null, body: "And this." },
+      ],
+      50,
+    );
+
+    expect(
+      db.values(
+        sql`SELECT id, position FROM change_request_entries ORDER BY position`,
+      ),
+    ).toEqual([
+      ["entry-of-req-1", 0],
+      ["entry-2", 1],
+      ["entry-3", 2],
+    ]);
+  });
+
+  test("reports that it appended to the queued request", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+
+    expect(
+      requests.appendToQueued(
+        "item-a",
+        [{ id: "entry-2", kind: "screen", github: null, body: "Also this." }],
+        50,
+      ),
+    ).toBe("appended");
+  });
+
+  test("appends nothing when the item has no queued request", () => {
+    const requests = repository();
+
+    expect(
+      requests.appendToQueued(
+        "item-a",
+        [{ id: "entry-2", kind: "screen", github: null, body: "Also this." }],
+        50,
+      ),
+    ).toBe("none");
+  });
+
+  test("does not append to a request that started a run", () => {
     const requests = repository();
     requests.add(request("req-1"));
     db.update(changeRequests)
-      .set({ runId: "run-revision", source: "agent" })
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'req-1'`)
       .run();
 
-    expect(() => requests.listStartedByWorkItem("item-a")).toThrow(
-      "Invalid change request row req-1: source invalid_value",
+    expect(
+      requests.appendToQueued(
+        "item-a",
+        [{ id: "entry-2", kind: "screen", github: null, body: "Late." }],
+        50,
+      ),
+    ).toBe("none");
+  });
+
+  test("does not append to a withdrawn request", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+    requests.withdrawQueued("item-a", LATER);
+
+    expect(
+      requests.appendToQueued(
+        "item-a",
+        [{ id: "entry-2", kind: "screen", github: null, body: "Late." }],
+        50,
+      ),
+    ).toBe("none");
+  });
+
+  test("appends nothing when it is given no entries", () => {
+    const requests = repository();
+    requests.add(request("req-1"));
+
+    expect(requests.appendToQueued("item-a", [], 50)).toBe("none");
+  });
+
+  describe("the cap of the entries of a request", () => {
+    function full(requests: ReturnType<typeof repository>, count: number) {
+      requests.add(
+        request("req-1", {
+          entries: Array.from({ length: count }, (_, index) => ({
+            id: `e-${index}`,
+            kind: "screen" as const,
+            github: null,
+            body: `Entry ${index}.`,
+          })),
+        }),
+      );
+    }
+    const MORE = [
+      { id: "more", kind: "screen", github: null, body: "More." },
+    ] as const;
+
+    test("refuses an entry when the request already holds the cap", () => {
+      const requests = repository();
+      full(requests, 3);
+
+      expect(requests.appendToQueued("item-a", MORE, 3)).toBe("full");
+    });
+
+    test("writes nothing when it refuses", () => {
+      const requests = repository();
+      full(requests, 3);
+      requests.appendToQueued("item-a", MORE, 3);
+
+      expect(requests.findQueued("item-a")?.entries).toHaveLength(3);
+    });
+
+    test("appends the entry that reaches the cap", () => {
+      const requests = repository();
+      full(requests, 2);
+
+      expect(requests.appendToQueued("item-a", MORE, 3)).toBe("appended");
+    });
+
+    test("refuses entries that would go over the cap together", () => {
+      const requests = repository();
+      full(requests, 2);
+
+      expect(
+        requests.appendToQueued(
+          "item-a",
+          [...MORE, { id: "more-2", kind: "screen", github: null, body: "2." }],
+          3,
+        ),
+      ).toBe("full");
+    });
+  });
+  test("reads a missing outdated flag of a GitHub entry as not outdated", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          {
+            id: "entry-1",
+            kind: "issue_comment",
+            github: githubOrigin("IC_1"),
+            body: "Hello.",
+          },
+        ],
+      }),
+    );
+    db.update(changeRequestEntries)
+      .set({ outdated: null })
+      .where(sql`id = 'entry-1'`)
+      .run();
+
+    expect(requests.findQueued("item-a")?.entries[0]?.github?.outdated).toBe(
+      false,
     );
   });
 });

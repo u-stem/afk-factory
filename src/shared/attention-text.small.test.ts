@@ -74,6 +74,39 @@ describe("attentionText", () => {
       "修正依頼に対応できませんでした",
       "ログインを直す",
     ],
+    [
+      "a change request that was answered without a commit",
+      {
+        key: "a",
+        kind: "change_request_answered",
+        workItemId: "w",
+        title: "ログインを直す",
+      },
+      "修正依頼に答えました",
+      "ログインを直す",
+    ],
+    [
+      "a change request that was declined",
+      {
+        key: "a",
+        kind: "change_request_declined",
+        workItemId: "w",
+        title: "ログインを直す",
+      },
+      "修正依頼を見送りました",
+      "ログインを直す",
+    ],
+    [
+      "a pause of the receipt of GitHub comments",
+      {
+        key: "a",
+        kind: "comment_intake_paused",
+        workItemId: "w",
+        title: "ログインを直す",
+      },
+      "GitHub のコメントの受け取りを止めました",
+      "ログインを直す",
+    ],
   ])("tells the entry (%s)", (_case, entry, title, body) => {
     expect(attentionText(entry)).toEqual({ title, body });
   });
@@ -87,6 +120,9 @@ describe("ATTENTION_CONDITIONS", () => {
       "decision_needed",
       "repeated_failure",
       "change_request_failed",
+      "change_request_answered",
+      "change_request_declined",
+      "comment_intake_paused",
     ]);
   });
 });

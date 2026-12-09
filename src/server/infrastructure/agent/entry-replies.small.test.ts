@@ -1,0 +1,100 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  REPLIES_TOTAL_MAX_LENGTH,
+  REPLY_BODY_MAX_LENGTH,
+} from "@/server/domain/change-request";
+import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
+
+function reply(entry: number, overrides: Record<string, unknown> = {}) {
+  return { entry, kind: "fix", body: `Reply ${entry}`, ...overrides };
+}
+
+describe("ENTRY_REPLIES_FORMAT.parse", () => {
+  test("reads one reply for each entry", () => {
+    const value = { replies: [reply(1), reply(2, { kind: "answer" })] };
+
+    expect(ENTRY_REPLIES_FORMAT.parse(value, 2)).toEqual([
+      { entry: 1, kind: "fix", body: "Reply 1" },
+      { entry: 2, kind: "answer", body: "Reply 2" },
+    ]);
+  });
+
+  test("returns the replies in the order of the entries", () => {
+    const value = { replies: [reply(2), reply(1)] };
+
+    expect(ENTRY_REPLIES_FORMAT.parse(value, 2)?.map((r) => r.entry)).toEqual([
+      1, 2,
+    ]);
+  });
+
+  test("removes the whitespace around a body", () => {
+    const value = { replies: [reply(1, { body: "  Done.\n" })] };
+
+    expect(ENTRY_REPLIES_FORMAT.parse(value, 1)?.[0]?.body).toBe("Done.");
+  });
+
+  test("accepts a body of the maximum length", () => {
+    const value = {
+      replies: [reply(1, { body: "a".repeat(REPLY_BODY_MAX_LENGTH) })],
+    };
+
+    expect(ENTRY_REPLIES_FORMAT.parse(value, 1)).toHaveLength(1);
+  });
+
+  test.each([
+    ["nothing", undefined, 1],
+    ["not an object", "done", 1],
+    ["no replies", {}, 1],
+    ["an empty list", { replies: [] }, 1],
+    ["a missing entry", { replies: [reply(1)] }, 2],
+    ["an entry that was not sent", { replies: [reply(1), reply(3)] }, 2],
+    ["an entry numbered from zero", { replies: [reply(0)] }, 1],
+    ["two replies to one entry", { replies: [reply(1), reply(1)] }, 2],
+    ["an extra reply", { replies: [reply(1), reply(2)] }, 1],
+    ["an entry that is not an integer", { replies: [reply(1.5)] }, 1],
+    ["an unknown kind", { replies: [reply(1, { kind: "propose" })] }, 1],
+    ["a blank body", { replies: [reply(1, { body: " \n" })] }, 1],
+    ["a body that is not a string", { replies: [reply(1, { body: 1 })] }, 1],
+    [
+      "a body over the maximum length",
+      { replies: [reply(1, { body: "a".repeat(REPLY_BODY_MAX_LENGTH + 1) })] },
+      1,
+    ],
+  ])("returns undefined (%s)", (_case, value, count) => {
+    expect(ENTRY_REPLIES_FORMAT.parse(value, count)).toBeUndefined();
+  });
+});
+
+describe("ENTRY_REPLIES_FORMAT.parse with the total length", () => {
+  // 1件ずつは上限に収まる、長さが同じ答え。
+  function replies(count: number, length: number) {
+    return {
+      replies: Array.from({ length: count }, (_, index) =>
+        reply(index + 1, { body: "a".repeat(length) }),
+      ),
+    };
+  }
+
+  test("accepts replies whose total is the maximum", () => {
+    const count = REPLIES_TOTAL_MAX_LENGTH / REPLY_BODY_MAX_LENGTH;
+
+    expect(
+      ENTRY_REPLIES_FORMAT.parse(replies(count, REPLY_BODY_MAX_LENGTH), count),
+    ).toHaveLength(count);
+  });
+
+  test("returns undefined when the total is over the maximum", () => {
+    const count = REPLIES_TOTAL_MAX_LENGTH / REPLY_BODY_MAX_LENGTH + 1;
+
+    expect(
+      ENTRY_REPLIES_FORMAT.parse(replies(count, REPLY_BODY_MAX_LENGTH), count),
+    ).toBeUndefined();
+  });
+});
+
+describe("ENTRY_REPLIES_FORMAT.jsonSchema", () => {
+  test("is a JSON text", () => {
+    expect(() => JSON.parse(ENTRY_REPLIES_FORMAT.jsonSchema)).not.toThrow();
+  });
+});

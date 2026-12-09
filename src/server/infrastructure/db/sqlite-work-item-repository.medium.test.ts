@@ -12,7 +12,9 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import {
+  changeRequestEntries,
   changeRequests,
+  githubComments,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -860,11 +862,18 @@ describe("number", () => {
         id: `request-of-${id}`,
         workItemId: id,
         originRunId: `run-origin-of-${id}`,
-        source: "human",
-        content: "Fix it",
         requestedAt: CREATED_AT,
         runId: `run-revision-of-${id}`,
         withdrawnAt: null,
+      })
+      .run();
+    db.insert(changeRequestEntries)
+      .values({
+        id: `entry-of-${id}`,
+        changeRequestId: `request-of-${id}`,
+        position: 0,
+        kind: "screen",
+        body: "Fix it",
       })
       .run();
   }
@@ -879,6 +888,42 @@ describe("number", () => {
 
     expect(db.values(sql`SELECT id FROM change_requests`)).toEqual([
       ["request-of-alive"],
+    ]);
+  });
+
+  test("purges the entries of the purged change requests and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    addChangeRequestFor("before");
+    addChangeRequestFor("alive");
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT id FROM change_request_entries`)).toEqual([
+      ["entry-of-alive"],
+    ]);
+  });
+
+  // 受け取り記録は PR を作った実行を指すので、実行より先に消さないと、外部キーが実行の削除を止める。
+  test("purges the ledger rows of the purged items and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    addChangeRequestFor("before");
+    addChangeRequestFor("alive");
+    for (const id of ["before", "alive"]) {
+      db.insert(githubComments)
+        .values({
+          kind: "issue_comment",
+          githubNodeId: `IC_${id}`,
+          originRunId: `run-origin-of-${id}`,
+          disposition: "ingested",
+          seenAt: CREATED_AT,
+        })
+        .run();
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT github_node_id FROM github_comments`)).toEqual([
+      ["IC_alive"],
     ]);
   });
 
@@ -1564,8 +1609,6 @@ describe("startRevision", () => {
         id: "request-1",
         workItemId: "item-a",
         originRunId: "run-1",
-        source: "human",
-        content: "Rename the helper.",
         requestedAt: CHANGED_AT,
         runId: null,
         withdrawnAt: null,
@@ -1767,8 +1810,6 @@ describe("the end of a pull request while a revision run is going", () => {
         id,
         workItemId,
         originRunId: "run-1",
-        source: "human",
-        content: "Rename the helper.",
         requestedAt: CHANGED_AT,
         runId: null,
         withdrawnAt: null,

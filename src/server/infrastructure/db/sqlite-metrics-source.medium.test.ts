@@ -338,14 +338,13 @@ describe("createSqliteMetricsSource", () => {
   });
 });
 
-describe("human change requests", () => {
+describe("change requests", () => {
   function addRequest(
     id: string,
     originRunId: string,
     columns: {
       readonly runId?: string;
       readonly withdrawnAt?: Date;
-      readonly source?: string;
     } = {},
   ) {
     db.insert(changeRequests)
@@ -353,8 +352,6 @@ describe("human change requests", () => {
         id,
         workItemId: "item-a",
         originRunId,
-        source: columns.source ?? "human",
-        content: "Fix it",
         requestedAt: INSIDE,
         runId: columns.runId ?? null,
         withdrawnAt: columns.withdrawnAt ?? null,
@@ -397,6 +394,58 @@ describe("human change requests", () => {
     endPullRequest("run-1", "pr_merged");
 
     expect(countsByRun()).toEqual([["run-1", 2]]);
+  });
+
+  // 修正の実行を足し、依頼で始めたことにして、確認待ちへ戻した履歴を書く。
+  function endedRevision(
+    runId: string,
+    changes: RunChanges,
+    reason: string | null,
+  ) {
+    addRun(runId, "item-a", LATER, changes);
+    addRequest(`req-of-${runId}`, "run-1", { runId });
+    if (reason !== null) {
+      addChange("item-a", runId, {
+        from: "running",
+        to: "in_review",
+        at: LATER,
+        reason,
+        actor: reason === "cancel" ? "human" : "factory",
+      });
+    }
+    endPullRequest("run-1", "pr_merged");
+  }
+
+  test.each([
+    ["pushed commits", { result: "succeeded" }, "pr_updated"],
+    ["failed", { result: "failed", failureKind: "no_commits" }, "no_commits"],
+    ["declined", { result: "succeeded" }, "request_declined"],
+    ["was canceled by the person", { result: "canceled" }, "cancel"],
+    ["is still running", { result: "running" }, null],
+  ] as const)("counts a request whose run %s", (_case, changes, reason) => {
+    endedRevision("run-2", changes, reason);
+
+    expect(countsByRun()).toEqual([["run-1", 1]]);
+  });
+
+  test("does not count a request whose run ended as answered", () => {
+    endedRevision("run-2", { result: "succeeded" }, "request_answered");
+
+    expect(countsByRun()).toEqual([["run-1", 0]]);
+  });
+
+  test("does not count a request whose run was canceled because the pull request ended", () => {
+    endedRevision("run-2", { result: "canceled" }, null);
+
+    expect(countsByRun()).toEqual([["run-1", 0]]);
+  });
+
+  test("counts the other requests when one of them was answered", () => {
+    endedRevision("run-2", { result: "succeeded" }, "request_answered");
+    addRun("run-3", "item-a", LATER, { result: "succeeded" });
+    addRequest("req-3", "run-1", { runId: "run-3" });
+
+    expect(countsByRun()).toEqual([["run-1", 1]]);
   });
 
   test("counts the requests that started a run on a closed pull request", () => {
@@ -442,14 +491,6 @@ describe("human change requests", () => {
     endPullRequest("run-1", "pr_merged");
 
     expect(countsByRun()).toEqual([["run-1", 1]]);
-  });
-
-  test("does not count a request of another source", () => {
-    addRun("run-2", "item-a", LATER);
-    addRequest("req-1", "run-1", { runId: "run-2", source: "other" });
-    endPullRequest("run-1", "pr_merged");
-
-    expect(countsByRun()).toEqual([["run-1", 0]]);
   });
 
   // 同じ作業項目の、PR を作った2つの実行に、それぞれの依頼を結ぶ。依頼で始めた実行は、数える先を変えない。

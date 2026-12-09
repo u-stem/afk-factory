@@ -6,6 +6,8 @@ import type {
   AgentRequest,
   RateLimitInfo,
 } from "@/server/application/ports/agent-runner";
+import type { EntryReply } from "@/server/application/ports/change-request-repository";
+import type { EntryReplyDraft } from "@/server/application/ports/entry-replies";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type {
   LeakScanInput,
@@ -24,7 +26,10 @@ import {
   fakeContext,
   NO_GIT,
 } from "@/server/application/run-work-item-context.test-support";
-import type { ChangeRequest } from "@/server/domain/change-request";
+import {
+  type ChangeRequest,
+  FALLBACK_FIX_REPLY_BODY,
+} from "@/server/domain/change-request";
 import type { TreeChange } from "@/server/domain/ci-files";
 import type {
   MergedExtensions,
@@ -57,11 +62,87 @@ const REQUEST: ChangeRequest = {
   id: "request-1",
   workItemId: "item-1",
   originRunId: "run-1",
-  source: "human",
-  content: "Rename the helper to findPosts.",
+  entries: [
+    {
+      id: "entry-1",
+      kind: "screen",
+      github: null,
+      body: "Rename the helper to findPosts.",
+      reply: null,
+    },
+  ],
   requestedAt: NOW,
   runId: "run-2",
   withdrawnAt: null,
+};
+
+// GitHub のコメントだけの依頼。画面と CLI で打った中身を持たない。
+const GITHUB_ONLY: ChangeRequest = {
+  ...REQUEST,
+  entries: [
+    {
+      id: "entry-1",
+      kind: "issue_comment",
+      github: {
+        nodeId: "IC_1",
+        databaseId: 1,
+        threadNodeId: null,
+        path: null,
+        line: null,
+        originalLine: null,
+        startLine: null,
+        diffHunk: null,
+        commitOid: null,
+        outdated: false,
+        commentedAt: NOW,
+      },
+      body: "Rename the helper to findPosts.",
+      reply: null,
+    },
+  ],
+};
+
+// 答えを保存した後の依頼。公開の途中まで進んだ実行は、答えを書き終えている。
+const REPLIED: ChangeRequest = {
+  ...REQUEST,
+  entries: [
+    {
+      id: "entry-1",
+      kind: "screen",
+      github: null,
+      body: "Rename the helper to findPosts.",
+      reply: { kind: "fix", body: "Renamed the helper.", repliedAt: NOW },
+    },
+  ],
+};
+
+// 中身が2件の依頼。
+const TWO_ENTRIES: ChangeRequest = {
+  ...REQUEST,
+  entries: [
+    ...REQUEST.entries,
+    {
+      id: "entry-2",
+      kind: "screen",
+      github: null,
+      body: "Add a test.",
+      reply: null,
+    },
+  ],
+};
+
+// 質問に答えた後の依頼。
+const ANSWERED: ChangeRequest = {
+  ...REQUEST,
+  entries: [
+    {
+      id: "entry-1",
+      kind: "screen",
+      github: null,
+      body: "Why is it named so?",
+      reply: { kind: "answer", body: "On purpose.", repliedAt: NOW },
+    },
+  ],
 };
 
 const BASE_RUN = fakeContext(NOW).run;
@@ -164,6 +245,8 @@ type Options = {
   remoteHead?: string | null;
   /** 着手のコミットが、先頭の祖先か。省くと、祖先。 */
   isAncestor?: boolean;
+  /** ファクトリーが最後に push したコミット。省くと、`REMOTE_HEAD`。 */
+  lastPushed?: string | null;
   /** 範囲の起点が、エージェントの作業の後の HEAD の祖先か。省くと、祖先。 */
   baseIsAncestor?: boolean;
   /** 準備で worktree を揃えるときに投げる例外。 */
@@ -198,7 +281,30 @@ type Options = {
   agentError?: Error;
   /** ブランチの先頭。省くと、最後に読んだコミットの並びの最後。 */
   branchHead?: string | undefined;
+  /**
+   * 答えを頼むたびに、エージェントが返す答え。undefined は、決まった形でない答え。
+   * 尽きたら最後の値を返し続ける。省くと、最初の依頼の中身を「直した」と答える。
+   */
+  replies?: readonly (readonly EntryReplyDraft[] | undefined)[];
 };
+
+function fix(entry: number): EntryReplyDraft {
+  return { entry, kind: "fix", body: "Renamed the helper." };
+}
+
+// 省いたときの答え。
+const FIXED: readonly EntryReplyDraft[] = [
+  { entry: 1, kind: "fix", body: "Renamed the helper." },
+];
+
+// 答えを頼む呼び出し1回の時間。
+const REPLY_DURATION_MS = 10_000;
+
+// 答えを頼む呼び出しの、結果の形。作業の呼び出しの結果の形(null)と見分ける。
+const REPLIES_SCHEMA = "replies-schema";
+
+// 答えを頼んだときに、エージェントが返す結果の印。`parse` が、印を見て、その回の答えを返す。
+const REPLIES_VALUE = "replies-value";
 
 function setUp(options: Options = {}) {
   const run = options.run ?? REVISION;
@@ -211,6 +317,8 @@ function setUp(options: Options = {}) {
   const removed: string[] = [];
   const scheduledCleanups: unknown[] = [];
   const pushes: string[] = [];
+  // 答えの頼み、答えの保存、push が起きた順。
+  const order: string[] = [];
   const syncs: string[] = [];
   const syncedBranches: (string | undefined)[] = [];
   const sinceBase: [string, string][] = [];
@@ -219,6 +327,13 @@ function setUp(options: Options = {}) {
   const rewritten: { number: number; body: string }[] = [];
   const control = createRunControl();
   const nextOutcome = sequence(options.outcomes ?? [], completed());
+  const nextReplies = sequence(
+    (options.replies ?? [FIXED]).map((drafts) => ({ drafts })),
+    { drafts: FIXED },
+  );
+  // 今の答えの頼みに、エージェントが返した答え。
+  let currentReplies: readonly EntryReplyDraft[] | undefined;
+  const recordedReplies: { replies: readonly EntryReply[]; at: Date }[] = [];
   const nextCommits = sequence(options.commits ?? [], [NEW_COMMIT_SIGNED]);
   const commandResults = new Map(
     Object.entries(options.commandResults ?? {}).map(([command, results]) => [
@@ -295,6 +410,8 @@ function setUp(options: Options = {}) {
         updates.push(changes);
         return true;
       },
+      lastPushedSha: () =>
+        options.lastPushed === undefined ? REMOTE_HEAD : options.lastPushed,
     },
     workItems: {
       findById: () => ({ ...fakeContext(NOW).item, status: itemStatus }),
@@ -322,6 +439,16 @@ function setUp(options: Options = {}) {
         requests.push(request);
         if (options.stopDuring === "agent") control.stop(run.id);
         if (options.agentError !== undefined) throw options.agentError;
+        // 答えの頼みは、作業の結果の並びを使わない。
+        if (request.jsonSchema === REPLIES_SCHEMA) {
+          currentReplies = nextReplies().drafts;
+          order.push("ask");
+          return completed({
+            durationMs: REPLY_DURATION_MS,
+            structuredOutput:
+              currentReplies === undefined ? undefined : REPLIES_VALUE,
+          });
+        }
         const outcome = nextOutcome();
         if (outcome.sessionId !== null) request.onInit(outcome.sessionId);
         return outcome;
@@ -338,6 +465,7 @@ function setUp(options: Options = {}) {
         sha: string;
       }) => {
         pushes.push(`${fullName} ${branch} ${sha}`);
+        order.push("push");
         return options.push ?? { ok: true, detail: "" };
       },
       // 修正の実行は、PR を作らず、探さない。
@@ -362,6 +490,15 @@ function setUp(options: Options = {}) {
     changeRequests: {
       findByRunId: () =>
         options.request === null ? undefined : (options.request ?? REQUEST),
+      recordReplies: (replies: readonly EntryReply[], at: Date) => {
+        recordedReplies.push({ replies, at });
+        order.push("record");
+      },
+    },
+    entryReplies: {
+      jsonSchema: REPLIES_SCHEMA,
+      parse: (value: unknown) =>
+        value === REPLIES_VALUE ? currentReplies : undefined,
     },
     leaks: {
       scan: async (input: LeakScanInput) => {
@@ -426,6 +563,8 @@ function setUp(options: Options = {}) {
     leakScans,
     rewritten,
     control,
+    recordedReplies,
+    order,
   };
 }
 
@@ -462,6 +601,7 @@ describe("a revision run", () => {
 
       expect(world.changes[0]?.[2].run).toEqual({
         result: "succeeded",
+        pushedSha: NEW_COMMIT,
         finishedAt: NOW,
       });
     });
@@ -508,13 +648,14 @@ describe("a revision run", () => {
       expect(world.latest()).not.toHaveProperty("prNumber");
     });
 
-    test("asks the agent once, for the work, and not for any pull request text", async () => {
+    test("asks the agent for the work, then for the replies, and not for any pull request text", async () => {
       const world = setUp();
 
       await world.start();
 
       expect(world.requests.map((request) => request.jsonSchema)).toEqual([
         null,
+        REPLIES_SCHEMA,
       ]);
     });
 
@@ -626,12 +767,15 @@ describe("a revision run", () => {
       expect(world.rewritten[0]?.body).toContain("`CLAUDE.md`");
     });
 
-    test("writes the cost and the time of the run itself", async () => {
+    test("writes the cost and the time of the run itself, with the call for the replies", async () => {
       const world = setUp();
 
       await world.start();
 
-      expect(world.latest()).toMatchObject({ costUsd: 1, activeMs: 60_000 });
+      expect(world.latest()).toMatchObject({
+        costUsd: 1,
+        activeMs: 60_000 + REPLY_DURATION_MS,
+      });
     });
 
     test("notes that the record could not be rewritten and still succeeds", async () => {
@@ -641,6 +785,7 @@ describe("a revision run", () => {
 
       expect(world.changes[0]?.[2].run).toEqual({
         result: "succeeded",
+        pushedSha: NEW_COMMIT,
         finishedAt: NOW,
         failureDetail: "could not rewrite the factory record: forbidden",
       });
@@ -653,9 +798,353 @@ describe("a revision run", () => {
 
       expect(world.updates.at(-1)).toEqual({
         result: "succeeded",
+        pushedSha: NEW_COMMIT,
         finishedAt: NOW,
         failureDetail: "work item moved before review",
       });
+    });
+  });
+
+  describe("the reply to each entry", () => {
+    test("asks for the replies in the session of the work, with no tool", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[1]?.expected.tools).toEqual([]);
+    });
+
+    test("asks for a reply to every entry of the request", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain("修正依頼は 1 件あります。");
+    });
+
+    test("stores the reply on the entry that it answers", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.recordedReplies).toEqual([
+        {
+          replies: [
+            { entryId: "entry-1", kind: "fix", body: "Renamed the helper." },
+          ],
+          at: NOW,
+        },
+      ]);
+    });
+
+    test("asks and stores before the push", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.order).toEqual(["ask", "record", "push"]);
+    });
+
+    test("asks again when the first answer is unusable", async () => {
+      const world = setUp({ replies: [undefined, FIXED] });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.jsonSchema)).toEqual([
+        null,
+        REPLIES_SCHEMA,
+        REPLIES_SCHEMA,
+      ]);
+    });
+
+    test("marks every entry as fixed when no answer is usable and there are commits", async () => {
+      const world = setUp({ replies: [undefined, undefined] });
+
+      await world.start();
+
+      expect(world.recordedReplies[0]?.replies).toEqual([
+        {
+          entryId: "entry-1",
+          kind: "fix",
+          body: FALLBACK_FIX_REPLY_BODY,
+        },
+      ]);
+    });
+
+    test("still pushes when no answer is usable and there are commits", async () => {
+      const world = setUp({ replies: [undefined, undefined] });
+
+      await world.start();
+
+      expect(world.pushes).toHaveLength(1);
+    });
+
+    test("does not ask again when the entries already have their replies", async () => {
+      const world = setUp({ run: PUBLISHING, request: REPLIED });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.jsonSchema)).not.toContain(
+        REPLIES_SCHEMA,
+      );
+    });
+
+    test("does not ask when the verification keeps failing", async () => {
+      const world = setUp({ commandResults: { "bun test": [false] } });
+
+      await world.start();
+
+      expect(world.recordedReplies).toEqual([]);
+    });
+
+    test("keeps the replies when the leak scan stops the run", async () => {
+      const world = setUp({
+        leakScan: {
+          kind: "found",
+          findings: [
+            {
+              kind: "file",
+              rule: "r",
+              file: "a.ts",
+              line: 1,
+              commit: NEW_COMMIT,
+            },
+          ],
+        },
+      });
+
+      await world.start();
+
+      expect(world.recordedReplies).toHaveLength(1);
+    });
+
+    test("keeps the replies when the push is refused", async () => {
+      const world = setUp({ push: { ok: false, detail: "rejected" } });
+
+      await world.start();
+
+      expect(world.recordedReplies).toHaveLength(1);
+    });
+  });
+
+  describe("when the agent adds no commit", () => {
+    // 作業ツリーが手つかずで、ブランチの先頭が範囲の起点のまま。
+    const UNTOUCHED: Options = { commits: [[]], branchHead: REMOTE_HEAD };
+    const answer = (entry: number): EntryReplyDraft => ({
+      entry,
+      kind: "answer",
+      body: "It is named so on purpose.",
+    });
+    const decline = (entry: number): EntryReplyDraft => ({
+      entry,
+      kind: "decline",
+      body: "That is out of scope.",
+    });
+
+    test("puts the work item back in review as answered when every reply is an answer", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
+
+      await world.start();
+
+      expect(world.changes).toMatchObject([
+        [
+          "running",
+          "in_review",
+          {
+            at: NOW,
+            actor: "factory",
+            reason: "request_answered",
+            runId: "run-2",
+          },
+        ],
+      ]);
+    });
+
+    test("writes the success of the run with the status in one change", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
+
+      await world.start();
+
+      expect(world.changes[0]?.[2].run).toEqual({
+        result: "succeeded",
+        finishedAt: NOW,
+      });
+    });
+
+    test("puts the work item back in review as declined when a reply is a decline", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[decline(1)]] });
+
+      await world.start();
+
+      expect(world.changes[0]?.[2].reason).toBe("request_declined");
+    });
+
+    test("is declined when a decline sits among answers", async () => {
+      const world = setUp({
+        ...UNTOUCHED,
+        request: TWO_ENTRIES,
+        replies: [[answer(1), decline(2)]],
+      });
+
+      await world.start();
+
+      expect(world.changes[0]?.[2].reason).toBe("request_declined");
+    });
+
+    test("stores the replies", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
+
+      await world.start();
+
+      expect(world.recordedReplies[0]?.replies).toEqual([
+        {
+          entryId: "entry-1",
+          kind: "answer",
+          body: "It is named so on purpose.",
+        },
+      ]);
+    });
+
+    test("pushes nothing and rewrites nothing", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
+
+      await world.start();
+
+      expect([world.pushes, world.rewritten]).toEqual([[], []]);
+    });
+
+    test("runs no check and no leak scan", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
+
+      await world.start();
+
+      expect([world.commands, world.leakScans]).toEqual([["bun install"], []]);
+    });
+
+    test("stops at the verifying phase and never enters the publishing phase", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
+
+      await world.start();
+
+      expect(world.latest().phase).toBe("verifying");
+    });
+
+    test("keeps the worktree and writes no patch", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
+
+      await world.start();
+
+      expect(world.patches).toEqual([]);
+    });
+
+    test("writes the success on the run alone when the work item moved", async () => {
+      const world = setUp({
+        ...UNTOUCHED,
+        replies: [[answer(1)]],
+        movedBefore: "in_review",
+      });
+
+      await world.start();
+
+      expect(world.updates.at(-1)).toEqual({
+        result: "succeeded",
+        finishedAt: NOW,
+        failureDetail: "work item moved before review",
+      });
+    });
+
+    test("fails with no_commits when the reply says that it fixed something", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[fix(1)]] });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("no_commits");
+    });
+
+    test("fails with no_commits when one of the replies says that it fixed something", async () => {
+      const world = setUp({
+        ...UNTOUCHED,
+        request: TWO_ENTRIES,
+        replies: [[decline(1), fix(2)]],
+      });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("no_commits");
+    });
+
+    test("keeps the replies when it fails for a fix without a commit", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[fix(1)]] });
+
+      await world.start();
+
+      expect(world.recordedReplies).toHaveLength(1);
+    });
+
+    test("saves the patch and puts the work item back in review when it fails", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[fix(1)]] });
+
+      await world.start();
+
+      expect(world.changes).toMatchObject([
+        ["running", "in_review", { reason: "no_commits" }],
+      ]);
+    });
+
+    test("fails with no_commits and stores nothing when no answer is usable", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [undefined, undefined] });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.recordedReplies]).toEqual([
+        "no_commits",
+        [],
+      ]);
+    });
+
+    test("fails with no_commits without asking when the worktree has uncommitted changes", async () => {
+      const world = setUp({ ...UNTOUCHED, clean: false });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.requests.map((request) => request.jsonSchema),
+      ]).toEqual(["no_commits", [null]]);
+    });
+
+    test("fails with no_commits without asking when the branch is not at the range base", async () => {
+      const world = setUp({ ...UNTOUCHED, branchHead: "f".repeat(40) });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.requests.map((request) => request.jsonSchema),
+      ]).toEqual(["no_commits", [null]]);
+    });
+
+    test("fails with no_commits without asking when the branch cannot be read", async () => {
+      const world = setUp({ ...UNTOUCHED, branchHead: undefined });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("no_commits");
+    });
+
+    test("does not ask again after a pause when the replies are stored", async () => {
+      const world = setUp({
+        ...UNTOUCHED,
+        run: PUBLISHING,
+        request: ANSWERED,
+      });
+
+      await world.start();
+
+      expect([
+        world.requests,
+        world.changes.map((change) => change[2].reason),
+      ]).toEqual([[], ["request_answered"]]);
     });
   });
 
@@ -1080,6 +1569,87 @@ describe("a revision run", () => {
     });
   });
 
+  describe("a request that holds only GitHub comments", () => {
+    test.each<[string, string | null]>([
+      ["someone else pushed", "9".repeat(40)],
+      ["the factory has no record of its push", null],
+    ])(
+      "fails before the setup when %s after the factory pushed last",
+      async (_case, lastPushed) => {
+        const world = setUp({ request: GITHUB_ONLY, lastPushed });
+
+        await world.start();
+
+        expect(world.latest()).toMatchObject({
+          result: "failed",
+          failureKind: "head_changed",
+        });
+      },
+    );
+
+    test("does not run the setup commands when the head is not the pushed commit", async () => {
+      const world = setUp({ request: GITHUB_ONLY, lastPushed: null });
+
+      await world.start();
+
+      expect(world.commands).toEqual([]);
+    });
+
+    test("does not call the agent when the head is not the pushed commit", async () => {
+      const world = setUp({ request: GITHUB_ONLY, lastPushed: null });
+
+      await world.start();
+
+      expect(world.requests).toEqual([]);
+    });
+
+    test("does not touch the worktree when the head is not the pushed commit", async () => {
+      const world = setUp({ request: GITHUB_ONLY, lastPushed: null });
+
+      await world.start();
+
+      expect(world.restores).toEqual([]);
+    });
+
+    test("puts the work item back in review with the reason of the failure", async () => {
+      const world = setUp({ request: GITHUB_ONLY, lastPushed: null });
+
+      await world.start();
+
+      expect(world.changes).toMatchObject([
+        ["running", "in_review", { reason: "head_changed", runId: "run-2" }],
+      ]);
+    });
+
+    test("says which commits it compared", async () => {
+      const world = setUp({ request: GITHUB_ONLY, lastPushed: "9".repeat(40) });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toContain("9".repeat(40));
+    });
+
+    test("goes on when the head is the commit that the factory pushed last", async () => {
+      const world = setUp({ request: GITHUB_ONLY, lastPushed: REMOTE_HEAD });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({ result: "succeeded" });
+    });
+
+    test("goes on when the request also holds a typed entry, whatever the head is", async () => {
+      const mixed: ChangeRequest = {
+        ...GITHUB_ONLY,
+        entries: [...REQUEST.entries, ...GITHUB_ONLY.entries],
+      };
+      const world = setUp({ request: mixed, lastPushed: null });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({ result: "succeeded" });
+    });
+  });
+
   describe("a run that lost the pull request it revises", () => {
     test.each<[string, Partial<Run>]>([
       ["start commit", { startSha: null }],
@@ -1173,7 +1743,7 @@ describe("a revision run", () => {
     });
 
     test("does not wake the agent after the work was done", async () => {
-      const world = setUp({ run: PUBLISHING });
+      const world = setUp({ run: PUBLISHING, request: REPLIED });
 
       await world.start();
 
