@@ -53,5 +53,17 @@ jobs:
       # キャッシュした .deb が、ランナーの新しいイメージに合わなければ、apt で入れ直す。
       - run: sudo dpkg -i ~/.cache/zsh-debs/*.deb || (sudo apt-get update && sudo apt-get install -y --no-install-recommends zsh)
       # ファイルを複数のプロセスに分けて流し、カバレッジを1つに合わせて下限を判定する(docs/development/testing.md)。
+      # 前の実行の、ファイルごとの時間の記録を戻す。遅いファイルを、ワーカーへ均して配るために使う。
+      # 残すのは main への push のときだけにし、PR からは、いちばん新しい main の記録を読む。
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.cache/test-timings.json
+          key: test-timings-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: test-timings-${{ runner.os }}-
       - run: bun run test:parallel
+      - if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.cache/test-timings.json
+          key: test-timings-${{ runner.os }}-${{ github.run_id }}
       - run: gitleaks git --redact

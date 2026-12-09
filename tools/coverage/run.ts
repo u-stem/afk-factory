@@ -14,6 +14,9 @@ import { createRunDir } from "./run-dir";
 
 const FRAGMENTS_PARENT = join(ROOT, "node_modules/.cache/coverage-fragments");
 const REPORT_DIR = join(ROOT, "coverage");
+// ファイルごとの時間の記録。Bun が、遅いファイルを先に、ワーカーへ均して配るために読む。
+// 流すたびに書き直す。なくても流せる。CI は、このファイルをキャッシュに残す(.github/workflows/ci.yml)。
+const TIMINGS_FILE = join(ROOT, "node_modules/.cache/test-timings.json");
 
 const HANDLED_SIGNALS = ["SIGINT", "SIGTERM"] as const;
 
@@ -48,6 +51,8 @@ async function main(): Promise<number> {
         "test",
         "--parallel",
         "--pass-with-no-tests",
+        `--timings=${TIMINGS_FILE}`,
+        "--update-timings",
         ...process.argv.slice(2),
       ],
       {
