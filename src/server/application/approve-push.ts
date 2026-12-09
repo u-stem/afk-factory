@@ -3,6 +3,7 @@ import type { Clock } from "@/server/application/ports/clock";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { workTreePath } from "@/server/application/run-paths";
 
 export type ApprovePush = (
   workItemId: string,
@@ -60,7 +61,7 @@ export function createApprovePush(deps: {
     const first = approvable(workItemId, runId, input.head);
     if (!first.ok) return first;
     if (first.run.pushAllowedSha === first.run.heldSha) return OK;
-    const worktree = `${deps.dirs.runs}/${first.run.id}/worktree`;
+    const worktree = workTreePath(deps.dirs, first.run.id);
     if (!(await deps.git.hasWorktree(worktree))) return CONFLICT;
     // 作業のフォルダを確かめて待つ間に、中止、止め直し、ほかの「承認して進める」が入りうる。
     // 読み直しから書くまでは await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、確かめと書き込みが一続きになる。

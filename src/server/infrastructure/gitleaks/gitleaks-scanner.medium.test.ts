@@ -116,6 +116,7 @@ function scan(
   to: string,
   options: {
     from?: string | undefined;
+    ignoreFrom?: string | undefined;
     signal?: AbortSignal | undefined;
     fullName?: string | undefined;
   } = {},
@@ -123,6 +124,8 @@ function scan(
   return scanner().scan({
     fullName: options.fullName ?? FULL_NAME,
     from: options.from ?? start,
+    // 省くと、範囲の起点と同じコミットから除外を読む。
+    ignoreFrom: options.ignoreFrom ?? options.from ?? start,
     to,
     signal: options.signal ?? new AbortController().signal,
   });
@@ -251,6 +254,7 @@ describe("createGitleaksScanner", () => {
       await scanner(spy).scan({
         fullName: FULL_NAME,
         from: start,
+        ignoreFrom: start,
         to: head,
         signal: new AbortController().signal,
       });
@@ -283,6 +287,26 @@ describe("createGitleaksScanner", () => {
       const head = commit({ "a.txt": `token = "${TOKEN}"\n` });
 
       expect(await scan(head, { from })).toEqual({ kind: "clean" });
+    });
+
+    test("passes a finding listed in the .gitleaksignore of the ignore source, not of the range start", async () => {
+      const ignoreFrom = commit({ ".gitleaksignore": "a.txt:github-pat:1\n" });
+      const head = commit({ "a.txt": `token = "${TOKEN}"\n` });
+
+      // 範囲の起点は、除外のファイルを持たない着手前のコミット。
+      expect(await scan(head, { from: start, ignoreFrom })).toEqual({
+        kind: "clean",
+      });
+    });
+
+    test("finds a secret whose ignore line only the range start has", async () => {
+      const from = commit({ ".gitleaksignore": "a.txt:github-pat:1\n" });
+      const head = commit({ "a.txt": `token = "${TOKEN}"\n` });
+
+      // 除外の出どころは、除外のファイルを持たない着手前のコミット。
+      expect((await scan(head, { from, ignoreFrom: start })).kind).toBe(
+        "found",
+      );
     });
 
     test("finds a secret whose ignore line only a later commit added", async () => {
@@ -479,6 +503,7 @@ describe("createGitleaksScanner", () => {
       const result = await scanner(spy).scan({
         fullName: FULL_NAME,
         from: start,
+        ignoreFrom: start,
         to: head,
         signal: new AbortController().signal,
       });
@@ -540,6 +565,7 @@ describe("createGitleaksScanner", () => {
       }).scan({
         fullName: FULL_NAME,
         from: start,
+        ignoreFrom: start,
         to: head,
         signal: new AbortController().signal,
       });
@@ -564,6 +590,7 @@ describe("createGitleaksScanner", () => {
       const result = await scanner(spy).scan({
         fullName: FULL_NAME,
         from: start,
+        ignoreFrom: start,
         to: head,
         signal: new AbortController().signal,
       });
@@ -585,15 +612,22 @@ describe("createGitleaksScanner", () => {
       expect(result.kind).toBe("failed");
     });
 
-    test.each<[string, { from?: string; to?: string }]>([
+    test.each<[string, { from?: string; ignoreFrom?: string; to?: string }]>([
       ["from", { from: "--output=x" }],
+      ["ignoreFrom", { ignoreFrom: "--output=x" }],
       ["to", { to: "-x" }],
       ["a short from", { from: "abc123" }],
+      ["a short ignoreFrom", { ignoreFrom: "abc123" }],
       ["an uppercase to", { to: "A".repeat(40) }],
     ])("fails the scan when %s is not a SHA", async (_case, input) => {
       const head = commit({ "a.txt": "hello\n" });
 
-      expect(await scan(input.to ?? head, { from: input.from })).toEqual({
+      expect(
+        await scan(input.to ?? head, {
+          from: input.from,
+          ignoreFrom: input.ignoreFrom,
+        }),
+      ).toEqual({
         kind: "failed",
         detail: "the commits to scan are not given as SHAs",
       });
@@ -605,6 +639,7 @@ describe("createGitleaksScanner", () => {
       const result = await scanner(join(root, "no-such-gitleaks")).scan({
         fullName: FULL_NAME,
         from: start,
+        ignoreFrom: start,
         to: head,
         signal: new AbortController().signal,
       });
@@ -623,6 +658,7 @@ describe("createGitleaksScanner", () => {
       const result = await scanner(slow, 2000).scan({
         fullName: FULL_NAME,
         from: start,
+        ignoreFrom: start,
         to: head,
         signal: new AbortController().signal,
       });
@@ -660,6 +696,7 @@ describe("createGitleaksScanner", () => {
         await scanner(spy, timeoutMs).scan({
           fullName: FULL_NAME,
           from: start,
+          ignoreFrom: start,
           to: head,
           signal: new AbortController().signal,
         });

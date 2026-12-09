@@ -1,0 +1,198 @@
+import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { Run } from "@/server/application/ports/run-repository";
+import { createRunControl } from "@/server/application/run-control";
+import type {
+  RunContext,
+  RunWorkItemDeps,
+} from "@/server/application/run-work-item-context";
+import type { StageExtensions } from "@/server/domain/extension";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { WorkItem } from "@/server/domain/work-item";
+
+/** 着手のコミット。 */
+export const START = "a".repeat(40);
+/** 範囲の起点のコミット。着手のコミットとは違う値にして、どちらを読んだかを見分ける。 */
+export const BASE = "c".repeat(40);
+/** 検証したコミット。 */
+export const HEAD = "b".repeat(40);
+export const WORKTREE = "/data/runs/run-1/worktree";
+export const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+
+// テストが使わない ports の穴。呼ばれたら、そのことを知らせて失敗する。
+const unused = (): never => {
+  throw new Error("this port is not used by the test");
+};
+
+/** 使う関数だけを差し替えて使う、何も使えない git。 */
+export const NO_GIT: GitWorkspace = {
+  sync: unused,
+  branchTaken: unused,
+  readFile: unused,
+  listFiles: unused,
+  listPaths: unused,
+  exportDirectory: unused,
+  createWorktree: unused,
+  hasWorktree: unused,
+  removeWorktree: unused,
+  currentBranch: unused,
+  commitsSince: unused,
+  pullRequestCommits: unused,
+  branchHead: unused,
+  isClean: unused,
+  changesSince: unused,
+  writePatch: unused,
+  treeDiff: unused,
+  listSymlinks: unused,
+  readBlob: unused,
+  blobSizes: unused,
+  changedPaths: unused,
+  isIgnored: unused,
+};
+
+export const BRANCH = "feature/afk-12";
+
+function runAt(now: Date): Run {
+  return {
+    id: "run-1",
+    workItemId: "item-1",
+    attempt: 1,
+    repository: "acme/blog",
+    branch: BRANCH,
+    startedAt: now,
+    startSha: START,
+    phase: "verifying",
+    fixCount: 0,
+    result: "running",
+    failureKind: null,
+    failureDetail: null,
+    failedCheck: null,
+    finishedAt: null,
+    activeMs: 0,
+    costUsd: 0,
+    sessionId: null,
+    prNumber: null,
+    prUrl: null,
+    extensions: null,
+    pauseReason: null,
+    pausedAt: null,
+    resumeAt: null,
+    resumeRequestedAt: null,
+    pausedMs: 0,
+    defaultBranch: "trunk",
+    heldSha: null,
+    heldAt: null,
+    pushAllowedSha: null,
+    pushAllowedAt: null,
+    closeReason: null,
+    humanCommitCount: null,
+  };
+}
+
+const EMPTY_STAGE: StageExtensions = {
+  stage: "factory",
+  sha: null,
+  instructions: [],
+  skills: [],
+  agents: [],
+  mcpServers: {},
+  allow: [],
+  deny: [],
+  reserved: [],
+  skipped: [],
+};
+
+function itemAt(now: Date): WorkItem {
+  return {
+    id: "item-1",
+    source: "ui",
+    number: 12,
+    title: "Add search",
+    kind: "feature",
+    description: "",
+    productId: "product-1",
+    repository: "acme/blog",
+    status: "running",
+    createdAt: now,
+    updatedAt: now,
+    position: 1,
+    effectiveProductId: "product-1",
+  };
+}
+
+/**
+ * 偽の ports で、準備を終えた実行の文脈を作る。
+ *
+ * 着手のコミット(`sha`)と範囲の起点(`base`)は、違う値にしてある。
+ * ports は、使うものだけを `deps` で差し替える。ほかは、呼ばれると失敗する。
+ *
+ * @param now 実行と作業項目に書く時刻と、偽の時計の答え。`Date` は、この層では使えないので、テストが渡す。
+ * @param overrides 差し替える欄。`deps` は、欄ごとではなく、まるごと差し替える。
+ * @returns 準備を終えた実行の文脈。
+ */
+export function fakeContext(
+  now: Date,
+  overrides: Partial<Omit<RunContext, "deps">> & {
+    readonly deps?: Partial<RunWorkItemDeps>;
+  } = {},
+): RunContext {
+  const { deps: depsOverrides, ...rest } = overrides;
+  return {
+    deps: {
+      runs: { findById: unused, update: () => true },
+      workItems: { findById: unused, setStatus: unused },
+      settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+      git: NO_GIT,
+      commands: { run: unused },
+      agent: { run: unused },
+      pullRequests: {
+        push: unused,
+        create: unused,
+        findOpen: unused,
+        rewriteBody: unused,
+      },
+      leaks: { scan: unused, scanText: unused },
+      checkPushTarget: unused,
+      ciExposure: { read: unused },
+      extensions: { write: unused },
+      status: { recordRateLimit: unused },
+      clock: { now: () => now },
+      cleanups: { schedule: unused },
+      control: { begin: unused },
+      ids: { generate: () => "nonce" },
+      dirs: { runs: "/data/runs" },
+      readRepositoryStage: unused,
+      factoryStage: EMPTY_STAGE,
+      factorySetupStage: EMPTY_STAGE,
+      factoryPrTemplate: "factory template",
+      parseRepoConfig: unused,
+      prText: { jsonSchema: "{}", parse: unused },
+      setupPrText: { jsonSchema: "{}", parse: unused },
+      ...depsOverrides,
+    },
+    run: runAt(now),
+    item: itemAt(now),
+    sha: START,
+    base: BASE,
+    defaultBranch: "trunk",
+    worktree: WORKTREE,
+    config: {
+      setup: [],
+      checks: [],
+      prTemplate: null,
+      protectedPaths: [],
+      workflowChanges: "hold",
+    },
+    record: [],
+    usage: {
+      budgetLeft: unused,
+      timeLeft: unused,
+      sessionId: unused,
+      recordSession: unused,
+      addAgent: unused,
+      runCommand: unused,
+    },
+    session: { work: unused, answer: unused },
+    stop: createRunControl().begin("run-1"),
+    ...rest,
+  };
+}

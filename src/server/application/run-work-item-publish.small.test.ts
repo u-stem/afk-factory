@@ -1,0 +1,199 @@
+import { describe, expect, test } from "bun:test";
+
+import type { LeakScanInput } from "@/server/application/ports/leak-scanner";
+import type { PrText } from "@/server/application/ports/pr-text";
+import { RunPaused } from "@/server/application/run-work-item-context";
+import {
+  BASE,
+  BRANCH,
+  fakeContext,
+  HEAD,
+  NO_GIT,
+  START,
+  TRAILER,
+} from "@/server/application/run-work-item-context.test-support";
+import { publish } from "@/server/application/run-work-item-publish";
+import type { Verified } from "@/server/application/run-work-item-verify";
+import type { TreeChange } from "@/server/domain/ci-files";
+
+const NOW = new Date("2026-12-09T09:00:00.000Z");
+const SIGNED = { sha: HEAD, message: `feat: add search\n\n${TRAILER}` };
+const TEXT: PrText = { title: "feat: add search", body: "Added search." };
+
+const VERIFIED: Verified = {
+  fixCount: 0,
+  commits: HEAD,
+  head: HEAD,
+  config: { checks: [], protectedPaths: [] },
+};
+
+function change(path: string): TreeChange {
+  return { status: "M", path, oldMode: "100644", newMode: "100644" };
+}
+
+const WORKFLOW = change(".github/workflows/ci.yml");
+const MANIFEST = change("package.json");
+
+type Options = {
+  /** 範囲の起点。省くと、着手のコミットと違う値。 */
+  readonly base?: string;
+  /** 比べる起点のコミットごとの、変わったファイル。ないコミットは、変更なし。 */
+  readonly changes?: Readonly<Record<string, readonly TreeChange[]>>;
+};
+
+// 準備を終えた実行を、検証を通った後の PR の段階から流し、読んだものと書いたものを記録する。
+function setUp(options: Options = {}) {
+  const diffFrom: string[] = [];
+  const scans: LeakScanInput[] = [];
+  const symlinkReads: string[] = [];
+  const created: { body: string }[] = [];
+  const written: (readonly TreeChange[])[] = [];
+  const context = fakeContext(NOW, {
+    base: options.base ?? BASE,
+    deps: {
+      git: {
+        ...NO_GIT,
+        changesSince: async (_path, from) => {
+          diffFrom.push(from);
+          return options.changes?.[from] ?? [];
+        },
+        listSymlinks: async (_fullName, sha) => {
+          symlinkReads.push(sha);
+          return [];
+        },
+        currentBranch: async () => BRANCH,
+        commitsSince: async () => [SIGNED],
+        isClean: async () => true,
+        branchHead: async () => HEAD,
+      },
+      leaks: {
+        scan: async (input) => {
+          scans.push(input);
+          return { kind: "clean" };
+        },
+        scanText: async () => ({ kind: "clean" }),
+      },
+      checkPushTarget: async () => ({ kind: "clear" }),
+      pullRequests: {
+        push: async () => ({ ok: true, detail: "" }),
+        create: async (input) => {
+          created.push(input);
+          return {
+            ok: true,
+            number: 7,
+            url: "https://github.com/acme/blog/pull/7",
+            reused: false,
+          };
+        },
+        findOpen: async () => undefined,
+        rewriteBody: async () => ({ ok: true, detail: "" }),
+      },
+      workItems: { findById: () => undefined, setStatus: () => true },
+    },
+  });
+  const run = () =>
+    publish(context, VERIFIED, async (changes) => {
+      written.push(changes);
+      return TEXT;
+    });
+  return { run, diffFrom, scans, symlinkReads, created, written };
+}
+
+async function thrown(promise: Promise<unknown>): Promise<unknown> {
+  return promise.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+}
+
+describe("publish", () => {
+  describe("the leak scan", () => {
+    test("scans the commits after the range base", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.scans.map((scan) => scan.from)).toEqual([BASE]);
+    });
+
+    test("reads the ignore file from the start commit", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.scans.map((scan) => scan.ignoreFrom)).toEqual([START]);
+    });
+  });
+
+  describe("the CI files", () => {
+    test("reads the links of the start commit", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.symlinkReads).toEqual([START]);
+    });
+
+    test("pauses the run for a CI file changed after the range base", async () => {
+      const world = setUp({ changes: { [BASE]: [WORKFLOW] } });
+
+      expect(await thrown(world.run())).toBeInstanceOf(RunPaused);
+    });
+
+    test("does not pause the run for a CI file changed before the range base", async () => {
+      const world = setUp({ changes: { [START]: [WORKFLOW] } });
+
+      await world.run();
+
+      expect(world.created).toHaveLength(1);
+    });
+
+    test("flags the CI file of the whole pull request", async () => {
+      const world = setUp({ changes: { [START]: [WORKFLOW] } });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "CI のファイル（ワークフロー、action、シンボリックリンク）を変えた",
+      );
+    });
+  });
+
+  describe("the changes of the whole pull request", () => {
+    test("gives the changes since the start commit to the text writer", async () => {
+      const world = setUp({ changes: { [START]: [MANIFEST], [BASE]: [] } });
+
+      await world.run();
+
+      expect(world.written).toEqual([[MANIFEST]]);
+    });
+
+    test("flags the changes since the start commit", async () => {
+      const world = setUp({ changes: { [START]: [MANIFEST], [BASE]: [] } });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "依存の宣言かロックファイルを変えた",
+      );
+    });
+  });
+
+  describe("the diff reads", () => {
+    test("reads the diff from the start commit and from the range base", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.diffFrom).toEqual([START, BASE]);
+    });
+
+    test("reads the diff once when the range base is the start commit", async () => {
+      const world = setUp({ base: START });
+
+      await world.run();
+
+      expect(world.diffFrom).toEqual([START]);
+    });
+  });
+});

@@ -5,6 +5,7 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
+import { workTreePath } from "@/server/application/run-paths";
 import { finishedPreparing } from "@/server/domain/run";
 
 type UncancelWorkItemResult =
@@ -62,7 +63,7 @@ export function createUncancelWorkItem(deps: {
     // 準備を終えていない実行は、再開で準備からやり直すので、worktree が要らない。
     if (
       finishedPreparing(run) &&
-      !(await deps.git.hasWorktree(`${deps.dirs.runs}/${run.id}/worktree`))
+      !(await deps.git.hasWorktree(workTreePath(deps.dirs, run.id)))
     ) {
       return { ok: false, reason: "not_undoable" };
     }

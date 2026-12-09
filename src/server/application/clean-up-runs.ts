@@ -4,6 +4,7 @@ import type { RunCleanupRepository } from "@/server/application/ports/run-cleanu
 import type { RunFolders } from "@/server/application/ports/run-folders";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { RunControl } from "@/server/application/run-control";
+import { workTreePath } from "@/server/application/run-paths";
 
 export type CleanUpRuns = () => Promise<number>;
 
@@ -44,7 +45,7 @@ export function createCleanUpRuns(deps: {
       try {
         await deps.git.removeWorktree(
           cleanup.repository,
-          `${deps.dirs.runs}/${cleanup.runId}/worktree`,
+          workTreePath(deps.dirs, cleanup.runId),
           deps.runs.hasOtherOnBranch(
             cleanup.runId,
             cleanup.repository,

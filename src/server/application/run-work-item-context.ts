@@ -167,8 +167,18 @@ export type RunContext = {
   readonly deps: RunWorkItemDeps;
   readonly run: Run;
   readonly item: WorkItem;
-  /** 着手のコミット。 */
+  /**
+   * 着手のコミット。
+   *
+   * PR ぜんたいを指す。人の確認が要る変更の印、PR の文、設定と拡張の読み出し、除外の読み出し、初期設定で変えてよいファイルの確かめに使う。
+   */
   readonly sha: string;
+  /**
+   * この実行が足したコミットの範囲の起点。範囲は、このコミットの後から HEAD まで。
+   *
+   * 検証するコミット、走査する範囲、CI のファイルの検出、残す patch に使う。
+   */
+  readonly base: string;
   /** PR の向き先。準備のときに知ったもの。`default_branch` を足す前に準備した実行は null で、PR を作る直前に読む。 */
   readonly defaultBranch: string | null;
   readonly worktree: string;

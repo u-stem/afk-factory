@@ -20,6 +20,7 @@ import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
 const FROM = "a".repeat(40);
 const TO = "b".repeat(40);
+const IGNORE_FROM = "c".repeat(40);
 
 const FILE_FINDING: CommitLeakFinding = {
   kind: "file",
@@ -64,7 +65,12 @@ function setUp(options: { readonly stopDuring?: boolean } = {}) {
   return { leaks, stop, answer, commitInputs, textInputs };
 }
 
-const COMMITS = { fullName: "acme/web", from: FROM, to: TO } as const;
+const COMMITS = {
+  fullName: "acme/web",
+  from: FROM,
+  ignoreFrom: IGNORE_FROM,
+  to: TO,
+} as const;
 const TEXT = { title: "title", body: "body" } as const;
 
 async function thrown(promise: Promise<unknown>): Promise<unknown> {
