@@ -39,7 +39,7 @@ import type { WorkItem } from "@/server/domain/work-item";
 
 /** 作業項目を進める流れが使う ports と、`main.ts` が渡す infrastructure の値。 */
 export type RunWorkItemDeps = {
-  readonly runs: Pick<RunRepository, "findById" | "update">;
+  readonly runs: Pick<RunRepository, "findById" | "update" | "lastPushedSha">;
   readonly workItems: Pick<WorkItemRepository, "findById" | "setStatus">;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly git: GitWorkspace;

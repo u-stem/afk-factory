@@ -56,22 +56,49 @@ function pullRequestOf(run: Run): {
   return { startSha: run.startSha, prNumber: run.prNumber };
 }
 
+// 画面と CLI で打った中身を持たない依頼は、人が今頼んだものではなく、GitHub のコメントから始まる。
+// その実行は、ファクトリーが最後に push したコミットの上でだけ始める。受け取りの後に、ほかの人が push したコードの上で、動かさないため。
+// 記録がないとき(null)は、食い違いとして断る。依頼を探せないときも、打った中身がないものとして確かめる。
+function rejectUntrustedHead(
+  flow: RunFlow,
+  originRunId: string,
+  head: string,
+): void {
+  const { deps, run } = flow;
+  const request = deps.changeRequests.findByRunId(run.id);
+  if (request?.entries.some((entry) => entry.kind === "screen") === true) {
+    return;
+  }
+  const pushed = deps.runs.lastPushedSha(originRunId);
+  if (pushed !== head) {
+    throw new RunFailure(
+      "head_changed",
+      `the head of the branch ${run.branch} on origin (${head}) is not the commit the factory pushed last (${pushed ?? "unknown"})`,
+    );
+  }
+}
+
 /**
  * 修正の実行の準備をする。エージェントを起こす前に行い、費用を払わずに失敗にできるものは、ここで失敗にする。
  *
  * 次の順に進める。
  * 1. 複製を最新にし、その fetch の結果から、origin の PR のブランチの先頭を受け取る。ブランチがないか、着手のコミットがその先祖でなければ、`branch_diverged` にする
- * 2. 着手のコミットから設定を読む。拡張も着手のコミットから読む(`openSession`)
- * 3. PR を作った実行の worktree を、PR のブランチの先頭に揃える。消されていれば、複製から作り直す
- * 4. 先頭を、この実行の範囲の起点(`base_sha`)として書く
- * 5. `setup` のコマンドを流し直す。人のコミットが、ロックファイルを変えたかもしれないため
+ * 2. 依頼が画面と CLI で打った中身を持たないときは、先頭が、ファクトリーが最後に push したコミットと同じかを確かめる。違うか、記録がなければ、`head_changed` にする
+ * 3. 着手のコミットから設定を読む。拡張も着手のコミットから読む(`openSession`)
+ * 4. PR を作った実行の worktree を、PR のブランチの先頭に揃える。消されていれば、複製から作り直す
+ * 5. 先頭を、この実行の範囲の起点(`base_sha`)として書く
+ * 6. `setup` のコマンドを流し直す。人のコミットが、ロックファイルを変えたかもしれないため
  *
  * 揃える前の worktree の状態は、見ない。前の修正の実行が残したコミットも、コミットしていない変更も捨てる。
  *
  * @param flow 実行の流れ。実行は、修正の実行。
+ * @param originRunId PR を作った実行の ID。ファクトリーが最後に push したコミットを引くのに使う。
  * @returns セッションを開くのに使う値。
  */
-export async function prepareRevision(flow: RunFlow): Promise<PreparedRun> {
+export async function prepareRevision(
+  flow: RunFlow,
+  originRunId: string,
+): Promise<PreparedRun> {
   const { deps, run, stop } = flow;
   // 止めた後に始まった流れ(開発中の評価し直しの後など)は、何も書かずに抜ける。
   stop.check();
@@ -96,6 +123,7 @@ export async function prepareRevision(flow: RunFlow): Promise<PreparedRun> {
       `the branch ${run.branch} on origin (${head}) does not contain the commit the pull request started from (${startSha})`,
     );
   }
+  rejectUntrustedHead(flow, originRunId, head);
   const config = await readConfig(flow, startSha);
   const worktree = workTreePath(deps.dirs, workTreeOwnerId(run));
   try {

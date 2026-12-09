@@ -143,7 +143,7 @@ export function fakeContext(
   const { deps: depsOverrides, ...rest } = overrides;
   return {
     deps: {
-      runs: { findById: unused, update: () => true },
+      runs: { findById: unused, update: () => true, lastPushedSha: unused },
       workItems: { findById: unused, setStatus: unused },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       git: NO_GIT,

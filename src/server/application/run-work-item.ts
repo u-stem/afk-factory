@@ -108,7 +108,10 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
       const context = finishedPreparing(run)
         ? await reopen(flow, run.startSha)
         : isRevision(run)
-          ? await openSession(flow, await prepareRevision(flow))
+          ? await openSession(
+              flow,
+              await prepareRevision(flow, run.originRunId),
+            )
           : await prepare(flow);
       await work(context);
     } catch (error) {

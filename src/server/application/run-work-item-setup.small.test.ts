@@ -247,6 +247,7 @@ function setUp(options: Options = {}) {
         updates.push(changes);
         return true;
       },
+      lastPushedSha: () => null,
     },
     workItems: {
       findById: (id) => (id === ITEM.id ? ITEM : undefined),

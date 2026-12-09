@@ -76,6 +76,32 @@ const REQUEST: ChangeRequest = {
   withdrawnAt: null,
 };
 
+// GitHub のコメントだけの依頼。画面と CLI で打った中身を持たない。
+const GITHUB_ONLY: ChangeRequest = {
+  ...REQUEST,
+  entries: [
+    {
+      id: "entry-1",
+      kind: "issue_comment",
+      github: {
+        nodeId: "IC_1",
+        databaseId: 1,
+        threadNodeId: null,
+        path: null,
+        line: null,
+        originalLine: null,
+        startLine: null,
+        diffHunk: null,
+        commitOid: null,
+        outdated: false,
+        commentedAt: NOW,
+      },
+      body: "Rename the helper to findPosts.",
+      reply: null,
+    },
+  ],
+};
+
 // 答えを保存した後の依頼。公開の途中まで進んだ実行は、答えを書き終えている。
 const REPLIED: ChangeRequest = {
   ...REQUEST,
@@ -219,6 +245,8 @@ type Options = {
   remoteHead?: string | null;
   /** 着手のコミットが、先頭の祖先か。省くと、祖先。 */
   isAncestor?: boolean;
+  /** ファクトリーが最後に push したコミット。省くと、`REMOTE_HEAD`。 */
+  lastPushed?: string | null;
   /** 範囲の起点が、エージェントの作業の後の HEAD の祖先か。省くと、祖先。 */
   baseIsAncestor?: boolean;
   /** 準備で worktree を揃えるときに投げる例外。 */
@@ -382,6 +410,8 @@ function setUp(options: Options = {}) {
         updates.push(changes);
         return true;
       },
+      lastPushedSha: () =>
+        options.lastPushed === undefined ? REMOTE_HEAD : options.lastPushed,
     },
     workItems: {
       findById: () => ({ ...fakeContext(NOW).item, status: itemStatus }),
@@ -1536,6 +1566,87 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.latest().failedCheck).toBe("test");
+    });
+  });
+
+  describe("a request that holds only GitHub comments", () => {
+    test.each<[string, string | null]>([
+      ["someone else pushed", "9".repeat(40)],
+      ["the factory has no record of its push", null],
+    ])(
+      "fails before the setup when %s after the factory pushed last",
+      async (_case, lastPushed) => {
+        const world = setUp({ request: GITHUB_ONLY, lastPushed });
+
+        await world.start();
+
+        expect(world.latest()).toMatchObject({
+          result: "failed",
+          failureKind: "head_changed",
+        });
+      },
+    );
+
+    test("does not run the setup commands when the head is not the pushed commit", async () => {
+      const world = setUp({ request: GITHUB_ONLY, lastPushed: null });
+
+      await world.start();
+
+      expect(world.commands).toEqual([]);
+    });
+
+    test("does not call the agent when the head is not the pushed commit", async () => {
+      const world = setUp({ request: GITHUB_ONLY, lastPushed: null });
+
+      await world.start();
+
+      expect(world.requests).toEqual([]);
+    });
+
+    test("does not touch the worktree when the head is not the pushed commit", async () => {
+      const world = setUp({ request: GITHUB_ONLY, lastPushed: null });
+
+      await world.start();
+
+      expect(world.restores).toEqual([]);
+    });
+
+    test("puts the work item back in review with the reason of the failure", async () => {
+      const world = setUp({ request: GITHUB_ONLY, lastPushed: null });
+
+      await world.start();
+
+      expect(world.changes).toMatchObject([
+        ["running", "in_review", { reason: "head_changed", runId: "run-2" }],
+      ]);
+    });
+
+    test("says which commits it compared", async () => {
+      const world = setUp({ request: GITHUB_ONLY, lastPushed: "9".repeat(40) });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toContain("9".repeat(40));
+    });
+
+    test("goes on when the head is the commit that the factory pushed last", async () => {
+      const world = setUp({ request: GITHUB_ONLY, lastPushed: REMOTE_HEAD });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({ result: "succeeded" });
+    });
+
+    test("goes on when the request also holds a typed entry, whatever the head is", async () => {
+      const mixed: ChangeRequest = {
+        ...GITHUB_ONLY,
+        entries: [...REQUEST.entries, ...GITHUB_ONLY.entries],
+      };
+      const world = setUp({ request: mixed, lastPushed: null });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({ result: "succeeded" });
     });
   });
 

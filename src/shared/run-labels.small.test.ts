@@ -218,6 +218,10 @@ describe("rowNoteOf", () => {
       "branch_diverged",
       "PR のブランチが、作業を始めたコミットを含まなくなったか、origin からなくなりました",
     ],
+    [
+      "head_changed",
+      "PR の先頭が、ファクトリーが最後に push したコミットと違うため、コメントからの修正を始めませんでした",
+    ],
   ] as const)("tells why a failed item failed (%s)", (failureKind, text) => {
     const failed = item("failed", {
       run: { ...RUN, result: "failed", failureKind },
@@ -744,6 +748,7 @@ const FAILURE_KINDS: Record<FailureKind, true> = {
   worktree_missing: true,
   config_exists: true,
   branch_diverged: true,
+  head_changed: true,
 };
 
 const REPLY_KINDS: Record<EntryReplyKind, true> = {

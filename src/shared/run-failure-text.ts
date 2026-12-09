@@ -20,6 +20,8 @@ export const FAILURE_TEXTS = {
   config_exists: "着手のコミットに、もう設定のファイルがあります",
   branch_diverged:
     "PR のブランチが、作業を始めたコミットを含まなくなったか、origin からなくなりました",
+  head_changed:
+    "PR の先頭が、ファクトリーが最後に push したコミットと違うため、コメントからの修正を始めませんでした",
 } as const;
 
 /**
