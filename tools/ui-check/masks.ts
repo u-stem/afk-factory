@@ -135,12 +135,15 @@ export type ClockSpan = {
  * @param texts ページの文字のノードの中身。文書の順に並べる。
  * @param source 探す形の正規表現の元。
  * @param relative これから来る時刻や期限の前後の文字(`RELATIVE_CONTEXT`)。
+ * @param blockEnds 文字のノードごとの、同じブロックの最後の文字のノードの位置。省くと、終わりは延ばさない。
  * @returns 見つけた形ごとの、始まりと終わりの位置と、書き方。
+ *   これから来る時刻と期限(`<relative>`)は、終わりを、同じブロックの最後の文字まで延ばす。
  */
 export function clockSpans(
   texts: readonly string[],
   source: string,
   relative: { readonly before: string; readonly after: string },
+  blockEnds: readonly number[] = [],
 ): ClockSpan[] {
   const starts: number[] = [];
   let length = 0;
@@ -176,11 +179,17 @@ export function clockSpans(
     let shape = digitless;
     if (isRelative) shape = "<relative>";
     else if (isDuration) shape = "<duration>";
+    // これから来る時刻と期限は、撮る時刻で幅が変わる(`9:05` と `12月10日 15:30`)。
+    // 同じ行の後ろの文字(「に戻ります）」)は、その幅だけ動くので、ブロックの最後まで除く。
+    // 今回と基準の矩形を合わせるので、どちらの位置の文字も、除かれる。
+    const tail = isRelative ? blockEnds[end.node] : undefined;
+    const endsAtBlock = tail !== undefined && tail >= end.node;
+    const endNode = endsAtBlock ? tail : end.node;
     spans.push({
       startNode: start.node,
       startOffset: start.offset,
-      endNode: end.node,
-      endOffset: end.offset,
+      endNode,
+      endOffset: endsAtBlock ? (texts[endNode]?.length ?? 0) : end.offset,
       shape,
     });
   }
@@ -197,6 +206,8 @@ const PADDING = 2;
  * `time` 要素と回り続ける動き(読み込みの印など)の要素の矩形を `rects` に、文字から見つけた時刻の形の矩形と書き方を `clocks` に集める。
  * 回り続ける動きは、撮るたびに違う瞬間が写るため。動きは止めず、終わる動きは対象にしない。
  * 見えていない(矩形のない)時刻の形は、画像に写らないので、`clocks` に入れない。
+ * これから来る時刻と期限は、幅が撮る時刻で変わり、同じ行の後ろの文字が動くので、同じブロックの最後の文字までを 1 つの形にする。
+ * ブロックは、`inline` 系と `contents` の要素をさかのぼった先の、最初の要素。
  */
 function collectRects(
   spansOf: typeof clockSpans,
@@ -229,10 +240,27 @@ function collectRects(
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
     if (node instanceof Text) nodes.push(node);
   }
+  // 文字のノードごとに、同じブロックの最後の文字のノードを求める。
+  // ブロックは、行の中に収まる表示(`inline` 系と `contents`)をさかのぼった先の、最初の要素である。
+  const blockOf = (node: Text): Element | null => {
+    let element = node.parentElement;
+    while (
+      element !== null &&
+      /^(?:inline|contents)/.test(getComputedStyle(element).display)
+    ) {
+      element = element.parentElement;
+    }
+    return element;
+  };
+  const blocks = nodes.map(blockOf);
+  const lastOfBlock = new Map<Element | null, number>();
+  blocks.forEach((block, index) => lastOfBlock.set(block, index));
+  const blockEnds = blocks.map((block) => lastOfBlock.get(block) ?? 0);
   for (const span of spansOf(
     nodes.map((node) => node.data),
     source,
     relative,
+    blockEnds,
   )) {
     const start = nodes[span.startNode];
     const end = nodes[span.endNode];

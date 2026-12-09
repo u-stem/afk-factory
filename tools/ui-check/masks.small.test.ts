@@ -177,6 +177,59 @@ describe("the shape of a span", () => {
   });
 });
 
+describe("the end of a release time", () => {
+  // 同じ行の時刻の後の文字は、時刻の幅で動くので、段落の終わりまでを 1 つの形にする。
+  const usage = ["5時間の枠: 34%（", "10:52", " に戻ります）", "次の段落"];
+  const blockEnds = [2, 2, 2, 3];
+
+  test("reaches the end of the block that holds a release time", () => {
+    expect(
+      clockSpans(usage, CLOCK_PATTERN_SOURCE, RELATIVE_CONTEXT, blockEnds),
+    ).toMatchObject([
+      { startNode: 1, startOffset: 0, endNode: 2, endOffset: 7 },
+    ]);
+  });
+
+  test("reaches the end of the node when the block ends in the node of the release time", () => {
+    expect(
+      clockSpans(
+        ["ログインしています（期限: 12月27日）"],
+        CLOCK_PATTERN_SOURCE,
+        RELATIVE_CONTEXT,
+        [0],
+      ),
+    ).toMatchObject([{ startOffset: 14, endOffset: 21 }]);
+  });
+
+  test("keeps the span of a release time when the blocks are not given", () => {
+    expect(
+      clockSpans(usage, CLOCK_PATTERN_SOURCE, RELATIVE_CONTEXT),
+    ).toMatchObject([{ endNode: 1, endOffset: 5 }]);
+  });
+
+  test("does not reach the end of the block for a time that records when something happened", () => {
+    expect(
+      clockSpans(
+        ["12月5日 9:05", " に受け入れました"],
+        CLOCK_PATTERN_SOURCE,
+        RELATIVE_CONTEXT,
+        [1, 1],
+      ),
+    ).toMatchObject([{ endNode: 0, endOffset: 10 }]);
+  });
+
+  test("does not reach the end of the block for an elapsed time", () => {
+    expect(
+      clockSpans(
+        ["5 分", " · $0.00"],
+        CLOCK_PATTERN_SOURCE,
+        RELATIVE_CONTEXT,
+        [1, 1],
+      ),
+    ).toMatchObject([{ endNode: 0, endOffset: 3 }]);
+  });
+});
+
 describe("COLLECT_MASKS", () => {
   test("is a script the page can parse", () => {
     const transpiler = new Bun.Transpiler({ loader: "js" });
