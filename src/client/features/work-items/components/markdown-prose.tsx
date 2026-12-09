@@ -50,7 +50,13 @@ const SPACING = [
 
 // 本文の文字の大きさと、行の折り返し方。`lead` は、報告の結論に使う、本文より少し大きい版である。
 // `item` は、報告の箇条書きの1項目に使う。本文と同じ大きさで、最後の行の整え(`text-pretty`)をしない。
-// 短い文では整えても効かず、WebKit は整えた行の字を、次の行に重ねて描くことがあったため(ui-check で見つけた)。
+// 整えた行の字が、次の行に重なって見えたのは、ui-check の撮影だけである。
+// ui-check の `Bun.WebView` は、backend を指定しないので、macOS では WebKit で描く。重なったのは、その WebKit である。
+// このプロジェクトが使う Chrome では、重なるかを確かめていない。重ならないなら、この回避は、ui-check の撮影のためだけにある。
+// 短い文では整えても効かないので、整えなくても、Chrome の見た目は変わらない。
+// 見直す時期: ui-check が使う WebKit で、整えた行の字が重ならなくなったとき
+// 見直す時期: ui-check が Chrome で撮るようになったとき(`Bun.WebView` の `backend: "chrome"`)
+// 確認方法: `item` に `text-pretty` を足し、`bun ui-check --path /items/:id/result` で、確かめていないことの項目を見る
 // クラスは、Tailwind が文字列として拾うので、組み立てずに全部を書く。
 const SIZES = {
   body: "text-pretty text-[15px]/relaxed",
