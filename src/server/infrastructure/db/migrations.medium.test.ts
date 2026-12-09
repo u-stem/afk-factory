@@ -974,7 +974,7 @@ describe("0041_add_change_requests", () => {
     columns: { workItemId?: string; originRunId?: string; runId?: string } = {},
   ) {
     db.run(
-      `INSERT INTO change_requests (id, work_item_id, origin_run_id, source, findings, requested_at, run_id)
+      `INSERT INTO change_requests (id, work_item_id, origin_run_id, source, content, requested_at, run_id)
        VALUES (?, ?, ?, 'human', 'Fix it', 0, ?)`,
       [
         id,
@@ -1015,5 +1015,31 @@ describe("0041_add_change_requests", () => {
     expect(() => insertRequest("a", { runId: "missing" })).toThrow(
       "FOREIGN KEY constraint failed",
     );
+  });
+});
+
+describe("0042_rename_change_request_content", () => {
+  const FILE = "0042_rename_change_request_content.sql";
+
+  test("keeps the text of a request in the renamed column", () => {
+    migrateBefore(FILE);
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES ('item-a', 't', 'feature', '', 0, 'todo', 0, 0, 1)`,
+    );
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+       VALUES ('run-1', 'item-a', 1, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 0, 0, 0)`,
+    );
+    db.run(
+      `INSERT INTO change_requests (id, work_item_id, origin_run_id, source, findings, requested_at)
+       VALUES ('a', 'item-a', 'run-1', 'human', 'Fix it', 0)`,
+    );
+
+    runMigration(FILE);
+
+    expect(db.query("SELECT content FROM change_requests").values()).toEqual([
+      ["Fix it"],
+    ]);
   });
 });

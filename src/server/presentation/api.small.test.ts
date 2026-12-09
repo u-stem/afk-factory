@@ -201,6 +201,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     approvePush: async () => ({ ok: true }),
     recordCloseReason: () => ({ ok: true }),
+    requestChanges: () => ({ ok: true }),
+    withdrawChangeRequest: () => ({ ok: true }),
     getMetrics: () => METRICS,
     ...overrides,
   };
@@ -587,6 +589,7 @@ describe("GET /api/work-items/:id", () => {
         startBlocker: "no_product",
         configIssues: null,
         canceledMidRun: true,
+        changeRequest: null,
         status: "todo",
         position: 4,
         createdAt: CREATED_AT,
@@ -611,6 +614,7 @@ describe("GET /api/work-items/:id", () => {
         startBlocker: "no_product",
         configIssues: null,
         canceledMidRun: true,
+        changeRequest: null,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
       },
@@ -637,6 +641,7 @@ describe("GET /api/work-items/:id", () => {
         startBlocker: null,
         configIssues: null,
         canceledMidRun: false,
+        changeRequest: null,
       }),
     });
 
@@ -665,6 +670,7 @@ describe("GET /api/work-items/:id", () => {
         startBlocker: null,
         configIssues: null,
         canceledMidRun: false,
+        changeRequest: null,
       }),
     });
 
@@ -702,6 +708,7 @@ describe("GET /api/work-items/:id", () => {
           omitted: 2,
         },
         canceledMidRun: false,
+        changeRequest: null,
       }),
     });
 
@@ -3428,6 +3435,163 @@ describe("PATCH /api/work-items/:id/runs/:runId", () => {
     );
 
     expect(status).toBe(404);
+  });
+});
+
+describe("POST /api/work-items/:id/change-request", () => {
+  const PATH = `/api/work-items/${ID}/change-request`;
+  const BODY = JSON.stringify({ content: "Fix the title." });
+
+  test("returns 204 after queuing", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post(BODY))).toBe(204);
+  });
+
+  test("passes the id and the content to the use case", async () => {
+    const calls: unknown[] = [];
+    const useCases = fakeUseCases({
+      requestChanges: (id, input) => {
+        calls.push([id, input]);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post(BODY));
+
+    expect(calls).toEqual([[ID, { content: "Fix the title." }]]);
+  });
+
+  test("returns 404 for an unknown item", async () => {
+    const useCases = fakeUseCases({
+      requestChanges: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test("returns the field errors of the content as 400", async () => {
+    const useCases = fakeUseCases({
+      requestChanges: () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "content", code: "required" }],
+      }),
+    });
+
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
+      status: 400,
+      body: { errors: [{ field: "content", code: "required" }] },
+    });
+  });
+
+  test.each([
+    "not_change_requestable",
+    "setup_not_change_requestable",
+    "change_request_queued",
+  ] as const)("returns 409 with the reason (%s)", async (reason) => {
+    const useCases = fakeUseCases({
+      requestChanges: () => ({ ok: false, reason }),
+    });
+
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
+      status: 409,
+      body: { error: "Conflict", reason },
+    });
+  });
+
+  test.each([
+    ["no content", "{}"],
+    ["a content that is not a string", JSON.stringify({ content: 1 })],
+    ["an extra key", JSON.stringify({ content: "x", source: "agent" })],
+  ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
+    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
+
+  test("returns 404 for an id that is not a UUID", async () => {
+    const path = "/api/work-items/not-a-uuid/change-request";
+
+    expect(await statusOf(fakeUseCases(), path, post(BODY))).toBe(404);
+  });
+});
+
+describe("DELETE /api/work-items/:id/change-request", () => {
+  const PATH = `/api/work-items/${ID}/change-request`;
+
+  test("returns 204 after withdrawing", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, remove())).toBe(204);
+  });
+
+  test("passes the id to the use case", async () => {
+    const calls: unknown[] = [];
+    const useCases = fakeUseCases({
+      withdrawChangeRequest: (id) => {
+        calls.push(id);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, remove());
+
+    expect(calls).toEqual([ID]);
+  });
+
+  test.each([
+    ["not_found", 404, { error: "Not Found" }],
+    [
+      "not_withdrawable",
+      409,
+      { error: "Conflict", reason: "not_withdrawable" },
+    ],
+  ] as const)(
+    "answers a refusal of the use case (%s)",
+    async (reason, status, body) => {
+      const useCases = fakeUseCases({
+        withdrawChangeRequest: () => ({ ok: false, reason }),
+      });
+
+      expect(await send(useCases, PATH, remove())).toEqual({ status, body });
+    },
+  );
+});
+
+describe("GET /api/work-items/:id with a change request", () => {
+  test("returns the queued request with an ISO time", async () => {
+    const useCases = fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        source: "ui",
+        number: 1,
+        title: "Add a work item",
+        kind: "bug",
+        description: "",
+        status: "in_review",
+        position: 0,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        productId: null,
+        effectiveProductId: null,
+        repository: null,
+        effectiveRepository: null,
+        startBlocker: null,
+        configIssues: null,
+        canceledMidRun: false,
+        changeRequest: { content: "Fix the title.", requestedAt: UPDATED_AT },
+      }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result).toMatchObject({
+      status: 200,
+      body: {
+        changeRequest: {
+          content: "Fix the title.",
+          requestedAt: "2026-12-01T10:30:00.456Z",
+        },
+      },
+    });
   });
 });
 

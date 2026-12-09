@@ -1,0 +1,1 @@
+ALTER TABLE `change_requests` RENAME COLUMN "findings" TO "content";

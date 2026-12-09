@@ -207,6 +207,7 @@ export function detail(
     startBlocker: null,
     configIssues: null,
     canceledMidRun: false,
+    changeRequest: null,
     createdAt: "2026-12-04T00:05:00.000Z",
     updatedAt: "2026-12-04T00:35:00.000Z",
     ...overrides,

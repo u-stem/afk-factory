@@ -250,8 +250,8 @@ export const changeRequests = sqliteTable(
       .references(() => runs.id),
     // 出どころ。値は domain が決め(`HUMAN_CHANGE_REQUEST_SOURCE`)、CHECK を付けない。
     source: text("source").notNull(),
-    // 依頼の本文。
-    findings: text("findings").notNull(),
+    // 依頼の内容。人が書いた文を、前後の空白を除いて持つ。
+    content: text("content").notNull(),
     // 依頼した時刻。UTC のミリ秒。DB の既定値は付けない。
     requestedAt: integer("requested_at", { mode: "timestamp_ms" }).notNull(),
     // この依頼で始めた修正の実行。始めるまでは NULL。1つの実行は、1つの依頼だけで始まる。

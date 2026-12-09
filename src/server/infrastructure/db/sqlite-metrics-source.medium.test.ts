@@ -354,7 +354,7 @@ describe("human change requests", () => {
         workItemId: "item-a",
         originRunId,
         source: columns.source ?? "human",
-        findings: "Fix it",
+        content: "Fix it",
         requestedAt: INSIDE,
         runId: columns.runId ?? null,
         withdrawnAt: columns.withdrawnAt ?? null,

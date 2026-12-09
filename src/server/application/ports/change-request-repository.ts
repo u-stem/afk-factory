@@ -1,0 +1,35 @@
+import type { ChangeRequest } from "@/server/domain/change-request";
+
+/** 依頼を出すときに決まる値。実行を始めていないので、`runId` と `withdrawnAt` は持たない。 */
+export type NewChangeRequest = Pick<
+  ChangeRequest,
+  "id" | "workItemId" | "originRunId" | "source" | "content" | "requestedAt"
+>;
+
+/**
+ * 修正依頼の保存先。
+ *
+ * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。黙って行を飛ばさない。
+ */
+export interface ChangeRequestRepository {
+  /** 依頼を追加する。実行を始めておらず、取り下げてもいない依頼として書く。 */
+  add(request: NewChangeRequest): void;
+
+  /**
+   * 作業項目の、実行を始めていない、取り下げていない依頼を返す。なければ `undefined` を返す。
+   *
+   * 並んでいる依頼は、作業項目ごとに1件までである。複数あれば、依頼した時刻の古いものを返す。
+   */
+  findQueued(workItemId: string): ChangeRequest | undefined;
+
+  /**
+   * 作業項目の、実行を始めていない、取り下げていない依頼を、取り下げる。
+   *
+   * 確かめと書き込みは、1つの文で行う。実行を始めた依頼を、取り下げないため。
+   *
+   * @param workItemId 作業項目の ID。
+   * @param at 取り下げた時刻。
+   * @returns 取り下げたら true。取り下げる依頼がなければ false。
+   */
+  withdrawQueued(workItemId: string, at: Date): boolean;
+}

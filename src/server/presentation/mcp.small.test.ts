@@ -62,6 +62,7 @@ const DETAIL: WorkItemDetail = {
   startBlocker: "no_product",
   configIssues: null,
   canceledMidRun: false,
+  changeRequest: null,
   status: "todo",
   position: 4,
   createdAt: CREATED_AT,

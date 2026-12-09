@@ -861,7 +861,7 @@ describe("number", () => {
         workItemId: id,
         originRunId: `run-origin-of-${id}`,
         source: "human",
-        findings: "Fix it",
+        content: "Fix it",
         requestedAt: CREATED_AT,
         runId: `run-revision-of-${id}`,
         withdrawnAt: null,

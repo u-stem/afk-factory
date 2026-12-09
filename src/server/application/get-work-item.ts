@@ -1,3 +1,4 @@
+import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { RunRepository } from "@/server/application/ports/run-repository";
@@ -18,6 +19,11 @@ export type WorkItemDetail = WorkItem & {
   readonly configIssues: RepoConfigIssues | null;
   /** 進行中か一時停止から中止したか(`isCanceledMidRun`)。画面が、プロダクトとリポジトリを変えられないかを決めるのに使う。 */
   readonly canceledMidRun: boolean;
+  /** 並んでいる修正依頼(実行を始めていない、取り下げていない依頼)。なければ null。 */
+  readonly changeRequest: {
+    readonly content: string;
+    readonly requestedAt: Date;
+  } | null;
 };
 
 export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
@@ -25,14 +31,16 @@ export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
 /**
  * 作業項目を1件返すユースケースを作る。
  *
- * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、着手できない印の置き場。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
+ * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、修正依頼の保存先と、着手できない印の置き場。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
  *   実行の保存先は、進行中か一時停止から中止したかを決めるのに使う。
+ *   修正依頼の保存先は、並んでいる依頼を読むのに使う。
  * @returns ID の作業項目の全体に実際に使うリポジトリと着手できない理由と設定のファイルの形が合わない場所を足して返し、なければ `undefined` を返す関数。
  */
 export function createGetWorkItem(deps: {
   readonly repository: WorkItemRepository;
   readonly products: Pick<ProductRepository, "findById">;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
+  readonly changeRequests: Pick<ChangeRequestRepository, "findQueued">;
   readonly blocks: Pick<StartBlocks, "get">;
 }): GetWorkItem {
   return (id) => {
@@ -48,10 +56,15 @@ export function createGetWorkItem(deps: {
     );
     // 実行は新しい順に並ぶので、最初が最新である。
     const [latestRun] = deps.runs.listByWorkItem(id);
+    const queued = deps.changeRequests.findQueued(id);
     return {
       ...item,
       ...resolveWorkItemStart(item, repositories, deps.blocks),
       canceledMidRun: isCanceledMidRun(item.status, latestRun?.result),
+      changeRequest:
+        queued === undefined
+          ? null
+          : { content: queued.content, requestedAt: queued.requestedAt },
     };
   };
 }

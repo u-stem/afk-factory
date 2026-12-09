@@ -241,7 +241,7 @@
 | `work_item_id`  | text    | 依頼を出した作業項目。NOT NULL。`work_items.id` への外部キー                |
 | `origin_run_id` | text    | PR を作った実行。NOT NULL。`runs.id` への外部キー                           |
 | `source`        | text    | 出どころ。NOT NULL。今ある値は `human`（人）だけ                            |
-| `findings`      | text    | 依頼の本文。NOT NULL                                                        |
+| `content`       | text    | 依頼の内容。NOT NULL。前後の空白を除いた文                                  |
 | `requested_at`  | integer | 依頼した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                      |
 | `run_id`        | text    | 依頼で始めた実行。`runs.id` への外部キー。NULL なら、まだ実行を始めていない |
 | `withdrawn_at`  | integer | 取り下げた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、取り下げていない |
@@ -260,6 +260,14 @@
     - 待っている依頼と、実行を始める前に取り下げた依頼は、人の手として数えない
     - 実行を始めた後に取り下げた依頼は数える
     - `withdrawn_at` は見ない
+- 並んでいる依頼は、`run_id` と `withdrawn_at` が、どちらも NULL の依頼である
+  - 1つの作業項目に、並んでいる依頼は1件までにする
+  - 守るのは、依頼を出すユースケースである
+    - DB の制約は付けない
+  - 取り下げるときは、行を消さずに `withdrawn_at` を書く
+  - 取り下げは、`run_id` が NULL の行にだけ効く
+- `content` は、人が書いた文の前後の空白を除いて持つ
+  - 長さの上限は、作業項目の説明と同じである
 - `source` の値は、domain が決める
   - 値は、`src/server/domain/change-request.ts` の `HUMAN_CHANGE_REQUEST_SOURCE` にある
   - 集計は、`human` の依頼だけを数える

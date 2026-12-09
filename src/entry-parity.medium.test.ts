@@ -33,6 +33,10 @@ const REASONS = {
     "Only the add dialog reads it, to explain which kinds fit a repository. The start rules of the server decide, so no other entry needs it.",
   close_reason:
     "Why a pull request was closed is the user's judgement, and it feeds the numbers of the screen.",
+  human_request:
+    "A change request counts as the work of a human in the headline numbers. An agent that could file it would count itself as a human.",
+  cli_later:
+    "The CLI entry of this operation is not built yet. Replace this reason with cli: true when afkctl gets the command.",
 } as const;
 
 type Reason = keyof typeof REASONS;
@@ -83,6 +87,16 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/:id/runs/:runId/ci-files/content": screenOnly("push_gate"),
   "POST /work-items/:id/runs/:runId/push-approval": screenOnly("push_gate"),
   "PATCH /work-items/:id/runs/:runId": screenOnly("close_reason"),
+
+  // 修正依頼。CLI は、画面と同じ立場で、後で足す。MCP の入口には出さない。
+  "POST /work-items/:id/change-request": {
+    cli: "cli_later",
+    mcp: "human_request",
+  },
+  "DELETE /work-items/:id/change-request": {
+    cli: "cli_later",
+    mcp: "human_request",
+  },
 
   // プロダクトとリポジトリ。一覧(`GET /products`)だけが、外に出る。
   "GET /products": both("list_products"),
@@ -148,6 +162,8 @@ const API_USE_CASES: ApiUseCases = {
   readCiFile: unused,
   approvePush: unused,
   recordCloseReason: unused,
+  requestChanges: unused,
+  withdrawChangeRequest: unused,
 };
 
 const MCP_USE_CASES: McpUseCases = {

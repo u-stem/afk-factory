@@ -95,6 +95,7 @@ const DETAIL: WorkItemDetail = {
   startBlocker: null,
   configIssues: null,
   canceledMidRun: false,
+  changeRequest: null,
   status: "todo",
   position: 0,
   createdAt: AT,
@@ -152,7 +153,10 @@ const CASES: readonly Case[] = [
     name: "an item",
     api: toDetailResponse(DETAIL),
     mcp: workItemDetail,
-    hidden: {},
+    hidden: {
+      changeRequest:
+        "A request that the user wrote on the screen; the MCP entry does not carry change requests (docs/development/entries.md).",
+    },
   },
   {
     name: "a run",

@@ -36,6 +36,7 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { workItems } from "@/server/infrastructure/db/schema";
+import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -93,6 +94,7 @@ beforeEach(async () => {
       repository,
       products: productRepository,
       runs: runRepository,
+      changeRequests: createSqliteChangeRequestRepository(db),
       blocks,
     }),
     listRuns: createListRuns({ runs: runRepository, workItems: repository }),

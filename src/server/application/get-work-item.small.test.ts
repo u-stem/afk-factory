@@ -5,6 +5,7 @@ import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import type { ChangeRequest } from "@/server/domain/change-request";
 import type { Product } from "@/server/domain/product";
 import type { RunResult } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
@@ -105,11 +106,24 @@ const INVALID_CONFIG: Mark = {
   },
 };
 
+const QUEUED_REQUEST: ChangeRequest = {
+  id: "request-1",
+  workItemId: "id-1",
+  originRunId: "run-1",
+  source: "human",
+  content: "Fix the title.",
+  requestedAt: new Date("2026-12-02T00:00:00.000Z"),
+  runId: null,
+  withdrawnAt: null,
+};
+
 // `mark` は、着手の確かめが項目に付けた印。`latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。
+// `queued` は、項目に並んでいる修正依頼。
 function setUp(
   stored: WorkItem,
   mark?: Mark,
   latestRunResult: RunResult | null = null,
+  queued?: ChangeRequest,
 ) {
   const repository: WorkItemRepository = {
     add: () => {},
@@ -142,6 +156,7 @@ function setUp(
       listByWorkItem: () =>
         latestRunResult === null ? [] : [{ ...RUN, result: latestRunResult }],
     },
+    changeRequests: { findQueued: () => queued },
     blocks,
   });
 }
@@ -158,6 +173,16 @@ describe("createGetWorkItem", () => {
       startBlocker: "no_product",
       configIssues: null,
       canceledMidRun: false,
+      changeRequest: null,
+    });
+  });
+
+  test("fills the queued change request", () => {
+    const getWorkItem = setUp(ITEM, undefined, null, QUEUED_REQUEST);
+
+    expect(getWorkItem("id-1")?.changeRequest).toEqual({
+      content: "Fix the title.",
+      requestedAt: QUEUED_REQUEST.requestedAt,
     });
   });
 
