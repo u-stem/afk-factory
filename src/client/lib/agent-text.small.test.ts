@@ -1,0 +1,209 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  demoteHeadings,
+  rehypeAgentText,
+  replaceLinksWithText,
+} from "@/client/lib/agent-text";
+import type { HastNode } from "@/client/lib/phrase-breaks";
+
+function text(value: string): HastNode {
+  return { type: "text", value };
+}
+
+function element(
+  tagName: string,
+  properties: Record<string, unknown>,
+  ...children: HastNode[]
+): HastNode {
+  return { type: "element", tagName, properties, children };
+}
+
+function root(...children: HastNode[]): HastNode {
+  return { type: "root", children };
+}
+
+function link(href: string, ...children: HastNode[]): HastNode {
+  return element("a", { href }, ...children);
+}
+
+function firstChildrenOf(tree: HastNode): readonly HastNode[] | undefined {
+  return tree.children?.[0]?.children;
+}
+
+describe("replaceLinksWithText", () => {
+  test("prints the text and the address of a link whose text is different", () => {
+    const tree = root(
+      element("p", {}, link("https://example.com/a", text("the page"))),
+    );
+
+    expect(firstChildrenOf(replaceLinksWithText(tree))).toEqual([
+      text("the page"),
+      text(" (https://example.com/a)"),
+    ]);
+  });
+
+  test("prints a link whose text is its address once", () => {
+    const tree = root(
+      element(
+        "p",
+        {},
+        link("https://example.com/a", text("https://example.com/a")),
+      ),
+    );
+
+    expect(firstChildrenOf(replaceLinksWithText(tree))).toEqual([
+      text("https://example.com/a"),
+    ]);
+  });
+
+  test("prints a www autolink once", () => {
+    const tree = root(
+      element("p", {}, link("http://www.example.com", text("www.example.com"))),
+    );
+
+    expect(firstChildrenOf(replaceLinksWithText(tree))).toEqual([
+      text("www.example.com"),
+    ]);
+  });
+
+  test("prints an email autolink once", () => {
+    const tree = root(
+      element("p", {}, link("mailto:a@example.com", text("a@example.com"))),
+    );
+
+    expect(firstChildrenOf(replaceLinksWithText(tree))).toEqual([
+      text("a@example.com"),
+    ]);
+  });
+
+  test("keeps the markup inside the link text", () => {
+    const strong = element("strong", {}, text("bold"));
+    const tree = root(element("p", {}, link("https://example.com", strong)));
+
+    expect(firstChildrenOf(replaceLinksWithText(tree))).toEqual([
+      strong,
+      text(" (https://example.com)"),
+    ]);
+  });
+
+  test("prints a javascript address as plain text", () => {
+    const tree = root(
+      element("p", {}, link("javascript:alert(1)", text("click"))),
+    );
+
+    expect(firstChildrenOf(replaceLinksWithText(tree))).toEqual([
+      text("click"),
+      text(" (javascript:alert(1))"),
+    ]);
+  });
+
+  test("prints the text only when the link has no address", () => {
+    const tree = root(element("p", {}, element("a", {}, text("anchor"))));
+
+    expect(firstChildrenOf(replaceLinksWithText(tree))).toEqual([
+      text("anchor"),
+    ]);
+  });
+
+  test("reaches links inside other elements", () => {
+    const item = element("li", {}, link("https://x.test", text("x")));
+    const tree = root(element("ul", {}, item));
+
+    expect(JSON.stringify(replaceLinksWithText(tree))).not.toContain(
+      '"tagName":"a"',
+    );
+  });
+
+  test("leaves the other elements as they are", () => {
+    const tree = root(element("p", {}, text("plain")));
+
+    expect(replaceLinksWithText(tree)).toEqual(tree);
+  });
+
+  test("handles a link that has no properties and no children", () => {
+    const tree = root(element("p", {}, { type: "element", tagName: "a" }));
+
+    expect(firstChildrenOf(replaceLinksWithText(tree))).toEqual([]);
+  });
+
+  test("prints only the address for a link that has an address but no children", () => {
+    const tree = root(
+      element(
+        "p",
+        {},
+        {
+          type: "element",
+          tagName: "a",
+          properties: { href: "https://x.test" },
+        },
+      ),
+    );
+
+    expect(firstChildrenOf(replaceLinksWithText(tree))).toEqual([
+      text(" (https://x.test)"),
+    ]);
+  });
+
+  test("reads a text node without a value as empty", () => {
+    const tree = root(
+      element("p", {}, link("https://x.test", { type: "text" })),
+    );
+
+    expect(firstChildrenOf(replaceLinksWithText(tree))).toEqual([
+      { type: "text" },
+      text(" (https://x.test)"),
+    ]);
+  });
+});
+
+describe("demoteHeadings", () => {
+  test.each([
+    ["h1", "h4"],
+    ["h2", "h5"],
+    ["h3", "h6"],
+    ["h4", "h6"],
+    ["h5", "h6"],
+    ["h6", "h6"],
+  ])("moves %s down to %s", (from, to) => {
+    const tree = root(element(from, {}, text("title")));
+
+    expect(demoteHeadings(tree).children?.[0]?.tagName).toBe(to);
+  });
+
+  test("keeps the text of a heading", () => {
+    const tree = root(element("h1", {}, text("title")));
+
+    expect(firstChildrenOf(demoteHeadings(tree))).toEqual([text("title")]);
+  });
+
+  test("reaches headings inside other elements", () => {
+    const tree = root(element("blockquote", {}, element("h2", {}, text("t"))));
+
+    expect(demoteHeadings(tree).children?.[0]?.children?.[0]?.tagName).toBe(
+      "h5",
+    );
+  });
+
+  test("leaves the other elements as they are", () => {
+    const tree = root(element("p", {}, text("plain")));
+
+    expect(demoteHeadings(tree)).toEqual(tree);
+  });
+});
+
+describe("rehypeAgentText", () => {
+  test("replaces links and demotes headings in one pass", () => {
+    const tree = root(
+      element("h1", {}, text("t")),
+      element("p", {}, link("https://x.test", text("x"))),
+    );
+
+    expect(rehypeAgentText()(tree)).toEqual(
+      root(
+        element("h4", {}, text("t")),
+        element("p", {}, text("x"), text(" (https://x.test)")),
+      ),
+    );
+  });
+});
