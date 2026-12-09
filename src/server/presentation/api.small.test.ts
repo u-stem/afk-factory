@@ -707,6 +707,7 @@ describe("GET /api/work-items/:id", () => {
         effectiveRepository: null,
         startBlocker: null,
         configIssues: null,
+        extensionIssues: null,
         canceledMidRun: false,
         commentIntake: "active",
         commentIntakeResumesAtMs: UPDATED_AT.getTime(),
@@ -863,6 +864,7 @@ describe("GET /api/work-items/:id", () => {
         extensionIssues,
         canceledMidRun: false,
         commentIntake: null,
+        commentIntakeResumesAtMs: null,
         changeRequest: null,
       }),
     });
