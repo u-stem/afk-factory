@@ -1,6 +1,7 @@
 // gh を何度も待つ要求。
 // 登録の候補の一覧は、gh で数百件を読むと 10 秒を超えることがある。
 // リポジトリの「再確認」は、GitHub に確かめ直した後に、設定のファイルを取り込み直す。
+// 「PR を閉じてやり直す」は、gh で PR の状態を読んで閉じた後に、git で作業のフォルダを消す。
 const LONG_REQUESTS: readonly {
   readonly methods: readonly string[];
   readonly pathname: RegExp;
@@ -10,6 +11,10 @@ const LONG_REQUESTS: readonly {
   {
     methods: ["POST"],
     pathname: /^\/api\/products\/[^/]+\/repositories\/[^/]+\/repository-check$/,
+  },
+  {
+    methods: ["POST"],
+    pathname: /^\/api\/work-items\/[^/]+\/close-and-retry$/,
   },
 ];
 

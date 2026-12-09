@@ -1,15 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  CLOSE_REASON_CHOICES,
   editDescription,
   fieldErrorsFailure,
+  parseCloseReason,
   parseKind,
 } from "@/cli/commands/shared";
 import type { EditOutcome } from "@/cli/editor";
 import { CliError } from "@/cli/errors";
 import { fakeContext } from "@/cli/fakes.test-support";
 import { toSafe } from "@/cli/lib/safe";
-import type { WorkItemKind } from "@/shared/api-types";
+import type { CloseReason, WorkItemKind } from "@/shared/api-types";
 
 describe("fieldErrorsFailure", () => {
   test("names each field in the words of the screen", () => {
@@ -38,6 +40,45 @@ describe("parseKind", () => {
 
   test("rejects an unknown kind with the list of kinds", () => {
     expect(() => parseKind("epic")).toThrow(CliError);
+  });
+});
+
+describe("parseCloseReason", () => {
+  test.each<[string, CloseReason]>([
+    ["intent", "intent"],
+    ["TOO_BIG", "too_big"],
+    ["不具合", "defect"],
+    [" その他 ", "other"],
+  ])("reads %s", (text, reason) => {
+    expect(parseCloseReason(text)).toBe(reason);
+  });
+
+  test("rejects an unknown reason and lists the reasons in the words of the screen", () => {
+    const error = (() => {
+      try {
+        return parseCloseReason("boring");
+      } catch (caught) {
+        return caught;
+      }
+    })();
+
+    expect(error instanceof CliError ? error.hint : undefined).toBe(
+      "次のどれかにしてください: intent（意図違い）、approach（方針違い）、defect（不具合）、too_big（大きすぎる）、other（その他）",
+    );
+  });
+});
+
+describe("CLOSE_REASON_CHOICES", () => {
+  test("offers the reasons in the order of the screen with its names", () => {
+    expect(
+      CLOSE_REASON_CHOICES.map((choice) => `${choice.value} ${choice.note}`),
+    ).toEqual([
+      "intent 意図違い",
+      "approach 方針違い",
+      "defect 不具合",
+      "too_big 大きすぎる",
+      "other その他",
+    ]);
   });
 });
 

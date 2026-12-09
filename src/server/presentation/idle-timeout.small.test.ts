@@ -11,6 +11,11 @@ describe("needsNoIdleTimeout", () => {
       "POST",
       "/api/products/product-a/repositories/repository-a/repository-check",
     ],
+    [
+      "closing a pull request and starting over",
+      "POST",
+      "/api/work-items/item-a/close-and-retry",
+    ],
   ])("lifts the idle timeout (%s)", (_case, method, pathname) => {
     expect(needsNoIdleTimeout(method, pathname)).toBe(true);
   });
@@ -34,6 +39,17 @@ describe("needsNoIdleTimeout", () => {
     ["a trailing slash", "POST", "/api/products/product-a/repositories/"],
     ["registration", "POST", "/api/products/product-a/repositories"],
     ["restore", "POST", "/api/products/product-a/repositories/restore"],
+    [
+      "closing and starting over by GET",
+      "GET",
+      "/api/work-items/item-a/close-and-retry",
+    ],
+    [
+      "closing and starting over without an item",
+      "POST",
+      "/api/work-items//close-and-retry",
+    ],
+    ["plain retry", "POST", "/api/work-items/item-a/retry"],
     [
       "rechecking the repository by GET",
       "GET",

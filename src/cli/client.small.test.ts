@@ -438,6 +438,58 @@ describe("requestChanges", () => {
   });
 });
 
+describe("closeAndRetry", () => {
+  const ROUTE = `POST /api/work-items/${ID}/close-and-retry`;
+
+  test("sends the reason of the close and returns ok on 204", async () => {
+    const { api, calls } = clientFor({ [ROUTE]: noContent() });
+
+    const result = await api.closeAndRetry(ID, "defect");
+
+    expect([result, calls[0]?.body]).toEqual([
+      { kind: "ok" },
+      { reason: "defect" },
+    ]);
+  });
+
+  test("returns not found on 404", async () => {
+    const { api } = clientFor({ [ROUTE]: json({ error: "Not Found" }, 404) });
+
+    expect(await api.closeAndRetry(ID, "defect")).toEqual({
+      kind: "not_found",
+    });
+  });
+
+  test("returns the reason of the conflict on 409", async () => {
+    const { api } = clientFor({
+      [ROUTE]: json({ error: "Conflict", reason: "not_closable" }, 409),
+    });
+
+    expect(await api.closeAndRetry(ID, "defect")).toEqual({
+      kind: "conflict",
+      reason: "not_closable",
+    });
+  });
+
+  test("returns a failure of the close on 503", async () => {
+    const { api } = clientFor({
+      [ROUTE]: json({ code: "close_failed" }, 503),
+    });
+
+    expect(await api.closeAndRetry(ID, "defect")).toEqual({
+      kind: "close_failed",
+    });
+  });
+
+  test("fails on an unexpected status", async () => {
+    const { api } = clientFor({ [ROUTE]: json({}, 500) });
+
+    expect((await errorOf(api.closeAndRetry(ID, "defect"))).message).toContain(
+      "HTTP 500",
+    );
+  });
+});
+
 describe("withdrawChangeRequest", () => {
   const ROUTE = `DELETE /api/work-items/${ID}/change-request`;
 
@@ -625,6 +677,11 @@ describe("the time to wait", () => {
     ["resuming", (api) => api.act("resume", ID), "0.03 秒"],
     ["canceling", (api) => api.act("cancel", ID), "0.03 秒"],
     ["uncanceling", (api) => api.act("uncancel", ID), "0.03 秒"],
+    [
+      "closing and retrying",
+      (api) => api.closeAndRetry(ID, "other"),
+      "0.03 秒",
+    ],
     ["requesting changes", (api) => api.requestChanges(ID, "a"), "0.02 秒"],
     [
       "withdrawing a request",

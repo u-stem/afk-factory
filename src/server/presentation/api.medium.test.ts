@@ -9,6 +9,7 @@ import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckRepository } from "@/server/application/check-repository";
+import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
@@ -73,6 +74,11 @@ let api: ReturnType<typeof createApi>;
 // GitHub へ ID で問い合わせた回数と、一覧を読んだ回数。実物の gh とネットワークには出ない。
 let asked: { byId: number; lists: number };
 
+// 偽の GitHub の、PR の状態と、閉じる呼び出しが通るか。閉じた PR の番号は `closedPullRequests` に残る。
+let pullRequestState: "open" | "closed";
+let closeSucceeds: boolean;
+let closedPullRequests: number[];
+
 // 偽の GitHub が答えるリポジトリ。ID は `R_` に名前を続けたもので、どれも push できる組織のリポジトリとして答える。
 function fakeRepository(fullName: string): GithubRepository {
   return {
@@ -117,6 +123,9 @@ const HELD_GIT = {
 beforeEach(() => {
   db = openDatabase(":memory:");
   asked = { byId: 0, lists: 0 };
+  pullRequestState = "open";
+  closeSucceeds = true;
+  closedPullRequests = [];
   const repository = createSqliteWorkItemRepository(db);
   const productRepository = createSqliteProductRepository(db);
   const runRepository = createSqliteRunRepository(db);
@@ -152,6 +161,15 @@ beforeEach(() => {
   const blocks = createStartBlocks();
   const control = createRunControl();
   const ports = { clock: systemClock, idGenerator: uuidV7IdGenerator };
+  const retryWorkItem = createRetryWorkItem({
+    workItems: repository,
+    runs: runRepository,
+    git: { removeWorktree: async () => {} },
+    cleanups: createSqliteRunCleanupRepository(db),
+    control,
+    dirs: { runs: "/data/runs" },
+    clock: systemClock,
+  });
   api = createApi({
     addWorkItem: createAddWorkItem({
       repository,
@@ -283,14 +301,21 @@ beforeEach(() => {
       changeRequests: changeRequestRepository,
       clock: systemClock,
     }),
-    retryWorkItem: createRetryWorkItem({
+    retryWorkItem,
+    closeAndRetryWorkItem: createCloseAndRetryWorkItem({
       workItems: repository,
       runs: runRepository,
-      git: { removeWorktree: async () => {} },
-      cleanups: createSqliteRunCleanupRepository(db),
-      control,
-      dirs: { runs: "/data/runs" },
+      pullRequests: {
+        state: async () => pullRequestState,
+        close: async ({ number }) => {
+          if (!closeSucceeds) return { ok: false, detail: "gh failed" };
+          closedPullRequests.push(number);
+          return { ok: true, detail: "" };
+        },
+      },
+      retry: retryWorkItem,
       clock: systemClock,
+      onError: () => {},
     }),
     holdWorkItem: createHoldWorkItem({
       workItems: repository,
@@ -1212,6 +1237,105 @@ describe("assembled factory API", () => {
     expect(await get(`/api/work-items/${id}`)).toMatchObject({
       status: "todo",
     });
+  });
+});
+
+describe("assembled close-and-retry API", () => {
+  // PR を作った実行を持つ、確認待ちの作業項目を足す。
+  async function addInReviewItem(): Promise<string> {
+    const id = await addItem();
+    const runs = createSqliteRunRepository(db);
+    runs.add({
+      id: "run-1",
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: new Date("2026-12-04T09:00:00.000Z"),
+    });
+    runs.update("run-1", {
+      result: "succeeded",
+      startSha: "a".repeat(40),
+      prNumber: 7,
+      prUrl: "https://github.com/acme/web/pull/7",
+    });
+    db.update(workItems)
+      .set({ status: "in_review" })
+      .where(eq(workItems.id, id))
+      .run();
+    return id;
+  }
+
+  function closeAndRetry(id: string, body: unknown) {
+    return api.request(`/api/work-items/${id}/close-and-retry`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  test("closes the pull request and returns the item to todo", async () => {
+    const id = await addInReviewItem();
+
+    const response = await closeAndRetry(id, { reason: "approach" });
+
+    expect([
+      response.status,
+      closedPullRequests,
+      await get(`/api/work-items/${id}`),
+    ]).toEqual([204, [7], expect.objectContaining({ status: "todo" })]);
+  });
+
+  test("keeps the close reason on the run that made the pull request", async () => {
+    const id = await addInReviewItem();
+
+    await closeAndRetry(id, { reason: "approach" });
+
+    expect(await get(`/api/work-items/${id}/runs`)).toEqual({
+      items: [
+        expect.objectContaining({ id: "run-1", closeReason: "approach" }),
+      ],
+    });
+  });
+
+  test("answers 503 and keeps the item in review when gh cannot close the pull request", async () => {
+    const id = await addInReviewItem();
+    closeSucceeds = false;
+
+    const response = await closeAndRetry(id, { reason: "approach" });
+
+    expect([
+      response.status,
+      await response.json(),
+      await get(`/api/work-items/${id}`),
+    ]).toEqual([
+      503,
+      { code: "close_failed" },
+      expect.objectContaining({ status: "in_review" }),
+    ]);
+  });
+
+  test("answers 409 when the pull request was already closed on GitHub", async () => {
+    const id = await addInReviewItem();
+    pullRequestState = "closed";
+
+    const response = await closeAndRetry(id, { reason: "approach" });
+
+    expect([response.status, await response.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "conflict" },
+    ]);
+  });
+
+  test("answers 409 for an item that is not in review", async () => {
+    const id = await addItem();
+
+    const response = await closeAndRetry(id, { reason: "approach" });
+
+    expect([response.status, await response.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "not_closable" },
+    ]);
   });
 });
 

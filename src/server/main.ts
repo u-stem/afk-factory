@@ -16,6 +16,7 @@ import { createCheckPushTarget } from "@/server/application/check-push-target";
 import { createCheckRegisteredConfigs } from "@/server/application/check-registered-configs";
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
+import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
@@ -480,6 +481,16 @@ const updateFactorySettings = createUpdateFactorySettings({
   onSaved: reconcileKeepAwake,
   onMayStart: startSoon,
 });
+// 画面の API、MCP の入口、「PR を閉じてやり直す」が、同じやり直すを使う。
+const retryWorkItem = createRetryWorkItem({
+  workItems: repository,
+  runs: runRepository,
+  git,
+  cleanups: runCleanupRepository,
+  control,
+  dirs,
+  clock: systemClock,
+});
 const apiUseCases: ApiUseCases = {
   addWorkItem,
   listWorkItems: createListWorkItems({
@@ -585,14 +596,15 @@ const apiUseCases: ApiUseCases = {
     changeRequests: changeRequestRepository,
     workItems: repository,
   }),
-  retryWorkItem: createRetryWorkItem({
+  retryWorkItem,
+  // 人が選んだときだけ、PR を閉じる。閉じた後の「やり直す」は、上の `retryWorkItem` をそのまま使う。
+  closeAndRetryWorkItem: createCloseAndRetryWorkItem({
     workItems: repository,
     runs: runRepository,
-    git,
-    cleanups: runCleanupRepository,
-    control,
-    dirs,
+    pullRequests,
+    retry: retryWorkItem,
     clock: systemClock,
+    onError: logRunnerError,
   }),
   holdWorkItem: createHoldWorkItem({
     workItems: repository,
@@ -671,7 +683,7 @@ const mcp = createMcp(
     moveWorkItem: apiUseCases.moveWorkItem,
     deleteWorkItem: apiUseCases.deleteWorkItem,
     restoreWorkItem: apiUseCases.restoreWorkItem,
-    retryWorkItem: apiUseCases.retryWorkItem,
+    retryWorkItem,
     holdWorkItem: apiUseCases.holdWorkItem,
     releaseWorkItem: apiUseCases.releaseWorkItem,
     pauseWorkItem: apiUseCases.pauseWorkItem,

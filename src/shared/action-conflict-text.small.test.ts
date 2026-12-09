@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  CLOSE_AND_RETRY_TEXTS,
   type ConflictAction,
   conflictReason,
   conflictText,
   requestConflictReasonOf,
   requestConflictText,
+  stoppedAfterClose,
 } from "@/shared/action-conflict-text";
 
 const TEXTS: readonly (readonly [ConflictAction, string, string])[] = [
@@ -73,5 +75,28 @@ describe("requestConflictReasonOf", () => {
     ["a body that is a number", 409, undefined],
   ] as const)("reads %s", (_case, body, expected) => {
     expect(requestConflictReasonOf(body)).toBe(expected);
+  });
+});
+
+describe("CLOSE_AND_RETRY_TEXTS", () => {
+  test.each([
+    ["refused", "この項目は今、PR を閉じてやり直せません。"],
+    ["closed", "PR は閉じましたが、やり直せませんでした。"],
+    ["closeFailed", "PR を閉じられませんでした。"],
+  ] as const)("says what happened (%s)", (key, text) => {
+    expect(CLOSE_AND_RETRY_TEXTS[key]).toBe(text);
+  });
+});
+
+describe("stoppedAfterClose", () => {
+  test.each([
+    ["a retry that was refused", { reason: "not_retryable" }, true],
+    ["an item that cannot be closed", { reason: "not_closable" }, false],
+    ["a pull request that already ended", { reason: "conflict" }, false],
+    ["a body without a reason", { error: "Conflict" }, false],
+    ["a body that is null", null, false],
+    ["a body that is a string", "not_retryable", false],
+  ] as const)("reads %s", (_case, body, expected) => {
+    expect(stoppedAfterClose(body)).toBe(expected);
   });
 });

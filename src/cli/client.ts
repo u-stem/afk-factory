@@ -6,6 +6,7 @@ import type { AppType } from "@/server/presentation/api";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 import type {
   ApiFieldError,
+  CloseReason,
   Factory,
   FinishedList,
   Metrics,
@@ -80,6 +81,13 @@ type WithdrawResult =
   | { readonly kind: "not_found" }
   | { readonly kind: "conflict"; readonly reason: ConflictReason };
 
+/** PR を閉じてやり直した結果。`conflict` は、今の状態ではできないこと。`close_failed` は、GitHub が PR を閉じさせなかったこと(何も変わっていない)。 */
+type CloseAndRetryResult =
+  | { readonly kind: "ok" }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "conflict"; readonly reason: ConflictReason }
+  | { readonly kind: "close_failed" };
+
 /**
  * CLI が使える操作。サーバーの API のうち、CLI に出すものだけを並べる。
  *
@@ -113,6 +121,11 @@ export type AfkApi = {
     id: string,
     content: string,
   ) => Promise<RequestChangesResult>;
+  /** 確認待ちの項目の PR を閉じ、最初からやり直す。閉じた理由は必須。 */
+  readonly closeAndRetry: (
+    id: string,
+    reason: CloseReason,
+  ) => Promise<CloseAndRetryResult>;
   /** 並んでいる修正依頼を取り下げる。 */
   readonly withdrawChangeRequest: (id: string) => Promise<WithdrawResult>;
   readonly listProducts: () => Promise<readonly Product[]>;
@@ -139,8 +152,8 @@ export type Timeouts = {
   /** 項目を足す、直す、並べ替える、保留にするなど、すぐ終わる変更。 */
   readonly write: number;
   /**
-   * 時間のかかる変更(やり直し、一時停止、再開、中止、中止の取り消し、削除、削除の取り消し)。
-   * エージェントを止めたり、git を待ったりする。サーバーが1回の要求を握る上限(MCP の入口の 12 分)に合わせる。
+   * 時間のかかる変更(やり直し、PR を閉じてやり直す、一時停止、再開、中止、中止の取り消し、削除、削除の取り消し)。
+   * エージェントを止めたり、git や gh を待ったりする。サーバーが1回の要求を握る上限(MCP の入口の 12 分)に合わせる。
    */
   readonly slow: number;
 };
@@ -433,6 +446,25 @@ export function createClient(
         SLOW_ACTIONS.has(action) ? timeouts.slow : timeouts.write,
       );
       return toActionResult(response.status);
+    },
+    async closeAndRetry(id, reason) {
+      const response = await send(
+        (options) =>
+          items[":id"]["close-and-retry"].$post(
+            { param: { id }, json: { reason } },
+            options,
+          ),
+        timeouts.slow,
+      );
+      const status: number = response.status;
+      if (response.status === 204) return { kind: "ok" };
+      if (response.status === 404) return { kind: "not_found" };
+      if (response.status === 409) {
+        const body = await readJson(() => response.json(), status);
+        return { kind: "conflict", reason: body.reason };
+      }
+      if (response.status === 503) return { kind: "close_failed" };
+      throw unexpected(status, base);
     },
     async requestChanges(id, content) {
       const response = await send(

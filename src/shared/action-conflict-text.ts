@@ -97,3 +97,33 @@ export function requestConflictText(
 ): string {
   return REQUEST_CONFLICT_TEXTS[reason ?? "not_change_requestable"];
 }
+
+/**
+ * PR を閉じてやり直す操作が、断られたときと、途中で止まったときの文。画面と `afkctl` が同じ文を使う。
+ *
+ * - `refused`: 今の状態ではできなかった(確認待ちでない、PR がもう閉じているかマージされている、状態が動いた)。何も閉じていない
+ * - `closed`: PR は閉じて、項目は中止になったが、やり直しが続かなかった。普通の「やり直す」で続けられる
+ * - `closeFailed`: GitHub が PR を閉じさせなかった(503)。何も変わっていない
+ */
+export const CLOSE_AND_RETRY_TEXTS = {
+  refused: "この項目は今、PR を閉じてやり直せません。",
+  closed: "PR は閉じましたが、やり直せませんでした。",
+  closeFailed: "PR を閉じられませんでした。",
+} as const;
+
+/**
+ * PR を閉じてやり直す操作の 409 の本文が、PR を閉じた後に止まったことを表すか。
+ *
+ * 閉じた後に止まるのは、やり直しが断られた(`not_retryable`)ときだけである。
+ * ほかの理由は、何も閉じる前に断られている。理由を読めない本文も、何も閉じていないものとして扱う。
+ *
+ * @param body 409 の本文を JSON として読んだ値。信頼しない値として扱い、オブジェクトでなければ、閉じていないとする。
+ */
+export function stoppedAfterClose(body: unknown): boolean {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    "reason" in body &&
+    body.reason === "not_retryable"
+  );
+}

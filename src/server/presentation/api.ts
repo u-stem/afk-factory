@@ -10,6 +10,7 @@ import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
 import type { ApprovePush } from "@/server/application/approve-push";
 import type { CancelWorkItem } from "@/server/application/cancel-work-item";
+import type { CloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
 import type { GetFactory } from "@/server/application/get-factory";
@@ -100,6 +101,7 @@ export type ApiUseCases = {
   readonly updateFactorySettings: UpdateFactorySettings;
   readonly listRuns: ListRuns;
   readonly retryWorkItem: RetryWorkItem;
+  readonly closeAndRetryWorkItem: CloseAndRetryWorkItem;
   readonly pauseWorkItem: PauseWorkItem;
   readonly holdWorkItem: HoldWorkItem;
   readonly releaseWorkItem: ReleaseWorkItem;
@@ -209,6 +211,9 @@ const pushApprovalBody = z.strictObject({ head: commitSha });
 
 // 修正依頼の本文。形だけを見る。空か、上限を超えるかは domain が見る。余計な項目を持つ本文は断る。
 const changeRequestBody = z.strictObject({ content: z.string() });
+
+// 「PR を閉じてやり直す」の本文。閉じた理由は必須で、値は domain の一覧から作る。余計な項目を持つ本文は断る。
+const closeAndRetryBody = z.strictObject({ reason: z.enum(CLOSE_REASONS) });
 
 // 実行の値を変える本文。今変えられるのは、PR を閉じた理由だけである。値は domain の一覧から作る。余計な項目を持つ本文は断る。
 const runChangeBody = z.strictObject({ closeReason: z.enum(CLOSE_REASONS) });
@@ -892,6 +897,24 @@ export function createApi(useCases: ApiUseCases) {
         const result = await useCases.retryWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/close-and-retry",
+      pathParams(idPath),
+      jsonBody(closeAndRetryBody),
+      async (c) => {
+        const result = await useCases.closeAndRetryWorkItem(
+          c.req.valid("param").id,
+          { closeReason: c.req.valid("json").reason },
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // gh で PR を閉じられないのは、手元の環境か GitHub の側の問題で、状態の食い違いではないので、503 にする。画面は `code` で文を選ぶ。
+        if (result.reason === "close_failed") {
+          return c.json({ code: result.reason }, 503);
+        }
         return c.json(conflict(result.reason), 409);
       },
     )

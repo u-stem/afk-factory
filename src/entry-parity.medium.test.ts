@@ -33,6 +33,8 @@ const REASONS = {
     "Only the add dialog reads it, to explain which kinds fit a repository. The start rules of the server decide, so no other entry needs it.",
   close_reason:
     "Why a pull request was closed is the user's judgement, and it feeds the numbers of the screen.",
+  closes_pull_request:
+    "Closing a pull request is an outward action on the GitHub account of the user. An agent must not do it, so only a human can choose it, on the screen or at the terminal.",
   human_request:
     "A change request counts as the work of a human in the headline numbers. An agent that could file it would count itself as a human.",
 } as const;
@@ -85,6 +87,12 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/:id/runs/:runId/ci-files/content": screenOnly("push_gate"),
   "POST /work-items/:id/runs/:runId/push-approval": screenOnly("push_gate"),
   "PATCH /work-items/:id/runs/:runId": screenOnly("close_reason"),
+
+  // PR を閉じてやり直す。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
+  "POST /work-items/:id/close-and-retry": {
+    cli: true,
+    mcp: "closes_pull_request",
+  },
 
   // 修正依頼。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/change-request": { cli: true, mcp: "human_request" },
@@ -144,6 +152,7 @@ const API_USE_CASES: ApiUseCases = {
   updateFactorySettings: unused,
   listRuns: unused,
   retryWorkItem: unused,
+  closeAndRetryWorkItem: unused,
   pauseWorkItem: unused,
   holdWorkItem: unused,
   releaseWorkItem: unused,
@@ -246,6 +255,7 @@ const CALLS: Readonly<{
   restoreWorkItem: (api) => api.restoreWorkItem(ID),
   act: (api) =>
     Promise.all(Object.values(ACTS).map((call) => ignoreFailure(call(api)))),
+  closeAndRetry: (api) => api.closeAndRetry(ID, "approach"),
   requestChanges: (api) => api.requestChanges(ID, "Rename the helper."),
   withdrawChangeRequest: (api) => api.withdrawChangeRequest(ID),
   listProducts: (api) => api.listProducts(),
