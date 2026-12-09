@@ -9,6 +9,7 @@ import { createSetProductExtension } from "@/server/application/set-product-exte
 import type { Product, ProductExtension } from "@/server/domain/product";
 import type { ExtensionFieldError } from "@/server/domain/repository";
 import type { GithubRepository } from "@/server/domain/repository-access";
+import type { RepositoryOwner } from "@/server/domain/repository-identity";
 
 const NOW = new Date("2026-12-05T09:00:00.000Z");
 
@@ -44,15 +45,26 @@ function setUp(
     stored?: Product | undefined;
     answer?: GithubAnswer<FoundRepository>;
     written?: ReturnType<ProductRepository["setExtension"]>;
+    // 登録してあるリポジトリ(消したプロダクトのものも含む)。
+    works?: readonly RepositoryOwner[];
+    // 名前で引いたときの答え。
+    byName?: (fullName: string) => GithubAnswer<FoundRepository>;
   } = {},
 ) {
-  const { answer = found(REPOSITORY), written = "set" } = options;
+  const {
+    answer = found(REPOSITORY),
+    written = "set",
+    works = [],
+    byName = () => found(null),
+  } = options;
   const stored = "stored" in options ? options.stored : PRODUCT;
   const asked: string[] = [];
+  const askedByName: string[] = [];
   const set: { productId: string; extension: ProductExtension }[] = [];
   const setProductExtension = createSetProductExtension({
     repository: {
       findById: () => stored,
+      listWorkRepositories: () => works,
       setExtension: (productId, extension) => {
         set.push({ productId, extension });
         return written;
@@ -63,9 +75,13 @@ function setUp(
         asked.push(githubId);
         return answer;
       },
+      findByName: async (fullName) => {
+        askedByName.push(fullName);
+        return byName(fullName);
+      },
     },
   });
-  return { setProductExtension, asked, set };
+  return { setProductExtension, asked, askedByName, set };
 }
 
 describe("createSetProductExtension", () => {
@@ -185,5 +201,99 @@ describe("createSetProductExtension", () => {
       reason: "invalid",
       errors: [{ field: "extension", code: "registered_as_work_repository" }],
     });
+  });
+  describe("with a work repository that has no id", () => {
+    const LEGACY: RepositoryOwner = { githubId: null, fullName: "acme/old" };
+
+    test("refuses the repository that the old name now points to", async () => {
+      const { setProductExtension } = setUp({
+        works: [LEGACY],
+        byName: () => found(REPOSITORY),
+      });
+
+      expect(
+        await setProductExtension("product-a", { githubId: "R_kit" }),
+      ).toEqual({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "extension", code: "registered_as_work_repository" }],
+      });
+    });
+
+    test("looks the old name up by name", async () => {
+      const { setProductExtension, askedByName } = setUp({
+        works: [LEGACY],
+        byName: () => found(REPOSITORY),
+      });
+
+      await setProductExtension("product-a", { githubId: "R_kit" });
+
+      expect(askedByName).toEqual(["acme/old"]);
+    });
+
+    test("writes nothing when the old name points to the chosen repository", async () => {
+      const { setProductExtension, set } = setUp({
+        works: [LEGACY],
+        byName: () => found(REPOSITORY),
+      });
+
+      await setProductExtension("product-a", { githubId: "R_kit" });
+
+      expect(set).toEqual([]);
+    });
+
+    test("sets the repository when the old name points to another one", async () => {
+      const { setProductExtension } = setUp({
+        works: [LEGACY],
+        byName: () => found({ ...REPOSITORY, githubId: "R_other" }),
+      });
+
+      expect(
+        await setProductExtension("product-a", { githubId: "R_kit" }),
+      ).toEqual({ ok: true });
+    });
+
+    test("sets the repository when the old name is gone", async () => {
+      const { setProductExtension } = setUp({ works: [LEGACY] });
+
+      expect(
+        await setProductExtension("product-a", { githubId: "R_kit" }),
+      ).toEqual({ ok: true });
+    });
+
+    test("reports gh as unavailable when the old name cannot be looked up", async () => {
+      const { setProductExtension } = setUp({
+        works: [LEGACY],
+        byName: () => ({ ok: false, failure: "gh_timeout" }),
+      });
+
+      expect(
+        await setProductExtension("product-a", { githubId: "R_kit" }),
+      ).toEqual({
+        ok: false,
+        reason: "unavailable",
+        errors: [{ field: "extension", code: "gh_timeout" }],
+      });
+    });
+
+    test("looks each name up once, however the case differs", async () => {
+      const { setProductExtension, askedByName } = setUp({
+        works: [LEGACY, { githubId: null, fullName: "ACME/Old" }],
+      });
+
+      await setProductExtension("product-a", { githubId: "R_kit" });
+
+      expect(askedByName).toEqual(["acme/old"]);
+    });
+  });
+
+  test("makes no lookup by name when every work repository has an id", async () => {
+    const { setProductExtension, askedByName } = setUp({
+      works: [{ githubId: "R_web", fullName: "acme/web" }],
+    });
+
+    await setProductExtension("product-a", { githubId: "R_kit" });
+
+    expect(askedByName).toEqual([]);
   });
 });

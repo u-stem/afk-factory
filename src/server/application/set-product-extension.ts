@@ -27,6 +27,44 @@ function invalid(code: ExtensionFieldError["code"]): SetProductExtensionResult {
 }
 
 /**
+ * ID を持たない作業するリポジトリの名前を、GitHub で名前から引き、選んだ ID を指すものがあれば断る。
+ *
+ * 保存先の確かめは、ID を持たない行を名前でしか見分けられない。
+ * 改名の後なら、選んだリポジトリの今の名前と、古い名前の行は、名前では同じに見えない。
+ * 通してしまうと、後の確かめが行に ID を書いたときに、1つのリポジトリが両方を兼ねる。
+ * ID を持たない行がなければ、GitHub に問い合わせない。同じ名前(大文字と小文字を区別しない)は、1回だけ引く。
+ *
+ * @returns 断る結果か、gh で問い合わせられなかった結果。断らないなら undefined。
+ */
+async function refuseLegacyWorkRepository(
+  deps: {
+    readonly repository: Pick<ProductRepository, "listWorkRepositories">;
+    readonly github: Pick<GithubRepositories, "findByName">;
+  },
+  githubId: string,
+): Promise<SetProductExtensionResult | undefined> {
+  const names = new Map<string, string>();
+  for (const row of deps.repository.listWorkRepositories()) {
+    const key = row.fullName.toLowerCase();
+    if (row.githubId === null && !names.has(key)) names.set(key, row.fullName);
+  }
+  for (const fullName of names.values()) {
+    const answer = await deps.github.findByName(fullName);
+    if (!answer.ok) {
+      return {
+        ok: false,
+        reason: "unavailable",
+        errors: [{ field: "extension", code: answer.failure }],
+      };
+    }
+    if (answer.value.repository?.githubId === githubId) {
+      return invalid("registered_as_work_repository");
+    }
+  }
+  return undefined;
+}
+
+/**
  * プロダクトに、候補の一覧から選んだ GitHub のリポジトリを、拡張リポジトリとして結ぶユースケースを作る。
  *
  * 画面の一覧は信じず、毎回 ID で GitHub に問い合わせ直す。覚えた結果も使わない。
@@ -34,6 +72,7 @@ function invalid(code: ExtensionFieldError["code"]): SetProductExtensionResult {
  * 使ってよければ、GitHub が返した今の名前と ID で結ぶ。前の拡張リポジトリは置き換える。
  * 消したプロダクトや、ない ID のために gh を起動しないよう、プロダクトを先に軽く確かめる。
  * 作業するリポジトリと兼ねないことは、書き込みと同じトランザクションで、保存先が確かめる。
+ * その前に、ID を持たない作業するリポジトリが、選んだリポジトリの古い名前でないかを、名前で引いて確かめる。
  * 拡張リポジトリの中身は読まない。
  *
  * @param deps 保存先と、GitHub の問い合わせ。
@@ -41,8 +80,11 @@ function invalid(code: ExtensionFieldError["code"]): SetProductExtensionResult {
  *   gh で問い合わせられなければ `unavailable`、プロダクトがなければ `not_found` を返す。
  */
 export function createSetProductExtension(deps: {
-  readonly repository: Pick<ProductRepository, "findById" | "setExtension">;
-  readonly github: Pick<GithubRepositories, "findById">;
+  readonly repository: Pick<
+    ProductRepository,
+    "findById" | "setExtension" | "listWorkRepositories"
+  >;
+  readonly github: Pick<GithubRepositories, "findById" | "findByName">;
 }): SetProductExtension {
   return async (productId, input) => {
     if (deps.repository.findById(productId) === undefined) {
@@ -60,6 +102,10 @@ export function createSetProductExtension(deps: {
     if (repository === null) return invalid("not_found");
     const denial = judgeRepositoryAccess(repository, viewerLogin);
     if (denial !== null) return invalid(denial);
+    // ID を持たない作業するリポジトリは、保存先が名前でしか見分けられない。
+    // 改名の後の今の名前と、古い名前の行は、名前では同じに見えないので、名前で引いて ID を知る。
+    const refusal = await refuseLegacyWorkRepository(deps, repository.githubId);
+    if (refusal !== undefined) return refusal;
     // ここから書き込みまでは同期で走る。
     const written = deps.repository.setExtension(productId, {
       fullName: repository.fullName,
