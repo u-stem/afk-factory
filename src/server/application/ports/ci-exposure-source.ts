@@ -1,5 +1,9 @@
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
-import type { CiSettings } from "@/server/domain/ci-exposure";
+import type {
+  CiSettings,
+  UNREADABLE,
+  WorkflowRead,
+} from "@/server/domain/ci-exposure";
 
 /**
  * リポジトリの CI の設定を、GitHub で読む。
@@ -11,4 +15,18 @@ import type { CiSettings } from "@/server/domain/ci-exposure";
 export interface CiExposureSource {
   /** `owner/name` のリポジトリの CI の設定を読む。Actions が無効なら、ほかは読まない。 */
   read(fullName: string): Promise<GithubAnswer<CiSettings>>;
+
+  /**
+   * `owner/name` のリポジトリの、ワークフローだけを読む。
+   *
+   * `read` の `workflows` と同じ読み方(`readWorkflows`)である。ほかの設定を読まないので、軽い。
+   * フォルダごと読めなければ `UNREADABLE` を値に載せる。
+   *
+   * @param fullName リポジトリの正式な表記。
+   * @param commit 読むコミット(16進数の40桁か64桁)。省くと、既定のブランチ。形が違うか、そのコミットがなければ、`UNREADABLE`。
+   */
+  readWorkflows(
+    fullName: string,
+    commit?: string,
+  ): Promise<GithubAnswer<readonly WorkflowRead[] | typeof UNREADABLE>>;
 }

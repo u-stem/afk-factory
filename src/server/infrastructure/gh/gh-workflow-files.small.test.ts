@@ -201,6 +201,7 @@ async function readWith(
   contents: (
     variables: Readonly<Record<string, string>>,
   ) => GraphqlAnswer = contentsOf({}),
+  commit?: string,
 ) {
   const calls: {
     readonly query: string;
@@ -213,6 +214,7 @@ async function readWith(
       calls.push({ query, variables, answerTypes });
       return query.includes("object(oid:") ? contents(variables) : listing;
     },
+    commit,
   );
   return { answer, calls };
 }
@@ -527,5 +529,124 @@ describe("readWorkflows", () => {
     const { calls } = await readWith(entriesAnswer([]));
 
     expect(calls[0]?.answerTypes?.has("MAX_NODE_LIMIT_EXCEEDED")).toBe(true);
+  });
+});
+
+describe("readWorkflows at a commit", () => {
+  const COMMIT = "1".repeat(40);
+
+  // 項目の答えと、その版の答え。
+  function listingAt(
+    revision: unknown,
+    entries: readonly unknown[],
+  ): GraphqlAnswer {
+    return {
+      ok: true,
+      body: { data: { repository: { revision, object: { entries } } } },
+    };
+  }
+
+  test("reads the folder of the commit, not the folder of HEAD", async () => {
+    const { calls } = await readWith(
+      listingAt({ oid: COMMIT }, []),
+      undefined,
+      COMMIT,
+    );
+
+    expect(calls[0]?.variables).toEqual({
+      owner: "acme",
+      name: "web",
+      expression: `${COMMIT}:.github/workflows`,
+      revision: COMMIT,
+    });
+  });
+
+  test("never writes the commit into the text of the query", async () => {
+    const { calls } = await readWith(
+      listingAt({ oid: COMMIT }, []),
+      undefined,
+      COMMIT,
+    );
+
+    expect(calls[0]?.query).not.toContain(COMMIT);
+  });
+
+  test("reads the files of the commit in the same way", async () => {
+    const { answer } = await readWith(
+      listingAt({ oid: COMMIT }, [entry("a.yml")]),
+      contentsOf({ "oid-a.yml": blob("on: issue_comment\n") }),
+      COMMIT,
+    );
+
+    expect(answer).toEqual({
+      ok: true,
+      value: [
+        {
+          path: ".github/workflows/a.yml",
+          triggers: ["issue_comment"],
+          writePermissions: [],
+        },
+      ],
+    });
+  });
+
+  test("answers no workflows when the commit has no folder", async () => {
+    const { answer } = await readWith(
+      {
+        ok: true,
+        body: {
+          data: { repository: { revision: { oid: COMMIT }, object: null } },
+        },
+      },
+      undefined,
+      COMMIT,
+    );
+
+    expect(answer).toEqual({ ok: true, value: [] });
+  });
+
+  test("marks the folder unreadable when GitHub has no such commit", async () => {
+    const { answer } = await readWith(
+      {
+        ok: true,
+        body: { data: { repository: { revision: null, object: null } } },
+      },
+      undefined,
+      COMMIT,
+    );
+
+    expect(answer).toEqual({ ok: true, value: UNREADABLE });
+  });
+
+  test.each([
+    ["an abbreviated commit", "abc1234"],
+    ["a branch name", "main"],
+    ["an expression", "HEAD~1"],
+    ["a commit with a colon", `${COMMIT}:x`],
+    ["an empty string", ""],
+    ["capital letters", "A".repeat(40)],
+  ])(
+    "marks the folder unreadable without asking GitHub for %s",
+    async (_case, commit) => {
+      const { answer, calls } = await readWith(
+        listingAt({ oid: COMMIT }, []),
+        undefined,
+        commit,
+      );
+
+      expect([answer, calls.length]).toEqual([
+        { ok: true, value: UNREADABLE },
+        0,
+      ]);
+    },
+  );
+
+  test("reads HEAD, with the same variables as before, when it has no commit", async () => {
+    const { calls } = await readWith({
+      ok: true,
+      body: { data: { repository: { object: null } } },
+    });
+
+    expect(calls[0]?.variables).toEqual({ owner: "acme", name: "web" });
   });
 });

@@ -74,7 +74,7 @@ export function createReceiveGithubComments(deps: {
     "findQueued" | "listMarksByPullRequest" | "findByRunId"
   >;
   readonly store: CommentIntakeStore;
-  readonly comments: GithubComments;
+  readonly comments: Pick<GithubComments, "readPullRequest" | "readContents">;
   readonly holds: CommentIntakeHolds;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;

@@ -11,10 +11,12 @@ import {
   environmentRestriction,
   excludesAgentBranches,
   judgeCiExposure,
+  judgeCommentWorkflows,
   needsBranchPolicyNames,
   needsBranchProtection,
   RULESET_ALL_BRANCHES,
   rulesetCouldMatchAgentBranch,
+  strictestCommentVerdict,
   UNREADABLE,
   WORKFLOW_FILES_SOURCE,
   type WorkflowRead,
@@ -650,5 +652,91 @@ describe("workflow findings", () => {
         permissions: ["contents"],
       },
     ]);
+  });
+});
+
+describe("judgeCommentWorkflows", () => {
+  const readable = (
+    path: string,
+    triggers: readonly string[],
+  ): WorkflowRead => ({
+    path,
+    triggers,
+    writePermissions: [],
+  });
+  const unreadableFile: WorkflowRead = {
+    path: ".github/workflows/x.yml",
+    triggers: UNREADABLE,
+  };
+
+  test("is clear when there are no workflows", () => {
+    expect(judgeCommentWorkflows([])).toBe("clear");
+  });
+
+  test("is clear when no workflow runs on a comment", () => {
+    expect(
+      judgeCommentWorkflows([
+        readable("a.yml", ["push", "pull_request", "issues"]),
+      ]),
+    ).toBe("clear");
+  });
+
+  test.each([
+    "issue_comment",
+    "pull_request_review_comment",
+    "pull_request_review",
+  ])("finds a workflow that runs on %s", (trigger) => {
+    expect(judgeCommentWorkflows([readable("a.yml", ["push", trigger])])).toBe(
+      "comment_workflow",
+    );
+  });
+
+  test.each([
+    "Issue_Comment",
+    "ISSUE_COMMENT",
+    "Pull_Request_Review_Comment",
+    "PULL_REQUEST_REVIEW",
+  ])("finds a workflow that spells %s in other letters", (trigger) => {
+    expect(judgeCommentWorkflows([readable("a.yml", [trigger])])).toBe(
+      "comment_workflow",
+    );
+  });
+
+  test("is unreadable when the folder cannot be read", () => {
+    expect(judgeCommentWorkflows(UNREADABLE)).toBe("unreadable");
+  });
+
+  test("is unreadable when a file cannot be read", () => {
+    expect(
+      judgeCommentWorkflows([readable("a.yml", ["push"]), unreadableFile]),
+    ).toBe("unreadable");
+  });
+
+  test("prefers the comment workflow that is known over a file that is unreadable", () => {
+    expect(
+      judgeCommentWorkflows([
+        unreadableFile,
+        readable("a.yml", ["issue_comment"]),
+      ]),
+    ).toBe("comment_workflow");
+  });
+});
+
+describe("strictestCommentVerdict", () => {
+  test.each([
+    [["clear", "clear"], "clear"],
+    [["clear", "unreadable"], "unreadable"],
+    [["unreadable", "clear"], "unreadable"],
+    [["clear", "comment_workflow"], "comment_workflow"],
+    [["comment_workflow", "clear"], "comment_workflow"],
+    [["unreadable", "comment_workflow"], "comment_workflow"],
+    [["comment_workflow", "unreadable"], "comment_workflow"],
+    [["unreadable", "unreadable"], "unreadable"],
+  ] as const)("takes the stricter of %j", (verdicts, expected) => {
+    expect(strictestCommentVerdict(verdicts)).toBe(expected);
+  });
+
+  test("is clear when there is nothing to take", () => {
+    expect(strictestCommentVerdict([])).toBe("clear");
   });
 });

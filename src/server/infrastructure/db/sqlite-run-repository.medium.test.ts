@@ -1273,6 +1273,95 @@ describe("lastPushedSha", () => {
   });
 });
 
+describe("pushedAfter", () => {
+  const SHA = "2".repeat(40);
+
+  // 1つ目の PR を作った実行と、その PR への修正の実行 `run-2` を足す。
+  function setUp() {
+    addWorkItem("item-a");
+    addSucceededRun("run-1", "item-a");
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+    return createSqliteRunRepository(db);
+  }
+
+  test("is true when a later revision run of the pull request pushed", () => {
+    const repository = setUp();
+    addRevisionRun("run-3", "item-a", "run-1", {
+      attempt: 3,
+      startedAt: new Date(STARTED_AT.getTime() + 2000),
+    });
+    repository.update("run-3", { pushedSha: SHA });
+
+    expect(repository.pushedAfter("run-1", "run-2")).toBe(true);
+  });
+
+  test("is false when a later revision run pushed nothing", () => {
+    const repository = setUp();
+    addRevisionRun("run-3", "item-a", "run-1", {
+      attempt: 3,
+      startedAt: new Date(STARTED_AT.getTime() + 2000),
+    });
+
+    expect(repository.pushedAfter("run-1", "run-2")).toBe(false);
+  });
+
+  test("is false when only earlier runs pushed", () => {
+    const repository = setUp();
+    repository.update("run-1", { pushedSha: SHA });
+
+    expect(repository.pushedAfter("run-1", "run-2")).toBe(false);
+  });
+
+  test("tells a later run of the same start time by its attempt", () => {
+    const repository = setUp();
+    addRevisionRun("run-3", "item-a", "run-1", {
+      attempt: 3,
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+    repository.update("run-3", { pushedSha: SHA });
+
+    expect(repository.pushedAfter("run-1", "run-2")).toBe(true);
+  });
+
+  test("does not count a run of the same start time with an earlier attempt", () => {
+    const repository = setUp();
+    addRevisionRun("run-0", "item-a", "run-1", {
+      attempt: 1,
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+    repository.update("run-0", { pushedSha: SHA });
+
+    expect(repository.pushedAfter("run-1", "run-2")).toBe(false);
+  });
+
+  test("does not count the run itself", () => {
+    const repository = setUp();
+    repository.update("run-2", { pushedSha: SHA });
+
+    expect(repository.pushedAfter("run-1", "run-2")).toBe(false);
+  });
+
+  test("does not count a run of another pull request", () => {
+    const repository = setUp();
+    repository.add(
+      newRun("run-9", {
+        workItemId: "item-a",
+        attempt: 9,
+        startedAt: new Date(STARTED_AT.getTime() + 9000),
+      }),
+    );
+    repository.update("run-9", { pushedSha: SHA });
+
+    expect(repository.pushedAfter("run-1", "run-2")).toBe(false);
+  });
+
+  test("is false for a run that does not exist", () => {
+    expect(setUp().pushedAfter("run-1", "missing")).toBe(false);
+  });
+});
+
 describe("pushedShas", () => {
   const FIRST = "1".repeat(40);
   const SECOND = "2".repeat(40);

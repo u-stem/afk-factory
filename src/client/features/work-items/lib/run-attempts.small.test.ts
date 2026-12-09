@@ -72,6 +72,7 @@ describe("isAttemptExpandable", () => {
       },
     ],
     requestedAt: "2026-12-04T01:00:00.000Z",
+    notice: null,
   };
 
   test.each<[RunResult, boolean]>([

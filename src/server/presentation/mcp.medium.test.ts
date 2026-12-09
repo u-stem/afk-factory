@@ -41,6 +41,7 @@ import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -103,6 +104,7 @@ beforeEach(async () => {
     listRuns: createListRuns({
       runs: runRepository,
       changeRequests: createSqliteChangeRequestRepository(db),
+      posts: createSqliteReplyPostStore(db),
       workItems: repository,
     }),
     updateWorkItem: createUpdateWorkItem({
@@ -167,6 +169,7 @@ beforeEach(async () => {
       },
       runs: runRepository,
       changeRequests: createSqliteChangeRequestRepository(db),
+      posts: createSqliteReplyPostStore(db),
       control,
       finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
       workItems: repository,

@@ -39,7 +39,9 @@ import {
   SIDEBAR_LABEL_TRANSITION,
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
+import type { ReplyPost } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
+import { REPLY_POST_LINK_LABEL, replyPostLine } from "@/shared/reply-post-text";
 import {
   GITHUB_SOURCE_LABEL,
   hasGithubEntry,
@@ -179,10 +181,35 @@ function AttemptTitle({
   );
 }
 
+// GitHub への返信の投稿の状態を、小さく控えめな1行で出す。色は付けない。
+// 書いたコメントがあれば、その後ろに、新しいタブで開くリンクを添える。リンクは、GitHub が返した同じリポジトリの URL だけである。
+function ReplyPostNote({
+  post,
+  kind,
+}: {
+  post: ReplyPost;
+  kind: "reply" | "notice";
+}) {
+  const { text, link } = replyPostLine(post, kind);
+  return (
+    <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground text-pretty">
+      <span>
+        <Phrases text={text} />
+      </span>
+      {link !== null && (
+        <span className="whitespace-nowrap">
+          <ExternalLink href={link}>{REPLY_POST_LINK_LABEL}</ExternalLink>
+        </span>
+      )}
+    </p>
+  );
+}
+
 // 修正の実行が、依頼の中身1件に返した答え。種類の名前を小さく出し、その下に、そのままの文字で出す。
 // 答えはエージェントの出力なので、Markdown としても、リンクとしても読まない。行の区切りは残す。
 // 依頼の文と見分けるため、左に細い線を引く。色では分けない。
 // ダークでは、区切り線の色だと背景に沈むので、薄めた文字の色にする(回の左の縦の線と同じ)。
+// GitHub に返信した結果があれば、答えの文の下に1行で出す。
 function EntryReply({ reply }: { reply: NonNullable<RequestEntry["reply"]> }) {
   return (
     <div className="mt-1.5 border-l-2 border-border pl-3 dark:border-muted-foreground/30">
@@ -192,6 +219,7 @@ function EntryReply({ reply }: { reply: NonNullable<RequestEntry["reply"]> }) {
       <p className="mt-0.5 text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
         <Phrases text={reply.body} />
       </p>
+      {reply.post !== null && <ReplyPostNote post={reply.post} kind="reply" />}
     </div>
   );
 }
@@ -219,11 +247,14 @@ function EntrySource({
 // 中身は、並び順に、1件ずつの段落にする。GitHub のコメントには、出どころを文の上に出す。答えがあれば、その中身の下に出す。
 // 見た目は、失敗の出力の箱と同じ控えめなトークンにする。
 // `withdrawNote` が真なら、並んでいる依頼の取り消しで、GitHub のコメントを受け取り直さないことを、箱の下に添える。
+// `notice` があれば、失敗か中止で終わった依頼への、PR への知らせの投稿の状態を、中身の後に1行で出す。
 function RequestContent({
   entries,
+  notice = null,
   withdrawNote = false,
 }: {
   entries: readonly RequestEntry[];
+  notice?: ReplyPost | null;
   withdrawNote?: boolean;
 }) {
   const labelId = useId();
@@ -245,6 +276,11 @@ function RequestContent({
           {entry.reply !== null && <EntryReply reply={entry.reply} />}
         </div>
       ))}
+      {notice !== null && (
+        <div className="mt-3">
+          <ReplyPostNote post={notice} kind="notice" />
+        </div>
+      )}
       {withdrawNote && hasGithubEntry(entries) && (
         <p className="mt-3 text-xs text-muted-foreground text-pretty">
           <Phrases text={WITHDRAW_GITHUB_NOTE} />
@@ -489,7 +525,10 @@ function Attempt({
           {/* 修正の実行は、頼まれたことを段階の並びの上に出す。 */}
           {run.changeRequest !== null && (
             <div className="pb-3">
-              <RequestContent entries={run.changeRequest.entries} />
+              <RequestContent
+                entries={run.changeRequest.entries}
+                notice={run.changeRequest.notice}
+              />
             </div>
           )}
           <RunProgress progress={stageProgress(run, fixLimit)} />

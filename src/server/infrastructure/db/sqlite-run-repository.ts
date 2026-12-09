@@ -92,7 +92,7 @@ type RunRow = Omit<
 // 段階、結果、失敗の種類、一時停止の理由、閉じた理由は、DB では検査しない文字列なので、読み戻すときに確かめる。
 // 不正な値の行を黙って飛ばさず、行の ID を付けて止める。
 // 項目の最新の実行は、開始の新しい順、回数の大きい順の先頭(`listByWorkItem`)。同じ項目に、それより新しい実行がない実行を選ぶ条件。
-function isLatestRunOfItem(db: AppDatabase) {
+export function isLatestRunOfItem(db: AppDatabase) {
   const newer = alias(runs, "newer_runs");
   return notExists(
     db
@@ -310,6 +310,36 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .orderBy(desc(runs.startedAt), desc(runs.attempt))
         .get();
       return row?.pushedSha ?? null;
+    },
+
+    pushedAfter(originRunId, runId) {
+      const self = db
+        .select({ startedAt: runs.startedAt, attempt: runs.attempt })
+        .from(runs)
+        .where(eq(runs.id, runId))
+        .get();
+      if (self === undefined) return false;
+      return (
+        db
+          .select({ id: runs.id })
+          .from(runs)
+          .where(
+            and(
+              or(eq(runs.id, originRunId), eq(runs.originRunId, originRunId)),
+              ne(runs.id, runId),
+              isNotNull(runs.pushedSha),
+              or(
+                gt(runs.startedAt, self.startedAt),
+                and(
+                  eq(runs.startedAt, self.startedAt),
+                  gt(runs.attempt, self.attempt),
+                ),
+              ),
+            ),
+          )
+          .limit(1)
+          .get() !== undefined
+      );
     },
 
     pushedShas(originRunId) {

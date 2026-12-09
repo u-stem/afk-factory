@@ -176,6 +176,70 @@ describe("createGhCiExposure", () => {
     ]);
   });
 
+  test("reads only the workflows through gh, without the other settings", async () => {
+    const source = createGhCiExposure({
+      command: fakeGh(
+        `  graphql) case "$*" in *"object(oid:"*) echo '{"data":{"repository":{"f0":{"text":"on: issue_comment","isTruncated":false}}}}' ;; *) echo '{"data":{"repository":{"object":{"entries":[{"name":"bot.yml","type":"blob","mode":33188,"object":{"oid":"abc","byteSize":24,"isBinary":false}}]}}}}' ;; esac ;;`,
+      ),
+      timeoutMs: TIMEOUT_MS,
+    });
+
+    expect(await source.readWorkflows("acme/web")).toEqual({
+      ok: true,
+      value: [
+        {
+          path: ".github/workflows/bot.yml",
+          triggers: ["issue_comment"],
+          writePermissions: [],
+        },
+      ],
+    });
+  });
+
+  test("reads the workflows of a commit through gh, with the commit as variables", async () => {
+    const commit = "1".repeat(40);
+    const source = createGhCiExposure({
+      command: fakeGh(
+        `  graphql) echo '{"data":{"repository":{"revision":{"oid":"${commit}"},"object":null}}}' ;;`,
+      ),
+      timeoutMs: TIMEOUT_MS,
+    });
+
+    const answer = await source.readWorkflows("acme/web", commit);
+
+    expect([answer, callsOf()[0]?.includes(`revision=${commit}`)]).toEqual([
+      { ok: true, value: [] },
+      true,
+    ]);
+  });
+
+  test("calls gh for the workflows only through GraphQL", async () => {
+    const source = createGhCiExposure({
+      command: fakeGh(
+        `  graphql) echo '{"data":{"repository":{"object":null}}}' ;;`,
+      ),
+      timeoutMs: TIMEOUT_MS,
+    });
+
+    await source.readWorkflows("acme/web");
+
+    expect(callsOf().map((call) => call.split(" ")[1])).toEqual(["graphql"]);
+  });
+
+  test("answers that the workflows cannot be read", async () => {
+    const source = createGhCiExposure({
+      command: fakeGh(
+        `  graphql) echo '{"errors":[{"type":"FORBIDDEN"}],"data":null}' ;;`,
+      ),
+      timeoutMs: TIMEOUT_MS,
+    });
+
+    expect(await source.readWorkflows("acme/web")).toEqual({
+      ok: true,
+      value: "unreadable",
+    });
+  });
+
   test("answers that gh is missing", async () => {
     const source = createGhCiExposure({
       command: join(folder, "missing"),

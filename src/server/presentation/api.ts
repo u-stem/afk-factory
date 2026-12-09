@@ -67,6 +67,10 @@ import {
   EXTENSION_STAGES,
   type MergedExtensions,
 } from "@/server/domain/extension";
+import {
+  MAX_POST_ATTEMPTS,
+  type ReplyPost,
+} from "@/server/domain/github-reply";
 import type { ProductFieldError } from "@/server/domain/product";
 import type {
   ExtensionFieldError,
@@ -472,7 +476,9 @@ export function toDetailResponse(item: WorkItemDetail) {
       item.changeRequest === null
         ? null
         : {
-            entries: item.changeRequest.entries.map(toEntryResponse),
+            entries: item.changeRequest.entries.map((entry) =>
+              toEntryResponse(entry, undefined),
+            ),
             requestedAt: item.changeRequest.requestedAt.toISOString(),
           },
     createdAt: item.createdAt.toISOString(),
@@ -480,9 +486,25 @@ export function toDetailResponse(item: WorkItemDetail) {
   };
 }
 
-// 修正依頼の中身1件。画面と CLI が、種別と文と、修正の実行の答えを出す。
+// GitHub への返信の投稿の記録1件。画面と CLI が、返信の下の1行にする。MCP の入口には、出さない。
+// `retry` は、確かに断られた投稿を、これから試し直すか。回数の上限に達していれば、偽。
+function toPostResponse(post: ReplyPost | undefined) {
+  return post === undefined
+    ? null
+    : {
+        state: post.state,
+        reason: post.reason,
+        url: post.url,
+        retry: post.attempts < MAX_POST_ATTEMPTS,
+      };
+}
+
+// 修正依頼の中身1件。画面と CLI が、種別と文と、修正の実行の答えと、その答えの GitHub への投稿の状態を出す。
 // 答えは、エージェントの出力なので、画面と CLI は平文で出す。MCP の入口には、出さない。
-function toEntryResponse(entry: ChangeRequestEntry) {
+function toEntryResponse(
+  entry: ChangeRequestEntry,
+  post: ReplyPost | undefined,
+) {
   return {
     id: entry.id,
     kind: entry.kind,
@@ -502,6 +524,7 @@ function toEntryResponse(entry: ChangeRequestEntry) {
             kind: entry.reply.kind,
             body: entry.reply.body,
             repliedAt: entry.reply.repliedAt.toISOString(),
+            post: toPostResponse(post),
           },
   };
 }
@@ -613,8 +636,12 @@ export function toRunResponse(run: ListedRun) {
       run.changeRequest === null
         ? null
         : {
-            entries: run.changeRequest.entries.map(toEntryResponse),
+            entries: run.changeRequest.entries.map((entry) =>
+              toEntryResponse(entry, run.changeRequest?.posts.get(entry.id)),
+            ),
             requestedAt: run.changeRequest.requestedAt.toISOString(),
+            // 失敗か中止で終わったときの、PR への知らせの投稿の状態。
+            notice: toPostResponse(run.changeRequest.notice ?? undefined),
           },
   };
 }

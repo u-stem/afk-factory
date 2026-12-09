@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
-import { constants, homedir } from "node:os";
-import { join } from "node:path";
+import { constants, homedir, userInfo } from "node:os";
+import { dirname, join } from "node:path";
 
 import { serve } from "bun";
 
@@ -37,6 +37,7 @@ import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
+import { createPostGithubReplies } from "@/server/application/post-github-replies";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
 import { createReadCiFile } from "@/server/application/read-ci-file";
@@ -98,6 +99,7 @@ import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlit
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -106,6 +108,7 @@ import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhComments } from "@/server/infrastructure/gh/gh-comments";
 import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
+import { createGhReplies } from "@/server/infrastructure/gh/gh-replies";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
@@ -204,6 +207,14 @@ const GH_COMMENTS_PAGE_CAP = 10;
 // gh が標準出力に出す大きさの上限。想定外に大きな答えで、メモリを使い切らないため。
 const GH_COMMENTS_MAX_STDOUT_BYTES = 8 * 1024 * 1024;
 
+// GitHub に返信を書くときの上限。見張りの中で動くので、API の GH_TIMEOUT_MS より長くとる。
+// 返ってくるのは、書いたコメントの ID と URL だけなので、出力の上限は小さい。
+const GH_REPLIES_TIMEOUT_MS = 60_000;
+const GH_REPLIES_MAX_STDOUT_BYTES = 64 * 1024;
+
+// GitHub への返信を投稿する間隔。実行が終わった直後にも流す(`runSettled`)。
+const REPLY_POST_INTERVAL_MS = 60 * 1000;
+
 // 画面の応答で、claude のログインを読むのを諦めるまでの時間。
 // Bun.serve の既定の idleTimeout(10 秒)より短く保つ。同じ長さだと、claude が遅いときに、応答ではなく接続の切断が返るため。
 const API_LOGIN_TIMEOUT_MS = 5_000;
@@ -283,6 +294,7 @@ const runCleanupRepository = createSqliteRunCleanupRepository(db);
 const settingsRepository = createSqliteFactorySettingsRepository(db);
 const changeRequestRepository = createSqliteChangeRequestRepository(db);
 const commentIntakeStore = createSqliteCommentIntakeStore(db);
+const replyPostStore = createSqliteReplyPostStore(db);
 // 先頭が、ファクトリーが最後に push したコミットと違う PR の印。見張りが付け外しし、詳細の画面が読む。
 const commentIntakeHolds = createCommentIntakeHolds();
 // 子のプロセスは、どれもこの1つに登録する。見張りを止めるときに、まとめて止めるため。
@@ -368,6 +380,7 @@ function runSettled() {
   if (stopped) return;
   watchCleanUp();
   watchStart();
+  watchReplies();
 }
 const logRunnerError = (error: unknown) => {
   console.error("Error in the work item runner:", error);
@@ -399,6 +412,11 @@ const shellCommands = createShellCommandRunner({
   env: agentEnv({ ...agentDirs, disableGitHooks: false }),
   registry,
 });
+// CI の設定を読む。初期設定の PR の本文と、返信の投稿の関所(コメントで動くワークフロー)が、同じ読み出しを使う。
+const ciExposure = createGhCiExposure({
+  command: "gh",
+  timeoutMs: GH_TIMEOUT_MS,
+});
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   workItems: repository,
@@ -416,7 +434,7 @@ const runWorkItem = createRunWorkItem({
   leaks: leakScanner,
   checkPushTarget,
   // 初期設定の PR の本文に、CI の設定を書くために読む。
-  ciExposure: createGhCiExposure({ command: "gh", timeoutMs: GH_TIMEOUT_MS }),
+  ciExposure,
   extensions: createExtensionStore(),
   status: factoryStatus,
   clock: systemClock,
@@ -495,25 +513,61 @@ const syncPullRequests = createSyncPullRequests({
   dirs,
   onError: logRunnerError,
 });
+// PR のコメントを読む。受け取りと、返信の投稿の関所(PR の状態)が、同じ読み出しを使う。
+const githubComments = createGhComments({
+  command: "gh",
+  timeoutMs: GH_COMMENTS_TIMEOUT_MS,
+  pageCap: GH_COMMENTS_PAGE_CAP,
+  maxStdoutBytes: GH_COMMENTS_MAX_STDOUT_BYTES,
+  log: (message) => {
+    console.log(message);
+  },
+});
 // GitHub のコメントを、修正依頼として受け取る。実行は、依頼を並べた後の着手の確かめが始める。
 const receiveGithubComments = createReceiveGithubComments({
   runs: runRepository,
   workItems: repository,
   changeRequests: changeRequestRepository,
   store: commentIntakeStore,
-  comments: createGhComments({
-    command: "gh",
-    timeoutMs: GH_COMMENTS_TIMEOUT_MS,
-    pageCap: GH_COMMENTS_PAGE_CAP,
-    maxStdoutBytes: GH_COMMENTS_MAX_STDOUT_BYTES,
-    log: (message) => {
-      console.log(message);
-    },
-  }),
+  comments: githubComments,
   holds: commentIntakeHolds,
   clock: systemClock,
   idGenerator: uuidV7IdGenerator,
   onMayStart: startSoon,
+  log: (message) => {
+    console.log(message);
+  },
+});
+// OS のユーザー名。返信の本文に、パスの部分として出してはいけない名前である。分からなければ空文字にして、確かめを掛けない。
+function osUserName(): string {
+  try {
+    return userInfo().username;
+  } catch {
+    return process.env["USER"] ?? "";
+  }
+}
+// ファクトリーの返信を、GitHub に投稿する。本文に出してはいけない、この Mac のパスとユーザー名を、ここで決めて渡す。
+const postGithubReplies = createPostGithubReplies({
+  store: replyPostStore,
+  comments: githubComments,
+  replies: createGhReplies({
+    command: "gh",
+    timeoutMs: GH_REPLIES_TIMEOUT_MS,
+    maxStdoutBytes: GH_REPLIES_MAX_STDOUT_BYTES,
+    log: (message) => {
+      console.log(message);
+    },
+  }),
+  ciExposure,
+  leaks: leakScanner,
+  runs: runRepository,
+  local: {
+    paths: [homedir(), dirname(dirs.repos), dirs.login, REPOSITORY_ROOT],
+    userName: osUserName(),
+  },
+  clock: systemClock,
+  pause: (ms) => Bun.sleep(ms),
+  idGenerator: uuidV7IdGenerator,
   log: (message) => {
     console.log(message);
   },
@@ -640,6 +694,7 @@ const apiUseCases: ApiUseCases = {
     status: factoryStatus,
     runs: runRepository,
     changeRequests: changeRequestRepository,
+    posts: replyPostStore,
     control,
     finishedRuns,
     workItems: repository,
@@ -655,6 +710,7 @@ const apiUseCases: ApiUseCases = {
   listRuns: createListRuns({
     runs: runRepository,
     changeRequests: changeRequestRepository,
+    posts: replyPostStore,
     workItems: repository,
   }),
   retryWorkItem,
@@ -914,6 +970,12 @@ const watchComments = createWatcher("receive the GitHub comments", () =>
   stopped ? Promise.resolve() : receiveGithubComments(),
 );
 
+// 前の回が終わっていなければ飛ばす。遅い gh で、同じ投稿を重ねないため。
+// 投稿は、1回までにする。重なった回があっても、保存先の `begin` が、1つの返信に1回しか権利を渡さない。
+const watchReplies = createWatcher("post the replies to GitHub", () =>
+  stopped ? Promise.resolve() : postGithubReplies(),
+);
+
 // 見張りを始める前に、前のプロセスや前の評価で途中になった実行を一時停止にする。
 // 進行中のまま残すと、着手が「進行中の実行がある」とみなし、いつまでも始めないため。
 createPauseInterruptedRuns({
@@ -927,17 +989,20 @@ purge();
 watchStart();
 watchPullRequests();
 watchComments();
+watchReplies();
 const startTimer = setInterval(watchStart, START_INTERVAL_MS);
 const pullRequestTimer = setInterval(
   watchPullRequests,
   PULL_REQUEST_INTERVAL_MS,
 );
 const commentTimer = setInterval(watchComments, COMMENT_INTAKE_INTERVAL_MS);
+const replyTimer = setInterval(watchReplies, REPLY_POST_INTERVAL_MS);
 Reflect.set(globalThis, RUNNER_SLOT, () => {
   stopped = true;
   clearInterval(startTimer);
   clearInterval(pullRequestTimer);
   clearInterval(commentTimer);
+  clearInterval(replyTimer);
   control.stopAll();
   registry.stopAll();
 });
