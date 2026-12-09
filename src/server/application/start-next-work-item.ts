@@ -42,9 +42,10 @@ import {
   runRepositoryTarget,
 } from "@/server/application/run-repository-target";
 import type { RunWorkItem } from "@/server/application/run-work-item";
-import type {
-  AccessBlock,
-  StartBlocks,
+import {
+  type AccessBlock,
+  startBlockKind,
+  type StartBlocks,
 } from "@/server/application/start-blocks";
 import {
   ghFailureIdleReason,
@@ -60,6 +61,7 @@ import {
   nextWorkItem,
   type StartCandidate,
 } from "@/server/domain/next-work-item";
+import type { ProductExtension } from "@/server/domain/product";
 import {
   isSameRepository,
   ownerOfRepository,
@@ -232,9 +234,12 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * ないか壊れていれば、それぞれの印(`missing_config`、`invalid_config`)を付けて次の候補へ進む。壊れている印は、形が合わない場所を持つ。
  * 設定のファイルの確かめと、その間隔は `repository-configs.ts` が受け持つ。
  * 設定のファイルの後に、プロダクトが結んだ拡張リポジトリを確かめる(`hasExtension`)。
- * 取り込めなければ `extension_unavailable`、中身が読めないか形に合わなければ `extension_invalid` の印を付けて、次の候補へ進む。
+ * 拡張リポジトリは、着手のたびに、GitHub の ID で使ってよいかを確かめる。確かめた答えは、使ってよければ10分間使い回す。
+ * 使ってはいけないか、取り込めなければ `extension_unavailable`、中身が読めないか形に合わなければ `extension_invalid` の印を付けて、次の候補へ進む。
+ * GitHub に問い合わせられなければ、印を付けずに、その回の着手を見送る。
+ * 名前が変わっていれば、今の名前を保存先に書き戻し、実行には今の名前を写す。
  * 確かめと間隔は `product-extension-checks.ts` が受け持つ。結んだ全拡張リポジトリも、設定のファイルと同じ回に確かめる(`checkExtensions`)。
- * 着手では、そのときプロダクトに結んである拡張リポジトリを、実行に写す。
+ * 着手では、確かめた拡張リポジトリを、実行に写す。確かめた後に結び直されていたら、その項目には着手しない。
  * 着手では、ブランチを選び、実行を足し、作業項目を進行中にして、実行を待たずに始める。実行の終わりは、実行自身が記録する。
  * 実行が終わったら(失敗でも)、`onRunSettled` を呼ぶ。
  * ブランチは、複製のローカルにも origin にもない名前にする。ぶつかる名前は、次の接尾辞へ進む。
@@ -370,7 +375,9 @@ async function startNext(
     paused,
     deps.changeRequests.listQueued(),
   );
-  const unthrottled = syncedAnyway(deps.blocks, candidates);
+  // 間隔を置いて確かめ直す仕組みは、それぞれ、自分の分類の印だけを見る(`startBlockKind`)。
+  const unthrottledAccess = syncedAnyway(deps.blocks, candidates, "access");
+  const unthrottled = syncedAnyway(deps.blocks, candidates, "config");
   const unthrottledExtensions = extensionsSyncedAnyway(
     deps,
     deps.blocks,
@@ -408,7 +415,7 @@ async function startNext(
         repository: candidate.repository,
       },
       checks,
-      unthrottled,
+      unthrottledAccess,
       "start",
     );
     if (access.kind === "failed") {
@@ -423,12 +430,24 @@ async function startNext(
     if (snapshot(deps, ready) === undefined) continue;
     if (!(await hasConfig(deps, round, ready, unthrottled))) continue;
     // 拡張リポジトリは、設定のファイルより後に確かめる。ネットワークの不通は、作業するリポジトリが先に見つける。
-    if (
-      !(await hasExtension(deps, extensionRound, ready, unthrottledExtensions))
-    ) {
-      continue;
+    const extension = await hasExtension(
+      deps,
+      extensionRound,
+      ready,
+      unthrottledExtensions,
+    );
+    // 確かめられないときは、印を付けずに、この回の着手を見送る。使ってよいと確かめられない拡張を、実行に渡さないため。
+    if (extension.kind === "failed") {
+      return { idle: ghFailureIdleReason(extension.failure) };
     }
-    const outcome = await start(deps, memory, ready, settings.autoRun);
+    if (extension.kind === "blocked") continue;
+    const outcome = await start(
+      deps,
+      memory,
+      ready,
+      extension.extension,
+      settings.autoRun,
+    );
     if (outcome === "started") return { started: candidate.id };
     if (outcome === "resume") {
       return humanWorkOrIdle(deps, memory, settings.autoRun, automatedAllowed);
@@ -907,7 +926,8 @@ function recordCheck(
   }
 }
 
-// 着手できない印のある項目は、使うリポジトリを確かめてから `BLOCKED_RECHECK_MS` の間、確かめ直さない。
+// リポジトリを使ってはいけない印のある項目は、使うリポジトリを確かめてから `BLOCKED_RECHECK_MS` の間、確かめ直さない。
+// 設定のファイルと拡張リポジトリの印は、別の確かめが間隔を持つので、ここでは見ない。
 // ただし、この回にどのみち確かめるリポジトリ(`unthrottled`)は待たない。
 function recentlyBlocked(
   deps: StartNextDeps,
@@ -915,7 +935,8 @@ function recentlyBlocked(
   target: AccessTarget,
   unthrottled: ReadonlySet<string>,
 ): boolean {
-  if (deps.blocks.get(target.workItemId) === undefined) return false;
+  const block = deps.blocks.get(target.workItemId);
+  if (block === undefined || startBlockKind(block) !== "access") return false;
   if (unthrottled.has(target.repository)) return false;
   const checkedAt = memory.checkedAt.get(checkKey(target));
   return (
@@ -1021,6 +1042,16 @@ function clearAccessBlock(deps: StartNextDeps, workItemId: string): void {
   }
 }
 
+// 項目に、`kind` の印があるか。
+function hasBlockOf(
+  blocks: StartBlocks,
+  workItemId: string,
+  kind: "access" | "config" | "extension",
+): boolean {
+  const block = blocks.get(workItemId);
+  return block !== undefined && startBlockKind(block) === kind;
+}
+
 // 拡張リポジトリの印の理由か。
 function isExtensionReason(reason: string | undefined): boolean {
   return reason === "extension_unavailable" || reason === "extension_invalid";
@@ -1040,16 +1071,18 @@ function clearExtensionBlock(deps: StartNextDeps, workItemId: string): void {
   }
 }
 
-// 印のない待機中の項目が使うリポジトリ。この回に、どのみち複製を最新にする。
+// `kind` の印のない待機中の項目が使うリポジトリ。この回に、どのみちその確かめをする。
 function syncedAnyway(
   blocks: StartBlocks,
   candidates: readonly ReadyCandidate[],
+  kind: "access" | "config",
 ): ReadonlySet<string> {
   return new Set(
     candidates
       .filter(
         (candidate) =>
-          candidate.status === "todo" && blocks.get(candidate.id) === undefined,
+          candidate.status === "todo" &&
+          !hasBlockOf(blocks, candidate.id, kind),
       )
       .map((candidate) => candidate.repository),
   );
@@ -1067,7 +1100,8 @@ async function hasConfig(
 ): Promise<boolean> {
   const { id, repository } = candidate;
   const outcome = await round.check(repository, {
-    throttle: deps.blocks.get(id) !== undefined && !unthrottled.has(repository),
+    throttle:
+      hasBlockOf(deps.blocks, id, "config") && !unthrottled.has(repository),
   });
   // 取り込めないのは、ネットワークなどの一時的な理由が多い。印を付けず、次の回にまた調べる。
   if (outcome.kind !== "checked") return false;
@@ -1100,7 +1134,7 @@ async function hasConfig(
   return true;
 }
 
-// 印のない待機中の項目のプロダクトが結んだ拡張リポジトリ(小文字にした名前)。この回に、どのみち取り込む。
+// 拡張リポジトリの印のない待機中の項目のプロダクトが結んだ拡張リポジトリ(GitHub の ID)。この回に、どのみち取り込む。
 function extensionsSyncedAnyway(
   deps: StartNextDeps,
   blocks: StartBlocks,
@@ -1110,50 +1144,69 @@ function extensionsSyncedAnyway(
     candidates
       .filter(
         (candidate) =>
-          candidate.status === "todo" && blocks.get(candidate.id) === undefined,
+          candidate.status === "todo" &&
+          !hasBlockOf(blocks, candidate.id, "extension"),
       )
       .flatMap((candidate) => extensionOf(deps, candidate.productId) ?? [])
-      .map((name) => name.toLowerCase()),
+      .map((link) => link.githubId),
   );
 }
 
-// プロダクトの拡張リポジトリが、読めて、中身が正しいかを答える。取り込めないか、正しくなければ、それぞれの印を付ける。
+/**
+ * 拡張リポジトリの確かめの答え。
+ *
+ * - `go`: 着手してよい。`extension` は、確かめた拡張リポジトリの今の名前と ID。結んでいなければ null
+ * - `blocked`: 着手できない。印を付けてある
+ * - `failed`: GitHub に問い合わせられず、使ってよいか確かめられなかった。印は付けない
+ */
+type ExtensionGate =
+  | { readonly kind: "go"; readonly extension: ProductExtension | null }
+  | { readonly kind: "blocked" }
+  | { readonly kind: "failed"; readonly failure: GhFailure };
+
+// プロダクトの拡張リポジトリが、使ってよく、読めて、中身が正しいかを答える。
+// 使ってはいけないか、取り込めないか、正しくなければ、`extension_unavailable` か `extension_invalid` の印を付ける。
 // 結んでいなければ、拡張リポジトリの印を外して、着手してよいと答える。
-// 印のある項目の拡張リポジトリは、最近取り込んだなら、取り込まずに、最後の答えを使う。
-// ただし、この回にどのみち取り込む拡張リポジトリ(`unthrottled`)は待たない。印のない項目だけが新しい中身を見て、上にある印のある項目より先に着手しないため。
+// 印のある項目の拡張リポジトリは、最近確かめたなら、確かめずに、最後の答えを使う。
+// ただし、この回にどのみち確かめる拡張リポジトリ(`unthrottled`)は待たない。印のない項目だけが新しい中身を見て、上にある印のある項目より先に着手しないため。
 async function hasExtension(
   deps: StartNextDeps,
   round: ExtensionRound,
   candidate: ReadyCandidate,
   unthrottled: ReadonlySet<string>,
-): Promise<boolean> {
+): Promise<ExtensionGate> {
   const { id } = candidate;
-  const extension = extensionOf(deps, candidate.productId);
-  if (extension === null) {
+  const link = extensionOf(deps, candidate.productId);
+  if (link === null) {
     clearExtensionBlock(deps, id);
-    return true;
+    return { kind: "go", extension: null };
   }
-  const blocked = isExtensionReason(deps.blocks.get(id)?.reason);
-  const outcome = await round.check(extension, {
-    throttle: blocked && !unthrottled.has(extension.toLowerCase()),
+  const outcome = await round.check(link, {
+    throttle:
+      hasBlockOf(deps.blocks, id, "extension") &&
+      !unthrottled.has(link.githubId),
   });
-  if (outcome.kind === "unsynced") {
-    deps.blocks.set(id, {
-      reason: "extension_unavailable",
-      repository: extension,
-    });
-    return false;
+  if (outcome.kind === "unverified") {
+    return { kind: "failed", failure: outcome.failure };
   }
-  if (outcome.verdict.kind === "invalid") {
-    deps.blocks.set(id, {
-      reason: "extension_invalid",
-      repository: extension,
-      issues: outcome.verdict.issues,
-    });
-    return false;
+  if (outcome.kind === "checked" && outcome.verdict.kind === "valid") {
+    clearExtensionBlock(deps, id);
+    return {
+      kind: "go",
+      extension: { fullName: outcome.fullName, githubId: link.githubId },
+    };
   }
-  clearExtensionBlock(deps, id);
-  return true;
+  deps.blocks.set(
+    id,
+    outcome.kind === "checked" && outcome.verdict.kind === "invalid"
+      ? {
+          reason: "extension_invalid",
+          repository: outcome.fullName,
+          issues: outcome.verdict.issues,
+        }
+      : { reason: "extension_unavailable", repository: link.fullName },
+  );
+  return { kind: "blocked" };
 }
 
 // 着手の材料を、項目を読み直して集める。
@@ -1167,7 +1220,7 @@ function snapshot(
   | {
       readonly item: WorkItem;
       readonly attempt: number;
-      readonly extension: string | null;
+      readonly extension: ProductExtension | null;
     }
   | undefined {
   const item = deps.workItems.findById(candidate.id);
@@ -1187,9 +1240,20 @@ function snapshot(
   };
 }
 
-// プロダクトに結んである拡張リポジトリの正式な表記。結んでいないか、プロダクトがなければ null。
-function extensionOf(deps: StartNextDeps, productId: string): string | null {
-  return deps.products.findById(productId)?.extension?.fullName ?? null;
+// プロダクトに結んである拡張リポジトリ。結んでいないか、プロダクトがなければ null。
+function extensionOf(
+  deps: StartNextDeps,
+  productId: string,
+): ProductExtension | null {
+  return deps.products.findById(productId)?.extension ?? null;
+}
+
+// 確かめた拡張リポジトリと、今結んであるものが、同じリポジトリか。GitHub の ID で比べる。
+function sameExtension(
+  checked: ProductExtension | null,
+  current: ProductExtension | null,
+): boolean {
+  return checked?.githubId === current?.githubId;
 }
 
 // 調べている間に、項目が消されるか、リポジトリや状態が変わっていれば、着手しない。
@@ -1199,6 +1263,7 @@ async function start(
   deps: StartNextDeps,
   memory: Memory,
   candidate: ReadyCandidate,
+  checked: ProductExtension | null,
   autoRun: boolean,
 ): Promise<"started" | "skipped" | "resume"> {
   // `startNext` が読んだ後に、`hasConfig` の await(複製の同期と設定のファイルの読み出し)が挟まるので、ここで読み直す。
@@ -1227,7 +1292,9 @@ async function start(
   ) {
     return "resume";
   }
-  const { item, attempt, extension } = now;
+  const { item, attempt } = now;
+  // 確かめた拡張リポジトリと、今結んであるものが違えば、確かめ直すまで着手しない。結び直しは、確かめの途中でもありうる。
+  if (!sameExtension(checked, now.extension)) return "skipped";
   const runId = deps.ids.generate();
   const startedAt = deps.clock.now();
   deps.runs.add({
@@ -1237,7 +1304,8 @@ async function start(
     repository: candidate.repository,
     branch,
     startedAt,
-    extensionRepository: extension,
+    // 確かめたときの今の名前を、実行に写す。結んだときの名前は、改名で古くなっていることがある。
+    extensionRepository: checked?.fullName ?? null,
   });
   if (
     !deps.workItems.setStatus(item.id, "todo", "running", {

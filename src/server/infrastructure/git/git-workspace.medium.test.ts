@@ -306,6 +306,7 @@ describe("sync", () => {
     expect(await workspace().sync(FULL_NAME)).toEqual({
       ok: false,
       detail: "origin has no default branch",
+      empty: true,
     });
   });
 

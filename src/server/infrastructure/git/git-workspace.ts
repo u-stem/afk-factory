@@ -419,7 +419,7 @@ export function createGitWorkspace(options: {
     if (!head.ok) return head;
     const match = REMOTE_HEAD.exec(head.stdout);
     if (match?.[1] === undefined || match[2] === undefined) {
-      return { ok: false, detail: "origin has no default branch" };
+      return { ok: false, detail: "origin has no default branch", empty: true };
     }
     // 写す参照は `refs/remotes/origin/` だけにする。
     const fetched = await fetchThrough(scratch, repo, url, FETCH_REFSPEC, true);

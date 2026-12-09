@@ -66,7 +66,7 @@ export function createGetProduct(deps: {
           : {
               ...extension,
               blocker: extensionBlocker(
-                deps.extensionChecks.last(extension.fullName),
+                deps.extensionChecks.last(extension.githubId),
               ),
             },
       repositories: product.repositories.map((repository) => {

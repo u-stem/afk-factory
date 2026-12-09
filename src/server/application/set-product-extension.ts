@@ -78,7 +78,7 @@ async function refuseLegacyWorkRepository(
  * 作業するリポジトリと兼ねないことは、書き込みと同じトランザクションで、保存先が確かめる。
  * その前に、ID を持たない作業するリポジトリが、選んだリポジトリの古い名前でないかを、名前で引いて確かめる。
  * 拡張リポジトリの中身は、ここでは読まない。
- * 結べたら、その拡張リポジトリの確かめの記憶を忘れ、前の拡張リポジトリの印を外し、着手を確かめさせる(`onMayStart`)。
+ * 結べたら、その拡張リポジトリの確かめの記憶を忘れ、書く直前に読んだ前の拡張リポジトリの印を外し、着手を確かめさせる(`onMayStart`)。
  * 次の着手の確かめが、取り込み直して中身を読む。
  *
  * @param deps 保存先と、GitHub の問い合わせと、拡張リポジトリの確かめの記憶と、着手できない印の置き場と、着手を確かめさせる関数。
@@ -115,7 +115,8 @@ export function createSetProductExtension(deps: {
     // 改名の後の今の名前と、古い名前の行は、名前では同じに見えないので、名前で引いて ID を知る。
     const refusal = await refuseLegacyWorkRepository(deps, repository.githubId);
     if (refusal !== undefined) return refusal;
-    // ここから書き込みまでは同期で走る。
+    // ここから書き込みまでは同期で走る。上で await している間に、結び直されているかもしれないので、前に結んでいたものは、書く直前に読み直す。
+    const previous = deps.repository.findById(productId)?.extension ?? null;
     const written = deps.repository.setExtension(
       productId,
       { fullName: repository.fullName, githubId: repository.githubId },
@@ -123,10 +124,8 @@ export function createSetProductExtension(deps: {
     );
     if (written === "set") {
       // 前の拡張リポジトリで付けた印は、もう当たらない。新しい拡張リポジトリは、次の確かめで読み直す。
-      if (product.extension !== null) {
-        deps.blocks.clearExtension(product.extension.fullName);
-      }
-      deps.extensionChecks.forget(repository.fullName);
+      if (previous !== null) deps.blocks.clearExtension(previous.fullName);
+      deps.extensionChecks.forget(repository.githubId);
       deps.onMayStart();
       return { ok: true };
     }

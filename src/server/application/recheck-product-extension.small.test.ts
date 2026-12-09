@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { ExtensionCheckOutcome } from "@/server/application/product-extension-checks";
+import type { ExtensionRoundOutcome } from "@/server/application/product-extension-checks";
 import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import type { Product } from "@/server/domain/product";
@@ -15,13 +15,15 @@ const PRODUCT: Product = {
   extension: EXTENSION,
   workItemCount: 0,
 };
-const VALID: ExtensionCheckOutcome = {
+const VALID: ExtensionRoundOutcome = {
   kind: "checked",
+  fullName: "acme/kit",
   sha: "a".repeat(40),
   verdict: { kind: "valid" },
 };
-const INVALID: ExtensionCheckOutcome = {
+const INVALID: ExtensionRoundOutcome = {
   kind: "checked",
+  fullName: "acme/kit",
   sha: "a".repeat(40),
   verdict: {
     kind: "invalid",
@@ -32,7 +34,7 @@ const INVALID: ExtensionCheckOutcome = {
 function setUp(
   options: {
     readonly product?: Product | undefined;
-    readonly outcome?: ExtensionCheckOutcome;
+    readonly outcome?: ExtensionRoundOutcome;
   } = {},
 ) {
   const events: string[] = [];
@@ -46,12 +48,14 @@ function setUp(
       findById: () => ("product" in options ? options.product : PRODUCT),
     },
     extensionChecks: {
-      forget: (name) => {
-        events.push(`forget ${name}`);
+      forget: (githubId) => {
+        events.push(`forget ${githubId}`);
       },
       beginRound: () => ({
-        check: async (name, { throttle }) => {
-          events.push(`check ${name} throttle=${String(throttle)}`);
+        check: async (link, { throttle }) => {
+          events.push(
+            `check ${link.fullName} ${link.githubId} throttle=${String(throttle)}`,
+          );
           return options.outcome ?? VALID;
         },
       }),
@@ -75,9 +79,9 @@ describe("createRecheckProductExtension", () => {
     await recheck("product-a");
 
     expect(events).toEqual([
-      "forget acme/kit",
+      "forget X_1",
       "turn",
-      "check acme/kit throttle=false",
+      "check acme/kit X_1 throttle=false",
       "may start",
     ]);
   });
@@ -96,7 +100,9 @@ describe("createRecheckProductExtension", () => {
 
   test.each([
     ["invalid", INVALID],
-    ["not synced", { kind: "unsynced" }],
+    ["not synced", { kind: "unsynced", empty: false }],
+    ["denied", { kind: "denied", reason: "no_push" }],
+    ["not verified", { kind: "unverified", failure: "gh_network" }],
   ] as const)(
     "keeps the marks when the extension repository is still %s",
     async (_case, outcome) => {

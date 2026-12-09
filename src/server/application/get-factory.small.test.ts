@@ -254,11 +254,13 @@ function setUp(options: Options = {}) {
           : { sha: "a".repeat(40), read: { kind: "missing" } },
     },
     extensionChecks: {
-      last: (fullName) =>
-        options.unreadExtensions?.includes(fullName) === true
+      // 結んだ拡張リポジトリの ID は、`X_` に名前を続けたもの。
+      last: (githubId) =>
+        options.unreadExtensions?.includes(githubId.slice(2)) === true
           ? undefined
-          : { kind: "unsynced" },
-      requestedAt: (fullName) => options.extensionRequestedAt?.[fullName],
+          : { kind: "unsynced", empty: false },
+      requestedAt: (githubId) =>
+        options.extensionRequestedAt?.[githubId.slice(2)],
     },
     control: { hasActive: () => options.active ?? false },
     blocks,

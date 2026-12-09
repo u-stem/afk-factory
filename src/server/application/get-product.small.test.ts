@@ -97,9 +97,22 @@ describe("createGetProduct", () => {
     });
 
     test("shows that it cannot be synced", () => {
-      expect(withExtension({ kind: "unsynced" })?.extension?.blocker).toEqual({
-        kind: "unavailable",
-      });
+      expect(
+        withExtension({ kind: "unsynced", empty: false })?.extension?.blocker,
+      ).toEqual({ kind: "unavailable", cause: "sync" });
+    });
+
+    test("shows that it has no commit", () => {
+      expect(
+        withExtension({ kind: "unsynced", empty: true })?.extension?.blocker,
+      ).toEqual({ kind: "unavailable", cause: "empty" });
+    });
+
+    test("shows why GitHub denied it", () => {
+      expect(
+        withExtension({ kind: "denied", reason: "owner_outside" })?.extension
+          ?.blocker,
+      ).toEqual({ kind: "unavailable", cause: "owner_outside" });
     });
 
     test("shows where its contents are wrong", () => {
@@ -111,6 +124,7 @@ describe("createGetProduct", () => {
       expect(
         withExtension({
           kind: "checked",
+          fullName: "acme/blog-kit",
           sha: "a".repeat(40),
           verdict: { kind: "invalid", issues },
         })?.extension?.blocker,
@@ -121,13 +135,14 @@ describe("createGetProduct", () => {
       expect(
         withExtension({
           kind: "checked",
+          fullName: "acme/blog-kit",
           sha: "a".repeat(40),
           verdict: { kind: "valid" },
         })?.extension?.blocker,
       ).toBeNull();
     });
 
-    test("asks the memory by the name it is linked under", () => {
+    test("asks the memory by the GitHub id it is linked under", () => {
       const asked: string[] = [];
       createGetProduct({
         repository: {
@@ -136,14 +151,14 @@ describe("createGetProduct", () => {
         },
         configs: configsOf(undefined),
         extensionChecks: {
-          last: (name) => {
-            asked.push(name);
+          last: (githubId) => {
+            asked.push(githubId);
             return undefined;
           },
         },
       })("product-a");
 
-      expect(asked).toEqual(["acme/blog-kit"]);
+      expect(asked).toEqual(["R_kit"]);
     });
   });
 

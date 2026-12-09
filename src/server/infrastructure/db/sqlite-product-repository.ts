@@ -540,6 +540,13 @@ export function createSqliteProductRepository(
       );
     },
 
+    renameExtension(githubId, fullName) {
+      db.update(products)
+        .set({ extensionFullName: fullName })
+        .where(eq(products.extensionGithubId, githubId))
+        .run();
+    },
+
     listExtensionRepositories() {
       return allExtensions(db);
     },

@@ -3,6 +3,7 @@ import type {
   ExtensionRound,
   ProductExtensionChecks,
 } from "@/server/application/product-extension-checks";
+import type { ProductExtension } from "@/server/domain/product";
 
 /** 生きているプロダクトが結んだすべての拡張リポジトリの、中身を確かめる。 */
 export type CheckRegisteredExtensions = (
@@ -26,14 +27,14 @@ export function createCheckRegisteredExtensions(deps: {
   readonly checks: Pick<ProductExtensionChecks, "last">;
 }): CheckRegisteredExtensions {
   return async (round) => {
-    const names = new Map<string, string>();
-    for (const { fullName } of deps.products.listLiveExtensions()) {
-      names.set(fullName.toLowerCase(), fullName);
+    const links = new Map<string, ProductExtension>();
+    for (const link of deps.products.listLiveExtensions()) {
+      links.set(link.githubId, link);
     }
-    for (const fullName of names.values()) {
-      const last = deps.checks.last(fullName);
+    for (const link of links.values()) {
+      const last = deps.checks.last(link.githubId);
       const valid = last?.kind === "checked" && last.verdict.kind === "valid";
-      if (!valid) await round.check(fullName, { throttle: true });
+      if (!valid) await round.check(link, { throttle: true });
     }
   };
 }

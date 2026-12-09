@@ -14,15 +14,34 @@ describe("extensionBlocker", () => {
   });
 
   test("tells that the repository cannot be synced", () => {
-    expect(extensionBlocker({ kind: "unsynced" })).toEqual({
+    expect(extensionBlocker({ kind: "unsynced", empty: false })).toEqual({
       kind: "unavailable",
+      cause: "sync",
     });
   });
+
+  test("tells that the repository has no commit", () => {
+    expect(extensionBlocker({ kind: "unsynced", empty: true })).toEqual({
+      kind: "unavailable",
+      cause: "empty",
+    });
+  });
+
+  test.each(["not_found", "owner_outside", "no_push", "archived"] as const)(
+    "tells that GitHub denied the repository for %s",
+    (reason) => {
+      expect(extensionBlocker({ kind: "denied", reason })).toEqual({
+        kind: "unavailable",
+        cause: reason,
+      });
+    },
+  );
 
   test("tells where the contents are wrong", () => {
     expect(
       extensionBlocker({
         kind: "checked",
+        fullName: "acme/kit",
         sha: SHA,
         verdict: { kind: "invalid", issues: ISSUES },
       }),
@@ -33,6 +52,7 @@ describe("extensionBlocker", () => {
     expect(
       extensionBlocker({
         kind: "checked",
+        fullName: "acme/kit",
         sha: SHA,
         verdict: { kind: "valid" },
       }),

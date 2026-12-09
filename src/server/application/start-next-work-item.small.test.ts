@@ -44,6 +44,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { GithubRepository } from "@/server/domain/repository-access";
 import type { StartBlockReason } from "@/server/domain/start-blocker";
 import { UNKNOWN_RESET_WAIT_MS } from "@/server/domain/usage-limit";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
@@ -275,6 +276,13 @@ type Options = {
   extensions?: Readonly<Record<string, string>>;
   /** 拡張リポジトリごとの、中身を読んだ結果。ないものは、何も持たない正しい拡張。 */
   extensionStages?: Readonly<Record<string, ProductStageRead>>;
+  /**
+   * 拡張リポジトリの GitHub の ID ごとの、ID で引いた答え。ないものは、使ってよい、同じ名前のリポジトリ。
+   * 結んである拡張リポジトリの ID は、最初の名前に `X_` を付けたもの。改名しても変わらない。
+   */
+  extensionAnswers?: Readonly<Record<string, GithubAnswer<FoundRepository>>>;
+  /** ブランチの空きを確かめた後に、プロダクトの ID ごとに結び直す拡張リポジトリの名前。確かめの途中で結び直されたとき。 */
+  relinkAfterBranchCheck?: Readonly<Record<string, string>>;
 };
 
 // 拡張リポジトリの既定のブランチの先頭。
@@ -394,7 +402,44 @@ function setUp(options: Options = {}) {
   const extensionStages: Record<string, ProductStageRead> = {
     ...options.extensionStages,
   };
+  // プロダクトの ID ごとの、結んである拡張リポジトリの名前。改名の書き戻しで書き換わる。
+  const links: Record<string, string> = { ...options.extensions };
+  // 結んだときの名前から決めた、GitHub の ID。改名しても変わらない。
+  const idOf = (productId: string) => `X_${options.extensions?.[productId]}`;
+  // テストが書き換える、拡張リポジトリの ID ごとの、ID で引いた答え。
+  const extensionAnswers: Record<string, GithubAnswer<FoundRepository>> = {
+    ...options.extensionAnswers,
+  };
+  const extensionLookups: string[] = [];
+  const extensionRenames: [string, string][] = [];
+  const linkOf = (productId: string) => {
+    const relinked =
+      branchChecks.length > 0
+        ? options.relinkAfterBranchCheck?.[productId]
+        : undefined;
+    if (relinked !== undefined) {
+      return { fullName: relinked, githubId: `X_${relinked}` };
+    }
+    const fullName = links[productId];
+    return fullName === undefined
+      ? null
+      : { fullName, githubId: idOf(productId) };
+  };
   const extensionChecks = createProductExtensionChecks({
+    github: {
+      findById: async (githubId) => {
+        extensionLookups.push(githubId);
+        return (
+          extensionAnswers[githubId] ?? foundByName(githubId.slice(2), githubId)
+        );
+      },
+    },
+    renameExtension: (githubId, fullName) => {
+      extensionRenames.push([githubId, fullName]);
+      for (const productId of Object.keys(links)) {
+        if (idOf(productId) === githubId) links[productId] = fullName;
+      }
+    },
     git: {
       sync: async (fullName) => {
         synced.push(fullName);
@@ -505,13 +550,7 @@ function setUp(options: Options = {}) {
               name: listed.name,
               createdAt: NOW,
               updatedAt: NOW,
-              extension:
-                options.extensions?.[listed.id] === undefined
-                  ? null
-                  : {
-                      fullName: options.extensions[listed.id] ?? "",
-                      githubId: `X_${listed.id}`,
-                    },
+              extension: linkOf(listed.id),
               workItemCount: 0,
               repositories: listed.repositories.map((fullName) => ({
                 id: `row-${fullName}`,
@@ -625,9 +664,9 @@ function setUp(options: Options = {}) {
     checkExtensions: createCheckRegisteredExtensions({
       products: {
         listLiveExtensions: () =>
-          Object.values(options.extensions ?? {}).map((fullName) => ({
+          Object.entries(links).map(([productId, fullName]) => ({
             fullName,
-            githubId: `X_${fullName}`,
+            githubId: idOf(productId),
           })),
       },
       checks: extensionChecks,
@@ -685,6 +724,10 @@ function setUp(options: Options = {}) {
     extensionReads,
     extensionStages,
     extensionChecks,
+    extensionAnswers,
+    extensionLookups,
+    extensionRenames,
+    links,
   };
 }
 
@@ -910,7 +953,7 @@ describe("checking the extension repository", () => {
 
       await startNext();
 
-      expect(extensionChecks.last("acme/kit")?.kind).toBe("checked");
+      expect(extensionChecks.last("X_acme/kit")?.kind).toBe("checked");
     });
   });
 
@@ -934,7 +977,7 @@ describe("checking the extension repository", () => {
 
     await startNext();
 
-    expect([blocks.list(), extensionChecks.last("acme/kit")?.kind]).toEqual([
+    expect([blocks.list(), extensionChecks.last("X_acme/kit")?.kind]).toEqual([
       [],
       "checked",
     ]);
@@ -949,7 +992,317 @@ describe("checking the extension repository", () => {
 
     await startNext();
 
-    expect(extensionChecks.last("acme/kit")?.kind).toBe("checked");
+    expect(extensionChecks.last("X_acme/kit")?.kind).toBe("checked");
+  });
+});
+
+describe("re-validating the extension repository by its GitHub id", () => {
+  const LINKED: Options = {
+    candidates: [ITEM_A],
+    extensions: { web: "acme/kit" },
+  };
+  const KIT_ID = "X_acme/kit";
+  const BROKEN: ProductStageRead = {
+    ok: false,
+    issues: [{ file: "mcp.json", problem: "not_json" }],
+  };
+
+  // ID で引いた、使ってよい拡張リポジトリに、`overrides` を重ねた答え。null は、見つからない。
+  function answer(
+    overrides: Partial<GithubRepository> | null,
+  ): GithubAnswer<FoundRepository> {
+    const found = foundByName("acme/kit", KIT_ID);
+    if (!found.ok) return found;
+    return {
+      ok: true,
+      value: {
+        ...found.value,
+        repository:
+          overrides === null || found.value.repository === null
+            ? null
+            : { ...found.value.repository, ...overrides },
+      },
+    };
+  }
+
+  test("asks GitHub by the id the product links, and starts when it is usable", async () => {
+    const world = setUp(LINKED);
+
+    const result = await world.startNext();
+
+    expect([result, world.extensionLookups]).toEqual([
+      { started: "item-a" },
+      [KIT_ID],
+    ]);
+  });
+
+  test.each<[string, GithubAnswer<FoundRepository>]>([
+    [
+      "transferred to an owner outside",
+      answer({ owner: { kind: "user", login: "someone" } }),
+    ],
+    ["archived", answer({ isArchived: true })],
+    ["without the push permission", answer({ permission: "READ" })],
+    ["gone", answer(null)],
+  ])(
+    "blocks the item when the extension repository is %s",
+    async (_case, found) => {
+      const world = setUp({ ...LINKED, extensionAnswers: { [KIT_ID]: found } });
+
+      const result = await world.startNext();
+
+      expect([result, world.blocks.get("item-a"), world.added]).toEqual([
+        { idle: "nothing_to_start" },
+        { reason: "extension_unavailable", repository: "acme/kit" },
+        [],
+      ]);
+    },
+  );
+
+  test("neither syncs nor reads an extension repository that was denied", async () => {
+    const world = setUp({
+      ...LINKED,
+      extensionAnswers: { [KIT_ID]: answer({ isArchived: true }) },
+    });
+
+    await world.startNext();
+
+    expect([world.synced, world.extensionReads]).toEqual([["acme/web"], []]);
+  });
+
+  test("remembers why it was denied, for the row of the settings screen", async () => {
+    const world = setUp({
+      ...LINKED,
+      extensionAnswers: {
+        [KIT_ID]: answer({ owner: { kind: "user", login: "someone" } }),
+      },
+    });
+
+    await world.startNext();
+
+    expect(world.extensionChecks.last(KIT_ID)).toEqual({
+      kind: "denied",
+      reason: "owner_outside",
+    });
+  });
+
+  test("starts the item of a product whose extension repository is usable", async () => {
+    const world = setUp({
+      candidates: [ITEM_A, ITEM_B],
+      extensions: { web: "acme/kit" },
+      extensionAnswers: { [KIT_ID]: answer({ isArchived: true }) },
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-b" });
+  });
+
+  test("removes the mark when the extension repository is usable again", async () => {
+    const world = setUp({
+      ...LINKED,
+      extensionAnswers: { [KIT_ID]: answer({ isArchived: true }) },
+    });
+    await world.startNext();
+    world.clock.now = new Date(world.clock.now.getTime() + RECHECK_WAIT_MS);
+    delete world.extensionAnswers[KIT_ID];
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  describe("when the extension repository was renamed", () => {
+    const RENAMED = {
+      ...LINKED,
+      extensionAnswers: { [KIT_ID]: answer({ fullName: "acme/kit-new" }) },
+    };
+
+    test("writes the new name back to the product", async () => {
+      const world = setUp(RENAMED);
+
+      await world.startNext();
+
+      expect(world.extensionRenames).toEqual([[KIT_ID, "acme/kit-new"]]);
+    });
+
+    test("syncs and reads the extension repository under the new name", async () => {
+      const world = setUp(RENAMED);
+
+      await world.startNext();
+
+      expect([world.synced.toSorted(), world.extensionReads]).toEqual([
+        ["acme/kit-new", "acme/web"],
+        ["acme/kit-new"],
+      ]);
+    });
+
+    test("pins the new name in the run", async () => {
+      const world = setUp(RENAMED);
+
+      await world.startNext();
+
+      expect(world.added[0]?.extensionRepository).toBe("acme/kit-new");
+    });
+
+    test("follows the id when the old name has since become another repository", async () => {
+      // 結んだ名前は、別のリポジトリのものになった。ID が指す今の名前だけを使う。
+      const world = setUp(RENAMED);
+      world.syncResults["acme/kit"] = { ok: false, detail: "someone else's" };
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+  });
+
+  describe("when GitHub cannot be asked", () => {
+    const OFFLINE: Options = {
+      ...LINKED,
+      extensionAnswers: {
+        [KIT_ID]: { ok: false, failure: "gh_network" },
+      },
+    };
+
+    test("starts nothing and gives the reason of the failure", async () => {
+      const world = setUp(OFFLINE);
+
+      expect([await world.startNext(), world.added]).toEqual([
+        { idle: "gh_network" },
+        [],
+      ]);
+    });
+
+    test("puts no mark on the item, since the repository is not the problem", async () => {
+      const world = setUp(OFFLINE);
+
+      await world.startNext();
+
+      expect(world.blocks.list()).toEqual([]);
+    });
+
+    test("does not run the extension repository it could not verify", async () => {
+      const world = setUp(OFFLINE);
+
+      await world.startNext();
+
+      expect(world.extensionReads).toEqual([]);
+    });
+
+    test("maps a logged-out gh to its own reason", async () => {
+      const world = setUp({
+        ...LINKED,
+        extensionAnswers: {
+          [KIT_ID]: { ok: false, failure: "gh_unauthenticated" },
+        },
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "gh_not_logged_in" });
+    });
+
+    test("starts once GitHub answers again", async () => {
+      const world = setUp(OFFLINE);
+      await world.startNext();
+      delete world.extensionAnswers[KIT_ID];
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+  });
+
+  describe("the reuse of a usable answer", () => {
+    const BROKEN_LINKED: Options = {
+      ...LINKED,
+      extensionStages: { "acme/kit": BROKEN },
+    };
+
+    test("asks GitHub once for the items of one product in a round", async () => {
+      const world = setUp({
+        candidates: [ITEM_A, candidate("item-c", 2)],
+        extensions: { web: "acme/kit" },
+        extensionStages: { "acme/kit": BROKEN },
+      });
+
+      await world.startNext();
+
+      expect(world.extensionLookups).toEqual([KIT_ID]);
+    });
+
+    test("does not ask again within ten minutes", async () => {
+      const world = setUp(BROKEN_LINKED);
+      await world.startNext();
+      world.clock.now = new Date(world.clock.now.getTime() + RECHECK_WAIT_MS);
+
+      await world.startNext();
+
+      expect(world.extensionLookups).toEqual([KIT_ID]);
+    });
+
+    test("asks again after ten minutes, and notices a transfer", async () => {
+      const world = setUp(BROKEN_LINKED);
+      await world.startNext();
+      world.clock.now = new Date(world.clock.now.getTime() + 10 * 60_000);
+      world.extensionAnswers[KIT_ID] = answer({
+        owner: { kind: "user", login: "someone" },
+      });
+      await world.startNext();
+
+      expect(world.extensionChecks.last(KIT_ID)).toEqual({
+        kind: "denied",
+        reason: "owner_outside",
+      });
+    });
+  });
+
+  describe("when the link changes while the item is starting", () => {
+    test("does not start the item, because what was checked is not what is linked", async () => {
+      const world = setUp({
+        ...LINKED,
+        relinkAfterBranchCheck: { web: "acme/other-kit" },
+      });
+
+      expect([await world.startNext(), world.added]).toEqual([
+        { idle: "nothing_to_start" },
+        [],
+      ]);
+    });
+
+    test("puts no mark on the item", async () => {
+      const world = setUp({
+        ...LINKED,
+        relinkAfterBranchCheck: { web: "acme/other-kit" },
+      });
+      await world.startNext();
+
+      expect(world.blocks.list()).toEqual([]);
+    });
+  });
+});
+
+describe("the wait of each kind of mark", () => {
+  const BROKEN: ProductStageRead = {
+    ok: false,
+    issues: [{ file: "mcp.json", problem: "not_json" }],
+  };
+
+  test("does not make the config of an item wait because its extension repository is broken", async () => {
+    const world = setUp({
+      candidates: [ITEM_A],
+      extensions: { web: "acme/kit" },
+      extensionStages: { "acme/kit": BROKEN },
+    });
+    await world.startNext();
+    world.clock.now = new Date(world.clock.now.getTime() + TICK_MS);
+
+    await world.startNext();
+
+    expect(world.synced.filter((name) => name === "acme/web")).toEqual([
+      "acme/web",
+      "acme/web",
+    ]);
+  });
+
+  test("does not skip the access check of an item because its config is missing", async () => {
+    const world = setUp({ candidates: [ITEM_A], configs: {} });
+    await world.startNext();
+    world.clock.now = new Date(world.clock.now.getTime() + TICK_MS);
+
+    await world.startNext();
+
+    expect(world.checked.length).toBe(2);
   });
 });
 

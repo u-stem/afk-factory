@@ -71,8 +71,16 @@ export type StartBlocks = {
   }[];
 };
 
-// 印の分類。リポジトリを使ってはいけない印は、設定のファイルと拡張リポジトリの印のどちらでもないもの。
-function kindOf(block: StartBlock): "access" | "config" | "extension" {
+/**
+ * 印の分類。リポジトリを使ってはいけない印は、設定のファイルと拡張リポジトリの印のどちらでもないもの。
+ *
+ * 間隔を置いて確かめ直す仕組みは、それぞれ、自分の分類の印だけを見る。別の分類の印のために、確かめを飛ばさないため。
+ *
+ * @param block 着手できない印。
+ */
+export function startBlockKind(
+  block: Pick<StartBlock, "reason">,
+): "access" | "config" | "extension" {
   switch (block.reason) {
     case "missing_config":
     case "invalid_config":
@@ -106,7 +114,7 @@ export function createStartBlocks(): StartBlocks {
       const name = repository.toLowerCase();
       for (const [workItemId, block] of blocks) {
         if (
-          kindOf(block) === "access" &&
+          startBlockKind(block) === "access" &&
           block.repository.toLowerCase() === name
         ) {
           blocks.delete(workItemId);
@@ -129,7 +137,7 @@ export function createStartBlocks(): StartBlocks {
       const name = repository.toLowerCase();
       for (const [workItemId, block] of blocks) {
         if (
-          kindOf(block) === "extension" &&
+          startBlockKind(block) === "extension" &&
           block.repository.toLowerCase() === name
         ) {
           blocks.delete(workItemId);

@@ -14,9 +14,24 @@ const INVALID = {
 
 describe("extensionBlockerTitle", () => {
   test("says that the repository cannot be synced", () => {
-    expect(extensionBlockerTitle({ kind: "unavailable" })).toBe(
+    expect(extensionBlockerTitle({ kind: "unavailable", cause: "sync" })).toBe(
       "拡張リポジトリを取り込めません",
     );
+  });
+
+  test("says that the repository has no commit", () => {
+    expect(extensionBlockerTitle({ kind: "unavailable", cause: "empty" })).toBe(
+      "拡張リポジトリにコミットがありません",
+    );
+  });
+
+  test.each([
+    ["not_found", "拡張リポジトリが見つかりません"],
+    ["owner_outside", "拡張リポジトリの持ち主が変わりました"],
+    ["no_push", "拡張リポジトリに push する権限がありません"],
+    ["archived", "拡張リポジトリがアーカイブされています"],
+  ] as const)("says why GitHub denied it for %s", (cause, title) => {
+    expect(extensionBlockerTitle({ kind: "unavailable", cause })).toBe(title);
   });
 
   test("says that the contents are not valid", () => {
@@ -28,7 +43,9 @@ describe("extensionBlockerTitle", () => {
 
 describe("extensionBlockerGuidance", () => {
   test("tells to check that the repository is there and visible", () => {
-    expect(extensionBlockerGuidance({ kind: "unavailable" })).toEqual([
+    expect(
+      extensionBlockerGuidance({ kind: "unavailable", cause: "sync" }),
+    ).toEqual([
       plain(
         "拡張リポジトリが消えていないか、gh のログインで見えるかを確かめてから、",
       ),
@@ -36,6 +53,34 @@ describe("extensionBlockerGuidance", () => {
       plain("を押してください。"),
     ]);
   });
+
+  test("tells to add a first commit to an empty repository", () => {
+    expect(
+      extensionBlockerGuidance({ kind: "unavailable", cause: "empty" }),
+    ).toEqual([
+      plain(
+        "拡張リポジトリに最初のコミットを足して、既定のブランチに入れてから、",
+      ),
+      quotedLabel("再確認"),
+      plain("を押してください。"),
+    ]);
+  });
+
+  test.each([
+    ["not_found"],
+    ["owner_outside"],
+    ["no_push"],
+    ["archived"],
+  ] as const)(
+    "offers to link another repository when GitHub denied it for %s",
+    (cause) => {
+      const parts = extensionBlockerGuidance({ kind: "unavailable", cause });
+
+      expect(parts.at(-1)).toEqual(
+        plain("を押すか、別のリポジトリに結び直してください。"),
+      );
+    },
+  );
 
   test("tells to fix the files above and put them on the default branch", () => {
     expect(extensionBlockerGuidance(INVALID)).toEqual([

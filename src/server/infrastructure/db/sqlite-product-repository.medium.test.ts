@@ -1508,6 +1508,42 @@ describe("listLiveExtensions", () => {
   });
 });
 
+describe("renameExtension", () => {
+  const RENAMED = { fullName: "acme/blog-kit-new", githubId: "R_kit" };
+
+  test("writes the new name to every product that links the id, live or deleted", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.add(product("q"));
+    repository.setExtension("p", EXTENSION);
+    repository.setExtension("q", EXTENSION);
+    repository.markDeleted("q", DELETED_AT);
+
+    repository.renameExtension("R_kit", RENAMED.fullName);
+
+    expect(repository.listExtensionRepositories()).toEqual([RENAMED, RENAMED]);
+  });
+
+  test("leaves the extension of another id alone", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.setExtension("p", OTHER_EXTENSION);
+
+    repository.renameExtension("R_kit", RENAMED.fullName);
+
+    expect(repository.listExtensionRepositories()).toEqual([OTHER_EXTENSION]);
+  });
+
+  test("leaves a product without an extension without one", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+
+    repository.renameExtension("R_kit", RENAMED.fullName);
+
+    expect(repository.findById("p")?.extension).toBeNull();
+  });
+});
+
 describe("listExtensionRepositories and listWorkRepositories", () => {
   test("lists the extension repositories of every product, deleted ones included", () => {
     const repository = createSqliteProductRepository(db);

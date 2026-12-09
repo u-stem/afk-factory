@@ -257,7 +257,9 @@ beforeEach(() => {
       products: productRepository,
       extensionChecks: {
         forget: () => undefined,
-        beginRound: () => ({ check: async () => ({ kind: "unsynced" }) }),
+        beginRound: () => ({
+          check: async () => ({ kind: "unsynced", empty: false }),
+        }),
       },
       blocks,
       gitTurn: (task) => task(),
@@ -277,7 +279,9 @@ beforeEach(() => {
         clock: systemClock,
       }),
       configs: {
-        beginRound: () => ({ check: async () => ({ kind: "unsynced" }) }),
+        beginRound: () => ({
+          check: async () => ({ kind: "unsynced", empty: false }),
+        }),
       },
       blocks,
       gitTurn: (task) => task(),

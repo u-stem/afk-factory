@@ -488,6 +488,10 @@ const repositoryConfigs = createRepositoryConfigs({
 // 拡張を読むときは、作業するリポジトリの拡張と同じに、このサーバー自身の MCP の入口を指すサーバーを捨てる。
 const productExtensionChecks = createProductExtensionChecks({
   git,
+  github: githubRepositories,
+  renameExtension: (githubId, fullName) => {
+    productRepository.renameExtension(githubId, fullName);
+  },
   readStage: (fullName, sha) =>
     readProductStage(git, fullName, sha, [
       server.port ?? PRODUCTION_PORT,

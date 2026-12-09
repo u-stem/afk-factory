@@ -1,6 +1,10 @@
 import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
 
-/** 複製を最新にした結果。失敗なら、その理由を人が読める文で持つ。 */
+/**
+ * 複製を最新にした結果。失敗なら、その理由を人が読める文で持つ。
+ *
+ * `empty` は、origin にコミットが1つもないために失敗したこと。それ以外の失敗では、ない。
+ */
 type SyncResult =
   | {
       readonly ok: true;
@@ -9,7 +13,11 @@ type SyncResult =
       /** 求めたブランチの先頭。求めなかったか、origin にブランチがなければ、ない。 */
       readonly branchHead?: string;
     }
-  | { readonly ok: false; readonly detail: string };
+  | {
+      readonly ok: false;
+      readonly detail: string;
+      readonly empty?: boolean;
+    };
 
 /**
  * コミットの木の中の1つの項目。

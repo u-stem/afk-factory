@@ -224,12 +224,12 @@ export function createGetFactory(deps: {
     return deps.products
       .listLiveExtensions()
       .some(
-        ({ fullName }) =>
-          deps.extensionChecks.last(fullName) === undefined &&
+        ({ githubId }) =>
+          deps.extensionChecks.last(githubId) === undefined &&
           now -
             Math.max(
               startedAtMs,
-              deps.extensionChecks.requestedAt(fullName) ?? 0,
+              deps.extensionChecks.requestedAt(githubId) ?? 0,
             ) <
             UNREAD_CONFIG_POLLING_MS,
       );

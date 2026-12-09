@@ -50,6 +50,8 @@ function setUp(
     works?: readonly RepositoryOwner[];
     // 名前で引いたときの答え。
     byName?: (fullName: string) => GithubAnswer<FoundRepository>;
+    // 最初に読んだ後、GitHub の答えを待つ間に結び直された拡張リポジトリ。書き込みの直前に読むと、これが見える。
+    linkedMeanwhile?: ProductExtension;
   } = {},
 ) {
   const {
@@ -70,9 +72,17 @@ function setUp(
     reason: "extension_unavailable",
     repository: "acme/old-kit",
   });
+  let reads = 0;
   const setProductExtension = createSetProductExtension({
     repository: {
-      findById: () => stored,
+      findById: () => {
+        reads += 1;
+        return reads > 1 &&
+          stored !== undefined &&
+          options.linkedMeanwhile !== undefined
+          ? { ...stored, extension: options.linkedMeanwhile }
+          : stored;
+      },
       listWorkRepositories: () => works,
       setExtension: (productId, extension, mode) => {
         set.push({ productId, extension });
@@ -91,8 +101,8 @@ function setUp(
       },
     },
     extensionChecks: {
-      forget: (fullName) => {
-        forgotten.push(fullName);
+      forget: (githubId) => {
+        forgotten.push(githubId);
       },
     },
     blocks,
@@ -355,12 +365,22 @@ describe("createSetProductExtension", () => {
       extension: { fullName: "acme/old-kit", githubId: "R_old" },
     };
 
-    test("forgets the memory of the new extension repository by the name GitHub gave", async () => {
+    test("forgets the memory of the new extension repository by its GitHub id", async () => {
       const { setProductExtension, forgotten } = setUp();
 
       await setProductExtension("product-a", { githubId: "R_kit" });
 
-      expect(forgotten).toEqual(["Acme/Blog-Kit"]);
+      expect(forgotten).toEqual(["R_kit"]);
+    });
+
+    test("clears the marks of the repository linked just before it wrote, not the one it read first", async () => {
+      const { setProductExtension, blocks } = setUp({
+        linkedMeanwhile: { fullName: "acme/old-kit", githubId: "R_old" },
+      });
+
+      await setProductExtension("product-a", { githubId: "R_kit" });
+
+      expect(blocks.list()).toEqual([]);
     });
 
     test("has the start checked", async () => {

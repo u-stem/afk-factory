@@ -24,6 +24,7 @@ function setUp(result: "restored" | "not_found" | "name_taken") {
     clearExtension: () => "cleared",
     listExtensionRepositories: () => [],
     listLiveExtensions: () => [],
+    renameExtension: () => {},
     listWorkRepositories: () => [],
   };
   return createRestoreProduct({ repository });

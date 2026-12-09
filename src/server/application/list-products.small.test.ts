@@ -28,6 +28,7 @@ describe("createListProducts", () => {
       clearExtension: () => "cleared",
       listExtensionRepositories: () => [],
       listLiveExtensions: () => [],
+      renameExtension: () => {},
       listWorkRepositories: () => [],
     };
 

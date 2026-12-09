@@ -91,7 +91,13 @@ export function ExtensionBlockerStatus({
       {blocker !== null && (
         <HeightReveal key="blocker">
           <RowPresence>
-            <StateSwap swapKey={blocker.kind}>
+            <StateSwap
+              swapKey={
+                blocker.kind === "unavailable"
+                  ? `unavailable:${blocker.cause}`
+                  : blocker.kind
+              }
+            >
               <RowNotice
                 icon={blocker.kind === "unavailable" ? BanIcon : FileXIcon}
                 subject={fullName}

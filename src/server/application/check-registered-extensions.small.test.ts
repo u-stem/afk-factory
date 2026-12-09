@@ -8,17 +8,20 @@ import type {
 
 const VALID: ExtensionCheckOutcome = {
   kind: "checked",
+  fullName: "acme/kit",
   sha: "a".repeat(40),
   verdict: { kind: "valid" },
 };
 
 function setUp(options: {
+  /** 結んだ拡張リポジトリの名前。GitHub の ID は、同じ名前に同じものを振る(大文字と小文字は区別しない)。 */
   readonly extensions: readonly string[];
+  /** GitHub の ID ごとの、最後の答え。 */
   readonly last?: Readonly<Record<string, ExtensionCheckOutcome>>;
 }) {
   const calls: { fullName: string; throttle: boolean }[] = [];
   const round: ExtensionRound = {
-    check: async (fullName, { throttle }) => {
+    check: async ({ fullName }, { throttle }) => {
       calls.push({ fullName, throttle });
       return VALID;
     },
@@ -26,12 +29,12 @@ function setUp(options: {
   const check = createCheckRegisteredExtensions({
     products: {
       listLiveExtensions: () =>
-        options.extensions.map((fullName, index) => ({
+        options.extensions.map((fullName) => ({
           fullName,
-          githubId: `X_${index}`,
+          githubId: `X_${fullName.toLowerCase()}`,
         })),
     },
-    checks: { last: (fullName) => options.last?.[fullName] },
+    checks: { last: (githubId) => options.last?.[githubId] },
   });
   return { run: () => check(round), calls };
 }
@@ -59,7 +62,7 @@ describe("createCheckRegisteredExtensions", () => {
   test("does not check a repository that is known to be valid", async () => {
     const world = setUp({
       extensions: ["acme/kit"],
-      last: { "acme/kit": VALID },
+      last: { "X_acme/kit": VALID },
     });
 
     await world.run();
@@ -68,11 +71,13 @@ describe("createCheckRegisteredExtensions", () => {
   });
 
   test.each([
-    ["not synced", { kind: "unsynced" }],
+    ["not synced", { kind: "unsynced", empty: false }],
+    ["denied", { kind: "denied", reason: "archived" }],
     [
       "invalid",
       {
         kind: "checked",
+        fullName: "acme/kit",
         sha: "a".repeat(40),
         verdict: {
           kind: "invalid",
@@ -88,7 +93,7 @@ describe("createCheckRegisteredExtensions", () => {
     async (_case, last) => {
       const world = setUp({
         extensions: ["acme/kit"],
-        last: { "acme/kit": last },
+        last: { "X_acme/kit": last },
       });
 
       await world.run();

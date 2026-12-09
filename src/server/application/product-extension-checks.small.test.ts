@@ -1,13 +1,20 @@
 import { describe, expect, test } from "bun:test";
 
+import type {
+  FoundRepository,
+  GithubAnswer,
+} from "@/server/application/ports/github-repositories";
 import type { ProductStageRead } from "@/server/application/ports/product-stage";
 import { createProductExtensionChecks } from "@/server/application/product-extension-checks";
 import { BLOCKED_RECHECK_MS } from "@/server/application/repository-configs";
 import type { StageExtensions } from "@/server/domain/extension";
+import { GITHUB_CACHE_MAX_AGE_MS } from "@/server/domain/github-cache";
+import type { GithubRepository } from "@/server/domain/repository-access";
 
 const SHA = "a".repeat(40);
 const NEW_SHA = "b".repeat(40);
-const KIT = "acme/kit";
+const KIT = { fullName: "acme/kit", githubId: "R_kit" };
+const VIEWER = "me";
 
 const FACTORY_SETUP: StageExtensions = {
   stage: "factory",
@@ -43,25 +50,66 @@ function productStage(
   };
 }
 
-function setUp(
-  options: {
-    readonly synced?: boolean;
-    readonly read?: ProductStageRead;
-    readonly readError?: Error;
-  } = {},
-) {
+// 使ってよい、自分のリポジトリ。
+const USABLE: GithubRepository = {
+  githubId: KIT.githubId,
+  fullName: KIT.fullName,
+  isPrivate: true,
+  isArchived: false,
+  permission: "WRITE",
+  owner: { kind: "user", login: VIEWER },
+};
+
+type Options = {
+  readonly synced?: boolean;
+  /** 同期の失敗が、コミットのない origin によること。 */
+  readonly emptyOrigin?: boolean;
+  readonly read?: ProductStageRead;
+  readonly readError?: Error;
+  /** GitHub が答えるリポジトリ。省くと、使ってよいもの。null は、見つからない。 */
+  readonly repository?: GithubRepository | null;
+  /** GitHub に問い合わせられない失敗。 */
+  readonly ghFailure?: "gh_unauthenticated" | "gh_network";
+};
+
+function setUp(options: Options = {}) {
   const clock = { now: new Date("2026-12-09T09:00:00.000Z") };
   const head = { sha: SHA };
-  const calls = { syncs: 0, reads: 0 };
+  const calls = { syncs: 0, reads: 0, lookups: 0 };
+  const synced: string[] = [];
+  const renames: [string, string][] = [];
   const errors: unknown[] = [];
+  const github = {
+    repository: options.repository === undefined ? USABLE : options.repository,
+    failure: options.ghFailure,
+  };
   const checks = createProductExtensionChecks({
     git: {
-      sync: async () => {
+      sync: async (fullName) => {
         calls.syncs += 1;
-        return options.synced === false
-          ? { ok: false, detail: "offline" }
-          : { ok: true, defaultBranch: "main", sha: head.sha };
+        synced.push(fullName);
+        if (options.synced !== false) {
+          return { ok: true, defaultBranch: "main", sha: head.sha };
+        }
+        return options.emptyOrigin === true
+          ? { ok: false, detail: "origin has no default branch", empty: true }
+          : { ok: false, detail: "offline" };
       },
+    },
+    github: {
+      findById: async (): Promise<GithubAnswer<FoundRepository>> => {
+        calls.lookups += 1;
+        if (github.failure !== undefined) {
+          return { ok: false, failure: github.failure };
+        }
+        return {
+          ok: true,
+          value: { viewerLogin: VIEWER, repository: github.repository },
+        };
+      },
+    },
+    renameExtension: (githubId, fullName) => {
+      renames.push([githubId, fullName]);
     },
     readStage: async () => {
       calls.reads += 1;
@@ -77,7 +125,7 @@ function setUp(
   const later = (ms: number) => {
     clock.now = new Date(clock.now.getTime() + ms);
   };
-  return { checks, calls, errors, head, later, clock };
+  return { checks, calls, synced, renames, errors, head, github, later, clock };
 }
 
 describe("createProductExtensionChecks", () => {
@@ -86,6 +134,7 @@ describe("createProductExtensionChecks", () => {
 
     expect(await checks.beginRound().check(KIT, { throttle: false })).toEqual({
       kind: "checked",
+      fullName: "acme/kit",
       sha: SHA,
       verdict: { kind: "valid" },
     });
@@ -98,6 +147,7 @@ describe("createProductExtensionChecks", () => {
 
     expect(await checks.beginRound().check(KIT, { throttle: false })).toEqual({
       kind: "checked",
+      fullName: "acme/kit",
       sha: SHA,
       verdict: {
         kind: "invalid",
@@ -177,6 +227,16 @@ describe("createProductExtensionChecks", () => {
 
     expect(await checks.beginRound().check(KIT, { throttle: false })).toEqual({
       kind: "unsynced",
+      empty: false,
+    });
+  });
+
+  test("tells an origin without a commit from any other sync failure", async () => {
+    const { checks } = setUp({ synced: false, emptyOrigin: true });
+
+    expect(await checks.beginRound().check(KIT, { throttle: false })).toEqual({
+      kind: "unsynced",
+      empty: true,
     });
   });
 
@@ -185,7 +245,10 @@ describe("createProductExtensionChecks", () => {
 
     const outcome = await checks.beginRound().check(KIT, { throttle: false });
 
-    expect([outcome, errors.length]).toEqual([{ kind: "unsynced" }, 1]);
+    expect([outcome, errors.length]).toEqual([
+      { kind: "unsynced", empty: false },
+      1,
+    ]);
   });
 
   test("syncs a repository once per round, whatever the throttle", async () => {
@@ -198,14 +261,19 @@ describe("createProductExtensionChecks", () => {
     expect(calls.syncs).toBe(1);
   });
 
-  test("treats names that differ only in case as the same repository in a round", async () => {
+  test("treats two links with the same GitHub id as one repository in a round", async () => {
     const { checks, calls } = setUp();
     const round = checks.beginRound();
 
-    await round.check("acme/kit", { throttle: false });
-    await round.check("Acme/Kit", { throttle: false });
+    await round.check(KIT, { throttle: false });
+    await round.check(
+      { fullName: "Acme/Old-Name", githubId: KIT.githubId },
+      {
+        throttle: false,
+      },
+    );
 
-    expect(calls.syncs).toBe(1);
+    expect([calls.syncs, calls.lookups]).toEqual([1, 1]);
   });
 
   test("syncs again in the next round when not throttled", async () => {
@@ -265,7 +333,12 @@ describe("createProductExtensionChecks", () => {
 
     expect([calls.reads, outcome]).toEqual([
       2,
-      { kind: "checked", sha: NEW_SHA, verdict: { kind: "valid" } },
+      {
+        kind: "checked",
+        fullName: "acme/kit",
+        sha: NEW_SHA,
+        verdict: { kind: "valid" },
+      },
     ]);
   });
 
@@ -278,19 +351,335 @@ describe("createProductExtensionChecks", () => {
     expect(calls.reads).toBe(2);
   });
 
+  test("does not keep a verdict that has a file it could not read", async () => {
+    const { checks, calls } = setUp({
+      read: {
+        ok: false,
+        issues: [{ file: "mcp.json", problem: "unreadable" }],
+      },
+    });
+    await checks.beginRound().check(KIT, { throttle: false });
+
+    await checks.beginRound().check(KIT, { throttle: false });
+
+    expect(calls.reads).toBe(2);
+  });
+
+  test("keeps a verdict whose other files are broken", async () => {
+    const { checks, calls } = setUp({
+      read: { ok: false, issues: [{ file: "mcp.json", problem: "not_json" }] },
+    });
+    await checks.beginRound().check(KIT, { throttle: false });
+
+    await checks.beginRound().check(KIT, { throttle: false });
+
+    expect(calls.reads).toBe(1);
+  });
+
+  describe("the access check by GitHub id", () => {
+    test("answers denied, without syncing, when the owner is outside", async () => {
+      const { checks, calls } = setUp({
+        repository: { ...USABLE, owner: { kind: "user", login: "someone" } },
+      });
+
+      const outcome = await checks.beginRound().check(KIT, { throttle: false });
+
+      expect([outcome, calls.syncs]).toEqual([
+        { kind: "denied", reason: "owner_outside" },
+        0,
+      ]);
+    });
+
+    test("answers denied when the repository is archived", async () => {
+      const { checks } = setUp({
+        repository: { ...USABLE, isArchived: true },
+      });
+
+      expect(await checks.beginRound().check(KIT, { throttle: false })).toEqual(
+        { kind: "denied", reason: "archived" },
+      );
+    });
+
+    test("answers denied when the push permission is lost", async () => {
+      const { checks } = setUp({
+        repository: { ...USABLE, permission: "READ" },
+      });
+
+      expect(await checks.beginRound().check(KIT, { throttle: false })).toEqual(
+        { kind: "denied", reason: "no_push" },
+      );
+    });
+
+    test("answers not_found when the id no longer resolves", async () => {
+      const { checks, calls } = setUp({ repository: null });
+
+      const outcome = await checks.beginRound().check(KIT, { throttle: false });
+
+      expect([outcome, calls.syncs]).toEqual([
+        { kind: "denied", reason: "not_found" },
+        0,
+      ]);
+    });
+
+    test("remembers the denial as the last outcome", async () => {
+      const { checks } = setUp({ repository: { ...USABLE, isArchived: true } });
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      expect(checks.last(KIT.githubId)).toEqual({
+        kind: "denied",
+        reason: "archived",
+      });
+    });
+
+    test("answers a denial from the last outcome within the recheck wait when throttled", async () => {
+      const { checks, calls, later } = setUp({
+        repository: { ...USABLE, isArchived: true },
+      });
+      await checks.beginRound().check(KIT, { throttle: false });
+      later(BLOCKED_RECHECK_MS - 1);
+
+      await checks.beginRound().check(KIT, { throttle: true });
+
+      expect(calls.lookups).toBe(1);
+    });
+
+    test("asks GitHub again after a denial, once the recheck wait has passed", async () => {
+      const { checks, calls, github, later } = setUp({
+        repository: { ...USABLE, isArchived: true },
+      });
+      await checks.beginRound().check(KIT, { throttle: false });
+      later(BLOCKED_RECHECK_MS);
+      github.repository = USABLE;
+
+      const outcome = await checks.beginRound().check(KIT, { throttle: true });
+
+      expect([calls.lookups, outcome.kind]).toEqual([2, "checked"]);
+    });
+
+    test("reuses a fresh allowed answer instead of asking GitHub again", async () => {
+      const { checks, calls, later } = setUp();
+      await checks.beginRound().check(KIT, { throttle: false });
+      later(GITHUB_CACHE_MAX_AGE_MS - 1);
+
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      expect(calls.lookups).toBe(1);
+    });
+
+    test("asks GitHub again once the allowed answer is ten minutes old", async () => {
+      const { checks, calls, later } = setUp();
+      await checks.beginRound().check(KIT, { throttle: false });
+      later(GITHUB_CACHE_MAX_AGE_MS);
+
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      expect(calls.lookups).toBe(2);
+    });
+
+    test("notices a transfer when the allowed answer has gone stale", async () => {
+      const { checks, github, later } = setUp();
+      await checks.beginRound().check(KIT, { throttle: false });
+      github.repository = {
+        ...USABLE,
+        owner: { kind: "user", login: "someone" },
+      };
+      later(GITHUB_CACHE_MAX_AGE_MS);
+
+      expect(await checks.beginRound().check(KIT, { throttle: false })).toEqual(
+        { kind: "denied", reason: "owner_outside" },
+      );
+    });
+
+    test("does not reuse an allowed answer after a denial", async () => {
+      const { checks, calls, github } = setUp();
+      await checks.beginRound().check(KIT, { throttle: false });
+      github.repository = { ...USABLE, isArchived: true };
+      checks.forget(KIT.githubId);
+      await checks.beginRound().check(KIT, { throttle: false });
+      github.repository = USABLE;
+
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      expect(calls.lookups).toBe(3);
+    });
+
+    test("asks GitHub again after forget, however fresh the allowed answer is", async () => {
+      const { checks, calls } = setUp();
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      checks.forget(KIT.githubId);
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      expect(calls.lookups).toBe(2);
+    });
+
+    test("writes the new name back when the repository was renamed", async () => {
+      const { checks, renames } = setUp({
+        repository: { ...USABLE, fullName: "acme/kit-renamed" },
+      });
+
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      expect(renames).toEqual([["R_kit", "acme/kit-renamed"]]);
+    });
+
+    test("syncs and reads under the new name after a rename", async () => {
+      const { checks, synced } = setUp({
+        repository: { ...USABLE, fullName: "acme/kit-renamed" },
+      });
+
+      const outcome = await checks.beginRound().check(KIT, { throttle: false });
+
+      expect([synced, outcome]).toMatchObject([
+        ["acme/kit-renamed"],
+        { kind: "checked", fullName: "acme/kit-renamed" },
+      ]);
+    });
+
+    test("writes nothing back when the name is the same", async () => {
+      const { checks, renames } = setUp();
+
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      expect(renames).toEqual([]);
+    });
+
+    test("writes the rename back once, not on each reuse of the allowed answer", async () => {
+      const { checks, renames } = setUp({
+        repository: { ...USABLE, fullName: "acme/kit-renamed" },
+      });
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      expect(renames.length).toBe(1);
+    });
+
+    test("resolves a link whose name now points at a different repository by its id", async () => {
+      // 古い名前が、別のリポジトリのものになっても、ID の答えだけを使う。
+      const { checks, synced } = setUp({
+        repository: { ...USABLE, fullName: "acme/kit-renamed" },
+      });
+
+      await checks
+        .beginRound()
+        .check(
+          { fullName: "acme/taken-by-someone-else", githubId: KIT.githubId },
+          { throttle: false },
+        );
+
+      expect(synced).toEqual(["acme/kit-renamed"]);
+    });
+  });
+
+  describe("when GitHub cannot be asked", () => {
+    test("answers unverified, without syncing", async () => {
+      const { checks, calls } = setUp({ ghFailure: "gh_network" });
+
+      const outcome = await checks.beginRound().check(KIT, { throttle: false });
+
+      expect([outcome, calls.syncs]).toEqual([
+        { kind: "unverified", failure: "gh_network" },
+        0,
+      ]);
+    });
+
+    test("does not remember the failure as the last outcome", async () => {
+      const { checks } = setUp({ ghFailure: "gh_unauthenticated" });
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      expect(checks.last(KIT.githubId)).toBeUndefined();
+    });
+
+    test("keeps the last outcome it had", async () => {
+      const { checks, github, later } = setUp();
+      await checks.beginRound().check(KIT, { throttle: false });
+      github.failure = "gh_network";
+      later(GITHUB_CACHE_MAX_AGE_MS);
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      expect(checks.last(KIT.githubId)?.kind).toBe("checked");
+    });
+
+    test("does not trust a stale allowed answer", async () => {
+      const { checks, github, later } = setUp();
+      await checks.beginRound().check(KIT, { throttle: false });
+      github.failure = "gh_network";
+      later(GITHUB_CACHE_MAX_AGE_MS);
+
+      expect(await checks.beginRound().check(KIT, { throttle: false })).toEqual(
+        { kind: "unverified", failure: "gh_network" },
+      );
+    });
+
+    test("asks once per round", async () => {
+      const { checks, calls } = setUp({ ghFailure: "gh_network" });
+      const round = checks.beginRound();
+
+      await round.check(KIT, { throttle: false });
+      await round.check(KIT, { throttle: false });
+
+      expect(calls.lookups).toBe(1);
+    });
+
+    test("names the repository and the reason in the report", async () => {
+      const { checks, errors } = setUp({ ghFailure: "gh_network" });
+
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      expect(String(errors[0])).toBe(
+        "Error: could not check the extension repository acme/kit on GitHub: gh_network",
+      );
+    });
+
+    test("reports once within the recheck wait", async () => {
+      const { checks, errors, later } = setUp({ ghFailure: "gh_network" });
+      await checks.beginRound().check(KIT, { throttle: false });
+      later(1000);
+
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      expect(errors.length).toBe(1);
+    });
+
+    test("reports again after the recheck wait", async () => {
+      const { checks, errors, later } = setUp({ ghFailure: "gh_network" });
+      await checks.beginRound().check(KIT, { throttle: false });
+      later(BLOCKED_RECHECK_MS);
+
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      expect(errors.length).toBe(2);
+    });
+
+    test("reports a failure again right after GitHub answered", async () => {
+      const { checks, errors, github } = setUp({ ghFailure: "gh_network" });
+      await checks.beginRound().check(KIT, { throttle: false });
+      github.failure = undefined;
+      await checks.beginRound().check(KIT, { throttle: false });
+      checks.forget(KIT.githubId);
+      github.failure = "gh_network";
+
+      await checks.beginRound().check(KIT, { throttle: false });
+
+      expect(errors.length).toBe(2);
+    });
+  });
+
   describe("last", () => {
     test("is undefined before the first check", () => {
       const { checks } = setUp();
 
-      expect(checks.last(KIT)).toBeUndefined();
+      expect(checks.last(KIT.githubId)).toBeUndefined();
     });
 
     test("is the outcome of the latest check", async () => {
       const { checks } = setUp();
       await checks.beginRound().check(KIT, { throttle: false });
 
-      expect(checks.last(KIT)).toEqual({
+      expect(checks.last(KIT.githubId)).toEqual({
         kind: "checked",
+        fullName: "acme/kit",
         sha: SHA,
         verdict: { kind: "valid" },
       });
@@ -300,14 +689,10 @@ describe("createProductExtensionChecks", () => {
       const { checks } = setUp({ synced: false });
       await checks.beginRound().check(KIT, { throttle: false });
 
-      expect(checks.last(KIT)).toEqual({ kind: "unsynced" });
-    });
-
-    test("ignores the case of the name", async () => {
-      const { checks } = setUp();
-      await checks.beginRound().check("acme/kit", { throttle: false });
-
-      expect(checks.last("ACME/KIT")?.kind).toBe("checked");
+      expect(checks.last(KIT.githubId)).toEqual({
+        kind: "unsynced",
+        empty: false,
+      });
     });
   });
 
@@ -316,37 +701,37 @@ describe("createProductExtensionChecks", () => {
       const { checks, calls } = setUp();
       await checks.beginRound().check(KIT, { throttle: false });
 
-      checks.forget("Acme/Kit");
+      checks.forget(KIT.githubId);
       await checks.beginRound().check(KIT, { throttle: true });
 
-      expect([checks.last(KIT)?.kind, calls.syncs, calls.reads]).toEqual([
-        "checked",
-        2,
-        2,
-      ]);
+      expect([
+        checks.last(KIT.githubId)?.kind,
+        calls.syncs,
+        calls.reads,
+      ]).toEqual(["checked", 2, 2]);
     });
 
     test("leaves no outcome until the next check", async () => {
       const { checks } = setUp();
       await checks.beginRound().check(KIT, { throttle: false });
 
-      checks.forget(KIT);
+      checks.forget(KIT.githubId);
 
-      expect(checks.last(KIT)).toBeUndefined();
+      expect(checks.last(KIT.githubId)).toBeUndefined();
     });
 
     test("notes when the check was asked for", () => {
       const { checks, clock } = setUp();
 
-      checks.forget(KIT);
+      checks.forget(KIT.githubId);
 
-      expect(checks.requestedAt("ACME/kit")).toBe(clock.now.getTime());
+      expect(checks.requestedAt(KIT.githubId)).toBe(clock.now.getTime());
     });
 
     test("has no request time for a repository that was never forgotten", () => {
       const { checks } = setUp();
 
-      expect(checks.requestedAt(KIT)).toBeUndefined();
+      expect(checks.requestedAt(KIT.githubId)).toBeUndefined();
     });
   });
 
