@@ -184,7 +184,7 @@
     - エージェントには、gh のトークンを渡さない
   - 最初のコミットは、システムの一時フォルダの中で作り、どの結果でも消す
     - 利用者の git の設定は読まない
-    - 作者とコミッターは、決まった名前（`TEMPLATE_COMMIT_IDENTITY`）にする
+    - 作者とコミッターは、決まった名前（`FACTORY_IDENTITY`）にする
     - 置き場は `src/server/infrastructure/git/git-extension-template.ts` である
   - push は、ほかの push と同じ道で、gh のログインを借りる
     - 作った直後の push が、リポジトリが見つからないという文で断られたときは、一定の時間を置いて、1度だけ送り直す

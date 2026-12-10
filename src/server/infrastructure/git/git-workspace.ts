@@ -18,6 +18,7 @@ import type {
   TreeDiffEntry,
   TreeEntry,
 } from "@/server/application/ports/git-workspace";
+import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
 import {
   isSafeBranchName,
   type MergeIdentity,
@@ -37,7 +38,6 @@ import {
   splitNul,
   treeDiffEntries,
 } from "@/server/infrastructure/git/diff-output";
-import { TEMPLATE_COMMIT_IDENTITY } from "@/server/infrastructure/git/git-extension-template";
 import {
   isAtLeast,
   MERGE_TREE_WRITE_TREE_VERSION,
@@ -141,12 +141,13 @@ const MERGE_CONFIG = [
 const RESOLUTION_BASE_MESSAGE =
   "Merge the target into the head for the resolution of the conflict";
 
-// 作業の起点(M0)の作者とコミッターと日時。利用者の名前を残さず、同じ入力から同じコミットにするため、決まった値にする。
+// 作業の起点(M0)の作者とコミッターと日時。M0 は push しない。
+// 利用者の git の設定に左右されず、同じ入力から同じ SHA になるよう、ファクトリーの名前と決まった日時にする。
 const RESOLUTION_BASE_ENV: Readonly<Record<string, string>> = {
-  GIT_AUTHOR_NAME: TEMPLATE_COMMIT_IDENTITY.name,
-  GIT_AUTHOR_EMAIL: TEMPLATE_COMMIT_IDENTITY.email,
-  GIT_COMMITTER_NAME: TEMPLATE_COMMIT_IDENTITY.name,
-  GIT_COMMITTER_EMAIL: TEMPLATE_COMMIT_IDENTITY.email,
+  GIT_AUTHOR_NAME: FACTORY_IDENTITY.name,
+  GIT_AUTHOR_EMAIL: FACTORY_IDENTITY.email,
+  GIT_COMMITTER_NAME: FACTORY_IDENTITY.name,
+  GIT_COMMITTER_EMAIL: FACTORY_IDENTITY.email,
   GIT_AUTHOR_DATE: "@0 +0000",
   GIT_COMMITTER_DATE: "@0 +0000",
 };

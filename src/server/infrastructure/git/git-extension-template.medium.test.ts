@@ -13,11 +13,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
+import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
 import {
   createGitExtensionTemplate,
   PUSH_RETRY_DELAY_MS,
   readExtensionTemplate,
-  TEMPLATE_COMMIT_IDENTITY,
 } from "@/server/infrastructure/git/git-extension-template";
 
 // テストの上限。git はすぐ終わるが、負荷の高い CI でも間に合う長さにする。
@@ -176,7 +176,7 @@ describe("createGitExtensionTemplate", () => {
   test("commits as the identity of the factory", async () => {
     await template().push(FULL_NAME);
 
-    const { name, email } = TEMPLATE_COMMIT_IDENTITY;
+    const { name, email } = FACTORY_IDENTITY;
     expect(inOrigin(["log", "-1", "--format=%an|%ae|%cn|%ce", "main"])).toBe(
       `${name}|${email}|${name}|${email}\n`,
     );
@@ -222,7 +222,7 @@ describe("createGitExtensionTemplate", () => {
       await template().push(FULL_NAME);
 
       expect(inOrigin(["log", "-1", "--format=%an|%ae", "main"])).toBe(
-        `${TEMPLATE_COMMIT_IDENTITY.name}|${TEMPLATE_COMMIT_IDENTITY.email}\n`,
+        `${FACTORY_IDENTITY.name}|${FACTORY_IDENTITY.email}\n`,
       );
     });
 

@@ -13,6 +13,7 @@ import type {
   ExtensionTemplate,
   TemplatePushAnswer,
 } from "@/server/application/ports/extension-template";
+import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
 import { isFullName } from "@/server/domain/repository-name";
 import {
   FACTORY_GIT_CONFIG,
@@ -24,19 +25,6 @@ import {
   type CommandOutcome,
   runCommand,
 } from "@/server/infrastructure/process/spawn-command";
-
-/**
- * ファクトリーが自分の名前で作るコミットの、作者とコミッター。
- *
- * ひな形のコミットと、衝突の解消の作業の起点のコミット(`mergeForResolution`。push しない)に使う。
- * 利用者の git の設定は読まない。利用者の名前とメールアドレスを、作ったコミットに残さないため。
- * メールアドレスの `.invalid` は、RFC 2606 が予約した、実在しない名前である。ほかのアカウントのものに見えない。
- * エージェントのコミットの共著者の行(`COMMIT_TRAILER`)とは別である。これはエージェントではなく、ファクトリーが作る。
- */
-export const TEMPLATE_COMMIT_IDENTITY = {
-  name: "afk-factory",
-  email: "noreply@afk-factory.invalid",
-} as const;
 
 // ひな形のコミットの題。手で作る手順(`docs/guide/repositories.md`)のコミットと同じにする。
 const COMMIT_MESSAGE = "chore: add the extension layout";
@@ -130,7 +118,7 @@ function failureDetail(
  * コミットは、一時フォルダの中で作る。利用者の作業のフォルダや、サーバーを起動したフォルダでは作らない。
  * 一時フォルダは、システムの一時フォルダの下に、本人だけが読み書きできる権限で作り、どの結果でも消す。
  * コミットを作る git は、利用者の git の設定(名前、署名、フック、改行の変換、既定のブランチ名)を読まない。
- * 名前は `TEMPLATE_COMMIT_IDENTITY`、ブランチは `main` に決める。
+ * 名前は `FACTORY_IDENTITY`、ブランチは `main` に決める。
  * 送信は、ファクトリーのほかの送信と同じ道で認証する(`remote-auth.ts`)。gh のログインを、その1つのコマンドの間だけ git に貸す。
  * 作った直後の送信が、GitHub の側の遅れで断られたときは、一定の時間(`PUSH_RETRY_DELAY_MS`)を置いて、1度だけ送り直す。
  * すべての git に、フックと fsmonitor と自動の保守を動かさない設定を付ける(`FACTORY_GIT_CONFIG`)。
@@ -161,10 +149,10 @@ export function createGitExtensionTemplate(options: {
   const localEnv = gitEnv(options.env, false, {
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_NOSYSTEM: "1",
-    GIT_AUTHOR_NAME: TEMPLATE_COMMIT_IDENTITY.name,
-    GIT_AUTHOR_EMAIL: TEMPLATE_COMMIT_IDENTITY.email,
-    GIT_COMMITTER_NAME: TEMPLATE_COMMIT_IDENTITY.name,
-    GIT_COMMITTER_EMAIL: TEMPLATE_COMMIT_IDENTITY.email,
+    GIT_AUTHOR_NAME: FACTORY_IDENTITY.name,
+    GIT_AUTHOR_EMAIL: FACTORY_IDENTITY.email,
+    GIT_COMMITTER_NAME: FACTORY_IDENTITY.name,
+    GIT_COMMITTER_EMAIL: FACTORY_IDENTITY.email,
   });
 
   function git(
