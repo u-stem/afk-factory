@@ -89,6 +89,12 @@ export function AppShell() {
     factory?.settings.keepAwake ?? true,
     "スリープの防止を切り替えられませんでした。もう一度お試しください。",
   );
+  // 「Issue からの追加」の入切も、同じ理由でここで持つ。読めていないときの既定は、設定の既定(切)にする。
+  const issueIntake = useFactorySwitch(
+    "issueIntake",
+    factory?.settings.issueIntake ?? false,
+    "Issue からの追加を切り替えられませんでした。もう一度お試しください。",
+  );
   const matchRoute = useMatchRoute();
   // 開いているプロダクトのページか、その設定の画面のプロダクト。
   const productPage = matchRoute({ to: "/products/$id", fuzzy: true });
@@ -170,7 +176,9 @@ export function AppShell() {
       {/* 画面(`Page` の `commands`)とコマンドパレットの両方を包む。 */}
       <PageCommandsProvider>
         {/* 設定の入切を、設定の画面のページへ渡す。 */}
-        <ShellSwitchesProvider value={{ keepAwake, notifications }}>
+        <ShellSwitchesProvider
+          value={{ keepAwake, issueIntake, notifications }}
+        >
           <SidebarProvider defaultOpen={readSidebarOpen(document.cookie)}>
             <AppSidebar
               drawerTrigger={drawerTrigger}
@@ -209,6 +217,7 @@ export function AppShell() {
               onAddProduct={addProduct}
               products={loadedItems(products)}
               autoRun={factory === null ? undefined : autoRun}
+              issueIntake={factory === null ? undefined : issueIntake}
               keepAwake={factory === null ? undefined : keepAwake}
               notifications={notifications}
             />

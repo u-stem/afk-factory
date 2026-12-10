@@ -34,6 +34,7 @@ function setUp() {
     listWorkRepositories: () => [],
     setIssueLabelPrefix: () => "set",
     listLabeledProducts: () => [],
+    listIntakeProducts: () => ({ products: [], unreadable: [] }),
   };
   const purge = createPurgeDeletedProducts({
     repository,

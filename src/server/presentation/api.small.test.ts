@@ -711,6 +711,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: null,
         status: "todo",
         position: 4,
@@ -741,9 +742,56 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAt: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: null,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
+      },
+    });
+  });
+
+  test("returns the Issue that the item came from", async () => {
+    const useCases = fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        source: "github_issue",
+        number: 12,
+        title: "Add search",
+        kind: "feature",
+        description: "",
+        productId: null,
+        effectiveProductId: null,
+        repository: null,
+        effectiveRepository: null,
+        startBlocker: "no_product",
+        configIssues: null,
+        extensionIssues: null,
+        canceledMidRun: false,
+        commentIntake: null,
+        commentIntakeResumesAtMs: null,
+        confirmRunId: null,
+        pullRequestConflicting: false,
+        issue: {
+          repository: "acme/blog",
+          number: 7,
+          url: "https://github.com/acme/blog/issues/7",
+        },
+        changeRequest: null,
+        status: "todo",
+        position: 4,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+      }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result.body).toMatchObject({
+      source: "github_issue",
+      issue: {
+        repository: "acme/blog",
+        number: 7,
+        url: "https://github.com/acme/blog/issues/7",
       },
     });
   });
@@ -769,6 +817,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: "run-9",
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: null,
         status: "reported",
         position: 4,
@@ -807,6 +856,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: UPDATED_AT.getTime(),
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: null,
       }),
     });
@@ -843,6 +893,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: true,
+        issue: null,
         changeRequest: null,
       }),
     });
@@ -877,6 +928,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: null,
       }),
     });
@@ -911,6 +963,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: null,
       }),
     });
@@ -954,6 +1007,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: null,
       }),
     });
@@ -1003,6 +1057,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: null,
       }),
     });
@@ -3465,6 +3520,7 @@ describe("GET /api/factory", () => {
         settings: {
           autoRun: true,
           keepAwake: true,
+          issueIntake: false,
           timeLimitMinutes: 60,
           budgetUsd: 10,
           usageThresholdPercent: 80,
@@ -3630,6 +3686,24 @@ describe("PATCH /api/factory/settings", () => {
     expect(inputs).toEqual([{ keepAwake: false }]);
   });
 
+  test("passes the Issue intake field to the use case", async () => {
+    const inputs: SettingsInput[] = [];
+    const useCases = fakeUseCases({
+      updateFactorySettings: (input) => {
+        inputs.push(input);
+        return { ok: true, value: DEFAULT_FACTORY_SETTINGS };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      "/api/factory/settings",
+      patch(JSON.stringify({ issueIntake: true })),
+    );
+
+    expect(inputs).toEqual([{ issueIntake: true }]);
+  });
+
   test.each<[string, object, FieldError]>([
     [
       "an invalid value",
@@ -3731,6 +3805,11 @@ describe("PATCH /api/factory/settings", () => {
       "wrong type for keepAwake",
       '{"keepAwake":"yes"}',
       [{ field: "keepAwake", code: "invalid_type" }],
+    ],
+    [
+      "wrong type for issueIntake",
+      '{"issueIntake":"yes"}',
+      [{ field: "issueIntake", code: "invalid_type" }],
     ],
     ["not JSON", "{", [{ field: "", code: "invalid_type" }]],
   ])("returns 400 for a malformed body (%s)", async (_case, body, errors) => {
@@ -5167,6 +5246,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: {
           entries: [
             {
@@ -5246,6 +5326,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: {
           entries: [
             {

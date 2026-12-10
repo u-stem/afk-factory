@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
@@ -157,6 +158,8 @@ function setUp(
     backoffUntilMs?: number;
     /** PR が衝突している印を持つ、PR を作った実行の ID。 */
     conflictingRunIds?: readonly string[];
+    /** 記録が結んでいる、元の Issue。省くと、結んでいない。 */
+    issue?: IssueLocation;
     /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。省くと、始められる。 */
     automatedIdle?: ReturnType<
       Parameters<typeof createGetWorkItem>[0]["automatedIdle"]
@@ -195,6 +198,7 @@ function setUp(
           (product) => product.id === id,
         ),
     },
+    issues: { findByWorkItem: () => intake.issue },
     runs: {
       listByWorkItem: () => [
         ...newer,
@@ -230,6 +234,14 @@ function setUp(
   });
 }
 
+const ISSUE: IssueLocation = {
+  id: "I_1",
+  repository: "acme/blog",
+  repositoryId: "R_1",
+  number: 12,
+  url: "https://github.com/acme/blog/issues/12",
+};
+
 describe("createGetWorkItem", () => {
   test("returns the item with the id", () => {
     const getWorkItem = setUp(ITEM);
@@ -248,7 +260,39 @@ describe("createGetWorkItem", () => {
       confirmRunId: null,
       changeRequest: null,
       pullRequestConflicting: false,
+      issue: null,
     });
+  });
+
+  test("returns the Issue that an item from an Issue came from", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, source: "github_issue" },
+      undefined,
+      null,
+      undefined,
+      [],
+      { issue: ISSUE },
+    );
+
+    expect(getWorkItem("id-1")?.issue).toEqual({
+      repository: "acme/blog",
+      number: 12,
+      url: "https://github.com/acme/blog/issues/12",
+    });
+  });
+
+  test("returns no Issue for an item from an Issue whose link is gone", () => {
+    const getWorkItem = setUp({ ...ITEM, source: "github_issue" });
+
+    expect(getWorkItem("id-1")?.issue).toBeNull();
+  });
+
+  test("returns no Issue for an item that did not come from an Issue", () => {
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      issue: ISSUE,
+    });
+
+    expect(getWorkItem("id-1")?.issue).toBeNull();
   });
 
   test("fills the queued change request", () => {

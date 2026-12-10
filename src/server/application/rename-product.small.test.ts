@@ -54,6 +54,7 @@ function setUp(
     listWorkRepositories: () => [],
     setIssueLabelPrefix: () => "set",
     listLabeledProducts: () => [],
+    listIntakeProducts: () => ({ products: [], unreadable: [] }),
   };
   const renameProduct = createRenameProduct({
     repository,

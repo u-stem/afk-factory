@@ -12,7 +12,7 @@ import type { SwitchState } from "@/client/lib/switch-state";
 /** アプリの枠から入れ切りする、ファクトリーの設定の項目。 */
 export type FactorySwitchField = Extract<
   keyof FactorySettings,
-  "autoRun" | "keepAwake"
+  "autoRun" | "keepAwake" | "issueIntake"
 >;
 
 // 項目の名前を動的なキーにすると型が崩れるので、項目ごとに変更を作る。
@@ -20,13 +20,20 @@ function changeOf(
   field: FactorySwitchField,
   next: boolean,
 ): Partial<FactorySettings> {
-  return field === "autoRun" ? { autoRun: next } : { keepAwake: next };
+  switch (field) {
+    case "autoRun":
+      return { autoRun: next };
+    case "keepAwake":
+      return { keepAwake: next };
+    case "issueIntake":
+      return { issueIntake: next };
+  }
 }
 
 /**
- * ファクトリーの設定の入と切(「自動進行」「スリープの防止」)を扱う。押したらすぐ見た目を変え、結果を待たない。
+ * ファクトリーの設定の入と切(「自動進行」「スリープの防止」「Issue からの追加」)を扱う。押したらすぐ見た目を変え、結果を待たない。
  *
- * アプリの枠で項目ごとに1回だけ呼び、サイドバーの行(自動進行)か設定の画面のスイッチ(スリープの防止)と、コマンドパレットの両方へ渡す。見た目の元を1つにするため。
+ * アプリの枠で項目ごとに1回だけ呼び、サイドバーの行(自動進行)か設定の画面のスイッチ(スリープの防止、Issue からの追加)と、コマンドパレットの両方へ渡す。見た目の元を1つにするため。
  * 保存が成功したら、ルートの loader の読み直しを待つ。成功のトーストは出さない(スイッチの見た目が結果)。
  * 失敗したら、最後に保存できた値へ見た目を戻して、エラーのトーストを出す。
  * 続けて押して保存が重なったときは、最後に押した分の結果だけで、見た目を戻すかを決める(`settleSwitch`)。

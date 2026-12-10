@@ -6,6 +6,7 @@ import { createSetProductIssueLabel } from "@/server/application/set-product-iss
 // 書いた引数を記録する保存先で組み立てる。`written` は、書いたときの答え。
 function setUp(written: "set" | "not_found" = "set") {
   const calls: { id: string; prefix: string | null }[] = [];
+  const saved: string[] = [];
   const repository: Pick<ProductRepository, "setIssueLabelPrefix"> = {
     setIssueLabelPrefix: (id, prefix) => {
       calls.push({ id, prefix });
@@ -13,8 +14,14 @@ function setUp(written: "set" | "not_found" = "set") {
     },
   };
   return {
-    setProductIssueLabel: createSetProductIssueLabel({ repository }),
+    setProductIssueLabel: createSetProductIssueLabel({
+      repository,
+      onSaved: () => {
+        saved.push("saved");
+      },
+    }),
     calls,
+    saved,
   };
 }
 
@@ -65,6 +72,30 @@ describe("createSetProductIssueLabel", () => {
     setProductIssueLabel("product-a", { prefix: "Blog" });
 
     expect(calls).toEqual([]);
+  });
+
+  test("tells that the prefix was saved", () => {
+    const { setProductIssueLabel, saved } = setUp();
+
+    setProductIssueLabel("product-a", { prefix: "blog" });
+
+    expect(saved).toEqual(["saved"]);
+  });
+
+  test("tells nothing for a prefix that breaks the rules", () => {
+    const { setProductIssueLabel, saved } = setUp();
+
+    setProductIssueLabel("product-a", { prefix: "Blog" });
+
+    expect(saved).toEqual([]);
+  });
+
+  test("tells nothing when no product was written", () => {
+    const { setProductIssueLabel, saved } = setUp("not_found");
+
+    setProductIssueLabel("product-a", { prefix: "blog" });
+
+    expect(saved).toEqual([]);
   });
 
   test("returns not_found when no product was written", () => {

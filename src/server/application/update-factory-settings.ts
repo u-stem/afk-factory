@@ -25,7 +25,12 @@ const START_LIMITS = [
  * - 切れていた自動進行が入った
  * - PR の確認待ちの上限か、着手しない使用率(5時間の枠か週の枠)が、前と違う値になった
  *
- * @param deps 設定の保存先と、保存を知らせる関数と、着手を確かめるよう知らせる関数。
+ * 保存の後に、Issue からの追加が入っていて、次のどちらかのときは、Issue を読み直すよう知らせる。
+ * - 切れていた Issue からの追加が入った
+ * - Issue のラベルの接頭辞が、前と違う値になった
+ * ラベルがないリポジトリには、読み直す回が、ラベルを作る。
+ *
+ * @param deps 設定の保存先と、保存を知らせる関数と、着手を確かめるよう知らせる関数と、Issue を読み直すよう知らせる関数。
  * @returns 変えた後の設定か、決まりに合わない理由のすべてを返す関数。
  */
 export function createUpdateFactorySettings(deps: {
@@ -34,6 +39,8 @@ export function createUpdateFactorySettings(deps: {
   readonly onSaved: () => void;
   /** 保存した変更で、着手できるようになったかもしれないときに呼ぶ。次の見張りを待たずに確かめるため。 */
   readonly onMayStart: () => void;
+  /** Issue からの追加が入ったか、ラベルが変わったときに呼ぶ。次の見張りを待たずに、Issue を読み、ラベルを作るため。 */
+  readonly onIssueIntakeChanged: () => void;
 }): UpdateFactorySettings {
   return (input) => {
     const changes = validateFactorySettingsChanges(input);
@@ -45,6 +52,13 @@ export function createUpdateFactorySettings(deps: {
       START_LIMITS.some((limit) => before[limit] !== value[limit]);
     deps.onSaved();
     if (value.autoRun && mayStart) deps.onMayStart();
+    if (
+      value.issueIntake &&
+      (!before.issueIntake ||
+        before.issueLabelPrefix !== value.issueLabelPrefix)
+    ) {
+      deps.onIssueIntakeChanged();
+    }
     return { ok: true, value };
   };
 }

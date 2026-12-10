@@ -70,6 +70,7 @@ import {
 import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
@@ -230,6 +231,7 @@ beforeEach(() => {
       products: productRepository,
       runs: runRepository,
       changeRequests: changeRequestRepository,
+      issues: createSqliteIssueIntakeStore(db),
       blocks,
       holds: createCommentIntakeHolds(),
       conflicts: pullRequestConflicts,
@@ -265,6 +267,7 @@ beforeEach(() => {
     }),
     setProductIssueLabel: createSetProductIssueLabel({
       repository: productRepository,
+      onSaved: () => {},
     }),
     deleteProduct: createDeleteProduct({
       repository: productRepository,
@@ -384,6 +387,7 @@ beforeEach(() => {
       settings: settingsRepository,
       onSaved: () => {},
       onMayStart: () => {},
+      onIssueIntakeChanged: () => {},
     }),
     listRuns: createListRuns({
       runs: runRepository,
@@ -643,6 +647,7 @@ describe("assembled API", () => {
         commentIntake: null,
         commentIntakeResumesAt: null,
         confirmRunId: null,
+        issue: null,
         pullRequestConflicting: false,
         changeRequest: null,
         createdAt: expect.any(String),

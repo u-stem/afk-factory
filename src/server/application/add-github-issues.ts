@@ -1,0 +1,290 @@
+import type { Clock } from "@/server/application/ports/clock";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
+import type { GithubIssues } from "@/server/application/ports/github-issues";
+import type { IdGenerator } from "@/server/application/ports/id-generator";
+import type {
+  IssueIntakeStore,
+  IssueLocation,
+} from "@/server/application/ports/issue-intake-store";
+import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
+import {
+  cleanIssueText,
+  declineReasonOfErrors,
+  type GithubIssue,
+  ISSUE_OPEN_ITEM_LIMIT,
+  type IssueDeclineReason,
+  type IssueRoute,
+  issueRoutes,
+  judgeIssue,
+  newestLabelTime,
+  shouldJudgeIssue,
+  type UnreadableIssue,
+} from "@/server/domain/issue-intake";
+import { DEFAULT_WORK_ITEM_KIND } from "@/server/domain/work-item";
+
+export type AddGithubIssues = () => Promise<void>;
+
+// 読んだ Issue 1つと、それを答えた読み出しの、読み手とリポジトリ。
+type Candidate = {
+  readonly issue: GithubIssue | UnreadableIssue;
+  readonly viewerId: string;
+  readonly repository: { readonly id: string; readonly fullName: string };
+};
+
+/**
+ * ラベルを付けた GitHub の Issue を、作業項目として足すユースケースを作る。
+ *
+ * 1回分の流れは、次のとおりである。
+ * 1. 設定で Issue からの追加が切れていれば、GitHub に問い合わせずに終える
+ * 2. 生きているプロダクトの、登録したリポジトリと使うラベルから、読む組を決める(`issueRoutes`)。どのプロダクトにも登録していないリポジトリは、読まない
+ *    接頭辞が決まりを外れているプロダクトは、飛ばして記録する。ほかのプロダクトは止めない
+ * 3. リポジトリごとに、使うラベルを1つずつ読む。読めなければ、そのリポジトリを飛ばして記録する。回数の上限に当たったときは、残りのリポジトリも、この回は読まない
+ *    読んだ Issue は、ID でまとめる。ラベルがリポジトリになければ、作る。作れなくても、この回は止めない。次の回に、また試す
+ * 4. 読んだ Issue のうち、まだ決めていない Issue と、断って、その後にラベルを付け直した Issue(`shouldJudgeIssue`)だけを、確かめる
+ *    ラベルを付け直したかは、Issue に付いている、使うどのラベルでもよい(`newestLabelTime`)
+ * 5. Issue ごとに、付いている使うラベルを、ラベルごとに確かめ、行き先を決める(`judgeIssue`)。足せるラベルがなければ、断った理由を記録する
+ * 6. タイトルと本文から、描画で見えない文を除き(`cleanIssueText`)、作業項目の決まりに合うかを、画面や MCP の入口と同じ道具で確かめる(`createWorkItemAssembler`)。合わなければ、理由を記録する
+ * 7. 終わっていない、Issue から足した作業項目が上限(`ISSUE_OPEN_ITEM_LIMIT`)に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる
+ * 8. 作業項目と記録を、1つのトランザクションで書く(`IssueIntakeStore.addItem`)
+ *
+ * 足した作業項目は、待機中で、種別は既定の機能にし、入口は `github_issue` にする。
+ * 足せるラベルを使うプロダクトが、1つに決まるときは、そのプロダクトとリポジトリにする。
+ * 2つ以上のプロダクトに決まるときは、プロダクトとリポジトリを決めない。
+ * タイトルと本文は、足した時点の文を写す。足した後の編集と、ラベルの付け外しは、作業項目に反映しない。
+ * 足したときは、着手の確かめを促す。待機中の項目が、次の間隔を待たずに始まるため。
+ * 待つ間に設定が切れたときは、その先を足さない。
+ * 記録に書くログは、英語の1行である。タイトルと本文は書かない。
+ * 毎回同じ文になるログ(プロダクトを飛ばしたこと、ラベルを作れなかったこと、足せなかった数、置けなかった Issue)は、前の回と同じ間は出さない。
+ *
+ * @param deps 設定、プロダクト、作業項目の保存先、GitHub の Issue を読む ports、Issue の扱いの保存先、時刻と ID の ports、着手の確かめを促す関数、記録の出し先。
+ *   `onError` は、1つのリポジトリを扱う途中の例外を渡す。そのリポジトリだけを飛ばし、残りを続ける。
+ * @returns 1回分を流す関数。GitHub に問い合わせるので、数秒かかることがある。
+ */
+export function createAddGithubIssues(deps: {
+  readonly settings: Pick<FactorySettingsRepository, "get">;
+  readonly products: Pick<ProductRepository, "listIntakeProducts" | "findById">;
+  readonly workItems: Pick<WorkItemRepository, "countUnfinishedBySource">;
+  readonly github: GithubIssues;
+  readonly store: IssueIntakeStore;
+  readonly clock: Clock;
+  readonly idGenerator: IdGenerator;
+  /** 作業項目を足した後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
+  readonly onMayStart: () => void;
+  readonly log: (message: string) => void;
+  readonly onError: (error: unknown) => void;
+}): AddGithubIssues {
+  const enabled = () => deps.settings.get().issueIntake;
+  const assembler = createWorkItemAssembler(deps);
+
+  // 毎回の回で同じ文になる記録は、前の回と同じ間は、出さない。ログが同じ行で埋まらないようにするため。
+  // 記録のキーごとに、最後に出した文を覚える。メモリだけに持ち、サーバーを起こし直すと忘れる。
+  const lastNoted = new Map<string, string>();
+  const note = (key: string, message: string) => {
+    if (lastNoted.get(key) === message) return;
+    lastNoted.set(key, message);
+    deps.log(message);
+  };
+  // 起きなくなった記録は忘れる。また起きたときに、出すため。
+  const forget = (key: string) => {
+    lastNoted.delete(key);
+  };
+  // 接頭辞が同じ記録のうち、今回の回で出さなかったものを忘れる。
+  const forgetOthers = (prefix: string, current: ReadonlySet<string>) => {
+    for (const key of lastNoted.keys()) {
+      if (key.startsWith(prefix) && !current.has(key)) forget(key);
+    }
+  };
+
+  // 1つの組(リポジトリ)を扱う。回数の上限に当たったか、設定が切れたら `stop` を返し、残りの組を読まない。足した数を返す。
+  async function addFor(
+    route: IssueRoute,
+  ): Promise<{ readonly added: number; readonly stop: boolean }> {
+    // ラベルごとに1回ずつ読み、Issue を ID でまとめる。同じ Issue が、複数のラベルの答えに入るため。
+    // 確かめる読み手とリポジトリは、その Issue を最初に返した答えのものにする。確かめと、足す文を、同じ答えにそろえる。
+    const candidates = new Map<string, Candidate>();
+    const missing: string[] = [];
+    for (const entry of route.labels) {
+      const answer = await deps.github.readLabeledIssues(
+        route.repository,
+        entry.label,
+      );
+      if (!answer.ok) {
+        deps.log(
+          `Skipped the Issues of ${route.repository}: could not read them (${answer.failure})`,
+        );
+        return { added: 0, stop: answer.failure === "gh_rate_limited" };
+      }
+      const labeled = answer.value;
+      if (labeled === null) {
+        deps.log(
+          `Skipped the Issues of ${route.repository}: the repository is not readable`,
+        );
+        return { added: 0, stop: false };
+      }
+      // 登録した ID と、答えた ID が違えば、別のリポジトリを読んでいる。作り直されたか、名前を取られたため、足さず、ラベルも作らない。
+      if (route.githubId !== null && labeled.repository.id !== route.githubId) {
+        deps.log(
+          `Skipped the Issues of ${route.repository}: the repository that answered is not the registered one`,
+        );
+        return { added: 0, stop: false };
+      }
+      if (labeled.labelExists) forget(labelKey(route.repository, entry.label));
+      else missing.push(entry.label);
+      if (labeled.truncated) {
+        deps.log(
+          `Read only part of the Issues of ${route.repository}: more Issues carry the label ${entry.label} than one round reads`,
+        );
+      }
+      for (const issue of labeled.issues) {
+        if (candidates.has(issue.id)) continue;
+        candidates.set(issue.id, {
+          issue,
+          viewerId: labeled.viewerId,
+          repository: labeled.repository,
+        });
+      }
+    }
+    // 待つ間に、設定が切れたかもしれない。切れていれば、GitHub に書かず、足さない。
+    if (!enabled()) return { added: 0, stop: true };
+    for (const label of missing) {
+      await createLabel(route.repository, label);
+      if (!enabled()) return { added: 0, stop: true };
+    }
+    // この先の流れは、待たずに同期で進む。
+    const records = deps.store.findRecords([...candidates.keys()]);
+    let added = 0;
+    let left = 0;
+    // 今回の回で、置けなかった Issue の記録。置けるようになった Issue は、忘れる。
+    const placing = new Set<string>();
+    for (const { issue, viewerId, repository } of candidates.values()) {
+      const newest = issue.readable ? newestLabelTime(issue, route) : null;
+      if (!shouldJudgeIssue(records.get(issue.id), newest)) continue;
+      const location: IssueLocation = {
+        id: issue.id,
+        repository: repository.fullName,
+        repositoryId: repository.id,
+        number: issue.number,
+        url: issue.url,
+      };
+      const where = `${repository.fullName}#${issue.number}`;
+      const decline = (reason: IssueDeclineReason, labeledAt: Date | null) => {
+        deps.store.recordDeclined(location, {
+          reason,
+          labeledAt,
+          at: deps.clock.now(),
+        });
+        deps.log(`Declined the Issue ${where}: ${reason}`);
+      };
+      if (!issue.readable) {
+        decline("unverifiable", null);
+        continue;
+      }
+      const verdict = judgeIssue(issue, viewerId, route);
+      if (!verdict.accepted) {
+        decline(verdict.reason, verdict.labeledAt);
+        continue;
+      }
+      const text = cleanIssueText(issue);
+      // 作業項目の決まりは、画面や MCP の入口と同じ道具で確かめる。合わない入力は、ここで切って、決まりを写さない。
+      const fields = assembler.validate({
+        title: text.title,
+        kind: DEFAULT_WORK_ITEM_KIND,
+        description: text.body,
+        productId: verdict.productId,
+        repository: verdict.repository,
+      });
+      if (!fields.ok) {
+        const reason = declineReasonOfErrors(fields.errors);
+        if (reason === undefined) {
+          // 文のせいではない誤り(プロダクトが消えた、リポジトリが外れた)は、断らない。次の回に、決め直す。
+          const key = `place|${route.repository}|${issue.id}`;
+          placing.add(key);
+          note(key, `Skipped the Issue ${where}: could not place it`);
+        } else {
+          decline(reason, verdict.labeledAt);
+        }
+        continue;
+      }
+      // 上限に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる。
+      if (
+        deps.workItems.countUnfinishedBySource("github_issue") >=
+        ISSUE_OPEN_ITEM_LIMIT
+      ) {
+        left += 1;
+        continue;
+      }
+      const outcome = deps.store.addItem({
+        item: assembler.assemble(fields.value, {
+          source: "github_issue",
+          status: "todo",
+        }),
+        issue: location,
+        labeledAt: verdict.labeledAt,
+        at: deps.clock.now(),
+      });
+      if (outcome === "added") {
+        added += 1;
+        deps.log(`Added the Issue ${where} as a work item`);
+      }
+    }
+    forgetOthers(`place|${route.repository}|`, placing);
+    // 毎回の記録が増えすぎないよう、見送った数を、1つのリポジトリにつき1行にまとめ、数が変わらない間は出さない。
+    if (left > 0) {
+      note(
+        `left|${route.repository}`,
+        `Left ${left} Issue(s) of ${route.repository} for a later round: ${ISSUE_OPEN_ITEM_LIMIT} work items from Issues are not finished`,
+      );
+    } else {
+      forget(`left|${route.repository}`);
+    }
+    return { added, stop: false };
+  }
+
+  const labelKey = (repository: string, label: string) =>
+    `label|${repository}|${label}`;
+
+  async function createLabel(repository: string, label: string): Promise<void> {
+    const created = await deps.github.createLabel(repository, label);
+    if (!created.ok) {
+      note(
+        labelKey(repository, label),
+        `Could not create the label ${label} in ${repository} (${created.failure})`,
+      );
+      return;
+    }
+    forget(labelKey(repository, label));
+    if (created.outcome === "created") {
+      deps.log(`Created the label ${label} in ${repository}`);
+    }
+  }
+
+  return async () => {
+    if (!enabled()) return;
+    const { products, unreadable } = deps.products.listIntakeProducts();
+    for (const product of unreadable) {
+      note(
+        `product|${product.id}`,
+        `Skipped a product for the Issues: ${product.reason}`,
+      );
+    }
+    // 直った(読める)プロダクトは忘れる。
+    forgetOthers(
+      "product|",
+      new Set(unreadable.map((product) => `product|${product.id}`)),
+    );
+    const routes = issueRoutes(products, deps.settings.get().issueLabelPrefix);
+    let added = 0;
+    for (const route of routes) {
+      try {
+        const result = await addFor(route);
+        added += result.added;
+        if (result.stop) break;
+      } catch (error) {
+        deps.onError(error);
+      }
+    }
+    if (added > 0) deps.onMayStart();
+  };
+}

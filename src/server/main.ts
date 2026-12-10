@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { serve } from "bun";
 
 import index from "@/client/index.html";
+import { createAddGithubIssues } from "@/server/application/add-github-issues";
 import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
@@ -117,6 +118,7 @@ import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
@@ -126,6 +128,7 @@ import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhComments } from "@/server/infrastructure/gh/gh-comments";
+import { createGhIssues } from "@/server/infrastructure/gh/gh-issues";
 import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
 import { createGhReader } from "@/server/infrastructure/gh/gh-reader";
@@ -150,7 +153,10 @@ import { createRunFolders } from "@/server/infrastructure/run-folders";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
-import { createWatcher } from "@/server/infrastructure/watcher";
+import {
+  createRequestableWatcher,
+  createWatcher,
+} from "@/server/infrastructure/watcher";
 import { createAgentMcp } from "@/server/presentation/agent-mcp";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
@@ -193,6 +199,10 @@ const PULL_REQUEST_INTERVAL_MS = 5 * 60 * 1000;
 // GitHub のコメントを、修正依頼として受け取る間隔。
 // 受け取るのは、コメントを書いてから静かな時間(2分)が過ぎた後なので、短くしすぎても、その前には動かない。
 const COMMENT_INTAKE_INTERVAL_MS = 60 * 1000;
+
+// ラベルを付けた GitHub の Issue を、作業項目として足す間隔。
+// Webhook は使わず、`gh search` も使わない(索引の遅れで、付けたばかりのラベルを見落とすため)。間隔ごとに、登録したリポジトリを読む。
+const ISSUE_INTAKE_INTERVAL_MS = 5 * 60 * 1000;
 
 // git のコマンドを1つ諦めるまでの時間。大きなリポジトリの最初の複製に間に合う長さにする。
 const GIT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -239,6 +249,15 @@ const GH_COMMENTS_TIMEOUT_MS = 30_000;
 const GH_COMMENTS_PAGE_CAP = 10;
 // gh が標準出力に出す大きさの上限。想定外に大きな答えで、メモリを使い切らないため。
 const GH_COMMENTS_MAX_STDOUT_BYTES = 8 * 1024 * 1024;
+
+// ラベルを付けた Issue を、gh で読むときの上限。見張りの中で動くので、API の GH_TIMEOUT_MS より長くとる。
+// 1ページに30件の本文と、出来事と編集の記録を読むので、コメントの読み出しと同じ長さにする。
+const GH_ISSUES_TIMEOUT_MS = 30_000;
+// 読むページの数の上限。1ページ 30 件なので、1つのリポジトリとラベルの組で 300 件を読む。
+// 開いている Issue が続いても、更新が新しい順に読むので、付けたばかりの Issue は、この中に入る。
+const GH_ISSUES_PAGE_CAP = 10;
+// gh が標準出力に出す大きさの上限。1ページの本文は、30 件で数 MB に収まる。想定外に大きな答えで、メモリを使い切らないため。
+const GH_ISSUES_MAX_STDOUT_BYTES = 16 * 1024 * 1024;
 
 // エージェントの道具が、PR と Issue を gh で読むときの上限。エージェントが待つので、コメントの読み出しと同じ長さにする。
 const GH_READER_TIMEOUT_MS = 30_000;
@@ -335,6 +354,8 @@ const runCleanupRepository = createSqliteRunCleanupRepository(db);
 const settingsRepository = createSqliteFactorySettingsRepository(db);
 const changeRequestRepository = createSqliteChangeRequestRepository(db);
 const commentIntakeStore = createSqliteCommentIntakeStore(db);
+// Issue の扱いの保存先。足す回と、作業項目の詳細(元の Issue のリンク)が使う。
+const issueIntakeStore = createSqliteIssueIntakeStore(db);
 const replyPostStore = createSqliteReplyPostStore(db);
 // 先頭が、ファクトリーが最後に push したコミットと違う PR の印。見張りが付け外しし、詳細の画面が読む。
 const commentIntakeHolds = createCommentIntakeHolds();
@@ -429,6 +450,17 @@ let stopped = false;
 // 見張りは前の回が終わっていなければ飛ばすので、15 秒ごとの確かめと重なっても、同時には走らない。
 function startSoon() {
   if (!stopped) watchStart();
+}
+// Issue からの追加を、次の間隔を待たずに流す。設定を入れたとき、ラベルが変わったとき、リポジトリを登録したときに呼ぶ。
+// 前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。同時には走らず、頼みも読み落とさない。
+// 流している回は、頼みより前の状態を読んでいるかもしれないため。
+function issueIntakeSoon() {
+  if (!stopped) issueIntakeWatcher.request();
+}
+// リポジトリを登録したら、着手を確かめ、Issue も読む。新しいリポジトリに、ラベルを作るため。
+function repositoryRegistered() {
+  startSoon();
+  issueIntakeSoon();
 }
 // 実行が終わるたびに、片付けの回も流す。片付けは流れが動いている間は進まないので、
 // 着手が続いて1日ごとの回がいつも流れと重なっても、予定を残し続けないため。
@@ -645,6 +677,33 @@ const receiveGithubComments = createReceiveGithubComments({
     console.log(message);
   },
 });
+// ラベルを付けた Issue を読む。作業項目にした Issue と断った Issue の記録も、ここで持つ。
+const githubIssues = createGhIssues({
+  command: "gh",
+  timeoutMs: GH_ISSUES_TIMEOUT_MS,
+  pageCap: GH_ISSUES_PAGE_CAP,
+  maxStdoutBytes: GH_ISSUES_MAX_STDOUT_BYTES,
+  log: (message) => {
+    console.log(message);
+  },
+});
+// ラベルを付けた Issue を、作業項目として足す。足した後の着手は、着手の確かめが始める。
+const addGithubIssues = createAddGithubIssues({
+  settings: settingsRepository,
+  products: productRepository,
+  workItems: repository,
+  github: githubIssues,
+  store: issueIntakeStore,
+  clock: systemClock,
+  idGenerator: uuidV7IdGenerator,
+  onMayStart: startSoon,
+  log: (message) => {
+    console.log(message);
+  },
+  onError: (error) => {
+    console.error("Error in the Issue intake:", error);
+  },
+});
 // OS のユーザー名。返信の本文に、パスの部分として出してはいけない名前である。分からなければ空文字にして、確かめを掛けない。
 function osUserName(): string {
   try {
@@ -692,6 +751,8 @@ const updateFactorySettings = createUpdateFactorySettings({
   // スリープの防止の設定を変えたとき、15 秒ごとの確かめを待たずに合わせる。
   onSaved: reconcileKeepAwake,
   onMayStart: startSoon,
+  // Issue からの追加を入れたときと、ラベルの接頭辞を変えたとき、間隔を待たずに Issue を読み、足りないラベルを作る。
+  onIssueIntakeChanged: issueIntakeSoon,
 });
 // 画面の API、MCP の入口、「PR を閉じてやり直す」が、同じやり直すを使う。
 const retryWorkItem = createRetryWorkItem({
@@ -740,6 +801,7 @@ const apiUseCases: ApiUseCases = {
     products: productRepository,
     runs: runRepository,
     changeRequests: changeRequestRepository,
+    issues: issueIntakeStore,
     blocks,
     holds: commentIntakeHolds,
     backoff: commentIntakeBackoff,
@@ -779,6 +841,8 @@ const apiUseCases: ApiUseCases = {
   }),
   setProductIssueLabel: createSetProductIssueLabel({
     repository: productRepository,
+    // プロダクトのラベルを変えたとき、間隔を待たずに Issue を読み、足りないラベルを作る。
+    onSaved: issueIntakeSoon,
   }),
   deleteProduct: createDeleteProduct({
     repository: productRepository,
@@ -790,7 +854,7 @@ const apiUseCases: ApiUseCases = {
     github: githubRepositories,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
-    onMayStart: startSoon,
+    onMayStart: repositoryRegistered,
   }),
   removeRepository: createRemoveRepository({ repository: productRepository }),
   setProductExtension,
@@ -838,7 +902,7 @@ const apiUseCases: ApiUseCases = {
     github: githubRepositories,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
-    onMayStart: startSoon,
+    onMayStart: repositoryRegistered,
   }),
   recheckRepository: createRecheckRepository({
     products: productRepository,
@@ -1189,6 +1253,14 @@ const watchComments = createWatcher("receive the GitHub comments", () =>
   stopped ? Promise.resolve() : receiveGithubComments(),
 );
 
+// 間隔ごとの回(`tick`)は、前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
+// すぐの頼み(`request`)は、前の回の直後に1回だけ流す(`issueIntakeSoon`)。
+// 足すのは、1つの Issue に1回までにする。重なった回があっても、保存先の `addItem` が、同じ Issue から作業項目を2つ作らない。
+const issueIntakeWatcher = createRequestableWatcher(
+  "add the GitHub Issues",
+  () => (stopped ? Promise.resolve() : addGithubIssues()),
+);
+
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ投稿を重ねないため。
 // 投稿は、1回までにする。重なった回があっても、保存先の `begin` が、1つの返信に1回しか権利を渡さない。
 const watchReplies = createWatcher("post the replies to GitHub", () =>
@@ -1209,6 +1281,7 @@ watchStart();
 watchPullRequests();
 watchComments();
 watchReplies();
+issueIntakeWatcher.tick();
 const startTimer = setInterval(watchStart, START_INTERVAL_MS);
 const pullRequestTimer = setInterval(
   watchPullRequests,
@@ -1216,12 +1289,17 @@ const pullRequestTimer = setInterval(
 );
 const commentTimer = setInterval(watchComments, COMMENT_INTAKE_INTERVAL_MS);
 const replyTimer = setInterval(watchReplies, REPLY_POST_INTERVAL_MS);
+const issueIntakeTimer = setInterval(
+  issueIntakeWatcher.tick,
+  ISSUE_INTAKE_INTERVAL_MS,
+);
 Reflect.set(globalThis, RUNNER_SLOT, () => {
   stopped = true;
   clearInterval(startTimer);
   clearInterval(pullRequestTimer);
   clearInterval(commentTimer);
   clearInterval(replyTimer);
+  clearInterval(issueIntakeTimer);
   control.stopAll();
   registry.stopAll();
 });

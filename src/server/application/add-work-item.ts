@@ -2,12 +2,11 @@ import type { Clock } from "@/server/application/ports/clock";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import type { Result } from "@/server/domain/validation";
-import {
-  createWorkItem,
-  type InitialWorkItemStatus,
-  validateWorkItemInput,
-  type WorkItemSource,
+import type {
+  InitialWorkItemStatus,
+  WorkItemSource,
 } from "@/server/domain/work-item";
 
 type AddWorkItemInput = {
@@ -50,25 +49,18 @@ export function createAddWorkItem(deps: {
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
 }): AddWorkItem {
+  const assembler = createWorkItemAssembler(deps);
   return (input, entry) => {
     // 決まりに合うと分かってから、ID と時刻を使う。合わない入力で ID を使い切らないため。
     // bun:sqlite は同期で、このユースケースも同期で走る。確かめてから書くまでに、プロダクトは消されない。
-    const fields = validateWorkItemInput(input, (productId) =>
-      deps.products
-        .findById(productId)
-        ?.repositories.map((repository) => repository.fullName),
-    );
+    const fields = assembler.validate(input);
     if (!fields.ok) return fields;
 
-    const item = createWorkItem(
-      fields.value,
-      {
-        generateId: () => deps.idGenerator.generate(),
-        now: () => deps.clock.now(),
-      },
-      // 保留で作るのは、作ってから保留にする間に、自動の着手が始めないようにするため。
-      { source: entry.source, status: entry.status ?? "todo" },
-    );
+    // 保留で作るのは、作ってから保留にする間に、自動の着手が始めないようにするため。
+    const item = assembler.assemble(fields.value, {
+      source: entry.source,
+      status: entry.status ?? "todo",
+    });
     deps.repository.add(item);
     return { ok: true, value: { id: item.id } };
   };

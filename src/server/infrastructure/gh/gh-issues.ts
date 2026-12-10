@@ -1,0 +1,386 @@
+import { tmpdir } from "node:os";
+
+import { z } from "zod";
+
+import type {
+  GithubIssues,
+  LabelAnswer,
+  LabeledIssues,
+} from "@/server/application/ports/github-issues";
+import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import type { GithubActor } from "@/server/domain/github-comment";
+import type {
+  GithubIssue,
+  IssueEdit,
+  IssueEvent,
+  UnreadableIssue,
+} from "@/server/domain/issue-intake";
+import { isFullName } from "@/server/domain/repository-name";
+import { NODE_ID } from "@/server/infrastructure/gh/gh-comments";
+import { ghQueryEnv } from "@/server/infrastructure/gh/gh-env";
+import {
+  EXIT_AUTH_REQUIRED,
+  EXIT_FAILED,
+  EXIT_OK,
+  HTTP_UNAUTHORIZED,
+  judgeGraphql,
+  NETWORK_TEXT,
+  RATE_LIMIT_TEXT,
+  usesEnvToken,
+} from "@/server/infrastructure/gh/gh-outcome";
+import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
+
+// ラベルを付けた Issue を、リポジトリごとに1回の問い合わせで読む。ラベルの出来事と編集の記録も、同じ答えに含める。
+// 確かめる文と、足す文を、同じ時点の答えにするため。`gh issue list --label` と同じ `issues(labels:)` の一覧であり、検索の索引は使わない。
+// 付けたラベルは、出来事の `LabeledEvent` で、タイトルの変更は `RenamedTitleEvent` で読む。本文の編集は `userContentEdits` で読む。
+// 出来事は、古い順に並ぶ最後の100件を読む。ラベルを付けた出来事が、その中になければ、確かめられないものとして断る。
+// それより前の出来事があるか(`hasPreviousPage`)も読む。タイトルの変更が、100件の外へ押し出されていないかを、domain が確かめる。
+// ラベルの出来事には、ラベルの `updatedAt` も読む。付けた後に、ラベルの名前などを変えたかを、domain が確かめる。
+// 編集の記録は、新しい順の先頭の100件を読む。総数が100件を超えるときは、ラベルの直前まで届いているかを、domain が確かめる。
+// Issue 自身の `lastEditedAt` と `editor` も読む。編集の記録から漏れた編集を、見落とさないための、2つ目の確かめである。
+// 並びは、更新が新しい順にする。ラベルを付けると更新日時が進むので、付けたばかりの Issue が先に読める。
+// 作成順にすると、開いている Issue が1回の上限を超えて続いたときに、新しく付けた Issue が、後ろに押し出されて読めない。
+// 行為者は、`__typename` と ID だけを読む。ユーザーだけが、ログインしているユーザーと同じ ID になりうる。
+const ACTOR = "actor { __typename ... on Node { id } }";
+const QUERY = `query($owner: String!, $name: String!, $label: String!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { id nameWithOwner label(name: $label) { id } issues(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number url title body lastEditedAt editor { __typename ... on Node { id } } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT, RENAMED_TITLE_EVENT], last: 100) { pageInfo { hasPreviousPage } nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } ... on RenamedTitleEvent { createdAt ${ACTOR} } } } userContentEdits(first: 100) { totalCount nodes { createdAt editedAt editor { __typename ... on Node { id } } } } } } } }`;
+
+// ラベルの色と説明。ファクトリーが決める固定の値で、GitHub の説明の上限(100 文字)に収める。
+const LABEL_COLOR = "0075CA";
+const LABEL_DESCRIPTION =
+  "ファクトリーが、このラベルを付けた Issue を作業項目として足します";
+
+// ラベルの名前の形。`-f` で渡す値に、改行や制御文字を通さない。ファクトリーが作る名前は、これに収まる(`issueLabelName`)。
+const LABEL_NAME = /^[A-Za-z0-9][A-Za-z0-9-]{0,49}$/;
+
+// ラベルがすでにあることを表す、gh の標準エラーの文。GitHub の `already_exists` と、gh が添える文のどちらにも当てる。
+const ALREADY_EXISTS = /already[ _]exists/i;
+
+// GitHub が HTTP の 4xx で断った文。401 と回数の上限は、先に見分けて除く。
+const HTTP_CLIENT_ERROR = /\bHTTP 4\d\d\b/;
+
+const timeSchema = z.iso.datetime().transform((value) => new Date(value));
+
+// 行為者。null は、GitHub が返さなかったこと(消えたユーザーなど)。ユーザー以外(Bot、アプリ、組織)は `other` にする。
+const actorSchema = z
+  .object({ __typename: z.string(), id: z.string().optional() })
+  .nullable()
+  .transform((raw): GithubActor | null => {
+    if (raw === null) return null;
+    return raw.__typename === "User" && raw.id !== undefined
+      ? { kind: "user", id: raw.id }
+      : { kind: "other" };
+  });
+
+const eventSchema = z.discriminatedUnion("__typename", [
+  z
+    .object({
+      __typename: z.literal("LabeledEvent"),
+      createdAt: timeSchema,
+      // 消したラベルの出来事は、ラベルが null で返る。どのラベルとも違う名前にし、変えた時刻は出来事の時刻にする。
+      // ラベルの `updatedAt` が null のときも、出来事の時刻にする。Issue ごと読めないものにはしない。
+      label: z
+        .object({ name: z.string(), updatedAt: timeSchema.nullable() })
+        .nullable(),
+      actor: actorSchema,
+    })
+    .transform((event): IssueEvent => ({
+      kind: "labeled",
+      label: event.label?.name ?? "",
+      at: event.createdAt,
+      actor: event.actor,
+      labelUpdatedAt: event.label?.updatedAt ?? event.createdAt,
+    })),
+  z
+    .object({
+      __typename: z.literal("RenamedTitleEvent"),
+      createdAt: timeSchema,
+      actor: actorSchema,
+    })
+    .transform((event): IssueEvent => ({
+      kind: "retitled",
+      at: event.createdAt,
+      actor: event.actor,
+    })),
+]);
+
+// 編集の時刻は、記録した時刻と編集した時刻の、遅いほうにする。確かめでは、後から編集されたことを、見落とさない側に倒す。
+const editSchema = z
+  .object({
+    createdAt: timeSchema,
+    editedAt: timeSchema.nullable(),
+    editor: actorSchema,
+  })
+  .transform((edit): IssueEdit => ({
+    at:
+      edit.editedAt !== null && edit.editedAt > edit.createdAt
+        ? edit.editedAt
+        : edit.createdAt,
+    editor: edit.editor,
+  }));
+
+// Issue の見分けと場所。ここが読めない Issue は、足さないだけでなく、断った記録も書けない。
+// URL は、作業項目に結び、画面のリンクにする。そのため、答えたリポジトリの、その番号の Issue の URL だけを通す。
+const identitySchema = z.object({
+  id: z.string().regex(NODE_ID),
+  number: z.number().int().positive(),
+  url: z.string(),
+});
+
+// Issue の中身。ここが読めない Issue は、確かめられないものとして断る。
+const detailSchema = z.object({
+  title: z.string(),
+  body: z.string(),
+  // 編集のないときは、どちらも null で返る。
+  lastEditedAt: timeSchema.nullable(),
+  editor: actorSchema,
+  labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
+  timelineItems: z.object({
+    pageInfo: z.object({ hasPreviousPage: z.boolean() }),
+    nodes: z.array(eventSchema),
+  }),
+  userContentEdits: z.object({
+    totalCount: z.number().int().min(0),
+    nodes: z.array(editSchema),
+  }),
+});
+
+const pageSchema = z.object({
+  data: z.object({
+    viewer: z.object({ id: z.string().min(1) }),
+    repository: z
+      .object({
+        id: z.string().min(1),
+        nameWithOwner: z.string().refine(isFullName),
+        label: z.object({ id: z.string() }).nullable(),
+        issues: z.object({
+          pageInfo: z.union([
+            z.object({
+              hasNextPage: z.literal(true),
+              endCursor: z.string().min(1),
+            }),
+            z.object({ hasNextPage: z.literal(false) }),
+          ]),
+          // 1つずつ読む。形の違う Issue が、ほかの Issue を巻き込まないため。
+          nodes: z.array(z.unknown()),
+        }),
+      })
+      .nullable(),
+  }),
+});
+
+type Page = z.infer<typeof pageSchema>;
+
+// Issue 1つを、読めた Issue か、読めなかった Issue にする。見分けも読めなければ undefined。
+// `fullName` は、GitHub が答えたリポジトリの正式な表記。URL の確かめに使う。大文字と小文字は区別しない。
+function toIssue(
+  node: unknown,
+  fullName: string,
+): GithubIssue | UnreadableIssue | undefined {
+  const identity = identitySchema.safeParse(node);
+  if (!identity.success) return undefined;
+  const { url, number } = identity.data;
+  const expected = `https://github.com/${fullName}/issues/${number}`;
+  if (url.toLowerCase() !== expected.toLowerCase()) return undefined;
+  const detail = detailSchema.safeParse(node);
+  if (!detail.success) return { readable: false, ...identity.data };
+  const { title, body, lastEditedAt, editor, labels, timelineItems } =
+    detail.data;
+  return {
+    readable: true,
+    ...identity.data,
+    title,
+    body,
+    labels: labels.nodes.map((label) => label.name),
+    events: timelineItems.nodes,
+    eventsTruncated: timelineItems.pageInfo.hasPreviousPage,
+    edits: detail.data.userContentEdits.nodes,
+    editsTotal: detail.data.userContentEdits.totalCount,
+    lastEdit: lastEditedAt === null ? null : { at: lastEditedAt, editor },
+  };
+}
+
+/**
+ * `gh` で GitHub の Issue を読み、ラベルを作る `GithubIssues` を作る。
+ *
+ * 認証は `gh` に任せる。書くのは、ラベルを作る呼び出しだけである。
+ * 読む問い合わせの変数は、すべて `-f` で渡す。`-F` は `@` で始まる値をファイルとして読むので、外から来た値には使わない。
+ * 問い合わせの文に、リポジトリとラベルの名前を埋め込まない。検索の文も作らない。
+ * ラベルを作るときは、名前の前に `--` を置き、名前がオプションと読まれないようにする。
+ * 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダのリポジトリを、gh に読ませないため。
+ * 失敗の種類は `judgeGraphql` が決める。答えの形が読めなければ `gh_unexpected` にする。
+ *
+ * @param options `command` は実行する gh のパスか名前。
+ *   `timeoutMs` は、gh を1回動かすのを諦めるミリ秒。
+ *   `pageCap` は、読むページの数の上限。1ページは30件で、超えたら読み切らずに止める。
+ *   `maxStdoutBytes` は、gh の標準出力の大きさの上限。超えたら、時間切れではなく、読めない答えとして扱う。
+ *   `log` は、出力が上限を超えたときと、見分けられない Issue を飛ばしたときに、英語の1行を渡す。本文は渡さない。
+ *   どれも `main.ts` が既定を渡し、テストは偽の gh と小さな上限を渡す。
+ * @returns Issue を読み、ラベルを作る ports。
+ */
+export function createGhIssues(options: {
+  readonly command: string;
+  readonly timeoutMs: number;
+  readonly pageCap: number;
+  readonly maxStdoutBytes: number;
+  readonly log: (message: string) => void;
+}): GithubIssues {
+  async function run(argv: readonly string[]) {
+    const env = ghQueryEnv(process.env);
+    const result = await runCommandResult([options.command, ...argv], {
+      cwd: tmpdir(),
+      env,
+      timeoutMs: options.timeoutMs,
+      maxStdoutBytes: options.maxStdoutBytes,
+    });
+    // 出力が大きすぎて止めたことは、時間切れと分けて残す。文は固定で、出力の中身は書かない。
+    if (result === "too_large") {
+      options.log(
+        `Stopped gh: the output was larger than ${options.maxStdoutBytes} bytes`,
+      );
+    }
+    return { result, envToken: usesEnvToken(env) };
+  }
+
+  async function readPage(
+    owner: string,
+    name: string,
+    label: string,
+    after: string | null,
+  ): Promise<GithubAnswer<Page>> {
+    const { result, envToken } = await run([
+      "api",
+      "graphql",
+      "-f",
+      `query=${QUERY}`,
+      "-f",
+      `owner=${owner}`,
+      "-f",
+      `name=${name}`,
+      "-f",
+      `label=${label}`,
+      ...(after === null ? [] : ["-f", `after=${after}`]),
+    ]);
+    const answer = judgeGraphql(result, envToken);
+    if (!answer.ok) return answer;
+    const parsed = pageSchema.safeParse(answer.body);
+    return parsed.success
+      ? { ok: true, value: parsed.data }
+      : { ok: false, failure: "gh_unexpected" };
+  }
+
+  return {
+    async readLabeledIssues(fullName, label) {
+      // 外から来た値は、gh に渡す前に確かめる。
+      if (!isFullName(fullName) || !LABEL_NAME.test(label)) {
+        return { ok: false, failure: "gh_unexpected" };
+      }
+      const slash = fullName.indexOf("/");
+      const owner = fullName.slice(0, slash);
+      const name = fullName.slice(slash + 1);
+      const issues = new Map<string, GithubIssue | UnreadableIssue>();
+      let skipped = 0;
+      // 最初のページの、読み手とリポジトリの印。後のページが食い違えば、印がつながらない。
+      let first:
+        | {
+            viewerId: string;
+            id: string;
+            fullName: string;
+            labelExists: boolean;
+          }
+        | undefined;
+      let after: string | null = null;
+      for (let round = 1; ; round += 1) {
+        const answer = await readPage(owner, name, label, after);
+        if (!answer.ok) return answer;
+        const { viewer, repository } = answer.value.data;
+        // 読めないリポジトリ(見つからない、権限がない)は、Issue がないのではなく、読めなかったことである。
+        if (repository === null) return { ok: true, value: null };
+        const seen = {
+          viewerId: viewer.id,
+          id: repository.id,
+          fullName: repository.nameWithOwner,
+          labelExists: repository.label !== null,
+        };
+        first ??= seen;
+        if (
+          first.viewerId !== seen.viewerId ||
+          first.id !== seen.id ||
+          first.labelExists !== seen.labelExists
+        ) {
+          return { ok: false, failure: "gh_unexpected" };
+        }
+        for (const node of repository.issues.nodes) {
+          const issue = toIssue(node, repository.nameWithOwner);
+          if (issue === undefined) skipped += 1;
+          else if (!issues.has(issue.id)) issues.set(issue.id, issue);
+        }
+        const { pageInfo } = repository.issues;
+        if (!pageInfo.hasNextPage || round >= options.pageCap) {
+          if (skipped > 0) {
+            options.log(
+              `Skipped ${skipped} Issue(s) of ${fullName}: their shape could not be read`,
+            );
+          }
+          return {
+            ok: true,
+            value: {
+              viewerId: first.viewerId,
+              repository: { id: first.id, fullName: first.fullName },
+              labelExists: first.labelExists,
+              issues: [...issues.values()],
+              // 上限に達しても次のページがあれば、読んだところまでを返して、読み切れなかったことを伝える。
+              truncated: pageInfo.hasNextPage,
+            } satisfies LabeledIssues,
+          };
+        }
+        after = pageInfo.endCursor;
+      }
+    },
+
+    async createLabel(fullName, label): Promise<LabelAnswer> {
+      if (!isFullName(fullName) || !LABEL_NAME.test(label)) {
+        return { ok: false, failure: "refused" };
+      }
+      const { result, envToken } = await run([
+        "label",
+        "create",
+        "--repo",
+        fullName,
+        "--color",
+        LABEL_COLOR,
+        "--description",
+        LABEL_DESCRIPTION,
+        "--",
+        label,
+      ]);
+      if (result === "not_started") return { ok: false, failure: "gh_missing" };
+      if (result === "stopped") return { ok: false, failure: "gh_timeout" };
+      if (result === "too_large")
+        return { ok: false, failure: "gh_unexpected" };
+      if (result.exitCode === EXIT_OK) return { ok: true, outcome: "created" };
+      if (result.exitCode === EXIT_AUTH_REQUIRED) {
+        return { ok: false, failure: "gh_unauthenticated" };
+      }
+      if (result.exitCode !== EXIT_FAILED) {
+        return { ok: false, failure: "gh_unexpected" };
+      }
+      const { stderr } = result;
+      // 大文字と小文字だけが違うラベルも、すでにある。GitHub は、ラベルの名前を大文字と小文字で区別しない。
+      if (ALREADY_EXISTS.test(stderr)) return { ok: true, outcome: "exists" };
+      if (stderr.includes(HTTP_UNAUTHORIZED)) {
+        return {
+          ok: false,
+          failure: envToken ? "gh_token_rejected" : "gh_unauthenticated",
+        };
+      }
+      if (RATE_LIMIT_TEXT.test(stderr)) {
+        return { ok: false, failure: "gh_rate_limited" };
+      }
+      if (HTTP_CLIENT_ERROR.test(stderr))
+        return { ok: false, failure: "refused" };
+      if (NETWORK_TEXT.test(stderr))
+        return { ok: false, failure: "gh_network" };
+      return { ok: false, failure: "gh_unexpected" };
+    },
+  };
+}

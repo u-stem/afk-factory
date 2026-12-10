@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.pushed_sha`、`runs.report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.pushed_sha`、`runs.report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -421,6 +421,41 @@ export const githubPosts = sqliteTable(
   ],
 );
 
+// ファクトリーが扱いを決めた Issue。1つの Issue に1行まで。
+// 作業項目にした Issue(`added`)は、二度と足さない。ラベルを外して付け直しても、作業項目を消しても、行は残す。
+// 断った Issue(`declined`)は、ラベルを付け直したときだけ、確かめ直して行を書き換える(domain の `shouldJudgeIssue`)。
+// 作業項目を完全に消すときは、先にこの表の `work_item_id` を NULL にする(docs/development/database.md の「削除」)。
+export const githubIssues = sqliteTable(
+  "github_issues",
+  {
+    // Issue の ID(GraphQL のノードの ID)。
+    githubNodeId: text("github_node_id").primaryKey(),
+    // Issue があるリポジトリの、GitHub が返した正式な owner/name。登録した名前ではなく、読んだときの名前を持つ。
+    repositoryFullName: text("repository_full_name").notNull(),
+    // Issue があるリポジトリの GitHub の ID(GraphQL のノードの ID)。
+    repositoryGithubId: text("repository_github_id").notNull(),
+    // Issue の番号。
+    number: integer("number").notNull(),
+    // Issue の URL。GitHub が返した値のまま持つ。
+    url: text("url").notNull(),
+    // 扱い。`added`(作業項目にした)、`declined`(断った)。値は domain が決め(`IssueDisposition`)、CHECK を付けない。
+    disposition: text("disposition").notNull(),
+    // 断った理由。値は domain が決め(`IssueDeclineReason`)、CHECK を付けない。作業項目にした行は NULL。
+    declineReason: text("decline_reason"),
+    // 確かめたラベルの出来事の時刻。UTC のミリ秒。DB の既定値は付けない。出来事が読めなかったときは NULL。
+    labeledAt: integer("labeled_at", { mode: "timestamp_ms" }),
+    // 作業項目にした行の、作業項目。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    // 作業項目を完全に消した後と、断った行は NULL。
+    workItemId: text("work_item_id").references(() => workItems.id),
+    // 扱いを最後に決めた時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
+    decidedAt: integer("decided_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // 作業項目と Issue は1対1にする。NULL は重ならない。
+    uniqueIndex("github_issues_work_item_id_unique").on(table.workItemId),
+  ],
+);
+
 // GitHub のコメントの受け取りを、初めて動かした時刻。`id` が常に 1 の 1 行だけを持つ。
 // この時刻より前に書かれたコメントは受け取らない。1度書いたら変えない。
 export const commentIntake = sqliteTable("comment_intake", {
@@ -469,6 +504,10 @@ export const factorySettings = sqliteTable("factory_settings", {
   autoRun: integer("auto_run", { mode: "boolean" }).notNull(),
   // 既定値 true を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。
   keepAwake: integer("keep_awake", { mode: "boolean" }).notNull().default(true),
+  // 既定値 false を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  issueIntake: integer("issue_intake", { mode: "boolean" })
+    .notNull()
+    .default(false),
   timeLimitMinutes: integer("time_limit_minutes").notNull(),
   budgetUsd: real("budget_usd").notNull(),
   usageThresholdPercent: integer("usage_threshold_percent").notNull(),

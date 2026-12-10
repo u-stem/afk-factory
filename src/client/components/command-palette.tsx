@@ -5,6 +5,8 @@ import {
   BotIcon,
   BotOffIcon,
   CheckIcon,
+  CircleDotDashedIcon,
+  CircleDotIcon,
   ListTodoIcon,
   type LucideIcon,
   MonitorIcon,
@@ -90,6 +92,7 @@ export function CommandPalette({
   onAddProduct,
   products,
   autoRun,
+  issueIntake,
   keepAwake,
   notifications,
 }: {
@@ -97,6 +100,7 @@ export function CommandPalette({
   onAddProduct: () => void;
   products: readonly PaletteProduct[];
   autoRun: SwitchState | undefined;
+  issueIntake: SwitchState | undefined;
   keepAwake: SwitchState | undefined;
   notifications: SwitchState | undefined;
 }) {
@@ -198,6 +202,25 @@ export function CommandPalette({
                 >
                   {autoRun.checked ? <BotOffIcon /> : <BotIcon />}
                   {autoRun.checked ? "自動進行を止める" : "自動進行を始める"}
+                </CommandItem>
+              )}
+              {issueIntake !== undefined && (
+                <CommandItem
+                  keywords={["issue", "issues", "github", "ラベル", "追加"]}
+                  onSelect={() =>
+                    closeAndRun(() =>
+                      issueIntake.setChecked(!issueIntake.checked),
+                    )
+                  }
+                >
+                  {issueIntake.checked ? (
+                    <CircleDotDashedIcon />
+                  ) : (
+                    <CircleDotIcon />
+                  )}
+                  {issueIntake.checked
+                    ? "Issue からの追加を止める"
+                    : "Issue からの追加を始める"}
                 </CommandItem>
               )}
               {keepAwake !== undefined && (

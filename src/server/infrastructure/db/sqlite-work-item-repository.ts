@@ -24,6 +24,7 @@ import {
   FINISHED_WORK_ITEM_STATUSES,
   isWorkItemKind,
   isWorkItemStatus,
+  type NewWorkItem,
   restoreWorkItem,
   restoreWorkItemSummary,
   type WorkItemStatus,
@@ -35,6 +36,7 @@ import {
   changeRequests,
   counters,
   githubComments,
+  githubIssues,
   githubPosts,
   products,
   runCleanups,
@@ -198,6 +200,44 @@ function lostCleanup(tx: Transaction, change: StatusChange): boolean {
 }
 
 /**
+ * 作業項目を1行足す。並び順は末尾の値を、通し番号は次の値を振る。
+ *
+ * 番号を進めてから項目を書くまでの間に、別の書き込みが入らないよう、呼ぶ側のトランザクションの中で呼ぶ。
+ * 項目と一緒に書くものがあるときは、そのトランザクションに含める(Issue から足す項目と、その記録など)。
+ *
+ * @param tx 呼ぶ側のトランザクション。
+ * @param item 足す項目。
+ */
+export function insertWorkItem(tx: Transaction, item: NewWorkItem): void {
+  // 最後に振った番号を1つ進め、進めた値をこの項目の番号にする。
+  const counter = tx
+    .insert(counters)
+    .values({ name: WORK_ITEM_NUMBER, lastValue: 1 })
+    .onConflictDoUpdate({
+      target: counters.name,
+      set: { lastValue: sql`${counters.lastValue} + 1` },
+    })
+    .returning({ value: counters.lastValue })
+    .get();
+  tx.insert(workItems)
+    .values({
+      id: item.id,
+      number: counter.value,
+      title: item.title,
+      kind: item.kind,
+      description: item.description,
+      productId: item.productId,
+      repository: item.repository,
+      position: NEXT_POSITION,
+      source: item.source,
+      status: item.status,
+      createdAt: item.createdAt,
+      updatedAt: item.updatedAt,
+    })
+    .run();
+}
+
+/**
  * SQLite に保存する `WorkItemRepository` を作る。
  *
  * @param db `openDatabase` で開いた接続。
@@ -210,37 +250,9 @@ export function createSqliteWorkItemRepository(
     add(item) {
       // 番号を進めてから項目を書くまでの間に、別の書き込みが入らないよう、1つのトランザクションにする。
       // IMMEDIATE で始める理由は `move` と同じ。
-      db.transaction(
-        (tx) => {
-          // 最後に振った番号を1つ進め、進めた値をこの項目の番号にする。
-          const counter = tx
-            .insert(counters)
-            .values({ name: WORK_ITEM_NUMBER, lastValue: 1 })
-            .onConflictDoUpdate({
-              target: counters.name,
-              set: { lastValue: sql`${counters.lastValue} + 1` },
-            })
-            .returning({ value: counters.lastValue })
-            .get();
-          tx.insert(workItems)
-            .values({
-              id: item.id,
-              number: counter.value,
-              title: item.title,
-              kind: item.kind,
-              description: item.description,
-              productId: item.productId,
-              repository: item.repository,
-              position: NEXT_POSITION,
-              source: item.source,
-              status: item.status,
-              createdAt: item.createdAt,
-              updatedAt: item.updatedAt,
-            })
-            .run();
-        },
-        { behavior: "immediate" },
-      );
+      db.transaction((tx) => insertWorkItem(tx, item), {
+        behavior: "immediate",
+      });
     },
 
     listUnfinished() {
@@ -415,6 +427,11 @@ export function createSqliteWorkItemRepository(
             )
             .run();
           tx.delete(runs).where(inArray(runs.workItemId, expiredIds)).run();
+          // Issue の記録は、作業項目を指す。行は消さず、指す先だけを外す。作業項目を消した後も、その Issue を二度と足さないため。
+          tx.update(githubIssues)
+            .set({ workItemId: null })
+            .where(inArray(githubIssues.workItemId, expiredIds))
+            .run();
           return tx
             .delete(workItems)
             .where(expired)

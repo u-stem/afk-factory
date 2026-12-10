@@ -144,7 +144,7 @@ import {
   type RunProgressNote,
   stallBandTextOf,
 } from "@/shared/run-labels";
-import { sourceLabel } from "@/shared/source-label";
+import { issueReferenceParts, sourceLabel } from "@/shared/source-label";
 import { ATTRIBUTE_LABELS, UNDECIDED_TEXT } from "@/shared/work-item-labels";
 
 // 属性の1行(`dt` と `dd` の組)を囲む `div` の形。列は `dl` の列をそのまま使う(subgrid)。ラベルの列の幅が、どの行でもそろうため。
@@ -499,6 +499,21 @@ function PullRequestProperty({
   );
 }
 
+// 元の Issue へのリンク。所有者を淡く、名前を強く、番号を添えて出す。リポジトリのリンクと同じ見た目と開き方にする。
+// 文字の形は、`afkctl show` と同じ `issueReferenceParts` で決める。
+function IssueLink({ issue }: { issue: NonNullable<WorkItemDetail["issue"]> }) {
+  const { owner, name, number } = issueReferenceParts(issue);
+  return (
+    <ExternalLink href={issue.url}>
+      <span className="truncate">
+        <span className="text-muted-foreground">{owner}</span>
+        <span className="font-medium">{name}</span>
+        <span className="tabular-nums">{number}</span>
+      </span>
+    </ExternalLink>
+  );
+}
+
 // ラベルの列の幅は、いちばん長いラベルに合わせる。値の左端が、どの行でもそろう。
 // 行の高さは、間隔ではなく最小の高さで取る。値が折り返したときだけ、その行が伸びるようにするため。
 function Properties({
@@ -567,8 +582,21 @@ function Properties({
         </Property>
       )}
       {/* 画面以外から作った項目だけに出す。画面から作った項目は、出さないのが普通なので、行を足さない。 */}
+      {/* Issue から足した項目は、入口の名前の下に、元の Issue へのリンクを添える。 */}
       {entry !== null && (
-        <Property label={ATTRIBUTE_LABELS.source}>{entry}</Property>
+        <Property label={ATTRIBUTE_LABELS.source} stacked={item.issue !== null}>
+          {item.issue === null ? (
+            entry
+          ) : (
+            <>
+              {/* 2行目が下に入っても、入口の名前がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
+              <span className="flex min-h-7 items-center">{entry}</span>
+              <span className="flex min-h-7 items-center pb-1">
+                <IssueLink issue={item.issue} />
+              </span>
+            </>
+          )}
+        </Property>
       )}
       <Property label={ATTRIBUTE_LABELS.createdAt}>
         <time dateTime={item.createdAt} className="tabular-nums">
