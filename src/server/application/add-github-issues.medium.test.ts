@@ -791,6 +791,79 @@ describe("a log line that would repeat every round", () => {
     ).toHaveLength(2);
   });
 
+  // 組み立てた回のうち、プロダクトを引けないものを使う。読んだプロダクトは、引けなくなったものを答える。
+  function roundThatCannotPlace(github: GithubIssues) {
+    return createAddGithubIssues({
+      settings: createSqliteFactorySettingsRepository(db),
+      products: {
+        listIntakeProducts: () =>
+          createSqliteProductRepository(db).listIntakeProducts(),
+        findById: () => undefined,
+      },
+      workItems: createSqliteWorkItemRepository(db),
+      github,
+      store: createSqliteIssueIntakeStore(db),
+      clock: { now: () => NOW },
+      idGenerator: { generate: () => `item-${(ids += 1)}` },
+      onMayStart: () => {
+        mayStart += 1;
+      },
+      log: (message) => logs.push(message),
+      onError: (error) => errors.push(error),
+    });
+  }
+
+  test("is not written again for an Issue that still cannot be placed", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([issue("I_1")])),
+    });
+    const run = roundThatCannotPlace(github);
+
+    await run();
+    await run();
+
+    expect(logs.filter((line) => line.endsWith("could not place it"))).toEqual([
+      "Skipped the Issue acme/blog#1: could not place it",
+    ]);
+  });
+
+  test("is written again when the Issue could be placed in between and cannot be placed again", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    let issues = [issue("I_1")];
+    const github: GithubIssues = {
+      readLabeledIssues: async () => ok(labeledIssues(issues)),
+      createLabel: async () => ({ ok: true, outcome: "exists" }),
+    };
+    const run = roundThatCannotPlace(github);
+    await run();
+    issues = [];
+    await run();
+    issues = [issue("I_1")];
+
+    await run();
+
+    expect(
+      logs.filter((line) => line.endsWith("could not place it")),
+    ).toHaveLength(2);
+  });
+
+  test("is written for each Issue that cannot be placed", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([issue("I_1"), issue("I_2")])),
+    });
+
+    await roundThatCannotPlace(github)();
+
+    expect(
+      logs.filter((line) => line.endsWith("could not place it")),
+    ).toHaveLength(2);
+  });
+
   test("is not written again for a label that still cannot be created", async () => {
     turnOn();
     addProduct("p1", [BLOG]);

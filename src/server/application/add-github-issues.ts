@@ -56,7 +56,7 @@ type Candidate = {
  * 足したときは、着手の確かめを促す。待機中の項目が、次の間隔を待たずに始まるため。
  * 待つ間に設定が切れたときは、その先を足さない。
  * 記録に書くログは、英語の1行である。タイトルと本文は書かない。
- * 毎回同じ文になるログ(プロダクトを飛ばしたこと、ラベルを作れなかったこと、足せなかった数)は、前の回と同じ間は出さない。
+ * 毎回同じ文になるログ(プロダクトを飛ばしたこと、ラベルを作れなかったこと、足せなかった数、置けなかった Issue)は、前の回と同じ間は出さない。
  *
  * @param deps 設定、プロダクト、作業項目の保存先、GitHub の Issue を読む ports、Issue の扱いの保存先、時刻と ID の ports、着手の確かめを促す関数、記録の出し先。
  *   `onError` は、1つのリポジトリを扱う途中の例外を渡す。そのリポジトリだけを飛ばし、残りを続ける。
@@ -89,6 +89,12 @@ export function createAddGithubIssues(deps: {
   // 起きなくなった記録は忘れる。また起きたときに、出すため。
   const forget = (key: string) => {
     lastNoted.delete(key);
+  };
+  // 接頭辞が同じ記録のうち、今回の回で出さなかったものを忘れる。
+  const forgetOthers = (prefix: string, current: ReadonlySet<string>) => {
+    for (const key of lastNoted.keys()) {
+      if (key.startsWith(prefix) && !current.has(key)) forget(key);
+    }
   };
 
   // 1つの組(リポジトリ)を扱う。回数の上限に当たったか、設定が切れたら `stop` を返し、残りの組を読まない。足した数を返す。
@@ -150,6 +156,8 @@ export function createAddGithubIssues(deps: {
     const records = deps.store.findRecords([...candidates.keys()]);
     let added = 0;
     let left = 0;
+    // 今回の回で、置けなかった Issue の記録。置けるようになった Issue は、忘れる。
+    const placing = new Set<string>();
     for (const { issue, viewerId, repository } of candidates.values()) {
       const newest = issue.readable ? newestLabelTime(issue, route) : null;
       if (!shouldJudgeIssue(records.get(issue.id), newest)) continue;
@@ -191,7 +199,9 @@ export function createAddGithubIssues(deps: {
         const reason = declineReasonOfErrors(fields.errors);
         if (reason === undefined) {
           // 文のせいではない誤り(プロダクトが消えた、リポジトリが外れた)は、断らない。次の回に、決め直す。
-          deps.log(`Skipped the Issue ${where}: could not place it`);
+          const key = `place|${route.repository}|${issue.id}`;
+          placing.add(key);
+          note(key, `Skipped the Issue ${where}: could not place it`);
         } else {
           decline(reason, verdict.labeledAt);
         }
@@ -219,6 +229,7 @@ export function createAddGithubIssues(deps: {
         deps.log(`Added the Issue ${where} as a work item`);
       }
     }
+    forgetOthers(`place|${route.repository}|`, placing);
     // 毎回の記録が増えすぎないよう、見送った数を、1つのリポジトリにつき1行にまとめ、数が変わらない間は出さない。
     if (left > 0) {
       note(
@@ -259,12 +270,10 @@ export function createAddGithubIssues(deps: {
       );
     }
     // 直った(読める)プロダクトは忘れる。
-    const skipped = new Set(
-      unreadable.map((product) => `product|${product.id}`),
+    forgetOthers(
+      "product|",
+      new Set(unreadable.map((product) => `product|${product.id}`)),
     );
-    for (const key of lastNoted.keys()) {
-      if (key.startsWith("product|") && !skipped.has(key)) forget(key);
-    }
     const routes = issueRoutes(products, deps.settings.get().issueLabelPrefix);
     let added = 0;
     for (const route of routes) {
