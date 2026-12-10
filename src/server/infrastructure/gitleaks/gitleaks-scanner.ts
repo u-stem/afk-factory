@@ -16,6 +16,10 @@ import {
 } from "@/server/application/ports/leak-scanner";
 import type { CommitLeakFinding } from "@/server/domain/leak-findings";
 import { cloneDir } from "@/server/infrastructure/git/clone-path";
+import {
+  ISOLATED_GIT_ENV,
+  writeIsolatedView,
+} from "@/server/infrastructure/git/isolated-view";
 import { gitEnv } from "@/server/infrastructure/git/remote-auth";
 import {
   parseShaList,
@@ -45,18 +49,6 @@ import {
 
 // gitleaks の組み込みのルールだけを使う設定。リポジトリの `.gitleaks.toml` の代わりに渡す。
 const CONFIG = "[extend]\nuseDefault = true\n";
-
-// gitleaks の中の git に、利用者とシステムの設定、システムの属性を読ませない。
-// `diff.noprefix` などで差分の形が変わり、`* -diff` などで差分が省かれるため。
-// 利用者の属性(`~/.config/git/attributes`)は、見るためのリポジトリの設定で外す(`writeView`)。
-// 置き換えのオブジェクト(`refs/replace/`)も使わせない。エージェントが複製に書くと、走査するコミットや除外のファイルを差し替えられるため。
-// 見るためのリポジトリには参照がないので、置き換えは元から効かない。変数は、その前提が崩れたときのために足す。
-const ISOLATED_GIT = {
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_ATTR_NOSYSTEM: "1",
-  GIT_NO_REPLACE_OBJECTS: "1",
-};
 
 // コミットの SHA の形(SHA-1 は 40 桁、SHA-256 は 64 桁の 16 進数)。
 // `-` で始まる値を、git のオプションとして読ませないために、渡す前に確かめる。
@@ -125,24 +117,6 @@ function unreadable(run: { readonly stderr: string } | undefined): {
 // PR の文の1つ。
 type PrSegment = Segment & { readonly field: "title" | "body" };
 
-// 複製のオブジェクトだけを借りる、空の bare リポジトリを、git を起動せずに書く。
-// 複製の設定、`info/attributes`、直下の `.gitleaks.toml` と `.gitleaksignore` を、gitleaks と git に読ませないため。
-// エージェントは複製にも書ける。
-// `core.attributesFile` は、利用者の属性のファイルを読ませないために、空にする。
-function writeView(view: string, clone: string): void {
-  mkdirSync(join(view, "objects", "info"), { recursive: true });
-  mkdirSync(join(view, "refs"));
-  writeFileSync(join(view, "HEAD"), "ref: refs/heads/main\n");
-  writeFileSync(
-    join(view, "config"),
-    "[core]\n\trepositoryformatversion = 0\n\tbare = true\n\tattributesFile = /dev/null\n",
-  );
-  writeFileSync(
-    join(view, "objects", "info", "alternates"),
-    `${join(clone, "objects")}\n`,
-  );
-}
-
 /**
  * gitleaks で、push するコミットを走査する `LeakScanner` を作る。
  *
@@ -151,6 +125,7 @@ function writeView(view: string, clone: string): void {
  * 行の `gitleaks:allow` は効かせない。作業のフォルダは、cwd にも走査の対象にもしない。
  * cwd を一時フォルダにするのは、mise の shims が、作業するリポジトリの `mise.toml` で版を選ばないためでもある。
  * gitleaks は、マージのコミットが足した内容を走査しない。範囲にマージのコミットがあれば、走査できなかったとみなす。
+ * マージの確かめも、gitleaks の中の git も、複製の commit-graph を読まない。偽の親でマージを隠せるため(`writeIsolatedView`)。
  * 複製がないか、範囲のコミットがなければ、git の確かめが誤りを出し、走査できなかったになる。
  * コミットは、生のオブジェクト(作者、コミットした人、ほかのヘッダー、メッセージ)ごと、見るためのリポジトリから読み、一時フォルダのファイルに書いて `gitleaks dir` で走査する。除外は効かせない。
  * PR の題と本文は、`scanText` で同じく走査する。
@@ -177,7 +152,7 @@ export function createGitleaksScanner(options: {
   readonly checkTimeoutMs: number;
   readonly registry?: ProcessRegistry;
 }): LeakScanner {
-  const env = gitEnv(options.env, false, ISOLATED_GIT);
+  const env = gitEnv(options.env, false, ISOLATED_GIT_ENV);
 
   // 文を 64 KiB に収まるまとまりに分け、まとまりごとに入力のファイルを書いて `gitleaks dir` で走査し、報告の行から文と行を引く。
   // まとまりの中では、文を空の行でつなぎ、前後に見張りの行を置く(`joinTexts`)。
@@ -319,7 +294,7 @@ export function createGitleaksScanner(options: {
       const work = mkdtempSync(join(tmpdir(), "afk-leak-scan-"));
       try {
         const view = join(work, "view.git");
-        writeView(view, clone);
+        writeIsolatedView(view, clone);
         const config = join(work, "config.toml");
         writeFileSync(config, CONFIG);
         // `-i` には、`ignoreFrom` のコミットから読んだ除外だけを置く。複製の参照を通さないよう、見るためのリポジトリから読む。
