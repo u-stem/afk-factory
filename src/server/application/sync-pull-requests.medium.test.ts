@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
-import type { PullRequestState } from "@/server/application/ports/pull-request-host";
+import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
 import { createRunControl } from "@/server/application/run-control";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import {
@@ -122,7 +122,10 @@ function startRevision(
 }
 
 // 本物の保存先と、偽の GitHub と git で、PR の取り込みを組み立てる。
-function buildSync(state: PullRequestState, control = createRunControl()) {
+function buildSync(
+  state: PullRequestStatus["state"],
+  control = createRunControl(),
+) {
   const removed: string[] = [];
   const sync = createSyncPullRequests({
     runs: createSqliteRunRepository(db),
@@ -131,7 +134,10 @@ function buildSync(state: PullRequestState, control = createRunControl()) {
     configs: { forget: () => undefined },
     blocks: { clearConfig: () => undefined },
     onMayStart: () => undefined,
-    pullRequests: { state: async () => state },
+    pullRequests: {
+      state: async () =>
+        state === "open" ? { state, mergeable: "mergeable" } : { state },
+    },
     git: {
       pullRequestCommits: async () => ({ ok: true, commits: [] }),
       removeWorktree: async (_fullName, path, branch) => {

@@ -307,15 +307,19 @@ export function pullRequestUrl(repository: string, number: number): string {
 }
 
 /**
- * `gh pr view --json state` の出力を作る。
+ * `gh pr view --json state,mergeable` の出力を作る。
  *
  * @param saved 置き場の `pr-<番号>` の中身。なければ undefined。
  * @returns `MERGED` か `CLOSED` が書かれていればその状態、ほかは `OPEN`。
+ *   `OPEN` は、衝突していない(`MERGEABLE`)ものとして答える。
  */
 export function stateJson(saved: string | undefined): string {
   const word = saved?.trim();
-  const state = word === "MERGED" || word === "CLOSED" ? word : "OPEN";
-  return JSON.stringify({ state });
+  return JSON.stringify(
+    word === "MERGED" || word === "CLOSED"
+      ? { state: word }
+      : { state: "OPEN", mergeable: "MERGEABLE" },
+  );
 }
 
 /** 偽の gh がログインしているとして答える、ユーザーの名前。ほかの owner は、メンバーの組織として答える。 */

@@ -119,7 +119,8 @@ async function syncRun(
 ): Promise<void> {
   const { prNumber } = run;
   if (prNumber === null) return;
-  const state = await deps.pullRequests.state(run.repository, prNumber);
+  const state = (await deps.pullRequests.state(run.repository, prNumber))
+    ?.state;
   if (state !== "merged" && state !== "closed") return;
   // push の途中は止められない。ここで書くと、push した後に、項目を完了にして実行を中止にする。確認待ちへ戻った後の回に扱う。
   if (revision !== undefined && !deps.control.canStop(revision.id)) return;

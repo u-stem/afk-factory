@@ -225,8 +225,8 @@ describe("stateJson", () => {
   test.each([
     ["merged", "MERGED\n", '{"state":"MERGED"}'],
     ["closed", "CLOSED", '{"state":"CLOSED"}'],
-    ["nothing written", undefined, '{"state":"OPEN"}'],
-    ["unknown word", "DRAFT", '{"state":"OPEN"}'],
+    ["nothing written", undefined, '{"state":"OPEN","mergeable":"MERGEABLE"}'],
+    ["unknown word", "DRAFT", '{"state":"OPEN","mergeable":"MERGEABLE"}'],
   ])("answers the written state or open (%s)", (_case, saved, json) => {
     expect(stateJson(saved)).toBe(json);
   });

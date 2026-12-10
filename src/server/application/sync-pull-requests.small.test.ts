@@ -4,7 +4,7 @@ import type {
   BranchCommit,
   PullRequestCommits,
 } from "@/server/application/ports/git-workspace";
-import type { PullRequestState } from "@/server/application/ports/pull-request-host";
+import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
 import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
 import type {
   InReviewRun,
@@ -16,6 +16,8 @@ import type { StatusChange } from "@/server/application/ports/work-item-reposito
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import { COMMIT_TRAILER } from "@/server/domain/run";
 import type { WorkItemStatus } from "@/server/domain/work-item";
+
+type PullRequestState = PullRequestStatus["state"];
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
 const SYNCED_AT = new Date("2026-12-04T09:00:00.000Z");
@@ -164,7 +166,9 @@ function setUp(options: Options = {}) {
     pullRequests: {
       state: async (_fullName, number) => {
         read.push(number);
-        return options.states?.[number];
+        const state = options.states?.[number];
+        if (state === undefined) return undefined;
+        return state === "open" ? { state, mergeable: "mergeable" } : { state };
       },
     },
     git: {
