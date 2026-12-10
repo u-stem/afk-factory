@@ -31,6 +31,7 @@ export type RetryWorkItem = (
  * 並び順は変えない。次の着手は、最初から流し直す。
  * 先に、項目のすべての実行の worktree を、残っていれば消す。消せなければ例外を投げ、状態は変えない。
  * 消す実行の片付けの予定は、worktree を消す前に取り出す。消せなければ、予定を戻す。
+ * 予定は、作業のフォルダを持つ実行の ID で取り出す(続きの実行は、連なりの最初の実行)。中止と元に戻す操作が書く鍵と同じである。
  * 止めた流れがまだ動いていれば、`not_retryable` を返す。
  * 確認待ちの調査と入力待ちの項目は、人の入口(画面、CLI、API)だけがやり直せる。MCP の入口には `not_retryable` を返す。
  * 入力待ちの項目と、入力待ちから中止した項目をやり直すときは、開いた止まりを閉じる。作業のフォルダは、連なりの全実行の分を消す。
@@ -68,7 +69,8 @@ export function createRetryWorkItem(deps: {
     // 既に片付けた worktree は、`removeWorktree` が何もしない。
     for (const run of runs) {
       // 消す前に予定を取り出す。消している間に中止を元に戻されても、予定がないので、worktree のない一時停止を作らないため。
-      const cleanup = deps.cleanups.take(run.id);
+      // 予定は、中止と元に戻す操作と同じく、作業のフォルダを持つ実行の ID で書いてある(続きの実行は、連なりの最初の実行)。
+      const cleanup = deps.cleanups.take(workTreeOwnerId(run));
       try {
         await deps.git.removeWorktree(
           run.repository,

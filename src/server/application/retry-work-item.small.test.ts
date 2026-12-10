@@ -143,7 +143,15 @@ function setUp(options: Options = {}) {
     dirs: { runs: "/data/runs" },
     clock: { now: () => NOW },
   });
-  return { retry, statuses, changes, removed, forgotten, scheduled, steps };
+  return {
+    retry,
+    statuses,
+    changes,
+    removed,
+    forgotten,
+    scheduled,
+    steps,
+  };
 }
 
 describe("createRetryWorkItem", () => {
@@ -294,6 +302,52 @@ describe("createRetryWorkItem", () => {
     expect(
       await retry("item-1", "human").catch((caught: unknown) => caught),
     ).toBe(error);
+  });
+
+  describe("the cleanup of a chain of runs", () => {
+    // run-3 は、run-1 の作業のフォルダで続けた実行。片付けの予定は、作業のフォルダを持つ run-1 の ID で書かれている。
+    const CHAIN = [
+      { ...run("run-3", "feature/afk-12"), continuesRunId: "run-1" },
+      run("run-1", "feature/afk-12"),
+    ];
+
+    test("takes the cleanup by the run that owns the worktree", async () => {
+      const { retry, steps } = setUp({ status: "canceled", runs: CHAIN });
+
+      await retry("item-1", "human");
+
+      expect(steps).toContain("take run-1");
+    });
+
+    test("does not take a key that no cleanup is written under", async () => {
+      const { retry, steps } = setUp({ status: "canceled", runs: CHAIN });
+
+      await retry("item-1", "human");
+
+      expect(steps).not.toContain("take run-3");
+    });
+
+    test("takes the cleanup before the first worktree is removed", async () => {
+      const { retry, steps } = setUp({ status: "canceled", runs: CHAIN });
+
+      await retry("item-1", "human");
+
+      expect(steps.indexOf("take run-1")).toBeLessThan(
+        steps.indexOf("remove /data/runs/run-1/worktree"),
+      );
+    });
+
+    test("puts the cleanup back when the worktree cannot be removed", async () => {
+      const { retry, scheduled } = setUp({
+        status: "canceled",
+        runs: CHAIN,
+        removeError: new Error("locked"),
+      });
+
+      await retry("item-1", "human").catch(() => {});
+
+      expect(scheduled).toEqual([CLEANUP]);
+    });
   });
 
   test("retries an item without runs", async () => {
