@@ -7,6 +7,7 @@ import {
   SaveButton,
 } from "@/client/components/form-feedback";
 import { HeightReveal } from "@/client/components/height-reveal";
+import { PathText } from "@/client/components/path-text";
 import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
 import { Label } from "@/client/components/ui/label";
@@ -29,15 +30,20 @@ import {
 type InputRequest = NonNullable<WorkItemDetail["inputRequest"]>;
 
 // 事実の値に出す、コードの字体の小片。検証の名前とパスは、リポジトリが書いた文なので、文字として出す。
+// パスは `/` の後でだけ折り、枠より長い1つの塊だけを途中で折る(`PathText`)。
 function Code({ children }: { children: string }) {
-  return <code className="font-mono text-[13px] break-all">{children}</code>;
+  return (
+    <code className="font-mono text-[13px] wrap-anywhere">
+      <PathText text={children} />
+    </code>
+  );
 }
 
 // 事実の1行の値。値の文、コードの字体の名前、パスの並び、人の確認が要る変更の理由ごとの並び、のうち、持つものを出す。
 function FactValue({ row }: { row: InputFactRow }) {
   return (
     <>
-      {row.text !== "" && <span className="text-pretty">{row.text}</span>}
+      {row.text !== "" && <Phrases text={row.text} />}
       {row.code !== undefined && <Code>{row.code}</Code>}
       {row.paths !== undefined && row.paths.length > 0 && (
         <ul className="mt-1 grid gap-0.5">
@@ -49,13 +55,17 @@ function FactValue({ row }: { row: InputFactRow }) {
         </ul>
       )}
       {row.more !== undefined && (
-        <span className="mt-1 block text-muted-foreground">{row.more}</span>
+        <span className="mt-1 block text-muted-foreground text-pretty">
+          <Phrases text={row.more} />
+        </span>
       )}
       {row.flags !== undefined && (
         <ul className="grid gap-1">
           {row.flags.map((flag) => (
             <li key={flag.reason}>
-              <span className="text-pretty">{flag.reason}</span>
+              <span className="text-pretty">
+                <Phrases text={flag.reason} />
+              </span>
               <ul className="mt-0.5 grid gap-0.5">
                 {flag.paths.map((path) => (
                   <li key={path}>
@@ -106,17 +116,17 @@ function LastMessage({ stop }: { stop: InputRequest }) {
         {INPUT_REQUEST_TEXTS.messageHeading}
       </h3>
       <p className="mt-0.5 text-xs text-muted-foreground text-pretty">
-        {INPUT_REQUEST_TEXTS.messageNote}
+        <Phrases text={INPUT_REQUEST_TEXTS.messageNote} />
       </p>
       {stop.agentMessage === null ? (
         <p className="mt-2 text-[13px] text-muted-foreground text-pretty">
-          {INPUT_REQUEST_TEXTS.messageGone}
+          <Phrases text={INPUT_REQUEST_TEXTS.messageGone} />
         </p>
       ) : (
         <>
           {stop.agentMessageTruncated && (
             <p className="mt-2 text-xs text-muted-foreground text-pretty">
-              {INPUT_REQUEST_TEXTS.messageTruncated}
+              <Phrases text={INPUT_REQUEST_TEXTS.messageTruncated} />
             </p>
           )}
           <p className="mt-2 rounded-md border border-border bg-background px-3 py-2 text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
