@@ -169,6 +169,32 @@ describe("revisionPrompt", () => {
       );
     });
 
+    test("does not say that a human asked, because only the factory did", () => {
+      const prompt = revisionPrompt(ITEM, AUTO, START, nonce);
+
+      expect(prompt).toStartWith(
+        "次の作業項目は、実装して PR を出してあります。ファクトリーが並べた依頼に沿って、同じ PR のブランチに修正をコミットまで行ってください。",
+      );
+    });
+
+    test("still says that a human asked when a typed entry is next to it", () => {
+      const prompt = revisionPrompt(
+        ITEM,
+        {
+          entries: [
+            ...AUTO.entries,
+            { kind: "screen" as const, body: "Rename it." },
+          ],
+        },
+        START,
+        nonce,
+      );
+
+      expect(prompt).toStartWith(
+        "次の作業項目は、実装して PR を出してあります。人の修正依頼に沿って、",
+      );
+    });
+
     test("does not say that the entry is a GitHub comment that is already public", () => {
       const prompt = revisionPrompt(ITEM, AUTO, START, nonce);
 

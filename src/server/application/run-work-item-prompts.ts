@@ -3,6 +3,7 @@ import {
   DIFF_HUNK_PROMPT_MAX_LENGTH,
   ENTRY_BODY_PROMPT_MAX_LENGTH,
   entryLocation,
+  isFactoryEntryKind,
   isGithubEntryKind,
   REPLIES_TOTAL_MAX_LENGTH,
   REPLY_BODY_MAX_LENGTH,
@@ -303,9 +304,13 @@ export function revisionPrompt(
   );
   // 衝突の解消の依頼の文は、いつも同じ決まった文なので、写させない決まりは、打った文(`screen`)にだけ付ける。
   const typed = entries.some((entry) => entry.kind === "screen");
+  // ファクトリーが自分で並べた依頼だけのときは、人が頼んだとは言わない。
+  const onlyFactory =
+    entries.length > 0 &&
+    entries.every((entry) => isFactoryEntryKind(entry.kind));
   const fromGitHub = entries.some((entry) => isGithubEntryKind(entry.kind));
   return [
-    "次の作業項目は、実装して PR を出してあります。人の修正依頼に沿って、同じ PR のブランチに修正をコミットまで行ってください。",
+    `次の作業項目は、実装して PR を出してあります。${onlyFactory ? "ファクトリーが並べた依頼" : "人の修正依頼"}に沿って、同じ PR のブランチに修正をコミットまで行ってください。`,
     ...(merged === undefined
       ? [
           `ブランチには、この PR のコミットが既にあります(\`git log ${prBase}..HEAD\` で読めます)。新しいコミットを足して直してください。既存のコミットは書き換えないでください(rebase、amend、reset はしません)。`,
