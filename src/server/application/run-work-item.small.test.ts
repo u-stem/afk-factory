@@ -438,6 +438,7 @@ function setUp(options: Options = {}) {
         return true;
       },
       lastPushedSha: () => null,
+      targetShas: () => [],
     },
     workItems: {
       findById: (id) => {
@@ -533,7 +534,6 @@ function setUp(options: Options = {}) {
       isIgnored: async () => false,
       isAncestor: async () => false,
       mergeBase: async () => undefined,
-      firstParentCommits: async () => [],
       restoreWorktree: async () => {},
     },
     commands: {

@@ -234,6 +234,7 @@ function setUp(options: Options = {}) {
         return true;
       },
       lastPushedSha: () => null,
+      targetShas: () => [],
     },
     workItems: {
       findById: (id) => (id === ITEM.id ? ITEM : undefined),
@@ -292,7 +293,6 @@ function setUp(options: Options = {}) {
       changedPaths: async () => [],
       isAncestor: async () => false,
       mergeBase: async () => undefined,
-      firstParentCommits: async () => [],
       restoreWorktree: async () => {},
       isIgnored: async () => false,
     },

@@ -270,6 +270,7 @@ function setUp(options: Options = {}) {
         return true;
       },
       lastPushedSha: () => null,
+      targetShas: () => [],
     },
     workItems: {
       findById: (id) => (id === ITEM.id ? ITEM : undefined),
@@ -332,7 +333,6 @@ function setUp(options: Options = {}) {
         mergeBaseCalls.push(first);
         return undefined;
       },
-      firstParentCommits: async () => [],
       restoreWorktree: async () => {},
       isIgnored: async (_path, _relativePath, ignoringIndex) => {
         ignoreChecks.push(ignoringIndex === true);

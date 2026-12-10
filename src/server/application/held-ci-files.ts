@@ -103,31 +103,34 @@ export type HeldCiChanges = (
  *
  * 複製から読み、作業のフォルダは使わない。リンクは、PR ぜんたいの起点と範囲の起点から読む(publish と同じ決まり。`readCiLinks`)。
  * 修正の実行の起点は、止めるかを決めたときと同じ、PR の基点である(`pullRequestBase`)。
- * 結果は、リポジトリ、着手のコミット、既定のブランチの先頭、範囲の起点、差分の先のコミットの組で覚える。
- * どれも変わらない値なので、覚えた結果は古くならない。
+ * 基点を決める入力は、止めるかを決めたときと同じに、実行に書いた値と、この PR の修正の実行が記録した先頭から読む。
+ * 結果は、リポジトリ、着手のコミット、既定のブランチの先頭、記録した先頭、範囲の起点、差分の先のコミットの組で覚える。
+ * どれも、その時点で変わらない値なので、覚えた結果は古くならない。
  * 一覧の API は、画面が開いている間、数秒ごとに呼ばれる。中身の API は、ファイルごとに呼ばれる。
  * そのたびに木の全体を読み直さないために覚える。
  * 同時の呼び出しは、読み取りを1回にまとめる。失敗した読み取りは覚えない。
  * 覚える数は `maxEntries` までで、超えたらいちばん長く使っていない組を忘れる。
  *
  * @param git 複製の差分と、リンクと、PR の基点を読む ports。
+ * @param runs この PR の修正の実行が記録した、既定のブランチの先頭を読む保存先。
  * @param maxEntries 覚えておく組の数の上限。
  * @returns 止めた実行の、CI のファイルの差分を返す関数。
  */
 export function createHeldCiChanges(
   git: Pick<
     GitWorkspace,
-    | "treeDiff"
-    | "listSymlinks"
-    | "mergeBase"
-    | "isAncestor"
-    | "firstParentCommits"
+    "treeDiff" | "listSymlinks" | "mergeBase" | "isAncestor"
   >,
+  runs: Pick<RunRepository, "targetShas">,
   maxEntries: number = HELD_CI_CHANGES_CACHE_SIZE,
 ): HeldCiChanges {
   // Map は足した順を保つ。使うたびに入れ直し、先頭をいちばん古いものにする。
   const cache = new Map<string, Promise<readonly TreeDiffEntry[]>>();
-  const compute = async (run: HeldRun, head: string) => {
+  const compute = async (
+    run: HeldRun,
+    head: string,
+    recordedTips: readonly string[],
+  ) => {
     const origin = isRevision(run)
       ? await pullRequestBase(
           git,
@@ -135,6 +138,7 @@ export function createHeldCiChanges(
           run.startSha,
           run.targetSha,
           run.baseSha,
+          recordedTips,
         )
       : run.startSha;
     const links = await readCiLinks(git, run.repository, origin, run.base);
@@ -142,14 +146,18 @@ export function createHeldCiChanges(
     return changes.filter((change) => isCiFile(change, links));
   };
   return (run, head) => {
-    const key = `${run.repository}\0${run.startSha}\0${run.targetSha ?? ""}\0${run.base}\0${head}`;
+    // 記録した先頭は、あとの修正の実行が増やす。基点が変わりうるので、組に含める。
+    const recordedTips = isRevision(run)
+      ? runs.targetShas(run.originRunId).toSorted()
+      : [];
+    const key = `${run.repository}\0${run.startSha}\0${run.targetSha ?? ""}\0${recordedTips.join(",")}\0${run.base}\0${head}`;
     const cached = cache.get(key);
     if (cached !== undefined) {
       cache.delete(key);
       cache.set(key, cached);
       return cached;
     }
-    const pending = compute(run, head);
+    const pending = compute(run, head, recordedTips);
     cache.set(key, pending);
     pending.catch(() => {
       if (cache.get(key) === pending) cache.delete(key);

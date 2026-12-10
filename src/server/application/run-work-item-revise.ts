@@ -83,8 +83,11 @@ function rejectUntrustedHead(
 /**
  * 修正の実行の PR の基点を決める(`pullRequestBase`)。git が失敗したら、準備の失敗にする。
  *
+ * 準備と再開は、同じ入力で呼ぶ。この PR の修正の実行が記録した、既定のブランチの先頭は、ここで引く。
+ *
  * @param deps ports。
  * @param run 修正の実行。
+ * @param originRunId PR を作った実行の ID。
  * @param startSha PR を作った実行の着手のコミット。
  * @param targetSha 準備のときに知った、既定のブランチの先頭。知らなければ null。
  * @param head PR のブランチの先頭。始めたときのもの。知らなければ null。
@@ -93,6 +96,7 @@ function rejectUntrustedHead(
 export async function prepareBase(
   deps: RunWorkItemDeps,
   run: Run,
+  originRunId: string,
   startSha: string,
   targetSha: string | null,
   head: string | null,
@@ -104,6 +108,7 @@ export async function prepareBase(
       startSha,
       targetSha,
       head,
+      deps.runs.targetShas(originRunId),
     );
   } catch (error) {
     throw new RunFailure(
@@ -160,7 +165,14 @@ export async function prepareRevision(
   }
   rejectUntrustedHead(flow, originRunId, head);
   // PR の基点。着手のコミットの確かめ(上の `branch_diverged`)は、着手のコミットのまま行う。
-  const prBase = await prepareBase(deps, run, startSha, synced.sha, head);
+  const prBase = await prepareBase(
+    deps,
+    run,
+    originRunId,
+    startSha,
+    synced.sha,
+    head,
+  );
   stop.check();
   const config = await readConfig(flow, prBase);
   const worktree = workTreePath(deps.dirs, workTreeOwnerId(run));

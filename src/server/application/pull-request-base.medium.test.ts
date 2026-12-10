@@ -53,13 +53,14 @@ function baseOf(
   start: string,
   target: string | null,
   head: string | null,
+  recorded: readonly string[] = [],
 ): Promise<string> {
   const workspace = createGitWorkspace({
     reposDir: join(root, "repos"),
     env: { PATH: process.env.PATH, HOME: root },
     timeoutMs: 30_000,
   });
-  return pullRequestBase(workspace, FULL_NAME, start, target, head);
+  return pullRequestBase(workspace, FULL_NAME, start, target, head, recorded);
 }
 
 beforeEach(() => {
@@ -91,13 +92,53 @@ describe("pullRequestBase", () => {
     expect(await baseOf(start, target, head)).toBe(start);
   });
 
-  test("is the commit of the default branch that a human merged into the branch", async () => {
+  test("is the tip that an earlier revision run recorded when a human merged it into the branch", async () => {
     const start = commit("start");
     const merged = commit("main 1", start);
     const target = commit("main 2", merged);
     const head = commit("update branch", commit("work", start), merged);
 
-    expect(await baseOf(start, target, head)).toBe(merged);
+    expect(await baseOf(start, target, head, [merged])).toBe(merged);
+  });
+
+  test("is the tip of this run when a human merged it into the branch", async () => {
+    const start = commit("start");
+    const target = commit("main 1", start);
+    const head = commit("update branch", commit("work", start), target);
+
+    expect(await baseOf(start, target, head)).toBe(target);
+  });
+
+  test("is the start commit when a human merged a tip that no run recorded", async () => {
+    const start = commit("start");
+    const merged = commit("main 1", start);
+    const target = commit("main 2", merged);
+    const head = commit("update branch", commit("work", start), merged);
+
+    expect(
+      await baseOf(start, target, head, [commit("other tip", start)]),
+    ).toBe(start);
+  });
+
+  test("is the start commit when the branch builds on a commit that a rebase merge put on the default branch", async () => {
+    // 別の PR は、緩めた設定の X と、戻した Y を、「Rebase and merge」で、X'、Y' として本線に載せた。
+    // X' は、本線の最初の親の線の上にあるが、先頭だったことはない。
+    const start = commit("start");
+    const loosened = commit("loosen the config", start);
+    const restored = commit("restore the config", loosened);
+    const target = restored;
+    const head = commit("work on the loosened config", loosened);
+
+    expect(await baseOf(start, target, head)).toBe(start);
+  });
+
+  test("is the start commit when the recorded tip is older than the start commit", async () => {
+    const older = commit("older");
+    const start = commit("start", older);
+    const target = commit("main", start);
+    const head = commit("work", older);
+
+    expect(await baseOf(start, target, head, [older])).toBe(start);
   });
 
   test("is the start commit when the branch builds on a commit that only a merged side branch had", async () => {

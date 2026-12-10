@@ -250,7 +250,14 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
   // 修正の実行があるのは、PR を作る流れだけである。
   const readFrom =
     followsPullRequest(flow.item.kind) && isRevision(run)
-      ? await prepareBase(deps, run, sha, run.targetSha, run.baseSha)
+      ? await prepareBase(
+          deps,
+          run,
+          run.originRunId,
+          sha,
+          run.targetSha,
+          run.baseSha,
+        )
       : sha;
   stop.check();
   const config = await configOf(flow, readFrom, false);

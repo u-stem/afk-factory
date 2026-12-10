@@ -235,6 +235,18 @@ export interface RunRepository {
   pushedShas(originRunId: string): readonly string[];
 
   /**
+   * PR への修正の実行が、準備のときに記録した、既定のブランチの先頭を、すべて返す。
+   *
+   * 値は、ファクトリー自身の fetch の結果から読んだものなので、どれも、ある時点の既定のブランチの先頭だった。
+   * PR の基点を決める(`pullRequestBase`)とき、既定のブランチを取り込んだコミットが、本当の先頭かを確かめるのに使う。
+   * 重ならないように並べる。並びは決めない。
+   *
+   * @param originRunId PR を作った実行の ID。ほかの PR の修正の実行は含めない。
+   * @returns 先頭のコミットの並び。記録した修正の実行がなければ空。
+   */
+  targetShas(originRunId: string): readonly string[];
+
+  /**
    * 実行の、送った列だけを書き換える。
    *
    * @returns 実行があれば true。ない ID には何も書かず、false を返す。

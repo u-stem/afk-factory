@@ -411,6 +411,18 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .filter((sha): sha is string => sha !== null);
     },
 
+    targetShas(originRunId) {
+      return db
+        .selectDistinct({ targetSha: runs.targetSha })
+        .from(runs)
+        .where(
+          and(eq(runs.originRunId, originRunId), isNotNull(runs.targetSha)),
+        )
+        .all()
+        .map((row) => row.targetSha)
+        .filter((sha): sha is string => sha !== null);
+    },
+
     update(id, changes) {
       // drizzle は、書く列が 1 つもない更新を例外にする。行があるかだけを答える。
       if (Object.values(changes).every((value) => value === undefined)) {

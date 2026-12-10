@@ -58,6 +58,9 @@ const HELD: Run = {
   targetSha: null,
 };
 
+// 記録した先頭を持たない保存先。
+const NO_RUNS = { targetShas: () => [] };
+
 // 止めた実行の、着手のコミットと範囲の起点と止めたコミットが決まった値。
 const HELD_RUN = { ...HELD, startSha: START, base: START, heldSha: HEAD };
 
@@ -150,8 +153,6 @@ describe("createHeldCiChanges", () => {
       },
       mergeBase: async () => options.mergeBase,
       isAncestor: async () => true,
-      firstParentCommits: async () =>
-        options.mergeBase ? [options.mergeBase] : [],
     };
     return { git, reads };
   }
@@ -169,7 +170,7 @@ describe("createHeldCiChanges", () => {
     "keeps only the CI files of the diff (%s)",
     async (_case, links, paths) => {
       const { git } = fakeGit(links);
-      const heldCiChanges = createHeldCiChanges(git);
+      const heldCiChanges = createHeldCiChanges(git, NO_RUNS);
 
       const changes = await heldCiChanges(HELD_RUN, HEAD);
 
@@ -179,7 +180,7 @@ describe("createHeldCiChanges", () => {
 
   test("reads the links of the start commit and the diff to the head", async () => {
     const { git, reads } = fakeGit([]);
-    const heldCiChanges = createHeldCiChanges(git);
+    const heldCiChanges = createHeldCiChanges(git, NO_RUNS);
 
     await heldCiChanges(HELD_RUN, HEAD);
 
@@ -188,7 +189,7 @@ describe("createHeldCiChanges", () => {
 
   test("reads the links of the start commit and the range base, and the diff from the range base", async () => {
     const { git, reads } = fakeGit([]);
-    const heldCiChanges = createHeldCiChanges(git);
+    const heldCiChanges = createHeldCiChanges(git, NO_RUNS);
 
     await heldCiChanges({ ...HELD_RUN, base: BASE }, HEAD);
 
@@ -208,9 +209,11 @@ describe("createHeldCiChanges", () => {
     targetSha: TARGET,
   };
 
-  test("reads the links of the pull request base, not of the start commit, for a revision run after a merge", async () => {
+  test("reads the links of the pull request base, not of the start commit, for a revision run after a merge at a recorded tip", async () => {
     const { git, reads } = fakeGit([], { mergeBase: MERGED });
-    const heldCiChanges = createHeldCiChanges(git);
+    const heldCiChanges = createHeldCiChanges(git, {
+      targetShas: () => [MERGED],
+    });
 
     await heldCiChanges(REVISION, HEAD);
 
@@ -221,9 +224,89 @@ describe("createHeldCiChanges", () => {
     ]);
   });
 
+  test("reads the links of the tip of the run itself after a merge at that tip", async () => {
+    const { git, reads } = fakeGit([], { mergeBase: TARGET });
+    const heldCiChanges = createHeldCiChanges(git, NO_RUNS);
+
+    await heldCiChanges(REVISION, HEAD);
+
+    expect(reads).toEqual([
+      `links ${TARGET}`,
+      `links ${BASE}`,
+      `diff ${BASE} ${HEAD}`,
+    ]);
+  });
+
+  test("reads the links of the start commit after a merge at a tip that no run recorded", async () => {
+    const { git, reads } = fakeGit([], { mergeBase: MERGED });
+    const heldCiChanges = createHeldCiChanges(git, NO_RUNS);
+
+    await heldCiChanges(REVISION, HEAD);
+
+    expect(reads).toEqual([
+      `links ${START}`,
+      `links ${BASE}`,
+      `diff ${BASE} ${HEAD}`,
+    ]);
+  });
+
+  test("asks for the tips that the revision runs of the pull request recorded", async () => {
+    const { git } = fakeGit([]);
+    const asked: string[] = [];
+    const heldCiChanges = createHeldCiChanges(git, {
+      targetShas: (originRunId) => {
+        asked.push(originRunId);
+        return [];
+      },
+    });
+
+    await heldCiChanges(REVISION, HEAD);
+
+    expect(asked).toEqual(["run-0"]);
+  });
+
+  test("does not ask for tips for a run that is not a revision run", async () => {
+    const { git } = fakeGit([]);
+    const asked: string[] = [];
+    const heldCiChanges = createHeldCiChanges(git, {
+      targetShas: (originRunId) => {
+        asked.push(originRunId);
+        return [];
+      },
+    });
+
+    await heldCiChanges(HELD_RUN, HEAD);
+
+    expect(asked).toEqual([]);
+  });
+
+  test("reads the clone again when a later revision run recorded another tip", async () => {
+    const { git, reads } = fakeGit([], { mergeBase: MERGED });
+    let tips: readonly string[] = [];
+    const heldCiChanges = createHeldCiChanges(git, { targetShas: () => tips });
+    await heldCiChanges(REVISION, HEAD);
+    tips = [MERGED];
+
+    await heldCiChanges(REVISION, HEAD);
+
+    expect(reads).toHaveLength(6);
+  });
+
+  test("reads the clone once when the same tips come back in another order", async () => {
+    const { git, reads } = fakeGit([], { mergeBase: MERGED });
+    let tips: readonly string[] = [MERGED, OTHER_HEAD];
+    const heldCiChanges = createHeldCiChanges(git, { targetShas: () => tips });
+    await heldCiChanges(REVISION, HEAD);
+    tips = [OTHER_HEAD, MERGED];
+
+    await heldCiChanges(REVISION, HEAD);
+
+    expect(reads).toHaveLength(3);
+  });
+
   test("reads the links of the start commit for a revision run without a merge", async () => {
     const { git, reads } = fakeGit([]);
-    const heldCiChanges = createHeldCiChanges(git);
+    const heldCiChanges = createHeldCiChanges(git, NO_RUNS);
 
     await heldCiChanges(REVISION, HEAD);
 
@@ -236,7 +319,9 @@ describe("createHeldCiChanges", () => {
 
   test("reads the clone again when the tip of the default branch differs", async () => {
     const { git, reads } = fakeGit([], { mergeBase: MERGED });
-    const heldCiChanges = createHeldCiChanges(git);
+    const heldCiChanges = createHeldCiChanges(git, {
+      targetShas: () => [MERGED],
+    });
     await heldCiChanges(REVISION, HEAD);
 
     await heldCiChanges({ ...REVISION, targetSha: OTHER_HEAD }, HEAD);
@@ -248,7 +333,7 @@ describe("createHeldCiChanges", () => {
     const { git } = fakeGit([], {
       linksAtBase: [{ path: "x/action.yml" }],
     });
-    const heldCiChanges = createHeldCiChanges(git);
+    const heldCiChanges = createHeldCiChanges(git, NO_RUNS);
 
     const changes = await heldCiChanges({ ...HELD_RUN, base: BASE }, HEAD);
 
@@ -260,7 +345,7 @@ describe("createHeldCiChanges", () => {
 
   test("reads the clone once for the same commits, even at the same time", async () => {
     const { git, reads } = fakeGit([]);
-    const heldCiChanges = createHeldCiChanges(git);
+    const heldCiChanges = createHeldCiChanges(git, NO_RUNS);
 
     await Promise.all([
       heldCiChanges(HELD_RUN, HEAD),
@@ -279,7 +364,7 @@ describe("createHeldCiChanges", () => {
     ["another repository", { ...HELD_RUN, repository: "acme/api" }, HEAD, 4],
   ])("reads the clone again (%s)", async (_case, run, head, total) => {
     const { git, reads } = fakeGit([]);
-    const heldCiChanges = createHeldCiChanges(git);
+    const heldCiChanges = createHeldCiChanges(git, NO_RUNS);
     await heldCiChanges(HELD_RUN, HEAD);
 
     await heldCiChanges(run, head);
@@ -289,7 +374,7 @@ describe("createHeldCiChanges", () => {
 
   test("reads the clone again after a failed read", async () => {
     const { git, reads } = fakeGit([], { failures: 1 });
-    const heldCiChanges = createHeldCiChanges(git);
+    const heldCiChanges = createHeldCiChanges(git, NO_RUNS);
     await heldCiChanges(HELD_RUN, HEAD).catch(() => {});
 
     await heldCiChanges(HELD_RUN, HEAD);
@@ -304,7 +389,7 @@ describe("createHeldCiChanges", () => {
 
   test("forgets the least recently used commits past the bound", async () => {
     const { git, reads } = fakeGit([]);
-    const heldCiChanges = createHeldCiChanges(git, 2);
+    const heldCiChanges = createHeldCiChanges(git, NO_RUNS, 2);
     // d と e を覚え、d を使い直してから f を足す。いちばん長く使っていない e を忘れる。
     for (const start of ["d", "e", "d", "f"]) {
       await heldCiChanges(runFrom(start), HEAD);
@@ -338,9 +423,8 @@ describe("createHeldCiChanges", () => {
       listSymlinks: async () => [],
       mergeBase: async () => undefined,
       isAncestor: async () => true,
-      firstParentCommits: async () => [],
     };
-    const heldCiChanges = createHeldCiChanges(git, 1);
+    const heldCiChanges = createHeldCiChanges(git, NO_RUNS, 1);
     const first = heldCiChanges(runFrom("d"), HEAD).catch(() => []);
     await heldCiChanges(runFrom("e"), HEAD);
     await heldCiChanges(runFrom("d"), HEAD);

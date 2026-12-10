@@ -90,13 +90,15 @@ function setUp(
   const run = "run" in options ? options.run : HELD;
   const read = createReadCiFile({
     runs: { findById: () => run },
-    heldCiChanges: createHeldCiChanges({
-      treeDiff: async () => options.entries ?? [entry(WORKFLOW)],
-      listSymlinks: async () => [],
-      mergeBase: async () => undefined,
-      isAncestor: async () => true,
-      firstParentCommits: async () => [],
-    }),
+    heldCiChanges: createHeldCiChanges(
+      {
+        treeDiff: async () => options.entries ?? [entry(WORKFLOW)],
+        listSymlinks: async () => [],
+        mergeBase: async () => undefined,
+        isAncestor: async () => true,
+      },
+      { targetShas: () => [] },
+    ),
     git: {
       readBlob: async (_fullName, oid, maxBytes) => {
         limits.push(maxBytes);

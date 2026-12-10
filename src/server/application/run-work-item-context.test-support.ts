@@ -37,7 +37,6 @@ export const NO_GIT: GitWorkspace = {
   currentBranch: unused,
   commitsBetween: unused,
   mergeBase: unused,
-  firstParentCommits: unused,
   pullRequestCommits: unused,
   branchHead: unused,
   isAncestor: unused,
@@ -150,7 +149,12 @@ export function fakeContext(
   const { deps: depsOverrides, ...rest } = overrides;
   return {
     deps: {
-      runs: { findById: unused, update: () => true, lastPushedSha: unused },
+      runs: {
+        findById: unused,
+        update: () => true,
+        lastPushedSha: unused,
+        targetShas: unused,
+      },
       workItems: { findById: unused, setStatus: unused },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       git: NO_GIT,

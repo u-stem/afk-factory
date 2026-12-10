@@ -256,10 +256,10 @@ type Options = {
   mergeBase?: string | undefined | Error;
   /** ファクトリーが最後に push したコミット。省くと、`REMOTE_HEAD`。 */
   lastPushed?: string | null;
-  /** 着手のコミットが、既定のブランチの先頭の祖先か。省くと、祖先。偽なら、既定のブランチが巻き戻されている。 */
+  /** 着手のコミットが、PR の基点にする共通の祖先の祖先か。省くと、祖先。偽なら、既定のブランチが巻き戻されている。 */
   startBeforeTarget?: boolean;
-  /** 着手のコミットの後の、既定のブランチの最初の親の線上のコミット。省くと、`MERGED`だけ。 */
-  mainLine?: readonly string[];
+  /** この PR の修正の実行が、これまでに記録した、既定のブランチの先頭。省くと、`MERGED`だけ。 */
+  recordedTips?: readonly string[];
   /** 範囲の起点が、エージェントの作業の後の HEAD の祖先か。省くと、祖先。 */
   baseIsAncestor?: boolean;
   /** 準備で worktree を揃えるときに投げる例外。 */
@@ -340,6 +340,8 @@ function setUp(options: Options = {}) {
   const syncedBranches: (string | undefined)[] = [];
   const sinceBase: [string, string][] = [];
   const mergeBases: [string, string][] = [];
+  // 記録した先頭を引いた、PR を作った実行の ID。
+  const tipReads: string[] = [];
   const configReads: string[] = [];
   const stageReads: string[] = [];
   const diffs: [string, string][] = [];
@@ -391,9 +393,8 @@ function setUp(options: Options = {}) {
         }
       );
     },
-    firstParentCommits: async () => options.mainLine ?? [MERGED],
     isAncestor: async (_fullName, ancestor, descendant) =>
-      descendant === TARGET
+      descendant === MERGED || descendant === TARGET
         ? (options.startBeforeTarget ?? true)
         : ancestor === START
           ? (options.isAncestor ?? true)
@@ -461,6 +462,10 @@ function setUp(options: Options = {}) {
       },
       lastPushedSha: () =>
         options.lastPushed === undefined ? REMOTE_HEAD : options.lastPushed,
+      targetShas: (originRunId: string) => {
+        tipReads.push(originRunId);
+        return options.recordedTips ?? [MERGED];
+      },
     },
     workItems: {
       findById: () => ({ ...fakeContext(NOW).item, status: itemStatus }),
@@ -629,6 +634,7 @@ function setUp(options: Options = {}) {
     syncedBranches,
     sinceBase,
     mergeBases,
+    tipReads,
     configReads,
     stageReads,
     diffs,
@@ -2008,12 +2014,28 @@ describe("a revision run", () => {
       expect(world.latest().failureKind).toBe("branch_diverged");
     });
 
-    test("keeps the start commit when the merge base is not on the line of the default branch after the start commit", async () => {
-      const world = setUp({ mergeBase: MERGED, mainLine: [] });
+    test("asks for the tips that the revision runs of the pull request recorded", async () => {
+      const world = setUp({ mergeBase: MERGED });
+
+      await world.start();
+
+      expect(world.tipReads).toEqual(["run-1"]);
+    });
+
+    test("keeps the start commit when the merge base is a commit that no run recorded as the tip of the default branch", async () => {
+      const world = setUp({ mergeBase: MERGED, recordedTips: [] });
 
       await world.start();
 
       expect(world.configReads).toEqual([START]);
+    });
+
+    test("reads the config from the tip that this run recorded itself, when no earlier run recorded it", async () => {
+      const world = setUp({ mergeBase: TARGET, recordedTips: [] });
+
+      await world.start();
+
+      expect(world.configReads).toEqual([TARGET]);
     });
 
     test("keeps the start commit when the default branch was moved back before the start commit", async () => {
@@ -2065,16 +2087,34 @@ describe("a revision run", () => {
       ]);
     });
 
-    test("keeps the start commit when it continues after a stop and the merge base is not on the line of the default branch", async () => {
+    test("keeps the start commit when it continues after a stop and the merge base is a commit that no run recorded", async () => {
       const world = setUp({
         run: MERGED_RUN,
         mergeBase: MERGED,
-        mainLine: [],
+        recordedTips: [],
       });
 
       await world.start();
 
       expect(world.leakScans[0]?.ignoreFrom).toBe(START);
+    });
+
+    test("decides the same merge base when it continues after a stop as when it prepared", async () => {
+      // 準備のときは、この実行の先頭が、まだ保存先にない。再開のときは、保存先にある。どちらも、同じ基点になる。
+      const prepared = setUp({ mergeBase: TARGET, recordedTips: [] });
+      const continued = setUp({
+        run: MERGED_RUN,
+        mergeBase: TARGET,
+        recordedTips: [TARGET],
+      });
+
+      await prepared.start();
+      await continued.start();
+
+      expect([
+        prepared.leakScans[0]?.ignoreFrom,
+        continued.leakScans[0]?.ignoreFrom,
+      ]).toEqual([TARGET, TARGET]);
     });
 
     test("keeps the start commit when it continues after a stop and no single merge base exists", async () => {

@@ -1457,3 +1457,65 @@ describe("pushedShas", () => {
     expect(createSqliteRunRepository(db).pushedShas("run-1")).toEqual([]);
   });
 });
+
+describe("targetShas", () => {
+  const FIRST = "1".repeat(40);
+  const SECOND = "2".repeat(40);
+
+  test("returns the default branch tips that the revision runs of the pull request recorded", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+    repository.update("run-2", { targetSha: FIRST });
+    addRevisionRun("run-3", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 2000),
+    });
+    repository.update("run-3", { targetSha: SECOND });
+
+    expect(repository.targetShas("run-1").toSorted()).toEqual([FIRST, SECOND]);
+  });
+
+  test("returns a tip once when two runs recorded it", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+    repository.update("run-2", { targetSha: FIRST });
+    addRevisionRun("run-3", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 2000),
+    });
+    repository.update("run-3", { targetSha: FIRST });
+
+    expect(repository.targetShas("run-1")).toEqual([FIRST]);
+  });
+
+  test("does not return the tips of another pull request of the same item", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+    repository.update("run-2", { targetSha: FIRST });
+    addSucceededRun("run-3", "item-a");
+    addRevisionRun("run-4", "item-a", "run-3", {
+      startedAt: new Date(STARTED_AT.getTime() + 2000),
+    });
+    repository.update("run-4", { targetSha: SECOND });
+
+    expect(repository.targetShas("run-1")).toEqual([FIRST]);
+  });
+
+  test("returns nothing when no revision run recorded a tip", () => {
+    addWorkItem("item-a");
+    addSucceededRun("run-1", "item-a");
+    addRevisionRun("run-2", "item-a", "run-1");
+
+    expect(createSqliteRunRepository(db).targetShas("run-1")).toEqual([]);
+  });
+});
