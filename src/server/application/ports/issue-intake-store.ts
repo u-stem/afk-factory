@@ -52,6 +52,18 @@ export type PendingNotice =
       readonly reason: IssueDeclineReason;
     });
 
+/** 着手していない、Issue から足した作業項目。Issue が閉じられたかを確かめる対象になる。 */
+export type UnstartedIssueItem = {
+  /** Issue の ID(GraphQL のノードの ID)。 */
+  readonly issueId: string;
+  /** Issue のあるリポジトリと番号。ログに出す。 */
+  readonly repository: string;
+  readonly number: number;
+  readonly workItemId: string;
+  /** 今の状態。中止に移すときの、元の状態になる。 */
+  readonly status: "todo" | "on_hold";
+};
+
 /**
  * Issue を作業項目にした結果。
  *
@@ -135,4 +147,15 @@ export interface IssueIntakeStore {
    * @param at 書き終えた時刻。
    */
   markNoticed(notice: PendingNotice, at: Date): void;
+
+  /**
+   * 着手していない、Issue から足した作業項目を返す。
+   *
+   * 次のすべてを満たす項目である。
+   * - 状態が、待機中か保留である
+   * - 実行が1つもない。やり直して待機中に戻った項目は、前の実行が残るので、含めない
+   * - 削除の印がない
+   * - Issue が閉じられたための中止(`issue_closed`)を、まだ受けていない。中止をやり直した項目を、また中止にしないため
+   */
+  listUnstartedItems(): readonly UnstartedIssueItem[];
 }

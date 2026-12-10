@@ -13,6 +13,7 @@ import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createAgentGithubSessions } from "@/server/application/agent-github-sessions";
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCachedLoginStatus } from "@/server/application/cached-login-status";
+import { createCancelClosedIssueItems } from "@/server/application/cancel-closed-issue-items";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckPushTarget } from "@/server/application/check-push-target";
 import { createCheckRegisteredConfigs } from "@/server/application/check-registered-configs";
@@ -707,7 +708,21 @@ const addGithubIssues = createAddGithubIssues({
     console.error("Error in the Issue intake:", error);
   },
 });
-// ファクトリーが Issue に書くコメント(作業項目にしたことの知らせ)を書く。Issue を足す回の後に流す。
+// Issue が閉じられた、着手していない作業項目を、中止にする。Issue を足す回の後に流す。
+const cancelClosedIssueItems = createCancelClosedIssueItems({
+  settings: settingsRepository,
+  store: issueIntakeStore,
+  github: githubIssues,
+  workItems: repository,
+  clock: systemClock,
+  log: (message) => {
+    console.log(message);
+  },
+  onError: (error) => {
+    console.error("Error in the Issue cancel:", error);
+  },
+});
+// ファクトリーが Issue に書くコメント(足したことと、足さなかった理由の知らせ)を書く。Issue を足す回の後に流す。
 const postIssueNotices = createPostIssueNotices({
   settings: settingsRepository,
   store: issueIntakeStore,
@@ -1273,12 +1288,14 @@ const watchComments = createWatcher("receive the GitHub comments", () =>
 // 間隔ごとの回(`tick`)は、前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
 // すぐの頼み(`request`)は、前の回の直後に1回だけ流す(`issueIntakeSoon`)。
 // 足すのは、1つの Issue に1回までにする。重なった回があっても、保存先の `addItem` が、同じ Issue から作業項目を2つ作らない。
-// 足した後に、Issue へのコメントを書く。同じ見張りの中で、続けて流す。
+// 足した後に、閉じられた Issue の項目の中止と、Issue へのコメントを、同じ見張りの中で、続けて流す。
 const issueIntakeWatcher = createRequestableWatcher(
   "add the GitHub Issues",
   async () => {
     if (stopped) return;
     await addGithubIssues();
+    if (stopped) return;
+    await cancelClosedIssueItems();
     if (stopped) return;
     await postIssueNotices();
   },

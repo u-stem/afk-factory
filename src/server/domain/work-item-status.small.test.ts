@@ -6,7 +6,9 @@ import { canTransition } from "@/server/domain/work-item-status";
 const ALLOWED: readonly [WorkItemStatus, WorkItemStatus][] = [
   ["todo", "running"],
   ["todo", "on_hold"],
+  ["todo", "canceled"],
   ["on_hold", "todo"],
+  ["on_hold", "canceled"],
   ["running", "paused"],
   ["running", "in_review"],
   ["running", "reported"],
@@ -38,7 +40,6 @@ describe("canTransition", () => {
     ["todo", "in_review"],
     ["todo", "paused"],
     ["on_hold", "running"],
-    ["on_hold", "canceled"],
     ["running", "on_hold"],
     ["failed", "on_hold"],
     ["running", "todo"],

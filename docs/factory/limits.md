@@ -866,6 +866,10 @@
   - リポジトリとラベルの組ごとに、30件のページを10ページまで読む
   - 上限に達したら、読んだところまでで終え、ログに残す
   - 値の SSOT は `src/server/main.ts` の `GH_ISSUES_PAGE_CAP` である
+- Issue の状態は、1回の問い合わせで、50件の ID を引く
+  - 閉じられた Issue の項目を中止にするために読む（[pipeline.md](./pipeline.md) の「Issue が閉じられたとき」）
+  - 50件を超えたら、50件ずつに分けて、続けて問い合わせる
+  - 値の SSOT は `src/server/infrastructure/gh/gh-issues.ts` の `STATE_CHUNK` である
 
 ### Issue に書くコメントの上限
 

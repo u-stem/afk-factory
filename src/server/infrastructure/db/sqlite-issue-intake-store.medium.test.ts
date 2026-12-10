@@ -536,3 +536,130 @@ describe("markNoticed", () => {
     ]);
   });
 });
+
+describe("listUnstartedItems", () => {
+  function insertRun(workItemId: string) {
+    db.run(
+      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+          VALUES (${`run-of-${workItemId}`}, ${workItemId}, 1, 'acme/blog', 'feature/afk-1', 'preparing', 0, 'failed', 0, 0, 0)`,
+    );
+  }
+
+  test("lists a waiting work item that came from an Issue", () => {
+    add();
+
+    expect(store.listUnstartedItems()).toEqual([
+      {
+        issueId: "I_1",
+        repository: "acme/blog",
+        number: 7,
+        workItemId: "item-1",
+        status: "todo",
+      },
+    ]);
+  });
+
+  test("lists a work item on hold", () => {
+    add({ item: item("item-1", { status: "on_hold" }) });
+
+    expect(store.listUnstartedItems().map((entry) => entry.status)).toEqual([
+      "on_hold",
+    ]);
+  });
+
+  test.each([
+    "running",
+    "paused",
+    "in_review",
+    "failed",
+    "canceled",
+    "done",
+  ] as const)("does not list a work item that is %s", (status) => {
+    add({ item: item("item-1", { status }) });
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("does not list a work item that has a run, also when it is waiting again", () => {
+    add();
+    insertRun("item-1");
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("does not list a work item that is marked as deleted", () => {
+    add();
+    createSqliteWorkItemRepository(db).markDeleted("item-1", NOW);
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("does not list the work item of an Issue that was declined", () => {
+    store.recordDeclined(issue(), {
+      reason: "edited_by_other",
+      labeledAt: LABELED_AT,
+      at: NOW,
+      byViewer: true,
+    });
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("does not list a work item that is not from an Issue", () => {
+    createSqliteWorkItemRepository(db).add(item("item-9", { source: "ui" }));
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("does not list a work item that was canceled because its Issue was closed, also when it is waiting again", () => {
+    add();
+    const workItems = createSqliteWorkItemRepository(db);
+    workItems.finish("item-1", "todo", "canceled", {
+      at: LATER,
+      actor: "factory",
+      reason: "issue_closed",
+      runId: null,
+    });
+    workItems.setStatus("item-1", "canceled", "todo", {
+      at: LATER,
+      actor: "human",
+      reason: "retry",
+      runId: null,
+    });
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("lists a work item that a person canceled and retried before it started", () => {
+    add();
+    const workItems = createSqliteWorkItemRepository(db);
+    workItems.setStatus("item-1", "todo", "on_hold", {
+      at: LATER,
+      actor: "human",
+      reason: "hold",
+      runId: null,
+    });
+
+    expect(store.listUnstartedItems()).toHaveLength(1);
+  });
+
+  test("lists in the order of the work items", () => {
+    add({ issue: issue("I_2", { number: 8 }), item: item("item-2") });
+    add({ item: item("item-1", { status: "on_hold" }) });
+    db.run(sql`UPDATE work_items SET position = 5 WHERE id = 'item-1'`);
+
+    expect(store.listUnstartedItems().map((entry) => entry.workItemId)).toEqual(
+      ["item-2", "item-1"],
+    );
+  });
+
+  test("lists work items at the same position by their IDs", () => {
+    add({ issue: issue("I_2", { number: 8 }), item: item("item-b") });
+    add({ item: item("item-a") });
+    db.run(sql`UPDATE work_items SET position = 0`);
+
+    expect(store.listUnstartedItems().map((entry) => entry.workItemId)).toEqual(
+      ["item-a", "item-b"],
+    );
+  });
+});

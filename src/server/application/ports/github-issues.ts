@@ -26,6 +26,9 @@ export type LabeledIssues = {
   readonly truncated: boolean;
 };
 
+/** Issue の状態。開いているか、閉じているか。 */
+export type IssueState = "open" | "closed";
+
 /**
  * ラベルを作った結果。
  *
@@ -69,6 +72,20 @@ export interface GithubIssues {
    * @param label 作るラベルの名前。
    */
   createLabel(fullName: string, label: string): Promise<LabelAnswer>;
+
+  /**
+   * Issue の状態(開いているか、閉じているか)を、ID で読む。
+   *
+   * 引けなかった Issue(消えた、権限がない)と、Issue でないものと、知らない状態は、答えに入れない。
+   * 入れない Issue は、状態が分からないものとして、呼ぶ側が何も変えない。
+   * 多くの ID は、一定の数ずつ分けて問い合わせる。1つでも問い合わせられなければ、全体を失敗にする。
+   *
+   * @param ids Issue の ID(GraphQL のノードの ID)。
+   * @returns ID から状態への写し。
+   */
+  readIssueStates(
+    ids: readonly string[],
+  ): Promise<GithubAnswer<ReadonlyMap<string, IssueState>>>;
 
   /**
    * Issue に、コメントを1つ書く。

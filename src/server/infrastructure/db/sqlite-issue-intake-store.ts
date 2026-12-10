@@ -1,22 +1,32 @@
-import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, ne, not, or } from "drizzle-orm";
 
 import type {
   IssueIntakeStore,
   IssueRecord,
   PendingNotice,
+  UnstartedIssueItem,
 } from "@/server/application/ports/issue-intake-store";
 import {
   isIssueDeclineReason,
   isIssueDisposition,
   type IssueDisposition,
 } from "@/server/domain/issue-intake";
+import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { githubIssues, workItems } from "@/server/infrastructure/db/schema";
+import {
+  githubIssues,
+  runs,
+  workItems,
+  workItemStatusChanges,
+} from "@/server/infrastructure/db/schema";
 import { insertWorkItem } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 // 記録に書く扱い。値は domain が決める。
 const ADDED: IssueDisposition = "added";
 const DECLINED: IssueDisposition = "declined";
+
+// Issue が閉じられたための中止の、履歴の理由。値は domain が決める(`StatusChangeReason`)。
+const ISSUE_CLOSED: StatusChangeReason = "issue_closed";
 
 // 1回の問い合わせに渡す ID の数。SQLite の変数の上限に、余裕を持って収める。
 const FIND_CHUNK = 500;
@@ -205,6 +215,62 @@ export function createSqliteIssueIntakeStore(
           ),
         )
         .run();
+    },
+
+    listUnstartedItems() {
+      // 状態ごとに引き、状態の値をそのまま付ける。決まった2つの値だけを、型のまま持つため。
+      const unstarted = (status: UnstartedIssueItem["status"]) =>
+        db
+          .select({
+            issueId: githubIssues.githubNodeId,
+            repository: githubIssues.repositoryFullName,
+            number: githubIssues.number,
+            workItemId: workItems.id,
+            position: workItems.position,
+          })
+          .from(githubIssues)
+          .innerJoin(workItems, eq(workItems.id, githubIssues.workItemId))
+          .where(
+            and(
+              eq(githubIssues.disposition, ADDED),
+              isNull(workItems.deletedAt),
+              eq(workItems.status, status),
+              not(
+                exists(
+                  db
+                    .select({ id: runs.id })
+                    .from(runs)
+                    .where(eq(runs.workItemId, workItems.id)),
+                ),
+              ),
+              not(
+                exists(
+                  db
+                    .select({ id: workItemStatusChanges.id })
+                    .from(workItemStatusChanges)
+                    .where(
+                      and(
+                        eq(workItemStatusChanges.workItemId, workItems.id),
+                        eq(workItemStatusChanges.reason, ISSUE_CLOSED),
+                      ),
+                    ),
+                ),
+              ),
+            ),
+          )
+          .all()
+          .map(({ position, ...row }) => ({
+            position,
+            item: { ...row, status } satisfies UnstartedIssueItem,
+          }));
+      // 作業項目の並び順に返す。並び順が同じなら、作業項目の ID の順にする。
+      return [...unstarted("todo"), ...unstarted("on_hold")]
+        .sort(
+          (a, b) =>
+            a.position - b.position ||
+            a.item.workItemId.localeCompare(b.item.workItemId),
+        )
+        .map(({ item }) => item);
     },
 
     addItem({ item, issue, labeledAt, at }) {
