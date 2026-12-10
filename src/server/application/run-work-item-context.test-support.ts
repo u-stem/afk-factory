@@ -15,7 +15,7 @@ export const START = "a".repeat(40);
 export const BASE = "c".repeat(40);
 /** 検証したコミット。 */
 export const HEAD = "b".repeat(40);
-export const WORKTREE = "/data/runs/run-1/worktree";
+const WORKTREE = "/data/runs/run-1/worktree";
 export const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
 
 // テストが使わない ports の穴。呼ばれたら、そのことを知らせて失敗する。
@@ -35,7 +35,8 @@ export const NO_GIT: GitWorkspace = {
   hasWorktree: unused,
   removeWorktree: unused,
   currentBranch: unused,
-  commitsSince: unused,
+  commitsBetween: unused,
+  mergeBase: unused,
   pullRequestCommits: unused,
   branchHead: unused,
   isAncestor: unused,
@@ -94,6 +95,7 @@ function runAt(now: Date): Run {
     pushedSha: null,
     report: null,
     reportUnreadable: false,
+    targetSha: null,
   };
 }
 
@@ -147,7 +149,12 @@ export function fakeContext(
   const { deps: depsOverrides, ...rest } = overrides;
   return {
     deps: {
-      runs: { findById: unused, update: () => true, lastPushedSha: unused },
+      runs: {
+        findById: unused,
+        update: () => true,
+        lastPushedSha: unused,
+        targetShas: unused,
+      },
       workItems: { findById: unused, setStatus: unused },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       git: NO_GIT,
@@ -187,7 +194,7 @@ export function fakeContext(
     },
     run: runAt(now),
     item: itemAt(now),
-    sha: START,
+    configSha: START,
     base: BASE,
     defaultBranch: "trunk",
     worktree: WORKTREE,

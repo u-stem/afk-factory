@@ -369,9 +369,10 @@ const git = createGitWorkspace({
   registry,
 });
 // 一覧と中身の API が、同じ差分を覚えて使い回す。
-const heldCiChanges = createHeldCiChanges(git);
+const heldCiChanges = createHeldCiChanges(git, runRepository);
 const pullRequests = createGhPullRequests({
   command: "gh",
+  reposDir: dirs.repos,
   env: process.env,
   timeoutMs: PUBLISH_TIMEOUT_MS,
   registry,

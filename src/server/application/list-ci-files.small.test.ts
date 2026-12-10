@@ -56,6 +56,7 @@ const HELD: Run = {
   pushedSha: null,
   report: null,
   reportUnreadable: false,
+  targetSha: null,
 };
 
 function entry(
@@ -89,11 +90,16 @@ function setUp(
   const run = "run" in options ? options.run : HELD;
   const list = createListCiFiles({
     runs: { findById: () => run },
-    heldCiChanges: createHeldCiChanges({
-      treeDiff: async () =>
-        options.entries ?? [entry(".github/workflows/ci.yml")],
-      listSymlinks: async () => [],
-    }),
+    heldCiChanges: createHeldCiChanges(
+      {
+        treeDiff: async () =>
+          options.entries ?? [entry(".github/workflows/ci.yml")],
+        listSymlinks: async () => [],
+        mergeBase: async () => undefined,
+        isAncestor: async () => true,
+      },
+      { targetShas: () => [] },
+    ),
     git: {
       readBlob: async (_fullName, oid, maxBytes) => {
         blobReads.push([oid, maxBytes]);

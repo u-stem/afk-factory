@@ -21,10 +21,10 @@ export type WorkflowChanges = (typeof WORKFLOW_CHANGES)[number];
 /**
  * CI のファイルの変更を、push の前に止めるかを答える。
  *
- * 設定のファイルは、着手のコミットから読んだものを使う。エージェントが書き換えても、その実行の決まりは変わらない。
+ * 設定のファイルは、準備で決めたコミット(PR を作る実行は着手のコミット、修正の実行は PR の基点)から読んだものを使う。エージェントが書き換えても、その実行の決まりは変わらない。
  * 初期設定の項目は、設定のファイルがまだないので null で、止める。
  *
- * @param config 着手のコミットから読んだ設定。なければ null。
+ * @param config 準備で決めたコミットから読んだ設定。なければ null。
  */
 export function holdsWorkflowChanges(
   config: { readonly workflowChanges: WorkflowChanges } | null,

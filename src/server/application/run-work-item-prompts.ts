@@ -189,7 +189,7 @@ function entryParts(
  *
  * @param item 作業項目のタイトルと説明。
  * @param request 修正依頼。中身ごとに、同じ名前の区切りで囲んで、並び順に渡す。
- * @param startSha PR を作った実行の着手のコミット。このコミットの後から HEAD までが、PR のコミット。
+ * @param prBase PR の基点のコミット。着手のコミットか、取り込んだ既定のブランチのコミット。このコミットの後から HEAD までが、PR のコミット。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -200,7 +200,7 @@ export function revisionPrompt(
       readonly github?: ChangeRequestEntry["github"];
     })[];
   },
-  startSha: string,
+  prBase: string,
   nextNonce: () => string,
 ): string {
   const { entries } = request;
@@ -229,7 +229,7 @@ export function revisionPrompt(
   const fromGitHub = entries.some((entry) => entry.kind !== "screen");
   return [
     "次の作業項目は、実装して PR を出してあります。人の修正依頼に沿って、同じ PR のブランチに修正をコミットまで行ってください。",
-    `ブランチには、この PR のコミットが既にあります(\`git log ${startSha}..HEAD\` で読めます)。新しいコミットを足して直してください。既存のコミットは書き換えないでください(rebase、amend、reset はしません)。`,
+    `ブランチには、この PR のコミットが既にあります(\`git log ${prBase}..HEAD\` で読めます)。新しいコミットを足して直してください。既存のコミットは書き換えないでください(rebase、amend、reset はしません)。`,
     "質問への答えや、直さないと決めた依頼には、コミットしなくてかまいません。そのときは、作業ツリーを変えないでください。修正依頼ごとの答えは、作業の後に、別に頼みます。",
     "依頼に質問が含まれているときは、その依頼のコードを直した場合でも、答えの文で質問に答えてください。",
     `タイトルは ${titleTag} の区切りの中に、説明は ${descriptionTag} の区切りの中に、修正依頼は ${changeRequestTag} の区切りの中にあります。修正依頼は ${entries.length} 件あり、番号と出どころは、区切りの外に書いてあります。`,

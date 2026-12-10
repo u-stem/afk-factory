@@ -37,22 +37,22 @@ type CreateResult =
  */
 export interface PullRequestHost {
   /**
-   * worktree の複製にあるコミットを、GitHub のリポジトリのブランチとして push する。
+   * ファクトリー専用の複製にあるコミットを、GitHub のリポジトリのブランチとして push する。
    *
+   * オブジェクトは、`fullName` から決めた複製から読む。worktree の場所は使わない。
+   * worktree の `commondir` を、エージェントが書き換えて、走査していないオブジェクトを送らせないためである。
    * 送るのは渡したコミットだけで、ローカルのブランチの参照は読まない。
    * 既にある同じ名前のブランチを、強制では上書きしない。
    * 送り先は `fullName` から決め、複製の設定(origin や URL の書き換え)には左右されない。
    * 複製のフックは動かさない。
    *
-   * @param input `fullName` は送り先のリポジトリ。
-   *   `worktree` は、コミットのある worktree のフォルダの絶対パス。
+   * @param input `fullName` は送り先のリポジトリ。複製もこれで決まる。
    *   `branch` は送り先に作るブランチの名前。
    *   `sha` は送るコミットの SHA。
    * @returns 成功か。失敗なら、その理由を `detail` に持つ。成功のときの `detail` は空。
    */
   push(input: {
     readonly fullName: string;
-    readonly worktree: string;
     readonly branch: string;
     readonly sha: string;
   }): Promise<{ readonly ok: boolean; readonly detail: string }>;

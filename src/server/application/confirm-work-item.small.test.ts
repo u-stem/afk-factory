@@ -76,6 +76,7 @@ function run(id: string, overrides: Partial<Run> = {}): Run {
     originRunId: null,
     baseSha: null,
     pushedSha: null,
+    targetSha: null,
     report: REPORT,
     reportUnreadable: false,
     ...overrides,

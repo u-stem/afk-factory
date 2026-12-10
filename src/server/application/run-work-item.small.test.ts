@@ -108,6 +108,7 @@ const RUN: Run = {
   pushedSha: null,
   report: null,
   reportUnreadable: false,
+  targetSha: null,
 };
 
 const NONCE = "0190-nonce";
@@ -223,7 +224,7 @@ const REJECTED: RateLimitInfo = {
 
 type CommandResult = Awaited<ReturnType<CommandRunner["run"]>>;
 type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
-type Commits = Awaited<ReturnType<GitWorkspace["commitsSince"]>>;
+type Commits = Awaited<ReturnType<GitWorkspace["commitsBetween"]>>;
 type CreateResult = Awaited<ReturnType<PullRequestHost["create"]>>;
 
 const PASSED: CommandResult = { ok: true, output: "" };
@@ -315,8 +316,11 @@ type Options = {
   heads?: readonly { branch: string | null }[];
   changes?: readonly TreeChange[];
   symlinks?: readonly SymlinkEntry[];
-  /** push の直前に読む、ブランチの先頭の SHA。省くと、最後に読んだコミットの並びの最後(HEAD)。 */
-  branchHead?: { sha: string | undefined };
+  /**
+   * ブランチの先頭を読むたびに返す SHA。尽きたら最後の値を返し続ける。undefined は、ブランチがない。
+   * コミットの並び(`commits`)とは別に決める。省くと、次に読むコミットの並びの最後。
+   */
+  branchHeads?: readonly (string | undefined)[];
   push?: { ok: boolean; detail: string };
   create?: CreateResult;
   removeWorktree?: () => Promise<void>;
@@ -400,8 +404,17 @@ function setUp(options: Options = {}) {
     ]),
   );
   const nextOutcome = sequence(options.outcomes ?? [], completed());
-  const nextCommits = sequence(options.commits ?? [], [SIGNED_COMMIT]);
-  let lastCommits: Commits = [];
+  // `commitsBetween` が呼ばれるたびに、次の並びを返す。尽きたら最後の並びを返し続ける。
+  const commitStates: readonly Commits[] = options.commits ?? [];
+  let commitCalls = 0;
+  const commitsNow = (): Commits =>
+    commitStates[Math.min(commitCalls, commitStates.length - 1)] ?? [
+      SIGNED_COMMIT,
+    ];
+  const nextBranchHead =
+    options.branchHeads === undefined
+      ? undefined
+      : sequence<string | undefined>(options.branchHeads, undefined);
   const nextClean = sequence(options.clean ?? [], true);
   const nextHead = sequence(options.heads ?? [], { branch: RUN.branch });
   const nextExtensionChange = sequence(options.extensionChanges ?? [], {
@@ -425,6 +438,7 @@ function setUp(options: Options = {}) {
         return true;
       },
       lastPushedSha: () => null,
+      targetShas: () => [],
     },
     workItems: {
       findById: (id) => {
@@ -483,21 +497,22 @@ function setUp(options: Options = {}) {
           cleanups.push(`remove ${path}`);
         }),
       currentBranch: async () => nextHead().branch,
-      commitsSince: async () => {
-        lastCommits = nextCommits();
-        return lastCommits;
+      commitsBetween: async () => {
+        const commits = commitsNow();
+        commitCalls += 1;
+        return commits;
       },
       pullRequestCommits: async () => ({ ok: true, commits: [] }),
       branchHead: async () =>
-        options.branchHead === undefined
-          ? lastCommits.at(-1)?.sha
-          : options.branchHead.sha,
+        nextBranchHead === undefined
+          ? commitsNow().at(-1)?.sha
+          : nextBranchHead(),
       isClean: async () => {
         stopAt("isClean");
         return nextClean();
       },
-      changesSince: async (path, from, to) => {
-        comparisons.push([path, from, to]);
+      changesSince: async (fullName, from, to) => {
+        comparisons.push([fullName, from, to]);
         return options.changes ?? [];
       },
       writePatch:
@@ -518,6 +533,7 @@ function setUp(options: Options = {}) {
       changedPaths: async () => [],
       isIgnored: async () => false,
       isAncestor: async () => false,
+      mergeBase: async () => undefined,
       restoreWorktree: async () => {},
     },
     commands: {
@@ -1004,7 +1020,9 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.comparisons).toEqual([[WORKTREE, SHA, SIGNED_COMMIT.sha]]);
+      expect(world.comparisons).toEqual([
+        ["acme/blog", SHA, SIGNED_COMMIT.sha],
+      ]);
     });
 
     test("keeps the worktree for the review", async () => {
@@ -1200,6 +1218,14 @@ describe("createRunWorkItem", () => {
   describe("verification", () => {
     test("fails with no_commits when the agent made no commits", async () => {
       const world = setUp({ commits: [[]] });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("no_commits");
+    });
+
+    test("fails with no_commits when the branch is still at the range base", async () => {
+      const world = setUp({ commits: [[]], branchHeads: [SHA] });
 
       await world.start();
 
@@ -2089,7 +2115,7 @@ describe("createRunWorkItem", () => {
     ])(
       "fails with publish_failed without pushing when the branch moved right before the push (%s)",
       async (_case, sha, now) => {
-        const world = setUp({ branchHead: { sha } });
+        const world = setUp({ branchHeads: [SIGNED_COMMIT.sha, sha] });
 
         await world.start();
 

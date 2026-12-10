@@ -81,6 +81,7 @@ const RUN_COLUMNS = {
   humanCommitCount: runs.humanCommitCount,
   originRunId: runs.originRunId,
   baseSha: runs.baseSha,
+  targetSha: runs.targetSha,
   pushedSha: runs.pushedSha,
   extensionRepository: runs.extensionRepository,
   extensionSha: runs.extensionSha,
@@ -407,6 +408,18 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         )
         .all()
         .map((row) => row.pushedSha)
+        .filter((sha): sha is string => sha !== null);
+    },
+
+    targetShas(originRunId) {
+      return db
+        .selectDistinct({ targetSha: runs.targetSha })
+        .from(runs)
+        .where(
+          and(eq(runs.originRunId, originRunId), isNotNull(runs.targetSha)),
+        )
+        .all()
+        .map((row) => row.targetSha)
         .filter((sha): sha is string => sha !== null);
     },
 

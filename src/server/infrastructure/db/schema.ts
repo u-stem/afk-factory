@@ -204,6 +204,9 @@ export const runs = sqliteTable(
     ),
     // 修正の実行が、始めたときの PR の先頭。この実行が足したコミットの範囲の起点になる。PR を作る実行は NULL。
     baseSha: text("base_sha"),
+    // 修正の実行が準備のときに、ファクトリー自身の fetch で知った、既定のブランチの先頭。PR のブランチに既定のブランチを取り込んだ後の、PR の基点を決めるのに使う。
+    // PR を作る実行と、この列を足す前の実行と、準備を終えていない修正の実行は NULL。
+    targetSha: text("target_sha"),
     // この実行が push したコミット。成功で終えた、push をした実行だけが持つ。
     // 答えだけで終えた実行は push しないので NULL。GitHub のコメントの受け取りが、PR の先頭と照らす。
     pushedSha: text("pushed_sha"),

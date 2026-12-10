@@ -1251,3 +1251,24 @@ describe("0047_move_change_request_content", () => {
     ).toThrow("FOREIGN KEY constraint failed");
   });
 });
+
+describe("0055_add_run_target_sha", () => {
+  const FILE = "0055_add_run_target_sha.sql";
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES ('item-a', 't', 'feature', '', 0, 'todo', 0, 0, 1)`,
+    );
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+       VALUES ('run-1', 'item-a', 1, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 0, 0, 0)`,
+    );
+    runMigration(FILE);
+  });
+
+  test("leaves the target sha of an existing run empty", () => {
+    expect(db.query("SELECT target_sha FROM runs").values()).toEqual([[null]]);
+  });
+});

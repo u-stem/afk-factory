@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { forgeMergeAsSingleParent } from "@/server/infrastructure/git/commit-graph-forgery.test-support";
 import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
 import { joinTexts } from "@/server/infrastructure/gitleaks/text-batch";
 
@@ -136,7 +137,7 @@ beforeEach(() => {
   source = join(root, "source");
   reposDir = join(root, "repos");
   mkdirSync(source);
-  git(source, "init", "-q", "-b", "main");
+  git(source, "init", "-q", "--object-format=sha1", "-b", "main");
   git(source, "commit", "-q", "--allow-empty", "-m", "init");
   mkdirSync(join(reposDir, "acme"), { recursive: true });
   git(root, "clone", "-q", "--bare", source, clone());
@@ -274,6 +275,29 @@ describe("createGitleaksScanner", () => {
       git(source, "merge", "-q", "--no-ff", "-m", "merge", "side");
       git(clone(), "fetch", "-q", source, "+main:main");
       const head = git(source, "rev-parse", "HEAD");
+
+      expect(await scan(head)).toEqual({
+        kind: "failed",
+        detail:
+          "the commits to push include a merge commit, which gitleaks does not scan",
+      });
+    });
+
+    // commit-graph は、複製の `objects/info` に置かれ、親を偽れる。見るためのリポジトリは、読まない。
+    test("fails the scan when a forged commit-graph hides a merge commit", async () => {
+      git(source, "checkout", "-q", "-b", "side");
+      writeFileSync(join(source, "side.txt"), "side\n");
+      git(source, "add", "-A");
+      git(source, "commit", "-q", "-m", "side");
+      git(source, "checkout", "-q", "main");
+      writeFileSync(join(source, "main.txt"), "main\n");
+      git(source, "add", "-A");
+      git(source, "commit", "-q", "-m", "main");
+      git(source, "merge", "-q", "--no-ff", "-m", "merge", "side");
+      const merge = git(source, "rev-parse", "HEAD");
+      // 偽の親は、マージの後ろのコミットからたどるときに効く。
+      const head = commit({ "after.txt": "after\n" });
+      forgeMergeAsSingleParent(clone(), merge, (...args) => git(root, ...args));
 
       expect(await scan(head)).toEqual({
         kind: "failed",

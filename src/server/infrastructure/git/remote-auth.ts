@@ -14,6 +14,12 @@ import { childEnv } from "@/server/infrastructure/process/child-env";
  * そこで保守が動くと、複製のタグや worktree からしか届かないオブジェクトを、届かないものとして消しうる。
  * 保守は裏で動き続けることもあり、プロセスの登録の外で、gh のログインを持ったまま残る。
  * `-c` の設定は git の子にも引き継がれるので、git が自分で起こす保守にも効く。
+ *
+ * commit-graph も読ませない(`core.commitGraph=false`)。
+ * git は commit-graph の親を、オブジェクトと照らさずに信じる。
+ * エージェントが複製の `objects/info` に偽のものを置けば、残るプロセスの git が、偽の履歴をたどる。
+ * graft のファイルを読ませない環境変数(`GIT_GRAFT_FILE`)は、`gitEnv` が足す。
+ * そのときの、graft が廃止の予定という助言は、標準エラーを汚すので出させない(`advice.graftFileDeprecated=false`)。
  */
 export const FACTORY_GIT_CONFIG = [
   "-c",
@@ -24,6 +30,10 @@ export const FACTORY_GIT_CONFIG = [
   "gc.auto=0",
   "-c",
   "maintenance.auto=false",
+  "-c",
+  "core.commitGraph=false",
+  "-c",
+  "advice.graftFileDeprecated=false",
 ];
 
 /**
@@ -43,6 +53,7 @@ export const REMOTE_AUTH = [
  * git の子に渡す環境変数を組み立てる。
  *
  * `GIT_TERMINAL_PROMPT=0` で入力を待たせず、LC_ALL=C で標準エラーの文言を訳させない。
+ * `GIT_GRAFT_FILE=/dev/null` で、複製の `info/grafts` を読ませない。エージェントが書いた graft で、履歴を偽らせないため。
  * origin と話すコマンドには、gh のログインの変数も渡す。`gh auth git-credential` は git の子として動くため。
  *
  * @param base サーバーの環境(`process.env`)。
@@ -58,6 +69,7 @@ export function gitEnv(
   return childEnv(base, {
     ...(remote ? ghLoginEnv(base) : {}),
     GIT_TERMINAL_PROMPT: "0",
+    GIT_GRAFT_FILE: "/dev/null",
     LC_ALL: "C",
     ...extra,
   });

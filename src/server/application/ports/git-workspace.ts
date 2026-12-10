@@ -179,16 +179,35 @@ export interface GitWorkspace {
   /**
    * 複製で、`ancestor` が `descendant` の祖先か(同じコミットも含む)を答える。
    *
+   * 複製の履歴を偽る置き場(`info/grafts`、`shallow`、commit-graph、置き換えのオブジェクト)は読まず、
+   * 複製のオブジェクトだけを借りる、参照のない一時のリポジトリで答える。エージェントは複製に書けるため。
+   *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param ancestor 祖先かを確かめるコミットの SHA。複製にあること。
    * @param descendant 子孫かを確かめるコミットの SHA。複製にあること。
-   * @returns 祖先なら true。
+   * @returns 祖先なら true。SHA の形でなければ、複製にないコミットなら、例外を投げる。
    */
   isAncestor(
     fullName: string,
     ancestor: string,
     descendant: string,
   ): Promise<boolean>;
+  /**
+   * 複製で、2つのコミットの共通の祖先(merge base)を返す。
+   *
+   * `isAncestor` と同じく、参照のない一時のリポジトリで答える。
+   * 共通の祖先がちょうど1つに決まらないとき(ない、2つ以上ある)は、どれとも決めずに undefined を返す。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param first 1つ目のコミットの SHA。複製にあること。
+   * @param second 2つ目のコミットの SHA。複製にあること。
+   * @returns 共通の祖先がちょうど1つなら、その SHA。そうでなければ undefined。SHA の形でなければ、複製にないコミットなら、例外を投げる。
+   */
+  mergeBase(
+    fullName: string,
+    first: string,
+    second: string,
+  ): Promise<string | undefined>;
   /**
    * worktree を、ブランチがコミットを指す状態に揃える。コミットしていない変更も、新しいファイルも消す。
    *
@@ -241,13 +260,20 @@ export interface GitWorkspace {
    */
   currentBranch(path: string): Promise<string | null>;
   /**
-   * worktree の今のブランチで、コミットより後に足されたコミットを返す。
+   * 複製で、`base` の後から `head` までのコミットを返す。
    *
-   * @param path worktree のフォルダの絶対パス。
-   * @param sha 始まりのコミット。
-   * @returns 古い順のコミット。最後が HEAD のコミット。`message` は本文と末尾の行を含む。
+   * `isAncestor` と同じく、参照のない一時のリポジトリで読む。コミットは SHA だけで指し、参照は読まない。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param base 始まりのコミットの SHA。結果に含めない。複製にあること。
+   * @param head 終わりのコミットの SHA。結果に含める。複製にあること。
+   * @returns 古い順のコミット。`message` は本文と末尾の行を含む。SHA の形でなければ、複製にないコミットなら、例外を投げる。
    */
-  commitsSince(path: string, sha: string): Promise<readonly Commit[]>;
+  commitsBetween(
+    fullName: string,
+    base: string,
+    head: string,
+  ): Promise<readonly Commit[]>;
   /**
    * origin の PR の参照(`refs/pull/<番号>/head`)を1本だけ取り込み、コミットより後のコミットを返す。
    *
@@ -286,19 +312,21 @@ export interface GitWorkspace {
    */
   isClean(path: string): Promise<boolean>;
   /**
-   * 2つのコミットの間に、変わったファイルを返す。
+   * 複製で、2つのコミットの間に、変わったファイルを返す。
    *
    * 動かしたファイルは、元のパスを消し、新しいパスを足したものとして返す。
    * 種類だけが変わったファイル(ファイルからシンボリックリンクへ、など)は、変えたものとして返す。
    * コミットしていない変更は含めない。
+   * 作業のフォルダは使わない。参照のない一時のリポジトリで、SHA だけで読む。
+   * 作業のフォルダの設定で、差分を絞らせないためである。
    *
-   * @param path worktree のフォルダの絶対パス。
-   * @param from 比べる元のコミット。
-   * @param to 比べる先のコミット。HEAD やブランチではなく、SHA で渡す。
-   * @returns 変わったファイルと、その変わり方と、前と後の mode（ない側は `000000`）。パスの名前の順。
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param from 比べる元のコミットの SHA。複製にあること。
+   * @param to 比べる先のコミットの SHA。複製にあること。
+   * @returns 変わったファイルと、その変わり方と、前と後の mode（ない側は `000000`）。パスの名前の順。SHA の形でなければ、複製にないコミットなら、例外を投げる。
    */
   changesSince(
-    path: string,
+    fullName: string,
     from: string,
     to: string,
   ): Promise<readonly TreeChange[]>;
@@ -348,7 +376,7 @@ export interface GitWorkspace {
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param from 比べる元のコミット。
    * @param to 比べる先のコミット。
-   * @returns 差分の項目。パスの名前の順。
+   * @returns 差分の項目。パスの名前の順。SHA の形でなければ、例外を投げる。
    */
   treeDiff(
     fullName: string,
@@ -360,7 +388,7 @@ export interface GitWorkspace {
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param sha 読む時点のコミット。
-   * @returns リンクのパス。木の順。
+   * @returns リンクのパス。木の順。SHA の形でなければ、例外を投げる。
    */
   listSymlinks(fullName: string, sha: string): Promise<readonly SymlinkEntry[]>;
   /**

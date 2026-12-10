@@ -128,6 +128,8 @@ const HELD_GIT = {
     },
   ],
   listSymlinks: async () => [],
+  mergeBase: async () => undefined,
+  isAncestor: async () => true,
   readBlob: async (_fullName: string, oid: string) => ({
     kind: "text" as const,
     text: oid.startsWith("1") ? "on: push\n" : "on: pull_request\n",
@@ -451,12 +453,12 @@ beforeEach(() => {
     }),
     listCiFiles: createListCiFiles({
       runs: runRepository,
-      heldCiChanges: createHeldCiChanges(HELD_GIT),
+      heldCiChanges: createHeldCiChanges(HELD_GIT, runRepository),
       git: HELD_GIT,
     }),
     readCiFile: createReadCiFile({
       runs: runRepository,
-      heldCiChanges: createHeldCiChanges(HELD_GIT),
+      heldCiChanges: createHeldCiChanges(HELD_GIT, runRepository),
       git: HELD_GIT,
     }),
     approvePush: createApprovePush({

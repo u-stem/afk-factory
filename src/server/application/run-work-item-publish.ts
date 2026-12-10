@@ -50,7 +50,7 @@ const REPOSITORY_TEMPLATES = [
  * 書かせた題と本文も、PR を作る前に走査する。見つかったときと走査できないときの扱いは、コミットと同じ。
  * 走査の後、本文を書かせる前に、push の向かう先が正しいリポジトリかを確かめる。確かめられなければ、push せずに `publish_failed` にする。
  * 範囲の起点の後の差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)なら、人が承認したコミットでない限り、push せずに一時停止にする(`ci_files_changed`)。
- * 設定は、着手のコミットから読んだものを使う。初期設定の項目は、設定のファイルがまだないので、いつも止める。
+ * 設定は、準備で読んだもの(`RunContext.configSha` のコミットから)を使う。初期設定の項目は、設定のファイルがまだないので、いつも止める。
  * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
  * HEAD がブランチを離れていれば、`publish_failed` にする。ブランチの先頭が、検証したコミットとは言えないため。
  * push するのは、検証した HEAD のコミット。人の確認が要る変更の印も、そのコミットまでの変更から決める。
@@ -91,16 +91,16 @@ export async function publish(
   await scanForLeaks(context, verified.head);
   // PR ぜんたいの変更。PR の文と、人の確認が要る変更の印は、これから決める。
   const changes = await deps.git.changesSince(
-    context.worktree,
-    context.sha,
+    run.repository,
+    context.configSha,
     verified.head,
   );
-  // この実行が足した変更。止めるかどうかは、これで決める。起点が着手のコミットなら、同じ差分なので読み直さない。
+  // この実行が足した変更。止めるかどうかは、これで決める。起点が `configSha` と同じなら、同じ差分なので読み直さない。
   const added =
-    context.base === context.sha
+    context.base === context.configSha
       ? changes
       : await deps.git.changesSince(
-          context.worktree,
+          run.repository,
           context.base,
           verified.head,
         );
@@ -118,7 +118,6 @@ export async function publish(
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
     fullName: run.repository,
-    worktree: context.worktree,
     branch: run.branch,
     sha: verified.head,
   });
@@ -196,16 +195,17 @@ export async function ensureVerifiedBranch(
   const { deps, run } = context;
   const left = await leftBranch(context);
   if (left !== undefined) throw new RunFailure("publish_failed", left);
-  if (
-    (await committedShas(context)) !== verified.commits ||
-    !(await deps.git.isClean(context.worktree))
-  ) {
+  // ブランチの先頭は1回だけ読み、コミットの並びも、先頭との照らし合わせも、その SHA で行う。
+  const tip = await deps.git.branchHead(context.worktree, run.branch);
+  const changed =
+    tip !== undefined &&
+    (await committedShas(context, tip)) !== verified.commits;
+  if (changed || !(await deps.git.isClean(context.worktree))) {
     throw new RunFailure(
       "checks_failed",
       "the branch changed after verification",
     );
   }
-  const tip = await deps.git.branchHead(context.worktree, run.branch);
   if (tip !== verified.head) {
     const now = tip === undefined ? "now deleted" : `now at ${short(tip)}`;
     throw new RunFailure(
@@ -221,7 +221,7 @@ type Target =
   | { readonly kind: "new"; readonly text: PrText; readonly base: string };
 
 // push するコミットを走査する。PR の本文を書かせる前に行い、見つかったときに書かせる費用を払わない。
-// 走査するのは、範囲の起点の後から。除外は、エージェントが変えられないよう、着手のコミットを `ignoreFrom` で渡す。
+// 走査するのは、範囲の起点の後から。除外は、エージェントが変えられないよう、`configSha` のコミットを `ignoreFrom` で渡す。
 // 一時停止と中止は、走査の間も受ける(`scanCommits`)。
 export async function scanForLeaks(
   context: RunContext,
@@ -231,20 +231,20 @@ export async function scanForLeaks(
   const verdict = await scanCommits(deps.leaks, context.stop, {
     fullName: run.repository,
     from: context.base,
-    ignoreFrom: context.sha,
+    ignoreFrom: context.configSha,
     to: head,
   });
   failOnLeak(verdict);
 }
 
-// CI のパスのリンクの集合。リンクは、エージェントが変えられないよう、着手のコミットと範囲の起点から読む(`readCiLinks`)。
+// CI のパスのリンクの集合。リンクは、エージェントが変えられないよう、`configSha` のコミットと範囲の起点から読む(`readCiLinks`)。
 export async function ciLinks(
   context: RunContext,
 ): Promise<ReadonlySet<string>> {
   const links = await readCiLinks(
     context.deps.git,
     context.run.repository,
-    context.sha,
+    context.configSha,
     context.base,
   );
   context.stop.check();
@@ -355,7 +355,7 @@ async function readDefaultBranch(context: RunContext): Promise<string> {
  * PR のテンプレートを探す。狭い段から探す。
  *
  * 順は、設定のファイルの `prTemplate`、リポジトリの標準の場所、プロダクトの拡張リポジトリの `pr-template.md`、本体のものである。
- * リポジトリのものは、エージェントが変えられないよう着手のコミットから、プロダクトのものは、準備のときに決めたコミットから読む。
+ * リポジトリのものは、エージェントが変えられないよう `configSha` のコミットから、プロダクトのものは、準備のときに決めたコミットから読む。
  *
  * @param context 準備を終えた実行。
  * @returns テンプレートの中身。リポジトリにもプロダクトの拡張にもなければ、本体のもの。
@@ -369,7 +369,7 @@ export async function findTemplate(context: RunContext): Promise<string> {
   for (const path of paths) {
     const text = await context.deps.git.readFile(
       context.run.repository,
-      context.sha,
+      context.configSha,
       path,
     );
     if (text !== undefined) return text;

@@ -1,6 +1,6 @@
 import type { WorkflowChanges } from "@/server/domain/config-rules";
 
-/** リポジトリの `.afk-factory/config.json` の中身。ファクトリーは着手のコミットの時点から読む。 */
+/** リポジトリの `.afk-factory/config.json` の中身。ファクトリーは、準備で決めたコミット(PR を作る実行は着手のコミット、修正の実行は PR の基点)の時点から読む。 */
 export type RepoConfig = {
   /** 着手の前に、worktree の中で順に流すコマンド。 */
   readonly setup: readonly string[];

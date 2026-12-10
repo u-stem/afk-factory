@@ -65,6 +65,7 @@ function run(id: string, branch: string): Run {
     pushedSha: null,
     report: null,
     reportUnreadable: false,
+    targetSha: null,
   };
 }
 

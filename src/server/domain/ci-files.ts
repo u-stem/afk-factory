@@ -50,13 +50,13 @@ function isCiPath(lowerPath: string): boolean {
 }
 
 /**
- * 着手のコミットに、CI のパスか、その祖先（`.github`、`.github/workflows`）のシンボリックリンクがあるかを調べ、あれば「すべての変更を CI のファイルとみなす」集合を返す。
+ * PR ぜんたいの起点のコミット(PR を作る実行は着手のコミット、修正の実行は PR の基点)に、CI のパスか、その祖先（`.github`、`.github/workflows`）のシンボリックリンクがあるかを調べ、あれば「すべての変更を CI のファイルとみなす」集合を返す。
  *
  * リンク先を正確に解くのは誤りやすい。Actions のランナーは自分のファイルシステムでリンクをたどるためである。
  * `.github` の下のリンクは珍しいので、解かずに、すべての変更を当たりにする側へ倒す。
  * 大文字と小文字は区別しない。
  *
- * @param links 着手のコミットのシンボリックリンク。
+ * @param links PR ぜんたいの起点のコミットのシンボリックリンク。
  * @returns リンクがあれば、直下を表す空文字だけの集合。なければ空の集合。
  */
 export function ciLinkTargets(
@@ -73,10 +73,10 @@ export function ciLinkTargets(
  * 変わったファイルが、CI のファイルかを答える。決め方の SSOT である。
  *
  * `.github/workflows/` の下、名前が `action.yml` か `action.yaml` のファイル、どこにあってもシンボリックリンクを、CI のファイルとする。
- * 着手のコミットに CI のパスのリンクがあるときは、リンク先を解かず、すべての変更を CI のファイルとする。
+ * PR ぜんたいの起点のコミットに CI のパスのリンクがあるときは、リンク先を解かず、すべての変更を CI のファイルとする。
  * 大文字と小文字は区別しない。追加、変更、削除、mode の変化のどれも、触れたとみなす。
  *
- * @param change 着手のコミットから検証したコミットまでに変わったファイル。
+ * @param change PR ぜんたいの起点から検証したコミットまでに変わったファイル。
  * @param linkTargets `ciLinkTargets` の戻り値。空でなければ、すべての変更が当たる。
  */
 export function isCiFile(

@@ -106,8 +106,8 @@ async function changeProblems(
   context: RunContext,
   head: string,
 ): Promise<readonly Problem[]> {
-  const { deps, worktree, sha } = context;
-  const changes = await deps.git.changesSince(worktree, sha, head);
+  const { deps, run, configSha } = context;
+  const changes = await deps.git.changesSince(run.repository, configSha, head);
   const outside = changes
     .filter(
       (change) =>
@@ -140,9 +140,9 @@ async function claudeMdProblems(
   head: string,
   status: "A" | "M" | "D",
 ): Promise<readonly Problem[]> {
-  const { deps, run, worktree, sha } = context;
+  const { deps, run, worktree, configSha } = context;
   const existing = existingInstructionPath(
-    await deps.git.listPaths(run.repository, sha),
+    await deps.git.listPaths(run.repository, configSha),
   );
   if (existing !== null) {
     return [

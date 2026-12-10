@@ -11,6 +11,7 @@ import type {
 } from "@/server/application/ports/pull-request-host";
 import { isFullName } from "@/server/domain/repository-name";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
+import { cloneDir } from "@/server/infrastructure/git/clone-path";
 import {
   ALTERNATES_DETAIL,
   hasAlternates,
@@ -157,6 +158,7 @@ function parseState(stdout: string): PullRequestStatus | undefined {
  * 認証は、利用者の gh のログインに任せる。
  * ブランチの公開は、そのコマンドの間だけ gh のログインを git に貸す(`remote-auth.ts`)。
  * push は、ファクトリーが作った空の bare リポジトリから、複製のオブジェクトを借りて送る。
+ * 複製は、リポジトリの名前からファクトリーが決める。worktree に尋ねない。worktree の `commondir` は、エージェントが書き換えられるため。
  * worktree や複製で動かすと、エージェントが書き換えられる複製の設定を読むため。
  * git にはリポジトリの設定を読ませない方法がなく、`url.<x>.insteadOf` は明示した URL も書き換える。
  * gh の環境は、`childEnv` の許可の一覧に、gh のログインの変数と決まった値(`gh-env.ts`)だけを足して作る。
@@ -165,6 +167,7 @@ function parseState(stdout: string): PullRequestStatus | undefined {
  * 例外は投げない。
  *
  * @param options `command` は実行する gh のパスか名前。テストは偽の gh を渡す。
+ *   `reposDir` は複製を置くフォルダ。git の portsと同じもの。
  *   `pushUrl` は `owner/name` から push の先の URL を作る。省くと GitHub の HTTPS の URL。テストは一時フォルダを指す。
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを git と gh に写す。
  *   `timeoutMs` は、git と gh のコマンドを1つ諦めるまでのミリ秒。
@@ -175,6 +178,7 @@ export function createGhPullRequests(options: {
   readonly command: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly timeoutMs: number;
+  readonly reposDir: string;
   readonly pushUrl?: (fullName: string) => string;
   readonly registry?: ProcessRegistry;
 }): PullRequestHost {
@@ -211,14 +215,14 @@ export function createGhPullRequests(options: {
     });
   }
 
-  // worktree で `git rev-parse` を動かし、1行の答えを読む。読めなければ、失敗の理由を返す。
+  // 複製で `git rev-parse` を動かし、答えを読む。読めなければ、失敗の理由を返す。
   async function revParse(
-    worktree: string,
+    clone: string,
     args: readonly string[],
   ): Promise<{ ok: true; value: string } | { ok: false; detail: string }> {
     const outcome = await git(
-      ["rev-parse", ...args],
-      worktree,
+      [`--git-dir=${clone}`, "rev-parse", ...args],
+      tmpdir(),
       gitEnv(options.env, false),
     );
     return outcome?.exitCode === 0
@@ -292,21 +296,17 @@ export function createGhPullRequests(options: {
   }
 
   return {
-    async push({ fullName, worktree, branch, sha }) {
+    async push({ fullName, branch, sha }) {
       if (!isFullName(fullName)) {
         return { ok: false, detail: `invalid repository name: ${fullName}` };
       }
-      // worktree で読むのは、オブジェクトを借りる複製の場所と、そのオブジェクトの形式だけ。
-      const repo = await revParse(worktree, [
-        "--path-format=absolute",
-        "--git-common-dir",
-        "--show-object-format",
-      ]);
-      if (!repo.ok) return repo;
-      // 引数の順に1行ずつ出る。複製のパスは改行を含みうるので、最後の改行で分ける。
-      const newline = repo.value.lastIndexOf("\n");
-      const common = repo.value.slice(0, newline);
-      const objectFormat = repo.value.slice(newline + 1);
+      // オブジェクトを借りる複製は、ファクトリーが決めた場所にする。秘密の値の走査と同じ複製である。
+      // worktree の `commondir` は、エージェントが書き換えられるので、複製の場所を worktree に尋ねない。
+      const common = cloneDir(options.reposDir, fullName);
+      // 複製で読むのは、オブジェクトの形式だけ。
+      const format = await revParse(common, ["--show-object-format"]);
+      if (!format.ok) return format;
+      const objectFormat = format.value;
       // 送る一時のリポジトリは、複製のオブジェクトを借りて読む。複製が他のリポジトリを借りていれば、そこまで読みに行く。
       // エージェントは実行の間に複製を書き換えられるので、sync のときだけでなく、送る前にも確かめる。
       if (hasAlternates(common))

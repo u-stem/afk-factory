@@ -2,6 +2,7 @@ import type {
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
+import { pullRequestBase } from "@/server/application/pull-request-base";
 import { workTreePath } from "@/server/application/run-paths";
 import {
   outputTail,
@@ -80,12 +81,50 @@ function rejectUntrustedHead(
 }
 
 /**
+ * 修正の実行の PR の基点を決める(`pullRequestBase`)。git が失敗したら、準備の失敗にする。
+ *
+ * 準備と再開は、同じ入力で呼ぶ。この PR の修正の実行が記録した、既定のブランチの先頭は、ここで引く。
+ *
+ * @param deps ports。
+ * @param run 修正の実行。
+ * @param originRunId PR を作った実行の ID。
+ * @param startSha PR を作った実行の着手のコミット。
+ * @param targetSha 準備のときに知った、既定のブランチの先頭。知らなければ null。
+ * @param head PR のブランチの先頭。始めたときのもの。知らなければ null。
+ * @returns PR の基点のコミット。
+ */
+export async function prepareBase(
+  deps: RunWorkItemDeps,
+  run: Run,
+  originRunId: string,
+  startSha: string,
+  targetSha: string | null,
+  head: string | null,
+): Promise<string> {
+  try {
+    return await pullRequestBase(
+      deps.git,
+      run.repository,
+      startSha,
+      targetSha,
+      head,
+      deps.runs.targetShas(originRunId),
+    );
+  } catch (error) {
+    throw new RunFailure(
+      "setup_failed",
+      `could not find the base of the pull request in the branch ${run.branch}: ${String(error)}`,
+    );
+  }
+}
+
+/**
  * 修正の実行の準備をする。エージェントを起こす前に行い、費用を払わずに失敗にできるものは、ここで失敗にする。
  *
  * 次の順に進める。
  * 1. 複製を最新にし、その fetch の結果から、origin の PR のブランチの先頭を受け取る。ブランチがないか、着手のコミットがその先祖でなければ、`branch_diverged` にする
  * 2. 依頼が画面と CLI で打った中身を持たないときは、先頭が、ファクトリーが最後に push したコミットと同じかを確かめる。違うか、記録がなければ、`head_changed` にする
- * 3. 着手のコミットから設定を読む。拡張も着手のコミットから読む(`openSession`)
+ * 3. PR の基点を決める(`pullRequestBase`)。設定は、そこから読む。拡張も、そこから読む(`openSession`)
  * 4. PR を作った実行の worktree を、PR のブランチの先頭に揃える。消されていれば、複製から作り直す
  * 5. 先頭を、この実行の範囲の起点(`base_sha`)として書く
  * 6. `setup` のコマンドを流し直す。人のコミットが、ロックファイルを変えたかもしれないため
@@ -125,7 +164,17 @@ export async function prepareRevision(
     );
   }
   rejectUntrustedHead(flow, originRunId, head);
-  const config = await readConfig(flow, startSha);
+  // PR の基点。着手のコミットの確かめ(上の `branch_diverged`)は、着手のコミットのまま行う。
+  const prBase = await prepareBase(
+    deps,
+    run,
+    originRunId,
+    startSha,
+    synced.sha,
+    head,
+  );
+  stop.check();
+  const config = await readConfig(flow, prBase);
   const worktree = workTreePath(deps.dirs, workTreeOwnerId(run));
   try {
     await deps.git.restoreWorktree(run.repository, worktree, run.branch, head);
@@ -136,7 +185,7 @@ export async function prepareRevision(
     );
   }
   stop.check();
-  deps.runs.update(run.id, { baseSha: head });
+  deps.runs.update(run.id, { baseSha: head, targetSha: synced.sha });
   flow.workspace.current = { worktree, base: head };
   const usage = createRunUsage(deps, {
     run,
@@ -154,7 +203,7 @@ export async function prepareRevision(
     }
   }
   return {
-    sha: startSha,
+    configSha: prBase,
     base: head,
     defaultBranch: run.defaultBranch,
     worktree,
@@ -171,8 +220,11 @@ export async function prepareRevision(
  * @returns 作業項目と、始めた修正依頼を区切って渡す文。
  */
 export function revisionTask(context: RunContext): string {
-  return revisionPrompt(context.item, requestOf(context), context.sha, () =>
-    context.deps.ids.generate(),
+  return revisionPrompt(
+    context.item,
+    requestOf(context),
+    context.configSha,
+    () => context.deps.ids.generate(),
   );
 }
 
@@ -283,7 +335,7 @@ async function finishWithoutCommits(context: RunContext): Promise<void> {
  * 3. PR がまだ開いているかを確かめる。開いていなければ `publish_failed`
  * 4. ブランチと作業ツリーが、検証した時から変わっていないかを確かめる
  * 5. 検証したコミットを push する。強制はしない。通らなければ `publish_failed`
- * 6. ファクトリーの記録を、着手のコミットから HEAD までの変更で書き換える。書き換えられなくても、実行は成功にする
+ * 6. ファクトリーの記録を、PR の基点から HEAD までの変更で書き換える。書き換えられなくても、実行は成功にする
  * 7. 1つのトランザクションで、実行を成功にし、作業項目を確認待ちへ戻す(`pr_updated`)
  *
  * @param context 検証を通った、修正の実行。
@@ -300,16 +352,16 @@ async function publishRevision(
   await scanForLeaks(context, verified.head);
   // PR ぜんたいの変更。人の確認が要る変更の印を決める。
   const changes = await deps.git.changesSince(
-    context.worktree,
-    context.sha,
+    run.repository,
+    context.configSha,
     verified.head,
   );
   // この実行が足した変更。止めるかどうかは、これで決める。
   const added =
-    context.base === context.sha
+    context.base === context.configSha
       ? changes
       : await deps.git.changesSince(
-          context.worktree,
+          run.repository,
           context.base,
           verified.head,
         );
@@ -336,7 +388,6 @@ async function publishRevision(
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
     fullName: run.repository,
-    worktree: context.worktree,
     branch: run.branch,
     sha: verified.head,
   });

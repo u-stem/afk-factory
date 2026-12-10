@@ -22,7 +22,7 @@ import {
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
 type Commit = Awaited<
-  ReturnType<RunContext["deps"]["git"]["commitsSince"]>
+  ReturnType<RunContext["deps"]["git"]["commitsBetween"]>
 >[number];
 
 // エージェントに直させる回数の上限。検証のコマンドと末尾の行を合わせて数える。
@@ -131,14 +131,30 @@ function awayText(branch: string, current: string | null): string {
 }
 
 /**
- * 範囲の起点(`RunContext.base`)より後のコミットの SHA を、古い順に空白でつないで返す。
+ * 範囲の起点(`RunContext.base`)より後から `tip` までのコミットの SHA を、古い順に空白でつないで返す。
+ *
+ * コミットの並びは、SHA から参照のない一時のリポジトリで読む(`commitsBetween`)。
  *
  * @param context 準備を終えた実行。
+ * @param tip 終わりのコミットの SHA。ブランチの先頭を、呼ぶ側が1回読んだもの。
  * @returns コミットの並び。検証の後にブランチが変わっていないかを比べるのに使う。
  */
-export async function committedShas(context: RunContext): Promise<string> {
-  return shaList(
-    await context.deps.git.commitsSince(context.worktree, context.base),
+export async function committedShas(
+  context: RunContext,
+  tip: string,
+): Promise<string> {
+  return shaList(await commitsOf(context, tip));
+}
+
+// 範囲の起点の後から `tip` までのコミット。複製の履歴を偽る置き場を通さずに読む。
+function commitsOf(
+  context: RunContext,
+  tip: string,
+): Promise<readonly Commit[]> {
+  return context.deps.git.commitsBetween(
+    context.run.repository,
+    context.base,
+    tip,
   );
 }
 
@@ -179,13 +195,13 @@ async function verify(context: RunContext): Promise<{
       config: NO_CONFIG,
     };
   }
-  const commits = await context.deps.git.commitsSince(
+  // HEAD は、実行のブランチを指している。先頭は、そのブランチの参照から SHA で読み、以後は SHA だけで指す。
+  const head = await context.deps.git.branchHead(
     context.worktree,
-    context.base,
+    context.run.branch,
   );
-  // 並びの最後が HEAD のコミット。
-  const head = commits.at(-1);
-  if (head === undefined) {
+  const commits = head === undefined ? [] : await commitsOf(context, head);
+  if (head === undefined || commits.length === 0) {
     throw new RunFailure("no_commits", "the agent made no commits");
   }
   // 修正の実行は、PR のコミットを書き換えられない。起点が HEAD の祖先でなければ、検証のコマンドを流す前に、直させる。
@@ -194,7 +210,7 @@ async function verify(context: RunContext): Promise<{
     !(await context.deps.git.isAncestor(
       context.run.repository,
       context.base,
-      head.sha,
+      head,
     ))
   ) {
     const { branch } = context.run;
@@ -212,9 +228,9 @@ async function verify(context: RunContext): Promise<{
     };
   }
   return {
-    ...(await findProblems(context, commits, head.sha)),
+    ...(await findProblems(context, commits, head)),
     commits: shaList(commits),
-    head: head.sha,
+    head,
   };
 }
 

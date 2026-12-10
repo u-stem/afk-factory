@@ -7,7 +7,6 @@ import {
   HEAD,
   NO_GIT,
   TRAILER,
-  WORKTREE,
 } from "@/server/application/run-work-item-context.test-support";
 import {
   committedShas,
@@ -19,15 +18,16 @@ const SIGNED = { sha: HEAD, message: `feat: add search\n\n${TRAILER}` };
 
 // 着手のコミットと範囲の起点が違う文脈で、検証が読む範囲を記録する。
 function setUp() {
-  const ranges: [string, string][] = [];
+  const ranges: [string, string, string][] = [];
   const context = fakeContext(NOW, {
     deps: {
       git: {
         ...NO_GIT,
         currentBranch: async () => BRANCH,
         isClean: async () => true,
-        commitsSince: async (path, from) => {
-          ranges.push([path, from]);
+        branchHead: async () => HEAD,
+        commitsBetween: async (fullName, from, to) => {
+          ranges.push([fullName, from, to]);
           return [SIGNED];
         },
       },
@@ -37,21 +37,59 @@ function setUp() {
 }
 
 describe("verifyWithFixes", () => {
-  test("checks the commits since the range base", async () => {
+  test("checks the commits from the range base to the head of the branch", async () => {
     const { context, ranges } = setUp();
 
     await verifyWithFixes(context);
 
-    expect(ranges).toEqual([[WORKTREE, BASE]]);
+    expect(ranges).toEqual([["acme/blog", BASE, HEAD]]);
+  });
+});
+
+describe("verifyWithFixes on a branch that has not moved", () => {
+  test("fails with no_commits when the branch is still at the range base", async () => {
+    const { context } = setUp();
+    const unmoved = {
+      ...context,
+      deps: {
+        ...context.deps,
+        git: {
+          ...context.deps.git,
+          branchHead: async () => BASE,
+          commitsBetween: async () => [],
+        },
+      },
+    };
+
+    expect(verifyWithFixes(unmoved)).rejects.toMatchObject({
+      kind: "no_commits",
+    });
+  });
+});
+
+describe("verifyWithFixes without a branch", () => {
+  test("fails with no_commits when the branch cannot be read", async () => {
+    const { context } = setUp();
+    const noBranch = {
+      ...context,
+      deps: {
+        ...context.deps,
+        git: { ...context.deps.git, branchHead: async () => undefined },
+      },
+    };
+
+    expect(verifyWithFixes(noBranch)).rejects.toMatchObject({
+      kind: "no_commits",
+    });
   });
 });
 
 describe("committedShas", () => {
-  test("lists the commits since the range base", async () => {
+  test("lists the commits from the range base to the head of the branch", async () => {
     const { context, ranges } = setUp();
 
-    await committedShas(context);
+    await committedShas(context, HEAD);
 
-    expect(ranges).toEqual([[WORKTREE, BASE]]);
+    expect(ranges).toEqual([["acme/blog", BASE, HEAD]]);
   });
 });

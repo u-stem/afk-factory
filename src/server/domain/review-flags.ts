@@ -136,7 +136,7 @@ const CI_REASON =
  * ファイルの中身(`test.skip` や閾値の引き下げなど)は見ない。
  * CI のファイルの印は、ほかの印より先に置く。
  *
- * @param changes 着手のコミットから作業ブランチの先頭までに変わったファイル。
+ * @param changes PR ぜんたいの起点(PR を作る実行は着手のコミット、修正の実行は PR の基点)から作業ブランチの先頭までに変わったファイル。
  * @param protectedPaths リポジトリの `.afk-factory/config.json` の `protectedPaths`(glob)。
  * @param ciPaths 変わったファイルのうち、CI のファイル(`isCiFile`)のパス。変わったファイルの順。
  * @returns 当たるパスのある理由。CI のファイルの後に、決まりの順に並ぶ。空なら印は要らない。
