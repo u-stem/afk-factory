@@ -68,12 +68,12 @@ type InvestigationFinding = {
  * 画面と CLI は、その `conclusion` を、結論ではなく本文として出す。
  */
 export type InvestigationReport = {
-  /** 何を聞かれ、何を調べたか。1段落。答えは書かない。決まった形の報告は、いつも持つ。`unstructured` の報告は持たない(null)。 */
+  /** 何を聞かれ、何を調べたか。1段落。答えは書かない。エージェントが書かなかったときと、`unstructured` の報告は持たない(null)。 */
   readonly overview: string | null;
   readonly conclusion: string;
-  /** 結論の確信度。決まった形の報告は、いつも持つ。`unstructured` の報告は持たない(null)。 */
+  /** 結論の確信度。エージェントが書かなかったときと、`unstructured` の報告は持たない(null)。 */
   readonly confidence: InvestigationConfidence | null;
-  /** 確信度の理由。1行の文。`confidence` と同じく、`unstructured` の報告は持たない(null)。 */
+  /** 確信度の理由。1行の文。エージェントが書かなかったときと、`confidence` がないときは持たない(null)。 */
   readonly confidenceReason: string | null;
   readonly findings: readonly InvestigationFinding[];
   /** 調べた範囲。エージェントが実際に読んだものと、動かしたもの。 */
@@ -87,12 +87,16 @@ export type InvestigationReport = {
   readonly truncated: boolean;
 };
 
-/** エージェントが埋めた欄。形(文字列と並び)は確かめてあり、長さと件数はまだ見ていない。 */
+/**
+ * エージェントが埋めた欄。形(文字列と並び)は確かめてあり、長さと件数はまだ見ていない。
+ *
+ * 概要、確信度、確信度の理由は、なくてもよい(頼む文では必須と伝えるが、欠けても報告を捨てない)。結論だけが、なくてはならない。
+ */
 export type InvestigationReportDraft = {
-  readonly overview: string;
+  readonly overview?: string | null | undefined;
   readonly conclusion: string;
-  readonly confidence: InvestigationConfidence;
-  readonly confidenceReason: string;
+  readonly confidence?: InvestigationConfidence | null | undefined;
+  readonly confidenceReason?: string | null | undefined;
   readonly findings: readonly {
     readonly title: string;
     readonly body: string;
@@ -171,10 +175,12 @@ function fit<T>(
  * 概要は、1段落にする。改行と続く空白は、空白1つにする。
  * 全部の欄を合わせた上限(`total`)は、概要、結論、確信度の理由、調べた範囲、確かめていないこと、次の一手を先に取り、残りを調査内容に使う。
  * 調査内容が残りに収まらなければ、収まらなくなった件から後ろを、まるごと落とす。1件を、途中で切らない。
- * 概要と確信度の理由は、落とさない。何を調べたかと、確信度のない結論は、単独で読まれるため。
+ * 概要と確信度の理由は、あれば落とさない。何を調べたかと、確信度のない結論は、単独で読まれるため。
  * 調べた範囲、確かめていないこと、次の一手は、長い調査内容に押し出されない。報告の読み手が、調べた範囲と、確かめていないことを、見落とさないため。
  * 切ったか、落としたものがあれば、`truncated` を立てる。空の欄を落としたことは、省いたとは数えない。
- * 概要か結論か確信度の理由が空なら、報告にならないので undefined を返す。形が合わない答えと同じに扱い、呼ぶ側が頼み直すか、平文に落とす。
+ * 結論が空なら、報告にならないので undefined を返す。形が合わない答えと同じに扱い、呼ぶ側が頼み直すか、平文に落とす。
+ * 概要、確信度、確信度の理由は、なくても報告を捨てない。空か欠けた欄は、持たない(null)ものとして残す。
+ * 確信度がなければ、理由だけを残しても読めないので、理由も持たない。
  *
  * @param draft 形を確かめた、エージェントの欄。
  * @returns 上限に収めた報告。結論が空なら undefined。
@@ -184,16 +190,15 @@ export function toInvestigationReport(
 ): InvestigationReport | undefined {
   const limits = INVESTIGATION_REPORT_LIMITS;
   const tally: Tally = { truncated: false };
-  const overview = oneLine(draft.overview, limits.overview, tally);
-  if (overview === "") return undefined;
+  const overview = oneLine(draft.overview ?? "", limits.overview, tally);
   const conclusion = clip(draft.conclusion, limits.conclusion, tally);
   if (conclusion === "") return undefined;
-  const confidenceReason = oneLine(
-    draft.confidenceReason,
-    limits.confidenceReason,
-    tally,
-  );
-  if (confidenceReason === "") return undefined;
+  const confidence = draft.confidence ?? null;
+  // 確信度がなければ、理由だけが残っても、何の理由か分からない。
+  const confidenceReason =
+    confidence === null
+      ? ""
+      : oneLine(draft.confidenceReason ?? "", limits.confidenceReason, tally);
   const room = {
     left:
       limits.total -
@@ -245,10 +250,10 @@ export function toInvestigationReport(
     tally,
   );
   return {
-    overview,
+    overview: overview === "" ? null : overview,
     conclusion,
-    confidence: draft.confidence,
-    confidenceReason,
+    confidence,
+    confidenceReason: confidenceReason === "" ? null : confidenceReason,
     findings,
     scope,
     unverified,

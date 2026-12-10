@@ -10,13 +10,17 @@ import {
 const confidenceSchema = z.enum(["high", "medium", "low"]);
 
 // エージェントの出力の形。長さと件数は、ここでは見ない。domain が、断らずに上限へ切る(`toInvestigationReport`)。
-// 並びの欄は、省かれたら空とみなす。概要と結論と確信度(と、その理由)は、なくてはならない。
-// 確信度が決まった段でなければ、形が合わない答えとして断る。呼ぶ側が、頼み直す。
+// 並びの欄は、省かれたら空とみなす。結論は、なくてはならない。
+// 概要、確信度、確信度の理由は、なくても受ける(頼む文では必須と伝えるが、欠けても報告を捨てない)。空の確信度は、ないものとみなす。
+// 確信度が、あるのに、決まった段でなければ、形が合わない答えとして断る。呼ぶ側が、頼み直す。
 const draftSchema = z.object({
-  overview: z.string(),
+  overview: z.string().nullish(),
   conclusion: z.string(),
-  confidence: confidenceSchema,
-  confidenceReason: z.string(),
+  confidence: z.preprocess(
+    (value) => (value === "" ? null : value),
+    confidenceSchema.nullish(),
+  ),
+  confidenceReason: z.string().nullish(),
   findings: z
     .array(
       z.object({
@@ -79,11 +83,12 @@ export const INVESTIGATION_REPORT_FORMAT: InvestigationReportFormat = {
 };
 
 // 保存した報告の形。上限は見ない。後で上限を変えても、古い報告を読めるようにするため。
+// 概要、確信度、確信度の理由は、欠けていても null として読む。
 const storedSchema = z.object({
-  overview: z.string().nullable(),
+  overview: z.string().nullable().default(null),
   conclusion: z.string(),
-  confidence: confidenceSchema.nullable(),
-  confidenceReason: z.string().nullable(),
+  confidence: confidenceSchema.nullable().default(null),
+  confidenceReason: z.string().nullable().default(null),
   findings: z.array(
     z.object({
       title: z.string(),

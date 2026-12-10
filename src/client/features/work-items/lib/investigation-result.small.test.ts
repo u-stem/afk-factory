@@ -252,10 +252,23 @@ describe("reportLayoutOf", () => {
     ).toMatchObject({ confidence: null });
   });
 
-  test("has no confidence when the level has no reason", () => {
+  test.each([
+    ["null", null],
+    ["empty", ""],
+    ["blank", "  "],
+  ])(
+    "keeps the level with no reason when the reason is %s",
+    (_case, reason) => {
+      expect(
+        reportLayoutOf({ ...STRUCTURED, confidenceReason: reason }),
+      ).toMatchObject({ confidence: { level: "medium", reason: null } });
+    },
+  );
+
+  test("trims the reason of the confidence", () => {
     expect(
-      reportLayoutOf({ ...STRUCTURED, confidenceReason: null }),
-    ).toMatchObject({ confidence: null });
+      reportLayoutOf({ ...STRUCTURED, confidenceReason: " 読んだ " }),
+    ).toMatchObject({ confidence: { reason: "読んだ" } });
   });
 
   test("keeps the scope", () => {
@@ -361,6 +374,20 @@ describe("reportPlainText", () => {
         "調査内容\n調査1\n本文1\nsrc/a.ts:1\nsrc/b.ts:2\n\n調査2\n本文2",
       ].join("\n\n"),
     );
+  });
+
+  test("gives the confidence alone when it has no reason", () => {
+    expect(
+      reportPlainText({
+        ...STRUCTURED,
+        overview: null,
+        confidenceReason: null,
+        findings: [],
+        scope: [],
+        unverified: [],
+        nextSteps: [],
+      }),
+    ).toBe("結論\n結論です。\n確信度: 中");
   });
 
   test("leaves out the sections that are empty", () => {

@@ -141,7 +141,7 @@ type FindingLayout = {
  * - `unstructured`: 決まった形で書けなかった報告。結論の欄にある平文だけを、本文として出す
  * - `structured`: 3つの章(概要、結論、調査内容)と、章に添える節。項目のない節は空の並びで、描かない
  *
- * 概要は、空なら持たない(空の文字列)。確信度(`confidence`)は、段と理由がそろっているときだけ持つ。結論の下に、1行で出す。
+ * 概要は、空なら持たない(空の文字列)。確信度(`confidence`)は、段があるときだけ持つ。理由(`reason`)は、なければ null で、段だけを出す。結論の下に、1行で出す。
  */
 export type ReportLayout =
   | { readonly kind: "unstructured"; readonly text: string }
@@ -152,7 +152,7 @@ export type ReportLayout =
       readonly conclusion: string;
       readonly confidence: {
         readonly level: ReportConfidence;
-        readonly reason: string;
+        readonly reason: string | null;
       } | null;
       readonly unverified: readonly string[];
       readonly nextSteps: readonly string[];
@@ -178,9 +178,13 @@ export function reportLayoutOf(report: ReportData): ReportLayout {
     scope: filled(report.scope),
     conclusion: report.conclusion,
     confidence:
-      report.confidence === null || report.confidenceReason === null
+      report.confidence === null
         ? null
-        : { level: report.confidence, reason: report.confidenceReason },
+        : {
+            level: report.confidence,
+            // 空の理由は、ないものとして扱う(読む文字がない行を作らない)。
+            reason: (report.confidenceReason ?? "").trim() || null,
+          },
     findings: report.findings.map((finding) => ({
       title: finding.title,
       body: finding.body,
@@ -243,7 +247,9 @@ export function reportPlainText(report: ReportData): string {
   const confidence =
     layout.confidence === null
       ? ""
-      : `${confidenceLabelText(layout.confidence.level)} · ${layout.confidence.reason}`;
+      : [confidenceLabelText(layout.confidence.level), layout.confidence.reason]
+          .filter((part) => part !== null)
+          .join(" · ");
   const list = (items: readonly string[]) =>
     items.map((item) => `- ${item}`).join("\n");
   return [

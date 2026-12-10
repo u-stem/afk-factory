@@ -164,6 +164,18 @@ describe("ReportView body", () => {
     );
   });
 
+  test("sets the confidence alone, with no dot, when there is no reason", () => {
+    expect(render({ ...REPORT, confidenceReason: null })).toMatch(
+      /確信度: 中<\/span><\/p>/,
+    );
+  });
+
+  test("sets no confidence line when there is no confidence", () => {
+    expect(
+      render({ ...REPORT, confidence: null, confidenceReason: "理由だけ" }),
+    ).not.toContain("確信度");
+  });
+
   test("keeps the references of a finding under its body", () => {
     expect(render(REPORT)).toMatch(/本文1.*aria-label="参照"/);
   });

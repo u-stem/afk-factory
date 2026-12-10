@@ -91,6 +91,7 @@ function References({ items }: { items: readonly string[] }) {
 }
 
 // 結論の下の、確信度の1行。「確信度: 中」の印は、ファクトリーが決める固定の文字で、理由は、エージェントが書いた1行の文である。
+// 理由がなければ、印だけを出す(点も、読点も付けない)。
 // 結論の続きとして読めるよう、枠も色も付けない。段は文字で伝え、色では分けない。
 // 本文と同じ大きさで、理由は控えめな色にする。上の余白は、説明の段落と同じ(`.75em`)。
 // 理由は、バッククォートで囲んだ名前だけをコードの字体にする(調査内容の題と同じ)。リンクは出さない。
@@ -100,18 +101,22 @@ function Confidence({
   reason,
 }: {
   level: ReportConfidence;
-  reason: string;
+  reason: string | null;
 }) {
   return (
     <p className="mt-[.75em] text-muted-foreground">
       <span className="font-medium whitespace-nowrap text-foreground">
         {confidenceLabelText(level)}
       </span>
-      <span aria-hidden="true" className="px-1.5">
-        ·
-      </span>
-      <span className="sr-only">、</span>
-      <TextParts parts={titleParts(reason)} />
+      {reason !== null && (
+        <>
+          <span aria-hidden="true" className="px-1.5">
+            ·
+          </span>
+          <span className="sr-only">、</span>
+          <TextParts parts={titleParts(reason)} />
+        </>
+      )}
     </p>
   );
 }

@@ -341,16 +341,19 @@ function bulletLines(items: readonly string[]): string[] {
   return items.map((item) => `    - ${toOneLine(item)}`);
 }
 
-// 結論の下の、確信度の1行。段と理由がそろっているときだけ出す。理由は、エージェントが書いた文なので、1行に直す。
+// 結論の下の、確信度の1行。段があるときだけ出す。理由があれば、点でつなぐ。理由は、エージェントが書いた文なので、1行に直す。
 function confidenceLines(report: Report, env: RenderEnv): string[] {
-  if (report.confidence === null || report.confidenceReason === null) return [];
+  if (report.confidence === null) return [];
+  const label = confidenceLabelText(report.confidence);
+  const reason = toOneLine(report.confidenceReason ?? "");
   return [
-    `    ${env.style.dim(`${confidenceLabelText(report.confidence)} · ${toOneLine(report.confidenceReason)}`)}`,
+    `    ${env.style.dim(reason === "" ? label : `${label} · ${reason}`)}`,
   ];
 }
 
 /**
  * 調査報告の行。概要、調べた範囲、結論、確信度、確かめていないこと、次の一手、調査内容の順に出す。画面の章と同じ順と名前である。空の欄は出さない。
+ * 概要の文も調べた範囲もなければ、概要の見出しごと出さない。概要の文がなく、調べた範囲だけがあれば、見出しの下に調べた範囲だけを出す。
  *
  * 文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
  * Markdown としては読まず、そのままの文字で出す。リンクも、文字のまま出る。
@@ -396,11 +399,17 @@ function reportBodyLines(report: Report, env: RenderEnv): string[] {
   if (report.unstructured) {
     return bordered(report.conclusion, "結果はありません。", env);
   }
+  const hasOverviewText = (report.overview ?? "").trim() !== "";
+  const hasOverview = hasOverviewText || report.scope.length > 0;
   return [
-    `  ${style.bold(REPORT_LABELS.overview)}`,
-    ...bordered(report.overview ?? "", "概要はありません。", env),
-    ...listLines(style.bold(REPORT_LABELS.scope), report.scope),
-    "",
+    ...(hasOverview
+      ? [
+          `  ${style.bold(REPORT_LABELS.overview)}`,
+          ...(hasOverviewText ? bordered(report.overview ?? "", "", env) : []),
+          ...listLines(style.bold(REPORT_LABELS.scope), report.scope),
+          "",
+        ]
+      : []),
     `  ${style.bold(REPORT_LABELS.conclusion)}`,
     ...bordered(report.conclusion, "結論はありません。", env),
     ...confidenceLines(report, env),

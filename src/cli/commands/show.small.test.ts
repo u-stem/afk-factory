@@ -185,13 +185,53 @@ describe("afkctl show of an investigation", () => {
     );
   });
 
-  test("says that there is no overview when a structured report has none", async () => {
+  test("prints only the scope under the overview label when there is no overview text", async () => {
     const result = await cli(
       ["show", "16"],
       routesOf({}, { report: { ...REPORT, overview: null } }),
     );
 
-    expect(result.stdout).toContain("概要はありません。");
+    expect(result.stdout).toContain(
+      "  概要\n\n  調べた範囲\n    - `.github/workflows/` を読んだ\n\n  結論\n",
+    );
+  });
+
+  test("leaves out the overview when there is neither an overview text nor a scope", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({}, { report: { ...REPORT, overview: " ", scope: [] } }),
+    );
+
+    expect(result.stdout).not.toContain("概要");
+  });
+
+  test("puts no blank line before the conclusion when the overview is left out", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({}, { report: { ...REPORT, overview: null, scope: [] } }),
+    );
+
+    expect(result.stdout).not.toContain("\n\n  結論");
+  });
+
+  test("never says that there is no overview", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({}, { report: { ...REPORT, overview: null, scope: [] } }),
+    );
+
+    expect(result.stdout).not.toContain("概要はありません");
+  });
+
+  test("prints the confidence alone when there is no reason", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({}, { report: { ...REPORT, confidenceReason: null } }),
+    );
+
+    expect(result.stdout).toContain(
+      "  │ キャッシュが毎回空になっています。\n    確信度: 中\n",
+    );
   });
 
   test("prints the confidence and its reason on one line under the conclusion", async () => {

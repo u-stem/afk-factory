@@ -89,6 +89,58 @@ describe("INVESTIGATION_REPORT_FORMAT", () => {
     ).toEqual([]);
   });
 
+  test("still asks the agent for the overview, the confidence and its reason", () => {
+    expect(JSON.parse(INVESTIGATION_REPORT_FORMAT.jsonSchema).required).toEqual(
+      expect.arrayContaining(["overview", "confidence", "confidenceReason"]),
+    );
+  });
+
+  test.each([
+    ["missing", undefined],
+    ["null", null],
+    ["empty", ""],
+    ["blank", "  "],
+  ])("reads an answer whose overview is %s", (_case, overview) => {
+    expect(
+      INVESTIGATION_REPORT_FORMAT.parse({ ...MINIMUM, overview })?.overview,
+    ).toBeNull();
+  });
+
+  test.each([
+    ["missing", undefined],
+    ["null", null],
+    ["empty", ""],
+  ])("reads an answer whose confidence is %s", (_case, confidence) => {
+    expect(
+      INVESTIGATION_REPORT_FORMAT.parse({ ...MINIMUM, confidence })?.confidence,
+    ).toBeNull();
+  });
+
+  test.each([
+    ["missing", undefined],
+    ["null", null],
+    ["blank", " "],
+  ])("reads an answer whose reason is %s", (_case, confidenceReason) => {
+    expect(
+      INVESTIGATION_REPORT_FORMAT.parse({ ...MINIMUM, confidenceReason }),
+    ).toMatchObject({ confidence: "low", confidenceReason: null });
+  });
+
+  test("reads an answer that has only a conclusion", () => {
+    expect(INVESTIGATION_REPORT_FORMAT.parse({ conclusion: "Done" })).toEqual({
+      overview: null,
+      conclusion: "Done",
+      confidence: null,
+      confidenceReason: null,
+      findings: [],
+      scope: [],
+      unverified: [],
+      nextSteps: [],
+      unstructured: false,
+      truncated: false,
+    });
+  });
+
   test("cuts an answer that is too long instead of refusing it", () => {
     const report = INVESTIGATION_REPORT_FORMAT.parse({
       ...MINIMUM,
@@ -103,22 +155,13 @@ describe("INVESTIGATION_REPORT_FORMAT", () => {
     ["a string", "text"],
     ["a null", null],
     ["a conclusion that is not a string", { ...MINIMUM, conclusion: 1 }],
-    [
-      "no overview",
-      { conclusion: "a", confidence: "low", confidenceReason: "r" },
-    ],
-    ["an overview that is empty", { ...MINIMUM, overview: "  " }],
     ["no conclusion", { findings: [] }],
     ["a conclusion that is empty", { ...MINIMUM, conclusion: "  " }],
-    ["no confidence", { ...MINIMUM, confidence: undefined }],
     ["a confidence that is not a level", { ...MINIMUM, confidence: "sure" }],
+    ["an overview that is not a string", { ...MINIMUM, overview: 1 }],
     [
-      "no reason for the confidence",
-      { ...MINIMUM, confidenceReason: undefined },
-    ],
-    [
-      "a reason for the confidence that is empty",
-      { ...MINIMUM, confidenceReason: " " },
+      "a reason for the confidence that is not a string",
+      { ...MINIMUM, confidenceReason: 1 },
     ],
     ["findings that are not a list", { ...MINIMUM, findings: "x" }],
     ["a finding that is not an object", { ...MINIMUM, findings: ["x"] }],
@@ -151,21 +194,17 @@ describe("parseStoredReport", () => {
     });
   });
 
-  test("reads a report that was stored without the confidence as unreadable", () => {
-    const { confidence: _confidence, ...old } = REPORT;
+  test.each(["overview", "confidence", "confidenceReason"])(
+    "reads a report that was stored without %s, as having none",
+    (field) => {
+      const { [field]: _left, ...old } = REPORT;
 
-    expect(parseStoredReport(JSON.stringify(old))).toEqual({
-      kind: "unreadable",
-    });
-  });
-
-  test("reads a report that was stored without the overview as unreadable", () => {
-    const { overview: _overview, ...old } = REPORT;
-
-    expect(parseStoredReport(JSON.stringify(old))).toEqual({
-      kind: "unreadable",
-    });
-  });
+      expect(parseStoredReport(JSON.stringify(old))).toEqual({
+        kind: "report",
+        report: { ...REPORT, [field]: null },
+      });
+    },
+  );
 
   test("reads a report that was stored without the scope as unreadable", () => {
     const { scope: _scope, ...old } = REPORT;

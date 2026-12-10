@@ -55,9 +55,11 @@ describe("toInvestigationReport", () => {
     });
 
     expect(toInvestigationReport(input)).toEqual({
-      ...input,
-      unstructured: false,
-      truncated: false,
+      ...REPORT,
+      findings: input.findings,
+      scope: input.scope,
+      unverified: input.unverified,
+      nextSteps: input.nextSteps,
     });
   });
 
@@ -67,8 +69,12 @@ describe("toInvestigationReport", () => {
     ).toBe("a b");
   });
 
-  test("returns nothing when the overview is empty", () => {
-    expect(toInvestigationReport(draft({ overview: " \n" }))).toBeUndefined();
+  test.each([
+    ["empty", " \n"],
+    ["null", null],
+    ["missing", undefined],
+  ])("keeps the report without an overview (%s)", (_case, overview) => {
+    expect(toInvestigationReport(draft({ overview }))?.overview).toBeNull();
   });
 
   test("cuts the overview at its limit", () => {
@@ -105,10 +111,69 @@ describe("toInvestigationReport", () => {
     expect(report?.conclusion).toBe("😀".repeat(LIMITS.conclusion));
   });
 
-  test("returns nothing when the reason for the confidence is empty", () => {
+  test.each([
+    ["empty", " \n"],
+    ["null", null],
+    ["missing", undefined],
+  ])(
+    "keeps the level of the confidence without a reason (%s)",
+    (_case, confidenceReason) => {
+      expect(
+        toInvestigationReport(draft({ confidence: "medium", confidenceReason }))
+          ?.confidence,
+      ).toBe("medium");
+    },
+  );
+
+  test.each([
+    ["empty", " \n"],
+    ["null", null],
+    ["missing", undefined],
+  ])("has no reason when the reason is %s", (_case, confidenceReason) => {
     expect(
-      toInvestigationReport(draft({ confidenceReason: " \n" })),
-    ).toBeUndefined();
+      toInvestigationReport(draft({ confidenceReason }))?.confidenceReason,
+    ).toBeNull();
+  });
+
+  test.each([
+    ["null", null],
+    ["missing", undefined],
+  ])("keeps the report without a confidence (%s)", (_case, confidence) => {
+    expect(toInvestigationReport(draft({ confidence }))?.confidence).toBeNull();
+  });
+
+  test("drops the reason when there is no confidence to give it for", () => {
+    expect(
+      toInvestigationReport(
+        draft({ confidence: null, confidenceReason: "A reason." }),
+      )?.confidenceReason,
+    ).toBeNull();
+  });
+
+  test("keeps a report that has only a conclusion", () => {
+    expect(
+      toInvestigationReport({
+        overview: undefined,
+        conclusion: "Answer",
+        confidence: undefined,
+        confidenceReason: undefined,
+        findings: [],
+        scope: [],
+        unverified: [],
+        nextSteps: [],
+      }),
+    ).toEqual({
+      overview: null,
+      conclusion: "Answer",
+      confidence: null,
+      confidenceReason: null,
+      findings: [],
+      scope: [],
+      unverified: [],
+      nextSteps: [],
+      unstructured: false,
+      truncated: false,
+    });
   });
 
   test("keeps the level of the confidence", () => {
