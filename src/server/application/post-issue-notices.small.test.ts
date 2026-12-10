@@ -12,7 +12,10 @@ import {
 } from "@/server/application/post-github-replies";
 import { createPostIssueNotices } from "@/server/application/post-issue-notices";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
-import { addedNoticeText } from "@/server/domain/issue-notice";
+import {
+  addedNoticeText,
+  declineNoticeText,
+} from "@/server/domain/issue-notice";
 
 const NOW = new Date("2026-12-09T13:00:00.000Z");
 const POSTED: WriteAnswer = {
@@ -27,6 +30,25 @@ function added(id: string, workItemNumber = 1): PendingNotice {
     repository: "acme/blog",
     number: workItemNumber + 6,
     workItemNumber,
+  };
+}
+
+// 文を持つ理由の全文。
+function noticeOf(reason: DeclineReason): string {
+  const text = declineNoticeText(reason);
+  if (text === undefined) throw new Error(`no text for ${reason}`);
+  return text;
+}
+
+type DeclineReason = Extract<PendingNotice, { kind: "declined" }>["reason"];
+
+function declined(id: string, reason: DeclineReason): PendingNotice {
+  return {
+    kind: "declined",
+    issueId: id,
+    repository: "acme/blog",
+    number: 7,
+    reason,
   };
 }
 
@@ -87,6 +109,54 @@ describe("createPostIssueNotices", () => {
     await round()();
 
     expect(posts).toEqual([{ issueId: "I_1", body: addedNoticeText(27) }]);
+  });
+
+  test("writes the reason of a declined Issue on that Issue", async () => {
+    pending = [declined("I_1", "edited_just_before")];
+
+    await round()();
+
+    expect(posts).toEqual([
+      { issueId: "I_1", body: noticeOf("edited_just_before") },
+    ]);
+  });
+
+  test("tries two reasons of the same Issue as two notices", async () => {
+    pending = [
+      declined("I_1", "title_empty"),
+      declined("I_1", "title_too_long"),
+    ];
+    answer = () => ({ ok: false, outcome: "rejected" });
+    const run = round();
+    await run();
+    posts = [];
+    pending = [
+      declined("I_1", "title_too_long"),
+      declined("I_1", "title_empty"),
+    ];
+
+    await run();
+
+    expect(posts.map((post) => post.body)).toEqual([
+      noticeOf("title_too_long"),
+      noticeOf("title_empty"),
+    ]);
+  });
+
+  test("writes nothing for a reason that has no text", async () => {
+    pending = [declined("I_1", "labeled_by_other")];
+
+    await round()();
+
+    expect(posts).toEqual([]);
+  });
+
+  test("records a reason that has no text so that it is not listed again", async () => {
+    pending = [declined("I_1", "labeled_by_other")];
+
+    await round()();
+
+    expect(noticed).toEqual(["I_1"]);
   });
 
   test("records that the notice was written", async () => {

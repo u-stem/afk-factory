@@ -9,27 +9,37 @@ import {
   MAX_WRITES_PER_ROUND,
   WRITE_PAUSE_MS,
 } from "@/server/application/post-github-replies";
-import { addedNoticeText } from "@/server/domain/issue-notice";
+import {
+  addedNoticeText,
+  declineNoticeText,
+} from "@/server/domain/issue-notice";
 
 export type PostIssueNotices = () => Promise<void>;
 
-// コメントの全文。種類ごとに、domain の文を選ぶ。
-function bodyOf(notice: PendingNotice): string {
+// コメントの全文。種類ごとに、domain の文を選ぶ。知らせない理由には undefined。
+function bodyOf(notice: PendingNotice): string | undefined {
   switch (notice.kind) {
     case "added":
       return addedNoticeText(notice.workItemNumber);
+    case "declined":
+      return declineNoticeText(notice.reason);
   }
 }
 
-// 記録のキー。同じ知らせを、同じキーで数える。
+// 記録のキー。同じ知らせを、同じキーで数える。断った理由の知らせは、理由ごとに別の知らせである。
 function keyOf(notice: PendingNotice): string {
-  return `${notice.kind}|${notice.issueId}`;
+  return notice.kind === "added"
+    ? `added|${notice.issueId}`
+    : `declined|${notice.issueId}|${notice.reason}`;
 }
 
 /**
  * ファクトリーが Issue に書くコメントを、書くユースケースを作る。
  *
- * 書くのは、Issue を作業項目にしたことの知らせである。書く本文は、決まった文で、Issue の文を写さない。
+ * 書くのは、次の2つである。本文は、決まった文で、Issue の文を写さない。
+ * - Issue を作業項目にしたことの知らせ
+ * - ラベルを付けた本人に、Issue を作業項目にしなかった理由と、付け直し方を伝える知らせ。ほかの人が付けたラベルには、書かない
+ *   同じ理由は、1つの Issue に1回までである(`IssueIntakeStore`)
  * Issue からの追加が切れていれば、何もしない。
  * 書き終えていない知らせは、保存先が覚えている(`IssueIntakeStore.listPendingNotices`)。回ごとに、1つの知らせを、1回までだけ試す。
  * - 書けたときと、書けたか分からないとき(`unknown`)は、書き終えたと記録する。分からないものを試し直すと、二重に書くため
@@ -70,10 +80,16 @@ export function createPostIssueNotices(deps: {
   // 1つの知らせを書く。回を終えるなら true を返す。
   async function post(notice: PendingNotice): Promise<boolean> {
     const where = `${notice.repository}#${notice.number}`;
+    const body = bodyOf(notice);
+    // 知らせない理由は、保存先が返さない。返ってきても、書かずに、書き終えたことにして、毎回の回で数えないようにする。
+    if (body === undefined) {
+      settle(notice);
+      return false;
+    }
     lastTried.set(keyOf(notice), deps.clock.now().getTime());
     const answer = await deps.github.commentOnIssue({
       issueId: notice.issueId,
-      body: bodyOf(notice),
+      body,
     });
     if (answer.ok) {
       settle(notice);

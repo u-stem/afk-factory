@@ -27,20 +27,30 @@ export type IssueLocation = {
   readonly url: string;
 };
 
-/**
- * Issue に知らせるコメントのうち、まだ書き終えていないもの。
- *
- * `added` は、作業項目にしたことの知らせ。`workItemNumber` は、画面に出る、作業項目の通し番号である。
- */
-export type PendingNotice = {
-  readonly kind: "added";
+/** 知らせの宛先の Issue。 */
+type NoticeTarget = {
   /** Issue の ID(GraphQL のノードの ID)。コメントの宛先になる。 */
   readonly issueId: string;
   /** Issue のあるリポジトリと番号。ログに出す。 */
   readonly repository: string;
   readonly number: number;
-  readonly workItemNumber: number;
 };
+
+/**
+ * Issue に知らせるコメントのうち、まだ書き終えていないもの。
+ *
+ * - `added`: 作業項目にしたことの知らせ。`workItemNumber` は、画面に出る、作業項目の通し番号である
+ * - `declined`: ラベルを付けた本人に、作業項目にしなかった理由を知らせる。`reason` は、断った理由である
+ */
+export type PendingNotice =
+  | (NoticeTarget & {
+      readonly kind: "added";
+      readonly workItemNumber: number;
+    })
+  | (NoticeTarget & {
+      readonly kind: "declined";
+      readonly reason: IssueDeclineReason;
+    });
 
 /**
  * Issue を作業項目にした結果。
@@ -76,9 +86,11 @@ export interface IssueIntakeStore {
    * Issue を断ったと記録する。
    *
    * 記録がなければ足す。断った記録があれば、新しい値に書き換える。作業項目にした記録は、書き換えない。
+   * 最後に知らせた理由(`markNoticed`)は、書き換えない。
    *
    * @param issue 断った Issue。
    * @param decision 断った理由と、確かめたラベルの出来事の時刻と、決めた時刻。
+   *   `byViewer` は、断った理由を決めたラベルの出来事が、ログインしているユーザーの付けたものか(`IssueTrust`)。
    */
   recordDeclined(
     issue: IssueLocation,
@@ -86,6 +98,7 @@ export interface IssueIntakeStore {
       readonly reason: IssueDeclineReason;
       readonly labeledAt: Date | null;
       readonly at: Date;
+      readonly byViewer: boolean;
     },
   ): void;
 
@@ -108,12 +121,15 @@ export interface IssueIntakeStore {
   /**
    * Issue に知らせるコメントのうち、まだ書き終えていないものを、古い順に返す。
    *
-   * 作業項目にした Issue のうち、知らせを書き終えていなくて、作業項目が消えていない(削除の印がなく、完全に消してもいない)ものである。
+   * 次の2つである。
+   * - 作業項目にした Issue のうち、知らせを書き終えていなくて、作業項目が消えていない(削除の印がなく、完全に消してもいない)もの
+   * - 断った Issue のうち、断った理由を決めたラベルが本人のもので、その理由を、まだ知らせていないもの
    */
   listPendingNotices(): readonly PendingNotice[];
 
   /**
    * 知らせを書き終えたと記録する。書けたときと、書けたか分からないまま試し直さないと決めたときに呼ぶ。
+   * 断った理由の知らせは、記録した後に、断った理由が変わっていれば、記録しない。
    *
    * @param notice 書き終えた知らせ。
    * @param at 書き終えた時刻。

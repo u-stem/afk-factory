@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
 
 import type {
   IssueIntakeStore,
@@ -98,6 +98,7 @@ export function createSqliteIssueIntakeStore(
         labeledAt: decision.labeledAt,
         workItemId: null,
         decidedAt: decision.at,
+        declinedByViewer: decision.byViewer,
       };
       // 作業項目にした記録は、書き換えない。書き換えるのは、断った記録だけである。
       db.insert(githubIssues)
@@ -111,12 +112,13 @@ export function createSqliteIssueIntakeStore(
     },
 
     listPendingNotices() {
-      return db
+      const added = db
         .select({
           issueId: githubIssues.githubNodeId,
           repository: githubIssues.repositoryFullName,
           number: githubIssues.number,
           workItemNumber: workItems.number,
+          decidedAt: githubIssues.decidedAt,
         })
         .from(githubIssues)
         .innerJoin(workItems, eq(workItems.id, githubIssues.workItemId))
@@ -127,19 +129,79 @@ export function createSqliteIssueIntakeStore(
             isNull(workItems.deletedAt),
           ),
         )
-        .orderBy(asc(githubIssues.decidedAt), asc(githubIssues.githubNodeId))
         .all()
-        .map((row): PendingNotice => ({ kind: "added", ...row }));
+        .map(({ decidedAt, ...row }) => ({
+          decidedAt,
+          notice: { kind: "added", ...row } satisfies PendingNotice,
+        }));
+      // 断った Issue のうち、本人のラベルの理由で、まだ知らせていないもの。最後に知らせた理由と、同じ理由で断り直したものは、含めない。
+      const declined = db
+        .select({
+          issueId: githubIssues.githubNodeId,
+          repository: githubIssues.repositoryFullName,
+          number: githubIssues.number,
+          reason: githubIssues.declineReason,
+          decidedAt: githubIssues.decidedAt,
+        })
+        .from(githubIssues)
+        .where(
+          and(
+            eq(githubIssues.disposition, DECLINED),
+            eq(githubIssues.declinedByViewer, true),
+            or(
+              isNull(githubIssues.noticeReason),
+              ne(githubIssues.noticeReason, githubIssues.declineReason),
+            ),
+          ),
+        )
+        .all()
+        .map(({ decidedAt, reason, ...row }) => {
+          if (reason === null || !isIssueDeclineReason(reason)) {
+            throw new Error(
+              `Invalid github issue row ${row.issueId}: declineReason invalid_value`,
+            );
+          }
+          return {
+            decidedAt,
+            notice: {
+              kind: "declined",
+              reason,
+              ...row,
+            } satisfies PendingNotice,
+          };
+        });
+      // 決めた時刻の古い順に並べる。同じ時刻なら、Issue の ID の順にする。
+      return [...added, ...declined]
+        .sort(
+          (a, b) =>
+            a.decidedAt.getTime() - b.decidedAt.getTime() ||
+            a.notice.issueId.localeCompare(b.notice.issueId),
+        )
+        .map(({ notice }) => notice);
     },
 
     markNoticed(notice, at) {
+      if (notice.kind === "added") {
+        db.update(githubIssues)
+          .set({ addedNoticeAt: at })
+          .where(
+            and(
+              eq(githubIssues.githubNodeId, notice.issueId),
+              eq(githubIssues.disposition, ADDED),
+              isNull(githubIssues.addedNoticeAt),
+            ),
+          )
+          .run();
+        return;
+      }
+      // 書いている間に、別の理由で断り直されていたら、記録しない。その理由は、まだ知らせていない。
       db.update(githubIssues)
-        .set({ addedNoticeAt: at })
+        .set({ noticeReason: notice.reason })
         .where(
           and(
             eq(githubIssues.githubNodeId, notice.issueId),
-            eq(githubIssues.disposition, ADDED),
-            isNull(githubIssues.addedNoticeAt),
+            eq(githubIssues.disposition, DECLINED),
+            eq(githubIssues.declineReason, notice.reason),
           ),
         )
         .run();

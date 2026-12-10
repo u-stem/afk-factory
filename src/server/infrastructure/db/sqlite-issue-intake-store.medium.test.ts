@@ -135,6 +135,7 @@ describe("addItem", () => {
       reason: "edited_by_other",
       labeledAt: LABELED_AT,
       at: NOW,
+      byViewer: false,
     });
 
     add({ at: LATER });
@@ -202,6 +203,7 @@ describe("recordDeclined", () => {
     reason: "edited_by_other",
     labeledAt: LABELED_AT,
     at: NOW,
+    byViewer: false,
   } as const;
 
   test("records a declined Issue with the reason", () => {
@@ -228,6 +230,7 @@ describe("recordDeclined", () => {
       reason: "labeled_by_other",
       labeledAt: LATER_LABELED_AT,
       at: LATER,
+      byViewer: false,
     });
 
     expect(store.findRecords(["I_1"]).get("I_1")).toEqual({
@@ -289,6 +292,7 @@ describe("findRecords", () => {
       reason: "edited_by_other",
       labeledAt: LABELED_AT,
       at: NOW,
+      byViewer: false,
     });
     db.run(sql`UPDATE github_issues SET decline_reason = 'other'`);
 
@@ -302,6 +306,7 @@ describe("findRecords", () => {
       reason: "edited_by_other",
       labeledAt: LABELED_AT,
       at: NOW,
+      byViewer: false,
     });
     db.run(sql`UPDATE github_issues SET decline_reason = NULL`);
 
@@ -345,6 +350,7 @@ describe("listPendingNotices", () => {
       reason: "edited_by_other",
       labeledAt: LABELED_AT,
       at: NOW,
+      byViewer: false,
     });
 
     expect(store.listPendingNotices()).toEqual([]);
@@ -371,6 +377,139 @@ describe("listPendingNotices", () => {
     workItems.restore("item-1");
 
     expect(store.listPendingNotices()).toHaveLength(1);
+  });
+});
+
+describe("listPendingNotices for a declined Issue", () => {
+  const decision = {
+    reason: "edited_by_other",
+    labeledAt: LABELED_AT,
+    at: NOW,
+    byViewer: true,
+  } as const;
+
+  test("lists the reason of a declined Issue whose label the viewer put on", () => {
+    store.recordDeclined(issue(), decision);
+
+    expect(store.listPendingNotices()).toEqual([
+      {
+        kind: "declined",
+        issueId: "I_1",
+        repository: "acme/blog",
+        number: 7,
+        reason: "edited_by_other",
+      },
+    ]);
+  });
+
+  test("does not list a declined Issue whose label another user put on", () => {
+    store.recordDeclined(issue(), { ...decision, byViewer: false });
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("does not list the reason that was told", () => {
+    store.recordDeclined(issue(), decision);
+    const [notice] = store.listPendingNotices();
+    if (notice === undefined) throw new Error("no notice");
+
+    store.markNoticed(notice, LATER);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("does not list the same reason again when the Issue is declined again", () => {
+    store.recordDeclined(issue(), decision);
+    const [notice] = store.listPendingNotices();
+    if (notice === undefined) throw new Error("no notice");
+    store.markNoticed(notice, LATER);
+
+    store.recordDeclined(issue(), {
+      ...decision,
+      labeledAt: LATER_LABELED_AT,
+      at: LATER,
+    });
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("lists another reason after a reason was told", () => {
+    store.recordDeclined(issue(), decision);
+    const [notice] = store.listPendingNotices();
+    if (notice === undefined) throw new Error("no notice");
+    store.markNoticed(notice, LATER);
+
+    store.recordDeclined(issue(), { ...decision, reason: "title_too_long" });
+
+    expect(store.listPendingNotices().map((pending) => pending.kind)).toEqual([
+      "declined",
+    ]);
+  });
+
+  test("does not list the Issue when it is declined again for a label of another user", () => {
+    store.recordDeclined(issue(), decision);
+
+    store.recordDeclined(issue(), {
+      ...decision,
+      reason: "labeled_by_other",
+      byViewer: false,
+    });
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("does not list the declined record of an Issue that was added later", () => {
+    store.recordDeclined(issue(), decision);
+
+    add({ at: LATER });
+
+    expect(store.listPendingNotices().map((pending) => pending.kind)).toEqual([
+      "added",
+    ]);
+  });
+
+  test("lists a declined Issue and an added Issue in the order of the decisions", () => {
+    add({
+      issue: issue("I_2", { number: 8 }),
+      item: item("item-2"),
+      at: LATER,
+    });
+    store.recordDeclined(issue("I_1"), decision);
+
+    expect(
+      store.listPendingNotices().map((pending) => pending.issueId),
+    ).toEqual(["I_1", "I_2"]);
+  });
+
+  test("keeps the order of two decisions at the same time by the ID of the Issue", () => {
+    store.recordDeclined(issue("I_b"), decision);
+    store.recordDeclined(issue("I_a"), decision);
+
+    expect(
+      store.listPendingNotices().map((pending) => pending.issueId),
+    ).toEqual(["I_a", "I_b"]);
+  });
+
+  test("throws for a stored reason that is not known", () => {
+    store.recordDeclined(issue(), decision);
+    db.run(sql`UPDATE github_issues SET decline_reason = 'other'`);
+
+    expect(() => store.listPendingNotices()).toThrow(
+      "Invalid github issue row I_1: declineReason invalid_value",
+    );
+  });
+
+  test("does not record a told reason when the Issue was declined for another reason while it was written", () => {
+    store.recordDeclined(issue(), decision);
+    const [notice] = store.listPendingNotices();
+    if (notice === undefined) throw new Error("no notice");
+    store.recordDeclined(issue(), { ...decision, reason: "title_empty" });
+
+    store.markNoticed(notice, LATER);
+
+    expect(db.values(sql`SELECT notice_reason FROM github_issues`)).toEqual([
+      [null],
+    ]);
   });
 });
 

@@ -1246,6 +1246,61 @@ describe("an Issue that is declined", () => {
     },
   );
 
+  // 断った理由を決めたラベルが、ログインしているユーザーの付けたものか。ユーザー自身のラベルだけが、Issue への知らせの対象になる。
+  const byViewer = [
+    ["labeled by another user", false],
+    ["edited by another user after the label", true],
+    ["retitled by another user after the label", true],
+    ["without a label event", false],
+    ["without the label", false],
+    ["with an empty title", true],
+    ["with a long title", true],
+    ["with a long body", true],
+  ] as const;
+
+  test.each(
+    declined.map(([name, overrides], index) => [
+      name,
+      overrides,
+      byViewer[index]?.[1],
+    ]),
+  )(
+    "records whether the viewer labeled an Issue %s",
+    async (_case, overrides, expected) => {
+      turnOn();
+      addProduct("p1", [BLOG]);
+      const github = fakeGithub({
+        "acme/blog|afk-agent": ok(labeledIssues([issue("I_1", overrides)])),
+      });
+
+      await round(github)();
+
+      expect(
+        db.values(sql`SELECT declined_by_viewer FROM github_issues`),
+      ).toEqual([[expected === true ? 1 : 0]]);
+    },
+  );
+
+  test("does not say that the viewer labeled an Issue whose shape could not be read", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const unreadable: UnreadableIssue = {
+      readable: false,
+      id: "I_1",
+      number: 1,
+      url: "https://github.com/acme/blog/issues/1",
+    };
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([unreadable])),
+    });
+
+    await round(github)();
+
+    expect(
+      db.values(sql`SELECT declined_by_viewer FROM github_issues`),
+    ).toEqual([[0]]);
+  });
+
   test.each(declined)("does not add an Issue %s", async (_case, overrides) => {
     turnOn();
     addProduct("p1", [BLOG]);

@@ -44,7 +44,7 @@ type Candidate = {
  *    読んだ Issue は、ID でまとめる。ラベルがリポジトリになければ、作る。作れなくても、この回は止めない。次の回に、また試す
  * 4. 読んだ Issue のうち、まだ決めていない Issue と、断って、その後にラベルを付け直した Issue(`shouldJudgeIssue`)だけを、確かめる
  *    ラベルを付け直したかは、Issue に付いている、使うどのラベルでもよい(`newestLabelTime`)
- * 5. Issue ごとに、付いている使うラベルを、ラベルごとに確かめ、行き先を決める(`judgeIssue`)。足せるラベルがなければ、断った理由を記録する
+ * 5. Issue ごとに、付いている使うラベルを、ラベルごとに確かめ、行き先を決める(`judgeIssue`)。足せるラベルがなければ、断った理由を記録する。理由を決めたラベルが本人のものかも、記録する(`byViewer`。Issue への知らせの対象を決める)
  * 6. タイトルと本文から、描画で見えない文を除き(`cleanIssueText`)、作業項目の決まりに合うかを、画面や MCP の入口と同じ道具で確かめる(`createWorkItemAssembler`)。合わなければ、理由を記録する
  * 7. 終わっていない、Issue から足した作業項目が上限(`ISSUE_OPEN_ITEM_LIMIT`)に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる
  * 8. 作業項目と記録を、1つのトランザクションで書く(`IssueIntakeStore.addItem`)
@@ -169,21 +169,26 @@ export function createAddGithubIssues(deps: {
         url: issue.url,
       };
       const where = `${repository.fullName}#${issue.number}`;
-      const decline = (reason: IssueDeclineReason, labeledAt: Date | null) => {
+      const decline = (
+        reason: IssueDeclineReason,
+        labeledAt: Date | null,
+        byViewer: boolean,
+      ) => {
         deps.store.recordDeclined(location, {
           reason,
           labeledAt,
           at: deps.clock.now(),
+          byViewer,
         });
         deps.log(`Declined the Issue ${where}: ${reason}`);
       };
       if (!issue.readable) {
-        decline("unverifiable", null);
+        decline("unverifiable", null, false);
         continue;
       }
       const verdict = judgeIssue(issue, viewerId, route);
       if (!verdict.accepted) {
-        decline(verdict.reason, verdict.labeledAt);
+        decline(verdict.reason, verdict.labeledAt, verdict.byViewer);
         continue;
       }
       const text = cleanIssueText(issue);
@@ -203,7 +208,7 @@ export function createAddGithubIssues(deps: {
           placing.add(key);
           note(key, `Skipped the Issue ${where}: could not place it`);
         } else {
-          decline(reason, verdict.labeledAt);
+          decline(reason, verdict.labeledAt, true);
         }
         continue;
       }
