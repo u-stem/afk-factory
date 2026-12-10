@@ -8,6 +8,9 @@ import { STOP_ITEMS } from "./stop-fixtures";
 /** 実行を流す見本のプロダクトの名前。 */
 export const STORE_PRODUCT = "ストア";
 
+// 「ブログ」と「ストア」が、同じラベルで分け合うリポジトリ。
+const SHARED_BLOG_REPOSITORY = "acme/blog-api";
+
 /**
  * 見本の作業項目。
  *
@@ -102,14 +105,23 @@ export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
  * 「ブログ」は3つのリポジトリと、拡張リポジトリを持つ。
  * 拡張リポジトリは、登録の API とは別の API で結ぶ。「ストア」は結ばない。設定の画面に、結んでいない状態が写る。
  * 3つ目の「ストア」は、一時フォルダの origin(`origins.ts`)を持ち、エージェントの実行を本当に流す。
+ * 最初のプロダクトは、Issue のラベルの接頭辞を決めている。設定の画面に、決めた状態が写る。
+ * 「ブログ」と「ストア」は、blog-api を同じラベルで分け合う。「Issue のラベル」の節に、知らせが写る。
  */
 export const SEED_PRODUCTS: readonly {
   readonly name: string;
   readonly repositories: readonly string[];
   /** 結ぶ拡張リポジトリの `owner/name`。省くと結ばない。 */
   readonly extension?: string;
+  /** 決める Issue のラベルの接頭辞。省くと決めず、ファクトリー全体の接頭辞に合わせる。 */
+  readonly issueLabelPrefix?: string;
 }[] = [
-  { name: "afk-factory", repositories: [], extension: FIRST_EXTENSION },
+  {
+    name: "afk-factory",
+    repositories: [],
+    extension: FIRST_EXTENSION,
+    issueLabelPrefix: "factory",
+  },
   {
     name: "ブログ",
     repositories: ["acme/blog-web", "acme/blog-api", "acme/blog-worker"],
@@ -117,7 +129,12 @@ export const SEED_PRODUCTS: readonly {
   },
   {
     name: STORE_PRODUCT,
-    repositories: STORE_ORIGINS.map((origin) => origin.fullName),
+    // 「ブログ」の blog-api も登録する。2つのプロダクトが同じリポジトリを、同じラベルで分け合う状態を、設定の画面の「Issue のラベル」の節に写すため。
+    // 作業項目は付けず、実行も流さない。ほかの画面に写るのは、追加のダイアログのリポジトリの選択肢だけである。
+    repositories: [
+      ...STORE_ORIGINS.map((origin) => origin.fullName),
+      SHARED_BLOG_REPOSITORY,
+    ],
   },
 ];
 
@@ -131,6 +148,43 @@ export const MCP_WORK_ITEM = {
   title: "Claude のセッションから積んだ、依存パッケージの更新の確認",
   kind: "chore",
   description: "更新できるパッケージを調べて、一覧にまとめる。",
+} as const;
+
+/**
+ * ラベルを付けた Issue の見本。偽の gh の置き場に書き、Issue からの追加の回が、作業項目として足す。
+ *
+ * - `decided`: 「ブログ」だけが登録した blog-web の Issue。プロダクトとリポジトリが決まった項目になる
+ * - `undecided`: 「ブログ」と「ストア」が、同じラベルで分け合う blog-api の Issue。プロダクトを未定にした項目になる
+ *
+ * ラベルを付けた時刻は、見本を登録するより前の固定の時刻にする。
+ * 足した項目は、ほかの項目の番号と順位を動かさないよう、流れの最後に足される。
+ */
+export const ISSUE_WORK_ITEMS = {
+  decided: {
+    repository: "acme/blog-web",
+    issue: {
+      id: "I_blog_web_14",
+      number: 14,
+      title: "記事の一覧に、タグで絞り込む欄を足す",
+      body: [
+        "記事の数が増えて、目的の記事を探しにくい。",
+        "",
+        "- タグを選ぶと、そのタグの記事だけが並ぶ",
+        "- 選んだタグは、URL に残す",
+      ].join("\n"),
+      labeledAt: "2026-12-01T09:00:00.000Z",
+    },
+  },
+  undecided: {
+    repository: SHARED_BLOG_REPOSITORY,
+    issue: {
+      id: "I_blog_api_8",
+      number: 8,
+      title: "記事の API が、削除した記事を返す",
+      body: "削除した記事が、一覧の API に残る。削除の印を見て、除く。",
+      labeledAt: "2026-12-01T09:30:00.000Z",
+    },
+  },
 } as const;
 
 /**

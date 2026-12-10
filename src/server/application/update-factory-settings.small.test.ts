@@ -6,16 +6,16 @@ import {
   type FactorySettings,
 } from "@/server/domain/factory-settings";
 
-function setUp(autoRun = false) {
+function setUp(autoRun = false, before: Partial<FactorySettings> = {}) {
   const saved: Partial<FactorySettings>[] = [];
   const events: string[] = [];
   const update = createUpdateFactorySettings({
     settings: {
-      get: () => ({ ...DEFAULT_FACTORY_SETTINGS, autoRun }),
+      get: () => ({ ...DEFAULT_FACTORY_SETTINGS, autoRun, ...before }),
       update: (changes) => {
         events.push("saved");
         saved.push(changes);
-        return { ...DEFAULT_FACTORY_SETTINGS, autoRun, ...changes };
+        return { ...DEFAULT_FACTORY_SETTINGS, autoRun, ...before, ...changes };
       },
     },
     onSaved: () => {
@@ -23,6 +23,9 @@ function setUp(autoRun = false) {
     },
     onMayStart: () => {
       events.push("check");
+    },
+    onIssueIntakeChanged: () => {
+      events.push("issues");
     },
   });
   return { update, saved, events };
@@ -148,5 +151,60 @@ describe("createUpdateFactorySettings", () => {
     update(input);
 
     expect(events).not.toContain("check");
+  });
+});
+
+describe("createUpdateFactorySettings and the Issues", () => {
+  test.each([
+    ["Issue intake is turned on", {}, { issueIntake: true }],
+    [
+      "the prefix changes while intake is on",
+      { issueIntake: true },
+      { issueLabelPrefix: "blog" },
+    ],
+    [
+      "intake is turned on with a new prefix",
+      {},
+      { issueIntake: true, issueLabelPrefix: "blog" },
+    ],
+  ])("asks to read the Issues again (%s)", (_case, before, input) => {
+    const { update, events } = setUp(false, before);
+
+    update(input);
+
+    expect(events).toContain("issues");
+  });
+
+  test.each([
+    [
+      "the prefix changes while intake is off",
+      {},
+      { issueLabelPrefix: "blog" },
+    ],
+    ["intake is turned off", { issueIntake: true }, { issueIntake: false }],
+    [
+      "intake stays on with the same prefix",
+      { issueIntake: true },
+      { issueIntake: true, issueLabelPrefix: "afk" },
+    ],
+    [
+      "another setting changes while on",
+      { issueIntake: true },
+      { budgetUsd: 5 },
+    ],
+  ])("does not ask to read the Issues again (%s)", (_case, before, input) => {
+    const { update, events } = setUp(false, before);
+
+    update(input);
+
+    expect(events).not.toContain("issues");
+  });
+
+  test("does not ask when a change is invalid", () => {
+    const { update, events } = setUp();
+
+    update({ issueIntake: "yes" });
+
+    expect(events).toEqual([]);
   });
 });

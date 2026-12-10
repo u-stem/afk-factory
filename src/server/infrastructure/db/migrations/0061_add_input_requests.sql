@@ -19,4 +19,6 @@ CREATE TABLE `input_requests` (
 CREATE INDEX `input_requests_work_item_id_idx` ON `input_requests` (`work_item_id`);--> statement-breakpoint
 CREATE UNIQUE INDEX `input_requests_run_id_unique` ON `input_requests` (`run_id`);--> statement-breakpoint
 CREATE UNIQUE INDEX `input_requests_continuation_run_id_unique` ON `input_requests` (`continuation_run_id`);--> statement-breakpoint
-CREATE UNIQUE INDEX `input_requests_open_work_item_unique` ON `input_requests` (`work_item_id`) WHERE ("input_requests"."continuation_run_id" is null and "input_requests"."closed_at" is null);
+CREATE UNIQUE INDEX `input_requests_open_work_item_unique` ON `input_requests` (`work_item_id`) WHERE ("input_requests"."continuation_run_id" is null and "input_requests"."closed_at" is null);--> statement-breakpoint
+ALTER TABLE `runs` ADD `continues_run_id` text REFERENCES runs(id);--> statement-breakpoint
+CREATE INDEX `runs_continues_run_id_idx` ON `runs` (`continues_run_id`);

@@ -1,0 +1,1 @@
+ALTER TABLE `factory_settings` ADD `issue_intake` integer DEFAULT false NOT NULL;

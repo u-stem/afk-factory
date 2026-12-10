@@ -15,6 +15,7 @@ import {
   changeRequestEntries,
   changeRequests,
   githubComments,
+  githubIssues,
   githubPosts,
   inputRequests,
   runs as runsTable,
@@ -934,6 +935,36 @@ describe("number", () => {
 
     expect(db.values(sql`SELECT github_node_id FROM github_comments`)).toEqual([
       ["IC_alive"],
+    ]);
+  });
+
+  // Issue の記録は、作業項目を指すので、指す先を外さないと、外部キーが作業項目の削除を止める。行は、その Issue を二度と足さないために残す。
+  test("keeps the Issue records of the purged items and clears what they point to", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      db.insert(githubIssues)
+        .values({
+          githubNodeId: `I_${id}`,
+          repositoryFullName: "acme/blog",
+          repositoryGithubId: "R_1",
+          number: 1,
+          url: "https://github.com/acme/blog/issues/1",
+          disposition: "added",
+          workItemId: id,
+          decidedAt: CREATED_AT,
+        })
+        .run();
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(
+      db.values(
+        sql`SELECT github_node_id, work_item_id FROM github_issues ORDER BY github_node_id`,
+      ),
+    ).toEqual([
+      ["I_alive", "alive"],
+      ["I_before", null],
     ]);
   });
 

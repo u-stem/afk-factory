@@ -128,6 +128,48 @@ export async function renameProduct(
   return { ok: false, reason: "server" };
 }
 
+/** Issue のラベルの接頭辞の欄のエラー。決める API が 400 で返す。 */
+type IssueLabelFieldError = InferResponseType<
+  (typeof products)[":id"]["issue-label"]["$put"],
+  400
+>["errors"][number];
+
+/**
+ * Issue のラベルの接頭辞を決める失敗。
+ *
+ * `invalid` は欄のエラー(400)、`not_found` はプロダクトがないこと、
+ * `network` は通信そのものの失敗、`server` はそれ以外の失敗の応答(500 など)を表す。
+ */
+export type IssueLabelSaveFailure =
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly IssueLabelFieldError[];
+    }
+  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
+
+/**
+ * プロダクトの Issue のラベルの接頭辞を決める。失敗しても例外は投げず、理由を返す。
+ *
+ * @param id プロダクトの ID。
+ * @param prefix 新しい接頭辞。空文字は、ファクトリー全体の接頭辞に合わせる。文字の決まりはサーバーが確かめる。
+ * @returns 成功か、失敗の理由。
+ */
+export async function setProductIssueLabel(
+  id: string,
+  prefix: string,
+): Promise<{ readonly ok: true } | IssueLabelSaveFailure> {
+  const response = await products[":id"]["issue-label"]
+    .$put({ param: { id: encodeURIComponent(id) }, json: { prefix } })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 204) return { ok: true };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 400) return readFieldErrors(response);
+  // RPC の型にない状態(500、403、415 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
+
 /**
  * プロダクトに削除の印を付ける。失敗しても例外は投げず、理由を返す。
  *

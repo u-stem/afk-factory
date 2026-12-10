@@ -52,6 +52,9 @@ function setUp(
     listLiveExtensions: () => [],
     renameExtension: () => {},
     listWorkRepositories: () => [],
+    setIssueLabelPrefix: () => "set",
+    listLabeledProducts: () => [],
+    listIntakeProducts: () => ({ products: [], unreadable: [] }),
   };
   const renameProduct = createRenameProduct({
     repository,

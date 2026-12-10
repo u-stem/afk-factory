@@ -50,6 +50,39 @@
   - ひな形は、リポジトリの中身の見本であり、PR の本文には関わらない
 - 定義: [repositories.md](./guide/repositories.md) の「ひな形から作る」
 
+### Issue のラベル
+
+- 意味: 作業項目として足す GitHub の Issue を見分けるラベル
+  - 名前は、接頭辞と、固定の末尾 `-agent` をつないだ形である
+- 違い: 「種別」は、作業項目の機能、不具合、改善などの分類である
+  - 「種別」は、GitHub のラベルとは関わらない
+- 定義: [settings.md](./ui/settings.md) の「「Issue のラベル」の行」と、[products.md](./ui/products.md) の「Issue のラベル」
+
+### 接頭辞
+
+- 意味: Issue のラベルの名前のうち、固定の末尾 `-agent` の前の部分
+- 違い: 末尾 `-agent` は、変えられない
+  - 変えられるのは、接頭辞だけである
+- 違い: ファクトリー全体の接頭辞と、プロダクトの接頭辞がある
+  - プロダクトが決めていなければ、ファクトリー全体の接頭辞を使う
+- 定義: [settings.md](./ui/settings.md) の「「Issue のラベル」の行」と、[products.md](./ui/products.md) の「Issue のラベル」
+
+### Issue からの追加
+
+- 意味: ラベルを付けた GitHub の Issue を、ファクトリーが作業項目として足すこと
+  - 足した後の作業項目は、元の Issue とは別のものである
+  - Issue の編集とラベルの付け外しは、作業項目に反映しない
+- 違い: 「PR の取り込み」は、確認待ちの PR の状態を読むことである
+  - Issue を足すことは、「取り込み」と呼ばない
+- 定義: [pipeline.md](./factory/pipeline.md) の「Issue からの追加」と、[issues.md](./guide/issues.md)
+
+### 追加元
+
+- 意味: 作業項目を足した元（画面、MCP、CLI、GitHub の Issue）
+- 違い: 「入口」は、ファクトリーを操作する道である
+  - GitHub の Issue は、ファクトリーが自分で読んで足す元で、入口に数えない
+- 定義: [detail.md](./ui/detail.md) の「追加元」
+
 ### 複製
 
 - 意味: ファクトリーが `repos/` に持つ、リポジトリの bare の複製
@@ -331,6 +364,7 @@
 
 - 意味: ファクトリーを操作する道（画面、CLI の `afkctl`、MCP）
 - 違い: HTTP の API は、画面が使う内部の入口で、数えない
+- 違い: 「追加元」の「GitHub の Issue」は、操作する道ではないので、数えない
 - 定義: [entries.md](./development/entries.md)
 
 ### 作業のフォルダ

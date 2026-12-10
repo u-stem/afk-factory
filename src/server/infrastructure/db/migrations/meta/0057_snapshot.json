@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "5f56a983-ff85-485a-b560-814bcb472cad",
+  "id": "cf664963-57e3-439d-b1e7-d7be69e2cd97",
   "prevId": "22398d0f-770b-4edf-9a9d-f8e2b44c02c6",
   "tables": {
     "change_request_entries": {
@@ -399,6 +399,14 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "issue_label_prefix": {
+          "name": "issue_label_prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'afk'"
         }
       },
       "indexes": {},
@@ -1099,13 +1107,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "continues_run_id": {
-          "name": "continues_run_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "base_sha": {
           "name": "base_sha",
           "type": "text",
@@ -1171,13 +1172,6 @@
           ],
           "isUnique": false
         },
-        "runs_continues_run_id_idx": {
-          "name": "runs_continues_run_id_idx",
-          "columns": [
-            "continues_run_id"
-          ],
-          "isUnique": false
-        },
         "runs_result_started_at_idx": {
           "name": "runs_result_started_at_idx",
           "columns": [
@@ -1208,19 +1202,6 @@
           "tableTo": "runs",
           "columnsFrom": [
             "origin_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "runs_continues_run_id_runs_id_fk": {
-          "name": "runs_continues_run_id_runs_id_fk",
-          "tableFrom": "runs",
-          "tableTo": "runs",
-          "columnsFrom": [
-            "continues_run_id"
           ],
           "columnsTo": [
             "id"

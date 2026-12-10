@@ -44,6 +44,7 @@ import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
+import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
@@ -79,6 +80,7 @@ beforeEach(async () => {
     settings: settingsRepository,
     onSaved: () => {},
     onMayStart: () => {},
+    onIssueIntakeChanged: () => {},
   });
   const pullRequestConflicts = createPullRequestConflicts();
   const app = createMcp({
@@ -107,6 +109,7 @@ beforeEach(async () => {
       runs: runRepository,
       inputRequests: createSqliteInputRequestRepository(db),
       changeRequests: createSqliteChangeRequestRepository(db),
+      issues: createSqliteIssueIntakeStore(db),
       blocks,
       holds: createCommentIntakeHolds(),
       conflicts: pullRequestConflicts,

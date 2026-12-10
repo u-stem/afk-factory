@@ -43,8 +43,9 @@ export const WORK_ITEM_STATUSES = [
  * - `ui`: 画面
  * - `mcp`: MCP の入口
  * - `cli`: CLI(`afkctl`)
+ * - `github_issue`: GitHub の Issue。ファクトリーが、ラベルを付けた Issue から足した
  */
-export const WORK_ITEM_SOURCES = ["ui", "mcp", "cli"] as const;
+export const WORK_ITEM_SOURCES = ["ui", "mcp", "cli", "github_issue"] as const;
 
 export type WorkItemKind = (typeof WORK_ITEM_KINDS)[number];
 

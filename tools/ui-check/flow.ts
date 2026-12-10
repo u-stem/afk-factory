@@ -13,13 +13,14 @@ import { z } from "zod";
 import { FRAME_ONLY_NOTE } from "@/server/domain/github-reply";
 
 import { REVISION_SLEEP_FILE } from "./fake-claude";
-import { commentsPath, repositoryOverridePath } from "./fake-gh";
+import { commentsPath, issuesPath, repositoryOverridePath } from "./fake-gh";
 import type { Fakes } from "./fakes";
 import { addHumanCommit, divergeBranch } from "./origins";
 import type { SeededIds } from "./scenarios";
 import {
   CI_FILES_WORK_ITEM,
   GITHUB_COMMENTS,
+  ISSUE_WORK_ITEMS,
   MCP_WORK_ITEM,
   REVISION_REQUESTS,
   SEED_PRODUCTS,
@@ -40,6 +41,18 @@ const WAIT_LIMIT_MS = 120_000;
 const INTAKE_WAIT_LIMIT_MS = 150_000;
 
 const createdSchema = z.object({ id: z.string() });
+
+const issueItemsSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      source: z.string(),
+      status: z.string(),
+      productId: z.string().nullable(),
+    }),
+  ),
+});
 
 const candidatesSchema = z.object({
   items: z.array(z.object({ githubId: z.string(), fullName: z.string() })),
@@ -228,6 +241,11 @@ async function seedProducts(
     if (product.extension !== undefined) {
       await send(baseUrl, "PUT", `api/products/${id}/extension`, {
         githubId: idOf(product.extension),
+      });
+    }
+    if (product.issueLabelPrefix !== undefined) {
+      await send(baseUrl, "PUT", `api/products/${id}/issue-label`, {
+        prefix: product.issueLabelPrefix,
       });
     }
     seeded.push({ name: product.name, id });
@@ -723,6 +741,75 @@ async function waitForQueuedEntries(
 }
 
 /**
+ * 偽の gh の置き場に、リポジトリのラベルを付けた Issue を書く。
+ *
+ * 書いた Issue は、Issue からの追加の回が読む。ファイルは、リポジトリごとに書き換える。
+ */
+async function writeIssues(
+  fakes: Fakes,
+  repository: string,
+  issues: readonly (typeof ISSUE_WORK_ITEMS)[keyof typeof ISSUE_WORK_ITEMS]["issue"][],
+): Promise<void> {
+  await Bun.write(
+    issuesPath(fakes.ghState, repository),
+    `${JSON.stringify({ issues })}\n`,
+  );
+}
+
+/**
+ * Issue からの追加を入れ、見本の Issue が作業項目になるのを待つ。
+ *
+ * 入れると、サーバーが間隔を待たずに回を流す(設定を保存した直後)。回は、偽の gh から Issue を読み、ラベルのないリポジトリにはラベルを作る。
+ * 足した項目の ID は、追加元が GitHub の Issue で、タイトルが見本のものを、一覧から引く。
+ * 足した項目は待機中で、プロダクトを決めた項目と、プロダクトを未定にした項目になる。着手の流れには、手を触れない。
+ *
+ * @returns 足した2つの項目の ID。
+ * @throws `WAIT_LIMIT_MS` を過ぎても揃わなければ、読んだ項目を添えた `Error`。
+ */
+async function addIssueItems(
+  baseUrl: string,
+  fakes: Fakes,
+  productId: string,
+): Promise<{ readonly decided: string; readonly undecided: string }> {
+  const { decided, undecided } = ISSUE_WORK_ITEMS;
+  await writeIssues(fakes, decided.repository, [decided.issue]);
+  await writeIssues(fakes, undecided.repository, [undecided.issue]);
+  await send(baseUrl, "PATCH", "api/factory/settings", { issueIntake: true });
+  const deadline = performance.now() + WAIT_LIMIT_MS;
+  for (;;) {
+    const response = await call(baseUrl, "GET", "api/work-items");
+    const items = issueItemsSchema.parse(await response.json()).items;
+    const fromIssues = items.filter((item) => item.source === "github_issue");
+    const decidedItem = fromIssues.find(
+      (item) => item.title === decided.issue.title,
+    );
+    const undecidedItem = fromIssues.find(
+      (item) => item.title === undecided.issue.title,
+    );
+    if (decidedItem !== undefined && undecidedItem !== undefined) {
+      // プロダクトの決まり方が、見本の意図どおりかを確かめる。画面は、決まった項目と、未定の項目の違いを撮る。
+      if (
+        decidedItem.productId !== productId ||
+        undecidedItem.productId !== null ||
+        decidedItem.status !== "todo" ||
+        undecidedItem.status !== "todo"
+      ) {
+        throw new Error(
+          `Expected the Issue items to be waiting, one in the product and one undecided, got ${JSON.stringify(fromIssues)}`,
+        );
+      }
+      return { decided: decidedItem.id, undecided: undecidedItem.id };
+    }
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the Issues to be added: ${JSON.stringify(fromIssues)}`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+}
+
+/**
  * 見本を登録し、実行を流して、撮る状態を作る。
  *
  * 1. プロダクトを登録し、「ストア」の4項目と、修正の依頼を出す3項目と、blog-worker の項目を足して自動進行を始める
@@ -757,6 +844,7 @@ async function waitForQueuedEntries(
  * その後に、PR が衝突している実装の項目（`conflict`）を、最後に足す。ほかの項目の番号と、文書の画像の行を、動かさないため。
  * 足す前に、着手できる待機中の項目を保留にし、この項目だけを先に流して確認待ちにする。PR を衝突していると書いて、保留を解く。
  * その次に、入力待ちの項目(`awaitingInput`)を足す。検証が通らず、問いを書いて入力待ちで止まる。`conflict` と同じ回に流す。
+ * 番号は、Issue から足した項目より後にする。Issue から足した項目の番号を、動かさないため。
  *
  * 最後に、`revision` に GitHub のコメントを受け取らせ、続けて画面から修正の依頼を足す。
  * 止められるまで動く `running` が枠を取っているので、依頼は並んだまま残る。
@@ -764,6 +852,12 @@ async function waitForQueuedEntries(
  * 返す `startRevision` は、`running` を一時停止して枠を空け、並んでいる依頼を始めさせる。依頼の実行は、止められるまで動く。
  * 修正の実行が進行中の画面は、`running` と同時には作れないので、ほかの画面を撮り終えた後に呼ぶ。
  * 呼ぶと、修正の実行が枠を取った後に、`conflict` の衝突の解消を頼む。依頼は並んだまま残り、頼んだ後の知らせを撮れる。
+ *
+ * `conflict` を足した直後に、Issue からの追加を入れ、ラベルを付けた2つの Issue を、作業項目として足させる。「追加元」が GitHub の Issue の項目を撮るため。
+ * 1つは、「ブログ」だけが登録したリポジトリの Issue で、プロダクトとリポジトリが決まる。
+ * もう1つは、「ブログ」と「ストア」が同じラベルで分け合うリポジトリの Issue で、プロダクトが未定になる。
+ * 足した2項目は、入力待ちの項目を先に流すため、保留にして待たせ、同じ回の後で保留を解く。
+ * 止められるまで動く `running` が枠を取るので、保留を解いた後も、足した項目は待機中のまま残る。
  *
  * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行も2回になる。
  *
@@ -1039,7 +1133,15 @@ export async function seedAndRun(input: {
     await send(url, "POST", `api/work-items/${id}/hold`, {});
   }
   const conflict = await add(STORE_WORK_ITEMS.conflict);
+  // Issue からの追加は、ここで入れる。足した2項目の番号は、この項目の次になり、入力待ちの項目の番号を、その後に回せる。
+  // 自動進行は切れているので、足した項目は着手されない。入力待ちの項目を先に流すため、足した項目は、保留にして待たせる。
+  const issueItems = await addIssueItems(url, input.fakes, product.id);
+  const issueIds = [issueItems.decided, issueItems.undecided];
+  for (const id of issueIds) {
+    await send(url, "POST", `api/work-items/${id}/hold`, {});
+  }
   // 入力待ちの項目は、その次に足す。検証が通らず、問いを書いて止まる。止まった項目は枠を使わない。
+  // 番号は、Issue から足した項目より後になる。Issue から足した項目の番号を、文書の画像で動かさないため。
   const awaitingInput = await add(STORE_WORK_ITEMS.awaitingInput);
   await send(url, "PATCH", "api/factory/settings", { autoRun: true });
   const conflictSettled = await waitFor(
@@ -1064,7 +1166,8 @@ export async function seedAndRun(input: {
     join(input.fakes.ghState, `pr-${prNumberOf(conflictSettled, conflict)}`),
     "CONFLICTING",
   );
-  for (const id of startable) {
+  // 保留を解くと、並びは保留にする前の位置のままなので、足した項目は、待機中の列の最後に戻る。
+  for (const id of [...startable, ...issueIds]) {
     await send(url, "POST", `api/work-items/${id}/release`, {});
   }
 
@@ -1234,6 +1337,8 @@ export async function seedAndRun(input: {
       canceledItem: canceled,
       closedItem: closed,
       mcpItem,
+      issueItem: issueItems.decided,
+      issueUndecidedItem: issueItems.undecided,
       answeredItem: merged,
       declinedItem: closed,
       revisedItem: revised,

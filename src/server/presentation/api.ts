@@ -59,6 +59,7 @@ import type { RestoreWorkItem } from "@/server/application/restore-work-item";
 import type { ResumeWorkItem } from "@/server/application/resume-work-item";
 import type { RetryWorkItem } from "@/server/application/retry-work-item";
 import type { SetProductExtension } from "@/server/application/set-product-extension";
+import type { SetProductIssueLabel } from "@/server/application/set-product-issue-label";
 import type { UncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
@@ -77,6 +78,10 @@ import {
   MAX_POST_ATTEMPTS,
   type ReplyPost,
 } from "@/server/domain/github-reply";
+import {
+  ISSUE_LABEL_SUFFIX,
+  type ProductIssueLabelFieldError,
+} from "@/server/domain/issue-label";
 import type { ProductFieldError } from "@/server/domain/product";
 import type {
   ExtensionFieldError,
@@ -110,6 +115,7 @@ export type ApiUseCases = {
   readonly listRepositorySetups: ListRepositorySetups;
   readonly getProduct: GetProduct;
   readonly renameProduct: RenameProduct;
+  readonly setProductIssueLabel: SetProductIssueLabel;
   readonly deleteProduct: DeleteProduct;
   readonly restoreProduct: RestoreProduct;
   readonly addRepository: AddRepository;
@@ -151,6 +157,7 @@ type InvalidType = { readonly field: string; readonly code: "invalid_type" };
 // 経路ごとに決まりのエラーの型を分ける。クライアントが、届かないコードの分岐を書かずに済むようにするため。
 type ApiFieldError = FieldError | InvalidType;
 type ApiProductFieldError = ProductFieldError | InvalidType;
+type ApiProductIssueLabelFieldError = ProductIssueLabelFieldError | InvalidType;
 type ApiRepositoryFieldError = RepositoryFieldError | InvalidType;
 type ApiExtensionFieldError = ExtensionFieldError | InvalidType;
 type ApiExtensionRepositoryFieldError =
@@ -306,6 +313,15 @@ const emptyBody = z.object({});
 // 形だけを見る。文字数などの決まりは domain が見る。追加と名前の変更で共有する。
 const productNameBody = z.object({ name: z.string() });
 
+// プロダクトの Issue のラベルの接頭辞を決める本文。形だけを見る。文字の決まりは domain が見る。
+// null と空文字は、ファクトリー全体の接頭辞に合わせることを表す。省くことは許さない。
+const productIssueLabelBody = z.object({ prefix: z.string().nullable() });
+
+const ISSUE_LABEL_INVALID_TYPE: InvalidType = {
+  field: "prefix",
+  code: "invalid_type",
+};
+
 // GitHub のノードの ID の形。gh の引数に渡すので、英数字と `_`、`-`、`=`、`+`、`/` だけを受ける。
 const githubNodeId = z.string().regex(/^[A-Za-z0-9_=+/-]{1,200}$/);
 
@@ -368,11 +384,13 @@ const factorySettingsBody = z
   .object({
     autoRun: z.boolean().optional(),
     keepAwake: z.boolean().optional(),
+    issueIntake: z.boolean().optional(),
     timeLimitMinutes: z.unknown().optional(),
     budgetUsd: z.unknown().optional(),
     usageThresholdPercent: z.unknown().optional(),
     weeklyUsageThresholdPercent: z.unknown().optional(),
     reviewBacklogLimit: z.unknown().optional(),
+    issueLabelPrefix: z.unknown().optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
     path: [],
@@ -531,6 +549,15 @@ export function toDetailResponse(item: WorkItemDetail) {
     confirmRunId: item.confirmRunId,
     // 確認待ちの項目の PR が、既定のブランチと衝突しているか。画面と CLI が、直し方を出す。MCP の入口には出さない。
     pullRequestConflicting: item.pullRequestConflicting,
+    // 作業項目の元になった GitHub の Issue。Issue から足した項目だけが持つ。画面と CLI が、Issue へのリンクを出す。MCP の入口には出さない。
+    issue:
+      item.issue === null
+        ? null
+        : {
+            repository: item.issue.repository,
+            number: item.issue.number,
+            url: item.issue.url,
+          },
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null
@@ -623,12 +650,16 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     settings: {
       autoRun: settings.autoRun,
       keepAwake: settings.keepAwake,
+      issueIntake: settings.issueIntake,
       timeLimitMinutes: settings.timeLimitMinutes,
       budgetUsd: settings.budgetUsd,
       usageThresholdPercent: settings.usageThresholdPercent,
       weeklyUsageThresholdPercent: settings.weeklyUsageThresholdPercent,
       reviewBacklogLimit: settings.reviewBacklogLimit,
+      issueLabelPrefix: settings.issueLabelPrefix,
     },
+    // ラベルの名前の固定の末尾。設定ではないので、`settings` には入れない。画面が、接頭辞の欄に添えるために読む。
+    issueLabelSuffix: ISSUE_LABEL_SUFFIX,
     login: {
       loggedIn: login.loggedIn,
       expiresAt: toIsoOrNull(login.expiresAt),
@@ -774,6 +805,18 @@ function toProductResponse(product: ProductDetail) {
             githubId: product.extension.githubId,
             blocker: product.extension.blocker,
           },
+    issueLabel: {
+      prefix: product.issueLabel.prefix,
+      name: product.issueLabel.name,
+      factoryPrefix: product.issueLabel.factoryPrefix,
+      // 固定の末尾。画面が、接頭辞の欄に添えるために読む。
+      suffix: ISSUE_LABEL_SUFFIX,
+      shared: product.issueLabel.shared.map((other) => ({
+        id: other.id,
+        name: other.name,
+        repositories: other.repositories,
+      })),
+    },
     workItemCount: product.workItemCount,
   };
 }
@@ -976,6 +1019,21 @@ export function createApi(useCases: ApiUseCases) {
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         const errors: readonly ApiProductFieldError[] = result.errors;
         if (result.reason === "conflict") return c.json({ errors }, 409);
+        return c.json({ errors }, 400);
+      },
+    )
+    .put(
+      "/products/:id/issue-label",
+      pathParams(idPath),
+      jsonBody(productIssueLabelBody, () => [ISSUE_LABEL_INVALID_TYPE]),
+      (c) => {
+        const result = useCases.setProductIssueLabel(
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        const errors: readonly ApiProductIssueLabelFieldError[] = result.errors;
         return c.json({ errors }, 400);
       },
     )

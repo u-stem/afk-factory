@@ -118,6 +118,7 @@ const DETAIL: WorkItemDetail = {
   commentIntakeResumesAtMs: null,
   confirmRunId: null,
   pullRequestConflicting: false,
+  issue: null,
   changeRequest: null,
   status: "todo",
   position: 0,
@@ -203,6 +204,8 @@ const CASES: readonly Case[] = [
         "A hint for the notice on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
       inputRequest:
         "The stop that the user answers to go on, with its id, facts and the last message of the agent; the MCP entry has no continue operation (docs/development/entries.md). The id of the stop still appears in the key of the input_needed attention, which is harmless: nothing the MCP entry offers takes it (docs/guide/mcp.md).",
+      issue:
+        "The link to the Issue that the item came from, for the screen and afkctl; the caller reads source to tell that an item came from an Issue.",
     },
   },
   {
@@ -245,6 +248,8 @@ const CASES: readonly Case[] = [
       inputQueuedCount:
         "A hint for the screen to keep refreshing while answered stops wait for a slot; no use for the caller.",
       fixLimit: SETTING_HIDDEN,
+      issueLabelSuffix:
+        "The fixed end of the Issue label; it only goes with the setting, which is for the screen.",
       blocked:
         "Start blocks carry repository details; the caller reads startBlocker of an item instead.",
       nextPullRequestCheckAt:
@@ -257,11 +262,15 @@ const CASES: readonly Case[] = [
     mcp: factoryStatus.shape.settings,
     hidden: {
       keepAwake: SETTING_HIDDEN,
+      issueIntake:
+        "Turning it on lets work start without a person adding an item, so the user changes it on the screen only (docs/development/entries.md).",
       timeLimitMinutes: SETTING_HIDDEN,
       budgetUsd: SETTING_HIDDEN,
       usageThresholdPercent: SETTING_HIDDEN,
       weeklyUsageThresholdPercent: SETTING_HIDDEN,
       reviewBacklogLimit: SETTING_HIDDEN,
+      issueLabelPrefix:
+        "The prefix of the Issue label. It decides which Issues the factory adds, so the user changes it on the screen only (docs/guide/mcp.md).",
     },
   },
   {

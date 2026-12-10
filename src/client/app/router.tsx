@@ -420,11 +420,12 @@ const settingsAgentRoute = createRoute({
 
 function SettingsAgentRoute() {
   // 機能どうしは import しないので、ファクトリーの状態と、枠が持つ入切は app が渡す。
-  const { keepAwake } = useShellSwitches();
+  const { keepAwake, issueIntake } = useShellSwitches();
   return (
     <AgentSettings
       factory={rootRoute.useLoaderData<typeof router>().factory}
       keepAwake={keepAwake}
+      issueIntake={issueIntake}
     />
   );
 }

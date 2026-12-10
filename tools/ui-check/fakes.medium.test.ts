@@ -17,12 +17,13 @@ import { UNREADABLE } from "@/server/domain/ci-exposure";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { COMMIT_TRAILER } from "@/server/domain/run";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
+import { createGhIssues } from "@/server/infrastructure/gh/gh-issues";
 import { createGhReplies } from "@/server/infrastructure/gh/gh-replies";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
 import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-repository-creator";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 
-import { repositoryOverridePath } from "./fake-gh";
+import { issuesPath, repositoryOverridePath } from "./fake-gh";
 import { type Fakes, writeFakes } from "./fakes";
 
 let root: string;
@@ -731,6 +732,106 @@ describe("wrappers used by the creation of an extension repository", () => {
       ok: false,
       outcome: "refused",
       code: "name_taken",
+    });
+  });
+});
+
+describe("gh wrapper read by the real Issue reader", () => {
+  const reader = () =>
+    createGhIssues({
+      command: join(fakes.bin, "gh"),
+      timeoutMs: 20_000,
+      pageCap: 2,
+      maxStdoutBytes: 1_000_000,
+      log: () => undefined,
+    });
+
+  function addRepository(fullName: string, issues?: unknown): void {
+    mkdirSync(join(fakes.origins, `${fullName}.git`), { recursive: true });
+    if (issues === undefined) return;
+    const path = issuesPath(fakes.ghState, fullName);
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, JSON.stringify(issues));
+  }
+
+  const ISSUES = {
+    issues: [
+      {
+        id: "I_blog_1",
+        number: 14,
+        title: "Add search",
+        body: "Search the posts.",
+        labeledAt: "2026-12-09T10:00:00Z",
+      },
+    ],
+  };
+
+  test("reads the Issue as one that the viewer labeled", async () => {
+    addRepository("acme/blog", ISSUES);
+
+    const answer = await reader().readLabeledIssues("acme/blog", "afk-agent");
+
+    expect(answer).toEqual({
+      ok: true,
+      value: expect.objectContaining({
+        viewerId: "U_viewer",
+        issues: [
+          expect.objectContaining({
+            readable: true,
+            id: "I_blog_1",
+            number: 14,
+            url: "https://github.com/acme/blog/issues/14",
+            title: "Add search",
+            events: [
+              expect.objectContaining({
+                kind: "labeled",
+                actor: { kind: "user", id: "U_viewer" },
+              }),
+            ],
+          }),
+        ],
+      }),
+    });
+  });
+
+  test("reads a repository without a file as one without Issues", async () => {
+    addRepository("acme/blog");
+
+    const answer = await reader().readLabeledIssues("acme/blog", "afk-agent");
+
+    expect(answer).toEqual({
+      ok: true,
+      value: expect.objectContaining({ issues: [], labelExists: false }),
+    });
+  });
+
+  test("reads a repository outside the origins as unreadable", async () => {
+    const answer = await reader().readLabeledIssues("acme/news", "afk-agent");
+
+    expect(answer).toEqual({ ok: true, value: null });
+  });
+
+  test("creates the label once and says that it exists the second time", async () => {
+    addRepository("acme/blog");
+
+    const first = await reader().createLabel("acme/blog", "afk-agent");
+    const second = await reader().createLabel("acme/blog", "AFK-agent");
+
+    expect([first, second]).toEqual([
+      { ok: true, outcome: "created" },
+      { ok: true, outcome: "exists" },
+    ]);
+  });
+
+  test("reads the label as there after it was created", async () => {
+    addRepository("acme/blog");
+    await reader().createLabel("acme/blog", "afk-agent");
+
+    const answer = await reader().readLabeledIssues("acme/blog", "afk-agent");
+
+    expect(answer).toEqual({
+      ok: true,
+      value: expect.objectContaining({ labelExists: true }),
     });
   });
 });

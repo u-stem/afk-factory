@@ -20,6 +20,19 @@ export type SettingsFieldError = InferResponseType<
 >["errors"][number];
 
 /**
+ * 設定の更新の失敗。
+ *
+ * `invalid` は欄のエラー(400)、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ */
+export type SettingsSaveFailure =
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly SettingsFieldError[];
+    }
+  | { readonly ok: false; readonly reason: "network" | "server" };
+
+/**
  * ファクトリー全体の今の状態を読む。
  *
  * @returns ファクトリーの状態。
@@ -41,15 +54,7 @@ export async function fetchFactory(): Promise<Factory> {
  */
 export async function updateFactorySettings(
   changes: Partial<FactorySettings>,
-): Promise<
-  | { readonly ok: true }
-  | {
-      readonly ok: false;
-      readonly reason: "invalid";
-      readonly errors: readonly SettingsFieldError[];
-    }
-  | { readonly ok: false; readonly reason: "network" | "server" }
-> {
+): Promise<{ readonly ok: true } | SettingsSaveFailure> {
   // fetch が投げるのは、通信そのものが失敗したときだけである。
   const response = await factory.settings
     .$patch({ json: changes })

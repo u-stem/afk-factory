@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "79b4fb11-5760-4464-b6f8-2db6d7391fb3",
-  "prevId": "5f56a983-ff85-485a-b560-814bcb472cad",
+  "id": "ca46ed5c-acc5-4c3f-b8ac-d8b5700260f3",
+  "prevId": "cf664963-57e3-439d-b1e7-d7be69e2cd97",
   "tables": {
     "change_request_entries": {
       "name": "change_request_entries",
@@ -399,6 +399,14 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "issue_label_prefix": {
+          "name": "issue_label_prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'afk'"
         }
       },
       "indexes": {},
@@ -605,170 +613,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "input_requests": {
-      "name": "input_requests",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "work_item_id": {
-          "name": "work_item_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "run_id": {
-          "name": "run_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "failure_kind": {
-          "name": "failure_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "facts": {
-          "name": "facts",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "agent_message": {
-          "name": "agent_message",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "agent_message_truncated": {
-          "name": "agent_message_truncated",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "asked_at": {
-          "name": "asked_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "answered_at": {
-          "name": "answered_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "continuation_run_id": {
-          "name": "continuation_run_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "input_requests_work_item_id_idx": {
-          "name": "input_requests_work_item_id_idx",
-          "columns": [
-            "work_item_id"
-          ],
-          "isUnique": false
-        },
-        "input_requests_run_id_unique": {
-          "name": "input_requests_run_id_unique",
-          "columns": [
-            "run_id"
-          ],
-          "isUnique": true
-        },
-        "input_requests_continuation_run_id_unique": {
-          "name": "input_requests_continuation_run_id_unique",
-          "columns": [
-            "continuation_run_id"
-          ],
-          "isUnique": true
-        },
-        "input_requests_open_work_item_unique": {
-          "name": "input_requests_open_work_item_unique",
-          "columns": [
-            "work_item_id"
-          ],
-          "isUnique": true,
-          "where": "(\"input_requests\".\"continuation_run_id\" is null and \"input_requests\".\"closed_at\" is null)"
-        }
-      },
-      "foreignKeys": {
-        "input_requests_work_item_id_work_items_id_fk": {
-          "name": "input_requests_work_item_id_work_items_id_fk",
-          "tableFrom": "input_requests",
-          "tableTo": "work_items",
-          "columnsFrom": [
-            "work_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "input_requests_run_id_runs_id_fk": {
-          "name": "input_requests_run_id_runs_id_fk",
-          "tableFrom": "input_requests",
-          "tableTo": "runs",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "input_requests_continuation_run_id_runs_id_fk": {
-          "name": "input_requests_continuation_run_id_runs_id_fk",
-          "tableFrom": "input_requests",
-          "tableTo": "runs",
-          "columnsFrom": [
-            "continuation_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "products": {
       "name": "products",
       "columns": {
@@ -816,6 +660,13 @@
         },
         "extension_github_id": {
           "name": "extension_github_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "issue_label_prefix": {
+          "name": "issue_label_prefix",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -1263,13 +1114,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "continues_run_id": {
-          "name": "continues_run_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "base_sha": {
           "name": "base_sha",
           "type": "text",
@@ -1335,13 +1179,6 @@
           ],
           "isUnique": false
         },
-        "runs_continues_run_id_idx": {
-          "name": "runs_continues_run_id_idx",
-          "columns": [
-            "continues_run_id"
-          ],
-          "isUnique": false
-        },
         "runs_result_started_at_idx": {
           "name": "runs_result_started_at_idx",
           "columns": [
@@ -1372,19 +1209,6 @@
           "tableTo": "runs",
           "columnsFrom": [
             "origin_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "runs_continues_run_id_runs_id_fk": {
-          "name": "runs_continues_run_id_runs_id_fk",
-          "tableFrom": "runs",
-          "tableTo": "runs",
-          "columnsFrom": [
-            "continues_run_id"
           ],
           "columnsTo": [
             "id"

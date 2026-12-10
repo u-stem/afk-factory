@@ -23,6 +23,7 @@
   - `.afk-factory/config.json`、ツールの版、拡張の置き方: [docs/guide/repositories.md](./guide/repositories.md)
     - 拡張リポジトリの作り方と、そのひな形（`templates/product-extension/`）の使い方も、同じ文書にある
     - ひな形の `README.md` は、写した先を開く人への要約で、置くものの SSOT ではない
+  - ラベルを付けた GitHub の Issue から、作業項目を足す設定と、ラベルの決め方、足す条件: [docs/guide/issues.md](./guide/issues.md)
   - 自動進行の入れ方と、設定の変え方: [docs/guide/auto-run.md](./guide/auto-run.md)
     - 入れ方と変え方は、画面と API の操作である
     - 自動進行は CLI でも入切でき、止めることだけは MCP の入口からもできる

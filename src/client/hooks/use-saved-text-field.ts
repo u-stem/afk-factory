@@ -1,54 +1,56 @@
 import { useRouter } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
-import {
-  type ProductDetail,
-  renameProduct,
-} from "@/client/features/products/api/products-api";
-import {
-  type NameFormErrors,
-  nameSaveFailureErrors,
-} from "@/client/features/products/lib/product-errors";
-import {
-  followLoadedName,
-  type NameDraft,
-  settleSavedName,
-} from "@/client/features/products/lib/product-name-draft";
 import { useBriefConfirmation } from "@/client/hooks/use-brief-confirmation";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
-import { NO_ERRORS } from "@/client/lib/form-errors";
+import {
+  type FormErrors,
+  NO_ERRORS,
+  type SingleFieldMessages,
+} from "@/client/lib/form-errors";
 import { isFocusLost } from "@/client/lib/main-content";
+import {
+  followLoadedText,
+  settleSavedText,
+  type TextDraft,
+} from "@/client/lib/text-draft";
 
 /**
- * プロダクトの設定の画面の、名前の欄の入力、エラー、保存を扱う。
+ * 設定の画面の、文字の欄1つの入力、エラー、保存を扱う。
  *
- * 保存の決まりは、設定の画面(`/settings`)の数の欄(`useSettingForm`)にそろえる。
+ * 保存の決まりは、設定の画面の数の欄(`useSettingForm`)と、プロダクトの名前の欄にそろえる。
  * 速い保存では保存中の表示を出さず、少し続いたときだけ出す。保存の途中は、次の保存を受け付けない。
- * 入力はそのまま送り、サーバーが返したエラーのコードから、欄の下の文を作る(`nameSaveFailureErrors`)。
- * 失敗したら、名前の欄へフォーカスを移す。待つ間に、フォーカスをフォームの外へ移していたら、引き戻さない。
- * 成功したら、読み直してから知らせる。見出し、サイドバー、タブの題が、新しい名前になってから知らせるため。
- * 成功しても欄は空にせず、保存した名前を出す。
- * 読み直しで名前が変わったら(別のタブで変えたなど)、人が触っていなければ、欄を新しい名前に合わせる(`followLoadedName`)。
- * 「戻る」に覚えたこのプロダクトの画面の名前は、アプリの枠が付け直す(`useRetitleProductScreens`)。
+ * 入力はそのまま送り、サーバーが返した失敗から、欄の下の文を作る(`failureMessages`)。
+ * 失敗したら、欄へフォーカスを移す。待つ間に、フォーカスをフォームの外へ移していたら、引き戻さない。
+ * 成功したら、読み直してから知らせる。保存した値が、サイドバーなど後ろの画面に出てから知らせるため。
+ * 成功しても欄は空にせず、保存した値を出す。
+ * 読み直しで値が変わったら、人が触っていなければ、欄を新しい値に合わせる(`followLoadedText`)。
  *
- * @param product 名前を変えるプロダクト。loader が読んだ今の値を渡す。
+ * @param loaded loader が読んだ、今の値。値がないときは空文字を渡す。
+ * @param save 欄の文字を保存する関数。成功なら `{ ok: true }`、失敗なら `ok` が false の値を返す。
+ * @param failureMessages 保存の失敗から、欄の下と保存の操作の近くに出す文を作る関数。
  * @returns 欄の文字 `text` と変える `setText`、エラー `errors`、保存の途中か `saving`、保存が少し続いたか `pending`、
  *   保存できたことを少しの間だけ示すか `saved`、欄に渡す `inputRef`、欄へフォーカスを移す `focusInput`、保存する `save`、
  *   読み上げる最後の結果 `announcement`(結果ごとに増える `key` で、同じ文が続いても知らせ直せる)。
  */
-export function useProductNameField(
-  product: Pick<ProductDetail, "id" | "name">,
-) {
+export function useSavedTextField<Failure extends { readonly ok: false }>({
+  loaded,
+  save: saveText,
+  failureMessages,
+}: {
+  loaded: string;
+  save: (text: string) => Promise<{ readonly ok: true } | Failure>;
+  failureMessages: (failure: Failure) => SingleFieldMessages;
+}) {
   const router = useRouter();
-  const { id, name } = product;
-  const [draft, setDraft] = useState<NameDraft>(() => ({
-    text: name,
-    basis: name,
+  const [draft, setDraft] = useState<TextDraft>(() => ({
+    text: loaded,
+    basis: loaded,
   }));
-  // loader の名前が変わったら、描画の中で合わせる。エフェクトで合わせると、古い名前が一度描かれるため。
-  if (draft.basis !== name) setDraft(followLoadedName(draft, name));
-  const [errors, setErrors] = useState<NameFormErrors>(NO_ERRORS);
+  // loader の値が変わったら、描画の中で合わせる。エフェクトで合わせると、古い値が一度描かれるため。
+  if (draft.basis !== loaded) setDraft(followLoadedText(draft, loaded));
+  const [errors, setErrors] = useState<FormErrors<"value">>(NO_ERRORS);
   const [announcement, setAnnouncement] = useState<
     { readonly key: number; readonly text: string } | undefined
   >(undefined);
@@ -57,7 +59,7 @@ export function useProductNameField(
   const saveState = useSaveState(true);
   const saved = useBriefConfirmation();
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const focusAfterError = useFocusAfterRender<"name">(() => {
+  const focusAfterError = useFocusAfterRender<"value">(() => {
     const input = inputRef.current;
     const active = document.activeElement;
     if (input?.form?.contains(active) === true || isFocusLost(active)) {
@@ -73,26 +75,26 @@ export function useProductNameField(
     saved.hide();
     const sent = draft.text;
     try {
-      const result = await renameProduct(id, { name: sent });
+      const result = await saveText(sent);
       results.current += 1;
       const key = results.current;
       if (result.ok) {
-        // 読み直しに失敗しても、名前は変わっている。欄は、送った文字のまま残す。
+        // 読み直しに失敗しても、保存はできている。欄は、送った文字のまま残す。
         const reloaded = await router.invalidate().then(
           () => true,
           () => false,
         );
-        if (reloaded) setDraft((current) => settleSavedName(current, sent));
+        if (reloaded) setDraft((current) => settleSavedText(current, sent));
         setErrors(NO_ERRORS);
         setAnnouncement({ key, text: "保存しました。" });
         saved.show();
         return;
       }
-      const next = nameSaveFailureErrors(result);
+      const { field, form } = failureMessages(result);
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
-      setErrors(next);
-      setAnnouncement({ key, text: next.fields.name ?? next.form ?? "" });
-      if (next.fields.name !== undefined) focusAfterError("name");
+      setErrors({ fields: field === undefined ? {} : { value: field }, form });
+      setAnnouncement({ key, text: field ?? form ?? "" });
+      if (field !== undefined) focusAfterError("value");
     } finally {
       saveState.stopSaving();
     }

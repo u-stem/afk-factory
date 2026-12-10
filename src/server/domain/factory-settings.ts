@@ -1,3 +1,7 @@
+import {
+  checkIssueLabelPrefix,
+  DEFAULT_ISSUE_LABEL_PREFIX,
+} from "@/server/domain/issue-label";
 import type { FieldError, Result } from "@/server/domain/validation";
 
 /** ファクトリー全体の設定。画面から変えられる。 */
@@ -6,6 +10,11 @@ export type FactorySettings = {
   readonly autoRun: boolean;
   /** true なら、実行の間と、実行を待っている間に、Mac のスリープを防ぐ。false なら、いつも防がない。席を離れている間も止まらないことがファクトリーの目的なので、既定は true。 */
   readonly keepAwake: boolean;
+  /**
+   * true なら、ファクトリーが、登録したリポジトリの Issue を読み、ラベルを付けた Issue を、作業項目として足す。
+   * 入れると、人が足さなくても作業が始まりうる。そのため、利用者の側の MCP の入口からは入れられない。既定は false。
+   */
+  readonly issueIntake: boolean;
   /** 1回の実行に使える時間の上限(分)。 */
   readonly timeLimitMinutes: number;
   /** 1回の実行に使える金額の上限(米ドル)。 */
@@ -16,17 +25,21 @@ export type FactorySettings = {
   readonly weeklyUsageThresholdPercent: number;
   /** PR の確認待ちの項目と、人の答えを待っている入力待ちの項目が、合わせてこの数に達したら、新しい実行を始めない。人の確認が追いつかなくなるのを防ぐため。 */
   readonly reviewBacklogLimit: number;
+  /** Issue のラベル(`<接頭辞>-agent`)の接頭辞。プロダクトが自分の接頭辞を決めていなければ、この値を使う。決まりは `issue-label.ts` にある。 */
+  readonly issueLabelPrefix: string;
 };
 
 /** 設定をまだ保存していないときの値。 */
 export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   autoRun: false,
   keepAwake: true,
+  issueIntake: false,
   timeLimitMinutes: 60,
   budgetUsd: 10,
   usageThresholdPercent: 80,
   weeklyUsageThresholdPercent: 90,
   reviewBacklogLimit: 3,
+  issueLabelPrefix: DEFAULT_ISSUE_LABEL_PREFIX,
 };
 
 // 上限などの決まりは、ここの表だけに書く。画面と presentation には書かない。
@@ -43,15 +56,21 @@ const NUMBER_RULES = [
   readonly integer: boolean;
 }[];
 
-// 真偽の項目。ここにない項目が、数の項目になる。
+// 真偽の項目。
 const BOOLEAN_FIELDS = [
   "autoRun",
   "keepAwake",
+  "issueIntake",
+] as const satisfies readonly (keyof FactorySettings)[];
+
+// 文字の項目。ここにも真偽の項目にもない項目が、数の項目になる。
+const TEXT_FIELDS = [
+  "issueLabelPrefix",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
 type NumberSettingKey = Exclude<
   keyof FactorySettings,
-  (typeof BOOLEAN_FIELDS)[number]
+  (typeof BOOLEAN_FIELDS)[number] | (typeof TEXT_FIELDS)[number]
 >;
 
 type NumberRule = (typeof NUMBER_RULES)[number];
@@ -90,6 +109,14 @@ export function validateFactorySettingsChanges(
     const sent = input[field];
     if (typeof sent === "boolean") value[field] = sent;
     else if (sent !== undefined) errors.push({ field, code: "invalid_value" });
+  }
+
+  for (const field of TEXT_FIELDS) {
+    const sent = input[field];
+    if (sent === undefined) continue;
+    const checked = checkIssueLabelPrefix(sent, field);
+    if (checked.ok) value[field] = checked.value;
+    else errors.push(...checked.errors);
   }
 
   for (const rule of NUMBER_RULES) {

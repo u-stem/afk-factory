@@ -1,4 +1,13 @@
-import type { SettingsFieldError } from "@/client/features/factory/api/factory-api";
+import type {
+  SettingsFieldError,
+  SettingsSaveFailure,
+} from "@/client/features/factory/api/factory-api";
+import {
+  connectionFailureMessage,
+  groupFieldErrors,
+  type SingleFieldMessages,
+} from "@/client/lib/form-errors";
+import { describeIssueLabelPrefixError } from "@/client/lib/issue-label-errors";
 
 /**
  * 設定の更新の API が返したエラーから、欄の下に出す文を作る。
@@ -20,4 +29,41 @@ export function settingErrorMessage(
   // 範囲の数の前には空白を置くので、欄の名前の後にも空白を足す。
   const lead = subject === "" ? "" : `${subject} `;
   return `${lead}${error.min} から ${error.max} の${kind}で入れてください。`;
+}
+
+// Issue のラベルの接頭辞の欄。
+const ISSUE_LABEL_FIELDS = ["issueLabelPrefix"] as const;
+
+// 接頭辞の欄に届くコードを、欄の文にする。範囲と鍵のコードは、数と作業項目の欄のものなので、この欄には届かない。形式の誤りと同じ文にする。
+function describeIssueLabelError(error: SettingsFieldError): string {
+  switch (error.code) {
+    case "out_of_range":
+    case "locked":
+      return describeIssueLabelPrefixError({ code: "invalid_type" });
+    case "required":
+    case "invalid_value":
+    case "too_long":
+    case "invalid_type":
+      return describeIssueLabelPrefixError(error);
+  }
+}
+
+/**
+ * Issue のラベルの接頭辞の保存の失敗を、欄の下と、保存の操作の近くに出す文にする。
+ *
+ * @param failure 設定の更新の失敗。
+ * @returns 欄のエラーなら欄の下の文を、そうでなければ保存の操作の近くに出す文を持つ値。
+ */
+export function issueLabelFailureMessages(
+  failure: SettingsSaveFailure,
+): SingleFieldMessages {
+  if (failure.reason !== "invalid") {
+    return { field: undefined, form: connectionFailureMessage(failure.reason) };
+  }
+  const grouped = groupFieldErrors(
+    failure.errors,
+    ISSUE_LABEL_FIELDS,
+    describeIssueLabelError,
+  );
+  return { field: grouped.fields.issueLabelPrefix, form: grouped.form };
 }

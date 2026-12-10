@@ -7,6 +7,7 @@ import {
   changeRequestEntries,
   changeRequests,
   githubComments,
+  githubIssues,
   githubPosts,
   inputRequests,
   products,
@@ -109,6 +110,14 @@ describe("schema", () => {
     expect(
       foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
     ).toEqual(["work_items", "runs"]);
+  });
+
+  test("refers to the work items from the Issue records", () => {
+    const { foreignKeys } = getTableConfig(githubIssues);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["work_items"]);
   });
 
   test("refers to the work items and the runs from the change requests", () => {

@@ -120,6 +120,32 @@ describe("renderDetail", () => {
     expect(lines).toContain("  追加元    MCP");
   });
 
+  test("names the Issue that an item came from, with its reference and URL", () => {
+    const lines = show(
+      detail({
+        source: "github_issue",
+        issue: {
+          repository: "acme/blog",
+          number: 12,
+          url: "https://github.com/acme/blog/issues/12",
+        },
+      }),
+      [],
+      [],
+      PLAIN,
+    );
+
+    expect(lines).toContain(
+      "  追加元    GitHub の Issue acme/blog#12 https://github.com/acme/blog/issues/12",
+    );
+  });
+
+  test("names only the origin of an item from an Issue whose link is gone", () => {
+    const lines = show(detail({ source: "github_issue" }), [], [], PLAIN);
+
+    expect(lines).toContain("  追加元    GitHub の Issue");
+  });
+
   test("says that there is no description and no run", () => {
     const lines = show(detail(), [], [], PLAIN);
 

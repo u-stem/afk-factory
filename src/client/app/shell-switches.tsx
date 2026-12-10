@@ -7,6 +7,8 @@ import type { SwitchState } from "@/client/lib/switch-state";
 export type ShellSwitches = {
   /** 「スリープの防止」の入切。 */
   readonly keepAwake: SwitchState;
+  /** 「Issue からの追加」の入切。 */
+  readonly issueIntake: SwitchState;
   /** 通知の入切。通知の API がないブラウザでは undefined。 */
   readonly notifications: NotificationsSwitch | undefined;
 };

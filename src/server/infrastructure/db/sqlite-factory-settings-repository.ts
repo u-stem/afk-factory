@@ -15,11 +15,13 @@ const SETTINGS_ID = 1;
 const COLUMNS = {
   autoRun: factorySettings.autoRun,
   keepAwake: factorySettings.keepAwake,
+  issueIntake: factorySettings.issueIntake,
   timeLimitMinutes: factorySettings.timeLimitMinutes,
   budgetUsd: factorySettings.budgetUsd,
   usageThresholdPercent: factorySettings.usageThresholdPercent,
   weeklyUsageThresholdPercent: factorySettings.weeklyUsageThresholdPercent,
   reviewBacklogLimit: factorySettings.reviewBacklogLimit,
+  issueLabelPrefix: factorySettings.issueLabelPrefix,
 };
 
 // 範囲を外れた値の行を黙って通さず止める。保存の前に domain で確かめるので、通常は起きない。

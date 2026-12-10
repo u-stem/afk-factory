@@ -21,12 +21,20 @@ import {
   type FakeRepository,
   fakeRepository,
   graphqlAnswer,
+  hasLabel,
   isCommentContentQuery,
   isCommentMetaQuery,
+  isIssuesQuery,
+  issuesAnswer,
+  issuesPath,
+  labelCreateAnswer,
+  labelRecord,
+  labelsPath,
   mutationAnswer,
   mutationTarget,
   parseCommentsFile,
   parseGhCall,
+  parseIssuesFile,
   parseMutation,
   pullRequestStateOf,
   pullRequestUrl,
@@ -1156,5 +1164,215 @@ describe("writes", () => {
         },
       },
     });
+  });
+});
+
+describe("parseGhCall of a label", () => {
+  const CREATE = [
+    "label",
+    "create",
+    "--repo",
+    "acme/blog",
+    "--color",
+    "0075CA",
+    "--description",
+    "A description",
+    "--",
+    "afk-agent",
+  ];
+
+  test("reads the repository and the name of the label to create", () => {
+    expect(parseGhCall(CREATE)).toEqual({
+      kind: "label_create",
+      repository: "acme/blog",
+      name: "afk-agent",
+    });
+  });
+
+  test.each([
+    ["no separator before the name", CREATE.filter((arg) => arg !== "--")],
+    ["a forced update", [...CREATE.slice(0, 8), "--force", "--", "afk-agent"]],
+    ["no repository", ["label", "create", "--", "afk-agent"]],
+    ["another sub command", ["label", "delete", ...CREATE.slice(2)]],
+  ])("does not read %s", (_case, args) => {
+    expect(parseGhCall(args)).toEqual({ kind: "unsupported" });
+  });
+});
+
+describe("the labels of the repositories", () => {
+  test("puts the file in the folder of the state", () => {
+    expect(labelsPath("/state")).toBe("/state/labels.jsonl");
+  });
+
+  test("finds the label that was recorded", () => {
+    expect(
+      hasLabel(labelRecord("acme/blog", "afk-agent"), "acme/blog", "afk-agent"),
+    ).toBe(true);
+  });
+
+  test("finds a label without regard to case", () => {
+    expect(
+      hasLabel(labelRecord("Acme/Blog", "AFK-agent"), "acme/blog", "afk-agent"),
+    ).toBe(true);
+  });
+
+  test("does not find the label of another repository", () => {
+    expect(
+      hasLabel(labelRecord("acme/news", "afk-agent"), "acme/blog", "afk-agent"),
+    ).toBe(false);
+  });
+
+  test("finds nothing when no label was recorded", () => {
+    expect(hasLabel(undefined, "acme/blog", "afk-agent")).toBe(false);
+  });
+});
+
+describe("labelCreateAnswer", () => {
+  test("says that the label was created", () => {
+    expect(labelCreateAnswer(false, "acme/blog", "afk-agent")).toEqual({
+      exitCode: 0,
+      stdout: '✓ Label "afk-agent" created in acme/blog\n',
+      stderr: "",
+    });
+  });
+
+  test("refuses a label that exists, with the text of gh", () => {
+    expect(labelCreateAnswer(true, "acme/blog", "afk-agent")).toEqual({
+      exitCode: 1,
+      stdout: "",
+      stderr:
+        'label with name "afk-agent" already exists; use `--force` to update its color and description\n',
+    });
+  });
+});
+
+describe("the Issues of a repository", () => {
+  const CALL = {
+    kind: "graphql",
+    query: "query { repository { issues(labels: [$label]) { nodes { id } } } }",
+    variables: { owner: "Acme", name: "Blog", label: "afk-agent" },
+  } as const;
+  const REPOSITORY: FakeRepository = fakeRepository("acme/blog", undefined);
+  const FILE = parseIssuesFile(
+    JSON.stringify({
+      issues: [
+        {
+          id: "I_1",
+          number: 7,
+          title: "Add search",
+          body: "Search the posts.",
+          labeledAt: "2026-12-09T10:00:00Z",
+        },
+      ],
+    }),
+  );
+
+  function answer(
+    file: typeof FILE | undefined,
+    labelExists = true,
+    repositories: readonly FakeRepository[] = [REPOSITORY],
+  ) {
+    return JSON.parse(
+      issuesAnswer(CALL, repositories, file, labelExists).stdout,
+    );
+  }
+
+  test("tells the Issue query from the others", () => {
+    expect(isIssuesQuery(CALL.query)).toBe(true);
+  });
+
+  test("does not take the comment query for the Issue query", () => {
+    expect(
+      isIssuesQuery("query { repository { pullRequest(number: 1) { id } } }"),
+    ).toBe(false);
+  });
+
+  test("puts the file under issues, owner, and name", () => {
+    expect(issuesPath("/state", "acme/blog")).toBe(
+      "/state/issues/acme/blog.json",
+    );
+  });
+
+  test("answers the viewer as the one that reads", () => {
+    expect(answer(FILE).data.viewer).toEqual({ id: VIEWER_USER_ID });
+  });
+
+  test("answers the repository with the name that it has", () => {
+    expect(answer(FILE).data.repository).toMatchObject({
+      id: fakeNodeId("acme/blog"),
+      nameWithOwner: "acme/blog",
+    });
+  });
+
+  test("answers an Issue that the viewer labeled", () => {
+    expect(answer(FILE).data.repository.issues.nodes).toEqual([
+      {
+        id: "I_1",
+        number: 7,
+        url: "https://github.com/acme/blog/issues/7",
+        title: "Add search",
+        body: "Search the posts.",
+        lastEditedAt: null,
+        editor: null,
+        labels: { nodes: [{ name: "afk-agent" }] },
+        timelineItems: {
+          pageInfo: { hasPreviousPage: false },
+          nodes: [
+            {
+              __typename: "LabeledEvent",
+              createdAt: "2026-12-09T10:00:00Z",
+              label: { name: "afk-agent", updatedAt: "2026-12-09T10:00:00Z" },
+              actor: { __typename: "User", id: VIEWER_USER_ID },
+            },
+          ],
+        },
+        userContentEdits: { totalCount: 0, nodes: [] },
+      },
+    ]);
+  });
+
+  test("answers one page", () => {
+    expect(answer(FILE).data.repository.issues.pageInfo).toEqual({
+      hasNextPage: false,
+      endCursor: null,
+    });
+  });
+
+  test("answers no Issue for a repository without a file", () => {
+    expect(answer(undefined).data.repository.issues.nodes).toEqual([]);
+  });
+
+  test("answers the label when the repository has it", () => {
+    expect(answer(FILE, true).data.repository.label).toEqual({
+      id: "L_afk-agent",
+    });
+  });
+
+  test("answers no label when the repository lacks it", () => {
+    expect(answer(FILE, false).data.repository.label).toBeNull();
+  });
+
+  test("answers not found for a repository that is not there", () => {
+    expect(issuesAnswer(CALL, [], FILE, true).exitCode).toBe(1);
+  });
+
+  test("still answers the viewer for a repository that is not there", () => {
+    expect(
+      JSON.parse(issuesAnswer(CALL, [], FILE, true).stdout).data.viewer,
+    ).toEqual({ id: VIEWER_USER_ID });
+  });
+});
+
+describe("parseIssuesFile", () => {
+  test("reads the Issues", () => {
+    expect(
+      parseIssuesFile(
+        '{"issues":[{"id":"I_1","number":1,"title":"T","body":"B","labeledAt":"2026-12-09T10:00:00Z"}]}',
+      ).issues,
+    ).toHaveLength(1);
+  });
+
+  test("fails on a misspelled key instead of answering nothing", () => {
+    expect(() => parseIssuesFile('{"issue":[]}')).toThrow();
   });
 });

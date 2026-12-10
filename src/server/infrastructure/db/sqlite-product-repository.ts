@@ -20,6 +20,10 @@ import {
   isRepositoryCheckResult,
   type RepositoryCheck,
 } from "@/server/domain/github-cache";
+import {
+  checkIssueLabelPrefix,
+  type LabeledProduct,
+} from "@/server/domain/issue-label";
 import { type ProductExtension, restoreProduct } from "@/server/domain/product";
 import { judgeRepositoryAddition } from "@/server/domain/repository-addition";
 import {
@@ -29,7 +33,7 @@ import {
 } from "@/server/domain/repository-identity";
 import { judgeRepositoryRemoval } from "@/server/domain/repository-removal";
 import { isRunResult, type RunResult } from "@/server/domain/run";
-import type { Result } from "@/server/domain/validation";
+import type { FieldError, Result } from "@/server/domain/validation";
 import {
   isWorkItemStatus,
   type WorkItemStatus,
@@ -80,13 +84,35 @@ function lastCheckOf(row: {
   return { result: row.checkResult, checkedAt: row.checkedAt };
 }
 
+// 不正な値の行を指す文。行の ID と、理由を並べる。
+function invalidRowText(id: string, errors: readonly FieldError[]): string {
+  const reasons = errors
+    .map((error) => `${error.field} ${error.code}`)
+    .join(", ");
+  return `Invalid product row ${id}: ${reasons}`;
+}
+
 // 不正な値の行を黙って飛ばさず、行の ID を付けて止める。API は 500 を返す。
 function unwrap<T>(result: Result<T>, id: string): T {
   if (result.ok) return result.value;
-  const reasons = result.errors
-    .map((error) => `${error.field} ${error.code}`)
-    .join(", ");
-  throw new Error(`Invalid product row ${id}: ${reasons}`);
+  throw new Error(invalidRowText(id, result.errors));
+}
+
+// 読み戻した接頭辞を、決まりに合うか確かめる。NULL は、決めていないものとして読む。
+// 空文字は持たない(保存の前に NULL にする)ので、空文字の行は、ほかの不正な値と同じく例外にする。
+// 接頭辞は、ラベルを見る読み出し(`listLabeledProducts`)だけが読む。壊れた行が、プロダクトの一般の読み出し(`findById`)を止めないため。
+function checkStoredPrefix(row: {
+  readonly issueLabelPrefix: string | null;
+}): Result<string | null> {
+  if (row.issueLabelPrefix === null) return { ok: true, value: null };
+  return checkIssueLabelPrefix(row.issueLabelPrefix, "issueLabelPrefix");
+}
+
+function readIssueLabelPrefix(row: {
+  readonly id: string;
+  readonly issueLabelPrefix: string | null;
+}): string | null {
+  return unwrap(checkStoredPrefix(row), row.id);
 }
 
 // 拡張リポジトリの2つの列を、値に戻す。2つとも NULL なら結んでいない。
@@ -221,6 +247,38 @@ function liveWorkItemsOf(
     });
 }
 
+// 生きているプロダクトを、リポジトリと一緒に、作った順に読む。接頭辞は、行のまま返し、読む側が確かめる。
+// プロダクトごとに読まず、生きているプロダクトのリポジトリを1回で読んで分ける(`list` と同じ)。
+function readLabeledRows(db: AppDatabase) {
+  const rows = db
+    .select({
+      id: products.id,
+      name: products.name,
+      issueLabelPrefix: products.issueLabelPrefix,
+    })
+    .from(products)
+    .where(ALIVE)
+    .orderBy(asc(products.createdAt), asc(products.id))
+    .all();
+  const registered = db
+    .select({
+      productId: repositories.productId,
+      fullName: repositories.fullName,
+      githubId: repositories.githubId,
+    })
+    .from(repositories)
+    .innerJoin(products, and(eq(products.id, repositories.productId), ALIVE))
+    .orderBy(...REPOSITORY_ORDER)
+    .all();
+  const byProduct = Map.groupBy(registered, (row) => row.productId);
+  return rows.map((row) => ({
+    row,
+    repositories: (byProduct.get(row.id) ?? []).map(
+      ({ fullName, githubId }) => ({ fullName, githubId }),
+    ),
+  }));
+}
+
 /**
  * SQLite に保存する `ProductRepository` を作る。
  *
@@ -318,7 +376,12 @@ export function createSqliteProductRepository(
         .where(eq(repositories.productId, id))
         .orderBy(...REPOSITORY_ORDER)
         .all();
-      return { ...values, repositories: registered, extension, workItemCount };
+      return {
+        ...values,
+        repositories: registered,
+        extension,
+        workItemCount,
+      };
     },
 
     rename(id, name, updatedAt) {
@@ -744,6 +807,47 @@ export function createSqliteProductRepository(
         },
         { behavior: "immediate" },
       );
+    },
+
+    setIssueLabelPrefix(productId, prefix) {
+      const written = db
+        .update(products)
+        .set({ issueLabelPrefix: prefix })
+        .where(and(eq(products.id, productId), ALIVE))
+        .returning({ id: products.id })
+        .all();
+      return written.length > 0 ? "set" : "not_found";
+    },
+
+    listLabeledProducts() {
+      return readLabeledRows(db).map(({ row, repositories }) => ({
+        id: row.id,
+        name: row.name,
+        issueLabelPrefix: readIssueLabelPrefix(row),
+        repositories,
+      }));
+    },
+
+    listIntakeProducts() {
+      const products: LabeledProduct[] = [];
+      const unreadable: { id: string; reason: string }[] = [];
+      for (const { row, repositories } of readLabeledRows(db)) {
+        const prefix = checkStoredPrefix(row);
+        if (prefix.ok) {
+          products.push({
+            id: row.id,
+            name: row.name,
+            issueLabelPrefix: prefix.value,
+            repositories,
+          });
+        } else {
+          unreadable.push({
+            id: row.id,
+            reason: invalidRowText(row.id, prefix.errors),
+          });
+        }
+      }
+      return { products, unreadable };
     },
 
     listRegisteredRepositories() {

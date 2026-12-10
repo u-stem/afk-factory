@@ -1,0 +1,312 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { sql } from "drizzle-orm";
+
+import type {
+  IssueIntakeStore,
+  IssueLocation,
+} from "@/server/application/ports/issue-intake-store";
+import type { NewWorkItem } from "@/server/domain/work-item";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+
+const LABELED_AT = new Date("2026-12-09T10:00:00.000Z");
+const LATER_LABELED_AT = new Date("2026-12-09T12:00:00.000Z");
+const NOW = new Date("2026-12-09T13:00:00.000Z");
+const LATER = new Date("2026-12-09T14:00:00.000Z");
+
+let db: AppDatabase;
+let store: IssueIntakeStore;
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+  store = createSqliteIssueIntakeStore(db);
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+function issue(id = "I_1", overrides: Partial<IssueLocation> = {}) {
+  return {
+    id,
+    repository: "acme/blog",
+    repositoryId: "R_1",
+    number: 7,
+    url: `https://github.com/acme/blog/issues/7`,
+    ...overrides,
+  };
+}
+
+function item(id = "item-1", overrides: Partial<NewWorkItem> = {}) {
+  return {
+    id,
+    title: "Add search",
+    kind: "feature",
+    description: "Search the posts.",
+    productId: null,
+    repository: null,
+    source: "github_issue",
+    status: "todo",
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...overrides,
+  } satisfies NewWorkItem;
+}
+
+function add(
+  overrides: { issue?: IssueLocation; item?: NewWorkItem; at?: Date } = {},
+) {
+  return store.addItem({
+    issue: overrides.issue ?? issue(),
+    item: overrides.item ?? item(),
+    labeledAt: LABELED_AT,
+    at: overrides.at ?? NOW,
+  });
+}
+
+function itemCount(): unknown {
+  return db.values(sql`SELECT count(*) FROM work_items`)[0]?.[0];
+}
+
+describe("addItem", () => {
+  test("adds the work item with the origin of the Issue", () => {
+    add();
+
+    expect(
+      db.values(sql`SELECT id, source, status, title FROM work_items`),
+    ).toEqual([["item-1", "github_issue", "todo", "Add search"]]);
+  });
+
+  test("records the Issue as added and ties it to the work item", () => {
+    add();
+
+    expect(store.findRecords(["I_1"]).get("I_1")).toEqual({
+      disposition: "added",
+      declineReason: null,
+      labeledAt: LABELED_AT,
+      workItemId: "item-1",
+    });
+  });
+
+  test("keeps where the Issue is for the later steps", () => {
+    add();
+
+    expect(
+      db.values(
+        sql`SELECT repository_full_name, repository_github_id, number, url FROM github_issues`,
+      ),
+    ).toEqual([
+      ["acme/blog", "R_1", 7, "https://github.com/acme/blog/issues/7"],
+    ]);
+  });
+
+  test("returns added", () => {
+    expect(add()).toBe("added");
+  });
+
+  test("adds nothing for an Issue that was added before", () => {
+    add();
+
+    add({ item: item("item-2") });
+
+    expect(itemCount()).toBe(1);
+  });
+
+  test("returns already_added for an Issue that was added before", () => {
+    add();
+
+    expect(add({ item: item("item-2") })).toBe("already_added");
+  });
+
+  test("keeps the record of an Issue whose work item was deleted for good", () => {
+    add();
+    db.run(sql`UPDATE github_issues SET work_item_id = NULL`);
+
+    expect(add({ item: item("item-2") })).toBe("already_added");
+  });
+
+  test("turns the record of a declined Issue into an added one", () => {
+    store.recordDeclined(issue(), {
+      reason: "edited_by_other",
+      labeledAt: LABELED_AT,
+      at: NOW,
+    });
+
+    add({ at: LATER });
+
+    expect(store.findRecords(["I_1"]).get("I_1")).toEqual({
+      disposition: "added",
+      declineReason: null,
+      labeledAt: LABELED_AT,
+      workItemId: "item-1",
+    });
+  });
+
+  test("leaves no work item when the record cannot be written", () => {
+    db.run(
+      sql`CREATE TRIGGER fail_record BEFORE INSERT ON github_issues BEGIN SELECT RAISE(ABORT, 'no'); END`,
+    );
+
+    expect(() => add()).toThrow();
+    expect(itemCount()).toBe(0);
+  });
+
+  test("leaves no record when the work item cannot be written", () => {
+    createSqliteWorkItemRepository(db).add(item("item-1"));
+
+    expect(() => add()).toThrow();
+    expect(store.findRecords(["I_1"]).size).toBe(0);
+  });
+
+  test("numbers the work items one after another", () => {
+    add();
+    add({ issue: issue("I_2", { number: 8 }), item: item("item-2") });
+
+    expect(
+      db.values(sql`SELECT id, number FROM work_items ORDER BY number`),
+    ).toEqual([
+      ["item-1", 1],
+      ["item-2", 2],
+    ]);
+  });
+});
+
+describe("findByWorkItem", () => {
+  test("returns the Issue that the work item came from", () => {
+    add();
+
+    expect(store.findByWorkItem("item-1")).toEqual(issue());
+  });
+
+  test("returns undefined for a work item that did not come from an Issue", () => {
+    createSqliteWorkItemRepository(db).add(item("item-9", { source: "ui" }));
+
+    expect(store.findByWorkItem("item-9")).toBeUndefined();
+  });
+
+  test("returns undefined once the link was cleared", () => {
+    add();
+    db.run(sql`UPDATE github_issues SET work_item_id = NULL`);
+
+    expect(store.findByWorkItem("item-1")).toBeUndefined();
+  });
+});
+
+describe("recordDeclined", () => {
+  const decision = {
+    reason: "edited_by_other",
+    labeledAt: LABELED_AT,
+    at: NOW,
+  } as const;
+
+  test("records a declined Issue with the reason", () => {
+    store.recordDeclined(issue(), decision);
+
+    expect(store.findRecords(["I_1"]).get("I_1")).toEqual({
+      disposition: "declined",
+      declineReason: "edited_by_other",
+      labeledAt: LABELED_AT,
+      workItemId: null,
+    });
+  });
+
+  test("records that the time of the label event was not known", () => {
+    store.recordDeclined(issue(), { ...decision, labeledAt: null });
+
+    expect(store.findRecords(["I_1"]).get("I_1")?.labeledAt).toBeNull();
+  });
+
+  test("writes the new reason over an older declined record", () => {
+    store.recordDeclined(issue(), decision);
+
+    store.recordDeclined(issue(), {
+      reason: "labeled_by_other",
+      labeledAt: LATER_LABELED_AT,
+      at: LATER,
+    });
+
+    expect(store.findRecords(["I_1"]).get("I_1")).toEqual({
+      disposition: "declined",
+      declineReason: "labeled_by_other",
+      labeledAt: LATER_LABELED_AT,
+      workItemId: null,
+    });
+  });
+
+  test("keeps where the Issue is when it moved", () => {
+    store.recordDeclined(issue(), decision);
+
+    store.recordDeclined(issue("I_1", { repository: "acme/news" }), decision);
+
+    expect(
+      db.values(sql`SELECT repository_full_name FROM github_issues`),
+    ).toEqual([["acme/news"]]);
+  });
+
+  test("does not write over an added record", () => {
+    add();
+
+    store.recordDeclined(issue(), decision);
+
+    expect(store.findRecords(["I_1"]).get("I_1")?.disposition).toBe("added");
+  });
+});
+
+describe("findRecords", () => {
+  test("returns only the Issues that have a record", () => {
+    add();
+
+    expect([...store.findRecords(["I_1", "I_2"]).keys()]).toEqual(["I_1"]);
+  });
+
+  test("returns nothing for no ids", () => {
+    expect(store.findRecords([]).size).toBe(0);
+  });
+
+  test("reads more ids than one query holds", () => {
+    add();
+    const ids = Array.from({ length: 1200 }, (_, index) => `X_${index}`);
+
+    expect([...store.findRecords([...ids, "I_1"]).keys()]).toEqual(["I_1"]);
+  });
+
+  test("throws for a row with a disposition it does not know", () => {
+    add();
+    db.run(sql`UPDATE github_issues SET disposition = 'pending'`);
+
+    expect(() => store.findRecords(["I_1"])).toThrow(
+      "Invalid github issue row I_1: disposition invalid_value",
+    );
+  });
+
+  test("throws for a row with a decline reason it does not know", () => {
+    store.recordDeclined(issue(), {
+      reason: "edited_by_other",
+      labeledAt: LABELED_AT,
+      at: NOW,
+    });
+    db.run(sql`UPDATE github_issues SET decline_reason = 'other'`);
+
+    expect(() => store.findRecords(["I_1"])).toThrow(
+      "Invalid github issue row I_1: declineReason invalid_value",
+    );
+  });
+
+  test("throws for a declined row with no reason", () => {
+    store.recordDeclined(issue(), {
+      reason: "edited_by_other",
+      labeledAt: LABELED_AT,
+      at: NOW,
+    });
+    db.run(sql`UPDATE github_issues SET decline_reason = NULL`);
+
+    expect(() => store.findRecords(["I_1"])).toThrow(
+      "Invalid github issue row I_1: declineReason invalid_value",
+    );
+  });
+});

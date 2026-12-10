@@ -23,7 +23,7 @@
 | `product_id`  | text    | 属するプロダクト。`products.id` への外部キー。NULL なら未定                                                                          |
 | `repository`  | text    | 選んだリポジトリの正式な表記（`owner/name`）。NULL なら選んでいない                                                                  |
 | `finished_at` | integer | 完了か中止になった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                      |
-| `source`      | text    | 作った入口。NOT NULL。既定値 `ui`。`ui`（画面）、`mcp`（MCP の入口）、`cli`（CLI）                                                   |
+| `source`      | text    | 作った入口。NOT NULL。既定値 `ui`。`ui`（画面）、`mcp`（MCP の入口）、`cli`（CLI）、`github_issue`（GitHub の Issue）                |
 
 - `number` は、作業項目を作った順に 1 から振る
   - 振るのは保存先で、追加と同じトランザクションの中で `counters` の値を進めて使う
@@ -90,6 +90,7 @@
 | `deleted_at`          | integer | 削除の印を付けた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら生きているプロダクト                                              |
 | `extension_full_name` | text    | 拡張リポジトリの、GitHub が返した正式な `owner/name`。NULL なら結んでいない                                                      |
 | `extension_github_id` | text    | 拡張リポジトリの GitHub の ID（GraphQL のノードの ID）。NULL なら結んでいない                                                    |
+| `issue_label_prefix`  | text    | Issue のラベルの接頭辞。NULL なら、ファクトリー全体の接頭辞（`factory_settings.issue_label_prefix`）を使う                       |
 
 - `name` は、生きている行の中で一意にする（`deleted_at IS NULL` の部分 UNIQUE インデックス）
   - 消したプロダクトと同じ名前を、新しく付けられるようにするため
@@ -105,6 +106,20 @@
   - 複数のプロダクトが、同じ拡張リポジトリを持ってよい
   - 名前は、結んだときの正式な表記のままにする
     - 改名には追従しない
+- `issue_label_prefix` の決まりは、domain の `issue-label.ts` にある
+  - 空文字は持たない
+    - 空は、保存の前に NULL にする
+  - 変えても `updated_at` は進めない
+    - `updated_at` は、名前を最後に変えた時刻であるため
+  - 読み戻した値が決まりを外れているときは、例外にする
+    - 空文字の行も、NULL として読まずに、例外にする
+  - 読むのは、ラベルを見る次の2つの読み出しだけである
+    - `listLabeledProducts`: 壊れた行があれば、例外にする
+    - `listIntakeProducts`: 壊れた行を除いて、ID と理由を一緒に返す
+      - Issue から作業項目を足す回が使う
+      - 壊れた1つの行が、ほかのプロダクトの Issue を止めないため
+  - プロダクトの一般の読み出し（`findById`）には含めない
+    - 壊れた行が、作業項目の追加や実行を止めないため
 
 ### repositories
 
@@ -570,6 +585,60 @@
   - 外部キーの子の列で、作業項目と実行を完全に消すときの、外部キーの確かめと行の削除が、表を総なめにしないため
 - 作業項目を完全に消すときは、その項目の受け取り記録も消す（消す順は「削除」を参照）
 
+### github_issues
+
+| 列                     | 型      | 意味                                                                                                          |
+| ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
+| `github_node_id`       | text    | 主キー。Issue の ID（GraphQL のノードの ID）                                                                  |
+| `repository_full_name` | text    | Issue があるリポジトリの、GitHub が返した正式な `owner/name`。NOT NULL                                        |
+| `repository_github_id` | text    | Issue があるリポジトリの ID（GraphQL のノードの ID）。NOT NULL                                                |
+| `number`               | integer | Issue の番号。NOT NULL                                                                                        |
+| `url`                  | text    | Issue の URL。NOT NULL                                                                                        |
+| `disposition`          | text    | 扱い。NOT NULL。値は `added`、`declined`                                                                      |
+| `decline_reason`       | text    | 断った理由。NULL なら、作業項目にした行                                                                       |
+| `labeled_at`           | integer | 使うラベルの出来事のうち、一番新しい時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、読めなかった             |
+| `work_item_id`         | text    | 作業項目にした行の作業項目。`work_items.id` への外部キー。一意。NULL なら、断った行か、作業項目を消した後の行 |
+| `decided_at`           | integer | 扱いを最後に決めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                              |
+
+- ファクトリーが扱いを決めた Issue を、1件1行で持つ
+  - 書くのは、Issue から作業項目を足す回である（[pipeline.md](../factory/pipeline.md) の「Issue からの追加」）
+  - 作業項目にした Issue と、断った Issue を、同じ表に書く
+- `disposition` の値は、domain が決める（`IssueDisposition`）
+  - CHECK 制約は付けない（「列と制約の決まり」）
+  - `added` は、作業項目にした Issue である
+  - `declined` は、断った Issue である
+  - 読み戻した値が正しくないときは、例外にする
+- `decline_reason` の値は、domain が決める（`IssueDeclineReason`）
+  - CHECK 制約は付けない（「列と制約の決まり」）
+  - 断った行は、理由を必ず持つ
+  - 値は次のとおりである
+    - `label_missing`: 読んだ Issue に、探したラベルが付いていなかった
+    - `unverifiable`: 確かめに要る情報が、読めなかったか、足りなかった
+    - `labeled_by_other`: ラベルを付けたのが、ログインしているユーザーではない
+    - `edited_by_other`: ラベルを付けた後に、ほかの人が本文を編集した
+    - `edited_just_before`: ラベルを付ける直前に、ほかの人が本文を編集した
+    - `retitled_by_other`: ラベルを付けた後に、ほかの人がタイトルを変えた
+    - `retitled_just_before`: ラベルを付ける直前に、ほかの人がタイトルを変えた
+    - `title_empty`: 見えない文字を除いたタイトルが空である
+    - `title_too_long`: タイトルが長すぎる
+    - `body_too_long`: 本文が長すぎる
+- 作業項目にした Issue は、二度と足さない
+  - ラベルを外して付け直しても、作業項目を消しても、行は残す
+  - 断った行は、ラベルを付け直したときだけ、書き換える
+    - 今のラベルの出来事が、`labeled_at` より新しいときである（`shouldJudgeIssue`）
+    - ラベルは、Issue に付いている、使うどのラベルでもよい
+- 作業項目と記録は、1つのトランザクションで書く
+  - 作業項目だけが残ると、同じ Issue から、作業項目がもう1つできるため
+- `work_item_id` は、作業項目と Issue を1対1にする
+  - 一意の索引を置く
+    - NULL は重ならない
+  - 外部キーの子の列だが、行は表の主キーで引くので、ほかの索引は置かない
+  - 作業項目を完全に消すときは、行を消さずに、NULL にする
+    - 作業項目を消した後も、その Issue を二度と足さないため
+- リポジトリの名前と ID は、Issue を読んだときに GitHub が返した値を持つ
+  - 登録したリポジトリの行は指さない
+  - リポジトリを外しても、行は残す
+
 ### github_posts
 
 | 列                  | 型      | 意味                                                                                             |
@@ -743,13 +812,19 @@
 | `weekly_usage_threshold_percent` | integer | 週の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL。既定値 90 |
 | `review_backlog_limit`           | integer | PR の確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL   |
 | `keep_awake`                     | integer | 実行の間と待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1      |
+| `issue_label_prefix`             | text    | Issue のラベルの接頭辞。NOT NULL。既定値 `afk`                              |
+| `issue_intake`                   | integer | Issue から作業項目を足すか。NOT NULL。0 か 1。既定値 0                      |
 
 - ファクトリー全体で 1 行だけを持つ
 - 行がないときは、既定値として扱う
   - 既定値と値の範囲は、domain の `factory-settings.ts` にある
   - 行は、最初に設定を変えたときに足す
-- `keep_awake` と `weekly_usage_threshold_percent` には、既定値を付ける
-  - 行のある表に NOT NULL の列を、1つのマイグレーションで足すため
+- 次の列には、既定値を付ける
+  - `keep_awake`
+  - `weekly_usage_threshold_percent`
+  - `issue_label_prefix`
+  - `issue_intake`
+  - 理由は、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
 
 ### counters
@@ -812,6 +887,11 @@
     - 修正依頼の中身（`change_request_entries`）
     - 修正依頼（`change_requests`）
     - 受け取り記録（`github_comments`）
+  - 同じトランザクションで、Issue の記録（`github_issues`）の `work_item_id` を、NULL にする
+    - 行は消さない
+      - その Issue を二度と足さないため
+    - 作業項目を消す前に行う
+      - 外部キーが、作業項目の削除を止めるため
   - この順に消すのは、次の外部キーが親の削除を止めるため
     - 入力待ちの止まりが、実行と作業項目を指す
     - 履歴と修正依頼が、実行と作業項目を指す

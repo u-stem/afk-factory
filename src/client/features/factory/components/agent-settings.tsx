@@ -15,19 +15,23 @@ import {
   FieldError,
   SaveButton,
 } from "@/client/components/form-feedback";
+import { IssueLabelField } from "@/client/components/issue-label-field";
 import { Phrases } from "@/client/components/phrases";
 import { SettingRow } from "@/client/components/setting-row";
 import { SwitchSettingRow } from "@/client/components/switch-setting-row";
 import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
 import type { Factory } from "@/client/features/factory/api/factory-api";
+import { updateFactorySettings } from "@/client/features/factory/api/factory-api";
 import {
   type NumberSettingField,
   useSettingForm,
 } from "@/client/features/factory/hooks/use-setting-form";
+import { issueLabelFailureMessages } from "@/client/features/factory/lib/setting-errors";
 import { usageLines } from "@/client/features/factory/lib/usage";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { useSavedTextField } from "@/client/hooks/use-saved-text-field";
 import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
 import { isComposing } from "@/client/lib/keyboard";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
@@ -247,6 +251,30 @@ function NumberSettingRow<Field extends NumberSettingField>({
   );
 }
 
+/**
+ * 「Issue のラベル」の行。接頭辞の欄と「保存」を置く。
+ *
+ * 欄の後ろに、固定の末尾を付けて見せる(`IssueLabelField`)。プロダクトが自分の接頭辞を決めていなければ、この接頭辞を使う。
+ */
+function IssueLabelRow({ prefix, suffix }: { prefix: string; suffix: string }) {
+  const rowTitleId = useId();
+  const field = useSavedTextField({
+    loaded: prefix,
+    save: (text) => updateFactorySettings({ issueLabelPrefix: text }),
+    failureMessages: issueLabelFailureMessages,
+  });
+
+  return (
+    <SettingRow
+      labelId={rowTitleId}
+      title="Issue のラベル"
+      description="足す Issue に付けるラベルです。"
+    >
+      <IssueLabelField field={field} labelId={rowTitleId} suffix={suffix} />
+    </SettingRow>
+  );
+}
+
 /** 「ログイン」の行。状態の文と、ログインが要るときのコマンドの箱を置く。 */
 function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
   const rowTitleId = useId();
@@ -289,9 +317,11 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
 function AgentSettingRows({
   factory,
   keepAwake,
+  issueIntake,
 }: {
   factory: Factory;
   keepAwake: SwitchState;
+  issueIntake: SwitchState;
 }) {
   // ログインの期限と、枠が戻る時刻の書き方(今日か)を、1分ごとに見直す。
   const now = new Date(useMinuteClock(true));
@@ -327,6 +357,17 @@ function AgentSettingRows({
         initial={settings}
       />
       {/* スイッチは、押したらすぐ保存する(「保存」は置かない)。ログインの行は、ページの最後に置く。 */}
+      {/* 「Issue からの追加」は、それが使うラベルの行の上に置く。入れると何が起きるかを、先に読めるようにするため。 */}
+      <SwitchSettingRow
+        title="Issue からの追加"
+        description="ラベルを付けた Issue から、作業項目を足します。"
+        checked={issueIntake.checked}
+        onCheckedChange={(next) => void issueIntake.setChecked(next)}
+      />
+      <IssueLabelRow
+        prefix={settings.issueLabelPrefix}
+        suffix={factory.issueLabelSuffix}
+      />
       <SwitchSettingRow
         title="スリープの防止"
         description="実行が進んでいる間、Mac がスリープしないようにします。"
@@ -371,23 +412,29 @@ function AgentSettingsLoadFailed() {
 }
 
 /**
- * 設定の画面の「エージェント」のページの本文。1回の実行の上限、着手を控える使用率、PR の確認待ちの上限、スリープの防止、claude のログインの行を置く。
+ * 設定の画面の「エージェント」のページの本文。1回の実行の上限、着手を控える使用率、PR の確認待ちの上限、Issue からの追加、Issue のラベル、スリープの防止、claude のログインの行を置く。
  *
- * 数の欄は、行ごとに「保存」で保存する(`useSettingForm`)。スイッチ(スリープの防止)は、押したらすぐ保存する(`useSwitchState`)。
+ * 数の欄と Issue のラベルの欄は、行ごとに「保存」で保存する(`useSettingForm`、`useSavedTextField`)。スイッチ(Issue からの追加、スリープの防止)は、押したらすぐ保存する(`useFactorySwitch`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
- * `keepAwake` は、「スリープの防止」の入切。アプリの枠が持ち、コマンドパレットと共有する。
+ * `keepAwake` は、「スリープの防止」の入切。`issueIntake` は、「Issue からの追加」の入切。どちらもアプリの枠が持ち、コマンドパレットと共有する。
  */
 export function AgentSettings({
   factory,
   keepAwake,
+  issueIntake,
 }: {
   factory: Factory | null;
   keepAwake: SwitchState;
+  issueIntake: SwitchState;
 }) {
   return factory === null ? (
     <AgentSettingsLoadFailed />
   ) : (
-    <AgentSettingRows factory={factory} keepAwake={keepAwake} />
+    <AgentSettingRows
+      factory={factory}
+      keepAwake={keepAwake}
+      issueIntake={issueIntake}
+    />
   );
 }

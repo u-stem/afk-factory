@@ -1,0 +1,1 @@
+ALTER TABLE `factory_settings` ADD `issue_label_prefix` text DEFAULT 'afk' NOT NULL;

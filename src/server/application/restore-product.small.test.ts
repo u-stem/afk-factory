@@ -26,6 +26,9 @@ function setUp(result: "restored" | "not_found" | "name_taken") {
     listLiveExtensions: () => [],
     renameExtension: () => {},
     listWorkRepositories: () => [],
+    setIssueLabelPrefix: () => "set",
+    listLabeledProducts: () => [],
+    listIntakeProducts: () => ({ products: [], unreadable: [] }),
   };
   return createRestoreProduct({ repository });
 }
