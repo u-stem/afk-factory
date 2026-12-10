@@ -73,6 +73,7 @@ const RUN: Run = {
   originRunId: null,
   baseSha: null,
   pushedSha: null,
+  targetSha: null,
   report: null,
   reportUnreadable: false,
 };
@@ -268,12 +269,13 @@ function setUp(options: Options = {}) {
         if (options.removeFails === true) throw new Error("locked");
       },
       currentBranch: async () => RUN.branch,
-      commitsSince: async () =>
+      commitsBetween: async () =>
         options.committed === true
           ? [{ sha: "c".repeat(40), message: "x" }]
           : [],
       pullRequestCommits: async () => ({ ok: true, commits: [] }),
-      branchHead: async () => undefined,
+      branchHead: async () =>
+        options.committed === true ? "c".repeat(40) : undefined,
       isClean: async () => options.clean ?? true,
       changesSince: async () => {
         throw new Error("an investigation is not verified");
@@ -289,6 +291,8 @@ function setUp(options: Options = {}) {
       blobSizes: async () => new Map(),
       changedPaths: async () => [],
       isAncestor: async () => false,
+      mergeBase: async () => undefined,
+      firstParentCommits: async () => [],
       restoreWorktree: async () => {},
       isIgnored: async () => false,
     },

@@ -144,10 +144,12 @@ async function conclude(
 ): Promise<void> {
   const { deps, run, stop, worktree, base } = context;
   stop.check();
-  if (
-    (await deps.git.commitsSince(worktree, base)).length > 0 ||
-    !(await deps.git.isClean(worktree))
-  ) {
+  // ブランチの先頭を SHA で1回読み、その SHA から、参照のない一時のリポジトリでコミットを数える。
+  const tip = await deps.git.branchHead(worktree, run.branch);
+  const committed =
+    tip !== undefined &&
+    (await deps.git.commitsBetween(run.repository, base, tip)).length > 0;
+  if (committed || !(await deps.git.isClean(worktree))) {
     await deps.git.writePatch(
       worktree,
       base,
