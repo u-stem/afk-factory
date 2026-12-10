@@ -106,8 +106,8 @@ async function changeProblems(
   context: RunContext,
   head: string,
 ): Promise<readonly Problem[]> {
-  const { deps, worktree, sha } = context;
-  const changes = await deps.git.changesSince(worktree, sha, head);
+  const { deps, run, sha } = context;
+  const changes = await deps.git.changesSince(run.repository, sha, head);
   const outside = changes
     .filter(
       (change) =>

@@ -232,6 +232,8 @@ function setUp(options: Options = {}) {
   const readPaths: string[] = [];
   const ciReads: string[] = [];
   const ignoreChecks: boolean[] = [];
+  const diffRepositories: string[] = [];
+  const mergeBaseCalls: string[] = [];
   const nextHead = sequence(options.heads ?? [], { text: "agent" });
   const run =
     options.run ??
@@ -315,7 +317,10 @@ function setUp(options: Options = {}) {
       // ブランチの先頭は、次に読むコミットの並びの最後。
       branchHead: async () => commitsNow().at(-1)?.sha,
       isClean: async () => nextClean(),
-      changesSince: async () => nextChanges(),
+      changesSince: async (fullName) => {
+        diffRepositories.push(fullName);
+        return nextChanges();
+      },
       writePatch: async () => {},
       treeDiff: async () => [],
       listSymlinks: async () => [],
@@ -323,7 +328,10 @@ function setUp(options: Options = {}) {
       blobSizes: async () => new Map(),
       changedPaths: async () => options.changedPaths,
       isAncestor: async () => false,
-      mergeBase: async () => undefined,
+      mergeBase: async (_fullName, first) => {
+        mergeBaseCalls.push(first);
+        return undefined;
+      },
       firstParentCommits: async () => [],
       restoreWorktree: async () => {},
       isIgnored: async (_path, _relativePath, ignoringIndex) => {
@@ -458,6 +466,8 @@ function setUp(options: Options = {}) {
     readPaths,
     ciReads,
     ignoreChecks,
+    diffRepositories,
+    mergeBaseCalls,
     latest: (): RunChanges =>
       updates.reduce<RunChanges>(
         (all, changes) => ({ ...all, ...changes }),
@@ -613,6 +623,26 @@ describe("a setup item", () => {
       );
     });
 
+    test("does not look for a pull request base when it continues, even for a run that records a tip of the default branch", async () => {
+      const world = setUp({
+        run: {
+          ...RUN,
+          startSha: SHA,
+          defaultBranch: "trunk",
+          phase: "implementing",
+          sessionId: "session-0",
+          extensions: "[]",
+          originRunId: "run-0",
+          baseSha: "c".repeat(40),
+          targetSha: "d".repeat(40),
+        },
+      });
+
+      await world.start();
+
+      expect(world.mergeBaseCalls).toEqual([]);
+    });
+
     test("continues the session of a paused run with the continue prompt", async () => {
       const world = setUp({
         run: {
@@ -755,6 +785,16 @@ describe("a setup item", () => {
         await world.start();
 
         expect(world.statuses).toEqual(["in_review"]);
+      });
+
+      test("reads the changes from the clone of the repository, not from the worktree", async () => {
+        const world = setUp({
+          changes: [[CONFIG_CHANGE, change("A", "CLAUDE.md")]],
+        });
+
+        await world.start();
+
+        expect(new Set(world.diffRepositories)).toEqual(new Set(["acme/blog"]));
       });
 
       test("fails when the agent changed another file", async () => {
