@@ -41,16 +41,20 @@ export type PullRequestConflictNotice = {
   readonly resolution: PullRequestConflictResolution;
 };
 
+// 衝突の解消の依頼の種別。サーバーの `CONFLICT_ENTRY_KINDS`(`server/domain/change-request.ts`)と同じ並びである。
+// `shared` はサーバーの層を import できないので写している。食い違わないことは、テストが種別ごとに確かめる。
+const CONFLICT_ENTRY_KINDS: readonly string[] = ["conflict"];
+
 /**
  * 並んでいる修正依頼が、衝突の解消を含むかを答える。
  *
  * @param entries 並んでいる依頼の中身。
- * @returns 衝突の解消の中身(`conflict`)があれば true。
+ * @returns 衝突の解消の中身があれば true。
  */
 export function asksToResolveConflict(
   entries: readonly { readonly kind: string }[],
 ): boolean {
-  return entries.some((entry) => entry.kind === "conflict");
+  return entries.some((entry) => CONFLICT_ENTRY_KINDS.includes(entry.kind));
 }
 
 /**

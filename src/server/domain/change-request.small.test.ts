@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  asksOnlyToResolveConflict,
   asksToResolveConflict,
   type ChangeRequestEntryKind,
   type ChangeRequestReplyKind,
@@ -9,6 +10,7 @@ import {
   HUMAN_ENTRY_KINDS,
   isChangeRequestEntryKind,
   isChangeRequestReplyKind,
+  isConflictEntryKind,
   isHumanEntryKind,
   judgeChangeRequest,
   judgeNoCommitEnding,
@@ -246,5 +248,35 @@ describe("asksToResolveConflict", () => {
 
   test("is false for no entry", () => {
     expect(asksToResolveConflict([])).toBe(false);
+  });
+});
+
+describe("isConflictEntryKind", () => {
+  test.each<[ChangeRequestEntryKind, boolean]>([
+    ["conflict", true],
+    ["screen", false],
+    ["review_comment", false],
+    ["review", false],
+    ["issue_comment", false],
+  ])("answers for %p", (kind, expected) => {
+    expect(isConflictEntryKind(kind)).toBe(expected);
+  });
+});
+
+describe("asksOnlyToResolveConflict", () => {
+  test("is true when every entry asks to resolve the conflict", () => {
+    expect(
+      asksOnlyToResolveConflict([{ kind: "conflict" }, { kind: "conflict" }]),
+    ).toBe(true);
+  });
+
+  test("is false when an entry is of another kind", () => {
+    expect(
+      asksOnlyToResolveConflict([{ kind: "conflict" }, { kind: "screen" }]),
+    ).toBe(false);
+  });
+
+  test("is false for no entry", () => {
+    expect(asksOnlyToResolveConflict([])).toBe(false);
   });
 });

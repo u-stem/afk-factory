@@ -64,8 +64,22 @@ export function isHumanEntryKind(
   return HUMAN_ENTRY_KINDS.some((human) => human === kind);
 }
 
+/** 衝突の解消の依頼の、中身の種別。 */
+export const CONFLICT_ENTRY_KINDS = ["conflict"] as const;
+
 /**
- * 依頼の中身が、衝突の解消の依頼(`conflict`)を含むかを答える。
+ * 依頼の中身の種別が、衝突の解消の依頼かを答える。
+ *
+ * 「衝突の解消の依頼か」の判断は、この関数が決める。種別を `conflict` と比べて決めない。
+ *
+ * @param kind 依頼の中身の種別。
+ */
+export function isConflictEntryKind(kind: ChangeRequestEntryKind): boolean {
+  return CONFLICT_ENTRY_KINDS.some((conflict) => conflict === kind);
+}
+
+/**
+ * 依頼の中身が、衝突の解消の依頼を含むかを答える。
  *
  * 「衝突の解消を頼んだか」の判断は、この関数が決める。種別を `conflict` と比べて決めない。
  * 画面の同じ判断(`src/shared/pull-request-conflict-text.ts` の `asksToResolveConflict`)は、サーバーの型を使えないので、別に持つ。
@@ -76,7 +90,24 @@ export function isHumanEntryKind(
 export function asksToResolveConflict(
   entries: readonly { readonly kind: ChangeRequestEntryKind }[],
 ): boolean {
-  return entries.some((entry) => entry.kind === "conflict");
+  return entries.some((entry) => isConflictEntryKind(entry.kind));
+}
+
+/**
+ * 依頼の中身が、衝突の解消の依頼だけでできているかを答える。
+ *
+ * ほかの中身(質問や直し)がなければ、衝突がもうないとき、エージェントを起こす用がない。
+ *
+ * @param entries 依頼の中身。
+ * @returns 中身がなければ false。
+ */
+export function asksOnlyToResolveConflict(
+  entries: readonly { readonly kind: ChangeRequestEntryKind }[],
+): boolean {
+  return (
+    entries.length > 0 &&
+    entries.every((entry) => isConflictEntryKind(entry.kind))
+  );
 }
 
 /** 衝突の解消の依頼(`conflict`)の中身の文。人が書かず、いつも同じ文である。 */

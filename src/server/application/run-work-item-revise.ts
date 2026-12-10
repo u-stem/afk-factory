@@ -44,6 +44,7 @@ import {
   verifyWithFixes,
 } from "@/server/application/run-work-item-verify";
 import {
+  asksOnlyToResolveConflict,
   asksToResolveConflict,
   type ChangeRequest,
   CONFLICT_GONE_REPLY_BODY,
@@ -96,11 +97,7 @@ function rejectUntrustedHead(
 
 // 依頼が、衝突の解消の依頼(`conflict`)だけでできているか。ほかの中身(質問や直し)がなければ、衝突がもうないとき、エージェントを起こす用がない。
 function asksOnlyToResolve(request: ChangeRequest | undefined): boolean {
-  return (
-    request !== undefined &&
-    request.entries.length > 0 &&
-    request.entries.every((entry) => entry.kind === "conflict")
-  );
+  return request !== undefined && asksOnlyToResolveConflict(request.entries);
 }
 
 // 失敗の詳細に書く、GitHub が答えたブランチの名前の長さの上限(コードポイントの数)。
