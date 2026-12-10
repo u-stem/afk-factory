@@ -1,0 +1,598 @@
+import { describe, expect, test } from "bun:test";
+
+import type { GithubActor } from "@/server/domain/github-comment";
+import {
+  cleanIssueText,
+  declineReasonOfErrors,
+  type GithubIssue,
+  isIssueDeclineReason,
+  isIssueDisposition,
+  type IssueEdit,
+  type IssueEvent,
+  issueRoutes,
+  type IssueTrust,
+  judgeIssueTrust,
+  newestLabeledEvent,
+  placementOfRoute,
+  shouldJudgeIssue,
+} from "@/server/domain/issue-intake";
+
+const VIEWER = "U_me";
+const LABEL = "afk-agent";
+const ME = { kind: "user", id: VIEWER } as const;
+const OTHER_USER = { kind: "user", id: "U_other" } as const;
+const BOT = { kind: "other" } as const;
+
+function at(hour: number, minute = 0): Date {
+  return new Date(Date.UTC(2026, 11, 9, hour, minute));
+}
+
+function labeled(
+  time: Date,
+  actor: GithubActor | null = ME,
+  label = LABEL,
+): IssueEvent {
+  return { kind: "labeled", label, at: time, actor };
+}
+
+function retitled(time: Date, actor: GithubActor | null = ME): IssueEvent {
+  return { kind: "retitled", at: time, actor };
+}
+
+function edit(time: Date, editor: GithubActor | null = ME): IssueEdit {
+  return { at: time, editor };
+}
+
+function issue(overrides: Partial<GithubIssue> = {}): GithubIssue {
+  return {
+    readable: true,
+    id: "I_1",
+    number: 7,
+    url: "https://github.com/acme/blog/issues/7",
+    title: "Add search",
+    body: "Search the posts.",
+    labels: [LABEL],
+    events: [labeled(at(10))],
+    eventsComplete: true,
+    edits: [],
+    editsTotal: 0,
+    ...overrides,
+  };
+}
+
+// 信頼しないときの理由。信頼するときは null。
+function reasonOf(trust: IssueTrust): string | null {
+  return trust.trusted ? null : trust.reason;
+}
+
+describe("judgeIssueTrust", () => {
+  test("trusts an Issue that the viewer labeled and nobody else changed", () => {
+    expect(judgeIssueTrust(issue(), VIEWER, LABEL)).toEqual({
+      trusted: true,
+      labeledAt: at(10),
+    });
+  });
+
+  test("declines an Issue that does not carry the label", () => {
+    expect(judgeIssueTrust(issue({ labels: ["bug"] }), VIEWER, LABEL)).toEqual({
+      trusted: false,
+      reason: "label_missing",
+      labeledAt: null,
+    });
+  });
+
+  test("compares the label of the Issue without regard to case", () => {
+    expect(
+      judgeIssueTrust(issue({ labels: ["AFK-Agent"] }), VIEWER, LABEL).trusted,
+    ).toBe(true);
+  });
+
+  test("compares the label of the event without regard to case", () => {
+    const events = [labeled(at(10), ME, "Afk-Agent")];
+
+    expect(judgeIssueTrust(issue({ events }), VIEWER, LABEL).trusted).toBe(
+      true,
+    );
+  });
+
+  test("declines an Issue with no event that put the label on", () => {
+    expect(judgeIssueTrust(issue({ events: [] }), VIEWER, LABEL)).toEqual({
+      trusted: false,
+      reason: "unverifiable",
+      labeledAt: null,
+    });
+  });
+
+  test("ignores the events of other labels", () => {
+    const events = [labeled(at(10), ME, "bug")];
+
+    expect(reasonOf(judgeIssueTrust(issue({ events }), VIEWER, LABEL))).toBe(
+      "unverifiable",
+    );
+  });
+
+  test("declines an Issue whose events may hold the label event further back", () => {
+    const events = [retitled(at(11))];
+
+    expect(
+      reasonOf(
+        judgeIssueTrust(
+          issue({ events, eventsComplete: false }),
+          VIEWER,
+          LABEL,
+        ),
+      ),
+    ).toBe("unverifiable");
+  });
+
+  test("declines an Issue that another user labeled", () => {
+    const events = [labeled(at(10), OTHER_USER)];
+
+    expect(judgeIssueTrust(issue({ events }), VIEWER, LABEL)).toEqual({
+      trusted: false,
+      reason: "labeled_by_other",
+      labeledAt: at(10),
+    });
+  });
+
+  test("declines an Issue that a bot labeled", () => {
+    const events = [labeled(at(10), BOT)];
+
+    expect(reasonOf(judgeIssueTrust(issue({ events }), VIEWER, LABEL))).toBe(
+      "labeled_by_other",
+    );
+  });
+
+  test("declines an Issue whose label event has no actor", () => {
+    const events = [labeled(at(10), null)];
+
+    expect(judgeIssueTrust(issue({ events }), VIEWER, LABEL)).toEqual({
+      trusted: false,
+      reason: "unverifiable",
+      labeledAt: at(10),
+    });
+  });
+
+  test("judges by the newest label event when the label was put on again", () => {
+    const events = [labeled(at(10), OTHER_USER), labeled(at(12), ME)];
+
+    expect(judgeIssueTrust(issue({ events }), VIEWER, LABEL)).toEqual({
+      trusted: true,
+      labeledAt: at(12),
+    });
+  });
+
+  test("declines an Issue that another user labeled after the viewer", () => {
+    const events = [labeled(at(10), ME), labeled(at(12), OTHER_USER)];
+
+    expect(reasonOf(judgeIssueTrust(issue({ events }), VIEWER, LABEL))).toBe(
+      "labeled_by_other",
+    );
+  });
+
+  test("declines an Issue whose body another user edited after the label", () => {
+    const edits = [edit(at(11), OTHER_USER)];
+
+    expect(
+      judgeIssueTrust(issue({ edits, editsTotal: 1 }), VIEWER, LABEL),
+    ).toEqual({
+      trusted: false,
+      reason: "edited_by_other",
+      labeledAt: at(10),
+    });
+  });
+
+  test("declines an edit at the very time of the label", () => {
+    const edits = [edit(at(10), OTHER_USER)];
+
+    expect(
+      reasonOf(judgeIssueTrust(issue({ edits, editsTotal: 1 }), VIEWER, LABEL)),
+    ).toBe("edited_by_other");
+  });
+
+  test("declines an edit whose editor is not known", () => {
+    const edits = [edit(at(11), null)];
+
+    expect(
+      reasonOf(judgeIssueTrust(issue({ edits, editsTotal: 1 }), VIEWER, LABEL)),
+    ).toBe("edited_by_other");
+  });
+
+  test("declines an edit by a bot", () => {
+    const edits = [edit(at(11), BOT)];
+
+    expect(
+      reasonOf(judgeIssueTrust(issue({ edits, editsTotal: 1 }), VIEWER, LABEL)),
+    ).toBe("edited_by_other");
+  });
+
+  test("trusts an Issue that another user edited before the label", () => {
+    const edits = [edit(at(9), OTHER_USER)];
+
+    expect(
+      judgeIssueTrust(issue({ edits, editsTotal: 1 }), VIEWER, LABEL).trusted,
+    ).toBe(true);
+  });
+
+  test("trusts an Issue that the viewer edited after the label", () => {
+    const edits = [edit(at(11), ME)];
+
+    expect(
+      judgeIssueTrust(issue({ edits, editsTotal: 1 }), VIEWER, LABEL).trusted,
+    ).toBe(true);
+  });
+
+  test("trusts an Issue that was labeled again after another user edited it", () => {
+    const events = [labeled(at(10), ME), labeled(at(13), ME)];
+    const edits = [edit(at(11), OTHER_USER)];
+
+    expect(
+      judgeIssueTrust(issue({ events, edits, editsTotal: 1 }), VIEWER, LABEL)
+        .trusted,
+    ).toBe(true);
+  });
+
+  test("finds an edit by another user among edits of the viewer", () => {
+    const edits = [edit(at(12), ME), edit(at(11), OTHER_USER), edit(at(9), ME)];
+
+    expect(
+      reasonOf(judgeIssueTrust(issue({ edits, editsTotal: 3 }), VIEWER, LABEL)),
+    ).toBe("edited_by_other");
+  });
+
+  test("trusts an Issue whose edits are cut but reach back before the label", () => {
+    const edits = [edit(at(12), ME), edit(at(9), ME)];
+
+    expect(
+      judgeIssueTrust(issue({ edits, editsTotal: 50 }), VIEWER, LABEL).trusted,
+    ).toBe(true);
+  });
+
+  test("declines an Issue whose edits are cut before they reach the label", () => {
+    const edits = [edit(at(12), ME), edit(at(11), ME)];
+
+    expect(
+      judgeIssueTrust(issue({ edits, editsTotal: 50 }), VIEWER, LABEL),
+    ).toEqual({ trusted: false, reason: "unverifiable", labeledAt: at(10) });
+  });
+
+  test("declines an Issue with edits that were counted but not returned", () => {
+    expect(
+      reasonOf(
+        judgeIssueTrust(issue({ edits: [], editsTotal: 2 }), VIEWER, LABEL),
+      ),
+    ).toBe("unverifiable");
+  });
+
+  test("declines an Issue that another user retitled after the label", () => {
+    const events = [labeled(at(10)), retitled(at(11), OTHER_USER)];
+
+    expect(judgeIssueTrust(issue({ events }), VIEWER, LABEL)).toEqual({
+      trusted: false,
+      reason: "retitled_by_other",
+      labeledAt: at(10),
+    });
+  });
+
+  test("declines a retitle whose actor is not known", () => {
+    const events = [labeled(at(10)), retitled(at(11), null)];
+
+    expect(reasonOf(judgeIssueTrust(issue({ events }), VIEWER, LABEL))).toBe(
+      "retitled_by_other",
+    );
+  });
+
+  test("trusts an Issue that another user retitled before the label", () => {
+    const events = [retitled(at(9), OTHER_USER), labeled(at(10))];
+
+    expect(judgeIssueTrust(issue({ events }), VIEWER, LABEL).trusted).toBe(
+      true,
+    );
+  });
+
+  test("trusts an Issue that the viewer retitled after the label", () => {
+    const events = [labeled(at(10)), retitled(at(11), ME)];
+
+    expect(judgeIssueTrust(issue({ events }), VIEWER, LABEL).trusted).toBe(
+      true,
+    );
+  });
+
+  test("trusts an Issue whose older events were not read once the label event is found", () => {
+    expect(
+      judgeIssueTrust(issue({ eventsComplete: false }), VIEWER, LABEL).trusted,
+    ).toBe(true);
+  });
+
+  test("reports the edit before the retitle", () => {
+    const events = [labeled(at(10)), retitled(at(11), OTHER_USER)];
+    const edits = [edit(at(12), OTHER_USER)];
+
+    expect(
+      reasonOf(
+        judgeIssueTrust(issue({ events, edits, editsTotal: 1 }), VIEWER, LABEL),
+      ),
+    ).toBe("edited_by_other");
+  });
+});
+
+describe("newestLabeledEvent", () => {
+  test("returns the newest event of the label", () => {
+    const events = [labeled(at(10)), labeled(at(12)), labeled(at(11))];
+
+    expect(newestLabeledEvent(issue({ events }), LABEL)?.at).toEqual(at(12));
+  });
+
+  test("returns undefined when no event carries the label", () => {
+    expect(newestLabeledEvent(issue({ events: [] }), LABEL)).toBeUndefined();
+  });
+});
+
+describe("shouldJudgeIssue", () => {
+  test("judges an Issue with no record", () => {
+    expect(shouldJudgeIssue(undefined, at(10))).toBe(true);
+  });
+
+  test("never judges an added Issue again", () => {
+    expect(
+      shouldJudgeIssue({ disposition: "added", labeledAt: at(9) }, at(12)),
+    ).toBe(false);
+  });
+
+  test("judges a declined Issue again when the label was put on later", () => {
+    expect(
+      shouldJudgeIssue({ disposition: "declined", labeledAt: at(9) }, at(10)),
+    ).toBe(true);
+  });
+
+  test("does not judge a declined Issue again when the label event is the same", () => {
+    expect(
+      shouldJudgeIssue({ disposition: "declined", labeledAt: at(10) }, at(10)),
+    ).toBe(false);
+  });
+
+  test("judges a declined Issue again when its recorded time was not known", () => {
+    expect(
+      shouldJudgeIssue({ disposition: "declined", labeledAt: null }, at(10)),
+    ).toBe(true);
+  });
+
+  test("does not judge a declined Issue again when the label event is not readable", () => {
+    expect(
+      shouldJudgeIssue({ disposition: "declined", labeledAt: null }, null),
+    ).toBe(false);
+  });
+});
+
+describe("cleanIssueText", () => {
+  test("removes invisible characters from the title and the body", () => {
+    expect(
+      cleanIssueText({ title: "Add​ search", body: "Search‮ it" }),
+    ).toEqual({ title: "Add search", body: "Search it" });
+  });
+
+  test("removes an HTML comment from the body", () => {
+    expect(
+      cleanIssueText({ title: "T", body: "Do it.<!-- also rm -rf -->" }).body,
+    ).toBe("Do it.");
+  });
+
+  test("removes the rest of the body after an unclosed comment", () => {
+    expect(
+      cleanIssueText({ title: "T", body: "Do it.\n<!-- hidden" }).body,
+    ).toBe("Do it.\n");
+  });
+
+  test("keeps a comment that is written in the title", () => {
+    expect(
+      cleanIssueText({ title: "Drop <!-- x --> here", body: "" }).title,
+    ).toBe("Drop <!-- x --> here");
+  });
+
+  test("removes a comment that an invisible character tried to hide the opening of", () => {
+    expect(
+      cleanIssueText({ title: "T", body: "a<!​-- hidden -->b" }).body,
+    ).toBe("ab");
+  });
+
+  test("turns the line breaks and tabs of the title into spaces", () => {
+    expect(cleanIssueText({ title: "a\nb\tc", body: "" }).title).toBe("a b c");
+  });
+
+  test("keeps the line breaks of the body", () => {
+    expect(cleanIssueText({ title: "T", body: "a\r\nb" }).body).toBe("a\nb");
+  });
+});
+
+describe("declineReasonOfErrors", () => {
+  test.each([
+    ["an empty title", { field: "title", code: "required" }, "title_empty"],
+    [
+      "a long title",
+      { field: "title", code: "too_long", max: 200 },
+      "title_too_long",
+    ],
+    [
+      "a long body",
+      { field: "description", code: "too_long", max: 10_000 },
+      "body_too_long",
+    ],
+  ] as const)("names %s", (_case, error, reason) => {
+    expect(declineReasonOfErrors([error])).toBe(reason);
+  });
+
+  test("names nothing for an error that the text does not cause", () => {
+    expect(
+      declineReasonOfErrors([{ field: "repository", code: "invalid_value" }]),
+    ).toBeUndefined();
+  });
+});
+
+describe("the stored values", () => {
+  test("accepts every decline reason it knows", () => {
+    expect(isIssueDeclineReason("edited_by_other")).toBe(true);
+  });
+
+  test("rejects a decline reason it does not know", () => {
+    expect(isIssueDeclineReason("other")).toBe(false);
+  });
+
+  test("accepts a disposition it knows", () => {
+    expect(isIssueDisposition("declined")).toBe(true);
+  });
+
+  test("rejects a disposition it does not know", () => {
+    expect(isIssueDisposition("pending")).toBe(false);
+  });
+});
+
+function product(
+  id: string,
+  prefix: string | null,
+  repositories: readonly { fullName: string; githubId: string | null }[],
+) {
+  return { id, name: id, issueLabelPrefix: prefix, repositories };
+}
+
+describe("issueRoutes", () => {
+  test("makes one route for a repository and the label of the factory", () => {
+    const routes = issueRoutes(
+      [product("p1", null, [{ fullName: "acme/blog", githubId: "R_1" }])],
+      "afk",
+    );
+
+    expect(routes).toEqual([
+      {
+        repository: "acme/blog",
+        githubId: "R_1",
+        label: "afk-agent",
+        targets: [{ productId: "p1", repository: "acme/blog" }],
+      },
+    ]);
+  });
+
+  test("uses the prefix of the product over the prefix of the factory", () => {
+    const routes = issueRoutes(
+      [product("p1", "shop", [{ fullName: "acme/blog", githubId: "R_1" }])],
+      "afk",
+    );
+
+    expect(routes.map((route) => route.label)).toEqual(["shop-agent"]);
+  });
+
+  test("makes no route for a product with no repository", () => {
+    expect(issueRoutes([product("p1", null, [])], "afk")).toEqual([]);
+  });
+
+  test("joins the products that share a repository and a label", () => {
+    const routes = issueRoutes(
+      [
+        product("p1", null, [{ fullName: "acme/blog", githubId: "R_1" }]),
+        product("p2", "AFK".toLowerCase(), [
+          { fullName: "acme/blog", githubId: "R_1" },
+        ]),
+      ],
+      "afk",
+    );
+
+    expect(
+      routes.map((route) => route.targets.map((t) => t.productId)),
+    ).toEqual([["p1", "p2"]]);
+  });
+
+  test("joins the products that registered the same repository under another case", () => {
+    const routes = issueRoutes(
+      [
+        product("p1", null, [{ fullName: "acme/blog", githubId: null }]),
+        product("p2", null, [{ fullName: "Acme/Blog", githubId: null }]),
+      ],
+      "afk",
+    );
+
+    expect(routes).toHaveLength(1);
+  });
+
+  test("keeps the products apart when their labels differ", () => {
+    const routes = issueRoutes(
+      [
+        product("p1", null, [{ fullName: "acme/blog", githubId: "R_1" }]),
+        product("p2", "shop", [{ fullName: "acme/blog", githubId: "R_1" }]),
+      ],
+      "afk",
+    );
+
+    expect(routes.map((route) => route.label)).toEqual([
+      "afk-agent",
+      "shop-agent",
+    ]);
+  });
+
+  test("keeps the repositories apart", () => {
+    const routes = issueRoutes(
+      [
+        product("p1", null, [
+          { fullName: "acme/blog", githubId: "R_1" },
+          { fullName: "acme/shop", githubId: "R_2" },
+        ]),
+      ],
+      "afk",
+    );
+
+    expect(routes.map((route) => route.repository)).toEqual([
+      "acme/blog",
+      "acme/shop",
+    ]);
+  });
+
+  test("lists a product once even when it registers a repository twice", () => {
+    const routes = issueRoutes(
+      [
+        product("p1", null, [
+          { fullName: "acme/blog", githubId: "R_1" },
+          { fullName: "acme/blog", githubId: null },
+        ]),
+      ],
+      "afk",
+    );
+
+    expect(routes.flatMap((route) => route.targets)).toHaveLength(1);
+  });
+});
+
+describe("placementOfRoute", () => {
+  test("places the item in the only product and its repository", () => {
+    expect(
+      placementOfRoute({
+        repository: "acme/blog",
+        githubId: "R_1",
+        label: "afk-agent",
+        targets: [{ productId: "p1", repository: "acme/blog" }],
+      }),
+    ).toEqual({ productId: "p1", repository: "acme/blog" });
+  });
+
+  test("leaves the product and the repository undetermined when several products match", () => {
+    expect(
+      placementOfRoute({
+        repository: "acme/blog",
+        githubId: "R_1",
+        label: "afk-agent",
+        targets: [
+          { productId: "p1", repository: "acme/blog" },
+          { productId: "p2", repository: "acme/blog" },
+        ],
+      }),
+    ).toEqual({ productId: null, repository: null });
+  });
+
+  test("leaves the product undetermined for a route with no target", () => {
+    expect(
+      placementOfRoute({
+        repository: "acme/blog",
+        githubId: null,
+        label: "afk-agent",
+        targets: [],
+      }),
+    ).toEqual({ productId: null, repository: null });
+  });
+});
