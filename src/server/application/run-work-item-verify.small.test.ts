@@ -46,6 +46,27 @@ describe("verifyWithFixes", () => {
   });
 });
 
+describe("verifyWithFixes on a branch that has not moved", () => {
+  test("fails with no_commits when the branch is still at the range base", async () => {
+    const { context } = setUp();
+    const unmoved = {
+      ...context,
+      deps: {
+        ...context.deps,
+        git: {
+          ...context.deps.git,
+          branchHead: async () => BASE,
+          commitsBetween: async () => [],
+        },
+      },
+    };
+
+    expect(verifyWithFixes(unmoved)).rejects.toMatchObject({
+      kind: "no_commits",
+    });
+  });
+});
+
 describe("verifyWithFixes without a branch", () => {
   test("fails with no_commits when the branch cannot be read", async () => {
     const { context } = setUp();

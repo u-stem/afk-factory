@@ -292,8 +292,11 @@ type Options = {
   stopDuring?: "agent";
   /** エージェントの起動で投げる例外。 */
   agentError?: Error;
-  /** 検証の後に読むブランチの先頭。省くと、次に読むコミットの並びの最後。 */
-  branchHead?: string | undefined;
+  /**
+   * ブランチの先頭を読むたびに返す SHA。尽きたら最後の値を返し続ける。undefined は、ブランチがない。
+   * コミットの並び(`commits`)とは別に決める。省くと、次に読むコミットの並びの最後。
+   */
+  branchHeads?: readonly (string | undefined)[];
   /**
    * 答えを頼むたびに、エージェントが返す答え。undefined は、決まった形でない答え。
    * 尽きたら最後の値を返し続ける。省くと、最初の依頼の中身を「直した」と答える。
@@ -351,20 +354,23 @@ function setUp(options: Options = {}) {
   // 今の答えの頼みに、エージェントが返した答え。
   let currentReplies: readonly EntryReplyDraft[] | undefined;
   const recordedReplies: { replies: readonly EntryReply[]; at: Date }[] = [];
-  const nextCommits = sequence(options.commits ?? [], [NEW_COMMIT_SIGNED]);
   const commandResults = new Map(
     Object.entries(options.commandResults ?? {}).map(([command, results]) => [
       command,
       sequence(results, true),
     ]),
   );
-  // ブランチの先頭を読むたびに、次の `commitsBetween` が返す並びの先頭を答える。先頭の読み出しの直後に、並びを1回読むため。
-  let upcoming: readonly { sha: string; message: string }[] | undefined;
-  const upcomingCommits = () => {
-    upcoming ??= nextCommits();
-    return upcoming;
-  };
-  let branchReads = 0;
+  // `commitsBetween` が呼ばれるたびに、次の並びを返す。尽きたら最後の並びを返し続ける。
+  const commitStates = options.commits ?? [];
+  let commitCalls = 0;
+  const commitsNow = (): readonly { sha: string; message: string }[] =>
+    commitStates[Math.min(commitCalls, commitStates.length - 1)] ?? [
+      NEW_COMMIT_SIGNED,
+    ];
+  const nextBranchHead =
+    options.branchHeads === undefined
+      ? undefined
+      : sequence<string | undefined>(options.branchHeads, undefined);
   const itemStatus = options.itemStatus ?? "running";
   const { deps: base } = fakeContext(NOW);
   const git: GitWorkspace = {
@@ -418,23 +424,25 @@ function setUp(options: Options = {}) {
     currentBranch: async () => BRANCH,
     commitsBetween: async (_fullName, base, head) => {
       sinceBase.push([base, head]);
-      const commits = upcomingCommits();
-      upcoming = undefined;
+      const commits = commitsNow();
+      commitCalls += 1;
       return commits;
     },
-    // `options.branchHead` は、検証の後に読むブランチの先頭。1回目の読み出し(検証)には効かせない。
-    branchHead: async () => {
-      branchReads += 1;
-      return "branchHead" in options && branchReads >= 2
-        ? options.branchHead
-        : upcomingCommits().at(-1)?.sha;
-    },
+    branchHead: async () =>
+      nextBranchHead === undefined
+        ? commitsNow().at(-1)?.sha
+        : nextBranchHead(),
     isClean: async () => options.clean ?? true,
-    changesSince: async (_path, from, to) => {
+    changesSince: async (_fullName, from, to) => {
       diffs.push([from, to]);
-      return from === REMOTE_HEAD
-        ? (options.addedChanges ?? [])
-        : (options.prChanges ?? options.addedChanges ?? []);
+      // 範囲の起点からの差分は、この実行が足した変更。PR の基点(着手のコミットか、取り込んだ後の基点)からの差分は、PR ぜんたいの変更。
+      if (from === REMOTE_HEAD) return options.addedChanges ?? [];
+      if (from === START || from === MERGED) {
+        return options.prChanges ?? options.addedChanges ?? [];
+      }
+      throw new Error(
+        `changesSince was asked from an unexpected commit: ${from}`,
+      );
     },
     listSymlinks: async (_fullName, sha) =>
       (options.links?.[sha] ?? []).map((path) => ({ path })),
@@ -1037,7 +1045,7 @@ describe("a revision run", () => {
 
   describe("when the agent adds no commit", () => {
     // 作業ツリーが手つかずで、ブランチの先頭が範囲の起点のまま。
-    const UNTOUCHED: Options = { commits: [[]], branchHead: REMOTE_HEAD };
+    const UNTOUCHED: Options = { commits: [[]], branchHeads: [REMOTE_HEAD] };
     const answer = (entry: number): EntryReplyDraft => ({
       entry,
       kind: "answer",
@@ -1222,7 +1230,7 @@ describe("a revision run", () => {
     });
 
     test("fails with no_commits without asking when the branch is not at the range base", async () => {
-      const world = setUp({ ...UNTOUCHED, branchHead: "f".repeat(40) });
+      const world = setUp({ ...UNTOUCHED, branchHeads: ["f".repeat(40)] });
 
       await world.start();
 
@@ -1233,7 +1241,7 @@ describe("a revision run", () => {
     });
 
     test("fails with no_commits without asking when the branch cannot be read", async () => {
-      const world = setUp({ ...UNTOUCHED, branchHead: undefined });
+      const world = setUp({ ...UNTOUCHED, branchHeads: [undefined] });
 
       await world.start();
 
@@ -1486,7 +1494,7 @@ describe("a revision run", () => {
       ],
       [
         "the branch moved after verification",
-        { branchHead: "9".repeat(40) },
+        { branchHeads: [NEW_COMMIT, "9".repeat(40)] },
         "publish_failed",
       ],
       [

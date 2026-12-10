@@ -316,8 +316,11 @@ type Options = {
   heads?: readonly { branch: string | null }[];
   changes?: readonly TreeChange[];
   symlinks?: readonly SymlinkEntry[];
-  /** push の直前に読む、ブランチの先頭の SHA。省くと、最後に読んだコミットの並びの最後(HEAD)。 */
-  branchHead?: { sha: string | undefined };
+  /**
+   * ブランチの先頭を読むたびに返す SHA。尽きたら最後の値を返し続ける。undefined は、ブランチがない。
+   * コミットの並び(`commits`)とは別に決める。省くと、次に読むコミットの並びの最後。
+   */
+  branchHeads?: readonly (string | undefined)[];
   push?: { ok: boolean; detail: string };
   create?: CreateResult;
   removeWorktree?: () => Promise<void>;
@@ -401,14 +404,17 @@ function setUp(options: Options = {}) {
     ]),
   );
   const nextOutcome = sequence(options.outcomes ?? [], completed());
-  const nextCommits = sequence(options.commits ?? [], [SIGNED_COMMIT]);
-  // ブランチの先頭を読むたびに、次の `commitsBetween` が返す並びの先頭を答える。先頭の読み出しの直後に、並びを1回読むため。
-  let upcoming: Commits | undefined;
-  const upcomingCommits = () => {
-    upcoming ??= nextCommits();
-    return upcoming;
-  };
-  let branchReads = 0;
+  // `commitsBetween` が呼ばれるたびに、次の並びを返す。尽きたら最後の並びを返し続ける。
+  const commitStates: readonly Commits[] = options.commits ?? [];
+  let commitCalls = 0;
+  const commitsNow = (): Commits =>
+    commitStates[Math.min(commitCalls, commitStates.length - 1)] ?? [
+      SIGNED_COMMIT,
+    ];
+  const nextBranchHead =
+    options.branchHeads === undefined
+      ? undefined
+      : sequence<string | undefined>(options.branchHeads, undefined);
   const nextClean = sequence(options.clean ?? [], true);
   const nextHead = sequence(options.heads ?? [], { branch: RUN.branch });
   const nextExtensionChange = sequence(options.extensionChanges ?? [], {
@@ -491,18 +497,15 @@ function setUp(options: Options = {}) {
         }),
       currentBranch: async () => nextHead().branch,
       commitsBetween: async () => {
-        const commits = upcomingCommits();
-        upcoming = undefined;
+        const commits = commitsNow();
+        commitCalls += 1;
         return commits;
       },
       pullRequestCommits: async () => ({ ok: true, commits: [] }),
-      // `options.branchHead` は、検証の後に読むブランチの先頭。1回目の読み出し(検証)には効かせない。
-      branchHead: async () => {
-        branchReads += 1;
-        return options.branchHead !== undefined && branchReads >= 2
-          ? options.branchHead.sha
-          : upcomingCommits().at(-1)?.sha;
-      },
+      branchHead: async () =>
+        nextBranchHead === undefined
+          ? commitsNow().at(-1)?.sha
+          : nextBranchHead(),
       isClean: async () => {
         stopAt("isClean");
         return nextClean();
@@ -1215,6 +1218,14 @@ describe("createRunWorkItem", () => {
   describe("verification", () => {
     test("fails with no_commits when the agent made no commits", async () => {
       const world = setUp({ commits: [[]] });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("no_commits");
+    });
+
+    test("fails with no_commits when the branch is still at the range base", async () => {
+      const world = setUp({ commits: [[]], branchHeads: [SHA] });
 
       await world.start();
 
@@ -2104,7 +2115,7 @@ describe("createRunWorkItem", () => {
     ])(
       "fails with publish_failed without pushing when the branch moved right before the push (%s)",
       async (_case, sha, now) => {
-        const world = setUp({ branchHead: { sha } });
+        const world = setUp({ branchHeads: [SIGNED_COMMIT.sha, sha] });
 
         await world.start();
 

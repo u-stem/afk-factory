@@ -249,15 +249,15 @@ function setUp(options: Options = {}) {
     ]),
   );
   const nextChanges = sequence(options.changes ?? [], [CONFIG_CHANGE]);
-  const nextCommits = sequence(options.commits ?? [], [SIGNED_COMMIT]);
   const nextClean = sequence(options.clean ?? [], true);
   const nextOutcome = sequence(options.outcomes ?? [], completed());
-  // ブランチの先頭を読むたびに、次の `commitsBetween` が返す並びの先頭を答える。先頭の読み出しの直後に、並びを1回読むため。
-  let upcoming: Commits | undefined;
-  const upcomingCommits = () => {
-    upcoming ??= nextCommits();
-    return upcoming;
-  };
+  // `commitsBetween` が呼ばれるたびに、次の並びを返す。尽きたら最後の並びを返し続ける。
+  const commitStates: readonly Commits[] = options.commits ?? [];
+  let commitCalls = 0;
+  const commitsNow = (): Commits =>
+    commitStates[Math.min(commitCalls, commitStates.length - 1)] ?? [
+      SIGNED_COMMIT,
+    ];
   const reads: Readonly<Record<string, RepoConfigRead>> = options.reads ?? {};
 
   const runWorkItem = createRunWorkItem({
@@ -307,12 +307,13 @@ function setUp(options: Options = {}) {
       removeWorktree: async () => {},
       currentBranch: async () => RUN.branch,
       commitsBetween: async () => {
-        const commits = upcomingCommits();
-        upcoming = undefined;
+        const commits = commitsNow();
+        commitCalls += 1;
         return commits;
       },
       pullRequestCommits: async () => ({ ok: true, commits: [] }),
-      branchHead: async () => upcomingCommits().at(-1)?.sha,
+      // ブランチの先頭は、次に読むコミットの並びの最後。
+      branchHead: async () => commitsNow().at(-1)?.sha,
       isClean: async () => nextClean(),
       changesSince: async () => nextChanges(),
       writePatch: async () => {},
