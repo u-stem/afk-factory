@@ -435,6 +435,8 @@ function requestOf(context: RunContext): ChangeRequest {
  *
  * コミットがなく、作業ツリーが手つかずのときだけ、成功で終われる(`finishWithoutCommits`)。
  * 手つかずでなければ、コミットがないことは、これまでどおり `no_commits` の失敗である。
+ * 衝突の解消の実行(衝突の印の入ったコミットの上で始めた実行)は、手つかずで終えても、成功にしない。衝突が残るため、`conflict_unresolved` の失敗にする。
+ * 答えと見送りも、解消の代わりにならない。
  *
  * @param context 作業を終えた、修正の実行。
  */
@@ -448,6 +450,14 @@ export async function reviseWork(context: RunContext): Promise<void> {
       error.kind === "no_commits" &&
       (await untouched(context))
     ) {
+      // 衝突の解消の実行は、衝突の印の入ったコミット(M0)の上で始まる。何も足さずに終えるのは、衝突が残ったままである。
+      // 答えや見送りで終えると、人には、頼みに答えたように見える。衝突の解消の依頼は、コミットで解消させるので、失敗にする。
+      if (context.resolution !== null) {
+        throw new RunFailure(
+          "conflict_unresolved",
+          "the agent made no commits, so the conflicts of the merge are still in the branch",
+        );
+      }
       await finishWithoutCommits(context);
       return;
     }

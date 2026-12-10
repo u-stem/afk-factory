@@ -3060,6 +3060,123 @@ describe("a revision run that resolves a conflict", () => {
   });
 });
 
+describe("a resolution that changes nothing", () => {
+  // 作業ツリーが手つかずで、ブランチの先頭が、ファクトリーが作ったマージのコミット(M0)のまま。衝突の印は、残っている。
+  const UNTOUCHED_RESOLUTION: Options = {
+    ...MERGED_ON_TARGET,
+    commits: [[]],
+    branchHeads: [M0],
+  };
+  const answer = (entry: number): EntryReplyDraft => ({
+    entry,
+    kind: "answer",
+    body: "The conflict is not a conflict.",
+  });
+  const decline = (entry: number): EntryReplyDraft => ({
+    entry,
+    kind: "decline",
+    body: "Out of scope.",
+  });
+
+  test("fails with conflict_unresolved when the agent replies that it answered", async () => {
+    const world = setUp({ ...UNTOUCHED_RESOLUTION, replies: [[answer(1)]] });
+
+    await world.start();
+
+    expect(world.latest().failureKind).toBe("conflict_unresolved");
+  });
+
+  test("fails with conflict_unresolved when the agent replies that it declined", async () => {
+    const world = setUp({ ...UNTOUCHED_RESOLUTION, replies: [[decline(1)]] });
+
+    await world.start();
+
+    expect(world.latest().failureKind).toBe("conflict_unresolved");
+  });
+
+  test("puts the work item back in review for the failure, not as answered or declined", async () => {
+    const world = setUp({ ...UNTOUCHED_RESOLUTION, replies: [[answer(1)]] });
+
+    await world.start();
+
+    expect(world.changes[0]?.[2].reason).toBe("conflict_unresolved");
+  });
+
+  test("tells in the detail that the conflicts are still in the branch", async () => {
+    const world = setUp({ ...UNTOUCHED_RESOLUTION, replies: [[answer(1)]] });
+
+    await world.start();
+
+    expect(world.latest().failureDetail).toBe(
+      "the agent made no commits, so the conflicts of the merge are still in the branch",
+    );
+  });
+
+  test("pushes nothing and keeps the conflict mark", async () => {
+    const world = setUp({ ...UNTOUCHED_RESOLUTION, replies: [[answer(1)]] });
+
+    await world.start();
+
+    expect([world.pushes, world.seals, world.conflictMarks]).toEqual([
+      [],
+      [],
+      [],
+    ]);
+  });
+
+  test("does not ask for the replies of the entries", async () => {
+    const world = setUp({ ...UNTOUCHED_RESOLUTION, replies: [[answer(1)]] });
+
+    await world.start();
+
+    expect(world.recordedReplies).toEqual([]);
+  });
+
+  test("still fails with no_commits when the worktree was changed without a commit", async () => {
+    const world = setUp({ ...UNTOUCHED_RESOLUTION, clean: false });
+
+    await world.start();
+
+    expect(world.latest().failureKind).toBe("no_commits");
+  });
+
+  test("answers a question that was batched with the conflict, when the conflict was resolved by commits", async () => {
+    const world = setUp({
+      ...MERGED_ON_TARGET,
+      request: {
+        ...CONFLICT_REQUEST,
+        entries: [
+          ...CONFLICT_REQUEST.entries,
+          {
+            id: "entry-2",
+            kind: "screen",
+            github: null,
+            body: "Why is it named so?",
+            reply: null,
+          },
+        ],
+      },
+      commits: [[NEW_COMMIT_SIGNED]],
+      markers: [[]],
+      replies: [
+        [{ entry: 1, kind: "fix", body: "Resolved the conflict." }, answer(2)],
+      ],
+    });
+
+    await world.start();
+
+    expect([
+      world.latest().result,
+      world.recordedReplies[0]?.replies.map((reply) => reply.kind),
+      world.pushes,
+    ]).toEqual([
+      "succeeded",
+      ["fix", "answer"],
+      [`acme/blog ${BRANCH} ${SEALED}`],
+    ]);
+  });
+});
+
 describe("the conflict markers that a resolution leaves", () => {
   const AGENT_FIX = {
     ...MERGED_ON_TARGET,

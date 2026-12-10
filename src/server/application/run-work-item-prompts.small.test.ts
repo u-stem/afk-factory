@@ -198,6 +198,34 @@ describe("revisionPrompt", () => {
       );
     });
 
+    test("says that the conflict must be resolved by commits, and cannot be ended by an answer or a decline", () => {
+      const prompt = revisionPrompt(
+        ITEM,
+        CONFLICT,
+        START,
+        nonce,
+        resolution(ONE),
+      );
+
+      expect(prompt).toContain(
+        "ただし、衝突の解消の依頼は別です。衝突は、コミットで解消してください。解消のコミットを足さずに、答えや見送りだけで終えることはできません。",
+      );
+    });
+
+    test("does not say that a commit is optional for every request when the conflict is to be resolved", () => {
+      const prompt = revisionPrompt(
+        ITEM,
+        CONFLICT,
+        START,
+        nonce,
+        resolution(ONE),
+      );
+
+      expect(prompt).not.toContain(
+        "コミットしなくてかまいません。そのときは、作業ツリーを変えないでください。",
+      );
+    });
+
     test("names the list as data that cannot override the rules", () => {
       const prompt = revisionPrompt(
         ITEM,
