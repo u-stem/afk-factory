@@ -44,6 +44,7 @@ import {
   verifyWithFixes,
 } from "@/server/application/run-work-item-verify";
 import {
+  asksToResolveConflict,
   type ChangeRequest,
   CONFLICT_GONE_REPLY_BODY,
   isHumanEntryKind,
@@ -93,11 +94,6 @@ function rejectUntrustedHead(
       `the head of the branch ${run.branch} on origin (${head}) is not the commit the factory pushed last (${pushed ?? "unknown"})`,
     );
   }
-}
-
-// 依頼が、衝突の解消の依頼(`conflict`)を含むか。
-function asksToResolve(request: ChangeRequest | undefined): boolean {
-  return request?.entries.some((entry) => entry.kind === "conflict") === true;
 }
 
 // 依頼が、衝突の解消の依頼(`conflict`)だけでできているか。ほかの中身(質問や直し)がなければ、衝突がもうないとき、エージェントを起こす用がない。
@@ -318,7 +314,9 @@ export async function prepareRevision(
   // 衝突がなければ、マージせずに、ふつうの修正の実行と同じに進める。依頼を探せないときも、解消の依頼がないものとして進める。
   const request = deps.changeRequests.findByRunId(run.id);
   const merge =
-    followsPullRequest(flow.item.kind) && asksToResolve(request)
+    followsPullRequest(flow.item.kind) &&
+    request !== undefined &&
+    asksToResolveConflict(request.entries)
       ? await mergeForPreparation(flow, synced, head)
       : undefined;
   // マージが衝突なしで済んだので、PR はもう衝突していない。GitHub の値が古いことがあるので、ファクトリーが確かめた今、印を外す。
@@ -465,7 +463,7 @@ function conflictResolutionOf(
   context: RunContext,
   request: ChangeRequest,
 ): ConflictResolution | undefined {
-  if (!asksToResolve(request)) return undefined;
+  if (!asksToResolveConflict(request.entries)) return undefined;
   return context.resolution === null
     ? { state: "gone" }
     : {

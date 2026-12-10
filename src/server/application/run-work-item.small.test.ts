@@ -536,7 +536,6 @@ function setUp(options: Options = {}) {
       sealMerge: async () => "0".repeat(40),
       readIdentity: async () => ({ name: "A", email: "a@example.com" }),
       readCommitObject: async () => "",
-      version: async () => ({ major: 2, minor: 56, patch: 0 }),
       supportsMergeResolution: async () => true,
       changedPaths: async () => [],
       isIgnored: async () => false,

@@ -47,7 +47,7 @@ export type PreparedRun = {
   /** プロダクトの拡張リポジトリと、準備のときに決めたコミット。結んでいなければ null。 */
   readonly extension: PinnedExtension | null;
   /** 衝突の解消のために、ファクトリーが自動でマージしたコミットを足場にするときの、マージの材料。ほかは null。 */
-  readonly resolution?: ConflictResolutionContext | null;
+  readonly resolution: ConflictResolutionContext | null;
   readonly usage: RunUsage;
 };
 

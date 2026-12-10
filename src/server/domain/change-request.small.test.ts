@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  asksToResolveConflict,
   type ChangeRequestEntryKind,
   type ChangeRequestReplyKind,
   CONFLICT_ENTRY_BODY,
@@ -222,5 +223,28 @@ describe("entryLocation", () => {
 
   test("has no place for a comment without a file", () => {
     expect(entryLocation(place({ path: null }))).toBeUndefined();
+  });
+});
+
+describe("asksToResolveConflict", () => {
+  test("is true when one of the entries asks to resolve the conflict", () => {
+    expect(
+      asksToResolveConflict([{ kind: "screen" }, { kind: "conflict" }]),
+    ).toBe(true);
+  });
+
+  test("is false for the entries of the other kinds", () => {
+    expect(
+      asksToResolveConflict([
+        { kind: "screen" },
+        { kind: "review_comment" },
+        { kind: "review" },
+        { kind: "issue_comment" },
+      ]),
+    ).toBe(false);
+  });
+
+  test("is false for no entry", () => {
+    expect(asksToResolveConflict([])).toBe(false);
   });
 });

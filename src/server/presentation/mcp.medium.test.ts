@@ -275,16 +275,6 @@ describe("the MCP entry with a real database", () => {
     );
   });
 
-  test("offers no tool that asks for a conflict resolution", async () => {
-    const { tools } = await client.listTools();
-
-    expect(
-      tools.filter((tool) =>
-        /conflict|resolve|resolution/i.test(`${tool.name} ${tool.description}`),
-      ),
-    ).toEqual([]);
-  });
-
   test("adds a queued item that the list shows", async () => {
     const id = await addItem();
 

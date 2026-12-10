@@ -1,4 +1,9 @@
-import type { GitVersion } from "@/server/application/ports/git-workspace";
+/** git の版。 */
+export type GitVersion = {
+  readonly major: number;
+  readonly minor: number;
+  readonly patch: number;
+};
 
 /**
  * `git merge-tree --write-tree` が使える、いちばん古い git の版。

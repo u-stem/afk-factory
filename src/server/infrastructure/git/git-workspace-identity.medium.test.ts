@@ -107,7 +107,7 @@ describe("readIdentity", () => {
   });
 });
 
-describe("version", () => {
+describe("supportsMergeResolution", () => {
   // 偽の git。`git version` にだけ、決めた文を答える。
   function fakeVersion(text: string): Record<string, string> {
     const bin = join(folder, "bin");
@@ -124,25 +124,11 @@ describe("version", () => {
     return { PATH: `${bin}:${process.env.PATH ?? ""}`, HOME: home };
   }
 
-  test("reads the version of the git on the PATH", async () => {
-    expect(await workspace().version()).toMatchObject({
-      major: expect.any(Number),
-      minor: expect.any(Number),
-      patch: expect.any(Number),
-    });
-  });
-
-  test("reads a version that a fake git prints", async () => {
-    expect(
-      await workspace(
-        fakeVersion("git version 2.37.1 (Apple Git-137)"),
-      ).version(),
-    ).toEqual({ major: 2, minor: 37, patch: 1 });
-  });
-
   test("throws for an output that is not a version", async () => {
     expect(
-      await messageOf(workspace(fakeVersion("not a git")).version()),
+      await messageOf(
+        workspace(fakeVersion("not a git")).supportsMergeResolution(),
+      ),
     ).toContain("could not read the version of git");
   });
 

@@ -1160,8 +1160,6 @@ export function createGitWorkspace(options: {
 
     conflictMarkerPaths,
 
-    version,
-
     async supportsMergeResolution() {
       return isAtLeast(await version(), MERGE_TREE_WRITE_TREE_VERSION);
     },

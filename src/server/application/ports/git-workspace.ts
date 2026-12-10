@@ -77,13 +77,6 @@ export type PullRequestCommits =
   | { readonly ok: true; readonly commits: readonly BranchCommit[] }
   | { readonly ok: false; readonly detail: string };
 
-/** git の版。 */
-export type GitVersion = {
-  readonly major: number;
-  readonly minor: number;
-  readonly patch: number;
-};
-
 /**
  * PR の先頭と既定のブランチの先頭を合わせてみた結果(`mergeForResolution`)。
  *
@@ -545,12 +538,6 @@ export interface GitWorkspace {
     ours: string,
     theirs: string,
   ): Promise<readonly string[]>;
-  /**
-   * サーバーの PATH にある git の版を返す。
-   *
-   * @returns 版。読めなければ例外を投げる。
-   */
-  version(): Promise<GitVersion>;
   /**
    * 衝突の解消に使う `git merge-tree --write-tree` が、サーバーの git で使えるか(2.38 以上か)を答える。
    *

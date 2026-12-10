@@ -214,6 +214,7 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
     worktree,
     config,
     extension,
+    resolution: null,
     usage,
   });
 }
@@ -574,7 +575,7 @@ async function openSession(
     worktree: prepared.worktree,
     config: prepared.config,
     extension: prepared.extension,
-    resolution: prepared.resolution ?? null,
+    resolution: prepared.resolution,
     record: extensions.record,
     usage: prepared.usage,
     session: createAgentSession(deps, {

@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  asksToResolveConflict as serverAsksToResolveConflict,
+  CHANGE_REQUEST_ENTRY_KINDS,
+} from "@/server/domain/change-request";
+import {
   asksToResolveConflict,
   PULL_REQUEST_CONFLICT_ASK_LABEL,
   PULL_REQUEST_CONFLICT_ROW_TEXT,
@@ -51,6 +55,17 @@ describe("asksToResolveConflict", () => {
   test("is false when the queued request has only other entries", () => {
     expect(asksToResolveConflict([{ kind: "screen" }])).toBe(false);
   });
+});
+
+describe("asksToResolveConflict and the one of the server", () => {
+  test.each(CHANGE_REQUEST_ENTRY_KINDS)(
+    "answer the same for an entry of the kind %s",
+    (kind) => {
+      expect(asksToResolveConflict([{ kind }])).toBe(
+        serverAsksToResolveConflict([{ kind }]),
+      );
+    },
+  );
 });
 
 describe("pullRequestConflictNotice", () => {

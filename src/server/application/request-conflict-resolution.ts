@@ -6,6 +6,7 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { queueEntry } from "@/server/application/queue-change-request";
 import {
+  asksToResolveConflict,
   type ChangeRequestRefusal,
   CONFLICT_ENTRY_BODY,
   judgeChangeRequest,
@@ -72,7 +73,7 @@ export function createRequestConflictResolution(deps: {
       return { ok: false, reason: "not_conflicting" };
     }
     const queued = deps.changeRequests.findQueued(workItemId);
-    if (queued?.entries.some((entry) => entry.kind === "conflict") === true) {
+    if (queued !== undefined && asksToResolveConflict(queued.entries)) {
       return { ok: true };
     }
     // 決まりに合うと分かってから、ID を使う。

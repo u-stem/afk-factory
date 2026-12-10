@@ -53,7 +53,6 @@ export const NO_GIT: GitWorkspace = {
   sealMerge: unused,
   readIdentity: unused,
   readCommitObject: unused,
-  version: unused,
   supportsMergeResolution: unused,
   changedPaths: unused,
   isIgnored: unused,

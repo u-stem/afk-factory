@@ -6,7 +6,7 @@ import {
   type WorkItemStatus,
 } from "@/server/domain/work-item";
 
-const CHANGE_REQUEST_ENTRY_KINDS = [
+export const CHANGE_REQUEST_ENTRY_KINDS = [
   "screen",
   "conflict",
   "review_comment",
@@ -62,6 +62,21 @@ export function isHumanEntryKind(
   kind: ChangeRequestEntryKind,
 ): kind is HumanEntryKind {
   return HUMAN_ENTRY_KINDS.some((human) => human === kind);
+}
+
+/**
+ * 依頼の中身が、衝突の解消の依頼(`conflict`)を含むかを答える。
+ *
+ * 「衝突の解消を頼んだか」の判断は、この関数が決める。種別を `conflict` と比べて決めない。
+ * 画面の同じ判断(`src/shared/pull-request-conflict-text.ts` の `asksToResolveConflict`)は、サーバーの型を使えないので、別に持つ。
+ * 2つが同じ答えを返すことは、画面の側のテストが確かめる。
+ *
+ * @param entries 依頼の中身。
+ */
+export function asksToResolveConflict(
+  entries: readonly { readonly kind: ChangeRequestEntryKind }[],
+): boolean {
+  return entries.some((entry) => entry.kind === "conflict");
 }
 
 /** 衝突の解消の依頼(`conflict`)の中身の文。人が書かず、いつも同じ文である。 */
