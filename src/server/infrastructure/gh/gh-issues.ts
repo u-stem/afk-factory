@@ -77,7 +77,10 @@ const eventSchema = z.discriminatedUnion("__typename", [
       __typename: z.literal("LabeledEvent"),
       createdAt: timeSchema,
       // 消したラベルの出来事は、ラベルが null で返る。どのラベルとも違う名前にし、変えた時刻は出来事の時刻にする。
-      label: z.object({ name: z.string(), updatedAt: timeSchema }).nullable(),
+      // ラベルの `updatedAt` が null のときも、出来事の時刻にする。Issue ごと読めないものにはしない。
+      label: z
+        .object({ name: z.string(), updatedAt: timeSchema.nullable() })
+        .nullable(),
       actor: actorSchema,
     })
     .transform((event): IssueEvent => ({

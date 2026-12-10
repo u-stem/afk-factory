@@ -447,6 +447,30 @@ describe("readLabeledIssues", () => {
     });
   });
 
+  test("takes the time of the event when the label has no time that it changed", async () => {
+    const node = issueNode("I_1", {
+      timelineItems: {
+        pageInfo: { hasPreviousPage: false },
+        nodes: [
+          {
+            __typename: "LabeledEvent",
+            createdAt: "2026-12-09T10:00:00Z",
+            label: { name: "afk-agent", updatedAt: null },
+            actor: USER,
+          },
+        ],
+      },
+    });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    const [issue] = answer.ok ? (answer.value?.issues ?? []) : [];
+    expect(issue?.readable && issue.events[0]).toMatchObject({
+      label: "afk-agent",
+      labelUpdatedAt: new Date("2026-12-09T10:00:00Z"),
+    });
+  });
+
   test("reads the time that the label of an event changed", async () => {
     const node = issueNode("I_1", {
       timelineItems: {
