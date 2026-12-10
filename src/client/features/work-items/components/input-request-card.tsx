@@ -241,17 +241,19 @@ function CardBody({ itemId, stop }: { itemId: string; stop: InputRequest }) {
         >
           入力待ち
         </h2>
+        {/* 事実と最後の文は、止まりが替わったら置き換える。 */}
         <StateSwap swapKey={stop.id}>
           <Facts stop={stop} />
           <LastMessage stop={stop} />
-          {/* 答えたかで、フォームと答えた後の表示を、その場で置き換える。高さは外の `HeightReveal` が動かす。 */}
-          <StateSwap swapKey={stop.state}>
-            {stop.state === "unanswered" ? (
-              <NoteForm itemId={itemId} stop={stop} />
-            ) : (
-              <Answered stop={stop} />
-            )}
-          </StateSwap>
+        </StateSwap>
+        {/* フォームは、止まりが替わっても作り直さない。打った文を、新しい止まりの下書きとして残すため。 */}
+        {/* 答えたかで、フォームと答えた後の表示を、その場で置き換える。高さは外の `HeightReveal` が動かす。 */}
+        <StateSwap swapKey={stop.state}>
+          {stop.state === "unanswered" ? (
+            <NoteForm itemId={itemId} stop={stop} />
+          ) : (
+            <Answered stop={stop} />
+          )}
         </StateSwap>
       </section>
     </div>

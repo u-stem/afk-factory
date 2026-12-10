@@ -10,6 +10,7 @@ import {
   isInputNoteDraftStale,
   parseInputNoteDraft,
   serializeInputNoteDraft,
+  startingInputNote,
 } from "@/client/features/work-items/lib/input-request";
 
 describe("inputNoteDraftKey", () => {
@@ -177,4 +178,54 @@ describe("continueFailureOf", () => {
       });
     },
   );
+});
+
+describe("startingInputNote", () => {
+  const STOP = { id: "stop-1", note: "Kept by the server" };
+  const draft = (stopId: string, note: string) =>
+    JSON.stringify({ stopId, note });
+  const reading = (saved: string | null) => () => saved;
+
+  test("starts with the draft written for the stop", () => {
+    expect(
+      startingInputNote("item-1", STOP, reading(draft("stop-1", "My draft"))),
+    ).toBe("My draft");
+  });
+
+  test("starts with the note of the server when the draft is for another stop", () => {
+    expect(
+      startingInputNote("item-1", STOP, reading(draft("stop-0", "Old stop"))),
+    ).toBe("Kept by the server");
+  });
+
+  test("starts with the note of the server when nothing is saved", () => {
+    expect(startingInputNote("item-1", STOP, reading(null))).toBe(
+      "Kept by the server",
+    );
+  });
+
+  test("starts empty without a draft and without a note of the server", () => {
+    expect(
+      startingInputNote("item-1", { id: "stop-1", note: null }, reading(null)),
+    ).toBe("");
+  });
+
+  test("starts as if nothing was saved when the storage cannot be read", () => {
+    expect(
+      startingInputNote("item-1", STOP, () => {
+        throw new Error("denied");
+      }),
+    ).toBe("Kept by the server");
+  });
+
+  test("reads the draft of the item", () => {
+    const keys: string[] = [];
+
+    startingInputNote("item-7", STOP, (key) => {
+      keys.push(key);
+      return null;
+    });
+
+    expect(keys).toEqual([inputNoteDraftKey("item-7")]);
+  });
 });

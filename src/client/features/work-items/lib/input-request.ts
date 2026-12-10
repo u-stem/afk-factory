@@ -113,6 +113,30 @@ export function initialInputNote(
 }
 
 /**
+ * 補足の欄の、開いたときの値を、保存した下書きとサーバーが持つ補足から決める。
+ *
+ * 今の止まりの下書き、サーバーが持つ補足、空の順に選ぶ(`initialInputNote`)。
+ * 別の止まりに書いた下書きは読まない(`parseInputNoteDraft`)。保存が使えないときは、下書きなしとして扱う。
+ *
+ * @param itemId 作業項目の ID。下書きのキーを決める。
+ * @param stop 今の止まりの ID と、サーバーが持つ補足。
+ * @param readSaved localStorage の値を読む関数。キーを渡すと、保存した文字列か、なければ null を返す。保存が使えなければ例外を投げてよい。
+ */
+export function startingInputNote(
+  itemId: string,
+  stop: { readonly id: string; readonly note: string | null },
+  readSaved: (key: string) => string | null,
+): string {
+  let saved: string | null;
+  try {
+    saved = readSaved(inputNoteDraftKey(itemId));
+  } catch {
+    saved = null;
+  }
+  return initialInputNote(parseInputNoteDraft(stop.id)(saved), stop.note);
+}
+
+/**
  * 補足が、何も書いていないのと同じか。下書きに保存するかを決めるのに使う。
  *
  * @param note 入力。

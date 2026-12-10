@@ -6,31 +6,15 @@ import { continueWorkItem } from "@/client/features/work-items/api/work-items-ap
 import { focusInput } from "@/client/features/work-items/hooks/use-form-elements";
 import {
   continueFailureOf,
-  initialInputNote,
   type InputFormErrors,
   inputNoteDraftKey,
-  parseInputNoteDraft,
   serializeInputNoteDraft,
+  startingInputNote,
 } from "@/client/features/work-items/lib/input-request";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
-import { readStoredDraft, writeStoredDraft } from "@/client/lib/draft-storage";
+import { writeStoredDraft } from "@/client/lib/draft-storage";
 import { NO_ERRORS } from "@/client/lib/form-errors";
-
-// 開いたときの値。下書き、サーバーが持つ補足、空の順に選ぶ。読めない保存と、下書きがないことは、どちらも下書きなしとして扱う。
-function startingNote(
-  itemId: string,
-  stop: { readonly id: string; readonly note: string | null },
-): string {
-  const read = readStoredDraft(
-    inputNoteDraftKey(itemId),
-    parseInputNoteDraft(stop.id),
-  );
-  return initialInputNote(
-    read.kind === "draft" ? read.values : undefined,
-    stop.note,
-  );
-}
 
 /**
  * 入力待ちのカードの、補足の入力、エラー、「続ける」を送る操作を扱う。
@@ -56,7 +40,9 @@ export function useInputRequestForm(
   stop: { readonly id: string; readonly note: string | null },
 ) {
   const router = useRouter();
-  const [note, setNote] = useState(() => startingNote(itemId, stop));
+  const [note, setNote] = useState(() =>
+    startingInputNote(itemId, stop, (key) => localStorage.getItem(key)),
+  );
   const [errors, setErrors] = useState<InputFormErrors>(NO_ERRORS);
   const textarea = useRef<HTMLTextAreaElement | null>(null);
   // 受け付けた後の送信中の状態は、画面の側の入れ替わり(カードが答えた後の表示に替わる)で外れる。ダイアログではないので、いつも開いているものとして扱う。
