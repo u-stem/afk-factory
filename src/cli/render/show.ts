@@ -24,7 +24,7 @@ import {
   revisionMarkOf,
   RUN_RESULT_LABELS,
 } from "@/shared/run-labels";
-import { sourceLabel } from "@/shared/source-label";
+import { issueReference, sourceLabel } from "@/shared/source-label";
 import {
   ATTRIBUTE_LABELS,
   KIND_LABELS,
@@ -115,7 +115,14 @@ function attributes(
   }
   add(LABELS.product, productText(detail, products));
   add(LABELS.repository, repositoryText(detail, products));
-  add(LABELS.source, sourceLabel(detail.source) ?? undefined);
+  // Issue から足した項目は、入口の名前に、元の Issue の表記と URL を添える。PR の行と同じ書き方にする。
+  const origin = sourceLabel(detail.source) ?? undefined;
+  add(
+    LABELS.source,
+    origin !== undefined && detail.issue !== null
+      ? `${origin} ${issueReference(detail.issue)} ${detail.issue.url}`
+      : origin,
+  );
   const at = (iso: string) =>
     formatDateTime(new Date(iso), env.now, env.timeZone);
   add(LABELS.createdAt, at(detail.createdAt));

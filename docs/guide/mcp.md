@@ -211,6 +211,8 @@ MCP の入口から足した作業項目は、詳細の画面の属性に「追�
 
 - MCP の入口が決める追加元は、いつも `mcp` です
   - API の本文では、名乗れません
+- Issue から足した作業項目の追加元は、いつも `github_issue` です（[issues.md](./issues.md)）
+  - MCP の入口は、元の Issue のリンクを返しません
 - 一覧のツール（`list_work_items` など）の `source` は、`ui`、`mcp`、`cli`、`github_issue` のどれかです
 
 ## 自動進行が入っているとき

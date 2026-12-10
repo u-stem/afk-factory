@@ -176,6 +176,27 @@ describe("addItem", () => {
   });
 });
 
+describe("findByWorkItem", () => {
+  test("returns the Issue that the work item came from", () => {
+    add();
+
+    expect(store.findByWorkItem("item-1")).toEqual(issue());
+  });
+
+  test("returns undefined for a work item that did not come from an Issue", () => {
+    createSqliteWorkItemRepository(db).add(item("item-9", { source: "ui" }));
+
+    expect(store.findByWorkItem("item-9")).toBeUndefined();
+  });
+
+  test("returns undefined once the link was cleared", () => {
+    add();
+    db.run(sql`UPDATE github_issues SET work_item_id = NULL`);
+
+    expect(store.findByWorkItem("item-1")).toBeUndefined();
+  });
+});
+
 describe("recordDeclined", () => {
   const decision = {
     reason: "edited_by_other",

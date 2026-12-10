@@ -18,3 +18,16 @@ const LABELS: Record<WorkItemSource, string | null> = {
 export function sourceLabel(source: WorkItemSource): string | null {
   return LABELS[source];
 }
+
+/**
+ * Issue を指す短い表記を作る。画面のリンクの文字と、`afkctl show` の行が使う。
+ *
+ * @param issue Issue のリポジトリの正式な表記(`owner/name`)と、番号。
+ * @returns `owner/name#12` の形の表記。
+ */
+export function issueReference(issue: {
+  readonly repository: string;
+  readonly number: number;
+}): string {
+  return `${issue.repository}#${issue.number}`;
+}

@@ -69,6 +69,7 @@ const DETAIL: WorkItemDetail = {
   commentIntakeResumesAtMs: null,
   confirmRunId: null,
   pullRequestConflicting: false,
+  issue: null,
   changeRequest: null,
   status: "todo",
   position: 4,

@@ -113,6 +113,7 @@ const DETAIL: WorkItemDetail = {
   commentIntakeResumesAtMs: null,
   confirmRunId: null,
   pullRequestConflicting: false,
+  issue: null,
   changeRequest: null,
   status: "todo",
   position: 0,
@@ -192,6 +193,8 @@ const CASES: readonly Case[] = [
         "The run the user saw when confirming an investigation; the MCP entry has no confirm operation (docs/development/entries.md).",
       pullRequestConflicting:
         "A hint for the notice on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
+      issue:
+        "The link to the Issue that the item came from, for the screen and afkctl; the caller reads source to tell that an item came from an Issue.",
     },
   },
   {

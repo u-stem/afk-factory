@@ -737,3 +737,6 @@ CLI にはありません。
 
 CLI から足した項目は、詳細の画面の属性に「追加元」が「CLI」と出ます（[docs/ui/detail.md](../ui/detail.md)）。
 追加元の扱いは、[safety.md](./safety.md) の「別の Claude からの操作」にあります。
+
+Issue から足した項目の追加元は、「GitHub の Issue」です。
+`afkctl show` は、その項目の追加元に、元の Issue の表記（`owner/name#12`）と URL を添えます。

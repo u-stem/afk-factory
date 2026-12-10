@@ -3,6 +3,10 @@ import type { CommentIntakeHolds } from "@/server/application/comment-intake-hol
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
+import type {
+  IssueIntakeStore,
+  IssueLocation,
+} from "@/server/application/ports/issue-intake-store";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { RunRepository } from "@/server/application/ports/run-repository";
@@ -67,6 +71,12 @@ export type WorkItemDetail = WorkItem & {
    * 画面と CLI が、マージできないことと、直し方を出すのに使う。MCP の入口には出さない(人の出番の `pull_request_conflicting` で知らせる)。
    */
   readonly pullRequestConflicting: boolean;
+  /**
+   * 作業項目の元になった GitHub の Issue。追加元が `github_issue` で、記録が結ばれているときだけ持つ。ほかは null。
+   * 作業項目を完全に消した後の記録は結ばれていないが、その項目はもう読めない。
+   * 画面と CLI が、Issue へのリンクを出すのに使う。MCP の入口には出さない。
+   */
+  readonly issue: Pick<IssueLocation, "repository" | "number" | "url"> | null;
 };
 
 // リポジトリを使ってはいけない印が付いているか。
@@ -74,12 +84,22 @@ function isAccessBlocked(block: ReturnType<StartBlocks["get"]>): boolean {
   return block !== undefined && startBlockKind(block) === "access";
 }
 
+// 元の Issue。Issue から足した項目だけが持つ。
+function issueOf(
+  source: WorkItem["source"],
+  found: IssueLocation | undefined,
+): WorkItemDetail["issue"] {
+  if (source !== "github_issue" || found === undefined) return null;
+  return { repository: found.repository, number: found.number, url: found.url };
+}
+
 export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
 
 /**
  * 作業項目を1件返すユースケースを作る。
  *
- * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、修正依頼の保存先と、着手できない印の置き場と、受け取りを止めている印の置き場と、PR の衝突の印の置き場と、問い合わせを控える時刻の置き場と、時刻。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
+ * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、修正依頼の保存先と、Issue の扱いの保存先と、着手できない印の置き場と、受け取りを止めている印の置き場と、PR の衝突の印の置き場と、問い合わせを控える時刻の置き場と、時刻。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
+ *   Issue の扱いの保存先は、Issue から足した項目の、元の Issue を読むのに使う。
  *   実行の保存先は、進行中か一時停止から中止したかを決めるのに使う。
  *   修正依頼の保存先は、並んでいる依頼を読むのに使う。
  * @returns ID の作業項目の全体に実際に使うリポジトリと着手できない理由と設定のファイルの形が合わない場所と受け取りの状態と受け取りを再開する時刻を足して返し、なければ `undefined` を返す関数。
@@ -92,6 +112,8 @@ export function createGetWorkItem(deps: {
     ChangeRequestRepository,
     "findQueued" | "listMarksByPullRequest"
   >;
+  /** 作業項目の元になった Issue を読む保存先。 */
+  readonly issues: Pick<IssueIntakeStore, "findByWorkItem">;
   readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
   /** 先頭が違うために、受け取りを止めている項目の印。 */
   readonly holds: Pick<CommentIntakeHolds, "holdOf">;
@@ -155,6 +177,7 @@ export function createGetWorkItem(deps: {
         item.status === "in_review" &&
         latestRun !== undefined &&
         deps.conflicts.has(latestRun.id),
+      issue: issueOf(item.source, deps.issues.findByWorkItem(id)),
     };
   };
 }

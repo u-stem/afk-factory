@@ -49,6 +49,15 @@ export interface IssueIntakeStore {
   findRecords(ids: readonly string[]): ReadonlyMap<string, IssueRecord>;
 
   /**
+   * 作業項目の元になった Issue を返す。
+   *
+   * 作業項目を完全に消した後や、Issue から足した項目でなければ、記録は結ばれていないので、undefined を返す。
+   *
+   * @param workItemId 作業項目の ID。
+   */
+  findByWorkItem(workItemId: string): IssueLocation | undefined;
+
+  /**
    * Issue を断ったと記録する。
    *
    * 記録がなければ足す。断った記録があれば、新しい値に書き換える。作業項目にした記録は、書き換えない。

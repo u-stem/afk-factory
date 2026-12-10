@@ -351,6 +351,8 @@ const runCleanupRepository = createSqliteRunCleanupRepository(db);
 const settingsRepository = createSqliteFactorySettingsRepository(db);
 const changeRequestRepository = createSqliteChangeRequestRepository(db);
 const commentIntakeStore = createSqliteCommentIntakeStore(db);
+// Issue の扱いの保存先。足す回と、作業項目の詳細(元の Issue のリンク)が使う。
+const issueIntakeStore = createSqliteIssueIntakeStore(db);
 const replyPostStore = createSqliteReplyPostStore(db);
 // 先頭が、ファクトリーが最後に push したコミットと違う PR の印。見張りが付け外しし、詳細の画面が読む。
 const commentIntakeHolds = createCommentIntakeHolds();
@@ -687,7 +689,7 @@ const addGithubIssues = createAddGithubIssues({
   products: productRepository,
   workItems: repository,
   github: githubIssues,
-  store: createSqliteIssueIntakeStore(db),
+  store: issueIntakeStore,
   clock: systemClock,
   idGenerator: uuidV7IdGenerator,
   onMayStart: startSoon,
@@ -795,6 +797,7 @@ const apiUseCases: ApiUseCases = {
     products: productRepository,
     runs: runRepository,
     changeRequests: changeRequestRepository,
+    issues: issueIntakeStore,
     blocks,
     holds: commentIntakeHolds,
     backoff: commentIntakeBackoff,

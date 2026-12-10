@@ -521,6 +521,15 @@ export function toDetailResponse(item: WorkItemDetail) {
     confirmRunId: item.confirmRunId,
     // 確認待ちの項目の PR が、既定のブランチと衝突しているか。画面と CLI が、直し方を出す。MCP の入口には出さない。
     pullRequestConflicting: item.pullRequestConflicting,
+    // 作業項目の元になった GitHub の Issue。Issue から足した項目だけが持つ。画面と CLI が、Issue へのリンクを出す。MCP の入口には出さない。
+    issue:
+      item.issue === null
+        ? null
+        : {
+            repository: item.issue.repository,
+            number: item.issue.number,
+            url: item.issue.url,
+          },
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null

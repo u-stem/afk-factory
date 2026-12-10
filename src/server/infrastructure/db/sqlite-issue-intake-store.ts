@@ -71,6 +71,21 @@ export function createSqliteIssueIntakeStore(
       return records;
     },
 
+    findByWorkItem(workItemId) {
+      const row = db
+        .select({
+          id: githubIssues.githubNodeId,
+          repository: githubIssues.repositoryFullName,
+          repositoryId: githubIssues.repositoryGithubId,
+          number: githubIssues.number,
+          url: githubIssues.url,
+        })
+        .from(githubIssues)
+        .where(eq(githubIssues.workItemId, workItemId))
+        .get();
+      return row;
+    },
+
     recordDeclined(issue, decision) {
       const values = {
         repositoryFullName: issue.repository,

@@ -70,6 +70,7 @@ import {
 import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
@@ -230,6 +231,7 @@ beforeEach(() => {
       products: productRepository,
       runs: runRepository,
       changeRequests: changeRequestRepository,
+      issues: createSqliteIssueIntakeStore(db),
       blocks,
       holds: createCommentIntakeHolds(),
       conflicts: pullRequestConflicts,

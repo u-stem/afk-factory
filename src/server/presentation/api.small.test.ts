@@ -711,6 +711,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: null,
         status: "todo",
         position: 4,
@@ -741,6 +742,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAt: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: null,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
@@ -769,6 +771,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: "run-9",
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: null,
         status: "reported",
         position: 4,
@@ -807,6 +810,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: UPDATED_AT.getTime(),
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: null,
       }),
     });
@@ -843,6 +847,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: true,
+        issue: null,
         changeRequest: null,
       }),
     });
@@ -877,6 +882,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: null,
       }),
     });
@@ -911,6 +917,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: null,
       }),
     });
@@ -954,6 +961,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: null,
       }),
     });
@@ -1003,6 +1011,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: null,
       }),
     });
@@ -5191,6 +5200,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: {
           entries: [
             {
@@ -5270,6 +5280,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        issue: null,
         changeRequest: {
           entries: [
             {
