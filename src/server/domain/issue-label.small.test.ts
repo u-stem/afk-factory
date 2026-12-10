@@ -49,6 +49,7 @@ describe("checkIssueLabelPrefix", () => {
     ["an uppercase letter", "Afk"],
     ["a space", "my team"],
     ["surrounding spaces", " afk "],
+    ["a trailing newline", "afk\n"],
     ["an underscore", "my_team"],
     ["a non-ASCII letter", "チーム"],
     ["a full-width letter", "ａｆｋ"],
@@ -112,6 +113,27 @@ describe("validateProductIssueLabelPrefix", () => {
     expect(validateProductIssueLabelPrefix("blog")).toEqual({
       ok: true,
       value: "blog",
+    });
+  });
+
+  test.each([
+    ["a leading hyphen", "-blog"],
+    ["a trailing hyphen", "blog-"],
+    ["only a hyphen", "-"],
+  ])(
+    "accepts %s because the rule is letters, digits and hyphens",
+    (_case, input) => {
+      expect(validateProductIssueLabelPrefix(input)).toEqual({
+        ok: true,
+        value: input,
+      });
+    },
+  );
+
+  test("rejects a trailing newline", () => {
+    expect(validateProductIssueLabelPrefix("blog\n")).toEqual({
+      ok: false,
+      errors: [{ field: "prefix", code: "invalid_value" }],
     });
   });
 
