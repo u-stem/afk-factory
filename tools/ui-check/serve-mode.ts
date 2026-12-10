@@ -2,6 +2,12 @@
  * `--serve` と `--port` の指定を読み、起動したままにする間に出す文を作る。
  */
 
+import {
+  DEVELOPMENT_PORT,
+  PRODUCTION_PORT,
+  WORKTREE_PORT_COUNT,
+} from "@/server/infrastructure/listen-port";
+
 /** 撮らずに、見本を流したサーバーを起動したままにする指定。 */
 export type ServeMode = {
   /** サーバーが待ち受けるポート。指定がなければ undefined で、OS が空きポートを選ぶ。 */
@@ -21,10 +27,22 @@ const CAPTURE_OPTIONS = [
 
 const MAX_PORT = 65_535;
 
+// 本物のファクトリーのポート。本番から、開発と worktree の開発サーバーの最後までを含む。
+// 見本のサーバーをここに置くと、本物と取り違えて、人だけの操作を押してしまう。
+const REAL_FACTORY_FIRST_PORT = PRODUCTION_PORT;
+const REAL_FACTORY_LAST_PORT = DEVELOPMENT_PORT + WORKTREE_PORT_COUNT;
+
 function parsePort(value: unknown): number {
-  const port = typeof value === "string" && value !== "" ? Number(value) : NaN;
+  // Number() は空白、指数、16進数も受け入れる。10進数の数字だけに絞る。
+  const port =
+    typeof value === "string" && /^[0-9]+$/.test(value) ? Number(value) : NaN;
   if (!Number.isInteger(port) || port < 1 || port > MAX_PORT) {
     throw new Error(`--port must be an integer from 1 to ${MAX_PORT}`);
+  }
+  if (port >= REAL_FACTORY_FIRST_PORT && port <= REAL_FACTORY_LAST_PORT) {
+    throw new Error(
+      `--port must not be ${REAL_FACTORY_FIRST_PORT} to ${REAL_FACTORY_LAST_PORT}: those are the ports of the real factory`,
+    );
   }
   return port;
 }
@@ -36,7 +54,7 @@ function parsePort(value: unknown): number {
  *
  * @param values `parseArgs` が返した値。
  * @returns モード。`--serve` がなければ undefined。
- * @throws `--port` だけを指定したとき、`--port` が1から65535の整数でないとき、撮る指定と組み合わせたとき。
+ * @throws `--port` だけを指定したとき、`--port` が1から65535の10進数でないとき、本物のファクトリーのポートのとき、撮る指定と組み合わせたとき。
  */
 export function parseServeMode(
   values: Record<string, unknown>,

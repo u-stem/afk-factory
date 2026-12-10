@@ -17,12 +17,39 @@ describe("parseServeMode", () => {
     });
   });
 
-  test.each(["0", "-1", "65536", "80.5", "abc", ""])(
-    "rejects the port %p",
+  test.each([
+    "0",
+    "-1",
+    "65536",
+    "80.5",
+    "abc",
+    "",
+    "1e3",
+    "0x50",
+    " 80 ",
+    "+80",
+    "８０",
+  ])("rejects the port %p", (port) => {
+    expect(() => parseServeMode({ serve: true, port })).toThrow(
+      "--port must be an integer from 1 to 65535",
+    );
+  });
+
+  test.each(["23500", "23501", "23502", "23505", "23509"])(
+    "rejects the port %p of the real factory",
     (port) => {
       expect(() => parseServeMode({ serve: true, port })).toThrow(
-        "--port must be an integer from 1 to 65535",
+        "--port must not be 23500 to 23509",
       );
+    },
+  );
+
+  test.each(["23499", "23510"])(
+    "accepts the port %p next to the real factory's range",
+    (port) => {
+      expect(parseServeMode({ serve: true, port })).toEqual({
+        port: Number(port),
+      });
     },
   );
 

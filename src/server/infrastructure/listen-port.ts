@@ -3,6 +3,9 @@
 // 多くの開発サーバーが使う 3000 番台と重ならないことも狙っている。
 export const PRODUCTION_PORT = 23500;
 export const DEVELOPMENT_PORT = 23501;
+// `bun dev` が git の worktree で使うポートの数。DEVELOPMENT_PORT の次から連続して並ぶ。
+// 本物のファクトリーが使う範囲を、`bun ui-check --serve` が避けるためにも使う。
+export const WORKTREE_PORT_COUNT = 8;
 
 const MAX_PORT = 65535;
 
