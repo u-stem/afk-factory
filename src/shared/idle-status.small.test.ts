@@ -26,6 +26,8 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     idleReason: null,
     inReviewCount: 0,
     pausedCount: 0,
+    awaitingInputCount: 0,
+    inputQueuedCount: 0,
     configsUnread: false,
     usageLimitEndsAt: null,
     fixLimit: 2,
@@ -181,6 +183,18 @@ describe("idleStatus", () => {
       "action",
     ],
     [
+      "review backlog with stops that wait for input",
+      { idleReason: "review_backlog", inReviewCount: 2, awaitingInputCount: 1 },
+      "PR の確認待ちが 2 件、入力待ちが 1 件あるため、待っています",
+      "action",
+    ],
+    [
+      "review backlog of stops only",
+      { idleReason: "review_backlog", inReviewCount: 0, awaitingInputCount: 3 },
+      "入力待ちが 3 件あるため、待っています",
+      "action",
+    ],
+    [
       "gh not logged in",
       { idleReason: "gh_not_logged_in" },
       "gh にログインしてください",
@@ -290,6 +304,7 @@ describe("idleStatus and the notification title", () => {
       key: "a",
       kind: "review_backlog",
       inReviewCount: 3,
+      awaitingInputCount: 0,
     }).title;
 
     expect(

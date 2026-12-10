@@ -150,6 +150,10 @@ type Options = {
   inReviewRuns?: readonly InReviewRun[];
   /** 実行を始めた依頼。新しい順。 */
   started?: readonly ChangeRequest[];
+  /** 人の答えを待っている入力待ちの止まりの数。 */
+  awaitingInput?: number;
+  /** 人が答えて、続きの実行を待っている止まりの数。 */
+  inputQueued?: number;
   /** 一時停止の実行。作業項目も一時停止にある。 */
   pausedRuns?: readonly Run[];
   /** 返信を止めた依頼。 */
@@ -265,6 +269,10 @@ function setUp(options: Options = {}) {
         status === "paused" ? (options.paused ?? 0) : 0,
       countOpenPullRequests: () => options.inReview ?? 0,
     },
+    inputRequests: {
+      countUnanswered: () => options.awaitingInput ?? 0,
+      countAnswered: () => options.inputQueued ?? 0,
+    },
     products: {
       listLiveExtensions: () =>
         (options.extensions ?? []).map((fullName) => ({
@@ -330,6 +338,8 @@ describe("createGetFactory", () => {
       idleReason: "busy",
       inReviewCount: 2,
       pausedCount: 0,
+      awaitingInputCount: 0,
+      inputQueuedCount: 0,
       configsUnread: false,
       usageBlockingWindow: null,
       usageLimitEndsAtMs: null,
@@ -365,7 +375,29 @@ describe("createGetFactory", () => {
     const { getFactory } = setUp({ idleReason: "review_backlog", inReview: 3 });
 
     expect((await getFactory()).attention).toEqual([
-      { key: "idle:review_backlog", kind: "review_backlog", inReviewCount: 3 },
+      {
+        key: "idle:review_backlog",
+        kind: "review_backlog",
+        inReviewCount: 3,
+        awaitingInputCount: 0,
+      },
+    ]);
+  });
+
+  test("lists a full review backlog with the number of stops that wait for input", async () => {
+    const { getFactory } = setUp({
+      idleReason: "review_backlog",
+      inReview: 2,
+      awaitingInput: 1,
+    });
+
+    expect((await getFactory()).attention).toEqual([
+      {
+        key: "idle:review_backlog",
+        kind: "review_backlog",
+        inReviewCount: 2,
+        awaitingInputCount: 1,
+      },
     ]);
   });
 
@@ -1150,6 +1182,18 @@ describe("createGetFactory", () => {
 
       expect((await getFactory()).configsUnread).toBe(false);
     });
+  });
+
+  test("counts the stops that wait for an answer", async () => {
+    const { getFactory } = setUp({ awaitingInput: 2 });
+
+    expect((await getFactory()).awaitingInputCount).toBe(2);
+  });
+
+  test("counts the stops that a person answered and that wait for a slot", async () => {
+    const { getFactory } = setUp({ inputQueued: 1 });
+
+    expect((await getFactory()).inputQueuedCount).toBe(1);
   });
 
   test("counts the paused items", async () => {

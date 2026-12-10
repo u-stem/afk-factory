@@ -14,6 +14,7 @@ import type {
   FactoryStatus,
   LoginStatus,
 } from "@/server/application/ports/factory-status";
+import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { ReplyPostStore } from "@/server/application/ports/reply-post-store";
 import type {
@@ -78,6 +79,13 @@ type Factory = {
   readonly inReviewCount: number;
   /** 一時停止の作業項目の数。画面が、読み直しを続けるかを決めるのに使う。 */
   readonly pausedCount: number;
+  /** 人の答えを待っている入力待ちの止まりの数。PR の確認待ちと一緒に、着手の上限に数える。 */
+  readonly awaitingInputCount: number;
+  /**
+   * 人が答えて、続きの実行を始める枠を待っている止まりの数。
+   * 画面が、読み直しを続けるかを決めるのに使う。MCP の入口には出さない。
+   */
+  readonly inputQueuedCount: number;
   /**
    * 登録したリポジトリの設定のファイルを、まだ読んでいないか。画面が、読み直しを続けるかを決めるのに使う。
    * 読むまで、行は「設定のファイルがありません」と言えないので、自動進行が切れていても、読み終えた結果を出すために続ける。
@@ -154,6 +162,11 @@ export function createGetFactory(deps: {
   readonly workItems: Pick<
     WorkItemRepository,
     "findById" | "countByStatus" | "countOpenPullRequests"
+  >;
+  /** 入力待ちの止まり。答えを待っている数と、答えた後で枠を待っている数を読む。 */
+  readonly inputRequests: Pick<
+    InputRequestRepository,
+    "countUnanswered" | "countAnswered"
   >;
   readonly products: Pick<
     ProductRepository,
@@ -335,6 +348,7 @@ export function createGetFactory(deps: {
     const idleReason = deps.state.lastIdleReason();
     // 修正の実行が動いている項目も、開いた PR を持つので数える(PR の確認待ちの上限と同じ数え方)。
     const inReviewCount = deps.workItems.countOpenPullRequests();
+    const awaitingInputCount = deps.inputRequests.countUnanswered();
     const settings = deps.settings.get();
     const usage = deps.status.lastRateLimit()?.info ?? null;
     return {
@@ -350,6 +364,8 @@ export function createGetFactory(deps: {
       idleReason,
       inReviewCount,
       pausedCount: deps.workItems.countByStatus("paused"),
+      awaitingInputCount,
+      inputQueuedCount: deps.inputRequests.countAnswered(),
       configsUnread: configsUnread(),
       usageLimitEndsAtMs: activeUsageLimitEndMs(
         usageLimitEndsMs(deps.status.lastRateLimit(), paused),
@@ -360,6 +376,7 @@ export function createGetFactory(deps: {
       attention: listAttention({
         idleReason,
         inReviewCount,
+        awaitingInputCount,
         pausedRuns: paused,
         recentlyFinished: deps.finishedRuns.recent(),
         failedRevisions: deps.runs.listFailedRevisionsInReview(),

@@ -634,6 +634,9 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     idleReason: factory.idleReason,
     inReviewCount: factory.inReviewCount,
     pausedCount: factory.pausedCount,
+    awaitingInputCount: factory.awaitingInputCount,
+    // 答えた後で、続きの枠を待っている止まりの数。画面が、読み直しを続けるかを決める。MCP の入口には出さない。
+    inputQueuedCount: factory.inputQueuedCount,
     configsUnread: factory.configsUnread,
     usageLimitEndsAt:
       factory.usageLimitEndsAtMs === null

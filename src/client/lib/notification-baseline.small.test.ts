@@ -5,7 +5,12 @@ import type { AttentionEntry } from "@/shared/attention-text";
 
 const FAILURES: readonly AttentionEntry[] = [
   { key: "idle:not_logged_in", kind: "start_blocked", reason: "not_logged_in" },
-  { key: "idle:review_backlog", kind: "review_backlog", inReviewCount: 3 },
+  {
+    key: "idle:review_backlog",
+    kind: "review_backlog",
+    inReviewCount: 3,
+    awaitingInputCount: 0,
+  },
 ];
 
 describe("createBaseline", () => {

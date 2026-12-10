@@ -34,9 +34,36 @@ describe("attentionText", () => {
     ],
     [
       "full review backlog",
-      { key: "a", kind: "review_backlog", inReviewCount: 3 },
+      {
+        key: "a",
+        kind: "review_backlog",
+        inReviewCount: 3,
+        awaitingInputCount: 0,
+      },
       "PR の確認待ちが 3 件あるため、待っています",
       "PR を確認すると、次の項目に着手します",
+    ],
+    [
+      "full review backlog with a stop that waits for input",
+      {
+        key: "a",
+        kind: "review_backlog",
+        inReviewCount: 2,
+        awaitingInputCount: 1,
+      },
+      "PR の確認待ちが 2 件、入力待ちが 1 件あるため、待っています",
+      "PR を確認するか、入力待ちに答えると、次の項目に着手します",
+    ],
+    [
+      "full review backlog of stops only",
+      {
+        key: "a",
+        kind: "review_backlog",
+        inReviewCount: 0,
+        awaitingInputCount: 3,
+      },
+      "入力待ちが 3 件あるため、待っています",
+      "入力待ちに答えると、次の項目に着手します",
     ],
     [
       "workflow changes to check",
@@ -149,6 +176,12 @@ describe("ATTENTION_CONDITIONS", () => {
   test("tells that the pause stops the receipt of comments and the automatic resolution", () => {
     expect(ATTENTION_CONDITIONS.comment_intake_paused).toBe(
       "人の依頼を挟まない実行が続いて、コメントの受け取りと衝突の自動の解消を止めたとき",
+    );
+  });
+
+  test("tells in the condition that the stops that wait for input count in the backlog", () => {
+    expect(ATTENTION_CONDITIONS.review_backlog).toBe(
+      "PR の確認待ちと入力待ちが上限に達して、着手を控えているとき",
     );
   });
 

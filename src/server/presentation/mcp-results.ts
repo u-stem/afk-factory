@@ -125,6 +125,7 @@ const attention = z.discriminatedUnion("kind", [
     key: z.string(),
     kind: z.literal("review_backlog"),
     inReviewCount: count,
+    awaitingInputCount: count,
   }),
   z.object({
     key: z.string(),
@@ -193,6 +194,7 @@ export const factoryStatus = z.object({
   idleReason: z.string().nullable(),
   inReviewCount: count,
   pausedCount: count,
+  awaitingInputCount: count,
   usageLimitEndsAt: isoTime.nullable(),
   attention: z.array(attention),
 });

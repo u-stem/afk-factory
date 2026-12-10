@@ -17,7 +17,7 @@ import { usageWindowLabel } from "@/shared/usage-window-label";
  */
 export type IdleStatusSource = Pick<
   Factory,
-  "idleReason" | "inReviewCount" | "usageLimitEndsAt"
+  "idleReason" | "inReviewCount" | "awaitingInputCount" | "usageLimitEndsAt"
 > & {
   readonly settings: Pick<Factory["settings"], "autoRun">;
   readonly usage: {
@@ -111,7 +111,10 @@ export function idleStatus(
       return { text: START_BLOCKED_TEXTS.leak_scanner_missing, tone: "action" };
     case "review_backlog":
       return {
-        text: reviewBacklogText(factory.inReviewCount),
+        text: reviewBacklogText(
+          factory.inReviewCount,
+          factory.awaitingInputCount,
+        ),
         tone: "action",
       };
     case "gh_missing":

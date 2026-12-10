@@ -117,8 +117,11 @@ type StartNextDeps = {
   >;
   /** 並んでいる修正依頼。実行を始めていない、取り下げていない依頼を読む。 */
   readonly changeRequests: Pick<ChangeRequestRepository, "listQueued">;
-  /** 人が答えた後で、続きの実行を始めていない入力待ちの止まり。 */
-  readonly inputRequests: Pick<InputRequestRepository, "listAnswered">;
+  /** 入力待ちの止まり。答えた後の止まりを読み、答えを待っている止まりを数える。 */
+  readonly inputRequests: Pick<
+    InputRequestRepository,
+    "listAnswered" | "countUnanswered"
+  >;
   readonly products: Pick<ProductRepository, "list" | "findById">;
   readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
   readonly git: Pick<GitWorkspace, "branchTaken">;
@@ -391,9 +394,12 @@ async function startNext(
       : { idle: usage };
   }
   // 修正の実行が動いている間も、PR は開いたまま、人の確認を待っている。確認待ちと同じく数える。
+  // 人の答えを待っている入力待ちの止まりも、人の確認を待つものとして、同じ上限に数える。答えた後の止まりは、もう人を待っていないので数えない。
   // 調査は PR を作らないので、上限の外にある。上限に達していても、着手する調査があれば、先へ進む。
   const backlogFull =
-    deps.workItems.countOpenPullRequests() >= settings.reviewBacklogLimit;
+    deps.workItems.countOpenPullRequests() +
+      deps.inputRequests.countUnanswered() >=
+    settings.reviewBacklogLimit;
   if (backlogFull && !hasInvestigationToStart(deps)) {
     return { idle: "review_backlog" };
   }

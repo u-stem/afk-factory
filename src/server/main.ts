@@ -869,6 +869,7 @@ const apiUseCases: ApiUseCases = {
     control,
     finishedRuns,
     workItems: repository,
+    inputRequests: inputRequestRepository,
     products: productRepository,
     configs: repositoryConfigs,
     extensionChecks: productExtensionChecks,

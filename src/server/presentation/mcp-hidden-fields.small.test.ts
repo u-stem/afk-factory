@@ -131,6 +131,8 @@ const FACTORY = toFactoryResponse({
   idleReason: null,
   inReviewCount: 0,
   pausedCount: 0,
+  awaitingInputCount: 0,
+  inputQueuedCount: 0,
   configsUnread: false,
   usageLimitEndsAtMs: null,
   fixLimit: 2,
@@ -231,6 +233,8 @@ const CASES: readonly Case[] = [
         "The usage window that holds back new work; the user reads it on the screen.",
       configsUnread:
         "A hint for the screen to keep refreshing until the config files are read; no use for the caller.",
+      inputQueuedCount:
+        "A hint for the screen to keep refreshing while answered stops wait for a slot; no use for the caller.",
       fixLimit: SETTING_HIDDEN,
       blocked:
         "Start blocks carry repository details; the caller reads startBlocker of an item instead.",

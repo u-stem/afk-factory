@@ -220,6 +220,8 @@ type Options = {
   /** claude のログインの答え。null は、読めなかったとき。 */
   login?: { loggedIn: boolean; expiresAt: Date | null } | null;
   inReview?: number;
+  /** 人の答えを待っている、開いた入力待ちの止まりの数。既定は 0。 */
+  unanswered?: number;
   rateLimit?: RateLimitInfo | null;
   /** 利用の上限の知らせを記録した時刻。既定は今。 */
   recordedAt?: Date;
@@ -575,6 +577,7 @@ function setUp(options: Options = {}) {
           : (options.requests ?? []),
     },
     inputRequests: {
+      countUnanswered: () => options.unanswered ?? 0,
       listAnswered: () => {
         if (checked.length > 0 && options.answeredAfterCheck !== undefined) {
           return options.answeredAfterCheck;
@@ -1717,6 +1720,7 @@ describe("resuming", () => {
 
   test.each<[string, Options]>([
     ["the review backlog", { inReview: 3 }],
+    ["the stops that wait for input", { unanswered: 3 }],
     ["the usage threshold", { rateLimit: HIGH_USAGE }],
     ["the weekly usage threshold", { rateLimit: HIGH_WEEKLY_USAGE }],
   ])("resumes despite %s", async (_case, options) => {
@@ -4110,6 +4114,12 @@ describe("change requests", () => {
     items: { "item-r": { status: "in_review" } },
   };
 
+  test("starts the revision run although the stops fill the backlog", async () => {
+    const world = setUp({ ...WITH_REQUEST, unanswered: 3 });
+
+    expect(await world.startNext()).toEqual({ started: "item-r" });
+  });
+
   test("copies the extension repository and its commit from the run that created the pull request", async () => {
     const world = setUp({
       ...WITH_REQUEST,
@@ -5132,6 +5142,54 @@ describe("investigation items", () => {
       expect(await world.startNext()).toEqual({ idle: "review_backlog" });
     });
 
+    test("counts the stops that wait for an answer with the open pull requests", async () => {
+      const world = setUp({
+        candidates: [ITEM_A],
+        inReview: FULL_BACKLOG - 1,
+        unanswered: 1,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "review_backlog" });
+    });
+
+    test("holds back the start when the stops alone reach the limit", async () => {
+      const world = setUp({
+        candidates: [ITEM_A],
+        unanswered: FULL_BACKLOG,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "review_backlog" });
+    });
+
+    test("starts the item when the pull requests and the stops are below the limit", async () => {
+      const world = setUp({
+        candidates: [ITEM_A],
+        inReview: FULL_BACKLOG - 2,
+        unanswered: 1,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("starts an investigation when the stops fill the review backlog", async () => {
+      const world = setUp({
+        candidates: [INVESTIGATION_A],
+        unanswered: FULL_BACKLOG,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("starts the item when the limit is raised above the stops", async () => {
+      const world = setUp({
+        candidates: [ITEM_A],
+        unanswered: FULL_BACKLOG,
+        settings: { reviewBacklogLimit: FULL_BACKLOG + 1 },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
     test("does not count the reported investigations in the review backlog", async () => {
       const world = setUp({
         candidates: [ITEM_A],
@@ -5242,6 +5300,12 @@ describe("continuing a stop that a person answered", () => {
 
   test("starts a continuation run", async () => {
     const world = setUp(WITH_ANSWER);
+
+    expect(await world.startNext()).toEqual({ started: "item-s" });
+  });
+
+  test("starts a continuation run although the stops and the pull requests fill the backlog", async () => {
+    const world = setUp({ ...WITH_ANSWER, inReview: 3, unanswered: 3 });
 
     expect(await world.startNext()).toEqual({ started: "item-s" });
   });

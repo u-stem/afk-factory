@@ -25,6 +25,7 @@ describe("renderStatus", () => {
       running: true,
       inReviewCount: 2,
       pausedCount: 1,
+      awaitingInputCount: 3,
     });
 
     expect(renderStatus(toSafe(state), PLAIN)).toEqual([
@@ -32,6 +33,7 @@ describe("renderStatus", () => {
       "ログイン       ログインしています（期限: 12月27日）",
       "ファクトリー   動いています",
       "PR の確認待ち  2 件",
+      "入力待ち       3 件",
       "一時停止       1 件",
     ]);
   });

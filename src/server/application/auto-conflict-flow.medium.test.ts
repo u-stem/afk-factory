@@ -148,7 +148,7 @@ function build(settings: { autoRun: boolean }) {
     runs,
     workItems: items,
     changeRequests,
-    inputRequests: { listAnswered: () => [] },
+    inputRequests: { listAnswered: () => [], countUnanswered: () => 0 },
     products: { list: () => [], findById: () => undefined },
     status: {
       login: async () => ({ loggedIn: true, expiresAt: null }),

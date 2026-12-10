@@ -107,6 +107,7 @@ function attentionOf(
   return listAttention({
     idleReason: input.idleReason ?? null,
     inReviewCount: input.inReviewCount ?? 0,
+    awaitingInputCount: input.awaitingInputCount ?? 0,
     pausedRuns: input.pausedRuns ?? [],
     recentlyFinished: input.recentlyFinished ?? [],
     failedRevisions: input.failedRevisions ?? [],
@@ -411,7 +412,29 @@ describe("listAttention", () => {
     expect(
       attentionOf({ idleReason: "review_backlog", inReviewCount: 3 }),
     ).toEqual([
-      { key: "idle:review_backlog", kind: "review_backlog", inReviewCount: 3 },
+      {
+        key: "idle:review_backlog",
+        kind: "review_backlog",
+        inReviewCount: 3,
+        awaitingInputCount: 0,
+      },
+    ]);
+  });
+
+  test("tells the stops that wait for input in a full review backlog", () => {
+    expect(
+      attentionOf({
+        idleReason: "review_backlog",
+        inReviewCount: 2,
+        awaitingInputCount: 1,
+      }),
+    ).toEqual([
+      {
+        key: "idle:review_backlog",
+        kind: "review_backlog",
+        inReviewCount: 2,
+        awaitingInputCount: 1,
+      },
     ]);
   });
 

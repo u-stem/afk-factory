@@ -238,6 +238,7 @@ function toFactoryResult(
     idleReason: factory.idleReason,
     inReviewCount: factory.inReviewCount,
     pausedCount: factory.pausedCount,
+    awaitingInputCount: factory.awaitingInputCount,
     usageLimitEndsAt:
       factory.usageLimitEndsAtMs === null
         ? null

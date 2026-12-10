@@ -178,6 +178,8 @@ const FACTORY: Factory = {
   idleReason: "busy",
   inReviewCount: 2,
   pausedCount: 1,
+  awaitingInputCount: 0,
+  inputQueuedCount: 0,
   configsUnread: false,
   usageLimitEndsAtMs: Date.UTC(2026, 11, 7, 12),
   nextPullRequestCheckAtMs: Date.UTC(2026, 11, 7, 12, 5),
@@ -1668,6 +1670,7 @@ describe("tools/call: results", () => {
       idleReason: "busy",
       inReviewCount: 2,
       pausedCount: 1,
+      awaitingInputCount: 0,
       usageLimitEndsAt: "2026-12-07T12:00:00.000Z",
       attention: FACTORY.attention,
     });

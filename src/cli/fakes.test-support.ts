@@ -292,6 +292,8 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
     idleReason: null,
     inReviewCount: 0,
     pausedCount: 0,
+    awaitingInputCount: 0,
+    inputQueuedCount: 0,
     configsUnread: false,
     usageLimitEndsAt: null,
     fixLimit: 2,

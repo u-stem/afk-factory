@@ -26,6 +26,8 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     idleReason: null,
     inReviewCount: 0,
     pausedCount: 0,
+    awaitingInputCount: 0,
+    inputQueuedCount: 0,
     configsUnread: false,
     usageLimitEndsAt: null,
     fixLimit: 2,
@@ -52,11 +54,18 @@ describe("livePollingInterval", () => {
     ],
     ["a run is in progress", { running: true }],
     ["an item is paused", { pausedCount: 1 }],
+    ["an answered stop waits for a slot", { inputQueuedCount: 1 }],
     ["a config file has not been read yet", { configsUnread: true }],
   ])("polls fast when %s", (_case, overrides) => {
     expect(livePollingInterval(idleFactory(overrides))).toBe(
       LIVE_POLLING_INTERVAL_MS,
     );
+  });
+
+  test("does not poll for a stop that waits for an answer of a person", () => {
+    expect(
+      livePollingInterval(idleFactory({ awaitingInputCount: 1 })),
+    ).toBeNull();
   });
 
   test("polls slowly when only an item is waiting for review", () => {
