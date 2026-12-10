@@ -144,6 +144,17 @@ describe("what the screen shows while the factory resolves a conflict by itself"
     ).toEqual({ row: CONFLICT_ROW, band: FAILED_BAND, notice: "available" });
   });
 
+  // 承認か自動マージを見つけて止めた実行は、何も push していない。人が頼めば、人が頼んだ依頼として始まる。
+  test("shows the notice with the button after the review state stopped the run", () => {
+    expect(
+      appearanceOf({
+        conflicting: true,
+        autoRun: true,
+        failure: "review_state_unsafe",
+      }),
+    ).toEqual({ row: CONFLICT_ROW, band: FAILED_BAND, notice: "available" });
+  });
+
   test.each<[string, State, "available" | "manual"]>([
     ["auto run is off", { conflicting: true, autoRun: false }, "available"],
     [

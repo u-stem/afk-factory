@@ -20,6 +20,7 @@ export const FAILURE_KINDS = [
   "no_result",
   "conflict_unsupported",
   "conflict_unresolved",
+  "review_state_unsafe",
 ] as const;
 
 export const RUN_PHASES = [

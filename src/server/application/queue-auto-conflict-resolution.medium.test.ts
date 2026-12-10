@@ -224,6 +224,21 @@ describe("queueing the automatic resolution against the real store", () => {
       expect(parts.requests.listQueued()).toEqual([]);
     });
 
+    test("queues nothing again when the run failed because the review state was not safe", () => {
+      const parts = inReview();
+      build()();
+      startAndEndAutoRun(parts, null, AT);
+      // 終わりを、承認を見つけた失敗に書き換える。push していない失敗は、成功なしの終わりと同じに数える。
+      parts.runs.update("run-2", {
+        result: "failed",
+        failureKind: "review_state_unsafe",
+      });
+
+      build()();
+
+      expect(parts.requests.listQueued()).toEqual([]);
+    });
+
     test("queues again once the factory pushed after the attempt", () => {
       const parts = inReview();
       build()();

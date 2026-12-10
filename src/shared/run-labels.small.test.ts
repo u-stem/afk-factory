@@ -1017,6 +1017,7 @@ const FAILURE_KINDS: Record<FailureKind, true> = {
   no_result: true,
   conflict_unsupported: true,
   conflict_unresolved: true,
+  review_state_unsafe: true,
 };
 
 const REPLY_KINDS: Record<EntryReplyKind, true> = {

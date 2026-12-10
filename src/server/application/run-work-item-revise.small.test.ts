@@ -327,6 +327,11 @@ type Options = {
   /** 着手のコミットから先頭までの差分。省くと、`addedChanges`。 */
   prChanges?: readonly TreeChange[];
   prStatus?: PullRequestStatus | undefined;
+  /**
+   * PR の状態を読むたびに返す値。尽きたら最後の値を返し続ける。undefined は、読めない。
+   * 準備と push の前で、答えを変えたいときに使う。`prStatus` より先に使う。
+   */
+  prStatuses?: readonly (PullRequestStatus | undefined)[];
   push?: { ok: boolean; detail: string };
   leakScan?: LeakScanResult<CommitLeakFinding>;
   pushTarget?: PushTargetOutcome;
@@ -440,6 +445,10 @@ function setUp(options: Options = {}) {
     options.branchHeads === undefined
       ? undefined
       : sequence<string | undefined>(options.branchHeads, undefined);
+  const nextStatus =
+    options.prStatuses === undefined
+      ? undefined
+      : sequence<PullRequestStatus | undefined>(options.prStatuses, undefined);
   const itemStatus = options.itemStatus ?? "running";
   const { deps: base } = fakeContext(NOW);
   const git: GitWorkspace = {
@@ -656,6 +665,7 @@ function setUp(options: Options = {}) {
       },
       state: async (): Promise<PullRequestStatus | undefined> => {
         stateReads.push(1);
+        if (nextStatus !== undefined) return nextStatus();
         return "prStatus" in options
           ? options.prStatus
           : {
@@ -4266,5 +4276,277 @@ describe("publishing a conflict resolution", () => {
 
       expect(world.seals).toHaveLength(1);
     });
+  });
+});
+
+describe("a conflict resolution that the factory queued, when the review state is not safe", () => {
+  // ファクトリーが自分で並べた依頼。人の中身を持たない。
+  const AUTO: ChangeRequest = {
+    ...REQUEST,
+    entries: [
+      {
+        id: "entry-1",
+        kind: "auto_conflict",
+        github: null,
+        body: AUTO_CONFLICT_ENTRY_BODY,
+        reply: null,
+      },
+    ],
+  };
+  const HUMAN_TOO: ChangeRequest = {
+    ...AUTO,
+    entries: [
+      ...AUTO.entries,
+      {
+        id: "entry-2",
+        kind: "conflict",
+        github: null,
+        body: CONFLICT_ENTRY_BODY,
+        reply: null,
+      },
+    ],
+  };
+  const APPROVED: PullRequestStatus = { ...OPEN_ON_TRUNK, approved: true };
+  const WITH_AUTO_MERGE: PullRequestStatus = {
+    ...OPEN_ON_TRUNK,
+    autoMerge: true,
+  };
+  const SAFE: Options = {
+    request: AUTO,
+    merge: CONFLICTS,
+    mergeBase: TARGET,
+    commits: [[NEW_COMMIT_SIGNED]],
+    markers: [[]],
+  };
+
+  describe("at the start", () => {
+    test.each<[string, PullRequestStatus, string]>([
+      [
+        "approved",
+        APPROVED,
+        "the factory does not resolve the conflict that it queued by itself, because pull request #7 is approved",
+      ],
+      [
+        "set to merge by itself",
+        WITH_AUTO_MERGE,
+        "the factory does not resolve the conflict that it queued by itself, because pull request #7 has auto-merge set",
+      ],
+      [
+        "approved and set to merge by itself",
+        { ...APPROVED, autoMerge: true },
+        "the factory does not resolve the conflict that it queued by itself, because pull request #7 is approved and has auto-merge set",
+      ],
+      [
+        "unreadable in the approval",
+        { ...OPEN_ON_TRUNK, approved: null },
+        "the factory does not resolve the conflict that it queued by itself, because pull request #7 has an approval that could not be read",
+      ],
+      [
+        "unreadable in the auto-merge",
+        { ...OPEN_ON_TRUNK, autoMerge: null },
+        "the factory does not resolve the conflict that it queued by itself, because pull request #7 has an auto-merge setting that could not be read",
+      ],
+    ])(
+      "fails with review_state_unsafe when it is %s",
+      async (_case, prStatus, detail) => {
+        const world = setUp({ ...SAFE, prStatus });
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.latest().failureDetail,
+        ]).toEqual(["review_state_unsafe", detail]);
+      },
+    );
+
+    test("does not start the agent, run setup or touch the worktree", async () => {
+      const world = setUp({ ...SAFE, prStatus: APPROVED });
+
+      await world.start();
+
+      expect([world.requests, world.commands, world.restores]).toEqual([
+        [],
+        [],
+        [],
+      ]);
+    });
+
+    test("does not merge the default branch", async () => {
+      const world = setUp({ ...SAFE, prStatus: APPROVED });
+
+      await world.start();
+
+      expect(world.merges).toEqual([]);
+    });
+
+    test("pushes nothing and writes no pushed commit", async () => {
+      const world = setUp({ ...SAFE, prStatus: APPROVED });
+
+      await world.start();
+
+      expect([world.pushes, world.latest().pushedSha]).toEqual([[], undefined]);
+    });
+
+    test("puts the work item back in review with the failure kind as the reason", async () => {
+      const world = setUp({ ...SAFE, prStatus: APPROVED });
+
+      await world.start();
+
+      expect([world.changes[0]?.[1], world.changes[0]?.[2].reason]).toEqual([
+        "in_review",
+        "review_state_unsafe",
+      ]);
+    });
+
+    test("goes on when the pull request is not approved and has no auto-merge", async () => {
+      const world = setUp({ ...SAFE, prStatus: OPEN_ON_TRUNK });
+
+      await world.start();
+
+      expect(world.latest().result).toBe("succeeded");
+    });
+
+    test.each<[string, PullRequestStatus]>([
+      ["approved", APPROVED],
+      ["set to merge by itself", WITH_AUTO_MERGE],
+      ["unreadable", { ...OPEN_ON_TRUNK, approved: null }],
+    ])(
+      "goes on when a human entry is queued with it and the pull request is %s",
+      async (_case, prStatus) => {
+        const world = setUp({ ...SAFE, request: HUMAN_TOO, prStatus });
+
+        await world.start();
+
+        expect(world.latest().result).toBe("succeeded");
+      },
+    );
+
+    test("goes on for a request that a human made alone, when the pull request is approved", async () => {
+      const world = setUp({ ...MERGED_ON_TARGET, prStatus: APPROVED });
+
+      await world.start();
+
+      expect(world.latest().result).toBe("succeeded");
+    });
+
+    test("does not fail a request of GitHub comments only, when the pull request is approved", async () => {
+      const world = setUp({ request: GITHUB_ONLY, prStatus: APPROVED });
+
+      await world.start();
+
+      expect(world.latest().result).toBe("succeeded");
+    });
+  });
+
+  describe("before the push", () => {
+    // 準備のときは安全で、push の前に変わったことにする。
+    function changedAfterStart(after: PullRequestStatus | undefined) {
+      return setUp({ ...SAFE, prStatuses: [OPEN_ON_TRUNK, after] });
+    }
+
+    test.each<[string, PullRequestStatus, string]>([
+      [
+        "approved",
+        APPROVED,
+        "the factory does not push the resolution that it queued by itself, because pull request #7 is approved",
+      ],
+      [
+        "set to merge by itself",
+        WITH_AUTO_MERGE,
+        "the factory does not push the resolution that it queued by itself, because pull request #7 has auto-merge set",
+      ],
+      [
+        "unreadable in the approval",
+        { ...OPEN_ON_TRUNK, approved: null },
+        "the factory does not push the resolution that it queued by itself, because pull request #7 has an approval that could not be read",
+      ],
+      [
+        "unreadable in the auto-merge",
+        { ...OPEN_ON_TRUNK, autoMerge: null },
+        "the factory does not push the resolution that it queued by itself, because pull request #7 has an auto-merge setting that could not be read",
+      ],
+    ])(
+      "fails with review_state_unsafe when it became %s",
+      async (_case, after, detail) => {
+        const world = changedAfterStart(after);
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.latest().failureDetail,
+        ]).toEqual(["review_state_unsafe", detail]);
+      },
+    );
+
+    test("makes no merge commit and pushes nothing", async () => {
+      const world = changedAfterStart(APPROVED);
+
+      await world.start();
+
+      expect([world.seals, world.pushes, world.latest().pushedSha]).toEqual([
+        [],
+        [],
+        undefined,
+      ]);
+    });
+
+    test("fails when the state cannot be read at all", async () => {
+      const world = changedAfterStart(undefined);
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.pushes]).toEqual([
+        "publish_failed",
+        [],
+      ]);
+    });
+
+    test("pushes when the state is still safe", async () => {
+      const world = changedAfterStart(OPEN_ON_TRUNK);
+
+      await world.start();
+
+      expect(world.pushes).toEqual([`acme/blog ${BRANCH} ${SEALED}`]);
+    });
+
+    test("checks again when it continues after a stop, with no preparation", async () => {
+      const world = setUp({
+        ...SAFE,
+        run: {
+          ...PUBLISHING,
+          baseSha: M0,
+          targetSha: TARGET,
+          conflictHeadSha: REMOTE_HEAD,
+        },
+        prStatus: APPROVED,
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.pushes]).toEqual([
+        "review_state_unsafe",
+        [],
+      ]);
+    });
+
+    test.each<[string, PullRequestStatus]>([
+      ["approved", APPROVED],
+      ["set to merge by itself", WITH_AUTO_MERGE],
+    ])(
+      "pushes when a human entry is queued with it and the pull request became %s",
+      async (_case, after) => {
+        const world = setUp({
+          ...SAFE,
+          request: HUMAN_TOO,
+          prStatuses: [OPEN_ON_TRUNK, after],
+        });
+
+        await world.start();
+
+        expect(world.pushes).toEqual([`acme/blog ${BRANCH} ${SEALED}`]);
+      },
+    );
   });
 });
