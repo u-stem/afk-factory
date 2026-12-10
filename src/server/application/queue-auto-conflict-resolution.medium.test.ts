@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { carriedEntries } from "@/server/application/carried-entries";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
@@ -490,6 +491,185 @@ describe("the comments of a failed run", () => {
     expect(
       parts.requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
     ).toEqual(["auto_conflict"]);
+  });
+
+  describe("after the request that the factory queued by itself ended", () => {
+    const AFTER = new Date("2026-12-06T09:00:00.000Z");
+
+    // 失敗したコメントの実行の後に、ファクトリーが並べた依頼を、`how` で終える。
+    function endAutoRequest(
+      parts: ReturnType<typeof inReview>,
+      how: "succeeded" | "failed" | "canceled" | "withdrawn" | "queued",
+    ) {
+      failCommentRun(parts);
+      build()();
+      if (how === "queued") return;
+      if (how === "withdrawn") {
+        parts.requests.withdrawQueued("item-a", LATER);
+        return;
+      }
+      const queued = parts.requests.findQueued("item-a");
+      if (queued === undefined) throw new Error("no request is queued");
+      parts.items.startRevision({
+        requestId: queued.id,
+        run: {
+          extensionRepository: null,
+          extensionSha: null,
+          id: "run-3",
+          workItemId: "item-a",
+          attempt: 3,
+          repository: "acme/web",
+          branch: "feature/afk-1",
+          startedAt: LATER,
+          originRunId: "run-1",
+          startSha: START,
+          prNumber: 7,
+          prUrl: PR_URL,
+          defaultBranch: "main",
+        },
+        change: {
+          at: LATER,
+          actor: "factory",
+          reason: "change_requested",
+          runId: "run-3",
+        },
+      });
+      parts.items.setStatus("item-a", "running", "in_review", {
+        at: AFTER,
+        actor: "factory",
+        reason: how === "succeeded" ? "pr_updated" : "agent_error",
+        runId: "run-3",
+        run:
+          how === "succeeded"
+            ? {
+                result: "succeeded",
+                finishedAt: AFTER,
+                pushedSha: "e".repeat(40),
+              }
+            : { result: how, finishedAt: AFTER },
+      });
+    }
+
+    function askToResolve(at: Date) {
+      const conflicts = createPullRequestConflicts();
+      conflicts.set("run-1", true);
+      return createRequestConflictResolution({
+        workItems: createSqliteWorkItemRepository(db),
+        runs: createSqliteRunRepository(db),
+        conflicts,
+        changeRequests: createSqliteChangeRequestRepository(db),
+        clock: { now: () => at },
+        idGenerator: { generate: () => crypto.randomUUID() },
+        onMayStart: () => undefined,
+      });
+    }
+
+    // 受け取りが新しい依頼を作るときに呼ぶ、持ち越しを、本物の保存先で呼ぶ。
+    function carriedForComments() {
+      return carriedEntries(
+        {
+          changeRequests: createSqliteChangeRequestRepository(db),
+          runs: createSqliteRunRepository(db),
+          idGenerator: { generate: () => crypto.randomUUID() },
+        },
+        "item-a",
+        "run-1",
+      ).map((entry) => entry.kind);
+    }
+
+    test.each([
+      "succeeded",
+      "failed",
+      "canceled",
+      "withdrawn",
+      "queued",
+    ] as const)(
+      "carries the comments into the request that a person asks for next, when it ended as %s",
+      (how) => {
+        const parts = inReview();
+        endAutoRequest(parts, how);
+        if (how === "queued") parts.requests.withdrawQueued("item-a", LATER);
+
+        askToResolve(AFTER)("item-a");
+
+        expect(
+          parts.requests
+            .findQueued("item-a")
+            ?.entries.map((entry) => entry.kind),
+        ).toEqual(["issue_comment", "conflict"]);
+      },
+    );
+
+    test.each([
+      "succeeded",
+      "failed",
+      "canceled",
+      "withdrawn",
+      "queued",
+    ] as const)(
+      "carries the comments into the request of the next comments, when it ended as %s",
+      (how) => {
+        const parts = inReview();
+        endAutoRequest(parts, how);
+        if (how === "queued") parts.requests.withdrawQueued("item-a", LATER);
+
+        expect(carriedForComments()).toEqual(["issue_comment"]);
+      },
+    );
+
+    test("carries nothing into the request of the factory itself", () => {
+      const parts = inReview();
+      failCommentRun(parts);
+
+      build()();
+
+      expect(
+        parts.requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
+      ).toEqual(["auto_conflict"]);
+    });
+
+    test("carries nothing when a request of a person came between and ended", () => {
+      const parts = inReview();
+      endAutoRequest(parts, "succeeded");
+
+      expect(askToResolve(AFTER)("item-a")).toEqual({ ok: true });
+      // 人の依頼を、始めて、成功で終える。
+      const queued = parts.requests.findQueued("item-a");
+      if (queued === undefined) throw new Error("no request is queued");
+      parts.items.startRevision({
+        requestId: queued.id,
+        run: {
+          extensionRepository: null,
+          extensionSha: null,
+          id: "run-4",
+          workItemId: "item-a",
+          attempt: 4,
+          repository: "acme/web",
+          branch: "feature/afk-1",
+          startedAt: AFTER,
+          originRunId: "run-1",
+          startSha: START,
+          prNumber: 7,
+          prUrl: PR_URL,
+          defaultBranch: "main",
+        },
+        change: {
+          at: AFTER,
+          actor: "human",
+          reason: "change_requested",
+          runId: "run-4",
+        },
+      });
+      parts.items.setStatus("item-a", "running", "in_review", {
+        at: AFTER,
+        actor: "factory",
+        reason: "pr_updated",
+        runId: "run-4",
+        run: { result: "succeeded", finishedAt: AFTER },
+      });
+
+      expect(carriedForComments()).toEqual([]);
+    });
   });
 
   test("are still carried into the request that a person asks for", () => {

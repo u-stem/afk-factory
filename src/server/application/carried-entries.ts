@@ -17,6 +17,11 @@ import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
  * 失敗の後に、並んだ依頼が取り下げられていたなら、その依頼のコメントは、受け取り直さないと決めたものなので、持ち越さない。
  * 成功した実行の依頼と、実行を始めた依頼がない項目は、何も持ち越さない。
  *
+ * ファクトリーが並べた中身(`auto_conflict`)だけの依頼は、一番新しい依頼として数えず、飛ばす。
+ * その依頼は、自分では何も持ち越さず(`carryOver` が偽)、コメントを持たないので、数えると、前の失敗したコメントの依頼が見つからなくなる。
+ * 受け取りは、依頼にしたコメントを、記録に残して二度と受け取らない(`CommentIntakeStore.receive`)ので、失ったコメントは戻らない。
+ * 飛ばすのは、実行を始めたか、取り下げたか、並んでいるかによらない。人が中身を替えた依頼(`conflict`)と、コメントを足した依頼は、飛ばさない。
+ *
  * @param deps 修正依頼と実行の保存先と、ID の ports。
  * @param workItemId 作業項目の ID。
  * @param originRunId 新しい依頼が結ぶ、PR を作った実行。別の PR の依頼は、持ち越さない。
@@ -34,11 +39,10 @@ export function carriedEntries(
   workItemId: string,
   originRunId: string,
 ): NewChangeRequestEntry[] {
-  // 新しい順に並ぶので、最初の印が、その PR への一番新しい依頼である。
-  const newest = deps.changeRequests.listMarksByPullRequest(
-    workItemId,
-    originRunId,
-  )[0];
+  // 新しい順に並ぶので、ファクトリーが並べた中身だけの依頼を飛ばした最初の印が、持ち越しの元を決める一番新しい依頼である。
+  const newest = deps.changeRequests
+    .listMarksByPullRequest(workItemId, originRunId)
+    .find((mark) => !mark.factoryOnly);
   if (newest === undefined || newest.runId === null) return [];
   const run = deps.runs.findById(newest.runId);
   if (run?.result !== "failed" && run?.result !== "canceled") return [];

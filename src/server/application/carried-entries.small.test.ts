@@ -99,9 +99,10 @@ function request(
   };
 }
 
+// `run` は、どの実行も同じ値で答えるか、実行の ID ごとに答える関数。
 function carry(
   started: readonly ChangeRequest[],
-  run: Run | null = RUN,
+  run: Run | null | ((runId: string) => Run) = RUN,
   originRunId = "run-1",
 ) {
   let next = 0;
@@ -113,7 +114,10 @@ function carry(
         findByRunId: (runId) =>
           started.find((request) => request.runId === runId),
       },
-      runs: { findById: () => run ?? undefined },
+      runs: {
+        findById: (runId) =>
+          typeof run === "function" ? run(runId) : (run ?? undefined),
+      },
       idGenerator: { generate: () => `new-${(next += 1)}` },
     },
     "item-1",
@@ -244,6 +248,7 @@ describe("carriedEntries", () => {
                 runId: "run-r1",
                 withdrawn: false,
                 hasHumanEntry: false,
+                factoryOnly: false,
               },
             ],
             findByRunId: () => undefined,
@@ -329,6 +334,83 @@ describe("carriedEntries", () => {
           failed,
         ]).map((entry) => entry.body),
       ).toEqual(["Body of a"]);
+    });
+  });
+
+  describe("a request that holds only entries that the factory queued, after the run that failed", () => {
+    const failed = request([githubEntry("a")], { id: "req-a" });
+    const LATER = new Date(AT.getTime() + 1000);
+    const auto = (overrides: Partial<ChangeRequest>) =>
+      request(
+        [
+          githubEntry("auto", {
+            kind: "auto_conflict",
+            github: null,
+            body: AUTO_CONFLICT_ENTRY_BODY,
+          }),
+        ],
+        { id: "req-auto", requestedAt: LATER, ...overrides },
+      );
+
+    test.each<[string, Partial<ChangeRequest>, Run["result"]]>([
+      ["queued", { runId: null }, "failed"],
+      ["withdrawn", { runId: null, withdrawnAt: LATER }, "failed"],
+      ["started and succeeded", { runId: "run-auto" }, "succeeded"],
+      ["started and failed", { runId: "run-auto" }, "failed"],
+      ["started and canceled", { runId: "run-auto" }, "canceled"],
+    ])(
+      "still copies the comments of the run before it when it is %s",
+      (_case, overrides, result) => {
+        expect(
+          carry([auto(overrides), failed], (runId) =>
+            runId === "run-auto" ? { ...RUN, id: "run-auto", result } : RUN,
+          ).map((entry) => entry.body),
+        ).toEqual(["Body of a"]);
+      },
+    );
+
+    test("copies nothing from the request of the factory itself, when nothing is before it", () => {
+      expect(
+        carry([auto({ runId: "run-auto" })], (runId) => ({
+          ...RUN,
+          id: runId,
+        })),
+      ).toEqual([]);
+    });
+
+    test("copies nothing after a request that a human upgraded, as it holds an entry that a human asked for", () => {
+      expect(
+        carry([
+          request(
+            [
+              githubEntry("conflict", {
+                kind: "conflict",
+                github: null,
+                body: CONFLICT_ENTRY_BODY,
+              }),
+            ],
+            { id: "req-up", runId: null, requestedAt: LATER },
+          ),
+          failed,
+        ]),
+      ).toEqual([]);
+    });
+
+    test("copies nothing of the run before when a request of a comment came after it and the factory's request after that", () => {
+      expect(
+        carry(
+          [
+            auto({ runId: null, requestedAt: new Date(LATER.getTime() + 1) }),
+            request([githubEntry("b")], {
+              id: "req-b",
+              runId: "run-r2",
+              requestedAt: LATER,
+            }),
+            failed,
+          ],
+          { ...RUN, id: "run-r2", result: "succeeded" },
+        ),
+      ).toEqual([]);
     });
   });
 

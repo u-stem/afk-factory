@@ -355,6 +355,11 @@ export function createSqliteChangeRequestRepository(
             HUMAN_ENTRY_KINDS.map((kind) => sql`${kind}`),
             sql`, `,
           )}))`,
+          // ファクトリーが並べた種別以外の中身を、1件も持たない依頼。中身のない依頼は、書けないので、いない。
+          factoryOnly: sql<number>`not exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind not in (${sql.join(
+            FACTORY_ENTRY_KINDS.map((kind) => sql`${kind}`),
+            sql`, `,
+          )}))`,
         })
         .from(changeRequests)
         .where(
@@ -370,6 +375,7 @@ export function createSqliteChangeRequestRepository(
           runId: row.runId,
           withdrawn: row.withdrawnAt !== null,
           hasHumanEntry: row.hasHumanEntry === 1,
+          factoryOnly: row.factoryOnly === 1,
         }));
     },
 

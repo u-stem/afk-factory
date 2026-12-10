@@ -1,6 +1,7 @@
 import type { ChangeRequestMark } from "@/server/application/ports/change-request-repository";
 import {
   type ChangeRequest,
+  isFactoryEntryKind,
   isHumanEntryKind,
 } from "@/server/domain/change-request";
 
@@ -22,6 +23,9 @@ export function marksOf(
       withdrawn: request.withdrawnAt !== null,
       hasHumanEntry: request.entries.some((entry) =>
         isHumanEntryKind(entry.kind),
+      ),
+      factoryOnly: request.entries.every((entry) =>
+        isFactoryEntryKind(entry.kind),
       ),
     }));
 }

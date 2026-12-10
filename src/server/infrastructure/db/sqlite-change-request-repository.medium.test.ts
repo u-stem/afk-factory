@@ -956,6 +956,80 @@ describe("listMarksByPullRequest", () => {
     ).toEqual([false]);
   });
 
+  describe("whether a request holds only entries that the factory queued", () => {
+    const AUTO_ENTRY = {
+      id: "entry-of-auto",
+      kind: "auto_conflict",
+      github: null,
+      body: AUTO_CONFLICT_ENTRY_BODY,
+    } as const;
+
+    test("tells a request of an auto_conflict entry alone", () => {
+      const requests = repository();
+      requests.add(request("auto", { entries: [AUTO_ENTRY] }));
+
+      expect(
+        requests
+          .listMarksByPullRequest("item-a", "run-of-item-a")
+          .map((mark) => mark.factoryOnly),
+      ).toEqual([true]);
+    });
+
+    test("does not tell a request that holds a comment next to it", () => {
+      const requests = repository();
+      requests.add(request("auto", { entries: [AUTO_ENTRY] }));
+      requests.appendToQueued(
+        "item-a",
+        [
+          {
+            id: "comment",
+            kind: "issue_comment",
+            github: githubOrigin("IC_comment"),
+            body: "Look.",
+          },
+        ],
+        50,
+      );
+
+      expect(
+        requests
+          .listMarksByPullRequest("item-a", "run-of-item-a")
+          .map((mark) => mark.factoryOnly),
+      ).toEqual([false]);
+    });
+
+    test("does not tell a request that a human upgraded", () => {
+      const requests = repository();
+      requests.add(request("auto", { entries: [AUTO_ENTRY] }));
+      requests.convertQueuedAutoEntries("item-a", {
+        kind: "conflict",
+        body: CONFLICT_ENTRY_BODY,
+      });
+
+      expect(
+        requests
+          .listMarksByPullRequest("item-a", "run-of-item-a")
+          .map((mark) => mark.factoryOnly),
+      ).toEqual([false]);
+    });
+
+    test("does not tell a request of comments or of typed entries", () => {
+      const requests = repository();
+      requests.add(request("typed"));
+      db.update(changeRequests)
+        .set({ runId: "run-revision" })
+        .where(sql`id = 'typed'`)
+        .run();
+      requests.add(githubOnly("comments", { requestedAt: LATER }));
+
+      expect(
+        requests
+          .listMarksByPullRequest("item-a", "run-of-item-a")
+          .map((mark) => mark.factoryOnly),
+      ).toEqual([false, false]);
+    });
+  });
+
   test("tells a request that holds both kinds of entries as typed", () => {
     const requests = repository();
     requests.add(githubOnly("mixed"));

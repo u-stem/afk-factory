@@ -30,6 +30,12 @@ export type ChangeRequestMark = {
   readonly withdrawn: boolean;
   /** 人が今頼んだ中身(`isHumanEntryKind`: `screen` と `conflict`)を持つか。 */
   readonly hasHumanEntry: boolean;
+  /**
+   * 中身のすべてが、ファクトリーが並べた種別(`isFactoryEntryKind`)か。
+   *
+   * 人が足した中身も、GitHub のコメントも、持たない依頼である。持ち越しが、前の依頼を探すときに飛ばす。
+   */
+  readonly factoryOnly: boolean;
 };
 
 /**
