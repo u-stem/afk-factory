@@ -18,10 +18,13 @@ import {
   put,
   TEXT,
   USER,
+  useScratch,
   withTmpdir,
   work,
   workspace,
 } from "@/server/infrastructure/git/git-workspace-merge.test-support";
+
+useScratch();
 
 describe("sealMerge", () => {
   const AT = new Date("2026-12-10T09:30:00.000Z");

@@ -18,7 +18,7 @@ import type {
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 
 // 衝突の解消の git の試験が共有する、作業の場所と履歴を作る道具。
-// 試験のファイルごとに、`beforeEach` と `afterEach` が、使い捨ての場所を作って消す。
+// 試験のファイルは、先頭で `useScratch` を呼び、使い捨ての場所を作って消す。
 // `let` の値は、ES モジュールの生きた束縛なので、読み込む側から、そのつどの値が見える。
 
 const TIMEOUT_MS = 10_000;
@@ -39,21 +39,29 @@ export let origin: string;
 export let work: string;
 export let repos: string;
 
-beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), "git-workspace-merge-"));
-  home = join(folder, "home");
-  origin = join(folder, "origin.git");
-  work = join(folder, "work");
-  repos = join(folder, "repos");
-  mkdirSync(home);
-  mkdirSync(work);
-  gitOk(["init", "--quiet", "--bare", "--initial-branch=trunk", origin]);
-  gitOk(["init", "--quiet", "--initial-branch=trunk"], work);
-});
+/**
+ * 試験のたびに、使い捨ての作業の場所を作り、終わったら消す。
+ *
+ * 試験のファイルが、先頭で1回呼ぶ。`beforeEach` と `afterEach` は、呼んだファイルだけに付く。
+ * このファイルの先頭で付けると、最初に読み込んだ試験のファイルにしか付かない(モジュールは1回しか評価されない)。
+ */
+export function useScratch(): void {
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), "git-workspace-merge-"));
+    home = join(folder, "home");
+    origin = join(folder, "origin.git");
+    work = join(folder, "work");
+    repos = join(folder, "repos");
+    mkdirSync(home);
+    mkdirSync(work);
+    gitOk(["init", "--quiet", "--bare", "--initial-branch=trunk", origin]);
+    gitOk(["init", "--quiet", "--initial-branch=trunk"], work);
+  });
 
-afterEach(() => {
-  rmSync(folder, { recursive: true, force: true });
-});
+  afterEach(() => {
+    rmSync(folder, { recursive: true, force: true });
+  });
+}
 
 // テストの側で動かす git の環境。利用者の git の設定を読まず、書かない。
 export function testGitEnv(): Record<string, string> {

@@ -16,9 +16,12 @@ import {
   put,
   TEXT,
   USER,
+  useScratch,
   work,
   workspace,
 } from "@/server/infrastructure/git/git-workspace-merge.test-support";
+
+useScratch();
 
 describe("readIdentity", () => {
   function writeUserConfig(text: string) {

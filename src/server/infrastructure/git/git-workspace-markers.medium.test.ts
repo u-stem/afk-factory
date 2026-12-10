@@ -18,9 +18,12 @@ import {
   put,
   testGitEnv,
   TEXT,
+  useScratch,
   withTmpdir,
   workspace,
 } from "@/server/infrastructure/git/git-workspace-merge.test-support";
+
+useScratch();
 
 describe("conflictMarkerPaths", () => {
   // 複製に、木が `files`(最上位のファイルだけ)のコミットを足す。書いた中身は、そのままである。

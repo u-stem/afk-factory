@@ -28,10 +28,13 @@ import {
   serverEnv,
   testGitEnv,
   TEXT,
+  useScratch,
   withTmpdir,
   work,
   workspace,
 } from "@/server/infrastructure/git/git-workspace-merge.test-support";
+
+useScratch();
 
 describe("mergeForResolution", () => {
   test("says clean for a merge that has no conflict", async () => {
