@@ -114,7 +114,7 @@ export function isFactoryEntryKind(
 }
 
 /** 衝突の解消の依頼の、中身の種別。人が頼んだもの(`conflict`)と、ファクトリーが並べたもの(`auto_conflict`)がある。 */
-const CONFLICT_ENTRY_KINDS = ["conflict", "auto_conflict"] as const;
+export const CONFLICT_ENTRY_KINDS = ["conflict", "auto_conflict"] as const;
 
 /**
  * 依頼の中身の種別が、衝突の解消の依頼かを答える。

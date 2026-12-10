@@ -21,6 +21,7 @@ import {
   type ChangeRequestEntry,
   type ChangeRequestEntryKind,
   type ChangeRequestReply,
+  CONFLICT_ENTRY_KINDS,
   FACTORY_ENTRY_KINDS,
   type GithubEntryOrigin,
   HUMAN_ENTRY_KINDS,
@@ -374,12 +375,12 @@ export function createSqliteChangeRequestRepository(
 
     lastAutomaticAttempt(originRunId) {
       // 中身の本文は読まない。種別を持つ中身があるかだけを、相関する副問い合わせで決める。値は束縛して渡す。
-      const hasKind = (kinds: readonly string[], negate: boolean) => {
+      const hasKind = (kinds: readonly string[]) => {
         const list = sql.join(
           kinds.map((kind) => sql`${kind}`),
           sql`, `,
         );
-        return sql`${negate ? sql`not exists` : sql`exists`} (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind in (${list}))`;
+        return sql`exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind in (${list}))`;
       };
       const row = db
         .select({
@@ -390,14 +391,17 @@ export function createSqliteChangeRequestRepository(
         .where(
           and(
             eq(changeRequests.originRunId, originRunId),
-            hasKind(FACTORY_ENTRY_KINDS, false),
             or(
-              // 実行を始めた依頼。
-              isNotNull(changeRequests.runId),
-              // 実行を始める前に、人が取り下げた依頼。人が頼んだ中身を持つ依頼は、人の依頼なので、数えない。
+              // 実行を始めた依頼のうち、ファクトリーが並べた中身を持つもの。取り下げた後のものも含む。
               and(
+                isNotNull(changeRequests.runId),
+                hasKind(FACTORY_ENTRY_KINDS),
+              ),
+              // 実行を始める前に、人が取り下げた依頼のうち、衝突の解消を頼んだもの。人が足した中身の有無によらない。取り下げは、頼まないという意思である。
+              and(
+                isNull(changeRequests.runId),
                 isNotNull(changeRequests.withdrawnAt),
-                hasKind(HUMAN_ENTRY_KINDS, true),
+                hasKind(CONFLICT_ENTRY_KINDS),
               ),
             ),
           ),

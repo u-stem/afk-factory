@@ -631,7 +631,8 @@ describe("lastAutomaticAttempt", () => {
       expect(attemptOf(requests)?.runId).toBe("run-revision");
     });
 
-    test("does not take a withdrawn request that also holds an entry that a human typed", () => {
+    // 取り下げるのは、頼まないという意思である。人が頼んだ中身を足した依頼も、人が頼んだ衝突の解消の依頼も、同じに扱う。
+    test("takes a withdrawn request that also holds an entry that a human typed", () => {
       const requests = repository();
       requests.add(auto("mixed"));
       requests.appendToQueued(
@@ -641,10 +642,13 @@ describe("lastAutomaticAttempt", () => {
       );
       requests.withdrawQueued("item-a", LATER);
 
-      expect(attemptOf(requests)).toBeUndefined();
+      expect(attemptOf(requests)).toEqual({
+        runId: null,
+        requestedAt: REQUESTED_AT,
+      });
     });
 
-    test("does not take a withdrawn request that also holds an entry that a human asked to resolve the conflict", () => {
+    test("takes a withdrawn request that a human upgraded with the entry that asks to resolve the conflict", () => {
       const requests = repository();
       requests.add(auto("mixed"));
       requests.appendToQueued(
@@ -661,10 +665,52 @@ describe("lastAutomaticAttempt", () => {
       );
       requests.withdrawQueued("item-a", LATER);
 
+      expect(attemptOf(requests)?.runId).toBeNull();
+    });
+
+    test("takes a withdrawn request that only a human asked to resolve the conflict", () => {
+      const requests = repository();
+      requests.add(
+        request("asked", {
+          entries: [
+            {
+              id: "entry-of-asked",
+              kind: "conflict",
+              github: null,
+              body: CONFLICT_ENTRY_BODY,
+            },
+          ],
+        }),
+      );
+      requests.withdrawQueued("item-a", LATER);
+
+      expect(attemptOf(requests)?.runId).toBeNull();
+    });
+
+    test("does not take a request that a human asked to resolve the conflict and that started a run, even when it was withdrawn afterwards", () => {
+      const requests = repository();
+      requests.add(
+        request("asked", {
+          entries: [
+            {
+              id: "entry-of-asked",
+              kind: "conflict",
+              github: null,
+              body: CONFLICT_ENTRY_BODY,
+            },
+          ],
+        }),
+      );
+      start("asked", "run-revision", 2);
+      db.update(changeRequests)
+        .set({ withdrawnAt: LATER })
+        .where(sql`id = 'asked'`)
+        .run();
+
       expect(attemptOf(requests)).toBeUndefined();
     });
 
-    test("does not take a withdrawn request without an automatic entry", () => {
+    test("does not take a withdrawn request that does not ask to resolve the conflict", () => {
       const requests = repository();
       requests.add(request("typed"));
       requests.withdrawQueued("item-a", LATER);

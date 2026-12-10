@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
-import { AUTO_CONFLICT_ENTRY_BODY } from "@/server/domain/change-request";
+import {
+  AUTO_CONFLICT_ENTRY_BODY,
+  CONFLICT_ENTRY_BODY,
+} from "@/server/domain/change-request";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import {
   type AppDatabase,
@@ -336,21 +339,50 @@ describe("after a person withdrew the automatic request", () => {
     );
   });
 
-  test("is not stopped by a withdrawn request that also held an entry of a human", () => {
+  // 取り下げるのは、頼まないという意思である。人の中身を足した依頼を取り下げても、頼み直さない。
+  test("is stopped by a withdrawn request that a human upgraded", () => {
     const parts = inReview();
     build()();
     parts.requests.appendToQueued(
       "item-a",
-      [{ id: "typed", kind: "screen", github: null, body: "Rename." }],
+      [
+        {
+          id: "asked",
+          kind: "conflict",
+          github: null,
+          body: CONFLICT_ENTRY_BODY,
+        },
+      ],
       50,
     );
     parts.requests.withdrawQueued("item-a", LATER);
 
     build()();
 
-    expect(parts.requests.findQueued("item-a")?.entries[0]?.kind).toBe(
-      "auto_conflict",
-    );
+    expect(parts.requests.listQueued()).toEqual([]);
+  });
+
+  test("is stopped by a request that a human asked with the button and then withdrew", () => {
+    const parts = inReview();
+    parts.requests.add({
+      id: "asked",
+      workItemId: "item-a",
+      originRunId: "run-1",
+      entries: [
+        {
+          id: "entry-asked",
+          kind: "conflict",
+          github: null,
+          body: CONFLICT_ENTRY_BODY,
+        },
+      ],
+      requestedAt: LATER,
+    });
+    parts.requests.withdrawQueued("item-a", LATER);
+
+    build()();
+
+    expect(parts.requests.listQueued()).toEqual([]);
   });
 
   test("lets the button queue a request of a human, which starts without auto run", () => {
