@@ -588,7 +588,11 @@ function setUp(options: Options = {}) {
         });
         return options.rewriteBody ?? { ok: true, detail: "" };
       },
-      state: async () => ({ state: "open", mergeable: "mergeable" }),
+      state: async () => ({
+        state: "open",
+        mergeable: "mergeable",
+        baseRefName: "main",
+      }),
     },
     changeRequests: {
       findByRunId: () => undefined,

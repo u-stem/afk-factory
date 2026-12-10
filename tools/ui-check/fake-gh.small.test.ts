@@ -70,7 +70,15 @@ describe("parseGhCall", () => {
     ],
     [
       "pull request state",
-      ["pr", "view", "7", "-R", "acme/store-web", "--json", "state,mergeable"],
+      [
+        "pr",
+        "view",
+        "7",
+        "-R",
+        "acme/store-web",
+        "--json",
+        "state,mergeable,baseRefName",
+      ],
       { kind: "pr_view", number: 7 },
     ],
     [
@@ -226,12 +234,20 @@ describe("stateJson", () => {
   test.each([
     ["merged", "MERGED\n", '{"state":"MERGED"}'],
     ["closed", "CLOSED", '{"state":"CLOSED"}'],
-    ["nothing written", undefined, '{"state":"OPEN","mergeable":"MERGEABLE"}'],
-    ["unknown word", "DRAFT", '{"state":"OPEN","mergeable":"MERGEABLE"}'],
+    [
+      "nothing written",
+      undefined,
+      '{"state":"OPEN","mergeable":"MERGEABLE","baseRefName":"main"}',
+    ],
+    [
+      "unknown word",
+      "DRAFT",
+      '{"state":"OPEN","mergeable":"MERGEABLE","baseRefName":"main"}',
+    ],
     [
       "conflicting",
       "CONFLICTING\n",
-      '{"state":"OPEN","mergeable":"CONFLICTING"}',
+      '{"state":"OPEN","mergeable":"CONFLICTING","baseRefName":"main"}',
     ],
   ])("answers the written state or open (%s)", (_case, saved, json) => {
     expect(stateJson(saved)).toBe(json);

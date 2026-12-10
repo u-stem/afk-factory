@@ -372,7 +372,11 @@ function setUp(options: Options = {}) {
       },
       findOpen: async () => undefined,
       rewriteBody: async () => ({ ok: true, detail: "" }),
-      state: async () => ({ state: "open", mergeable: "mergeable" }),
+      state: async () => ({
+        state: "open",
+        mergeable: "mergeable",
+        baseRefName: "main",
+      }),
     },
     changeRequests: {
       findByRunId: () => undefined,

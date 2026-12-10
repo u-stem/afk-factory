@@ -964,12 +964,23 @@ describe("rewriteBody", () => {
 
 describe("state", () => {
   test.each<[string, PullRequestStatus]>([
-    ["MERGEABLE", { state: "open", mergeable: "mergeable" }],
-    ["CONFLICTING", { state: "open", mergeable: "conflicting" }],
-    ["UNKNOWN", { state: "open", mergeable: "unknown" }],
-    ["SOMETHING_NEW", { state: "open", mergeable: "unknown" }],
+    [
+      "MERGEABLE",
+      { state: "open", mergeable: "mergeable", baseRefName: "main" },
+    ],
+    [
+      "CONFLICTING",
+      { state: "open", mergeable: "conflicting", baseRefName: "main" },
+    ],
+    ["UNKNOWN", { state: "open", mergeable: "unknown", baseRefName: "main" }],
+    [
+      "SOMETHING_NEW",
+      { state: "open", mergeable: "unknown", baseRefName: "main" },
+    ],
   ])("reads an open pull request that is %s", async (printed, expected) => {
-    const gh = fakeGh(`echo '{"state":"OPEN","mergeable":"${printed}"}'`);
+    const gh = fakeGh(
+      `echo '{"state":"OPEN","mergeable":"${printed}","baseRefName":"main"}'`,
+    );
 
     expect(await host({ command: gh }).state(FULL_NAME, 42)).toEqual(expected);
   });
@@ -1006,22 +1017,70 @@ describe("state", () => {
   ])(
     "reads an open pull request as unknown when the mergeable field is %s",
     async (_case, field) => {
-      const gh = fakeGh(`echo '{"state":"OPEN"${field}}'`);
+      const gh = fakeGh(`echo '{"state":"OPEN"${field},"baseRefName":"main"}'`);
 
       expect(await host({ command: gh }).state(FULL_NAME, 42)).toEqual({
         state: "open",
         mergeable: "unknown",
+        baseRefName: "main",
       });
     },
   );
 
-  test("asks gh for the state and the mergeability of the numbered pull request", async () => {
+  test("reads the base branch of an open pull request as it is", async () => {
+    const gh = fakeGh(
+      `echo '{"state":"OPEN","mergeable":"MERGEABLE","baseRefName":"release/1.x"}'`,
+    );
+
+    expect(await host({ command: gh }).state(FULL_NAME, 42)).toEqual({
+      state: "open",
+      mergeable: "mergeable",
+      baseRefName: "release/1.x",
+    });
+  });
+
+  test.each([
+    ["missing", ""],
+    ["null", `,"baseRefName":null`],
+    ["not a string", `,"baseRefName":1`],
+    ["empty", `,"baseRefName":""`],
+  ])(
+    "reads the base branch of an open pull request as null when it is %s",
+    async (_case, field) => {
+      const gh = fakeGh(
+        `echo '{"state":"OPEN","mergeable":"MERGEABLE"${field}}'`,
+      );
+
+      expect(await host({ command: gh }).state(FULL_NAME, 42)).toEqual({
+        state: "open",
+        mergeable: "mergeable",
+        baseRefName: null,
+      });
+    },
+  );
+
+  test.each<[string, string, PullRequestStatus]>([
+    ["MERGED", `,"baseRefName":null`, { state: "merged" }],
+    ["CLOSED", `,"baseRefName":1`, { state: "closed" }],
+    ["MERGED", `,"baseRefName":"main"`, { state: "merged" }],
+  ])(
+    "reads %s even when the base branch field is odd (%s)",
+    async (printed, field, expected) => {
+      const gh = fakeGh(`echo '{"state":"${printed}"${field}}'`);
+
+      expect(await host({ command: gh }).state(FULL_NAME, 42)).toEqual(
+        expected,
+      );
+    },
+  );
+
+  test("asks gh for the state, the mergeability and the base branch of the numbered pull request", async () => {
     await host({
       command: fakeGh(`echo '{"state":"OPEN","mergeable":"MERGEABLE"}'`),
     }).state(FULL_NAME, 42);
 
     expect(recorded("args")).toBe(
-      "pr\nview\n42\n-R\nacme/blog\n--json\nstate,mergeable\n",
+      "pr\nview\n42\n-R\nacme/blog\n--json\nstate,mergeable,baseRefName\n",
     );
   });
 

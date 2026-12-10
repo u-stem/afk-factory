@@ -46,12 +46,13 @@ const listSchema = z.array(
 // `gh pr view --json body` の出力。
 const bodySchema = z.object({ body: z.string() });
 
-// `gh pr view --json state,mergeable` の出力。gh 2.106.0 の `state` は `OPEN`、`MERGED`、`CLOSED` のどれか。
-// `mergeable` は、開いている PR のときだけ読む。
+// `gh pr view --json state,mergeable,baseRefName` の出力。gh 2.106.0 の `state` は `OPEN`、`MERGED`、`CLOSED` のどれか。
+// `mergeable` と `baseRefName` は、開いている PR のときだけ読む。
 // マージ済みと閉じ済みの読み取りを、`null` や文字列でない値で巻き込まないよう、型を決めずに受ける。
 const stateSchema = z.object({
   state: z.enum(["OPEN", "MERGED", "CLOSED"]),
   mergeable: z.unknown().optional(),
+  baseRefName: z.unknown().optional(),
 });
 
 // 開いている PR の `mergeable`。
@@ -59,6 +60,11 @@ const stateSchema = z.object({
 function mergeableOf(value: unknown): PullRequestMergeable {
   if (value === "MERGEABLE") return "mergeable";
   return value === "CONFLICTING" ? "conflicting" : "unknown";
+}
+
+// 開いている PR の取り込み先のブランチの名前。文字列でないか、空か、なければ、分からないもの(null)として扱う。
+function baseRefNameOf(value: unknown): string | null {
+  return typeof value === "string" && value !== "" ? value : null;
 }
 
 // 失敗の理由に入れる標準エラーの最大の文字数。エラーは末尾に出ることが多いので、末尾を残す。
@@ -137,16 +143,20 @@ function parseBody(stdout: string): string | undefined {
   }
 }
 
-// 状態が読めれば、`mergeable` の有無や型に関わらず答える。
-// 開いている PR の `mergeable` が読めなければ、`unknown` にする(開いていることは確かなため)。
+// 状態が読めれば、`mergeable` と `baseRefName` の有無や型に関わらず答える。
+// 開いている PR の `mergeable` が読めなければ `unknown` に、`baseRefName` が読めなければ null にする(開いていることは確かなため)。
 function parseState(stdout: string): PullRequestStatus | undefined {
   try {
     const parsed = stateSchema.safeParse(JSON.parse(stdout));
     if (!parsed.success) return undefined;
-    const { state, mergeable } = parsed.data;
+    const { state, mergeable, baseRefName } = parsed.data;
     if (state === "MERGED") return { state: "merged" };
     if (state === "CLOSED") return { state: "closed" };
-    return { state: "open", mergeable: mergeableOf(mergeable) };
+    return {
+      state: "open",
+      mergeable: mergeableOf(mergeable),
+      baseRefName: baseRefNameOf(baseRefName),
+    };
   } catch {
     return undefined;
   }
@@ -415,7 +425,7 @@ export function createGhPullRequests(options: {
         "-R",
         fullName,
         "--json",
-        "state,mergeable",
+        "state,mergeable,baseRefName",
       ]);
       return outcome?.exitCode === 0 ? parseState(outcome.stdout) : undefined;
     },

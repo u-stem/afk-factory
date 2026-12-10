@@ -543,7 +543,7 @@ function setUp(options: Options = {}) {
       state: async (): Promise<PullRequestStatus | undefined> =>
         "prStatus" in options
           ? options.prStatus
-          : { state: "open", mergeable: "mergeable" },
+          : { state: "open", mergeable: "mergeable", baseRefName: "main" },
     },
     changeRequests: {
       findByRunId: () =>

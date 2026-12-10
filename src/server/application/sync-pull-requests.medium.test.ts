@@ -138,7 +138,9 @@ function buildSync(
     conflicts: createPullRequestConflicts(),
     pullRequests: {
       state: async () =>
-        state === "open" ? { state, mergeable: "mergeable" } : { state },
+        state === "open"
+          ? { state, mergeable: "mergeable", baseRefName: "main" }
+          : { state },
     },
     git: {
       pullRequestCommits: async () => ({ ok: true, commits: [] }),
