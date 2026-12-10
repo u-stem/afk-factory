@@ -54,6 +54,7 @@ import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
+import { createSetProductIssueLabel } from "@/server/application/set-product-issue-label";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartState } from "@/server/application/start-state";
 import { createTickSchedule } from "@/server/application/tick-schedule";
@@ -254,12 +255,16 @@ beforeEach(() => {
     }),
     getProduct: createGetProduct({
       repository: productRepository,
+      settings: settingsRepository,
       configs: { last: () => undefined },
       extensionChecks: { last: () => undefined },
     }),
     renameProduct: createRenameProduct({
       repository: productRepository,
       clock: systemClock,
+    }),
+    setProductIssueLabel: createSetProductIssueLabel({
+      repository: productRepository,
     }),
     deleteProduct: createDeleteProduct({
       repository: productRepository,
@@ -973,6 +978,12 @@ describe("assembled product API", () => {
     ["show", "GET", ({ id }) => `/api/products/${id}`, undefined],
     ["rename", "PATCH", ({ id }) => `/api/products/${id}`, { name: "日記" }],
     [
+      "set the issue label",
+      "PUT",
+      ({ id }) => `/api/products/${id}/issue-label`,
+      { prefix: "blog" },
+    ],
+    [
       "add a repository",
       "POST",
       ({ id }) => `/api/products/${id}/repositories`,
@@ -1102,6 +1113,133 @@ async function extensionOf(id: string) {
     })
     .parse(await get(`/api/products/${id}`)).extension;
 }
+
+async function issueLabelOf(id: string) {
+  return z
+    .object({
+      issueLabel: z.object({
+        prefix: z.string().nullable(),
+        name: z.string(),
+        factoryPrefix: z.string(),
+        suffix: z.string(),
+        shared: z.array(
+          z.object({
+            id: z.string(),
+            name: z.string(),
+            repositories: z.array(z.string()),
+          }),
+        ),
+      }),
+    })
+    .parse(await get(`/api/products/${id}`)).issueLabel;
+}
+
+describe("assembled issue label API", () => {
+  test("shows the label of the factory for a product without a prefix", async () => {
+    const id = await addProduct("ブログ");
+
+    expect(await issueLabelOf(id)).toEqual({
+      prefix: null,
+      name: "afk-agent",
+      factoryPrefix: "afk",
+      suffix: "-agent",
+      shared: [],
+    });
+  });
+
+  test("shows the label of the product after its prefix is set", async () => {
+    const id = await addProduct("ブログ");
+    expectNoContent(
+      await send("PUT", `/api/products/${id}/issue-label`, { prefix: "blog" }),
+    );
+
+    expect(await issueLabelOf(id)).toMatchObject({
+      prefix: "blog",
+      name: "blog-agent",
+    });
+  });
+
+  test("shows the label of the factory again once the prefix is emptied", async () => {
+    const id = await addProduct("ブログ");
+    await send("PUT", `/api/products/${id}/issue-label`, { prefix: "blog" });
+    expectNoContent(
+      await send("PUT", `/api/products/${id}/issue-label`, { prefix: "" }),
+    );
+
+    expect(await issueLabelOf(id)).toMatchObject({
+      prefix: null,
+      name: "afk-agent",
+    });
+  });
+
+  test("follows the prefix of the factory for a product without a prefix", async () => {
+    const id = await addProduct("ブログ");
+    await send("PATCH", "/api/factory/settings", { issueLabelPrefix: "team" });
+
+    expect(await issueLabelOf(id)).toMatchObject({
+      name: "team-agent",
+      factoryPrefix: "team",
+    });
+  });
+
+  test("rejects a prefix that breaks the rules and keeps the old one", async () => {
+    const id = await addProduct("ブログ");
+    await send("PUT", `/api/products/${id}/issue-label`, { prefix: "blog" });
+
+    const response = await send("PUT", `/api/products/${id}/issue-label`, {
+      prefix: "Blog",
+    });
+
+    expect({
+      status: response.status,
+      prefix: (await issueLabelOf(id)).prefix,
+    }).toEqual({ status: 400, prefix: "blog" });
+  });
+
+  test("rejects a prefix of the factory that breaks the rules", async () => {
+    const response = await send("PATCH", "/api/factory/settings", {
+      issueLabelPrefix: "",
+    });
+
+    expect({ status: response.status, body: await response.json() }).toEqual({
+      status: 400,
+      body: { errors: [{ field: "issueLabelPrefix", code: "required" }] },
+    });
+  });
+
+  test("lists the other product that shares a repository under the same label", async () => {
+    const first = await addProduct("ブログ");
+    const second = await addProduct("日記");
+    await addRepository(first, "acme/web");
+    await addRepository(second, "acme/web");
+
+    expect((await issueLabelOf(first)).shared).toEqual([
+      { id: second, name: "日記", repositories: ["acme/web"] },
+    ]);
+  });
+
+  test("lists no product once the labels differ", async () => {
+    const first = await addProduct("ブログ");
+    const second = await addProduct("日記");
+    await addRepository(first, "acme/web");
+    await addRepository(second, "acme/web");
+    await send("PUT", `/api/products/${second}/issue-label`, {
+      prefix: "diary",
+    });
+
+    expect((await issueLabelOf(first)).shared).toEqual([]);
+  });
+
+  test("leaves a deleted product out of the shared list", async () => {
+    const first = await addProduct("ブログ");
+    const second = await addProduct("日記");
+    await addRepository(first, "acme/web");
+    await addRepository(second, "acme/web");
+    await deleteProduct(second);
+
+    expect((await issueLabelOf(first)).shared).toEqual([]);
+  });
+});
 
 describe("assembled extension repository creation", () => {
   test("creates the repository, pushes the template and links it", async () => {

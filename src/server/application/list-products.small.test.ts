@@ -30,6 +30,8 @@ describe("createListProducts", () => {
       listLiveExtensions: () => [],
       renameExtension: () => {},
       listWorkRepositories: () => [],
+      setIssueLabelPrefix: () => "set",
+      listLabeledProducts: () => [],
     };
 
     expect(createListProducts({ repository })()).toEqual(products);

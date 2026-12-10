@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.pushed_sha`、`runs.report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.pushed_sha`、`runs.report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -80,6 +80,9 @@ export const products = sqliteTable(
     // 複数のプロダクトが、同じ拡張リポジトリを持ってよい。作業するリポジトリとの排他は、保存先のトランザクションが守る。
     extensionFullName: text("extension_full_name"),
     extensionGithubId: text("extension_github_id"),
+    // Issue のラベルの接頭辞。NULL ならファクトリー全体の接頭辞(`factory_settings.issue_label_prefix`)を使う。
+    // 値の決まりは domain が持つ。CHECK を付けない。
+    issueLabelPrefix: text("issue_label_prefix"),
   },
   (table) => [
     // 名前は、生きている行の中でだけ一意にする。消したプロダクトと同じ名前を、新しく付けられるようにするため。

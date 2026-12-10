@@ -31,6 +31,7 @@ function setUp(repository: GithubRepository | null = REPOSITORY) {
         updatedAt: NOW,
         repositories: [],
         extension: null,
+        issueLabelPrefix: null,
         workItemCount: 0,
       }),
       addRepository: () => "added",

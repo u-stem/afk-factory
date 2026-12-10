@@ -14,6 +14,7 @@ const PRODUCT: Product = {
   updatedAt: CREATED_AT,
   repositories: [],
   extension: null,
+  issueLabelPrefix: null,
   workItemCount: 0,
 };
 
@@ -52,6 +53,8 @@ function setUp(
     listLiveExtensions: () => [],
     renameExtension: () => {},
     listWorkRepositories: () => [],
+    setIssueLabelPrefix: () => "set",
+    listLabeledProducts: () => [],
   };
   const renameProduct = createRenameProduct({
     repository,

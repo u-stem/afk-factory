@@ -90,6 +90,7 @@
 | `deleted_at`          | integer | 削除の印を付けた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら生きているプロダクト                                              |
 | `extension_full_name` | text    | 拡張リポジトリの、GitHub が返した正式な `owner/name`。NULL なら結んでいない                                                      |
 | `extension_github_id` | text    | 拡張リポジトリの GitHub の ID（GraphQL のノードの ID）。NULL なら結んでいない                                                    |
+| `issue_label_prefix`  | text    | Issue のラベルの接頭辞。NULL なら、ファクトリー全体の接頭辞（`factory_settings.issue_label_prefix`）を使う                       |
 
 - `name` は、生きている行の中で一意にする（`deleted_at IS NULL` の部分 UNIQUE インデックス）
   - 消したプロダクトと同じ名前を、新しく付けられるようにするため
@@ -105,6 +106,12 @@
   - 複数のプロダクトが、同じ拡張リポジトリを持ってよい
   - 名前は、結んだときの正式な表記のままにする
     - 改名には追従しない
+- `issue_label_prefix` の決まりは、domain の `issue-label.ts` にある
+  - 空文字は持たない
+    - 空は、保存の前に NULL にする
+  - 変えても `updated_at` は進めない
+    - `updated_at` は、名前を最後に変えた時刻であるため
+  - 読み戻した値が決まりを外れているときは、例外にする
 
 ### repositories
 

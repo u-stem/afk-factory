@@ -2,7 +2,7 @@ import {
   isSameRepository,
   type RepositoryOwner,
 } from "@/server/domain/repository-identity";
-import type { FieldError, Result } from "@/server/domain/validation";
+import type { Result } from "@/server/domain/validation";
 
 // ラベルの名前は `<接頭辞>-agent` の形に固定する。接頭辞だけを変えられる。
 // `bug` のような、ふつうのラベルを、作業項目を足す印にしないため。ファクトリーのラベルだと見分けられるようにするため。
@@ -23,11 +23,25 @@ export const ISSUE_LABEL_PREFIX_MAX_LENGTH =
 // ASCII の小文字、数字、ハイフンだけを受ける。
 const PREFIX_PATTERN = /^[a-z0-9-]+$/;
 
+/** 接頭辞が決まりに合わない理由。 */
+type PrefixProblem =
+  | { readonly code: "invalid_value" }
+  | { readonly code: "too_long"; readonly max: number };
+
+// 空でない文字列を確かめる。空は、呼ぶ側が先に扱う(ファクトリーでは必須、プロダクトでは「ファクトリーに合わせる」)。
+function prefixProblem(input: string): PrefixProblem | undefined {
+  if (!PREFIX_PATTERN.test(input)) return { code: "invalid_value" };
+  if (input.length > ISSUE_LABEL_PREFIX_MAX_LENGTH) {
+    return { code: "too_long", max: ISSUE_LABEL_PREFIX_MAX_LENGTH };
+  }
+  return undefined;
+}
+
 /**
- * ラベルの接頭辞が、決まりに合うかを確かめる。
+ * ファクトリー全体のラベルの接頭辞が、決まりに合うかを確かめる。
  *
  * 揃えずに、そのまま確かめる。大文字、空白、ほかの文字は、直さずに断る。
- * 空は `required` で断る。「ファクトリーの接頭辞を使う」を表す空は、呼ぶ側が先に扱う。
+ * 空は `required` で断る。
  *
  * @param input 利用者が入力した値。型は問わない。
  * @param field エラーに載せる項目の名前。
@@ -40,19 +54,42 @@ export function checkIssueLabelPrefix(
   if (typeof input !== "string") {
     return { ok: false, errors: [{ field, code: "invalid_value" }] };
   }
-  const errors: FieldError[] = [];
   if (input === "") {
-    errors.push({ field, code: "required" });
-  } else if (!PREFIX_PATTERN.test(input)) {
-    errors.push({ field, code: "invalid_value" });
-  } else if (input.length > ISSUE_LABEL_PREFIX_MAX_LENGTH) {
-    errors.push({
-      field,
-      code: "too_long",
-      max: ISSUE_LABEL_PREFIX_MAX_LENGTH,
-    });
+    return { ok: false, errors: [{ field, code: "required" }] };
   }
-  return errors.length > 0 ? { ok: false, errors } : { ok: true, value: input };
+  const problem = prefixProblem(input);
+  return problem === undefined
+    ? { ok: true, value: input }
+    : { ok: false, errors: [{ field, ...problem }] };
+}
+
+/**
+ * プロダクトのラベルの接頭辞が、受け付けられない理由。API の 400 の本文に、そのまま載る。
+ *
+ * 作業項目の `FieldError` とは分ける。混ぜると、画面の網羅的な `switch` に、届かないコードの分岐が増えるため。
+ * 空は断らない(ファクトリーの接頭辞に合わせる)ので、`required` はない。
+ */
+export type ProductIssueLabelFieldError = {
+  readonly field: "prefix";
+} & PrefixProblem;
+
+/**
+ * プロダクトのラベルの接頭辞が、決まりに合うかを確かめる。
+ *
+ * 揃えずに、そのまま確かめる(`checkIssueLabelPrefix` と同じ)。
+ * 空文字と null は、プロダクトの接頭辞を決めず、ファクトリーの接頭辞に合わせることを表す。
+ *
+ * @param input 利用者が入力した値。
+ * @returns 決まりに合えば、保存する値(合わせるなら null)を、合わなければ理由を返す。
+ */
+export function validateProductIssueLabelPrefix(
+  input: string | null,
+): Result<string | null, ProductIssueLabelFieldError> {
+  if (input === null || input === "") return { ok: true, value: null };
+  const problem = prefixProblem(input);
+  return problem === undefined
+    ? { ok: true, value: input }
+    : { ok: false, errors: [{ field: "prefix", ...problem }] };
 }
 
 /**

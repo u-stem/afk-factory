@@ -8,6 +8,7 @@ import {
   issueLabelName,
   type LabeledProduct,
   sharedLabelProducts,
+  validateProductIssueLabelPrefix,
 } from "@/server/domain/issue-label";
 
 describe("DEFAULT_ISSUE_LABEL_PREFIX", () => {
@@ -92,6 +93,42 @@ describe("checkIssueLabelPrefix", () => {
     expect(checkIssueLabelPrefix("", "issueLabelPrefix")).toEqual({
       ok: false,
       errors: [{ field: "issueLabelPrefix", code: "required" }],
+    });
+  });
+});
+
+describe("validateProductIssueLabelPrefix", () => {
+  test.each([
+    ["null", null],
+    ["an empty string", ""],
+  ])("takes %s as following the prefix of the factory", (_case, input) => {
+    expect(validateProductIssueLabelPrefix(input)).toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  test("accepts a prefix as it is", () => {
+    expect(validateProductIssueLabelPrefix("blog")).toEqual({
+      ok: true,
+      value: "blog",
+    });
+  });
+
+  test.each([
+    ["an uppercase letter", "Blog"],
+    ["a space", " blog"],
+  ])("rejects %s without changing it", (_case, input) => {
+    expect(validateProductIssueLabelPrefix(input)).toEqual({
+      ok: false,
+      errors: [{ field: "prefix", code: "invalid_value" }],
+    });
+  });
+
+  test("rejects a prefix over the limit", () => {
+    expect(validateProductIssueLabelPrefix("a".repeat(45))).toEqual({
+      ok: false,
+      errors: [{ field: "prefix", code: "too_long", max: 44 }],
     });
   });
 });

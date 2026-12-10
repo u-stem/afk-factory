@@ -42,6 +42,7 @@ const PRODUCT: Product = {
     { id: "repository-web", fullName: "acme/web", githubId: null },
   ],
   extension: null,
+  issueLabelPrefix: null,
   workItemCount: 1,
 };
 

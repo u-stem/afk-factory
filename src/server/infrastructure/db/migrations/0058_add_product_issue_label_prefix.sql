@@ -1,0 +1,1 @@
+ALTER TABLE `products` ADD `issue_label_prefix` text;

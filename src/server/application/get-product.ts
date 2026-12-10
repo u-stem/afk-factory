@@ -2,6 +2,7 @@ import {
   type ExtensionBlocker,
   extensionBlocker,
 } from "@/server/application/extension-blocker";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { ProductExtensionChecks } from "@/server/application/product-extension-checks";
 import {
@@ -9,13 +10,33 @@ import {
   repositoryBlocker,
 } from "@/server/application/repository-blocker";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
+import {
+  effectiveIssueLabelPrefix,
+  issueLabelName,
+  type SharedLabelProduct,
+  sharedLabelProducts,
+} from "@/server/domain/issue-label";
 import type { Product, ProductExtension } from "@/server/domain/product";
 
 /**
  * 1件のプロダクト。登録したリポジトリごとに、設定のファイルがないと分かっているか(`configMissing`)と、使えない理由(`blocker`)を持つ。
  * 拡張リポジトリは、そのプロダクトの作業項目のすべてを着手できなくしている理由(`blocker`)を持つ。
  */
-export type ProductDetail = Omit<Product, "repositories" | "extension"> & {
+export type ProductDetail = Omit<
+  Product,
+  "repositories" | "extension" | "issueLabelPrefix"
+> & {
+  /** Issue のラベルの設定と、同じラベルでリポジトリを分け合うほかのプロダクト。画面は、この値をそのまま出す。 */
+  readonly issueLabel: {
+    /** プロダクト自身の接頭辞。決めていなければ null。 */
+    readonly prefix: string | null;
+    /** このプロダクトが使うラベルの名前。 */
+    readonly name: string;
+    /** ファクトリー全体の接頭辞。プロダクトが決めていないとき、使われる。 */
+    readonly factoryPrefix: string;
+    /** 同じラベルで、同じリポジトリを登録しているほかのプロダクト。 */
+    readonly shared: readonly SharedLabelProduct[];
+  };
   readonly extension:
     | (ProductExtension & {
         /** 拡張リポジトリを取り込めないか、中身が正しくない理由。なければ null。まだ確かめていないときも null。 */
@@ -41,15 +62,17 @@ export type GetProduct = (id: string) => ProductDetail | undefined;
  * 各リポジトリに、設定のファイルがないと分かっているかと、使えない理由を添える。
  * 使えない理由は、新しく GitHub に問い合わせず、保存した最後の確かめの結果と、設定のファイルの確かめの記憶から決める(`repositoryBlocker`)。
  * 拡張リポジトリの理由は、拡張リポジトリの確かめの記憶から決める(`extensionBlocker`)。
+ * Issue のラベルは、プロダクトの接頭辞とファクトリー全体の接頭辞から決め、同じラベルを分け合うプロダクトを添える(`sharedLabelProducts`)。
  *
- * @param deps プロダクトの保存先と、設定のファイルの確かめの記憶と、拡張リポジトリの確かめの記憶。
+ * @param deps プロダクトの保存先と、ファクトリー全体の設定と、設定のファイルの確かめの記憶と、拡張リポジトリの確かめの記憶。
  * @returns 生きているプロダクトを、リポジトリと一緒に返す関数。なければ undefined を返す。
  */
 export function createGetProduct(deps: {
   readonly repository: Pick<
     ProductRepository,
-    "findById" | "listRepositoryChecks"
+    "findById" | "listRepositoryChecks" | "listLabeledProducts"
   >;
+  readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly configs: Pick<RepositoryConfigs, "last">;
   readonly extensionChecks: Pick<ProductExtensionChecks, "last">;
 }): GetProduct {
@@ -57,9 +80,22 @@ export function createGetProduct(deps: {
     const product = deps.repository.findById(id);
     if (product === undefined) return undefined;
     const checks = deps.repository.listRepositoryChecks(id);
-    const { extension } = product;
+    const { extension, issueLabelPrefix, ...values } = product;
+    const factoryPrefix = deps.settings.get().issueLabelPrefix;
     return {
-      ...product,
+      ...values,
+      issueLabel: {
+        prefix: issueLabelPrefix,
+        name: issueLabelName(
+          effectiveIssueLabelPrefix(issueLabelPrefix, factoryPrefix),
+        ),
+        factoryPrefix,
+        shared: sharedLabelProducts(
+          id,
+          deps.repository.listLabeledProducts(),
+          factoryPrefix,
+        ),
+      },
       extension:
         extension === null
           ? null
