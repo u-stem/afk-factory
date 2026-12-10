@@ -188,6 +188,7 @@ export function summary(
     startBlocker: null,
     changeRequestQueued: false,
     pullRequestConflicting: false,
+    inputState: null,
     ...overrides,
   };
 }
@@ -210,6 +211,7 @@ export function detail(
     configIssues: null,
     extensionIssues: null,
     canceledMidRun: false,
+    inputRequest: null,
     commentIntake: null,
     commentIntakeResumesAt: null,
     confirmRunId: null,
@@ -219,6 +221,46 @@ export function detail(
     changeRequest: null,
     createdAt: "2026-12-04T00:05:00.000Z",
     updatedAt: "2026-12-04T00:35:00.000Z",
+    ...overrides,
+  };
+}
+
+/** 入力待ちの止まりの事実の見本。 */
+export const INPUT_FACTS: NonNullable<
+  NonNullable<WorkItemDetail["inputRequest"]>["facts"]
+> = {
+  failedCheck: "lint",
+  fixCount: 2,
+  fixLimit: 2,
+  activeMs: 12 * 60_000,
+  costUsd: 0.756,
+  headSha: "a".repeat(40),
+  changes: {
+    files: 3,
+    additions: 120,
+    deletions: 14,
+    paths: ["src/a.ts", "src/b.ts"],
+    omitted: 1,
+  },
+  uncommitted: { paths: [], omitted: 0 },
+  reviewFlags: [],
+};
+
+/** 開いた入力待ちの止まりの見本。 */
+export function inputRequest(
+  overrides: Partial<NonNullable<WorkItemDetail["inputRequest"]>> = {},
+): NonNullable<WorkItemDetail["inputRequest"]> {
+  return {
+    id: "0192ce07-2222-7000-8000-000000000001",
+    state: "unanswered",
+    failureKind: "checks_failed",
+    facts: INPUT_FACTS,
+    factsUnreadable: false,
+    agentMessage: "どちらの形にしますか。",
+    agentMessageTruncated: false,
+    askedAt: "2026-12-04T00:40:00.000Z",
+    note: null,
+    answeredAt: null,
     ...overrides,
   };
 }
@@ -252,6 +294,8 @@ export function run(overrides: Partial<Run> = {}): Run {
     closeReason: null,
     prClosed: false,
     noCommitEnding: null,
+    inputRequest: null,
+    continuesInputRequest: null,
     originRunId: null,
     report: null,
     reportUnreadable: false,
@@ -296,6 +340,8 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
     idleReason: null,
     inReviewCount: 0,
     pausedCount: 0,
+    awaitingInputCount: 0,
+    inputQueuedCount: 0,
     configsUnread: false,
     usageLimitEndsAt: null,
     fixLimit: 2,
@@ -324,6 +370,7 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     mergedWithoutHumanCommits: { numerator: 2, denominator: 3 },
     humanCommitTotal: 1,
     humanChangeRequestTotal: 1,
+    humanInputTotal: 2,
     uncountedMergeCount: 1,
     averageFixCount: 0.5,
     stoppedRuns: { numerator: 1, denominator: 6 },

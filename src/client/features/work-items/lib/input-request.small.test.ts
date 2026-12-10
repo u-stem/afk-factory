@@ -1,0 +1,258 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  answeredText,
+  CONTINUATION_MARK,
+  CONTINUE_RELOAD_FAILURE_ERRORS,
+  continueFailureOf,
+  initialInputNote,
+  inputNoteDraftKey,
+  isBlankNote,
+  isInputNoteDraftStale,
+  parseInputNoteDraft,
+  serializeInputNoteDraft,
+  startingInputNote,
+} from "@/client/features/work-items/lib/input-request";
+
+describe("inputNoteDraftKey", () => {
+  test("is kept per work item, so that a deleted item can take its draft along", () => {
+    expect(inputNoteDraftKey("item-1")).toBe(
+      "work-item-input-note-draft:item-1",
+    );
+  });
+});
+
+describe("serializeInputNoteDraft", () => {
+  test("keeps the note with the stop it was written for", () => {
+    expect(
+      JSON.parse(
+        serializeInputNoteDraft("stop-1", "Keep the coupons", null) ?? "",
+      ),
+    ).toEqual({ stopId: "stop-1", note: "Keep the coupons" });
+  });
+
+  test("saves nothing for a blank note when the server holds none", () => {
+    expect(serializeInputNoteDraft("stop-1", " \n ", null)).toBeNull();
+  });
+
+  test("keeps an emptied field as empty when the server holds a note", () => {
+    expect(
+      JSON.parse(serializeInputNoteDraft("stop-1", " \n ", "Kept") ?? ""),
+    ).toEqual({ stopId: "stop-1", note: "" });
+  });
+});
+
+describe("parseInputNoteDraft", () => {
+  const saved = JSON.stringify({ stopId: "stop-1", note: "Keep the coupons" });
+
+  test("reads the note written for the same stop", () => {
+    expect(parseInputNoteDraft("stop-1")(saved)).toBe("Keep the coupons");
+  });
+
+  test("leaves out the note written for another stop", () => {
+    expect(parseInputNoteDraft("stop-2")(saved)).toBeUndefined();
+  });
+
+  test.each([
+    ["nothing saved", null],
+    ["text that is not JSON", "not json"],
+    ["a value of another shape", JSON.stringify({ note: "x" })],
+  ])("reads nothing from %s", (_case, value) => {
+    expect(parseInputNoteDraft("stop-1")(value)).toBeUndefined();
+  });
+
+  test("reads an emptied field as an empty note, not as no draft", () => {
+    expect(
+      parseInputNoteDraft("stop-1")(
+        JSON.stringify({ stopId: "stop-1", note: "" }),
+      ),
+    ).toBe("");
+  });
+});
+
+describe("isInputNoteDraftStale", () => {
+  const saved = JSON.stringify({ stopId: "stop-1", note: "Keep the coupons" });
+
+  test("is false while the stop that the draft was written for waits", () => {
+    expect(isInputNoteDraftStale(saved, "stop-1")).toBe(false);
+  });
+
+  test.each([
+    ["another stop waits", "stop-2"],
+    ["no stop waits", null],
+  ])("is true when %s", (_case, stopId) => {
+    expect(isInputNoteDraftStale(saved, stopId)).toBe(true);
+  });
+
+  test("is true for a draft that cannot be read", () => {
+    expect(isInputNoteDraftStale("not json", "stop-1")).toBe(true);
+  });
+
+  test("is false when nothing is saved", () => {
+    expect(isInputNoteDraftStale(null, null)).toBe(false);
+  });
+});
+
+describe("initialInputNote", () => {
+  test.each([
+    ["the draft first", "draft", "kept", "draft"],
+    ["the note the server kept next", undefined, "kept", "kept"],
+    ["nothing last", undefined, null, ""],
+  ])("starts with %s", (_case, draft, server, expected) => {
+    expect(initialInputNote(draft, server)).toBe(expected);
+  });
+});
+
+describe("isBlankNote", () => {
+  test.each([
+    ["", true],
+    [" \n\t", true],
+    ["a", false],
+  ])("tells whether %p is blank", (note, expected) => {
+    expect(isBlankNote(note)).toBe(expected);
+  });
+});
+
+describe("answeredText", () => {
+  test("says the note was received", () => {
+    expect(answeredText("Keep the coupons")).toBe("補足を受け取りました。");
+  });
+
+  test.each([[null], [""], ["  "]])(
+    "says the work goes on without a note (%p)",
+    (note) => {
+      expect(answeredText(note)).toBe("補足なしで続けます。");
+    },
+  );
+});
+
+describe("CONTINUATION_MARK", () => {
+  test("names a run that went on after input", () => {
+    expect(CONTINUATION_MARK).toBe("入力を受けて続行");
+  });
+});
+
+describe("CONTINUE_RELOAD_FAILURE_ERRORS", () => {
+  test("says that the answer went through, so that the person does not press again", () => {
+    expect(CONTINUE_RELOAD_FAILURE_ERRORS).toEqual({
+      fields: {},
+      form: "続ける操作は受け付けました。画面を読み直せなかったので、ページを開き直してください。",
+    });
+  });
+});
+
+describe("continueFailureOf", () => {
+  test("puts a note the server refused under the field", () => {
+    expect(
+      continueFailureOf({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "note", code: "too_long", max: 10_000 }],
+      }),
+    ).toEqual({
+      errors: {
+        fields: { note: "10000文字以内で入力してください。" },
+        form: undefined,
+      },
+      notice: undefined,
+      reload: false,
+    });
+  });
+
+  test.each([
+    ["not_continuable", "この項目は今、続けられません。"],
+    [
+      "input_request_changed",
+      "入力待ちの中身が変わりました。もう一度確かめてください。",
+    ],
+  ] as const)(
+    "reads again and tells the item changed (%s)",
+    (conflict, text) => {
+      expect(
+        continueFailureOf({ ok: false, reason: "conflict", conflict }),
+      ).toEqual({
+        errors: { fields: {}, form: undefined },
+        notice: text,
+        reload: true,
+      });
+    },
+  );
+
+  test("reads again and says the item cannot be continued when it is gone", () => {
+    expect(continueFailureOf({ ok: false, reason: "not_found" })).toEqual({
+      errors: { fields: {}, form: undefined },
+      notice: "この項目は今、続けられません。",
+      reload: true,
+    });
+  });
+
+  test.each([
+    ["network", "サーバーに接続できませんでした。もう一度お試しください。"],
+    ["server", "サーバーでエラーが起きました。もう一度お試しください。"],
+  ] as const)(
+    "puts a failure of the connection near the button (%s)",
+    (reason, text) => {
+      expect(continueFailureOf({ ok: false, reason })).toEqual({
+        errors: { fields: {}, form: text },
+        notice: undefined,
+        reload: false,
+      });
+    },
+  );
+});
+
+describe("startingInputNote", () => {
+  const STOP = { id: "stop-1", note: "Kept by the server" };
+  const draft = (stopId: string, note: string) =>
+    JSON.stringify({ stopId, note });
+  const reading = (saved: string | null) => () => saved;
+
+  test("starts with the draft written for the stop", () => {
+    expect(
+      startingInputNote("item-1", STOP, reading(draft("stop-1", "My draft"))),
+    ).toBe("My draft");
+  });
+
+  test("starts with the note of the server when the draft is for another stop", () => {
+    expect(
+      startingInputNote("item-1", STOP, reading(draft("stop-0", "Old stop"))),
+    ).toBe("Kept by the server");
+  });
+
+  test("starts with the note of the server when nothing is saved", () => {
+    expect(startingInputNote("item-1", STOP, reading(null))).toBe(
+      "Kept by the server",
+    );
+  });
+
+  test("starts empty when the person emptied the note the server holds", () => {
+    expect(
+      startingInputNote("item-1", STOP, reading(draft("stop-1", ""))),
+    ).toBe("");
+  });
+
+  test("starts empty without a draft and without a note of the server", () => {
+    expect(
+      startingInputNote("item-1", { id: "stop-1", note: null }, reading(null)),
+    ).toBe("");
+  });
+
+  test("starts as if nothing was saved when the storage cannot be read", () => {
+    expect(
+      startingInputNote("item-1", STOP, () => {
+        throw new Error("denied");
+      }),
+    ).toBe("Kept by the server");
+  });
+
+  test("reads the draft of the item", () => {
+    const keys: string[] = [];
+
+    startingInputNote("item-7", STOP, (key) => {
+      keys.push(key);
+      return null;
+    });
+
+    expect(keys).toEqual([inputNoteDraftKey("item-7")]);
+  });
+});

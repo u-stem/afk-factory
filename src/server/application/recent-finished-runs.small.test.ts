@@ -6,6 +6,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
+import type { NewInputRequest } from "@/server/domain/input-request";
 
 type StatusChange = Parameters<WorkItemRepository["setStatus"]>[3];
 
@@ -46,6 +47,7 @@ function run(id: string): Run {
     closeReason: null,
     humanCommitCount: null,
     originRunId: null,
+    continuesRunId: null,
     baseSha: null,
     pushedSha: null,
     report: null,
@@ -68,7 +70,7 @@ function setUp() {
   const calls: string[] = [];
   const baseItems: Pick<
     WorkItemRepository,
-    "setStatus" | "finish" | "purgeDeletedBefore"
+    "setStatus" | "finish" | "parkForInput" | "purgeDeletedBefore"
   > = {
     setStatus: () => {
       calls.push("setStatus");
@@ -76,6 +78,10 @@ function setUp() {
     },
     finish: () => {
       calls.push("finish");
+      return true;
+    },
+    parkForInput: () => {
+      calls.push("parkForInput");
       return true;
     },
     purgeDeletedBefore: () => {
@@ -101,6 +107,27 @@ const CHANGE: StatusChange = {
   actor: "factory",
   reason: "pr_created",
   runId: "run-a",
+};
+
+const REQUEST: NewInputRequest = {
+  id: "input-1",
+  workItemId: "item-1",
+  runId: "run-a",
+  failureKind: "checks_failed",
+  facts: {
+    failedCheck: null,
+    fixCount: 0,
+    fixLimit: 2,
+    activeMs: 0,
+    costUsd: 0,
+    headSha: null,
+    changes: null,
+    uncommitted: null,
+    reviewFlags: null,
+  },
+  agentMessage: null,
+  agentMessageTruncated: false,
+  askedAt: new Date(0),
 };
 
 describe("createRecentFinishedRuns", () => {
@@ -186,7 +213,7 @@ describe("createRecentFinishedRuns", () => {
   });
 
   describe("the tracked work item repository", () => {
-    // 状態を移す2つの書き方。どちらも、実行の変更を一緒に書ける。
+    // 状態を移す3つの書き方。どれも、実行の変更を一緒に書ける。
     const WRITES = [
       [
         "setStatus",
@@ -197,6 +224,11 @@ describe("createRecentFinishedRuns", () => {
         "finish",
         (items: ReturnType<typeof setUp>["items"], change: StatusChange) =>
           items.finish("item-1", "running", "done", change),
+      ],
+      [
+        "parkForInput",
+        (items: ReturnType<typeof setUp>["items"], change: StatusChange) =>
+          items.parkForInput({ request: REQUEST, change }),
       ],
     ] as const;
 

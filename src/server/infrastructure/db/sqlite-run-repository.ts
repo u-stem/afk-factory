@@ -18,6 +18,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import type {
   AnsweredRevision,
   InReviewRun,
+  NewContinuationRun,
   NewRevisionRun,
   NewRun,
   RevisingRun,
@@ -80,6 +81,7 @@ const RUN_COLUMNS = {
   closeReason: runs.closeReason,
   humanCommitCount: runs.humanCommitCount,
   originRunId: runs.originRunId,
+  continuesRunId: runs.continuesRunId,
   baseSha: runs.baseSha,
   targetSha: runs.targetSha,
   conflictHeadSha: runs.conflictHeadSha,
@@ -196,11 +198,11 @@ export function toRunSet(changes: RunChanges) {
 /**
  * 足す実行の行の値を返す。段階は `preparing`、結果は `running` で始め、数は 0、ほかの値は空にする。
  *
- * PR を作る実行も、修正の実行も、同じ始め方にする。実行を足す2か所(ここと、修正を始める保存先)が使う。
+ * PR を作る実行も、修正の実行も、続きの実行も、同じ始め方にする。実行を足す3か所(ここと、修正を始める保存先と、続きを始める保存先)が使う。
  *
  * @param run 実行を始めるときに決まる値。
  */
-export function newRunRow(run: NewRun | NewRevisionRun) {
+export function newRunRow(run: NewRun | NewRevisionRun | NewContinuationRun) {
   return {
     ...run,
     phase: "preparing",
@@ -342,6 +344,8 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
               ne(runs.id, runId),
               // `runId` の修正の実行は、同じ作業のフォルダとブランチを使うので、ほかの実行に数えない。
               or(isNull(runs.originRunId), ne(runs.originRunId, runId)),
+              // `runId` の作業のフォルダを使う、続きの実行と、その PR への修正の実行も同じ。
+              or(isNull(runs.continuesRunId), ne(runs.continuesRunId, runId)),
               eq(runs.repository, repository),
               eq(runs.branch, branch),
             ),

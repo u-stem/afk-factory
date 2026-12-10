@@ -10,6 +10,7 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import {
+  inputRequests,
   products,
   repositories,
   runs,
@@ -1070,6 +1071,40 @@ describe("removeRepository with work items", () => {
       .run();
 
     expect(repository.removeRepository("p", "r", true).kind).toBe("in_use");
+  });
+
+  describe("an item canceled while it waited for input", () => {
+    // 失敗で終えた実行 run-1 の止まりを、開いたまま(または閉じて)足す。
+    function withStop(closedAt: Date | null) {
+      const repository = withItem();
+      db.update(workItems).set({ status: "canceled" }).run();
+      withRuns(["failed"]);
+      db.insert(inputRequests)
+        .values({
+          id: "input-1",
+          workItemId: "w",
+          runId: "run-1",
+          failureKind: "checks_failed",
+          facts: "{}",
+          agentMessageTruncated: false,
+          askedAt: CREATED_AT,
+          closedAt,
+        })
+        .run();
+      return repository;
+    }
+
+    test("keeps the repository while the stop is open", () => {
+      expect(withStop(null).removeRepository("p", "r", true).kind).toBe(
+        "in_use",
+      );
+    });
+
+    test("lets the repository go once the stop was closed", () => {
+      expect(withStop(CREATED_AT).removeRepository("p", "r", true).kind).toBe(
+        "removed",
+      );
+    });
   });
 
   test("stops at a run row with an unknown result", () => {

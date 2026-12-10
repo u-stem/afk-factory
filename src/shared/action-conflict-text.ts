@@ -258,3 +258,35 @@ export function confirmConflictOf(body: unknown): ConfirmConflict {
     ? "run_changed"
     : "not_confirmable";
 }
+
+/**
+ * 入力待ちの項目を続ける操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
+ *
+ * - `not_continuable`: 今の状態では続けられない(入力待ちでない、もう答えた、作業のフォルダがない)
+ * - `input_request_changed`: 画面が見せた止まりと、項目の今の止まりが違う。見ていない止まりに、答えさせないための印である
+ */
+export const CONTINUE_CONFLICT_TEXTS = {
+  not_continuable: "この項目は今、続けられません。",
+  input_request_changed:
+    "入力待ちの中身が変わりました。もう一度確かめてください。",
+} as const;
+
+/** 入力待ちの項目を続ける操作が、断られた理由。 */
+export type ContinueConflict = keyof typeof CONTINUE_CONFLICT_TEXTS;
+
+/**
+ * 入力待ちの項目を続ける操作の 409 の本文から、断られた理由を読む。
+ *
+ * 知らない理由と、読めない本文は、`not_continuable` として扱う。画面は読み直すので、今の状態が出る。
+ *
+ * @param body 409 の本文を JSON として読んだ値。信頼しない値として扱う。
+ * @returns 断られた理由。
+ */
+export function continueConflictOf(body: unknown): ContinueConflict {
+  return typeof body === "object" &&
+    body !== null &&
+    "reason" in body &&
+    body.reason === "input_request_changed"
+    ? "input_request_changed"
+    : "not_continuable";
+}

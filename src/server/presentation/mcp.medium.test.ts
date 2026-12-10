@@ -43,6 +43,7 @@ import {
 import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -94,6 +95,7 @@ beforeEach(async () => {
       runs: runRepository,
       products: productRepository,
       changeRequests: createSqliteChangeRequestRepository(db),
+      inputRequests: createSqliteInputRequestRepository(db),
       blocks,
       conflicts: pullRequestConflicts,
     }),
@@ -105,6 +107,7 @@ beforeEach(async () => {
       repository,
       products: productRepository,
       runs: runRepository,
+      inputRequests: createSqliteInputRequestRepository(db),
       changeRequests: createSqliteChangeRequestRepository(db),
       issues: createSqliteIssueIntakeStore(db),
       blocks,
@@ -118,12 +121,14 @@ beforeEach(async () => {
       runs: runRepository,
       changeRequests: createSqliteChangeRequestRepository(db),
       posts: createSqliteReplyPostStore(db),
+      inputRequests: createSqliteInputRequestRepository(db),
       workItems: repository,
     }),
     updateWorkItem: createUpdateWorkItem({
       repository,
       products: productRepository,
       runs: runRepository,
+      inputRequests: createSqliteInputRequestRepository(db),
       clock: systemClock,
     }),
     moveWorkItem: createMoveWorkItem({ repository }),
@@ -135,6 +140,7 @@ beforeEach(async () => {
     retryWorkItem: createRetryWorkItem({
       workItems: repository,
       runs: runRepository,
+      inputRequests: createSqliteInputRequestRepository(db),
       git: { removeWorktree: async () => {} },
       cleanups: createSqliteRunCleanupRepository(db),
       control,
@@ -191,6 +197,7 @@ beforeEach(async () => {
       control,
       finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
       workItems: repository,
+      inputRequests: createSqliteInputRequestRepository(db),
       products: productRepository,
       configs: { last: () => undefined },
       blocks,
@@ -328,6 +335,7 @@ describe("the MCP entry with a real database", () => {
       mergedUntouched: { numerator: 0, denominator: 0 },
       mergedWithoutHumanCommits: { numerator: 0, denominator: 0 },
       humanChangeRequestTotal: 0,
+      humanInputTotal: 0,
       medianMsToPullRequest: null,
     });
   });
@@ -409,6 +417,171 @@ describe("the MCP entry with a real database", () => {
       await call("delete_work_item", { id });
 
       expect(await listedItems()).toMatchObject([{ id, status: "reported" }]);
+    });
+  });
+
+  describe("an item that waits for input", () => {
+    // 進行中の実行が止まって、入力待ちになった項目を作る。実行が書く移り変わりと同じ値を、保存先に書く。
+    async function addWaiting() {
+      const id = await addItem();
+      const now = new Date();
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: "run-waiting",
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: now,
+      });
+      const items = createSqliteWorkItemRepository(db);
+      items.setStatus(id, "todo", "running", {
+        at: now,
+        actor: "factory",
+        reason: "start",
+        runId: "run-waiting",
+      });
+      items.parkForInput({
+        request: {
+          id: "input-waiting",
+          workItemId: id,
+          runId: "run-waiting",
+          failureKind: "checks_failed",
+          facts: {
+            failedCheck: null,
+            fixCount: 0,
+            fixLimit: 2,
+            activeMs: 0,
+            costUsd: 0,
+            headSha: null,
+            changes: null,
+            uncommitted: null,
+            reviewFlags: null,
+          },
+          agentMessage: null,
+          agentMessageTruncated: false,
+          askedAt: now,
+        },
+        change: {
+          at: now,
+          actor: "factory",
+          reason: "checks_failed",
+          runId: "run-waiting",
+          run: {
+            result: "failed",
+            failureKind: "checks_failed",
+            finishedAt: now,
+          },
+        },
+      });
+      return id;
+    }
+
+    test.each([
+      ["retry_work_item", "not_retryable"],
+      ["cancel_work_item", "not_cancelable"],
+      ["delete_work_item", "not_deletable"],
+      ["resume_work_item", "not_resumable"],
+    ])("refuses %s from the MCP entry", async (name, reason) => {
+      const id = await addWaiting();
+
+      expect(await failureOf(name, { id })).toEqual({
+        isError: true,
+        body: { error: "Conflict", reason },
+      });
+    });
+
+    test("stays waiting for input after the refused calls", async () => {
+      const id = await addWaiting();
+
+      for (const name of [
+        "retry_work_item",
+        "cancel_work_item",
+        "delete_work_item",
+        "resume_work_item",
+      ]) {
+        await call(name, { id });
+      }
+
+      expect([statusOf(id), (await listedItems()).length]).toEqual([
+        "awaiting_input",
+        1,
+      ]);
+    });
+
+    test.each([
+      ["title", { title: "Other" }],
+      ["description", { description: "Other" }],
+    ] as const)(
+      "refuses a new %s from the MCP entry",
+      async (field, changes) => {
+        const id = await addWaiting();
+
+        expect(await failureOf("update_work_item", { id, ...changes })).toEqual(
+          {
+            isError: true,
+            body: { errors: [{ field, code: "locked" }] },
+          },
+        );
+      },
+    );
+
+    test("refuses a new title for an item that was canceled while it waited for input", async () => {
+      const id = await addWaiting();
+      createSqliteWorkItemRepository(db).finish(
+        id,
+        "awaiting_input",
+        "canceled",
+        {
+          at: new Date(),
+          actor: "human",
+          reason: "cancel",
+          runId: "run-waiting",
+          inputRequests: "unanswer",
+        },
+      );
+
+      expect(
+        await failureOf("update_work_item", { id, title: "Other" }),
+      ).toEqual({
+        isError: true,
+        body: { errors: [{ field: "title", code: "locked" }] },
+      });
+    });
+
+    test("leaves the title as it was after the refused change", async () => {
+      const id = await addWaiting();
+      await call("update_work_item", { id, title: "Other" });
+
+      expect(createSqliteWorkItemRepository(db).findById(id)?.title).not.toBe(
+        "Other",
+      );
+    });
+
+    test("says in the description of update_work_item that the item is locked", async () => {
+      const { tools } = await client.listTools();
+
+      expect(
+        tools
+          .find((tool) => tool.name === "update_work_item")
+          ?.description?.includes("waits for input"),
+      ).toBe(true);
+    });
+
+    test("says in the descriptions of the tools that the user alone handles it", async () => {
+      const { tools } = await client.listTools();
+      const descriptions = [
+        "retry_work_item",
+        "cancel_work_item",
+        "delete_work_item",
+      ].map(
+        (name) => tools.find((tool) => tool.name === name)?.description ?? "",
+      );
+
+      expect(
+        descriptions.map((text) => text.includes("waits for input")),
+      ).toEqual([true, true, true]);
     });
   });
 

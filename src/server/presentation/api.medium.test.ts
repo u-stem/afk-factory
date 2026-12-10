@@ -14,6 +14,7 @@ import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retr
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
+import { createContinueWorkItem } from "@/server/application/continue-work-item";
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
@@ -70,6 +71,7 @@ import {
 import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -197,6 +199,7 @@ beforeEach(() => {
   const retryWorkItem = createRetryWorkItem({
     workItems: repository,
     runs: runRepository,
+    inputRequests: createSqliteInputRequestRepository(db),
     git: { removeWorktree: async () => {} },
     cleanups: createSqliteRunCleanupRepository(db),
     control,
@@ -219,6 +222,7 @@ beforeEach(() => {
       runs: runRepository,
       products: productRepository,
       changeRequests: changeRequestRepository,
+      inputRequests: createSqliteInputRequestRepository(db),
       blocks,
       conflicts: pullRequestConflicts,
     }),
@@ -230,6 +234,7 @@ beforeEach(() => {
       repository,
       products: productRepository,
       runs: runRepository,
+      inputRequests: createSqliteInputRequestRepository(db),
       changeRequests: changeRequestRepository,
       issues: createSqliteIssueIntakeStore(db),
       blocks,
@@ -243,6 +248,7 @@ beforeEach(() => {
       repository,
       products: productRepository,
       runs: runRepository,
+      inputRequests: createSqliteInputRequestRepository(db),
       clock: systemClock,
     }),
     deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
@@ -371,6 +377,7 @@ beforeEach(() => {
       control,
       finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
       workItems: repository,
+      inputRequests: createSqliteInputRequestRepository(db),
       products: productRepository,
       configs: { last: () => undefined },
       blocks,
@@ -393,6 +400,7 @@ beforeEach(() => {
       runs: runRepository,
       changeRequests: changeRequestRepository,
       posts: createSqliteReplyPostStore(db),
+      inputRequests: createSqliteInputRequestRepository(db),
       workItems: repository,
     }),
     recordCloseReason: createRecordCloseReason({
@@ -493,6 +501,15 @@ beforeEach(() => {
     approvePush: createApprovePush({
       workItems: repository,
       runs: runRepository,
+      git: HELD_GIT,
+      dirs: { runs: "/data/runs" },
+      clock: systemClock,
+      onMayStart: () => {},
+    }),
+    continueWorkItem: createContinueWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      inputRequests: createSqliteInputRequestRepository(db),
       git: HELD_GIT,
       dirs: { runs: "/data/runs" },
       clock: systemClock,
@@ -625,6 +642,7 @@ describe("assembled API", () => {
             startBlocker: "no_product",
             changeRequestQueued: false,
             pullRequestConflicting: false,
+            inputState: null,
           },
         ],
         doneCount: 0,
@@ -644,6 +662,7 @@ describe("assembled API", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAt: null,
         confirmRunId: null,
@@ -2319,6 +2338,7 @@ describe("assembled revision run API", () => {
         branch: "feature/afk-1",
         startedAt: new Date("2026-12-04T10:00:00.000Z"),
         originRunId: "run-1",
+        continuesRunId: null,
         startSha: "a".repeat(40),
         prNumber: 7,
         prUrl: "https://github.com/acme/web/pull/7",
@@ -2542,5 +2562,263 @@ describe("assembled pull request conflict API", () => {
     expect(await get(`/api/work-items/${id}`)).toMatchObject({
       pullRequestConflicting: false,
     });
+  });
+});
+
+describe("assembled continue API", () => {
+  // 入力待ちの項目と、その開いた止まりを作る。
+  async function addParkedItem(): Promise<{ id: string; requestId: string }> {
+    const id = await addRunningItem();
+    const requestId = crypto.randomUUID();
+    const at = new Date("2026-12-10T09:00:00.000Z");
+    createSqliteWorkItemRepository(db).parkForInput({
+      request: {
+        id: requestId,
+        workItemId: id,
+        runId: "run-1",
+        failureKind: "checks_failed",
+        facts: {
+          failedCheck: "test",
+          fixCount: 2,
+          fixLimit: 2,
+          activeMs: 1000,
+          costUsd: 0.5,
+          headSha: null,
+          changes: null,
+          uncommitted: null,
+          reviewFlags: null,
+        },
+        agentMessage: null,
+        agentMessageTruncated: false,
+        askedAt: at,
+      },
+      change: {
+        at,
+        actor: "factory",
+        reason: "checks_failed",
+        runId: "run-1",
+        run: { result: "failed", failureKind: "checks_failed", finishedAt: at },
+      },
+    });
+    return { id, requestId };
+  }
+
+  function sendContinue(id: string, body: unknown) {
+    return api.request(`/api/work-items/${id}/continue`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  test("tells the id of the open stop in the item, as one that waits for an answer", async () => {
+    const { id, requestId } = await addParkedItem();
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "awaiting_input",
+      inputRequest: { id: requestId, state: "unanswered" },
+    });
+  });
+
+  test("tells the content of the open stop in the item", async () => {
+    const { id, requestId } = await addParkedItem();
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      inputRequest: {
+        id: requestId,
+        state: "unanswered",
+        failureKind: "checks_failed",
+        factsUnreadable: false,
+        facts: { failedCheck: "test", fixCount: 2, fixLimit: 2 },
+        agentMessage: null,
+        agentMessageTruncated: false,
+        askedAt: "2026-12-10T09:00:00.000Z",
+        note: null,
+        answeredAt: null,
+      },
+    });
+  });
+
+  test("tells the state of the stop in the row of the list", async () => {
+    const { id } = await addParkedItem();
+
+    expect(await get("/api/work-items")).toMatchObject({
+      items: [{ id, status: "awaiting_input", inputState: "unanswered" }],
+    });
+  });
+
+  test("tells the run that stopped, with the state of its stop", async () => {
+    const { id, requestId } = await addParkedItem();
+
+    expect(await get(`/api/work-items/${id}/runs`)).toMatchObject({
+      items: [
+        {
+          id: "run-1",
+          inputRequest: { id: requestId, state: "unanswered" },
+          continuesInputRequest: null,
+        },
+      ],
+    });
+  });
+
+  test("takes the note and keeps the item waiting until the run starts", async () => {
+    const { id, requestId } = await addParkedItem();
+
+    const response = await sendContinue(id, {
+      inputRequestId: requestId,
+      note: "Use the second option.",
+    });
+
+    expect([response.status, await get(`/api/work-items/${id}`)]).toEqual([
+      204,
+      expect.objectContaining({
+        status: "awaiting_input",
+        inputRequest: expect.objectContaining({
+          id: requestId,
+          state: "queued",
+          note: "Use the second option.",
+        }),
+      }),
+    ]);
+  });
+
+  test("stores the note on the stop without the spaces around it", async () => {
+    const { id, requestId } = await addParkedItem();
+
+    await sendContinue(id, {
+      inputRequestId: requestId,
+      note: "  Use the second option.  ",
+    });
+
+    expect(createSqliteInputRequestRepository(db).findOpen(id)?.note).toBe(
+      "Use the second option.",
+    );
+  });
+
+  test("gives back the note as an unanswered stop after the cancel is undone", async () => {
+    const { id, requestId } = await addParkedItem();
+    await sendContinue(id, { inputRequestId: requestId, note: "Use it." });
+    await action(id, "cancel");
+    await action(id, "uncancel");
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "awaiting_input",
+      inputRequest: {
+        id: requestId,
+        state: "unanswered",
+        note: "Use it.",
+        answeredAt: null,
+      },
+    });
+  });
+
+  // やり直しの途中で落ちると、入力待ちの項目に、開いた止まりが残らない。画面は、帯の理由と、やり直す、中止の操作を、それでも出せる。
+  describe("an item that waits for input with no open stop", () => {
+    async function addStopless() {
+      const { id, requestId } = await addParkedItem();
+      createSqliteInputRequestRepository(db).close(requestId, new Date());
+      return id;
+    }
+
+    test("gives no stop in the detail", async () => {
+      const id = await addStopless();
+
+      expect(await get(`/api/work-items/${id}`)).toMatchObject({
+        status: "awaiting_input",
+        inputRequest: null,
+      });
+    });
+
+    test("still gives the failure of the stopped run in the row", async () => {
+      await addStopless();
+
+      expect(await get("/api/work-items")).toMatchObject({
+        items: [
+          {
+            status: "awaiting_input",
+            run: { failureKind: "checks_failed" },
+            inputState: null,
+          },
+        ],
+      });
+    });
+
+    test("can still be retried from the screen", async () => {
+      const id = await addStopless();
+
+      const response = await api.request(`/api/work-items/${id}/retry`, {
+        method: "POST",
+        headers: { ...HEADERS, "Content-Type": "application/json" },
+        body: "{}",
+      });
+
+      expect(response.status).toBe(204);
+    });
+  });
+
+  test("answers 409 not_continuable for the second answer", async () => {
+    const { id, requestId } = await addParkedItem();
+    await sendContinue(id, { inputRequestId: requestId, note: "" });
+
+    const response = await sendContinue(id, {
+      inputRequestId: requestId,
+      note: "again",
+    });
+
+    expect([response.status, await response.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "not_continuable" },
+    ]);
+  });
+
+  test("answers 409 input_request_changed for a stop that the person did not see", async () => {
+    const { id } = await addParkedItem();
+
+    const response = await sendContinue(id, {
+      inputRequestId: crypto.randomUUID(),
+      note: "",
+    });
+
+    expect([response.status, await response.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "input_request_changed" },
+    ]);
+  });
+
+  test("answers 409 not_continuable for an item that does not wait for input", async () => {
+    const id = await addRunningItem();
+
+    const response = await sendContinue(id, {
+      inputRequestId: crypto.randomUUID(),
+      note: "",
+    });
+
+    expect([response.status, await response.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "not_continuable" },
+    ]);
+  });
+
+  test("answers 400 with the field of a note over the limit", async () => {
+    const { id, requestId } = await addParkedItem();
+
+    const response = await sendContinue(id, {
+      inputRequestId: requestId,
+      note: "a".repeat(10_001),
+    });
+
+    expect([response.status, await response.json()]).toEqual([
+      400,
+      { errors: [{ field: "note", code: "too_long", max: 10_000 }] },
+    ]);
+  });
+
+  test("answers 404 for an item that is gone", async () => {
+    const response = await sendContinue(crypto.randomUUID(), {
+      inputRequestId: crypto.randomUUID(),
+      note: "",
+    });
+
+    expect(response.status).toBe(404);
   });
 });

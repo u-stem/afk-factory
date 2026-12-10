@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   isWorkItemKind,
   KIND_LABELS,
+  STATUS_LABELS,
   WORK_ITEM_KINDS,
 } from "@/shared/work-item-labels";
 
@@ -29,6 +30,12 @@ describe("KIND_LABELS", () => {
 
   test("calls the investigation kind 調査", () => {
     expect(KIND_LABELS.investigation).toBe("調査");
+  });
+});
+
+describe("STATUS_LABELS", () => {
+  test("calls the awaiting input status 入力待ち", () => {
+    expect(STATUS_LABELS.awaiting_input).toBe("入力待ち");
   });
 });
 

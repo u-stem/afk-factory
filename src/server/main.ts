@@ -25,6 +25,7 @@ import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retr
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
+import { createContinueWorkItem } from "@/server/application/continue-work-item";
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
@@ -121,6 +122,7 @@ import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -334,6 +336,7 @@ const finishedRuns = createRecentFinishedRuns({ runs: rawRunRepository });
 const repository = finishedRuns.trackWorkItems(
   createSqliteWorkItemRepository(db),
 );
+const inputRequestRepository = createSqliteInputRequestRepository(db);
 const productRepository = createSqliteProductRepository(db);
 const githubRepositories = createGhRepositories({
   command: "gh",
@@ -513,6 +516,7 @@ const ciExposure = createGhCiExposure({
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   workItems: repository,
+  inputRequests: inputRequestRepository,
   settings: settingsRepository,
   git,
   commands: shellCommands,
@@ -596,6 +600,7 @@ const startNextWorkItem = createStartNextWorkItem({
   settings: settingsRepository,
   runs: runRepository,
   workItems: repository,
+  inputRequests: inputRequestRepository,
   products: productRepository,
   status: factoryStatus,
   git,
@@ -792,6 +797,7 @@ const updateFactorySettings = createUpdateFactorySettings({
 const retryWorkItem = createRetryWorkItem({
   workItems: repository,
   runs: runRepository,
+  inputRequests: inputRequestRepository,
   git,
   cleanups: runCleanupRepository,
   control,
@@ -823,6 +829,7 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     products: productRepository,
     changeRequests: changeRequestRepository,
+    inputRequests: inputRequestRepository,
     blocks,
     conflicts: pullRequestConflicts,
   }),
@@ -834,6 +841,7 @@ const apiUseCases: ApiUseCases = {
     repository,
     products: productRepository,
     runs: runRepository,
+    inputRequests: inputRequestRepository,
     changeRequests: changeRequestRepository,
     issues: issueIntakeStore,
     blocks,
@@ -847,6 +855,7 @@ const apiUseCases: ApiUseCases = {
     repository,
     products: productRepository,
     runs: runRepository,
+    inputRequests: inputRequestRepository,
     clock: systemClock,
   }),
   deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
@@ -965,6 +974,7 @@ const apiUseCases: ApiUseCases = {
     control,
     finishedRuns,
     workItems: repository,
+    inputRequests: inputRequestRepository,
     products: productRepository,
     configs: repositoryConfigs,
     extensionChecks: productExtensionChecks,
@@ -980,6 +990,7 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     changeRequests: changeRequestRepository,
     posts: replyPostStore,
+    inputRequests: inputRequestRepository,
     workItems: repository,
   }),
   retryWorkItem,
@@ -997,6 +1008,16 @@ const apiUseCases: ApiUseCases = {
     workItems: repository,
     runs: runRepository,
     clock: systemClock,
+  }),
+  // 人が補足を渡したときだけ、入力待ちの項目を続ける。MCP の入口には渡さない。
+  continueWorkItem: createContinueWorkItem({
+    workItems: repository,
+    runs: runRepository,
+    inputRequests: inputRequestRepository,
+    git,
+    dirs,
+    clock: systemClock,
+    onMayStart: startSoon,
   }),
   holdWorkItem: createHoldWorkItem({
     workItems: repository,

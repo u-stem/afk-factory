@@ -110,7 +110,11 @@ function setUp(options: Options = {}) {
           autoMerge: false,
         }),
       },
-      workItems: { findById: () => undefined, setStatus: () => true },
+      workItems: {
+        findById: () => undefined,
+        setStatus: () => true,
+        parkForInput: () => false,
+      },
       issues: { findByWorkItem: () => options.issue },
       products: {
         findRepository: (productId, fullName) =>

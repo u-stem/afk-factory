@@ -13,7 +13,7 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
-import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
+import { alias, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import type { MetricsSource } from "@/server/application/ports/metrics-source";
 import { FACTORY_ENTRY_KINDS } from "@/server/domain/change-request";
@@ -28,6 +28,7 @@ import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   changeRequestEntries,
   changeRequests,
+  inputRequests,
   runs,
   workItems,
   workItemStatusChanges,
@@ -130,6 +131,37 @@ function humanChangeRequestCounts(
   return counts;
 }
 
+// PR を作った実行ごとに、人が補足を渡して続きを始めた止まりの数。
+// 数えるのは、作業のフォルダを持つ実行(連なりの最初の実行)を共有する続きの実行が、始まりとして指す止まりである。
+// 作業のフォルダを持つ実行は、PR を作った実行の `continues_run_id`、なければ `origin_run_id`、なければ自分である(`workTreeOwnerId`)。
+// 答えただけで続きを始めていない止まりと、続きの実行を持たない止まりは数えない。
+// 修正の実行は、止まりから始まらないので、数えない。
+function humanInputCounts(
+  db: AppDatabase,
+  runIds: readonly string[],
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  // 空の `IN ()` は書けないので、読まずに返す。
+  if (runIds.length === 0) return counts;
+  const pullRequestRuns = alias(runs, "pull_request_runs");
+  const rows = db
+    .select({ runId: pullRequestRuns.id, total: count() })
+    .from(pullRequestRuns)
+    .innerJoin(
+      runs,
+      eq(
+        runs.continuesRunId,
+        sql`coalesce(${pullRequestRuns.continuesRunId}, ${pullRequestRuns.originRunId}, ${pullRequestRuns.id})`,
+      ),
+    )
+    .innerJoin(inputRequests, eq(inputRequests.continuationRunId, runs.id))
+    .where(inArray(pullRequestRuns.id, [...runIds]))
+    .groupBy(pullRequestRuns.id)
+    .all();
+  for (const row of rows) counts.set(row.runId, row.total);
+  return counts;
+}
+
 function readPullRequests(
   db: AppDatabase,
   period: MetricsPeriod,
@@ -159,6 +191,7 @@ function readPullRequests(
   const runIds = rows.map((row) => row.runId);
   const reviewed = reviewTimes(db, runIds);
   const requested = humanChangeRequestCounts(db, runIds);
+  const inputs = humanInputCounts(db, runIds);
   return rows.map((row) => {
     const { closeReason } = row;
     // 閉じた理由は DB では検査しない文字列なので、読み戻すときに確かめる(保存先の `toRun` と同じ)。
@@ -174,6 +207,7 @@ function readPullRequests(
       closeReason,
       humanCommitCount: row.humanCommitCount,
       humanChangeRequestCount: requested.get(row.runId) ?? 0,
+      humanInputCount: inputs.get(row.runId) ?? 0,
       fixCount: row.fixCount,
       createdAt: row.createdAt.getTime(),
       reviewedAt: reviewed.get(row.runId) ?? null,

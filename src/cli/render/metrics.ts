@@ -50,7 +50,7 @@ function periodText(period: {
  *
  * 見出しの幅は、全角の字を2として数え、値の始まりをそろえる。
  * 出せない数字は「—」にする。
- * 確かめのための数(`humanCommitTotal`、`humanChangeRequestTotal`、`uncountedMergeCount`)は出さない。`--json` が返す。
+ * 確かめのための数(`humanCommitTotal`、`humanChangeRequestTotal`、`humanInputTotal`、`uncountedMergeCount`)は出さない。`--json` が返す。
  *
  * @param metrics 期間の数字。
  * @param period 指定された日付。1行目に出す。サーバーが、暦にある日付と確かめたものだけが入る。

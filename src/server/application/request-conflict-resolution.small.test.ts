@@ -77,6 +77,7 @@ function run(id: string, workItemId: string): InReviewRun {
     closeReason: null,
     humanCommitCount: null,
     originRunId: null,
+    continuesRunId: null,
     baseSha: null,
     pushedSha: null,
     report: null,

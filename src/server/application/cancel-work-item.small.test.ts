@@ -63,6 +63,7 @@ const RUN: Run = {
   closeReason: null,
   humanCommitCount: null,
   originRunId: null,
+  continuesRunId: null,
   baseSha: null,
   pushedSha: null,
   report: null,
@@ -113,7 +114,13 @@ function setUp(options: Options = {}) {
     },
     clock: { now: () => NOW },
   });
-  return { cancel, finishes, returns, stopped };
+  return {
+    cancel: (id: string) => cancel(id, "human"),
+    cancelFrom: cancel,
+    finishes,
+    returns,
+    stopped,
+  };
 }
 
 describe("createCancelWorkItem", () => {
@@ -208,6 +215,110 @@ describe("createCancelWorkItem", () => {
         },
       ],
     ]);
+  });
+
+  describe("an item that waits for input", () => {
+    const FAILED_RUN = {
+      result: "failed",
+      failureKind: "checks_failed",
+    } as const;
+
+    test("cancels the item and schedules the cleanup by the run that owns the worktree, in one human change", () => {
+      const { cancel, finishes } = setUp({
+        status: "awaiting_input",
+        run: FAILED_RUN,
+      });
+
+      cancel("item-1");
+
+      expect(finishes).toEqual([
+        [
+          "awaiting_input",
+          "canceled",
+          {
+            at: NOW,
+            actor: "human",
+            reason: "cancel",
+            runId: "run-1",
+            withdrawRequests: true,
+            inputRequests: "unanswer",
+            cleanup: {
+              kind: "schedule",
+              cleanup: {
+                runId: "run-1",
+                repository: "acme/web",
+                branch: "feature/afk-12",
+                removeRunFolder: false,
+                dueAtMs: canceledCleanupDueMs(NOW),
+              },
+            },
+          },
+        ],
+      ]);
+    });
+
+    test("does not change the run that stopped", () => {
+      const { cancel, finishes } = setUp({
+        status: "awaiting_input",
+        run: FAILED_RUN,
+      });
+
+      cancel("item-1");
+
+      expect(finishes[0]?.[2]).not.toHaveProperty("run");
+    });
+
+    test("schedules the cleanup by the run at the root when the run that stopped continued an earlier one", () => {
+      const { cancel, finishes } = setUp({
+        status: "awaiting_input",
+        run: { ...FAILED_RUN, continuesRunId: "run-0" },
+      });
+
+      cancel("item-1");
+
+      expect(finishes[0]?.[2].cleanup).toMatchObject({
+        cleanup: { runId: "run-0" },
+      });
+    });
+
+    test("succeeds", () => {
+      expect(
+        setUp({ status: "awaiting_input", run: FAILED_RUN }).cancel("item-1"),
+      ).toEqual({ ok: true });
+    });
+
+    test("refuses the MCP entry", () => {
+      const { cancelFrom, finishes } = setUp({
+        status: "awaiting_input",
+        run: FAILED_RUN,
+      });
+
+      expect([cancelFrom("item-1", "mcp"), finishes]).toEqual([
+        { ok: false, reason: "not_cancelable" },
+        [],
+      ]);
+    });
+
+    test("lets the MCP entry cancel an item that does not wait for input", () => {
+      expect(setUp().cancelFrom("item-1", "mcp")).toEqual({ ok: true });
+    });
+
+    test("refuses an item whose run did not fail", () => {
+      expect(setUp({ status: "awaiting_input" }).cancel("item-1")).toEqual({
+        ok: false,
+        reason: "not_cancelable",
+      });
+    });
+  });
+
+  test("schedules the cleanup of a running continuation run by the run at the root", () => {
+    const { cancel, finishes } = setUp({ run: { continuesRunId: "run-0" } });
+
+    cancel("item-1");
+
+    expect(finishes[0]?.[2].cleanup).toMatchObject({
+      cleanup: { runId: "run-0" },
+    });
   });
 
   describe("a revision run", () => {

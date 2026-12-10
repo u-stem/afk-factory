@@ -19,7 +19,11 @@ import type { RepositoryConfigs } from "@/server/application/repository-configs"
 import type { RunControl } from "@/server/application/run-control";
 import { workTreePath } from "@/server/application/run-paths";
 import type { StartBlocks } from "@/server/application/start-blocks";
-import { countHumanCommits, workTreeOwnerId } from "@/server/domain/run";
+import {
+  countHumanCommits,
+  pullRequestRunId,
+  workTreeOwnerId,
+} from "@/server/domain/run";
 import { isSetupKind } from "@/server/domain/work-item";
 
 export type SyncPullRequests = () => Promise<void>;
@@ -108,7 +112,7 @@ export function createSyncPullRequests(
       if (seen.has(revision.workItemId)) continue;
       seen.add(revision.workItemId);
       // PR の結果は、PR を作った実行に残す。修正の実行は、PR と worktree をその実行から写している。
-      const origin = deps.runs.findById(workTreeOwnerId(revision));
+      const origin = deps.runs.findById(pullRequestRunId(revision));
       if (origin === undefined) continue;
       // ふつうの修正は衝突を解かないので、同じ PR の印は、修正の間も残す。ここでは付け外しせず、残すだけにする。
       // 衝突の解消の実行は、push の後に、公開の側が印を外す。
@@ -223,7 +227,7 @@ async function finishEndedRun(
   // 止めた流れが、git の手順の途中のことがある。同じ worktree を重ねて触らないよう、流れが終わった後の片付けに任せる。
   if (revision !== undefined && deps.control.isActive(revision.id)) {
     deps.cleanups.schedule({
-      runId: run.id,
+      runId: workTreeOwnerId(run),
       repository: run.repository,
       branch: run.branch,
       removeRunFolder: false,
@@ -240,7 +244,7 @@ async function finishEndedRun(
     );
   } catch (error) {
     deps.cleanups.schedule({
-      runId: run.id,
+      runId: workTreeOwnerId(run),
       repository: run.repository,
       branch: run.branch,
       removeRunFolder: false,

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { changeRequestDraftKey } from "@/client/features/work-items/lib/change-request-form";
 import { editDraftKey } from "@/client/features/work-items/lib/edit-form";
+import { inputNoteDraftKey } from "@/client/features/work-items/lib/input-request";
 import { itemDraftKeys } from "@/client/features/work-items/lib/item-drafts";
 
 describe("itemDraftKeys", () => {
@@ -11,6 +12,10 @@ describe("itemDraftKeys", () => {
 
   test("includes the key of the change request draft", () => {
     expect(itemDraftKeys("item-1")).toContain(changeRequestDraftKey("item-1"));
+  });
+
+  test("includes the key of the note for a stop that waits for input", () => {
+    expect(itemDraftKeys("item-1")).toContain(inputNoteDraftKey("item-1"));
   });
 
   test("has no key shared by two drafts", () => {

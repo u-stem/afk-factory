@@ -28,13 +28,19 @@ export type UncancelWorkItem = (id: string) => Promise<UncancelWorkItemResult>;
  * そのときは、実行を一時停止に戻し、片付けの予定を、同じトランザクションで消す。
  * 片付けが予定を取り出した後と、worktree がもうないときは、戻さない。再開できない一時停止を作らないため。
  * 失敗から中止した項目(今の実行が失敗)は、失敗に戻す。
+ * 入力待ちから中止した項目(今の実行が失敗で、履歴の最後の行が入力待ちからの中止)は、入力待ちに戻す。片付けの予定を、同じトランザクションで消す。
+ * 作業のフォルダがもうないときと、予定がないときは、戻さない。続きを始められない入力待ちを作らないため。
+ * 続きの実行の中止も、同じく一時停止に戻す。作業のフォルダは、連なりの最初の実行(`workTreeOwnerId`)のものである。
  * PR を閉じての中止は、実行が成功のままなので戻さない。
  *
  * @param deps 作業項目と実行の保存先、git の ports、実行の場所の置き場、時刻の ports。
  * @returns 戻したら成功を、項目がないか消してあれば `not_found` を、戻せなければ `not_undoable` を返す関数。
  */
 export function createUncancelWorkItem(deps: {
-  readonly workItems: Pick<WorkItemRepository, "findById" | "setStatus">;
+  readonly workItems: Pick<
+    WorkItemRepository,
+    "findById" | "setStatus" | "lastStatusChange"
+  >;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
   readonly git: Pick<GitWorkspace, "hasWorktree">;
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
@@ -59,8 +65,23 @@ export function createUncancelWorkItem(deps: {
       reason: "undo_cancel",
       runId: run.id,
     };
+    const owner = workTreeOwnerId(run);
+    // 失敗の実行は、失敗から中止した項目と、入力待ちから中止した項目の両方にある。戻す先は、状態の履歴の最後の行(中止の前の状態)で決める。
     if (run.result === "failed") {
-      return deps.workItems.setStatus(id, "canceled", "failed", change)
+      if (deps.workItems.lastStatusChange(id)?.from !== "awaiting_input") {
+        return deps.workItems.setStatus(id, "canceled", "failed", change)
+          ? { ok: true }
+          : { ok: false, reason: "not_undoable" };
+      }
+      // 入力待ちは、作業のフォルダを残して人の補足を待つ。フォルダがなければ、続きを始められないので、戻さない。
+      // 中止が書いた片付けの予定を、同じトランザクションで消す。答えは、中止のときに消してあるので、押さずに続きが始まらない。
+      if (!(await deps.git.hasWorktree(workTreePath(deps.dirs, owner)))) {
+        return { ok: false, reason: "not_undoable" };
+      }
+      return deps.workItems.setStatus(id, "canceled", "awaiting_input", {
+        ...change,
+        cleanup: { kind: "forget", runId: owner },
+      })
         ? { ok: true }
         : { ok: false, reason: "not_undoable" };
     }
@@ -68,9 +89,7 @@ export function createUncancelWorkItem(deps: {
     // 準備を終えていない実行は、再開で準備からやり直すので、worktree が要らない。
     if (
       finishedPreparing(run) &&
-      !(await deps.git.hasWorktree(
-        workTreePath(deps.dirs, workTreeOwnerId(run)),
-      ))
+      !(await deps.git.hasWorktree(workTreePath(deps.dirs, owner)))
     ) {
       return { ok: false, reason: "not_undoable" };
     }
@@ -84,7 +103,7 @@ export function createUncancelWorkItem(deps: {
         finishedAt: null,
         pauseReason: "user",
       },
-      cleanup: { kind: "forget" },
+      cleanup: { kind: "forget", runId: owner },
     })
       ? { ok: true }
       : { ok: false, reason: "not_undoable" };

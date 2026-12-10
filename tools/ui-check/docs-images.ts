@@ -8,6 +8,7 @@ import type { AccentId } from "@/client/lib/accent";
 import type { Theme } from "@/client/lib/theme";
 
 import {
+  AWAITING_INPUT_RUNS_PATH,
   FAILED_RUNS_PATH,
   INVESTIGATION_RESULT_PATH,
   PRODUCT_PATH,
@@ -108,6 +109,13 @@ export const DOC_IMAGES: readonly DocImage[] = [
   {
     name: "detail-runs",
     path: FAILED_RUNS_PATH,
+    theme: "light",
+    accent: "blue",
+    width: 1280,
+  },
+  {
+    name: "detail-input-request",
+    path: AWAITING_INPUT_RUNS_PATH,
     theme: "light",
     accent: "blue",
     width: 1280,

@@ -48,6 +48,7 @@ const SUMMARY: ListedWorkItem = {
   effectiveRepository: null,
   changeRequestQueued: false,
   pullRequestConflicting: false,
+  inputState: null,
 };
 
 const DETAIL: WorkItemDetail = {
@@ -65,6 +66,7 @@ const DETAIL: WorkItemDetail = {
   configIssues: null,
   extensionIssues: null,
   canceledMidRun: false,
+  inputRequest: null,
   commentIntake: null,
   commentIntakeResumesAtMs: null,
   confirmRunId: null,
@@ -122,6 +124,7 @@ const FAILED_RUN: ListedRun = {
   closeReason: null,
   humanCommitCount: null,
   originRunId: null,
+  continuesRunId: null,
   baseSha: null,
   pushedSha: null,
   report: null,
@@ -130,6 +133,8 @@ const FAILED_RUN: ListedRun = {
   conflictHeadSha: null,
   prClosed: false,
   noCommitEnding: null,
+  inputRequest: null,
+  continuesInputRequest: null,
   changeRequest: null,
 };
 
@@ -149,6 +154,7 @@ const METRICS: Metrics = {
   mergedWithoutHumanCommits: { numerator: 1, denominator: 3 },
   humanCommitTotal: 2,
   humanChangeRequestTotal: 1,
+  humanInputTotal: 2,
   uncountedMergeCount: 0,
   averageFixCount: 0.5,
   stoppedRuns: { numerator: 1, denominator: 4 },
@@ -178,6 +184,8 @@ const FACTORY: Factory = {
   idleReason: "busy",
   inReviewCount: 2,
   pausedCount: 1,
+  awaitingInputCount: 1,
+  inputQueuedCount: 0,
   configsUnread: false,
   usageLimitEndsAtMs: Date.UTC(2026, 11, 7, 12),
   nextPullRequestCheckAtMs: Date.UTC(2026, 11, 7, 12, 5),
@@ -188,6 +196,12 @@ const FACTORY: Factory = {
       key: "paused:run-1",
       kind: "decision_needed",
       reason: "ci_files_changed",
+      workItemId: ID,
+      title: "Add a work item",
+    },
+    {
+      key: "input:input-1",
+      kind: "input_needed",
       workItemId: ID,
       title: "Add a work item",
     },
@@ -279,8 +293,8 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
       calls.push(["resumeWorkItem", id]);
       return { ok: true };
     },
-    cancelWorkItem: (id) => {
-      calls.push(["cancelWorkItem", id]);
+    cancelWorkItem: (id, entry) => {
+      calls.push(["cancelWorkItem", id, entry]);
       return { ok: true };
     },
     uncancelWorkItem: async (id) => {
@@ -801,6 +815,7 @@ describe("tools/list", () => {
         "mergedWithoutHumanCommits",
         "humanCommitTotal",
         "humanChangeRequestTotal",
+        "humanInputTotal",
         "uncountedMergeCount",
         "averageFixCount",
         "stoppedRuns",
@@ -913,6 +928,7 @@ describe("tools/list", () => {
           "on_hold",
           "running",
           "paused",
+          "awaiting_input",
           "in_review",
           "reported",
           "failed",
@@ -980,6 +996,12 @@ describe("tools/list", () => {
     const names = (await listTools()).map((tool) => tool.name);
 
     expect(names).not.toContain("set_auto_run");
+  });
+
+  test("offers no tool that continues an item that waits for input", async () => {
+    const names = (await listTools()).map((tool) => tool.name);
+
+    expect(names.filter((name) => name.includes("continue"))).toEqual([]);
   });
 
   test.each([
@@ -1169,7 +1191,7 @@ describe("tools/call: the use case behind each tool", () => {
     ["release_work_item", { id: ID }, [["releaseWorkItem", ID]]],
     ["pause_work_item", { id: ID }, [["pauseWorkItem", ID]]],
     ["resume_work_item", { id: ID }, [["resumeWorkItem", ID]]],
-    ["cancel_work_item", { id: ID }, [["cancelWorkItem", ID]]],
+    ["cancel_work_item", { id: ID }, [["cancelWorkItem", ID, "mcp"]]],
     ["uncancel_work_item", { id: ID }, [["uncancelWorkItem", ID]]],
     ["stop_auto_run", {}, [["stopAutoRun"]]],
   ])("calls the use case for %s", async (name, args, expected) => {
@@ -1475,6 +1497,85 @@ describe("tools/call: results", () => {
     expect(JSON.stringify(result)).not.toContain("repository-wrote-this");
   });
 
+  describe("an item that waits for input", () => {
+    // 止まりの欄ごとに目印の文字列を入れ、どの欄も結果に出ないことを確かめる。
+    const MARKERS = [
+      "marker-agent-message",
+      "marker-note",
+      "marker-failed-check",
+      "marker-path",
+    ];
+    const WAITING: WorkItemDetail = {
+      ...DETAIL,
+      status: "awaiting_input",
+      inputRequest: {
+        id: "input-1",
+        workItemId: ID,
+        runId: "run-1",
+        failureKind: "checks_failed",
+        facts: {
+          failedCheck: "marker-failed-check",
+          fixCount: 2,
+          fixLimit: 2,
+          activeMs: 1000,
+          costUsd: 0.5,
+          headSha: null,
+          changes: {
+            files: 1,
+            additions: 1,
+            deletions: 0,
+            paths: ["marker-path"],
+            omitted: 0,
+          },
+          uncommitted: null,
+          reviewFlags: null,
+        },
+        factsUnreadable: false,
+        agentMessage: "marker-agent-message",
+        agentMessageTruncated: false,
+        askedAt: CREATED_AT,
+        note: "marker-note",
+        answeredAt: CREATED_AT,
+        continuationRunId: null,
+        closedAt: null,
+        state: "queued",
+      },
+    };
+
+    test.each(MARKERS)("leaves %s out of the item", async (marker) => {
+      const { useCases } = fakeUseCases({ getWorkItem: () => WAITING });
+
+      const result = await callTool(useCases, "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result)).not.toContain(marker);
+    });
+
+    test("leaves the note that a continuation run received out of the runs", async () => {
+      const { useCases } = fakeUseCases({
+        listRuns: () => [
+          {
+            ...FAILED_RUN,
+            continuesInputRequest: { id: "input-1", note: "marker-note" },
+          },
+        ],
+      });
+
+      const result = await callTool(useCases, "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result)).not.toContain("marker-note");
+    });
+
+    test("still tells the status of the item", async () => {
+      const { useCases } = fakeUseCases({ getWorkItem: () => WAITING });
+
+      const result = await callTool(useCases, "get_work_item", { id: ID });
+
+      expect(result.structuredContent).toMatchObject({
+        item: { status: "awaiting_input" },
+      });
+    });
+  });
+
   test("leaves the names of the extensions out of a run", async () => {
     const { useCases } = fakeUseCases({ listRuns: () => [FAILED_RUN] });
 
@@ -1661,6 +1762,7 @@ describe("tools/call: results", () => {
       idleReason: "busy",
       inReviewCount: 2,
       pausedCount: 1,
+      awaitingInputCount: 1,
       usageLimitEndsAt: "2026-12-07T12:00:00.000Z",
       attention: FACTORY.attention,
     });
@@ -1685,6 +1787,23 @@ describe("tools/call: results", () => {
 
     expect(result.structuredContent).toMatchObject({
       items: [{ repository: "acme/web", startBlocker: "missing_config" }],
+    });
+  });
+
+  test("returns a stop that waits for input in the attention of the status", async () => {
+    const { useCases } = fakeUseCases();
+
+    const result = await callTool(useCases, "get_factory_status");
+
+    expect(result.structuredContent).toMatchObject({
+      attention: expect.arrayContaining([
+        {
+          key: "input:input-1",
+          kind: "input_needed",
+          workItemId: ID,
+          title: "Add a work item",
+        },
+      ]),
     });
   });
 

@@ -5,6 +5,7 @@ import type { ProductListItem } from "@/server/application/ports/product-reposit
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import type { InputRequest } from "@/server/domain/input-request";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
 
@@ -60,6 +61,7 @@ const RUN: Run = {
   closeReason: null,
   humanCommitCount: null,
   originRunId: null,
+  continuesRunId: null,
   baseSha: null,
   pushedSha: null,
   report: null,
@@ -70,6 +72,25 @@ const RUN: Run = {
 
 function product(id: string, repositories: readonly string[]): ProductListItem {
   return { id, name: `Name of ${id}`, repositories };
+}
+
+// 開いた止まり。中身は、一覧の行に使わない。
+function stopOf(workItemId: string, answeredAt: Date | null): InputRequest {
+  return {
+    id: `input-of-${workItemId}`,
+    workItemId,
+    runId: "run-1",
+    failureKind: "checks_failed",
+    facts: null,
+    factsUnreadable: true,
+    agentMessage: null,
+    agentMessageTruncated: false,
+    askedAt: STARTED_AT,
+    note: null,
+    answeredAt,
+    continuationRunId: null,
+    closedAt: null,
+  };
 }
 
 type Mark = NonNullable<ReturnType<StartBlocks["get"]>>;
@@ -92,6 +113,10 @@ function setUp(
     readonly queuedItemIds?: readonly string[];
     /** PR が衝突している印を持つ、PR を作った実行の ID。 */
     readonly conflictingRunIds?: readonly string[];
+    /** 人の答えを待っている、開いた止まりの作業項目の ID。 */
+    readonly unansweredItemIds?: readonly string[];
+    /** 人が答えて、続きの実行を待っている止まりの作業項目の ID。 */
+    readonly queuedInputItemIds?: readonly string[];
   } = {},
 ) {
   const runQueries: (readonly string[])[] = [];
@@ -134,6 +159,12 @@ function setUp(
           runId: null,
           withdrawnAt: null,
         })),
+    },
+    inputRequests: {
+      listUnanswered: () =>
+        (options.unansweredItemIds ?? []).map((id) => stopOf(id, null)),
+      listAnswered: () =>
+        (options.queuedInputItemIds ?? []).map((id) => stopOf(id, STARTED_AT)),
     },
     blocks,
     conflicts: {
@@ -179,8 +210,39 @@ describe("createListWorkItems", () => {
         startBlocker: null,
         changeRequestQueued: false,
         pullRequestConflicting: false,
+        inputState: null,
       },
     ]);
+  });
+
+  test("tells an item that waits for an answer", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "awaiting_input" }], {
+      unansweredItemIds: ["id-1"],
+    });
+
+    expect(listWorkItems().items[0]?.inputState).toBe("unanswered");
+  });
+
+  test("tells an item that a person answered and that waits for a slot", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "awaiting_input" }], {
+      queuedInputItemIds: ["id-1"],
+    });
+
+    expect(listWorkItems().items[0]?.inputState).toBe("queued");
+  });
+
+  test("tells no state for an item that waits for input without an open stop", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "awaiting_input" }]);
+
+    expect(listWorkItems().items[0]?.inputState).toBeNull();
+  });
+
+  test("tells no state for an item that does not wait for input", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "failed" }], {
+      unansweredItemIds: ["id-1"],
+    });
+
+    expect(listWorkItems().items[0]?.inputState).toBeNull();
   });
 
   test("attaches the latest run of each item", () => {

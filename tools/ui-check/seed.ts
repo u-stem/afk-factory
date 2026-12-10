@@ -3,6 +3,7 @@ import type { AddWorkItemBody } from "@/client/features/work-items/api/work-item
 import type { FakeCommentsFile } from "./fake-gh";
 import { INVESTIGATION_ITEMS } from "./investigation-fixtures";
 import { BLOG_EXTENSION, FIRST_EXTENSION, STORE_ORIGINS } from "./origins";
+import { STOP_ITEMS } from "./stop-fixtures";
 
 /** 実行を流す見本のプロダクトの名前。 */
 export const STORE_PRODUCT = "ストア";
@@ -202,7 +203,9 @@ export const ISSUE_WORK_ITEMS = {
  * 「ストア」の見本の作業項目。流し方(`flow.ts`)が、役ごとに決まった時に足して、状態を作る。
  *
  * - `review`、`merged`、`closed`: store-web で PR まで進める。後で、`merged` は完了に、`closed` は中止になる
- * - `failed`: store-api で、検証が通らずに失敗する
+ * - `failed`: store-api で、偽の claude が結果を出さずに終わり、`agent_error` で失敗する(検証の失敗は入力待ちになるので、この項目では使わない)
+ * - `awaitingInput`: store-api で、検証が通らず、偽の claude の最後の文が問いになる。入力待ちで止まる。
+ *   ほかの項目の番号を動かさないよう、最後に足す(`conflict` の次)
  * - `missingConfig`: store-docs に設定のファイルがなく、「.afk-factory/config.json がありません」の印が付く
  * - `setup`: store-site の初期設定。偽の claude が設定のファイルを足し、PR まで進んで確認待ちになる。普通の項目と同じ実行のタブを撮る
  * - `invalidConfig`: store-search の設定のファイルの形が正しくなく、着手できない印と、誤りの場所の並びが付く
@@ -244,11 +247,11 @@ export const STORE_WORK_ITEMS = {
     description: "",
   },
   failed: {
-    title: "注文の API で、配送の希望日を受け取れるようにする",
+    title: STOP_ITEMS.failed.title,
     kind: "feature",
     product: STORE_PRODUCT,
     repository: "acme/store-api",
-    description: "希望日は、注文の日の 3 日後から 14 日後までにする。",
+    description: STOP_ITEMS.failed.description,
   },
   missingConfig: {
     title: "API の説明に、注文の取り消しの手順を足す",
@@ -369,6 +372,13 @@ export const STORE_WORK_ITEMS = {
     product: STORE_PRODUCT,
     repository: "acme/store-admin",
     description: "受け付けた日の新しい順に並べる。",
+  },
+  awaitingInput: {
+    title: STOP_ITEMS.awaitingInput.title,
+    kind: "feature",
+    product: STORE_PRODUCT,
+    repository: "acme/store-api",
+    description: STOP_ITEMS.awaitingInput.description,
   },
 } as const satisfies Record<string, SeedWorkItem>;
 

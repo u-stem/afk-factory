@@ -1081,7 +1081,7 @@ describe("0043_add_revision_runs", () => {
     expect(() =>
       db.run(
         `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd, origin_run_id)
-         VALUES ('run-2', 'item-a', 2, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 0, 0, 0, 'missing')`,
+         VALUES ('run-3', 'item-a', 2, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 0, 0, 0, 'missing')`,
       ),
     ).toThrow("FOREIGN KEY constraint failed");
   });
@@ -1273,8 +1273,107 @@ describe("0055_add_run_target_sha", () => {
   });
 });
 
-describe("0062_backfill_issue_added_notice", () => {
-  const FILE = "0062_backfill_issue_added_notice.sql";
+describe("0061_add_input_requests", () => {
+  const FILE = "0061_add_input_requests.sql";
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES ('item-a', 't', 'feature', '', 0, 'todo', 0, 0, 1)`,
+    );
+    for (const id of ["run-1", "run-2"]) {
+      db.run(
+        `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+         VALUES ('${id}', 'item-a', 1, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 0, 0, 0)`,
+      );
+    }
+    runMigration(FILE);
+  });
+
+  function insertRequest(id: string, runId: string, extra = ""): void {
+    db.run(
+      `INSERT INTO input_requests (id, work_item_id, run_id, failure_kind, facts, agent_message_truncated, asked_at${extra === "" ? "" : ", continuation_run_id, closed_at"})
+       VALUES ('${id}', 'item-a', '${runId}', 'checks_failed', '{}', 0, 0${extra === "" ? "" : `, ${extra}`})`,
+    );
+  }
+
+  test("starts with no stops", () => {
+    expect(db.query("SELECT count(*) FROM input_requests").values()).toEqual([
+      [0],
+    ]);
+  });
+
+  test("refuses a stop of a work item that does not exist", () => {
+    db.run("PRAGMA foreign_keys = ON");
+
+    expect(() =>
+      db.run(
+        `INSERT INTO input_requests (id, work_item_id, run_id, failure_kind, facts, agent_message_truncated, asked_at)
+         VALUES ('input-1', 'missing', 'run-1', 'checks_failed', '{}', 0, 0)`,
+      ),
+    ).toThrow("FOREIGN KEY constraint failed");
+  });
+
+  test("refuses two stops of one run", () => {
+    insertRequest("input-1", "run-1", "'run-2', 0");
+
+    expect(() => insertRequest("input-2", "run-1", "NULL, 0")).toThrow(
+      "UNIQUE constraint failed: input_requests.run_id",
+    );
+  });
+
+  test("refuses two open stops of one work item", () => {
+    insertRequest("input-1", "run-1");
+
+    expect(() => insertRequest("input-2", "run-2")).toThrow(
+      "UNIQUE constraint failed: input_requests.work_item_id",
+    );
+  });
+
+  test("allows a stop after the open stop was closed", () => {
+    insertRequest("input-1", "run-1", "NULL, 5");
+
+    expect(() => insertRequest("input-2", "run-2")).not.toThrow();
+  });
+
+  test("allows a stop after the open stop was continued", () => {
+    insertRequest("input-1", "run-1", "'run-2', NULL");
+
+    expect(() => insertRequest("input-2", "run-2")).not.toThrow();
+  });
+
+  test("leaves the continued run of an existing run empty", () => {
+    expect(db.query("SELECT continues_run_id FROM runs").values()).toEqual([
+      [null],
+      [null],
+    ]);
+  });
+
+  test("refuses a run that continues a run that does not exist", () => {
+    db.run("PRAGMA foreign_keys = ON");
+
+    expect(() =>
+      db.run(
+        `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd, continues_run_id)
+         VALUES ('run-3', 'item-a', 2, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 0, 0, 0, 'missing')`,
+      ),
+    ).toThrow("FOREIGN KEY constraint failed");
+  });
+
+  test("indexes the run column that refers to another run", () => {
+    expect(
+      db
+        .query(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'runs_continues_run_id_idx'",
+        )
+        .values(),
+    ).toEqual([["runs_continues_run_id_idx"]]);
+  });
+});
+
+describe("0063_backfill_issue_added_notice", () => {
+  const FILE = "0063_backfill_issue_added_notice.sql";
 
   beforeEach(() => {
     migrateBefore(FILE);

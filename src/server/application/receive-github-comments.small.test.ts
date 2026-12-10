@@ -111,6 +111,7 @@ function run(
     closeReason: null,
     humanCommitCount: null,
     originRunId: null,
+    continuesRunId: null,
     baseSha: null,
     pushedSha: HEAD,
     report: null,

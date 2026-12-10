@@ -52,7 +52,11 @@ function item(
   overrides: Partial<
     Pick<
       WorkItemSummary,
-      "run" | "startBlocker" | "changeRequestQueued" | "pullRequestConflicting"
+      | "run"
+      | "startBlocker"
+      | "changeRequestQueued"
+      | "pullRequestConflicting"
+      | "inputState"
     >
   > = {},
 ): Pick<
@@ -62,6 +66,7 @@ function item(
   | "startBlocker"
   | "changeRequestQueued"
   | "pullRequestConflicting"
+  | "inputState"
 > {
   return {
     status,
@@ -69,6 +74,7 @@ function item(
     startBlocker: null,
     changeRequestQueued: false,
     pullRequestConflicting: false,
+    inputState: null,
     ...overrides,
   };
 }
@@ -170,6 +176,7 @@ describe("rowNoteOf", () => {
           },
           changeRequestQueued: true,
           pullRequestConflicting: true,
+          inputState: null,
         }),
         changeRequestWait: "resolution" as const,
       };
@@ -250,6 +257,7 @@ describe("rowNoteOf", () => {
         run: REVIEWED,
         changeRequestQueued: true,
         pullRequestConflicting: true,
+        inputState: null,
       });
 
       expect(rowNoteOf(queued, 2, NOW_MS)).toMatchObject({
@@ -529,6 +537,14 @@ describe("stallReasonText", () => {
     expect(stallReasonText(failed, NOW_MS)).toBe("検証が通りませんでした");
   });
 
+  test("tells the failure of the stopped run for an item that waits for input", () => {
+    const waiting = item("awaiting_input", {
+      run: { ...RUN, result: "failed", failureKind: "checks_failed" },
+    });
+
+    expect(stallReasonText(waiting, NOW_MS)).toBe("検証が通りませんでした");
+  });
+
   test("tells the limit of reported investigations for a todo investigation", () => {
     const blocked = item("todo", { startBlocker: "investigation_backlog" });
 
@@ -679,6 +695,12 @@ describe("hasStallReason", () => {
     [
       "a failed item with a failure kind",
       item("failed", {
+        run: { ...RUN, result: "failed", failureKind: "checks_failed" },
+      }),
+    ],
+    [
+      "an item that waits for input with a failure kind",
+      item("awaiting_input", {
         run: { ...RUN, result: "failed", failureKind: "checks_failed" },
       }),
     ],
@@ -903,6 +925,102 @@ describe("the reason of an item that the factory canceled", () => {
         NOW_MS,
       ),
     ).toEqual({ kind: "text", text: "Issue が閉じられたので、中止しました。" });
+  });
+});
+
+describe("an item that waits for input", () => {
+  const STOPPED = {
+    ...RUN,
+    result: "failed",
+    failureKind: "checks_failed",
+  } as const;
+
+  test("gives the failure of the stopped run to the row while nobody answered", () => {
+    expect(
+      rowNoteOf(
+        item("awaiting_input", { run: STOPPED, inputState: "unanswered" }),
+        2,
+        NOW_MS,
+      ),
+    ).toEqual({ kind: "text", text: "検証が通りませんでした" });
+  });
+
+  test("tells the row that the item waits for a slot after the answer", () => {
+    expect(
+      rowNoteOf(
+        item("awaiting_input", { run: STOPPED, inputState: "queued" }),
+        2,
+        NOW_MS,
+      ),
+    ).toEqual({ kind: "text", text: "続きを待っています" });
+  });
+
+  test("gives the failure of the stopped run to the band while nobody answered", () => {
+    expect(
+      stallBandTextOf(
+        item("awaiting_input", { run: STOPPED, inputState: "unanswered" }),
+        NOW_MS,
+      ),
+    ).toBe("検証が通りませんでした");
+  });
+
+  test("tells the band that the run starts when a slot is free after the answer", () => {
+    expect(
+      stallBandTextOf(
+        item("awaiting_input", { run: STOPPED, inputState: "queued" }),
+        NOW_MS,
+      ),
+    ).toBe("実行の枠が空いたら、続きを始めます");
+  });
+
+  test.each(["row", "band"] as const)(
+    "puts the repository reason before the answer in the %s",
+    (surface) => {
+      expect(
+        stallReasonText(
+          item("awaiting_input", {
+            run: STOPPED,
+            inputState: "queued",
+            startBlocker: "no_push",
+          }),
+          NOW_MS,
+          undefined,
+          surface,
+        ),
+      ).toBe("リポジトリに push できません");
+    },
+  );
+
+  test("is a stall reason for the page to open on the runs tab, also after the answer", () => {
+    expect(
+      hasStallReason(
+        item("awaiting_input", { run: STOPPED, inputState: "queued" }),
+      ),
+    ).toBe(true);
+  });
+
+  // やり直しの途中で落ちると、入力待ちの項目に、開いた止まりが残らない(`inputState` が null)。帯は、止まった実行の理由を、それでも言う。
+  test("gives the failure of the stopped run to the band when no stop is open", () => {
+    expect(
+      stallBandTextOf(
+        item("awaiting_input", { run: STOPPED, inputState: null }),
+        NOW_MS,
+      ),
+    ).toBe("検証が通りませんでした");
+  });
+
+  test("is a stall reason for the page to open on the runs tab when no stop is open", () => {
+    expect(
+      hasStallReason(
+        item("awaiting_input", { run: STOPPED, inputState: null }),
+      ),
+    ).toBe(true);
+  });
+
+  test("gives no text for an item that waits without a run", () => {
+    expect(
+      stallReasonText(item("awaiting_input", { inputState: null }), NOW_MS),
+    ).toBeUndefined();
   });
 });
 

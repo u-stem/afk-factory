@@ -64,6 +64,7 @@ const RUN: ListedRun = {
   closeReason: null,
   humanCommitCount: null,
   originRunId: null,
+  continuesRunId: null,
   baseSha: null,
   pushedSha: null,
   report: null,
@@ -72,6 +73,8 @@ const RUN: ListedRun = {
   conflictHeadSha: null,
   prClosed: false,
   noCommitEnding: null,
+  inputRequest: null,
+  continuesInputRequest: null,
   changeRequest: null,
 };
 
@@ -92,6 +95,7 @@ const LISTED: ListedWorkItem = {
   startBlocker: null,
   changeRequestQueued: false,
   pullRequestConflicting: false,
+  inputState: null,
 };
 
 const DETAIL: WorkItemDetail = {
@@ -109,6 +113,7 @@ const DETAIL: WorkItemDetail = {
   configIssues: null,
   extensionIssues: null,
   canceledMidRun: false,
+  inputRequest: null,
   commentIntake: null,
   commentIntakeResumesAtMs: null,
   confirmRunId: null,
@@ -131,6 +136,8 @@ const FACTORY = toFactoryResponse({
   idleReason: null,
   inReviewCount: 0,
   pausedCount: 0,
+  awaitingInputCount: 0,
+  inputQueuedCount: 0,
   configsUnread: false,
   usageLimitEndsAtMs: null,
   fixLimit: 2,
@@ -168,6 +175,8 @@ const CASES: readonly Case[] = [
         "A hint for the row on the screen; the MCP entry does not carry change requests (docs/development/entries.md).",
       pullRequestConflicting:
         "A hint for the row on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
+      inputState:
+        "A hint for the row on the screen about the stop that the user answers; the MCP entry has no continue operation (docs/development/entries.md).",
     },
   },
   {
@@ -194,6 +203,8 @@ const CASES: readonly Case[] = [
         "The run the user saw when confirming an investigation; the MCP entry has no confirm operation (docs/development/entries.md).",
       pullRequestConflicting:
         "A hint for the notice on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
+      inputRequest:
+        "The stop that the user answers to go on, with its id, facts and the last message of the agent; the MCP entry has no continue operation (docs/development/entries.md). The id of the stop still appears in the key of the input_needed attention, which is harmless: nothing the MCP entry offers takes it (docs/guide/mcp.md).",
       issue:
         "The link to the Issue that the item came from, for the screen and afkctl; the caller reads source to tell that an item came from an Issue.",
       cancelReason:
@@ -220,6 +231,10 @@ const CASES: readonly Case[] = [
         "The report of an investigation, written by the agent from the repository; it could carry instructions. The user reads it on the screen (docs/guide/mcp.md).",
       reportUnreadable:
         "Whether the stored report of an investigation could not be read; it only goes with the report, which the MCP entry does not carry (docs/guide/mcp.md).",
+      inputRequest:
+        "The stop at which the run waited for input; the MCP entry has no continue operation, and the stop carries the last message of the agent (docs/development/entries.md).",
+      continuesInputRequest:
+        "The note that the user gave to the run that continued a stop; written by a person, and the MCP entry has no continue operation (docs/development/entries.md).",
     },
   },
   {
@@ -233,6 +248,8 @@ const CASES: readonly Case[] = [
         "The usage window that holds back new work; the user reads it on the screen.",
       configsUnread:
         "A hint for the screen to keep refreshing until the config files are read; no use for the caller.",
+      inputQueuedCount:
+        "A hint for the screen to keep refreshing while answered stops wait for a slot; no use for the caller.",
       fixLimit: SETTING_HIDDEN,
       issueLabelSuffix:
         "The fixed end of the Issue label; it only goes with the setting, which is for the screen.",

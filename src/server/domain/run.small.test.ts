@@ -5,20 +5,25 @@ import {
   branchName,
   COMMIT_TRAILER,
   countHumanCommits,
+  FAILURE_KINDS,
   finishedPreparing,
   hasCommitTrailer,
   isCanceledMidRun,
   isCloseReason,
+  isContinuation,
   isFailureKind,
+  isParkableStop,
   isPauseReason,
   isRevision,
   isRunPhase,
   isRunResult,
   latestImplementationRun,
+  pullRequestRunId,
   rangeBaseOf,
+  RUN_PHASES,
   workTreeOwnerId,
 } from "@/server/domain/run";
-import type { RunPhase, RunResult } from "@/server/domain/run";
+import type { FailureKind, RunPhase, RunResult } from "@/server/domain/run";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
 describe("branchName", () => {
@@ -68,16 +73,18 @@ describe("AGENT_BRANCH_PREFIXES", () => {
 });
 
 describe("isCanceledMidRun", () => {
-  test.each<[string, WorkItemStatus, RunResult | undefined, boolean]>([
-    ["canceled while running or paused", "canceled", "canceled", true],
-    ["canceled from failed", "canceled", "failed", false],
-    ["canceled by closing the PR", "canceled", "succeeded", false],
-    ["canceled without a run", "canceled", undefined, false],
-    ["not canceled", "paused", "paused", false],
+  test.each<[string, WorkItemStatus, RunResult | undefined, boolean, boolean]>([
+    ["canceled while running or paused", "canceled", "canceled", false, true],
+    ["canceled from failed", "canceled", "failed", false, false],
+    ["canceled by closing the PR", "canceled", "succeeded", false, false],
+    ["canceled without a run", "canceled", undefined, false, false],
+    ["not canceled", "paused", "paused", false, false],
+    ["canceled while it waited for input", "canceled", "failed", true, true],
+    ["waiting for input", "awaiting_input", "failed", true, false],
   ])(
     "tells whether the cancel left a run to continue (%s)",
-    (_case, status, result, expected) => {
-      expect(isCanceledMidRun(status, result)).toBe(expected);
+    (_case, status, result, openStop, expected) => {
+      expect(isCanceledMidRun(status, result, openStop)).toBe(expected);
     },
   );
 });
@@ -124,13 +131,136 @@ describe("rangeBaseOf", () => {
 
 describe("workTreeOwnerId", () => {
   test("gives the run that created the PR for a revision run", () => {
-    expect(workTreeOwnerId({ id: "run-2", originRunId: "run-1" })).toBe(
+    expect(
+      workTreeOwnerId({
+        id: "run-2",
+        originRunId: "run-1",
+        continuesRunId: null,
+      }),
+    ).toBe("run-1");
+  });
+
+  test("gives the run itself for a run that creates the PR", () => {
+    expect(
+      workTreeOwnerId({ id: "run-1", originRunId: null, continuesRunId: null }),
+    ).toBe("run-1");
+  });
+
+  test("gives the run at the root of the chain for a run that continues it", () => {
+    expect(
+      workTreeOwnerId({
+        id: "run-2",
+        originRunId: null,
+        continuesRunId: "run-1",
+      }),
+    ).toBe("run-1");
+  });
+
+  test("gives the run at the root of the chain for a revision run of a PR that a continuation made", () => {
+    expect(
+      workTreeOwnerId({
+        id: "run-3",
+        originRunId: "run-2",
+        continuesRunId: "run-1",
+      }),
+    ).toBe("run-1");
+  });
+});
+
+describe("isContinuation", () => {
+  test.each([
+    ["a run on its own worktree", null, null, false],
+    ["a run that continues an earlier one", null, "run-1", true],
+    [
+      "a revision run of a PR that a continuation made",
+      "run-2",
+      "run-1",
+      false,
+    ],
+    ["a revision run of an ordinary PR", "run-1", null, false],
+  ])(
+    "tells a continuation run from the others (%s)",
+    (_case, originRunId, continuesRunId, expected) => {
+      expect(isContinuation({ originRunId, continuesRunId })).toBe(expected);
+    },
+  );
+});
+
+describe("pullRequestRunId", () => {
+  test("gives the run that created the PR for a revision run", () => {
+    expect(pullRequestRunId({ id: "run-2", originRunId: "run-1" })).toBe(
       "run-1",
     );
   });
 
   test("gives the run itself for a run that creates the PR", () => {
-    expect(workTreeOwnerId({ id: "run-1", originRunId: null })).toBe("run-1");
+    expect(pullRequestRunId({ id: "run-1", originRunId: null })).toBe("run-1");
+  });
+});
+
+describe("isParkableStop", () => {
+  const WORKING: readonly RunPhase[] = ["implementing", "verifying", "fixing"];
+  const PREPARING_OR_LATER: readonly RunPhase[] = [
+    "preparing",
+    "publishing",
+    "reporting",
+  ];
+
+  test.each(["checks_failed", "missing_trailer", "no_commits"] as const)(
+    "parks %s while the agent and the checks work",
+    (kind) => {
+      expect(WORKING.map((phase) => isParkableStop(kind, phase))).toEqual([
+        true,
+        true,
+        true,
+      ]);
+    },
+  );
+
+  test.each(["checks_failed", "missing_trailer", "no_commits"] as const)(
+    "fails %s before the work and from the publishing on",
+    (kind) => {
+      expect(
+        PREPARING_OR_LATER.map((phase) => isParkableStop(kind, phase)),
+      ).toEqual([false, false, false]);
+    },
+  );
+
+  test.each(["time_exceeded", "budget_exceeded"] as const)(
+    "parks %s while the agent works and while the text of the pull request is written",
+    (kind) => {
+      expect(
+        [...WORKING, "publishing" as const].map((phase) =>
+          isParkableStop(kind, phase),
+        ),
+      ).toEqual([true, true, true, true]);
+    },
+  );
+
+  test.each(["time_exceeded", "budget_exceeded"] as const)(
+    "fails %s while the run prepares and reports",
+    (kind) => {
+      expect(
+        (["preparing", "reporting"] as const).map((phase) =>
+          isParkableStop(kind, phase),
+        ),
+      ).toEqual([false, false]);
+    },
+  );
+
+  const OTHERS: readonly FailureKind[] = FAILURE_KINDS.filter(
+    (kind) =>
+      ![
+        "checks_failed",
+        "missing_trailer",
+        "no_commits",
+        "time_exceeded",
+        "budget_exceeded",
+      ].includes(kind),
+  );
+
+  test.each(OTHERS)("never parks %s", (kind) => {
+    expect(RUN_PHASES.some((phase) => isParkableStop(kind, phase))).toBe(false);
   });
 });
 
@@ -139,6 +269,16 @@ describe("latestImplementationRun", () => {
     const runs = [
       { id: "run-3", originRunId: "run-2" },
       { id: "run-2", originRunId: null },
+      { id: "run-1", originRunId: null },
+    ];
+
+    expect(latestImplementationRun(runs)?.id).toBe("run-2");
+  });
+
+  test("gives the newest continuation run, which decides the state", () => {
+    const runs = [
+      { id: "run-3", originRunId: "run-2" },
+      { id: "run-2", originRunId: null, continuesRunId: "run-1" },
       { id: "run-1", originRunId: null },
     ];
 

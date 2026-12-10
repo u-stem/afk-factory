@@ -19,6 +19,7 @@ import {
 import type { WorkItemStatus } from "@/shared/api-types";
 
 const STATUSES = [
+  "awaiting_input",
   "failed",
   "in_review",
   "reported",
@@ -32,6 +33,7 @@ const STATUSES = [
 
 describe("tabOfStatus", () => {
   test.each([
+    ["awaiting_input", "attention"],
     ["failed", "attention"],
     ["in_review", "attention"],
     ["reported", "attention"],
@@ -54,7 +56,7 @@ describe("tabOfStatus", () => {
 
 describe("sectionsOfTab", () => {
   test.each([
-    ["attention", ["failed", "in_review", "paused"]],
+    ["attention", ["awaiting_input", "failed", "in_review", "paused"]],
     ["auto", ["running", "todo"]],
     ["held", ["on_hold"]],
     ["done", []],
@@ -75,13 +77,14 @@ describe("tabCounts", () => {
     const items = [
       { status: "failed", productId: null },
       { status: "in_review", productId: null },
+      { status: "awaiting_input", productId: null },
       { status: "running", productId: null },
       { status: "todo", productId: null },
       { status: "todo", productId: null },
       { status: "on_hold", productId: null },
     ] as const;
     expect(tabCounts(items, undefined)).toEqual({
-      attention: 2,
+      attention: 3,
       auto: 3,
       held: 1,
     });

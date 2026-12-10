@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import type { WorkItemStatus } from "@/server/domain/work-item";
-import { canTransition } from "@/server/domain/work-item-status";
+import {
+  canTransition,
+  isStatusChangeReason,
+} from "@/server/domain/work-item-status";
 
 const ALLOWED: readonly [WorkItemStatus, WorkItemStatus][] = [
   ["todo", "running"],
@@ -15,6 +18,10 @@ const ALLOWED: readonly [WorkItemStatus, WorkItemStatus][] = [
   ["running", "done"],
   ["running", "failed"],
   ["running", "canceled"],
+  ["running", "awaiting_input"],
+  ["awaiting_input", "running"],
+  ["awaiting_input", "todo"],
+  ["awaiting_input", "canceled"],
   ["paused", "running"],
   ["paused", "canceled"],
   ["paused", "in_review"],
@@ -29,6 +36,7 @@ const ALLOWED: readonly [WorkItemStatus, WorkItemStatus][] = [
   ["canceled", "todo"],
   ["canceled", "paused"],
   ["canceled", "failed"],
+  ["canceled", "awaiting_input"],
 ];
 
 describe("canTransition", () => {
@@ -57,7 +65,34 @@ describe("canTransition", () => {
     ["reported", "canceled"],
     ["reported", "failed"],
     ["reported", "in_review"],
+    ["awaiting_input", "in_review"],
+    ["awaiting_input", "failed"],
+    ["awaiting_input", "paused"],
+    ["awaiting_input", "done"],
+    ["awaiting_input", "reported"],
+    ["awaiting_input", "on_hold"],
+    ["todo", "awaiting_input"],
+    ["paused", "awaiting_input"],
+    ["failed", "awaiting_input"],
+    ["in_review", "awaiting_input"],
   ])("rejects %s to %s", (from, to) => {
     expect(canTransition(from, to)).toBe(false);
+  });
+});
+
+describe("isStatusChangeReason", () => {
+  test.each([
+    ["a failure kind", "checks_failed"],
+    ["the reason of a person giving input", "input_given"],
+    ["the reason of a cancel", "cancel"],
+  ])("accepts %s", (_case, value) => {
+    expect(isStatusChangeReason(value)).toBe(true);
+  });
+
+  test.each([
+    ["an unknown value", "exploded"],
+    ["a status", "running"],
+  ])("rejects %s", (_case, value) => {
+    expect(isStatusChangeReason(value)).toBe(false);
   });
 });

@@ -140,6 +140,7 @@ describe("locksPlacement", () => {
     ["on hold", "on_hold", false, false],
     ["running", "running", false, true],
     ["paused", "paused", false, true],
+    ["awaiting input", "awaiting_input", false, true],
     ["in review", "in_review", false, true],
     ["reported", "reported", false, false],
     ["failed", "failed", false, false],
@@ -164,7 +165,7 @@ describe("placementLockedNote", () => {
     [
       "paused",
       "paused",
-      "進行中、一時停止、確認待ちの間は、プロダクトとリポジトリを変えられません。",
+      "進行中、一時停止、入力待ち、確認待ちの間は、プロダクトとリポジトリを変えられません。",
     ],
   ])("tells why the place is kept (%s)", (_case, status, expected) => {
     expect(placementLockedNote(status)).toBe(expected);

@@ -26,6 +26,8 @@ export type PullRequestOutcome = {
   readonly humanCommitCount: number | null;
   /** この実行が作った PR に、人が出した修正依頼のうち、人が直しを求めたものの数。実行を始めた依頼から、答えだけで終えたものと、PR の終わりで中止になったものを除く。 */
   readonly humanChangeRequestCount: number;
+  /** この実行が作った PR まで続く連なりで、人が補足を渡して続きを始めた入力待ちの止まりの数。答えただけで続きを始めていない止まりは数えない。 */
+  readonly humanInputCount: number;
   readonly fixCount: number;
   /** 作業項目を登録した時刻。 */
   readonly createdAt: number;
@@ -68,6 +70,8 @@ export type Metrics = {
   readonly humanCommitTotal: number;
   /** 終わった PR の、人の修正依頼の合計。実行を始めたものだけを数える。 */
   readonly humanChangeRequestTotal: number;
+  /** 終わった PR の、人が補足を渡して続けた回数の合計。 */
+  readonly humanInputTotal: number;
   /** 人のコミットを数えられなかったマージの数。`mergedUntouched` と `mergedWithoutHumanCommits` の両方から外したもの。 */
   readonly uncountedMergeCount: number;
   readonly averageFixCount: number | null;
@@ -126,8 +130,8 @@ function closeReasonCounts(
  * 主な指標の分母は、マージされた PR と閉じられた PR の合計である。開いている PR は入れない。
  * 人のコミットの数が null のマージは、分母と分子の両方から外す。閉じた PR は数えないので、null でも分母に入れる。
  * 人がコミットも修正依頼も足さずにマージされた PR の割合(`mergedUntouched`)は、同じ分母を使い、
- * 分子には、人のコミットが 0 で、実行を始めた修正依頼も 0 のマージだけを入れる。
- * 修正依頼の合計は、マージと閉じた PR のすべてを足す。
+ * 分子には、人のコミットが 0 で、実行を始めた修正依頼も、人の補足で続けた入力待ちも 0 のマージだけを入れる。
+ * 修正依頼と、人が補足を渡して続けた回数の合計は、マージと閉じた PR のすべてを足す。
  * 止まった割合は、期間の中に始めた実行のうち、失敗したものと、ファクトリーが一時停止にしたことがあるものの割合である。
  * マージ1件あたりの費用と時間は、マージされた作業項目のすべての実行の合計を、マージの数で割る。
  *
@@ -148,7 +152,10 @@ export function computeMetrics(input: MetricsInput): Metrics {
     closeReasonCounts: closeReasonCounts(closed),
     mergedUntouched: {
       numerator: merged.filter(
-        (pr) => pr.humanCommitCount === 0 && pr.humanChangeRequestCount === 0,
+        (pr) =>
+          pr.humanCommitCount === 0 &&
+          pr.humanChangeRequestCount === 0 &&
+          pr.humanInputCount === 0,
       ).length,
       denominator,
     },
@@ -160,6 +167,7 @@ export function computeMetrics(input: MetricsInput): Metrics {
     humanChangeRequestTotal: sum(
       input.pullRequests.map((pr) => pr.humanChangeRequestCount),
     ),
+    humanInputTotal: sum(input.pullRequests.map((pr) => pr.humanInputCount)),
     uncountedMergeCount: merged.length - counts.length,
     averageFixCount: average(input.pullRequests.map((pr) => pr.fixCount)),
     stoppedRuns: {

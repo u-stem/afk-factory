@@ -1,0 +1,133 @@
+import { readCiLinks } from "@/server/application/held-ci-files";
+import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { Run } from "@/server/application/ports/run-repository";
+import type { RunWorkItemDeps } from "@/server/application/run-work-item-context";
+import type { Workspace } from "@/server/application/run-work-item-flow";
+import { ciFilePaths } from "@/server/application/run-work-item-publish";
+import { MAX_FIXES } from "@/server/application/run-work-item-verify";
+import { CONFIG_PATH } from "@/server/domain/config-rules";
+import {
+  INPUT_REQUEST_LIMITS,
+  type InputRequestFacts,
+} from "@/server/domain/input-request";
+import { reviewFlags } from "@/server/domain/review-flags";
+import type { FailureKind } from "@/server/domain/run";
+import { toSingleLine } from "@/server/domain/untrusted-text";
+
+type TreeDiff = Awaited<ReturnType<GitWorkspace["treeDiff"]>>;
+
+/** 事実を集めるのに使う git と、設定の文面を読む関数。 */
+type FactsDeps = {
+  readonly git: Pick<
+    GitWorkspace,
+    "branchHead" | "treeDiff" | "changedPaths" | "readFile" | "listSymlinks"
+  >;
+  readonly parseRepoConfig: RunWorkItemDeps["parseRepoConfig"];
+};
+
+// 読めなかった欄は、止まりを妨げずに null にする。git の失敗は、止まった理由ではないため。
+async function tryRead<T>(read: () => Promise<T>): Promise<T | null> {
+  try {
+    return await read();
+  } catch {
+    return null;
+  }
+}
+
+// パスの並びを、止まりに残す形にする。1行にして長さを切り、数は上限までにして、残りは数だけを持つ。
+function limitedPaths(paths: readonly string[]): {
+  readonly paths: readonly string[];
+  readonly omitted: number;
+} {
+  return {
+    paths: paths
+      .slice(0, INPUT_REQUEST_LIMITS.paths)
+      .map((path) => toSingleLine(path, INPUT_REQUEST_LIMITS.path)),
+    omitted: Math.max(0, paths.length - INPUT_REQUEST_LIMITS.paths),
+  };
+}
+
+// コミットした差分の、ファイル数と行数とパス。バイナリのファイルは、行を数えない。
+function changesOf(diff: TreeDiff): NonNullable<InputRequestFacts["changes"]> {
+  return {
+    files: diff.length,
+    additions: diff.reduce((sum, change) => sum + (change.added ?? 0), 0),
+    deletions: diff.reduce((sum, change) => sum + (change.deleted ?? 0), 0),
+    ...limitedPaths(diff.map((change) => change.path)),
+  };
+}
+
+// 人の確認が要る変更の印。設定は、止まりの実行が着手したコミットから読む。エージェントが書き換えた設定を、読まないため。
+async function flagsOf(
+  deps: FactsDeps,
+  run: Run,
+  base: string,
+  diff: TreeDiff,
+): Promise<InputRequestFacts["reviewFlags"]> {
+  return tryRead(async () => {
+    const config = deps.parseRepoConfig(
+      await deps.git.readFile(run.repository, base, CONFIG_PATH),
+    );
+    if (config.kind !== "present") return null;
+    const links = await readCiLinks(deps.git, run.repository, base, base);
+    const flags = reviewFlags(
+      diff,
+      config.config.protectedPaths,
+      ciFilePaths(diff, links),
+    );
+    return flags.map((flag) => ({
+      reason: flag.reason,
+      paths: limitedPaths(flag.paths).paths,
+    }));
+  });
+}
+
+/**
+ * 止まった実行について、ファクトリーが確かめられる事実を集める。
+ *
+ * エージェントの言い分は集めない。数えた値と、git が答えた値だけを持つ。
+ * 数と印は、コミットした差分(着手のコミットからブランチの先頭まで)から作る。コミットしていない変更は、パスだけを別の欄に持つ。
+ * 読めなかった欄は null にして、残りは集める。git が投げても、止まりを作れるようにするため。
+ * 人の確認が要る変更の印は、着手のコミットの設定の `protectedPaths` と、CI のファイルから決める(公開のときと同じ決め方)。
+ *
+ * @param deps git と、設定の文面を読む関数。
+ * @param run 止まったときの実行の行。段階、直した回数、動いた時間、費用、通らなかった検証の名前を読む。
+ * @param workspace 作業のフォルダと、範囲の起点(着手のコミット)。
+ * @param kind 止まった理由。通らなかった検証の名前は、検証が通らなかったときだけ残す。
+ * @returns 事実。
+ */
+export async function gatherFacts(
+  deps: FactsDeps,
+  run: Run,
+  workspace: NonNullable<Workspace>,
+  kind: FailureKind,
+): Promise<InputRequestFacts> {
+  const { git } = deps;
+  const headSha =
+    (await tryRead(() => git.branchHead(workspace.worktree, run.branch))) ??
+    null;
+  const diff =
+    headSha === null
+      ? null
+      : await tryRead(() =>
+          git.treeDiff(run.repository, workspace.base, headSha),
+        );
+  const uncommittedPaths = await tryRead(() =>
+    git.changedPaths(workspace.worktree),
+  );
+  return {
+    failedCheck: kind === "checks_failed" ? run.failedCheck : null,
+    fixCount: run.fixCount,
+    fixLimit: MAX_FIXES,
+    activeMs: run.activeMs,
+    costUsd: run.costUsd,
+    headSha,
+    changes: diff === null ? null : changesOf(diff),
+    uncommitted:
+      uncommittedPaths === null || uncommittedPaths === undefined
+        ? null
+        : limitedPaths(uncommittedPaths),
+    reviewFlags:
+      diff === null ? null : await flagsOf(deps, run, workspace.base, diff),
+  };
+}

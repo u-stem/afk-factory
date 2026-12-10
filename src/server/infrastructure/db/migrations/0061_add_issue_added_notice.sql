@@ -1,1 +1,0 @@
-ALTER TABLE `github_issues` ADD `added_notice_at` integer;

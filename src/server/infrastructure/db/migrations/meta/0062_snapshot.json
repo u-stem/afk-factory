@@ -1,8 +1,8 @@
 {
-  "id": "6a0cbf9e-fc10-4a43-8119-b58ecc9467f2",
-  "prevId": "2631c785-1e2c-4978-8c65-b6e61080a691",
   "version": "6",
   "dialect": "sqlite",
+  "id": "ab54aa45-2c46-4709-b57d-395cf9edba13",
+  "prevId": "8c8d13a3-050e-4f83-acef-ea4980030257",
   "tables": {
     "change_request_entries": {
       "name": "change_request_entries",
@@ -154,15 +154,15 @@
         "change_request_entries_change_request_id_change_requests_id_fk": {
           "name": "change_request_entries_change_request_id_change_requests_id_fk",
           "tableFrom": "change_request_entries",
+          "tableTo": "change_requests",
           "columnsFrom": [
             "change_request_id"
           ],
-          "tableTo": "change_requests",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -242,49 +242,49 @@
           "columns": [
             "work_item_id"
           ],
-          "where": "(\"change_requests\".\"run_id\" is null and \"change_requests\".\"withdrawn_at\" is null)",
-          "isUnique": true
+          "isUnique": true,
+          "where": "(\"change_requests\".\"run_id\" is null and \"change_requests\".\"withdrawn_at\" is null)"
         }
       },
       "foreignKeys": {
         "change_requests_work_item_id_work_items_id_fk": {
           "name": "change_requests_work_item_id_work_items_id_fk",
           "tableFrom": "change_requests",
+          "tableTo": "work_items",
           "columnsFrom": [
             "work_item_id"
           ],
-          "tableTo": "work_items",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "change_requests_origin_run_id_runs_id_fk": {
           "name": "change_requests_origin_run_id_runs_id_fk",
           "tableFrom": "change_requests",
+          "tableTo": "runs",
           "columnsFrom": [
             "origin_run_id"
           ],
-          "tableTo": "runs",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "change_requests_run_id_runs_id_fk": {
           "name": "change_requests_run_id_runs_id_fk",
           "tableFrom": "change_requests",
+          "tableTo": "runs",
           "columnsFrom": [
             "run_id"
           ],
-          "tableTo": "runs",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -475,15 +475,15 @@
         "github_comments_origin_run_id_runs_id_fk": {
           "name": "github_comments_origin_run_id_runs_id_fk",
           "tableFrom": "github_comments",
+          "tableTo": "runs",
           "columnsFrom": [
             "origin_run_id"
           ],
-          "tableTo": "runs",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -493,6 +493,59 @@
             "github_node_id"
           ],
           "name": "github_comments_kind_github_node_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "github_issue_notices": {
+      "name": "github_issue_notices",
+      "columns": {
+        "github_node_id": {
+          "name": "github_node_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "noticed_at": {
+          "name": "noticed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "github_issue_notices_github_node_id_github_issues_github_node_id_fk": {
+          "name": "github_issue_notices_github_node_id_github_issues_github_node_id_fk",
+          "tableFrom": "github_issue_notices",
+          "tableTo": "github_issues",
+          "columnsFrom": [
+            "github_node_id"
+          ],
+          "columnsTo": [
+            "github_node_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "github_issue_notices_github_node_id_reason_pk": {
+          "columns": [
+            "github_node_id",
+            "reason"
+          ],
+          "name": "github_issue_notices_github_node_id_reason_pk"
         }
       },
       "uniqueConstraints": {},
@@ -577,6 +630,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "decline_notice_due": {
+          "name": "decline_notice_due",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         }
       },
       "indexes": {
@@ -592,15 +653,15 @@
         "github_issues_work_item_id_work_items_id_fk": {
           "name": "github_issues_work_item_id_work_items_id_fk",
           "tableFrom": "github_issues",
+          "tableTo": "work_items",
           "columnsFrom": [
             "work_item_id"
           ],
-          "tableTo": "work_items",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -694,36 +755,200 @@
           "columns": [
             "change_request_id"
           ],
-          "where": "\"github_posts\".\"entry_id\" is null",
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"github_posts\".\"entry_id\" is null"
         }
       },
       "foreignKeys": {
         "github_posts_change_request_id_change_requests_id_fk": {
           "name": "github_posts_change_request_id_change_requests_id_fk",
           "tableFrom": "github_posts",
+          "tableTo": "change_requests",
           "columnsFrom": [
             "change_request_id"
           ],
-          "tableTo": "change_requests",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "github_posts_entry_id_change_request_entries_id_fk": {
           "name": "github_posts_entry_id_change_request_entries_id_fk",
           "tableFrom": "github_posts",
+          "tableTo": "change_request_entries",
           "columnsFrom": [
             "entry_id"
           ],
-          "tableTo": "change_request_entries",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "input_requests": {
+      "name": "input_requests",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "work_item_id": {
+          "name": "work_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "failure_kind": {
+          "name": "failure_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "facts": {
+          "name": "facts",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "agent_message": {
+          "name": "agent_message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "agent_message_truncated": {
+          "name": "agent_message_truncated",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "asked_at": {
+          "name": "asked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "answered_at": {
+          "name": "answered_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "continuation_run_id": {
+          "name": "continuation_run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "input_requests_work_item_id_idx": {
+          "name": "input_requests_work_item_id_idx",
+          "columns": [
+            "work_item_id"
+          ],
+          "isUnique": false
+        },
+        "input_requests_run_id_unique": {
+          "name": "input_requests_run_id_unique",
+          "columns": [
+            "run_id"
+          ],
+          "isUnique": true
+        },
+        "input_requests_continuation_run_id_unique": {
+          "name": "input_requests_continuation_run_id_unique",
+          "columns": [
+            "continuation_run_id"
+          ],
+          "isUnique": true
+        },
+        "input_requests_open_work_item_unique": {
+          "name": "input_requests_open_work_item_unique",
+          "columns": [
+            "work_item_id"
+          ],
+          "isUnique": true,
+          "where": "(\"input_requests\".\"continuation_run_id\" is null and \"input_requests\".\"closed_at\" is null)"
+        }
+      },
+      "foreignKeys": {
+        "input_requests_work_item_id_work_items_id_fk": {
+          "name": "input_requests_work_item_id_work_items_id_fk",
+          "tableFrom": "input_requests",
+          "tableTo": "work_items",
+          "columnsFrom": [
+            "work_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "input_requests_run_id_runs_id_fk": {
+          "name": "input_requests_run_id_runs_id_fk",
+          "tableFrom": "input_requests",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "input_requests_continuation_run_id_runs_id_fk": {
+          "name": "input_requests_continuation_run_id_runs_id_fk",
+          "tableFrom": "input_requests",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "continuation_run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -796,8 +1021,8 @@
           "columns": [
             "name"
           ],
-          "where": "\"products\".\"deleted_at\" is null",
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"products\".\"deleted_at\" is null"
         }
       },
       "foreignKeys": {},
@@ -889,8 +1114,8 @@
             "product_id",
             "github_id"
           ],
-          "where": "\"repositories\".\"github_id\" is not null",
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"repositories\".\"github_id\" is not null"
         },
         "repositories_product_full_name_unique": {
           "name": "repositories_product_full_name_unique",
@@ -905,15 +1130,15 @@
         "repositories_product_id_products_id_fk": {
           "name": "repositories_product_id_products_id_fk",
           "tableFrom": "repositories",
+          "tableTo": "products",
           "columnsFrom": [
             "product_id"
           ],
-          "tableTo": "products",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1231,6 +1456,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "continues_run_id": {
+          "name": "continues_run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "base_sha": {
           "name": "base_sha",
           "type": "text",
@@ -1296,6 +1528,13 @@
           ],
           "isUnique": false
         },
+        "runs_continues_run_id_idx": {
+          "name": "runs_continues_run_id_idx",
+          "columns": [
+            "continues_run_id"
+          ],
+          "isUnique": false
+        },
         "runs_result_started_at_idx": {
           "name": "runs_result_started_at_idx",
           "columns": [
@@ -1310,28 +1549,41 @@
         "runs_work_item_id_work_items_id_fk": {
           "name": "runs_work_item_id_work_items_id_fk",
           "tableFrom": "runs",
+          "tableTo": "work_items",
           "columnsFrom": [
             "work_item_id"
           ],
-          "tableTo": "work_items",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "runs_origin_run_id_runs_id_fk": {
           "name": "runs_origin_run_id_runs_id_fk",
           "tableFrom": "runs",
+          "tableTo": "runs",
           "columnsFrom": [
             "origin_run_id"
           ],
-          "tableTo": "runs",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "runs_continues_run_id_runs_id_fk": {
+          "name": "runs_continues_run_id_runs_id_fk",
+          "tableFrom": "runs",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "continues_run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1418,28 +1670,28 @@
         "work_item_status_changes_work_item_id_work_items_id_fk": {
           "name": "work_item_status_changes_work_item_id_work_items_id_fk",
           "tableFrom": "work_item_status_changes",
+          "tableTo": "work_items",
           "columnsFrom": [
             "work_item_id"
           ],
-          "tableTo": "work_items",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "work_item_status_changes_run_id_runs_id_fk": {
           "name": "work_item_status_changes_run_id_runs_id_fk",
           "tableFrom": "work_item_status_changes",
+          "tableTo": "runs",
           "columnsFrom": [
             "run_id"
           ],
-          "tableTo": "runs",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1583,15 +1835,15 @@
         "work_items_product_id_products_id_fk": {
           "name": "work_items_product_id_products_id_fk",
           "tableFrom": "work_items",
+          "tableTo": "products",
           "columnsFrom": [
             "product_id"
           ],
-          "tableTo": "products",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1602,9 +1854,9 @@
   "views": {},
   "enums": {},
   "_meta": {
-    "columns": {},
     "schemas": {},
-    "tables": {}
+    "tables": {},
+    "columns": {}
   },
   "internal": {
     "indexes": {}

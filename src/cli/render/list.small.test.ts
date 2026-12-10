@@ -102,6 +102,36 @@ describe("renderUnfinished", () => {
     ]);
   });
 
+  test("puts the section of the items that wait for input first, above the failed ones", () => {
+    const list = {
+      items: [
+        summary({ number: 1, title: "壊れた項目", status: "failed" }),
+        summary({ number: 2, title: "問う項目", status: "awaiting_input" }),
+      ],
+      doneCount: 0,
+      doneCountByProduct: {},
+    };
+
+    expect(
+      unfinished(list, [], PLAIN).filter((line) => line.includes("(1)")),
+    ).toEqual(["入力待ち (1)", "失敗 (1)"]);
+  });
+
+  test("does not paint the heading of the items that wait for input like an error", () => {
+    const list = {
+      items: [
+        summary({ number: 2, title: "問う項目", status: "awaiting_input" }),
+      ],
+      doneCount: 0,
+      doneCountByProduct: {},
+    };
+    const colored = { ...PLAIN, style: createStyle(true) };
+
+    expect(unfinished(list, [], colored)[0]).toBe(
+      colored.style.bold("入力待ち (1)"),
+    );
+  });
+
   test("says nothing starts in the waiting section while auto-run is off", () => {
     const list = {
       items: [summary({ number: 1, title: "a" })],

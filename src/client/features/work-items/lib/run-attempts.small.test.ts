@@ -8,6 +8,7 @@ import {
   attemptFailureOf,
   attemptFigures,
   attemptPullRequestOf,
+  continuationNoteOf,
   isAttemptExpandable,
   isAttemptOpen,
   isNewestRun,
@@ -111,6 +112,57 @@ describe("isAttemptExpandable", () => {
       ),
     ).toBe(true);
   });
+
+  test("has a body to open when a run that went on after input shows its note", () => {
+    expect(
+      isAttemptExpandable(
+        {
+          result: "succeeded",
+          changeRequest: null,
+          continuesInputRequest: { id: "stop-1", note: "Keep the coupons" },
+        },
+        "feature",
+      ),
+    ).toBe(true);
+  });
+
+  test("has no body to open when a run went on without a note", () => {
+    expect(
+      isAttemptExpandable(
+        {
+          result: "succeeded",
+          changeRequest: null,
+          continuesInputRequest: { id: "stop-1", note: null },
+        },
+        "feature",
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("continuationNoteOf", () => {
+  test("gives the note the person passed on", () => {
+    expect(
+      continuationNoteOf({
+        continuesInputRequest: { id: "stop-1", note: "Keep the coupons" },
+      }),
+    ).toBe("Keep the coupons");
+  });
+
+  test.each([
+    ["a run that is not a continuation", { continuesInputRequest: null }],
+    ["a run without that field", {}],
+    [
+      "a continuation without a note",
+      { continuesInputRequest: { id: "s", note: null } },
+    ],
+    [
+      "a continuation with a blank note",
+      { continuesInputRequest: { id: "s", note: " \n" } },
+    ],
+  ])("gives nothing for %s", (_case, run) => {
+    expect(continuationNoteOf(run)).toBeUndefined();
+  });
 });
 
 describe("attemptFigures", () => {
@@ -178,8 +230,19 @@ describe("attemptFailureOf", () => {
     });
   });
 
+  test("leaves the reason out of the newest attempt of an item that waits for input", () => {
+    expect(attemptFailureOf(FAILED, true, "awaiting_input")?.reason).toBe(
+      undefined,
+    );
+  });
+
   test.each<[string, boolean, WorkItemStatus]>([
     ["an earlier attempt of a failed item", false, "failed"],
+    [
+      "an earlier attempt of an item that waits for input",
+      false,
+      "awaiting_input",
+    ],
     ["the newest attempt of an item waiting again", true, "todo"],
   ])("keeps the reason nothing else shows (%s)", (_case, newest, status) => {
     expect(attemptFailureOf(FAILED, newest, status)?.reason).toBe(

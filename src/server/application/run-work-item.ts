@@ -1,3 +1,4 @@
+import { gatherFacts } from "@/server/application/input-request-facts";
 import { ExtensionWriteError } from "@/server/application/ports/extension-store";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
@@ -28,6 +29,7 @@ import {
 } from "@/server/application/run-work-item-investigation";
 import { investigationPrompt } from "@/server/application/run-work-item-investigation-prompts";
 import {
+  continuationPrompt,
   CONTINUE_PROMPT,
   implementPrompt,
 } from "@/server/application/run-work-item-prompts";
@@ -62,8 +64,11 @@ import {
   extensionIssueText,
 } from "@/server/domain/extension-issue";
 import type { GitIdentity } from "@/server/domain/git-identity";
+import { toAgentMessage } from "@/server/domain/input-request";
 import {
   finishedPreparing,
+  isContinuation,
+  isParkableStop,
   isRevision,
   rangeBaseOf,
   workTreeOwnerId,
@@ -118,6 +123,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
     if (run?.result !== "running") return;
     const stop = deps.control.begin(run.id);
     const workspace: { current: Workspace } = { current: null };
+    const lastMessage: { current: string | null } = { current: null };
     try {
       const item = deps.workItems.findById(run.workItemId);
       if (item?.status !== "running") {
@@ -130,9 +136,11 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
         stop,
         settings: deps.settings.get(),
         workspace,
+        lastMessage,
       };
       // 準備を終えた実行は、続きから進める。準備の途中で止まった実行は、準備からやり直す。
       // 修正の実行の準備は、毎回、PR のブランチの先頭から始める(`prepareRevision`)。
+      // 入力待ちから続けた実行の準備は、止まった実行の作業のフォルダを開くだけである(`prepareContinuation`)。
       const context = finishedPreparing(run)
         ? await reopen(flow, run.startSha)
         : isRevision(run)
@@ -140,7 +148,9 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
               flow,
               await prepareRevision(flow, run.originRunId),
             )
-          : await prepare(flow);
+          : isContinuation(run)
+            ? await prepareContinuation(flow)
+            : await prepare(flow);
       await work(context);
     } catch (error) {
       // 止めた側(一時停止と中止)が、実行と作業項目の状態を書いてある。worktree は、再開できるよう残す。
@@ -149,7 +159,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
       // 合図を確かめた直後で、間に await がないので、ここでは投げない。
       stop.enterCritical();
       // 終わりを取った後なので、利用者の一時停止と中止は、一時停止を書き終えるまで 409 になる。
-      await settle(deps, run, workspace.current, error);
+      await settle(deps, run, workspace.current, lastMessage.current, error);
     } finally {
       stop.end();
     }
@@ -217,6 +227,22 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
     resolution: null,
     usage,
   });
+}
+
+// 入力待ちから続けた実行を準備する。連なりの最初の実行の worktree と着手のコミットを引き継いで開く。
+// ネットワークには出ない。複製を最新にせず、worktree を消して作り直さず、setup も流し直さない。
+// エージェントが壊した設定で `setup_failed` になり、続きで直せなくなるのを避けるため。止めた実行の再開(`reopen`)と同じ扱いである。
+// worktree がなければ、`reopen` と同じく `worktree_missing` にする。
+// 着手のコミットは、始めるときに止まった実行から写してある。ないときは、続ける先がないので失敗にする。
+async function prepareContinuation(flow: RunFlow): Promise<RunContext> {
+  const { startSha } = flow.run;
+  if (startSha === null) {
+    throw new RunFailure(
+      "agent_error",
+      "the continuation run has no commit to start from",
+    );
+  }
+  return reopen(flow, startSha);
 }
 
 // 準備を終えた実行を、worktree と着手のコミットを引き継いで開き直す。setup は流し直さない。
@@ -584,6 +610,9 @@ async function openSession(
       extensions,
       logFile: `${runDir}/agent.jsonl`,
       stop,
+      onWorkCompleted: (resultText) => {
+        flow.lastMessage.current = resultText;
+      },
     }),
   };
 }
@@ -656,9 +685,41 @@ async function work(context: RunContext): Promise<void> {
   );
 }
 
+// 入力待ちから続けた実行に、最初に頼む仕事の文。止まった理由と、人の補足と、止まったときの事実を渡す。
+// 通らなかった検証の出力は、止まった実行が失敗の詳細に残している。
+function continuationTask(context: RunContext): string {
+  const { deps, run, item } = context;
+  const stop = deps.inputRequests.findByContinuationRunId(run.id);
+  if (stop === undefined) {
+    throw new RunFailure(
+      "agent_error",
+      "the stop that the run continues is gone",
+    );
+  }
+  const failedCheck = stop.facts?.failedCheck ?? null;
+  return continuationPrompt(
+    item,
+    {
+      failureKind: stop.failureKind,
+      note: stop.note,
+      failedCheck:
+        failedCheck === null
+          ? null
+          : {
+              name: failedCheck,
+              output: deps.runs.findById(stop.runId)?.failureDetail ?? "",
+            },
+      facts: stop.facts,
+    },
+    () => deps.ids.generate(),
+  );
+}
+
 // 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を、調査の項目は、調べる仕事を頼む。修正の実行は、修正依頼を頼む。
+// 入力待ちから続けた実行は、止まりの内容と補足を添えて、続きを頼む。
 function taskPrompt(context: RunContext): string {
   if (isRevision(context.run)) return revisionTask(context);
+  if (isContinuation(context.run)) return continuationTask(context);
   const nextNonce = () => context.deps.ids.generate();
   switch (flowOf(context.item.kind)) {
     case "setup":
@@ -670,11 +731,13 @@ function taskPrompt(context: RunContext): string {
   }
 }
 
-// 流れを止めた例外を、利用の上限か CI のファイルの変更の一時停止か、失敗として書く。
+// 流れを止めた例外を、利用の上限か CI のファイルの変更の一時停止か、入力待ちか、失敗として書く。
+// `lastMessage` は、エージェントが最後に書いた文。入力待ちの止まりに残す。
 async function settle(
   deps: RunWorkItemDeps,
   run: Run,
   workspace: Workspace,
+  lastMessage: string | null,
   error: unknown,
 ): Promise<void> {
   if (error instanceof UsageLimitReached) {
@@ -699,14 +762,89 @@ async function settle(
     );
     return;
   }
-  await fail(
-    deps,
-    run,
-    workspace,
+  const failure =
     error instanceof RunFailure
       ? error
-      : new RunFailure("agent_error", String(error)),
-  );
+      : new RunFailure("agent_error", String(error));
+  if (await park(deps, run, workspace, lastMessage, failure)) return;
+  await fail(deps, run, workspace, failure);
+}
+
+// 作業を残して、入力待ちにできる止まりなら、入力待ちにして true を返す。ほかは false を返し、呼ぶ側が失敗にする。
+// 入力待ちにするのは、実装の項目(初期設定と調査と修正の実行は除く)の、作業の段階で止まったときだけ(`isParkableStop`)。
+// `run` は流れを始めた時の行で、段階が古い。止まったときの行と項目を読み直して決める。
+// 項目が進行中でなく、作業のフォルダがなければ、入力待ちにしない。続ける先がないので、失敗にする。
+// 作業のフォルダとブランチは、片付けずに残す。変更の patch は、念のために書く。書けなくても、入力待ちにする。
+// 入力待ちを書けなかった(断られた、例外を投げた)ときも false を返す。失敗にして、項目を進行中のまま残さない。
+async function park(
+  deps: RunWorkItemDeps,
+  run: Run,
+  workspace: Workspace,
+  lastMessage: string | null,
+  failure: RunFailure,
+): Promise<boolean> {
+  if (workspace === null) return false;
+  const current = deps.runs.findById(run.id);
+  const item = deps.workItems.findById(run.workItemId);
+  if (
+    current === undefined ||
+    item?.status !== "running" ||
+    flowOf(item.kind) !== "implementation" ||
+    isRevision(current) ||
+    !isParkableStop(failure.kind, current.phase)
+  ) {
+    return false;
+  }
+  if (!(await hasWorktreeOf(deps, workspace))) return false;
+  const facts = await gatherFacts(deps, current, workspace, failure.kind);
+  try {
+    await deps.git.writePatch(
+      workspace.worktree,
+      workspace.base,
+      `${deps.dirs.runs}/${run.id}/changes.patch`,
+    );
+  } catch {
+    // patch は、作業のフォルダが残るので、なくても作業を失わない。
+  }
+  const message = lastMessage === null ? null : toAgentMessage(lastMessage);
+  const askedAt = deps.clock.now();
+  try {
+    return deps.workItems.parkForInput({
+      request: {
+        id: deps.ids.generate(),
+        workItemId: run.workItemId,
+        runId: run.id,
+        failureKind: failure.kind,
+        facts,
+        agentMessage: message?.text ?? null,
+        agentMessageTruncated: message?.truncated ?? false,
+        askedAt,
+      },
+      change: {
+        at: askedAt,
+        actor: "factory",
+        reason: failure.kind,
+        runId: run.id,
+        run: failureChanges(failure, failure.message, askedAt),
+      },
+    });
+  } catch {
+    // 書けなかったとき(開いた止まりが残っていて、一意の制約に当たったなど)は、書き込みが全体ごと戻っている。
+    // 例外を流すと、実行も項目も進行中のまま、流れだけが終わる。失敗にして、人の手が届く状態にする。
+    return false;
+  }
+}
+
+// 作業のフォルダが残っているか。確かめられなければ、ないものとして、失敗にする。
+async function hasWorktreeOf(
+  deps: RunWorkItemDeps,
+  workspace: NonNullable<Workspace>,
+): Promise<boolean> {
+  try {
+    return await deps.git.hasWorktree(workspace.worktree);
+  } catch {
+    return false;
+  }
 }
 
 // 利用の上限に達した実行を、一時停止にする。worktree とセッションは残し、解除の後に続きから進める。
@@ -765,7 +903,7 @@ function pauseForCiFiles(
 // 消せなかった worktree とブランチを、次の片付けの回にまた試す。
 function scheduleCleanup(deps: RunWorkItemDeps, run: Run): void {
   deps.cleanups.schedule({
-    runId: run.id,
+    runId: workTreeOwnerId(run),
     repository: run.repository,
     branch: run.branch,
     removeRunFolder: false,

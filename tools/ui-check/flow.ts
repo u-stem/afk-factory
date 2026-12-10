@@ -903,6 +903,8 @@ async function addIssueItems(
  *
  * その後に、PR が衝突している実装の項目（`conflict`）を、最後に足す。ほかの項目の番号と、文書の画像の行を、動かさないため。
  * 足す前に、着手できる待機中の項目を保留にし、この項目だけを先に流して確認待ちにする。PR を衝突していると書いて、保留を解く。
+ * その次に、入力待ちの項目(`awaitingInput`)を足す。検証が通らず、問いを書いて入力待ちで止まる。`conflict` と同じ回に流す。
+ * 番号は、Issue から足した項目より後にする。Issue から足した項目の番号を、動かさないため。
  *
  * 最後に、`revision` に GitHub のコメントを受け取らせ、続けて画面から修正の依頼を足す。
  * 止められるまで動く `running` が枠を取っているので、依頼は並んだまま残る。
@@ -911,10 +913,11 @@ async function addIssueItems(
  * 修正の実行が進行中の画面は、`running` と同時には作れないので、ほかの画面を撮り終えた後に呼ぶ。
  * 呼ぶと、修正の実行が枠を取った後に、`conflict` の衝突の解消を頼む。依頼は並んだまま残り、頼んだ後の知らせを撮れる。
  *
- * 最後に、Issue からの追加を入れ、ラベルを付けた2つの Issue を、作業項目として足させる。「追加元」が GitHub の Issue の項目を撮るため。
+ * `conflict` を足した直後に、Issue からの追加を入れ、ラベルを付けた2つの Issue を、作業項目として足させる。「追加元」が GitHub の Issue の項目を撮るため。
  * 1つは、「ブログ」だけが登録したリポジトリの Issue で、プロダクトとリポジトリが決まる。
  * もう1つは、「ブログ」と「ストア」が同じラベルで分け合うリポジトリの Issue で、プロダクトが未定になる。
- * 止められるまで動く `running` が枠を取っているので、足した項目は待機中のまま残る。ほかの項目の番号を動かさないよう、最後に足す。
+ * 足した2項目は、入力待ちの項目を先に流すため、保留にして待たせ、同じ回の後で保留を解く。
+ * 止められるまで動く `running` が枠を取るので、保留を解いた後も、足した項目は待機中のまま残る。
  *
  * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行も2回になる。
  *
@@ -1190,15 +1193,30 @@ export async function seedAndRun(input: {
     await send(url, "POST", `api/work-items/${id}/hold`, {});
   }
   const conflict = await add(STORE_WORK_ITEMS.conflict);
+  // Issue からの追加は、ここで入れる。足した2項目の番号は、この項目の次になり、入力待ちの項目の番号を、その後に回せる。
+  // 自動進行は切れているので、足した項目は着手されない。入力待ちの項目を先に流すため、足した項目は、保留にして待たせる。
+  const issueItems = await addIssueItems(url, input.fakes, product.id);
+  const issueIds = [issueItems.decided, issueItems.undecided];
+  for (const id of issueIds) {
+    await send(url, "POST", `api/work-items/${id}/hold`, {});
+  }
+  // 入力待ちの項目は、その次に足す。検証が通らず、問いを書いて止まる。止まった項目は枠を使わない。
+  // 番号は、Issue から足した項目より後になる。Issue から足した項目の番号を、文書の画像で動かさないため。
+  const awaitingInput = await add(STORE_WORK_ITEMS.awaitingInput);
   await send(url, "PATCH", "api/factory/settings", { autoRun: true });
   const conflictSettled = await waitFor(
     url,
-    "the implementation item to be in review",
+    "the implementation items to be in review and to wait for input",
     [
       {
         label: "item whose pull request is to conflict",
         id: conflict,
         status: "in_review",
+      },
+      {
+        label: "item that waits for input",
+        id: awaitingInput,
+        status: "awaiting_input",
       },
     ],
   );
@@ -1208,7 +1226,8 @@ export async function seedAndRun(input: {
     join(input.fakes.ghState, `pr-${prNumberOf(conflictSettled, conflict)}`),
     "CONFLICTING",
   );
-  for (const id of startable) {
+  // 保留を解くと、並びは保留にする前の位置のままなので、足した項目は、待機中の列の最後に戻る。
+  for (const id of [...startable, ...issueIds]) {
     await send(url, "POST", `api/work-items/${id}/release`, {});
   }
 
@@ -1330,9 +1349,6 @@ export async function seedAndRun(input: {
     { label: "item with a queued request", id: revision, status: "in_review" },
   ]);
 
-  // Issue からの追加を入れて、ラベルを付けた2つの Issue を足させる。枠は `running` が取っているので、足した項目は待機中のまま残る。
-  const issueItems = await addIssueItems(url, input.fakes, product.id);
-
   // 枠を空けて、並んでいる依頼を始めさせる。依頼の実行は、置き場の印があるので、止められるまで動く。
   // 修正の依頼は、待機中の項目より先に始まる。
   const startRevision = async () => {
@@ -1395,6 +1411,7 @@ export async function seedAndRun(input: {
       investigationLongItem: investigationLong,
       investigationBrokenItem: investigationBroken,
       conflictItem: conflict,
+      awaitingInputItem: awaitingInput,
     },
   };
 }

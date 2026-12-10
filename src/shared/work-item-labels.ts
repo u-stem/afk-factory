@@ -18,6 +18,7 @@ export const STATUS_LABELS = {
   on_hold: "保留",
   running: "進行中",
   paused: "一時停止",
+  awaiting_input: "入力待ち",
   in_review: "確認待ち",
   reported: "確認待ち",
   done: "完了",
@@ -49,6 +50,7 @@ export const FIELD_LABELS = {
   repository: "リポジトリ",
   description: "説明",
   content: "修正依頼の内容",
+  note: "補足",
 } as const;
 
 /** 詳細の属性の見出し。画面の右の欄と、`afkctl show` が、同じ言葉を使う。 */

@@ -6,7 +6,7 @@ import type { FieldError, Result } from "@/server/domain/validation";
 
 /** ファクトリー全体の設定。画面から変えられる。 */
 export type FactorySettings = {
-  /** true なら、進行中の実行がなく、確認待ちの項目が上限(`reviewBacklogLimit`)に達していないときに、次の項目を自動で始める。 */
+  /** true なら、進行中の実行がなく、確認待ちと入力待ちの項目が合わせて上限(`reviewBacklogLimit`)に達していないときに、次の項目を自動で始める。 */
   readonly autoRun: boolean;
   /** true なら、実行の間と、実行を待っている間に、Mac のスリープを防ぐ。false なら、いつも防がない。席を離れている間も止まらないことがファクトリーの目的なので、既定は true。 */
   readonly keepAwake: boolean;
@@ -23,7 +23,7 @@ export type FactorySettings = {
   readonly usageThresholdPercent: number;
   /** 週の枠(5時間の枠以外の枠)の使用率(%)がこの値に達したら、新しい実行を始めない。 */
   readonly weeklyUsageThresholdPercent: number;
-  /** PR の確認待ちの項目がこの数に達したら、新しい実行を始めない。人のレビューが追いつかなくなるのを防ぐため。 */
+  /** PR の確認待ちの項目と、人の答えを待っている入力待ちの項目が、合わせてこの数に達したら、新しい実行を始めない。人の確認が追いつかなくなるのを防ぐため。 */
   readonly reviewBacklogLimit: number;
   /** Issue のラベル(`<接頭辞>-agent`)の接頭辞。プロダクトが自分の接頭辞を決めていなければ、この値を使う。決まりは `issue-label.ts` にある。 */
   readonly issueLabelPrefix: string;

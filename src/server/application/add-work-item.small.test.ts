@@ -58,6 +58,9 @@ function setUp() {
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
     startRevision: () => false,
+    parkForInput: () => false,
+    startContinuation: () => false,
+    lastStatusChange: () => undefined,
     countOpenPullRequests: () => 0,
   };
   let issued = 0;

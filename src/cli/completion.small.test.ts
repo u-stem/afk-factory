@@ -187,6 +187,17 @@ describe("renderCompletion", () => {
     ).toEqual([]);
   });
 
+  test("completes continue from the items that wait for input", () => {
+    const zsh = renderCompletion("zsh", COMMANDS).join("\n");
+
+    expect(
+      [
+        "_afkctl_awaiting_input_items() {",
+        "afkctl __complete awaiting-input-item",
+      ].filter((text) => !zsh.includes(text)),
+    ).toEqual([]);
+  });
+
   test("tells zsh which command the file completes", () => {
     expect(renderCompletion("zsh", COMMANDS)[0]).toBe("#compdef afkctl");
   });

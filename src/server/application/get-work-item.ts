@@ -3,6 +3,7 @@ import type { CommentIntakeHolds } from "@/server/application/comment-intake-hol
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
+import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type {
   IssueIntakeStore,
   IssueLocation,
@@ -24,6 +25,7 @@ import {
 import type { ChangeRequestEntry } from "@/server/domain/change-request";
 import type { CommentIntakeState } from "@/server/domain/comment-intake";
 import type { ExtensionIssues } from "@/server/domain/extension-issue";
+import { type InputRequest, inputState } from "@/server/domain/input-request";
 import { confirmableRunId } from "@/server/domain/investigation";
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
@@ -39,8 +41,16 @@ export type WorkItemDetail = WorkItem & {
   readonly configIssues: RepoConfigIssues | null;
   /** 拡張リポジトリの悪いファイルと、上限を超えて持たなかった件数。着手できない理由が `extension_invalid` のときだけで、ほかは null。 */
   readonly extensionIssues: ExtensionIssues | null;
-  /** 進行中か一時停止から中止したか(`isCanceledMidRun`。PR を作る側の最新の実行で決める)。画面が、プロダクトとリポジトリを変えられないかを決めるのに使う。 */
+  /** 進行中、一時停止、入力待ちから中止したか(`isCanceledMidRun`。PR を作る側の最新の実行と、開いた入力待ちの止まりで決める)。画面が、プロダクトとリポジトリを変えられないかを決めるのに使う。 */
   readonly canceledMidRun: boolean;
+  /**
+   * 開いた入力待ちの止まり。入力待ちの項目だけが持つ。ほかは null。
+   * `id` は、「続ける」に添える止まりの ID。`state` は、人の答えを待っているか(`unanswered`)、答えた後で枠を待っているか(`queued`)。
+   * 事実(`facts`)、エージェントの最後の文(`agentMessage`)、人の補足(`note`)も持つ。エージェントの文と事実のパスは、信頼しない文である。
+   * 画面と CLI が、「続ける」を出すかと、送る止まりと、止まりの中身を決めるのに使う。MCP の入口には出さない。
+   */
+  readonly inputRequest:
+    (InputRequest & { readonly state: "unanswered" | "queued" }) | null;
   /**
    * 並んでいる修正依頼(実行を始めていない、取り下げていない依頼)。なければ null。
    * `willStart` は、今の状態で始まるか(`queuedRequestWillStart`)。画面と CLI が、衝突の知らせを、頼む操作と一緒に出すかを決めるのに使う。MCP の入口には出さない。
@@ -104,6 +114,7 @@ export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
 /**
  * 作業項目を1件返すユースケースを作る。
  *
+ * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、入力待ちの止まりの保存先と、修正依頼の保存先と、着手できない印の置き場と、受け取りを止めている印の置き場と、PR の衝突の印の置き場と、問い合わせを控える時刻の置き場と、時刻。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
  * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、修正依頼の保存先と、Issue の扱いの保存先と、着手できない印の置き場と、受け取りを止めている印の置き場と、PR の衝突の印の置き場と、問い合わせを控える時刻の置き場と、時刻。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
  *   Issue の扱いの保存先は、Issue から足した項目の、元の Issue と、Issue が閉じられて中止になった理由を読むのに使う。
  *   実行の保存先は、進行中か一時停止から中止したかを決めるのに使う。
@@ -114,6 +125,8 @@ export function createGetWorkItem(deps: {
   readonly repository: WorkItemRepository;
   readonly products: Pick<ProductRepository, "findById">;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
+  /** 入力待ちから中止した項目を、開いた止まりで見分ける。 */
+  readonly inputRequests: Pick<InputRequestRepository, "findOpen">;
   readonly changeRequests: Pick<
     ChangeRequestRepository,
     "findQueued" | "listMarksByPullRequest"
@@ -148,6 +161,7 @@ export function createGetWorkItem(deps: {
     // 実行は新しい順に並ぶので、修正の実行を除いた最初が最新である。中止の分け方は、PR を作る側の実行で決まる。
     const latestRun = latestImplementationRun(deps.runs.listByWorkItem(id));
     const queued = deps.changeRequests.findQueued(id);
+    const open = deps.inputRequests.findOpen(id);
     // 受け取りの対象は、確認待ちで、PR を作る流れ(初期設定と調査を除く)で、PR を作った実行を持つ項目である。
     const commentIntake =
       item.status === "in_review" &&
@@ -164,7 +178,15 @@ export function createGetWorkItem(deps: {
     return {
       ...item,
       ...resolveWorkItemStart(item, repositories, deps.blocks),
-      canceledMidRun: isCanceledMidRun(item.status, latestRun?.result),
+      canceledMidRun: isCanceledMidRun(
+        item.status,
+        latestRun?.result,
+        open !== undefined,
+      ),
+      inputRequest:
+        item.status === "awaiting_input" && open !== undefined
+          ? { ...open, state: inputState(open) }
+          : null,
       changeRequest:
         queued === undefined
           ? null

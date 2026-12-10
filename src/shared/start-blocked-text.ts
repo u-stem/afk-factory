@@ -41,14 +41,39 @@ export const START_BLOCKED_TEXTS = {
 export const START_BLOCKED_CONSEQUENCE = "自動進行が止まっています";
 
 /**
- * PR の確認待ちが上限に達して、着手を控えているときの文。ファクトリーの知らせと、ブラウザの通知の題が使う。文の終わりの「。」は、出す側が決める。
+ * PR の確認待ちと入力待ちが上限に達して、着手を控えているときの文。ファクトリーの知らせと、ブラウザの通知の題が使う。文の終わりの「。」は、出す側が決める。
+ *
+ * 入力待ちは、人の答えを待っている止まりだけを数える。0件の側は、文に書かない。
  *
  * @param inReviewCount 確認待ちの項目の数。
+ * @param awaitingInputCount 人の答えを待っている入力待ちの止まりの数。
  */
-export function reviewBacklogText(inReviewCount: number): string {
-  return `PR の確認待ちが ${inReviewCount} 件あるため、待っています`;
+export function reviewBacklogText(
+  inReviewCount: number,
+  awaitingInputCount: number,
+): string {
+  if (awaitingInputCount === 0) {
+    return `PR の確認待ちが ${inReviewCount} 件あるため、待っています`;
+  }
+  if (inReviewCount === 0) {
+    return `入力待ちが ${awaitingInputCount} 件あるため、待っています`;
+  }
+  return `PR の確認待ちが ${inReviewCount} 件、入力待ちが ${awaitingInputCount} 件あるため、待っています`;
 }
 
-/** PR の確認待ちの上限の通知に添える、してほしいことの文。通知は、止まっているものではなく、これをすると進むことを添える。 */
-export const REVIEW_BACKLOG_CONSEQUENCE =
-  "PR を確認すると、次の項目に着手します";
+/**
+ * 着手を控えているときの通知に添える、してほしいことの文。通知は、止まっているものではなく、これをすると進むことを添える。
+ *
+ * 数えているものに合わせて、してほしいことを書く。
+ *
+ * @param inReviewCount 確認待ちの項目の数。
+ * @param awaitingInputCount 人の答えを待っている入力待ちの止まりの数。
+ */
+export function reviewBacklogConsequence(
+  inReviewCount: number,
+  awaitingInputCount: number,
+): string {
+  if (awaitingInputCount === 0) return "PR を確認すると、次の項目に着手します";
+  if (inReviewCount === 0) return "入力待ちに答えると、次の項目に着手します";
+  return "PR を確認するか、入力待ちに答えると、次の項目に着手します";
+}

@@ -36,7 +36,7 @@
   - 新しい版に上げる手順と、古い版に戻すときの注意: [docs/guide/upgrading.md](./guide/upgrading.md)
   - 期間ごとの数字の出し方と、数字の意味: [docs/guide/metrics.md](./guide/metrics.md)
 - ファクトリーの振る舞い（状態、段階、上限、エージェントの起こし方）: [docs/factory/](./factory/)
-  - 作業項目の状態と、実行の段階、失敗、やり直し: [docs/factory/pipeline.md](./factory/pipeline.md)
+  - 作業項目の状態と、実行の段階、失敗、入力待ち、やり直し: [docs/factory/pipeline.md](./factory/pipeline.md)
   - いつ着手し、どの上限で止まるか、スリープの防止、人の出番: [docs/factory/limits.md](./factory/limits.md)
   - エージェントの起こし方、渡すものと渡さないもの、拡張、安全の境界: [docs/factory/agent.md](./factory/agent.md)
 - afk-factory の開発の決まり: [docs/development/](./development/)

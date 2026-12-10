@@ -36,6 +36,7 @@ const ENTRY_BASE = {
   startBlocker: null,
   changeRequestQueued: false,
   pullRequestConflicting: false,
+  inputState: null,
 } as const;
 
 describe("detailTabsOf", () => {
@@ -115,6 +116,35 @@ describe("detailEntryOf", () => {
       }),
     ).toBe("runs");
   });
+
+  test.each(["unanswered", "queued"] as const)(
+    "opens the runs of a feature that waits for input (%s)",
+    (inputState) => {
+      expect(
+        detailEntryOf({
+          ...ENTRY_BASE,
+          kind: "feature",
+          status: "awaiting_input",
+          run: {
+            phase: "verifying",
+            fixCount: 2,
+            result: "failed",
+            failureKind: "checks_failed",
+            startedAt: "2026-12-04T01:00:00.000Z",
+            prNumber: null,
+            prUrl: null,
+            pauseReason: null,
+            resumeRequested: false,
+            activeMs: 0,
+            pausedMs: 0,
+            resumesAt: null,
+            originRunId: null,
+          },
+          inputState,
+        }),
+      ).toBe("runs");
+    },
+  );
 
   test("opens the description of a done feature", () => {
     expect(

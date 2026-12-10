@@ -14,6 +14,7 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import { CloseReasonPicker } from "@/client/features/work-items/components/close-reason-picker";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
+import { CONTINUATION_MARK } from "@/client/features/work-items/lib/input-request";
 import { attemptReportNote } from "@/client/features/work-items/lib/investigation-result";
 import {
   queuedAttemptNumber,
@@ -24,6 +25,7 @@ import {
   attemptFailureOf,
   attemptFigures,
   attemptPullRequestOf,
+  continuationNoteOf,
   isAttemptExpandable,
   isAttemptOpen,
   isNewestRun,
@@ -47,6 +49,7 @@ import {
 import { cn } from "@/client/lib/utils";
 import type { ReplyPost } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
+import { INPUT_REQUEST_TEXTS } from "@/shared/input-request-text";
 import { REPLY_POST_LINK_LABEL, replyPostLine } from "@/shared/reply-post-text";
 import {
   GITHUB_SOURCE_LABEL,
@@ -185,7 +188,7 @@ function AttemptReportNote({
   );
 }
 
-// 修正の実行を示す小さな印。回数と結果の間に置く。枠線は、色ではなく形で区別するため、控えめなトークンにする。
+// 修正の実行と、入力を受けて続けた回を示す小さな印。回数と結果の間に置く。枠線は、色ではなく形で区別するため、控えめなトークンにする。
 // 文字は終わり方で替わる(revisionMarkOf)。色は替えない。
 function RevisionMark({ mark }: { mark: string }) {
   return (
@@ -319,6 +322,26 @@ function RequestContent({
           <Phrases text={WITHDRAW_GITHUB_NOTE} />
         </p>
       )}
+    </div>
+  );
+}
+
+// 入力を受けて続けた回に、人が渡した補足を、そのままの文字で出す。行の区切りを残し、Markdown や HTML としては読まない(信頼しないデータ)。
+// 見た目は、修正の実行が頼まれたこと(`RequestContent`)と同じ控えめな箱にする。
+function ContinuationNote({ note }: { note: string }) {
+  const labelId = useId();
+  return (
+    <div
+      role="group"
+      aria-labelledby={labelId}
+      className="rounded-lg border border-border bg-muted/40 px-3 py-2.5"
+    >
+      <p id={labelId} className="text-xs text-muted-foreground">
+        {INPUT_REQUEST_TEXTS.noteHeading}
+      </p>
+      <p className="mt-1 text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
+        <Phrases text={note} />
+      </p>
     </div>
   );
 }
@@ -537,6 +560,7 @@ function Attempt({
   const pullRequest = attemptPullRequestOf(run, currentPrUrl);
   const failure = attemptFailureOf(run, newest, itemStatus);
   const expandable = isAttemptExpandable(run, itemKind);
+  const continuationNote = continuationNoteOf(run);
   const reportNote = attemptReportNote(
     { kind: itemKind, status: itemStatus },
     runs,
@@ -558,7 +582,13 @@ function Attempt({
         title={
           <AttemptTitle
             attempt={run.attempt}
-            revisionMark={isRevisionRun(run) ? revisionMarkOf(run) : undefined}
+            revisionMark={
+              isRevisionRun(run)
+                ? revisionMarkOf(run)
+                : run.continuesInputRequest === null
+                  ? undefined
+                  : CONTINUATION_MARK
+            }
             result={RUN_RESULT_LABELS[run.result]}
           />
         }
@@ -583,6 +613,12 @@ function Attempt({
                 entries={run.changeRequest.entries}
                 notice={run.changeRequest.notice}
               />
+            </div>
+          )}
+          {/* 入力を受けて続けた回は、人が渡した補足を、段階の並びの上に出す。 */}
+          {continuationNote !== undefined && (
+            <div className="pb-3">
+              <ContinuationNote note={continuationNote} />
             </div>
           )}
           <RunProgress

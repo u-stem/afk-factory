@@ -43,6 +43,7 @@ describe("notificationContent", () => {
       key: "idle:review_backlog",
       kind: "review_backlog",
       inReviewCount: 3,
+      awaitingInputCount: 0,
     };
 
     expect(notificationContent(entry)).toEqual({
@@ -50,6 +51,38 @@ describe("notificationContent", () => {
       body: "PR を確認すると、次の項目に着手します",
       tag: "idle:review_backlog",
       url: "/attention",
+    });
+  });
+
+  test("tells a full review backlog with the stops that wait for input", () => {
+    const entry: AttentionEntry = {
+      key: "idle:review_backlog",
+      kind: "review_backlog",
+      inReviewCount: 2,
+      awaitingInputCount: 1,
+    };
+
+    expect(notificationContent(entry)).toEqual({
+      title: "PR の確認待ちが 2 件、入力待ちが 1 件あるため、待っています",
+      body: "PR を確認するか、入力待ちに答えると、次の項目に着手します",
+      tag: "idle:review_backlog",
+      url: "/attention",
+    });
+  });
+
+  test("tells a stop that waits for input and opens the runs of the item", () => {
+    const entry: AttentionEntry = {
+      key: "input:input-1",
+      kind: "input_needed",
+      workItemId: "item-1",
+      title: "ログインを直す",
+    };
+
+    expect(notificationContent(entry)).toEqual({
+      title: "作業が止まり、入力を待っています",
+      body: "ログインを直す",
+      tag: "input:input-1",
+      url: "/items/item-1/runs",
     });
   });
 

@@ -34,9 +34,47 @@ describe("attentionText", () => {
     ],
     [
       "full review backlog",
-      { key: "a", kind: "review_backlog", inReviewCount: 3 },
+      {
+        key: "a",
+        kind: "review_backlog",
+        inReviewCount: 3,
+        awaitingInputCount: 0,
+      },
       "PR の確認待ちが 3 件あるため、待っています",
       "PR を確認すると、次の項目に着手します",
+    ],
+    [
+      "full review backlog with a stop that waits for input",
+      {
+        key: "a",
+        kind: "review_backlog",
+        inReviewCount: 2,
+        awaitingInputCount: 1,
+      },
+      "PR の確認待ちが 2 件、入力待ちが 1 件あるため、待っています",
+      "PR を確認するか、入力待ちに答えると、次の項目に着手します",
+    ],
+    [
+      "full review backlog of stops only",
+      {
+        key: "a",
+        kind: "review_backlog",
+        inReviewCount: 0,
+        awaitingInputCount: 3,
+      },
+      "入力待ちが 3 件あるため、待っています",
+      "入力待ちに答えると、次の項目に着手します",
+    ],
+    [
+      "a stop that waits for input",
+      {
+        key: "input:a",
+        kind: "input_needed",
+        workItemId: "w",
+        title: "ログインを直す",
+      },
+      "作業が止まり、入力を待っています",
+      "ログインを直す",
     ],
     [
       "workflow changes to check",
@@ -152,11 +190,24 @@ describe("ATTENTION_CONDITIONS", () => {
     );
   });
 
+  test("tells in the condition that the stops that wait for input count in the backlog", () => {
+    expect(ATTENTION_CONDITIONS.review_backlog).toBe(
+      "PR の確認待ちと入力待ちが上限に達して、着手を控えているとき",
+    );
+  });
+
+  test("tells in the condition that an item stopped and waits for input", () => {
+    expect(ATTENTION_CONDITIONS.input_needed).toBe(
+      "作業が行き詰まって、入力待ちになったとき",
+    );
+  });
+
   test("lists a condition for each kind of attention, in the order the server collects them", () => {
     expect(Object.keys(ATTENTION_CONDITIONS)).toEqual([
       "start_blocked",
       "review_backlog",
       "decision_needed",
+      "input_needed",
       "repeated_failure",
       "change_request_failed",
       "change_request_answered",

@@ -31,6 +31,11 @@ export type RunFlow = {
   /** 流れを始めた時の設定。再開したときは、再開した時の設定。 */
   readonly settings: FactorySettings;
   readonly workspace: { current: Workspace };
+  /**
+   * エージェントが最後に書いた文。`work` の起動が完了したときだけ書く(`answer` の文は書かない)。
+   * 入力待ちの止まりに残す。一度も完了していなければ null。時間切れと金額切れの起動は、文を持たない。
+   */
+  readonly lastMessage: { current: string | null };
 };
 
 /** 準備で決まり、セッションを開くのに使う値。 */

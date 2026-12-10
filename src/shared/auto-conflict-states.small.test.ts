@@ -69,6 +69,7 @@ function appearanceOf(state: State) {
     run,
     changeRequestQueued: queued,
     pullRequestConflicting: state.conflicting,
+    inputState: null,
   };
   const entries = (state.queued ?? []).map((kind) => ({ kind }));
   // サーバーが決める(`queuedRequestWillStart`)。人が頼んだ中身を持てば始まり、持たなければ、自動進行が入っていて、止める理由がないときに始まる。
