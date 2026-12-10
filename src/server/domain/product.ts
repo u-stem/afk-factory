@@ -60,8 +60,6 @@ export type ProductExtension = {
 export type Product = ProductValues & {
   readonly repositories: readonly RegisteredRepository[];
   readonly extension: ProductExtension | null;
-  /** Issue のラベルの接頭辞。決めていなければ null で、ファクトリー全体の接頭辞を使う(`effectiveIssueLabelPrefix`)。 */
-  readonly issueLabelPrefix: string | null;
   /** 属する作業項目のうち、生きているものの数。消す前に確かめるかを、画面が決めるのに使う。 */
   readonly workItemCount: number;
 };

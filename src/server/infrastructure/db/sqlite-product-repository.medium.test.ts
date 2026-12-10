@@ -136,7 +136,6 @@ describe("createSqliteProductRepository", () => {
       ...product("p"),
       repositories: [],
       extension: null,
-      issueLabelPrefix: null,
       workItemCount: 0,
     });
   });
@@ -1582,7 +1581,7 @@ describe("the issue label prefix", () => {
     const repository = createSqliteProductRepository(db);
     repository.add(product("a"));
 
-    expect(repository.findById("a")?.issueLabelPrefix).toBeNull();
+    expect(repository.listLabeledProducts()[0]?.issueLabelPrefix).toBeNull();
   });
 
   test("reads the prefix that was set", () => {
@@ -1590,7 +1589,7 @@ describe("the issue label prefix", () => {
     repository.add(product("a"));
     repository.setIssueLabelPrefix("a", "blog");
 
-    expect(repository.findById("a")?.issueLabelPrefix).toBe("blog");
+    expect(repository.listLabeledProducts()[0]?.issueLabelPrefix).toBe("blog");
   });
 
   test("reads null again after the prefix is cleared", () => {
@@ -1599,7 +1598,7 @@ describe("the issue label prefix", () => {
     repository.setIssueLabelPrefix("a", "blog");
     repository.setIssueLabelPrefix("a", null);
 
-    expect(repository.findById("a")?.issueLabelPrefix).toBeNull();
+    expect(repository.listLabeledProducts()[0]?.issueLabelPrefix).toBeNull();
   });
 
   test("returns set for a live product", () => {
@@ -1631,14 +1630,20 @@ describe("the issue label prefix", () => {
     expect(repository.findById("a")?.updatedAt).toEqual(CREATED_AT);
   });
 
-  test("throws for a row with an invalid prefix", () => {
+  test("still reads the product when the stored prefix is invalid", () => {
     const repository = createSqliteProductRepository(db);
     repository.add(product("a"));
     db.run(sql`UPDATE products SET issue_label_prefix = 'Blog' WHERE id = 'a'`);
 
-    expect(() => repository.findById("a")).toThrow(
-      "Invalid product row a: prefix invalid_value",
-    );
+    expect(repository.findById("a")?.id).toBe("a");
+  });
+
+  test("still lists the product when the stored prefix is invalid", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("a"));
+    db.run(sql`UPDATE products SET issue_label_prefix = 'Blog' WHERE id = 'a'`);
+
+    expect(repository.list().map((item) => item.id)).toEqual(["a"]);
   });
 });
 
@@ -1691,7 +1696,17 @@ describe("listLabeledProducts", () => {
     db.run(sql`UPDATE products SET issue_label_prefix = 'Blog' WHERE id = 'a'`);
 
     expect(() => repository.listLabeledProducts()).toThrow(
-      "Invalid product row a: prefix invalid_value",
+      "Invalid product row a: issueLabelPrefix invalid_value",
+    );
+  });
+
+  test("throws for a row with an empty prefix instead of reading it as NULL", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("a"));
+    db.run(sql`UPDATE products SET issue_label_prefix = '' WHERE id = 'a'`);
+
+    expect(() => repository.listLabeledProducts()).toThrow(
+      "Invalid product row a: issueLabelPrefix required",
     );
   });
 });

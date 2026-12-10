@@ -21,7 +21,6 @@ const PRODUCT: Product = {
     { id: "repository-b", fullName: "acme/blog-api", githubId: "R_2" },
   ],
   extension: null,
-  issueLabelPrefix: null,
   workItemCount: 0,
 };
 
@@ -77,10 +76,8 @@ function setUp(
 
 describe("createGetProduct", () => {
   test("returns the product with the state of each repository", () => {
-    const { issueLabelPrefix: _prefix, ...rest } = PRODUCT;
-
     expect(setUp()("product-a")).toEqual({
-      ...rest,
+      ...PRODUCT,
       extension: null,
       repositories: [
         {
@@ -277,7 +274,7 @@ describe("createGetProduct", () => {
     }) {
       return createGetProduct({
         repository: {
-          findById: () => ({ ...PRODUCT, issueLabelPrefix: options.prefix }),
+          findById: () => PRODUCT,
           listRepositoryChecks: () => new Map(),
           listLabeledProducts: () => labeled(options.prefix, options.others),
         },
@@ -320,6 +317,21 @@ describe("createGetProduct", () => {
           repositories: ["acme/blog-api"],
         },
       ]);
+    });
+
+    test("shows no prefix when the product is missing from the labeled list", () => {
+      const detail = createGetProduct({
+        repository: {
+          findById: () => PRODUCT,
+          listRepositoryChecks: () => new Map(),
+          listLabeledProducts: () => [],
+        },
+        settings: settingsOf(),
+        configs: configsOf(undefined),
+        extensionChecks: { last: () => undefined },
+      })("product-a");
+
+      expect(detail?.issueLabel.prefix).toBeNull();
     });
 
     test("leaves out a product whose label differs", () => {

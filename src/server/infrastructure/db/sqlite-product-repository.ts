@@ -20,7 +20,7 @@ import {
   isRepositoryCheckResult,
   type RepositoryCheck,
 } from "@/server/domain/github-cache";
-import { validateProductIssueLabelPrefix } from "@/server/domain/issue-label";
+import { checkIssueLabelPrefix } from "@/server/domain/issue-label";
 import { type ProductExtension, restoreProduct } from "@/server/domain/product";
 import { judgeRepositoryAddition } from "@/server/domain/repository-addition";
 import {
@@ -90,12 +90,18 @@ function unwrap<T>(result: Result<T>, id: string): T {
   throw new Error(`Invalid product row ${id}: ${reasons}`);
 }
 
-// 読み戻した接頭辞を、決まりに合うか確かめる。空文字は、決めていないもの(null)として読む。
+// 読み戻した接頭辞を、決まりに合うか確かめる。NULL は、決めていないものとして読む。
+// 空文字は持たない(保存の前に NULL にする)ので、空文字の行は、ほかの不正な値と同じく例外にする。
+// 接頭辞は、ラベルを見る読み出し(`listLabeledProducts`)だけが読む。壊れた行が、プロダクトの一般の読み出し(`findById`)を止めないため。
 function readIssueLabelPrefix(row: {
   readonly id: string;
   readonly issueLabelPrefix: string | null;
 }): string | null {
-  return unwrap(validateProductIssueLabelPrefix(row.issueLabelPrefix), row.id);
+  if (row.issueLabelPrefix === null) return null;
+  return unwrap(
+    checkIssueLabelPrefix(row.issueLabelPrefix, "issueLabelPrefix"),
+    row.id,
+  );
 }
 
 // 拡張リポジトリの2つの列を、値に戻す。2つとも NULL なら結んでいない。
@@ -289,7 +295,6 @@ export function createSqliteProductRepository(
           updatedAt: products.updatedAt,
           extensionFullName: products.extensionFullName,
           extensionGithubId: products.extensionGithubId,
-          issueLabelPrefix: products.issueLabelPrefix,
           // 画面に見えている(消していない)作業項目だけを数える。
           workItemCount: db.$count(
             workItems,
@@ -303,13 +308,8 @@ export function createSqliteProductRepository(
         .where(and(eq(products.id, id), ALIVE))
         .get();
       if (row === undefined) return undefined;
-      const {
-        workItemCount,
-        extensionFullName,
-        extensionGithubId,
-        issueLabelPrefix,
-        ...stored
-      } = row;
+      const { workItemCount, extensionFullName, extensionGithubId, ...stored } =
+        row;
       const values = unwrap(restoreProduct(stored), id);
       const extension = readExtension({
         id,
@@ -330,7 +330,6 @@ export function createSqliteProductRepository(
         ...values,
         repositories: registered,
         extension,
-        issueLabelPrefix: readIssueLabelPrefix({ id, issueLabelPrefix }),
         workItemCount,
       };
     },

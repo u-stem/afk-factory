@@ -14,7 +14,6 @@ const PRODUCT: Product = {
   updatedAt: CREATED_AT,
   repositories: [],
   extension: null,
-  issueLabelPrefix: null,
   workItemCount: 0,
 };
 

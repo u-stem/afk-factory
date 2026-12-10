@@ -565,7 +565,6 @@ function setUp(options: Options = {}) {
               createdAt: NOW,
               updatedAt: NOW,
               extension: linkOf(listed.id),
-              issueLabelPrefix: null,
               workItemCount: 0,
               repositories: listed.repositories.map((fullName) => ({
                 id: `row-${fullName}`,

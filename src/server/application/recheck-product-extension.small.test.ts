@@ -13,7 +13,6 @@ const PRODUCT: Product = {
   updatedAt: new Date("2026-12-01T09:00:00.000Z"),
   repositories: [],
   extension: EXTENSION,
-  issueLabelPrefix: null,
   workItemCount: 0,
 };
 const VALID: ExtensionRoundOutcome = {

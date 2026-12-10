@@ -12,7 +12,6 @@ const LINKED: Product = {
   updatedAt: new Date("2026-12-01T09:00:00.000Z"),
   repositories: [],
   extension: { fullName: "acme/kit", githubId: "R_kit" },
-  issueLabelPrefix: null,
   workItemCount: 0,
 };
 

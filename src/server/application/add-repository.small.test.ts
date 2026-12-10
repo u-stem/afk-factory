@@ -22,7 +22,6 @@ const PRODUCT: Product = {
   updatedAt: NOW,
   repositories: [],
   extension: null,
-  issueLabelPrefix: null,
   workItemCount: 0,
 };
 

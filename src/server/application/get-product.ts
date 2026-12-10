@@ -22,10 +22,7 @@ import type { Product, ProductExtension } from "@/server/domain/product";
  * 1件のプロダクト。登録したリポジトリごとに、設定のファイルがないと分かっているか(`configMissing`)と、使えない理由(`blocker`)を持つ。
  * 拡張リポジトリは、そのプロダクトの作業項目のすべてを着手できなくしている理由(`blocker`)を持つ。
  */
-export type ProductDetail = Omit<
-  Product,
-  "repositories" | "extension" | "issueLabelPrefix"
-> & {
+export type ProductDetail = Omit<Product, "repositories" | "extension"> & {
   /** Issue のラベルの設定と、同じラベルでリポジトリを分け合うほかのプロダクト。画面は、この値をそのまま出す。 */
   readonly issueLabel: {
     /** プロダクト自身の接頭辞。決めていなければ null。 */
@@ -80,21 +77,21 @@ export function createGetProduct(deps: {
     const product = deps.repository.findById(id);
     if (product === undefined) return undefined;
     const checks = deps.repository.listRepositoryChecks(id);
-    const { extension, issueLabelPrefix, ...values } = product;
+    const { extension } = product;
     const factoryPrefix = deps.settings.get().issueLabelPrefix;
+    // 接頭辞は、プロダクトの一般の読み出しに含めない。ラベルを見るこの読み出しだけが読む。
+    const labeled = deps.repository.listLabeledProducts();
+    const issueLabelPrefix =
+      labeled.find((item) => item.id === id)?.issueLabelPrefix ?? null;
     return {
-      ...values,
+      ...product,
       issueLabel: {
         prefix: issueLabelPrefix,
         name: issueLabelName(
           effectiveIssueLabelPrefix(issueLabelPrefix, factoryPrefix),
         ),
         factoryPrefix,
-        shared: sharedLabelProducts(
-          id,
-          deps.repository.listLabeledProducts(),
-          factoryPrefix,
-        ),
+        shared: sharedLabelProducts(id, labeled, factoryPrefix),
       },
       extension:
         extension === null
