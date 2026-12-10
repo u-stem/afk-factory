@@ -1,4 +1,6 @@
 import type { RunChanges } from "@/server/application/ports/run-repository";
+import type { ChangeRequestEntryKind } from "@/server/domain/change-request";
+import { isGithubEntryKind } from "@/server/domain/change-request";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   changeRequestEntries,
@@ -16,7 +18,7 @@ export const PUSHED_SHA = "0123456789abcdef0123456789abcdef01234567";
 /** 足す中身。`reply` を省くと、`answer` と `Reply to <ID>` を持つ。`null` なら、まだ答えていない。 */
 export type SeededEntry = {
   readonly id: string;
-  readonly kind?: "screen" | "review_comment" | "review" | "issue_comment";
+  readonly kind?: ChangeRequestEntryKind;
   readonly body?: string;
   readonly reply?: {
     readonly kind: "fix" | "answer" | "decline";
@@ -154,7 +156,7 @@ export function seedReplyRequest(
     .run();
   (options.entries ?? [{ id: `entry-a-of-${item}` }]).forEach(
     (entry, position) => {
-      const kind = entry.kind ?? "issue_comment";
+      const kind: ChangeRequestEntryKind = entry.kind ?? "issue_comment";
       const reply =
         entry.reply === undefined
           ? { kind: "answer" as const, body: `Reply to ${entry.id}` }
@@ -166,10 +168,10 @@ export function seedReplyRequest(
           position,
           kind,
           body: entry.body ?? `Body of ${entry.id}`,
-          githubNodeId: kind === "screen" ? null : `NODE_${entry.id}`,
-          githubDatabaseId: kind === "screen" ? null : position + 100,
+          githubNodeId: isGithubEntryKind(kind) ? `NODE_${entry.id}` : null,
+          githubDatabaseId: isGithubEntryKind(kind) ? position + 100 : null,
           threadNodeId: kind === "review_comment" ? `THREAD_${entry.id}` : null,
-          commentedAt: kind === "screen" ? null : CREATED_AT,
+          commentedAt: isGithubEntryKind(kind) ? CREATED_AT : null,
           replyKind: reply === null ? null : reply.kind,
           replyBody: reply === null ? null : reply.body,
           repliedAt: reply === null ? null : FINISHED_AT,

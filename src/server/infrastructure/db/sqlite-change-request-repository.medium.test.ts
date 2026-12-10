@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 
 import type { NewChangeRequest } from "@/server/application/ports/change-request-repository";
 import {
+  AUTO_CONFLICT_ENTRY_BODY,
   CONFLICT_ENTRY_BODY,
   type GithubEntryOrigin,
 } from "@/server/domain/change-request";
@@ -582,6 +583,28 @@ describe("listMarksByPullRequest", () => {
     ).toEqual([true]);
   });
 
+  test("tells a request that holds only an auto_conflict entry as not asked by a human", () => {
+    const requests = repository();
+    requests.add(
+      request("auto", {
+        entries: [
+          {
+            id: "entry-of-auto",
+            kind: "auto_conflict",
+            github: null,
+            body: AUTO_CONFLICT_ENTRY_BODY,
+          },
+        ],
+      }),
+    );
+
+    expect(
+      requests
+        .listMarksByPullRequest("item-a", "run-of-item-a")
+        .map((mark) => mark.hasHumanEntry),
+    ).toEqual([false]);
+  });
+
   test("tells a request that holds both kinds of entries as typed", () => {
     const requests = repository();
     requests.add(githubOnly("mixed"));
@@ -834,6 +857,56 @@ describe("recordReplies", () => {
 
     expect(() => requests.findQueued("item-a")).toThrow(
       "Invalid change request entry row entry-1: github columns on a conflict entry",
+    );
+  });
+
+  test("reads back an auto_conflict entry without GitHub columns", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          {
+            id: "entry-1",
+            kind: "auto_conflict",
+            github: null,
+            body: AUTO_CONFLICT_ENTRY_BODY,
+          },
+        ],
+      }),
+    );
+
+    expect(requests.findQueued("item-a")?.entries).toEqual([
+      {
+        id: "entry-1",
+        kind: "auto_conflict",
+        github: null,
+        body: AUTO_CONFLICT_ENTRY_BODY,
+        reply: null,
+      },
+    ]);
+  });
+
+  test("stops on an auto_conflict row that has GitHub columns", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          {
+            id: "entry-1",
+            kind: "auto_conflict",
+            github: null,
+            body: AUTO_CONFLICT_ENTRY_BODY,
+          },
+        ],
+      }),
+    );
+    db.update(changeRequestEntries)
+      .set({ githubNodeId: "IC_1" })
+      .where(sql`id = 'entry-1'`)
+      .run();
+
+    expect(() => requests.findQueued("item-a")).toThrow(
+      "Invalid change request entry row entry-1: github columns on a auto_conflict entry",
     );
   });
 

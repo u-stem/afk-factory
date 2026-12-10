@@ -160,6 +160,34 @@ describe("listPostable", () => {
     expect(listPostable()).toEqual([]);
   });
 
+  test.each(["conflict", "auto_conflict"] as const)(
+    "never returns an entry of the kind %s, even when it has GitHub columns",
+    (kind) => {
+      seed({
+        entries: [
+          { id: "asked", kind },
+          { id: "github", kind: "review" },
+        ],
+      });
+      db.update(changeRequestEntries)
+        .set({ githubNodeId: "NODE_asked", githubDatabaseId: 900 })
+        .where(sql`id = 'asked'`)
+        .run();
+
+      expect(
+        listPostable().flatMap((request) =>
+          request.entries.map((entry) => entry.id),
+        ),
+      ).toEqual(["github"]);
+    },
+  );
+
+  test("returns no request that has only an entry that the factory queued by itself", () => {
+    seed({ entries: [{ id: "auto", kind: "auto_conflict" }] });
+
+    expect(listPostable()).toEqual([]);
+  });
+
   test("never returns an entry of a GitHub kind that lacks its GitHub ids", () => {
     seed({ entries: [{ id: "broken", kind: "issue_comment" }] });
     db.update(changeRequestEntries).set({ githubDatabaseId: null }).run();

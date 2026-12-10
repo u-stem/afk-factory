@@ -4,6 +4,7 @@ import { carriedEntries } from "@/server/application/carried-entries";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import type { Run } from "@/server/application/ports/run-repository";
 import {
+  AUTO_CONFLICT_ENTRY_BODY,
   type ChangeRequest,
   type ChangeRequestEntry,
   CONFLICT_ENTRY_BODY,
@@ -184,6 +185,20 @@ describe("carriedEntries", () => {
             kind: "conflict",
             github: null,
             body: CONFLICT_ENTRY_BODY,
+          }),
+        ]),
+      ]),
+    ).toEqual([]);
+  });
+
+  test("skips an entry that the factory queued, so that a failed resolution is not asked for again by itself", () => {
+    expect(
+      carry([
+        request([
+          githubEntry("auto", {
+            kind: "auto_conflict",
+            github: null,
+            body: AUTO_CONFLICT_ENTRY_BODY,
           }),
         ]),
       ]),

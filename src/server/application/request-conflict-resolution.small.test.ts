@@ -5,6 +5,7 @@ import type { NewChangeRequest } from "@/server/application/ports/change-request
 import type { InReviewRun } from "@/server/application/ports/run-repository";
 import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
 import {
+  AUTO_CONFLICT_ENTRY_BODY,
   type ChangeRequest,
   CONFLICT_ENTRY_BODY,
   type NewChangeRequestEntry,
@@ -209,6 +210,63 @@ describe("createRequestConflictResolution", () => {
     request("item-1");
 
     expect(nudges.count).toBe(0);
+  });
+
+  describe("a resolution that the factory queued by itself", () => {
+    const AUTO = queuedWith({
+      id: "auto",
+      kind: "auto_conflict",
+      github: null,
+      body: AUTO_CONFLICT_ENTRY_BODY,
+    });
+
+    test("adds the entry of a human to the queued request, so that it becomes the request of a human", () => {
+      const { request, appended, added } = setup({ queued: AUTO });
+
+      request("item-1");
+
+      expect([appended, added]).toEqual([[[conflictEntry("entry-1")]], []]);
+    });
+
+    test("returns ok", () => {
+      expect(setup({ queued: AUTO }).request("item-1")).toEqual({ ok: true });
+    });
+
+    test("asks the start check to run, because the request may start now", () => {
+      const { request, nudges } = setup({ queued: AUTO });
+
+      request("item-1");
+
+      expect(nudges.count).toBe(1);
+    });
+
+    test("stays idempotent once the entry of a human is in the request", () => {
+      const { request, appended, added } = setup({
+        queued: queuedWith(
+          AUTO.entries[0] ?? conflictEntry("unexpected"),
+          conflictEntry("asked"),
+        ),
+      });
+
+      request("item-1");
+
+      expect([appended, added]).toEqual([[], []]);
+    });
+
+    test("stays idempotent when a typed entry is already in the request", () => {
+      const { request, appended, added, nudges } = setup({
+        queued: queuedWith(AUTO.entries[0] ?? conflictEntry("unexpected"), {
+          id: "typed",
+          kind: "screen",
+          github: null,
+          body: "Fix it",
+        }),
+      });
+
+      request("item-1");
+
+      expect([appended, added, nudges.count]).toEqual([[], [], 0]);
+    });
   });
 
   describe("a resolution that is already asked for", () => {

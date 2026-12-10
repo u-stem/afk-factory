@@ -52,6 +52,10 @@ describe("asksToResolveConflict", () => {
     ).toBe(true);
   });
 
+  test("is true when the factory queued the request to resolve it", () => {
+    expect(asksToResolveConflict([{ kind: "auto_conflict" }])).toBe(true);
+  });
+
   test("is false when the queued request has only other entries", () => {
     expect(asksToResolveConflict([{ kind: "screen" }])).toBe(false);
   });

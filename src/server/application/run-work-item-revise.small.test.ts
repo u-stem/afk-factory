@@ -32,6 +32,7 @@ import {
   NO_GIT,
 } from "@/server/application/run-work-item-context.test-support";
 import {
+  AUTO_CONFLICT_ENTRY_BODY,
   type ChangeRequest,
   CONFLICT_ENTRY_BODY,
   FALLBACK_FIX_REPLY_BODY,
@@ -1944,6 +1945,91 @@ describe("a revision run", () => {
     });
   });
 
+  describe("a request that holds only an entry that the factory queued", () => {
+    const AUTO: ChangeRequest = {
+      ...REQUEST,
+      entries: [
+        {
+          id: "entry-1",
+          kind: "auto_conflict",
+          github: null,
+          body: AUTO_CONFLICT_ENTRY_BODY,
+          reply: null,
+        },
+      ],
+    };
+
+    test.each<[string, string | null]>([
+      ["someone else pushed", "9".repeat(40)],
+      ["the factory has no record of its push", null],
+    ])(
+      "fails with head_changed when %s after the factory pushed last",
+      async (_case, lastPushed) => {
+        const world = setUp({
+          request: AUTO,
+          lastPushed,
+          prStatus: OPEN_ON_TRUNK,
+        });
+
+        await world.start();
+
+        expect(world.latest()).toMatchObject({
+          result: "failed",
+          failureKind: "head_changed",
+        });
+      },
+    );
+
+    test("does not call the agent when the head is not the pushed commit", async () => {
+      const world = setUp({
+        request: AUTO,
+        lastPushed: "9".repeat(40),
+        prStatus: OPEN_ON_TRUNK,
+      });
+
+      await world.start();
+
+      expect(world.requests).toEqual([]);
+    });
+
+    test("goes on when the head is the commit that the factory pushed last", async () => {
+      const world = setUp({
+        request: AUTO,
+        lastPushed: REMOTE_HEAD,
+        prStatus: OPEN_ON_TRUNK,
+      });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({ result: "succeeded" });
+    });
+
+    test("goes on whatever the head is once a human entry is queued with it", async () => {
+      const mixed: ChangeRequest = {
+        ...AUTO,
+        entries: [
+          ...AUTO.entries,
+          {
+            id: "entry-2",
+            kind: "conflict",
+            github: null,
+            body: CONFLICT_ENTRY_BODY,
+            reply: null,
+          },
+        ],
+      };
+      const world = setUp({
+        request: mixed,
+        lastPushed: null,
+        prStatus: OPEN_ON_TRUNK,
+      });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({ result: "succeeded" });
+    });
+  });
+
   describe("a run that lost the pull request it revises", () => {
     test.each<[string, Partial<Run>]>([
       ["start commit", { startSha: null }],
@@ -2644,6 +2730,35 @@ describe("a revision run that resolves a conflict", () => {
       expect(
         world.recordedReplies.flatMap((recorded) => recorded.replies),
       ).toEqual([{ entryId: "entry-1", kind: "answer", body: GONE_REPLY }]);
+    });
+
+    test("answers an entry that the factory queued with the fixed text, without the agent", async () => {
+      const world = setUp({
+        ...CLEAN,
+        request: {
+          ...CONFLICT_REQUEST,
+          entries: [
+            {
+              id: "entry-1",
+              kind: "auto_conflict",
+              github: null,
+              body: AUTO_CONFLICT_ENTRY_BODY,
+              reply: null,
+            },
+          ],
+        },
+        lastPushed: REMOTE_HEAD,
+      });
+
+      await world.start();
+
+      expect([
+        world.requests,
+        world.recordedReplies.flatMap((recorded) => recorded.replies),
+      ]).toEqual([
+        [],
+        [{ entryId: "entry-1", kind: "answer", body: GONE_REPLY }],
+      ]);
     });
 
     test("puts the work item back in review as answered, and pushes nothing", async () => {

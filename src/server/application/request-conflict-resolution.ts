@@ -9,6 +9,7 @@ import {
   asksToResolveConflict,
   type ChangeRequestRefusal,
   CONFLICT_ENTRY_BODY,
+  isHumanEntryKind,
   judgeChangeRequest,
 } from "@/server/domain/change-request";
 
@@ -31,7 +32,8 @@ export type RequestConflictResolution = (
  * 修正依頼を出す操作(`createRequestChanges`)と同じに、並んでいる依頼があれば末尾に足し、なければ新しい依頼を作って、着手の確かめを促す。
  * 実行の準備が、既定のブランチを取り込み、衝突を解消させる(`docs/factory/pipeline.md` の「衝突の解消の準備」)。
  * 並べられるのは、PR を作った実行に、衝突の印が付いているときだけである。印は、PR の取り込みが GitHub を読んで付ける。
- * 並んでいる依頼に、衝突の解消の依頼が既にあるときは、足さずに成功にする。文が決まっていて、2回頼む意味がないため。
+ * 並んでいる依頼が、人の中身を持ち、衝突の解消を含むときは、足さずに成功にする。文が決まっていて、2回頼む意味がないため。
+ * ファクトリーが並べた衝突の解消の依頼(`auto_conflict`)だけのときは、人の中身(`conflict`)を足す。人が頼んだ依頼になり、自動進行が切れていても始まる。
  * 実行を始めた依頼は、並んでいる依頼ではない。失敗して確認待ちに戻り、まだ衝突していれば、もう一度頼める。
  * 実行が動いている間は、項目が確認待ちでないので、断る。
  * 確かめと書き込みの間に await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
@@ -73,15 +75,27 @@ export function createRequestConflictResolution(deps: {
       return { ok: false, reason: "not_conflicting" };
     }
     const queued = deps.changeRequests.findQueued(workItemId);
-    if (queued !== undefined && asksToResolveConflict(queued.entries)) {
+    const queuedByHuman =
+      queued?.entries.some((entry) => isHumanEntryKind(entry.kind)) ?? false;
+    // 人が頼んだ中身を持ち、衝突の解消を含む依頼は、もう始まる。ファクトリーが並べた依頼(`auto_conflict`)だけのときは、人の中身を足す。
+    if (
+      queued !== undefined &&
+      queuedByHuman &&
+      asksToResolveConflict(queued.entries)
+    ) {
       return { ok: true };
     }
     // 決まりに合うと分かってから、ID を使う。
-    return queueEntry(deps, workItemId, origin.id, {
+    const queuedNow = queueEntry(deps, workItemId, origin.id, {
       id: deps.idGenerator.generate(),
       kind: "conflict",
       github: null,
       body: CONFLICT_ENTRY_BODY,
     });
+    // 人の中身を持たなかった依頼(自動進行が切れて待っていた依頼)は、足した今から、自動進行によらず始まる。足しただけでは促されないので、ここで促す。
+    if (queuedNow.ok && queued !== undefined && !queuedByHuman) {
+      deps.onMayStart();
+    }
+    return queuedNow;
   };
 }

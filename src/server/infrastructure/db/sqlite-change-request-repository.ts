@@ -24,7 +24,7 @@ import {
   HUMAN_ENTRY_KINDS,
   isChangeRequestEntryKind,
   isChangeRequestReplyKind,
-  isHumanEntryKind,
+  isGithubEntryKind,
   type NewChangeRequestEntry,
 } from "@/server/domain/change-request";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -63,14 +63,14 @@ function toReply(
   return { kind: replyKind, body: replyBody, repliedAt };
 }
 
-// 中身の行の、GitHub の列を読み戻す。人が今頼んだ種別(`isHumanEntryKind`)は、どの列も NULL で、それ以外は、ID と整数の ID と書いた時刻を必ず持つ。
-// 種別と列が食い違う行は、正しくない行として扱う。
+// 中身の行の、GitHub の列を読み戻す。GitHub のコメント(`isGithubEntryKind`)は、ID と整数の ID と書いた時刻を必ず持つ。
+// 人が今頼んだ種別と、ファクトリーが並べた種別は、どの列も NULL である。種別と列が食い違う行は、正しくない行として扱う。
 function toGithubOrigin(
   row: typeof changeRequestEntries.$inferSelect,
   kind: ChangeRequestEntryKind,
 ): GithubEntryOrigin | null {
   const { githubNodeId, githubDatabaseId, commentedAt } = row;
-  if (isHumanEntryKind(kind)) {
+  if (!isGithubEntryKind(kind)) {
     if (githubNodeId !== null) {
       throw new Error(
         `Invalid change request entry row ${row.id}: github columns on a ${kind} entry`,

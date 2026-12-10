@@ -3,7 +3,7 @@ import {
   DIFF_HUNK_PROMPT_MAX_LENGTH,
   ENTRY_BODY_PROMPT_MAX_LENGTH,
   entryLocation,
-  isHumanEntryKind,
+  isGithubEntryKind,
   REPLIES_TOTAL_MAX_LENGTH,
   REPLY_BODY_MAX_LENGTH,
 } from "@/server/domain/change-request";
@@ -101,6 +101,7 @@ export function implementPrompt(
 const ENTRY_SOURCE_TEXTS = {
   screen: "ファクトリーの画面から",
   conflict: "衝突の解消の依頼",
+  auto_conflict: "衝突の解消の依頼",
   review_comment: "GitHub のレビューコメント",
   review: "GitHub のレビュー",
   issue_comment: "GitHub の PR の会話",
@@ -302,7 +303,7 @@ export function revisionPrompt(
   );
   // 衝突の解消の依頼の文は、いつも同じ決まった文なので、写させない決まりは、打った文(`screen`)にだけ付ける。
   const typed = entries.some((entry) => entry.kind === "screen");
-  const fromGitHub = entries.some((entry) => !isHumanEntryKind(entry.kind));
+  const fromGitHub = entries.some((entry) => isGithubEntryKind(entry.kind));
   return [
     "次の作業項目は、実装して PR を出してあります。人の修正依頼に沿って、同じ PR のブランチに修正をコミットまで行ってください。",
     ...(merged === undefined

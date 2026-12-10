@@ -9,6 +9,7 @@ import {
 export const CHANGE_REQUEST_ENTRY_KINDS = [
   "screen",
   "conflict",
+  "auto_conflict",
   "review_comment",
   "review",
   "issue_comment",
@@ -19,6 +20,7 @@ export const CHANGE_REQUEST_ENTRY_KINDS = [
  *
  * - `screen`: ファクトリーの画面か CLI で打った文
  * - `conflict`: PR と既定のブランチの衝突を、解消してほしいという依頼。文は決まっている(`CONFLICT_ENTRY_BODY`)。専用の入口からだけ作る
+ * - `auto_conflict`: 同じ依頼を、人に代わってファクトリーが並べたもの。文は決まっている(`AUTO_CONFLICT_ENTRY_BODY`)。PR の取り込みの回だけが作る。人の入口からは作れない
  * - `review_comment`: PR の差分に付いたレビューのコメント
  * - `review`: レビューの本文
  * - `issue_comment`: PR の会話のコメント
@@ -44,17 +46,39 @@ export function isChangeRequestEntryKind(
  *
  * 自動進行によらず始まり、GitHub のコメントだけの実行の数(`AUTOMATED_REVISION_LIMIT`)を切る。
  * 行を問い合わせで絞るときは、この並びを使う。
+ * 依頼の中身の出どころは、3つに分かれる。人(この並び)、GitHub(`GITHUB_ENTRY_KINDS`)、ファクトリー(`FACTORY_ENTRY_KINDS`)である。
  */
 export const HUMAN_ENTRY_KINDS = ["screen", "conflict"] as const;
 
 /** 人が今頼んだ、依頼の中身の種別(`HUMAN_ENTRY_KINDS`)。 */
 export type HumanEntryKind = (typeof HUMAN_ENTRY_KINDS)[number];
 
+/** GitHub のコメントから受け取った、依頼の中身の種別。GitHub の列を必ず持つ。 */
+export const GITHUB_ENTRY_KINDS = [
+  "review_comment",
+  "review",
+  "issue_comment",
+] as const;
+
+/** GitHub のコメントから受け取った、依頼の中身の種別(`GITHUB_ENTRY_KINDS`)。 */
+export type GithubEntryKind = (typeof GITHUB_ENTRY_KINDS)[number];
+
+/**
+ * ファクトリーが自分で並べた、依頼の中身の種別。GitHub の列を持たず、人が今頼んだ作業でもない。
+ *
+ * GitHub のコメントと同じく、自動進行が切れていれば始まらず、ファクトリーが最後に push したコミットの上でだけ始まる。
+ * GitHub には、何も書かない。
+ */
+const FACTORY_ENTRY_KINDS = ["auto_conflict"] as const;
+
+/** ファクトリーが自分で並べた、依頼の中身の種別(`FACTORY_ENTRY_KINDS`)。 */
+export type FactoryEntryKind = (typeof FACTORY_ENTRY_KINDS)[number];
+
 /**
  * 依頼の中身の種別が、人が今頼んだものかを答える。
  *
  * 「人が今頼んだ作業か」の判断は、この関数が決める。種別を `screen` と比べて決めない。
- * 真なら、GitHub の列を持たない。偽なら、GitHub のコメントである。
+ * 真なら、GitHub の列を持たない。偽なら、GitHub のコメントか、ファクトリーが並べた中身である。
  *
  * @param kind 依頼の中身の種別。
  */
@@ -64,8 +88,33 @@ export function isHumanEntryKind(
   return HUMAN_ENTRY_KINDS.some((human) => human === kind);
 }
 
-/** 衝突の解消の依頼の、中身の種別。 */
-export const CONFLICT_ENTRY_KINDS = ["conflict"] as const;
+/**
+ * 依頼の中身の種別が、GitHub のコメントから受け取ったものかを答える。
+ *
+ * 真なら、GitHub の列を必ず持ち、答えを GitHub に返信する候補になる。
+ * 「GitHub のコメントか」の判断は、「人が今頼んだものでない」(`!isHumanEntryKind`)で決めない。ファクトリーが並べた中身もあるため。
+ *
+ * @param kind 依頼の中身の種別。
+ */
+export function isGithubEntryKind(
+  kind: ChangeRequestEntryKind,
+): kind is GithubEntryKind {
+  return GITHUB_ENTRY_KINDS.some((github) => github === kind);
+}
+
+/**
+ * 依頼の中身の種別が、ファクトリーが自分で並べたものかを答える。
+ *
+ * @param kind 依頼の中身の種別。
+ */
+export function isFactoryEntryKind(
+  kind: ChangeRequestEntryKind,
+): kind is FactoryEntryKind {
+  return FACTORY_ENTRY_KINDS.some((factory) => factory === kind);
+}
+
+/** 衝突の解消の依頼の、中身の種別。人が頼んだもの(`conflict`)と、ファクトリーが並べたもの(`auto_conflict`)がある。 */
+const CONFLICT_ENTRY_KINDS = ["conflict", "auto_conflict"] as const;
 
 /**
  * 依頼の中身の種別が、衝突の解消の依頼かを答える。
@@ -113,6 +162,10 @@ export function asksOnlyToResolveConflict(
 /** 衝突の解消の依頼(`conflict`)の中身の文。人が書かず、いつも同じ文である。 */
 export const CONFLICT_ENTRY_BODY =
   "PR と既定のブランチの衝突を解消してください。";
+
+/** ファクトリーが並べた衝突の解消の依頼(`auto_conflict`)の中身の文。いつも同じ文である。 */
+export const AUTO_CONFLICT_ENTRY_BODY =
+  "PR と既定のブランチの衝突を解消してください。(ファクトリーが自動で並べた依頼です)";
 
 /**
  * 衝突の解消の依頼の中身に、衝突がもうなかったときに返す答えの文。
@@ -235,7 +288,7 @@ export type ChangeRequestEntry = {
   readonly kind: ChangeRequestEntryKind;
   /** 人が書いた文。画面で打った文は、前後の空白を除いてある。 */
   readonly body: string;
-  /** GitHub のコメントの出どころ。人が今頼んだ種別(`screen`、`conflict`)は null で、ほかの種別は必ず持つ。 */
+  /** GitHub のコメントの出どころ。GitHub のコメント(`isGithubEntryKind`)は必ず持ち、人が今頼んだ種別と、ファクトリーが並べた種別は null である。 */
   readonly github: GithubEntryOrigin | null;
   /** 修正の実行が返した答え。返すまでは null。 */
   readonly reply: ChangeRequestReply | null;

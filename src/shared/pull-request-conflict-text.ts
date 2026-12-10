@@ -43,7 +43,7 @@ export type PullRequestConflictNotice = {
 
 // 衝突の解消の依頼の種別。サーバーの `CONFLICT_ENTRY_KINDS`(`server/domain/change-request.ts`)と同じ並びである。
 // `shared` はサーバーの層を import できないので写している。食い違わないことは、テストが種別ごとに確かめる。
-const CONFLICT_ENTRY_KINDS: readonly string[] = ["conflict"];
+const CONFLICT_ENTRY_KINDS: readonly string[] = ["conflict", "auto_conflict"];
 
 /**
  * 並んでいる修正依頼が、衝突の解消を含むかを答える。

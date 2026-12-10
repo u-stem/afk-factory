@@ -39,6 +39,7 @@ import {
   type StartNextWorkItem,
 } from "@/server/application/start-next-work-item";
 import {
+  AUTO_CONFLICT_ENTRY_BODY,
   type ChangeRequest,
   CONFLICT_ENTRY_BODY,
 } from "@/server/domain/change-request";
@@ -4336,6 +4337,80 @@ describe("change requests", () => {
       });
 
       expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+  });
+
+  // ファクトリーが並べた衝突の解消の依頼だけの依頼。人が今頼んだ中身も、GitHub のコメントも持たない。
+  const AUTO_ONLY: ChangeRequest = {
+    ...REQUEST,
+    entries: [
+      {
+        id: "entry-a",
+        kind: "auto_conflict",
+        github: null,
+        body: AUTO_CONFLICT_ENTRY_BODY,
+        reply: null,
+      },
+    ],
+  };
+  const WITH_AUTO_ONLY: Options = { ...WITH_REQUEST, requests: [AUTO_ONLY] };
+
+  describe("a request that holds only an entry that the factory queued", () => {
+    test("starts while auto run is on", async () => {
+      const world = setUp(WITH_AUTO_ONLY);
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+
+    test("does not start while auto run is off", async () => {
+      const world = setUp({
+        ...WITH_AUTO_ONLY,
+        settings: { autoRun: false },
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+    });
+
+    test("does not start above the usage threshold", async () => {
+      const world = setUp({ ...WITH_AUTO_ONLY, rateLimit: HIGH_USAGE });
+
+      expect(await world.startNext()).toEqual({ idle: "usage_threshold" });
+    });
+
+    test("does not start above the weekly usage threshold", async () => {
+      const world = setUp({ ...WITH_AUTO_ONLY, rateLimit: HIGH_WEEKLY_USAGE });
+
+      expect(await world.startNext()).toEqual({ idle: "usage_threshold" });
+    });
+
+    test("starts despite the review backlog", async () => {
+      const world = setUp({ ...WITH_AUTO_ONLY, inReview: 3 });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+
+    test("starts once a human entry is queued with it, while auto run is off", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        requests: [
+          {
+            ...AUTO_ONLY,
+            entries: [
+              ...AUTO_ONLY.entries,
+              {
+                id: "entry-c",
+                kind: "conflict",
+                github: null,
+                body: CONFLICT_ENTRY_BODY,
+                reply: null,
+              },
+            ],
+          },
+        ],
+        settings: { autoRun: false },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
     });
   });
 

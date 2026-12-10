@@ -55,6 +55,7 @@ describe("waitsForAutoRun against the domain", () => {
   const EXPECTED: Record<ChangeRequestEntryKind, boolean> = {
     screen: false,
     conflict: false,
+    auto_conflict: true,
     review_comment: true,
     review: true,
     issue_comment: true,

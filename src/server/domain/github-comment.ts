@@ -1,11 +1,10 @@
 import type {
-  ChangeRequestEntryKind,
-  HumanEntryKind,
+  GithubEntryKind,
   NewGithubEntry,
 } from "@/server/domain/change-request";
 
-/** GitHub のコメントの種別。依頼の中身の種別のうち、人が今頼んだ種別(`HumanEntryKind`)以外である。 */
-export type GithubCommentKind = Exclude<ChangeRequestEntryKind, HumanEntryKind>;
+/** GitHub のコメントの種別。依頼の中身の種別のうち、GitHub のコメントから受け取るもの(`GithubEntryKind`)である。 */
+export type GithubCommentKind = GithubEntryKind;
 
 /**
  * 受け取り記録(`github_comments`)に書く、コメントの扱い。
