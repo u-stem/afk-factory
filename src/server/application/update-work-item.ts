@@ -1,4 +1,5 @@
 import type { Clock } from "@/server/application/ports/clock";
+import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
@@ -37,15 +38,17 @@ export type UpdateWorkItem = (
  * 返す関数は、値の形を呼び出し側が検査済みであるとする。送られた項目だけを変える。
  * 値が変わらないときは、書かず、更新日時も進めない。
  *
- * 進行中か一時停止から中止した項目かは、PR を作る側の最新の実行から決める(`isCanceledMidRun`)。修正の実行は、中止した後の状態を決めない。
+ * 進行中、一時停止、入力待ちから中止した項目かは、PR を作る側の最新の実行と、開いた入力待ちの止まりから決める(`isCanceledMidRun`)。修正の実行は、中止した後の状態を決めない。
  *
- * @param deps 保存先、プロダクトの保存先、実行の保存先、時刻の ports。
+ * @param deps 保存先、プロダクトの保存先、実行の保存先、入力待ちの止まりの保存先、時刻の ports。
  * @returns 変えたら成功を、決まりに合わなければ理由を、項目がなければ `not_found` を返す関数。
  */
 export function createUpdateWorkItem(deps: {
   readonly repository: WorkItemRepository;
   readonly products: Pick<ProductRepository, "findById">;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
+  /** 入力待ちから中止した項目を、開いた止まりで見分ける。 */
+  readonly inputRequests: Pick<InputRequestRepository, "findOpen">;
   readonly clock: Clock;
 }): UpdateWorkItem {
   return (id, input) => {
@@ -57,7 +60,11 @@ export function createUpdateWorkItem(deps: {
     const latestRun = latestImplementationRun(deps.runs.listByWorkItem(id));
     const item = {
       ...current,
-      canceledMidRun: isCanceledMidRun(current.status, latestRun?.result),
+      canceledMidRun: isCanceledMidRun(
+        current.status,
+        latestRun?.result,
+        deps.inputRequests.findOpen(id) !== undefined,
+      ),
     };
     const changes = validateWorkItemChanges(input, item, (productId) =>
       deps.products

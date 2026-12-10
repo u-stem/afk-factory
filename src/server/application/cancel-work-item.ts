@@ -9,28 +9,52 @@ import type {
 } from "@/server/application/ports/work-item-repository";
 import type { RunControl } from "@/server/application/run-control";
 import { canceledCleanupDueMs } from "@/server/domain/retention";
-import { isRevision, type RunResult } from "@/server/domain/run";
+import {
+  isRevision,
+  type RunResult,
+  workTreeOwnerId,
+} from "@/server/domain/run";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
 type CancelWorkItemResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: "not_found" | "not_cancelable" };
 
-export type CancelWorkItem = (id: string) => CancelWorkItemResult;
+/**
+ * 中止を求めた入口。
+ *
+ * MCP の入口は、入力待ちの項目を中止できない。人が読んでいない止まりを、呼んだ Claude が片付け、
+ * 入力待ちの数で着手を控える上限(PR の確認待ちの上限)を、人が読まないまま空けられないようにするため。
+ */
+type CancelEntry = "human" | "mcp";
 
-// 進行中、一時停止、失敗の項目で、今の実行が同じ状態にあるときだけ中止できる。
+export type CancelWorkItem = (
+  id: string,
+  entry: CancelEntry,
+) => CancelWorkItemResult;
+
+// 進行中、一時停止、入力待ち、失敗の項目で、今の実行が同じ状態にあるときだけ中止できる。
+// 入力待ちの項目の実行は、止まって失敗で終わっている。
 // 確認待ちの項目は、GitHub で PR を閉じたときだけ中止になる。
 function isCancelable(status: WorkItemStatus, result: RunResult): boolean {
   return (
     (status === "running" && result === "running") ||
     (status === "paused" && result === "paused") ||
+    (status === "awaiting_input" && result === "failed") ||
     (status === "failed" && result === "failed")
   );
 }
 
 // 中止の記録。進行中と一時停止の実行は、同じトランザクションで中止にし、30 日後の片付けを予定する。
+// 入力待ちの実行は、止まって失敗で終えてあるので、実行には触れず、片付けだけを予定する。作業のフォルダを残してあるため。
+// 片付けの予定は、作業のフォルダを持つ実行(続きの実行なら連なりの最初の実行)の ID で書く。
+// 入力待ちの答えは消す。「元に戻す」の後に、押さずに続きが始まらないようにするため。
 // 失敗の実行は、失敗の後始末で worktree を片付けてあるので、実行にも片付けにも触れない。
-function cancelChange(run: Run, now: Date): StatusChange {
+function cancelChange(
+  status: WorkItemStatus,
+  run: Run,
+  now: Date,
+): StatusChange {
   const change: StatusChange = {
     at: now,
     actor: "human",
@@ -39,6 +63,13 @@ function cancelChange(run: Run, now: Date): StatusChange {
     // 並んでいる修正依頼は、完了と中止の項目では始められない。取り下げて、取り下げ済みにそろえる。
     withdrawRequests: true,
   };
+  if (status === "awaiting_input") {
+    return {
+      ...change,
+      inputRequests: "unanswer",
+      cleanup: scheduledCleanup(run, now),
+    };
+  }
   if (run.result === "failed") return change;
   return {
     ...change,
@@ -52,17 +83,22 @@ function cancelChange(run: Run, now: Date): StatusChange {
       // 「再開」を押してあっても、その願いは中止で消す。元に戻した後に、押さずに再開しないため。
       resumeRequestedAt: null,
     },
-    cleanup: {
-      kind: "schedule",
-      cleanup: {
-        runId: run.id,
-        repository: run.repository,
-        branch: run.branch,
-        removeRunFolder: false,
-        dueAtMs: canceledCleanupDueMs(now),
-      },
-    },
+    cleanup: scheduledCleanup(run, now),
   };
+}
+
+// 中止から 30 日後に、作業のフォルダとブランチを片付ける予定。
+function scheduledCleanup(run: Run, now: Date) {
+  return {
+    kind: "schedule",
+    cleanup: {
+      runId: workTreeOwnerId(run),
+      repository: run.repository,
+      branch: run.branch,
+      removeRunFolder: false,
+      dueAtMs: canceledCleanupDueMs(now),
+    },
+  } as const;
 }
 
 // 修正の実行の中止の記録。修正の実行を中止しても、作業項目は確認待ちへ戻る。開いた PR は残るので、中止にしない。
@@ -90,13 +126,16 @@ function revisionCancelChange(run: Run, now: Date): StatusChange {
  * 進行中と一時停止の項目は、作業項目、履歴、実行、片付けの予定を1つのトランザクションで書いてから、動いている流れを止める。
  * worktree、ブランチ、セッションは残す。「元に戻す」で一時停止に戻し、続きから再開できるようにするため。
  * worktree とブランチは、中止から 30 日後に片付ける予定にする。やり直せば、その時に片付ける。
+ * 入力待ちの項目は、作業項目と履歴と片付けの予定を書く。実行は、止まって失敗で終えたままにする。止まりの答えは消す。
  * 失敗の項目は、作業項目だけを中止にする。終わっていない項目の一覧から外すため。
+ * 片付けの予定は、作業のフォルダを持つ実行の ID で書く。続きの実行なら、連なりの最初の実行の ID になる。
+ * MCP の入口は、入力待ちの項目を中止できず、`not_cancelable` を返す。
  * 修正の実行(確認待ちの PR を直している実行)を中止すると、実行を中止にし、作業項目は確認待ちへ戻す。開いた PR と worktree は残し、片付けの予定は足さない。
  * push と PR の作成の途中と、失敗を書いている途中(止められない区間)は、中止にしない。
  * 止められるかを確かめてから止めるまで、await を挟まない。流れが間に失敗を書き始めないようにするため。
  *
  * @param deps 作業項目と実行の保存先、実行の流れの止め方、時刻の ports。
- * @returns 中止にしたら成功を、項目がないか消してあれば `not_found` を、中止できない状態なら `not_cancelable` を返す関数。
+ * @returns 中止にしたら成功を、項目がないか消してあれば `not_found` を、中止できない状態か、MCP の入口で入力待ちなら `not_cancelable` を返す関数。
  */
 export function createCancelWorkItem(deps: {
   readonly workItems: Pick<
@@ -107,13 +146,14 @@ export function createCancelWorkItem(deps: {
   readonly control: Pick<RunControl, "canStop" | "stop">;
   readonly clock: Clock;
 }): CancelWorkItem {
-  return (id) => {
+  return (id, entry) => {
     const item = deps.workItems.findById(id);
     if (item === undefined) return { ok: false, reason: "not_found" };
     const [run] = deps.runs.listByWorkItem(id);
     if (
       run === undefined ||
       !isCancelable(item.status, run.result) ||
+      (entry === "mcp" && item.status === "awaiting_input") ||
       !deps.control.canStop(run.id)
     ) {
       return { ok: false, reason: "not_cancelable" };
@@ -130,7 +170,7 @@ export function createCancelWorkItem(deps: {
           id,
           item.status,
           "canceled",
-          cancelChange(run, now),
+          cancelChange(item.status, run, now),
         );
     if (!canceled) return { ok: false, reason: "not_cancelable" };
     // 流れのない実行(一時停止と失敗)では、何もしない。

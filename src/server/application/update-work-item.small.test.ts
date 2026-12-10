@@ -6,6 +6,7 @@ import type {
   WorkItemUpdate,
 } from "@/server/application/ports/work-item-repository";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import type { InputRequest } from "@/server/domain/input-request";
 import type { Product } from "@/server/domain/product";
 import type { RunResult } from "@/server/domain/run";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -87,6 +88,23 @@ const RUN: Run = {
   conflictHeadSha: null,
 };
 
+// 開いた入力待ちの止まり。中身は、このテストでは読まれない。
+const OPEN_STOP: InputRequest = {
+  id: "input-1",
+  workItemId: "item-a",
+  runId: "run-1",
+  failureKind: "checks_failed",
+  facts: null,
+  factsUnreadable: true,
+  agentMessage: null,
+  agentMessageTruncated: false,
+  askedAt: NOW,
+  note: null,
+  answeredAt: null,
+  continuationRunId: null,
+  closedAt: null,
+};
+
 // 1件だけを持つ保存先と、読んだ回数を数える Clock で組み立てる。
 // 項目がない保存先は `null` で表す。`undefined` を渡すと既定値の ITEM になってしまうため。
 // `latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。
@@ -94,6 +112,8 @@ function setUp(
   stored: WorkItem | null = ITEM,
   latestRunResult: RunResult | null = null,
   newer: readonly Run[] = [],
+  /** 項目に、開いた入力待ちの止まりがあるか。 */
+  openStop = false,
 ) {
   const updates: { id: string; values: WorkItemUpdate }[] = [];
   let readings = 0;
@@ -135,6 +155,7 @@ function setUp(
     products: {
       findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined),
     },
+    inputRequests: { findOpen: () => (openStop ? OPEN_STOP : undefined) },
     clock: {
       now: () => {
         readings += 1;
@@ -243,6 +264,27 @@ describe("createUpdateWorkItem", () => {
       );
     },
   );
+
+  test("refuses to change the repository of an item canceled while it waited for input", () => {
+    const { updateWorkItem } = setUp(
+      {
+        ...ITEM,
+        productId: "product-a",
+        effectiveProductId: "product-a",
+        repository: "acme/web",
+        status: "canceled",
+      },
+      "failed",
+      [],
+      true,
+    );
+
+    expect(updateWorkItem("item-a", { repository: "acme/api" })).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "repository", code: "locked" }],
+    });
+  });
 
   test("decides whether a canceled item may change its repository from the run that creates the pull request, not from a newer revision run", () => {
     const revision: Run = {

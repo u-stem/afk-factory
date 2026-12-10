@@ -4455,18 +4455,18 @@ test("passes the id to the resume use case", async () => {
   expect(ids).toEqual([ID]);
 });
 
-test("passes the id to the cancel use case", async () => {
-  const ids: string[] = [];
+test("passes the id to the cancel use case as a person", async () => {
+  const calls: [string, string][] = [];
   const useCases = fakeUseCases({
-    cancelWorkItem: (id) => {
-      ids.push(id);
+    cancelWorkItem: (id, entry) => {
+      calls.push([id, entry]);
       return { ok: true };
     },
   });
 
   await statusOf(useCases, `/api/work-items/${ID}/cancel`, restore());
 
-  expect(ids).toEqual([ID]);
+  expect(calls).toEqual([[ID, "human"]]);
 });
 
 test("passes the id to the uncancel use case", async () => {

@@ -278,8 +278,8 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
       calls.push(["resumeWorkItem", id]);
       return { ok: true };
     },
-    cancelWorkItem: (id) => {
-      calls.push(["cancelWorkItem", id]);
+    cancelWorkItem: (id, entry) => {
+      calls.push(["cancelWorkItem", id, entry]);
       return { ok: true };
     },
     uncancelWorkItem: async (id) => {
@@ -1169,7 +1169,7 @@ describe("tools/call: the use case behind each tool", () => {
     ["release_work_item", { id: ID }, [["releaseWorkItem", ID]]],
     ["pause_work_item", { id: ID }, [["pauseWorkItem", ID]]],
     ["resume_work_item", { id: ID }, [["resumeWorkItem", ID]]],
-    ["cancel_work_item", { id: ID }, [["cancelWorkItem", ID]]],
+    ["cancel_work_item", { id: ID }, [["cancelWorkItem", ID, "mcp"]]],
     ["uncancel_work_item", { id: ID }, [["uncancelWorkItem", ID]]],
     ["stop_auto_run", {}, [["stopAutoRun"]]],
   ])("calls the use case for %s", async (name, args, expected) => {

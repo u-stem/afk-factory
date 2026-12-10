@@ -116,6 +116,7 @@ import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
@@ -311,6 +312,7 @@ const finishedRuns = createRecentFinishedRuns({ runs: rawRunRepository });
 const repository = finishedRuns.trackWorkItems(
   createSqliteWorkItemRepository(db),
 );
+const inputRequestRepository = createSqliteInputRequestRepository(db);
 const productRepository = createSqliteProductRepository(db);
 const githubRepositories = createGhRepositories({
   command: "gh",
@@ -738,6 +740,7 @@ const apiUseCases: ApiUseCases = {
     repository,
     products: productRepository,
     runs: runRepository,
+    inputRequests: inputRequestRepository,
     changeRequests: changeRequestRepository,
     blocks,
     holds: commentIntakeHolds,
@@ -750,6 +753,7 @@ const apiUseCases: ApiUseCases = {
     repository,
     products: productRepository,
     runs: runRepository,
+    inputRequests: inputRequestRepository,
     clock: systemClock,
   }),
   deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),

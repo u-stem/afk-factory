@@ -557,7 +557,7 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
     {
       title: "Delete a work item",
       description:
-        "Delete a work item. It disappears from the lists and can be brought back with restore_work_item for 30 days, after which it is removed for good. Fails with reason not_deletable for an investigation whose result waits to be read (only the user can delete that).",
+        "Delete a work item. It disappears from the lists and can be brought back with restore_work_item for 30 days, after which it is removed for good. Fails with reason not_deletable for an investigation whose result waits to be read and for an item that waits for input (only the user can delete those).",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: DESTRUCTIVE,
@@ -591,7 +591,7 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
     {
       title: "Retry a work item",
       description:
-        "Put a failed or canceled work item back in the queue so that it runs again from the start. Fails with reason not_retryable for items in another status, including an investigation whose result waits to be read (only the user can redo that). It can take several seconds, because it removes the old working copies.",
+        "Put a failed or canceled work item back in the queue so that it runs again from the start. Fails with reason not_retryable for items in another status, including an investigation whose result waits to be read and an item that waits for input (only the user can redo those). It can take several seconds, because it removes the old working copies.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: WRITE,
@@ -657,7 +657,7 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
     {
       title: "Resume a paused work item",
       description:
-        "Ask the factory to continue a paused work item. It continues when a slot is free, before waiting items. Fails with reason not_resumable for items that are not paused. A pause caused by changes to CI files needs the user's approval on the screen; resuming it here does not approve anything.",
+        "Ask the factory to continue a paused work item. It continues when a slot is free, before waiting items. Fails with reason not_resumable for items that are not paused, including an item that waits for input (the user gives it input on the screen or with afkctl). A pause caused by changes to CI files needs the user's approval on the screen; resuming it here does not approve anything.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: WRITE,
@@ -673,14 +673,16 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
     {
       title: "Cancel a work item",
       description:
-        "Cancel a running, paused or failed work item. A running agent is stopped. The item can be put back with uncancel_work_item or retry_work_item. Items in review end when their pull request is merged or closed on GitHub, so they cannot be canceled here (reason not_cancelable).",
+        "Cancel a running, paused or failed work item. A running agent is stopped. The item can be put back with uncancel_work_item or retry_work_item. Items in review end when their pull request is merged or closed on GitHub, so they cannot be canceled here (reason not_cancelable). An item that waits for input cannot be canceled here either; only the user can cancel it.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: DESTRUCTIVE,
     },
     ({ id }) =>
       respond(() =>
-        withItem(id, (itemId) => acknowledge(useCases.cancelWorkItem(itemId))),
+        withItem(id, (itemId) =>
+          acknowledge(useCases.cancelWorkItem(itemId, "mcp")),
+        ),
       ),
   );
 

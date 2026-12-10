@@ -82,6 +82,10 @@ type Options = {
   worktree?: boolean;
   /** 状態を移せなかった(読み直す間に状態が変わったか、片付けが予定を取り出していた)。 */
   moved?: boolean;
+  /** 状態の履歴の最後の行の、移る前の状態。履歴がなければ undefined。 */
+  lastFrom?: WorkItemStatus;
+  /** あれば、最新の実行の、作業のフォルダを持つ実行。 */
+  continuesRunId?: string;
 };
 
 // 偽の ports で中止の取り消しを組み立て、書き込みを記録する。
@@ -97,6 +101,15 @@ function setUp(options: Options = {}) {
         changes.push([from, to, change]);
         return options.moved !== true;
       },
+      lastStatusChange: () =>
+        options.lastFrom === undefined
+          ? undefined
+          : {
+              from: options.lastFrom,
+              to: "canceled",
+              reason: "cancel",
+              runId: "run-1",
+            },
     },
     runs: {
       listByWorkItem: () => [
@@ -116,6 +129,7 @@ function setUp(options: Options = {}) {
               {
                 ...RUN,
                 result: options.runResult ?? "canceled",
+                continuesRunId: options.continuesRunId ?? null,
                 phase: options.phase ?? RUN.phase,
                 startSha:
                   options.startSha === undefined
@@ -127,7 +141,8 @@ function setUp(options: Options = {}) {
     },
     git: {
       hasWorktree: async (path) =>
-        path === "/data/runs/run-1/worktree" && options.worktree !== false,
+        path === `/data/runs/${options.continuesRunId ?? "run-1"}/worktree` &&
+        options.worktree !== false,
     },
     dirs: { runs: "/data/runs" },
     clock: { now: () => NOW },
@@ -184,6 +199,91 @@ describe("createUncancelWorkItem", () => {
         "failed",
         { at: NOW, actor: "human", reason: "undo_cancel", runId: "run-1" },
       ],
+    ]);
+  });
+
+  describe("an item canceled while it waited for input", () => {
+    const WAITING = {
+      runResult: "failed",
+      lastFrom: "awaiting_input",
+    } as const;
+
+    test("moves the item back to waiting for input and forgets the cleanup in one human change", async () => {
+      const { uncancel, changes } = setUp(WAITING);
+
+      await uncancel("item-1");
+
+      expect(changes).toEqual([
+        [
+          "canceled",
+          "awaiting_input",
+          {
+            at: NOW,
+            actor: "human",
+            reason: "undo_cancel",
+            runId: "run-1",
+            cleanup: { kind: "forget", runId: "run-1" },
+          },
+        ],
+      ]);
+    });
+
+    test("looks for the worktree and forgets the cleanup by the run at the root of the chain", async () => {
+      const { uncancel, changes } = setUp({
+        ...WAITING,
+        continuesRunId: "run-0",
+      });
+
+      await uncancel("item-1");
+
+      expect(changes[0]?.[2].cleanup).toEqual({
+        kind: "forget",
+        runId: "run-0",
+      });
+    });
+
+    test("succeeds", async () => {
+      expect(await setUp(WAITING).uncancel("item-1")).toEqual({ ok: true });
+    });
+
+    test.each<[string, Options]>([
+      ["a worktree that is gone", { ...WAITING, worktree: false }],
+      ["a cleanup that was already taken", { ...WAITING, moved: true }],
+    ])("refuses to undo (%s)", async (_case, options) => {
+      expect(await setUp(options).uncancel("item-1")).toEqual({
+        ok: false,
+        reason: "not_undoable",
+      });
+    });
+
+    test("writes nothing when the worktree is gone", async () => {
+      const { uncancel, changes } = setUp({ ...WAITING, worktree: false });
+
+      await uncancel("item-1");
+
+      expect(changes).toEqual([]);
+    });
+  });
+
+  test("moves a canceled failed item back to failed even if its history is from a failure", async () => {
+    const { uncancel, changes } = setUp({
+      runResult: "failed",
+      lastFrom: "failed",
+    });
+
+    await uncancel("item-1");
+
+    expect(changes[0]?.[1]).toBe("failed");
+  });
+
+  test("pauses the item canceled in the middle of a continuation run, on the worktree of the root", async () => {
+    const { uncancel, changes } = setUp({ continuesRunId: "run-0" });
+
+    await uncancel("item-1");
+
+    expect([changes[0]?.[1], changes[0]?.[2].cleanup]).toEqual([
+      "paused",
+      { kind: "forget", runId: "run-0" },
     ]);
   });
 

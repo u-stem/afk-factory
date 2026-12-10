@@ -116,19 +116,25 @@ export type RunPhase = (typeof RUN_PHASES)[number];
 export type RunResult = (typeof RUN_RESULTS)[number];
 
 /**
- * 作業項目が、進行中か一時停止から中止されたかを答える。
+ * 作業項目が、進行中、一時停止、入力待ちから中止されたかを答える。
  *
- * そのときは、最新の実行が中止で終わっている。失敗からの中止は実行が失敗のまま、PR を閉じての中止は成功のまま残る。
- * この中止は「元に戻す」で一時停止に戻り、着手したときのリポジトリで続きを進めうる(`uncancel-work-item.ts`)。
+ * 進行中か一時停止からの中止は、最新の実行が中止で終わっている。失敗からの中止は実行が失敗のまま、PR を閉じての中止は成功のまま残る。
+ * 入力待ちからの中止は、最新の実行が失敗のまま残る。止まりの行が、開いたまま(続きの実行も、閉じた時刻もない)残るので、それで見分ける。
+ * この中止は「元に戻す」で一時停止か入力待ちに戻り、着手したときのリポジトリで続きを進めうる(`uncancel-work-item.ts`)。
  *
  * @param status 作業項目の状態。
  * @param latestRunResult 作業項目の最新の実行の結果。実行がなければ undefined。
+ * @param hasOpenInputRequest 作業項目に、開いた入力待ちの止まりがあるか。
  */
 export function isCanceledMidRun(
   status: WorkItemStatus,
   latestRunResult: RunResult | undefined,
+  hasOpenInputRequest: boolean,
 ): boolean {
-  return status === "canceled" && latestRunResult === "canceled";
+  return (
+    status === "canceled" &&
+    (latestRunResult === "canceled" || hasOpenInputRequest)
+  );
 }
 
 /**

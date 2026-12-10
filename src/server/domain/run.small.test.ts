@@ -70,16 +70,18 @@ describe("AGENT_BRANCH_PREFIXES", () => {
 });
 
 describe("isCanceledMidRun", () => {
-  test.each<[string, WorkItemStatus, RunResult | undefined, boolean]>([
-    ["canceled while running or paused", "canceled", "canceled", true],
-    ["canceled from failed", "canceled", "failed", false],
-    ["canceled by closing the PR", "canceled", "succeeded", false],
-    ["canceled without a run", "canceled", undefined, false],
-    ["not canceled", "paused", "paused", false],
+  test.each<[string, WorkItemStatus, RunResult | undefined, boolean, boolean]>([
+    ["canceled while running or paused", "canceled", "canceled", false, true],
+    ["canceled from failed", "canceled", "failed", false, false],
+    ["canceled by closing the PR", "canceled", "succeeded", false, false],
+    ["canceled without a run", "canceled", undefined, false, false],
+    ["not canceled", "paused", "paused", false, false],
+    ["canceled while it waited for input", "canceled", "failed", true, true],
+    ["waiting for input", "awaiting_input", "failed", true, false],
   ])(
     "tells whether the cancel left a run to continue (%s)",
-    (_case, status, result, expected) => {
-      expect(isCanceledMidRun(status, result)).toBe(expected);
+    (_case, status, result, openStop, expected) => {
+      expect(isCanceledMidRun(status, result, openStop)).toBe(expected);
     },
   );
 });

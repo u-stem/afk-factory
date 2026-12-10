@@ -15,8 +15,8 @@ type RetryWorkItemResult =
 /**
  * やり直しを求めた入口。
  *
- * MCP の入口は、確認待ちの調査をやり直せない。まだ読まれていない結果を、呼んだ Claude が消し、
- * 確認待ちの調査の上限(5件)を、人が読まないまま空けられないようにするため。
+ * MCP の入口は、確認待ちの調査と、入力待ちの項目をやり直せない。まだ読まれていない結果や止まりを、呼んだ Claude が消し、
+ * 確認待ちの調査の上限(5件)と、入力待ちを数える PR の確認待ちの上限を、人が読まないまま空けられないようにするため。
  */
 type RetryEntry = "human" | "mcp";
 
@@ -32,7 +32,8 @@ export type RetryWorkItem = (
  * 先に、項目のすべての実行の worktree を、残っていれば消す。消せなければ例外を投げ、状態は変えない。
  * 消す実行の片付けの予定は、worktree を消す前に取り出す。消せなければ、予定を戻す。
  * 止めた流れがまだ動いていれば、`not_retryable` を返す。
- * 確認待ちの調査は、人の入口(画面、CLI、API)だけがやり直せる。MCP の入口には `not_retryable` を返す。
+ * 確認待ちの調査と入力待ちの項目は、人の入口(画面、CLI、API)だけがやり直せる。MCP の入口には `not_retryable` を返す。
+ * 入力待ちの項目と、入力待ちから中止した項目をやり直すときは、開いた止まりを閉じる。作業のフォルダは、連なりの全実行の分を消す。
  *
  * @param deps 作業項目と実行の保存先、git の ports、片付けの予定の保存先、実行の流れ、実行の場所の置き場、時刻の ports。
  * @returns 戻したら成功を、項目がないか消してあれば `not_found` を、失敗でも中止でもないか止めた流れがまだ動いていれば `not_retryable` を返す関数。
@@ -53,7 +54,8 @@ export function createRetryWorkItem(deps: {
     if (item === undefined) return { ok: false, reason: "not_found" };
     if (
       !canTransition(item.status, "todo") ||
-      (entry === "mcp" && item.status === "reported")
+      (entry === "mcp" &&
+        (item.status === "reported" || item.status === "awaiting_input"))
     ) {
       return { ok: false, reason: "not_retryable" };
     }
@@ -87,6 +89,11 @@ export function createRetryWorkItem(deps: {
       runId: null,
       // やり直すと新しい PR になる。古い PR への依頼は始められないので、取り下げる。
       withdrawRequests: true,
+      // 入力待ちの止まりは、続けないと決まったので閉じる。入力待ちから中止した項目の、開いたままの止まりも同じ。
+      // 次に止まったときの止まりと、区別するため。
+      ...(item.status === "awaiting_input" || item.status === "canceled"
+        ? { inputRequests: "close" as const }
+        : {}),
     })
       ? { ok: true }
       : { ok: false, reason: "not_retryable" };

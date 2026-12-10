@@ -69,6 +69,7 @@ import {
 import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
@@ -228,6 +229,7 @@ beforeEach(() => {
       repository,
       products: productRepository,
       runs: runRepository,
+      inputRequests: createSqliteInputRequestRepository(db),
       changeRequests: changeRequestRepository,
       blocks,
       holds: createCommentIntakeHolds(),
@@ -240,6 +242,7 @@ beforeEach(() => {
       repository,
       products: productRepository,
       runs: runRepository,
+      inputRequests: createSqliteInputRequestRepository(db),
       clock: systemClock,
     }),
     deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),

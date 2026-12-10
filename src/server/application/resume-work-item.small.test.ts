@@ -152,6 +152,10 @@ describe("createResumeWorkItem", () => {
 
   test.each<[string, Options]>([
     ["an item that is not paused", { status: "running" }],
+    [
+      "an item that waits for input",
+      { status: "awaiting_input", runResult: "failed" },
+    ],
     ["no run", { runResult: null }],
     ["a run that is not paused", { runResult: "canceled" }],
   ])("refuses to resume (%s)", (_case, options) => {

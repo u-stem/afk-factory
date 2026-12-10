@@ -12,6 +12,7 @@ function decide(
     status: WorkItemStatus;
     repository: string | null;
     latestRunResult?: RunResult;
+    hasOpenInputRequest?: boolean;
   }[],
   { confirmed = false, productRepositories = [WEB, "acme/api"] } = {},
 ) {
@@ -23,6 +24,7 @@ function decide(
       status: item.status,
       repository: item.repository,
       latestRunResult: item.latestRunResult,
+      hasOpenInputRequest: item.hasOpenInputRequest ?? false,
     })),
     confirmed,
   });
@@ -47,6 +49,31 @@ describe("judgeRepositoryRemoval", () => {
         },
       ),
     ).toEqual({ kind: "in_use" });
+  });
+
+  test("refuses while an item canceled while it waited for input uses it", () => {
+    expect(
+      decide(
+        [
+          {
+            status: "canceled",
+            repository: WEB,
+            latestRunResult: "failed",
+            hasOpenInputRequest: true,
+          },
+        ],
+        { confirmed: true },
+      ),
+    ).toEqual({ kind: "in_use" });
+  });
+
+  test("does not refuse for an item canceled from a failure that has no open stop", () => {
+    expect(
+      decide(
+        [{ status: "canceled", repository: WEB, latestRunResult: "failed" }],
+        { confirmed: true },
+      ),
+    ).toEqual({ kind: "remove", pin: [] });
   });
 
   test("refuses while an item canceled mid run uses it without choosing it", () => {

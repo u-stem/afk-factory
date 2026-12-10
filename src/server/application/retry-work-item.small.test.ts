@@ -183,6 +183,51 @@ describe("createRetryWorkItem", () => {
     ]);
   });
 
+  test.each(["awaiting_input", "canceled"] satisfies WorkItemStatus[])(
+    "closes the open stop that waits for input when a %s item is retried",
+    async (status) => {
+      const { retry, changes } = setUp({ status });
+
+      await retry("item-1", "human");
+
+      expect(changes).toEqual([
+        {
+          at: NOW,
+          actor: "human",
+          reason: "retry",
+          runId: null,
+          withdrawRequests: true,
+          inputRequests: "close",
+        },
+      ]);
+    },
+  );
+
+  test("leaves the stops alone when a failed item is retried", async () => {
+    const { retry, changes } = setUp({ status: "failed" });
+
+    await retry("item-1", "human");
+
+    expect(changes[0]).not.toHaveProperty("inputRequests");
+  });
+
+  test("removes the worktree at the root of the chain for the runs that continue it", async () => {
+    const { retry, removed } = setUp({
+      status: "awaiting_input",
+      runs: [
+        { ...run("run-3", "feature/afk-12"), continuesRunId: "run-1" },
+        { ...run("run-2", "feature/afk-12"), continuesRunId: "run-1" },
+        run("run-1", "feature/afk-12"),
+      ],
+    });
+
+    await retry("item-1", "human");
+
+    expect(new Set(removed)).toEqual(
+      new Set(["acme/web /data/runs/run-1/worktree feature/afk-12"]),
+    );
+  });
+
   test("removes the worktrees of every run", async () => {
     const { retry, removed } = setUp();
 
@@ -304,6 +349,35 @@ describe("createRetryWorkItem", () => {
     await retry("item-1", "mcp");
 
     expect(removed).toEqual([]);
+  });
+
+  test("refuses an item that waits for input for the MCP entry", async () => {
+    const { retry } = setUp({ status: "awaiting_input" });
+
+    expect(await retry("item-1", "mcp")).toEqual({
+      ok: false,
+      reason: "not_retryable",
+    });
+  });
+
+  test("removes no worktree of an item that waits for input for the MCP entry", async () => {
+    const { retry, removed } = setUp({ status: "awaiting_input" });
+
+    await retry("item-1", "mcp");
+
+    expect(removed).toEqual([]);
+  });
+
+  test("retries an item that waits for input for a human", async () => {
+    const { retry } = setUp({ status: "awaiting_input" });
+
+    expect(await retry("item-1", "human")).toEqual({ ok: true });
+  });
+
+  test("retries a canceled item for the MCP entry", async () => {
+    const { retry } = setUp({ status: "canceled" });
+
+    expect(await retry("item-1", "mcp")).toEqual({ ok: true });
   });
 
   test("retries a failed item for the MCP entry", async () => {
