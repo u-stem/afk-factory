@@ -34,6 +34,7 @@ export type RunFlow = {
 
 /** 準備で決まり、セッションを開くのに使う値。 */
 export type PreparedRun = {
+  /** PR ぜんたいの起点。PR を作る実行は着手のコミット、修正の実行は PR の基点(`pullRequestBase`)。 */
   readonly sha: string;
   /** この実行が足したコミットの範囲の起点。 */
   readonly base: string;

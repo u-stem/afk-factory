@@ -45,6 +45,10 @@ const START = "a".repeat(40);
 const REMOTE_HEAD = "c".repeat(40);
 // エージェントが足したコミット。
 const NEW_COMMIT = "d".repeat(40);
+// 準備の fetch が返す、既定のブランチの先頭。
+const TARGET = "e".repeat(40);
+// 人が既定のブランチを PR のブランチに取り込んだ後の、PR の基点。
+const MERGED = "9".repeat(40);
 const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
 const BRANCH = "feature/afk-12";
 const WORKTREE = "/data/runs/run-1/worktree";
@@ -245,6 +249,11 @@ type Options = {
   remoteHead?: string | null;
   /** 着手のコミットが、先頭の祖先か。省くと、祖先。 */
   isAncestor?: boolean;
+  /**
+   * 既定のブランチの先頭と PR のブランチの先頭の、共通の祖先。省くと、着手のコミット(取り込みがない)。
+   * undefined なら、ちょうど1つに決まらない。Error なら、git が失敗する。
+   */
+  mergeBase?: string | undefined | Error;
   /** ファクトリーが最後に push したコミット。省くと、`REMOTE_HEAD`。 */
   lastPushed?: string | null;
   /** 範囲の起点が、エージェントの作業の後の HEAD の祖先か。省くと、祖先。 */
@@ -279,7 +288,7 @@ type Options = {
   stopDuring?: "agent";
   /** エージェントの起動で投げる例外。 */
   agentError?: Error;
-  /** ブランチの先頭。省くと、最後に読んだコミットの並びの最後。 */
+  /** 検証の後に読むブランチの先頭。省くと、次に読むコミットの並びの最後。 */
   branchHead?: string | undefined;
   /**
    * 答えを頼むたびに、エージェントが返す答え。undefined は、決まった形でない答え。
@@ -323,6 +332,9 @@ function setUp(options: Options = {}) {
   const productReads: [string, string][] = [];
   const syncedBranches: (string | undefined)[] = [];
   const sinceBase: [string, string][] = [];
+  const mergeBases: [string, string][] = [];
+  const configReads: string[] = [];
+  const stageReads: string[] = [];
   const diffs: [string, string][] = [];
   const leakScans: LeakScanInput[] = [];
   const rewritten: { number: number; body: string }[] = [];
@@ -373,7 +385,16 @@ function setUp(options: Options = {}) {
       ancestor === START
         ? (options.isAncestor ?? true)
         : (options.baseIsAncestor ?? true),
-    readFile: async () => "config",
+    readFile: async (_fullName, sha) => {
+      configReads.push(sha);
+      return "config";
+    },
+    mergeBase: async (_fullName, first, second) => {
+      mergeBases.push([first, second]);
+      const found = "mergeBase" in options ? options.mergeBase : START;
+      if (found instanceof Error) throw found;
+      return found;
+    },
     restoreWorktree: async (_fullName, path, branch, sha) => {
       restores.push([path, branch, sha]);
       const failing =
@@ -404,9 +425,9 @@ function setUp(options: Options = {}) {
     isClean: async () => options.clean ?? true,
     changesSince: async (_path, from, to) => {
       diffs.push([from, to]);
-      return from === START
-        ? (options.prChanges ?? options.addedChanges ?? [])
-        : (options.addedChanges ?? []);
+      return from === REMOTE_HEAD
+        ? (options.addedChanges ?? [])
+        : (options.prChanges ?? options.addedChanges ?? []);
     },
     listSymlinks: async (_fullName, sha) =>
       (options.links?.[sha] ?? []).map((path) => ({ path })),
@@ -554,7 +575,14 @@ function setUp(options: Options = {}) {
         stage: { ...EMPTY_STAGE, stage: "product" as const },
       };
     },
-    readRepositoryStage: async () => EMPTY_STAGE,
+    readRepositoryStage: async (
+      _git: unknown,
+      _fullName: string,
+      sha: string,
+    ) => {
+      stageReads.push(sha);
+      return EMPTY_STAGE;
+    },
     parseRepoConfig: (text: string | undefined) =>
       text === "config"
         ? { kind: "present" as const, config: options.config ?? CONFIG }
@@ -585,6 +613,9 @@ function setUp(options: Options = {}) {
     productReads,
     syncedBranches,
     sinceBase,
+    mergeBases,
+    configReads,
+    stageReads,
     diffs,
     leakScans,
     rewritten,
@@ -1882,6 +1913,133 @@ describe("a revision run", () => {
       expect(world.changes.map(([from, to]) => [from, to])).toEqual([
         ["running", "in_review"],
       ]);
+    });
+  });
+
+  describe("when the default branch was merged into the pull request branch", () => {
+    // 取り込みの後の PR の基点を、準備でも再開でも、同じ入力から決める。
+    const MERGED_RUN: Run = { ...PUBLISHING, targetSha: TARGET };
+
+    test("asks for the merge base of the tip of the default branch and the head of the branch", async () => {
+      const world = setUp({ mergeBase: MERGED });
+
+      await world.start();
+
+      expect(world.mergeBases).toEqual([[TARGET, REMOTE_HEAD]]);
+    });
+
+    test("reads the config of the repository from the merge base", async () => {
+      const world = setUp({ mergeBase: MERGED });
+
+      await world.start();
+
+      expect(world.configReads).toEqual([MERGED]);
+    });
+
+    test("reads the extension of the repository from the merge base", async () => {
+      const world = setUp({ mergeBase: MERGED });
+
+      await world.start();
+
+      expect(world.stageReads).toEqual([MERGED]);
+    });
+
+    test("reads the exclusions of the leak scan from the merge base", async () => {
+      const world = setUp({ mergeBase: MERGED });
+
+      await world.start();
+
+      expect(world.leakScans[0]?.ignoreFrom).toBe(MERGED);
+    });
+
+    test("flags the changes of the pull request from the merge base", async () => {
+      const world = setUp({ mergeBase: MERGED });
+
+      await world.start();
+
+      expect(world.diffs).toEqual([
+        [MERGED, NEW_COMMIT],
+        [REMOTE_HEAD, NEW_COMMIT],
+      ]);
+    });
+
+    test("reads the CI links of the merge base", async () => {
+      const world = setUp({
+        mergeBase: MERGED,
+        links: { [MERGED]: ["x/action.yml"] },
+        addedChanges: [fileChange("src/impl.yml")],
+      });
+
+      await world.start();
+
+      expect(world.changes).toMatchObject([
+        ["running", "paused", { reason: "ci_files_changed", runId: "run-2" }],
+      ]);
+    });
+
+    test("tells the agent to read the commits of the pull request from the merge base", async () => {
+      const world = setUp({ mergeBase: MERGED });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(`git log ${MERGED}..HEAD`);
+    });
+
+    test("still checks that the branch contains the start commit", async () => {
+      const world = setUp({ mergeBase: MERGED, isAncestor: false });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("branch_diverged");
+    });
+
+    test("keeps the start commit when no single merge base exists", async () => {
+      const world = setUp({ mergeBase: undefined });
+
+      await world.start();
+
+      expect(world.configReads).toEqual([START]);
+    });
+
+    test("fails the preparation when git cannot find the merge base", async () => {
+      const world = setUp({ mergeBase: new Error("boom") });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.requests]).toEqual([
+        "setup_failed",
+        [],
+      ]);
+    });
+
+    test("decides the merge base again from the stored tip when it continues after a stop", async () => {
+      const world = setUp({ run: MERGED_RUN, mergeBase: MERGED });
+
+      await world.start();
+
+      expect([world.mergeBases, world.leakScans[0]?.ignoreFrom]).toEqual([
+        [[TARGET, REMOTE_HEAD]],
+        MERGED,
+      ]);
+    });
+
+    test("keeps the start commit when it continues after a stop without a stored tip", async () => {
+      const world = setUp({ run: PUBLISHING, mergeBase: MERGED });
+
+      await world.start();
+
+      expect([world.mergeBases, world.leakScans[0]?.ignoreFrom]).toEqual([
+        [],
+        START,
+      ]);
+    });
+
+    test("keeps the start commit when it continues after a stop and no single merge base exists", async () => {
+      const world = setUp({ run: MERGED_RUN, mergeBase: undefined });
+
+      await world.start();
+
+      expect(world.leakScans[0]?.ignoreFrom).toBe(START);
     });
   });
 });

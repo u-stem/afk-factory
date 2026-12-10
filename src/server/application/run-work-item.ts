@@ -37,6 +37,7 @@ import {
 import {
   failRevision,
   prepareRevision,
+  pullRequestBase,
   reviseWork,
   revisionTask,
 } from "@/server/application/run-work-item-revise";
@@ -64,7 +65,11 @@ import {
   workTreeOwnerId,
 } from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
-import { flowOf, type WorkItemKind } from "@/server/domain/work-item";
+import {
+  flowOf,
+  followsPullRequest,
+  type WorkItemKind,
+} from "@/server/domain/work-item";
 
 export type RunWorkItem = (runId: string) => Promise<void>;
 
@@ -211,6 +216,7 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
 
 // 準備を終えた実行を、worktree と着手のコミットを引き継いで開き直す。setup は流し直さない。
 // ネットワークには出ない。複製を最新にしないので、着手のコミットも、拡張リポジトリのコミットも、読む設定と拡張も変わらない。
+// 修正の実行の PR の基点は、実行に書いた既定のブランチの先頭と PR の先頭から、準備のときと同じに決まる。
 // 修正の実行は、PR を作った実行の worktree を使う。
 async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
   const { deps, run, stop } = flow;
@@ -240,7 +246,14 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
   // 範囲の起点は、着手のコミット。修正の実行は、始めたときの PR の先頭。
   const base = rangeBaseOf({ ...run, startSha: sha });
   flow.workspace.current = { worktree, base };
-  const config = await configOf(flow, sha, false);
+  // 修正の実行が設定などを読む起点は、準備のときと同じ入力から決める PR の基点。
+  // 修正の実行があるのは、PR を作る流れだけである。
+  const origin =
+    followsPullRequest(flow.item.kind) && isRevision(run)
+      ? await pullRequestBase(deps, run, sha, run.targetSha, run.baseSha)
+      : sha;
+  stop.check();
+  const config = await configOf(flow, origin, false);
   const usage = createRunUsage(deps, {
     run,
     settings: flow.settings,
@@ -248,7 +261,7 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
     stop,
   });
   return openSession(flow, {
-    sha,
+    sha: origin,
     base,
     defaultBranch: run.defaultBranch,
     worktree,

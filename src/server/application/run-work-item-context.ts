@@ -203,8 +203,9 @@ export type RunContext = {
   readonly run: Run;
   readonly item: WorkItem;
   /**
-   * 着手のコミット。
+   * PR ぜんたいの起点のコミット。PR を作る実行は着手のコミット、修正の実行は PR の基点(`pullRequestBase`)。
    *
+   * 修正の実行では、人が既定のブランチを取り込んだ後に、着手のコミットより新しくなる。
    * PR ぜんたいを指す。人の確認が要る変更の印、PR の文、設定と拡張の読み出し、除外の読み出し、初期設定で変えてよいファイルの確かめに使う。
    */
   readonly sha: string;

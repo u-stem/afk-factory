@@ -80,12 +80,49 @@ function rejectUntrustedHead(
 }
 
 /**
+ * 修正の実行が、設定、拡張、除外、リンク、人の確認が要る変更の印、エージェントへの案内の起点にする、PR の基点を決める。
+ *
+ * 既定のブランチの先頭(`targetSha`)と、PR のブランチの先頭(`head`)の、共通の祖先である。
+ * 人が「ブランチを最新にする」で既定のブランチを取り込むまでは、着手のコミットと同じになる。
+ * 取り込んだ後は、取り込んだ時点の既定のブランチのコミットになる。
+ * 共通の祖先は、ファクトリー自身の fetch が返した先頭の祖先なので、着手のコミットと同じだけ信頼できる。
+ * 先頭を知らないとき(この列を足す前の実行)と、共通の祖先がちょうど1つに決まらないときは、着手のコミットにする。
+ * 祖先は、複製の履歴を偽る置き場を通さずに求める(`GitWorkspace.mergeBase`)。
+ *
+ * @param deps ports。
+ * @param run 修正の実行。
+ * @param startSha PR を作った実行の着手のコミット。
+ * @param targetSha 準備のときに知った、既定のブランチの先頭。知らなければ null。
+ * @param head PR のブランチの先頭。始めたときのもの。知らなければ null。
+ * @returns PR の基点のコミット。
+ */
+export async function pullRequestBase(
+  deps: RunWorkItemDeps,
+  run: Run,
+  startSha: string,
+  targetSha: string | null,
+  head: string | null,
+): Promise<string> {
+  if (targetSha === null || head === null) return startSha;
+  try {
+    return (
+      (await deps.git.mergeBase(run.repository, targetSha, head)) ?? startSha
+    );
+  } catch (error) {
+    throw new RunFailure(
+      "setup_failed",
+      `could not find the base of the pull request in the branch ${run.branch}: ${String(error)}`,
+    );
+  }
+}
+
+/**
  * 修正の実行の準備をする。エージェントを起こす前に行い、費用を払わずに失敗にできるものは、ここで失敗にする。
  *
  * 次の順に進める。
  * 1. 複製を最新にし、その fetch の結果から、origin の PR のブランチの先頭を受け取る。ブランチがないか、着手のコミットがその先祖でなければ、`branch_diverged` にする
  * 2. 依頼が画面と CLI で打った中身を持たないときは、先頭が、ファクトリーが最後に push したコミットと同じかを確かめる。違うか、記録がなければ、`head_changed` にする
- * 3. 着手のコミットから設定を読む。拡張も着手のコミットから読む(`openSession`)
+ * 3. PR の基点を決める(`pullRequestBase`)。設定は、そこから読む。拡張も、そこから読む(`openSession`)
  * 4. PR を作った実行の worktree を、PR のブランチの先頭に揃える。消されていれば、複製から作り直す
  * 5. 先頭を、この実行の範囲の起点(`base_sha`)として書く
  * 6. `setup` のコマンドを流し直す。人のコミットが、ロックファイルを変えたかもしれないため
@@ -125,7 +162,10 @@ export async function prepareRevision(
     );
   }
   rejectUntrustedHead(flow, originRunId, head);
-  const config = await readConfig(flow, startSha);
+  // PR の基点。着手のコミットの確かめ(上の `branch_diverged`)は、着手のコミットのまま行う。
+  const prBase = await pullRequestBase(deps, run, startSha, synced.sha, head);
+  stop.check();
+  const config = await readConfig(flow, prBase);
   const worktree = workTreePath(deps.dirs, workTreeOwnerId(run));
   try {
     await deps.git.restoreWorktree(run.repository, worktree, run.branch, head);
@@ -154,7 +194,7 @@ export async function prepareRevision(
     }
   }
   return {
-    sha: startSha,
+    sha: prBase,
     base: head,
     defaultBranch: run.defaultBranch,
     worktree,
@@ -283,7 +323,7 @@ async function finishWithoutCommits(context: RunContext): Promise<void> {
  * 3. PR がまだ開いているかを確かめる。開いていなければ `publish_failed`
  * 4. ブランチと作業ツリーが、検証した時から変わっていないかを確かめる
  * 5. 検証したコミットを push する。強制はしない。通らなければ `publish_failed`
- * 6. ファクトリーの記録を、着手のコミットから HEAD までの変更で書き換える。書き換えられなくても、実行は成功にする
+ * 6. ファクトリーの記録を、PR の基点から HEAD までの変更で書き換える。書き換えられなくても、実行は成功にする
  * 7. 1つのトランザクションで、実行を成功にし、作業項目を確認待ちへ戻す(`pr_updated`)
  *
  * @param context 検証を通った、修正の実行。
