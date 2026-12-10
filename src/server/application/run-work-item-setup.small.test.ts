@@ -77,6 +77,7 @@ const RUN: Run = {
   report: null,
   reportUnreadable: false,
   targetSha: null,
+  conflictHeadSha: null,
 };
 
 const ITEM: WorkItem = {

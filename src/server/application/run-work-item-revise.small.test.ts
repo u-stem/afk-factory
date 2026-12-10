@@ -8,7 +8,10 @@ import type {
 } from "@/server/application/ports/agent-runner";
 import type { EntryReply } from "@/server/application/ports/change-request-repository";
 import type { EntryReplyDraft } from "@/server/application/ports/entry-replies";
-import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type {
+  GitWorkspace,
+  MergeForResolution,
+} from "@/server/application/ports/git-workspace";
 import type {
   LeakScanInput,
   LeakScanResult,
@@ -37,7 +40,7 @@ import type {
   StageExtensions,
 } from "@/server/domain/extension";
 import type { CommitLeakFinding } from "@/server/domain/leak-findings";
-import type { WorkItemStatus } from "@/server/domain/work-item";
+import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
 // PR を作った実行の着手のコミット。
@@ -46,6 +49,8 @@ const START = "a".repeat(40);
 const REMOTE_HEAD = "c".repeat(40);
 // エージェントが足したコミット。
 const NEW_COMMIT = "d".repeat(40);
+// ファクトリーが、PR のブランチの先頭と既定のブランチの先頭を自動でマージして作ったコミット。
+const M0 = "8".repeat(40);
 // 準備の fetch が返す、既定のブランチの先頭。
 const TARGET = "e".repeat(40);
 // 人が既定のブランチを PR のブランチに取り込んだ後の、PR の基点。
@@ -265,6 +270,12 @@ type Options = {
   baseIsAncestor?: boolean;
   /** 準備で worktree を揃えるときに投げる例外。 */
   restoreError?: Error;
+  /** サーバーの git が、衝突の解消に使えるか(2.38 以上か)。Error なら、版を読めない。省くと、使える。 */
+  supportsMerge?: boolean | Error;
+  /** PR のブランチの先頭と既定のブランチの先頭を合わせた結果。Error なら、git が失敗する。省くと、衝突なし。 */
+  merge?: MergeForResolution | Error;
+  /** 作業項目の種別。省くと、`fakeContext` の種別。 */
+  itemKind?: WorkItemKind;
   /** worktree の登録を消すときに投げる例外。 */
   removeError?: Error;
   /** 失敗の後に、worktree を揃え直すときに投げる例外。 */
@@ -341,6 +352,12 @@ function setUp(options: Options = {}) {
   const syncedBranches: (string | undefined)[] = [];
   const sinceBase: [string, string][] = [];
   const mergeBases: [string, string][] = [];
+  // 衝突の解消の準備で、PR のブランチの先頭と既定のブランチの先頭を合わせた呼び出し。
+  const merges: [string, string][] = [];
+  // 準備の手順が、worktree を揃えることと、コマンドを流すことの順に起きた順。
+  const prepareOrder: string[] = [];
+  // PR の状態を読んだ回数。
+  const stateReads: number[] = [];
   // 記録した先頭を引いた、PR を作った実行の ID。
   const tipReads: string[] = [];
   const configReads: string[] = [];
@@ -410,8 +427,20 @@ function setUp(options: Options = {}) {
       if (found instanceof Error) throw found;
       return found;
     },
+    supportsMergeResolution: async () => {
+      const supported = options.supportsMerge ?? true;
+      if (supported instanceof Error) throw supported;
+      return supported;
+    },
+    mergeForResolution: async (_fullName, head, target) => {
+      merges.push([head, target]);
+      const merged = options.merge ?? { kind: "clean" };
+      if (merged instanceof Error) throw merged;
+      return merged;
+    },
     restoreWorktree: async (_fullName, path, branch, sha) => {
       restores.push([path, branch, sha]);
+      prepareOrder.push(`restore ${sha}`);
       const failing =
         restores.length === 1
           ? options.restoreError
@@ -438,8 +467,10 @@ function setUp(options: Options = {}) {
     changesSince: async (_fullName, from, to) => {
       diffs.push([from, to]);
       // 範囲の起点からの差分は、この実行が足した変更。PR の基点(着手のコミットか、取り込んだ後の基点)からの差分は、PR ぜんたいの変更。
-      if (from === REMOTE_HEAD) return options.addedChanges ?? [];
-      if (from === START || from === MERGED) {
+      if (from === REMOTE_HEAD || from === M0) {
+        return options.addedChanges ?? [];
+      }
+      if (from === START || from === MERGED || from === TARGET) {
         return options.prChanges ?? options.addedChanges ?? [];
       }
       throw new Error(
@@ -469,7 +500,11 @@ function setUp(options: Options = {}) {
       },
     },
     workItems: {
-      findById: () => ({ ...fakeContext(NOW).item, status: itemStatus }),
+      findById: () => ({
+        ...fakeContext(NOW).item,
+        ...(options.itemKind === undefined ? {} : { kind: options.itemKind }),
+        status: itemStatus,
+      }),
       setStatus: (
         _id: string,
         from: WorkItemStatus,
@@ -486,6 +521,7 @@ function setUp(options: Options = {}) {
     commands: {
       run: async (_cwd: string, command: string) => {
         commands.push(command);
+        prepareOrder.push(`run ${command}`);
         return { ok: commandResults.get(command)?.() ?? true, output: "" };
       },
     },
@@ -540,10 +576,12 @@ function setUp(options: Options = {}) {
         rewritten.push({ number, body: rewrite(PR_BODY) });
         return options.rewrite ?? { ok: true, detail: "" };
       },
-      state: async (): Promise<PullRequestStatus | undefined> =>
-        "prStatus" in options
+      state: async (): Promise<PullRequestStatus | undefined> => {
+        stateReads.push(1);
+        return "prStatus" in options
           ? options.prStatus
-          : { state: "open", mergeable: "mergeable", baseRefName: "main" },
+          : { state: "open", mergeable: "mergeable", baseRefName: "main" };
+      },
     },
     changeRequests: {
       findByRunId: () =>
@@ -635,6 +673,9 @@ function setUp(options: Options = {}) {
     syncedBranches,
     sinceBase,
     mergeBases,
+    merges,
+    prepareOrder,
+    stateReads,
     tipReads,
     configReads,
     stageReads,
@@ -1796,7 +1837,11 @@ describe("a revision run", () => {
     };
 
     test("goes on whatever the head is, as a request that a human made now", async () => {
-      const world = setUp({ request: CONFLICT, lastPushed: null });
+      const world = setUp({
+        request: CONFLICT,
+        lastPushed: null,
+        prStatus: OPEN_ON_TRUNK,
+      });
 
       await world.start();
 
@@ -2147,6 +2192,638 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.leakScans[0]?.ignoreFrom).toBe(START);
+    });
+  });
+});
+
+// 衝突の解消の依頼を含む依頼。
+const CONFLICT_REQUEST: ChangeRequest = {
+  ...REQUEST,
+  entries: [
+    {
+      id: "entry-1",
+      kind: "conflict",
+      github: null,
+      body: CONFLICT_ENTRY_BODY,
+      reply: null,
+    },
+  ],
+};
+
+// 準備の fetch が返す既定のブランチは `trunk`。PR の取り込み先も `trunk`。
+const OPEN_ON_TRUNK: PullRequestStatus = {
+  state: "open",
+  mergeable: "conflicting",
+  baseRefName: "trunk",
+};
+
+// 自動のマージが、衝突を見つけた結果。
+const CONFLICTS: MergeForResolution = {
+  kind: "conflicts",
+  mergeCommit: M0,
+  conflicts: [{ kind: "content", paths: ["src/a.ts"] }],
+};
+
+// PR の基点を、準備が記録した既定のブランチの先頭にする。マージのコミット(M0)は、その先頭を親に持つ。
+const MERGED_ON_TARGET: Options = {
+  request: CONFLICT_REQUEST,
+  prStatus: OPEN_ON_TRUNK,
+  merge: CONFLICTS,
+  mergeBase: TARGET,
+};
+
+describe("a revision run that resolves a conflict", () => {
+  describe("when the request does not ask for it", () => {
+    test("does not merge, whatever the state of the pull request", async () => {
+      const world = setUp({ merge: CONFLICTS, prStatus: OPEN_ON_TRUNK });
+
+      await world.start();
+
+      expect(world.merges).toEqual([]);
+    });
+
+    test("puts the worktree on the head of the branch and writes no head of a resolution", async () => {
+      const world = setUp({ merge: CONFLICTS });
+
+      await world.start();
+
+      expect([world.restores[0]?.[2], world.updates[1]]).toEqual([
+        REMOTE_HEAD,
+        { baseSha: REMOTE_HEAD, targetSha: TARGET, conflictHeadSha: null },
+      ]);
+    });
+
+    test("does not ask whether the git of the server can merge", async () => {
+      const world = setUp({
+        merge: CONFLICTS,
+        supportsMerge: new Error("must not be asked"),
+      });
+
+      await world.start();
+
+      expect(world.latest().result).toBe("succeeded");
+    });
+  });
+
+  describe("when the work item does not follow a pull request", () => {
+    test("does not merge", async () => {
+      const world = setUp({ ...MERGED_ON_TARGET, itemKind: "setup" });
+
+      await world.start();
+
+      expect(world.merges).toEqual([]);
+    });
+  });
+
+  describe("before the merge", () => {
+    test("fails with setup_failed, without the agent, when the git of the server is older than 2.38", async () => {
+      const world = setUp({ ...MERGED_ON_TARGET, supportsMerge: false });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+        world.requests,
+        world.merges,
+        world.commands,
+      ]).toEqual([
+        "setup_failed",
+        "resolving a conflict needs git 2.38 or newer (git merge-tree --write-tree), and the git of the server is older",
+        [],
+        [],
+        [],
+      ]);
+    });
+
+    test("fails with setup_failed when the version of git cannot be read", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        supportsMerge: new Error("no git"),
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual([
+        "setup_failed",
+        "could not read the version of git: Error: no git",
+      ]);
+    });
+
+    test("does not read the pull request before it knows that git can merge", async () => {
+      const world = setUp({ ...MERGED_ON_TARGET, supportsMerge: false });
+
+      await world.start();
+
+      expect(world.stateReads).toEqual([]);
+    });
+
+    test("fails with setup_failed when the state of the pull request cannot be read", async () => {
+      const world = setUp({ ...MERGED_ON_TARGET, prStatus: undefined });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual([
+        "setup_failed",
+        "could not read the state of pull request #7",
+      ]);
+    });
+
+    test.each(["merged", "closed"] as const)(
+      "fails with setup_failed when the pull request is %s",
+      async (state) => {
+        const world = setUp({ ...MERGED_ON_TARGET, prStatus: { state } });
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.latest().failureDetail,
+        ]).toEqual([
+          "setup_failed",
+          `pull request #7 is no longer open (${state})`,
+        ]);
+      },
+    );
+
+    test.each([
+      ["another branch", "release", "release"],
+      ["no readable base", null, "unknown"],
+    ])(
+      "fails with conflict_unsupported when the pull request merges into %s",
+      async (_case, baseRefName, shown) => {
+        const world = setUp({
+          ...MERGED_ON_TARGET,
+          prStatus: { state: "open", mergeable: "conflicting", baseRefName },
+        });
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.latest().failureDetail,
+          world.merges,
+        ]).toEqual([
+          "conflict_unsupported",
+          `pull request #7 does not merge into the default branch trunk (it merges into ${shown}), so the tip of the default branch is not what it conflicts with`,
+          [],
+        ]);
+      },
+    );
+
+    test("cuts a long name of the base in the detail, as one line", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        prStatus: {
+          state: "open",
+          mergeable: "conflicting",
+          baseRefName: `a\nb${"x".repeat(200)}`,
+        },
+      });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toContain(
+        `(it merges into a?b${"x".repeat(97)}…)`,
+      );
+    });
+
+    test("does not touch the worktree, run setup or start the agent when it fails before the merge", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        prStatus: { state: "closed" },
+      });
+
+      await world.start();
+
+      expect([world.restores, world.commands, world.requests]).toEqual([
+        [],
+        [],
+        [],
+      ]);
+    });
+  });
+
+  describe("the merge", () => {
+    test("merges the head of the branch with the tip that the fetch of this run returned", async () => {
+      const world = setUp(MERGED_ON_TARGET);
+
+      await world.start();
+
+      expect(world.merges).toEqual([[REMOTE_HEAD, TARGET]]);
+    });
+
+    test("fails with conflict_unsupported, and lists the reasons, when a conflict cannot be resolved", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        merge: {
+          kind: "unsupported",
+          reasons: ["CONFLICT (binary)", "file mode 160000"],
+        },
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual([
+        "conflict_unsupported",
+        "the conflicts cannot be resolved by the factory: CONFLICT (binary), file mode 160000",
+      ]);
+    });
+
+    test("does not touch the worktree, run setup or start the agent when a conflict cannot be resolved", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        merge: { kind: "unsupported", reasons: ["CONFLICT (binary)"] },
+      });
+
+      await world.start();
+
+      expect([world.restores, world.commands, world.requests]).toEqual([
+        [],
+        [],
+        [],
+      ]);
+    });
+
+    test("puts the work item back in review with the failure when a conflict cannot be resolved", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        merge: { kind: "unsupported", reasons: ["CONFLICT (binary)"] },
+      });
+
+      await world.start();
+
+      expect(world.changes).toMatchObject([
+        ["running", "in_review", { reason: "conflict_unsupported" }],
+      ]);
+    });
+
+    test("fails with setup_failed when git fails to merge", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        merge: new Error("git merge-tree failed: boom"),
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual([
+        "setup_failed",
+        "could not merge the default branch: Error: git merge-tree failed: boom",
+      ]);
+    });
+  });
+
+  describe("when the conflict is already gone", () => {
+    const CLEAN: Options = {
+      request: CONFLICT_REQUEST,
+      prStatus: OPEN_ON_TRUNK,
+      merge: { kind: "clean" },
+      commits: [[]],
+      branchHeads: [REMOTE_HEAD],
+      replies: [
+        [{ entry: 1, kind: "answer", body: "The conflict was already gone." }],
+      ],
+    };
+
+    test("goes on as an ordinary revision on the head of the branch", async () => {
+      const world = setUp(CLEAN);
+
+      await world.start();
+
+      expect([world.restores[0]?.[2], world.updates[1]]).toEqual([
+        REMOTE_HEAD,
+        { baseSha: REMOTE_HEAD, targetSha: TARGET, conflictHeadSha: null },
+      ]);
+    });
+
+    test("tells the agent that the conflict is gone and that nothing is to be done for it", async () => {
+      const world = setUp(CLEAN);
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(
+        "「衝突の解消の依頼」と書いた修正依頼の衝突は、もうありません。その依頼のために、直すものはありません。",
+      );
+    });
+
+    test("does not list any conflict", async () => {
+      const world = setUp(CLEAN);
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).not.toContain("conflict-paths");
+    });
+
+    test("ends as an answer with the reply of the agent, and pushes nothing", async () => {
+      const world = setUp(CLEAN);
+
+      await world.start();
+
+      expect([
+        world.changes.map((change) => change[2].reason),
+        world.recordedReplies.flatMap((recorded) => recorded.replies),
+        world.pushes,
+        world.leakScans,
+      ]).toEqual([
+        ["request_answered"],
+        [
+          {
+            entryId: "entry-1",
+            kind: "answer",
+            body: "The conflict was already gone.",
+          },
+        ],
+        [],
+        [],
+      ]);
+    });
+
+    test("fails with no_commits when the agent says that it fixed the entry that has nothing to fix", async () => {
+      const world = setUp({
+        ...CLEAN,
+        replies: [[{ entry: 1, kind: "fix", body: "Resolved." }]],
+      });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("no_commits");
+    });
+  });
+
+  describe("when the default branch conflicts with the branch", () => {
+    test("puts the worktree on the merge commit, not on the head of the branch", async () => {
+      const world = setUp(MERGED_ON_TARGET);
+
+      await world.start();
+
+      expect(world.restores[0]).toEqual([WORKTREE, BRANCH, M0]);
+    });
+
+    test("writes the merge commit as the base of the range, with the head of the branch and the tip of the default branch", async () => {
+      const world = setUp(MERGED_ON_TARGET);
+
+      await world.start();
+
+      expect(world.updates[1]).toEqual({
+        baseSha: M0,
+        targetSha: TARGET,
+        conflictHeadSha: REMOTE_HEAD,
+      });
+    });
+
+    test("runs the setup commands after the worktree is on the merge commit", async () => {
+      const world = setUp(MERGED_ON_TARGET);
+
+      await world.start();
+
+      expect(world.prepareOrder.slice(0, 2)).toEqual([
+        `restore ${M0}`,
+        "run bun install",
+      ]);
+    });
+
+    test("never sets the worktree to the head of the branch", async () => {
+      const world = setUp(MERGED_ON_TARGET);
+
+      await world.start();
+
+      expect(world.restores.map((restore) => restore[2])).not.toContain(
+        REMOTE_HEAD,
+      );
+    });
+
+    test("reads the config and the extension from the tip of the default branch", async () => {
+      const world = setUp(MERGED_ON_TARGET);
+
+      await world.start();
+
+      expect([world.configReads[0], world.stageReads[0]]).toEqual([
+        TARGET,
+        TARGET,
+      ]);
+    });
+
+    test("finds the base of the pull request from the tip and the merge commit", async () => {
+      const world = setUp(MERGED_ON_TARGET);
+
+      await world.start();
+
+      expect(world.mergeBases[0]).toEqual([TARGET, M0]);
+    });
+
+    test("verifies and scans the commits after the merge commit", async () => {
+      const world = setUp(MERGED_ON_TARGET);
+
+      await world.start();
+
+      expect([world.sinceBase[0]?.[0], world.leakScans[0]?.from]).toEqual([
+        M0,
+        M0,
+      ]);
+    });
+
+    test("tells the agent the conflicts as a list, and the range after the merge commit", async () => {
+      const world = setUp(MERGED_ON_TARGET);
+
+      await world.start();
+
+      const prompt = world.requests[0]?.prompt ?? "";
+
+      expect([
+        prompt.includes("content: src/a.ts"),
+        prompt.includes(`git log ${M0}..HEAD`),
+        prompt.includes(`git log ${TARGET}..HEAD`),
+      ]).toEqual([true, true, false]);
+    });
+
+    test("keeps the work on the merge commit when it fails after the agent", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        commandResults: { "bun test": [false, false, false] },
+      });
+
+      await world.start();
+
+      expect(world.patches[0]).toEqual([
+        WORKTREE,
+        M0,
+        "/data/runs/run-2/changes.patch",
+      ]);
+    });
+
+    test("fails with setup_failed when the worktree cannot be put on the merge commit", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        restoreError: new Error("boom"),
+      });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toBe(
+        `could not set the worktree of the branch ${BRANCH} to ${M0}: Error: boom`,
+      );
+    });
+  });
+
+  describe("when it continues after a stop", () => {
+    // 準備を終えて、エージェントの作業の途中で止まった、衝突の解消の実行。準備が書いた値を持つ。
+    const STOPPED: Run = {
+      ...REVISION,
+      phase: "implementing",
+      baseSha: M0,
+      targetSha: TARGET,
+      conflictHeadSha: REMOTE_HEAD,
+    };
+
+    test("does not go to the network, and does not put the worktree anywhere", async () => {
+      const world = setUp({ ...MERGED_ON_TARGET, run: STOPPED });
+
+      await world.start();
+
+      expect([world.syncs, world.restores]).toEqual([[], []]);
+    });
+
+    test("finds the conflicts again from the recorded head and tip", async () => {
+      const world = setUp({ ...MERGED_ON_TARGET, run: STOPPED });
+
+      await world.start();
+
+      expect(world.merges).toEqual([[REMOTE_HEAD, TARGET]]);
+    });
+
+    test("keeps the merge commit as the base of the range", async () => {
+      const world = setUp({ ...MERGED_ON_TARGET, run: STOPPED });
+
+      await world.start();
+
+      expect(world.sinceBase[0]?.[0]).toBe(M0);
+    });
+
+    test("reads the config from the tip of the default branch", async () => {
+      const world = setUp({ ...MERGED_ON_TARGET, run: STOPPED });
+
+      await world.start();
+
+      expect(world.configReads[0]).toBe(TARGET);
+    });
+
+    test("tells the conflicts in the first prompt when the agent was never started", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        run: { ...STOPPED, sessionId: null },
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain("content: src/a.ts");
+    });
+
+    test.each([
+      ["no longer a conflict", { kind: "clean" } as const],
+      [
+        "another merge commit",
+        { ...CONFLICTS, mergeCommit: "7".repeat(40) } as const,
+      ],
+      [
+        "unsupported",
+        { kind: "unsupported", reasons: ["CONFLICT (binary)"] } as const,
+      ],
+    ])("fails with setup_failed when the merge is %s", async (_case, merge) => {
+      const world = setUp({ ...MERGED_ON_TARGET, run: STOPPED, merge });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+        world.requests,
+      ]).toEqual([
+        "setup_failed",
+        "the merge of the conflict resolution run is not the one that the run started from",
+        [],
+      ]);
+    });
+
+    test("fails with setup_failed when git cannot find the conflicts again", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        run: STOPPED,
+        merge: new Error("boom"),
+      });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toBe(
+        "could not read the conflicts of the run again: Error: boom",
+      );
+    });
+
+    test.each([
+      ["the tip of the default branch", { targetSha: null }],
+      ["the commit it started from", { baseSha: null }],
+    ])("fails with agent_error when the run lost %s", async (_case, lost) => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        run: { ...STOPPED, ...lost },
+      });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("agent_error");
+    });
+
+    test("prepares again, from the network, when it stopped while preparing", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        run: { ...STOPPED, phase: "preparing" },
+      });
+
+      await world.start();
+
+      expect([
+        world.syncs.length,
+        world.merges,
+        world.restores[0]?.[2],
+      ]).toEqual([1, [[REMOTE_HEAD, TARGET]], M0]);
+    });
+
+    test("forgets the head of a resolution when it prepares again and the conflict is gone", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        merge: { kind: "clean" },
+        run: { ...STOPPED, phase: "preparing" },
+      });
+
+      await world.start();
+
+      expect(world.updates[1]).toEqual({
+        baseSha: REMOTE_HEAD,
+        targetSha: TARGET,
+        conflictHeadSha: null,
+      });
+    });
+
+    test("does not merge a run that did not start from a merge, however the request reads", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        run: { ...STOPPED, conflictHeadSha: null, baseSha: REMOTE_HEAD },
+      });
+
+      await world.start();
+
+      expect(world.merges).toEqual([]);
     });
   });
 });

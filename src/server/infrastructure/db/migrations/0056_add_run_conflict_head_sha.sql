@@ -1,0 +1,1 @@
+ALTER TABLE `runs` ADD `conflict_head_sha` text;

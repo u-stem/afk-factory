@@ -5,6 +5,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import type { RunStop } from "@/server/application/run-control";
 import {
+  type ConflictResolutionContext,
   type PinnedExtension,
   RunFailure,
   type RunUsage,
@@ -45,6 +46,8 @@ export type PreparedRun = {
   readonly config: RepoConfig | null;
   /** プロダクトの拡張リポジトリと、準備のときに決めたコミット。結んでいなければ null。 */
   readonly extension: PinnedExtension | null;
+  /** 衝突の解消のために、ファクトリーが自動でマージしたコミットを足場にするときの、マージの材料。ほかは null。 */
+  readonly resolution?: ConflictResolutionContext | null;
   readonly usage: RunUsage;
 };
 

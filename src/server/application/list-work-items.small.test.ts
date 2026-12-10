@@ -65,6 +65,7 @@ const RUN: Run = {
   report: null,
   reportUnreadable: false,
   targetSha: null,
+  conflictHeadSha: null,
 };
 
 function product(id: string, repositories: readonly string[]): ProductListItem {

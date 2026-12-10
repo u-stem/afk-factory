@@ -74,6 +74,7 @@ const RUN: Run = {
   baseSha: null,
   pushedSha: null,
   targetSha: null,
+  conflictHeadSha: null,
   report: null,
   reportUnreadable: false,
 };

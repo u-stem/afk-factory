@@ -201,6 +201,7 @@
 | `origin_run_id`        | text    | 修正の実行が指す、PR を作った実行。`runs.id` への外部キー。NULL なら PR を作る実行                                            |
 | `base_sha`             | text    | 修正の実行が、始めたときの PR の先頭。NULL なら PR を作る実行か、まだ決まっていない                                           |
 | `target_sha`           | text    | 修正の実行が、準備のときに知った、既定のブランチの先頭。NULL なら PR を作る実行か、まだ決まっていないか、この列を足す前の実行 |
+| `conflict_head_sha`    | text    | 衝突の解消の実行が、自動のマージを足場にするとき、その前の PR の先頭。NULL なら、その実行ではないか、まだ決まっていない       |
 | `pushed_sha`           | text    | この実行が push したコミット。NULL なら push していない                                                                       |
 | `extension_repository` | text    | 着手のときに結んでいた拡張リポジトリの `owner/name`。NULL なら結んでいない                                                    |
 | `extension_sha`        | text    | 着手の前の確かめが判定した、拡張リポジトリの既定のブランチの先頭。NULL なら結んでいない                                       |
@@ -264,6 +265,11 @@
     - 同じ PR の修正の実行の値は、どれも、本当に先頭だったコミットの記録として読む
       - 読み出しは `targetShas` である
     - NULL のときは、着手のコミットを PR の基点にする
+  - `conflict_head_sha` は、衝突の解消の実行が、ファクトリーの自動のマージを足場にするときだけ、準備のときに `base_sha` と一緒に書く
+    - 値は、マージする前の、PR のブランチの先頭である
+    - 値があるとき、`base_sha` は、ファクトリーが作ったマージのコミットである
+    - 公開のときに、この値を第1の親にして、きれいなマージのコミットを作る（[pipeline.md](../factory/pipeline.md) の「修正の実行の公開」）
+    - 衝突がもうなくなっていた実行と、衝突の解消でない実行は、NULL のままである
   - PR の結果（マージ、閉じる）、`human_commit_count`、`close_reason` は、PR を作った実行に残す
     - PR の状態を取り込む読み出し（`listInReview`）は、修正の実行を返さない
 - `pushed_sha` は、成功で終えた実行が、push したコミットを書く

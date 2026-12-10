@@ -68,6 +68,7 @@ const RUN: Run = {
   report: null,
   reportUnreadable: false,
   targetSha: null,
+  conflictHeadSha: null,
 };
 
 type Options = {

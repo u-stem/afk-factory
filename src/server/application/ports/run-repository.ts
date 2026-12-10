@@ -102,6 +102,11 @@ export type Run = NewRun & {
    * PR のブランチに既定のブランチを取り込んだ後の、PR の基点を決めるのに使う。PR を作る実行と、この列を足す前の修正の実行と、準備を終えていない修正の実行は null。
    */
   readonly targetSha: string | null;
+  /**
+   * 衝突の解消の修正の実行が、ファクトリーの自動のマージを足場にするとき、その前の PR のブランチの先頭(`base_sha` は、そのマージのコミットになる)。
+   * 公開のときに、このコミットを第1の親にして、きれいなマージのコミットを作る。ほかの実行と、準備を終えていない実行は null。
+   */
+  readonly conflictHeadSha: string | null;
   /** この実行が push したコミット。push しなかった実行(答えだけで終えた修正の実行を含む)と、失敗した実行は null。 */
   readonly pushedSha: string | null;
   /**

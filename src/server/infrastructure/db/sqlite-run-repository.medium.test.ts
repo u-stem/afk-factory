@@ -130,6 +130,7 @@ describe("createSqliteRunRepository", () => {
       report: null,
       reportUnreadable: false,
       targetSha: null,
+      conflictHeadSha: null,
     });
   });
 
@@ -389,6 +390,7 @@ describe("createSqliteRunRepository", () => {
       report: null,
       reportUnreadable: false,
       targetSha: null,
+      conflictHeadSha: null,
     });
   });
 
@@ -593,6 +595,24 @@ describe("createSqliteRunRepository", () => {
     repository.update("run-1", { targetSha: "e".repeat(40) });
 
     expect(repository.findById("run-1")?.targetSha).toBe("e".repeat(40));
+  });
+
+  test("reads back the head of the pull request before the merge of a conflict resolution", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    repository.update("run-1", { conflictHeadSha: "c".repeat(40) });
+
+    expect(repository.findById("run-1")?.conflictHeadSha).toBe("c".repeat(40));
+  });
+
+  test("starts a run without the head of a conflict resolution", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    expect(repository.findById("run-1")?.conflictHeadSha).toBeNull();
   });
 
   test("tells the kind of the work item of a run in review", () => {

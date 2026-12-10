@@ -77,6 +77,7 @@ const RUNNING: Run = {
   report: null,
   reportUnreadable: false,
   targetSha: null,
+  conflictHeadSha: null,
 };
 
 // 利用の上限で一時停止した実行。解除は1時間後。

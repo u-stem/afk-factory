@@ -4,6 +4,7 @@ import type { Run } from "@/server/application/ports/run-repository";
 import { workTreePath } from "@/server/application/run-paths";
 import { createAgentSession } from "@/server/application/run-work-item-agent";
 import {
+  type ConflictResolutionContext,
   outputTail,
   type PinnedExtension,
   type RunContext,
@@ -246,6 +247,8 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
   // 範囲の起点は、着手のコミット。修正の実行は、始めたときの PR の先頭。
   const base = rangeBaseOf({ ...run, startSha: sha });
   flow.workspace.current = { worktree, base };
+  // 衝突の解消の実行は、準備のときに書いた値から、マージの材料を読み直す。ネットワークには出ない。
+  const resolution = await resumedResolution(flow);
   // 修正の実行が設定などを読む起点は、準備のときと同じ入力から決める PR の基点。
   // 修正の実行があるのは、PR を作る流れだけである。
   const readFrom =
@@ -274,8 +277,52 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
     worktree,
     config,
     extension: pinnedExtension(run),
+    resolution,
     usage,
   });
+}
+
+// 準備を終えた衝突の解消の実行の、マージの材料を、実行の行から読み直す。
+// 準備が書いた `conflict_head_sha`(PR のブランチの先頭)と `target_sha`(既定のブランチの先頭)から、同じマージを、複製のオブジェクトだけで求め直す。
+// マージは決まった入力から同じ結果になるので、コミットは準備のときの範囲の起点(`base_sha`)と同じになる。違えば、止める。
+// 既定のブランチを取り込み直さない。マージし直すこともしない(値が変わるのを防ぐ)。
+async function resumedResolution(
+  flow: RunFlow,
+): Promise<ConflictResolutionContext | null> {
+  const { deps, run } = flow;
+  if (run.conflictHeadSha === null) return null;
+  if (run.targetSha === null || run.baseSha === null) {
+    throw new RunFailure(
+      "agent_error",
+      "the conflict resolution run has the head of the pull request but not the tip of the default branch or the commit it started from",
+    );
+  }
+  let merged: Awaited<ReturnType<RunWorkItemDeps["git"]["mergeForResolution"]>>;
+  try {
+    merged = await deps.git.mergeForResolution(
+      run.repository,
+      run.conflictHeadSha,
+      run.targetSha,
+    );
+  } catch (error) {
+    flow.stop.check();
+    throw new RunFailure(
+      "setup_failed",
+      `could not read the conflicts of the run again: ${String(error)}`,
+    );
+  }
+  flow.stop.check();
+  if (merged.kind !== "conflicts" || merged.mergeCommit !== run.baseSha) {
+    throw new RunFailure(
+      "setup_failed",
+      "the merge of the conflict resolution run is not the one that the run started from",
+    );
+  }
+  return {
+    headSha: run.conflictHeadSha,
+    targetSha: run.targetSha,
+    conflicts: merged.conflicts,
+  };
 }
 
 // 着手のコミットに設定のファイルがあれば、初期設定の実行を失敗にする。直させる問題ではない。
@@ -510,6 +557,7 @@ async function openSession(
     worktree: prepared.worktree,
     config: prepared.config,
     extension: prepared.extension,
+    resolution: prepared.resolution ?? null,
     record: extensions.record,
     usage: prepared.usage,
     session: createAgentSession(deps, {

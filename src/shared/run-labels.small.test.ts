@@ -966,6 +966,7 @@ const FAILURE_KINDS: Record<FailureKind, true> = {
   branch_diverged: true,
   head_changed: true,
   no_result: true,
+  conflict_unsupported: true,
 };
 
 const REPLY_KINDS: Record<EntryReplyKind, true> = {

@@ -100,6 +100,7 @@ function runAt(now: Date): Run {
     report: null,
     reportUnreadable: false,
     targetSha: null,
+    conflictHeadSha: null,
   };
 }
 
@@ -210,6 +211,7 @@ export function fakeContext(
       workflowChanges: "hold",
     },
     extension: null,
+    resolution: null,
     record: [],
     usage: {
       budgetLeft: unused,

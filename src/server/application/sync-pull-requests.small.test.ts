@@ -73,6 +73,7 @@ function run(
     report: null,
     reportUnreadable: false,
     targetSha: null,
+    conflictHeadSha: null,
     workItemKind: "feature",
   };
 }
