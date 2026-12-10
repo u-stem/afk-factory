@@ -204,7 +204,7 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
     }
   }
   return openSession(flow, {
-    sha,
+    configSha: sha,
     base,
     defaultBranch: synced.defaultBranch,
     worktree,
@@ -248,12 +248,12 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
   flow.workspace.current = { worktree, base };
   // 修正の実行が設定などを読む起点は、準備のときと同じ入力から決める PR の基点。
   // 修正の実行があるのは、PR を作る流れだけである。
-  const origin =
+  const readFrom =
     followsPullRequest(flow.item.kind) && isRevision(run)
       ? await prepareBase(deps, run, sha, run.targetSha, run.baseSha)
       : sha;
   stop.check();
-  const config = await configOf(flow, origin, false);
+  const config = await configOf(flow, readFrom, false);
   const usage = createRunUsage(deps, {
     run,
     settings: flow.settings,
@@ -261,7 +261,7 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
     stop,
   });
   return openSession(flow, {
-    sha: origin,
+    configSha: readFrom,
     base,
     defaultBranch: run.defaultBranch,
     worktree,
@@ -440,9 +440,10 @@ async function layerStages(
     {
       stage: "repository",
       subject: `the extension of the repository ${run.repository}`,
-      sha: prepared.sha,
+      sha: prepared.configSha,
     },
-    () => deps.readRepositoryStage(deps.git, run.repository, prepared.sha),
+    () =>
+      deps.readRepositoryStage(deps.git, run.repository, prepared.configSha),
   );
   if (prepared.extension === null) return [factory, repository];
   const { extension } = prepared;
@@ -496,7 +497,7 @@ async function openSession(
     run,
     item,
     stop,
-    sha: prepared.sha,
+    configSha: prepared.configSha,
     base: prepared.base,
     defaultBranch: prepared.defaultBranch,
     worktree: prepared.worktree,
@@ -532,7 +533,7 @@ async function writeExtensions(
               fullName: prepared.extension.repository,
               sha: prepared.extension.sha,
             },
-      repository: { fullName: run.repository, sha: prepared.sha },
+      repository: { fullName: run.repository, sha: prepared.configSha },
     });
   } catch (error) {
     if (error instanceof ExtensionWriteError) {

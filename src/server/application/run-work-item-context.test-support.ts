@@ -190,7 +190,7 @@ export function fakeContext(
     },
     run: runAt(now),
     item: itemAt(now),
-    sha: START,
+    configSha: START,
     base: BASE,
     defaultBranch: "trunk",
     worktree: WORKTREE,

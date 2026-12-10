@@ -191,7 +191,7 @@ export async function prepareRevision(
     }
   }
   return {
-    sha: prBase,
+    configSha: prBase,
     base: head,
     defaultBranch: run.defaultBranch,
     worktree,
@@ -208,8 +208,11 @@ export async function prepareRevision(
  * @returns 作業項目と、始めた修正依頼を区切って渡す文。
  */
 export function revisionTask(context: RunContext): string {
-  return revisionPrompt(context.item, requestOf(context), context.sha, () =>
-    context.deps.ids.generate(),
+  return revisionPrompt(
+    context.item,
+    requestOf(context),
+    context.configSha,
+    () => context.deps.ids.generate(),
   );
 }
 
@@ -338,12 +341,12 @@ async function publishRevision(
   // PR ぜんたいの変更。人の確認が要る変更の印を決める。
   const changes = await deps.git.changesSince(
     run.repository,
-    context.sha,
+    context.configSha,
     verified.head,
   );
   // この実行が足した変更。止めるかどうかは、これで決める。
   const added =
-    context.base === context.sha
+    context.base === context.configSha
       ? changes
       : await deps.git.changesSince(
           run.repository,

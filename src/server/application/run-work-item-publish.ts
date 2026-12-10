@@ -92,12 +92,12 @@ export async function publish(
   // PR ぜんたいの変更。PR の文と、人の確認が要る変更の印は、これから決める。
   const changes = await deps.git.changesSince(
     run.repository,
-    context.sha,
+    context.configSha,
     verified.head,
   );
   // この実行が足した変更。止めるかどうかは、これで決める。起点が着手のコミットなら、同じ差分なので読み直さない。
   const added =
-    context.base === context.sha
+    context.base === context.configSha
       ? changes
       : await deps.git.changesSince(
           run.repository,
@@ -231,7 +231,7 @@ export async function scanForLeaks(
   const verdict = await scanCommits(deps.leaks, context.stop, {
     fullName: run.repository,
     from: context.base,
-    ignoreFrom: context.sha,
+    ignoreFrom: context.configSha,
     to: head,
   });
   failOnLeak(verdict);
@@ -244,7 +244,7 @@ export async function ciLinks(
   const links = await readCiLinks(
     context.deps.git,
     context.run.repository,
-    context.sha,
+    context.configSha,
     context.base,
   );
   context.stop.check();
@@ -369,7 +369,7 @@ export async function findTemplate(context: RunContext): Promise<string> {
   for (const path of paths) {
     const text = await context.deps.git.readFile(
       context.run.repository,
-      context.sha,
+      context.configSha,
       path,
     );
     if (text !== undefined) return text;
