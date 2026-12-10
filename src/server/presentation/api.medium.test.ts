@@ -416,7 +416,12 @@ beforeEach(() => {
       pullRequests: {
         state: async () =>
           pullRequestState === "open"
-            ? { state: "open", mergeable: "mergeable", baseRefName: "main" }
+            ? {
+                state: "open",
+                mergeable: "mergeable",
+                baseRefName: "main",
+                headSha: null,
+              }
             : { state: "closed" },
         close: async ({ number }) => {
           if (!closeSucceeds) {

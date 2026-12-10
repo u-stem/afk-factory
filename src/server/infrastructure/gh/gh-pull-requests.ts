@@ -46,13 +46,14 @@ const listSchema = z.array(
 // `gh pr view --json body` の出力。
 const bodySchema = z.object({ body: z.string() });
 
-// `gh pr view --json state,mergeable,baseRefName` の出力。gh 2.106.0 の `state` は `OPEN`、`MERGED`、`CLOSED` のどれか。
-// `mergeable` と `baseRefName` は、開いている PR のときだけ読む。
+// `gh pr view --json state,mergeable,baseRefName,headRefOid` の出力。gh 2.106.0 の `state` は `OPEN`、`MERGED`、`CLOSED` のどれか。
+// `mergeable` と `baseRefName` と `headRefOid` は、開いている PR のときだけ読む。
 // マージ済みと閉じ済みの読み取りを、`null` や文字列でない値で巻き込まないよう、型を決めずに受ける。
 const stateSchema = z.object({
   state: z.enum(["OPEN", "MERGED", "CLOSED"]),
   mergeable: z.unknown().optional(),
   baseRefName: z.unknown().optional(),
+  headRefOid: z.unknown().optional(),
 });
 
 // 開いている PR の `mergeable`。
@@ -64,6 +65,11 @@ function mergeableOf(value: unknown): PullRequestMergeable {
 
 // 開いている PR の取り込み先のブランチの名前。文字列でないか、空か、なければ、分からないもの(null)として扱う。
 function baseRefNameOf(value: unknown): string | null {
+  return typeof value === "string" && value !== "" ? value : null;
+}
+
+// 開いている PR の先頭のコミット。文字列でないか、空か、なければ、分からないもの(null)として扱う。
+function headShaOf(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
 }
 
@@ -143,19 +149,20 @@ function parseBody(stdout: string): string | undefined {
   }
 }
 
-// 状態が読めれば、`mergeable` と `baseRefName` の有無や型に関わらず答える。
-// 開いている PR の `mergeable` が読めなければ `unknown` に、`baseRefName` が読めなければ null にする(開いていることは確かなため)。
+// 状態が読めれば、`mergeable` と `baseRefName` と `headRefOid` の有無や型に関わらず答える。
+// 開いている PR の `mergeable` が読めなければ `unknown` に、`baseRefName` と `headRefOid` が読めなければ null にする(開いていることは確かなため)。
 function parseState(stdout: string): PullRequestStatus | undefined {
   try {
     const parsed = stateSchema.safeParse(JSON.parse(stdout));
     if (!parsed.success) return undefined;
-    const { state, mergeable, baseRefName } = parsed.data;
+    const { state, mergeable, baseRefName, headRefOid } = parsed.data;
     if (state === "MERGED") return { state: "merged" };
     if (state === "CLOSED") return { state: "closed" };
     return {
       state: "open",
       mergeable: mergeableOf(mergeable),
       baseRefName: baseRefNameOf(baseRefName),
+      headSha: headShaOf(headRefOid),
     };
   } catch {
     return undefined;
@@ -425,7 +432,7 @@ export function createGhPullRequests(options: {
         "-R",
         fullName,
         "--json",
-        "state,mergeable,baseRefName",
+        "state,mergeable,baseRefName,headRefOid",
       ]);
       return outcome?.exitCode === 0 ? parseState(outcome.stdout) : undefined;
     },

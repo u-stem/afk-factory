@@ -77,7 +77,7 @@ describe("parseGhCall", () => {
         "-R",
         "acme/store-web",
         "--json",
-        "state,mergeable,baseRefName",
+        "state,mergeable,baseRefName,headRefOid",
       ],
       { kind: "pr_view", number: 7 },
     ],

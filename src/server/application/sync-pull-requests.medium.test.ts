@@ -139,7 +139,12 @@ function buildSync(
     pullRequests: {
       state: async () =>
         state === "open"
-          ? { state, mergeable: "mergeable", baseRefName: "main" }
+          ? {
+              state,
+              mergeable: "mergeable",
+              baseRefName: "main",
+              headSha: null,
+            }
           : { state },
     },
     git: {

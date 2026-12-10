@@ -658,7 +658,12 @@ function setUp(options: Options = {}) {
         stateReads.push(1);
         return "prStatus" in options
           ? options.prStatus
-          : { state: "open", mergeable: "mergeable", baseRefName: "main" };
+          : {
+              state: "open",
+              mergeable: "mergeable",
+              baseRefName: "main",
+              headSha: null,
+            };
       },
     },
     changeRequests: {
@@ -2396,6 +2401,7 @@ const OPEN_ON_TRUNK: PullRequestStatus = {
   state: "open",
   mergeable: "conflicting",
   baseRefName: "trunk",
+  headSha: null,
 };
 
 // 衝突の解消の依頼に、質問を足した依頼。
@@ -2556,7 +2562,12 @@ describe("a revision run that resolves a conflict", () => {
       async (_case, baseRefName, shown) => {
         const world = setUp({
           ...MERGED_ON_TARGET,
-          prStatus: { state: "open", mergeable: "conflicting", baseRefName },
+          prStatus: {
+            state: "open",
+            mergeable: "conflicting",
+            baseRefName,
+            headSha: null,
+          },
         });
 
         await world.start();
@@ -2580,6 +2591,7 @@ describe("a revision run that resolves a conflict", () => {
           state: "open",
           mergeable: "conflicting",
           baseRefName: `a\nb${"x".repeat(200)}`,
+          headSha: null,
         },
       });
 

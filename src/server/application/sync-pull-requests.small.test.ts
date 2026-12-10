@@ -190,6 +190,7 @@ function setUp(options: Options = {}) {
               state,
               mergeable: options.mergeables?.[number] ?? "mergeable",
               baseRefName: "main",
+              headSha: null,
             }
           : { state };
       },

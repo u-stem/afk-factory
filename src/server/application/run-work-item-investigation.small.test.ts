@@ -331,6 +331,7 @@ function setUp(options: Options = {}) {
         state: "open",
         mergeable: "mergeable",
         baseRefName: "main",
+        headSha: null,
       }),
     },
     changeRequests: {
