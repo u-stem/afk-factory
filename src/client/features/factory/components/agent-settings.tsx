@@ -360,7 +360,7 @@ function AgentSettingRows({
       {/* 「Issue からの追加」は、それが使うラベルの行の上に置く。入れると何が起きるかを、先に読めるようにするため。 */}
       <SwitchSettingRow
         title="Issue からの追加"
-        description="ラベルを付けた Issue を、作業項目として足します。"
+        description="ラベルを付けた Issue から、作業項目を足します。"
         checked={issueIntake.checked}
         onCheckedChange={(next) => void issueIntake.setChecked(next)}
       />
