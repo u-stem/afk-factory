@@ -481,6 +481,88 @@ describe("createSqliteInputRequestRepository", () => {
     });
   });
 
+  describe("close and reopen", () => {
+    function waiting() {
+      insert("input-1", { answeredAt: ANSWERED_AT, note: "Use the second." });
+      setStatus("item-a", "awaiting_input");
+      return createSqliteInputRequestRepository(db);
+    }
+
+    test("takes an open stop out of play", () => {
+      const repository = waiting();
+
+      repository.close("input-1", DELETED_AT);
+
+      expect(repository.findOpen("item-a")).toBeUndefined();
+    });
+
+    test("tells that it closed", () => {
+      const repository = waiting();
+
+      expect(repository.close("input-1", DELETED_AT)).toBe(true);
+    });
+
+    test("leaves out of the answered stops the stop it closed", () => {
+      const repository = waiting();
+
+      repository.close("input-1", DELETED_AT);
+
+      expect(repository.listAnswered()).toEqual([]);
+    });
+
+    test("refuses to answer the stop it closed", () => {
+      insert("input-2");
+      setStatus("item-a", "awaiting_input");
+      const repository = createSqliteInputRequestRepository(db);
+      repository.close("input-2", DELETED_AT);
+
+      expect(repository.answer("input-2", "late", ANSWERED_AT)).toBe(false);
+    });
+
+    test("writes nothing for a stop that is closed already", () => {
+      const repository = waiting();
+      repository.close("input-1", DELETED_AT);
+
+      expect(repository.close("input-1", new Date(9000))).toBe(false);
+    });
+
+    test("writes nothing for a stop that a continuation run started", () => {
+      const repository = waiting();
+      db.update(inputRequests)
+        .set({ continuationRunId: "run-2-of-item-a" })
+        .where(eq(inputRequests.id, "input-1"))
+        .run();
+
+      expect(repository.close("input-1", DELETED_AT)).toBe(false);
+    });
+
+    test("opens the stop again with its answer and note as they were", () => {
+      const repository = waiting();
+      repository.close("input-1", DELETED_AT);
+
+      repository.reopen("input-1");
+
+      expect([
+        repository.findOpen("item-a")?.note,
+        repository.findOpen("item-a")?.answeredAt,
+      ]).toEqual(["Use the second.", ANSWERED_AT]);
+    });
+
+    test("does not open a stop that a continuation run started", () => {
+      const repository = waiting();
+      db.update(inputRequests)
+        .set({ continuationRunId: "run-2-of-item-a", closedAt: DELETED_AT })
+        .where(eq(inputRequests.id, "input-1"))
+        .run();
+
+      repository.reopen("input-1");
+
+      expect(
+        repository.findByContinuationRunId("run-2-of-item-a"),
+      ).toMatchObject({ closedAt: DELETED_AT });
+    });
+  });
+
   describe("answer", () => {
     function waiting() {
       insert("input-1");

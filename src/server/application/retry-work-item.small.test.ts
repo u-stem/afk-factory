@@ -80,6 +80,10 @@ type Options = {
   active?: boolean;
   /** worktree を消すと投げる例外。 */
   removeError?: Error;
+  /** 項目に開いた止まりがあるか。既定は、入力待ちと中止の項目にだけある。 */
+  openStop?: boolean;
+  /** 止まりを閉じようとしたときに返す値。既定は true。 */
+  closes?: boolean;
 };
 
 // run-1 の片付けの予定。中止した実行の、30 日後の予定。
@@ -91,6 +95,23 @@ const CLEANUP: RunCleanup = {
   dueAtMs: NOW.getTime() + 1000,
 };
 
+// 項目の開いた止まり。中身は、やり直すが見ない。
+const STOP = {
+  id: "stop-1",
+  workItemId: "item-1",
+  runId: "run-1",
+  failureKind: "checks_failed",
+  facts: null,
+  factsUnreadable: false,
+  agentMessage: null,
+  agentMessageTruncated: false,
+  askedAt: NOW,
+  note: null,
+  answeredAt: null,
+  continuationRunId: null,
+  closedAt: null,
+} as const;
+
 // 偽の ports でやり直すを組み立て、呼び出しと書き込みを記録する。
 function setUp(options: Options = {}) {
   const statuses: [string, WorkItemStatus, WorkItemStatus][] = [];
@@ -98,6 +119,7 @@ function setUp(options: Options = {}) {
   const removed: string[] = [];
   const forgotten: string[] = [];
   const scheduled: RunCleanup[] = [];
+  const reopened: string[] = [];
   // 予定の取り出しと worktree の削除の順。
   const steps: string[] = [];
   const retry = createRetryWorkItem({
@@ -129,6 +151,22 @@ function setUp(options: Options = {}) {
         removed.push(`${fullName} ${path} ${branch}`);
       },
     },
+    inputRequests: {
+      findOpen: () => {
+        const status =
+          options.status === undefined ? ITEM.status : options.status;
+        const waits = status === "awaiting_input" || status === "canceled";
+        return (options.openStop ?? waits) ? STOP : undefined;
+      },
+      close: (id) => {
+        steps.push(`close ${id}`);
+        return options.closes ?? true;
+      },
+      reopen: (id) => {
+        steps.push(`reopen ${id}`);
+        reopened.push(id);
+      },
+    },
     cleanups: {
       take: (runId) => {
         steps.push(`take ${runId}`);
@@ -150,6 +188,7 @@ function setUp(options: Options = {}) {
     removed,
     forgotten,
     scheduled,
+    reopened,
     steps,
   };
 }
@@ -302,6 +341,120 @@ describe("createRetryWorkItem", () => {
     expect(
       await retry("item-1", "human").catch((caught: unknown) => caught),
     ).toBe(error);
+  });
+
+  describe("the open stop that waits for input", () => {
+    test.each(["awaiting_input", "canceled"] satisfies WorkItemStatus[])(
+      "closes the stop before anything is awaited when a %s item is retried",
+      async (status) => {
+        const { retry, steps } = setUp({ status });
+
+        await retry("item-1", "human");
+
+        expect(steps[0]).toBe("close stop-1");
+      },
+    );
+
+    test("closes the stop before the cleanup is taken or a worktree is removed", async () => {
+      const { retry, steps } = setUp({ status: "awaiting_input" });
+
+      await retry("item-1", "human");
+
+      expect(steps.slice(0, 3)).toEqual([
+        "close stop-1",
+        "take run-2",
+        "remove /data/runs/run-2/worktree",
+      ]);
+    });
+
+    test("leaves the stop alone when a failed item is retried", async () => {
+      const { retry, steps } = setUp({ status: "failed" });
+
+      await retry("item-1", "human");
+
+      expect(steps).not.toContain("close stop-1");
+    });
+
+    test("leaves the stop alone when the MCP entry is refused", async () => {
+      const { retry, steps } = setUp({ status: "awaiting_input" });
+
+      await retry("item-1", "mcp");
+
+      expect(steps).toEqual([]);
+    });
+
+    test("leaves the stop alone while a stopped flow has not ended", async () => {
+      const { retry, steps } = setUp({
+        status: "awaiting_input",
+        active: true,
+      });
+
+      await retry("item-1", "human");
+
+      expect(steps).toEqual([]);
+    });
+
+    test("closes nothing for an item without an open stop", async () => {
+      const { retry, steps } = setUp({
+        status: "canceled",
+        openStop: false,
+      });
+
+      await retry("item-1", "human");
+
+      expect(steps).not.toContain("close stop-1");
+    });
+
+    test("opens the stop again when a worktree cannot be removed", async () => {
+      const { retry, reopened } = setUp({
+        status: "awaiting_input",
+        removeError: new Error("locked"),
+      });
+
+      await retry("item-1", "human").catch(() => {});
+
+      expect(reopened).toEqual(["stop-1"]);
+    });
+
+    test("opens the stop again after the cleanup is put back", async () => {
+      const { retry, steps } = setUp({
+        status: "awaiting_input",
+        runs: [run("run-1", "feature/afk-12")],
+        removeError: new Error("locked"),
+      });
+
+      await retry("item-1", "human").catch(() => {});
+
+      expect(steps).toEqual([
+        "close stop-1",
+        "take run-1",
+        "remove /data/runs/run-1/worktree",
+        "reopen stop-1",
+      ]);
+    });
+
+    test("does not open a stop that it did not close", async () => {
+      const { retry, reopened } = setUp({
+        status: "awaiting_input",
+        closes: false,
+        removeError: new Error("locked"),
+      });
+
+      await retry("item-1", "human").catch(() => {});
+
+      expect(reopened).toEqual([]);
+    });
+
+    test("keeps the stop closed when the status changed while removing", async () => {
+      const { retry, reopened } = setUp({
+        status: "awaiting_input",
+        moved: false,
+      });
+
+      await retry("item-1", "human");
+
+      expect(reopened).toEqual([]);
+    });
   });
 
   describe("the cleanup of a chain of runs", () => {

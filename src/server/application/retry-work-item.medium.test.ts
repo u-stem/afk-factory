@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { createContinueWorkItem } from "@/server/application/continue-work-item";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
@@ -142,6 +143,7 @@ function retryWith(
   return createRetryWorkItem({
     workItems: w.repository,
     runs: w.runs,
+    inputRequests: w.inputs,
     git: {
       removeWorktree: async () => {
         await during();
@@ -154,6 +156,121 @@ function retryWith(
     clock: { now: () => T2 },
   });
 }
+
+function continueWith(w: ReturnType<typeof world>) {
+  return createContinueWorkItem({
+    workItems: w.repository,
+    runs: w.runs,
+    inputRequests: w.inputs,
+    git: { hasWorktree: async () => true },
+    dirs: { runs: "/data/runs" },
+    clock: { now: () => T2 },
+    onMayStart: () => {},
+  });
+}
+
+describe("retrying an item that waits for input", () => {
+  test("starts no continuation run while the worktree is being removed", async () => {
+    const w = answered();
+    let started: boolean | undefined;
+    const retry = retryWith(w, async () => {
+      started = w.repository.startContinuation({
+        requestId: "stop-1",
+        run: CONTINUATION,
+        change: CONTINUE,
+      });
+    });
+
+    await retry("item-a", "human");
+
+    expect(started).toBe(false);
+  });
+
+  test("lists no answered stop for the start check while the worktree is being removed", async () => {
+    const w = answered();
+    let listed: readonly string[] | undefined;
+    const retry = retryWith(w, async () => {
+      listed = w.inputs.listAnswered().map((request) => request.id);
+    });
+
+    await retry("item-a", "human");
+
+    expect(listed).toEqual([]);
+  });
+
+  test("refuses a late continue while the worktree is being removed", async () => {
+    const w = world();
+    w.repository.parkForInput({
+      request: stop("stop-1", "run-1"),
+      change: parkChange("run-1"),
+    });
+    let late: unknown;
+    const retry = retryWith(w, async () => {
+      late = await continueWith(w)("item-a", {
+        inputRequestId: "stop-1",
+        note: "late",
+      });
+    });
+
+    await retry("item-a", "human");
+
+    expect(late).toEqual({ ok: false, reason: "not_continuable" });
+  });
+
+  test("leaves the late note unwritten", async () => {
+    const w = world();
+    w.repository.parkForInput({
+      request: stop("stop-1", "run-1"),
+      change: parkChange("run-1"),
+    });
+    const retry = retryWith(w, async () => {
+      await continueWith(w)("item-a", { inputRequestId: "stop-1", note: "x" });
+    });
+
+    await retry("item-a", "human");
+
+    expect(w.inputs.listByWorkItem("item-a")[0]?.note).toBeNull();
+  });
+
+  test("moves the item to todo with the stop closed", async () => {
+    const w = answered();
+    const retry = retryWith(w, async () => {});
+
+    await retry("item-a", "human");
+
+    expect([
+      w.repository.findById("item-a")?.status,
+      w.inputs.findOpen("item-a"),
+    ]).toEqual(["todo", undefined]);
+  });
+
+  test("keeps the item waiting with its answer when the worktree cannot be removed", async () => {
+    const w = answered();
+    const retry = retryWith(w, async () => {}, true);
+
+    await retry("item-a", "human").catch(() => {});
+
+    expect([
+      w.repository.findById("item-a")?.status,
+      w.inputs.findOpen("item-a")?.note,
+      w.inputs.findOpen("item-a")?.answeredAt,
+    ]).toEqual(["awaiting_input", "Use the second.", T2]);
+  });
+
+  test("starts the continuation run after the worktree could not be removed", async () => {
+    const w = answered();
+    const retry = retryWith(w, async () => {}, true);
+    await retry("item-a", "human").catch(() => {});
+
+    expect(
+      w.repository.startContinuation({
+        requestId: "stop-1",
+        run: CONTINUATION,
+        change: CONTINUE,
+      }),
+    ).toBe(true);
+  });
+});
 
 describe("retrying a canceled item whose runs went on after input", () => {
   // run-1 が止まり、人が答えて、続きの run-2 が始まり、また止まった。その後、人が中止した。

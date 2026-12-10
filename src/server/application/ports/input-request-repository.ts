@@ -64,4 +64,25 @@ export interface InputRequestRepository {
    * @returns 書いたら true。条件に合わなければ、何も書かずに false。
    */
   answer(id: string, note: string | null, at: Date): boolean;
+
+  /**
+   * 開いた止まりを、閉じる。やり直しが、作業のフォルダを消す前に、続きの実行と答えを止めるために使う。
+   *
+   * 続きの実行も、閉じた時刻もない止まりだけを閉じる。閉じた止まりは、開いた止まりではなくなるので、
+   * 答えられず、続きの実行も始まらない。答えた時刻と補足は、そのまま残す(`reopen` で、元の状態に戻せる)。
+   *
+   * @param id 止まりの ID。
+   * @param at 閉じた時刻。
+   * @returns 閉じたら true。条件に合わなければ、何も書かずに false。
+   */
+  close(id: string, at: Date): boolean;
+
+  /**
+   * `close` で閉じた止まりを、開いた止まりに戻す。作業のフォルダを消せなかったときに、続けられる状態へ戻すために使う。
+   *
+   * 続きの実行を始めた止まりは、戻さない。
+   *
+   * @param id 止まりの ID。
+   */
+  reopen(id: string): void;
 }

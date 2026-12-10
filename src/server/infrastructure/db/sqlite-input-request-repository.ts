@@ -219,6 +219,29 @@ export function createSqliteInputRequestRepository(
       );
     },
 
+    close(id, at) {
+      // 確かめと書き込みを1つの文で行うので、間に別の書き込みは入らない。
+      const written = db
+        .update(inputRequests)
+        .set({ closedAt: at })
+        .where(and(eq(inputRequests.id, id), OPEN))
+        .returning({ id: inputRequests.id })
+        .all();
+      return written.length > 0;
+    },
+
+    reopen(id) {
+      db.update(inputRequests)
+        .set({ closedAt: null })
+        .where(
+          and(
+            eq(inputRequests.id, id),
+            isNull(inputRequests.continuationRunId),
+          ),
+        )
+        .run();
+    },
+
     answer(id, note, at) {
       // 確かめと書き込みを1つの文で行うので、間に別の書き込みは入らない。
       const written = db

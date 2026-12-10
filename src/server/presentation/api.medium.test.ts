@@ -197,6 +197,7 @@ beforeEach(() => {
   const retryWorkItem = createRetryWorkItem({
     workItems: repository,
     runs: runRepository,
+    inputRequests: createSqliteInputRequestRepository(db),
     git: { removeWorktree: async () => {} },
     cleanups: createSqliteRunCleanupRepository(db),
     control,

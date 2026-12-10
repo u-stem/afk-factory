@@ -701,6 +701,7 @@ const updateFactorySettings = createUpdateFactorySettings({
 const retryWorkItem = createRetryWorkItem({
   workItems: repository,
   runs: runRepository,
+  inputRequests: inputRequestRepository,
   git,
   cleanups: runCleanupRepository,
   control,
