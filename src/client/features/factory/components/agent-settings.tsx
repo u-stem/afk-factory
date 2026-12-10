@@ -268,7 +268,7 @@ function IssueLabelRow({ prefix, suffix }: { prefix: string; suffix: string }) {
     <SettingRow
       labelId={rowTitleId}
       title="Issue のラベル"
-      description="作業項目として足す Issue を見分けるラベルです。"
+      description="足す Issue に付けるラベルです。"
     >
       <IssueLabelField field={field} labelId={rowTitleId} suffix={suffix} />
     </SettingRow>
@@ -317,9 +317,11 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
 function AgentSettingRows({
   factory,
   keepAwake,
+  issueIntake,
 }: {
   factory: Factory;
   keepAwake: SwitchState;
+  issueIntake: SwitchState;
 }) {
   // ログインの期限と、枠が戻る時刻の書き方(今日か)を、1分ごとに見直す。
   const now = new Date(useMinuteClock(true));
@@ -354,11 +356,18 @@ function AgentSettingRows({
         fields={REVIEW_BACKLOG_FIELDS}
         initial={settings}
       />
+      {/* スイッチは、押したらすぐ保存する(「保存」は置かない)。ログインの行は、ページの最後に置く。 */}
+      {/* 「Issue からの追加」は、それが使うラベルの行の上に置く。入れると何が起きるかを、先に読めるようにするため。 */}
+      <SwitchSettingRow
+        title="Issue からの追加"
+        description="ラベルを付けた Issue を、作業項目として足します。"
+        checked={issueIntake.checked}
+        onCheckedChange={(next) => void issueIntake.setChecked(next)}
+      />
       <IssueLabelRow
         prefix={settings.issueLabelPrefix}
         suffix={factory.issueLabelSuffix}
       />
-      {/* スイッチは、押したらすぐ保存する(「保存」は置かない)。ログインの行は、ページの最後に置く。 */}
       <SwitchSettingRow
         title="スリープの防止"
         description="実行が進んでいる間、Mac がスリープしないようにします。"
@@ -403,23 +412,29 @@ function AgentSettingsLoadFailed() {
 }
 
 /**
- * 設定の画面の「エージェント」のページの本文。1回の実行の上限、着手を控える使用率、PR の確認待ちの上限、Issue のラベル、スリープの防止、claude のログインの行を置く。
+ * 設定の画面の「エージェント」のページの本文。1回の実行の上限、着手を控える使用率、PR の確認待ちの上限、Issue からの追加、Issue のラベル、スリープの防止、claude のログインの行を置く。
  *
- * 数の欄と Issue のラベルの欄は、行ごとに「保存」で保存する(`useSettingForm`、`useSavedTextField`)。スイッチ(スリープの防止)は、押したらすぐ保存する(`useSwitchState`)。
+ * 数の欄と Issue のラベルの欄は、行ごとに「保存」で保存する(`useSettingForm`、`useSavedTextField`)。スイッチ(Issue からの追加、スリープの防止)は、押したらすぐ保存する(`useFactorySwitch`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
- * `keepAwake` は、「スリープの防止」の入切。アプリの枠が持ち、コマンドパレットと共有する。
+ * `keepAwake` は、「スリープの防止」の入切。`issueIntake` は、「Issue からの追加」の入切。どちらもアプリの枠が持ち、コマンドパレットと共有する。
  */
 export function AgentSettings({
   factory,
   keepAwake,
+  issueIntake,
 }: {
   factory: Factory | null;
   keepAwake: SwitchState;
+  issueIntake: SwitchState;
 }) {
   return factory === null ? (
     <AgentSettingsLoadFailed />
   ) : (
-    <AgentSettingRows factory={factory} keepAwake={keepAwake} />
+    <AgentSettingRows
+      factory={factory}
+      keepAwake={keepAwake}
+      issueIntake={issueIntake}
+    />
   );
 }
