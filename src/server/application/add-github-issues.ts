@@ -56,6 +56,7 @@ type Candidate = {
  * 足したときは、着手の確かめを促す。待機中の項目が、次の間隔を待たずに始まるため。
  * 待つ間に設定が切れたときは、その先を足さない。
  * 記録に書くログは、英語の1行である。タイトルと本文は書かない。
+ * 毎回同じ文になるログ(プロダクトを飛ばしたこと、ラベルを作れなかったこと、足せなかった数)は、前の回と同じ間は出さない。
  *
  * @param deps 設定、プロダクト、作業項目の保存先、GitHub の Issue を読む ports、Issue の扱いの保存先、時刻と ID の ports、着手の確かめを促す関数、記録の出し先。
  *   `onError` は、1つのリポジトリを扱う途中の例外を渡す。そのリポジトリだけを飛ばし、残りを続ける。
@@ -76,6 +77,19 @@ export function createAddGithubIssues(deps: {
 }): AddGithubIssues {
   const enabled = () => deps.settings.get().issueIntake;
   const assembler = createWorkItemAssembler(deps);
+
+  // 毎回の回で同じ文になる記録は、前の回と同じ間は、出さない。ログが同じ行で埋まらないようにするため。
+  // 記録のキーごとに、最後に出した文を覚える。メモリだけに持ち、サーバーを起こし直すと忘れる。
+  const lastNoted = new Map<string, string>();
+  const note = (key: string, message: string) => {
+    if (lastNoted.get(key) === message) return;
+    lastNoted.set(key, message);
+    deps.log(message);
+  };
+  // 起きなくなった記録は忘れる。また起きたときに、出すため。
+  const forget = (key: string) => {
+    lastNoted.delete(key);
+  };
 
   // 1つの組(リポジトリ)を扱う。回数の上限に当たったか、設定が切れたら `stop` を返し、残りの組を読まない。足した数を返す。
   async function addFor(
@@ -110,7 +124,8 @@ export function createAddGithubIssues(deps: {
         );
         return { added: 0, stop: false };
       }
-      if (!labeled.labelExists) missing.push(entry.label);
+      if (labeled.labelExists) forget(labelKey(route.repository, entry.label));
+      else missing.push(entry.label);
       if (labeled.truncated) {
         deps.log(
           `Read only part of the Issues of ${route.repository}: more Issues carry the label ${entry.label} than one round reads`,
@@ -204,22 +219,32 @@ export function createAddGithubIssues(deps: {
         deps.log(`Added the Issue ${where} as a work item`);
       }
     }
-    // 毎回の記録が増えすぎないよう、見送った数を、1つの組につき1行にまとめる。
+    // 毎回の記録が増えすぎないよう、見送った数を、1つのリポジトリにつき1行にまとめ、数が変わらない間は出さない。
     if (left > 0) {
-      deps.log(
+      note(
+        `left|${route.repository}`,
         `Left ${left} Issue(s) of ${route.repository} for a later round: ${ISSUE_OPEN_ITEM_LIMIT} work items from Issues are not finished`,
       );
+    } else {
+      forget(`left|${route.repository}`);
     }
     return { added, stop: false };
   }
 
+  const labelKey = (repository: string, label: string) =>
+    `label|${repository}|${label}`;
+
   async function createLabel(repository: string, label: string): Promise<void> {
     const created = await deps.github.createLabel(repository, label);
     if (!created.ok) {
-      deps.log(
+      note(
+        labelKey(repository, label),
         `Could not create the label ${label} in ${repository} (${created.failure})`,
       );
-    } else if (created.outcome === "created") {
+      return;
+    }
+    forget(labelKey(repository, label));
+    if (created.outcome === "created") {
       deps.log(`Created the label ${label} in ${repository}`);
     }
   }
@@ -228,7 +253,17 @@ export function createAddGithubIssues(deps: {
     if (!enabled()) return;
     const { products, unreadable } = deps.products.listIntakeProducts();
     for (const product of unreadable) {
-      deps.log(`Skipped a product for the Issues: ${product.reason}`);
+      note(
+        `product|${product.id}`,
+        `Skipped a product for the Issues: ${product.reason}`,
+      );
+    }
+    // 直った(読める)プロダクトは忘れる。
+    const skipped = new Set(
+      unreadable.map((product) => `product|${product.id}`),
+    );
+    for (const key of lastNoted.keys()) {
+      if (key.startsWith("product|") && !skipped.has(key)) forget(key);
     }
     const routes = issueRoutes(products, deps.settings.get().issueLabelPrefix);
     let added = 0;

@@ -187,6 +187,25 @@ function records(): unknown[][] {
 
 const BLOG = { fullName: "acme/blog", githubId: "R_1" };
 
+// Issue から足した、終わっていない作業項目を、`count` 件置く。
+function fill(count: number) {
+  const workItems = createSqliteWorkItemRepository(db);
+  for (let n = 0; n < count; n += 1) {
+    workItems.add({
+      id: `old-${n}`,
+      title: "Old",
+      kind: "feature",
+      description: "",
+      productId: null,
+      repository: null,
+      source: "github_issue",
+      status: "todo",
+      createdAt: CREATED_AT,
+      updatedAt: CREATED_AT,
+    });
+  }
+}
+
 describe("when Issue intake is off", () => {
   test("does not call GitHub", async () => {
     addProduct("p1", [BLOG]);
@@ -670,6 +689,175 @@ describe("routing", () => {
   });
 });
 
+describe("a log line that would repeat every round", () => {
+  const BROKEN =
+    "Skipped a product for the Issues: Invalid product row p1: issueLabelPrefix invalid_value";
+
+  function breakProduct() {
+    db.run(sql`UPDATE products SET issue_label_prefix = 'Bad' WHERE id = 'p1'`);
+  }
+
+  function repairProduct() {
+    db.run(sql`UPDATE products SET issue_label_prefix = NULL WHERE id = 'p1'`);
+  }
+
+  test("is not written again for a product that is still skipped", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    breakProduct();
+    const run = round(fakeGithub({}));
+
+    await run();
+    await run();
+
+    expect(logs.filter((line) => line === BROKEN)).toHaveLength(1);
+  });
+
+  test("is written again when the product was repaired and broke again", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const run = round(fakeGithub({}));
+    breakProduct();
+    await run();
+    repairProduct();
+    await run();
+    breakProduct();
+
+    await run();
+
+    expect(logs.filter((line) => line === BROKEN)).toHaveLength(2);
+  });
+
+  test("is written for each product that is skipped", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    addProduct("p2", [{ fullName: "acme/news", githubId: "R_3" }]);
+    db.run(sql`UPDATE products SET issue_label_prefix = 'Bad' WHERE id <> ''`);
+    const run = round(fakeGithub({}));
+
+    await run();
+
+    expect(
+      logs.filter((line) => line.startsWith("Skipped a product")),
+    ).toHaveLength(2);
+  });
+
+  test("is not written again for a label that still cannot be created", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const github = fakeGithub(
+      { "acme/blog|afk-agent": ok(labeledIssues([], { labelExists: false })) },
+      { ok: false, failure: "refused" },
+    );
+    const run = round(github);
+
+    await run();
+    await run();
+
+    expect(
+      logs.filter((line) => line.startsWith("Could not create the label")),
+    ).toHaveLength(1);
+  });
+
+  test("is written again when the label cannot be created for another reason", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    let answer: LabelAnswer = { ok: false, failure: "refused" };
+    const github: GithubIssues = {
+      readLabeledIssues: async () =>
+        ok(labeledIssues([], { labelExists: false })),
+      createLabel: async () => answer,
+    };
+    const run = round(github);
+    await run();
+    answer = { ok: false, failure: "gh_network" };
+
+    await run();
+
+    expect(
+      logs.filter((line) => line.startsWith("Could not create the label")),
+    ).toEqual([
+      "Could not create the label afk-agent in acme/blog (refused)",
+      "Could not create the label afk-agent in acme/blog (gh_network)",
+    ]);
+  });
+
+  test("is written again when the label was there in between", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    let exists = false;
+    const github: GithubIssues = {
+      readLabeledIssues: async () =>
+        ok(labeledIssues([], { labelExists: exists })),
+      createLabel: async () => ({ ok: false, failure: "refused" }),
+    };
+    const run = round(github);
+    await run();
+    exists = true;
+    await run();
+    exists = false;
+
+    await run();
+
+    expect(
+      logs.filter((line) => line.startsWith("Could not create the label")),
+    ).toHaveLength(2);
+  });
+
+  test("is not written again for the same number of Issues that the cap left", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    fill(ISSUE_OPEN_ITEM_LIMIT);
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([issue("I_1"), issue("I_2")])),
+    });
+    const run = round(github);
+
+    await run();
+    await run();
+
+    expect(logs.filter((line) => line.startsWith("Left "))).toHaveLength(1);
+  });
+
+  test("is written again when the cap leaves another number of Issues", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    fill(ISSUE_OPEN_ITEM_LIMIT);
+    let issues = [issue("I_1"), issue("I_2")];
+    const github: GithubIssues = {
+      readLabeledIssues: async () => ok(labeledIssues(issues)),
+      createLabel: async () => ({ ok: true, outcome: "exists" }),
+    };
+    const run = round(github);
+    await run();
+    issues = [issue("I_1"), issue("I_2"), issue("I_3")];
+
+    await run();
+
+    expect(logs.filter((line) => line.startsWith("Left "))).toHaveLength(2);
+  });
+
+  test("is written again when the cap left nothing in between", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    fill(ISSUE_OPEN_ITEM_LIMIT);
+    let issues = [issue("I_1")];
+    const github: GithubIssues = {
+      readLabeledIssues: async () => ok(labeledIssues(issues)),
+      createLabel: async () => ({ ok: true, outcome: "exists" }),
+    };
+    const run = round(github);
+    await run();
+    issues = [];
+    await run();
+    issues = [issue("I_1")];
+
+    await run();
+
+    expect(logs.filter((line) => line.startsWith("Left "))).toHaveLength(2);
+  });
+});
+
 describe("a repository that is not the registered one", () => {
   test("is skipped when its GitHub ID differs from the registered one", async () => {
     turnOn();
@@ -1029,24 +1217,6 @@ describe("an Issue that is declined", () => {
 });
 
 describe("the cap on the work items from Issues", () => {
-  function fill(count: number) {
-    const workItems = createSqliteWorkItemRepository(db);
-    for (let n = 0; n < count; n += 1) {
-      workItems.add({
-        id: `old-${n}`,
-        title: "Old",
-        kind: "feature",
-        description: "",
-        productId: null,
-        repository: null,
-        source: "github_issue",
-        status: "todo",
-        createdAt: CREATED_AT,
-        updatedAt: CREATED_AT,
-      });
-    }
-  }
-
   test("keeps an Issue out when the cap is reached", async () => {
     turnOn();
     addProduct("p1", [BLOG]);
