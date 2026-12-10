@@ -166,7 +166,7 @@ function round(github: ReadingGithub) {
     products: createSqliteProductRepository(db),
     workItems: createSqliteWorkItemRepository(db),
     github,
-    store: createSqliteIssueIntakeStore(db),
+    store: createSqliteIssueIntakeStore(db, () => {}),
     clock: { now: () => NOW },
     idGenerator: { generate: () => `item-${(ids += 1)}` },
     onMayStart: () => {
@@ -804,7 +804,7 @@ describe("a log line that would repeat every round", () => {
       },
       workItems: createSqliteWorkItemRepository(db),
       github,
-      store: createSqliteIssueIntakeStore(db),
+      store: createSqliteIssueIntakeStore(db, () => {}),
       clock: { now: () => NOW },
       idGenerator: { generate: () => `item-${(ids += 1)}` },
       onMayStart: () => {
@@ -1549,7 +1549,7 @@ describe("an Issue that was added while the round was running", () => {
     const github = fakeGithub({
       "acme/blog|afk-agent": ok(labeledIssues([issue("I_1")])),
     });
-    const real = createSqliteIssueIntakeStore(db);
+    const real = createSqliteIssueIntakeStore(db, () => {});
     const forgetful = {
       ...real,
       findRecords: () => new Map(),

@@ -47,7 +47,7 @@ afterEach(() => {
 });
 
 function decline(reason: IssueDeclineReason, notice: boolean) {
-  createSqliteIssueIntakeStore(db).recordDeclined(ISSUE, {
+  createSqliteIssueIntakeStore(db, () => {}).recordDeclined(ISSUE, {
     reason,
     labeledAt: LABELED_AT,
     at: NOW,
@@ -58,7 +58,7 @@ function decline(reason: IssueDeclineReason, notice: boolean) {
 function round() {
   return createPostIssueNotices({
     settings: createSqliteFactorySettingsRepository(db),
-    store: createSqliteIssueIntakeStore(db),
+    store: createSqliteIssueIntakeStore(db, () => {}),
     github: {
       commentOnIssue: async ({ body }) => {
         bodies.push(body);

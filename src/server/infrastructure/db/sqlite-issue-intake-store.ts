@@ -61,11 +61,15 @@ function toRecord(row: Row): IssueRecord {
  * SQLite に保存する `IssueIntakeStore` を作る。
  *
  * @param db `openDatabase` で開いた接続。
+ * @param report 読み戻せない行を知らせる先。同じ行は、直るまで1回だけ知らせる。
  * @returns Issue の扱いの保存先。
  */
 export function createSqliteIssueIntakeStore(
   db: AppDatabase,
+  report: (message: string) => void,
 ): IssueIntakeStore {
+  // 知らせた、読み戻せない行(Issue の ID)。回ごとに同じ行を知らせないため。直った行は忘れる。
+  const reported = new Set<string>();
   // Issue のリポジトリが、今も、生きているプロダクトに登録されているか。GitHub の ID で見分ける。
   // 外したリポジトリと、消したプロダクトの Issue には、知らせも中止もしない。ID を持たない登録の行は、見分けられないので、合わない。
   const registered = () =>
@@ -81,6 +85,20 @@ export function createSqliteIssueIntakeStore(
           ),
         ),
     );
+
+  // 足したことの知らせを、書き終えたと記録する。書いたときも、書かないと決めたときも、同じである。
+  const settleAdded = (issueId: string, at: Date) => {
+    db.update(githubIssues)
+      .set({ addedNoticeAt: at })
+      .where(
+        and(
+          eq(githubIssues.githubNodeId, issueId),
+          eq(githubIssues.disposition, ADDED),
+          isNull(githubIssues.addedNoticeAt),
+        ),
+      )
+      .run();
+  };
 
   return {
     findRecords(ids) {
@@ -166,6 +184,8 @@ export function createSqliteIssueIntakeStore(
           notice: { kind: "added", ...row } satisfies PendingNotice,
         }));
       // 断った Issue のうち、知らせる理由で、その理由をまだ知らせていないもの。
+      // 理由を読み戻せない行は、飛ばして知らせる。1行のために、ほかの知らせを止めない。
+      const broken = new Set<string>();
       const declined = db
         .select({
           issueId: githubIssues.githubNodeId,
@@ -199,22 +219,32 @@ export function createSqliteIssueIntakeStore(
           ),
         )
         .all()
-        .map((row) => {
+        .flatMap((row) => {
           const { reason } = row;
           if (reason === null || !isIssueDeclineReason(reason)) {
-            throw new Error(
-              `Invalid github issue row ${row.issueId}: declineReason invalid_value`,
-            );
+            broken.add(row.issueId);
+            if (!reported.has(row.issueId)) {
+              reported.add(row.issueId);
+              report(
+                `Invalid github issue row ${row.issueId}: declineReason invalid_value`,
+              );
+            }
+            return [];
           }
-          return {
-            decidedAt: row.decidedAt,
-            notice: {
-              kind: "declined",
-              ...row,
-              reason,
-            } satisfies PendingNotice,
-          };
+          return [
+            {
+              decidedAt: row.decidedAt,
+              notice: {
+                kind: "declined",
+                ...row,
+                reason,
+              } satisfies PendingNotice,
+            },
+          ];
         });
+      for (const id of reported) {
+        if (!broken.has(id)) reported.delete(id);
+      }
       // 決めた時刻の古い順に並べる。同じ時刻なら、Issue の ID の順にする。
       return [...added, ...declined]
         .sort(
@@ -227,16 +257,7 @@ export function createSqliteIssueIntakeStore(
 
     markNoticed(notice, at) {
       if (notice.kind === "added") {
-        db.update(githubIssues)
-          .set({ addedNoticeAt: at })
-          .where(
-            and(
-              eq(githubIssues.githubNodeId, notice.issueId),
-              eq(githubIssues.disposition, ADDED),
-              isNull(githubIssues.addedNoticeAt),
-            ),
-          )
-          .run();
+        settleAdded(notice.issueId, at);
         return;
       }
       // 書いている間に、別の理由で断り直されていたら、記録しない。その理由は、まだ知らせていない。
@@ -264,6 +285,26 @@ export function createSqliteIssueIntakeStore(
         },
         { behavior: "immediate" },
       );
+    },
+
+    markSkipped(notice, at) {
+      if (notice.kind === "added") {
+        // 足したことの知らせは、書き終えたときと同じに、時刻を書く。書かない知らせは、その知らせが1回きりだから。
+        settleAdded(notice.issueId, at);
+        return;
+      }
+      // 断った理由の知らせは、記録を書かず、知らせる印だけを下ろす。理由は、知らせ終えていない。
+      // 書いている間に別の理由で断り直されていたら、その理由の印は、下ろさない。
+      db.update(githubIssues)
+        .set({ declineNoticeDue: false })
+        .where(
+          and(
+            eq(githubIssues.githubNodeId, notice.issueId),
+            eq(githubIssues.disposition, DECLINED),
+            eq(githubIssues.declineReason, notice.reason),
+          ),
+        )
+        .run();
     },
 
     listUnstartedItems() {

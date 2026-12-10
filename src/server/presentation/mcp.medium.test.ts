@@ -109,7 +109,7 @@ beforeEach(async () => {
       runs: runRepository,
       inputRequests: createSqliteInputRequestRepository(db),
       changeRequests: createSqliteChangeRequestRepository(db),
-      issues: createSqliteIssueIntakeStore(db),
+      issues: createSqliteIssueIntakeStore(db, () => {}),
       blocks,
       holds: createCommentIntakeHolds(),
       conflicts: pullRequestConflicts,

@@ -22,10 +22,12 @@ const LATER = new Date("2026-12-09T14:00:00.000Z");
 
 let db: AppDatabase;
 let store: IssueIntakeStore;
+let reports: string[];
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  store = createSqliteIssueIntakeStore(db);
+  reports = [];
+  store = createSqliteIssueIntakeStore(db, (message) => reports.push(message));
   // Issue のリポジトリは、生きているプロダクトに、同じ GitHub の ID で登録してある。
   const products = createSqliteProductRepository(db);
   products.add({ id: "p1", name: "Blog", createdAt: NOW, updatedAt: NOW });
@@ -525,13 +527,50 @@ describe("listPendingNotices for a declined Issue", () => {
     ).toEqual(["I_a", "I_b"]);
   });
 
-  test("throws for a stored reason that is not known", () => {
+  test("lists the other notices when a stored reason is not known", () => {
+    store.recordDeclined(issue("I_1"), decision);
+    store.recordDeclined(issue("I_2"), decision);
+    db.run(
+      sql`UPDATE github_issues SET decline_reason = 'other' WHERE github_node_id = 'I_1'`,
+    );
+
+    expect(
+      store.listPendingNotices().map((pending) => pending.issueId),
+    ).toEqual(["I_2"]);
+  });
+
+  test("reports a stored reason that is not known", () => {
     store.recordDeclined(issue(), decision);
     db.run(sql`UPDATE github_issues SET decline_reason = 'other'`);
 
-    expect(() => store.listPendingNotices()).toThrow(
+    store.listPendingNotices();
+
+    expect(reports).toEqual([
       "Invalid github issue row I_1: declineReason invalid_value",
-    );
+    ]);
+  });
+
+  test("reports a stored reason that is not known only once", () => {
+    store.recordDeclined(issue(), decision);
+    db.run(sql`UPDATE github_issues SET decline_reason = 'other'`);
+
+    store.listPendingNotices();
+    store.listPendingNotices();
+
+    expect(reports).toHaveLength(1);
+  });
+
+  test("reports the row again after it was repaired and broke again", () => {
+    store.recordDeclined(issue(), decision);
+    db.run(sql`UPDATE github_issues SET decline_reason = 'other'`);
+    store.listPendingNotices();
+    db.run(sql`UPDATE github_issues SET decline_reason = 'edited_by_other'`);
+    store.listPendingNotices();
+    db.run(sql`UPDATE github_issues SET decline_reason = 'other'`);
+
+    store.listPendingNotices();
+
+    expect(reports).toHaveLength(2);
   });
 
   test("does not record a reason as told when the Issue was declined for another reason while it was written", () => {
@@ -568,6 +607,84 @@ describe("markNoticed", () => {
 
     expect(db.values(sql`SELECT added_notice_at FROM github_issues`)).toEqual([
       [LATER.getTime()],
+    ]);
+  });
+});
+
+describe("markSkipped", () => {
+  const decision = {
+    reason: "edited_by_other",
+    labeledAt: LABELED_AT,
+    at: NOW,
+    notice: true,
+  } as const;
+
+  function firstPending() {
+    const [notice] = store.listPendingNotices();
+    if (notice === undefined) throw new Error("no notice");
+    return notice;
+  }
+
+  test("stops listing the notice of an added Issue", () => {
+    add();
+
+    store.markSkipped(firstPending(), LATER);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("keeps the time that the notice of an added Issue was settled", () => {
+    add();
+
+    store.markSkipped(firstPending(), LATER);
+
+    expect(db.values(sql`SELECT added_notice_at FROM github_issues`)).toEqual([
+      [LATER.getTime()],
+    ]);
+  });
+
+  test("stops listing the notice of a declined Issue", () => {
+    store.recordDeclined(issue(), decision);
+
+    store.markSkipped(firstPending(), LATER);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("does not record the reason of a declined Issue as told", () => {
+    store.recordDeclined(issue(), decision);
+
+    store.markSkipped(firstPending(), LATER);
+
+    expect(db.values(sql`SELECT count(*) FROM github_issue_notices`)).toEqual([
+      [0],
+    ]);
+  });
+
+  test("lists the same reason when the Issue is labeled and declined again with a notice", () => {
+    store.recordDeclined(issue(), decision);
+    store.markSkipped(firstPending(), LATER);
+
+    store.recordDeclined(issue(), {
+      ...decision,
+      labeledAt: LATER_LABELED_AT,
+      at: LATER,
+    });
+
+    expect(store.listPendingNotices().map((pending) => pending.kind)).toEqual([
+      "declined",
+    ]);
+  });
+
+  test("keeps the notice of another reason that came in while it was skipped", () => {
+    store.recordDeclined(issue(), decision);
+    const notice = firstPending();
+    store.recordDeclined(issue(), { ...decision, reason: "title_too_long" });
+
+    store.markSkipped(notice, LATER);
+
+    expect(store.listPendingNotices().map((pending) => pending.kind)).toEqual([
+      "declined",
     ]);
   });
 });

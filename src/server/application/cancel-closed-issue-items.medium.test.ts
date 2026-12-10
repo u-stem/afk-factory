@@ -39,7 +39,7 @@ beforeEach(() => {
     githubId: ISSUE.repositoryId,
     createdAt: NOW,
   });
-  createSqliteIssueIntakeStore(db).addItem({
+  createSqliteIssueIntakeStore(db, () => {}).addItem({
     item: {
       id: "item-1",
       title: "Add search",
@@ -65,7 +65,7 @@ afterEach(() => {
 function round() {
   return createCancelClosedIssueItems({
     settings: createSqliteFactorySettingsRepository(db),
-    store: createSqliteIssueIntakeStore(db),
+    store: createSqliteIssueIntakeStore(db, () => {}),
     github: {
       readIssueStates: async (ids) => ({
         ok: true,

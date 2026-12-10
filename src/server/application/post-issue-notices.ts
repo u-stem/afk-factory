@@ -43,7 +43,7 @@ function keyOf(notice: PendingNotice): string {
  *   同じ理由は、1つの Issue に1回までである(`IssueIntakeStore`)
  * Issue からの追加が切れていれば、何もしない。
  * 書き終えていない知らせは、保存先が覚えている(`IssueIntakeStore.listPendingNotices`)。回ごとに、1つの知らせを、1回までだけ試す。
- * 次の知らせは、書かずに、書き終えたことにする。
+ * 次の知らせは、書かずに、もう試さないことにする(`IssueIntakeStore.markSkipped`)。足したことの知らせは、書き終えたことにする。断った理由は、知らせ終えた理由にしない。付け直して、また知らせると決めれば、知らせる。
  * - 足すか断るかを決めてから、`NOTICE_EXPIRY_MS` を過ぎたもの。書けないまま何週間も過ぎた後に、書かない
  * - 足したことの知らせで、Issue が閉じられたために、作業項目が中止になったもの
  * 書いた後に、記録を書く前に、サーバーが止まると、記録が残らず、起動し直した後に、同じコメントをもう一度書くことがある。受け入れている。
@@ -65,7 +65,10 @@ export function createPostIssueNotices(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly store: Pick<
     IssueIntakeStore,
-    "listPendingNotices" | "markNoticed" | "wasCanceledForClosedIssue"
+    | "listPendingNotices"
+    | "markNoticed"
+    | "markSkipped"
+    | "wasCanceledForClosedIssue"
   >;
   readonly github: Pick<GithubIssues, "commentOnIssue">;
   readonly clock: Clock;
@@ -79,10 +82,19 @@ export function createPostIssueNotices(deps: {
   // 断られたことをログに書いた知らせ。書けたら忘れる。
   const loggedRejections = new Set<string>();
 
-  const settle = (notice: PendingNotice) => {
-    deps.store.markNoticed(notice, deps.clock.now());
+  const forget = (notice: PendingNotice) => {
     lastTried.delete(keyOf(notice));
     loggedRejections.delete(keyOf(notice));
+  };
+  // 書けた(か、書けたか分からない)知らせを、書き終えたと記録する。
+  const settle = (notice: PendingNotice) => {
+    deps.store.markNoticed(notice, deps.clock.now());
+    forget(notice);
+  };
+  // 書かない知らせを、もう試さないと記録する。断った理由は、知らせ終えた理由にしない(`IssueIntakeStore.markSkipped`)。
+  const skip = (notice: PendingNotice) => {
+    deps.store.markSkipped(notice, deps.clock.now());
+    forget(notice);
   };
 
   // 書かずに、書き終えたことにする知らせか。書かない理由を返す。書くなら undefined。
@@ -105,9 +117,9 @@ export function createPostIssueNotices(deps: {
   async function post(notice: PendingNotice): Promise<boolean> {
     const where = `${notice.repository}#${notice.number}`;
     const body = bodyOf(notice);
-    // 知らせない理由は、保存先が返さない。返ってきても、書かずに、書き終えたことにして、毎回の回で数えないようにする。
+    // 知らせない理由は、保存先が返さない。返ってきても、書かずに、もう試さないことにして、毎回の回で数えないようにする。
     if (body === undefined) {
-      settle(notice);
+      skip(notice);
       return false;
     }
     lastTried.set(keyOf(notice), deps.clock.now().getTime());
@@ -156,7 +168,7 @@ export function createPostIssueNotices(deps: {
       try {
         const reason = skipReason(notice);
         if (reason !== undefined) {
-          settle(notice);
+          skip(notice);
           deps.log(
             `Did not write the ${notice.kind} comment on the Issue ${notice.repository}#${notice.number}: ${reason}`,
           );

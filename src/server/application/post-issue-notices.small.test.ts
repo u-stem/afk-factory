@@ -69,6 +69,7 @@ function declined(
 
 let pending: PendingNotice[];
 let noticed: string[];
+let skipped: string[];
 let posts: { issueId: string; body: string }[];
 let pauses: number[];
 let logs: string[];
@@ -81,6 +82,7 @@ let closedItems: string[];
 beforeEach(() => {
   pending = [];
   noticed = [];
+  skipped = [];
   posts = [];
   pauses = [];
   logs = [];
@@ -94,14 +96,25 @@ beforeEach(() => {
 function round() {
   const store: Pick<
     IssueIntakeStore,
-    "listPendingNotices" | "markNoticed" | "wasCanceledForClosedIssue"
+    | "listPendingNotices"
+    | "markNoticed"
+    | "markSkipped"
+    | "wasCanceledForClosedIssue"
   > = {
     wasCanceledForClosedIssue: (workItemId) => closedItems.includes(workItemId),
     listPendingNotices: () =>
-      pending.filter((notice) => !noticed.includes(notice.issueId)),
+      pending.filter(
+        (notice) =>
+          !noticed.includes(notice.issueId) &&
+          !skipped.includes(notice.issueId),
+      ),
     markNoticed: (notice) => {
       if (storeFails) throw new Error("store failed");
       noticed.push(notice.issueId);
+    },
+    markSkipped: (notice) => {
+      if (storeFails) throw new Error("store failed");
+      skipped.push(notice.issueId);
     },
   };
   const github: Pick<GithubIssues, "commentOnIssue"> = {
@@ -172,12 +185,12 @@ describe("createPostIssueNotices", () => {
     expect(posts).toEqual([]);
   });
 
-  test("records a reason that has no text so that it is not listed again", async () => {
+  test("skips a reason that has no text so that it is not listed again", async () => {
     pending = [declined("I_1", "labeled_by_other")];
 
     await round()();
 
-    expect(noticed).toEqual(["I_1"]);
+    expect({ noticed, skipped }).toEqual({ noticed: [], skipped: ["I_1"] });
   });
 
   test("records that the notice was written", async () => {
@@ -336,14 +349,15 @@ describe("createPostIssueNotices", () => {
 describe("a notice that is not written", () => {
   const OLD = new Date(NOW.getTime() - NOTICE_EXPIRY_MS - 1);
 
-  test("is settled without a post when it is older than the limit", async () => {
+  test("is skipped without a post when it is older than the limit", async () => {
     pending = [added("I_1", 1, OLD)];
 
     await round()();
 
-    expect({ posts: posts.length, noticed }).toEqual({
+    expect({ posts: posts.length, noticed, skipped }).toEqual({
       posts: 0,
-      noticed: ["I_1"],
+      noticed: [],
+      skipped: ["I_1"],
     });
   });
 
@@ -355,14 +369,15 @@ describe("a notice that is not written", () => {
     expect(posts).toHaveLength(1);
   });
 
-  test("is settled without a post for a reason of a decline that is old", async () => {
+  test("is skipped without a post for a reason of a decline that is old", async () => {
     pending = [declined("I_1", "edited_by_other", OLD)];
 
     await round()();
 
-    expect({ posts: posts.length, noticed }).toEqual({
+    expect({ posts: posts.length, noticed, skipped }).toEqual({
       posts: 0,
-      noticed: ["I_1"],
+      noticed: [],
+      skipped: ["I_1"],
     });
   });
 
@@ -379,15 +394,16 @@ describe("a notice that is not written", () => {
     expect(posts.map((post) => post.issueId)).toEqual(["I_new"]);
   });
 
-  test("is settled without a post when the work item was canceled because its Issue is closed", async () => {
+  test("is skipped without a post when the work item was canceled because its Issue is closed", async () => {
     pending = [added("I_1", 5)];
     closedItems = ["item-5"];
 
     await round()();
 
-    expect({ posts: posts.length, noticed }).toEqual({
+    expect({ posts: posts.length, noticed, skipped }).toEqual({
       posts: 0,
-      noticed: ["I_1"],
+      noticed: [],
+      skipped: ["I_1"],
     });
   });
 

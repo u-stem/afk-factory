@@ -156,6 +156,19 @@ export interface IssueIntakeStore {
   markNoticed(notice: PendingNotice, at: Date): void;
 
   /**
+   * 知らせを、書かずに、もう試さないと記録する。古くなったときなど、書かないと決めたときに呼ぶ。
+   *
+   * 足したことの知らせは、書き終えたときと同じに記録する(`markNoticed`)。1回きりの知らせだからである。
+   * 断った理由の知らせは、知らせる印(`recordDeclined` の `notice`)だけを下ろし、知らせ終えた理由は記録しない。
+   * 理由は、書いていないので、ラベルを付け直して、また知らせると決めれば、知らせる。
+   * 下ろすときに、断った理由が変わっていれば、下ろさない。
+   *
+   * @param notice 書かないと決めた知らせ。
+   * @param at 決めた時刻。
+   */
+  markSkipped(notice: PendingNotice, at: Date): void;
+
+  /**
    * 着手していない、Issue から足した作業項目を返す。
    *
    * 次のすべてを満たす項目である。
