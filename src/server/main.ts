@@ -60,6 +60,7 @@ import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import { createRequestChanges } from "@/server/application/request-changes";
+import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -919,6 +920,16 @@ const apiUseCases: ApiUseCases = {
   requestChanges: createRequestChanges({
     workItems: repository,
     runs: runRepository,
+    changeRequests: changeRequestRepository,
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
+    onMayStart: startSoon,
+  }),
+  // 衝突の印がある PR にだけ、衝突の解消の依頼を並べる。実行の始め方は修正依頼と同じ。
+  requestConflictResolution: createRequestConflictResolution({
+    workItems: repository,
+    runs: runRepository,
+    conflicts: pullRequestConflicts,
     changeRequests: changeRequestRepository,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,

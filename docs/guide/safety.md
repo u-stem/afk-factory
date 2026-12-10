@@ -85,7 +85,7 @@ MCP の入口（[mcp.md](./mcp.md)）を登録すると、あなたの別の Cla
   - `afkctl auto on` で、自動進行を入れられます
   - `afkctl add` には、MCP の入口にある終わっていない項目の上限がありません
     - 保留にしなければ、積んだ項目は、自動進行が入っていれば、あなたが見る前に始まります
-  - `afkctl request-changes` で、修正依頼を出せます
+  - `afkctl request-changes` と `afkctl resolve-conflict` で、修正依頼を出せます
     - 修正依頼は、主な指標で人の手として数えます（[metrics.md](./metrics.md) の「修正依頼」）
     - エージェントが打つと、エージェントの依頼が、人の手として数えられます
   - `afkctl confirm` で、確認待ちの調査を完了にできます
@@ -166,10 +166,12 @@ MCP の入口（[mcp.md](./mcp.md)）を登録すると、あなたの別の Cla
   - PR の確認待ちの上限と、新しく着手しない使用率には、止められません
   - GitHub のコメントだけの依頼は、自動進行が切れていると、始まりません
   - 1つの項目に出せる回数の上限は、ありません
-- シェルを使えるエージェントは、`afkctl request-changes` か HTTP の API で、修正依頼を出せます
+- シェルを使えるエージェントは、修正依頼を出せます
+  - 出し方は、`afkctl request-changes` と `afkctl resolve-conflict` です
+  - HTTP の API でも、出せます
   - 自動進行を切った後も、実行を続けさせられます
   - 承認済みの PR や、自動マージの PR に、コミットを足させられます
-  - 防ぐには、`afkctl request-changes` を、許可に入れないでください（上の節）
+  - 防ぐには、`afkctl request-changes` と `afkctl resolve-conflict` を、許可に入れないでください（上の節）
 - 修正の実行が走査するのは、その実行が足したコミットだけです
   - 実行を始める前に、人が push したコミットは、走査しません
 

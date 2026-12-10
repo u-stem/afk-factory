@@ -137,6 +137,7 @@ ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl
 | `afkctl retry <項目>...`                                    | 失敗か中止の項目と、確認待ちの調査を、待機中に戻してやり直す                  |
 | `afkctl confirm <項目> --run <回>`                          | 確認待ちの調査を、結果を読んで完了にする                                      |
 | `afkctl request-changes <項目> --content <文>`              | 確認待ちの PR の修正や、質問を依頼する                                        |
+| `afkctl resolve-conflict <項目>`                            | 確認待ちの PR の、既定のブランチとの衝突の解消を頼む                          |
 | `afkctl withdraw-change-request <項目>...`                  | 実行を始めていない修正依頼を、取り下げる                                      |
 | `afkctl close-and-retry <項目> --pr <番号> --reason <理由>` | 確認待ちの PR を閉じて、最初からやり直す                                      |
 | `afkctl delete <項目>...`                                   | 項目を削除する。戻せる期間は、[data.md](./data.md) の「増え方と片付け」にある |
@@ -317,6 +318,7 @@ cat spec.md | afkctl add 仕様を実装する --description-file -
 afkctl request-changes 16 --content "ヘルパーの名前を findPosts に直す"
 afkctl request-changes 16 --content-file review.md
 cat review.md | afkctl request-changes 16 --content-file -
+afkctl resolve-conflict 16
 afkctl withdraw-change-request 16
 ```
 
@@ -360,7 +362,18 @@ afkctl withdraw-change-request 16
   - 取り下げられるのは、実行を始めていない依頼だけです
   - 実行を始めた依頼は、取り下げられません
   - 取り下げる依頼がなければ、終了コード 1 で止まります
-- MCP の入口には、この2つの操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
+- `afkctl resolve-conflict` は、PR が既定のブランチと衝突している項目に、衝突の解消を頼みます
+  - 項目を1つだけ指します
+  - 内容は渡しません
+  - 衝突の解消の依頼は、修正依頼の1つです
+    - 実行を始めていない依頼があるときは、その依頼に足します
+    - 衝突の解消を頼んである項目に、もう一度頼んでも、何も足さずに成功します
+  - 次のときは、今の状態を添えて、終了コード 1 で止まります
+    - PR が、既定のブランチと衝突していないとき
+    - 項目が PR の確認待ちでないとき
+    - 項目が初期設定のとき
+  - 解消の流れは、[change-requests.md](./change-requests.md) の「PR が既定のブランチと衝突したとき」にあります
+- MCP の入口には、修正依頼を出す操作、取り下げる操作、衝突の解消を頼む操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
 
 ### PR を閉じてやり直す
 
@@ -606,8 +619,9 @@ eval "$(afkctl completion bash)"
   - 引いた文字列は、端末の制御に使える文字を除き、1行にして渡します
   - 補完のたびに `afkctl` を1回起動します
   - `afkctl retry` は失敗した項目と中止した項目、`afkctl uncancel` は中止した項目の番号を出します
-  - 次の3つは、PR の確認待ちの項目の番号を出します
+  - 次の4つは、PR の確認待ちの項目の番号を出します
     - `afkctl request-changes`
+    - `afkctl resolve-conflict`
     - `afkctl withdraw-change-request`
     - `afkctl close-and-retry`
     - ほかの項目の番号は、終わっていない項目です

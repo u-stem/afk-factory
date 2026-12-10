@@ -51,6 +51,7 @@ import type { ReleaseWorkItem } from "@/server/application/release-work-item";
 import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
 import type { RequestChanges } from "@/server/application/request-changes";
+import type { RequestConflictResolution } from "@/server/application/request-conflict-resolution";
 import type { RestoreProduct } from "@/server/application/restore-product";
 import type { RestoreRepository } from "@/server/application/restore-repository";
 import type { RestoreWorkItem } from "@/server/application/restore-work-item";
@@ -137,6 +138,7 @@ export type ApiUseCases = {
   readonly approvePush: ApprovePush;
   readonly recordCloseReason: RecordCloseReason;
   readonly requestChanges: RequestChanges;
+  readonly requestConflictResolution: RequestConflictResolution;
   readonly withdrawChangeRequest: WithdrawChangeRequest;
 };
 
@@ -878,6 +880,19 @@ export function createApi(useCases: ApiUseCases) {
           const errors: readonly ApiFieldError[] = result.errors;
           return c.json({ errors }, 400);
         }
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/conflict-resolution",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      (c) => {
+        const result = useCases.requestConflictResolution(
+          c.req.valid("param").id,
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(conflict(result.reason), 409);
       },
     )

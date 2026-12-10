@@ -8,6 +8,7 @@ import {
 import { addCommand } from "@/cli/commands/add";
 import {
   requestChangesCommand,
+  resolveConflictCommand,
   withdrawChangeRequestCommand,
 } from "@/cli/commands/change-request";
 import { closeAndRetryCommand } from "@/cli/commands/close-and-retry";
@@ -36,6 +37,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   moveCommand,
   ...actionCommands,
   requestChangesCommand,
+  resolveConflictCommand,
   withdrawChangeRequestCommand,
   closeAndRetryCommand,
   confirmCommand,

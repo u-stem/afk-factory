@@ -1,0 +1,318 @@
+import { describe, expect, test } from "bun:test";
+
+import { marksOf } from "@/server/application/change-request-marks.test-support";
+import type { NewChangeRequest } from "@/server/application/ports/change-request-repository";
+import type { InReviewRun } from "@/server/application/ports/run-repository";
+import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
+import {
+  type ChangeRequest,
+  CONFLICT_ENTRY_BODY,
+  type NewChangeRequestEntry,
+} from "@/server/domain/change-request";
+import type {
+  WorkItem,
+  WorkItemKind,
+  WorkItemStatus,
+} from "@/server/domain/work-item";
+
+const NOW = new Date("2026-12-10T09:00:00.000Z");
+
+function item(
+  status: WorkItemStatus,
+  kind: WorkItemKind = "feature",
+): WorkItem {
+  return {
+    id: "item-1",
+    source: "ui",
+    number: 12,
+    title: "Add search",
+    kind,
+    description: "",
+    productId: null,
+    repository: null,
+    status,
+    createdAt: NOW,
+    updatedAt: NOW,
+    position: 0,
+    effectiveProductId: null,
+  };
+}
+
+function run(id: string, workItemId: string): InReviewRun {
+  return {
+    extensionRepository: null,
+    extensionSha: null,
+    id,
+    workItemId,
+    attempt: 1,
+    repository: "acme/web",
+    branch: `feature/afk-${id}`,
+    startedAt: NOW,
+    startSha: "a".repeat(40),
+    phase: "publishing",
+    fixCount: 0,
+    result: "succeeded",
+    failureKind: null,
+    failureDetail: null,
+    failedCheck: null,
+    finishedAt: NOW,
+    activeMs: 1000,
+    costUsd: 1,
+    sessionId: "session-1",
+    prNumber: 7,
+    prUrl: "https://github.com/acme/web/pull/7",
+    extensions: null,
+    pauseReason: null,
+    pausedAt: null,
+    resumeAt: null,
+    resumeRequestedAt: null,
+    pausedMs: 0,
+    defaultBranch: "trunk",
+    heldSha: null,
+    heldAt: null,
+    pushAllowedSha: null,
+    pushAllowedAt: null,
+    closeReason: null,
+    humanCommitCount: null,
+    originRunId: null,
+    baseSha: null,
+    pushedSha: null,
+    report: null,
+    reportUnreadable: false,
+    targetSha: null,
+    conflictHeadSha: null,
+    workItemKind: "feature",
+  };
+}
+
+function conflictEntry(id: string): NewChangeRequestEntry {
+  return { id, kind: "conflict", github: null, body: CONFLICT_ENTRY_BODY };
+}
+
+function queuedWith(...entries: NewChangeRequestEntry[]): ChangeRequest {
+  return {
+    id: "req-queued",
+    workItemId: "item-1",
+    originRunId: "run-1",
+    entries: entries.map((entry) => ({ ...entry, reply: null })),
+    requestedAt: NOW,
+    runId: null,
+    withdrawnAt: null,
+  };
+}
+
+type Options = {
+  /** null なら項目がない。 */
+  readonly stored?: WorkItem | null;
+  readonly inReview?: readonly InReviewRun[];
+  /** PR が衝突していると印を付けた、PR を作った実行。省くと、`run-1`。 */
+  readonly marked?: readonly string[];
+  /** 並んでいる依頼。あれば、中身を足す。 */
+  readonly queued?: ChangeRequest;
+  /** 並んでいる依頼の中身が、上限に達している。 */
+  readonly full?: boolean;
+  /** 実行を始めた依頼。新しい順。 */
+  readonly started?: readonly ChangeRequest[];
+};
+
+function setup(options: Options = {}) {
+  const { stored = item("in_review"), inReview = [run("run-1", "item-1")] } =
+    options;
+  const marked = options.marked ?? ["run-1"];
+  const added: NewChangeRequest[] = [];
+  const appended: NewChangeRequestEntry[][] = [];
+  const ids = ["entry-1", "req-1", "carried-1"];
+  const nudges = { count: 0 };
+  const request = createRequestConflictResolution({
+    workItems: { findById: (id) => (stored?.id === id ? stored : undefined) },
+    runs: { listInReview: () => inReview, findById: () => undefined },
+    conflicts: { has: (originRunId) => marked.includes(originRunId) },
+    changeRequests: {
+      add: (added_) => {
+        added.push(added_);
+      },
+      appendToQueued: (_id, entries) => {
+        if (options.queued === undefined) return "none";
+        if (options.full === true) return "full";
+        appended.push([...entries]);
+        return "appended";
+      },
+      findQueued: () => options.queued,
+      listMarksByPullRequest: (_id, originRunId) =>
+        marksOf(options.started ?? [], originRunId),
+      findByRunId: (runId) =>
+        options.started?.find((started) => started.runId === runId),
+    },
+    clock: { now: () => NOW },
+    idGenerator: { generate: () => ids.shift() ?? "unexpected" },
+    onMayStart: () => {
+      nudges.count += 1;
+    },
+  });
+  return { request, added, appended, nudges };
+}
+
+describe("createRequestConflictResolution", () => {
+  test("returns ok when it queued the request", () => {
+    expect(setup().request("item-1")).toEqual({ ok: true });
+  });
+
+  test("adds a request with one conflict entry that has the fixed body, to the run that created the pull request", () => {
+    const { request, added } = setup();
+
+    request("item-1");
+
+    expect(added).toEqual([
+      {
+        id: "req-1",
+        workItemId: "item-1",
+        originRunId: "run-1",
+        entries: [conflictEntry("entry-1")],
+        requestedAt: NOW,
+      },
+    ]);
+  });
+
+  test("asks the start check to run once, as a request typed on the screen does", () => {
+    const { request, nudges } = setup();
+
+    request("item-1");
+
+    expect(nudges.count).toBe(1);
+  });
+
+  test("adds the entry to the queued request of other entries", () => {
+    const { request, appended, added } = setup({
+      queued: queuedWith({
+        id: "typed",
+        kind: "screen",
+        github: null,
+        body: "Fix it",
+      }),
+    });
+
+    request("item-1");
+
+    expect([appended, added]).toEqual([[[conflictEntry("entry-1")]], []]);
+  });
+
+  test("does not ask the start check to run when it only added to the queued request", () => {
+    const { request, nudges } = setup({
+      queued: queuedWith({
+        id: "typed",
+        kind: "screen",
+        github: null,
+        body: "Fix it",
+      }),
+    });
+
+    request("item-1");
+
+    expect(nudges.count).toBe(0);
+  });
+
+  describe("a resolution that is already asked for", () => {
+    const ASKED = queuedWith(conflictEntry("asked"));
+
+    test("returns ok", () => {
+      expect(setup({ queued: ASKED }).request("item-1")).toEqual({ ok: true });
+    });
+
+    test("does not add a second entry or a second request", () => {
+      const { request, appended, added } = setup({ queued: ASKED });
+
+      request("item-1");
+
+      expect([appended, added]).toEqual([[], []]);
+    });
+
+    test("does not ask the start check to run again", () => {
+      const { request, nudges } = setup({ queued: ASKED });
+
+      request("item-1");
+
+      expect(nudges.count).toBe(0);
+    });
+
+    test("asks again after the run of the request started and failed, since it is no longer queued", () => {
+      const { request, added } = setup({
+        started: [
+          {
+            ...queuedWith(conflictEntry("asked")),
+            runId: "run-revision",
+          },
+        ],
+      });
+
+      request("item-1");
+
+      expect(added).toHaveLength(1);
+    });
+  });
+
+  test("returns not_conflicting, and writes nothing, when the pull request is not marked as conflicting", () => {
+    const { request, added, appended, nudges } = setup({ marked: [] });
+
+    expect([request("item-1"), added, appended, nudges.count]).toEqual([
+      { ok: false, reason: "not_conflicting" },
+      [],
+      [],
+      0,
+    ]);
+  });
+
+  test("does not take the mark of another pull request of the item", () => {
+    expect(setup({ marked: ["run-old"] }).request("item-1")).toEqual({
+      ok: false,
+      reason: "not_conflicting",
+    });
+  });
+
+  test("returns not_found when the item does not exist", () => {
+    expect(setup({ stored: null }).request("item-1")).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+  });
+
+  test.each<[WorkItemStatus]>([
+    ["todo"],
+    ["running"],
+    ["paused"],
+    ["failed"],
+    ["canceled"],
+    ["done"],
+  ])("returns not_change_requestable for an item that is %s", (status) => {
+    expect(setup({ stored: item(status) }).request("item-1")).toEqual({
+      ok: false,
+      reason: "not_change_requestable",
+    });
+  });
+
+  test("returns setup_not_change_requestable for a setup item, which cannot be revised", () => {
+    expect(
+      setup({ stored: item("in_review", "setup") }).request("item-1"),
+    ).toEqual({ ok: false, reason: "setup_not_change_requestable" });
+  });
+
+  test("returns not_change_requestable when no run created the pull request", () => {
+    expect(setup({ inReview: [] }).request("item-1")).toEqual({
+      ok: false,
+      reason: "not_change_requestable",
+    });
+  });
+
+  test("returns change_request_full when the queued request has no room", () => {
+    expect(
+      setup({
+        queued: queuedWith({
+          id: "typed",
+          kind: "screen",
+          github: null,
+          body: "x",
+        }),
+        full: true,
+      }).request("item-1"),
+    ).toEqual({ ok: false, reason: "change_request_full" });
+  });
+});

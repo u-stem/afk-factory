@@ -187,6 +187,17 @@ describe("afkctl against a real server", () => {
     ]);
   });
 
+  test("refuses a conflict resolution for an item that is not in review", async () => {
+    const number = await addItem("確認待ちでない項目");
+
+    const requested = await run(["resolve-conflict", String(number)]);
+
+    expect([requested.code, requested.stderr]).toEqual([
+      1,
+      "afkctl: この項目は今、衝突の解消を頼めません。\n  今の状態: 待機中\n",
+    ]);
+  });
+
   test("reads the change request from the standard input", async () => {
     const number = await addItem("標準入力で依頼する項目");
 

@@ -11,6 +11,8 @@ import {
   conflictText,
   requestConflictReasonOf,
   requestConflictText,
+  resolutionConflictReasonOf,
+  resolutionConflictText,
 } from "@/shared/action-conflict-text";
 
 const TEXTS: readonly (readonly [ConflictAction, string, string])[] = [
@@ -83,6 +85,52 @@ describe("requestConflictReasonOf", () => {
     ["a body that is a number", 409, undefined],
   ] as const)("reads %s", (_case, body, expected) => {
     expect(requestConflictReasonOf(body)).toBe(expected);
+  });
+});
+
+describe("resolutionConflictText", () => {
+  test.each([
+    ["not_conflicting", "PR は、既定のブランチと衝突していません。"],
+    ["not_change_requestable", "この項目は今、衝突の解消を頼めません。"],
+    [
+      "setup_not_change_requestable",
+      "初期設定の項目には、衝突の解消を頼めません。",
+    ],
+    [
+      "change_request_full",
+      "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度頼んでください。",
+    ],
+  ] as const)("says why the request was refused (%s)", (reason, text) => {
+    expect(resolutionConflictText(reason)).toBe(text);
+  });
+
+  test("falls back to the text of an item that cannot take a request", () => {
+    expect(resolutionConflictText(undefined)).toBe(
+      "この項目は今、衝突の解消を頼めません。",
+    );
+  });
+});
+
+describe("resolutionConflictReasonOf", () => {
+  test.each([
+    [
+      "the reason of a pull request that does not conflict",
+      { reason: "not_conflicting" },
+      "not_conflicting",
+    ],
+    [
+      "a reason shared with change requests",
+      { reason: "change_request_full" },
+      "change_request_full",
+    ],
+    ["a reason of another operation", { reason: "not_retryable" }, undefined],
+    ["a name of the object prototype", { reason: "toString" }, undefined],
+    ["a reason that is not a string", { reason: 409 }, undefined],
+    ["a body without a reason", { error: "conflict" }, undefined],
+    ["a body that is null", null, undefined],
+    ["a body that is a string", "not_conflicting", undefined],
+  ] as const)("reads %s", (_case, body, expected) => {
+    expect(resolutionConflictReasonOf(body)).toBe(expected);
   });
 });
 

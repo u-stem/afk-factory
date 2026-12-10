@@ -10,6 +10,8 @@ import {
   closeFailureCodeOf,
   type ConfirmConflict,
   confirmConflictOf,
+  type ResolutionConflictReason,
+  resolutionConflictReasonOf,
 } from "@/shared/action-conflict-text";
 import type {
   ApiFieldError,
@@ -82,6 +84,15 @@ type RequestChangesResult =
   | { readonly kind: "invalid"; readonly errors: FieldErrors }
   | { readonly kind: "conflict"; readonly reason: ConflictReason };
 
+/** 衝突の解消を頼んだ結果。`conflict` の `reason` は、API が 409 で返した理由の名前。知らない理由は undefined。 */
+type ResolveConflictResult =
+  | { readonly kind: "ok" }
+  | { readonly kind: "not_found" }
+  | {
+      readonly kind: "conflict";
+      readonly reason: ResolutionConflictReason | undefined;
+    };
+
 /** 並んでいる修正依頼を取り下げた結果。 */
 type WithdrawResult =
   | { readonly kind: "ok" }
@@ -141,6 +152,8 @@ export type AfkApi = {
     id: string,
     content: string,
   ) => Promise<RequestChangesResult>;
+  /** 確認待ちの項目の PR の、既定のブランチとの衝突を解消する依頼を並べる。修正依頼の1つで、出どころは、サーバーが人に決める。 */
+  readonly resolveConflict: (id: string) => Promise<ResolveConflictResult>;
   /** 確認待ちの項目の PR を閉じ、最初からやり直す。閉じた理由と、人が確かめた PR の番号は必須。 */
   readonly closeAndRetry: (
     id: string,
@@ -531,6 +544,24 @@ export function createClient(
       if (response.status === 409) {
         const body = await readJson(() => response.json(), status);
         return { kind: "conflict", reason: body.reason };
+      }
+      throw unexpected(status, base);
+    },
+    async resolveConflict(id) {
+      const response = await send(
+        (options) =>
+          items[":id"]["conflict-resolution"].$post(
+            { param: { id }, json: {} },
+            options,
+          ),
+        timeouts.write,
+      );
+      const status: number = response.status;
+      if (response.status === 204) return { kind: "ok" };
+      if (response.status === 404) return { kind: "not_found" };
+      if (response.status === 409) {
+        const body = await readJson(() => response.json(), status);
+        return { kind: "conflict", reason: resolutionConflictReasonOf(body) };
       }
       throw unexpected(status, base);
     },

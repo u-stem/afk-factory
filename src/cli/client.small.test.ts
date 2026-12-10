@@ -438,6 +438,54 @@ describe("requestChanges", () => {
   });
 });
 
+describe("resolveConflict", () => {
+  const ROUTE = `POST /api/work-items/${ID}/conflict-resolution`;
+
+  test("sends an empty body and returns ok on 204", async () => {
+    const { api, calls } = clientFor({ [ROUTE]: noContent() });
+
+    const result = await api.resolveConflict(ID);
+
+    expect([result, calls[0]?.body]).toEqual([{ kind: "ok" }, {}]);
+  });
+
+  test("returns not found on 404", async () => {
+    const { api } = clientFor({ [ROUTE]: json({ error: "Not Found" }, 404) });
+
+    expect(await api.resolveConflict(ID)).toEqual({ kind: "not_found" });
+  });
+
+  test("returns the reason of the conflict on 409", async () => {
+    const { api } = clientFor({
+      [ROUTE]: json({ error: "Conflict", reason: "not_conflicting" }, 409),
+    });
+
+    expect(await api.resolveConflict(ID)).toEqual({
+      kind: "conflict",
+      reason: "not_conflicting",
+    });
+  });
+
+  test("returns no reason for one it does not know", async () => {
+    const { api } = clientFor({
+      [ROUTE]: json({ error: "Conflict", reason: "not_withdrawable" }, 409),
+    });
+
+    expect(await api.resolveConflict(ID)).toEqual({
+      kind: "conflict",
+      reason: undefined,
+    });
+  });
+
+  test("fails on an unexpected status", async () => {
+    const { api } = clientFor({ [ROUTE]: json({}, 500) });
+
+    expect((await errorOf(api.resolveConflict(ID))).message).toContain(
+      "HTTP 500",
+    );
+  });
+});
+
 describe("closeAndRetry", () => {
   const ROUTE = `POST /api/work-items/${ID}/close-and-retry`;
 
@@ -764,6 +812,7 @@ describe("the time to wait", () => {
       "0.03 秒",
     ],
     ["requesting changes", (api) => api.requestChanges(ID, "a"), "0.02 秒"],
+    ["resolving a conflict", (api) => api.resolveConflict(ID), "0.02 秒"],
     [
       "withdrawing a request",
       (api) => api.withdrawChangeRequest(ID),

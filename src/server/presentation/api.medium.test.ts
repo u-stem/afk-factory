@@ -46,6 +46,7 @@ import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
 import { createRequestChanges } from "@/server/application/request-changes";
+import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -388,6 +389,14 @@ beforeEach(() => {
     requestChanges: createRequestChanges({
       workItems: repository,
       runs: runRepository,
+      changeRequests: changeRequestRepository,
+      onMayStart: () => {},
+      ...ports,
+    }),
+    requestConflictResolution: createRequestConflictResolution({
+      workItems: repository,
+      runs: runRepository,
+      conflicts: pullRequestConflicts,
       changeRequests: changeRequestRepository,
       onMayStart: () => {},
       ...ports,
@@ -2057,6 +2066,56 @@ describe("assembled change request API", () => {
 
   test("answers 404 for an unknown item", async () => {
     const response = await withdraw("0192ce07-8c4f-7d66-afec-2482b5c9b03c");
+
+    expect(response.status).toBe(404);
+  });
+
+  function requestResolution(id: string) {
+    return api.request(`/api/work-items/${id}/conflict-resolution`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: "{}",
+    });
+  }
+
+  test("queues a conflict entry for a pull request that conflicts", async () => {
+    const id = await addInReviewItem();
+    pullRequestConflicts.set("run-1", true);
+
+    await requestResolution(id);
+
+    expect(
+      db.values(sql`SELECT position, kind, body FROM change_request_entries`),
+    ).toEqual([
+      [0, "conflict", "PR と既定のブランチの衝突を解消してください。"],
+    ]);
+  });
+
+  test("answers 204 for a pull request that conflicts", async () => {
+    const id = await addInReviewItem();
+    pullRequestConflicts.set("run-1", true);
+
+    expect((await requestResolution(id)).status).toBe(204);
+  });
+
+  test("answers 409 when the pull request does not conflict", async () => {
+    const id = await addInReviewItem();
+
+    const response = await requestResolution(id);
+
+    expect({
+      status: response.status,
+      body: await response.json(),
+    }).toEqual({
+      status: 409,
+      body: { error: "Conflict", reason: "not_conflicting" },
+    });
+  });
+
+  test("answers 404 for an unknown item", async () => {
+    const response = await requestResolution(
+      "0192ce07-8c4f-7d66-afec-2482b5c9b03c",
+    );
 
     expect(response.status).toBe(404);
   });

@@ -102,6 +102,11 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // 修正依頼。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/change-request": { cli: true, mcp: "human_request" },
   "DELETE /work-items/:id/change-request": { cli: true, mcp: "human_request" },
+  // 衝突の解消の依頼は、修正依頼の1つである。エージェントが自分で作業を始められないよう、MCP の入口には出さない。
+  "POST /work-items/:id/conflict-resolution": {
+    cli: true,
+    mcp: "human_request",
+  },
 
   // プロダクトとリポジトリ。一覧(`GET /products`)だけが、外に出る。
   "GET /products": both("list_products"),
@@ -178,6 +183,7 @@ const API_USE_CASES: ApiUseCases = {
   approvePush: unused,
   recordCloseReason: unused,
   requestChanges: unused,
+  requestConflictResolution: unused,
   withdrawChangeRequest: unused,
 };
 
@@ -273,6 +279,7 @@ const CALLS: Readonly<{
   confirm: (api) => api.confirm(ID, ID),
   requestChanges: (api) => api.requestChanges(ID, "Rename the helper."),
   withdrawChangeRequest: (api) => api.withdrawChangeRequest(ID),
+  resolveConflict: (api) => api.resolveConflict(ID),
   listProducts: (api) => api.listProducts(),
   getFactory: (api) => api.getFactory(),
   getMetrics: (api) => api.getMetrics({ since: undefined, until: undefined }),
