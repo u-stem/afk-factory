@@ -20,7 +20,32 @@ export function sourceLabel(source: WorkItemSource): string | null {
 }
 
 /**
- * Issue を指す短い表記を作る。画面のリンクの文字と、`afkctl show` の行が使う。
+ * Issue を指す短い表記を、描き分ける3つの部分にする。
+ *
+ * 表記の形(`owner/name#12`)の SSOT である。画面のリンクは、所有者を淡く、名前を強く描くため、部分ごとに受ける。
+ * 所有者には、スラッシュを含める。つなぐと、`issueReference` と同じ文字になる。
+ *
+ * @param issue Issue のリポジトリの正式な表記(`owner/name`)と、番号。
+ * @returns 所有者(`owner/`)、名前(`name`)、番号(`#12`)。スラッシュがない表記は、すべて名前にする。
+ */
+export function issueReferenceParts(issue: {
+  readonly repository: string;
+  readonly number: number;
+}): {
+  readonly owner: string;
+  readonly name: string;
+  readonly number: string;
+} {
+  const slash = issue.repository.indexOf("/");
+  return {
+    owner: issue.repository.slice(0, slash + 1),
+    name: issue.repository.slice(slash + 1),
+    number: `#${issue.number}`,
+  };
+}
+
+/**
+ * Issue を指す短い表記を作る。`afkctl show` の行が使う。
  *
  * @param issue Issue のリポジトリの正式な表記(`owner/name`)と、番号。
  * @returns `owner/name#12` の形の表記。
@@ -29,5 +54,6 @@ export function issueReference(issue: {
   readonly repository: string;
   readonly number: number;
 }): string {
-  return `${issue.repository}#${issue.number}`;
+  const { owner, name, number } = issueReferenceParts(issue);
+  return `${owner}${name}${number}`;
 }

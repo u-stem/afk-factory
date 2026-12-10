@@ -118,7 +118,6 @@ import {
 } from "@/client/lib/config-issue-text";
 import { extensionIssueText } from "@/client/lib/extension-issue-text";
 import { firstHoldingCandidate } from "@/client/lib/focus-holder";
-import { splitFullName } from "@/client/lib/github-repository";
 import { listPathOfStatus, tabOfStatus } from "@/client/lib/list-tabs";
 import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 import {
@@ -145,7 +144,7 @@ import {
   type RunProgressNote,
   stallBandTextOf,
 } from "@/shared/run-labels";
-import { sourceLabel } from "@/shared/source-label";
+import { issueReferenceParts, sourceLabel } from "@/shared/source-label";
 import { ATTRIBUTE_LABELS, UNDECIDED_TEXT } from "@/shared/work-item-labels";
 
 // 属性の1行(`dt` と `dd` の組)を囲む `div` の形。列は `dl` の列をそのまま使う(subgrid)。ラベルの列の幅が、どの行でもそろうため。
@@ -501,14 +500,15 @@ function PullRequestProperty({
 }
 
 // 元の Issue へのリンク。所有者を淡く、名前を強く、番号を添えて出す。リポジトリのリンクと同じ見た目と開き方にする。
+// 文字の形は、`afkctl show` と同じ `issueReferenceParts` で決める。
 function IssueLink({ issue }: { issue: NonNullable<WorkItemDetail["issue"]> }) {
-  const { owner, name } = splitFullName(issue.repository);
+  const { owner, name, number } = issueReferenceParts(issue);
   return (
     <ExternalLink href={issue.url}>
       <span className="truncate">
         <span className="text-muted-foreground">{owner}</span>
         <span className="font-medium">{name}</span>
-        <span className="tabular-nums">#{issue.number}</span>
+        <span className="tabular-nums">{number}</span>
       </span>
     </ExternalLink>
   );
