@@ -1272,3 +1272,47 @@ describe("0055_add_run_target_sha", () => {
     expect(db.query("SELECT target_sha FROM runs").values()).toEqual([[null]]);
   });
 });
+
+describe("0057_add_run_continues_run_id", () => {
+  const FILE = "0057_add_run_continues_run_id.sql";
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES ('item-a', 't', 'feature', '', 0, 'todo', 0, 0, 1)`,
+    );
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+       VALUES ('run-1', 'item-a', 1, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 0, 0, 0)`,
+    );
+    runMigration(FILE);
+  });
+
+  test("leaves the continued run of an existing run empty", () => {
+    expect(db.query("SELECT continues_run_id FROM runs").values()).toEqual([
+      [null],
+    ]);
+  });
+
+  test("refuses a run that continues a run that does not exist", () => {
+    db.run("PRAGMA foreign_keys = ON");
+
+    expect(() =>
+      db.run(
+        `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd, continues_run_id)
+         VALUES ('run-2', 'item-a', 2, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 0, 0, 0, 'missing')`,
+      ),
+    ).toThrow("FOREIGN KEY constraint failed");
+  });
+
+  test("indexes the run column that refers to another run", () => {
+    expect(
+      db
+        .query(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'runs_continues_run_id_idx'",
+        )
+        .values(),
+    ).toEqual([["runs_continues_run_id_idx"]]);
+  });
+});

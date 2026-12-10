@@ -74,6 +74,7 @@ function run(id: string, overrides: Partial<Run> = {}): Run {
     closeReason: null,
     humanCommitCount: null,
     originRunId: null,
+    continuesRunId: null,
     baseSha: null,
     pushedSha: null,
     targetSha: null,

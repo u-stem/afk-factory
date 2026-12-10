@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.pushed_sha`、`runs.report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -202,6 +202,12 @@ export const runs = sqliteTable(
     originRunId: text("origin_run_id").references(
       (): AnySQLiteColumn => runs.id,
     ),
+    // 作業のフォルダ(worktree)を持つ実行。入力待ちから続けた実行と、その PR への修正の実行が持つ。
+    // 指すのは、連なりの最初の実行(直前の実行ではない)で、修正の実行にも写す。ふつうの実行は NULL。
+    // 続きの実行は、自分の作業のフォルダを置かず、この実行のものを使う。ON DELETE の動作は付けない。
+    continuesRunId: text("continues_run_id").references(
+      (): AnySQLiteColumn => runs.id,
+    ),
     // 修正の実行が、始めたときの PR の先頭。この実行が足したコミットの範囲の起点になる。PR を作る実行は NULL。
     baseSha: text("base_sha"),
     // 修正の実行が準備のときに、ファクトリー自身の fetch で知った、既定のブランチの先頭。PR のブランチに既定のブランチを取り込んだ後の、PR の基点を決めるのに使う。
@@ -229,6 +235,8 @@ export const runs = sqliteTable(
     index("runs_work_item_id_idx").on(table.workItemId),
     // 同じく外部キーの子の列。修正の実行から PR を作った実行を引く読み出しと、完全に消すときの確かめが、表を総なめにしないため。
     index("runs_origin_run_id_idx").on(table.originRunId),
+    // 同じく外部キーの子の列。続きの実行から作業のフォルダを持つ実行を引く読み出しと、完全に消すときの確かめが、表を総なめにしないため。
+    index("runs_continues_run_id_idx").on(table.continuesRunId),
     // 進行中と一時停止の実行を、5秒ごとの状態の読み出しと15秒ごとの着手の確かめで探す。増え続ける実行を総なめにしないため。
     index("runs_result_started_at_idx").on(
       table.result,

@@ -109,6 +109,7 @@ const RUNNING: Run = {
   closeReason: null,
   humanCommitCount: null,
   originRunId: null,
+  continuesRunId: null,
   baseSha: null,
   pushedSha: null,
   report: null,
@@ -4094,6 +4095,17 @@ describe("change requests", () => {
     });
   });
 
+  test("copies the run that owns the worktree when the pull request was made by a continuation run", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      origins: [{ ...ORIGIN, continuesRunId: "run-root" }],
+    });
+
+    await world.startNext();
+
+    expect(world.revisions[0]?.run.continuesRunId).toBe("run-root");
+  });
+
   test("copies the extension of the origin even when the product has another one now", async () => {
     const world = setUp({
       ...WITH_REQUEST,
@@ -4130,6 +4142,7 @@ describe("change requests", () => {
           branch: "feature/afk-9",
           startedAt: NOW,
           originRunId: "run-o",
+          continuesRunId: null,
           startSha: SHA,
           prNumber: 7,
           prUrl: "https://github.com/acme/web/pull/7",

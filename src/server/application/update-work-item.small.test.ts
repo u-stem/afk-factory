@@ -78,6 +78,7 @@ const RUN: Run = {
   closeReason: null,
   humanCommitCount: null,
   originRunId: null,
+  continuesRunId: null,
   baseSha: null,
   pushedSha: null,
   report: null,

@@ -61,6 +61,7 @@ function run(id: string, branch: string): Run {
     closeReason: null,
     humanCommitCount: null,
     originRunId: null,
+    continuesRunId: null,
     baseSha: null,
     pushedSha: null,
     report: null,

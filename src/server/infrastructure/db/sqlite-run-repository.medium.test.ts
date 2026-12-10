@@ -125,6 +125,7 @@ describe("createSqliteRunRepository", () => {
       closeReason: null,
       humanCommitCount: null,
       originRunId: null,
+      continuesRunId: null,
       baseSha: null,
       pushedSha: null,
       report: null,
@@ -132,6 +133,17 @@ describe("createSqliteRunRepository", () => {
       targetSha: null,
       conflictHeadSha: null,
     });
+  });
+
+  test("reads back the run whose worktree a run continues on", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.add(newRun("run-2", { attempt: 2 }));
+
+    repository.update("run-2", { continuesRunId: "run-1" });
+
+    expect(repository.findById("run-2")?.continuesRunId).toBe("run-1");
   });
 
   test("returns undefined for a missing run", () => {
@@ -267,6 +279,35 @@ describe("createSqliteRunRepository", () => {
     ).toBe(false);
   });
 
+  test("does not count the runs that continue on the worktree of the run as other runs on the branch", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.add(newRun("run-2", { attempt: 2 }));
+    repository.update("run-2", { continuesRunId: "run-1" });
+
+    expect(
+      repository.hasOtherOnBranch("run-1", "acme/web", "feature/afk-1"),
+    ).toBe(false);
+  });
+
+  test("does not count the revision runs of a continuation run as other runs on the branch", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.add(newRun("run-2", { attempt: 2 }));
+    repository.add(newRun("run-3", { attempt: 3 }));
+    repository.update("run-2", { continuesRunId: "run-1" });
+    repository.update("run-3", {
+      originRunId: "run-2",
+      continuesRunId: "run-1",
+    });
+
+    expect(
+      repository.hasOtherOnBranch("run-1", "acme/web", "feature/afk-1"),
+    ).toBe(false);
+  });
+
   test("counts a revision run of another run as another run on the branch", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
@@ -385,6 +426,7 @@ describe("createSqliteRunRepository", () => {
       closeReason: null,
       humanCommitCount: null,
       originRunId: null,
+      continuesRunId: null,
       baseSha: null,
       pushedSha: null,
       report: null,
@@ -723,6 +765,19 @@ describe("listRecentlyFinished", () => {
     const repository = createSqliteRunRepository(db);
 
     expect(repository.listRecentlyFinished(2)).toEqual([]);
+  });
+
+  test("includes the runs that continue on the worktree of an earlier run", () => {
+    addWorkItem("item-a");
+    addFinishedRun("run-1", new Date(1000));
+    addFinishedRun("run-2", new Date(2000));
+    createSqliteRunRepository(db).update("run-2", { continuesRunId: "run-1" });
+
+    expect(
+      createSqliteRunRepository(db)
+        .listRecentlyFinished(2)
+        .map((run) => run.id),
+    ).toEqual(["run-2", "run-1"]);
   });
 
   test("leaves out the revision runs", () => {

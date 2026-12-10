@@ -80,6 +80,7 @@ const RUN_COLUMNS = {
   closeReason: runs.closeReason,
   humanCommitCount: runs.humanCommitCount,
   originRunId: runs.originRunId,
+  continuesRunId: runs.continuesRunId,
   baseSha: runs.baseSha,
   targetSha: runs.targetSha,
   conflictHeadSha: runs.conflictHeadSha,
@@ -342,6 +343,8 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
               ne(runs.id, runId),
               // `runId` の修正の実行は、同じ作業のフォルダとブランチを使うので、ほかの実行に数えない。
               or(isNull(runs.originRunId), ne(runs.originRunId, runId)),
+              // `runId` の作業のフォルダを使う、続きの実行と、その PR への修正の実行も同じ。
+              or(isNull(runs.continuesRunId), ne(runs.continuesRunId, runId)),
               eq(runs.repository, repository),
               eq(runs.branch, branch),
             ),

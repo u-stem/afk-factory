@@ -743,6 +743,8 @@ function reviseRun(deps: StartNextDeps, candidate: RevisionCandidate): boolean {
       branch: origin.branch,
       startedAt,
       originRunId: origin.id,
+      // 作業のフォルダを持つ実行を引けるよう、PR を作った実行が持つ値を写す。
+      continuesRunId: origin.continuesRunId,
       startSha,
       prNumber,
       prUrl,

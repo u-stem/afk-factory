@@ -1693,6 +1693,7 @@ describe("startRevision", () => {
     branch: "feature/afk-1",
     startedAt: CHANGED_AT,
     originRunId: "run-1",
+    continuesRunId: null,
     startSha: START,
     prNumber: 7,
     prUrl: PR_URL,
@@ -1749,6 +1750,18 @@ describe("startRevision", () => {
       sessionId: null,
       fixCount: 0,
     });
+  });
+
+  test("adds the run with the run whose worktree the PR was made on", () => {
+    const { repository, runs } = inReviewWithRequest();
+
+    repository.startRevision({
+      requestId: "request-1",
+      run: { ...REVISION, continuesRunId: "run-1" },
+      change: REQUESTED,
+    });
+
+    expect(runs.findById("run-2")?.continuesRunId).toBe("run-1");
   });
 
   test("adds the run with the extension repository and its commit", () => {
@@ -1867,6 +1880,40 @@ describe("startRevision", () => {
   });
 });
 
+describe("purging a work item with runs that continue on an earlier worktree", () => {
+  test("schedules the cleanup after the run that owns the worktree", () => {
+    const { repository, runs, cleanups } = withRun();
+    for (const [id, attempt] of [
+      ["run-2", 2],
+      ["run-3", 3],
+    ] as const) {
+      runs.add({
+        extensionRepository: null,
+        extensionSha: null,
+        id,
+        workItemId: "item-a",
+        attempt,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CHANGED_AT,
+      });
+    }
+    runs.update("run-2", { continuesRunId: "run-1" });
+    runs.update("run-3", { originRunId: "run-2", continuesRunId: "run-1" });
+    repository.markDeleted("item-a", DELETED_AT);
+
+    repository.purgeDeletedBefore(DELETED_AT.getTime(), NOW_MS);
+
+    expect(
+      cleanups.listDue(NOW_MS + 1).map((due) => [due.runId, due.dueAtMs]),
+    ).toEqual([
+      ["run-1", NOW_MS],
+      ["run-2", NOW_MS + 1],
+      ["run-3", NOW_MS + 1],
+    ]);
+  });
+});
+
 describe("the end of a pull request while a revision run is going", () => {
   const PR_URL = "https://github.com/acme/web/pull/7";
   const START = "a".repeat(40);
@@ -1921,6 +1968,7 @@ describe("the end of a pull request while a revision run is going", () => {
         branch: "feature/afk-1",
         startedAt: CHANGED_AT,
         originRunId: "run-1",
+        continuesRunId: null,
         startSha: START,
         prNumber: 7,
         prUrl: PR_URL,

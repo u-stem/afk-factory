@@ -9,6 +9,7 @@ import {
   hasCommitTrailer,
   isCanceledMidRun,
   isCloseReason,
+  isContinuation,
   isFailureKind,
   isPauseReason,
   isRevision,
@@ -125,14 +126,59 @@ describe("rangeBaseOf", () => {
 
 describe("workTreeOwnerId", () => {
   test("gives the run that created the PR for a revision run", () => {
-    expect(workTreeOwnerId({ id: "run-2", originRunId: "run-1" })).toBe(
-      "run-1",
-    );
+    expect(
+      workTreeOwnerId({
+        id: "run-2",
+        originRunId: "run-1",
+        continuesRunId: null,
+      }),
+    ).toBe("run-1");
   });
 
   test("gives the run itself for a run that creates the PR", () => {
-    expect(workTreeOwnerId({ id: "run-1", originRunId: null })).toBe("run-1");
+    expect(
+      workTreeOwnerId({ id: "run-1", originRunId: null, continuesRunId: null }),
+    ).toBe("run-1");
   });
+
+  test("gives the run at the root of the chain for a run that continues it", () => {
+    expect(
+      workTreeOwnerId({
+        id: "run-2",
+        originRunId: null,
+        continuesRunId: "run-1",
+      }),
+    ).toBe("run-1");
+  });
+
+  test("gives the run at the root of the chain for a revision run of a PR that a continuation made", () => {
+    expect(
+      workTreeOwnerId({
+        id: "run-3",
+        originRunId: "run-2",
+        continuesRunId: "run-1",
+      }),
+    ).toBe("run-1");
+  });
+});
+
+describe("isContinuation", () => {
+  test.each([
+    ["a run on its own worktree", null, null, false],
+    ["a run that continues an earlier one", null, "run-1", true],
+    [
+      "a revision run of a PR that a continuation made",
+      "run-2",
+      "run-1",
+      false,
+    ],
+    ["a revision run of an ordinary PR", "run-1", null, false],
+  ])(
+    "tells a continuation run from the others (%s)",
+    (_case, originRunId, continuesRunId, expected) => {
+      expect(isContinuation({ originRunId, continuesRunId })).toBe(expected);
+    },
+  );
 });
 
 describe("pullRequestRunId", () => {
@@ -152,6 +198,16 @@ describe("latestImplementationRun", () => {
     const runs = [
       { id: "run-3", originRunId: "run-2" },
       { id: "run-2", originRunId: null },
+      { id: "run-1", originRunId: null },
+    ];
+
+    expect(latestImplementationRun(runs)?.id).toBe("run-2");
+  });
+
+  test("gives the newest continuation run, which decides the state", () => {
+    const runs = [
+      { id: "run-3", originRunId: "run-2" },
+      { id: "run-2", originRunId: null, continuesRunId: "run-1" },
       { id: "run-1", originRunId: null },
     ];
 

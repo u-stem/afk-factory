@@ -271,17 +271,34 @@ export function rangeBaseOf(run: {
 }
 
 /**
+ * 実行が、入力待ちから続けた実行かを答える。
+ *
+ * 続きの実行は、連なりの最初の実行(`continuesRunId`)の作業のフォルダとブランチを使う。
+ * 続きの実行が作った PR への修正の実行は、`continuesRunId` を写して持つが、PR を作った実行を指す(`originRunId`)ので、続きの実行ではない。
+ *
+ * @param run 実行の、作業のフォルダを持つ実行への参照と、PR を作った実行への参照。
+ */
+export function isContinuation(run: {
+  readonly originRunId: string | null;
+  readonly continuesRunId: string | null;
+}): boolean {
+  return run.continuesRunId !== null && run.originRunId === null;
+}
+
+/**
  * 実行の作業のフォルダ(worktree)を持つ実行の ID を返す。
  *
+ * 続きの実行と、続きの実行が作った PR への修正の実行は、連なりの最初の実行(`continuesRunId`)のものを使う。
  * 修正の実行は、PR を作った実行の作業のフォルダと、ブランチを使う。実行の場所のフォルダは、実行ごとに別である。
  *
- * @param run 実行の ID と、PR を作った実行への参照。
+ * @param run 実行の ID と、作業のフォルダを持つ実行への参照と、PR を作った実行への参照。
  */
 export function workTreeOwnerId(run: {
   readonly id: string;
   readonly originRunId: string | null;
+  readonly continuesRunId: string | null;
 }): string {
-  return run.originRunId ?? run.id;
+  return run.continuesRunId ?? run.originRunId ?? run.id;
 }
 
 /**

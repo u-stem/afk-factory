@@ -39,7 +39,25 @@ describe("schema", () => {
 
     expect(
       foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
-    ).toEqual(["work_items", "runs"]);
+    ).toEqual(["work_items", "runs", "runs"]);
+  });
+
+  test("indexes the columns of the runs that refer to the runs", () => {
+    const { indexes } = getTableConfig(runs);
+
+    expect(
+      indexes
+        .filter((index) =>
+          ["runs_origin_run_id_idx", "runs_continues_run_id_idx"].includes(
+            index.config.name,
+          ),
+        )
+        .map((index) =>
+          index.config.columns.map((column) =>
+            "name" in column ? column.name : undefined,
+          ),
+        ),
+    ).toEqual([["origin_run_id"], ["continues_run_id"]]);
   });
 
   test("refers to the work items and the runs from the status changes", () => {
@@ -93,7 +111,7 @@ describe("schema", () => {
   test.each([
     ["repositories", repositories, [undefined]],
     ["work_items", workItems, [undefined]],
-    ["runs", runs, [undefined]],
+    ["runs", runs, [undefined, undefined, undefined]],
     ["work_item_status_changes", workItemStatusChanges, [undefined, undefined]],
     ["change_requests", changeRequests, [undefined, undefined, undefined]],
     ["github_comments", githubComments, [undefined]],

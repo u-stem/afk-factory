@@ -358,6 +358,7 @@ export function createSqliteWorkItemRepository(
               repository: runs.repository,
               branch: runs.branch,
               originRunId: runs.originRunId,
+              continuesRunId: runs.continuesRunId,
             })
             .from(runs)
             .where(inArray(runs.workItemId, expiredIds))
@@ -368,9 +369,12 @@ export function createSqliteWorkItemRepository(
               repository: run.repository,
               branch: run.branch,
               removeRunFolder: true,
-              // 修正の実行は、PR を作った実行と同じ worktree とブランチを使う。PR を作った実行の worktree を先に片付けさせるため、1ミリ秒遅らせる。
+              // 修正の実行と続きの実行は、PR を作った実行や連なりの最初の実行と同じ worktree とブランチを使う。その実行の worktree を先に片付けさせるため、1ミリ秒遅らせる。
               // 先にブランチを消そうとすると、worktree が使っているブランチは消せず、失敗の記録が残る。
-              dueAtMs: run.originRunId === null ? nowMs : nowMs + 1,
+              dueAtMs:
+                run.originRunId === null && run.continuesRunId === null
+                  ? nowMs
+                  : nowMs + 1,
             });
           }
           // 履歴と修正依頼は、実行と作業項目を指すので、先に消す。依頼の中身は、依頼を指すので、依頼より先に消す。受け取り記録は、実行を指すので、実行より先に消す。

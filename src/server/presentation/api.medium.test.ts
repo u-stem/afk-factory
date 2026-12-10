@@ -2175,6 +2175,7 @@ describe("assembled revision run API", () => {
         branch: "feature/afk-1",
         startedAt: new Date("2026-12-04T10:00:00.000Z"),
         originRunId: "run-1",
+        continuesRunId: null,
         startSha: "a".repeat(40),
         prNumber: 7,
         prUrl: "https://github.com/acme/web/pull/7",

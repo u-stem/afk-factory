@@ -80,6 +80,7 @@ const ORIGIN: InReviewRun = {
   closeReason: null,
   humanCommitCount: null,
   originRunId: null,
+  continuesRunId: null,
   baseSha: null,
   pushedSha: PUSHED,
   report: null,
