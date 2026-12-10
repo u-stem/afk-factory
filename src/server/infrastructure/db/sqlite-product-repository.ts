@@ -33,7 +33,7 @@ import {
 } from "@/server/domain/repository-identity";
 import { judgeRepositoryRemoval } from "@/server/domain/repository-removal";
 import { isRunResult, type RunResult } from "@/server/domain/run";
-import type { Result } from "@/server/domain/validation";
+import type { FieldError, Result } from "@/server/domain/validation";
 import {
   isWorkItemStatus,
   type WorkItemStatus,
@@ -84,27 +84,35 @@ function lastCheckOf(row: {
   return { result: row.checkResult, checkedAt: row.checkedAt };
 }
 
+// 不正な値の行を指す文。行の ID と、理由を並べる。
+function invalidRowText(id: string, errors: readonly FieldError[]): string {
+  const reasons = errors
+    .map((error) => `${error.field} ${error.code}`)
+    .join(", ");
+  return `Invalid product row ${id}: ${reasons}`;
+}
+
 // 不正な値の行を黙って飛ばさず、行の ID を付けて止める。API は 500 を返す。
 function unwrap<T>(result: Result<T>, id: string): T {
   if (result.ok) return result.value;
-  const reasons = result.errors
-    .map((error) => `${error.field} ${error.code}`)
-    .join(", ");
-  throw new Error(`Invalid product row ${id}: ${reasons}`);
+  throw new Error(invalidRowText(id, result.errors));
 }
 
 // 読み戻した接頭辞を、決まりに合うか確かめる。NULL は、決めていないものとして読む。
 // 空文字は持たない(保存の前に NULL にする)ので、空文字の行は、ほかの不正な値と同じく例外にする。
 // 接頭辞は、ラベルを見る読み出し(`listLabeledProducts`)だけが読む。壊れた行が、プロダクトの一般の読み出し(`findById`)を止めないため。
+function checkStoredPrefix(row: {
+  readonly issueLabelPrefix: string | null;
+}): Result<string | null> {
+  if (row.issueLabelPrefix === null) return { ok: true, value: null };
+  return checkIssueLabelPrefix(row.issueLabelPrefix, "issueLabelPrefix");
+}
+
 function readIssueLabelPrefix(row: {
   readonly id: string;
   readonly issueLabelPrefix: string | null;
 }): string | null {
-  if (row.issueLabelPrefix === null) return null;
-  return unwrap(
-    checkIssueLabelPrefix(row.issueLabelPrefix, "issueLabelPrefix"),
-    row.id,
-  );
+  return unwrap(checkStoredPrefix(row), row.id);
 }
 
 // 拡張リポジトリの2つの列を、値に戻す。2つとも NULL なら結んでいない。
@@ -817,18 +825,18 @@ export function createSqliteProductRepository(
       const products: LabeledProduct[] = [];
       const unreadable: { id: string; reason: string }[] = [];
       for (const { row, repositories } of readLabeledRows(db)) {
-        try {
+        const prefix = checkStoredPrefix(row);
+        if (prefix.ok) {
           products.push({
             id: row.id,
             name: row.name,
-            issueLabelPrefix: readIssueLabelPrefix(row),
+            issueLabelPrefix: prefix.value,
             repositories,
           });
-        } catch (error) {
-          // 投げるのは、行の ID を含む文を持つ `unwrap` だけである。
+        } else {
           unreadable.push({
             id: row.id,
-            reason: error instanceof Error ? error.message : String(error),
+            reason: invalidRowText(row.id, prefix.errors),
           });
         }
       }
