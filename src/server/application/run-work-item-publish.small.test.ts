@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
 import type { LeakScanInput } from "@/server/application/ports/leak-scanner";
 import type { PrText } from "@/server/application/ports/pr-text";
 import { RunPaused } from "@/server/application/run-work-item-context";
@@ -44,6 +45,10 @@ type Options = {
   readonly changes?: Readonly<Record<string, readonly TreeChange[]>>;
   /** コミットごとの、シンボリックリンクのパス。ないコミットは、リンクなし。 */
   readonly links?: Readonly<Record<string, readonly string[]>>;
+  /** 作業項目の元の Issue。省くと、Issue から足した項目ではない。 */
+  readonly issue?: IssueLocation;
+  /** エージェントが書いた、PR の本文。省くと、`TEXT` の本文。 */
+  readonly body?: string;
 };
 
 // 準備を終えた実行を、検証を通った後の PR の段階から流し、読んだものと書いたものを記録する。
@@ -102,12 +107,13 @@ function setUp(options: Options = {}) {
         }),
       },
       workItems: { findById: () => undefined, setStatus: () => true },
+      issues: { findByWorkItem: () => options.issue },
     },
   });
   const run = () =>
     publish(context, VERIFIED, async (changes) => {
       written.push(changes);
-      return TEXT;
+      return { ...TEXT, body: options.body ?? TEXT.body };
     });
   return { run, diffFrom, scans, symlinkReads, created, written };
 }
@@ -249,6 +255,64 @@ describe("publish", () => {
   });
 });
 
+describe("the line that closes the Issue", () => {
+  const ISSUE = {
+    id: "I_27",
+    repository: "acme/blog",
+    repositoryId: "R_1",
+    number: 27,
+    url: "https://github.com/acme/blog/issues/27",
+  };
+
+  test("is put after the text of the agent and before the record", async () => {
+    const world = setUp({ issue: ISSUE });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toStartWith(
+      "Added search.\n\nCloses #27\n\n<details>",
+    );
+  });
+
+  test("names the repository of the Issue when the pull request is in another one", async () => {
+    const world = setUp({ issue: { ...ISSUE, repository: "acme/news" } });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain("\n\nCloses acme/news#27\n\n");
+  });
+
+  test("is not put in the pull request of a work item that did not come from an Issue", async () => {
+    const world = setUp();
+
+    await world.run();
+
+    expect(world.created[0]?.body).not.toContain("Closes");
+  });
+
+  test("is written once when the agent already wrote it", async () => {
+    const world = setUp({ issue: ISSUE, body: "Added search.\n\nCloses #27" });
+
+    await world.run();
+
+    expect(
+      world.created[0]?.body
+        .split("\n")
+        .filter((line) => line === "Closes #27"),
+    ).toHaveLength(1);
+  });
+
+  test("is put after the blocks that the agent left open are closed", async () => {
+    const world = setUp({ issue: ISSUE, body: "<!-- left open" });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toStartWith(
+      "<!-- left open\n\n-->\n\nCloses #27\n\n<details>",
+    );
+  });
+});
+
 describe("withRecord", () => {
   const OLD =
     "<details>\n\n<summary>ファクトリーの記録</summary>\n\n古い記録\n\n</details>";
@@ -292,6 +356,27 @@ describe("withRecord", () => {
   test("closes a block that the body left open before it appends the record", () => {
     expect(withRecord("<details>本文", RECORD)).toBe(
       `<details>本文\n\n</details>\n\n${RECORD}`,
+    );
+  });
+
+  test("keeps a line above the record once when it replaces the record", () => {
+    expect(withRecord(`本文\n\nCloses #27\n\n${OLD}`, RECORD)).toBe(
+      `本文\n\nCloses #27\n\n${RECORD}`,
+    );
+  });
+
+  test("keeps a line above the record when the record has no closing tag", () => {
+    expect(
+      withRecord(
+        "本文\n\nCloses #27\n\n<details>\n\n<summary>ファクトリーの記録</summary>\n\n壊れた記録",
+        RECORD,
+      ),
+    ).toBe(`本文\n\nCloses #27\n\n${RECORD}`);
+  });
+
+  test("keeps a line above the record when a person removed the record", () => {
+    expect(withRecord("本文\n\nCloses #27", RECORD)).toBe(
+      `本文\n\nCloses #27\n\n${RECORD}`,
     );
   });
 

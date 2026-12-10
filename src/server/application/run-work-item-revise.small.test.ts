@@ -336,6 +336,8 @@ type Options = {
   leakScan?: LeakScanResult<CommitLeakFinding>;
   pushTarget?: PushTargetOutcome;
   rewrite?: { ok: boolean; detail: string };
+  /** PR の今の本文。省くと、`PR_BODY`。 */
+  prBody?: string;
   worktreeExists?: boolean;
   /** この手順の途中で、利用者が止めたことにする。 */
   stopDuring?: "agent";
@@ -660,7 +662,7 @@ function setUp(options: Options = {}) {
         number: number;
         rewrite: (body: string) => string;
       }) => {
-        rewritten.push({ number, body: rewrite(PR_BODY) });
+        rewritten.push({ number, body: rewrite(options.prBody ?? PR_BODY) });
         return options.rewrite ?? { ok: true, detail: "" };
       },
       state: async (): Promise<PullRequestStatus | undefined> => {
@@ -855,6 +857,20 @@ describe("a revision run", () => {
       expect(world.rewritten[0]?.body).toStartWith(
         "人が書いた本文\n\n<details>",
       );
+    });
+
+    test("keeps the line that closes the Issue once, above the new record", async () => {
+      const world = setUp({
+        prBody: `人が書いた本文\n\nCloses #27\n\n${PR_BODY.slice("人が書いた本文\n\n".length)}`,
+      });
+
+      await world.start();
+
+      expect(
+        world.rewritten[0]?.body
+          .split("\n")
+          .filter((line) => line === "Closes #27"),
+      ).toHaveLength(1);
     });
 
     test("replaces the old record in the body", async () => {
