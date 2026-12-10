@@ -35,6 +35,7 @@ describe("createSqliteFactorySettingsRepository", () => {
       timeLimitMinutes: 30,
       weeklyUsageThresholdPercent: 70,
       reviewBacklogLimit: 5,
+      issueLabelPrefix: "blog",
     });
 
     expect(repository.get()).toEqual({
@@ -45,6 +46,7 @@ describe("createSqliteFactorySettingsRepository", () => {
       usageThresholdPercent: 80,
       weeklyUsageThresholdPercent: 70,
       reviewBacklogLimit: 5,
+      issueLabelPrefix: "blog",
     });
   });
 
@@ -104,6 +106,26 @@ describe("createSqliteFactorySettingsRepository", () => {
     const repository = createSqliteFactorySettingsRepository(db);
 
     expect(repository.get().weeklyUsageThresholdPercent).toBe(90);
+  });
+
+  test("reads the issue label prefix as afk for a row saved without it", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 1, 60, 10, 80, 3)`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db);
+
+    expect(repository.get().issueLabelPrefix).toBe("afk");
+  });
+
+  test("throws for a row with an invalid issue label prefix", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit, issue_label_prefix) VALUES (1, 0, 60, 10, 80, 3, 'Afk')`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db);
+
+    expect(() => repository.get()).toThrow(
+      "Invalid factory settings row: issueLabelPrefix invalid_value",
+    );
   });
 
   test("throws for a row with a value out of range", () => {

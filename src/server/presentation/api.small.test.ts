@@ -3309,7 +3309,9 @@ describe("GET /api/factory", () => {
           usageThresholdPercent: 80,
           weeklyUsageThresholdPercent: 90,
           reviewBacklogLimit: 3,
+          issueLabelPrefix: "afk",
         },
+        issueLabelSuffix: "-agent",
         login: {
           loggedIn: true,
           expiresAt: "2026-12-04T09:40:00.000Z",
@@ -3429,6 +3431,24 @@ describe("PATCH /api/factory/settings", () => {
     );
 
     expect(inputs).toEqual([{ reviewBacklogLimit: 5 }]);
+  });
+
+  test("passes the issue label prefix to the use case as it is", async () => {
+    const inputs: SettingsInput[] = [];
+    const useCases = fakeUseCases({
+      updateFactorySettings: (input) => {
+        inputs.push(input);
+        return { ok: true, value: DEFAULT_FACTORY_SETTINGS };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      "/api/factory/settings",
+      patch(JSON.stringify({ issueLabelPrefix: "Not Valid" })),
+    );
+
+    expect(inputs).toEqual([{ issueLabelPrefix: "Not Valid" }]);
   });
 
   test("passes the keep-awake field to the use case", async () => {

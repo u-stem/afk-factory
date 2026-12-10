@@ -474,4 +474,6 @@ export const factorySettings = sqliteTable("factory_settings", {
     .notNull()
     .default(90),
   reviewBacklogLimit: integer("review_backlog_limit").notNull(),
+  // 既定値 'afk' を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  issueLabelPrefix: text("issue_label_prefix").notNull().default("afk"),
 });

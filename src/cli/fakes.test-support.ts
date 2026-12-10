@@ -279,7 +279,9 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
       usageThresholdPercent: 80,
       weeklyUsageThresholdPercent: 90,
       reviewBacklogLimit: 3,
+      issueLabelPrefix: "afk",
     },
+    issueLabelSuffix: "-agent",
     login: {
       loggedIn: true,
       expiresAt: "2026-12-27T00:00:00.000Z",

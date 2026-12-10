@@ -76,6 +76,7 @@ import {
   MAX_POST_ATTEMPTS,
   type ReplyPost,
 } from "@/server/domain/github-reply";
+import { ISSUE_LABEL_SUFFIX } from "@/server/domain/issue-label";
 import type { ProductFieldError } from "@/server/domain/product";
 import type {
   ExtensionFieldError,
@@ -364,6 +365,7 @@ const factorySettingsBody = z
     usageThresholdPercent: z.unknown().optional(),
     weeklyUsageThresholdPercent: z.unknown().optional(),
     reviewBacklogLimit: z.unknown().optional(),
+    issueLabelPrefix: z.unknown().optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
     path: [],
@@ -600,7 +602,10 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       usageThresholdPercent: settings.usageThresholdPercent,
       weeklyUsageThresholdPercent: settings.weeklyUsageThresholdPercent,
       reviewBacklogLimit: settings.reviewBacklogLimit,
+      issueLabelPrefix: settings.issueLabelPrefix,
     },
+    // ラベルの名前の固定の末尾。設定ではないので、`settings` には入れない。画面が、接頭辞の欄に添えるために読む。
+    issueLabelSuffix: ISSUE_LABEL_SUFFIX,
     login: {
       loggedIn: login.loggedIn,
       expiresAt: toIsoOrNull(login.expiresAt),
