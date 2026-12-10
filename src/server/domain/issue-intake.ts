@@ -188,7 +188,7 @@ export function newestLabeledEvent(
 /**
  * Issue を足してよいかの答え。`labeledAt` は、確かめたラベルの出来事の時刻で、見つからなければ null。
  *
- * 信頼しないときの `byViewer` は、確かめたラベルの出来事が読めて、付けたのがログインしているユーザーであること。
+ * 信頼しないときの `byViewer` は、確かめたラベルの出来事が読めて、付けたのがログインしているユーザーで、そのラベルが付けた後に変わっていないこと。
  * ラベルを付けた本人が断られたことを、Issue に知らせるかどうかを決めるのに使う(`declineNoticeText`)。
  * ほかの人が付けたラベルと、付けた人が分からないラベルには、答えない。
  */
@@ -264,7 +264,8 @@ export function judgeIssueTrust(
       trusted: false,
       reason: "unverifiable",
       labeledAt,
-      byViewer: isViewer(labeled.actor, viewerId),
+      // 出来事は、付けたときのラベルを指すとは限らない。本人が付けたラベルとは言えないので、知らせの対象にしない。
+      byViewer: false,
     };
   }
   if (labeled.actor === null) {

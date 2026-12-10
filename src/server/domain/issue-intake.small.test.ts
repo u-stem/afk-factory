@@ -127,11 +127,11 @@ describe("judgeIssueTrust", () => {
       trusted: false,
       reason: "unverifiable",
       labeledAt: at(10),
-      byViewer: true,
+      byViewer: false,
     });
   });
 
-  test("does not say that the viewer labeled it when another user labeled an Issue whose label changed", () => {
+  test("does not say that the viewer labeled it for an Issue whose label changed, whoever labeled it", () => {
     const events = [labeled(at(10), OTHER_USER, LABEL, at(10, 1))];
 
     expect(judgeIssueTrust(issue({ events }), VIEWER, LABEL)).toMatchObject({
