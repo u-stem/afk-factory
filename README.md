@@ -7,6 +7,7 @@ Bun + TypeScript 製で、サーバーと管理画面を1つのプロセスで�
 
 - 使い始めるときは、[セットアップ](./docs/guide/setup.md) から読んでください
 - 自動進行を始める前に、[安全について](./docs/guide/safety.md) を読んでください
+- GitHub の Issue から作業項目を足すときは、[GitHub の Issue から足す](./docs/guide/issues.md) を読んでください
 - 端末から操作するときは、[CLI（afkctl）](./docs/guide/cli.md) を使えます
 - 新しい版に上げるときは、[新しい版に上げる](./docs/guide/upgrading.md) を読んでください
 - DB とデータのフォルダの場所と、バックアップは、[データの置き場所とバックアップ](./docs/guide/data.md) にあります
