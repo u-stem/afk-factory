@@ -63,13 +63,15 @@ export function createUpdateWorkItem(deps: {
     // 決まりに合うと分かってから、時刻を使う。
     // 実行は新しい順に並ぶので、修正の実行を除いた最初が最新である。
     const latestRun = latestImplementationRun(deps.runs.listByWorkItem(id));
+    const hasOpenInputRequest = deps.inputRequests.findOpen(id) !== undefined;
     const item = {
       ...current,
       entry,
+      hasOpenInputRequest,
       canceledMidRun: isCanceledMidRun(
         current.status,
         latestRun?.result,
-        deps.inputRequests.findOpen(id) !== undefined,
+        hasOpenInputRequest,
       ),
     };
     const changes = validateWorkItemChanges(input, item, (productId) =>

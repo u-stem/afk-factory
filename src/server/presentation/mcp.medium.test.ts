@@ -524,6 +524,29 @@ describe("the MCP entry with a real database", () => {
       },
     );
 
+    test("refuses a new title for an item that was canceled while it waited for input", async () => {
+      const id = await addWaiting();
+      createSqliteWorkItemRepository(db).finish(
+        id,
+        "awaiting_input",
+        "canceled",
+        {
+          at: new Date(),
+          actor: "human",
+          reason: "cancel",
+          runId: "run-waiting",
+          inputRequests: "unanswer",
+        },
+      );
+
+      expect(
+        await failureOf("update_work_item", { id, title: "Other" }),
+      ).toEqual({
+        isError: true,
+        body: { errors: [{ field: "title", code: "locked" }] },
+      });
+    });
+
     test("leaves the title as it was after the refused change", async () => {
       const id = await addWaiting();
       await call("update_work_item", { id, title: "Other" });

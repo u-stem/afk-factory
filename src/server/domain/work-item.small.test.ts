@@ -860,6 +860,38 @@ describe("the title and the description of an item that waits for input", () => 
     ).toEqual({ ok: true, value: changes });
   });
 
+  test("rejects a new title from the MCP entry for an item canceled from waiting for input", () => {
+    expect(
+      validateWorkItemChanges(
+        { title: "Other" },
+        {
+          ...workItem(),
+          status: "canceled",
+          hasOpenInputRequest: true,
+          entry: "mcp",
+        },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: false, errors: [{ field: "title", code: "locked" }] });
+  });
+
+  test("accepts a new title from the MCP entry for a canceled item with no open stop", () => {
+    const changes = { title: "Other" };
+
+    expect(
+      validateWorkItemChanges(
+        changes,
+        {
+          ...workItem(),
+          status: "canceled",
+          hasOpenInputRequest: false,
+          entry: "mcp",
+        },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: true, value: changes });
+  });
+
   test.each(["running", "in_review", "failed"] as const)(
     "does not lock the title for the MCP entry while the item is %s",
     (status) => {

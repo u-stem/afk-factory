@@ -214,6 +214,36 @@ describe("createUpdateWorkItem for an item that waits for input", () => {
   });
 });
 
+describe("createUpdateWorkItem for an item canceled from waiting for input", () => {
+  const CANCELED = { ...ITEM, status: "canceled" as const };
+
+  test("rejects a new title from the MCP entry while the stop is open", () => {
+    const { updateWorkItem } = setUp(CANCELED, "failed", [], true);
+
+    expect(updateWorkItem("item-a", { title: "Other" }, "mcp")).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "title", code: "locked" }],
+    });
+  });
+
+  test("accepts a new title from the screen while the stop is open", () => {
+    const { updateWorkItem } = setUp(CANCELED, "failed", [], true);
+
+    expect(updateWorkItem("item-a", { title: "Other" }, "human")).toEqual({
+      ok: true,
+    });
+  });
+
+  test("accepts a new title from the MCP entry for an item canceled from failed", () => {
+    const { updateWorkItem } = setUp(CANCELED, "failed");
+
+    expect(updateWorkItem("item-a", { title: "Other" }, "mcp")).toEqual({
+      ok: true,
+    });
+  });
+});
+
 describe("createUpdateWorkItem", () => {
   test("returns ok after a change", () => {
     const { updateWorkItem } = setUp();
