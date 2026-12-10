@@ -23,7 +23,7 @@ import { NO_ERRORS } from "@/client/lib/form-errors";
  * 補足は、変わるたびに下書きとして localStorage に保存する。下書きは項目ごとに持ち、どの止まりに書いたかを一緒に残す。
  * 開いたときは、今の止まりの下書き、サーバーが持つ補足、空の順に選ぶ。
  * 開いている間に止まりが替わっても、打った文は残す。見直して、渡すか決められるように、新しい止まりの下書きとして保存し直す。
- * 成功したら、下書きを消し、画面の読み直しを待つ。トーストは出さない。読み直した画面が、フォームを答えた後の表示に替える。
+ * 成功したら、下書きを消し、以後は書かずに、画面の読み直しを待つ。トーストは出さない。読み直した画面が、フォームを答えた後の表示に替える。
  * 成功した後に画面を読み直せなかったときは、続ける操作は通っているので、開き直すよう、ボタンの近くで知らせる。
  * 入力は、失敗しても消さない。今の状態では続けられなかったときと、項目がないときは、画面を読み直してから、エラーのトーストで知らせる。
  * 補足が決まりに合わなければ欄の下に、通信とサーバーの失敗はボタンの近くに出す。
@@ -47,6 +47,8 @@ export function useInputRequestForm(
   );
   const [errors, setErrors] = useState<InputFormErrors>(NO_ERRORS);
   const textarea = useRef<HTMLTextAreaElement | null>(null);
+  // 続ける操作が通った後は、下書きを書かない。読み直しで止まりの補足が替わっても、送った文が下書きとして戻らないため。
+  const submitted = useRef(false);
   // 受け付けた後の送信中の状態は、画面の側の入れ替わり(カードが答えた後の表示に替わる)で外れる。ダイアログではないので、いつも開いているものとして扱う。
   const saveState = useSaveState(true);
   const requestFocus = useFocusAfterRender<"note">(() =>
@@ -54,6 +56,7 @@ export function useInputRequestForm(
   );
 
   useEffect(() => {
+    if (submitted.current) return;
     writeStoredDraft(
       inputNoteDraftKey(itemId),
       serializeInputNoteDraft(stop.id, note, stop.note),
@@ -69,6 +72,7 @@ export function useInputRequestForm(
       const result = await continueWorkItem(itemId, stop.id, note);
       if (result.ok) {
         // 読み直した画面は、この止まりを「答えた」ものとして出す。下書きは、もう要らない。
+        submitted.current = true;
         writeStoredDraft(inputNoteDraftKey(itemId), null);
         const reloaded = await router.invalidate().then(
           () => true,
