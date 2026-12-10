@@ -4,7 +4,11 @@ import { AUTO_REPLY_MARKER } from "@/server/domain/github-comment";
 import type { IssueDeclineReason } from "@/server/domain/issue-intake";
 import {
   addedNoticeText,
+  DECLINE_NOTICE_FRESH_MS,
   declineNoticeText,
+  isNoticeExpired,
+  NOTICE_EXPIRY_MS,
+  shouldNoticeDecline,
 } from "@/server/domain/issue-notice";
 import {
   DESCRIPTION_MAX_LENGTH,
@@ -128,5 +132,71 @@ describe("declineNoticeText", () => {
 
   test("asks to wait when the Issue could not be verified", () => {
     expect(declineNoticeText("unverifiable")).toContain("時間を置いてから");
+  });
+});
+
+describe("shouldNoticeDecline", () => {
+  const DECIDED = new Date("2026-12-09T13:00:00.000Z");
+  const fresh = (ms: number) => new Date(DECIDED.getTime() - ms);
+  const base = {
+    reason: "edited_by_other",
+    byViewer: true,
+    labeledAt: fresh(60_000),
+    decidedAt: DECIDED,
+  } as const;
+
+  test("notices a reason of the label of the viewer that was put on a moment ago", () => {
+    expect(shouldNoticeDecline(base)).toBe(true);
+  });
+
+  test("notices a label that was put on exactly at the limit", () => {
+    expect(
+      shouldNoticeDecline({
+        ...base,
+        labeledAt: fresh(DECLINE_NOTICE_FRESH_MS),
+      }),
+    ).toBe(true);
+  });
+
+  test("does not notice a label that was put on before the limit", () => {
+    expect(
+      shouldNoticeDecline({
+        ...base,
+        labeledAt: fresh(DECLINE_NOTICE_FRESH_MS + 1),
+      }),
+    ).toBe(false);
+  });
+
+  test("does not notice a label that is not the viewer's", () => {
+    expect(shouldNoticeDecline({ ...base, byViewer: false })).toBe(false);
+  });
+
+  test("does not notice when the time of the label is not known", () => {
+    expect(shouldNoticeDecline({ ...base, labeledAt: null })).toBe(false);
+  });
+
+  test("does not notice a reason that has no text", () => {
+    expect(shouldNoticeDecline({ ...base, reason: "labeled_by_other" })).toBe(
+      false,
+    );
+  });
+});
+
+describe("isNoticeExpired", () => {
+  const DECIDED = new Date("2026-12-09T13:00:00.000Z");
+
+  test("is false at the limit", () => {
+    expect(
+      isNoticeExpired(DECIDED, new Date(DECIDED.getTime() + NOTICE_EXPIRY_MS)),
+    ).toBe(false);
+  });
+
+  test("is true after the limit", () => {
+    expect(
+      isNoticeExpired(
+        DECIDED,
+        new Date(DECIDED.getTime() + NOTICE_EXPIRY_MS + 1),
+      ),
+    ).toBe(true);
   });
 });

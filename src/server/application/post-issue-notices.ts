@@ -12,6 +12,7 @@ import {
 import {
   addedNoticeText,
   declineNoticeText,
+  isNoticeExpired,
 } from "@/server/domain/issue-notice";
 
 export type PostIssueNotices = () => Promise<void>;
@@ -42,6 +43,10 @@ function keyOf(notice: PendingNotice): string {
  *   同じ理由は、1つの Issue に1回までである(`IssueIntakeStore`)
  * Issue からの追加が切れていれば、何もしない。
  * 書き終えていない知らせは、保存先が覚えている(`IssueIntakeStore.listPendingNotices`)。回ごとに、1つの知らせを、1回までだけ試す。
+ * 次の知らせは、書かずに、書き終えたことにする。
+ * - 足すか断るかを決めてから、`NOTICE_EXPIRY_MS` を過ぎたもの。書けないまま何週間も過ぎた後に、書かない
+ * - 足したことの知らせで、Issue が閉じられたために、作業項目が中止になったもの
+ * 書いた後に、記録を書く前に、サーバーが止まると、記録が残らず、起動し直した後に、同じコメントをもう一度書くことがある。受け入れている。
  * - 書けたときと、書けたか分からないとき(`unknown`)は、書き終えたと記録する。分からないものを試し直すと、二重に書くため
  * - 確かに断られたとき(`rejected`)は、記録せず、次の回に試し直す。ログは、同じ知らせについて1回だけ書く
  * - 回数の上限に当たったとき(`rate_limited`)は、この回を終える。記録せず、次の回に試す
@@ -58,7 +63,10 @@ function keyOf(notice: PendingNotice): string {
  */
 export function createPostIssueNotices(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
-  readonly store: Pick<IssueIntakeStore, "listPendingNotices" | "markNoticed">;
+  readonly store: Pick<
+    IssueIntakeStore,
+    "listPendingNotices" | "markNoticed" | "wasCanceledForClosedIssue"
+  >;
   readonly github: Pick<GithubIssues, "commentOnIssue">;
   readonly clock: Clock;
   readonly pause: (ms: number) => Promise<void>;
@@ -76,6 +84,22 @@ export function createPostIssueNotices(deps: {
     lastTried.delete(keyOf(notice));
     loggedRejections.delete(keyOf(notice));
   };
+
+  // 書かずに、書き終えたことにする知らせか。書かない理由を返す。書くなら undefined。
+  // - 古くなった知らせ(`isNoticeExpired`)。何週間も後に、突然書かない
+  // - 足したことの知らせで、Issue が閉じられたために、作業項目が中止になったもの。閉じた Issue に、足したと書かない
+  function skipReason(notice: PendingNotice): string | undefined {
+    if (isNoticeExpired(notice.decidedAt, deps.clock.now())) {
+      return "it is older than a day";
+    }
+    if (
+      notice.kind === "added" &&
+      deps.store.wasCanceledForClosedIssue(notice.workItemId)
+    ) {
+      return "the work item was canceled because the Issue is closed";
+    }
+    return undefined;
+  }
 
   // 1つの知らせを書く。回を終えるなら true を返す。
   async function post(notice: PendingNotice): Promise<boolean> {
@@ -128,6 +152,20 @@ export function createPostIssueNotices(deps: {
     );
     let writes = 0;
     for (const notice of pending) {
+      // 書かない知らせは、書く数にも、待ちにも数えない。
+      try {
+        const reason = skipReason(notice);
+        if (reason !== undefined) {
+          settle(notice);
+          deps.log(
+            `Did not write the ${notice.kind} comment on the Issue ${notice.repository}#${notice.number}: ${reason}`,
+          );
+          continue;
+        }
+      } catch (error) {
+        deps.onError(error);
+        continue;
+      }
       if (writes >= MAX_WRITES_PER_ROUND) return;
       if (writes > 0) await deps.pause(WRITE_PAUSE_MS);
       // 待つ間に、設定が切れたかもしれない。切れていれば、書かない。

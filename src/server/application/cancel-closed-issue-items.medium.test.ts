@@ -10,6 +10,7 @@ import {
 } from "@/server/infrastructure/db/open-database";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 const NOW = new Date("2026-12-09T13:00:00.000Z");
@@ -28,6 +29,16 @@ beforeEach(() => {
   db = openDatabase(":memory:");
   createSqliteFactorySettingsRepository(db).update({ issueIntake: true });
   state = "closed";
+  // Issue のリポジトリは、生きているプロダクトに、同じ GitHub の ID で登録してある。
+  const products = createSqliteProductRepository(db);
+  products.add({ id: "p1", name: "Blog", createdAt: NOW, updatedAt: NOW });
+  products.addRepository({
+    id: "r1",
+    productId: "p1",
+    fullName: ISSUE.repository,
+    githubId: ISSUE.repositoryId,
+    createdAt: NOW,
+  });
   createSqliteIssueIntakeStore(db).addItem({
     item: {
       id: "item-1",
@@ -129,6 +140,14 @@ describe("a work item whose Issue was closed before it started", () => {
       sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
           VALUES ('run-1', 'item-1', 1, 'acme/blog', 'feature/afk-1', 'preparing', 0, 'failed', 0, 0, 0)`,
     );
+
+    await round()();
+
+    expect(status()).toBe("todo");
+  });
+
+  test("is not canceled when its repository is no longer registered", async () => {
+    createSqliteProductRepository(db).removeRepository("p1", "r1", true);
 
     await round()();
 

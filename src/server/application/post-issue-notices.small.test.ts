@@ -15,6 +15,7 @@ import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import {
   addedNoticeText,
   declineNoticeText,
+  NOTICE_EXPIRY_MS,
 } from "@/server/domain/issue-notice";
 
 const NOW = new Date("2026-12-09T13:00:00.000Z");
@@ -23,13 +24,22 @@ const POSTED: WriteAnswer = {
   comment: { nodeId: "IC_1", url: "https://github.com/acme/blog/issues/7" },
 };
 
-function added(id: string, workItemNumber = 1): PendingNotice {
+// 決めたのは、今の少し前。古くなっていない。
+const DECIDED = new Date(NOW.getTime() - 60_000);
+
+function added(
+  id: string,
+  workItemNumber = 1,
+  decidedAt = DECIDED,
+): PendingNotice {
   return {
     kind: "added",
     issueId: id,
     repository: "acme/blog",
     number: workItemNumber + 6,
+    workItemId: `item-${workItemNumber}`,
     workItemNumber,
+    decidedAt,
   };
 }
 
@@ -42,13 +52,18 @@ function noticeOf(reason: DeclineReason): string {
 
 type DeclineReason = Extract<PendingNotice, { kind: "declined" }>["reason"];
 
-function declined(id: string, reason: DeclineReason): PendingNotice {
+function declined(
+  id: string,
+  reason: DeclineReason,
+  decidedAt = DECIDED,
+): PendingNotice {
   return {
     kind: "declined",
     issueId: id,
     repository: "acme/blog",
     number: 7,
     reason,
+    decidedAt,
   };
 }
 
@@ -61,6 +76,7 @@ let errors: unknown[];
 let on: boolean;
 let answer: (issueId: string) => WriteAnswer;
 let storeFails: boolean;
+let closedItems: string[];
 
 beforeEach(() => {
   pending = [];
@@ -72,10 +88,15 @@ beforeEach(() => {
   on = true;
   answer = () => POSTED;
   storeFails = false;
+  closedItems = [];
 });
 
 function round() {
-  const store: Pick<IssueIntakeStore, "listPendingNotices" | "markNoticed"> = {
+  const store: Pick<
+    IssueIntakeStore,
+    "listPendingNotices" | "markNoticed" | "wasCanceledForClosedIssue"
+  > = {
+    wasCanceledForClosedIssue: (workItemId) => closedItems.includes(workItemId),
     listPendingNotices: () =>
       pending.filter((notice) => !noticed.includes(notice.issueId)),
     markNoticed: (notice) => {
@@ -309,5 +330,92 @@ describe("createPostIssueNotices", () => {
     await round()();
 
     expect(logs.join("\n")).not.toContain("作業項目");
+  });
+});
+
+describe("a notice that is not written", () => {
+  const OLD = new Date(NOW.getTime() - NOTICE_EXPIRY_MS - 1);
+
+  test("is settled without a post when it is older than the limit", async () => {
+    pending = [added("I_1", 1, OLD)];
+
+    await round()();
+
+    expect({ posts: posts.length, noticed }).toEqual({
+      posts: 0,
+      noticed: ["I_1"],
+    });
+  });
+
+  test("is written when it is exactly at the limit", async () => {
+    pending = [added("I_1", 1, new Date(NOW.getTime() - NOTICE_EXPIRY_MS))];
+
+    await round()();
+
+    expect(posts).toHaveLength(1);
+  });
+
+  test("is settled without a post for a reason of a decline that is old", async () => {
+    pending = [declined("I_1", "edited_by_other", OLD)];
+
+    await round()();
+
+    expect({ posts: posts.length, noticed }).toEqual({
+      posts: 0,
+      noticed: ["I_1"],
+    });
+  });
+
+  test("does not use up the writes of the round", async () => {
+    pending = [
+      ...Array.from({ length: MAX_WRITES_PER_ROUND }, (_, index) =>
+        added(`I_old${index}`, index + 1, OLD),
+      ),
+      added("I_new", 99),
+    ];
+
+    await round()();
+
+    expect(posts.map((post) => post.issueId)).toEqual(["I_new"]);
+  });
+
+  test("is settled without a post when the work item was canceled because its Issue is closed", async () => {
+    pending = [added("I_1", 5)];
+    closedItems = ["item-5"];
+
+    await round()();
+
+    expect({ posts: posts.length, noticed }).toEqual({
+      posts: 0,
+      noticed: ["I_1"],
+    });
+  });
+
+  test("is not held back for a decline when the work item has the same ID as a closed one", async () => {
+    pending = [declined("I_1", "edited_by_other")];
+    closedItems = ["item-1"];
+
+    await round()();
+
+    expect(posts).toHaveLength(1);
+  });
+
+  test("logs why it was not written, without the text", async () => {
+    pending = [added("I_1", 1, OLD)];
+
+    await round()();
+
+    expect(logs).toEqual([
+      "Did not write the added comment on the Issue acme/blog#7: it is older than a day",
+    ]);
+  });
+
+  test("goes on with the next notice when the store failed", async () => {
+    pending = [added("I_1", 1, OLD), added("I_2", 2)];
+    storeFails = true;
+
+    await round()();
+
+    expect(posts.map((post) => post.issueId)).toEqual(["I_2"]);
   });
 });

@@ -531,8 +531,7 @@
 | `work_item_id`         | text    | 作業項目にした行の作業項目。`work_items.id` への外部キー。一意。NULL なら、断った行か、作業項目を消した後の行 |
 | `decided_at`           | integer | 扱いを最後に決めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                              |
 | `added_notice_at`      | integer | 作業項目にしたことの知らせを、終えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ書き終えていない     |
-| `declined_by_viewer`   | integer | 断った理由を決めたラベルの出来事が、ログインしているユーザーの付けたものか。NOT NULL。既定は 0（`boolean`）   |
-| `notice_reason`        | text    | 断った理由のうち、最後に Issue へ知らせた理由。値は `decline_reason` と同じ。NULL なら、まだ知らせていない    |
+| `decline_notice_due`   | integer | 断った理由を、Issue に知らせるか。NOT NULL。既定は 0（`boolean`）                                             |
 
 - ファクトリーが扱いを決めた Issue を、1件1行で持つ
   - 書くのは、Issue から作業項目を足す回である（[pipeline.md](../factory/pipeline.md) の「Issue からの追加」）
@@ -568,18 +567,21 @@
     - 移行で埋めた（`0062_backfill_issue_added_notice.sql`）
     - さかのぼって書かないため
   - 作業項目の削除の印がある行と、作業項目を完全に消した後の行は、NULL のままでも読まない
-- `declined_by_viewer` と `notice_reason` は、断った理由を、Issue に知らせるかを表す
-  - 知らせるのは、`declined_by_viewer` が 1 で、`decline_reason` が `notice_reason` と違う行である
+- `decline_notice_due` は、断った理由を、Issue に知らせるかを表す
   - 知らせる条件は、[pipeline.md](../factory/pipeline.md) の「Issue へのコメント」にある
-  - `declined_by_viewer` は、断った記録と一緒に書く
+  - 断った記録と一緒に書く
     - 断り直したときも、新しい値に書き換える
-  - `notice_reason` は、知らせた後に書く
-    - 断り直したときは、書き換えない
-    - 同じ理由で断り直しても、知らせが増えないようにするため
-  - `declined_by_viewer` の既定値は 0 である
+  - 既定値は 0 である
     - 行のある表に、NOT NULL の列を、1つのマイグレーションで足すため
-    - 既存の行は、本人のラベルと分からないものとして、知らせない
-  - `notice_reason` の値に、CHECK 制約は付けない（「列と制約の決まり」）
+    - 既存の行は、知らせない
+- 知らせ終えた理由は、`github_issue_notices` に、理由ごとの行で持つ
+  - 知らせる理由は、`decline_notice_due` が 1 で、`decline_reason` の行が、この表にないものである
+  - 同じ理由は、1つの Issue に、二度は知らせない
+    - 理由 A、B、A の順に断っても、A は1回である
+- Issue のリポジトリが、今も登録されているかは、行を読むときに確かめる
+  - 登録した行の `github_id` と、`repository_github_id` が同じで、プロダクトが消えていないものである
+  - 知らせと、閉じられた Issue の項目の中止は、登録されているものだけを対象にする
+
 - 作業項目と記録は、1つのトランザクションで書く
   - 作業項目だけが残ると、同じ Issue から、作業項目がもう1つできるため
 - `work_item_id` は、作業項目と Issue を1対1にする
@@ -591,6 +593,24 @@
 - リポジトリの名前と ID は、Issue を読んだときに GitHub が返した値を持つ
   - 登録したリポジトリの行は指さない
   - リポジトリを外しても、行は残す
+
+### github_issue_notices
+
+| 列               | 型      | 意味                                                               |
+| ---------------- | ------- | ------------------------------------------------------------------ |
+| `github_node_id` | text    | Issue の ID。NOT NULL。`github_issues.github_node_id` への外部キー |
+| `reason`         | text    | 知らせ終えた、断った理由。NOT NULL。値は `decline_reason` と同じ   |
+| `noticed_at`     | integer | 知らせ終えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）         |
+
+- 主キーは、`github_node_id` と `reason` の組である
+  - 同じ理由を、1つの Issue に、二度は知らせないため
+- 行を足すのは、次のときである
+  - 断った理由を、Issue に書けたとき
+  - 書けたか分からないまま、試し直さないと決めたとき
+  - 決めてから24時間を過ぎて、書かずに書き終えたことにしたとき
+- `reason` の値に、CHECK 制約は付けない（「列と制約の決まり」）
+- Issue の行は消さないので、この表の行も消さない
+- 外部キーの子の列だが、主キーの先頭が `github_node_id` なので、ほかの索引は置かない
 
 ### github_posts
 

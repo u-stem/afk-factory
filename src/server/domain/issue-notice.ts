@@ -104,3 +104,56 @@ function declineLines(
       return undefined;
   }
 }
+
+/**
+ * ラベルを付けた出来事が、断った時刻より、どれだけ前までなら、断った理由を知らせるか(ミリ秒)。
+ *
+ * 古いラベルに、今になって知らせない。ラベルの名前を後から変えられても(`IssueTrust` の `byViewer`)、
+ * ずっと前に付けた、本人のラベルを持ち出して、知らせさせられないようにするための、もう1つの歯止めである。
+ * 設定にはしない。
+ */
+export const DECLINE_NOTICE_FRESH_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * 断った後に、知らせを書かずに、書き終えたことにするまでの時間(ミリ秒)。足したことの知らせも、同じである。
+ *
+ * 書けないまま何週間も過ぎた後に、突然書かない。断られ続ける知らせを、5分ごとに試し続けないためでもある。
+ * 設定にはしない。
+ */
+export const NOTICE_EXPIRY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * 断った理由を、Issue に知らせるかを決める。
+ *
+ * 次のすべてを満たすときに、知らせる。
+ * - 理由を決めたラベルが、本人のものである(`byViewer`)
+ * - そのラベルの出来事が、断った時刻の `DECLINE_NOTICE_FRESH_MS` 以内である。時刻が読めなければ、知らせない
+ * - 理由が、文を持つ(`declineNoticeText`)
+ *
+ * @param input `reason` は断った理由。`byViewer` はラベルが本人のものか。`labeledAt` は確かめたラベルの出来事の時刻。`decidedAt` は断った時刻。
+ */
+export function shouldNoticeDecline(input: {
+  readonly reason: IssueDeclineReason;
+  readonly byViewer: boolean;
+  readonly labeledAt: Date | null;
+  readonly decidedAt: Date;
+}): boolean {
+  if (!input.byViewer || input.labeledAt === null) return false;
+  if (
+    input.decidedAt.getTime() - input.labeledAt.getTime() >
+    DECLINE_NOTICE_FRESH_MS
+  ) {
+    return false;
+  }
+  return declineNoticeText(input.reason) !== undefined;
+}
+
+/**
+ * 知らせが、書かずに書き終えたことにするほど、古いかを答える。
+ *
+ * @param decidedAt 足すか断るかを決めた時刻。
+ * @param now 今の時刻。
+ */
+export function isNoticeExpired(decidedAt: Date, now: Date): boolean {
+  return now.getTime() - decidedAt.getTime() > NOTICE_EXPIRY_MS;
+}

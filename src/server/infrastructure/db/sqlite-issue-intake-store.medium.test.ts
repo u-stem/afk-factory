@@ -12,6 +12,7 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 const LABELED_AT = new Date("2026-12-09T10:00:00.000Z");
@@ -25,6 +26,16 @@ let store: IssueIntakeStore;
 beforeEach(() => {
   db = openDatabase(":memory:");
   store = createSqliteIssueIntakeStore(db);
+  // Issue のリポジトリは、生きているプロダクトに、同じ GitHub の ID で登録してある。
+  const products = createSqliteProductRepository(db);
+  products.add({ id: "p1", name: "Blog", createdAt: NOW, updatedAt: NOW });
+  products.addRepository({
+    id: "r1",
+    productId: "p1",
+    fullName: "acme/blog",
+    githubId: "R_1",
+    createdAt: NOW,
+  });
 });
 
 afterEach(() => {
@@ -135,7 +146,7 @@ describe("addItem", () => {
       reason: "edited_by_other",
       labeledAt: LABELED_AT,
       at: NOW,
-      byViewer: false,
+      notice: false,
     });
 
     add({ at: LATER });
@@ -203,7 +214,7 @@ describe("recordDeclined", () => {
     reason: "edited_by_other",
     labeledAt: LABELED_AT,
     at: NOW,
-    byViewer: false,
+    notice: false,
   } as const;
 
   test("records a declined Issue with the reason", () => {
@@ -230,7 +241,7 @@ describe("recordDeclined", () => {
       reason: "labeled_by_other",
       labeledAt: LATER_LABELED_AT,
       at: LATER,
-      byViewer: false,
+      notice: false,
     });
 
     expect(store.findRecords(["I_1"]).get("I_1")).toEqual({
@@ -292,7 +303,7 @@ describe("findRecords", () => {
       reason: "edited_by_other",
       labeledAt: LABELED_AT,
       at: NOW,
-      byViewer: false,
+      notice: false,
     });
     db.run(sql`UPDATE github_issues SET decline_reason = 'other'`);
 
@@ -306,7 +317,7 @@ describe("findRecords", () => {
       reason: "edited_by_other",
       labeledAt: LABELED_AT,
       at: NOW,
-      byViewer: false,
+      notice: false,
     });
     db.run(sql`UPDATE github_issues SET decline_reason = NULL`);
 
@@ -326,7 +337,9 @@ describe("listPendingNotices", () => {
         issueId: "I_1",
         repository: "acme/blog",
         number: 7,
+        workItemId: "item-1",
         workItemNumber: 1,
+        decidedAt: NOW,
       },
     ]);
   });
@@ -350,7 +363,7 @@ describe("listPendingNotices", () => {
       reason: "edited_by_other",
       labeledAt: LABELED_AT,
       at: NOW,
-      byViewer: false,
+      notice: false,
     });
 
     expect(store.listPendingNotices()).toEqual([]);
@@ -385,10 +398,10 @@ describe("listPendingNotices for a declined Issue", () => {
     reason: "edited_by_other",
     labeledAt: LABELED_AT,
     at: NOW,
-    byViewer: true,
+    notice: true,
   } as const;
 
-  test("lists the reason of a declined Issue whose label the viewer put on", () => {
+  test("lists the reason of a declined Issue that was recorded with a notice", () => {
     store.recordDeclined(issue(), decision);
 
     expect(store.listPendingNotices()).toEqual([
@@ -398,12 +411,13 @@ describe("listPendingNotices for a declined Issue", () => {
         repository: "acme/blog",
         number: 7,
         reason: "edited_by_other",
+        decidedAt: NOW,
       },
     ]);
   });
 
-  test("does not list a declined Issue whose label another user put on", () => {
-    store.recordDeclined(issue(), { ...decision, byViewer: false });
+  test("does not list a declined Issue that was recorded without a notice", () => {
+    store.recordDeclined(issue(), { ...decision, notice: false });
 
     expect(store.listPendingNotices()).toEqual([]);
   });
@@ -433,6 +447,27 @@ describe("listPendingNotices for a declined Issue", () => {
     expect(store.listPendingNotices()).toEqual([]);
   });
 
+  test("does not list a reason that was told before another reason came in between (A, B, A)", () => {
+    store.recordDeclined(issue(), decision);
+    const [first] = store.listPendingNotices();
+    if (first === undefined) throw new Error("no notice");
+    store.markNoticed(first, LATER);
+    store.recordDeclined(issue(), { ...decision, reason: "title_too_long" });
+    const [second] = store.listPendingNotices();
+    if (second === undefined) throw new Error("no notice");
+    store.markNoticed(second, LATER);
+
+    store.recordDeclined(issue(), decision);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("does not list a declined Issue that was recorded without a notice", () => {
+    store.recordDeclined(issue(), { ...decision, notice: false });
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
   test("lists another reason after a reason was told", () => {
     store.recordDeclined(issue(), decision);
     const [notice] = store.listPendingNotices();
@@ -452,7 +487,7 @@ describe("listPendingNotices for a declined Issue", () => {
     store.recordDeclined(issue(), {
       ...decision,
       reason: "labeled_by_other",
-      byViewer: false,
+      notice: false,
     });
 
     expect(store.listPendingNotices()).toEqual([]);
@@ -499,7 +534,7 @@ describe("listPendingNotices for a declined Issue", () => {
     );
   });
 
-  test("does not record a told reason when the Issue was declined for another reason while it was written", () => {
+  test("does not record a reason as told when the Issue was declined for another reason while it was written", () => {
     store.recordDeclined(issue(), decision);
     const [notice] = store.listPendingNotices();
     if (notice === undefined) throw new Error("no notice");
@@ -507,8 +542,8 @@ describe("listPendingNotices for a declined Issue", () => {
 
     store.markNoticed(notice, LATER);
 
-    expect(db.values(sql`SELECT notice_reason FROM github_issues`)).toEqual([
-      [null],
+    expect(db.values(sql`SELECT count(*) FROM github_issue_notices`)).toEqual([
+      [0],
     ]);
   });
 });
@@ -599,7 +634,7 @@ describe("listUnstartedItems", () => {
       reason: "edited_by_other",
       labeledAt: LABELED_AT,
       at: NOW,
-      byViewer: true,
+      notice: true,
     });
 
     expect(store.listUnstartedItems()).toEqual([]);
@@ -712,5 +747,90 @@ describe("wasCanceledForClosedIssue", () => {
     cancel("cancel");
 
     expect(store.wasCanceledForClosedIssue("item-1")).toBe(false);
+  });
+});
+
+describe("the repositories that are registered", () => {
+  const products = () => createSqliteProductRepository(db);
+  const decision = {
+    reason: "edited_by_other",
+    labeledAt: LABELED_AT,
+    at: NOW,
+    notice: true,
+  } as const;
+
+  test("lets the notice of an added Issue through while its repository is registered", () => {
+    add();
+
+    expect(store.listPendingNotices()).toHaveLength(1);
+  });
+
+  test("keeps back the notice of an added Issue after its repository was removed", () => {
+    add();
+    products().removeRepository("p1", "r1", true);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("keeps back the notice of a declined Issue after its repository was removed", () => {
+    store.recordDeclined(issue(), decision);
+    products().removeRepository("p1", "r1", true);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("keeps back the notices of an Issue whose product was deleted", () => {
+    add();
+    products().markDeleted("p1", LATER);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("keeps back the notices of an Issue whose repository was registered again under another ID", () => {
+    add();
+    products().removeRepository("p1", "r1", true);
+    products().addRepository({
+      id: "r2",
+      productId: "p1",
+      fullName: "acme/blog",
+      githubId: "R_other",
+      createdAt: NOW,
+    });
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("keeps back the notices of an Issue whose registered repository has no ID", () => {
+    add();
+    products().removeRepository("p1", "r1", true);
+    products().addRepository({
+      id: "r2",
+      productId: "p1",
+      fullName: "acme/blog",
+      githubId: null,
+      createdAt: NOW,
+    });
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("lets a work item that has not started through while its repository is registered", () => {
+    add();
+
+    expect(store.listUnstartedItems()).toHaveLength(1);
+  });
+
+  test("keeps back a work item that has not started after its repository was removed", () => {
+    add();
+    products().removeRepository("p1", "r1", true);
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("keeps back a work item that has not started after its product was deleted", () => {
+    add();
+    products().markDeleted("p1", LATER);
+
+    expect(store.listUnstartedItems()).toEqual([]);
   });
 });

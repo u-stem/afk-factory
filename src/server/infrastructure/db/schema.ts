@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.pushed_sha`、`runs.report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `notice_reason`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.pushed_sha`、`runs.report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -453,19 +453,35 @@ export const githubIssues = sqliteTable(
     // 書けたときと、書けたか分からないまま試し直さないと決めたときに書く。NULL の間は、回ごとに試す。
     // 知らせを足す前に作業項目にした行は、足した時刻と同じにして、さかのぼって書かない。
     addedNoticeAt: integer("added_notice_at", { mode: "timestamp_ms" }),
-    // 断った理由を決めたラベルの出来事が、ログインしているユーザーの付けたものか。値は domain が決める(`IssueTrust`)。
-    // 既定値 false を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。既存の行は、本人のラベルと分からないものとみなす。
-    declinedByViewer: integer("declined_by_viewer", { mode: "boolean" })
+    // 断った理由を、ラベルを付けた本人に知らせるか。値は use case が決める(本人のラベルで、24 時間以内に付けられ、理由が文を持つとき)。
+    // 知らせる理由の、知らせ終えたものは、`github_issue_notices` が持つ。
+    // 既定値 false を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。既存の行は、知らせない。
+    declineNoticeDue: integer("decline_notice_due", { mode: "boolean" })
       .notNull()
       .default(false),
-    // 断った理由のうち、最後に Issue へ知らせた理由。値は `decline_reason` と同じ。CHECK を付けない。NULL なら、まだ知らせていない。
-    // 断った理由が、この値と違うときだけ、知らせる(`declineNoticeText`)。同じ理由で断り直しても、知らせは増えない。
-    noticeReason: text("notice_reason"),
   },
   (table) => [
     // 作業項目と Issue は1対1にする。NULL は重ならない。
     uniqueIndex("github_issues_work_item_id_unique").on(table.workItemId),
   ],
+);
+
+// 断った理由のうち、Issue に知らせ終えた理由。Issue と理由の組ごとに1行で、同じ理由は、1つの Issue に1回までしか知らせない。
+// 書けたときと、書けたか分からないまま試し直さないと決めたとき、古くなって書かないと決めたときに、行を足す。
+// Issue の行は消さないので、この表の行も消さない。
+export const githubIssueNotices = sqliteTable(
+  "github_issue_notices",
+  {
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    githubNodeId: text("github_node_id")
+      .notNull()
+      .references(() => githubIssues.githubNodeId),
+    // 知らせ終えた理由。値は domain が決め(`IssueDeclineReason`)、CHECK を付けない。
+    reason: text("reason").notNull(),
+    // 知らせ終えた時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
+    noticedAt: integer("noticed_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.githubNodeId, table.reason] })],
 );
 
 // GitHub のコメントの受け取りを、初めて動かした時刻。`id` が常に 1 の 1 行だけを持つ。

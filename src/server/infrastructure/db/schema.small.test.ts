@@ -7,6 +7,7 @@ import {
   changeRequestEntries,
   changeRequests,
   githubComments,
+  githubIssueNotices,
   githubIssues,
   githubPosts,
   products,
@@ -91,6 +92,22 @@ describe("schema", () => {
     ).toEqual(["change_requests", "change_request_entries"]);
   });
 
+  test("refers to the Issue records from the notices that were told", () => {
+    const { foreignKeys } = getTableConfig(githubIssueNotices);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["github_issues"]);
+  });
+
+  test("identifies a notice that was told by the Issue and the reason", () => {
+    const { primaryKeys } = getTableConfig(githubIssueNotices);
+
+    expect(
+      primaryKeys.flatMap((key) => key.columns.map((column) => column.name)),
+    ).toEqual(["github_node_id", "reason"]);
+  });
+
   test("identifies a GitHub comment by its kind and its node ID", () => {
     const { primaryKeys } = getTableConfig(githubComments);
 
@@ -107,6 +124,7 @@ describe("schema", () => {
     ["change_requests", changeRequests, [undefined, undefined, undefined]],
     ["github_comments", githubComments, [undefined]],
     ["github_posts", githubPosts, [undefined, undefined]],
+    ["github_issue_notices", githubIssueNotices, [undefined]],
   ] as const)(
     "gives the foreign keys no ON DELETE action (%s)",
     (_case, table, expected) => {

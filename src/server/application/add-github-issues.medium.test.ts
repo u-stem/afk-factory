@@ -1246,7 +1246,7 @@ describe("an Issue that is declined", () => {
     },
   );
 
-  // 断った理由を決めたラベルが、ログインしているユーザーの付けたものか。ユーザー自身のラベルだけが、Issue への知らせの対象になる。
+  // 断った理由を、Issue に知らせるか。ユーザー自身が最近付けたラベルの、文を持つ理由だけが、知らせの対象になる。
   const byViewer = [
     ["labeled by another user", false],
     ["edited by another user after the label", true],
@@ -1265,7 +1265,7 @@ describe("an Issue that is declined", () => {
       byViewer[index]?.[1],
     ]),
   )(
-    "records whether the viewer labeled an Issue %s",
+    "records whether the reason is told to an Issue %s",
     async (_case, overrides, expected) => {
       turnOn();
       addProduct("p1", [BLOG]);
@@ -1276,12 +1276,39 @@ describe("an Issue that is declined", () => {
       await round(github)();
 
       expect(
-        db.values(sql`SELECT declined_by_viewer FROM github_issues`),
+        db.values(sql`SELECT decline_notice_due FROM github_issues`),
       ).toEqual([[expected === true ? 1 : 0]]);
     },
   );
 
-  test("does not say that the viewer labeled an Issue whose shape could not be read", async () => {
+  test("does not tell the reason for a label of the viewer that was put on more than a day before", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const old = new Date("2026-12-05T10:00:00.000Z");
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(
+        labeledIssues([
+          issue("I_1", {
+            events: [labeledEvent("afk-agent", old, ME)],
+            edits: [
+              { at: new Date("2026-12-06T10:00:00.000Z"), editor: OTHER },
+            ],
+            editsTotal: 1,
+          }),
+        ]),
+      ),
+    });
+
+    await round(github)();
+
+    expect(
+      db.values(
+        sql`SELECT decline_reason, decline_notice_due FROM github_issues`,
+      ),
+    ).toEqual([["edited_by_other", 0]]);
+  });
+
+  test("does not tell the reason for an Issue whose shape could not be read", async () => {
     turnOn();
     addProduct("p1", [BLOG]);
     const unreadable: UnreadableIssue = {
@@ -1297,7 +1324,7 @@ describe("an Issue that is declined", () => {
     await round(github)();
 
     expect(
-      db.values(sql`SELECT declined_by_viewer FROM github_issues`),
+      db.values(sql`SELECT decline_notice_due FROM github_issues`),
     ).toEqual([[0]]);
   });
 

@@ -47,6 +47,8 @@ type Options = {
   readonly links?: Readonly<Record<string, readonly string[]>>;
   /** 作業項目の元の Issue。省くと、Issue から足した項目ではない。 */
   readonly issue?: IssueLocation;
+  /** true なら、作業項目はプロダクトを持たない(プロダクトの行を引けない)。 */
+  readonly noProduct?: boolean;
   /** PR のリポジトリの、登録した GitHub の ID。省くと、登録した行がない。 */
   readonly repositoryId?: string;
   /** エージェントが書いた、PR の本文。省くと、`TEXT` の本文。 */
@@ -60,7 +62,7 @@ function setUp(options: Options = {}) {
   const symlinkReads: string[] = [];
   const created: { body: string }[] = [];
   const written: (readonly TreeChange[])[] = [];
-  const context = fakeContext(NOW, {
+  const base = fakeContext(NOW, {
     base: options.base ?? BASE,
     deps: {
       git: {
@@ -124,6 +126,9 @@ function setUp(options: Options = {}) {
       },
     },
   });
+  const context = options.noProduct
+    ? { ...base, item: { ...base.item, effectiveProductId: null } }
+    : base;
   const run = () =>
     publish(context, VERIFIED, async (changes) => {
       written.push(changes);
@@ -298,6 +303,14 @@ describe("the line that closes the Issue", () => {
 
   test("is put when the registered ID is the ID of the repository of the Issue", async () => {
     const world = setUp({ issue: ISSUE, repositoryId: "R_1" });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain("\n\nCloses #27\n\n");
+  });
+
+  test("is put by the name of the repository when the work item has no product to read an ID from", async () => {
+    const world = setUp({ issue: ISSUE, noProduct: true });
 
     await world.run();
 

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "9e070c8d-d548-4206-9c73-7bc99a73f56d",
+  "id": "d3a98717-93ab-42d2-89a1-ea017c4a4f3a",
   "prevId": "6a0cbf9e-fc10-4a43-8119-b58ecc9467f2",
   "tables": {
     "change_request_entries": {
@@ -498,6 +498,59 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "github_issue_notices": {
+      "name": "github_issue_notices",
+      "columns": {
+        "github_node_id": {
+          "name": "github_node_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "noticed_at": {
+          "name": "noticed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "github_issue_notices_github_node_id_github_issues_github_node_id_fk": {
+          "name": "github_issue_notices_github_node_id_github_issues_github_node_id_fk",
+          "tableFrom": "github_issue_notices",
+          "tableTo": "github_issues",
+          "columnsFrom": [
+            "github_node_id"
+          ],
+          "columnsTo": [
+            "github_node_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "github_issue_notices_github_node_id_reason_pk": {
+          "columns": [
+            "github_node_id",
+            "reason"
+          ],
+          "name": "github_issue_notices_github_node_id_reason_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "github_issues": {
       "name": "github_issues",
       "columns": {
@@ -578,20 +631,13 @@
           "notNull": false,
           "autoincrement": false
         },
-        "declined_by_viewer": {
-          "name": "declined_by_viewer",
+        "decline_notice_due": {
+          "name": "decline_notice_due",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
           "default": false
-        },
-        "notice_reason": {
-          "name": "notice_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {

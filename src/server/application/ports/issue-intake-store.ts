@@ -34,6 +34,8 @@ type NoticeTarget = {
   /** Issue のあるリポジトリと番号。ログに出す。 */
   readonly repository: string;
   readonly number: number;
+  /** 足すか断るかを決めた時刻。古くなった知らせを、書かずに書き終えるために使う(`isNoticeExpired`)。 */
+  readonly decidedAt: Date;
 };
 
 /**
@@ -45,6 +47,7 @@ type NoticeTarget = {
 export type PendingNotice =
   | (NoticeTarget & {
       readonly kind: "added";
+      readonly workItemId: string;
       readonly workItemNumber: number;
     })
   | (NoticeTarget & {
@@ -98,11 +101,11 @@ export interface IssueIntakeStore {
    * Issue を断ったと記録する。
    *
    * 記録がなければ足す。断った記録があれば、新しい値に書き換える。作業項目にした記録は、書き換えない。
-   * 最後に知らせた理由(`markNoticed`)は、書き換えない。
+   * 知らせ終えた理由(`markNoticed`)は、書き換えない。
    *
    * @param issue 断った Issue。
    * @param decision 断った理由と、確かめたラベルの出来事の時刻と、決めた時刻。
-   *   `byViewer` は、断った理由を決めたラベルの出来事が、ログインしているユーザーの付けたものか(`IssueTrust`)。
+   *   `notice` は、断った理由を、ラベルを付けた本人に知らせるか(`shouldNoticeDecline`)。
    */
   recordDeclined(
     issue: IssueLocation,
@@ -110,7 +113,7 @@ export interface IssueIntakeStore {
       readonly reason: IssueDeclineReason;
       readonly labeledAt: Date | null;
       readonly at: Date;
-      readonly byViewer: boolean;
+      readonly notice: boolean;
     },
   ): void;
 
@@ -135,13 +138,17 @@ export interface IssueIntakeStore {
    *
    * 次の2つである。
    * - 作業項目にした Issue のうち、知らせを書き終えていなくて、作業項目が消えていない(削除の印がなく、完全に消してもいない)もの
-   * - 断った Issue のうち、断った理由を決めたラベルが本人のもので、その理由を、まだ知らせていないもの
+   * - 断った Issue のうち、断った理由を知らせると決めていて(`recordDeclined` の `notice`)、その理由を、まだ知らせ終えていないもの
+   *
+   * どちらも、Issue のリポジトリが、今も、生きているプロダクトに登録されているものだけである。GitHub の ID で見分ける。
+   * 外したリポジトリと、消したプロダクトの Issue には、書かない。
    */
   listPendingNotices(): readonly PendingNotice[];
 
   /**
    * 知らせを書き終えたと記録する。書けたときと、書けたか分からないまま試し直さないと決めたときに呼ぶ。
-   * 断った理由の知らせは、記録した後に、断った理由が変わっていれば、記録しない。
+   * 断った理由の知らせは、理由ごとに記録する。同じ理由は、1つの Issue に、二度は知らせない。
+   * 記録するときに、断った理由が変わっていれば、記録しない。
    *
    * @param notice 書き終えた知らせ。
    * @param at 書き終えた時刻。
@@ -155,6 +162,7 @@ export interface IssueIntakeStore {
    * - 状態が、待機中か保留である
    * - 実行が1つもない。やり直して待機中に戻った項目は、前の実行が残るので、含めない
    * - 削除の印がない
+   * - Issue のリポジトリが、今も、生きているプロダクトに登録されている。GitHub の ID で見分ける
    * - Issue が閉じられたための中止(`issue_closed`)を、まだ受けていない。中止をやり直した項目を、また中止にしないため
    */
   listUnstartedItems(): readonly UnstartedIssueItem[];

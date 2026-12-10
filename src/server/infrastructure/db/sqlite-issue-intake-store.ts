@@ -1,14 +1,4 @@
-import {
-  and,
-  desc,
-  eq,
-  exists,
-  inArray,
-  isNull,
-  ne,
-  not,
-  or,
-} from "drizzle-orm";
+import { and, desc, eq, exists, inArray, isNull, not } from "drizzle-orm";
 
 import type {
   IssueIntakeStore,
@@ -24,7 +14,10 @@ import {
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  githubIssueNotices,
   githubIssues,
+  products,
+  repositories,
   runs,
   workItems,
   workItemStatusChanges,
@@ -73,6 +66,22 @@ function toRecord(row: Row): IssueRecord {
 export function createSqliteIssueIntakeStore(
   db: AppDatabase,
 ): IssueIntakeStore {
+  // Issue のリポジトリが、今も、生きているプロダクトに登録されているか。GitHub の ID で見分ける。
+  // 外したリポジトリと、消したプロダクトの Issue には、知らせも中止もしない。ID を持たない登録の行は、見分けられないので、合わない。
+  const registered = () =>
+    exists(
+      db
+        .select({ id: repositories.id })
+        .from(repositories)
+        .innerJoin(products, eq(products.id, repositories.productId))
+        .where(
+          and(
+            eq(repositories.githubId, githubIssues.repositoryGithubId),
+            isNull(products.deletedAt),
+          ),
+        ),
+    );
+
   return {
     findRecords(ids) {
       const records = new Map<string, IssueRecord>();
@@ -118,7 +127,7 @@ export function createSqliteIssueIntakeStore(
         labeledAt: decision.labeledAt,
         workItemId: null,
         decidedAt: decision.at,
-        declinedByViewer: decision.byViewer,
+        declineNoticeDue: decision.notice,
       };
       // 作業項目にした記録は、書き換えない。書き換えるのは、断った記録だけである。
       db.insert(githubIssues)
@@ -137,6 +146,7 @@ export function createSqliteIssueIntakeStore(
           issueId: githubIssues.githubNodeId,
           repository: githubIssues.repositoryFullName,
           number: githubIssues.number,
+          workItemId: workItems.id,
           workItemNumber: workItems.number,
           decidedAt: githubIssues.decidedAt,
         })
@@ -147,14 +157,15 @@ export function createSqliteIssueIntakeStore(
             eq(githubIssues.disposition, ADDED),
             isNull(githubIssues.addedNoticeAt),
             isNull(workItems.deletedAt),
+            registered(),
           ),
         )
         .all()
-        .map(({ decidedAt, ...row }) => ({
-          decidedAt,
+        .map((row) => ({
+          decidedAt: row.decidedAt,
           notice: { kind: "added", ...row } satisfies PendingNotice,
         }));
-      // 断った Issue のうち、本人のラベルの理由で、まだ知らせていないもの。最後に知らせた理由と、同じ理由で断り直したものは、含めない。
+      // 断った Issue のうち、知らせる理由で、その理由をまだ知らせていないもの。
       const declined = db
         .select({
           issueId: githubIssues.githubNodeId,
@@ -167,26 +178,40 @@ export function createSqliteIssueIntakeStore(
         .where(
           and(
             eq(githubIssues.disposition, DECLINED),
-            eq(githubIssues.declinedByViewer, true),
-            or(
-              isNull(githubIssues.noticeReason),
-              ne(githubIssues.noticeReason, githubIssues.declineReason),
+            eq(githubIssues.declineNoticeDue, true),
+            registered(),
+            not(
+              exists(
+                db
+                  .select({ id: githubIssueNotices.githubNodeId })
+                  .from(githubIssueNotices)
+                  .where(
+                    and(
+                      eq(
+                        githubIssueNotices.githubNodeId,
+                        githubIssues.githubNodeId,
+                      ),
+                      eq(githubIssueNotices.reason, githubIssues.declineReason),
+                    ),
+                  ),
+              ),
             ),
           ),
         )
         .all()
-        .map(({ decidedAt, reason, ...row }) => {
+        .map((row) => {
+          const { reason } = row;
           if (reason === null || !isIssueDeclineReason(reason)) {
             throw new Error(
               `Invalid github issue row ${row.issueId}: declineReason invalid_value`,
             );
           }
           return {
-            decidedAt,
+            decidedAt: row.decidedAt,
             notice: {
               kind: "declined",
-              reason,
               ...row,
+              reason,
             } satisfies PendingNotice,
           };
         });
@@ -215,16 +240,30 @@ export function createSqliteIssueIntakeStore(
         return;
       }
       // 書いている間に、別の理由で断り直されていたら、記録しない。その理由は、まだ知らせていない。
-      db.update(githubIssues)
-        .set({ noticeReason: notice.reason })
-        .where(
-          and(
-            eq(githubIssues.githubNodeId, notice.issueId),
-            eq(githubIssues.disposition, DECLINED),
-            eq(githubIssues.declineReason, notice.reason),
-          ),
-        )
-        .run();
+      db.transaction(
+        (tx) => {
+          const current = tx
+            .select({ reason: githubIssues.declineReason })
+            .from(githubIssues)
+            .where(
+              and(
+                eq(githubIssues.githubNodeId, notice.issueId),
+                eq(githubIssues.disposition, DECLINED),
+              ),
+            )
+            .get();
+          if (current?.reason !== notice.reason) return;
+          tx.insert(githubIssueNotices)
+            .values({
+              githubNodeId: notice.issueId,
+              reason: notice.reason,
+              noticedAt: at,
+            })
+            .onConflictDoNothing()
+            .run();
+        },
+        { behavior: "immediate" },
+      );
     },
 
     listUnstartedItems() {
@@ -245,6 +284,7 @@ export function createSqliteIssueIntakeStore(
               eq(githubIssues.disposition, ADDED),
               isNull(workItems.deletedAt),
               eq(workItems.status, status),
+              registered(),
               not(
                 exists(
                   db
