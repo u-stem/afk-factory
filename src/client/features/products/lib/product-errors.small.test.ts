@@ -7,6 +7,7 @@ import {
   describeNameError,
   describeRepositoryError,
   extensionSaveErrors,
+  issueLabelFailureMessages,
   nameSaveFailureErrors,
   repositorySaveErrors,
 } from "@/client/features/products/lib/product-errors";
@@ -189,4 +190,45 @@ describe("extensionSaveErrors", () => {
       "サーバーに接続できませんでした。もう一度お試しください。",
     );
   });
+});
+
+describe("issueLabelFailureMessages", () => {
+  test("puts a rule error under the prefix field", () => {
+    const messages = issueLabelFailureMessages({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "prefix", code: "too_long", max: 44 }],
+    });
+
+    expect(messages).toEqual({
+      field: "44文字以内で入力してください。",
+      form: undefined,
+    });
+  });
+
+  test("puts an error that belongs to no field near the save action", () => {
+    const messages = issueLabelFailureMessages({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "", code: "invalid_type" }],
+    });
+
+    expect(messages).toEqual({
+      field: undefined,
+      form: "入力の形式が正しくありません。",
+    });
+  });
+
+  test.each([
+    ["not_found", "このプロダクトは見つかりません。"],
+    ["network", "サーバーに接続できませんでした。もう一度お試しください。"],
+    ["server", "サーバーでエラーが起きました。もう一度お試しください。"],
+  ] as const)(
+    "puts a failure that belongs to no field near the save action (%s)",
+    (reason, message) => {
+      const messages = issueLabelFailureMessages({ ok: false, reason });
+
+      expect(messages).toEqual({ field: undefined, form: message });
+    },
+  );
 });

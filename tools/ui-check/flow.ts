@@ -230,6 +230,11 @@ async function seedProducts(
         githubId: idOf(product.extension),
       });
     }
+    if (product.issueLabelPrefix !== undefined) {
+      await send(baseUrl, "PUT", `api/products/${id}/issue-label`, {
+        prefix: product.issueLabelPrefix,
+      });
+    }
     seeded.push({ name: product.name, id });
   }
   return seeded;

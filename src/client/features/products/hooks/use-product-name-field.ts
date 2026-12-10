@@ -9,16 +9,16 @@ import {
   type NameFormErrors,
   nameSaveFailureErrors,
 } from "@/client/features/products/lib/product-errors";
-import {
-  followLoadedName,
-  type NameDraft,
-  settleSavedName,
-} from "@/client/features/products/lib/product-name-draft";
 import { useBriefConfirmation } from "@/client/hooks/use-brief-confirmation";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
 import { NO_ERRORS } from "@/client/lib/form-errors";
 import { isFocusLost } from "@/client/lib/main-content";
+import {
+  followLoadedText,
+  settleSavedText,
+  type TextDraft,
+} from "@/client/lib/text-draft";
 
 /**
  * プロダクトの設定の画面の、名前の欄の入力、エラー、保存を扱う。
@@ -29,7 +29,7 @@ import { isFocusLost } from "@/client/lib/main-content";
  * 失敗したら、名前の欄へフォーカスを移す。待つ間に、フォーカスをフォームの外へ移していたら、引き戻さない。
  * 成功したら、読み直してから知らせる。見出し、サイドバー、タブの題が、新しい名前になってから知らせるため。
  * 成功しても欄は空にせず、保存した名前を出す。
- * 読み直しで名前が変わったら(別のタブで変えたなど)、人が触っていなければ、欄を新しい名前に合わせる(`followLoadedName`)。
+ * 読み直しで名前が変わったら(別のタブで変えたなど)、人が触っていなければ、欄を新しい名前に合わせる(`followLoadedText`)。
  * 「戻る」に覚えたこのプロダクトの画面の名前は、アプリの枠が付け直す(`useRetitleProductScreens`)。
  *
  * @param product 名前を変えるプロダクト。loader が読んだ今の値を渡す。
@@ -42,12 +42,12 @@ export function useProductNameField(
 ) {
   const router = useRouter();
   const { id, name } = product;
-  const [draft, setDraft] = useState<NameDraft>(() => ({
+  const [draft, setDraft] = useState<TextDraft>(() => ({
     text: name,
     basis: name,
   }));
   // loader の名前が変わったら、描画の中で合わせる。エフェクトで合わせると、古い名前が一度描かれるため。
-  if (draft.basis !== name) setDraft(followLoadedName(draft, name));
+  if (draft.basis !== name) setDraft(followLoadedText(draft, name));
   const [errors, setErrors] = useState<NameFormErrors>(NO_ERRORS);
   const [announcement, setAnnouncement] = useState<
     { readonly key: number; readonly text: string } | undefined
@@ -82,7 +82,7 @@ export function useProductNameField(
           () => true,
           () => false,
         );
-        if (reloaded) setDraft((current) => settleSavedName(current, sent));
+        if (reloaded) setDraft((current) => settleSavedText(current, sent));
         setErrors(NO_ERRORS);
         setAnnouncement({ key, text: "保存しました。" });
         saved.show();

@@ -7,6 +7,9 @@ import { BLOG_EXTENSION, FIRST_EXTENSION, STORE_ORIGINS } from "./origins";
 /** 実行を流す見本のプロダクトの名前。 */
 export const STORE_PRODUCT = "ストア";
 
+// 「ブログ」と「ストア」が、同じラベルで分け合うリポジトリ。
+const SHARED_BLOG_REPOSITORY = "acme/blog-api";
+
 /**
  * 見本の作業項目。
  *
@@ -101,14 +104,23 @@ export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
  * 「ブログ」は3つのリポジトリと、拡張リポジトリを持つ。
  * 拡張リポジトリは、登録の API とは別の API で結ぶ。「ストア」は結ばない。設定の画面に、結んでいない状態が写る。
  * 3つ目の「ストア」は、一時フォルダの origin(`origins.ts`)を持ち、エージェントの実行を本当に流す。
+ * 最初のプロダクトは、Issue のラベルの接頭辞を決めている。設定の画面に、決めた状態が写る。
+ * 「ブログ」と「ストア」は、blog-api を同じラベルで分け合う。「Issue のラベル」の節に、知らせが写る。
  */
 export const SEED_PRODUCTS: readonly {
   readonly name: string;
   readonly repositories: readonly string[];
   /** 結ぶ拡張リポジトリの `owner/name`。省くと結ばない。 */
   readonly extension?: string;
+  /** 決める Issue のラベルの接頭辞。省くと決めず、ファクトリー全体の接頭辞に合わせる。 */
+  readonly issueLabelPrefix?: string;
 }[] = [
-  { name: "afk-factory", repositories: [], extension: FIRST_EXTENSION },
+  {
+    name: "afk-factory",
+    repositories: [],
+    extension: FIRST_EXTENSION,
+    issueLabelPrefix: "factory",
+  },
   {
     name: "ブログ",
     repositories: ["acme/blog-web", "acme/blog-api", "acme/blog-worker"],
@@ -116,7 +128,12 @@ export const SEED_PRODUCTS: readonly {
   },
   {
     name: STORE_PRODUCT,
-    repositories: STORE_ORIGINS.map((origin) => origin.fullName),
+    // 「ブログ」の blog-api も登録する。2つのプロダクトが同じリポジトリを、同じラベルで分け合う状態を、設定の画面の「Issue のラベル」の節に写すため。
+    // 作業項目は付けず、実行も流さない。ほかの画面に写るのは、追加のダイアログのリポジトリの選択肢だけである。
+    repositories: [
+      ...STORE_ORIGINS.map((origin) => origin.fullName),
+      SHARED_BLOG_REPOSITORY,
+    ],
   },
 ];
 

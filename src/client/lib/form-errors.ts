@@ -5,6 +5,16 @@ export type FormErrors<Field extends string> = {
   readonly form: string | undefined;
 };
 
+/**
+ * 欄が1つのフォームの、保存の失敗の文。
+ *
+ * `field` は欄の下に出す文、`form` は欄に結べない文(通信の失敗など)。どちらもなければ undefined。
+ */
+export type SingleFieldMessages = {
+  readonly field: string | undefined;
+  readonly form: string | undefined;
+};
+
 /** エラーのない状態。どの欄の名前のフォームにも使える。 */
 export const NO_ERRORS: FormErrors<never> = { fields: {}, form: undefined };
 
