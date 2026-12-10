@@ -29,7 +29,7 @@ describe("describeFieldError", () => {
     [
       "locked",
       { field: "repository", code: "locked" },
-      "進行中、一時停止、確認待ちの間と、調査の結果が出た後は変えられません。",
+      "進行中、一時停止、入力待ち、確認待ちの間と、調査の結果が出た後は変えられません。",
     ],
     [
       "locked kind",

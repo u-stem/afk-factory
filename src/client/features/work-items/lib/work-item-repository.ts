@@ -102,7 +102,7 @@ export function undecideRemovedRepository<
 /**
  * 作業項目のプロダクトとリポジトリを、今の状態では変えられないかを答える。
  *
- * 進行中、一時停止、確認待ちの間は変えられない。続きは、着手したときのリポジトリで進むため。
+ * 進行中、一時停止、入力待ち、確認待ちの間は変えられない。続きは、着手したときのリポジトリで進むため。
  * 進行中か一時停止から中止した項目も変えられない。「元に戻す」で一時停止に戻り、続きを同じリポジトリで進めるため。
  * 分け方は、サーバーの `locksPlacement`(src/server/domain/work-item.ts)と揃える。
  * 調査の結果が出た後(確認待ちと完了)も、サーバーは変えさせない(`locksQuestion`)。画面は、その状態の項目に編集を出さないので、ここでは見ない。
@@ -119,6 +119,7 @@ export function locksPlacement(
   switch (status) {
     case "running":
     case "paused":
+    case "awaiting_input":
     case "in_review":
       return true;
     case "canceled":
@@ -141,5 +142,5 @@ export function locksPlacement(
 export function placementLockedNote(status: WorkItemStatus): string {
   return status === "canceled"
     ? "中止を元に戻すと続きから進むので、プロダクトとリポジトリを変えられません。"
-    : "進行中、一時停止、確認待ちの間は、プロダクトとリポジトリを変えられません。";
+    : "進行中、一時停止、入力待ち、確認待ちの間は、プロダクトとリポジトリを変えられません。";
 }

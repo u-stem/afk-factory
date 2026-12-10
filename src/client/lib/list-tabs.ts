@@ -30,6 +30,7 @@ export const LIST_TAB_LABELS = {
 
 // 状態から、その項目が並ぶタブへの対応。タブと状態の対応は、ここだけが持つ。
 const TAB_OF_STATUS = {
+  awaiting_input: "attention",
   failed: "attention",
   in_review: "attention",
   reported: "attention",

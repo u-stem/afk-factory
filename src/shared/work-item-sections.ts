@@ -2,16 +2,24 @@ import type { Factory, WorkItemStatus } from "@/shared/api-types";
 
 /** 要対応、自動、保留のタブの、状態ごとの区切り。 */
 export type SectionId =
-  "failed" | "in_review" | "paused" | "running" | "todo" | "on_hold";
+  | "awaiting_input"
+  | "failed"
+  | "in_review"
+  | "paused"
+  | "running"
+  | "todo"
+  | "on_hold";
 
 /**
- * 区切りの並び。人の出番の順で、人が手を付けるもの(失敗、確認待ち、一時停止)を上に、ファクトリーに任せたもの(進行中、待機中)を下に置く。
+ * 区切りの並び。人の出番の順で、人が手を付けるもの(入力待ち、失敗、確認待ち、一時停止)を上に、ファクトリーに任せたもの(進行中、待機中)を下に置く。
+ * 入力待ちは、作業のフォルダを残して人の補足を待っているので、いちばん上に置く。
  * 確認待ちの区切り(`in_review`)には、PR の確認待ち(`in_review`)と、調査の結果の確認待ち(`reported`)が一緒に並ぶ。人が待たれている状態は、1つの名前で呼ぶため。
  * 保留は、人が手を付ける必要もファクトリーが進める予定もないので、いちばん下に置く。
  *
  * 一時停止は、再開するか中止するかを人が決めるまで進まないので、進行中より上に置く。
  */
 export const SECTION_ORDER = [
+  "awaiting_input",
   "failed",
   "in_review",
   "paused",
@@ -91,6 +99,7 @@ export function sectionNote(
 
 // 終わった項目(完了と中止)は、要対応、自動、保留のタブの区切りに入れない。終了のタブに並ぶため。
 const SECTION_OF = {
+  awaiting_input: "awaiting_input",
   failed: "failed",
   in_review: "in_review",
   // 調査の結果の確認待ちは、PR の確認待ちと同じ区切りに並べる。行は、種別と2行目で見分ける。

@@ -55,6 +55,12 @@ describe("startBlocker for repository checks", () => {
     );
   });
 
+  test("answers the denial of an item that waits for input", () => {
+    expect(
+      startBlocker({ ...READY, status: "awaiting_input", block: "no_push" }),
+    ).toBe("no_push");
+  });
+
   test.each([
     ["no mark", null],
     ["missing config mark", "missing_config"],
@@ -62,4 +68,19 @@ describe("startBlocker for repository checks", () => {
   ] as const)("answers nothing for a paused item (%s)", (_case, block) => {
     expect(startBlocker({ ...READY, status: "paused", block })).toBeNull();
   });
+
+  test.each([
+    ["no mark", null],
+    ["missing config mark", "missing_config"],
+    ["invalid config mark", "invalid_config"],
+    ["extension unavailable mark", "extension_unavailable"],
+    ["investigation backlog mark", "investigation_backlog"],
+  ] as const)(
+    "answers nothing for an item that waits for input (%s)",
+    (_case, block) => {
+      expect(
+        startBlocker({ ...READY, status: "awaiting_input", block }),
+      ).toBeNull();
+    },
+  );
 });

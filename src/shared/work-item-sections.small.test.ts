@@ -23,11 +23,13 @@ describe("groupWorkItems", () => {
       item("in-review", "in_review"),
       item("reported", "reported"),
       item("failed", "failed"),
+      item("awaiting-input", "awaiting_input"),
     ];
 
     const sections = groupWorkItems(items);
 
     expect(sections.map((section) => section.id)).toEqual([
+      "awaiting_input",
       "failed",
       "in_review",
       "paused",
@@ -112,6 +114,7 @@ describe("isFinished", () => {
     ["todo", false],
     ["running", false],
     ["paused", false],
+    ["awaiting_input", false],
     ["in_review", false],
     ["reported", false],
     ["failed", false],

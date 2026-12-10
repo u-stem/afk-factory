@@ -21,7 +21,7 @@ export type StartBlockReason =
   | "investigation_backlog"
   | RepositoryDenial;
 
-/** 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由。 */
+/** 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由と、入力待ちの項目を続けられない理由。 */
 export type StartBlocker =
   "no_product" | "no_repository" | "repository_not_chosen" | StartBlockReason;
 
@@ -29,8 +29,8 @@ export type StartBlocker =
  * 作業項目に、着手できない理由を答える。
  *
  * 待機中の項目は、状態、プロダクト、プロダクトのリポジトリの数、使うリポジトリ、着手の確かめの印の順に確かめる。
- * 一時停止の項目には、再開の前の確かめが付けた、リポジトリを使ってはいけない印だけを答える。
- * 拡張リポジトリの印は、一時停止の項目には答えない。一時停止の実行は、準備のときに決めたコミットで続くため。
+ * 一時停止と入力待ちの項目には、再開か続きの前の確かめが付けた、リポジトリを使ってはいけない印だけを答える。
+ * 拡張リポジトリの印は、一時停止と入力待ちの項目には答えない。どちらの実行も、準備のときに決めたコミットで続くため。
  *
  * @param input 項目の状態と、着手の判定に使う値。
  * @returns 着手できない理由。待機中でも一時停止でもないか、着手できれば null。
@@ -44,7 +44,7 @@ export function startBlocker(input: {
   /** 着手の確かめが付けた印の理由。印がなければ null。 */
   readonly block: StartBlockReason | null;
 }): StartBlocker | null {
-  if (input.status === "paused") {
+  if (input.status === "paused" || input.status === "awaiting_input") {
     return input.block === "missing_config" ||
       input.block === "invalid_config" ||
       input.block === "config_present" ||

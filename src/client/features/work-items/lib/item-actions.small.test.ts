@@ -26,6 +26,7 @@ describe("itemActionsOf", () => {
     ["paused", false, ["resume", "cancel"]],
     ["paused", true, ["cancel"]],
     ["failed", false, ["retry", "cancel"]],
+    ["awaiting_input", false, ["retry", "cancel"]],
     ["canceled", false, ["retry"]],
     ["todo", false, ["hold"]],
     ["on_hold", false, ["release"]],

@@ -32,6 +32,7 @@ describe("judgeRepositoryRemoval", () => {
   test.each<[string, WorkItemStatus]>([
     ["running", "running"],
     ["paused", "paused"],
+    ["awaiting input", "awaiting_input"],
     ["in review", "in_review"],
   ])("refuses while an item holds work on it (%s)", (_case, status) => {
     expect(decide([{ status, repository: WEB }])).toEqual({ kind: "in_use" });

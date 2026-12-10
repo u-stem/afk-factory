@@ -8,6 +8,7 @@ import {
   FINISHED_WORK_ITEM_STATUSES,
   flowOf,
   followsPullRequest,
+  holdsRepository,
   isSetupKind,
   isWorkItemKind,
   isWorkItemStatus,
@@ -385,17 +386,22 @@ describe("restoreWorkItem", () => {
     });
   });
 
-  test.each(["running", "paused", "in_review", "done", "canceled", "failed"])(
-    "restores a stored row in the %s status",
-    (status) => {
-      const result = restoreWorkItem({ ...STORED, status });
+  test.each([
+    "running",
+    "paused",
+    "awaiting_input",
+    "in_review",
+    "done",
+    "canceled",
+    "failed",
+  ])("restores a stored row in the %s status", (status) => {
+    const result = restoreWorkItem({ ...STORED, status });
 
-      expect(result).toEqual({
-        ok: true,
-        value: { ...STORED, kind: "bug", source: "mcp", status },
-      });
-    },
-  );
+    expect(result).toEqual({
+      ok: true,
+      value: { ...STORED, kind: "bug", source: "mcp", status },
+    });
+  });
 
   test.each<[string, Partial<typeof STORED>, string]>([
     ["unknown kind", { kind: "epic" }, "kind"],
@@ -673,9 +679,21 @@ describe("validateWorkItemChanges", () => {
   test.each<[string, WorkItemStatus, Changes, string]>([
     ["running, repository", "running", { repository: API }, "repository"],
     ["paused, repository", "paused", { repository: API }, "repository"],
+    [
+      "awaiting input, repository",
+      "awaiting_input",
+      { repository: API },
+      "repository",
+    ],
     ["in review, repository", "in_review", { repository: API }, "repository"],
     ["running, product", "running", { productId: OTHER_PRODUCT }, "productId"],
     ["paused, product", "paused", { productId: OTHER_PRODUCT }, "productId"],
+    [
+      "awaiting input, product",
+      "awaiting_input",
+      { productId: OTHER_PRODUCT },
+      "productId",
+    ],
     [
       "in review, product",
       "in_review",
@@ -708,6 +726,18 @@ describe("validateWorkItemChanges", () => {
       });
     },
   );
+
+  test("lets an item that waits for input change the title and the description", () => {
+    const item = placedItem("awaiting_input");
+
+    expect(
+      validateWorkItemChanges(
+        { title: "Other", description: "Other" },
+        item,
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: true, value: { title: "Other", description: "Other" } });
+  });
 
   test("judges the lock by the product the item uses, not the deleted one", () => {
     // 消えたプロダクトのリポジトリを答える保存先でも、消えたプロダクトのリポジトリを、項目が使うものとみなさない。
@@ -1024,6 +1054,20 @@ describe("the kind of a work item across the flow boundary", () => {
 
   test("rejects a kind that is not stored", () => {
     expect(isWorkItemKind("epic")).toBe(false);
+  });
+});
+
+describe("holdsRepository", () => {
+  test.each<[WorkItemStatus, boolean]>([
+    ["running", true],
+    ["paused", true],
+    ["awaiting_input", true],
+    ["in_review", true],
+    ["todo", false],
+    ["failed", false],
+    ["canceled", false],
+  ])("tells whether the %s status holds the repository", (status, expected) => {
+    expect(holdsRepository(status)).toBe(expected);
   });
 });
 

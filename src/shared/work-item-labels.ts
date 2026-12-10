@@ -18,6 +18,7 @@ export const STATUS_LABELS = {
   on_hold: "保留",
   running: "進行中",
   paused: "一時停止",
+  awaiting_input: "入力待ち",
   in_review: "確認待ち",
   reported: "確認待ち",
   done: "完了",

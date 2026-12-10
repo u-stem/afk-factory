@@ -86,6 +86,7 @@ describe("afkctl __complete", () => {
       items: [
         summary({ number: 4, title: "失敗した", status: "failed" }),
         summary({ number: 5, title: "待つ", status: "todo" }),
+        summary({ number: 7, title: "問う", status: "awaiting_input" }),
         summary({
           number: 6,
           title: "調べた",
@@ -113,13 +114,15 @@ describe("afkctl __complete", () => {
       expect(result.stdout).toBe("8\tやめた\n");
     });
 
-    test("offers the failed, the reported and the canceled items for retry", async () => {
+    test("offers the failed, the awaiting input, the reported and the canceled items for retry", async () => {
       const result = await cli(["__complete", "retryable-item"], {
         "GET /api/work-items": LIST,
         [FINISHED]: DONE,
       });
 
-      expect(result.stdout).toBe("4\t失敗した\n6\t調べた\n8\tやめた\n");
+      expect(result.stdout).toBe(
+        "4\t失敗した\n7\t問う\n6\t調べた\n8\tやめた\n",
+      );
     });
 
     test("still offers the canceled items when the list of unfinished items fails", async () => {
@@ -135,7 +138,7 @@ describe("afkctl __complete", () => {
         "GET /api/work-items": LIST,
       });
 
-      expect(result.stdout).toBe("4\t失敗した\n6\t調べた\n");
+      expect(result.stdout).toBe("4\t失敗した\n7\t問う\n6\t調べた\n");
     });
 
     test("asks for the finished items once, within the same time", async () => {

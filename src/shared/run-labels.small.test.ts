@@ -528,6 +528,14 @@ describe("stallReasonText", () => {
     expect(stallReasonText(failed, NOW_MS)).toBe("検証が通りませんでした");
   });
 
+  test("tells the failure of the stopped run for an item that waits for input", () => {
+    const waiting = item("awaiting_input", {
+      run: { ...RUN, result: "failed", failureKind: "checks_failed" },
+    });
+
+    expect(stallReasonText(waiting, NOW_MS)).toBe("検証が通りませんでした");
+  });
+
   test("tells the limit of reported investigations for a todo investigation", () => {
     const blocked = item("todo", { startBlocker: "investigation_backlog" });
 
@@ -678,6 +686,12 @@ describe("hasStallReason", () => {
     [
       "a failed item with a failure kind",
       item("failed", {
+        run: { ...RUN, result: "failed", failureKind: "checks_failed" },
+      }),
+    ],
+    [
+      "an item that waits for input with a failure kind",
+      item("awaiting_input", {
         run: { ...RUN, result: "failed", failureKind: "checks_failed" },
       }),
     ],

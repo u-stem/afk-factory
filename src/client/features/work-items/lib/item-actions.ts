@@ -150,7 +150,8 @@ const IN_REVIEW_ACTIONS = {
 /**
  * 今の状態でできる操作を、帯に並べる順に返す。
  *
- * 待機中は保留、保留は保留を解く、進行中は一時停止と中止、一時停止は再開と中止、失敗はやり直すと中止、中止はやり直す。
+ * 待機中は保留、保留は保留を解く、進行中は一時停止と中止、一時停止は再開と中止、失敗と入力待ちはやり直すと中止、中止はやり直す。
+ * 入力待ちの「続ける」は、帯に置かない。「実行」のタブのカードが受け持つ。
  * 失敗の中止は、消さずに要対応のタブから外すため。
  * 「再開」を隠す一時停止(`hidesResume`)は、中止だけにする。
  * 確認待ちは、修正依頼を出せれば修正依頼とやり直す、並んでいる依頼があれば修正依頼と依頼の取り消し、初期設定の項目はやり直すだけを置く。
@@ -176,6 +177,7 @@ export function itemActionsOf(
     case "paused":
       return resumeHidden ? ["cancel"] : ["resume", "cancel"];
     case "failed":
+    case "awaiting_input":
       return ["retry", "cancel"];
     case "canceled":
       return ["retry"];

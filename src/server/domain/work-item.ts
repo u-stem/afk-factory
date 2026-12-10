@@ -29,6 +29,7 @@ export const WORK_ITEM_STATUSES = [
   "on_hold",
   "running",
   "paused",
+  "awaiting_input",
   "in_review",
   "reported",
   "done",
@@ -190,6 +191,7 @@ export const UNFINISHED_WORK_ITEM_STATUSES = [
   "on_hold",
   "running",
   "paused",
+  "awaiting_input",
   "in_review",
   "reported",
   "failed",
@@ -199,11 +201,12 @@ export const UNFINISHED_WORK_ITEM_STATUSES = [
 const HOLDING_STATUSES: ReadonlySet<WorkItemStatus> = new Set([
   "running",
   "paused",
+  "awaiting_input",
   "in_review",
 ]);
 
 /**
- * 作業項目が、使うリポジトリの worktree か PR を持っている状態(進行中、一時停止、確認待ち)かを答える。
+ * 作業項目が、使うリポジトリの worktree か PR を持っている状態(進行中、一時停止、入力待ち、確認待ち)かを答える。
  *
  * 持っている間は、使うリポジトリを変えない。リポジトリを外すことも(`judgeRepositoryRemoval`)、項目のプロダクトとリポジトリを変えることも断る。
  * 続きは、着手したときのリポジトリで進むため。変えると、再開の前の確かめが、続きを進めるのとは別のリポジトリを見る。
@@ -483,7 +486,7 @@ export type ValidWorkItemChanges = {
  * 送られた項目だけを、追加と同じ決まりで確かめる。送らない項目は、今の値のまま残るので見ない。
  * 後で上限を狭めても、送らない古い値が変更を妨げないようにするため。
  * リポジトリは、送ったあとのプロダクト(送らなければ今のプロダクト)にあるかを確かめる。
- * 進行中、一時停止、確認待ちの項目と、そこから続きのある中止をした項目では、プロダクトとリポジトリを、今使っている値と違う値にする変更を `locked` で断る(`locksPlacement`)。
+ * 進行中、一時停止、入力待ち、確認待ちの項目と、そこから続きのある中止をした項目では、プロダクトとリポジトリを、今使っている値と違う値にする変更を `locked` で断る(`locksPlacement`)。
  * 種別を、流れをまたいで変える変更(初期設定へ、初期設定から、調査へ、調査から)も、状態によらず `locked` で断る(`crossesFlowBoundary`)。
  * 調査の結果を出した後(`locksQuestion`)は、タイトルと説明を、今の値と違う値にする変更も `locked` で断る。プロダクトとリポジトリも、上と同じく断る。
  * 今使っている値とは、効いているプロダクト(`effectiveProductId`)と、`effectiveRepository` が決めるリポジトリである。
@@ -520,7 +523,7 @@ export function validateWorkItemChanges(
           productRepositories,
         );
 
-  // 進行中、一時停止、確認待ちの間と、続きのある中止の間と、調査の結果を出した後は、プロダクトとリポジトリを変えない。
+  // 進行中、一時停止、入力待ち、確認待ちの間と、続きのある中止の間と、調査の結果を出した後は、プロダクトとリポジトリを変えない。
   // 調査の結果は、調べたリポジトリのものなので、結果を出した後に、リポジトリを付け替えない。
   // 今使っている値と同じなら、変えないので受ける。画面は、生の値ではなく、今使っている値を出して送るため。
   const holding =

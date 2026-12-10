@@ -10,6 +10,7 @@ import {
   HandIcon,
   LoaderIcon,
   type LucideIcon,
+  MessageCircleQuestionIcon,
   SearchIcon,
   SparklesIcon,
   WrenchIcon,
@@ -39,6 +40,8 @@ const STATUS_ICONS = {
   on_hold: HandIcon,
   running: LoaderIcon,
   paused: CirclePauseIcon,
+  // 入力待ちは、人に問いかけている状態なので、問いのアイコンにする。色では分けない。
+  awaiting_input: MessageCircleQuestionIcon,
   // 確認待ちは、PR の確認待ちも、調査の結果の確認待ちも、同じ名前で、同じアイコンにする。
   // PR のアイコンにすると、調査の項目に PR の印が付くため。PR かどうかは、行の2行目(PR の番号)が言う。
   in_review: ClipboardCheckIcon,

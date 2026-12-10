@@ -315,14 +315,14 @@ export function progressNoteOf(
 /**
  * 項目が進まない理由の文を決める。一覧の行の2行目と、詳細の知らせの帯に出す。
  *
- * 失敗は失敗の理由、待機中は着手できない理由、一時停止は一時停止の理由である。
+ * 失敗と入力待ちは失敗の理由(入力待ちは、止まった実行の失敗の種類)、待機中は着手できない理由、一時停止は一時停止の理由である。
  * 一時停止でも、リポジトリを使えずに再開できなければ、その理由を先に出す。一時停止の理由より、進まない理由として強いため。
  * 利用者が止めた一時停止は、「再開」を押すまで理由を出さない(`pauseText`)。
  *
  * @param item 作業項目の状態、今の実行の要約、着手できない理由。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
- * @returns 理由の文。失敗、一時停止、待機中のほかの状態と、理由が揃わないときは undefined。
+ * @returns 理由の文。失敗、入力待ち、一時停止、待機中のほかの状態と、理由が揃わないときは undefined。
  */
 export function stallReasonText(
   item: Pick<WorkItemSummary, "status" | "run" | "startBlocker">,
@@ -332,6 +332,7 @@ export function stallReasonText(
   const { run } = item;
   switch (item.status) {
     case "failed":
+    case "awaiting_input":
       return run === null || run.failureKind === null
         ? undefined
         : FAILURE_LABELS[run.failureKind];
@@ -386,7 +387,7 @@ export function stallBandTextOf(
  * 時刻は理由の文の書き方にしか効かないので、ここでは使わない。
  *
  * @param item 作業項目の状態、今の実行の要約、着手できない理由、実行を始めていない依頼があるか、PR が衝突しているか。
- * @returns 失敗、一時停止、着手できない待機中のどれかで、理由が揃っていれば true。確認待ちで、修正依頼に関わる状態があるときと、PR が衝突しているときも true。
+ * @returns 失敗、入力待ち、一時停止、着手できない待機中のどれかで、理由が揃っていれば true。確認待ちで、修正依頼に関わる状態があるときと、PR が衝突しているときも true。
  */
 export function hasStallReason(
   item: Pick<

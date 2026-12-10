@@ -3,7 +3,9 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 
 // 状態の遷移の表。キーが今の状態で、値が次に移れる状態。
 // 表にない状態(done)は、どこへも移れない。
-// 中止から一時停止と失敗へは、利用者の中止を元に戻すときだけ移る。中止の前の状態へ戻す。
+// 中止から一時停止と失敗と入力待ちへは、利用者の中止を元に戻すときだけ移る。中止の前の状態へ戻す。
+// 進行中から入力待ちへは、実行が止まって作業のフォルダを残すときに移る。入力待ちから進行中へは、人が補足を渡して、続きの実行を始めるときに移る。
+// 入力待ちから待機中へは、人がやり直すときに移る。
 // PR を閉じての中止は、状態の履歴の理由(`pr_closed`)で、利用者の中止(`cancel`)と見分けられる。
 // 確認待ちから進行中へは、修正依頼で修正の実行を始めるときだけ移る。修正の実行は、終わるか失敗するか中止されると、確認待ちへ戻る。
 // 修正の実行が進行中か一時停止の間に、PR がマージされたか閉じられたときは、進行中と一時停止から完了と中止へ、直に移る。
@@ -19,6 +21,7 @@ const TRANSITIONS: ReadonlyMap<
     "running",
     new Set<WorkItemStatus>([
       "paused",
+      "awaiting_input",
       "in_review",
       "reported",
       "done",
@@ -30,10 +33,14 @@ const TRANSITIONS: ReadonlyMap<
     "paused",
     new Set<WorkItemStatus>(["running", "in_review", "done", "canceled"]),
   ],
+  ["awaiting_input", new Set<WorkItemStatus>(["running", "todo", "canceled"])],
   ["in_review", new Set<WorkItemStatus>(["running", "done", "canceled"])],
   ["reported", new Set<WorkItemStatus>(["done", "todo"])],
   ["failed", new Set<WorkItemStatus>(["todo", "canceled"])],
-  ["canceled", new Set<WorkItemStatus>(["todo", "paused", "failed"])],
+  [
+    "canceled",
+    new Set<WorkItemStatus>(["todo", "paused", "failed", "awaiting_input"]),
+  ],
 ]);
 
 /** 状態を変えたのが、ファクトリーか人か。 */
@@ -48,6 +55,7 @@ export type StatusActor = "factory" | "human";
  * `usage_limit` は利用の上限で一時停止にしたとき、`usage_limit_reset` はその解除の時刻にファクトリーが再開したとき。
  * `ci_files_changed` は、push の直前に、CI のファイルの変更で一時停止にしたとき。
  * `push_approved` は、人が「承認して進める」を押したとき（状態は一時停止のまま変わらない）。
+ * `input_given` は、人が補足を渡して、続きの実行を始めたとき(入力待ちから進行中へ)。進行中から入力待ちへ移るときは、失敗の種類を理由にする。
  * `change_requested` は、並んでいる修正依頼で、確認待ちから修正の実行を始めたとき。
  * `pr_updated` は、修正の実行が PR を更新して、確認待ちへ戻ったとき。
  * `request_answered` と `request_declined` は、修正の実行がコミットを足さずに成功して、確認待ちへ戻ったとき。
@@ -74,6 +82,7 @@ export type StatusChangeReason =
   | "usage_limit_reset"
   | "ci_files_changed"
   | "push_approved"
+  | "input_given"
   | "change_requested"
   | "pr_updated"
   | "request_answered"

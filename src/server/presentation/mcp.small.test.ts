@@ -912,6 +912,7 @@ describe("tools/list", () => {
           "on_hold",
           "running",
           "paused",
+          "awaiting_input",
           "in_review",
           "reported",
           "failed",
