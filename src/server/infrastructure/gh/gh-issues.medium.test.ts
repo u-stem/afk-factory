@@ -1,0 +1,721 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type { GhFailure } from "@/server/domain/gh-failure";
+import type { GithubActor } from "@/server/domain/github-comment";
+import { createGhIssues } from "@/server/infrastructure/gh/gh-issues";
+
+// テストの上限。負荷の下でも、すぐ終わる偽の gh が、何回も呼ばれて間に合う長さにする。
+const TIMEOUT_MS = 5000;
+const PAGE_CAP = 3;
+const MAX_STDOUT_BYTES = 1_000_000;
+
+let folder: string;
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), "gh-issues-"));
+});
+
+afterEach(() => {
+  rmSync(folder, { recursive: true, force: true });
+});
+
+type Answer = {
+  readonly json?: unknown;
+  readonly stdout?: string;
+  readonly exitCode?: number;
+  readonly stderr?: string;
+};
+
+// 呼ばれた順に、答えを1つずつ出す偽の gh を置き、そのパスを返す。実物の gh とネットワークには出ない。
+// 受けた引数は、呼び出しごとに `args-<番号>` へ、ヌル文字で区切って書く。
+function fakeGh(answers: readonly Answer[]): string {
+  answers.forEach((answer, index) => {
+    writeFileSync(
+      join(folder, `out-${index + 1}`),
+      answer.stdout ?? JSON.stringify(answer.json ?? {}),
+    );
+    writeFileSync(join(folder, `err-${index + 1}`), answer.stderr ?? "");
+    writeFileSync(
+      join(folder, `exit-${index + 1}`),
+      String(answer.exitCode ?? 0),
+    );
+  });
+  const path = join(folder, "gh");
+  writeFileSync(
+    path,
+    [
+      "#!/bin/sh",
+      `dir='${folder}'`,
+      'n=$(cat "$dir/count" 2>/dev/null || echo 0)',
+      "n=$((n + 1))",
+      'echo "$n" > "$dir/count"',
+      'printf \'%s\\0\' "$@" > "$dir/args-$n"',
+      'cat "$dir/out-$n"',
+      'cat "$dir/err-$n" >&2',
+      'exit "$(cat "$dir/exit-$n")"',
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  return path;
+}
+
+function calls(): number {
+  return existsSync(join(folder, "count"))
+    ? Number(readFileSync(join(folder, "count"), "utf8"))
+    : 0;
+}
+
+function argsOf(call: number): string[] {
+  return readFileSync(join(folder, `args-${call}`), "utf8")
+    .split("\0")
+    .slice(0, -1);
+}
+
+function issues(
+  command: string,
+  overrides: {
+    timeoutMs?: number;
+    pageCap?: number;
+    maxStdoutBytes?: number;
+    log?: (message: string) => void;
+  } = {},
+) {
+  return createGhIssues({
+    command,
+    timeoutMs: overrides.timeoutMs ?? TIMEOUT_MS,
+    pageCap: overrides.pageCap ?? PAGE_CAP,
+    maxStdoutBytes: overrides.maxStdoutBytes ?? MAX_STDOUT_BYTES,
+    log: overrides.log ?? (() => undefined),
+  });
+}
+
+const USER = { __typename: "User", id: "U_me" };
+
+function issueNode(id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    number: 7,
+    url: `https://github.com/acme/blog/issues/7`,
+    title: "Add search",
+    body: "Search the posts.",
+    labels: { nodes: [{ name: "afk-agent" }] },
+    timelineItems: {
+      pageInfo: { hasPreviousPage: false },
+      nodes: [
+        {
+          __typename: "LabeledEvent",
+          createdAt: "2026-12-09T10:00:00Z",
+          label: { name: "afk-agent" },
+          actor: USER,
+        },
+      ],
+    },
+    userContentEdits: { totalCount: 0, nodes: [] },
+    ...overrides,
+  };
+}
+
+function page(
+  nodes: unknown[],
+  options: {
+    next?: string;
+    repository?: Record<string, unknown> | null;
+    viewer?: string;
+  } = {},
+) {
+  return {
+    data: {
+      viewer: { id: options.viewer ?? "U_me" },
+      repository:
+        options.repository === null
+          ? null
+          : {
+              id: "R_1",
+              nameWithOwner: "acme/blog",
+              label: { id: "L_1" },
+              issues: {
+                pageInfo:
+                  options.next === undefined
+                    ? { hasNextPage: false, endCursor: null }
+                    : { hasNextPage: true, endCursor: options.next },
+                nodes,
+              },
+              ...options.repository,
+            },
+    },
+  };
+}
+
+async function read(answers: readonly Answer[], label = "afk-agent") {
+  return issues(fakeGh(answers)).readLabeledIssues("acme/blog", label);
+}
+
+describe("readLabeledIssues", () => {
+  test("returns the viewer and the repository that gh answered", async () => {
+    const answer = await read([{ json: page([]) }]);
+
+    expect(answer).toEqual({
+      ok: true,
+      value: {
+        viewerId: "U_me",
+        repository: { id: "R_1", fullName: "acme/blog" },
+        labelExists: true,
+        issues: [],
+        truncated: false,
+      },
+    });
+  });
+
+  test("returns an Issue with the events and the edits that it was read with", async () => {
+    const node = issueNode("I_1", {
+      timelineItems: {
+        pageInfo: { hasPreviousPage: false },
+        nodes: [
+          {
+            __typename: "LabeledEvent",
+            createdAt: "2026-12-09T10:00:00Z",
+            label: { name: "afk-agent" },
+            actor: USER,
+          },
+          {
+            __typename: "RenamedTitleEvent",
+            createdAt: "2026-12-09T11:00:00Z",
+            actor: { __typename: "User", id: "U_other" },
+          },
+        ],
+      },
+      userContentEdits: {
+        totalCount: 3,
+        nodes: [
+          {
+            createdAt: "2026-12-09T12:00:00Z",
+            editedAt: "2026-12-09T12:00:00Z",
+            editor: USER,
+          },
+        ],
+      },
+    });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    expect(answer).toEqual({
+      ok: true,
+      value: expect.objectContaining({
+        issues: [
+          {
+            readable: true,
+            id: "I_1",
+            number: 7,
+            url: "https://github.com/acme/blog/issues/7",
+            title: "Add search",
+            body: "Search the posts.",
+            labels: ["afk-agent"],
+            events: [
+              {
+                kind: "labeled",
+                label: "afk-agent",
+                at: new Date("2026-12-09T10:00:00Z"),
+                actor: { kind: "user", id: "U_me" },
+              },
+              {
+                kind: "retitled",
+                at: new Date("2026-12-09T11:00:00Z"),
+                actor: { kind: "user", id: "U_other" },
+              },
+            ],
+            eventsComplete: true,
+            edits: [
+              {
+                at: new Date("2026-12-09T12:00:00Z"),
+                editor: { kind: "user", id: "U_me" },
+              },
+            ],
+            editsTotal: 3,
+          },
+        ],
+      }),
+    });
+  });
+
+  test("passes the repository and the label as variables, never in the query", async () => {
+    await read([{ json: page([]) }]);
+
+    const args = argsOf(1);
+    const query = args.find((arg) => arg.startsWith("query=")) ?? "";
+    expect({
+      leadingArgs: args.slice(0, 3),
+      owner: args.includes("owner=acme"),
+      name: args.includes("name=blog"),
+      label: args.includes("label=afk-agent"),
+      queryHasLabel: query.includes("afk-agent"),
+      queryHasOwner: query.includes("acme"),
+      noRawFields: !args.includes("-F"),
+    }).toEqual({
+      leadingArgs: ["api", "graphql", "-f"],
+      owner: true,
+      name: true,
+      label: true,
+      queryHasLabel: false,
+      queryHasOwner: false,
+      noRawFields: true,
+    });
+  });
+
+  test("asks for the open Issues with the label, the newest update first", async () => {
+    await read([{ json: page([]) }]);
+
+    const query = argsOf(1).find((arg) => arg.startsWith("query=")) ?? "";
+    expect(query).toContain(
+      "issues(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC})",
+    );
+  });
+
+  test("reports that the label does not exist", async () => {
+    const answer = await read([
+      { json: page([], { repository: { label: null } }) },
+    ]);
+
+    expect(answer).toEqual({
+      ok: true,
+      value: expect.objectContaining({ labelExists: false }),
+    });
+  });
+
+  test("returns null for a repository that cannot be read", async () => {
+    const answer = await read([
+      {
+        json: {
+          ...page([], { repository: null }),
+          errors: [{ type: "NOT_FOUND" }],
+        },
+        exitCode: 1,
+      },
+    ]);
+
+    expect(answer).toEqual({ ok: true, value: null });
+  });
+
+  test("reads the next page with the cursor", async () => {
+    await read([
+      { json: page([issueNode("I_1")], { next: "CUR_1" }) },
+      { json: page([issueNode("I_2")]) },
+    ]);
+
+    expect(argsOf(2)).toContain("after=CUR_1");
+  });
+
+  test("joins the pages", async () => {
+    const answer = await read([
+      { json: page([issueNode("I_1")], { next: "CUR_1" }) },
+      { json: page([issueNode("I_2")]) },
+    ]);
+
+    expect(answer.ok && answer.value?.issues.map((issue) => issue.id)).toEqual([
+      "I_1",
+      "I_2",
+    ]);
+  });
+
+  test("keeps an Issue once when two pages hold it", async () => {
+    const answer = await read([
+      { json: page([issueNode("I_1")], { next: "CUR_1" }) },
+      { json: page([issueNode("I_1")]) },
+    ]);
+
+    expect(answer.ok && answer.value?.issues).toHaveLength(1);
+  });
+
+  test("stops at the page cap and says that it did not read everything", async () => {
+    const answers = [1, 2, 3, 4].map((n) => ({
+      json: page([issueNode(`I_${n}`)], { next: `CUR_${n}` }),
+    }));
+
+    const answer = await read(answers);
+
+    expect(answer).toEqual({
+      ok: true,
+      value: expect.objectContaining({ truncated: true }),
+    });
+    expect(calls()).toBe(PAGE_CAP);
+  });
+
+  test("fails when the viewer differs between pages", async () => {
+    const answer = await read([
+      { json: page([], { next: "CUR_1" }) },
+      { json: page([], { viewer: "U_other" }) },
+    ]);
+
+    expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
+  });
+
+  test("fails when the repository differs between pages", async () => {
+    const answer = await read([
+      { json: page([], { next: "CUR_1" }) },
+      { json: page([], { repository: { id: "R_2" } }) },
+    ]);
+
+    expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
+  });
+
+  test("marks the events as not complete when older ones were not read", async () => {
+    const node = issueNode("I_1", {
+      timelineItems: {
+        pageInfo: { hasPreviousPage: true },
+        nodes: [],
+      },
+    });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    expect(
+      answer.ok &&
+        answer.value?.issues.map(
+          (issue) => issue.readable && issue.eventsComplete,
+        ),
+    ).toEqual([false]);
+  });
+
+  test.each<[string, unknown, GithubActor | null]>([
+    ["a bot", { __typename: "Bot", id: "B_1" }, { kind: "other" }],
+    [
+      "an organization",
+      { __typename: "Organization", id: "O_1" },
+      { kind: "other" },
+    ],
+    ["a user without an id", { __typename: "User" }, { kind: "other" }],
+    ["nobody", null, null],
+  ])(
+    "reads %s as the actor of a label event",
+    async (_case, actor, expected) => {
+      const node = issueNode("I_1", {
+        timelineItems: {
+          pageInfo: { hasPreviousPage: false },
+          nodes: [
+            {
+              __typename: "LabeledEvent",
+              createdAt: "2026-12-09T10:00:00Z",
+              label: { name: "afk-agent" },
+              actor,
+            },
+          ],
+        },
+      });
+
+      const answer = await read([{ json: page([node]) }]);
+
+      const [issue] = answer.ok ? (answer.value?.issues ?? []) : [];
+      expect(issue?.readable && issue.events[0]?.actor).toEqual(expected);
+    },
+  );
+
+  test("reads the label of a deleted label as a name that no label has", async () => {
+    const node = issueNode("I_1", {
+      timelineItems: {
+        pageInfo: { hasPreviousPage: false },
+        nodes: [
+          {
+            __typename: "LabeledEvent",
+            createdAt: "2026-12-09T10:00:00Z",
+            label: null,
+            actor: USER,
+          },
+        ],
+      },
+    });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    const [issue] = answer.ok ? (answer.value?.issues ?? []) : [];
+    expect(issue?.readable && issue.events[0]).toMatchObject({ label: "" });
+  });
+
+  test("takes the later of the time of an edit and the time that it was recorded", async () => {
+    const node = issueNode("I_1", {
+      userContentEdits: {
+        totalCount: 2,
+        nodes: [
+          {
+            createdAt: "2026-12-09T12:00:00Z",
+            editedAt: "2026-12-09T12:30:00Z",
+            editor: USER,
+          },
+          {
+            createdAt: "2026-12-09T09:00:00Z",
+            editedAt: "2026-12-09T08:00:00Z",
+            editor: null,
+          },
+        ],
+      },
+    });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    const [issue] = answer.ok ? (answer.value?.issues ?? []) : [];
+    expect(issue?.readable && issue.edits).toEqual([
+      {
+        at: new Date("2026-12-09T12:30:00Z"),
+        editor: { kind: "user", id: "U_me" },
+      },
+      { at: new Date("2026-12-09T09:00:00Z"), editor: null },
+    ]);
+  });
+
+  test("returns an Issue whose details cannot be read as unreadable", async () => {
+    const node = issueNode("I_1", { timelineItems: "broken" });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    expect(answer.ok && answer.value?.issues).toEqual([
+      {
+        readable: false,
+        id: "I_1",
+        number: 7,
+        url: "https://github.com/acme/blog/issues/7",
+      },
+    ]);
+  });
+
+  test("returns an Issue with an event of an unknown kind as unreadable", async () => {
+    const node = issueNode("I_1", {
+      timelineItems: {
+        pageInfo: { hasPreviousPage: false },
+        nodes: [
+          { __typename: "ClosedEvent", createdAt: "2026-12-09T10:00:00Z" },
+        ],
+      },
+    });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    expect(answer.ok && answer.value?.issues[0]?.readable).toBe(false);
+  });
+
+  test("skips an Issue with a URL that is not on GitHub", async () => {
+    const node = issueNode("I_1", {
+      url: "https://example.com/acme/blog/issues/7",
+    });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    expect(answer.ok && answer.value?.issues).toEqual([]);
+  });
+
+  test("skips an Issue that cannot even be told apart, and logs how many", async () => {
+    const logs: string[] = [];
+    const gh = fakeGh([{ json: page([null, { id: "x" }, issueNode("I_1")]) }]);
+
+    const answer = await issues(gh, {
+      log: (message) => logs.push(message),
+    }).readLabeledIssues("acme/blog", "afk-agent");
+
+    expect({
+      ids: answer.ok && answer.value?.issues.map((issue) => issue.id),
+      logs,
+    }).toEqual({
+      ids: ["I_1"],
+      logs: ["Skipped 2 Issue(s) of acme/blog: their shape could not be read"],
+    });
+  });
+
+  test("fails for an answer in a shape that it does not know", async () => {
+    const answer = await read([{ json: { data: { viewer: null } } }]);
+
+    expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
+  });
+
+  test("fails for output larger than the limit, and logs it", async () => {
+    const logs: string[] = [];
+    const gh = fakeGh([{ json: page([issueNode("I_1")]) }]);
+
+    const answer = await issues(gh, {
+      maxStdoutBytes: 100,
+      log: (message) => logs.push(message),
+    }).readLabeledIssues("acme/blog", "afk-agent");
+
+    expect({ answer, logs }).toEqual({
+      answer: { ok: false, failure: "gh_unexpected" },
+      logs: ["Stopped gh: the output was larger than 100 bytes"],
+    });
+  });
+
+  test("fails when gh cannot be started", async () => {
+    const answer = await issues(join(folder, "missing")).readLabeledIssues(
+      "acme/blog",
+      "afk-agent",
+    );
+
+    expect(answer).toEqual({ ok: false, failure: "gh_missing" });
+  });
+
+  test("fails when gh asks for a login", async () => {
+    const answer = await read([{ exitCode: 4, stderr: "gh auth login" }]);
+
+    expect(answer).toEqual({ ok: false, failure: "gh_unauthenticated" });
+  });
+
+  test("fails when the rate limit is reached", async () => {
+    const answer = await read([
+      { exitCode: 1, stderr: "API rate limit exceeded" },
+    ]);
+
+    expect(answer).toEqual({ ok: false, failure: "gh_rate_limited" });
+  });
+
+  test.each([
+    ["a full name that is not a full name", "acme", "afk-agent"],
+    ["a full name that leaves the folder", "acme/..", "afk-agent"],
+    ["a label that starts with a hyphen", "acme/blog", "-agent"],
+    ["a label with a line break", "acme/blog", "afk\nagent"],
+    ["an empty label", "acme/blog", ""],
+    ["a label that is too long", "acme/blog", "a".repeat(51)],
+  ])("does not call gh with %s", async (_case, fullName, label) => {
+    const gh = fakeGh([{ json: page([]) }]);
+
+    const answer = await issues(gh).readLabeledIssues(fullName, label);
+
+    expect({ answer, calls: calls() }).toEqual({
+      answer: { ok: false, failure: "gh_unexpected" },
+      calls: 0,
+    });
+  });
+});
+
+describe("createLabel", () => {
+  test("creates the label with a fixed color and description, and the name after --", async () => {
+    await issues(fakeGh([{}])).createLabel("acme/blog", "afk-agent");
+
+    expect(argsOf(1)).toEqual([
+      "label",
+      "create",
+      "--repo",
+      "acme/blog",
+      "--color",
+      "0075CA",
+      "--description",
+      "ファクトリーが、このラベルを付けた Issue を作業項目として足します",
+      "--",
+      "afk-agent",
+    ]);
+  });
+
+  test("returns created", async () => {
+    const answer = await issues(fakeGh([{}])).createLabel(
+      "acme/blog",
+      "afk-agent",
+    );
+
+    expect(answer).toEqual({ ok: true, outcome: "created" });
+  });
+
+  test.each([
+    [
+      "the message of gh",
+      'label with name "afk-agent" already exists; use `--force` to update its color and description',
+    ],
+    ["the code of GitHub", "HTTP 422: Validation Failed\nCode: already_exists"],
+  ])("treats %s as a label that exists", async (_case, stderr) => {
+    const answer = await issues(fakeGh([{ exitCode: 1, stderr }])).createLabel(
+      "acme/blog",
+      "afk-agent",
+    );
+
+    expect(answer).toEqual({ ok: true, outcome: "exists" });
+  });
+
+  test.each([
+    ["no permission", "HTTP 403: Resource not accessible by integration"],
+    ["a repository that is not found", "HTTP 404: Not Found"],
+    ["a name that is not accepted", "HTTP 422: Validation Failed"],
+  ])("returns refused for %s", async (_case, stderr) => {
+    const answer = await issues(fakeGh([{ exitCode: 1, stderr }])).createLabel(
+      "acme/blog",
+      "afk-agent",
+    );
+
+    expect(answer).toEqual({ ok: false, failure: "refused" });
+  });
+
+  test.each<[string, Answer, GhFailure]>([
+    ["a login that is needed", { exitCode: 4 }, "gh_unauthenticated"],
+    [
+      "a rejected token",
+      { exitCode: 1, stderr: "HTTP 401: Bad credentials" },
+      "gh_unauthenticated",
+    ],
+    [
+      "the rate limit",
+      { exitCode: 1, stderr: "API rate limit exceeded" },
+      "gh_rate_limited",
+    ],
+    [
+      "a network failure",
+      { exitCode: 1, stderr: "error connecting to api.github.com" },
+      "gh_network",
+    ],
+    [
+      "a failure of another kind",
+      { exitCode: 1, stderr: "boom" },
+      "gh_unexpected",
+    ],
+    ["an exit code of another kind", { exitCode: 2 }, "gh_unexpected"],
+  ])("returns the failure for %s", async (_case, answer, failure) => {
+    const result = await issues(fakeGh([answer])).createLabel(
+      "acme/blog",
+      "afk-agent",
+    );
+
+    expect(result).toEqual({ ok: false, failure });
+  });
+
+  test("returns gh_missing when gh cannot be started", async () => {
+    const answer = await issues(join(folder, "missing")).createLabel(
+      "acme/blog",
+      "afk-agent",
+    );
+
+    expect(answer).toEqual({ ok: false, failure: "gh_missing" });
+  });
+
+  test("does not call gh for a name that gh could read as an option", async () => {
+    const gh = fakeGh([{}]);
+
+    const answer = await issues(gh).createLabel("acme/blog", "--force");
+
+    expect({ answer, calls: calls() }).toEqual({
+      answer: { ok: false, failure: "refused" },
+      calls: 0,
+    });
+  });
+
+  test("returns gh_timeout when gh does not answer in time", async () => {
+    const path = join(folder, "slow-gh");
+    writeFileSync(path, "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
+
+    const answer = await issues(path, { timeoutMs: 200 }).createLabel(
+      "acme/blog",
+      "afk-agent",
+    );
+
+    expect(answer).toEqual({ ok: false, failure: "gh_timeout" });
+  });
+
+  test("returns gh_unexpected for output larger than the limit", async () => {
+    const gh = fakeGh([{ stdout: "x".repeat(500) }]);
+
+    const answer = await issues(gh, { maxStdoutBytes: 100 }).createLabel(
+      "acme/blog",
+      "afk-agent",
+    );
+
+    expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
+  });
+});
