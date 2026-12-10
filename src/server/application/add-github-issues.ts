@@ -103,6 +103,7 @@ export function createAddGithubIssues(deps: {
     const records = deps.store.findRecords(issues.map((issue) => issue.id));
     const placement = placementOfRoute(route);
     let added = 0;
+    let left = 0;
     for (const issue of issues) {
       const newest = issue.readable
         ? (newestLabeledEvent(issue, route.label)?.at ?? null)
@@ -163,9 +164,7 @@ export function createAddGithubIssues(deps: {
         deps.workItems.countUnfinishedBySource("github_issue") >=
         ISSUE_OPEN_ITEM_LIMIT
       ) {
-        deps.log(
-          `Left the Issue ${where} for a later round: ${ISSUE_OPEN_ITEM_LIMIT} work items from Issues are not finished`,
-        );
+        left += 1;
         continue;
       }
       const outcome = deps.store.addItem({
@@ -185,6 +184,12 @@ export function createAddGithubIssues(deps: {
         added += 1;
         deps.log(`Added the Issue ${where} as a work item`);
       }
+    }
+    // 毎回の記録が増えすぎないよう、見送った数を、1回の読み出しにつき1行にまとめる。
+    if (left > 0) {
+      deps.log(
+        `Left ${left} Issue(s) of ${repository.fullName} for a later round: ${ISSUE_OPEN_ITEM_LIMIT} work items from Issues are not finished`,
+      );
     }
     return { added, stop: false };
   }

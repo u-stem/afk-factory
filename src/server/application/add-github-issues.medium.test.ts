@@ -820,6 +820,23 @@ describe("the cap on the work items from Issues", () => {
     expect(items()).toHaveLength(ISSUE_OPEN_ITEM_LIMIT);
   });
 
+  test("says in one line how many Issues it left for a later round", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    fill(ISSUE_OPEN_ITEM_LIMIT);
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(
+        labeledIssues([issue("I_1"), issue("I_2"), issue("I_3")]),
+      ),
+    });
+
+    await round(github)();
+
+    expect(logs).toEqual([
+      `Left 3 Issue(s) of acme/blog for a later round: ${ISSUE_OPEN_ITEM_LIMIT} work items from Issues are not finished`,
+    ]);
+  });
+
   test("records nothing for an Issue that it keeps out", async () => {
     turnOn();
     addProduct("p1", [BLOG]);
@@ -906,6 +923,43 @@ describe("the cap on the work items from Issues", () => {
     await round(github)();
 
     expect(items()).toHaveLength(ISSUE_OPEN_ITEM_LIMIT);
+  });
+});
+
+describe("an Issue that was added while the round was running", () => {
+  test("is not counted as added", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([issue("I_1")])),
+    });
+    const real = createSqliteIssueIntakeStore(db);
+    const forgetful = {
+      ...real,
+      findRecords: () => new Map(),
+    };
+    const run = createAddGithubIssues({
+      settings: createSqliteFactorySettingsRepository(db),
+      products: createSqliteProductRepository(db),
+      workItems: createSqliteWorkItemRepository(db),
+      github,
+      store: forgetful,
+      clock: { now: () => NOW },
+      idGenerator: { generate: () => `item-${(ids += 1)}` },
+      onMayStart: () => {
+        mayStart += 1;
+      },
+      log: (message) => logs.push(message),
+      onError: (error) => errors.push(error),
+    });
+    await run();
+
+    await run();
+
+    expect({ items: items().length, mayStart }).toEqual({
+      items: 1,
+      mayStart: 1,
+    });
   });
 });
 
