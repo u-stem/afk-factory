@@ -1,5 +1,8 @@
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
-import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
+import type {
+  AutomaticAttempt,
+  ChangeRequestRepository,
+} from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
@@ -34,7 +37,8 @@ export type QueueAutoConflictResolution = (
  * 人が「衝突の解消を頼む」を押すまで待たずに、自動進行が入っているときに、人が戻る前に PR をマージできる状態にするため。
  * 並べてよいかは、事実の一式から決める(`judgeAutoResolution`)。事実は、保存先から読む。メモリの記憶には頼らず、サーバーを起こし直しても同じ答えになる。
  * 並べるのは、新しい依頼だけである。並んでいる依頼があれば、足さない。
- * 前の自動の解消の結果は、保存先の事実から読む。一番新しい自動の解消が始めた実行が push せずに終わり、その後にファクトリーが push していなければ、並べない。
+ * 前の自動の解消の結果は、保存先の事実から読む。一番新しい自動の解消が push せずに終わり、その後にファクトリーが push していなければ、並べない。
+ * 始めた実行が push しなかったときと、実行を始める前に人が取り下げたときを、同じに扱う。取り下げた依頼を、次の確かめで並べ直さないため。
  * 読む前と並べる前の間に、await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
  * 並べたら、着手の確かめを促す(`queueEntry`)。実行を始めるのは、着手の確かめである。
  * 実行は、人が頼んだ依頼ではないので、自動進行が切れていれば始まらず、使用率が高ければ始まらず、先頭がファクトリーの push と違えば `head_changed` で終わる。
@@ -46,7 +50,7 @@ export function createQueueAutoConflictResolution(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById">;
   readonly runs: Pick<
     RunRepository,
-    "findById" | "lastPushedSha" | "pushedAfter"
+    "findById" | "lastPushedSha" | "pushedAfter" | "pushedSince"
   >;
   readonly changeRequests: Pick<
     ChangeRequestRepository,
@@ -55,7 +59,7 @@ export function createQueueAutoConflictResolution(deps: {
     | "findQueued"
     | "findByRunId"
     | "listMarksByPullRequest"
-    | "lastStartedRunIdWithKind"
+    | "lastAutomaticAttempt"
   >;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly conflicts: Pick<PullRequestConflicts, "has">;
@@ -71,10 +75,7 @@ export function createQueueAutoConflictResolution(deps: {
     // 削除の印を付けた項目は、引けない。PR は読むが、衝突の解消は並べない。
     const item = deps.workItems.findById(origin.workItemId);
     if (item === undefined) return false;
-    const attemptRunId = deps.changeRequests.lastStartedRunIdWithKind(
-      origin.id,
-      "auto_conflict",
-    );
+    const attempt = deps.changeRequests.lastAutomaticAttempt(origin.id);
     const verdict = judgeAutoResolution({
       conflicting,
       item,
@@ -86,12 +87,9 @@ export function createQueueAutoConflictResolution(deps: {
       pushedSha: deps.runs.lastPushedSha(origin.id),
       commentIntake: commentIntakeOf(deps, item.id, origin.id, null),
       lastAttempt:
-        attemptRunId === undefined
+        attempt === undefined
           ? undefined
-          : {
-              pushedSha: deps.runs.findById(attemptRunId)?.pushedSha ?? null,
-              pushedSince: deps.runs.pushedAfter(origin.id, attemptRunId),
-            },
+          : attemptResult(deps, origin, attempt),
     });
     if (!verdict.ok) return false;
     // 決まりに合うと分かってから、ID を使う。
@@ -101,5 +99,30 @@ export function createQueueAutoConflictResolution(deps: {
       github: null,
       body: AUTO_CONFLICT_ENTRY_BODY,
     }).ok;
+  };
+}
+
+// 前の自動の解消の、push した結果。
+// 実行を始めた依頼は、その実行が push したコミットと、その実行より後の push で決める。
+// 実行を始める前に、人が取り下げた依頼は、push せずに終わったものとして扱う。依頼した時刻より後の push で、解く。
+function attemptResult(
+  deps: {
+    readonly runs: Pick<
+      RunRepository,
+      "findById" | "pushedAfter" | "pushedSince"
+    >;
+  },
+  origin: InReviewRun,
+  attempt: AutomaticAttempt,
+): { readonly pushedSha: string | null; readonly pushedSince: boolean } {
+  if (attempt.runId === null) {
+    return {
+      pushedSha: null,
+      pushedSince: deps.runs.pushedSince(origin.id, attempt.requestedAt),
+    };
+  }
+  return {
+    pushedSha: deps.runs.findById(attempt.runId)?.pushedSha ?? null,
+    pushedSince: deps.runs.pushedAfter(origin.id, attempt.runId),
   };
 }

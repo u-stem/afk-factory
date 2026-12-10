@@ -397,6 +397,23 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
       );
     },
 
+    pushedSince(originRunId, at) {
+      return (
+        db
+          .select({ id: runs.id })
+          .from(runs)
+          .where(
+            and(
+              or(eq(runs.id, originRunId), eq(runs.originRunId, originRunId)),
+              isNotNull(runs.pushedSha),
+              gt(runs.startedAt, at),
+            ),
+          )
+          .limit(1)
+          .get() !== undefined
+      );
+    },
+
     pushedShas(originRunId) {
       return db
         .selectDistinct({ pushedSha: runs.pushedSha })

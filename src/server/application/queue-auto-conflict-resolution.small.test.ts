@@ -21,6 +21,7 @@ import type {
 
 const NOW = new Date("2026-12-10T09:00:00.000Z");
 const PUSHED = "a".repeat(40);
+const WITHDRAWN_REQUESTED_AT = new Date("2026-12-10T08:00:00.000Z");
 
 function item(
   status: WorkItemStatus,
@@ -141,6 +142,10 @@ type Options = {
   readonly pushedByRun?: Readonly<Record<string, string | null>>;
   /** 実行ごとの、その後に push した実行があるか。 */
   readonly pushedAfter?: Readonly<Record<string, boolean>>;
+  /** 人が、ファクトリーが並べた依頼を、実行を始める前に取り下げたか。一番新しい依頼である。 */
+  readonly withdrawn?: boolean;
+  /** 取り下げた依頼の後に、ファクトリーが push したか。 */
+  readonly pushedSinceWithdrawn?: boolean;
   readonly origin?: InReviewRun;
 };
 
@@ -164,6 +169,9 @@ function setup(options: Options = {}) {
         options.lastPushed === undefined ? PUSHED : options.lastPushed,
       pushedAfter: (_originRunId, runId) =>
         options.pushedAfter?.[runId] ?? false,
+      pushedSince: (_originRunId, at) =>
+        at.getTime() === WITHDRAWN_REQUESTED_AT.getTime() &&
+        options.pushedSinceWithdrawn === true,
     },
     changeRequests: {
       add: (request) => {
@@ -178,12 +186,20 @@ function setup(options: Options = {}) {
         startedRequests.find((request) => request.runId === runId),
       listMarksByPullRequest: (_id, originRunId) =>
         marksOf(startedRequests, originRunId),
-      lastStartedRunIdWithKind: (originRunId, kind) =>
-        startedRequests.find(
-          (request) =>
-            request.originRunId === originRunId &&
-            request.entries.some((candidate) => candidate.kind === kind),
-        )?.runId ?? undefined,
+      lastAutomaticAttempt: (originRunId) => {
+        // 取り下げた依頼は、実行を始めた依頼より新しいとして返す。
+        if (options.withdrawn === true) {
+          return { runId: null, requestedAt: WITHDRAWN_REQUESTED_AT };
+        }
+        const request = startedRequests.find(
+          (candidate) =>
+            candidate.originRunId === originRunId &&
+            candidate.entries.some((entry) => entry.kind === "auto_conflict"),
+        );
+        return request === undefined
+          ? undefined
+          : { runId: request.runId, requestedAt: request.requestedAt };
+      },
     },
     settings: {
       get: () => ({
@@ -469,6 +485,30 @@ describe("createQueueAutoConflictResolution", () => {
       });
 
       expect(run()).toBe(true);
+    });
+
+    describe("a request that a person withdrew before it started", () => {
+      test("queues nothing again while nothing changed", () => {
+        const { run, added } = setup({ withdrawn: true });
+
+        expect([run(), added]).toEqual([false, []]);
+      });
+
+      test("queues again once the factory pushed after the request", () => {
+        const { run } = setup({ withdrawn: true, pushedSinceWithdrawn: true });
+
+        expect(run()).toBe(true);
+      });
+
+      test("is decided by the withdrawn request when a started one is older", () => {
+        const { run, added } = setup({
+          withdrawn: true,
+          startedRequests: [FAILED],
+          pushedByRun: { "run-failed": "c".repeat(40) },
+        });
+
+        expect([run(), added]).toEqual([false, []]);
+      });
     });
 
     test("is decided by the facts that the store holds, so a server that restarted decides the same", () => {

@@ -1,6 +1,5 @@
 import type {
   ChangeRequest,
-  ChangeRequestEntryKind,
   ChangeRequestReplyKind,
   NewChangeRequestEntry,
 } from "@/server/domain/change-request";
@@ -31,6 +30,17 @@ export type ChangeRequestMark = {
   readonly withdrawn: boolean;
   /** 人が今頼んだ中身(`isHumanEntryKind`: `screen` と `conflict`)を持つか。 */
   readonly hasHumanEntry: boolean;
+};
+
+/**
+ * ファクトリーが並べた衝突の解消の依頼の、前の結果(`lastAutomaticAttempt`)。
+ *
+ * `runId` は、依頼が始めた実行の ID。実行を始める前に、人が取り下げた依頼は null。
+ * `requestedAt` は、依頼した時刻。取り下げた依頼の後に、ファクトリーが push したかを調べる起点になる。
+ */
+export type AutomaticAttempt = {
+  readonly runId: string | null;
+  readonly requestedAt: Date;
 };
 
 /**
@@ -130,19 +140,18 @@ export interface ChangeRequestRepository {
   ): readonly ChangeRequestMark[];
 
   /**
-   * 1つの PR への、実行を始めた依頼のうち、指す種別の中身を持つ一番新しい依頼が、始めた実行の ID を返す。
+   * 1つの PR への、ファクトリーが並べた衝突の解消の依頼(`auto_conflict`)のうち、一番新しい依頼の結果を返す。
    *
-   * ファクトリーが並べた依頼の、前の結果を読むのに使う。中身は読まない。
-   * 取り下げた依頼も含む。実行を始めていない依頼は含めない。順は、依頼した時刻の新しい順で、同じなら ID の大きい順。
+   * ファクトリーが次に並べてよいかを決める、前の結果を読むのに使う。中身は読まない。
+   * 数えるのは、次の2つである。順は、依頼した時刻の新しい順で、同じなら ID の大きい順。
+   * - 実行を始めた依頼で、`auto_conflict` の中身を持つもの。取り下げた後のものも含む
+   * - 実行を始める前に、人が取り下げた依頼で、`auto_conflict` の中身を持ち、人が頼んだ中身(`isHumanEntryKind`)を持たないもの
+   * 並んでいる依頼は、まだ結果がないので数えない。
    *
    * @param originRunId PR を作った実行の ID。ほかの PR への依頼は含めない。
-   * @param kind 中身の種別。依頼が、この種別の中身を1件でも持てば、数える。
-   * @returns 実行の ID。なければ `undefined`。
+   * @returns 実行を始めた依頼は、その実行の ID(`runId`)と、依頼した時刻。取り下げた依頼は、`runId` が null。なければ `undefined`。
    */
-  lastStartedRunIdWithKind(
-    originRunId: string,
-    kind: ChangeRequestEntryKind,
-  ): string | undefined;
+  lastAutomaticAttempt(originRunId: string): AutomaticAttempt | undefined;
 
   /**
    * 作業項目の、実行を始めていない、取り下げていない依頼を、取り下げる。

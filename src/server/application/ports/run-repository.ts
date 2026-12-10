@@ -229,6 +229,18 @@ export interface RunRepository {
   pushedAfter(originRunId: string, runId: string): boolean;
 
   /**
+   * `at` より後に始めた、同じ PR への実行が、push したかを答える。
+   *
+   * 実行を始めずに取り下げた依頼のように、基にする実行がないときに、その後の push を調べるのに使う。
+   * PR を作った実行も数える。始めた時刻が `at` と同じ実行は、数えない。
+   *
+   * @param originRunId PR を作った実行の ID。
+   * @param at この時刻より後に始めた実行だけを数える。
+   * @returns 後に始めて push した実行があれば true。
+   */
+  pushedSince(originRunId: string, at: Date): boolean;
+
+  /**
    * PR にファクトリーが push したコミットを、すべて返す。
    *
    * PR を作った実行と、その PR への修正の実行の `pushedSha` を、重ならないように並べる。並びは決めない。

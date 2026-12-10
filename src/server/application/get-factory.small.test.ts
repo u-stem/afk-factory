@@ -754,6 +754,18 @@ describe("createGetFactory", () => {
       ).toEqual(["pull_request_conflicting:run-1"]);
     });
 
+    test("lists the conflict after a person withdrew the request that the factory queued, since nothing is queued and the factory will not queue it again", async () => {
+      const { getFactory } = setUp({
+        inReviewRuns: [IN_REVIEW],
+        conflicting: ["run-0"],
+        autoRun: true,
+      });
+
+      expect(
+        (await getFactory()).attention.map((attention) => attention.kind),
+      ).toEqual(["pull_request_conflicting"]);
+    });
+
     test("lists the failure of the automatic resolution and the conflict together", async () => {
       const failed: Run = {
         ...RUNNING,

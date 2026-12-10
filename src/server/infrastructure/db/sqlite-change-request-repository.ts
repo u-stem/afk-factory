@@ -7,6 +7,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  or,
   sql,
 } from "drizzle-orm";
 
@@ -20,6 +21,7 @@ import {
   type ChangeRequestEntry,
   type ChangeRequestEntryKind,
   type ChangeRequestReply,
+  FACTORY_ENTRY_KINDS,
   type GithubEntryOrigin,
   HUMAN_ENTRY_KINDS,
   isChangeRequestEntryKind,
@@ -370,22 +372,39 @@ export function createSqliteChangeRequestRepository(
         }));
     },
 
-    lastStartedRunIdWithKind(originRunId, kind) {
-      return (
-        db
-          .select({ runId: changeRequests.runId })
-          .from(changeRequests)
-          .where(
-            and(
-              eq(changeRequests.originRunId, originRunId),
+    lastAutomaticAttempt(originRunId) {
+      // 中身の本文は読まない。種別を持つ中身があるかだけを、相関する副問い合わせで決める。値は束縛して渡す。
+      const hasKind = (kinds: readonly string[], negate: boolean) => {
+        const list = sql.join(
+          kinds.map((kind) => sql`${kind}`),
+          sql`, `,
+        );
+        return sql`${negate ? sql`not exists` : sql`exists`} (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind in (${list}))`;
+      };
+      const row = db
+        .select({
+          runId: changeRequests.runId,
+          requestedAt: changeRequests.requestedAt,
+        })
+        .from(changeRequests)
+        .where(
+          and(
+            eq(changeRequests.originRunId, originRunId),
+            hasKind(FACTORY_ENTRY_KINDS, false),
+            or(
+              // 実行を始めた依頼。
               isNotNull(changeRequests.runId),
-              // 中身の本文は読まない。種別を持つ中身があるかだけを、相関する副問い合わせで決める。値は束縛して渡す。
-              sql`exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind = ${kind})`,
+              // 実行を始める前に、人が取り下げた依頼。人が頼んだ中身を持つ依頼は、人の依頼なので、数えない。
+              and(
+                isNotNull(changeRequests.withdrawnAt),
+                hasKind(HUMAN_ENTRY_KINDS, true),
+              ),
             ),
-          )
-          .orderBy(desc(changeRequests.requestedAt), desc(changeRequests.id))
-          .get()?.runId ?? undefined
-      );
+          ),
+        )
+        .orderBy(desc(changeRequests.requestedAt), desc(changeRequests.id))
+        .get();
+      return row;
     },
 
     withdrawQueued(workItemId, at) {

@@ -491,7 +491,7 @@ describe("listStartedByWorkItem", () => {
   });
 });
 
-describe("lastStartedRunIdWithKind", () => {
+describe("lastAutomaticAttempt", () => {
   function auto(id: string, overrides: Partial<NewChangeRequest> = {}) {
     return request(id, {
       entries: [
@@ -528,47 +528,46 @@ describe("lastStartedRunIdWithKind", () => {
       .run();
   }
 
-  test("finds nothing when no request started a run", () => {
-    expect(
-      repository().lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
-    ).toBeUndefined();
+  function attemptOf(requests = repository()) {
+    return requests.lastAutomaticAttempt("run-of-item-a");
+  }
+
+  test("finds nothing when no automatic request started or was withdrawn", () => {
+    expect(attemptOf()).toBeUndefined();
   });
 
-  test("answers the run that the request of the kind started", () => {
+  test("answers the run that the request started, with the time of the request", () => {
     const requests = repository();
     requests.add(auto("auto"));
     start("auto", "run-revision", 2);
 
-    expect(
-      requests.lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
-    ).toBe("run-revision");
+    expect(attemptOf(requests)).toEqual({
+      runId: "run-revision",
+      requestedAt: REQUESTED_AT,
+    });
   });
 
-  test("answers the newest of the requests of the kind", () => {
+  test("answers the newest of the started requests", () => {
     const requests = repository();
     requests.add(auto("old"));
     start("old", "run-revision", 2);
     requests.add(auto("new", { requestedAt: LATER }));
     start("new", "run-newer", 3);
 
-    expect(
-      requests.lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
-    ).toBe("run-newer");
+    expect(attemptOf(requests)?.runId).toBe("run-newer");
   });
 
-  test("skips a newer request that holds no entry of the kind", () => {
+  test("skips a newer request that holds no automatic entry", () => {
     const requests = repository();
     requests.add(auto("auto"));
     start("auto", "run-revision", 2);
     requests.add(request("typed", { requestedAt: LATER }));
     start("typed", "run-newer", 3);
 
-    expect(
-      requests.lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
-    ).toBe("run-revision");
+    expect(attemptOf(requests)?.runId).toBe("run-revision");
   });
 
-  test("finds a request that holds the entry of the kind next to other entries", () => {
+  test("finds a started request that holds the automatic entry next to other entries", () => {
     const requests = repository();
     requests.add(auto("mixed"));
     requests.appendToQueued(
@@ -578,18 +577,14 @@ describe("lastStartedRunIdWithKind", () => {
     );
     start("mixed", "run-revision", 2);
 
-    expect(
-      requests.lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
-    ).toBe("run-revision");
+    expect(attemptOf(requests)?.runId).toBe("run-revision");
   });
 
   test("does not take a request that is still queued", () => {
     const requests = repository();
     requests.add(auto("queued"));
 
-    expect(
-      requests.lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
-    ).toBeUndefined();
+    expect(attemptOf(requests)).toBeUndefined();
   });
 
   test("takes a request that was withdrawn after it started a run", () => {
@@ -601,9 +596,81 @@ describe("lastStartedRunIdWithKind", () => {
       .where(sql`id = 'auto'`)
       .run();
 
-    expect(
-      requests.lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
-    ).toBe("run-revision");
+    expect(attemptOf(requests)?.runId).toBe("run-revision");
+  });
+
+  describe("a request that a person withdrew before it started", () => {
+    test("answers it without a run, with the time of the request", () => {
+      const requests = repository();
+      requests.add(auto("auto"));
+      requests.withdrawQueued("item-a", LATER);
+
+      expect(attemptOf(requests)).toEqual({
+        runId: null,
+        requestedAt: REQUESTED_AT,
+      });
+    });
+
+    test("is decided by the later request when a started one is older", () => {
+      const requests = repository();
+      requests.add(auto("old"));
+      start("old", "run-revision", 2);
+      requests.add(auto("new", { requestedAt: LATER }));
+      requests.withdrawQueued("item-a", LATER);
+
+      expect(attemptOf(requests)).toEqual({ runId: null, requestedAt: LATER });
+    });
+
+    test("is decided by the later request when a withdrawn one is older", () => {
+      const requests = repository();
+      requests.add(auto("old"));
+      requests.withdrawQueued("item-a", REQUESTED_AT);
+      requests.add(auto("new", { requestedAt: LATER }));
+      start("new", "run-revision", 2);
+
+      expect(attemptOf(requests)?.runId).toBe("run-revision");
+    });
+
+    test("does not take a withdrawn request that also holds an entry that a human typed", () => {
+      const requests = repository();
+      requests.add(auto("mixed"));
+      requests.appendToQueued(
+        "item-a",
+        [{ id: "more", kind: "screen", github: null, body: "More." }],
+        50,
+      );
+      requests.withdrawQueued("item-a", LATER);
+
+      expect(attemptOf(requests)).toBeUndefined();
+    });
+
+    test("does not take a withdrawn request that also holds an entry that a human asked to resolve the conflict", () => {
+      const requests = repository();
+      requests.add(auto("mixed"));
+      requests.appendToQueued(
+        "item-a",
+        [
+          {
+            id: "asked",
+            kind: "conflict",
+            github: null,
+            body: CONFLICT_ENTRY_BODY,
+          },
+        ],
+        50,
+      );
+      requests.withdrawQueued("item-a", LATER);
+
+      expect(attemptOf(requests)).toBeUndefined();
+    });
+
+    test("does not take a withdrawn request without an automatic entry", () => {
+      const requests = repository();
+      requests.add(request("typed"));
+      requests.withdrawQueued("item-a", LATER);
+
+      expect(attemptOf(requests)).toBeUndefined();
+    });
   });
 
   test("does not take a request of another pull request", () => {
@@ -611,14 +678,9 @@ describe("lastStartedRunIdWithKind", () => {
     requests.add(
       auto("other", { workItemId: "item-b", originRunId: "run-of-item-b" }),
     );
-    db.update(changeRequests)
-      .set({ runId: "run-revision" })
-      .where(sql`id = 'other'`)
-      .run();
+    requests.withdrawQueued("item-b", LATER);
 
-    expect(
-      requests.lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
-    ).toBeUndefined();
+    expect(attemptOf(requests)).toBeUndefined();
   });
 
   test("does not take a request of the other conflict kind", () => {
@@ -637,9 +699,7 @@ describe("lastStartedRunIdWithKind", () => {
     );
     start("human", "run-revision", 2);
 
-    expect(
-      requests.lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
-    ).toBeUndefined();
+    expect(attemptOf(requests)).toBeUndefined();
   });
 });
 

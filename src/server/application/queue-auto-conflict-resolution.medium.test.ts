@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
+import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
 import { AUTO_CONFLICT_ENTRY_BODY } from "@/server/domain/change-request";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import {
@@ -259,5 +260,113 @@ describe("queueing the automatic resolution against the real store", () => {
     expect(parts.requests.findQueued("item-a")?.entries[0]?.kind).toBe(
       "auto_conflict",
     );
+  });
+});
+
+describe("after a person withdrew the automatic request", () => {
+  const AFTER = new Date("2026-12-06T09:00:00.000Z");
+
+  // 並べた依頼を、実行を始める前に取り下げる。
+  function queueAndWithdraw() {
+    const parts = inReview();
+    build()();
+    parts.requests.withdrawQueued("item-a", LATER);
+    return parts;
+  }
+
+  // ファクトリーが、取り下げの後に push した、PR への実行を足す。
+  function addLaterPush(parts: ReturnType<typeof inReview>, sha: string) {
+    parts.runs.add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: "run-3",
+      workItemId: "item-a",
+      attempt: 3,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: AFTER,
+    });
+    parts.runs.update("run-3", {
+      originRunId: "run-1",
+      result: "succeeded",
+      pushedSha: sha,
+    });
+  }
+
+  test("queues nothing in the next round", () => {
+    const { requests } = queueAndWithdraw();
+
+    build()();
+
+    expect(requests.listQueued()).toEqual([]);
+  });
+
+  test("queues nothing again, even for a server that has just restarted", () => {
+    const { requests } = queueAndWithdraw();
+    build()();
+
+    build()();
+
+    expect(requests.listQueued()).toEqual([]);
+  });
+
+  test("keeps the withdrawn request as a row, so that the store can tell", () => {
+    const { requests } = queueAndWithdraw();
+
+    expect(requests.lastAutomaticAttempt("run-1")).toEqual({
+      runId: null,
+      requestedAt: LATER,
+    });
+  });
+
+  test("queues again when the factory pushed later and the pull request conflicts again", () => {
+    const parts = queueAndWithdraw();
+    const later = "d".repeat(40);
+    addLaterPush(parts, later);
+
+    build()(later);
+
+    expect(parts.requests.findQueued("item-a")?.entries[0]?.kind).toBe(
+      "auto_conflict",
+    );
+  });
+
+  test("is not stopped by a withdrawn request that also held an entry of a human", () => {
+    const parts = inReview();
+    build()();
+    parts.requests.appendToQueued(
+      "item-a",
+      [{ id: "typed", kind: "screen", github: null, body: "Rename." }],
+      50,
+    );
+    parts.requests.withdrawQueued("item-a", LATER);
+
+    build()();
+
+    expect(parts.requests.findQueued("item-a")?.entries[0]?.kind).toBe(
+      "auto_conflict",
+    );
+  });
+
+  test("lets the button queue a request of a human, which starts without auto run", () => {
+    const parts = queueAndWithdraw();
+    const conflicts = createPullRequestConflicts();
+    conflicts.set("run-1", true);
+    const resolve = createRequestConflictResolution({
+      workItems: createSqliteWorkItemRepository(db),
+      runs: createSqliteRunRepository(db),
+      conflicts,
+      changeRequests: createSqliteChangeRequestRepository(db),
+      clock: { now: () => AFTER },
+      idGenerator: { generate: () => crypto.randomUUID() },
+      onMayStart: () => undefined,
+    });
+
+    const result = resolve("item-a");
+
+    expect([
+      result,
+      parts.requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
+    ]).toEqual([{ ok: true }, ["conflict"]]);
   });
 });

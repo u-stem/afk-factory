@@ -160,6 +160,15 @@ describe("what the screen shows while the factory resolves a conflict by itself"
     },
   );
 
+  // 人が、並べた依頼を取り下げると、依頼は並んでいない。ファクトリーは、自分では頼み直さないので、ボタンが戻る。
+  test("shows the notice with the button again after a person withdrew the request", () => {
+    expect(appearanceOf({ conflicting: true, autoRun: true })).toEqual({
+      row: CONFLICT_ROW,
+      band: undefined,
+      notice: "available",
+    });
+  });
+
   test("shows a request that waits for auto run, after auto run was switched off", () => {
     expect(
       appearanceOf({
