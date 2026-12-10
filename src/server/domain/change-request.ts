@@ -68,6 +68,14 @@ export function isHumanEntryKind(
 export const CONFLICT_ENTRY_BODY =
   "PR と既定のブランチの衝突を解消してください。";
 
+/**
+ * 衝突の解消の依頼の中身に、衝突がもうなかったときに返す答えの文。
+ *
+ * ファクトリーが自動のマージで、衝突がないと確かめたときに書く。エージェントの文は使わない。
+ */
+export const CONFLICT_GONE_REPLY_BODY =
+  "PR は、既定のブランチと衝突していませんでした。";
+
 const CHANGE_REQUEST_REPLY_KINDS = ["fix", "answer", "decline"] as const;
 
 /**

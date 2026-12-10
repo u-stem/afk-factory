@@ -2307,6 +2307,21 @@ const OPEN_ON_TRUNK: PullRequestStatus = {
   baseRefName: "trunk",
 };
 
+// 衝突の解消の依頼に、質問を足した依頼。
+const CONFLICT_AND_QUESTION: ChangeRequest = {
+  ...CONFLICT_REQUEST,
+  entries: [
+    ...CONFLICT_REQUEST.entries,
+    {
+      id: "entry-2",
+      kind: "screen",
+      github: null,
+      body: "Why is it named so?",
+      reply: null,
+    },
+  ],
+};
+
 // 自動のマージが、衝突を見つけた結果。
 const CONFLICTS: MergeForResolution = {
   kind: "conflicts",
@@ -2576,18 +2591,20 @@ describe("a revision run that resolves a conflict", () => {
   });
 
   describe("when the conflict is already gone", () => {
+    // 衝突の解消の依頼だけ。衝突がもうないので、エージェントを起こす用がない。
     const CLEAN: Options = {
       request: CONFLICT_REQUEST,
       prStatus: OPEN_ON_TRUNK,
       merge: { kind: "clean" },
-      commits: [[]],
-      branchHeads: [REMOTE_HEAD],
-      replies: [
-        [{ entry: 1, kind: "answer", body: "The conflict was already gone." }],
-      ],
     };
+    const GONE_REPLY = "PR は、既定のブランチと衝突していませんでした。";
+    const answer = (entry: number): EntryReplyDraft => ({
+      entry,
+      kind: "answer",
+      body: "It is named so on purpose.",
+    });
 
-    test("goes on as an ordinary revision on the head of the branch", async () => {
+    test("puts the worktree on the head of the branch, as an ordinary revision does", async () => {
       const world = setUp(CLEAN);
 
       await world.start();
@@ -2598,57 +2615,210 @@ describe("a revision run that resolves a conflict", () => {
       ]);
     });
 
-    test("tells the agent that the conflict is gone and that nothing is to be done for it", async () => {
+    test("does not start the agent, and does not ask it for the replies", async () => {
       const world = setUp(CLEAN);
 
       await world.start();
 
-      expect(world.requests[0]?.prompt).toContain(
-        "「衝突の解消の依頼」と書いた修正依頼の衝突は、もうありません。その依頼のために、直すものはありません。",
-      );
+      expect(world.requests).toEqual([]);
     });
 
-    test("does not list any conflict", async () => {
+    test("does not run the setup commands", async () => {
       const world = setUp(CLEAN);
 
       await world.start();
 
-      expect(world.requests[0]?.prompt).not.toContain("conflict-paths");
+      expect(world.commands).toEqual([]);
     });
 
-    test("ends as an answer with the reply of the agent, and pushes nothing", async () => {
+    test("answers the entry with the fixed text of the factory", async () => {
+      const world = setUp(CLEAN);
+
+      await world.start();
+
+      expect(
+        world.recordedReplies.flatMap((recorded) => recorded.replies),
+      ).toEqual([{ entryId: "entry-1", kind: "answer", body: GONE_REPLY }]);
+    });
+
+    test("puts the work item back in review as answered, and pushes nothing", async () => {
       const world = setUp(CLEAN);
 
       await world.start();
 
       expect([
         world.changes.map((change) => change[2].reason),
-        world.recordedReplies.flatMap((recorded) => recorded.replies),
+        world.changes[0]?.[2].run,
         world.pushes,
         world.leakScans,
       ]).toEqual([
         ["request_answered"],
-        [
-          {
-            entryId: "entry-1",
-            kind: "answer",
-            body: "The conflict was already gone.",
-          },
-        ],
+        { result: "succeeded", finishedAt: NOW },
         [],
         [],
       ]);
     });
 
-    test("fails with no_commits when the agent says that it fixed the entry that has nothing to fix", async () => {
-      const world = setUp({
-        ...CLEAN,
-        replies: [[{ entry: 1, kind: "fix", body: "Resolved." }]],
-      });
+    test("clears the conflict mark of the pull request, because the merge was clean", async () => {
+      const world = setUp(CLEAN);
 
       await world.start();
 
-      expect(world.latest().failureKind).toBe("no_commits");
+      expect(world.conflictMarks).toEqual([["run-1", false]]);
+    });
+
+    test("writes no cost and no session, because the agent never ran", async () => {
+      const world = setUp(CLEAN);
+
+      await world.start();
+
+      expect(world.latest().costUsd).toBeUndefined();
+    });
+
+    test("writes the success on the run alone when the work item moved", async () => {
+      const world = setUp({ ...CLEAN, movedBefore: "in_review" });
+
+      await world.start();
+
+      expect(world.updates.at(-1)).toEqual({
+        result: "succeeded",
+        finishedAt: NOW,
+        failureDetail: "work item moved before review",
+      });
+    });
+
+    describe("with a question in the same request", () => {
+      // 質問の答えが要るので、エージェントは起こす。ふつうの修正と同じに、先頭の上で進める。
+      const WITH_QUESTION: Options = {
+        ...CLEAN,
+        request: CONFLICT_AND_QUESTION,
+        commits: [[]],
+        branchHeads: [REMOTE_HEAD],
+        replies: [[answer(1), answer(2)]],
+      };
+
+      test("starts the agent as an ordinary revision, and tells it that the conflict is gone", async () => {
+        const world = setUp(WITH_QUESTION);
+
+        await world.start();
+
+        expect([
+          world.requests.length > 0,
+          world.requests[0]?.prompt.includes(
+            "「衝突の解消の依頼」と書いた修正依頼の衝突は、もうありません。その依頼のために、直すものはありません。",
+          ),
+          world.requests[0]?.prompt.includes("conflict-paths"),
+        ]).toEqual([true, true, false]);
+      });
+
+      test("runs the setup commands", async () => {
+        const world = setUp(WITH_QUESTION);
+
+        await world.start();
+
+        expect(world.commands).toEqual(["bun install"]);
+      });
+
+      test("clears the conflict mark of the pull request", async () => {
+        const world = setUp(WITH_QUESTION);
+
+        await world.start();
+
+        expect(world.conflictMarks).toEqual([["run-1", false]]);
+      });
+
+      test("answers the conflict entry with the fixed text, and the question with the reply of the agent", async () => {
+        const world = setUp(WITH_QUESTION);
+
+        await world.start();
+
+        expect(
+          world.recordedReplies.flatMap((recorded) => recorded.replies),
+        ).toEqual([
+          { entryId: "entry-1", kind: "answer", body: GONE_REPLY },
+          {
+            entryId: "entry-2",
+            kind: "answer",
+            body: "It is named so on purpose.",
+          },
+        ]);
+      });
+
+      test("ends as an answer, and pushes nothing", async () => {
+        const world = setUp(WITH_QUESTION);
+
+        await world.start();
+
+        expect([
+          world.changes.map((change) => change[2].reason),
+          world.pushes,
+        ]).toEqual([["request_answered"], []]);
+      });
+
+      test("keeps the fixed text when the agent says that it fixed or declined the conflict entry", async () => {
+        const world = setUp({
+          ...WITH_QUESTION,
+          replies: [[{ entry: 1, kind: "decline", body: "No." }, answer(2)]],
+        });
+
+        await world.start();
+
+        expect(world.recordedReplies[0]?.replies[0]).toEqual({
+          entryId: "entry-1",
+          kind: "answer",
+          body: GONE_REPLY,
+        });
+      });
+
+      test("pushes the commit that fixes the question, and still answers the conflict entry with the fixed text", async () => {
+        const world = setUp({
+          ...CLEAN,
+          request: CONFLICT_AND_QUESTION,
+          commits: [[NEW_COMMIT_SIGNED]],
+          replies: [
+            [
+              { entry: 1, kind: "fix", body: "Resolved." },
+              { entry: 2, kind: "fix", body: "Renamed." },
+            ],
+          ],
+        });
+
+        await world.start();
+
+        expect([world.recordedReplies[0]?.replies, world.pushes]).toEqual([
+          [
+            { entryId: "entry-1", kind: "answer", body: GONE_REPLY },
+            { entryId: "entry-2", kind: "fix", body: "Renamed." },
+          ],
+          [`acme/blog ${BRANCH} ${NEW_COMMIT}`],
+        ]);
+      });
+
+      test("answers the conflict entry with the fixed text even when the agent gave no usable replies", async () => {
+        const world = setUp({
+          ...CLEAN,
+          request: CONFLICT_AND_QUESTION,
+          commits: [[NEW_COMMIT_SIGNED]],
+          replies: [[], []],
+        });
+
+        await world.start();
+
+        expect(
+          world.recordedReplies[0]?.replies.map((reply) => reply.kind),
+        ).toEqual(["answer", "fix"]);
+      });
+
+      test("fails with no_commits when the agent says that it fixed the question without a commit", async () => {
+        const world = setUp({
+          ...WITH_QUESTION,
+          replies: [[answer(1), { entry: 2, kind: "fix", body: "Done." }]],
+        });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("no_commits");
+      });
     });
   });
 
@@ -3143,19 +3313,7 @@ describe("a resolution that changes nothing", () => {
   test("answers a question that was batched with the conflict, when the conflict was resolved by commits", async () => {
     const world = setUp({
       ...MERGED_ON_TARGET,
-      request: {
-        ...CONFLICT_REQUEST,
-        entries: [
-          ...CONFLICT_REQUEST.entries,
-          {
-            id: "entry-2",
-            kind: "screen",
-            github: null,
-            body: "Why is it named so?",
-            reply: null,
-          },
-        ],
-      },
+      request: CONFLICT_AND_QUESTION,
       commits: [[NEW_COMMIT_SIGNED]],
       markers: [[]],
       replies: [
@@ -3917,12 +4075,17 @@ describe("publishing a conflict resolution", () => {
 
     test("makes no merge commit when the conflict was already gone", async () => {
       const world = setUp({
-        request: CONFLICT_REQUEST,
+        request: CONFLICT_AND_QUESTION,
         prStatus: OPEN_ON_TRUNK,
         merge: { kind: "clean" },
         markers: [[]],
         commits: [[NEW_COMMIT_SIGNED]],
-        replies: [[{ entry: 1, kind: "fix", body: "Done." }]],
+        replies: [
+          [
+            { entry: 1, kind: "fix", body: "Done." },
+            { entry: 2, kind: "fix", body: "Done." },
+          ],
+        ],
       });
 
       await world.start();

@@ -45,6 +45,7 @@ import {
 } from "@/server/application/run-work-item-verify";
 import {
   type ChangeRequest,
+  CONFLICT_GONE_REPLY_BODY,
   isHumanEntryKind,
   judgeNoCommitEnding,
 } from "@/server/domain/change-request";
@@ -97,6 +98,15 @@ function rejectUntrustedHead(
 // 依頼が、衝突の解消の依頼(`conflict`)を含むか。
 function asksToResolve(request: ChangeRequest | undefined): boolean {
   return request?.entries.some((entry) => entry.kind === "conflict") === true;
+}
+
+// 依頼が、衝突の解消の依頼(`conflict`)だけでできているか。ほかの中身(質問や直し)がなければ、衝突がもうないとき、エージェントを起こす用がない。
+function asksOnlyToResolve(request: ChangeRequest | undefined): boolean {
+  return (
+    request !== undefined &&
+    request.entries.length > 0 &&
+    request.entries.every((entry) => entry.kind === "conflict")
+  );
 }
 
 // 失敗の詳細に書く、GitHub が答えたブランチの名前の長さの上限(コードポイントの数)。
@@ -311,6 +321,11 @@ export async function prepareRevision(
     followsPullRequest(flow.item.kind) && asksToResolve(request)
       ? await mergeForPreparation(flow, synced, head)
       : undefined;
+  // マージが衝突なしで済んだので、PR はもう衝突していない。GitHub の値が古いことがあるので、ファクトリーが確かめた今、印を外す。
+  // 人が、「頼む」と「もうない」を繰り返さないため。外した後に、GitHub がまだ衝突と答えれば、次の PR の取り込みが、また付ける。
+  if (merge?.kind === "clean" && isRevision(run)) {
+    deps.pullRequestConflicts.set(run.originRunId, false);
+  }
   // 範囲の起点。マージしたときは、ファクトリーが作ったマージのコミット(M0)。そうでなければ、PR のブランチの先頭。
   const start = merge?.kind === "merged" ? merge.mergeCommit : head;
   // PR の基点。着手のコミットの確かめ(上の `branch_diverged`)は、着手のコミットのまま行う。
@@ -360,7 +375,10 @@ export async function prepareRevision(
     worktree,
     stop,
   });
-  for (const command of config.setup) {
+  // 衝突の解消の依頼だけで、衝突がもうないときは、エージェントを起こさない(`endsWithoutAgent`)。作業をしないので、`setup` も流さない。
+  const commands =
+    merge?.kind === "clean" && asksOnlyToResolve(request) ? [] : config.setup;
+  for (const command of commands) {
     const result = await usage.runCommand(command);
     if (!result.ok) {
       throw new RunFailure(
@@ -380,6 +398,48 @@ export async function prepareRevision(
     resolution,
     usage,
   };
+}
+
+/**
+ * 修正の実行が、エージェントを起こさずに終わるかを答える。
+ *
+ * 衝突の解消の依頼だけで、準備のマージが衝突なしで済んだ(マージのコミットがない)実行である。
+ * 直すものも、答える質問もないので、起こしても、費用を払うだけになる。
+ *
+ * @param context 準備を終えた、修正の実行。
+ * @returns エージェントを起こさずに終えるなら true。
+ */
+export function endsWithoutAgent(context: RunContext): boolean {
+  return (
+    context.resolution === null &&
+    asksOnlyToResolve(context.deps.changeRequests.findByRunId(context.run.id))
+  );
+}
+
+/**
+ * 衝突がもうなかった衝突の解消の依頼を、エージェントを起こさずに、答えだけで終わらせる。PR は更新しない。
+ *
+ * 次の順に進める。
+ * 1. すべての中身に、決まった文の `answer` を保存する(`CONFLICT_GONE_REPLY_BODY`)
+ * 2. 1つのトランザクションで、実行を成功にし、作業項目を確認待ちへ戻す。理由は `request_answered`
+ *
+ * 費用も、動いた時間も、書かない(エージェントを起こしていない)。人の修正依頼には数えない(`request_answered`)。
+ * 衝突の印は、準備が、マージが衝突なしと確かめたときに外している。
+ *
+ * @param context 準備を終えた、修正の実行。`endsWithoutAgent` が true であること。
+ */
+export function finishConflictGone(context: RunContext): void {
+  const { deps } = context;
+  context.stop.check();
+  deps.changeRequests.recordReplies(
+    requestOf(context).entries.map((entry) => ({
+      entryId: entry.id,
+      kind: "answer" as const,
+      body: CONFLICT_GONE_REPLY_BODY,
+    })),
+    deps.clock.now(),
+  );
+  finishAnswered(context, "request_answered");
 }
 
 /**
@@ -491,7 +551,6 @@ async function untouched(context: RunContext): Promise<boolean> {
  * @param context 作業を終えた、修正の実行。コミットも、コミットしていない変更もない。
  */
 async function finishWithoutCommits(context: RunContext): Promise<void> {
-  const { deps, run } = context;
   const kinds = await recordEntryReplies(context, requestOf(context), false);
   const reason = judgeNoCommitEnding(kinds);
   if (reason === undefined) {
@@ -500,7 +559,16 @@ async function finishWithoutCommits(context: RunContext): Promise<void> {
       "the agent made no commits, but it replied that it fixed the request",
     );
   }
-  // ここから書き終えるまで、await を挟まない。止めた後に、成功を書かないため。
+  finishAnswered(context, reason);
+}
+
+// 答えだけで終えた実行を、成功にして、作業項目を確認待ちへ戻す。1つのトランザクションで書き、書き終えるまで await を挟まない。止めた後に、成功を書かないため。
+// 作業項目が先に進行中から動かされていれば、実行だけを成功にする。
+function finishAnswered(
+  context: RunContext,
+  reason: "request_answered" | "request_declined",
+): void {
+  const { deps, run } = context;
   context.stop.check();
   const finishedAt = deps.clock.now();
   const succeeded: RunChanges = { result: "succeeded", finishedAt };

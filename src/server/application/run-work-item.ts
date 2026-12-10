@@ -36,7 +36,9 @@ import {
   writePrText,
 } from "@/server/application/run-work-item-publish";
 import {
+  endsWithoutAgent,
   failRevision,
+  finishConflictGone,
   prepareBase,
   prepareRevision,
   reviseWork,
@@ -624,6 +626,11 @@ async function work(context: RunContext): Promise<void> {
   // 調査は、検証も PR も通らない。結果の文を残して終える。
   if (flow === "investigation") {
     await investigate(context, () => taskPrompt(context));
+    return;
+  }
+  // 衝突の解消の依頼だけで、衝突がもうないときは、エージェントを起こさず、決まった答えで終える。
+  if (isRevision(context.run) && endsWithoutAgent(context)) {
+    finishConflictGone(context);
     return;
   }
   const { phase } = context.run;
