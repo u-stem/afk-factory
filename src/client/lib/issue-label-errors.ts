@@ -23,7 +23,7 @@ export function describeIssueLabelPrefixError(
     case "required":
       return "入力してください。";
     case "invalid_value":
-      return "小文字の英数字とハイフンで入力してください。";
+      return "小文字の英数字とハイフンで、先頭は英数字にしてください。";
     case "too_long":
       return `${error.max}文字以内で入力してください。`;
     case "invalid_type":

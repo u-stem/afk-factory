@@ -79,7 +79,7 @@ describe("issueLabelFailureMessages", () => {
     [
       "characters that are not allowed",
       { field: "issueLabelPrefix", code: "invalid_value" },
-      "小文字の英数字とハイフンで入力してください。",
+      "小文字の英数字とハイフンで、先頭は英数字にしてください。",
     ],
     [
       "a prefix that is too long",

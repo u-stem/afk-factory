@@ -11,7 +11,7 @@ describe("describeIssueLabelPrefixError", () => {
 
   test("names the characters that the prefix can use", () => {
     expect(describeIssueLabelPrefixError({ code: "invalid_value" })).toBe(
-      "小文字の英数字とハイフンで入力してください。",
+      "小文字の英数字とハイフンで、先頭は英数字にしてください。",
     );
   });
 

@@ -29,7 +29,8 @@ describe("checkIssueLabelPrefix", () => {
     ["digits", "team2"],
     ["hyphens", "my-team"],
     ["a single character", "a"],
-    ["only a hyphen", "-"],
+    ["a trailing hyphen", "blog-"],
+    ["a leading digit", "2team"],
     ["the longest prefix", "a".repeat(ISSUE_LABEL_PREFIX_MAX_LENGTH)],
   ])("accepts %s", (_case, input) => {
     expect(checkIssueLabelPrefix(input, "prefix")).toEqual({
@@ -54,6 +55,8 @@ describe("checkIssueLabelPrefix", () => {
     ["a non-ASCII letter", "チーム"],
     ["a full-width letter", "ａｆｋ"],
     ["a slash", "a/b"],
+    ["only a hyphen", "-"],
+    ["a leading hyphen", "-x"],
   ])("rejects %s without changing it", (_case, input) => {
     expect(checkIssueLabelPrefix(input, "prefix")).toEqual({
       ok: false,
@@ -116,19 +119,23 @@ describe("validateProductIssueLabelPrefix", () => {
     });
   });
 
+  test("accepts a trailing hyphen", () => {
+    expect(validateProductIssueLabelPrefix("blog-")).toEqual({
+      ok: true,
+      value: "blog-",
+    });
+  });
+
   test.each([
     ["a leading hyphen", "-blog"],
-    ["a trailing hyphen", "blog-"],
     ["only a hyphen", "-"],
-  ])(
-    "accepts %s because the rule is letters, digits and hyphens",
-    (_case, input) => {
-      expect(validateProductIssueLabelPrefix(input)).toEqual({
-        ok: true,
-        value: input,
-      });
-    },
-  );
+    ["a leading hyphen before one letter", "-x"],
+  ])("rejects %s because gh reads it as a flag", (_case, input) => {
+    expect(validateProductIssueLabelPrefix(input)).toEqual({
+      ok: false,
+      errors: [{ field: "prefix", code: "invalid_value" }],
+    });
+  });
 
   test("rejects a trailing newline", () => {
     expect(validateProductIssueLabelPrefix("blog\n")).toEqual({

@@ -21,7 +21,8 @@ export const ISSUE_LABEL_PREFIX_MAX_LENGTH =
   GITHUB_LABEL_MAX_LENGTH - ISSUE_LABEL_SUFFIX.length;
 
 // ASCII の小文字、数字、ハイフンだけを受ける。
-const PREFIX_PATTERN = /^[a-z0-9-]+$/;
+// 先頭は、小文字か数字にする。先頭のハイフンは、ラベルの名前を gh の引数に渡すときに、オプションと読まれるため。
+const PREFIX_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 
 /** 接頭辞が決まりに合わない理由。 */
 type PrefixProblem =
