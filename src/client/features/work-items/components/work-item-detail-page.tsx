@@ -28,8 +28,6 @@ import { ExternalLink } from "@/client/components/external-link";
 import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { HeightReveal } from "@/client/components/height-reveal";
 import { MoreActionsMenu } from "@/client/components/more-actions-menu";
-import { Outline } from "@/client/components/outline";
-import { OutlineDisclosure } from "@/client/components/outline-disclosure";
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
 import { PageTabs } from "@/client/components/page-tabs";
@@ -52,7 +50,7 @@ import {
 } from "@/client/features/work-items/components/kind-status-label";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { ProgressNote } from "@/client/features/work-items/components/progress-note";
-import { outlineItemsOf } from "@/client/features/work-items/components/report-outline-items";
+import { ReportOutline } from "@/client/features/work-items/components/report-outline";
 import { ReportView } from "@/client/features/work-items/components/report-view";
 import { RequestChangesDialog } from "@/client/features/work-items/components/request-changes-dialog";
 import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
@@ -70,7 +68,7 @@ import {
   type DetailTab,
   detailTabsOf,
   isReportEntry,
-  reportLayoutOf,
+  type ReportData,
   reportPlainText,
   type ResultView,
   resultViewOf,
@@ -87,7 +85,10 @@ import {
   requestAvailabilityOf,
 } from "@/client/features/work-items/lib/item-actions";
 import { nextPullRequestCheckText } from "@/client/features/work-items/lib/next-check";
-import { reportOutlineOf } from "@/client/features/work-items/lib/report-outline";
+import {
+  NO_OUTLINE,
+  outlineEntriesFor,
+} from "@/client/features/work-items/lib/report-outline";
 import { hasClockText } from "@/client/features/work-items/lib/run-labels";
 import {
   type CurrentPullRequest,
@@ -108,7 +109,6 @@ import {
 import { useBackTarget } from "@/client/hooks/use-back-target";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { useScrollSpy } from "@/client/hooks/use-scroll-spy";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import type { ScreenLink } from "@/client/lib/back-target";
 import {
@@ -125,7 +125,6 @@ import {
   SELECTION_FADE,
   tapMotion,
 } from "@/client/lib/motion";
-import { scrollToHeading } from "@/client/lib/scroll-to-heading";
 import { cn } from "@/client/lib/utils";
 import { formatDateTime } from "@/shared/date-format";
 import {
@@ -610,21 +609,35 @@ function Description({ source }: { source: string }) {
   );
 }
 
+// 報告の Markdown を描けなかったときの代わり。報告の文を、そのままの文字で出す。
+// 文字の組み立ては、代わりを出すときだけ行う(要素を作るだけでは、組み立てない)。
+function PlainReport({ report }: { report: ReportData }) {
+  return (
+    <p className="text-[15px]/relaxed wrap-anywhere whitespace-pre-wrap">
+      {reportPlainText(report)}
+    </p>
+  );
+}
+
 // 調査結果のタブの本文。タブの名前が「調査結果」なので、見出しは付けない。
 // 報告がまだなければ、実行のタブの空の文と同じ形の1行だけを出す。
 // 結果を読める状態(確認待ちと完了)のときだけ、報告を出す(`resultViewOf`)。やり直した後は、前の回の報告を出さない。
-function Result({ view }: { view: ResultView }) {
+// `onFail` は、報告を描けず、代わりの文を出したときに、その報告の実行の ID を渡して呼ぶ。目次は、代わりの文には移る先がないので、画面が外す。
+function Result({
+  view,
+  onFail,
+}: {
+  view: ResultView;
+  onFail: (runId: string) => void;
+}) {
   if (view.kind === "report") {
-    // 報告の Markdown の描画が落ちても、画面全体を落とさない。落ちたときは、報告の文を、そのままの文字で出す。
+    // 報告の Markdown の描画が落ちても、画面全体を落とさない。
     // 上の帯の「完了にする」は、報告が描けなくても押せる。
     return (
       <RenderGuard
         resetKey={view.runId}
-        fallback={
-          <p className="text-[15px]/relaxed wrap-anywhere whitespace-pre-wrap">
-            {reportPlainText(view.report)}
-          </p>
-        }
+        onFail={onFail}
+        fallback={<PlainReport report={view.report} />}
       >
         <ReportView report={view.report} />
       </RenderGuard>
@@ -771,17 +784,12 @@ function WorkItemDetailView({
   }, []);
   const reduceMotion = usePrefersReducedMotion();
   // 調査結果のタブの目次。報告の章と節を並べる。項目が3つに満たないときと、報告がないときは、出さない(`reportOutlineOf`)。
+  // 報告を描けず、代わりの文を出したときも、出さない。代わりの文には、移る先の見出しがないため。
+  // 現在地の印の状態は、目次の部品(`ReportOutline`)が持つ。ここで持つと、スクロールのたびに、画面全体と報告を描き直すため。
   const resultView = resultViewOf(item, runs);
+  const [failedRunId, setFailedRunId] = useState<string | null>(null);
   const outlineEntries =
-    tab === "result" && resultView.kind === "report"
-      ? reportOutlineOf(reportLayoutOf(resultView.report))
-      : [];
-  const outlineItems = outlineItemsOf(outlineEntries);
-  const spy = useScrollSpy(outlineEntries.map((entry) => entry.id));
-  // 目次の項目を押したら、見出しへ移る。見えたら、印をすぐ移す。動きを減らす設定では、すぐ着く。
-  const selectOutlineEntry = (id: string) => {
-    if (scrollToHeading(id, !reduceMotion)) spy.select(id);
-  };
+    tab === "result" ? outlineEntriesFor(resultView, failedRunId) : NO_OUTLINE;
   // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。項目の状態が並ぶタブにする。
   const { status } = item;
   const parent = useMemo<ScreenLink>(
@@ -959,12 +967,11 @@ function WorkItemDetailView({
               />
             </div>
             {/* 広い幅だけ、ここに出す。狭い幅の目次は、タブの下にある。属性の下に置くと、タブより先に長い並びが来るため。 */}
-            {outlineItems.length > 0 && (
-              <Outline
+            {outlineEntries.length > 0 && (
+              <ReportOutline
+                variant="side"
+                entries={outlineEntries}
                 className="mt-7 -mr-1 -mb-1 -ml-1 hidden min-h-0 overflow-y-auto p-1 @3xl:block"
-                items={outlineItems}
-                current={spy.current}
-                onSelect={selectOutlineEntry}
               />
             )}
           </div>
@@ -1037,16 +1044,12 @@ function WorkItemDetailView({
           ) : tab === "result" ? (
             <>
               {/* 広い幅では、目次は右の欄にある。狭い幅だけ、タブの直下に、閉じた目次を置く。 */}
-              {outlineItems.length > 0 && (
+              {outlineEntries.length > 0 && (
                 <div className="mb-6 @3xl:hidden">
-                  <OutlineDisclosure
-                    items={outlineItems}
-                    current={spy.current}
-                    onSelect={selectOutlineEntry}
-                  />
+                  <ReportOutline variant="inline" entries={outlineEntries} />
                 </div>
               )}
-              <Result view={resultView} />
+              <Result view={resultView} onFail={setFailedRunId} />
             </>
           ) : (
             <>

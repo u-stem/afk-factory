@@ -5,6 +5,8 @@ type Props = {
   readonly resetKey: string;
   /** 中身を描けなかったときに出すもの。 */
   readonly fallback: ReactNode;
+  /** 中身を描けず、代わりの表示に替えたときに、そのときの `resetKey` を渡して呼ぶ。枠の外が、中身を前提にした部品(目次など)を外すために使う。 */
+  readonly onFail?: (resetKey: string) => void;
   readonly children: ReactNode;
 };
 
@@ -22,6 +24,10 @@ export class RenderGuard extends Component<Props, State> {
 
   static getDerivedStateFromError(): Partial<State> {
     return { failed: true };
+  }
+
+  override componentDidCatch(): void {
+    this.props.onFail?.(this.props.resetKey);
   }
 
   static getDerivedStateFromProps(props: Props, state: State) {

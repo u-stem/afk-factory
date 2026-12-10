@@ -11,6 +11,19 @@ import { confidenceLabelText, hasStallReason } from "@/shared/run-labels";
 /** 調査報告。エージェントが書いた文なので、信頼しないデータとして出す。 */
 export type ReportData = NonNullable<Run["report"]>;
 
+/**
+ * 2つの報告が、同じ中身か。
+ *
+ * 報告の Markdown の組み立ては重いので、読み直しで同じ報告が新しいオブジェクトになっても、描き直さないために使う。
+ * 実行の報告は、書いた後に変わらない。同じ参照なら、中身を見ずに同じとする。
+ *
+ * @param before 前の報告。
+ * @param after 今の報告。
+ */
+export function sameReport(before: ReportData, after: ReportData): boolean {
+  return before === after || JSON.stringify(before) === JSON.stringify(after);
+}
+
 /** 作業項目の詳細のタブ。`result` は調査の項目だけが持つ。 */
 export type DetailTab = "description" | "result" | "runs";
 

@@ -9,6 +9,7 @@ import {
   reportLayoutOf,
   reportPlainText,
   resultViewOf,
+  sameReport,
   titleParts,
 } from "@/client/features/work-items/lib/investigation-result";
 
@@ -433,5 +434,39 @@ describe("reportPlainText", () => {
         unstructured: true,
       }),
     ).toBe("平文の\n答え");
+  });
+});
+
+describe("sameReport", () => {
+  test("is true for the same object", () => {
+    expect(sameReport(STRUCTURED, STRUCTURED)).toBe(true);
+  });
+
+  test("is true for a copy with the same content, as a reload makes", () => {
+    expect(sameReport(STRUCTURED, structuredClone(STRUCTURED))).toBe(true);
+  });
+
+  test("is false when the conclusion differs", () => {
+    expect(
+      sameReport(STRUCTURED, { ...STRUCTURED, conclusion: "別の結論" }),
+    ).toBe(false);
+  });
+
+  test("is false when only a reference of a finding differs", () => {
+    const other: ReportData = {
+      ...STRUCTURED,
+      findings: [
+        { title: "調査1", body: "本文1", references: ["src/a.ts:2"] },
+        { title: "調査2", body: "本文2", references: [] },
+      ],
+    };
+
+    expect(sameReport(STRUCTURED, other)).toBe(false);
+  });
+
+  test("is false when the report was cut", () => {
+    expect(sameReport(STRUCTURED, { ...STRUCTURED, truncated: true })).toBe(
+      false,
+    );
   });
 });

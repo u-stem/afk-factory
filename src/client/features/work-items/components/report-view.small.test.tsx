@@ -202,3 +202,38 @@ describe("ReportView body", () => {
     expect(render(REPORT)).not.toContain("text-sm");
   });
 });
+
+// 親が描き直されたとき、React が、再び組み立てるかを決めるのに呼ぶ関数。
+function compareProps(
+  before: { report: ReportData },
+  after: { report: ReportData },
+): boolean {
+  const compare: unknown = Reflect.get(ReportView, "compare");
+  if (typeof compare !== "function") throw new Error("ReportView is not memo");
+  return compare(before, after) === true;
+}
+
+describe("ReportView re-rendering", () => {
+  test("is a memo component, so that a parent that renders again does not build the Markdown again", () => {
+    expect(Reflect.get(ReportView, "$$typeof")).toBe(Symbol.for("react.memo"));
+  });
+
+  test("is not built again for the same report", () => {
+    expect(compareProps({ report: REPORT }, { report: REPORT })).toBe(true);
+  });
+
+  test("is not built again for a copy of the same report that a reload makes", () => {
+    expect(
+      compareProps({ report: REPORT }, { report: structuredClone(REPORT) }),
+    ).toBe(true);
+  });
+
+  test("is built again for a different report", () => {
+    expect(
+      compareProps(
+        { report: REPORT },
+        { report: { ...REPORT, conclusion: "別" } },
+      ),
+    ).toBe(false);
+  });
+});

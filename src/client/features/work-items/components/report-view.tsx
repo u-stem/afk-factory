@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 
 import { PathText } from "@/client/components/path-text";
 import { TextParts } from "@/client/components/text-parts";
@@ -7,6 +7,7 @@ import { proseHeadingClassName } from "@/client/features/work-items/components/m
 import {
   type ReportData,
   reportLayoutOf,
+  sameReport,
   titleParts,
 } from "@/client/features/work-items/lib/investigation-result";
 import {
@@ -164,83 +165,89 @@ function ListSection({
  * 見出しの `id` は、目次の移動先と現在地の印に使う(`REPORT_IDS`、`findingId`)。
  * 文はすべて、エージェントが書いたものなので、リンクを出さない(`AgentMarkdown`)。
  * 本文は、説明と同じ字組みにする。文の中身は動かさず、内側にスクロールの箱を作らない(囲みコードだけが横に流れる)。
+ *
+ * Markdown の組み立ては重い。報告の中身が同じ間は、描き直さない(`sameReport`)。
+ * 親が、スクロールの現在地や、分ごとの時計で描き直されても、ここには届かない。
  */
-export function ReportView({ report }: { report: ReportData }) {
-  const layout = reportLayoutOf(report);
-  return (
-    // 見出しの大きさ(em)は、この箱の本文の大きさに対する比である。
-    <div className="text-[15px]/relaxed">
-      {layout.kind === "unstructured" ? (
-        <AgentMarkdown source={layout.text} headingBase={2} />
-      ) : (
-        <>
-          {hasOverviewChapter(layout) && (
-            <Chapter id={REPORT_IDS.overview} title="概要">
-              {layout.overview !== "" && (
-                <AgentMarkdown source={layout.overview} headingBase={3} />
+export const ReportView = memo(
+  function ReportView({ report }: { report: ReportData }) {
+    const layout = reportLayoutOf(report);
+    return (
+      // 見出しの大きさ(em)は、この箱の本文の大きさに対する比である。
+      <div className="text-[15px]/relaxed">
+        {layout.kind === "unstructured" ? (
+          <AgentMarkdown source={layout.text} headingBase={2} />
+        ) : (
+          <>
+            {hasOverviewChapter(layout) && (
+              <Chapter id={REPORT_IDS.overview} title="概要">
+                {layout.overview !== "" && (
+                  <AgentMarkdown source={layout.overview} headingBase={3} />
+                )}
+                {layout.scope.length > 0 && (
+                  <ListSection
+                    id={REPORT_IDS.scope}
+                    title="調べた範囲"
+                    items={layout.scope}
+                  />
+                )}
+              </Chapter>
+            )}
+            <Chapter id={REPORT_IDS.conclusion} title="結論">
+              <AgentMarkdown source={layout.conclusion} headingBase={3} />
+              {layout.confidence !== null && (
+                <Confidence
+                  level={layout.confidence.level}
+                  reason={layout.confidence.reason}
+                />
               )}
-              {layout.scope.length > 0 && (
+              {layout.unverified.length > 0 && (
                 <ListSection
-                  id={REPORT_IDS.scope}
-                  title="調べた範囲"
-                  items={layout.scope}
+                  id={REPORT_IDS.unverified}
+                  title="確かめていないこと"
+                  items={layout.unverified}
+                />
+              )}
+              {layout.nextSteps.length > 0 && (
+                <ListSection
+                  id={REPORT_IDS.nextSteps}
+                  title="次の一手"
+                  items={layout.nextSteps}
                 />
               )}
             </Chapter>
-          )}
-          <Chapter id={REPORT_IDS.conclusion} title="結論">
-            <AgentMarkdown source={layout.conclusion} headingBase={3} />
-            {layout.confidence !== null && (
-              <Confidence
-                level={layout.confidence.level}
-                reason={layout.confidence.reason}
-              />
+            {layout.findings.length > 0 && (
+              <Chapter id={REPORT_IDS.findings} title="調査内容">
+                <ol>
+                  {layout.findings.map((finding, index) => (
+                    // 同じ報告からは、いつも同じ並びになるので、位置を key にしてよい。
+                    <li key={`${index}-${finding.title}`}>
+                      {/* 題が空なら、見出しを付けずに本文だけを出す。空の見出しは、読み上げの見出しの一覧に、名前のない項目を作るため。 */}
+                      {finding.title !== "" && (
+                        <SubHeading id={findingId(index)}>
+                          <TextParts parts={titleParts(finding.title)} />
+                        </SubHeading>
+                      )}
+                      {/* 本文の見出しは、題(h3)の下の段(h4)から始める。題がなければ、章の見出し(h2)の下(h3)から始める。 */}
+                      <AgentMarkdown
+                        source={finding.body}
+                        headingBase={finding.title === "" ? 3 : 4}
+                      />
+                      {finding.references.length > 0 && (
+                        <References items={finding.references} />
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </Chapter>
             )}
-            {layout.unverified.length > 0 && (
-              <ListSection
-                id={REPORT_IDS.unverified}
-                title="確かめていないこと"
-                items={layout.unverified}
-              />
-            )}
-            {layout.nextSteps.length > 0 && (
-              <ListSection
-                id={REPORT_IDS.nextSteps}
-                title="次の一手"
-                items={layout.nextSteps}
-              />
-            )}
-          </Chapter>
-          {layout.findings.length > 0 && (
-            <Chapter id={REPORT_IDS.findings} title="調査内容">
-              <ol>
-                {layout.findings.map((finding, index) => (
-                  // 同じ報告からは、いつも同じ並びになるので、位置を key にしてよい。
-                  <li key={`${index}-${finding.title}`}>
-                    {/* 題が空なら、見出しを付けずに本文だけを出す。空の見出しは、読み上げの見出しの一覧に、名前のない項目を作るため。 */}
-                    {finding.title !== "" && (
-                      <SubHeading id={findingId(index)}>
-                        <TextParts parts={titleParts(finding.title)} />
-                      </SubHeading>
-                    )}
-                    {/* 本文の見出しは、題(h3)の下の段(h4)から始める。題がなければ、章の見出し(h2)の下(h3)から始める。 */}
-                    <AgentMarkdown
-                      source={finding.body}
-                      headingBase={finding.title === "" ? 3 : 4}
-                    />
-                    {finding.references.length > 0 && (
-                      <References items={finding.references} />
-                    )}
-                  </li>
-                ))}
-              </ol>
-            </Chapter>
-          )}
-        </>
-      )}
-      {report.truncated && (
-        <p className="mt-12 text-muted-foreground">{REPORT_TRUNCATED_TEXT}</p>
-      )}
-    </div>
-  );
-}
+          </>
+        )}
+        {report.truncated && (
+          <p className="mt-12 text-muted-foreground">{REPORT_TRUNCATED_TEXT}</p>
+        )}
+      </div>
+    );
+  },
+  (before, after) => sameReport(before.report, after.report),
+);

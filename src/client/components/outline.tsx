@@ -67,7 +67,7 @@ export function Outline({
   current,
   onSelect,
   className,
-}: OutlineProps & { readonly className?: string }) {
+}: OutlineProps & { readonly className?: string | undefined }) {
   const labelId = useId();
   return (
     <div className={className}>

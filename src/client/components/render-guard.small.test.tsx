@@ -59,4 +59,24 @@ describe("RenderGuard", () => {
       }),
     ).toEqual({ failed: false, key: "run-2" });
   });
+
+  test("tells the outside, with the key, that a child could not be rendered", () => {
+    const keys: string[] = [];
+    const instance = new RenderGuard({
+      resetKey: "run-3",
+      fallback: "fallback",
+      children: "children",
+      onFail: (key) => keys.push(key),
+    });
+
+    instance.componentDidCatch();
+
+    expect(keys).toEqual(["run-3"]);
+  });
+
+  test("does not need anyone to listen when a child could not be rendered", () => {
+    const { instance } = guard(true);
+
+    expect(() => instance.componentDidCatch()).not.toThrow();
+  });
 });
