@@ -527,7 +527,7 @@
 | `url`                  | text    | Issue の URL。NOT NULL                                                                                        |
 | `disposition`          | text    | 扱い。NOT NULL。値は `added`、`declined`                                                                      |
 | `decline_reason`       | text    | 断った理由。NULL なら、作業項目にした行                                                                       |
-| `labeled_at`           | integer | 確かめたラベルの出来事の時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、読めなかった                         |
+| `labeled_at`           | integer | 使うラベルの出来事のうち、一番新しい時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、読めなかった             |
 | `work_item_id`         | text    | 作業項目にした行の作業項目。`work_items.id` への外部キー。一意。NULL なら、断った行か、作業項目を消した後の行 |
 | `decided_at`           | integer | 扱いを最後に決めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                              |
 
@@ -557,6 +557,7 @@
   - ラベルを外して付け直しても、作業項目を消しても、行は残す
   - 断った行は、ラベルを付け直したときだけ、書き換える
     - 今のラベルの出来事が、`labeled_at` より新しいときである（`shouldJudgeIssue`）
+    - ラベルは、Issue に付いている、使うどのラベルでもよい
 - 作業項目と記録は、1つのトランザクションで書く
   - 作業項目だけが残ると、同じ Issue から、作業項目がもう1つできるため
 - `work_item_id` は、作業項目と Issue を1対1にする

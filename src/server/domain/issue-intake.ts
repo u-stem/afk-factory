@@ -30,7 +30,7 @@ export const ISSUE_OPEN_ITEM_LIMIT = 20;
  * これより前の編集は、読んだものとして扱う。読んでいなかった場合は、防げない。
  * 設定にはしない。ラベルを付ける人が、確かめを外せないようにするため。
  */
-export const ISSUE_SETTLE_WINDOW_MS = 10 * 60 * 1000;
+const ISSUE_SETTLE_WINDOW_MS = 10 * 60 * 1000;
 
 /**
  * Issue を作業項目にしなかった理由。`github_issues.decline_reason` に、この値で書く。
@@ -371,26 +371,35 @@ type IssueTarget = {
   readonly repository: string;
 };
 
-/**
- * 1回の問い合わせで読む、リポジトリとラベルの組。
- *
- * `targets` は、足す作業項目の行き先になりうるプロダクトで、1つ以上ある。
- */
-export type IssueRoute = {
-  /** 問い合わせる、リポジトリの正式な表記。同じリポジトリを登録したプロダクトのうち、一番早く作ったプロダクトの表記。 */
-  readonly repository: string;
-  readonly githubId: string | null;
+/** 1つのリポジトリで使うラベルの1つと、そのラベルを使うプロダクト。`targets` は、1つ以上ある。 */
+type IssueLabelRoute = {
   /** 探すラベルの名前。 */
   readonly label: string;
   readonly targets: readonly IssueTarget[];
 };
 
 /**
+ * 1つのリポジトリについて、読むラベルと、行き先になるプロダクト。
+ *
+ * ラベルごとに1回ずつ読み、Issue は ID でまとめて、1つずつ決める。
+ * 同じ Issue に、複数のラベルが付いていることがあるため。
+ */
+export type IssueRoute = {
+  /** 問い合わせる、リポジトリの正式な表記。同じリポジトリを登録したプロダクトのうち、一番早く作ったプロダクトの表記。 */
+  readonly repository: string;
+  /** 登録した GitHub の ID。登録したプロダクトのうち、ID を持つ最初のものの値。どれも持たなければ null。 */
+  readonly githubId: string | null;
+  /** 読むラベル。1つ以上ある。 */
+  readonly labels: readonly IssueLabelRoute[];
+};
+
+/**
  * 登録したリポジトリと、使うラベルから、読む組を決める。
  *
  * どのプロダクトにも登録していないリポジトリは、組に入らない。読まないため。
- * 同じリポジトリを、同じ使うラベルで登録したプロダクトは、1つの組にまとめる。
- * リポジトリは、登録済みのリポジトリの見分け方(`isSameRepository`)で、ラベルは、大文字と小文字を区別せずに比べる。
+ * 同じリポジトリを登録したプロダクトは、1つの組にまとめる。ラベルは、組の中で、大文字と小文字を区別せずにまとめる。
+ * 同じリポジトリを、同じ使うラベルで登録したプロダクトは、1つのラベルの行き先にまとめる。
+ * リポジトリは、登録済みのリポジトリの見分け方(`isSameRepository`)で比べる。
  *
  * @param products 生きているプロダクト。作った順に並べる。
  * @param factoryPrefix ファクトリー全体の接頭辞。
@@ -400,7 +409,12 @@ export function issueRoutes(
   products: readonly LabeledProduct[],
   factoryPrefix: string,
 ): IssueRoute[] {
-  const routes: { -readonly [K in keyof IssueRoute]: IssueRoute[K] }[] = [];
+  type MutableRoute = {
+    repository: string;
+    githubId: string | null;
+    labels: { label: string; targets: IssueTarget[] }[];
+  };
+  const routes: MutableRoute[] = [];
   for (const product of products) {
     const label = issueLabelName(
       effectiveIssueLabelPrefix(product.issueLabelPrefix, factoryPrefix),
@@ -410,23 +424,28 @@ export function issueRoutes(
         productId: product.id,
         repository: repository.fullName,
       };
-      const route = routes.find(
-        (candidate) =>
-          sameLabel(candidate.label, label) &&
-          isSameRepository(
-            { fullName: candidate.repository, githubId: candidate.githubId },
-            repository,
-          ),
+      const route = routes.find((candidate) =>
+        isSameRepository(
+          { fullName: candidate.repository, githubId: candidate.githubId },
+          repository,
+        ),
       );
       if (route === undefined) {
         routes.push({
           repository: repository.fullName,
           githubId: repository.githubId,
-          label,
-          targets: [target],
+          labels: [{ label, targets: [target] }],
         });
-      } else if (route.targets.every((t) => t.productId !== product.id)) {
-        route.targets = [...route.targets, target];
+        continue;
+      }
+      route.githubId ??= repository.githubId;
+      const entry = route.labels.find((candidate) =>
+        sameLabel(candidate.label, label),
+      );
+      if (entry === undefined) {
+        route.labels.push({ label, targets: [target] });
+      } else if (entry.targets.every((t) => t.productId !== product.id)) {
+        entry.targets.push(target);
       }
     }
   }
@@ -437,18 +456,139 @@ export function issueRoutes(
  * 足す作業項目の行き先を決める。
  *
  * プロダクトが1つに決まるときは、そのプロダクトと、そのプロダクトが登録した表記のリポジトリにする。
- * 2つ以上のプロダクトが、同じリポジトリを同じラベルで登録しているときは、プロダクトを決めず、未定にする。
+ * 2つ以上のプロダクトに決まるときは、プロダクトを決めず、未定にする。
  * 未定の項目は着手されず、人が選ぶ。リポジトリも決めない。リポジトリはプロダクトのものから選ぶため。
  *
- * @param route 読んだ組。
+ * @param targets 行き先になりうるプロダクト。
  */
-export function placementOfRoute(route: IssueRoute): {
+export function placementOfTargets(targets: readonly IssueTarget[]): {
   readonly productId: string | null;
   readonly repository: string | null;
 } {
-  const [only, ...others] = route.targets;
+  const [only, ...others] = targets;
   if (only === undefined || others.length > 0) {
     return { productId: null, repository: null };
   }
   return { productId: only.productId, repository: only.repository };
+}
+
+/** 組のラベルのうち、Issue に付いているもの。 */
+function carriedLabels(
+  issue: Pick<GithubIssue, "labels">,
+  route: IssueRoute,
+): IssueLabelRoute[] {
+  return route.labels.filter((entry) =>
+    issue.labels.some((name) => sameLabel(name, entry.label)),
+  );
+}
+
+function laterOf(a: Date, b: Date): Date {
+  return b.getTime() > a.getTime() ? b : a;
+}
+
+// 時刻が読めないものは、どの時刻よりも古いとする。
+function isNewer(a: Date | null, b: Date | null): boolean {
+  return a !== null && (b === null || a.getTime() > b.getTime());
+}
+
+/**
+ * Issue に付いている、組のラベルを、一番新しく付けた時刻を返す。
+ *
+ * どのラベルの出来事も、信頼できたかによらずに数える。いずれかのラベルを付け直せば、時刻が進み、確かめ直す(`shouldJudgeIssue`)。
+ *
+ * @param issue 読めた Issue。
+ * @param route 読んだ組。
+ * @returns 時刻。出来事が読めなければ null。
+ */
+export function newestLabelTime(
+  issue: GithubIssue,
+  route: IssueRoute,
+): Date | null {
+  return carriedLabels(issue, route)
+    .flatMap((entry) => newestLabeledEvent(issue, entry.label)?.at ?? [])
+    .reduce<Date | null>(
+      (newest, time) => (newest === null ? time : laterOf(newest, time)),
+      null,
+    );
+}
+
+/**
+ * Issue を足してよいかと、足すときの行き先の答え。
+ *
+ * `labeledAt` は、Issue に付いている、組のすべてのラベルの出来事のうち、一番新しい時刻である。
+ * 信頼したかによらずに数える。出来事が読めないときは null。
+ */
+export type IssueVerdict =
+  | {
+      readonly accepted: true;
+      readonly labeledAt: Date;
+      readonly productId: string | null;
+      readonly repository: string | null;
+    }
+  | {
+      readonly accepted: false;
+      readonly reason: Extract<
+        IssueTrust,
+        { readonly trusted: false }
+      >["reason"];
+      readonly labeledAt: Date | null;
+    };
+
+/**
+ * Issue を足してよいかと、行き先を、Issue ごとに決める。
+ *
+ * Issue に付いている、組のラベルごとに、信頼してよいかを確かめる(`judgeIssueTrust`)。ラベルごとに、一番新しい出来事を確かめる。
+ * 信頼できたラベルが1つでもあれば、足す。行き先は、信頼できたラベルを使うプロダクトで決める。
+ * - プロダクトが1つなら、そのプロダクトにする
+ * - 2つ以上なら、プロダクトを決めず、未定にする
+ * 信頼できたラベルがなければ、断る。理由は、一番新しい出来事のラベルのものにする。
+ * 別のラベルをほかの人が付けても、あなたが付けたラベルで足せる。ほかの人が付けたラベルは、行き先を決めない。
+ *
+ * @param issue 読めた Issue。
+ * @param viewerId ログインしているユーザーの ID(GraphQL のノードの ID)。
+ * @param route 読んだ組。
+ */
+export function judgeIssue(
+  issue: GithubIssue,
+  viewerId: string,
+  route: IssueRoute,
+): IssueVerdict {
+  const judged = carriedLabels(issue, route).map((entry) => ({
+    targets: entry.targets,
+    trust: judgeIssueTrust(issue, viewerId, entry.label),
+  }));
+  const trusted: { targets: readonly IssueTarget[]; labeledAt: Date }[] = [];
+  const declined: Extract<IssueTrust, { readonly trusted: false }>[] = [];
+  for (const { targets, trust } of judged) {
+    if (trust.trusted) trusted.push({ targets, labeledAt: trust.labeledAt });
+    else declined.push(trust);
+  }
+  const [first] = trusted;
+  if (first !== undefined) {
+    const placement = placementOfTargets([
+      ...new Map(
+        trusted
+          .flatMap(({ targets }) => targets)
+          .map((target) => [target.productId, target]),
+      ).values(),
+    ]);
+    const labeledAt = judged
+      .flatMap(({ trust }) => trust.labeledAt ?? [])
+      .reduce(laterOf, first.labeledAt);
+    return { accepted: true, labeledAt, ...placement };
+  }
+  const labeledAt = newestLabelTime(issue, route);
+  // 断った理由は、一番新しい出来事のラベルのもの。同じ時刻か、時刻が読めないときは、先に並ぶラベルのもの。
+  const decisive = declined.reduce<(typeof declined)[number] | undefined>(
+    (best, candidate) =>
+      best === undefined || isNewer(candidate.labeledAt, best.labeledAt)
+        ? candidate
+        : best,
+    undefined,
+  );
+  return {
+    accepted: false,
+    reason: decisive?.reason ?? "label_missing",
+    labeledAt,
+  };
 }

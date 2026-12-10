@@ -449,7 +449,7 @@ describe("routing", () => {
     expect(items().map((row) => row.slice(6))).toEqual([["p2", "acme/blog"]]);
   });
 
-  test("adds an Issue with both labels once", async () => {
+  test("adds an Issue with the labels of two products once, in no product", async () => {
     turnOn();
     addProduct("p1", [BLOG]);
     addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
@@ -468,7 +468,187 @@ describe("routing", () => {
 
     await round(github)();
 
-    expect(items().map((row) => row[6])).toEqual(["p1"]);
+    expect(items().map((row) => row.slice(6))).toEqual([[null, null]]);
+  });
+
+  test("reads each label of a repository once", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
+    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([])),
+      "acme/blog|shop-agent": ok(labeledIssues([])),
+    });
+
+    await round(github)();
+
+    expect(github.reads).toEqual([
+      "acme/blog|afk-agent",
+      "acme/blog|shop-agent",
+    ]);
+  });
+
+  test("adds an Issue to the product of the label that the viewer put on when another user put on the label of the other product later", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
+    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    const both = issue("I_1", {
+      labels: ["afk-agent", "shop-agent"],
+      events: [
+        labeledEvent("shop-agent", at(10), ME),
+        labeledEvent("afk-agent", at(12), OTHER),
+      ],
+    });
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([both])),
+      "acme/blog|shop-agent": ok(labeledIssues([both])),
+    });
+
+    await round(github)();
+
+    expect(items().map((row) => row.slice(6))).toEqual([["p2", "acme/blog"]]);
+  });
+
+  test("records the newest label event over all the labels, trusted or not", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
+    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    const both = issue("I_1", {
+      labels: ["afk-agent", "shop-agent"],
+      events: [
+        labeledEvent("shop-agent", at(10), ME),
+        labeledEvent("afk-agent", at(12), OTHER),
+      ],
+    });
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([both])),
+      "acme/blog|shop-agent": ok(labeledIssues([both])),
+    });
+
+    await round(github)();
+
+    expect(records()).toEqual([
+      ["I_1", "added", null, at(12).getTime(), "item-1"],
+    ]);
+  });
+
+  test("declines an Issue that no trusted label carries, with the reason of the newest label event", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
+    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    const both = issue("I_1", {
+      labels: ["afk-agent", "shop-agent"],
+      events: [
+        labeledEvent("afk-agent", at(10), OTHER),
+        labeledEvent("shop-agent", at(12), null),
+      ],
+    });
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([both])),
+      "acme/blog|shop-agent": ok(labeledIssues([both])),
+    });
+
+    await round(github)();
+
+    expect(records()).toEqual([
+      ["I_1", "declined", "unverifiable", at(12).getTime(), null],
+    ]);
+  });
+
+  test("does not judge a declined Issue again when no label event is newer than the one that was judged", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
+    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    const declined = issue("I_1", {
+      labels: ["afk-agent"],
+      events: [labeledEvent("afk-agent", at(11), OTHER)],
+    });
+    const first = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([declined])),
+      "acme/blog|shop-agent": ok(labeledIssues([])),
+    });
+    await round(first)();
+    const both = issue("I_1", {
+      labels: ["afk-agent", "shop-agent"],
+      events: [
+        labeledEvent("afk-agent", at(11), OTHER),
+        labeledEvent("shop-agent", at(10), ME),
+      ],
+    });
+    const second = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([both])),
+      "acme/blog|shop-agent": ok(labeledIssues([both])),
+    });
+
+    await round(second)();
+
+    expect(items()).toHaveLength(0);
+  });
+
+  test("judges an Issue again when the viewer puts on the label of another product after the other user", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
+    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    const declined = issue("I_1", {
+      labels: ["afk-agent"],
+      events: [labeledEvent("afk-agent", at(10), OTHER)],
+    });
+    const first = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([declined])),
+      "acme/blog|shop-agent": ok(labeledIssues([])),
+    });
+    await round(first)();
+    const both = issue("I_1", {
+      labels: ["afk-agent", "shop-agent"],
+      events: [
+        labeledEvent("afk-agent", at(10), OTHER),
+        labeledEvent("shop-agent", at(12), ME),
+      ],
+    });
+    const second = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([both])),
+      "acme/blog|shop-agent": ok(labeledIssues([both])),
+    });
+
+    await round(second)();
+
+    expect(items().map((row) => row.slice(6))).toEqual([["p2", "acme/blog"]]);
+  });
+
+  test("skips the repository when one of its labels cannot be read", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
+    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([issue("I_1")])),
+      "acme/blog|shop-agent": fail("gh_network"),
+    });
+
+    await round(github)();
+
+    expect(items()).toEqual([]);
+  });
+
+  test("creates only the labels that a repository lacks", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
+    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([])),
+      "acme/blog|shop-agent": ok(labeledIssues([], { labelExists: false })),
+    });
+
+    await round(github)();
+
+    expect(github.created).toEqual(["acme/blog|shop-agent"]);
   });
 
   test("skips a product whose prefix is broken and still reads the others", async () => {
@@ -983,6 +1163,52 @@ describe("a round that is cut short", () => {
     await round(github)();
 
     expect(items()).toEqual([]);
+  });
+
+  test("does not create the label when the switch was turned off while GitHub was read", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const settings = createSqliteFactorySettingsRepository(db);
+    const created: string[] = [];
+    const github: GithubIssues = {
+      readLabeledIssues: async () => {
+        settings.update({ issueIntake: false });
+        return ok(labeledIssues([], { labelExists: false }));
+      },
+      createLabel: async (fullName, label) => {
+        created.push(`${fullName}|${label}`);
+        return { ok: true, outcome: "created" };
+      },
+    };
+
+    await round(github)();
+
+    expect(created).toEqual([]);
+  });
+
+  test("creates no more labels and adds nothing when the switch was turned off while a label was created", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
+    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    const settings = createSqliteFactorySettingsRepository(db);
+    const created: string[] = [];
+    const github: GithubIssues = {
+      readLabeledIssues: async () =>
+        ok(labeledIssues([issue("I_1")], { labelExists: false })),
+      createLabel: async (fullName, label) => {
+        created.push(`${fullName}|${label}`);
+        settings.update({ issueIntake: false });
+        return { ok: true, outcome: "created" };
+      },
+    };
+
+    await round(github)();
+
+    expect({ created, items: items() }).toEqual({
+      created: ["acme/blog|afk-agent"],
+      items: [],
+    });
   });
 
   test("says when the Issues were not all read", async () => {

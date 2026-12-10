@@ -11,9 +11,11 @@ import {
   type IssueEvent,
   issueRoutes,
   type IssueTrust,
+  judgeIssue,
   judgeIssueTrust,
   newestLabeledEvent,
-  placementOfRoute,
+  newestLabelTime,
+  placementOfTargets,
   shouldJudgeIssue,
 } from "@/server/domain/issue-intake";
 
@@ -639,8 +641,12 @@ describe("issueRoutes", () => {
       {
         repository: "acme/blog",
         githubId: "R_1",
-        label: "afk-agent",
-        targets: [{ productId: "p1", repository: "acme/blog" }],
+        labels: [
+          {
+            label: "afk-agent",
+            targets: [{ productId: "p1", repository: "acme/blog" }],
+          },
+        ],
       },
     ]);
   });
@@ -651,7 +657,9 @@ describe("issueRoutes", () => {
       "afk",
     );
 
-    expect(routes.map((route) => route.label)).toEqual(["shop-agent"]);
+    expect(routes.flatMap((route) => route.labels.map((l) => l.label))).toEqual(
+      ["shop-agent"],
+    );
   });
 
   test("makes no route for a product with no repository", () => {
@@ -670,8 +678,22 @@ describe("issueRoutes", () => {
     );
 
     expect(
-      routes.map((route) => route.targets.map((t) => t.productId)),
+      routes.flatMap((route) =>
+        route.labels.map((l) => l.targets.map((t) => t.productId)),
+      ),
     ).toEqual([["p1", "p2"]]);
+  });
+
+  test("joins the labels that differ only in case", () => {
+    const routes = issueRoutes(
+      [
+        product("p1", null, [{ fullName: "acme/blog", githubId: "R_1" }]),
+        product("p2", "afk", [{ fullName: "acme/blog", githubId: "R_1" }]),
+      ],
+      "AFK",
+    );
+
+    expect(routes.map((route) => route.labels.length)).toEqual([1]);
   });
 
   test("joins the products that registered the same repository under another case", () => {
@@ -686,7 +708,7 @@ describe("issueRoutes", () => {
     expect(routes).toHaveLength(1);
   });
 
-  test("keeps the products apart when their labels differ", () => {
+  test("puts the labels of the products that share a repository into one route", () => {
     const routes = issueRoutes(
       [
         product("p1", null, [{ fullName: "acme/blog", githubId: "R_1" }]),
@@ -695,10 +717,9 @@ describe("issueRoutes", () => {
       "afk",
     );
 
-    expect(routes.map((route) => route.label)).toEqual([
-      "afk-agent",
-      "shop-agent",
-    ]);
+    expect(routes.flatMap((route) => route.labels.map((l) => l.label))).toEqual(
+      ["afk-agent", "shop-agent"],
+    );
   });
 
   test("keeps the repositories apart", () => {
@@ -729,44 +750,309 @@ describe("issueRoutes", () => {
       "afk",
     );
 
-    expect(routes.flatMap((route) => route.targets)).toHaveLength(1);
+    expect(
+      routes.flatMap((route) => route.labels.flatMap((l) => l.targets)),
+    ).toHaveLength(1);
+  });
+
+  test("takes the GitHub ID of a later product when the first one has none", () => {
+    const routes = issueRoutes(
+      [
+        product("p1", null, [{ fullName: "acme/blog", githubId: null }]),
+        product("p2", null, [{ fullName: "acme/blog", githubId: "R_1" }]),
+      ],
+      "afk",
+    );
+
+    expect(routes.map((route) => route.githubId)).toEqual(["R_1"]);
+  });
+
+  test("keeps the GitHub ID of the first product that has one", () => {
+    const routes = issueRoutes(
+      [
+        product("p1", null, [{ fullName: "acme/blog", githubId: "R_1" }]),
+        product("p2", null, [{ fullName: "Acme/Blog", githubId: null }]),
+      ],
+      "afk",
+    );
+
+    expect(routes.map((route) => route.githubId)).toEqual(["R_1"]);
   });
 });
 
-describe("placementOfRoute", () => {
+describe("placementOfTargets", () => {
   test("places the item in the only product and its repository", () => {
     expect(
-      placementOfRoute({
-        repository: "acme/blog",
-        githubId: "R_1",
-        label: "afk-agent",
-        targets: [{ productId: "p1", repository: "acme/blog" }],
-      }),
+      placementOfTargets([{ productId: "p1", repository: "acme/blog" }]),
     ).toEqual({ productId: "p1", repository: "acme/blog" });
   });
 
   test("leaves the product and the repository undetermined when several products match", () => {
     expect(
-      placementOfRoute({
-        repository: "acme/blog",
-        githubId: "R_1",
-        label: "afk-agent",
-        targets: [
-          { productId: "p1", repository: "acme/blog" },
-          { productId: "p2", repository: "acme/blog" },
-        ],
-      }),
+      placementOfTargets([
+        { productId: "p1", repository: "acme/blog" },
+        { productId: "p2", repository: "acme/blog" },
+      ]),
     ).toEqual({ productId: null, repository: null });
   });
 
-  test("leaves the product undetermined for a route with no target", () => {
+  test("leaves the product undetermined when there is no target", () => {
+    expect(placementOfTargets([])).toEqual({
+      productId: null,
+      repository: null,
+    });
+  });
+});
+
+const BLOG_PRODUCT = { productId: "p1", repository: "acme/blog" };
+const SHOP_PRODUCT = { productId: "p2", repository: "acme/blog" };
+
+// 2つのプロダクトが、同じリポジトリを、別のラベルで登録している組。
+const TWO_LABELS = {
+  repository: "acme/blog",
+  githubId: "R_1",
+  labels: [
+    { label: "afk-agent", targets: [BLOG_PRODUCT] },
+    { label: "shop-agent", targets: [SHOP_PRODUCT] },
+  ],
+};
+
+const ONE_LABEL = {
+  repository: "acme/blog",
+  githubId: "R_1",
+  labels: [{ label: "afk-agent", targets: [BLOG_PRODUCT] }],
+};
+
+function twoLabels(overrides: Partial<GithubIssue> = {}): GithubIssue {
+  return issue({
+    labels: ["afk-agent", "shop-agent"],
+    events: [
+      labeled(at(10), ME, "afk-agent"),
+      labeled(at(10), ME, "shop-agent"),
+    ],
+    ...overrides,
+  });
+}
+
+describe("judgeIssue", () => {
+  test("accepts an Issue with the only label of the route", () => {
+    expect(judgeIssue(issue(), VIEWER, ONE_LABEL)).toEqual({
+      accepted: true,
+      labeledAt: at(10),
+      productId: "p1",
+      repository: "acme/blog",
+    });
+  });
+
+  test("places an Issue with two trusted labels of two products in no product", () => {
+    expect(judgeIssue(twoLabels(), VIEWER, TWO_LABELS)).toEqual({
+      accepted: true,
+      labeledAt: at(10),
+      productId: null,
+      repository: null,
+    });
+  });
+
+  test("places an Issue in the product of the label that the viewer put on when another user put on the other", () => {
+    const events = [
+      labeled(at(10), ME, "shop-agent"),
+      labeled(at(12), OTHER_USER, "afk-agent"),
+    ];
+
+    expect(judgeIssue(twoLabels({ events }), VIEWER, TWO_LABELS)).toEqual({
+      accepted: true,
+      labeledAt: at(12),
+      productId: "p2",
+      repository: "acme/blog",
+    });
+  });
+
+  test("places an Issue in the product of the older label when the newer label cannot be trusted", () => {
+    const events = [
+      labeled(at(10), ME, "afk-agent"),
+      labeled(at(12), BOT, "shop-agent"),
+    ];
+
+    expect(judgeIssue(twoLabels({ events }), VIEWER, TWO_LABELS)).toMatchObject(
+      { accepted: true, productId: "p1" },
+    );
+  });
+
+  test("stores the newest label event over all the labels when the newest one is trusted", () => {
+    const events = [
+      labeled(at(10), ME, "afk-agent"),
+      labeled(at(12), ME, "shop-agent"),
+    ];
+
+    expect(judgeIssue(twoLabels({ events }), VIEWER, TWO_LABELS)).toMatchObject(
+      { labeledAt: at(12) },
+    );
+  });
+
+  test("places an Issue in no product when both labels are trusted at different times", () => {
+    const events = [
+      labeled(at(10), ME, "afk-agent"),
+      labeled(at(12), ME, "shop-agent"),
+    ];
+
+    expect(judgeIssue(twoLabels({ events }), VIEWER, TWO_LABELS)).toMatchObject(
+      { productId: null },
+    );
+  });
+
+  test("lists a product once when two trusted labels point at it", () => {
+    const route = {
+      ...TWO_LABELS,
+      labels: [
+        { label: "afk-agent", targets: [BLOG_PRODUCT] },
+        { label: "shop-agent", targets: [BLOG_PRODUCT] },
+      ],
+    };
+
+    expect(judgeIssue(twoLabels(), VIEWER, route)).toMatchObject({
+      productId: "p1",
+    });
+  });
+
+  test("ignores a label of the route that the Issue does not carry", () => {
+    const events = [labeled(at(10), ME, "afk-agent")];
+
+    expect(judgeIssue(issue({ events }), VIEWER, TWO_LABELS)).toMatchObject({
+      accepted: true,
+      productId: "p1",
+    });
+  });
+
+  test("accepts an Issue whose other label has no event that can be read", () => {
+    const events = [labeled(at(10), ME, "afk-agent")];
+
+    expect(judgeIssue(twoLabels({ events }), VIEWER, TWO_LABELS)).toEqual({
+      accepted: true,
+      labeledAt: at(10),
+      productId: "p1",
+      repository: "acme/blog",
+    });
+  });
+
+  test("declines with the reason of the label whose event is the newest", () => {
+    const events = [
+      labeled(at(10), OTHER_USER, "afk-agent"),
+      labeled(at(12), ME, "shop-agent"),
+    ];
+    const edits = [edit(at(13), OTHER_USER)];
+
     expect(
-      placementOfRoute({
-        repository: "acme/blog",
-        githubId: null,
-        label: "afk-agent",
-        targets: [],
-      }),
-    ).toEqual({ productId: null, repository: null });
+      judgeIssue(
+        twoLabels({ events, edits, editsTotal: 1 }),
+        VIEWER,
+        TWO_LABELS,
+      ),
+    ).toEqual({
+      accepted: false,
+      reason: "edited_by_other",
+      labeledAt: at(12),
+    });
+  });
+
+  test("declines with the reason of the label that comes first when the events are at the same time", () => {
+    const events = [
+      labeled(at(10), OTHER_USER, "afk-agent"),
+      labeled(at(10), null, "shop-agent"),
+    ];
+
+    expect(judgeIssue(twoLabels({ events }), VIEWER, TWO_LABELS)).toEqual({
+      accepted: false,
+      reason: "labeled_by_other",
+      labeledAt: at(10),
+    });
+  });
+
+  test("declines with the reason of the later label when it has the newer event", () => {
+    const events = [
+      labeled(at(10), OTHER_USER, "afk-agent"),
+      labeled(at(12), null, "shop-agent"),
+    ];
+
+    expect(judgeIssue(twoLabels({ events }), VIEWER, TWO_LABELS)).toMatchObject(
+      { accepted: false, reason: "unverifiable" },
+    );
+  });
+
+  test("declines with the reason of the label that has an event when the other has none", () => {
+    const events = [labeled(at(11), OTHER_USER, "shop-agent")];
+
+    expect(judgeIssue(twoLabels({ events }), VIEWER, TWO_LABELS)).toEqual({
+      accepted: false,
+      reason: "labeled_by_other",
+      labeledAt: at(11),
+    });
+  });
+
+  test("keeps the first reason when neither label has an event", () => {
+    expect(judgeIssue(twoLabels({ events: [] }), VIEWER, TWO_LABELS)).toEqual({
+      accepted: false,
+      reason: "unverifiable",
+      labeledAt: null,
+    });
+  });
+
+  test("keeps the reason of the earlier label when the later one has no event", () => {
+    const events = [labeled(at(11), OTHER_USER, "afk-agent")];
+
+    expect(judgeIssue(twoLabels({ events }), VIEWER, TWO_LABELS)).toMatchObject(
+      { reason: "labeled_by_other" },
+    );
+  });
+
+  test("declines an Issue that carries no label of the route", () => {
+    expect(judgeIssue(issue({ labels: ["bug"] }), VIEWER, TWO_LABELS)).toEqual({
+      accepted: false,
+      reason: "label_missing",
+      labeledAt: null,
+    });
+  });
+
+  test("compares the labels of the Issue and the route without regard to case", () => {
+    expect(
+      judgeIssue(issue({ labels: ["AFK-Agent"] }), VIEWER, ONE_LABEL),
+    ).toMatchObject({ accepted: true });
+  });
+});
+
+describe("newestLabelTime", () => {
+  test("returns the newest event over the labels that the Issue carries", () => {
+    const events = [
+      labeled(at(10), ME, "afk-agent"),
+      labeled(at(12), OTHER_USER, "shop-agent"),
+    ];
+
+    expect(newestLabelTime(twoLabels({ events }), TWO_LABELS)).toEqual(at(12));
+  });
+
+  test("does not count a label that the Issue does not carry", () => {
+    const events = [
+      labeled(at(10), ME, "afk-agent"),
+      labeled(at(12), ME, "shop-agent"),
+    ];
+
+    expect(
+      newestLabelTime(issue({ events, labels: ["afk-agent"] }), TWO_LABELS),
+    ).toEqual(at(10));
+  });
+
+  test("returns null when no event can be read", () => {
+    expect(newestLabelTime(issue({ events: [] }), TWO_LABELS)).toBeNull();
+  });
+
+  test("agrees with the time that judgeIssue stores", () => {
+    const events = [
+      labeled(at(10), ME, "afk-agent"),
+      labeled(at(12), OTHER_USER, "shop-agent"),
+    ];
+    const verdict = judgeIssue(twoLabels({ events }), VIEWER, TWO_LABELS);
+
+    expect(verdict.labeledAt).toEqual(
+      newestLabelTime(twoLabels({ events }), TWO_LABELS),
+    );
   });
 });
