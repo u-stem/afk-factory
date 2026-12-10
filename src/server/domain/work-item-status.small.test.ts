@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import type { WorkItemStatus } from "@/server/domain/work-item";
-import { canTransition } from "@/server/domain/work-item-status";
+import {
+  canTransition,
+  isStatusChangeReason,
+} from "@/server/domain/work-item-status";
 
 const ALLOWED: readonly [WorkItemStatus, WorkItemStatus][] = [
   ["todo", "running"],
@@ -73,5 +76,22 @@ describe("canTransition", () => {
     ["in_review", "awaiting_input"],
   ])("rejects %s to %s", (from, to) => {
     expect(canTransition(from, to)).toBe(false);
+  });
+});
+
+describe("isStatusChangeReason", () => {
+  test.each([
+    ["a failure kind", "checks_failed"],
+    ["the reason of a person giving input", "input_given"],
+    ["the reason of a cancel", "cancel"],
+  ])("accepts %s", (_case, value) => {
+    expect(isStatusChangeReason(value)).toBe(true);
+  });
+
+  test.each([
+    ["an unknown value", "exploded"],
+    ["a status", "running"],
+  ])("rejects %s", (_case, value) => {
+    expect(isStatusChangeReason(value)).toBe(false);
   });
 });

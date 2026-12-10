@@ -1,8 +1,10 @@
 import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
 import type {
+  NewContinuationRun,
   NewRevisionRun,
   RunChanges,
 } from "@/server/application/ports/run-repository";
+import type { NewInputRequest } from "@/server/domain/input-request";
 import type {
   FinishedWorkItemStatus,
   NewWorkItem,
@@ -53,6 +55,9 @@ type CleanupChange =
  *   - 修正の実行が動いている間に PR が終わったときに、PR を作った実行(`runId`)の記録と一緒に、修正の実行を中止にするために渡す
  * - `withdrawRequests`: 真なら、状態と同じトランザクションで、項目の並んでいる修正依頼を取り下げる(`at` を取り下げた時刻にする)
  *   - 項目が完了、中止、待機中へ移るときに渡す。そこから先は、並んでいる依頼を始められないため
+ * - `inputRequests`: 状態と同じトランザクションで、項目の開いた止まり(続きの実行も、閉じた時刻もない止まり)に当てる変更
+ *   - `unanswer`: 答えを消す(`answered_at` を null に戻す)。補足は残す。入力待ちの中止が、「元に戻す」の後に押さずに始まらないようにするために渡す
+ *   - `close`: 閉じる(`at` を閉じた時刻にする)。入力待ちからやり直すときに渡す。続けないと決まった止まりを、次の止まりと区別するため
  */
 export type StatusChange = {
   readonly at: Date;
@@ -63,6 +68,15 @@ export type StatusChange = {
   readonly cleanup?: CleanupChange;
   readonly otherRun?: { readonly id: string; readonly changes: RunChanges };
   readonly withdrawRequests?: boolean;
+  readonly inputRequests?: "unanswer" | "close";
+};
+
+/** 状態の履歴の1行。入力待ちの中止を元に戻すときに、行き先を決めるのに使う。 */
+type LastStatusChange = {
+  readonly from: WorkItemStatus;
+  readonly to: WorkItemStatus;
+  readonly reason: StatusChangeReason;
+  readonly runId: string | null;
 };
 
 /** 実行を始める候補の項目。プロダクトとリポジトリは、効いている値ではなく生の値。 */
@@ -191,6 +205,53 @@ export interface WorkItemRepository {
     readonly run: NewRevisionRun;
     readonly change: StatusChange;
   }): boolean;
+
+  /**
+   * 実行が止まって入力待ちになる。次の4つを、1つのトランザクションで書く。
+   *
+   * - 作業項目を、進行中から入力待ちにする
+   * - 止まった実行の変更を書く(`change.run`。失敗の種類と終わった時刻など)
+   * - 入力待ちの止まりの行を足す
+   * - 状態の履歴に1行足す
+   *
+   * 作業項目が進行中でなければ、何も書かずに false を返す。
+   * 開いた止まりが項目にもうあれば、DB の一意の制約が断り、例外を投げる。そのときは、何も書かない。
+   * 履歴の `runId` には、止まった実行の ID を渡す。
+   *
+   * @param input `request` は足す止まり。`change` は履歴の1行と、止まった実行の変更。
+   * @returns 書いたら true。項目が進行中でなければ false。
+   */
+  parkForInput(input: {
+    readonly request: NewInputRequest;
+    readonly change: StatusChange;
+  }): boolean;
+
+  /**
+   * 人が答えた止まりで、続きの実行を始める。次の4つを、1つのトランザクションで書く。
+   *
+   * - 続きの実行の行を足す
+   * - 止まりが、足した実行を指すようにする(`input_requests.continuation_run_id`)
+   * - 作業項目を、入力待ちから進行中にする
+   * - 状態の履歴に1行足す
+   *
+   * 止まりが答え済みで、開いていて(続きの実行も閉じた時刻もない)、項目が入力待ちのときだけ書く。
+   * 履歴の `runId` には、足した実行の ID を渡す。
+   *
+   * @param input `requestId` は始める止まりの ID。`run` は足す実行。`change` は履歴の1行。
+   * @returns 書いたら true。止まりが答え済みで開いていないか、項目が入力待ちでなければ、何も書かずに false。
+   */
+  startContinuation(input: {
+    readonly requestId: string;
+    readonly run: NewContinuationRun;
+    readonly change: StatusChange;
+  }): boolean;
+
+  /**
+   * 作業項目の、状態の履歴の最後の1行を返す。履歴がなければ `undefined` を返す。
+   *
+   * 削除の印の有無は見ない。履歴の行の値が正しくなければ、行の ID を付けた例外を投げる。
+   */
+  lastStatusChange(id: string): LastStatusChange | undefined;
 
   /** 削除の印のない項目を、実行を始める候補として、並び順の順に返す。並び順が同じなら ID の順にする。 */
   listStartCandidates(): readonly StartCandidate[];

@@ -30,6 +30,9 @@ function setUp(result: MoveResult) {
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
     startRevision: () => false,
+    parkForInput: () => false,
+    startContinuation: () => false,
+    lastStatusChange: () => undefined,
     countOpenPullRequests: () => 0,
   };
   return { moveWorkItem: createMoveWorkItem({ repository }), calls };

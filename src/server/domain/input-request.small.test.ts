@@ -1,0 +1,194 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  INPUT_REQUEST_LIMITS,
+  inputState,
+  judgeContinue,
+  toAgentMessage,
+  validateInputNote,
+} from "@/server/domain/input-request";
+import { DESCRIPTION_MAX_LENGTH } from "@/server/domain/work-item";
+
+describe("validateInputNote", () => {
+  test("keeps a note without the spaces around it", () => {
+    expect(validateInputNote("  use the second option\n")).toEqual({
+      ok: true,
+      value: "use the second option",
+    });
+  });
+
+  test.each([
+    ["an empty note", ""],
+    ["a note of spaces only", " \n\t "],
+  ])("gives null for %s", (_case, note) => {
+    expect(validateInputNote(note)).toEqual({ ok: true, value: null });
+  });
+
+  test("accepts a note of exactly the limit", () => {
+    const note = "a".repeat(DESCRIPTION_MAX_LENGTH);
+
+    expect(validateInputNote(note)).toEqual({ ok: true, value: note });
+  });
+
+  test("rejects a note over the limit", () => {
+    const note = "a".repeat(DESCRIPTION_MAX_LENGTH + 1);
+
+    expect(validateInputNote(note)).toEqual({
+      ok: false,
+      errors: [
+        { field: "note", code: "too_long", max: DESCRIPTION_MAX_LENGTH },
+      ],
+    });
+  });
+
+  test("counts a joined emoji as one character", () => {
+    const note = "👨‍👩‍👧".repeat(DESCRIPTION_MAX_LENGTH);
+
+    expect(validateInputNote(note)).toEqual({ ok: true, value: note });
+  });
+
+  test("counts the limit after the spaces around the note are removed", () => {
+    const note = ` ${"a".repeat(DESCRIPTION_MAX_LENGTH)} `;
+
+    expect(validateInputNote(note)).toEqual({
+      ok: true,
+      value: "a".repeat(DESCRIPTION_MAX_LENGTH),
+    });
+  });
+});
+
+describe("toAgentMessage", () => {
+  test("keeps a short message as it is", () => {
+    expect(toAgentMessage("Which option do you prefer?")).toEqual({
+      text: "Which option do you prefer?",
+      truncated: false,
+    });
+  });
+
+  test("removes the control characters but keeps the line breaks", () => {
+    expect(toAgentMessage("one\u001b[31m\r\ntwo‮")).toEqual({
+      text: "one[31m\ntwo",
+      truncated: false,
+    });
+  });
+
+  test("keeps the end of a long message, where the question is", () => {
+    const text = `${"a".repeat(INPUT_REQUEST_LIMITS.message)}Which one?`;
+
+    expect(toAgentMessage(text)?.text.endsWith("Which one?")).toBe(true);
+  });
+
+  test("cuts a long message to the limit", () => {
+    const text = "a".repeat(INPUT_REQUEST_LIMITS.message + 1);
+
+    expect(toAgentMessage(text)?.text).toHaveLength(
+      INPUT_REQUEST_LIMITS.message,
+    );
+  });
+
+  test("tells that a long message was cut", () => {
+    const text = "a".repeat(INPUT_REQUEST_LIMITS.message + 1);
+
+    expect(toAgentMessage(text)?.truncated).toBe(true);
+  });
+
+  test("tells that a message of exactly the limit was not cut", () => {
+    const text = "a".repeat(INPUT_REQUEST_LIMITS.message);
+
+    expect(toAgentMessage(text)?.truncated).toBe(false);
+  });
+
+  test.each([
+    ["an empty message", ""],
+    ["a message of spaces only", " \n "],
+    ["a message of control characters only", "\u001b‮"],
+  ])("gives null for %s", (_case, text) => {
+    expect(toAgentMessage(text)).toBeNull();
+  });
+});
+
+describe("judgeContinue", () => {
+  const OPEN = { id: "input-1", answeredAt: null };
+
+  test("lets a person continue the open stop that the screen showed", () => {
+    expect(
+      judgeContinue({
+        status: "awaiting_input",
+        requestId: "input-1",
+        open: OPEN,
+      }),
+    ).toBe("ok");
+  });
+
+  test.each([
+    ["todo"],
+    ["running"],
+    ["failed"],
+    ["canceled"],
+    ["in_review"],
+  ] as const)("refuses an item that does not wait for input (%s)", (status) => {
+    expect(judgeContinue({ status, requestId: "input-1", open: OPEN })).toBe(
+      "not_continuable",
+    );
+  });
+
+  test("refuses an item that has no open stop", () => {
+    expect(
+      judgeContinue({
+        status: "awaiting_input",
+        requestId: "input-1",
+        open: undefined,
+      }),
+    ).toBe("not_continuable");
+  });
+
+  test("refuses a stop that was already answered", () => {
+    expect(
+      judgeContinue({
+        status: "awaiting_input",
+        requestId: "input-1",
+        open: { id: "input-1", answeredAt: new Date(0) },
+      }),
+    ).toBe("not_continuable");
+  });
+
+  test("tells that the stop the screen showed is not the open one any more", () => {
+    expect(
+      judgeContinue({
+        status: "awaiting_input",
+        requestId: "input-0",
+        open: OPEN,
+      }),
+    ).toBe("input_request_changed");
+  });
+
+  test("prefers the changed stop to the answered one", () => {
+    expect(
+      judgeContinue({
+        status: "awaiting_input",
+        requestId: "input-0",
+        open: { id: "input-1", answeredAt: new Date(0) },
+      }),
+    ).toBe("input_request_changed");
+  });
+
+  test("refuses an item that does not wait for input even when the stop changed", () => {
+    expect(
+      judgeContinue({
+        status: "running",
+        requestId: "input-0",
+        open: OPEN,
+      }),
+    ).toBe("not_continuable");
+  });
+});
+
+describe("inputState", () => {
+  test("is unanswered until a person continues", () => {
+    expect(inputState({ answeredAt: null })).toBe("unanswered");
+  });
+
+  test("is queued after a person continued and before the run starts", () => {
+    expect(inputState({ answeredAt: new Date(0) })).toBe("queued");
+  });
+});

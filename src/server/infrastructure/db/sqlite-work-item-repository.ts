@@ -29,6 +29,7 @@ import {
   type WorkItemStatus,
 } from "@/server/domain/work-item";
 import { planMove } from "@/server/domain/work-item-order";
+import { isStatusChangeReason } from "@/server/domain/work-item-status";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   changeRequestEntries,
@@ -36,12 +37,14 @@ import {
   counters,
   githubComments,
   githubPosts,
+  inputRequests,
   products,
   runCleanups,
   runs,
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import { stringifyFacts } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { scheduleCleanupIn } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import {
   newRunRow,
@@ -161,6 +164,23 @@ function recordStatusChange(
           eq(changeRequests.workItemId, id),
           isNull(changeRequests.runId),
           isNull(changeRequests.withdrawnAt),
+        ),
+      )
+      .run();
+  }
+  // 項目の開いた止まり(続きの実行も、閉じた時刻もない止まり)に、変更を当てる。
+  if (change.inputRequests !== undefined) {
+    tx.update(inputRequests)
+      .set(
+        change.inputRequests === "unanswer"
+          ? { answeredAt: null }
+          : { closedAt: change.at },
+      )
+      .where(
+        and(
+          eq(inputRequests.workItemId, id),
+          isNull(inputRequests.continuationRunId),
+          isNull(inputRequests.closedAt),
         ),
       )
       .run();
@@ -377,6 +397,10 @@ export function createSqliteWorkItemRepository(
                   : nowMs + 1,
             });
           }
+          // 入力待ちの止まりは、実行と作業項目を指すので、先に消す。
+          tx.delete(inputRequests)
+            .where(inArray(inputRequests.workItemId, expiredIds))
+            .run();
           // 履歴と修正依頼は、実行と作業項目を指すので、先に消す。依頼の中身は、依頼を指すので、依頼より先に消す。受け取り記録は、実行を指すので、実行より先に消す。
           // 投稿の記録は、依頼と依頼の中身を指すので、それらより先に消す。
           tx.delete(workItemStatusChanges)
@@ -555,6 +579,124 @@ export function createSqliteWorkItemRepository(
         },
         { behavior: "immediate" },
       );
+    },
+
+    parkForInput({ request, change }) {
+      // 進行中の項目だけを入力待ちにし、実行の失敗と止まりの行と履歴を、同じトランザクションで書く。IMMEDIATE で始める理由は `move` と同じ。
+      // 開いた止まりが項目にもう残っていれば、止まりの行を足すところで一意の制約に当たり、例外でトランザクション全体が戻る。
+      return db.transaction(
+        (tx) => {
+          const moved = tx
+            .update(workItems)
+            .set({ status: "awaiting_input", finishedAt: null })
+            .where(
+              and(
+                eq(workItems.id, request.workItemId),
+                eq(workItems.status, "running"),
+              ),
+            )
+            .returning({ id: workItems.id })
+            .all();
+          if (moved.length === 0) return false;
+          recordStatusChange(
+            tx,
+            request.workItemId,
+            "running",
+            "awaiting_input",
+            change,
+          );
+          tx.insert(inputRequests)
+            .values({
+              ...request,
+              facts: stringifyFacts(request.facts),
+            })
+            .run();
+          return true;
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    startContinuation({ requestId, run, change }) {
+      // 止まりが答え済みで開いていて、項目が入力待ちのときだけ書く。書き込みの鍵を先に取るので、確かめてから書くまでの間に、やり直しも中止も入らない。
+      // 実行を先に足してから、止まりが実行を指す(外部キーの確かめは、文の終わりで行う)。
+      return db.transaction(
+        (tx) => {
+          const answered = tx
+            .select({ id: inputRequests.id })
+            .from(inputRequests)
+            .where(
+              and(
+                eq(inputRequests.id, requestId),
+                eq(inputRequests.workItemId, run.workItemId),
+                isNotNull(inputRequests.answeredAt),
+                isNull(inputRequests.continuationRunId),
+                isNull(inputRequests.closedAt),
+              ),
+            )
+            .get();
+          if (answered === undefined) return false;
+          const moved = tx
+            .update(workItems)
+            .set({ status: "running", finishedAt: null })
+            .where(
+              and(
+                eq(workItems.id, run.workItemId),
+                eq(workItems.status, "awaiting_input"),
+              ),
+            )
+            .returning({ id: workItems.id })
+            .all();
+          if (moved.length === 0) return false;
+          tx.insert(runs).values(newRunRow(run)).run();
+          tx.update(inputRequests)
+            .set({ continuationRunId: run.id })
+            .where(eq(inputRequests.id, requestId))
+            .run();
+          recordStatusChange(
+            tx,
+            run.workItemId,
+            "awaiting_input",
+            "running",
+            change,
+          );
+          return true;
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    lastStatusChange(id) {
+      const row = db
+        .select({
+          from: workItemStatusChanges.fromStatus,
+          to: workItemStatusChanges.toStatus,
+          reason: workItemStatusChanges.reason,
+          runId: workItemStatusChanges.runId,
+        })
+        .from(workItemStatusChanges)
+        .where(eq(workItemStatusChanges.workItemId, id))
+        .orderBy(desc(workItemStatusChanges.id))
+        .limit(1)
+        .get();
+      if (row === undefined) return undefined;
+      const { from, to, reason, runId } = row;
+      // 状態と理由は、DB では検査しない文字列なので、読み戻すときに確かめる。
+      if (
+        !isWorkItemStatus(from) ||
+        !isWorkItemStatus(to) ||
+        !isStatusChangeReason(reason)
+      ) {
+        const invalid = [
+          ...(isWorkItemStatus(from) ? [] : ["fromStatus"]),
+          ...(isWorkItemStatus(to) ? [] : ["toStatus"]),
+          ...(isStatusChangeReason(reason) ? [] : ["reason"]),
+        ];
+        throw new Error(
+          `Invalid status change row of item ${id}: ${invalid.map((field) => `${field} invalid_value`).join(", ")}`,
+        );
+      }
+      return { from, to, reason, runId };
     },
 
     listStartCandidates() {

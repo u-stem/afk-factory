@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -423,6 +423,61 @@ export const githubPosts = sqliteTable(
     uniqueIndex("github_posts_notice_unique")
       .on(table.changeRequestId)
       .where(sql`${table.entryId} is null`),
+  ],
+);
+
+// 入力待ちの止まり。実行が行き詰まって、作業のフォルダを残したまま人の補足を待つときに、1件1行で足す。
+// 1つの実行に、止まりは1つ(`run_id` が一意)。1つの続きの実行は、1つの止まりだけから始まる(`continuation_run_id` が一意)。
+// 続きの実行を始めるか、やり直して閉じる(`closed_at`)までが「開いた」止まりで、作業項目に1つまで持つ。
+// 止まりの行は、作業項目を完全に消すときまで残す。実行の行を指すので、実行より先に消す(docs/development/database.md の「削除」)。
+export const inputRequests = sqliteTable(
+  "input_requests",
+  {
+    id: text("id").primaryKey(),
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    workItemId: text("work_item_id")
+      .notNull()
+      .references(() => workItems.id),
+    // 止まった実行。
+    runId: text("run_id")
+      .notNull()
+      .references(() => runs.id),
+    // 止まった実行の失敗の種類。値は domain が決め(`FAILURE_KINDS`)、CHECK を付けない。読み戻すときに確かめる。
+    failureKind: text("failure_kind").notNull(),
+    // ファクトリーが確かめた事実の JSON 文字列。形は domain の `InputRequestFacts` で、読み戻すときに infrastructure で確かめる。
+    facts: text("facts").notNull(),
+    // エージェントの最後の文。長ければ前を省いてある。残っていなければ NULL。
+    agentMessage: text("agent_message"),
+    agentMessageTruncated: integer("agent_message_truncated", {
+      mode: "boolean",
+    }).notNull(),
+    // 止まった時刻。UTC のミリ秒。DB の既定値は付けない。
+    askedAt: integer("asked_at", { mode: "timestamp_ms" }).notNull(),
+    // 人の補足。渡していないか、補足なしで続けたときは NULL。
+    note: text("note"),
+    // 人が「続ける」を押した時刻。UTC のミリ秒。押していなければ NULL。入力待ちの中止は、NULL に戻す。
+    answeredAt: integer("answered_at", { mode: "timestamp_ms" }),
+    // 補足を受けて始めた続きの実行。始めるまでは NULL。
+    continuationRunId: text("continuation_run_id").references(() => runs.id),
+    // やり直して、続けないと決まった時刻。UTC のミリ秒。決まっていなければ NULL。
+    closedAt: integer("closed_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    // 外部キーの子の列に索引を置く。作業項目を完全に消すときの外部キーの確かめと、作業項目ごとの読み出しが、表を総なめにしないため。
+    index("input_requests_work_item_id_idx").on(table.workItemId),
+    // 実行を指す2つの列は、1つの実行に1つの止まりだけを許す。NULL は重ならない。
+    uniqueIndex("input_requests_run_id_unique").on(table.runId),
+    uniqueIndex("input_requests_continuation_run_id_unique").on(
+      table.continuationRunId,
+    ),
+    // 開いた止まり(続きの実行を始めておらず、閉じてもいない)は、作業項目ごとに1件までにする。
+    // 実行が止まるときに、開いた止まりが残っていれば、書き込みごと断る。
+    // where に値を埋め込まない。drizzle-kit は SQL の文だけを取り、埋め込んだ値を捨てるため。
+    uniqueIndex("input_requests_open_work_item_unique")
+      .on(table.workItemId)
+      .where(
+        sql`(${table.continuationRunId} is null and ${table.closedAt} is null)`,
+      ),
   ],
 );
 

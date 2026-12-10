@@ -48,6 +48,19 @@ export type NewRevisionRun = NewRun & {
   readonly defaultBranch: string | null;
 };
 
+/**
+ * 入力待ちから続ける実行を始めるときに決まる値。
+ *
+ * 止まった実行の、作業のフォルダとブランチを使う。リポジトリ、ブランチ、着手のコミット、PR の向き先、拡張リポジトリとそのコミットは、
+ * 連なりの最初の実行から写す。セッションは写さない。続きの実行は、いつも新しいセッションで始める。
+ */
+export type NewContinuationRun = NewRun & {
+  /** 作業のフォルダを持つ実行(連なりの最初の実行)。止まった実行が続きの実行なら、その実行の `continuesRunId` である。 */
+  readonly continuesRunId: string;
+  readonly startSha: string;
+  readonly defaultBranch: string | null;
+};
+
 /** 実行1回の記録。 */
 export type Run = NewRun & {
   /** 作業を始める前のコミット。まだ決まっていなければ null。 */

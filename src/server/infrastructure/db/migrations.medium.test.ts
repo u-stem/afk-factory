@@ -1316,3 +1316,74 @@ describe("0057_add_run_continues_run_id", () => {
     ).toEqual([["runs_continues_run_id_idx"]]);
   });
 });
+
+describe("0058_create_input_requests", () => {
+  const FILE = "0058_create_input_requests.sql";
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES ('item-a', 't', 'feature', '', 0, 'todo', 0, 0, 1)`,
+    );
+    for (const id of ["run-1", "run-2"]) {
+      db.run(
+        `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+         VALUES ('${id}', 'item-a', 1, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 0, 0, 0)`,
+      );
+    }
+    runMigration(FILE);
+  });
+
+  function insertRequest(id: string, runId: string, extra = ""): void {
+    db.run(
+      `INSERT INTO input_requests (id, work_item_id, run_id, failure_kind, facts, agent_message_truncated, asked_at${extra === "" ? "" : ", continuation_run_id, closed_at"})
+       VALUES ('${id}', 'item-a', '${runId}', 'checks_failed', '{}', 0, 0${extra === "" ? "" : `, ${extra}`})`,
+    );
+  }
+
+  test("starts with no stops", () => {
+    expect(db.query("SELECT count(*) FROM input_requests").values()).toEqual([
+      [0],
+    ]);
+  });
+
+  test("refuses a stop of a work item that does not exist", () => {
+    db.run("PRAGMA foreign_keys = ON");
+
+    expect(() =>
+      db.run(
+        `INSERT INTO input_requests (id, work_item_id, run_id, failure_kind, facts, agent_message_truncated, asked_at)
+         VALUES ('input-1', 'missing', 'run-1', 'checks_failed', '{}', 0, 0)`,
+      ),
+    ).toThrow("FOREIGN KEY constraint failed");
+  });
+
+  test("refuses two stops of one run", () => {
+    insertRequest("input-1", "run-1", "'run-2', 0");
+
+    expect(() => insertRequest("input-2", "run-1", "NULL, 0")).toThrow(
+      "UNIQUE constraint failed: input_requests.run_id",
+    );
+  });
+
+  test("refuses two open stops of one work item", () => {
+    insertRequest("input-1", "run-1");
+
+    expect(() => insertRequest("input-2", "run-2")).toThrow(
+      "UNIQUE constraint failed: input_requests.work_item_id",
+    );
+  });
+
+  test("allows a stop after the open stop was closed", () => {
+    insertRequest("input-1", "run-1", "NULL, 5");
+
+    expect(() => insertRequest("input-2", "run-2")).not.toThrow();
+  });
+
+  test("allows a stop after the open stop was continued", () => {
+    insertRequest("input-1", "run-1", "'run-2', NULL");
+
+    expect(() => insertRequest("input-2", "run-2")).not.toThrow();
+  });
+});

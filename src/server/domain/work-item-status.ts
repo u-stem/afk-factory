@@ -1,4 +1,4 @@
-import type { FailureKind } from "@/server/domain/run";
+import { type FailureKind, isFailureKind } from "@/server/domain/run";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
 // 状態の遷移の表。キーが今の状態で、値が次に移れる状態。
@@ -46,6 +46,33 @@ const TRANSITIONS: ReadonlyMap<
 /** 状態を変えたのが、ファクトリーか人か。 */
 export type StatusActor = "factory" | "human";
 
+// 失敗の種類(`FailureKind`)のほかの理由。
+const OWN_STATUS_CHANGE_REASONS = [
+  "start",
+  "pr_created",
+  "pr_merged",
+  "pr_closed",
+  "retry",
+  "hold",
+  "release",
+  "pause",
+  "resume",
+  "cancel",
+  "undo_cancel",
+  "factory_stopped",
+  "usage_limit",
+  "usage_limit_reset",
+  "ci_files_changed",
+  "push_approved",
+  "input_given",
+  "change_requested",
+  "pr_updated",
+  "request_answered",
+  "request_declined",
+  "reported",
+  "confirmed",
+] as const;
+
 /**
  * 状態を移した理由。履歴の行に残す。
  *
@@ -65,30 +92,21 @@ export type StatusActor = "factory" | "human";
  * `reported` は、調査が結果を残して、確認待ちへ移ったとき。`confirmed` は、人が「完了にする」を押して、確認待ちから完了へ移ったとき。
  */
 export type StatusChangeReason =
-  | FailureKind
-  | "start"
-  | "pr_created"
-  | "pr_merged"
-  | "pr_closed"
-  | "retry"
-  | "hold"
-  | "release"
-  | "pause"
-  | "resume"
-  | "cancel"
-  | "undo_cancel"
-  | "factory_stopped"
-  | "usage_limit"
-  | "usage_limit_reset"
-  | "ci_files_changed"
-  | "push_approved"
-  | "input_given"
-  | "change_requested"
-  | "pr_updated"
-  | "request_answered"
-  | "request_declined"
-  | "reported"
-  | "confirmed";
+  FailureKind | (typeof OWN_STATUS_CHANGE_REASONS)[number];
+
+/**
+ * 値が `StatusChangeReason` かを答える。DB の理由の列は検査しない文字列なので、読み戻すときに使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isStatusChangeReason(
+  value: string,
+): value is StatusChangeReason {
+  return (
+    isFailureKind(value) ||
+    OWN_STATUS_CHANGE_REASONS.some((reason) => reason === value)
+  );
+}
 
 /**
  * 作業項目の状態を、`from` から `to` へ移してよいかを答える。

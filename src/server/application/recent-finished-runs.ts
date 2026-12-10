@@ -20,7 +20,7 @@ const RECENT_LIMIT = 10;
  * @param deps 実行の保存先。
  * @returns `recent` は、直近に終わった実行(新しい順)。`invalidate` は、持っている分を捨てる。
  *   `trackRuns` と `trackWorkItems` は、保存先を包み、実行が終わる書き込みで `invalidate` を呼ぶようにして返す。
- *   実行は、実行の保存先の `update` と、作業項目の状態を移す `setStatus`、`finish` のどれからでも終わる。
+ *   実行は、実行の保存先の `update` と、作業項目の状態を移す `setStatus`、`finish`、`parkForInput` のどれからでも終わる。
  */
 export function createRecentFinishedRuns(deps: {
   readonly runs: Pick<RunRepository, "listRecentlyFinished">;
@@ -48,7 +48,7 @@ export function createRecentFinishedRuns(deps: {
     trackWorkItems: <
       T extends Pick<
         WorkItemRepository,
-        "setStatus" | "finish" | "purgeDeletedBefore"
+        "setStatus" | "finish" | "parkForInput" | "purgeDeletedBefore"
       >,
     >(
       items: T,
@@ -62,6 +62,11 @@ export function createRecentFinishedRuns(deps: {
       finish: (id, from, to, change) => {
         const result = items.finish(id, from, to, change);
         if (change.run?.finishedAt !== undefined) invalidate();
+        return result;
+      },
+      parkForInput: (input) => {
+        const result = items.parkForInput(input);
+        if (input.change.run?.finishedAt !== undefined) invalidate();
         return result;
       },
       purgeDeletedBefore: (thresholdMs, nowMs) => {

@@ -8,6 +8,7 @@ import {
   changeRequests,
   githubComments,
   githubPosts,
+  inputRequests,
   products,
   repositories,
   runs,
@@ -58,6 +59,48 @@ describe("schema", () => {
           ),
         ),
     ).toEqual([["origin_run_id"], ["continues_run_id"]]);
+  });
+
+  test("refers to the work items and the runs from the input requests", () => {
+    const { foreignKeys } = getTableConfig(inputRequests);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["work_items", "runs", "runs"]);
+  });
+
+  test("indexes the input requests by the work item, and lets a run have one stop and one continuation", () => {
+    const { indexes } = getTableConfig(inputRequests);
+
+    expect(
+      indexes.map((index) => [
+        index.config.name,
+        index.config.unique,
+        index.config.columns.map((column) =>
+          "name" in column ? column.name : undefined,
+        ),
+      ]),
+    ).toEqual([
+      ["input_requests_work_item_id_idx", false, ["work_item_id"]],
+      ["input_requests_run_id_unique", true, ["run_id"]],
+      [
+        "input_requests_continuation_run_id_unique",
+        true,
+        ["continuation_run_id"],
+      ],
+      ["input_requests_open_work_item_unique", true, ["work_item_id"]],
+    ]);
+  });
+
+  test("embeds no values in the condition of the partial index of the open stops", () => {
+    const dialect = new SQLiteSyncDialect();
+    const index = getTableConfig(inputRequests).indexes.find(
+      (entry) => entry.config.name === "input_requests_open_work_item_unique",
+    );
+
+    expect(
+      index?.config.where && dialect.sqlToQuery(index.config.where).params,
+    ).toEqual([]);
   });
 
   test("refers to the work items and the runs from the status changes", () => {
@@ -116,6 +159,7 @@ describe("schema", () => {
     ["change_requests", changeRequests, [undefined, undefined, undefined]],
     ["github_comments", githubComments, [undefined]],
     ["github_posts", githubPosts, [undefined, undefined]],
+    ["input_requests", inputRequests, [undefined, undefined, undefined]],
   ] as const)(
     "gives the foreign keys no ON DELETE action (%s)",
     (_case, table, expected) => {
