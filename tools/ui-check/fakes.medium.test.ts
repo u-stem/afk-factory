@@ -15,6 +15,7 @@ import { z } from "zod";
 
 import { UNREADABLE } from "@/server/domain/ci-exposure";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
+import { COMMIT_TRAILER } from "@/server/domain/run";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhReplies } from "@/server/infrastructure/gh/gh-replies";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
@@ -90,6 +91,15 @@ async function exitCode(
   });
   return child.exited;
 }
+
+describe("fake claude", () => {
+  // 偽の claude は単体のスクリプトで、ドメインの定数を読めない。コミットの末尾の行が、検証の求める行とずれないよう、写しを突き合わせる。
+  test("commits with the trailer that the verification requires", () => {
+    expect(
+      readFileSync(join(import.meta.dir, "fake-claude.ts"), "utf8"),
+    ).toContain(`"${COMMIT_TRAILER}"`);
+  });
+});
 
 describe("git wrapper", () => {
   test("sends GitHub URLs to the local origins", async () => {
