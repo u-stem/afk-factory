@@ -7,6 +7,7 @@ describe("sourceLabel", () => {
     ["screen", "ui", null],
     ["MCP", "mcp", "MCP"],
     ["CLI", "cli", "CLI"],
+    ["GitHub Issue", "github_issue", "GitHub の Issue"],
   ] as const)("names the entry (%s)", (_case, source, label) => {
     expect(sourceLabel(source)).toBe(label);
   });
