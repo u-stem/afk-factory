@@ -399,13 +399,13 @@ function reportBodyLines(report: Report, env: RenderEnv): string[] {
   if (report.unstructured) {
     return bordered(report.conclusion, "結果はありません。", env);
   }
-  const hasOverviewText = (report.overview ?? "").trim() !== "";
-  const hasOverview = hasOverviewText || report.scope.length > 0;
+  const overview = report.overview?.trim() ?? "";
+  const hasOverview = overview !== "" || report.scope.length > 0;
   return [
     ...(hasOverview
       ? [
           `  ${style.bold(REPORT_LABELS.overview)}`,
-          ...(hasOverviewText ? bordered(report.overview ?? "", "", env) : []),
+          ...(overview === "" ? [] : bordered(overview, "", env)),
           ...listLines(style.bold(REPORT_LABELS.scope), report.scope),
           "",
         ]
