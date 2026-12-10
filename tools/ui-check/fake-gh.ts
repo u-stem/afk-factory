@@ -2,7 +2,8 @@
  * ui-check が PATH の先頭に置く、偽の gh。GitHub には出ない。
  *
  * `fakes.ts` が書き出すシェルの包みから、`bun fake-gh.ts <置き場> <origin の置き場> <git の包み> <gh の引数>` で動く。
- * 置き場には、PR の番号の数(`counter`)と、PR の状態(`pr-<番号>` の中身が `MERGED` か `CLOSED`)を置く。
+ * 置き場には、PR の番号の数(`counter`)と、PR の状態(`pr-<番号>` の中身が `MERGED`、`CLOSED`、`CONFLICTING` のどれか)を置く。
+ * `CONFLICTING` の PR は、開いたまま、既定のブランチと衝突しているものとして答える。ほかの中身は、開いていて衝突していない。
  * `pr close <番号>` は、`pr-<番号>` に `CLOSED` を書く。
  * PR を作るときは、本物の GitHub と同じく、origin の bare リポジトリに `refs/pull/<番号>/head` を `--head` のブランチの先で書く。
  * リポジトリの権限、アーカイブ、非公開、CI の設定は、置き場の `repos/<owner>/<name>.json` で変えられる。
@@ -307,19 +308,33 @@ export function pullRequestUrl(repository: string, number: number): string {
 }
 
 /**
- * `gh pr view --json state,mergeable` の出力を作る。
+ * 置き場の `pr-<番号>` の中身から、PR の状態を読む。
  *
  * @param saved 置き場の `pr-<番号>` の中身。なければ undefined。
  * @returns `MERGED` か `CLOSED` が書かれていればその状態、ほかは `OPEN`。
- *   `OPEN` は、衝突していない(`MERGEABLE`)ものとして答える。
+ *   `CONFLICTING` も、開いている PR なので `OPEN` になる。
+ */
+export function pullRequestStateOf(
+  saved: string | undefined,
+): "OPEN" | "MERGED" | "CLOSED" {
+  const word = saved?.trim();
+  return word === "MERGED" || word === "CLOSED" ? word : "OPEN";
+}
+
+/**
+ * `gh pr view --json state,mergeable` の出力を作る。
+ *
+ * @param saved 置き場の `pr-<番号>` の中身。なければ undefined。
+ * @returns 終わった PR は、状態だけを答える。
+ *   開いた PR は、`CONFLICTING` が書かれていれば衝突(`CONFLICTING`)、ほかは衝突していない(`MERGEABLE`)ものとして答える。
  */
 export function stateJson(saved: string | undefined): string {
-  const word = saved?.trim();
-  return JSON.stringify(
-    word === "MERGED" || word === "CLOSED"
-      ? { state: word }
-      : { state: "OPEN", mergeable: "MERGEABLE" },
-  );
+  const state = pullRequestStateOf(saved);
+  if (state !== "OPEN") return JSON.stringify({ state });
+  return JSON.stringify({
+    state,
+    mergeable: saved?.trim() === "CONFLICTING" ? "CONFLICTING" : "MERGEABLE",
+  });
 }
 
 /** 偽の gh がログインしているとして答える、ユーザーの名前。ほかの owner は、メンバーの組織として答える。 */
@@ -1125,11 +1140,11 @@ async function commentMeta(
     if (resolved.exitCode === 0) head = resolved.stdout.toString().trim();
   }
   const saved = await readText(commentsPath(stateDir, number));
-  const word = (await readText(join(stateDir, `pr-${number}`)))?.trim();
+  const savedState = await readText(join(stateDir, `pr-${number}`));
   return commentMetaAnswer({
     number,
     head,
-    state: word === "MERGED" || word === "CLOSED" ? word : "OPEN",
+    state: pullRequestStateOf(savedState),
     file: saved === undefined ? undefined : parseCommentsFile(saved),
   });
 }

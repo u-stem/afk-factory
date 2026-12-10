@@ -28,6 +28,7 @@ import {
   parseCommentsFile,
   parseGhCall,
   parseMutation,
+  pullRequestStateOf,
   pullRequestUrl,
   repositoryCreateAnswer,
   repositoryOverridePath,
@@ -69,7 +70,7 @@ describe("parseGhCall", () => {
     ],
     [
       "pull request state",
-      ["pr", "view", "7", "-R", "acme/store-web", "--json", "state"],
+      ["pr", "view", "7", "-R", "acme/store-web", "--json", "state,mergeable"],
       { kind: "pr_view", number: 7 },
     ],
     [
@@ -227,8 +228,25 @@ describe("stateJson", () => {
     ["closed", "CLOSED", '{"state":"CLOSED"}'],
     ["nothing written", undefined, '{"state":"OPEN","mergeable":"MERGEABLE"}'],
     ["unknown word", "DRAFT", '{"state":"OPEN","mergeable":"MERGEABLE"}'],
+    [
+      "conflicting",
+      "CONFLICTING\n",
+      '{"state":"OPEN","mergeable":"CONFLICTING"}',
+    ],
   ])("answers the written state or open (%s)", (_case, saved, json) => {
     expect(stateJson(saved)).toBe(json);
+  });
+});
+
+describe("pullRequestStateOf", () => {
+  test.each([
+    ["merged", "MERGED\n", "MERGED"],
+    ["closed", "CLOSED", "CLOSED"],
+    ["nothing written", undefined, "OPEN"],
+    ["unknown word", "DRAFT", "OPEN"],
+    ["conflicting", "CONFLICTING", "OPEN"],
+  ])("treats all but the ended states as open (%s)", (_case, saved, state) => {
+    expect<string>(pullRequestStateOf(saved)).toBe(state);
   });
 });
 

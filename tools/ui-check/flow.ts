@@ -51,6 +51,7 @@ const listSchema = z.object({
       id: z.string(),
       status: z.string(),
       startBlocker: z.string().nullable(),
+      pullRequestConflicting: z.boolean(),
       run: z
         .object({ phase: z.string(), prNumber: z.number().nullable() })
         .nullable(),
@@ -71,6 +72,8 @@ type Expectation = {
   readonly startBlocker?: string;
   /** 最後の実行の段階。 */
   readonly phase?: string;
+  /** PR が既定のブランチと衝突している印。 */
+  readonly pullRequestConflicting?: boolean;
 };
 
 /**
@@ -91,11 +94,17 @@ export function unmetExpectations(
       status: item.status,
       startBlocker: item.startBlocker ?? "none",
       phase: item.run?.phase ?? "none",
+      pullRequestConflicting: item.pullRequestConflicting,
     };
     const checks = [
       ["status", "status", expected.status],
       ["start blocker", "startBlocker", expected.startBlocker],
       ["phase", "phase", expected.phase],
+      [
+        "conflict mark",
+        "pullRequestConflicting",
+        expected.pullRequestConflicting,
+      ],
     ] as const;
     return checks.flatMap(([name, key, want]) =>
       want === undefined || actual[key] === want
@@ -704,12 +713,14 @@ async function waitForQueuedEntries(
  *      - `revised` には、質問を1件ずつ3回に分けて足し、受け取りが止まったことを API で確かめる
  * 4. マージする PR の参照に人のコミットを1つ足し、偽の gh の置き場に、その PR をマージ、もう1つを閉じたと書く
  * 5. 「ストア」の残りの項目、blog-api の項目、ほかの見本の項目を足す
+ *    - store-site の初期設定の項目は、止める項目と進行中の項目を足す前に流し、設定のファイルを足して、確認待ちになるのを待つ
+ *    - 偽の gh の置き場に、その PR を衝突していると書く
  * 6. サーバーを起動し直し、起動の直後の PR の取り込みで、完了と中止になるのを待ち、マージした PR の人のコミットが1つと数えられたことを API で確かめる
+ *    - 初期設定の項目に、PR が衝突している印が付くのも待つ
  *    - 閉じた PR の項目に、閉じた理由（方針違い）を付ける
  * 7. 失敗した項目をやり直し、自動進行を始める
  *    - やり直した項目は、もう一度失敗する
  *    - store-docs の項目に、設定のファイルがない印が付く
- *    - store-site の初期設定の項目が、設定のファイルを足して、確認待ちになる
  *    - 設定の形が正しくない項目に、着手できない印が付く
  *    - store-mobile の項目に、push できない印が付く
  *    - store-admin の2項目を、動き出した後に一時停止と中止にする
@@ -924,6 +935,19 @@ export async function seedAndRun(input: {
   // 初期設定の項目も、止める項目より上に足す。偽の claude が設定のファイルを足し、検証を通って、確認待ちになる。
   // 確認待ちの実行は枠を使わないので、後の段の着手を止めない。
   const setup = await add(STORE_WORK_ITEMS.setup);
+  // 初期設定の項目だけを先に流して、確認待ちにする。PR の衝突の印は、PR の取り込みの回でしか付かない。
+  // 後の起動し直しが最後なので、その直後の回に間に合わせるには、PR が先に要る。
+  // 止める項目と進行中の項目は、まだ足していないので、ほかの項目は動かない。
+  await send(url, "PATCH", "api/factory/settings", { autoRun: true });
+  const setupSettled = await waitFor(url, "the setup item to be in review", [
+    { label: "setup item in review", id: setup, status: "in_review" },
+  ]);
+  await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  // 初期設定の項目の PR を、衝突しているものとして答えさせる。一覧の行と、実行のタブの知らせを撮るため。
+  await Bun.write(
+    join(input.fakes.ghState, `pr-${prNumberOf(setupSettled, setup)}`),
+    "CONFLICTING",
+  );
   // 一時停止と中止にする項目は、進行中のまま残す項目より上に足す。上から順に着手するので、先に動き出して止められるため。
   const paused = await add(STORE_WORK_ITEMS.paused);
   const canceled = await add(STORE_WORK_ITEMS.canceled);
@@ -946,6 +970,12 @@ export async function seedAndRun(input: {
   await waitFor(url, "the pull requests to be synced", [
     { label: "merged item", id: merged, status: "done" },
     { label: "closed item", id: closed, status: "canceled" },
+    {
+      label: "setup item with a conflicting pull request",
+      id: setup,
+      status: "in_review",
+      pullRequestConflicting: true,
+    },
   ]);
 
   // 数は、完了への移り変わりと同じトランザクションで書くので、完了が見えた時点で読める。
