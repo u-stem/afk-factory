@@ -28,6 +28,7 @@ import {
 } from "@/server/application/run-work-item-investigation";
 import { investigationPrompt } from "@/server/application/run-work-item-investigation-prompts";
 import {
+  continuationPrompt,
   CONTINUE_PROMPT,
   implementPrompt,
 } from "@/server/application/run-work-item-prompts";
@@ -64,6 +65,7 @@ import {
 import type { GitIdentity } from "@/server/domain/git-identity";
 import {
   finishedPreparing,
+  isContinuation,
   isRevision,
   rangeBaseOf,
   workTreeOwnerId,
@@ -133,6 +135,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
       };
       // 準備を終えた実行は、続きから進める。準備の途中で止まった実行は、準備からやり直す。
       // 修正の実行の準備は、毎回、PR のブランチの先頭から始める(`prepareRevision`)。
+      // 入力待ちから続けた実行の準備は、止まった実行の作業のフォルダを開くだけである(`prepareContinuation`)。
       const context = finishedPreparing(run)
         ? await reopen(flow, run.startSha)
         : isRevision(run)
@@ -140,7 +143,9 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
               flow,
               await prepareRevision(flow, run.originRunId),
             )
-          : await prepare(flow);
+          : isContinuation(run)
+            ? await prepareContinuation(flow)
+            : await prepare(flow);
       await work(context);
     } catch (error) {
       // 止めた側(一時停止と中止)が、実行と作業項目の状態を書いてある。worktree は、再開できるよう残す。
@@ -217,6 +222,22 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
     resolution: null,
     usage,
   });
+}
+
+// 入力待ちから続けた実行を準備する。連なりの最初の実行の worktree と着手のコミットを引き継いで開く。
+// ネットワークには出ない。複製を最新にせず、worktree を消して作り直さず、setup も流し直さない。
+// エージェントが壊した設定で `setup_failed` になり、続きで直せなくなるのを避けるため。止めた実行の再開(`reopen`)と同じ扱いである。
+// worktree がなければ、`reopen` と同じく `worktree_missing` にする。
+// 着手のコミットは、始めるときに止まった実行から写してある。ないときは、続ける先がないので失敗にする。
+async function prepareContinuation(flow: RunFlow): Promise<RunContext> {
+  const { startSha } = flow.run;
+  if (startSha === null) {
+    throw new RunFailure(
+      "agent_error",
+      "the continuation run has no commit to start from",
+    );
+  }
+  return reopen(flow, startSha);
 }
 
 // 準備を終えた実行を、worktree と着手のコミットを引き継いで開き直す。setup は流し直さない。
@@ -656,9 +677,41 @@ async function work(context: RunContext): Promise<void> {
   );
 }
 
+// 入力待ちから続けた実行に、最初に頼む仕事の文。止まった理由と、人の補足と、止まったときの事実を渡す。
+// 通らなかった検証の出力は、止まった実行が失敗の詳細に残している。
+function continuationTask(context: RunContext): string {
+  const { deps, run, item } = context;
+  const stop = deps.inputRequests.findByContinuationRunId(run.id);
+  if (stop === undefined) {
+    throw new RunFailure(
+      "agent_error",
+      "the stop that the run continues is gone",
+    );
+  }
+  const failedCheck = stop.facts?.failedCheck ?? null;
+  return continuationPrompt(
+    item,
+    {
+      failureKind: stop.failureKind,
+      note: stop.note,
+      failedCheck:
+        failedCheck === null
+          ? null
+          : {
+              name: failedCheck,
+              output: deps.runs.findById(stop.runId)?.failureDetail ?? "",
+            },
+      facts: stop.facts,
+    },
+    () => deps.ids.generate(),
+  );
+}
+
 // 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を、調査の項目は、調べる仕事を頼む。修正の実行は、修正依頼を頼む。
+// 入力待ちから続けた実行は、止まりの内容と補足を添えて、続きを頼む。
 function taskPrompt(context: RunContext): string {
   if (isRevision(context.run)) return revisionTask(context);
+  if (isContinuation(context.run)) return continuationTask(context);
   const nextNonce = () => context.deps.ids.generate();
   switch (flowOf(context.item.kind)) {
     case "setup":

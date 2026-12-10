@@ -238,6 +238,10 @@ function setUp(options: Options = {}) {
       lastPushedSha: () => null,
       targetShas: () => [],
     },
+    inputRequests: {
+      findByContinuationRunId: () => undefined,
+      countContinuedOn: () => 0,
+    },
     workItems: {
       findById: (id) => (id === ITEM.id ? ITEM : undefined),
       setStatus: (_id, from, to, change) => {

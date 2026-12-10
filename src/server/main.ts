@@ -479,6 +479,7 @@ const ciExposure = createGhCiExposure({
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   workItems: repository,
+  inputRequests: inputRequestRepository,
   settings: settingsRepository,
   git,
   commands: shellCommands,
@@ -559,6 +560,7 @@ const startNextWorkItem = createStartNextWorkItem({
   settings: settingsRepository,
   runs: runRepository,
   workItems: repository,
+  inputRequests: inputRequestRepository,
   products: productRepository,
   status: factoryStatus,
   git,

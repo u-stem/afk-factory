@@ -30,6 +30,7 @@ import type { StatusChange } from "@/server/application/ports/work-item-reposito
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
+  continuationPrompt,
   CONTINUE_PROMPT,
   fixPrompt,
   implementPrompt,
@@ -44,6 +45,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { InputRequest } from "@/server/domain/input-request";
 import {
   type CommitLeakFinding,
   leakFoundDetail,
@@ -328,6 +330,12 @@ type Options = {
   removeWorktree?: () => Promise<void>;
   /** 再開のときに、worktree のフォルダが残っているか。省くと残っている。 */
   worktreeExists?: boolean;
+  /** 続きの実行が受けた、入力待ちの止まり。省くと、ない。 */
+  stop?: InputRequest | undefined;
+  /** 止まりが指す、止まった実行。省くと、ない。 */
+  stoppedRun?: Run | undefined;
+  /** 作業のフォルダの上で、続きを始めた止まりの数。省くと 0。 */
+  humanInputs?: number;
   /** 開いている PR を探したときの答え。省くと、ない。 */
   openPullRequest?: { ok: true; number: number; url: string };
   /** 開いている PR の今の本文。省くと、前の流れの記録を持つ本文。 */
@@ -388,6 +396,9 @@ function setUp(options: Options = {}) {
   const logged: [string, unknown][] = [];
   const worktrees: string[] = [];
   const syncs: string[] = [];
+  const worktreeChecks: string[] = [];
+  const humanInputQueries: string[] = [];
+  const readRefs: string[] = [];
   const openLookups: string[] = [];
   const rewritten: { number: number; body: string }[] = [];
   const scheduled: RunCleanup[] = [];
@@ -434,13 +445,26 @@ function setUp(options: Options = {}) {
 
   const runWorkItem = createRunWorkItem({
     runs: {
-      findById: (id) => (run !== null && id === run.id ? run : undefined),
+      findById: (id) => {
+        if (run !== null && id === run.id) return run;
+        return options.stoppedRun !== undefined && id === options.stoppedRun.id
+          ? options.stoppedRun
+          : undefined;
+      },
       update: (_id, changes) => {
         updates.push(changes);
         return true;
       },
       lastPushedSha: () => null,
       targetShas: () => [],
+    },
+    inputRequests: {
+      findByContinuationRunId: (id) =>
+        options.stop?.continuationRunId === id ? options.stop : undefined,
+      countContinuedOn: (ownerRunId) => {
+        humanInputQueries.push(ownerRunId);
+        return options.humanInputs ?? 0;
+      },
     },
     workItems: {
       findById: (id) => {
@@ -472,8 +496,9 @@ function setUp(options: Options = {}) {
         return options.sync ?? { ok: true, defaultBranch: "trunk", sha: SHA };
       },
       branchTaken: async () => false,
-      readFile: async (fullName, _sha, path) => {
+      readFile: async (fullName, sha, path) => {
         readPaths.push(path);
+        readRefs.push(`${sha}:${path}`);
         stopAt("readFile");
         if (fullName === EXTENSION) {
           return path === "pr-template.md"
@@ -489,7 +514,8 @@ function setUp(options: Options = {}) {
         worktrees.push(path);
         return options.worktreeCreated ?? true;
       },
-      hasWorktree: async () => {
+      hasWorktree: async (path) => {
+        worktreeChecks.push(path);
         stopAt("hasWorktree");
         return options.worktreeExists ?? true;
       },
@@ -743,6 +769,9 @@ function setUp(options: Options = {}) {
     logged,
     worktrees,
     syncs,
+    worktreeChecks,
+    humanInputQueries,
+    readRefs,
     openLookups,
     rewritten,
     scheduled,
@@ -3557,6 +3586,350 @@ describe("createRunWorkItem", () => {
           path.endsWith("pull_request_template.md"),
         ),
       ).toEqual([]);
+    });
+  });
+
+  describe("a continuation run", () => {
+    // 入力待ちから続けた実行。作業のフォルダは、連なりの最初の実行 run-0 のものを使う。着手のコミットと PR の向き先は、止まった実行から写してある。
+    const CONTINUATION: Run = {
+      ...RUN,
+      attempt: 2,
+      startSha: SHA,
+      defaultBranch: "main",
+      continuesRunId: "run-0",
+    };
+    const ROOT_WORKTREE = "/data/runs/run-0/worktree";
+    // 止まった実行。検証が通らずに止まり、通らなかった検証の出力を失敗の詳細に持つ。
+    const STOPPED: Run = {
+      ...RUN,
+      id: "run-0",
+      result: "failed",
+      failureKind: "checks_failed",
+      failureDetail: "check test failed:\n1 fail",
+    };
+    const STOP: InputRequest = {
+      id: "input-1",
+      workItemId: "item-1",
+      runId: "run-0",
+      failureKind: "checks_failed",
+      facts: null,
+      factsUnreadable: false,
+      agentMessage: null,
+      agentMessageTruncated: false,
+      askedAt: NOW,
+      note: "Use the second option.",
+      answeredAt: NOW,
+      continuationRunId: "run-1",
+      closedAt: null,
+    };
+    const WITH_STOP = { run: CONTINUATION, stop: STOP, stoppedRun: STOPPED };
+
+    test("opens the worktree of the run at the root of the chain", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.worktreeChecks).toEqual([ROOT_WORKTREE]);
+    });
+
+    test("keeps the worktree instead of removing it and making it again", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect([world.worktrees, world.cleanups]).toEqual([[], []]);
+    });
+
+    test("does not go to the network", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.syncs).toEqual([]);
+    });
+
+    test("does not run the setup again", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.commands).not.toContain("bun install");
+    });
+
+    test("reads the config at the commit that the chain started from", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.readRefs).toContain(`${SHA}:.afk-factory/config.json`);
+    });
+
+    test("keeps the start commit and the default branch of the run", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.updates.some((changes) => "startSha" in changes)).toBe(
+        false,
+      );
+    });
+
+    test("asks to continue with the note, the failed check and the facts of the stop", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toBe(
+        continuationPrompt(
+          ITEM,
+          {
+            failureKind: "checks_failed",
+            note: "Use the second option.",
+            failedCheck: null,
+            facts: null,
+          },
+          () => NONCE,
+        ),
+      );
+    });
+
+    test("passes the output of the check that failed", async () => {
+      const world = setUp({
+        ...WITH_STOP,
+        stop: {
+          ...STOP,
+          facts: {
+            failedCheck: "test",
+            fixCount: 2,
+            fixLimit: 2,
+            activeMs: 0,
+            costUsd: 0,
+            headSha: null,
+            changes: null,
+            uncommitted: null,
+            reviewFlags: null,
+          },
+        },
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(
+        `<check-output-${NONCE}>\ncheck test failed:\n1 fail\n</check-output-${NONCE}>`,
+      );
+    });
+
+    test("passes an empty output when the run that stopped is gone", async () => {
+      const world = setUp({
+        ...WITH_STOP,
+        stoppedRun: undefined,
+        stop: {
+          ...STOP,
+          facts: {
+            failedCheck: "test",
+            fixCount: 2,
+            fixLimit: 2,
+            activeMs: 0,
+            costUsd: 0,
+            headSha: null,
+            changes: null,
+            uncommitted: null,
+            reviewFlags: null,
+          },
+        },
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(
+        `<check-output-${NONCE}>\n\n</check-output-${NONCE}>`,
+      );
+    });
+
+    test("passes no note when the person gave none", async () => {
+      const world = setUp({ ...WITH_STOP, stop: { ...STOP, note: null } });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(
+        "人は補足を渡さずに、続けるよう頼みました。",
+      );
+    });
+
+    test("continues the session of the run when it paused after it began", async () => {
+      const world = setUp({
+        ...WITH_STOP,
+        run: {
+          ...CONTINUATION,
+          phase: "implementing",
+          sessionId: "session-0",
+          extensions: "[]",
+        },
+      });
+
+      await world.start();
+
+      expect(world.requests[0]).toMatchObject({
+        resumeSessionId: "session-0",
+        prompt: CONTINUE_PROMPT,
+      });
+    });
+
+    test("opens the worktree of the root again when it paused after preparing", async () => {
+      const world = setUp({
+        ...WITH_STOP,
+        run: { ...CONTINUATION, phase: "implementing" },
+      });
+
+      await world.start();
+
+      expect(world.worktreeChecks).toEqual([ROOT_WORKTREE]);
+    });
+
+    test("opens a pull request when the verification passes", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.statuses).toEqual([["running", "in_review"]]);
+    });
+
+    test("pushes the branch from the worktree of the root", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.pushes).toEqual([
+        `acme/blog feature/afk-12 ${SIGNED_COMMIT.sha}`,
+      ]);
+    });
+
+    test("writes no line of human input into the record when nobody gave input", async () => {
+      const world = setUp({ ...WITH_STOP, humanInputs: 0 });
+
+      await world.start();
+
+      expect(world.created[0]?.body).not.toContain("人の入力");
+    });
+
+    test("counts the times that a person gave input on the worktree of the root", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.humanInputQueries).toEqual(["run-0"]);
+    });
+
+    test("writes the number of the times a person gave input into the record", async () => {
+      const world = setUp({ ...WITH_STOP, humanInputs: 2 });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain("- 人の入力: 2 回");
+    });
+
+    describe("when the worktree of the root is gone", () => {
+      test("fails the run as the worktree being missing", async () => {
+        const world = setUp({ ...WITH_STOP, worktreeExists: false });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("worktree_missing");
+      });
+
+      test("fails the item", async () => {
+        const world = setUp({ ...WITH_STOP, worktreeExists: false });
+
+        await world.start();
+
+        expect(world.statuses).toEqual([["running", "failed"]]);
+      });
+
+      test("removes the registration of the worktree of the root and the branch", async () => {
+        const world = setUp({ ...WITH_STOP, worktreeExists: false });
+
+        await world.start();
+
+        expect(world.cleanups).toEqual([`remove ${ROOT_WORKTREE}`]);
+      });
+
+      test("schedules the cleanup by the run at the root when it cannot remove it", async () => {
+        const world = setUp({
+          ...WITH_STOP,
+          worktreeExists: false,
+          removeWorktree: async () => {
+            throw new Error("locked");
+          },
+        });
+
+        await world.start();
+
+        expect(world.scheduled.map((cleanup) => cleanup.runId)).toEqual([
+          "run-0",
+        ]);
+      });
+    });
+
+    describe("when it fails in a way that does not wait for input", () => {
+      test("fails the item", async () => {
+        const world = setUp({
+          ...WITH_STOP,
+          outcomes: [stopped("error")],
+        });
+
+        await world.start();
+
+        expect(world.statuses).toEqual([["running", "failed"]]);
+      });
+
+      test("removes the worktree of the root and the branch", async () => {
+        const world = setUp({
+          ...WITH_STOP,
+          outcomes: [stopped("error")],
+        });
+
+        await world.start();
+
+        expect(world.cleanups).toEqual([
+          "patch /data/runs/run-1/changes.patch",
+          `remove ${ROOT_WORKTREE}`,
+        ]);
+      });
+
+      test("saves the patch from the commit that the chain started from", async () => {
+        const world = setUp({
+          ...WITH_STOP,
+          outcomes: [stopped("error")],
+        });
+
+        await world.start();
+
+        expect(world.patchStarts).toEqual([SHA]);
+      });
+    });
+
+    describe("when it cannot be understood", () => {
+      test("fails when the run has no commit to start from", async () => {
+        const world = setUp({
+          ...WITH_STOP,
+          run: { ...CONTINUATION, startSha: null },
+        });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("agent_error");
+      });
+
+      test("fails when the stop that it continues is gone", async () => {
+        const world = setUp({ ...WITH_STOP, stop: undefined });
+
+        await world.start();
+
+        expect(world.latest()).toMatchObject({
+          failureKind: "agent_error",
+          failureDetail: "the stop that the run continues is gone",
+        });
+      });
     });
   });
 });

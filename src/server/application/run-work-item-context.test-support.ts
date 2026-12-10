@@ -165,6 +165,10 @@ export function fakeContext(
         targetShas: unused,
       },
       workItems: { findById: unused, setStatus: unused },
+      inputRequests: {
+        findByContinuationRunId: () => undefined,
+        countContinuedOn: () => 0,
+      },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       git: NO_GIT,
       commands: { run: unused },

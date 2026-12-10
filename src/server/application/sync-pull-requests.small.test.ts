@@ -761,6 +761,73 @@ describe("createSyncPullRequests", () => {
     });
   });
 
+  describe("a pull request that a continuation run made", () => {
+    // 入力待ちから続けた実行が作った PR。作業のフォルダは、連なりの最初の実行 run-0 のものである。
+    const ORIGIN: InReviewRun = {
+      ...run("run-1", "item-1", 7),
+      continuesRunId: "run-0",
+    };
+    const ROOT = "acme/web /data/runs/run-0/worktree feature/afk-run-1";
+
+    test.each(["merged", "closed"] satisfies PullRequestState[])(
+      "removes the worktree of the run at the root when the pull request is %s",
+      async (state) => {
+        const { sync, removed } = setUp({
+          runs: [ORIGIN],
+          states: { 7: state },
+        });
+
+        await sync();
+
+        expect(removed).toEqual([ROOT]);
+      },
+    );
+
+    test("schedules the cleanup by the run at the root when it cannot remove the worktree", async () => {
+      const { sync, scheduled } = setUp({
+        runs: [ORIGIN],
+        states: { 7: "merged" },
+        removeWorktree: () => Promise.reject(new Error("worktree is locked")),
+      });
+
+      await sync();
+
+      expect(scheduled.map((cleanup) => cleanup.runId)).toEqual(["run-0"]);
+    });
+
+    describe("while a revision run of it goes on", () => {
+      const RUNNING = revision("run-2", ORIGIN);
+
+      function revising(options: Options = {}): ReturnType<typeof setUp> {
+        return setUp({
+          runs: [],
+          revising: [RUNNING],
+          byId: { "run-1": ORIGIN, "run-2": RUNNING },
+          ...options,
+        });
+      }
+
+      test("removes the worktree of the run at the root when the pull request ends", async () => {
+        const { sync, removed } = revising({ states: { 7: "closed" } });
+
+        await sync();
+
+        expect(removed).toEqual([ROOT]);
+      });
+
+      test("schedules the cleanup by the run at the root while the stopped flow is still running", async () => {
+        const { sync, scheduled } = revising({
+          states: { 7: "closed" },
+          active: true,
+        });
+
+        await sync();
+
+        expect(scheduled.map((cleanup) => cleanup.runId)).toEqual(["run-0"]);
+      });
+    });
+  });
+
   describe("a revision run that is running or paused", () => {
     const ORIGIN = run("run-1", "item-1", 7);
     const RUNNING = revision("run-2", ORIGIN);
