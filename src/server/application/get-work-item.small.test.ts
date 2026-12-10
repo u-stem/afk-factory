@@ -135,6 +135,7 @@ const QUEUED_REQUEST: ChangeRequest = {
 // `mark` は、着手の確かめが項目に付けた印。`latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。
 // `queued` は、項目に並んでいる修正依頼。`newer` は、最新の実行より新しい、修正の実行。
 // `intake` は、GitHub のコメントの受け取りを決める、実行を始めた依頼(新しい順)と、先頭が違うための止めの印。
+// `conflicting` は、項目に PR が衝突している印があるか。
 function setUp(
   stored: WorkItem,
   mark?: Mark,
@@ -147,6 +148,8 @@ function setUp(
     prNumber?: number | null;
     /** GitHub への問い合わせを控える時刻(ミリ秒)。 */
     backoffUntilMs?: number;
+    /** PR が衝突している印を持つか。 */
+    conflicting?: boolean;
   } = {},
 ) {
   const repository: WorkItemRepository = {
@@ -205,6 +208,7 @@ function setUp(
     },
     blocks,
     holds: { holdOf: () => intake.hold ?? null },
+    conflicts: { has: () => intake.conflicting ?? false },
     backoff: { untilMs: () => intake.backoffUntilMs ?? 0 },
     clock: { now: () => NOW },
   });
@@ -226,6 +230,7 @@ describe("createGetWorkItem", () => {
       commentIntake: null,
       commentIntakeResumesAtMs: null,
       changeRequest: null,
+      pullRequestConflicting: false,
     });
   });
 
@@ -586,5 +591,39 @@ describe("commentIntakeResumesAtMs", () => {
     expect(
       resumesAt({ backoffUntilMs: AHEAD_MS }, { ...ITEM, status: "running" }),
     ).toBeNull();
+  });
+});
+
+describe("pullRequestConflicting", () => {
+  test("is true for an item in review whose pull request conflicts", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "in_review" },
+      undefined,
+      null,
+      undefined,
+      [],
+      { conflicting: true },
+    );
+
+    expect(getWorkItem("id-1")?.pullRequestConflicting).toBe(true);
+  });
+
+  test("is false for an item in review whose pull request does not conflict", () => {
+    const getWorkItem = setUp({ ...ITEM, status: "in_review" });
+
+    expect(getWorkItem("id-1")?.pullRequestConflicting).toBe(false);
+  });
+
+  test("is false for an item that left review while its conflict mark remains", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "running" },
+      undefined,
+      null,
+      undefined,
+      [],
+      { conflicting: true },
+    );
+
+    expect(getWorkItem("id-1")?.pullRequestConflicting).toBe(false);
   });
 });

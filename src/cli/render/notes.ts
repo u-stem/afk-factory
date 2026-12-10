@@ -37,7 +37,7 @@ export function pauseText(
 /**
  * 一覧の行の下に添える1行を決める。画面の一覧の行の2行目と同じ内容である。
  *
- * 進行中は段階と経った時間(修正の実行は、先頭に「修正」)、確認待ちは PR の番号(修正依頼に関わる状態があれば、後ろにその文)、ほかは進まない理由や、止まった段階である。
+ * 進行中は段階と経った時間(修正の実行は、先頭に「修正」)、確認待ちは PR の番号(修正依頼に関わる状態か PR の衝突があれば、後ろにその文)、ほかは進まない理由や、止まった段階である。
  * 内容は、画面と同じ `shared/run-labels` の `rowNoteOf` が決める。
  *
  * @param item 一覧の1件。
@@ -47,7 +47,11 @@ export function pauseText(
 export function rowNote(
   item: Pick<
     WorkItemSummary,
-    "status" | "run" | "startBlocker" | "changeRequestQueued"
+    | "status"
+    | "run"
+    | "startBlocker"
+    | "changeRequestQueued"
+    | "pullRequestConflicting"
   >,
   env: Pick<RenderEnv, "now" | "timeZone">,
 ): string | undefined {

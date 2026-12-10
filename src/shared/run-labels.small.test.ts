@@ -48,17 +48,25 @@ const NOW_MS = new Date(2026, 11, 4, 8, 30).getTime();
 function item(
   status: WorkItemStatus,
   overrides: Partial<
-    Pick<WorkItemSummary, "run" | "startBlocker" | "changeRequestQueued">
+    Pick<
+      WorkItemSummary,
+      "run" | "startBlocker" | "changeRequestQueued" | "pullRequestConflicting"
+    >
   > = {},
 ): Pick<
   WorkItemSummary,
-  "status" | "run" | "startBlocker" | "changeRequestQueued"
+  | "status"
+  | "run"
+  | "startBlocker"
+  | "changeRequestQueued"
+  | "pullRequestConflicting"
 > {
   return {
     status,
     run: null,
     startBlocker: null,
     changeRequestQueued: false,
+    pullRequestConflicting: false,
     ...overrides,
   };
 }
@@ -186,6 +194,54 @@ describe("rowNoteOf", () => {
       });
 
       expect(rowNoteOf(withoutPullRequest, 2, NOW_MS)).toBeUndefined();
+    });
+
+    test("adds that the pull request conflicts after the pull request", () => {
+      const conflicting = item("in_review", {
+        run: REVIEWED,
+        pullRequestConflicting: true,
+      });
+
+      expect(rowNoteOf(conflicting, 2, NOW_MS)).toEqual({
+        kind: "pull_request",
+        text: "PR #34",
+        url: "https://github.com/example/repo/pull/34",
+        after: "衝突しています",
+      });
+    });
+
+    test("says that a queued request waits before that the pull request conflicts", () => {
+      const queued = item("in_review", {
+        run: REVIEWED,
+        changeRequestQueued: true,
+        pullRequestConflicting: true,
+      });
+
+      expect(rowNoteOf(queued, 2, NOW_MS)).toMatchObject({
+        after: "修正待ち",
+      });
+    });
+
+    test("says that the pull request conflicts before that the latest revision failed", () => {
+      const conflicting = item("in_review", {
+        run: { ...REVIEWED, result: "failed", originRunId: "run-0" },
+        pullRequestConflicting: true,
+      });
+
+      expect(rowNoteOf(conflicting, 2, NOW_MS)).toMatchObject({
+        after: "衝突しています",
+      });
+    });
+
+    test("says that the pull request conflicts after a canceled revision", () => {
+      const conflicting = item("in_review", {
+        run: { ...REVIEWED, result: "canceled", originRunId: "run-0" },
+        pullRequestConflicting: true,
+      });
+
+      expect(rowNoteOf(conflicting, 2, NOW_MS)).toMatchObject({
+        after: "衝突しています",
+      });
     });
   });
 
@@ -762,6 +818,15 @@ describe("stallBandTextOf", () => {
       stallBandTextOf(item("running", { run: RUN }), NOW_MS),
     ).toBeUndefined();
   });
+
+  test("does not carry the conflict of the pull request", () => {
+    expect(
+      stallBandTextOf(
+        item("in_review", { pullRequestConflicting: true }),
+        NOW_MS,
+      ),
+    ).toBeUndefined();
+  });
 });
 
 describe("hasStallReason for an item in review", () => {
@@ -781,6 +846,29 @@ describe("hasStallReason for an item in review", () => {
 
   test("is false for an item in review with nothing to tell", () => {
     expect(hasStallReason(item("in_review"))).toBe(false);
+  });
+
+  test("is true while the pull request conflicts", () => {
+    expect(
+      hasStallReason(item("in_review", { pullRequestConflicting: true })),
+    ).toBe(true);
+  });
+
+  test("is true while the pull request conflicts and a change request waits", () => {
+    expect(
+      hasStallReason(
+        item("in_review", {
+          pullRequestConflicting: true,
+          changeRequestQueued: true,
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  test("is false for an item that is not in review whose conflict mark remains", () => {
+    expect(
+      hasStallReason(item("running", { pullRequestConflicting: true })),
+    ).toBe(false);
   });
 });
 

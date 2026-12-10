@@ -697,6 +697,7 @@ const apiUseCases: ApiUseCases = {
     products: productRepository,
     changeRequests: changeRequestRepository,
     blocks,
+    conflicts: pullRequestConflicts,
   }),
   listFinishedWorkItems: createListFinishedWorkItems({
     repository,
@@ -710,6 +711,7 @@ const apiUseCases: ApiUseCases = {
     blocks,
     holds: commentIntakeHolds,
     backoff: commentIntakeBackoff,
+    conflicts: pullRequestConflicts,
     clock: systemClock,
   }),
   updateWorkItem: createUpdateWorkItem({
@@ -822,6 +824,7 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     changeRequests: changeRequestRepository,
     posts: replyPostStore,
+    conflicts: pullRequestConflicts,
     control,
     finishedRuns,
     workItems: repository,

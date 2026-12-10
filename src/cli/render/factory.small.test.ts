@@ -76,6 +76,25 @@ describe("renderStatus", () => {
     ]);
   });
 
+  test("lists a pull request that conflicts with the name of the item", () => {
+    const state = factory({
+      attention: [
+        {
+          key: "pull_request_conflicting:run-1",
+          kind: "pull_request_conflicting",
+          workItemId: "w1",
+          title: "ログインを直す",
+        },
+      ],
+    });
+
+    expect(renderStatus(toSafe(state), PLAIN).slice(-3)).toEqual([
+      "人の出番",
+      "  PR が既定のブランチと衝突しています",
+      "    ログインを直す",
+    ]);
+  });
+
   test("does not repeat the idle reason that is among what needs the user", () => {
     const state = withAutoRun({
       idleReason: "gh_not_logged_in",

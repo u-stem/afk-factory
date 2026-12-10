@@ -22,6 +22,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { ProductExtensionChecks } from "@/server/application/product-extension-checks";
+import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import type { RunControl } from "@/server/application/run-control";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
@@ -109,7 +110,7 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 読めなかったとき(時間切れや、読み出しが投げたとき)は、前の答えを残す。一度も読めていなければ、ログインしていないと答える。
  * 読み出しの元(`status.login`)は、着手の確かめと分け合う使い回しの層(`createCachedLoginStatus`)を渡す。画面の状態の古さの上限は、docs/factory/limits.md にある。
  *
- * @param deps 設定と実行と作業項目と修正依頼の保存先、動いている流れ、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、PR の取り込みの次の時刻、時刻、ログインを読む時間の上限。
+ * @param deps 設定と実行と作業項目と修正依頼の保存先、PR の衝突の印、動いている流れ、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、PR の取り込みの次の時刻、時刻、ログインを読む時間の上限。
  *   プロダクトの保存先と設定のファイルの確かめの記憶は、設定のファイルをまだ読んでいないリポジトリがあるかを決めるのに使う。
  * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れがあるか、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印、人の出番(`listAttention`)、次に PR を取り込む時刻を返す関数。
  */
@@ -133,6 +134,8 @@ export function createGetFactory(deps: {
   >;
   /** GitHub への返信の投稿の記録。止めた返信を、人の出番にするために読む。 */
   readonly posts: Pick<ReplyPostStore, "listHeld">;
+  /** PR が既定のブランチと衝突している項目の印。PR の取り込みが付け外しするもの(`createPullRequestConflicts`)を渡す。 */
+  readonly conflicts: Pick<PullRequestConflicts, "has">;
   readonly control: Pick<RunControl, "hasActive">;
   /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
   readonly finishedRuns: { readonly recent: () => readonly Run[] };
@@ -247,6 +250,21 @@ export function createGetFactory(deps: {
       .map(({ run }) => ({ originRunId: run.id, workItemId: run.workItemId }));
   }
 
+  // 既定のブランチと衝突している、確認待ちの項目の PR。
+  // 初期設定の項目も含める。初期設定の PR も衝突しうるので、`inReviewPullRequests` は使わない。
+  // `listInReview` は確認待ちの項目だけを返す。印は5分おきにしか外れないので、確認待ちを離れた項目を、ここで外す。
+  function conflictingPullRequests() {
+    const seen = new Set<string>();
+    return deps.runs.listInReview().flatMap((run) => {
+      // 新しい順に並ぶので、項目ごとに最新の実行を、今の PR を作った実行とする。
+      if (seen.has(run.workItemId)) return [];
+      seen.add(run.workItemId);
+      return deps.conflicts.has(run.workItemId)
+        ? [{ originRunId: run.id, workItemId: run.workItemId }]
+        : [];
+    });
+  }
+
   function hasRunning(): boolean {
     const run = deps.runs.findRunning();
     return (
@@ -293,6 +311,7 @@ export function createGetFactory(deps: {
         answeredRevisions: deps.runs.listAnsweredRevisionsInReview(),
         pausedIntakes: pausedIntakes(),
         heldReplies: deps.posts.listHeld(),
+        conflictingPullRequests: conflictingPullRequests(),
         workItems: deps.workItems,
       }),
       nextPullRequestCheckAtMs: deps.pullRequestSchedule.nextAtMs(),

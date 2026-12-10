@@ -118,6 +118,17 @@ describe("attentionText", () => {
       "GitHub への返信を止めました",
       "ログインを直す",
     ],
+    [
+      "a pull request that conflicts with the default branch",
+      {
+        key: "a",
+        kind: "pull_request_conflicting",
+        workItemId: "w",
+        title: "ログインを直す",
+      },
+      "PR が既定のブランチと衝突しています",
+      "ログインを直す",
+    ],
   ])("tells the entry (%s)", (_case, entry, title, body) => {
     expect(attentionText(entry)).toEqual({ title, body });
   });
@@ -135,6 +146,7 @@ describe("ATTENTION_CONDITIONS", () => {
       "change_request_declined",
       "comment_intake_paused",
       "reply_held",
+      "pull_request_conflicting",
     ]);
   });
 });

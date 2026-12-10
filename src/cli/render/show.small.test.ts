@@ -955,6 +955,54 @@ describe("renderDetail", () => {
     });
   });
 
+  describe("a pull request that conflicts with the default branch", () => {
+    test("titles the conflict", () => {
+      const lines = show(
+        detail({ status: "in_review", pullRequestConflicting: true }),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain("PR が既定のブランチと衝突しています");
+    });
+
+    test("tells how to solve the conflict", () => {
+      const lines = show(
+        detail({ status: "in_review", pullRequestConflicting: true }),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "  このままではマージできません。GitHub か手元で衝突を解消して、PR のブランチに push してください。解消すると、次に PR を確かめたときに、この知らせが消えます。",
+      );
+    });
+
+    test("says nothing while the pull request does not conflict", () => {
+      const lines = show(
+        detail({ status: "in_review", pullRequestConflicting: false }),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).not.toContain("衝突");
+    });
+
+    test("says nothing for an item that is not in review", () => {
+      const lines = show(
+        detail({ status: "running", pullRequestConflicting: true }),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).not.toContain("衝突");
+    });
+  });
+
   describe("the receipt of GitHub comments", () => {
     test.each(["paused_limit", "paused_head", "paused_overflow"] as const)(
       "tells why it stopped (%s)",

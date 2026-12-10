@@ -5,6 +5,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type { StartBlocker } from "@/server/domain/start-blocker";
@@ -20,6 +21,8 @@ export type ListedWorkItem = WorkItemSummary & {
   readonly startBlocker: StartBlocker | null;
   /** 実行を始めていない修正依頼が、並んでいるか。一覧の行が「修正待ち」を出すのに使う。 */
   readonly changeRequestQueued: boolean;
+  /** 確認待ちの項目の PR が、既定のブランチと衝突しているか。一覧の行が、PR の番号の後ろに「衝突しています」を出すのに使う。 */
+  readonly pullRequestConflicting: boolean;
 };
 
 /** 終わっていない項目の一覧と、終わった項目の数。 */
@@ -40,9 +43,10 @@ export type ListWorkItems = () => WorkItemList;
  * 終わった項目は、数だけを返す。中身は `ListFinishedWorkItems` が、件数を区切って返す。
  * 一覧は読み直しのたびに読むので、増え続ける終わった項目を、毎回は読まないため。
  *
- * @param deps 作業項目、実行、プロダクト、修正依頼の保存先と、着手できない印の置き場。プロダクトは、着手できない理由を決めるのに使う。
+ * @param deps 作業項目、実行、プロダクト、修正依頼の保存先と、着手できない印の置き場と、PR の衝突の印の置き場。プロダクトは、着手できない理由を決めるのに使う。
  *   修正依頼は、並んでいる依頼のある項目を決めるのに使う。
- * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかを足した、終わっていない作業項目と、終わった項目の数を返す関数。
+ *   衝突の印は、確認待ちの項目だけに使う。印は取り込みの回の終わりにしか外れないので、確認待ちを離れた項目の印は読まない。
+ * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかと、PR が衝突しているかを足した、終わっていない作業項目と、終わった項目の数を返す関数。
  */
 export function createListWorkItems(deps: {
   readonly repository: Pick<
@@ -53,6 +57,7 @@ export function createListWorkItems(deps: {
   readonly products: Pick<ProductRepository, "list">;
   readonly changeRequests: Pick<ChangeRequestRepository, "listQueued">;
   readonly blocks: Pick<StartBlocks, "get">;
+  readonly conflicts: Pick<PullRequestConflicts, "has">;
 }): ListWorkItems {
   return () => {
     const items = deps.repository.listUnfinished();
@@ -81,6 +86,8 @@ export function createListWorkItems(deps: {
           effectiveRepository: start.effectiveRepository,
           startBlocker: start.startBlocker,
           changeRequestQueued: queuedItemIds.has(item.id),
+          pullRequestConflicting:
+            item.status === "in_review" && deps.conflicts.has(item.id),
         };
       }),
       doneCount: [...finishedCounts.values()].reduce(

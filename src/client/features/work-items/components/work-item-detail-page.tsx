@@ -40,6 +40,7 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import { CiFilesSection } from "@/client/features/work-items/components/ci-files-section";
 import { CloseAndRetryDialog } from "@/client/features/work-items/components/close-and-retry-dialog";
+import { ConflictNotice } from "@/client/features/work-items/components/conflict-notice";
 import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
 import { IntakeNotice } from "@/client/features/work-items/components/intake-notice";
 import {
@@ -109,6 +110,7 @@ import {
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import { formatDateTime } from "@/shared/date-format";
+import { pullRequestConflictNotice } from "@/shared/pull-request-conflict-text";
 import {
   commentIntakeNotice,
   hasGithubEntry,
@@ -953,6 +955,8 @@ function WorkItemDetailView({
                   new Date(now),
                 )}
               />
+              {/* PR が既定のブランチと衝突しているときの知らせ。マージできないことと、直し方を出す。帯には出さない。 */}
+              <ConflictNotice notice={pullRequestConflictNotice(item)} />
               {/* CI のファイルの変更で止めた実行の、触れたファイルと「承認して進める」。承認した後の読み直しで、高さごと消える。 */}
               {/* 止めたコミットが替わったときと、読めなかった表示との間では、節を残し、中身をその場で置き換える(key を替えない)。 */}
               <AnimatePresence initial={false}>

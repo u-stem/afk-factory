@@ -11,6 +11,7 @@ import type {
 } from "@/shared/api-types";
 import { formatReleaseTime } from "@/shared/date-format";
 import { formatMinutes } from "@/shared/duration";
+import { PULL_REQUEST_CONFLICT_ROW_TEXT } from "@/shared/pull-request-conflict-text";
 import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
 
 /** 実行の段階の表示名。 */
@@ -351,26 +352,34 @@ export function stallBandTextOf(
  * 項目が進まない理由(`stallReasonText`)を持つか。人が手を付けないと進まない項目かを決める。
  *
  * 確認待ちで、修正依頼が並んでいるか、一番新しい修正の実行が失敗しているときも持つ(`stallBandTextOf`)。
- * 一覧の行は、持つ項目を詳細の「実行」のタブへ向ける。進まない理由の文、設定のファイルの誤りの並び、「承認して進める」、失敗の出力は、「実行」のタブにだけあるため。
+ * 確認待ちで、PR が既定のブランチと衝突しているときも持つ。知らせは帯ではなく、「実行」のタブの知らせの枠にある(`pullRequestConflictNotice`)。
+ * 一覧の行は、持つ項目を詳細の「実行」のタブへ向ける。進まない理由の文、設定のファイルの誤りの並び、「承認して進める」、失敗の出力、衝突の知らせは、「実行」のタブにだけあるため。
  * 時刻は理由の文の書き方にしか効かないので、ここでは使わない。
  *
- * @param item 作業項目の状態、今の実行の要約、着手できない理由、実行を始めていない依頼があるか。
- * @returns 失敗、一時停止、着手できない待機中のどれかで、理由が揃っていれば true。確認待ちで、修正依頼に関わる状態があるときも true。
+ * @param item 作業項目の状態、今の実行の要約、着手できない理由、実行を始めていない依頼があるか、PR が衝突しているか。
+ * @returns 失敗、一時停止、着手できない待機中のどれかで、理由が揃っていれば true。確認待ちで、修正依頼に関わる状態があるときと、PR が衝突しているときも true。
  */
 export function hasStallReason(
   item: Pick<
     WorkItemSummary,
-    "status" | "run" | "startBlocker" | "changeRequestQueued"
+    | "status"
+    | "run"
+    | "startBlocker"
+    | "changeRequestQueued"
+    | "pullRequestConflicting"
   >,
 ): boolean {
-  return stallBandTextOf(item, 0) !== undefined;
+  return (
+    stallBandTextOf(item, 0) !== undefined ||
+    (item.status === "in_review" && item.pullRequestConflicting)
+  );
 }
 
 /**
  * 一覧の行の、タイトルの下に付け足すもの。
  *
  * - `progress`: 進行中の段階と、経った時間を数え始める時刻(`progressNoteOf`)
- * - `pull_request`: 確認待ちの項目の PR の名前と URL。修正依頼に関わる状態(`revisionStateOf`)があれば、PR の後ろに添える文(`after`)
+ * - `pull_request`: 確認待ちの項目の PR の名前と URL。修正依頼に関わる状態(`revisionStateOf`)か、PR の衝突があれば、PR の後ろに添える文(`after`)
  * - `text`: 進まない理由の文(`stallReasonText`)。利用者が止めた一時停止では、止まった段階と、それまでに動いていた時間
  */
 export type RowNote =
@@ -386,7 +395,7 @@ export type RowNote =
 /**
  * 一覧の行の、タイトルの下に付け足すものを決める。
  *
- * @param item 行の作業項目。実行を始めていない修正依頼があるかは、確認待ちの行の文に使う。
+ * @param item 行の作業項目。実行を始めていない修正依頼があるかと、PR が衝突しているかは、確認待ちの行の文に使う。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
@@ -395,7 +404,11 @@ export type RowNote =
 export function rowNoteOf(
   item: Pick<
     WorkItemSummary,
-    "status" | "run" | "startBlocker" | "changeRequestQueued"
+    | "status"
+    | "run"
+    | "startBlocker"
+    | "changeRequestQueued"
+    | "pullRequestConflicting"
   >,
   fixLimit: number | undefined,
   now: number,
@@ -410,22 +423,42 @@ export function rowNoteOf(
   const { run } = item;
   // 確認待ちの行にだけ、PR を付ける。戻ったときの出番が PR の確認なので、詳細を開かずに GitHub へ行ける近道にするため。
   // 完了と中止の行には付けない。終了のタブの行は1行になる。
-  // 修正依頼に関わる状態は、PR の番号の後ろに添える。PR の番号は、これまでどおりリンクのままにする。
+  // 修正依頼に関わる状態と、PR の衝突は、PR の番号の後ろに添える(`rowAfterTextOf`)。PR の番号は、これまでどおりリンクのままにする。
   if (item.status === "in_review") {
     if (run === null || run.prNumber === null || run.prUrl === null) {
       return undefined;
     }
-    const state = revisionStateOf(item, run);
+    const after = rowAfterTextOf(item, run);
     return {
       kind: "pull_request",
       text: `PR #${run.prNumber}`,
       url: run.prUrl,
-      ...(state === undefined ? {} : { after: REVISION_ROW_TEXTS[state] }),
+      ...(after === undefined ? {} : { after }),
     };
   }
   const text =
     stallReasonText(item, now, timeZone) ?? userPauseText(item, fixLimit);
   return text === undefined ? undefined : { kind: "text", text };
+}
+
+// 確認待ちの行の、PR の番号の後ろに添える文。1つだけ出す。優先は次の順である。
+// 1. 修正待ち。並んでいる依頼は、これから起きることで、PR の先頭を動かす。衝突は、その後に決まり直す
+// 2. 衝突している。マージを止める事実なので、前の修正の失敗より先に出す
+// 3. 修正できませんでした
+// 中止した修正の実行は、何も添えない(`revisionStateOf`)。
+function rowAfterTextOf(
+  item: Pick<
+    WorkItemSummary,
+    "status" | "changeRequestQueued" | "pullRequestConflicting"
+  >,
+  run: Pick<WorkItemRunSummary, "originRunId" | "result">,
+): string | undefined {
+  const state = revisionStateOf(item, run);
+  if (state === "queued" || state === "waiting_auto_run") {
+    return REVISION_ROW_TEXTS[state];
+  }
+  if (item.pullRequestConflicting) return PULL_REQUEST_CONFLICT_ROW_TEXT;
+  return state === undefined ? undefined : REVISION_ROW_TEXTS[state];
 }
 
 // 利用者が止めた一時停止の行に付け足す、止まった段階と、それまでに動いていた時間(`実装 · 8 分`)。

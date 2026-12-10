@@ -187,6 +187,7 @@ export function summary(
     repository: null,
     startBlocker: null,
     changeRequestQueued: false,
+    pullRequestConflicting: false,
     ...overrides,
   };
 }
@@ -211,6 +212,7 @@ export function detail(
     canceledMidRun: false,
     commentIntake: null,
     commentIntakeResumesAt: null,
+    pullRequestConflicting: false,
     changeRequest: null,
     createdAt: "2026-12-04T00:05:00.000Z",
     updatedAt: "2026-12-04T00:35:00.000Z",
