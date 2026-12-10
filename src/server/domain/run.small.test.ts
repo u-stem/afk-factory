@@ -202,6 +202,14 @@ describe("countHumanCommits", () => {
       [{ parentCount: 2, message: "Merge branch 'main' into fix/afk-3" }],
       0,
     ],
+    [
+      "the merge commit that the factory pushed for a conflict resolution, after the commits of the agent",
+      [
+        { parentCount: 1, message: SIGNED },
+        { parentCount: 2, message: "Merge branch 'main' into fix/afk-3" },
+      ],
+      0,
+    ],
     ["no commits", [], 0],
   ] as const)(
     "counts the commits a person added (%s)",

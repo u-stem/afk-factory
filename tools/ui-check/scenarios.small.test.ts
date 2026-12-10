@@ -9,6 +9,7 @@ import {
   CANCELED_ITEM_PATH,
   CI_FILES_RUNS_PATH,
   CLOSED_RUNS_PATH,
+  CONFLICT_RUNS_PATH,
   DECLINED_RUNS_PATH,
   DETAIL_PATH,
   EMPTY_PRODUCT_PATH,
@@ -61,6 +62,7 @@ const IDS = {
   noPushItem: "0190-no-push",
   ciFilesItem: "0190-ci-files",
   setupItem: "0190-setup",
+  conflictItem: "0190-conflict",
   pausedItem: "0190-paused",
   canceledItem: "0190-canceled",
   closedItem: "0190-closed",
@@ -79,7 +81,7 @@ const IDS = {
 
 describe("buildScenarios", () => {
   test("takes 272 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(272);
+    expect(buildScenarios({}).length).toBe(280);
   });
 
   test("never takes the same shot twice", () => {
@@ -164,6 +166,16 @@ describe("buildScenarios", () => {
 
   test("shoots the queued request, and again once its revision run is going on", () => {
     const data = buildScenarios({ path: REVISION_RUNS_PATH }).map(
+      (s) => s.data,
+    );
+    expect([data.filter((d) => d === "seeded").length, data.at(-1)]).toEqual([
+      4,
+      "revising",
+    ]);
+  });
+
+  test("shoots the conflict notice, and again once the resolution is asked for", () => {
+    const data = buildScenarios({ path: CONFLICT_RUNS_PATH }).map(
       (s) => s.data,
     );
     expect([data.filter((d) => d === "seeded").length, data.at(-1)]).toEqual([
@@ -286,7 +298,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(258);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(266);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -313,6 +325,7 @@ describe("resolvePath", () => {
     [INVALID_CONFIG_RUNS_PATH, "/items/0190-invalid-config/runs"],
     [NO_PUSH_RUNS_PATH, "/items/0190-no-push/runs"],
     [SETUP_RUNS_PATH, "/items/0190-setup/runs"],
+    [CONFLICT_RUNS_PATH, "/items/0190-conflict/runs"],
     [STORE_PATH, "/products/0190-store"],
     [CI_FILES_RUNS_PATH, "/items/0190-ci-files/runs"],
     [FAILED_RUNS_PATH, "/items/0190-failed/runs"],

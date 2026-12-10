@@ -52,6 +52,7 @@ const RUN: Run = {
   report: null,
   reportUnreadable: false,
   targetSha: null,
+  conflictHeadSha: null,
 };
 
 function pausedRun(overrides: Partial<Run> = {}): Run {

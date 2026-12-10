@@ -109,6 +109,7 @@ const RUN: Run = {
   report: null,
   reportUnreadable: false,
   targetSha: null,
+  conflictHeadSha: null,
 };
 
 const NONCE = "0190-nonce";
@@ -530,6 +531,12 @@ function setUp(options: Options = {}) {
       },
       readBlob: async () => ({ kind: "text", text: "" }),
       blobSizes: async () => new Map(),
+      mergeForResolution: async () => ({ kind: "clean" }),
+      conflictMarkerPaths: async () => [],
+      sealMerge: async () => "0".repeat(40),
+      readIdentity: async () => ({ name: "A", email: "a@example.com" }),
+      readCommitObject: async () => "",
+      supportsMergeResolution: async () => true,
       changedPaths: async () => [],
       isIgnored: async () => false,
       isAncestor: async () => false,
@@ -584,7 +591,11 @@ function setUp(options: Options = {}) {
         });
         return options.rewriteBody ?? { ok: true, detail: "" };
       },
-      state: async () => ({ state: "open", mergeable: "mergeable" }),
+      state: async () => ({
+        state: "open",
+        mergeable: "mergeable",
+        baseRefName: "main",
+      }),
     },
     changeRequests: {
       findByRunId: () => undefined,
@@ -653,6 +664,7 @@ function setUp(options: Options = {}) {
       take: () => undefined,
     },
     control,
+    pullRequestConflicts: { set: () => undefined },
     ids: { generate: () => NONCE },
     dirs: { runs: RUNS_DIR },
     logError: (message, error) => {

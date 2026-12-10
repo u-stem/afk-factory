@@ -53,25 +53,25 @@ describe("automatedStreak", () => {
   });
 
   test("counts the requests that hold no entry that a person typed", () => {
-    expect(automatedStreak([{ hasScreen: false }, { hasScreen: false }])).toBe(
-      2,
-    );
+    expect(
+      automatedStreak([{ hasHumanEntry: false }, { hasHumanEntry: false }]),
+    ).toBe(2);
   });
 
   test("stops at the newest request that holds an entry that a person typed", () => {
     expect(
       automatedStreak([
-        { hasScreen: false },
-        { hasScreen: true },
-        { hasScreen: false },
+        { hasHumanEntry: false },
+        { hasHumanEntry: true },
+        { hasHumanEntry: false },
       ]),
     ).toBe(1);
   });
 
   test("is zero when the newest request holds an entry that a person typed", () => {
-    expect(automatedStreak([{ hasScreen: true }, { hasScreen: false }])).toBe(
-      0,
-    );
+    expect(
+      automatedStreak([{ hasHumanEntry: true }, { hasHumanEntry: false }]),
+    ).toBe(0);
   });
 });
 
@@ -80,7 +80,7 @@ describe("judgeCommentIntake", () => {
     expect(
       judgeCommentIntake({
         streak: AUTOMATED_REVISION_LIMIT - 1,
-        queuedHasScreen: false,
+        queuedHasHumanEntry: false,
         hold: null,
       }),
     ).toBe("active");
@@ -90,7 +90,7 @@ describe("judgeCommentIntake", () => {
     expect(
       judgeCommentIntake({
         streak: AUTOMATED_REVISION_LIMIT,
-        queuedHasScreen: false,
+        queuedHasHumanEntry: false,
         hold: null,
       }),
     ).toBe("paused_limit");
@@ -100,7 +100,7 @@ describe("judgeCommentIntake", () => {
     expect(
       judgeCommentIntake({
         streak: AUTOMATED_REVISION_LIMIT,
-        queuedHasScreen: true,
+        queuedHasHumanEntry: true,
         hold: null,
       }),
     ).toBe("active");
@@ -108,7 +108,11 @@ describe("judgeCommentIntake", () => {
 
   test("pauses when the head is held", () => {
     expect(
-      judgeCommentIntake({ streak: 0, queuedHasScreen: false, hold: "head" }),
+      judgeCommentIntake({
+        streak: 0,
+        queuedHasHumanEntry: false,
+        hold: "head",
+      }),
     ).toBe("paused_head");
   });
 
@@ -116,7 +120,7 @@ describe("judgeCommentIntake", () => {
     expect(
       judgeCommentIntake({
         streak: 0,
-        queuedHasScreen: false,
+        queuedHasHumanEntry: false,
         hold: "overflow",
       }),
     ).toBe("paused_overflow");
@@ -126,7 +130,7 @@ describe("judgeCommentIntake", () => {
     expect(
       judgeCommentIntake({
         streak: AUTOMATED_REVISION_LIMIT,
-        queuedHasScreen: false,
+        queuedHasHumanEntry: false,
         hold: "head",
       }),
     ).toBe("paused_limit");

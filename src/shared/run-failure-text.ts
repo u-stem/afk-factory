@@ -23,6 +23,8 @@ export const FAILURE_TEXTS = {
   head_changed:
     "PR の先頭が、ファクトリーが最後に push したコミットと違うか、push の記録がないため、コメントからの修正を始めませんでした",
   no_result: "調査の結果を、エージェントが書きませんでした",
+  conflict_unsupported: "ファクトリーでは解消できない衝突です",
+  conflict_unresolved: "衝突を解消できませんでした",
 } as const;
 
 /**

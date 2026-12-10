@@ -6,7 +6,7 @@ import type {
 
 /** 検証で見つかった問題。エージェントに直させる。 */
 export type Problem = {
-  readonly kind: "checks_failed" | "missing_trailer";
+  readonly kind: "checks_failed" | "missing_trailer" | "conflict_unresolved";
   /** ファクトリーが書いた、問題の文。失敗の詳細に残す。 */
   readonly detail: string;
   /** 通らなかった検証。検証のコマンドが通らなかった問題だけが持つ。 */

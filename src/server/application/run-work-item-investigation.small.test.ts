@@ -74,6 +74,7 @@ const RUN: Run = {
   baseSha: null,
   pushedSha: null,
   targetSha: null,
+  conflictHeadSha: null,
   report: null,
   reportUnreadable: false,
 };
@@ -290,6 +291,12 @@ function setUp(options: Options = {}) {
       listSymlinks: async () => [],
       readBlob: async () => ({ kind: "text", text: "" }),
       blobSizes: async () => new Map(),
+      mergeForResolution: async () => ({ kind: "clean" }),
+      conflictMarkerPaths: async () => [],
+      sealMerge: async () => "0".repeat(40),
+      readIdentity: async () => ({ name: "A", email: "a@example.com" }),
+      readCommitObject: async () => "",
+      supportsMergeResolution: async () => true,
       changedPaths: async () => [],
       isAncestor: async () => false,
       mergeBase: async () => undefined,
@@ -320,7 +327,11 @@ function setUp(options: Options = {}) {
       },
       findOpen: async () => undefined,
       rewriteBody: async () => ({ ok: true, detail: "" }),
-      state: async () => ({ state: "open", mergeable: "mergeable" }),
+      state: async () => ({
+        state: "open",
+        mergeable: "mergeable",
+        baseRefName: "main",
+      }),
     },
     changeRequests: {
       findByRunId: () => undefined,
@@ -374,6 +385,7 @@ function setUp(options: Options = {}) {
       },
     },
     control: createRunControl(),
+    pullRequestConflicts: { set: () => undefined },
     ids: { generate: () => NONCE },
     dirs: { runs: "/data/runs" },
     logError: (message, error) => {

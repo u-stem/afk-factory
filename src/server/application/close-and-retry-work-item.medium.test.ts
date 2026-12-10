@@ -89,7 +89,9 @@ function inReview() {
 
 // 開いている PR は、衝突していないものとして答える。
 function statusOf(state: PullRequestStatus["state"]): PullRequestStatus {
-  return state === "open" ? { state, mergeable: "mergeable" } : { state };
+  return state === "open"
+    ? { state, mergeable: "mergeable", baseRefName: "main" }
+    : { state };
 }
 
 // PR の取り込みを作る関数。`syncState` を、取り込みが読む PR の状態として返す。

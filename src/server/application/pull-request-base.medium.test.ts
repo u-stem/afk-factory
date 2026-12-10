@@ -176,4 +176,77 @@ describe("pullRequestBase", () => {
 
     expect(await baseOf(start, target, head)).toBe(start);
   });
+
+  describe("the merge commit that the factory made for a conflict", () => {
+    // 木に `a.txt` だけを置いたコミットを作る。
+    function commitFile(
+      message: string,
+      content: string,
+      ...parents: string[]
+    ): string {
+      const blob = Bun.spawnSync(
+        ["git", `--git-dir=${clone}`, "hash-object", "-w", "--stdin"],
+        {
+          stdin: new TextEncoder().encode(content),
+          env: { PATH: process.env.PATH ?? "", HOME: root },
+        },
+      )
+        .stdout.toString()
+        .trim();
+      const tree = Bun.spawnSync(["git", `--git-dir=${clone}`, "mktree"], {
+        stdin: new TextEncoder().encode(`100644 blob ${blob}\ta.txt\n`),
+        env: { PATH: process.env.PATH ?? "", HOME: root },
+      })
+        .stdout.toString()
+        .trim();
+      return git(
+        "commit-tree",
+        tree,
+        ...parents.flatMap((parent) => ["-p", parent]),
+        "-m",
+        message,
+      );
+    }
+
+    test("moves the base to the tip of the default branch that the run recorded", async () => {
+      const start = commitFile("start", "1\n2\n3\n");
+      const head = commitFile("work", "1\nL\n3\n", start);
+      const target = commitFile("main", "1\nR\n3\n", start);
+      const workspace = createGitWorkspace({
+        reposDir: join(root, "repos"),
+        env: { PATH: process.env.PATH, HOME: root },
+        timeoutMs: 30_000,
+      });
+      const merged = await workspace.mergeForResolution(
+        FULL_NAME,
+        head,
+        target,
+      );
+      const mergeCommit =
+        merged.kind === "conflicts" ? merged.mergeCommit : "not a conflict";
+
+      expect(await baseOf(start, target, mergeCommit)).toBe(target);
+    });
+
+    test("keeps the base at the start commit when the tip was not recorded by this run", async () => {
+      const start = commitFile("start", "1\n2\n3\n");
+      const head = commitFile("work", "1\nL\n3\n", start);
+      const target = commitFile("main", "1\nR\n3\n", start);
+      const newer = commitFile("main 2", "1\nR\n3\n4\n", target);
+      const workspace = createGitWorkspace({
+        reposDir: join(root, "repos"),
+        env: { PATH: process.env.PATH, HOME: root },
+        timeoutMs: 30_000,
+      });
+      const merged = await workspace.mergeForResolution(
+        FULL_NAME,
+        head,
+        target,
+      );
+      const mergeCommit =
+        merged.kind === "conflicts" ? merged.mergeCommit : "not a conflict";
+
+      expect(await baseOf(start, newer, mergeCommit)).toBe(start);
+    });
+  });
 });

@@ -201,6 +201,7 @@
 | `origin_run_id`        | text    | 修正の実行が指す、PR を作った実行。`runs.id` への外部キー。NULL なら PR を作る実行                                            |
 | `base_sha`             | text    | 修正の実行が、始めたときの PR の先頭。NULL なら PR を作る実行か、まだ決まっていない                                           |
 | `target_sha`           | text    | 修正の実行が、準備のときに知った、既定のブランチの先頭。NULL なら PR を作る実行か、まだ決まっていないか、この列を足す前の実行 |
+| `conflict_head_sha`    | text    | 衝突の解消の実行が、自動のマージを足場にするとき、その前の PR の先頭。NULL なら、その実行ではないか、まだ決まっていない       |
 | `pushed_sha`           | text    | この実行が push したコミット。NULL なら push していない                                                                       |
 | `extension_repository` | text    | 着手のときに結んでいた拡張リポジトリの `owner/name`。NULL なら結んでいない                                                    |
 | `extension_sha`        | text    | 着手の前の確かめが判定した、拡張リポジトリの既定のブランチの先頭。NULL なら結んでいない                                       |
@@ -264,12 +265,19 @@
     - 同じ PR の修正の実行の値は、どれも、本当に先頭だったコミットの記録として読む
       - 読み出しは `targetShas` である
     - NULL のときは、着手のコミットを PR の基点にする
+  - `conflict_head_sha` は、衝突の解消の実行が、ファクトリーの自動のマージを足場にするときだけ、準備のときに `base_sha` と一緒に書く
+    - 値は、マージする前の、PR のブランチの先頭である
+    - 値があるとき、`base_sha` は、ファクトリーが作ったマージのコミットである
+    - 公開のときに、この値を第1の親にして、きれいなマージのコミットを作る（[pipeline.md](../factory/pipeline.md) の「修正の実行の公開」）
+    - 衝突がもうなくなっていた実行と、衝突の解消でない実行は、NULL のままである
   - PR の結果（マージ、閉じる）、`human_commit_count`、`close_reason` は、PR を作った実行に残す
     - PR の状態を取り込む読み出し（`listInReview`）は、修正の実行を返さない
 - `pushed_sha` は、成功で終えた実行が、push したコミットを書く
   - PR を作る実行と、コミットを足した修正の実行が書く
     - 書く値は、検証したコミットである
     - 実行の成功と同じ書き込みで書く
+  - 衝突の解消の実行（`conflict_head_sha` がある実行）は、検証したコミットではなく、push した、きれいなマージのコミットを書く
+    - 検証したコミットは、origin に届かない
   - 答えだけで終えた修正の実行は、push しないので NULL である
   - 失敗した実行も、NULL である
   - この列を足す前の実行は、すべて NULL である
@@ -389,34 +397,37 @@
 
 ### change_request_entries
 
-| 列                   | 型      | 意味                                                                                 |
-| -------------------- | ------- | ------------------------------------------------------------------------------------ |
-| `id`                 | text    | 主キー。NOT NULL                                                                     |
-| `change_request_id`  | text    | 属する依頼。NOT NULL。`change_requests.id` への外部キー                              |
-| `position`           | integer | 依頼の中での並び順。NOT NULL。0 から始める                                           |
-| `kind`               | text    | 種別。NOT NULL。値は `screen`、`review_comment`、`review`、`issue_comment`           |
-| `body`               | text    | 人が書いた文。NOT NULL。`screen` は、前後の空白を除いた文                            |
-| `github_node_id`     | text    | GitHub のコメントの ID（GraphQL のノードの ID）。`screen` では NULL                  |
-| `github_database_id` | integer | GitHub のコメントの整数の ID。返信が答える先のリンクを作る。`screen` では NULL       |
-| `thread_node_id`     | text    | コメントが属するレビューのスレッドの ID。NULL を許す                                 |
-| `path`               | text    | コメントを付けたファイルのパス。NULL を許す                                          |
-| `line`               | integer | コメントを付けた行。NULL を許す                                                      |
-| `original_line`      | integer | コメントを付けた時点の行。NULL を許す                                                |
-| `start_line`         | integer | 複数行のコメントの先頭の行。NULL を許す                                              |
-| `diff_hunk`          | text    | コメントを付けた差分の断片。NULL を許す                                              |
-| `commit_oid`         | text    | コメントを付けたコミット。NULL を許す                                                |
-| `outdated`           | integer | コメントの行が古くなったか。0 か 1。NULL を許す                                      |
-| `commented_at`       | integer | コメントを書いた時刻。UTC のミリ秒（`timestamp_ms`）。`screen` では NULL             |
-| `reply_kind`         | text    | 修正の実行の答えの種類。値は `fix`、`answer`、`decline`。NULL なら、まだ答えていない |
-| `reply_body`         | text    | 答えの文。平文。NULL なら、まだ答えていない                                          |
-| `replied_at`         | integer | 答えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ答えていない              |
+| 列                   | 型      | 意味                                                                                         |
+| -------------------- | ------- | -------------------------------------------------------------------------------------------- |
+| `id`                 | text    | 主キー。NOT NULL                                                                             |
+| `change_request_id`  | text    | 属する依頼。NOT NULL。`change_requests.id` への外部キー                                      |
+| `position`           | integer | 依頼の中での並び順。NOT NULL。0 から始める                                                   |
+| `kind`               | text    | 種別。NOT NULL。値は `screen`、`conflict`、`review_comment`、`review`、`issue_comment`       |
+| `body`               | text    | 人が書いた文。NOT NULL。`screen` は、前後の空白を除いた文。`conflict` は、決まった文         |
+| `github_node_id`     | text    | GitHub のコメントの ID（GraphQL のノードの ID）。`screen` と `conflict` では NULL            |
+| `github_database_id` | integer | GitHub のコメントの整数の ID。返信が答える先のリンクを作る。`screen` と `conflict` では NULL |
+| `thread_node_id`     | text    | コメントが属するレビューのスレッドの ID。NULL を許す                                         |
+| `path`               | text    | コメントを付けたファイルのパス。NULL を許す                                                  |
+| `line`               | integer | コメントを付けた行。NULL を許す                                                              |
+| `original_line`      | integer | コメントを付けた時点の行。NULL を許す                                                        |
+| `start_line`         | integer | 複数行のコメントの先頭の行。NULL を許す                                                      |
+| `diff_hunk`          | text    | コメントを付けた差分の断片。NULL を許す                                                      |
+| `commit_oid`         | text    | コメントを付けたコミット。NULL を許す                                                        |
+| `outdated`           | integer | コメントの行が古くなったか。0 か 1。NULL を許す                                              |
+| `commented_at`       | integer | コメントを書いた時刻。UTC のミリ秒（`timestamp_ms`）。`screen` と `conflict` では NULL       |
+| `reply_kind`         | text    | 修正の実行の答えの種類。値は `fix`、`answer`、`decline`。NULL なら、まだ答えていない         |
+| `reply_body`         | text    | 答えの文。平文。NULL なら、まだ答えていない                                                  |
+| `replied_at`         | integer | 答えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ答えていない                      |
 
 - 人が頼んだことを、1件1行で持つ
   - 画面と CLI で打った依頼は、`screen` の1行になる
+  - 衝突の解消の依頼は、`conflict` の1行になる
+    - 文は、いつも同じ決まった文である
+    - 失敗した実行の依頼から、次の依頼へは持ち越さない
   - GitHub のコメントから受け取った依頼は、コメントごとに1行になる
-  - GitHub の列は、`screen` ではいつも NULL である
-    - `screen` 以外では、`github_node_id` と `github_database_id` と `commented_at` を必ず持つ
-    - 揃っていない行と、`screen` で値のある行は、正しくない行として、読み戻すときに弾く
+  - GitHub の列は、`screen` と `conflict` ではいつも NULL である
+    - それ以外では、`github_node_id` と `github_database_id` と `commented_at` を必ず持つ
+    - 揃っていない行と、`screen` か `conflict` で値のある行は、正しくない行として、読み戻すときに弾く
   - 本文と差分の断片は、GitHub が返した文のまま持つ
     - エージェントに渡すときに、決まった長さで切る
 - 並んでいる依頼には、中身を足せる

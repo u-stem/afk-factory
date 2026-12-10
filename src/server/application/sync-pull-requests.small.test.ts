@@ -73,6 +73,7 @@ function run(
     report: null,
     reportUnreadable: false,
     targetSha: null,
+    conflictHeadSha: null,
     workItemKind: "feature",
   };
 }
@@ -185,7 +186,11 @@ function setUp(options: Options = {}) {
         const state = options.states?.[number];
         if (state === undefined) return undefined;
         return state === "open"
-          ? { state, mergeable: options.mergeables?.[number] ?? "mergeable" }
+          ? {
+              state,
+              mergeable: options.mergeables?.[number] ?? "mergeable",
+              baseRefName: "main",
+            }
           : { state };
       },
     },

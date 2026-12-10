@@ -17,6 +17,7 @@ import {
 import {
   type LeakVerdict,
   scanCommits,
+  scanMergeCommit,
   scanPullRequestText,
 } from "@/server/application/scan-before-push";
 import {
@@ -235,6 +236,35 @@ export async function scanForLeaks(
     to: head,
   });
   failOnLeak(verdict);
+}
+
+/**
+ * push するきれいなマージのコミットの、生のオブジェクトを、秘密の値の走査にかける。
+ *
+ * マージのコミットは、範囲の走査(`scanForLeaks`)に入らない。作者の名前とメールアドレスは、利用者の設定から読むが、エージェントも書ける。
+ * そのため、読み方によらず、オブジェクトの全体を文として走査する。読めないか走査できなければ、`leak_scan_failed` にする。
+ * `enterCritical` より前に行う。走査の間も、一時停止と中止を受ける。
+ *
+ * @param context 検証を通った、衝突の解消の実行。
+ * @param sealed きれいなマージのコミット。複製にあること。
+ */
+export async function scanMergeCommitObject(
+  context: RunContext,
+  sealed: string,
+): Promise<void> {
+  const { deps, run } = context;
+  let object: string;
+  try {
+    object = await deps.git.readCommitObject(run.repository, sealed);
+  } catch (error) {
+    context.stop.check();
+    throw new RunFailure(
+      "leak_scan_failed",
+      `could not read the merge commit to scan it: ${String(error)}`,
+    );
+  }
+  context.stop.check();
+  failOnLeak(await scanMergeCommit(deps.leaks, context.stop, object));
 }
 
 // CI のパスのリンクの集合。リンクは、エージェントが変えられないよう、`configSha` のコミットと範囲の起点から読む(`readCiLinks`)。

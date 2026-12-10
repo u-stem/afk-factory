@@ -267,6 +267,14 @@ describe("the MCP entry with a real database", () => {
     expect(tools).toHaveLength(19);
   });
 
+  test("takes no entry kind of a change request in any tool", async () => {
+    const { tools } = await client.listTools();
+
+    expect(JSON.stringify(tools.map((tool) => tool.inputSchema))).not.toContain(
+      "conflict",
+    );
+  });
+
   test("adds a queued item that the list shows", async () => {
     const id = await addItem();
 

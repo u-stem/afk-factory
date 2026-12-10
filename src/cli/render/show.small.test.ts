@@ -967,9 +967,75 @@ describe("renderDetail", () => {
       expect(lines).toContain("PR が既定のブランチと衝突しています");
     });
 
-    test("tells how to solve the conflict", () => {
+    test("tells the command that asks for the resolution", () => {
+      const lines = show(
+        detail({
+          number: 16,
+          status: "in_review",
+          pullRequestConflicting: true,
+        }),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "  このままではマージできません。「afkctl resolve-conflict 16」を実行すると、ファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub か手元で解消して push することもできます。",
+      );
+    });
+
+    test("says nothing about the conflict while the resolution is asked for", () => {
+      const lines = show(
+        detail({
+          status: "in_review",
+          pullRequestConflicting: true,
+          changeRequest: {
+            entries: [
+              {
+                id: "e-1",
+                kind: "conflict",
+                github: null,
+                body: "PR と既定のブランチの衝突を解消してください。",
+                reply: null,
+              },
+            ],
+            requestedAt: "2026-12-07T03:00:00.000Z",
+          },
+        }),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).not.toContain("PR が既定のブランチと衝突しています");
+    });
+
+    test("tells the person to solve it by hand after the factory refused the conflict", () => {
       const lines = show(
         detail({ status: "in_review", pullRequestConflicting: true }),
+        [
+          run({
+            originRunId: "0192ce07-1111-7000-8000-000000000009",
+            result: "failed",
+            failureKind: "conflict_unsupported",
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "  ファクトリーでは解消できない種類の衝突です。GitHub か手元で衝突を解消して、PR のブランチに push してください。",
+      );
+    });
+
+    test("tells an item of the setup to solve the conflict by hand", () => {
+      const lines = show(
+        detail({
+          kind: "setup",
+          status: "in_review",
+          pullRequestConflicting: true,
+        }),
         [run()],
         [],
         PLAIN,

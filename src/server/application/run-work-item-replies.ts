@@ -5,12 +5,32 @@ import {
 import { entryRepliesPrompt } from "@/server/application/run-work-item-prompts";
 import {
   type ChangeRequest,
+  type ChangeRequestEntry,
   type ChangeRequestReplyKind,
+  CONFLICT_GONE_REPLY_BODY,
   FALLBACK_FIX_REPLY_BODY,
 } from "@/server/domain/change-request";
 
 // 答えを頼む回数。1回目が決まった形でなければ、もう1回だけ頼む。
 const MAX_ASKS = 2;
+
+// 保存する、中身1件の答え。
+// 衝突の解消の依頼の中身で、衝突がもうなかった(マージしなかった)ときは、エージェントの答えによらず、決まった文で答える。
+// 直したと言っても、直すものがなかったので、答えの種別も `answer` にする。
+function replyOf(
+  context: RunContext,
+  entry: ChangeRequestEntry,
+  kind: ChangeRequestReplyKind,
+  body: string,
+) {
+  return entry.kind === "conflict" && context.resolution === null
+    ? {
+        entryId: entry.id,
+        kind: "answer" as const,
+        body: CONFLICT_GONE_REPLY_BODY,
+      }
+    : { entryId: entry.id, kind, body };
+}
 
 /**
  * 修正の実行の作業の後に、依頼の中身ごとの答えを、エージェントに書かせて保存する。
@@ -19,6 +39,7 @@ const MAX_ASKS = 2;
  * 答えは、中身の番号が過不足なく揃った決まった形だけを受ける(`EntryRepliesFormat`)。形に沿わなければ、1回だけ頼み直す。
  * 2回とも形に沿わなければ、コミットがあるときは、すべての中身を「直した」(`fix`)にし、決まった文を答えにする。
  * コミットがないときは、答えが決まらないので、`no_commits` の失敗にする。何も保存しない。
+ * 衝突がもうなかった衝突の解消の依頼の中身には、エージェントの答えによらず、決まった文の `answer` を書く(`CONFLICT_GONE_REPLY_BODY`)。
  * 保存は、すべての中身を1つのトランザクションで書く。その後に実行が失敗しても、答えは残る。
  * すべての中身が答えを持っているとき(一時停止から再開した実行)は、頼まずに、保存した答えを返す。
  *
@@ -52,7 +73,7 @@ export async function recordEntryReplies(
       const draft = drafts?.[index];
       return draft === undefined
         ? []
-        : [{ entryId: entry.id, kind: draft.kind, body: draft.body }];
+        : [replyOf(context, entry, draft.kind, draft.body)];
     });
     if (replies.length === entries.length) {
       deps.changeRequests.recordReplies(replies, deps.clock.now());
@@ -65,13 +86,9 @@ export async function recordEntryReplies(
       "the agent made no commits and did not answer the request in the expected form",
     );
   }
-  deps.changeRequests.recordReplies(
-    entries.map((entry) => ({
-      entryId: entry.id,
-      kind: "fix",
-      body: FALLBACK_FIX_REPLY_BODY,
-    })),
-    deps.clock.now(),
+  const fallback = entries.map((entry) =>
+    replyOf(context, entry, "fix", FALLBACK_FIX_REPLY_BODY),
   );
-  return entries.map(() => "fix");
+  deps.changeRequests.recordReplies(fallback, deps.clock.now());
+  return fallback.map((reply) => reply.kind);
 }

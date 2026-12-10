@@ -57,6 +57,7 @@ const HELD: Run = {
   report: null,
   reportUnreadable: false,
   targetSha: null,
+  conflictHeadSha: null,
 };
 
 function entry(

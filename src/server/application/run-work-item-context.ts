@@ -31,11 +31,14 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type { RunControl, RunStop } from "@/server/application/run-control";
 import type {
   MergedExtensions,
   StageExtensions,
 } from "@/server/domain/extension";
+import type { MergeIdentity } from "@/server/domain/merge-commit";
+import type { MergeConflict } from "@/server/domain/merge-conflict";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
 import type { WorkItem } from "@/server/domain/work-item";
 
@@ -72,6 +75,8 @@ export type RunWorkItemDeps = {
   readonly cleanups: Pick<RunCleanupRepository, "schedule" | "take">;
   /** 実行の流れを、一時停止と中止で止める。 */
   readonly control: Pick<RunControl, "begin">;
+  /** 衝突の解消を push した後に、PR の衝突の印を外す。GitHub が計算を終えるのを待たずに、確認待ちの項目の知らせを消すため。 */
+  readonly pullRequestConflicts: Pick<PullRequestConflicts, "set">;
   /** 区切りの名前に付ける、推測できない値を作る。 */
   readonly ids: IdGenerator;
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
@@ -200,6 +205,26 @@ export type PinnedExtension = {
   readonly sha: string;
 };
 
+/**
+ * 衝突の解消の実行が、ファクトリーの自動のマージを足場にしているときの、そのマージの材料。
+ *
+ * 実行の行(`Run`)は、流れを始めた時の行なので、準備で書いた値は古い。
+ * そのため、準備で決めた値を、ここで持ち回る。再開のときは、実行の行から読み直す。
+ */
+export type ConflictResolutionContext = {
+  /** マージする前の、PR のブランチの先頭(`conflict_head_sha`)。きれいなマージのコミットの第1の親になる。 */
+  readonly headSha: string;
+  /** マージした、既定のブランチの先頭(`target_sha`)。きれいなマージのコミットの第2の親になる。 */
+  readonly targetSha: string;
+  /** 自動のマージが、衝突と判定したもの。 */
+  readonly conflicts: readonly MergeConflict[];
+  /**
+   * きれいなマージのコミットの作者にする、利用者の git の名前とメールアドレス。
+   * 設定のファイルはエージェントも書けるので、エージェントを起こす前の準備で読んだ値を持ち回る。再開のときは、読み直す。
+   */
+  readonly identity: MergeIdentity;
+};
+
 /** 1つの実行の、準備で決まった値。手順ごとの関数が受け取る。 */
 export type RunContext = {
   readonly deps: RunWorkItemDeps;
@@ -227,6 +252,11 @@ export type RunContext = {
   readonly config: RepoConfig | null;
   /** プロダクトの拡張リポジトリと、そのコミット。結んでいないプロダクトと、プロダクトのない項目は null。 */
   readonly extension: PinnedExtension | null;
+  /**
+   * 衝突の解消のために、ファクトリーが自動でマージしたコミットを足場にする実行の、マージの材料。
+   * このとき、範囲の起点(`base`)は、そのマージのコミットである。ほかの実行は null。
+   */
+  readonly resolution: ConflictResolutionContext | null;
   /** 渡した拡張の記録。 */
   readonly record: MergedExtensions["record"];
   readonly usage: RunUsage;

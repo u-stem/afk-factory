@@ -1,0 +1,87 @@
+import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
+import type { Clock } from "@/server/application/ports/clock";
+import type { IdGenerator } from "@/server/application/ports/id-generator";
+import type { RunRepository } from "@/server/application/ports/run-repository";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import { queueEntry } from "@/server/application/queue-change-request";
+import {
+  asksToResolveConflict,
+  type ChangeRequestRefusal,
+  CONFLICT_ENTRY_BODY,
+  judgeChangeRequest,
+} from "@/server/domain/change-request";
+
+type RequestConflictResolutionResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: "not_found" }
+  | {
+      readonly ok: false;
+      readonly reason: ChangeRequestRefusal | "not_conflicting";
+    };
+
+export type RequestConflictResolution = (
+  workItemId: string,
+) => RequestConflictResolutionResult;
+
+/**
+ * 確認待ちの作業項目の PR の、既定のブランチとの衝突を、ファクトリーに解消してもらう依頼を出すユースケースを作る。
+ *
+ * 依頼の中身は、衝突の解消の依頼(`conflict`)の1件で、文は決まっている(`CONFLICT_ENTRY_BODY`)。
+ * 修正依頼を出す操作(`createRequestChanges`)と同じに、並んでいる依頼があれば末尾に足し、なければ新しい依頼を作って、着手の確かめを促す。
+ * 実行の準備が、既定のブランチを取り込み、衝突を解消させる(`docs/factory/pipeline.md` の「衝突の解消の準備」)。
+ * 並べられるのは、PR を作った実行に、衝突の印が付いているときだけである。印は、PR の取り込みが GitHub を読んで付ける。
+ * 並んでいる依頼に、衝突の解消の依頼が既にあるときは、足さずに成功にする。文が決まっていて、2回頼む意味がないため。
+ * 実行を始めた依頼は、並んでいる依頼ではない。失敗して確認待ちに戻り、まだ衝突していれば、もう一度頼める。
+ * 実行が動いている間は、項目が確認待ちでないので、断る。
+ * 確かめと書き込みの間に await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
+ *
+ * @param deps 作業項目、実行、修正依頼の保存先と、衝突の印の置き場と、時刻と ID の ports、並べた後に着手の確かめを促す関数。
+ * @returns 項目がないか消してあれば `not_found` を、受けられなければ `ChangeRequestRefusal` の理由を、衝突していなければ `not_conflicting` を、並べたか、もう並んでいれば成功を返す関数。
+ */
+export function createRequestConflictResolution(deps: {
+  readonly workItems: Pick<WorkItemRepository, "findById">;
+  readonly runs: Pick<RunRepository, "listInReview" | "findById">;
+  readonly conflicts: Pick<PullRequestConflicts, "has">;
+  readonly changeRequests: Pick<
+    ChangeRequestRepository,
+    | "add"
+    | "appendToQueued"
+    | "findQueued"
+    | "listMarksByPullRequest"
+    | "findByRunId"
+  >;
+  readonly clock: Clock;
+  readonly idGenerator: IdGenerator;
+  /** 新しい依頼を並べた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
+  readonly onMayStart: () => void;
+}): RequestConflictResolution {
+  return (workItemId) => {
+    const item = deps.workItems.findById(workItemId);
+    if (item === undefined) return { ok: false, reason: "not_found" };
+    const refusal = judgeChangeRequest(item);
+    if (!refusal.ok) return refusal;
+    // 新しい順に並ぶので、項目ごとに最初の実行が、PR を作った実行である。
+    const origin = deps.runs
+      .listInReview()
+      .find((run) => run.workItemId === workItemId);
+    // 確認待ちなのに PR を作った実行がない行は、依頼の結び先がない。確認待ちでないものとして断る。
+    if (origin === undefined) {
+      return { ok: false, reason: "not_change_requestable" };
+    }
+    if (!deps.conflicts.has(origin.id)) {
+      return { ok: false, reason: "not_conflicting" };
+    }
+    const queued = deps.changeRequests.findQueued(workItemId);
+    if (queued !== undefined && asksToResolveConflict(queued.entries)) {
+      return { ok: true };
+    }
+    // 決まりに合うと分かってから、ID を使う。
+    return queueEntry(deps, workItemId, origin.id, {
+      id: deps.idGenerator.generate(),
+      kind: "conflict",
+      github: null,
+      body: CONFLICT_ENTRY_BODY,
+    });
+  };
+}

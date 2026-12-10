@@ -56,6 +56,7 @@ const HELD: Run = {
   report: null,
   reportUnreadable: false,
   targetSha: null,
+  conflictHeadSha: null,
 };
 
 // 記録した先頭を持たない保存先。

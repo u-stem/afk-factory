@@ -178,6 +178,7 @@ describe("afkctl __complete", () => {
 
     test.each([
       ["request-changes", "in-review-item"],
+      ["resolve-conflict", "in-review-item"],
       ["withdraw-change-request", "in-review-item"],
       ["close-and-retry", "in-review-item"],
     ] as const)("completes %s with the kind %s", (name, kind) => {

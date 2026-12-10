@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import type { NewChangeRequest } from "@/server/application/ports/change-request-repository";
-import type { GithubEntryOrigin } from "@/server/domain/change-request";
+import {
+  CONFLICT_ENTRY_BODY,
+  type GithubEntryOrigin,
+} from "@/server/domain/change-request";
 import {
   type AppDatabase,
   openDatabase,
@@ -550,11 +553,33 @@ describe("listMarksByPullRequest", () => {
     expect(
       requests
         .listMarksByPullRequest("item-a", "run-of-item-a")
-        .map(({ id, hasScreen }) => ({ id, hasScreen })),
+        .map(({ id, hasHumanEntry }) => ({ id, hasHumanEntry })),
     ).toEqual([
-      { id: "comments", hasScreen: false },
-      { id: "typed", hasScreen: true },
+      { id: "comments", hasHumanEntry: false },
+      { id: "typed", hasHumanEntry: true },
     ]);
+  });
+
+  test("tells a request that holds a conflict entry as asked by a human", () => {
+    const requests = repository();
+    requests.add(
+      request("conflict", {
+        entries: [
+          {
+            id: "entry-of-conflict",
+            kind: "conflict",
+            github: null,
+            body: CONFLICT_ENTRY_BODY,
+          },
+        ],
+      }),
+    );
+
+    expect(
+      requests
+        .listMarksByPullRequest("item-a", "run-of-item-a")
+        .map((mark) => mark.hasHumanEntry),
+    ).toEqual([true]);
   });
 
   test("tells a request that holds both kinds of entries as typed", () => {
@@ -569,7 +594,7 @@ describe("listMarksByPullRequest", () => {
     expect(
       requests
         .listMarksByPullRequest("item-a", "run-of-item-a")
-        .map((mark) => mark.hasScreen),
+        .map((mark) => mark.hasHumanEntry),
     ).toEqual([true]);
   });
 
@@ -759,6 +784,56 @@ describe("recordReplies", () => {
 
     expect(() => requests.findQueued("item-a")).toThrow(
       "Invalid change request entry row entry-of-req-1: github columns on a screen entry",
+    );
+  });
+
+  test("reads back a conflict entry without GitHub columns", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          {
+            id: "entry-1",
+            kind: "conflict",
+            github: null,
+            body: CONFLICT_ENTRY_BODY,
+          },
+        ],
+      }),
+    );
+
+    expect(requests.findQueued("item-a")?.entries).toEqual([
+      {
+        id: "entry-1",
+        kind: "conflict",
+        github: null,
+        body: CONFLICT_ENTRY_BODY,
+        reply: null,
+      },
+    ]);
+  });
+
+  test("stops on a conflict row that has GitHub columns", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          {
+            id: "entry-1",
+            kind: "conflict",
+            github: null,
+            body: CONFLICT_ENTRY_BODY,
+          },
+        ],
+      }),
+    );
+    db.update(changeRequestEntries)
+      .set({ githubNodeId: "IC_1" })
+      .where(sql`id = 'entry-1'`)
+      .run();
+
+    expect(() => requests.findQueued("item-a")).toThrow(
+      "Invalid change request entry row entry-1: github columns on a conflict entry",
     );
   });
 

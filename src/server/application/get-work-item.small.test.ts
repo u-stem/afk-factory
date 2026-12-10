@@ -101,6 +101,7 @@ const RUN: Run = {
   report: null,
   reportUnreadable: false,
   targetSha: null,
+  conflictHeadSha: null,
 };
 
 type Mark = ReturnType<StartBlocks["get"]>;

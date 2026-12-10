@@ -15,6 +15,7 @@ import { failure, usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import { createItemResolver, nameOf, resolveItems } from "@/cli/resolve";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
+import { resolutionConflictText } from "@/shared/action-conflict-text";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 // 今の状態では修正依頼を受けられないときの文。サーバーが返す理由の名前から選ぶ。
@@ -129,4 +130,44 @@ export const withdrawChangeRequestCommand: CommandSpec = {
     ["afkctl withdraw-change-request 16", "並んでいる依頼を、取り下げる"],
   ],
   run: runWithdraw,
+};
+
+async function runResolveConflict(
+  args: ParsedArgs,
+  context: Context,
+): Promise<void> {
+  const ref = takeOne(resolveConflictCommand, args.positionals);
+  const item = await createItemResolver(context.api).resolve(ref);
+  const result = await context.api.resolveConflict(item.id);
+  switch (result.kind) {
+    case "not_found":
+      throw itemNotFound();
+    case "conflict":
+      throw failure(
+        resolutionConflictText(result.reason),
+        `今の状態: ${STATUS_LABELS[item.status]}`,
+      );
+    case "ok":
+      println(context, `${nameOf(item)}の、衝突の解消を頼みました。`);
+      advise(
+        context,
+        `実行の枠が空くと、既定のブランチを取り込んで解消します。取り下げるには: afkctl withdraw-change-request ${item.number}`,
+      );
+  }
+}
+
+/** PR が既定のブランチと衝突している項目に、衝突の解消を頼むコマンド。 */
+export const resolveConflictCommand: CommandSpec = {
+  name: "resolve-conflict",
+  group: "状態を変える",
+  summary: "確認待ちの PR の、既定のブランチとの衝突の解消を頼む",
+  positionals: [{ name: "項目", candidates: "in-review-item" }],
+  options: {},
+  examples: [
+    [
+      "afkctl resolve-conflict 16",
+      "枠が空いたら、既定のブランチを取り込んで衝突を解消し、PR に push する",
+    ],
+  ],
+  run: runResolveConflict,
 };

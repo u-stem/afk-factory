@@ -83,6 +83,7 @@ function run(id: string, prNumber: number | null = 7): InReviewRun {
     report: null,
     reportUnreadable: false,
     targetSha: null,
+    conflictHeadSha: null,
     workItemKind: "feature",
   };
 }
@@ -159,7 +160,7 @@ function setUp(options: Options = {}) {
         phase = "stated";
         return "status" in options
           ? options.status
-          : { state: "open", mergeable: "mergeable" };
+          : { state: "open", mergeable: "mergeable", baseRefName: "main" };
       },
       close: async (input) => {
         steps.push(`close ${input.fullName}#${input.number}`);

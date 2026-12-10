@@ -191,6 +191,7 @@ describe.each(BASHES)("the script for bash (%s), run", (_name, shellPath) => {
     expect((await candidates("re")).toSorted()).toEqual([
       "release",
       "request-changes",
+      "resolve-conflict",
       "restore",
       "resume",
       "retry",

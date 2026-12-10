@@ -742,7 +742,7 @@ async function waitForQueuedEntries(
  *    - store-site の初期設定の項目は、止める項目と進行中の項目を足す前に流し、設定のファイルを足して、確認待ちになるのを待つ
  *    - 偽の gh の置き場に、その PR を衝突していると書く
  * 6. サーバーを起動し直し、起動の直後の PR の取り込みで、完了と中止になるのを待ち、マージした PR の人のコミットが1つと数えられたことを API で確かめる
- *    - 初期設定の項目に、PR が衝突している印が付くのも待つ
+ *    - 初期設定の項目と、`conflict` に、PR が衝突している印が付くのも待つ
  *    - 閉じた PR の項目に、閉じた理由（方針違い）を付ける
  * 7. 失敗した項目をやり直し、自動進行を始める
  *    - やり直した項目は、もう一度失敗する
@@ -754,11 +754,15 @@ async function waitForQueuedEntries(
  *
  * 5 で最後の項目を保留にした後に、MCP の入口から、保留の項目を1件足す。「追加元」の行を撮るため。
  *
+ * その後に、PR が衝突している実装の項目（`conflict`）を、最後に足す。ほかの項目の番号と、文書の画像の行を、動かさないため。
+ * 足す前に、着手できる待機中の項目を保留にし、この項目だけを先に流して確認待ちにする。PR を衝突していると書いて、保留を解く。
+ *
  * 最後に、`revision` に GitHub のコメントを受け取らせ、続けて画面から修正の依頼を足す。
  * 止められるまで動く `running` が枠を取っているので、依頼は並んだまま残る。
  * 起動し直すと `running` を失うので、60 秒ごとの取り込みの回を待って、コメントを受け取らせる。
  * 返す `startRevision` は、`running` を一時停止して枠を空け、並んでいる依頼を始めさせる。依頼の実行は、止められるまで動く。
  * 修正の実行が進行中の画面は、`running` と同時には作れないので、ほかの画面を撮り終えた後に呼ぶ。
+ * 呼ぶと、修正の実行が枠を取った後に、`conflict` の衝突の解消を頼む。依頼は並んだまま残り、頼んだ後の知らせを撮れる。
  *
  * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行も2回になる。
  *
@@ -1021,6 +1025,41 @@ export async function seedAndRun(input: {
   // MCP の入口から、保留で1件足す。詳細の「追加元」の行を撮るため。最後に足すので、一覧の保留の区切りの末尾に並ぶ。
   const mcpItem = await addThroughMcp(url, MCP_WORK_ITEM);
 
+  // PR が衝突している実装の項目は、最後に足す。ほかの項目の番号と、文書の画像の行を、動かさないため。
+  // 足す前に、着手できる待機中の項目を保留にする。この項目だけを先に流して、確認待ちにする(初期設定の項目と同じ)。
+  // 保留を解くと、並びは保留にする前の位置のままなので、後の着手の順は変わらない。
+  const startable = [
+    paused,
+    canceled,
+    running,
+    ...others.filter((id) => id !== held),
+  ];
+  for (const id of startable) {
+    await send(url, "POST", `api/work-items/${id}/hold`, {});
+  }
+  const conflict = await add(STORE_WORK_ITEMS.conflict);
+  await send(url, "PATCH", "api/factory/settings", { autoRun: true });
+  const conflictSettled = await waitFor(
+    url,
+    "the implementation item to be in review",
+    [
+      {
+        label: "item whose pull request is to conflict",
+        id: conflict,
+        status: "in_review",
+      },
+    ],
+  );
+  await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  // 実装の項目の PR も、衝突しているものとして答えさせる。「衝突の解消を頼む」を撮るため。
+  await Bun.write(
+    join(input.fakes.ghState, `pr-${prNumberOf(conflictSettled, conflict)}`),
+    "CONFLICTING",
+  );
+  for (const id of startable) {
+    await send(url, "POST", `api/work-items/${id}/release`, {});
+  }
+
   // PR の状態は、起動の直後に取り込む。次の取り込みは5分後なので、起動し直して早める。
   url = await input.restart();
   await waitFor(url, "the pull requests to be synced", [
@@ -1029,6 +1068,12 @@ export async function seedAndRun(input: {
     {
       label: "setup item with a conflicting pull request",
       id: setup,
+      status: "in_review",
+      pullRequestConflicting: true,
+    },
+    {
+      label: "implementation item with a conflicting pull request",
+      id: conflict,
       status: "in_review",
       pullRequestConflicting: true,
     },
@@ -1146,6 +1191,19 @@ export async function seedAndRun(input: {
         phase: "implementing",
       },
     ]);
+    // 修正の実行が枠を取っているので、衝突の解消の依頼は並んだまま残る。頼んだ後の知らせを撮るため。
+    await send(
+      url,
+      "POST",
+      `api/work-items/${conflict}/conflict-resolution`,
+      {},
+    );
+    await waitForQueuedEntries(
+      url,
+      "the conflict resolution to queue",
+      conflict,
+      1,
+    );
   };
 
   return {
@@ -1178,6 +1236,7 @@ export async function seedAndRun(input: {
       investigationDoneItem: investigationDone,
       investigationLongItem: investigationLong,
       investigationBrokenItem: investigationBroken,
+      conflictItem: conflict,
     },
   };
 }

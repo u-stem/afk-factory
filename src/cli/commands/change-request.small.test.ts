@@ -191,6 +191,83 @@ describe("afkctl request-changes", () => {
   });
 });
 
+const RESOLVE = `POST /api/work-items/${ITEM.id}/conflict-resolution`;
+
+describe("afkctl resolve-conflict", () => {
+  test("asks for the resolution and tells what happens next", async () => {
+    const result = await cli(["resolve-conflict", "16"], {
+      ...LISTS,
+      [RESOLVE]: noContent(),
+    });
+
+    expect([result.code, result.stdout, result.stderr]).toEqual([
+      0,
+      "#16 「ログインを直す」の、衝突の解消を頼みました。\n",
+      "実行の枠が空くと、既定のブランチを取り込んで解消します。取り下げるには: afkctl withdraw-change-request 16\n",
+    ]);
+  });
+
+  test("sends no content", async () => {
+    const result = await cli(["resolve-conflict", "16"], {
+      ...LISTS,
+      [RESOLVE]: noContent(),
+    });
+
+    expect(result.calls.at(-1)?.body).toEqual({});
+  });
+
+  test("exits with 2 when no item is given", async () => {
+    const result = await cli(["resolve-conflict"], LISTS);
+
+    expect(result.code).toBe(2);
+  });
+
+  test("exits with 1 when the item is gone", async () => {
+    const result = await cli(["resolve-conflict", "16"], {
+      ...LISTS,
+      [RESOLVE]: json({ error: "Not Found" }, 404),
+    });
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      1,
+      "afkctl: この項目は見つかりません。",
+    ]);
+  });
+
+  test.each([
+    ["not_conflicting", "PR は、既定のブランチと衝突していません。"],
+    ["not_change_requestable", "この項目は今、衝突の解消を頼めません。"],
+    [
+      "setup_not_change_requestable",
+      "初期設定の項目には、衝突の解消を頼めません。",
+    ],
+    [
+      "change_request_full",
+      "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度頼んでください。",
+    ],
+    ["not_resumable", "この項目は今、衝突の解消を頼めません。"],
+  ])("words the refusal for %s", async (reason, message) => {
+    const result = await cli(["resolve-conflict", "16"], {
+      ...LISTS,
+      [RESOLVE]: conflict(reason),
+    });
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      `afkctl: ${message}\n  今の状態: 確認待ち\n`,
+    ]);
+  });
+
+  test("fails on an answer it does not know", async () => {
+    const result = await cli(["resolve-conflict", "16"], {
+      ...LISTS,
+      [RESOLVE]: json({ error: "x" }, 500),
+    });
+
+    expect(result.code).toBe(1);
+  });
+});
+
 describe("afkctl withdraw-change-request", () => {
   test("withdraws the queued request", async () => {
     const result = await cli(["withdraw-change-request", "16"], {

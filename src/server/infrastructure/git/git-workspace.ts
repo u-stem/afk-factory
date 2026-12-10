@@ -13,9 +13,16 @@ import { dirname, join, posix } from "node:path";
 import type {
   BlobRead,
   GitWorkspace,
+  MergeForResolution,
+  SealMergeInput,
   TreeDiffEntry,
   TreeEntry,
 } from "@/server/application/ports/git-workspace";
+import {
+  isSafeBranchName,
+  type MergeIdentity,
+  parseMergeIdentity,
+} from "@/server/domain/merge-commit";
 import { isFullName } from "@/server/domain/repository-name";
 import {
   cloneDir,
@@ -30,11 +37,18 @@ import {
   splitNul,
   treeDiffEntries,
 } from "@/server/infrastructure/git/diff-output";
+import { TEMPLATE_COMMIT_IDENTITY } from "@/server/infrastructure/git/git-extension-template";
+import {
+  isAtLeast,
+  MERGE_TREE_WRITE_TREE_VERSION,
+  parseGitVersion,
+} from "@/server/infrastructure/git/git-version";
 import {
   ISOLATED_GIT_ENV,
   writeIsolatedView,
 } from "@/server/infrastructure/git/isolated-view";
 import { parseBranchLog } from "@/server/infrastructure/git/log-output";
+import { parseMergeTreeOutput } from "@/server/infrastructure/git/merge-tree-output";
 import {
   FACTORY_GIT_CONFIG,
   gitEnv,
@@ -86,6 +100,8 @@ function rawDiffArgs(from: string, to: string): string[] {
 type GitCall = {
   // bare の複製で動かすときの、その場所。
   readonly gitDir?: string;
+  // `-c <名前>=<値>` で足す設定。複製と利用者の設定を読ませずに、動きを決めるときに使う。
+  readonly config?: readonly string[];
   // worktree で動かすときの、その場所。
   readonly cwd?: string;
   readonly remote?: boolean;
@@ -110,9 +126,30 @@ function requireCommitSha(...shas: readonly string[]): void {
   }
 }
 
-// 作業ブランチの名前の、受ける形。英数字で始まり、英数字と `.` `_` `/` `-` だけを使う。
-// オプションとも、参照の式とも、読み違えない形に絞る。ファクトリーが付ける名前は、この形に収まる。
-const BRANCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+// 衝突の解消のマージ(`git merge-tree`)の動きを決める設定。
+// 複製と利用者の設定は読まないので、既定がそのまま効く。版で既定が変わっても、結果が変わらないよう、明示する。
+// 衝突の印は、2つの側だけを書く形(`merge`)にする。ディレクトリの名前の変更は、動かさず、衝突として知らせる。
+const MERGE_CONFIG = [
+  "merge.conflictStyle=merge",
+  "merge.directoryRenames=conflict",
+  "merge.renames=true",
+  "merge.renormalize=false",
+  "merge.renameLimit=7000",
+];
+
+// 衝突の解消の作業の起点(M0)の題。push しないコミットなので、決まった文にする。
+const RESOLUTION_BASE_MESSAGE =
+  "Merge the target into the head for the resolution of the conflict";
+
+// 作業の起点(M0)の作者とコミッターと日時。利用者の名前を残さず、同じ入力から同じコミットにするため、決まった値にする。
+const RESOLUTION_BASE_ENV: Readonly<Record<string, string>> = {
+  GIT_AUTHOR_NAME: TEMPLATE_COMMIT_IDENTITY.name,
+  GIT_AUTHOR_EMAIL: TEMPLATE_COMMIT_IDENTITY.email,
+  GIT_COMMITTER_NAME: TEMPLATE_COMMIT_IDENTITY.name,
+  GIT_COMMITTER_EMAIL: TEMPLATE_COMMIT_IDENTITY.email,
+  GIT_AUTHOR_DATE: "@0 +0000",
+  GIT_COMMITTER_DATE: "@0 +0000",
+};
 
 function failureDetail(
   subcommand: string,
@@ -230,6 +267,7 @@ export function createGitWorkspace(options: {
         "git",
         ...(call.gitDir === undefined ? [] : [`--git-dir=${call.gitDir}`]),
         ...FACTORY_GIT_CONFIG,
+        ...(call.config ?? []).flatMap((setting) => ["-c", setting]),
         ...(call.remote === true ? REMOTE_AUTH : []),
         subcommand,
         ...args,
@@ -493,6 +531,203 @@ export function createGitWorkspace(options: {
     };
   }
 
+  // 利用者自身の git の名前とメールアドレスを、利用者の設定(`--global`)だけから読む。
+  // 複製の設定は読まない。エージェントが複製に書けるため。
+  // `--global` は、利用者の設定のファイルを読み、`includeIf` と `include` が指す別のファイルは読まない(`--no-includes`)。
+  // どちらかがないか、受けない形なら、マージのコミットの作者を決められないので、例外にする。
+  async function readIdentity(): Promise<MergeIdentity> {
+    const readKey = async (key: string): Promise<string> => {
+      const result = await attempt(
+        "config",
+        ["--global", "--no-includes", "--get", key],
+        {},
+      );
+      return result.ok ? result.stdout : "";
+    };
+    const identity = parseMergeIdentity(
+      await readKey("user.name"),
+      await readKey("user.email"),
+    );
+    if (identity === undefined) {
+      throw new Error(
+        "the git name or email of the user is not set or not usable (user.name and user.email in the global git config)",
+      );
+    }
+    return identity;
+  }
+
+  // 複製のオブジェクトを読み書きする、参照のない一時のリポジトリで動かす git の呼び出し。
+  // オブジェクトは複製に直接書く(`intoClone`)。一時のリポジトリは、終わったら消えるため。
+  // 複製が他のリポジトリのオブジェクトを借りていれば、書かない(`sync` と同じ理由)。
+  function writingCall(repo: string, view: string): GitCall {
+    if (hasAlternates(repo)) throw new Error(ALTERNATES_DETAIL);
+    return { gitDir: view, env: { ...ISOLATED_GIT_ENV, ...intoClone(repo) } };
+  }
+
+  async function mergeForResolution(
+    fullName: string,
+    head: string,
+    target: string,
+  ): Promise<MergeForResolution> {
+    requireCommitSha(head, target);
+    const repo = clonePath(fullName);
+    return inView(fullName, async (view) => {
+      const call = writingCall(repo, view);
+      // 衝突の印の名前は、引数の名前である。ブランチの名前ではなく、SHA を渡して、SHA にする。
+      const merged = await finished(
+        "merge-tree",
+        ["--write-tree", "-z", head, target],
+        { ...call, config: MERGE_CONFIG },
+      );
+      // 衝突なしなら 0、衝突があれば 1 で終わる。ほかの終わりは、git の失敗である。
+      // 複製にないコミットや、コミットでない引数も 1 で終わるが、そのときの標準出力は空である。衝突は、必ず木の ID を出す。
+      const failed =
+        (merged.exitCode !== 0 && merged.exitCode !== 1) ||
+        (merged.exitCode === 1 && merged.stdout === "");
+      if (failed) throw new Error(failureDetail("merge-tree", merged));
+      const output = parseMergeTreeOutput(merged.stdout, merged.exitCode === 0);
+      if (output.kind === "clean") return { kind: "clean" };
+      if (output.kind === "unsupported") return output;
+      const mergeCommit = (
+        await must(
+          "commit-tree",
+          [
+            "-p",
+            head,
+            "-p",
+            target,
+            "-m",
+            RESOLUTION_BASE_MESSAGE,
+            output.tree,
+          ],
+          { ...call, env: { ...call.env, ...RESOLUTION_BASE_ENV } },
+        )
+      ).trim();
+      requireCommitSha(mergeCommit);
+      return { kind: "conflicts", mergeCommit, conflicts: output.conflicts };
+    });
+  }
+
+  async function sealMerge(
+    fullName: string,
+    input: SealMergeInput,
+  ): Promise<string> {
+    const { head, previousHead, target, defaultBranch, branch, at } = input;
+    requireCommitSha(head, previousHead, target);
+    // 題に書く名前は、引数にも題にも入る。オプションや式と読み違えない形に絞る。
+    for (const name of [defaultBranch, branch]) {
+      if (!isSafeBranchName(name))
+        throw new Error(`invalid branch name: ${name}`);
+    }
+    if (!Number.isFinite(at.getTime()) || at.getTime() < 0) {
+      throw new Error(`invalid date: ${String(at.getTime())}`);
+    }
+    const identity = parseMergeIdentity(input.author.name, input.author.email);
+    if (identity === undefined) throw new Error("invalid author of the merge");
+    const repo = clonePath(fullName);
+    const date = `@${Math.floor(at.getTime() / 1000)} +0000`;
+    return inView(fullName, async (view) => {
+      const call = writingCall(repo, view);
+      const headTree = (
+        await must("rev-parse", ["--verify", `${head}^{tree}`], call)
+      ).trim();
+      const sealed = (
+        await must(
+          "commit-tree",
+          [
+            "-p",
+            previousHead,
+            "-p",
+            target,
+            "-m",
+            `Merge branch '${defaultBranch}' into ${branch}`,
+            headTree,
+          ],
+          {
+            ...call,
+            env: {
+              ...call.env,
+              GIT_AUTHOR_NAME: identity.name,
+              GIT_AUTHOR_EMAIL: identity.email,
+              GIT_COMMITTER_NAME: identity.name,
+              GIT_COMMITTER_EMAIL: identity.email,
+              GIT_AUTHOR_DATE: date,
+              GIT_COMMITTER_DATE: date,
+            },
+          },
+        )
+      ).trim();
+      requireCommitSha(sealed);
+      const sealedTree = (
+        await must("rev-parse", ["--verify", `${sealed}^{tree}`], call)
+      ).trim();
+      if (sealedTree !== headTree) {
+        throw new Error(
+          "the tree of the merge commit is not the tree of the head",
+        );
+      }
+      return sealed;
+    });
+  }
+
+  // 木の全体から、自動のマージが書いた衝突の印の行を持つファイルを探す。
+  // 印の行は、名前が SHA で、名前の後ろは、なし、改行コード、`:<パス>`のどれか(名前の変更を伴う衝突)である。
+  // パターンに入れる SHA は、16 進だけに絞ってあるので、正規表現の記号を含まない。
+  async function conflictMarkerPaths(
+    fullName: string,
+    commit: string,
+    ours: string,
+    theirs: string,
+  ): Promise<readonly string[]> {
+    requireCommitSha(commit, ours, theirs);
+    return inView(fullName, async (view) => {
+      // 見つかれば 0、見つからなければ 1 で終わる。ほかの終わりは、git の失敗である。
+      // `-a` で、バイナリのファイルもテキストとして探す。`-z` で、パスを NUL で区切る。
+      const outcome = await finished(
+        "grep",
+        [
+          "-l",
+          "-z",
+          "-a",
+          "-E",
+          "-e",
+          `^<<<<<<< ${ours}([:[:space:]].*)?$`,
+          "-e",
+          `^>>>>>>> ${theirs}([:[:space:]].*)?$`,
+          commit,
+          "--",
+        ],
+        { gitDir: view, env: ISOLATED_GIT_ENV },
+      );
+      if (outcome.exitCode === 1) return [];
+      if (outcome.exitCode !== 0) {
+        throw new Error(failureDetail("grep", outcome));
+      }
+      // 出力の項目は `<コミット>:<パス>`。
+      return splitNul(outcome.stdout).map((entry) =>
+        entry.slice(commit.length + 1),
+      );
+    });
+  }
+
+  // コミットの生のオブジェクトを、参照のない一時のリポジトリから、SHA だけで読む。
+  async function readCommitObject(
+    fullName: string,
+    sha: string,
+  ): Promise<string> {
+    requireCommitSha(sha);
+    return inView(fullName, (view) =>
+      must("cat-file", ["commit", sha], {
+        gitDir: view,
+        env: ISOLATED_GIT_ENV,
+      }),
+    );
+  }
+
+  async function version() {
+    return parseGitVersion(await must("version", [], {}));
+  }
+
   async function treeDiff(
     fullName: string,
     from: string,
@@ -666,7 +901,7 @@ export function createGitWorkspace(options: {
     async restoreWorktree(fullName, path, branch, sha) {
       // 引数をオプションと読ませないため、SHA とブランチの名前の形だけを受ける。
       if (!COMMIT_SHA.test(sha)) throw new Error(`invalid commit sha: ${sha}`);
-      if (!BRANCH_NAME.test(branch)) {
+      if (!isSafeBranchName(branch)) {
         throw new Error(`invalid branch name: ${branch}`);
       }
       const repo = clonePath(fullName);
@@ -916,6 +1151,18 @@ export function createGitWorkspace(options: {
     },
 
     treeDiff,
+
+    mergeForResolution,
+
+    sealMerge,
+    readIdentity,
+    readCommitObject,
+
+    conflictMarkerPaths,
+
+    async supportsMergeResolution() {
+      return isAtLeast(await version(), MERGE_TREE_WRITE_TREE_VERSION);
+    },
 
     async listSymlinks(fullName, sha) {
       requireCommitSha(sha);

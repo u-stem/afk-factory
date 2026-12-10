@@ -1,15 +1,14 @@
-import { carriedEntries } from "@/server/application/carried-entries";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { queueEntry } from "@/server/application/queue-change-request";
 import {
   type ChangeRequestRefusal,
   judgeChangeRequest,
   validateChangeRequestContent,
 } from "@/server/domain/change-request";
-import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 import type { FieldError } from "@/server/domain/validation";
 
 type RequestChangesResult =
@@ -81,31 +80,6 @@ export function createRequestChanges(deps: {
       github: null,
       body: content.value,
     } as const;
-    // 並んでいる依頼があれば、足して終わる。確かめと書き込みは、保存先の1つのトランザクションで行う。
-    // 並んでいる依頼の中身が上限なら、足せない。実行が始まって、新しい依頼を作れるようになるまで待ってもらう。
-    const appended = deps.changeRequests.appendToQueued(
-      workItemId,
-      [typed],
-      REQUEST_ENTRIES_MAX,
-    );
-    if (appended === "appended") return { ok: true };
-    if (appended === "full")
-      return { ok: false, reason: "change_request_full" };
-    deps.changeRequests.add({
-      id: deps.idGenerator.generate(),
-      workItemId,
-      originRunId: origin.id,
-      // 持ち越した中身と打った中身を合わせて、上限を超えないようにする。
-      entries: [
-        ...carriedEntries(deps, workItemId, origin.id).slice(
-          0,
-          REQUEST_ENTRIES_MAX - 1,
-        ),
-        typed,
-      ],
-      requestedAt: deps.clock.now(),
-    });
-    deps.onMayStart();
-    return { ok: true };
+    return queueEntry(deps, workItemId, origin.id, typed);
   };
 }

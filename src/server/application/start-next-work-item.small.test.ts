@@ -38,7 +38,10 @@ import {
   createStartNextWorkItem,
   type StartNextWorkItem,
 } from "@/server/application/start-next-work-item";
-import type { ChangeRequest } from "@/server/domain/change-request";
+import {
+  type ChangeRequest,
+  CONFLICT_ENTRY_BODY,
+} from "@/server/domain/change-request";
 import type { StageExtensions } from "@/server/domain/extension";
 import {
   DEFAULT_FACTORY_SETTINGS,
@@ -110,6 +113,7 @@ const RUNNING: Run = {
   report: null,
   reportUnreadable: false,
   targetSha: null,
+  conflictHeadSha: null,
 };
 
 // 5時間の枠を 80% 使い、解除はまだ先。既定の設定(80%)では着手しない。
@@ -4158,6 +4162,29 @@ describe("change requests", () => {
 
   test("starts while auto run is off", async () => {
     const world = setUp({ ...WITH_REQUEST, settings: { autoRun: false } });
+
+    expect(await world.startNext()).toEqual({ started: "item-r" });
+  });
+
+  test("starts a request that asks to resolve the conflict while auto run is off", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      requests: [
+        {
+          ...REQUEST,
+          entries: [
+            {
+              id: "entry-c",
+              kind: "conflict",
+              github: null,
+              body: CONFLICT_ENTRY_BODY,
+              reply: null,
+            },
+          ],
+        },
+      ],
+      settings: { autoRun: false },
+    });
 
     expect(await world.startNext()).toEqual({ started: "item-r" });
   });

@@ -77,7 +77,8 @@ type SyncPullRequestsDeps = {
  * 確認待ちの項目の開いている PR が、取り込み先のブランチと衝突していれば印を付け、していなければ外す(`conflicts`)。
  * GitHub が計算を終えていない間(`unknown`)と、読めなかったときは、前の値のままにする。push の直後に印を外さないため。
  * 印は、PR を作った実行に付ける。PR を閉じてやり直した項目は、新しい実行の PR を読むので、閉じた PR の印は引き継がない。
- * 修正の実行が動いている間も、同じ PR の印は残す。修正では衝突が解けないため。この間は、付け外しはしない。
+ * 修正の実行が動いている間も、同じ PR の印は残す。ふつうの修正は既定のブランチを取り込まないので、衝突が解けないため。この間は、付け外しはしない。
+ * 衝突の解消の実行は、push の後に、印を自分で外す(`run-work-item-revise.ts` の公開)。
  * 回の終わりに、PR が終わった項目と、確認待ちでも修正の最中でもなくなった項目と、PR が替わった項目の印を外す。
  *
  * @param deps ports と、git の順番待ちと、実行の場所の置き場。
@@ -103,7 +104,8 @@ export function createSyncPullRequests(
       // PR の結果は、PR を作った実行に残す。修正の実行は、PR と worktree をその実行から写している。
       const origin = deps.runs.findById(workTreeOwnerId(revision));
       if (origin === undefined) continue;
-      // 修正では衝突が解けないので、同じ PR の印は、修正の間も残す。ここでは付け外しせず、残すだけにする。
+      // ふつうの修正は衝突を解かないので、同じ PR の印は、修正の間も残す。ここでは付け外しせず、残すだけにする。
+      // 衝突の解消の実行は、push の後に、公開の側が印を外す。
       const open = await syncRun(
         deps,
         { ...origin, workItemKind: revision.workItemKind },

@@ -8,11 +8,13 @@ import type {
 import { createRunControl, RunStopped } from "@/server/application/run-control";
 import {
   scanCommits,
+  scanMergeCommit,
   scanPullRequestText,
 } from "@/server/application/scan-before-push";
 import {
   type CommitLeakFinding,
   leakFoundDetail,
+  mergeCommitLeakDetail,
   prTextLeakDetail,
   type PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
@@ -167,6 +169,111 @@ describe("scanPullRequestText", () => {
     answer.text = { kind: "failed", detail: "aborted" };
 
     expect(await thrown(scanPullRequestText(leaks, stop, TEXT))).toBeInstanceOf(
+      RunStopped,
+    );
+  });
+});
+
+describe("scanMergeCommit", () => {
+  const OBJECT = [
+    "tree abc",
+    "author Ann <ann@example.com> 0 +0000",
+    "committer Ann <ann@example.com> 0 +0000",
+    "",
+    "Merge",
+  ].join("\n");
+
+  test("scans the whole raw object as text with the stop signal of the flow", async () => {
+    const { leaks, stop, textInputs } = setUp();
+
+    await scanMergeCommit(leaks, stop, OBJECT);
+
+    expect(textInputs.map((input) => input.signal)).toEqual([stop.signal]);
+  });
+
+  test("scans the raw object first in the text", async () => {
+    const { leaks, stop, textInputs } = setUp();
+
+    await scanMergeCommit(leaks, stop, OBJECT);
+
+    expect(textInputs[0]?.body.startsWith(`${OBJECT}\n`)).toBe(true);
+  });
+
+  test("adds the name, the local part and the domain on their own lines", async () => {
+    const { leaks, stop, textInputs } = setUp();
+
+    await scanMergeCommit(leaks, stop, OBJECT);
+
+    expect(textInputs[0]?.body.slice(OBJECT.length + 1)).toBe(
+      "Ann\nann\nexample.com",
+    );
+  });
+
+  test("scans the parts as read from the headers of the object", async () => {
+    const { leaks, stop, textInputs } = setUp();
+    const object = OBJECT.replaceAll("ann@example.com", "x@host.test");
+
+    await scanMergeCommit(leaks, stop, object);
+
+    expect(textInputs[0]?.body.endsWith("\nAnn\nx\nhost.test")).toBe(true);
+  });
+
+  test("leaves the title empty", async () => {
+    const { leaks, stop, textInputs } = setUp();
+
+    await scanMergeCommit(leaks, stop, OBJECT);
+
+    expect(textInputs[0]?.title).toBe("");
+  });
+
+  test("returns unscanned without scanning when the headers cannot be read", async () => {
+    const { leaks, stop, textInputs } = setUp();
+
+    const verdict = await scanMergeCommit(leaks, stop, "tree abc\n\nMerge");
+
+    expect({ verdict, scans: textInputs.length }).toEqual({
+      verdict: {
+        kind: "unscanned",
+        detail:
+          "could not read the author and the committer from the merge commit",
+      },
+      scans: 0,
+    });
+  });
+
+  test("returns clean when nothing is found", async () => {
+    const { leaks, stop } = setUp();
+
+    expect(await scanMergeCommit(leaks, stop, OBJECT)).toEqual({
+      kind: "clean",
+    });
+  });
+
+  test("returns the findings as the detail of the merge commit", async () => {
+    const { leaks, stop, answer } = setUp();
+    answer.text = { kind: "found", findings: [TEXT_FINDING] };
+
+    expect(await scanMergeCommit(leaks, stop, OBJECT)).toEqual({
+      kind: "found",
+      detail: mergeCommitLeakDetail([TEXT_FINDING]),
+    });
+  });
+
+  test("returns unscanned with the reason when the scan fails", async () => {
+    const { leaks, stop, answer } = setUp();
+    answer.text = { kind: "failed", detail: "gitleaks timed out" };
+
+    expect(await scanMergeCommit(leaks, stop, OBJECT)).toEqual({
+      kind: "unscanned",
+      detail: "gitleaks timed out",
+    });
+  });
+
+  test("throws RunStopped instead of a failed scan when stopped during the scan", async () => {
+    const { leaks, stop, answer } = setUp({ stopDuring: true });
+    answer.text = { kind: "failed", detail: "aborted" };
+
+    expect(await thrown(scanMergeCommit(leaks, stop, OBJECT))).toBeInstanceOf(
       RunStopped,
     );
   });

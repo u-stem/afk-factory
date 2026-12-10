@@ -81,6 +81,7 @@ const RUNNING_RUN: Run = {
   report: null,
   reportUnreadable: false,
   targetSha: null,
+  conflictHeadSha: null,
 };
 
 // 実行のタブに並べる形の、進行中の実行。PR はまだない。
@@ -229,6 +230,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     approvePush: async () => ({ ok: true }),
     recordCloseReason: () => ({ ok: true }),
     requestChanges: () => ({ ok: true }),
+    requestConflictResolution: () => ({ ok: true }),
     withdrawChangeRequest: () => ({ ok: true }),
     getMetrics: () => METRICS,
     ...overrides,
@@ -4824,6 +4826,10 @@ describe("POST /api/work-items/:id/change-request", () => {
     ["no content", "{}"],
     ["a content that is not a string", JSON.stringify({ content: 1 })],
     ["an extra key", JSON.stringify({ content: "x", source: "agent" })],
+    [
+      "the kind of an entry",
+      JSON.stringify({ content: "x", kind: "conflict" }),
+    ],
   ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
     expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
   });
@@ -4832,6 +4838,65 @@ describe("POST /api/work-items/:id/change-request", () => {
     const path = "/api/work-items/not-a-uuid/change-request";
 
     expect(await statusOf(fakeUseCases(), path, post(BODY))).toBe(404);
+  });
+});
+
+describe("POST /api/work-items/:id/conflict-resolution", () => {
+  const PATH = `/api/work-items/${ID}/conflict-resolution`;
+
+  test("returns 204 after queuing", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, restore())).toBe(204);
+  });
+
+  test("passes the id to the use case", async () => {
+    const calls: unknown[] = [];
+    const useCases = fakeUseCases({
+      requestConflictResolution: (id) => {
+        calls.push(id);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, restore());
+
+    expect(calls).toEqual([ID]);
+  });
+
+  test("returns 404 for an unknown item", async () => {
+    const useCases = fakeUseCases({
+      requestConflictResolution: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await send(useCases, PATH, restore())).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test.each([
+    "not_conflicting",
+    "not_change_requestable",
+    "setup_not_change_requestable",
+    "change_request_full",
+  ] as const)("returns 409 with the reason (%s)", async (reason) => {
+    const useCases = fakeUseCases({
+      requestConflictResolution: () => ({ ok: false, reason }),
+    });
+
+    expect(await send(useCases, PATH, restore())).toEqual({
+      status: 409,
+      body: { error: "Conflict", reason },
+    });
+  });
+
+  test("returns 400 for a body that is not an object", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, restore("[]"))).toBe(400);
+  });
+
+  test("returns 404 for an id that is not a UUID", async () => {
+    const path = "/api/work-items/not-a-uuid/conflict-resolution";
+
+    expect(await statusOf(fakeUseCases(), path, restore())).toBe(404);
   });
 });
 

@@ -99,6 +99,59 @@ export function requestConflictText(
 }
 
 /**
+ * 衝突の解消を頼む操作が、今の状態では断られた理由。名前は、API の 409 の `reason` と同じ(`docs/development/entries.md` の「409 の本文」)。
+ *
+ * 衝突の解消の依頼は修正依頼の1つなので、状態の理由は修正依頼と同じ名前で、文だけを頼む操作に合わせる。
+ */
+const RESOLUTION_CONFLICT_TEXTS = {
+  not_conflicting: "PR は、既定のブランチと衝突していません。",
+  not_change_requestable: "この項目は今、衝突の解消を頼めません。",
+  setup_not_change_requestable: "初期設定の項目には、衝突の解消を頼めません。",
+  change_request_full:
+    "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度頼んでください。",
+} as const;
+
+/** 衝突の解消を頼む操作が、今の状態では断られた理由。 */
+export type ResolutionConflictReason = keyof typeof RESOLUTION_CONFLICT_TEXTS;
+
+function isResolutionConflictReason(
+  value: unknown,
+): value is ResolutionConflictReason {
+  return (
+    typeof value === "string" && Object.hasOwn(RESOLUTION_CONFLICT_TEXTS, value)
+  );
+}
+
+/**
+ * 衝突の解消を頼む操作の 409 の本文から、断られた理由を読む。
+ *
+ * 知らない理由は読まない。本文は信頼しない値として扱い、オブジェクトでなければ理由を持たない。
+ *
+ * @param body 409 の本文を JSON として読んだ値。
+ * @returns 断られた理由。理由を読めないときは undefined。
+ */
+export function resolutionConflictReasonOf(
+  body: unknown,
+): ResolutionConflictReason | undefined {
+  if (typeof body !== "object" || body === null || !("reason" in body)) {
+    return undefined;
+  }
+  return isResolutionConflictReason(body.reason) ? body.reason : undefined;
+}
+
+/**
+ * 衝突の解消を頼む操作が、今の状態では断られたときの文。画面と `afkctl` が同じ文を使う。
+ *
+ * @param reason 断られた理由。知らない理由(新しいサーバーが足したもの)は、`undefined` で受け、確認待ちでない項目と同じ文にする。
+ * @returns 1文。
+ */
+export function resolutionConflictText(
+  reason: ResolutionConflictReason | undefined,
+): string {
+  return RESOLUTION_CONFLICT_TEXTS[reason ?? "not_change_requestable"];
+}
+
+/**
  * PR を閉じてやり直す操作が、断られたときと、途中で止まったときの文。画面と `afkctl` が同じ文を使う。
  *
  * 続きの文(`...Next`)は、画面と `afkctl` で同じ、次にすることである。ほかの次の手は、それぞれが書く。

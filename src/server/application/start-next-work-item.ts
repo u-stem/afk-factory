@@ -53,7 +53,10 @@ import {
   type StartNextResult,
   type StartState,
 } from "@/server/application/start-state";
-import type { ChangeRequest } from "@/server/domain/change-request";
+import {
+  type ChangeRequest,
+  isHumanEntryKind,
+} from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import { INVESTIGATION_REPORTED_LIMIT } from "@/server/domain/investigation";
@@ -655,7 +658,7 @@ type RevisionCandidate = {
 };
 
 // 今始められる修正依頼を、依頼の古い順に選ぶ。
-// `includeAutomated` が偽なら、画面か CLI で打った中身を持たない依頼(GitHub のコメントだけ)は選ばない。人が今頼んだ作業ではないため。
+// `includeAutomated` が偽なら、人が今頼んだ中身(`isHumanEntryKind`)を持たない依頼(GitHub のコメントだけ)は選ばない。人が今頼んだ作業ではないため。
 // 項目が確認待ちで、依頼が、その項目の今の PR を作った実行を指すときだけ選ぶ。
 // 確認待ちでなくなった項目(PR がマージされたか閉じられた)と、閉じてやり直す前の PR への依頼は、始めない。
 // 再開の前の確かめで使ってはいけないと分かった項目は、確かめ直しの間隔の間、選ばない。ほかの作業を止めないため。
@@ -671,7 +674,7 @@ function revisionCandidate(
   for (const request of queued) {
     if (
       !includeAutomated &&
-      !request.entries.some((entry) => entry.kind === "screen")
+      !request.entries.some((entry) => isHumanEntryKind(entry.kind))
     ) {
       continue;
     }

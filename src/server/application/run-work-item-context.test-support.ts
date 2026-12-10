@@ -48,6 +48,12 @@ export const NO_GIT: GitWorkspace = {
   listSymlinks: unused,
   readBlob: unused,
   blobSizes: unused,
+  mergeForResolution: unused,
+  conflictMarkerPaths: unused,
+  sealMerge: unused,
+  readIdentity: unused,
+  readCommitObject: unused,
+  supportsMergeResolution: unused,
   changedPaths: unused,
   isIgnored: unused,
 };
@@ -96,6 +102,7 @@ function runAt(now: Date): Run {
     report: null,
     reportUnreadable: false,
     targetSha: null,
+    conflictHeadSha: null,
   };
 }
 
@@ -176,6 +183,7 @@ export function fakeContext(
       clock: { now: () => now },
       cleanups: { schedule: unused, take: unused },
       control: { begin: unused },
+      pullRequestConflicts: { set: unused },
       ids: { generate: () => "nonce" },
       dirs: { runs: "/data/runs" },
       logError: unused,
@@ -206,6 +214,7 @@ export function fakeContext(
       workflowChanges: "hold",
     },
     extension: null,
+    resolution: null,
     record: [],
     usage: {
       budgetLeft: unused,

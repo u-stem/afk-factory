@@ -82,6 +82,7 @@ const RUN_COLUMNS = {
   originRunId: runs.originRunId,
   baseSha: runs.baseSha,
   targetSha: runs.targetSha,
+  conflictHeadSha: runs.conflictHeadSha,
   pushedSha: runs.pushedSha,
   extensionRepository: runs.extensionRepository,
   extensionSha: runs.extensionSha,
