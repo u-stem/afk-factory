@@ -60,6 +60,22 @@ describe("implementPrompt", () => {
 
     expect(prompt).not.toMatch(/#\d/);
   });
+
+  test("tells the agent to ask instead of committing a guess", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt).toContain(
+      "人の判断がないと進められないときは、推測でコミットしないでください。何を決めてほしいかを、最後のメッセージに問いとして書いて終えてください。",
+    );
+  });
+
+  test("puts the sentence about asking before the fences", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt.indexOf("問いとして書いて終えてください")).toBeLessThan(
+      prompt.indexOf(`<work-item-title-${NONCE}>`),
+    );
+  });
 });
 
 describe("continuationPrompt", () => {
@@ -89,6 +105,12 @@ describe("continuationPrompt", () => {
   };
   const prompt = (overrides: Partial<ContinuationStop> = {}) =>
     continuationPrompt(ITEM, { ...STOP, ...overrides }, nonce);
+
+  test("tells the agent to ask instead of committing a guess", () => {
+    expect(prompt()).toContain(
+      "人の判断がないと進められないときは、推測でコミットしないでください。何を決めてほしいかを、最後のメッセージに問いとして書いて終えてください。",
+    );
+  });
 
   test("tells why the run stopped", () => {
     expect(prompt()).toContain(
