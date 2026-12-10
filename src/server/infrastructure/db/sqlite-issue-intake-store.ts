@@ -1,8 +1,9 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
 import type {
   IssueIntakeStore,
   IssueRecord,
+  PendingNotice,
 } from "@/server/application/ports/issue-intake-store";
 import {
   isIssueDeclineReason,
@@ -10,7 +11,7 @@ import {
   type IssueDisposition,
 } from "@/server/domain/issue-intake";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { githubIssues } from "@/server/infrastructure/db/schema";
+import { githubIssues, workItems } from "@/server/infrastructure/db/schema";
 import { insertWorkItem } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 // 記録に書く扱い。値は domain が決める。
@@ -106,6 +107,41 @@ export function createSqliteIssueIntakeStore(
           set: values,
           setWhere: eq(githubIssues.disposition, DECLINED),
         })
+        .run();
+    },
+
+    listPendingNotices() {
+      return db
+        .select({
+          issueId: githubIssues.githubNodeId,
+          repository: githubIssues.repositoryFullName,
+          number: githubIssues.number,
+          workItemNumber: workItems.number,
+        })
+        .from(githubIssues)
+        .innerJoin(workItems, eq(workItems.id, githubIssues.workItemId))
+        .where(
+          and(
+            eq(githubIssues.disposition, ADDED),
+            isNull(githubIssues.addedNoticeAt),
+            isNull(workItems.deletedAt),
+          ),
+        )
+        .orderBy(asc(githubIssues.decidedAt), asc(githubIssues.githubNodeId))
+        .all()
+        .map((row): PendingNotice => ({ kind: "added", ...row }));
+    },
+
+    markNoticed(notice, at) {
+      db.update(githubIssues)
+        .set({ addedNoticeAt: at })
+        .where(
+          and(
+            eq(githubIssues.githubNodeId, notice.issueId),
+            eq(githubIssues.disposition, ADDED),
+            isNull(githubIssues.addedNoticeAt),
+          ),
+        )
         .run();
     },
 

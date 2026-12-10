@@ -76,6 +76,15 @@
   - Issue を足すことは、「取り込み」と呼ばない
 - 定義: [pipeline.md](./factory/pipeline.md) の「Issue からの追加」と、[issues.md](./guide/issues.md)
 
+### Issue へのコメント
+
+- 意味: ファクトリーが、Issue に書く、決まった文のコメント
+  - 足したことの知らせを書く
+- 違い: 「返信」は、GitHub のコメントから受け取った中身への、PR への答えである
+  - Issue へのコメントは、Issue の文を写さない
+- 違い: 「知らせ」は、画面の本文の最上端に出る、ファクトリー全体の状態の1行である
+- 定義: [pipeline.md](./factory/pipeline.md) の「Issue へのコメント」と、[issues.md](./guide/issues.md)
+
 ### 追加元
 
 - 意味: 作業項目を足した元（画面、MCP、CLI、GitHub の Issue）

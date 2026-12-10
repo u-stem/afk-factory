@@ -28,6 +28,21 @@ export type IssueLocation = {
 };
 
 /**
+ * Issue に知らせるコメントのうち、まだ書き終えていないもの。
+ *
+ * `added` は、作業項目にしたことの知らせ。`workItemNumber` は、画面に出る、作業項目の通し番号である。
+ */
+export type PendingNotice = {
+  readonly kind: "added";
+  /** Issue の ID(GraphQL のノードの ID)。コメントの宛先になる。 */
+  readonly issueId: string;
+  /** Issue のあるリポジトリと番号。ログに出す。 */
+  readonly repository: string;
+  readonly number: number;
+  readonly workItemNumber: number;
+};
+
+/**
  * Issue を作業項目にした結果。
  *
  * - `added`: 作業項目と記録を書いた
@@ -89,4 +104,19 @@ export interface IssueIntakeStore {
     readonly labeledAt: Date;
     readonly at: Date;
   }): AddIssueOutcome;
+
+  /**
+   * Issue に知らせるコメントのうち、まだ書き終えていないものを、古い順に返す。
+   *
+   * 作業項目にした Issue のうち、知らせを書き終えていなくて、作業項目が消えていない(削除の印がなく、完全に消してもいない)ものである。
+   */
+  listPendingNotices(): readonly PendingNotice[];
+
+  /**
+   * 知らせを書き終えたと記録する。書けたときと、書けたか分からないまま試し直さないと決めたときに呼ぶ。
+   *
+   * @param notice 書き終えた知らせ。
+   * @param at 書き終えた時刻。
+   */
+  markNoticed(notice: PendingNotice, at: Date): void;
 }

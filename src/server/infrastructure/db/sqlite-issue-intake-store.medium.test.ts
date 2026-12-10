@@ -310,3 +310,90 @@ describe("findRecords", () => {
     );
   });
 });
+
+describe("listPendingNotices", () => {
+  test("lists an Issue that was added and has no notice yet", () => {
+    add();
+
+    expect(store.listPendingNotices()).toEqual([
+      {
+        kind: "added",
+        issueId: "I_1",
+        repository: "acme/blog",
+        number: 7,
+        workItemNumber: 1,
+      },
+    ]);
+  });
+
+  test("lists the oldest decision first", () => {
+    add({
+      issue: issue("I_2", { number: 8 }),
+      item: item("item-2"),
+      at: LATER,
+    });
+    add({ at: NOW });
+
+    expect(store.listPendingNotices().map((notice) => notice.issueId)).toEqual([
+      "I_1",
+      "I_2",
+    ]);
+  });
+
+  test("does not list a declined Issue", () => {
+    store.recordDeclined(issue(), {
+      reason: "edited_by_other",
+      labeledAt: LABELED_AT,
+      at: NOW,
+    });
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("does not list an Issue whose work item is marked as deleted", () => {
+    add();
+    createSqliteWorkItemRepository(db).markDeleted("item-1", NOW);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("does not list an Issue whose work item was deleted for good", () => {
+    add();
+    db.run(sql`UPDATE github_issues SET work_item_id = NULL`);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("lists an Issue again when its work item is restored", () => {
+    add();
+    const workItems = createSqliteWorkItemRepository(db);
+    workItems.markDeleted("item-1", NOW);
+    workItems.restore("item-1");
+
+    expect(store.listPendingNotices()).toHaveLength(1);
+  });
+});
+
+describe("markNoticed", () => {
+  test("stops listing the notice", () => {
+    add();
+    const [notice] = store.listPendingNotices();
+    if (notice === undefined) throw new Error("no notice");
+
+    store.markNoticed(notice, LATER);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("keeps the time that the notice was settled", () => {
+    add();
+    const [notice] = store.listPendingNotices();
+    if (notice === undefined) throw new Error("no notice");
+
+    store.markNoticed(notice, LATER);
+
+    expect(db.values(sql`SELECT added_notice_at FROM github_issues`)).toEqual([
+      [LATER.getTime()],
+    ]);
+  });
+});

@@ -530,6 +530,7 @@
 | `labeled_at`           | integer | 使うラベルの出来事のうち、一番新しい時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、読めなかった             |
 | `work_item_id`         | text    | 作業項目にした行の作業項目。`work_items.id` への外部キー。一意。NULL なら、断った行か、作業項目を消した後の行 |
 | `decided_at`           | integer | 扱いを最後に決めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                              |
+| `added_notice_at`      | integer | 作業項目にしたことの知らせを、終えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ書き終えていない     |
 
 - ファクトリーが扱いを決めた Issue を、1件1行で持つ
   - 書くのは、Issue から作業項目を足す回である（[pipeline.md](../factory/pipeline.md) の「Issue からの追加」）
@@ -558,6 +559,13 @@
   - 断った行は、ラベルを付け直したときだけ、書き換える
     - 今のラベルの出来事が、`labeled_at` より新しいときである（`shouldJudgeIssue`）
     - ラベルは、Issue に付いている、使うどのラベルでもよい
+- `added_notice_at` は、Issue に書くコメントを、書き終えたかを表す
+  - 書くのは、作業項目にした行だけである（[pipeline.md](../factory/pipeline.md) の「Issue へのコメント」）
+  - 書けたときと、書けたか分からないまま試し直さないと決めたときに、時刻を書く
+  - 知らせを足す前に作業項目にした行は、`decided_at` と同じ値にした
+    - 移行で埋めた（`0062_backfill_issue_added_notice.sql`）
+    - さかのぼって書かないため
+  - 作業項目の削除の印がある行と、作業項目を完全に消した後の行は、NULL のままでも読まない
 - 作業項目と記録は、1つのトランザクションで書く
   - 作業項目だけが残ると、同じ Issue から、作業項目がもう1つできるため
 - `work_item_id` は、作業項目と Issue を1対1にする

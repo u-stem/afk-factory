@@ -46,6 +46,7 @@ import { createPauseInterruptedRuns } from "@/server/application/pause-interrupt
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { livePausedRuns } from "@/server/application/paused-runs";
 import { createPostGithubReplies } from "@/server/application/post-github-replies";
+import { createPostIssueNotices } from "@/server/application/post-issue-notices";
 import { createProductExtensionChecks } from "@/server/application/product-extension-checks";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
@@ -704,6 +705,20 @@ const addGithubIssues = createAddGithubIssues({
     console.error("Error in the Issue intake:", error);
   },
 });
+// ファクトリーが Issue に書くコメント(作業項目にしたことの知らせ)を書く。Issue を足す回の後に流す。
+const postIssueNotices = createPostIssueNotices({
+  settings: settingsRepository,
+  store: issueIntakeStore,
+  github: githubIssues,
+  clock: systemClock,
+  pause: (ms) => Bun.sleep(ms),
+  log: (message) => {
+    console.log(message);
+  },
+  onError: (error) => {
+    console.error("Error in the Issue notices:", error);
+  },
+});
 // OS のユーザー名。返信の本文に、パスの部分として出してはいけない名前である。分からなければ空文字にして、確かめを掛けない。
 function osUserName(): string {
   try {
@@ -1256,9 +1271,15 @@ const watchComments = createWatcher("receive the GitHub comments", () =>
 // 間隔ごとの回(`tick`)は、前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
 // すぐの頼み(`request`)は、前の回の直後に1回だけ流す(`issueIntakeSoon`)。
 // 足すのは、1つの Issue に1回までにする。重なった回があっても、保存先の `addItem` が、同じ Issue から作業項目を2つ作らない。
+// 足した後に、Issue へのコメントを書く。同じ見張りの中で、続けて流す。
 const issueIntakeWatcher = createRequestableWatcher(
   "add the GitHub Issues",
-  () => (stopped ? Promise.resolve() : addGithubIssues()),
+  async () => {
+    if (stopped) return;
+    await addGithubIssues();
+    if (stopped) return;
+    await postIssueNotices();
+  },
 );
 
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ投稿を重ねないため。

@@ -867,6 +867,18 @@
   - 上限に達したら、読んだところまでで終え、ログに残す
   - 値の SSOT は `src/server/main.ts` の `GH_ISSUES_PAGE_CAP` である
 
+### Issue に書くコメントの上限
+
+- 1回の回に、Issue へ書くコメントは、10件までにする
+  - 超えた分は、記録を書かずに、次の回に回す
+- 続けて書く2つの間に、1秒を空ける
+- 値は、GitHub への返信の投稿と同じである
+  - 値の SSOT は、次の2つである
+    - `src/server/application/post-github-replies.ts` の `MAX_WRITES_PER_ROUND`
+    - 同じファイルの `WRITE_PAUSE_MS`
+- 書く回は、Issue を足す回と同じ見張り（5分ごと）である
+  - 新しい間隔は足さない
+
 ### 拡張リポジトリを新しく作る数の上限
 
 - 画面の「新しく作る」が作れるリポジトリの数に、上限を置く

@@ -1,0 +1,243 @@
+import { beforeEach, describe, expect, test } from "bun:test";
+
+import type { GithubIssues } from "@/server/application/ports/github-issues";
+import type { WriteAnswer } from "@/server/application/ports/github-replies";
+import type {
+  IssueIntakeStore,
+  PendingNotice,
+} from "@/server/application/ports/issue-intake-store";
+import {
+  MAX_WRITES_PER_ROUND,
+  WRITE_PAUSE_MS,
+} from "@/server/application/post-github-replies";
+import { createPostIssueNotices } from "@/server/application/post-issue-notices";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import { addedNoticeText } from "@/server/domain/issue-notice";
+
+const NOW = new Date("2026-12-09T13:00:00.000Z");
+const POSTED: WriteAnswer = {
+  ok: true,
+  comment: { nodeId: "IC_1", url: "https://github.com/acme/blog/issues/7" },
+};
+
+function added(id: string, workItemNumber = 1): PendingNotice {
+  return {
+    kind: "added",
+    issueId: id,
+    repository: "acme/blog",
+    number: workItemNumber + 6,
+    workItemNumber,
+  };
+}
+
+let pending: PendingNotice[];
+let noticed: string[];
+let posts: { issueId: string; body: string }[];
+let pauses: number[];
+let logs: string[];
+let errors: unknown[];
+let on: boolean;
+let answer: (issueId: string) => WriteAnswer;
+let storeFails: boolean;
+
+beforeEach(() => {
+  pending = [];
+  noticed = [];
+  posts = [];
+  pauses = [];
+  logs = [];
+  errors = [];
+  on = true;
+  answer = () => POSTED;
+  storeFails = false;
+});
+
+function round() {
+  const store: Pick<IssueIntakeStore, "listPendingNotices" | "markNoticed"> = {
+    listPendingNotices: () =>
+      pending.filter((notice) => !noticed.includes(notice.issueId)),
+    markNoticed: (notice) => {
+      if (storeFails) throw new Error("store failed");
+      noticed.push(notice.issueId);
+    },
+  };
+  const github: Pick<GithubIssues, "commentOnIssue"> = {
+    commentOnIssue: async ({ issueId, body }) => {
+      posts.push({ issueId, body });
+      return answer(issueId);
+    },
+  };
+  return createPostIssueNotices({
+    settings: { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, issueIntake: on }) },
+    store,
+    github,
+    clock: { now: () => NOW },
+    pause: async (ms) => {
+      pauses.push(ms);
+    },
+    log: (message) => logs.push(message),
+    onError: (error) => errors.push(error),
+  });
+}
+
+describe("createPostIssueNotices", () => {
+  test("writes the notice of an added Issue on that Issue", async () => {
+    pending = [added("I_1", 27)];
+
+    await round()();
+
+    expect(posts).toEqual([{ issueId: "I_1", body: addedNoticeText(27) }]);
+  });
+
+  test("records that the notice was written", async () => {
+    pending = [added("I_1")];
+
+    await round()();
+
+    expect(noticed).toEqual(["I_1"]);
+  });
+
+  test("does nothing while the intake of Issues is off", async () => {
+    pending = [added("I_1")];
+    on = false;
+
+    await round()();
+
+    expect(posts).toEqual([]);
+  });
+
+  test("does not record a notice that GitHub refused", async () => {
+    pending = [added("I_1")];
+    answer = () => ({ ok: false, outcome: "rejected" });
+
+    await round()();
+
+    expect(noticed).toEqual([]);
+  });
+
+  test("tries a refused notice again in the next round", async () => {
+    pending = [added("I_1")];
+    answer = () => ({ ok: false, outcome: "rejected" });
+    const run = round();
+
+    await run();
+    await run();
+
+    expect(posts).toHaveLength(2);
+  });
+
+  test("tries a notice only once in a round", async () => {
+    pending = [added("I_1")];
+    answer = () => ({ ok: false, outcome: "rejected" });
+
+    await round()();
+
+    expect(posts).toHaveLength(1);
+  });
+
+  test("does not repeat the log of a refused notice every round", async () => {
+    pending = [added("I_1")];
+    answer = () => ({ ok: false, outcome: "rejected" });
+    const run = round();
+
+    await run();
+    await run();
+
+    expect(logs).toHaveLength(1);
+  });
+
+  test("stops trying a notice whose result is not known", async () => {
+    pending = [added("I_1")];
+    answer = () => ({ ok: false, outcome: "unknown" });
+    const run = round();
+
+    await run();
+    await run();
+
+    expect(posts).toHaveLength(1);
+  });
+
+  test("stops the round at a rate limit and keeps the notices", async () => {
+    pending = [added("I_1"), added("I_2", 2)];
+    answer = () => ({ ok: false, outcome: "rate_limited" });
+
+    await round()();
+
+    expect(posts.map((post) => post.issueId)).toEqual(["I_1"]);
+  });
+
+  test("writes at most the number of writes of a round", async () => {
+    pending = Array.from({ length: MAX_WRITES_PER_ROUND + 3 }, (_, index) =>
+      added(`I_${index}`, index + 1),
+    );
+
+    await round()();
+
+    expect(posts).toHaveLength(MAX_WRITES_PER_ROUND);
+  });
+
+  test("tries the notices that were not tried before the ones that failed", async () => {
+    pending = Array.from({ length: MAX_WRITES_PER_ROUND + 1 }, (_, index) =>
+      added(`I_${index}`, index + 1),
+    );
+    answer = (issueId) =>
+      issueId === "I_0" ? { ok: false, outcome: "rejected" } : POSTED;
+    const run = round();
+    await run();
+    posts = [];
+
+    await run();
+
+    expect(posts.map((post) => post.issueId)).toEqual([
+      `I_${MAX_WRITES_PER_ROUND}`,
+      "I_0",
+    ]);
+  });
+
+  test("waits between two writes and not before the first", async () => {
+    pending = [added("I_1"), added("I_2", 2)];
+
+    await round()();
+
+    expect(pauses).toEqual([WRITE_PAUSE_MS]);
+  });
+
+  test("stops when the intake is turned off while it waits", async () => {
+    pending = [added("I_1"), added("I_2", 2)];
+    const run = round();
+    answer = () => {
+      on = false;
+      return POSTED;
+    };
+
+    await run();
+
+    expect(posts.map((post) => post.issueId)).toEqual(["I_1"]);
+  });
+
+  test("reports an error of the store", async () => {
+    pending = [added("I_1"), added("I_2", 2)];
+    storeFails = true;
+
+    await round()();
+
+    expect(errors).toHaveLength(2);
+  });
+
+  test("goes on with the next notice after an error of the store", async () => {
+    pending = [added("I_1"), added("I_2", 2)];
+    storeFails = true;
+
+    await round()();
+
+    expect(posts).toHaveLength(2);
+  });
+
+  test("does not log the body of a notice", async () => {
+    pending = [added("I_1", 27)];
+
+    await round()();
+
+    expect(logs.join("\n")).not.toContain("作業項目");
+  });
+});
