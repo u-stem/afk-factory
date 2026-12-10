@@ -775,6 +775,7 @@ async function settle(
 // `run` は流れを始めた時の行で、段階が古い。止まったときの行と項目を読み直して決める。
 // 項目が進行中でなく、作業のフォルダがなければ、入力待ちにしない。続ける先がないので、失敗にする。
 // 作業のフォルダとブランチは、片付けずに残す。変更の patch は、念のために書く。書けなくても、入力待ちにする。
+// 入力待ちを書けなかった(断られた、例外を投げた)ときも false を返す。失敗にして、項目を進行中のまま残さない。
 async function park(
   deps: RunWorkItemDeps,
   run: Run,
@@ -807,25 +808,31 @@ async function park(
   }
   const message = lastMessage === null ? null : toAgentMessage(lastMessage);
   const askedAt = deps.clock.now();
-  return deps.workItems.parkForInput({
-    request: {
-      id: deps.ids.generate(),
-      workItemId: run.workItemId,
-      runId: run.id,
-      failureKind: failure.kind,
-      facts,
-      agentMessage: message?.text ?? null,
-      agentMessageTruncated: message?.truncated ?? false,
-      askedAt,
-    },
-    change: {
-      at: askedAt,
-      actor: "factory",
-      reason: failure.kind,
-      runId: run.id,
-      run: failureChanges(failure, failure.message, askedAt),
-    },
-  });
+  try {
+    return deps.workItems.parkForInput({
+      request: {
+        id: deps.ids.generate(),
+        workItemId: run.workItemId,
+        runId: run.id,
+        failureKind: failure.kind,
+        facts,
+        agentMessage: message?.text ?? null,
+        agentMessageTruncated: message?.truncated ?? false,
+        askedAt,
+      },
+      change: {
+        at: askedAt,
+        actor: "factory",
+        reason: failure.kind,
+        runId: run.id,
+        run: failureChanges(failure, failure.message, askedAt),
+      },
+    });
+  } catch {
+    // 書けなかったとき(開いた止まりが残っていて、一意の制約に当たったなど)は、書き込みが全体ごと戻っている。
+    // 例外を流すと、実行も項目も進行中のまま、流れだけが終わる。失敗にして、人の手が届く状態にする。
+    return false;
+  }
 }
 
 // 作業のフォルダが残っているか。確かめられなければ、ないものとして、失敗にする。

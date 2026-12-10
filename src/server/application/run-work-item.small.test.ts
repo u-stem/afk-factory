@@ -349,6 +349,8 @@ type Options = {
   uncommitted?: readonly string[];
   /** 入力待ちにしようとしたときに、保存先が断る(作業項目が先に動かされていた)ことにする。 */
   parkRefused?: boolean;
+  /** 入力待ちにしようとしたときに、保存先が書けず、例外を投げることにする(開いた止まりが残っていた、など)。 */
+  parkThrows?: boolean;
   /** 再開のときに、worktree のフォルダが残っているか。省くと残っている。 */
   worktreeExists?: boolean;
   /** 続きの実行が受けた、入力待ちの止まり。省くと、ない。 */
@@ -529,6 +531,7 @@ function setUp(options: Options = {}) {
       },
       parkForInput: (input) => {
         parks.push(input);
+        if (options.parkThrows === true) throw new Error("UNIQUE constraint");
         const current =
           options.itemStatus === undefined ? "running" : options.itemStatus;
         const written = current === "running" && options.parkRefused !== true;
@@ -2609,6 +2612,14 @@ describe("createRunWorkItem", () => {
           `remove ${WORKTREE}`,
         ],
       ]);
+    });
+
+    test("falls back to a failure when the store cannot write the stop", async () => {
+      const world = setUp({ ...KEEPS_FAILING, parkThrows: true });
+
+      await world.start();
+
+      expect(world.statuses).toEqual([["running", "failed"]]);
     });
 
     test("falls back to a failure when the worktree is gone", async () => {
