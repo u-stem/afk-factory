@@ -417,29 +417,47 @@ export function createSqliteChangeRequestRepository(
       return row;
     },
 
-    convertQueuedAutoEntries(workItemId, entry) {
-      // 並んでいる依頼の中身だけを、1つの文で書き換える。値は束縛して渡す。
-      const [auto] = FACTORY_ENTRY_KINDS;
-      return (
-        db
-          .update(changeRequestEntries)
-          .set({ kind: entry.kind, body: entry.body })
-          .where(
-            and(
-              eq(changeRequestEntries.kind, auto),
-              inArray(
-                changeRequestEntries.changeRequestId,
-                db
-                  .select({ id: changeRequests.id })
-                  .from(changeRequests)
-                  .where(
-                    and(eq(changeRequests.workItemId, workItemId), ...QUEUED),
-                  ),
+    convertQueuedAutoEntries(workItemId, entry, carried) {
+      // 替えることと、先頭に足すことは、1つのトランザクションで行う。値は束縛して渡す。
+      return db.transaction(
+        (tx) => {
+          const queued = tx
+            .select({ id: changeRequests.id })
+            .from(changeRequests)
+            .where(and(eq(changeRequests.workItemId, workItemId), ...QUEUED))
+            .get();
+          if (queued === undefined) return false;
+          const [auto] = FACTORY_ENTRY_KINDS;
+          const converted =
+            tx
+              .update(changeRequestEntries)
+              .set({ kind: entry.kind, body: entry.body })
+              .where(
+                and(
+                  eq(changeRequestEntries.kind, auto),
+                  eq(changeRequestEntries.changeRequestId, queued.id),
+                ),
+              )
+              .returning({ id: changeRequestEntries.id })
+              .all().length > 0;
+          if (!converted || carried.length === 0) return converted;
+          // 今ある中身の並び順を、持ち越した数だけ後ろにずらし、空いた先頭に持ち越した中身を入れる。
+          tx.update(changeRequestEntries)
+            .set({
+              position: sql`${changeRequestEntries.position} + ${carried.length}`,
+            })
+            .where(eq(changeRequestEntries.changeRequestId, queued.id))
+            .run();
+          tx.insert(changeRequestEntries)
+            .values(
+              carried.map((carriedEntry, position) =>
+                toEntryRow(carriedEntry, queued.id, position),
               ),
-            ),
-          )
-          .returning({ id: changeRequestEntries.id })
-          .all().length > 0
+            )
+            .run();
+          return true;
+        },
+        { behavior: "immediate" },
       );
     },
 

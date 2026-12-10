@@ -693,4 +693,118 @@ describe("the comments of a failed run", () => {
       parts.requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
     ).toEqual(["issue_comment", "conflict"]);
   });
+
+  describe("when a person takes over the request that the factory queued by itself", () => {
+    // 失敗したコメントの実行の後に、ファクトリーが依頼を並べ、人がボタンを押す。
+    function takeOver() {
+      const parts = inReview();
+      failCommentRun(parts);
+      build()();
+      const conflicts = createPullRequestConflicts();
+      conflicts.set("run-1", true);
+      const resolve = createRequestConflictResolution({
+        workItems: createSqliteWorkItemRepository(db),
+        runs: createSqliteRunRepository(db),
+        conflicts,
+        changeRequests: createSqliteChangeRequestRepository(db),
+        clock: { now: () => LATER },
+        idGenerator: { generate: () => crypto.randomUUID() },
+        onMayStart: () => undefined,
+      });
+      return { parts, resolve };
+    }
+
+    test("holds the comments of the failed run before the entry of the person", () => {
+      const { parts, resolve } = takeOver();
+
+      resolve("item-a");
+
+      expect(
+        parts.requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
+      ).toEqual(["issue_comment", "conflict"]);
+    });
+
+    test("keeps the one request that the factory queued", () => {
+      const { parts, resolve } = takeOver();
+      const before = parts.requests.findQueued("item-a")?.id;
+
+      resolve("item-a");
+
+      expect(parts.requests.findQueued("item-a")?.id).toBe(before);
+    });
+
+    test("carries the comment with its origin on GitHub and with no reply, under a new id", () => {
+      const { parts, resolve } = takeOver();
+
+      resolve("item-a");
+
+      const [carried] = parts.requests.findQueued("item-a")?.entries ?? [];
+      expect({
+        github: carried?.github,
+        reply: carried?.reply,
+        sameId: carried?.id === COMMENT.id,
+      }).toEqual({ github: COMMENT.github, reply: null, sameId: false });
+    });
+
+    test("carries nothing twice when the button is pressed again", () => {
+      const { parts, resolve } = takeOver();
+      resolve("item-a");
+
+      resolve("item-a");
+
+      expect(
+        parts.requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
+      ).toEqual(["issue_comment", "conflict"]);
+    });
+
+    test("carries the comments on to the next request when the taken-over request fails too", () => {
+      const { parts, resolve } = takeOver();
+      resolve("item-a");
+      const queued = parts.requests.findQueued("item-a");
+      if (queued === undefined) throw new Error("no request is queued");
+      parts.items.startRevision({
+        requestId: queued.id,
+        run: {
+          extensionRepository: null,
+          extensionSha: null,
+          id: "run-3",
+          workItemId: "item-a",
+          attempt: 3,
+          repository: "acme/web",
+          branch: "feature/afk-1",
+          startedAt: LATER,
+          originRunId: "run-1",
+          startSha: START,
+          prNumber: 7,
+          prUrl: PR_URL,
+          defaultBranch: "main",
+        },
+        change: {
+          at: LATER,
+          actor: "human",
+          reason: "change_requested",
+          runId: "run-3",
+        },
+      });
+      parts.items.setStatus("item-a", "running", "in_review", {
+        at: LATER,
+        actor: "factory",
+        reason: "checks_failed",
+        runId: "run-3",
+        run: { result: "failed", finishedAt: LATER },
+      });
+
+      expect(
+        carriedEntries(
+          {
+            changeRequests: createSqliteChangeRequestRepository(db),
+            runs: createSqliteRunRepository(db),
+            idGenerator: { generate: () => crypto.randomUUID() },
+          },
+          "item-a",
+          "run-1",
+        ).map((entry) => entry.kind),
+      ).toEqual(["issue_comment"]);
+    });
+  });
 });

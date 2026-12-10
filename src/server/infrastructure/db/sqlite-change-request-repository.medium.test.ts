@@ -513,7 +513,7 @@ describe("convertQueuedAutoEntries", () => {
   test("turns the automatic entry of the queued request into the entry of a human", () => {
     const requests = queuedAuto();
 
-    requests.convertQueuedAutoEntries("item-a", ASKED);
+    requests.convertQueuedAutoEntries("item-a", ASKED, []);
 
     expect(
       requests
@@ -525,7 +525,9 @@ describe("convertQueuedAutoEntries", () => {
   });
 
   test("answers true when it turned an entry", () => {
-    expect(queuedAuto().convertQueuedAutoEntries("item-a", ASKED)).toBe(true);
+    expect(queuedAuto().convertQueuedAutoEntries("item-a", ASKED, [])).toBe(
+      true,
+    );
   });
 
   test("leaves the other entries and the order as they are", () => {
@@ -536,7 +538,7 @@ describe("convertQueuedAutoEntries", () => {
       50,
     );
 
-    requests.convertQueuedAutoEntries("item-a", ASKED);
+    requests.convertQueuedAutoEntries("item-a", ASKED, []);
 
     expect(
       requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
@@ -548,13 +550,15 @@ describe("convertQueuedAutoEntries", () => {
     requests.add(request("typed"));
 
     expect([
-      requests.convertQueuedAutoEntries("item-a", ASKED),
+      requests.convertQueuedAutoEntries("item-a", ASKED, []),
       requests.findQueued("item-a")?.entries[0]?.kind,
     ]).toEqual([false, "screen"]);
   });
 
   test("answers false when nothing is queued", () => {
-    expect(repository().convertQueuedAutoEntries("item-a", ASKED)).toBe(false);
+    expect(repository().convertQueuedAutoEntries("item-a", ASKED, [])).toBe(
+      false,
+    );
   });
 
   test("does not touch a request that started a run", () => {
@@ -565,7 +569,7 @@ describe("convertQueuedAutoEntries", () => {
       .run();
 
     expect([
-      requests.convertQueuedAutoEntries("item-a", ASKED),
+      requests.convertQueuedAutoEntries("item-a", ASKED, []),
       db.values(sql`SELECT kind FROM change_request_entries`),
     ]).toEqual([false, [["auto_conflict"]]]);
   });
@@ -574,13 +578,90 @@ describe("convertQueuedAutoEntries", () => {
     const requests = queuedAuto();
     requests.withdrawQueued("item-a", LATER);
 
-    expect(requests.convertQueuedAutoEntries("item-a", ASKED)).toBe(false);
+    expect(requests.convertQueuedAutoEntries("item-a", ASKED, [])).toBe(false);
   });
 
   test("does not touch the request of another item", () => {
     const requests = queuedAuto();
 
-    expect(requests.convertQueuedAutoEntries("item-b", ASKED)).toBe(false);
+    expect(requests.convertQueuedAutoEntries("item-b", ASKED, [])).toBe(false);
+  });
+
+  describe("with carried entries", () => {
+    const CARRIED = [
+      {
+        id: "carried-1",
+        kind: "issue_comment",
+        github: githubOrigin("IC_1"),
+        body: "Rename it.",
+      },
+      {
+        id: "carried-2",
+        kind: "issue_comment",
+        github: githubOrigin("IC_2"),
+        body: "Add a test.",
+      },
+    ] as const;
+
+    test("puts them before the converted entry, in the order given", () => {
+      const requests = queuedAuto();
+
+      requests.convertQueuedAutoEntries("item-a", ASKED, CARRIED);
+
+      expect(
+        requests.findQueued("item-a")?.entries.map((entry) => entry.id),
+      ).toEqual(["carried-1", "carried-2", "entry-auto"]);
+    });
+
+    test("keeps the github origin of the carried entries and gives them no reply", () => {
+      const requests = queuedAuto();
+
+      requests.convertQueuedAutoEntries("item-a", ASKED, CARRIED);
+
+      expect(
+        requests
+          .findQueued("item-a")
+          ?.entries.slice(0, 2)
+          .map(({ github, reply }) => ({ github, reply })),
+      ).toEqual([
+        { github: githubOrigin("IC_1"), reply: null },
+        { github: githubOrigin("IC_2"), reply: null },
+      ]);
+    });
+
+    test("keeps the entries that were queued after the automatic one, behind the converted entry", () => {
+      const requests = queuedAuto();
+      requests.appendToQueued(
+        "item-a",
+        [{ id: "typed", kind: "screen", github: null, body: "More." }],
+        50,
+      );
+
+      requests.convertQueuedAutoEntries("item-a", ASKED, CARRIED);
+
+      expect(
+        requests.findQueued("item-a")?.entries.map((entry) => entry.id),
+      ).toEqual(["carried-1", "carried-2", "entry-auto", "typed"]);
+    });
+
+    test("adds nothing when the queued request has no automatic entry", () => {
+      const requests = repository();
+      requests.add(request("typed"));
+
+      requests.convertQueuedAutoEntries("item-a", ASKED, CARRIED);
+
+      expect(
+        requests.findQueued("item-a")?.entries.map((entry) => entry.id),
+      ).toEqual(["entry-of-typed"]);
+    });
+
+    test("adds nothing when nothing is queued", () => {
+      const requests = repository();
+
+      requests.convertQueuedAutoEntries("item-a", ASKED, CARRIED);
+
+      expect(db.values(sql`SELECT id FROM change_request_entries`)).toEqual([]);
+    });
   });
 });
 
@@ -1001,10 +1082,11 @@ describe("listMarksByPullRequest", () => {
     test("does not tell a request that a human upgraded", () => {
       const requests = repository();
       requests.add(request("auto", { entries: [AUTO_ENTRY] }));
-      requests.convertQueuedAutoEntries("item-a", {
-        kind: "conflict",
-        body: CONFLICT_ENTRY_BODY,
-      });
+      requests.convertQueuedAutoEntries(
+        "item-a",
+        { kind: "conflict", body: CONFLICT_ENTRY_BODY },
+        [],
+      );
 
       expect(
         requests

@@ -162,16 +162,20 @@ export interface ChangeRequestRepository {
   /**
    * 作業項目の、並んでいる依頼の中の、ファクトリーが並べた中身(`auto_conflict`)を、人が頼んだ中身に替える。
    *
-   * 種別と文だけを書き換え、ID と並び順は変えない。1つの文で行うので、途中の状態は読まれない。
+   * 種別と文だけを書き換え、ID と並び順は変えない。
+   * 持ち越す中身があれば、その依頼の先頭に足し、今ある中身は、その後ろに続ける。
+   * 替えるのも足すのも、1つのトランザクションで行うので、途中の状態は読まれない。
    * 実行を始めた依頼と、取り下げた依頼は、替えない。
    *
    * @param workItemId 作業項目の ID。
    * @param entry 替える先の種別(`conflict`)と、決まった文。
-   * @returns 1件以上を替えたら true。並んでいる依頼がないか、ファクトリーが並べた中身がなければ false。
+   * @param carried 依頼の先頭に足す、持ち越した中身。ない(空)ときは、何も足さない。
+   * @returns 1件以上を替えたら true。並んでいる依頼がないか、ファクトリーが並べた中身がなければ false(このときは何も足さない)。
    */
   convertQueuedAutoEntries(
     workItemId: string,
     entry: { readonly kind: "conflict"; readonly body: string },
+    carried: readonly NewChangeRequestEntry[],
   ): boolean;
 
   /**

@@ -1,3 +1,4 @@
+import { carriedEntries } from "@/server/application/carried-entries";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
@@ -13,6 +14,7 @@ import {
   isHumanEntryKind,
   judgeChangeRequest,
 } from "@/server/domain/change-request";
+import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 
 type RequestConflictResolutionResult =
   | { readonly ok: true }
@@ -35,6 +37,7 @@ export type RequestConflictResolution = (
  * 並べられるのは、PR を作った実行に、衝突の印が付いているときだけである。印は、PR の取り込みが GitHub を読んで付ける。
  * 並んでいる依頼が、人の中身を持ち、衝突の解消を含むときは、足さずに成功にする。文が決まっていて、2回頼む意味がないため。
  * ファクトリーが並べた衝突の解消の依頼(`auto_conflict`)があるときは、その中身を、人が頼んだ中身(`conflict`)に替える。2件目は足さない。人が頼んだ依頼になり、自動進行が切れていても始まる。
+ * 替えるときは、新しく並べる人の依頼と同じ中身を持ち越して、その依頼の先頭に足す(`carriedEntries`)。ファクトリーが並べた依頼は何も持ち越さないので、そのまま人の依頼になると、前に失敗したコメントの依頼のコメントが、失われるため。
  * 実行を始めた依頼は、並んでいる依頼ではない。失敗して確認待ちに戻り、まだ衝突していれば、もう一度頼める。
  * 実行が動いている間は、項目が確認待ちでないので、断る。
  * 確かめと書き込みの間に await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
@@ -88,14 +91,20 @@ export function createRequestConflictResolution(deps: {
       return { ok: true };
     }
     // ファクトリーが並べた依頼だけのときは、同じ文の中身を、もう1件足さず、その中身を、人が頼んだ中身に替える。人が頼んだ依頼になり、自動進行によらず始まる。
+    // 新しく並べる人の依頼と同じに、前に失敗したコメントの依頼のコメントを、先頭に持ち越す。探すときは、ファクトリーが並べた依頼を飛ばす。
     // 足しただけでは促されないので、ここで促す。
     if (
       queued !== undefined &&
       queued.entries.some((entry) => isFactoryEntryKind(entry.kind)) &&
-      deps.changeRequests.convertQueuedAutoEntries(workItemId, {
-        kind: "conflict",
-        body: CONFLICT_ENTRY_BODY,
-      })
+      deps.changeRequests.convertQueuedAutoEntries(
+        workItemId,
+        { kind: "conflict", body: CONFLICT_ENTRY_BODY },
+        // 並んでいる依頼の今の中身の分を空けて、上限を超えないようにする。
+        carriedEntries(deps, workItemId, origin.id).slice(
+          0,
+          Math.max(0, REQUEST_ENTRIES_MAX - queued.entries.length),
+        ),
+      )
     ) {
       deps.onMayStart();
       return { ok: true };
