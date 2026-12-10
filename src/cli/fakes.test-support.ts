@@ -365,6 +365,7 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     mergedWithoutHumanCommits: { numerator: 2, denominator: 3 },
     humanCommitTotal: 1,
     humanChangeRequestTotal: 1,
+    humanInputTotal: 2,
     uncountedMergeCount: 1,
     averageFixCount: 0.5,
     stoppedRuns: { numerator: 1, denominator: 6 },

@@ -331,6 +331,7 @@ describe("the MCP entry with a real database", () => {
       mergedUntouched: { numerator: 0, denominator: 0 },
       mergedWithoutHumanCommits: { numerator: 0, denominator: 0 },
       humanChangeRequestTotal: 0,
+      humanInputTotal: 0,
       medianMsToPullRequest: null,
     });
   });

@@ -19,6 +19,7 @@ const EMPTY: MetricsInput = {
 function merged(
   humanCommitCount: number | null = 0,
   humanChangeRequestCount = 0,
+  humanInputCount = 0,
 ): PullRequestOutcome {
   return {
     runId: "run-1",
@@ -27,6 +28,7 @@ function merged(
     closeReason: null,
     humanCommitCount,
     humanChangeRequestCount,
+    humanInputCount,
     fixCount: 0,
     createdAt: 0,
     reviewedAt: HOUR,
@@ -36,9 +38,10 @@ function merged(
 function closed(
   closeReason: PullRequestOutcome["closeReason"] = null,
   humanChangeRequestCount = 0,
+  humanInputCount = 0,
 ): PullRequestOutcome {
   return {
-    ...merged(null, humanChangeRequestCount),
+    ...merged(null, humanChangeRequestCount, humanInputCount),
     outcome: "closed",
     closeReason,
   };
@@ -132,6 +135,16 @@ describe("computeMetrics", () => {
     ],
     ["a merge with both", [merged(2, 3)], { numerator: 0, denominator: 1 }],
     [
+      "a merge that went on after a person gave input",
+      [merged(0, 0, 1)],
+      { numerator: 0, denominator: 1 },
+    ],
+    [
+      "a closed pull request that went on after input",
+      [merged(0, 0), closed(null, 0, 2)],
+      { numerator: 1, denominator: 2 },
+    ],
+    [
       "a closed pull request",
       [merged(0, 0), closed()],
       { numerator: 1, denominator: 2 },
@@ -153,6 +166,36 @@ describe("computeMetrics", () => {
       expect(
         computeMetrics({ ...EMPTY, pullRequests }).mergedUntouched,
       ).toEqual(expected);
+    },
+  );
+
+  test("keeps the rate without human commits whatever the input is", () => {
+    const metrics = computeMetrics({
+      ...EMPTY,
+      pullRequests: [merged(0, 0, 3), merged(1, 0, 0)],
+    });
+
+    expect(metrics.mergedWithoutHumanCommits).toEqual({
+      numerator: 1,
+      denominator: 2,
+    });
+  });
+
+  test.each([
+    ["no pull request", [], 0],
+    [
+      "merges and closed pull requests",
+      [merged(0, 0, 2), closed(null, 0, 1)],
+      3,
+    ],
+    ["an uncounted merge", [merged(null, 0, 2), merged(0, 0, 1)], 3],
+    ["pull requests without input", [merged(), closed()], 0],
+  ])(
+    "adds up the times a person gave input to the ended pull requests (%s)",
+    (_case, pullRequests, expected) => {
+      expect(computeMetrics({ ...EMPTY, pullRequests }).humanInputTotal).toBe(
+        expected,
+      );
     },
   );
 

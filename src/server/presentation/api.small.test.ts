@@ -145,6 +145,7 @@ const METRICS: Metrics = {
   mergedWithoutHumanCommits: { numerator: 0, denominator: 2 },
   humanCommitTotal: 1,
   humanChangeRequestTotal: 0,
+  humanInputTotal: 0,
   uncountedMergeCount: 0,
   averageFixCount: 0,
   stoppedRuns: { numerator: 1, denominator: 4 },
