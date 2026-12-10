@@ -41,11 +41,11 @@ import type {
   MergedExtensions,
   StageExtensions,
 } from "@/server/domain/extension";
+import type { GitIdentity } from "@/server/domain/git-identity";
 import type {
   CommitLeakFinding,
   PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
-import type { MergeIdentity } from "@/server/domain/merge-commit";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
@@ -60,7 +60,7 @@ const M0 = "8".repeat(40);
 // 検証を通った作業の木で、ファクトリーが作る、きれいなマージのコミット。push するのは、このコミット。
 const SEALED = "6".repeat(40);
 // 利用者の git の名前とメールアドレス。きれいなマージのコミットの作者になる。
-const IDENTITY: MergeIdentity = { name: "Reviewer", email: "r@example.com" };
+const IDENTITY: GitIdentity = { name: "Reviewer", email: "r@example.com" };
 // きれいなマージのコミットの生のオブジェクト。
 const COMMIT_OBJECT = [
   "tree abc",
@@ -302,7 +302,7 @@ type Options = {
   /** きれいなマージのコミットを作ったときの答え。Error なら、作れない。省くと、`SEALED`。 */
   seal?: string | Error;
   /** 利用者の git の名前とメールアドレス。Error なら、読めない。省くと、`IDENTITY`。 */
-  identity?: MergeIdentity | Error;
+  identity?: GitIdentity | Error;
   /** きれいなマージのコミットの生のオブジェクト。Error なら、読めない。省くと、`COMMIT_OBJECT`。 */
   commitObject?: string | Error;
   /** マージのコミットのオブジェクトを走査した結果。省くと、見つからない。 */

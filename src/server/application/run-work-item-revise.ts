@@ -50,10 +50,8 @@ import {
   isHumanEntryKind,
   judgeNoCommitEnding,
 } from "@/server/domain/change-request";
-import {
-  isSafeBranchName,
-  type MergeIdentity,
-} from "@/server/domain/merge-commit";
+import type { GitIdentity } from "@/server/domain/git-identity";
+import { isSafeBranchName } from "@/server/domain/merge-commit";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 import { reviewFlags } from "@/server/domain/review-flags";
 import { isRevision, workTreeOwnerId } from "@/server/domain/run";
@@ -115,7 +113,7 @@ type PreparedMerge =
       readonly kind: "merged";
       readonly mergeCommit: string;
       readonly conflicts: readonly MergeConflict[];
-      readonly identity: MergeIdentity;
+      readonly identity: GitIdentity;
     };
 
 // git の失敗を、準備の失敗にして投げる。止めた後の失敗は、止めた側が書くので、先に確かめる。
@@ -202,7 +200,7 @@ async function mergeForPreparation(
       );
     }
   }
-  let identity: MergeIdentity;
+  let identity: GitIdentity;
   try {
     identity = await deps.git.readIdentity();
   } catch (error) {

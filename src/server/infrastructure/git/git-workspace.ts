@@ -20,10 +20,10 @@ import type {
 } from "@/server/application/ports/git-workspace";
 import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
 import {
-  isSafeBranchName,
-  type MergeIdentity,
-  parseMergeIdentity,
-} from "@/server/domain/merge-commit";
+  type GitIdentity,
+  parseGitIdentity,
+} from "@/server/domain/git-identity";
+import { isSafeBranchName } from "@/server/domain/merge-commit";
 import { isFullName } from "@/server/domain/repository-name";
 import { COMMIT_TRAILER } from "@/server/domain/run";
 import {
@@ -537,7 +537,7 @@ export function createGitWorkspace(options: {
   // 複製の設定は読まない。エージェントが複製に書けるため。
   // `--global` は、利用者の設定のファイルを読み、`includeIf` と `include` が指す別のファイルは読まない(`--no-includes`)。
   // どちらかがないか、受けない形なら、マージのコミットの作者を決められないので、例外にする。
-  async function readIdentity(): Promise<MergeIdentity> {
+  async function readIdentity(): Promise<GitIdentity> {
     const readKey = async (key: string): Promise<string> => {
       const result = await attempt(
         "config",
@@ -546,7 +546,7 @@ export function createGitWorkspace(options: {
       );
       return result.ok ? result.stdout : "";
     };
-    const identity = parseMergeIdentity(
+    const identity = parseGitIdentity(
       await readKey("user.name"),
       await readKey("user.email"),
     );
@@ -624,7 +624,7 @@ export function createGitWorkspace(options: {
     if (!Number.isFinite(at.getTime()) || at.getTime() < 0) {
       throw new Error(`invalid date: ${String(at.getTime())}`);
     }
-    const identity = parseMergeIdentity(input.author.name, input.author.email);
+    const identity = parseGitIdentity(input.author.name, input.author.email);
     if (identity === undefined) throw new Error("invalid author of the merge");
     const repo = clonePath(fullName);
     const date = `@${Math.floor(at.getTime() / 1000)} +0000`;
