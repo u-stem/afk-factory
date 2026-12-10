@@ -24,12 +24,20 @@ describe("inputNoteDraftKey", () => {
 describe("serializeInputNoteDraft", () => {
   test("keeps the note with the stop it was written for", () => {
     expect(
-      JSON.parse(serializeInputNoteDraft("stop-1", "Keep the coupons") ?? ""),
+      JSON.parse(
+        serializeInputNoteDraft("stop-1", "Keep the coupons", null) ?? "",
+      ),
     ).toEqual({ stopId: "stop-1", note: "Keep the coupons" });
   });
 
-  test("saves nothing for a blank note", () => {
-    expect(serializeInputNoteDraft("stop-1", " \n ")).toBeNull();
+  test("saves nothing for a blank note when the server holds none", () => {
+    expect(serializeInputNoteDraft("stop-1", " \n ", null)).toBeNull();
+  });
+
+  test("keeps an emptied field as empty when the server holds a note", () => {
+    expect(
+      JSON.parse(serializeInputNoteDraft("stop-1", " \n ", "Kept") ?? ""),
+    ).toEqual({ stopId: "stop-1", note: "" });
   });
 });
 
@@ -48,9 +56,16 @@ describe("parseInputNoteDraft", () => {
     ["nothing saved", null],
     ["text that is not JSON", "not json"],
     ["a value of another shape", JSON.stringify({ note: "x" })],
-    ["a blank note", JSON.stringify({ stopId: "stop-1", note: "  " })],
   ])("reads nothing from %s", (_case, value) => {
     expect(parseInputNoteDraft("stop-1")(value)).toBeUndefined();
+  });
+
+  test("reads an emptied field as an empty note, not as no draft", () => {
+    expect(
+      parseInputNoteDraft("stop-1")(
+        JSON.stringify({ stopId: "stop-1", note: "" }),
+      ),
+    ).toBe("");
   });
 });
 
@@ -202,6 +217,12 @@ describe("startingInputNote", () => {
     expect(startingInputNote("item-1", STOP, reading(null))).toBe(
       "Kept by the server",
     );
+  });
+
+  test("starts empty when the person emptied the note the server holds", () => {
+    expect(
+      startingInputNote("item-1", STOP, reading(draft("stop-1", ""))),
+    ).toBe("");
   });
 
   test("starts empty without a draft and without a note of the server", () => {

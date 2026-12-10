@@ -50,15 +50,21 @@ function readDraft(saved: string | null) {
 /**
  * 補足の入力を、保存する文字列にする。
  *
+ * 空白だけの入力は、サーバーが補足を持たなければ、保存しない。サーバーが補足を持つときは、空に消したことを、空の下書きとして残す。
+ * 残さないと、読み直したときに、消したはずのサーバーの補足が欄に戻ってしまう。
+ *
  * @param stopId 補足を書いている止まりの ID。
  * @param note 入力。
- * @returns 保存する文字列。何も書いていなければ null で、保存を消すことを表す。
+ * @param serverNote サーバーが持つ補足。持たなければ null。
+ * @returns 保存する文字列。何も保存しないときは null で、保存を消すことを表す。
  */
 export function serializeInputNoteDraft(
   stopId: string,
   note: string,
+  serverNote: string | null,
 ): string | null {
-  return isBlankNote(note) ? null : JSON.stringify({ stopId, note });
+  if (!isBlankNote(note)) return JSON.stringify({ stopId, note });
+  return serverNote === null ? null : JSON.stringify({ stopId, note: "" });
 }
 
 /**
@@ -67,16 +73,14 @@ export function serializeInputNoteDraft(
  * 別の止まりに書いた下書きは、今の止まりへの補足ではないので、読まない。
  *
  * @param stopId 今の止まりの ID。
- * @returns localStorage から読んだ値を、入力に戻す関数。読めない値、空白だけの補足、別の止まりの下書きは undefined。
+ * @returns localStorage から読んだ値を、入力に戻す関数。読めない値と、別の止まりの下書きは undefined。空に消した下書きは、空の文字列である。
  */
 export function parseInputNoteDraft(
   stopId: string,
 ): (saved: string | null) => string | undefined {
   return (saved) => {
     const draft = readDraft(saved);
-    return draft === undefined ||
-      draft.stopId !== stopId ||
-      isBlankNote(draft.note)
+    return draft === undefined || draft.stopId !== stopId
       ? undefined
       : draft.note;
   };

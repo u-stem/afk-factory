@@ -54,10 +54,10 @@ export function useInputRequestForm(
   useEffect(() => {
     writeStoredDraft(
       inputNoteDraftKey(itemId),
-      serializeInputNoteDraft(stop.id, note),
+      serializeInputNoteDraft(stop.id, note, stop.note),
     );
     // 入力か、止まりが替わったときだけ書く。
-  }, [note, stop.id]);
+  }, [note, stop.id, stop.note]);
 
   const submit = async () => {
     // 送る途中は、次の「続ける」を受け付けない。状態は描画まで反映されないので、ref で見る。

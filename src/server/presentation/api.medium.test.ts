@@ -2551,6 +2551,23 @@ describe("assembled continue API", () => {
     );
   });
 
+  test("gives back the note as an unanswered stop after the cancel is undone", async () => {
+    const { id, requestId } = await addParkedItem();
+    await sendContinue(id, { inputRequestId: requestId, note: "Use it." });
+    await action(id, "cancel");
+    await action(id, "uncancel");
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "awaiting_input",
+      inputRequest: {
+        id: requestId,
+        state: "unanswered",
+        note: "Use it.",
+        answeredAt: null,
+      },
+    });
+  });
+
   test("answers 409 not_continuable for the second answer", async () => {
     const { id, requestId } = await addParkedItem();
     await sendContinue(id, { inputRequestId: requestId, note: "" });
