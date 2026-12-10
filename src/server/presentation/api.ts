@@ -375,6 +375,7 @@ const factorySettingsBody = z
   .object({
     autoRun: z.boolean().optional(),
     keepAwake: z.boolean().optional(),
+    issueIntake: z.boolean().optional(),
     timeLimitMinutes: z.unknown().optional(),
     budgetUsd: z.unknown().optional(),
     usageThresholdPercent: z.unknown().optional(),
@@ -612,6 +613,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     settings: {
       autoRun: settings.autoRun,
       keepAwake: settings.keepAwake,
+      issueIntake: settings.issueIntake,
       timeLimitMinutes: settings.timeLimitMinutes,
       budgetUsd: settings.budgetUsd,
       usageThresholdPercent: settings.usageThresholdPercent,

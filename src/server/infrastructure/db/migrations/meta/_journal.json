@@ -414,6 +414,13 @@
       "when": 1796900614242,
       "tag": "0058_add_product_issue_label_prefix",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "6",
+      "when": 1796904778271,
+      "tag": "0059_add_issue_intake",
+      "breakpoints": true
     }
   ]
 }

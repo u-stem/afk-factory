@@ -469,6 +469,10 @@ export const factorySettings = sqliteTable("factory_settings", {
   autoRun: integer("auto_run", { mode: "boolean" }).notNull(),
   // 既定値 true を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。
   keepAwake: integer("keep_awake", { mode: "boolean" }).notNull().default(true),
+  // 既定値 false を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  issueIntake: integer("issue_intake", { mode: "boolean" })
+    .notNull()
+    .default(false),
   timeLimitMinutes: integer("time_limit_minutes").notNull(),
   budgetUsd: real("budget_usd").notNull(),
   usageThresholdPercent: integer("usage_threshold_percent").notNull(),

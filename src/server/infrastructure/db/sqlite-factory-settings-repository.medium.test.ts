@@ -32,6 +32,7 @@ describe("createSqliteFactorySettingsRepository", () => {
     repository.update({
       autoRun: true,
       keepAwake: false,
+      issueIntake: true,
       timeLimitMinutes: 30,
       weeklyUsageThresholdPercent: 70,
       reviewBacklogLimit: 5,
@@ -41,6 +42,7 @@ describe("createSqliteFactorySettingsRepository", () => {
     expect(repository.get()).toEqual({
       autoRun: true,
       keepAwake: false,
+      issueIntake: true,
       timeLimitMinutes: 30,
       budgetUsd: 10,
       usageThresholdPercent: 80,

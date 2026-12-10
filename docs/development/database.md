@@ -681,13 +681,18 @@
 | `review_backlog_limit`           | integer | PR の確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL   |
 | `keep_awake`                     | integer | 実行の間と待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1      |
 | `issue_label_prefix`             | text    | Issue のラベルの接頭辞。NOT NULL。既定値 `afk`                              |
+| `issue_intake`                   | integer | Issue から作業項目を足すか。NOT NULL。0 か 1。既定値 0                      |
 
 - ファクトリー全体で 1 行だけを持つ
 - 行がないときは、既定値として扱う
   - 既定値と値の範囲は、domain の `factory-settings.ts` にある
   - 行は、最初に設定を変えたときに足す
-- `keep_awake`、`weekly_usage_threshold_percent`、`issue_label_prefix` には、既定値を付ける
-  - 行のある表に NOT NULL の列を、1つのマイグレーションで足すため
+- 次の列には、既定値を付ける
+  - `keep_awake`
+  - `weekly_usage_threshold_percent`
+  - `issue_label_prefix`
+  - `issue_intake`
+  - 理由は、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
 
 ### counters

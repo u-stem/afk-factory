@@ -274,6 +274,7 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
     settings: {
       autoRun: false,
       keepAwake: true,
+      issueIntake: false,
       timeLimitMinutes: 60,
       budgetUsd: 5,
       usageThresholdPercent: 80,
