@@ -10,7 +10,8 @@ export const PULL_REQUEST_CONFLICT_TITLE =
 /** 一覧の行の、PR の番号の後ろに添える文(`PR #34 · 衝突しています`)。 */
 export const PULL_REQUEST_CONFLICT_ROW_TEXT = "衝突しています";
 
-// 解消は、人が GitHub か手元で行う。修正依頼は使えない。修正の実行がマージのコミットを含めて push すると、秘密の走査に落ちるため。
+// 解消は、人が GitHub か手元で行う。修正依頼では解消できないので、文は修正依頼を勧めない。
+// 理由は、docs/factory/pipeline.md の「秘密の値の走査」の「走査の動かし方」にある。
 const PULL_REQUEST_CONFLICT_DETAIL =
   "このままではマージできません。GitHub か手元で衝突を解消して、PR のブランチに push してください。解消すると、次に PR を確かめたときに、この知らせが消えます。";
 
