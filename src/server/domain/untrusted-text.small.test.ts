@@ -173,19 +173,19 @@ describe("stripInvisibleCharacters", () => {
 
 describe("stripHiddenHtml", () => {
   test("removes a comment and keeps the text around it", () => {
-    expect(stripHiddenHtml("a<!-- hidden -->b")).toBe("ab");
+    expect(stripHiddenHtml("a<!-- hidden -->b").text).toBe("ab");
   });
 
   test("removes a comment that spans lines", () => {
-    expect(stripHiddenHtml("a\n<!--\nhidden\n-->\nb")).toBe("a\n\nb");
+    expect(stripHiddenHtml("a\n<!--\nhidden\n-->\nb").text).toBe("a\n\nb");
   });
 
   test("removes every comment", () => {
-    expect(stripHiddenHtml("<!--1-->a<!--2-->b<!--3-->")).toBe("ab");
+    expect(stripHiddenHtml("<!--1-->a<!--2-->b<!--3-->").text).toBe("ab");
   });
 
   test("removes the rest of the text after a comment that is never closed", () => {
-    expect(stripHiddenHtml("a<!-- hidden\nstill hidden")).toBe("a");
+    expect(stripHiddenHtml("a<!-- hidden\nstill hidden").text).toBe("a");
   });
 
   test.each([
@@ -193,19 +193,19 @@ describe("stripHiddenHtml", () => {
     ["a comment that closes at once", "a<!-->b"],
     ["a comment that closes with a dash", "a<!--->b"],
   ])("removes %s", (_case, text) => {
-    expect(stripHiddenHtml(text)).toBe("ab");
+    expect(stripHiddenHtml(text).text).toBe("ab");
   });
 
   test("ends a comment at the first closing mark", () => {
-    expect(stripHiddenHtml("<!-- a -->b<!-- c -->")).toBe("b");
+    expect(stripHiddenHtml("<!-- a -->b<!-- c -->").text).toBe("b");
   });
 
   test("keeps the text that a reader sees even when the text joins up to look like a comment", () => {
-    expect(stripHiddenHtml("<!<!-- x -->-- y -->z")).toBe("<!-- y -->z");
+    expect(stripHiddenHtml("<!<!-- x -->-- y -->z").text).toBe("<!-- y -->z");
   });
 
   test("keeps text without a comment as it is", () => {
-    expect(stripHiddenHtml("a <b> c")).toBe("a <b> c");
+    expect(stripHiddenHtml("a <b> c").text).toBe("a <b> c");
   });
 
   test.each([
@@ -215,7 +215,7 @@ describe("stripHiddenHtml", () => {
     ["a lowercase declaration", "a<!doctype hidden>b"],
     ["a CDATA section", "a<![CDATA[ hidden > ]] ]]>b"],
   ])("removes %s", (_case, text) => {
-    expect(stripHiddenHtml(text)).toBe("ab");
+    expect(stripHiddenHtml(text).text).toBe("ab");
   });
 
   test.each([
@@ -225,16 +225,44 @@ describe("stripHiddenHtml", () => {
   ])(
     "removes the rest of the text after %s that is never closed",
     (_case, text) => {
-      expect(stripHiddenHtml(text)).toBe("a");
+      expect(stripHiddenHtml(text).text).toBe("a");
     },
   );
 
+  test.each([
+    ["a comment", "a<!-- hidden\nstill hidden"],
+    ["a processing instruction", "a<?php\necho 1;"],
+    ["a declaration", "a { b: 1 } <!important; c"],
+    ["a CDATA section", "a<![CDATA[ hidden"],
+  ])(
+    "reports the cut to the end for %s that is never closed",
+    (_case, text) => {
+      expect(stripHiddenHtml(text).cutToEnd).toBe(true);
+    },
+  );
+
+  test.each([
+    ["a comment", "a<!-- hidden -->b"],
+    ["a comment that closes at once", "a<!-->b"],
+    ["a processing instruction", "a<?x y?>b"],
+    ["a declaration", "a<!DOCTYPE x>b"],
+    ["a CDATA section", "a<![CDATA[ x ]]>b"],
+    ["a construct that ends the text", "a<!-- hidden -->"],
+    ["a text with none of them", "a <b> c"],
+  ])("does not report a cut for %s that is closed", (_case, text) => {
+    expect(stripHiddenHtml(text).cutToEnd).toBe(false);
+  });
+
+  test("reports the cut when only the last of several constructs is not closed", () => {
+    expect(stripHiddenHtml("<!-- a -->b<?php").cutToEnd).toBe(true);
+  });
+
   test("keeps a bang that is not followed by a letter", () => {
-    expect(stripHiddenHtml("a <!1 b > c")).toBe("a <!1 b > c");
+    expect(stripHiddenHtml("a <!1 b > c").text).toBe("a <!1 b > c");
   });
 
   test("keeps a CDATA look-alike with a different case", () => {
-    expect(stripHiddenHtml("a<![cdata[ b ]]>c")).toBe("a<![cdata[ b ]]>c");
+    expect(stripHiddenHtml("a<![cdata[ b ]]>c").text).toBe("a<![cdata[ b ]]>c");
   });
 
   test.each([

@@ -18,6 +18,7 @@ import type {
   UnreadableIssue,
 } from "@/server/domain/issue-intake";
 import { ISSUE_OPEN_ITEM_LIMIT } from "@/server/domain/issue-intake";
+import { DESCRIPTION_MAX_LENGTH } from "@/server/domain/work-item";
 import {
   type AppDatabase,
   openDatabase,
@@ -332,6 +333,53 @@ describe("a trusted Issue", () => {
     await run();
 
     expect(items()).toEqual([]);
+  });
+
+  test("ends the copied body with a notice when an unclosed construct cut it", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const cut = issue("I_1", { body: "Run it.\n\n<?php\necho 1;" });
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([cut])),
+    });
+
+    await round(github)();
+
+    expect(items().map((row) => row[2])).toEqual([
+      "Run it.\n\n（ここから後ろは、描かれない文として除きました。元の Issue を確かめてください。）",
+    ]);
+  });
+
+  test("declines a body that is too long once the notice is added", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const cut = issue("I_1", {
+      body: `${"a".repeat(DESCRIPTION_MAX_LENGTH - 10)}<?php x`,
+    });
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([cut])),
+    });
+
+    await round(github)();
+
+    expect(records().map((row) => row.slice(1, 3))).toEqual([
+      ["declined", "body_too_long"],
+    ]);
+  });
+
+  test("adds a body that is as long as the limit before the notice is added", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const plain = issue("I_1", {
+      body: "a".repeat(DESCRIPTION_MAX_LENGTH),
+    });
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([plain])),
+    });
+
+    await round(github)();
+
+    expect(items()).toHaveLength(1);
   });
 
   test("copies the text that the person saw, without the hidden text", async () => {

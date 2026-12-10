@@ -60,8 +60,9 @@ const ALSO_INVISIBLE =
 // - CDATA: `<![CDATA[ ]]>`
 // - 宣言: `<!` に英字が続くもの。`>` までである
 // どの選択肢も、開きが合えば、必ず末尾までに終わる。失敗して戻らないので、長さに比例する時間で終わる。
+// 末尾まで閉じずに終わった選択肢だけが、空の捕捉 `($)` を持つ。末尾まで除いたかは、これで見分ける。
 const HIDDEN_HTML =
-  /<!--(?:-?>|[\s\S]*?(?:-->|$))|<\?[\s\S]*?(?:\?>|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<![A-Za-z][^>]*(?:>|$)/g;
+  /<!--(?:-?>|[\s\S]*?(?:-->|($)))|<\?[\s\S]*?(?:\?>|($))|<!\[CDATA\[[\s\S]*?(?:\]\]>|($))|<![A-Za-z][^>]*(?:>|($))/g;
 
 /**
  * 信頼しない文を、区切りの外に書ける、1行の短い文にする。
@@ -126,11 +127,24 @@ export function stripInvisibleCharacters(text: string): string {
  * 除くのは、コメント(`<!-- -->`)、処理命令(`<? ?>`)、宣言(`<!DOCTYPE >` など)、CDATA(`<![CDATA[ ]]>`)である。
  * GitHub は、どれも描画しないので、読む人には見えない。見えないまま、エージェントにだけ渡る文を作れてしまう。
  * 閉じていないものは、末尾まで除く。描画でも、その先は見えないため。
+ * 末尾まで除いたかは、`cutToEnd` で返す。呼び出し側が、文が途中で終わったことを、読む人に見える形で伝えるため。
  * コードの中のものも除く。コードの中では見える文が減りうるが、隠れた文を残さないほうを選ぶ。
  * 1回だけ除く。除いた後に、残った文がその形に見えても、それは読む人が見た文である。
  *
  * @param text Markdown の文。
+ * @returns 除いた後の文と、閉じていない構文のために、末尾まで除いたか。
  */
-export function stripHiddenHtml(text: string): string {
-  return text.replace(HIDDEN_HTML, "");
+export function stripHiddenHtml(text: string): {
+  readonly text: string;
+  readonly cutToEnd: boolean;
+} {
+  let kept = "";
+  let from = 0;
+  let cutToEnd = false;
+  for (const match of text.matchAll(HIDDEN_HTML)) {
+    kept += text.slice(from, match.index);
+    from = match.index + match[0].length;
+    if (match.slice(1).some((group) => group !== undefined)) cutToEnd = true;
+  }
+  return { text: kept + text.slice(from), cutToEnd };
 }

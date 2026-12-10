@@ -331,6 +331,11 @@ export function shouldJudgeIssue(
   );
 }
 
+// 閉じていない構文のために、本文の末尾まで除いたとき、本文の末尾に、段落として足す一文。
+// 読む人にもエージェントにも、本文が途中で終わっていることが見えるようにする。
+const CUT_NOTICE =
+  "（ここから後ろは、描かれない文として除きました。元の Issue を確かめてください。）";
+
 /** 読む人が見た文に整えた、Issue のタイトルと本文。 */
 export type CleanedIssueText = {
   readonly title: string;
@@ -344,6 +349,8 @@ export type CleanedIssueText = {
  * 見えない文字(`stripInvisibleCharacters`)を、タイトルと本文から除く。
  * 本文からは、描画されない HTML(コメントなど。`stripHiddenHtml`)も除く。タイトルは、これらを描画しないので、その形の文も、そのまま残す。
  * 見えない文字を、先に除く。文字を挟んで、コメントの開きを偽る書き方も、コメントとして除くため。
+ * 閉じていない構文のために、本文を末尾まで除いたときは、本文の末尾に、そのことを書いた一文を、段落として足す。
+ * 足した一文も、本文の長さに数える。作業項目の決まりは、足した後の本文で確かめる。
  * タイトルの改行とタブは、空白にする。
  * このほかに、GitHub の描画で見えなくなる書き方(リンクの参照定義など)は除かない。
  *
@@ -352,9 +359,15 @@ export type CleanedIssueText = {
 export function cleanIssueText(
   issue: Pick<GithubIssue, "title" | "body">,
 ): CleanedIssueText {
+  const body = stripHiddenHtml(stripInvisibleCharacters(issue.body));
+  const head = body.text.trimEnd();
   return {
     title: stripInvisibleCharacters(issue.title).replaceAll(/[\n\t]/g, " "),
-    body: stripHiddenHtml(stripInvisibleCharacters(issue.body)),
+    body: body.cutToEnd
+      ? head === ""
+        ? CUT_NOTICE
+        : `${head}\n\n${CUT_NOTICE}`
+      : body.text,
   };
 }
 

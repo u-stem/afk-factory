@@ -107,6 +107,16 @@ Issue からの追加（[issues.md](./issues.md)）を入れると、GitHub に�
 - 見えない文を除く処理は、最善の努力です
   - 除くのは、本文の描画されない HTML と、タイトルと本文の見えない文字です
     - 描画されない HTML は、コメント、処理命令、宣言、CDATA です
+  - 閉じていない構文は、末尾まで除きます
+    - 本文の末尾に、除いたことを書いた一文を足します
+    - 例は、閉じていない `<?php` と、CSS の `<!important` です
+  - 次の要素は、中の文が描画されるので、除きません
+    - タグが文字として表示される要素です
+      - `<script>`、`<style>`、`<title>`、`<textarea>`
+      - `<xmp>`、`<iframe>`、`<noembed>`、`<plaintext>`
+    - `<template>`、`<noscript>`
+      - タグだけが消えて、中の文が表示されます
+    - GitHub の Markdown の描画 API で、合成した文を描いて確かめました
   - GitHub の描画で見えなくなる、ほかの書き方は、除きません
     - 閉じた状態の `<details>` の中の文
     - HTML の属性の値（`data-*`、`aria-label`、`style`）

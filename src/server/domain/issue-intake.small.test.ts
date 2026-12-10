@@ -20,6 +20,9 @@ import {
 } from "@/server/domain/issue-intake";
 
 const VIEWER = "U_me";
+// 本文の後ろを除いたときに、本文の末尾に足す一文。
+const NOTICE =
+  "（ここから後ろは、描かれない文として除きました。元の Issue を確かめてください。）";
 const LABEL = "afk-agent";
 const ME = { kind: "user", id: VIEWER } as const;
 const OTHER_USER = { kind: "user", id: "U_other" } as const;
@@ -617,10 +620,44 @@ describe("cleanIssueText", () => {
     ).toBe("Do it.");
   });
 
-  test("removes the rest of the body after an unclosed comment", () => {
+  test("ends the body with a notice after the rest was cut because a comment was not closed", () => {
     expect(
       cleanIssueText({ title: "T", body: "Do it.\n<!-- hidden" }).body,
-    ).toBe("Do it.\n");
+    ).toBe(`Do it.\n\n${NOTICE}`);
+  });
+
+  test("ends the body with a notice after a processing instruction was not closed", () => {
+    expect(
+      cleanIssueText({ title: "T", body: "Run:\n\n<?php\necho 1;" }).body,
+    ).toBe(`Run:\n\n${NOTICE}`);
+  });
+
+  test("ends the body with a notice after a declaration of CSS was not closed", () => {
+    expect(
+      cleanIssueText({ title: "T", body: "a { b: 1 <!important; c }" }).body,
+    ).toBe(`a { b: 1\n\n${NOTICE}`);
+  });
+
+  test("puts only the notice in a body that is cut from its start", () => {
+    expect(cleanIssueText({ title: "T", body: "<?php echo 1;" }).body).toBe(
+      NOTICE,
+    );
+  });
+
+  test("adds no notice when every hidden construct was closed", () => {
+    expect(
+      cleanIssueText({ title: "T", body: "a<!-- x -->b<?x?>c" }).body,
+    ).toBe("abc");
+  });
+
+  test("adds no notice when the body has no hidden construct", () => {
+    expect(cleanIssueText({ title: "T", body: "plain" }).body).toBe("plain");
+  });
+
+  test("adds no notice to the title even when the title looks like an unclosed construct", () => {
+    expect(cleanIssueText({ title: "Fix <?php", body: "" }).title).toBe(
+      "Fix <?php",
+    );
   });
 
   test("keeps a comment that is written in the title", () => {
