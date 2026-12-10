@@ -202,7 +202,7 @@ const CASES: readonly Case[] = [
       pullRequestConflicting:
         "A hint for the notice on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
       inputRequest:
-        "The stop that the user answers to go on, with its id; the MCP entry has no continue operation (docs/development/entries.md).",
+        "The stop that the user answers to go on, with its id, facts and the last message of the agent; the MCP entry has no continue operation (docs/development/entries.md). The id of the stop still appears in the key of the input_needed attention, which is harmless: nothing the MCP entry offers takes it (docs/guide/mcp.md).",
     },
   },
   {
