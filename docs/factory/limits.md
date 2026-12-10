@@ -782,6 +782,14 @@
   - 切れる前に並んだ依頼は、並んだまま待つ
   - 自動進行を入れるか、「衝突の解消を頼む」を押すと、始まる
 - 自動で頼まない PR は、人の出番として知らせる（下の「人の出番」）
+- 上限には、次の2つの限りがあり、受け入れている
+  - エージェントを起こさずに終えた実行も、3回に数える
+    - 対象は、`head_changed`、`conflict_unsupported`、衝突がもうなかった終わりである
+    - 数えるのは、実行を始めた依頼であり、エージェントを動かしたかを見ないためである
+  - 衝突がもうなかった自動の解消が終わると、ファクトリーが次に push するまで、その PR の衝突を自動では解消しない
+    - push せずに終わった自動の解消として扱うためである
+    - 後から本当の衝突が起きたときは、「衝突の解消を頼む」を押す
+    - GitHub の古い答えで、5分ごとに、エージェントを動かさない空の実行を始めないためである
 - 数え方の SSOT は、`src/server/domain/comment-intake.ts` の `automatedStreak` である
 - 並べるかの決めの SSOT は、`judgeAutoResolution` である
   - 置き場は `src/server/domain/auto-resolution.ts` である
@@ -1025,7 +1033,7 @@
 | `change_request_failed`    | PR の確認待ちの項目の、最新の実行が、失敗した修正の実行である                                     | `change_request:<実行の ID>`           |
 | `change_request_answered`  | PR の確認待ちの項目の、最新の実行が、すべての中身に答えただけで終えた修正の実行である             | `change_request:<実行の ID>`           |
 | `change_request_declined`  | PR の確認待ちの項目の、最新の実行が、直さないと決めた中身がある、答えだけで終えた修正の実行である | `change_request:<実行の ID>`           |
-| `comment_intake_paused`    | PR の確認待ちの項目の、GitHub のコメントの受け取りを、上限のために止めている                      | `comment_intake:<実行の ID>`           |
+| `comment_intake_paused`    | PR の確認待ちの項目の、コメントの受け取りと衝突の自動の解消を、上限のために止めている             | `comment_intake:<実行の ID>`           |
 | `reply_held`               | PR の確認待ちの項目の、最新の修正の実行の、GitHub への返信のうち、止めたものがある                | `reply_held:<実行の ID>`               |
 | `pull_request_conflicting` | PR の確認待ちの項目の PR が、既定のブランチと衝突している                                         | `pull_request_conflicting:<実行の ID>` |
 | `investigation_reported`   | 調査の項目が、確認待ちである                                                                      | `investigation_reported:<実行の ID>`   |

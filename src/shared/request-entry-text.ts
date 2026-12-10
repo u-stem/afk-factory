@@ -87,7 +87,7 @@ export function changeRequestWaitOf(
 /**
  * GitHub のコメントの受け取りを止めている理由の文。項目の詳細の画面と、`afkctl show` が出す。
  *
- * - `paused_limit`: 画面と CLI からの依頼を挟まずに、修正の実行が続いた(コメントだけの実行と、ファクトリーが並べた衝突の解消の実行を合わせて数える)
+ * - `paused_limit`: 画面と CLI からの依頼を挟まずに、修正の実行が続いた(コメントだけの実行と、ファクトリーが並べた衝突の解消の実行を合わせて数える)。止めるのは、コメントの受け取りと、衝突の自動の解消である
  * - `paused_head`: PR の先頭が、ファクトリーが最後に push したコミットと違うか、ファクトリーに push の記録がない
  * - `paused_overflow`: PR のコメントが多く、1回で読み切れない
  *
@@ -96,9 +96,9 @@ export function changeRequestWaitOf(
 export const COMMENT_INTAKE_NOTICES = {
   paused_limit: {
     kind: "paused",
-    title: "GitHub のコメントの受け取りを止めています",
+    title: "人の依頼を挟まない実行が続いたため、止めています",
     detail:
-      "画面と端末からの依頼を挟まずに、修正の実行が続いたためです。修正依頼か質問を出すと、受け取りと、衝突の自動の解消を再開します。",
+      "GitHub のコメントの受け取りと、衝突の自動の解消を止めています。修正依頼か質問を出すか、「衝突の解消を頼む」を押すと、再開します。",
   },
   paused_head: {
     kind: "paused",

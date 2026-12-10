@@ -1119,8 +1119,8 @@ describe("renderDetail", () => {
   });
 
   describe("the receipt of GitHub comments", () => {
-    test.each(["paused_limit", "paused_head", "paused_overflow"] as const)(
-      "tells why it stopped (%s)",
+    test.each(["paused_head", "paused_overflow"] as const)(
+      "tells that the receipt stopped, and why (%s)",
       (commentIntake) => {
         const lines = show(
           detail({ status: "in_review", commentIntake }),
@@ -1133,6 +1133,19 @@ describe("renderDetail", () => {
       },
     );
 
+    test("tells that runs without a request of a person stopped the receipt and the automatic resolution", () => {
+      const lines = show(
+        detail({ status: "in_review", commentIntake: "paused_limit" }),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "人の依頼を挟まない実行が続いたため、止めています",
+      );
+    });
+
     test("tells how to resume after the limit", () => {
       const lines = show(
         detail({ status: "in_review", commentIntake: "paused_limit" }),
@@ -1142,7 +1155,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines.join("\n")).toContain(
-        "修正依頼か質問を出すと、受け取りと、衝突の自動の解消を再開します。",
+        "修正依頼か質問を出すか、「衝突の解消を頼む」を押すと、再開します。",
       );
     });
 

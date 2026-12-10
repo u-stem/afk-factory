@@ -90,7 +90,10 @@ describe("notificationContent", () => {
   test.each([
     ["change_request_answered", "修正依頼に答えました"],
     ["change_request_declined", "修正依頼を見送りました"],
-    ["comment_intake_paused", "GitHub のコメントの受け取りを止めました"],
+    [
+      "comment_intake_paused",
+      "コメントの受け取りと衝突の自動の解消を止めました",
+    ],
     ["reply_held", "GitHub への返信を止めました"],
     ["pull_request_conflicting", "PR が既定のブランチと衝突しています"],
   ] as const)(
