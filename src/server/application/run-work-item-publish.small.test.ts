@@ -97,6 +97,8 @@ function setUp(options: Options = {}) {
           mergeable: "mergeable",
           baseRefName: "main",
           headSha: null,
+          approved: false,
+          autoMerge: false,
         }),
       },
       workItems: { findById: () => undefined, setStatus: () => true },

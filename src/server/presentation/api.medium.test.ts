@@ -422,6 +422,8 @@ beforeEach(() => {
                 mergeable: "mergeable",
                 baseRefName: "main",
                 headSha: null,
+                approved: false,
+                autoMerge: false,
               }
             : { state: "closed" },
         close: async ({ number }) => {

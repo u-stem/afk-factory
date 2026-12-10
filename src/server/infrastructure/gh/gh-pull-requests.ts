@@ -46,14 +46,16 @@ const listSchema = z.array(
 // `gh pr view --json body` の出力。
 const bodySchema = z.object({ body: z.string() });
 
-// `gh pr view --json state,mergeable,baseRefName,headRefOid` の出力。gh 2.106.0 の `state` は `OPEN`、`MERGED`、`CLOSED` のどれか。
-// `mergeable` と `baseRefName` と `headRefOid` は、開いている PR のときだけ読む。
+// `gh pr view --json state,mergeable,baseRefName,headRefOid,reviewDecision,autoMergeRequest` の出力。gh 2.106.0 の `state` は `OPEN`、`MERGED`、`CLOSED` のどれか。
+// `mergeable` と `baseRefName` と `headRefOid` と `reviewDecision` と `autoMergeRequest` は、開いている PR のときだけ読む。
 // マージ済みと閉じ済みの読み取りを、`null` や文字列でない値で巻き込まないよう、型を決めずに受ける。
 const stateSchema = z.object({
   state: z.enum(["OPEN", "MERGED", "CLOSED"]),
   mergeable: z.unknown().optional(),
   baseRefName: z.unknown().optional(),
   headRefOid: z.unknown().optional(),
+  reviewDecision: z.unknown().optional(),
+  autoMergeRequest: z.unknown().optional(),
 });
 
 // 開いている PR の `mergeable`。
@@ -71,6 +73,25 @@ function baseRefNameOf(value: unknown): string | null {
 // 開いている PR の先頭のコミット。文字列でないか、空か、なければ、分からないもの(null)として扱う。
 function headShaOf(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
+}
+
+// 開いている PR が、承認済みか。
+// gh は、レビューが要らないか、まだないときの判定を、空の文字列で出す。`CHANGES_REQUESTED` と `REVIEW_REQUIRED` と合わせて、承認でないものとして読む。
+// 文字列でないか、ほかの語(GitHub が後から足すものを含む)か、なければ、読めないもの(null)として扱う。承認でないとは言えないため。
+function approvedOf(value: unknown): boolean | null {
+  if (value === "APPROVED") return true;
+  return value === "" ||
+    value === "CHANGES_REQUESTED" ||
+    value === "REVIEW_REQUIRED"
+    ? false
+    : null;
+}
+
+// 開いている PR に、自動マージが設定されているか。gh は、設定がなければ null を、あればオブジェクトを出す。
+// なければ、配列か、ほかの型なら、読めないもの(null)として扱う。設定がないとは言えないため。
+function autoMergeOf(value: unknown): boolean | null {
+  if (value === null) return false;
+  return typeof value === "object" && !Array.isArray(value) ? true : null;
 }
 
 // 失敗の理由に入れる標準エラーの最大の文字数。エラーは末尾に出ることが多いので、末尾を残す。
@@ -149,13 +170,20 @@ function parseBody(stdout: string): string | undefined {
   }
 }
 
-// 状態が読めれば、`mergeable` と `baseRefName` と `headRefOid` の有無や型に関わらず答える。
-// 開いている PR の `mergeable` が読めなければ `unknown` に、`baseRefName` と `headRefOid` が読めなければ null にする(開いていることは確かなため)。
+// 状態が読めれば、ほかの値の有無や型に関わらず答える。
+// 開いている PR の `mergeable` が読めなければ `unknown` に、ほかの値が読めなければ null にする(開いていることは確かなため)。
 function parseState(stdout: string): PullRequestStatus | undefined {
   try {
     const parsed = stateSchema.safeParse(JSON.parse(stdout));
     if (!parsed.success) return undefined;
-    const { state, mergeable, baseRefName, headRefOid } = parsed.data;
+    const {
+      state,
+      mergeable,
+      baseRefName,
+      headRefOid,
+      reviewDecision,
+      autoMergeRequest,
+    } = parsed.data;
     if (state === "MERGED") return { state: "merged" };
     if (state === "CLOSED") return { state: "closed" };
     return {
@@ -163,6 +191,8 @@ function parseState(stdout: string): PullRequestStatus | undefined {
       mergeable: mergeableOf(mergeable),
       baseRefName: baseRefNameOf(baseRefName),
       headSha: headShaOf(headRefOid),
+      approved: approvedOf(reviewDecision),
+      autoMerge: autoMergeOf(autoMergeRequest),
     };
   } catch {
     return undefined;
@@ -432,7 +462,7 @@ export function createGhPullRequests(options: {
         "-R",
         fullName,
         "--json",
-        "state,mergeable,baseRefName,headRefOid",
+        "state,mergeable,baseRefName,headRefOid,reviewDecision,autoMergeRequest",
       ]);
       return outcome?.exitCode === 0 ? parseState(outcome.stdout) : undefined;
     },

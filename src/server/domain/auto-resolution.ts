@@ -32,6 +32,13 @@ export type AutoResolutionFacts = {
   /** GitHub のコメントの受け取りの状態。上限(`paused_limit`)だけを見る。 */
   readonly commentIntake: CommentIntakeState;
   /**
+   * PR が承認済みか。承認でないと分かれば false、承認済みなら true、GitHub から読めなければ null。
+   * 承認でないと分かる値は、レビューが要らないか、まだないとき(空の値)、直しの依頼、レビュー待ちである。
+   */
+  readonly approved: boolean | null;
+  /** PR に自動マージが設定されているか。設定されていなければ false、設定されていれば true、GitHub から読めなければ null。 */
+  readonly autoMerge: boolean | null;
+  /**
    * 一番新しい、ファクトリーが並べた衝突の解消の依頼が始めた実行。始めた依頼がなければ undefined。
    *
    * `pushedSha` は、その実行が push したコミットで、push しなかったときは null。
@@ -54,6 +61,7 @@ export type AutoResolutionFacts = {
  * - `already_queued`: 並んでいる依頼がある
  * - `base_not_default`: PR の取り込み先が、PR を作った実行の既定のブランチと同じとは確かめられない
  * - `head_unverified`: PR の先頭が、ファクトリーが最後に push したコミットと同じとは確かめられない
+ * - `review_state_unsafe`: PR が承認済みか、自動マージが設定されているか、どちらかが読めない。ファクトリーが書いたマージを、人の確認なしで載せないため
  * - `limit_reached`: 画面と CLI からの依頼を挟まない修正の実行が、上限まで続いている
  * - `attempt_without_push`: 前の自動の解消が push せずに終わり、その後にファクトリーが push していない
  */
@@ -64,6 +72,7 @@ export type AutoResolutionRefusal =
   | "already_queued"
   | "base_not_default"
   | "head_unverified"
+  | "review_state_unsafe"
   | "limit_reached"
   | "attempt_without_push";
 
@@ -76,6 +85,7 @@ export type AutoResolutionRefusal =
  * - 並んでいる依頼がない。並んでいる依頼には、足さない
  * - PR の取り込み先が、PR を作った実行の既定のブランチである
  * - PR の先頭が、ファクトリーが最後に push したコミットである。人が push した先頭の上では、並べない
+ * - PR が、承認済みでなく、自動マージも設定されていない。どちらかが読めなければ、並べない(読めない値は、安全とは言えない)
  * - 画面と CLI の依頼を挟まない修正の実行が、上限まで続いていない(コメントの受け取りと、同じ数を共有する)
  * - 前の自動の解消が、push せずに終わっていれば、その後にファクトリーが push している。失敗、中止、衝突がもうなかった終わりを、同じに扱う
  *
@@ -100,6 +110,9 @@ export function judgeAutoResolution(
   }
   if (facts.headSha === null || facts.headSha !== facts.pushedSha) {
     return { ok: false, reason: "head_unverified" };
+  }
+  if (facts.approved !== false || facts.autoMerge !== false) {
+    return { ok: false, reason: "review_state_unsafe" };
   }
   if (facts.commentIntake === "paused_limit") {
     return { ok: false, reason: "limit_reached" };

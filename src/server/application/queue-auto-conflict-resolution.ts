@@ -20,7 +20,7 @@ import { AUTO_CONFLICT_ENTRY_BODY } from "@/server/domain/change-request";
  * 衝突している PR に、衝突の解消の依頼を、ファクトリーが並べるかを決めて、並べる。
  *
  * @param origin PR を作った実行。確認待ちの項目の、最新の実行。
- * @param pullRequest GitHub から読んだ、開いている PR の取り込み先と先頭。
+ * @param pullRequest GitHub から読んだ、開いている PR の取り込み先と先頭と、承認済みか、自動マージがあるか。
  * @returns 依頼を並べたら true。
  */
 export type QueueAutoConflictResolution = (
@@ -28,6 +28,8 @@ export type QueueAutoConflictResolution = (
   pullRequest: {
     readonly baseRefName: string | null;
     readonly headSha: string | null;
+    readonly approved: boolean | null;
+    readonly autoMerge: boolean | null;
   },
 ) => boolean;
 
@@ -84,6 +86,8 @@ export function createQueueAutoConflictResolution(deps: {
       defaultBranch: origin.defaultBranch,
       baseRefName: pullRequest.baseRefName,
       headSha: pullRequest.headSha,
+      approved: pullRequest.approved,
+      autoMerge: pullRequest.autoMerge,
       pushedSha: deps.runs.lastPushedSha(origin.id),
       commentIntake: commentIntakeOf(deps, item.id, origin.id, null),
       lastAttempt:

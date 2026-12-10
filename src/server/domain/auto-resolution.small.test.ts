@@ -19,6 +19,8 @@ const QUEUEABLE: AutoResolutionFacts = {
   pushedSha: HEAD,
   commentIntake: "active",
   lastAttempt: undefined,
+  approved: false,
+  autoMerge: false,
 };
 
 function judge(overrides: Partial<AutoResolutionFacts>) {
@@ -96,6 +98,23 @@ describe("judgeAutoResolution", () => {
     ["neither a head nor a record", { headSha: null, pushedSha: null }],
   ])("does not queue for %s", (_case, overrides) => {
     expect(judge(overrides)).toEqual({ ok: false, reason: "head_unverified" });
+  });
+
+  // 承認済みの PR と、自動マージを頼んだ PR は、人の確認が済んでいるか、済んだものとして進む。ファクトリーが書いたマージを、確認なしで載せない。
+  test.each<[string, Partial<AutoResolutionFacts>]>([
+    ["is approved", { approved: true }],
+    ["has an approval that cannot be read", { approved: null }],
+    ["has an auto merge that is set", { autoMerge: true }],
+    ["has an auto merge that cannot be read", { autoMerge: null }],
+  ])("does not queue when the pull request %s", (_case, overrides) => {
+    expect(judge(overrides)).toEqual({
+      ok: false,
+      reason: "review_state_unsafe",
+    });
+  });
+
+  test("queues for a pull request that is clearly not approved and has no auto merge", () => {
+    expect(judge({ approved: false, autoMerge: false })).toEqual({ ok: true });
   });
 
   test("does not queue when the limit of the unattended runs is reached", () => {

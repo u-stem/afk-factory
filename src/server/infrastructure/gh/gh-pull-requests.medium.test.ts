@@ -1141,6 +1141,8 @@ describe("state", () => {
         mergeable: "mergeable",
         baseRefName: "main",
         headSha: null,
+        approved: null,
+        autoMerge: null,
       },
     ],
     [
@@ -1150,6 +1152,8 @@ describe("state", () => {
         mergeable: "conflicting",
         baseRefName: "main",
         headSha: null,
+        approved: null,
+        autoMerge: null,
       },
     ],
     [
@@ -1159,6 +1163,8 @@ describe("state", () => {
         mergeable: "unknown",
         baseRefName: "main",
         headSha: null,
+        approved: null,
+        autoMerge: null,
       },
     ],
     [
@@ -1168,6 +1174,8 @@ describe("state", () => {
         mergeable: "unknown",
         baseRefName: "main",
         headSha: null,
+        approved: null,
+        autoMerge: null,
       },
     ],
   ])("reads an open pull request that is %s", async (printed, expected) => {
@@ -1217,6 +1225,8 @@ describe("state", () => {
         mergeable: "unknown",
         baseRefName: "main",
         headSha: null,
+        approved: null,
+        autoMerge: null,
       });
     },
   );
@@ -1231,6 +1241,8 @@ describe("state", () => {
       mergeable: "mergeable",
       baseRefName: "release/1.x",
       headSha: null,
+      approved: null,
+      autoMerge: null,
     });
   });
 
@@ -1251,6 +1263,8 @@ describe("state", () => {
         mergeable: "mergeable",
         baseRefName: null,
         headSha: null,
+        approved: null,
+        autoMerge: null,
       });
     },
   );
@@ -1280,6 +1294,8 @@ describe("state", () => {
       mergeable: "mergeable",
       baseRefName: "main",
       headSha: HEAD_SHA,
+      approved: null,
+      autoMerge: null,
     });
   });
 
@@ -1298,6 +1314,8 @@ describe("state", () => {
       expect(await host({ command: gh }).state(FULL_NAME, 42)).toMatchObject({
         state: "open",
         headSha: null,
+        approved: null,
+        autoMerge: null,
       });
     },
   );
@@ -1317,13 +1335,95 @@ describe("state", () => {
     },
   );
 
-  test("asks gh for the state, the mergeability, the base branch and the head commit of the numbered pull request", async () => {
+  describe("the review decision and the auto merge of an open pull request", () => {
+    const OPEN =
+      '"state":"OPEN","mergeable":"MERGEABLE","baseRefName":"main","headRefOid":"' +
+      HEAD_SHA +
+      '"';
+
+    async function stateOf(extra: string) {
+      const gh = fakeGh(`echo '{${OPEN}${extra}}'`);
+      const status = await host({ command: gh }).state(FULL_NAME, 42);
+      return status?.state === "open"
+        ? { approved: status.approved, autoMerge: status.autoMerge }
+        : undefined;
+    }
+
+    // gh は、レビューが要らないか、まだないときの判定を、空の文字列で出す。承認でないものとして読む。
+    test.each([
+      ["APPROVED", true],
+      ["CHANGES_REQUESTED", false],
+      ["REVIEW_REQUIRED", false],
+      ["", false],
+    ])("reads the review decision %p", async (printed, approved) => {
+      expect(
+        await stateOf(`,"reviewDecision":"${printed}","autoMergeRequest":null`),
+      ).toEqual({ approved, autoMerge: false });
+    });
+
+    test.each([
+      ["missing", ""],
+      ["null", `,"reviewDecision":null`],
+      ["not a string", `,"reviewDecision":1`],
+      ["a value that gh may add later", `,"reviewDecision":"SOMETHING_NEW"`],
+    ])(
+      "reads the review decision as unknown when it is %s",
+      async (_case, field) => {
+        expect(await stateOf(`${field},"autoMergeRequest":null`)).toEqual({
+          approved: null,
+          autoMerge: false,
+        });
+      },
+    );
+
+    test("reads an auto merge that is set", async () => {
+      expect(
+        await stateOf(
+          `,"reviewDecision":"","autoMergeRequest":{"enabledAt":"2026-12-10T00:00:00Z","mergeMethod":"SQUASH"}`,
+        ),
+      ).toEqual({ approved: false, autoMerge: true });
+    });
+
+    test.each([
+      ["missing", ""],
+      ["not an object", `,"autoMergeRequest":"yes"`],
+      ["an array", `,"autoMergeRequest":[]`],
+    ])(
+      "reads the auto merge as unknown when it is %s",
+      async (_case, field) => {
+        expect(await stateOf(`,"reviewDecision":""${field}`)).toEqual({
+          approved: false,
+          autoMerge: null,
+        });
+      },
+    );
+
+    test.each([
+      [
+        "MERGED",
+        `,"reviewDecision":null,"autoMergeRequest":1`,
+        { state: "merged" },
+      ],
+      ["CLOSED", `,"reviewDecision":1`, { state: "closed" }],
+    ] as const)(
+      "reads %s even when these fields are odd",
+      async (printed, field, expected) => {
+        const gh = fakeGh(`echo '{"state":"${printed}"${field}}'`);
+
+        expect(await host({ command: gh }).state(FULL_NAME, 42)).toEqual(
+          expected,
+        );
+      },
+    );
+  });
+
+  test("asks gh for the state, the mergeability, the base branch, the head commit, the review decision and the auto merge of the numbered pull request", async () => {
     await host({
       command: fakeGh(`echo '{"state":"OPEN","mergeable":"MERGEABLE"}'`),
     }).state(FULL_NAME, 42);
 
     expect(recorded("args")).toBe(
-      "pr\nview\n42\n-R\nacme/blog\n--json\nstate,mergeable,baseRefName,headRefOid\n",
+      "pr\nview\n42\n-R\nacme/blog\n--json\nstate,mergeable,baseRefName,headRefOid,reviewDecision,autoMergeRequest\n",
     );
   });
 

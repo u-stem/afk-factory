@@ -147,6 +147,8 @@ function buildSync(
               mergeable: "mergeable",
               baseRefName: "main",
               headSha: null,
+              approved: false,
+              autoMerge: false,
             }
           : { state },
     },
@@ -331,6 +333,8 @@ describe("the automatic resolution in one round of the sync", () => {
           mergeable: "conflicting",
           baseRefName: "main",
           headSha: head,
+          approved: false,
+          autoMerge: false,
         }),
       },
       git: {

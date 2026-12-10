@@ -92,9 +92,16 @@ const ORIGIN: InReviewRun = {
 type PullRequestFacts = {
   readonly baseRefName: string | null;
   readonly headSha: string | null;
+  readonly approved: boolean | null;
+  readonly autoMerge: boolean | null;
 };
 
-const PULL_REQUEST: PullRequestFacts = { baseRefName: "main", headSha: PUSHED };
+const PULL_REQUEST: PullRequestFacts = {
+  baseRefName: "main",
+  headSha: PUSHED,
+  approved: false,
+  autoMerge: false,
+};
 
 function entry(
   id: string,
@@ -358,6 +365,23 @@ describe("createQueueAutoConflictResolution", () => {
       const { run, added } = setup({ lastPushed: null });
 
       expect([run(), added]).toEqual([false, []]);
+    });
+  });
+
+  describe("the review state of the pull request", () => {
+    test.each<[string, Partial<PullRequestFacts>]>([
+      ["an approved pull request", { approved: true }],
+      ["a pull request whose approval cannot be read", { approved: null }],
+      ["a pull request with an auto merge", { autoMerge: true }],
+      ["a pull request whose auto merge cannot be read", { autoMerge: null }],
+    ])("queues nothing for %s", (_case, overrides) => {
+      const { run, added, nudges } = setup();
+
+      expect([
+        run({ ...PULL_REQUEST, ...overrides }),
+        added,
+        nudges.count,
+      ]).toEqual([false, [], 0]);
     });
   });
 

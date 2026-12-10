@@ -663,6 +663,8 @@ function setUp(options: Options = {}) {
               mergeable: "mergeable",
               baseRefName: "main",
               headSha: null,
+              approved: false,
+              autoMerge: false,
             };
       },
     },
@@ -2402,6 +2404,8 @@ const OPEN_ON_TRUNK: PullRequestStatus = {
   mergeable: "conflicting",
   baseRefName: "trunk",
   headSha: null,
+  approved: false,
+  autoMerge: false,
 };
 
 // 衝突の解消の依頼に、質問を足した依頼。
@@ -2567,6 +2571,8 @@ describe("a revision run that resolves a conflict", () => {
             mergeable: "conflicting",
             baseRefName,
             headSha: null,
+            approved: false,
+            autoMerge: false,
           },
         });
 
@@ -2592,6 +2598,8 @@ describe("a revision run that resolves a conflict", () => {
           mergeable: "conflicting",
           baseRefName: `a\nb${"x".repeat(200)}`,
           headSha: null,
+          approved: false,
+          autoMerge: false,
         },
       });
 

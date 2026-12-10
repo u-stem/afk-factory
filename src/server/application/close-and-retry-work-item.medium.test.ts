@@ -90,7 +90,14 @@ function inReview() {
 // 開いている PR は、衝突していないものとして答える。
 function statusOf(state: PullRequestStatus["state"]): PullRequestStatus {
   return state === "open"
-    ? { state, mergeable: "mergeable", baseRefName: "main", headSha: null }
+    ? {
+        state,
+        mergeable: "mergeable",
+        baseRefName: "main",
+        headSha: null,
+        approved: false,
+        autoMerge: false,
+      }
     : { state };
 }
 

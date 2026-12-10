@@ -204,6 +204,8 @@ function setUp(options: Options = {}) {
               mergeable: options.mergeables?.[number] ?? "mergeable",
               baseRefName: "main",
               headSha: options.heads?.[number] ?? null,
+              approved: false,
+              autoMerge: false,
             }
           : { state };
       },

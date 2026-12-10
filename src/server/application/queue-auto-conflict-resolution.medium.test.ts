@@ -97,7 +97,12 @@ function build(options: { readonly autoRun?: boolean } = {}) {
       .listInReview()
       .find((run) => run.id === "run-1");
     if (origin === undefined) throw new Error("run-1 is not in review");
-    return queue(origin, { baseRefName: "main", headSha });
+    return queue(origin, {
+      baseRefName: "main",
+      headSha,
+      approved: false,
+      autoMerge: false,
+    });
   };
 }
 

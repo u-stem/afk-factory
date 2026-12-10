@@ -13,6 +13,9 @@ export type PullRequestMergeable = "mergeable" | "conflicting" | "unknown";
  * 読み取れないとき(なし、文字列でない、空)は null である。
  * null は、取り込み先が分からないことを表す。呼ぶ側は、既定のブランチと同じとは確かめられないものとして扱う。
  * `headSha` は、PR のブランチの先頭のコミットの SHA。読み取れないときは null で、同じく、ファクトリーが push したコミットとは確かめられないものとして扱う。
+ * `approved` は、PR が承認済みか。承認済みなら true。レビューが要らないか、まだないとき(`reviewDecision` が空)と、直しの依頼と、レビュー待ちは false。読み取れないときは null。
+ * `autoMerge` は、自動マージが設定されているか。設定されていれば true、なければ false、読み取れないときは null。
+ * null は、承認でないとも、自動マージがないとも確かめられないものとして扱う。呼ぶ側は、人の確認なしで PR に push してよいとは言えない。
  */
 export type PullRequestStatus =
   | {
@@ -20,6 +23,8 @@ export type PullRequestStatus =
       readonly mergeable: PullRequestMergeable;
       readonly baseRefName: string | null;
       readonly headSha: string | null;
+      readonly approved: boolean | null;
+      readonly autoMerge: boolean | null;
     }
   | { readonly state: "merged" }
   | { readonly state: "closed" };
@@ -143,9 +148,9 @@ export interface PullRequestHost {
   /**
    * プルリクエストの今の状態を読む。
    *
-   * 開いているものは、取り込み先のブランチと衝突しているかと、取り込み先のブランチの名前と、先頭のコミットも読む。
+   * 開いているものは、取り込み先のブランチと衝突しているかと、取り込み先のブランチの名前と、先頭のコミットと、承認済みか、自動マージがあるかも読む。
    * GitHub が衝突の計算を終えていないときと、衝突の有無が読み取れないときは、`mergeable` が `unknown` になる。
-   * 取り込み先の名前が読み取れないときは、`baseRefName` が null になる。先頭のコミットが読み取れないときは、`headSha` が null になる。
+   * 取り込み先の名前が読み取れないときは、`baseRefName` が null になる。先頭のコミットが読み取れないときは、`headSha` が null になる。承認と自動マージも、読み取れないときは null になる。
    * どれが読み取れなくても、状態が読めれば、状態は答える。
    *
    * @param fullName プルリクエストのあるリポジトリ。

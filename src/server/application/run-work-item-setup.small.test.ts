@@ -380,6 +380,8 @@ function setUp(options: Options = {}) {
         mergeable: "mergeable",
         baseRefName: "main",
         headSha: null,
+        approved: false,
+        autoMerge: false,
       }),
     },
     changeRequests: {
