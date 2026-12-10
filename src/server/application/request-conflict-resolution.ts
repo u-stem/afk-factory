@@ -86,12 +86,18 @@ export function createRequestConflictResolution(deps: {
       return { ok: true };
     }
     // 決まりに合うと分かってから、ID を使う。
-    const queuedNow = queueEntry(deps, workItemId, origin.id, {
-      id: deps.idGenerator.generate(),
-      kind: "conflict",
-      github: null,
-      body: CONFLICT_ENTRY_BODY,
-    });
+    const queuedNow = queueEntry(
+      deps,
+      workItemId,
+      origin.id,
+      {
+        id: deps.idGenerator.generate(),
+        kind: "conflict",
+        github: null,
+        body: CONFLICT_ENTRY_BODY,
+      },
+      { carryOver: true },
+    );
     // 人の中身を持たなかった依頼(自動進行が切れて待っていた依頼)は、足した今から、自動進行によらず始まる。足しただけでは促されないので、ここで促す。
     if (queuedNow.ok && queued !== undefined && !queuedByHuman) {
       deps.onMayStart();

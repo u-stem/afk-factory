@@ -407,3 +407,99 @@ describe("after a person withdrew the automatic request", () => {
     ]).toEqual([{ ok: true }, ["conflict"]]);
   });
 });
+
+describe("the comments of a failed run", () => {
+  const COMMENT = {
+    id: "entry-comment",
+    kind: "issue_comment",
+    github: {
+      nodeId: "IC_1",
+      databaseId: 1,
+      threadNodeId: null,
+      path: null,
+      line: null,
+      originalLine: null,
+      startLine: null,
+      diffHunk: null,
+      commitOid: null,
+      outdated: false,
+      commentedAt: AT,
+    },
+    body: "Rename the helper.",
+  } as const;
+
+  // GitHub のコメントだけの依頼で修正の実行を始め、失敗させる。項目は確認待ちに戻る。
+  function failCommentRun(parts: ReturnType<typeof inReview>) {
+    parts.requests.add({
+      id: "request-comment",
+      workItemId: "item-a",
+      originRunId: "run-1",
+      entries: [COMMENT],
+      requestedAt: AT,
+    });
+    parts.items.startRevision({
+      requestId: "request-comment",
+      run: {
+        extensionRepository: null,
+        extensionSha: null,
+        id: "run-2",
+        workItemId: "item-a",
+        attempt: 2,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: AT,
+        originRunId: "run-1",
+        startSha: START,
+        prNumber: 7,
+        prUrl: PR_URL,
+        defaultBranch: "main",
+      },
+      change: {
+        at: AT,
+        actor: "human",
+        reason: "change_requested",
+        runId: "run-2",
+      },
+    });
+    parts.items.setStatus("item-a", "running", "in_review", {
+      at: AT,
+      actor: "factory",
+      reason: "checks_failed",
+      runId: "run-2",
+      run: { result: "failed", finishedAt: AT },
+    });
+  }
+
+  test("are not carried into the request that the factory queues by itself", () => {
+    const parts = inReview();
+    failCommentRun(parts);
+
+    build()();
+
+    expect(
+      parts.requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
+    ).toEqual(["auto_conflict"]);
+  });
+
+  test("are still carried into the request that a person asks for", () => {
+    const parts = inReview();
+    failCommentRun(parts);
+    const conflicts = createPullRequestConflicts();
+    conflicts.set("run-1", true);
+    const resolve = createRequestConflictResolution({
+      workItems: createSqliteWorkItemRepository(db),
+      runs: createSqliteRunRepository(db),
+      conflicts,
+      changeRequests: createSqliteChangeRequestRepository(db),
+      clock: { now: () => LATER },
+      idGenerator: { generate: () => crypto.randomUUID() },
+      onMayStart: () => undefined,
+    });
+
+    resolve("item-a");
+
+    expect(
+      parts.requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
+    ).toEqual(["issue_comment", "conflict"]);
+  });
+});

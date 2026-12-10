@@ -38,7 +38,7 @@ export type QueueAutoConflictResolution = (
  *
  * 人が「衝突の解消を頼む」を押すまで待たずに、自動進行が入っているときに、人が戻る前に PR をマージできる状態にするため。
  * 並べてよいかは、事実の一式から決める(`judgeAutoResolution`)。事実は、保存先から読む。メモリの記憶には頼らず、サーバーを起こし直しても同じ答えになる。
- * 並べるのは、新しい依頼だけである。並んでいる依頼があれば、足さない。
+ * 並べるのは、新しい依頼だけである。並んでいる依頼があれば、足さない。前の失敗した修正の実行の GitHub のコメントは、持ち越さない(`queueEntry` の `carryOver`)。
  * 前の自動の解消の結果は、保存先の事実から読む。一番新しい自動の解消が push せずに終わり、その後にファクトリーが push していなければ、並べない。
  * 始めた実行が push しなかったときと、実行を始める前に人が取り下げたときを、同じに扱う。取り下げた依頼を、次の確かめで並べ直さないため。
  * 読む前と並べる前の間に、await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
@@ -97,12 +97,18 @@ export function createQueueAutoConflictResolution(deps: {
     });
     if (!verdict.ok) return false;
     // 決まりに合うと分かってから、ID を使う。
-    return queueEntry(deps, item.id, origin.id, {
-      id: deps.idGenerator.generate(),
-      kind: "auto_conflict",
-      github: null,
-      body: AUTO_CONFLICT_ENTRY_BODY,
-    }).ok;
+    return queueEntry(
+      deps,
+      item.id,
+      origin.id,
+      {
+        id: deps.idGenerator.generate(),
+        kind: "auto_conflict",
+        github: null,
+        body: AUTO_CONFLICT_ENTRY_BODY,
+      },
+      { carryOver: false },
+    ).ok;
   };
 }
 
