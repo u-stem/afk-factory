@@ -162,6 +162,16 @@ export function answeredText(note: string | null): string {
 }
 
 /**
+ * 続ける操作は受け付けられたが、画面を読み直せなかったときに、ボタンの近くに出すエラー。
+ *
+ * 「もう一度お試しください」とは言わない。もう一度押すと、続ける操作は重ねて通らず、食い違いになるため。
+ */
+export const CONTINUE_RELOAD_FAILURE_ERRORS: InputFormErrors = {
+  ...NO_ERRORS,
+  form: "続ける操作は受け付けました。画面を読み直せなかったので、ページを開き直してください。",
+};
+
+/**
  * 続ける操作の失敗を、画面の扱いにする。
  *
  * - 補足が決まりに合わなければ、欄の下に出す

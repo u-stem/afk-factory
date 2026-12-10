@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   answeredText,
   CONTINUATION_MARK,
+  CONTINUE_RELOAD_FAILURE_ERRORS,
   continueFailureOf,
   initialInputNote,
   inputNoteDraftKey,
@@ -132,6 +133,15 @@ describe("answeredText", () => {
 describe("CONTINUATION_MARK", () => {
   test("names a run that went on after input", () => {
     expect(CONTINUATION_MARK).toBe("入力を受けて続行");
+  });
+});
+
+describe("CONTINUE_RELOAD_FAILURE_ERRORS", () => {
+  test("says that the answer went through, so that the person does not press again", () => {
+    expect(CONTINUE_RELOAD_FAILURE_ERRORS).toEqual({
+      fields: {},
+      form: "続ける操作は受け付けました。画面を読み直せなかったので、ページを開き直してください。",
+    });
   });
 });
 

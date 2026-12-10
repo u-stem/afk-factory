@@ -5,6 +5,7 @@ import { notifyError } from "@/client/components/toaster";
 import { continueWorkItem } from "@/client/features/work-items/api/work-items-api";
 import { focusInput } from "@/client/features/work-items/hooks/use-form-elements";
 import {
+  CONTINUE_RELOAD_FAILURE_ERRORS,
   continueFailureOf,
   type InputFormErrors,
   inputNoteDraftKey,
@@ -23,6 +24,7 @@ import { NO_ERRORS } from "@/client/lib/form-errors";
  * 開いたときは、今の止まりの下書き、サーバーが持つ補足、空の順に選ぶ。
  * 開いている間に止まりが替わっても、打った文は残す。見直して、渡すか決められるように、新しい止まりの下書きとして保存し直す。
  * 成功したら、下書きを消し、画面の読み直しを待つ。トーストは出さない。読み直した画面が、フォームを答えた後の表示に替える。
+ * 成功した後に画面を読み直せなかったときは、続ける操作は通っているので、開き直すよう、ボタンの近くで知らせる。
  * 入力は、失敗しても消さない。今の状態では続けられなかったときと、項目がないときは、画面を読み直してから、エラーのトーストで知らせる。
  * 補足が決まりに合わなければ欄の下に、通信とサーバーの失敗はボタンの近くに出す。
  * 送る途中は、次の「続ける」を受け付けない。
@@ -68,7 +70,15 @@ export function useInputRequestForm(
       if (result.ok) {
         // 読み直した画面は、この止まりを「答えた」ものとして出す。下書きは、もう要らない。
         writeStoredDraft(inputNoteDraftKey(itemId), null);
-        await router.invalidate().catch(() => undefined);
+        const reloaded = await router.invalidate().then(
+          () => true,
+          () => false,
+        );
+        // 読み直せなくても、続ける操作は通っている。入力は残し、開き直すよう知らせる。
+        if (!reloaded) {
+          setErrors(CONTINUE_RELOAD_FAILURE_ERRORS);
+          saveState.countFailure();
+        }
         return;
       }
       const failure = continueFailureOf(result);
