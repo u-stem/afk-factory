@@ -337,7 +337,7 @@ async function publishRevision(
   await scanForLeaks(context, verified.head);
   // PR ぜんたいの変更。人の確認が要る変更の印を決める。
   const changes = await deps.git.changesSince(
-    context.worktree,
+    run.repository,
     context.sha,
     verified.head,
   );
@@ -346,7 +346,7 @@ async function publishRevision(
     context.base === context.sha
       ? changes
       : await deps.git.changesSince(
-          context.worktree,
+          run.repository,
           context.base,
           verified.head,
         );

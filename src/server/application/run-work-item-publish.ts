@@ -91,7 +91,7 @@ export async function publish(
   await scanForLeaks(context, verified.head);
   // PR ぜんたいの変更。PR の文と、人の確認が要る変更の印は、これから決める。
   const changes = await deps.git.changesSince(
-    context.worktree,
+    run.repository,
     context.sha,
     verified.head,
   );
@@ -100,7 +100,7 @@ export async function publish(
     context.base === context.sha
       ? changes
       : await deps.git.changesSince(
-          context.worktree,
+          run.repository,
           context.base,
           verified.head,
         );

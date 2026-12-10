@@ -328,19 +328,21 @@ export interface GitWorkspace {
    */
   isClean(path: string): Promise<boolean>;
   /**
-   * 2つのコミットの間に、変わったファイルを返す。
+   * 複製で、2つのコミットの間に、変わったファイルを返す。
    *
    * 動かしたファイルは、元のパスを消し、新しいパスを足したものとして返す。
    * 種類だけが変わったファイル(ファイルからシンボリックリンクへ、など)は、変えたものとして返す。
    * コミットしていない変更は含めない。
+   * 作業のフォルダは使わない。参照のない一時のリポジトリで、SHA だけで読む。
+   * 作業のフォルダの設定で、差分を絞らせないためである。
    *
-   * @param path worktree のフォルダの絶対パス。
-   * @param from 比べる元のコミット。
-   * @param to 比べる先のコミット。HEAD やブランチではなく、SHA で渡す。
-   * @returns 変わったファイルと、その変わり方と、前と後の mode（ない側は `000000`）。パスの名前の順。
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param from 比べる元のコミットの SHA。複製にあること。
+   * @param to 比べる先のコミットの SHA。複製にあること。
+   * @returns 変わったファイルと、その変わり方と、前と後の mode（ない側は `000000`）。パスの名前の順。SHA の形でなければ、複製にないコミットなら、例外を投げる。
    */
   changesSince(
-    path: string,
+    fullName: string,
     from: string,
     to: string,
   ): Promise<readonly TreeChange[]>;

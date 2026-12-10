@@ -62,7 +62,12 @@ const BRANCH_REF_PREFIX = "refs/heads/";
 // 設定で差分を隠させたり、並べ替えさせたりしないための引数。
 // `--ignore-submodules=none` は、`.gitmodules` の `ignore` と `diff.ignoreSubmodules` を効かせず、サブモジュールの変更を必ず出す。
 // `-O/dev/null` は、`diff.orderFile` を効かせず、パスの名前の順に並べる。
-const DIFF_GUARDS = ["--ignore-submodules=none", "-O/dev/null"];
+// `--no-relative` は、`diff.relative` を効かせず、作業のフォルダの下のパスだけに絞らせない。
+const DIFF_GUARDS = [
+  "--ignore-submodules=none",
+  "-O/dev/null",
+  "--no-relative",
+];
 
 // `--raw` の差分を読む引数。名前の変更を追わず、省略しない ID で出す。
 function rawDiffArgs(from: string, to: string): string[] {
@@ -493,25 +498,27 @@ export function createGitWorkspace(options: {
     from: string,
     to: string,
   ): Promise<readonly TreeDiffEntry[]> {
-    const gitDir = clonePath(fullName);
-    const raw = await must("diff", rawDiffArgs(from, to), { gitDir });
-    // textconv と外部の差分コマンドを効かせずに数える。属性や NUL でバイナリのファイルは、git が数えず null になる。
-    const numstat = await must(
-      "diff",
-      [
-        "--numstat",
-        "-z",
-        "--no-renames",
-        "--no-textconv",
-        "--no-ext-diff",
-        ...DIFF_GUARDS,
-        from,
-        to,
-        "--",
-      ],
-      { gitDir },
-    );
-    return treeDiffEntries(parseRaw(raw), parseNumstat(numstat));
+    return inView(fullName, async (view) => {
+      const call = { gitDir: view, env: ISOLATED_GIT_ENV };
+      const raw = await must("diff", rawDiffArgs(from, to), call);
+      // textconv と外部の差分コマンドを効かせずに数える。属性や NUL でバイナリのファイルは、git が数えず null になる。
+      const numstat = await must(
+        "diff",
+        [
+          "--numstat",
+          "-z",
+          "--no-renames",
+          "--no-textconv",
+          "--no-ext-diff",
+          ...DIFF_GUARDS,
+          from,
+          to,
+          "--",
+        ],
+        call,
+      );
+      return treeDiffEntries(parseRaw(raw), parseNumstat(numstat));
+    });
   }
 
   return {
@@ -836,18 +843,25 @@ export function createGitWorkspace(options: {
       return stdout === "";
     },
 
-    async changesSince(path, from, to) {
+    async changesSince(fullName, from, to) {
+      requireCommitSha(from, to);
       // 名前を変えたファイルの、元のパスも印の対象にするため、名前の変更を見つけさせない。
       // mode を読むため `--raw` にする。CI のファイル(シンボリックリンク)の決まりに使う。
-      const stdout = await must("diff", rawDiffArgs(from, to), { cwd: path });
-      return parseRaw(stdout).map(
-        ({ status, path: file, oldMode, newMode }) => ({
-          status,
-          path: file,
-          oldMode,
-          newMode,
-        }),
-      );
+      // 作業のフォルダの設定(`diff.relative` と `core.worktree` など)で、差分を絞らせないよう、参照のない一時のリポジトリで読む。
+      return inView(fullName, async (view) => {
+        const stdout = await must("diff", rawDiffArgs(from, to), {
+          gitDir: view,
+          env: ISOLATED_GIT_ENV,
+        });
+        return parseRaw(stdout).map(
+          ({ status, path: file, oldMode, newMode }) => ({
+            status,
+            path: file,
+            oldMode,
+            newMode,
+          }),
+        );
+      });
     },
 
     async changedPaths(path) {
@@ -915,10 +929,13 @@ export function createGitWorkspace(options: {
     treeDiff,
 
     async listSymlinks(fullName, sha) {
-      const stdout = await must("ls-tree", ["-r", "-z", "--full-tree", sha], {
-        gitDir: clonePath(fullName),
+      return inView(fullName, async (view) => {
+        const stdout = await must("ls-tree", ["-r", "-z", "--full-tree", sha], {
+          gitDir: view,
+          env: ISOLATED_GIT_ENV,
+        });
+        return parseSymlinkRecords(stdout);
       });
-      return parseSymlinkRecords(stdout);
     },
 
     async readBlob(fullName, oid, maxBytes): Promise<BlobRead> {

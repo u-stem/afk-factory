@@ -507,8 +507,8 @@ function setUp(options: Options = {}) {
         stopAt("isClean");
         return nextClean();
       },
-      changesSince: async (path, from, to) => {
-        comparisons.push([path, from, to]);
+      changesSince: async (fullName, from, to) => {
+        comparisons.push([fullName, from, to]);
         return options.changes ?? [];
       },
       writePatch:
@@ -1017,7 +1017,9 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.comparisons).toEqual([[WORKTREE, SHA, SIGNED_COMMIT.sha]]);
+      expect(world.comparisons).toEqual([
+        ["acme/blog", SHA, SIGNED_COMMIT.sha],
+      ]);
     });
 
     test("keeps the worktree for the review", async () => {

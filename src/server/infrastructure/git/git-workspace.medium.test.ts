@@ -2100,7 +2100,7 @@ describe("changesSince", () => {
       "chore: change",
     );
 
-    expect(await workspace().changesSince(path, sha, head)).toEqual([
+    expect(await workspace().changesSince(FULL_NAME, sha, head)).toEqual([
       {
         status: "A",
         path: ".claude/settings.json",
@@ -2126,7 +2126,7 @@ describe("changesSince", () => {
     symlinkSync("a.txt", join(path, "README.md"));
     const head = commitIn(path, {}, "chore: link");
 
-    expect(await workspace().changesSince(path, sha, head)).toEqual([
+    expect(await workspace().changesSince(FULL_NAME, sha, head)).toEqual([
       { status: "M", path: "README.md", oldMode: "100644", newMode: "120000" },
     ]);
   });
@@ -2159,7 +2159,7 @@ describe("changesSince", () => {
     const head = gitOk(["rev-parse", "HEAD"], path).trim();
 
     expect(
-      (await workspace().changesSince(path, sha, head)).map(
+      (await workspace().changesSince(FULL_NAME, sha, head)).map(
         (change) => change.path,
       ),
     ).toEqual(["vendor/lib"]);
@@ -2170,7 +2170,7 @@ describe("changesSince", () => {
     const path = await worktreeAt(sha);
     writeFileSync(join(path, "README.md"), "changed\n");
 
-    expect(await workspace().changesSince(path, sha, sha)).toEqual([]);
+    expect(await workspace().changesSince(FULL_NAME, sha, sha)).toEqual([]);
   });
 
   test("leaves out the commits after the given commit", async () => {
@@ -2179,9 +2179,58 @@ describe("changesSince", () => {
     const verified = commitIn(path, { "a.txt": "a\n" }, "feat: add a");
     commitIn(path, { "b.txt": "b\n" }, "feat: add b");
 
-    expect(await workspace().changesSince(path, sha, verified)).toEqual([
+    expect(await workspace().changesSince(FULL_NAME, sha, verified)).toEqual([
       { status: "A", path: "a.txt", oldMode: "000000", newMode: "100644" },
     ]);
+  });
+});
+
+// エージェントが worktree の設定だけで書ける、差分の出力を絞る設定を置く。
+// `diff.relative` と、worktree の親を指す `core.worktree` で、worktree の下のパスだけが出る。
+function plantRelativeDiff(path: string): void {
+  gitOk(["config", "extensions.worktreeConfig", "true"], path);
+  const file = gitOk(
+    ["rev-parse", "--path-format=absolute", "--git-path", "config.worktree"],
+    path,
+  ).trim();
+  writeFileSync(
+    file,
+    `[core]\n\tbare = false\n\tworktree = ${dirname(path)}\n[diff]\n\trelative = true\n`,
+  );
+}
+
+describe("changesSince under a worktree config the agent planted", () => {
+  // 作業のフォルダの git に問うと、ワークフローの変更が見えない。この試験が、下の試験の前提である。
+  test("hides a changed workflow from a plain git diff in the worktree", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    const head = commitIn(
+      path,
+      { ".github/workflows/ci.yml": "on: push\njobs: {}\n" },
+      "chore: workflow",
+    );
+    plantRelativeDiff(path);
+
+    expect(
+      gitOk(["diff", "--raw", "-z", "--no-renames", sha, head, "--"], path),
+    ).toBe("");
+  });
+
+  test("still lists a changed workflow", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    const head = commitIn(
+      path,
+      { ".github/workflows/ci.yml": "on: push\njobs: {}\n" },
+      "chore: workflow",
+    );
+    plantRelativeDiff(path);
+
+    expect(
+      (await workspace().changesSince(FULL_NAME, sha, head)).map(
+        (change) => change.path,
+      ),
+    ).toEqual([".github/workflows/ci.yml"]);
   });
 });
 
