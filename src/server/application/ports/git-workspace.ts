@@ -376,7 +376,7 @@ export interface GitWorkspace {
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param from 比べる元のコミット。
    * @param to 比べる先のコミット。
-   * @returns 差分の項目。パスの名前の順。
+   * @returns 差分の項目。パスの名前の順。SHA の形でなければ、例外を投げる。
    */
   treeDiff(
     fullName: string,
@@ -388,7 +388,7 @@ export interface GitWorkspace {
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param sha 読む時点のコミット。
-   * @returns リンクのパス。木の順。
+   * @returns リンクのパス。木の順。SHA の形でなければ、例外を投げる。
    */
   listSymlinks(fullName: string, sha: string): Promise<readonly SymlinkEntry[]>;
   /**

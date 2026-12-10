@@ -2399,6 +2399,30 @@ describe("treeDiff", () => {
     );
     expect([entry?.added, entry?.deleted]).toEqual([1, 1]);
   });
+
+  test.each(["--all", "feature/afk-1", "abc"])(
+    "refuses a start that is not a commit sha (%s)",
+    async (value) => {
+      const { to } = commitTreeChanges();
+      await synced();
+
+      expect(
+        await rejection(workspace().treeDiff(FULL_NAME, value, to)),
+      ).toMatchObject({ message: `invalid commit sha: ${value}` });
+    },
+  );
+
+  test.each(["--all", "feature/afk-1", "abc"])(
+    "refuses an end that is not a commit sha (%s)",
+    async (value) => {
+      const { from } = commitTreeChanges();
+      await synced();
+
+      expect(
+        await rejection(workspace().treeDiff(FULL_NAME, from, value)),
+      ).toMatchObject({ message: `invalid commit sha: ${value}` });
+    },
+  );
 });
 
 describe("listSymlinks", () => {
@@ -2410,6 +2434,18 @@ describe("listSymlinks", () => {
       { path: ".github/workflows/link.yml" },
     ]);
   });
+
+  test.each(["--all", "feature/afk-1", "abc"])(
+    "refuses a value that is not a commit sha (%s)",
+    async (value) => {
+      commitTreeChanges();
+      await synced();
+
+      expect(
+        await rejection(workspace().listSymlinks(FULL_NAME, value)),
+      ).toMatchObject({ message: `invalid commit sha: ${value}` });
+    },
+  );
 });
 
 describe("listSymlinks (none)", () => {

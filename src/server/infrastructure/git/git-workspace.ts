@@ -498,6 +498,7 @@ export function createGitWorkspace(options: {
     from: string,
     to: string,
   ): Promise<readonly TreeDiffEntry[]> {
+    requireCommitSha(from, to);
     return inView(fullName, async (view) => {
       const call = { gitDir: view, env: ISOLATED_GIT_ENV };
       const raw = await must("diff", rawDiffArgs(from, to), call);
@@ -917,6 +918,7 @@ export function createGitWorkspace(options: {
     treeDiff,
 
     async listSymlinks(fullName, sha) {
+      requireCommitSha(sha);
       return inView(fullName, async (view) => {
         const stdout = await must("ls-tree", ["-r", "-z", "--full-tree", sha], {
           gitDir: view,
