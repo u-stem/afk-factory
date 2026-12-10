@@ -32,7 +32,7 @@ import type { WorkItem } from "@/server/domain/work-item";
 const NOW = new Date("2026-12-03T09:00:00.000Z");
 const SHA = "a".repeat(40);
 const HEAD = "b".repeat(40);
-const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+const TRAILER = "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>";
 const NONCE = "0190-nonce";
 const CONFIG_PATH = ".afk-factory/config.json";
 

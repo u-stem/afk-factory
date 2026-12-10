@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { createRunControl } from "@/server/application/run-control";
 import { scanMergeCommit } from "@/server/application/scan-before-push";
+import { COMMIT_TRAILER } from "@/server/domain/run";
 import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
 
 const CHARS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -31,6 +32,8 @@ function commitObject(name: string, email: string): string {
     `committer ${ident}`,
     "",
     "Merge branch 'trunk' into feature",
+    "",
+    COMMIT_TRAILER,
     "",
   ].join("\n");
 }

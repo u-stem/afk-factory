@@ -61,7 +61,8 @@ const LOGIN_DAYS = 20;
 
 const FALLBACK_TITLE = "ui-check の変更";
 
-const COMMIT_TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+const COMMIT_TRAILER =
+  "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>";
 
 const agentsSchema = z.record(z.string(), z.unknown());
 

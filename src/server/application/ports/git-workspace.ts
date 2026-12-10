@@ -1,5 +1,5 @@
 import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
-import type { MergeIdentity } from "@/server/domain/merge-commit";
+import type { GitIdentity } from "@/server/domain/git-identity";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 
 /**
@@ -99,7 +99,7 @@ export type MergeForResolution =
 /** `sealMerge` に渡す、マージのコミットを作る材料。 */
 export type SealMergeInput = {
   /** 作者とコミッターの名前とメールアドレス。呼ぶ側が、準備のときに読んで確かめた値(`readIdentity`)を渡す。 */
-  readonly author: MergeIdentity;
+  readonly author: GitIdentity;
   /** 木を写すコミット。検証を通った、エージェントの作業の先頭。 */
   readonly head: string;
   /** 1つ目の親。解消の前の、PR のブランチの先頭。 */
@@ -481,6 +481,7 @@ export interface GitWorkspace {
    *
    * 木は `input.head` のコミットの木、親は `input.previousHead` と `input.target` の順にする。
    * 題は、`Merge branch '<既定のブランチ>' into <ブランチ>` に決まっている。
+   * 題の後に、空の行を置いて、ファクトリーを共著者とする末尾の行(`COMMIT_TRAILER`)を書く。
    * 作者とコミッターは、`input.author` である。値は、呼ぶ側が先に `readIdentity` で読んで確かめる。ここでも、形を確かめ直す。
    * 日時は `input.at` である。同じ入力なら同じ SHA になる。やり直しても、同じコミットが残る。
    * 作ったコミットの木が、`input.head` の木と等しいことを確かめてから返す。
@@ -494,15 +495,15 @@ export interface GitWorkspace {
    */
   sealMerge(fullName: string, input: SealMergeInput): Promise<string>;
   /**
-   * きれいなマージのコミットの作者にする、利用者自身の git の名前とメールアドレスを読む。
+   * コミットの作者にする、利用者自身の git の名前とメールアドレスを読む。マージのコミットと、拡張リポジトリのひな形のコミットに使う。
    *
    * 利用者の設定(`git config --global`)の `user.name` と `user.email` だけを読む。複製の設定と、設定が取り込んだ別のファイル(`includeIf` など)は読まない。
    * 設定のファイルは、エージェントも書けるので、エージェントを起こす前に読み、その値を持ち回る。
-   * 値は、受ける形(`parseMergeIdentity`)に収まるものだけを返す。
+   * 値は、受ける形(`parseGitIdentity`)に収まるものだけを返す。
    *
    * @returns 名前とメールアドレス。どちらかがないか、受けない形なら例外を投げる。
    */
-  readIdentity(): Promise<MergeIdentity>;
+  readIdentity(): Promise<GitIdentity>;
   /**
    * コミットの生のオブジェクト(`git cat-file commit` の出力)を読む。
    *

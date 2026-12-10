@@ -13,17 +13,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
+import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
 import {
   createGitExtensionTemplate,
   PUSH_RETRY_DELAY_MS,
   readExtensionTemplate,
-  TEMPLATE_COMMIT_IDENTITY,
 } from "@/server/infrastructure/git/git-extension-template";
 
 // テストの上限。git はすぐ終わるが、負荷の高い CI でも間に合う長さにする。
 const TIMEOUT_MS = 10_000;
 
 const FULL_NAME = "acme/blog-extension";
+
+// ひな形のコミットの作者にする、利用者の名前。
+const AUTHOR = { name: "Reviewer", email: "r@example.com" };
 
 // 同梱のひな形の置き場。本番の起動(`main.ts`)も、リポジトリ直下からこの相対で探す。
 const BUNDLED_TEMPLATE = join(
@@ -133,7 +136,7 @@ function template(env: Record<string, string> = serverEnv()) {
     sleep: async (ms) => {
       slept.push(ms);
     },
-  }).prepare();
+  }).prepare(AUTHOR);
   if (!prepared.ok) throw new Error(prepared.detail);
   return prepared;
 }
@@ -173,21 +176,50 @@ describe("createGitExtensionTemplate", () => {
     expect(await template().push(FULL_NAME)).toEqual({ ok: true });
   });
 
-  test("commits as the identity of the factory", async () => {
+  test("commits as the user, as the author and the committer", async () => {
     await template().push(FULL_NAME);
 
-    const { name, email } = TEMPLATE_COMMIT_IDENTITY;
+    const { name, email } = AUTHOR;
     expect(inOrigin(["log", "-1", "--format=%an|%ae|%cn|%ce", "main"])).toBe(
       `${name}|${email}|${name}|${email}\n`,
     );
   });
 
-  test("describes the commit in the style of the guide", async () => {
+  test("does not commit as the factory", async () => {
     await template().push(FULL_NAME);
 
-    expect(inOrigin(["log", "-1", "--format=%B", "main"]).trim()).toBe(
-      "chore: add the extension layout",
+    expect(inOrigin(["log", "-1", "--format=%an|%cn", "main"])).not.toContain(
+      FACTORY_IDENTITY.name,
     );
+  });
+
+  test("titles the commit as the guide does", async () => {
+    await template().push(FULL_NAME);
+
+    expect(inOrigin(["log", "-1", "--format=%s", "main"])).toBe(
+      "chore: add the extension layout\n",
+    );
+  });
+
+  test("names the factory as the co-author after a blank line", async () => {
+    await template().push(FULL_NAME);
+
+    expect(inOrigin(["log", "-1", "--format=%B", "main"])).toBe(
+      "chore: add the extension layout\n\nCo-Authored-By: afk-factory <noreply@afk-factory.invalid>\n\n",
+    );
+  });
+
+  test("writes the co-author line as a trailer that git reads", async () => {
+    await template().push(FULL_NAME);
+
+    expect(
+      inOrigin([
+        "log",
+        "-1",
+        "--format=%(trailers:key=Co-Authored-By,valueonly)",
+        "main",
+      ]).trim(),
+    ).toBe("afk-factory <noreply@afk-factory.invalid>");
   });
 
   describe("with a git configuration of the user", () => {
@@ -218,11 +250,11 @@ describe("createGitExtensionTemplate", () => {
       );
     });
 
-    test("does not use the identity of the user", async () => {
+    test("does not read the identity from the git configuration, but uses the one it was given", async () => {
       await template().push(FULL_NAME);
 
       expect(inOrigin(["log", "-1", "--format=%an|%ae", "main"])).toBe(
-        `${TEMPLATE_COMMIT_IDENTITY.name}|${TEMPLATE_COMMIT_IDENTITY.email}\n`,
+        `${AUTHOR.name}|${AUTHOR.email}\n`,
       );
     });
 
@@ -265,7 +297,7 @@ describe("createGitExtensionTemplate", () => {
         env,
         timeoutMs: TIMEOUT_MS,
         sleep: async () => undefined,
-      }).prepare();
+      }).prepare(AUTHOR);
       if (!prepared.ok) throw new Error(prepared.detail);
       await prepared.push(FULL_NAME);
 
@@ -567,9 +599,31 @@ describe("prepare", () => {
       env: serverEnv(),
       timeoutMs: TIMEOUT_MS,
       sleep: async () => undefined,
-    }).prepare();
+    }).prepare(AUTHOR);
 
     expect(prepared.ok).toBe(false);
+  });
+
+  test.each([
+    ["a name that has a line break", { name: "A\nB", email: AUTHOR.email }],
+    ["an empty name", { name: "", email: AUTHOR.email }],
+    [
+      "an email address that is not one",
+      { name: AUTHOR.name, email: "nobody" },
+    ],
+  ])("refuses an author that has %s", (_case, author) => {
+    const prepared = createGitExtensionTemplate({
+      directory: source,
+      names: NAMES,
+      env: serverEnv(),
+      timeoutMs: TIMEOUT_MS,
+      sleep: async () => undefined,
+    }).prepare(author);
+
+    expect(prepared).toEqual({
+      ok: false,
+      detail: "invalid author of the template commit",
+    });
   });
 
   test("reads the folder again at every call", () => {
@@ -580,9 +634,9 @@ describe("prepare", () => {
       timeoutMs: TIMEOUT_MS,
       sleep: async () => undefined,
     });
-    const before = creator.prepare().ok;
+    const before = creator.prepare(AUTHOR).ok;
     writeFileSync(join(source, ".DS_Store"), "x");
 
-    expect([before, creator.prepare().ok]).toEqual([true, false]);
+    expect([before, creator.prepare(AUTHOR).ok]).toEqual([true, false]);
   });
 });

@@ -18,12 +18,14 @@ import type {
   TreeDiffEntry,
   TreeEntry,
 } from "@/server/application/ports/git-workspace";
+import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
 import {
-  isSafeBranchName,
-  type MergeIdentity,
-  parseMergeIdentity,
-} from "@/server/domain/merge-commit";
+  type GitIdentity,
+  parseGitIdentity,
+} from "@/server/domain/git-identity";
+import { isSafeBranchName } from "@/server/domain/merge-commit";
 import { isFullName } from "@/server/domain/repository-name";
+import { COMMIT_TRAILER } from "@/server/domain/run";
 import {
   cloneDir,
   invalidRepositoryName,
@@ -37,7 +39,6 @@ import {
   splitNul,
   treeDiffEntries,
 } from "@/server/infrastructure/git/diff-output";
-import { TEMPLATE_COMMIT_IDENTITY } from "@/server/infrastructure/git/git-extension-template";
 import {
   isAtLeast,
   MERGE_TREE_WRITE_TREE_VERSION,
@@ -141,12 +142,13 @@ const MERGE_CONFIG = [
 const RESOLUTION_BASE_MESSAGE =
   "Merge the target into the head for the resolution of the conflict";
 
-// 作業の起点(M0)の作者とコミッターと日時。利用者の名前を残さず、同じ入力から同じコミットにするため、決まった値にする。
+// 作業の起点(M0)の作者とコミッターと日時。M0 は push しない。
+// 利用者の git の設定に左右されず、同じ入力から同じ SHA になるよう、ファクトリーの名前と決まった日時にする。
 const RESOLUTION_BASE_ENV: Readonly<Record<string, string>> = {
-  GIT_AUTHOR_NAME: TEMPLATE_COMMIT_IDENTITY.name,
-  GIT_AUTHOR_EMAIL: TEMPLATE_COMMIT_IDENTITY.email,
-  GIT_COMMITTER_NAME: TEMPLATE_COMMIT_IDENTITY.name,
-  GIT_COMMITTER_EMAIL: TEMPLATE_COMMIT_IDENTITY.email,
+  GIT_AUTHOR_NAME: FACTORY_IDENTITY.name,
+  GIT_AUTHOR_EMAIL: FACTORY_IDENTITY.email,
+  GIT_COMMITTER_NAME: FACTORY_IDENTITY.name,
+  GIT_COMMITTER_EMAIL: FACTORY_IDENTITY.email,
   GIT_AUTHOR_DATE: "@0 +0000",
   GIT_COMMITTER_DATE: "@0 +0000",
 };
@@ -535,7 +537,7 @@ export function createGitWorkspace(options: {
   // 複製の設定は読まない。エージェントが複製に書けるため。
   // `--global` は、利用者の設定のファイルを読み、`includeIf` と `include` が指す別のファイルは読まない(`--no-includes`)。
   // どちらかがないか、受けない形なら、マージのコミットの作者を決められないので、例外にする。
-  async function readIdentity(): Promise<MergeIdentity> {
+  async function readIdentity(): Promise<GitIdentity> {
     const readKey = async (key: string): Promise<string> => {
       const result = await attempt(
         "config",
@@ -544,7 +546,7 @@ export function createGitWorkspace(options: {
       );
       return result.ok ? result.stdout : "";
     };
-    const identity = parseMergeIdentity(
+    const identity = parseGitIdentity(
       await readKey("user.name"),
       await readKey("user.email"),
     );
@@ -622,7 +624,7 @@ export function createGitWorkspace(options: {
     if (!Number.isFinite(at.getTime()) || at.getTime() < 0) {
       throw new Error(`invalid date: ${String(at.getTime())}`);
     }
-    const identity = parseMergeIdentity(input.author.name, input.author.email);
+    const identity = parseGitIdentity(input.author.name, input.author.email);
     if (identity === undefined) throw new Error("invalid author of the merge");
     const repo = clonePath(fullName);
     const date = `@${Math.floor(at.getTime() / 1000)} +0000`;
@@ -639,8 +641,12 @@ export function createGitWorkspace(options: {
             previousHead,
             "-p",
             target,
+            // 題と末尾の行は、別の `-m` で渡す。段落として、間に空の行が入り、末尾の行になる。
+            // 日時と作者のほか、題と末尾の行も、入力だけで決まる。同じ入力から同じ SHA になる。
             "-m",
             `Merge branch '${defaultBranch}' into ${branch}`,
+            "-m",
+            COMMIT_TRAILER,
             headTree,
           ],
           {

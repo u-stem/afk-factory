@@ -370,6 +370,7 @@ GitHub のコメントから受け取った依頼には、実行が終わった�
     - マージのコミットの作者は、あなたの git の `user.name` と `user.email` です
       - 値は、GitHub に push されます
       - 設定は、[setup.md](./setup.md) の「必要なもの」にあります
+    - 末尾には、ファクトリーを共著者とする行も付きます（[agent.md](../factory/agent.md) の「コミット」）
   - push した直後に、知らせが消えます
   - 手順の詳細は、[docs/factory/pipeline.md](../factory/pipeline.md) の「衝突の解消の準備」と「衝突の解消の公開」にあります
 - 頼んだときには、衝突がもうなくなっていることがあります

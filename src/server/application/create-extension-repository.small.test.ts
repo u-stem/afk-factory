@@ -12,6 +12,7 @@ import {
   EXTENSION_REPOSITORY_CREATION_LIMIT,
   EXTENSION_REPOSITORY_WINDOW_MS,
 } from "@/server/domain/extension-repository";
+import type { GitIdentity } from "@/server/domain/git-identity";
 import type { Product } from "@/server/domain/product";
 import type { GithubRepository } from "@/server/domain/repository-access";
 
@@ -26,6 +27,8 @@ const PRODUCT: Product = {
   extension: null,
   workItemCount: 0,
 };
+
+const IDENTITY: GitIdentity = { name: "Reviewer", email: "r@example.com" };
 
 const CREATED: GithubRepository = {
   githubId: "R_created",
@@ -48,6 +51,8 @@ type Options = {
   pushed?: TemplatePushAnswer;
   byName?: GithubAnswer<FoundRepository>;
   linked?: Awaited<ReturnType<SetProductExtension>>;
+  /** 利用者の git の名前とメールアドレス。`Error` を渡すと、読めない。 */
+  identity?: GitIdentity | Error;
   /** 読めないひな形の理由。渡すと、ひな形を読めない。 */
   unreadable?: string;
   /** 例外を投げる手順。 */
@@ -67,7 +72,11 @@ function setUp(options: Options = {}) {
     throws = [],
   } = options;
   const stored = "stored" in options ? options.stored : PRODUCT;
+  const { identity = IDENTITY } = options;
   const events: string[] = [];
+  // 利用者の名前を読むことと、gh で作ることの、前後を確かめるための記録。
+  const order: string[] = [];
+  const authors: GitIdentity[] = [];
   const logs: string[] = [];
   const linkCalls: Parameters<SetProductExtension>[] = [];
   const state = { now: NOW };
@@ -76,6 +85,7 @@ function setUp(options: Options = {}) {
     creator: {
       createPrivate: async (argument) => {
         events.push(`create ${argument}`);
+        order.push("create");
         await options.gate;
         if (throws.includes("create")) throw new Error("create boom");
         return created;
@@ -88,9 +98,17 @@ function setUp(options: Options = {}) {
         return byName;
       },
     },
+    git: {
+      readIdentity: async () => {
+        order.push("read identity");
+        if (identity instanceof Error) throw identity;
+        return identity;
+      },
+    },
     template: {
-      prepare: () => {
+      prepare: (author) => {
         if (throws.includes("prepare")) throw new Error("prepare boom");
+        authors.push(author);
         if (options.unreadable !== undefined) {
           return { ok: false, detail: options.unreadable };
         }
@@ -113,7 +131,7 @@ function setUp(options: Options = {}) {
     clock: { now: () => state.now },
     log: (message) => logs.push(message),
   });
-  return { run, events, logs, linkCalls, state };
+  return { run, events, order, authors, logs, linkCalls, state };
 }
 
 describe("createCreateExtensionRepository", () => {
@@ -385,6 +403,94 @@ describe("when the bundled template cannot be read", () => {
       [],
       ["Cannot read the bundled template: Error: prepare boom"],
     ]);
+  });
+});
+
+describe("the identity of the commit of the template", () => {
+  test("is the git name and email of the user", async () => {
+    const { run, authors } = setUp();
+
+    await run("product-a", { name: "blog-extension" });
+
+    expect(authors).toEqual([IDENTITY]);
+  });
+
+  test("is read before gh creates the repository", async () => {
+    const { run, order } = setUp();
+
+    await run("product-a", { name: "blog-extension" });
+
+    expect(order).toEqual(["read identity", "create"]);
+  });
+
+  test("is not read for a product that is gone", async () => {
+    const { run, order } = setUp({ stored: undefined });
+
+    await run("product-a", { name: "blog-extension" });
+
+    expect(order).toEqual([]);
+  });
+
+  test("is not read for a name that is invalid", async () => {
+    const { run, order } = setUp();
+
+    await run("product-a", { name: "--private" });
+
+    expect(order).toEqual([]);
+  });
+});
+
+describe("when the git name or email of the user is not usable", () => {
+  const MISSING = new Error("the git name or email of the user is not set");
+
+  test("creates nothing and says so", async () => {
+    const { run, events } = setUp({ identity: MISSING });
+
+    const result = await run("product-a", { name: "blog-extension" });
+
+    expect([result, events]).toEqual([
+      { ok: false, reason: "git_identity_unusable" },
+      [],
+    ]);
+  });
+
+  test("does not call gh", async () => {
+    const { run, order } = setUp({ identity: MISSING });
+
+    await run("product-a", { name: "blog-extension" });
+
+    expect(order).toEqual(["read identity"]);
+  });
+
+  test("does not read the template", async () => {
+    const { run, authors } = setUp({ identity: MISSING });
+
+    await run("product-a", { name: "blog-extension" });
+
+    expect(authors).toEqual([]);
+  });
+
+  test("logs the reason", async () => {
+    const { run, logs } = setUp({ identity: MISSING });
+
+    await run("product-a", { name: "blog-extension" });
+
+    expect(logs).toEqual([
+      "Cannot read the git identity of the user: Error: the git name or email of the user is not set",
+    ]);
+  });
+
+  test("does not take a slot of the hourly bound", async () => {
+    const { run } = setUp({ identity: MISSING });
+    for (let index = 0; index < 10; index += 1) {
+      await run("product-a", { name: `repo-${index}` });
+    }
+    // 読めない間に数えていれば、ここで上限に当たる。
+
+    expect(await run("product-a", { name: "one-more" })).toEqual({
+      ok: false,
+      reason: "git_identity_unusable",
+    });
   });
 });
 

@@ -7,10 +7,12 @@ import {
   defaultRepositoryName,
   describeCreateError,
   EXTENSION_TEMPLATE_FILES,
+  GIT_IDENTITY_UNUSABLE_MESSAGE,
   NEUTRAL_REPOSITORY_NAME,
   notLinkedNotice,
   notLinkedToast,
   OCCUPIED_MESSAGE,
+  reasonOfServerCode,
   TEMPLATE_UNREADABLE_MESSAGE,
   UNKNOWN_RESULT_MESSAGE,
 } from "@/client/features/products/lib/create-extension";
@@ -187,6 +189,18 @@ describe("createFailureErrors", () => {
     ).toEqual({ ...NO_ERRORS, form: TEMPLATE_UNREADABLE_MESSAGE });
   });
 
+  test("says that nothing was created when the git name or email is not usable", () => {
+    expect(
+      createFailureErrors({ ok: false, reason: "git_identity_unusable" }),
+    ).toEqual({ ...NO_ERRORS, form: GIT_IDENTITY_UNUSABLE_MESSAGE });
+  });
+
+  test("tells where to set the git name and email", () => {
+    expect(GIT_IDENTITY_UNUSABLE_MESSAGE).toBe(
+      "git の名前とメールアドレス（user.name と user.email）が設定されていないか、使えない形なので、何も作っていません。git config --global で設定してから、もう一度お試しください。",
+    );
+  });
+
   test.each(["unconfirmed", "network", "server"] as const)(
     "says that it is not known whether it was created (%s)",
     (reason) => {
@@ -196,6 +210,16 @@ describe("createFailureErrors", () => {
       });
     },
   );
+});
+
+describe("reasonOfServerCode", () => {
+  test.each([
+    ["template_unreadable", "template_unreadable"],
+    ["git_identity_unusable", "git_identity_unusable"],
+    ["a code that this screen does not know", "server"],
+  ] as const)("maps %s to the reason %s", (code, expected) => {
+    expect(reasonOfServerCode(code)).toBe(expected);
+  });
 });
 
 describe("the messages of the result", () => {

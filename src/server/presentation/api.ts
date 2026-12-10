@@ -1082,6 +1082,10 @@ export function createApi(useCases: ApiUseCases) {
         if (result.reason === "template_unreadable") {
           return c.json({ code: "template_unreadable" as const }, 503);
         }
+        // 利用者の git の名前かメールアドレスが使えない。手元の環境の前提が足りず、何も作っていない。ひな形を読めないときと同じに 503 にする。
+        if (result.reason === "git_identity_unusable") {
+          return c.json({ code: "git_identity_unusable" as const }, 503);
+        }
         // 作ったかどうか分からない。GitHub に問い合わせられなかった 503 とは分け、リポジトリが残っているかもしれないと伝える。
         if (result.reason === "unconfirmed") {
           return c.json({ code: "create_unconfirmed" as const }, 502);

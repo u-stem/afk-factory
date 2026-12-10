@@ -1,5 +1,6 @@
 import { hc, type InferResponseType } from "hono/client";
 
+import { reasonOfServerCode } from "@/client/features/products/lib/create-extension";
 import {
   type ActionResult,
   readFieldErrors,
@@ -587,6 +588,7 @@ export type CreateExtensionFieldError = InferResponseType<
  * - `rate_limited`: 1時間に作れる数(`limit`)に達している。何も作っていない
  * - `unconfirmed`: gh が、作ったかどうかを答えなかった
  * - `template_unreadable`: 同梱のひな形を読めない。何も作っていない
+ * - `git_identity_unusable`: 利用者の git の名前かメールアドレスが、ないか、使えない形である。何も作っていない
  */
 export type CreateExtensionFailure =
   | {
@@ -600,7 +602,11 @@ export type CreateExtensionFailure =
   | {
       readonly ok: false;
       readonly reason:
-        "unconfirmed" | "template_unreadable" | "network" | "server";
+        | "unconfirmed"
+        | "template_unreadable"
+        | "git_identity_unusable"
+        | "network"
+        | "server";
     }
   | {
       readonly ok: false;
@@ -651,10 +657,13 @@ export async function createExtensionRepository(
   }
   if (response.status === 400) return readFieldErrors(response);
   if (response.status === 503) {
-    // 503 は2つある。gh で問い合わせられなかったとき(欄のエラー)と、同梱のひな形を読めないとき(`code`)。
+    // 503 は3つある。gh で問い合わせられなかったとき(欄のエラー)と、同梱のひな形を読めないときと、
+    // 利用者の git の名前とメールアドレスが使えないとき(どちらも `code`)。
     const payload = await response.json().catch(() => undefined);
     if (payload === undefined) return { ok: false, reason: "server" };
-    if ("code" in payload) return { ok: false, reason: "template_unreadable" };
+    if ("code" in payload) {
+      return { ok: false, reason: reasonOfServerCode(payload.code) };
+    }
     return Array.isArray(payload.errors)
       ? { ok: false, reason: "unavailable", errors: payload.errors }
       : { ok: false, reason: "server" };

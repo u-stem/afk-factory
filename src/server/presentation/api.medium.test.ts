@@ -285,6 +285,9 @@ beforeEach(() => {
         },
       },
       github,
+      git: {
+        readIdentity: async () => ({ name: "A", email: "a@example.com" }),
+      },
       template: {
         prepare: () => ({
           ok: true,

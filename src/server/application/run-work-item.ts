@@ -61,7 +61,7 @@ import {
   type ExtensionIssue,
   extensionIssueText,
 } from "@/server/domain/extension-issue";
-import type { MergeIdentity } from "@/server/domain/merge-commit";
+import type { GitIdentity } from "@/server/domain/git-identity";
 import {
   finishedPreparing,
   isRevision,
@@ -324,7 +324,7 @@ async function resumedResolution(
   }
   // 作者は、準備のときの値を持ち回れないので、読み直す。止めている間に、設定が書き換えられうる。
   // 読み直した値が何であっても、push の前に、コミットのオブジェクトを走査する。
-  let identity: MergeIdentity;
+  let identity: GitIdentity;
   try {
     identity = await deps.git.readIdentity();
   } catch (error) {

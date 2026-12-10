@@ -82,14 +82,29 @@ describe("sealMerge", () => {
     );
   });
 
-  test("writes the subject of a merge of the default branch", async () => {
+  test("writes the subject of a merge of the default branch, then the co-author line", async () => {
     const { git, input } = await resolved();
 
     const sealed = await git.sealMerge(FULL_NAME, input);
 
     expect(inClone("log", "-1", "--format=%B", sealed)).toBe(
-      "Merge branch 'trunk' into feature\n\n",
+      "Merge branch 'trunk' into feature\n\nCo-Authored-By: afk-factory <noreply@afk-factory.invalid>\n\n",
     );
+  });
+
+  test("writes the co-author line as a trailer that git reads", async () => {
+    const { git, input } = await resolved();
+
+    const sealed = await git.sealMerge(FULL_NAME, input);
+
+    expect(
+      inClone(
+        "log",
+        "-1",
+        "--format=%(trailers:key=Co-Authored-By,valueonly)",
+        sealed,
+      ).trim(),
+    ).toBe("afk-factory <noreply@afk-factory.invalid>");
   });
 
   test("writes the author it was given as the author and the committer", async () => {
@@ -330,7 +345,7 @@ describe("readCommitObject", () => {
 });
 
 describe("the pull request after a conflict resolution", () => {
-  const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+  const TRAILER = "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>";
 
   test("lists the commits of the pull request, with the merge commit that has two parents, along the first parent only", async () => {
     writeFileSync(

@@ -1,3 +1,4 @@
+import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
 export const FAILURE_KINDS = [
@@ -61,11 +62,13 @@ export const CLOSE_REASONS = [
 ] as const;
 
 /**
- * エージェントのコミットの末尾に要る行。
+ * ファクトリーが関わったコミットの末尾に要る行。ファクトリーを共著者とする。
  *
+ * エージェントのコミット、衝突の解消のマージのコミット、拡張リポジトリのひな形のコミットに付く。
  * エージェントの設定の `attribution.commit` で足させ、ファクトリーが検証で確かめる。
+ * どのエージェントが動いても、同じ行になる。
  */
-export const COMMIT_TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+export const COMMIT_TRAILER = `Co-Authored-By: ${FACTORY_IDENTITY.name} <${FACTORY_IDENTITY.email}>`;
 
 /**
  * コミットの本文に、`COMMIT_TRAILER` の行があるかを答える。

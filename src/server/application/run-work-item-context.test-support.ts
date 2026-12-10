@@ -16,7 +16,8 @@ export const BASE = "c".repeat(40);
 /** 検証したコミット。 */
 export const HEAD = "b".repeat(40);
 const WORKTREE = "/data/runs/run-1/worktree";
-export const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+export const TRAILER =
+  "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>";
 
 // テストが使わない ports の穴。呼ばれたら、そのことを知らせて失敗する。
 const unused = (): never => {
