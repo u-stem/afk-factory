@@ -1,4 +1,5 @@
 import type { RepositoryCheck } from "@/server/domain/github-cache";
+import type { LabeledProduct } from "@/server/domain/issue-label";
 import type {
   Product,
   ProductExtension,
@@ -180,6 +181,21 @@ export interface ProductRepository {
       readonly identity: RepositoryIdentity | null;
     },
   ): void;
+
+  /**
+   * 生きているプロダクトの、Issue のラベルの接頭辞を書き換える。null は、ファクトリー全体の接頭辞に合わせることを表す。
+   * 名前の変更ではないので、更新日時は変えない。
+   */
+  setIssueLabelPrefix(
+    productId: string,
+    prefix: string | null,
+  ): "set" | "not_found";
+
+  /**
+   * 生きているプロダクトを、接頭辞とリポジトリと一緒に、作った順に返す。同じ時刻なら ID の順にする。
+   * 同じラベルを分け合うプロダクトを見つけるために使う。
+   */
+  listLabeledProducts(): readonly LabeledProduct[];
 
   /** 生きているプロダクトの、すべてのリポジトリの行を返す。名前の順(大文字と小文字を区別しない順、同じなら ID の順)に並べる。 */
   listRegisteredRepositories(): readonly StoredRepository[];

@@ -20,6 +20,7 @@ const COLUMNS = {
   usageThresholdPercent: factorySettings.usageThresholdPercent,
   weeklyUsageThresholdPercent: factorySettings.weeklyUsageThresholdPercent,
   reviewBacklogLimit: factorySettings.reviewBacklogLimit,
+  issueLabelPrefix: factorySettings.issueLabelPrefix,
 };
 
 // 範囲を外れた値の行を黙って通さず止める。保存の前に domain で確かめるので、通常は起きない。

@@ -228,6 +228,8 @@ const CASES: readonly Case[] = [
       configsUnread:
         "A hint for the screen to keep refreshing until the config files are read; no use for the caller.",
       fixLimit: SETTING_HIDDEN,
+      issueLabelSuffix:
+        "The fixed end of the Issue label; it only goes with the setting, which is for the screen.",
       blocked:
         "Start blocks carry repository details; the caller reads startBlocker of an item instead.",
       nextPullRequestCheckAt:
@@ -245,6 +247,8 @@ const CASES: readonly Case[] = [
       usageThresholdPercent: SETTING_HIDDEN,
       weeklyUsageThresholdPercent: SETTING_HIDDEN,
       reviewBacklogLimit: SETTING_HIDDEN,
+      issueLabelPrefix:
+        "The prefix of the Issue label. It decides which Issues the factory adds, so the user changes it on the screen only (docs/guide/mcp.md).",
     },
   },
   {

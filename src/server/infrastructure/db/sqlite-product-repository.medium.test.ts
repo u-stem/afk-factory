@@ -1575,3 +1575,138 @@ describe("listExtensionRepositories and listWorkRepositories", () => {
     ]);
   });
 });
+
+describe("the issue label prefix", () => {
+  test("reads null for a product that has none", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("a"));
+
+    expect(repository.listLabeledProducts()[0]?.issueLabelPrefix).toBeNull();
+  });
+
+  test("reads the prefix that was set", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("a"));
+    repository.setIssueLabelPrefix("a", "blog");
+
+    expect(repository.listLabeledProducts()[0]?.issueLabelPrefix).toBe("blog");
+  });
+
+  test("reads null again after the prefix is cleared", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("a"));
+    repository.setIssueLabelPrefix("a", "blog");
+    repository.setIssueLabelPrefix("a", null);
+
+    expect(repository.listLabeledProducts()[0]?.issueLabelPrefix).toBeNull();
+  });
+
+  test("returns set for a live product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("a"));
+
+    expect(repository.setIssueLabelPrefix("a", "blog")).toBe("set");
+  });
+
+  test("returns not_found for a product that does not exist", () => {
+    const repository = createSqliteProductRepository(db);
+
+    expect(repository.setIssueLabelPrefix("missing", "blog")).toBe("not_found");
+  });
+
+  test("returns not_found for a deleted product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("a"));
+    repository.markDeleted("a", DELETED_AT);
+
+    expect(repository.setIssueLabelPrefix("a", "blog")).toBe("not_found");
+  });
+
+  test("leaves the update time of the product as it is", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("a"));
+    repository.setIssueLabelPrefix("a", "blog");
+
+    expect(repository.findById("a")?.updatedAt).toEqual(CREATED_AT);
+  });
+
+  test("still reads the product when the stored prefix is invalid", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("a"));
+    db.run(sql`UPDATE products SET issue_label_prefix = 'Blog' WHERE id = 'a'`);
+
+    expect(repository.findById("a")?.id).toBe("a");
+  });
+
+  test("still lists the product when the stored prefix is invalid", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("a"));
+    db.run(sql`UPDATE products SET issue_label_prefix = 'Blog' WHERE id = 'a'`);
+
+    expect(repository.list().map((item) => item.id)).toEqual(["a"]);
+  });
+});
+
+describe("listLabeledProducts", () => {
+  test("returns the live products in the order they were made, with their repositories", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("a", "A", CREATED_AT));
+    repository.add(product("b", "B", LATER));
+    repository.setIssueLabelPrefix("b", "blog");
+    repository.addRepository(repositoryOf("a", "acme/web", "r1", "R_1"));
+    repository.addRepository(repositoryOf("b", "acme/web", "r2"));
+
+    expect(repository.listLabeledProducts()).toEqual([
+      {
+        id: "a",
+        name: "A",
+        issueLabelPrefix: null,
+        repositories: [{ fullName: "acme/web", githubId: "R_1" }],
+      },
+      {
+        id: "b",
+        name: "B",
+        issueLabelPrefix: "blog",
+        repositories: [{ fullName: "acme/web", githubId: null }],
+      },
+    ]);
+  });
+
+  test("returns a product without repositories", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("a"));
+
+    expect(repository.listLabeledProducts()[0]?.repositories).toEqual([]);
+  });
+
+  test("leaves out a deleted product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("a"));
+    repository.add(product("b", "B", LATER));
+    repository.markDeleted("b", DELETED_AT);
+
+    expect(repository.listLabeledProducts().map((item) => item.id)).toEqual([
+      "a",
+    ]);
+  });
+
+  test("throws for a row with an invalid prefix", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("a"));
+    db.run(sql`UPDATE products SET issue_label_prefix = 'Blog' WHERE id = 'a'`);
+
+    expect(() => repository.listLabeledProducts()).toThrow(
+      "Invalid product row a: issueLabelPrefix invalid_value",
+    );
+  });
+
+  test("throws for a row with an empty prefix instead of reading it as NULL", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("a"));
+    db.run(sql`UPDATE products SET issue_label_prefix = '' WHERE id = 'a'`);
+
+    expect(() => repository.listLabeledProducts()).toThrow(
+      "Invalid product row a: issueLabelPrefix required",
+    );
+  });
+});

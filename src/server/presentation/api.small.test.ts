@@ -170,6 +170,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     listRepositorySetups: () => [],
     getProduct: () => undefined,
     renameProduct: () => ({ ok: true }),
+    setProductIssueLabel: () => ({ ok: true }),
     deleteProduct: () => ({ ok: true }),
     restoreProduct: () => ({ ok: true }),
     addRepository: async () => ({ ok: true, value: { id: REPOSITORY_ID } }),
@@ -1901,6 +1902,12 @@ describe("GET /api/products/:id", () => {
           },
         ],
         extension: null,
+        issueLabel: {
+          prefix: null,
+          name: "afk-agent",
+          factoryPrefix: "afk",
+          shared: [],
+        },
         workItemCount: 3,
       }),
     });
@@ -1928,7 +1935,50 @@ describe("GET /api/products/:id", () => {
           },
         ],
         extension: null,
+        issueLabel: {
+          prefix: null,
+          name: "afk-agent",
+          factoryPrefix: "afk",
+          suffix: "-agent",
+          shared: [],
+        },
         workItemCount: 3,
+      },
+    });
+  });
+
+  test("returns the issue label of the product with the products that share it", async () => {
+    const useCases = fakeUseCases({
+      getProduct: (id) => ({
+        id,
+        name: "ブログ",
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        repositories: [],
+        extension: null,
+        issueLabel: {
+          prefix: "blog",
+          name: "blog-agent",
+          factoryPrefix: "team",
+          shared: [
+            { id: "other", name: "日記", repositories: ["acme/blog-web"] },
+          ],
+        },
+        workItemCount: 0,
+      }),
+    });
+
+    const result = await send(useCases, `/api/products/${ID}`);
+
+    expect(result.body).toMatchObject({
+      issueLabel: {
+        prefix: "blog",
+        name: "blog-agent",
+        factoryPrefix: "team",
+        suffix: "-agent",
+        shared: [
+          { id: "other", name: "日記", repositories: ["acme/blog-web"] },
+        ],
       },
     });
   });
@@ -1945,6 +1995,12 @@ describe("GET /api/products/:id", () => {
           fullName: "acme/blog-kit",
           githubId: "R_kit",
           blocker: null,
+        },
+        issueLabel: {
+          prefix: null,
+          name: "afk-agent",
+          factoryPrefix: "afk",
+          shared: [],
         },
         workItemCount: 0,
       }),
@@ -1977,6 +2033,12 @@ describe("GET /api/products/:id", () => {
         updatedAt: UPDATED_AT,
         repositories: [],
         extension: { fullName: "acme/blog-kit", githubId: "R_kit", blocker },
+        issueLabel: {
+          prefix: null,
+          name: "afk-agent",
+          factoryPrefix: "afk",
+          shared: [],
+        },
         workItemCount: 0,
       }),
     });
@@ -2003,6 +2065,12 @@ describe("GET /api/products/:id", () => {
           },
         ],
         extension: null,
+        issueLabel: {
+          prefix: null,
+          name: "afk-agent",
+          factoryPrefix: "afk",
+          shared: [],
+        },
         workItemCount: 0,
       }),
     });
@@ -2118,6 +2186,99 @@ describe("PATCH /api/products/:id", () => {
       useCases,
       `/api/products/${ID}`,
       patch(JSON.stringify({ name: "日記" })),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+});
+
+describe("PUT /api/products/:id/issue-label", () => {
+  function put(body: string): Init {
+    return {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body,
+    };
+  }
+
+  test("returns 204 after setting the prefix", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      `/api/products/${ID}/issue-label`,
+      put(JSON.stringify({ prefix: "blog" })),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test.each([
+    ["a prefix", { prefix: "blog" }],
+    ["null", { prefix: null }],
+    ["an empty string", { prefix: "" }],
+  ])("passes the id and %s to the use case", async (_case, body) => {
+    const calls: Parameters<ApiUseCases["setProductIssueLabel"]>[] = [];
+    const useCases = fakeUseCases({
+      setProductIssueLabel: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      `/api/products/${ID}/issue-label`,
+      put(JSON.stringify(body)),
+    );
+
+    expect(calls).toEqual([[ID, body]]);
+  });
+
+  test("returns 400 with the errors from the rules", async () => {
+    const useCases = fakeUseCases({
+      setProductIssueLabel: () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "prefix", code: "too_long", max: 44 }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}/issue-label`,
+      put(JSON.stringify({ prefix: "a" })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "prefix", code: "too_long", max: 44 }] },
+    });
+  });
+
+  test.each([
+    ["a number", { prefix: 3 }],
+    ["a missing prefix", {}],
+  ])("returns 400 for %s", async (_case, body) => {
+    const result = await send(
+      fakeUseCases(),
+      `/api/products/${ID}/issue-label`,
+      put(JSON.stringify(body)),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "prefix", code: "invalid_type" }] },
+    });
+  });
+
+  test("returns 404 when the product is missing", async () => {
+    const useCases = fakeUseCases({
+      setProductIssueLabel: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}/issue-label`,
+      put(JSON.stringify({ prefix: "blog" })),
     );
 
     expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
@@ -3309,7 +3470,9 @@ describe("GET /api/factory", () => {
           usageThresholdPercent: 80,
           weeklyUsageThresholdPercent: 90,
           reviewBacklogLimit: 3,
+          issueLabelPrefix: "afk",
         },
+        issueLabelSuffix: "-agent",
         login: {
           loggedIn: true,
           expiresAt: "2026-12-04T09:40:00.000Z",
@@ -3429,6 +3592,24 @@ describe("PATCH /api/factory/settings", () => {
     );
 
     expect(inputs).toEqual([{ reviewBacklogLimit: 5 }]);
+  });
+
+  test("passes the issue label prefix to the use case as it is", async () => {
+    const inputs: SettingsInput[] = [];
+    const useCases = fakeUseCases({
+      updateFactorySettings: (input) => {
+        inputs.push(input);
+        return { ok: true, value: DEFAULT_FACTORY_SETTINGS };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      "/api/factory/settings",
+      patch(JSON.stringify({ issueLabelPrefix: "Not Valid" })),
+    );
+
+    expect(inputs).toEqual([{ issueLabelPrefix: "Not Valid" }]);
   });
 
   test("passes the keep-awake field to the use case", async () => {

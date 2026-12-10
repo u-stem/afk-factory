@@ -2,6 +2,7 @@ import type {
   CandidateListFailure,
   ExtensionFieldError,
   ExtensionSaveFailure,
+  IssueLabelSaveFailure,
   NameFieldError,
   NameSaveFailure,
   RepositoryFieldError,
@@ -12,7 +13,9 @@ import {
   type FormErrors,
   groupFieldErrors,
   NO_ERRORS,
+  type SingleFieldMessages,
 } from "@/client/lib/form-errors";
+import { describeIssueLabelPrefixError } from "@/client/lib/issue-label-errors";
 import {
   GH_QUERY_FAILURE_TEXTS,
   GH_TOKEN_REJECTED_TEXT,
@@ -76,6 +79,45 @@ export function nameSaveFailureErrors(
     return { ...NO_ERRORS, form: PRODUCT_NOT_FOUND_MESSAGE };
   }
   return { ...NO_ERRORS, form: connectionFailureMessage(failure.reason) };
+}
+
+// Issue のラベルの接頭辞の欄。
+const ISSUE_LABEL_FIELDS = ["prefix"] as const;
+
+/**
+ * Issue のラベルの接頭辞の保存の失敗を、欄の下と、保存の操作の近くに出す文にする。
+ *
+ * @param failure 接頭辞を決める API の失敗。
+ * @returns 欄のエラーなら欄の下の文を、そうでなければ保存の操作の近くに出す文を持つ値。
+ */
+export function issueLabelFailureMessages(
+  failure: IssueLabelSaveFailure,
+): SingleFieldMessages {
+  if (failure.reason === "invalid") {
+    const grouped = groupFieldErrors(
+      failure.errors,
+      ISSUE_LABEL_FIELDS,
+      describeIssueLabelPrefixError,
+    );
+    return { field: grouped.fields.prefix, form: grouped.form };
+  }
+  if (failure.reason === "not_found") {
+    return { field: undefined, form: PRODUCT_NOT_FOUND_MESSAGE };
+  }
+  return { field: undefined, form: connectionFailureMessage(failure.reason) };
+}
+
+/**
+ * 名前の保存の失敗を、欄の下と、保存の操作の近くに出す文にする。
+ *
+ * @param failure 追加か改名の API の失敗。
+ * @returns 欄のエラーなら欄の下の文を、そうでなければ保存の操作の近くに出す文を持つ値。
+ */
+export function nameSaveFailureMessages(
+  failure: NameSaveFailure,
+): SingleFieldMessages {
+  const { fields, form } = nameSaveFailureErrors(failure);
+  return { field: fields.name, form };
 }
 
 // gh でログインしていないときの文。リポジトリの欄のエラーと、候補の一覧の中に出す。

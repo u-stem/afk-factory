@@ -3,7 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { createGetProduct } from "@/server/application/get-product";
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
 import type { ExtensionCheckOutcome } from "@/server/application/product-extension-checks";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { RepositoryCheck } from "@/server/domain/github-cache";
+import type { LabeledProduct } from "@/server/domain/issue-label";
 import type { Product } from "@/server/domain/product";
 
 const CREATED_AT = new Date("2026-12-01T09:00:00.000Z");
@@ -30,6 +32,29 @@ function configsOf(read: RepoConfigRead | undefined) {
   };
 }
 
+// 生きているプロダクトを、ラベルが重なるかを見るために並べたもの。
+function labeled(
+  prefix: string | null,
+  others: readonly LabeledProduct[] = [],
+): readonly LabeledProduct[] {
+  return [
+    {
+      id: PRODUCT.id,
+      name: PRODUCT.name,
+      issueLabelPrefix: prefix,
+      repositories: PRODUCT.repositories,
+    },
+    ...others,
+  ];
+}
+
+// ファクトリー全体の設定。接頭辞は、渡さなければ既定値のまま。
+function settingsOf(
+  issueLabelPrefix = DEFAULT_FACTORY_SETTINGS.issueLabelPrefix,
+) {
+  return { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, issueLabelPrefix }) };
+}
+
 function setUp(
   configs = configsOf(undefined),
   lastCheck: RepositoryCheck | null = null,
@@ -41,7 +66,9 @@ function setUp(
         new Map(
           lastCheck === null ? [] : [["repository-a", lastCheck] as const],
         ),
+      listLabeledProducts: () => labeled(null),
     },
+    settings: settingsOf(),
     configs,
     extensionChecks: { last: () => undefined },
   });
@@ -68,6 +95,12 @@ describe("createGetProduct", () => {
           blocker: null,
         },
       ],
+      issueLabel: {
+        prefix: null,
+        name: "afk-agent",
+        factoryPrefix: "afk",
+        shared: [],
+      },
     });
   });
 
@@ -79,7 +112,9 @@ describe("createGetProduct", () => {
         repository: {
           findById: () => ({ ...PRODUCT, extension }),
           listRepositoryChecks: () => new Map(),
+          listLabeledProducts: () => labeled(null),
         },
+        settings: settingsOf(),
         configs: configsOf(undefined),
         extensionChecks: { last: () => last },
       })("product-a");
@@ -148,7 +183,9 @@ describe("createGetProduct", () => {
         repository: {
           findById: () => ({ ...PRODUCT, extension }),
           listRepositoryChecks: () => new Map(),
+          listLabeledProducts: () => labeled(null),
         },
+        settings: settingsOf(),
         configs: configsOf(undefined),
         extensionChecks: {
           last: (githubId) => {
@@ -227,6 +264,88 @@ describe("createGetProduct", () => {
     })("product-a");
 
     expect(detail?.repositories[0]?.configMissing).toBe(false);
+  });
+
+  describe("the issue label", () => {
+    function detailOf(options: {
+      readonly prefix: string | null;
+      readonly factoryPrefix?: string;
+      readonly others?: readonly LabeledProduct[];
+    }) {
+      return createGetProduct({
+        repository: {
+          findById: () => PRODUCT,
+          listRepositoryChecks: () => new Map(),
+          listLabeledProducts: () => labeled(options.prefix, options.others),
+        },
+        settings: settingsOf(options.factoryPrefix),
+        configs: configsOf(undefined),
+        extensionChecks: { last: () => undefined },
+      })("product-a")?.issueLabel;
+    }
+
+    const other: LabeledProduct = {
+      id: "product-b",
+      name: "ドキュメント",
+      issueLabelPrefix: null,
+      repositories: [{ fullName: "acme/blog-api", githubId: "R_2" }],
+    };
+
+    test("shows the label of the factory for a product that has no prefix", () => {
+      expect(detailOf({ prefix: null, factoryPrefix: "team" })).toEqual({
+        prefix: null,
+        name: "team-agent",
+        factoryPrefix: "team",
+        shared: [],
+      });
+    });
+
+    test("shows the label of the product for a product that has a prefix", () => {
+      expect(detailOf({ prefix: "blog" })).toEqual({
+        prefix: "blog",
+        name: "blog-agent",
+        factoryPrefix: "afk",
+        shared: [],
+      });
+    });
+
+    test("lists the other products that share a repository under the same label", () => {
+      expect(detailOf({ prefix: null, others: [other] })?.shared).toEqual([
+        {
+          id: "product-b",
+          name: "ドキュメント",
+          repositories: ["acme/blog-api"],
+        },
+      ]);
+    });
+
+    test("shows no prefix when the product is missing from the labeled list", () => {
+      const detail = createGetProduct({
+        repository: {
+          findById: () => PRODUCT,
+          listRepositoryChecks: () => new Map(),
+          listLabeledProducts: () => [],
+        },
+        settings: settingsOf(),
+        configs: configsOf(undefined),
+        extensionChecks: { last: () => undefined },
+      })("product-a");
+
+      expect(detail?.issueLabel.prefix).toBeNull();
+    });
+
+    test("leaves out a product whose label differs", () => {
+      expect(
+        detailOf({
+          prefix: "blog",
+          others: [other],
+        })?.shared,
+      ).toEqual([]);
+    });
+  });
+
+  test("does not carry the stored prefix of the product apart from the label", () => {
+    expect(setUp()("product-a")).not.toHaveProperty("issueLabelPrefix");
   });
 
   test("returns undefined for an unknown id", () => {

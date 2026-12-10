@@ -20,6 +20,7 @@ import {
   isRepositoryCheckResult,
   type RepositoryCheck,
 } from "@/server/domain/github-cache";
+import { checkIssueLabelPrefix } from "@/server/domain/issue-label";
 import { type ProductExtension, restoreProduct } from "@/server/domain/product";
 import { judgeRepositoryAddition } from "@/server/domain/repository-addition";
 import {
@@ -87,6 +88,20 @@ function unwrap<T>(result: Result<T>, id: string): T {
     .map((error) => `${error.field} ${error.code}`)
     .join(", ");
   throw new Error(`Invalid product row ${id}: ${reasons}`);
+}
+
+// 読み戻した接頭辞を、決まりに合うか確かめる。NULL は、決めていないものとして読む。
+// 空文字は持たない(保存の前に NULL にする)ので、空文字の行は、ほかの不正な値と同じく例外にする。
+// 接頭辞は、ラベルを見る読み出し(`listLabeledProducts`)だけが読む。壊れた行が、プロダクトの一般の読み出し(`findById`)を止めないため。
+function readIssueLabelPrefix(row: {
+  readonly id: string;
+  readonly issueLabelPrefix: string | null;
+}): string | null {
+  if (row.issueLabelPrefix === null) return null;
+  return unwrap(
+    checkIssueLabelPrefix(row.issueLabelPrefix, "issueLabelPrefix"),
+    row.id,
+  );
 }
 
 // 拡張リポジトリの2つの列を、値に戻す。2つとも NULL なら結んでいない。
@@ -311,7 +326,12 @@ export function createSqliteProductRepository(
         .where(eq(repositories.productId, id))
         .orderBy(...REPOSITORY_ORDER)
         .all();
-      return { ...values, repositories: registered, extension, workItemCount };
+      return {
+        ...values,
+        repositories: registered,
+        extension,
+        workItemCount,
+      };
     },
 
     rename(id, name, updatedAt) {
@@ -737,6 +757,52 @@ export function createSqliteProductRepository(
         },
         { behavior: "immediate" },
       );
+    },
+
+    setIssueLabelPrefix(productId, prefix) {
+      const written = db
+        .update(products)
+        .set({ issueLabelPrefix: prefix })
+        .where(and(eq(products.id, productId), ALIVE))
+        .returning({ id: products.id })
+        .all();
+      return written.length > 0 ? "set" : "not_found";
+    },
+
+    listLabeledProducts() {
+      const rows = db
+        .select({
+          id: products.id,
+          name: products.name,
+          issueLabelPrefix: products.issueLabelPrefix,
+        })
+        .from(products)
+        .where(ALIVE)
+        .orderBy(asc(products.createdAt), asc(products.id))
+        .all();
+      // プロダクトごとに読まず、生きているプロダクトのリポジトリを1回で読んで分ける(`list` と同じ)。
+      const registered = db
+        .select({
+          productId: repositories.productId,
+          fullName: repositories.fullName,
+          githubId: repositories.githubId,
+        })
+        .from(repositories)
+        .innerJoin(
+          products,
+          and(eq(products.id, repositories.productId), ALIVE),
+        )
+        .orderBy(...REPOSITORY_ORDER)
+        .all();
+      const byProduct = Map.groupBy(registered, (row) => row.productId);
+      return rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        issueLabelPrefix: readIssueLabelPrefix(row),
+        repositories: (byProduct.get(row.id) ?? []).map(
+          ({ fullName, githubId }) => ({ fullName, githubId }),
+        ),
+      }));
     },
 
     listRegisteredRepositories() {

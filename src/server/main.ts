@@ -71,6 +71,7 @@ import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
+import { createSetProductIssueLabel } from "@/server/application/set-product-issue-label";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { automatedWorkIdle } from "@/server/application/start-conditions";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
@@ -768,12 +769,16 @@ const apiUseCases: ApiUseCases = {
   }),
   getProduct: createGetProduct({
     repository: productRepository,
+    settings: settingsRepository,
     configs: repositoryConfigs,
     extensionChecks: productExtensionChecks,
   }),
   renameProduct: createRenameProduct({
     repository: productRepository,
     clock: systemClock,
+  }),
+  setProductIssueLabel: createSetProductIssueLabel({
+    repository: productRepository,
   }),
   deleteProduct: createDeleteProduct({
     repository: productRepository,

@@ -90,6 +90,7 @@
 | `deleted_at`          | integer | 削除の印を付けた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら生きているプロダクト                                              |
 | `extension_full_name` | text    | 拡張リポジトリの、GitHub が返した正式な `owner/name`。NULL なら結んでいない                                                      |
 | `extension_github_id` | text    | 拡張リポジトリの GitHub の ID（GraphQL のノードの ID）。NULL なら結んでいない                                                    |
+| `issue_label_prefix`  | text    | Issue のラベルの接頭辞。NULL なら、ファクトリー全体の接頭辞（`factory_settings.issue_label_prefix`）を使う                       |
 
 - `name` は、生きている行の中で一意にする（`deleted_at IS NULL` の部分 UNIQUE インデックス）
   - 消したプロダクトと同じ名前を、新しく付けられるようにするため
@@ -105,6 +106,16 @@
   - 複数のプロダクトが、同じ拡張リポジトリを持ってよい
   - 名前は、結んだときの正式な表記のままにする
     - 改名には追従しない
+- `issue_label_prefix` の決まりは、domain の `issue-label.ts` にある
+  - 空文字は持たない
+    - 空は、保存の前に NULL にする
+  - 変えても `updated_at` は進めない
+    - `updated_at` は、名前を最後に変えた時刻であるため
+  - 読み戻した値が決まりを外れているときは、例外にする
+    - 空文字の行も、NULL として読まずに、例外にする
+  - 読むのは、ラベルを見る読み出し（`listLabeledProducts`）だけである
+    - プロダクトの一般の読み出し（`findById`）には含めない
+    - 壊れた行が、作業項目の追加や実行を止めないため
 
 ### repositories
 
@@ -669,12 +680,13 @@
 | `weekly_usage_threshold_percent` | integer | 週の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL。既定値 90 |
 | `review_backlog_limit`           | integer | PR の確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL   |
 | `keep_awake`                     | integer | 実行の間と待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1      |
+| `issue_label_prefix`             | text    | Issue のラベルの接頭辞。NOT NULL。既定値 `afk`                              |
 
 - ファクトリー全体で 1 行だけを持つ
 - 行がないときは、既定値として扱う
   - 既定値と値の範囲は、domain の `factory-settings.ts` にある
   - 行は、最初に設定を変えたときに足す
-- `keep_awake` と `weekly_usage_threshold_percent` には、既定値を付ける
+- `keep_awake`、`weekly_usage_threshold_percent`、`issue_label_prefix` には、既定値を付ける
   - 行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
 

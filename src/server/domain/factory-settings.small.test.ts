@@ -15,6 +15,7 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       usageThresholdPercent: 80,
       weeklyUsageThresholdPercent: 90,
       reviewBacklogLimit: 3,
+      issueLabelPrefix: "afk",
     });
   });
 });
@@ -37,6 +38,7 @@ describe("validateFactorySettingsChanges", () => {
     ["auto run off", { autoRun: false }],
     ["keep awake on", { keepAwake: true }],
     ["keep awake off", { keepAwake: false }],
+    ["issue label prefix", { issueLabelPrefix: "blog-team" }],
   ])("accepts the value (%s)", (_case, input) => {
     expect(validateFactorySettingsChanges(input)).toEqual({
       ok: true,
@@ -173,6 +175,27 @@ describe("validateFactorySettingsChanges", () => {
     expect(validateFactorySettingsChanges(input)).toEqual({
       ok: false,
       errors: [{ field, code: "invalid_value" }],
+    });
+  });
+
+  test.each<[string, unknown, "required" | "invalid_value"]>([
+    ["an empty prefix", "", "required"],
+    ["an uppercase prefix", "Afk", "invalid_value"],
+    ["a prefix with a space", "my team", "invalid_value"],
+    ["a number", 3, "invalid_value"],
+    ["null", null, "invalid_value"],
+  ])("rejects the issue label prefix (%s)", (_case, prefix, code) => {
+    expect(
+      validateFactorySettingsChanges({ issueLabelPrefix: prefix }),
+    ).toEqual({ ok: false, errors: [{ field: "issueLabelPrefix", code }] });
+  });
+
+  test("rejects an issue label prefix that is too long", () => {
+    expect(
+      validateFactorySettingsChanges({ issueLabelPrefix: "a".repeat(45) }),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "issueLabelPrefix", code: "too_long", max: 44 }],
     });
   });
 

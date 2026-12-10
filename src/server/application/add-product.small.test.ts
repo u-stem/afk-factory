@@ -33,6 +33,8 @@ function setUp(result: "added" | "name_taken" = "added") {
     listLiveExtensions: () => [],
     renameExtension: () => {},
     listWorkRepositories: () => [],
+    setIssueLabelPrefix: () => "set",
+    listLabeledProducts: () => [],
   };
   let issued = 0;
   const addProduct = createAddProduct({

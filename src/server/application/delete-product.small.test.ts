@@ -32,6 +32,8 @@ function setUp(marks: boolean) {
     listLiveExtensions: () => [],
     renameExtension: () => {},
     listWorkRepositories: () => [],
+    setIssueLabelPrefix: () => "set",
+    listLabeledProducts: () => [],
   };
   const deleteProduct = createDeleteProduct({
     repository,

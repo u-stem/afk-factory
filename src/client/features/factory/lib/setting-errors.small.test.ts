@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import type { SettingsFieldError } from "@/client/features/factory/api/factory-api";
-import { settingErrorMessage } from "@/client/features/factory/lib/setting-errors";
+import {
+  issueLabelFailureMessages,
+  settingErrorMessage,
+} from "@/client/features/factory/lib/setting-errors";
 
 describe("settingErrorMessage", () => {
   test.each<[string, SettingsFieldError, string]>([
@@ -62,6 +65,80 @@ describe("settingErrorMessage", () => {
     "starts with the field name when one is given (%s)",
     (_case, error, message) => {
       expect(settingErrorMessage(error, "時間")).toBe(message);
+    },
+  );
+});
+
+describe("issueLabelFailureMessages", () => {
+  test.each<[string, SettingsFieldError, string]>([
+    [
+      "an empty prefix",
+      { field: "issueLabelPrefix", code: "required" },
+      "入力してください。",
+    ],
+    [
+      "characters that are not allowed",
+      { field: "issueLabelPrefix", code: "invalid_value" },
+      "小文字の英数字とハイフンで、先頭は英数字にしてください。",
+    ],
+    [
+      "a prefix that is too long",
+      { field: "issueLabelPrefix", code: "too_long", max: 44 },
+      "44文字以内で入力してください。",
+    ],
+    [
+      "a body of the wrong shape",
+      { field: "issueLabelPrefix", code: "invalid_type" },
+      "入力の形式が正しくありません。",
+    ],
+    [
+      "a range that the prefix never gets",
+      {
+        field: "issueLabelPrefix",
+        code: "out_of_range",
+        min: 1,
+        max: 2,
+        integer: true,
+      },
+      "入力の形式が正しくありません。",
+    ],
+    [
+      "a lock that the prefix never gets",
+      { field: "issueLabelPrefix", code: "locked" },
+      "入力の形式が正しくありません。",
+    ],
+  ])("puts the error under the prefix field (%s)", (_case, error, message) => {
+    const messages = issueLabelFailureMessages({
+      ok: false,
+      reason: "invalid",
+      errors: [error],
+    });
+
+    expect(messages).toEqual({ field: message, form: undefined });
+  });
+
+  test("puts an error that belongs to no field near the save action", () => {
+    const messages = issueLabelFailureMessages({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "", code: "invalid_type" }],
+    });
+
+    expect(messages).toEqual({
+      field: undefined,
+      form: "入力の形式が正しくありません。",
+    });
+  });
+
+  test.each([
+    ["network", "サーバーに接続できませんでした。もう一度お試しください。"],
+    ["server", "サーバーでエラーが起きました。もう一度お試しください。"],
+  ] as const)(
+    "puts a failure of the connection near the save action (%s)",
+    (reason, message) => {
+      const messages = issueLabelFailureMessages({ ok: false, reason });
+
+      expect(messages).toEqual({ field: undefined, form: message });
     },
   );
 });
