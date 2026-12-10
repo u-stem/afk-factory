@@ -5,6 +5,7 @@ import {
   mergeIdentityLines,
   parseMergeIdentity,
 } from "@/server/domain/merge-commit";
+import { COMMIT_TRAILER } from "@/server/domain/run";
 
 describe("isSafeBranchName", () => {
   test.each(["trunk", "afk/12-fix-title", "release-1.2", "a"])(
@@ -98,6 +99,8 @@ describe("mergeIdentityLines", () => {
       "",
       "Merge branch 'trunk' into x",
       "",
+      COMMIT_TRAILER,
+      "",
     ].join("\n");
   }
 
@@ -154,6 +157,17 @@ describe("mergeIdentityLines", () => {
     );
 
     expect(lines).toEqual(["A", "example.com"]);
+  });
+
+  test("does not read the name of the co-author line in the message", () => {
+    const lines = mergeIdentityLines(
+      object(
+        "author Ann Lee <ann.lee@example.com> 1700000000 +0900",
+        "committer Ann Lee <ann.lee@example.com> 1700000000 +0900",
+      ),
+    );
+
+    expect(lines).not.toContain("afk-factory");
   });
 
   test("ignores a header that looks like an author in the message", () => {

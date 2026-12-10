@@ -270,6 +270,7 @@
   - 行は `Co-Authored-By: afk-factory <noreply@afk-factory.invalid>` である
   - 行の SSOT は `src/server/domain/run.ts` の `COMMIT_TRAILER` である
   - エージェントのコミットすべてに要る
+  - 衝突の解消の、マージのコミットにも付く（[pipeline.md](./pipeline.md) の「衝突の解消の公開」）
   - エージェントの名前は書かない
     - どのエージェントが動いても、行は同じである
     - 行は、ファクトリーが関わったことを示すためである

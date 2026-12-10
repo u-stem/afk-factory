@@ -25,6 +25,7 @@ import {
   parseMergeIdentity,
 } from "@/server/domain/merge-commit";
 import { isFullName } from "@/server/domain/repository-name";
+import { COMMIT_TRAILER } from "@/server/domain/run";
 import {
   cloneDir,
   invalidRepositoryName,
@@ -640,8 +641,12 @@ export function createGitWorkspace(options: {
             previousHead,
             "-p",
             target,
+            // 題と末尾の行は、別の `-m` で渡す。段落として、間に空の行が入り、末尾の行になる。
+            // 日時と作者のほか、題と末尾の行も、入力だけで決まる。同じ入力から同じ SHA になる。
             "-m",
             `Merge branch '${defaultBranch}' into ${branch}`,
+            "-m",
+            COMMIT_TRAILER,
             headTree,
           ],
           {

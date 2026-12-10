@@ -481,6 +481,7 @@ export interface GitWorkspace {
    *
    * 木は `input.head` のコミットの木、親は `input.previousHead` と `input.target` の順にする。
    * 題は、`Merge branch '<既定のブランチ>' into <ブランチ>` に決まっている。
+   * 題の後に、空の行を置いて、ファクトリーを共著者とする末尾の行(`COMMIT_TRAILER`)を書く。
    * 作者とコミッターは、`input.author` である。値は、呼ぶ側が先に `readIdentity` で読んで確かめる。ここでも、形を確かめ直す。
    * 日時は `input.at` である。同じ入力なら同じ SHA になる。やり直しても、同じコミットが残る。
    * 作ったコミットの木が、`input.head` の木と等しいことを確かめてから返す。
