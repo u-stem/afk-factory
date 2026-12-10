@@ -502,7 +502,7 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
     "update_work_item",
     {
       title: "Update a work item",
-      description: `Change fields of a work item. ${LENGTH_LIMITS} Send only the fields to change; at least one of title, kind, description, productId, repository is required. productId null makes the product undecided; repository null clears the choice. While the item is running, paused or in review, productId and repository cannot be changed (error code locked). The kind cannot be changed between implementation kinds, setup and investigation (locked), and the title and description of an investigation cannot be changed while its result waits for the user or after it is done (locked).`,
+      description: `Change fields of a work item. ${LENGTH_LIMITS} Send only the fields to change; at least one of title, kind, description, productId, repository is required. productId null makes the product undecided; repository null clears the choice. While the item is running, paused or in review, productId and repository cannot be changed (error code locked). The kind cannot be changed between implementation kinds, setup and investigation (locked), and the title and description of an investigation cannot be changed while its result waits for the user or after it is done (locked), and neither can the title and description of an item that waits for input, because the user may be about to continue it (locked).`,
       inputSchema: updateInput,
       outputSchema: acknowledged,
       annotations: WRITE,
@@ -510,7 +510,7 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
     ({ id, ...changes }) =>
       respond(() =>
         withItem(id, (itemId) => {
-          const result = useCases.updateWorkItem(itemId, changes);
+          const result = useCases.updateWorkItem(itemId, changes, "mcp");
           if (result.ok) return success(acknowledged, { ok: true });
           if (result.reason === "not_found") return failure(NOT_FOUND);
           return failure({ errors: result.errors });

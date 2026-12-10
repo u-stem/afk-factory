@@ -507,6 +507,42 @@ describe("the MCP entry with a real database", () => {
       ]);
     });
 
+    test.each([
+      ["title", { title: "Other" }],
+      ["description", { description: "Other" }],
+    ] as const)(
+      "refuses a new %s from the MCP entry",
+      async (field, changes) => {
+        const id = await addWaiting();
+
+        expect(await failureOf("update_work_item", { id, ...changes })).toEqual(
+          {
+            isError: true,
+            body: { errors: [{ field, code: "locked" }] },
+          },
+        );
+      },
+    );
+
+    test("leaves the title as it was after the refused change", async () => {
+      const id = await addWaiting();
+      await call("update_work_item", { id, title: "Other" });
+
+      expect(createSqliteWorkItemRepository(db).findById(id)?.title).not.toBe(
+        "Other",
+      );
+    });
+
+    test("says in the description of update_work_item that the item is locked", async () => {
+      const { tools } = await client.listTools();
+
+      expect(
+        tools
+          .find((tool) => tool.name === "update_work_item")
+          ?.description?.includes("waits for input"),
+      ).toBe(true);
+    });
+
     test("says in the descriptions of the tools that the user alone handles it", async () => {
       const { tools } = await client.listTools();
       const descriptions = [

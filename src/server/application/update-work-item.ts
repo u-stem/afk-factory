@@ -27,9 +27,13 @@ type UpdateWorkItemResult =
     }
   | { readonly ok: false; readonly reason: "not_found" };
 
+/** 変更を求めた入口。MCP の入口だけ、入力待ちの項目の、タイトルと説明を変えられない。 */
+type UpdateEntry = "human" | "mcp";
+
 export type UpdateWorkItem = (
   id: string,
   input: UpdateWorkItemInput,
+  entry?: UpdateEntry,
 ) => UpdateWorkItemResult;
 
 /**
@@ -38,6 +42,7 @@ export type UpdateWorkItem = (
  * 返す関数は、値の形を呼び出し側が検査済みであるとする。送られた項目だけを変える。
  * 値が変わらないときは、書かず、更新日時も進めない。
  *
+ * MCP の入口(`entry` が `mcp`)は、入力待ちの項目の、タイトルと説明を変えられない(`locked`)。人が止まりを読んで「続ける」を押した後に、続きの頼みが変わらないようにするため。
  * 進行中、一時停止、入力待ちから中止した項目かは、PR を作る側の最新の実行と、開いた入力待ちの止まりから決める(`isCanceledMidRun`)。修正の実行は、中止した後の状態を決めない。
  *
  * @param deps 保存先、プロダクトの保存先、実行の保存先、入力待ちの止まりの保存先、時刻の ports。
@@ -51,7 +56,7 @@ export function createUpdateWorkItem(deps: {
   readonly inputRequests: Pick<InputRequestRepository, "findOpen">;
   readonly clock: Clock;
 }): UpdateWorkItem {
-  return (id, input) => {
+  return (id, input, entry = "human") => {
     // リポジトリは今のプロダクトに照らして確かめるので、確かめる前に今の項目を読む。
     const current = deps.repository.findById(id);
     if (current === undefined) return { ok: false, reason: "not_found" };
@@ -60,6 +65,7 @@ export function createUpdateWorkItem(deps: {
     const latestRun = latestImplementationRun(deps.runs.listByWorkItem(id));
     const item = {
       ...current,
+      entry,
       canceledMidRun: isCanceledMidRun(
         current.status,
         latestRun?.result,

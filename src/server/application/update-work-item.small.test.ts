@@ -170,6 +170,50 @@ function setUp(
   };
 }
 
+describe("createUpdateWorkItem for an item that waits for input", () => {
+  const WAITING = { ...ITEM, status: "awaiting_input" as const };
+
+  test.each([
+    ["title", { title: "Other" }],
+    ["description", { description: "Other" }],
+  ] as const)("rejects a new %s from the MCP entry", (field, changes) => {
+    const { updateWorkItem } = setUp(WAITING);
+
+    expect(updateWorkItem("item-a", changes, "mcp")).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field, code: "locked" }],
+    });
+  });
+
+  test("writes nothing for a change that the MCP entry was refused", () => {
+    const { updateWorkItem, updates } = setUp(WAITING);
+
+    updateWorkItem("item-a", { title: "Other" }, "mcp");
+
+    expect(updates).toEqual([]);
+  });
+
+  test.each(["human", undefined] as const)(
+    "accepts a new title when the entry is %p",
+    (entry) => {
+      const { updateWorkItem } = setUp(WAITING);
+
+      expect(updateWorkItem("item-a", { title: "Other" }, entry)).toEqual({
+        ok: true,
+      });
+    },
+  );
+
+  test("accepts a new title from the MCP entry for an item that is not waiting", () => {
+    const { updateWorkItem } = setUp({ ...ITEM, status: "failed" });
+
+    expect(updateWorkItem("item-a", { title: "Other" }, "mcp")).toEqual({
+      ok: true,
+    });
+  });
+});
+
 describe("createUpdateWorkItem", () => {
   test("returns ok after a change", () => {
     const { updateWorkItem } = setUp();

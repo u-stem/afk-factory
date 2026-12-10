@@ -489,6 +489,8 @@ export type ValidWorkItemChanges = {
  * 進行中、一時停止、入力待ち、確認待ちの項目と、そこから続きのある中止をした項目では、プロダクトとリポジトリを、今使っている値と違う値にする変更を `locked` で断る(`locksPlacement`)。
  * 種別を、流れをまたいで変える変更(初期設定へ、初期設定から、調査へ、調査から)も、状態によらず `locked` で断る(`crossesFlowBoundary`)。
  * 調査の結果を出した後(`locksQuestion`)は、タイトルと説明を、今の値と違う値にする変更も `locked` で断る。プロダクトとリポジトリも、上と同じく断る。
+ * MCP の入口(`item.entry` が `mcp`)からは、入力待ちの項目の、タイトルと説明を、今の値と違う値にする変更も `locked` で断る。
+ * 画面と CLI の入口は、変えられる。人が自分で見て変えるため。
  * 今使っている値とは、効いているプロダクト(`effectiveProductId`)と、`effectiveRepository` が決めるリポジトリである。
  *
  * @param input 確かめる変更。
@@ -507,7 +509,11 @@ export function validateWorkItemChanges(
     | "effectiveProductId"
     | "repository"
     | "status"
-  > & { readonly canceledMidRun: boolean },
+  > & {
+    readonly canceledMidRun: boolean;
+    /** 変更を求めた入口。`mcp` のときだけ、入力待ちの項目の、タイトルと説明を変えさせない。省くと、画面と CLI の入口と同じ。 */
+    readonly entry?: "human" | "mcp";
+  },
   productRepositories: ProductRepositories,
 ): Result<ValidWorkItemChanges> {
   const title = input.title?.trim();
@@ -553,7 +559,11 @@ export function validateWorkItemChanges(
     crossesFlowBoundary(item.kind, kind);
 
   // 調査の結果を出した後は、問いを変えない。今の値と同じなら、変えないので受ける。
-  const questionLocked = locksQuestion(item);
+  // MCP の入口は、入力待ちの項目の、タイトルと説明も変えられない。人が止まりを読んで「続ける」を押すと、続きの実行は、そのときの
+  // タイトルと説明で頼まれるので、読んだ後に呼んだ Claude が書き換えて、人の優先で動く実行に、別の頼みを渡せないようにするため。
+  const questionLocked =
+    locksQuestion(item) ||
+    (item.entry === "mcp" && item.status === "awaiting_input");
   const titleLocked =
     questionLocked && title !== undefined && title !== item.title;
   const descriptionLocked =

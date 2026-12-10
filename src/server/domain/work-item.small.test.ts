@@ -810,6 +810,72 @@ describe("validateWorkItemChanges", () => {
   });
 });
 
+describe("the title and the description of an item that waits for input", () => {
+  const waiting = { ...workItem(), status: "awaiting_input" as const };
+
+  test.each<[string, Changes, FieldError]>([
+    ["a new title", { title: "Other" }, { field: "title", code: "locked" }],
+    [
+      "a new description",
+      { description: "Other" },
+      { field: "description", code: "locked" },
+    ],
+  ])("rejects %s from the MCP entry", (_case, changes, error) => {
+    expect(
+      validateWorkItemChanges(
+        changes,
+        { ...waiting, entry: "mcp" },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: false, errors: [error] });
+  });
+
+  test("accepts the values the item has already from the MCP entry", () => {
+    const changes = {
+      title: waiting.title,
+      description: waiting.description,
+    };
+
+    expect(
+      validateWorkItemChanges(
+        changes,
+        { ...waiting, entry: "mcp" },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: true, value: changes });
+  });
+
+  test.each<[string, "human" | undefined]>([
+    ["the screen and the CLI", "human"],
+    ["an entry that is not named", undefined],
+  ])("accepts a new title and description from %s", (_case, entry) => {
+    const changes = { title: "Other", description: "Other" };
+
+    expect(
+      validateWorkItemChanges(
+        changes,
+        { ...waiting, ...(entry === undefined ? {} : { entry }) },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: true, value: changes });
+  });
+
+  test.each(["running", "in_review", "failed"] as const)(
+    "does not lock the title for the MCP entry while the item is %s",
+    (status) => {
+      const changes = { title: "Other" };
+
+      expect(
+        validateWorkItemChanges(
+          changes,
+          { ...workItem(), status, entry: "mcp" },
+          repositoriesOf,
+        ),
+      ).toEqual({ ok: true, value: changes });
+    },
+  );
+});
+
 describe("the title and the description of an investigation with a result", () => {
   const reported = {
     ...workItem(),
