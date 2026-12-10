@@ -23,6 +23,10 @@
  * `repo create --private -- <name>` は、origin の置き場に、空の bare リポジトリ(`<owner>/<name>.git`、既定のブランチは `main`)を作る。
  * owner を省くと、ログインしているユーザーの下に作る。同じ名前があれば、GitHub と同じ文で断る。作ったリポジトリは、非公開で答える。
  * 作った origin に、ひな形の push が届き、結ぶ問い合わせにも答えられる。URL は標準出力に出す。
+ * ラベルを付けた Issue を読む問い合わせ(`gh-issues.ts` の `QUERY`)は、置き場の `issues/<owner>/<name>.json` から答える。
+ * Issue のラベルは、問い合わせたラベルとし、ラベルを付けたのは、ログインしているユーザーで、ほかの人の編集も、タイトルの変更もない。
+ * リポジトリのラベルは、置き場の `labels.jsonl` に、作ったものの `<owner>/<name>` と名前を1行ずつ持つ。なければ、ラベルのないリポジトリとして答える。
+ * `label create --repo <owner>/<name> --color <色> --description <説明> -- <名前>` は、`labels.jsonl` に足す。同じ名前があれば、gh と同じ文で断る。
  * サーバーの `infrastructure/gh/` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように標準エラーに出して 2 で終わる。
  */
 
@@ -55,6 +59,11 @@ type GhCall =
   | { readonly kind: "pr_view"; readonly number: number }
   | { readonly kind: "pr_close"; readonly number: number }
   | { readonly kind: "repo_create"; readonly argument: string }
+  | {
+      readonly kind: "label_create";
+      readonly repository: string;
+      readonly name: string;
+    }
   | { readonly kind: "unsupported" };
 
 const UNSUPPORTED: GhCall = { kind: "unsupported" };
@@ -136,6 +145,19 @@ export function parseGhCall(args: readonly string[]): GhCall {
     args[4] !== undefined
   ) {
     return { kind: "repo_create", argument: args[4] };
+  }
+  // ラベルを作る。サーバーが渡す形(`gh-issues.ts` の `createLabel`)だけをまねる。名前は `--` の後ろに置かれる。
+  if (
+    pair === "label create" &&
+    args.length === 10 &&
+    args[2] === "--repo" &&
+    args[4] === "--color" &&
+    args[6] === "--description" &&
+    args[8] === "--" &&
+    args[3] !== undefined &&
+    args[9] !== undefined
+  ) {
+    return { kind: "label_create", repository: args[3], name: args[9] };
   }
   if (pair === "auth status") return { kind: "auth_status" };
   if (pair === "pr create") {
@@ -821,6 +843,182 @@ export function restAnswer(
  */
 export const VIEWER_USER_ID = "U_viewer";
 
+// 置き場のラベルの1行の形。`<owner>/<name>` と名前を、縦棒でつなぐ。リポジトリの名前に縦棒はない。
+function labelLine(repository: string, name: string): string {
+  return `${repository.toLowerCase()}|${name.toLowerCase()}`;
+}
+
+/**
+ * ラベルを作ったことを覚えるファイルの場所。
+ *
+ * @param stateDir 偽の gh の置き場。
+ * @returns `<置き場>/labels.jsonl`。
+ */
+export function labelsPath(stateDir: string): string {
+  return join(stateDir, "labels.jsonl");
+}
+
+/**
+ * ラベルがリポジトリにあるかを、置き場のファイルの中身から答える。大文字と小文字は区別しない(GitHub と同じ)。
+ *
+ * @param saved `labels.jsonl` の中身。なければ undefined。
+ */
+export function hasLabel(
+  saved: string | undefined,
+  repository: string,
+  name: string,
+): boolean {
+  return (saved ?? "").split("\n").includes(labelLine(repository, name));
+}
+
+/**
+ * `label create` への答えを作る。
+ *
+ * @param exists 同じ名前のラベルが、もうあるか。あれば、gh と同じ文で断る。
+ * @param repository 作る先の `owner/name`。
+ * @param name ラベルの名前。
+ */
+export function labelCreateAnswer(
+  exists: boolean,
+  repository: string,
+  name: string,
+): Answer {
+  return exists
+    ? {
+        exitCode: 1,
+        stdout: "",
+        stderr: `label with name "${name}" already exists; use \`--force\` to update its color and description\n`,
+      }
+    : {
+        exitCode: 0,
+        stdout: `✓ Label "${name}" created in ${repository}\n`,
+        stderr: "",
+      };
+}
+
+/**
+ * 置き場に足す、ラベルの1行。
+ *
+ * @param repository 作る先の `owner/name`。
+ * @param name ラベルの名前。
+ */
+export function labelRecord(repository: string, name: string): string {
+  return `${labelLine(repository, name)}\n`;
+}
+
+// 置き場の Issue の1件。ラベルを付けた時刻だけを持つ。付けたのはログインしているユーザーで、本文とタイトルの変更はない。
+const fakeIssueSchema = z.strictObject({
+  id: z.string(),
+  number: z.number().int().positive(),
+  title: z.string(),
+  body: z.string(),
+  labeledAt: z.iso.datetime(),
+});
+
+// リポジトリごとの、ラベルを付けた Issue の置き場のファイル。
+const fakeIssuesFileSchema = z.strictObject({
+  issues: z.array(fakeIssueSchema),
+});
+
+/** リポジトリごとの、偽の Issue の置き場のファイルの中身。 */
+export type FakeIssuesFile = z.infer<typeof fakeIssuesFileSchema>;
+
+/**
+ * リポジトリの Issue を置くファイルの場所。ファイルがなければ、Issue のないリポジトリとして答える。
+ *
+ * @param stateDir 偽の gh の置き場。
+ * @param fullName `owner/name`。
+ * @returns `<置き場>/issues/<owner>/<name>.json`。
+ */
+export function issuesPath(stateDir: string, fullName: string): string {
+  return join(stateDir, "issues", `${fullName}.json`);
+}
+
+/**
+ * 偽の Issue の置き場のファイルを、読めるかたちに直す。
+ *
+ * @param saved ファイルの中身。
+ * @throws 形が違えば、zod の例外。書き間違えを、空の答えに黙って戻さないため。
+ */
+export function parseIssuesFile(saved: string): FakeIssuesFile {
+  return fakeIssuesFileSchema.parse(JSON.parse(saved));
+}
+
+/** ラベルを付けた Issue を読む問い合わせか。`gh-issues.ts` の `QUERY` だけが、`issues(labels:` で引く。 */
+export function isIssuesQuery(query: string): boolean {
+  return query.includes("issues(labels:");
+}
+
+/**
+ * ラベルを付けた Issue を読む問い合わせ(`gh-issues.ts` の `QUERY`)の答えを作る。
+ *
+ * Issue は1ページで返す。ラベルは、問い合わせたラベルが付いたものとし、ラベルを付けたのは、ログインしているユーザーにする。
+ * リポジトリは、置き場にあるものを、大文字と小文字を区別せずに引く。なければ、読めないリポジトリ(null)として答える。
+ *
+ * @param call 読んだ `api graphql` の呼び出し。
+ * @param repositories 答えるリポジトリ。
+ * @param file リポジトリの Issue の置き場のファイル。なければ undefined。
+ * @param labelExists リポジトリに、問い合わせたラベルがあるか。
+ */
+export function issuesAnswer(
+  call: Extract<GhCall, { readonly kind: "graphql" }>,
+  repositories: readonly FakeRepository[],
+  file: FakeIssuesFile | undefined,
+  labelExists: boolean,
+): Answer {
+  const { wanted, hit } = findByName(call, repositories);
+  if (hit === undefined) {
+    // 読み手の ID は、リポジトリが引けなくても返る。
+    const message = `Could not resolve to a Repository with the name '${wanted}'.`;
+    return {
+      exitCode: 1,
+      stdout: JSON.stringify({
+        data: {
+          viewer: { id: VIEWER_USER_ID },
+          repository: null,
+        },
+        errors: [{ type: "NOT_FOUND", path: ["repository"], message }],
+      }),
+      stderr: `gh: ${message}\n`,
+    };
+  }
+  const label = call.variables.label ?? "";
+  const actor = { __typename: "User", id: VIEWER_USER_ID };
+  return json({
+    data: {
+      viewer: { id: VIEWER_USER_ID },
+      repository: {
+        id: fakeNodeId(hit.fullName),
+        nameWithOwner: hit.fullName,
+        label: labelExists ? { id: `L_${label}` } : null,
+        issues: {
+          pageInfo: LAST_PAGE,
+          nodes: (file?.issues ?? []).map((issue) => ({
+            id: issue.id,
+            number: issue.number,
+            url: `https://github.com/${hit.fullName}/issues/${issue.number}`,
+            title: issue.title,
+            body: issue.body,
+            labels: { nodes: [{ name: label }] },
+            timelineItems: {
+              pageInfo: { hasPreviousPage: false },
+              nodes: [
+                {
+                  __typename: "LabeledEvent",
+                  createdAt: issue.labeledAt,
+                  label: { name: label },
+                  actor,
+                },
+              ],
+            },
+            userContentEdits: { totalCount: 0, nodes: [] },
+          })),
+        },
+      },
+    },
+  });
+}
+
 // 更新の時刻を、`since` より前に置くときの余裕。時計の刻みの差で、静かな時間に1ミリ秒足りなくならないため。
 const QUIET_MARGIN_MS = 3000;
 
@@ -1260,6 +1458,31 @@ async function mutation(stateDir: string): Promise<Answer> {
   return mutationAnswer(parsed, { repository, number }, databaseId);
 }
 
+// ラベルを付けた Issue の問い合わせに答える。Issue は、リポジトリごとの置き場のファイルから、ラベルは、置き場のラベルの一覧から引く。
+async function issues(
+  call: Extract<GhCall, { readonly kind: "graphql" }>,
+  stateDir: string,
+  originsDir: string,
+): Promise<Answer> {
+  const repositories = await readRepositories(stateDir, originsDir);
+  const { hit } = findByName(call, repositories);
+  const saved =
+    hit === undefined
+      ? undefined
+      : await readText(issuesPath(stateDir, hit.fullName));
+  return issuesAnswer(
+    call,
+    repositories,
+    saved === undefined ? undefined : parseIssuesFile(saved),
+    hit !== undefined &&
+      hasLabel(
+        await readText(labelsPath(stateDir)),
+        hit.fullName,
+        call.variables.label ?? "",
+      ),
+  );
+}
+
 async function main(): Promise<number> {
   const [stateDir = "", originsDir = "", gitPath = "", ...args] =
     Bun.argv.slice(2);
@@ -1275,7 +1498,9 @@ async function main(): Promise<number> {
               originsDir,
               gitPath,
             )
-          : graphqlAnswer(call, await readRepositories(stateDir, originsDir));
+          : isIssuesQuery(call.query)
+            ? await issues(call, stateDir, originsDir)
+            : graphqlAnswer(call, await readRepositories(stateDir, originsDir));
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);
       return answer.exitCode;
@@ -1321,6 +1546,20 @@ async function main(): Promise<number> {
         await Bun.write(override, JSON.stringify({ isPrivate: true }));
       }
       const answer = repositoryCreateAnswer(fullName, taken);
+      process.stdout.write(answer.stdout);
+      process.stderr.write(answer.stderr);
+      return answer.exitCode;
+    }
+    case "label_create": {
+      const saved = await readText(labelsPath(stateDir));
+      const exists = hasLabel(saved, call.repository, call.name);
+      if (!exists) {
+        await Bun.write(
+          labelsPath(stateDir),
+          `${saved ?? ""}${labelRecord(call.repository, call.name)}`,
+        );
+      }
+      const answer = labelCreateAnswer(exists, call.repository, call.name);
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);
       return answer.exitCode;

@@ -140,6 +140,12 @@ export const INVESTIGATION_FAILED_RUNS_PATH =
 /** MCP の入口から足した(保留の)項目の、詳細の画面の置き場のパス。「追加元」の行を撮るため。文書に残す画像には入れない。 */
 export const MCP_ITEM_PATH = "/items/:mcp-id";
 
+/** GitHub の Issue から足した(プロダクトとリポジトリが決まった)項目の、詳細の画面の置き場のパス。「追加元」の行と、元の Issue へのリンクを撮るため。 */
+export const ISSUE_ITEM_PATH = "/items/:issue-id";
+
+/** GitHub の Issue から足した(プロダクトが未定の)項目の、詳細の画面の置き場のパス。同じラベルを分け合うリポジトリの Issue を撮るため。文書に残す画像には入れない。 */
+export const ISSUE_UNDECIDED_ITEM_PATH = "/items/:issue-undecided-id";
+
 // 撮る画面、テーマ、幅の標準の一式。幅は広い画面とスマホ。
 const PATHS = [
   // 一覧の根(開くとタブへ置き換わる)と、4つのタブ。
@@ -187,6 +193,8 @@ const PATHS = [
   INVESTIGATION_LONG_RESULT_PATH,
   INVESTIGATION_FAILED_RUNS_PATH,
   MCP_ITEM_PATH,
+  ISSUE_ITEM_PATH,
+  ISSUE_UNDECIDED_ITEM_PATH,
   "/settings",
   "/settings/agent",
   "/settings/notifications",
@@ -227,6 +235,8 @@ export type SeededIds = {
   readonly canceledItem: string;
   readonly closedItem: string;
   readonly mcpItem: string;
+  readonly issueItem: string;
+  readonly issueUndecidedItem: string;
   readonly answeredItem: string;
   readonly declinedItem: string;
   readonly revisedItem: string;
@@ -507,6 +517,10 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.investigationBrokenItem}/runs`;
     case MCP_ITEM_PATH:
       return `/items/${ids.mcpItem}`;
+    case ISSUE_ITEM_PATH:
+      return `/items/${ids.issueItem}`;
+    case ISSUE_UNDECIDED_ITEM_PATH:
+      return `/items/${ids.issueUndecidedItem}`;
     default:
       return path;
   }

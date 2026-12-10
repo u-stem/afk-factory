@@ -844,7 +844,7 @@
 
 ### Issue から足せる数の上限
 
-- Issue から足した、終わっていない作業項目は、上限（`ISSUE_OPEN_ITEM_LIMIT`）までにする
+- Issue から足した、終わっていない作業項目は、20件までにする
   - 上限に達していたら、Issue を足さない
   - 断った記録も、書かない
     - 次の回に、足せるか確かめる
@@ -857,7 +857,7 @@
   - 数えるのも、Issue から足した項目だけである
 - 上限は設定にしない
   - ラベルを付けた人が、上限を外せないようにするため
-- 値の SSOT は `src/server/domain/issue-intake.ts` の `ISSUE_OPEN_ITEM_LIMIT` である
+- 上限の値の SSOT は `src/server/domain/issue-intake.ts` の `ISSUE_OPEN_ITEM_LIMIT` である
 - 数えてから足すまでの間に、await を挟まない
   - 保存先は同期で、サーバーは1つのプロセスなので、同時の呼び出しも1つずつ通る
 - 足す間隔は5分である
