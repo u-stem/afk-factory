@@ -756,6 +756,7 @@ async function waitForQueuedEntries(
  *
  * その後に、PR が衝突している実装の項目（`conflict`）を、最後に足す。ほかの項目の番号と、文書の画像の行を、動かさないため。
  * 足す前に、着手できる待機中の項目を保留にし、この項目だけを先に流して確認待ちにする。PR を衝突していると書いて、保留を解く。
+ * その次に、入力待ちの項目(`awaitingInput`)を足す。検証が通らず、問いを書いて入力待ちで止まる。`conflict` と同じ回に流す。
  *
  * 最後に、`revision` に GitHub のコメントを受け取らせ、続けて画面から修正の依頼を足す。
  * 止められるまで動く `running` が枠を取っているので、依頼は並んだまま残る。
@@ -1038,15 +1039,22 @@ export async function seedAndRun(input: {
     await send(url, "POST", `api/work-items/${id}/hold`, {});
   }
   const conflict = await add(STORE_WORK_ITEMS.conflict);
+  // 入力待ちの項目は、その次に足す。検証が通らず、問いを書いて止まる。止まった項目は枠を使わない。
+  const awaitingInput = await add(STORE_WORK_ITEMS.awaitingInput);
   await send(url, "PATCH", "api/factory/settings", { autoRun: true });
   const conflictSettled = await waitFor(
     url,
-    "the implementation item to be in review",
+    "the implementation items to be in review and to wait for input",
     [
       {
         label: "item whose pull request is to conflict",
         id: conflict,
         status: "in_review",
+      },
+      {
+        label: "item that waits for input",
+        id: awaitingInput,
+        status: "awaiting_input",
       },
     ],
   );
@@ -1237,6 +1245,7 @@ export async function seedAndRun(input: {
       investigationLongItem: investigationLong,
       investigationBrokenItem: investigationBroken,
       conflictItem: conflict,
+      awaitingInputItem: awaitingInput,
     },
   };
 }

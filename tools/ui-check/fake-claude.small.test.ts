@@ -16,6 +16,7 @@ import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigati
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
 import {
+  askedQuestion,
   asksForExternalDoc,
   commitsNothing,
   editWorkflow,
@@ -36,12 +37,14 @@ import {
   revisionEntries,
   setupConfigFile,
   setupPrText,
+  stopsWithoutResult,
   workItemTitle,
 } from "./fake-claude";
 import {
   INVESTIGATION_ITEMS,
   investigationWorkText,
 } from "./investigation-fixtures";
+import { AWAITING_INPUT_QUESTION, STOP_ITEMS } from "./stop-fixtures";
 
 // `claude-runner.ts` が渡す引数の形。値は短くしてある。
 const PRINT_ARGS = [
@@ -715,5 +718,45 @@ describe("investigationWorkText", () => {
 
   test("is a short sentence when the title is unknown", () => {
     expect(investigationWorkText(null)).toBe("Done.");
+  });
+});
+
+describe("stopsWithoutResult", () => {
+  test("is true for the failed sample", () => {
+    expect(stopsWithoutResult(STOP_ITEMS.failed.title)).toBe(true);
+  });
+
+  test("is false for the sample that waits for input", () => {
+    expect(stopsWithoutResult(STOP_ITEMS.awaitingInput.title)).toBe(false);
+  });
+
+  test("is false when the title is unknown", () => {
+    expect(stopsWithoutResult(null)).toBe(false);
+  });
+});
+
+describe("askedQuestion", () => {
+  test("is the question for the sample that waits for input", () => {
+    expect(askedQuestion(STOP_ITEMS.awaitingInput.title)).toBe(
+      AWAITING_INPUT_QUESTION,
+    );
+  });
+
+  test("is null for the failed sample", () => {
+    expect(askedQuestion(STOP_ITEMS.failed.title)).toBeNull();
+  });
+
+  test("is null when the title is unknown", () => {
+    expect(askedQuestion(null)).toBeNull();
+  });
+});
+
+describe("the stop samples", () => {
+  test("differ in their titles, so the fake can tell them apart", () => {
+    expect(STOP_ITEMS.failed.title).not.toBe(STOP_ITEMS.awaitingInput.title);
+  });
+
+  test("end the question with a sentence a person can answer", () => {
+    expect(AWAITING_INPUT_QUESTION).toContain("しますか。");
   });
 });
