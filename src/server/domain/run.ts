@@ -285,6 +285,21 @@ export function workTreeOwnerId(run: {
 }
 
 /**
+ * 実行が属する PR を作った実行の ID を返す。
+ *
+ * 修正の実行は、PR を作った実行(`originRunId`)を指す。PR を作る実行は、自分である。
+ * 作業のフォルダを持つ実行(`workTreeOwnerId`)とは別の問いで、衝突の印や PR の記録を引くのは、こちらの実行である。
+ *
+ * @param run 実行の ID と、PR を作った実行への参照。
+ */
+export function pullRequestRunId(run: {
+  readonly id: string;
+  readonly originRunId: string | null;
+}): string {
+  return run.originRunId ?? run.id;
+}
+
+/**
  * 新しい順の実行から、PR を作る側の実行のうち、最新のものを返す。
  *
  * 作業項目の状態を決めるのは、PR を作る実行である。修正の実行は、確認待ちのまま、PR を直すだけであるため。

@@ -179,8 +179,10 @@ function recordStatusChange(
   if (change.cleanup?.kind === "schedule") {
     scheduleCleanupIn(tx, change.cleanup.cleanup);
   }
-  if (change.cleanup?.kind === "forget" && change.runId !== null) {
-    tx.delete(runCleanups).where(eq(runCleanups.runId, change.runId)).run();
+  if (change.cleanup?.kind === "forget") {
+    tx.delete(runCleanups)
+      .where(eq(runCleanups.runId, change.cleanup.runId))
+      .run();
   }
 }
 
@@ -188,11 +190,10 @@ function recordStatusChange(
 function lostCleanup(tx: Transaction, change: StatusChange): boolean {
   if (change.cleanup?.kind !== "forget") return false;
   return (
-    change.runId === null ||
     tx
       .select({ runId: runCleanups.runId })
       .from(runCleanups)
-      .where(eq(runCleanups.runId, change.runId))
+      .where(eq(runCleanups.runId, change.cleanup.runId))
       .get() === undefined
   );
 }

@@ -15,6 +15,7 @@ import {
   isRunPhase,
   isRunResult,
   latestImplementationRun,
+  pullRequestRunId,
   rangeBaseOf,
   workTreeOwnerId,
 } from "@/server/domain/run";
@@ -131,6 +132,18 @@ describe("workTreeOwnerId", () => {
 
   test("gives the run itself for a run that creates the PR", () => {
     expect(workTreeOwnerId({ id: "run-1", originRunId: null })).toBe("run-1");
+  });
+});
+
+describe("pullRequestRunId", () => {
+  test("gives the run that created the PR for a revision run", () => {
+    expect(pullRequestRunId({ id: "run-2", originRunId: "run-1" })).toBe(
+      "run-1",
+    );
+  });
+
+  test("gives the run itself for a run that creates the PR", () => {
+    expect(pullRequestRunId({ id: "run-1", originRunId: null })).toBe("run-1");
   });
 });
 

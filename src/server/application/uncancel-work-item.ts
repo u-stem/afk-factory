@@ -84,7 +84,7 @@ export function createUncancelWorkItem(deps: {
         finishedAt: null,
         pauseReason: "user",
       },
-      cleanup: { kind: "forget" },
+      cleanup: { kind: "forget", runId: workTreeOwnerId(run) },
     })
       ? { ok: true }
       : { ok: false, reason: "not_undoable" };

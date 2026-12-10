@@ -31,12 +31,13 @@ export type MoveResult = "moved" | "not_found" | "anchor_not_found";
  * 状態と同じトランザクションで行う、片付けの予定の変更。
  *
  * - `schedule`: 予定を足す
- * - `forget`: `runId` の実行の予定を消す。予定がなければ、状態も履歴も実行も書かずに false を返す
+ * - `forget`: `runId` の予定を消す。予定がなければ、状態も履歴も実行も書かずに false を返す
+ *   - `runId` は、作業のフォルダを持つ実行の ID(`workTreeOwnerId`)で、履歴の `runId` とは別の値でありうる
  *   - 中止を元に戻すときに使う。片付けが予定を取り出した後に、worktree のない一時停止を作らないため
  */
 type CleanupChange =
   | { readonly kind: "schedule"; readonly cleanup: RunCleanup }
-  | { readonly kind: "forget" };
+  | { readonly kind: "forget"; readonly runId: string };
 
 /**
  * 状態を移したときの記録。状態の移り変わりの履歴の1行になる。

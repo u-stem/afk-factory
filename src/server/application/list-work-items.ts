@@ -8,7 +8,7 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
-import { workTreeOwnerId } from "@/server/domain/run";
+import { pullRequestRunId } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
 
@@ -93,7 +93,7 @@ export function createListWorkItems(deps: {
           pullRequestConflicting:
             item.status === "in_review" &&
             run !== null &&
-            deps.conflicts.has(workTreeOwnerId(run)),
+            deps.conflicts.has(pullRequestRunId(run)),
         };
       }),
       doneCount: [...finishedCounts.values()].reduce(

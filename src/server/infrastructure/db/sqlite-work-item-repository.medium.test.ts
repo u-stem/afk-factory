@@ -1496,7 +1496,7 @@ describe("status changes", () => {
     move(repository, {
       ...change(),
       runId: "run-1",
-      cleanup: { kind: "forget" },
+      cleanup: { kind: "forget", runId: "run-1" },
     });
 
     expect(cleanups.listDue(NOW_MS)).toEqual([]);
@@ -1522,7 +1522,7 @@ describe("status changes", () => {
         move(repository, {
           ...change(),
           runId: "run-1",
-          cleanup: { kind: "forget" },
+          cleanup: { kind: "forget", runId: "run-1" },
         }),
       ).toBe(false);
     },
@@ -1534,7 +1534,7 @@ describe("status changes", () => {
     repository.setStatus("item-a", "todo", "running", {
       ...change(),
       runId: "run-1",
-      cleanup: { kind: "forget" },
+      cleanup: { kind: "forget", runId: "run-1" },
     });
 
     expect([repository.findById("item-a")?.status, statusChanges()]).toEqual([
@@ -1550,19 +1550,34 @@ describe("status changes", () => {
     repository.setStatus("item-a", "running", "paused", {
       ...change(),
       runId: "run-1",
-      cleanup: { kind: "forget" },
+      cleanup: { kind: "forget", runId: "run-1" },
     });
 
     expect(cleanups.listDue(NOW_MS)).toEqual([PLANNED]);
   });
 
-  test("forgets nothing for a change without a run", () => {
-    const { repository } = withRun();
+  test("forgets the cleanup of the run the change names, not the run of the history", () => {
+    const { repository, cleanups } = withRun();
+    cleanups.schedule(PLANNED);
+
+    repository.setStatus("item-a", "todo", "running", {
+      ...change(),
+      runId: null,
+      cleanup: { kind: "forget", runId: "run-1" },
+    });
+
+    expect(cleanups.listDue(NOW_MS)).toEqual([]);
+  });
+
+  test("changes nothing when the run to forget has no cleanup even if the run of the history has one", () => {
+    const { repository, cleanups } = withRun();
+    cleanups.schedule(PLANNED);
 
     expect(
       repository.setStatus("item-a", "todo", "running", {
         ...change(),
-        cleanup: { kind: "forget" },
+        runId: "run-1",
+        cleanup: { kind: "forget", runId: "run-2" },
       }),
     ).toBe(false);
   });

@@ -765,7 +765,7 @@ function pauseForCiFiles(
 // 消せなかった worktree とブランチを、次の片付けの回にまた試す。
 function scheduleCleanup(deps: RunWorkItemDeps, run: Run): void {
   deps.cleanups.schedule({
-    runId: run.id,
+    runId: workTreeOwnerId(run),
     repository: run.repository,
     branch: run.branch,
     removeRunFolder: false,
