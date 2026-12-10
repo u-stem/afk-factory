@@ -752,6 +752,18 @@ export function createGitWorkspace(options: {
       });
     },
 
+    async firstParentCommits(fullName, base, tip) {
+      requireCommitSha(base, tip);
+      return inView(fullName, async (view) => {
+        const stdout = await must(
+          "rev-list",
+          ["--first-parent", `${base}..${tip}`, "--"],
+          { gitDir: view, env: ISOLATED_GIT_ENV },
+        );
+        return stdout.split("\n").filter((line) => line !== "");
+      });
+    },
+
     async pullRequestCommits(fullName, prNumber, from) {
       if (!isFullName(fullName)) {
         return { ok: false, detail: invalidRepositoryName(fullName) };

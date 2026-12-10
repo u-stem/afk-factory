@@ -1695,6 +1695,65 @@ describe("commitsBetween", () => {
   });
 });
 
+describe("firstParentCommits", () => {
+  test("returns the commits on the first-parent line, newest first, without the base", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const first = commitTree(base, [base], "first");
+    const second = commitTree(base, [first], "second");
+
+    expect(
+      await workspace().firstParentCommits(FULL_NAME, base, second),
+    ).toEqual([second, first]);
+  });
+
+  test("leaves out the commits that only a second parent reaches", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const side = commitTree(base, [base], "side");
+    const main = commitTree(base, [base], "main");
+    const merge = commitTree(base, [main, side], "merge");
+
+    expect(
+      await workspace().firstParentCommits(FULL_NAME, base, merge),
+    ).toEqual([merge, main]);
+  });
+
+  test("returns nothing when the tip is the base", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    expect(await workspace().firstParentCommits(FULL_NAME, base, base)).toEqual(
+      [],
+    );
+  });
+
+  test.each(["--all", "feature/afk-1", "abc"])(
+    "refuses a value that is not a commit sha (%s)",
+    async (value) => {
+      const base = commitToOrigin({ "README.md": "hello\n" });
+      await synced();
+
+      expect(
+        await rejection(workspace().firstParentCommits(FULL_NAME, base, value)),
+      ).toMatchObject({ message: `invalid commit sha: ${value}` });
+    },
+  );
+
+  test("throws when git fails on a commit that the clone does not have", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    expect(
+      await rejection(
+        workspace().firstParentCommits(FULL_NAME, base, "1".repeat(40)),
+      ),
+    ).toMatchObject({
+      message: expect.stringContaining("git rev-list failed"),
+    });
+  });
+});
+
 describe("mergeBase", () => {
   test("returns the commit that two branches forked from", async () => {
     const base = commitToOrigin({ "README.md": "hello\n" });

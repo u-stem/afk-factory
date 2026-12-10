@@ -2,6 +2,7 @@ import type {
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
+import { pullRequestBase } from "@/server/application/pull-request-base";
 import { workTreePath } from "@/server/application/run-paths";
 import {
   outputTail,
@@ -80,14 +81,7 @@ function rejectUntrustedHead(
 }
 
 /**
- * 修正の実行が、設定、拡張、除外、リンク、人の確認が要る変更の印、エージェントへの案内の起点にする、PR の基点を決める。
- *
- * 既定のブランチの先頭(`targetSha`)と、PR のブランチの先頭(`head`)の、共通の祖先である。
- * 人が「ブランチを最新にする」で既定のブランチを取り込むまでは、着手のコミットと同じになる。
- * 取り込んだ後は、取り込んだ時点の既定のブランチのコミットになる。
- * 共通の祖先は、ファクトリー自身の fetch が返した先頭の祖先なので、着手のコミットと同じだけ信頼できる。
- * 先頭を知らないとき(この列を足す前の実行)と、共通の祖先がちょうど1つに決まらないときは、着手のコミットにする。
- * 祖先は、複製の履歴を偽る置き場を通さずに求める(`GitWorkspace.mergeBase`)。
+ * 修正の実行の PR の基点を決める(`pullRequestBase`)。git が失敗したら、準備の失敗にする。
  *
  * @param deps ports。
  * @param run 修正の実行。
@@ -96,17 +90,20 @@ function rejectUntrustedHead(
  * @param head PR のブランチの先頭。始めたときのもの。知らなければ null。
  * @returns PR の基点のコミット。
  */
-export async function pullRequestBase(
+export async function prepareBase(
   deps: RunWorkItemDeps,
   run: Run,
   startSha: string,
   targetSha: string | null,
   head: string | null,
 ): Promise<string> {
-  if (targetSha === null || head === null) return startSha;
   try {
-    return (
-      (await deps.git.mergeBase(run.repository, targetSha, head)) ?? startSha
+    return await pullRequestBase(
+      deps.git,
+      run.repository,
+      startSha,
+      targetSha,
+      head,
     );
   } catch (error) {
     throw new RunFailure(
@@ -163,7 +160,7 @@ export async function prepareRevision(
   }
   rejectUntrustedHead(flow, originRunId, head);
   // PR の基点。着手のコミットの確かめ(上の `branch_diverged`)は、着手のコミットのまま行う。
-  const prBase = await pullRequestBase(deps, run, startSha, synced.sha, head);
+  const prBase = await prepareBase(deps, run, startSha, synced.sha, head);
   stop.check();
   const config = await readConfig(flow, prBase);
   const worktree = workTreePath(deps.dirs, workTreeOwnerId(run));

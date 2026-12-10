@@ -323,6 +323,7 @@ function setUp(options: Options = {}) {
       changedPaths: async () => options.changedPaths,
       isAncestor: async () => false,
       mergeBase: async () => undefined,
+      firstParentCommits: async () => [],
       restoreWorktree: async () => {},
       isIgnored: async (_path, _relativePath, ignoringIndex) => {
         ignoreChecks.push(ignoringIndex === true);

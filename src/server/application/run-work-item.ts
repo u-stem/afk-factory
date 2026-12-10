@@ -36,8 +36,8 @@ import {
 } from "@/server/application/run-work-item-publish";
 import {
   failRevision,
+  prepareBase,
   prepareRevision,
-  pullRequestBase,
   reviseWork,
   revisionTask,
 } from "@/server/application/run-work-item-revise";
@@ -250,7 +250,7 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
   // 修正の実行があるのは、PR を作る流れだけである。
   const origin =
     followsPullRequest(flow.item.kind) && isRevision(run)
-      ? await pullRequestBase(deps, run, sha, run.targetSha, run.baseSha)
+      ? await prepareBase(deps, run, sha, run.targetSha, run.baseSha)
       : sha;
   stop.check();
   const config = await configOf(flow, origin, false);

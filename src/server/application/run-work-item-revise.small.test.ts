@@ -256,6 +256,10 @@ type Options = {
   mergeBase?: string | undefined | Error;
   /** ファクトリーが最後に push したコミット。省くと、`REMOTE_HEAD`。 */
   lastPushed?: string | null;
+  /** 着手のコミットが、既定のブランチの先頭の祖先か。省くと、祖先。偽なら、既定のブランチが巻き戻されている。 */
+  startBeforeTarget?: boolean;
+  /** 着手のコミットの後の、既定のブランチの最初の親の線上のコミット。省くと、`MERGED`だけ。 */
+  mainLine?: readonly string[];
   /** 範囲の起点が、エージェントの作業の後の HEAD の祖先か。省くと、祖先。 */
   baseIsAncestor?: boolean;
   /** 準備で worktree を揃えるときに投げる例外。 */
@@ -381,10 +385,13 @@ function setUp(options: Options = {}) {
         }
       );
     },
-    isAncestor: async (_fullName, ancestor) =>
-      ancestor === START
-        ? (options.isAncestor ?? true)
-        : (options.baseIsAncestor ?? true),
+    firstParentCommits: async () => options.mainLine ?? [MERGED],
+    isAncestor: async (_fullName, ancestor, descendant) =>
+      descendant === TARGET
+        ? (options.startBeforeTarget ?? true)
+        : ancestor === START
+          ? (options.isAncestor ?? true)
+          : (options.baseIsAncestor ?? true),
     readFile: async (_fullName, sha) => {
       configReads.push(sha);
       return "config";
@@ -1993,6 +2000,22 @@ describe("a revision run", () => {
       expect(world.latest().failureKind).toBe("branch_diverged");
     });
 
+    test("keeps the start commit when the merge base is not on the line of the default branch after the start commit", async () => {
+      const world = setUp({ mergeBase: MERGED, mainLine: [] });
+
+      await world.start();
+
+      expect(world.configReads).toEqual([START]);
+    });
+
+    test("keeps the start commit when the default branch was moved back before the start commit", async () => {
+      const world = setUp({ mergeBase: MERGED, startBeforeTarget: false });
+
+      await world.start();
+
+      expect(world.configReads).toEqual([START]);
+    });
+
     test("keeps the start commit when no single merge base exists", async () => {
       const world = setUp({ mergeBase: undefined });
 
@@ -2032,6 +2055,18 @@ describe("a revision run", () => {
         [],
         START,
       ]);
+    });
+
+    test("keeps the start commit when it continues after a stop and the merge base is not on the line of the default branch", async () => {
+      const world = setUp({
+        run: MERGED_RUN,
+        mergeBase: MERGED,
+        mainLine: [],
+      });
+
+      await world.start();
+
+      expect(world.leakScans[0]?.ignoreFrom).toBe(START);
     });
 
     test("keeps the start commit when it continues after a stop and no single merge base exists", async () => {

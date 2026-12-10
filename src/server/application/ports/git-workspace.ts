@@ -275,6 +275,22 @@ export interface GitWorkspace {
     head: string,
   ): Promise<readonly Commit[]>;
   /**
+   * 複製で、`base` の後から `tip` まで、最初の親だけをたどったコミットの SHA を返す。
+   *
+   * 取り込まれた枝のコミットは含めない。既定のブランチの本線を、PR の枝から見分けるために使う。
+   * `isAncestor` と同じく、参照のない一時のリポジトリで読む。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param base 始まりのコミットの SHA。結果に含めない。複製にあること。
+   * @param tip 終わりのコミットの SHA。結果に含める。複製にあること。
+   * @returns 新しい順の SHA。SHA の形でなければ、複製にないコミットなら、例外を投げる。
+   */
+  firstParentCommits(
+    fullName: string,
+    base: string,
+    tip: string,
+  ): Promise<readonly string[]>;
+  /**
    * origin の PR の参照(`refs/pull/<番号>/head`)を1本だけ取り込み、コミットより後のコミットを返す。
    *
    * 取り込みは `sync` と同じく、ファクトリーが作る一時の bare から、明示した URL で行い、複製の設定を読ませない。
