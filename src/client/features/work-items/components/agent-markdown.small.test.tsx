@@ -163,9 +163,9 @@ describe("AgentMarkdown body", () => {
     );
   });
 
-  test("labels the scrolling box of a table", () => {
-    expect(render("| a | b |\n| - | - |\n| 1 | 2 |")).toContain(
-      'role="group" aria-label="表"',
+  test("gives the scrolling box of a table no role while it is drawn", () => {
+    expect(render("| a | b |\n| - | - |\n| 1 | 2 |")).not.toMatch(
+      /role=|aria-label=|tabindex=/,
     );
   });
 

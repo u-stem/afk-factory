@@ -39,3 +39,17 @@ describe("proseHeadingClassName", () => {
     expect(proseClassName()).toContain(inProse);
   });
 });
+
+describe("proseClassName tables", () => {
+  test("wraps a cell of prose at 36em or four fifths of the screen", () => {
+    expect(proseClassName()).toContain("[&_:is(th,td)]:max-w-[min(36em,80vw)]");
+  });
+
+  test("does not wrap code in a cell, so that a path stays on one line", () => {
+    expect(proseClassName()).toContain("[&_:is(th,td)_code]:whitespace-nowrap");
+  });
+
+  test("stops a table at the width of its content", () => {
+    expect(proseClassName()).toContain("prose-table:w-max");
+  });
+});
