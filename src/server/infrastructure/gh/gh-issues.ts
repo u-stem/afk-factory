@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type {
   GithubIssues,
+  IssueState,
   LabelAnswer,
   LabeledIssues,
 } from "@/server/application/ports/github-issues";
@@ -28,6 +29,7 @@ import {
   RATE_LIMIT_TEXT,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
+import { createCommentWriter } from "@/server/infrastructure/gh/gh-replies";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
 // ラベルを付けた Issue を、リポジトリごとに1回の問い合わせで読む。ラベルの出来事と編集の記録も、同じ答えに含める。
@@ -43,6 +45,25 @@ import { runCommandResult } from "@/server/infrastructure/process/spawn-command"
 // 行為者は、`__typename` と ID だけを読む。ユーザーだけが、ログインしているユーザーと同じ ID になりうる。
 const ACTOR = "actor { __typename ... on Node { id } }";
 const QUERY = `query($owner: String!, $name: String!, $label: String!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { id nameWithOwner label(name: $label) { id } issues(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number url title body lastEditedAt editor { __typename ... on Node { id } } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT, RENAMED_TITLE_EVENT], last: 100) { pageInfo { hasPreviousPage } nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } ... on RenamedTitleEvent { createdAt ${ACTOR} } } } userContentEdits(first: 100) { totalCount nodes { createdAt editedAt editor { __typename ... on Node { id } } } } } } } }`;
+
+// Issue の状態を、ID でまとめて読む。`nodes` は、引けなかったものを null で返す。状態は、`... on Issue` だけが持つ。
+// ID は、問い合わせの文に埋め込まず、変数に渡す。
+const STATE_QUERY =
+  "query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on Issue { id state } } }";
+
+// 1回の問い合わせで引く ID の数。GitHub の `nodes` の上限(100)より小さく、余裕を持たせる。
+const STATE_CHUNK = 50;
+
+const stateAnswerSchema = z.object({
+  data: z.object({ nodes: z.array(z.unknown()) }),
+});
+
+// 1つのノード。Issue で、知っている状態のものだけを読む。ほかは、`safeParse` が落として、答えに入れない。
+const stateNodeSchema = z.object({
+  __typename: z.literal("Issue"),
+  id: z.string().regex(NODE_ID),
+  state: z.enum(["OPEN", "CLOSED"]),
+});
 
 // ラベルの色と説明。ファクトリーが決める固定の値で、GitHub の説明の上限(100 文字)に収める。
 const LABEL_COLOR = "0075CA";
@@ -200,9 +221,12 @@ function toIssue(
 }
 
 /**
- * `gh` で GitHub の Issue を読み、ラベルを作る `GithubIssues` を作る。
+ * `gh` で GitHub の Issue を読み、ラベルを作り、コメントを書く `GithubIssues` を作る。
  *
- * 認証は `gh` に任せる。書くのは、ラベルを作る呼び出しだけである。
+ * 認証は `gh` に任せる。書くのは、ラベルを作る呼び出しと、コメントを書く呼び出しだけである。
+ * Issue の状態は、ID を `-f ids[]=<ID>` の変数で渡して読む(`STATE_QUERY`)。ID は、ノードの ID の形だけを通す。
+ * コメントは、`gh api graphql` の `addComment` に、Issue のノードの ID を渡して書く(`createCommentWriter`)。
+ * 本文は、標準入力の JSON で渡す。引数にもファイルにもならない。
  * 読む問い合わせの変数は、すべて `-f` で渡す。`-F` は `@` で始まる値をファイルとして読むので、外から来た値には使わない。
  * 問い合わせの文に、リポジトリとラベルの名前を埋め込まない。検索の文も作らない。
  * ラベルを作るときは、名前の前に `--` を置き、名前がオプションと読まれないようにする。
@@ -215,7 +239,7 @@ function toIssue(
  *   `maxStdoutBytes` は、gh の標準出力の大きさの上限。超えたら、時間切れではなく、読めない答えとして扱う。
  *   `log` は、出力が上限を超えたときと、見分けられない Issue を飛ばしたときに、英語の1行を渡す。本文は渡さない。
  *   どれも `main.ts` が既定を渡し、テストは偽の gh と小さな上限を渡す。
- * @returns Issue を読み、ラベルを作る ports。
+ * @returns Issue を読み、ラベルを作り、コメントを書く ports。
  */
 export function createGhIssues(options: {
   readonly command: string;
@@ -224,6 +248,9 @@ export function createGhIssues(options: {
   readonly maxStdoutBytes: number;
   readonly log: (message: string) => void;
 }): GithubIssues {
+  // コメントは、PR に書くときと同じ書き方で書く。結果の読み替えも同じにして、結果の分からない書き込みを、試し直さないようにする。
+  const writeComment = createCommentWriter(options);
+
   async function run(argv: readonly string[]) {
     const env = ghQueryEnv(process.env);
     const result = await runCommandResult([options.command, ...argv], {
@@ -381,6 +408,44 @@ export function createGhIssues(options: {
       if (NETWORK_TEXT.test(stderr))
         return { ok: false, failure: "gh_network" };
       return { ok: false, failure: "gh_unexpected" };
+    },
+
+    async readIssueStates(ids) {
+      const states = new Map<string, IssueState>();
+      // 外から来た値は、gh に渡す前に確かめる。
+      if (!ids.every((id) => NODE_ID.test(id))) {
+        return { ok: false, failure: "gh_unexpected" };
+      }
+      for (let start = 0; start < ids.length; start += STATE_CHUNK) {
+        const { result, envToken } = await run([
+          "api",
+          "graphql",
+          "-f",
+          `query=${STATE_QUERY}`,
+          ...ids
+            .slice(start, start + STATE_CHUNK)
+            .flatMap((id) => ["-f", `ids[]=${id}`]),
+        ]);
+        // 消えた Issue は、`NOT_FOUND` の誤りと null で返る。答えとして読み、状態の分からないものとして飛ばす。
+        const answer = judgeGraphql(result, envToken, new Set(["NOT_FOUND"]));
+        if (!answer.ok) return answer;
+        const parsed = stateAnswerSchema.safeParse(answer.body);
+        if (!parsed.success) return { ok: false, failure: "gh_unexpected" };
+        for (const node of parsed.data.data.nodes) {
+          const issue = stateNodeSchema.safeParse(node);
+          if (issue.success) {
+            states.set(
+              issue.data.id,
+              issue.data.state === "OPEN" ? "open" : "closed",
+            );
+          }
+        }
+      }
+      return { ok: true, value: states };
+    },
+
+    commentOnIssue({ issueId, body }) {
+      return writeComment({ subjectId: issueId, body });
     },
   };
 }

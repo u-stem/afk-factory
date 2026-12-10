@@ -25,6 +25,32 @@ export function repositoriesOf(
 }
 
 /**
+ * Issue のリポジトリを、選んだプロダクトが登録していれば、そのプロダクトの表記で返す。
+ *
+ * Issue から足した項目のプロダクトを選んだときに、リポジトリを選び直さずに済むようにする。
+ * リポジトリが1つのプロダクトは、欄を出さずに、それに決まる(`showsRepositoryField`)ので、選ばない。
+ * 比べるときは、大文字と小文字を区別しない(GitHub と同じ)。
+ *
+ * @param productId 選んだプロダクト。
+ * @param issueRepository 元の Issue のリポジトリの `owner/name`。
+ * @param products 生きているプロダクトの一覧。
+ * @returns プロダクトが登録した表記のリポジトリ。リポジトリが2つ未満か、登録していなければ null。
+ */
+export function issueRepositoryIn(
+  productId: string | null,
+  issueRepository: string,
+  products: readonly ProductOption[],
+): string | null {
+  const repositories = repositoriesOf(productId, products);
+  if (repositories.length < 2) return null;
+  return (
+    repositories.find(
+      (name) => name.toLowerCase() === issueRepository.toLowerCase(),
+    ) ?? null
+  );
+}
+
+/**
  * リポジトリの欄を出すかを決める。
  *
  * リポジトリが1つのプロダクトでは、それに決まるので出さない。

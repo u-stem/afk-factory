@@ -27,6 +27,46 @@ export type IssueLocation = {
   readonly url: string;
 };
 
+/** 知らせの宛先の Issue。 */
+type NoticeTarget = {
+  /** Issue の ID(GraphQL のノードの ID)。コメントの宛先になる。 */
+  readonly issueId: string;
+  /** Issue のあるリポジトリと番号。ログに出す。 */
+  readonly repository: string;
+  readonly number: number;
+  /** 足すか断るかを決めた時刻。古くなった知らせを、書かずに書き終えるために使う(`isNoticeExpired`)。 */
+  readonly decidedAt: Date;
+};
+
+/**
+ * Issue に知らせるコメントのうち、まだ書き終えていないもの。
+ *
+ * - `added`: 作業項目にしたことの知らせ。`workItemNumber` は、画面に出る、作業項目の通し番号である
+ * - `declined`: ラベルを付けた本人に、作業項目にしなかった理由を知らせる。`reason` は、断った理由である
+ */
+export type PendingNotice =
+  | (NoticeTarget & {
+      readonly kind: "added";
+      readonly workItemId: string;
+      readonly workItemNumber: number;
+    })
+  | (NoticeTarget & {
+      readonly kind: "declined";
+      readonly reason: IssueDeclineReason;
+    });
+
+/** 着手していない、Issue から足した作業項目。Issue が閉じられたかを確かめる対象になる。 */
+export type UnstartedIssueItem = {
+  /** Issue の ID(GraphQL のノードの ID)。 */
+  readonly issueId: string;
+  /** Issue のあるリポジトリと番号。ログに出す。 */
+  readonly repository: string;
+  readonly number: number;
+  readonly workItemId: string;
+  /** 今の状態。中止に移すときの、元の状態になる。 */
+  readonly status: "todo" | "on_hold";
+};
+
 /**
  * Issue を作業項目にした結果。
  *
@@ -61,9 +101,11 @@ export interface IssueIntakeStore {
    * Issue を断ったと記録する。
    *
    * 記録がなければ足す。断った記録があれば、新しい値に書き換える。作業項目にした記録は、書き換えない。
+   * 知らせ終えた理由(`markNoticed`)は、書き換えない。
    *
    * @param issue 断った Issue。
    * @param decision 断った理由と、確かめたラベルの出来事の時刻と、決めた時刻。
+   *   `notice` は、断った理由を、ラベルを付けた本人に知らせるか(`shouldNoticeDecline`)。
    */
   recordDeclined(
     issue: IssueLocation,
@@ -71,6 +113,7 @@ export interface IssueIntakeStore {
       readonly reason: IssueDeclineReason;
       readonly labeledAt: Date | null;
       readonly at: Date;
+      readonly notice: boolean;
     },
   ): void;
 
@@ -89,4 +132,61 @@ export interface IssueIntakeStore {
     readonly labeledAt: Date;
     readonly at: Date;
   }): AddIssueOutcome;
+
+  /**
+   * Issue に知らせるコメントのうち、まだ書き終えていないものを、古い順に返す。
+   *
+   * 次の2つである。
+   * - 作業項目にした Issue のうち、知らせを書き終えていなくて、作業項目が消えていない(削除の印がなく、完全に消してもいない)もの
+   * - 断った Issue のうち、断った理由を知らせると決めていて(`recordDeclined` の `notice`)、その理由を、まだ知らせ終えていないもの
+   *
+   * どちらも、Issue のリポジトリが、今も、生きているプロダクトに登録されているものだけである。GitHub の ID で見分ける。
+   * 外したリポジトリと、消したプロダクトの Issue には、書かない。
+   */
+  listPendingNotices(): readonly PendingNotice[];
+
+  /**
+   * 知らせを書き終えたと記録する。書けたときと、書けたか分からないまま試し直さないと決めたときに呼ぶ。
+   * 断った理由の知らせは、理由ごとに記録する。同じ理由は、1つの Issue に、二度は知らせない。
+   * 記録するときに、断った理由が変わっていれば、記録しない。
+   *
+   * @param notice 書き終えた知らせ。
+   * @param at 書き終えた時刻。
+   */
+  markNoticed(notice: PendingNotice, at: Date): void;
+
+  /**
+   * 知らせを、書かずに、もう試さないと記録する。古くなったときなど、書かないと決めたときに呼ぶ。
+   *
+   * 足したことの知らせは、書き終えたときと同じに記録する(`markNoticed`)。1回きりの知らせだからである。
+   * 断った理由の知らせは、知らせる印(`recordDeclined` の `notice`)だけを下ろし、知らせ終えた理由は記録しない。
+   * 理由は、書いていないので、ラベルを付け直して、また知らせると決めれば、知らせる。
+   * 下ろすときに、断った理由が変わっていれば、下ろさない。
+   *
+   * @param notice 書かないと決めた知らせ。
+   * @param at 決めた時刻。
+   */
+  markSkipped(notice: PendingNotice, at: Date): void;
+
+  /**
+   * 着手していない、Issue から足した作業項目を返す。
+   *
+   * 次のすべてを満たす項目である。
+   * - 状態が、待機中か保留である
+   * - 実行が1つもない。やり直して待機中に戻った項目は、前の実行が残るので、含めない
+   * - 削除の印がない
+   * - Issue のリポジトリが、今も、生きているプロダクトに登録されている。GitHub の ID で見分ける
+   * - Issue が閉じられたための中止(`issue_closed`)を、まだ受けていない。中止をやり直した項目を、また中止にしないため
+   */
+  listUnstartedItems(): readonly UnstartedIssueItem[];
+
+  /**
+   * 作業項目が最後に中止へ移ったのが、元の Issue が閉じられたためかを答える。
+   *
+   * 履歴の、中止へ移った最後の行の理由が `issue_closed` のときに真である。
+   * 利用者が中止した項目と、PR を閉じて中止になった項目は、偽である。中止になったことがない項目も偽である。
+   *
+   * @param workItemId 作業項目の ID。
+   */
+  wasCanceledForClosedIssue(workItemId: string): boolean;
 }

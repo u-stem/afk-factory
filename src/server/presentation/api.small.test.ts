@@ -728,6 +728,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        cancelReason: null,
         issue: null,
         changeRequest: null,
         status: "todo",
@@ -760,6 +761,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAt: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        cancelReason: null,
         issue: null,
         changeRequest: null,
         createdAt: "2026-12-01T09:00:00.123Z",
@@ -789,6 +791,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        cancelReason: null,
         issue: {
           repository: "acme/blog",
           number: 7,
@@ -815,6 +818,43 @@ describe("GET /api/work-items/:id", () => {
     });
   });
 
+  test("returns why the factory canceled the item", async () => {
+    const useCases = fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        source: "github_issue",
+        number: 12,
+        title: "Add search",
+        kind: "feature",
+        description: "",
+        productId: null,
+        effectiveProductId: null,
+        repository: null,
+        effectiveRepository: null,
+        startBlocker: null,
+        configIssues: null,
+        extensionIssues: null,
+        canceledMidRun: false,
+        commentIntake: null,
+        commentIntakeResumesAtMs: null,
+        confirmRunId: null,
+        pullRequestConflicting: false,
+        issue: null,
+        cancelReason: "issue_closed",
+        inputRequest: null,
+        changeRequest: null,
+        status: "canceled",
+        position: 4,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+      }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result.body).toMatchObject({ cancelReason: "issue_closed" });
+  });
+
   test("returns the run to confirm of a reported investigation", async () => {
     const useCases = fakeUseCases({
       getWorkItem: (id) => ({
@@ -837,6 +877,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: "run-9",
         pullRequestConflicting: false,
+        cancelReason: null,
         issue: null,
         changeRequest: null,
         status: "reported",
@@ -877,6 +918,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: UPDATED_AT.getTime(),
         confirmRunId: null,
         pullRequestConflicting: false,
+        cancelReason: null,
         issue: null,
         changeRequest: null,
       }),
@@ -916,6 +958,7 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: true,
         issue: null,
+        cancelReason: null,
         changeRequest: null,
       }),
     });
@@ -951,6 +994,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        cancelReason: null,
         issue: null,
         changeRequest: null,
       }),
@@ -987,6 +1031,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        cancelReason: null,
         issue: null,
         changeRequest: null,
       }),
@@ -1032,6 +1077,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        cancelReason: null,
         issue: null,
         changeRequest: null,
       }),
@@ -1083,6 +1129,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        cancelReason: null,
         issue: null,
         changeRequest: null,
       }),
@@ -5382,6 +5429,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        cancelReason: null,
         issue: null,
         changeRequest: {
           entries: [
@@ -5463,6 +5511,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         pullRequestConflicting: false,
+        cancelReason: null,
         issue: null,
         changeRequest: {
           entries: [

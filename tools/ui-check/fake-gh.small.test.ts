@@ -25,8 +25,10 @@ import {
   isCommentContentQuery,
   isCommentMetaQuery,
   isIssuesQuery,
+  isIssueStatesQuery,
   issuesAnswer,
   issuesPath,
+  issueStatesAnswer,
   labelCreateAnswer,
   labelRecord,
   labelsPath,
@@ -1374,5 +1376,84 @@ describe("parseIssuesFile", () => {
 
   test("fails on a misspelled key instead of answering nothing", () => {
     expect(() => parseIssuesFile('{"issue":[]}')).toThrow();
+  });
+});
+
+describe("the state of an Issue", () => {
+  test("recognises the query that reads the state of Issues", () => {
+    expect(
+      isIssueStatesQuery(
+        "query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on Issue { id state } } }",
+      ),
+    ).toBe(true);
+  });
+
+  test("does not take the query that reads the content of comments for it", () => {
+    expect(
+      isIssueStatesQuery("query($ids: [ID!]!) { nodes(ids: $ids) { id } }"),
+    ).toBe(false);
+  });
+
+  test("answers the state of the Issues that it has and null for the others", () => {
+    expect(
+      JSON.parse(
+        issueStatesAnswer(
+          ["I_1", "I_2"],
+          [{ id: "I_1", repository: "acme/blog", number: 1, state: "CLOSED" }],
+        ).stdout,
+      ),
+    ).toEqual({
+      data: {
+        nodes: [{ __typename: "Issue", id: "I_1", state: "CLOSED" }, null],
+      },
+    });
+  });
+
+  test("answers a comment on an Issue with the URL of the Issue", () => {
+    expect(
+      JSON.parse(
+        mutationAnswer(
+          { kind: "add_comment", subject: "I_1", body: "x" },
+          { repository: "acme/blog", number: 14, issue: true },
+          3,
+        ).stdout,
+      ),
+    ).toMatchObject({
+      data: {
+        addComment: {
+          commentEdge: {
+            node: {
+              url: "https://github.com/acme/blog/issues/14#issuecomment-3",
+            },
+          },
+        },
+      },
+    });
+  });
+
+  test("leaves a closed Issue out of the Issues that carry the label", () => {
+    const answer = issuesAnswer(
+      {
+        kind: "graphql",
+        query: "issues(labels:",
+        variables: { owner: "acme", name: "blog", label: "afk-agent" },
+      },
+      [fakeRepository("acme/blog", undefined)],
+      {
+        issues: [
+          {
+            id: "I_1",
+            number: 1,
+            title: "t",
+            body: "b",
+            labeledAt: "2026-12-09T10:00:00Z",
+            state: "CLOSED",
+          },
+        ],
+      },
+      true,
+    );
+
+    expect(JSON.parse(answer.stdout).data.repository.issues.nodes).toEqual([]);
   });
 });

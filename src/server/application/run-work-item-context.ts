@@ -15,11 +15,13 @@ import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { InvestigationReportFormat } from "@/server/application/ports/investigation-report";
+import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type {
   PrTextFormat,
   SetupPrTextFormat,
 } from "@/server/application/ports/pr-text";
+import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { ReadProductStage } from "@/server/application/ports/product-stage";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type {
@@ -76,6 +78,10 @@ export type RunWorkItemDeps = {
   readonly leaks: Pick<LeakScanner, "scan" | "scanText">;
   /** push の直前に、push の向かう先が、正しいリポジトリかを確かめる。 */
   readonly checkPushTarget: CheckPushTarget;
+  /** Issue から足した項目の PR の本文に、Issue を閉じる行を足すために、元の Issue を読む。 */
+  readonly issues: Pick<IssueIntakeStore, "findByWorkItem">;
+  /** 同じ PR に使うリポジトリの、登録した GitHub の ID を読む。元の Issue と同じリポジトリかを、名前ではなく ID で見分けるため。 */
+  readonly products: Pick<ProductRepository, "findRepository">;
   /** 初期設定の PR の本文に書く、CI の設定を、GitHub で読む。 */
   readonly ciExposure: CiExposureSource;
   readonly extensions: Pick<ExtensionStore, "write">;

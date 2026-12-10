@@ -72,6 +72,7 @@ const DETAIL: WorkItemDetail = {
   confirmRunId: null,
   pullRequestConflicting: false,
   issue: null,
+  cancelReason: null,
   changeRequest: null,
   status: "todo",
   position: 4,

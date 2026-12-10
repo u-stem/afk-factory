@@ -108,6 +108,7 @@ function attributes(
             run: run ?? null,
             changeRequestQueued: detail.changeRequest !== null,
             pullRequestConflicting: detail.pullRequestConflicting,
+            cancelReason: detail.cancelReason,
             inputState: detail.inputRequest?.state ?? null,
           },
           env,

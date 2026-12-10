@@ -85,6 +85,7 @@ describe("judgeIssueTrust", () => {
       trusted: false,
       reason: "label_missing",
       labeledAt: null,
+      byViewer: false,
     });
   });
 
@@ -107,6 +108,7 @@ describe("judgeIssueTrust", () => {
       trusted: false,
       reason: "unverifiable",
       labeledAt: null,
+      byViewer: false,
     });
   });
 
@@ -125,6 +127,15 @@ describe("judgeIssueTrust", () => {
       trusted: false,
       reason: "unverifiable",
       labeledAt: at(10),
+      byViewer: false,
+    });
+  });
+
+  test("does not say that the viewer labeled it for an Issue whose label changed, whoever labeled it", () => {
+    const events = [labeled(at(10), OTHER_USER, LABEL, at(10, 1))];
+
+    expect(judgeIssueTrust(issue({ events }), VIEWER, LABEL)).toMatchObject({
+      byViewer: false,
     });
   });
 
@@ -159,6 +170,7 @@ describe("judgeIssueTrust", () => {
       trusted: false,
       reason: "labeled_by_other",
       labeledAt: at(10),
+      byViewer: false,
     });
   });
 
@@ -177,6 +189,7 @@ describe("judgeIssueTrust", () => {
       trusted: false,
       reason: "unverifiable",
       labeledAt: at(10),
+      byViewer: false,
     });
   });
 
@@ -206,6 +219,7 @@ describe("judgeIssueTrust", () => {
       trusted: false,
       reason: "edited_by_other",
       labeledAt: at(10),
+      byViewer: true,
     });
   });
 
@@ -288,7 +302,12 @@ describe("judgeIssueTrust", () => {
 
     expect(
       judgeIssueTrust(issue({ edits, editsTotal: 50 }), VIEWER, LABEL),
-    ).toEqual({ trusted: false, reason: "unverifiable", labeledAt: at(10) });
+    ).toEqual({
+      trusted: false,
+      reason: "unverifiable",
+      labeledAt: at(10),
+      byViewer: true,
+    });
   });
 
   test("declines an Issue with edits that were counted but not returned", () => {
@@ -306,6 +325,7 @@ describe("judgeIssueTrust", () => {
       trusted: false,
       reason: "retitled_by_other",
       labeledAt: at(10),
+      byViewer: true,
     });
   });
 
@@ -342,6 +362,7 @@ describe("judgeIssueTrust", () => {
       trusted: false,
       reason: "edited_just_before",
       labeledAt: at(10),
+      byViewer: true,
     });
   });
 
@@ -402,6 +423,7 @@ describe("judgeIssueTrust", () => {
       trusted: false,
       reason: "retitled_just_before",
       labeledAt: at(10),
+      byViewer: true,
     });
   });
 
@@ -489,7 +511,12 @@ describe("judgeIssueTrust", () => {
 
     expect(
       judgeIssueTrust(issue({ events, eventsTruncated: true }), VIEWER, LABEL),
-    ).toEqual({ trusted: false, reason: "unverifiable", labeledAt: at(10) });
+    ).toEqual({
+      trusted: false,
+      reason: "unverifiable",
+      labeledAt: at(10),
+      byViewer: true,
+    });
   });
 
   test("declines an Issue whose oldest event is at the very start of the window", () => {
@@ -1052,6 +1079,7 @@ describe("judgeIssue", () => {
       accepted: false,
       reason: "edited_by_other",
       labeledAt: at(12),
+      byViewer: true,
     });
   });
 
@@ -1065,6 +1093,7 @@ describe("judgeIssue", () => {
       accepted: false,
       reason: "labeled_by_other",
       labeledAt: at(10),
+      byViewer: false,
     });
   });
 
@@ -1086,6 +1115,7 @@ describe("judgeIssue", () => {
       accepted: false,
       reason: "labeled_by_other",
       labeledAt: at(11),
+      byViewer: false,
     });
   });
 
@@ -1094,6 +1124,7 @@ describe("judgeIssue", () => {
       accepted: false,
       reason: "unverifiable",
       labeledAt: null,
+      byViewer: false,
     });
   });
 
@@ -1110,6 +1141,7 @@ describe("judgeIssue", () => {
       accepted: false,
       reason: "label_missing",
       labeledAt: null,
+      byViewer: false,
     });
   });
 

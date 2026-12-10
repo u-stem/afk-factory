@@ -170,6 +170,26 @@ describe("renderDetail", () => {
     ]);
   });
 
+  test("tells why the factory canceled an item under its status", () => {
+    const item = detail({ status: "canceled", cancelReason: "issue_closed" });
+
+    const lines = show(item, [], [], PLAIN);
+
+    expect(lines.slice(2, 5)).toEqual([
+      "  種別      機能",
+      "  状態      中止",
+      "            Issue が閉じられたので、中止しました。",
+    ]);
+  });
+
+  test("tells nothing under the status of an item that a person canceled", () => {
+    const item = detail({ status: "canceled", cancelReason: null });
+
+    const lines = show(item, [], [], PLAIN);
+
+    expect(lines.slice(2, 4)).toEqual(["  種別      機能", "  状態      中止"]);
+  });
+
   test("shows the phase and the elapsed time of a running item", () => {
     const item = detail({ status: "running" });
     const running = run({

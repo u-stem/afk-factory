@@ -25,6 +25,7 @@ import {
   pushApproved,
   type TreeChange,
 } from "@/server/domain/ci-files";
+import { closingSections } from "@/server/domain/closing-reference";
 import { holdsWorkflowChanges } from "@/server/domain/config-rules";
 import { codeSpan } from "@/server/domain/markdown-code";
 import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
@@ -47,6 +48,9 @@ const REPOSITORY_TEMPLATES = [
  *
  * 本文の末尾には、ファクトリーの記録の折りたたみを1つだけ足す。
  * その前に、エージェントが閉じずに残したコメントと折りたたみを閉じる。記録が隠れないようにするため。
+ * Issue から足した項目の PR が、元の Issue と同じリポジトリのときは、記録の前に、Issue を閉じる行を1つ足す(`closingSections`)。エージェントには書かせない。
+ * エージェントが、同じ Issue を閉じる書き方を本文に書いていれば、足さない。違うリポジトリの Issue には、足さない。
+ * 使う PR(前の流れが作った PR)の本文は、閉じる行に触れない。記録を書き換えても、行は1つのまま残る。
  * 本文を書かせる前に、範囲の起点(`RunContext.base`)の後から検証した HEAD までを、秘密の値の走査にかける。
  * 見つかれば `leak_found` に、走査できなければ `leak_scan_failed` にし、push も PR の作成もしない。
  * 書かせた題と本文も、PR を作る前に走査する。見つかったときと走査できないときの扱いは、コミットと同じ。
@@ -134,7 +138,11 @@ export async function publish(
           sha: verified.head,
           base: target.base,
           title: target.text.title,
-          body: joinBody(target.text.body, record),
+          body: joinBody(
+            target.text.body,
+            ...closingOf(context, target.text.body),
+            record,
+          ),
         });
   if (!created.ok) throw new RunFailure("publish_failed", created.detail);
   // 前の流れが作った PR は、作るときに見つけたものも含めて、記録を書き換える。
@@ -215,6 +223,22 @@ export async function ensureVerifiedBranch(
       `the branch ${run.branch} is not at the verified commit ${short(verified.head)} (${now})`,
     );
   }
+}
+
+// 本文の後に足す、Issue を閉じる行。Issue から足した項目でなければ、足さない。
+// PR のリポジトリの ID は、プロダクトに登録した行から読む。ID を持たない行は、名前で見分ける(`closingSections`)。
+function closingOf(context: RunContext, body: string): string[] {
+  const { deps, run, item } = context;
+  const issue = deps.issues.findByWorkItem(run.workItemId);
+  if (issue === undefined) return [];
+  const row =
+    item.effectiveProductId === null
+      ? undefined
+      : deps.products.findRepository(item.effectiveProductId, run.repository);
+  return closingSections(body, issue, {
+    githubId: row?.githubId ?? null,
+    fullName: run.repository,
+  });
 }
 
 // 作る PR。前の流れが作った PR を使うか、新しく作るか。

@@ -14,6 +14,7 @@ import {
   FAILURE_LABELS,
   hasStallReason,
   isRevisionRun,
+  ISSUE_CLOSED_CANCEL_TEXT,
   phaseText,
   progressNoteOf,
   REPLY_KIND_LABELS,
@@ -878,6 +879,52 @@ describe("revisionNoticeText", () => {
     ["failed", "修正できませんでした。PR は、依頼の前のままです"],
   ] as const)("says what happens next (%s)", (state, text) => {
     expect(revisionNoticeText(state)).toBe(text);
+  });
+});
+
+describe("the reason of an item that the factory canceled", () => {
+  test("is told for a canceled item whose Issue was closed", () => {
+    expect(
+      stallReasonText(
+        { ...item("canceled"), cancelReason: "issue_closed" },
+        NOW_MS,
+      ),
+    ).toBe("Issue が閉じられたので、中止しました。");
+  });
+
+  test("is the text that afkctl show shares", () => {
+    expect(ISSUE_CLOSED_CANCEL_TEXT).toBe(
+      "Issue が閉じられたので、中止しました。",
+    );
+  });
+
+  test("is not told for a canceled item that a person canceled", () => {
+    expect(
+      stallReasonText({ ...item("canceled"), cancelReason: null }, NOW_MS),
+    ).toBeUndefined();
+  });
+
+  test("is not told for a canceled item that has no reason field", () => {
+    expect(stallReasonText(item("canceled"), NOW_MS)).toBeUndefined();
+  });
+
+  test("is the text of the band of the detail screen", () => {
+    expect(
+      stallBandTextOf(
+        { ...item("canceled"), cancelReason: "issue_closed" },
+        NOW_MS,
+      ),
+    ).toBe("Issue が閉じられたので、中止しました。");
+  });
+
+  test("is the note of a row that has the reason", () => {
+    expect(
+      rowNoteOf(
+        { ...item("canceled"), cancelReason: "issue_closed" },
+        undefined,
+        NOW_MS,
+      ),
+    ).toEqual({ kind: "text", text: "Issue が閉じられたので、中止しました。" });
   });
 });
 

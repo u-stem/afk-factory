@@ -30,7 +30,7 @@ export const ISSUE_OPEN_ITEM_LIMIT = 20;
  * これより前の編集は、読んだものとして扱う。読んでいなかった場合は、防げない。
  * 設定にはしない。ラベルを付ける人が、確かめを外せないようにするため。
  */
-const ISSUE_SETTLE_WINDOW_MS = 10 * 60 * 1000;
+export const ISSUE_SETTLE_WINDOW_MS = 10 * 60 * 1000;
 
 /**
  * Issue を作業項目にしなかった理由。`github_issues.decline_reason` に、この値で書く。
@@ -185,7 +185,13 @@ export function newestLabeledEvent(
     );
 }
 
-/** Issue を足してよいかの答え。`labeledAt` は、確かめたラベルの出来事の時刻で、見つからなければ null。 */
+/**
+ * Issue を足してよいかの答え。`labeledAt` は、確かめたラベルの出来事の時刻で、見つからなければ null。
+ *
+ * 信頼しないときの `byViewer` は、確かめたラベルの出来事が読めて、付けたのがログインしているユーザーで、そのラベルが付けた後に変わっていないこと。
+ * ラベルを付けた本人が断られたことを、Issue に知らせるかどうかを決めるのに使う(`declineNoticeText`)。
+ * ほかの人が付けたラベルと、付けた人が分からないラベルには、答えない。
+ */
 export type IssueTrust =
   | { readonly trusted: true; readonly labeledAt: Date }
   | {
@@ -201,6 +207,7 @@ export type IssueTrust =
         | "retitled_just_before"
       >;
       readonly labeledAt: Date | null;
+      readonly byViewer: boolean;
     };
 
 function isViewer(actor: GithubActor | null, viewerId: string): boolean {
@@ -233,23 +240,49 @@ export function judgeIssueTrust(
   label: string,
 ): IssueTrust {
   if (!issue.labels.some((name) => sameLabel(name, label))) {
-    return { trusted: false, reason: "label_missing", labeledAt: null };
+    return {
+      trusted: false,
+      reason: "label_missing",
+      labeledAt: null,
+      byViewer: false,
+    };
   }
   const labeled = newestLabeledEvent(issue, label);
   // ラベルを付けた出来事は、読んだ出来事の中で一番新しいものから探す。見つからなければ、それより古いか、出来事がない。
   if (labeled === undefined) {
-    return { trusted: false, reason: "unverifiable", labeledAt: null };
+    return {
+      trusted: false,
+      reason: "unverifiable",
+      labeledAt: null,
+      byViewer: false,
+    };
   }
   const labeledAt = labeled.at;
   // 出来事は、今のラベルを指す。ラベルを付けた後に変えたなら、付けたときのラベルと同じとは限らない。
   if (labeled.labelUpdatedAt.getTime() > labeledAt.getTime()) {
-    return { trusted: false, reason: "unverifiable", labeledAt };
+    return {
+      trusted: false,
+      reason: "unverifiable",
+      labeledAt,
+      // 出来事は、付けたときのラベルを指すとは限らない。本人が付けたラベルとは言えないので、知らせの対象にしない。
+      byViewer: false,
+    };
   }
   if (labeled.actor === null) {
-    return { trusted: false, reason: "unverifiable", labeledAt };
+    return {
+      trusted: false,
+      reason: "unverifiable",
+      labeledAt,
+      byViewer: false,
+    };
   }
   if (!isViewer(labeled.actor, viewerId)) {
-    return { trusted: false, reason: "labeled_by_other", labeledAt };
+    return {
+      trusted: false,
+      reason: "labeled_by_other",
+      labeledAt,
+      byViewer: false,
+    };
   }
   const since = labeledAt.getTime();
   const windowStart = since - ISSUE_SETTLE_WINDOW_MS;
@@ -262,10 +295,20 @@ export function judgeIssueTrust(
   ].map((edit) => ({ at: edit.at.getTime(), actor: edit.editor }));
   // 後から編集した人を、先に探す。見つかれば、記録が読み切れているかによらず、信頼しない。
   if (edits.some((edit) => edit.at >= since && byOther(edit))) {
-    return { trusted: false, reason: "edited_by_other", labeledAt };
+    return {
+      trusted: false,
+      reason: "edited_by_other",
+      labeledAt,
+      byViewer: true,
+    };
   }
   if (edits.some((edit) => edit.at >= windowStart && byOther(edit))) {
-    return { trusted: false, reason: "edited_just_before", labeledAt };
+    return {
+      trusted: false,
+      reason: "edited_just_before",
+      labeledAt,
+      byViewer: true,
+    };
   }
   // 読んだ記録のうち一番古いものが、直前の範囲より前なら、その先に、確かめる範囲の編集はない。
   // 記録の数が、総数に足りないだけでは、確かめられないとはしない。
@@ -278,25 +321,45 @@ export function judgeIssueTrust(
   );
   const editsReachBack = oldestEdit !== undefined && oldestEdit < windowStart;
   if (issue.edits.length < issue.editsTotal && !editsReachBack) {
-    return { trusted: false, reason: "unverifiable", labeledAt };
+    return {
+      trusted: false,
+      reason: "unverifiable",
+      labeledAt,
+      byViewer: true,
+    };
   }
   const retitles = issue.events
     .filter((event) => event.kind === "retitled")
     .map((event) => ({ at: event.at.getTime(), actor: event.actor }));
   if (retitles.some((retitle) => retitle.at >= since && byOther(retitle))) {
-    return { trusted: false, reason: "retitled_by_other", labeledAt };
+    return {
+      trusted: false,
+      reason: "retitled_by_other",
+      labeledAt,
+      byViewer: true,
+    };
   }
   if (
     retitles.some((retitle) => retitle.at >= windowStart && byOther(retitle))
   ) {
-    return { trusted: false, reason: "retitled_just_before", labeledAt };
+    return {
+      trusted: false,
+      reason: "retitled_just_before",
+      labeledAt,
+      byViewer: true,
+    };
   }
   // 読んでいない古い出来事があるときは、読んだ一番古い出来事が、直前の範囲より前まで届いていなければ、確かめられない。
   const oldestEvent = Math.min(
     ...issue.events.map((event) => event.at.getTime()),
   );
   if (issue.eventsTruncated && oldestEvent >= windowStart) {
-    return { trusted: false, reason: "unverifiable", labeledAt };
+    return {
+      trusted: false,
+      reason: "unverifiable",
+      labeledAt,
+      byViewer: true,
+    };
   }
   return { trusted: true, labeledAt };
 }
@@ -556,6 +619,8 @@ export type IssueVerdict =
         { readonly trusted: false }
       >["reason"];
       readonly labeledAt: Date | null;
+      /** 断る理由を決めたラベルの出来事が、ログインしているユーザーの付けたものか(`IssueTrust`)。 */
+      readonly byViewer: boolean;
     };
 
 /**
@@ -614,5 +679,6 @@ export function judgeIssue(
     accepted: false,
     reason: decisive?.reason ?? "label_missing",
     labeledAt,
+    byViewer: decisive?.byViewer ?? false,
   };
 }

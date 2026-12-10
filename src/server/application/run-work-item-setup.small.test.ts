@@ -399,6 +399,8 @@ function setUp(options: Options = {}) {
       scanText: async () => ({ kind: "clean" }),
     },
     checkPushTarget: async () => ({ kind: "clear" }),
+    issues: { findByWorkItem: () => undefined },
+    products: { findRepository: () => undefined },
     ciExposure: {
       read: async (fullName) => {
         ciReads.push(fullName);

@@ -13,6 +13,7 @@ import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createAgentGithubSessions } from "@/server/application/agent-github-sessions";
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCachedLoginStatus } from "@/server/application/cached-login-status";
+import { createCancelClosedIssueItems } from "@/server/application/cancel-closed-issue-items";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckPushTarget } from "@/server/application/check-push-target";
 import { createCheckRegisteredConfigs } from "@/server/application/check-registered-configs";
@@ -35,6 +36,7 @@ import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
+import { createIssueIntakeRound } from "@/server/application/issue-intake-round";
 import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListProducts } from "@/server/application/list-products";
@@ -47,6 +49,7 @@ import { createPauseInterruptedRuns } from "@/server/application/pause-interrupt
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { livePausedRuns } from "@/server/application/paused-runs";
 import { createPostGithubReplies } from "@/server/application/post-github-replies";
+import { createPostIssueNotices } from "@/server/application/post-issue-notices";
 import { createProductExtensionChecks } from "@/server/application/product-extension-checks";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
@@ -358,7 +361,9 @@ const settingsRepository = createSqliteFactorySettingsRepository(db);
 const changeRequestRepository = createSqliteChangeRequestRepository(db);
 const commentIntakeStore = createSqliteCommentIntakeStore(db);
 // Issue の扱いの保存先。足す回と、作業項目の詳細(元の Issue のリンク)が使う。
-const issueIntakeStore = createSqliteIssueIntakeStore(db);
+const issueIntakeStore = createSqliteIssueIntakeStore(db, (message) => {
+  console.log(message);
+});
 const replyPostStore = createSqliteReplyPostStore(db);
 // 先頭が、ファクトリーが最後に push したコミットと違う PR の印。見張りが付け外しし、詳細の画面が読む。
 const commentIntakeHolds = createCommentIntakeHolds();
@@ -527,6 +532,9 @@ const runWorkItem = createRunWorkItem({
   changeRequests: changeRequestRepository,
   leaks: leakScanner,
   checkPushTarget,
+  // Issue から足した項目の PR の本文に、Issue を閉じる行を足すために、元の Issue を読む。
+  issues: issueIntakeStore,
+  products: productRepository,
   // 初期設定の PR の本文に、CI の設定を書くために読む。
   ciExposure,
   extensions: createExtensionStore(),
@@ -707,6 +715,34 @@ const addGithubIssues = createAddGithubIssues({
   },
   onError: (error) => {
     console.error("Error in the Issue intake:", error);
+  },
+});
+// Issue が閉じられた、着手していない作業項目を、中止にする。Issue を足す回の後に流す。
+const cancelClosedIssueItems = createCancelClosedIssueItems({
+  settings: settingsRepository,
+  store: issueIntakeStore,
+  github: githubIssues,
+  workItems: repository,
+  clock: systemClock,
+  log: (message) => {
+    console.log(message);
+  },
+  onError: (error) => {
+    console.error("Error in the Issue cancel:", error);
+  },
+});
+// ファクトリーが Issue に書くコメント(足したことと、足さなかった理由の知らせ)を書く。Issue を足す回の後に流す。
+const postIssueNotices = createPostIssueNotices({
+  settings: settingsRepository,
+  store: issueIntakeStore,
+  github: githubIssues,
+  clock: systemClock,
+  pause: (ms) => Bun.sleep(ms),
+  log: (message) => {
+    console.log(message);
+  },
+  onError: (error) => {
+    console.error("Error in the Issue notices:", error);
   },
 });
 // OS のユーザー名。返信の本文に、パスの部分として出してはいけない名前である。分からなければ空文字にして、確かめを掛けない。
@@ -1277,9 +1313,17 @@ const watchComments = createWatcher("receive the GitHub comments", () =>
 // 間隔ごとの回(`tick`)は、前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
 // すぐの頼み(`request`)は、前の回の直後に1回だけ流す(`issueIntakeSoon`)。
 // 足すのは、1つの Issue に1回までにする。重なった回があっても、保存先の `addItem` が、同じ Issue から作業項目を2つ作らない。
+// 足した後に、閉じられた Issue の項目の中止と、Issue へのコメントを、同じ見張りの中で、続けて流す。
+// 段ごとに例外を受ける。ある段の失敗が、ほかの段を止めない(`createIssueIntakeRound`)。
 const issueIntakeWatcher = createRequestableWatcher(
   "add the GitHub Issues",
-  () => (stopped ? Promise.resolve() : addGithubIssues()),
+  createIssueIntakeRound({
+    steps: [addGithubIssues, cancelClosedIssueItems, postIssueNotices],
+    isStopped: () => stopped,
+    onError: (error) => {
+      console.error("Error in a step of the Issue intake:", error);
+    },
+  }),
 );
 
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ投稿を重ねないため。

@@ -119,6 +119,7 @@ const DETAIL: WorkItemDetail = {
   confirmRunId: null,
   pullRequestConflicting: false,
   issue: null,
+  cancelReason: null,
   changeRequest: null,
   status: "todo",
   position: 0,
@@ -206,6 +207,8 @@ const CASES: readonly Case[] = [
         "The stop that the user answers to go on, with its id, facts and the last message of the agent; the MCP entry has no continue operation (docs/development/entries.md). The id of the stop still appears in the key of the input_needed attention, which is harmless: nothing the MCP entry offers takes it (docs/guide/mcp.md).",
       issue:
         "The link to the Issue that the item came from, for the screen and afkctl; the caller reads source to tell that an item came from an Issue.",
+      cancelReason:
+        "Why the factory canceled the item, for the screen and afkctl; the caller reads the status of the item.",
     },
   },
   {

@@ -97,7 +97,9 @@ function labeledIssues(
   };
 }
 
-type FakeGithub = GithubIssues & {
+type ReadingGithub = Pick<GithubIssues, "readLabeledIssues" | "createLabel">;
+
+type FakeGithub = ReadingGithub & {
   readonly reads: string[];
   readonly created: string[];
 };
@@ -158,13 +160,13 @@ function turnOn() {
   createSqliteFactorySettingsRepository(db).update({ issueIntake: true });
 }
 
-function round(github: GithubIssues) {
+function round(github: ReadingGithub) {
   return createAddGithubIssues({
     settings: createSqliteFactorySettingsRepository(db),
     products: createSqliteProductRepository(db),
     workItems: createSqliteWorkItemRepository(db),
     github,
-    store: createSqliteIssueIntakeStore(db),
+    store: createSqliteIssueIntakeStore(db, () => {}),
     clock: { now: () => NOW },
     idGenerator: { generate: () => `item-${(ids += 1)}` },
     onMayStart: () => {
@@ -792,7 +794,7 @@ describe("a log line that would repeat every round", () => {
   });
 
   // 組み立てた回のうち、プロダクトを引けないものを使う。読んだプロダクトは、引けなくなったものを答える。
-  function roundThatCannotPlace(github: GithubIssues) {
+  function roundThatCannotPlace(github: ReadingGithub) {
     return createAddGithubIssues({
       settings: createSqliteFactorySettingsRepository(db),
       products: {
@@ -802,7 +804,7 @@ describe("a log line that would repeat every round", () => {
       },
       workItems: createSqliteWorkItemRepository(db),
       github,
-      store: createSqliteIssueIntakeStore(db),
+      store: createSqliteIssueIntakeStore(db, () => {}),
       clock: { now: () => NOW },
       idGenerator: { generate: () => `item-${(ids += 1)}` },
       onMayStart: () => {
@@ -833,7 +835,7 @@ describe("a log line that would repeat every round", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     let issues = [issue("I_1")];
-    const github: GithubIssues = {
+    const github: ReadingGithub = {
       readLabeledIssues: async () => ok(labeledIssues(issues)),
       createLabel: async () => ({ ok: true, outcome: "exists" }),
     };
@@ -885,7 +887,7 @@ describe("a log line that would repeat every round", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     let answer: LabelAnswer = { ok: false, failure: "refused" };
-    const github: GithubIssues = {
+    const github: ReadingGithub = {
       readLabeledIssues: async () =>
         ok(labeledIssues([], { labelExists: false })),
       createLabel: async () => answer,
@@ -908,7 +910,7 @@ describe("a log line that would repeat every round", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     let exists = false;
-    const github: GithubIssues = {
+    const github: ReadingGithub = {
       readLabeledIssues: async () =>
         ok(labeledIssues([], { labelExists: exists })),
       createLabel: async () => ({ ok: false, failure: "refused" }),
@@ -946,7 +948,7 @@ describe("a log line that would repeat every round", () => {
     addProduct("p1", [BLOG]);
     fill(ISSUE_OPEN_ITEM_LIMIT);
     let issues = [issue("I_1"), issue("I_2")];
-    const github: GithubIssues = {
+    const github: ReadingGithub = {
       readLabeledIssues: async () => ok(labeledIssues(issues)),
       createLabel: async () => ({ ok: true, outcome: "exists" }),
     };
@@ -964,7 +966,7 @@ describe("a log line that would repeat every round", () => {
     addProduct("p1", [BLOG]);
     fill(ISSUE_OPEN_ITEM_LIMIT);
     let issues = [issue("I_1")];
-    const github: GithubIssues = {
+    const github: ReadingGithub = {
       readLabeledIssues: async () => ok(labeledIssues(issues)),
       createLabel: async () => ({ ok: true, outcome: "exists" }),
     };
@@ -1094,7 +1096,7 @@ describe("a repository that cannot be read", () => {
     turnOn();
     addProduct("p1", [BLOG, { fullName: "acme/shop", githubId: "R_2" }]);
     const boom = new Error("boom");
-    const github: GithubIssues = {
+    const github: ReadingGithub = {
       readLabeledIssues: async (fullName) => {
         if (fullName === "acme/blog") throw boom;
         return ok(
@@ -1243,6 +1245,88 @@ describe("an Issue that is declined", () => {
       ]);
     },
   );
+
+  // 断った理由を、Issue に知らせるか。ユーザー自身が最近付けたラベルの、文を持つ理由だけが、知らせの対象になる。
+  const byViewer = [
+    ["labeled by another user", false],
+    ["edited by another user after the label", true],
+    ["retitled by another user after the label", true],
+    ["without a label event", false],
+    ["without the label", false],
+    ["with an empty title", true],
+    ["with a long title", true],
+    ["with a long body", true],
+  ] as const;
+
+  test.each(
+    declined.map(([name, overrides], index) => [
+      name,
+      overrides,
+      byViewer[index]?.[1],
+    ]),
+  )(
+    "records whether the reason is told to an Issue %s",
+    async (_case, overrides, expected) => {
+      turnOn();
+      addProduct("p1", [BLOG]);
+      const github = fakeGithub({
+        "acme/blog|afk-agent": ok(labeledIssues([issue("I_1", overrides)])),
+      });
+
+      await round(github)();
+
+      expect(
+        db.values(sql`SELECT decline_notice_due FROM github_issues`),
+      ).toEqual([[expected === true ? 1 : 0]]);
+    },
+  );
+
+  test("does not tell the reason for a label of the viewer that was put on more than a day before", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const old = new Date("2026-12-05T10:00:00.000Z");
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(
+        labeledIssues([
+          issue("I_1", {
+            events: [labeledEvent("afk-agent", old, ME)],
+            edits: [
+              { at: new Date("2026-12-06T10:00:00.000Z"), editor: OTHER },
+            ],
+            editsTotal: 1,
+          }),
+        ]),
+      ),
+    });
+
+    await round(github)();
+
+    expect(
+      db.values(
+        sql`SELECT decline_reason, decline_notice_due FROM github_issues`,
+      ),
+    ).toEqual([["edited_by_other", 0]]);
+  });
+
+  test("does not tell the reason for an Issue whose shape could not be read", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const unreadable: UnreadableIssue = {
+      readable: false,
+      id: "I_1",
+      number: 1,
+      url: "https://github.com/acme/blog/issues/1",
+    };
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([unreadable])),
+    });
+
+    await round(github)();
+
+    expect(
+      db.values(sql`SELECT decline_notice_due FROM github_issues`),
+    ).toEqual([[0]]);
+  });
 
   test.each(declined)("does not add an Issue %s", async (_case, overrides) => {
     turnOn();
@@ -1465,7 +1549,7 @@ describe("an Issue that was added while the round was running", () => {
     const github = fakeGithub({
       "acme/blog|afk-agent": ok(labeledIssues([issue("I_1")])),
     });
-    const real = createSqliteIssueIntakeStore(db);
+    const real = createSqliteIssueIntakeStore(db, () => {});
     const forgetful = {
       ...real,
       findRecords: () => new Map(),
@@ -1500,7 +1584,7 @@ describe("a round that is cut short", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     const settings = createSqliteFactorySettingsRepository(db);
-    const github: GithubIssues = {
+    const github: ReadingGithub = {
       readLabeledIssues: async () => {
         settings.update({ issueIntake: false });
         return ok(labeledIssues([issue("I_1")]));
@@ -1518,7 +1602,7 @@ describe("a round that is cut short", () => {
     addProduct("p1", [BLOG]);
     const settings = createSqliteFactorySettingsRepository(db);
     const created: string[] = [];
-    const github: GithubIssues = {
+    const github: ReadingGithub = {
       readLabeledIssues: async () => {
         settings.update({ issueIntake: false });
         return ok(labeledIssues([], { labelExists: false }));
@@ -1541,7 +1625,7 @@ describe("a round that is cut short", () => {
     createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
     const settings = createSqliteFactorySettingsRepository(db);
     const created: string[] = [];
-    const github: GithubIssues = {
+    const github: ReadingGithub = {
       readLabeledIssues: async () =>
         ok(labeledIssues([issue("I_1")], { labelExists: false })),
       createLabel: async (fullName, label) => {
@@ -1577,7 +1661,7 @@ describe("a round that is cut short", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     const products = createSqliteProductRepository(db);
-    const github: GithubIssues = {
+    const github: ReadingGithub = {
       readLabeledIssues: async () => {
         products.markDeleted("p1", CREATED_AT);
         return ok(labeledIssues([issue("I_1")]));

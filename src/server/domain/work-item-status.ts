@@ -11,12 +11,13 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 // 修正の実行が進行中か一時停止の間に、PR がマージされたか閉じられたときは、進行中と一時停止から完了と中止へ、直に移る。
 // 一時停止の修正の実行を中止すると、一時停止から確認待ちへ戻る。
 // 調査は、結果を残して、進行中から確認待ち(`reported`)へ移る。人が完了にするか、やり直して待機中へ戻す。
+// 待機中と保留から中止へは、ファクトリーが、元の Issue が閉じられた項目を、着手する前に中止にするときだけ移る(`issue_closed`)。人の操作では移らない。
 const TRANSITIONS: ReadonlyMap<
   WorkItemStatus,
   ReadonlySet<WorkItemStatus>
 > = new Map([
-  ["todo", new Set<WorkItemStatus>(["running", "on_hold"])],
-  ["on_hold", new Set<WorkItemStatus>(["todo"])],
+  ["todo", new Set<WorkItemStatus>(["running", "on_hold", "canceled"])],
+  ["on_hold", new Set<WorkItemStatus>(["todo", "canceled"])],
   [
     "running",
     new Set<WorkItemStatus>([
@@ -71,6 +72,7 @@ const OWN_STATUS_CHANGE_REASONS = [
   "request_declined",
   "reported",
   "confirmed",
+  "issue_closed",
 ] as const;
 
 /**
@@ -90,6 +92,7 @@ const OWN_STATUS_CHANGE_REASONS = [
  * 修正の実行が失敗して確認待ちへ戻るときは、失敗の種類を理由にする。利用者が中止して戻るときは、`cancel`。
  * `pr_merged` と `pr_closed` は、修正の実行が進行中か一時停止の間に PR が終わったときも使う。進行中か一時停止から、完了か中止へ直に移る。
  * `reported` は、調査が結果を残して、確認待ちへ移ったとき。`confirmed` は、人が「完了にする」を押して、確認待ちから完了へ移ったとき。
+ * `issue_closed` は、Issue から足した項目の Issue が、着手する前に閉じられたため、ファクトリーが待機中か保留から中止にしたとき。
  */
 export type StatusChangeReason =
   FailureKind | (typeof OWN_STATUS_CHANGE_REASONS)[number];

@@ -12,6 +12,7 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 const LABELED_AT = new Date("2026-12-09T10:00:00.000Z");
@@ -21,10 +22,22 @@ const LATER = new Date("2026-12-09T14:00:00.000Z");
 
 let db: AppDatabase;
 let store: IssueIntakeStore;
+let reports: string[];
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  store = createSqliteIssueIntakeStore(db);
+  reports = [];
+  store = createSqliteIssueIntakeStore(db, (message) => reports.push(message));
+  // Issue のリポジトリは、生きているプロダクトに、同じ GitHub の ID で登録してある。
+  const products = createSqliteProductRepository(db);
+  products.add({ id: "p1", name: "Blog", createdAt: NOW, updatedAt: NOW });
+  products.addRepository({
+    id: "r1",
+    productId: "p1",
+    fullName: "acme/blog",
+    githubId: "R_1",
+    createdAt: NOW,
+  });
 });
 
 afterEach(() => {
@@ -135,6 +148,7 @@ describe("addItem", () => {
       reason: "edited_by_other",
       labeledAt: LABELED_AT,
       at: NOW,
+      notice: false,
     });
 
     add({ at: LATER });
@@ -202,6 +216,7 @@ describe("recordDeclined", () => {
     reason: "edited_by_other",
     labeledAt: LABELED_AT,
     at: NOW,
+    notice: false,
   } as const;
 
   test("records a declined Issue with the reason", () => {
@@ -228,6 +243,7 @@ describe("recordDeclined", () => {
       reason: "labeled_by_other",
       labeledAt: LATER_LABELED_AT,
       at: LATER,
+      notice: false,
     });
 
     expect(store.findRecords(["I_1"]).get("I_1")).toEqual({
@@ -289,6 +305,7 @@ describe("findRecords", () => {
       reason: "edited_by_other",
       labeledAt: LABELED_AT,
       at: NOW,
+      notice: false,
     });
     db.run(sql`UPDATE github_issues SET decline_reason = 'other'`);
 
@@ -302,11 +319,635 @@ describe("findRecords", () => {
       reason: "edited_by_other",
       labeledAt: LABELED_AT,
       at: NOW,
+      notice: false,
     });
     db.run(sql`UPDATE github_issues SET decline_reason = NULL`);
 
     expect(() => store.findRecords(["I_1"])).toThrow(
       "Invalid github issue row I_1: declineReason invalid_value",
     );
+  });
+});
+
+describe("listPendingNotices", () => {
+  test("lists an Issue that was added and has no notice yet", () => {
+    add();
+
+    expect(store.listPendingNotices()).toEqual([
+      {
+        kind: "added",
+        issueId: "I_1",
+        repository: "acme/blog",
+        number: 7,
+        workItemId: "item-1",
+        workItemNumber: 1,
+        decidedAt: NOW,
+      },
+    ]);
+  });
+
+  test("lists the oldest decision first", () => {
+    add({
+      issue: issue("I_2", { number: 8 }),
+      item: item("item-2"),
+      at: LATER,
+    });
+    add({ at: NOW });
+
+    expect(store.listPendingNotices().map((notice) => notice.issueId)).toEqual([
+      "I_1",
+      "I_2",
+    ]);
+  });
+
+  test("does not list a declined Issue", () => {
+    store.recordDeclined(issue(), {
+      reason: "edited_by_other",
+      labeledAt: LABELED_AT,
+      at: NOW,
+      notice: false,
+    });
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("does not list an Issue whose work item is marked as deleted", () => {
+    add();
+    createSqliteWorkItemRepository(db).markDeleted("item-1", NOW);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("does not list an Issue whose work item was deleted for good", () => {
+    add();
+    db.run(sql`UPDATE github_issues SET work_item_id = NULL`);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("lists an Issue again when its work item is restored", () => {
+    add();
+    const workItems = createSqliteWorkItemRepository(db);
+    workItems.markDeleted("item-1", NOW);
+    workItems.restore("item-1");
+
+    expect(store.listPendingNotices()).toHaveLength(1);
+  });
+});
+
+describe("listPendingNotices for a declined Issue", () => {
+  const decision = {
+    reason: "edited_by_other",
+    labeledAt: LABELED_AT,
+    at: NOW,
+    notice: true,
+  } as const;
+
+  test("lists the reason of a declined Issue that was recorded with a notice", () => {
+    store.recordDeclined(issue(), decision);
+
+    expect(store.listPendingNotices()).toEqual([
+      {
+        kind: "declined",
+        issueId: "I_1",
+        repository: "acme/blog",
+        number: 7,
+        reason: "edited_by_other",
+        decidedAt: NOW,
+      },
+    ]);
+  });
+
+  test("does not list a declined Issue that was recorded without a notice", () => {
+    store.recordDeclined(issue(), { ...decision, notice: false });
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("does not list the reason that was told", () => {
+    store.recordDeclined(issue(), decision);
+    const [notice] = store.listPendingNotices();
+    if (notice === undefined) throw new Error("no notice");
+
+    store.markNoticed(notice, LATER);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("does not list the same reason again when the Issue is declined again", () => {
+    store.recordDeclined(issue(), decision);
+    const [notice] = store.listPendingNotices();
+    if (notice === undefined) throw new Error("no notice");
+    store.markNoticed(notice, LATER);
+
+    store.recordDeclined(issue(), {
+      ...decision,
+      labeledAt: LATER_LABELED_AT,
+      at: LATER,
+    });
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("does not list a reason that was told before another reason came in between (A, B, A)", () => {
+    store.recordDeclined(issue(), decision);
+    const [first] = store.listPendingNotices();
+    if (first === undefined) throw new Error("no notice");
+    store.markNoticed(first, LATER);
+    store.recordDeclined(issue(), { ...decision, reason: "title_too_long" });
+    const [second] = store.listPendingNotices();
+    if (second === undefined) throw new Error("no notice");
+    store.markNoticed(second, LATER);
+
+    store.recordDeclined(issue(), decision);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("does not list a declined Issue that was recorded without a notice", () => {
+    store.recordDeclined(issue(), { ...decision, notice: false });
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("lists another reason after a reason was told", () => {
+    store.recordDeclined(issue(), decision);
+    const [notice] = store.listPendingNotices();
+    if (notice === undefined) throw new Error("no notice");
+    store.markNoticed(notice, LATER);
+
+    store.recordDeclined(issue(), { ...decision, reason: "title_too_long" });
+
+    expect(store.listPendingNotices().map((pending) => pending.kind)).toEqual([
+      "declined",
+    ]);
+  });
+
+  test("does not list the Issue when it is declined again for a label of another user", () => {
+    store.recordDeclined(issue(), decision);
+
+    store.recordDeclined(issue(), {
+      ...decision,
+      reason: "labeled_by_other",
+      notice: false,
+    });
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("does not list the declined record of an Issue that was added later", () => {
+    store.recordDeclined(issue(), decision);
+
+    add({ at: LATER });
+
+    expect(store.listPendingNotices().map((pending) => pending.kind)).toEqual([
+      "added",
+    ]);
+  });
+
+  test("lists a declined Issue and an added Issue in the order of the decisions", () => {
+    add({
+      issue: issue("I_2", { number: 8 }),
+      item: item("item-2"),
+      at: LATER,
+    });
+    store.recordDeclined(issue("I_1"), decision);
+
+    expect(
+      store.listPendingNotices().map((pending) => pending.issueId),
+    ).toEqual(["I_1", "I_2"]);
+  });
+
+  test("keeps the order of two decisions at the same time by the ID of the Issue", () => {
+    store.recordDeclined(issue("I_b"), decision);
+    store.recordDeclined(issue("I_a"), decision);
+
+    expect(
+      store.listPendingNotices().map((pending) => pending.issueId),
+    ).toEqual(["I_a", "I_b"]);
+  });
+
+  test("lists the other notices when a stored reason is not known", () => {
+    store.recordDeclined(issue("I_1"), decision);
+    store.recordDeclined(issue("I_2"), decision);
+    db.run(
+      sql`UPDATE github_issues SET decline_reason = 'other' WHERE github_node_id = 'I_1'`,
+    );
+
+    expect(
+      store.listPendingNotices().map((pending) => pending.issueId),
+    ).toEqual(["I_2"]);
+  });
+
+  test("reports a stored reason that is not known", () => {
+    store.recordDeclined(issue(), decision);
+    db.run(sql`UPDATE github_issues SET decline_reason = 'other'`);
+
+    store.listPendingNotices();
+
+    expect(reports).toEqual([
+      "Invalid github issue row I_1: declineReason invalid_value",
+    ]);
+  });
+
+  test("reports a stored reason that is not known only once", () => {
+    store.recordDeclined(issue(), decision);
+    db.run(sql`UPDATE github_issues SET decline_reason = 'other'`);
+
+    store.listPendingNotices();
+    store.listPendingNotices();
+
+    expect(reports).toHaveLength(1);
+  });
+
+  test("reports the row again after it was repaired and broke again", () => {
+    store.recordDeclined(issue(), decision);
+    db.run(sql`UPDATE github_issues SET decline_reason = 'other'`);
+    store.listPendingNotices();
+    db.run(sql`UPDATE github_issues SET decline_reason = 'edited_by_other'`);
+    store.listPendingNotices();
+    db.run(sql`UPDATE github_issues SET decline_reason = 'other'`);
+
+    store.listPendingNotices();
+
+    expect(reports).toHaveLength(2);
+  });
+
+  test("does not record a reason as told when the Issue was declined for another reason while it was written", () => {
+    store.recordDeclined(issue(), decision);
+    const [notice] = store.listPendingNotices();
+    if (notice === undefined) throw new Error("no notice");
+    store.recordDeclined(issue(), { ...decision, reason: "title_empty" });
+
+    store.markNoticed(notice, LATER);
+
+    expect(db.values(sql`SELECT count(*) FROM github_issue_notices`)).toEqual([
+      [0],
+    ]);
+  });
+});
+
+describe("markNoticed", () => {
+  test("stops listing the notice", () => {
+    add();
+    const [notice] = store.listPendingNotices();
+    if (notice === undefined) throw new Error("no notice");
+
+    store.markNoticed(notice, LATER);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("keeps the time that the notice was settled", () => {
+    add();
+    const [notice] = store.listPendingNotices();
+    if (notice === undefined) throw new Error("no notice");
+
+    store.markNoticed(notice, LATER);
+
+    expect(db.values(sql`SELECT added_notice_at FROM github_issues`)).toEqual([
+      [LATER.getTime()],
+    ]);
+  });
+});
+
+describe("markSkipped", () => {
+  const decision = {
+    reason: "edited_by_other",
+    labeledAt: LABELED_AT,
+    at: NOW,
+    notice: true,
+  } as const;
+
+  function firstPending() {
+    const [notice] = store.listPendingNotices();
+    if (notice === undefined) throw new Error("no notice");
+    return notice;
+  }
+
+  test("stops listing the notice of an added Issue", () => {
+    add();
+
+    store.markSkipped(firstPending(), LATER);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("keeps the time that the notice of an added Issue was settled", () => {
+    add();
+
+    store.markSkipped(firstPending(), LATER);
+
+    expect(db.values(sql`SELECT added_notice_at FROM github_issues`)).toEqual([
+      [LATER.getTime()],
+    ]);
+  });
+
+  test("stops listing the notice of a declined Issue", () => {
+    store.recordDeclined(issue(), decision);
+
+    store.markSkipped(firstPending(), LATER);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("does not record the reason of a declined Issue as told", () => {
+    store.recordDeclined(issue(), decision);
+
+    store.markSkipped(firstPending(), LATER);
+
+    expect(db.values(sql`SELECT count(*) FROM github_issue_notices`)).toEqual([
+      [0],
+    ]);
+  });
+
+  test("lists the same reason when the Issue is labeled and declined again with a notice", () => {
+    store.recordDeclined(issue(), decision);
+    store.markSkipped(firstPending(), LATER);
+
+    store.recordDeclined(issue(), {
+      ...decision,
+      labeledAt: LATER_LABELED_AT,
+      at: LATER,
+    });
+
+    expect(store.listPendingNotices().map((pending) => pending.kind)).toEqual([
+      "declined",
+    ]);
+  });
+
+  test("keeps the notice of another reason that came in while it was skipped", () => {
+    store.recordDeclined(issue(), decision);
+    const notice = firstPending();
+    store.recordDeclined(issue(), { ...decision, reason: "title_too_long" });
+
+    store.markSkipped(notice, LATER);
+
+    expect(store.listPendingNotices().map((pending) => pending.kind)).toEqual([
+      "declined",
+    ]);
+  });
+});
+
+describe("listUnstartedItems", () => {
+  function insertRun(workItemId: string) {
+    db.run(
+      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+          VALUES (${`run-of-${workItemId}`}, ${workItemId}, 1, 'acme/blog', 'feature/afk-1', 'preparing', 0, 'failed', 0, 0, 0)`,
+    );
+  }
+
+  test("lists a waiting work item that came from an Issue", () => {
+    add();
+
+    expect(store.listUnstartedItems()).toEqual([
+      {
+        issueId: "I_1",
+        repository: "acme/blog",
+        number: 7,
+        workItemId: "item-1",
+        status: "todo",
+      },
+    ]);
+  });
+
+  test("lists a work item on hold", () => {
+    add({ item: item("item-1", { status: "on_hold" }) });
+
+    expect(store.listUnstartedItems().map((entry) => entry.status)).toEqual([
+      "on_hold",
+    ]);
+  });
+
+  test.each([
+    "running",
+    "paused",
+    "in_review",
+    "failed",
+    "canceled",
+    "done",
+  ] as const)("does not list a work item that is %s", (status) => {
+    add({ item: item("item-1", { status }) });
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("does not list a work item that has a run, also when it is waiting again", () => {
+    add();
+    insertRun("item-1");
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("does not list a work item that is marked as deleted", () => {
+    add();
+    createSqliteWorkItemRepository(db).markDeleted("item-1", NOW);
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("does not list the work item of an Issue that was declined", () => {
+    store.recordDeclined(issue(), {
+      reason: "edited_by_other",
+      labeledAt: LABELED_AT,
+      at: NOW,
+      notice: true,
+    });
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("does not list a work item that is not from an Issue", () => {
+    createSqliteWorkItemRepository(db).add(item("item-9", { source: "ui" }));
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("does not list a work item that was canceled because its Issue was closed, also when it is waiting again", () => {
+    add();
+    const workItems = createSqliteWorkItemRepository(db);
+    workItems.finish("item-1", "todo", "canceled", {
+      at: LATER,
+      actor: "factory",
+      reason: "issue_closed",
+      runId: null,
+    });
+    workItems.setStatus("item-1", "canceled", "todo", {
+      at: LATER,
+      actor: "human",
+      reason: "retry",
+      runId: null,
+    });
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("lists a work item that a person canceled and retried before it started", () => {
+    add();
+    const workItems = createSqliteWorkItemRepository(db);
+    workItems.setStatus("item-1", "todo", "on_hold", {
+      at: LATER,
+      actor: "human",
+      reason: "hold",
+      runId: null,
+    });
+
+    expect(store.listUnstartedItems()).toHaveLength(1);
+  });
+
+  test("lists in the order of the work items", () => {
+    add({ issue: issue("I_2", { number: 8 }), item: item("item-2") });
+    add({ item: item("item-1", { status: "on_hold" }) });
+    db.run(sql`UPDATE work_items SET position = 5 WHERE id = 'item-1'`);
+
+    expect(store.listUnstartedItems().map((entry) => entry.workItemId)).toEqual(
+      ["item-2", "item-1"],
+    );
+  });
+
+  test("lists work items at the same position by their IDs", () => {
+    add({ issue: issue("I_2", { number: 8 }), item: item("item-b") });
+    add({ item: item("item-a") });
+    db.run(sql`UPDATE work_items SET position = 0`);
+
+    expect(store.listUnstartedItems().map((entry) => entry.workItemId)).toEqual(
+      ["item-a", "item-b"],
+    );
+  });
+});
+
+describe("wasCanceledForClosedIssue", () => {
+  const workItems = () => createSqliteWorkItemRepository(db);
+
+  function cancel(reason: "issue_closed" | "cancel") {
+    workItems().finish("item-1", "todo", "canceled", {
+      at: LATER,
+      actor: reason === "issue_closed" ? "factory" : "human",
+      reason,
+      runId: null,
+    });
+  }
+
+  test("is true for a work item that was canceled because its Issue was closed", () => {
+    add();
+    cancel("issue_closed");
+
+    expect(store.wasCanceledForClosedIssue("item-1")).toBe(true);
+  });
+
+  test("is false for a work item that a person canceled", () => {
+    add();
+    cancel("cancel");
+
+    expect(store.wasCanceledForClosedIssue("item-1")).toBe(false);
+  });
+
+  test("is false for a work item that was never canceled", () => {
+    add();
+
+    expect(store.wasCanceledForClosedIssue("item-1")).toBe(false);
+  });
+
+  test("is false for a work item that is not there", () => {
+    expect(store.wasCanceledForClosedIssue("missing")).toBe(false);
+  });
+
+  test("looks at the last time that the work item was canceled", () => {
+    add();
+    cancel("issue_closed");
+    workItems().setStatus("item-1", "canceled", "todo", {
+      at: LATER,
+      actor: "human",
+      reason: "retry",
+      runId: null,
+    });
+    cancel("cancel");
+
+    expect(store.wasCanceledForClosedIssue("item-1")).toBe(false);
+  });
+});
+
+describe("the repositories that are registered", () => {
+  const products = () => createSqliteProductRepository(db);
+  const decision = {
+    reason: "edited_by_other",
+    labeledAt: LABELED_AT,
+    at: NOW,
+    notice: true,
+  } as const;
+
+  test("lets the notice of an added Issue through while its repository is registered", () => {
+    add();
+
+    expect(store.listPendingNotices()).toHaveLength(1);
+  });
+
+  test("keeps back the notice of an added Issue after its repository was removed", () => {
+    add();
+    products().removeRepository("p1", "r1", true);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("keeps back the notice of a declined Issue after its repository was removed", () => {
+    store.recordDeclined(issue(), decision);
+    products().removeRepository("p1", "r1", true);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("keeps back the notices of an Issue whose product was deleted", () => {
+    add();
+    products().markDeleted("p1", LATER);
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("keeps back the notices of an Issue whose repository was registered again under another ID", () => {
+    add();
+    products().removeRepository("p1", "r1", true);
+    products().addRepository({
+      id: "r2",
+      productId: "p1",
+      fullName: "acme/blog",
+      githubId: "R_other",
+      createdAt: NOW,
+    });
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("keeps back the notices of an Issue whose registered repository has no ID", () => {
+    add();
+    products().removeRepository("p1", "r1", true);
+    products().addRepository({
+      id: "r2",
+      productId: "p1",
+      fullName: "acme/blog",
+      githubId: null,
+      createdAt: NOW,
+    });
+
+    expect(store.listPendingNotices()).toEqual([]);
+  });
+
+  test("lets a work item that has not started through while its repository is registered", () => {
+    add();
+
+    expect(store.listUnstartedItems()).toHaveLength(1);
+  });
+
+  test("keeps back a work item that has not started after its repository was removed", () => {
+    add();
+    products().removeRepository("p1", "r1", true);
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("keeps back a work item that has not started after its product was deleted", () => {
+    add();
+    products().markDeleted("p1", LATER);
+
+    expect(store.listUnstartedItems()).toEqual([]);
   });
 });

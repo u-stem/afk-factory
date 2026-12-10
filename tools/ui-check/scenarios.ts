@@ -149,6 +149,9 @@ export const ISSUE_ITEM_PATH = "/items/:issue-id";
 /** GitHub の Issue から足した(プロダクトが未定の)項目の、詳細の画面の置き場のパス。同じラベルを分け合うリポジトリの Issue を撮るため。文書に残す画像には入れない。 */
 export const ISSUE_UNDECIDED_ITEM_PATH = "/items/:issue-undecided-id";
 
+/** GitHub の Issue から足した項目のうち、着手する前に Issue が閉じられて、ファクトリーが中止にした項目の、実行のタブの置き場のパス。中止の理由の帯を撮るため。文書に残す画像には入れない。 */
+export const ISSUE_CLOSED_RUNS_PATH = "/items/:issue-closed-id/runs";
+
 // 撮る画面、テーマ、幅の標準の一式。幅は広い画面とスマホ。
 const PATHS = [
   // 一覧の根(開くとタブへ置き換わる)と、4つのタブ。
@@ -199,6 +202,7 @@ const PATHS = [
   MCP_ITEM_PATH,
   ISSUE_ITEM_PATH,
   ISSUE_UNDECIDED_ITEM_PATH,
+  ISSUE_CLOSED_RUNS_PATH,
   "/settings",
   "/settings/agent",
   "/settings/notifications",
@@ -241,6 +245,7 @@ export type SeededIds = {
   readonly mcpItem: string;
   readonly issueItem: string;
   readonly issueUndecidedItem: string;
+  readonly issueClosedItem: string;
   readonly answeredItem: string;
   readonly declinedItem: string;
   readonly revisedItem: string;
@@ -528,6 +533,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.issueItem}`;
     case ISSUE_UNDECIDED_ITEM_PATH:
       return `/items/${ids.issueUndecidedItem}`;
+    case ISSUE_CLOSED_RUNS_PATH:
+      return `/items/${ids.issueClosedItem}/runs`;
     default:
       return path;
   }

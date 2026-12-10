@@ -6,6 +6,7 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import { undecideDeletedProduct } from "@/client/features/work-items/lib/work-item-product";
 import {
+  issueRepositoryIn,
   locksPlacement,
   placementLockedNote,
   resolveRepositoryChoice,
@@ -168,5 +169,27 @@ describe("placementLockedNote", () => {
     ],
   ])("tells why the place is kept (%s)", (_case, status, expected) => {
     expect(placementLockedNote(status)).toBe(expected);
+  });
+});
+
+describe("issueRepositoryIn", () => {
+  test("returns the repository that the product registered", () => {
+    expect(issueRepositoryIn(BLOG.id, "acme/web", PRODUCTS)).toBe("acme/web");
+  });
+
+  test("returns the spelling of the product when the names differ in case", () => {
+    expect(issueRepositoryIn(BLOG.id, "Acme/WEB", PRODUCTS)).toBe("acme/web");
+  });
+
+  test("returns null for a repository that the product does not have", () => {
+    expect(issueRepositoryIn(BLOG.id, "acme/other", PRODUCTS)).toBeNull();
+  });
+
+  test("returns null for a product with one repository", () => {
+    expect(issueRepositoryIn(NOTES.id, "acme/notes", PRODUCTS)).toBeNull();
+  });
+
+  test("returns null when no product is chosen", () => {
+    expect(issueRepositoryIn(null, "acme/web", PRODUCTS)).toBeNull();
   });
 });

@@ -934,6 +934,29 @@
   - リポジトリとラベルの組ごとに、30件のページを10ページまで読む
   - 上限に達したら、読んだところまでで終え、ログに残す
   - 値の SSOT は `src/server/main.ts` の `GH_ISSUES_PAGE_CAP` である
+- Issue の状態は、1回の問い合わせで、50件の ID を引く
+  - 閉じられた Issue の項目を中止にするために読む（[pipeline.md](./pipeline.md) の「Issue が閉じられたとき」）
+  - 50件を超えたら、50件ずつに分けて、続けて問い合わせる
+  - 値の SSOT は `src/server/infrastructure/gh/gh-issues.ts` の `STATE_CHUNK` である
+
+### Issue に書くコメントの上限
+
+- 1回の回に、Issue へ書くコメントは、10件までにする
+  - 超えた分は、記録を書かずに、次の回に回す
+- 続けて書く2つの間に、1秒を空ける
+- 値は、GitHub への返信の投稿と同じである
+  - 値の SSOT は、次の2つである
+    - `src/server/application/post-github-replies.ts` の `MAX_WRITES_PER_ROUND`
+    - 同じファイルの `WRITE_PAUSE_MS`
+- 書く回は、Issue を足す回と同じ見張り（5分ごと）である
+  - 新しい間隔は足さない
+- 足さなかった理由は、ラベルを付けた出来事が、断った時刻の24時間以内のときだけ書く
+  - 値の SSOT は `src/server/domain/issue-notice.ts` の `DECLINE_NOTICE_FRESH_MS` である
+- 決めてから24時間を過ぎても書けていない知らせは、書かずに、もう試さない
+  - 足したことの知らせは、書き終えたことにする
+  - 足さなかった理由の知らせは、知らせ終えた理由にしない
+  - 値の SSOT は、同じファイルの `NOTICE_EXPIRY_MS` である
+- 2つとも、設定にはしない
 
 ### 拡張リポジトリを新しく作る数の上限
 

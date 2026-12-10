@@ -1,21 +1,35 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, desc, eq, exists, inArray, isNull, not } from "drizzle-orm";
 
 import type {
   IssueIntakeStore,
   IssueRecord,
+  PendingNotice,
+  UnstartedIssueItem,
 } from "@/server/application/ports/issue-intake-store";
 import {
   isIssueDeclineReason,
   isIssueDisposition,
   type IssueDisposition,
 } from "@/server/domain/issue-intake";
+import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { githubIssues } from "@/server/infrastructure/db/schema";
+import {
+  githubIssueNotices,
+  githubIssues,
+  products,
+  repositories,
+  runs,
+  workItems,
+  workItemStatusChanges,
+} from "@/server/infrastructure/db/schema";
 import { insertWorkItem } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 // 記録に書く扱い。値は domain が決める。
 const ADDED: IssueDisposition = "added";
 const DECLINED: IssueDisposition = "declined";
+
+// Issue が閉じられたための中止の、履歴の理由。値は domain が決める(`StatusChangeReason`)。
+const ISSUE_CLOSED: StatusChangeReason = "issue_closed";
 
 // 1回の問い合わせに渡す ID の数。SQLite の変数の上限に、余裕を持って収める。
 const FIND_CHUNK = 500;
@@ -47,11 +61,45 @@ function toRecord(row: Row): IssueRecord {
  * SQLite に保存する `IssueIntakeStore` を作る。
  *
  * @param db `openDatabase` で開いた接続。
+ * @param report 読み戻せない行を知らせる先。同じ行は、直るまで1回だけ知らせる。
  * @returns Issue の扱いの保存先。
  */
 export function createSqliteIssueIntakeStore(
   db: AppDatabase,
+  report: (message: string) => void,
 ): IssueIntakeStore {
+  // 知らせた、読み戻せない行(Issue の ID)。回ごとに同じ行を知らせないため。直った行は忘れる。
+  const reported = new Set<string>();
+  // Issue のリポジトリが、今も、生きているプロダクトに登録されているか。GitHub の ID で見分ける。
+  // 外したリポジトリと、消したプロダクトの Issue には、知らせも中止もしない。ID を持たない登録の行は、見分けられないので、合わない。
+  const registered = () =>
+    exists(
+      db
+        .select({ id: repositories.id })
+        .from(repositories)
+        .innerJoin(products, eq(products.id, repositories.productId))
+        .where(
+          and(
+            eq(repositories.githubId, githubIssues.repositoryGithubId),
+            isNull(products.deletedAt),
+          ),
+        ),
+    );
+
+  // 足したことの知らせを、書き終えたと記録する。書いたときも、書かないと決めたときも、同じである。
+  const settleAdded = (issueId: string, at: Date) => {
+    db.update(githubIssues)
+      .set({ addedNoticeAt: at })
+      .where(
+        and(
+          eq(githubIssues.githubNodeId, issueId),
+          eq(githubIssues.disposition, ADDED),
+          isNull(githubIssues.addedNoticeAt),
+        ),
+      )
+      .run();
+  };
+
   return {
     findRecords(ids) {
       const records = new Map<string, IssueRecord>();
@@ -97,6 +145,7 @@ export function createSqliteIssueIntakeStore(
         labeledAt: decision.labeledAt,
         workItemId: null,
         decidedAt: decision.at,
+        declineNoticeDue: decision.notice,
       };
       // 作業項目にした記録は、書き換えない。書き換えるのは、断った記録だけである。
       db.insert(githubIssues)
@@ -107,6 +156,228 @@ export function createSqliteIssueIntakeStore(
           setWhere: eq(githubIssues.disposition, DECLINED),
         })
         .run();
+    },
+
+    listPendingNotices() {
+      const added = db
+        .select({
+          issueId: githubIssues.githubNodeId,
+          repository: githubIssues.repositoryFullName,
+          number: githubIssues.number,
+          workItemId: workItems.id,
+          workItemNumber: workItems.number,
+          decidedAt: githubIssues.decidedAt,
+        })
+        .from(githubIssues)
+        .innerJoin(workItems, eq(workItems.id, githubIssues.workItemId))
+        .where(
+          and(
+            eq(githubIssues.disposition, ADDED),
+            isNull(githubIssues.addedNoticeAt),
+            isNull(workItems.deletedAt),
+            registered(),
+          ),
+        )
+        .all()
+        .map((row) => ({
+          decidedAt: row.decidedAt,
+          notice: { kind: "added", ...row } satisfies PendingNotice,
+        }));
+      // 断った Issue のうち、知らせる理由で、その理由をまだ知らせていないもの。
+      // 理由を読み戻せない行は、飛ばして知らせる。1行のために、ほかの知らせを止めない。
+      const broken = new Set<string>();
+      const declined = db
+        .select({
+          issueId: githubIssues.githubNodeId,
+          repository: githubIssues.repositoryFullName,
+          number: githubIssues.number,
+          reason: githubIssues.declineReason,
+          decidedAt: githubIssues.decidedAt,
+        })
+        .from(githubIssues)
+        .where(
+          and(
+            eq(githubIssues.disposition, DECLINED),
+            eq(githubIssues.declineNoticeDue, true),
+            registered(),
+            not(
+              exists(
+                db
+                  .select({ id: githubIssueNotices.githubNodeId })
+                  .from(githubIssueNotices)
+                  .where(
+                    and(
+                      eq(
+                        githubIssueNotices.githubNodeId,
+                        githubIssues.githubNodeId,
+                      ),
+                      eq(githubIssueNotices.reason, githubIssues.declineReason),
+                    ),
+                  ),
+              ),
+            ),
+          ),
+        )
+        .all()
+        .flatMap((row) => {
+          const { reason } = row;
+          if (reason === null || !isIssueDeclineReason(reason)) {
+            broken.add(row.issueId);
+            if (!reported.has(row.issueId)) {
+              reported.add(row.issueId);
+              report(
+                `Invalid github issue row ${row.issueId}: declineReason invalid_value`,
+              );
+            }
+            return [];
+          }
+          return [
+            {
+              decidedAt: row.decidedAt,
+              notice: {
+                kind: "declined",
+                ...row,
+                reason,
+              } satisfies PendingNotice,
+            },
+          ];
+        });
+      for (const id of reported) {
+        if (!broken.has(id)) reported.delete(id);
+      }
+      // 決めた時刻の古い順に並べる。同じ時刻なら、Issue の ID の順にする。
+      return [...added, ...declined]
+        .sort(
+          (a, b) =>
+            a.decidedAt.getTime() - b.decidedAt.getTime() ||
+            a.notice.issueId.localeCompare(b.notice.issueId),
+        )
+        .map(({ notice }) => notice);
+    },
+
+    markNoticed(notice, at) {
+      if (notice.kind === "added") {
+        settleAdded(notice.issueId, at);
+        return;
+      }
+      // 書いている間に、別の理由で断り直されていたら、記録しない。その理由は、まだ知らせていない。
+      db.transaction(
+        (tx) => {
+          const current = tx
+            .select({ reason: githubIssues.declineReason })
+            .from(githubIssues)
+            .where(
+              and(
+                eq(githubIssues.githubNodeId, notice.issueId),
+                eq(githubIssues.disposition, DECLINED),
+              ),
+            )
+            .get();
+          if (current?.reason !== notice.reason) return;
+          tx.insert(githubIssueNotices)
+            .values({
+              githubNodeId: notice.issueId,
+              reason: notice.reason,
+              noticedAt: at,
+            })
+            .onConflictDoNothing()
+            .run();
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    markSkipped(notice, at) {
+      if (notice.kind === "added") {
+        // 足したことの知らせは、書き終えたときと同じに、時刻を書く。書かない知らせは、その知らせが1回きりだから。
+        settleAdded(notice.issueId, at);
+        return;
+      }
+      // 断った理由の知らせは、記録を書かず、知らせる印だけを下ろす。理由は、知らせ終えていない。
+      // 書いている間に別の理由で断り直されていたら、その理由の印は、下ろさない。
+      db.update(githubIssues)
+        .set({ declineNoticeDue: false })
+        .where(
+          and(
+            eq(githubIssues.githubNodeId, notice.issueId),
+            eq(githubIssues.disposition, DECLINED),
+            eq(githubIssues.declineReason, notice.reason),
+          ),
+        )
+        .run();
+    },
+
+    listUnstartedItems() {
+      // 状態ごとに引き、状態の値をそのまま付ける。決まった2つの値だけを、型のまま持つため。
+      const unstarted = (status: UnstartedIssueItem["status"]) =>
+        db
+          .select({
+            issueId: githubIssues.githubNodeId,
+            repository: githubIssues.repositoryFullName,
+            number: githubIssues.number,
+            workItemId: workItems.id,
+            position: workItems.position,
+          })
+          .from(githubIssues)
+          .innerJoin(workItems, eq(workItems.id, githubIssues.workItemId))
+          .where(
+            and(
+              eq(githubIssues.disposition, ADDED),
+              isNull(workItems.deletedAt),
+              eq(workItems.status, status),
+              registered(),
+              not(
+                exists(
+                  db
+                    .select({ id: runs.id })
+                    .from(runs)
+                    .where(eq(runs.workItemId, workItems.id)),
+                ),
+              ),
+              not(
+                exists(
+                  db
+                    .select({ id: workItemStatusChanges.id })
+                    .from(workItemStatusChanges)
+                    .where(
+                      and(
+                        eq(workItemStatusChanges.workItemId, workItems.id),
+                        eq(workItemStatusChanges.reason, ISSUE_CLOSED),
+                      ),
+                    ),
+                ),
+              ),
+            ),
+          )
+          .all()
+          .map(({ position, ...row }) => ({
+            position,
+            item: { ...row, status } satisfies UnstartedIssueItem,
+          }));
+      // 作業項目の並び順に返す。並び順が同じなら、作業項目の ID の順にする。
+      return [...unstarted("todo"), ...unstarted("on_hold")]
+        .sort(
+          (a, b) =>
+            a.position - b.position ||
+            a.item.workItemId.localeCompare(b.item.workItemId),
+        )
+        .map(({ item }) => item);
+    },
+
+    wasCanceledForClosedIssue(workItemId) {
+      const last = db
+        .select({ reason: workItemStatusChanges.reason })
+        .from(workItemStatusChanges)
+        .where(
+          and(
+            eq(workItemStatusChanges.workItemId, workItemId),
+            eq(workItemStatusChanges.toStatus, "canceled"),
+          ),
+        )
+        .orderBy(desc(workItemStatusChanges.id))
+        .limit(1)
+        .get();
+      return last?.reason === ISSUE_CLOSED;
     },
 
     addItem({ item, issue, labeledAt, at }) {

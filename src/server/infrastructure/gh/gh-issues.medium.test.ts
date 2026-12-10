@@ -895,3 +895,261 @@ describe("createLabel", () => {
     expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
   });
 });
+
+describe("commentOnIssue", () => {
+  const COMMENT_OK = JSON.stringify({
+    data: {
+      addComment: {
+        commentEdge: {
+          node: {
+            id: "IC_posted",
+            databaseId: 56,
+            url: "https://github.com/acme/blog/issues/7#issuecomment-56",
+          },
+        },
+      },
+    },
+  });
+
+  // 標準入力も控える偽の gh。コメントは、標準入力の JSON で渡すため。
+  function fakeWriter(stdout: string, exitCode = 0): string {
+    writeFileSync(join(folder, "out"), stdout);
+    const path = join(folder, "gh");
+    writeFileSync(
+      path,
+      [
+        "#!/bin/sh",
+        `dir='${folder}'`,
+        'echo x >> "$dir/count"',
+        'printf \'%s\\0\' "$@" > "$dir/args"',
+        'cat > "$dir/stdin"',
+        'cat "$dir/out"',
+        `exit ${exitCode}`,
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    return path;
+  }
+
+  function sentRequest(): unknown {
+    return JSON.parse(readFileSync(join(folder, "stdin"), "utf8"));
+  }
+
+  test("writes the body with the id of the Issue as the subject", async () => {
+    const command = fakeWriter(COMMENT_OK);
+
+    await issues(command).commentOnIssue({ issueId: "I_kwDO7", body: "Hi" });
+
+    expect(sentRequest()).toMatchObject({
+      variables: { subject: "I_kwDO7", body: "Hi" },
+    });
+  });
+
+  test("asks gh to read the request from the standard input", async () => {
+    const command = fakeWriter(COMMENT_OK);
+
+    await issues(command).commentOnIssue({ issueId: "I_kwDO7", body: "Hi" });
+
+    expect(
+      readFileSync(join(folder, "args"), "utf8").split("\0").slice(0, -1),
+    ).toEqual(["api", "graphql", "--input", "-"]);
+  });
+
+  test("returns the written comment", async () => {
+    const command = fakeWriter(COMMENT_OK);
+
+    const answer = await issues(command).commentOnIssue({
+      issueId: "I_kwDO7",
+      body: "Hi",
+    });
+
+    expect(answer).toEqual({
+      ok: true,
+      comment: {
+        nodeId: "IC_posted",
+        url: "https://github.com/acme/blog/issues/7#issuecomment-56",
+      },
+    });
+  });
+
+  test("does not call gh for an id that is not a node id", async () => {
+    const command = fakeWriter(COMMENT_OK);
+
+    await issues(command).commentOnIssue({ issueId: "a b", body: "Hi" });
+
+    expect(existsSync(join(folder, "count"))).toBe(false);
+  });
+
+  test("returns that it was rejected when GitHub refuses the comment", async () => {
+    const command = fakeWriter(
+      JSON.stringify({ errors: [{ type: "FORBIDDEN" }] }),
+      1,
+    );
+
+    const answer = await issues(command).commentOnIssue({
+      issueId: "I_kwDO7",
+      body: "Hi",
+    });
+
+    expect(answer).toEqual({ ok: false, outcome: "rejected" });
+  });
+});
+
+describe("readIssueStates", () => {
+  function states(nodes: unknown[]) {
+    return { json: { data: { nodes } } };
+  }
+
+  test("reads whether each Issue is open or closed", async () => {
+    const command = fakeGh([
+      states([
+        { __typename: "Issue", id: "I_1", state: "OPEN" },
+        { __typename: "Issue", id: "I_2", state: "CLOSED" },
+      ]),
+    ]);
+
+    const answer = await issues(command).readIssueStates(["I_1", "I_2"]);
+
+    expect(answer).toEqual({
+      ok: true,
+      value: new Map([
+        ["I_1", "open"],
+        ["I_2", "closed"],
+      ]),
+    });
+  });
+
+  test("passes the IDs as variables with -f, not in the text of the query", async () => {
+    const command = fakeGh([states([])]);
+
+    await issues(command).readIssueStates(["I_1", "I_2"]);
+
+    expect(argsOf(1).filter((arg) => arg.startsWith("ids[]="))).toEqual([
+      "ids[]=I_1",
+      "ids[]=I_2",
+    ]);
+  });
+
+  test("does not put an ID in the query", async () => {
+    const command = fakeGh([states([])]);
+
+    await issues(command).readIssueStates(["I_1"]);
+
+    expect(
+      argsOf(1)
+        .find((arg) => arg.startsWith("query="))
+        ?.includes("I_1"),
+    ).toBe(false);
+  });
+
+  test("asks for the state of Issues only", async () => {
+    const command = fakeGh([states([])]);
+
+    await issues(command).readIssueStates(["I_1"]);
+
+    expect(argsOf(1)).toContain(
+      "query=query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on Issue { id state } } }",
+    );
+  });
+
+  test("reads in batches of 50 IDs", async () => {
+    const command = fakeGh([states([]), states([]), states([])]);
+    const ids = Array.from({ length: 120 }, (_, index) => `I_${index}`);
+
+    await issues(command).readIssueStates(ids);
+
+    expect(calls()).toBe(3);
+  });
+
+  test("puts the answers of all batches together", async () => {
+    const ids = Array.from({ length: 51 }, (_, index) => `I_${index}`);
+    const command = fakeGh([
+      states(
+        ids
+          .slice(0, 50)
+          .map((id) => ({ __typename: "Issue", id, state: "OPEN" })),
+      ),
+      states([{ __typename: "Issue", id: "I_50", state: "CLOSED" }]),
+    ]);
+
+    const answer = await issues(command).readIssueStates(ids);
+
+    expect(answer.ok && answer.value.size).toBe(51);
+  });
+
+  test("does not call gh when there is no ID", async () => {
+    const command = fakeGh([]);
+
+    await issues(command).readIssueStates([]);
+
+    expect(calls()).toBe(0);
+  });
+
+  test("leaves out a node that is not an Issue", async () => {
+    const command = fakeGh([
+      states([
+        { __typename: "PullRequest", id: "PR_1" },
+        { __typename: "Issue", id: "I_2", state: "CLOSED" },
+      ]),
+    ]);
+
+    const answer = await issues(command).readIssueStates(["PR_1", "I_2"]);
+
+    expect(answer.ok && [...answer.value.keys()]).toEqual(["I_2"]);
+  });
+
+  test("leaves out an Issue that GitHub could not find", async () => {
+    const command = fakeGh([
+      {
+        exitCode: 1,
+        json: {
+          data: {
+            nodes: [null, { __typename: "Issue", id: "I_2", state: "OPEN" }],
+          },
+          errors: [{ type: "NOT_FOUND", path: ["nodes", 0] }],
+        },
+      },
+    ]);
+
+    const answer = await issues(command).readIssueStates(["I_1", "I_2"]);
+
+    expect(answer.ok && [...answer.value.keys()]).toEqual(["I_2"]);
+  });
+
+  test("leaves out an Issue with a state that it does not know", async () => {
+    const command = fakeGh([
+      states([{ __typename: "Issue", id: "I_1", state: "MERGED" }]),
+    ]);
+
+    const answer = await issues(command).readIssueStates(["I_1"]);
+
+    expect(answer.ok && answer.value.size).toBe(0);
+  });
+
+  test("fails for an answer in a shape that it does not know", async () => {
+    const command = fakeGh([{ json: { data: {} } }]);
+
+    expect(await issues(command).readIssueStates(["I_1"])).toEqual({
+      ok: false,
+      failure: "gh_unexpected",
+    });
+  });
+
+  test("fails for an ID that is not a node ID", async () => {
+    const command = fakeGh([states([])]);
+
+    expect(await issues(command).readIssueStates(["a b"])).toEqual({
+      ok: false,
+      failure: "gh_unexpected",
+    });
+  });
+
+  test("fails when gh asks for a login", async () => {
+    const command = fakeGh([{ exitCode: 4, stderr: "gh auth login" }]);
+
+    expect(await issues(command).readIssueStates(["I_1"])).toEqual({
+      ok: false,
+      failure: "gh_unauthenticated",
+    });
+  });
+});

@@ -558,6 +558,8 @@ export function toDetailResponse(item: WorkItemDetail) {
             number: item.issue.number,
             url: item.issue.url,
           },
+    // 中止の項目の、ファクトリーが決めた理由(`issue_closed`)。ほかは null。画面と CLI が、中止の理由を出す。MCP の入口には出さない。
+    cancelReason: item.cancelReason,
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null

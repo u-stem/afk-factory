@@ -324,10 +324,16 @@ export function useEditWorkItemForm(
     },
     setDescription: (description: string) => change({ description }),
     // リポジトリは、選んでいたプロダクトのものなので、保存したプロダクトに戻すとき以外は未定に戻す。
+    // ただし、Issue から足した項目は、選んだプロダクトが元の Issue のリポジトリを登録していれば、それを選んだ状態にする。
     setProduct: (productId: string | null) =>
       change({
         productId,
-        repository: repositoryForProduct(productId, baseline),
+        repository: repositoryForProduct(
+          productId,
+          baseline,
+          item.issue,
+          products,
+        ),
       }),
     setRepository: (repository: string | null) => change({ repository }),
     focusTitle: () => focusField("title"),

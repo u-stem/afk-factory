@@ -1371,3 +1371,37 @@ describe("0061_add_input_requests", () => {
     ).toEqual([["runs_continues_run_id_idx"]]);
   });
 });
+
+describe("0063_backfill_issue_added_notice", () => {
+  const FILE = "0063_backfill_issue_added_notice.sql";
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    db.run(
+      `INSERT INTO github_issues (github_node_id, repository_full_name, repository_github_id, number, url, disposition, decline_reason, decided_at)
+       VALUES ('I_added', 'acme/blog', 'R_1', 1, 'https://github.com/acme/blog/issues/1', 'added', NULL, 1000),
+              ('I_declined', 'acme/blog', 'R_1', 2, 'https://github.com/acme/blog/issues/2', 'declined', 'label_missing', 2000)`,
+    );
+    runMigration(FILE);
+  });
+
+  test("treats the notice of an Issue added before as settled at the time it was added", () => {
+    expect(
+      db
+        .query(
+          "SELECT added_notice_at FROM github_issues WHERE github_node_id = 'I_added'",
+        )
+        .values(),
+    ).toEqual([[1000]]);
+  });
+
+  test("leaves the notice of a declined Issue empty", () => {
+    expect(
+      db
+        .query(
+          "SELECT added_notice_at FROM github_issues WHERE github_node_id = 'I_declined'",
+        )
+        .values(),
+    ).toEqual([[null]]);
+  });
+});

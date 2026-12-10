@@ -179,6 +179,8 @@ function setUp(
     conflictingRunIds?: readonly string[];
     /** 記録が結んでいる、元の Issue。省くと、結んでいない。 */
     issue?: IssueLocation;
+    /** 項目が最後に中止へ移ったのが、Issue が閉じられたためか。省くと、違う。 */
+    canceledForClosedIssue?: boolean;
     /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。省くと、始められる。 */
     automatedIdle?: ReturnType<
       Parameters<typeof createGetWorkItem>[0]["automatedIdle"]
@@ -226,7 +228,10 @@ function setUp(
           (product) => product.id === id,
         ),
     },
-    issues: { findByWorkItem: () => intake.issue },
+    issues: {
+      findByWorkItem: () => intake.issue,
+      wasCanceledForClosedIssue: () => intake.canceledForClosedIssue === true,
+    },
     runs: {
       listByWorkItem: () => [
         ...newer,
@@ -300,6 +305,7 @@ describe("createGetWorkItem", () => {
       changeRequest: null,
       pullRequestConflicting: false,
       issue: null,
+      cancelReason: null,
     });
   });
 
@@ -332,6 +338,33 @@ describe("createGetWorkItem", () => {
     });
 
     expect(getWorkItem("id-1")?.issue).toBeNull();
+  });
+
+  test("tells that a canceled item was canceled because its Issue was closed", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, source: "github_issue", status: "canceled" },
+      undefined,
+      null,
+      undefined,
+      [],
+      { issue: ISSUE, canceledForClosedIssue: true },
+    );
+
+    expect(getWorkItem("id-1")?.cancelReason).toBe("issue_closed");
+  });
+
+  test("gives no reason for a canceled item that a person canceled", () => {
+    const getWorkItem = setUp({ ...ITEM, status: "canceled" });
+
+    expect(getWorkItem("id-1")?.cancelReason).toBeNull();
+  });
+
+  test("gives no reason for an item that is not canceled, also when it was canceled before", () => {
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      canceledForClosedIssue: true,
+    });
+
+    expect(getWorkItem("id-1")?.cancelReason).toBeNull();
   });
 
   test("fills the queued change request", () => {
