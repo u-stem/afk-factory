@@ -62,8 +62,13 @@ const SEALED = "6".repeat(40);
 // 利用者の git の名前とメールアドレス。きれいなマージのコミットの作者になる。
 const IDENTITY: MergeIdentity = { name: "Reviewer", email: "r@example.com" };
 // きれいなマージのコミットの生のオブジェクト。
-const COMMIT_OBJECT =
-  "tree abc\nauthor Reviewer <r@example.com> 0 +0000\n\nMerge";
+const COMMIT_OBJECT = [
+  "tree abc",
+  "author Reviewer <r@example.com> 0 +0000",
+  "committer Reviewer <r@example.com> 0 +0000",
+  "",
+  "Merge",
+].join("\n");
 // 準備の fetch が返す、既定のブランチの先頭。
 const TARGET = "e".repeat(40);
 // 人が既定のブランチを PR のブランチに取り込んだ後の、PR の基点。
@@ -3829,8 +3834,26 @@ describe("publishing a conflict resolution", () => {
 
       expect([world.objectReads, world.objectScans]).toEqual([
         [SEALED],
-        [{ title: "", body: COMMIT_OBJECT, signal: expect.anything() }],
+        [
+          {
+            title: "",
+            body: `${COMMIT_OBJECT}\nReviewer\nr\nexample.com`,
+            signal: expect.anything(),
+          },
+        ],
       ]);
+    });
+
+    test("pushes nothing when the author of the merge commit cannot be read from its object", async () => {
+      const world = setUp({ ...RESOLVED, commitObject: "tree abc\n\nMerge" });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.objectScans,
+        world.pushes,
+      ]).toEqual(["leak_scan_failed", [], []]);
     });
 
     test("pushes nothing when the object of the merge commit holds a secret", async () => {

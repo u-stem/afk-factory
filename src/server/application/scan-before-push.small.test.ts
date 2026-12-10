@@ -175,16 +175,70 @@ describe("scanPullRequestText", () => {
 });
 
 describe("scanMergeCommit", () => {
-  const OBJECT = "tree abc\nauthor A <a@example.com> 0 +0000\n\nMerge";
+  const OBJECT = [
+    "tree abc",
+    "author Ann <ann@example.com> 0 +0000",
+    "committer Ann <ann@example.com> 0 +0000",
+    "",
+    "Merge",
+  ].join("\n");
 
   test("scans the whole raw object as text with the stop signal of the flow", async () => {
     const { leaks, stop, textInputs } = setUp();
 
     await scanMergeCommit(leaks, stop, OBJECT);
 
-    expect(textInputs).toEqual([
-      { title: "", body: OBJECT, signal: stop.signal },
-    ]);
+    expect(textInputs.map((input) => input.signal)).toEqual([stop.signal]);
+  });
+
+  test("scans the raw object first in the text", async () => {
+    const { leaks, stop, textInputs } = setUp();
+
+    await scanMergeCommit(leaks, stop, OBJECT);
+
+    expect(textInputs[0]?.body.startsWith(`${OBJECT}\n`)).toBe(true);
+  });
+
+  test("adds the name, the local part and the domain on their own lines", async () => {
+    const { leaks, stop, textInputs } = setUp();
+
+    await scanMergeCommit(leaks, stop, OBJECT);
+
+    expect(textInputs[0]?.body.slice(OBJECT.length + 1)).toBe(
+      "Ann\nann\nexample.com",
+    );
+  });
+
+  test("scans the parts as read from the headers of the object", async () => {
+    const { leaks, stop, textInputs } = setUp();
+    const object = OBJECT.replaceAll("ann@example.com", "x@host.test");
+
+    await scanMergeCommit(leaks, stop, object);
+
+    expect(textInputs[0]?.body.endsWith("\nAnn\nx\nhost.test")).toBe(true);
+  });
+
+  test("leaves the title empty", async () => {
+    const { leaks, stop, textInputs } = setUp();
+
+    await scanMergeCommit(leaks, stop, OBJECT);
+
+    expect(textInputs[0]?.title).toBe("");
+  });
+
+  test("returns unscanned without scanning when the headers cannot be read", async () => {
+    const { leaks, stop, textInputs } = setUp();
+
+    const verdict = await scanMergeCommit(leaks, stop, "tree abc\n\nMerge");
+
+    expect({ verdict, scans: textInputs.length }).toEqual({
+      verdict: {
+        kind: "unscanned",
+        detail:
+          "could not read the author and the committer from the merge commit",
+      },
+      scans: 0,
+    });
   });
 
   test("returns clean when nothing is found", async () => {
