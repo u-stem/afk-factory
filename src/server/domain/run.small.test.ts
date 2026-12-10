@@ -168,6 +168,14 @@ describe("run value guards", () => {
 
 const SIGNED = `feat: add search\n\n${COMMIT_TRAILER}`;
 
+describe("COMMIT_TRAILER", () => {
+  test("names the factory as the co-author", () => {
+    expect(COMMIT_TRAILER).toBe(
+      "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
+    );
+  });
+});
+
 describe("hasCommitTrailer", () => {
   test.each([
     ["the trailer as the last line", SIGNED, true],
@@ -178,6 +186,11 @@ describe("hasCommitTrailer", () => {
     ],
     ["no trailer", "feat: add search", false],
     ["the trailer inside a line", `feat: add ${COMMIT_TRAILER}`, false],
+    [
+      "the line that named Claude",
+      "feat: add search\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
+      false,
+    ],
   ])(
     "says whether the message has the trailer line (%s)",
     (_case, message, expected) => {

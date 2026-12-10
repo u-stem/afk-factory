@@ -330,7 +330,7 @@ describe("readCommitObject", () => {
 });
 
 describe("the pull request after a conflict resolution", () => {
-  const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+  const TRAILER = "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>";
 
   test("lists the commits of the pull request, with the merge commit that has two parents, along the first parent only", async () => {
     writeFileSync(

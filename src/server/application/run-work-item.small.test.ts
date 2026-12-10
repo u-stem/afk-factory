@@ -63,7 +63,7 @@ const WRITTEN_SKIP = {
   stage: "repository",
   sha: SHA,
 } as const;
-const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+const TRAILER = "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>";
 const RUNS_DIR = "/data/runs";
 const WORKTREE = "/data/runs/run-1/worktree";
 const SCHEMA = '{"type":"object"}';

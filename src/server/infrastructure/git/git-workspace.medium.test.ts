@@ -1600,7 +1600,7 @@ describe("commitsBetween", () => {
     const second = commitIn(
       path,
       { "b.txt": "b\n" },
-      "feat: add b\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
+      "feat: add b\n\nCo-Authored-By: afk-factory <noreply@afk-factory.invalid>",
     );
 
     expect(await workspace().commitsBetween(FULL_NAME, sha, second)).toEqual([
@@ -1608,7 +1608,7 @@ describe("commitsBetween", () => {
       {
         sha: second,
         message:
-          "feat: add b\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
+          "feat: add b\n\nCo-Authored-By: afk-factory <noreply@afk-factory.invalid>",
       },
     ]);
   });
@@ -1842,7 +1842,7 @@ describe("mergeBase", () => {
 
 describe("pullRequestCommits", () => {
   const SIGNED =
-    "feat: add a\n\nCo-Authored-By: Claude <noreply@anthropic.com>";
+    "feat: add a\n\nCo-Authored-By: afk-factory <noreply@afk-factory.invalid>";
 
   // origin の参照 `ref` に、`parents` を親に持つコミットを足し、その SHA を返す。木は最初の親のものを使う。
   function commitOnOriginRef(

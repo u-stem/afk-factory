@@ -73,7 +73,7 @@ const COMMIT_OBJECT = [
 const TARGET = "e".repeat(40);
 // 人が既定のブランチを PR のブランチに取り込んだ後の、PR の基点。
 const MERGED = "9".repeat(40);
-const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+const TRAILER = "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>";
 const BRANCH = "feature/afk-12";
 const WORKTREE = "/data/runs/run-1/worktree";
 const PR_URL = "https://github.com/acme/blog/pull/7";
