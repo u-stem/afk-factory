@@ -9,6 +9,7 @@ import {
   extensionSaveErrors,
   issueLabelFailureMessages,
   nameSaveFailureErrors,
+  nameSaveFailureMessages,
   repositorySaveErrors,
 } from "@/client/features/products/lib/product-errors";
 
@@ -231,4 +232,25 @@ describe("issueLabelFailureMessages", () => {
       expect(messages).toEqual({ field: undefined, form: message });
     },
   );
+});
+
+describe("nameSaveFailureMessages", () => {
+  test("puts a rule error under the field", () => {
+    const messages = nameSaveFailureMessages({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "name", code: "required" }],
+    });
+
+    expect(messages).toEqual({ field: "入力してください。", form: undefined });
+  });
+
+  test("puts a failure that belongs to no field near the save action", () => {
+    const messages = nameSaveFailureMessages({ ok: false, reason: "network" });
+
+    expect(messages).toEqual({
+      field: undefined,
+      form: "サーバーに接続できませんでした。もう一度お試しください。",
+    });
+  });
 });

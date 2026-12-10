@@ -107,6 +107,19 @@ export function issueLabelFailureMessages(
   return { field: undefined, form: connectionFailureMessage(failure.reason) };
 }
 
+/**
+ * 名前の保存の失敗を、欄の下と、保存の操作の近くに出す文にする。
+ *
+ * @param failure 追加か改名の API の失敗。
+ * @returns 欄のエラーなら欄の下の文を、そうでなければ保存の操作の近くに出す文を持つ値。
+ */
+export function nameSaveFailureMessages(
+  failure: NameSaveFailure,
+): SingleFieldMessages {
+  const { fields, form } = nameSaveFailureErrors(failure);
+  return { field: fields.name, form };
+}
+
 // gh でログインしていないときの文。リポジトリの欄のエラーと、候補の一覧の中に出す。
 const GH_UNAUTHENTICATED_MESSAGE =
   "gh でログインできていません。gh auth login でログインしてから、もう一度お試しください。";
