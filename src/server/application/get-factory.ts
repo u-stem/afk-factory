@@ -26,7 +26,11 @@ import type { PullRequestConflicts } from "@/server/application/pull-request-con
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import type { RunControl } from "@/server/application/run-control";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
-import type { StartBlocks } from "@/server/application/start-blocks";
+import {
+  startBlockKind,
+  type StartBlocks,
+} from "@/server/application/start-blocks";
+import { automatedWorkIdle } from "@/server/application/start-conditions";
 import type {
   StartIdleReason,
   StartState,
@@ -257,17 +261,28 @@ export function createGetFactory(deps: {
   }
 
   // 衝突の解消の依頼が、この PR に並んでいて、始まるか。始まる依頼は、解消を待てばよいので、人の出番にしない。
-  // 人が頼んだ中身を持てば、自動進行によらず始まる。ファクトリーが並べた依頼(`auto_conflict`)だけなら、自動進行が入っているときだけ始まる。
+  // 人が頼んだ中身を持てば、自動進行にも使用率にもよらず始まる。利用の上限が解けるのを待つ依頼も、人が頼んだものなので、始まるものとして数える。
+  // ファクトリーが並べた依頼(`auto_conflict`)だけなら、人が頼んでいない作業の決め(`automatedWorkIdle`)に従う。
+  // 自動進行が切れているか、使用率が高いか、利用の上限か、リポジトリを使えない印があれば、いつ始まるか分からないので、始まらないものとして数える。
   function resolutionWillStart(
     workItemId: string,
     originRunId: string,
-    autoRun: boolean,
+    automatedIdle: ReturnType<typeof automatedWorkIdle>,
   ): boolean {
     const queued = deps.changeRequests.findQueued(workItemId);
+    if (
+      queued?.originRunId !== originRunId ||
+      !asksToResolveConflict(queued.entries)
+    ) {
+      return false;
+    }
+    if (queued.entries.some((entry) => isHumanEntryKind(entry.kind))) {
+      return true;
+    }
+    const block = deps.blocks.get(workItemId);
     return (
-      queued?.originRunId === originRunId &&
-      asksToResolveConflict(queued.entries) &&
-      (autoRun || queued.entries.some((entry) => isHumanEntryKind(entry.kind)))
+      automatedIdle === undefined &&
+      (block === undefined || startBlockKind(block) !== "access")
     );
   }
 
@@ -291,14 +306,16 @@ export function createGetFactory(deps: {
   // 衝突の解消の依頼が並んでいて、始まるときは含めない。始まらないとき(自動進行が切れて待っているときなど)は、含める。
   // 初期設定の項目も含める。初期設定の PR も衝突しうるので、`inReviewPullRequests` は使わない。
   // `listInReview` は確認待ちの項目だけを返す。印は5分おきにしか外れないので、確認待ちを離れた項目を、ここで外す。
-  function conflictingPullRequests(autoRun: boolean) {
+  function conflictingPullRequests(
+    automatedIdle: ReturnType<typeof automatedWorkIdle>,
+  ) {
     const seen = new Set<string>();
     return deps.runs.listInReview().flatMap((run) => {
       // 新しい順に並ぶので、項目ごとに最新の実行を、今の PR を作った実行とする。
       if (seen.has(run.workItemId)) return [];
       seen.add(run.workItemId);
       return deps.conflicts.has(run.id) &&
-        !resolutionWillStart(run.workItemId, run.id, autoRun)
+        !resolutionWillStart(run.workItemId, run.id, automatedIdle)
         ? [{ originRunId: run.id, workItemId: run.workItemId }]
         : [];
     });
@@ -351,7 +368,14 @@ export function createGetFactory(deps: {
         pausedIntakes: pausedIntakes(),
         heldReplies: deps.posts.listHeld(),
         reportedRuns: deps.runs.listReported(),
-        conflictingPullRequests: conflictingPullRequests(settings.autoRun),
+        conflictingPullRequests: conflictingPullRequests(
+          automatedWorkIdle({
+            rateLimit: deps.status.lastRateLimit(),
+            settings,
+            paused,
+            now: deps.clock.now(),
+          }),
+        ),
         workItems: deps.workItems,
       }),
       nextPullRequestCheckAtMs: deps.pullRequestSchedule.nextAtMs(),

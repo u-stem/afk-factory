@@ -159,6 +159,8 @@ type Options = {
   queued?: ChangeRequest;
   /** 自動進行が入っているか。省くと、設定の既定。 */
   autoRun?: boolean;
+  /** リポジトリを使ってはいけない印を付けた作業項目の ID。 */
+  accessBlocked?: readonly string[];
   /** 項目がないか、消えているとき。 */
   noItem?: boolean;
   /** 実行の流れが動いているとき。 */
@@ -203,6 +205,9 @@ function setUp(options: Options = {}) {
     reason: "missing_config",
     repository: "acme/web",
   });
+  for (const workItemId of options.accessBlocked ?? []) {
+    blocks.set(workItemId, { reason: "no_push", repository: "acme/web" });
+  }
   const getFactory = createGetFactory({
     settings: {
       get: () => ({
@@ -879,6 +884,59 @@ describe("createGetFactory", () => {
         });
 
         expect((await getFactory()).attention).toEqual([]);
+      });
+
+      describe("an automatic request that cannot start although auto run is on", () => {
+        // 週の枠が、新しく着手しない使用率を超えている。解除はまだ先。
+        const OVER_THRESHOLD: RateLimitInfo = {
+          status: "allowed_warning",
+          resetsAt: null,
+          limitType: "seven_day",
+          windows: [{ key: "seven_day", utilization: 0.99, resetsAt: LATER }],
+        };
+
+        test.each<[string, Partial<Parameters<typeof setUp>[0]>]>([
+          ["the usage threshold is reached", { usage: OVER_THRESHOLD }],
+          ["the usage limit holds", { usage: REJECTED_USAGE }],
+          [
+            "a run paused by the usage limit holds",
+            { usage: null, pausedRuns: [LIMITED] },
+          ],
+          ["the repository cannot be used", { accessBlocked: ["item-1"] }],
+        ])("lists the conflict while %s", async (_case, options) => {
+          const { getFactory } = setUp({
+            ...CONFLICTING,
+            autoRun: true,
+            queued: queuedWith("auto_conflict"),
+            ...options,
+          });
+
+          expect(kinds((await getFactory()).attention)).toContain(
+            "pull_request_conflicting",
+          );
+        });
+
+        test("lists nothing once the usage allows", async () => {
+          const { getFactory } = setUp({
+            ...CONFLICTING,
+            autoRun: true,
+            queued: queuedWith("auto_conflict"),
+            usage: USAGE,
+          });
+
+          expect((await getFactory()).attention).toEqual([]);
+        });
+
+        test("lists nothing for a request of a human above the usage threshold, because it starts anyway", async () => {
+          const { getFactory } = setUp({
+            ...CONFLICTING,
+            autoRun: true,
+            queued: queuedWith("auto_conflict", "conflict"),
+            usage: OVER_THRESHOLD,
+          });
+
+          expect((await getFactory()).attention).toEqual([]);
+        });
       });
 
       test("lists the conflict for an automatic request that waits while auto run is off", async () => {
