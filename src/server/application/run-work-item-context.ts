@@ -49,7 +49,11 @@ export type RunWorkItemDeps = {
     RunRepository,
     "findById" | "update" | "lastPushedSha" | "targetShas"
   >;
-  readonly workItems: Pick<WorkItemRepository, "findById" | "setStatus">;
+  /** `parkForInput` は、行き詰まった実行を、作業を残して入力待ちにする。 */
+  readonly workItems: Pick<
+    WorkItemRepository,
+    "findById" | "setStatus" | "parkForInput"
+  >;
   /** 続きの実行が、受けた止まりを読む。PR の記録が、人の入力の回数を数える。 */
   readonly inputRequests: Pick<
     InputRequestRepository,

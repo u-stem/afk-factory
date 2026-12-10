@@ -1,3 +1,4 @@
+import { gatherFacts } from "@/server/application/input-request-facts";
 import { ExtensionWriteError } from "@/server/application/ports/extension-store";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
@@ -63,9 +64,11 @@ import {
   extensionIssueText,
 } from "@/server/domain/extension-issue";
 import type { GitIdentity } from "@/server/domain/git-identity";
+import { toAgentMessage } from "@/server/domain/input-request";
 import {
   finishedPreparing,
   isContinuation,
+  isParkableStop,
   isRevision,
   rangeBaseOf,
   workTreeOwnerId,
@@ -120,6 +123,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
     if (run?.result !== "running") return;
     const stop = deps.control.begin(run.id);
     const workspace: { current: Workspace } = { current: null };
+    const lastMessage: { current: string | null } = { current: null };
     try {
       const item = deps.workItems.findById(run.workItemId);
       if (item?.status !== "running") {
@@ -132,6 +136,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
         stop,
         settings: deps.settings.get(),
         workspace,
+        lastMessage,
       };
       // 準備を終えた実行は、続きから進める。準備の途中で止まった実行は、準備からやり直す。
       // 修正の実行の準備は、毎回、PR のブランチの先頭から始める(`prepareRevision`)。
@@ -154,7 +159,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
       // 合図を確かめた直後で、間に await がないので、ここでは投げない。
       stop.enterCritical();
       // 終わりを取った後なので、利用者の一時停止と中止は、一時停止を書き終えるまで 409 になる。
-      await settle(deps, run, workspace.current, error);
+      await settle(deps, run, workspace.current, lastMessage.current, error);
     } finally {
       stop.end();
     }
@@ -605,6 +610,9 @@ async function openSession(
       extensions,
       logFile: `${runDir}/agent.jsonl`,
       stop,
+      onWorkCompleted: (resultText) => {
+        flow.lastMessage.current = resultText;
+      },
     }),
   };
 }
@@ -723,11 +731,13 @@ function taskPrompt(context: RunContext): string {
   }
 }
 
-// 流れを止めた例外を、利用の上限か CI のファイルの変更の一時停止か、失敗として書く。
+// 流れを止めた例外を、利用の上限か CI のファイルの変更の一時停止か、入力待ちか、失敗として書く。
+// `lastMessage` は、エージェントが最後に書いた文。入力待ちの止まりに残す。
 async function settle(
   deps: RunWorkItemDeps,
   run: Run,
   workspace: Workspace,
+  lastMessage: string | null,
   error: unknown,
 ): Promise<void> {
   if (error instanceof UsageLimitReached) {
@@ -752,14 +762,82 @@ async function settle(
     );
     return;
   }
-  await fail(
-    deps,
-    run,
-    workspace,
+  const failure =
     error instanceof RunFailure
       ? error
-      : new RunFailure("agent_error", String(error)),
-  );
+      : new RunFailure("agent_error", String(error));
+  if (await park(deps, run, workspace, lastMessage, failure)) return;
+  await fail(deps, run, workspace, failure);
+}
+
+// 作業を残して、入力待ちにできる止まりなら、入力待ちにして true を返す。ほかは false を返し、呼ぶ側が失敗にする。
+// 入力待ちにするのは、実装の項目(初期設定と調査と修正の実行は除く)の、作業の段階で止まったときだけ(`isParkableStop`)。
+// `run` は流れを始めた時の行で、段階が古い。止まったときの行と項目を読み直して決める。
+// 項目が進行中でなく、作業のフォルダがなければ、入力待ちにしない。続ける先がないので、失敗にする。
+// 作業のフォルダとブランチは、片付けずに残す。変更の patch は、念のために書く。書けなくても、入力待ちにする。
+async function park(
+  deps: RunWorkItemDeps,
+  run: Run,
+  workspace: Workspace,
+  lastMessage: string | null,
+  failure: RunFailure,
+): Promise<boolean> {
+  if (workspace === null) return false;
+  const current = deps.runs.findById(run.id);
+  const item = deps.workItems.findById(run.workItemId);
+  if (
+    current === undefined ||
+    item?.status !== "running" ||
+    flowOf(item.kind) !== "implementation" ||
+    isRevision(current) ||
+    !isParkableStop(failure.kind, current.phase)
+  ) {
+    return false;
+  }
+  if (!(await hasWorktreeOf(deps, workspace))) return false;
+  const facts = await gatherFacts(deps, current, workspace, failure.kind);
+  try {
+    await deps.git.writePatch(
+      workspace.worktree,
+      workspace.base,
+      `${deps.dirs.runs}/${run.id}/changes.patch`,
+    );
+  } catch {
+    // patch は、作業のフォルダが残るので、なくても作業を失わない。
+  }
+  const message = lastMessage === null ? null : toAgentMessage(lastMessage);
+  const askedAt = deps.clock.now();
+  return deps.workItems.parkForInput({
+    request: {
+      id: deps.ids.generate(),
+      workItemId: run.workItemId,
+      runId: run.id,
+      failureKind: failure.kind,
+      facts,
+      agentMessage: message?.text ?? null,
+      agentMessageTruncated: message?.truncated ?? false,
+      askedAt,
+    },
+    change: {
+      at: askedAt,
+      actor: "factory",
+      reason: failure.kind,
+      runId: run.id,
+      run: failureChanges(failure, failure.message, askedAt),
+    },
+  });
+}
+
+// 作業のフォルダが残っているか。確かめられなければ、ないものとして、失敗にする。
+async function hasWorktreeOf(
+  deps: RunWorkItemDeps,
+  workspace: NonNullable<Workspace>,
+): Promise<boolean> {
+  try {
+    return await deps.git.hasWorktree(workspace.worktree);
+  } catch {
+    return false;
+  }
 }
 
 // 利用の上限に達した実行を、一時停止にする。worktree とセッションは残し、解除の後に続きから進める。

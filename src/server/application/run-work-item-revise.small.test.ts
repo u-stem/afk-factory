@@ -585,6 +585,7 @@ function setUp(options: Options = {}) {
       },
     },
     workItems: {
+      parkForInput: () => false,
       findById: () => ({
         ...fakeContext(NOW).item,
         ...(options.itemKind === undefined ? {} : { kind: options.itemKind }),

@@ -5,12 +5,14 @@ import {
   branchName,
   COMMIT_TRAILER,
   countHumanCommits,
+  FAILURE_KINDS,
   finishedPreparing,
   hasCommitTrailer,
   isCanceledMidRun,
   isCloseReason,
   isContinuation,
   isFailureKind,
+  isParkableStop,
   isPauseReason,
   isRevision,
   isRunPhase,
@@ -18,9 +20,10 @@ import {
   latestImplementationRun,
   pullRequestRunId,
   rangeBaseOf,
+  RUN_PHASES,
   workTreeOwnerId,
 } from "@/server/domain/run";
-import type { RunPhase, RunResult } from "@/server/domain/run";
+import type { FailureKind, RunPhase, RunResult } from "@/server/domain/run";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
 describe("branchName", () => {
@@ -192,6 +195,72 @@ describe("pullRequestRunId", () => {
 
   test("gives the run itself for a run that creates the PR", () => {
     expect(pullRequestRunId({ id: "run-1", originRunId: null })).toBe("run-1");
+  });
+});
+
+describe("isParkableStop", () => {
+  const WORKING: readonly RunPhase[] = ["implementing", "verifying", "fixing"];
+  const PREPARING_OR_LATER: readonly RunPhase[] = [
+    "preparing",
+    "publishing",
+    "reporting",
+  ];
+
+  test.each(["checks_failed", "missing_trailer", "no_commits"] as const)(
+    "parks %s while the agent and the checks work",
+    (kind) => {
+      expect(WORKING.map((phase) => isParkableStop(kind, phase))).toEqual([
+        true,
+        true,
+        true,
+      ]);
+    },
+  );
+
+  test.each(["checks_failed", "missing_trailer", "no_commits"] as const)(
+    "fails %s before the work and from the publishing on",
+    (kind) => {
+      expect(
+        PREPARING_OR_LATER.map((phase) => isParkableStop(kind, phase)),
+      ).toEqual([false, false, false]);
+    },
+  );
+
+  test.each(["time_exceeded", "budget_exceeded"] as const)(
+    "parks %s while the agent works and while the text of the pull request is written",
+    (kind) => {
+      expect(
+        [...WORKING, "publishing" as const].map((phase) =>
+          isParkableStop(kind, phase),
+        ),
+      ).toEqual([true, true, true, true]);
+    },
+  );
+
+  test.each(["time_exceeded", "budget_exceeded"] as const)(
+    "fails %s while the run prepares and reports",
+    (kind) => {
+      expect(
+        (["preparing", "reporting"] as const).map((phase) =>
+          isParkableStop(kind, phase),
+        ),
+      ).toEqual([false, false]);
+    },
+  );
+
+  const OTHERS: readonly FailureKind[] = FAILURE_KINDS.filter(
+    (kind) =>
+      ![
+        "checks_failed",
+        "missing_trailer",
+        "no_commits",
+        "time_exceeded",
+        "budget_exceeded",
+      ].includes(kind),
+  );
+
+  test.each(OTHERS)("never parks %s", (kind) => {
+    expect(RUN_PHASES.some((phase) => isParkableStop(kind, phase))).toBe(false);
   });
 });
 

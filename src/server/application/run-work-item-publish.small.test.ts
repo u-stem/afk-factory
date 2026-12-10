@@ -101,7 +101,11 @@ function setUp(options: Options = {}) {
           autoMerge: false,
         }),
       },
-      workItems: { findById: () => undefined, setStatus: () => true },
+      workItems: {
+        findById: () => undefined,
+        setStatus: () => true,
+        parkForInput: () => false,
+      },
     },
   });
   const run = () =>

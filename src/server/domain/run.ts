@@ -115,6 +115,42 @@ export type RunPhase = (typeof RUN_PHASES)[number];
  */
 export type RunResult = (typeof RUN_RESULTS)[number];
 
+// 作業を進めている段階。エージェントが書き、ファクトリーが検証し、直させる。
+const WORKING_PHASES: readonly RunPhase[] = [
+  "implementing",
+  "verifying",
+  "fixing",
+];
+
+/**
+ * 失敗の種類と、そのとき実行がいた段階から、入力待ちにして止めるかを決める。
+ *
+ * 入力待ちにするのは、作業を残して人が補足を渡せば進められる止まり方だけである。
+ * - `checks_failed`、`missing_trailer`、`no_commits`: 作業の段階(実装、検証、直し)で、直しを使い切ったか、直せなかった
+ * - `time_exceeded`、`budget_exceeded`: 作業の段階に加えて、PR の文を書かせている間(`publishing`)も止める。検証を通った作業を捨てないため。
+ *   push の前なので、まだ何も push していない
+ *
+ * 準備の段階の失敗(`setup` のコマンドの時間切れなど)と、PR の段階の `checks_failed`(検証の後にブランチが動いた)は、止めずに失敗にする。
+ * 拡張の食い違い、秘密の値の検出、push の失敗、作業のフォルダがない、エージェントの失敗は、種類が失敗である。
+ *
+ * @param kind 失敗の種類。
+ * @param phase 失敗したときの実行の段階。流れを始めた時の行ではなく、止まったときの行から読む。
+ * @returns 入力待ちにして止めるなら true。失敗にするなら false。
+ */
+export function isParkableStop(kind: FailureKind, phase: RunPhase): boolean {
+  switch (kind) {
+    case "checks_failed":
+    case "missing_trailer":
+    case "no_commits":
+      return WORKING_PHASES.includes(phase);
+    case "time_exceeded":
+    case "budget_exceeded":
+      return WORKING_PHASES.includes(phase) || phase === "publishing";
+    default:
+      return false;
+  }
+}
+
 /**
  * 作業項目が、進行中、一時停止、入力待ちから中止されたかを答える。
  *

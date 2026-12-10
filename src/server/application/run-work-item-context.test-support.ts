@@ -164,7 +164,7 @@ export function fakeContext(
         lastPushedSha: unused,
         targetShas: unused,
       },
-      workItems: { findById: unused, setStatus: unused },
+      workItems: { findById: unused, setStatus: unused, parkForInput: unused },
       inputRequests: {
         findByContinuationRunId: () => undefined,
         countContinuedOn: () => 0,

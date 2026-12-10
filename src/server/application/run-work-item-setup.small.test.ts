@@ -279,6 +279,7 @@ function setUp(options: Options = {}) {
       countContinuedOn: () => 0,
     },
     workItems: {
+      parkForInput: () => false,
       findById: (id) => (id === ITEM.id ? ITEM : undefined),
       setStatus: (_id, _from, to, status) => {
         statuses.push(to);
