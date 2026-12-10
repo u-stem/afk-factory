@@ -1,5 +1,6 @@
 import { hc, type InferResponseType } from "hono/client";
 
+import { reasonOfServerCode } from "@/client/features/products/lib/create-extension";
 import {
   type ActionResult,
   readFieldErrors,
@@ -661,13 +662,7 @@ export async function createExtensionRepository(
     const payload = await response.json().catch(() => undefined);
     if (payload === undefined) return { ok: false, reason: "server" };
     if ("code" in payload) {
-      return {
-        ok: false,
-        reason:
-          payload.code === "git_identity_unusable"
-            ? "git_identity_unusable"
-            : "template_unreadable",
-      };
+      return { ok: false, reason: reasonOfServerCode(payload.code) };
     }
     return Array.isArray(payload.errors)
       ? { ok: false, reason: "unavailable", errors: payload.errors }

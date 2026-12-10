@@ -133,7 +133,23 @@ export const TEMPLATE_UNREADABLE_MESSAGE =
  * ひな形のコミットの作者にするので、作る前に確かめる。
  */
 export const GIT_IDENTITY_UNUSABLE_MESSAGE =
-  "git の名前とメール（user.name と user.email）が設定されていないか、使えない形なので、何も作っていません。git config --global で設定してから、もう一度お試しください。";
+  "git の名前とメールアドレス（user.name と user.email）が設定されていないか、使えない形なので、何も作っていません。git config --global で設定してから、もう一度お試しください。";
+
+/**
+ * 作る API が 503 で返した `code` を、失敗の理由にする。
+ *
+ * 知っている `code` は、それぞれの理由にする。知らない `code` は、サーバーの失敗にする。
+ *
+ * @param code 503 の本文の `code`。
+ * @returns 失敗の理由。
+ */
+export function reasonOfServerCode(
+  code: string,
+): "template_unreadable" | "git_identity_unusable" | "server" {
+  if (code === "template_unreadable") return "template_unreadable";
+  if (code === "git_identity_unusable") return "git_identity_unusable";
+  return "server";
+}
 
 /** 別の画面で、もう拡張リポジトリを結んでいたときの文。何も作っていない。 */
 export const OCCUPIED_MESSAGE =
