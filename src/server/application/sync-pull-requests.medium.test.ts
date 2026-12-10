@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
+import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { createRunControl } from "@/server/application/run-control";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import {
@@ -134,6 +135,7 @@ function buildSync(
     configs: { forget: () => undefined },
     blocks: { clearConfig: () => undefined },
     onMayStart: () => undefined,
+    conflicts: createPullRequestConflicts(),
     pullRequests: {
       state: async () =>
         state === "open" ? { state, mergeable: "mergeable" } : { state },
