@@ -18,6 +18,7 @@ import { pathToFileURL } from "node:url";
 
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import { gitBlobId } from "@/server/infrastructure/git/blob-id";
+import { forgeMergeAsSingleParent } from "@/server/infrastructure/git/commit-graph-forgery.test-support";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import {
   createProcessRegistry,
@@ -46,7 +47,14 @@ beforeEach(() => {
   repos = join(folder, "repos");
   mkdirSync(home);
   mkdirSync(seed);
-  gitOk(["init", "--quiet", "--bare", "--initial-branch=trunk", origin]);
+  gitOk([
+    "init",
+    "--quiet",
+    "--bare",
+    "--object-format=sha1",
+    "--initial-branch=trunk",
+    origin,
+  ]);
 });
 
 afterEach(() => {
@@ -1692,6 +1700,68 @@ describe("commitsBetween", () => {
     }
 
     expect(readdirSync(scratch)).toEqual([]);
+  });
+});
+
+// 複製に、マージのコミットを含む履歴を作り、そのマージを、親が1つだと偽る commit-graph を置く。
+// マージの後ろに、通常のコミットを足す。偽の親は、マージの後ろのコミットからたどるときに効く。
+async function forgedMergeHistory() {
+  const base = commitToOrigin({ "README.md": "hello\n" });
+  await synced();
+  const side = commitTree(base, [base], "side");
+  const main = commitTree(base, [base], "main");
+  const merge = commitTree(base, [main, side], "merge");
+  const tip = commitTree(base, [merge], "tip");
+  gitOk([`--git-dir=${cloneDir()}`, "update-ref", "refs/heads/forged", tip]);
+  forgeMergeAsSingleParent(cloneDir(), merge, (...args) => gitOk(args));
+  return { base, side, main, merge, tip };
+}
+
+describe("a forged commit-graph in the clone", () => {
+  // 偽の commit-graph は、素の git には効く。この試験が、下の試験の前提である。
+  test("hides the second parent of a merge from plain git", async () => {
+    const { base, tip } = await forgedMergeHistory();
+
+    expect(
+      gitOk([
+        `--git-dir=${cloneDir()}`,
+        "rev-list",
+        "--count",
+        `${base}..${tip}`,
+      ]).trim(),
+    ).toBe("3");
+  });
+
+  test("does not hide the commits of the second parent from commitsBetween", async () => {
+    const { base, side, tip } = await forgedMergeHistory();
+
+    expect(
+      (await workspace().commitsBetween(FULL_NAME, base, tip)).map(
+        (commit) => commit.sha,
+      ),
+    ).toContain(side);
+  });
+
+  test("does not hide the second parent of a merge from isAncestor", async () => {
+    const { side, tip } = await forgedMergeHistory();
+
+    expect(await workspace().isAncestor(FULL_NAME, side, tip)).toBe(true);
+  });
+
+  test("does not change the merge base that mergeBase answers", async () => {
+    const { side, tip } = await forgedMergeHistory();
+
+    expect(await workspace().mergeBase(FULL_NAME, side, tip)).toBe(side);
+  });
+
+  test("does not hide the second parent of a merge from firstParentCommits", async () => {
+    const { base, main, merge, tip } = await forgedMergeHistory();
+
+    expect(await workspace().firstParentCommits(FULL_NAME, base, tip)).toEqual([
+      tip,
+      merge,
+      main,
+    ]);
   });
 });
 

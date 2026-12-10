@@ -44,7 +44,7 @@ beforeEach(() => {
   clone = join(root, "clone.git");
   view = join(root, "view.git");
   mkdirSync(source);
-  git(source, "init", "-q", "-b", "main");
+  git(source, "init", "-q", "--object-format=sha1", "-b", "main");
   git(source, "commit", "-q", "--allow-empty", "-m", "init");
   start = git(source, "rev-parse", "HEAD");
   git(source, "checkout", "-q", "-b", "side");

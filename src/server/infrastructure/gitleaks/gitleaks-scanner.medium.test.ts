@@ -137,7 +137,7 @@ beforeEach(() => {
   source = join(root, "source");
   reposDir = join(root, "repos");
   mkdirSync(source);
-  git(source, "init", "-q", "-b", "main");
+  git(source, "init", "-q", "--object-format=sha1", "-b", "main");
   git(source, "commit", "-q", "--allow-empty", "-m", "init");
   mkdirSync(join(reposDir, "acme"), { recursive: true });
   git(root, "clone", "-q", "--bare", source, clone());
