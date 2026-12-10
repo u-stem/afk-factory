@@ -676,6 +676,21 @@ describe("createLabel", () => {
     expect(result).toEqual({ ok: false, failure });
   });
 
+  test("returns gh_token_rejected when the token of the environment is rejected", async () => {
+    const before = process.env["GH_TOKEN"];
+    process.env["GH_TOKEN"] = "token";
+    try {
+      const answer = await issues(
+        fakeGh([{ exitCode: 1, stderr: "HTTP 401: Bad credentials" }]),
+      ).createLabel("acme/blog", "afk-agent");
+
+      expect(answer).toEqual({ ok: false, failure: "gh_token_rejected" });
+    } finally {
+      if (before === undefined) delete process.env["GH_TOKEN"];
+      else process.env["GH_TOKEN"] = before;
+    }
+  });
+
   test("returns gh_missing when gh cannot be started", async () => {
     const answer = await issues(join(folder, "missing")).createLabel(
       "acme/blog",

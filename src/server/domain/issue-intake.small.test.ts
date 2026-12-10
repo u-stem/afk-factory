@@ -248,6 +248,14 @@ describe("judgeIssueTrust", () => {
     ).toBe(true);
   });
 
+  test("finds the oldest edit whatever the order of the records", () => {
+    const edits = [edit(at(9), ME), edit(at(12), ME)];
+
+    expect(
+      judgeIssueTrust(issue({ edits, editsTotal: 50 }), VIEWER, LABEL).trusted,
+    ).toBe(true);
+  });
+
   test("declines an Issue whose edits are cut before they reach the label", () => {
     const edits = [edit(at(12), ME), edit(at(11), ME)];
 

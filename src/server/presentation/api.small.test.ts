@@ -750,6 +750,52 @@ describe("GET /api/work-items/:id", () => {
     });
   });
 
+  test("returns the Issue that the item came from", async () => {
+    const useCases = fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        source: "github_issue",
+        number: 12,
+        title: "Add search",
+        kind: "feature",
+        description: "",
+        productId: null,
+        effectiveProductId: null,
+        repository: null,
+        effectiveRepository: null,
+        startBlocker: "no_product",
+        configIssues: null,
+        extensionIssues: null,
+        canceledMidRun: false,
+        commentIntake: null,
+        commentIntakeResumesAtMs: null,
+        confirmRunId: null,
+        pullRequestConflicting: false,
+        issue: {
+          repository: "acme/blog",
+          number: 7,
+          url: "https://github.com/acme/blog/issues/7",
+        },
+        changeRequest: null,
+        status: "todo",
+        position: 4,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+      }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result.body).toMatchObject({
+      source: "github_issue",
+      issue: {
+        repository: "acme/blog",
+        number: 7,
+        url: "https://github.com/acme/blog/issues/7",
+      },
+    });
+  });
+
   test("returns the run to confirm of a reported investigation", async () => {
     const useCases = fakeUseCases({
       getWorkItem: (id) => ({
