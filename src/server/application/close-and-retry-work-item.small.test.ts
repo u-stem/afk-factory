@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import type {
   PullRequestHost,
-  PullRequestState,
+  PullRequestStatus,
 } from "@/server/application/ports/pull-request-host";
 import type {
   InReviewRun,
@@ -95,7 +95,7 @@ type Options = {
   readonly inReviewAfterState?: readonly InReviewRun[];
   /** PR を閉じた後に見える、確認待ちの実行。省くと `inReview` のまま。 */
   readonly inReviewAfterClose?: readonly InReviewRun[];
-  readonly state?: PullRequestState | undefined;
+  readonly status?: PullRequestStatus | undefined;
   readonly closeResult?: Awaited<ReturnType<PullRequestHost["close"]>>;
   /** 状態を移せたか。 */
   readonly finished?: boolean;
@@ -154,7 +154,9 @@ function setUp(options: Options = {}) {
       state: async () => {
         steps.push("state");
         phase = "stated";
-        return "state" in options ? options.state : "open";
+        return "status" in options
+          ? options.status
+          : { state: "open", mergeable: "mergeable" };
       },
       close: async (input) => {
         steps.push(`close ${input.fullName}#${input.number}`);
@@ -295,10 +297,10 @@ describe("createCloseAndRetryWorkItem", () => {
     expect(steps).toEqual([]);
   });
 
-  test.each(["merged", "closed"] satisfies PullRequestState[])(
+  test.each(["merged", "closed"] satisfies PullRequestStatus["state"][])(
     "answers conflict when the pull request is already %s",
     async (state) => {
-      const { closeAndRetry } = setUp({ state });
+      const { closeAndRetry } = setUp({ status: { state } });
 
       expect(await closeAndRetry("item-1", INPUT)).toEqual({
         ok: false,
@@ -308,7 +310,7 @@ describe("createCloseAndRetryWorkItem", () => {
   );
 
   test("does not close or finish anything when the pull request already ended", async () => {
-    const { closeAndRetry, steps } = setUp({ state: "merged" });
+    const { closeAndRetry, steps } = setUp({ status: { state: "merged" } });
 
     await closeAndRetry("item-1", INPUT);
 
@@ -316,7 +318,7 @@ describe("createCloseAndRetryWorkItem", () => {
   });
 
   test("fails when the state of the pull request cannot be read", async () => {
-    const { closeAndRetry } = setUp({ state: undefined });
+    const { closeAndRetry } = setUp({ status: undefined });
 
     expect(await closeAndRetry("item-1", INPUT)).toEqual({
       ok: false,
@@ -325,7 +327,7 @@ describe("createCloseAndRetryWorkItem", () => {
   });
 
   test("closes nothing when the state of the pull request cannot be read", async () => {
-    const { closeAndRetry, steps } = setUp({ state: undefined });
+    const { closeAndRetry, steps } = setUp({ status: undefined });
 
     await closeAndRetry("item-1", INPUT);
 

@@ -139,6 +139,7 @@ describe("createListFinishedWorkItems", () => {
         run: RUN,
         startBlocker: null,
         changeRequestQueued: false,
+        pullRequestConflicting: false,
       },
     ]);
   });

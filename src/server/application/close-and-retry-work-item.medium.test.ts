@@ -6,7 +6,8 @@ import {
   type CloseAndRetryWorkItem,
   createCloseAndRetryWorkItem,
 } from "@/server/application/close-and-retry-work-item";
-import type { PullRequestState } from "@/server/application/ports/pull-request-host";
+import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
+import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
@@ -86,9 +87,14 @@ function inReview() {
   return { items, runs };
 }
 
+// 開いている PR は、衝突していないものとして答える。
+function statusOf(state: PullRequestStatus["state"]): PullRequestStatus {
+  return state === "open" ? { state, mergeable: "mergeable" } : { state };
+}
+
 // PR の取り込みを作る関数。`syncState` を、取り込みが読む PR の状態として返す。
 type SyncWith = (
-  syncState: PullRequestState,
+  syncState: PullRequestStatus["state"],
   beforeAnswer?: () => Promise<void>,
 ) => () => Promise<void>;
 
@@ -98,7 +104,7 @@ type Setup = {
   /** gh が PR の状態を読む呼び出しの途中で、起きること。 */
   readonly whileReadingState?: () => void;
   /** GitHub が答える PR の状態。 */
-  readonly state?: PullRequestState;
+  readonly state?: PullRequestStatus["state"];
   /** gh が PR を閉じるのに失敗するか。 */
   readonly closeFails?: boolean;
   /** worktree を消すと投げる例外。 */
@@ -134,7 +140,7 @@ function build(setup: Setup = {}) {
       state: async () => {
         await Promise.resolve();
         setup.whileReadingState?.();
-        return setup.state ?? "open";
+        return statusOf(setup.state ?? "open");
       },
       close: async () => {
         log.push("close");
@@ -162,10 +168,11 @@ function build(setup: Setup = {}) {
       configs: { forget: () => undefined },
       blocks: { clearConfig: () => undefined },
       onMayStart: () => undefined,
+      conflicts: createPullRequestConflicts(),
       pullRequests: {
         state: async () => {
           await beforeAnswer?.();
-          return syncState;
+          return statusOf(syncState);
         },
       },
       git: {

@@ -108,6 +108,7 @@ function attentionOf(
     answeredRevisions: input.answeredRevisions ?? [],
     pausedIntakes: input.pausedIntakes ?? [],
     heldReplies: input.heldReplies ?? [],
+    conflictingPullRequests: input.conflictingPullRequests ?? [],
     workItems: { findById: (id) => items.find((item) => item.id === id) },
   });
 }
@@ -327,6 +328,44 @@ describe("listAttention", () => {
           pausedIntakes: [{ originRunId: "run-0", workItemId: "item-1" }],
         }).map((attention) => attention.kind),
       ).toEqual(["comment_intake_paused", "reply_held"]);
+    });
+  });
+
+  describe("a pull request that conflicts with the default branch", () => {
+    const CONFLICTING = { originRunId: "run-0", workItemId: "item-1" };
+
+    test("lists the item whose pull request conflicts", () => {
+      expect(attentionOf({ conflictingPullRequests: [CONFLICTING] })).toEqual([
+        {
+          key: "pull_request_conflicting:run-0",
+          kind: "pull_request_conflicting",
+          workItemId: "item-1",
+          title: "Title of item-1",
+        },
+      ]);
+    });
+
+    test("keys the entry by the run that created the pull request", () => {
+      expect(
+        attentionOf({
+          conflictingPullRequests: [{ ...CONFLICTING, originRunId: "run-9" }],
+        }).map((attention) => attention.key),
+      ).toEqual(["pull_request_conflicting:run-9"]);
+    });
+
+    test("skips an item that is gone", () => {
+      expect(
+        attentionOf({ conflictingPullRequests: [CONFLICTING], items: [] }),
+      ).toEqual([]);
+    });
+
+    test("lists the conflicts after the held replies", () => {
+      expect(
+        attentionOf({
+          conflictingPullRequests: [CONFLICTING],
+          heldReplies: [{ runId: "run-revision", workItemId: "item-1" }],
+        }).map((attention) => attention.kind),
+      ).toEqual(["reply_held", "pull_request_conflicting"]);
     });
   });
 

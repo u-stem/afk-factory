@@ -43,6 +43,7 @@ import { createPauseInterruptedRuns } from "@/server/application/pause-interrupt
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { createPostGithubReplies } from "@/server/application/post-github-replies";
 import { createProductExtensionChecks } from "@/server/application/product-extension-checks";
+import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
 import { createReadAgentGithub } from "@/server/application/read-agent-github";
@@ -329,6 +330,8 @@ const commentIntakeStore = createSqliteCommentIntakeStore(db);
 const replyPostStore = createSqliteReplyPostStore(db);
 // 先頭が、ファクトリーが最後に push したコミットと違う PR の印。見張りが付け外しし、詳細の画面が読む。
 const commentIntakeHolds = createCommentIntakeHolds();
+// 開いている PR が、取り込み先のブランチと衝突している確認待ちの項目の印。PR の取り込みが付け外しする。
+const pullRequestConflicts = createPullRequestConflicts();
 // GitHub への問い合わせを控える時刻。見張りが書き、詳細の画面が読む。
 const commentIntakeBackoff = createCommentIntakeBackoff();
 // PR の取り込みの、次に鳴る時刻。タイマーが鳴るたびに記録し、ファクトリーの状態が読む。
@@ -582,6 +585,7 @@ const syncPullRequests = createSyncPullRequests({
   control,
   workItems: repository,
   pullRequests,
+  conflicts: pullRequestConflicts,
   git,
   gitTurn,
   cleanups: runCleanupRepository,
@@ -693,6 +697,7 @@ const apiUseCases: ApiUseCases = {
     products: productRepository,
     changeRequests: changeRequestRepository,
     blocks,
+    conflicts: pullRequestConflicts,
   }),
   listFinishedWorkItems: createListFinishedWorkItems({
     repository,
@@ -706,6 +711,7 @@ const apiUseCases: ApiUseCases = {
     blocks,
     holds: commentIntakeHolds,
     backoff: commentIntakeBackoff,
+    conflicts: pullRequestConflicts,
     clock: systemClock,
   }),
   updateWorkItem: createUpdateWorkItem({
@@ -818,6 +824,7 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     changeRequests: changeRequestRepository,
     posts: replyPostStore,
+    conflicts: pullRequestConflicts,
     control,
     finishedRuns,
     workItems: repository,

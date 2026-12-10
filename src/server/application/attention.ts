@@ -95,6 +95,16 @@ export type Attention =
       readonly kind: "reply_held";
       readonly workItemId: string;
       readonly title: string;
+    }
+  | {
+      readonly key: string;
+      /**
+       * 確認待ちの項目の PR が、既定のブランチと衝突している。このままではマージできない。
+       * 解くには、GitHub か手元で衝突を解消して、PR のブランチに push する。
+       */
+      readonly kind: "pull_request_conflicting";
+      readonly workItemId: string;
+      readonly title: string;
     };
 
 // 着手しなかった理由から、人の出番の項目を作る。人の出番でない理由は、何も作らない。
@@ -131,11 +141,18 @@ export type PausedCommentIntake = {
   readonly workItemId: string;
 };
 
+/** 既定のブランチと衝突している、確認待ちの項目の PR。 */
+export type ConflictingPullRequest = {
+  /** PR を作った実行。 */
+  readonly originRunId: string;
+  readonly workItemId: string;
+};
+
 /**
  * 今、人の出番になっているものを集める。
  *
  * 「今何が本当か」だけを返す。前に知らせたかは見ない。知らせるかの判断は、画面が持つ。
- * 人の出番は、次の9つである。
+ * 人の出番は、次の10個である。
  *
  * - 着手の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まっている(`classifyIdleReason`)
  * - 確認待ちが上限に達している
@@ -152,6 +169,8 @@ export type PausedCommentIntake = {
  * - 確認待ちの項目の、最新の修正の実行の返信のうち、GitHub への投稿を止めたものがある(`reply_held`)。
  *   新しい実行が始まるか、項目が確認待ちを離れると、現れなくなる。
  *   本文を外して枠だけを投稿したことは、人の出番にしない。そのリポジトリでは、いつものことだから
+ * - 確認待ちの項目の PR が、既定のブランチと衝突している(`pull_request_conflicting`)。
+ *   GitHub が衝突を解消し終えたと答えるか、項目が確認待ちを離れると、現れなくなる
  *
  * 利用者が止めた一時停止と、ファクトリーが止まった一時停止は含めない。止めた本人には、言わなくても分かるため。
  * 利用の上限で止めた一時停止は、解除されれば自分で再開するので含めない。
@@ -164,8 +183,9 @@ export type PausedCommentIntake = {
  *   `answeredRevisions` は、最新の実行が、答えだけで終えた修正の実行である、確認待ちの項目の、その実行と終わり方(`listAnsweredRevisionsInReview`)。
  *   `pausedIntakes` は、GitHub のコメントの受け取りを、上限のために止めている、確認待ちの項目の PR。
  *   `heldReplies` は、返信の投稿を止めた依頼(`ReplyPostStore.listHeld`)。
+ *   `conflictingPullRequests` は、既定のブランチと衝突している、確認待ちの項目の PR。
  *   `workItems` は、項目の名前とプロダクトを引く保存先。
- * @returns 人の出番の項目。着手、判断、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信の順。
+ * @returns 人の出番の項目。着手、判断、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR の順。
  */
 export function listAttention(input: {
   readonly idleReason: StartIdleReason | null;
@@ -176,6 +196,7 @@ export function listAttention(input: {
   readonly answeredRevisions: readonly AnsweredRevision[];
   readonly pausedIntakes: readonly PausedCommentIntake[];
   readonly heldReplies: readonly HeldRequest[];
+  readonly conflictingPullRequests: readonly ConflictingPullRequest[];
   readonly workItems: Pick<WorkItemRepository, "findById">;
 }): readonly Attention[] {
   const decisions = input.pausedRuns.flatMap((run): Attention[] => {
@@ -287,6 +308,21 @@ export function listAttention(input: {
     },
   );
 
+  const conflicts = input.conflictingPullRequests.flatMap(
+    ({ originRunId, workItemId }): Attention[] => {
+      const owner = input.workItems.findById(workItemId);
+      if (owner === undefined) return [];
+      return [
+        {
+          key: `pull_request_conflicting:${originRunId}`,
+          kind: "pull_request_conflicting",
+          workItemId,
+          title: owner.title,
+        },
+      ];
+    },
+  );
+
   return [
     ...idleAttention(input.idleReason, input.inReviewCount),
     ...decisions,
@@ -295,5 +331,6 @@ export function listAttention(input: {
     ...answeredRequests,
     ...pausedReceipts,
     ...heldReplies,
+    ...conflicts,
   ];
 }

@@ -171,6 +171,12 @@ const attention = z.discriminatedUnion("kind", [
     workItemId: z.string(),
     title: z.string(),
   }),
+  z.object({
+    key: z.string(),
+    kind: z.literal("pull_request_conflicting"),
+    workItemId: z.string(),
+    title: z.string(),
+  }),
 ]);
 
 /** ファクトリーの今の状態。 */

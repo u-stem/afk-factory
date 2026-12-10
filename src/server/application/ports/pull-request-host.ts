@@ -1,5 +1,16 @@
-/** プルリクエストの状態。 */
-export type PullRequestState = "open" | "merged" | "closed";
+/**
+ * 開いているプルリクエストが、取り込み先のブランチと衝突しているか。
+ *
+ * `unknown` は、GitHub がまだ計算を終えていないか、答えが読み取れないこと。push の直後などに起きる。
+ * 衝突していないという意味ではない。
+ */
+export type PullRequestMergeable = "mergeable" | "conflicting" | "unknown";
+
+/** プルリクエストの状態。開いているときだけ、衝突の有無を持つ。 */
+export type PullRequestStatus =
+  | { readonly state: "open"; readonly mergeable: PullRequestMergeable }
+  | { readonly state: "merged" }
+  | { readonly state: "closed" };
 
 /** 開いているプルリクエスト。 */
 export type OpenPullRequest = {
@@ -120,12 +131,16 @@ export interface PullRequestHost {
   /**
    * プルリクエストの今の状態を読む。
    *
+   * 開いているものは、取り込み先のブランチと衝突しているかも読む。
+   * GitHub が衝突の計算を終えていないときと、衝突の有無が読み取れないときは、`mergeable` が `unknown` になる。
+   * 衝突の有無が読み取れなくても、状態が読めれば、状態は答える。
+   *
    * @param fullName プルリクエストのあるリポジトリ。
    * @param number プルリクエストの番号。
-   * @returns 状態。読めなかったときは undefined。
+   * @returns 状態。状態を読めなかったときは undefined。
    */
   state(
     fullName: string,
     number: number,
-  ): Promise<PullRequestState | undefined>;
+  ): Promise<PullRequestStatus | undefined>;
 }
