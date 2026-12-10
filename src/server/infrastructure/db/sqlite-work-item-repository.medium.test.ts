@@ -1651,6 +1651,17 @@ describe("countUnfinishedBySource", () => {
     expect(setUp().countUnfinishedBySource("ui")).toBe(1);
   });
 
+  test("counts an item that waits for input as unfinished", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({
+      ...newItem("issue-waiting"),
+      source: "github_issue",
+      status: "awaiting_input",
+    });
+
+    expect(repository.countUnfinishedBySource("github_issue")).toBe(1);
+  });
+
   test("returns 0 for an empty table", () => {
     expect(
       createSqliteWorkItemRepository(db).countUnfinishedBySource("mcp"),
