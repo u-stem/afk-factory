@@ -77,7 +77,7 @@ export type RunWorkItemDeps = {
   readonly logError: (message: string, error: unknown) => void;
   /** プロダクトの拡張リポジトリを、決めたコミットの時点から読む。壊れていれば、誤りの場所を返す。 */
   readonly readProductStage: ReadProductStage;
-  /** リポジトリの拡張を、着手のコミットの時点から読む。 */
+  /** リポジトリの拡張を、`configSha` のコミットの時点から読む。 */
   readonly readRepositoryStage: (
     git: GitWorkspace,
     fullName: string,
@@ -203,10 +203,11 @@ export type RunContext = {
   readonly run: Run;
   readonly item: WorkItem;
   /**
-   * PR ぜんたいの起点のコミット。PR を作る実行は着手のコミット、修正の実行は PR の基点(`pullRequestBase`)。
+   * 実行が、設定、リポジトリの拡張、除外、CI のリンクを読み、PR ぜんたいの変更を数える起点にするコミット。
    *
+   * PR を作る実行は着手のコミット、修正の実行は PR の基点(`pullRequestBase`)である。
    * 修正の実行では、人が既定のブランチを取り込んだ後に、着手のコミットより新しくなる。
-   * PR ぜんたいを指す。人の確認が要る変更の印、PR の文、設定と拡張の読み出し、除外の読み出し、初期設定で変えてよいファイルの確かめに使う。
+   * 人の確認が要る変更の印、PR の文、設定と拡張の読み出し、除外の読み出し、初期設定で変えてよいファイルの確かめに使う。
    */
   readonly configSha: string;
   /**
@@ -219,7 +220,7 @@ export type RunContext = {
   /** PR の向き先。準備のときに知ったもの。`default_branch` を足す前に準備した実行は null で、PR を作る直前に読む。 */
   readonly defaultBranch: string | null;
   readonly worktree: string;
-  /** 着手のコミットから読んだ設定。初期設定の項目は、まだないので null。 */
+  /** `configSha` のコミットから読んだ設定。初期設定の項目は、まだないので null。 */
   readonly config: RepoConfig | null;
   /** プロダクトの拡張リポジトリと、そのコミット。結んでいないプロダクトと、プロダクトのない項目は null。 */
   readonly extension: PinnedExtension | null;

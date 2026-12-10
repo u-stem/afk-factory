@@ -467,7 +467,7 @@ async function layerStages(
 }
 
 // 拡張を組み立てて書き、セッションを開く。再開のときも書き直す。
-// 止めている間に `ext/` が書き換えられていても、渡すものを着手のコミットの時点に戻すため。
+// 止めている間に `ext/` が書き換えられていても、渡すものを `configSha` のコミットの時点に戻すため。
 async function openSession(
   flow: RunFlow,
   prepared: PreparedRun,
