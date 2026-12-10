@@ -224,6 +224,24 @@ describe("createRequestableWatcher", () => {
     expect(calls).toBe(2);
   });
 
+  test("records the failure with console.error by default", async () => {
+    const original = console.error;
+    const calls: unknown[][] = [];
+    console.error = (...args: unknown[]) => {
+      calls.push(args);
+    };
+    try {
+      createRequestableWatcher("do work", () =>
+        Promise.reject(new Error("failed")),
+      ).request();
+      await flush();
+    } finally {
+      console.error = original;
+    }
+
+    expect(calls).toEqual([["Failed to do work:", new Error("failed")]]);
+  });
+
   test("records the failure of a run with its label", async () => {
     const failure = new Error("database is locked");
     const logged: [string, unknown][] = [];
