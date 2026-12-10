@@ -725,9 +725,9 @@ async function waitForQueuedEntries(
 /**
  * 見本を登録し、実行を流して、撮る状態を作る。
  *
- * 1. プロダクトを登録し、「ストア」の4項目と、修正の依頼を出す3項目と、blog-worker の項目を足して自動進行を始める
+ * 1. プロダクトを登録し、「ストア」の4項目と、修正の依頼を出す3項目と、PR が衝突する項目と、blog-worker の項目を足して自動進行を始める
  *    - 登録の後に、store-mobile の権限を、偽の gh の置き場で外す
- * 2. 修正の依頼を出す3項目を含め、6つが確認待ち、1つが失敗、blog-worker の項目がワークフローの変更で一時停止になるのを待つ
+ * 2. 修正の依頼を出す3項目と、PR が衝突する項目を含め、7つが確認待ち、1つが失敗、blog-worker の項目がワークフローの変更で一時停止になるのを待つ
  *    - その後に、自動進行を止める
  *    - 枠が空いているうちに、修正の依頼を出す。依頼は自動進行が切れていても始まる
  *      - `revised` には、3回続けて依頼を出し、そのつど修正の実行が終わるのを待つ
@@ -741,8 +741,9 @@ async function waitForQueuedEntries(
  * 5. 「ストア」の残りの項目、blog-api の項目、ほかの見本の項目を足す
  *    - store-site の初期設定の項目は、止める項目と進行中の項目を足す前に流し、設定のファイルを足して、確認待ちになるのを待つ
  *    - 偽の gh の置き場に、その PR を衝突していると書く
+    - `conflict`（実装の項目）の PR も、衝突していると書く
  * 6. サーバーを起動し直し、起動の直後の PR の取り込みで、完了と中止になるのを待ち、マージした PR の人のコミットが1つと数えられたことを API で確かめる
- *    - 初期設定の項目に、PR が衝突している印が付くのも待つ
+ *    - 初期設定の項目と、`conflict` に、PR が衝突している印が付くのも待つ
  *    - 閉じた PR の項目に、閉じた理由（方針違い）を付ける
  * 7. 失敗した項目をやり直し、自動進行を始める
  *    - やり直した項目は、もう一度失敗する
@@ -759,6 +760,7 @@ async function waitForQueuedEntries(
  * 起動し直すと `running` を失うので、60 秒ごとの取り込みの回を待って、コメントを受け取らせる。
  * 返す `startRevision` は、`running` を一時停止して枠を空け、並んでいる依頼を始めさせる。依頼の実行は、止められるまで動く。
  * 修正の実行が進行中の画面は、`running` と同時には作れないので、ほかの画面を撮り終えた後に呼ぶ。
+ * 呼ぶと、修正の実行が枠を取った後に、`conflict` の衝突の解消を頼む。依頼は並んだまま残り、頼んだ後の知らせを撮れる。
  *
  * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行も2回になる。
  *
@@ -804,6 +806,8 @@ export async function seedAndRun(input: {
   const revised = await add(STORE_WORK_ITEMS.revised);
   const failedRevision = await add(STORE_WORK_ITEMS.failedRevision);
   const revision = await add(STORE_WORK_ITEMS.revision);
+  // PR が衝突している項目。PR まで進めてから、PR を衝突していると書く。
+  const conflict = await add(STORE_WORK_ITEMS.conflict);
   // ワークフローを書き換える項目も、自動進行を始める前に足す。枠は1つなので、「ストア」の4項目の後に流れ、push の前で止まる。
   // 一時停止の実行は枠を使わないので、後の段の着手を止めない。
   const ciFiles = await add(CI_FILES_WORK_ITEM);
@@ -830,6 +834,11 @@ export async function seedAndRun(input: {
       status: "in_review",
     },
     { label: "item to wait for a revision", id: revision, status: "in_review" },
+    {
+      label: "item whose pull request is to conflict",
+      id: conflict,
+      status: "in_review",
+    },
     {
       label: "item held for its workflow change",
       id: ciFiles,
@@ -1004,6 +1013,11 @@ export async function seedAndRun(input: {
     join(input.fakes.ghState, `pr-${prNumberOf(setupSettled, setup)}`),
     "CONFLICTING",
   );
+  // 実装の項目の PR も、衝突しているものとして答えさせる。「衝突の解消を頼む」を撮るため。
+  await Bun.write(
+    join(input.fakes.ghState, `pr-${prNumberOf(settled, conflict)}`),
+    "CONFLICTING",
+  );
   // 一時停止と中止にする項目は、進行中のまま残す項目より上に足す。上から順に着手するので、先に動き出して止められるため。
   const paused = await add(STORE_WORK_ITEMS.paused);
   const canceled = await add(STORE_WORK_ITEMS.canceled);
@@ -1029,6 +1043,12 @@ export async function seedAndRun(input: {
     {
       label: "setup item with a conflicting pull request",
       id: setup,
+      status: "in_review",
+      pullRequestConflicting: true,
+    },
+    {
+      label: "implementation item with a conflicting pull request",
+      id: conflict,
       status: "in_review",
       pullRequestConflicting: true,
     },
@@ -1146,6 +1166,19 @@ export async function seedAndRun(input: {
         phase: "implementing",
       },
     ]);
+    // 修正の実行が枠を取っているので、衝突の解消の依頼は並んだまま残る。頼んだ後の知らせを撮るため。
+    await send(
+      url,
+      "POST",
+      `api/work-items/${conflict}/conflict-resolution`,
+      {},
+    );
+    await waitForQueuedEntries(
+      url,
+      "the conflict resolution to queue",
+      conflict,
+      1,
+    );
   };
 
   return {
@@ -1178,6 +1211,7 @@ export async function seedAndRun(input: {
       investigationDoneItem: investigationDone,
       investigationLongItem: investigationLong,
       investigationBrokenItem: investigationBroken,
+      conflictItem: conflict,
     },
   };
 }

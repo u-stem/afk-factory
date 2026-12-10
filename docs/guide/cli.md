@@ -349,6 +349,8 @@ afkctl withdraw-change-request 16
   - 受け取っていて、待ってもいないときは、何も出しません
 - PR が既定のブランチと衝突しているときは、`afkctl show` の「修正依頼」の節の前に、その題と直し方を出します
   - 文は、画面の知らせと同じです
+    - 画面のボタンの代わりに、頼むコマンド（`afkctl resolve-conflict`）を書きます
+    - 頼んである項目には、頼んであることを書きます
   - 衝突の扱いは、[change-requests.md](./change-requests.md) の「PR が既定のブランチと衝突したとき」にあります
 - 修正依頼で始めた実行は、`afkctl show` の実行の行に印が出ます
   - 印は、「修正」です

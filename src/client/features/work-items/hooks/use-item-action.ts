@@ -13,11 +13,13 @@ import {
   type ItemActionResult,
   pauseWorkItem,
   releaseWorkItem,
+  requestConflictResolution,
   resumeWorkItem,
   retryWorkItem,
   uncancelWorkItem,
   withdrawChangeRequest,
 } from "@/client/features/work-items/api/work-items-api";
+import { conflictResolutionFailureOf } from "@/client/features/work-items/lib/conflict-resolution";
 import {
   type CallAction,
   CANCELED_REVISION_MESSAGE,
@@ -213,6 +215,41 @@ export function useConfirmAction(
   const send = useCallback(
     () => performConfirm(router, id, runId),
     [router, id, runId],
+  );
+  return useSerializedAction(send);
+}
+
+// 衝突の解消を頼む。失敗は、エラーのトーストで知らせる。
+// 頼んだ結果は、知らせの文が替わり、ボタンが消えることで伝わるので、トーストは出さない。
+async function performResolveConflict(router: Router, id: string) {
+  const result = await requestConflictResolution(id);
+  if (result.ok) {
+    // 読み直しに失敗しても、操作はできている。
+    await router.invalidate().catch(() => undefined);
+    // 押したボタンは、知らせの文が替わると消える。行き場を失ったフォーカスを、見出しへ移す。
+    focusMainHeadingIfLost();
+    return;
+  }
+  const failure = conflictResolutionFailureOf(result);
+  // 今の状態では頼めなかったときは、読み直して今の状態を出してから知らせる。
+  if (failure.reload) await router.invalidate().catch(() => undefined);
+  notifyError(failure.message);
+}
+
+/**
+ * 衝突の解消を頼む操作を返す。詳細の知らせの枠のボタンが使う。
+ *
+ * 成功したら、読み直しを待って終える。トーストは出さない。知らせの文が「頼んであります」に替わり、ボタンが消えることで伝わるため。
+ * 失敗したら、エラーのトーストで知らせる。今の状態では頼めなかったときは、読み直してから知らせる。
+ *
+ * @param id 作業項目の ID。
+ * @returns `useItemAction` と同じ、送っている途中か、保存中の表示を出すか、始める関数。
+ */
+export function useResolveConflictAction(id: string): ActionControl {
+  const router = useRouter();
+  const send = useCallback(
+    () => performResolveConflict(router, id),
+    [router, id],
   );
   return useSerializedAction(send);
 }

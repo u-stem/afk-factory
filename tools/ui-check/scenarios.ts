@@ -45,6 +45,13 @@ export const BLOCKED_RUNS_PATH = "/items/:blocked-id/runs";
 /** PR を作って確認待ちになった、初期設定の項目の、実行のタブの置き場のパス。普通の項目と同じ段階の並びで出ることを撮るため。 */
 export const SETUP_RUNS_PATH = "/items/:setup-id/runs";
 
+/**
+ * PR が既定のブランチと衝突している、確認待ちの項目の、実行のタブの置き場のパス。知らせの「衝突の解消を頼む」を撮る。
+ *
+ * 見本の流れの最後(`data: "revising"`)に、衝突の解消を頼んだ後の知らせも撮る。
+ */
+export const CONFLICT_RUNS_PATH = "/items/:conflict-id/runs";
+
 /** 設定のファイルの形が正しくなく、着手できない印の付いた待機中の項目の、実行のタブの置き場のパス。知らせの帯の、誤りの場所の並びを撮るため。 */
 export const INVALID_CONFIG_RUNS_PATH = "/items/:invalid-config-id/runs";
 
@@ -157,6 +164,7 @@ const PATHS = [
   INVALID_CONFIG_RUNS_PATH,
   NO_PUSH_RUNS_PATH,
   SETUP_RUNS_PATH,
+  CONFLICT_RUNS_PATH,
   CI_FILES_RUNS_PATH,
   FAILED_RUNS_PATH,
   REVIEW_RUNS_PATH,
@@ -213,6 +221,7 @@ export type SeededIds = {
   readonly invalidConfigItem: string;
   readonly noPushItem: string;
   readonly setupItem: string;
+  readonly conflictItem: string;
   readonly ciFilesItem: string;
   readonly pausedItem: string;
   readonly canceledItem: string;
@@ -284,7 +293,11 @@ const OPENER_PAGES: readonly (readonly [
 
 // 見本の流れの最後に、修正の実行が進行中になってから撮る画面。ほかの画面は、その前に撮る。
 // 進行中の修正の実行は、止められるまで動く `running` と同時には作れないので、`running` を一時停止して枠を空ける。
-const REVISING_PATHS: readonly Path[] = [REVISION_RUNS_PATH, "/auto"];
+const REVISING_PATHS: readonly Path[] = [
+  REVISION_RUNS_PATH,
+  CONFLICT_RUNS_PATH,
+  "/auto",
+];
 
 /** 1 枚の撮影の条件。 */
 export type Scenario = {
@@ -448,6 +461,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.noPushItem}/runs`;
     case SETUP_RUNS_PATH:
       return `/items/${ids.setupItem}/runs`;
+    case CONFLICT_RUNS_PATH:
+      return `/items/${ids.conflictItem}/runs`;
     case CI_FILES_RUNS_PATH:
       return `/items/${ids.ciFilesItem}/runs`;
     case FAILED_RUNS_PATH:

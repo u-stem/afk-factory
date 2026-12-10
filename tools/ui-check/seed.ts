@@ -143,6 +143,8 @@ export const MCP_WORK_ITEM = {
  * - `noPush`: store-mobile の権限を外した後に、着手の前の確かめで「リポジトリに push できません」の印が付く
  * - `paused`、`canceled`: store-admin で、エージェントが動き出した後に、利用者が一時停止と中止にする
  * - `running`: store-admin で、エージェントが止められるまで動き続ける
+ * - `conflict`: store-web で PR まで進み、PR が既定のブランチと衝突していると書かれる。実行のタブの知らせの「衝突の解消を頼む」を撮る。
+ *   最後に、衝突の解消を頼み、枠が空かないので並んだまま残る(頼んだ後の知らせを撮る)
  * - `investigationLong`: 調査の項目。調査内容が上限を超える報告を返し、ファクトリーが切って、確認待ちで終わる(省いたことを伝える一行を撮る)
  * - `investigationBroken`: 調査の項目。報告に使える文がなく、報告で失敗する(実行のタブの、失敗した調査の回を撮る)
  * - `investigation`、`investigationPlain`、`investigationDone`: 調査の項目。コードを変えず、PR も作らずに、確認待ちで終わる(`investigation-fixtures.ts` の報告を返す)。
@@ -203,6 +205,13 @@ export const STORE_WORK_ITEMS = {
       "",
       "パッケージ管理は bun を使う。npm は使わない。",
     ].join("\n"),
+  },
+  conflict: {
+    title: "注文の履歴に、期間での絞り込みを足す",
+    kind: "feature",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description: "期間は、30 日、90 日、1 年から選べるようにする。",
   },
   invalidConfig: {
     title: "商品の検索に、絞り込みの条件を足す",

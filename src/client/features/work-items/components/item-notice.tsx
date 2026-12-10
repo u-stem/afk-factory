@@ -1,21 +1,27 @@
 import type { LucideIcon } from "lucide-react";
 import { AnimatePresence } from "motion/react";
+import type { ReactNode } from "react";
 
 import { HeightReveal } from "@/client/components/height-reveal";
 import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
 
-/** 詳細の知らせの枠に出す中身。アイコンと、題と、その下の説明。 */
+/**
+ * 詳細の知らせの枠に出す中身。アイコンと、題と、その下の説明。
+ *
+ * `action` は、説明の下に置く操作。ある知らせだけが持つ。題と説明が替わるときは、操作も一緒に置き換わる。
+ */
 export type ItemNoticeContent = {
   readonly icon: LucideIcon;
   readonly title: string;
   readonly detail: string;
+  readonly action?: ReactNode;
 };
 
 /**
  * 作業項目の詳細の、知らせの帯の下に置く、控えめな知らせの枠。
  *
- * 題の下の行に、何が起きていて、どうすればよいかを出す。操作は置かない。
+ * 題の下の行に、何が起きていて、どうすればよいかを出す。操作は、持つ知らせだけが、説明の下に置く(`action`)。
  * 知らせの重さは、アイコンで伝える。色では分けない。
  * 見た目は、知らせの帯と同じ控えめなトークンにする。
  * 中身がないとき(`notice` が undefined)は、枠を出さない。
@@ -56,6 +62,9 @@ export function ItemNotice({
                 <p className="mt-1 ml-6.5 text-[13px] text-muted-foreground text-pretty">
                   <Phrases text={notice.detail} />
                 </p>
+                {notice.action !== undefined && (
+                  <div className="mt-3 ml-6.5">{notice.action}</div>
+                )}
               </StateSwap>
             </div>
           </div>

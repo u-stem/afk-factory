@@ -128,7 +128,10 @@ import {
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import { formatDateTime } from "@/shared/date-format";
-import { pullRequestConflictNotice } from "@/shared/pull-request-conflict-text";
+import {
+  PULL_REQUEST_CONFLICT_ASK_LABEL,
+  pullRequestConflictNotice,
+} from "@/shared/pull-request-conflict-text";
 import {
   commentIntakeNotice,
   hasGithubEntry,
@@ -1071,8 +1074,14 @@ function WorkItemDetailView({
                   new Date(now),
                 )}
               />
-              {/* PR が既定のブランチと衝突しているときの知らせ。マージできないことと、直し方を出す。帯には出さない。 */}
-              <ConflictNotice notice={pullRequestConflictNotice(item)} />
+              {/* PR が既定のブランチと衝突しているときの知らせ。マージできないことと、頼み方を出し、頼める項目には「衝突の解消を頼む」を置く。帯には出さない。 */}
+              <ConflictNotice
+                itemId={item.id}
+                notice={pullRequestConflictNotice(
+                  item,
+                  `「${PULL_REQUEST_CONFLICT_ASK_LABEL}」を押す`,
+                )}
+              />
               {/* CI のファイルの変更で止めた実行の、触れたファイルと「承認して進める」。承認した後の読み直しで、高さごと消える。 */}
               {/* 止めたコミットが替わったときと、読めなかった表示との間では、節を残し、中身をその場で置き換える(key を替えない)。 */}
               <AnimatePresence initial={false}>

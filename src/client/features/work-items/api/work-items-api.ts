@@ -11,6 +11,8 @@ import {
   confirmConflictOf,
   type RequestConflictReason,
   requestConflictReasonOf,
+  type ResolutionConflictReason,
+  resolutionConflictReasonOf,
 } from "@/shared/action-conflict-text";
 import type {
   ApiFieldError,
@@ -554,6 +556,54 @@ export async function requestChanges(
       reason: "conflict",
       // 本文が JSON として読めても、`null` のようにオブジェクトでないことがある。
       conflict: requestConflictReasonOf(payload),
+    };
+  }
+  return { ok: false, reason: "server" };
+}
+
+/**
+ * 衝突の解消を頼んだ結果。
+ *
+ * `conflict` は今の状態では頼めないこと(409)で、`conflict` の値は、サーバーが返した理由。知らない理由(新しいサーバーが足したもの)は undefined。
+ * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ */
+export type RequestConflictResolutionResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "conflict";
+      readonly conflict: ResolutionConflictReason | undefined;
+    }
+  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
+
+/**
+ * 確認待ちの作業項目の PR の、既定のブランチとの衝突を解消する依頼を並べる。依頼は、実行の枠が空いたときに、ファクトリーが始める。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function requestConflictResolution(
+  id: string,
+): Promise<RequestConflictResolutionResult> {
+  // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+  const response = await workItems[":id"]["conflict-resolution"]
+    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  // RPC の型にない状態(500、403、415 など)も届きうる。数値として比べる。
+  const status: number = response.status;
+  if (status === 204) return { ok: true };
+  if (status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 409) {
+    // JSON として読めなければ `server` にする。
+    const payload = await response.json().catch(() => undefined);
+    if (payload === undefined) return { ok: false, reason: "server" };
+    return {
+      ok: false,
+      reason: "conflict",
+      conflict: resolutionConflictReasonOf(payload),
     };
   }
   return { ok: false, reason: "server" };

@@ -239,9 +239,13 @@ function commentIntakeLines(detail: Detail, env: RenderEnv): string[] {
  * PR が既定のブランチと衝突しているときの節。何が起きていて、どう直すかを出す。
  *
  * 確認待ちでないときと、衝突していないときは、何も出さない。画面の詳細の知らせと同じ文である。
+ * 頼める項目には、頼むコマンドを添える。画面は、同じところにボタンの名前を書く。
  */
 function pullRequestConflictLines(detail: Detail, env: RenderEnv): string[] {
-  const notice = pullRequestConflictNotice(detail);
+  const notice = pullRequestConflictNotice(
+    detail,
+    `「afkctl resolve-conflict ${detail.number}」を実行する`,
+  );
   if (notice === undefined) return [];
   return [
     env.style.bold(notice.title),
