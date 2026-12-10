@@ -70,8 +70,13 @@
     - `LIVE_POLLING_INTERVAL_MS`: `src/client/features/factory/lib/live-polling.ts`
     - `START_INTERVAL_MS`: `src/server/main.ts`
   - 件数は、行を読まずに `COUNT` で数える
-- 開いた PR が人の確認を待つ項目の件数（`countOpenPullRequests`）は、確認待ちの項目と、修正の実行が進行中か一時停止の項目を数える
-  - 確認待ちの上限と、状態の API の `inReviewCount` が使う（[limits.md](../factory/limits.md) の「確認待ちの上限」）
+  - 調査の結果の確認待ち（`reported`）の件数も、同じ索引で数える
+    - 調査の着手の上限が、着手の前の確かめごとに数える（[limits.md](../factory/limits.md) の「確認待ちの調査の上限」）
+    - 開いた PR の件数（`countOpenPullRequests`）には、数えない
+- 開いた PR が人の確認を待つ項目の件数（`countOpenPullRequests`）は、次の2つを数える
+  - 数えるのは、PR の確認待ち（`in_review`）の項目である
+  - 数えるのは、修正の実行が進行中か一時停止の項目である
+  - PR の確認待ちの上限と、状態の API の `inReviewCount` が使う（[limits.md](../factory/limits.md) の「PR の確認待ちの上限」）
   - 修正の実行が進行中か一時停止の項目は、実行の表の `work_item_id` の索引で引く
 
 ### products
@@ -198,6 +203,7 @@
 | `pushed_sha`           | text    | この実行が push したコミット。NULL なら push していない                                 |
 | `extension_repository` | text    | 着手のときに結んでいた拡張リポジトリの `owner/name`。NULL なら結んでいない              |
 | `extension_sha`        | text    | 着手の前の確かめが判定した、拡張リポジトリの既定のブランチの先頭。NULL なら結んでいない |
+| `report`               | text    | 調査報告の JSON 文字列。NULL なら、調査報告を残していない                               |
 
 - 実行のたびに、1 行を足す
   - 作業項目を完全に消すときは、その項目の `runs` も消す（消す順は「削除」を参照）
@@ -264,6 +270,35 @@
   - レビューのコメントを付けたコミットが、ファクトリーが push したものかを、確かめるのにも使う
     - PR を作った実行と、その PR への修正の実行の `pushed_sha` を、重ならないように読む
     - 読むのは保存先の `pushedShas` である
+- `report` は、調査の項目の実行が、成功で終えるときに書く
+  - 値の形は、domain の `InvestigationReport` である（`src/server/domain/investigation.ts`）
+    - 概要、調べた範囲、結論、確信度とその理由、確かめていないこと、次の一手、調査内容を持つ
+    - 概要、確信度、理由は、決まった形でない報告では null である
+    - 決まった形の報告でも、書かれなかった概要、確信度、理由は null である
+    - 概要、確信度、理由のキーがない保存済みの報告は、null として読む
+    - 決まった形でなかったことの印（`unstructured`）を持つ
+    - 長さか件数の上限で省いたことの印（`truncated`）を持つ
+  - 長さと件数の上限は、書く前に domain が収める（`toInvestigationReport`）
+    - 上限は `INVESTIGATION_REPORT_LIMITS` にある
+  - 実行の成功と、作業項目の進行中から確認待ちへの移り変わりと、同じトランザクションで書く
+  - ほかの実行と、報告を残せなかった実行は、NULL である
+  - JSON のまま持ち、列を分けない
+    - 枠は、ファクトリーが決めるので、枠の変更で表を作り直さないため
+  - 読み戻すときに、infrastructure が zod で確かめる
+    - 関数は、次のものである
+      - `src/server/infrastructure/investigation-report.ts` の `parseStoredReport`
+    - 読み戻せない値は、その実行の報告なしとして扱い、読めなかったことの印（実行の記録の `reportUnreadable`）を立てる
+    - サーバーのログに、実行の ID だけの固定の1行を、実行ごとに1回書く
+      - 報告の中身は書かない
+    - ほかの実行と、一覧は、読める
+    - 上限は見ない
+      - 後で上限を変えても、古い報告を読めるようにするため
+  - 一覧と要約の応答には、出さない（API の実行の記録だけが返す）
+    - 一覧の行のための読み出し（`listLatest`）は、この列を読まない
+      - 型は `RunSummary` で、`report` を持たない
+      - 一覧の読み直しのたびに、長い JSON を解かないため
+    - 書くのは、報告を残すときだけである（消す書き換えはない）
+  - 調査の結果の確認待ち（`reported`）の項目の、最新の実行を引く読み出し（`listReported`）が、人の出番を作る
 - 一時停止から再開しても、行は増やさない
   - 同じ実行を続きから進める
 - `pause_reason` の値は、domain が決める
@@ -272,6 +307,7 @@
     - `extension_repository` は、確かめたときの今の名前である
     - `extension_sha` は、確かめが取り込んで判定したコミットである
     - 着手の後に結びを変えても、プロダクトを消しても、動かさない
+    - 調査の項目の実行も、同じ確かめを通り、同じ値を書く
   - この列を足す前に始めた実行と、結んでいないプロダクトの実行は NULL で、プロダクトの拡張を渡さない
 - `default_branch` を持つのは、再開のときにネットワークに出ずに PR の向き先を知るため
   - この列を足す前に始めた実行は NULL で、PR を作る直前に向き先を読み直す
@@ -606,7 +642,7 @@
 | `budget_usd`                     | real    | 1 回の実行に使える金額の上限（米ドル）。NOT NULL                            |
 | `usage_threshold_percent`        | integer | 5時間の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL         |
 | `weekly_usage_threshold_percent` | integer | 週の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL。既定値 90 |
-| `review_backlog_limit`           | integer | 確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL        |
+| `review_backlog_limit`           | integer | PR の確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL   |
 | `keep_awake`                     | integer | 実行の間と待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1      |
 
 - ファクトリー全体で 1 行だけを持つ

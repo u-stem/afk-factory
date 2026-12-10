@@ -5,11 +5,12 @@ import {
   CircleDashedIcon,
   CirclePauseIcon,
   CircleSlashIcon,
+  ClipboardCheckIcon,
   FileCogIcon,
-  GitPullRequestIcon,
   HandIcon,
   LoaderIcon,
   type LucideIcon,
+  SearchIcon,
   SparklesIcon,
   WrenchIcon,
 } from "lucide-react";
@@ -30,6 +31,7 @@ const KIND_ICONS = {
   bug: BugIcon,
   chore: WrenchIcon,
   setup: FileCogIcon,
+  investigation: SearchIcon,
 } as const satisfies Record<WorkItemKind, LucideIcon>;
 
 const STATUS_ICONS = {
@@ -37,7 +39,10 @@ const STATUS_ICONS = {
   on_hold: HandIcon,
   running: LoaderIcon,
   paused: CirclePauseIcon,
-  in_review: GitPullRequestIcon,
+  // 確認待ちは、PR の確認待ちも、調査の結果の確認待ちも、同じ名前で、同じアイコンにする。
+  // PR のアイコンにすると、調査の項目に PR の印が付くため。PR かどうかは、行の2行目(PR の番号)が言う。
+  in_review: ClipboardCheckIcon,
+  reported: ClipboardCheckIcon,
   done: CircleCheckIcon,
   canceled: CircleSlashIcon,
   failed: CircleAlertIcon,

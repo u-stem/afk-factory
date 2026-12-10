@@ -1,4 +1,5 @@
 import type { NoCommitEnding } from "@/server/domain/change-request";
+import type { InvestigationReport } from "@/server/domain/investigation";
 import type {
   CloseReason,
   FailureKind,
@@ -98,6 +99,15 @@ export type Run = NewRun & {
   readonly baseSha: string | null;
   /** この実行が push したコミット。push しなかった実行(答えだけで終えた修正の実行を含む)と、失敗した実行は null。 */
   readonly pushedSha: string | null;
+  /**
+   * 調査報告。調査の流れの実行が、成功で終えるときに書く。ほかの実行と、報告を残せなかった実行は null。
+   *
+   * 保存した値が読み戻せない実行も null になる(その実行だけで、ほかの実行と一覧は読める)。
+   * エージェントが書いた文で、上限に収めてある(`toInvestigationReport`)。
+   */
+  readonly report: InvestigationReport | null;
+  /** 報告が保存されているのに、読み戻せなかったか。真のとき、`report` は null である。 */
+  readonly reportUnreadable: boolean;
 };
 
 /** 確認待ちの項目の実行。マージを見つけたときの扱いが種別で違うので、作業項目の種別を添える。 */
@@ -116,8 +126,23 @@ export type AnsweredRevision = {
   readonly reason: NoCommitEnding;
 };
 
-/** 実行の書き換える列。送らなかった列は変えない。 */
-export type RunChanges = Partial<Omit<Run, keyof NewRun>>;
+/**
+ * 実行の書き換える列。送らなかった列は変えない。
+ *
+ * 調査報告は、書くだけで、消さない。報告を持つ実行が、報告を持たない実行に戻ることはない。
+ */
+export type RunChanges = Partial<
+  Omit<Run, keyof NewRun | "report" | "reportUnreadable">
+> & {
+  readonly report?: InvestigationReport;
+};
+
+/**
+ * 調査報告を読まない実行。一覧の行が使う。
+ *
+ * 報告は、エージェントが書いた長い文なので、一覧の読み直しのたびには、読んで解かない。
+ */
+export type RunSummary = Omit<Run, "report" | "reportUnreadable">;
 
 /**
  * 実行の記録の保存先。
@@ -156,8 +181,9 @@ export interface RunRepository {
    *
    * 実行のない作業項目と、指定していない作業項目はキーに入らない。
    * 一覧に並べる項目の分だけを読み、並べない項目(終わった項目など)の実行は読まないため、ID で絞る。
+   * 調査報告は読まない(`RunSummary`)。報告を読むのは、詳細と実行の記録の読み出しだけである。
    */
-  listLatest(workItemIds: readonly string[]): ReadonlyMap<string, Run>;
+  listLatest(workItemIds: readonly string[]): ReadonlyMap<string, RunSummary>;
 
   /** 作業項目の実行の数を返す。 */
   countByWorkItem(workItemId: string): number;
@@ -226,6 +252,15 @@ export interface RunRepository {
    * PR の見張りが、修正の実行が動いている間の PR の終わりを見つけるために使う。
    */
   listRevising(): readonly RevisingRun[];
+
+  /**
+   * 確認待ち(`reported`)の項目の、最新の実行を返す。
+   *
+   * 調査が結果を残して終えた実行である。削除の印を付けた項目は含めない。
+   * 順は、開始の新しい順にする。項目が確認待ちを離れると、返さなくなる。
+   * 人の出番(`investigation_reported`)を集めるのに使う。
+   */
+  listReported(): readonly Run[];
 
   /**
    * 確認待ちの項目のうち、最新の実行が、失敗した修正の実行であるものを、その実行で返す。

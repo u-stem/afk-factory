@@ -10,6 +10,7 @@ import type {
 } from "@/shared/api-types";
 import { CI_PAUSE_TEXTS } from "@/shared/run-failure-text";
 import {
+  confidenceLabelText,
   FAILURE_LABELS,
   hasStallReason,
   isRevisionRun,
@@ -77,8 +78,21 @@ describe("phaseText", () => {
     ["implementing", "実装"],
     ["verifying", "検証"],
     ["publishing", "PR"],
+    ["reporting", "報告"],
   ] as const)("names the phase (%s)", (phase, expected) => {
     expect(phaseText(phase, 0, 2)).toBe(expected);
+  });
+
+  test.each([
+    ["preparing", "準備"],
+    ["implementing", "調査"],
+    ["reporting", "報告"],
+  ] as const)("names the phase of an investigation (%s)", (phase, expected) => {
+    expect(phaseText(phase, 0, 2, "investigation")).toBe(expected);
+  });
+
+  test("keeps the name of the implementation for the other kinds", () => {
+    expect(phaseText("implementing", 0, 2, "feature")).toBe("実装");
   });
 
   test("adds the count and the limit while fixing", () => {
@@ -245,6 +259,21 @@ describe("rowNoteOf", () => {
     });
   });
 
+  test("says that the result of a reported investigation is out", () => {
+    const reported = item("reported", { run: { ...RUN, result: "succeeded" } });
+
+    expect(rowNoteOf(reported, 2, NOW_MS)).toEqual({
+      kind: "text",
+      text: "調査の結果が出ました",
+    });
+  });
+
+  test("adds nothing to an item that is done", () => {
+    const done = item("done", { run: { ...RUN, result: "succeeded" } });
+
+    expect(rowNoteOf(done, 2, NOW_MS)).toBeUndefined();
+  });
+
   test("puts the revision mark before the phase of a running revision", () => {
     const revising = item("running", {
       run: { ...RUN, originRunId: "run-0" },
@@ -277,6 +306,7 @@ describe("rowNoteOf", () => {
       "head_changed",
       "PR の先頭が、ファクトリーが最後に push したコミットと違うか、push の記録がないため、コメントからの修正を始めませんでした",
     ],
+    ["no_result", "調査の結果を、エージェントが書きませんでした"],
   ] as const)("tells why a failed item failed (%s)", (failureKind, text) => {
     const failed = item("failed", {
       run: { ...RUN, result: "failed", failureKind },
@@ -446,6 +476,15 @@ describe("progressNoteOf", () => {
     });
   });
 
+  test("names the investigation phase of a running investigation", () => {
+    const running = {
+      ...item("running", { run: RUN }),
+      kind: "investigation" as const,
+    };
+
+    expect(progressNoteOf(running, 2)?.phase).toBe("調査");
+  });
+
   test.each([
     ["a running item without a run", item("running")],
     ["a paused item", item("paused", { run: { ...RUN, result: "paused" } })],
@@ -467,6 +506,20 @@ describe("stallReasonText", () => {
     });
 
     expect(stallReasonText(failed, NOW_MS)).toBe("検証が通りませんでした");
+  });
+
+  test("tells the limit of reported investigations for a todo investigation", () => {
+    const blocked = item("todo", { startBlocker: "investigation_backlog" });
+
+    expect(stallReasonText(blocked, NOW_MS)).toBe(
+      "確認待ちの調査が上限に達しています。結果を確認すると、着手します",
+    );
+  });
+
+  test("tells nothing for an item that waits for the result to be confirmed", () => {
+    expect(
+      stallReasonText(item("reported", { run: RUN }), NOW_MS),
+    ).toBeUndefined();
   });
 
   test("tells why the factory cannot start a todo item", () => {
@@ -912,6 +965,7 @@ const FAILURE_KINDS: Record<FailureKind, true> = {
   config_exists: true,
   branch_diverged: true,
   head_changed: true,
+  no_result: true,
 };
 
 const REPLY_KINDS: Record<EntryReplyKind, true> = {
@@ -952,5 +1006,15 @@ describe("the shared texts", () => {
     expect(Object.keys(CI_PAUSE_TEXTS).sort()).toEqual(
       Object.keys(CI_PAUSE_REASONS).sort(),
     );
+  });
+});
+
+describe("confidenceLabelText", () => {
+  test.each([
+    ["high", "確信度: 高"],
+    ["medium", "確信度: 中"],
+    ["low", "確信度: 低"],
+  ] as const)("writes the level %s as %s", (level, text) => {
+    expect(confidenceLabelText(level)).toBe(text);
   });
 });

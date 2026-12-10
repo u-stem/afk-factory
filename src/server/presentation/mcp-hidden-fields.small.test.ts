@@ -66,6 +66,8 @@ const RUN: ListedRun = {
   originRunId: null,
   baseSha: null,
   pushedSha: null,
+  report: null,
+  reportUnreadable: false,
   prClosed: false,
   noCommitEnding: null,
   changeRequest: null,
@@ -107,6 +109,7 @@ const DETAIL: WorkItemDetail = {
   canceledMidRun: false,
   commentIntake: null,
   commentIntakeResumesAtMs: null,
+  confirmRunId: null,
   pullRequestConflicting: false,
   changeRequest: null,
   status: "todo",
@@ -183,6 +186,8 @@ const CASES: readonly Case[] = [
         "A hint for the screen about the receipt of GitHub comments; the MCP entry does not carry change requests (docs/development/entries.md).",
       commentIntakeResumesAt:
         "A hint for the screen about the wait of the receipt of GitHub comments; the MCP entry does not carry change requests (docs/development/entries.md).",
+      confirmRunId:
+        "The run the user saw when confirming an investigation; the MCP entry has no confirm operation (docs/development/entries.md).",
       pullRequestConflicting:
         "A hint for the notice on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
     },
@@ -203,6 +208,10 @@ const CASES: readonly Case[] = [
         "A request that the user wrote, on the screen or on GitHub, with the replies of the agent to it; the MCP entry does not carry change requests (docs/development/entries.md).",
       noCommitEnding:
         "A hint for the mark of a revision run on the screen; the caller reads the replies, which the MCP entry does not carry (docs/development/entries.md).",
+      report:
+        "The report of an investigation, written by the agent from the repository; it could carry instructions. The user reads it on the screen (docs/guide/mcp.md).",
+      reportUnreadable:
+        "Whether the stored report of an investigation could not be read; it only goes with the report, which the MCP entry does not carry (docs/guide/mcp.md).",
     },
   },
   {

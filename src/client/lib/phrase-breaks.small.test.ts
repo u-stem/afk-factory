@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import {
   type HastNode,
+  hastText,
   insertPhraseBreaks,
+  MAX_TREE_DEPTH,
   rehypePhraseBreaks,
 } from "@/client/lib/phrase-breaks";
 
@@ -391,5 +393,101 @@ describe("rehypePhraseBreaks", () => {
         value: "する",
       }),
     );
+  });
+});
+
+// 引用の入れ子を、`levels` 段、内側から作る。呼び出しを重ねない。
+function nestedQuotes(levels: number, leaf: HastNode): HastNode {
+  let tree = leaf;
+  for (let level = 0; level < levels; level++) {
+    tree = {
+      type: "element",
+      tagName: "blockquote",
+      properties: {},
+      children: [tree],
+    };
+  }
+  return tree;
+}
+
+// 木を `steps` 段、最初の子へたどる。
+function descend(tree: HastNode, steps: number): HastNode | undefined {
+  let node: HastNode | undefined = tree;
+  for (let step = 0; step < steps; step++) node = node?.children?.[0];
+  return node;
+}
+
+describe("a deep nesting", () => {
+  const LEAF = paragraph({ type: "text", value: "deep" });
+
+  test("does not run out of stack for ten thousand levels", () => {
+    const tree: HastNode = {
+      type: "root",
+      children: [nestedQuotes(10_000, LEAF)],
+    };
+
+    expect(() => insertPhraseBreaks(tree)).not.toThrow();
+  });
+
+  test("keeps the levels up to the limit as elements", () => {
+    const tree: HastNode = {
+      type: "root",
+      children: [nestedQuotes(MAX_TREE_DEPTH - 1, LEAF)],
+    };
+
+    expect(descend(insertPhraseBreaks(tree), MAX_TREE_DEPTH - 1)?.tagName).toBe(
+      "blockquote",
+    );
+  });
+
+  test("turns what is below the limit into one text", () => {
+    const tree: HastNode = {
+      type: "root",
+      children: [nestedQuotes(MAX_TREE_DEPTH + 20, LEAF)],
+    };
+
+    expect(descend(insertPhraseBreaks(tree), MAX_TREE_DEPTH + 1)).toEqual({
+      type: "text",
+      value: "deep",
+    });
+  });
+
+  test("does not look through a deep sibling for the edge of a text", () => {
+    const tree = paragraph(
+      { type: "text", value: "a b" },
+      nestedQuotes(10_000, { type: "text", value: "x" }),
+    );
+
+    expect(() => insertPhraseBreaks(tree)).not.toThrow();
+  });
+});
+
+describe("hastText", () => {
+  test("joins the text of a tree in order", () => {
+    const tree = paragraph(
+      { type: "text", value: "a" },
+      {
+        type: "element",
+        tagName: "em",
+        properties: {},
+        children: [
+          { type: "text", value: "b" },
+          { type: "text", value: "c" },
+        ],
+      },
+      { type: "text", value: "d" },
+    );
+
+    expect(hastText(tree)).toBe("abcd");
+  });
+
+  test("reads a text without a value as empty", () => {
+    expect(hastText(paragraph({ type: "text" }))).toBe("");
+  });
+
+  test("does not run out of stack for ten thousand levels", () => {
+    expect(
+      hastText(nestedQuotes(10_000, { type: "text", value: "deep" })),
+    ).toBe("deep");
   });
 });

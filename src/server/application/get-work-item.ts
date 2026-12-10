@@ -13,9 +13,10 @@ import type { StartBlocks } from "@/server/application/start-blocks";
 import type { ChangeRequestEntry } from "@/server/domain/change-request";
 import type { CommentIntakeState } from "@/server/domain/comment-intake";
 import type { ExtensionIssues } from "@/server/domain/extension-issue";
+import { confirmableRunId } from "@/server/domain/investigation";
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
-import { isSetupKind, type WorkItem } from "@/server/domain/work-item";
+import { followsPullRequest, type WorkItem } from "@/server/domain/work-item";
 
 /** 詳細に出す作業項目。実際に使うリポジトリと、着手できない理由と、設定のファイルの形が合わない場所と、拡張リポジトリの悪いファイルを足してある。 */
 export type WorkItemDetail = WorkItem & {
@@ -46,7 +47,12 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly commentIntakeResumesAtMs: number | null;
   /**
-   * 確認待ちの項目の PR が、既定のブランチと衝突しているか。
+   * 「完了にする」を受けられるときの、人が見た結果の実行(最新の実行)の ID。受けられなければ null。
+   * 確認待ちの調査だけが持つ。画面は、この ID を完了にする操作に添える。MCP の入口には出さない。
+   */
+  readonly confirmRunId: string | null;
+  /**
+   * PR の確認待ちの項目の PR が、既定のブランチと衝突しているか。調査の項目は、PR を持たないので、常に偽。
    * 画面と CLI が、マージできないことと、直し方を出すのに使う。MCP の入口には出さない(人の出番の `pull_request_conflicting` で知らせる)。
    */
   readonly pullRequestConflicting: boolean;
@@ -70,7 +76,7 @@ export function createGetWorkItem(deps: {
     ChangeRequestRepository,
     "findQueued" | "listMarksByPullRequest"
   >;
-  readonly blocks: Pick<StartBlocks, "get">;
+  readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
   /** 先頭が違うために、受け取りを止めている項目の印。 */
   readonly holds: Pick<CommentIntakeHolds, "holdOf">;
   /** PR が既定のブランチと衝突している、PR を作った実行の印。 */
@@ -93,10 +99,10 @@ export function createGetWorkItem(deps: {
     // 実行は新しい順に並ぶので、修正の実行を除いた最初が最新である。中止の分け方は、PR を作る側の実行で決まる。
     const latestRun = latestImplementationRun(deps.runs.listByWorkItem(id));
     const queued = deps.changeRequests.findQueued(id);
-    // 受け取りの対象は、確認待ちで、初期設定でなく、PR を作った実行を持つ項目である。
+    // 受け取りの対象は、確認待ちで、PR を作る流れ(初期設定と調査を除く)で、PR を作った実行を持つ項目である。
     const commentIntake =
       item.status === "in_review" &&
-      !isSetupKind(item.kind) &&
+      followsPullRequest(item.kind) &&
       latestRun?.prNumber != null
         ? commentIntakeOf(deps, id, latestRun.id, deps.holds.holdOf(id))
         : null;
@@ -116,6 +122,7 @@ export function createGetWorkItem(deps: {
           : { entries: queued.entries, requestedAt: queued.requestedAt },
       commentIntake,
       commentIntakeResumesAtMs,
+      confirmRunId: confirmableRunId({ item, latestRun }) ?? null,
       // 印は取り込みの回の終わりにしか外れないので、確認待ちを離れた項目の印は読まない。
       // 印は PR を作った実行に付く。PR を閉じてやり直した項目は、閉じた PR の印を読まない。
       pullRequestConflicting:

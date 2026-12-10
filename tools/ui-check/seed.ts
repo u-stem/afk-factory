@@ -1,6 +1,7 @@
 import type { AddWorkItemBody } from "@/client/features/work-items/api/work-items-api";
 
 import type { FakeCommentsFile } from "./fake-gh";
+import { INVESTIGATION_ITEMS } from "./investigation-fixtures";
 import { BLOG_EXTENSION, FIRST_EXTENSION, STORE_ORIGINS } from "./origins";
 
 /** 実行を流す見本のプロダクトの名前。 */
@@ -142,6 +143,11 @@ export const MCP_WORK_ITEM = {
  * - `noPush`: store-mobile の権限を外した後に、着手の前の確かめで「リポジトリに push できません」の印が付く
  * - `paused`、`canceled`: store-admin で、エージェントが動き出した後に、利用者が一時停止と中止にする
  * - `running`: store-admin で、エージェントが止められるまで動き続ける
+ * - `investigationLong`: 調査の項目。調査内容が上限を超える報告を返し、ファクトリーが切って、確認待ちで終わる(省いたことを伝える一行を撮る)
+ * - `investigationBroken`: 調査の項目。報告に使える文がなく、報告で失敗する(実行のタブの、失敗した調査の回を撮る)
+ * - `investigation`、`investigationPlain`、`investigationDone`: 調査の項目。コードを変えず、PR も作らずに、確認待ちで終わる(`investigation-fixtures.ts` の報告を返す)。
+ *   `investigation` は決まった形の報告、`investigationPlain` は決まった形で書けず平文だけの報告。どちらも確認待ちのまま残る。
+ *   `investigationDone` は、決まった形の報告を、項目の完了にする(人が結果を読んだ後の画面を撮る)
  * - `revised`: store-web で PR まで進み、3回続けて修正の依頼を出して、そのつど直して確認待ちに戻る。依頼のダイアログの、修正が続いているという添え書きを撮る
  * - `failedRevision`: store-web で PR まで進む。その後、origin のブランチの履歴を書き換え、修正の依頼を出すと、ブランチの食い違いで失敗する。確認待ちのまま残る
  * - `revision`: store-web で PR まで進む。最後に修正の依頼を出し、止められるまで動く `running` が枠を取っているので、並んだまま残る。
@@ -246,6 +252,41 @@ export const STORE_WORK_ITEMS = {
     product: STORE_PRODUCT,
     repository: "acme/store-web",
     description: "新しい順、安い順、高い順から選べるようにする。",
+  },
+  investigation: {
+    title: INVESTIGATION_ITEMS.cart.title,
+    kind: "investigation",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description: INVESTIGATION_ITEMS.cart.description,
+  },
+  investigationPlain: {
+    title: INVESTIGATION_ITEMS.logging.title,
+    kind: "investigation",
+    product: STORE_PRODUCT,
+    repository: "acme/store-api",
+    description: INVESTIGATION_ITEMS.logging.description,
+  },
+  investigationLong: {
+    title: INVESTIGATION_ITEMS.long.title,
+    kind: "investigation",
+    product: STORE_PRODUCT,
+    repository: "acme/store-api",
+    description: INVESTIGATION_ITEMS.long.description,
+  },
+  investigationBroken: {
+    title: INVESTIGATION_ITEMS.broken.title,
+    kind: "investigation",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description: INVESTIGATION_ITEMS.broken.description,
+  },
+  investigationDone: {
+    title: INVESTIGATION_ITEMS.search.title,
+    kind: "investigation",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description: INVESTIGATION_ITEMS.search.description,
   },
   running: {
     title: "管理画面に、返品の受付の一覧を作る",

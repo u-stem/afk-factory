@@ -991,6 +991,21 @@ describe("renderDetail", () => {
       expect(lines.join("\n")).not.toContain("衝突");
     });
 
+    test("says nothing for a reported investigation that carries a conflict mark", () => {
+      const lines = show(
+        detail({
+          kind: "investigation",
+          status: "reported",
+          pullRequestConflicting: true,
+        }),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).not.toContain("衝突");
+    });
+
     test("says nothing for an item that is not in review", () => {
       const lines = show(
         detail({ status: "running", pullRequestConflicting: true }),

@@ -4,11 +4,14 @@ import type { FieldError } from "@/server/domain/validation";
 import {
   applyWorkItemChanges,
   createWorkItem,
-  crossesSetupBoundary,
+  crossesFlowBoundary,
   FINISHED_WORK_ITEM_STATUSES,
+  flowOf,
+  followsPullRequest,
   isSetupKind,
   isWorkItemKind,
   isWorkItemStatus,
+  locksQuestion,
   restoreWorkItem,
   restoreWorkItemSummary,
   UNFINISHED_WORK_ITEM_STATUSES,
@@ -122,7 +125,7 @@ describe("validateWorkItemInput", () => {
     });
   });
 
-  test.each(["feature", "bug", "chore", "setup"])(
+  test.each(["feature", "bug", "chore", "setup", "investigation"])(
     "accepts a known kind (%s)",
     (kind) => {
       const result = validateWorkItemInput(input({ kind }), repositoriesOf);
@@ -777,7 +780,121 @@ describe("validateWorkItemChanges", () => {
   });
 });
 
-describe("the kind of a work item across the setup boundary", () => {
+describe("the title and the description of an investigation with a result", () => {
+  const reported = {
+    ...workItem(),
+    kind: "investigation" as const,
+    status: "reported" as const,
+  };
+
+  test.each<[string, Changes, FieldError]>([
+    ["a new title", { title: "Other" }, { field: "title", code: "locked" }],
+    [
+      "a new description",
+      { description: "Other" },
+      { field: "description", code: "locked" },
+    ],
+  ])("rejects %s while the result waits", (_case, changes, error) => {
+    expect(validateWorkItemChanges(changes, reported, repositoriesOf)).toEqual({
+      ok: false,
+      errors: [error],
+    });
+  });
+
+  describe("the product and the repository", () => {
+    const placed = (status: WorkItemStatus) => ({
+      ...placedItem(status),
+      kind: "investigation" as const,
+    });
+
+    test.each(["reported", "done"] as const)(
+      "rejects a new product when the investigation is %s",
+      (status) => {
+        expect(
+          validateWorkItemChanges(
+            { productId: OTHER_PRODUCT },
+            placed(status),
+            repositoriesOf,
+          ),
+        ).toEqual({
+          ok: false,
+          errors: [{ field: "productId", code: "locked" }],
+        });
+      },
+    );
+
+    test.each(["reported", "done"] as const)(
+      "rejects a new repository when the investigation is %s",
+      (status) => {
+        expect(
+          validateWorkItemChanges(
+            { repository: API },
+            placed(status),
+            repositoriesOf,
+          ),
+        ).toEqual({
+          ok: false,
+          errors: [{ field: "repository", code: "locked" }],
+        });
+      },
+    );
+
+    test("accepts the product and the repository it already has", () => {
+      const changes = { productId: ALIVE_PRODUCT, repository: WEB };
+
+      expect(
+        validateWorkItemChanges(changes, placed("reported"), repositoriesOf).ok,
+      ).toBe(true);
+    });
+
+    test("accepts a new repository once the item waits again", () => {
+      expect(
+        validateWorkItemChanges(
+          { repository: API },
+          placed("todo"),
+          repositoriesOf,
+        ).ok,
+      ).toBe(true);
+    });
+  });
+
+  test("rejects a new title when the item is done", () => {
+    const done = { ...reported, status: "done" as const };
+
+    expect(
+      validateWorkItemChanges({ title: "Other" }, done, repositoriesOf).ok,
+    ).toBe(false);
+  });
+
+  test("accepts the title and the description it already has", () => {
+    const changes = {
+      title: reported.title,
+      description: reported.description,
+    };
+
+    expect(validateWorkItemChanges(changes, reported, repositoriesOf).ok).toBe(
+      true,
+    );
+  });
+
+  test("accepts a new title once the item waits again", () => {
+    const again = { ...reported, status: "todo" as const };
+
+    expect(
+      validateWorkItemChanges({ title: "Other" }, again, repositoriesOf).ok,
+    ).toBe(true);
+  });
+
+  test("accepts a new title of an item that is not an investigation", () => {
+    const done = { ...workItem(), status: "done" as const };
+
+    expect(
+      validateWorkItemChanges({ title: "Other" }, done, repositoriesOf).ok,
+    ).toBe(true);
+  });
+});
+
+describe("the kind of a work item across the flow boundary", () => {
   test.each<[string, WorkItemStatus, WorkItem["kind"], string]>([
     ["to setup, while waiting", "todo", "feature", "setup"],
     ["to setup, while on hold", "on_hold", "chore", "setup"],
@@ -785,6 +902,13 @@ describe("the kind of a work item across the setup boundary", () => {
     ["from setup, while waiting", "todo", "setup", "feature"],
     ["from setup, while in review", "in_review", "setup", "chore"],
     ["from setup, after a failure", "failed", "setup", "bug"],
+    ["to investigation, while waiting", "todo", "feature", "investigation"],
+    ["to investigation, while running", "running", "bug", "investigation"],
+    ["from investigation, while waiting", "todo", "investigation", "chore"],
+    ["from investigation, while reported", "reported", "investigation", "bug"],
+    ["from investigation, when done", "done", "investigation", "feature"],
+    ["from investigation, after a failure", "failed", "investigation", "setup"],
+    ["to setup from investigation", "todo", "investigation", "setup"],
   ])("rejects a change %s", (_case, status, from, to) => {
     const item = { ...workItem(), status, kind: from };
 
@@ -795,6 +919,7 @@ describe("the kind of a work item across the setup boundary", () => {
 
   test.each<[WorkItem["kind"], string]>([
     ["setup", "setup"],
+    ["investigation", "investigation"],
     ["feature", "bug"],
     ["bug", "chore"],
   ])("accepts a change from %s to %s inside one side", (from, to) => {
@@ -838,10 +963,52 @@ describe("the kind of a work item across the setup boundary", () => {
     ["setup", "bug", true],
     ["setup", "setup", false],
     ["feature", "chore", false],
+    ["feature", "investigation", true],
+    ["investigation", "setup", true],
+    ["investigation", "investigation", false],
   ] as const)(
     "tells a change that crosses the boundary (%s to %s)",
     (from, to, expected) => {
-      expect(crossesSetupBoundary(from, to)).toBe(expected);
+      expect(crossesFlowBoundary(from, to)).toBe(expected);
+    },
+  );
+
+  test.each([
+    ["feature", "implementation"],
+    ["bug", "implementation"],
+    ["chore", "implementation"],
+    ["setup", "setup"],
+    ["investigation", "investigation"],
+  ] as const)("tells the flow of a kind (%s)", (kind, expected) => {
+    expect(flowOf(kind)).toBe(expected);
+  });
+
+  test.each([
+    ["feature", true],
+    ["bug", true],
+    ["chore", true],
+    ["setup", false],
+    ["investigation", false],
+  ] as const)(
+    "tells whether a kind follows a pull request (%s)",
+    (kind, expected) => {
+      expect(followsPullRequest(kind)).toBe(expected);
+    },
+  );
+
+  test.each<[WorkItem["kind"], WorkItemStatus, boolean]>([
+    ["investigation", "reported", true],
+    ["investigation", "done", true],
+    ["investigation", "todo", false],
+    ["investigation", "running", false],
+    ["investigation", "failed", false],
+    ["feature", "reported", false],
+    ["feature", "done", false],
+    ["setup", "done", false],
+  ])(
+    "tells whether the question of an item is locked (%s, %s)",
+    (kind, status, expected) => {
+      expect(locksQuestion({ kind, status })).toBe(expected);
     },
   );
 

@@ -14,6 +14,8 @@ describe("isWorkItemsPath", () => {
     "/items/0190-item/",
     "/items/0190-item/runs",
     "/items/0190-item/runs/",
+    "/items/0190-item/result",
+    "/items/0190-item/result/",
   ])("selects the work items on a screen under them (%s)", (pathname) => {
     expect(isWorkItemsPath(pathname)).toBe(true);
   });

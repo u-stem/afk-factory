@@ -17,6 +17,13 @@ import {
   FAILED_REVISION_RUNS_PATH,
   FAILED_RUNS_PATH,
   INVALID_CONFIG_RUNS_PATH,
+  INVESTIGATION_DONE_RESULT_PATH,
+  INVESTIGATION_FAILED_RUNS_PATH,
+  INVESTIGATION_ITEM_PATH,
+  INVESTIGATION_LONG_RESULT_PATH,
+  INVESTIGATION_PLAIN_RESULT_PATH,
+  INVESTIGATION_RESULT_PATH,
+  INVESTIGATION_RUNS_PATH,
   MCP_ITEM_PATH,
   NO_PUSH_RUNS_PATH,
   parseFilters,
@@ -34,6 +41,7 @@ import {
   RUNNING_ITEM_PATH,
   RUNNING_RUNS_PATH,
   scenarioName,
+  seededPaths,
   SETUP_RUNS_PATH,
   STORE_DONE_PATH,
   STORE_PATH,
@@ -62,11 +70,16 @@ const IDS = {
   revisedItem: "0190-revised",
   failedRevisionItem: "0190-failed-revision",
   revisionItem: "0190-revision",
+  investigationItem: "0190-investigation",
+  investigationPlainItem: "0190-investigation-plain",
+  investigationDoneItem: "0190-investigation-done",
+  investigationLongItem: "0190-investigation-long",
+  investigationBrokenItem: "0190-investigation-broken",
 };
 
 describe("buildScenarios", () => {
-  test("takes 234 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(234);
+  test("takes 272 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(272);
   });
 
   test("never takes the same shot twice", () => {
@@ -187,9 +200,13 @@ describe("buildScenarios", () => {
       (s) => s.opener !== undefined,
     );
     expect(new Set(shots.map((s) => s.opener))).toEqual(
-      new Set(["add-config-missing", "add-setup-in-progress"]),
+      new Set([
+        "add-config-missing",
+        "add-setup-in-progress",
+        "add-investigation",
+      ]),
     );
-    expect(shots.length).toBe(8);
+    expect(shots.length).toBe(12);
   });
 
   test("shoots the dialog that creates an extension repository from the settings of a product without one", () => {
@@ -197,6 +214,35 @@ describe("buildScenarios", () => {
       (s) => s.opener === "create-extension",
     );
     expect(shots.length).toBe(4);
+  });
+
+  test("shoots the opened outline only at the width of a phone", () => {
+    const shots = buildScenarios({ path: INVESTIGATION_RESULT_PATH }).filter(
+      (s) => s.opener === "outline-open",
+    );
+    expect(shots.map((s) => s.width)).toEqual([390, 390]);
+  });
+
+  test("shoots the jump from the outline only at the wide width", () => {
+    const shots = buildScenarios({ path: INVESTIGATION_RESULT_PATH }).filter(
+      (s) => s.opener === "outline-jump",
+    );
+    expect(shots.map((s) => s.width)).toEqual([1280, 1280]);
+  });
+
+  test("shoots the jump to the last finding of the long report in both themes", () => {
+    const shots = buildScenarios({
+      path: INVESTIGATION_LONG_RESULT_PATH,
+    }).filter((s) => s.opener === "outline-jump-last");
+    expect(shots.map((s) => s.theme).toSorted()).toEqual(["dark", "light"]);
+  });
+
+  test("shoots no outline opener when the width excludes it", () => {
+    const shots = buildScenarios({
+      path: INVESTIGATION_RESULT_PATH,
+      width: 320,
+    }).filter((s) => s.opener !== undefined);
+    expect(shots).toEqual([]);
   });
 
   test("names a shot with an opener after the opener", () => {
@@ -240,7 +286,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(220);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(258);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -283,12 +329,40 @@ describe("resolvePath", () => {
     [REVISION_RUNS_PATH, "/items/0190-revision/runs"],
     [ANSWERED_RUNS_PATH, "/items/0190-answered/runs"],
     [DECLINED_RUNS_PATH, "/items/0190-declined/runs"],
+    [INVESTIGATION_ITEM_PATH, "/items/0190-investigation"],
+    [INVESTIGATION_RESULT_PATH, "/items/0190-investigation/result"],
+    [INVESTIGATION_RUNS_PATH, "/items/0190-investigation/runs"],
+    [INVESTIGATION_PLAIN_RESULT_PATH, "/items/0190-investigation-plain/result"],
+    [INVESTIGATION_DONE_RESULT_PATH, "/items/0190-investigation-done/result"],
+    [INVESTIGATION_LONG_RESULT_PATH, "/items/0190-investigation-long/result"],
+    [INVESTIGATION_FAILED_RUNS_PATH, "/items/0190-investigation-broken/runs"],
   ] as const)("opens the seeded thing (%s)", (path, resolved) => {
     expect(resolvePath(path, IDS)).toBe(resolved);
   });
 
   test("keeps other paths", () => {
     expect(resolvePath("/settings", IDS)).toBe("/settings");
+  });
+});
+
+describe("seededPaths", () => {
+  test("lists a placeholder path with the path it opens", () => {
+    expect(seededPaths(IDS)).toContainEqual({
+      template: INVESTIGATION_RESULT_PATH,
+      path: "/items/0190-investigation/result",
+    });
+  });
+
+  test("leaves out the paths that have no placeholder", () => {
+    expect(seededPaths(IDS).map(({ template }) => template)).not.toContain(
+      "/settings",
+    );
+  });
+
+  test("leaves no placeholder in the paths to open", () => {
+    expect(seededPaths(IDS).filter(({ path }) => path.includes(":"))).toEqual(
+      [],
+    );
   });
 });
 

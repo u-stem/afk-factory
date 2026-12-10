@@ -2,9 +2,11 @@ import type {
   EntryReplyKind,
   FailureKind,
   PauseReason,
+  ReportConfidence,
   RunPhase,
   RunResult,
   StartBlocker,
+  WorkItemKind,
   WorkItemRunSummary,
   WorkItemStatus,
   WorkItemSummary,
@@ -21,6 +23,13 @@ export const PHASE_LABELS = {
   verifying: "検証",
   fixing: "直し",
   publishing: "PR",
+  reporting: "報告",
+} as const satisfies Record<RunPhase, string>;
+
+/** 調査の流れでの、実行の段階の表示名。実装の段階を「調査」と呼ぶ。ほかは、`PHASE_LABELS` と同じ。 */
+const INVESTIGATION_PHASE_LABELS = {
+  ...PHASE_LABELS,
+  implementing: "調査",
 } as const satisfies Record<RunPhase, string>;
 
 /**
@@ -60,6 +69,8 @@ export const START_BLOCKER_LABELS = {
   setup_in_progress: "このリポジトリの初期設定が、もう進んでいます",
   extension_unavailable: "拡張リポジトリを取り込めません",
   extension_invalid: "拡張リポジトリの中身が正しくありません",
+  investigation_backlog:
+    "確認待ちの調査が上限に達しています。結果を確認すると、着手します",
   not_found: "リポジトリが見つかりません",
   owner_outside: "リポジトリが、あなたか所属する組織の下にありません",
   no_push: "リポジトリに push できません",
@@ -187,14 +198,20 @@ export function revisionStateOf(
  * @param phase 今の段階。
  * @param fixCount 直しに入った回数。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、分母を出さない(`直し 1`)。
+ * @param kind 作業項目の種別。調査なら、実装の段階を「調査」と書く。省くと、実装の流れの名前で書く。
  * @returns 書いた文字列。
  */
 export function phaseText(
   phase: RunPhase,
   fixCount: number,
   fixLimit: number | undefined,
+  kind?: WorkItemKind,
 ): string {
-  if (phase !== "fixing") return PHASE_LABELS[phase];
+  if (phase !== "fixing") {
+    return kind === "investigation"
+      ? INVESTIGATION_PHASE_LABELS[phase]
+      : PHASE_LABELS[phase];
+  }
   return fixLimit === undefined
     ? `${PHASE_LABELS.fixing} ${fixCount}`
     : `${PHASE_LABELS.fixing} ${fixCount}/${fixLimit}`;
@@ -272,14 +289,16 @@ export type RunProgressNote = {
  * @returns 段階の文と、経った時間を数え始める時刻。進行中でないか、実行がなければ undefined。
  */
 export function progressNoteOf(
-  item: Pick<WorkItemSummary, "status" | "run">,
+  item: Pick<WorkItemSummary, "status" | "run"> & {
+    readonly kind?: WorkItemKind;
+  },
   fixLimit: number | undefined,
 ): RunProgressNote | undefined {
   const { run } = item;
   if (item.status !== "running" || run === null) return undefined;
   return {
     revision: isRevisionRun(run),
-    phase: phaseText(run.phase, run.fixCount, fixLimit),
+    phase: phaseText(run.phase, run.fixCount, fixLimit, item.kind),
     activeSinceMs: Date.parse(run.startedAt) + run.pausedMs,
   };
 }
@@ -316,6 +335,7 @@ export function stallReasonText(
       return startBlockerText(item);
     case "running":
     case "in_review":
+    case "reported":
     case "done":
     case "canceled":
     case "on_hold":
@@ -376,11 +396,46 @@ export function hasStallReason(
 }
 
 /**
+ * 調査の結果が出たことを伝える文。調査の確認待ちの行の2行目と、人の出番の通知の題が、同じ文を使う。
+ * 結果そのものは、エージェントが書いた文なので、一覧にも通知にも出さない。
+ */
+export const INVESTIGATION_REPORTED_TEXT = "調査の結果が出ました";
+
+/** 調査報告の確信度の段の表示名。 */
+const CONFIDENCE_LEVEL_LABELS = {
+  high: "高",
+  medium: "中",
+  low: "低",
+} as const satisfies Record<ReportConfidence, string>;
+
+/**
+ * 調査報告の確信度を、結論の下に出す印の文にする。例: 「確信度: 中」。
+ * 画面の調査結果のタブと、`afkctl show` が、同じ文を使う。段の色分けはしない。段は、文字で伝える。
+ *
+ * @param level 確信度の段。
+ */
+export function confidenceLabelText(level: ReportConfidence): string {
+  return `確信度: ${CONFIDENCE_LEVEL_LABELS[level]}`;
+}
+
+/**
+ * 調査報告の一部を、長さか件数の上限で省いたときに、報告の最後に添える文。
+ * 画面の調査結果のタブと、`afkctl show` が、同じ文を使う。
+ */
+export const REPORT_TRUNCATED_TEXT = "長いため、一部を省いています。";
+
+/**
+ * 調査報告が保存されているのに、読み戻せなかったときに出す文。
+ * 画面の調査結果のタブと、`afkctl show` が、同じ文を使う。「まだありません」とは別の状態なので、別の文にする。
+ */
+export const REPORT_UNREADABLE_TEXT = "調査結果を読み込めませんでした。";
+
+/**
  * 一覧の行の、タイトルの下に付け足すもの。
  *
  * - `progress`: 進行中の段階と、経った時間を数え始める時刻(`progressNoteOf`)
  * - `pull_request`: 確認待ちの項目の PR の名前と URL。修正依頼に関わる状態(`revisionStateOf`)か、PR の衝突があれば、PR の後ろに添える文(`after`)
- * - `text`: 進まない理由の文(`stallReasonText`)。利用者が止めた一時停止では、止まった段階と、それまでに動いていた時間
+ * - `text`: 進まない理由の文(`stallReasonText`)。利用者が止めた一時停止では、止まった段階と、それまでに動いていた時間。確認待ちの調査では、結果が出たこと(`INVESTIGATION_REPORTED_TEXT`)
  */
 export type RowNote =
   | ({ readonly kind: "progress" } & RunProgressNote)
@@ -409,7 +464,7 @@ export function rowNoteOf(
     | "startBlocker"
     | "changeRequestQueued"
     | "pullRequestConflicting"
-  >,
+  > & { readonly kind?: WorkItemKind },
   fixLimit: number | undefined,
   now: number,
   timeZone?: string,
@@ -435,6 +490,10 @@ export function rowNoteOf(
       url: run.prUrl,
       ...(after === undefined ? {} : { after }),
     };
+  }
+  // 調査の確認待ちの行にも、人の出番の理由を付ける。PR の確認待ちの行と同じ形にするため。結果は、詳細の「調査結果」のタブで読む。
+  if (item.status === "reported") {
+    return { kind: "text", text: INVESTIGATION_REPORTED_TEXT };
   }
   const text =
     stallReasonText(item, now, timeZone) ?? userPauseText(item, fixLimit);
@@ -465,7 +524,9 @@ function rowAfterTextOf(
 // 進行中の行と同じ形にし、時間は止まったときのまま動かさない。どこまで進んだかを、開かずに見られるようにするため。
 // 一時停止の区切りの見出しが状態を伝えるので、止めたことは書かない。
 function userPauseText(
-  item: Pick<WorkItemSummary, "status" | "run">,
+  item: Pick<WorkItemSummary, "status" | "run"> & {
+    readonly kind?: WorkItemKind;
+  },
   fixLimit: number | undefined,
 ): string | undefined {
   const { run } = item;
@@ -477,5 +538,5 @@ function userPauseText(
   ) {
     return undefined;
   }
-  return `${phaseText(run.phase, run.fixCount, fixLimit)} · ${formatMinutes(run.activeMs)}`;
+  return `${phaseText(run.phase, run.fixCount, fixLimit, item.kind)} · ${formatMinutes(run.activeMs)}`;
 }

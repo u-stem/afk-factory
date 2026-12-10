@@ -302,3 +302,21 @@ function textOf(node: HastNode | undefined): string {
   if (node.type === "text") return node.value ?? "";
   return (node.children ?? []).map(textOf).join("");
 }
+
+describe("highlightCodeBlocks in a deep nesting", () => {
+  test("does not run out of stack for ten thousand levels", () => {
+    let tree: HastNode = { type: "text", value: "x" };
+    for (let level = 0; level < 10_000; level++) {
+      tree = {
+        type: "element",
+        tagName: "blockquote",
+        properties: {},
+        children: [tree],
+      };
+    }
+
+    expect(() =>
+      highlightCodeBlocks({ type: "root", children: [tree] }),
+    ).not.toThrow();
+  });
+});

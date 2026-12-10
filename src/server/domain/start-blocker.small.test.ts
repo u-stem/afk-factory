@@ -17,6 +17,8 @@ test.each([
   ["paused", ["a/b"], "a/b", "extension_unavailable", null],
   ["todo", ["a/b"], "a/b", "extension_invalid", "extension_invalid"],
   ["paused", ["a/b"], "a/b", "extension_invalid", null],
+  ["todo", ["a/b"], "a/b", "investigation_backlog", "investigation_backlog"],
+  ["paused", ["a/b"], "a/b", "investigation_backlog", null],
   ["todo", ["a/b"], "a/b", null, null],
 ] as const)(
   "status %s with repositories %p and repository %p (block %p) gives %p",

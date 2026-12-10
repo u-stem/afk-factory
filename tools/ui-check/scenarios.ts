@@ -105,6 +105,31 @@ export const ANSWERED_RUNS_PATH = "/items/:answered-id/runs";
  */
 export const DECLINED_RUNS_PATH = "/items/:declined-id/runs";
 
+/** 確認待ちの調査(決まった形の報告)の、詳細の画面の置き場のパス。説明のタブを、ふつうの項目の説明と並べて見るため。 */
+export const INVESTIGATION_ITEM_PATH = "/items/:investigation-id";
+
+/** 確認待ちの調査(決まった形の報告)の、調査結果のタブの置き場のパス。報告の組み方を撮る。 */
+export const INVESTIGATION_RESULT_PATH = "/items/:investigation-id/result";
+
+/** 確認待ちの調査の、実行のタブの置き場のパス。成功した回の下の、調査結果への一行を撮る。 */
+export const INVESTIGATION_RUNS_PATH = "/items/:investigation-id/runs";
+
+/** 確認待ちの調査(決まった形で書けなかった報告)の、調査結果のタブの置き場のパス。平文だけの本文を撮る。 */
+export const INVESTIGATION_PLAIN_RESULT_PATH =
+  "/items/:investigation-plain-id/result";
+
+/** 完了にした調査(確かめていないことを持たない報告)の、調査結果のタブの置き場のパス。完了の状態と、項目のない節を出さない形を撮る。 */
+export const INVESTIGATION_DONE_RESULT_PATH =
+  "/items/:investigation-done-id/result";
+
+/** 確認待ちの調査(報告が上限を超えて切られた)の、調査結果のタブの置き場のパス。末尾の「長いため、一部を省いています。」を撮る。 */
+export const INVESTIGATION_LONG_RESULT_PATH =
+  "/items/:investigation-long-id/result";
+
+/** 報告で失敗した調査の、実行のタブの置き場のパス。止まった段階(報告)と、失敗の文を撮る。 */
+export const INVESTIGATION_FAILED_RUNS_PATH =
+  "/items/:investigation-broken-id/runs";
+
 /** MCP の入口から足した(保留の)項目の、詳細の画面の置き場のパス。「追加元」の行を撮るため。文書に残す画像には入れない。 */
 export const MCP_ITEM_PATH = "/items/:mcp-id";
 
@@ -146,6 +171,13 @@ const PATHS = [
   REVISION_RUNS_PATH,
   ANSWERED_RUNS_PATH,
   DECLINED_RUNS_PATH,
+  INVESTIGATION_ITEM_PATH,
+  INVESTIGATION_RESULT_PATH,
+  INVESTIGATION_RUNS_PATH,
+  INVESTIGATION_PLAIN_RESULT_PATH,
+  INVESTIGATION_DONE_RESULT_PATH,
+  INVESTIGATION_LONG_RESULT_PATH,
+  INVESTIGATION_FAILED_RUNS_PATH,
   MCP_ITEM_PATH,
   "/settings",
   "/settings/agent",
@@ -191,6 +223,11 @@ export type SeededIds = {
   readonly revisedItem: string;
   readonly failedRevisionItem: string;
   readonly revisionItem: string;
+  readonly investigationItem: string;
+  readonly investigationPlainItem: string;
+  readonly investigationDoneItem: string;
+  readonly investigationLongItem: string;
+  readonly investigationBrokenItem: string;
 };
 
 /**
@@ -198,33 +235,51 @@ export type SeededIds = {
  *
  * - `add-config-missing`: 追加のダイアログを開き、設定のファイルがなく、初期設定が進んでいないリポジトリ(store-docs)を選ぶ
  * - `add-setup-in-progress`: 追加のダイアログを開き、初期設定が進んでいるリポジトリ(store-site)を選ぶ
+ * - `add-investigation`: 追加のダイアログを開き、設定のファイルがないリポジトリ(store-docs)を選んでから、種別の「調査」を選ぶ
  * - `request-changes`: 修正依頼のダイアログを開く(「修正依頼・質問」のボタンを押す)
  * - `close-and-retry`: PR を閉じてやり直す確認のダイアログを開く(確認待ちの「やり直す」のボタンを押す)。理由は選ばない
  * - `close-and-retry-reason`: 同じダイアログを開き、閉じる理由(方針違い)を選ぶ
  * - `create-extension`: 拡張リポジトリを新しく作るダイアログを開く(拡張リポジトリを結んでいないプロダクトの、「新しく作る」のボタンを押す)。押さないので、偽の gh の `repo create` は、撮影では呼ばれない
+ * - `outline-open`: スマホの幅の調査結果のタブで、閉じた目次(「目次」のボタン)を開く
+ * - `outline-jump`: 広い幅の調査結果のタブで、右の欄の目次の、2件目の調査内容の項目を押し、その見出しまでスクロールする
+ * - `outline-jump-last`: 同じく、上限で切られた長い報告の、最後の調査内容の項目を押し、ページの終わりまでスクロールする
  *
+ * 押した後は、見えている範囲だけを撮る。ページの全体に伸ばすと、スクロールした位置が撮れない。
  * 操作の中身は `openers.ts` にある。
  */
 export type Opener =
   | "add-config-missing"
   | "add-setup-in-progress"
+  | "add-investigation"
   | "request-changes"
   | "close-and-retry"
   | "close-and-retry-reason"
-  | "create-extension";
+  | "create-extension"
+  | "outline-open"
+  | "outline-jump"
+  | "outline-jump-last";
 
-// 操作ごとの、開くページ。
-const OPENER_PAGES: readonly (readonly [Opener, Path])[] = [
-  ["add-config-missing", STORE_PATH],
-  ["add-setup-in-progress", STORE_PATH],
+// 操作ごとの、開くページ。3つ目は、撮る幅の限り。省くと、すべての幅で撮る。
+const OPENER_PAGES: readonly (readonly [
+  Opener,
+  Path,
+  readonly number[] | undefined,
+])[] = [
+  ["add-config-missing", STORE_PATH, undefined],
+  ["add-setup-in-progress", STORE_PATH, undefined],
+  ["add-investigation", STORE_PATH, undefined],
   // 修正が続いていない項目と、3回続いた項目の、2つのダイアログを撮る。
-  ["request-changes", REVIEW_ITEM_PATH],
-  ["request-changes", REVISED_ITEM_PATH],
+  ["request-changes", REVIEW_ITEM_PATH, undefined],
+  ["request-changes", REVISED_ITEM_PATH, undefined],
   // 閉じる理由を選ぶ前と、選んだ後の、確認のダイアログ。
-  ["close-and-retry", REVIEW_ITEM_PATH],
-  ["close-and-retry-reason", REVIEW_ITEM_PATH],
+  ["close-and-retry", REVIEW_ITEM_PATH, undefined],
+  ["close-and-retry-reason", REVIEW_ITEM_PATH, undefined],
   // 拡張リポジトリを結んでいない「ストア」の設定の画面から、作るダイアログ。
-  ["create-extension", STORE_SETTINGS_PATH],
+  ["create-extension", STORE_SETTINGS_PATH, undefined],
+  // 目次。スマホの幅では、閉じた目次を開く。広い幅では、右の欄の目次の項目を押して、スクロールした位置を撮る。
+  ["outline-open", INVESTIGATION_RESULT_PATH, [390]],
+  ["outline-jump", INVESTIGATION_RESULT_PATH, [1280]],
+  ["outline-jump-last", INVESTIGATION_LONG_RESULT_PATH, [1280]],
 ];
 
 // 見本の流れの最後に、修正の実行が進行中になってから撮る画面。ほかの画面は、その前に撮る。
@@ -292,9 +347,12 @@ function openerScenarios(
   widths: readonly number[],
   accents: readonly AccentId[],
 ): Scenario[] {
-  return OPENER_PAGES.flatMap(([opener, path]) => {
+  return OPENER_PAGES.flatMap(([opener, path, only]) => {
     if (!paths.includes(path)) return [];
-    return combine([path], themes, widths, accents, "seeded").map(
+    const shotWidths = widths.filter(
+      (width) => only === undefined || only.includes(width),
+    );
+    return combine([path], themes, shotWidths, accents, "seeded").map(
       (scenario) => ({ ...scenario, opener }),
     );
   });
@@ -418,11 +476,42 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.answeredItem}/runs`;
     case DECLINED_RUNS_PATH:
       return `/items/${ids.declinedItem}/runs`;
+    case INVESTIGATION_ITEM_PATH:
+      return `/items/${ids.investigationItem}`;
+    case INVESTIGATION_RESULT_PATH:
+      return `/items/${ids.investigationItem}/result`;
+    case INVESTIGATION_RUNS_PATH:
+      return `/items/${ids.investigationItem}/runs`;
+    case INVESTIGATION_PLAIN_RESULT_PATH:
+      return `/items/${ids.investigationPlainItem}/result`;
+    case INVESTIGATION_DONE_RESULT_PATH:
+      return `/items/${ids.investigationDoneItem}/result`;
+    case INVESTIGATION_LONG_RESULT_PATH:
+      return `/items/${ids.investigationLongItem}/result`;
+    case INVESTIGATION_FAILED_RUNS_PATH:
+      return `/items/${ids.investigationBrokenItem}/runs`;
     case MCP_ITEM_PATH:
       return `/items/${ids.mcpItem}`;
     default:
       return path;
   }
+}
+
+/**
+ * 置き場を持つパスの一覧を、見本の ID に差し替えたパスと組にして返す。
+ *
+ * `--serve` が、起動したままの画面を開くパスを知らせるために使う。置き場のない固定のパスは含めない。
+ *
+ * @param ids 見本として登録したものの ID。
+ * @returns 標準の一式の順に並べた、置き場のパスと、開けるパスの組。
+ */
+export function seededPaths(
+  ids: SeededIds,
+): { readonly template: string; readonly path: string }[] {
+  return PATHS.filter((path) => path.includes(":")).map((path) => ({
+    template: path,
+    path: resolvePath(path, ids),
+  }));
 }
 
 /**

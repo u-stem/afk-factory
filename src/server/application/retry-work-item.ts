@@ -12,7 +12,18 @@ type RetryWorkItemResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: "not_found" | "not_retryable" };
 
-export type RetryWorkItem = (id: string) => Promise<RetryWorkItemResult>;
+/**
+ * やり直しを求めた入口。
+ *
+ * MCP の入口は、確認待ちの調査をやり直せない。まだ読まれていない結果を、呼んだ Claude が消し、
+ * 確認待ちの調査の上限(5件)を、人が読まないまま空けられないようにするため。
+ */
+type RetryEntry = "human" | "mcp";
+
+export type RetryWorkItem = (
+  id: string,
+  entry: RetryEntry,
+) => Promise<RetryWorkItemResult>;
 
 /**
  * 失敗か中止の作業項目を、待機中に戻すユースケースを作る。
@@ -21,6 +32,7 @@ export type RetryWorkItem = (id: string) => Promise<RetryWorkItemResult>;
  * 先に、項目のすべての実行の worktree を、残っていれば消す。消せなければ例外を投げ、状態は変えない。
  * 消す実行の片付けの予定は、worktree を消す前に取り出す。消せなければ、予定を戻す。
  * 止めた流れがまだ動いていれば、`not_retryable` を返す。
+ * 確認待ちの調査は、人の入口(画面、CLI、API)だけがやり直せる。MCP の入口には `not_retryable` を返す。
  *
  * @param deps 作業項目と実行の保存先、git の ports、片付けの予定の保存先、実行の流れ、実行の場所の置き場、時刻の ports。
  * @returns 戻したら成功を、項目がないか消してあれば `not_found` を、失敗でも中止でもないか止めた流れがまだ動いていれば `not_retryable` を返す関数。
@@ -36,10 +48,13 @@ export function createRetryWorkItem(deps: {
   readonly dirs: { readonly runs: string };
   readonly clock: Clock;
 }): RetryWorkItem {
-  return async (id) => {
+  return async (id, entry) => {
     const item = deps.workItems.findById(id);
     if (item === undefined) return { ok: false, reason: "not_found" };
-    if (!canTransition(item.status, "todo")) {
+    if (
+      !canTransition(item.status, "todo") ||
+      (entry === "mcp" && item.status === "reported")
+    ) {
       return { ok: false, reason: "not_retryable" };
     }
     const runs = deps.runs.listByWorkItem(id);

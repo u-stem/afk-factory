@@ -1,5 +1,6 @@
 import { Link, linkOptions } from "@tanstack/react-router";
 import {
+  CheckIcon,
   CircleSlashIcon,
   HandIcon,
   type LucideIcon,
@@ -32,6 +33,7 @@ import type { PageCommandGroup } from "@/client/components/page-commands";
 import { PageTabs } from "@/client/components/page-tabs";
 import { PendingLabel } from "@/client/components/pending-label";
 import { Phrases } from "@/client/components/phrases";
+import { RenderGuard } from "@/client/components/render-guard";
 import { RepositoryLink } from "@/client/components/repository-link";
 import { Button } from "@/client/components/ui/button";
 import type {
@@ -49,6 +51,8 @@ import {
 } from "@/client/features/work-items/components/kind-status-label";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { ProgressNote } from "@/client/features/work-items/components/progress-note";
+import { ReportOutline } from "@/client/features/work-items/components/report-outline";
+import { ReportView } from "@/client/features/work-items/components/report-view";
 import { RequestChangesDialog } from "@/client/features/work-items/components/request-changes-dialog";
 import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
 import { StallNotice } from "@/client/features/work-items/components/stall-notice";
@@ -57,9 +61,19 @@ import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete
 import { useDropStaleChangeRequestDraft } from "@/client/features/work-items/hooks/use-drop-stale-change-request-draft";
 import {
   type ActionControl,
+  useConfirmAction,
   useItemAction,
 } from "@/client/features/work-items/hooks/use-item-action";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
+import {
+  type DetailTab,
+  detailTabsOf,
+  isReportEntry,
+  type ReportData,
+  reportPlainText,
+  type ResultView,
+  resultViewOf,
+} from "@/client/features/work-items/lib/investigation-result";
 import {
   acceptsActionClick,
   type ActionLayout,
@@ -72,6 +86,10 @@ import {
   requestAvailabilityOf,
 } from "@/client/features/work-items/lib/item-actions";
 import { nextPullRequestCheckText } from "@/client/features/work-items/lib/next-check";
+import {
+  NO_OUTLINE,
+  outlineEntriesFor,
+} from "@/client/features/work-items/lib/report-outline";
 import { hasClockText } from "@/client/features/work-items/lib/run-labels";
 import {
   type CurrentPullRequest,
@@ -119,6 +137,7 @@ import {
 import {
   isRevisionRun,
   progressNoteOf,
+  REPORT_UNREADABLE_TEXT,
   type RunProgressNote,
   stallBandTextOf,
 } from "@/shared/run-labels";
@@ -245,6 +264,7 @@ const ACTION_ICONS = {
   requestChanges: MessageSquareTextIcon,
   closeAndRetry: RotateCcwIcon,
   withdraw: MessageSquareXIcon,
+  confirm: CheckIcon,
 } as const satisfies Record<ItemAction, LucideIcon>;
 
 // ボタンの形。理由は docs/ui/detail.md の「状態の操作」にある。
@@ -258,6 +278,7 @@ const ACTION_VARIANTS = {
   requestChanges: "outline",
   closeAndRetry: "outline",
   withdraw: "ghost",
+  confirm: "outline",
 } as const satisfies Record<ItemAction, "outline" | "ghost">;
 
 // 上の帯の「編集」の左に置く、状態を変える操作のボタン。
@@ -562,8 +583,24 @@ function Properties({
   );
 }
 
-/** 作業項目の詳細のタブ。`description` は説明、`runs` は実行。 */
-type WorkItemTab = "description" | "runs";
+// タブの名前。調査結果は、調査の項目だけが持つ(`detailTabsOf`)。
+const TAB_LABELS = {
+  description: "説明",
+  result: "調査結果",
+  runs: "実行",
+} as const satisfies Record<DetailTab, string>;
+
+// タブの行き先。`linkOptions` は、行き先の型を保ったまま作るので、タブごとに書く。
+function tabLink(tab: DetailTab, id: string) {
+  switch (tab) {
+    case "description":
+      return linkOptions({ to: "/items/$id", params: { id } });
+    case "result":
+      return linkOptions({ to: "/items/$id/result", params: { id } });
+    case "runs":
+      return linkOptions({ to: "/items/$id/runs", params: { id } });
+  }
+}
 
 // 説明のタブの本文。タブの名前が「説明」なので、見出しは付けない。
 function Description({ source }: { source: string }) {
@@ -574,8 +611,51 @@ function Description({ source }: { source: string }) {
   );
 }
 
+// 報告の Markdown を描けなかったときの代わり。報告の文を、そのままの文字で出す。
+// 文字の組み立ては、代わりを出すときだけ行う(要素を作るだけでは、組み立てない)。
+function PlainReport({ report }: { report: ReportData }) {
+  return (
+    <p className="text-[15px]/relaxed wrap-anywhere whitespace-pre-wrap">
+      {reportPlainText(report)}
+    </p>
+  );
+}
+
+// 調査結果のタブの本文。タブの名前が「調査結果」なので、見出しは付けない。
+// 報告がまだなければ、実行のタブの空の文と同じ形の1行だけを出す。
+// 結果を読める状態(確認待ちと完了)のときだけ、報告を出す(`resultViewOf`)。やり直した後は、前の回の報告を出さない。
+// `onFail` は、報告を描けず、代わりの文を出したときに、その報告の実行の ID を渡して呼ぶ。目次は、代わりの文には移る先がないので、画面が外す。
+function Result({
+  view,
+  onFail,
+}: {
+  view: ResultView;
+  onFail: (runId: string) => void;
+}) {
+  if (view.kind === "report") {
+    // 報告の Markdown の描画が落ちても、画面全体を落とさない。
+    // 上の帯の「完了にする」は、報告が描けなくても押せる。
+    return (
+      <RenderGuard
+        resetKey={view.runId}
+        onFail={onFail}
+        fallback={<PlainReport report={view.report} />}
+      >
+        <ReportView report={view.report} />
+      </RenderGuard>
+    );
+  }
+  return (
+    <p className="text-[15px] text-muted-foreground">
+      {view.kind === "unreadable"
+        ? REPORT_UNREADABLE_TEXT
+        : "調査結果はまだありません。"}
+    </p>
+  );
+}
+
 /**
- * 作業項目の詳細の画面(`/items/$id` と `/items/$id/runs`)。
+ * 作業項目の詳細の画面(`/items/$id`、`/items/$id/result`、`/items/$id/runs`)。
  *
  * 説明は Markdown として出す。生の HTML は解釈せず、リンクと画像を絞る(`MarkdownBody`)。
  * 上の帯の右端の「編集」から、追加と同じ形のダイアログで直す。
@@ -584,7 +664,8 @@ function Description({ source }: { source: string }) {
  * 段階、時間、金額は、実行のタブの回に出す。
  * 進行中は、「状態」の値の下に、一覧の行と同じ段階と経った時間を出す。
  * 項目が進まない理由(失敗、一時停止、着手できない)は、実行のタブの本文の先頭の知らせの帯(`StallNotice`)に出す。
- * 見出しの下のタブで、説明(`/items/$id`)と実行(`/items/$id/runs`)を切り替える。
+ * 見出しの下のタブで、説明(`/items/$id`)と実行(`/items/$id/runs`)を切り替える。調査の項目は、その間に調査結果(`/items/$id/result`)を持つ。
+ * 調査結果のタブは、確認待ちと完了のときだけ、いちばん新しい実行の報告を出す(`resultViewOf`)。実行のタブの回は、その報告へ移る一行だけを出す。
  *
  * @param tab 描くタブ。
  * @param runs 作業項目の実行。新しい順。
@@ -603,7 +684,7 @@ export function WorkItemDetailPage({
   nextPullRequestCheckAt,
   ciFiles,
 }: {
-  tab: WorkItemTab;
+  tab: DetailTab;
   item: WorkItemDetail;
   runs: readonly Run[];
   products: readonly ProductOption[];
@@ -639,7 +720,7 @@ function WorkItemDetailView({
   nextPullRequestCheckAt,
   ciFiles,
 }: {
-  tab: WorkItemTab;
+  tab: DetailTab;
   item: WorkItemDetail;
   runs: readonly Run[];
   products: readonly ProductOption[];
@@ -649,6 +730,7 @@ function WorkItemDetailView({
   ciFiles: CiFilesData | null;
 }) {
   const run = currentRunOf(item.status, runs);
+  const tabs = detailTabsOf(item.kind);
   // 時計は、時刻とともに変わる文(進んでいる実行の時間、一時停止の解除の時刻)を出すときだけ動かす。
   // 次に確かめる時刻と、受け取りを再開する時刻は、今日かどうかを書き分けるので、出すときは動かす。
   const now = useMinuteClock(
@@ -658,6 +740,7 @@ function WorkItemDetailView({
   );
   // 知らせの帯の文と、「状態」の値の下の文は、一覧の行と同じ関数で決める。待機中は、今の実行を持たない(currentRunOf)。
   const itemWithRun = {
+    kind: item.kind,
     status: item.status,
     startBlocker: item.startBlocker,
     run: run ?? null,
@@ -702,6 +785,13 @@ function WorkItemDetailView({
     setToggledAttempts((current) => new Map(current).set(runId, open));
   }, []);
   const reduceMotion = usePrefersReducedMotion();
+  // 調査結果のタブの目次。報告の章と節を並べる。項目が3つに満たないときと、報告がないときは、出さない(`reportOutlineOf`)。
+  // 報告を描けず、代わりの文を出したときも、出さない。代わりの文には、移る先の見出しがないため。
+  // 現在地の印の状態は、目次の部品(`ReportOutline`)が持つ。ここで持つと、スクロールのたびに、画面全体と報告を描き直すため。
+  const resultView = resultViewOf(item, runs);
+  const [failedRunId, setFailedRunId] = useState<string | null>(null);
+  const outlineEntries =
+    tab === "result" ? outlineEntriesFor(resultView, failedRunId) : NO_OUTLINE;
   // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。項目の状態が並ぶタブにする。
   const { status } = item;
   const parent = useMemo<ScreenLink>(
@@ -730,6 +820,8 @@ function WorkItemDetailView({
   const cancel = useItemAction(actionTarget, "cancel");
   const retry = useItemAction(actionTarget, "retry");
   const withdraw = useItemAction(actionTarget, "withdraw");
+  // 調査の結果を完了にする。画面が見せた結果の実行の ID を送り、やり直して替わった結果を、読まずに完了にしない。
+  const confirm = useConfirmAction(item.id, item.confirmRunId);
   // GitHub のコメントを含む依頼は、取り消すと、そのコメントをもう受け取らない。確認を出してから取り消す。
   const { setOpen: setWithdrawOpen } = withdrawDialog;
   const queuedHasGithub =
@@ -776,6 +868,7 @@ function WorkItemDetailView({
       requestChanges,
       closeAndRetry,
       withdraw: withdrawControl,
+      confirm,
     }),
     [
       hold,
@@ -787,13 +880,20 @@ function WorkItemDetailView({
       requestChanges,
       closeAndRetry,
       withdrawControl,
+      confirm,
     ],
   );
   const resumeHidden = hidesResume(run);
   const request = requestAvailabilityOf(item);
   const actions = useMemo(
-    () => itemActionsOf(item.status, resumeHidden, request),
-    [item.status, resumeHidden, request],
+    () =>
+      itemActionsOf(
+        item.status,
+        resumeHidden,
+        request,
+        item.confirmRunId !== null,
+      ),
+    [item.status, resumeHidden, request, item.confirmRunId],
   );
   // コマンドは、始める関数だけを見る。保存中の表示が替わるたびに、コマンドを作り直さないため。
   const starts = useMemo(
@@ -807,6 +907,7 @@ function WorkItemDetailView({
       requestChanges: requestChanges.start,
       closeAndRetry: closeAndRetry.start,
       withdraw: withdrawControl.start,
+      confirm: confirm.start,
     }),
     [
       hold.start,
@@ -818,6 +919,7 @@ function WorkItemDetailView({
       requestChanges.start,
       closeAndRetry.start,
       withdrawControl.start,
+      confirm.start,
     ],
   );
   const commands = useMemo<PageCommandGroup>(
@@ -854,36 +956,37 @@ function WorkItemDetailView({
         compactBack
         title={item.title}
         aside={
-          <Properties
-            item={item}
-            products={products}
-            pullRequest={pullRequest}
-            nextCheckText={nextCheckText}
-            progress={progress}
-            now={now}
-          />
+          // 広い幅では、右の欄は画面に貼り付く。属性の下に目次を置き、欄の高さが画面を超えたときは、目次だけを欄の中で流す。
+          <div className="flex flex-col @3xl:max-h-[calc(100svh-3.25rem)]">
+            <div className="shrink-0">
+              <Properties
+                item={item}
+                products={products}
+                pullRequest={pullRequest}
+                nextCheckText={nextCheckText}
+                progress={progress}
+                now={now}
+              />
+            </div>
+            {/* 広い幅だけ、ここに出す。狭い幅の目次は、タブの下にある。属性の下に置くと、タブより先に長い並びが来るため。 */}
+            {outlineEntries.length > 0 && (
+              <ReportOutline
+                variant="side"
+                entries={outlineEntries}
+                className="mt-7 -mr-1 -mb-1 -ml-3 hidden min-h-0 overflow-y-auto py-1 pr-1 pl-3 @3xl:block"
+              />
+            )}
+          </div>
         }
         commands={commands}
         tabs={
           <PageTabs
             label="作業項目"
-            tabs={[
-              {
-                label: "説明",
-                link: linkOptions({
-                  to: "/items/$id",
-                  params: { id: item.id },
-                }),
-              },
-              {
-                label: "実行",
-                link: linkOptions({
-                  to: "/items/$id/runs",
-                  params: { id: item.id },
-                }),
-              },
-            ]}
-            current={tab === "description" ? 0 : 1}
+            tabs={tabs.map((name) => ({
+              label: TAB_LABELS[name],
+              link: tabLink(name, item.id),
+            }))}
+            current={tabs.indexOf(tab)}
           />
         }
         toolbar={
@@ -898,25 +1001,28 @@ function WorkItemDetailView({
               controls={controls}
               groupRef={actionsGroup}
             />
-            <Button
-              asChild
-              variant="ghost"
-              size="sm"
-              className={cn(
-                "text-[13px] max-sm:size-8 max-sm:has-[>svg]:px-0",
-                MOTION_BUTTON_TRANSITION,
-              )}
-            >
-              <m.button
-                type="button"
-                onClick={() => edit.setOpen(true)}
-                {...tapMotion(reduceMotion)}
+            {/* 確認待ちと完了の調査は、問いと結果が食い違わないよう、編集できない。置かずに、断られる操作を見せない。 */}
+            {!isReportEntry(item) && (
+              <Button
+                asChild
+                variant="ghost"
+                size="sm"
+                className={cn(
+                  "text-[13px] max-sm:size-8 max-sm:has-[>svg]:px-0",
+                  MOTION_BUTTON_TRANSITION,
+                )}
               >
-                <PencilIcon className="size-3.5 text-muted-foreground" />
-                {/* 名前は sr-only の文字で保ち、aria-label は重ねない。 */}
-                <span className="max-sm:sr-only">編集</span>
-              </m.button>
-            </Button>
+                <m.button
+                  type="button"
+                  onClick={() => edit.setOpen(true)}
+                  {...tapMotion(reduceMotion)}
+                >
+                  <PencilIcon className="size-3.5 text-muted-foreground" />
+                  {/* 名前は sr-only の文字で保ち、aria-label は重ねない。 */}
+                  <span className="max-sm:sr-only">編集</span>
+                </m.button>
+              </Button>
+            )}
             {/* 削除を選ぶと一覧へ移る。消した項目の行はもう一覧にないので、フォーカスは一覧の見出しへ移る。 */}
             <MoreActionsMenu
               label="その他の操作"
@@ -937,6 +1043,16 @@ function WorkItemDetailView({
         <div className="mt-9">
           {tab === "description" ? (
             <Description source={item.description} />
+          ) : tab === "result" ? (
+            <>
+              {/* 広い幅では、目次は右の欄にある。狭い幅だけ、タブの直下に、閉じた目次を置く。 */}
+              {outlineEntries.length > 0 && (
+                <div className="mb-6 @3xl:hidden">
+                  <ReportOutline variant="inline" entries={outlineEntries} />
+                </div>
+              )}
+              <Result view={resultView} onFail={setFailedRunId} />
+            </>
           ) : (
             <>
               {/* 項目が進まない理由。説明のタブは項目の中身を持つので、進み具合と同じ実行のタブにだけ出す。 */}
@@ -974,6 +1090,7 @@ function WorkItemDetailView({
                 onToggle={toggleAttempt}
                 fixLimit={fixLimit}
                 itemStatus={item.status}
+                itemKind={item.kind}
                 currentPrUrl={pullRequest?.url ?? null}
                 now={now}
               />

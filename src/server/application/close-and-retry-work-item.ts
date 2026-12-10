@@ -92,7 +92,7 @@ export function createCloseAndRetryWorkItem(deps: {
   // 中止にした後は、やり直せなくても、項目も閉じた理由も残す。人が、普通の「やり直す」で続ける。
   const retryAfterFinish = async (id: string) => {
     try {
-      const retried = await deps.retry(id);
+      const retried = await deps.retry(id, "human");
       return retried.ok ? ({ ok: true } as const) : retried;
     } catch (error) {
       deps.onError(error);

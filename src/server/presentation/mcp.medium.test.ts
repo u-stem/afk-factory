@@ -10,6 +10,7 @@ import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
+import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
@@ -122,7 +123,10 @@ beforeEach(async () => {
       clock: systemClock,
     }),
     moveWorkItem: createMoveWorkItem({ repository }),
-    deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
+    deleteWorkItem: createDeleteMcpWorkItem({
+      delete: createDeleteWorkItem({ repository, clock: systemClock }),
+      workItems: repository,
+    }),
     restoreWorkItem: createRestoreWorkItem({ repository }),
     retryWorkItem: createRetryWorkItem({
       workItems: repository,
@@ -346,6 +350,54 @@ describe("the MCP entry with a real database", () => {
       [],
       [{ id, status: "todo" }],
     ]);
+  });
+
+  describe("an investigation whose result waits to be read", () => {
+    // 確認待ちにする。調査の実行が書く移り変わりと同じ値を、保存先に書く。
+    async function addReported() {
+      const id = await addItem({ kind: "investigation" });
+      createSqliteWorkItemRepository(db).setStatus(id, "todo", "reported", {
+        at: new Date(),
+        actor: "factory",
+        reason: "reported",
+        runId: null,
+      });
+      return id;
+    }
+
+    test("is not retried from the MCP entry", async () => {
+      const id = await addReported();
+
+      expect(await failureOf("retry_work_item", { id })).toEqual({
+        isError: true,
+        body: { error: "Conflict", reason: "not_retryable" },
+      });
+    });
+
+    test("stays reported after a retry from the MCP entry", async () => {
+      const id = await addReported();
+
+      await call("retry_work_item", { id });
+
+      expect(statusOf(id)).toBe("reported");
+    });
+
+    test("is not deleted from the MCP entry", async () => {
+      const id = await addReported();
+
+      expect(await failureOf("delete_work_item", { id })).toEqual({
+        isError: true,
+        body: { error: "Conflict", reason: "not_deletable" },
+      });
+    });
+
+    test("stays in the list after a delete from the MCP entry", async () => {
+      const id = await addReported();
+
+      await call("delete_work_item", { id });
+
+      expect(await listedItems()).toMatchObject([{ id, status: "reported" }]);
+    });
   });
 
   test("changes the title of an item", async () => {

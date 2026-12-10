@@ -49,6 +49,8 @@ const RUN: Run = {
   originRunId: "run-1",
   baseSha: null,
   pushedSha: null,
+  report: null,
+  reportUnreadable: false,
 };
 
 function githubEntry(

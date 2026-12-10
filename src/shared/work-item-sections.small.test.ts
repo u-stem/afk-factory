@@ -21,6 +21,7 @@ describe("groupWorkItems", () => {
       item("running", "running"),
       item("paused", "paused"),
       item("in-review", "in_review"),
+      item("reported", "reported"),
       item("failed", "failed"),
     ];
 
@@ -33,6 +34,37 @@ describe("groupWorkItems", () => {
       "running",
       "todo",
       "on_hold",
+    ]);
+  });
+
+  test("puts a pull request that waits and a result that waits in one section", () => {
+    const items = [
+      item("result", "reported"),
+      item("pr", "in_review"),
+      item("failed", "failed"),
+    ];
+
+    const sections = groupWorkItems(items);
+
+    expect(sections.map((section) => section.id)).toEqual([
+      "failed",
+      "in_review",
+    ]);
+  });
+
+  test("keeps the list order between a pull request and a result in the section that they share", () => {
+    const items = [
+      item("result-1", "reported"),
+      item("pr-1", "in_review"),
+      item("result-2", "reported"),
+    ];
+
+    const sections = groupWorkItems(items);
+
+    expect(sections[0]?.items.map(({ id }) => id)).toEqual([
+      "result-1",
+      "pr-1",
+      "result-2",
     ]);
   });
 
@@ -81,6 +113,7 @@ describe("isFinished", () => {
     ["running", false],
     ["paused", false],
     ["in_review", false],
+    ["reported", false],
     ["failed", false],
   ] as const)("tells a finished status (%s)", (status, expected) => {
     expect(isFinished(status)).toBe(expected);

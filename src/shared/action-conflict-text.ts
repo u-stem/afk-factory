@@ -174,3 +174,34 @@ export function closeFailureCodeOf(
     ? body.code
     : undefined;
 }
+
+/**
+ * 確認待ちの調査を完了にする操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
+ *
+ * - `not_confirmable`: 今の状態では完了にできない(確認待ちでない、結果がない、状態が動いた)
+ * - `run_changed`: 確かめた結果と、項目の今の結果が違う。やり直した後の新しい結果を、読まずに完了にしないための印である
+ */
+export const CONFIRM_CONFLICT_TEXTS = {
+  not_confirmable: "この項目は今、完了にできません。",
+  run_changed: "調査の結果が、確かめたものから変わっています。",
+} as const;
+
+/** 確認待ちの調査を完了にする操作が、断られた理由。 */
+export type ConfirmConflict = keyof typeof CONFIRM_CONFLICT_TEXTS;
+
+/**
+ * 確認待ちの調査を完了にする操作の 409 の本文から、断られた理由を読む。
+ *
+ * 知らない理由と、読めない本文は、`not_confirmable` として扱う。画面は読み直すので、今の状態が出る。
+ *
+ * @param body 409 の本文を JSON として読んだ値。信頼しない値として扱う。
+ * @returns 断られた理由。
+ */
+export function confirmConflictOf(body: unknown): ConfirmConflict {
+  return typeof body === "object" &&
+    body !== null &&
+    "reason" in body &&
+    body.reason === "run_changed"
+    ? "run_changed"
+    : "not_confirmable";
+}

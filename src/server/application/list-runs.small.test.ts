@@ -50,6 +50,8 @@ const RUN: Run = {
   originRunId: null,
   baseSha: null,
   pushedSha: null,
+  report: null,
+  reportUnreadable: false,
 };
 
 const ITEM: WorkItem = {

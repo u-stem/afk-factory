@@ -321,8 +321,8 @@ function AgentSettingRows({
         </div>
       </NumberSettingRow>
       <NumberSettingRow
-        title="確認待ちの上限"
-        description="確認待ちの項目がこの数に達したら、新しく着手しません。"
+        title="PR の確認待ちの上限"
+        description="PR の確認待ちの項目がこの数に達したら、新しく着手しません。"
         fields={REVIEW_BACKLOG_FIELDS}
         initial={settings}
       />
@@ -371,7 +371,7 @@ function AgentSettingsLoadFailed() {
 }
 
 /**
- * 設定の画面の「エージェント」のページの本文。1回の実行の上限、着手を控える使用率、確認待ちの上限、スリープの防止、claude のログインの行を置く。
+ * 設定の画面の「エージェント」のページの本文。1回の実行の上限、着手を控える使用率、PR の確認待ちの上限、スリープの防止、claude のログインの行を置く。
  *
  * 数の欄は、行ごとに「保存」で保存する(`useSettingForm`)。スイッチ(スリープの防止)は、押したらすぐ保存する(`useSwitchState`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。

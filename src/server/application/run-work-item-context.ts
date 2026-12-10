@@ -13,6 +13,7 @@ import type { FactorySettingsRepository } from "@/server/application/ports/facto
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
+import type { InvestigationReportFormat } from "@/server/application/ports/investigation-report";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type {
   PrTextFormat,
@@ -65,7 +66,7 @@ export type RunWorkItemDeps = {
   readonly status: Pick<FactoryStatus, "recordRateLimit">;
   readonly clock: Clock;
   /** 消せなかった worktree を、後で片付ける予定。 */
-  readonly cleanups: Pick<RunCleanupRepository, "schedule">;
+  readonly cleanups: Pick<RunCleanupRepository, "schedule" | "take">;
   /** 実行の流れを、一時停止と中止で止める。 */
   readonly control: Pick<RunControl, "begin">;
   /** 区切りの名前に付ける、推測できない値を作る。 */
@@ -105,6 +106,8 @@ export type RunWorkItemDeps = {
   readonly entryReplies: EntryRepliesFormat;
   /** 初期設定の項目の PR の文を、エージェントに書かせる形。 */
   readonly setupPrText: SetupPrTextFormat;
+  /** 調査の項目の報告を、エージェントに書かせる形。 */
+  readonly investigationReport: InvestigationReportFormat;
 };
 
 /** 実行を、その種類の失敗で終わらせる例外。流れの途中から、後始末の1か所へ戻るために使う。 */

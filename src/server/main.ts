@@ -22,7 +22,9 @@ import { createClearProductExtension } from "@/server/application/clear-product-
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
+import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
+import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
@@ -128,6 +130,7 @@ import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-reposit
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
+import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
 import {
   InvalidPortError,
   isAddressInUseError,
@@ -518,6 +521,7 @@ const runWorkItem = createRunWorkItem({
   prText: PR_TEXT_FORMAT,
   entryReplies: ENTRY_REPLIES_FORMAT,
   setupPrText: SETUP_PR_TEXT_FORMAT,
+  investigationReport: INVESTIGATION_REPORT_FORMAT,
 });
 // 設定のファイルの確かめの記憶。着手の確かめと画面の読み出しが、同じ取り込みの間隔と結果を使う。
 const repositoryConfigs = createRepositoryConfigs({
@@ -855,6 +859,12 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     onError: logRunnerError,
   }),
+  // 人が選んだときだけ、確認待ちの調査を完了にする。MCP の入口には渡さない。
+  confirmWorkItem: createConfirmWorkItem({
+    workItems: repository,
+    runs: runRepository,
+    clock: systemClock,
+  }),
   holdWorkItem: createHoldWorkItem({
     workItems: repository,
     clock: systemClock,
@@ -930,7 +940,10 @@ const mcp = createMcp(
     listRuns: apiUseCases.listRuns,
     updateWorkItem: apiUseCases.updateWorkItem,
     moveWorkItem: apiUseCases.moveWorkItem,
-    deleteWorkItem: apiUseCases.deleteWorkItem,
+    deleteWorkItem: createDeleteMcpWorkItem({
+      delete: apiUseCases.deleteWorkItem,
+      workItems: repository,
+    }),
     restoreWorkItem: apiUseCases.restoreWorkItem,
     retryWorkItem,
     holdWorkItem: apiUseCases.holdWorkItem,

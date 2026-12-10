@@ -1,8 +1,8 @@
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type {
-  Run,
   RunRepository,
+  RunSummary,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
@@ -15,14 +15,14 @@ import type { WorkItemSummary } from "@/server/domain/work-item";
 /** 一覧に並べる作業項目に、最後の実行と、実際に使うリポジトリと、着手できない理由を足したもの。 */
 export type ListedWorkItem = WorkItemSummary & {
   /** 回数が一番大きい実行。実行がなければ null。 */
-  readonly run: Run | null;
+  readonly run: RunSummary | null;
   /** 実際に使うリポジトリの正式な表記。決まらなければ null。終わった項目は、決める読みをしないので、持たない(null と区別する)。 */
   readonly effectiveRepository?: string | null;
   /** 待機中の項目に着手できない理由。待機中でないか、着手できれば null。 */
   readonly startBlocker: StartBlocker | null;
   /** 実行を始めていない修正依頼が、並んでいるか。一覧の行が「修正待ち」を出すのに使う。 */
   readonly changeRequestQueued: boolean;
-  /** 確認待ちの項目の PR が、既定のブランチと衝突しているか。一覧の行が、PR の番号の後ろに「衝突しています」を出すのに使う。 */
+  /** PR の確認待ちの項目の PR が、既定のブランチと衝突しているか。調査の項目は、常に偽。一覧の行が、PR の番号の後ろに「衝突しています」を出すのに使う。 */
   readonly pullRequestConflicting: boolean;
 };
 
@@ -58,7 +58,7 @@ export function createListWorkItems(deps: {
   readonly runs: Pick<RunRepository, "listLatest">;
   readonly products: Pick<ProductRepository, "list">;
   readonly changeRequests: Pick<ChangeRequestRepository, "listQueued">;
-  readonly blocks: Pick<StartBlocks, "get">;
+  readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
   readonly conflicts: Pick<PullRequestConflicts, "has">;
 }): ListWorkItems {
   return () => {

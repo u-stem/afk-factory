@@ -29,12 +29,22 @@ describe("describeFieldError", () => {
     [
       "locked",
       { field: "repository", code: "locked" },
-      "進行中、一時停止、確認待ちの間は変えられません。",
+      "進行中、一時停止、確認待ちの間と、調査の結果が出た後は変えられません。",
     ],
     [
       "locked kind",
       { field: "kind", code: "locked" },
-      "初期設定の種別は、あとから変えられません。",
+      "初期設定と調査の種別は、あとから変えられません。",
+    ],
+    [
+      "locked title",
+      { field: "title", code: "locked" },
+      "調査は、結果が出た後（確認待ちと完了）は、タイトルと説明を変えられません。",
+    ],
+    [
+      "locked description",
+      { field: "description", code: "locked" },
+      "調査は、結果が出た後（確認待ちと完了）は、タイトルと説明を変えられません。",
     ],
     [
       "out_of_range",

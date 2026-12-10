@@ -92,6 +92,8 @@ function runAt(now: Date): Run {
     originRunId: null,
     baseSha: null,
     pushedSha: null,
+    report: null,
+    reportUnreadable: false,
   };
 }
 
@@ -165,7 +167,7 @@ export function fakeContext(
       extensions: { write: unused },
       status: { recordRateLimit: unused },
       clock: { now: () => now },
-      cleanups: { schedule: unused },
+      cleanups: { schedule: unused, take: unused },
       control: { begin: unused },
       ids: { generate: () => "nonce" },
       dirs: { runs: "/data/runs" },
@@ -180,6 +182,7 @@ export function fakeContext(
       prText: { jsonSchema: "{}", parse: unused },
       entryReplies: { jsonSchema: "{}", parse: unused },
       setupPrText: { jsonSchema: "{}", parse: unused },
+      investigationReport: { jsonSchema: "{}", parse: unused },
       ...depsOverrides,
     },
     run: runAt(now),

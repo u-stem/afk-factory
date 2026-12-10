@@ -91,6 +91,20 @@ describe("rowNote", () => {
       "PR #12 · 衝突しています",
     ],
     [
+      "the result of a reported investigation",
+      summary({ kind: "investigation", status: "reported" }),
+      "調査の結果が出ました",
+    ],
+    [
+      "the result, not a conflict, of a reported investigation that carries a conflict mark",
+      summary({
+        kind: "investigation",
+        status: "reported",
+        pullRequestConflicting: true,
+      }),
+      "調査の結果が出ました",
+    ],
+    [
       "the failure of a failed item",
       summary({
         status: "failed",
@@ -152,10 +166,20 @@ describe("pauseText", () => {
 
 describe("phaseText", () => {
   test("adds the number of fixes to the fix phase", () => {
-    expect(phaseText({ phase: "fixing", fixCount: 1 })).toBe("直し 1");
+    expect(phaseText({ phase: "fixing", fixCount: 1 }, "feature")).toBe(
+      "直し 1",
+    );
+  });
+
+  test("names the investigation phase of an investigation", () => {
+    expect(
+      phaseText({ phase: "implementing", fixCount: 0 }, "investigation"),
+    ).toBe("調査");
   });
 
   test("names the other phases", () => {
-    expect(phaseText({ phase: "verifying", fixCount: 0 })).toBe("検証");
+    expect(phaseText({ phase: "verifying", fixCount: 0 }, "feature")).toBe(
+      "検証",
+    );
   });
 });

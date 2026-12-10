@@ -35,7 +35,7 @@ describe("attentionText", () => {
     [
       "full review backlog",
       { key: "a", kind: "review_backlog", inReviewCount: 3 },
-      "確認待ちが 3 件あるため、待っています",
+      "PR の確認待ちが 3 件あるため、待っています",
       "PR を確認すると、次の項目に着手します",
     ],
     [
@@ -129,6 +129,17 @@ describe("attentionText", () => {
       "PR が既定のブランチと衝突しています",
       "ログインを直す",
     ],
+    [
+      "an investigation that waits for the result to be confirmed",
+      {
+        key: "a",
+        kind: "investigation_reported",
+        workItemId: "w",
+        title: "ビルドが遅い理由",
+      },
+      "調査の結果が出ました",
+      "ビルドが遅い理由",
+    ],
   ])("tells the entry (%s)", (_case, entry, title, body) => {
     expect(attentionText(entry)).toEqual({ title, body });
   });
@@ -147,6 +158,7 @@ describe("ATTENTION_CONDITIONS", () => {
       "comment_intake_paused",
       "reply_held",
       "pull_request_conflicting",
+      "investigation_reported",
     ]);
   });
 });

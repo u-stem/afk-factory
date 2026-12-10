@@ -48,6 +48,15 @@ describe("pullRequestConflictNotice", () => {
     ).toBeUndefined();
   });
 
+  test("gives no notice for a reported investigation that carries a conflict mark", () => {
+    expect(
+      pullRequestConflictNotice({
+        status: "reported",
+        pullRequestConflicting: true,
+      }),
+    ).toBeUndefined();
+  });
+
   test("gives no notice for an item that is not in review", () => {
     expect(
       pullRequestConflictNotice({

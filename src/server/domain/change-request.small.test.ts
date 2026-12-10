@@ -111,6 +111,13 @@ describe("judgeChangeRequest", () => {
     });
   });
 
+  test("refuses an item of the investigation kind", () => {
+    expect(judge("in_review", "investigation")).toEqual({
+      ok: false,
+      reason: "not_change_requestable",
+    });
+  });
+
   test("names the status first when an item is not in review and is of the setup kind", () => {
     expect(judge("running", "setup")).toEqual({
       ok: false,

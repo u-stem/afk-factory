@@ -37,6 +37,7 @@ import {
   useWorkItemOrder,
   type WorkItemOrder,
 } from "@/client/features/work-items/hooks/use-work-item-order";
+import { detailEntryOf } from "@/client/features/work-items/lib/investigation-result";
 import {
   reorderHint,
   reorderStep,
@@ -84,7 +85,7 @@ import { EASE_OUT, ROW_PRESENCE, SELECTION_FADE } from "@/client/lib/motion";
 import { isApplePlatform } from "@/client/lib/shortcut";
 import { cn } from "@/client/lib/utils";
 import { formatDate } from "@/shared/date-format";
-import { hasStallReason, type RowNote, rowNoteOf } from "@/shared/run-labels";
+import { type RowNote, rowNoteOf } from "@/shared/run-labels";
 import {
   abnormalSectionNote,
   groupWorkItems,
@@ -270,6 +271,18 @@ function RowLeadLabel({ lead }: { lead: RowLead }) {
   );
 }
 
+// 行が開く、詳細のタブ。どのタブへ向けるかは `detailEntryOf` が決める。
+function rowTarget(item: WorkItemSummary) {
+  switch (detailEntryOf(item)) {
+    case "runs":
+      return linkOptions({ to: "/items/$id/runs", params: { id: item.id } });
+    case "result":
+      return linkOptions({ to: "/items/$id/result", params: { id: item.id } });
+    case "description":
+      return linkOptions({ to: "/items/$id", params: { id: item.id } });
+  }
+}
+
 // 行の中身。並べ替えられる行(待機中)と、ほかの区切りの行と、終了のタブの行で共有する。
 // 箱の中には、順位の欄を取らない。待機中の順位は、箱の外の左(`RankNumber`)に出す。
 function RowContent({
@@ -293,10 +306,9 @@ function RowContent({
   const lead = rowLeadOf(item);
   const date = rowDateOf(item);
   const noteId = useId();
-  // 進まない理由のある項目は、その理由と直し方がある「実行」のタブへ向ける。ほかは、項目の中身がある「説明」のタブへ向ける。
-  const target = hasStallReason(item)
-    ? linkOptions({ to: "/items/$id/runs", params: { id: item.id } })
-    : linkOptions({ to: "/items/$id", params: { id: item.id } });
+  // 進まない理由のある項目は、その理由と直し方がある「実行」のタブへ向ける。結果を読める調査は、「調査結果」のタブへ向ける。
+  // ほかは、項目の中身がある「説明」のタブへ向ける。
+  const target = rowTarget(item);
   // 付け足しの行は、リンクの説明にも結ぶ。リンクを聞いた人が、開く前に、なぜ進まないかを聞けるように。
   const describedBy = [
     link.describedBy,

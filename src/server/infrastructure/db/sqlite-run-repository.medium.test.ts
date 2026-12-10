@@ -127,6 +127,8 @@ describe("createSqliteRunRepository", () => {
       originRunId: null,
       baseSha: null,
       pushedSha: null,
+      report: null,
+      reportUnreadable: false,
     });
   });
 
@@ -383,6 +385,8 @@ describe("createSqliteRunRepository", () => {
       originRunId: null,
       baseSha: null,
       pushedSha: null,
+      report: null,
+      reportUnreadable: false,
     });
   });
 

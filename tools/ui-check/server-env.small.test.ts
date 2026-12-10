@@ -51,6 +51,18 @@ describe("serverEnv", () => {
     );
   });
 
+  test("lets the OS choose the port by default", () => {
+    expect(serverEnv("/tmp/root", "/tmp/root/fakes/bin", PARENT).PORT).toBe(
+      "0",
+    );
+  });
+
+  test("uses the given port", () => {
+    expect(
+      serverEnv("/tmp/root", "/tmp/root/fakes/bin", PARENT, 4173).PORT,
+    ).toBe("4173");
+  });
+
   test("leaves out an allowed variable that is not set", () => {
     const env = serverEnv("/tmp/root", "/tmp/root/fakes/bin", {
       PATH: "/usr/bin",

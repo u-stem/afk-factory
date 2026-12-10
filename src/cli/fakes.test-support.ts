@@ -212,6 +212,7 @@ export function detail(
     canceledMidRun: false,
     commentIntake: null,
     commentIntakeResumesAt: null,
+    confirmRunId: null,
     pullRequestConflicting: false,
     changeRequest: null,
     createdAt: "2026-12-04T00:05:00.000Z",
@@ -250,6 +251,8 @@ export function run(overrides: Partial<Run> = {}): Run {
     prClosed: false,
     noCommitEnding: null,
     originRunId: null,
+    report: null,
+    reportUnreadable: false,
     changeRequest: null,
     ...overrides,
   };

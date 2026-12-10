@@ -48,6 +48,8 @@ function run(id: string): Run {
     originRunId: null,
     baseSha: null,
     pushedSha: null,
+    report: null,
+    reportUnreadable: false,
   };
 }
 

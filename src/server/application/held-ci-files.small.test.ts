@@ -50,6 +50,8 @@ const HELD: Run = {
   originRunId: null,
   baseSha: null,
   pushedSha: null,
+  report: null,
+  reportUnreadable: false,
 };
 
 // 止めた実行の、着手のコミットと範囲の起点と止めたコミットが決まった値。

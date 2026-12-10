@@ -6,6 +6,7 @@ export type SectionId =
 
 /**
  * 区切りの並び。人の出番の順で、人が手を付けるもの(失敗、確認待ち、一時停止)を上に、ファクトリーに任せたもの(進行中、待機中)を下に置く。
+ * 確認待ちの区切り(`in_review`)には、PR の確認待ち(`in_review`)と、調査の結果の確認待ち(`reported`)が一緒に並ぶ。人が待たれている状態は、1つの名前で呼ぶため。
  * 保留は、人が手を付ける必要もファクトリーが進める予定もないので、いちばん下に置く。
  *
  * 一時停止は、再開するか中止するかを人が決めるまで進まないので、進行中より上に置く。
@@ -92,6 +93,8 @@ export function sectionNote(
 const SECTION_OF = {
   failed: "failed",
   in_review: "in_review",
+  // 調査の結果の確認待ちは、PR の確認待ちと同じ区切りに並べる。行は、種別と2行目で見分ける。
+  reported: "in_review",
   paused: "paused",
   running: "running",
   todo: "todo",
@@ -101,12 +104,22 @@ const SECTION_OF = {
 } as const satisfies Record<WorkItemStatus, SectionId | undefined>;
 
 /**
+ * 状態が並ぶ区切りを答える。
+ *
+ * @param status 項目の状態。
+ * @returns 区切り。終わった項目(完了と中止)は、区切りに入れないので undefined。
+ */
+export function sectionOf(status: WorkItemStatus): SectionId | undefined {
+  return SECTION_OF[status];
+}
+
+/**
  * 項目が終わっている(完了か中止)かを答える。終わった項目は、ほかのタブではなく終了のタブに並ぶ。
  *
  * @param status 項目の状態。
  */
 export function isFinished(status: WorkItemStatus): boolean {
-  return SECTION_OF[status] === undefined;
+  return sectionOf(status) === undefined;
 }
 
 /**
@@ -122,7 +135,7 @@ export function groupWorkItems<T extends { readonly status: WorkItemStatus }>(
   items: readonly T[],
 ): readonly { readonly id: SectionId; readonly items: readonly T[] }[] {
   return SECTION_ORDER.flatMap((id) => {
-    const inSection = items.filter((item) => SECTION_OF[item.status] === id);
+    const inSection = items.filter((item) => sectionOf(item.status) === id);
     return inSection.length === 0 ? [] : [{ id, items: inSection }];
   });
 }

@@ -177,7 +177,7 @@ describe("idleStatus", () => {
     [
       "review backlog",
       { idleReason: "review_backlog", inReviewCount: 3 },
-      "確認待ちが 3 件あるため、待っています",
+      "PR の確認待ちが 3 件あるため、待っています",
       "action",
     ],
     [

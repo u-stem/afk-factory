@@ -6,6 +6,7 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import {
   type RunStage,
+  runStagesOf,
   stageProgress,
   type StageState,
 } from "@/client/features/work-items/lib/run-stages";
@@ -184,5 +185,62 @@ describe("stageProgress", () => {
     const progress = stageProgress(run("fixing", "running"), 2, stages);
 
     expect([progress.label, progress.position]).toEqual(["検証", undefined]);
+  });
+});
+
+describe("runStagesOf", () => {
+  test("names the stages of an investigation prepare, investigate and report", () => {
+    expect(runStagesOf("investigation").map((stage) => stage.label)).toEqual([
+      "準備",
+      "調査",
+      "報告",
+    ]);
+  });
+
+  test("names the stages of the other kinds prepare, implement, verify and pull request", () => {
+    expect(runStagesOf("feature").map((stage) => stage.label)).toEqual([
+      "準備",
+      "実装",
+      "検証",
+      "PR",
+    ]);
+  });
+
+  test("ends the stages of a succeeded investigation at the report", () => {
+    const progress = stageProgress(
+      run("reporting", "succeeded"),
+      2,
+      runStagesOf("investigation"),
+    );
+
+    expect(progress.stages.map((stage) => stage.state)).toEqual([
+      "done",
+      "done",
+      "done",
+    ]);
+  });
+
+  test("shows the position among the three stages of an investigation", () => {
+    const progress = stageProgress(
+      run("implementing", "running"),
+      2,
+      runStagesOf("investigation"),
+    );
+
+    expect([progress.label, progress.position]).toEqual(["調査", "2/3"]);
+  });
+
+  test("marks the stage where a failed investigation stopped", () => {
+    const progress = stageProgress(
+      run("reporting", "failed"),
+      2,
+      runStagesOf("investigation"),
+    );
+
+    expect(progress.stages.map((stage) => stage.state)).toEqual([
+      "done",
+      "done",
+      "failed",
+    ]);
   });
 });

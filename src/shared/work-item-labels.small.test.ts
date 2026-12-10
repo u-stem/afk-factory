@@ -7,7 +7,7 @@ import {
 } from "@/shared/work-item-labels";
 
 describe("isWorkItemKind", () => {
-  test.each(["feature", "bug", "chore", "setup"])(
+  test.each(["feature", "bug", "chore", "setup", "investigation"])(
     "accepts a kind (%s)",
     (value) => {
       expect(isWorkItemKind(value)).toBe(true);
@@ -26,10 +26,20 @@ describe("KIND_LABELS", () => {
   test("calls the setup kind 初期設定", () => {
     expect(KIND_LABELS.setup).toBe("初期設定");
   });
+
+  test("calls the investigation kind 調査", () => {
+    expect(KIND_LABELS.investigation).toBe("調査");
+  });
 });
 
 describe("WORK_ITEM_KINDS", () => {
   test("lists the kinds with feature first", () => {
-    expect(WORK_ITEM_KINDS).toEqual(["feature", "bug", "chore", "setup"]);
+    expect(WORK_ITEM_KINDS).toEqual([
+      "feature",
+      "bug",
+      "chore",
+      "setup",
+      "investigation",
+    ]);
   });
 });

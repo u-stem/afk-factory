@@ -29,12 +29,22 @@ const SETUP = [
   "<!-- 使ってほしくないコマンドや、触れてほしくない場所。 -->",
 ];
 
-/** 種別ごとの公式のテンプレート。`feature` と `chore` は同じで、`bug` は最初の節だけが違い、`setup` は節が3つである。 */
+// 調査の説明は、調べるエージェントへの問いになる。PR を作らないので、受け入れ条件と変えないことの節は持たない。
+const INVESTIGATION = [
+  "## 知りたいこと",
+  "<!-- 調べて答えを出したいこと。 -->",
+  "",
+  "## 背景",
+  "<!-- 調べる理由、これまでに分かっていること、手がかり。 -->",
+];
+
+/** 種別ごとの公式のテンプレート。`feature` と `chore` は同じで、`bug` は最初の節だけが違い、`setup` は節が3つ、`investigation` は節が2つである。 */
 const TEMPLATES = {
   feature: [...PURPOSE, "", ...REST].join("\n"),
   bug: [...SYMPTOM, "", ...REST].join("\n"),
   chore: [...PURPOSE, "", ...REST].join("\n"),
   setup: SETUP.join("\n"),
+  investigation: INVESTIGATION.join("\n"),
 } as const satisfies Record<WorkItemKind, string>;
 
 // 見出しと案内の行は、テンプレートの文字列から取り出す。テンプレートと二重に持たず、テンプレートを変えても食い違わないようにする。

@@ -7,6 +7,8 @@
  * 画像は .ui-check/<実行時刻>/ に保存する。`--compare <フォルダ>` を渡すと、撮り終えた後に基準の画像と比べ、変わった画像だけを一覧にする。
  * `--update-docs` は、画面の文書に残す画像の一式(`docs-images.ts`)だけを撮り、変わった画像を `docs/ui/images/` に書く。
  * `--check-docs` は、同じ一式を撮り、残してある画像と比べるだけで、何も書かない。古ければ失敗する。
+ * `--serve` は、同じ見本の流れを流した後、撮らずに URL と置き場のパスの一覧を出し、止められるまで起動したままにする。
+ * `--port <n>` を足すと、そのポートで待ち受ける。止めるときは、通常の実行と同じ片付けをする。
  * 画面で console.error が出たら失敗する。
  * 仕組みと使い方は docs/development/ui-check.md にある。
  */
@@ -58,7 +60,9 @@ import {
   type Scenario,
   scenarioName,
   type SeededIds,
+  seededPaths,
 } from "./scenarios";
+import { formatServeReport, parseServeMode } from "./serve-mode";
 import { serverEnv } from "./server-env";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
@@ -132,6 +136,8 @@ type Server = { readonly url: string; readonly stop: () => Promise<void> };
 
 // 起動したサーバーを止める関数。後片付けが、通常の終わりでもシグナルでも同じ道を通るために持つ。
 let stopServer: (() => Promise<void>) | undefined;
+// 今のサーバーが終わるのを待つ。--serve で、サーバーが勝手に終わったことに気づくために持つ。
+let serverExited: Promise<unknown> | undefined;
 
 async function startServer(env: Record<string, string>): Promise<Server> {
   // 実行中の Bun をそのまま使い、mise で固定した版でサーバーも動かす。
@@ -150,6 +156,7 @@ async function startServer(env: Record<string, string>): Promise<Server> {
   };
   // 起動の途中で止められても、サーバーを残さないよう、すぐ登録する。
   stopServer = stop;
+  serverExited = server.exited;
 
   // 起動のログに出る URL から、実際に割り当てられたポートを知る。
   // URL を見つけた後も、読み続けて捨てる。読まないと、ログがパイプに詰まってサーバーが止まるため。
@@ -524,15 +531,21 @@ const { values } = parseArgs({
     compare: { type: "string" },
     "update-docs": { type: "boolean" },
     "check-docs": { type: "boolean" },
+    serve: { type: "boolean" },
+    port: { type: "string" },
   },
   strict: true,
 });
 // 組み合わせの誤りは、サーバーを起動する前に知らせる。
+const serveMode = parseServeMode(values);
 const docsMode = parseDocsMode(values);
+// --serve は撮らないので、撮る組み合わせを作らない。
 const scenarios =
-  docsMode === undefined
-    ? buildScenarios(parseFilters(values))
-    : docImageScenarios();
+  serveMode !== undefined
+    ? []
+    : docsMode === undefined
+      ? buildScenarios(parseFilters(values))
+      : docImageScenarios();
 
 // 基準のフォルダの書き間違いに、何分もかかる撮影の後で気づかないよう、撮る前に確かめる。
 const baselineDir =
@@ -552,7 +565,8 @@ const outDir = join(
   ".ui-check",
   new Date().toISOString().replaceAll(":", "-"),
 );
-await mkdir(outDir, { recursive: true });
+// --serve は、画像を保存しないので、フォルダも作らない。
+if (serveMode === undefined) await mkdir(outDir, { recursive: true });
 
 const errors: string[] = [];
 
@@ -583,13 +597,21 @@ const cleanup = (() => {
   };
 })();
 
+// 止められたあとか。--serve で、サーバーが勝手に終わったのと見分けるために持つ。
+let interrupted = false;
+// --serve で、URL を出して起動したままにしている間か。この間に止められるのは、決まった終わり方である。
+let serving = false;
+
 // Ctrl-C などで止められても、片付けてから慣例の終了コード(128 + シグナル番号)で終わる。
+// 起動したままにしている間に止められたときは、決まった終わり方なので、終了コードは 0 にする。
 for (const [signal, code] of [
   ["SIGINT", 130],
   ["SIGTERM", 143],
+  ["SIGHUP", 129],
 ] as const) {
   process.on(signal, () => {
-    void cleanup().finally(() => process.exit(code));
+    interrupted = true;
+    void cleanup().finally(() => process.exit(serving ? 0 : code));
   });
 }
 
@@ -600,7 +622,8 @@ try {
   if (realGit === null) throw new Error("git is not on the PATH");
   fakes = await writeFakes(join(root, "fakes"), realGit);
   await createOrigins(fakes);
-  const env = serverEnv(root, fakes.bin, process.env);
+  // 許す環境変数は、--serve でも同じ。変わるのは、--port を渡したときのポートだけである。
+  const env = serverEnv(root, fakes.bin, process.env, serveMode?.port);
   // サーバーは gitleaks を PATH から探し、見つからなければ着手しない。見本の流れが待ちきれずに時間切れになる前に、理由を出して止める。
   if (Bun.which("gitleaks", { PATH: env.PATH ?? "" }) === null) {
     throw new Error("gitleaks is not on the PATH");
@@ -612,6 +635,19 @@ try {
     url = (await startServer(env)).url;
     return url;
   };
+  if (serveMode !== undefined) {
+    // 撮らずに、見本を流したままのサーバーを起動しておく。修正の実行を進行中にする `startRevision` は呼ばない。
+    // 呼ぶと `running` を一時停止するので、ほかの画面の状態が変わってしまう。
+    const result = await seedAndRun({ url, fakes, restart });
+    for (const line of formatServeReport(result.url, seededPaths(result.ids))) {
+      console.log(line);
+    }
+    serving = true;
+    // 止められたら、上のシグナルの処理が片付けて終わる。サーバーが勝手に終わったときだけ、ここで失敗にする。
+    await serverExited;
+    if (!interrupted) throw new Error("The server exited while serving");
+    await new Promise<never>(() => {});
+  }
   // 0 件の画面を撮り終えてから、最初に見本が要る撮影の前で一度だけ、見本を登録して実行を流す。
   let seeded: SeededIds | undefined;
   // 修正の実行が進行中になる状態へ移す関数。移した後は undefined に戻し、2回は呼ばない。

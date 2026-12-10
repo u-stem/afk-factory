@@ -35,7 +35,10 @@ afterEach(() => {
   db.$client.close();
 });
 
-function addItem(id: string, kind: "feature" | "setup" = "feature") {
+function addItem(
+  id: string,
+  kind: "feature" | "setup" | "investigation" = "feature",
+) {
   createSqliteWorkItemRepository(db).add({
     id,
     source: "ui",
@@ -607,5 +610,53 @@ describe("work items of the setup kind", () => {
     });
 
     expect(read().mergedItemRuns).toEqual([]);
+  });
+});
+
+describe("work items of the investigation kind", () => {
+  // 調査の項目と、ふつうの項目に、同じ出来事を足す。数字に入るのは、ふつうの項目の分だけである。
+  function addBoth() {
+    addItem("item-a");
+    addItem("item-investigation", "investigation");
+  }
+
+  test("leaves the started runs of an investigation out", () => {
+    addBoth();
+    addRun("run-a", "item-a", INSIDE, { result: "succeeded" });
+    addRun("run-investigation", "item-investigation", INSIDE, {
+      result: "failed",
+    });
+
+    expect(read().startedRuns).toEqual([
+      { result: "succeeded", pausedByFactory: false },
+    ]);
+  });
+
+  test("leaves the retries of an investigation out", () => {
+    addBoth();
+    for (const item of ["item-a", "item-investigation"]) {
+      addChange(item, null, {
+        from: "failed",
+        to: "todo",
+        at: INSIDE,
+        reason: "retry",
+        actor: "human",
+      });
+    }
+
+    expect(read().retryCount).toBe(1);
+  });
+
+  test("leaves the retries from a reported result out", () => {
+    addBoth();
+    addChange("item-investigation", null, {
+      from: "reported",
+      to: "todo",
+      at: INSIDE,
+      reason: "retry",
+      actor: "human",
+    });
+
+    expect(read().retryCount).toBe(0);
   });
 });

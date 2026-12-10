@@ -1,0 +1,388 @@
+/**
+ * 調査の見本。偽の claude が、調査の項目に返す報告の中身と、その項目の題と説明。
+ *
+ * 偽の claude は、項目の題で、返す報告を選ぶ(`investigationOutputFor`)。見本の項目(`seed.ts`)は、ここの題と説明を使う。
+ * 画面で報告をどう組むかを撮るための見本なので、中身は、実際の調査に近い、信じられる日本語にしてある。
+ * - `cart`: 決まった形の報告。確信度は中。概要は 2 文、結論は 2 文、調査内容は 3 件(囲みコード、箇条書きと表、文の中のコード)、参照は 2〜3 件ずつ、調べた範囲は 3 件、確かめていないことは 2 件、次の一手は 2 件
+ * - `logging`: 決まった形で書けなかった報告。結論の欄にある平文だけを、本文として出す。小さな表を含む。確信度を持たない
+ * - `search`: 決まった形の報告で、確信度は高。確かめていないことを持たない。項目のない節を出さない形を撮る
+ * - `long`: 決まった形の報告で、確信度は低。調査内容が上限(8 件)を超える 10 件ある。ファクトリーが 8 件に切り、「長いため、一部を省いています。」が出る形を撮る。最初の調査内容に、横にあふれる広い表を含む
+ * - `broken`: 調べたあとの最後の文も、報告の答えも、空である。報告が書けず、`no_result` で失敗する形を撮る
+ */
+
+/** 見本の項目の題と説明。 */
+export const INVESTIGATION_ITEMS = {
+  cart: {
+    title: "カートの合計が、注文の確定の後で変わる原因を調べる",
+    description: [
+      "## 知りたいこと",
+      "",
+      "カートの画面に出る合計と、注文を確定した後の合計が、ときどきずれる。",
+      "どこで計算が分かれているのかを知りたい。",
+      "",
+      "## 背景",
+      "",
+      "割引つきの注文で見つかった。",
+      "割引のない注文では、見たことがない。",
+      "",
+      "ずれた注文の例は、次のとおり。",
+      "",
+      "| 場面         | 合計の関数        | 合計(円) |",
+      "| :----------- | :---------------- | -------: |",
+      "| 画面の合計   | `cartTotal()`     |    4,500 |",
+      "| 確定の合計   | `finalizeOrder()` |    5,050 |",
+      "| 差           |                   |      550 |",
+    ].join("\n"),
+  },
+  logging: {
+    title: "ログの形式が、サービスごとに違う理由を調べる",
+    description: [
+      "## 知りたいこと",
+      "",
+      "api と worker で、ログの形式がそろっていない。",
+      "そろっていない理由と、そろえるときの近道を知りたい。",
+      "",
+      "## 背景",
+      "",
+      "障害のときに、2つのログを横に並べて読むのに時間がかかった。",
+    ].join("\n"),
+  },
+  long: {
+    title: "管理画面の一覧が、重くなる箇所を洗い出す",
+    description: [
+      "## 知りたいこと",
+      "",
+      "管理画面の一覧が、件数が増えると重くなる。",
+      "重くなっている箇所を、見つかる限り挙げてほしい。",
+      "",
+      "## 背景",
+      "",
+      "注文と商品が増えて、開くまでに数秒かかる画面がある。",
+    ].join("\n"),
+  },
+  broken: {
+    title: "ビルドの失敗が、ときどき再現しない理由を調べる",
+    description: [
+      "## 知りたいこと",
+      "",
+      "CI のビルドが、同じコミットで、通ったり落ちたりする。",
+      "落ちる条件を知りたい。",
+      "",
+      "## 背景",
+      "",
+      "手元で流すと、いつも通る。",
+    ].join("\n"),
+  },
+  search: {
+    title: "商品の検索が、遅くなる原因を調べる",
+    description: [
+      "## 知りたいこと",
+      "",
+      "商品の名前で検索すると、1 秒以上かかることがある。",
+      "遅い理由を知りたい。",
+      "",
+      "## 背景",
+      "",
+      "商品が 8 万件を超えたころから、遅くなった。",
+    ].join("\n"),
+  },
+} as const;
+
+/** 調査報告の、見本の中身。形は `src/server/domain/investigation.ts` の `InvestigationReportDraft` と同じ。 */
+type FixtureReport = {
+  readonly overview: string;
+  readonly conclusion: string;
+  readonly confidence: "high" | "medium" | "low";
+  readonly confidenceReason: string;
+  readonly findings: readonly {
+    readonly title: string;
+    readonly body: string;
+    readonly references: readonly string[];
+  }[];
+  readonly scope: readonly string[];
+  readonly unverified: readonly string[];
+  readonly nextSteps: readonly string[];
+};
+
+const CART_REPORT: FixtureReport = {
+  overview:
+    "カートの画面に出る合計と、注文を確定した後の合計が、ときどき食い違う原因を調べました。合計を求めるコードと、送料の判定を、画面側と確定側の両方で読みました。",
+  conclusion:
+    "合計がずれるのは、カートの画面と注文の確定が、別々の関数で送料を決めているためです。送料無料の判定に使う小計が、画面は割引の前、確定は割引の後なので、割引で 5,000 円を割る注文でだけ、送料の分だけずれます。",
+  confidence: "medium",
+  confidenceReason:
+    "関係するコードとテストを読んで確かめたが、ずれる注文を動かして再現してはいない。",
+  findings: [
+    {
+      title: "合計の計算が、2 か所に分かれている",
+      body: [
+        "画面の合計は `cartTotal()` が、確定の後の合計は `finalizeOrder()` が、それぞれ別に求めています。",
+        "",
+        "```ts",
+        "// src/cart/total.ts",
+        "export function cartTotal(lines: CartLine[]): number {",
+        "  const subtotal = sumLines(lines);",
+        "  return subtotal - discountOf(lines) + shippingFee(subtotal);",
+        "}",
+        "```",
+        "",
+        "`finalizeOrder()` も同じ `shippingFee()` を呼びますが、渡す金額が違います。",
+      ].join("\n"),
+      references: [
+        "src/cart/total.ts:42",
+        "src/orders/finalize.ts:118",
+        "src/shipping/fee.ts:9",
+      ],
+    },
+    {
+      title: "送料無料の判定に使う小計が、画面と確定で違う",
+      body: [
+        "- 画面側: 割引を引く前の小計で、判定する",
+        "- 確定側: 割引を引いた後の小計で、判定する",
+        "",
+        "送料は、小計が 5,000 円以上で無料になります。5,200 円の注文に 700 円の割引がつくと、判定に使う小計は次のようになります。",
+        "",
+        "| 場面 | 判定の関数 | 小計(円) |",
+        "| :--- | :--- | ---: |",
+        "| 画面の合計 | `cartTotal()` | 5,200 |",
+        "| 確定の合計 | `finalizeOrder()` | 4,500 |",
+        "| 送料無料の条件 | `FREE_SHIPPING_MIN` | 5,000 |",
+        "",
+        "割引で 5,000 円を割る注文では、確定の合計にだけ、送料(550 円)が足されます。",
+      ].join("\n"),
+      references: [
+        "src/cart/total.ts:47",
+        "src/orders/finalize.ts:131",
+        "src/shipping/fee.ts:14",
+      ],
+    },
+    {
+      title: "割引つきの注文を、2 つの合計で比べるテストがない",
+      body: "`total.test.ts` と `finalize.test.ts` は、割引のない注文だけを確かめています。同じ注文を、画面側と確定側の両方で計算して比べるテストは、見つかりませんでした。",
+      references: [
+        "src/cart/total.test.ts:15",
+        "src/orders/finalize.test.ts:60",
+      ],
+    },
+  ],
+  scope: [
+    "`src/cart/` と `src/orders/` を読んだ",
+    "`src/shipping/fee.ts` と、その呼び出し元を読んだ",
+    "`bun test src/cart` を動かした(割引のない注文だけで、通った)",
+  ],
+  unverified: [
+    "本番の注文データで、実際に何件がずれているかは、確かめていません",
+    "クーポンを併用した注文で、ほかのずれ方がないかは、確かめていません",
+  ],
+  nextSteps: [
+    "送料の判定に渡す小計を、`shippingFee()` の呼び出しの前に 1 か所で決め、画面と確定で同じ値を渡す",
+    "割引で 5,000 円を割る注文で、画面と確定の合計を比べるテストを足す",
+  ],
+};
+
+const SEARCH_REPORT: FixtureReport = {
+  overview:
+    "商品の検索が遅くなった原因を調べました。検索の SQL と、その実行計画を確かめました。",
+  conclusion:
+    "商品名の部分一致が、インデックスを使えない形になっていることが原因です。検索のたびに、商品の全件を読んでいます。",
+  confidence: "high",
+  confidenceReason:
+    "検索の SQL を読み、開発用のデータベースで `EXPLAIN` を動かして、全件の走査になることを確かめた。",
+  findings: [
+    {
+      title: "部分一致が、前方に `%` を付けている",
+      body: [
+        "検索の SQL は、前方が固定されていない `LIKE` なので、`name` のインデックスが使われません。",
+        "",
+        "```sql",
+        "SELECT id, name FROM products",
+        "WHERE name LIKE '%' || :q || '%'",
+        "ORDER BY updated_at DESC",
+        "LIMIT 50;",
+        "```",
+      ].join("\n"),
+      references: ["src/search/query.ts:27"],
+    },
+    {
+      title: "商品の件数が増えて、全件を読む時間が目に見えるようになった",
+      body: "商品は 8 万件あり、1 回の検索で全件を読んでいます。件数が少ないころは、気づきにくい作りです。",
+      references: ["src/search/query.ts:27", "db/schema.sql:112"],
+    },
+  ],
+  scope: [
+    "`src/search/` を読んだ",
+    "開発用のデータベースで、検索の SQL に `EXPLAIN` を動かした",
+  ],
+  unverified: [],
+  nextSteps: ["全文検索のインデックスを足すか、前方一致に絞る"],
+};
+
+// 調査内容が上限(8 件)を超える報告。ファクトリーが 8 件に切り、省いたことの印を付ける。
+const LONG_REPORT: FixtureReport = {
+  overview:
+    "管理画面の一覧が重くなる箇所を洗い出しました。注文、商品、返品の一覧と、その周りの読み込みを読み、重くなりうる箇所を広く挙げました。",
+  conclusion:
+    "管理画面の一覧が重いのは、問い合わせの回数と、1 回で読む件数の、どちらも多いためです。大きいのは、注文一覧の問い合わせの重なりと、商品一覧の全件の読み込みです。",
+  confidence: "low",
+  confidenceReason:
+    "管理画面の一部のコードを読んだだけで、動かして重さを測ってはいない。挙げた箇所の多くは推測を含む。",
+  findings: [
+    {
+      title: "注文一覧が、行ごとに顧客を引いている",
+      body: [
+        "`listOrders()` が、注文の行ごとに `findCustomer()` を呼んでいます。50 行の一覧で、問い合わせが 51 回になります。",
+        "",
+        "ほかの画面でも、同じ形の問い合わせの重なりがないかを、呼び出しの数で比べました。",
+        "",
+        "| 画面 | 問い合わせ | 1 画面での回数 | 1 回の時間(ms) | 読む件数 | 呼び出し元 | 備考 |",
+        "| :--- | :--- | ---: | ---: | ---: | :--- | :--- |",
+        "| 注文一覧 | `findCustomer()` | 51 | 12 | 50 | `src/admin/components/orders/order-list-table/use-order-list-query-with-customer-lookup.ts` | 行ごとに 1 回ずつ呼ぶ。まとめて引けば 2 回で済む |",
+        "| 商品一覧 | `findCategory()` | 51 | 8 | 50 | `src/admin/products/list.ts` | 同じカテゴリを、行ごとに何度も引いている |",
+        "| 返品一覧 | `findOrder()` | 31 | 15 | 30 | `src/admin/returns/list.ts` | 注文の取得が、返品の行ごとに走る |",
+        "",
+        "いちばん重いのは、注文一覧です。",
+      ].join("\n"),
+      references: ["src/admin/orders/list.ts:31"],
+    },
+    {
+      title: "商品一覧が、全件を読んでから絞っている",
+      body: "絞り込みを、問い合わせではなく、読んだ後のコードでしています。8 万件を毎回読みます。",
+      references: ["src/admin/products/list.ts:18"],
+    },
+    {
+      title: "在庫の集計が、画面を開くたびに走る",
+      body: "`stockSummary()` の結果を、どこにも保存していません。",
+      references: ["src/admin/stock/summary.ts:44"],
+    },
+    {
+      title: "返品の一覧に、並び順のインデックスがない",
+      body: "`returns.requested_at` で並べていますが、この列のインデックスは見つかりませんでした。",
+      references: ["db/schema.sql:204", "src/admin/returns/list.ts:22"],
+    },
+    {
+      title: "画像のサムネイルを、元の大きさで読んでいる",
+      body: "一覧の 1 行が、元の画像(最大 2 MB)をそのまま読んでいます。",
+      references: ["src/admin/components/thumbnail.tsx:12"],
+    },
+    {
+      title: "一覧の自動更新が、5 秒ごとに全件を取り直す",
+      body: "差分ではなく、毎回、全件を取り直しています。",
+      references: ["src/admin/hooks/use-polling.ts:27"],
+    },
+    {
+      title: "検索の入力のたびに、問い合わせを送っている",
+      body: "入力を待つ処理(デバウンス)がなく、1 文字ごとに送っています。",
+      references: ["src/admin/components/search-box.tsx:35"],
+    },
+    {
+      title: "CSV の書き出しが、画面と同じ問い合わせを使い回している",
+      body: "書き出しは、画面の 50 件の絞り込みを外せず、全件を、画面と同じ重い問い合わせで読みます。",
+      references: ["src/admin/orders/export.ts:9"],
+    },
+    {
+      title: "権限の確認を、行ごとに呼んでいる",
+      body: "`canEdit()` が、行ごとにデータベースを引いています。",
+      references: ["src/admin/auth/can-edit.ts:15"],
+    },
+    {
+      title: "ログの出力が、一覧の読み込みごとに、同期で書いている",
+      body: "`appendFileSync` で、1 回の読み込みに 20 行ほどを書いています。",
+      references: ["src/admin/log.ts:8"],
+    },
+  ],
+  scope: [
+    "`src/admin/orders/` と `src/admin/products/` を読んだ",
+    "`src/admin/returns/` は、一覧の関数だけを読んだ",
+  ],
+  unverified: [
+    "本番のデータの件数と、各問い合わせにかかる実際の時間は、確かめていません",
+    "ブラウザ側の描画が重いかどうかは、確かめていません",
+  ],
+  nextSteps: [
+    "注文一覧の顧客を、1 回の問い合わせでまとめて引く",
+    "商品一覧の絞り込みを、問い合わせの条件に移す",
+  ],
+};
+
+// 決まった形で書けなかった報告の、平文。エージェントの最後の文を、そのまま結論の欄に入れた形である。
+const LOGGING_TEXT = [
+  "ログの形式がそろっていない原因は、サービスごとに別のロガーを使っていることです。",
+  "",
+  "`api` は `pino` で JSON のログを出し、`worker` は `console.log` に文字列をつなげて出しています。",
+  "",
+  "- `src/api/logger.ts` が `pino` を作り、リクエストの ID を毎行に付けています",
+  "- `src/worker/log.ts` は、時刻と文字列だけを出し、ジョブの ID は付けていません",
+  "- 共通のロガーを決めた文書と設定は、見つかりませんでした",
+  "",
+  "2つのログの違いを並べると、次のとおりです。",
+  "",
+  "| 項目 | `api` | `worker` |",
+  "| :--- | :--- | :--- |",
+  "| 形式 | JSON | 文字列 |",
+  "| 時刻 | ISO 8601 | ローカルの時刻 |",
+  "| 追跡の ID | リクエストの ID を付ける | 付けない |",
+  "",
+  "形式をそろえるなら、`worker` にも `pino` を使うのが近道です。",
+  "ただし、`worker` のログを読む運用の道具が、今の文字列の形に頼っているかは、確かめていません。",
+  "",
+  "次にやるなら、`src/worker/log.ts` を `pino` に替える小さな変更から始めるのがよいと思います。",
+].join("\n");
+
+/**
+ * 偽の claude が、調査の報告を頼まれたときに返すもの。
+ *
+ * - `structured`: 決まった形の報告。返す項目は、本物の claude の `structured_output` と同じ
+ * - `plain`: 決まった形の報告を返さず、平文だけを返す。ファクトリーは、その平文を結論の欄に入れた報告にする
+ */
+export type InvestigationOutput =
+  | { readonly kind: "structured"; readonly report: FixtureReport }
+  | { readonly kind: "plain"; readonly text: string };
+
+/**
+ * 項目の題から、偽の claude が返す調査の報告を決める。
+ *
+ * @param title 作業項目の題。分からなければ null。
+ * @returns 見本の題と一致すればその報告。ほかは、短い報告を返す。
+ */
+export function investigationOutputFor(
+  title: string | null,
+): InvestigationOutput {
+  switch (title) {
+    case INVESTIGATION_ITEMS.cart.title:
+      return { kind: "structured", report: CART_REPORT };
+    case INVESTIGATION_ITEMS.search.title:
+      return { kind: "structured", report: SEARCH_REPORT };
+    case INVESTIGATION_ITEMS.long.title:
+      return { kind: "structured", report: LONG_REPORT };
+    // 報告の答えも、調べたあとの最後の文も、空にする。ファクトリーは、報告を作れず、`no_result` で失敗にする。
+    case INVESTIGATION_ITEMS.broken.title:
+      return { kind: "plain", text: "" };
+    case INVESTIGATION_ITEMS.logging.title:
+      return { kind: "plain", text: LOGGING_TEXT };
+    default:
+      return {
+        kind: "structured",
+        report: {
+          overview: "ui-check の偽の claude が書いた、調査の概要です。",
+          conclusion: "ui-check の偽の claude が書いた、調査の結論です。",
+          confidence: "medium",
+          confidenceReason: "ui-check の偽の claude が、理由を書いた。",
+          findings: [],
+          scope: [],
+          unverified: [],
+          nextSteps: [],
+        },
+      };
+  }
+}
+
+/**
+ * 偽の claude が、調査の起動(報告ではない、調べる起動)の最後に返す文。
+ *
+ * `broken` の題だけ、空にする。報告の答えも空なら、ファクトリーは、報告に使える文を持たない。
+ *
+ * @param title 作業項目の題。分からなければ null。
+ */
+export function investigationWorkText(title: string | null): string {
+  return title === INVESTIGATION_ITEMS.broken.title ? "" : "Done.";
+}

@@ -70,6 +70,8 @@ function run(
     originRunId: null,
     baseSha: null,
     pushedSha: null,
+    report: null,
+    reportUnreadable: false,
     workItemKind: "feature",
   };
 }

@@ -108,7 +108,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   }
 }
 
-/** 確認待ちの項目の PR を閉じて、最初からやり直すコマンド。 */
+/** PR の確認待ちの項目の PR を閉じて、最初からやり直すコマンド。 */
 export const closeAndRetryCommand: CommandSpec = {
   name: "close-and-retry",
   group: "状態を変える",

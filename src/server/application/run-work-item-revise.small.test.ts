@@ -551,6 +551,7 @@ function setUp(options: Options = {}) {
       schedule: (cleanup: unknown) => {
         scheduledCleanups.push(cleanup);
       },
+      take: () => undefined,
     },
   };
   const runWorkItem = createRunWorkItem(deps);

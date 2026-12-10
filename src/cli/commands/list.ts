@@ -58,18 +58,25 @@ function isFinishedStatus(status: WorkItemStatus): boolean {
 /**
  * 状態の指定を読む。API の名前(`on_hold`)も、画面の名前(`保留`)も受ける。
  *
+ * API の名前は、状態を1つに決める。画面の名前は、その名前を持つ状態すべてに当たる。
+ * 「確認待ち」は、PR の確認待ち(`in_review`)と、調査の結果の確認待ち(`reported`)の両方である。
+ *
  * @param text `--status` の値。
+ * @returns 指定に当たる状態。1つ以上。
  * @throws {CliError} 状態にない値(使い方の誤り)。
  */
-export function parseStatus(text: string): WorkItemStatus {
+export function parseStatuses(text: string): readonly WorkItemStatus[] {
   const wanted = text.trim();
-  const found = Object.keys(STATUS_LABELS)
+  const named = Object.keys(STATUS_LABELS)
     .filter(isStatus)
-    .find(
-      (status) =>
-        status === wanted.toLowerCase() || STATUS_LABELS[status] === wanted,
-    );
-  if (found !== undefined) return found;
+    .filter((status) => status === wanted.toLowerCase());
+  const found =
+    named.length > 0
+      ? named
+      : Object.keys(STATUS_LABELS)
+          .filter(isStatus)
+          .filter((status) => STATUS_LABELS[status] === wanted);
+  if (found.length > 0) return found;
   const names = Object.entries(STATUS_LABELS)
     .map(([status, label]) => `${status}（${label}）`)
     .join("、");
@@ -105,9 +112,12 @@ async function readSectionFactory(
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const statusText = stringOption(args, "status");
-  const status = statusText === undefined ? undefined : parseStatus(statusText);
+  const statuses =
+    statusText === undefined ? undefined : parseStatuses(statusText);
+  // 当たる状態は、同じ名前を持つので、文に出す名前は、どれで引いても同じである。
+  const status = statuses?.[0];
   // 完了と中止は、終了の一覧にだけ出る。`--status` がそれなら、`--done` を付けなくても、終了の一覧を読む。
-  const finishedStatus = status !== undefined && isFinishedStatus(status);
+  const finishedStatus = statuses?.some(isFinishedStatus) === true;
   if (flagOption(args, "done") && status !== undefined && !finishedStatus) {
     throw usageError(
       `--done の一覧には、完了と中止の項目だけが出ます。${STATUS_LABELS[status]}の項目は、--done を付けずに出せます。`,
@@ -129,13 +139,13 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     // 状態で絞るときは、読める上限(新しい 1000 件)まで読んでから絞り、先頭の `limit` 件に切る。
     // 先に件数で切ると、`-L 5` で、絞った後に 5 件に満たなくなる。
     const page = await context.api.listFinishedWorkItems({
-      limit: status === undefined ? limit : MAX_LIMIT,
+      limit: statuses === undefined ? limit : MAX_LIMIT,
       productId: only?.id,
     });
     const matched =
-      status === undefined
+      statuses === undefined
         ? page.items
-        : page.items.filter((item) => item.status === status);
+        : page.items.filter((item) => statuses.includes(item.status));
     const more = moreFinished(page.hasMore, matched.length, limit, status);
     const shown = {
       items: matched.slice(0, limit),
@@ -174,7 +184,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     ...finishedCounts,
     items: list.items.filter(
       (item) =>
-        (status === undefined || item.status === status) &&
+        (statuses === undefined || statuses.includes(item.status)) &&
         (only === undefined || item.productId === only.id),
     ),
   };

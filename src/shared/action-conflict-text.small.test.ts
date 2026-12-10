@@ -4,6 +4,8 @@ import {
   CLOSE_AND_RETRY_TEXTS,
   closeAndRetryConflictOf,
   closeFailureCodeOf,
+  CONFIRM_CONFLICT_TEXTS,
+  confirmConflictOf,
   type ConflictAction,
   conflictReason,
   conflictText,
@@ -145,5 +147,33 @@ describe("closeFailureCodeOf", () => {
     ["a body that is a string", "close_failed", undefined],
   ] as const)("reads %s", (_case, body, expected) => {
     expect(closeFailureCodeOf(body)).toBe(expected);
+  });
+});
+
+describe("confirmConflictOf", () => {
+  test.each([
+    [
+      "a reason that says the run changed",
+      { reason: "run_changed" },
+      "run_changed",
+    ],
+    [
+      "a reason that says it cannot be confirmed",
+      { reason: "not_confirmable" },
+      "not_confirmable",
+    ],
+    ["a reason that is unknown", { reason: "new" }, "not_confirmable"],
+    ["a body without a reason", {}, "not_confirmable"],
+    ["a body that is null", null, "not_confirmable"],
+    ["a body that is a string", "x", "not_confirmable"],
+  ] as const)("reads %s", (_case, body, expected) => {
+    expect(confirmConflictOf(body)).toBe(expected);
+  });
+
+  test("tells each reason in a sentence", () => {
+    expect(CONFIRM_CONFLICT_TEXTS).toEqual({
+      not_confirmable: "この項目は今、完了にできません。",
+      run_changed: "調査の結果が、確かめたものから変わっています。",
+    });
   });
 });

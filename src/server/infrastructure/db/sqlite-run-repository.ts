@@ -22,7 +22,9 @@ import type {
   NewRun,
   RevisingRun,
   Run,
+  RunChanges,
   RunRepository,
+  RunSummary,
 } from "@/server/application/ports/run-repository";
 import {
   isCloseReason,
@@ -38,6 +40,10 @@ import {
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import {
+  parseStoredReport,
+  stringifyReport,
+} from "@/server/infrastructure/investigation-report";
 
 // 読み戻す列。`work_items` を結ぶ問い合わせでも、`runs` の列だけを読むため、名指しする。
 const RUN_COLUMNS = {
@@ -78,12 +84,23 @@ const RUN_COLUMNS = {
   pushedSha: runs.pushedSha,
   extensionRepository: runs.extensionRepository,
   extensionSha: runs.extensionSha,
+  report: runs.report,
 };
+
+// 一覧の行が使う列。調査報告は、長い JSON なので、読まない(`RunSummary`)。
+const { report: _report, ...RUN_SUMMARY_COLUMNS } = RUN_COLUMNS;
 
 type RunRow = Omit<
   Run,
-  "phase" | "result" | "failureKind" | "pauseReason" | "closeReason"
+  | "phase"
+  | "result"
+  | "failureKind"
+  | "pauseReason"
+  | "closeReason"
+  | "report"
+  | "reportUnreadable"
 > & {
+  readonly report: string | null;
   readonly phase: string;
   readonly result: string;
   readonly failureKind: string | null;
@@ -115,7 +132,7 @@ export function isLatestRunOfItem(db: AppDatabase) {
   );
 }
 
-function toRun(row: RunRow): Run {
+function toRunSummary(row: Omit<RunRow, "report">): RunSummary {
   const { phase, result, failureKind, pauseReason, closeReason } = row;
   if (
     isRunPhase(phase) &&
@@ -141,6 +158,37 @@ function toRun(row: RunRow): Run {
   ];
   const reasons = fields.map((field) => `${field} invalid_value`).join(", ");
   throw new Error(`Invalid run row ${row.id}: ${reasons}`);
+}
+
+// 読み戻せない報告は、その実行の記録の1行を `logged` に覚え、1回だけ `console.error` に書く。読み直しのたびには書かない。
+function readRun(row: RunRow, logged: Set<string>): Run {
+  const stored = parseStoredReport(row.report);
+  if (stored.kind === "unreadable" && !logged.has(row.id)) {
+    logged.add(row.id);
+    // 報告の中身は、エージェントが書いた文なので、記録しない。実行の ID だけを書く。
+    console.error(`Unreadable investigation report in run ${row.id}`);
+  }
+  return {
+    ...toRunSummary(row),
+    // 読み戻せない報告は、その実行の報告なしにし、読み戻せなかったことの印を立てる。ほかの実行と一覧を、読めなくしないため。
+    report: stored.kind === "report" ? stored.report : null,
+    reportUnreadable: stored.kind === "unreadable",
+  };
+}
+
+/**
+ * 実行に書く変更を、列の値にする。調査報告は、JSON の文字列にする。
+ *
+ * 実行を書き換える3か所(ここと、作業項目の状態と一緒に書く保存先の2か所)が使う。
+ *
+ * @param changes 書き換える列。送らなかった列は含めない。
+ */
+export function toRunSet(changes: RunChanges) {
+  const { report, ...rest } = changes;
+  return {
+    ...rest,
+    ...(report === undefined ? {} : { report: stringifyReport(report) }),
+  };
 }
 
 /**
@@ -169,6 +217,9 @@ export function newRunRow(run: NewRun | NewRevisionRun) {
  * @returns 実行の記録の保存先。
  */
 export function createSqliteRunRepository(db: AppDatabase): RunRepository {
+  // 読み戻せなかった報告の実行の ID。1つの保存先につき、実行ごとに1回だけ記録する。
+  const logged = new Set<string>();
+  const toRun = (row: RunRow): Run => readRun(row, logged);
   return {
     add(run) {
       db.insert(runs).values(newRunRow(run)).run();
@@ -252,7 +303,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .groupBy(runs.workItemId)
         .as("latest");
       const rows = db
-        .select(RUN_COLUMNS)
+        .select(RUN_SUMMARY_COLUMNS)
         .from(runs)
         .innerJoin(
           latest,
@@ -263,7 +314,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         )
         .orderBy(asc(runs.workItemId), asc(runs.id))
         .all()
-        .map(toRun);
+        .map(toRunSummary);
       // DB は、同じ作業項目で回数が同じ実行を防がない。そのときは、ID の順で後の実行を返す。
       // 並びを ID の昇順に決めてあり、Map は同じキーの後の値で上書きするので、呼ぶたびに同じ実行になる。
       return new Map(rows.map((run) => [run.workItemId, run]));
@@ -370,7 +421,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
       return (
         db
           .update(runs)
-          .set(changes)
+          .set(toRunSet(changes))
           .where(eq(runs.id, id))
           .returning({ id: runs.id })
           .all().length > 0
@@ -426,6 +477,24 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
           }
           return { ...run, workItemKind };
         });
+    },
+
+    listReported() {
+      return db
+        .select(RUN_COLUMNS)
+        .from(runs)
+        .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+        .where(
+          and(
+            eq(runs.result, "succeeded"),
+            eq(workItems.status, "reported"),
+            isNull(workItems.deletedAt),
+            isLatestRunOfItem(db),
+          ),
+        )
+        .orderBy(desc(runs.startedAt), asc(runs.id))
+        .all()
+        .map(toRun);
     },
 
     listFailedRevisionsInReview() {

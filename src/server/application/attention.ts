@@ -31,7 +31,7 @@ export type Attention =
     }
   | {
       readonly key: string;
-      /** 確認待ちが上限に達し、着手を控えている。 */
+      /** PR の確認待ちが上限に達し、着手を控えている。 */
       readonly kind: "review_backlog";
       /** そのときの確認待ちの項目の数。文に書く。 */
       readonly inReviewCount: number;
@@ -83,6 +83,16 @@ export type Attention =
        * 画面か CLI から修正依頼を出すと、受け取りが戻る。
        */
       readonly kind: "comment_intake_paused";
+      readonly workItemId: string;
+      readonly title: string;
+    }
+  | {
+      readonly key: string;
+      /**
+       * 調査の項目が、結果を出して、人の確認を待っている。
+       * 結果の文は載せない。エージェントが書いた文を、通知に出さないため。
+       */
+      readonly kind: "investigation_reported";
       readonly workItemId: string;
       readonly title: string;
     }
@@ -152,10 +162,10 @@ export type ConflictingPullRequest = {
  * 今、人の出番になっているものを集める。
  *
  * 「今何が本当か」だけを返す。前に知らせたかは見ない。知らせるかの判断は、画面が持つ。
- * 人の出番は、次の10個である。
+ * 人の出番は、次の11個である。
  *
  * - 着手の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まっている(`classifyIdleReason`)
- * - 確認待ちが上限に達している
+ * - PR の確認待ちが上限に達している
  * - CI のファイルの変更で一時停止した項目が、人の承認を待っている。「再開」を求めた後は、待っていない
  * - 直近に終わった2回の実行が、同じ理由で続けて失敗した。ファクトリーが打ち切った実行(`isAbortedRun`)と、修正の実行は、数えない
  * - 確認待ちの項目の、最新の実行が、失敗した修正の実行である。修正の実行は項目を失敗にしないので、ほかに気づく場所がない。
@@ -172,11 +182,14 @@ export type ConflictingPullRequest = {
  * - 確認待ちの項目の PR が、既定のブランチと衝突している(`pull_request_conflicting`)。
  *   GitHub が衝突を解消し終えたと答えるか、項目が確認待ちを離れると、現れなくなる
  *
+ * - 調査の項目が、確認待ちである(`investigation_reported`)。
+ *   項目が確認待ちを離れる(完了にするか、やり直す)と、現れなくなる
+ *
  * 利用者が止めた一時停止と、ファクトリーが止まった一時停止は含めない。止めた本人には、言わなくても分かるため。
  * 利用の上限で止めた一時停止は、解除されれば自分で再開するので含めない。
  *
  * @param input `idleReason` は、最後の着手の確かめが着手しなかった理由。
- *   `inReviewCount` は、確認待ちの項目の数。確認待ちの上限の文に書く。
+ *   `inReviewCount` は、PR の確認待ちの項目の数。PR の確認待ちの上限の文に書く。
  *   `pausedRuns` は、生きている一時停止の実行(`livePausedRuns`)。
  *   `recentlyFinished` は、直近に終わった実行。終わった時刻の新しい順。打ち切られた実行を除いて2件残る数を渡す。
  *   `failedRevisions` は、最新の実行が失敗した修正の実行である、確認待ちの項目の、その実行(`listFailedRevisionsInReview`)。
@@ -184,8 +197,9 @@ export type ConflictingPullRequest = {
  *   `pausedIntakes` は、GitHub のコメントの受け取りを、上限のために止めている、確認待ちの項目の PR。
  *   `heldReplies` は、返信の投稿を止めた依頼(`ReplyPostStore.listHeld`)。
  *   `conflictingPullRequests` は、既定のブランチと衝突している、確認待ちの項目の PR。
+ *   `reportedRuns` は、確認待ちの項目の、最新の実行(`listReported`)。
  *   `workItems` は、項目の名前とプロダクトを引く保存先。
- * @returns 人の出番の項目。着手、判断、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR の順。
+ * @returns 人の出番の項目。着手、判断、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR、調査の結果の順。
  */
 export function listAttention(input: {
   readonly idleReason: StartIdleReason | null;
@@ -197,6 +211,7 @@ export function listAttention(input: {
   readonly pausedIntakes: readonly PausedCommentIntake[];
   readonly heldReplies: readonly HeldRequest[];
   readonly conflictingPullRequests: readonly ConflictingPullRequest[];
+  readonly reportedRuns: readonly Run[];
   readonly workItems: Pick<WorkItemRepository, "findById">;
 }): readonly Attention[] {
   const decisions = input.pausedRuns.flatMap((run): Attention[] => {
@@ -323,6 +338,19 @@ export function listAttention(input: {
     },
   );
 
+  const reported = input.reportedRuns.flatMap((run): Attention[] => {
+    const owner = input.workItems.findById(run.workItemId);
+    if (owner === undefined) return [];
+    return [
+      {
+        key: `investigation_reported:${run.id}`,
+        kind: "investigation_reported",
+        workItemId: run.workItemId,
+        title: owner.title,
+      },
+    ];
+  });
+
   return [
     ...idleAttention(input.idleReason, input.inReviewCount),
     ...decisions,
@@ -332,5 +360,6 @@ export function listAttention(input: {
     ...pausedReceipts,
     ...heldReplies,
     ...conflicts,
+    ...reported,
   ];
 }

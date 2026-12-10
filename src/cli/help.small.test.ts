@@ -123,16 +123,16 @@ describe("renderCommandHelp", () => {
       "  afkctl add <タイトル> [オプション]",
       "",
       "オプション",
-      "  -k, --kind <種別>              feature（既定）、bug、chore、setup（初期設定）",
+      "  -k, --kind <種別>              feature(既定)、bug、chore、setup、investigation",
     ]);
   });
 
-  test("tells in the help of edit that the kind cannot be changed to or from setup", () => {
+  test("tells in the help of edit that the kind cannot be changed to or from setup or investigation", () => {
     const lines = renderCommandHelp(commandNamed("edit"), PLAIN);
 
-    expect(lines.some((line) => line.endsWith("初期設定との変更は不可"))).toBe(
-      true,
-    );
+    expect(
+      lines.some((line) => line.endsWith("初期設定・調査とは変更不可")),
+    ).toBe(true);
   });
 
   test("lines up an option without a short name under the long names", () => {

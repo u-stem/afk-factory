@@ -13,6 +13,7 @@ import { createClearProductExtension } from "@/server/application/clear-product-
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
+import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
@@ -198,6 +199,11 @@ beforeEach(() => {
     clock: systemClock,
   });
   api = createApi({
+    confirmWorkItem: createConfirmWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      clock: systemClock,
+    }),
     addWorkItem: createAddWorkItem({
       repository,
       products: productRepository,
@@ -609,6 +615,7 @@ describe("assembled API", () => {
         canceledMidRun: false,
         commentIntake: null,
         commentIntakeResumesAt: null,
+        confirmRunId: null,
         pullRequestConflicting: false,
         changeRequest: null,
         createdAt: expect.any(String),

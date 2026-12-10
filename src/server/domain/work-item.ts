@@ -13,7 +13,13 @@ import {
 export const TITLE_MAX_LENGTH = 200;
 export const DESCRIPTION_MAX_LENGTH = 10_000;
 
-export const WORK_ITEM_KINDS = ["feature", "bug", "chore", "setup"] as const;
+export const WORK_ITEM_KINDS = [
+  "feature",
+  "bug",
+  "chore",
+  "setup",
+  "investigation",
+] as const;
 
 /** 種別が省かれたときに使う種別。画面の追加のダイアログと同じである。 */
 export const DEFAULT_WORK_ITEM_KIND = "feature" as const satisfies WorkItemKind;
@@ -24,6 +30,7 @@ export const WORK_ITEM_STATUSES = [
   "running",
   "paused",
   "in_review",
+  "reported",
   "done",
   "canceled",
   "failed",
@@ -44,10 +51,42 @@ export type WorkItemKind = (typeof WORK_ITEM_KINDS)[number];
 export const SETUP_KIND = "setup" as const satisfies WorkItemKind;
 
 /**
+ * 作業項目の流れ。種別ごとに、実行の進み方と終わり方が違う。
+ *
+ * - `implementation`: 実装して PR を出し、人の確認を待つ(機能、バグ、改善)
+ * - `setup`: 設定のファイルを書く PR を出す(初期設定)
+ * - `investigation`: 調べて結果の文を残し、人の確認を待つ。何も push しない(調査)
+ */
+const WORK_ITEM_FLOWS = ["implementation", "setup", "investigation"] as const;
+
+export type WorkItemFlow = (typeof WORK_ITEM_FLOWS)[number];
+
+/**
+ * 種別の流れを答える。
+ *
+ * 種別で振る舞いを分ける所は、`isSetupKind` ではなく、この関数の答えを漏れなく分ける。
+ * そうすれば、新しい流れが、実装の流れに黙って落ちない。
+ *
+ * @param kind 作業項目の種別。
+ */
+export function flowOf(kind: WorkItemKind): WorkItemFlow {
+  switch (kind) {
+    case "feature":
+    case "bug":
+    case "chore":
+      return "implementation";
+    case "setup":
+      return "setup";
+    case "investigation":
+      return "investigation";
+  }
+}
+
+/**
  * 初期設定の種別かを答える。
  *
- * 初期設定の項目は、設定のファイルがまだないので、準備で設定のファイルを読まず、検証で、エージェントが書いた設定を読む。
- * 種別は初期設定の内と外を行き来できないので、流れは種別で分けてよい(`crossesSetupBoundary`)。
+ * 振る舞いを分けるためではなく、初期設定そのものを指すときだけ使う(初期設定の項目の一覧など)。
+ * 振る舞いを分けるときは、`flowOf` の答えを漏れなく分ける。
  *
  * @param kind 作業項目の種別。
  */
@@ -56,20 +95,60 @@ export function isSetupKind(kind: WorkItemKind): kind is typeof SETUP_KIND {
 }
 
 /**
- * 種別の変更が、初期設定の内と外を行き来するかを答える。
+ * 種別の変更が、流れをまたぐかを答える。
  *
- * 行き来する変更(初期設定へ変える、初期設定から変える)は断る。
+ * またぐ変更は、どの状態でも断る。
  * 実行の流れが、再開のたびに種別を読み直しても、同じ流れで続くようにするため。
+ * 調査の結果が、実装の項目に付いたままにならないようにするためでもある。
  *
  * @param from 今の種別。
  * @param to 変更後の種別。
  */
-export function crossesSetupBoundary(
+export function crossesFlowBoundary(
   from: WorkItemKind,
   to: WorkItemKind,
 ): boolean {
-  return isSetupKind(from) !== isSetupKind(to);
+  return flowOf(from) !== flowOf(to);
 }
+
+/**
+ * 項目が、PR を作る流れに乗っていて、PR への修正依頼と GitHub のコメントの受け取りの対象になりうるかを答える。
+ *
+ * 初期設定と調査は、対象にしない。調査は、PR を作らない。
+ *
+ * @param kind 作業項目の種別。
+ */
+export function followsPullRequest(kind: WorkItemKind): boolean {
+  switch (flowOf(kind)) {
+    case "implementation":
+      return true;
+    case "setup":
+    case "investigation":
+      return false;
+  }
+}
+
+/**
+ * 項目の、タイトルと説明が、今は変えられないかを答える。
+ *
+ * 調査の結果を出した後(確認待ちと完了)は、問いと結果が食い違わないよう変えない。
+ * やり直して待機中に戻ると、また変えられる。
+ *
+ * @param item 項目の種別と状態。
+ */
+export function locksQuestion(item: {
+  readonly kind: WorkItemKind;
+  readonly status: WorkItemStatus;
+}): boolean {
+  switch (flowOf(item.kind)) {
+    case "investigation":
+      return item.status === "reported" || item.status === "done";
+    case "implementation":
+    case "setup":
+      return false;
+  }
+}
+
 export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number];
 export type WorkItemSource = (typeof WORK_ITEM_SOURCES)[number];
 
@@ -112,6 +191,7 @@ export const UNFINISHED_WORK_ITEM_STATUSES = [
   "running",
   "paused",
   "in_review",
+  "reported",
   "failed",
 ] as const satisfies readonly UnfinishedWorkItemStatus[];
 
@@ -404,7 +484,8 @@ export type ValidWorkItemChanges = {
  * 後で上限を狭めても、送らない古い値が変更を妨げないようにするため。
  * リポジトリは、送ったあとのプロダクト(送らなければ今のプロダクト)にあるかを確かめる。
  * 進行中、一時停止、確認待ちの項目と、そこから続きのある中止をした項目では、プロダクトとリポジトリを、今使っている値と違う値にする変更を `locked` で断る(`locksPlacement`)。
- * 種別を、初期設定へ変える変更と、初期設定から変える変更も、状態によらず `locked` で断る(`crossesSetupBoundary`)。
+ * 種別を、流れをまたいで変える変更(初期設定へ、初期設定から、調査へ、調査から)も、状態によらず `locked` で断る(`crossesFlowBoundary`)。
+ * 調査の結果を出した後(`locksQuestion`)は、タイトルと説明を、今の値と違う値にする変更も `locked` で断る。プロダクトとリポジトリも、上と同じく断る。
  * 今使っている値とは、効いているプロダクト(`effectiveProductId`)と、`effectiveRepository` が決めるリポジトリである。
  *
  * @param input 確かめる変更。
@@ -416,7 +497,13 @@ export function validateWorkItemChanges(
   input: WorkItemChangesInput,
   item: Pick<
     WorkItem,
-    "kind" | "productId" | "effectiveProductId" | "repository" | "status"
+    | "kind"
+    | "title"
+    | "description"
+    | "productId"
+    | "effectiveProductId"
+    | "repository"
+    | "status"
   > & { readonly canceledMidRun: boolean },
   productRepositories: ProductRepositories,
 ): Result<ValidWorkItemChanges> {
@@ -433,9 +520,11 @@ export function validateWorkItemChanges(
           productRepositories,
         );
 
-  // 進行中、一時停止、確認待ちの間と、続きのある中止の間は、プロダクトとリポジトリを変えない。
+  // 進行中、一時停止、確認待ちの間と、続きのある中止の間と、調査の結果を出した後は、プロダクトとリポジトリを変えない。
+  // 調査の結果は、調べたリポジトリのものなので、結果を出した後に、リポジトリを付け替えない。
   // 今使っている値と同じなら、変えないので受ける。画面は、生の値ではなく、今使っている値を出して送るため。
-  const holding = locksPlacement(item.status, item.canceledMidRun);
+  const holding =
+    locksPlacement(item.status, item.canceledMidRun) || locksQuestion(item);
   const productLocked =
     holding && productId !== undefined && productId !== item.effectiveProductId;
   const repositoryLocked =
@@ -454,23 +543,36 @@ export function validateWorkItemChanges(
   const repositoryIssues =
     productIssues.length > 0 ? [] : repositoryErrors(repository, repositories);
 
-  // 初期設定の内と外を行き来する種別の変更は、値の形が正しいときだけ見る。
+  // 流れをまたぐ種別の変更は、値の形が正しいときだけ見る。
   const kindLocked =
     kind !== undefined &&
     isWorkItemKind(kind) &&
-    crossesSetupBoundary(item.kind, kind);
+    crossesFlowBoundary(item.kind, kind);
+
+  // 調査の結果を出した後は、問いを変えない。今の値と同じなら、変えないので受ける。
+  const questionLocked = locksQuestion(item);
+  const titleLocked =
+    questionLocked && title !== undefined && title !== item.title;
+  const descriptionLocked =
+    questionLocked &&
+    description !== undefined &&
+    description !== item.description;
 
   const errors = [
     ...(title === undefined
       ? []
-      : requiredText("title", title, TITLE_MAX_LENGTH)),
+      : titleLocked
+        ? locked("title")
+        : requiredText("title", title, TITLE_MAX_LENGTH)),
     ...(kindIsValid ? [] : invalidValue("kind")),
     ...(kindLocked ? locked("kind") : []),
     ...productIssues,
     ...(repositoryLocked ? locked("repository") : repositoryIssues),
     ...(description === undefined
       ? []
-      : optionalText("description", description, DESCRIPTION_MAX_LENGTH)),
+      : descriptionLocked
+        ? locked("description")
+        : optionalText("description", description, DESCRIPTION_MAX_LENGTH)),
   ];
   if (!kindIsValid || errors.length > 0) return { ok: false, errors };
 

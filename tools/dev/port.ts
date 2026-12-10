@@ -2,9 +2,11 @@
  * `bun dev` が待ち受けるポートの決め方。
  */
 
-import { DEVELOPMENT_PORT } from "@/server/infrastructure/listen-port";
+import {
+  DEVELOPMENT_PORT,
+  WORKTREE_PORT_COUNT,
+} from "@/server/infrastructure/listen-port";
 
-const WORKTREE_PORT_COUNT = 8;
 const FIRST_WORKTREE_PORT = DEVELOPMENT_PORT + 1;
 const LAST_WORKTREE_PORT = FIRST_WORKTREE_PORT + WORKTREE_PORT_COUNT - 1;
 

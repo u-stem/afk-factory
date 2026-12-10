@@ -12,7 +12,7 @@ import { effectiveRepository } from "@/server/domain/work-item-repository-choice
  *
  * @param item 作業項目。
  * @param productRepositories 効いているプロダクトのリポジトリの正式な表記。プロダクトがないか、消されていれば undefined。
- * @param blocks 着手の確かめが付けた印の置き場。
+ * @param blocks 着手の確かめが付けた印の置き場。出す理由は、調査の上限の印を先にした `reasonOf` で決める。設定のファイルと拡張リポジトリの悪い場所は、確かめの印(`get`)から読む。
  * @returns 実際に使うリポジトリ(決まらなければ null)と、着手できない理由(待機中でないか、着手できれば null)と、
  *   設定のファイルの形が合わない場所と、上限を超えて持たなかった件数(着手できない理由が `invalid_config` のときだけで、ほかは null)と、
  *   拡張リポジトリの悪いファイルと、上限を超えて持たなかった件数(着手できない理由が `extension_invalid` のときだけで、ほかは null)。
@@ -20,7 +20,7 @@ import { effectiveRepository } from "@/server/domain/work-item-repository-choice
 export function resolveWorkItemStart(
   item: Pick<WorkItem, "id" | "status" | "repository">,
   productRepositories: readonly string[] | undefined,
-  blocks: Pick<StartBlocks, "get">,
+  blocks: Pick<StartBlocks, "get" | "reasonOf">,
 ): {
   readonly effectiveRepository: string | null;
   readonly startBlocker: StartBlocker | null;
@@ -33,7 +33,7 @@ export function resolveWorkItemStart(
     status: item.status,
     productRepositories,
     repository,
-    block: block?.reason ?? null,
+    block: blocks.reasonOf(item.id) ?? null,
   });
   return {
     effectiveRepository: repository,

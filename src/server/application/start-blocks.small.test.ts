@@ -177,4 +177,103 @@ describe("createStartBlocks", () => {
       { workItemId: "item-1", reason: "extension_invalid" },
     ]);
   });
+
+  describe("the mark of the limit of reported investigations", () => {
+    test("is listed with its own reason", () => {
+      const blocks = createStartBlocks();
+      blocks.setBacklog("item-1");
+
+      expect(blocks.list()).toEqual([
+        { workItemId: "item-1", reason: "investigation_backlog" },
+      ]);
+    });
+
+    test("is not a check mark", () => {
+      const blocks = createStartBlocks();
+      blocks.setBacklog("item-1");
+
+      expect(blocks.get("item-1")).toBeUndefined();
+    });
+
+    test("leaves the check mark as it was", () => {
+      const blocks = createStartBlocks();
+      blocks.set("item-1", BROKEN);
+
+      blocks.setBacklog("item-1");
+
+      expect(blocks.get("item-1")).toEqual(BROKEN);
+    });
+
+    test("is shown before the check mark", () => {
+      const blocks = createStartBlocks();
+      blocks.set("item-1", BROKEN);
+
+      blocks.setBacklog("item-1");
+
+      expect(blocks.reasonOf("item-1")).toBe("investigation_backlog");
+    });
+
+    test("shows the check mark again once it is cleared", () => {
+      const blocks = createStartBlocks();
+      blocks.set("item-1", BROKEN);
+      blocks.setBacklog("item-1");
+
+      blocks.clearBacklog("item-1");
+
+      expect(blocks.reasonOf("item-1")).toBe("extension_invalid");
+    });
+
+    test("leaves nothing in the list once it is cleared", () => {
+      const blocks = createStartBlocks();
+      blocks.setBacklog("item-1");
+
+      blocks.clearBacklog("item-1");
+
+      expect(blocks.list()).toEqual([]);
+    });
+
+    test("keeps its place in the list when a check mark is set later", () => {
+      const blocks = createStartBlocks();
+      blocks.setBacklog("item-1");
+      blocks.set("item-2", MISSING);
+      blocks.set("item-1", BROKEN);
+
+      expect(blocks.list()).toEqual([
+        { workItemId: "item-1", reason: "investigation_backlog" },
+        { workItemId: "item-2", reason: "missing_config" },
+      ]);
+    });
+
+    test("is removed together with the check mark by delete", () => {
+      const blocks = createStartBlocks();
+      blocks.set("item-1", BROKEN);
+      blocks.setBacklog("item-1");
+
+      blocks.delete("item-1");
+
+      expect(blocks.reasonOf("item-1")).toBeUndefined();
+    });
+
+    test("is not removed when a check mark is cleared by repository", () => {
+      const blocks = createStartBlocks();
+      blocks.set("item-1", BROKEN);
+      blocks.setBacklog("item-1");
+
+      blocks.clearExtension("acme/kit");
+
+      expect(blocks.reasonOf("item-1")).toBe("investigation_backlog");
+    });
+
+    test("does nothing to clear what an item does not have", () => {
+      const blocks = createStartBlocks();
+
+      blocks.clearBacklog("item-1");
+
+      expect(blocks.list()).toEqual([]);
+    });
+
+    test("tells no reason for an item with no mark", () => {
+      expect(createStartBlocks().reasonOf("item-1")).toBeUndefined();
+    });
+  });
 });

@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { ChevronRightIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { type ReactNode, useId } from "react";
@@ -8,10 +9,12 @@ import { StateSwap } from "@/client/components/state-swap";
 import type {
   Run,
   WorkItemDetail,
+  WorkItemKind,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import { CloseReasonPicker } from "@/client/features/work-items/components/close-reason-picker";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
+import { attemptReportNote } from "@/client/features/work-items/lib/investigation-result";
 import {
   queuedAttemptNumber,
   REQUEST_CONTENT_LABEL,
@@ -31,7 +34,10 @@ import {
   attemptText,
   pausedRunHint,
 } from "@/client/features/work-items/lib/run-labels";
-import { stageProgress } from "@/client/features/work-items/lib/run-stages";
+import {
+  runStagesOf,
+  stageProgress,
+} from "@/client/features/work-items/lib/run-stages";
 import type { CurrentPullRequest } from "@/client/features/work-items/lib/run-summary";
 import {
   HEIGHT_REVEAL,
@@ -148,6 +154,33 @@ function AttemptPullRequest({
           <Phrases text={`PR #${pullRequest.number}`} />
         </ExternalLink>
       </span>
+    </p>
+  );
+}
+
+// 調査の回の見出しの下に付け足す、報告への一行。報告の全文は、「調査結果」のタブにあるので、回の中には出さない。
+// 報告を、そのタブが出している回には、そのタブへ移るリンクを置く。やり直しで破棄された報告には、文だけを置く。
+// 見出しのボタンを広げた面(after)より上に重ね、押しても開閉しないようにする(PR のリンクと同じ)。
+function AttemptReportNote({
+  itemId,
+  note,
+}: {
+  itemId: string;
+  note: NonNullable<ReturnType<typeof attemptReportNote>>;
+}) {
+  return (
+    <p className="pt-0.5 text-[13px] text-muted-foreground">
+      {note === "open" ? (
+        <Link
+          to="/items/$id/result"
+          params={{ id: itemId }}
+          className="relative z-10 rounded-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          調査結果を開く
+        </Link>
+      ) : (
+        <Phrases text="この回の結果は、やり直しで破棄されました" />
+      )}
     </p>
   );
 }
@@ -296,12 +329,14 @@ function RequestContent({
 // 右端の矢印の場所は、開けない回でも空けておく。添え書きの右端を、どの回でもそろえるため。
 function AttemptHeaderRow({
   pullRequest,
+  reportNote,
   title,
   meta,
   chevron,
   className,
 }: {
   pullRequest: CurrentPullRequest | undefined;
+  reportNote: ReactNode;
   title: ReactNode;
   meta: ReactNode;
   chevron: ReactNode;
@@ -322,6 +357,7 @@ function AttemptHeaderRow({
         {pullRequest !== undefined && (
           <AttemptPullRequest pullRequest={pullRequest} />
         )}
+        {reportNote}
       </div>
       <span className="flex h-5 shrink-0 items-center">{chevron}</span>
     </div>
@@ -382,6 +418,7 @@ function AttemptHeader({
   onToggle,
   bodyId,
   pullRequest,
+  reportNote,
   title,
   meta,
 }: {
@@ -390,6 +427,7 @@ function AttemptHeader({
   onToggle: (open: boolean) => void;
   bodyId: string;
   pullRequest: CurrentPullRequest | undefined;
+  reportNote: ReactNode;
   title: ReactNode;
   meta: ReactNode;
 }) {
@@ -397,6 +435,7 @@ function AttemptHeader({
     return (
       <AttemptHeaderRow
         pullRequest={pullRequest}
+        reportNote={reportNote}
         title={title}
         meta={meta}
         chevron={<span aria-hidden="true" className="size-4 shrink-0" />}
@@ -406,6 +445,7 @@ function AttemptHeader({
   return (
     <AttemptHeaderRow
       pullRequest={pullRequest}
+      reportNote={reportNote}
       className="transition-[background-color] hover:bg-accent/60 active:bg-accent"
       title={
         // 見出しの行のどこを押しても開閉するよう、ボタンの押せる面(after)を行いっぱいに広げる。
@@ -468,6 +508,8 @@ function AttemptBody({
 
 function Attempt({
   itemId,
+  itemKind,
+  runs,
   run,
   newest,
   last,
@@ -479,6 +521,8 @@ function Attempt({
   now,
 }: {
   itemId: string;
+  itemKind: WorkItemKind;
+  runs: readonly Run[];
   run: Run;
   newest: boolean;
   last: boolean;
@@ -492,7 +536,12 @@ function Attempt({
   const bodyId = useId();
   const pullRequest = attemptPullRequestOf(run, currentPrUrl);
   const failure = attemptFailureOf(run, newest, itemStatus);
-  const expandable = isAttemptExpandable(run);
+  const expandable = isAttemptExpandable(run, itemKind);
+  const reportNote = attemptReportNote(
+    { kind: itemKind, status: itemStatus },
+    runs,
+    run.id,
+  );
   return (
     <AttemptItem newest={newest} last={last}>
       <AttemptHeader
@@ -501,6 +550,11 @@ function Attempt({
         onToggle={onToggle}
         bodyId={bodyId}
         pullRequest={pullRequest}
+        reportNote={
+          reportNote === undefined ? undefined : (
+            <AttemptReportNote itemId={itemId} note={reportNote} />
+          )
+        }
         title={
           <AttemptTitle
             attempt={run.attempt}
@@ -531,7 +585,9 @@ function Attempt({
               />
             </div>
           )}
-          <RunProgress progress={stageProgress(run, fixLimit)} />
+          <RunProgress
+            progress={stageProgress(run, fixLimit, runStagesOf(itemKind))}
+          />
           {/* 結果ごとの中身は、それぞれ高さごと出し入れする。進行中の回が失敗したとき、下の回を一度に跳ばさないため。 */}
           <AnimatePresence initial={false}>
             {failure !== undefined && (
@@ -594,6 +650,7 @@ function QueuedAttempt({
         onToggle={onToggle}
         bodyId={bodyId}
         pullRequest={undefined}
+        reportNote={undefined}
         title={
           <AttemptTitle
             attempt={attempt}
@@ -639,6 +696,7 @@ function QueuedAttempt({
  * @param onToggle 回を開閉したときに呼ぶ。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
  * @param itemStatus 作業項目の状態。知らせの帯に失敗の理由が出ているかの判断に使う。
+ * @param itemKind 作業項目の種別。段階の並びを決める(調査は、準備、調査、報告)。
  * @param currentPrUrl 右の欄の「PR」に出している PR の URL。出していなければ null。
  * @param now 今の時刻(エポックからのミリ秒)。進んでいる回の時間に使う。
  */
@@ -650,6 +708,7 @@ export function RunAttempts({
   onToggle,
   fixLimit,
   itemStatus,
+  itemKind,
   currentPrUrl,
   now,
 }: {
@@ -660,6 +719,7 @@ export function RunAttempts({
   onToggle: (runId: string, open: boolean) => void;
   fixLimit: number | undefined;
   itemStatus: WorkItemStatus;
+  itemKind: WorkItemKind;
   currentPrUrl: string | null;
   now: number;
 }) {
@@ -692,6 +752,8 @@ export function RunAttempts({
             <Attempt
               key={run.id}
               itemId={itemId}
+              itemKind={itemKind}
+              runs={runs}
               run={run}
               newest={isNewestRun(index, queued !== null)}
               last={index === runs.length - 1}

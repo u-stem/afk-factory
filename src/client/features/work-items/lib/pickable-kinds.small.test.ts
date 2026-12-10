@@ -14,6 +14,10 @@ describe("EDIT_KINDS", () => {
   test("does not offer the setup kind, which an item cannot be changed to", () => {
     expect(EDIT_KINDS).not.toContain("setup");
   });
+
+  test("does not offer the investigation kind, which an item cannot be changed to", () => {
+    expect(EDIT_KINDS).not.toContain("investigation");
+  });
 });
 
 describe("isEditKind", () => {
@@ -22,6 +26,7 @@ describe("isEditKind", () => {
     ["bug", true],
     ["chore", true],
     ["setup", false],
+    ["investigation", false],
     ["other", false],
   ])("answers for %s", (kind, expected) => {
     expect(isEditKind(kind)).toBe(expected);
@@ -36,7 +41,10 @@ describe("kindFieldMode", () => {
     },
   );
 
-  test("shows the kind of a setup item as a fixed value", () => {
-    expect(kindFieldMode("setup")).toBe("fixed");
-  });
+  test.each(["setup", "investigation"] as const)(
+    "shows the kind of a %s item as a fixed value",
+    (kind) => {
+      expect(kindFieldMode(kind)).toBe("fixed");
+    },
+  );
 });

@@ -41,14 +41,14 @@ export const START_BLOCKED_TEXTS = {
 export const START_BLOCKED_CONSEQUENCE = "自動進行が止まっています";
 
 /**
- * 確認待ちが上限に達して、着手を控えているときの文。ファクトリーの知らせと、ブラウザの通知の題が使う。文の終わりの「。」は、出す側が決める。
+ * PR の確認待ちが上限に達して、着手を控えているときの文。ファクトリーの知らせと、ブラウザの通知の題が使う。文の終わりの「。」は、出す側が決める。
  *
  * @param inReviewCount 確認待ちの項目の数。
  */
 export function reviewBacklogText(inReviewCount: number): string {
-  return `確認待ちが ${inReviewCount} 件あるため、待っています`;
+  return `PR の確認待ちが ${inReviewCount} 件あるため、待っています`;
 }
 
-/** 確認待ちの上限の通知に添える、してほしいことの文。通知は、止まっているものではなく、これをすると進むことを添える。 */
+/** PR の確認待ちの上限の通知に添える、してほしいことの文。通知は、止まっているものではなく、これをすると進むことを添える。 */
 export const REVIEW_BACKLOG_CONSEQUENCE =
   "PR を確認すると、次の項目に着手します";

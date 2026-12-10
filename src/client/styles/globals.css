@@ -283,3 +283,27 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* 横にスクロールする箱の、スクロールできる側の縁に出す影。表の外側の div(markdown-prose.tsx の `table`)が使う。 */
+/* 画面の縁で表が切れると、右に列が続くことが見えない。縁の影が、続きがあることを伝える。 */
+/* 地と同じ色の覆い(`local`)が、中身と一緒に動いて、端まで来た側の影を隠す。影は、箱に固定する(`scroll`)。 */
+/* 影の下の端を 4px 縮めるのは、覆いの高さが、小数の高さの箱で 1px ほど足りず、影の端が下に漏れて見えたため。 */
+/* 色は、本文の地(--background)と、文字の色(--foreground)のトークンだけで作る。テーマで値が替わる。 */
+/* 影の濃さは、ライトとダークで変える。ライトは、地より暗い影が縁に落ちて、奥行きに見える。 */
+/* ダークは、地がほぼ黒で、地より暗い影を作れない。文字の色を重ねると地より明るい帯になり、14% では、まぶしい板に見える。 */
+/* そこで、ダークは 7% にして、地よりわずかに明るい、縁のにじみにする。続きがある側が分かり、板には見えない濃さである。 */
+@utility scroll-shadow-x {
+  --scroll-shadow: color-mix(in oklab, var(--foreground) 14%, transparent);
+  &:is(.dark *) {
+    --scroll-shadow: color-mix(in oklab, var(--foreground) 7%, transparent);
+  }
+  background:
+    linear-gradient(to right, var(--background) 50%, transparent) left center /
+      2rem 100% no-repeat local,
+    linear-gradient(to left, var(--background) 50%, transparent) right center /
+      2rem 100% no-repeat local,
+    linear-gradient(to right, var(--scroll-shadow), transparent) left top /
+      0.75rem calc(100% - 4px) no-repeat scroll,
+    linear-gradient(to left, var(--scroll-shadow), transparent) right top /
+      0.75rem calc(100% - 4px) no-repeat scroll;
+}

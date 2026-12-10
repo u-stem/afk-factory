@@ -213,7 +213,7 @@ export const addCommand: CommandSpec = {
       type: "string",
       short: "k",
       value: "種別",
-      description: "feature（既定）、bug、chore、setup（初期設定）",
+      description: "feature(既定)、bug、chore、setup、investigation",
       candidates: KIND_CHOICES,
     },
     product: {

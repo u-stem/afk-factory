@@ -127,6 +127,7 @@ export function createGetFactory(deps: {
     | "listFailedRevisionsInReview"
     | "listAnsweredRevisionsInReview"
     | "listInReview"
+    | "listReported"
   >;
   readonly changeRequests: Pick<
     ChangeRequestRepository,
@@ -278,7 +279,7 @@ export function createGetFactory(deps: {
       workItems: deps.workItems,
     });
     const idleReason = deps.state.lastIdleReason();
-    // 修正の実行が動いている項目も、開いた PR を持つので数える(確認待ちの上限と同じ数え方)。
+    // 修正の実行が動いている項目も、開いた PR を持つので数える(PR の確認待ちの上限と同じ数え方)。
     const inReviewCount = deps.workItems.countOpenPullRequests();
     const settings = deps.settings.get();
     const usage = deps.status.lastRateLimit()?.info ?? null;
@@ -311,6 +312,7 @@ export function createGetFactory(deps: {
         answeredRevisions: deps.runs.listAnsweredRevisionsInReview(),
         pausedIntakes: pausedIntakes(),
         heldReplies: deps.posts.listHeld(),
+        reportedRuns: deps.runs.listReported(),
         conflictingPullRequests: conflictingPullRequests(),
         workItems: deps.workItems,
       }),

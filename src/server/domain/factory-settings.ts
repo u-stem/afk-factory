@@ -14,7 +14,7 @@ export type FactorySettings = {
   readonly usageThresholdPercent: number;
   /** 週の枠(5時間の枠以外の枠)の使用率(%)がこの値に達したら、新しい実行を始めない。 */
   readonly weeklyUsageThresholdPercent: number;
-  /** 確認待ちの項目がこの数に達したら、新しい実行を始めない。人のレビューが追いつかなくなるのを防ぐため。 */
+  /** PR の確認待ちの項目がこの数に達したら、新しい実行を始めない。人のレビューが追いつかなくなるのを防ぐため。 */
   readonly reviewBacklogLimit: number;
 };
 

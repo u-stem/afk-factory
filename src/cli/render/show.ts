@@ -16,8 +16,11 @@ import {
   WITHDRAW_GITHUB_NOTE,
 } from "@/shared/request-entry-text";
 import {
+  confidenceLabelText,
   FAILURE_LABELS,
   REPLY_KIND_LABELS,
+  REPORT_TRUNCATED_TEXT,
+  REPORT_UNREADABLE_TEXT,
   revisionMarkOf,
   RUN_RESULT_LABELS,
 } from "@/shared/run-labels";
@@ -95,6 +98,7 @@ function attributes(
       ? undefined
       : rowNote(
           {
+            kind: detail.kind,
             status: detail.status,
             startBlocker: detail.startBlocker,
             run: run ?? null,
@@ -308,7 +312,7 @@ function runReason(run: Safe<Run>, env: RenderEnv): string | undefined {
   return pauseText(run, env);
 }
 
-function runRow(run: Safe<Run>, env: RenderEnv): Row {
+function runRow(run: Safe<Run>, kind: Detail["kind"], env: RenderEnv): Row {
   const { style } = env;
   const elapsed =
     run.result === "running"
@@ -316,7 +320,7 @@ function runRow(run: Safe<Run>, env: RenderEnv): Row {
       : run.activeMs;
   const details = [
     ...(run.originRunId === null ? [] : [revisionMarkOf(run)]),
-    phaseText(run),
+    phaseText(run, kind),
     formatDateTime(new Date(run.startedAt), env.now, env.timeZone),
     formatMinutes(elapsed),
     formatUsd(run.costUsd),
@@ -336,11 +340,151 @@ function runRow(run: Safe<Run>, env: RenderEnv): Row {
   };
 }
 
+type Report = NonNullable<Safe<Run>["report"]>;
+
+// 報告の小見出し。端末で読みやすいよう、見出しは太字、項目は字下げする。
+const REPORT_LABELS = {
+  overview: "概要",
+  scope: "調べた範囲",
+  conclusion: "結論",
+  unverified: "確かめていないこと",
+  nextSteps: "次の一手",
+  findings: "調査内容",
+  references: "参照",
+} as const;
+
+// 1行の項目の並び。サーバーの値を、1行に直して、字下げの箇条書きにする。
+function bulletLines(items: readonly string[]): string[] {
+  return items.map((item) => `    - ${toOneLine(item)}`);
+}
+
+// 結論の下の、確信度の1行。段があるときだけ出す。理由があれば、点でつなぐ。理由は、エージェントが書いた文なので、1行に直す。
+function confidenceLines(report: Report, env: RenderEnv): string[] {
+  if (report.confidence === null) return [];
+  const label = confidenceLabelText(report.confidence);
+  const reason = toOneLine(report.confidenceReason ?? "");
+  return [
+    `    ${env.style.dim(reason === "" ? label : `${label} · ${reason}`)}`,
+  ];
+}
+
+/**
+ * 調査報告の行。概要、調べた範囲、結論、確信度、確かめていないこと、次の一手、調査内容の順に出す。画面の章と同じ順と名前である。空の欄は出さない。
+ * 概要の文も調べた範囲もなければ、概要の見出しごと出さない。概要の文がなく、調べた範囲だけがあれば、見出しの下に調べた範囲だけを出す。
+ *
+ * 文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
+ * Markdown としては読まず、そのままの文字で出す。リンクも、文字のまま出る。
+ * 見出しと、参照と、1行の項目と、確信度の理由は、1行に直して出す。確信度は、結論の下に、線を付けずに1行で出す。
+ * 決まった形の報告が得られなかった実行(`unstructured`)は、平文を、結論の見出しなしで出す。
+ * 長さか件数の上限で省いた分があれば(`truncated`)、最後に、そのことを1行で添える。画面と同じ文である。
+ */
+function reportLines(report: Report, env: RenderEnv): string[] {
+  const lines = reportBodyLines(report, env);
+  return report.truncated
+    ? [...lines, "", `  ${env.style.dim(REPORT_TRUNCATED_TEXT)}`]
+    : lines;
+}
+
+// 小見出しと、1行の項目の並び。項目がなければ、空の並び。
+function listLines(label: string, items: readonly string[]): string[] {
+  return items.length === 0 ? [] : ["", `  ${label}`, ...bulletLines(items)];
+}
+
+// 調査内容の1件。見出し、本文、参照の順。
+function findingLines(
+  finding: Report["findings"][number],
+  index: number,
+  env: RenderEnv,
+): string[] {
+  return [
+    ...(index === 0 ? [] : [""]),
+    `  ${index + 1}. ${toOneLine(finding.title)}`,
+    ...(finding.body.trim() === "" ? [] : bordered(finding.body, "", env)),
+    ...(finding.references.length === 0
+      ? []
+      : [
+          `    ${env.style.dim(`${REPORT_LABELS.references}:`)}`,
+          ...finding.references.map(
+            (reference) => `      ${toOneLine(reference)}`,
+          ),
+        ]),
+  ];
+}
+
+function reportBodyLines(report: Report, env: RenderEnv): string[] {
+  const { style } = env;
+  if (report.unstructured) {
+    return bordered(report.conclusion, "結果はありません。", env);
+  }
+  const overview = report.overview?.trim() ?? "";
+  const hasOverview = overview !== "" || report.scope.length > 0;
+  return [
+    ...(hasOverview
+      ? [
+          `  ${style.bold(REPORT_LABELS.overview)}`,
+          ...(overview === "" ? [] : bordered(overview, "", env)),
+          ...listLines(style.bold(REPORT_LABELS.scope), report.scope),
+          "",
+        ]
+      : []),
+    `  ${style.bold(REPORT_LABELS.conclusion)}`,
+    ...bordered(report.conclusion, "結論はありません。", env),
+    ...confidenceLines(report, env),
+    ...listLines(style.bold(REPORT_LABELS.unverified), report.unverified),
+    ...listLines(style.bold(REPORT_LABELS.nextSteps), report.nextSteps),
+    ...(report.findings.length === 0
+      ? []
+      : [
+          "",
+          `  ${style.bold(REPORT_LABELS.findings)}`,
+          ...report.findings.flatMap((finding, index) =>
+            findingLines(finding, index, env),
+          ),
+        ]),
+  ];
+}
+
+/**
+ * 調査報告の節。今の実行が報告を持つときだけ出す。
+ *
+ * 完了にできるとき(`confirmRunId`)は、完了にする操作を、最後に添える。
+ */
+function resultLines(detail: Detail, runs: Runs, env: RenderEnv): string[] {
+  const run = currentRun(detail, runs);
+  if (run === undefined) return [];
+  const { style } = env;
+  const at = formatDateTime(new Date(run.startedAt), env.now, env.timeZone);
+  // 保存した報告を読み戻せなかった実行は、「ない」とは別に、読めなかったことを伝える。
+  if (run.report === null) {
+    return run.reportUnreadable
+      ? [
+          style.bold("調査結果"),
+          `  ${style.dim(`${run.attempt} 回目 · ${at}`)}`,
+          `  ${REPORT_UNREADABLE_TEXT}`,
+          "",
+        ]
+      : [];
+  }
+  return [
+    style.bold("調査結果"),
+    `  ${style.dim(`${run.attempt} 回目 · ${at}`)}`,
+    ...reportLines(run.report, env),
+    ...(detail.confirmRunId === null
+      ? []
+      : [
+          "",
+          `  ${style.dim(`読んだら: afkctl confirm ${detail.number} --run ${run.attempt}`)}`,
+        ]),
+    "",
+  ];
+}
+
 /**
  * 作業項目1件の説明と、実行の履歴を、読む形にする。
  *
  * 属性は画面の詳細の右の欄と同じ言葉と順で、「追加元」は画面以外から足した項目だけに出す。
  * 説明は、左に線を引く。サーバーの値は、洗った型(`Safe`)でだけ受ける。
+ * 調査の項目は、説明の後ろに、結果を出す(`resultLines`)。
  * 実行の表の後ろに、修正の実行が依頼に返した答えを、依頼と一緒に出す(`replyLines`)。
  *
  * @param detail 作業項目。
@@ -369,6 +513,7 @@ export function renderDetail(
     ...commentIntakeLines(detail, env),
     ...pullRequestConflictLines(detail, env),
     ...changeRequestLines(detail, env),
+    ...resultLines(detail, runs, env),
   ];
   if (runs.length === 0) {
     lines.push(style.bold("実行"), `  ${style.dim("実行はまだありません。")}`);
@@ -377,7 +522,7 @@ export function renderDetail(
   lines.push(
     style.bold(`実行 (${runs.length})`),
     ...formatTable(
-      runs.map((run) => runRow(run, env)),
+      runs.map((run) => runRow(run, detail.kind, env)),
       {
         align: ["left", "left", "left"],
         flex: 2,

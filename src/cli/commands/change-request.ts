@@ -60,7 +60,7 @@ async function runRequest(args: ParsedArgs, context: Context): Promise<void> {
   }
 }
 
-/** 確認待ちの項目に、修正を依頼するコマンド。 */
+/** PR の確認待ちの項目に、修正を依頼するコマンド。 */
 export const requestChangesCommand: CommandSpec = {
   name: "request-changes",
   group: "状態を変える",

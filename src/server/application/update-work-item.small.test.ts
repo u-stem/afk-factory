@@ -80,6 +80,8 @@ const RUN: Run = {
   originRunId: null,
   baseSha: null,
   pushedSha: null,
+  report: null,
+  reportUnreadable: false,
 };
 
 // 1件だけを持つ保存先と、読んだ回数を数える Clock で組み立てる。

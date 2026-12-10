@@ -137,7 +137,7 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     "reviews are backed up",
     autoRunning({ idleReason: "review_backlog", inReviewCount: 3 }),
     {
-      text: "確認待ちが 3 件あるため、待っています",
+      text: "PR の確認待ちが 3 件あるため、待っています",
       link: null,
       tone: "action",
     },

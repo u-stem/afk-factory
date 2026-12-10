@@ -62,6 +62,8 @@ const RUN: Run = {
   originRunId: null,
   baseSha: null,
   pushedSha: null,
+  report: null,
+  reportUnreadable: false,
 };
 
 function product(id: string, repositories: readonly string[]): ProductListItem {
@@ -98,8 +100,9 @@ function setUp(
     listUnfinished: () => items,
     countFinished: () => options.finishedCounts ?? new Map(),
   };
-  const blocks: Pick<StartBlocks, "get"> = {
+  const blocks: Pick<StartBlocks, "get" | "reasonOf"> = {
     get: (id) => options.marks?.[id],
+    reasonOf: (id) => options.marks?.[id]?.reason,
   };
   const listWorkItems = createListWorkItems({
     repository,
@@ -387,6 +390,32 @@ describe("createListWorkItems", () => {
     expect(
       listWorkItems().items.map((item) => item.pullRequestConflicting),
     ).toEqual([false]);
+  });
+
+  test("does not mark a reported investigation, which shares the section of the items in review", () => {
+    const listWorkItems = setUp(
+      [
+        { ...SUMMARY, id: "id-1", status: "in_review" },
+        {
+          ...SUMMARY,
+          id: "id-2",
+          number: 2,
+          kind: "investigation",
+          status: "reported",
+        },
+      ],
+      {
+        runs: new Map([
+          ["id-1", RUN],
+          ["id-2", { ...RUN, id: "run-2", workItemId: "id-2" }],
+        ]),
+        conflictingRunIds: ["run-1", "run-2"],
+      },
+    );
+
+    expect(
+      listWorkItems().items.map((item) => item.pullRequestConflicting),
+    ).toEqual([true, false]);
   });
 
   test("does not mark an item that left review while its conflict mark remains", () => {

@@ -32,6 +32,7 @@ export const LIST_TAB_LABELS = {
 const TAB_OF_STATUS = {
   failed: "attention",
   in_review: "attention",
+  reported: "attention",
   paused: "attention",
   running: "auto",
   todo: "auto",

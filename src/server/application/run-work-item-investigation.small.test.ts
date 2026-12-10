@@ -1,0 +1,1287 @@
+import { describe, expect, test } from "bun:test";
+
+import type {
+  AgentOutcome,
+  AgentRequest,
+} from "@/server/application/ports/agent-runner";
+import type { ProductStageRead } from "@/server/application/ports/product-stage";
+import type {
+  RepoConfig,
+  RepoConfigRead,
+} from "@/server/application/ports/repo-config";
+import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
+import type {
+  Run,
+  RunChanges,
+} from "@/server/application/ports/run-repository";
+import { createRunControl } from "@/server/application/run-control";
+import { createRunWorkItem } from "@/server/application/run-work-item";
+import { INVESTIGATION_CONTINUE_PROMPT } from "@/server/application/run-work-item-investigation-prompts";
+import { CONTINUE_PROMPT } from "@/server/application/run-work-item-prompts";
+import type {
+  MergedExtensions,
+  StageExtensions,
+} from "@/server/domain/extension";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { InvestigationReport } from "@/server/domain/investigation";
+import type { WorkItem } from "@/server/domain/work-item";
+import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
+
+const NOW = new Date("2026-12-10T09:00:00.000Z");
+const SHA = "a".repeat(40);
+const NONCE = "0190-nonce";
+const CONFIG_PATH = ".afk-factory/config.json";
+// プロダクトの拡張リポジトリと、着手の前の確かめが決めた、その先頭のコミット。
+const EXTENSION = "acme/blog-kit";
+const EXTENSION_SHA = "e".repeat(40);
+
+const RUN: Run = {
+  extensionRepository: null,
+  extensionSha: null,
+  id: "run-1",
+  workItemId: "item-1",
+  attempt: 1,
+  repository: "acme/blog",
+  branch: "chore/afk-12",
+  startedAt: NOW,
+  startSha: null,
+  phase: "preparing",
+  fixCount: 0,
+  result: "running",
+  failureKind: null,
+  failureDetail: null,
+  failedCheck: null,
+  finishedAt: null,
+  activeMs: 0,
+  costUsd: 0,
+  sessionId: null,
+  prNumber: null,
+  prUrl: null,
+  extensions: null,
+  pauseReason: null,
+  pausedAt: null,
+  resumeAt: null,
+  resumeRequestedAt: null,
+  pausedMs: 0,
+  defaultBranch: null,
+  heldSha: null,
+  heldAt: null,
+  pushAllowedSha: null,
+  pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
+  pushedSha: null,
+  report: null,
+  reportUnreadable: false,
+};
+
+// 着手の前の確かめが、拡張リポジトリの中身を判定した実行。コミットも、着手のときに書いてある。
+const WITH_EXTENSION: Run = {
+  ...RUN,
+  extensionRepository: EXTENSION,
+  extensionSha: EXTENSION_SHA,
+};
+
+// 準備を終えて、調査の途中で止まった実行。
+const PAUSED_RUN: Run = {
+  ...RUN,
+  startSha: SHA,
+  phase: "implementing",
+  sessionId: "session-1",
+  defaultBranch: "trunk",
+};
+
+const ITEM: WorkItem = {
+  id: "item-1",
+  source: "ui",
+  number: 12,
+  title: "Why is the build slow?",
+  kind: "investigation",
+  description: "Look at the CI config.",
+  productId: "product-1",
+  repository: "acme/blog",
+  status: "running",
+  createdAt: NOW,
+  updatedAt: NOW,
+  position: 1,
+  effectiveProductId: "product-1",
+};
+
+const CONFIG: RepoConfig = {
+  setup: ["bun install"],
+  checks: [],
+  prTemplate: null,
+  protectedPaths: [],
+  workflowChanges: "hold",
+};
+
+const FACTORY_STAGE: StageExtensions = {
+  stage: "factory",
+  sha: null,
+  instructions: [{ name: "instructions.md", content: "factory rules" }],
+  skills: [],
+  agents: [],
+  mcpServers: {},
+  allow: [],
+  deny: [],
+  reserved: [],
+  skipped: [],
+};
+
+const PRODUCT_STAGE: StageExtensions = {
+  ...FACTORY_STAGE,
+  stage: "product",
+  sha: EXTENSION_SHA,
+  instructions: [{ name: "instructions.md", content: "product rules" }],
+};
+
+const SETUP_FACTORY_STAGE: StageExtensions = {
+  ...FACTORY_STAGE,
+  skills: [{ name: "initial-setup", source: "/bundled/initial-setup" }],
+  reserved: ["initial-setup"],
+};
+
+// エージェントが、形に沿って返した報告。
+const ANSWER: Omit<InvestigationReport, "unstructured" | "truncated"> = {
+  overview: "Why the CI cache misses, and which workflow files were read.",
+  conclusion: "The cache is cold on every run.",
+  confidence: "medium",
+  confidenceReason: "I read the workflow but did not run it.",
+  findings: [
+    {
+      title: "No cache key",
+      body: "The key is never set.",
+      references: [".github/workflows/ci.yml:12"],
+    },
+  ],
+  scope: ["Read .github/workflows/"],
+  unverified: ["Whether the runners are shared"],
+  nextSteps: ["Set the key"],
+};
+
+const REPORT: InvestigationReport = {
+  ...ANSWER,
+  unstructured: false,
+  truncated: false,
+};
+
+function completed(structuredOutput: unknown, resultText = ""): AgentOutcome {
+  return {
+    kind: "completed",
+    sessionId: "session-1",
+    totalCostUsd: 1,
+    resultText,
+    structuredOutput,
+    durationMs: 60_000,
+    rateLimit: null,
+  };
+}
+
+type Options = {
+  run?: Run;
+  /** エージェントの結果。順に返す。 */
+  outcomes?: readonly AgentOutcome[];
+  /** 着手のコミットの設定のファイルの文面。省くと、ない。 */
+  startConfig?: RepoConfigRead;
+  /** 作業のフォルダに、コミットがあるか。 */
+  committed?: boolean;
+  /** 作業のフォルダに、コミットしていない変更がないか。省くと、きれい。 */
+  clean?: boolean;
+  /** 作業のフォルダを消すときに投げる。 */
+  removeFails?: boolean;
+  /** patch を書くときに投げる。 */
+  patchFails?: boolean;
+  /** 作業項目を確認待ちへ移せるか。省くと、移せる。 */
+  moved?: boolean;
+  /** 作業のフォルダが、残っているか。 */
+  hasWorktree?: boolean;
+  /** プロダクトの拡張リポジトリを読んだ結果。省くと、`PRODUCT_STAGE`。 */
+  productStage?: ProductStageRead;
+  /** リポジトリの拡張を読むときに投げる。 */
+  repositoryStageError?: Error;
+  /** リポジトリの拡張の指示。省くと、なし。 */
+  repositoryInstructions?: StageExtensions["instructions"];
+};
+
+function setUp(options: Options = {}) {
+  const updates: RunChanges[] = [];
+  const events: string[] = [];
+  const requests: AgentRequest[] = [];
+  const commands: string[] = [];
+  const statuses: { from: string; to: string; reason: string }[] = [];
+  const cleanups: RunCleanup[] = [];
+  // 作業のフォルダを消し始めるときに、片付けの予定がいくつあったか。
+  const cleanupsWhenRemoving: number[] = [];
+  const patches: string[] = [];
+  const written: MergedExtensions[] = [];
+  const productReads: (readonly [string, string])[] = [];
+  const repositoryReads: (readonly [string, string])[] = [];
+  const logged: unknown[] = [];
+  const mcpTargets: { id: string; repository: string }[] = [];
+  const outcomes = [...(options.outcomes ?? [])];
+  const run = options.run ?? RUN;
+  const fixedRead: RepoConfigRead = options.startConfig ?? { kind: "missing" };
+
+  const runWorkItem = createRunWorkItem({
+    runs: {
+      findById: (id) => (id === run.id ? run : undefined),
+      update: (_id, changes) => {
+        events.push("update");
+        updates.push(changes);
+        return true;
+      },
+      lastPushedSha: () => null,
+    },
+    workItems: {
+      findById: (id) => (id === ITEM.id ? ITEM : undefined),
+      setStatus: (_id, from, to, change) => {
+        events.push(`status ${to}`);
+        statuses.push({ from, to, reason: String(change.reason) });
+        if (options.moved === false && to === "reported") return false;
+        if (change.run !== undefined) updates.push(change.run);
+        // 状態と同じトランザクションで、片付けの予定が書かれる。
+        if (change.cleanup?.kind === "schedule") {
+          cleanups.push(change.cleanup.cleanup);
+        }
+        return true;
+      },
+    },
+    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+    git: {
+      sync: async () => ({ ok: true, defaultBranch: "trunk", sha: SHA }),
+      branchTaken: async () => false,
+      readFile: async (_fullName, _sha, path) =>
+        path === CONFIG_PATH ? "config" : undefined,
+      listFiles: async () => [],
+      listPaths: async () => [],
+      exportDirectory: async () => {},
+      createWorktree: async () => {
+        events.push("createWorktree");
+        return true;
+      },
+      hasWorktree: async () => options.hasWorktree ?? true,
+      removeWorktree: async () => {
+        events.push("removeWorktree");
+        cleanupsWhenRemoving.push(cleanups.length);
+        if (options.removeFails === true) throw new Error("locked");
+      },
+      currentBranch: async () => RUN.branch,
+      commitsSince: async () =>
+        options.committed === true
+          ? [{ sha: "c".repeat(40), message: "x" }]
+          : [],
+      pullRequestCommits: async () => ({ ok: true, commits: [] }),
+      branchHead: async () => undefined,
+      isClean: async () => options.clean ?? true,
+      changesSince: async () => {
+        throw new Error("an investigation is not verified");
+      },
+      writePatch: async (_path, _base, file) => {
+        events.push("writePatch");
+        patches.push(file);
+        if (options.patchFails === true) throw new Error("disk full");
+      },
+      treeDiff: async () => [],
+      listSymlinks: async () => [],
+      readBlob: async () => ({ kind: "text", text: "" }),
+      blobSizes: async () => new Map(),
+      changedPaths: async () => [],
+      isAncestor: async () => false,
+      restoreWorktree: async () => {},
+      isIgnored: async () => false,
+    },
+    commands: {
+      run: async (_cwd, command) => {
+        commands.push(command);
+        return { ok: true, output: "" };
+      },
+    },
+    agent: {
+      run: async (request) => {
+        events.push("agent");
+        requests.push(request);
+        const outcome = outcomes.shift() ?? completed(ANSWER, "Done.");
+        if (outcome.sessionId !== null) request.onInit(outcome.sessionId);
+        return outcome;
+      },
+    },
+    pullRequests: {
+      push: async () => {
+        throw new Error("an investigation pushes nothing");
+      },
+      create: async () => {
+        throw new Error("an investigation opens no pull request");
+      },
+      findOpen: async () => undefined,
+      rewriteBody: async () => ({ ok: true, detail: "" }),
+      state: async () => ({ state: "open", mergeable: "mergeable" }),
+    },
+    changeRequests: {
+      findByRunId: () => undefined,
+      recordReplies: () => undefined,
+    },
+    leaks: {
+      scan: async () => {
+        throw new Error("an investigation is not scanned");
+      },
+      scanText: async () => {
+        throw new Error("an investigation is not scanned");
+      },
+    },
+    checkPushTarget: async () => ({ kind: "clear" }),
+    ciExposure: {
+      read: async () => ({ ok: true, value: { actionsEnabled: false } }),
+      readWorkflows: async () => {
+        throw new Error("the workflows are read only to post a reply");
+      },
+    },
+    extensions: {
+      write: async (runDir, merged) => {
+        written.push(merged);
+        return {
+          dir: `${runDir}/ext`,
+          expected: {
+            tools: ["Bash", "Edit"],
+            mcpServers: Object.keys(merged.mcpServers),
+            pluginName: "afk",
+            skills: [],
+            agents: [],
+            permissionMode: "bypassPermissions",
+            disallowedTools: [],
+          },
+          record: merged.record,
+          findChange: async () => undefined,
+        };
+      },
+    },
+    status: { recordRateLimit: () => {} },
+    clock: { now: () => NOW },
+    cleanups: {
+      schedule: (cleanup) => {
+        events.push("schedule");
+        cleanups.push(cleanup);
+      },
+      take: (runId) => {
+        events.push(`take ${runId}`);
+        const index = cleanups.findIndex((cleanup) => cleanup.runId === runId);
+        return index < 0 ? undefined : cleanups.splice(index, 1)[0];
+      },
+    },
+    control: createRunControl(),
+    ids: { generate: () => NONCE },
+    dirs: { runs: "/data/runs" },
+    logError: (message, error) => {
+      logged.push([message, error]);
+    },
+    readProductStage: async (_git, fullName, sha) => {
+      productReads.push([fullName, sha]);
+      return options.productStage ?? { ok: true, stage: PRODUCT_STAGE };
+    },
+    readRepositoryStage: async (_git, fullName, sha) => {
+      repositoryReads.push([fullName, sha]);
+      if (options.repositoryStageError !== undefined) {
+        throw options.repositoryStageError;
+      }
+      return {
+        ...FACTORY_STAGE,
+        stage: "repository",
+        sha: SHA,
+        instructions: options.repositoryInstructions ?? [],
+      };
+    },
+    factoryStage: FACTORY_STAGE,
+    factorySetupStage: SETUP_FACTORY_STAGE,
+    factoryMcpServers: (target) => {
+      mcpTargets.push(target);
+      return { "afk-github": { url: "http://127.0.0.1/agent-mcp" } };
+    },
+    factoryPrTemplate: "factory template",
+    parseRepoConfig: (text) =>
+      text === "config" ? fixedRead : { kind: "missing" },
+    prText: { jsonSchema: "{}", parse: () => undefined },
+    entryReplies: { jsonSchema: "{}", parse: () => undefined },
+    setupPrText: { jsonSchema: "{}", parse: () => undefined },
+    investigationReport: INVESTIGATION_REPORT_FORMAT,
+  });
+
+  return {
+    start: () => runWorkItem(RUN.id),
+    updates,
+    events,
+    requests,
+    commands,
+    statuses,
+    cleanups,
+    cleanupsWhenRemoving,
+    patches,
+    written,
+    productReads,
+    repositoryReads,
+    mcpTargets,
+    logged,
+    latest: (): RunChanges =>
+      updates.reduce<RunChanges>(
+        (all, changes) => ({ ...all, ...changes }),
+        {},
+      ),
+  };
+}
+
+describe("an investigation", () => {
+  describe("the end of a run that wrote a report", () => {
+    test("saves the report and moves the item to reported in one status change", async () => {
+      const world = setUp({
+        outcomes: [completed(null, "Looked."), completed(ANSWER)],
+      });
+
+      await world.start();
+
+      expect(world.statuses).toEqual([
+        { from: "running", to: "reported", reason: "reported" },
+      ]);
+    });
+
+    test("writes the run as succeeded with the report and the finish time", async () => {
+      const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "succeeded",
+        report: REPORT,
+        finishedAt: NOW,
+      });
+    });
+
+    test("removes the work tree after the status is written", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.events.slice(-3)).toEqual([
+        "status reported",
+        "removeWorktree",
+        "take run-1",
+      ]);
+    });
+
+    test("never pushes, opens a pull request or scans (the fakes throw)", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.statuses.map((status) => status.to)).toEqual(["reported"]);
+    });
+
+    test("does not save a patch when the work tree has no change", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.patches).toEqual([]);
+    });
+
+    test("saves a patch before the status when the agent committed", async () => {
+      const world = setUp({ committed: true });
+
+      await world.start();
+
+      expect(world.patches).toEqual(["/data/runs/run-1/changes.patch"]);
+    });
+
+    test("saves a patch when the work tree has an edit that is not committed", async () => {
+      const world = setUp({ clean: false });
+
+      await world.start();
+
+      expect(world.patches).toEqual(["/data/runs/run-1/changes.patch"]);
+    });
+
+    test("saves the patch before it writes the status", async () => {
+      const world = setUp({ committed: true });
+
+      await world.start();
+
+      expect(
+        world.events.indexOf("writePatch") <
+          world.events.indexOf("status reported"),
+      ).toBe(true);
+    });
+
+    test("fails the run when the patch cannot be saved, and does not report", async () => {
+      const world = setUp({ committed: true, patchFails: true });
+
+      await world.start();
+
+      expect(world.statuses).toEqual([
+        { from: "running", to: "failed", reason: "agent_error" },
+      ]);
+    });
+
+    test("registers the cleanup in the same status change, before it removes the work tree", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.cleanupsWhenRemoving).toEqual([1]);
+    });
+
+    test("takes the cleanup back once the work tree is removed", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.cleanups).toEqual([]);
+    });
+
+    test("does not take the cleanup back when the work tree cannot be removed", async () => {
+      const world = setUp({ removeFails: true });
+
+      await world.start();
+
+      expect(world.events.filter((event) => event.startsWith("take"))).toEqual(
+        [],
+      );
+    });
+
+    test("registers the cleanup when the item moved before the report was written", async () => {
+      const world = setUp({ moved: false, removeFails: true });
+
+      await world.start();
+
+      expect(world.cleanups.map((cleanup) => cleanup.runId)).toEqual(["run-1"]);
+    });
+
+    test("keeps the run succeeded and schedules the cleanup when the work tree cannot be removed", async () => {
+      const world = setUp({ removeFails: true });
+
+      await world.start();
+
+      expect([
+        world.statuses.map((status) => status.to),
+        world.cleanups,
+      ]).toEqual([
+        ["reported"],
+        [
+          {
+            runId: "run-1",
+            repository: "acme/blog",
+            branch: "chore/afk-12",
+            removeRunFolder: false,
+            dueAtMs: NOW.getTime(),
+          },
+        ],
+      ]);
+    });
+
+    test("keeps the report on the run when the item moved before the report was written", async () => {
+      const world = setUp({ moved: false });
+
+      await world.start();
+
+      expect(world.updates.at(-1)).toMatchObject({
+        result: "succeeded",
+        report: REPORT,
+        failureDetail: "work item moved before the report was written",
+      });
+    });
+  });
+
+  describe("the phases", () => {
+    test("writes the investigation phase, then the reporting phase", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(
+        world.updates.flatMap((changes) =>
+          changes.phase === undefined ? [] : [changes.phase],
+        ),
+      ).toEqual(["preparing", "implementing", "reporting"]);
+    });
+  });
+
+  describe("the agent", () => {
+    test("works with tools first, then writes the report without any tool", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(
+        world.requests.map((request) => request.expected.tools.length > 0),
+      ).toEqual([true, false]);
+    });
+
+    test("asks for the report in a form with the schema of the report", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(
+        world.requests.map((request) => request.jsonSchema === null),
+      ).toEqual([true, false]);
+    });
+
+    test("tells the agent not to commit and not to push, and fences the title and the description", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      const prompt = world.requests[0]?.prompt ?? "";
+      expect([
+        prompt.includes("コミットしないでください"),
+        prompt.includes(`<work-item-title-${NONCE}>`),
+        prompt.includes(`<work-item-description-${NONCE}>`),
+      ]).toEqual([true, true, true]);
+    });
+
+    test("tells the agent the shape of the report it will be asked for", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain("src/foo/bar.ts:42");
+    });
+
+    test("tells the agent how the confidence is decided", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain("確信度");
+    });
+
+    test("hands the GitHub-reading MCP server to the investigation", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[0]?.expected.mcpServers).toEqual(["afk-github"]);
+    });
+
+    test("never hands an MCP server to the report call", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[1]?.expected.mcpServers).toEqual([]);
+    });
+
+    test("asks for the MCP server with the run and its repository", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.mcpTargets).toEqual([
+        expect.objectContaining({ id: "run-1", repository: "acme/blog" }),
+      ]);
+    });
+
+    test("passes the factory stage, not the setup stage", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.latest().extensions).not.toContain("initial-setup");
+    });
+
+    test("does not run the commands of verification", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.commands).toEqual([]);
+    });
+  });
+
+  describe("the extension stages", () => {
+    test("layers the product between the factory and the repository, without a config file", async () => {
+      const world = setUp({
+        run: WITH_EXTENSION,
+        repositoryInstructions: [
+          { name: "CLAUDE.md", content: "repository rules" },
+        ],
+      });
+
+      await world.start();
+
+      expect(world.written[0]?.instructions).toBe(
+        "## ファクトリーの本体\n\nfactory rules\n\n## プロダクトの拡張\n\nproduct rules\n\n## リポジトリの拡張\n\nrepository rules\n\n見出しどうしで指示が食い違うときは、より後の見出しの指示を優先してください。",
+      );
+    });
+
+    test("reads the product extension at the commit the start pinned", async () => {
+      const world = setUp({ run: WITH_EXTENSION });
+
+      await world.start();
+
+      expect(world.productReads).toEqual([[EXTENSION, EXTENSION_SHA]]);
+    });
+
+    test("reads the repository stage at the start commit when the repository has no config file", async () => {
+      const world = setUp({ startConfig: { kind: "missing" } });
+
+      await world.start();
+
+      expect(world.repositoryReads).toEqual([["acme/blog", SHA]]);
+    });
+
+    test("uses an empty repository stage as it is, so only the factory body is passed", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.written[0]?.instructions).toBe(
+        "## ファクトリーの本体\n\nfactory rules\n\n見出しどうしで指示が食い違うときは、より後の見出しの指示を優先してください。",
+      );
+    });
+
+    test("does not read a product extension for an investigation that started without one", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.productReads).toEqual([]);
+    });
+
+    test("fails with setup_failed when the commit of the repository cannot be read", async () => {
+      const world = setUp({ repositoryStageError: new Error("bad object") });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual([
+        "setup_failed",
+        "could not read the extension of the repository acme/blog at aaaaaaa, so the run was not started",
+      ]);
+    });
+
+    test("fails with extension_mismatch when the pinned product extension is broken", async () => {
+      const world = setUp({
+        run: WITH_EXTENSION,
+        productStage: {
+          ok: false,
+          issues: [{ file: "mcp.json", problem: "not_json" }],
+        },
+      });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("extension_mismatch");
+    });
+  });
+
+  describe("the config file", () => {
+    test("starts without a config file and runs no setup command", async () => {
+      const world = setUp({ startConfig: { kind: "missing" } });
+
+      await world.start();
+
+      expect([
+        world.commands,
+        world.statuses.map((status) => status.to),
+      ]).toEqual([[], ["reported"]]);
+    });
+
+    test("starts with a config file that is malformed and runs no setup command", async () => {
+      const world = setUp({
+        startConfig: { kind: "invalid", issues: { items: [], omitted: 0 } },
+      });
+
+      await world.start();
+
+      expect([
+        world.commands,
+        world.statuses.map((status) => status.to),
+      ]).toEqual([[], ["reported"]]);
+    });
+
+    test("runs the setup commands of a config file that it can read", async () => {
+      const world = setUp({ startConfig: { kind: "present", config: CONFIG } });
+
+      await world.start();
+
+      expect(world.commands).toEqual(["bun install"]);
+    });
+
+    test("reads the config file again when it continues a paused run", async () => {
+      const world = setUp({
+        run: PAUSED_RUN,
+        startConfig: { kind: "present", config: CONFIG },
+      });
+
+      await world.start();
+
+      expect(world.commands).toEqual([]);
+    });
+  });
+
+  describe("a report that has the wrong shape", () => {
+    test("asks once more and uses the second answer", async () => {
+      const world = setUp({
+        outcomes: [completed(null), completed({ nope: 1 }), completed(ANSWER)],
+      });
+
+      await world.start();
+
+      expect(world.latest().report).toEqual(REPORT);
+    });
+
+    test("tells the agent that the overview says what was asked and must not state the answer", async () => {
+      const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "答えは、ここに書かないでください。答えは `conclusion` に書きます。",
+      );
+    });
+
+    test("tells the agent to write the list items as plain statements without a trailing 。", async () => {
+      const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "`scope`、`unverified`、`nextSteps` の各項目は、言い切りの形の1行で、文末に「。」を付けずに書いてください",
+      );
+    });
+
+    test("tells the agent that the bullets in a finding body follow the same style", async () => {
+      const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "`findings` の `body` の中の箇条書きも、同じ形で書いてください",
+      );
+    });
+
+    test("names the three chapters of the report in the report request", async () => {
+      const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "概要(`overview` と `scope`)、結論(`conclusion`、`confidence`、`confidenceReason`、`unverified`、`nextSteps`)、調査内容(`findings`)",
+      );
+    });
+
+    test("asks for the confidence, its reason and the scope in the report request", async () => {
+      const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
+
+      await world.start();
+
+      const prompt = world.requests[1]?.prompt ?? "";
+      expect([
+        prompt.includes("`confidence`"),
+        prompt.includes("`confidenceReason`"),
+        prompt.includes("`scope`"),
+      ]).toEqual([true, true, true]);
+    });
+
+    test("tells the agent to keep what it observed apart from what it inferred", async () => {
+      const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "観察したこと(読んだ、動かして分かった)と、そこから推測したことを、分けて",
+      );
+    });
+
+    test("tells the agent to put a comparison in a table and the recommendation in the conclusion", async () => {
+      const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain("Markdown の表");
+    });
+
+    test("says in the second request that the first answer had the wrong shape", async () => {
+      const world = setUp({
+        outcomes: [completed(null), completed({ nope: 1 }), completed(ANSWER)],
+      });
+
+      await world.start();
+
+      expect(world.requests[2]?.prompt).toContain(
+        "前の答えは、決まった形ではありませんでした",
+      );
+    });
+
+    test("asks only twice for the report", async () => {
+      const world = setUp({
+        outcomes: [
+          completed(null),
+          completed({ nope: 1 }, "plain A"),
+          completed({ nope: 2 }, "plain B"),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.requests).toHaveLength(3);
+    });
+
+    test("uses the plain text of the last answer as an unstructured report", async () => {
+      const world = setUp({
+        outcomes: [
+          completed(null, "worked"),
+          completed({ nope: 1 }, "plain A"),
+          completed({ nope: 2 }, "plain B"),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().report).toEqual({
+        overview: null,
+        conclusion: "plain B",
+        confidence: null,
+        confidenceReason: null,
+        findings: [],
+        scope: [],
+        unverified: [],
+        nextSteps: [],
+        unstructured: true,
+        truncated: false,
+      });
+    });
+
+    test("uses the plain text of the first answer when the second has none", async () => {
+      const world = setUp({
+        outcomes: [
+          completed(null, "worked"),
+          completed({ nope: 1 }, "plain A"),
+          completed({ nope: 2 }, "  "),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().report?.conclusion).toBe("plain A");
+    });
+
+    test("uses the last text of the work when the report has no plain text", async () => {
+      const world = setUp({
+        outcomes: [
+          completed(null, "the summary of the work"),
+          completed(null, ""),
+          completed(null, ""),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().report).toMatchObject({
+        conclusion: "the summary of the work",
+        unstructured: true,
+        truncated: false,
+      });
+    });
+
+    test("cuts the plain text at the limit of an unstructured report", async () => {
+      const world = setUp({
+        outcomes: [
+          completed(null, "work"),
+          completed(null, "x".repeat(9000)),
+          completed(null, "x".repeat(9000)),
+        ],
+      });
+
+      await world.start();
+
+      expect(Array.from(world.latest().report?.conclusion ?? "")).toHaveLength(
+        8000,
+      );
+    });
+
+    test("fails with no_result when every source is empty, and does not copy the agent output", async () => {
+      const world = setUp({
+        outcomes: [
+          completed(null, ""),
+          completed(null, " "),
+          completed(null, ""),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        failureKind: "no_result",
+        failureDetail: "the agent wrote no result",
+      });
+    });
+
+    test("does not report an item whose run failed with no_result", async () => {
+      const world = setUp({
+        outcomes: [
+          completed(null, ""),
+          completed(null, ""),
+          completed(null, ""),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.statuses).toEqual([
+        { from: "running", to: "failed", reason: "no_result" },
+      ]);
+    });
+  });
+
+  describe("a report call that fails hard", () => {
+    function stopped(
+      kind: "budget_exceeded" | "timed_out" | "error" | "usage_limited",
+    ): AgentOutcome {
+      return {
+        kind,
+        sessionId: "session-1",
+        totalCostUsd: 1,
+        detail: "secret agent words",
+        durationMs: 60_000,
+        rateLimit: null,
+      };
+    }
+
+    test.each(["budget_exceeded", "timed_out", "error"] as const)(
+      "concludes with the text of the investigation when the report call ends with %s",
+      async (kind) => {
+        const world = setUp({
+          outcomes: [completed(null, "Looked at it."), stopped(kind)],
+        });
+
+        await world.start();
+
+        expect(world.latest().report).toEqual({
+          overview: null,
+          conclusion: "Looked at it.",
+          confidence: null,
+          confidenceReason: null,
+          findings: [],
+          scope: [],
+          unverified: [],
+          nextSteps: [],
+          unstructured: true,
+          truncated: false,
+        });
+      },
+    );
+
+    test("moves the item to reported", async () => {
+      const world = setUp({
+        outcomes: [completed(null, "Looked at it."), stopped("error")],
+      });
+
+      await world.start();
+
+      expect(world.statuses).toEqual([
+        { from: "running", to: "reported", reason: "reported" },
+      ]);
+    });
+
+    test("keeps the run succeeded", async () => {
+      const world = setUp({
+        outcomes: [completed(null, "Looked at it."), stopped("error")],
+      });
+
+      await world.start();
+
+      expect(world.latest().result).toBe("succeeded");
+    });
+
+    test.each([
+      ["budget_exceeded", "the report call used up the budget"],
+      ["timed_out", "the report call used up the time limit"],
+      ["error", "the report call failed"],
+    ] as const)(
+      "records on the run that the report call ended with %s",
+      async (kind, note) => {
+        const world = setUp({
+          outcomes: [completed(null, "Looked at it."), stopped(kind)],
+        });
+
+        await world.start();
+
+        expect(world.latest().failureDetail).toBe(
+          `${note}; the text of the investigation is the report`,
+        );
+      },
+    );
+
+    test("records both when the item moved before the report was written", async () => {
+      const world = setUp({
+        moved: false,
+        outcomes: [completed(null, "Looked at it."), stopped("error")],
+      });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toBe(
+        "the report call failed; the text of the investigation is the report\n\nwork item moved before the report was written",
+      );
+    });
+
+    test("does not copy the words of the agent into the record", async () => {
+      const world = setUp({
+        outcomes: [completed(null, "Looked at it."), stopped("error")],
+      });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).not.toContain("secret");
+    });
+
+    test("uses the plain text of the first report answer when the second call fails", async () => {
+      const world = setUp({
+        outcomes: [
+          completed(null, "Looked at it."),
+          completed({ nope: 1 }, "plain A"),
+          stopped("error"),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().report?.conclusion).toBe("plain A");
+    });
+
+    test("fails as before when the investigation left no text", async () => {
+      const world = setUp({
+        outcomes: [completed(null, ""), stopped("error")],
+      });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        failureKind: "agent_error",
+      });
+    });
+
+    test("fails as before when a run asked again for the report has no text", async () => {
+      const world = setUp({
+        run: { ...PAUSED_RUN, phase: "reporting" },
+        outcomes: [stopped("budget_exceeded")],
+      });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        failureKind: "budget_exceeded",
+      });
+    });
+
+    test("pauses and does not conclude when the report call reaches the usage limit", async () => {
+      const world = setUp({
+        outcomes: [completed(null, "Looked at it."), stopped("usage_limited")],
+      });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({ result: "paused" });
+    });
+
+    test("fails when the report call finds that the extension files changed", async () => {
+      const world = setUp({
+        outcomes: [
+          completed(null, "Looked at it."),
+          {
+            kind: "extension_mismatch",
+            sessionId: "session-1",
+            mismatches: ["changed"],
+            durationMs: 1,
+          },
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        failureKind: "extension_mismatch",
+      });
+    });
+
+    test("does not turn a failure of the investigation itself into a report", async () => {
+      const world = setUp({ outcomes: [stopped("error")] });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        failureKind: "agent_error",
+      });
+    });
+  });
+
+  describe("continuing a paused run", () => {
+    test("asks the same session to continue the investigation", async () => {
+      const world = setUp({ run: PAUSED_RUN });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toBe(INVESTIGATION_CONTINUE_PROMPT);
+    });
+
+    test("does not ask an investigation to commit when it continues", async () => {
+      const world = setUp({ run: PAUSED_RUN });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).not.toBe(CONTINUE_PROMPT);
+    });
+
+    test("asks for the investigation again when the session has not started", async () => {
+      const world = setUp({ run: { ...PAUSED_RUN, sessionId: null } });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain("次の作業項目は、調査です");
+    });
+
+    test("asks only for the report when it stopped in the reporting phase", async () => {
+      const world = setUp({ run: { ...PAUSED_RUN, phase: "reporting" } });
+
+      await world.start();
+
+      expect(
+        world.requests.map((request) => request.jsonSchema !== null),
+      ).toEqual([true]);
+    });
+
+    test("saves the report of a run that was asked again for the report", async () => {
+      const world = setUp({ run: { ...PAUSED_RUN, phase: "reporting" } });
+
+      await world.start();
+
+      expect(world.latest().report).toEqual(REPORT);
+    });
+
+    test("does not use the text of the investigation when it asks only for the report", async () => {
+      const world = setUp({
+        run: { ...PAUSED_RUN, phase: "reporting" },
+        outcomes: [completed(null, ""), completed(null, "")],
+      });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({ failureKind: "no_result" });
+    });
+
+    test("fails with worktree_missing when the work tree is gone", async () => {
+      const world = setUp({ run: PAUSED_RUN, hasWorktree: false });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({ failureKind: "worktree_missing" });
+    });
+  });
+});

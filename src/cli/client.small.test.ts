@@ -536,6 +536,41 @@ describe("closeAndRetry", () => {
   });
 });
 
+describe("confirm", () => {
+  const ROUTE = `POST /api/work-items/${ID}/confirm`;
+
+  test("sends the run that the person saw, and returns ok on 204", async () => {
+    const { api, calls } = clientFor({ [ROUTE]: noContent() });
+
+    const result = await api.confirm(ID, ID);
+
+    expect([result, calls[0]?.body]).toEqual([{ kind: "ok" }, { runId: ID }]);
+  });
+
+  test("returns not found on 404", async () => {
+    const { api } = clientFor({ [ROUTE]: json({ error: "Not Found" }, 404) });
+
+    expect(await api.confirm(ID, ID)).toEqual({ kind: "not_found" });
+  });
+
+  test.each(["not_confirmable", "run_changed"] as const)(
+    "returns the reason of the conflict on 409 (%s)",
+    async (reason) => {
+      const { api } = clientFor({
+        [ROUTE]: json({ error: "Conflict", reason }, 409),
+      });
+
+      expect(await api.confirm(ID, ID)).toEqual({ kind: "conflict", reason });
+    },
+  );
+
+  test("fails on an unexpected status", async () => {
+    const { api } = clientFor({ [ROUTE]: json({}, 500) });
+
+    expect((await errorOf(api.confirm(ID, ID))).message).toContain("HTTP 500");
+  });
+});
+
 describe("withdrawChangeRequest", () => {
   const ROUTE = `DELETE /api/work-items/${ID}/change-request`;
 

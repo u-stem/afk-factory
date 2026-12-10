@@ -21,6 +21,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   validateFactorySettingsChanges,
 } from "@/server/domain/factory-settings";
+import type { InvestigationReport } from "@/server/domain/investigation";
 import type { Metrics, MetricsPeriod } from "@/server/domain/metrics";
 import type { FieldError } from "@/server/domain/validation";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
@@ -77,6 +78,8 @@ const RUNNING_RUN: Run = {
   originRunId: null,
   baseSha: null,
   pushedSha: null,
+  report: null,
+  reportUnreadable: false,
 };
 
 // 実行のタブに並べる形の、進行中の実行。PR はまだない。
@@ -205,6 +208,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
+    confirmWorkItem: () => ({ ok: true }),
     closeAndRetryWorkItem: async () => ({ ok: true }),
     pauseWorkItem: () => ({ ok: true }),
     holdWorkItem: () => ({ ok: true }),
@@ -701,6 +705,7 @@ describe("GET /api/work-items/:id", () => {
         canceledMidRun: true,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
+        confirmRunId: null,
         pullRequestConflicting: false,
         changeRequest: null,
         status: "todo",
@@ -730,12 +735,47 @@ describe("GET /api/work-items/:id", () => {
         canceledMidRun: true,
         commentIntake: null,
         commentIntakeResumesAt: null,
+        confirmRunId: null,
         pullRequestConflicting: false,
         changeRequest: null,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
       },
     });
+  });
+
+  test("returns the run to confirm of a reported investigation", async () => {
+    const useCases = fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        source: "ui",
+        number: 12,
+        title: "Why is it slow?",
+        kind: "investigation",
+        description: "",
+        productId: null,
+        effectiveProductId: null,
+        repository: null,
+        effectiveRepository: null,
+        startBlocker: null,
+        configIssues: null,
+        extensionIssues: null,
+        canceledMidRun: false,
+        commentIntake: null,
+        commentIntakeResumesAtMs: null,
+        confirmRunId: "run-9",
+        pullRequestConflicting: false,
+        changeRequest: null,
+        status: "reported",
+        position: 4,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+      }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result.body).toMatchObject({ confirmRunId: "run-9" });
   });
 
   test("returns the time to resume the receipt of comments as an ISO time", async () => {
@@ -761,6 +801,7 @@ describe("GET /api/work-items/:id", () => {
         canceledMidRun: false,
         commentIntake: "active",
         commentIntakeResumesAtMs: UPDATED_AT.getTime(),
+        confirmRunId: null,
         pullRequestConflicting: false,
         changeRequest: null,
       }),
@@ -796,6 +837,7 @@ describe("GET /api/work-items/:id", () => {
         canceledMidRun: false,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
+        confirmRunId: null,
         pullRequestConflicting: true,
         changeRequest: null,
       }),
@@ -829,6 +871,7 @@ describe("GET /api/work-items/:id", () => {
         canceledMidRun: false,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
+        confirmRunId: null,
         pullRequestConflicting: false,
         changeRequest: null,
       }),
@@ -862,6 +905,7 @@ describe("GET /api/work-items/:id", () => {
         canceledMidRun: false,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
+        confirmRunId: null,
         pullRequestConflicting: false,
         changeRequest: null,
       }),
@@ -904,6 +948,7 @@ describe("GET /api/work-items/:id", () => {
         canceledMidRun: false,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
+        confirmRunId: null,
         pullRequestConflicting: false,
         changeRequest: null,
       }),
@@ -952,6 +997,7 @@ describe("GET /api/work-items/:id", () => {
         canceledMidRun: false,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
+        confirmRunId: null,
         pullRequestConflicting: false,
         changeRequest: null,
       }),
@@ -3556,6 +3602,8 @@ describe("GET /api/work-items/:id/runs", () => {
             sessionId: "session-1",
             prNumber: 7,
             prUrl: "https://github.com/acme/blog/pull/7",
+            report: null,
+            reportUnreadable: false,
             pauseReason: null,
             resumeRequested: false,
             pausedMs: 0,
@@ -3617,6 +3665,28 @@ describe("GET /api/work-items/:id/runs", () => {
         },
       ],
     });
+  });
+
+  test("returns the report of an investigation run as it is stored", async () => {
+    const report: InvestigationReport = {
+      overview: "What the cache does.",
+      conclusion: "The cache is stale.",
+      confidence: "medium",
+      confidenceReason: "I read the code.",
+      findings: [{ title: "Cache", body: "Old.", references: ["a.ts:1"] }],
+      scope: ["Read src/cache/"],
+      unverified: ["Production"],
+      nextSteps: ["Add a TTL"],
+      unstructured: false,
+      truncated: false,
+    };
+    const useCases = fakeUseCases({
+      listRuns: () => [{ ...LISTED_RUN, result: "succeeded", report }],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({ items: [{ report }] });
   });
 
   test("returns the reply of the agent to an entry with an ISO time", async () => {
@@ -3984,6 +4054,20 @@ describe("POST /api/work-items/:id/retry", () => {
     expect(ids).toEqual([ID]);
   });
 
+  test("retries as a human, so that a reported investigation can be redone", async () => {
+    const entries: string[] = [];
+    const useCases = fakeUseCases({
+      retryWorkItem: async (_id, entry) => {
+        entries.push(entry);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, `/api/work-items/${ID}/retry`, restore());
+
+    expect(entries).toEqual(["human"]);
+  });
+
   test.each<[string, RetryResult, number, unknown]>([
     [
       "not found",
@@ -4132,6 +4216,61 @@ describe("POST /api/work-items/:id/close-and-retry", () => {
 
   test("returns 404 for an id that is not a UUID", async () => {
     const path = "/api/work-items/not-a-uuid/close-and-retry";
+
+    expect(await statusOf(fakeUseCases(), path, post(BODY))).toBe(404);
+  });
+});
+
+describe("POST /api/work-items/:id/confirm", () => {
+  const PATH = `/api/work-items/${ID}/confirm`;
+  const RUN_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03d";
+  const BODY = JSON.stringify({ runId: RUN_ID });
+
+  test("returns 204 after finishing the item", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post(BODY))).toBe(204);
+  });
+
+  test("passes the id and the run that the person saw to the use case", async () => {
+    const calls: unknown[] = [];
+    const useCases = fakeUseCases({
+      confirmWorkItem: (id, input) => {
+        calls.push([id, input]);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post(BODY));
+
+    expect(calls).toEqual([[ID, { runId: RUN_ID }]]);
+  });
+
+  test.each([
+    ["not_found", 404, { error: "Not Found" }],
+    ["not_confirmable", 409, { error: "Conflict", reason: "not_confirmable" }],
+    ["run_changed", 409, { error: "Conflict", reason: "run_changed" }],
+    ["conflict", 409, { error: "Conflict", reason: "conflict" }],
+  ] as const)(
+    "answers a refusal of the use case (%s)",
+    async (reason, status, body) => {
+      const useCases = fakeUseCases({
+        confirmWorkItem: () => ({ ok: false, reason }),
+      });
+
+      expect(await send(useCases, PATH, post(BODY))).toEqual({ status, body });
+    },
+  );
+
+  test.each([
+    ["no keys", "{}"],
+    ["a run that is not an id", JSON.stringify({ runId: "run-1" })],
+    ["a run that is not a string", JSON.stringify({ runId: 1 })],
+    ["an extra key", JSON.stringify({ runId: RUN_ID, force: true })],
+  ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
+    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
+
+  test("returns 404 for an id that is not a UUID", async () => {
+    const path = "/api/work-items/not-a-uuid/confirm";
 
     expect(await statusOf(fakeUseCases(), path, post(BODY))).toBe(404);
   });
@@ -4759,6 +4898,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         canceledMidRun: false,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
+        confirmRunId: null,
         pullRequestConflicting: false,
         changeRequest: {
           entries: [
@@ -4835,6 +4975,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         canceledMidRun: false,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
+        confirmRunId: null,
         pullRequestConflicting: false,
         changeRequest: {
           entries: [

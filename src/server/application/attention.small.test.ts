@@ -49,6 +49,8 @@ const RUN: Run = {
   originRunId: null,
   baseSha: null,
   pushedSha: null,
+  report: null,
+  reportUnreadable: false,
 };
 
 function pausedRun(overrides: Partial<Run> = {}): Run {
@@ -105,6 +107,7 @@ function attentionOf(
     pausedRuns: input.pausedRuns ?? [],
     recentlyFinished: input.recentlyFinished ?? [],
     failedRevisions: input.failedRevisions ?? [],
+    reportedRuns: input.reportedRuns ?? [],
     answeredRevisions: input.answeredRevisions ?? [],
     pausedIntakes: input.pausedIntakes ?? [],
     heldReplies: input.heldReplies ?? [],
@@ -567,5 +570,63 @@ describe("listAttention", () => {
       "decision_needed",
       "repeated_failure",
     ]);
+  });
+});
+
+describe("a reported investigation", () => {
+  const reportedRun = (overrides: Partial<Run> = {}): Run => ({
+    ...RUN,
+    id: "run-reported",
+    result: "succeeded",
+    ...overrides,
+  });
+
+  test("lists the investigation with the title of the item and the id of the run in the key", () => {
+    expect(attentionOf({ reportedRuns: [reportedRun()] })).toEqual([
+      {
+        key: "investigation_reported:run-reported",
+        kind: "investigation_reported",
+        workItemId: "item-1",
+        title: "Title of item-1",
+      },
+    ]);
+  });
+
+  test("does not carry anything of the report", () => {
+    const [entry] = attentionOf({
+      reportedRuns: [
+        reportedRun({
+          report: {
+            overview: "secret overview",
+            conclusion: "secret conclusion",
+            confidence: "low",
+            confidenceReason: "secret reason",
+            findings: [],
+            scope: ["secret scope"],
+            unverified: [],
+            nextSteps: [],
+            unstructured: false,
+            truncated: false,
+          },
+        }),
+      ],
+    });
+
+    expect(JSON.stringify(entry)).not.toMatch(/secret (overview|conclusion)/);
+  });
+
+  test("skips a run whose item is gone", () => {
+    expect(attentionOf({ reportedRuns: [reportedRun()], items: [] })).toEqual(
+      [],
+    );
+  });
+
+  test("lists the reported investigations after the other kinds", () => {
+    const kinds = attentionOf({
+      idleReason: "gh_missing",
+      reportedRuns: [reportedRun()],
+    }).map((entry) => entry.kind);
+
+    expect(kinds).toEqual(["start_blocked", "investigation_reported"]);
   });
 });

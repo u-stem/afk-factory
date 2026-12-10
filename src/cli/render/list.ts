@@ -11,6 +11,7 @@ import {
   SECTION_ORDER,
   type SectionFactory,
   sectionNote,
+  sectionOf,
 } from "@/shared/work-item-sections";
 
 /**
@@ -134,14 +135,16 @@ export function renderUnfinished(
   );
   const minWidths = columnWidths(all);
   const lines: string[] = [];
-  for (const status of SECTION_ORDER) {
-    const inSection = all.filter((_, index) => items[index]?.status === status);
+  // 項目ごとの区切り。確認待ちの区切りには、PR の確認待ちと、調査の結果の確認待ちが一緒に入る。
+  const sectionIds = items.map((item) => sectionOf(item.status));
+  for (const id of SECTION_ORDER) {
+    const inSection = all.filter((_, index) => sectionIds[index] === id);
     if (inSection.length === 0) continue;
     if (lines.length > 0) lines.push("");
-    const heading = `${STATUS_LABELS[status]} (${inSection.length})`;
-    const text = sectionNote(status, filter.factory);
+    const heading = `${STATUS_LABELS[id]} (${inSection.length})`;
+    const text = sectionNote(id, filter.factory);
     const note = text === undefined ? "" : `  ${env.style.dim(text)}`;
-    const paint = status === "failed" ? env.style.red : env.style.bold;
+    const paint = id === "failed" ? env.style.red : env.style.bold;
     lines.push(paint(heading) + note);
     lines.push(
       ...formatTable(inSection, {

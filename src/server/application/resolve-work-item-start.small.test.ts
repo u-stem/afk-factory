@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
-import type { StartBlocks } from "@/server/application/start-blocks";
+import { createStartBlocks } from "@/server/application/start-blocks";
 
 const ITEM = { id: "item-1", status: "todo", repository: null } as const;
 const ISSUES = { items: [{ kind: "json" }], omitted: 0 } as const;
@@ -18,21 +18,54 @@ function blocks(
     | "extension_unavailable"
     | "extension_invalid"
     | null,
+  options: { readonly backlog?: boolean } = {},
 ) {
-  const mark: Pick<StartBlocks, "get"> = {
-    get: () =>
-      reason === "missing_config" || reason === "extension_unavailable"
-        ? { reason, repository: "acme/web" }
-        : reason === "invalid_config"
-          ? { reason, repository: "acme/web", issues: ISSUES }
-          : reason === "extension_invalid"
-            ? { reason, repository: "acme/kit", issues: EXTENSION_ISSUES }
-            : undefined,
-  };
-  return mark;
+  const marks = createStartBlocks();
+  if (reason === "missing_config" || reason === "extension_unavailable") {
+    marks.set(ITEM.id, { reason, repository: "acme/web" });
+  } else if (reason === "invalid_config") {
+    marks.set(ITEM.id, { reason, repository: "acme/web", issues: ISSUES });
+  } else if (reason === "extension_invalid") {
+    marks.set(ITEM.id, {
+      reason,
+      repository: "acme/kit",
+      issues: EXTENSION_ISSUES,
+    });
+  }
+  if (options.backlog === true) marks.setBacklog(ITEM.id);
+  return marks;
 }
 
 describe("resolveWorkItemStart", () => {
+  test("gives the limit of reported investigations before another mark", () => {
+    const result = resolveWorkItemStart(
+      ITEM,
+      ["acme/web"],
+      blocks("extension_invalid", { backlog: true }),
+    );
+
+    expect(result.startBlocker).toBe("investigation_backlog");
+  });
+
+  test("gives no extension issues while the limit of reported investigations is given", () => {
+    const result = resolveWorkItemStart(
+      ITEM,
+      ["acme/web"],
+      blocks("extension_invalid", { backlog: true }),
+    );
+
+    expect(result.extensionIssues).toBeNull();
+  });
+
+  test("gives the other mark again once the limit mark is gone", () => {
+    const marks = blocks("extension_invalid", { backlog: true });
+    marks.clearBacklog(ITEM.id);
+
+    const result = resolveWorkItemStart(ITEM, ["acme/web"], marks);
+
+    expect(result.startBlocker).toBe("extension_invalid");
+  });
+
   test("names the repository in use", () => {
     const result = resolveWorkItemStart(ITEM, ["acme/web"], blocks(null));
 

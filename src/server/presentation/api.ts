@@ -12,6 +12,7 @@ import type { ApprovePush } from "@/server/application/approve-push";
 import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { ClearProductExtension } from "@/server/application/clear-product-extension";
 import type { CloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
+import type { ConfirmWorkItem } from "@/server/application/confirm-work-item";
 import type { CreateExtensionRepository } from "@/server/application/create-extension-repository";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
@@ -124,6 +125,7 @@ export type ApiUseCases = {
   readonly listRuns: ListRuns;
   readonly retryWorkItem: RetryWorkItem;
   readonly closeAndRetryWorkItem: CloseAndRetryWorkItem;
+  readonly confirmWorkItem: ConfirmWorkItem;
   readonly pauseWorkItem: PauseWorkItem;
   readonly holdWorkItem: HoldWorkItem;
   readonly releaseWorkItem: ReleaseWorkItem;
@@ -245,6 +247,9 @@ const closeAndRetryBody = z.strictObject({
   reason: z.enum(CLOSE_REASONS),
   prNumber: z.number().int().positive(),
 });
+
+// 「完了にする」の本文。人が見た結果の実行の ID は必須である。最新の実行と違えば、サーバーは断る。余計な項目を持つ本文は断る。
+const confirmBody = z.strictObject({ runId: entityId });
 
 // 実行の値を変える本文。今変えられるのは、PR を閉じた理由だけである。値は domain の一覧から作る。余計な項目を持つ本文は断る。
 const runChangeBody = z.strictObject({ closeReason: z.enum(CLOSE_REASONS) });
@@ -492,6 +497,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     commentIntake: item.commentIntake,
     // 受け取りが、回数の上限で待っているときの、再開の時刻。画面と CLI が、待っていることを出す。MCP の入口には出さない。
     commentIntakeResumesAt: isoOfMsOrNull(item.commentIntakeResumesAtMs),
+    // 確認待ちの調査を完了にできるときの、人が見る結果の実行の ID。できなければ null。画面が、「完了にする」を出すかと、送る実行の ID に使う。MCP の入口には出さない。
+    confirmRunId: item.confirmRunId,
     // 確認待ちの項目の PR が、既定のブランチと衝突しているか。画面と CLI が、直し方を出す。MCP の入口には出さない。
     pullRequestConflicting: item.pullRequestConflicting,
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
@@ -563,7 +570,9 @@ function isoOfMsOrNull(ms: number | null): string | null {
 }
 
 // 利用の上限で止めた実行が、再開してよくなる時刻。解除の時刻が知らされていなければ、止めた時刻から決めた値になる。
-export function resumesAtOf(run: Run): string | null {
+export function resumesAtOf(
+  run: Pick<Run, "pauseReason" | "pausedAt" | "resumeAt">,
+): string | null {
   const ms = autoResumeAtMs(run);
   return ms === null ? null : new Date(ms).toISOString();
 }
@@ -661,6 +670,10 @@ export function toRunResponse(run: ListedRun) {
     noCommitEnding: run.noCommitEnding,
     // 修正の実行は、PR を作った実行を指す。PR を作る実行は null。
     originRunId: run.originRunId,
+    // 調査報告(概要、結論、確かめていないこと、次の一手、調査内容)。エージェントが書いた文なので、画面と CLI は、安全に出す。調査の流れの、成功した実行だけが持つ。一覧の行と MCP の入口には、出さない。
+    report: run.report,
+    // 報告が保存されているのに、読み戻せなかったか。画面が、「まだありません」とは別の文を出す。
+    reportUnreadable: run.reportUnreadable,
     // 修正の実行を始めた依頼。画面が、実行ごとに何を頼んだかを出す。
     changeRequest:
       run.changeRequest === null
@@ -1146,7 +1159,10 @@ export function createApi(useCases: ApiUseCases) {
       pathParams(idPath),
       jsonBody(emptyBody),
       async (c) => {
-        const result = await useCases.retryWorkItem(c.req.valid("param").id);
+        const result = await useCases.retryWorkItem(
+          c.req.valid("param").id,
+          "human",
+        );
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(conflict(result.reason), 409);
@@ -1174,6 +1190,19 @@ export function createApi(useCases: ApiUseCases) {
         ) {
           return c.json({ code: result.reason }, 503);
         }
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/confirm",
+      pathParams(idPath),
+      jsonBody(confirmBody),
+      (c) => {
+        const result = useCases.confirmWorkItem(c.req.valid("param").id, {
+          runId: c.req.valid("json").runId,
+        });
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(conflict(result.reason), 409);
       },
     )

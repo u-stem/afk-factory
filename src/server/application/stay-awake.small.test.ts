@@ -55,6 +55,8 @@ const RUNNING: Run = {
   originRunId: null,
   baseSha: null,
   pushedSha: null,
+  report: null,
+  reportUnreadable: false,
 };
 
 // 時間が経つか、人が別の場所から PR を取り込むと解ける理由。
@@ -214,10 +216,8 @@ function setUp(options: Options = {}) {
       listStartCandidates: () => items,
     },
     blocks: {
-      get: (id) =>
-        options.blocked?.includes(id) === true
-          ? { reason: "missing_config", repository: "acme/web" }
-          : undefined,
+      reasonOf: (id) =>
+        options.blocked?.includes(id) === true ? "missing_config" : undefined,
     },
   });
   return { keepAwake, held };

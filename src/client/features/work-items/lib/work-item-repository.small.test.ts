@@ -140,6 +140,7 @@ describe("locksPlacement", () => {
     ["running", "running", false, true],
     ["paused", "paused", false, true],
     ["in review", "in_review", false, true],
+    ["reported", "reported", false, false],
     ["failed", "failed", false, false],
     ["done", "done", false, false],
     ["canceled from failed or a closed PR", "canceled", false, false],

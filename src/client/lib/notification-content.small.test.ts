@@ -46,7 +46,7 @@ describe("notificationContent", () => {
     };
 
     expect(notificationContent(entry)).toEqual({
-      title: "確認待ちが 3 件あるため、待っています",
+      title: "PR の確認待ちが 3 件あるため、待っています",
       body: "PR を確認すると、次の項目に着手します",
       tag: "idle:review_backlog",
       url: "/attention",
@@ -111,6 +111,22 @@ describe("notificationContent", () => {
       });
     },
   );
+
+  test("tells an investigation result with the name of the item and opens the result", () => {
+    const entry: AttentionEntry = {
+      key: "investigation_reported:run-3",
+      kind: "investigation_reported",
+      workItemId: "item-2",
+      title: "Why is the build slow",
+    };
+
+    expect(notificationContent(entry)).toEqual({
+      title: "調査の結果が出ました",
+      body: "Why is the build slow",
+      tag: "investigation_reported:run-3",
+      url: "/items/item-2/result",
+    });
+  });
 
   test("tells a change request that could not be applied with the name of the item", () => {
     const entry: AttentionEntry = {

@@ -107,6 +107,8 @@ const RUNNING: Run = {
   originRunId: null,
   baseSha: null,
   pushedSha: null,
+  report: null,
+  reportUnreadable: false,
 };
 
 // 5時間の枠を 80% 使い、解除はまだ先。既定の設定(80%)では着手しない。
@@ -256,6 +258,8 @@ type Options = {
   renamedTo?: Readonly<Record<string, string>>;
   /** GitHub で確かめた後に返す、一時停止の実行。確かめを待つ間に、中止して元に戻されたとき。 */
   pausedAfterCheck?: readonly Run[];
+  /** 状態ごとの項目の数。確認待ちの調査の上限を確かめるときに渡す。 */
+  statusCounts?: Partial<Record<WorkItemStatus, number>>;
   /** GitHub での確かめを差し替える。`access` と `renamedTo` より先に効く。 */
   checkRepository?: CheckRepository;
   /** 再開の前に、実行の名前を GitHub で引いた答え。なければ、確かめと同じ ID(R_1)のリポジトリと答える。 */
@@ -509,6 +513,7 @@ function setUp(options: Options = {}) {
     },
     workItems: {
       listStartCandidates: () => listed.candidates,
+      countByStatus: (status) => options.statusCounts?.[status] ?? 0,
       findById: (id) =>
         options.deleted?.includes(id) === true ||
         (branchChecks.length > 0 &&
@@ -4649,5 +4654,356 @@ describe("change requests", () => {
     await world.startNext();
 
     expect(world.added).toEqual([]);
+  });
+});
+
+describe("investigation items", () => {
+  const INVESTIGATION_A = candidate("item-a", 0, { kind: "investigation" });
+  const LIMIT = 5;
+  // 設定のファイルが、どのリポジトリにもない。
+  const NO_CONFIGS = { configs: {} } as const;
+  const FULL_BACKLOG = DEFAULT_FACTORY_SETTINGS.reviewBacklogLimit;
+
+  test("starts an investigation when the config file is missing", async () => {
+    const world = setUp({ candidates: [INVESTIGATION_A], ...NO_CONFIGS });
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("starts an investigation when the config file is malformed", async () => {
+    const world = setUp({
+      candidates: [INVESTIGATION_A],
+      configs: { "acme/web": "{" },
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("starts an investigation when the config file is there", async () => {
+    const world = setUp({ candidates: [INVESTIGATION_A] });
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("leaves no mark on an investigation that starts", async () => {
+    const world = setUp({ candidates: [INVESTIGATION_A], ...NO_CONFIGS });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-a")).toBeUndefined();
+  });
+
+  test("clears a mark that an earlier check left on an investigation", async () => {
+    const world = setUp({ candidates: [INVESTIGATION_A], ...NO_CONFIGS });
+    world.blocks.set("item-a", {
+      reason: "missing_config",
+      repository: "acme/web",
+    });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-a")).toBeUndefined();
+  });
+
+  test("starts the run of an investigation with the branch of the chore kind", async () => {
+    const world = setUp({ candidates: [INVESTIGATION_A], ...NO_CONFIGS });
+
+    await world.startNext();
+
+    expect(world.added[0]?.branch).toBe("chore/afk-12");
+  });
+
+  describe("the extension repository", () => {
+    const LINKED = {
+      candidates: [INVESTIGATION_A],
+      extensions: { web: "acme/kit" },
+    } as const;
+    const BROKEN: ProductStageRead = {
+      ok: false,
+      issues: [{ file: "mcp.json", problem: "not_json" }],
+    };
+
+    test("starts an investigation whose extension repository is valid, with no config file", async () => {
+      const world = setUp({ ...LINKED, ...NO_CONFIGS });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("records the extension repository on the run of an investigation", async () => {
+      const world = setUp({ ...LINKED, ...NO_CONFIGS });
+
+      await world.startNext();
+
+      expect(world.added[0]?.extensionRepository).toBe("acme/kit");
+    });
+
+    test("records the commit the check judged on the run of an investigation", async () => {
+      const world = setUp({ ...LINKED, ...NO_CONFIGS });
+
+      await world.startNext();
+
+      expect(world.added[0]?.extensionSha).toBe(EXTENSION_SHA);
+    });
+
+    test("records no extension on the run of an investigation of a product that has none", async () => {
+      const world = setUp({ candidates: [INVESTIGATION_A], ...NO_CONFIGS });
+
+      await world.startNext();
+
+      expect([
+        world.added[0]?.extensionRepository,
+        world.added[0]?.extensionSha,
+      ]).toEqual([null, null]);
+    });
+
+    test("starts nothing when the extension repository is invalid, although no config file is needed", async () => {
+      const world = setUp({
+        ...LINKED,
+        ...NO_CONFIGS,
+        extensionStages: { "acme/kit": BROKEN },
+      });
+
+      expect([await world.startNext(), world.added]).toEqual([
+        { idle: "nothing_to_start" },
+        [],
+      ]);
+    });
+
+    test("marks the investigation as extension_invalid when the extension repository is invalid", async () => {
+      const world = setUp({
+        ...LINKED,
+        ...NO_CONFIGS,
+        extensionStages: { "acme/kit": BROKEN },
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-a")).toEqual({
+        reason: "extension_invalid",
+        repository: "acme/kit",
+        issues: {
+          items: [{ file: "mcp.json", problem: "not_json" }],
+          omitted: 0,
+        },
+      });
+    });
+
+    test("marks the investigation as extension_unavailable when the extension repository cannot be synced", async () => {
+      const world = setUp({
+        ...LINKED,
+        ...NO_CONFIGS,
+        syncs: { "acme/kit": { ok: false, detail: "not found" } },
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-a")).toEqual({
+        reason: "extension_unavailable",
+        repository: "acme/kit",
+      });
+    });
+
+    test("keeps the extension mark through the config step of an investigation", async () => {
+      const world = setUp({
+        ...LINKED,
+        ...NO_CONFIGS,
+        extensionStages: { "acme/kit": BROKEN },
+      });
+      world.blocks.set("item-a", {
+        reason: "extension_invalid",
+        repository: "acme/kit",
+        issues: {
+          items: [{ file: "mcp.json", problem: "not_json" }],
+          omitted: 0,
+        },
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-a")?.reason).toBe("extension_invalid");
+    });
+
+    test("does not sync a broken extension repository again when the limit of reported investigations came and went within the wait", async () => {
+      const statusCounts: Partial<Record<WorkItemStatus, number>> = {};
+      const { startNext, synced, clock } = setUp({
+        ...LINKED,
+        ...NO_CONFIGS,
+        statusCounts,
+        extensionStages: { "acme/kit": BROKEN },
+      });
+      await startNext();
+      statusCounts.reported = LIMIT;
+      clock.now = new Date(clock.now.getTime() + TICK_MS);
+      await startNext();
+      statusCounts.reported = 0;
+      clock.now = new Date(clock.now.getTime() + TICK_MS);
+
+      await startNext();
+
+      expect(synced.filter((name) => name === "acme/kit")).toEqual([
+        "acme/kit",
+      ]);
+    });
+
+    test("keeps the extension mark while the limit of reported investigations holds the item back", async () => {
+      const statusCounts: Partial<Record<WorkItemStatus, number>> = {};
+      const world = setUp({
+        ...LINKED,
+        ...NO_CONFIGS,
+        statusCounts,
+        extensionStages: { "acme/kit": BROKEN },
+      });
+      await world.startNext();
+      statusCounts.reported = LIMIT;
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-a")?.reason).toBe("extension_invalid");
+    });
+
+    test("does not sync a broken extension repository again within the wait when the investigation is marked", async () => {
+      const { startNext, synced, clock } = setUp({
+        ...LINKED,
+        ...NO_CONFIGS,
+        extensionStages: { "acme/kit": BROKEN },
+      });
+      await startNext();
+      clock.now = new Date(clock.now.getTime() + TICK_MS);
+
+      await startNext();
+
+      expect(synced.filter((name) => name === "acme/kit")).toEqual([
+        "acme/kit",
+      ]);
+    });
+  });
+
+  test("still checks whether the repository may be used", async () => {
+    const world = setUp({
+      candidates: [INVESTIGATION_A],
+      access: { "acme/web": { kind: "denied", reason: "no_push" } },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("still waits for the gh login like any other item", async () => {
+    const world = setUp({ candidates: [INVESTIGATION_A], ghLoggedIn: false });
+
+    expect(await world.startNext()).toEqual({ idle: "gh_not_logged_in" });
+  });
+
+  describe("the review backlog", () => {
+    test("starts an investigation when the review backlog is full", async () => {
+      const world = setUp({
+        candidates: [INVESTIGATION_A],
+        inReview: FULL_BACKLOG,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("does not start an ordinary item when the review backlog is full", async () => {
+      const world = setUp({ candidates: [ITEM_A], inReview: FULL_BACKLOG });
+
+      expect(await world.startNext()).toEqual({ idle: "review_backlog" });
+    });
+
+    test("skips the ordinary item above an investigation when the review backlog is full", async () => {
+      const world = setUp({
+        candidates: [ITEM_A, candidate("item-c", 1, { kind: "investigation" })],
+        inReview: FULL_BACKLOG,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-c" });
+    });
+
+    test("keeps the review backlog as the reason when the investigation cannot start either", async () => {
+      const world = setUp({
+        candidates: [INVESTIGATION_A],
+        inReview: FULL_BACKLOG,
+        statusCounts: { reported: LIMIT },
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "review_backlog" });
+    });
+
+    test("keeps the review backlog as the reason when the only investigation is not waiting", async () => {
+      const world = setUp({
+        candidates: [
+          candidate("item-a", 0, { kind: "investigation", status: "running" }),
+        ],
+        inReview: FULL_BACKLOG,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "review_backlog" });
+    });
+
+    test("does not count the reported investigations in the review backlog", async () => {
+      const world = setUp({
+        candidates: [ITEM_A],
+        statusCounts: { reported: LIMIT },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+  });
+
+  describe("the limit of reported investigations", () => {
+    test("does not start an investigation when the limit is reached", async () => {
+      const world = setUp({
+        candidates: [INVESTIGATION_A],
+        statusCounts: { reported: LIMIT },
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+
+    test("marks the investigation with its own reason", async () => {
+      const world = setUp({
+        candidates: [INVESTIGATION_A],
+        statusCounts: { reported: LIMIT },
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBe("investigation_backlog");
+    });
+
+    test("starts an investigation when one place is left", async () => {
+      const world = setUp({
+        candidates: [INVESTIGATION_A],
+        statusCounts: { reported: LIMIT - 1 },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("starts an ordinary item below an investigation that waits for the limit", async () => {
+      const world = setUp({
+        candidates: [INVESTIGATION_A, ITEM_B],
+        statusCounts: { reported: LIMIT },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-b" });
+    });
+
+    test("does not hold an ordinary item back when the limit is reached", async () => {
+      const world = setUp({
+        candidates: [ITEM_A],
+        statusCounts: { reported: LIMIT },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("clears the mark once a place is free", async () => {
+      const world = setUp({ candidates: [INVESTIGATION_A] });
+      world.blocks.setBacklog("item-a");
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBeUndefined();
+    });
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { cli, detail, json, run, summary } from "@/cli/fakes.test-support";
+import type { Run } from "@/shared/api-types";
 
 const ITEM = summary({
   id: "0192ce07-0000-7000-8000-000000000016",
@@ -100,5 +101,363 @@ describe("afkctl show", () => {
         "",
       ].join("\n"),
     ]);
+  });
+});
+
+describe("afkctl show of an investigation", () => {
+  const INVESTIGATION = summary({
+    id: ITEM.id,
+    number: 16,
+    title: "ビルドが遅い理由",
+    kind: "investigation",
+    status: "reported",
+  });
+  const REPORT: NonNullable<Run["report"]> = {
+    overview: "CI のキャッシュが効かない理由を、ワークフローを読んで調べた。",
+    conclusion: "キャッシュが毎回空になっています。",
+    confidence: "medium",
+    confidenceReason: "ワークフローを読んだが、動かしていない。",
+    findings: [
+      {
+        title: "キャッシュの鍵がない",
+        body: "鍵を設定していません。\n\n直せば速くなります。",
+        references: [".github/workflows/ci.yml:12", "docs/ci.md"],
+      },
+      { title: "並列度", body: "", references: [] },
+    ],
+    scope: ["`.github/workflows/` を読んだ"],
+    unverified: ["ランナーが共有か"],
+    nextSteps: ["鍵を設定する"],
+    unstructured: false,
+    truncated: false,
+  };
+
+  const SECTION_LABELS = [
+    "調査結果",
+    "  概要",
+    "  調べた範囲",
+    "  結論",
+    "  確かめていないこと",
+    "  次の一手",
+    "  調査内容",
+  ];
+
+  function routesOf(
+    detailOverrides: Parameters<typeof detail>[0],
+    runOverrides: Parameters<typeof run>[0],
+  ) {
+    return {
+      ...ROUTES,
+      "GET /api/work-items": json({
+        items: [INVESTIGATION],
+        doneCount: 0,
+        doneCountByProduct: {},
+      }),
+      [`GET /api/work-items/${ITEM.id}`]: json(
+        detail({
+          id: ITEM.id,
+          number: 16,
+          title: "ビルドが遅い理由",
+          kind: "investigation",
+          status: "reported",
+          ...detailOverrides,
+        }),
+      ),
+      [`GET /api/work-items/${ITEM.id}/runs`]: json({
+        items: [run({ phase: "reporting", ...runOverrides })],
+      }),
+    };
+  }
+
+  test("prints the sections of the report in order, each with its label", async () => {
+    const result = await cli(["show", "16"], routesOf({}, { report: REPORT }));
+
+    expect(
+      result.stdout.split("\n").filter((line) => SECTION_LABELS.includes(line)),
+    ).toEqual(SECTION_LABELS);
+  });
+
+  test("prints the overview first, with the scope under it", async () => {
+    const result = await cli(["show", "16"], routesOf({}, { report: REPORT }));
+
+    expect(result.stdout).toContain(
+      "  概要\n  │ CI のキャッシュが効かない理由を、ワークフローを読んで調べた。\n\n  調べた範囲\n    - `.github/workflows/` を読んだ\n\n  結論\n",
+    );
+  });
+
+  test("prints only the scope under the overview label when there is no overview text", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({}, { report: { ...REPORT, overview: null } }),
+    );
+
+    expect(result.stdout).toContain(
+      "  概要\n\n  調べた範囲\n    - `.github/workflows/` を読んだ\n\n  結論\n",
+    );
+  });
+
+  test("leaves out the overview when there is neither an overview text nor a scope", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({}, { report: { ...REPORT, overview: " ", scope: [] } }),
+    );
+
+    expect(result.stdout).not.toContain("概要");
+  });
+
+  test("puts no blank line before the conclusion when the overview is left out", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({}, { report: { ...REPORT, overview: null, scope: [] } }),
+    );
+
+    expect(result.stdout).not.toContain("\n\n  結論");
+  });
+
+  test("never says that there is no overview", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({}, { report: { ...REPORT, overview: null, scope: [] } }),
+    );
+
+    expect(result.stdout).not.toContain("概要はありません");
+  });
+
+  test("prints the confidence alone when there is no reason", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({}, { report: { ...REPORT, confidenceReason: null } }),
+    );
+
+    expect(result.stdout).toContain(
+      "  │ キャッシュが毎回空になっています。\n    確信度: 中\n",
+    );
+  });
+
+  test("prints the confidence and its reason on one line under the conclusion", async () => {
+    const result = await cli(["show", "16"], routesOf({}, { report: REPORT }));
+
+    expect(result.stdout).toContain(
+      "  │ キャッシュが毎回空になっています。\n    確信度: 中 · ワークフローを読んだが、動かしていない。\n",
+    );
+  });
+
+  test("prints the confidence on one line even when the reason has a line break", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf(
+        {},
+        { report: { ...REPORT, confidenceReason: "読んだ\n動かした" } },
+      ),
+    );
+
+    expect(result.stdout).toContain("    確信度: 中 · 読んだ 動かした\n");
+  });
+
+  test("prints no confidence line for a report without one", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf(
+        {},
+        {
+          report: { ...REPORT, confidence: null, confidenceReason: null },
+        },
+      ),
+    );
+
+    expect(result.stdout).not.toContain("確信度");
+  });
+
+  test("prints the conclusion and the body of a finding with a border on each line", async () => {
+    const result = await cli(["show", "16"], routesOf({}, { report: REPORT }));
+
+    expect(result.stdout).toContain(
+      "  │ キャッシュが毎回空になっています。\n    確信度: 中 · ワークフローを読んだが、動かしていない。\n",
+    );
+  });
+
+  test("prints the body of a finding with a border on each line, under the findings label", async () => {
+    const result = await cli(["show", "16"], routesOf({}, { report: REPORT }));
+
+    expect(result.stdout).toContain(
+      "  調査内容\n  1. キャッシュの鍵がない\n  │ 鍵を設定していません。\n  │\n  │ 直せば速くなります。\n",
+    );
+  });
+
+  test("prints the references of a finding, one per line", async () => {
+    const result = await cli(["show", "16"], routesOf({}, { report: REPORT }));
+
+    expect(result.stdout).toContain(
+      "    参照:\n      .github/workflows/ci.yml:12\n      docs/ci.md\n",
+    );
+  });
+
+  test("prints a finding without a body or references as its title only", async () => {
+    const result = await cli(["show", "16"], routesOf({}, { report: REPORT }));
+
+    expect(result.stdout).toContain("  2. 並列度\n\n");
+  });
+
+  test("prints what is not verified and the next steps as bullets under the confidence", async () => {
+    const result = await cli(["show", "16"], routesOf({}, { report: REPORT }));
+
+    expect(result.stdout).toContain(
+      "ワークフローを読んだが、動かしていない。\n\n  確かめていないこと\n    - ランナーが共有か\n\n  次の一手\n    - 鍵を設定する\n\n  調査内容\n",
+    );
+  });
+
+  test("leaves out the sections that are empty", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf(
+        {},
+        {
+          report: {
+            ...REPORT,
+            findings: [],
+            scope: [],
+            unverified: [],
+            nextSteps: [],
+          },
+        },
+      ),
+    );
+
+    expect(result.stdout).not.toContain("  調査内容");
+  });
+
+  test("prints the plain text of an unstructured report without the label of a conclusion", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf(
+        {},
+        {
+          report: {
+            overview: null,
+            conclusion: "平文の答え",
+            confidence: null,
+            confidenceReason: null,
+            findings: [],
+            scope: [],
+            unverified: [],
+            nextSteps: [],
+            unstructured: true,
+            truncated: false,
+          },
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain("  │ 平文の答え\n");
+  });
+
+  test("tells at the end that a part of the report was left out", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({}, { report: { ...REPORT, truncated: true } }),
+    );
+
+    expect(result.stdout).toContain(
+      "  2. 並列度\n\n  長いため、一部を省いています。\n",
+    );
+  });
+
+  test("tells that a part of an unstructured report was left out", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf(
+        {},
+        {
+          report: {
+            overview: null,
+            conclusion: "平文の答え",
+            confidence: null,
+            confidenceReason: null,
+            findings: [],
+            scope: [],
+            unverified: [],
+            nextSteps: [],
+            unstructured: true,
+            truncated: true,
+          },
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain(
+      "  │ 平文の答え\n\n  長いため、一部を省いています。\n",
+    );
+  });
+
+  test("tells that the report could not be read, not that there is none", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({}, { report: null, reportUnreadable: true }),
+    );
+
+    expect(result.stdout).toContain("  調査結果を読み込めませんでした。\n");
+  });
+
+  test("prints no result section for a run that has no report and none that cannot be read", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({}, { report: null, reportUnreadable: false }),
+    );
+
+    expect(result.stdout).not.toContain("調査結果");
+  });
+
+  test("does not tell that a part was left out when nothing was", async () => {
+    const result = await cli(["show", "16"], routesOf({}, { report: REPORT }));
+
+    expect(result.stdout).not.toContain("長いため");
+  });
+
+  test("tells how to finish the item when the result can be confirmed", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({ confirmRunId: "run-1" }, { report: REPORT }),
+    );
+
+    expect(result.stdout).toContain("読んだら: afkctl confirm 16 --run 1");
+  });
+
+  test("does not tell how to finish the item when it cannot be confirmed", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({ status: "done" }, { report: REPORT }),
+    );
+
+    expect(result.stdout).not.toContain("afkctl confirm");
+  });
+
+  test("strips the control characters that the agent wrote", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf(
+        {},
+        { report: { ...REPORT, conclusion: "ok\u001b[31mred\u001b[0m" } },
+      ),
+    );
+
+    expect(result.stdout).not.toContain("\u001b");
+  });
+
+  test("prints nothing of a report when the item waits again", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({ status: "todo" }, { report: REPORT }),
+    );
+
+    expect(result.stdout).not.toContain("調査結果");
+  });
+
+  test("names the phases of the run in the words of an investigation", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf({}, { report: REPORT, phase: "implementing" }),
+    );
+
+    expect(result.stdout).toContain("調査 ·");
   });
 });

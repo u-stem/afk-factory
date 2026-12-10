@@ -27,6 +27,7 @@ describe("branchName", () => {
     ["bug", 13, 1, "fix/afk-13"],
     ["chore", 14, 1, "chore/afk-14"],
     ["setup", 15, 1, "chore/afk-15"],
+    ["investigation", 16, 1, "chore/afk-16"],
     ["feature", 12, 2, "feature/afk-12-2"],
   ])(
     "names the branch (%s #%d, attempt %d)",
@@ -51,16 +52,19 @@ describe("AGENT_BRANCH_PREFIXES", () => {
     );
   });
 
-  test.each<[WorkItemKind]>([["feature"], ["bug"], ["chore"], ["setup"]])(
-    "starts every branch name of a kind (%s)",
-    (kind) => {
-      expect(
-        AGENT_BRANCH_PREFIXES.some((prefix) =>
-          branchName(kind, 7, 2).startsWith(prefix),
-        ),
-      ).toBe(true);
-    },
-  );
+  test.each<[WorkItemKind]>([
+    ["feature"],
+    ["bug"],
+    ["chore"],
+    ["setup"],
+    ["investigation"],
+  ])("starts every branch name of a kind (%s)", (kind) => {
+    expect(
+      AGENT_BRANCH_PREFIXES.some((prefix) =>
+        branchName(kind, 7, 2).startsWith(prefix),
+      ),
+    ).toBe(true);
+  });
 });
 
 describe("isCanceledMidRun", () => {
