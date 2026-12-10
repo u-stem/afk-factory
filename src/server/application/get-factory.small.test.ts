@@ -17,6 +17,7 @@ import type {
   ChangeRequestEntryKind,
 } from "@/server/domain/change-request";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { InputRequest } from "@/server/domain/input-request";
 import type { StoredRepository } from "@/server/domain/repository-identity";
 import type { WorkItem } from "@/server/domain/work-item";
 
@@ -154,6 +155,8 @@ type Options = {
   awaitingInput?: number;
   /** 人が答えて、続きの実行を待っている止まりの数。 */
   inputQueued?: number;
+  /** 人の答えを待っている、開いた止まり。 */
+  stops?: readonly InputRequest[];
   /** 一時停止の実行。作業項目も一時停止にある。 */
   pausedRuns?: readonly Run[];
   /** 返信を止めた依頼。 */
@@ -272,6 +275,7 @@ function setUp(options: Options = {}) {
     inputRequests: {
       countUnanswered: () => options.awaitingInput ?? 0,
       countAnswered: () => options.inputQueued ?? 0,
+      listUnanswered: () => options.stops ?? [],
     },
     products: {
       listLiveExtensions: () =>
@@ -397,6 +401,37 @@ describe("createGetFactory", () => {
         kind: "review_backlog",
         inReviewCount: 2,
         awaitingInputCount: 1,
+      },
+    ]);
+  });
+
+  test("lists a stop that waits for input, with its item", async () => {
+    const { getFactory } = setUp({
+      stops: [
+        {
+          id: "input-1",
+          workItemId: "item-1",
+          runId: "run-1",
+          failureKind: "checks_failed",
+          facts: null,
+          factsUnreadable: true,
+          agentMessage: null,
+          agentMessageTruncated: false,
+          askedAt: NOW,
+          note: null,
+          answeredAt: null,
+          continuationRunId: null,
+          closedAt: null,
+        },
+      ],
+    });
+
+    expect((await getFactory()).attention).toEqual([
+      {
+        key: "input:input-1",
+        kind: "input_needed",
+        workItemId: "item-1",
+        title: "Title of item-1",
       },
     ]);
   });

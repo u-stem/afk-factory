@@ -136,6 +136,12 @@ const attention = z.discriminatedUnion("kind", [
   }),
   z.object({
     key: z.string(),
+    kind: z.literal("input_needed"),
+    workItemId: z.string(),
+    title: z.string(),
+  }),
+  z.object({
+    key: z.string(),
     kind: z.literal("repeated_failure"),
     failureKind: z.enum(FAILURE_KINDS),
     workItemId: z.string(),

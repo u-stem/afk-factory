@@ -163,10 +163,10 @@ export function createGetFactory(deps: {
     WorkItemRepository,
     "findById" | "countByStatus" | "countOpenPullRequests"
   >;
-  /** 入力待ちの止まり。答えを待っている数と、答えた後で枠を待っている数を読む。 */
+  /** 入力待ちの止まり。答えを待っているものと、その数と、答えた後で枠を待っている数を読む。 */
   readonly inputRequests: Pick<
     InputRequestRepository,
-    "countUnanswered" | "countAnswered"
+    "countUnanswered" | "countAnswered" | "listUnanswered"
   >;
   readonly products: Pick<
     ProductRepository,
@@ -377,6 +377,7 @@ export function createGetFactory(deps: {
         idleReason,
         inReviewCount,
         awaitingInputCount,
+        inputRequests: deps.inputRequests.listUnanswered(),
         pausedRuns: paused,
         recentlyFinished: deps.finishedRuns.recent(),
         failedRevisions: deps.runs.listFailedRevisionsInReview(),

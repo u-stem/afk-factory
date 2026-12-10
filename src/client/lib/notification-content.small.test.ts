@@ -70,6 +70,22 @@ describe("notificationContent", () => {
     });
   });
 
+  test("tells a stop that waits for input and opens the runs of the item", () => {
+    const entry: AttentionEntry = {
+      key: "input:input-1",
+      kind: "input_needed",
+      workItemId: "item-1",
+      title: "ログインを直す",
+    };
+
+    expect(notificationContent(entry)).toEqual({
+      title: "作業が止まり、入力を待っています",
+      body: "ログインを直す",
+      tag: "input:input-1",
+      url: "/items/item-1/runs",
+    });
+  });
+
   test("tells a paused item that waits for the workflow changes to be checked", () => {
     const entry: AttentionEntry = {
       key: "paused:run-1",

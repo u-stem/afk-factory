@@ -178,7 +178,7 @@ const FACTORY: Factory = {
   idleReason: "busy",
   inReviewCount: 2,
   pausedCount: 1,
-  awaitingInputCount: 0,
+  awaitingInputCount: 1,
   inputQueuedCount: 0,
   configsUnread: false,
   usageLimitEndsAtMs: Date.UTC(2026, 11, 7, 12),
@@ -190,6 +190,12 @@ const FACTORY: Factory = {
       key: "paused:run-1",
       kind: "decision_needed",
       reason: "ci_files_changed",
+      workItemId: ID,
+      title: "Add a work item",
+    },
+    {
+      key: "input:input-1",
+      kind: "input_needed",
       workItemId: ID,
       title: "Add a work item",
     },
@@ -1670,7 +1676,7 @@ describe("tools/call: results", () => {
       idleReason: "busy",
       inReviewCount: 2,
       pausedCount: 1,
-      awaitingInputCount: 0,
+      awaitingInputCount: 1,
       usageLimitEndsAt: "2026-12-07T12:00:00.000Z",
       attention: FACTORY.attention,
     });
@@ -1695,6 +1701,23 @@ describe("tools/call: results", () => {
 
     expect(result.structuredContent).toMatchObject({
       items: [{ repository: "acme/web", startBlocker: "missing_config" }],
+    });
+  });
+
+  test("returns a stop that waits for input in the attention of the status", async () => {
+    const { useCases } = fakeUseCases();
+
+    const result = await callTool(useCases, "get_factory_status");
+
+    expect(result.structuredContent).toMatchObject({
+      attention: expect.arrayContaining([
+        {
+          key: "input:input-1",
+          kind: "input_needed",
+          workItemId: ID,
+          title: "Add a work item",
+        },
+      ]),
     });
   });
 

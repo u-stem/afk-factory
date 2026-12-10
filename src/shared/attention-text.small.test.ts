@@ -66,6 +66,17 @@ describe("attentionText", () => {
       "入力待ちに答えると、次の項目に着手します",
     ],
     [
+      "a stop that waits for input",
+      {
+        key: "input:a",
+        kind: "input_needed",
+        workItemId: "w",
+        title: "ログインを直す",
+      },
+      "作業が止まり、入力を待っています",
+      "ログインを直す",
+    ],
+    [
       "workflow changes to check",
       {
         key: "a",
@@ -185,11 +196,18 @@ describe("ATTENTION_CONDITIONS", () => {
     );
   });
 
+  test("tells in the condition that an item stopped and waits for input", () => {
+    expect(ATTENTION_CONDITIONS.input_needed).toBe(
+      "作業が行き詰まって、入力待ちになったとき",
+    );
+  });
+
   test("lists a condition for each kind of attention, in the order the server collects them", () => {
     expect(Object.keys(ATTENTION_CONDITIONS)).toEqual([
       "start_blocked",
       "review_backlog",
       "decision_needed",
+      "input_needed",
       "repeated_failure",
       "change_request_failed",
       "change_request_answered",

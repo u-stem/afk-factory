@@ -97,6 +97,25 @@ describe("renderStatus", () => {
     ]);
   });
 
+  test("lists a stop that waits for input with the name of the item", () => {
+    const state = factory({
+      attention: [
+        {
+          key: "input:input-1",
+          kind: "input_needed",
+          workItemId: "w1",
+          title: "ログインを直す",
+        },
+      ],
+    });
+
+    expect(renderStatus(toSafe(state), PLAIN).slice(-3)).toEqual([
+      "人の出番",
+      "  作業が止まり、入力を待っています",
+      "    ログインを直す",
+    ]);
+  });
+
   test("does not repeat the idle reason that is among what needs the user", () => {
     const state = withAutoRun({
       idleReason: "gh_not_logged_in",
