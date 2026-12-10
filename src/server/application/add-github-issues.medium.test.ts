@@ -670,6 +670,62 @@ describe("routing", () => {
   });
 });
 
+describe("a repository that is not the registered one", () => {
+  test("is skipped when its GitHub ID differs from the registered one", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(
+        labeledIssues([issue("I_1")], {
+          repository: { id: "R_other", fullName: "acme/blog" },
+        }),
+      ),
+    });
+
+    await round(github)();
+
+    expect({ items: items(), logs }).toEqual({
+      items: [],
+      logs: [
+        "Skipped the Issues of acme/blog: the repository that answered is not the registered one",
+      ],
+    });
+  });
+
+  test("does not get its label created", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(
+        labeledIssues([], {
+          labelExists: false,
+          repository: { id: "R_other", fullName: "acme/blog" },
+        }),
+      ),
+    });
+
+    await round(github)();
+
+    expect(github.created).toEqual([]);
+  });
+
+  test("is read when the registration has no GitHub ID", async () => {
+    turnOn();
+    addProduct("p1", [{ fullName: "acme/blog", githubId: null }]);
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(
+        labeledIssues([issue("I_1")], {
+          repository: { id: "R_other", fullName: "acme/blog" },
+        }),
+      ),
+    });
+
+    await round(github)();
+
+    expect(items()).toHaveLength(1);
+  });
+});
+
 describe("a repository that cannot be read", () => {
   test("is skipped, and the next repository is still read", async () => {
     turnOn();

@@ -105,6 +105,13 @@ export function createAddGithubIssues(deps: {
         );
         return { added: 0, stop: false };
       }
+      // 登録した ID と、答えた ID が違えば、別のリポジトリを読んでいる。作り直されたか、名前を取られたため、足さず、ラベルも作らない。
+      if (route.githubId !== null && labeled.repository.id !== route.githubId) {
+        deps.log(
+          `Skipped the Issues of ${route.repository}: the repository that answered is not the registered one`,
+        );
+        return { added: 0, stop: false };
+      }
       if (!labeled.labelExists) missing.push(entry.label);
       if (labeled.truncated) {
         deps.log(
