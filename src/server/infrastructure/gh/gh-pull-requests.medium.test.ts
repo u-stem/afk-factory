@@ -30,12 +30,14 @@ let folder: string;
 let home: string;
 let origin: string;
 let work: string;
+let repos: string;
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "gh-pull-requests-"));
   home = join(folder, "home");
   origin = join(folder, "origin.git");
   work = join(folder, "work");
+  repos = join(folder, "repos");
   mkdirSync(home);
   createRepositories("sha1");
 });
@@ -56,6 +58,10 @@ function createRepositories(objectFormat: "sha1" | "sha256"): void {
   ]);
   gitOk(["init", "--quiet", "--initial-branch=trunk", format], work);
   gitOk(["remote", "add", "origin", origin], work);
+  // ファクトリーが決める複製の場所(`<repos>/acme/blog.git`)から、`work` の git のフォルダを指す。
+  rmSync(repos, { recursive: true, force: true });
+  mkdirSync(join(repos, "acme"), { recursive: true });
+  symlinkSync(join(work, ".git"), join(repos, "acme", "blog.git"));
   writeFileSync(join(work, "README.md"), "hello\n");
   gitOk(["add", "--all"], work);
   gitOk(["commit", "--quiet", "--message", "first"], work);
@@ -164,17 +170,15 @@ function host(
     command: options.command ?? fakeGh(`echo "${PR_URL}"`),
     env: options.env ?? serverEnv(),
     timeoutMs: options.timeoutMs ?? TIMEOUT_MS,
+    reposDir: repos,
     pushUrl: options.pushUrl ?? (() => origin),
   });
 }
 
 // `work` の `BRANCH` の今の先頭のコミットを、`acme/blog` に送る。テストの送り先は、一時フォルダの origin。
-function pushInput(
-  overrides: { fullName?: string; worktree?: string; sha?: string } = {},
-) {
+function pushInput(overrides: { fullName?: string; sha?: string } = {}) {
   return {
     fullName: FULL_NAME,
-    worktree: work,
     branch: BRANCH,
     ...overrides,
     sha: overrides.sha ?? gitOk(["rev-parse", BRANCH], work).trim(),
@@ -269,15 +273,45 @@ describe("push", () => {
     });
   });
 
-  test("reports a worktree that is not a repository", async () => {
-    const plain = join(folder, "plain");
-    mkdirSync(plain);
-
-    expect(await host().push(pushInput({ worktree: plain }))).toEqual({
+  test("reports a clone that does not exist", async () => {
+    expect(await host().push(pushInput({ fullName: "acme/other" }))).toEqual({
       ok: false,
       detail: expect.stringContaining(
         "git rev-parse failed: fatal: not a git repository",
       ),
+    });
+  });
+
+  // エージェントは、worktree の `commondir` を、別のリポジトリに書き換えられる。
+  describe("with a worktree whose commondir the agent rewrote", () => {
+    let linked: string;
+    let elsewhere: string;
+
+    beforeEach(() => {
+      linked = join(folder, "linked");
+      elsewhere = join(folder, "elsewhere.git");
+      gitOk(["worktree", "add", "--quiet", "-b", "side", linked], work);
+      gitOk(["init", "--quiet", "--bare", elsewhere]);
+      writeFileSync(
+        join(work, ".git", "worktrees", "linked", "commondir"),
+        `${elsewhere}\n`,
+      );
+    });
+
+    // 作業のフォルダの git に尋ねると、複製の場所が書き換えられている。この試験が、下の試験の前提である。
+    test("moves the common dir that a git in the worktree reports", () => {
+      expect(
+        realpathSync(
+          gitOk(
+            ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+            linked,
+          ).trim(),
+        ),
+      ).toBe(realpathSync(elsewhere));
+    });
+
+    test("still pushes the objects of the clone of the repository", async () => {
+      expect(await host().push(pushInput())).toEqual({ ok: true, detail: "" });
     });
   });
 
@@ -413,6 +447,7 @@ describe("push", () => {
       command: fakeGh(""),
       env,
       timeoutMs: TIMEOUT_MS,
+      reposDir: repos,
     });
 
     await github.push(pushInput());

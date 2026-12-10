@@ -372,6 +372,7 @@ const git = createGitWorkspace({
 const heldCiChanges = createHeldCiChanges(git);
 const pullRequests = createGhPullRequests({
   command: "gh",
+  reposDir: dirs.repos,
   env: process.env,
   timeoutMs: PUBLISH_TIMEOUT_MS,
   registry,

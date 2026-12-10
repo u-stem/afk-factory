@@ -373,7 +373,6 @@ async function publishRevision(
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
     fullName: run.repository,
-    worktree: context.worktree,
     branch: run.branch,
     sha: verified.head,
   });
