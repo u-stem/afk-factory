@@ -56,6 +56,7 @@ function issue(overrides: Partial<GithubIssue> = {}): GithubIssue {
     body: "Search the posts.",
     labels: [LABEL],
     events: [labeled(at(10))],
+    eventsTruncated: false,
     edits: [],
     editsTotal: 0,
     lastEdit: null,
@@ -478,6 +479,69 @@ describe("judgeIssueTrust", () => {
         ),
       ),
     ).toBe("unverifiable");
+  });
+
+  test("declines an Issue whose events are cut before they reach the window", () => {
+    const events = [labeled(at(10)), retitled(at(11), ME)];
+
+    expect(
+      judgeIssueTrust(issue({ events, eventsTruncated: true }), VIEWER, LABEL),
+    ).toEqual({ trusted: false, reason: "unverifiable", labeledAt: at(10) });
+  });
+
+  test("declines an Issue whose oldest event is at the very start of the window", () => {
+    const events = [labeled(at(9, 50)), labeled(at(10))];
+
+    expect(
+      reasonOf(
+        judgeIssueTrust(
+          issue({ events, eventsTruncated: true }),
+          VIEWER,
+          LABEL,
+        ),
+      ),
+    ).toBe("unverifiable");
+  });
+
+  test("trusts an Issue whose cut events reach back before the window", () => {
+    const events = [labeled(at(9, 49)), labeled(at(10))];
+
+    expect(
+      judgeIssueTrust(issue({ events, eventsTruncated: true }), VIEWER, LABEL)
+        .trusted,
+    ).toBe(true);
+  });
+
+  test("finds the oldest event whatever the order of the events", () => {
+    const events = [labeled(at(10)), labeled(at(8))];
+
+    expect(
+      judgeIssueTrust(issue({ events, eventsTruncated: true }), VIEWER, LABEL)
+        .trusted,
+    ).toBe(true);
+  });
+
+  test("trusts an Issue whose events are all read even when the oldest is inside the window", () => {
+    const events = [labeled(at(9, 55)), labeled(at(10))];
+
+    expect(
+      judgeIssueTrust(issue({ events, eventsTruncated: false }), VIEWER, LABEL)
+        .trusted,
+    ).toBe(true);
+  });
+
+  test("reports a retitle that was read before the cut events", () => {
+    const events = [retitled(at(9, 55), OTHER_USER), labeled(at(10))];
+
+    expect(
+      reasonOf(
+        judgeIssueTrust(
+          issue({ events, eventsTruncated: true }),
+          VIEWER,
+          LABEL,
+        ),
+      ),
+    ).toBe("retitled_just_before");
   });
 
   test("reports the edit before the retitle", () => {

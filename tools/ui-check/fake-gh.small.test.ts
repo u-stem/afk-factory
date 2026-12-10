@@ -1316,6 +1316,7 @@ describe("the Issues of a repository", () => {
         editor: null,
         labels: { nodes: [{ name: "afk-agent" }] },
         timelineItems: {
+          pageInfo: { hasPreviousPage: false },
           nodes: [
             {
               __typename: "LabeledEvent",

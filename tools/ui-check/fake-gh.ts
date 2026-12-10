@@ -1004,6 +1004,7 @@ export function issuesAnswer(
             editor: null,
             labels: { nodes: [{ name: label }] },
             timelineItems: {
+              pageInfo: { hasPreviousPage: false },
               nodes: [
                 {
                   __typename: "LabeledEvent",

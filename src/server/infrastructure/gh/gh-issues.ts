@@ -34,6 +34,7 @@ import { runCommandResult } from "@/server/infrastructure/process/spawn-command"
 // 確かめる文と、足す文を、同じ時点の答えにするため。`gh issue list --label` と同じ `issues(labels:)` の一覧であり、検索の索引は使わない。
 // 付けたラベルは、出来事の `LabeledEvent` で、タイトルの変更は `RenamedTitleEvent` で読む。本文の編集は `userContentEdits` で読む。
 // 出来事は、古い順に並ぶ最後の100件を読む。ラベルを付けた出来事が、その中になければ、確かめられないものとして断る。
+// それより前の出来事があるか(`hasPreviousPage`)も読む。タイトルの変更が、100件の外へ押し出されていないかを、domain が確かめる。
 // ラベルの出来事には、ラベルの `updatedAt` も読む。付けた後に、ラベルの名前などを変えたかを、domain が確かめる。
 // 編集の記録は、新しい順の先頭の100件を読む。総数が100件を超えるときは、ラベルの直前まで届いているかを、domain が確かめる。
 // Issue 自身の `lastEditedAt` と `editor` も読む。編集の記録から漏れた編集を、見落とさないための、2つ目の確かめである。
@@ -41,7 +42,7 @@ import { runCommandResult } from "@/server/infrastructure/process/spawn-command"
 // 作成順にすると、開いている Issue が1回の上限を超えて続いたときに、新しく付けた Issue が、後ろに押し出されて読めない。
 // 行為者は、`__typename` と ID だけを読む。ユーザーだけが、ログインしているユーザーと同じ ID になりうる。
 const ACTOR = "actor { __typename ... on Node { id } }";
-const QUERY = `query($owner: String!, $name: String!, $label: String!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { id nameWithOwner label(name: $label) { id } issues(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number url title body lastEditedAt editor { __typename ... on Node { id } } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT, RENAMED_TITLE_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } ... on RenamedTitleEvent { createdAt ${ACTOR} } } } userContentEdits(first: 100) { totalCount nodes { createdAt editedAt editor { __typename ... on Node { id } } } } } } } }`;
+const QUERY = `query($owner: String!, $name: String!, $label: String!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { id nameWithOwner label(name: $label) { id } issues(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number url title body lastEditedAt editor { __typename ... on Node { id } } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT, RENAMED_TITLE_EVENT], last: 100) { pageInfo { hasPreviousPage } nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } ... on RenamedTitleEvent { createdAt ${ACTOR} } } } userContentEdits(first: 100) { totalCount nodes { createdAt editedAt editor { __typename ... on Node { id } } } } } } } }`;
 
 // ラベルの色と説明。ファクトリーが決める固定の値で、GitHub の説明の上限(100 文字)に収める。
 const LABEL_COLOR = "0075CA";
@@ -130,7 +131,10 @@ const detailSchema = z.object({
   lastEditedAt: timeSchema.nullable(),
   editor: actorSchema,
   labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
-  timelineItems: z.object({ nodes: z.array(eventSchema) }),
+  timelineItems: z.object({
+    pageInfo: z.object({ hasPreviousPage: z.boolean() }),
+    nodes: z.array(eventSchema),
+  }),
   userContentEdits: z.object({
     totalCount: z.number().int().min(0),
     nodes: z.array(editSchema),
@@ -185,6 +189,7 @@ function toIssue(
     body,
     labels: labels.nodes.map((label) => label.name),
     events: timelineItems.nodes,
+    eventsTruncated: timelineItems.pageInfo.hasPreviousPage,
     edits: detail.data.userContentEdits.nodes,
     editsTotal: detail.data.userContentEdits.totalCount,
     lastEdit: lastEditedAt === null ? null : { at: lastEditedAt, editor },

@@ -74,6 +74,7 @@ function issue(id: string, overrides: Partial<GithubIssue> = {}): GithubIssue {
     body: `Body of ${id}`,
     labels: ["afk-agent"],
     events,
+    eventsTruncated: false,
     edits: [],
     editsTotal: 0,
     lastEdit: null,

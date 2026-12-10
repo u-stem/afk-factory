@@ -111,6 +111,7 @@ function issueNode(id: string, overrides: Record<string, unknown> = {}) {
     editor: null,
     labels: { nodes: [{ name: "afk-agent" }] },
     timelineItems: {
+      pageInfo: { hasPreviousPage: false },
       nodes: [
         {
           __typename: "LabeledEvent",
@@ -179,6 +180,7 @@ describe("readLabeledIssues", () => {
   test("returns an Issue with the events and the edits that it was read with", async () => {
     const node = issueNode("I_1", {
       timelineItems: {
+        pageInfo: { hasPreviousPage: false },
         nodes: [
           {
             __typename: "LabeledEvent",
@@ -233,6 +235,7 @@ describe("readLabeledIssues", () => {
                 actor: { kind: "user", id: "U_other" },
               },
             ],
+            eventsTruncated: false,
             edits: [
               {
                 at: new Date("2026-12-09T12:00:00Z"),
@@ -381,6 +384,7 @@ describe("readLabeledIssues", () => {
     async (_case, actor, expected) => {
       const node = issueNode("I_1", {
         timelineItems: {
+          pageInfo: { hasPreviousPage: false },
           nodes: [
             {
               __typename: "LabeledEvent",
@@ -402,6 +406,7 @@ describe("readLabeledIssues", () => {
   test("reads the label of a deleted label as a name that no label has", async () => {
     const node = issueNode("I_1", {
       timelineItems: {
+        pageInfo: { hasPreviousPage: false },
         nodes: [
           {
             __typename: "LabeledEvent",
@@ -422,6 +427,7 @@ describe("readLabeledIssues", () => {
   test("takes the time of a deleted label event as the time that its label changed", async () => {
     const node = issueNode("I_1", {
       timelineItems: {
+        pageInfo: { hasPreviousPage: false },
         nodes: [
           {
             __typename: "LabeledEvent",
@@ -444,6 +450,7 @@ describe("readLabeledIssues", () => {
   test("reads the time that the label of an event changed", async () => {
     const node = issueNode("I_1", {
       timelineItems: {
+        pageInfo: { hasPreviousPage: false },
         nodes: [
           {
             __typename: "LabeledEvent",
@@ -461,6 +468,44 @@ describe("readLabeledIssues", () => {
     expect(issue?.readable && issue.events[0]).toMatchObject({
       labelUpdatedAt: new Date("2026-12-09T11:00:00Z"),
     });
+  });
+
+  test("says that older events were not read when GitHub has a previous page", async () => {
+    const node = issueNode("I_1", {
+      timelineItems: {
+        pageInfo: { hasPreviousPage: true },
+        nodes: [
+          {
+            __typename: "LabeledEvent",
+            createdAt: "2026-12-09T10:00:00Z",
+            label: { name: "afk-agent", updatedAt: "2026-12-01T00:00:00Z" },
+            actor: USER,
+          },
+        ],
+      },
+    });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    const [issue] = answer.ok ? (answer.value?.issues ?? []) : [];
+    expect(issue?.readable && issue.eventsTruncated).toBe(true);
+  });
+
+  test("asks whether the events have a previous page", async () => {
+    await read([{ json: page([]) }]);
+
+    const query = argsOf(1).find((arg) => arg.startsWith("query=")) ?? "";
+    expect(query).toContain("pageInfo { hasPreviousPage }");
+  });
+
+  test("returns an Issue with no page information for its events as unreadable", async () => {
+    const node = issueNode("I_1", {
+      timelineItems: { nodes: [] },
+    });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    expect(answer.ok && answer.value?.issues[0]?.readable).toBe(false);
   });
 
   test("reads the last edit of the Issue and who made it", async () => {
@@ -552,6 +597,7 @@ describe("readLabeledIssues", () => {
   test("returns an Issue with an event of an unknown kind as unreadable", async () => {
     const node = issueNode("I_1", {
       timelineItems: {
+        pageInfo: { hasPreviousPage: false },
         nodes: [
           { __typename: "ClosedEvent", createdAt: "2026-12-09T10:00:00Z" },
         ],

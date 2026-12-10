@@ -128,6 +128,8 @@ export type GithubIssue = {
   readonly labels: readonly string[];
   /** ラベルを付けた出来事と、タイトルを変えた出来事。古い順に並べる。 */
   readonly events: readonly IssueEvent[];
+  /** 読んだ出来事より前に、読んでいない出来事があるとき true。出来事は、新しいほうの100件だけを読む。 */
+  readonly eventsTruncated: boolean;
   /** 本文の編集の記録。新しい順に並べる。 */
   readonly edits: readonly IssueEdit[];
   /** 本文の編集の記録の、GitHub が数えた総数。 */
@@ -215,7 +217,9 @@ function isViewer(actor: GithubActor | null, viewerId: string): boolean {
  * 4. ラベルを付けた後と、付ける直前(`ISSUE_SETTLE_WINDOW_MS` 以内)に、ログインしているユーザー以外が、本文を編集していない。編集した人が分からなければ、ほかの人とみなす
  * 5. ラベルを付けた後と、付ける直前に、ログインしているユーザー以外が、タイトルを変えていない。タイトルの変更は、本文の編集の記録には入らないため、別に確かめる
  * 本文の編集は、編集の記録(`edits`)と、Issue が持つ最後の編集(`lastEdit`)の、両方で確かめる。
- * 編集の記録が、読み切れていなくて、確かめに要る部分が欠けているときは、信頼しない。
+ * 編集の記録と、出来事が、読み切れていなくて、確かめに要る部分が欠けているときは、信頼しない。
+ * 出来事は、読んだ一番古いものが、直前の範囲の始まりより前でなければ、その先にタイトルの変更が隠れているかもしれない。
+ * 100件のラベルの付け外しで、タイトルの変更を、読む範囲の外へ押し出せるため。
  * 時刻は、ラベルを付けた時刻と同じものも「後」に、直前の範囲の端と同じものも「直前」に数える。同じ時刻の前後は、GitHub の時刻の細かさでは分からないため。
  *
  * @param issue 読めた Issue。
@@ -286,6 +290,13 @@ export function judgeIssueTrust(
     retitles.some((retitle) => retitle.at >= windowStart && byOther(retitle))
   ) {
     return { trusted: false, reason: "retitled_just_before", labeledAt };
+  }
+  // 読んでいない古い出来事があるときは、読んだ一番古い出来事が、直前の範囲より前まで届いていなければ、確かめられない。
+  const oldestEvent = Math.min(
+    ...issue.events.map((event) => event.at.getTime()),
+  );
+  if (issue.eventsTruncated && oldestEvent >= windowStart) {
+    return { trusted: false, reason: "unverifiable", labeledAt };
   }
   return { trusted: true, labeledAt };
 }
