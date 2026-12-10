@@ -32,6 +32,11 @@ import type {
   StartState,
 } from "@/server/application/start-state";
 import type { TickSchedule } from "@/server/application/tick-schedule";
+import {
+  asksToResolveConflict,
+  isFactoryEntryKind,
+  isHumanEntryKind,
+} from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
 import {
@@ -131,7 +136,7 @@ export function createGetFactory(deps: {
   >;
   readonly changeRequests: Pick<
     ChangeRequestRepository,
-    "listMarksByPullRequest"
+    "listMarksByPullRequest" | "findQueued" | "findByRunId"
   >;
   /** GitHub への返信の投稿の記録。止めた返信を、人の出番にするために読む。 */
   readonly posts: Pick<ReplyPostStore, "listHeld">;
@@ -251,16 +256,49 @@ export function createGetFactory(deps: {
       .map(({ run }) => ({ originRunId: run.id, workItemId: run.workItemId }));
   }
 
+  // 衝突の解消の依頼が、この PR に並んでいて、始まるか。始まる依頼は、解消を待てばよいので、人の出番にしない。
+  // 人が頼んだ中身を持てば、自動進行によらず始まる。ファクトリーが並べた依頼(`auto_conflict`)だけなら、自動進行が入っているときだけ始まる。
+  function resolutionWillStart(
+    workItemId: string,
+    originRunId: string,
+    autoRun: boolean,
+  ): boolean {
+    const queued = deps.changeRequests.findQueued(workItemId);
+    return (
+      queued?.originRunId === originRunId &&
+      asksToResolveConflict(queued.entries) &&
+      (autoRun || queued.entries.some((entry) => isHumanEntryKind(entry.kind)))
+    );
+  }
+
+  // 答えだけで終えた修正の実行のうち、人の出番にするもの。
+  // ファクトリーが並べた衝突の解消の依頼だけの実行が、衝突がもうなく、何もせずに終えたときは、知らせない。人が頼んでいないので、読む答えがないため。
+  // 直さないと決めた終わり(`request_declined`)は、頼んだ人がいないときでも、知らせる。
+  function answeredRevisions() {
+    return deps.runs
+      .listAnsweredRevisionsInReview()
+      .filter(({ run, reason }) => {
+        if (reason !== "request_answered") return true;
+        const entries = deps.changeRequests.findByRunId(run.id)?.entries ?? [];
+        return !(
+          entries.length > 0 &&
+          entries.every((entry) => isFactoryEntryKind(entry.kind))
+        );
+      });
+  }
+
   // 既定のブランチと衝突している、確認待ちの項目の PR。
+  // 衝突の解消の依頼が並んでいて、始まるときは含めない。始まらないとき(自動進行が切れて待っているときなど)は、含める。
   // 初期設定の項目も含める。初期設定の PR も衝突しうるので、`inReviewPullRequests` は使わない。
   // `listInReview` は確認待ちの項目だけを返す。印は5分おきにしか外れないので、確認待ちを離れた項目を、ここで外す。
-  function conflictingPullRequests() {
+  function conflictingPullRequests(autoRun: boolean) {
     const seen = new Set<string>();
     return deps.runs.listInReview().flatMap((run) => {
       // 新しい順に並ぶので、項目ごとに最新の実行を、今の PR を作った実行とする。
       if (seen.has(run.workItemId)) return [];
       seen.add(run.workItemId);
-      return deps.conflicts.has(run.id)
+      return deps.conflicts.has(run.id) &&
+        !resolutionWillStart(run.workItemId, run.id, autoRun)
         ? [{ originRunId: run.id, workItemId: run.workItemId }]
         : [];
     });
@@ -309,11 +347,11 @@ export function createGetFactory(deps: {
         pausedRuns: paused,
         recentlyFinished: deps.finishedRuns.recent(),
         failedRevisions: deps.runs.listFailedRevisionsInReview(),
-        answeredRevisions: deps.runs.listAnsweredRevisionsInReview(),
+        answeredRevisions: answeredRevisions(),
         pausedIntakes: pausedIntakes(),
         heldReplies: deps.posts.listHeld(),
         reportedRuns: deps.runs.listReported(),
-        conflictingPullRequests: conflictingPullRequests(),
+        conflictingPullRequests: conflictingPullRequests(settings.autoRun),
         workItems: deps.workItems,
       }),
       nextPullRequestCheckAtMs: deps.pullRequestSchedule.nextAtMs(),

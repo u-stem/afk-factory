@@ -69,7 +69,7 @@ export type GithubEntryKind = (typeof GITHUB_ENTRY_KINDS)[number];
  * GitHub のコメントと同じく、自動進行が切れていれば始まらず、ファクトリーが最後に push したコミットの上でだけ始まる。
  * GitHub には、何も書かない。
  */
-const FACTORY_ENTRY_KINDS = ["auto_conflict"] as const;
+export const FACTORY_ENTRY_KINDS = ["auto_conflict"] as const;
 
 /** ファクトリーが自分で並べた、依頼の中身の種別(`FACTORY_ENTRY_KINDS`)。 */
 export type FactoryEntryKind = (typeof FACTORY_ENTRY_KINDS)[number];

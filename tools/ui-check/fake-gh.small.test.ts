@@ -254,6 +254,15 @@ describe("stateJson", () => {
   });
 });
 
+describe("stateJson and the head of the pull request", () => {
+  test.each([undefined, "CONFLICTING"])(
+    "does not tell the head commit, so the factory queues no resolution by itself (%p)",
+    (saved) => {
+      expect(JSON.parse(stateJson(saved))).not.toHaveProperty("headRefOid");
+    },
+  );
+});
+
 describe("pullRequestStateOf", () => {
   test.each([
     ["merged", "MERGED\n", "MERGED"],

@@ -12,7 +12,10 @@ import type {
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import type { StartIdleReason } from "@/server/application/start-state";
-import type { ChangeRequest } from "@/server/domain/change-request";
+import type {
+  ChangeRequest,
+  ChangeRequestEntryKind,
+} from "@/server/domain/change-request";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { StoredRepository } from "@/server/domain/repository-identity";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -152,6 +155,10 @@ type Options = {
   heldReplies?: readonly HeldRequest[];
   /** PR が衝突している印を持つ作業項目の ID。 */
   conflicting?: readonly string[];
+  /** 並んでいる依頼。 */
+  queued?: ChangeRequest;
+  /** 自動進行が入っているか。省くと、設定の既定。 */
+  autoRun?: boolean;
   /** 項目がないか、消えているとき。 */
   noItem?: boolean;
   /** 実行の流れが動いているとき。 */
@@ -197,7 +204,12 @@ function setUp(options: Options = {}) {
     repository: "acme/web",
   });
   const getFactory = createGetFactory({
-    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+    settings: {
+      get: () => ({
+        ...DEFAULT_FACTORY_SETTINGS,
+        autoRun: options.autoRun ?? DEFAULT_FACTORY_SETTINGS.autoRun,
+      }),
+    },
     status: {
       login: async (timeoutMs) => {
         loginTimeouts.push(timeoutMs);
@@ -225,6 +237,10 @@ function setUp(options: Options = {}) {
     changeRequests: {
       listMarksByPullRequest: (_workItemId, originRunId) =>
         marksOf(options.started ?? [], originRunId),
+      findQueued: (workItemId) =>
+        options.queued?.workItemId === workItemId ? options.queued : undefined,
+      findByRunId: (runId) =>
+        options.started?.find((request) => request.runId === runId),
     },
     posts: { listHeld: () => options.heldReplies ?? [] },
     conflicts: { has: (id) => options.conflicting?.includes(id) ?? false },
@@ -432,6 +448,82 @@ describe("createGetFactory", () => {
         title: "Title of item-1",
       },
     ]);
+  });
+
+  describe("a change request that was answered without a commit", () => {
+    const answered: Run = {
+      ...RUNNING,
+      id: "run-revision",
+      result: "succeeded",
+      originRunId: "run-0",
+    };
+    const startedWith = (
+      ...kinds: ChangeRequestEntryKind[]
+    ): ChangeRequest => ({
+      id: "request-s",
+      workItemId: "item-1",
+      originRunId: "run-0",
+      entries: kinds.map((kind, index) => ({
+        id: `entry-${index}`,
+        kind,
+        github: null,
+        body: "Resolve.",
+        reply: null,
+      })),
+      requestedAt: NOW,
+      runId: "run-revision",
+      withdrawnAt: null,
+    });
+    const kindsOf = (attention: readonly { readonly kind: string }[]) =>
+      attention.map((entry) => entry.kind);
+
+    test("lists nothing when every entry was queued by the factory, as in a conflict that was already gone", async () => {
+      const { getFactory } = setUp({
+        answeredRevisions: [{ run: answered, reason: "request_answered" }],
+        started: [startedWith("auto_conflict")],
+      });
+
+      expect((await getFactory()).attention).toEqual([]);
+    });
+
+    test.each<[string, ChangeRequestEntryKind[]]>([
+      ["a conflict that a human asked to resolve", ["conflict"]],
+      [
+        "an automatic request next to a typed entry",
+        ["auto_conflict", "screen"],
+      ],
+      ["a typed entry", ["screen"]],
+    ])("still lists %s", async (_case, entryKinds) => {
+      const { getFactory } = setUp({
+        answeredRevisions: [{ run: answered, reason: "request_answered" }],
+        started: [startedWith(...entryKinds)],
+      });
+
+      expect(kindsOf((await getFactory()).attention)).toEqual([
+        "change_request_answered",
+      ]);
+    });
+
+    test("still lists an answer whose request cannot be found", async () => {
+      const { getFactory } = setUp({
+        answeredRevisions: [{ run: answered, reason: "request_answered" }],
+      });
+
+      expect(kindsOf((await getFactory()).attention)).toEqual([
+        "change_request_answered",
+      ]);
+    });
+
+    test("still lists a request that the agent declined, even when the factory queued it", async () => {
+      const { getFactory } = setUp({
+        answeredRevisions: [{ run: answered, reason: "request_declined" }],
+        started: [startedWith("auto_conflict")],
+      });
+
+      expect(kindsOf((await getFactory()).attention)).toEqual([
+        "change_request_declined",
+      ]);
+    });
   });
 
   test("lists an investigation that waits for the person", async () => {
@@ -660,6 +752,169 @@ describe("createGetFactory", () => {
       expect(
         (await getFactory()).attention.map((attention) => attention.key),
       ).toEqual(["pull_request_conflicting:run-1"]);
+    });
+
+    test("lists the failure of the automatic resolution and the conflict together", async () => {
+      const failed: Run = {
+        ...RUNNING,
+        id: "run-revision",
+        result: "failed",
+        failureKind: "conflict_unresolved",
+        originRunId: "run-0",
+      };
+      const { getFactory } = setUp({
+        inReviewRuns: [IN_REVIEW],
+        conflicting: ["run-0"],
+        failedRevisions: [failed],
+        autoRun: true,
+      });
+
+      expect(
+        (await getFactory()).attention.map((attention) => attention.kind),
+      ).toEqual(["change_request_failed", "pull_request_conflicting"]);
+    });
+
+    test("lists the pause of the receipt and the conflict together once the limit of unattended runs is reached", async () => {
+      const automatic = (id: string): ChangeRequest => ({
+        id,
+        workItemId: "item-1",
+        originRunId: "run-0",
+        entries: [
+          {
+            id: `entry-${id}`,
+            kind: "auto_conflict",
+            github: null,
+            body: "Resolve.",
+            reply: null,
+          },
+        ],
+        requestedAt: NOW,
+        runId: `run-${id}`,
+        withdrawnAt: null,
+      });
+      const { getFactory } = setUp({
+        inReviewRuns: [IN_REVIEW],
+        conflicting: ["run-0"],
+        started: [automatic("req-3"), automatic("req-2"), automatic("req-1")],
+        autoRun: true,
+      });
+
+      expect(
+        (await getFactory()).attention.map((attention) => attention.kind),
+      ).toEqual(["comment_intake_paused", "pull_request_conflicting"]);
+    });
+
+    describe("while a request to resolve the conflict is queued", () => {
+      const queuedWith = (
+        ...kinds: ChangeRequestEntryKind[]
+      ): ChangeRequest => ({
+        id: "request-q",
+        workItemId: "item-1",
+        originRunId: "run-0",
+        entries: kinds.map((kind, index) => ({
+          id: `entry-${index}`,
+          kind,
+          github: null,
+          body: "Resolve.",
+          reply: null,
+        })),
+        requestedAt: NOW,
+        runId: null,
+        withdrawnAt: null,
+      });
+      const kinds = (attention: readonly { readonly kind: string }[]) =>
+        attention.map((entry) => entry.kind);
+      const CONFLICTING = {
+        inReviewRuns: [IN_REVIEW],
+        conflicting: ["run-0"],
+      };
+
+      test("lists nothing for an automatic request while auto run is on, because it will start", async () => {
+        const { getFactory } = setUp({
+          ...CONFLICTING,
+          autoRun: true,
+          queued: queuedWith("auto_conflict"),
+        });
+
+        expect((await getFactory()).attention).toEqual([]);
+      });
+
+      test("lists nothing for a request of a human while auto run is on", async () => {
+        const { getFactory } = setUp({
+          ...CONFLICTING,
+          autoRun: true,
+          queued: queuedWith("conflict"),
+        });
+
+        expect((await getFactory()).attention).toEqual([]);
+      });
+
+      test("lists nothing for a request of a human while auto run is off, because it starts anyway", async () => {
+        const { getFactory } = setUp({
+          ...CONFLICTING,
+          autoRun: false,
+          queued: queuedWith("conflict"),
+        });
+
+        expect((await getFactory()).attention).toEqual([]);
+      });
+
+      test("lists nothing for an automatic request that waits next to an entry that a human typed, while auto run is off", async () => {
+        const { getFactory } = setUp({
+          ...CONFLICTING,
+          autoRun: false,
+          queued: queuedWith("auto_conflict", "screen"),
+        });
+
+        expect((await getFactory()).attention).toEqual([]);
+      });
+
+      test("lists the conflict for an automatic request that waits while auto run is off", async () => {
+        const { getFactory } = setUp({
+          ...CONFLICTING,
+          autoRun: false,
+          queued: queuedWith("auto_conflict"),
+        });
+
+        expect(kinds((await getFactory()).attention)).toEqual([
+          "pull_request_conflicting",
+        ]);
+      });
+
+      test("lists the conflict for a queued request that does not ask to resolve it", async () => {
+        const { getFactory } = setUp({
+          ...CONFLICTING,
+          autoRun: true,
+          queued: queuedWith("screen"),
+        });
+
+        expect(kinds((await getFactory()).attention)).toEqual([
+          "pull_request_conflicting",
+        ]);
+      });
+
+      test("lists the conflict for a request of the pull request that was closed", async () => {
+        const { getFactory } = setUp({
+          ...CONFLICTING,
+          autoRun: true,
+          queued: { ...queuedWith("auto_conflict"), originRunId: "run-old" },
+        });
+
+        expect(kinds((await getFactory()).attention)).toEqual([
+          "pull_request_conflicting",
+        ]);
+      });
+
+      test("lists the conflict when no request is queued, as after a request that started and failed", async () => {
+        const { getFactory } = setUp({
+          ...CONFLICTING,
+          autoRun: true,
+        });
+
+        expect(kinds((await getFactory()).attention)).toEqual([
+          "pull_request_conflicting",
+        ]);
+      });
     });
 
     test("lists nothing for the mark of a pull request that was closed and made again", async () => {
