@@ -20,7 +20,10 @@ import {
   isRepositoryCheckResult,
   type RepositoryCheck,
 } from "@/server/domain/github-cache";
-import { checkIssueLabelPrefix } from "@/server/domain/issue-label";
+import {
+  checkIssueLabelPrefix,
+  type LabeledProduct,
+} from "@/server/domain/issue-label";
 import { type ProductExtension, restoreProduct } from "@/server/domain/product";
 import { judgeRepositoryAddition } from "@/server/domain/repository-addition";
 import {
@@ -227,6 +230,38 @@ function liveWorkItemsOf(
         latestRunResult: latestRunResult ?? undefined,
       };
     });
+}
+
+// 生きているプロダクトを、リポジトリと一緒に、作った順に読む。接頭辞は、行のまま返し、読む側が確かめる。
+// プロダクトごとに読まず、生きているプロダクトのリポジトリを1回で読んで分ける(`list` と同じ)。
+function readLabeledRows(db: AppDatabase) {
+  const rows = db
+    .select({
+      id: products.id,
+      name: products.name,
+      issueLabelPrefix: products.issueLabelPrefix,
+    })
+    .from(products)
+    .where(ALIVE)
+    .orderBy(asc(products.createdAt), asc(products.id))
+    .all();
+  const registered = db
+    .select({
+      productId: repositories.productId,
+      fullName: repositories.fullName,
+      githubId: repositories.githubId,
+    })
+    .from(repositories)
+    .innerJoin(products, and(eq(products.id, repositories.productId), ALIVE))
+    .orderBy(...REPOSITORY_ORDER)
+    .all();
+  const byProduct = Map.groupBy(registered, (row) => row.productId);
+  return rows.map((row) => ({
+    row,
+    repositories: (byProduct.get(row.id) ?? []).map(
+      ({ fullName, githubId }) => ({ fullName, githubId }),
+    ),
+  }));
 }
 
 /**
@@ -770,39 +805,34 @@ export function createSqliteProductRepository(
     },
 
     listLabeledProducts() {
-      const rows = db
-        .select({
-          id: products.id,
-          name: products.name,
-          issueLabelPrefix: products.issueLabelPrefix,
-        })
-        .from(products)
-        .where(ALIVE)
-        .orderBy(asc(products.createdAt), asc(products.id))
-        .all();
-      // プロダクトごとに読まず、生きているプロダクトのリポジトリを1回で読んで分ける(`list` と同じ)。
-      const registered = db
-        .select({
-          productId: repositories.productId,
-          fullName: repositories.fullName,
-          githubId: repositories.githubId,
-        })
-        .from(repositories)
-        .innerJoin(
-          products,
-          and(eq(products.id, repositories.productId), ALIVE),
-        )
-        .orderBy(...REPOSITORY_ORDER)
-        .all();
-      const byProduct = Map.groupBy(registered, (row) => row.productId);
-      return rows.map((row) => ({
+      return readLabeledRows(db).map(({ row, repositories }) => ({
         id: row.id,
         name: row.name,
         issueLabelPrefix: readIssueLabelPrefix(row),
-        repositories: (byProduct.get(row.id) ?? []).map(
-          ({ fullName, githubId }) => ({ fullName, githubId }),
-        ),
+        repositories,
       }));
+    },
+
+    listIntakeProducts() {
+      const products: LabeledProduct[] = [];
+      const unreadable: { id: string; reason: string }[] = [];
+      for (const { row, repositories } of readLabeledRows(db)) {
+        try {
+          products.push({
+            id: row.id,
+            name: row.name,
+            issueLabelPrefix: readIssueLabelPrefix(row),
+            repositories,
+          });
+        } catch (error) {
+          // 投げるのは、行の ID を含む文を持つ `unwrap` だけである。
+          unreadable.push({
+            id: row.id,
+            reason: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+      return { products, unreadable };
     },
 
     listRegisteredRepositories() {

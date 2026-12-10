@@ -28,6 +28,7 @@ function setUp(result: "restored" | "not_found" | "name_taken") {
     listWorkRepositories: () => [],
     setIssueLabelPrefix: () => "set",
     listLabeledProducts: () => [],
+    listIntakeProducts: () => ({ products: [], unreadable: [] }),
   };
   return createRestoreProduct({ repository });
 }

@@ -35,6 +35,7 @@ function setUp(result: "added" | "name_taken" = "added") {
     listWorkRepositories: () => [],
     setIssueLabelPrefix: () => "set",
     listLabeledProducts: () => [],
+    listIntakeProducts: () => ({ products: [], unreadable: [] }),
   };
   let issued = 0;
   const addProduct = createAddProduct({

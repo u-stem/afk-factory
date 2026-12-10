@@ -1710,3 +1710,37 @@ describe("listLabeledProducts", () => {
     );
   });
 });
+
+describe("listIntakeProducts", () => {
+  test("returns the products that listLabeledProducts returns", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("a", "A", CREATED_AT));
+    repository.add(product("b", "B", LATER));
+    repository.setIssueLabelPrefix("b", "blog");
+    repository.addRepository(repositoryOf("a", "acme/web", "r1", "R_1"));
+
+    expect(repository.listIntakeProducts()).toEqual({
+      products: repository.listLabeledProducts(),
+      unreadable: [],
+    });
+  });
+
+  test("leaves out a product with an invalid prefix and names it", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("a", "A", CREATED_AT));
+    repository.add(product("b", "B", LATER));
+    db.run(sql`UPDATE products SET issue_label_prefix = 'Blog' WHERE id = 'a'`);
+
+    expect(repository.listIntakeProducts()).toEqual({
+      products: [
+        { id: "b", name: "B", issueLabelPrefix: null, repositories: [] },
+      ],
+      unreadable: [
+        {
+          id: "a",
+          reason: "Invalid product row a: issueLabelPrefix invalid_value",
+        },
+      ],
+    });
+  });
+});

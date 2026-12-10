@@ -34,6 +34,7 @@ function setUp(marks: boolean) {
     listWorkRepositories: () => [],
     setIssueLabelPrefix: () => "set",
     listLabeledProducts: () => [],
+    listIntakeProducts: () => ({ products: [], unreadable: [] }),
   };
   const deleteProduct = createDeleteProduct({
     repository,

@@ -32,6 +32,7 @@ describe("createListProducts", () => {
       listWorkRepositories: () => [],
       setIssueLabelPrefix: () => "set",
       listLabeledProducts: () => [],
+      listIntakeProducts: () => ({ products: [], unreadable: [] }),
     };
 
     expect(createListProducts({ repository })()).toEqual(products);
