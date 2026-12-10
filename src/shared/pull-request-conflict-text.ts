@@ -57,6 +57,42 @@ export function asksToResolveConflict(
   return entries.some((entry) => CONFLICT_ENTRY_KINDS.includes(entry.kind));
 }
 
+// 人が今頼んだ種別。サーバーの `isHumanEntryKind`(`server/domain/change-request.ts`)と同じ判断である。
+// `shared` はサーバーの層を import できないので写している。食い違わないことは、テストが種別ごとに確かめる。
+const HUMAN_ENTRY_KINDS: readonly string[] = ["screen", "conflict"];
+
+/**
+ * 並んでいる依頼が、人が今頼んだ中身(画面と端末で打った文と、衝突の解消の依頼)を持つかを答える。
+ *
+ * @param entries 並んでいる依頼の中身。
+ * @returns 人が今頼んだ中身が1件でもあれば true。
+ */
+export function holdsHumanEntry(
+  entries: readonly { readonly kind: string }[],
+): boolean {
+  return entries.some((entry) => HUMAN_ENTRY_KINDS.includes(entry.kind));
+}
+
+/**
+ * 並んでいる依頼が、ファクトリーが並べた衝突の解消のまま、今は始まらないかを答える。
+ *
+ * 人が今頼んだ中身を持つ依頼は、人が頼んだ依頼なので、始まらなくても、これには当たらない。
+ * 衝突の解消の依頼でも、頼む操作は何もしないので、ファクトリーが並べた依頼の文を、出さないためである。
+ *
+ * @param request 並んでいる依頼の、中身と、始まるか(詳細の応答の `changeRequest`)。
+ * @returns 衝突の解消を含み、人が今頼んだ中身を持たず、始まらないなら true。
+ */
+export function isAutomaticResolutionNotStarting(request: {
+  readonly entries: readonly { readonly kind: string }[];
+  readonly willStart: boolean;
+}): boolean {
+  return (
+    !request.willStart &&
+    asksToResolveConflict(request.entries) &&
+    !holdsHumanEntry(request.entries)
+  );
+}
+
 /**
  * 詳細に出す、PR の衝突の知らせを決める。
  *
@@ -64,7 +100,8 @@ export function asksToResolveConflict(
  * 調査の確認待ち(`reported`)は、PR を持たないので、出さない。
  * 衝突の解消を頼んである間(並んでいる依頼が、衝突の解消を含み、始まるとき)は、出さない。
  * 知らせの帯が、いつ始まるかを言い、実行のタブの回が、頼んだ文を出しているため。
- * ファクトリーが並べた依頼が、始まらないとき(`willStart` が偽)は、出す。始まらないことを言い、頼む操作を添える。人が頼むと、人が頼んだ依頼として始まるため。
+ * ファクトリーが並べた依頼が、始まらないとき(`isAutomaticResolutionNotStarting`)は、出す。始まらないことを言い、頼む操作を添える。人が頼むと、人が頼んだ依頼として始まるため。
+ * 人が今頼んだ中身を持つ依頼は、始まらなくても、並んでいる間は出さない。頼む操作は、人が頼んだ依頼には何もしないため。
  * 初期設定の項目は、衝突の解消を頼めないので、人が解消する文を出す。
  * 最新の実行が、衝突の解消の依頼で失敗した実行(`conflict_unsupported`)のときは、頼んでも同じ結果になるので、人が解消する文を出す。
  * `conflict_unresolved` で失敗した後は、頼み直せるので、頼む操作を出す。
@@ -94,11 +131,8 @@ export function pullRequestConflictNotice(
     return undefined;
   }
   const queued = item.changeRequest;
-  // 頼んである解消が始まるときだけ、出さない。始まらないとき(自動進行が切れているなど)は、頼む操作と一緒に出す。人が頼むと、人が頼んだ依頼になって始まる。
-  const waiting =
-    queued !== null &&
-    asksToResolveConflict(queued.entries) &&
-    !queued.willStart;
+  // ファクトリーが並べた解消が始まらないとき(自動進行が切れているなど)だけ、頼む操作と一緒に出す。人が頼むと、人が頼んだ依頼になって始まる。
+  const waiting = queued !== null && isAutomaticResolutionNotStarting(queued);
   if (queued !== null && asksToResolveConflict(queued.entries) && !waiting) {
     return undefined;
   }

@@ -3,9 +3,12 @@ import { describe, expect, test } from "bun:test";
 import {
   asksToResolveConflict as serverAsksToResolveConflict,
   CHANGE_REQUEST_ENTRY_KINDS,
+  isHumanEntryKind,
 } from "@/server/domain/change-request";
 import {
   asksToResolveConflict,
+  holdsHumanEntry,
+  isAutomaticResolutionNotStarting,
   PULL_REQUEST_CONFLICT_ASK_LABEL,
   PULL_REQUEST_CONFLICT_ROW_TEXT,
   PULL_REQUEST_CONFLICT_TITLE,
@@ -72,6 +75,87 @@ describe("asksToResolveConflict and the one of the server", () => {
   );
 });
 
+describe("holdsHumanEntry", () => {
+  test.each(["screen", "conflict"])(
+    "is true for an entry of the kind %s",
+    (kind) => {
+      expect(holdsHumanEntry([{ kind: "issue_comment" }, { kind }])).toBe(true);
+    },
+  );
+
+  test.each(["auto_conflict", "issue_comment", "review_comment", "review"])(
+    "is false for an entry of the kind %s",
+    (kind) => {
+      expect(holdsHumanEntry([{ kind }])).toBe(false);
+    },
+  );
+});
+
+describe("holdsHumanEntry and the one of the server", () => {
+  test.each(CHANGE_REQUEST_ENTRY_KINDS)(
+    "answers the same for an entry of the kind %s",
+    (kind) => {
+      expect(holdsHumanEntry([{ kind }])).toBe(isHumanEntryKind(kind));
+    },
+  );
+});
+
+describe("isAutomaticResolutionNotStarting", () => {
+  test("is true for a request that the factory queued and that does not start", () => {
+    expect(
+      isAutomaticResolutionNotStarting({
+        entries: [{ kind: "auto_conflict" }],
+        willStart: false,
+      }),
+    ).toBe(true);
+  });
+
+  test("is true when only comments are next to the entry of the factory", () => {
+    expect(
+      isAutomaticResolutionNotStarting({
+        entries: [{ kind: "auto_conflict" }, { kind: "issue_comment" }],
+        willStart: false,
+      }),
+    ).toBe(true);
+  });
+
+  test("is false when the request starts", () => {
+    expect(
+      isAutomaticResolutionNotStarting({
+        entries: [{ kind: "auto_conflict" }],
+        willStart: true,
+      }),
+    ).toBe(false);
+  });
+
+  test("is false for a request that a human asked for, even when it does not start", () => {
+    expect(
+      isAutomaticResolutionNotStarting({
+        entries: [{ kind: "conflict" }],
+        willStart: false,
+      }),
+    ).toBe(false);
+  });
+
+  test("is false when a typed entry is next to the entry of the factory", () => {
+    expect(
+      isAutomaticResolutionNotStarting({
+        entries: [{ kind: "auto_conflict" }, { kind: "screen" }],
+        willStart: false,
+      }),
+    ).toBe(false);
+  });
+
+  test("is false for a request that does not ask to resolve the conflict", () => {
+    expect(
+      isAutomaticResolutionNotStarting({
+        entries: [{ kind: "issue_comment" }],
+        willStart: false,
+      }),
+    ).toBe(false);
+  });
+});
+
 describe("pullRequestConflictNotice", () => {
   test("titles the notice of an item in review whose pull request conflicts", () => {
     expect(pullRequestConflictNotice(CONFLICTING, ASK)?.title).toBe(
@@ -128,6 +212,28 @@ describe("pullRequestConflictNotice", () => {
         ASK,
       ),
     ).toBeUndefined();
+  });
+
+  describe("a request that a human asked for, that does not start", () => {
+    // リポジトリの印は、人が頼んだ依頼も止める。ボタンは、人が頼んだ依頼には何もしない。
+    test.each<[readonly string[]]>([
+      [["conflict"]],
+      [["auto_conflict", "conflict"]],
+      [["screen", "auto_conflict"]],
+    ])("gives no notice for the entries %p", (kinds) => {
+      expect(
+        pullRequestConflictNotice(
+          {
+            ...CONFLICTING,
+            changeRequest: {
+              entries: kinds.map((kind) => ({ kind })),
+              willStart: false,
+            },
+          },
+          ASK,
+        ),
+      ).toBeUndefined();
+    });
   });
 
   describe("a request of the factory that does not start", () => {

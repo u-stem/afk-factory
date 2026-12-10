@@ -6,7 +6,10 @@
  */
 
 import { formatReleaseTime } from "@/shared/date-format";
-import { asksToResolveConflict } from "@/shared/pull-request-conflict-text";
+import {
+  holdsHumanEntry,
+  isAutomaticResolutionNotStarting,
+} from "@/shared/pull-request-conflict-text";
 
 /** GitHub のコメントの出どころの印。 */
 export const GITHUB_SOURCE_LABEL = "GitHub";
@@ -37,10 +40,6 @@ export function hasGithubEntry(
   return entries.some((entry) => entry.github !== null);
 }
 
-// 人が今頼んだ種別。サーバーの `isHumanEntryKind`(`server/domain/change-request.ts`)と同じ判断である。
-// `shared` はサーバーの層を import できないので写している。食い違わないことは、テストが種別ごとに確かめる。
-const HUMAN_ENTRY_KINDS: readonly string[] = ["screen", "conflict"];
-
 /**
  * 並んでいる依頼が、自動進行が切れているために始まらないかを答える。
  *
@@ -54,16 +53,13 @@ export function waitsForAutoRun(
   entries: readonly { readonly kind: string }[],
   autoRun: boolean | undefined,
 ): boolean {
-  return (
-    autoRun === false &&
-    !entries.some((entry) => HUMAN_ENTRY_KINDS.includes(entry.kind))
-  );
+  return autoRun === false && !holdsHumanEntry(entries);
 }
 
 /**
  * 並んでいる依頼が、始まらずに待っているとき、何を待っているかを決める。知らせの帯の文を選ぶのに使う。
  *
- * - `resolution`: 衝突の解消を含む依頼が、始まらない(`willStart` が偽)。頼む操作で始められる
+ * - `resolution`: ファクトリーが並べた衝突の解消の依頼が、始まらない(`isAutomaticResolutionNotStarting`)。頼む操作で始められる
  * - `auto_run`: 人が頼んだ中身を持たない依頼が、自動進行が切れているので始まらない(`waitsForAutoRun`)
  *
  * @param request 並んでいる依頼の、中身と、始まるか(詳細の応答の `changeRequest`)。なければ null。
@@ -78,9 +74,7 @@ export function changeRequestWaitOf(
   autoRun: boolean | undefined,
 ): "resolution" | "auto_run" | undefined {
   if (request === null) return undefined;
-  if (!request.willStart && asksToResolveConflict(request.entries)) {
-    return "resolution";
-  }
+  if (isAutomaticResolutionNotStarting(request)) return "resolution";
   return waitsForAutoRun(request.entries, autoRun) ? "auto_run" : undefined;
 }
 

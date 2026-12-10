@@ -24,6 +24,8 @@ type State = {
   readonly autoRun: boolean;
   /** 使用率、利用の上限、リポジトリの印のどれかが、人が頼んでいない作業を止めているか。 */
   readonly held?: boolean;
+  /** サーバーが決める、依頼が始まるか。省くと、中身と自動進行と止める理由から決める。 */
+  readonly willStart?: boolean;
   /** 一番新しい実行が、失敗した修正の実行のとき、その失敗の種類。 */
   readonly failure?: FailureKind;
   /** 一番新しい実行が、成功した修正の実行か。 */
@@ -71,10 +73,11 @@ function appearanceOf(state: State) {
   const entries = (state.queued ?? []).map((kind) => ({ kind }));
   // サーバーが決める(`queuedRequestWillStart`)。人が頼んだ中身を持てば始まり、持たなければ、自動進行が入っていて、止める理由がないときに始まる。
   const willStart =
-    entries.some(
+    state.willStart ??
+    (entries.some(
       (entry) => entry.kind === "screen" || entry.kind === "conflict",
     ) ||
-    (state.autoRun && state.held !== true);
+      (state.autoRun && state.held !== true));
   const request = queued ? { entries, willStart } : null;
   const row = rowNoteOf(item, 3, 0);
   return {
@@ -216,5 +219,51 @@ describe("what the screen shows while the factory resolves a conflict by itself"
         autoRun: false,
       }),
     ).toEqual({ row: "修正待ち", band: WAITING_BAND, notice: undefined });
+  });
+
+  // 止める理由が、人が頼んだ依頼にも効くとき(リポジトリの印)、人の出番には出るが、依頼を頼んだ本人に、ファクトリーが並べた依頼の文は出さない。
+  // 頼む操作は、人が頼んだ依頼には何もしない。
+  test.each<[string, readonly string[]]>([
+    ["a request that a human asked for", ["conflict"]],
+    [
+      "a request that a human asked for, over the one of the factory",
+      ["auto_conflict", "conflict"],
+    ],
+    [
+      "a typed request with the one of the factory",
+      ["screen", "auto_conflict"],
+    ],
+  ])(
+    "shows %s as an ordinary waiting request when it does not start",
+    (_case, queued) => {
+      expect(
+        appearanceOf({
+          conflicting: true,
+          queued,
+          autoRun: true,
+          willStart: false,
+        }),
+      ).toEqual({ row: "修正待ち", band: WAITING_BAND, notice: undefined });
+    },
+  );
+
+  test("shows a request that the factory queued as waiting for a person, and a request that starts as waiting for a slot", () => {
+    expect([
+      appearanceOf({
+        conflicting: true,
+        queued: ["auto_conflict"],
+        autoRun: true,
+        willStart: false,
+      }),
+      appearanceOf({
+        conflicting: true,
+        queued: ["auto_conflict"],
+        autoRun: true,
+        willStart: true,
+      }),
+    ]).toEqual([
+      { row: "修正待ち", band: NOT_STARTING_BAND, notice: "available" },
+      { row: "修正待ち", band: WAITING_BAND, notice: undefined },
+    ]);
   });
 });

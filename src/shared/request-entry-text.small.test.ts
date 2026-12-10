@@ -116,6 +116,22 @@ describe("changeRequestWaitOf", () => {
     ).toBeUndefined();
   });
 
+  test.each([
+    [["conflict"]],
+    [["auto_conflict", "conflict"]],
+    [["auto_conflict", "screen"]],
+  ])(
+    "waits for nothing when a human asked for the request %p, even when it does not start",
+    (kinds) => {
+      expect(
+        changeRequestWaitOf(
+          { entries: kinds.map((kind) => ({ kind })), willStart: false },
+          true,
+        ),
+      ).toBeUndefined();
+    },
+  );
+
   test("waits for nothing when a human asked, whatever auto run is", () => {
     expect(
       changeRequestWaitOf(
