@@ -224,6 +224,102 @@ describe("createRequestableWatcher", () => {
     expect(calls).toBe(2);
   });
 
+  test("records a task that throws before it returns a promise", async () => {
+    const failure = new Error("threw at once");
+    const logged: [string, unknown][] = [];
+    const watcher = createRequestableWatcher(
+      "do work",
+      () => {
+        throw failure;
+      },
+      (message, error) => {
+        logged.push([message, error]);
+      },
+    );
+
+    watcher.request();
+    await flush();
+
+    expect(logged).toEqual([["Failed to do work:", failure]]);
+  });
+
+  test("runs again after a task that threw before it returned a promise", async () => {
+    let calls = 0;
+    const watcher = createRequestableWatcher(
+      "do work",
+      () => {
+        calls += 1;
+        throw new Error("threw at once");
+      },
+      () => {},
+    );
+    watcher.tick();
+    await flush();
+
+    watcher.tick();
+
+    expect(calls).toBe(2);
+  });
+
+  test("runs the task of a request at once, before it returns", () => {
+    let started = false;
+    const watcher = createRequestableWatcher(
+      "do work",
+      () => {
+        started = true;
+        return Promise.resolve();
+      },
+      () => {},
+    );
+
+    watcher.request();
+
+    expect(started).toBe(true);
+  });
+
+  test("runs again after the recording of a failure threw", async () => {
+    let calls = 0;
+    const watcher = createRequestableWatcher(
+      "do work",
+      () => {
+        calls += 1;
+        return Promise.reject(new Error("failed"));
+      },
+      () => {
+        throw new Error("the log is broken");
+      },
+    );
+    watcher.tick();
+    await flush();
+
+    watcher.tick();
+
+    expect(calls).toBe(2);
+  });
+
+  test("leaves no unhandled rejection when the recording of a failure threw", async () => {
+    const unhandled: unknown[] = [];
+    const listener = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on("unhandledRejection", listener);
+    try {
+      createRequestableWatcher(
+        "do work",
+        () => Promise.reject(new Error("failed")),
+        () => {
+          throw new Error("the log is broken");
+        },
+      ).request();
+      await flush();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    } finally {
+      process.off("unhandledRejection", listener);
+    }
+
+    expect(unhandled).toEqual([]);
+  });
+
   test("records the failure with console.error by default", async () => {
     const original = console.error;
     const calls: unknown[][] = [];

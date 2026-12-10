@@ -22,10 +22,15 @@ export function createRequestableWatcher(
   let requested = false;
   const run = () => {
     running = true;
-    task()
+    // 仕事は、その場で始める。約束を返す前に投げても、失敗として扱い、`running` を立てたままにしない。
+    new Promise<void>((resolve) => {
+      resolve(task());
+    })
       .catch((error: unknown) => {
         logError(`Failed to ${label}:`, error);
       })
+      // 記録の出し先が投げても、見張りを止めず、拾われない失敗も残さない。
+      .catch(() => undefined)
       .finally(() => {
         running = false;
         if (!requested) return;
