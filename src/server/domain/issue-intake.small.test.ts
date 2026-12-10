@@ -31,8 +31,9 @@ function labeled(
   time: Date,
   actor: GithubActor | null = ME,
   label = LABEL,
+  labelUpdatedAt = time,
 ): IssueEvent {
-  return { kind: "labeled", label, at: time, actor };
+  return { kind: "labeled", label, at: time, actor, labelUpdatedAt };
 }
 
 function retitled(time: Date, actor: GithubActor | null = ME): IssueEvent {
@@ -53,9 +54,9 @@ function issue(overrides: Partial<GithubIssue> = {}): GithubIssue {
     body: "Search the posts.",
     labels: [LABEL],
     events: [labeled(at(10))],
-    eventsComplete: true,
     edits: [],
     editsTotal: 0,
+    lastEdit: null,
     ...overrides,
   };
 }
@@ -111,18 +112,38 @@ describe("judgeIssueTrust", () => {
     );
   });
 
-  test("declines an Issue whose events may hold the label event further back", () => {
-    const events = [retitled(at(11))];
+  test("declines an Issue whose label changed after the label event", () => {
+    const events = [labeled(at(10), ME, LABEL, at(10, 1))];
 
-    expect(
-      reasonOf(
-        judgeIssueTrust(
-          issue({ events, eventsComplete: false }),
-          VIEWER,
-          LABEL,
-        ),
-      ),
-    ).toBe("unverifiable");
+    expect(judgeIssueTrust(issue({ events }), VIEWER, LABEL)).toEqual({
+      trusted: false,
+      reason: "unverifiable",
+      labeledAt: at(10),
+    });
+  });
+
+  test("trusts an Issue whose label changed at the very time of the label event", () => {
+    const events = [labeled(at(10), ME, LABEL, at(10))];
+
+    expect(judgeIssueTrust(issue({ events }), VIEWER, LABEL).trusted).toBe(
+      true,
+    );
+  });
+
+  test("trusts an Issue whose label changed before the label event", () => {
+    const events = [labeled(at(10), ME, LABEL, at(8))];
+
+    expect(judgeIssueTrust(issue({ events }), VIEWER, LABEL).trusted).toBe(
+      true,
+    );
+  });
+
+  test("reports the change of the label before the actor of the event", () => {
+    const events = [labeled(at(10), OTHER_USER, LABEL, at(11))];
+
+    expect(reasonOf(judgeIssueTrust(issue({ events }), VIEWER, LABEL))).toBe(
+      "unverifiable",
+    );
   });
 
   test("declines an Issue that another user labeled", () => {
@@ -306,10 +327,155 @@ describe("judgeIssueTrust", () => {
     );
   });
 
-  test("trusts an Issue whose older events were not read once the label event is found", () => {
+  test("declines an Issue whose body another user edited just before the label", () => {
+    const edits = [edit(at(9, 55), OTHER_USER)];
+
     expect(
-      judgeIssueTrust(issue({ eventsComplete: false }), VIEWER, LABEL).trusted,
+      judgeIssueTrust(issue({ edits, editsTotal: 1 }), VIEWER, LABEL),
+    ).toEqual({
+      trusted: false,
+      reason: "edited_just_before",
+      labeledAt: at(10),
+    });
+  });
+
+  test("declines an edit at the very start of the window", () => {
+    const edits = [edit(at(9, 50), OTHER_USER)];
+
+    expect(
+      reasonOf(judgeIssueTrust(issue({ edits, editsTotal: 1 }), VIEWER, LABEL)),
+    ).toBe("edited_just_before");
+  });
+
+  test("trusts an Issue that another user edited before the window", () => {
+    const edits = [edit(at(9, 49), OTHER_USER)];
+
+    expect(
+      judgeIssueTrust(issue({ edits, editsTotal: 1 }), VIEWER, LABEL).trusted,
     ).toBe(true);
+  });
+
+  test("trusts an Issue that the viewer edited just before the label", () => {
+    const edits = [edit(at(9, 55), ME)];
+
+    expect(
+      judgeIssueTrust(issue({ edits, editsTotal: 1 }), VIEWER, LABEL).trusted,
+    ).toBe(true);
+  });
+
+  test("declines an edit just before the label whose editor is not known", () => {
+    const edits = [edit(at(9, 55), null)];
+
+    expect(
+      reasonOf(judgeIssueTrust(issue({ edits, editsTotal: 1 }), VIEWER, LABEL)),
+    ).toBe("edited_just_before");
+  });
+
+  test("reports the edit after the label before the edit just before it", () => {
+    const edits = [edit(at(11), OTHER_USER), edit(at(9, 55), OTHER_USER)];
+
+    expect(
+      reasonOf(judgeIssueTrust(issue({ edits, editsTotal: 2 }), VIEWER, LABEL)),
+    ).toBe("edited_by_other");
+  });
+
+  test("declines an Issue whose edits are cut inside the window", () => {
+    const edits = [edit(at(12), ME), edit(at(9, 55), ME)];
+
+    expect(
+      reasonOf(
+        judgeIssueTrust(issue({ edits, editsTotal: 50 }), VIEWER, LABEL),
+      ),
+    ).toBe("unverifiable");
+  });
+
+  test("declines an Issue that another user retitled just before the label", () => {
+    const events = [retitled(at(9, 55), OTHER_USER), labeled(at(10))];
+
+    expect(judgeIssueTrust(issue({ events }), VIEWER, LABEL)).toEqual({
+      trusted: false,
+      reason: "retitled_just_before",
+      labeledAt: at(10),
+    });
+  });
+
+  test("declines a retitle at the very start of the window", () => {
+    const events = [retitled(at(9, 50), OTHER_USER), labeled(at(10))];
+
+    expect(reasonOf(judgeIssueTrust(issue({ events }), VIEWER, LABEL))).toBe(
+      "retitled_just_before",
+    );
+  });
+
+  test("trusts an Issue that another user retitled before the window", () => {
+    const events = [retitled(at(9, 49), OTHER_USER), labeled(at(10))];
+
+    expect(judgeIssueTrust(issue({ events }), VIEWER, LABEL).trusted).toBe(
+      true,
+    );
+  });
+
+  test("trusts an Issue that the viewer retitled just before the label", () => {
+    const events = [retitled(at(9, 55), ME), labeled(at(10))];
+
+    expect(judgeIssueTrust(issue({ events }), VIEWER, LABEL).trusted).toBe(
+      true,
+    );
+  });
+
+  test("declines an Issue whose last edit is by another user after the label", () => {
+    const lastEdit = edit(at(11), OTHER_USER);
+
+    expect(reasonOf(judgeIssueTrust(issue({ lastEdit }), VIEWER, LABEL))).toBe(
+      "edited_by_other",
+    );
+  });
+
+  test("declines an Issue whose last edit is by another user just before the label", () => {
+    const lastEdit = edit(at(9, 55), OTHER_USER);
+
+    expect(reasonOf(judgeIssueTrust(issue({ lastEdit }), VIEWER, LABEL))).toBe(
+      "edited_just_before",
+    );
+  });
+
+  test("declines an Issue whose last edit has no known editor", () => {
+    const lastEdit = edit(at(9, 55), null);
+
+    expect(reasonOf(judgeIssueTrust(issue({ lastEdit }), VIEWER, LABEL))).toBe(
+      "edited_just_before",
+    );
+  });
+
+  test("trusts an Issue whose last edit is by the viewer", () => {
+    const lastEdit = edit(at(9, 55), ME);
+
+    expect(judgeIssueTrust(issue({ lastEdit }), VIEWER, LABEL).trusted).toBe(
+      true,
+    );
+  });
+
+  test("trusts an Issue whose last edit is by another user before the window", () => {
+    const lastEdit = edit(at(8), OTHER_USER);
+
+    expect(judgeIssueTrust(issue({ lastEdit }), VIEWER, LABEL).trusted).toBe(
+      true,
+    );
+  });
+
+  test("does not count the last edit among the records when it checks that the records reach back", () => {
+    const edits = [edit(at(12), ME), edit(at(11), ME)];
+    const lastEdit = edit(at(8), ME);
+
+    expect(
+      reasonOf(
+        judgeIssueTrust(
+          issue({ edits, editsTotal: 50, lastEdit }),
+          VIEWER,
+          LABEL,
+        ),
+      ),
+    ).toBe("unverifiable");
   });
 
   test("reports the edit before the retitle", () => {

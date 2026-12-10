@@ -22,14 +22,28 @@ import type { FieldError } from "@/server/domain/validation";
 export const ISSUE_OPEN_ITEM_LIMIT = 20;
 
 /**
+ * ラベルを付ける直前の、ほかの人の編集を疑う時間(ミリ秒)。
+ *
+ * ほかの人が編集した直後に、ラベルを付けた人は、まだ編集を読んでいないかもしれない。
+ * 画面を開いたまま、直前の編集に気づかずに付けることもある。
+ * この間に、ほかの人が本文かタイトルを変えていたら、足さない。ラベルを付け直せば、確かめ直す。
+ * これより前の編集は、読んだものとして扱う。読んでいなかった場合は、防げない。
+ * 設定にはしない。ラベルを付ける人が、確かめを外せないようにするため。
+ */
+export const ISSUE_SETTLE_WINDOW_MS = 10 * 60 * 1000;
+
+/**
  * Issue を作業項目にしなかった理由。`github_issues.decline_reason` に、この値で書く。
  *
  * - `label_missing`: 読んだ Issue に、探したラベルが付いていなかった
  * - `unverifiable`: 確かめに要る情報が、読めなかったか、足りなかった
- *   - ラベルを付けた人が分からない、付けた出来事がない、編集か出来事の履歴を読み切れていない、Issue の形が読めない
+ *   - ラベルを付けた人が分からない、付けた出来事がない、編集の履歴を読み切れていない、Issue の形が読めない
+   - 付けた後に、ラベルの名前や色や説明を変えた(ラベルの出来事が、今のラベルを指すとは限らない)
  * - `labeled_by_other`: ラベルを付けたのが、ログインしているユーザーではない
  * - `edited_by_other`: ラベルを付けた後に、ほかの人が本文を編集した
+ * - `edited_just_before`: ラベルを付ける直前(`ISSUE_SETTLE_WINDOW_MS` 以内)に、ほかの人が本文を編集した
  * - `retitled_by_other`: ラベルを付けた後に、ほかの人がタイトルを変えた
+ * - `retitled_just_before`: ラベルを付ける直前に、ほかの人がタイトルを変えた
  * - `title_empty`: 見えない文字を除いたタイトルが空である
  * - `title_too_long`: タイトルが長すぎる
  * - `body_too_long`: 本文が長すぎる
@@ -39,7 +53,9 @@ const ISSUE_DECLINE_REASONS = [
   "unverifiable",
   "labeled_by_other",
   "edited_by_other",
+  "edited_just_before",
   "retitled_by_other",
+  "retitled_just_before",
   "title_empty",
   "title_too_long",
   "body_too_long",
@@ -83,6 +99,8 @@ export type IssueEvent =
       readonly label: string;
       readonly at: Date;
       readonly actor: GithubActor | null;
+      /** ラベルを最後に変えた時刻。名前、色、説明を変えると進む。消したラベルは、出来事の時刻にする。 */
+      readonly labelUpdatedAt: Date;
     }
   | {
       readonly kind: "retitled";
@@ -110,12 +128,16 @@ export type GithubIssue = {
   readonly labels: readonly string[];
   /** ラベルを付けた出来事と、タイトルを変えた出来事。古い順に並べる。 */
   readonly events: readonly IssueEvent[];
-  /** 読んだ出来事より前に、読んでいない出来事がないか。ないときだけ true。 */
-  readonly eventsComplete: boolean;
   /** 本文の編集の記録。新しい順に並べる。 */
   readonly edits: readonly IssueEdit[];
   /** 本文の編集の記録の、GitHub が数えた総数。 */
   readonly editsTotal: number;
+  /**
+   * Issue が持つ、本文の最後の編集。編集がなければ null。
+   *
+   * 編集の記録とは別に読む。記録から編集が漏れても、見落とさないための、2つ目の確かめである。
+   */
+  readonly lastEdit: IssueEdit | null;
 };
 
 /** 形が読めなかった Issue。足さず、確かめられないものとして断る。 */
@@ -172,7 +194,9 @@ export type IssueTrust =
         | "unverifiable"
         | "labeled_by_other"
         | "edited_by_other"
+        | "edited_just_before"
         | "retitled_by_other"
+        | "retitled_just_before"
       >;
       readonly labeledAt: Date | null;
     };
@@ -184,13 +208,15 @@ function isViewer(actor: GithubActor | null, viewerId: string): boolean {
 /**
  * Issue の文を、ラベルを付けた人が読んだままの文として、信頼してよいかを決める。
  *
- * ラベルを付けた人は、描画された Issue を見て、足すと決めた人である。次の4つを、すべて満たすときだけ信頼する。
+ * ラベルを付けた人は、描画された Issue を見て、足すと決めた人である。次の条件を、すべて満たすときだけ信頼する。
  * 1. Issue に、探すラベルが付いている。問い合わせの絞り込みは信じず、答えを確かめ直す
- * 2. 探すラベルを一番新しく付けたのが、ログインしているユーザーである。Bot、アプリ、ほかのユーザー、行為者がない出来事は信頼しない
- * 3. その後に、ログインしているユーザー以外が、本文を編集していない。編集した人が分からなければ、ほかの人とみなす
- * 4. その後に、ログインしているユーザー以外が、タイトルを変えていない。タイトルの変更は、本文の編集の記録には入らないため、別に確かめる
- * 出来事と編集の記録が、読み切れていなくて、確かめに要る部分が欠けているときは、信頼しない。
- * 時刻は、ラベルを付けた時刻と同じものも「後」に数える。同じ時刻の編集の前後は、GitHub の時刻の細かさでは分からないため。
+ * 2. 探すラベルを付けた出来事の後に、そのラベルの名前、色、説明が変わっていない。変わっていれば、出来事が指すラベルが、付けたときと同じとは限らない
+ * 3. 探すラベルを一番新しく付けたのが、ログインしているユーザーである。Bot、アプリ、ほかのユーザー、行為者がない出来事は信頼しない
+ * 4. ラベルを付けた後と、付ける直前(`ISSUE_SETTLE_WINDOW_MS` 以内)に、ログインしているユーザー以外が、本文を編集していない。編集した人が分からなければ、ほかの人とみなす
+ * 5. ラベルを付けた後と、付ける直前に、ログインしているユーザー以外が、タイトルを変えていない。タイトルの変更は、本文の編集の記録には入らないため、別に確かめる
+ * 本文の編集は、編集の記録(`edits`)と、Issue が持つ最後の編集(`lastEdit`)の、両方で確かめる。
+ * 編集の記録が、読み切れていなくて、確かめに要る部分が欠けているときは、信頼しない。
+ * 時刻は、ラベルを付けた時刻と同じものも「後」に、直前の範囲の端と同じものも「直前」に数える。同じ時刻の前後は、GitHub の時刻の細かさでは分からないため。
  *
  * @param issue 読めた Issue。
  * @param viewerId ログインしているユーザーの ID(GraphQL のノードの ID)。
@@ -211,6 +237,10 @@ export function judgeIssueTrust(
     return { trusted: false, reason: "unverifiable", labeledAt: null };
   }
   const labeledAt = labeled.at;
+  // 出来事は、今のラベルを指す。ラベルを付けた後に変えたなら、付けたときのラベルと同じとは限らない。
+  if (labeled.labelUpdatedAt.getTime() > labeledAt.getTime()) {
+    return { trusted: false, reason: "unverifiable", labeledAt };
+  }
   if (labeled.actor === null) {
     return { trusted: false, reason: "unverifiable", labeledAt };
   }
@@ -218,34 +248,44 @@ export function judgeIssueTrust(
     return { trusted: false, reason: "labeled_by_other", labeledAt };
   }
   const since = labeledAt.getTime();
-  // 編集の記録は新しい順に並ぶ。後から編集した人を、先に探す。見つかれば、記録が読み切れているかによらず、信頼しない。
-  const editedByOther = issue.edits.some(
-    (edit) => edit.at.getTime() >= since && !isViewer(edit.editor, viewerId),
-  );
-  if (editedByOther) {
+  const windowStart = since - ISSUE_SETTLE_WINDOW_MS;
+  const byOther = (change: { actor: GithubActor | null }) =>
+    !isViewer(change.actor, viewerId);
+  // 本文の編集。記録に加えて、Issue が持つ最後の編集も見る。記録から漏れた編集を、見落とさないため。
+  const edits = [
+    ...issue.edits,
+    ...(issue.lastEdit === null ? [] : [issue.lastEdit]),
+  ].map((edit) => ({ at: edit.at.getTime(), actor: edit.editor }));
+  // 後から編集した人を、先に探す。見つかれば、記録が読み切れているかによらず、信頼しない。
+  if (edits.some((edit) => edit.at >= since && byOther(edit))) {
     return { trusted: false, reason: "edited_by_other", labeledAt };
   }
-  // 読んだ記録のうち一番古いものが、ラベルより前なら、その先に後の編集はない。記録の数が、総数に足りないだけでは、確かめられないとはしない。
-  const oldestEdit = issue.edits.reduce<Date | undefined>(
+  if (edits.some((edit) => edit.at >= windowStart && byOther(edit))) {
+    return { trusted: false, reason: "edited_just_before", labeledAt };
+  }
+  // 読んだ記録のうち一番古いものが、直前の範囲より前なら、その先に、確かめる範囲の編集はない。
+  // 記録の数が、総数に足りないだけでは、確かめられないとはしない。
+  const oldestEdit = issue.edits.reduce<number | undefined>(
     (oldest, edit) =>
-      oldest === undefined || edit.at.getTime() < oldest.getTime()
-        ? edit.at
+      oldest === undefined || edit.at.getTime() < oldest
+        ? edit.at.getTime()
         : oldest,
     undefined,
   );
-  const editsReachBack =
-    oldestEdit !== undefined && oldestEdit.getTime() < since;
+  const editsReachBack = oldestEdit !== undefined && oldestEdit < windowStart;
   if (issue.edits.length < issue.editsTotal && !editsReachBack) {
     return { trusted: false, reason: "unverifiable", labeledAt };
   }
-  const retitledByOther = issue.events.some(
-    (event) =>
-      event.kind === "retitled" &&
-      event.at.getTime() >= since &&
-      !isViewer(event.actor, viewerId),
-  );
-  if (retitledByOther) {
+  const retitles = issue.events
+    .filter((event) => event.kind === "retitled")
+    .map((event) => ({ at: event.at.getTime(), actor: event.actor }));
+  if (retitles.some((retitle) => retitle.at >= since && byOther(retitle))) {
     return { trusted: false, reason: "retitled_by_other", labeledAt };
+  }
+  if (
+    retitles.some((retitle) => retitle.at >= windowStart && byOther(retitle))
+  ) {
+    return { trusted: false, reason: "retitled_just_before", labeledAt };
   }
   return { trusted: true, labeledAt };
 }

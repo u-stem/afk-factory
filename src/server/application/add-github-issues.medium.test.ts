@@ -10,6 +10,7 @@ import type {
 } from "@/server/application/ports/github-issues";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { GhFailure } from "@/server/domain/gh-failure";
+import type { GithubActor } from "@/server/domain/github-comment";
 import type {
   GithubIssue,
   IssueEdit,
@@ -53,10 +54,17 @@ function at(hour: number): Date {
   return new Date(Date.UTC(2026, 11, 9, hour));
 }
 
+// ラベルを付けた出来事。ラベルは、付けた時刻から変わっていない。
+function labeledEvent(
+  label: string,
+  time: Date,
+  actor: GithubActor | null,
+): IssueEvent {
+  return { kind: "labeled", label, at: time, actor, labelUpdatedAt: time };
+}
+
 function issue(id: string, overrides: Partial<GithubIssue> = {}): GithubIssue {
-  const events: IssueEvent[] = [
-    { kind: "labeled", label: "afk-agent", at: at(10), actor: ME },
-  ];
+  const events: IssueEvent[] = [labeledEvent("afk-agent", at(10), ME)];
   return {
     readable: true,
     id,
@@ -66,9 +74,9 @@ function issue(id: string, overrides: Partial<GithubIssue> = {}): GithubIssue {
     body: `Body of ${id}`,
     labels: ["afk-agent"],
     events,
-    eventsComplete: true,
     edits: [],
     editsTotal: 0,
+    lastEdit: null,
     ...overrides,
   };
 }
@@ -271,8 +279,8 @@ describe("a trusted Issue", () => {
     addProduct("p1", [BLOG]);
     const again = issue("I_1", {
       events: [
-        { kind: "labeled", label: "afk-agent", at: at(10), actor: ME },
-        { kind: "labeled", label: "afk-agent", at: at(12), actor: ME },
+        labeledEvent("afk-agent", at(10), ME),
+        labeledEvent("afk-agent", at(12), ME),
       ],
     });
     const github = fakeGithub({
@@ -430,9 +438,7 @@ describe("routing", () => {
         labeledIssues([
           issue("I_2", {
             labels: ["shop-agent"],
-            events: [
-              { kind: "labeled", label: "shop-agent", at: at(10), actor: ME },
-            ],
+            events: [labeledEvent("shop-agent", at(10), ME)],
           }),
         ]),
       ),
@@ -451,8 +457,8 @@ describe("routing", () => {
     const both = issue("I_1", {
       labels: ["afk-agent", "shop-agent"],
       events: [
-        { kind: "labeled", label: "afk-agent", at: at(10), actor: ME },
-        { kind: "labeled", label: "shop-agent", at: at(10), actor: ME },
+        labeledEvent("afk-agent", at(10), ME),
+        labeledEvent("shop-agent", at(10), ME),
       ],
     });
     const github = fakeGithub({
@@ -642,9 +648,7 @@ describe("an Issue that is declined", () => {
     [
       "labeled by another user",
       {
-        events: [
-          { kind: "labeled", label: "afk-agent", at: at(10), actor: OTHER },
-        ],
+        events: [labeledEvent("afk-agent", at(10), OTHER)],
       },
       "labeled_by_other",
     ],
@@ -660,7 +664,7 @@ describe("an Issue that is declined", () => {
       "retitled by another user after the label",
       {
         events: [
-          { kind: "labeled", label: "afk-agent", at: at(10), actor: ME },
+          labeledEvent("afk-agent", at(10), ME),
           { kind: "retitled", at: at(11), actor: OTHER },
         ],
       },
@@ -773,8 +777,8 @@ describe("an Issue that is declined", () => {
       edits: [{ at: at(11), editor: OTHER }],
       editsTotal: 1,
       events: [
-        { kind: "labeled", label: "afk-agent", at: at(10), actor: ME },
-        { kind: "labeled", label: "afk-agent", at: at(12), actor: ME },
+        labeledEvent("afk-agent", at(10), ME),
+        labeledEvent("afk-agent", at(12), ME),
       ],
     });
 

@@ -34,12 +34,14 @@ import { runCommandResult } from "@/server/infrastructure/process/spawn-command"
 // 確かめる文と、足す文を、同じ時点の答えにするため。`gh issue list --label` と同じ `issues(labels:)` の一覧であり、検索の索引は使わない。
 // 付けたラベルは、出来事の `LabeledEvent` で、タイトルの変更は `RenamedTitleEvent` で読む。本文の編集は `userContentEdits` で読む。
 // 出来事は、古い順に並ぶ最後の100件を読む。ラベルを付けた出来事が、その中になければ、確かめられないものとして断る。
-// 編集の記録は、新しい順の先頭の100件を読む。総数が100件を超えるときは、ラベルより前まで届いているかを、domain が確かめる。
+// ラベルの出来事には、ラベルの `updatedAt` も読む。付けた後に、ラベルの名前などを変えたかを、domain が確かめる。
+// 編集の記録は、新しい順の先頭の100件を読む。総数が100件を超えるときは、ラベルの直前まで届いているかを、domain が確かめる。
+// Issue 自身の `lastEditedAt` と `editor` も読む。編集の記録から漏れた編集を、見落とさないための、2つ目の確かめである。
 // 並びは、更新が新しい順にする。ラベルを付けると更新日時が進むので、付けたばかりの Issue が先に読める。
 // 作成順にすると、開いている Issue が1回の上限を超えて続いたときに、新しく付けた Issue が、後ろに押し出されて読めない。
 // 行為者は、`__typename` と ID だけを読む。ユーザーだけが、ログインしているユーザーと同じ ID になりうる。
 const ACTOR = "actor { __typename ... on Node { id } }";
-const QUERY = `query($owner: String!, $name: String!, $label: String!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { id nameWithOwner label(name: $label) { id } issues(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number url title body labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT, RENAMED_TITLE_EVENT], last: 100) { pageInfo { hasPreviousPage } nodes { __typename ... on LabeledEvent { createdAt label { name } ${ACTOR} } ... on RenamedTitleEvent { createdAt ${ACTOR} } } } userContentEdits(first: 100) { totalCount nodes { createdAt editedAt editor { __typename ... on Node { id } } } } } } } }`;
+const QUERY = `query($owner: String!, $name: String!, $label: String!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { id nameWithOwner label(name: $label) { id } issues(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number url title body lastEditedAt editor { __typename ... on Node { id } } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT, RENAMED_TITLE_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } ... on RenamedTitleEvent { createdAt ${ACTOR} } } } userContentEdits(first: 100) { totalCount nodes { createdAt editedAt editor { __typename ... on Node { id } } } } } } } }`;
 
 // ラベルの色と説明。ファクトリーが決める固定の値で、GitHub の説明の上限(100 文字)に収める。
 const LABEL_COLOR = "0075CA";
@@ -73,8 +75,8 @@ const eventSchema = z.discriminatedUnion("__typename", [
     .object({
       __typename: z.literal("LabeledEvent"),
       createdAt: timeSchema,
-      // 消したラベルの出来事は、ラベルが null で返る。どのラベルとも違う名前にする。
-      label: z.object({ name: z.string() }).nullable(),
+      // 消したラベルの出来事は、ラベルが null で返る。どのラベルとも違う名前にし、変えた時刻は出来事の時刻にする。
+      label: z.object({ name: z.string(), updatedAt: timeSchema }).nullable(),
       actor: actorSchema,
     })
     .transform((event): IssueEvent => ({
@@ -82,6 +84,7 @@ const eventSchema = z.discriminatedUnion("__typename", [
       label: event.label?.name ?? "",
       at: event.createdAt,
       actor: event.actor,
+      labelUpdatedAt: event.label?.updatedAt ?? event.createdAt,
     })),
   z
     .object({
@@ -111,27 +114,23 @@ const editSchema = z
     editor: edit.editor,
   }));
 
-// 作業項目に結ぶ URL は、github.com の https だけを通す。画面のリンクに使うため。
-const urlSchema = z
-  .string()
-  .refine((url) => url.startsWith("https://github.com/"));
-
 // Issue の見分けと場所。ここが読めない Issue は、足さないだけでなく、断った記録も書けない。
+// URL は、作業項目に結び、画面のリンクにする。そのため、答えたリポジトリの、その番号の Issue の URL だけを通す。
 const identitySchema = z.object({
   id: z.string().regex(NODE_ID),
   number: z.number().int().positive(),
-  url: urlSchema,
+  url: z.string(),
 });
 
 // Issue の中身。ここが読めない Issue は、確かめられないものとして断る。
 const detailSchema = z.object({
   title: z.string(),
   body: z.string(),
+  // 編集のないときは、どちらも null で返る。
+  lastEditedAt: timeSchema.nullable(),
+  editor: actorSchema,
   labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
-  timelineItems: z.object({
-    pageInfo: z.object({ hasPreviousPage: z.boolean() }),
-    nodes: z.array(eventSchema),
-  }),
+  timelineItems: z.object({ nodes: z.array(eventSchema) }),
   userContentEdits: z.object({
     totalCount: z.number().int().min(0),
     nodes: z.array(editSchema),
@@ -165,12 +164,20 @@ const pageSchema = z.object({
 type Page = z.infer<typeof pageSchema>;
 
 // Issue 1つを、読めた Issue か、読めなかった Issue にする。見分けも読めなければ undefined。
-function toIssue(node: unknown): GithubIssue | UnreadableIssue | undefined {
+// `fullName` は、GitHub が答えたリポジトリの正式な表記。URL の確かめに使う。大文字と小文字は区別しない。
+function toIssue(
+  node: unknown,
+  fullName: string,
+): GithubIssue | UnreadableIssue | undefined {
   const identity = identitySchema.safeParse(node);
   if (!identity.success) return undefined;
+  const { url, number } = identity.data;
+  const expected = `https://github.com/${fullName}/issues/${number}`;
+  if (url.toLowerCase() !== expected.toLowerCase()) return undefined;
   const detail = detailSchema.safeParse(node);
   if (!detail.success) return { readable: false, ...identity.data };
-  const { title, body, labels, timelineItems, userContentEdits } = detail.data;
+  const { title, body, lastEditedAt, editor, labels, timelineItems } =
+    detail.data;
   return {
     readable: true,
     ...identity.data,
@@ -178,9 +185,9 @@ function toIssue(node: unknown): GithubIssue | UnreadableIssue | undefined {
     body,
     labels: labels.nodes.map((label) => label.name),
     events: timelineItems.nodes,
-    eventsComplete: !timelineItems.pageInfo.hasPreviousPage,
-    edits: userContentEdits.nodes,
-    editsTotal: userContentEdits.totalCount,
+    edits: detail.data.userContentEdits.nodes,
+    editsTotal: detail.data.userContentEdits.totalCount,
+    lastEdit: lastEditedAt === null ? null : { at: lastEditedAt, editor },
   };
 }
 
@@ -295,7 +302,7 @@ export function createGhIssues(options: {
           return { ok: false, failure: "gh_unexpected" };
         }
         for (const node of repository.issues.nodes) {
-          const issue = toIssue(node);
+          const issue = toIssue(node, repository.nameWithOwner);
           if (issue === undefined) skipped += 1;
           else if (!issues.has(issue.id)) issues.set(issue.id, issue);
         }

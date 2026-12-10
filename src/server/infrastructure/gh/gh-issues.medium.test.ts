@@ -107,14 +107,15 @@ function issueNode(id: string, overrides: Record<string, unknown> = {}) {
     url: `https://github.com/acme/blog/issues/7`,
     title: "Add search",
     body: "Search the posts.",
+    lastEditedAt: null,
+    editor: null,
     labels: { nodes: [{ name: "afk-agent" }] },
     timelineItems: {
-      pageInfo: { hasPreviousPage: false },
       nodes: [
         {
           __typename: "LabeledEvent",
           createdAt: "2026-12-09T10:00:00Z",
-          label: { name: "afk-agent" },
+          label: { name: "afk-agent", updatedAt: "2026-12-01T00:00:00Z" },
           actor: USER,
         },
       ],
@@ -178,12 +179,11 @@ describe("readLabeledIssues", () => {
   test("returns an Issue with the events and the edits that it was read with", async () => {
     const node = issueNode("I_1", {
       timelineItems: {
-        pageInfo: { hasPreviousPage: false },
         nodes: [
           {
             __typename: "LabeledEvent",
             createdAt: "2026-12-09T10:00:00Z",
-            label: { name: "afk-agent" },
+            label: { name: "afk-agent", updatedAt: "2026-12-01T00:00:00Z" },
             actor: USER,
           },
           {
@@ -225,6 +225,7 @@ describe("readLabeledIssues", () => {
                 label: "afk-agent",
                 at: new Date("2026-12-09T10:00:00Z"),
                 actor: { kind: "user", id: "U_me" },
+                labelUpdatedAt: new Date("2026-12-01T00:00:00Z"),
               },
               {
                 kind: "retitled",
@@ -232,7 +233,6 @@ describe("readLabeledIssues", () => {
                 actor: { kind: "user", id: "U_other" },
               },
             ],
-            eventsComplete: true,
             edits: [
               {
                 at: new Date("2026-12-09T12:00:00Z"),
@@ -240,6 +240,7 @@ describe("readLabeledIssues", () => {
               },
             ],
             editsTotal: 3,
+            lastEdit: null,
           },
         ],
       }),
@@ -366,24 +367,6 @@ describe("readLabeledIssues", () => {
     expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
   });
 
-  test("marks the events as not complete when older ones were not read", async () => {
-    const node = issueNode("I_1", {
-      timelineItems: {
-        pageInfo: { hasPreviousPage: true },
-        nodes: [],
-      },
-    });
-
-    const answer = await read([{ json: page([node]) }]);
-
-    expect(
-      answer.ok &&
-        answer.value?.issues.map(
-          (issue) => issue.readable && issue.eventsComplete,
-        ),
-    ).toEqual([false]);
-  });
-
   test.each<[string, unknown, GithubActor | null]>([
     ["a bot", { __typename: "Bot", id: "B_1" }, { kind: "other" }],
     [
@@ -398,12 +381,11 @@ describe("readLabeledIssues", () => {
     async (_case, actor, expected) => {
       const node = issueNode("I_1", {
         timelineItems: {
-          pageInfo: { hasPreviousPage: false },
           nodes: [
             {
               __typename: "LabeledEvent",
               createdAt: "2026-12-09T10:00:00Z",
-              label: { name: "afk-agent" },
+              label: { name: "afk-agent", updatedAt: "2026-12-01T00:00:00Z" },
               actor,
             },
           ],
@@ -420,7 +402,6 @@ describe("readLabeledIssues", () => {
   test("reads the label of a deleted label as a name that no label has", async () => {
     const node = issueNode("I_1", {
       timelineItems: {
-        pageInfo: { hasPreviousPage: false },
         nodes: [
           {
             __typename: "LabeledEvent",
@@ -436,6 +417,90 @@ describe("readLabeledIssues", () => {
 
     const [issue] = answer.ok ? (answer.value?.issues ?? []) : [];
     expect(issue?.readable && issue.events[0]).toMatchObject({ label: "" });
+  });
+
+  test("takes the time of a deleted label event as the time that its label changed", async () => {
+    const node = issueNode("I_1", {
+      timelineItems: {
+        nodes: [
+          {
+            __typename: "LabeledEvent",
+            createdAt: "2026-12-09T10:00:00Z",
+            label: null,
+            actor: USER,
+          },
+        ],
+      },
+    });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    const [issue] = answer.ok ? (answer.value?.issues ?? []) : [];
+    expect(issue?.readable && issue.events[0]).toMatchObject({
+      labelUpdatedAt: new Date("2026-12-09T10:00:00Z"),
+    });
+  });
+
+  test("reads the time that the label of an event changed", async () => {
+    const node = issueNode("I_1", {
+      timelineItems: {
+        nodes: [
+          {
+            __typename: "LabeledEvent",
+            createdAt: "2026-12-09T10:00:00Z",
+            label: { name: "afk-agent", updatedAt: "2026-12-09T11:00:00Z" },
+            actor: USER,
+          },
+        ],
+      },
+    });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    const [issue] = answer.ok ? (answer.value?.issues ?? []) : [];
+    expect(issue?.readable && issue.events[0]).toMatchObject({
+      labelUpdatedAt: new Date("2026-12-09T11:00:00Z"),
+    });
+  });
+
+  test("reads the last edit of the Issue and who made it", async () => {
+    const node = issueNode("I_1", {
+      lastEditedAt: "2026-12-09T09:55:00Z",
+      editor: { __typename: "User", id: "U_other" },
+    });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    const [issue] = answer.ok ? (answer.value?.issues ?? []) : [];
+    expect(issue?.readable && issue.lastEdit).toEqual({
+      at: new Date("2026-12-09T09:55:00Z"),
+      editor: { kind: "user", id: "U_other" },
+    });
+  });
+
+  test("reads a last edit whose editor is not known", async () => {
+    const node = issueNode("I_1", {
+      lastEditedAt: "2026-12-09T09:55:00Z",
+      editor: null,
+    });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    const [issue] = answer.ok ? (answer.value?.issues ?? []) : [];
+    expect(issue?.readable && issue.lastEdit).toEqual({
+      at: new Date("2026-12-09T09:55:00Z"),
+      editor: null,
+    });
+  });
+
+  test("asks for the last edit, its editor and the time that the label changed", async () => {
+    await read([{ json: page([]) }]);
+
+    const query = argsOf(1).find((arg) => arg.startsWith("query=")) ?? "";
+    expect({
+      lastEditedAt: query.includes("lastEditedAt editor {"),
+      labelUpdatedAt: query.includes("label { name updatedAt }"),
+    }).toEqual({ lastEditedAt: true, labelUpdatedAt: true });
   });
 
   test("takes the later of the time of an edit and the time that it was recorded", async () => {
@@ -487,7 +552,6 @@ describe("readLabeledIssues", () => {
   test("returns an Issue with an event of an unknown kind as unreadable", async () => {
     const node = issueNode("I_1", {
       timelineItems: {
-        pageInfo: { hasPreviousPage: false },
         nodes: [
           { __typename: "ClosedEvent", createdAt: "2026-12-09T10:00:00Z" },
         ],
@@ -507,6 +571,33 @@ describe("readLabeledIssues", () => {
     const answer = await read([{ json: page([node]) }]);
 
     expect(answer.ok && answer.value?.issues).toEqual([]);
+  });
+
+  test.each([
+    ["another repository", "https://github.com/acme/shop/issues/7"],
+    ["another owner", "https://github.com/evil/blog/issues/7"],
+    ["another number", "https://github.com/acme/blog/issues/8"],
+    ["a pull request", "https://github.com/acme/blog/pull/7"],
+    ["a trailing path", "https://github.com/acme/blog/issues/7/extra"],
+    ["a query string", "https://github.com/acme/blog/issues/7?x=1"],
+    ["a plain http scheme", "http://github.com/acme/blog/issues/7"],
+    ["a look-alike host", "https://github.com.evil.example/acme/blog/issues/7"],
+  ])("skips an Issue with a URL of %s", async (_case, url) => {
+    const node = issueNode("I_1", { url });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    expect(answer.ok && answer.value?.issues).toEqual([]);
+  });
+
+  test("accepts a URL that differs from the answered name only in case", async () => {
+    const node = issueNode("I_1", {
+      url: "https://github.com/Acme/Blog/issues/7",
+    });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    expect(answer.ok && answer.value?.issues).toHaveLength(1);
   });
 
   test("skips an Issue that cannot even be told apart, and logs how many", async () => {

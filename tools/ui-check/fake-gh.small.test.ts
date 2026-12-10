@@ -1312,14 +1312,15 @@ describe("the Issues of a repository", () => {
         url: "https://github.com/acme/blog/issues/7",
         title: "Add search",
         body: "Search the posts.",
+        lastEditedAt: null,
+        editor: null,
         labels: { nodes: [{ name: "afk-agent" }] },
         timelineItems: {
-          pageInfo: { hasPreviousPage: false },
           nodes: [
             {
               __typename: "LabeledEvent",
               createdAt: "2026-12-09T10:00:00Z",
-              label: { name: "afk-agent" },
+              label: { name: "afk-agent", updatedAt: "2026-12-09T10:00:00Z" },
               actor: { __typename: "User", id: VIEWER_USER_ID },
             },
           ],

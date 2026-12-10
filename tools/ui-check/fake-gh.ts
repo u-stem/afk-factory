@@ -999,14 +999,16 @@ export function issuesAnswer(
             url: `https://github.com/${hit.fullName}/issues/${issue.number}`,
             title: issue.title,
             body: issue.body,
+            // 見本の Issue は、一度も編集していない。ラベルも、付けた時刻から変えていない。
+            lastEditedAt: null,
+            editor: null,
             labels: { nodes: [{ name: label }] },
             timelineItems: {
-              pageInfo: { hasPreviousPage: false },
               nodes: [
                 {
                   __typename: "LabeledEvent",
                   createdAt: issue.labeledAt,
-                  label: { name: label },
+                  label: { name: label, updatedAt: issue.labeledAt },
                   actor,
                 },
               ],

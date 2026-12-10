@@ -547,7 +547,9 @@
     - `unverifiable`: 確かめに要る情報が、読めなかったか、足りなかった
     - `labeled_by_other`: ラベルを付けたのが、ログインしているユーザーではない
     - `edited_by_other`: ラベルを付けた後に、ほかの人が本文を編集した
+    - `edited_just_before`: ラベルを付ける直前に、ほかの人が本文を編集した
     - `retitled_by_other`: ラベルを付けた後に、ほかの人がタイトルを変えた
+    - `retitled_just_before`: ラベルを付ける直前に、ほかの人がタイトルを変えた
     - `title_empty`: 見えない文字を除いたタイトルが空である
     - `title_too_long`: タイトルが長すぎる
     - `body_too_long`: 本文が長すぎる
