@@ -9,6 +9,8 @@ import {
   closeFailureCodeOf,
   type ConfirmConflict,
   confirmConflictOf,
+  type ContinueConflict,
+  continueConflictOf,
   type RequestConflictReason,
   requestConflictReasonOf,
   type ResolutionConflictReason,
@@ -721,6 +723,66 @@ export async function confirmWorkItem(
       ok: false,
       reason: "conflict",
       conflict: confirmConflictOf(payload),
+    };
+  }
+  return { ok: false, reason: "server" };
+}
+
+/**
+ * 入力待ちの項目を続ける操作の結果。
+ *
+ * `invalid` は補足が決まりに合わないこと(400)、`conflict` は今の状態では続けられないこと(409)で、`conflict` の値は、サーバーが返した理由。
+ * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ */
+export type ContinueResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly ApiFieldError[];
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "conflict";
+      readonly conflict: ContinueConflict;
+    }
+  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
+
+/**
+ * 入力待ちの項目に、補足を渡して続ける。続きの実行は、実行の枠が空いたときに、ファクトリーが始める。
+ *
+ * 失敗しても例外は投げず、理由を返す。入力を残したまま、理由を出すため。
+ *
+ * @param id 作業項目の ID。
+ * @param inputRequestId 画面が見せた止まりの ID。今の止まりと違えば、サーバーは何も変えない。
+ * @param note 補足。補足なしで続けるときは空の文字列。
+ * @returns 成功か、失敗の理由。
+ */
+export async function continueWorkItem(
+  id: string,
+  inputRequestId: string,
+  note: string,
+): Promise<ContinueResult> {
+  // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+  const response = await workItems[":id"].continue
+    .$post({
+      param: { id: encodeURIComponent(id) },
+      json: { inputRequestId, note },
+    })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  // RPC の型にない状態(500、403、415 など)も届きうる。数値として比べる。
+  const status: number = response.status;
+  if (status === 204) return { ok: true };
+  if (status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 400) return readFieldErrors(response);
+  if (response.status === 409) {
+    // JSON として読めなくても、今の状態では続けられなかったものとして扱う。読み直すので、今の状態が出る。
+    const payload = await response.json().catch(() => undefined);
+    return {
+      ok: false,
+      reason: "conflict",
+      conflict: continueConflictOf(payload),
     };
   }
   return { ok: false, reason: "server" };

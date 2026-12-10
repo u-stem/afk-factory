@@ -8,6 +8,7 @@ import {
   attemptFailureOf,
   attemptFigures,
   attemptPullRequestOf,
+  continuationNoteOf,
   isAttemptExpandable,
   isAttemptOpen,
   isNewestRun,
@@ -110,6 +111,57 @@ describe("isAttemptExpandable", () => {
         "feature",
       ),
     ).toBe(true);
+  });
+
+  test("has a body to open when a run that went on after input shows its note", () => {
+    expect(
+      isAttemptExpandable(
+        {
+          result: "succeeded",
+          changeRequest: null,
+          continuesInputRequest: { id: "stop-1", note: "Keep the coupons" },
+        },
+        "feature",
+      ),
+    ).toBe(true);
+  });
+
+  test("has no body to open when a run went on without a note", () => {
+    expect(
+      isAttemptExpandable(
+        {
+          result: "succeeded",
+          changeRequest: null,
+          continuesInputRequest: { id: "stop-1", note: null },
+        },
+        "feature",
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("continuationNoteOf", () => {
+  test("gives the note the person passed on", () => {
+    expect(
+      continuationNoteOf({
+        continuesInputRequest: { id: "stop-1", note: "Keep the coupons" },
+      }),
+    ).toBe("Keep the coupons");
+  });
+
+  test.each([
+    ["a run that is not a continuation", { continuesInputRequest: null }],
+    ["a run without that field", {}],
+    [
+      "a continuation without a note",
+      { continuesInputRequest: { id: "s", note: null } },
+    ],
+    [
+      "a continuation with a blank note",
+      { continuesInputRequest: { id: "s", note: " \n" } },
+    ],
+  ])("gives nothing for %s", (_case, run) => {
+    expect(continuationNoteOf(run)).toBeUndefined();
   });
 });
 

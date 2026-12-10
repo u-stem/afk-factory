@@ -67,20 +67,38 @@ export function isAttemptOpen(
  * 回の見出しの下に、開いて見る中身があるか。
  *
  * 成功した回には、見出しより多く出すものがない。ただし、修正の実行は、頼まれたこと(`changeRequest`)を出す。
+ * 入力を受けて続けた回も、人が渡した補足があれば出す(`continuationNoteOf`)。
  * 調査の回は、成功しても開ける。ほかの種別と同じように、段階の並び(準備、調査、報告)を見せるため。
  *
  * @param run 実行の結果と、始めた修正依頼(なければ null)。
  * @param kind 作業項目の種別。
  */
 export function isAttemptExpandable(
-  run: Pick<Run, "result" | "changeRequest">,
+  run: Pick<Run, "result" | "changeRequest"> &
+    Partial<Pick<Run, "continuesInputRequest">>,
   kind: WorkItemKind,
 ): boolean {
   return (
     run.result !== "succeeded" ||
     run.changeRequest !== null ||
+    continuationNoteOf(run) !== undefined ||
     kind === "investigation"
   );
+}
+
+/**
+ * 入力を受けて続けた回に出す、人が渡した補足を決める。
+ *
+ * 補足なしで続けた回と、続きでない回には、出すものがない。
+ *
+ * @param run 回の、続きとして始まった止まりと、その補足。続きの実行でなければ null。省くと、続きの実行ではない。
+ * @returns 補足。出さないときは undefined。
+ */
+export function continuationNoteOf(
+  run: Partial<Pick<Run, "continuesInputRequest">>,
+): string | undefined {
+  const note = run.continuesInputRequest?.note ?? null;
+  return note === null || note.trim() === "" ? undefined : note;
 }
 
 /**

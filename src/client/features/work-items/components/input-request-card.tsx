@@ -1,0 +1,292 @@
+import { AnimatePresence, useIsPresent } from "motion/react";
+import { useId, useLayoutEffect, useRef } from "react";
+
+import {
+  FieldError,
+  FormAlert,
+  SaveButton,
+} from "@/client/components/form-feedback";
+import { HeightReveal } from "@/client/components/height-reveal";
+import { Phrases } from "@/client/components/phrases";
+import { StateSwap } from "@/client/components/state-swap";
+import { Label } from "@/client/components/ui/label";
+import { Textarea } from "@/client/components/ui/textarea";
+import type {
+  WorkItemDetail,
+  WorkItemStatus,
+} from "@/client/features/work-items/api/work-items-api";
+import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
+import { useInputRequestForm } from "@/client/features/work-items/hooks/use-input-request-form";
+import { answeredText } from "@/client/features/work-items/lib/input-request";
+import { isFocusLost } from "@/client/lib/main-content";
+import {
+  INPUT_REQUEST_TEXTS,
+  type InputFactRow,
+  inputFactRows,
+} from "@/shared/input-request-text";
+
+/** 詳細の応答の、入力待ちの止まり。 */
+type InputRequest = NonNullable<WorkItemDetail["inputRequest"]>;
+
+// 事実の値に出す、コードの字体の小片。検証の名前とパスは、リポジトリが書いた文なので、文字として出す。
+function Code({ children }: { children: string }) {
+  return <code className="font-mono text-[13px] break-all">{children}</code>;
+}
+
+// 事実の1行の値。値の文、コードの字体の名前、パスの並び、人の確認が要る変更の理由ごとの並び、のうち、持つものを出す。
+function FactValue({ row }: { row: InputFactRow }) {
+  return (
+    <>
+      {row.text !== "" && <span className="text-pretty">{row.text}</span>}
+      {row.code !== undefined && <Code>{row.code}</Code>}
+      {row.paths !== undefined && row.paths.length > 0 && (
+        <ul className="mt-1 grid gap-0.5">
+          {row.paths.map((path) => (
+            <li key={path}>
+              <Code>{path}</Code>
+            </li>
+          ))}
+        </ul>
+      )}
+      {row.more !== undefined && (
+        <span className="mt-1 block text-muted-foreground">{row.more}</span>
+      )}
+      {row.flags !== undefined && (
+        <ul className="grid gap-1">
+          {row.flags.map((flag) => (
+            <li key={flag.reason}>
+              <span className="text-pretty">{flag.reason}</span>
+              <ul className="mt-0.5 grid gap-0.5">
+                {flag.paths.map((path) => (
+                  <li key={path}>
+                    <Code>{path}</Code>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+// ファクトリーが確かめたこと。止まった理由、検証、回数、時間、費用、変えたファイル、人の確認が要る変更の並び。
+function Facts({ stop }: { stop: InputRequest }) {
+  const headingId = useId();
+  const rows = inputFactRows(
+    stop.failureKind,
+    stop.factsUnreadable ? null : stop.facts,
+  );
+  return (
+    <section aria-labelledby={headingId} className="mt-4">
+      <h3 id={headingId} className="text-[13px] font-medium">
+        {INPUT_REQUEST_TEXTS.factsHeading}
+      </h3>
+      <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13px] max-sm:grid-cols-1 max-sm:gap-y-0">
+        {rows.map((row) => (
+          <div key={row.label} className="contents">
+            <dt className="text-muted-foreground max-sm:mt-1.5">{row.label}</dt>
+            <dd className="min-w-0">
+              <FactValue row={row} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+// エージェントが最後に書いた文。エージェントが書いたもので、ファクトリーは確かめていない。Markdown としても、リンクとしても読まない。
+function LastMessage({ stop }: { stop: InputRequest }) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="mt-4">
+      <h3 id={headingId} className="text-[13px] font-medium">
+        {INPUT_REQUEST_TEXTS.messageHeading}
+      </h3>
+      <p className="mt-0.5 text-xs text-muted-foreground text-pretty">
+        {INPUT_REQUEST_TEXTS.messageNote}
+      </p>
+      {stop.agentMessage === null ? (
+        <p className="mt-2 text-[13px] text-muted-foreground text-pretty">
+          {INPUT_REQUEST_TEXTS.messageGone}
+        </p>
+      ) : (
+        <>
+          {stop.agentMessageTruncated && (
+            <p className="mt-2 text-xs text-muted-foreground text-pretty">
+              {INPUT_REQUEST_TEXTS.messageTruncated}
+            </p>
+          )}
+          <p className="mt-2 rounded-md border border-border bg-background px-3 py-2 text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
+            <Phrases text={stop.agentMessage} />
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+// 補足を入れて「続ける」を押すフォーム。補足は任意で、上限は書かない。
+function NoteForm({ itemId, stop }: { itemId: string; stop: InputRequest }) {
+  const form = useInputRequestForm(itemId, stop);
+  // 修正依頼のダイアログと同じく、⌘ + Enter(Apple 以外は Ctrl + Enter)で送る。変換中の Enter は、送らない。
+  const handleKeyDown = useFormShortcuts(undefined, () => {
+    void form.submit();
+  });
+  const id = useId();
+  const fieldId = `${id}-note`;
+  const errorId = `${id}-note-error`;
+  const { errors } = form;
+  return (
+    <form
+      className="mt-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.submit();
+      }}
+      onKeyDown={handleKeyDown}
+    >
+      <div className="grid gap-2">
+        <Label htmlFor={fieldId}>
+          <span>
+            {INPUT_REQUEST_TEXTS.noteHeading}
+            <span className="font-normal text-muted-foreground">（任意）</span>
+          </span>
+        </Label>
+        <Textarea
+          id={fieldId}
+          ref={form.textarea}
+          value={form.note}
+          onChange={(event) => form.setNote(event.target.value)}
+          aria-invalid={errors.fields.note !== undefined || undefined}
+          aria-describedby={
+            errors.fields.note === undefined ? undefined : errorId
+          }
+          className="max-h-[min(24rem,45dvh)] min-h-24"
+        />
+      </div>
+      <FieldError id={errorId} message={errors.fields.note} />
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 text-sm max-sm:basis-full">
+          <FormAlert message={errors.form} failures={form.failures} />
+        </div>
+        <SaveButton
+          label="続ける"
+          pendingText="送信中"
+          saving={form.saving}
+          pending={form.pending}
+        />
+      </div>
+    </form>
+  );
+}
+
+// 答えた後の表示。受け取ったことと、送った補足を、読み取りだけで出す。
+function Answered({ stop }: { stop: InputRequest }) {
+  const hasNote = stop.note !== null && stop.note.trim() !== "";
+  return (
+    <div className="mt-4">
+      <p className="text-[13px] text-pretty">
+        <Phrases text={answeredText(stop.note)} />
+      </p>
+      {hasNote && (
+        <div className="mt-2 border-l-2 border-border pl-3 dark:border-muted-foreground/30">
+          <p className="text-xs text-muted-foreground">
+            {INPUT_REQUEST_TEXTS.noteHeading}
+          </p>
+          <p className="mt-0.5 text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
+            <Phrases text={stop.note ?? ""} />
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// カードの中身。止まりが替わったら、事実、最後の文、補足をまとめて置き換える。
+function CardBody({ itemId, stop }: { itemId: string; stop: InputRequest }) {
+  const headingId = useId();
+  const present = useIsPresent();
+  const sectionRef = useRef<HTMLElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const lastState = useRef(stop.state);
+  // 答えて、フォームが「受け取りました」に替わったら、押したボタンが消えている。フォーカスが行き場を失っていれば、カードの先頭へ移す。
+  // 置き換えた描画の直後に調べる。前の中身は、置き換えた時点で外れているため。
+  useLayoutEffect(() => {
+    if (lastState.current === stop.state) return;
+    lastState.current = stop.state;
+    const active = document.activeElement;
+    if (isFocusLost(active) || sectionRef.current?.contains(active) === true) {
+      headingRef.current?.focus();
+    }
+  }, [stop.state]);
+  return (
+    // 回の並びとの間(pb-9)は、高さが動く箱の外に持たせる。知らせの帯と同じにする。
+    <div className="pb-9">
+      <section
+        ref={sectionRef}
+        aria-labelledby={headingId}
+        aria-hidden={present ? undefined : true}
+        inert={!present}
+        className="rounded-lg border border-border bg-muted/40 px-4 py-4 text-sm"
+      >
+        {/* 答えた後にフォーカスを受けるので、Tab では止まらないフォーカスの先にする。 */}
+        <h2
+          ref={headingRef}
+          id={headingId}
+          tabIndex={-1}
+          className="font-medium outline-none"
+        >
+          入力待ち
+        </h2>
+        <StateSwap swapKey={stop.id}>
+          <Facts stop={stop} />
+          <LastMessage stop={stop} />
+          {/* 答えたかで、フォームと答えた後の表示を、その場で置き換える。高さは外の `HeightReveal` が動かす。 */}
+          <StateSwap swapKey={stop.state}>
+            {stop.state === "unanswered" ? (
+              <NoteForm itemId={itemId} stop={stop} />
+            ) : (
+              <Answered stop={stop} />
+            )}
+          </StateSwap>
+        </StateSwap>
+      </section>
+    </div>
+  );
+}
+
+/**
+ * 実行のタブの、入力待ちのカード。止まった項目に、ファクトリーが確かめたことと、エージェントが最後に書いた文を見せ、補足を受けて「続ける」。
+ *
+ * 知らせの帯の下、回の並びの上に置く。入力待ちの項目だけに出し、読み直しで止まりが消えたときは、高さごと消える。
+ * 3つの欄を並べる。確かめたこと(`inputFactRows`)、エージェントが最後に書いた文(平文。ファクトリーは確かめていない)、補足(任意)である。
+ * 答えた後は、フォームを「受け取りました」と、送った補足の読み取りに替える。トーストは出さない。押したボタンが消えるので、フォーカスをカードの先頭へ移す。
+ * 画面を開いたときと読み直したときは、変わっていないカードを動かさない。
+ * 読み上げの領域(`aria-live`)にはしない。知らせの帯と同じく、戻ったときに見れば足りるため。
+ *
+ * @param itemId 作業項目の ID。
+ * @param status 作業項目の状態。入力待ちでなければ、カードを出さない。
+ * @param stop 開いた止まり。なければ、カードを出さない。
+ */
+export function InputRequestCard({
+  itemId,
+  status,
+  stop,
+}: {
+  itemId: string;
+  status: WorkItemStatus;
+  stop: InputRequest | null;
+}) {
+  return (
+    <AnimatePresence initial={false}>
+      {status === "awaiting_input" && stop !== null && (
+        <HeightReveal key="input-request">
+          <CardBody itemId={itemId} stop={stop} />
+        </HeightReveal>
+      )}
+    </AnimatePresence>
+  );
+}
