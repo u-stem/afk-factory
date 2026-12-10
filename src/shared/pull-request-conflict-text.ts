@@ -62,8 +62,9 @@ export function asksToResolveConflict(
  *
  * 衝突の印は、取り込みの回の終わりにしか外れない。PR の確認待ち(`in_review`)を離れた項目には、印が残っていても出さない。
  * 調査の確認待ち(`reported`)は、PR を持たないので、出さない。
- * 衝突の解消を頼んである間(並んでいる依頼が、衝突の解消を含むとき)は、出さない。
+ * 衝突の解消を頼んである間(並んでいる依頼が、衝突の解消を含み、始まるとき)は、出さない。
  * 知らせの帯が、いつ始まるかを言い、実行のタブの回が、頼んだ文を出しているため。
+ * ファクトリーが並べた依頼が、始まらないとき(`willStart` が偽)は、出す。始まらないことを言い、頼む操作を添える。人が頼むと、人が頼んだ依頼として始まるため。
  * 初期設定の項目は、衝突の解消を頼めないので、人が解消する文を出す。
  * 最新の実行が、衝突の解消の依頼で失敗した実行(`conflict_unsupported`)のときは、頼んでも同じ結果になるので、人が解消する文を出す。
  * `conflict_unresolved` で失敗した後は、頼み直せるので、頼む操作を出す。
@@ -79,6 +80,7 @@ export function pullRequestConflictNotice(
     readonly pullRequestConflicting: boolean;
     readonly changeRequest: {
       readonly entries: readonly { readonly kind: string }[];
+      readonly willStart: boolean;
     } | null;
     readonly run: {
       readonly originRunId: string | null;
@@ -91,10 +93,13 @@ export function pullRequestConflictNotice(
   if (item.status !== "in_review" || !item.pullRequestConflicting) {
     return undefined;
   }
-  if (
-    item.changeRequest !== null &&
-    asksToResolveConflict(item.changeRequest.entries)
-  ) {
+  const queued = item.changeRequest;
+  // 頼んである解消が始まるときだけ、出さない。始まらないとき(自動進行が切れているなど)は、頼む操作と一緒に出す。人が頼むと、人が頼んだ依頼になって始まる。
+  const waiting =
+    queued !== null &&
+    asksToResolveConflict(queued.entries) &&
+    !queued.willStart;
+  if (queued !== null && asksToResolveConflict(queued.entries) && !waiting) {
     return undefined;
   }
   const title = PULL_REQUEST_CONFLICT_TITLE;
@@ -119,7 +124,9 @@ export function pullRequestConflictNotice(
   }
   return {
     title,
-    detail: `このままではマージできません。${ask}と、ファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub か手元で解消して push することもできます。`,
+    detail: waiting
+      ? `このままではマージできません。並べてある衝突の解消は、今は始まりません。${ask}と、実行の枠が空いたときに始めます。GitHub か手元で解消して push することもできます。`
+      : `このままではマージできません。${ask}と、ファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub か手元で解消して push することもできます。`,
     resolution: "available",
   };
 }

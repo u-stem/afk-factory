@@ -93,7 +93,10 @@ describe("pullRequestConflictNotice", () => {
 
   test("lets the item ask when the queued request has no conflict entry", () => {
     const notice = pullRequestConflictNotice(
-      { ...CONFLICTING, changeRequest: { entries: [{ kind: "screen" }] } },
+      {
+        ...CONFLICTING,
+        changeRequest: { entries: [{ kind: "screen" }], willStart: true },
+      },
       ASK,
     );
 
@@ -105,7 +108,7 @@ describe("pullRequestConflictNotice", () => {
       pullRequestConflictNotice(
         {
           ...CONFLICTING,
-          changeRequest: { entries: [{ kind: "conflict" }] },
+          changeRequest: { entries: [{ kind: "conflict" }], willStart: true },
         },
         ASK,
       ),
@@ -119,11 +122,48 @@ describe("pullRequestConflictNotice", () => {
           ...CONFLICTING,
           changeRequest: {
             entries: [{ kind: "screen" }, { kind: "conflict" }],
+            willStart: true,
           },
         },
         ASK,
       ),
     ).toBeUndefined();
+  });
+
+  describe("a request of the factory that does not start", () => {
+    const WAITING = {
+      ...CONFLICTING,
+      changeRequest: {
+        entries: [{ kind: "auto_conflict" }],
+        willStart: false,
+      },
+    };
+
+    test("gives the notice with the button, because the person can ask", () => {
+      expect(pullRequestConflictNotice(WAITING, ASK)?.resolution).toBe(
+        "available",
+      );
+    });
+
+    test("says that the queued resolution does not start now, and what asking does", () => {
+      expect(pullRequestConflictNotice(WAITING, ASK)?.detail).toBe(
+        "このままではマージできません。並べてある衝突の解消は、今は始まりません。「衝突の解消を頼む」を押すと、実行の枠が空いたときに始めます。GitHub か手元で解消して push することもできます。",
+      );
+    });
+
+    test("tells an item of the setup to solve it by hand, as before", () => {
+      expect(
+        pullRequestConflictNotice({ ...WAITING, kind: "setup" }, ASK)
+          ?.resolution,
+      ).toBe("manual");
+    });
+
+    test("tells a conflict that the factory cannot resolve to solve it by hand", () => {
+      expect(
+        pullRequestConflictNotice({ ...WAITING, run: FAILED_REVISION }, ASK)
+          ?.resolution,
+      ).toBe("manual");
+    });
   });
 
   test("tells an item of the setup to solve the conflict by hand", () => {

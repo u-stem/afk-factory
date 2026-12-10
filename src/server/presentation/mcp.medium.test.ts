@@ -108,6 +108,7 @@ beforeEach(async () => {
       holds: createCommentIntakeHolds(),
       conflicts: pullRequestConflicts,
       backoff: createCommentIntakeBackoff(),
+      automatedIdle: () => undefined,
       clock: systemClock,
     }),
     listRuns: createListRuns({

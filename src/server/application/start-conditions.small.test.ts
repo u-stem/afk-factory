@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import {
   automatedWorkIdle,
+  queuedRequestWillStart,
   usageIdle,
 } from "@/server/application/start-conditions";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
@@ -115,4 +116,64 @@ describe("automatedWorkIdle", () => {
       "usage_limited",
     );
   });
+});
+
+describe("queuedRequestWillStart", () => {
+  const AUTO = [{ kind: "auto_conflict" }] as const;
+
+  test("starts a request of the factory when nothing holds it", () => {
+    expect(
+      queuedRequestWillStart({
+        entries: AUTO,
+        automatedIdle: undefined,
+        accessBlocked: false,
+      }),
+    ).toBe(true);
+  });
+
+  test.each(["auto_run_off", "usage_limited", "usage_threshold"] as const)(
+    "does not start a request of the factory while %s",
+    (automatedIdle) => {
+      expect(
+        queuedRequestWillStart({
+          entries: AUTO,
+          automatedIdle,
+          accessBlocked: false,
+        }),
+      ).toBe(false);
+    },
+  );
+
+  test("does not start a request of the factory while the repository cannot be used", () => {
+    expect(
+      queuedRequestWillStart({
+        entries: AUTO,
+        automatedIdle: undefined,
+        accessBlocked: true,
+      }),
+    ).toBe(false);
+  });
+
+  test("does not start a request of GitHub comments while auto run is off", () => {
+    expect(
+      queuedRequestWillStart({
+        entries: [{ kind: "issue_comment" }],
+        automatedIdle: "auto_run_off",
+        accessBlocked: false,
+      }),
+    ).toBe(false);
+  });
+
+  test.each(["screen", "conflict"] as const)(
+    "starts a request that holds an entry %s whatever holds the automatic work",
+    (kind) => {
+      expect(
+        queuedRequestWillStart({
+          entries: [...AUTO, { kind }],
+          automatedIdle: "usage_threshold",
+          accessBlocked: true,
+        }),
+      ).toBe(true);
+    },
+  );
 });

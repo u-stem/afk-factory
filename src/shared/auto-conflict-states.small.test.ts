@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { FailureKind, WorkItemKind } from "@/shared/api-types";
 import { pullRequestConflictNotice } from "@/shared/pull-request-conflict-text";
-import { waitsForAutoRun } from "@/shared/request-entry-text";
+import { changeRequestWaitOf } from "@/shared/request-entry-text";
 import { rowNoteOf, stallBandTextOf } from "@/shared/run-labels";
 
 // ファクトリーが自分で衝突の解消を並べるときの、画面の見え方。
@@ -14,8 +14,7 @@ const ASK = "「衝突の解消を頼む」を押す";
 const CONFLICT_ROW = "衝突しています";
 const WAITING_BAND = "実行の枠が空いたら、修正を始めます";
 const FAILED_BAND = "修正できませんでした。PR は、依頼の前のままです";
-const AUTO_RUN_BAND =
-  "自動進行が切れているため、まだ始めません。自動進行を入れるか、画面から修正依頼か質問を足すと、始めます";
+const NOT_STARTING_BAND = "ファクトリーが並べた衝突の解消は、今は始まりません";
 
 type State = {
   readonly kind?: WorkItemKind;
@@ -23,6 +22,8 @@ type State = {
   /** 並んでいる依頼の中身の種別。並んでいなければ undefined。 */
   readonly queued?: readonly string[];
   readonly autoRun: boolean;
+  /** 使用率、利用の上限、リポジトリの印のどれかが、人が頼んでいない作業を止めているか。 */
+  readonly held?: boolean;
   /** 一番新しい実行が、失敗した修正の実行のとき、その失敗の種類。 */
   readonly failure?: FailureKind;
   /** 一番新しい実行が、成功した修正の実行か。 */
@@ -68,14 +69,20 @@ function appearanceOf(state: State) {
     pullRequestConflicting: state.conflicting,
   };
   const entries = (state.queued ?? []).map((kind) => ({ kind }));
+  // サーバーが決める(`queuedRequestWillStart`)。人が頼んだ中身を持てば始まり、持たなければ、自動進行が入っていて、止める理由がないときに始まる。
+  const willStart =
+    entries.some(
+      (entry) => entry.kind === "screen" || entry.kind === "conflict",
+    ) ||
+    (state.autoRun && state.held !== true);
+  const request = queued ? { entries, willStart } : null;
   const row = rowNoteOf(item, 3, 0);
   return {
     row: row?.kind === "pull_request" ? row.after : undefined,
     band: stallBandTextOf(
       {
         ...item,
-        changeRequestWaitsForAutoRun:
-          queued && waitsForAutoRun(entries, state.autoRun),
+        changeRequestWait: changeRequestWaitOf(request, state.autoRun),
       },
       0,
     ),
@@ -84,7 +91,7 @@ function appearanceOf(state: State) {
         status: item.status,
         kind: item.kind,
         pullRequestConflicting: state.conflicting,
-        changeRequest: queued ? { entries } : null,
+        changeRequest: request,
         run,
       },
       ASK,
@@ -145,7 +152,7 @@ describe("what the screen shows while the factory resolves a conflict by itself"
       "manual",
     ],
     [
-      "a human pushed the head, the base is not the default, or the limit is reached",
+      "the factory does not queue it: a human pushed the head, the base is not the default, or the limit is reached",
       { conflicting: true, autoRun: true },
       "available",
     ],
@@ -169,15 +176,31 @@ describe("what the screen shows while the factory resolves a conflict by itself"
     });
   });
 
-  test("shows a request that waits for auto run, after auto run was switched off", () => {
-    expect(
-      appearanceOf({
+  // 並べた依頼が始まらないときは、帯が始まらないと言い、知らせが頼む操作を出す。人が頼むと、人が頼んだ依頼になって始まる。
+  test.each<[string, State]>([
+    [
+      "auto run was switched off",
+      { conflicting: true, queued: ["auto_conflict"], autoRun: false },
+    ],
+    [
+      "the usage holds the work back",
+      {
         conflicting: true,
         queued: ["auto_conflict"],
-        autoRun: false,
-      }),
-    ).toEqual({ row: "修正待ち", band: AUTO_RUN_BAND, notice: undefined });
-  });
+        autoRun: true,
+        held: true,
+      },
+    ],
+  ])(
+    "shows the row, the band and the notice with the button when %s",
+    (_case, state) => {
+      expect(appearanceOf(state)).toEqual({
+        row: "修正待ち",
+        band: NOT_STARTING_BAND,
+        notice: "available",
+      });
+    },
+  );
 
   test("shows a request that a human asked for as waiting, even while auto run is off", () => {
     expect(

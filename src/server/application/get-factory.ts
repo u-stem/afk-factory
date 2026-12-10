@@ -30,7 +30,10 @@ import {
   startBlockKind,
   type StartBlocks,
 } from "@/server/application/start-blocks";
-import { automatedWorkIdle } from "@/server/application/start-conditions";
+import {
+  automatedWorkIdle,
+  queuedRequestWillStart,
+} from "@/server/application/start-conditions";
 import type {
   StartIdleReason,
   StartState,
@@ -39,7 +42,6 @@ import type { TickSchedule } from "@/server/application/tick-schedule";
 import {
   asksToResolveConflict,
   isFactoryEntryKind,
-  isHumanEntryKind,
 } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
@@ -261,9 +263,8 @@ export function createGetFactory(deps: {
   }
 
   // 衝突の解消の依頼が、この PR に並んでいて、始まるか。始まる依頼は、解消を待てばよいので、人の出番にしない。
-  // 人が頼んだ中身を持てば、自動進行にも使用率にもよらず始まる。利用の上限が解けるのを待つ依頼も、人が頼んだものなので、始まるものとして数える。
-  // ファクトリーが並べた依頼(`auto_conflict`)だけなら、人が頼んでいない作業の決め(`automatedWorkIdle`)に従う。
-  // 自動進行が切れているか、使用率が高いか、利用の上限か、リポジトリを使えない印があれば、いつ始まるか分からないので、始まらないものとして数える。
+  // 始まるかは、詳細の衝突の知らせと同じ関数(`queuedRequestWillStart`)で決める。
+  // 自動進行が切れているか、使用率が高いか、利用の上限か、リポジトリを使えない印があれば、人が頼んでいない依頼は、いつ始まるか分からない。
   function resolutionWillStart(
     workItemId: string,
     originRunId: string,
@@ -276,14 +277,12 @@ export function createGetFactory(deps: {
     ) {
       return false;
     }
-    if (queued.entries.some((entry) => isHumanEntryKind(entry.kind))) {
-      return true;
-    }
     const block = deps.blocks.get(workItemId);
-    return (
-      automatedIdle === undefined &&
-      (block === undefined || startBlockKind(block) !== "access")
-    );
+    return queuedRequestWillStart({
+      entries: queued.entries,
+      automatedIdle,
+      accessBlocked: block !== undefined && startBlockKind(block) === "access",
+    });
   }
 
   // 答えだけで終えた修正の実行のうち、人の出番にするもの。

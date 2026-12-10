@@ -158,6 +158,26 @@ describe("rowNoteOf", () => {
   });
 
   describe("an item in review with a change request", () => {
+    test("adds that a request waiting to resolve the conflict waits, as a queued one does", () => {
+      const waiting = {
+        ...item("in_review", {
+          run: {
+            ...RUN,
+            result: "succeeded" as const,
+            prNumber: 34,
+            prUrl: "https://github.com/example/repo/pull/34",
+          },
+          changeRequestQueued: true,
+          pullRequestConflicting: true,
+        }),
+        changeRequestWait: "resolution" as const,
+      };
+
+      expect(rowNoteOf(waiting, 2, NOW_MS)).toMatchObject({
+        after: "修正待ち",
+      });
+    });
+
     const REVIEWED = {
       ...RUN,
       result: "succeeded" as const,
@@ -755,11 +775,24 @@ describe("revisionStateOf", () => {
         {
           status: "in_review",
           changeRequestQueued: true,
-          changeRequestWaitsForAutoRun: true,
+          changeRequestWait: "auto_run",
         },
         REVISION,
       ),
     ).toBe("waiting_auto_run");
+  });
+
+  test("is waiting for the resolution while a request of the factory waits to resolve the conflict", () => {
+    expect(
+      revisionStateOf(
+        {
+          status: "in_review",
+          changeRequestQueued: true,
+          changeRequestWait: "resolution",
+        },
+        REVISION,
+      ),
+    ).toBe("waiting_resolution");
   });
 
   test("is queued when the request does not wait for auto run", () => {
@@ -768,7 +801,7 @@ describe("revisionStateOf", () => {
         {
           status: "in_review",
           changeRequestQueued: true,
-          changeRequestWaitsForAutoRun: false,
+          changeRequestWait: undefined,
         },
         REVISION,
       ),
@@ -816,6 +849,10 @@ describe("revisionNoticeText", () => {
       "waiting_auto_run",
       "自動進行が切れているため、まだ始めません。自動進行を入れるか、画面から修正依頼か質問を足すと、始めます",
     ],
+    [
+      "waiting_resolution",
+      "ファクトリーが並べた衝突の解消は、今は始まりません",
+    ],
     ["failed", "修正できませんでした。PR は、依頼の前のままです"],
   ] as const)("says what happens next (%s)", (state, text) => {
     expect(revisionNoticeText(state)).toBe(text);
@@ -849,11 +886,23 @@ describe("stallBandTextOf", () => {
       stallBandTextOf(
         {
           ...item("in_review", { changeRequestQueued: true }),
-          changeRequestWaitsForAutoRun: true,
+          changeRequestWait: "auto_run",
         },
         NOW_MS,
       ),
     ).toBe(revisionNoticeText("waiting_auto_run"));
+  });
+
+  test("is the notice of the waiting resolution for a request of the factory that does not start", () => {
+    expect(
+      stallBandTextOf(
+        {
+          ...item("in_review", { changeRequestQueued: true }),
+          changeRequestWait: "resolution",
+        },
+        NOW_MS,
+      ),
+    ).toBe(revisionNoticeText("waiting_resolution"));
   });
 
   test("is the notice of a failed revision for an item in review", () => {

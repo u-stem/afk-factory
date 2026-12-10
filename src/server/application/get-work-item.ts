@@ -9,7 +9,14 @@ import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
-import type { StartBlocks } from "@/server/application/start-blocks";
+import {
+  startBlockKind,
+  type StartBlocks,
+} from "@/server/application/start-blocks";
+import {
+  type automatedWorkIdle,
+  queuedRequestWillStart,
+} from "@/server/application/start-conditions";
 import type { ChangeRequestEntry } from "@/server/domain/change-request";
 import type { CommentIntakeState } from "@/server/domain/comment-intake";
 import type { ExtensionIssues } from "@/server/domain/extension-issue";
@@ -30,10 +37,14 @@ export type WorkItemDetail = WorkItem & {
   readonly extensionIssues: ExtensionIssues | null;
   /** 進行中か一時停止から中止したか(`isCanceledMidRun`。PR を作る側の最新の実行で決める)。画面が、プロダクトとリポジトリを変えられないかを決めるのに使う。 */
   readonly canceledMidRun: boolean;
-  /** 並んでいる修正依頼(実行を始めていない、取り下げていない依頼)。なければ null。 */
+  /**
+   * 並んでいる修正依頼(実行を始めていない、取り下げていない依頼)。なければ null。
+   * `willStart` は、今の状態で始まるか(`queuedRequestWillStart`)。画面と CLI が、衝突の知らせを、頼む操作と一緒に出すかを決めるのに使う。MCP の入口には出さない。
+   */
   readonly changeRequest: {
     readonly entries: readonly ChangeRequestEntry[];
     readonly requestedAt: Date;
+    readonly willStart: boolean;
   } | null;
   /**
    * GitHub のコメントの受け取りの状態。確認待ちで、初期設定でなく、PR を持つ項目だけが持つ。ほかは null。
@@ -57,6 +68,11 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly pullRequestConflicting: boolean;
 };
+
+// リポジトリを使ってはいけない印が付いているか。
+function isAccessBlocked(block: ReturnType<StartBlocks["get"]>): boolean {
+  return block !== undefined && startBlockKind(block) === "access";
+}
 
 export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
 
@@ -83,6 +99,8 @@ export function createGetWorkItem(deps: {
   readonly conflicts: Pick<PullRequestConflicts, "has">;
   /** 問い合わせの回数の上限に当たったために、問い合わせを控えている時刻。 */
   readonly backoff: Pick<CommentIntakeBackoff, "untilMs">;
+  /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。始められれば undefined。 */
+  readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
   readonly clock: Clock;
 }): GetWorkItem {
   return (id) => {
@@ -119,7 +137,15 @@ export function createGetWorkItem(deps: {
       changeRequest:
         queued === undefined
           ? null
-          : { entries: queued.entries, requestedAt: queued.requestedAt },
+          : {
+              entries: queued.entries,
+              requestedAt: queued.requestedAt,
+              willStart: queuedRequestWillStart({
+                entries: queued.entries,
+                automatedIdle: deps.automatedIdle(),
+                accessBlocked: isAccessBlocked(deps.blocks.get(id)),
+              }),
+            },
       commentIntake,
       commentIntakeResumesAtMs,
       confirmRunId: confirmableRunId({ item, latestRun }) ?? null,

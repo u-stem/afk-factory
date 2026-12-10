@@ -6,6 +6,7 @@
  */
 
 import { formatReleaseTime } from "@/shared/date-format";
+import { asksToResolveConflict } from "@/shared/pull-request-conflict-text";
 
 /** GitHub のコメントの出どころの印。 */
 export const GITHUB_SOURCE_LABEL = "GitHub";
@@ -57,6 +58,30 @@ export function waitsForAutoRun(
     autoRun === false &&
     !entries.some((entry) => HUMAN_ENTRY_KINDS.includes(entry.kind))
   );
+}
+
+/**
+ * 並んでいる依頼が、始まらずに待っているとき、何を待っているかを決める。知らせの帯の文を選ぶのに使う。
+ *
+ * - `resolution`: 衝突の解消を含む依頼が、始まらない(`willStart` が偽)。頼む操作で始められる
+ * - `auto_run`: 人が頼んだ中身を持たない依頼が、自動進行が切れているので始まらない(`waitsForAutoRun`)
+ *
+ * @param request 並んでいる依頼の、中身と、始まるか(詳細の応答の `changeRequest`)。なければ null。
+ * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined。
+ * @returns 待っているもの。待っていなければ undefined。
+ */
+export function changeRequestWaitOf(
+  request: {
+    readonly entries: readonly { readonly kind: string }[];
+    readonly willStart: boolean;
+  } | null,
+  autoRun: boolean | undefined,
+): "resolution" | "auto_run" | undefined {
+  if (request === null) return undefined;
+  if (!request.willStart && asksToResolveConflict(request.entries)) {
+    return "resolution";
+  }
+  return waitsForAutoRun(request.entries, autoRun) ? "auto_run" : undefined;
 }
 
 /**

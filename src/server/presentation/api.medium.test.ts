@@ -233,6 +233,7 @@ beforeEach(() => {
       holds: createCommentIntakeHolds(),
       conflicts: pullRequestConflicts,
       backoff: createCommentIntakeBackoff(),
+      automatedIdle: () => undefined,
       clock: systemClock,
     }),
     updateWorkItem: createUpdateWorkItem({

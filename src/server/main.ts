@@ -43,6 +43,7 @@ import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
+import { livePausedRuns } from "@/server/application/paused-runs";
 import { createPostGithubReplies } from "@/server/application/post-github-replies";
 import { createProductExtensionChecks } from "@/server/application/product-extension-checks";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
@@ -71,6 +72,7 @@ import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
 import { createStartBlocks } from "@/server/application/start-blocks";
+import { automatedWorkIdle } from "@/server/application/start-conditions";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
 import { createStartState } from "@/server/application/start-state";
 import { createKeepAwake } from "@/server/application/stay-awake";
@@ -708,6 +710,16 @@ const setProductExtension = createSetProductExtension({
   blocks,
   onMayStart: startSoon,
 });
+// 人が頼んでいない作業を、今は始められない理由。詳細の衝突の知らせが、並んでいる依頼が始まるかを決めるのに使う。
+// 着手の確かめと、人の出番が使うのと同じ決め(`automatedWorkIdle`)である。
+function automatedIdle() {
+  return automatedWorkIdle({
+    rateLimit: factoryStatus.lastRateLimit(),
+    settings: settingsRepository.get(),
+    paused: livePausedRuns({ runs: runRepository, workItems: repository }),
+    now: systemClock.now(),
+  });
+}
 const apiUseCases: ApiUseCases = {
   addWorkItem,
   listWorkItems: createListWorkItems({
@@ -731,6 +743,7 @@ const apiUseCases: ApiUseCases = {
     holds: commentIntakeHolds,
     backoff: commentIntakeBackoff,
     conflicts: pullRequestConflicts,
+    automatedIdle,
     clock: systemClock,
   }),
   updateWorkItem: createUpdateWorkItem({

@@ -364,6 +364,7 @@ describe("renderDetail", () => {
           },
         ],
         requestedAt: "2026-12-07T03:00:00.000Z",
+        willStart: true,
       },
     });
 
@@ -405,6 +406,7 @@ describe("renderDetail", () => {
               },
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
+            willStart: true,
           },
         }),
         [],
@@ -440,6 +442,7 @@ describe("renderDetail", () => {
               },
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
+            willStart: true,
           },
         }),
         [],
@@ -773,6 +776,7 @@ describe("renderDetail", () => {
             reply: null,
           })),
           requestedAt: REQUESTED_AT,
+          willStart: true,
         },
       });
     }
@@ -984,6 +988,35 @@ describe("renderDetail", () => {
       );
     });
 
+    test("shows the conflict with the command while the resolution that the factory queued does not start", () => {
+      const lines = show(
+        detail({
+          status: "in_review",
+          pullRequestConflicting: true,
+          changeRequest: {
+            entries: [
+              {
+                id: "e-1",
+                kind: "auto_conflict",
+                github: null,
+                body: "PR と既定のブランチの衝突を解消してください。",
+                reply: null,
+              },
+            ],
+            requestedAt: "2026-12-07T03:00:00.000Z",
+            willStart: false,
+          },
+        }),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).toContain(
+        "「afkctl resolve-conflict 1」を実行すると、実行の枠が空いたときに始めます。",
+      );
+    });
+
     test("says nothing about the conflict while the resolution is asked for", () => {
       const lines = show(
         detail({
@@ -1000,6 +1033,7 @@ describe("renderDetail", () => {
               },
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
+            willStart: true,
           },
         }),
         [run()],

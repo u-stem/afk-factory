@@ -1,6 +1,10 @@
 import { usageLimitEndsMs } from "@/server/application/paused-runs";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import type { Run } from "@/server/application/ports/run-repository";
+import {
+  type ChangeRequestEntryKind,
+  isHumanEntryKind,
+} from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
 import { blockingUsageWindow } from "@/server/domain/usage-window";
@@ -59,4 +63,24 @@ export function automatedWorkIdle(input: {
 }): "auto_run_off" | "usage_limited" | "usage_threshold" | undefined {
   if (!input.settings.autoRun) return "auto_run_off";
   return usageIdle({ ...input, human: false });
+}
+
+/**
+ * 並んでいる修正依頼が、今の状態で始まるかを答える。
+ *
+ * 人が頼んだ中身(`isHumanEntryKind`)を持つ依頼は、自動進行にも使用率にもよらず始まる。
+ * 利用の上限が解けるのを待つ間も、人が頼んだ作業なので、始まるものとして数える。
+ * 持たない依頼(GitHub のコメントだけの依頼と、ファクトリーが並べた依頼)は、人が頼んでいない作業を始められる(`automatedWorkIdle`)ときで、
+ * 項目にリポジトリを使ってはいけない印がないときだけ始まる。
+ * 人の出番(`pull_request_conflicting`)と、詳細の衝突の知らせが、同じ答えを使う。
+ *
+ * @param input `entries` は依頼の中身。`automatedIdle` は `automatedWorkIdle` の答え。`accessBlocked` は、項目にリポジトリを使ってはいけない印があるか。
+ */
+export function queuedRequestWillStart(input: {
+  readonly entries: readonly { readonly kind: ChangeRequestEntryKind }[];
+  readonly automatedIdle: ReturnType<typeof automatedWorkIdle>;
+  readonly accessBlocked: boolean;
+}): boolean {
+  if (input.entries.some((entry) => isHumanEntryKind(entry.kind))) return true;
+  return input.automatedIdle === undefined && !input.accessBlocked;
 }
