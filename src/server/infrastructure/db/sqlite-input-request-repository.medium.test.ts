@@ -548,6 +548,36 @@ describe("createSqliteInputRequestRepository", () => {
       ]).toEqual(["Use the second.", ANSWERED_AT]);
     });
 
+    test("opens the stop with no answer when the item was canceled while it was closed", () => {
+      const repository = waiting();
+      repository.close("input-1", DELETED_AT);
+      setStatus("item-a", "canceled");
+
+      repository.reopen("input-1");
+
+      expect(repository.findOpen("item-a")?.answeredAt).toBeNull();
+    });
+
+    test("keeps the note of the stop that it opened for a canceled item", () => {
+      const repository = waiting();
+      repository.close("input-1", DELETED_AT);
+      setStatus("item-a", "canceled");
+
+      repository.reopen("input-1");
+
+      expect(repository.findOpen("item-a")?.note).toBe("Use the second.");
+    });
+
+    test("does not open the stop when the item left both waiting and canceled", () => {
+      const repository = waiting();
+      repository.close("input-1", DELETED_AT);
+      setStatus("item-a", "todo");
+
+      repository.reopen("input-1");
+
+      expect(repository.findOpen("item-a")).toBeUndefined();
+    });
+
     test("does not open a stop that a continuation run started", () => {
       const repository = waiting();
       db.update(inputRequests)

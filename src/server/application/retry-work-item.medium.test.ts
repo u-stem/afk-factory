@@ -350,3 +350,97 @@ describe("retrying a canceled item whose runs went on after input", () => {
     expect(w.cleanups.take("run-1")).toBeUndefined();
   });
 });
+
+describe("retrying when the item changed while the stop was closed", () => {
+  const CANCEL: StatusChange = {
+    at: T2,
+    actor: "human",
+    reason: "cancel",
+    runId: "run-1",
+    withdrawRequests: true,
+    inputRequests: "unanswer",
+    cleanup: {
+      kind: "schedule",
+      cleanup: {
+        runId: "run-1",
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        removeRunFolder: false,
+        dueAtMs: T2.getTime() + 1000,
+      },
+    },
+  };
+
+  function uncancelWith(w: ReturnType<typeof world>) {
+    return createUncancelWorkItem({
+      workItems: w.repository,
+      runs: w.runs,
+      git: { hasWorktree: async () => true },
+      dirs: { runs: "/data/runs" },
+      clock: { now: () => T2 },
+    });
+  }
+
+  // 「やり直す」で止まりが閉じている間に、人が中止した。中止は、閉じた止まりの答えを外せない。
+  async function canceledDuringFailedRemoval() {
+    const w = answered();
+    const retry = retryWith(
+      w,
+      async () => {
+        w.repository.finish("item-a", "awaiting_input", "canceled", CANCEL);
+      },
+      true,
+    );
+    await retry("item-a", "human").catch(() => {});
+    return w;
+  }
+
+  test("leaves no answered stop to start after the cancel is undone", async () => {
+    const w = await canceledDuringFailedRemoval();
+    await uncancelWith(w)("item-a");
+
+    expect(w.inputs.listAnswered()).toEqual([]);
+  });
+
+  test("keeps the note of the stop for the person to read again", async () => {
+    const w = await canceledDuringFailedRemoval();
+    await uncancelWith(w)("item-a");
+
+    expect(w.inputs.findOpen("item-a")?.note).toBe("Use the second.");
+  });
+
+  test("waits for the person to press continue again after the cancel is undone", async () => {
+    const w = await canceledDuringFailedRemoval();
+    await uncancelWith(w)("item-a");
+
+    expect([
+      w.repository.findById("item-a")?.status,
+      w.inputs.findOpen("item-a")?.answeredAt,
+    ]).toEqual(["awaiting_input", null]);
+  });
+
+  test("leaves no open stop on an item that another retry moved to todo", async () => {
+    const w = answered();
+    w.repository.finish("item-a", "awaiting_input", "canceled", {
+      at: T2,
+      actor: "human",
+      reason: "cancel",
+      runId: "run-1",
+    });
+    const second = retryWith(w, async () => {});
+    const first = retryWith(
+      w,
+      async () => {
+        await second("item-a", "mcp");
+      },
+      true,
+    );
+
+    await first("item-a", "human").catch(() => {});
+
+    expect([
+      w.repository.findById("item-a")?.status,
+      w.inputs.findOpen("item-a"),
+    ]).toEqual(["todo", undefined]);
+  });
+});

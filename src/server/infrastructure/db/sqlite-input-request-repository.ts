@@ -231,15 +231,36 @@ export function createSqliteInputRequestRepository(
     },
 
     reopen(id) {
-      db.update(inputRequests)
-        .set({ closedAt: null })
-        .where(
-          and(
-            eq(inputRequests.id, id),
-            isNull(inputRequests.continuationRunId),
-          ),
-        )
-        .run();
+      // 項目の今の状態を見て、書く内容を決める。見てから書くまでの間に、別の書き込みが入らないよう、1つのトランザクションにする。
+      db.transaction(
+        (tx) => {
+          const closedOf = (status: string) =>
+            and(
+              eq(inputRequests.id, id),
+              isNull(inputRequests.continuationRunId),
+              isNotNull(inputRequests.closedAt),
+              inArray(
+                inputRequests.workItemId,
+                tx
+                  .select({ id: workItems.id })
+                  .from(workItems)
+                  .where(eq(workItems.status, status)),
+              ),
+            );
+          // 入力待ちのままなら、答えごと元に戻す。
+          tx.update(inputRequests)
+            .set({ closedAt: null })
+            .where(closedOf("awaiting_input"))
+            .run();
+          // 閉じている間に中止されていれば、答えを外す。中止は、止まりが閉じていて、答えを外せなかったため。
+          // 答えが残ると、中止を元に戻したときに、人が「続ける」を押さずに続きが始まる。補足は残す。
+          tx.update(inputRequests)
+            .set({ closedAt: null, answeredAt: null })
+            .where(closedOf("canceled"))
+            .run();
+        },
+        { behavior: "immediate" },
+      );
     },
 
     answer(id, note, at) {
