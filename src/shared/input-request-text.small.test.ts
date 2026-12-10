@@ -25,7 +25,7 @@ const FACTS: InputFacts = {
 };
 
 function rowOf(label: string, facts: InputFacts | null = FACTS) {
-  return inputFactRows("checks_failed", facts).find(
+  return inputFactRows("checks_failed", facts, { withReason: true }).find(
     (row) => row.label === label,
   );
 }
@@ -47,10 +47,26 @@ describe("INPUT_REQUEST_TEXTS", () => {
 
 describe("inputFactRows", () => {
   test("starts with the reason that the run stopped", () => {
-    expect(inputFactRows("checks_failed", FACTS)[0]).toEqual({
+    expect(
+      inputFactRows("checks_failed", FACTS, { withReason: true })[0],
+    ).toEqual({
       label: "止まった理由",
       text: "検証が通りませんでした",
     });
+  });
+
+  test("leaves out the reason when the screen already says it elsewhere", () => {
+    expect(
+      inputFactRows("checks_failed", FACTS, { withReason: false }).map(
+        (row) => row.label,
+      ),
+    ).not.toContain("止まった理由");
+  });
+
+  test("still starts with the check that did not pass when the reason is left out", () => {
+    expect(
+      inputFactRows("checks_failed", FACTS, { withReason: false })[0]?.label,
+    ).toBe("通らなかった検証");
   });
 
   test("gives the check that did not pass, as code", () => {
@@ -186,12 +202,20 @@ describe("inputFactRows", () => {
   });
 
   test("gives the reason and one row that says it could not read when the facts are gone", () => {
-    expect(inputFactRows("missing_trailer", null)).toEqual([
+    expect(
+      inputFactRows("missing_trailer", null, { withReason: true }),
+    ).toEqual([
       {
         label: "止まった理由",
         text: "Co-Authored-By の行がないコミットが残りました",
       },
       { label: "確かめたこと", text: "読めませんでした" },
     ]);
+  });
+
+  test("gives only the row that says it could not read when the facts are gone and the reason is left out", () => {
+    expect(
+      inputFactRows("missing_trailer", null, { withReason: false }),
+    ).toEqual([{ label: "確かめたこと", text: "読めませんでした" }]);
   });
 });

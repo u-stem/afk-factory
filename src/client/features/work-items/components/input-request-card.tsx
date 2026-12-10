@@ -81,12 +81,14 @@ function FactValue({ row }: { row: InputFactRow }) {
   );
 }
 
-// ファクトリーが確かめたこと。止まった理由、検証、回数、時間、費用、変えたファイル、人の確認が要る変更の並び。
+// ファクトリーが確かめたこと。検証、回数、時間、費用、変えたファイル、人の確認が要る変更の並び。
 function Facts({ stop }: { stop: InputRequest }) {
   const headingId = useId();
   const rows = inputFactRows(
     stop.failureKind,
     stop.factsUnreadable ? null : stop.facts,
+    // 止まった理由は、同じ画面の知らせの帯が言う。ここでは重ねない。
+    { withReason: false },
   );
   return (
     <section aria-labelledby={headingId} className="mt-4">

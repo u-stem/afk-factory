@@ -339,7 +339,10 @@ function inputRequestLines(detail: Detail, env: RenderEnv): string[] {
   return [
     env.style.bold("入力待ち"),
     ...formatPairs(
-      factPairs(inputFactRows(request.failureKind, request.facts), env),
+      factPairs(
+        inputFactRows(request.failureKind, request.facts, { withReason: true }),
+        env,
+      ),
       "  ",
     ),
     ...inputRequestTail(request, detail.number, env),

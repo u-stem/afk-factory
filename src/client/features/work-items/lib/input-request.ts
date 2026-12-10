@@ -153,12 +153,14 @@ export function isBlankNote(note: string): boolean {
 /**
  * 答えた後に、フォームの代わりに出す文。
  *
+ * 続きがいつ始まるかは書かない。同じ画面の知らせの帯が、「実行の枠が空いたら、続きを始めます」と言うため。
+ *
  * @param note サーバーが持つ補足。補足なしで続けるときは、null か空白だけ。
  */
 export function answeredText(note: string | null): string {
   return note === null || isBlankNote(note)
-    ? "補足なしで続けます。実行の枠が空いたら、続きを始めます。"
-    : "補足を受け取りました。実行の枠が空いたら、続きを始めます。";
+    ? "補足なしで続けます。"
+    : "補足を受け取りました。";
 }
 
 /**

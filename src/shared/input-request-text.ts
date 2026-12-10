@@ -109,24 +109,25 @@ function flagsRow(facts: InputFacts): InputFactRow {
  * 止まりの事実を、画面と `afkctl` が並べる行にする。
  *
  * 読めなかった欄は、「読めませんでした」と書く。コミットしていない変更だけは、ないときに行を出さない。
- * 事実を丸ごと読めなかったときは、止まった理由の行と、読めなかったことを言う1行だけを返す。
+ * 事実を丸ごと読めなかったときは、止まった理由の行(あれば)と、読めなかったことを言う1行だけを返す。
  *
  * @param failureKind 止まった実行の失敗の種類。止まった理由の文になる。
  * @param facts 事実。保存した値を読み戻せなかったときは null。
- * @returns 並べる行。止まった理由、通らなかった検証、直した回数、動いていた時間、費用、変えたファイル、コミットしていない変更、人の確認が要る変更の順。
+ * @param options `withReason` は、止まった理由の行を先頭に置くか。画面のカードは、同じ理由を別の場所で出すので置かない。`afkctl show` は置く。
+ * @returns 並べる行。止まった理由(`withReason` のとき)、通らなかった検証、直した回数、動いていた時間、費用、変えたファイル、コミットしていない変更、人の確認が要る変更の順。
  */
 export function inputFactRows(
   failureKind: InputFailureKind,
   facts: InputFacts | null,
+  options: { readonly withReason: boolean },
 ): readonly InputFactRow[] {
-  const reason: InputFactRow = {
-    label: "止まった理由",
-    text: FAILURE_LABELS[failureKind],
-  };
+  const reason: readonly InputFactRow[] = options.withReason
+    ? [{ label: "止まった理由", text: FAILURE_LABELS[failureKind] }]
+    : [];
   if (facts === null)
-    return [reason, { label: "確かめたこと", text: unreadable }];
+    return [...reason, { label: "確かめたこと", text: unreadable }];
   return [
-    reason,
+    ...reason,
     ...(facts.failedCheck === null
       ? []
       : [{ label: "通らなかった検証", text: "", code: facts.failedCheck }]),

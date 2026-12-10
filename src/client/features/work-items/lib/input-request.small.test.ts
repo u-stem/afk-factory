@@ -115,17 +115,13 @@ describe("isBlankNote", () => {
 
 describe("answeredText", () => {
   test("says the note was received", () => {
-    expect(answeredText("Keep the coupons")).toBe(
-      "補足を受け取りました。実行の枠が空いたら、続きを始めます。",
-    );
+    expect(answeredText("Keep the coupons")).toBe("補足を受け取りました。");
   });
 
   test.each([[null], [""], ["  "]])(
     "says the work goes on without a note (%p)",
     (note) => {
-      expect(answeredText(note)).toBe(
-        "補足なしで続けます。実行の枠が空いたら、続きを始めます。",
-      );
+      expect(answeredText(note)).toBe("補足なしで続けます。");
     },
   );
 });
