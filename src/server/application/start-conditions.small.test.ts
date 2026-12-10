@@ -171,9 +171,22 @@ describe("queuedRequestWillStart", () => {
         queuedRequestWillStart({
           entries: [...AUTO, { kind }],
           automatedIdle: "usage_threshold",
-          accessBlocked: true,
+          accessBlocked: false,
         }),
       ).toBe(true);
+    },
+  );
+
+  test.each(["screen", "conflict"] as const)(
+    "does not start a request that holds an entry %s while the repository cannot be used",
+    (kind) => {
+      expect(
+        queuedRequestWillStart({
+          entries: [{ kind }],
+          automatedIdle: undefined,
+          accessBlocked: true,
+        }),
+      ).toBe(false);
     },
   );
 });

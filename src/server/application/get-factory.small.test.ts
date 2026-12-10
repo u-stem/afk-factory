@@ -939,6 +939,25 @@ describe("createGetFactory", () => {
         });
       });
 
+      test.each<[string, Parameters<typeof queuedWith>]>([
+        ["a conflict entry alone", ["conflict"]],
+        ["a conflict entry and an entry typed", ["conflict", "screen"]],
+      ])(
+        "lists the conflict for a request of %s while the repository cannot be used, because it does not start",
+        async (_case, kinds_) => {
+          const { getFactory } = setUp({
+            ...CONFLICTING,
+            autoRun: true,
+            queued: queuedWith(...kinds_),
+            accessBlocked: ["item-1"],
+          });
+
+          expect(kinds((await getFactory()).attention)).toContain(
+            "pull_request_conflicting",
+          );
+        },
+      );
+
       test("lists the conflict for an automatic request that waits while auto run is off", async () => {
         const { getFactory } = setUp({
           ...CONFLICTING,
