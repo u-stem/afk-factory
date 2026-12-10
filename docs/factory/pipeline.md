@@ -70,6 +70,13 @@
 - Webhook と、`gh search` は使わない
   - 検索は、索引の遅れで、付けたばかりのラベルを見落とすため
 - 1回の流れの SSOT は `src/server/application/add-github-issues.ts` である
+- 見張りの1回は、3つの段を、順に流す
+  - Issue を足す
+  - 閉じられた Issue の項目を中止にする（「Issue が閉じられたとき」）
+  - Issue にコメントを書く（「Issue へのコメント」）
+- 1つの段の例外は、その段の失敗として、ログに残す
+  - 次の段は、続けて流す
+  - 流れの SSOT は `src/server/application/issue-intake-round.ts` である
 
 ### 読むもの
 

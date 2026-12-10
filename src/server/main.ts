@@ -35,6 +35,7 @@ import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
+import { createIssueIntakeRound } from "@/server/application/issue-intake-round";
 import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListProducts } from "@/server/application/list-products";
@@ -1290,16 +1291,16 @@ const watchComments = createWatcher("receive the GitHub comments", () =>
 // すぐの頼み(`request`)は、前の回の直後に1回だけ流す(`issueIntakeSoon`)。
 // 足すのは、1つの Issue に1回までにする。重なった回があっても、保存先の `addItem` が、同じ Issue から作業項目を2つ作らない。
 // 足した後に、閉じられた Issue の項目の中止と、Issue へのコメントを、同じ見張りの中で、続けて流す。
+// 段ごとに例外を受ける。ある段の失敗が、ほかの段を止めない(`createIssueIntakeRound`)。
 const issueIntakeWatcher = createRequestableWatcher(
   "add the GitHub Issues",
-  async () => {
-    if (stopped) return;
-    await addGithubIssues();
-    if (stopped) return;
-    await cancelClosedIssueItems();
-    if (stopped) return;
-    await postIssueNotices();
-  },
+  createIssueIntakeRound({
+    steps: [addGithubIssues, cancelClosedIssueItems, postIssueNotices],
+    isStopped: () => stopped,
+    onError: (error) => {
+      console.error("Error in a step of the Issue intake:", error);
+    },
+  }),
 );
 
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ投稿を重ねないため。
