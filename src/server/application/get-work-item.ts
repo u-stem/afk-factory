@@ -73,7 +73,7 @@ export function createGetWorkItem(deps: {
   readonly blocks: Pick<StartBlocks, "get">;
   /** 先頭が違うために、受け取りを止めている項目の印。 */
   readonly holds: Pick<CommentIntakeHolds, "holdOf">;
-  /** PR が既定のブランチと衝突している項目の印。 */
+  /** PR が既定のブランチと衝突している、PR を作った実行の印。 */
   readonly conflicts: Pick<PullRequestConflicts, "has">;
   /** 問い合わせの回数の上限に当たったために、問い合わせを控えている時刻。 */
   readonly backoff: Pick<CommentIntakeBackoff, "untilMs">;
@@ -117,8 +117,11 @@ export function createGetWorkItem(deps: {
       commentIntake,
       commentIntakeResumesAtMs,
       // 印は取り込みの回の終わりにしか外れないので、確認待ちを離れた項目の印は読まない。
+      // 印は PR を作った実行に付く。PR を閉じてやり直した項目は、閉じた PR の印を読まない。
       pullRequestConflicting:
-        item.status === "in_review" && deps.conflicts.has(id),
+        item.status === "in_review" &&
+        latestRun !== undefined &&
+        deps.conflicts.has(latestRun.id),
     };
   };
 }

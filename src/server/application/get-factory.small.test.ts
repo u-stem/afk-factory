@@ -554,7 +554,7 @@ describe("createGetFactory", () => {
     test("lists an item in review whose pull request conflicts", async () => {
       const { getFactory } = setUp({
         inReviewRuns: [IN_REVIEW],
-        conflicting: ["item-1"],
+        conflicting: ["run-0"],
       });
 
       expect((await getFactory()).attention).toEqual([
@@ -574,7 +574,7 @@ describe("createGetFactory", () => {
     });
 
     test("lists nothing for a conflict mark of an item that left review", async () => {
-      const { getFactory } = setUp({ conflicting: ["item-1"] });
+      const { getFactory } = setUp({ conflicting: ["run-0"] });
 
       expect((await getFactory()).attention).toEqual([]);
     });
@@ -582,7 +582,7 @@ describe("createGetFactory", () => {
     test("lists an item of the setup kind", async () => {
       const { getFactory } = setUp({
         inReviewRuns: [{ ...IN_REVIEW, workItemKind: "setup" }],
-        conflicting: ["item-1"],
+        conflicting: ["run-0"],
       });
 
       expect(
@@ -596,12 +596,24 @@ describe("createGetFactory", () => {
           { ...IN_REVIEW, id: "run-1" },
           { ...IN_REVIEW, id: "run-0" },
         ],
-        conflicting: ["item-1"],
+        conflicting: ["run-1"],
       });
 
       expect(
         (await getFactory()).attention.map((attention) => attention.key),
       ).toEqual(["pull_request_conflicting:run-1"]);
+    });
+
+    test("lists nothing for the mark of a pull request that was closed and made again", async () => {
+      const { getFactory } = setUp({
+        inReviewRuns: [
+          { ...IN_REVIEW, id: "run-1" },
+          { ...IN_REVIEW, id: "run-0" },
+        ],
+        conflicting: ["run-0"],
+      });
+
+      expect((await getFactory()).attention).toEqual([]);
     });
   });
 

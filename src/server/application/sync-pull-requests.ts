@@ -76,7 +76,8 @@ type SyncPullRequestsDeps = {
  * 削除の印を付けた作業項目の PR も読む。PR は GitHub に残っていて、項目は 30 日の間は元に戻せるため。
  * 確認待ちの項目の開いている PR が、取り込み先のブランチと衝突していれば印を付け、していなければ外す(`conflicts`)。
  * GitHub が計算を終えていない間(`unknown`)と、読めなかったときは、前の値のままにする。push の直後に印を外さないため。
- * 回の終わりに、PR が終わった項目と、確認待ちでなくなった項目の印を外す。
+ * 印は、PR を作った実行に付ける。PR を閉じてやり直した項目は、新しい実行の PR を読むので、閉じた PR の印は引き継がない。
+ * 回の終わりに、PR が終わった項目と、確認待ちでなくなった項目と、PR が替わった項目の印を外す。
  *
  * @param deps ports と、git の順番待ちと、実行の場所の置き場。
  * @returns 確認待ちと、修正の実行が動いている項目の実行を順に調べ、終わるまで待つ関数。
@@ -86,16 +87,16 @@ export function createSyncPullRequests(
 ): SyncPullRequests {
   return async () => {
     const seen = new Set<string>();
-    // 衝突の印を残す項目。この回に PR を見て、終わっていないもの(読めなかったものを含む)。
+    // 衝突の印を残す、PR を作った実行。この回に PR を見て、終わっていないもの(読めなかったものを含む)。
     const retained = new Set<string>();
     for (const run of deps.runs.listInReview()) {
       // 新しい順に並ぶので、作業項目ごとに最新の実行だけを見る。
       // 前の実行の PR は、閉じてからやり直したものなので、今の状態を決めない。
       if (seen.has(run.workItemId)) continue;
       seen.add(run.workItemId);
-      if (await syncRun(deps, run, undefined)) retained.add(run.workItemId);
+      if (await syncRun(deps, run, undefined)) retained.add(run.id);
     }
-    // 確認待ちでなくなった項目と、PR が終わった項目の印を外す。修正の実行だけが動いている項目は、確認待ちに戻るまで印を持たない。
+    // 確認待ちでなくなった項目と、PR が終わったか替わった項目の印を外す。修正の実行だけが動いている項目は、確認待ちに戻るまで印を持たない。
     deps.conflicts.retain(retained);
     for (const revision of deps.runs.listRevising()) {
       if (seen.has(revision.workItemId)) continue;
@@ -136,7 +137,7 @@ async function syncRun(
   const status = await deps.pullRequests.state(run.repository, prNumber);
   // 修正の実行だけが動いている項目は、確認待ちに戻るまで印を持たない。
   if (revision === undefined && status?.state === "open") {
-    markConflict(deps.conflicts, run.workItemId, status.mergeable);
+    markConflict(deps.conflicts, run.id, status.mergeable);
   }
   if (status === undefined || status.state === "open") return true;
   await finishEndedRun(deps, run, revision, prNumber, status.state);
@@ -147,11 +148,11 @@ async function syncRun(
 // GitHub は、push の直後などに、計算を終えるまで `unknown` を返す。そのときは、前の値のままにする。
 function markConflict(
   conflicts: SyncPullRequestsDeps["conflicts"],
-  workItemId: string,
+  originRunId: string,
   mergeable: PullRequestMergeable,
 ): void {
   if (mergeable === "unknown") return;
-  conflicts.set(workItemId, mergeable === "conflicting");
+  conflicts.set(originRunId, mergeable === "conflicting");
 }
 
 // 終わった PR を、作業項目の完了か中止に取り込み、worktree を片付ける。

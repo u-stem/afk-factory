@@ -2235,7 +2235,7 @@ describe("assembled pull request conflict API", () => {
 
   test("tells the detail that the pull request conflicts", async () => {
     const id = await addInReviewItem();
-    pullRequestConflicts.set(id, true);
+    pullRequestConflicts.set("run-1", true);
 
     expect(await get(`/api/work-items/${id}`)).toMatchObject({
       pullRequestConflicting: true,
@@ -2244,7 +2244,7 @@ describe("assembled pull request conflict API", () => {
 
   test("tells the row of the list that the pull request conflicts", async () => {
     const id = await addInReviewItem();
-    pullRequestConflicts.set(id, true);
+    pullRequestConflicts.set("run-1", true);
 
     expect(await get("/api/work-items")).toMatchObject({
       items: [{ id, pullRequestConflicting: true }],
@@ -2253,7 +2253,7 @@ describe("assembled pull request conflict API", () => {
 
   test("tells the factory of the item that needs a person", async () => {
     const id = await addInReviewItem();
-    pullRequestConflicts.set(id, true);
+    pullRequestConflicts.set("run-1", true);
 
     expect(await get("/api/factory")).toMatchObject({
       attention: [
@@ -2263,6 +2263,53 @@ describe("assembled pull request conflict API", () => {
           workItemId: id,
         },
       ],
+    });
+  });
+
+  describe("after the pull request was closed and made again", () => {
+    // 閉じた PR の実行(run-1)に印が付いたまま、同じ項目の新しい実行(run-2)が PR を作って確認待ちにいる。
+    async function addRetriedItem(): Promise<string> {
+      const id = await addInReviewItem();
+      const runs = createSqliteRunRepository(db);
+      runs.add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: "run-2",
+        workItemId: id,
+        attempt: 2,
+        repository: "acme/web",
+        branch: "feature/afk-2",
+        startedAt: new Date("2026-12-04T10:00:00.000Z"),
+      });
+      runs.update("run-2", {
+        result: "succeeded",
+        prNumber: 9,
+        prUrl: "https://github.com/acme/web/pull/9",
+      });
+      pullRequestConflicts.set("run-1", true);
+      return id;
+    }
+
+    test("does not tell the detail of the old mark", async () => {
+      const id = await addRetriedItem();
+
+      expect(await get(`/api/work-items/${id}`)).toMatchObject({
+        pullRequestConflicting: false,
+      });
+    });
+
+    test("does not tell the row of the list of the old mark", async () => {
+      const id = await addRetriedItem();
+
+      expect(await get("/api/work-items")).toMatchObject({
+        items: [{ id, pullRequestConflicting: false }],
+      });
+    });
+
+    test("does not tell the factory of the old mark", async () => {
+      await addRetriedItem();
+
+      expect(await get("/api/factory")).toMatchObject({ attention: [] });
     });
   });
 

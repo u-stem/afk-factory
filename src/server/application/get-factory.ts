@@ -134,7 +134,7 @@ export function createGetFactory(deps: {
   >;
   /** GitHub への返信の投稿の記録。止めた返信を、人の出番にするために読む。 */
   readonly posts: Pick<ReplyPostStore, "listHeld">;
-  /** PR が既定のブランチと衝突している項目の印。PR の取り込みが付け外しするもの(`createPullRequestConflicts`)を渡す。 */
+  /** PR が既定のブランチと衝突している、PR を作った実行の印。PR の取り込みが付け外しするもの(`createPullRequestConflicts`)を渡す。 */
   readonly conflicts: Pick<PullRequestConflicts, "has">;
   readonly control: Pick<RunControl, "hasActive">;
   /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
@@ -259,7 +259,7 @@ export function createGetFactory(deps: {
       // 新しい順に並ぶので、項目ごとに最新の実行を、今の PR を作った実行とする。
       if (seen.has(run.workItemId)) return [];
       seen.add(run.workItemId);
-      return deps.conflicts.has(run.workItemId)
+      return deps.conflicts.has(run.id)
         ? [{ originRunId: run.id, workItemId: run.workItemId }]
         : [];
     });

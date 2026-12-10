@@ -8,6 +8,7 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import { workTreeOwnerId } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
 
@@ -46,6 +47,7 @@ export type ListWorkItems = () => WorkItemList;
  * @param deps 作業項目、実行、プロダクト、修正依頼の保存先と、着手できない印の置き場と、PR の衝突の印の置き場。プロダクトは、着手できない理由を決めるのに使う。
  *   修正依頼は、並んでいる依頼のある項目を決めるのに使う。
  *   衝突の印は、確認待ちの項目だけに使う。印は取り込みの回の終わりにしか外れないので、確認待ちを離れた項目の印は読まない。
+ *   印は PR を作った実行に付くので、最後の実行から引く。PR を閉じてやり直した項目は、閉じた PR の印を読まない。
  * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかと、PR が衝突しているかを足した、終わっていない作業項目と、終わった項目の数を返す関数。
  */
 export function createListWorkItems(deps: {
@@ -80,14 +82,18 @@ export function createListWorkItems(deps: {
             ? undefined
             : productRepositories.get(item.effectiveProductId);
         const start = resolveWorkItemStart(item, repositories, deps.blocks);
+        const run = latestRuns.get(item.id) ?? null;
         return {
           ...item,
-          run: latestRuns.get(item.id) ?? null,
+          run,
           effectiveRepository: start.effectiveRepository,
           startBlocker: start.startBlocker,
           changeRequestQueued: queuedItemIds.has(item.id),
+          // 印は PR を作った実行に付く。最後の実行が修正の実行なら、その元の実行である。
           pullRequestConflicting:
-            item.status === "in_review" && deps.conflicts.has(item.id),
+            item.status === "in_review" &&
+            run !== null &&
+            deps.conflicts.has(workTreeOwnerId(run)),
         };
       }),
       doneCount: [...finishedCounts.values()].reduce(
