@@ -18,6 +18,7 @@ export const FAILURE_KINDS = [
   "head_changed",
   "no_result",
   "conflict_unsupported",
+  "conflict_unresolved",
 ] as const;
 
 export const RUN_PHASES = [

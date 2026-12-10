@@ -276,6 +276,11 @@ type Options = {
   merge?: MergeForResolution | Error;
   /** 作業項目の種別。省くと、`fakeContext` の種別。 */
   itemKind?: WorkItemKind;
+  /**
+   * 検証のたびに、衝突の印が残るファイルとして返すパスの並び。尽きたら最後の並びを返し続ける。
+   * 省くと、印は残っていない。Error なら、git が失敗する。
+   */
+  markers?: readonly (readonly string[] | Error)[];
   /** worktree の登録を消すときに投げる例外。 */
   removeError?: Error;
   /** 失敗の後に、worktree を揃え直すときに投げる例外。 */
@@ -354,6 +359,12 @@ function setUp(options: Options = {}) {
   const mergeBases: [string, string][] = [];
   // 衝突の解消の準備で、PR のブランチの先頭と既定のブランチの先頭を合わせた呼び出し。
   const merges: [string, string][] = [];
+  // 衝突の印を探した呼び出し。
+  const markerReads: [string, string, string, string][] = [];
+  const nextMarkers = sequence<readonly string[] | Error>(
+    options.markers ?? [],
+    [],
+  );
   // 準備の手順が、worktree を揃えることと、コマンドを流すことの順に起きた順。
   const prepareOrder: string[] = [];
   // PR の状態を読んだ回数。
@@ -431,6 +442,12 @@ function setUp(options: Options = {}) {
       const supported = options.supportsMerge ?? true;
       if (supported instanceof Error) throw supported;
       return supported;
+    },
+    conflictMarkerPaths: async (fullName, commit, ours, theirs) => {
+      markerReads.push([fullName, commit, ours, theirs]);
+      const found = nextMarkers();
+      if (found instanceof Error) throw found;
+      return found;
     },
     mergeForResolution: async (_fullName, head, target) => {
       merges.push([head, target]);
@@ -674,6 +691,7 @@ function setUp(options: Options = {}) {
     sinceBase,
     mergeBases,
     merges,
+    markerReads,
     prepareOrder,
     stateReads,
     tipReads,
@@ -2825,5 +2843,208 @@ describe("a revision run that resolves a conflict", () => {
 
       expect(world.merges).toEqual([]);
     });
+  });
+});
+
+describe("the conflict markers that a resolution leaves", () => {
+  const AGENT_FIX = {
+    ...MERGED_ON_TARGET,
+    // 作業のコミットは、1つ。何回検証しても、同じ。
+    commits: [[NEW_COMMIT_SIGNED]],
+  };
+
+  test("looks for the markers of the merge in the tree of the verified head", async () => {
+    const world = setUp({ ...AGENT_FIX, markers: [[]] });
+
+    await world.start();
+
+    expect(world.markerReads[0]).toEqual([
+      "acme/blog",
+      NEW_COMMIT,
+      REMOTE_HEAD,
+      TARGET,
+    ]);
+  });
+
+  test("goes on to the push when no marker is left", async () => {
+    const world = setUp({ ...AGENT_FIX, markers: [[]] });
+
+    await world.start();
+
+    expect(world.latest().result).toBe("succeeded");
+  });
+
+  test("asks the agent to fix it, with the paths in a fence, when a marker is left", async () => {
+    const world = setUp({ ...AGENT_FIX, markers: [["src/a.ts"], []] });
+
+    await world.start();
+
+    expect(world.requests[1]?.prompt).toContain(
+      "<conflict-markers-nonce>\nsrc/a.ts\n</conflict-markers-nonce>",
+    );
+  });
+
+  test("tells the agent what the fence holds, and to remove every marker line", async () => {
+    const world = setUp({ ...AGENT_FIX, markers: [["src/a.ts"], []] });
+
+    await world.start();
+
+    expect(world.requests[1]?.prompt).toContain(
+      "<conflict-markers-nonce> の区切りの中は、衝突の印が残っているファイルのパスです。",
+    );
+  });
+
+  test("does not write the paths outside the fence", async () => {
+    const world = setUp({ ...AGENT_FIX, markers: [["src/a.ts"], []] });
+
+    await world.start();
+
+    const prompt = world.requests[1]?.prompt ?? "";
+
+    expect(
+      prompt.slice(0, prompt.indexOf("<conflict-markers-nonce>\n")),
+    ).not.toContain("src/a.ts");
+  });
+
+  test("counts the fix, and succeeds when the next verification is clean", async () => {
+    const world = setUp({ ...AGENT_FIX, markers: [["src/a.ts"], []] });
+
+    await world.start();
+
+    expect(
+      world.updates.filter((update) => update.fixCount !== undefined),
+    ).toEqual([{ phase: "fixing", fixCount: 1 }]);
+  });
+
+  test("fails with conflict_unresolved after the fixes when a marker is still left", async () => {
+    const world = setUp({ ...AGENT_FIX, markers: [["src/a.ts"]] });
+
+    await world.start();
+
+    expect([
+      world.latest().failureKind,
+      world.latest().failureDetail,
+      world.requests.map((request) => request.jsonSchema),
+    ]).toEqual([
+      "conflict_unresolved",
+      "conflict markers are left in 1 file(s): src/a.ts",
+      [null, null, null],
+    ]);
+  });
+
+  test("does not push, scan or ask for the replies when a marker is still left", async () => {
+    const world = setUp({ ...AGENT_FIX, markers: [["src/a.ts"]] });
+
+    await world.start();
+
+    expect([world.pushes, world.leakScans, world.recordedReplies]).toEqual([
+      [],
+      [],
+      [],
+    ]);
+  });
+
+  test("puts the work item back in review with the failure", async () => {
+    const world = setUp({ ...AGENT_FIX, markers: [["src/a.ts"]] });
+
+    await world.start();
+
+    expect(world.changes).toMatchObject([
+      ["running", "in_review", { reason: "conflict_unresolved" }],
+    ]);
+  });
+
+  test("keeps the patch of the work relative to the merge commit", async () => {
+    const world = setUp({ ...AGENT_FIX, markers: [["src/a.ts"]] });
+
+    await world.start();
+
+    expect(world.patches[0]?.[1]).toBe(M0);
+  });
+
+  test("writes a few paths in the detail, as lines, and counts the rest", async () => {
+    const paths = Array.from({ length: 12 }, (_, i) => `f${i}.ts`);
+    const world = setUp({ ...AGENT_FIX, markers: [["a\nb.ts", ...paths]] });
+
+    await world.start();
+
+    expect(world.latest().failureDetail).toBe(
+      "conflict markers are left in 13 file(s): a?b.ts, f0.ts, f1.ts, f2.ts, f3.ts, f4.ts, f5.ts, f6.ts, f7.ts, f8.ts, and 3 more",
+    );
+  });
+
+  test("cuts a long path in the detail", async () => {
+    const world = setUp({ ...AGENT_FIX, markers: [[`${"x".repeat(150)}.ts`]] });
+
+    await world.start();
+
+    expect(world.latest().failureDetail).toBe(
+      `conflict markers are left in 1 file(s): ${"x".repeat(100)}…`,
+    );
+  });
+
+  test("gives the agent no more than 100 paths", async () => {
+    const paths = Array.from({ length: 101 }, (_, i) => `f${i}.ts`);
+    const world = setUp({ ...AGENT_FIX, markers: [paths, []] });
+
+    await world.start();
+
+    expect(world.requests[1]?.prompt).not.toContain("f100.ts");
+  });
+
+  test("decides the kind of the failure by the markers when a check fails too", async () => {
+    const world = setUp({
+      ...AGENT_FIX,
+      markers: [["src/a.ts"]],
+      commandResults: { "bun test": [false] },
+    });
+
+    await world.start();
+
+    expect(world.latest().failureKind).toBe("conflict_unresolved");
+  });
+
+  test("decides the kind of the failure by the check when no marker is left", async () => {
+    const world = setUp({
+      ...AGENT_FIX,
+      markers: [[]],
+      commandResults: { "bun test": [false] },
+    });
+
+    await world.start();
+
+    expect(world.latest().failureKind).toBe("checks_failed");
+  });
+
+  test("fails with agent_error when git cannot look for the markers", async () => {
+    const world = setUp({ ...AGENT_FIX, markers: [new Error("boom")] });
+
+    await world.start();
+
+    expect(world.latest().failureKind).toBe("agent_error");
+  });
+
+  test("does not look for markers in an ordinary revision", async () => {
+    const world = setUp({ markers: [["src/a.ts"]] });
+
+    await world.start();
+
+    expect([world.markerReads, world.latest().result]).toEqual([
+      [],
+      "succeeded",
+    ]);
+  });
+
+  test("does not look for markers when the conflict was already gone", async () => {
+    const world = setUp({
+      request: CONFLICT_REQUEST,
+      prStatus: OPEN_ON_TRUNK,
+      merge: { kind: "clean" },
+      markers: [["src/a.ts"]],
+    });
+
+    await world.start();
+
+    expect(world.markerReads).toEqual([]);
   });
 });

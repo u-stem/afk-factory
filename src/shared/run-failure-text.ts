@@ -25,6 +25,7 @@ export const FAILURE_TEXTS = {
   no_result: "調査の結果を、エージェントが書きませんでした",
   conflict_unsupported:
     "この衝突は、ファクトリーでは解消できません。GitHub か手元で解消してください。",
+  conflict_unresolved: "衝突の印が残ったため、push しませんでした。",
 } as const;
 
 /**

@@ -967,6 +967,7 @@ const FAILURE_KINDS: Record<FailureKind, true> = {
   head_changed: true,
   no_result: true,
   conflict_unsupported: true,
+  conflict_unresolved: true,
 };
 
 const REPLY_KINDS: Record<EntryReplyKind, true> = {

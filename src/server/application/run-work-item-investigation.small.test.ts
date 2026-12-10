@@ -292,6 +292,7 @@ function setUp(options: Options = {}) {
       readBlob: async () => ({ kind: "text", text: "" }),
       blobSizes: async () => new Map(),
       mergeForResolution: async () => ({ kind: "clean" }),
+      conflictMarkerPaths: async () => [],
       sealMerge: async () => "0".repeat(40),
       version: async () => ({ major: 2, minor: 56, patch: 0 }),
       supportsMergeResolution: async () => true,

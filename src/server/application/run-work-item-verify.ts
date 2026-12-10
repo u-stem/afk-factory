@@ -20,13 +20,21 @@ import {
   isRevision,
 } from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
+import { toSingleLine } from "@/server/domain/untrusted-text";
 
 type Commit = Awaited<
   ReturnType<RunContext["deps"]["git"]["commitsBetween"]>
 >[number];
 
-// エージェントに直させる回数の上限。検証のコマンドと末尾の行を合わせて数える。
+// エージェントに直させる回数の上限。検証のコマンドと末尾の行と衝突の印を合わせて数える。
 export const MAX_FIXES = 2;
+
+// 衝突の印が残るファイルを、エージェントに渡す数の上限。超えた分は、直した後の検証で、また見つかる。
+const MARKER_PATHS_MAX = 100;
+
+// 失敗の詳細に書く、衝突の印が残るファイルの数の上限と、パス1つの長さの上限(コードポイントの数)。
+const MARKER_DETAIL_PATHS_MAX = 10;
+const MARKER_DETAIL_PATH_LENGTH = 100;
 
 /** 検証を通った作業。 */
 export type Verified = {
@@ -234,7 +242,43 @@ async function verify(context: RunContext): Promise<{
   };
 }
 
-// 問題を、失敗の種類を決める順に並べる。コミットしていない変更、通らない検証、末尾の行のないコミットの順。
+// 衝突の解消の実行が、検証した先頭の木に、自動のマージが書いた衝突の印を残していないかを確かめる。
+// 衝突の印の行だけを探す(`conflictMarkerPaths`)。解消の仕方が正しいかは、確かめない。
+// 衝突の解消の実行でなければ、探さない。
+async function conflictMarkerProblems(
+  context: RunContext,
+  head: string,
+): Promise<Problem[]> {
+  const { resolution } = context;
+  if (resolution === null) return [];
+  const paths = await context.deps.git.conflictMarkerPaths(
+    context.run.repository,
+    head,
+    resolution.headSha,
+    resolution.targetSha,
+  );
+  if (paths.length === 0) return [];
+  const shown = paths
+    .slice(0, MARKER_DETAIL_PATHS_MAX)
+    .map((path) => toSingleLine(path, MARKER_DETAIL_PATH_LENGTH));
+  const more = paths.length - shown.length;
+  return [
+    {
+      kind: "conflict_unresolved",
+      detail: `conflict markers are left in ${paths.length} file(s): ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""}`,
+      fix: {
+        detail: `conflict markers are left in ${paths.length} file(s) (the paths are in the tag below): resolve the conflicts there, remove every conflict marker line (the lines that start with \`<<<<<<< \` or \`>>>>>>> \`), and commit`,
+        paths: {
+          label: "conflict-markers",
+          list: paths.slice(0, MARKER_PATHS_MAX),
+        },
+      },
+    },
+  ];
+}
+
+// 問題を、失敗の種類を決める順に並べる。残った衝突の印、コミットしていない変更、通らない検証、末尾の行のないコミットの順。
+// 衝突の印を先に置く。印が残る原因は、印そのものだからである。印があれば、検証のコマンドも通らないことが多い。
 // 検証のコマンドは、最初に通らなかったところで止める。
 async function findProblems(
   context: RunContext,
@@ -242,7 +286,7 @@ async function findProblems(
   head: string,
 ): Promise<{ problems: readonly Problem[]; config: VerifiedConfig }> {
   const { deps, worktree } = context;
-  const problems: Problem[] = [];
+  const problems: Problem[] = await conflictMarkerProblems(context, head);
   // 検証のコマンドより先に確かめる。検証のコマンドが作るファイル(出力やキャッシュ)は、
   // リポジトリが .gitignore で無視している前提とする。無視していなければ、毎回コミットしていない変更とみなされる。
   const clean = await deps.git.isClean(worktree);

@@ -28,13 +28,16 @@ export type FailedCheck = {
  * - `changed-paths`: 変えてはいけないのに変えたファイル
  * - `instruction-file`: リポジトリが既に持つ、人が書いた指示のファイル
  * - `left-paths`: コマンドが作業ツリーに残したファイル
+ * - `conflict-markers`: 衝突の印が残っているファイル
  */
-type PathsLabel = "changed-paths" | "instruction-file" | "left-paths";
+type PathsLabel =
+  "changed-paths" | "instruction-file" | "left-paths" | "conflict-markers";
 
 const PATHS_TEXTS: Readonly<Record<PathsLabel, string>> = {
   "changed-paths": "変えてはいけないのに変えたファイルのパス",
   "instruction-file": "リポジトリが既に持つ、人が書いた指示のファイルのパス",
   "left-paths": "コマンドが作業ツリーに残したファイルのパス",
+  "conflict-markers": "衝突の印が残っているファイルのパス",
 };
 
 /**

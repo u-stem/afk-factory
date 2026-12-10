@@ -498,6 +498,31 @@ export interface GitWorkspace {
    */
   sealMerge(fullName: string, input: SealMergeInput): Promise<string>;
   /**
+   * コミットの木のうち、ファクトリーが自動のマージに書いた衝突の印の行を持つファイルのパスを返す。
+   *
+   * 衝突の印の行は、`mergeForResolution` が書く、2つの側の名前を SHA にした行である。
+   * `<<<<<<< <ours>` と `>>>>>>> <theirs>` の行を探す。名前の後ろに、`:<パス>`(名前の変更を伴う衝突)や、
+   * 改行コードの `\r` が続く行も数える。SHA は、決まった長さの 16 進だけを受ける。
+   * 真ん中の `=======` は探さない。Markdown の見出しの下線など、ふつうの行と区別できないため。
+   * 木の全体を探すので、衝突したファイルから別のファイルへ移された印も、見つける。
+   * 探すのは、複製のオブジェクトだけを借りる、参照のない一時のリポジトリで、SHA だけで指すコミットの木である。
+   * パスを `git grep` の引数に渡さない。属性とフィルタ、テキストへの変換、サブモジュールの中は見ない。
+   * バイナリのファイルも、テキストとして探す。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param commit 探すコミットの SHA。検証を通した先頭。複製にあること。
+   * @param ours 1つ目の側の SHA。`mergeForResolution` に渡した `head`。
+   * @param theirs 2つ目の側の SHA。`mergeForResolution` に渡した `target`。
+   * @returns 印の行を持つファイルのパス。git が並べる、パスの順。なければ空。
+   *   SHA の形でない引数、複製にないコミット、git が 0 と 1 以外で終わったときは、例外を投げる。
+   */
+  conflictMarkerPaths(
+    fullName: string,
+    commit: string,
+    ours: string,
+    theirs: string,
+  ): Promise<readonly string[]>;
+  /**
    * サーバーの PATH にある git の版を返す。
    *
    * @returns 版。読めなければ例外を投げる。
