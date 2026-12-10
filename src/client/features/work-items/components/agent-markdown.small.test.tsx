@@ -175,14 +175,6 @@ describe("AgentMarkdown body", () => {
     );
   });
 
-  test("sets the lead one size larger than the body", () => {
-    const html = renderToStaticMarkup(
-      <AgentMarkdown source="text" headingBase={3} size="lead" />,
-    );
-
-    expect(html).toContain("text-[17px]/relaxed");
-  });
-
   test("sets an item of a list without the pretty wrapping", () => {
     const html = renderToStaticMarkup(
       <AgentMarkdown source="text" headingBase={3} size="item" />,

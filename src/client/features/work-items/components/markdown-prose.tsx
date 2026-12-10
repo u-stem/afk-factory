@@ -59,7 +59,7 @@ const SPACING = [
   "[&>:first-child]:mt-0 [&>:last-child]:mb-0",
 ];
 
-// 本文の文字の大きさと、行の折り返し方。`lead` は、報告の結論に使う、本文より少し大きい版である。
+// 本文の文字の大きさと、行の折り返し方。
 // `item` は、報告の箇条書きの1項目に使う。本文と同じ大きさで、最後の行の整え(`text-pretty`)をしない。
 // 整えた行の字が、次の行に重なって見えたのは、ui-check の撮影だけである。
 // ui-check の `Bun.WebView` は、backend を指定しないので、macOS では WebKit で描く。重なったのは、その WebKit である。
@@ -71,7 +71,6 @@ const SPACING = [
 // クラスは、Tailwind が文字列として拾うので、組み立てずに全部を書く。
 const SIZES = {
   body: "text-pretty text-[15px]/relaxed",
-  lead: "text-pretty text-[17px]/relaxed",
   item: "text-[15px]/relaxed",
 } as const;
 
@@ -96,6 +95,26 @@ const COMMON = [
   "[--task-gutter:1.75rem]",
   "[&_.contains-task-list]:pl-0 [&_.task-list-item]:list-none [&_.task-list-item]:ps-(--task-gutter)",
 ].join(" ");
+
+// 説明の `##` と `###` の見出し(`SPACING`)と同じ、大きさ、太さ、前後の余白。
+// 報告の章と節の見出しは、Markdown の外に置くので、同じ値をここから渡す。
+// 値は、`SPACING` の見出しの行と同じにする。片方を変えたら、もう片方も変える(`markdown-prose.small.test.ts` が確かめる)。
+// 大きさの em は、見出しを置く箱の本文の大きさ(15px)に対する比である。置く箱に `text-[15px]` を付ける。
+const HEADING_CLASSES = {
+  2: "text-[1.25em] font-semibold tracking-tight leading-snug mt-[1.5em] mb-[.5em]",
+  3: "text-[1.125em] font-semibold tracking-tight leading-snug mt-[1.5em] mb-[.5em]",
+} as const;
+
+/**
+ * Markdown の外に置く見出しに付ける class。説明の `##`(2)と `###`(3)と同じ字組みになる。
+ *
+ * 大きさは em なので、見出しを置く箱に、本文の大きさ(`text-[15px]`)を付ける。
+ *
+ * @param level 見出しの段。
+ */
+export function proseHeadingClassName(level: 2 | 3): string {
+  return HEADING_CLASSES[level];
+}
 
 /**
  * Markdown の本文に付ける class。説明と、エージェントが書いた文が、同じ字組みになる。
