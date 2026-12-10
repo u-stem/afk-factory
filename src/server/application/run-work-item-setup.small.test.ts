@@ -140,7 +140,7 @@ const PR_OUTPUT: SetupPrText = {
 };
 
 type CommandResult = Awaited<ReturnType<CommandRunner["run"]>>;
-type Commits = Awaited<ReturnType<GitWorkspace["commitsSince"]>>;
+type Commits = Awaited<ReturnType<GitWorkspace["commitsBetween"]>>;
 
 const PASSED: CommandResult = { ok: true, output: "" };
 
@@ -251,7 +251,12 @@ function setUp(options: Options = {}) {
   const nextCommits = sequence(options.commits ?? [], [SIGNED_COMMIT]);
   const nextClean = sequence(options.clean ?? [], true);
   const nextOutcome = sequence(options.outcomes ?? [], completed());
-  let lastCommits: Commits = [];
+  // ブランチの先頭を読むたびに、次の `commitsBetween` が返す並びの先頭を答える。先頭の読み出しの直後に、並びを1回読むため。
+  let upcoming: Commits | undefined;
+  const upcomingCommits = () => {
+    upcoming ??= nextCommits();
+    return upcoming;
+  };
   const reads: Readonly<Record<string, RepoConfigRead>> = options.reads ?? {};
 
   const runWorkItem = createRunWorkItem({
@@ -300,12 +305,13 @@ function setUp(options: Options = {}) {
       hasWorktree: async () => true,
       removeWorktree: async () => {},
       currentBranch: async () => RUN.branch,
-      commitsSince: async () => {
-        lastCommits = nextCommits();
-        return lastCommits;
+      commitsBetween: async () => {
+        const commits = upcomingCommits();
+        upcoming = undefined;
+        return commits;
       },
       pullRequestCommits: async () => ({ ok: true, commits: [] }),
-      branchHead: async () => lastCommits.at(-1)?.sha,
+      branchHead: async () => upcomingCommits().at(-1)?.sha,
       isClean: async () => nextClean(),
       changesSince: async () => nextChanges(),
       writePatch: async () => {},
@@ -315,6 +321,7 @@ function setUp(options: Options = {}) {
       blobSizes: async () => new Map(),
       changedPaths: async () => options.changedPaths,
       isAncestor: async () => false,
+      mergeBase: async () => undefined,
       restoreWorktree: async () => {},
       isIgnored: async (_path, _relativePath, ignoringIndex) => {
         ignoreChecks.push(ignoringIndex === true);

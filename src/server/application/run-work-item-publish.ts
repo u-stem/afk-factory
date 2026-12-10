@@ -196,16 +196,17 @@ export async function ensureVerifiedBranch(
   const { deps, run } = context;
   const left = await leftBranch(context);
   if (left !== undefined) throw new RunFailure("publish_failed", left);
-  if (
-    (await committedShas(context)) !== verified.commits ||
-    !(await deps.git.isClean(context.worktree))
-  ) {
+  // ブランチの先頭は1回だけ読み、コミットの並びも、先頭との照らし合わせも、その SHA で行う。
+  const tip = await deps.git.branchHead(context.worktree, run.branch);
+  const changed =
+    tip !== undefined &&
+    (await committedShas(context, tip)) !== verified.commits;
+  if (changed || !(await deps.git.isClean(context.worktree))) {
     throw new RunFailure(
       "checks_failed",
       "the branch changed after verification",
     );
   }
-  const tip = await deps.git.branchHead(context.worktree, run.branch);
   if (tip !== verified.head) {
     const now = tip === undefined ? "now deleted" : `now at ${short(tip)}`;
     throw new RunFailure(

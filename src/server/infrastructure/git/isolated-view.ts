@@ -26,6 +26,7 @@ export const ISOLATED_GIT_ENV = {
  * git は commit-graph の親と木を、オブジェクトと照らさずに信じるので、偽の親でマージのコミットを隠せる。
  * 見るためのリポジトリは alternates で複製の `objects/info` を読むので、設定で commit-graph を読まないようにする。
  * `core.attributesFile` は、利用者の属性のファイルを読ませないために、空にする。
+ * `advice.graftFileDeprecated` は、`gitEnv` が渡す `GIT_GRAFT_FILE` に git が付ける助言を、標準エラーに出させないために切る。gitleaks は、標準エラーが空でないと失敗にする。
  * 使い終わったら、呼ぶ側がフォルダごと消す。
  *
  * @param view 書くフォルダ。まだないこと。親のフォルダはあること。
@@ -37,7 +38,7 @@ export function writeIsolatedView(view: string, clone: string): void {
   writeFileSync(join(view, "HEAD"), "ref: refs/heads/main\n");
   writeFileSync(
     join(view, "config"),
-    "[core]\n\trepositoryformatversion = 0\n\tbare = true\n\tattributesFile = /dev/null\n\tcommitGraph = false\n",
+    "[core]\n\trepositoryformatversion = 0\n\tbare = true\n\tattributesFile = /dev/null\n\tcommitGraph = false\n[advice]\n\tgraftFileDeprecated = false\n",
   );
   writeFileSync(
     join(view, "objects", "info", "alternates"),

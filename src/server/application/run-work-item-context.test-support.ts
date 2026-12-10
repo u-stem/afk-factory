@@ -15,7 +15,7 @@ export const START = "a".repeat(40);
 export const BASE = "c".repeat(40);
 /** 検証したコミット。 */
 export const HEAD = "b".repeat(40);
-export const WORKTREE = "/data/runs/run-1/worktree";
+const WORKTREE = "/data/runs/run-1/worktree";
 export const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
 
 // テストが使わない ports の穴。呼ばれたら、そのことを知らせて失敗する。
@@ -35,7 +35,8 @@ export const NO_GIT: GitWorkspace = {
   hasWorktree: unused,
   removeWorktree: unused,
   currentBranch: unused,
-  commitsSince: unused,
+  commitsBetween: unused,
+  mergeBase: unused,
   pullRequestCommits: unused,
   branchHead: unused,
   isAncestor: unused,

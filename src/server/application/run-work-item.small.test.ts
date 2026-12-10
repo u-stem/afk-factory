@@ -223,7 +223,7 @@ const REJECTED: RateLimitInfo = {
 
 type CommandResult = Awaited<ReturnType<CommandRunner["run"]>>;
 type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
-type Commits = Awaited<ReturnType<GitWorkspace["commitsSince"]>>;
+type Commits = Awaited<ReturnType<GitWorkspace["commitsBetween"]>>;
 type CreateResult = Awaited<ReturnType<PullRequestHost["create"]>>;
 
 const PASSED: CommandResult = { ok: true, output: "" };
@@ -401,7 +401,13 @@ function setUp(options: Options = {}) {
   );
   const nextOutcome = sequence(options.outcomes ?? [], completed());
   const nextCommits = sequence(options.commits ?? [], [SIGNED_COMMIT]);
-  let lastCommits: Commits = [];
+  // ブランチの先頭を読むたびに、次の `commitsBetween` が返す並びの先頭を答える。先頭の読み出しの直後に、並びを1回読むため。
+  let upcoming: Commits | undefined;
+  const upcomingCommits = () => {
+    upcoming ??= nextCommits();
+    return upcoming;
+  };
+  let branchReads = 0;
   const nextClean = sequence(options.clean ?? [], true);
   const nextHead = sequence(options.heads ?? [], { branch: RUN.branch });
   const nextExtensionChange = sequence(options.extensionChanges ?? [], {
@@ -483,15 +489,19 @@ function setUp(options: Options = {}) {
           cleanups.push(`remove ${path}`);
         }),
       currentBranch: async () => nextHead().branch,
-      commitsSince: async () => {
-        lastCommits = nextCommits();
-        return lastCommits;
+      commitsBetween: async () => {
+        const commits = upcomingCommits();
+        upcoming = undefined;
+        return commits;
       },
       pullRequestCommits: async () => ({ ok: true, commits: [] }),
-      branchHead: async () =>
-        options.branchHead === undefined
-          ? lastCommits.at(-1)?.sha
-          : options.branchHead.sha,
+      // `options.branchHead` は、検証の後に読むブランチの先頭。1回目の読み出し(検証)には効かせない。
+      branchHead: async () => {
+        branchReads += 1;
+        return options.branchHead !== undefined && branchReads >= 2
+          ? options.branchHead.sha
+          : upcomingCommits().at(-1)?.sha;
+      },
       isClean: async () => {
         stopAt("isClean");
         return nextClean();
@@ -518,6 +528,7 @@ function setUp(options: Options = {}) {
       changedPaths: async () => [],
       isIgnored: async () => false,
       isAncestor: async () => false,
+      mergeBase: async () => undefined,
       restoreWorktree: async () => {},
     },
     commands: {

@@ -67,7 +67,7 @@ function setUp(options: Options = {}) {
           return (options.links?.[sha] ?? []).map((path) => ({ path }));
         },
         currentBranch: async () => BRANCH,
-        commitsSince: async () => [SIGNED],
+        commitsBetween: async () => [SIGNED],
         isClean: async () => true,
         branchHead: async () => HEAD,
       },

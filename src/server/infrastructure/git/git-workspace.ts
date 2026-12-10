@@ -30,6 +30,10 @@ import {
   splitNul,
   treeDiffEntries,
 } from "@/server/infrastructure/git/diff-output";
+import {
+  ISOLATED_GIT_ENV,
+  writeIsolatedView,
+} from "@/server/infrastructure/git/isolated-view";
 import { parseBranchLog } from "@/server/infrastructure/git/log-output";
 import {
   FACTORY_GIT_CONFIG,
@@ -93,6 +97,13 @@ type Attempt = { readonly ok: true; readonly stdout: string } | Failure;
 
 // コミットの SHA。SHA-1 か SHA-256 の小文字の16進だけを受ける。
 const COMMIT_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+
+// 引数をオプションと読ませないため、SHA の形だけを受ける。
+function requireCommitSha(...shas: readonly string[]): void {
+  for (const sha of shas) {
+    if (!COMMIT_SHA.test(sha)) throw new Error(`invalid commit sha: ${sha}`);
+  }
+}
 
 // 作業ブランチの名前の、受ける形。英数字で始まり、英数字と `.` `_` `/` `-` だけを使う。
 // オプションとも、参照の式とも、読み違えない形に絞る。ファクトリーが付ける名前は、この形に収まる。
@@ -176,6 +187,9 @@ function refChanges(
  * そこで、ファクトリーが作る空の bare リポジトリ(一時フォルダ)から、明示した URL で ls-remote と fetch を動かす。
  * 一時のリポジトリには、複製のオブジェクトの置き場を使わせ、取り込むオブジェクトは複製に直接入れる。
  * 取り込んだ参照だけを、認証のない `update-ref` で複製の `refs/remotes/origin/` に写す。
+ * 祖先の確かめ、共通の祖先、範囲のコミットの一覧は、複製のオブジェクトだけを借りる、参照のない一時のリポジトリで読む(`writeIsolatedView`)。
+ * 複製の `info/grafts`、`shallow`、commit-graph、置き換えのオブジェクトを、エージェントが書いて、履歴を偽れるため。
+ * 複製で動かすほかの git にも、commit-graph と graft のファイルは読ませない(`FACTORY_GIT_CONFIG` と `gitEnv`)。
  * 複製に `objects/info/alternates` があれば、sync を失敗にする。
  * ファクトリーが書き換える git の設定は、ない。
  * `owner/name` の形でない `fullName` は、`sync` では失敗として返し、ほかでは例外を投げる。
@@ -322,6 +336,23 @@ export function createGitWorkspace(options: {
       return await run(scratch);
     } finally {
       rmSync(scratch, { recursive: true, force: true });
+    }
+  }
+
+  // 複製のオブジェクトだけを借りる、見るためのリポジトリ(`writeIsolatedView`)を一時のフォルダに作って `run` に渡し、終わったら消す。
+  // `run` は、そのリポジトリで動かす git に `ISOLATED_GIT_ENV` を渡し、コミットを SHA だけで指す。見るためのリポジトリには参照がない。
+  async function inView<T>(
+    fullName: string,
+    run: (view: string) => Promise<T>,
+  ): Promise<T> {
+    const repo = clonePath(fullName);
+    const work = mkdtempSync(join(tmpdir(), "afk-view-"));
+    try {
+      const view = join(work, "view.git");
+      writeIsolatedView(view, repo);
+      return await run(view);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
     }
   }
 
@@ -590,20 +621,38 @@ export function createGitWorkspace(options: {
     },
 
     async isAncestor(fullName, ancestor, descendant) {
-      // 引数をオプションと読ませないため、SHA の形だけを受ける。
-      for (const sha of [ancestor, descendant]) {
-        if (!COMMIT_SHA.test(sha))
-          throw new Error(`invalid commit sha: ${sha}`);
-      }
-      // 祖先なら 0、祖先でなければ 1 で終わる。ほかの終わりは、git の失敗である。
-      const outcome = await finished(
-        "merge-base",
-        ["--is-ancestor", ancestor, descendant],
-        { gitDir: clonePath(fullName) },
-      );
-      if (outcome.exitCode === 0) return true;
-      if (outcome.exitCode === 1) return false;
-      throw new Error(failureDetail("merge-base", outcome));
+      requireCommitSha(ancestor, descendant);
+      return inView(fullName, async (view) => {
+        // 祖先なら 0、祖先でなければ 1 で終わる。ほかの終わりは、git の失敗である。
+        const outcome = await finished(
+          "merge-base",
+          ["--is-ancestor", ancestor, descendant],
+          { gitDir: view, env: ISOLATED_GIT_ENV },
+        );
+        if (outcome.exitCode === 0) return true;
+        if (outcome.exitCode === 1) return false;
+        throw new Error(failureDetail("merge-base", outcome));
+      });
+    },
+
+    async mergeBase(fullName, first, second) {
+      requireCommitSha(first, second);
+      return inView(fullName, async (view) => {
+        // 共通の祖先がなければ 1 で終わる。ほかの終わりは、git の失敗である。
+        const outcome = await finished("merge-base", ["--all", first, second], {
+          gitDir: view,
+          env: ISOLATED_GIT_ENV,
+        });
+        if (outcome.exitCode === 1) return undefined;
+        if (outcome.exitCode !== 0) {
+          throw new Error(failureDetail("merge-base", outcome));
+        }
+        // 共通の祖先が複数あれば、どれとも決められないので、ないものとして答える。
+        const [only, ...others] = outcome.stdout
+          .split("\n")
+          .filter((line) => line !== "");
+        return others.length === 0 ? only : undefined;
+      });
     },
 
     async restoreWorktree(fullName, path, branch, sha) {
@@ -677,25 +726,29 @@ export function createGitWorkspace(options: {
         : null;
     },
 
-    async commitsSince(path, sha) {
-      // 利用者の設定の `log.showSignature` が、出力に署名の確かめを混ぜないようにする。
-      const stdout = await must(
-        "log",
-        [
-          "-z",
-          "--reverse",
-          "--no-show-signature",
-          "--format=%H%n%B",
-          `${sha}..HEAD`,
-        ],
-        { cwd: path },
-      );
-      return splitNul(stdout).map((record) => {
-        const newline = record.indexOf("\n");
-        return {
-          sha: record.slice(0, newline),
-          message: record.slice(newline + 1).trimEnd(),
-        };
+    async commitsBetween(fullName, base, head) {
+      requireCommitSha(base, head);
+      return inView(fullName, async (view) => {
+        // 利用者の設定の `log.showSignature` が、出力に署名の確かめを混ぜないようにする。
+        const stdout = await must(
+          "log",
+          [
+            "-z",
+            "--reverse",
+            "--no-show-signature",
+            "--format=%H%n%B",
+            `${base}..${head}`,
+            "--",
+          ],
+          { gitDir: view, env: ISOLATED_GIT_ENV },
+        );
+        return splitNul(stdout).map((record) => {
+          const newline = record.indexOf("\n");
+          return {
+            sha: record.slice(0, newline),
+            message: record.slice(newline + 1).trimEnd(),
+          };
+        });
       });
     },
 

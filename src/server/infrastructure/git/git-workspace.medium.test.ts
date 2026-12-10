@@ -412,6 +412,30 @@ describe("sync", () => {
     },
   );
 
+  test("keeps git from reading the commit-graph on every git call", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+
+    await workspace({ env: wrappedGitEnv() }).sync(FULL_NAME);
+
+    expect(
+      new Set(
+        recordedCalls().map((call) =>
+          call.args.includes("core.commitGraph=false"),
+        ),
+      ),
+    ).toEqual(new Set([true]));
+  });
+
+  test("keeps git from reading the graft file on every git call", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+
+    await workspace({ env: wrappedGitEnv() }).sync(FULL_NAME);
+
+    expect(
+      new Set(recordedCalls().map((call) => call.env.get("GIT_GRAFT_FILE"))),
+    ).toEqual(new Set(["/dev/null"]));
+  });
+
   test("keeps the scratch fetch from running automatic maintenance", async () => {
     commitToOrigin({ "README.md": "hello\n" });
 
@@ -1533,7 +1557,34 @@ describe("currentBranch", () => {
   });
 });
 
-describe("commitsSince", () => {
+// 複製の中に、親を指定してコミットを作り、その SHA を返す。木は `tree` のコミットのものを使う。
+function commitTree(
+  tree: string,
+  parents: readonly string[],
+  message: string,
+): string {
+  return gitOk([
+    `--git-dir=${cloneDir()}`,
+    "commit-tree",
+    `${tree}^{tree}`,
+    ...parents.flatMap((parent) => ["-p", parent]),
+    "-m",
+    message,
+  ]).trim();
+}
+
+// エージェントが複製に書ける、親を偽る `info/grafts` を置く。1行は `<コミット> <偽の親>...`。
+function plantGrafts(lines: readonly string[]): void {
+  mkdirSync(join(cloneDir(), "info"), { recursive: true });
+  writeFileSync(join(cloneDir(), "info", "grafts"), `${lines.join("\n")}\n`);
+}
+
+// エージェントが複製に書ける、履歴を浅く見せる `shallow` を置く。中は、親を切るコミットの SHA。
+function plantShallow(shas: readonly string[]): void {
+  writeFileSync(join(cloneDir(), "shallow"), `${shas.join("\n")}\n`);
+}
+
+describe("commitsBetween", () => {
   test("returns the new commits, oldest first, with their messages", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
     const path = await worktreeAt(sha);
@@ -1544,7 +1595,7 @@ describe("commitsSince", () => {
       "feat: add b\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
     );
 
-    expect(await workspace().commitsSince(path, sha)).toEqual([
+    expect(await workspace().commitsBetween(FULL_NAME, sha, second)).toEqual([
       { sha: first, message: "feat: add a" },
       {
         sha: second,
@@ -1554,21 +1605,177 @@ describe("commitsSince", () => {
     ]);
   });
 
-  test("returns nothing when there is no new commit", async () => {
+  test("returns nothing when the head is the base", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
-    const path = await worktreeAt(sha);
+    await synced();
 
-    expect(await workspace().commitsSince(path, sha)).toEqual([]);
+    expect(await workspace().commitsBetween(FULL_NAME, sha, sha)).toEqual([]);
   });
 
-  test("throws when git fails", async () => {
+  test("does not list the commits after the given head", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
     const path = await worktreeAt(sha);
+    const first = commitIn(path, { "a.txt": "a\n" }, "feat: add a");
+    commitIn(path, { "b.txt": "b\n" }, "feat: add b");
 
-    const commits = workspace().commitsSince(path, "0".repeat(40));
+    expect(
+      (await workspace().commitsBetween(FULL_NAME, sha, first)).map(
+        (commit) => commit.sha,
+      ),
+    ).toEqual([first]);
+  });
 
-    expect(await rejection(commits)).toMatchObject({
-      message: expect.stringContaining("git log failed"),
+  test("lists the real commits when a graft file of the clone cuts the history", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    const first = commitIn(path, { "a.txt": "a\n" }, "feat: add a");
+    const second = commitIn(path, { "b.txt": "b\n" }, "feat: add b");
+    plantGrafts([second]);
+
+    expect(
+      (await workspace().commitsBetween(FULL_NAME, sha, second)).map(
+        (commit) => commit.sha,
+      ),
+    ).toEqual([first, second]);
+  });
+
+  test("lists the real commits when the clone is made shallow", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    const first = commitIn(path, { "a.txt": "a\n" }, "feat: add a");
+    const second = commitIn(path, { "b.txt": "b\n" }, "feat: add b");
+    plantShallow([second]);
+
+    expect(
+      (await workspace().commitsBetween(FULL_NAME, sha, second)).map(
+        (commit) => commit.sha,
+      ),
+    ).toEqual([first, second]);
+  });
+
+  test.each(["--all", "feature/afk-1", "abc"])(
+    "refuses a value that is not a commit sha (%s)",
+    async (value) => {
+      const sha = commitToOrigin({ "README.md": "hello\n" });
+      await synced();
+
+      expect(
+        await rejection(workspace().commitsBetween(FULL_NAME, sha, value)),
+      ).toMatchObject({ message: `invalid commit sha: ${value}` });
+    },
+  );
+
+  test("throws when git fails on a commit that the clone does not have", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    expect(
+      await rejection(
+        workspace().commitsBetween(FULL_NAME, sha, "1".repeat(40)),
+      ),
+    ).toMatchObject({ message: expect.stringContaining("git log failed") });
+  });
+
+  test("leaves no temporary view behind", async () => {
+    // 一時フォルダの置き場(TMPDIR)を、空のフォルダに変えて戻す。
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const scratch = join(folder, "scratch");
+    mkdirSync(scratch);
+    const original = process.env.TMPDIR;
+    process.env.TMPDIR = scratch;
+    try {
+      await workspace().commitsBetween(FULL_NAME, sha, sha);
+    } finally {
+      if (original === undefined) Reflect.deleteProperty(process.env, "TMPDIR");
+      else process.env.TMPDIR = original;
+    }
+
+    expect(readdirSync(scratch)).toEqual([]);
+  });
+});
+
+describe("mergeBase", () => {
+  test("returns the commit that two branches forked from", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const left = commitTree(base, [base], "left");
+    const right = commitTree(base, [base], "right");
+
+    expect(await workspace().mergeBase(FULL_NAME, left, right)).toBe(base);
+  });
+
+  test("returns the older commit when one is the ancestor of the other", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const child = commitTree(base, [base], "child");
+
+    expect(await workspace().mergeBase(FULL_NAME, base, child)).toBe(base);
+  });
+
+  test("returns nothing for commits of unrelated histories", async () => {
+    const first = commitToOrigin({ "README.md": "hello\n" });
+    const other = unrelatedCommitOnOrigin();
+    branchOnOrigin("other", other);
+    await synced();
+
+    expect(
+      await workspace().mergeBase(FULL_NAME, first, other),
+    ).toBeUndefined();
+  });
+
+  test("returns nothing when the commits have two merge bases", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const x = commitTree(base, [base], "x");
+    const y = commitTree(base, [base], "y");
+    const left = commitTree(base, [x, y], "left");
+    const right = commitTree(base, [y, x], "right");
+
+    expect(await workspace().mergeBase(FULL_NAME, left, right)).toBeUndefined();
+  });
+
+  test("returns the real merge base when a graft file of the clone moves a commit", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const left = commitTree(base, [base], "left");
+    const right = commitTree(base, [base], "right");
+    // 右のコミットは、左のコミットの子だと偽られる。
+    plantGrafts([`${right} ${left}`]);
+
+    expect(await workspace().mergeBase(FULL_NAME, left, right)).toBe(base);
+  });
+
+  test("returns the real merge base when the clone is made shallow", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const left = commitTree(base, [base], "left");
+    const right = commitTree(base, [base], "right");
+    plantShallow([left, right]);
+
+    expect(await workspace().mergeBase(FULL_NAME, left, right)).toBe(base);
+  });
+
+  test.each(["--all", "feature/afk-1", "abc"])(
+    "refuses a value that is not a commit sha (%s)",
+    async (value) => {
+      const base = commitToOrigin({ "README.md": "hello\n" });
+      await synced();
+
+      expect(
+        await rejection(workspace().mergeBase(FULL_NAME, value, base)),
+      ).toMatchObject({ message: `invalid commit sha: ${value}` });
+    },
+  );
+
+  test("throws when git fails on a commit that the clone does not have", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    expect(
+      await rejection(workspace().mergeBase(FULL_NAME, "1".repeat(40), base)),
+    ).toMatchObject({
+      message: expect.stringContaining("git merge-base failed"),
     });
   });
 });
@@ -2645,6 +2852,25 @@ describe("isAncestor", () => {
     await synced();
 
     expect(await workspace().isAncestor(FULL_NAME, first, other)).toBe(false);
+  });
+
+  test("is false for an unrelated commit that a graft file of the clone makes a child", async () => {
+    const first = commitToOrigin({ "README.md": "hello\n" });
+    const other = unrelatedCommitOnOrigin();
+    branchOnOrigin("other", other);
+    await synced();
+    plantGrafts([`${other} ${first}`]);
+
+    expect(await workspace().isAncestor(FULL_NAME, first, other)).toBe(false);
+  });
+
+  test("is true for a descendant that a shallow file of the clone cuts off", async () => {
+    const first = commitToOrigin({ "README.md": "hello\n" });
+    const second = commitToOrigin({ "a.txt": "a\n" });
+    await synced();
+    plantShallow([second]);
+
+    expect(await workspace().isAncestor(FULL_NAME, first, second)).toBe(true);
   });
 
   test.each(["--all", "feature/afk-1", "abc"])(

@@ -342,7 +342,13 @@ function setUp(options: Options = {}) {
       sequence(results, true),
     ]),
   );
-  let lastCommits: readonly { sha: string; message: string }[] = [];
+  // ブランチの先頭を読むたびに、次の `commitsBetween` が返す並びの先頭を答える。先頭の読み出しの直後に、並びを1回読むため。
+  let upcoming: readonly { sha: string; message: string }[] | undefined;
+  const upcomingCommits = () => {
+    upcoming ??= nextCommits();
+    return upcoming;
+  };
+  let branchReads = 0;
   const itemStatus = options.itemStatus ?? "running";
   const { deps: base } = fakeContext(NOW);
   const git: GitWorkspace = {
@@ -382,13 +388,19 @@ function setUp(options: Options = {}) {
       if (options.removeError !== undefined) throw options.removeError;
     },
     currentBranch: async () => BRANCH,
-    commitsSince: async (_path, sha) => {
-      sinceBase.push([sha, "HEAD"]);
-      lastCommits = nextCommits();
-      return lastCommits;
+    commitsBetween: async (_fullName, base, head) => {
+      sinceBase.push([base, head]);
+      const commits = upcomingCommits();
+      upcoming = undefined;
+      return commits;
     },
-    branchHead: async () =>
-      "branchHead" in options ? options.branchHead : lastCommits.at(-1)?.sha,
+    // `options.branchHead` は、検証の後に読むブランチの先頭。1回目の読み出し(検証)には効かせない。
+    branchHead: async () => {
+      branchReads += 1;
+      return "branchHead" in options && branchReads >= 2
+        ? options.branchHead
+        : upcomingCommits().at(-1)?.sha;
+    },
     isClean: async () => options.clean ?? true,
     changesSince: async (_path, from, to) => {
       diffs.push([from, to]);
@@ -783,12 +795,12 @@ describe("a revision run", () => {
       expect(world.commands).toEqual(["bun install", "bun test"]);
     });
 
-    test("verifies the commits after the range base", async () => {
+    test("verifies the commits from the range base to the head of the branch", async () => {
       const world = setUp();
 
       await world.start();
 
-      expect(world.sinceBase[0]).toEqual([REMOTE_HEAD, "HEAD"]);
+      expect(world.sinceBase[0]).toEqual([REMOTE_HEAD, NEW_COMMIT]);
     });
 
     test("scans the commits after the range base, reading the exclusions from the start commit", async () => {
@@ -1789,7 +1801,7 @@ describe("a revision run", () => {
 
       await world.start();
 
-      expect(world.sinceBase[0]).toEqual([REMOTE_HEAD, "HEAD"]);
+      expect(world.sinceBase[0]).toEqual([REMOTE_HEAD, NEW_COMMIT]);
     });
 
     test("does not sync the clone or run the setup commands again", async () => {
