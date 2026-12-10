@@ -18,6 +18,7 @@ const CLOSING_REFERENCE =
   /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?:[ \t]*:[ \t]*|[ \t]+)(?:([\w.-]+\/[\w.-]+))?#(\d+)(?!\d)/gi;
 
 // 本文が、同じ Issue を閉じる書き方をもう持っているか。
+// 否定の文やコードブロックの中の語も、持っていると数える。足さない側に外れるので、Issue を意図せず閉じることはない。見分けるために本文を読み解く複雑さは、持たない。
 function alreadyCloses(body: string, issue: ClosedIssue): boolean {
   for (const match of body.matchAll(CLOSING_REFERENCE)) {
     const [, repository, number] = match;
