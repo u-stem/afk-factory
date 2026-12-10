@@ -1,5 +1,23 @@
 import type { ProductDetail } from "@/client/features/products/api/products-api";
-import { code, plain, type TextPart, tight } from "@/client/lib/text-parts";
+import {
+  code,
+  plain,
+  quotedLabel,
+  type TextPart,
+  tight,
+} from "@/client/lib/text-parts";
+
+/**
+ * 「Issue のラベル」の節の説明の文の片。
+ *
+ * 空のときは、ファクトリー全体の設定の行のラベルを使うことを、言葉で伝える。欄の薄い文字だけに頼らないため。
+ * 設定の行の名前は、操作の名前と同じく「」で囲み、途中で改行しない(`quotedLabel`)。
+ */
+export const ISSUE_LABEL_DESCRIPTION: readonly TextPart[] = [
+  plain("作業項目として足す Issue を見分けるラベルです。空のときは、設定の"),
+  quotedLabel("Issue のラベル"),
+  plain("を使います。"),
+];
 
 type SharedProduct = ProductDetail["issueLabel"]["shared"][number];
 
@@ -38,7 +56,7 @@ export function sharedLabelNoticeParts(
       ]),
     ),
     plain(
-      "も使っています。そのリポジトリの Issue は、プロダクトを未定にして足します。プロダクトごとに接頭辞を変えると、ラベルでプロダクトが決まります。",
+      "も使っています。そのリポジトリの Issue は、プロダクトを未定にして足します。プロダクトごとにラベルを変えると、ラベルでプロダクトが決まります。",
     ),
   ];
 }

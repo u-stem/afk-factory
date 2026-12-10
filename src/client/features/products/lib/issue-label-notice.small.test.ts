@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { sharedLabelNoticeParts } from "@/client/features/products/lib/issue-label-notice";
-import { code, plain, tight } from "@/client/lib/text-parts";
+import {
+  ISSUE_LABEL_DESCRIPTION,
+  sharedLabelNoticeParts,
+} from "@/client/features/products/lib/issue-label-notice";
+import { code, plain, quotedLabel, tight } from "@/client/lib/text-parts";
 
 const TAIL = plain(
-  "も使っています。そのリポジトリの Issue は、プロダクトを未定にして足します。プロダクトごとに接頭辞を変えると、ラベルでプロダクトが決まります。",
+  "も使っています。そのリポジトリの Issue は、プロダクトを未定にして足します。プロダクトごとにラベルを変えると、ラベルでプロダクトが決まります。",
 );
 
 describe("sharedLabelNoticeParts", () => {
@@ -61,6 +64,18 @@ describe("sharedLabelNoticeParts", () => {
       "acme/b",
       "）",
       TAIL.text,
+    ]);
+  });
+});
+
+describe("ISSUE_LABEL_DESCRIPTION", () => {
+  test("says what the label is for and what an empty field means", () => {
+    expect(ISSUE_LABEL_DESCRIPTION).toEqual([
+      plain(
+        "作業項目として足す Issue を見分けるラベルです。空のときは、設定の",
+      ),
+      quotedLabel("Issue のラベル"),
+      plain("を使います。"),
     ]);
   });
 });
