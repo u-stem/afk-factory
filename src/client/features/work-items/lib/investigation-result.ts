@@ -128,7 +128,7 @@ export function attemptReportNote(
   return isReportEntry(item) && runs[0]?.id === runId ? "open" : "discarded";
 }
 
-/** 報告の根拠の1件。 */
+/** 報告の調査内容の1件。 */
 type FindingLayout = {
   readonly title: string;
   readonly body: string;
@@ -139,23 +139,24 @@ type FindingLayout = {
  * 報告の、描く形。
  *
  * - `unstructured`: 決まった形で書けなかった報告。結論の欄にある平文だけを、本文として出す
- * - `structured`: 結論と、項目のある節。項目のない節は空の並びで、描かない
+ * - `structured`: 3つの章(概要、結論、調査内容)と、章に添える節。項目のない節は空の並びで、描かない
  *
- * 確信度(`confidence`)は、段と理由がそろっているときだけ持つ。結論の下に、1行で出す。
+ * 概要は、空なら持たない(空の文字列)。確信度(`confidence`)は、段と理由がそろっているときだけ持つ。結論の下に、1行で出す。
  */
 export type ReportLayout =
   | { readonly kind: "unstructured"; readonly text: string }
   | {
       readonly kind: "structured";
+      readonly overview: string;
+      readonly scope: readonly string[];
       readonly conclusion: string;
       readonly confidence: {
         readonly level: ReportConfidence;
         readonly reason: string;
       } | null;
-      readonly findings: readonly FindingLayout[];
-      readonly scope: readonly string[];
       readonly unverified: readonly string[];
       readonly nextSteps: readonly string[];
+      readonly findings: readonly FindingLayout[];
     };
 
 function filled(items: readonly string[]): string[] {
@@ -173,6 +174,8 @@ export function reportLayoutOf(report: ReportData): ReportLayout {
   }
   return {
     kind: "structured",
+    overview: (report.overview ?? "").trim(),
+    scope: filled(report.scope),
     conclusion: report.conclusion,
     confidence:
       report.confidence === null || report.confidenceReason === null
@@ -183,7 +186,6 @@ export function reportLayoutOf(report: ReportData): ReportLayout {
       body: finding.body,
       references: filled(finding.references),
     })),
-    scope: filled(report.scope),
     unverified: filled(report.unverified),
     nextSteps: filled(report.nextSteps),
   };
@@ -193,13 +195,13 @@ export function reportLayoutOf(report: ReportData): ReportLayout {
 const INLINE_CODE = /`([^`\n]+)`/g;
 
 /**
- * 根拠の題を、ただの文と名前の片に分ける。バッククォートで囲んだ部分を、名前の片にする。
+ * 調査内容の題を、ただの文と名前の片に分ける。バッククォートで囲んだ部分を、名前の片にする。
  *
  * 題は1行の文字列で、Markdown としては読まない(見出しの中にリンクなどを置かせない)。
  * エージェントが、関数やファイルの名前をバッククォートで囲んで書くので、囲みの記号をそのまま出さず、コードの字体で出す。
  * 閉じていない記号と、中身のない記号は、ただの文字として残す。
  *
- * @param title 根拠の題。
+ * @param title 調査内容の題。
  */
 export function titleParts(title: string): readonly TextPart[] {
   const parts: TextPart[] = [];
@@ -225,7 +227,7 @@ function section(heading: string | undefined, body: string): string {
  *
  * 報告を Markdown として描けなかったとき(深い入れ子で描画が落ちたときなど)に、代わりに出す。
  * 上の帯の「完了にする」と「やり直す」は、報告が描けなくても使えるので、読んで決められるようにするため。
- * 節は、結論(確信度を添える)、根拠、調べた範囲、確かめていないこと、次の一手の順に、空行で区切る。決まった形で書けなかった報告は、結論の欄の平文だけである。
+ * 節は、概要、調べた範囲、結論(確信度を添える)、確かめていないこと、次の一手、調査内容の順に、空行で区切る。画面の章と同じ順である。決まった形で書けなかった報告は、結論の欄の平文だけである。
  *
  * @param report 調査報告。
  */
@@ -243,15 +245,15 @@ export function reportPlainText(report: ReportData): string {
     layout.confidence === null
       ? ""
       : `${confidenceLabelText(layout.confidence.level)} · ${layout.confidence.reason}`;
+  const list = (items: readonly string[]) =>
+    items.map((item) => `- ${item}`).join("\n");
   return [
-    section(undefined, [layout.conclusion.trim(), confidence].join("\n")),
-    section("根拠", findings),
-    section("調べた範囲", layout.scope.map((item) => `- ${item}`).join("\n")),
-    section(
-      "確かめていないこと",
-      layout.unverified.map((item) => `- ${item}`).join("\n"),
-    ),
-    section("次の一手", layout.nextSteps.map((item) => `- ${item}`).join("\n")),
+    section("概要", layout.overview),
+    section("調べた範囲", list(layout.scope)),
+    section("結論", [layout.conclusion.trim(), confidence].join("\n")),
+    section("確かめていないこと", list(layout.unverified)),
+    section("次の一手", list(layout.nextSteps)),
+    section("調査内容", findings),
   ]
     .filter((part) => part !== "")
     .join("\n\n");

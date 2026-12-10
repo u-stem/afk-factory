@@ -327,12 +327,13 @@ type Report = NonNullable<Safe<Run>["report"]>;
 
 // 報告の小見出し。端末で読みやすいよう、見出しは太字、項目は字下げする。
 const REPORT_LABELS = {
-  conclusion: "結論",
-  findings: "根拠",
-  references: "参照",
+  overview: "概要",
   scope: "調べた範囲",
+  conclusion: "結論",
   unverified: "確かめていないこと",
   nextSteps: "次の一手",
+  findings: "調査内容",
+  references: "参照",
 } as const;
 
 // 1行の項目の並び。サーバーの値を、1行に直して、字下げの箇条書きにする。
@@ -349,7 +350,7 @@ function confidenceLines(report: Report, env: RenderEnv): string[] {
 }
 
 /**
- * 調査報告の行。結論(確信度を添える)、根拠、調べた範囲、確かめていないこと、次の一手の順に出す。空の欄は出さない。
+ * 調査報告の行。概要、調べた範囲、結論、確信度、確かめていないこと、次の一手、調査内容の順に出す。画面の章と同じ順と名前である。空の欄は出さない。
  *
  * 文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
  * Markdown としては読まず、そのままの文字で出す。リンクも、文字のまま出る。
@@ -364,56 +365,55 @@ function reportLines(report: Report, env: RenderEnv): string[] {
     : lines;
 }
 
+// 小見出しと、1行の項目の並び。項目がなければ、空の並び。
+function listLines(label: string, items: readonly string[]): string[] {
+  return items.length === 0 ? [] : ["", `  ${label}`, ...bulletLines(items)];
+}
+
+// 調査内容の1件。見出し、本文、参照の順。
+function findingLines(
+  finding: Report["findings"][number],
+  index: number,
+  env: RenderEnv,
+): string[] {
+  return [
+    ...(index === 0 ? [] : [""]),
+    `  ${index + 1}. ${toOneLine(finding.title)}`,
+    ...(finding.body.trim() === "" ? [] : bordered(finding.body, "", env)),
+    ...(finding.references.length === 0
+      ? []
+      : [
+          `    ${env.style.dim(`${REPORT_LABELS.references}:`)}`,
+          ...finding.references.map(
+            (reference) => `      ${toOneLine(reference)}`,
+          ),
+        ]),
+  ];
+}
+
 function reportBodyLines(report: Report, env: RenderEnv): string[] {
   const { style } = env;
   if (report.unstructured) {
     return bordered(report.conclusion, "結果はありません。", env);
   }
   return [
+    `  ${style.bold(REPORT_LABELS.overview)}`,
+    ...bordered(report.overview ?? "", "概要はありません。", env),
+    ...listLines(style.bold(REPORT_LABELS.scope), report.scope),
+    "",
     `  ${style.bold(REPORT_LABELS.conclusion)}`,
     ...bordered(report.conclusion, "結論はありません。", env),
     ...confidenceLines(report, env),
+    ...listLines(style.bold(REPORT_LABELS.unverified), report.unverified),
+    ...listLines(style.bold(REPORT_LABELS.nextSteps), report.nextSteps),
     ...(report.findings.length === 0
       ? []
       : [
           "",
           `  ${style.bold(REPORT_LABELS.findings)}`,
-          ...report.findings.flatMap((finding, index) => [
-            ...(index === 0 ? [] : [""]),
-            `  ${index + 1}. ${toOneLine(finding.title)}`,
-            ...(finding.body.trim() === ""
-              ? []
-              : bordered(finding.body, "", env)),
-            ...(finding.references.length === 0
-              ? []
-              : [
-                  `    ${style.dim(`${REPORT_LABELS.references}:`)}`,
-                  ...finding.references.map(
-                    (reference) => `      ${toOneLine(reference)}`,
-                  ),
-                ]),
-          ]),
-        ]),
-    ...(report.scope.length === 0
-      ? []
-      : [
-          "",
-          `  ${style.bold(REPORT_LABELS.scope)}`,
-          ...bulletLines(report.scope),
-        ]),
-    ...(report.unverified.length === 0
-      ? []
-      : [
-          "",
-          `  ${style.bold(REPORT_LABELS.unverified)}`,
-          ...bulletLines(report.unverified),
-        ]),
-    ...(report.nextSteps.length === 0
-      ? []
-      : [
-          "",
-          `  ${style.bold(REPORT_LABELS.nextSteps)}`,
-          ...bulletLines(report.nextSteps),
+          ...report.findings.flatMap((finding, index) =>
+            findingLines(finding, index, env),
+          ),
         ]),
   ];
 }

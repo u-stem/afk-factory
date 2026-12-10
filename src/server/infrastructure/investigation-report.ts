@@ -10,9 +10,10 @@ import {
 const confidenceSchema = z.enum(["high", "medium", "low"]);
 
 // エージェントの出力の形。長さと件数は、ここでは見ない。domain が、断らずに上限へ切る(`toInvestigationReport`)。
-// 並びの欄は、省かれたら空とみなす。結論と確信度(と、その理由)は、なくてはならない。
+// 並びの欄は、省かれたら空とみなす。概要と結論と確信度(と、その理由)は、なくてはならない。
 // 確信度が決まった段でなければ、形が合わない答えとして断る。呼ぶ側が、頼み直す。
 const draftSchema = z.object({
+  overview: z.string(),
   conclusion: z.string(),
   confidence: confidenceSchema,
   confidenceReason: z.string(),
@@ -40,6 +41,7 @@ export const INVESTIGATION_REPORT_FORMAT: InvestigationReportFormat = {
   jsonSchema: JSON.stringify({
     type: "object",
     properties: {
+      overview: { type: "string" },
       conclusion: { type: "string" },
       confidence: { type: "string", enum: ["high", "medium", "low"] },
       confidenceReason: { type: "string" },
@@ -60,6 +62,7 @@ export const INVESTIGATION_REPORT_FORMAT: InvestigationReportFormat = {
       nextSteps: { type: "array", items: { type: "string" } },
     },
     required: [
+      "overview",
       "conclusion",
       "confidence",
       "confidenceReason",
@@ -77,6 +80,7 @@ export const INVESTIGATION_REPORT_FORMAT: InvestigationReportFormat = {
 
 // 保存した報告の形。上限は見ない。後で上限を変えても、古い報告を読めるようにするため。
 const storedSchema = z.object({
+  overview: z.string().nullable(),
   conclusion: z.string(),
   confidence: confidenceSchema.nullable(),
   confidenceReason: z.string().nullable(),

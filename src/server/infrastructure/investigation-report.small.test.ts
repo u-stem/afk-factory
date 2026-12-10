@@ -11,6 +11,7 @@ import {
 } from "@/server/infrastructure/investigation-report";
 
 const REPORT: InvestigationReport = {
+  overview: "What the cache does.",
   conclusion: "The cache is stale.",
   confidence: "high",
   confidenceReason: "I read the code and ran the tests.",
@@ -25,10 +26,12 @@ const REPORT: InvestigationReport = {
 };
 
 const MINIMUM: {
+  overview: string;
   conclusion: string;
   confidence: InvestigationConfidence;
   confidenceReason: string;
 } = {
+  overview: "What was asked.",
   conclusion: "Done",
   confidence: "low",
   confidenceReason: "I only read part of it.",
@@ -41,6 +44,7 @@ describe("INVESTIGATION_REPORT_FORMAT", () => {
         JSON.parse(INVESTIGATION_REPORT_FORMAT.jsonSchema).properties,
       ),
     ).toEqual([
+      "overview",
       "conclusion",
       "confidence",
       "confidenceReason",
@@ -99,11 +103,19 @@ describe("INVESTIGATION_REPORT_FORMAT", () => {
     ["a string", "text"],
     ["a null", null],
     ["a conclusion that is not a string", { ...MINIMUM, conclusion: 1 }],
+    [
+      "no overview",
+      { conclusion: "a", confidence: "low", confidenceReason: "r" },
+    ],
+    ["an overview that is empty", { ...MINIMUM, overview: "  " }],
     ["no conclusion", { findings: [] }],
     ["a conclusion that is empty", { ...MINIMUM, conclusion: "  " }],
-    ["no confidence", { conclusion: "a", confidenceReason: "r" }],
+    ["no confidence", { ...MINIMUM, confidence: undefined }],
     ["a confidence that is not a level", { ...MINIMUM, confidence: "sure" }],
-    ["no reason for the confidence", { conclusion: "a", confidence: "low" }],
+    [
+      "no reason for the confidence",
+      { ...MINIMUM, confidenceReason: undefined },
+    ],
     [
       "a reason for the confidence that is empty",
       { ...MINIMUM, confidenceReason: " " },
@@ -147,6 +159,14 @@ describe("parseStoredReport", () => {
     });
   });
 
+  test("reads a report that was stored without the overview as unreadable", () => {
+    const { overview: _overview, ...old } = REPORT;
+
+    expect(parseStoredReport(JSON.stringify(old))).toEqual({
+      kind: "unreadable",
+    });
+  });
+
   test("reads a report that was stored without the scope as unreadable", () => {
     const { scope: _scope, ...old } = REPORT;
 
@@ -156,7 +176,12 @@ describe("parseStoredReport", () => {
   });
 
   test("reads a report without a confidence, as the unstructured one has", () => {
-    const plain = { ...REPORT, confidence: null, confidenceReason: null };
+    const plain = {
+      ...REPORT,
+      overview: null,
+      confidence: null,
+      confidenceReason: null,
+    };
 
     expect(parseStoredReport(stringifyReport(plain))).toEqual({
       kind: "report",

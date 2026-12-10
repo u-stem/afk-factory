@@ -558,6 +558,7 @@ describe("a reported investigation", () => {
       reportedRuns: [
         reportedRun({
           report: {
+            overview: "secret overview",
             conclusion: "secret conclusion",
             confidence: "low",
             confidenceReason: "secret reason",
@@ -572,7 +573,7 @@ describe("a reported investigation", () => {
       ],
     });
 
-    expect(JSON.stringify(entry)).not.toContain("secret conclusion");
+    expect(JSON.stringify(entry)).not.toMatch(/secret (overview|conclusion)/);
   });
 
   test("skips a run whose item is gone", () => {

@@ -601,6 +601,7 @@ describe("commentIntakeResumesAtMs", () => {
 
 describe("an investigation", () => {
   const REPORT: InvestigationReport = {
+    overview: "What the cache does.",
     conclusion: "The cache is stale.",
     confidence: "medium",
     confidenceReason: "I read the code.",

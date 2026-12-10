@@ -13,12 +13,13 @@ import {
 } from "@/client/features/work-items/lib/investigation-result";
 
 const STRUCTURED: ReportData = {
+  overview: "概要です。",
   conclusion: "結論です。",
   confidence: "medium",
   confidenceReason: "読んだが、動かしていない。",
   findings: [
-    { title: "根拠1", body: "本文1", references: ["src/a.ts:1", "src/b.ts:2"] },
-    { title: "根拠2", body: "本文2", references: [] },
+    { title: "調査1", body: "本文1", references: ["src/a.ts:1", "src/b.ts:2"] },
+    { title: "調査2", body: "本文2", references: [] },
   ],
   scope: ["`src/` を読んだ"],
   unverified: ["未確認1"],
@@ -202,6 +203,7 @@ describe("reportLayoutOf", () => {
     expect(
       reportLayoutOf({
         ...STRUCTURED,
+        overview: null,
         conclusion: "長い文",
         confidence: null,
         confidenceReason: null,
@@ -213,6 +215,18 @@ describe("reportLayoutOf", () => {
         truncated: false,
       }),
     ).toEqual({ kind: "unstructured", text: "長い文" });
+  });
+
+  test("keeps the overview of a structured report", () => {
+    expect(reportLayoutOf(STRUCTURED)).toMatchObject({
+      overview: "概要です。",
+    });
+  });
+
+  test("has an empty overview when the report has none", () => {
+    expect(reportLayoutOf({ ...STRUCTURED, overview: null })).toMatchObject({
+      overview: "",
+    });
   });
 
   test("keeps the conclusion of a structured report", () => {
@@ -336,14 +350,15 @@ describe("titleParts", () => {
 });
 
 describe("reportPlainText", () => {
-  test("puts the sections in order, separated by a blank line", () => {
+  test("puts the sections in the order of the chapters, separated by a blank line", () => {
     expect(reportPlainText(STRUCTURED)).toBe(
       [
-        "結論です。\n確信度: 中 · 読んだが、動かしていない。",
-        "根拠\n根拠1\n本文1\nsrc/a.ts:1\nsrc/b.ts:2\n\n根拠2\n本文2",
+        "概要\n概要です。",
         "調べた範囲\n- `src/` を読んだ",
+        "結論\n結論です。\n確信度: 中 · 読んだが、動かしていない。",
         "確かめていないこと\n- 未確認1",
         "次の一手\n- 次の一手1",
+        "調査内容\n調査1\n本文1\nsrc/a.ts:1\nsrc/b.ts:2\n\n調査2\n本文2",
       ].join("\n\n"),
     );
   });
@@ -352,6 +367,7 @@ describe("reportPlainText", () => {
     expect(
       reportPlainText({
         ...STRUCTURED,
+        overview: null,
         confidence: null,
         confidenceReason: null,
         findings: [],
@@ -359,13 +375,14 @@ describe("reportPlainText", () => {
         unverified: [],
         nextSteps: [],
       }),
-    ).toBe("結論です。");
+    ).toBe("結論\n結論です。");
   });
 
   test("leaves out the body of a finding that has none", () => {
     expect(
       reportPlainText({
         ...STRUCTURED,
+        overview: null,
         conclusion: "答え",
         confidence: null,
         confidenceReason: null,
@@ -374,7 +391,7 @@ describe("reportPlainText", () => {
         unverified: [],
         nextSteps: [],
       }),
-    ).toBe("答え\n\n根拠\n題");
+    ).toBe("結論\n答え\n\n調査内容\n題");
   });
 
   test("gives the text of a report that could not take the form as it is", () => {

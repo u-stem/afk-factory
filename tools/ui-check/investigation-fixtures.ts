@@ -3,10 +3,10 @@
  *
  * 偽の claude は、項目の題で、返す報告を選ぶ(`investigationOutputFor`)。見本の項目(`seed.ts`)は、ここの題と説明を使う。
  * 画面で報告をどう組むかを撮るための見本なので、中身は、実際の調査に近い、信じられる日本語にしてある。
- * - `cart`: 決まった形の報告。確信度は中。結論は 2 文、根拠は 3 件(囲みコード、箇条書きと表、文の中のコード)、参照は 2〜3 件ずつ、調べた範囲は 3 件、確かめていないことは 2 件、次の一手は 2 件
+ * - `cart`: 決まった形の報告。確信度は中。概要は 2 文、結論は 2 文、調査内容は 3 件(囲みコード、箇条書きと表、文の中のコード)、参照は 2〜3 件ずつ、調べた範囲は 3 件、確かめていないことは 2 件、次の一手は 2 件
  * - `logging`: 決まった形で書けなかった報告。結論の欄にある平文だけを、本文として出す。小さな表を含む。確信度を持たない
  * - `search`: 決まった形の報告で、確信度は高。確かめていないことを持たない。項目のない節を出さない形を撮る
- * - `long`: 決まった形の報告で、確信度は低。根拠が上限(8 件)を超える 10 件ある。ファクトリーが 8 件に切り、「長いため、一部を省いています。」が出る形を撮る。最初の根拠に、横にあふれる広い表を含む
+ * - `long`: 決まった形の報告で、確信度は低。調査内容が上限(8 件)を超える 10 件ある。ファクトリーが 8 件に切り、「長いため、一部を省いています。」が出る形を撮る。最初の調査内容に、横にあふれる広い表を含む
  * - `broken`: 調べたあとの最後の文も、報告の答えも、空である。報告が書けず、`no_result` で失敗する形を撮る
  */
 
@@ -90,6 +90,7 @@ export const INVESTIGATION_ITEMS = {
 
 /** 調査報告の、見本の中身。形は `src/server/domain/investigation.ts` の `InvestigationReportDraft` と同じ。 */
 type FixtureReport = {
+  readonly overview: string;
   readonly conclusion: string;
   readonly confidence: "high" | "medium" | "low";
   readonly confidenceReason: string;
@@ -104,6 +105,8 @@ type FixtureReport = {
 };
 
 const CART_REPORT: FixtureReport = {
+  overview:
+    "カートの画面に出る合計と、注文を確定した後の合計が、ときどき食い違う原因を調べました。合計を求めるコードと、送料の判定を、画面側と確定側の両方で読みました。",
   conclusion:
     "合計がずれるのは、カートの画面と注文の確定が、別々の関数で送料を決めているためです。送料無料の判定に使う小計が、画面は割引の前、確定は割引の後なので、割引で 5,000 円を割る注文でだけ、送料の分だけずれます。",
   confidence: "medium",
@@ -178,6 +181,8 @@ const CART_REPORT: FixtureReport = {
 };
 
 const SEARCH_REPORT: FixtureReport = {
+  overview:
+    "商品の検索が遅くなった原因を調べました。検索の SQL と、その実行計画を確かめました。",
   conclusion:
     "商品名の部分一致が、インデックスを使えない形になっていることが原因です。検索のたびに、商品の全件を読んでいます。",
   confidence: "high",
@@ -212,8 +217,10 @@ const SEARCH_REPORT: FixtureReport = {
   nextSteps: ["全文検索のインデックスを足すか、前方一致に絞る"],
 };
 
-// 根拠が上限(8 件)を超える報告。ファクトリーが 8 件に切り、省いたことの印を付ける。
+// 調査内容が上限(8 件)を超える報告。ファクトリーが 8 件に切り、省いたことの印を付ける。
 const LONG_REPORT: FixtureReport = {
+  overview:
+    "管理画面の一覧が重くなる箇所を洗い出しました。注文、商品、返品の一覧と、その周りの読み込みを読み、重くなりうる箇所を広く挙げました。",
   conclusion:
     "管理画面の一覧が重いのは、問い合わせの回数と、1 回で読む件数の、どちらも多いためです。大きいのは、注文一覧の問い合わせの重なりと、商品一覧の全件の読み込みです。",
   confidence: "low",
@@ -356,6 +363,7 @@ export function investigationOutputFor(
       return {
         kind: "structured",
         report: {
+          overview: "ui-check の偽の claude が書いた、調査の概要です。",
           conclusion: "ui-check の偽の claude が書いた、調査の結論です。",
           confidence: "medium",
           confidenceReason: "ui-check の偽の claude が、理由を書いた。",

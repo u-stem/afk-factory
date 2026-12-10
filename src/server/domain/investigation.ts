@@ -19,12 +19,13 @@ export const INVESTIGATION_REPORTED_LIMIT = 5;
 /**
  * 調査報告の、欄ごとの長さの上限(コードポイントの数)と、件数の上限。
  *
- * 報告の枠(結論と確信度、根拠、調べた範囲、確かめていないこと、次の一手)は、ファクトリーが決める。エージェントは、欄を埋める。
+ * 報告の枠(概要と調べた範囲、結論と確信度と確かめていないことと次の一手、調査内容)は、ファクトリーが決める。エージェントは、欄を埋める。
  * 長さと件数が上限を超えても、受け付けずに断らず、上限まで切る。調べた作業を、長さのために無駄にしないため。
- * `total` は、全部の欄を合わせた上限である。結論、確信度の理由、調べた範囲、確かめていないこと、次の一手を先に取り、残りに収まらない根拠を、後ろからまるごと落とす。
+ * `total` は、全部の欄を合わせた上限である。概要、結論、確信度の理由、調べた範囲、確かめていないこと、次の一手を先に取り、残りに収まらない調査内容の件を、後ろからまるごと落とす。
  * `unstructured` は、決まった形の報告が得られず、平文を結論に入れたときの、結論の上限である。形のある報告の結論の上限(`conclusion`)は、ここには効かない。
  */
 export const INVESTIGATION_REPORT_LIMITS = {
+  overview: 400,
   conclusion: 600,
   confidenceReason: 200,
   findings: 8,
@@ -45,24 +46,30 @@ export const INVESTIGATION_REPORT_LIMITS = {
 /** 報告の確信度。結論をどこまで確かめたかを、3つの段で表す。 */
 export type InvestigationConfidence = "high" | "medium" | "low";
 
-/** 調査報告の根拠の1件。 */
+/** 調査報告の調査内容の1件。 */
 type InvestigationFinding = {
   /** 短い見出し。 */
   readonly title: string;
   /** 本文。Markdown を使ってよい。 */
   readonly body: string;
-  /** 根拠のファイルなど(`src/foo/bar.ts:42`)。1件が1行。 */
+  /** 読んだファイルなど(`src/foo/bar.ts:42`)。1件が1行。 */
   readonly references: readonly string[];
 };
 
 /**
  * 調査報告。エージェントが欄を埋め、ファクトリーが枠を決める。
  *
- * 結論(と確信度)を先に、次に根拠、調べた範囲、確かめていないこと、次の一手の順に読む。
- * `unstructured` が真なら、決まった形の報告が得られず、エージェントの平文を `conclusion` に入れた報告で、ほかの欄は空である。確信度は持たない(null)。
+ * 3つの章の順に読む。
+ * - 概要: 何を聞かれ、何を調べたか(`overview`)。調べた範囲(`scope`)を添える
+ * - 結論: 答え(`conclusion`)と確信度。確かめていないこと(`unverified`)と次の一手(`nextSteps`)を添える
+ * - 調査内容: 結論を支える、調べて分かったこと(`findings`)
+ *
+ * `unstructured` が真なら、決まった形の報告が得られず、エージェントの平文を `conclusion` に入れた報告で、ほかの欄は空である。概要と確信度は持たない(null)。
  * 画面と CLI は、その `conclusion` を、結論ではなく本文として出す。
  */
 export type InvestigationReport = {
+  /** 何を聞かれ、何を調べたか。1段落。答えは書かない。決まった形の報告は、いつも持つ。`unstructured` の報告は持たない(null)。 */
+  readonly overview: string | null;
   readonly conclusion: string;
   /** 結論の確信度。決まった形の報告は、いつも持つ。`unstructured` の報告は持たない(null)。 */
   readonly confidence: InvestigationConfidence | null;
@@ -82,6 +89,7 @@ export type InvestigationReport = {
 
 /** エージェントが埋めた欄。形(文字列と並び)は確かめてあり、長さと件数はまだ見ていない。 */
 export type InvestigationReportDraft = {
+  readonly overview: string;
   readonly conclusion: string;
   readonly confidence: InvestigationConfidence;
   readonly confidenceReason: string;
@@ -159,13 +167,14 @@ function fit<T>(
 /**
  * エージェントが埋めた欄を、上限に収めた調査報告にする。
  *
- * 長さの上限を超えた欄は切る。件数の上限を超えた件は落とす。空の根拠(見出しも本文も空)と、空の行は落とす。
- * 全部の欄を合わせた上限(`total`)は、結論、確信度の理由、調べた範囲、確かめていないこと、次の一手を先に取り、残りを根拠に使う。
- * 根拠が残りに収まらなければ、収まらなくなった件から後ろを、まるごと落とす。1件の根拠を、途中で切らない。
- * 確信度の理由は、落とさない。結論だけが、確信度なしで読まれないため。
- * 調べた範囲、確かめていないこと、次の一手は、長い根拠に押し出されない。報告の読み手が、確かめていないことを、見落とさないため。
+ * 長さの上限を超えた欄は切る。件数の上限を超えた件は落とす。空の調査内容(見出しも本文も空)と、空の行は落とす。
+ * 概要は、1段落にする。改行と続く空白は、空白1つにする。
+ * 全部の欄を合わせた上限(`total`)は、概要、結論、確信度の理由、調べた範囲、確かめていないこと、次の一手を先に取り、残りを調査内容に使う。
+ * 調査内容が残りに収まらなければ、収まらなくなった件から後ろを、まるごと落とす。1件を、途中で切らない。
+ * 概要と確信度の理由は、落とさない。何を調べたかと、確信度のない結論は、単独で読まれるため。
+ * 調べた範囲、確かめていないこと、次の一手は、長い調査内容に押し出されない。報告の読み手が、調べた範囲と、確かめていないことを、見落とさないため。
  * 切ったか、落としたものがあれば、`truncated` を立てる。空の欄を落としたことは、省いたとは数えない。
- * 結論か確信度の理由が空なら、報告にならないので undefined を返す。形が合わない答えと同じに扱い、呼ぶ側が頼み直すか、平文に落とす。
+ * 概要か結論か確信度の理由が空なら、報告にならないので undefined を返す。形が合わない答えと同じに扱い、呼ぶ側が頼み直すか、平文に落とす。
  *
  * @param draft 形を確かめた、エージェントの欄。
  * @returns 上限に収めた報告。結論が空なら undefined。
@@ -175,6 +184,8 @@ export function toInvestigationReport(
 ): InvestigationReport | undefined {
   const limits = INVESTIGATION_REPORT_LIMITS;
   const tally: Tally = { truncated: false };
+  const overview = oneLine(draft.overview, limits.overview, tally);
+  if (overview === "") return undefined;
   const conclusion = clip(draft.conclusion, limits.conclusion, tally);
   if (conclusion === "") return undefined;
   const confidenceReason = oneLine(
@@ -184,9 +195,13 @@ export function toInvestigationReport(
   );
   if (confidenceReason === "") return undefined;
   const room = {
-    left: limits.total - sizeOfText(conclusion) - sizeOfText(confidenceReason),
+    left:
+      limits.total -
+      sizeOfText(overview) -
+      sizeOfText(conclusion) -
+      sizeOfText(confidenceReason),
   };
-  // 調べた範囲、確かめていないこと、次の一手を、根拠より先に取る。
+  // 調べた範囲、確かめていないこと、次の一手を、調査内容より先に取る。
   const scope = fit(
     lines(draft.scope, limits.scope, limits.scopeItem, tally),
     room,
@@ -230,6 +245,7 @@ export function toInvestigationReport(
     tally,
   );
   return {
+    overview,
     conclusion,
     confidence: draft.confidence,
     confidenceReason,
@@ -263,6 +279,7 @@ export function unstructuredInvestigationReport(
     );
     if (text !== "") {
       return {
+        overview: null,
         conclusion: text,
         confidence: null,
         confidenceReason: null,

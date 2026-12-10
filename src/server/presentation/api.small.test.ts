@@ -3584,6 +3584,7 @@ describe("GET /api/work-items/:id/runs", () => {
 
   test("returns the report of an investigation run as it is stored", async () => {
     const report: InvestigationReport = {
+      overview: "What the cache does.",
       conclusion: "The cache is stale.",
       confidence: "medium",
       confidenceReason: "I read the code.",

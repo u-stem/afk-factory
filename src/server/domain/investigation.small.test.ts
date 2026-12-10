@@ -16,6 +16,7 @@ function draft(
   overrides: Partial<InvestigationReportDraft> = {},
 ): InvestigationReportDraft {
   return {
+    overview: "What the cache does after an order.",
     conclusion: "It is the cache.",
     confidence: "medium",
     confidenceReason: "I read the code but did not run it.",
@@ -32,6 +33,7 @@ function length(text: string | undefined): number {
 }
 
 const REPORT: InvestigationReport = {
+  overview: "What the cache does after an order.",
   conclusion: "It is the cache.",
   confidence: "medium",
   confidenceReason: "I read the code but did not run it.",
@@ -57,6 +59,24 @@ describe("toInvestigationReport", () => {
       unstructured: false,
       truncated: false,
     });
+  });
+
+  test("trims the overview and puts it on one line", () => {
+    expect(
+      toInvestigationReport(draft({ overview: " a\n\n b " }))?.overview,
+    ).toBe("a b");
+  });
+
+  test("returns nothing when the overview is empty", () => {
+    expect(toInvestigationReport(draft({ overview: " \n" }))).toBeUndefined();
+  });
+
+  test("cuts the overview at its limit", () => {
+    const report = toInvestigationReport(
+      draft({ overview: "o".repeat(LIMITS.overview + 5) }),
+    );
+
+    expect(length(report?.overview ?? undefined)).toBe(LIMITS.overview);
   });
 
   test("trims the conclusion", () => {
@@ -303,6 +323,20 @@ describe("toInvestigationReport", () => {
     ]).toEqual([6, 1, 1]);
   });
 
+  test("keeps the overview when long findings fill the total", () => {
+    const findings = Array.from({ length: LIMITS.findings }, (_, index) => ({
+      title: `t${index}`,
+      body: "b".repeat(LIMITS.findingBody),
+      references: [],
+    }));
+
+    const report = toInvestigationReport(
+      draft({ overview: "o".repeat(LIMITS.overview), findings }),
+    );
+
+    expect(length(report?.overview ?? undefined)).toBe(LIMITS.overview);
+  });
+
   test("keeps the scope and the reason for the confidence when long findings fill the total", () => {
     const findings = Array.from({ length: LIMITS.findings }, (_, index) => ({
       title: `t${index}`,
@@ -442,6 +476,12 @@ describe("toInvestigationReport: control characters", () => {
       toInvestigationReport(draft({ conclusion: `ok${ESC}[31mred${ESC}[0m` }))
         ?.conclusion,
     ).toBe("ok[31mred[0m");
+  });
+
+  test("strips the control characters of the overview", () => {
+    expect(
+      toInvestigationReport(draft({ overview: `o${ESC}[0m${RLO}` }))?.overview,
+    ).toBe("o[0m");
   });
 
   test("strips a bidi override from the conclusion", () => {
@@ -602,6 +642,14 @@ describe("toInvestigationReport: the truncated flag", () => {
     expect(toInvestigationReport(draft({ nextSteps }))?.truncated).toBe(true);
   });
 
+  test("is true when the overview was cut", () => {
+    expect(
+      toInvestigationReport(
+        draft({ overview: "o".repeat(LIMITS.overview + 1) }),
+      )?.truncated,
+    ).toBe(true);
+  });
+
   test("is true when a field was cut at its own limit", () => {
     expect(
       toInvestigationReport(
@@ -616,6 +664,7 @@ describe("unstructuredInvestigationReport", () => {
     expect(
       unstructuredInvestigationReport([undefined, " ", " Plain \n", "x"]),
     ).toEqual({
+      overview: null,
       conclusion: "Plain",
       confidence: null,
       confidenceReason: null,

@@ -145,6 +145,7 @@ const SETUP_FACTORY_STAGE: StageExtensions = {
 
 // エージェントが、形に沿って返した報告。
 const ANSWER: Omit<InvestigationReport, "unstructured" | "truncated"> = {
+  overview: "Why the CI cache misses, and which workflow files were read.",
   conclusion: "The cache is cold on every run.",
   confidence: "medium",
   confidenceReason: "I read the workflow but did not run it.",
@@ -830,6 +831,26 @@ describe("an investigation", () => {
       expect(world.latest().report).toEqual(REPORT);
     });
 
+    test("tells the agent that the overview says what was asked and must not state the answer", async () => {
+      const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "答えは、ここに書かないでください。答えは `conclusion` に書きます。",
+      );
+    });
+
+    test("names the three chapters of the report in the report request", async () => {
+      const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "概要(`overview` と `scope`)、結論(`conclusion`、`confidence`、`confidenceReason`、`unverified`、`nextSteps`)、調査内容(`findings`)",
+      );
+    });
+
     test("asks for the confidence, its reason and the scope in the report request", async () => {
       const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
 
@@ -899,6 +920,7 @@ describe("an investigation", () => {
       await world.start();
 
       expect(world.latest().report).toEqual({
+        overview: null,
         conclusion: "plain B",
         confidence: null,
         confidenceReason: null,
@@ -1018,6 +1040,7 @@ describe("an investigation", () => {
         await world.start();
 
         expect(world.latest().report).toEqual({
+          overview: null,
           conclusion: "Looked at it.",
           confidence: null,
           confidenceReason: null,

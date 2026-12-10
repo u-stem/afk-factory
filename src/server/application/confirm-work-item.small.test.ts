@@ -9,6 +9,7 @@ import type { WorkItem } from "@/server/domain/work-item";
 const NOW = new Date("2026-12-10T09:00:00.000Z");
 
 const REPORT: InvestigationReport = {
+  overview: "What the cache does.",
   conclusion: "The cache is stale.",
   confidence: "medium",
   confidenceReason: "I read the code.",

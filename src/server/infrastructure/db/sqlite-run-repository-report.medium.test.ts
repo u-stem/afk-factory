@@ -16,6 +16,7 @@ const STARTED_AT = new Date("2026-12-01T09:00:00.123Z");
 const FINISHED_AT = new Date("2026-12-01T09:30:00.456Z");
 
 const REPORT: InvestigationReport = {
+  overview: "What the cache does.",
   conclusion: "The cache is stale.",
   confidence: "high",
   confidenceReason: "I read the code and ran the tests.",
