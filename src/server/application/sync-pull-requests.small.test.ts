@@ -927,7 +927,7 @@ describe("createSyncPullRequests", () => {
       expect(conflicts.has("run-1")).toBe(false);
     });
 
-    test("drops the mark of an item that is only revising", async () => {
+    test("keeps the mark of an item that is only revising", async () => {
       const { sync, conflicts } = revising(RUNNING, {
         states: { 7: "open" },
         marked: ["run-1"],
@@ -935,7 +935,75 @@ describe("createSyncPullRequests", () => {
 
       await sync();
 
+      expect(conflicts.has("run-1")).toBe(true);
+    });
+
+    test("does not unmark an item that is only revising", async () => {
+      const { sync, conflicts } = revising(RUNNING, {
+        states: { 7: "open" },
+        mergeables: { 7: "mergeable" },
+        marked: ["run-1"],
+      });
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(true);
+    });
+
+    test("keeps the mark of an item that is only revising while its pull request cannot be read", async () => {
+      const { sync, conflicts } = revising(RUNNING, {
+        states: {},
+        marked: ["run-1"],
+      });
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(true);
+    });
+
+    test.each(["merged", "closed"] satisfies PullRequestState[])(
+      "drops the mark of an item that is only revising when its pull request is %s",
+      async (state) => {
+        const { sync, conflicts } = revising(RUNNING, {
+          states: { 7: state },
+          marked: ["run-1"],
+        });
+
+        await sync();
+
+        expect(conflicts.has("run-1")).toBe(false);
+      },
+    );
+
+    test("drops the mark of an item that is only revising when its pull request cannot be finished yet", async () => {
+      const { sync, conflicts } = revising(RUNNING, {
+        states: { 7: "merged" },
+        critical: true,
+        marked: ["run-1"],
+      });
+
+      await sync();
+
       expect(conflicts.has("run-1")).toBe(false);
+    });
+
+    test("keeps the mark of an item that is revised and back in review while GitHub has not computed the conflict", async () => {
+      const options: Options = {
+        runs: [],
+        revising: [RUNNING],
+        byId: { "run-1": ORIGIN, "run-2": RUNNING },
+        states: { 7: "open" },
+        marked: ["run-1"],
+      };
+      const { sync, conflicts } = setUp(options);
+      await sync();
+      options.runs = [ORIGIN];
+      options.revising = [];
+      options.mergeables = { 7: "unknown" };
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(true);
     });
   });
 });

@@ -77,7 +77,8 @@ type SyncPullRequestsDeps = {
  * 確認待ちの項目の開いている PR が、取り込み先のブランチと衝突していれば印を付け、していなければ外す(`conflicts`)。
  * GitHub が計算を終えていない間(`unknown`)と、読めなかったときは、前の値のままにする。push の直後に印を外さないため。
  * 印は、PR を作った実行に付ける。PR を閉じてやり直した項目は、新しい実行の PR を読むので、閉じた PR の印は引き継がない。
- * 回の終わりに、PR が終わった項目と、確認待ちでなくなった項目と、PR が替わった項目の印を外す。
+ * 修正の実行が動いている間も、同じ PR の印は残す。修正では衝突が解けないため。この間は、付け外しはしない。
+ * 回の終わりに、PR が終わった項目と、確認待ちでも修正の最中でもなくなった項目と、PR が替わった項目の印を外す。
  *
  * @param deps ports と、git の順番待ちと、実行の場所の置き場。
  * @returns 確認待ちと、修正の実行が動いている項目の実行を順に調べ、終わるまで待つ関数。
@@ -87,7 +88,7 @@ export function createSyncPullRequests(
 ): SyncPullRequests {
   return async () => {
     const seen = new Set<string>();
-    // 衝突の印を残す、PR を作った実行。この回に PR を見て、終わっていないもの(読めなかったものを含む)。
+    // 衝突の印を残す、PR を作った実行。この回に PR を見て、終わっていないもの(読めなかったものと、修正の最中のものを含む)。
     const retained = new Set<string>();
     for (const run of deps.runs.listInReview()) {
       // 新しい順に並ぶので、作業項目ごとに最新の実行だけを見る。
@@ -96,20 +97,22 @@ export function createSyncPullRequests(
       seen.add(run.workItemId);
       if (await syncRun(deps, run, undefined)) retained.add(run.id);
     }
-    // 確認待ちでなくなった項目と、PR が終わったか替わった項目の印を外す。修正の実行だけが動いている項目は、確認待ちに戻るまで印を持たない。
-    deps.conflicts.retain(retained);
     for (const revision of deps.runs.listRevising()) {
       if (seen.has(revision.workItemId)) continue;
       seen.add(revision.workItemId);
       // PR の結果は、PR を作った実行に残す。修正の実行は、PR と worktree をその実行から写している。
       const origin = deps.runs.findById(workTreeOwnerId(revision));
       if (origin === undefined) continue;
-      await syncRun(
+      // 修正では衝突が解けないので、同じ PR の印は、修正の間も残す。ここでは付け外しせず、残すだけにする。
+      const open = await syncRun(
         deps,
         { ...origin, workItemKind: revision.workItemKind },
         revision,
       );
+      if (open) retained.add(origin.id);
     }
+    // PR が終わったか替わった項目と、確認待ちにも修正の最中にもない項目の印を外す。
+    deps.conflicts.retain(retained);
   };
 }
 
