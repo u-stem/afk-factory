@@ -1,4 +1,5 @@
 import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
+import type { MergeConflict } from "@/server/domain/merge-conflict";
 
 /**
  * 複製を最新にした結果。失敗なら、その理由を人が読める文で持つ。
@@ -74,6 +75,48 @@ export type BranchCommit = {
 export type PullRequestCommits =
   | { readonly ok: true; readonly commits: readonly BranchCommit[] }
   | { readonly ok: false; readonly detail: string };
+
+/** git の版。 */
+export type GitVersion = {
+  readonly major: number;
+  readonly minor: number;
+  readonly patch: number;
+};
+
+/**
+ * PR の先頭と既定のブランチの先頭を合わせてみた結果(`mergeForResolution`)。
+ *
+ * - `clean`: 衝突なしで合わさる。解消は要らない
+ * - `conflicts`: 衝突があり、すべてが解消させられる種類(`SUPPORTED_CONFLICT_KINDS`)である。
+ *   `mergeCommit` は、衝突の印を含む自動のマージの木を持つコミット(親は、PR の先頭と既定のブランチの先頭の順)。
+ *   複製のオブジェクトに入っているので、worktree をこのコミットへ動かせる。参照は作らない
+ * - `unsupported`: 解消させられない衝突を含む(バイナリ、サブモジュール、mode、ディレクトリとファイル、知らない種類)か、
+ *   git の出力を読めなかった。`reasons` は、理由の短い名前で、パスは含まない。コミットは作らない
+ */
+export type MergeForResolution =
+  | { readonly kind: "clean" }
+  | {
+      readonly kind: "conflicts";
+      readonly mergeCommit: string;
+      readonly conflicts: readonly MergeConflict[];
+    }
+  | { readonly kind: "unsupported"; readonly reasons: readonly string[] };
+
+/** `sealMerge` に渡す、マージのコミットを作る材料。 */
+export type SealMergeInput = {
+  /** 木を写すコミット。検証を通った、エージェントの作業の先頭。 */
+  readonly head: string;
+  /** 1つ目の親。解消の前の、PR のブランチの先頭。 */
+  readonly previousHead: string;
+  /** 2つ目の親。解消が合わせた、既定のブランチの先頭。 */
+  readonly target: string;
+  /** 既定のブランチの名前。コミットの題に書く。 */
+  readonly defaultBranch: string;
+  /** PR のブランチの名前。コミットの題に書く。 */
+  readonly branch: string;
+  /** 作者とコミッターの日時。呼ぶ側が決める。同じ入力で同じコミットになる。 */
+  readonly at: Date;
+};
 
 /**
  * ファクトリー専用の、リポジトリの複製と worktree を扱う。
@@ -413,4 +456,57 @@ export interface GitWorkspace {
     fullName: string,
     oids: readonly string[],
   ): Promise<ReadonlyMap<string, number>>;
+  /**
+   * PR の先頭(`head`)と既定のブランチの先頭(`target`)を、git の自動のマージで合わせてみる。
+   *
+   * 作業のフォルダも、ブランチも、複製の参照も変えない。
+   * `isAncestor` と同じく、複製のオブジェクトだけを借りる、参照のない一時のリポジトリで動かす(`git merge-tree --write-tree`)。
+   * 複製の設定と属性、利用者の設定は読まない。マージの設定は、ファクトリーが固定する(衝突の印の書き方など)。
+   * 一時のリポジトリには参照がないので、マージされる木の `.gitattributes` も、今の git は読まない。
+   * その振る舞いは、git の版で変わりうる。呼ぶ側は、属性に頼らない(印の長さや、ドライバを仮定しない)。
+   * 衝突の印の名前は、`head` と `target` の SHA である。ブランチの名前ではない。
+   * マージの結果の木のオブジェクトは、複製に書く。一時のリポジトリは、終わったら消す。
+   * 衝突があるときのコミット(`mergeCommit`)は、決まった題、決まった作者、決まった日時で作る。同じ入力なら、同じ SHA になる。
+   * 複製が他のリポジトリのオブジェクトを借りていれば、書かずに例外を投げる。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param head PR のブランチの先頭の SHA。複製にあること。
+   * @param target 既定のブランチの先頭の SHA。複製にあること。
+   * @returns 合わせた結果。解消させられない衝突は、例外でなく `unsupported` で返す。
+   *   SHA の形でない引数、複製にないコミット、共通の祖先のない履歴、git が 0 と 1 以外で終わったとき(版が古いときを含む)は、例外を投げる。
+   */
+  mergeForResolution(
+    fullName: string,
+    head: string,
+    target: string,
+  ): Promise<MergeForResolution>;
+  /**
+   * 検証を通った作業の木で、PR に push する、きれいなマージのコミットを作る。
+   *
+   * 木は `input.head` のコミットの木、親は `input.previousHead` と `input.target` の順にする。
+   * 題は、`Merge branch '<既定のブランチ>' into <ブランチ>` に決まっている。
+   * 作者とコミッターは、利用者自身の git の名前である(利用者の設定の `user.name` と `user.email`)。複製の設定は読まない。
+   * 日時は `input.at` である。同じ入力なら同じ SHA になる。やり直しても、同じコミットが残る。
+   * 作ったコミットの木が、`input.head` の木と等しいことを確かめてから返す。
+   * コミットは複製に書くだけで、参照は作らず、push もしない。複製が他のリポジトリのオブジェクトを借りていれば、書かずに例外を投げる。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param input マージのコミットの材料。
+   * @returns マージのコミットの SHA。
+   *   SHA の形でない引数、ブランチの名前に使えない文字、複製にないコミット、利用者の名前がないとき、
+   *   日時が正しくないとき、木が合わないときは、例外を投げる。
+   */
+  sealMerge(fullName: string, input: SealMergeInput): Promise<string>;
+  /**
+   * サーバーの PATH にある git の版を返す。
+   *
+   * @returns 版。読めなければ例外を投げる。
+   */
+  version(): Promise<GitVersion>;
+  /**
+   * 衝突の解消に使う `git merge-tree --write-tree` が、サーバーの git で使えるか(2.38 以上か)を答える。
+   *
+   * @returns 使えれば true。git の版を読めなければ例外を投げる。
+   */
+  supportsMergeResolution(): Promise<boolean>;
 }

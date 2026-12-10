@@ -5,6 +5,7 @@ afk-factory を使い始めるまでの手順です。
 ## 必要なもの
 
 - [mise](https://mise.jdx.dev/)（Bun、gh、gitleaks のバージョンを `mise.toml` で固定しています）
+- git 2.38 以上（衝突の解消に `git merge-tree --write-tree` を使うため）
 - GitHub のアカウント
 - [Claude Code](https://docs.anthropic.com/en/docs/claude-code)（エージェントで作業項目を進めるときだけ）
 
