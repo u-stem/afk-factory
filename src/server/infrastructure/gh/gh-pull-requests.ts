@@ -46,16 +46,18 @@ const listSchema = z.array(
 const bodySchema = z.object({ body: z.string() });
 
 // `gh pr view --json state,mergeable` の出力。gh 2.106.0 の `state` は `OPEN`、`MERGED`、`CLOSED` のどれか。
-// `mergeable` は、GitHub が新しい値を足しても、マージ済みと閉じ済みの読み取りを巻き込まないよう、文字列のまま受ける。
+// `mergeable` は、開いている PR のときだけ読む。
+// マージ済みと閉じ済みの読み取りを、`null` や文字列でない値で巻き込まないよう、型を決めずに受ける。
 const stateSchema = z.object({
   state: z.enum(["OPEN", "MERGED", "CLOSED"]),
-  mergeable: z.string().optional(),
+  mergeable: z.unknown().optional(),
 });
 
-// 開いている PR の `mergeable`。知らない語は、衝突の有無が分からないものとして扱う。
-function mergeableOf(word: string): PullRequestMergeable {
-  if (word === "MERGEABLE") return "mergeable";
-  return word === "CONFLICTING" ? "conflicting" : "unknown";
+// 開いている PR の `mergeable`。
+// 文字列でないか、知らない語か、なければ、衝突の有無が分からないものとして扱う。
+function mergeableOf(value: unknown): PullRequestMergeable {
+  if (value === "MERGEABLE") return "mergeable";
+  return value === "CONFLICTING" ? "conflicting" : "unknown";
 }
 
 // 失敗の理由に入れる標準エラーの最大の文字数。エラーは末尾に出ることが多いので、末尾を残す。
@@ -134,7 +136,8 @@ function parseBody(stdout: string): string | undefined {
   }
 }
 
-// 開いている PR で `mergeable` がなければ、衝突の有無を答えられないので、読めなかったものとする。
+// 状態が読めれば、`mergeable` の有無や型に関わらず答える。
+// 開いている PR の `mergeable` が読めなければ、`unknown` にする(開いていることは確かなため)。
 function parseState(stdout: string): PullRequestStatus | undefined {
   try {
     const parsed = stateSchema.safeParse(JSON.parse(stdout));
@@ -142,9 +145,7 @@ function parseState(stdout: string): PullRequestStatus | undefined {
     const { state, mergeable } = parsed.data;
     if (state === "MERGED") return { state: "merged" };
     if (state === "CLOSED") return { state: "closed" };
-    return mergeable === undefined
-      ? undefined
-      : { state: "open", mergeable: mergeableOf(mergeable) };
+    return { state: "open", mergeable: mergeableOf(mergeable) };
   } catch {
     return undefined;
   }

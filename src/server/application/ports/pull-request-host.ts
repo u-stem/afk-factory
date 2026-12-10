@@ -1,7 +1,7 @@
 /**
  * 開いているプルリクエストが、取り込み先のブランチと衝突しているか。
  *
- * `unknown` は、GitHub がまだ計算を終えていないこと。push の直後などに起きる。
+ * `unknown` は、GitHub がまだ計算を終えていないか、答えが読み取れないこと。push の直後などに起きる。
  * 衝突していないという意味ではない。
  */
 export type PullRequestMergeable = "mergeable" | "conflicting" | "unknown";
@@ -132,11 +132,12 @@ export interface PullRequestHost {
    * プルリクエストの今の状態を読む。
    *
    * 開いているものは、取り込み先のブランチと衝突しているかも読む。
-   * GitHub が衝突の計算を終えていないときは、`mergeable` が `unknown` になる。
+   * GitHub が衝突の計算を終えていないときと、衝突の有無が読み取れないときは、`mergeable` が `unknown` になる。
+   * 衝突の有無が読み取れなくても、状態が読めれば、状態は答える。
    *
    * @param fullName プルリクエストのあるリポジトリ。
    * @param number プルリクエストの番号。
-   * @returns 状態。読めなかったときは undefined。
+   * @returns 状態。状態を読めなかったときは undefined。
    */
   state(
     fullName: string,
