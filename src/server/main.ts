@@ -153,7 +153,10 @@ import { createRunFolders } from "@/server/infrastructure/run-folders";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
-import { createWatcher } from "@/server/infrastructure/watcher";
+import {
+  createRequestableWatcher,
+  createWatcher,
+} from "@/server/infrastructure/watcher";
 import { createAgentMcp } from "@/server/presentation/agent-mcp";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
@@ -449,9 +452,10 @@ function startSoon() {
   if (!stopped) watchStart();
 }
 // Issue からの追加を、次の間隔を待たずに流す。設定を入れたとき、ラベルが変わったとき、リポジトリを登録したときに呼ぶ。
-// 見張りは前の回が終わっていなければ飛ばすので、間隔ごとの回と重なっても、同時には走らない。
+// 前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。同時には走らず、頼みも読み落とさない。
+// 流している回は、頼みより前の状態を読んでいるかもしれないため。
 function issueIntakeSoon() {
-  if (!stopped) watchIssueIntake();
+  if (!stopped) issueIntakeWatcher.request();
 }
 // リポジトリを登録したら、着手を確かめ、Issue も読む。新しいリポジトリに、ラベルを作るため。
 function repositoryRegistered() {
@@ -1249,10 +1253,12 @@ const watchComments = createWatcher("receive the GitHub comments", () =>
   stopped ? Promise.resolve() : receiveGithubComments(),
 );
 
-// 前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
+// 間隔ごとの回(`tick`)は、前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
+// すぐの頼み(`request`)は、前の回の直後に1回だけ流す(`issueIntakeSoon`)。
 // 足すのは、1つの Issue に1回までにする。重なった回があっても、保存先の `addItem` が、同じ Issue から作業項目を2つ作らない。
-const watchIssueIntake = createWatcher("add the GitHub Issues", () =>
-  stopped ? Promise.resolve() : addGithubIssues(),
+const issueIntakeWatcher = createRequestableWatcher(
+  "add the GitHub Issues",
+  () => (stopped ? Promise.resolve() : addGithubIssues()),
 );
 
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ投稿を重ねないため。
@@ -1275,7 +1281,7 @@ watchStart();
 watchPullRequests();
 watchComments();
 watchReplies();
-watchIssueIntake();
+issueIntakeWatcher.tick();
 const startTimer = setInterval(watchStart, START_INTERVAL_MS);
 const pullRequestTimer = setInterval(
   watchPullRequests,
@@ -1284,7 +1290,7 @@ const pullRequestTimer = setInterval(
 const commentTimer = setInterval(watchComments, COMMENT_INTAKE_INTERVAL_MS);
 const replyTimer = setInterval(watchReplies, REPLY_POST_INTERVAL_MS);
 const issueIntakeTimer = setInterval(
-  watchIssueIntake,
+  issueIntakeWatcher.tick,
   ISSUE_INTAKE_INTERVAL_MS,
 );
 Reflect.set(globalThis, RUNNER_SLOT, () => {

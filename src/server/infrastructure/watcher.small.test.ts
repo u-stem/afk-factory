@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { createWatcher } from "@/server/infrastructure/watcher";
+import {
+  createRequestableWatcher,
+  createWatcher,
+} from "@/server/infrastructure/watcher";
 
 // 仕事が終わった後に回る、約束の後始末を流す。
 async function flush(): Promise<void> {
@@ -97,5 +100,144 @@ describe("createWatcher", () => {
     }
 
     expect(calls).toEqual([["Failed to do work:", new Error("failed")]]);
+  });
+});
+
+describe("createRequestableWatcher", () => {
+  test("runs the task when a request comes and nothing is running", () => {
+    const { task, finishers } = controlledTask();
+
+    createRequestableWatcher("do work", task, () => {}).request();
+
+    expect(finishers).toHaveLength(1);
+  });
+
+  test("runs the task when the timer ticks and nothing is running", () => {
+    const { task, finishers } = controlledTask();
+
+    createRequestableWatcher("do work", task, () => {}).tick();
+
+    expect(finishers).toHaveLength(1);
+  });
+
+  test("skips a tick while the previous run has not finished", () => {
+    const { task, finishers } = controlledTask();
+    const watcher = createRequestableWatcher("do work", task, () => {});
+
+    watcher.tick();
+    watcher.tick();
+
+    expect(finishers).toHaveLength(1);
+  });
+
+  test("does not run twice at once when a request comes during a run", () => {
+    const { task, finishers } = controlledTask();
+    const watcher = createRequestableWatcher("do work", task, () => {});
+
+    watcher.tick();
+    watcher.request();
+
+    expect(finishers).toHaveLength(1);
+  });
+
+  test("runs once more right after the run that a request came during", async () => {
+    const { task, finishers } = controlledTask();
+    const watcher = createRequestableWatcher("do work", task, () => {});
+    watcher.tick();
+    watcher.request();
+
+    finishers[0]?.();
+    await flush();
+
+    expect(finishers).toHaveLength(2);
+  });
+
+  test("collapses many requests during a run into one more run", async () => {
+    const { task, finishers } = controlledTask();
+    const watcher = createRequestableWatcher("do work", task, () => {});
+    watcher.tick();
+    watcher.request();
+    watcher.request();
+    watcher.request();
+    finishers[0]?.();
+    await flush();
+
+    finishers[1]?.();
+    await flush();
+
+    expect(finishers).toHaveLength(2);
+  });
+
+  test("does not run again after a run that no request came during", async () => {
+    const { task, finishers } = controlledTask();
+    const watcher = createRequestableWatcher("do work", task, () => {});
+    watcher.request();
+
+    finishers[0]?.();
+    await flush();
+
+    expect(finishers).toHaveLength(1);
+  });
+
+  test("does not run again for a tick that came during a run", async () => {
+    const { task, finishers } = controlledTask();
+    const watcher = createRequestableWatcher("do work", task, () => {});
+    watcher.request();
+    watcher.tick();
+
+    finishers[0]?.();
+    await flush();
+
+    expect(finishers).toHaveLength(1);
+  });
+
+  test("runs once more for a request that comes during the second run", async () => {
+    const { task, finishers } = controlledTask();
+    const watcher = createRequestableWatcher("do work", task, () => {});
+    watcher.request();
+    watcher.request();
+    finishers[0]?.();
+    await flush();
+    watcher.request();
+
+    finishers[1]?.();
+    await flush();
+
+    expect(finishers).toHaveLength(3);
+  });
+
+  test("runs once more after a run that failed", async () => {
+    let calls = 0;
+    const watcher = createRequestableWatcher(
+      "do work",
+      () => {
+        calls += 1;
+        return Promise.reject(new Error("failed"));
+      },
+      () => {},
+    );
+    watcher.request();
+    watcher.request();
+
+    await flush();
+
+    expect(calls).toBe(2);
+  });
+
+  test("records the failure of a run with its label", async () => {
+    const failure = new Error("database is locked");
+    const logged: [string, unknown][] = [];
+    const watcher = createRequestableWatcher(
+      "start the next work item",
+      () => Promise.reject(failure),
+      (message, error) => {
+        logged.push([message, error]);
+      },
+    );
+
+    watcher.request();
+    await flush();
+
+    expect(logged).toEqual([["Failed to start the next work item:", failure]]);
   });
 });
