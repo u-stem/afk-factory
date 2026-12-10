@@ -6,7 +6,7 @@
  * 動き方が `workflow` のときは、ワークフロー(`UI_CHECK_WORKFLOW`)に secrets を使うステップを足してコミットする。
  * 動き方が `setup` のときは、設定のファイルを足してコミットする(初期設定の項目)。
  * 題が失敗の見本(`stop-fixtures.ts`)の実行は、コミットも結果もなく、終了コード 1 で終わる(`agent_error`)。
- * 題が入力待ちの見本の実行は、ふつうにコミットし、最初の作業の最後の文に問いを書く(検証が通らず、問いと一緒に止まる)。
+ * 題が入力待ちの見本の実行は、ふつうにコミットし、どの呼び出しも最後の文に問いを書く(検証が通らず、問いと一緒に止まる)。
  * 調査の実行(プロンプトが調査を頼む文)は、動き方によらず、コミットしない。調査の報告を頼まれたら(`--json-schema` が報告の形なら)、題に合う見本の報告を返す(`investigation-fixtures.ts`)。
  * 修正依頼の実行(プロンプトに依頼の区切りがある呼び出し)は、ふつうにコミットする。置き場に `REVISION_SLEEP_FILE` があるあいだだけ、動き方によらず、止められるまで待つ。
  * ただし、依頼の中身が、質問(末尾が「?」)か、書き直しの頼み(「書き直」を含む)だけのときは、コミットしない(`replyKindOf`)。
@@ -784,9 +784,8 @@ async function main(): Promise<void> {
         investigation?.text ??
         (isInvestigationPrompt(call.prompt)
           ? investigationWorkText(session.title)
-          : // 問いを書く題は、最初の作業の最後の文が問いになる。直しの呼び出しは、ふつうに終わる。
-            ((call.resume === null ? askedQuestion(session.title) : null) ??
-            "Done.")),
+          : // 問いを書く題は、どの呼び出しも最後の文が問いになる。直しの呼び出しの後にも、問いが最後の文として残るようにするため。
+            (askedQuestion(session.title) ?? "Done.")),
       structuredOutput:
         investigation !== undefined
           ? investigation.structuredOutput
