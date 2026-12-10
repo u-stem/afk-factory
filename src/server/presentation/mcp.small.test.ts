@@ -1471,6 +1471,108 @@ describe("tools/call: results", () => {
     expect(JSON.stringify(result)).not.toContain("private-extension");
   });
 
+  describe("a run with the report of an investigation", () => {
+    // 報告の欄ごとに目印の文字列を入れ、どの欄も結果に出ないことを確かめる。
+    const MARKERS = [
+      "marker-overview",
+      "marker-conclusion",
+      "marker-confidence-reason",
+      "marker-scope",
+      "marker-finding-title",
+      "marker-finding-body",
+      "marker-finding-reference",
+      "marker-unverified",
+      "marker-next-step",
+    ];
+    const REPORTED_RUN: ListedRun = {
+      ...FAILED_RUN,
+      result: "succeeded",
+      failureKind: null,
+      prNumber: null,
+      prUrl: null,
+      report: {
+        overview: "marker-overview",
+        conclusion: "marker-conclusion",
+        confidence: "medium",
+        confidenceReason: "marker-confidence-reason",
+        findings: [
+          {
+            title: "marker-finding-title",
+            body: "marker-finding-body",
+            references: ["marker-finding-reference"],
+          },
+        ],
+        scope: ["marker-scope"],
+        unverified: ["marker-unverified"],
+        nextSteps: ["marker-next-step"],
+        unstructured: false,
+        truncated: false,
+      },
+    };
+    const REPORTED_SUMMARY: ListedWorkItem = {
+      ...SUMMARY,
+      kind: "investigation",
+      status: "reported",
+      run: REPORTED_RUN,
+    };
+
+    test.each([
+      [
+        "get_work_item",
+        {
+          useCases: () => fakeUseCases({ listRuns: () => [REPORTED_RUN] }),
+          args: { id: ID },
+        },
+      ],
+      [
+        "list_work_items",
+        {
+          useCases: () =>
+            fakeUseCases({
+              listWorkItems: () => ({
+                items: [REPORTED_SUMMARY],
+                doneCount: 0,
+                doneCountByProduct: new Map(),
+              }),
+            }),
+          args: {},
+        },
+      ],
+      [
+        "list_finished_work_items",
+        {
+          useCases: () =>
+            fakeUseCases({
+              listFinishedWorkItems: () => ({
+                items: [{ ...REPORTED_SUMMARY, status: "done" }],
+                hasMore: false,
+              }),
+            }),
+          args: {},
+        },
+      ],
+    ])("leaves every field of the report out of %s", async (name, setup) => {
+      const result = await callTool(
+        setup.useCases().useCases,
+        name,
+        setup.args,
+      );
+
+      const text = JSON.stringify(result);
+      expect(MARKERS.filter((marker) => text.includes(marker))).toEqual([]);
+    });
+
+    test("still returns the run itself", async () => {
+      const { useCases } = fakeUseCases({ listRuns: () => [REPORTED_RUN] });
+
+      const result = await callTool(useCases, "get_work_item", { id: ID });
+
+      expect(result.structuredContent).toMatchObject({
+        runs: [{ id: "run-1", result: "succeeded" }],
+      });
+    });
+  });
+
   test("leaves the session of the agent out of a run", async () => {
     const { useCases } = fakeUseCases({ listRuns: () => [FAILED_RUN] });
 
