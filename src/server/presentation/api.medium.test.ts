@@ -2568,6 +2568,50 @@ describe("assembled continue API", () => {
     });
   });
 
+  // やり直しの途中で落ちると、入力待ちの項目に、開いた止まりが残らない。画面は、帯の理由と、やり直す、中止の操作を、それでも出せる。
+  describe("an item that waits for input with no open stop", () => {
+    async function addStopless() {
+      const { id, requestId } = await addParkedItem();
+      createSqliteInputRequestRepository(db).close(requestId, new Date());
+      return id;
+    }
+
+    test("gives no stop in the detail", async () => {
+      const id = await addStopless();
+
+      expect(await get(`/api/work-items/${id}`)).toMatchObject({
+        status: "awaiting_input",
+        inputRequest: null,
+      });
+    });
+
+    test("still gives the failure of the stopped run in the row", async () => {
+      await addStopless();
+
+      expect(await get("/api/work-items")).toMatchObject({
+        items: [
+          {
+            status: "awaiting_input",
+            run: { failureKind: "checks_failed" },
+            inputState: null,
+          },
+        ],
+      });
+    });
+
+    test("can still be retried from the screen", async () => {
+      const id = await addStopless();
+
+      const response = await api.request(`/api/work-items/${id}/retry`, {
+        method: "POST",
+        headers: { ...HEADERS, "Content-Type": "application/json" },
+        body: "{}",
+      });
+
+      expect(response.status).toBe(204);
+    });
+  });
+
   test("answers 409 not_continuable for the second answer", async () => {
     const { id, requestId } = await addParkedItem();
     await sendContinue(id, { inputRequestId: requestId, note: "" });

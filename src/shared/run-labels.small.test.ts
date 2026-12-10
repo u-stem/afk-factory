@@ -952,6 +952,24 @@ describe("an item that waits for input", () => {
     ).toBe(true);
   });
 
+  // やり直しの途中で落ちると、入力待ちの項目に、開いた止まりが残らない(`inputState` が null)。帯は、止まった実行の理由を、それでも言う。
+  test("gives the failure of the stopped run to the band when no stop is open", () => {
+    expect(
+      stallBandTextOf(
+        item("awaiting_input", { run: STOPPED, inputState: null }),
+        NOW_MS,
+      ),
+    ).toBe("検証が通りませんでした");
+  });
+
+  test("is a stall reason for the page to open on the runs tab when no stop is open", () => {
+    expect(
+      hasStallReason(
+        item("awaiting_input", { run: STOPPED, inputState: null }),
+      ),
+    ).toBe(true);
+  });
+
   test("gives no text for an item that waits without a run", () => {
     expect(
       stallReasonText(item("awaiting_input", { inputState: null }), NOW_MS),
