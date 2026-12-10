@@ -1,4 +1,5 @@
 import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
+import type { MergeIdentity } from "@/server/domain/merge-commit";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 
 /**
@@ -104,6 +105,8 @@ export type MergeForResolution =
 
 /** `sealMerge` に渡す、マージのコミットを作る材料。 */
 export type SealMergeInput = {
+  /** 作者とコミッターの名前とメールアドレス。呼ぶ側が、準備のときに読んで確かめた値(`readIdentity`)を渡す。 */
+  readonly author: MergeIdentity;
   /** 木を写すコミット。検証を通った、エージェントの作業の先頭。 */
   readonly head: string;
   /** 1つ目の親。解消の前の、PR のブランチの先頭。 */
@@ -462,7 +465,7 @@ export interface GitWorkspace {
    * 作業のフォルダも、ブランチも、複製の参照も変えない。
    * `isAncestor` と同じく、複製のオブジェクトだけを借りる、参照のない一時のリポジトリで動かす(`git merge-tree --write-tree`)。
    * 複製の設定と属性、利用者の設定は読まない。マージの設定は、ファクトリーが固定する(衝突の印の書き方など)。
-   * 一時のリポジトリには参照がないので、マージされる木の `.gitattributes` も、今の git は読まない。
+   * 一時のリポジトリは bare で、属性を読む元(作業ツリー、`info/attributes`)がないので、マージされる木の `.gitattributes` も、今の git は読まない。
    * その振る舞いは、git の版で変わりうる。呼ぶ側は、属性に頼らない(印の長さや、ドライバを仮定しない)。
    * 衝突の印の名前は、`head` と `target` の SHA である。ブランチの名前ではない。
    * マージの結果の木のオブジェクトは、複製に書く。一時のリポジトリは、終わったら消す。
@@ -485,7 +488,7 @@ export interface GitWorkspace {
    *
    * 木は `input.head` のコミットの木、親は `input.previousHead` と `input.target` の順にする。
    * 題は、`Merge branch '<既定のブランチ>' into <ブランチ>` に決まっている。
-   * 作者とコミッターは、利用者自身の git の名前である(利用者の設定の `user.name` と `user.email`)。複製の設定は読まない。
+   * 作者とコミッターは、`input.author` である。値は、呼ぶ側が先に `readIdentity` で読んで確かめる。ここでも、形を確かめ直す。
    * 日時は `input.at` である。同じ入力なら同じ SHA になる。やり直しても、同じコミットが残る。
    * 作ったコミットの木が、`input.head` の木と等しいことを確かめてから返す。
    * コミットは複製に書くだけで、参照は作らず、push もしない。複製が他のリポジトリのオブジェクトを借りていれば、書かずに例外を投げる。
@@ -493,10 +496,30 @@ export interface GitWorkspace {
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param input マージのコミットの材料。
    * @returns マージのコミットの SHA。
-   *   SHA の形でない引数、ブランチの名前に使えない文字、複製にないコミット、利用者の名前がないとき、
+   *   SHA の形でない引数、ブランチの名前に使えない文字、複製にないコミット、作者の値が受けない形のとき、
    *   日時が正しくないとき、木が合わないときは、例外を投げる。
    */
   sealMerge(fullName: string, input: SealMergeInput): Promise<string>;
+  /**
+   * きれいなマージのコミットの作者にする、利用者自身の git の名前とメールアドレスを読む。
+   *
+   * 利用者の設定(`git config --global`)の `user.name` と `user.email` だけを読む。複製の設定と、設定が取り込んだ別のファイル(`includeIf` など)は読まない。
+   * 設定のファイルは、エージェントも書けるので、エージェントを起こす前に読み、その値を持ち回る。
+   * 値は、受ける形(`parseMergeIdentity`)に収まるものだけを返す。
+   *
+   * @returns 名前とメールアドレス。どちらかがないか、受けない形なら例外を投げる。
+   */
+  readIdentity(): Promise<MergeIdentity>;
+  /**
+   * コミットの生のオブジェクト(`git cat-file commit` の出力)を読む。
+   *
+   * 作者、コミッター、題、ほかのヘッダーを含む。複製の参照を通さず、SHA だけで指す。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param sha 読むコミット。複製にあること。
+   * @returns 生のオブジェクトの文字列。SHA の形でない引数、複製にないコミットは、例外を投げる。
+   */
+  readCommitObject(fullName: string, sha: string): Promise<string>;
   /**
    * コミットの木のうち、ファクトリーが自動のマージに書いた衝突の印の行を持つファイルのパスを返す。
    *

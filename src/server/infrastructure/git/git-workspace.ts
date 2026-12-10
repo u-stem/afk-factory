@@ -18,6 +18,11 @@ import type {
   TreeDiffEntry,
   TreeEntry,
 } from "@/server/application/ports/git-workspace";
+import {
+  isSafeBranchName,
+  type MergeIdentity,
+  parseMergeIdentity,
+} from "@/server/domain/merge-commit";
 import { isFullName } from "@/server/domain/repository-name";
 import {
   cloneDir,
@@ -145,10 +150,6 @@ const RESOLUTION_BASE_ENV: Readonly<Record<string, string>> = {
   GIT_AUTHOR_DATE: "@0 +0000",
   GIT_COMMITTER_DATE: "@0 +0000",
 };
-
-// 作業ブランチの名前の、受ける形。英数字で始まり、英数字と `.` `_` `/` `-` だけを使う。
-// オプションとも、参照の式とも、読み違えない形に絞る。ファクトリーが付ける名前は、この形に収まる。
-const BRANCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 
 function failureDetail(
   subcommand: string,
@@ -531,28 +532,28 @@ export function createGitWorkspace(options: {
   }
 
   // 利用者自身の git の名前とメールアドレスを、利用者の設定(`--global`)だけから読む。
-  // 複製の設定は読まない。エージェントが複製に書けるため。どちらかがなければ、マージのコミットの作者を決められないので、例外にする。
-  async function userIdentity(): Promise<{
-    readonly name: string;
-    readonly email: string;
-  }> {
-    const [name, email] = await Promise.all(
-      ["user.name", "user.email"].map(async (key) => {
-        const result = await attempt("config", ["--global", "--get", key], {});
-        return result.ok ? result.stdout.trim() : "";
-      }),
+  // 複製の設定は読まない。エージェントが複製に書けるため。
+  // `--global` は、利用者の設定のファイルを読み、`includeIf` と `include` が指す別のファイルは読まない(`--no-includes`)。
+  // どちらかがないか、受けない形なら、マージのコミットの作者を決められないので、例外にする。
+  async function readIdentity(): Promise<MergeIdentity> {
+    const readKey = async (key: string): Promise<string> => {
+      const result = await attempt(
+        "config",
+        ["--global", "--no-includes", "--get", key],
+        {},
+      );
+      return result.ok ? result.stdout : "";
+    };
+    const identity = parseMergeIdentity(
+      await readKey("user.name"),
+      await readKey("user.email"),
     );
-    if (
-      name === undefined ||
-      email === undefined ||
-      name === "" ||
-      email === ""
-    ) {
+    if (identity === undefined) {
       throw new Error(
-        "the git name or email of the user is not set (user.name and user.email in the global git config)",
+        "the git name or email of the user is not set or not usable (user.name and user.email in the global git config)",
       );
     }
-    return { name, email };
+    return identity;
   }
 
   // 複製のオブジェクトを読み書きする、参照のない一時のリポジトリで動かす git の呼び出し。
@@ -615,14 +616,15 @@ export function createGitWorkspace(options: {
     requireCommitSha(head, previousHead, target);
     // 題に書く名前は、引数にも題にも入る。オプションや式と読み違えない形に絞る。
     for (const name of [defaultBranch, branch]) {
-      if (!BRANCH_NAME.test(name))
+      if (!isSafeBranchName(name))
         throw new Error(`invalid branch name: ${name}`);
     }
     if (!Number.isFinite(at.getTime()) || at.getTime() < 0) {
       throw new Error(`invalid date: ${String(at.getTime())}`);
     }
+    const identity = parseMergeIdentity(input.author.name, input.author.email);
+    if (identity === undefined) throw new Error("invalid author of the merge");
     const repo = clonePath(fullName);
-    const identity = await userIdentity();
     const date = `@${Math.floor(at.getTime() / 1000)} +0000`;
     return inView(fullName, async (view) => {
       const call = writingCall(repo, view);
@@ -706,6 +708,20 @@ export function createGitWorkspace(options: {
         entry.slice(commit.length + 1),
       );
     });
+  }
+
+  // コミットの生のオブジェクトを、参照のない一時のリポジトリから、SHA だけで読む。
+  async function readCommitObject(
+    fullName: string,
+    sha: string,
+  ): Promise<string> {
+    requireCommitSha(sha);
+    return inView(fullName, (view) =>
+      must("cat-file", ["commit", sha], {
+        gitDir: view,
+        env: ISOLATED_GIT_ENV,
+      }),
+    );
   }
 
   async function version() {
@@ -885,7 +901,7 @@ export function createGitWorkspace(options: {
     async restoreWorktree(fullName, path, branch, sha) {
       // 引数をオプションと読ませないため、SHA とブランチの名前の形だけを受ける。
       if (!COMMIT_SHA.test(sha)) throw new Error(`invalid commit sha: ${sha}`);
-      if (!BRANCH_NAME.test(branch)) {
+      if (!isSafeBranchName(branch)) {
         throw new Error(`invalid branch name: ${branch}`);
       }
       const repo = clonePath(fullName);
@@ -1139,6 +1155,8 @@ export function createGitWorkspace(options: {
     mergeForResolution,
 
     sealMerge,
+    readIdentity,
+    readCommitObject,
 
     conflictMarkerPaths,
 

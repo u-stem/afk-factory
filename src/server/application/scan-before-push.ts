@@ -2,6 +2,7 @@ import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { RunStop } from "@/server/application/run-control";
 import {
   leakFoundDetail,
+  mergeCommitLeakDetail,
   prTextLeakDetail,
 } from "@/server/domain/leak-findings";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
@@ -91,6 +92,42 @@ export async function scanPullRequestText(
       return {
         kind: "found",
         detail: prTextLeakDetail(result.findings),
+      };
+    case "failed":
+      return { kind: "unscanned", detail: result.detail };
+  }
+}
+
+/**
+ * push するきれいなマージのコミットの、生のオブジェクトを、秘密の値の走査にかける。
+ *
+ * マージのコミットは、範囲の走査(`scanCommits`)が通らない(マージは走査しない)ので、文として走査する。
+ * オブジェクトの全体を走査する。作者、コミッター、題、ほかのヘッダーを含む。
+ * 止める合図の扱いと、返す形は `scanCommits` と同じ。
+ *
+ * @param leaks 秘密の値の走査。
+ * @param stop 走査の間も受ける、止める合図。
+ * @param object マージのコミットの生のオブジェクト(`git cat-file commit` の出力)。
+ * @returns 走査の結果。
+ */
+export async function scanMergeCommit(
+  leaks: Pick<LeakScanner, "scanText">,
+  stop: RunStop,
+  object: string,
+): Promise<LeakVerdict> {
+  const result = await leaks.scanText({
+    title: "",
+    body: object,
+    signal: stop.signal,
+  });
+  stop.check();
+  switch (result.kind) {
+    case "clean":
+      return { kind: "clean" };
+    case "found":
+      return {
+        kind: "found",
+        detail: mergeCommitLeakDetail(result.findings),
       };
     case "failed":
       return { kind: "unscanned", detail: result.detail };

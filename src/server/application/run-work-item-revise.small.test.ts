@@ -16,6 +16,7 @@ import type {
 import type {
   LeakScanInput,
   LeakScanResult,
+  LeakTextInput,
 } from "@/server/application/ports/leak-scanner";
 import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
@@ -40,7 +41,11 @@ import type {
   MergedExtensions,
   StageExtensions,
 } from "@/server/domain/extension";
-import type { CommitLeakFinding } from "@/server/domain/leak-findings";
+import type {
+  CommitLeakFinding,
+  PrTextLeakFinding,
+} from "@/server/domain/leak-findings";
+import type { MergeIdentity } from "@/server/domain/merge-commit";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
@@ -54,6 +59,11 @@ const NEW_COMMIT = "d".repeat(40);
 const M0 = "8".repeat(40);
 // 検証を通った作業の木で、ファクトリーが作る、きれいなマージのコミット。push するのは、このコミット。
 const SEALED = "6".repeat(40);
+// 利用者の git の名前とメールアドレス。きれいなマージのコミットの作者になる。
+const IDENTITY: MergeIdentity = { name: "Reviewer", email: "r@example.com" };
+// きれいなマージのコミットの生のオブジェクト。
+const COMMIT_OBJECT =
+  "tree abc\nauthor Reviewer <r@example.com> 0 +0000\n\nMerge";
 // 準備の fetch が返す、既定のブランチの先頭。
 const TARGET = "e".repeat(40);
 // 人が既定のブランチを PR のブランチに取り込んだ後の、PR の基点。
@@ -286,6 +296,12 @@ type Options = {
   markers?: readonly (readonly string[] | Error)[];
   /** きれいなマージのコミットを作ったときの答え。Error なら、作れない。省くと、`SEALED`。 */
   seal?: string | Error;
+  /** 利用者の git の名前とメールアドレス。Error なら、読めない。省くと、`IDENTITY`。 */
+  identity?: MergeIdentity | Error;
+  /** きれいなマージのコミットの生のオブジェクト。Error なら、読めない。省くと、`COMMIT_OBJECT`。 */
+  commitObject?: string | Error;
+  /** マージのコミットのオブジェクトを走査した結果。省くと、見つからない。 */
+  objectScan?: LeakScanResult<PrTextLeakFinding>;
   /** worktree の登録を消すときに投げる例外。 */
   removeError?: Error;
   /** 失敗の後に、worktree を揃え直すときに投げる例外。 */
@@ -388,6 +404,9 @@ function setUp(options: Options = {}) {
   const stageReads: string[] = [];
   const diffs: [string, string][] = [];
   const leakScans: LeakScanInput[] = [];
+  const identityReads: string[] = [];
+  const objectReads: string[] = [];
+  const objectScans: LeakTextInput[] = [];
   const rewritten: { number: number; body: string }[] = [];
   const control = createRunControl();
   const nextOutcome = sequence(options.outcomes ?? [], completed());
@@ -470,9 +489,23 @@ function setUp(options: Options = {}) {
     },
     sealMerge: async (_fullName, input) => {
       seals.push(input);
+      events.push("seal");
       const sealed = options.seal ?? SEALED;
       if (sealed instanceof Error) throw sealed;
       return sealed;
+    },
+    readIdentity: async () => {
+      identityReads.push("read");
+      events.push("identity");
+      const identity = options.identity ?? IDENTITY;
+      if (identity instanceof Error) throw identity;
+      return identity;
+    },
+    readCommitObject: async (_fullName, sha) => {
+      objectReads.push(sha);
+      const object = options.commitObject ?? COMMIT_OBJECT;
+      if (object instanceof Error) throw object;
+      return object;
     },
     restoreWorktree: async (_fullName, path, branch, sha) => {
       restores.push([path, branch, sha]);
@@ -640,8 +673,10 @@ function setUp(options: Options = {}) {
         leakScans.push(input);
         return options.leakScan ?? { kind: "clean" as const };
       },
-      scanText: async (): Promise<never> => {
-        throw new Error("a revision run writes no pull request text");
+      scanText: async (input: LeakTextInput) => {
+        objectScans.push(input);
+        events.push("scan object");
+        return options.objectScan ?? { kind: "clean" as const };
       },
     },
     checkPushTarget: async () =>
@@ -733,6 +768,9 @@ function setUp(options: Options = {}) {
     stageReads,
     diffs,
     leakScans,
+    identityReads,
+    objectReads,
+    objectScans,
     rewritten,
     control,
     recordedReplies,
@@ -2716,6 +2754,109 @@ describe("a revision run that resolves a conflict", () => {
       ]);
     });
 
+    test("reads the git name and email of the user once, in the preparation", async () => {
+      const world = setUp(MERGED_ON_TARGET);
+
+      await world.start();
+
+      expect(world.identityReads).toEqual(["read"]);
+    });
+
+    test("reads the identity before the agent starts, and hands that value to the merge commit", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        identity: { name: "Other", email: "o@example.com" },
+      });
+
+      await world.start();
+
+      expect([
+        world.events.indexOf("identity"),
+        world.seals[0]?.author,
+      ]).toEqual([0, { name: "Other", email: "o@example.com" }]);
+    });
+
+    test("does not read the identity of the user when the conflict is gone", async () => {
+      const world = setUp({ ...MERGED_ON_TARGET, merge: { kind: "clean" } });
+
+      await world.start();
+
+      expect(world.identityReads).toEqual([]);
+    });
+
+    test("does not read the identity of the user for an ordinary revision", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.identityReads).toEqual([]);
+    });
+
+    test("fails with setup_failed, before the agent, when the git name and email cannot be read", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        identity: new Error("the git name or email of the user is not set"),
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+        world.requests,
+      ]).toEqual([
+        "setup_failed",
+        "could not read the git name and email of the user: Error: the git name or email of the user is not set",
+        [],
+      ]);
+    });
+
+    test("fails with setup_failed, before the agent, when the default branch has a name that cannot be written in the merge commit", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        sync: {
+          ok: true,
+          defaultBranch: "-x",
+          sha: TARGET,
+          branchHead: REMOTE_HEAD,
+        },
+        prStatus: { ...OPEN_ON_TRUNK, baseRefName: "-x" },
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+        world.identityReads,
+        world.requests,
+      ]).toEqual([
+        "setup_failed",
+        "the branch name -x cannot be written in the merge commit of a conflict resolution",
+        [],
+        [],
+      ]);
+    });
+
+    test("fails with setup_failed, before the agent, when the branch of the pull request has a name that cannot be written in the merge commit", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        run: { ...REVISION, branch: "feature with space" },
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+        world.requests,
+      ]).toEqual([
+        "setup_failed",
+        "the branch name feature with space cannot be written in the merge commit of a conflict resolution",
+        [],
+      ]);
+    });
+
     test("fails with setup_failed when the worktree cannot be put on the merge commit", async () => {
       const world = setUp({
         ...MERGED_ON_TARGET,
@@ -2757,6 +2898,41 @@ describe("a revision run that resolves a conflict", () => {
       await world.start();
 
       expect(world.merges).toEqual([[REMOTE_HEAD, TARGET]]);
+    });
+
+    test("reads the git name and email of the user again, because the config may have changed while it stopped", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        run: STOPPED,
+        identity: { name: "Changed", email: "c@example.com" },
+      });
+
+      await world.start();
+
+      expect([world.identityReads, world.seals[0]?.author]).toEqual([
+        ["read"],
+        { name: "Changed", email: "c@example.com" },
+      ]);
+    });
+
+    test("fails with setup_failed, before the agent, when the git name and email cannot be read again", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        run: STOPPED,
+        identity: new Error("gone"),
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+        world.requests,
+      ]).toEqual([
+        "setup_failed",
+        "could not read the git name and email of the user again: Error: gone",
+        [],
+      ]);
     });
 
     test("keeps the merge commit as the base of the range", async () => {
@@ -3114,6 +3290,7 @@ describe("publishing a conflict resolution", () => {
         target: TARGET,
         defaultBranch: "trunk",
         branch: BRANCH,
+        author: IDENTITY,
         at: BASE_RUN.startedAt,
       },
     ]);
@@ -3210,7 +3387,14 @@ describe("publishing a conflict resolution", () => {
 
     await world.start();
 
-    expect(world.events).toEqual(["push", "finish", "move"]);
+    expect(world.events).toEqual([
+      "identity",
+      "seal",
+      "scan object",
+      "push",
+      "finish",
+      "move",
+    ]);
   });
 
   test("moves the worktree and the branch to the merge commit", async () => {
@@ -3361,6 +3545,96 @@ describe("publishing a conflict resolution", () => {
         "could not make the merge commit: Error: tree differs",
         [],
       ]);
+    });
+
+    test("reads the whole object of the merge commit and scans it as text, after making it and before the push", async () => {
+      const world = setUp(RESOLVED);
+
+      await world.start();
+
+      expect([world.objectReads, world.objectScans]).toEqual([
+        [SEALED],
+        [{ title: "", body: COMMIT_OBJECT, signal: expect.anything() }],
+      ]);
+    });
+
+    test("pushes nothing when the object of the merge commit holds a secret", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        objectScan: {
+          kind: "found",
+          findings: [
+            { kind: "pr_text", rule: "github-pat", field: "body", line: 2 },
+          ],
+        },
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+        world.pushes,
+        world.conflictMarks,
+      ]).toEqual([
+        "leak_found",
+        [
+          "secrets were found in the merge commit to push; nothing was pushed",
+          "- github-pat in line 2",
+          "the merge commit takes its author from the global git config of the user; check user.name and user.email",
+        ].join("\n"),
+        [],
+        [],
+      ]);
+    });
+
+    test("pushes nothing when the object of the merge commit cannot be scanned", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        objectScan: { kind: "failed", detail: "gitleaks timed out" },
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+        world.pushes,
+      ]).toEqual(["leak_scan_failed", "gitleaks timed out", []]);
+    });
+
+    test("pushes nothing when the object of the merge commit cannot be read", async () => {
+      const world = setUp({ ...RESOLVED, commitObject: new Error("gone") });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+        world.objectScans,
+        world.pushes,
+      ]).toEqual([
+        "leak_scan_failed",
+        "could not read the merge commit to scan it: Error: gone",
+        [],
+        [],
+      ]);
+    });
+
+    test("scans the object of the merge commit when the run continued after a stop", async () => {
+      const world = setUp({ ...RESOLVED, run: PUBLISHING_RESOLUTION });
+
+      await world.start();
+
+      expect(world.objectScans).toHaveLength(1);
+    });
+
+    test("does not read the object when the merge commit cannot be made", async () => {
+      const world = setUp({ ...RESOLVED, seal: new Error("tree differs") });
+
+      await world.start();
+
+      expect(world.objectReads).toEqual([]);
     });
 
     test("fails with publish_failed when the run has lost the default branch", async () => {

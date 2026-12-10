@@ -1179,6 +1179,7 @@ describe("sealMerge", () => {
         target,
         defaultBranch: "trunk",
         branch: "feature",
+        author: { name: USER.name, email: USER.email },
         at: AT,
       },
     };
@@ -1214,7 +1215,7 @@ describe("sealMerge", () => {
     );
   });
 
-  test("writes the git name of the user as the author and the committer", async () => {
+  test("writes the author it was given as the author and the committer", async () => {
     const { git, input } = await resolved();
 
     const sealed = await git.sealMerge(FULL_NAME, input);
@@ -1251,21 +1252,6 @@ describe("sealMerge", () => {
         at: new Date(AT.getTime() + 1000),
       }),
     ).not.toBe(first);
-  });
-
-  test("does not read the name of the user from the clone", async () => {
-    const { git, input } = await resolved();
-    gitOk([
-      "config",
-      "--file",
-      join(cloneDir(), "config"),
-      "user.name",
-      "Intruder",
-    ]);
-
-    const sealed = await git.sealMerge(FULL_NAME, input);
-
-    expect(inClone("log", "-1", "--format=%an", sealed).trim()).toBe(USER.name);
   });
 
   test("leaves the commit readable in the clone, after the temporary repository is gone", async () => {
@@ -1355,22 +1341,29 @@ describe("sealMerge", () => {
     ).toContain("invalid date");
   });
 
-  test("throws when the user has no git name", async () => {
+  test("does not read the git config of the user, so that the author is the one it was given", async () => {
     const { git, input } = await resolved();
-    rmSync(join(home, ".gitconfig"));
-
-    expect(await messageOf(git.sealMerge(FULL_NAME, input))).toContain(
-      "the git name or email of the user is not set",
+    writeFileSync(
+      join(home, ".gitconfig"),
+      "[user]\n\tname = Intruder\n\temail = intruder@example.com\n",
     );
+
+    const sealed = await git.sealMerge(FULL_NAME, input);
+
+    expect(inClone("log", "-1", "--format=%an", sealed).trim()).toBe(USER.name);
   });
 
-  test("throws when the user has a name but no email", async () => {
+  test.each([
+    ["a name that has a line break", { name: "A\nB", email: USER.email }],
+    ["a name that has an angle bracket", { name: "A <b>", email: USER.email }],
+    ["an empty name", { name: "", email: USER.email }],
+    ["an email address that is not one", { name: USER.name, email: "nobody" }],
+  ])("rejects an author that has %s", async (_case, author) => {
     const { git, input } = await resolved();
-    writeFileSync(join(home, ".gitconfig"), `[user]\n\tname = ${USER.name}\n`);
 
-    expect(await messageOf(git.sealMerge(FULL_NAME, input))).toContain(
-      "the git name or email of the user is not set",
-    );
+    expect(
+      await messageOf(git.sealMerge(FULL_NAME, { ...input, author })),
+    ).toContain("invalid author of the merge");
   });
 
   test("throws for a commit that the clone does not have", async () => {
@@ -1422,6 +1415,130 @@ describe("sealMerge", () => {
   });
 });
 
+describe("readIdentity", () => {
+  function writeUserConfig(text: string) {
+    writeFileSync(join(home, ".gitconfig"), text);
+  }
+
+  test("reads the name and the email address of the global config", async () => {
+    writeUserConfig(`[user]\n\tname = ${USER.name}\n\temail = ${USER.email}\n`);
+
+    expect(await workspace().readIdentity()).toEqual({
+      name: USER.name,
+      email: USER.email,
+    });
+  });
+
+  test("does not read the config of the clone", async () => {
+    writeUserConfig(`[user]\n\tname = ${USER.name}\n\temail = ${USER.email}\n`);
+    diverge({
+      base: [put("a.txt", TEXT)],
+      head: [EDIT_LEFT],
+      target: [EDIT_RIGHT],
+    });
+    gitOk(["push", "--quiet", origin, "trunk", "feature"], work);
+    await workspace().sync(FULL_NAME);
+    gitOk([
+      "config",
+      "--file",
+      join(cloneDir(), "config"),
+      "user.name",
+      "Intruder",
+    ]);
+
+    expect((await workspace().readIdentity()).name).toBe(USER.name);
+  });
+
+  test("does not read a file that the config includes", async () => {
+    writeFileSync(
+      join(home, "extra"),
+      `[user]\n\tname = Included\n\temail = included@example.com\n`,
+    );
+    writeUserConfig(`[include]\n\tpath = ${join(home, "extra")}\n`);
+
+    expect(await messageOf(workspace().readIdentity())).toContain(
+      "the git name or email of the user is not set or not usable",
+    );
+  });
+
+  test("throws when the user has no git name", async () => {
+    writeUserConfig(`[user]\n\temail = ${USER.email}\n`);
+
+    expect(await messageOf(workspace().readIdentity())).toContain(
+      "the git name or email of the user is not set or not usable",
+    );
+  });
+
+  test("throws when the user has a name but no email", async () => {
+    writeUserConfig(`[user]\n\tname = ${USER.name}\n`);
+
+    expect(await messageOf(workspace().readIdentity())).toContain(
+      "the git name or email of the user is not set or not usable",
+    );
+  });
+
+  test("throws when there is no config", async () => {
+    rmSync(join(home, ".gitconfig"), { force: true });
+
+    expect(await messageOf(workspace().readIdentity())).toContain(
+      "the git name or email of the user is not set or not usable",
+    );
+  });
+
+  test("throws for a name that has a line break", async () => {
+    writeUserConfig(`[user]\n\tname = "A\\nB"\n\temail = ${USER.email}\n`);
+
+    expect(await messageOf(workspace().readIdentity())).toContain(
+      "not set or not usable",
+    );
+  });
+
+  test("throws for a name that has an angle bracket", async () => {
+    writeUserConfig(`[user]\n\tname = A <b>\n\temail = ${USER.email}\n`);
+
+    expect(await messageOf(workspace().readIdentity())).toContain(
+      "not set or not usable",
+    );
+  });
+});
+
+describe("readCommitObject", () => {
+  test("reads the whole raw object of a commit", async () => {
+    const { head } = diverge({
+      base: [put("a.txt", TEXT)],
+      head: [EDIT_LEFT],
+      target: [EDIT_RIGHT],
+    });
+    const git = workspace();
+    gitOk(["push", "--quiet", origin, "feature"], work);
+    await git.sync(FULL_NAME);
+
+    const object = await git.readCommitObject(FULL_NAME, head);
+
+    expect(object).toBe(inClone("cat-file", "commit", head));
+  });
+
+  test("rejects a revision that is not a SHA", async () => {
+    expect(
+      await messageOf(workspace().readCommitObject(FULL_NAME, "HEAD")),
+    ).toContain("invalid commit sha");
+  });
+
+  test("throws for a commit that the clone does not have", async () => {
+    diverge({
+      base: [put("a.txt", TEXT)],
+      head: [EDIT_LEFT],
+      target: [EDIT_RIGHT],
+    });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+
+    expect(
+      await messageOf(git.readCommitObject(FULL_NAME, "1".repeat(40))),
+    ).toContain("git cat-file failed");
+  });
+});
+
 describe("the pull request after a conflict resolution", () => {
   const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
 
@@ -1444,6 +1561,7 @@ describe("the pull request after a conflict resolution", () => {
       target,
       defaultBranch: "trunk",
       branch: "feature",
+      author: { name: USER.name, email: USER.email },
       at: new Date("2026-12-10T09:30:00.000Z"),
     });
     // 複製から origin へ、PR の参照として送る。

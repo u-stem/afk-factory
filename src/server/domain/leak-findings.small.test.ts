@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   type CommitLeakFinding,
   leakFoundDetail,
+  mergeCommitLeakDetail,
   prTextLeakDetail,
   type PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
@@ -184,5 +185,32 @@ describe("prTextLeakDetail", () => {
       "- and 2 more",
       "the pull request text cannot be allowed through .gitleaksignore; retrying has the agent write it again",
     ]);
+  });
+});
+
+describe("mergeCommitLeakDetail", () => {
+  test("lists the rule and the line of each finding without the value", () => {
+    const findings: PrTextLeakFinding[] = [
+      { kind: "pr_text", rule: "github-pat", field: "body", line: 5 },
+      { kind: "pr_text", rule: "aws-access-token", field: "body", line: 6 },
+    ];
+
+    expect(mergeCommitLeakDetail(findings)).toBe(
+      [
+        "secrets were found in the merge commit to push; nothing was pushed",
+        "- github-pat in line 5",
+        "- aws-access-token in line 6",
+        "the merge commit takes its author from the global git config of the user; check user.name and user.email",
+      ].join("\n"),
+    );
+  });
+
+  test("lists the same rule on the same line once", () => {
+    const findings: PrTextLeakFinding[] = [
+      { kind: "pr_text", rule: "github-pat", field: "body", line: 5 },
+      { kind: "pr_text", rule: "github-pat", field: "body", line: 5 },
+    ];
+
+    expect(mergeCommitLeakDetail(findings).split("\n")).toHaveLength(3);
   });
 });

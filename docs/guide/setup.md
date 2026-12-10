@@ -6,6 +6,12 @@ afk-factory を使い始めるまでの手順です。
 
 - [mise](https://mise.jdx.dev/)（Bun、gh、gitleaks のバージョンを `mise.toml` で固定しています）
 - git 2.38 以上（衝突の解消に `git merge-tree --write-tree` を使うため）
+- git の `user.name` と `user.email`（衝突の解消だけに要ります）
+  - ファクトリーを動かす利用者の、グローバルの設定（`git config --global`）に書きます
+  - 衝突の解消が作るマージのコミットの、作者になります
+  - `includeIf` や `include` が指す別のファイルは、読みません
+    - グローバルの設定のファイルに、直接書いた値を使います
+  - 足りないときは、衝突の解消の実行が、エージェントを動かす前に失敗します
 - GitHub のアカウント
 - [Claude Code](https://docs.anthropic.com/en/docs/claude-code)（エージェントで作業項目を進めるときだけ）
 

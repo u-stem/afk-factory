@@ -8,11 +8,13 @@ import type {
 import { createRunControl, RunStopped } from "@/server/application/run-control";
 import {
   scanCommits,
+  scanMergeCommit,
   scanPullRequestText,
 } from "@/server/application/scan-before-push";
 import {
   type CommitLeakFinding,
   leakFoundDetail,
+  mergeCommitLeakDetail,
   prTextLeakDetail,
   type PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
@@ -167,6 +169,57 @@ describe("scanPullRequestText", () => {
     answer.text = { kind: "failed", detail: "aborted" };
 
     expect(await thrown(scanPullRequestText(leaks, stop, TEXT))).toBeInstanceOf(
+      RunStopped,
+    );
+  });
+});
+
+describe("scanMergeCommit", () => {
+  const OBJECT = "tree abc\nauthor A <a@example.com> 0 +0000\n\nMerge";
+
+  test("scans the whole raw object as text with the stop signal of the flow", async () => {
+    const { leaks, stop, textInputs } = setUp();
+
+    await scanMergeCommit(leaks, stop, OBJECT);
+
+    expect(textInputs).toEqual([
+      { title: "", body: OBJECT, signal: stop.signal },
+    ]);
+  });
+
+  test("returns clean when nothing is found", async () => {
+    const { leaks, stop } = setUp();
+
+    expect(await scanMergeCommit(leaks, stop, OBJECT)).toEqual({
+      kind: "clean",
+    });
+  });
+
+  test("returns the findings as the detail of the merge commit", async () => {
+    const { leaks, stop, answer } = setUp();
+    answer.text = { kind: "found", findings: [TEXT_FINDING] };
+
+    expect(await scanMergeCommit(leaks, stop, OBJECT)).toEqual({
+      kind: "found",
+      detail: mergeCommitLeakDetail([TEXT_FINDING]),
+    });
+  });
+
+  test("returns unscanned with the reason when the scan fails", async () => {
+    const { leaks, stop, answer } = setUp();
+    answer.text = { kind: "failed", detail: "gitleaks timed out" };
+
+    expect(await scanMergeCommit(leaks, stop, OBJECT)).toEqual({
+      kind: "unscanned",
+      detail: "gitleaks timed out",
+    });
+  });
+
+  test("throws RunStopped instead of a failed scan when stopped during the scan", async () => {
+    const { leaks, stop, answer } = setUp({ stopDuring: true });
+    answer.text = { kind: "failed", detail: "aborted" };
+
+    expect(await thrown(scanMergeCommit(leaks, stop, OBJECT))).toBeInstanceOf(
       RunStopped,
     );
   });

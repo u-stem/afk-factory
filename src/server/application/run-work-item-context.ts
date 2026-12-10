@@ -37,6 +37,7 @@ import type {
   MergedExtensions,
   StageExtensions,
 } from "@/server/domain/extension";
+import type { MergeIdentity } from "@/server/domain/merge-commit";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -217,6 +218,11 @@ export type ConflictResolutionContext = {
   readonly targetSha: string;
   /** 自動のマージが、衝突と判定したもの。 */
   readonly conflicts: readonly MergeConflict[];
+  /**
+   * きれいなマージのコミットの作者にする、利用者の git の名前とメールアドレス。
+   * 設定のファイルはエージェントも書けるので、エージェントを起こす前の準備で読んだ値を持ち回る。再開のときは、読み直す。
+   */
+  readonly identity: MergeIdentity;
 };
 
 /** 1つの実行の、準備で決まった値。手順ごとの関数が受け取る。 */

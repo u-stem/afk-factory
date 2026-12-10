@@ -34,6 +34,7 @@ import {
   ensureVerifiedBranch,
   factoryRecord,
   scanForLeaks,
+  scanMergeCommitObject,
   withRecord,
 } from "@/server/application/run-work-item-publish";
 import { recordEntryReplies } from "@/server/application/run-work-item-replies";
@@ -47,6 +48,10 @@ import {
   isHumanEntryKind,
   judgeNoCommitEnding,
 } from "@/server/domain/change-request";
+import {
+  isSafeBranchName,
+  type MergeIdentity,
+} from "@/server/domain/merge-commit";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 import { reviewFlags } from "@/server/domain/review-flags";
 import { isRevision, workTreeOwnerId } from "@/server/domain/run";
@@ -104,6 +109,7 @@ type PreparedMerge =
       readonly kind: "merged";
       readonly mergeCommit: string;
       readonly conflicts: readonly MergeConflict[];
+      readonly identity: MergeIdentity;
     };
 
 // git の失敗を、準備の失敗にして投げる。止めた後の失敗は、止めた側が書くので、先に確かめる。
@@ -116,6 +122,8 @@ function setupFailure(flow: RunFlow, subject: string, error: unknown): never {
 // 1. サーバーの git が、`git merge-tree --write-tree` を使えるか(2.38 以上)。使えなければ `setup_failed`
 // 2. PR が開いていて、取り込み先が既定のブランチか。取り込み先が違うか読めなければ、`conflict_unsupported`。既定のブランチの先頭(T)は、PR の取り込み先の先頭ではなくなる
 // 3. PR のブランチの先頭(P)と、準備の fetch の結果の既定のブランチの先頭(T)を、自動でマージする。解消できない衝突は `conflict_unsupported`
+// 4. マージしたときは、きれいなマージのコミットを作るために要る値を確かめる。利用者の git の名前とメールアドレスと、2つのブランチの名前。足りなければ `setup_failed`
+//    設定のファイルはエージェントも書けるので、エージェントを起こす前に読み、その値を持ち回る。
 // どの git も、複製のオブジェクトだけを借りる、参照のない一時のリポジトリで、SHA だけで動かす。
 async function mergeForPreparation(
   flow: RunFlow,
@@ -178,13 +186,33 @@ async function mergeForPreparation(
       `the conflicts cannot be resolved by the factory: ${merged.reasons.join(", ")}`,
     );
   }
-  return merged.kind === "clean"
-    ? { kind: "clean" }
-    : {
-        kind: "merged",
-        mergeCommit: merged.mergeCommit,
-        conflicts: merged.conflicts,
-      };
+  if (merged.kind === "clean") return { kind: "clean" };
+  // push の前に作るきれいなマージのコミットの題には、2つのブランチの名前が入る。形に合わなければ、エージェントを起こす前に断る。
+  for (const name of [synced.defaultBranch, run.branch]) {
+    if (!isSafeBranchName(name)) {
+      throw new RunFailure(
+        "setup_failed",
+        `the branch name ${toSingleLine(name, BRANCH_DETAIL_MAX_LENGTH)} cannot be written in the merge commit of a conflict resolution`,
+      );
+    }
+  }
+  let identity: MergeIdentity;
+  try {
+    identity = await deps.git.readIdentity();
+  } catch (error) {
+    return setupFailure(
+      flow,
+      "could not read the git name and email of the user",
+      error,
+    );
+  }
+  stop.check();
+  return {
+    kind: "merged",
+    mergeCommit: merged.mergeCommit,
+    conflicts: merged.conflicts,
+    identity,
+  };
 }
 
 /**
@@ -310,7 +338,12 @@ export async function prepareRevision(
   // 準備からやり直したときのために、マージしなかったときも、`conflict_head_sha` を書く(null)。前の準備が書いた値を残さない。
   const resolution: ConflictResolutionContext | null =
     merge?.kind === "merged"
-      ? { headSha: head, targetSha: synced.sha, conflicts: merge.conflicts }
+      ? {
+          headSha: head,
+          targetSha: synced.sha,
+          conflicts: merge.conflicts,
+          identity: merge.identity,
+        }
       : null;
   // マージしたときは、PR の取り込み先と確かめた、既定のブランチの名前も書く。きれいなマージのコミットの題に使う。
   // PR を作った実行から写した名前は、既定のブランチが付け替えられた後では、古いことがある。
@@ -593,6 +626,7 @@ async function publishRevision(
 // push するコミットを決める。衝突の解消の実行は、検証したコミット(H)の木で、きれいなマージのコミット(M)を作る。
 // 第1の親は準備が実行に書いた PR の先頭、第2の親は既定のブランチの先頭である。題と作者は、エージェントの文を含まない。
 // 日時は、実行を始めた時刻で決める。やり直しても、同じコミットになる。木が H と同じことは、作るときに確かめる。
+// 作者は、準備(再開のときは再開)で読んだ値である。作ったコミットのオブジェクトは、push の前に走査する。
 // 衝突の解消の実行でなければ、検証したコミットのまま。人が GitHub で「ブランチを最新にする」で入れたマージは、ここを通らない。
 async function commitToPush(
   context: RunContext,
@@ -606,13 +640,15 @@ async function commitToPush(
       "the conflict resolution run does not know the default branch that it merged",
     );
   }
+  let sealed: string;
   try {
-    return await deps.git.sealMerge(run.repository, {
+    sealed = await deps.git.sealMerge(run.repository, {
       head,
       previousHead: resolution.headSha,
       target: resolution.targetSha,
       defaultBranch,
       branch: run.branch,
+      author: resolution.identity,
       at: run.startedAt,
     });
   } catch (error) {
@@ -622,6 +658,9 @@ async function commitToPush(
       `could not make the merge commit: ${String(error)}`,
     );
   }
+  // 作ったコミットのオブジェクトは、範囲の走査に入らない。作者の値を含むので、push の前に、文として走査する。
+  await scanMergeCommitObject(context, sealed);
+  return sealed;
 }
 
 // push したきれいなマージのコミットへ、作業のフォルダとブランチを動かす。成功を書いた後に行い、できなくても、実行は成功のままにする。

@@ -347,6 +347,7 @@ describe("push", () => {
         target,
         defaultBranch: "trunk",
         branch: BRANCH,
+        author: { name: "Reviewer", email: "reviewer@example.com" },
         at: new Date("2026-12-10T09:30:00.000Z"),
       });
       return { head, target, merged: merged.mergeCommit, fix, sealed };

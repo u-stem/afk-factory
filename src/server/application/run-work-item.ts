@@ -59,6 +59,7 @@ import {
   type ExtensionIssue,
   extensionIssueText,
 } from "@/server/domain/extension-issue";
+import type { MergeIdentity } from "@/server/domain/merge-commit";
 import {
   finishedPreparing,
   isRevision,
@@ -318,10 +319,24 @@ async function resumedResolution(
       "the merge of the conflict resolution run is not the one that the run started from",
     );
   }
+  // 作者は、準備のときの値を持ち回れないので、読み直す。止めている間に、設定が書き換えられうる。
+  // 読み直した値が何であっても、push の前に、コミットのオブジェクトを走査する。
+  let identity: MergeIdentity;
+  try {
+    identity = await deps.git.readIdentity();
+  } catch (error) {
+    flow.stop.check();
+    throw new RunFailure(
+      "setup_failed",
+      `could not read the git name and email of the user again: ${String(error)}`,
+    );
+  }
+  flow.stop.check();
   return {
     headSha: run.conflictHeadSha,
     targetSha: run.targetSha,
     conflicts: merged.conflicts,
+    identity,
   };
 }
 
