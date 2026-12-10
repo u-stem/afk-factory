@@ -6,6 +6,7 @@ import type {
   WorkItemUpdate,
 } from "@/server/application/ports/work-item-repository";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import type { InputRequest } from "@/server/domain/input-request";
 import type { Product } from "@/server/domain/product";
 import type { RunResult } from "@/server/domain/run";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -78,12 +79,30 @@ const RUN: Run = {
   closeReason: null,
   humanCommitCount: null,
   originRunId: null,
+  continuesRunId: null,
   baseSha: null,
   pushedSha: null,
   report: null,
   reportUnreadable: false,
   targetSha: null,
   conflictHeadSha: null,
+};
+
+// 開いた入力待ちの止まり。中身は、このテストでは読まれない。
+const OPEN_STOP: InputRequest = {
+  id: "input-1",
+  workItemId: "item-a",
+  runId: "run-1",
+  failureKind: "checks_failed",
+  facts: null,
+  factsUnreadable: true,
+  agentMessage: null,
+  agentMessageTruncated: false,
+  askedAt: NOW,
+  note: null,
+  answeredAt: null,
+  continuationRunId: null,
+  closedAt: null,
 };
 
 // 1件だけを持つ保存先と、読んだ回数を数える Clock で組み立てる。
@@ -93,6 +112,8 @@ function setUp(
   stored: WorkItem | null = ITEM,
   latestRunResult: RunResult | null = null,
   newer: readonly Run[] = [],
+  /** 項目に、開いた入力待ちの止まりがあるか。 */
+  openStop = false,
 ) {
   const updates: { id: string; values: WorkItemUpdate }[] = [];
   let readings = 0;
@@ -116,6 +137,9 @@ function setUp(
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
     startRevision: () => false,
+    parkForInput: () => false,
+    startContinuation: () => false,
+    lastStatusChange: () => undefined,
     countOpenPullRequests: () => 0,
   };
   const updateWorkItem = createUpdateWorkItem({
@@ -131,6 +155,7 @@ function setUp(
     products: {
       findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined),
     },
+    inputRequests: { findOpen: () => (openStop ? OPEN_STOP : undefined) },
     clock: {
       now: () => {
         readings += 1;
@@ -144,6 +169,80 @@ function setUp(
     readings: () => readings,
   };
 }
+
+describe("createUpdateWorkItem for an item that waits for input", () => {
+  const WAITING = { ...ITEM, status: "awaiting_input" as const };
+
+  test.each([
+    ["title", { title: "Other" }],
+    ["description", { description: "Other" }],
+  ] as const)("rejects a new %s from the MCP entry", (field, changes) => {
+    const { updateWorkItem } = setUp(WAITING);
+
+    expect(updateWorkItem("item-a", changes, "mcp")).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field, code: "locked" }],
+    });
+  });
+
+  test("writes nothing for a change that the MCP entry was refused", () => {
+    const { updateWorkItem, updates } = setUp(WAITING);
+
+    updateWorkItem("item-a", { title: "Other" }, "mcp");
+
+    expect(updates).toEqual([]);
+  });
+
+  test.each(["human", undefined] as const)(
+    "accepts a new title when the entry is %p",
+    (entry) => {
+      const { updateWorkItem } = setUp(WAITING);
+
+      expect(updateWorkItem("item-a", { title: "Other" }, entry)).toEqual({
+        ok: true,
+      });
+    },
+  );
+
+  test("accepts a new title from the MCP entry for an item that is not waiting", () => {
+    const { updateWorkItem } = setUp({ ...ITEM, status: "failed" });
+
+    expect(updateWorkItem("item-a", { title: "Other" }, "mcp")).toEqual({
+      ok: true,
+    });
+  });
+});
+
+describe("createUpdateWorkItem for an item canceled from waiting for input", () => {
+  const CANCELED = { ...ITEM, status: "canceled" as const };
+
+  test("rejects a new title from the MCP entry while the stop is open", () => {
+    const { updateWorkItem } = setUp(CANCELED, "failed", [], true);
+
+    expect(updateWorkItem("item-a", { title: "Other" }, "mcp")).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "title", code: "locked" }],
+    });
+  });
+
+  test("accepts a new title from the screen while the stop is open", () => {
+    const { updateWorkItem } = setUp(CANCELED, "failed", [], true);
+
+    expect(updateWorkItem("item-a", { title: "Other" }, "human")).toEqual({
+      ok: true,
+    });
+  });
+
+  test("accepts a new title from the MCP entry for an item canceled from failed", () => {
+    const { updateWorkItem } = setUp(CANCELED, "failed");
+
+    expect(updateWorkItem("item-a", { title: "Other" }, "mcp")).toEqual({
+      ok: true,
+    });
+  });
+});
 
 describe("createUpdateWorkItem", () => {
   test("returns ok after a change", () => {
@@ -239,6 +338,27 @@ describe("createUpdateWorkItem", () => {
       );
     },
   );
+
+  test("refuses to change the repository of an item canceled while it waited for input", () => {
+    const { updateWorkItem } = setUp(
+      {
+        ...ITEM,
+        productId: "product-a",
+        effectiveProductId: "product-a",
+        repository: "acme/web",
+        status: "canceled",
+      },
+      "failed",
+      [],
+      true,
+    );
+
+    expect(updateWorkItem("item-a", { repository: "acme/api" })).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "repository", code: "locked" }],
+    });
+  });
 
   test("decides whether a canceled item may change its repository from the run that creates the pull request, not from a newer revision run", () => {
     const revision: Run = {

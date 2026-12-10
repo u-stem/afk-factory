@@ -30,6 +30,7 @@ export function renderStatus(factory: Safe<Factory>, env: RenderEnv): string[] {
   add("ログイン", loginSentence(factory.login, env.now, env.timeZone));
   add("ファクトリー", factory.running ? "動いています" : "動いていません");
   add("PR の確認待ち", `${factory.inReviewCount} 件`);
+  add("入力待ち", `${factory.awaitingInputCount} 件`);
   add("一時停止", `${factory.pausedCount} 件`);
   const idle = idleStatus(factory, env.now, env.timeZone)?.text;
   const alreadyListed = factory.attention.some(

@@ -44,6 +44,7 @@ import { CiFilesSection } from "@/client/features/work-items/components/ci-files
 import { CloseAndRetryDialog } from "@/client/features/work-items/components/close-and-retry-dialog";
 import { ConflictNotice } from "@/client/features/work-items/components/conflict-notice";
 import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
+import { InputRequestCard } from "@/client/features/work-items/components/input-request-card";
 import { IntakeNotice } from "@/client/features/work-items/components/intake-notice";
 import {
   KindLabel,
@@ -59,6 +60,7 @@ import { StallNotice } from "@/client/features/work-items/components/stall-notic
 import { WithdrawChangeRequestDialog } from "@/client/features/work-items/components/withdraw-change-request-dialog";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import { useDropStaleChangeRequestDraft } from "@/client/features/work-items/hooks/use-drop-stale-change-request-draft";
+import { useDropStaleInputNoteDraft } from "@/client/features/work-items/hooks/use-drop-stale-input-note-draft";
 import {
   type ActionControl,
   useConfirmAction,
@@ -776,6 +778,8 @@ function WorkItemDetailView({
     startBlocker: item.startBlocker,
     run: run ?? null,
     changeRequestQueued: item.changeRequest !== null,
+    // 入力待ちは、人が答えた後は、続きの枠を待っていることを、帯が言う。
+    inputState: item.inputRequest?.state ?? null,
     // 人が頼んでいない依頼は、自動進行が切れているか、使用率などで止められていると始まらない。帯が、その理由を言う。
     changeRequestWait: changeRequestWaitOf(item.changeRequest, autoRun),
   };
@@ -806,6 +810,11 @@ function WorkItemDetailView({
   const actionsGroup = useRef<HTMLDivElement>(null);
   // 完了と中止の項目には、もう依頼を出せない。残った依頼の下書きは捨てる。
   useDropStaleChangeRequestDraft(item.id, item.status);
+  // 入力待ちでなくなった項目と、別の止まりに書いた補足の下書きは捨てる。
+  useDropStaleInputNoteDraft(
+    item.id,
+    item.status === "awaiting_input" ? (item.inputRequest?.id ?? null) : null,
+  );
   // 実行のタブで人が開閉した回。画面が持つので、タブを移っても、読み直しても残る。
   const [toggledAttempts, setToggledAttempts] = useState<
     ReadonlyMap<string, boolean>
@@ -1091,6 +1100,12 @@ function WorkItemDetailView({
                 items={configIssueItems}
                 omittedText={omittedIssuesText}
                 target={target}
+              />
+              {/* 入力待ちのカード。止まった項目の、確かめたことと、エージェントの最後の文を見せ、補足を受けて「続ける」。 */}
+              <InputRequestCard
+                itemId={item.id}
+                status={item.status}
+                stop={item.inputRequest}
               />
               {/* GitHub のコメントの受け取りの知らせ。止めた訳と戻し方、または回数の上限で待つ訳と再開の時刻を出す。 */}
               <IntakeNotice

@@ -25,6 +25,7 @@ describe("renderStatus", () => {
       running: true,
       inReviewCount: 2,
       pausedCount: 1,
+      awaitingInputCount: 3,
     });
 
     expect(renderStatus(toSafe(state), PLAIN)).toEqual([
@@ -32,6 +33,7 @@ describe("renderStatus", () => {
       "ログイン       ログインしています（期限: 12月27日）",
       "ファクトリー   動いています",
       "PR の確認待ち  2 件",
+      "入力待ち       3 件",
       "一時停止       1 件",
     ]);
   });
@@ -91,6 +93,25 @@ describe("renderStatus", () => {
     expect(renderStatus(toSafe(state), PLAIN).slice(-3)).toEqual([
       "人の出番",
       "  PR が既定のブランチと衝突しています",
+      "    ログインを直す",
+    ]);
+  });
+
+  test("lists a stop that waits for input with the name of the item", () => {
+    const state = factory({
+      attention: [
+        {
+          key: "input:input-1",
+          kind: "input_needed",
+          workItemId: "w1",
+          title: "ログインを直す",
+        },
+      ],
+    });
+
+    expect(renderStatus(toSafe(state), PLAIN).slice(-3)).toEqual([
+      "人の出番",
+      "  作業が止まり、入力を待っています",
       "    ログインを直す",
     ]);
   });

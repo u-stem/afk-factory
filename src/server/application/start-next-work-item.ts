@@ -18,6 +18,7 @@ import type { GhLogin } from "@/server/application/ports/gh-login";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
+import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type {
@@ -63,6 +64,7 @@ import {
 } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import type { GhFailure } from "@/server/domain/gh-failure";
+import type { InputRequest } from "@/server/domain/input-request";
 import { INVESTIGATION_REPORTED_LIMIT } from "@/server/domain/investigation";
 import {
   nextResume,
@@ -75,7 +77,11 @@ import {
   ownerOfRepository,
   type RepositoryOwner,
 } from "@/server/domain/repository-identity";
-import { branchName } from "@/server/domain/run";
+import {
+  branchName,
+  latestImplementationRun,
+  workTreeOwnerId,
+} from "@/server/domain/run";
 import {
   flowOf,
   followsPullRequest,
@@ -94,6 +100,7 @@ type StartNextDeps = {
     | "findRunning"
     | "listPaused"
     | "listInReview"
+    | "listByWorkItem"
     | "countByWorkItem"
     | "add"
     | "update"
@@ -104,11 +111,17 @@ type StartNextDeps = {
     | "findById"
     | "setStatus"
     | "startRevision"
+    | "startContinuation"
     | "countOpenPullRequests"
     | "countByStatus"
   >;
   /** 並んでいる修正依頼。実行を始めていない、取り下げていない依頼を読む。 */
   readonly changeRequests: Pick<ChangeRequestRepository, "listQueued">;
+  /** 入力待ちの止まり。答えた後の止まりを読み、答えを待っている止まりを数える。 */
+  readonly inputRequests: Pick<
+    InputRequestRepository,
+    "listAnswered" | "countUnanswered"
+  >;
   readonly products: Pick<ProductRepository, "list" | "findById">;
   readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
   readonly git: Pick<GitWorkspace, "branchTaken">;
@@ -221,8 +234,11 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * ファクトリー全体の門(自動進行の設定、進行中の実行、claude のログイン、gh のログイン、gitleaks の起動)を確かめ、当たれば何もしない。
  * 門を通ったら、登録した全リポジトリの設定のファイルを確かめる(`checkConfigs`)。ファイルを読むだけなので、確認待ちと利用の上限より前に行う。
  * 自動進行が切れていれば、門で止まる。ただし、枠が空いていて gh にログインしていれば、設定のファイルだけは読む。画面の行が「設定のファイルがありません」と言うために要る。
- * 続けて、再開、並んでいる修正依頼、作業項目の着手の順に、1つだけ始める。
- * 修正依頼は、人が頼んだ作業なので、再開と同じ扱いにする。自動進行が切れていても始め、PR の確認待ちの上限と新しく着手しない使用率では控えない。
+ * 続けて、再開、入力待ちの続き、並んでいる修正依頼、作業項目の着手の順に、1つだけ始める。
+ * 修正依頼と入力待ちの続きは、人が頼んだ作業なので、再開と同じ扱いにする。自動進行が切れていても始め、PR の確認待ちの上限と新しく着手しない使用率では控えない。
+ * 入力待ちの続きは、人が補足を渡して「続ける」を押した止まり(`listAnswered`)を、答えた順に、止まった実行の作業のフォルダで始める。
+ * 止まった実行が、項目の PR を作る側の最新の実行でなければ、始めない。項目が入力待ちでなくなったか、答えが消えたときも、始めない。
+ * 始める前に、再開と同じく、作業項目が使うリポジトリと、実行の名前を、GitHub で確かめる。使ってはいけなければ、印を付けて始めない。印は、続きを待つ間も残す。
  * 実行が進行中のとき、ログインがないとき、利用の上限に達しているときは、再開と同じく控える。
  * 修正依頼で始めるときも、再開と同じく、作業項目が使うリポジトリを GitHub で確かめる。
  * 依頼を出した後に PR が替わった(閉じて、やり直した)依頼と、確認待ちでなくなった項目の依頼は、始めない。
@@ -342,10 +358,12 @@ async function startNext(
   const settings = deps.settings.get();
   const resume = resumeCandidate(deps, memory, paused, settings.autoRun);
   const resumable = resume !== undefined;
-  // 人が頼んだ作業。「再開」を押された実行と、画面か CLI で打った中身を持つ、並んでいる修正依頼。
+  // 人が頼んだ作業。「再開」を押された実行と、補足を渡して続けると決めた入力待ちの止まりと、画面か CLI で打った中身を持つ、並んでいる修正依頼。
   // 打った中身を持たない依頼(GitHub のコメントだけ)は、人が今頼んだ作業ではないので、含めない。
   const human =
-    resumable || revisionCandidate(deps, memory, false) !== undefined;
+    resumable ||
+    continuationCandidate(deps, memory) !== undefined ||
+    revisionCandidate(deps, memory, false) !== undefined;
   const gate = await factoryGate(deps, memory, settings, human);
   if (gate !== undefined) {
     // 自動進行が切れていても、設定のファイルは読む。行が「設定のファイルがありません」と言えるのは、読んだ後だけであるため。
@@ -376,9 +394,12 @@ async function startNext(
       : { idle: usage };
   }
   // 修正の実行が動いている間も、PR は開いたまま、人の確認を待っている。確認待ちと同じく数える。
+  // 人の答えを待っている入力待ちの止まりも、人の確認を待つものとして、同じ上限に数える。答えた後の止まりは、もう人を待っていないので数えない。
   // 調査は PR を作らないので、上限の外にある。上限に達していても、着手する調査があれば、先へ進む。
   const backlogFull =
-    deps.workItems.countOpenPullRequests() >= settings.reviewBacklogLimit;
+    deps.workItems.countOpenPullRequests() +
+      deps.inputRequests.countUnanswered() >=
+    settings.reviewBacklogLimit;
   if (backlogFull && !hasInvestigationToStart(deps)) {
     return { idle: "review_backlog" };
   }
@@ -389,6 +410,7 @@ async function startNext(
     candidates,
     paused,
     deps.changeRequests.listQueued(),
+    deps.inputRequests.listAnswered(),
   );
   // 間隔を置いて確かめ直す仕組みは、それぞれ、自分の分類の印だけを見る(`startBlockKind`)。
   const unthrottledAccess = syncedAnyway(deps.blocks, candidates, "access");
@@ -672,8 +694,8 @@ function revisionCandidate(
   return undefined;
 }
 
-// 人が頼んだ作業を始める。再開を先にし、再開するものがなければ、並んでいる修正依頼を始める。
-// 再開が、ほかの理由(gh で確かめられないなど)で始めなかったときは、その理由を返す。
+// 人が頼んだ作業を始める。再開を先にし、再開するものがなければ、入力待ちの続きを、続けて、並んでいる修正依頼を始める。
+// 先の作業が、ほかの理由(gh で確かめられないなど)で始めなかったときは、その理由を返す。
 // `automatedAllowed` が偽なら、打った中身を持たない依頼(GitHub のコメントだけ)は始めない。
 async function humanWorkOrIdle(
   deps: StartNextDeps,
@@ -685,7 +707,117 @@ async function humanWorkOrIdle(
   if ("started" in resumed || resumed.idle !== "nothing_to_start") {
     return resumed;
   }
+  const continued = await continueOrIdle(deps, memory);
+  if ("started" in continued || continued.idle !== "nothing_to_start") {
+    return continued;
+  }
   return reviseOrIdle(deps, memory, automatedAllowed);
+}
+
+/** 続きを始められる、答えた止まりと、止まった実行と、その実行の着手のコミット。 */
+type ContinuationCandidate = {
+  readonly request: InputRequest;
+  readonly stopped: Run;
+  readonly startSha: string;
+};
+
+// 今始められる入力待ちの続きを、答えた順に選ぶ。
+// 項目が入力待ちで、止まりが、その項目の PR を作る側の最新の実行の止まりであるときだけ選ぶ。
+// 止まった実行が、着手のコミットを持たなければ(準備を終えていない)、続けられないので選ばない。
+// 再開の前の確かめで使ってはいけないと分かった項目は、確かめ直しの間隔の間、選ばない。ほかの作業を止めないため。
+function continuationCandidate(
+  deps: StartNextDeps,
+  memory: Memory,
+): ContinuationCandidate | undefined {
+  for (const request of deps.inputRequests.listAnswered()) {
+    const item = deps.workItems.findById(request.workItemId);
+    if (item?.status !== "awaiting_input") continue;
+    const stopped = latestImplementationRun(deps.runs.listByWorkItem(item.id));
+    if (stopped?.id !== request.runId) continue;
+    const { startSha } = stopped;
+    if (startSha === null) continue;
+    if (
+      !recentlyBlocked(
+        deps,
+        memory,
+        resumeTarget(deps, stopped),
+        NO_REPOSITORIES,
+      )
+    ) {
+      return { request, stopped, startSha };
+    }
+  }
+  return undefined;
+}
+
+// 答えた止まりで、続きの実行を始める。
+// 始める前に、再開と同じく、作業項目が今使うリポジトリと、実行の名前を、GitHub で確かめる。
+// 確かめる間に、中止かやり直しで答えが消えたか、項目が入力待ちでなくなったときは、始めない。
+async function continueOrIdle(
+  deps: StartNextDeps,
+  memory: Memory,
+): Promise<StartNextResult> {
+  const candidate = continuationCandidate(deps, memory);
+  if (candidate === undefined) return { idle: "nothing_to_start" };
+  const { stopped } = candidate;
+  const access = await checkAccess(
+    deps,
+    memory,
+    resumeTarget(deps, stopped),
+    new Map(),
+    NO_REPOSITORIES,
+    "resume",
+  );
+  if (access.kind === "failed") {
+    return { idle: ghFailureIdleReason(access.failure) };
+  }
+  if (access.kind === "blocked") return { idle: "nothing_to_start" };
+  const runName = await checkRunName(deps, memory, stopped, access);
+  if (runName.kind === "failed") {
+    return { idle: ghFailureIdleReason(runName.failure) };
+  }
+  if (runName.kind === "blocked") return { idle: "nothing_to_start" };
+  clearAccessBlock(deps, stopped.workItemId);
+  const again = continuationCandidate(deps, memory);
+  return again?.request.id === candidate.request.id && continueRun(deps, again)
+    ? { started: stopped.workItemId }
+    : { idle: "nothing_to_start" };
+}
+
+// 続きの実行を足して始める。止まった実行から、リポジトリ、ブランチ、着手のコミット、PR の向き先、拡張リポジトリとそのコミットを写す。
+// 作業のフォルダは、連なりの最初の実行のものを使う(`continuesRunId`)。セッションは写さない。回数は、項目の実行の数に続ける。
+// 実行の行と、止まりが実行を指すことと、作業項目の進行中は、1つのトランザクションで書く。書けなければ(読み直す間に状態が変わったなど)、何も書かない。
+function continueRun(
+  deps: StartNextDeps,
+  candidate: ContinuationCandidate,
+): boolean {
+  const { request, stopped, startSha } = candidate;
+  const runId = deps.ids.generate();
+  const startedAt = deps.clock.now();
+  const started = deps.workItems.startContinuation({
+    requestId: request.id,
+    run: {
+      id: runId,
+      workItemId: stopped.workItemId,
+      attempt: deps.runs.countByWorkItem(stopped.workItemId) + 1,
+      repository: stopped.repository,
+      branch: stopped.branch,
+      startedAt,
+      continuesRunId: workTreeOwnerId(stopped),
+      startSha,
+      defaultBranch: stopped.defaultBranch,
+      extensionRepository: stopped.extensionRepository,
+      extensionSha: stopped.extensionSha,
+    },
+    change: {
+      at: startedAt,
+      actor: "human",
+      reason: "input_given",
+      runId,
+    },
+  });
+  if (started) launch(deps, runId);
+  return started;
 }
 
 // 並んでいる修正依頼で、修正の実行を始める。
@@ -743,6 +875,8 @@ function reviseRun(deps: StartNextDeps, candidate: RevisionCandidate): boolean {
       branch: origin.branch,
       startedAt,
       originRunId: origin.id,
+      // 作業のフォルダを持つ実行を引けるよう、PR を作った実行が持つ値を写す。
+      continuesRunId: origin.continuesRunId,
       startSha,
       prNumber,
       prUrl,
@@ -909,11 +1043,13 @@ function readyCandidates(deps: StartNextDeps): readonly ReadyCandidate[] {
 // 消えた項目や、リポジトリが決まらなくなった項目の印を外す。画面に古い理由を出さないため。
 // 一時停止の項目の印は残す。再開の前の確かめが付けた印で、再開できない理由を画面に出すため。
 // 修正依頼が並んでいる項目の印も残す。依頼を始める前の確かめが付けた印で、同じ理由による。
+// 人が答えて、続きの実行を待つ入力待ちの項目の印も残す。続きを始める前の確かめが付けた印で、同じ理由による。
 function forgetStaleBlocks(
   blocks: StartBlocks,
   candidates: readonly ReadyCandidate[],
   paused: readonly Run[],
   queued: readonly ChangeRequest[],
+  answered: readonly InputRequest[],
 ): void {
   const kept = new Set([
     ...candidates
@@ -921,6 +1057,7 @@ function forgetStaleBlocks(
       .map((candidate) => candidate.id),
     ...paused.map((run) => run.workItemId),
     ...queued.map((request) => request.workItemId),
+    ...answered.map((request) => request.workItemId),
   ]);
   for (const { workItemId } of blocks.list()) {
     if (!kept.has(workItemId)) blocks.delete(workItemId);
@@ -1319,10 +1456,11 @@ async function start(
   }
   // 確かめの途中で「再開」を押されたら、待機中の項目より先に、この回で再開する。
   // 押したときの確かめの催促は、この回に重なって飛ばされるので、次の回を待つと、待機中の項目に枠を取られるため。
-  // 修正依頼も同じ。人が頼んだ作業は、待機中の項目より先に始める。
+  // 修正依頼と入力待ちの続きも同じ。人が頼んだ作業は、待機中の項目より先に始める。
   if (
     resumeCandidate(deps, memory, livePausedRuns(deps), autoRun) !==
       undefined ||
+    continuationCandidate(deps, memory) !== undefined ||
     revisionCandidate(deps, memory, true) !== undefined
   ) {
     return "resume";

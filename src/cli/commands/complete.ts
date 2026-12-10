@@ -57,10 +57,10 @@ async function productLines(context: Context): Promise<string[]> {
   });
 }
 
-// やり直せる項目。失敗した項目と、確認待ちの調査(`reported`)と、中止した項目。片方を引けなくても、引けた方は出す。
+// やり直せる項目。失敗した項目と、入力待ちの項目と、確認待ちの調査(`reported`)と、中止した項目。片方を引けなくても、引けた方は出す。
 async function retryableLines(context: Context): Promise<string[]> {
   const [failed, canceled] = await Promise.allSettled([
-    unfinishedItems(context, ["failed", "reported"]),
+    unfinishedItems(context, ["failed", "awaiting_input", "reported"]),
     canceledItems(context),
   ]);
   return [failed, canceled].flatMap((result) =>
@@ -78,6 +78,8 @@ async function linesOf(kind: string, context: Context): Promise<string[]> {
       return retryableLines(context);
     case "in-review-item":
       return (await unfinishedItems(context, ["in_review"])).map(itemLine);
+    case "awaiting-input-item":
+      return (await unfinishedItems(context, ["awaiting_input"])).map(itemLine);
     case "product":
       return productLines(context);
     default:

@@ -115,20 +115,62 @@ export type RunPhase = (typeof RUN_PHASES)[number];
  */
 export type RunResult = (typeof RUN_RESULTS)[number];
 
+// 作業を進めている段階。エージェントが書き、ファクトリーが検証し、直させる。
+const WORKING_PHASES: readonly RunPhase[] = [
+  "implementing",
+  "verifying",
+  "fixing",
+];
+
 /**
- * 作業項目が、進行中か一時停止から中止されたかを答える。
+ * 失敗の種類と、そのとき実行がいた段階から、入力待ちにして止めるかを決める。
  *
- * そのときは、最新の実行が中止で終わっている。失敗からの中止は実行が失敗のまま、PR を閉じての中止は成功のまま残る。
- * この中止は「元に戻す」で一時停止に戻り、着手したときのリポジトリで続きを進めうる(`uncancel-work-item.ts`)。
+ * 入力待ちにするのは、作業を残して人が補足を渡せば進められる止まり方だけである。
+ * - `checks_failed`、`missing_trailer`、`no_commits`: 作業の段階(実装、検証、直し)で、直しを使い切ったか、直せなかった
+ * - `time_exceeded`、`budget_exceeded`: 作業の段階に加えて、PR の文を書かせている間(`publishing`)も止める。検証を通った作業を捨てないため。
+ *   push の前なので、まだ何も push していない
+ *
+ * 準備の段階の失敗(`setup` のコマンドの時間切れなど)と、PR の段階の `checks_failed`(検証の後にブランチが動いた)は、止めずに失敗にする。
+ * 拡張の食い違い、秘密の値の検出、push の失敗、作業のフォルダがない、エージェントの失敗は、種類が失敗である。
+ *
+ * @param kind 失敗の種類。
+ * @param phase 失敗したときの実行の段階。流れを始めた時の行ではなく、止まったときの行から読む。
+ * @returns 入力待ちにして止めるなら true。失敗にするなら false。
+ */
+export function isParkableStop(kind: FailureKind, phase: RunPhase): boolean {
+  switch (kind) {
+    case "checks_failed":
+    case "missing_trailer":
+    case "no_commits":
+      return WORKING_PHASES.includes(phase);
+    case "time_exceeded":
+    case "budget_exceeded":
+      return WORKING_PHASES.includes(phase) || phase === "publishing";
+    default:
+      return false;
+  }
+}
+
+/**
+ * 作業項目が、進行中、一時停止、入力待ちから中止されたかを答える。
+ *
+ * 進行中か一時停止からの中止は、最新の実行が中止で終わっている。失敗からの中止は実行が失敗のまま、PR を閉じての中止は成功のまま残る。
+ * 入力待ちからの中止は、最新の実行が失敗のまま残る。止まりの行が、開いたまま(続きの実行も、閉じた時刻もない)残るので、それで見分ける。
+ * この中止は「元に戻す」で一時停止か入力待ちに戻り、着手したときのリポジトリで続きを進めうる(`uncancel-work-item.ts`)。
  *
  * @param status 作業項目の状態。
  * @param latestRunResult 作業項目の最新の実行の結果。実行がなければ undefined。
+ * @param hasOpenInputRequest 作業項目に、開いた入力待ちの止まりがあるか。
  */
 export function isCanceledMidRun(
   status: WorkItemStatus,
   latestRunResult: RunResult | undefined,
+  hasOpenInputRequest: boolean,
 ): boolean {
-  return status === "canceled" && latestRunResult === "canceled";
+  return (
+    status === "canceled" &&
+    (latestRunResult === "canceled" || hasOpenInputRequest)
+  );
 }
 
 /**
@@ -271,13 +313,45 @@ export function rangeBaseOf(run: {
 }
 
 /**
+ * 実行が、入力待ちから続けた実行かを答える。
+ *
+ * 続きの実行は、連なりの最初の実行(`continuesRunId`)の作業のフォルダとブランチを使う。
+ * 続きの実行が作った PR への修正の実行は、`continuesRunId` を写して持つが、PR を作った実行を指す(`originRunId`)ので、続きの実行ではない。
+ *
+ * @param run 実行の、作業のフォルダを持つ実行への参照と、PR を作った実行への参照。
+ */
+export function isContinuation(run: {
+  readonly originRunId: string | null;
+  readonly continuesRunId: string | null;
+}): boolean {
+  return run.continuesRunId !== null && run.originRunId === null;
+}
+
+/**
  * 実行の作業のフォルダ(worktree)を持つ実行の ID を返す。
  *
+ * 続きの実行と、続きの実行が作った PR への修正の実行は、連なりの最初の実行(`continuesRunId`)のものを使う。
  * 修正の実行は、PR を作った実行の作業のフォルダと、ブランチを使う。実行の場所のフォルダは、実行ごとに別である。
+ *
+ * @param run 実行の ID と、作業のフォルダを持つ実行への参照と、PR を作った実行への参照。
+ */
+export function workTreeOwnerId(run: {
+  readonly id: string;
+  readonly originRunId: string | null;
+  readonly continuesRunId: string | null;
+}): string {
+  return run.continuesRunId ?? run.originRunId ?? run.id;
+}
+
+/**
+ * 実行が属する PR を作った実行の ID を返す。
+ *
+ * 修正の実行は、PR を作った実行(`originRunId`)を指す。PR を作る実行は、自分である。
+ * 作業のフォルダを持つ実行(`workTreeOwnerId`)とは別の問いで、衝突の印や PR の記録を引くのは、こちらの実行である。
  *
  * @param run 実行の ID と、PR を作った実行への参照。
  */
-export function workTreeOwnerId(run: {
+export function pullRequestRunId(run: {
   readonly id: string;
   readonly originRunId: string | null;
 }): string {

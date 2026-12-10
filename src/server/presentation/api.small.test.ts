@@ -76,6 +76,7 @@ const RUNNING_RUN: Run = {
   closeReason: null,
   humanCommitCount: null,
   originRunId: null,
+  continuesRunId: null,
   baseSha: null,
   pushedSha: null,
   report: null,
@@ -89,6 +90,8 @@ const LISTED_RUN: ListedRun = {
   ...RUNNING_RUN,
   prClosed: false,
   noCommitEnding: null,
+  inputRequest: null,
+  continuesInputRequest: null,
   changeRequest: null,
 };
 
@@ -142,6 +145,7 @@ const METRICS: Metrics = {
   mergedWithoutHumanCommits: { numerator: 0, denominator: 2 },
   humanCommitTotal: 1,
   humanChangeRequestTotal: 0,
+  humanInputTotal: 0,
   uncountedMergeCount: 0,
   averageFixCount: 0,
   stoppedRuns: { numerator: 1, denominator: 4 },
@@ -198,6 +202,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       idleReason: null,
       inReviewCount: 0,
       pausedCount: 0,
+      awaitingInputCount: 0,
+      inputQueuedCount: 0,
       configsUnread: false,
       usageLimitEndsAtMs: null,
       fixLimit: 2,
@@ -212,6 +218,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
     confirmWorkItem: () => ({ ok: true }),
+    continueWorkItem: async () => ({ ok: true }),
     closeAndRetryWorkItem: async () => ({ ok: true }),
     pauseWorkItem: () => ({ ok: true }),
     holdWorkItem: () => ({ ok: true }),
@@ -333,6 +340,7 @@ describe("GET /api/work-items", () => {
             startBlocker: null,
             changeRequestQueued: false,
             pullRequestConflicting: false,
+            inputState: null,
             effectiveRepository: null,
           },
         ],
@@ -361,6 +369,7 @@ describe("GET /api/work-items", () => {
             startBlocker: null,
             changeRequestQueued: false,
             pullRequestConflicting: false,
+            inputState: null,
             repository: null,
           },
         ],
@@ -404,6 +413,7 @@ describe("GET /api/work-items", () => {
             startBlocker: null,
             changeRequestQueued: false,
             pullRequestConflicting: false,
+            inputState: null,
             effectiveRepository: "acme/blog",
           },
         ],
@@ -446,6 +456,7 @@ describe("GET /api/work-items", () => {
             startBlocker: null,
             changeRequestQueued: false,
             pullRequestConflicting: false,
+            inputState: null,
             repository: "acme/blog",
           },
         ],
@@ -476,6 +487,7 @@ describe("GET /api/work-items", () => {
             effectiveRepository: "acme/blog",
             changeRequestQueued: true,
             pullRequestConflicting: false,
+            inputState: null,
           },
         ],
         doneCount: 0,
@@ -513,6 +525,7 @@ describe("GET /api/work-items", () => {
             effectiveRepository: "acme/blog",
             changeRequestQueued: false,
             pullRequestConflicting: true,
+            inputState: null,
           },
         ],
         doneCount: 0,
@@ -547,6 +560,7 @@ describe("GET /api/work-items", () => {
             startBlocker: "no_product",
             changeRequestQueued: false,
             pullRequestConflicting: false,
+            inputState: null,
             effectiveRepository: null,
           },
         ],
@@ -607,6 +621,7 @@ describe("GET /api/work-items/done", () => {
               startBlocker: null,
               changeRequestQueued: false,
               pullRequestConflicting: false,
+              inputState: null,
             },
           ],
           hasMore: true,
@@ -639,6 +654,7 @@ describe("GET /api/work-items/done", () => {
             startBlocker: null,
             changeRequestQueued: false,
             pullRequestConflicting: false,
+            inputState: null,
           },
         ],
         hasMore: true,
@@ -707,6 +723,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: true,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -738,6 +755,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: true,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAt: null,
         confirmRunId: null,
@@ -776,6 +794,7 @@ describe("GET /api/work-items/:id", () => {
           number: 7,
           url: "https://github.com/acme/blog/issues/7",
         },
+        inputRequest: null,
         changeRequest: null,
         status: "todo",
         position: 4,
@@ -813,6 +832,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: "run-9",
@@ -852,6 +872,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: "active",
         commentIntakeResumesAtMs: UPDATED_AT.getTime(),
         confirmRunId: null,
@@ -889,6 +910,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -924,6 +946,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -959,6 +982,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -1003,6 +1027,7 @@ describe("GET /api/work-items/:id", () => {
         },
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -1053,6 +1078,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -3497,6 +3523,8 @@ describe("GET /api/factory", () => {
         idleReason: "busy",
         inReviewCount: 3,
         pausedCount: 1,
+        awaitingInputCount: 0,
+        inputQueuedCount: 0,
         configsUnread: false,
         usageLimitEndsAtMs: 1_800_000_000_000,
         fixLimit: 2,
@@ -3560,6 +3588,8 @@ describe("GET /api/factory", () => {
         idleReason: "busy",
         inReviewCount: 3,
         pausedCount: 1,
+        awaitingInputCount: 0,
+        inputQueuedCount: 0,
         configsUnread: false,
         usageLimitEndsAt: "2027-01-15T08:00:00.000Z",
         fixLimit: 2,
@@ -3592,6 +3622,8 @@ describe("GET /api/factory", () => {
         idleReason: null,
         inReviewCount: 0,
         pausedCount: 0,
+        awaitingInputCount: 0,
+        inputQueuedCount: 0,
         configsUnread: false,
         usageLimitEndsAtMs: null,
         fixLimit: 2,
@@ -3891,6 +3923,8 @@ describe("GET /api/work-items/:id/runs", () => {
             closeReason: null,
             prClosed: false,
             noCommitEnding: null,
+            inputRequest: null,
+            continuesInputRequest: null,
             originRunId: null,
             changeRequest: null,
           },
@@ -4555,6 +4589,107 @@ describe("POST /api/work-items/:id/confirm", () => {
   });
 });
 
+describe("POST /api/work-items/:id/continue", () => {
+  const PATH = `/api/work-items/${ID}/continue`;
+  const REQUEST_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03e";
+  const BODY = JSON.stringify({
+    inputRequestId: REQUEST_ID,
+    note: "Use the second option.",
+  });
+
+  test("returns 204 after it takes the note", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post(BODY))).toBe(204);
+  });
+
+  test("passes the id, the stop that the person saw and the note to the use case", async () => {
+    const calls: unknown[] = [];
+    const useCases = fakeUseCases({
+      continueWorkItem: async (id, input) => {
+        calls.push([id, input]);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post(BODY));
+
+    expect(calls).toEqual([
+      [ID, { inputRequestId: REQUEST_ID, note: "Use the second option." }],
+    ]);
+  });
+
+  test("takes an empty note", async () => {
+    const body = JSON.stringify({ inputRequestId: REQUEST_ID, note: "" });
+
+    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(204);
+  });
+
+  test("returns 404 for an unknown item", async () => {
+    const useCases = fakeUseCases({
+      continueWorkItem: async () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test("returns the field errors of the note as 400", async () => {
+    const useCases = fakeUseCases({
+      continueWorkItem: async () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "note", code: "too_long", max: 10_000 }],
+      }),
+    });
+
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
+      status: 400,
+      body: { errors: [{ field: "note", code: "too_long", max: 10_000 }] },
+    });
+  });
+
+  test.each(["not_continuable", "input_request_changed"] as const)(
+    "returns 409 with the reason (%s)",
+    async (reason) => {
+      const useCases = fakeUseCases({
+        continueWorkItem: async () => ({ ok: false, reason }),
+      });
+
+      expect(await send(useCases, PATH, post(BODY))).toEqual({
+        status: 409,
+        body: { error: "Conflict", reason },
+      });
+    },
+  );
+
+  test.each([
+    ["no keys", "{}"],
+    ["no note", JSON.stringify({ inputRequestId: REQUEST_ID })],
+    ["no stop", JSON.stringify({ note: "x" })],
+    [
+      "a stop that is not an id",
+      JSON.stringify({ inputRequestId: "request-1", note: "x" }),
+    ],
+    [
+      "a note that is not a string",
+      JSON.stringify({ inputRequestId: REQUEST_ID, note: 1 }),
+    ],
+    [
+      "an extra key",
+      JSON.stringify({ inputRequestId: REQUEST_ID, note: "x", force: true }),
+    ],
+  ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
+    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
+
+  test("returns 404 for an id that is not a UUID", async () => {
+    const path = "/api/work-items/not-a-uuid/continue";
+
+    expect(await statusOf(fakeUseCases(), path, post(BODY))).toBe(404);
+  });
+});
+
 // 状態を変える操作の経路。断られたときと、項目がないときの、ユースケースの差し替え。4つ目は、断られたときに本文へ載る理由。
 const ACTION_ROUTES: readonly [
   string,
@@ -4714,18 +4849,18 @@ test("passes the id to the resume use case", async () => {
   expect(ids).toEqual([ID]);
 });
 
-test("passes the id to the cancel use case", async () => {
-  const ids: string[] = [];
+test("passes the id to the cancel use case as a person", async () => {
+  const calls: [string, string][] = [];
   const useCases = fakeUseCases({
-    cancelWorkItem: (id) => {
-      ids.push(id);
+    cancelWorkItem: (id, entry) => {
+      calls.push([id, entry]);
       return { ok: true };
     },
   });
 
   await statusOf(useCases, `/api/work-items/${ID}/cancel`, restore());
 
-  expect(ids).toEqual([ID]);
+  expect(calls).toEqual([[ID, "human"]]);
 });
 
 test("passes the id to the uncancel use case", async () => {
@@ -5242,6 +5377,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -5322,6 +5458,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,

@@ -6,6 +6,10 @@ import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { formatDateTime } from "@/shared/date-format";
 import { formatMinutes, formatUsd } from "@/shared/duration";
+import {
+  INPUT_REQUEST_TEXTS,
+  inputFactRows,
+} from "@/shared/input-request-text";
 import { pullRequestConflictNotice } from "@/shared/pull-request-conflict-text";
 import { replyPostLine } from "@/shared/reply-post-text";
 import {
@@ -104,6 +108,7 @@ function attributes(
             run: run ?? null,
             changeRequestQueued: detail.changeRequest !== null,
             pullRequestConflicting: detail.pullRequestConflicting,
+            inputState: detail.inputRequest?.state ?? null,
           },
           env,
         );
@@ -261,6 +266,93 @@ function pullRequestConflictLines(
   return [
     env.style.bold(notice.title),
     `  ${env.style.dim(notice.detail)}`,
+    "",
+  ];
+}
+
+// 続きの実行は、実行の枠が空くと、着手の確かめが始める。
+const INPUT_QUEUED_TEXT = "実行の枠が空いたら、続きを始めます。";
+
+// 事実の1行を、表の行にする。パスと、省いた数と、人の確認が要る変更は、値の列の下に並べる。
+function factPairs(
+  rows: ReturnType<typeof inputFactRows>,
+  env: RenderEnv,
+): (readonly [Cell, Cell])[] {
+  const { style } = env;
+  const label = (text: string): Cell => ({ text, paint: style.dim });
+  return rows.flatMap((row) => [
+    [label(row.label), { text: row.code ?? row.text }] as const,
+    ...(row.paths ?? []).map((path) => [label(""), { text: path }] as const),
+    ...(row.more === undefined
+      ? []
+      : [[label(""), { text: row.more, paint: style.dim }] as const]),
+    ...(row.flags ?? []).map(
+      (flag) =>
+        [
+          label(""),
+          { text: `- ${flag.reason}: ${flag.paths.join("、")}` },
+        ] as const,
+    ),
+  ]);
+}
+
+// 止まりの最後の文と、補足の行。答えた後は、補足と、続きを始めることを添える。
+function inputRequestTail(
+  request: NonNullable<Detail["inputRequest"]>,
+  number: number,
+  env: RenderEnv,
+): string[] {
+  const { style } = env;
+  const message =
+    request.agentMessage === null
+      ? [`  ${INPUT_REQUEST_TEXTS.messageGone}`]
+      : [
+          ...bordered(request.agentMessage, "", env),
+          ...(request.agentMessageTruncated
+            ? [`  ${style.dim(INPUT_REQUEST_TEXTS.messageTruncated)}`]
+            : []),
+        ];
+  const head = [
+    "",
+    `  ${style.bold(INPUT_REQUEST_TEXTS.messageHeading)}`,
+    `  ${style.dim(`（${INPUT_REQUEST_TEXTS.messageNote}）`)}`,
+    ...message,
+  ];
+  if (request.answeredAt === null) {
+    return [...head, "", `  続けるには: afkctl continue ${number}`];
+  }
+  const answer =
+    request.note === null
+      ? ["  補足なしで続けます。"]
+      : [
+          `  ${style.bold(INPUT_REQUEST_TEXTS.noteHeading)}`,
+          ...bordered(request.note, "", env),
+          "",
+        ];
+  return [...head, "", ...answer, `  ${INPUT_QUEUED_TEXT}`];
+}
+
+/**
+ * 入力待ちの項目の節。止まりの事実、エージェントが最後に書いた文、人の補足を出す。
+ *
+ * 事実の並びと言葉は、画面のカードと同じ(`inputFactRows`)。
+ * 最後の文と補足は、書いた人の言葉なので、1行ごとに線を付けて出す(`bordered`)。後ろの「実行」の節を偽れない。
+ * 最後の文は、エージェントが書いたもので、ファクトリーが確かめていないことを添える。
+ * 答える前は、続けるコマンドを添える。答えた後は、補足と、続きを始めることを添える。
+ */
+function inputRequestLines(detail: Detail, env: RenderEnv): string[] {
+  const request = detail.inputRequest;
+  if (request === null) return [];
+  return [
+    env.style.bold("入力待ち"),
+    ...formatPairs(
+      factPairs(
+        inputFactRows(request.failureKind, request.facts, { withReason: true }),
+        env,
+      ),
+      "  ",
+    ),
+    ...inputRequestTail(request, detail.number, env),
     "",
   ];
 }
@@ -527,6 +619,7 @@ export function renderDetail(
     "",
     ...commentIntakeLines(detail, env),
     ...pullRequestConflictLines(detail, runs, env),
+    ...inputRequestLines(detail, env),
     ...changeRequestLines(detail, env),
     ...resultLines(detail, runs, env),
   ];

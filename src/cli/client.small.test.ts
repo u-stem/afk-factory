@@ -619,6 +619,61 @@ describe("confirm", () => {
   });
 });
 
+describe("continueWorkItem", () => {
+  const ROUTE = `POST /api/work-items/${ID}/continue`;
+
+  test("sends the stop that the person saw and the note, and returns ok on 204", async () => {
+    const { api, calls } = clientFor({ [ROUTE]: noContent() });
+
+    const result = await api.continueWorkItem(ID, ID, "Use the second.");
+
+    expect([result, calls[0]?.body]).toEqual([
+      { kind: "ok" },
+      { inputRequestId: ID, note: "Use the second." },
+    ]);
+  });
+
+  test("returns not found on 404", async () => {
+    const { api } = clientFor({ [ROUTE]: json({ error: "Not Found" }, 404) });
+
+    expect(await api.continueWorkItem(ID, ID, "")).toEqual({
+      kind: "not_found",
+    });
+  });
+
+  test("returns the errors of the fields on 400", async () => {
+    const errors = [{ field: "note", code: "too_long", max: 10_000 } as const];
+    const { api } = clientFor({ [ROUTE]: json({ errors }, 400) });
+
+    expect(await api.continueWorkItem(ID, ID, "x")).toEqual({
+      kind: "invalid",
+      errors,
+    });
+  });
+
+  test.each(["not_continuable", "input_request_changed"] as const)(
+    "returns the reason of the conflict on 409 (%s)",
+    async (reason) => {
+      const { api } = clientFor({
+        [ROUTE]: json({ error: "Conflict", reason }, 409),
+      });
+
+      expect(await api.continueWorkItem(ID, ID, "")).toEqual({
+        kind: "conflict",
+        reason,
+      });
+    },
+  );
+
+  test("fails on an unexpected status", async () => {
+    const { api } = clientFor({ [ROUTE]: json({}, 500) });
+
+    expect((await errorOf(api.continueWorkItem(ID, ID, ""))).message).toContain(
+      "HTTP 500",
+    );
+  });
+});
+
 describe("withdrawChangeRequest", () => {
   const ROUTE = `DELETE /api/work-items/${ID}/change-request`;
 

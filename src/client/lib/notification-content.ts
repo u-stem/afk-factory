@@ -56,6 +56,7 @@ function urlOf(entry: AttentionEntry): string {
     case "review_backlog":
       return tabPath("attention");
     case "decision_needed":
+    case "input_needed":
     case "repeated_failure":
     case "change_request_failed":
     case "change_request_answered":

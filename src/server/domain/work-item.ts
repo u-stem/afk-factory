@@ -29,6 +29,7 @@ export const WORK_ITEM_STATUSES = [
   "on_hold",
   "running",
   "paused",
+  "awaiting_input",
   "in_review",
   "reported",
   "done",
@@ -191,6 +192,7 @@ export const UNFINISHED_WORK_ITEM_STATUSES = [
   "on_hold",
   "running",
   "paused",
+  "awaiting_input",
   "in_review",
   "reported",
   "failed",
@@ -200,11 +202,12 @@ export const UNFINISHED_WORK_ITEM_STATUSES = [
 const HOLDING_STATUSES: ReadonlySet<WorkItemStatus> = new Set([
   "running",
   "paused",
+  "awaiting_input",
   "in_review",
 ]);
 
 /**
- * 作業項目が、使うリポジトリの worktree か PR を持っている状態(進行中、一時停止、確認待ち)かを答える。
+ * 作業項目が、使うリポジトリの worktree か PR を持っている状態(進行中、一時停止、入力待ち、確認待ち)かを答える。
  *
  * 持っている間は、使うリポジトリを変えない。リポジトリを外すことも(`judgeRepositoryRemoval`)、項目のプロダクトとリポジトリを変えることも断る。
  * 続きは、着手したときのリポジトリで進むため。変えると、再開の前の確かめが、続きを進めるのとは別のリポジトリを見る。
@@ -484,9 +487,11 @@ export type ValidWorkItemChanges = {
  * 送られた項目だけを、追加と同じ決まりで確かめる。送らない項目は、今の値のまま残るので見ない。
  * 後で上限を狭めても、送らない古い値が変更を妨げないようにするため。
  * リポジトリは、送ったあとのプロダクト(送らなければ今のプロダクト)にあるかを確かめる。
- * 進行中、一時停止、確認待ちの項目と、そこから続きのある中止をした項目では、プロダクトとリポジトリを、今使っている値と違う値にする変更を `locked` で断る(`locksPlacement`)。
+ * 進行中、一時停止、入力待ち、確認待ちの項目と、そこから続きのある中止をした項目では、プロダクトとリポジトリを、今使っている値と違う値にする変更を `locked` で断る(`locksPlacement`)。
  * 種別を、流れをまたいで変える変更(初期設定へ、初期設定から、調査へ、調査から)も、状態によらず `locked` で断る(`crossesFlowBoundary`)。
  * 調査の結果を出した後(`locksQuestion`)は、タイトルと説明を、今の値と違う値にする変更も `locked` で断る。プロダクトとリポジトリも、上と同じく断る。
+ * MCP の入口(`item.entry` が `mcp`)からは、入力待ちの項目と、入力待ちから中止した項目の、タイトルと説明を、今の値と違う値にする変更も `locked` で断る。
+ * 画面と CLI の入口は、変えられる。人が自分で見て変えるため。
  * 今使っている値とは、効いているプロダクト(`effectiveProductId`)と、`effectiveRepository` が決めるリポジトリである。
  *
  * @param input 確かめる変更。
@@ -505,7 +510,13 @@ export function validateWorkItemChanges(
     | "effectiveProductId"
     | "repository"
     | "status"
-  > & { readonly canceledMidRun: boolean },
+  > & {
+    readonly canceledMidRun: boolean;
+    /** 開いた入力待ちの止まりがあるか。省くと、ない。入力待ちから中止した項目を、見分けるのに使う。 */
+    readonly hasOpenInputRequest?: boolean;
+    /** 変更を求めた入口。`mcp` のときだけ、入力待ちの項目の、タイトルと説明を変えさせない。省くと、画面と CLI の入口と同じ。 */
+    readonly entry?: "human" | "mcp";
+  },
   productRepositories: ProductRepositories,
 ): Result<ValidWorkItemChanges> {
   const title = input.title?.trim();
@@ -521,7 +532,7 @@ export function validateWorkItemChanges(
           productRepositories,
         );
 
-  // 進行中、一時停止、確認待ちの間と、続きのある中止の間と、調査の結果を出した後は、プロダクトとリポジトリを変えない。
+  // 進行中、一時停止、入力待ち、確認待ちの間と、続きのある中止の間と、調査の結果を出した後は、プロダクトとリポジトリを変えない。
   // 調査の結果は、調べたリポジトリのものなので、結果を出した後に、リポジトリを付け替えない。
   // 今使っている値と同じなら、変えないので受ける。画面は、生の値ではなく、今使っている値を出して送るため。
   const holding =
@@ -551,7 +562,15 @@ export function validateWorkItemChanges(
     crossesFlowBoundary(item.kind, kind);
 
   // 調査の結果を出した後は、問いを変えない。今の値と同じなら、変えないので受ける。
-  const questionLocked = locksQuestion(item);
+  // MCP の入口は、入力待ちの項目の、タイトルと説明も変えられない。続きの実行は、始まるときに項目のタイトルと説明を読んで頼まれる。
+  // 人が止まりを読んで「続ける」を押した後に、呼んだ Claude が書き換えて、人の優先で動く実行に、別の頼みを渡せないようにするため。
+  // 画面と CLI は、始まるまでの間も変えられる。人が自分で見て変えた値は、頼みに入る。
+  // 入力待ちから中止した項目(開いた止まりが残る)も同じ。中止を元に戻すと、入力待ちに戻って、同じ止まりに答えられるため。
+  const questionLocked =
+    locksQuestion(item) ||
+    (item.entry === "mcp" &&
+      (item.status === "awaiting_input" ||
+        (item.status === "canceled" && item.hasOpenInputRequest === true)));
   const titleLocked =
     questionLocked && title !== undefined && title !== item.title;
   const descriptionLocked =

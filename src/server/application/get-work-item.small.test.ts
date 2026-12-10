@@ -9,6 +9,7 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type { ChangeRequest } from "@/server/domain/change-request";
 import type { CommentHold } from "@/server/domain/comment-intake";
+import type { InputRequest } from "@/server/domain/input-request";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { Product } from "@/server/domain/product";
 import type { RunResult } from "@/server/domain/run";
@@ -97,6 +98,7 @@ const RUN: Run = {
   closeReason: null,
   humanCommitCount: null,
   originRunId: null,
+  continuesRunId: null,
   baseSha: null,
   pushedSha: null,
   report: null,
@@ -138,6 +140,23 @@ const QUEUED_REQUEST: ChangeRequest = {
   withdrawnAt: null,
 };
 
+// 開いた入力待ちの止まり。中身は、このテストでは読まれない。
+const OPEN_STOP: InputRequest = {
+  id: "input-1",
+  workItemId: "id-1",
+  runId: "run-1",
+  failureKind: "checks_failed",
+  facts: null,
+  factsUnreadable: true,
+  agentMessage: null,
+  agentMessageTruncated: false,
+  askedAt: new Date("2026-12-02T00:00:00.000Z"),
+  note: null,
+  answeredAt: null,
+  continuationRunId: null,
+  closedAt: null,
+};
+
 // `mark` は、着手の確かめが項目に付けた印。`latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。
 // `queued` は、項目に並んでいる修正依頼。`newer` は、最新の実行より新しい、修正の実行。
 // `intake` は、GitHub のコメントの受け取りを決める、実行を始めた依頼(新しい順)と、先頭が違うための止めの印。
@@ -164,6 +183,12 @@ function setUp(
     automatedIdle?: ReturnType<
       Parameters<typeof createGetWorkItem>[0]["automatedIdle"]
     >;
+    /** 項目に、開いた入力待ちの止まりがあるか。 */
+    openStop?: boolean;
+    /** 開いた止まりに、人が答えた時刻。省くと、答えていない。 */
+    answeredAt?: Date;
+    /** 開いた止まりに、人が渡した補足。省くと、補足なし。 */
+    note?: string;
   } = {},
 ) {
   const repository: WorkItemRepository = {
@@ -184,6 +209,9 @@ function setUp(
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
     startRevision: () => false,
+    parkForInput: () => false,
+    startContinuation: () => false,
+    lastStatusChange: () => undefined,
     countOpenPullRequests: () => 0,
   };
   const blocks: Pick<StartBlocks, "get" | "reasonOf"> = {
@@ -213,6 +241,16 @@ function setUp(
               },
             ]),
       ],
+    },
+    inputRequests: {
+      findOpen: () =>
+        intake.openStop === true
+          ? {
+              ...OPEN_STOP,
+              answeredAt: intake.answeredAt ?? null,
+              note: intake.note ?? null,
+            }
+          : undefined,
     },
     changeRequests: {
       findQueued: () => queued,
@@ -255,6 +293,7 @@ describe("createGetWorkItem", () => {
       configIssues: null,
       extensionIssues: null,
       canceledMidRun: false,
+      inputRequest: null,
       commentIntake: null,
       commentIntakeResumesAtMs: null,
       confirmRunId: null,
@@ -396,6 +435,84 @@ describe("createGetWorkItem", () => {
       ]).toEqual(["in_review", false]);
     },
   );
+
+  test("tells that an item canceled while it waited for input was canceled mid run", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "canceled" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      { openStop: true },
+    );
+
+    expect(getWorkItem("id-1")?.canceledMidRun).toBe(true);
+  });
+
+  test("gives the open stop of an item that waits for input, as one that waits for an answer", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "awaiting_input" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      { openStop: true },
+    );
+
+    expect(getWorkItem("id-1")?.inputRequest).toEqual({
+      ...OPEN_STOP,
+      state: "unanswered",
+    });
+  });
+
+  test("gives the note and the time of the answer with the stop", () => {
+    const answeredAt = new Date("2026-12-03T00:00:00.000Z");
+    const getWorkItem = setUp(
+      { ...ITEM, status: "awaiting_input" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      { openStop: true, answeredAt, note: "Use the second option." },
+    );
+
+    expect(getWorkItem("id-1")?.inputRequest).toMatchObject({
+      answeredAt,
+      note: "Use the second option.",
+    });
+  });
+
+  test("gives the open stop that a person answered, as one that waits for a slot", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "awaiting_input" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      { openStop: true, answeredAt: new Date("2026-12-03T00:00:00.000Z") },
+    );
+
+    expect(getWorkItem("id-1")?.inputRequest?.state).toBe("queued");
+  });
+
+  test("gives no stop for an item that does not wait for input", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "canceled" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      { openStop: true },
+    );
+
+    expect(getWorkItem("id-1")?.inputRequest).toBeNull();
+  });
+
+  test("gives no stop for an item that waits for input but has no open stop", () => {
+    const getWorkItem = setUp({ ...ITEM, status: "awaiting_input" });
+
+    expect(getWorkItem("id-1")?.inputRequest).toBeNull();
+  });
 
   test.each<[string, RunResult | null, boolean]>([
     ["canceled while running or paused", "canceled", true],

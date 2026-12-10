@@ -10,6 +10,8 @@ import {
   closeFailureCodeOf,
   type ConfirmConflict,
   confirmConflictOf,
+  type ContinueConflict,
+  continueConflictOf,
   type ResolutionConflictReason,
   resolutionConflictReasonOf,
 } from "@/shared/action-conflict-text";
@@ -119,6 +121,13 @@ type ConfirmResult =
   | { readonly kind: "not_found" }
   | { readonly kind: "conflict"; readonly reason: ConfirmConflict };
 
+/** 入力待ちの項目を続けた結果。`conflict` の `reason` で、今は続けられないか、見せた止まりから変わっていたかが分かる。 */
+type ContinueResult =
+  | { readonly kind: "ok" }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "invalid"; readonly errors: FieldErrors }
+  | { readonly kind: "conflict"; readonly reason: ContinueConflict };
+
 /**
  * CLI が使える操作。サーバーの API のうち、CLI に出すものだけを並べる。
  *
@@ -162,6 +171,12 @@ export type AfkApi = {
   ) => Promise<CloseAndRetryResult>;
   /** 確認待ちの調査を完了にする。人が確かめた結果の実行の ID は必須。 */
   readonly confirm: (id: string, runId: string) => Promise<ConfirmResult>;
+  /** 入力待ちの項目に、補足を渡して続ける。人が見た止まりの ID は必須。補足なしは、空の文字列で渡す。 */
+  readonly continueWorkItem: (
+    id: string,
+    inputRequestId: string,
+    note: string,
+  ) => Promise<ContinueResult>;
   /** 並んでいる修正依頼を取り下げる。 */
   readonly withdrawChangeRequest: (id: string) => Promise<WithdrawResult>;
   readonly listProducts: () => Promise<readonly Product[]>;
@@ -522,6 +537,28 @@ export function createClient(
       if (response.status === 409) {
         const body = await readJson(() => response.json(), status);
         return { kind: "conflict", reason: confirmConflictOf(body) };
+      }
+      throw unexpected(status, base);
+    },
+    async continueWorkItem(id, inputRequestId, note) {
+      const response = await send(
+        (options) =>
+          items[":id"].continue.$post(
+            { param: { id }, json: { inputRequestId, note } },
+            options,
+          ),
+        timeouts.write,
+      );
+      const status: number = response.status;
+      if (response.status === 204) return { kind: "ok" };
+      if (response.status === 404) return { kind: "not_found" };
+      if (response.status === 400) {
+        const body = await readJson(() => response.json(), status);
+        return { kind: "invalid", errors: body.errors };
+      }
+      if (response.status === 409) {
+        const body = await readJson(() => response.json(), status);
+        return { kind: "conflict", reason: continueConflictOf(body) };
       }
       throw unexpected(status, base);
     },

@@ -38,11 +38,26 @@ export type NewRun = {
  * セッションは写さない。修正の実行は、いつも新しいセッションで始める。
  */
 export type NewRevisionRun = NewRun & {
-  /** PR を作った実行。作業のフォルダを持つ実行でもある。 */
+  /** PR を作った実行。 */
   readonly originRunId: string;
+  /** PR を作った実行の `continuesRunId`。PR を作った実行が続きの実行でなければ null。作業のフォルダを持つ実行を引くために写す。 */
+  readonly continuesRunId: string | null;
   readonly startSha: string;
   readonly prNumber: number;
   readonly prUrl: string;
+  readonly defaultBranch: string | null;
+};
+
+/**
+ * 入力待ちから続ける実行を始めるときに決まる値。
+ *
+ * 止まった実行の、作業のフォルダとブランチを使う。リポジトリ、ブランチ、着手のコミット、PR の向き先、拡張リポジトリとそのコミットは、
+ * 連なりの最初の実行から写す。セッションは写さない。続きの実行は、いつも新しいセッションで始める。
+ */
+export type NewContinuationRun = NewRun & {
+  /** 作業のフォルダを持つ実行(連なりの最初の実行)。止まった実行が続きの実行なら、その実行の `continuesRunId` である。 */
+  readonly continuesRunId: string;
+  readonly startSha: string;
   readonly defaultBranch: string | null;
 };
 
@@ -95,6 +110,11 @@ export type Run = NewRun & {
   readonly humanCommitCount: number | null;
   /** 修正の実行が指す、PR を作った実行。PR を作る実行は null。 */
   readonly originRunId: string | null;
+  /**
+   * 作業のフォルダを持つ実行(連なりの最初の実行)。入力待ちから続けた実行と、その PR への修正の実行が持つ。ふつうの実行は null。
+   * 直前の実行ではなく、いつも作業のフォルダを持つ実行を指す。
+   */
+  readonly continuesRunId: string | null;
   /** 修正の実行が、始めたときの PR の先頭。この実行が足したコミットの範囲の起点。PR を作る実行と、準備を終えていない修正の実行は null。 */
   readonly baseSha: string | null;
   /**
@@ -201,7 +221,7 @@ export interface RunRepository {
   /**
    * `runId` のほかに、同じリポジトリの同じブランチを使う実行があるか。作業項目を消した実行の行は、残っていないので数えない。
    *
-   * `runId` の修正の実行は、`runId` と同じ作業のフォルダとブランチを使うので、ほかの実行に数えない。
+   * `runId` の修正の実行と、`runId` の作業のフォルダを使う続きの実行(その PR への修正の実行を含む)は、`runId` と同じ作業のフォルダとブランチを使うので、ほかの実行に数えない。
    */
   hasOtherOnBranch(runId: string, repository: string, branch: string): boolean;
 

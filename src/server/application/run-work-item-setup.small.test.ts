@@ -72,6 +72,7 @@ const RUN: Run = {
   closeReason: null,
   humanCommitCount: null,
   originRunId: null,
+  continuesRunId: null,
   baseSha: null,
   pushedSha: null,
   report: null,
@@ -273,7 +274,12 @@ function setUp(options: Options = {}) {
       lastPushedSha: () => null,
       targetShas: () => [],
     },
+    inputRequests: {
+      findByContinuationRunId: () => undefined,
+      countContinuedOn: () => 0,
+    },
     workItems: {
+      parkForInput: () => false,
       findById: (id) => (id === ITEM.id ? ITEM : undefined),
       setStatus: (_id, _from, to, status) => {
         statuses.push(to);

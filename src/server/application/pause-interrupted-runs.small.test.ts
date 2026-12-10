@@ -49,6 +49,7 @@ function run(id: string, workItemId: string): Run {
     closeReason: null,
     humanCommitCount: null,
     originRunId: null,
+    continuesRunId: null,
     baseSha: null,
     pushedSha: null,
     report: null,
@@ -208,6 +209,39 @@ describe("createPauseInterruptedRuns", () => {
     pauseInterrupted();
 
     expect(updates[0]?.[1].failedCheck).toBeNull();
+  });
+
+  describe("a continuation run", () => {
+    const CONTINUATION = { ...run("run-2", "item-1"), continuesRunId: "run-1" };
+
+    test("pauses the item and the run like any other run", () => {
+      const { pauseInterrupted, statuses } = setUp([CONTINUATION]);
+
+      pauseInterrupted();
+
+      expect(statuses).toEqual([
+        [
+          "item-1",
+          "running",
+          "paused",
+          {
+            at: NOW,
+            actor: "factory",
+            reason: "factory_stopped",
+            runId: "run-2",
+            run: PAUSE,
+          },
+        ],
+      ]);
+    });
+
+    test("schedules the cleanup by the run at the root when the item moved on", () => {
+      const { pauseInterrupted, scheduled } = setUp([CONTINUATION], true);
+
+      pauseInterrupted();
+
+      expect(scheduled.map((planned) => planned.runId)).toEqual(["run-1"]);
+    });
   });
 
   describe("a revision run", () => {

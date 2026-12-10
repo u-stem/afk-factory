@@ -16,6 +16,7 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
+import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
@@ -136,6 +137,7 @@ function build(setup: Setup = {}) {
   const retry = createRetryWorkItem({
     workItems: items,
     runs,
+    inputRequests: createSqliteInputRequestRepository(db),
     git,
     cleanups: { take: () => undefined, schedule: () => undefined },
     control,
@@ -348,6 +350,7 @@ describe("closing a pull request and starting over", () => {
       const retry = createRetryWorkItem({
         workItems: items,
         runs: createSqliteRunRepository(db),
+        inputRequests: createSqliteInputRequestRepository(db),
         git: { removeWorktree: async () => undefined },
         cleanups: { take: () => undefined, schedule: () => undefined },
         control: createRunControl(),
@@ -399,6 +402,7 @@ describe("closing a pull request and starting over", () => {
           branch: "feature/afk-1",
           startedAt: CLOSED_AT,
           originRunId: "run-1",
+          continuesRunId: null,
           startSha: START,
           prNumber: 7,
           prUrl: PR_URL,
@@ -459,6 +463,7 @@ describe("closing a pull request and starting over", () => {
           branch: "feature/afk-1",
           startedAt: CLOSED_AT,
           originRunId: "run-1",
+          continuesRunId: null,
           startSha: START,
           prNumber: 7,
           prUrl: PR_URL,

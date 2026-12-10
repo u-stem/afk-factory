@@ -17,8 +17,11 @@ import {
   githubComments,
   githubIssues,
   githubPosts,
+  inputRequests,
+  runs as runsTable,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -1527,7 +1530,7 @@ describe("status changes", () => {
     move(repository, {
       ...change(),
       runId: "run-1",
-      cleanup: { kind: "forget" },
+      cleanup: { kind: "forget", runId: "run-1" },
     });
 
     expect(cleanups.listDue(NOW_MS)).toEqual([]);
@@ -1553,7 +1556,7 @@ describe("status changes", () => {
         move(repository, {
           ...change(),
           runId: "run-1",
-          cleanup: { kind: "forget" },
+          cleanup: { kind: "forget", runId: "run-1" },
         }),
       ).toBe(false);
     },
@@ -1565,7 +1568,7 @@ describe("status changes", () => {
     repository.setStatus("item-a", "todo", "running", {
       ...change(),
       runId: "run-1",
-      cleanup: { kind: "forget" },
+      cleanup: { kind: "forget", runId: "run-1" },
     });
 
     expect([repository.findById("item-a")?.status, statusChanges()]).toEqual([
@@ -1581,19 +1584,34 @@ describe("status changes", () => {
     repository.setStatus("item-a", "running", "paused", {
       ...change(),
       runId: "run-1",
-      cleanup: { kind: "forget" },
+      cleanup: { kind: "forget", runId: "run-1" },
     });
 
     expect(cleanups.listDue(NOW_MS)).toEqual([PLANNED]);
   });
 
-  test("forgets nothing for a change without a run", () => {
-    const { repository } = withRun();
+  test("forgets the cleanup of the run the change names, not the run of the history", () => {
+    const { repository, cleanups } = withRun();
+    cleanups.schedule(PLANNED);
+
+    repository.setStatus("item-a", "todo", "running", {
+      ...change(),
+      runId: null,
+      cleanup: { kind: "forget", runId: "run-1" },
+    });
+
+    expect(cleanups.listDue(NOW_MS)).toEqual([]);
+  });
+
+  test("changes nothing when the run to forget has no cleanup even if the run of the history has one", () => {
+    const { repository, cleanups } = withRun();
+    cleanups.schedule(PLANNED);
 
     expect(
       repository.setStatus("item-a", "todo", "running", {
         ...change(),
-        cleanup: { kind: "forget" },
+        runId: "run-1",
+        cleanup: { kind: "forget", runId: "run-2" },
       }),
     ).toBe(false);
   });
@@ -1631,6 +1649,17 @@ describe("countUnfinishedBySource", () => {
 
   test("leaves the items of the other source out", () => {
     expect(setUp().countUnfinishedBySource("ui")).toBe(1);
+  });
+
+  test("counts an item that waits for input as unfinished", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({
+      ...newItem("issue-waiting"),
+      source: "github_issue",
+      status: "awaiting_input",
+    });
+
+    expect(repository.countUnfinishedBySource("github_issue")).toBe(1);
   });
 
   test("returns 0 for an empty table", () => {
@@ -1709,6 +1738,7 @@ describe("startRevision", () => {
     branch: "feature/afk-1",
     startedAt: CHANGED_AT,
     originRunId: "run-1",
+    continuesRunId: null,
     startSha: START,
     prNumber: 7,
     prUrl: PR_URL,
@@ -1765,6 +1795,18 @@ describe("startRevision", () => {
       sessionId: null,
       fixCount: 0,
     });
+  });
+
+  test("adds the run with the run whose worktree the PR was made on", () => {
+    const { repository, runs } = inReviewWithRequest();
+
+    repository.startRevision({
+      requestId: "request-1",
+      run: { ...REVISION, continuesRunId: "run-1" },
+      change: REQUESTED,
+    });
+
+    expect(runs.findById("run-2")?.continuesRunId).toBe("run-1");
   });
 
   test("adds the run with the extension repository and its commit", () => {
@@ -1883,6 +1925,40 @@ describe("startRevision", () => {
   });
 });
 
+describe("purging a work item with runs that continue on an earlier worktree", () => {
+  test("schedules the cleanup after the run that owns the worktree", () => {
+    const { repository, runs, cleanups } = withRun();
+    for (const [id, attempt] of [
+      ["run-2", 2],
+      ["run-3", 3],
+    ] as const) {
+      runs.add({
+        extensionRepository: null,
+        extensionSha: null,
+        id,
+        workItemId: "item-a",
+        attempt,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CHANGED_AT,
+      });
+    }
+    runs.update("run-2", { continuesRunId: "run-1" });
+    runs.update("run-3", { originRunId: "run-2", continuesRunId: "run-1" });
+    repository.markDeleted("item-a", DELETED_AT);
+
+    repository.purgeDeletedBefore(DELETED_AT.getTime(), NOW_MS);
+
+    expect(
+      cleanups.listDue(NOW_MS + 1).map((due) => [due.runId, due.dueAtMs]),
+    ).toEqual([
+      ["run-1", NOW_MS],
+      ["run-2", NOW_MS + 1],
+      ["run-3", NOW_MS + 1],
+    ]);
+  });
+});
+
 describe("the end of a pull request while a revision run is going", () => {
   const PR_URL = "https://github.com/acme/web/pull/7";
   const START = "a".repeat(40);
@@ -1937,6 +2013,7 @@ describe("the end of a pull request while a revision run is going", () => {
         branch: "feature/afk-1",
         startedAt: CHANGED_AT,
         originRunId: "run-1",
+        continuesRunId: null,
         startSha: START,
         prNumber: 7,
         prUrl: PR_URL,
@@ -2268,5 +2345,472 @@ describe("countOpenPullRequests", () => {
     createSqliteWorkItemRepository(db).markDeleted("a", DELETED_AT);
 
     expect(createSqliteWorkItemRepository(db).countOpenPullRequests()).toBe(0);
+  });
+});
+
+describe("the stops that wait for input", () => {
+  const FACTS = {
+    failedCheck: "test",
+    fixCount: 2,
+    fixLimit: 2,
+    activeMs: 1000,
+    costUsd: 0.5,
+    headSha: "a".repeat(40),
+    changes: null,
+    uncommitted: null,
+    reviewFlags: null,
+  } as const;
+
+  const REQUEST = {
+    id: "input-1",
+    workItemId: "item-a",
+    runId: "run-1",
+    failureKind: "checks_failed",
+    facts: FACTS,
+    agentMessage: "Which one?",
+    agentMessageTruncated: false,
+    askedAt: CHANGED_AT,
+  } as const;
+
+  const PARK: StatusChange = {
+    at: CHANGED_AT,
+    actor: "factory",
+    reason: "checks_failed",
+    runId: "run-1",
+    run: {
+      result: "failed",
+      failureKind: "checks_failed",
+      finishedAt: CHANGED_AT,
+    },
+  };
+
+  const CONTINUATION = {
+    id: "run-2",
+    workItemId: "item-a",
+    attempt: 2,
+    repository: "acme/web",
+    branch: "feature/afk-1",
+    startedAt: CHANGED_AT,
+    continuesRunId: "run-1",
+    startSha: "b".repeat(40),
+    defaultBranch: "main",
+    extensionRepository: null,
+    extensionSha: null,
+  } as const;
+
+  const CONTINUE: StatusChange = {
+    at: CHANGED_AT,
+    actor: "human",
+    reason: "input_given",
+    runId: "run-2",
+  };
+
+  // 進行中の項目 item-a と、その実行 run-1。
+  function running() {
+    const world = withRun();
+    world.repository.setStatus("item-a", "todo", "running", {
+      ...change(),
+      runId: "run-1",
+    });
+    return {
+      ...world,
+      inputs: createSqliteInputRequestRepository(db),
+    };
+  }
+
+  // 止まって入力待ちになった項目。
+  function parked() {
+    const world = running();
+    world.repository.parkForInput({ request: REQUEST, change: PARK });
+    return world;
+  }
+
+  // 人が答えて、続きの実行を始められる項目。
+  function answered() {
+    const world = parked();
+    world.inputs.answer("input-1", "Use the second.", CHANGED_AT);
+    return world;
+  }
+
+  function requestRows() {
+    return db.select().from(inputRequests).all();
+  }
+
+  describe("parkForInput", () => {
+    test("tells that it wrote", () => {
+      const { repository } = running();
+
+      expect(repository.parkForInput({ request: REQUEST, change: PARK })).toBe(
+        true,
+      );
+    });
+
+    test("moves the item from running to waiting for input", () => {
+      const { repository } = parked();
+
+      expect(repository.findById("item-a")?.status).toBe("awaiting_input");
+    });
+
+    test("writes the changes of the run that stopped", () => {
+      const { runs: runRepository } = parked();
+
+      expect(runRepository.findById("run-1")).toMatchObject({
+        result: "failed",
+        failureKind: "checks_failed",
+        finishedAt: CHANGED_AT,
+      });
+    });
+
+    test("adds the stop with the facts and the last message", () => {
+      const { inputs } = parked();
+
+      expect(inputs.findOpen("item-a")).toMatchObject({
+        id: "input-1",
+        runId: "run-1",
+        failureKind: "checks_failed",
+        facts: FACTS,
+        agentMessage: "Which one?",
+        askedAt: CHANGED_AT,
+        answeredAt: null,
+      });
+    });
+
+    test("adds a row to the history with the failure kind as the reason", () => {
+      parked();
+
+      expect(statusChanges().at(-1)).toMatchObject({
+        fromStatus: "running",
+        toStatus: "awaiting_input",
+        reason: "checks_failed",
+        runId: "run-1",
+        actor: "factory",
+      });
+    });
+
+    test("writes nothing when the item is not running", () => {
+      const { repository, runs: runRepository } = withRun();
+
+      const written = repository.parkForInput({
+        request: REQUEST,
+        change: PARK,
+      });
+
+      expect([
+        written,
+        repository.findById("item-a")?.status,
+        runRepository.findById("run-1")?.result,
+        requestRows(),
+        statusChanges(),
+      ]).toEqual([false, "todo", "running", [], []]);
+    });
+
+    test("writes nothing at all when an open stop of the item is left", () => {
+      const { repository, runs: runRepository } = running();
+      runRepository.add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: "run-0",
+        workItemId: "item-a",
+        attempt: 0,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CREATED_AT,
+      });
+      db.insert(inputRequests)
+        .values({
+          id: "input-0",
+          workItemId: "item-a",
+          runId: "run-0",
+          failureKind: "checks_failed",
+          facts: "{}",
+          agentMessageTruncated: false,
+          askedAt: CREATED_AT,
+        })
+        .run();
+      const before = statusChanges().length;
+
+      expect(() =>
+        repository.parkForInput({ request: REQUEST, change: PARK }),
+      ).toThrow();
+      expect([
+        repository.findById("item-a")?.status,
+        runRepository.findById("run-1")?.result,
+        requestRows().map((row) => row.id),
+        statusChanges().length,
+      ]).toEqual(["running", "running", ["input-0"], before]);
+    });
+  });
+
+  describe("startContinuation", () => {
+    function start(repository: WorkItemRepository) {
+      return repository.startContinuation({
+        requestId: "input-1",
+        run: CONTINUATION,
+        change: CONTINUE,
+      });
+    }
+
+    test("tells that it wrote", () => {
+      const { repository } = answered();
+
+      expect(start(repository)).toBe(true);
+    });
+
+    test("moves the item from waiting for input to running", () => {
+      const { repository } = answered();
+
+      start(repository);
+
+      expect(repository.findById("item-a")?.status).toBe("running");
+    });
+
+    test("adds the continuation run on the worktree of the run that stopped", () => {
+      const { repository, runs: runRepository } = answered();
+
+      start(repository);
+
+      expect(runRepository.findById("run-2")).toMatchObject({
+        attempt: 2,
+        branch: "feature/afk-1",
+        startSha: "b".repeat(40),
+        defaultBranch: "main",
+        continuesRunId: "run-1",
+        originRunId: null,
+        phase: "preparing",
+        result: "running",
+        sessionId: null,
+        fixCount: 0,
+      });
+    });
+
+    test("points the stop at the continuation run", () => {
+      const { repository, inputs } = answered();
+
+      start(repository);
+
+      expect(inputs.findByContinuationRunId("run-2")?.id).toBe("input-1");
+    });
+
+    test("adds a row to the history with the new run", () => {
+      const { repository } = answered();
+
+      start(repository);
+
+      expect(statusChanges().at(-1)).toMatchObject({
+        fromStatus: "awaiting_input",
+        toStatus: "running",
+        reason: "input_given",
+        runId: "run-2",
+        actor: "human",
+      });
+    });
+
+    test("writes nothing when the person has not answered", () => {
+      const { repository, runs: runRepository } = parked();
+      const before = statusChanges().length;
+
+      expect([
+        start(repository),
+        repository.findById("item-a")?.status,
+        runRepository.findById("run-2"),
+        statusChanges().length,
+      ]).toEqual([false, "awaiting_input", undefined, before]);
+    });
+
+    test("writes nothing when the stop was closed", () => {
+      const { repository, runs: runRepository } = answered();
+      db.update(inputRequests).set({ closedAt: CHANGED_AT }).run();
+
+      expect([start(repository), runRepository.findById("run-2")]).toEqual([
+        false,
+        undefined,
+      ]);
+    });
+
+    test("writes nothing when a continuation run already started from the stop", () => {
+      const { repository, runs: runRepository } = answered();
+      start(repository);
+      repository.setStatus("item-a", "running", "awaiting_input", change());
+
+      expect([
+        repository.startContinuation({
+          requestId: "input-1",
+          run: { ...CONTINUATION, id: "run-3", attempt: 3 },
+          change: { ...CONTINUE, runId: "run-3" },
+        }),
+        runRepository.findById("run-3"),
+      ]).toEqual([false, undefined]);
+    });
+
+    test("writes nothing when the item does not wait for input", () => {
+      const { repository, runs: runRepository } = answered();
+      repository.finish("item-a", "awaiting_input", "canceled", change());
+
+      expect([start(repository), runRepository.findById("run-2")]).toEqual([
+        false,
+        undefined,
+      ]);
+    });
+
+    test("writes nothing for a stop that does not exist", () => {
+      const { repository } = answered();
+
+      expect(
+        repository.startContinuation({
+          requestId: "missing",
+          run: CONTINUATION,
+          change: CONTINUE,
+        }),
+      ).toBe(false);
+    });
+  });
+
+  describe("the changes to the open stop that come with a status change", () => {
+    test("forgets the answer but keeps the note with unanswer", () => {
+      const { repository, inputs } = answered();
+
+      repository.finish("item-a", "awaiting_input", "canceled", {
+        ...change(),
+        inputRequests: "unanswer",
+      });
+
+      expect([
+        inputs.findOpen("item-a")?.answeredAt,
+        inputs.findOpen("item-a")?.note,
+      ]).toEqual([null, "Use the second."]);
+    });
+
+    test("closes the stop with close", () => {
+      const { repository, inputs } = parked();
+
+      repository.setStatus("item-a", "awaiting_input", "todo", {
+        ...change(CHANGED_AT),
+        inputRequests: "close",
+      });
+
+      expect(inputs.findByRunId("run-1")?.closedAt).toEqual(CHANGED_AT);
+    });
+
+    test("leaves no open stop after close, so that the item can stop again", () => {
+      const { repository, inputs } = parked();
+
+      repository.setStatus("item-a", "awaiting_input", "todo", {
+        ...change(),
+        inputRequests: "close",
+      });
+
+      expect(inputs.findOpen("item-a")).toBeUndefined();
+    });
+
+    test("leaves a stop that a continuation run started alone", () => {
+      const { repository, inputs } = answered();
+      repository.startContinuation({
+        requestId: "input-1",
+        run: CONTINUATION,
+        change: CONTINUE,
+      });
+
+      repository.setStatus("item-a", "running", "todo", {
+        ...change(),
+        inputRequests: "close",
+      });
+
+      expect(inputs.findByRunId("run-1")?.closedAt).toBeNull();
+    });
+
+    test("writes nothing to the stops of another item", () => {
+      const { repository, inputs } = parked();
+      repository.add(newItem("item-b"));
+
+      repository.setStatus("item-b", "todo", "running", {
+        ...change(),
+        inputRequests: "close",
+      });
+
+      expect(inputs.findOpen("item-a")?.closedAt).toBeNull();
+    });
+
+    test("does nothing for an item without an open stop", () => {
+      const { repository } = withRun();
+
+      expect(
+        repository.setStatus("item-a", "todo", "running", {
+          ...change(),
+          inputRequests: "unanswer",
+        }),
+      ).toBe(true);
+    });
+  });
+
+  describe("lastStatusChange", () => {
+    test("returns the last row of the history", () => {
+      const { repository } = parked();
+
+      expect(repository.lastStatusChange("item-a")).toEqual({
+        from: "running",
+        to: "awaiting_input",
+        reason: "checks_failed",
+        runId: "run-1",
+      });
+    });
+
+    test("returns nothing for an item without a history", () => {
+      const { repository } = withRun();
+
+      expect(repository.lastStatusChange("item-a")).toBeUndefined();
+    });
+
+    test("returns the row that was added last when two rows share the time", () => {
+      const { repository } = running();
+      repository.setStatus("item-a", "running", "paused", change());
+      repository.finish("item-a", "paused", "canceled", {
+        ...change(),
+        reason: "cancel",
+      });
+
+      expect(repository.lastStatusChange("item-a")?.reason).toBe("cancel");
+    });
+
+    test.each([
+      ["fromStatus", { fromStatus: "exploded" }],
+      ["toStatus", { toStatus: "exploded" }],
+      ["reason", { reason: "exploded" }],
+    ])("throws when a row has a value that is not valid (%s)", (field, set) => {
+      const { repository } = parked();
+      db.update(workItemStatusChanges).set(set).run();
+
+      expect(() => repository.lastStatusChange("item-a")).toThrow(
+        `Invalid status change row of item item-a: ${field} invalid_value`,
+      );
+    });
+  });
+
+  describe("a complete deletion", () => {
+    test("deletes the stops before the runs they point at", () => {
+      const { repository } = answered();
+      repository.startContinuation({
+        requestId: "input-1",
+        run: CONTINUATION,
+        change: CONTINUE,
+      });
+      repository.markDeleted("item-a", DELETED_AT);
+
+      repository.purgeDeletedBefore(DELETED_AT.getTime(), NOW_MS);
+
+      expect([requestRows(), db.select().from(runsTable).all()]).toEqual([
+        [],
+        [],
+      ]);
+    });
+
+    test("keeps the stops of the items that are kept", () => {
+      const { repository } = parked();
+      repository.add(newItem("item-b"));
+      repository.markDeleted("item-b", DELETED_AT);
+
+      repository.purgeDeletedBefore(DELETED_AT.getTime(), NOW_MS);
+
+      expect(requestRows().map((row) => row.id)).toEqual(["input-1"]);
+    });
   });
 });

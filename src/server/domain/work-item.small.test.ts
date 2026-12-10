@@ -8,6 +8,7 @@ import {
   FINISHED_WORK_ITEM_STATUSES,
   flowOf,
   followsPullRequest,
+  holdsRepository,
   isSetupKind,
   isWorkItemKind,
   isWorkItemStatus,
@@ -385,17 +386,22 @@ describe("restoreWorkItem", () => {
     });
   });
 
-  test.each(["running", "paused", "in_review", "done", "canceled", "failed"])(
-    "restores a stored row in the %s status",
-    (status) => {
-      const result = restoreWorkItem({ ...STORED, status });
+  test.each([
+    "running",
+    "paused",
+    "awaiting_input",
+    "in_review",
+    "done",
+    "canceled",
+    "failed",
+  ])("restores a stored row in the %s status", (status) => {
+    const result = restoreWorkItem({ ...STORED, status });
 
-      expect(result).toEqual({
-        ok: true,
-        value: { ...STORED, kind: "bug", source: "mcp", status },
-      });
-    },
-  );
+    expect(result).toEqual({
+      ok: true,
+      value: { ...STORED, kind: "bug", source: "mcp", status },
+    });
+  });
 
   test.each<[string, Partial<typeof STORED>, string]>([
     ["unknown kind", { kind: "epic" }, "kind"],
@@ -673,9 +679,21 @@ describe("validateWorkItemChanges", () => {
   test.each<[string, WorkItemStatus, Changes, string]>([
     ["running, repository", "running", { repository: API }, "repository"],
     ["paused, repository", "paused", { repository: API }, "repository"],
+    [
+      "awaiting input, repository",
+      "awaiting_input",
+      { repository: API },
+      "repository",
+    ],
     ["in review, repository", "in_review", { repository: API }, "repository"],
     ["running, product", "running", { productId: OTHER_PRODUCT }, "productId"],
     ["paused, product", "paused", { productId: OTHER_PRODUCT }, "productId"],
+    [
+      "awaiting input, product",
+      "awaiting_input",
+      { productId: OTHER_PRODUCT },
+      "productId",
+    ],
     [
       "in review, product",
       "in_review",
@@ -708,6 +726,18 @@ describe("validateWorkItemChanges", () => {
       });
     },
   );
+
+  test("lets an item that waits for input change the title and the description", () => {
+    const item = placedItem("awaiting_input");
+
+    expect(
+      validateWorkItemChanges(
+        { title: "Other", description: "Other" },
+        item,
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: true, value: { title: "Other", description: "Other" } });
+  });
 
   test("judges the lock by the product the item uses, not the deleted one", () => {
     // 消えたプロダクトのリポジトリを答える保存先でも、消えたプロダクトのリポジトリを、項目が使うものとみなさない。
@@ -778,6 +808,104 @@ describe("validateWorkItemChanges", () => {
 
     expect(asked).toEqual([]);
   });
+});
+
+describe("the title and the description of an item that waits for input", () => {
+  const waiting = { ...workItem(), status: "awaiting_input" as const };
+
+  test.each<[string, Changes, FieldError]>([
+    ["a new title", { title: "Other" }, { field: "title", code: "locked" }],
+    [
+      "a new description",
+      { description: "Other" },
+      { field: "description", code: "locked" },
+    ],
+  ])("rejects %s from the MCP entry", (_case, changes, error) => {
+    expect(
+      validateWorkItemChanges(
+        changes,
+        { ...waiting, entry: "mcp" },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: false, errors: [error] });
+  });
+
+  test("accepts the values the item has already from the MCP entry", () => {
+    const changes = {
+      title: waiting.title,
+      description: waiting.description,
+    };
+
+    expect(
+      validateWorkItemChanges(
+        changes,
+        { ...waiting, entry: "mcp" },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: true, value: changes });
+  });
+
+  test.each<[string, "human" | undefined]>([
+    ["the screen and the CLI", "human"],
+    ["an entry that is not named", undefined],
+  ])("accepts a new title and description from %s", (_case, entry) => {
+    const changes = { title: "Other", description: "Other" };
+
+    expect(
+      validateWorkItemChanges(
+        changes,
+        { ...waiting, ...(entry === undefined ? {} : { entry }) },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: true, value: changes });
+  });
+
+  test("rejects a new title from the MCP entry for an item canceled from waiting for input", () => {
+    expect(
+      validateWorkItemChanges(
+        { title: "Other" },
+        {
+          ...workItem(),
+          status: "canceled",
+          hasOpenInputRequest: true,
+          entry: "mcp",
+        },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: false, errors: [{ field: "title", code: "locked" }] });
+  });
+
+  test("accepts a new title from the MCP entry for a canceled item with no open stop", () => {
+    const changes = { title: "Other" };
+
+    expect(
+      validateWorkItemChanges(
+        changes,
+        {
+          ...workItem(),
+          status: "canceled",
+          hasOpenInputRequest: false,
+          entry: "mcp",
+        },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: true, value: changes });
+  });
+
+  test.each(["running", "in_review", "failed"] as const)(
+    "does not lock the title for the MCP entry while the item is %s",
+    (status) => {
+      const changes = { title: "Other" };
+
+      expect(
+        validateWorkItemChanges(
+          changes,
+          { ...workItem(), status, entry: "mcp" },
+          repositoriesOf,
+        ),
+      ).toEqual({ ok: true, value: changes });
+    },
+  );
 });
 
 describe("the title and the description of an investigation with a result", () => {
@@ -1024,6 +1152,20 @@ describe("the kind of a work item across the flow boundary", () => {
 
   test("rejects a kind that is not stored", () => {
     expect(isWorkItemKind("epic")).toBe(false);
+  });
+});
+
+describe("holdsRepository", () => {
+  test.each<[WorkItemStatus, boolean]>([
+    ["running", true],
+    ["paused", true],
+    ["awaiting_input", true],
+    ["in_review", true],
+    ["todo", false],
+    ["failed", false],
+    ["canceled", false],
+  ])("tells whether the %s status holds the repository", (status, expected) => {
+    expect(holdsRepository(status)).toBe(expected);
   });
 });
 

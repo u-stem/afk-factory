@@ -3,7 +3,7 @@ import type { Clock } from "@/server/application/ports/clock";
 import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
-import { isRevision } from "@/server/domain/run";
+import { isRevision, workTreeOwnerId } from "@/server/domain/run";
 
 export type PauseInterruptedRuns = () => void;
 
@@ -54,7 +54,7 @@ export function createPauseInterruptedRuns(deps: {
       // 修正の実行の worktree とブランチは、PR を作った実行のもの。開いた PR の続きに使うので、片付けない。
       if (!isRevision(run)) {
         deps.cleanups.schedule({
-          runId: run.id,
+          runId: workTreeOwnerId(run),
           repository: run.repository,
           branch: run.branch,
           removeRunFolder: false,

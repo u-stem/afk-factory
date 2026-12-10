@@ -18,6 +18,7 @@ const BACKLOG: AttentionEntry = {
   key: "idle:review_backlog",
   kind: "review_backlog",
   inReviewCount: 3,
+  awaitingInputCount: 0,
 };
 
 type Options = {

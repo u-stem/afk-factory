@@ -13,6 +13,7 @@ import type { FactorySettingsRepository } from "@/server/application/ports/facto
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
+import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { InvestigationReportFormat } from "@/server/application/ports/investigation-report";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type {
@@ -48,7 +49,16 @@ export type RunWorkItemDeps = {
     RunRepository,
     "findById" | "update" | "lastPushedSha" | "targetShas"
   >;
-  readonly workItems: Pick<WorkItemRepository, "findById" | "setStatus">;
+  /** `parkForInput` は、行き詰まった実行を、作業を残して入力待ちにする。 */
+  readonly workItems: Pick<
+    WorkItemRepository,
+    "findById" | "setStatus" | "parkForInput"
+  >;
+  /** 続きの実行が、受けた止まりを読む。PR の記録が、人の入力の回数を数える。 */
+  readonly inputRequests: Pick<
+    InputRequestRepository,
+    "findByContinuationRunId" | "countContinuedOn"
+  >;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly git: GitWorkspace;
   readonly commands: CommandRunner;

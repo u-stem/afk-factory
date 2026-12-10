@@ -36,11 +36,12 @@ describe("afkctl status", () => {
       "GET /api/factory": json(factory({ inReviewCount: 2 })),
     });
 
-    expect(result.stdout.split("\n").slice(0, 5)).toEqual([
+    expect(result.stdout.split("\n").slice(0, 6)).toEqual([
       "自動進行       切",
       "ログイン       ログインしています（期限: 12月27日）",
       "ファクトリー   動いていません",
       "PR の確認待ち  2 件",
+      "入力待ち       0 件",
       "一時停止       0 件",
     ]);
   });

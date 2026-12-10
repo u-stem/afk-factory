@@ -36,6 +36,8 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     idleReason: null,
     inReviewCount: 0,
     pausedCount: 0,
+    awaitingInputCount: 0,
+    inputQueuedCount: 0,
     configsUnread: false,
     usageLimitEndsAt: null,
     fixLimit: 2,
@@ -344,6 +346,7 @@ describe("factoryStatusLine", () => {
           key: "idle:review_backlog",
           kind: "review_backlog",
           inReviewCount: 3,
+          awaitingInputCount: 0,
         },
         {
           key: "paused:r1",

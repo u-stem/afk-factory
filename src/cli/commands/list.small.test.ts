@@ -82,6 +82,24 @@ describe("afkctl list", () => {
     expect(result.stdout).toContain("確認待ち (2)");
   });
 
+  test.each([["awaiting_input"], ["入力待ち"]])(
+    "keeps the items that wait for input when it is asked for by the name %s",
+    async (name) => {
+      const result = await cli(["list", "--status", name], {
+        ...ROUTES,
+        "GET /api/work-items": json({
+          ...UNFINISHED,
+          items: [
+            summary({ number: 5, title: "問う", status: "awaiting_input" }),
+            summary({ number: 2, title: "待つ", status: "todo" }),
+          ],
+        }),
+      });
+
+      expect(result.stdout).toContain("入力待ち (1)");
+    },
+  );
+
   test("keeps only the results that wait when it is asked for by the API name", async () => {
     const result = await cli(["list", "--status", "reported"], {
       ...ROUTES,

@@ -48,6 +48,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { InputRequest } from "@/server/domain/input-request";
 import type { GithubRepository } from "@/server/domain/repository-access";
 import type { StartBlockReason } from "@/server/domain/start-blocker";
 import { UNKNOWN_RESET_WAIT_MS } from "@/server/domain/usage-limit";
@@ -109,6 +110,7 @@ const RUNNING: Run = {
   closeReason: null,
   humanCommitCount: null,
   originRunId: null,
+  continuesRunId: null,
   baseSha: null,
   pushedSha: null,
   report: null,
@@ -218,6 +220,8 @@ type Options = {
   /** claude のログインの答え。null は、読めなかったとき。 */
   login?: { loggedIn: boolean; expiresAt: Date | null } | null;
   inReview?: number;
+  /** 人の答えを待っている、開いた入力待ちの止まりの数。既定は 0。 */
+  unanswered?: number;
   rateLimit?: RateLimitInfo | null;
   /** 利用の上限の知らせを記録した時刻。既定は今。 */
   recordedAt?: Date;
@@ -295,6 +299,16 @@ type Options = {
   onExtensionLookup?: (links: Record<string, string>) => void;
   /** ブランチの空きを確かめた後に、プロダクトの ID ごとに結び直す拡張リポジトリの名前。確かめの途中で結び直されたとき。 */
   relinkAfterBranchCheck?: Readonly<Record<string, string>>;
+  /** 人が答えた後で、続きの実行を始めていない入力待ちの止まり。答えた古い順。 */
+  answered?: readonly InputRequest[];
+  /** ブランチの空きを確かめた後に返す、答えた止まり。確かめの途中で答えが入ったとき。 */
+  answeredAfterBranchCheck?: readonly InputRequest[];
+  /** GitHub で確かめた後に返す、答えた止まり。確かめを待つ間に、中止かやり直しで、答えが消えたとき。 */
+  answeredAfterCheck?: readonly InputRequest[];
+  /** 項目ごとの実行。新しい順。 */
+  itemRuns?: Readonly<Record<string, readonly Run[]>>;
+  /** 続きの実行を始められない(止まりが答え済みで開いていないか、項目が入力待ちでなくなった)。 */
+  continuationUnstartable?: boolean;
 };
 
 // 拡張リポジトリの既定のブランチの先頭。
@@ -407,6 +421,10 @@ function setUp(options: Options = {}) {
   const configChecks = { count: 0 };
   // 修正の実行を始めた書き込み。
   const revisions: Parameters<WorkItemRepository["startRevision"]>[0][] = [];
+  // 続きの実行を始めた書き込み。
+  const continuations: Parameters<
+    WorkItemRepository["startContinuation"]
+  >[0][] = [];
 
   // 拡張リポジトリの確かめは、実物の記憶に、偽の複製と偽の読み出しをつないで使う。
   const extensionReads: string[] = [];
@@ -502,6 +520,7 @@ function setUp(options: Options = {}) {
         }
         return options.paused ?? [];
       },
+      listByWorkItem: (id) => options.itemRuns?.[id] ?? [],
       countByWorkItem: () =>
         branchChecks.length > 0 &&
         options.runCountAfterBranchCheck !== undefined
@@ -544,6 +563,10 @@ function setUp(options: Options = {}) {
         revisions.push(input);
         return options.revisionUnstartable !== true;
       },
+      startContinuation: (input) => {
+        continuations.push(input);
+        return options.continuationUnstartable !== true;
+      },
       countOpenPullRequests: () => options.inReview ?? 0,
     },
     changeRequests: {
@@ -552,6 +575,21 @@ function setUp(options: Options = {}) {
         options.requestsAfterBranchCheck !== undefined
           ? options.requestsAfterBranchCheck
           : (options.requests ?? []),
+    },
+    inputRequests: {
+      countUnanswered: () => options.unanswered ?? 0,
+      listAnswered: () => {
+        if (checked.length > 0 && options.answeredAfterCheck !== undefined) {
+          return options.answeredAfterCheck;
+        }
+        if (
+          branchChecks.length > 0 &&
+          options.answeredAfterBranchCheck !== undefined
+        ) {
+          return options.answeredAfterBranchCheck;
+        }
+        return options.answered ?? [];
+      },
     },
     products: {
       list: () => [...listedProducts.list],
@@ -735,6 +773,7 @@ function setUp(options: Options = {}) {
     accessAnswers,
     configChecks,
     revisions,
+    continuations,
     extensionReads,
     extensionStages,
     extensionChecks,
@@ -1681,6 +1720,7 @@ describe("resuming", () => {
 
   test.each<[string, Options]>([
     ["the review backlog", { inReview: 3 }],
+    ["the stops that wait for input", { unanswered: 3 }],
     ["the usage threshold", { rateLimit: HIGH_USAGE }],
     ["the weekly usage threshold", { rateLimit: HIGH_WEEKLY_USAGE }],
   ])("resumes despite %s", async (_case, options) => {
@@ -4074,6 +4114,12 @@ describe("change requests", () => {
     items: { "item-r": { status: "in_review" } },
   };
 
+  test("starts the revision run although the stops fill the backlog", async () => {
+    const world = setUp({ ...WITH_REQUEST, unanswered: 3 });
+
+    expect(await world.startNext()).toEqual({ started: "item-r" });
+  });
+
   test("copies the extension repository and its commit from the run that created the pull request", async () => {
     const world = setUp({
       ...WITH_REQUEST,
@@ -4092,6 +4138,17 @@ describe("change requests", () => {
       extensionRepository: "acme/kit",
       extensionSha: "e".repeat(40),
     });
+  });
+
+  test("copies the run that owns the worktree when the pull request was made by a continuation run", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      origins: [{ ...ORIGIN, continuesRunId: "run-root" }],
+    });
+
+    await world.startNext();
+
+    expect(world.revisions[0]?.run.continuesRunId).toBe("run-root");
   });
 
   test("copies the extension of the origin even when the product has another one now", async () => {
@@ -4130,6 +4187,7 @@ describe("change requests", () => {
           branch: "feature/afk-9",
           startedAt: NOW,
           originRunId: "run-o",
+          continuesRunId: null,
           startSha: SHA,
           prNumber: 7,
           prUrl: "https://github.com/acme/web/pull/7",
@@ -5084,6 +5142,54 @@ describe("investigation items", () => {
       expect(await world.startNext()).toEqual({ idle: "review_backlog" });
     });
 
+    test("counts the stops that wait for an answer with the open pull requests", async () => {
+      const world = setUp({
+        candidates: [ITEM_A],
+        inReview: FULL_BACKLOG - 1,
+        unanswered: 1,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "review_backlog" });
+    });
+
+    test("holds back the start when the stops alone reach the limit", async () => {
+      const world = setUp({
+        candidates: [ITEM_A],
+        unanswered: FULL_BACKLOG,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "review_backlog" });
+    });
+
+    test("starts the item when the pull requests and the stops are below the limit", async () => {
+      const world = setUp({
+        candidates: [ITEM_A],
+        inReview: FULL_BACKLOG - 2,
+        unanswered: 1,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("starts an investigation when the stops fill the review backlog", async () => {
+      const world = setUp({
+        candidates: [INVESTIGATION_A],
+        unanswered: FULL_BACKLOG,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("starts the item when the limit is raised above the stops", async () => {
+      const world = setUp({
+        candidates: [ITEM_A],
+        unanswered: FULL_BACKLOG,
+        settings: { reviewBacklogLimit: FULL_BACKLOG + 1 },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
     test("does not count the reported investigations in the review backlog", async () => {
       const world = setUp({
         candidates: [ITEM_A],
@@ -5149,6 +5255,484 @@ describe("investigation items", () => {
       await world.startNext();
 
       expect(world.blocks.reasonOf("item-a")).toBeUndefined();
+    });
+  });
+});
+
+describe("continuing a stop that a person answered", () => {
+  // 入力待ちの項目 item-s の、止まった実行。準備を終え、検証が通らずに止まった。
+  const STOPPED: Run = {
+    ...RUNNING,
+    id: "run-s",
+    workItemId: "item-s",
+    attempt: 2,
+    branch: "feature/afk-9",
+    startSha: SHA,
+    defaultBranch: "main",
+    phase: "verifying",
+    result: "failed",
+    failureKind: "checks_failed",
+    sessionId: "session-s",
+    finishedAt: NOW,
+  };
+  // 人が補足を渡した、開いた止まり。
+  const ANSWERED: InputRequest = {
+    id: "input-1",
+    workItemId: "item-s",
+    runId: "run-s",
+    failureKind: "checks_failed",
+    facts: null,
+    factsUnreadable: true,
+    agentMessage: null,
+    agentMessageTruncated: false,
+    askedAt: NOW,
+    note: "Use the second option.",
+    answeredAt: NOW,
+    continuationRunId: null,
+    closedAt: null,
+  };
+  const WITH_ANSWER: Options = {
+    answered: [ANSWERED],
+    itemRuns: { "item-s": [STOPPED] },
+    items: { "item-s": { status: "awaiting_input" } },
+    runCount: 2,
+  };
+
+  test("starts a continuation run", async () => {
+    const world = setUp(WITH_ANSWER);
+
+    expect(await world.startNext()).toEqual({ started: "item-s" });
+  });
+
+  test("starts a continuation run although the stops and the pull requests fill the backlog", async () => {
+    const world = setUp({ ...WITH_ANSWER, inReview: 3, unanswered: 3 });
+
+    expect(await world.startNext()).toEqual({ started: "item-s" });
+  });
+
+  test("launches the run that it added", async () => {
+    const world = setUp(WITH_ANSWER);
+
+    await world.startNext();
+
+    expect(world.started).toEqual(["run-1"]);
+  });
+
+  test("tells the settled run to the caller", async () => {
+    const world = setUp(WITH_ANSWER);
+
+    await world.startNext();
+    await Promise.resolve();
+
+    expect(world.settled.count).toBe(1);
+  });
+
+  test("starts the continuation in one write of the stop, the run and the history", async () => {
+    const world = setUp(WITH_ANSWER);
+
+    await world.startNext();
+
+    expect(world.continuations).toEqual([
+      {
+        requestId: "input-1",
+        run: {
+          extensionRepository: null,
+          extensionSha: null,
+          id: "run-1",
+          workItemId: "item-s",
+          attempt: 3,
+          repository: "acme/web",
+          branch: "feature/afk-9",
+          startedAt: NOW,
+          continuesRunId: "run-s",
+          startSha: SHA,
+          defaultBranch: "main",
+        },
+        change: {
+          at: NOW,
+          actor: "human",
+          reason: "input_given",
+          runId: "run-1",
+        },
+      },
+    ]);
+  });
+
+  test("points at the run at the root of the chain when the run that stopped continued an earlier one", async () => {
+    const world = setUp({
+      ...WITH_ANSWER,
+      itemRuns: {
+        "item-s": [{ ...STOPPED, continuesRunId: "run-root" }],
+      },
+    });
+
+    await world.startNext();
+
+    expect(world.continuations[0]?.run.continuesRunId).toBe("run-root");
+  });
+
+  test("copies the extension repository and its commit from the run that stopped", async () => {
+    const world = setUp({
+      ...WITH_ANSWER,
+      itemRuns: {
+        "item-s": [
+          {
+            ...STOPPED,
+            extensionRepository: "acme/kit",
+            extensionSha: "e".repeat(40),
+          },
+        ],
+      },
+    });
+
+    await world.startNext();
+
+    expect(world.continuations[0]?.run).toMatchObject({
+      extensionRepository: "acme/kit",
+      extensionSha: "e".repeat(40),
+    });
+  });
+
+  test("adds no todo run and moves no other item", async () => {
+    const world = setUp(WITH_ANSWER);
+
+    await world.startNext();
+
+    expect([world.added, world.statuses]).toEqual([[], []]);
+  });
+
+  test("starts before the todo items", async () => {
+    const world = setUp({ ...WITH_ANSWER, candidates: [ITEM_A] });
+
+    expect(await world.startNext()).toEqual({ started: "item-s" });
+  });
+
+  test("starts while auto run is off", async () => {
+    const world = setUp({ ...WITH_ANSWER, settings: { autoRun: false } });
+
+    expect(await world.startNext()).toEqual({ started: "item-s" });
+  });
+
+  test.each<[string, Options]>([
+    ["the review backlog", { inReview: 3 }],
+    ["the usage threshold", { rateLimit: HIGH_USAGE }],
+    ["the weekly usage threshold", { rateLimit: HIGH_WEEKLY_USAGE }],
+  ])("starts despite %s", async (_case, options) => {
+    const world = setUp({ ...WITH_ANSWER, ...options });
+
+    expect(await world.startNext()).toEqual({ started: "item-s" });
+  });
+
+  test.each<[string, Options, IdleReason]>([
+    ["another run is running", { running: RUNNING }, "busy"],
+    ["a stopped flow has not ended", { active: true }, "busy"],
+    [
+      "claude is logged out",
+      { login: { loggedIn: false, expiresAt: null } },
+      "not_logged_in",
+    ],
+    [
+      "the login of claude has expired",
+      { login: { loggedIn: true, expiresAt: NOW } },
+      "login_expired",
+    ],
+    ["gh is logged out", { ghLoggedIn: false }, "gh_not_logged_in"],
+    [
+      "gitleaks cannot be started",
+      { leakScannerAvailable: false },
+      "leak_scanner_missing",
+    ],
+    ["the usage limit holds", { rateLimit: REJECTED }, "usage_limited"],
+  ])("waits while %s", async (_case, options, idle) => {
+    const world = setUp({ ...WITH_ANSWER, ...options });
+
+    expect(await world.startNext()).toEqual({ idle });
+  });
+
+  test("resumes a requested run before it", async () => {
+    const world = setUp({ ...WITH_ANSWER, ...WITH_PAUSED });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  describe("with a queued change request", () => {
+    const ORIGIN: InReviewRun = {
+      ...RUNNING,
+      id: "run-o",
+      workItemId: "item-r",
+      result: "succeeded",
+      phase: "publishing",
+      startSha: SHA,
+      prNumber: 7,
+      prUrl: "https://github.com/acme/web/pull/7",
+      defaultBranch: "main",
+      workItemKind: "feature",
+    };
+    const REQUEST: ChangeRequest = {
+      id: "request-1",
+      workItemId: "item-r",
+      originRunId: "run-o",
+      entries: [
+        {
+          id: "entry-1",
+          kind: "screen",
+          github: null,
+          body: "Rename the helper.",
+          reply: null,
+        },
+      ],
+      requestedAt: NOW,
+      runId: null,
+      withdrawnAt: null,
+    };
+    const WITH_REQUEST: Options = {
+      ...WITH_ANSWER,
+      requests: [REQUEST],
+      origins: [ORIGIN],
+      items: {
+        "item-s": { status: "awaiting_input" },
+        "item-r": { status: "in_review" },
+      },
+    };
+
+    test("starts the continuation before the change request", async () => {
+      const world = setUp(WITH_REQUEST);
+
+      expect(await world.startNext()).toEqual({ started: "item-s" });
+    });
+
+    test("starts no revision run before the continuation", async () => {
+      const world = setUp(WITH_REQUEST);
+
+      await world.startNext();
+
+      expect(world.revisions).toEqual([]);
+    });
+
+    test("starts the change request when no stop was answered", async () => {
+      const world = setUp({ ...WITH_REQUEST, answered: [] });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+  });
+
+  test("starts a stop that was answered during the check, before the todo item", async () => {
+    const world = setUp({
+      ...WITH_ANSWER,
+      answered: [],
+      answeredAfterBranchCheck: [ANSWERED],
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-s" });
+  });
+
+  test("adds no todo run for a stop that was answered during the check", async () => {
+    const world = setUp({
+      ...WITH_ANSWER,
+      answered: [],
+      answeredAfterBranchCheck: [ANSWERED],
+    });
+
+    await world.startNext();
+
+    expect(world.added).toEqual([]);
+  });
+
+  test("checks the repository of the run that stopped", async () => {
+    const world = setUp(WITH_ANSWER);
+
+    await world.startNext();
+
+    expect(world.checked[0]).toEqual(["web", "acme/web"]);
+  });
+
+  test("asks GitHub again, without reusing a past answer", async () => {
+    const world = setUp(WITH_ANSWER);
+
+    await world.startNext();
+
+    expect(world.checkOptions[0]).toEqual({ reuse: false });
+  });
+
+  describe("a repository that may not be used", () => {
+    const DENIED_ANSWER: Options = {
+      ...WITH_ANSWER,
+      access: { "acme/web": DENIED },
+    };
+
+    test("starts no continuation", async () => {
+      const world = setUp(DENIED_ANSWER);
+
+      await world.startNext();
+
+      expect(world.continuations).toEqual([]);
+    });
+
+    test("marks the item", async () => {
+      const world = setUp(DENIED_ANSWER);
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-s")).toEqual({
+        reason: "no_push",
+        repository: "acme/web",
+      });
+    });
+
+    test("keeps the mark while the item waits for a slot", async () => {
+      const world = setUp({ ...DENIED_ANSWER, candidates: [ITEM_B] });
+      await world.startNext();
+      world.clock.now = new Date(NOW.getTime() + TICK_MS);
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-s")?.reason).toBe("no_push");
+    });
+
+    test("starts a todo item meanwhile", async () => {
+      const world = setUp({ ...DENIED_ANSWER, candidates: [ITEM_B] });
+      await world.startNext();
+      world.clock.now = new Date(NOW.getTime() + TICK_MS);
+
+      expect(await world.startNext()).toEqual({ started: "item-b" });
+    });
+
+    test("stays idle when gh fails", async () => {
+      const world = setUp({
+        ...WITH_ANSWER,
+        access: { "acme/web": { kind: "failed", failure: "gh_rate_limited" } },
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "gh_rate_limited" });
+    });
+
+    test("clears the mark once the repository may be used", async () => {
+      const world = setUp(WITH_ANSWER);
+      world.blocks.set("item-s", { reason: "no_push", repository: "acme/web" });
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-s")).toBeUndefined();
+    });
+  });
+
+  describe("a repository that was renamed", () => {
+    test("does not start when the old name points at another repository", async () => {
+      const world = setUp({
+        ...WITH_ANSWER,
+        renamedTo: { "acme/web": "acme/site" },
+        runNameAnswer: foundByName("acme/web", "R_2"),
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+
+    test("marks the item when the old name points at another repository", async () => {
+      const world = setUp({
+        ...WITH_ANSWER,
+        renamedTo: { "acme/web": "acme/site" },
+        runNameAnswer: foundByName("acme/web", "R_2"),
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-s")?.reason).toBe("not_found");
+    });
+
+    test("stays idle when gh cannot look up the old name", async () => {
+      const world = setUp({
+        ...WITH_ANSWER,
+        renamedTo: { "acme/web": "acme/site" },
+        runNameAnswer: { ok: false, failure: "gh_rate_limited" },
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "gh_rate_limited" });
+    });
+
+    test("starts when the old name still points at the same repository", async () => {
+      const world = setUp({
+        ...WITH_ANSWER,
+        renamedTo: { "acme/web": "acme/site" },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-s" });
+    });
+  });
+
+  describe("a stop that changed while the check went on", () => {
+    test("starts nothing when the answer was taken back during the check", async () => {
+      const world = setUp({ ...WITH_ANSWER, answeredAfterCheck: [] });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+
+    test("writes nothing when the answer was taken back during the check", async () => {
+      const world = setUp({ ...WITH_ANSWER, answeredAfterCheck: [] });
+
+      await world.startNext();
+
+      expect(world.continuations).toEqual([]);
+    });
+
+    test("starts nothing when the write is refused", async () => {
+      const world = setUp({ ...WITH_ANSWER, continuationUnstartable: true });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+
+    test("launches no run when the write is refused", async () => {
+      const world = setUp({ ...WITH_ANSWER, continuationUnstartable: true });
+
+      await world.startNext();
+
+      expect(world.started).toEqual([]);
+    });
+  });
+
+  describe("a stop that cannot be continued", () => {
+    test.each<[string, Options]>([
+      [
+        "the item does not wait for input any more",
+        { items: { "item-s": { status: "canceled" } } },
+      ],
+      ["the item is gone", { deleted: ["item-s"] }],
+      [
+        "the run that stopped is not the latest run of the item",
+        {
+          itemRuns: {
+            "item-s": [{ ...STOPPED, id: "run-newer" }, STOPPED],
+          },
+        },
+      ],
+      ["the item has no run", { itemRuns: {} }],
+    ])("starts nothing when %s", async (_case, options) => {
+      const world = setUp({ ...WITH_ANSWER, candidates: [], ...options });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+
+    test("ignores the revision runs of the item when it looks for the latest run", async () => {
+      const world = setUp({
+        ...WITH_ANSWER,
+        itemRuns: {
+          "item-s": [
+            { ...STOPPED, id: "run-rev", originRunId: "run-s" },
+            STOPPED,
+          ],
+        },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-s" });
+    });
+
+    test("starts nothing when the run that stopped has no commit to continue from", async () => {
+      const world = setUp({
+        ...WITH_ANSWER,
+        candidates: [],
+        itemRuns: { "item-s": [{ ...STOPPED, startSha: null }] },
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
     });
   });
 });

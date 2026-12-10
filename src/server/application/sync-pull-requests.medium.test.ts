@@ -101,6 +101,7 @@ function startRevision(
       branch: "feature/afk-1",
       startedAt: AT,
       originRunId: "run-1",
+      continuesRunId: null,
       startSha: START,
       prNumber: 7,
       prUrl: PR_URL,

@@ -113,6 +113,24 @@ describe("rowNote", () => {
       "検証が通りませんでした",
     ],
     [
+      "the failure of the stopped run of an item that waits for an answer",
+      summary({
+        status: "awaiting_input",
+        inputState: "unanswered",
+        run: runSummary({ result: "failed", failureKind: "checks_failed" }),
+      }),
+      "検証が通りませんでした",
+    ],
+    [
+      "that an item that a person answered waits for a slot",
+      summary({
+        status: "awaiting_input",
+        inputState: "queued",
+        run: runSummary({ result: "failed", failureKind: "checks_failed" }),
+      }),
+      "続きを待っています",
+    ],
+    [
       "the start blocker of a todo item",
       summary({ status: "todo", startBlocker: "no_product" }),
       "プロダクトを選んでください",

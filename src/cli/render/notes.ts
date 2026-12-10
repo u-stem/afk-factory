@@ -57,6 +57,7 @@ export function rowNote(
     | "startBlocker"
     | "changeRequestQueued"
     | "pullRequestConflicting"
+    | "inputState"
   >,
   env: Pick<RenderEnv, "now" | "timeZone">,
 ): string | undefined {

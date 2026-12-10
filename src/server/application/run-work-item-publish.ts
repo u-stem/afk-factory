@@ -28,6 +28,7 @@ import {
 import { holdsWorkflowChanges } from "@/server/domain/config-rules";
 import { codeSpan } from "@/server/domain/markdown-code";
 import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
+import { workTreeOwnerId } from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
 // プロダクトの拡張リポジトリの、PR のテンプレートのパス。
@@ -505,6 +506,10 @@ export function factoryRecord(
     flags.length === 0
       ? RECORD_SUMMARY
       : `${RECORD_SUMMARY}（人の確認が要る変更あり）`;
+  // 入力待ちで止まった作業を、人の補足で続けた回数。作業のフォルダを持つ実行の上で数える。0 回なら書かない。
+  const humanInputs = context.deps.inputRequests.countContinuedOn(
+    workTreeOwnerId(context.run),
+  );
   return [
     "<details>",
     `<summary>${summary}</summary>`,
@@ -522,6 +527,7 @@ export function factoryRecord(
       ...verified.config.checks.map(
         (check) => `${codeSpan(check.name)}: 通った`,
       ),
+      ...(humanInputs === 0 ? [] : [`人の入力: ${humanInputs} 回`]),
     ]),
     "#### 拡張",
     bullets(

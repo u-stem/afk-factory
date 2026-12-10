@@ -75,6 +75,7 @@ export function detailEntryOf(
     | "startBlocker"
     | "changeRequestQueued"
     | "pullRequestConflicting"
+    | "inputState"
   >,
 ): DetailTab {
   if (hasStallReason(item)) return "runs";

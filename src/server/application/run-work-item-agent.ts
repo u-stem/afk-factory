@@ -33,11 +33,12 @@ const FAILURE_KINDS = {
  * 起動時の `system/init` は、設定の中身(deny の規則など)までは映さないため。
  * 利用の上限の知らせがあれば、記録する。
  * 利用の上限に達したら、`UsageLimitReached` を投げる。
+ * `work` が完了したときは、エージェントの最後の文を `onWorkCompleted` に渡す。入力待ちの止まりに残すため。
  *
  * @param deps エージェントと、利用の上限の記録先。
  * @param input `usage` は実行の金額と時間を数えるもの。`cwd` は worktree。
  *   `extensions` は書いた拡張。`logFile` はエージェントの出力を追記するファイル。
- *   `stop` は、エージェントに渡す止める合図。
+ *   `stop` は、エージェントに渡す止める合図。`onWorkCompleted` は、`work` が完了したときの最後の文の受け口。
  * @returns 起動するたびに、同じセッションを続けるもの。
  */
 export function createAgentSession(
@@ -48,6 +49,8 @@ export function createAgentSession(
     readonly extensions: WrittenExtensions;
     readonly logFile: string;
     readonly stop: RunStop;
+    /** `work` の起動が完了したときに、エージェントが最後に書いた文を受け取る。 */
+    readonly onWorkCompleted: (resultText: string) => void;
   },
 ): AgentSession {
   const { usage, extensions } = input;
@@ -92,8 +95,15 @@ export function createAgentSession(
     throw new RunFailure(FAILURE_KINDS[outcome.kind], outcome.detail);
   };
   return {
-    work: (prompt) =>
-      start({ prompt, expected: extensions.expected, jsonSchema: null }),
+    work: async (prompt) => {
+      const outcome = await start({
+        prompt,
+        expected: extensions.expected,
+        jsonSchema: null,
+      });
+      input.onWorkCompleted(outcome.resultText);
+      return outcome;
+    },
     answer: (prompt, jsonSchema) =>
       start({
         prompt,

@@ -42,6 +42,7 @@ export function createListFinishedWorkItems(deps: {
         startBlocker: null,
         changeRequestQueued: false,
         pullRequestConflicting: false,
+        inputState: null,
       })),
       hasMore: rows.length > limit,
     };

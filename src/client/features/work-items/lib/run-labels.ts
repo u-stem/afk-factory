@@ -4,6 +4,7 @@ import type { SectionId } from "@/shared/work-item-sections";
 
 /** 要対応、自動、保留のタブの、区切りの見出し。状態の表示名(`shared/work-item-labels`)と同じ言葉である。 */
 export const SECTION_LABELS = {
+  awaiting_input: STATUS_LABELS.awaiting_input,
   failed: STATUS_LABELS.failed,
   in_review: STATUS_LABELS.in_review,
   paused: STATUS_LABELS.paused,

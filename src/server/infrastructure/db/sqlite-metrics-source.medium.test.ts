@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import type { MetricsPeriod } from "@/server/domain/metrics";
@@ -11,6 +11,8 @@ import {
 import {
   changeRequestEntries,
   changeRequests,
+  inputRequests,
+  runs,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
@@ -134,6 +136,7 @@ describe("createSqliteMetricsSource", () => {
         closeReason: null,
         humanCommitCount: 2,
         humanChangeRequestCount: 0,
+        humanInputCount: 0,
         fixCount: 1,
         createdAt: CREATED_AT.getTime(),
         reviewedAt: INSIDE.getTime(),
@@ -584,6 +587,104 @@ describe("change requests", () => {
     endPullRequest("run-1", "pr_merged", OUTSIDE);
 
     expect(countsByRun()).toEqual([]);
+  });
+});
+
+describe("input that a person gave to a stopped run", () => {
+  // 止まった実行の止まりを足す。続きの実行を指せば、続けたもの。指さなければ、答えただけか、まだ答えていないもの。
+  function addStop(
+    id: string,
+    runId: string,
+    continuationRunId: string | null,
+  ) {
+    db.insert(inputRequests)
+      .values({
+        id,
+        workItemId: "item-a",
+        runId,
+        failureKind: "checks_failed",
+        facts: "{}",
+        agentMessage: null,
+        agentMessageTruncated: false,
+        askedAt: INSIDE,
+        note: null,
+        answeredAt: continuationRunId === null ? null : INSIDE,
+        continuationRunId,
+        closedAt: null,
+      })
+      .run();
+  }
+
+  // 実行を、連なりの最初の実行(`run-1`)の続きにする。
+  function continueFrom(runId: string, rootId = "run-1") {
+    db.update(runs)
+      .set({ continuesRunId: rootId })
+      .where(eq(runs.id, runId))
+      .run();
+  }
+
+  function endPullRequest(runId: string) {
+    addChange("item-a", runId, {
+      from: "in_review",
+      to: "done",
+      at: LATER,
+      reason: "pr_merged",
+      actor: "factory",
+    });
+  }
+
+  function inputCounts() {
+    return read().pullRequests.map((pr) => [pr.runId, pr.humanInputCount]);
+  }
+
+  beforeEach(() => {
+    addItem("item-a");
+    addRun("run-1", "item-a", INSIDE, { result: "failed" });
+    addRun("run-2", "item-a", LATER, { result: "succeeded", prNumber: 7 });
+    continueFrom("run-2");
+  });
+
+  test("counts the stop that the pull request run went on from", () => {
+    addStop("stop-1", "run-1", "run-2");
+    endPullRequest("run-2");
+
+    expect(inputCounts()).toEqual([["run-2", 1]]);
+  });
+
+  test("counts every stop of the chain that led to the pull request", () => {
+    addRun("run-3", "item-a", LATER, { result: "succeeded", prNumber: 7 });
+    continueFrom("run-3");
+    addStop("stop-1", "run-1", "run-2");
+    addStop("stop-2", "run-2", "run-3");
+    endPullRequest("run-3");
+
+    expect(inputCounts()).toEqual([["run-3", 2]]);
+  });
+
+  test("does not count a stop that was answered without starting a run", () => {
+    addStop("stop-1", "run-1", null);
+    endPullRequest("run-2");
+
+    expect(inputCounts()).toEqual([["run-2", 0]]);
+  });
+
+  test("does not count a pull request that never stopped", () => {
+    addRun("run-4", "item-a", LATER, { result: "succeeded", prNumber: 8 });
+    endPullRequest("run-4");
+
+    expect(inputCounts()).toEqual([["run-4", 0]]);
+  });
+
+  test("does not count the revision run of the pull request as a continuation", () => {
+    addRun("run-5", "item-a", LATER, { result: "succeeded" });
+    db.update(runs)
+      .set({ continuesRunId: "run-1", originRunId: "run-2" })
+      .where(eq(runs.id, "run-5"))
+      .run();
+    addStop("stop-1", "run-1", "run-2");
+    endPullRequest("run-2");
+
+    expect(inputCounts()).toEqual([["run-2", 1]]);
   });
 });
 

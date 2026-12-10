@@ -5,6 +5,8 @@
  * 置き場には、セッションごとの金額と題、眠っている自分の pid を書く。
  * 動き方が `workflow` のときは、ワークフロー(`UI_CHECK_WORKFLOW`)に secrets を使うステップを足してコミットする。
  * 動き方が `setup` のときは、設定のファイルを足してコミットする(初期設定の項目)。
+ * 題が失敗の見本(`stop-fixtures.ts`)の実行は、コミットも結果もなく、終了コード 1 で終わる(`agent_error`)。
+ * 題が入力待ちの見本の実行は、ふつうにコミットし、どの呼び出しも最後の文に問いを書く(検証が通らず、問いと一緒に止まる)。
  * 調査の実行(プロンプトが調査を頼む文)は、動き方によらず、コミットしない。調査の報告を頼まれたら(`--json-schema` が報告の形なら)、題に合う見本の報告を返す(`investigation-fixtures.ts`)。
  * 修正依頼の実行(プロンプトに依頼の区切りがある呼び出し)は、ふつうにコミットする。置き場に `REVISION_SLEEP_FILE` があるあいだだけ、動き方によらず、止められるまで待つ。
  * ただし、依頼の中身が、質問(末尾が「?」)か、書き直しの頼み(「書き直」を含む)だけのときは、コミットしない(`replyKindOf`)。
@@ -22,6 +24,7 @@ import {
   investigationOutputFor,
   investigationWorkText,
 } from "./investigation-fixtures";
+import { AWAITING_INPUT_QUESTION, STOP_ITEMS } from "./stop-fixtures";
 
 // 値を1つ取る引数。`claude-runner.ts` の `claudeArgs` が渡すものと、`--agents`。値をいくつも取る引数は、下の `VARIADIC_FLAGS`。
 const VALUE_FLAGS = new Set([
@@ -477,6 +480,29 @@ export function investigationOutput(title: string | null): {
 }
 
 /**
+ * 実装の実行が、結果を出さずに終わる題かを答える。ファクトリーは、この実行を `agent_error` で失敗にする。
+ *
+ * 検証の失敗は、入力待ちとして止まるので、失敗のまま残る見本は、エージェントの異常で作る。
+ *
+ * @param title 作業項目の題。分からなければ null。
+ */
+export function stopsWithoutResult(title: string | null): boolean {
+  return title === STOP_ITEMS.failed.title;
+}
+
+/**
+ * 実装の実行が、最後に書く問いを答える。
+ *
+ * @param title 作業項目の題。分からなければ null。
+ * @returns 問いを書く題なら、その文。ほかは null。
+ */
+export function askedQuestion(title: string | null): string | null {
+  return title === STOP_ITEMS.awaitingInput.title
+    ? AWAITING_INPUT_QUESTION
+    : null;
+}
+
+/**
  * 修正依頼の答えを作る。形は `infrastructure/agent/entry-replies.ts` の JSON Schema に合わせる。
  *
  * @param prompt 答えの頼みの文。中身の数を読む。読めなければ 1 件とみなす。
@@ -733,6 +759,11 @@ async function main(): Promise<void> {
       setInterval(() => {}, 2 ** 31 - 1);
       return;
     }
+    // 結果を出さずに終わる題は、コミットもしない。claude が異常で終わった形にする。
+    if (stopsWithoutResult(session.title)) {
+      console.error("fake claude: stopped without a result");
+      process.exit(1);
+    }
     // 調査は、コードを変えない。動き方によらず、コミットしない。
     if (isInvestigationPrompt(call.prompt)) {
       // 何もしない。
@@ -753,7 +784,8 @@ async function main(): Promise<void> {
         investigation?.text ??
         (isInvestigationPrompt(call.prompt)
           ? investigationWorkText(session.title)
-          : "Done."),
+          : // 問いを書く題は、どの呼び出しも最後の文が問いになる。直しの呼び出しの後にも、問いが最後の文として残るようにするため。
+            (askedQuestion(session.title) ?? "Done.")),
       structuredOutput:
         investigation !== undefined
           ? investigation.structuredOutput

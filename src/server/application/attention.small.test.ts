@@ -7,6 +7,7 @@ import type {
   Run,
 } from "@/server/application/ports/run-repository";
 import type { StartIdleReason } from "@/server/application/start-state";
+import type { InputRequest } from "@/server/domain/input-request";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-07T09:00:00.000Z");
@@ -47,6 +48,7 @@ const RUN: Run = {
   closeReason: null,
   humanCommitCount: null,
   originRunId: null,
+  continuesRunId: null,
   baseSha: null,
   pushedSha: null,
   report: null,
@@ -72,6 +74,25 @@ function failedRun(overrides: Partial<Run> = {}): Run {
     failureKind: "checks_failed",
     finishedAt: NOW,
     ...overrides,
+  };
+}
+
+// 人の答えを待っている、開いた止まり。中身は、人の出番の決めに使わない。
+function stop(id: string, workItemId: string): InputRequest {
+  return {
+    id,
+    workItemId,
+    runId: `run-of-${id}`,
+    failureKind: "checks_failed",
+    facts: null,
+    factsUnreadable: true,
+    agentMessage: null,
+    agentMessageTruncated: false,
+    askedAt: NOW,
+    note: null,
+    answeredAt: null,
+    continuationRunId: null,
+    closedAt: null,
   };
 }
 
@@ -106,6 +127,8 @@ function attentionOf(
   return listAttention({
     idleReason: input.idleReason ?? null,
     inReviewCount: input.inReviewCount ?? 0,
+    awaitingInputCount: input.awaitingInputCount ?? 0,
+    inputRequests: input.inputRequests ?? [],
     pausedRuns: input.pausedRuns ?? [],
     recentlyFinished: input.recentlyFinished ?? [],
     failedRevisions: input.failedRevisions ?? [],
@@ -121,6 +144,68 @@ function attentionOf(
 describe("listAttention", () => {
   test("lists nothing when nothing needs a person", () => {
     expect(attentionOf()).toEqual([]);
+  });
+
+  describe("a stop that waits for input", () => {
+    test("lists the stop with the item", () => {
+      expect(
+        attentionOf({ inputRequests: [stop("input-1", "item-1")] }),
+      ).toEqual([
+        {
+          key: "input:input-1",
+          kind: "input_needed",
+          workItemId: "item-1",
+          title: "Title of item-1",
+        },
+      ]);
+    });
+
+    test("lists one entry for each stop", () => {
+      const keys = attentionOf({
+        inputRequests: [stop("input-1", "item-1"), stop("input-2", "item-2")],
+      }).map((attention) => attention.key);
+
+      expect(keys).toEqual(["input:input-1", "input:input-2"]);
+    });
+
+    test("keys the entry by the stop so that a second stop of the item is a new entry", () => {
+      const keys = attentionOf({
+        inputRequests: [stop("input-3", "item-1")],
+      }).map((attention) => attention.key);
+
+      expect(keys).toEqual(["input:input-3"]);
+    });
+
+    test("lists nothing once the person answered, because the use case hands over only the stops that wait", () => {
+      expect(attentionOf({ inputRequests: [] })).toEqual([]);
+    });
+
+    test("leaves out the stop of an item that is gone", () => {
+      expect(
+        attentionOf({
+          inputRequests: [stop("input-1", "item-gone")],
+        }),
+      ).toEqual([]);
+    });
+
+    test("lists the stops after the decisions and before the repeated failures", () => {
+      expect(
+        attentionOf({
+          idleReason: "not_logged_in",
+          pausedRuns: [pausedRun()],
+          inputRequests: [stop("input-1", "item-1")],
+          recentlyFinished: [
+            failedRun({ id: "run-new" }),
+            failedRun({ id: "run-old" }),
+          ],
+        }).map((attention) => attention.kind),
+      ).toEqual([
+        "start_blocked",
+        "decision_needed",
+        "input_needed",
+        "repeated_failure",
+      ]);
+    });
   });
 
   test("lists the start reasons before the decisions, the repeated failures and the failed change requests", () => {
@@ -410,7 +495,29 @@ describe("listAttention", () => {
     expect(
       attentionOf({ idleReason: "review_backlog", inReviewCount: 3 }),
     ).toEqual([
-      { key: "idle:review_backlog", kind: "review_backlog", inReviewCount: 3 },
+      {
+        key: "idle:review_backlog",
+        kind: "review_backlog",
+        inReviewCount: 3,
+        awaitingInputCount: 0,
+      },
+    ]);
+  });
+
+  test("tells the stops that wait for input in a full review backlog", () => {
+    expect(
+      attentionOf({
+        idleReason: "review_backlog",
+        inReviewCount: 2,
+        awaitingInputCount: 1,
+      }),
+    ).toEqual([
+      {
+        key: "idle:review_backlog",
+        kind: "review_backlog",
+        inReviewCount: 2,
+        awaitingInputCount: 1,
+      },
     ]);
   });
 

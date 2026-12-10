@@ -312,6 +312,7 @@ describe("openDatabase", () => {
       ["github_comments"],
       ["github_issues"],
       ["github_posts"],
+      ["input_requests"],
       ["products"],
       ["reply_posting"],
       ["repositories"],

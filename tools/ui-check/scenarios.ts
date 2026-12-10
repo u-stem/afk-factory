@@ -137,6 +137,9 @@ export const INVESTIGATION_LONG_RESULT_PATH =
 export const INVESTIGATION_FAILED_RUNS_PATH =
   "/items/:investigation-broken-id/runs";
 
+/** 検証が通らずに、問いを書いて止まった項目(入力待ち)の、実行のタブの置き場のパス。入力を求めるカードと、止まった回を撮る。 */
+export const AWAITING_INPUT_RUNS_PATH = "/items/:awaiting-input-id/runs";
+
 /** MCP の入口から足した(保留の)項目の、詳細の画面の置き場のパス。「追加元」の行を撮るため。文書に残す画像には入れない。 */
 export const MCP_ITEM_PATH = "/items/:mcp-id";
 
@@ -192,6 +195,7 @@ const PATHS = [
   INVESTIGATION_DONE_RESULT_PATH,
   INVESTIGATION_LONG_RESULT_PATH,
   INVESTIGATION_FAILED_RUNS_PATH,
+  AWAITING_INPUT_RUNS_PATH,
   MCP_ITEM_PATH,
   ISSUE_ITEM_PATH,
   ISSUE_UNDECIDED_ITEM_PATH,
@@ -247,6 +251,7 @@ export type SeededIds = {
   readonly investigationDoneItem: string;
   readonly investigationLongItem: string;
   readonly investigationBrokenItem: string;
+  readonly awaitingInputItem: string;
 };
 
 /**
@@ -515,6 +520,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.investigationLongItem}/result`;
     case INVESTIGATION_FAILED_RUNS_PATH:
       return `/items/${ids.investigationBrokenItem}/runs`;
+    case AWAITING_INPUT_RUNS_PATH:
+      return `/items/${ids.awaitingInputItem}/runs`;
     case MCP_ITEM_PATH:
       return `/items/${ids.mcpItem}`;
     case ISSUE_ITEM_PATH:

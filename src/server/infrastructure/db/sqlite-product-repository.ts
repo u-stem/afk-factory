@@ -193,9 +193,10 @@ function aliveProduct(executor: Pick<AppDatabase, "select">, id: string) {
     .where(and(eq(products.id, id), ALIVE));
 }
 
-// プロダクトの生きている作業項目の、状態、選んだリポジトリ、最新の実行の結果を読む。登録と外す操作が、トランザクションの中で使う。
+// プロダクトの生きている作業項目の、状態、選んだリポジトリ、最新の実行の結果、開いた入力待ちの止まりがあるかを読む。登録と外す操作が、トランザクションの中で使う。
 // 最新の実行は、`sqlite-run-repository.ts` の `listByWorkItem` と同じく、開始の新しい順、回数の大きい順の先頭である。
-// ただし、修正の実行は数えない。中止の分け方(`isCanceledMidRun`)は、PR を作る側の最新の実行で決めるため。
+// ただし、修正の実行は数えない。中止の分け方(`isCanceledMidRun`)は、PR を作る側の最新の実行と、開いた止まりで決めるため。
+// 開いた止まりは、続きの実行も閉じた時刻もない止まりである。
 function liveWorkItemsOf(
   executor: Pick<AppDatabase, "select">,
   productId: string,
@@ -204,6 +205,7 @@ function liveWorkItemsOf(
   status: WorkItemStatus;
   repository: string | null;
   latestRunResult: RunResult | undefined;
+  hasOpenInputRequest: boolean;
 }[] {
   return executor
     .select({
@@ -214,6 +216,10 @@ function liveWorkItemsOf(
       latestRunResult: sql<
         string | null
       >`(SELECT "runs"."result" FROM "runs" WHERE "runs"."work_item_id" = "work_items"."id" AND "runs"."origin_run_id" IS NULL ORDER BY "runs"."started_at" DESC, "runs"."attempt" DESC LIMIT 1)`,
+      hasOpenInputRequest:
+        sql<boolean>`EXISTS (SELECT 1 FROM "input_requests" WHERE "input_requests"."work_item_id" = "work_items"."id" AND "input_requests"."continuation_run_id" IS NULL AND "input_requests"."closed_at" IS NULL)`.mapWith(
+          Boolean,
+        ),
     })
     .from(workItems)
     .where(and(eq(workItems.productId, productId), isNull(workItems.deletedAt)))
@@ -236,6 +242,7 @@ function liveWorkItemsOf(
         status,
         repository: item.repository,
         latestRunResult: latestRunResult ?? undefined,
+        hasOpenInputRequest: item.hasOpenInputRequest,
       };
     });
 }

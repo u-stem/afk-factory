@@ -449,17 +449,17 @@ describe("the functions of zsh that fetch the candidates, run", () => {
   );
 
   test.skipIf(ZSH_SKIPPED)(
-    "defines the functions for the canceled, the retryable and the in-review items",
+    "defines the functions for the canceled, the retryable, the in-review and the awaiting-input items",
     async () => {
       const result = await run([
         "zsh",
         "-f",
         "-c",
-        `source ${script("zsh", "afkctl")} && whence -w _afkctl_canceled_items _afkctl_retryable_items _afkctl_in_review_items`,
+        `source ${script("zsh", "afkctl")} && whence -w _afkctl_canceled_items _afkctl_retryable_items _afkctl_in_review_items _afkctl_awaiting_input_items`,
       ]);
 
       expect(result.stdout).toBe(
-        "_afkctl_canceled_items: function\n_afkctl_retryable_items: function\n_afkctl_in_review_items: function\n",
+        "_afkctl_canceled_items: function\n_afkctl_retryable_items: function\n_afkctl_in_review_items: function\n_afkctl_awaiting_input_items: function\n",
       );
     },
   );

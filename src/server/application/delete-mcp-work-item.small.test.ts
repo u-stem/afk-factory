@@ -58,6 +58,23 @@ describe("createDeleteMcpWorkItem", () => {
     });
   });
 
+  test("refuses an item that waits for input", () => {
+    const { deleteMcpWorkItem } = setUp("awaiting_input");
+
+    expect(deleteMcpWorkItem("item-a")).toEqual({
+      ok: false,
+      reason: "not_deletable",
+    });
+  });
+
+  test("deletes nothing for an item that waits for input", () => {
+    const { deleteMcpWorkItem, calls } = setUp("awaiting_input");
+
+    deleteMcpWorkItem("item-a");
+
+    expect(calls).toEqual([]);
+  });
+
   test("deletes nothing when it refuses", () => {
     const { deleteMcpWorkItem, calls } = setUp("reported");
 

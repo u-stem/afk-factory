@@ -2,7 +2,15 @@ import { describe, expect, test } from "bun:test";
 
 import type { Product, Run, WorkItemDetail } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
-import { detail, NOW, product, run, TIME_ZONE } from "@/cli/fakes.test-support";
+import {
+  detail,
+  INPUT_FACTS,
+  inputRequest,
+  NOW,
+  product,
+  run,
+  TIME_ZONE,
+} from "@/cli/fakes.test-support";
 import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
 import { displayWidth } from "@/cli/lib/text";
@@ -982,6 +990,192 @@ describe("renderDetail", () => {
         "  回答",
         "  │ 意図です。",
       ]);
+    });
+  });
+
+  describe("a stop that waits for input", () => {
+    const STOPPED = run({
+      attempt: 2,
+      result: "failed",
+      failureKind: "checks_failed",
+    });
+
+    function sectionOf(lines: readonly string[]): string[] {
+      const start = lines.indexOf("入力待ち");
+      const end = lines.findIndex(
+        (line, index) => index > start && line.startsWith("実行 ("),
+      );
+      // 節の終わりの空行は、含めない。
+      return lines.slice(start, end - 1);
+    }
+
+    function waiting(overrides: Parameters<typeof inputRequest>[0] = {}) {
+      return detail({
+        number: 16,
+        status: "awaiting_input",
+        inputRequest: inputRequest(overrides),
+      });
+    }
+
+    test("gives the facts that the factory checked, in the words of the card", () => {
+      const lines = show(waiting(), [STOPPED], [], PLAIN);
+
+      expect(sectionOf(lines).slice(0, 7)).toEqual([
+        "入力待ち",
+        "  止まった理由        検証が通りませんでした",
+        "  通らなかった検証    lint",
+        "  直した回数          2 回（上限 2 回）",
+        "  動いていた時間      12 分",
+        "  費用                $0.76",
+        "  変えたファイル      3 件（+120 −14）",
+      ]);
+    });
+
+    test("lists the paths of the changed files under the row, up to the limit", () => {
+      const lines = show(waiting(), [STOPPED], [], PLAIN);
+
+      expect(sectionOf(lines).slice(7, 10)).toEqual([
+        "                      src/a.ts",
+        "                      src/b.ts",
+        "                      ほか 1 件",
+      ]);
+    });
+
+    test("gives the last message of the agent as written by the agent", () => {
+      const lines = show(waiting(), [STOPPED], [], PLAIN);
+
+      expect(sectionOf(lines)).toContain("  エージェントが最後に書いた文");
+    });
+
+    test("tells that the factory did not check the message", () => {
+      const lines = show(waiting(), [STOPPED], [], PLAIN);
+
+      expect(sectionOf(lines)).toContain(
+        "  （エージェントが書いたもので、ファクトリーは確かめていません。）",
+      );
+    });
+
+    test("shows the message with a border on each line", () => {
+      const lines = show(
+        waiting({ agentMessage: "一つ目の案か、\n二つ目の案か。" }),
+        [STOPPED],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines)).toContain("  │ 二つ目の案か。");
+    });
+
+    test("tells that the earlier part of a long message was left out", () => {
+      const lines = show(
+        waiting({ agentMessageTruncated: true }),
+        [STOPPED],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines)).toContain(
+        "  長いため、前の部分を省いています。",
+      );
+    });
+
+    test("tells that no message is left", () => {
+      const lines = show(waiting({ agentMessage: null }), [STOPPED], [], PLAIN);
+
+      expect(sectionOf(lines)).toContain(
+        "  エージェントの最後の文は、残っていません。",
+      );
+    });
+
+    test("tells the command to continue while nobody answered", () => {
+      const lines = show(waiting(), [STOPPED], [], PLAIN);
+
+      expect(sectionOf(lines)).toContain("  続けるには: afkctl continue 16");
+    });
+
+    test("shows the note and says that the run starts when a slot is free after the answer", () => {
+      const lines = show(
+        waiting({
+          state: "queued",
+          note: "2つ目にする",
+          answeredAt: "2026-12-04T00:50:00.000Z",
+        }),
+        [STOPPED],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines).slice(-4)).toEqual([
+        "  補足",
+        "  │ 2つ目にする",
+        "",
+        "  実行の枠が空いたら、続きを始めます。",
+      ]);
+    });
+
+    test("says that it continues without a note after an answer without a note", () => {
+      const lines = show(
+        waiting({ state: "queued", answeredAt: "2026-12-04T00:50:00.000Z" }),
+        [STOPPED],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines).slice(-2)).toEqual([
+        "  補足なしで続けます。",
+        "  実行の枠が空いたら、続きを始めます。",
+      ]);
+    });
+
+    test("says that the facts could not be read", () => {
+      const lines = show(
+        waiting({ facts: null, factsUnreadable: true }),
+        [STOPPED],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines).slice(0, 3)).toEqual([
+        "入力待ち",
+        "  止まった理由  検証が通りませんでした",
+        "  確かめたこと  読めませんでした",
+      ]);
+    });
+
+    test("gives the flags with the reason and the paths", () => {
+      const lines = show(
+        waiting({
+          facts: {
+            ...INPUT_FACTS,
+            reviewFlags: [
+              { reason: "依存の定義を変えた", paths: ["package.json"] },
+            ],
+          },
+        }),
+        [STOPPED],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines)).toContain(
+        "                      - 依存の定義を変えた: package.json",
+      );
+    });
+
+    test("puts the section of the stop after the description and before the runs", () => {
+      const lines = show(waiting(), [STOPPED], [], PLAIN);
+
+      expect([
+        lines.indexOf("説明") < lines.indexOf("入力待ち"),
+        lines.indexOf("入力待ち") <
+          lines.findIndex((line) => line.startsWith("実行 (")),
+      ]).toEqual([true, true]);
+    });
+
+    test("gives no section to an item that does not wait for input", () => {
+      const lines = show(detail({ status: "failed" }), [STOPPED], [], PLAIN);
+
+      expect(lines).not.toContain("入力待ち");
     });
   });
 

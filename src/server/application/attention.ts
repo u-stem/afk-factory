@@ -9,6 +9,7 @@ import {
   classifyIdleReason,
   type StartIdleReason,
 } from "@/server/application/start-state";
+import type { InputRequest } from "@/server/domain/input-request";
 import type { FailureKind } from "@/server/domain/run";
 
 /** 着手しなかった理由のうち、この Mac の前で誰かが何かをしないと解けないもの。 */
@@ -35,12 +36,25 @@ export type Attention =
       readonly kind: "review_backlog";
       /** そのときの確認待ちの項目の数。文に書く。 */
       readonly inReviewCount: number;
+      /** そのときの、人の答えを待っている入力待ちの止まりの数。確認待ちと一緒に、上限に数える。文に書く。 */
+      readonly awaitingInputCount: number;
     }
   | {
       readonly key: string;
       /** 一時停止の項目が、人の判断を待っている。 */
       readonly kind: "decision_needed";
       readonly reason: "ci_files_changed";
+      readonly workItemId: string;
+      readonly title: string;
+    }
+  | {
+      readonly key: string;
+      /**
+       * 作業が行き詰まって、入力待ちになった。人が補足を渡して続けるか、やり直すまで、進まない。
+       * 鍵は、止まりの ID である。同じ項目が、やり直した後にまた止まれば、別の止まりなので、別の鍵になる。
+       * エージェントの最後の文は載せない。エージェントが書いた文を、通知に出さないため。
+       */
+      readonly kind: "input_needed";
       readonly workItemId: string;
       readonly title: string;
     }
@@ -121,11 +135,19 @@ export type Attention =
 function idleAttention(
   reason: StartIdleReason | null,
   inReviewCount: number,
+  awaitingInputCount: number,
 ): readonly Attention[] {
   if (reason === null) return [];
   if (reason === "review_backlog") {
     // 件数は文に書くだけで、`key` には入れない。件数が変わるたびに、通知し直さないため。
-    return [{ key: `idle:${reason}`, kind: "review_backlog", inReviewCount }];
+    return [
+      {
+        key: `idle:${reason}`,
+        kind: "review_backlog",
+        inReviewCount,
+        awaitingInputCount,
+      },
+    ];
   }
   const classified = classifyIdleReason(reason);
   return classified.resolution === "person"
@@ -162,11 +184,13 @@ export type ConflictingPullRequest = {
  * 今、人の出番になっているものを集める。
  *
  * 「今何が本当か」だけを返す。前に知らせたかは見ない。知らせるかの判断は、画面が持つ。
- * 人の出番は、次の11個である。
+ * 人の出番は、次の12個である。
  *
  * - 着手の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まっている(`classifyIdleReason`)
- * - PR の確認待ちが上限に達している
+ * - PR の確認待ちと、人の答えを待っている入力待ちの止まりが、合わせて上限に達している
  * - CI のファイルの変更で一時停止した項目が、人の承認を待っている。「再開」を求めた後は、待っていない
+ * - 作業が行き詰まって、入力待ちになった項目が、人の答えを待っている(`input_needed`)。
+ *   止まりごとに1件で、補足を渡して続けると、現れなくなる。やり直した後にまた止まれば、別の1件として現れる
  * - 直近に終わった2回の実行が、同じ理由で続けて失敗した。ファクトリーが打ち切った実行(`isAbortedRun`)と、修正の実行は、数えない
  * - 確認待ちの項目の、最新の実行が、失敗した修正の実行である。修正の実行は項目を失敗にしないので、ほかに気づく場所がない。
  *   新しい実行が始まるか、項目が確認待ちを離れると、現れなくなる
@@ -190,6 +214,8 @@ export type ConflictingPullRequest = {
  *
  * @param input `idleReason` は、最後の着手の確かめが着手しなかった理由。
  *   `inReviewCount` は、PR の確認待ちの項目の数。PR の確認待ちの上限の文に書く。
+ *   `awaitingInputCount` は、人の答えを待っている入力待ちの止まりの数。同じ上限の文に書く。
+ *   `inputRequests` は、人の答えを待っている入力待ちの止まり(`InputRequestRepository.listUnanswered`)。
  *   `pausedRuns` は、生きている一時停止の実行(`livePausedRuns`)。
  *   `recentlyFinished` は、直近に終わった実行。終わった時刻の新しい順。打ち切られた実行を除いて2件残る数を渡す。
  *   `failedRevisions` は、最新の実行が失敗した修正の実行である、確認待ちの項目の、その実行(`listFailedRevisionsInReview`)。
@@ -199,11 +225,13 @@ export type ConflictingPullRequest = {
  *   `conflictingPullRequests` は、既定のブランチと衝突している、確認待ちの項目の PR。
  *   `reportedRuns` は、確認待ちの項目の、最新の実行(`listReported`)。
  *   `workItems` は、項目の名前とプロダクトを引く保存先。
- * @returns 人の出番の項目。着手、判断、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR、調査の結果の順。
+ * @returns 人の出番の項目。着手、判断、入力待ち、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR、調査の結果の順。
  */
 export function listAttention(input: {
   readonly idleReason: StartIdleReason | null;
   readonly inReviewCount: number;
+  readonly awaitingInputCount: number;
+  readonly inputRequests: readonly InputRequest[];
   readonly pausedRuns: readonly Run[];
   readonly recentlyFinished: readonly Run[];
   readonly failedRevisions: readonly Run[];
@@ -230,6 +258,19 @@ export function listAttention(input: {
         reason: run.pauseReason,
         workItemId: run.workItemId,
         title: item.title,
+      },
+    ];
+  });
+
+  const inputs = input.inputRequests.flatMap((request): Attention[] => {
+    const owner = input.workItems.findById(request.workItemId);
+    if (owner === undefined) return [];
+    return [
+      {
+        key: `input:${request.id}`,
+        kind: "input_needed",
+        workItemId: request.workItemId,
+        title: owner.title,
       },
     ];
   });
@@ -352,8 +393,13 @@ export function listAttention(input: {
   });
 
   return [
-    ...idleAttention(input.idleReason, input.inReviewCount),
+    ...idleAttention(
+      input.idleReason,
+      input.inReviewCount,
+      input.awaitingInputCount,
+    ),
     ...decisions,
+    ...inputs,
     ...repeated,
     ...failedRequests,
     ...answeredRequests,

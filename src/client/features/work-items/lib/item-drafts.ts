@@ -1,5 +1,6 @@
 import { changeRequestDraftKey } from "@/client/features/work-items/lib/change-request-form";
 import { editDraftKey } from "@/client/features/work-items/lib/edit-form";
+import { inputNoteDraftKey } from "@/client/features/work-items/lib/input-request";
 
 /**
  * 作業項目が持つ下書きの、localStorage のキーを全部返す。
@@ -8,8 +9,8 @@ import { editDraftKey } from "@/client/features/work-items/lib/edit-form";
  * 下書きを持つ入力を足したら、ここに足す。足さないと、消して戻したときに、その下書きだけが失われる。
  *
  * @param id 作業項目の ID。
- * @returns キー。編集の下書きと、修正依頼の下書き。
+ * @returns キー。編集の下書きと、修正依頼の下書きと、入力待ちの補足の下書き。
  */
 export function itemDraftKeys(id: string): readonly string[] {
-  return [editDraftKey(id), changeRequestDraftKey(id)];
+  return [editDraftKey(id), changeRequestDraftKey(id), inputNoteDraftKey(id)];
 }

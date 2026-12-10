@@ -11,7 +11,10 @@ import {
   type ExtensionSources,
   ExtensionWriteError,
 } from "@/server/application/ports/extension-store";
-import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type {
+  GitWorkspace,
+  TreeDiffEntry,
+} from "@/server/application/ports/git-workspace";
 import type {
   LeakScanInput,
   LeakScanResult,
@@ -26,10 +29,14 @@ import type {
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
-import type { StatusChange } from "@/server/application/ports/work-item-repository";
+import type {
+  StatusChange,
+  WorkItemRepository,
+} from "@/server/application/ports/work-item-repository";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
+  continuationPrompt,
   CONTINUE_PROMPT,
   fixPrompt,
   implementPrompt,
@@ -44,6 +51,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { InputRequest } from "@/server/domain/input-request";
 import {
   type CommitLeakFinding,
   leakFoundDetail,
@@ -51,7 +59,11 @@ import {
   type PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
 import type { FailureKind } from "@/server/domain/run";
-import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
+import type {
+  WorkItem,
+  WorkItemKind,
+  WorkItemStatus,
+} from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
 const SHA = "a".repeat(40);
@@ -104,6 +116,7 @@ const RUN: Run = {
   closeReason: null,
   humanCommitCount: null,
   originRunId: null,
+  continuesRunId: null,
   baseSha: null,
   pushedSha: null,
   report: null,
@@ -227,6 +240,7 @@ type CommandResult = Awaited<ReturnType<CommandRunner["run"]>>;
 type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
 type Commits = Awaited<ReturnType<GitWorkspace["commitsBetween"]>>;
 type CreateResult = Awaited<ReturnType<PullRequestHost["create"]>>;
+type ParkInput = Parameters<WorkItemRepository["parkForInput"]>[0];
 
 const PASSED: CommandResult = { ok: true, output: "" };
 
@@ -325,8 +339,26 @@ type Options = {
   push?: { ok: boolean; detail: string };
   create?: CreateResult;
   removeWorktree?: () => Promise<void>;
+  /** 作業のフォルダがあるかの確かめが投げる。 */
+  worktreeCheckThrows?: boolean;
+  /** 作業項目の種別。省くと、`ITEM` の種別。 */
+  kind?: WorkItemKind;
+  /** 止まりの事実を集めるときに、複製から読む、コミットした差分。省くと、空。 */
+  diff?: readonly TreeDiffEntry[];
+  /** 止まりの事実を集めるときに、作業のフォルダから読む、コミットしていない変更のパス。省くと、なし。 */
+  uncommitted?: readonly string[];
+  /** 入力待ちにしようとしたときに、保存先が断る(作業項目が先に動かされていた)ことにする。 */
+  parkRefused?: boolean;
+  /** 入力待ちにしようとしたときに、保存先が書けず、例外を投げることにする(開いた止まりが残っていた、など)。 */
+  parkThrows?: boolean;
   /** 再開のときに、worktree のフォルダが残っているか。省くと残っている。 */
   worktreeExists?: boolean;
+  /** 続きの実行が受けた、入力待ちの止まり。省くと、ない。 */
+  stop?: InputRequest | undefined;
+  /** 止まりが指す、止まった実行。省くと、ない。 */
+  stoppedRun?: Run | undefined;
+  /** 作業のフォルダの上で、続きを始めた止まりの数。省くと 0。 */
+  humanInputs?: number;
   /** 開いている PR を探したときの答え。省くと、ない。 */
   openPullRequest?: { ok: true; number: number; url: string };
   /** 開いている PR の今の本文。省くと、前の流れの記録を持つ本文。 */
@@ -362,6 +394,7 @@ type Options = {
 // 偽の ports で流れを組み立て、呼び出しと書き込みを記録する。
 function setUp(options: Options = {}) {
   const updates: RunChanges[] = [];
+  const parks: ParkInput[] = [];
   const statuses: [WorkItemStatus, WorkItemStatus][] = [];
   const changes: StatusChange[] = [];
   const requests: AgentRequest[] = [];
@@ -369,6 +402,7 @@ function setUp(options: Options = {}) {
   const commandTimeouts: number[] = [];
   const pushes: string[] = [];
   const comparisons: [string, string, string][] = [];
+  const diffReads: [string, string, string][] = [];
   const patchStarts: string[] = [];
   let elapsedMs = 0;
   const cleanups: string[] = [];
@@ -387,6 +421,9 @@ function setUp(options: Options = {}) {
   const logged: [string, unknown][] = [];
   const worktrees: string[] = [];
   const syncs: string[] = [];
+  const worktreeChecks: string[] = [];
+  const humanInputQueries: string[] = [];
+  const readRefs: string[] = [];
   const openLookups: string[] = [];
   const rewritten: { number: number; body: string }[] = [];
   const scheduled: RunCleanup[] = [];
@@ -433,7 +470,31 @@ function setUp(options: Options = {}) {
 
   const runWorkItem = createRunWorkItem({
     runs: {
-      findById: (id) => (run !== null && id === run.id ? run : undefined),
+      findById: (id) => {
+        // 実物の保存先と同じく、実行に書いた段階と数字を、読み直した行に映す。
+        if (run !== null && id === run.id) {
+          const written = latest();
+          return {
+            ...run,
+            ...(written.phase === undefined ? {} : { phase: written.phase }),
+            ...(written.fixCount === undefined
+              ? {}
+              : { fixCount: written.fixCount }),
+            ...(written.activeMs === undefined
+              ? {}
+              : { activeMs: written.activeMs }),
+            ...(written.costUsd === undefined
+              ? {}
+              : { costUsd: written.costUsd }),
+            ...(written.failedCheck === undefined
+              ? {}
+              : { failedCheck: written.failedCheck }),
+          };
+        }
+        return options.stoppedRun !== undefined && id === options.stoppedRun.id
+          ? options.stoppedRun
+          : undefined;
+      },
       update: (_id, changes) => {
         updates.push(changes);
         return true;
@@ -441,12 +502,20 @@ function setUp(options: Options = {}) {
       lastPushedSha: () => null,
       targetShas: () => [],
     },
+    inputRequests: {
+      findByContinuationRunId: (id) =>
+        options.stop?.continuationRunId === id ? options.stop : undefined,
+      countContinuedOn: (ownerRunId) => {
+        humanInputQueries.push(ownerRunId);
+        return options.humanInputs ?? 0;
+      },
+    },
     workItems: {
       findById: (id) => {
         const status =
           options.itemStatus === undefined ? "running" : options.itemStatus;
         return id === ITEM.id && status !== null
-          ? { ...ITEM, status }
+          ? { ...ITEM, kind: options.kind ?? ITEM.kind, status }
           : undefined;
       },
       setStatus: (_id, from, to, change) => {
@@ -460,6 +529,18 @@ function setUp(options: Options = {}) {
         if (written && change.run !== undefined) updates.push(change.run);
         return written;
       },
+      parkForInput: (input) => {
+        parks.push(input);
+        if (options.parkThrows === true) throw new Error("UNIQUE constraint");
+        const current =
+          options.itemStatus === undefined ? "running" : options.itemStatus;
+        const written = current === "running" && options.parkRefused !== true;
+        // 実物の保存先と同じく、書けたときだけ、実行の失敗も一緒に書く。
+        if (written && input.change.run !== undefined) {
+          updates.push(input.change.run);
+        }
+        return written;
+      },
     },
     settings: {
       get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...options.settings }),
@@ -471,8 +552,9 @@ function setUp(options: Options = {}) {
         return options.sync ?? { ok: true, defaultBranch: "trunk", sha: SHA };
       },
       branchTaken: async () => false,
-      readFile: async (fullName, _sha, path) => {
+      readFile: async (fullName, sha, path) => {
         readPaths.push(path);
+        readRefs.push(`${sha}:${path}`);
         stopAt("readFile");
         if (fullName === EXTENSION) {
           return path === "pr-template.md"
@@ -488,8 +570,12 @@ function setUp(options: Options = {}) {
         worktrees.push(path);
         return options.worktreeCreated ?? true;
       },
-      hasWorktree: async () => {
+      hasWorktree: async (path) => {
+        worktreeChecks.push(path);
         stopAt("hasWorktree");
+        if (options.worktreeCheckThrows === true) {
+          throw new Error("git failed");
+        }
         return options.worktreeExists ?? true;
       },
       removeWorktree:
@@ -523,7 +609,10 @@ function setUp(options: Options = {}) {
           patchStarts.push(from);
           cleanups.push(`patch ${file}`);
         }),
-      treeDiff: async () => [],
+      treeDiff: async (fullName, from, to) => {
+        diffReads.push([fullName, from, to]);
+        return options.diff ?? [];
+      },
       listSymlinks: async (fullName, sha) => {
         symlinkReads.push([fullName, sha]);
         stopAt("listSymlinks");
@@ -537,7 +626,7 @@ function setUp(options: Options = {}) {
       readIdentity: async () => ({ name: "A", email: "a@example.com" }),
       readCommitObject: async () => "",
       supportsMergeResolution: async () => true,
-      changedPaths: async () => [],
+      changedPaths: async () => options.uncommitted ?? [],
       isIgnored: async () => false,
       isAncestor: async () => false,
       mergeBase: async () => undefined,
@@ -723,6 +812,8 @@ function setUp(options: Options = {}) {
   return {
     start: () => runWorkItem(RUN.id),
     updates,
+    parks,
+    diffReads,
     latest,
     statuses,
     changes,
@@ -742,6 +833,9 @@ function setUp(options: Options = {}) {
     logged,
     worktrees,
     syncs,
+    worktreeChecks,
+    humanInputQueries,
+    readRefs,
     openLookups,
     rewritten,
     scheduled,
@@ -2315,8 +2409,425 @@ describe("createRunWorkItem", () => {
     ]);
   });
 
+  describe("a stop that waits for input", () => {
+    const KEEPS_FAILING: Options = {
+      commandResults: { "bun lint": [failedCheck("lint error")] },
+    };
+    const LEAK_FOUND: LeakScanResult<CommitLeakFinding> = {
+      kind: "found",
+      findings: [
+        {
+          kind: "file",
+          rule: "github-pat",
+          file: "a.txt",
+          line: 1,
+          commit: SIGNED_COMMIT.sha,
+        },
+      ],
+    };
+
+    test.each<[string, Options]>([
+      ["a check keeps failing", KEEPS_FAILING],
+      ["changes stay uncommitted", { clean: [false] }],
+      ["HEAD stays off the branch", { heads: [{ branch: null }] }],
+      [
+        "a commit keeps missing the trailer",
+        { commits: [[SIGNED_COMMIT, UNSIGNED_COMMIT]] },
+      ],
+      ["the agent made no commits", { commits: [[]] }],
+      ["the agent runs out of time", { outcomes: [stopped("timed_out")] }],
+      [
+        "the agent runs out of money",
+        { outcomes: [stopped("budget_exceeded")] },
+      ],
+      [
+        "the agent runs out of money while it writes the pull request",
+        { outcomes: [completed(), stopped("budget_exceeded")] },
+      ],
+      [
+        "the agent runs out of time while it writes the pull request",
+        { outcomes: [completed(), stopped("timed_out")] },
+      ],
+    ])("waits for input instead of failing when %s", async (_case, options) => {
+      const world = setUp(options);
+
+      await world.start();
+
+      expect([world.parks.length, world.statuses]).toEqual([1, []]);
+    });
+
+    test.each<[string, Options]>([
+      ["the branch moved after the verification", { clean: [true, false] }],
+      ["the push is refused", { push: { ok: false, detail: "rejected" } }],
+      ["a secret is found", { leakScan: LEAK_FOUND }],
+      [
+        "the scan of secrets fails",
+        { leakScan: { kind: "failed", detail: "gitleaks exited with code 1" } },
+      ],
+      ["the agent fails", { outcomes: [stopped("error")] }],
+      [
+        "an extension file changed",
+        { extensionChanges: [{ path: undefined }, { path: "settings.json" }] },
+      ],
+      ["the setup fails", { sync: { ok: false, detail: "fetch failed" } }],
+      [
+        "a setup command runs out of time",
+        { settings: { timeLimitMinutes: 60 }, commandMs: 60 * 60_000 },
+      ],
+      [
+        "the worktree of a resumed run is gone",
+        { run: RESUMED, worktreeExists: false },
+      ],
+    ])("still fails when %s", async (_case, options) => {
+      const world = setUp(options);
+
+      await world.start();
+
+      expect([world.parks.length, world.statuses]).toEqual([
+        0,
+        [["running", "failed"]],
+      ]);
+    });
+
+    test.each<[string, Options]>([
+      [
+        "an item of the initial setup",
+        { kind: "setup", outcomes: [stopped("timed_out")] },
+      ],
+      [
+        "an item of the investigation",
+        { kind: "investigation", outcomes: [stopped("timed_out")] },
+      ],
+    ])("still fails for %s", async (_case, options) => {
+      const world = setUp(options);
+
+      await world.start();
+
+      expect([world.parks.length, world.statuses]).toEqual([
+        0,
+        [["running", "failed"]],
+      ]);
+    });
+
+    test("keeps the worktree and the branch", async () => {
+      const world = setUp(KEEPS_FAILING);
+
+      await world.start();
+
+      expect(world.cleanups).toEqual(["patch /data/runs/run-1/changes.patch"]);
+    });
+
+    test("schedules no cleanup", async () => {
+      const world = setUp(KEEPS_FAILING);
+
+      await world.start();
+
+      expect(world.scheduled).toEqual([]);
+    });
+
+    test("writes the patch of the work since the start commit", async () => {
+      const world = setUp(KEEPS_FAILING);
+
+      await world.start();
+
+      expect(world.patchStarts).toEqual([SHA]);
+    });
+
+    test("waits for input even when the patch cannot be written", async () => {
+      const world = setUp({
+        ...KEEPS_FAILING,
+        writePatch: async () => {
+          throw new Error("disk full");
+        },
+      });
+
+      await world.start();
+
+      expect(world.parks.length).toBe(1);
+    });
+
+    test("writes the stop, the failure of the run and the history in one change", async () => {
+      const world = setUp(KEEPS_FAILING);
+
+      await world.start();
+
+      expect(world.parks[0]).toEqual({
+        request: {
+          id: NONCE,
+          workItemId: ITEM.id,
+          runId: RUN.id,
+          failureKind: "checks_failed",
+          facts: expect.anything(),
+          agentMessage: "Implemented the search.",
+          agentMessageTruncated: false,
+          askedAt: NOW,
+        },
+        change: {
+          at: NOW,
+          actor: "factory",
+          reason: "checks_failed",
+          runId: RUN.id,
+          run: {
+            result: "failed",
+            failureKind: "checks_failed",
+            failureDetail: "check lint failed:\nlint error",
+            finishedAt: NOW,
+          },
+        },
+      });
+    });
+
+    test("writes the run as failed, so that the stop is the only difference from a failure", async () => {
+      const world = setUp(KEEPS_FAILING);
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        failureKind: "checks_failed",
+        failedCheck: "lint",
+        finishedAt: NOW,
+      });
+    });
+
+    test("keeps the name of the failed check only for a failed check", async () => {
+      const world = setUp({ commits: [[]] });
+
+      await world.start();
+
+      expect(world.parks[0]?.change.run?.failedCheck).toBeNull();
+    });
+
+    test("falls back to a failure when the item was moved before the write", async () => {
+      const world = setUp({ ...KEEPS_FAILING, parkRefused: true });
+
+      await world.start();
+
+      expect([world.statuses, world.cleanups]).toEqual([
+        [["running", "failed"]],
+        [
+          // 入力待ちにしようとして書いた patch を、失敗の後始末が、もう一度書く。
+          "patch /data/runs/run-1/changes.patch",
+          "patch /data/runs/run-1/changes.patch",
+          `remove ${WORKTREE}`,
+        ],
+      ]);
+    });
+
+    test("falls back to a failure when the store cannot write the stop", async () => {
+      const world = setUp({ ...KEEPS_FAILING, parkThrows: true });
+
+      await world.start();
+
+      expect(world.statuses).toEqual([["running", "failed"]]);
+    });
+
+    test("falls back to a failure when the worktree is gone", async () => {
+      const world = setUp({ ...KEEPS_FAILING, worktreeExists: false });
+
+      await world.start();
+
+      expect([world.parks.length, world.statuses]).toEqual([
+        0,
+        [["running", "failed"]],
+      ]);
+    });
+
+    test("falls back to a failure when it cannot check the folder of the worktree", async () => {
+      const world = setUp({ ...KEEPS_FAILING, worktreeCheckThrows: true });
+
+      await world.start();
+
+      expect([world.parks.length, world.statuses]).toEqual([
+        0,
+        [["running", "failed"]],
+      ]);
+    });
+
+    test("writes nothing when the person stopped the run", async () => {
+      const world = setUp({
+        outcomes: [stopped("timed_out")],
+        stopDuring: "agent",
+      });
+
+      await world.start();
+
+      expect([world.parks.length, world.statuses]).toEqual([0, []]);
+    });
+
+    describe("the facts", () => {
+      test("counts the fixes and the time and the money of the run", async () => {
+        const world = setUp(KEEPS_FAILING);
+
+        await world.start();
+
+        expect(world.parks[0]?.request.facts).toMatchObject({
+          failedCheck: "lint",
+          fixCount: MAX_FIXES,
+          fixLimit: MAX_FIXES,
+          activeMs: world.latest().activeMs,
+          costUsd: world.latest().costUsd,
+        });
+      });
+
+      test("reads the difference from the start commit to the head", async () => {
+        const world = setUp(KEEPS_FAILING);
+
+        await world.start();
+
+        expect(world.diffReads).toEqual([
+          ["acme/blog", SHA, SIGNED_COMMIT.sha],
+        ]);
+      });
+
+      test("counts the files and the lines of the commits", async () => {
+        const world = setUp({
+          ...KEEPS_FAILING,
+          diff: [
+            {
+              ...fileChange("M", "src/search.ts"),
+              oldOid: "1".repeat(40),
+              newOid: "2".repeat(40),
+              added: 12,
+              deleted: 3,
+            },
+          ],
+        });
+
+        await world.start();
+
+        expect(world.parks[0]?.request.facts.changes).toEqual({
+          files: 1,
+          additions: 12,
+          deletions: 3,
+          paths: ["src/search.ts"],
+          omitted: 0,
+        });
+      });
+
+      test("gives the paths that are not committed apart from the commits", async () => {
+        const world = setUp({
+          ...KEEPS_FAILING,
+          uncommitted: ["notes.md", "tmp/out.txt"],
+        });
+
+        await world.start();
+
+        expect(world.parks[0]?.request.facts.uncommitted).toEqual({
+          paths: ["notes.md", "tmp/out.txt"],
+          omitted: 0,
+        });
+      });
+
+      test("flags the changes that need the eyes of a person", async () => {
+        const world = setUp({
+          ...KEEPS_FAILING,
+          diff: [
+            {
+              ...fileChange("M", "package.json"),
+              oldOid: "1".repeat(40),
+              newOid: "2".repeat(40),
+              added: 1,
+              deleted: 1,
+            },
+          ],
+        });
+
+        await world.start();
+
+        expect(world.parks[0]?.request.facts.reviewFlags).toEqual([
+          {
+            reason: "依存の宣言かロックファイルを変えた",
+            paths: ["package.json"],
+          },
+        ]);
+      });
+
+      test("still waits for input when git cannot tell the facts", async () => {
+        const world = setUp({ ...KEEPS_FAILING, branchHeads: [undefined] });
+
+        await world.start();
+
+        expect(world.parks[0]?.request.facts).toMatchObject({
+          headSha: null,
+          changes: null,
+          reviewFlags: null,
+        });
+      });
+    });
+
+    describe("the last message of the agent", () => {
+      test("keeps the message of the last work that completed", async () => {
+        const world = setUp({
+          ...KEEPS_FAILING,
+          outcomes: [
+            completed({ resultText: "first" }),
+            completed({ resultText: "second" }),
+            completed({ resultText: "third" }),
+          ],
+        });
+
+        await world.start();
+
+        expect(world.parks[0]?.request.agentMessage).toBe("third");
+      });
+
+      test("keeps nothing when no work completed", async () => {
+        const world = setUp({ outcomes: [stopped("timed_out")] });
+
+        await world.start();
+
+        expect([
+          world.parks[0]?.request.agentMessage,
+          world.parks[0]?.request.agentMessageTruncated,
+        ]).toEqual([null, false]);
+      });
+
+      test("keeps the message of the work, not the answer that wrote the pull request", async () => {
+        const world = setUp({
+          outcomes: [
+            completed({ resultText: "the question" }),
+            stopped("budget_exceeded"),
+          ],
+        });
+
+        await world.start();
+
+        expect(world.parks[0]?.request.agentMessage).toBe("the question");
+      });
+
+      test("keeps the end of a long message and says that it was cut", async () => {
+        const world = setUp({
+          commits: [[]],
+          outcomes: [
+            completed({ resultText: `${"a".repeat(5000)}Which one?` }),
+          ],
+        });
+
+        await world.start();
+
+        expect([
+          world.parks[0]?.request.agentMessage?.endsWith("Which one?"),
+          world.parks[0]?.request.agentMessageTruncated,
+        ]).toEqual([true, true]);
+      });
+
+      test("keeps nothing for a message of blanks", async () => {
+        const world = setUp({
+          commits: [[]],
+          outcomes: [completed({ resultText: " \n " })],
+        });
+
+        await world.start();
+
+        expect(world.parks[0]?.request.agentMessage).toBeNull();
+      });
+    });
+  });
+
   describe("on failure", () => {
-    const failing: Options = { commits: [[]] };
+    // 入力待ちにならない失敗。作業のフォルダを片付け、項目を失敗にする。
+    const failing: Options = { outcomes: [stopped("error")] };
 
     test("writes a patch and then removes the worktree", async () => {
       const world = setUp(failing);
@@ -2375,7 +2886,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.latest().failureDetail).toBe(
-        "the agent made no commits\n\ncleanup failed: Error: worktree is locked",
+        "the agent stopped: error\n\ncleanup failed: Error: worktree is locked",
       );
     });
 
@@ -2926,13 +3437,24 @@ describe("createRunWorkItem", () => {
 
     test("fails the item when asked to stop during the cleanup", async () => {
       const world = setUp({
-        outcomes: [stopped("timed_out")],
+        outcomes: [stopped("error")],
         stopDuring: "writePatch",
       });
 
       await world.start();
 
       expect(world.statuses).toEqual([["running", "failed"]]);
+    });
+
+    test("parks the item when asked to stop while the patch of a stop that waits for input is written", async () => {
+      const world = setUp({
+        outcomes: [stopped("timed_out")],
+        stopDuring: "writePatch",
+      });
+
+      await world.start();
+
+      expect(world.parks.length).toBe(1);
     });
 
     test("writes nothing after every flow was stopped", async () => {
@@ -3556,6 +4078,407 @@ describe("createRunWorkItem", () => {
           path.endsWith("pull_request_template.md"),
         ),
       ).toEqual([]);
+    });
+  });
+
+  describe("a continuation run", () => {
+    // 入力待ちから続けた実行。作業のフォルダは、連なりの最初の実行 run-0 のものを使う。着手のコミットと PR の向き先は、止まった実行から写してある。
+    const CONTINUATION: Run = {
+      ...RUN,
+      attempt: 2,
+      startSha: SHA,
+      defaultBranch: "main",
+      continuesRunId: "run-0",
+    };
+    const ROOT_WORKTREE = "/data/runs/run-0/worktree";
+    // 止まった実行。検証が通らずに止まり、通らなかった検証の出力を失敗の詳細に持つ。
+    const STOPPED: Run = {
+      ...RUN,
+      id: "run-0",
+      result: "failed",
+      failureKind: "checks_failed",
+      failureDetail: "check test failed:\n1 fail",
+    };
+    const STOP: InputRequest = {
+      id: "input-1",
+      workItemId: "item-1",
+      runId: "run-0",
+      failureKind: "checks_failed",
+      facts: null,
+      factsUnreadable: false,
+      agentMessage: null,
+      agentMessageTruncated: false,
+      askedAt: NOW,
+      note: "Use the second option.",
+      answeredAt: NOW,
+      continuationRunId: "run-1",
+      closedAt: null,
+    };
+    const WITH_STOP = { run: CONTINUATION, stop: STOP, stoppedRun: STOPPED };
+
+    test("opens the worktree of the run at the root of the chain", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.worktreeChecks).toEqual([ROOT_WORKTREE]);
+    });
+
+    test("keeps the worktree instead of removing it and making it again", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect([world.worktrees, world.cleanups]).toEqual([[], []]);
+    });
+
+    test("does not go to the network", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.syncs).toEqual([]);
+    });
+
+    test("does not run the setup again", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.commands).not.toContain("bun install");
+    });
+
+    test("reads the config at the commit that the chain started from", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.readRefs).toContain(`${SHA}:.afk-factory/config.json`);
+    });
+
+    test("keeps the start commit and the default branch of the run", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.updates.some((changes) => "startSha" in changes)).toBe(
+        false,
+      );
+    });
+
+    test("asks to continue with the note, the failed check and the facts of the stop", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toBe(
+        continuationPrompt(
+          ITEM,
+          {
+            failureKind: "checks_failed",
+            note: "Use the second option.",
+            failedCheck: null,
+            facts: null,
+          },
+          () => NONCE,
+        ),
+      );
+    });
+
+    test("passes the output of the check that failed", async () => {
+      const world = setUp({
+        ...WITH_STOP,
+        stop: {
+          ...STOP,
+          facts: {
+            failedCheck: "test",
+            fixCount: 2,
+            fixLimit: 2,
+            activeMs: 0,
+            costUsd: 0,
+            headSha: null,
+            changes: null,
+            uncommitted: null,
+            reviewFlags: null,
+          },
+        },
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(
+        `<check-output-${NONCE}>\ncheck test failed:\n1 fail\n</check-output-${NONCE}>`,
+      );
+    });
+
+    test("passes an empty output when the run that stopped is gone", async () => {
+      const world = setUp({
+        ...WITH_STOP,
+        stoppedRun: undefined,
+        stop: {
+          ...STOP,
+          facts: {
+            failedCheck: "test",
+            fixCount: 2,
+            fixLimit: 2,
+            activeMs: 0,
+            costUsd: 0,
+            headSha: null,
+            changes: null,
+            uncommitted: null,
+            reviewFlags: null,
+          },
+        },
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(
+        `<check-output-${NONCE}>\n\n</check-output-${NONCE}>`,
+      );
+    });
+
+    test("passes no note when the person gave none", async () => {
+      const world = setUp({ ...WITH_STOP, stop: { ...STOP, note: null } });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(
+        "人は補足を渡さずに、続けるよう頼みました。",
+      );
+    });
+
+    test("continues the session of the run when it paused after it began", async () => {
+      const world = setUp({
+        ...WITH_STOP,
+        run: {
+          ...CONTINUATION,
+          phase: "implementing",
+          sessionId: "session-0",
+          extensions: "[]",
+        },
+      });
+
+      await world.start();
+
+      expect(world.requests[0]).toMatchObject({
+        resumeSessionId: "session-0",
+        prompt: CONTINUE_PROMPT,
+      });
+    });
+
+    test("opens the worktree of the root again when it paused after preparing", async () => {
+      const world = setUp({
+        ...WITH_STOP,
+        run: { ...CONTINUATION, phase: "implementing" },
+      });
+
+      await world.start();
+
+      expect(world.worktreeChecks).toEqual([ROOT_WORKTREE]);
+    });
+
+    test("opens a pull request when the verification passes", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.statuses).toEqual([["running", "in_review"]]);
+    });
+
+    test("pushes the branch from the worktree of the root", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.pushes).toEqual([
+        `acme/blog feature/afk-12 ${SIGNED_COMMIT.sha}`,
+      ]);
+    });
+
+    test("writes no line of human input into the record when nobody gave input", async () => {
+      const world = setUp({ ...WITH_STOP, humanInputs: 0 });
+
+      await world.start();
+
+      expect(world.created[0]?.body).not.toContain("人の入力");
+    });
+
+    test("counts the times that a person gave input on the worktree of the root", async () => {
+      const world = setUp(WITH_STOP);
+
+      await world.start();
+
+      expect(world.humanInputQueries).toEqual(["run-0"]);
+    });
+
+    test("writes the number of the times a person gave input into the record", async () => {
+      const world = setUp({ ...WITH_STOP, humanInputs: 2 });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain("- 人の入力: 2 回");
+    });
+
+    describe("when the worktree of the root is gone", () => {
+      test("fails the run as the worktree being missing", async () => {
+        const world = setUp({ ...WITH_STOP, worktreeExists: false });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("worktree_missing");
+      });
+
+      test("fails the item", async () => {
+        const world = setUp({ ...WITH_STOP, worktreeExists: false });
+
+        await world.start();
+
+        expect(world.statuses).toEqual([["running", "failed"]]);
+      });
+
+      test("removes the registration of the worktree of the root and the branch", async () => {
+        const world = setUp({ ...WITH_STOP, worktreeExists: false });
+
+        await world.start();
+
+        expect(world.cleanups).toEqual([`remove ${ROOT_WORKTREE}`]);
+      });
+
+      test("schedules the cleanup by the run at the root when it cannot remove it", async () => {
+        const world = setUp({
+          ...WITH_STOP,
+          worktreeExists: false,
+          removeWorktree: async () => {
+            throw new Error("locked");
+          },
+        });
+
+        await world.start();
+
+        expect(world.scheduled.map((cleanup) => cleanup.runId)).toEqual([
+          "run-0",
+        ]);
+      });
+    });
+
+    describe("when it fails in a way that does not wait for input", () => {
+      test("fails the item", async () => {
+        const world = setUp({
+          ...WITH_STOP,
+          outcomes: [stopped("error")],
+        });
+
+        await world.start();
+
+        expect(world.statuses).toEqual([["running", "failed"]]);
+      });
+
+      test("removes the worktree of the root and the branch", async () => {
+        const world = setUp({
+          ...WITH_STOP,
+          outcomes: [stopped("error")],
+        });
+
+        await world.start();
+
+        expect(world.cleanups).toEqual([
+          "patch /data/runs/run-1/changes.patch",
+          `remove ${ROOT_WORKTREE}`,
+        ]);
+      });
+
+      test("saves the patch from the commit that the chain started from", async () => {
+        const world = setUp({
+          ...WITH_STOP,
+          outcomes: [stopped("error")],
+        });
+
+        await world.start();
+
+        expect(world.patchStarts).toEqual([SHA]);
+      });
+    });
+
+    describe("when it cannot be understood", () => {
+      test("fails when the run has no commit to start from", async () => {
+        const world = setUp({
+          ...WITH_STOP,
+          run: { ...CONTINUATION, startSha: null },
+        });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("agent_error");
+      });
+
+      test("fails when the stop that it continues is gone", async () => {
+        const world = setUp({ ...WITH_STOP, stop: undefined });
+
+        await world.start();
+
+        expect(world.latest()).toMatchObject({
+          failureKind: "agent_error",
+          failureDetail: "the stop that the run continues is gone",
+        });
+      });
+    });
+
+    describe("a second stop", () => {
+      const STOPS_AGAIN: Options = {
+        ...WITH_STOP,
+        outcomes: [stopped("timed_out")],
+      };
+
+      test("adds a second stop for the continuation run and waits for input again", async () => {
+        const world = setUp(STOPS_AGAIN);
+
+        await world.start();
+
+        expect(world.parks[0]?.request).toMatchObject({
+          workItemId: ITEM.id,
+          runId: RUN.id,
+          failureKind: "time_exceeded",
+        });
+      });
+
+      test("keeps the worktree of the run at the root of the chain", async () => {
+        const world = setUp(STOPS_AGAIN);
+
+        await world.start();
+
+        expect([world.cleanups, world.scheduled]).toEqual([
+          [`patch ${RUNS_DIR}/${RUN.id}/changes.patch`],
+          [],
+        ]);
+      });
+
+      test("reads the facts from the commit that the whole chain started from", async () => {
+        const world = setUp(STOPS_AGAIN);
+
+        await world.start();
+
+        expect(world.diffReads[0]?.slice(0, 2)).toEqual(["acme/blog", SHA]);
+      });
+
+      test("checks the worktree of the root before it waits for input", async () => {
+        const world = setUp(STOPS_AGAIN);
+
+        await world.start();
+
+        expect(world.worktreeChecks).toEqual([ROOT_WORKTREE, ROOT_WORKTREE]);
+      });
+
+      test("fails when the worktree of the root is gone", async () => {
+        const world = setUp({ ...STOPS_AGAIN, worktreeExists: false });
+
+        await world.start();
+
+        expect([world.parks.length, world.latest().failureKind]).toEqual([
+          0,
+          "worktree_missing",
+        ]);
+      });
     });
   });
 });

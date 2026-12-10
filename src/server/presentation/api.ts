@@ -13,6 +13,7 @@ import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { ClearProductExtension } from "@/server/application/clear-product-extension";
 import type { CloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import type { ConfirmWorkItem } from "@/server/application/confirm-work-item";
+import type { ContinueWorkItem } from "@/server/application/continue-work-item";
 import type { CreateExtensionRepository } from "@/server/application/create-extension-repository";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
@@ -133,6 +134,7 @@ export type ApiUseCases = {
   readonly retryWorkItem: RetryWorkItem;
   readonly closeAndRetryWorkItem: CloseAndRetryWorkItem;
   readonly confirmWorkItem: ConfirmWorkItem;
+  readonly continueWorkItem: ContinueWorkItem;
   readonly pauseWorkItem: PauseWorkItem;
   readonly holdWorkItem: HoldWorkItem;
   readonly releaseWorkItem: ReleaseWorkItem;
@@ -259,6 +261,13 @@ const closeAndRetryBody = z.strictObject({
 
 // 「完了にする」の本文。人が見た結果の実行の ID は必須である。最新の実行と違えば、サーバーは断る。余計な項目を持つ本文は断る。
 const confirmBody = z.strictObject({ runId: entityId });
+
+// 「続ける」の本文。画面が見せた止まりの ID は必須で、今の止まりと違えば、サーバーは断る。余計な項目を持つ本文は断る。
+// 補足は、省けない文字列である。補足なしで続けるときは、空の文字列を送る。空白だけの文も、補足なしとして扱う。上限は domain が見る。
+const continueBody = z.strictObject({
+  inputRequestId: entityId,
+  note: z.string(),
+});
 
 // 実行の値を変える本文。今変えられるのは、PR を閉じた理由だけである。値は domain の一覧から作る。余計な項目を持つ本文は断る。
 const runChangeBody = z.strictObject({ closeReason: z.enum(CLOSE_REASONS) });
@@ -493,6 +502,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
     changeRequestQueued: item.changeRequestQueued,
     // 確認待ちの項目の PR が、既定のブランチと衝突しているか。MCP の入口には出さない。
     pullRequestConflicting: item.pullRequestConflicting,
+    // 入力待ちの項目の、開いた止まりが、人の答えを待っているか、続きの枠を待っているか。一覧の行の2行目が使う。MCP の入口には出さない。
+    inputState: item.inputState,
   };
 }
 
@@ -513,6 +524,23 @@ export function toDetailResponse(item: WorkItemDetail) {
     configIssues: item.configIssues,
     extensionIssues: item.extensionIssues,
     canceledMidRun: item.canceledMidRun,
+    // 開いた入力待ちの止まり。画面と CLI が、「続ける」に添える止まりの ID と、答えたかと、止まりの中身を読む。MCP の入口には出さない(「続ける」を渡していないため)。
+    // エージェントの最後の文(`agentMessage`)は、エージェントが書いた文なので、画面と CLI は平文で出す。事実のパスと検証の名前は、リポジトリが書いた文である。
+    inputRequest:
+      item.inputRequest === null
+        ? null
+        : {
+            id: item.inputRequest.id,
+            state: item.inputRequest.state,
+            failureKind: item.inputRequest.failureKind,
+            facts: item.inputRequest.facts,
+            factsUnreadable: item.inputRequest.factsUnreadable,
+            agentMessage: item.inputRequest.agentMessage,
+            agentMessageTruncated: item.inputRequest.agentMessageTruncated,
+            askedAt: item.inputRequest.askedAt.toISOString(),
+            note: item.inputRequest.note,
+            answeredAt: toIsoOrNull(item.inputRequest.answeredAt),
+          },
     // GitHub のコメントの受け取りの状態。画面が、止めている理由を出す。MCP の入口には出さない。
     commentIntake: item.commentIntake,
     // 受け取りが、回数の上限で待っているときの、再開の時刻。画面と CLI が、待っていることを出す。MCP の入口には出さない。
@@ -654,6 +682,9 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     idleReason: factory.idleReason,
     inReviewCount: factory.inReviewCount,
     pausedCount: factory.pausedCount,
+    awaitingInputCount: factory.awaitingInputCount,
+    // 答えた後で、続きの枠を待っている止まりの数。画面が、読み直しを続けるかを決める。MCP の入口には出さない。
+    inputQueuedCount: factory.inputQueuedCount,
     configsUnread: factory.configsUnread,
     usageLimitEndsAt:
       factory.usageLimitEndsAtMs === null
@@ -709,6 +740,10 @@ export function toRunResponse(run: ListedRun) {
     report: run.report,
     // 報告が保存されているのに、読み戻せなかったか。画面が、「まだありません」とは別の文を出す。
     reportUnreadable: run.reportUnreadable,
+    // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。
+    inputRequest: run.inputRequest,
+    // この実行が続きとして始まった止まりと、人が渡した補足。画面と CLI が、続きの回に補足を出す。続きの実行でなければ null。MCP の入口には出さない。
+    continuesInputRequest: run.continuesInputRequest,
     // 修正の実行を始めた依頼。画面が、実行ごとに何を頼んだかを出す。
     changeRequest:
       run.changeRequest === null
@@ -1286,6 +1321,25 @@ export function createApi(useCases: ApiUseCases) {
       },
     )
     .post(
+      "/work-items/:id/continue",
+      pathParams(idPath),
+      jsonBody(continueBody),
+      async (c) => {
+        const result = await useCases.continueWorkItem(
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        if (result.reason === "invalid") {
+          // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
+          const errors: readonly ApiFieldError[] = result.errors;
+          return c.json({ errors }, 400);
+        }
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
       "/work-items/:id/pause",
       pathParams(idPath),
       jsonBody(emptyBody),
@@ -1334,7 +1388,10 @@ export function createApi(useCases: ApiUseCases) {
       pathParams(idPath),
       jsonBody(emptyBody),
       (c) => {
-        const result = useCases.cancelWorkItem(c.req.valid("param").id);
+        const result = useCases.cancelWorkItem(
+          c.req.valid("param").id,
+          "human",
+        );
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(conflict(result.reason), 409);
