@@ -725,9 +725,9 @@ async function waitForQueuedEntries(
 /**
  * 見本を登録し、実行を流して、撮る状態を作る。
  *
- * 1. プロダクトを登録し、「ストア」の4項目と、修正の依頼を出す3項目と、PR が衝突する項目と、blog-worker の項目を足して自動進行を始める
+ * 1. プロダクトを登録し、「ストア」の4項目と、修正の依頼を出す3項目と、blog-worker の項目を足して自動進行を始める
  *    - 登録の後に、store-mobile の権限を、偽の gh の置き場で外す
- * 2. 修正の依頼を出す3項目と、PR が衝突する項目を含め、7つが確認待ち、1つが失敗、blog-worker の項目がワークフローの変更で一時停止になるのを待つ
+ * 2. 修正の依頼を出す3項目を含め、6つが確認待ち、1つが失敗、blog-worker の項目がワークフローの変更で一時停止になるのを待つ
  *    - その後に、自動進行を止める
  *    - 枠が空いているうちに、修正の依頼を出す。依頼は自動進行が切れていても始まる
  *      - `revised` には、3回続けて依頼を出し、そのつど修正の実行が終わるのを待つ
@@ -741,7 +741,6 @@ async function waitForQueuedEntries(
  * 5. 「ストア」の残りの項目、blog-api の項目、ほかの見本の項目を足す
  *    - store-site の初期設定の項目は、止める項目と進行中の項目を足す前に流し、設定のファイルを足して、確認待ちになるのを待つ
  *    - 偽の gh の置き場に、その PR を衝突していると書く
-    - `conflict`（実装の項目）の PR も、衝突していると書く
  * 6. サーバーを起動し直し、起動の直後の PR の取り込みで、完了と中止になるのを待ち、マージした PR の人のコミットが1つと数えられたことを API で確かめる
  *    - 初期設定の項目と、`conflict` に、PR が衝突している印が付くのも待つ
  *    - 閉じた PR の項目に、閉じた理由（方針違い）を付ける
@@ -754,6 +753,9 @@ async function waitForQueuedEntries(
  *    - store-admin の最後の項目が、進行中になるのを待つ
  *
  * 5 で最後の項目を保留にした後に、MCP の入口から、保留の項目を1件足す。「追加元」の行を撮るため。
+ *
+ * その後に、PR が衝突している実装の項目（`conflict`）を、最後に足す。ほかの項目の番号と、文書の画像の行を、動かさないため。
+ * 足す前に、着手できる待機中の項目を保留にし、この項目だけを先に流して確認待ちにする。PR を衝突していると書いて、保留を解く。
  *
  * 最後に、`revision` に GitHub のコメントを受け取らせ、続けて画面から修正の依頼を足す。
  * 止められるまで動く `running` が枠を取っているので、依頼は並んだまま残る。
@@ -806,8 +808,6 @@ export async function seedAndRun(input: {
   const revised = await add(STORE_WORK_ITEMS.revised);
   const failedRevision = await add(STORE_WORK_ITEMS.failedRevision);
   const revision = await add(STORE_WORK_ITEMS.revision);
-  // PR が衝突している項目。PR まで進めてから、PR を衝突していると書く。
-  const conflict = await add(STORE_WORK_ITEMS.conflict);
   // ワークフローを書き換える項目も、自動進行を始める前に足す。枠は1つなので、「ストア」の4項目の後に流れ、push の前で止まる。
   // 一時停止の実行は枠を使わないので、後の段の着手を止めない。
   const ciFiles = await add(CI_FILES_WORK_ITEM);
@@ -834,11 +834,6 @@ export async function seedAndRun(input: {
       status: "in_review",
     },
     { label: "item to wait for a revision", id: revision, status: "in_review" },
-    {
-      label: "item whose pull request is to conflict",
-      id: conflict,
-      status: "in_review",
-    },
     {
       label: "item held for its workflow change",
       id: ciFiles,
@@ -1013,11 +1008,6 @@ export async function seedAndRun(input: {
     join(input.fakes.ghState, `pr-${prNumberOf(setupSettled, setup)}`),
     "CONFLICTING",
   );
-  // 実装の項目の PR も、衝突しているものとして答えさせる。「衝突の解消を頼む」を撮るため。
-  await Bun.write(
-    join(input.fakes.ghState, `pr-${prNumberOf(settled, conflict)}`),
-    "CONFLICTING",
-  );
   // 一時停止と中止にする項目は、進行中のまま残す項目より上に足す。上から順に着手するので、先に動き出して止められるため。
   const paused = await add(STORE_WORK_ITEMS.paused);
   const canceled = await add(STORE_WORK_ITEMS.canceled);
@@ -1034,6 +1024,41 @@ export async function seedAndRun(input: {
   await send(url, "POST", `api/work-items/${held}/hold`, {});
   // MCP の入口から、保留で1件足す。詳細の「追加元」の行を撮るため。最後に足すので、一覧の保留の区切りの末尾に並ぶ。
   const mcpItem = await addThroughMcp(url, MCP_WORK_ITEM);
+
+  // PR が衝突している実装の項目は、最後に足す。ほかの項目の番号と、文書の画像の行を、動かさないため。
+  // 足す前に、着手できる待機中の項目を保留にする。この項目だけを先に流して、確認待ちにする(初期設定の項目と同じ)。
+  // 保留を解くと、並びは保留にする前の位置のままなので、後の着手の順は変わらない。
+  const startable = [
+    paused,
+    canceled,
+    running,
+    ...others.filter((id) => id !== held),
+  ];
+  for (const id of startable) {
+    await send(url, "POST", `api/work-items/${id}/hold`, {});
+  }
+  const conflict = await add(STORE_WORK_ITEMS.conflict);
+  await send(url, "PATCH", "api/factory/settings", { autoRun: true });
+  const conflictSettled = await waitFor(
+    url,
+    "the implementation item to be in review",
+    [
+      {
+        label: "item whose pull request is to conflict",
+        id: conflict,
+        status: "in_review",
+      },
+    ],
+  );
+  await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  // 実装の項目の PR も、衝突しているものとして答えさせる。「衝突の解消を頼む」を撮るため。
+  await Bun.write(
+    join(input.fakes.ghState, `pr-${prNumberOf(conflictSettled, conflict)}`),
+    "CONFLICTING",
+  );
+  for (const id of startable) {
+    await send(url, "POST", `api/work-items/${id}/release`, {});
+  }
 
   // PR の状態は、起動の直後に取り込む。次の取り込みは5分後なので、起動し直して早める。
   url = await input.restart();

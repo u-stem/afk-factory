@@ -1078,7 +1078,7 @@ function WorkItemDetailView({
               <ConflictNotice
                 itemId={item.id}
                 notice={pullRequestConflictNotice(
-                  item,
+                  { ...item, run: run ?? null },
                   `「${PULL_REQUEST_CONFLICT_ASK_LABEL}」を押す`,
                 )}
               />

@@ -215,6 +215,25 @@ export function notifyDone(message: string): void {
 }
 
 /**
+ * 通信かサーバーの失敗を、すぐ同じ操作を頼み直せる「もう一度試す」を持つトーストで知らせる。「元に戻す」と同じ長さで出す。
+ *
+ * @param message 知らせる文。文節の切れ目でだけ改行する。
+ * @param retry 「もう一度試す」で呼ぶ関数。
+ */
+export function notifyRetryableError(message: string, retry: () => void): void {
+  toast.error(<ClampedText text={message} />, {
+    action: {
+      label: "もう一度試す",
+      onClick: () => {
+        releaseToastFocus();
+        retry();
+      },
+    },
+    duration: UNDO_TOAST_DURATION_MS,
+  });
+}
+
+/**
  * ダイアログの外で終わる操作の失敗を、トーストで知らせる。
  *
  * @param message 知らせる文。文節の切れ目でだけ改行する。

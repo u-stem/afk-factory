@@ -4,6 +4,7 @@ import { startTransition, useCallback, useMemo, useState } from "react";
 import {
   notifyDone,
   notifyError,
+  notifyRetryableError,
   notifyUndoable,
 } from "@/client/components/toaster";
 import {
@@ -219,21 +220,34 @@ export function useConfirmAction(
   return useSerializedAction(send);
 }
 
+// 頼んでいる途中の項目は、重ねて頼まない。「もう一度試す」は、トーストが消えた後も押されうるので、モジュールで持つ。
+const resolveConflictOnce = createKeyedSingleFlight<string>();
+
 // 衝突の解消を頼む。失敗は、エラーのトーストで知らせる。
-// 頼んだ結果は、知らせの文が替わり、ボタンが消えることで伝わるので、トーストは出さない。
-async function performResolveConflict(router: Router, id: string) {
-  const result = await requestConflictResolution(id);
-  if (result.ok) {
-    // 読み直しに失敗しても、操作はできている。
-    await router.invalidate().catch(() => undefined);
-    // 押したボタンは、知らせの文が替わると消える。行き場を失ったフォーカスを、見出しへ移す。
+// 頼んだ結果は、知らせが消え、上の帯のボタンの組が替わることで伝わるので、トーストは出さない。
+function resolveConflict(router: Router, id: string): Promise<void> {
+  return resolveConflictOnce(id, async () => {
+    const result = await requestConflictResolution(id);
+    if (result.ok) {
+      // 読み直しに失敗しても、操作はできている。
+      await router.invalidate().catch(() => undefined);
+      // 押したボタンは、知らせが消えると、なくなる。行き場を失ったフォーカスを、見出しへ移す。
+      focusMainHeadingIfLost();
+      return;
+    }
+    const failure = conflictResolutionFailureOf(result);
+    // 今の状態では頼めなかったときは、読み直して今の状態を出してから知らせる。
+    if (failure.reload) await router.invalidate().catch(() => undefined);
+    // 読み直した画面から、押したボタンが消えることがある(衝突がもうないとき)。行き場を失ったフォーカスを、見出しへ移す。
     focusMainHeadingIfLost();
-    return;
-  }
-  const failure = conflictResolutionFailureOf(result);
-  // 今の状態では頼めなかったときは、読み直して今の状態を出してから知らせる。
-  if (failure.reload) await router.invalidate().catch(() => undefined);
-  notifyError(failure.message);
+    if (failure.retry) {
+      notifyRetryableError(failure.message, () => {
+        void resolveConflict(router, id);
+      });
+      return;
+    }
+    notifyError(failure.message);
+  });
 }
 
 /**
@@ -247,9 +261,6 @@ async function performResolveConflict(router: Router, id: string) {
  */
 export function useResolveConflictAction(id: string): ActionControl {
   const router = useRouter();
-  const send = useCallback(
-    () => performResolveConflict(router, id),
-    [router, id],
-  );
+  const send = useCallback(() => resolveConflict(router, id), [router, id]);
   return useSerializedAction(send);
 }

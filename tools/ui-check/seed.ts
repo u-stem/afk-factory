@@ -144,7 +144,7 @@ export const MCP_WORK_ITEM = {
  * - `paused`、`canceled`: store-admin で、エージェントが動き出した後に、利用者が一時停止と中止にする
  * - `running`: store-admin で、エージェントが止められるまで動き続ける
  * - `conflict`: store-web で PR まで進み、PR が既定のブランチと衝突していると書かれる。実行のタブの知らせの「衝突の解消を頼む」を撮る。
- *   最後に、衝突の解消を頼み、枠が空かないので並んだまま残る(頼んだ後の知らせを撮る)
+ *   ほかの項目の番号を動かさないよう、最後に足す。最後に、衝突の解消を頼み、枠が空かないので並んだまま残る(頼んだ後の画面を撮る)
  * - `investigationLong`: 調査の項目。調査内容が上限を超える報告を返し、ファクトリーが切って、確認待ちで終わる(省いたことを伝える一行を撮る)
  * - `investigationBroken`: 調査の項目。報告に使える文がなく、報告で失敗する(実行のタブの、失敗した調査の回を撮る)
  * - `investigation`、`investigationPlain`、`investigationDone`: 調査の項目。コードを変えず、PR も作らずに、確認待ちで終わる(`investigation-fixtures.ts` の報告を返す)。

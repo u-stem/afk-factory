@@ -1,4 +1,8 @@
-import type { WorkItemKind, WorkItemStatus } from "@/shared/api-types";
+import type {
+  FailureKind,
+  WorkItemKind,
+  WorkItemStatus,
+} from "@/shared/api-types";
 
 /**
  * 確認待ちの項目の PR が、既定のブランチと衝突していることの題。
@@ -17,18 +21,17 @@ export const PULL_REQUEST_CONFLICT_ASK_LABEL = "衝突の解消を頼む";
 const PULL_REQUEST_CONFLICT_MANUAL_DETAIL =
   "このままではマージできません。GitHub か手元で衝突を解消して、PR のブランチに push してください。解消すると、次に PR を確かめたときに、この知らせが消えます。";
 
-// 頼んである間の説明。実行が始まるまでは、何も変わらない。
-const PULL_REQUEST_CONFLICT_REQUESTED_DETAIL =
-  "衝突の解消を頼んであります。修正の実行が始まると、既定のブランチを取り込んで解消します。";
+// 衝突の解消を頼んだが、ファクトリーが解消できない種類だったときの説明。頼んでも同じ結果になるので、頼む操作は置かない。
+const PULL_REQUEST_CONFLICT_UNSUPPORTED_DETAIL =
+  "ファクトリーでは解消できない種類の衝突です。GitHub か手元で衝突を解消して、PR のブランチに push してください。";
 
 /**
- * 衝突の解消の頼み方。
+ * 衝突の知らせの出し方。
  *
  * - `available`: 頼める。説明に、頼む操作を添える
- * - `requested`: 頼んである。実行が始まるのを待っている
- * - `unavailable`: 頼めない(初期設定の項目)。人が GitHub か手元で解消する
+ * - `manual`: 頼めない(初期設定の項目か、ファクトリーでは解消できない衝突)。人が GitHub か手元で解消する
  */
-type PullRequestConflictResolution = "available" | "requested" | "unavailable";
+type PullRequestConflictResolution = "available" | "manual";
 
 /** 詳細に出す、衝突の知らせ。画面と CLI が同じ文を出す。 */
 export type PullRequestConflictNotice = {
@@ -55,11 +58,15 @@ export function asksToResolveConflict(
  *
  * 衝突の印は、取り込みの回の終わりにしか外れない。PR の確認待ち(`in_review`)を離れた項目には、印が残っていても出さない。
  * 調査の確認待ち(`reported`)は、PR を持たないので、出さない。
+ * 衝突の解消を頼んである間(並んでいる依頼が、衝突の解消を含むとき)は、出さない。
+ * 知らせの帯が、いつ始まるかを言い、実行のタブの回が、頼んだ文を出しているため。
  * 初期設定の項目は、衝突の解消を頼めないので、人が解消する文を出す。
+ * 最新の実行が、衝突の解消の依頼で失敗した実行(`conflict_unsupported`)のときは、頼んでも同じ結果になるので、人が解消する文を出す。
+ * `conflict_unresolved` で失敗した後は、頼み直せるので、頼む操作を出す。
  *
- * @param item 作業項目の状態と種別、PR が衝突しているか(詳細の応答の `pullRequestConflicting`)、並んでいる修正依頼。
+ * @param item 作業項目の状態と種別、PR が衝突しているか(詳細の応答の `pullRequestConflicting`)、並んでいる修正依頼、最新の実行。
  * @param ask 頼める項目の説明に入れる、頼む操作。「<操作>と、ファクトリーが…」と続く。画面は「「衝突の解消を頼む」を押す」、CLI はコマンドを実行する、と書く。
- * @returns 題と説明と頼み方。PR の確認待ちでないか、衝突していなければ undefined。
+ * @returns 題と説明と出し方。PR の確認待ちでないか、衝突していないか、頼んである間は undefined。
  */
 export function pullRequestConflictNotice(
   item: {
@@ -69,10 +76,21 @@ export function pullRequestConflictNotice(
     readonly changeRequest: {
       readonly entries: readonly { readonly kind: string }[];
     } | null;
+    readonly run: {
+      readonly originRunId: string | null;
+      readonly result: string;
+      readonly failureKind: FailureKind | null;
+    } | null;
   },
   ask: string,
 ): PullRequestConflictNotice | undefined {
   if (item.status !== "in_review" || !item.pullRequestConflicting) {
+    return undefined;
+  }
+  if (
+    item.changeRequest !== null &&
+    asksToResolveConflict(item.changeRequest.entries)
+  ) {
     return undefined;
   }
   const title = PULL_REQUEST_CONFLICT_TITLE;
@@ -80,17 +98,19 @@ export function pullRequestConflictNotice(
     return {
       title,
       detail: PULL_REQUEST_CONFLICT_MANUAL_DETAIL,
-      resolution: "unavailable",
+      resolution: "manual",
     };
   }
   if (
-    item.changeRequest !== null &&
-    asksToResolveConflict(item.changeRequest.entries)
+    item.run !== null &&
+    item.run.originRunId !== null &&
+    item.run.result === "failed" &&
+    item.run.failureKind === "conflict_unsupported"
   ) {
     return {
       title,
-      detail: PULL_REQUEST_CONFLICT_REQUESTED_DETAIL,
-      resolution: "requested",
+      detail: PULL_REQUEST_CONFLICT_UNSUPPORTED_DETAIL,
+      resolution: "manual",
     };
   }
   return {

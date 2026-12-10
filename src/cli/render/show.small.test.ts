@@ -984,7 +984,7 @@ describe("renderDetail", () => {
       );
     });
 
-    test("tells that the resolution is already asked for", () => {
+    test("says nothing about the conflict while the resolution is asked for", () => {
       const lines = show(
         detail({
           status: "in_review",
@@ -1007,8 +1007,25 @@ describe("renderDetail", () => {
         PLAIN,
       );
 
+      expect(lines).not.toContain("PR が既定のブランチと衝突しています");
+    });
+
+    test("tells the person to solve it by hand after the factory refused the conflict", () => {
+      const lines = show(
+        detail({ status: "in_review", pullRequestConflicting: true }),
+        [
+          run({
+            originRunId: "0192ce07-1111-7000-8000-000000000009",
+            result: "failed",
+            failureKind: "conflict_unsupported",
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
       expect(lines).toContain(
-        "  衝突の解消を頼んであります。修正の実行が始まると、既定のブランチを取り込んで解消します。",
+        "  ファクトリーでは解消できない種類の衝突です。GitHub か手元で衝突を解消して、PR のブランチに push してください。",
       );
     });
 

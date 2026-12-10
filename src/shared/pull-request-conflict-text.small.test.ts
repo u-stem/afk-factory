@@ -15,11 +15,15 @@ const CONFLICTING = {
   kind: "feature",
   pullRequestConflicting: true,
   changeRequest: null,
+  run: null,
 } as const;
 
-const QUEUED_CONFLICT = {
-  entries: [{ kind: "conflict" }],
-};
+// 最新の実行が、衝突の解消の依頼で失敗した、修正の実行。
+const FAILED_REVISION = {
+  originRunId: "run-1",
+  result: "failed",
+  failureKind: "conflict_unsupported",
+} as const;
 
 describe("the texts of a conflicting pull request", () => {
   test("titles the conflict with the default branch", () => {
@@ -77,16 +81,30 @@ describe("pullRequestConflictNotice", () => {
     expect(notice?.resolution).toBe("available");
   });
 
-  test("tells that the resolution is already asked for", () => {
-    const notice = pullRequestConflictNotice(
-      { ...CONFLICTING, changeRequest: QUEUED_CONFLICT },
-      ASK,
-    );
+  test("gives no notice while the resolution is asked for", () => {
+    expect(
+      pullRequestConflictNotice(
+        {
+          ...CONFLICTING,
+          changeRequest: { entries: [{ kind: "conflict" }] },
+        },
+        ASK,
+      ),
+    ).toBeUndefined();
+  });
 
-    expect([notice?.resolution, notice?.detail]).toEqual([
-      "requested",
-      "衝突の解消を頼んであります。修正の実行が始まると、既定のブランチを取り込んで解消します。",
-    ]);
+  test("gives no notice while the resolution is asked for together with a question", () => {
+    expect(
+      pullRequestConflictNotice(
+        {
+          ...CONFLICTING,
+          changeRequest: {
+            entries: [{ kind: "screen" }, { kind: "conflict" }],
+          },
+        },
+        ASK,
+      ),
+    ).toBeUndefined();
   });
 
   test("tells an item of the setup to solve the conflict by hand", () => {
@@ -96,9 +114,63 @@ describe("pullRequestConflictNotice", () => {
     );
 
     expect([notice?.resolution, notice?.detail]).toEqual([
-      "unavailable",
+      "manual",
       "このままではマージできません。GitHub か手元で衝突を解消して、PR のブランチに push してください。解消すると、次に PR を確かめたときに、この知らせが消えます。",
     ]);
+  });
+
+  test("tells the person to solve a conflict that the factory cannot, after the last revision refused it", () => {
+    const notice = pullRequestConflictNotice(
+      { ...CONFLICTING, run: FAILED_REVISION },
+      ASK,
+    );
+
+    expect([notice?.resolution, notice?.detail]).toEqual([
+      "manual",
+      "ファクトリーでは解消できない種類の衝突です。GitHub か手元で衝突を解消して、PR のブランチに push してください。",
+    ]);
+  });
+
+  test("lets the item ask again after the last revision left the markers", () => {
+    const notice = pullRequestConflictNotice(
+      {
+        ...CONFLICTING,
+        run: { ...FAILED_REVISION, failureKind: "conflict_unresolved" },
+      },
+      ASK,
+    );
+
+    expect(notice?.resolution).toBe("available");
+  });
+
+  test("lets the item ask when the last run failed for another reason", () => {
+    const notice = pullRequestConflictNotice(
+      {
+        ...CONFLICTING,
+        run: { ...FAILED_REVISION, failureKind: "checks_failed" },
+      },
+      ASK,
+    );
+
+    expect(notice?.resolution).toBe("available");
+  });
+
+  test("lets the item ask when the run that was refused is not the last one any more", () => {
+    const notice = pullRequestConflictNotice(
+      { ...CONFLICTING, run: { ...FAILED_REVISION, result: "succeeded" } },
+      ASK,
+    );
+
+    expect(notice?.resolution).toBe("available");
+  });
+
+  test("lets the item ask when the failed run is not a revision", () => {
+    const notice = pullRequestConflictNotice(
+      { ...CONFLICTING, run: { ...FAILED_REVISION, originRunId: null } },
+      ASK,
+    );
+
+    expect(notice?.resolution).toBe("available");
   });
 
   test("gives no notice while the pull request does not conflict", () => {
