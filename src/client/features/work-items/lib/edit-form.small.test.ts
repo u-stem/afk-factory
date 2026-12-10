@@ -336,7 +336,79 @@ describe("repositoryForProduct", () => {
   ])("decides the repository (%s)", (_case, productId, expected) => {
     const baseline = { productId: BLOG.id, repository: "acme/web" };
 
-    expect(repositoryForProduct(productId, baseline)).toBe(expected);
+    expect(repositoryForProduct(productId, baseline, null, PRODUCTS)).toBe(
+      expected,
+    );
+  });
+
+  describe("for an item from an Issue", () => {
+    const UNDECIDED = { productId: null, repository: null };
+
+    test("selects the repository of the Issue that the chosen product has", () => {
+      expect(
+        repositoryForProduct(
+          BLOG.id,
+          UNDECIDED,
+          { repository: "acme/api" },
+          PRODUCTS,
+        ),
+      ).toBe("acme/api");
+    });
+
+    test("selects it in the spelling that the product registered", () => {
+      expect(
+        repositoryForProduct(
+          BLOG.id,
+          UNDECIDED,
+          { repository: "ACME/Api" },
+          PRODUCTS,
+        ),
+      ).toBe("acme/api");
+    });
+
+    test("selects nothing when the chosen product does not have the repository of the Issue", () => {
+      expect(
+        repositoryForProduct(
+          BLOG.id,
+          UNDECIDED,
+          { repository: "acme/other" },
+          PRODUCTS,
+        ),
+      ).toBeNull();
+    });
+
+    test("selects nothing in a product that has one repository", () => {
+      expect(
+        repositoryForProduct(
+          NOTES.id,
+          UNDECIDED,
+          { repository: "acme/notes" },
+          PRODUCTS,
+        ),
+      ).toBeNull();
+    });
+
+    test("selects nothing for the undecided product", () => {
+      expect(
+        repositoryForProduct(
+          null,
+          { productId: BLOG.id, repository: "acme/web" },
+          { repository: "acme/api" },
+          PRODUCTS,
+        ),
+      ).toBeNull();
+    });
+
+    test("goes back to the saved repository when the saved product is chosen again", () => {
+      expect(
+        repositoryForProduct(
+          BLOG.id,
+          { productId: BLOG.id, repository: "acme/web" },
+          { repository: "acme/api" },
+          PRODUCTS,
+        ),
+      ).toBe("acme/web");
+    });
   });
 });
 
