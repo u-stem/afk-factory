@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import {
   fenceUntrusted,
   stripControlCharacters,
+  stripHtmlComments,
+  stripInvisibleCharacters,
   toSingleLine,
   truncateText,
 } from "@/server/domain/untrusted-text";
@@ -133,5 +135,71 @@ describe("stripControlCharacters", () => {
 
   test("keeps ordinary text, including emoji and Japanese", () => {
     expect(stripControlCharacters("調べた 😀")).toBe("調べた 😀");
+  });
+});
+
+describe("stripInvisibleCharacters", () => {
+  test.each([
+    ["a zero width space", "a\u200bb"],
+    ["a bidirectional override", "a\u202eb"],
+    ["a variation selector", "a\ufe01b"],
+    ["a supplementary variation selector", "a\u{e0100}b"],
+    ["a tag character", "a\u{e0041}b"],
+    ["a Hangul filler", "a\u3164b"],
+    ["a Braille blank", "a\u2800b"],
+    ["a combining grapheme joiner", "a\u034fb"],
+    ["the escape character", "a\u001bb"],
+  ])("removes %s", (_case, text) => {
+    expect(stripInvisibleCharacters(text)).toBe("ab");
+  });
+
+  test("keeps the line feed and the tab", () => {
+    expect(stripInvisibleCharacters("a\n\tb")).toBe("a\n\tb");
+  });
+
+  test("turns CRLF and CR into one line feed", () => {
+    expect(stripInvisibleCharacters("a\r\nb\rc")).toBe("a\nb\nc");
+  });
+
+  test("keeps ordinary text, including emoji and Japanese", () => {
+    expect(stripInvisibleCharacters("調べた 😀")).toBe("調べた 😀");
+  });
+});
+
+describe("stripHtmlComments", () => {
+  test("removes a comment and keeps the text around it", () => {
+    expect(stripHtmlComments("a<!-- hidden -->b")).toBe("ab");
+  });
+
+  test("removes a comment that spans lines", () => {
+    expect(stripHtmlComments("a\n<!--\nhidden\n-->\nb")).toBe("a\n\nb");
+  });
+
+  test("removes every comment", () => {
+    expect(stripHtmlComments("<!--1-->a<!--2-->b<!--3-->")).toBe("ab");
+  });
+
+  test("removes the rest of the text after a comment that is never closed", () => {
+    expect(stripHtmlComments("a<!-- hidden\nstill hidden")).toBe("a");
+  });
+
+  test.each([
+    ["an empty comment", "a<!---->b"],
+    ["a comment that closes at once", "a<!-->b"],
+    ["a comment that closes with a dash", "a<!--->b"],
+  ])("removes %s", (_case, text) => {
+    expect(stripHtmlComments(text)).toBe("ab");
+  });
+
+  test("ends a comment at the first closing mark", () => {
+    expect(stripHtmlComments("<!-- a -->b<!-- c -->")).toBe("b");
+  });
+
+  test("keeps the text that a reader sees even when the text joins up to look like a comment", () => {
+    expect(stripHtmlComments("<!<!-- x -->-- y -->z")).toBe("<!-- y -->z");
+  });
+
+  test("keeps text without a comment as it is", () => {
+    expect(stripHtmlComments("a <b> c")).toBe("a <b> c");
   });
 });

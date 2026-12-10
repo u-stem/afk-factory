@@ -45,6 +45,14 @@ export function stripControlCharacters(text: string): string {
     .replace(/[^\P{Cc}\n\t]|\p{Cf}/gu, "");
 }
 
+// `stripControlCharacters` が除かない、見えない文字。異体字選択子、結合書記素ジョイナー、ハングルの埋め字、点字の空白。
+// どれも、描画では何も見えないまま、隠した文を運べる。結合文字を文字クラスに入れると、lint が誤読を警告するので、U+034F は選択肢として書く。
+const ALSO_INVISIBLE =
+  /[\p{Variation_Selector}\u115F\u1160\u2800\u3164\uFFA0]|\u034F/gu;
+
+// HTML のコメント。`<!-->` と `<!--->` も、閉じたコメントである。閉じていないコメントは、末尾までを隠す。
+const HTML_COMMENT = /<!--(?:-?>|[\s\S]*?(?:-->|$))/g;
+
 /**
  * 信頼しない文を、区切りの外に書ける、1行の短い文にする。
  *
@@ -85,4 +93,32 @@ export function fenceUntrusted(
     )
     .join("\n\n");
   return { text, nonce };
+}
+
+/**
+ * 信頼しない文から、描画で見えない文字を除く。
+ *
+ * `stripControlCharacters` が除く文字に加えて、異体字選択子、結合書記素ジョイナー(U+034F)、ハングルの埋め字、点字の空白である。
+ * 異体字選択子と書式の文字には、絵文字の見た目を決める文字(U+FE0F、U+200D)も含まれる。除くと、絵文字は文字の見た目になるか、別々の絵文字に分かれる。
+ * 隠した文を運べないことを、見た目の保持より優先する。
+ * 改行(`\n`)とタブ(`\t`)は残す。CRLF、CR、行の区切り(U+2028)、段落の区切り(U+2029)は、改行1つにする。
+ *
+ * @param text 整える文。
+ */
+export function stripInvisibleCharacters(text: string): string {
+  return stripControlCharacters(text).replace(ALSO_INVISIBLE, "");
+}
+
+/**
+ * Markdown の文から、HTML のコメントを除く。
+ *
+ * コメントは、GitHub が描画しないので、読む人には見えない。見えないまま、エージェントにだけ渡る文を作れてしまう。
+ * 閉じていないコメントは、末尾まで除く。描画でも、その先は見えないため。
+ * コードの中のコメントも除く。コードの中では見える文が減りうるが、隠れた文を残さないほうを選ぶ。
+ * 1回だけ除く。除いた後に、残った文がコメントの形に見えても、それは読む人が見た文である。
+ *
+ * @param text Markdown の文。
+ */
+export function stripHtmlComments(text: string): string {
+  return text.replace(HTML_COMMENT, "");
 }
