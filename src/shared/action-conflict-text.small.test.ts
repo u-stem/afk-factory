@@ -9,6 +9,8 @@ import {
   type ConflictAction,
   conflictReason,
   conflictText,
+  CONTINUE_CONFLICT_TEXTS,
+  continueConflictOf,
   requestConflictReasonOf,
   requestConflictText,
   resolutionConflictReasonOf,
@@ -222,6 +224,35 @@ describe("confirmConflictOf", () => {
     expect(CONFIRM_CONFLICT_TEXTS).toEqual({
       not_confirmable: "この項目は今、完了にできません。",
       run_changed: "調査の結果が、確かめたものから変わっています。",
+    });
+  });
+});
+
+describe("continueConflictOf", () => {
+  test.each([
+    [
+      "a reason that says the stop changed",
+      { reason: "input_request_changed" },
+      "input_request_changed",
+    ],
+    [
+      "a reason that says it cannot go on",
+      { reason: "not_continuable" },
+      "not_continuable",
+    ],
+    ["a reason that is unknown", { reason: "new" }, "not_continuable"],
+    ["a body without a reason", {}, "not_continuable"],
+    ["a body that is null", null, "not_continuable"],
+    ["a body that is a string", "x", "not_continuable"],
+  ] as const)("reads %s", (_case, body, expected) => {
+    expect(continueConflictOf(body)).toBe(expected);
+  });
+
+  test("tells each reason in a sentence", () => {
+    expect(CONTINUE_CONFLICT_TEXTS).toEqual({
+      not_continuable: "この項目は今、続けられません。",
+      input_request_changed:
+        "入力待ちの中身が変わりました。もう一度確かめてください。",
     });
   });
 });

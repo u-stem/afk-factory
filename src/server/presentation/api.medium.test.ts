@@ -14,6 +14,7 @@ import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retr
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
+import { createContinueWorkItem } from "@/server/application/continue-work-item";
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
@@ -492,6 +493,15 @@ beforeEach(() => {
       clock: systemClock,
       onMayStart: () => {},
     }),
+    continueWorkItem: createContinueWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      inputRequests: createSqliteInputRequestRepository(db),
+      git: HELD_GIT,
+      dirs: { runs: "/data/runs" },
+      clock: systemClock,
+      onMayStart: () => {},
+    }),
   });
 });
 
@@ -638,6 +648,7 @@ describe("assembled API", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAt: null,
         confirmRunId: null,
@@ -2402,5 +2413,157 @@ describe("assembled pull request conflict API", () => {
     expect(await get(`/api/work-items/${id}`)).toMatchObject({
       pullRequestConflicting: false,
     });
+  });
+});
+
+describe("assembled continue API", () => {
+  // 入力待ちの項目と、その開いた止まりを作る。
+  async function addParkedItem(): Promise<{ id: string; requestId: string }> {
+    const id = await addRunningItem();
+    const requestId = crypto.randomUUID();
+    const at = new Date("2026-12-10T09:00:00.000Z");
+    createSqliteWorkItemRepository(db).parkForInput({
+      request: {
+        id: requestId,
+        workItemId: id,
+        runId: "run-1",
+        failureKind: "checks_failed",
+        facts: {
+          failedCheck: "test",
+          fixCount: 2,
+          fixLimit: 2,
+          activeMs: 1000,
+          costUsd: 0.5,
+          headSha: null,
+          changes: null,
+          uncommitted: null,
+          reviewFlags: null,
+        },
+        agentMessage: null,
+        agentMessageTruncated: false,
+        askedAt: at,
+      },
+      change: {
+        at,
+        actor: "factory",
+        reason: "checks_failed",
+        runId: "run-1",
+        run: { result: "failed", failureKind: "checks_failed", finishedAt: at },
+      },
+    });
+    return { id, requestId };
+  }
+
+  function sendContinue(id: string, body: unknown) {
+    return api.request(`/api/work-items/${id}/continue`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  test("tells the id of the open stop in the item, as one that waits for an answer", async () => {
+    const { id, requestId } = await addParkedItem();
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "awaiting_input",
+      inputRequest: { id: requestId, state: "unanswered" },
+    });
+  });
+
+  test("takes the note and keeps the item waiting until the run starts", async () => {
+    const { id, requestId } = await addParkedItem();
+
+    const response = await sendContinue(id, {
+      inputRequestId: requestId,
+      note: "Use the second option.",
+    });
+
+    expect([response.status, await get(`/api/work-items/${id}`)]).toEqual([
+      204,
+      expect.objectContaining({
+        status: "awaiting_input",
+        inputRequest: { id: requestId, state: "queued" },
+      }),
+    ]);
+  });
+
+  test("stores the note on the stop without the spaces around it", async () => {
+    const { id, requestId } = await addParkedItem();
+
+    await sendContinue(id, {
+      inputRequestId: requestId,
+      note: "  Use the second option.  ",
+    });
+
+    expect(createSqliteInputRequestRepository(db).findOpen(id)?.note).toBe(
+      "Use the second option.",
+    );
+  });
+
+  test("answers 409 not_continuable for the second answer", async () => {
+    const { id, requestId } = await addParkedItem();
+    await sendContinue(id, { inputRequestId: requestId, note: "" });
+
+    const response = await sendContinue(id, {
+      inputRequestId: requestId,
+      note: "again",
+    });
+
+    expect([response.status, await response.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "not_continuable" },
+    ]);
+  });
+
+  test("answers 409 input_request_changed for a stop that the person did not see", async () => {
+    const { id } = await addParkedItem();
+
+    const response = await sendContinue(id, {
+      inputRequestId: crypto.randomUUID(),
+      note: "",
+    });
+
+    expect([response.status, await response.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "input_request_changed" },
+    ]);
+  });
+
+  test("answers 409 not_continuable for an item that does not wait for input", async () => {
+    const id = await addRunningItem();
+
+    const response = await sendContinue(id, {
+      inputRequestId: crypto.randomUUID(),
+      note: "",
+    });
+
+    expect([response.status, await response.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "not_continuable" },
+    ]);
+  });
+
+  test("answers 400 with the field of a note over the limit", async () => {
+    const { id, requestId } = await addParkedItem();
+
+    const response = await sendContinue(id, {
+      inputRequestId: requestId,
+      note: "a".repeat(10_001),
+    });
+
+    expect([response.status, await response.json()]).toEqual([
+      400,
+      { errors: [{ field: "note", code: "too_long", max: 10_000 }] },
+    ]);
+  });
+
+  test("answers 404 for an item that is gone", async () => {
+    const response = await sendContinue(crypto.randomUUID(), {
+      inputRequestId: crypto.randomUUID(),
+      note: "",
+    });
+
+    expect(response.status).toBe(404);
   });
 });

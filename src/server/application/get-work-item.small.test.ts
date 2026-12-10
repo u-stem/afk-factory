@@ -182,6 +182,8 @@ function setUp(
     >;
     /** 項目に、開いた入力待ちの止まりがあるか。 */
     openStop?: boolean;
+    /** 開いた止まりに、人が答えた時刻。省くと、答えていない。 */
+    answeredAt?: Date;
   } = {},
 ) {
   const repository: WorkItemRepository = {
@@ -235,7 +237,10 @@ function setUp(
       ],
     },
     inputRequests: {
-      findOpen: () => (intake.openStop === true ? OPEN_STOP : undefined),
+      findOpen: () =>
+        intake.openStop === true
+          ? { ...OPEN_STOP, answeredAt: intake.answeredAt ?? null }
+          : undefined,
     },
     changeRequests: {
       findQueued: () => queued,
@@ -270,6 +275,7 @@ describe("createGetWorkItem", () => {
       configIssues: null,
       extensionIssues: null,
       canceledMidRun: false,
+      inputRequest: null,
       commentIntake: null,
       commentIntakeResumesAtMs: null,
       confirmRunId: null,
@@ -391,6 +397,54 @@ describe("createGetWorkItem", () => {
     );
 
     expect(getWorkItem("id-1")?.canceledMidRun).toBe(true);
+  });
+
+  test("gives the open stop of an item that waits for input, as one that waits for an answer", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "awaiting_input" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      { openStop: true },
+    );
+
+    expect(getWorkItem("id-1")?.inputRequest).toEqual({
+      id: "input-1",
+      state: "unanswered",
+    });
+  });
+
+  test("gives the open stop that a person answered, as one that waits for a slot", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "awaiting_input" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      { openStop: true, answeredAt: new Date("2026-12-03T00:00:00.000Z") },
+    );
+
+    expect(getWorkItem("id-1")?.inputRequest?.state).toBe("queued");
+  });
+
+  test("gives no stop for an item that does not wait for input", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "canceled" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      { openStop: true },
+    );
+
+    expect(getWorkItem("id-1")?.inputRequest).toBeNull();
+  });
+
+  test("gives no stop for an item that waits for input but has no open stop", () => {
+    const getWorkItem = setUp({ ...ITEM, status: "awaiting_input" });
+
+    expect(getWorkItem("id-1")?.inputRequest).toBeNull();
   });
 
   test.each<[string, RunResult | null, boolean]>([

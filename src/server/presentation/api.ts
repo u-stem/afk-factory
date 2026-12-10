@@ -13,6 +13,7 @@ import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { ClearProductExtension } from "@/server/application/clear-product-extension";
 import type { CloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import type { ConfirmWorkItem } from "@/server/application/confirm-work-item";
+import type { ContinueWorkItem } from "@/server/application/continue-work-item";
 import type { CreateExtensionRepository } from "@/server/application/create-extension-repository";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
@@ -127,6 +128,7 @@ export type ApiUseCases = {
   readonly retryWorkItem: RetryWorkItem;
   readonly closeAndRetryWorkItem: CloseAndRetryWorkItem;
   readonly confirmWorkItem: ConfirmWorkItem;
+  readonly continueWorkItem: ContinueWorkItem;
   readonly pauseWorkItem: PauseWorkItem;
   readonly holdWorkItem: HoldWorkItem;
   readonly releaseWorkItem: ReleaseWorkItem;
@@ -252,6 +254,13 @@ const closeAndRetryBody = z.strictObject({
 
 // 「完了にする」の本文。人が見た結果の実行の ID は必須である。最新の実行と違えば、サーバーは断る。余計な項目を持つ本文は断る。
 const confirmBody = z.strictObject({ runId: entityId });
+
+// 「続ける」の本文。画面が見せた止まりの ID は必須で、今の止まりと違えば、サーバーは断る。余計な項目を持つ本文は断る。
+// 補足は、省けない文字列である。補足なしで続けるときは、空の文字列を送る。空白だけの文も、補足なしとして扱う。上限は domain が見る。
+const continueBody = z.strictObject({
+  inputRequestId: entityId,
+  note: z.string(),
+});
 
 // 実行の値を変える本文。今変えられるのは、PR を閉じた理由だけである。値は domain の一覧から作る。余計な項目を持つ本文は断る。
 const runChangeBody = z.strictObject({ closeReason: z.enum(CLOSE_REASONS) });
@@ -495,6 +504,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     configIssues: item.configIssues,
     extensionIssues: item.extensionIssues,
     canceledMidRun: item.canceledMidRun,
+    // 開いた入力待ちの止まり。画面と CLI が、「続ける」に添える止まりの ID と、答えたかを読む。MCP の入口には出さない(「続ける」を渡していないため)。
+    inputRequest: item.inputRequest,
     // GitHub のコメントの受け取りの状態。画面が、止めている理由を出す。MCP の入口には出さない。
     commentIntake: item.commentIntake,
     // 受け取りが、回数の上限で待っているときの、再開の時刻。画面と CLI が、待っていることを出す。MCP の入口には出さない。
@@ -1224,6 +1235,25 @@ export function createApi(useCases: ApiUseCases) {
         });
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/continue",
+      pathParams(idPath),
+      jsonBody(continueBody),
+      async (c) => {
+        const result = await useCases.continueWorkItem(
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        if (result.reason === "invalid") {
+          // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
+          const errors: readonly ApiFieldError[] = result.errors;
+          return c.json({ errors }, 400);
+        }
         return c.json(conflict(result.reason), 409);
       },
     )

@@ -65,6 +65,7 @@ const DETAIL: WorkItemDetail = {
   configIssues: null,
   extensionIssues: null,
   canceledMidRun: false,
+  inputRequest: null,
   commentIntake: null,
   commentIntakeResumesAtMs: null,
   confirmRunId: null,
@@ -980,6 +981,12 @@ describe("tools/list", () => {
     const names = (await listTools()).map((tool) => tool.name);
 
     expect(names).not.toContain("set_auto_run");
+  });
+
+  test("offers no tool that continues an item that waits for input", async () => {
+    const names = (await listTools()).map((tool) => tool.name);
+
+    expect(names.filter((name) => name.includes("continue"))).toEqual([]);
   });
 
   test.each([

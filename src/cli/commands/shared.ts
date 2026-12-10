@@ -130,6 +130,13 @@ const CONTENT_INPUT: TextInput = {
   noun: "修正依頼の内容",
 };
 
+// 入力待ちの項目に渡す補足を渡す、オプションの名前と呼び名。
+const NOTE_INPUT: TextInput = {
+  text: "note",
+  file: "note-file",
+  noun: "補足",
+};
+
 /**
  * 長い文を、オプションの文か、ファイル(`-` なら標準入力)から読む。
  *
@@ -211,6 +218,21 @@ export function readContent(
   context: Context,
 ): Promise<string | undefined> {
   return readText(args, context, CONTENT_INPUT);
+}
+
+/**
+ * 入力待ちの項目に渡す補足を読む。`--note` の文か、`--note-file` のファイル(`-` なら標準入力)から読む。
+ *
+ * @param args 解いた引数。
+ * @param context 呼び出しの文脈。
+ * @returns 補足。どちらも付いていなければ undefined。
+ * @throws {CliError} 両方が付いているとき(使い方の誤り)、ファイルを読めないとき、大きすぎるとき。
+ */
+export function readNote(
+  args: ParsedArgs,
+  context: Context,
+): Promise<string | undefined> {
+  return readText(args, context, NOTE_INPUT);
 }
 
 /**

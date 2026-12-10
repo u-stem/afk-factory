@@ -23,6 +23,7 @@ import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retr
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
+import { createContinueWorkItem } from "@/server/application/continue-work-item";
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
@@ -900,6 +901,16 @@ const apiUseCases: ApiUseCases = {
     workItems: repository,
     runs: runRepository,
     clock: systemClock,
+  }),
+  // 人が補足を渡したときだけ、入力待ちの項目を続ける。MCP の入口には渡さない。
+  continueWorkItem: createContinueWorkItem({
+    workItems: repository,
+    runs: runRepository,
+    inputRequests: inputRequestRepository,
+    git,
+    dirs,
+    clock: systemClock,
+    onMayStart: startSoon,
   }),
   holdWorkItem: createHoldWorkItem({
     workItems: repository,

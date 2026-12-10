@@ -212,6 +212,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
     confirmWorkItem: () => ({ ok: true }),
+    continueWorkItem: async () => ({ ok: true }),
     closeAndRetryWorkItem: async () => ({ ok: true }),
     pauseWorkItem: () => ({ ok: true }),
     holdWorkItem: () => ({ ok: true }),
@@ -707,6 +708,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: true,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -737,6 +739,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: true,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAt: null,
         confirmRunId: null,
@@ -765,6 +768,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: "run-9",
@@ -803,6 +807,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: "active",
         commentIntakeResumesAtMs: UPDATED_AT.getTime(),
         confirmRunId: null,
@@ -839,6 +844,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -873,6 +879,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -907,6 +914,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -950,6 +958,7 @@ describe("GET /api/work-items/:id", () => {
         },
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -999,6 +1008,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -4296,6 +4306,107 @@ describe("POST /api/work-items/:id/confirm", () => {
   });
 });
 
+describe("POST /api/work-items/:id/continue", () => {
+  const PATH = `/api/work-items/${ID}/continue`;
+  const REQUEST_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03e";
+  const BODY = JSON.stringify({
+    inputRequestId: REQUEST_ID,
+    note: "Use the second option.",
+  });
+
+  test("returns 204 after it takes the note", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post(BODY))).toBe(204);
+  });
+
+  test("passes the id, the stop that the person saw and the note to the use case", async () => {
+    const calls: unknown[] = [];
+    const useCases = fakeUseCases({
+      continueWorkItem: async (id, input) => {
+        calls.push([id, input]);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post(BODY));
+
+    expect(calls).toEqual([
+      [ID, { inputRequestId: REQUEST_ID, note: "Use the second option." }],
+    ]);
+  });
+
+  test("takes an empty note", async () => {
+    const body = JSON.stringify({ inputRequestId: REQUEST_ID, note: "" });
+
+    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(204);
+  });
+
+  test("returns 404 for an unknown item", async () => {
+    const useCases = fakeUseCases({
+      continueWorkItem: async () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test("returns the field errors of the note as 400", async () => {
+    const useCases = fakeUseCases({
+      continueWorkItem: async () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "note", code: "too_long", max: 10_000 }],
+      }),
+    });
+
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
+      status: 400,
+      body: { errors: [{ field: "note", code: "too_long", max: 10_000 }] },
+    });
+  });
+
+  test.each(["not_continuable", "input_request_changed"] as const)(
+    "returns 409 with the reason (%s)",
+    async (reason) => {
+      const useCases = fakeUseCases({
+        continueWorkItem: async () => ({ ok: false, reason }),
+      });
+
+      expect(await send(useCases, PATH, post(BODY))).toEqual({
+        status: 409,
+        body: { error: "Conflict", reason },
+      });
+    },
+  );
+
+  test.each([
+    ["no keys", "{}"],
+    ["no note", JSON.stringify({ inputRequestId: REQUEST_ID })],
+    ["no stop", JSON.stringify({ note: "x" })],
+    [
+      "a stop that is not an id",
+      JSON.stringify({ inputRequestId: "request-1", note: "x" }),
+    ],
+    [
+      "a note that is not a string",
+      JSON.stringify({ inputRequestId: REQUEST_ID, note: 1 }),
+    ],
+    [
+      "an extra key",
+      JSON.stringify({ inputRequestId: REQUEST_ID, note: "x", force: true }),
+    ],
+  ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
+    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
+
+  test("returns 404 for an id that is not a UUID", async () => {
+    const path = "/api/work-items/not-a-uuid/continue";
+
+    expect(await statusOf(fakeUseCases(), path, post(BODY))).toBe(404);
+  });
+});
+
 // 状態を変える操作の経路。断られたときと、項目がないときの、ユースケースの差し替え。4つ目は、断られたときに本文へ載る理由。
 const ACTION_ROUTES: readonly [
   string,
@@ -4983,6 +5094,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -5062,6 +5174,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,

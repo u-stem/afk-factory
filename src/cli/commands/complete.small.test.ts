@@ -191,6 +191,33 @@ describe("afkctl __complete", () => {
     });
   });
 
+  describe("the items that wait for input", () => {
+    test("lists only the items that wait for input", async () => {
+      const result = await cli(["__complete", "awaiting-input-item"], {
+        "GET /api/work-items": json({
+          items: [
+            summary({
+              number: 4,
+              title: "入力待ち",
+              status: "awaiting_input",
+            }),
+            summary({ number: 5, title: "失敗", status: "failed" }),
+          ],
+          doneCount: 0,
+          doneCountByProduct: {},
+        }),
+      });
+
+      expect(result.stdout).toBe("4\t入力待ち\n");
+    });
+
+    test("completes continue with the kind awaiting-input-item", () => {
+      const command = COMMANDS.find((each) => each.name === "continue");
+
+      expect(command?.positionals[0]?.candidates).toBe("awaiting-input-item");
+    });
+  });
+
   test("prints nothing for a kind it does not know", async () => {
     const result = await cli(["__complete", "other"], ROUTES);
 

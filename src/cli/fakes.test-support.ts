@@ -210,6 +210,7 @@ export function detail(
     configIssues: null,
     extensionIssues: null,
     canceledMidRun: false,
+    inputRequest: null,
     commentIntake: null,
     commentIntakeResumesAt: null,
     confirmRunId: null,

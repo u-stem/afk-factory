@@ -37,6 +37,8 @@ const REASONS = {
     "Closing a pull request is an outward action on the GitHub account of the user. An agent must not do it, so only a human can choose it, on the screen or at the terminal.",
   human_request:
     "A change request counts as the work of a human in the headline numbers. An agent that could file it would count itself as a human.",
+  human_input:
+    "Giving the answer to go on to a stop that waits for input is the user's own judgement. An agent that could give it would answer its own stops, clear the cap of the review backlog by itself, and count itself as a human in the headline numbers.",
   human_confirmation:
     "Confirming the result of an investigation is the user's own check. An agent that could confirm would clear the cap of unread results (5) by itself, and the user would never read them.",
 } as const;
@@ -98,6 +100,9 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
 
   // 調査の結果を、人が確かめて完了にする。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/confirm": { cli: true, mcp: "human_confirmation" },
+
+  // 入力待ちの項目に、補足を渡して続ける。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
+  "POST /work-items/:id/continue": { cli: true, mcp: "human_input" },
 
   // 修正依頼。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/change-request": { cli: true, mcp: "human_request" },
@@ -172,6 +177,7 @@ const API_USE_CASES: ApiUseCases = {
   retryWorkItem: unused,
   closeAndRetryWorkItem: unused,
   confirmWorkItem: unused,
+  continueWorkItem: unused,
   pauseWorkItem: unused,
   holdWorkItem: unused,
   releaseWorkItem: unused,
@@ -277,6 +283,7 @@ const CALLS: Readonly<{
     Promise.all(Object.values(ACTS).map((call) => ignoreFailure(call(api)))),
   closeAndRetry: (api) => api.closeAndRetry(ID, "approach", 7),
   confirm: (api) => api.confirm(ID, ID),
+  continueWorkItem: (api) => api.continueWorkItem(ID, ID, "Use the second."),
   requestChanges: (api) => api.requestChanges(ID, "Rename the helper."),
   withdrawChangeRequest: (api) => api.withdrawChangeRequest(ID),
   resolveConflict: (api) => api.resolveConflict(ID),

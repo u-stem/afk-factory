@@ -78,6 +78,8 @@ async function linesOf(kind: string, context: Context): Promise<string[]> {
       return retryableLines(context);
     case "in-review-item":
       return (await unfinishedItems(context, ["in_review"])).map(itemLine);
+    case "awaiting-input-item":
+      return (await unfinishedItems(context, ["awaiting_input"])).map(itemLine);
     case "product":
       return productLines(context);
     default:

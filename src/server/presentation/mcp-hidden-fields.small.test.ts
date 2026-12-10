@@ -110,6 +110,7 @@ const DETAIL: WorkItemDetail = {
   configIssues: null,
   extensionIssues: null,
   canceledMidRun: false,
+  inputRequest: null,
   commentIntake: null,
   commentIntakeResumesAtMs: null,
   confirmRunId: null,
@@ -193,6 +194,8 @@ const CASES: readonly Case[] = [
         "The run the user saw when confirming an investigation; the MCP entry has no confirm operation (docs/development/entries.md).",
       pullRequestConflicting:
         "A hint for the notice on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
+      inputRequest:
+        "The stop that the user answers to go on, with its id; the MCP entry has no continue operation (docs/development/entries.md).",
     },
   },
   {

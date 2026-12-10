@@ -1,0 +1,86 @@
+import { type CommandSpec, type ParsedArgs, takeOne } from "@/cli/command";
+import {
+  fieldErrorsFailure,
+  itemNotFound,
+  readNote,
+} from "@/cli/commands/shared";
+import { advise, type Context, println } from "@/cli/context";
+import { failure } from "@/cli/errors";
+import { toSafe } from "@/cli/lib/safe";
+import { createItemResolver, nameOf } from "@/cli/resolve";
+import { CONTINUE_CONFLICT_TEXTS } from "@/shared/action-conflict-text";
+import { STATUS_LABELS } from "@/shared/work-item-labels";
+
+async function run(args: ParsedArgs, context: Context): Promise<void> {
+  const ref = takeOne(continueCommand, args.positionals);
+  // 補足は、サーバーを呼ぶ前に読む。読めなければ、何も送らずに終える。
+  const note = (await readNote(args, context)) ?? "";
+  const item = await createItemResolver(context.api).resolve(ref);
+  const detail = await context.api.getWorkItem(item.id);
+  if (detail === undefined) throw itemNotFound();
+  // 詳細が見せた止まりを送る。サーバーが、今の止まりと突き合わせる。
+  const request = detail.inputRequest;
+  if (request === null) {
+    throw failure(
+      CONTINUE_CONFLICT_TEXTS.not_continuable,
+      `今の状態: ${STATUS_LABELS[detail.status]}`,
+    );
+  }
+  if (request.state === "queued") {
+    throw failure(
+      CONTINUE_CONFLICT_TEXTS.not_continuable,
+      "補足は受け取り済みです。実行の枠が空くと、続きを始めます。",
+    );
+  }
+  const result = await context.api.continueWorkItem(item.id, request.id, note);
+  switch (result.kind) {
+    case "not_found":
+      throw itemNotFound();
+    case "invalid":
+      throw fieldErrorsFailure(toSafe(result.errors));
+    case "conflict":
+      throw failure(
+        CONTINUE_CONFLICT_TEXTS[result.reason],
+        result.reason === "input_request_changed"
+          ? `何も変えていません。afkctl show ${item.number} で、今の止まりを読んでください。`
+          : `今の状態: ${STATUS_LABELS[detail.status]}`,
+      );
+    case "ok":
+      println(
+        context,
+        note.trim() === ""
+          ? `${nameOf(item)}を、補足なしで続けます。`
+          : `${nameOf(item)}に補足を渡しました。`,
+      );
+      advise(context, "実行の枠が空くと、続きを始めます。");
+  }
+}
+
+/** 入力待ちの項目に、補足を渡して続けるコマンド。 */
+export const continueCommand: CommandSpec = {
+  name: "continue",
+  group: "状態を変える",
+  summary: "入力待ちの項目に、補足を渡して続ける",
+  positionals: [{ name: "項目", candidates: "awaiting-input-item" }],
+  options: {
+    note: {
+      type: "string",
+      value: "文",
+      description: "エージェントに渡す補足。- で始まる文は = でつなぐ",
+    },
+    "note-file": {
+      type: "string",
+      value: "パス",
+      description: "補足を読むファイル。- なら標準入力から読む",
+      candidates: "file",
+    },
+  },
+  examples: [
+    [
+      'afkctl continue 16 --note "検証は npm run test:ci で流す"',
+      "補足を渡して、枠が空いたら続きを始める",
+    ],
+    ["afkctl continue 16", "補足なしで続ける"],
+  ],
+  run,
+};
