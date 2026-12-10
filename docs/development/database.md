@@ -164,46 +164,47 @@
 
 ### runs
 
-| 列                     | 型      | 意味                                                                                    |
-| ---------------------- | ------- | --------------------------------------------------------------------------------------- |
-| `id`                   | text    | 主キー。NOT NULL                                                                        |
-| `work_item_id`         | text    | 実行した作業項目。NOT NULL。`work_items.id` への外部キー                                |
-| `attempt`              | integer | 同じ作業項目の何回目の実行か。NOT NULL。1 から数える                                    |
-| `repository`           | text    | 実行したリポジトリの正式な表記（`owner/name`）。NOT NULL                                |
-| `branch`               | text    | 実行が使ったブランチ。NOT NULL。複製と origin で空いている名前を選ぶ                    |
-| `start_sha`            | text    | 作業を始める前のコミット。NULL ならまだ決まっていない                                   |
-| `phase`                | text    | 今の段階。NOT NULL                                                                      |
-| `fix_count`            | integer | 検証の失敗を直した回数。NOT NULL                                                        |
-| `result`               | text    | 結果。NOT NULL。動いている間は `running`                                                |
-| `failure_kind`         | text    | 失敗した理由の種類。NULL なら失敗していない                                             |
-| `failure_detail`       | text    | 失敗の詳細。成功した実行では、PR を作った後に起きたことの注記。NULL ならない            |
-| `failed_check`         | text    | 最後の検証で通らなかった検証の名前。NULL なら通ったか、検証の前                         |
-| `started_at`           | integer | 始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                    |
-| `finished_at`          | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                   |
-| `active_ms`            | integer | 実行が動いていた時間（ミリ秒）。setup と checks のコマンドの時間を含む。NOT NULL        |
-| `cost_usd`             | real    | 最後に知らされた、セッションの費用の合計（米ドル）。NOT NULL                            |
-| `session_id`           | text    | エージェントのセッションの ID。`system/init` を受けた時点で書く。NULL ならない          |
-| `pr_number`            | integer | 作った PR の番号。NULL ならない                                                         |
-| `pr_url`               | text    | 作った PR の URL。NULL ならない                                                         |
-| `extensions`           | text    | 本体と拡張の記録の JSON 文字列。NULL ならない。保存先は中身を読まない                   |
-| `pause_reason`         | text    | 一時停止の理由。NULL なら一時停止していない                                             |
-| `paused_at`            | integer | 一時停止した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら一時停止していない           |
-| `resume_at`            | integer | 利用の上限が解ける時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら知らされていない       |
-| `resume_requested_at`  | integer | 利用者が「再開」を押した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら押していない     |
-| `paused_ms`            | integer | 一時停止していた時間の合計（ミリ秒）。NOT NULL。既定値 0                                |
-| `default_branch`       | text    | 実行の前に知った、PR の向き先（既定のブランチ）。NULL なら、知らない                    |
-| `held_sha`             | text    | CI のファイルの変更で止めたコミット（検証したコミット）。NULL なら止めたことがない      |
-| `held_at`              | integer | 止めた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら止めたことがない                   |
-| `push_allowed_sha`     | text    | 人が「承認して進める」を押したコミット。NULL なら承認していない                         |
-| `push_allowed_at`      | integer | 人が承認した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら承認していない               |
-| `close_reason`         | text    | PR をマージせずに閉じた理由。NULL ならまだ選んでいないか、PR を閉じていない             |
-| `human_commit_count`   | integer | PR に人が足したコミットの数。NULL なら数えていないか、数えられなかった                  |
-| `origin_run_id`        | text    | 修正の実行が指す、PR を作った実行。`runs.id` への外部キー。NULL なら PR を作る実行      |
-| `base_sha`             | text    | 修正の実行が、始めたときの PR の先頭。NULL なら PR を作る実行か、まだ決まっていない     |
-| `pushed_sha`           | text    | この実行が push したコミット。NULL なら push していない                                 |
-| `extension_repository` | text    | 着手のときに結んでいた拡張リポジトリの `owner/name`。NULL なら結んでいない              |
-| `extension_sha`        | text    | 着手の前の確かめが判定した、拡張リポジトリの既定のブランチの先頭。NULL なら結んでいない |
-| `report`               | text    | 調査報告の JSON 文字列。NULL なら、調査報告を残していない                               |
+| 列                     | 型      | 意味                                                                                                                          |
+| ---------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `id`                   | text    | 主キー。NOT NULL                                                                                                              |
+| `work_item_id`         | text    | 実行した作業項目。NOT NULL。`work_items.id` への外部キー                                                                      |
+| `attempt`              | integer | 同じ作業項目の何回目の実行か。NOT NULL。1 から数える                                                                          |
+| `repository`           | text    | 実行したリポジトリの正式な表記（`owner/name`）。NOT NULL                                                                      |
+| `branch`               | text    | 実行が使ったブランチ。NOT NULL。複製と origin で空いている名前を選ぶ                                                          |
+| `start_sha`            | text    | 作業を始める前のコミット。NULL ならまだ決まっていない                                                                         |
+| `phase`                | text    | 今の段階。NOT NULL                                                                                                            |
+| `fix_count`            | integer | 検証の失敗を直した回数。NOT NULL                                                                                              |
+| `result`               | text    | 結果。NOT NULL。動いている間は `running`                                                                                      |
+| `failure_kind`         | text    | 失敗した理由の種類。NULL なら失敗していない                                                                                   |
+| `failure_detail`       | text    | 失敗の詳細。成功した実行では、PR を作った後に起きたことの注記。NULL ならない                                                  |
+| `failed_check`         | text    | 最後の検証で通らなかった検証の名前。NULL なら通ったか、検証の前                                                               |
+| `started_at`           | integer | 始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                          |
+| `finished_at`          | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                         |
+| `active_ms`            | integer | 実行が動いていた時間（ミリ秒）。setup と checks のコマンドの時間を含む。NOT NULL                                              |
+| `cost_usd`             | real    | 最後に知らされた、セッションの費用の合計（米ドル）。NOT NULL                                                                  |
+| `session_id`           | text    | エージェントのセッションの ID。`system/init` を受けた時点で書く。NULL ならない                                                |
+| `pr_number`            | integer | 作った PR の番号。NULL ならない                                                                                               |
+| `pr_url`               | text    | 作った PR の URL。NULL ならない                                                                                               |
+| `extensions`           | text    | 本体と拡張の記録の JSON 文字列。NULL ならない。保存先は中身を読まない                                                         |
+| `pause_reason`         | text    | 一時停止の理由。NULL なら一時停止していない                                                                                   |
+| `paused_at`            | integer | 一時停止した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら一時停止していない                                                 |
+| `resume_at`            | integer | 利用の上限が解ける時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら知らされていない                                             |
+| `resume_requested_at`  | integer | 利用者が「再開」を押した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら押していない                                           |
+| `paused_ms`            | integer | 一時停止していた時間の合計（ミリ秒）。NOT NULL。既定値 0                                                                      |
+| `default_branch`       | text    | 実行の前に知った、PR の向き先（既定のブランチ）。NULL なら、知らない                                                          |
+| `held_sha`             | text    | CI のファイルの変更で止めたコミット（検証したコミット）。NULL なら止めたことがない                                            |
+| `held_at`              | integer | 止めた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら止めたことがない                                                         |
+| `push_allowed_sha`     | text    | 人が「承認して進める」を押したコミット。NULL なら承認していない                                                               |
+| `push_allowed_at`      | integer | 人が承認した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら承認していない                                                     |
+| `close_reason`         | text    | PR をマージせずに閉じた理由。NULL ならまだ選んでいないか、PR を閉じていない                                                   |
+| `human_commit_count`   | integer | PR に人が足したコミットの数。NULL なら数えていないか、数えられなかった                                                        |
+| `origin_run_id`        | text    | 修正の実行が指す、PR を作った実行。`runs.id` への外部キー。NULL なら PR を作る実行                                            |
+| `base_sha`             | text    | 修正の実行が、始めたときの PR の先頭。NULL なら PR を作る実行か、まだ決まっていない                                           |
+| `target_sha`           | text    | 修正の実行が、準備のときに知った、既定のブランチの先頭。NULL なら PR を作る実行か、まだ決まっていないか、この列を足す前の実行 |
+| `pushed_sha`           | text    | この実行が push したコミット。NULL なら push していない                                                                       |
+| `extension_repository` | text    | 着手のときに結んでいた拡張リポジトリの `owner/name`。NULL なら結んでいない                                                    |
+| `extension_sha`        | text    | 着手の前の確かめが判定した、拡張リポジトリの既定のブランチの先頭。NULL なら結んでいない                                       |
+| `report`               | text    | 調査報告の JSON 文字列。NULL なら、調査報告を残していない                                                                     |
 
 - 実行のたびに、1 行を足す
   - 作業項目を完全に消すときは、その項目の `runs` も消す（消す順は「削除」を参照）
@@ -255,6 +256,12 @@
   - `fix_count`、`cost_usd`、`active_ms` などは、修正の実行ごとに持つ
   - `base_sha` は、準備のときに書く
     - 検証、秘密の値の走査、CI のファイルの検出、残す差分の起点になる
+  - `target_sha` は、準備のときに `base_sha` と一緒に書く
+    - ファクトリー自身の fetch の結果から読んだ、既定のブランチの先頭である
+    - 複製の参照からは読まない
+    - 値は、実行ごとに、その準備の時点のものである
+    - PR の基点を決めるのに使う（[pipeline.md](../factory/pipeline.md) の「修正の実行の準備」）
+    - NULL のときは、着手のコミットを PR の基点にする
   - PR の結果（マージ、閉じる）、`human_commit_count`、`close_reason` は、PR を作った実行に残す
     - PR の状態を取り込む読み出し（`listInReview`）は、修正の実行を返さない
 - `pushed_sha` は、成功で終えた実行が、push したコミットを書く

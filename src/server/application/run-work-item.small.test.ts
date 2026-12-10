@@ -108,6 +108,7 @@ const RUN: Run = {
   pushedSha: null,
   report: null,
   reportUnreadable: false,
+  targetSha: null,
 };
 
 const NONCE = "0190-nonce";

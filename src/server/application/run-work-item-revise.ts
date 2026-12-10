@@ -136,7 +136,7 @@ export async function prepareRevision(
     );
   }
   stop.check();
-  deps.runs.update(run.id, { baseSha: head });
+  deps.runs.update(run.id, { baseSha: head, targetSha: synced.sha });
   flow.workspace.current = { worktree, base: head };
   const usage = createRunUsage(deps, {
     run,

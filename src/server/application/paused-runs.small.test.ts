@@ -54,6 +54,7 @@ function pausedRun(id: string, workItemId: string): Run {
     pushedSha: null,
     report: null,
     reportUnreadable: false,
+    targetSha: null,
   };
 }
 

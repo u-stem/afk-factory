@@ -95,6 +95,7 @@ function runAt(now: Date): Run {
     pushedSha: null,
     report: null,
     reportUnreadable: false,
+    targetSha: null,
   };
 }
 

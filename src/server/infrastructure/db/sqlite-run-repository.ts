@@ -81,6 +81,7 @@ const RUN_COLUMNS = {
   humanCommitCount: runs.humanCommitCount,
   originRunId: runs.originRunId,
   baseSha: runs.baseSha,
+  targetSha: runs.targetSha,
   pushedSha: runs.pushedSha,
   extensionRepository: runs.extensionRepository,
   extensionSha: runs.extensionSha,

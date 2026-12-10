@@ -129,6 +129,7 @@ describe("createSqliteRunRepository", () => {
       pushedSha: null,
       report: null,
       reportUnreadable: false,
+      targetSha: null,
     });
   });
 
@@ -387,6 +388,7 @@ describe("createSqliteRunRepository", () => {
       pushedSha: null,
       report: null,
       reportUnreadable: false,
+      targetSha: null,
     });
   });
 
@@ -581,6 +583,16 @@ describe("createSqliteRunRepository", () => {
       originRunId: "run-1",
       baseSha: "b".repeat(40),
     });
+  });
+
+  test("reads back the tip of the default branch recorded on a revision run", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    repository.update("run-1", { targetSha: "e".repeat(40) });
+
+    expect(repository.findById("run-1")?.targetSha).toBe("e".repeat(40));
   });
 
   test("tells the kind of the work item of a run in review", () => {

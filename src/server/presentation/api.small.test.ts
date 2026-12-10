@@ -80,6 +80,7 @@ const RUNNING_RUN: Run = {
   pushedSha: null,
   report: null,
   reportUnreadable: false,
+  targetSha: null,
 };
 
 // 実行のタブに並べる形の、進行中の実行。PR はまだない。

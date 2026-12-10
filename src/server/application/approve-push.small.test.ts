@@ -52,6 +52,7 @@ const HELD: Run = {
   pushedSha: null,
   report: null,
   reportUnreadable: false,
+  targetSha: null,
 };
 
 const NOW = new Date("2026-12-06T09:10:00.000Z");

@@ -787,6 +787,14 @@ describe("a revision run", () => {
       expect(world.latest().baseSha).toBe(REMOTE_HEAD);
     });
 
+    test("writes the tip of the default branch that the sync read as the target of the run", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.latest().targetSha).toBe("e".repeat(40));
+    });
+
     test("runs the setup commands again before the agent", async () => {
       const world = setUp();
 

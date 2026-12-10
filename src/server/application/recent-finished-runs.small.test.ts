@@ -50,6 +50,7 @@ function run(id: string): Run {
     pushedSha: null,
     report: null,
     reportUnreadable: false,
+    targetSha: null,
   };
 }
 
