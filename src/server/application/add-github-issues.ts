@@ -8,6 +8,7 @@ import type {
 } from "@/server/application/ports/issue-intake-store";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import {
   cleanIssueText,
   declineReasonOfErrors,
@@ -21,11 +22,7 @@ import {
   shouldJudgeIssue,
   type UnreadableIssue,
 } from "@/server/domain/issue-intake";
-import {
-  createWorkItem,
-  DEFAULT_WORK_ITEM_KIND,
-  validateWorkItemInput,
-} from "@/server/domain/work-item";
+import { DEFAULT_WORK_ITEM_KIND } from "@/server/domain/work-item";
 
 export type AddGithubIssues = () => Promise<void>;
 
@@ -48,7 +45,7 @@ type Candidate = {
  * 4. 読んだ Issue のうち、まだ決めていない Issue と、断って、その後にラベルを付け直した Issue(`shouldJudgeIssue`)だけを、確かめる
  *    ラベルを付け直したかは、Issue に付いている、使うどのラベルでもよい(`newestLabelTime`)
  * 5. Issue ごとに、付いている使うラベルを、ラベルごとに確かめ、行き先を決める(`judgeIssue`)。足せるラベルがなければ、断った理由を記録する
- * 6. タイトルと本文から、描画で見えない文を除き(`cleanIssueText`)、作業項目の決まりに合うかを、画面や MCP の入口と同じ関数で確かめる(`validateWorkItemInput`)。合わなければ、理由を記録する
+ * 6. タイトルと本文から、描画で見えない文を除き(`cleanIssueText`)、作業項目の決まりに合うかを、画面や MCP の入口と同じ道具で確かめる(`createWorkItemAssembler`)。合わなければ、理由を記録する
  * 7. 終わっていない、Issue から足した作業項目が上限(`ISSUE_OPEN_ITEM_LIMIT`)に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる
  * 8. 作業項目と記録を、1つのトランザクションで書く(`IssueIntakeStore.addItem`)
  *
@@ -78,6 +75,7 @@ export function createAddGithubIssues(deps: {
   readonly onError: (error: unknown) => void;
 }): AddGithubIssues {
   const enabled = () => deps.settings.get().issueIntake;
+  const assembler = createWorkItemAssembler(deps);
 
   // 1つの組(リポジトリ)を扱う。回数の上限に当たったか、設定が切れたら `stop` を返し、残りの組を読まない。足した数を返す。
   async function addFor(
@@ -166,20 +164,14 @@ export function createAddGithubIssues(deps: {
         continue;
       }
       const text = cleanIssueText(issue);
-      // 作業項目の決まりは、画面や MCP の入口と同じ関数で確かめる。合わない入力は、ここで切って、決まりを写さない。
-      const fields = validateWorkItemInput(
-        {
-          title: text.title,
-          kind: DEFAULT_WORK_ITEM_KIND,
-          description: text.body,
-          productId: verdict.productId,
-          repository: verdict.repository,
-        },
-        (productId) =>
-          deps.products
-            .findById(productId)
-            ?.repositories.map((registered) => registered.fullName),
-      );
+      // 作業項目の決まりは、画面や MCP の入口と同じ道具で確かめる。合わない入力は、ここで切って、決まりを写さない。
+      const fields = assembler.validate({
+        title: text.title,
+        kind: DEFAULT_WORK_ITEM_KIND,
+        description: text.body,
+        productId: verdict.productId,
+        repository: verdict.repository,
+      });
       if (!fields.ok) {
         const reason = declineReasonOfErrors(fields.errors);
         if (reason === undefined) {
@@ -199,14 +191,10 @@ export function createAddGithubIssues(deps: {
         continue;
       }
       const outcome = deps.store.addItem({
-        item: createWorkItem(
-          fields.value,
-          {
-            generateId: () => deps.idGenerator.generate(),
-            now: () => deps.clock.now(),
-          },
-          { source: "github_issue", status: "todo" },
-        ),
+        item: assembler.assemble(fields.value, {
+          source: "github_issue",
+          status: "todo",
+        }),
         issue: location,
         labeledAt: verdict.labeledAt,
         at: deps.clock.now(),
