@@ -178,8 +178,19 @@ describe("attemptFailureOf", () => {
     });
   });
 
+  test("leaves the reason out of the newest attempt of an item that waits for input", () => {
+    expect(attemptFailureOf(FAILED, true, "awaiting_input")?.reason).toBe(
+      undefined,
+    );
+  });
+
   test.each<[string, boolean, WorkItemStatus]>([
     ["an earlier attempt of a failed item", false, "failed"],
+    [
+      "an earlier attempt of an item that waits for input",
+      false,
+      "awaiting_input",
+    ],
     ["the newest attempt of an item waiting again", true, "todo"],
   ])("keeps the reason nothing else shows (%s)", (_case, newest, status) => {
     expect(attemptFailureOf(FAILED, newest, status)?.reason).toBe(

@@ -142,7 +142,7 @@ export type AttemptFailure = {
 /**
  * 失敗した回の中身に出すものを決める。
  *
- * 項目が失敗のとき、一番新しい回の理由は知らせの帯に出ているので、回の中では省く。
+ * 項目が失敗か入力待ちのとき、一番新しい回の理由は、知らせの帯か入力待ちのカードに出ているので、回の中では省く。
  * 前の回の理由は、ほかの場所に出ないので、その回に残す。
  *
  * @param run 回の実行の結果、失敗の種類、通らなかった検証、失敗の詳細。
@@ -157,7 +157,8 @@ export function attemptFailureOf(
 ): AttemptFailure | undefined {
   if (run.result !== "failed") return undefined;
   const reason =
-    run.failureKind === null || (newest && itemStatus === "failed")
+    run.failureKind === null ||
+    (newest && (itemStatus === "failed" || itemStatus === "awaiting_input"))
       ? undefined
       : FAILURE_LABELS[run.failureKind];
   const output = failureOutput(run);
