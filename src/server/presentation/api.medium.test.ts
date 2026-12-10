@@ -128,6 +128,9 @@ const HELD_GIT = {
     },
   ],
   listSymlinks: async () => [],
+  mergeBase: async () => undefined,
+  isAncestor: async () => true,
+  firstParentCommits: async () => [],
   readBlob: async (_fullName: string, oid: string) => ({
     kind: "text" as const,
     text: oid.startsWith("1") ? "on: push\n" : "on: pull_request\n",

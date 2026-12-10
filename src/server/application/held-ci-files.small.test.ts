@@ -11,6 +11,9 @@ const AT = new Date("2026-12-06T09:00:00.000Z");
 const START = "a".repeat(40);
 const HEAD = "b".repeat(40);
 const BASE = "e".repeat(40);
+// 人が既定のブランチを取り込んだ後の、PR の基点。
+const MERGED = "9".repeat(40);
+const TARGET = "7".repeat(40);
 
 const HELD: Run = {
   extensionRepository: null,
@@ -126,6 +129,8 @@ describe("createHeldCiChanges", () => {
       failures?: number;
       /** 範囲の起点のコミットだけに、別のリンクがあるとき。 */
       linksAtBase?: readonly { readonly path: string }[];
+      /** 既定のブランチの先頭と PR の先頭の、共通の祖先。省くと、決まらない。 */
+      mergeBase?: string;
     } = {},
   ) {
     const reads: string[] = [];
@@ -143,6 +148,10 @@ describe("createHeldCiChanges", () => {
         reads.push(`links ${sha}`);
         return sha === BASE ? (options.linksAtBase ?? links) : links;
       },
+      mergeBase: async () => options.mergeBase,
+      isAncestor: async () => true,
+      firstParentCommits: async () =>
+        options.mergeBase ? [options.mergeBase] : [],
     };
     return { git, reads };
   }
@@ -188,6 +197,51 @@ describe("createHeldCiChanges", () => {
       `links ${BASE}`,
       `diff ${BASE} ${HEAD}`,
     ]);
+  });
+
+  // 止めた修正の実行。取り込んだ後の PR の基点を決める、既定のブランチの先頭を持つ。
+  const REVISION = {
+    ...HELD_RUN,
+    originRunId: "run-0",
+    baseSha: BASE,
+    base: BASE,
+    targetSha: TARGET,
+  };
+
+  test("reads the links of the pull request base, not of the start commit, for a revision run after a merge", async () => {
+    const { git, reads } = fakeGit([], { mergeBase: MERGED });
+    const heldCiChanges = createHeldCiChanges(git);
+
+    await heldCiChanges(REVISION, HEAD);
+
+    expect(reads).toEqual([
+      `links ${MERGED}`,
+      `links ${BASE}`,
+      `diff ${BASE} ${HEAD}`,
+    ]);
+  });
+
+  test("reads the links of the start commit for a revision run without a merge", async () => {
+    const { git, reads } = fakeGit([]);
+    const heldCiChanges = createHeldCiChanges(git);
+
+    await heldCiChanges(REVISION, HEAD);
+
+    expect(reads).toEqual([
+      `links ${START}`,
+      `links ${BASE}`,
+      `diff ${BASE} ${HEAD}`,
+    ]);
+  });
+
+  test("reads the clone again when the tip of the default branch differs", async () => {
+    const { git, reads } = fakeGit([], { mergeBase: MERGED });
+    const heldCiChanges = createHeldCiChanges(git);
+    await heldCiChanges(REVISION, HEAD);
+
+    await heldCiChanges({ ...REVISION, targetSha: OTHER_HEAD }, HEAD);
+
+    expect(reads).toHaveLength(6);
   });
 
   test("keeps every file when the pull request added a CI link before the range base", async () => {
@@ -282,6 +336,9 @@ describe("createHeldCiChanges", () => {
         return [entry(".github/workflows/ci.yml")];
       },
       listSymlinks: async () => [],
+      mergeBase: async () => undefined,
+      isAncestor: async () => true,
+      firstParentCommits: async () => [],
     };
     const heldCiChanges = createHeldCiChanges(git, 1);
     const first = heldCiChanges(runFrom("d"), HEAD).catch(() => []);

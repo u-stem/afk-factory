@@ -94,6 +94,9 @@ function setUp(
       treeDiff: async () =>
         options.entries ?? [entry(".github/workflows/ci.yml")],
       listSymlinks: async () => [],
+      mergeBase: async () => undefined,
+      isAncestor: async () => true,
+      firstParentCommits: async () => [],
     }),
     git: {
       readBlob: async (_fullName, oid, maxBytes) => {

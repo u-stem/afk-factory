@@ -93,6 +93,9 @@ function setUp(
     heldCiChanges: createHeldCiChanges({
       treeDiff: async () => options.entries ?? [entry(WORKFLOW)],
       listSymlinks: async () => [],
+      mergeBase: async () => undefined,
+      isAncestor: async () => true,
+      firstParentCommits: async () => [],
     }),
     git: {
       readBlob: async (_fullName, oid, maxBytes) => {
