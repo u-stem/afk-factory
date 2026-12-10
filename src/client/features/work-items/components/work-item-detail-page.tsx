@@ -133,9 +133,9 @@ import {
   pullRequestConflictNotice,
 } from "@/shared/pull-request-conflict-text";
 import {
+  changeRequestWaitOf,
   commentIntakeNotice,
   hasGithubEntry,
-  waitsForAutoRun,
 } from "@/shared/request-entry-text";
 import {
   isRevisionRun,
@@ -748,10 +748,8 @@ function WorkItemDetailView({
     startBlocker: item.startBlocker,
     run: run ?? null,
     changeRequestQueued: item.changeRequest !== null,
-    // GitHub のコメントだけの依頼は、自動進行が切れていると始まらない。帯が、その理由を言う。
-    changeRequestWaitsForAutoRun:
-      item.changeRequest !== null &&
-      waitsForAutoRun(item.changeRequest.entries, autoRun),
+    // 人が頼んでいない依頼は、自動進行が切れているか、使用率などで止められていると始まらない。帯が、その理由を言う。
+    changeRequestWait: changeRequestWaitOf(item.changeRequest, autoRun),
   };
   const pullRequest = currentPullRequestOf(run);
   const nextCheckText = nextPullRequestCheckText(

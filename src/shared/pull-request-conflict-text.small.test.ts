@@ -3,9 +3,12 @@ import { describe, expect, test } from "bun:test";
 import {
   asksToResolveConflict as serverAsksToResolveConflict,
   CHANGE_REQUEST_ENTRY_KINDS,
+  isHumanEntryKind,
 } from "@/server/domain/change-request";
 import {
   asksToResolveConflict,
+  holdsHumanEntry,
+  isAutomaticResolutionNotStarting,
   PULL_REQUEST_CONFLICT_ASK_LABEL,
   PULL_REQUEST_CONFLICT_ROW_TEXT,
   PULL_REQUEST_CONFLICT_TITLE,
@@ -52,6 +55,10 @@ describe("asksToResolveConflict", () => {
     ).toBe(true);
   });
 
+  test("is true when the factory queued the request to resolve it", () => {
+    expect(asksToResolveConflict([{ kind: "auto_conflict" }])).toBe(true);
+  });
+
   test("is false when the queued request has only other entries", () => {
     expect(asksToResolveConflict([{ kind: "screen" }])).toBe(false);
   });
@@ -66,6 +73,87 @@ describe("asksToResolveConflict and the one of the server", () => {
       );
     },
   );
+});
+
+describe("holdsHumanEntry", () => {
+  test.each(["screen", "conflict"])(
+    "is true for an entry of the kind %s",
+    (kind) => {
+      expect(holdsHumanEntry([{ kind: "issue_comment" }, { kind }])).toBe(true);
+    },
+  );
+
+  test.each(["auto_conflict", "issue_comment", "review_comment", "review"])(
+    "is false for an entry of the kind %s",
+    (kind) => {
+      expect(holdsHumanEntry([{ kind }])).toBe(false);
+    },
+  );
+});
+
+describe("holdsHumanEntry and the one of the server", () => {
+  test.each(CHANGE_REQUEST_ENTRY_KINDS)(
+    "answers the same for an entry of the kind %s",
+    (kind) => {
+      expect(holdsHumanEntry([{ kind }])).toBe(isHumanEntryKind(kind));
+    },
+  );
+});
+
+describe("isAutomaticResolutionNotStarting", () => {
+  test("is true for a request that the factory queued and that does not start", () => {
+    expect(
+      isAutomaticResolutionNotStarting({
+        entries: [{ kind: "auto_conflict" }],
+        willStart: false,
+      }),
+    ).toBe(true);
+  });
+
+  test("is true when only comments are next to the entry of the factory", () => {
+    expect(
+      isAutomaticResolutionNotStarting({
+        entries: [{ kind: "auto_conflict" }, { kind: "issue_comment" }],
+        willStart: false,
+      }),
+    ).toBe(true);
+  });
+
+  test("is false when the request starts", () => {
+    expect(
+      isAutomaticResolutionNotStarting({
+        entries: [{ kind: "auto_conflict" }],
+        willStart: true,
+      }),
+    ).toBe(false);
+  });
+
+  test("is false for a request that a human asked for, even when it does not start", () => {
+    expect(
+      isAutomaticResolutionNotStarting({
+        entries: [{ kind: "conflict" }],
+        willStart: false,
+      }),
+    ).toBe(false);
+  });
+
+  test("is false when a typed entry is next to the entry of the factory", () => {
+    expect(
+      isAutomaticResolutionNotStarting({
+        entries: [{ kind: "auto_conflict" }, { kind: "screen" }],
+        willStart: false,
+      }),
+    ).toBe(false);
+  });
+
+  test("is false for a request that does not ask to resolve the conflict", () => {
+    expect(
+      isAutomaticResolutionNotStarting({
+        entries: [{ kind: "issue_comment" }],
+        willStart: false,
+      }),
+    ).toBe(false);
+  });
 });
 
 describe("pullRequestConflictNotice", () => {
@@ -89,7 +177,10 @@ describe("pullRequestConflictNotice", () => {
 
   test("lets the item ask when the queued request has no conflict entry", () => {
     const notice = pullRequestConflictNotice(
-      { ...CONFLICTING, changeRequest: { entries: [{ kind: "screen" }] } },
+      {
+        ...CONFLICTING,
+        changeRequest: { entries: [{ kind: "screen" }], willStart: true },
+      },
       ASK,
     );
 
@@ -101,7 +192,7 @@ describe("pullRequestConflictNotice", () => {
       pullRequestConflictNotice(
         {
           ...CONFLICTING,
-          changeRequest: { entries: [{ kind: "conflict" }] },
+          changeRequest: { entries: [{ kind: "conflict" }], willStart: true },
         },
         ASK,
       ),
@@ -115,11 +206,70 @@ describe("pullRequestConflictNotice", () => {
           ...CONFLICTING,
           changeRequest: {
             entries: [{ kind: "screen" }, { kind: "conflict" }],
+            willStart: true,
           },
         },
         ASK,
       ),
     ).toBeUndefined();
+  });
+
+  describe("a request that a human asked for, that does not start", () => {
+    // リポジトリの印は、人が頼んだ依頼も止める。ボタンは、人が頼んだ依頼には何もしない。
+    test.each<[readonly string[]]>([
+      [["conflict"]],
+      [["auto_conflict", "conflict"]],
+      [["screen", "auto_conflict"]],
+    ])("gives no notice for the entries %p", (kinds) => {
+      expect(
+        pullRequestConflictNotice(
+          {
+            ...CONFLICTING,
+            changeRequest: {
+              entries: kinds.map((kind) => ({ kind })),
+              willStart: false,
+            },
+          },
+          ASK,
+        ),
+      ).toBeUndefined();
+    });
+  });
+
+  describe("a request of the factory that does not start", () => {
+    const WAITING = {
+      ...CONFLICTING,
+      changeRequest: {
+        entries: [{ kind: "auto_conflict" }],
+        willStart: false,
+      },
+    };
+
+    test("gives the notice with the button, because the person can ask", () => {
+      expect(pullRequestConflictNotice(WAITING, ASK)?.resolution).toBe(
+        "available",
+      );
+    });
+
+    test("says that the queued resolution does not start now, and what asking does", () => {
+      expect(pullRequestConflictNotice(WAITING, ASK)?.detail).toBe(
+        "このままではマージできません。並べてある衝突の解消は、今は始まりません。「衝突の解消を頼む」を押すと、実行の枠が空いたときに始めます。GitHub か手元で解消して push することもできます。",
+      );
+    });
+
+    test("tells an item of the setup to solve it by hand, as before", () => {
+      expect(
+        pullRequestConflictNotice({ ...WAITING, kind: "setup" }, ASK)
+          ?.resolution,
+      ).toBe("manual");
+    });
+
+    test("tells a conflict that the factory cannot resolve to solve it by hand", () => {
+      expect(
+        pullRequestConflictNotice({ ...WAITING, run: FAILED_REVISION }, ASK)
+          ?.resolution,
+      ).toBe("manual");
+    });
   });
 
   test("tells an item of the setup to solve the conflict by hand", () => {

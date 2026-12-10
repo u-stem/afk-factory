@@ -104,7 +104,7 @@ describe("attentionText", () => {
         workItemId: "w",
         title: "ログインを直す",
       },
-      "GitHub のコメントの受け取りを止めました",
+      "コメントの受け取りと衝突の自動の解消を止めました",
       "ログインを直す",
     ],
     [
@@ -146,6 +146,12 @@ describe("attentionText", () => {
 });
 
 describe("ATTENTION_CONDITIONS", () => {
+  test("tells that the pause stops the receipt of comments and the automatic resolution", () => {
+    expect(ATTENTION_CONDITIONS.comment_intake_paused).toBe(
+      "人の依頼を挟まない実行が続いて、コメントの受け取りと衝突の自動の解消を止めたとき",
+    );
+  });
+
   test("lists a condition for each kind of attention, in the order the server collects them", () => {
     expect(Object.keys(ATTENTION_CONDITIONS)).toEqual([
       "start_blocked",

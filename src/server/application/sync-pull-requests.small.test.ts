@@ -131,6 +131,8 @@ type Options = {
   states?: Readonly<Record<number, PullRequestState>>;
   /** 開いている PR の番号ごとの、衝突の有無。ない番号は衝突していない。 */
   mergeables?: Readonly<Record<number, PullRequestMergeable>>;
+  /** 開いている PR の番号ごとの、先頭のコミット。ない番号は読めない(null)。 */
+  heads?: Readonly<Record<number, string>>;
   /** 取り込みの前から、衝突の印が付いている、PR を作った実行の ID。 */
   marked?: readonly string[];
   removeWorktree?: () => Promise<void>;
@@ -155,8 +157,19 @@ function setUp(options: Options = {}) {
   for (const runId of options.marked ?? []) {
     conflicts.set(runId, true);
   }
+  const autoResolutions: [string, string | null, string | null, boolean][] = [];
   const sync = createSyncPullRequests({
     conflicts,
+    // 並べる決めは、別のユースケースが持つ。ここでは、いつ、何を渡して呼ぶかだけを記録する。
+    autoResolution: (origin, pullRequest) => {
+      autoResolutions.push([
+        origin.id,
+        pullRequest.baseRefName,
+        pullRequest.headSha,
+        conflicts.has(origin.id),
+      ]);
+      return false;
+    },
     runs: {
       listInReview: () => options.runs ?? [run("run-1", "item-1", 7)],
       listRevising: () => options.revising ?? [],
@@ -190,6 +203,9 @@ function setUp(options: Options = {}) {
               state,
               mergeable: options.mergeables?.[number] ?? "mergeable",
               baseRefName: "main",
+              headSha: options.heads?.[number] ?? null,
+              approved: false,
+              autoMerge: false,
             }
           : { state };
       },
@@ -245,6 +261,7 @@ function setUp(options: Options = {}) {
     config,
     stopped,
     conflicts,
+    autoResolutions,
   };
 }
 
@@ -533,6 +550,61 @@ describe("createSyncPullRequests", () => {
     await sync();
 
     expect(errors).toEqual([new Error(message)]);
+  });
+
+  describe("the automatic resolution of an item in review", () => {
+    test("is asked for after the pull request is marked as conflicting, in the same round", async () => {
+      const { sync, autoResolutions } = setUp({
+        states: { 7: "open" },
+        mergeables: { 7: "conflicting" },
+        heads: { 7: "f".repeat(40) },
+      });
+
+      await sync();
+
+      expect(autoResolutions).toEqual([
+        ["run-1", "main", "f".repeat(40), true],
+      ]);
+    });
+
+    test("is asked for after the mark is removed, so that it can see that nothing conflicts", async () => {
+      const { sync, autoResolutions } = setUp({
+        states: { 7: "open" },
+        mergeables: { 7: "mergeable" },
+        marked: ["run-1"],
+      });
+
+      await sync();
+
+      expect(autoResolutions).toEqual([["run-1", "main", null, false]]);
+    });
+
+    test("is asked for with the mark of an earlier round while GitHub has not computed the conflict", async () => {
+      const { sync, autoResolutions } = setUp({
+        states: { 7: "open" },
+        mergeables: { 7: "unknown" },
+        marked: ["run-1"],
+      });
+
+      await sync();
+
+      expect(autoResolutions.map((call) => call[3])).toEqual([true]);
+    });
+
+    test.each([
+      ["merged", { 7: "merged" }],
+      ["closed", { 7: "closed" }],
+      ["unreadable", {}],
+    ] satisfies [string, Record<number, PullRequestState>][])(
+      "is not asked for when the pull request is %s",
+      async (_case, states) => {
+        const { sync, autoResolutions } = setUp({ states });
+
+        await sync();
+
+        expect(autoResolutions).toEqual([]);
+      },
+    );
   });
 
   describe("the conflict mark of an item in review", () => {
@@ -922,6 +994,18 @@ describe("createSyncPullRequests", () => {
       await sync();
 
       expect(read).toEqual([7]);
+    });
+
+    test("does not ask for the automatic resolution of an item that is only revising", async () => {
+      const { sync, autoResolutions } = revising(RUNNING, {
+        states: { 7: "open" },
+        mergeables: { 7: "conflicting" },
+        marked: ["run-1"],
+      });
+
+      await sync();
+
+      expect(autoResolutions).toEqual([]);
     });
 
     test("does not mark an item that is only revising", async () => {

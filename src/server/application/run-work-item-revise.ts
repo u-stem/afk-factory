@@ -44,9 +44,11 @@ import {
   verifyWithFixes,
 } from "@/server/application/run-work-item-verify";
 import {
+  asksOnlyToResolveConflict,
   asksToResolveConflict,
   type ChangeRequest,
   CONFLICT_GONE_REPLY_BODY,
+  isFactoryEntryKind,
   isHumanEntryKind,
   judgeNoCommitEnding,
 } from "@/server/domain/change-request";
@@ -94,13 +96,48 @@ function rejectUntrustedHead(
   }
 }
 
-// 依頼が、衝突の解消の依頼(`conflict`)だけでできているか。ほかの中身(質問や直し)がなければ、衝突がもうないとき、エージェントを起こす用がない。
-function asksOnlyToResolve(request: ChangeRequest | undefined): boolean {
+// ファクトリーが並べた中身(`auto_conflict`)を持ち、人が今頼んだ中身を持たない依頼か。
+// 人が確認していない解消を、PR に載せる実行である。人が頼んだ中身が1つでもあれば、人が頼んだ実行として扱う。
+function isAutomaticRequest(request: ChangeRequest | undefined): boolean {
   return (
     request !== undefined &&
-    request.entries.length > 0 &&
-    request.entries.every((entry) => entry.kind === "conflict")
+    request.entries.some((entry) => isFactoryEntryKind(entry.kind)) &&
+    !request.entries.some((entry) => isHumanEntryKind(entry.kind))
   );
+}
+
+// ファクトリーが並べた依頼は、PR が承認済みでなく、自動マージもないときだけ、進めてよい。読めない値は、安全とは言えない。
+// 並べた後に、人が承認するか、自動マージを設定すると、「古いレビューを取り消す」がない設定では、ファクトリーが書いたマージが人の確認なしで載る。
+// 並べるときに確かめた値は古くなるので、始めるときと push の前に、もう一度確かめる。
+function rejectUnsafeReviewState(
+  prNumber: number,
+  status: {
+    readonly approved: boolean | null;
+    readonly autoMerge: boolean | null;
+  },
+  action: "resolve the conflict" | "push the resolution",
+): void {
+  const problems: string[] = [];
+  if (status.approved === null) {
+    problems.push("has an approval that could not be read");
+  } else if (status.approved) {
+    problems.push("is approved");
+  }
+  if (status.autoMerge === null) {
+    problems.push("has an auto-merge setting that could not be read");
+  } else if (status.autoMerge) {
+    problems.push("has auto-merge set");
+  }
+  if (problems.length === 0) return;
+  throw new RunFailure(
+    "review_state_unsafe",
+    `the factory does not ${action} that it queued by itself, because pull request #${prNumber} ${problems.join(" and ")}`,
+  );
+}
+
+// 依頼が、衝突の解消の依頼(`conflict`)だけでできているか。ほかの中身(質問や直し)がなければ、衝突がもうないとき、エージェントを起こす用がない。
+function asksOnlyToResolve(request: ChangeRequest | undefined): boolean {
+  return request !== undefined && asksOnlyToResolveConflict(request.entries);
 }
 
 // 失敗の詳細に書く、GitHub が答えたブランチの名前の長さの上限(コードポイントの数)。
@@ -124,7 +161,7 @@ function setupFailure(flow: RunFlow, subject: string, error: unknown): never {
 
 // 衝突の解消の実行の、準備の確かめと、自動のマージ。エージェントを起こす前に、費用を払わずに失敗にできるものは、ここで失敗にする。
 // 1. サーバーの git が、`git merge-tree --write-tree` を使えるか(2.38 以上)。使えなければ `setup_failed`
-// 2. PR が開いていて、取り込み先が既定のブランチか。取り込み先が違うか読めなければ、`conflict_unsupported`。既定のブランチの先頭(T)は、PR の取り込み先の先頭ではなくなる
+// 2. PR が開いていて、取り込み先が既定のブランチか。ファクトリーが並べた依頼(`auto_conflict`だけ)は、承認も自動マージもないことも確かめる。違うか読めなければ `review_state_unsafe`。取り込み先が違うか読めなければ、`conflict_unsupported`。既定のブランチの先頭(T)は、PR の取り込み先の先頭ではなくなる
 // 3. PR のブランチの先頭(P)と、準備の fetch の結果の既定のブランチの先頭(T)を、自動でマージする。解消できない衝突は `conflict_unsupported`
 // 4. マージしたときは、きれいなマージのコミットを作るために要る値を確かめる。利用者の git の名前とメールアドレスと、2つのブランチの名前。足りなければ `setup_failed`
 //    設定のファイルはエージェントも書けるので、エージェントを起こす前に読み、その値を持ち回る。
@@ -133,6 +170,7 @@ async function mergeForPreparation(
   flow: RunFlow,
   synced: { readonly defaultBranch: string; readonly sha: string },
   head: string,
+  request: ChangeRequest,
 ): Promise<PreparedMerge> {
   const { deps, run, stop } = flow;
   const { prNumber } = pullRequestOf(run);
@@ -162,6 +200,9 @@ async function mergeForPreparation(
       "setup_failed",
       `pull request #${prNumber} is no longer open (${status.state})`,
     );
+  }
+  if (isAutomaticRequest(request)) {
+    rejectUnsafeReviewState(prNumber, status, "resolve the conflict");
   }
   if (status.baseRefName !== synced.defaultBranch) {
     const base =
@@ -315,7 +356,7 @@ export async function prepareRevision(
     followsPullRequest(flow.item.kind) &&
     request !== undefined &&
     asksToResolveConflict(request.entries)
-      ? await mergeForPreparation(flow, synced, head)
+      ? await mergeForPreparation(flow, synced, head, request)
       : undefined;
   // マージが衝突なしで済んだので、PR はもう衝突していない。GitHub の値が古いことがあるので、ファクトリーが確かめた今、印を外す。
   // 人が、「頼む」と「もうない」を繰り返さないため。外した後に、GitHub がまだ衝突と答えれば、次の PR の取り込みが、また付ける。
@@ -593,7 +634,7 @@ function finishAnswered(
  * 次の順に進める。
  * 1. 範囲の起点(`base_sha`)の後から検証した HEAD までを、秘密の値の走査にかける。見つかれば `leak_found`、走査できなければ `leak_scan_failed`
  * 2. push の向き先を確かめ、範囲の起点の後の差分が CI のファイルに触れるときは、実行を一時停止にする(`publish` と同じ決まり)
- * 3. PR がまだ開いているかを確かめる。開いていなければ `publish_failed`
+ * 3. PR がまだ開いているかを確かめる。開いていなければ `publish_failed`。ファクトリーが並べた依頼(`auto_conflict`だけ)は、承認も自動マージもないことも確かめる。違うか読めなければ `review_state_unsafe`
  * 4. ブランチと作業ツリーが、検証した時から変わっていないかを確かめる
  * 5. 検証したコミットを push する。強制はしない。通らなければ `publish_failed`
  * 6. ファクトリーの記録を、PR の基点から HEAD までの変更で書き換える。書き換えられなくても、実行は成功にする
@@ -628,16 +669,19 @@ async function publishRevision(
         );
   const links = await ciLinks(context);
   await checkBeforePush(context, verified.head, ciFilePaths(added, links));
-  const state = (await deps.pullRequests.state(run.repository, prNumber))
-    ?.state;
+  const status = await deps.pullRequests.state(run.repository, prNumber);
   context.stop.check();
-  if (state !== "open") {
+  if (status === undefined || status.state !== "open") {
     throw new RunFailure(
       "publish_failed",
-      state === undefined
+      status === undefined
         ? `could not read the state of pull request #${prNumber}`
-        : `pull request #${prNumber} is no longer open (${state})`,
+        : `pull request #${prNumber} is no longer open (${status.state})`,
     );
+  }
+  // 始めるときに確かめた後も、承認と自動マージは変わりうる。ファクトリーが並べた依頼は、push の前に、もう一度確かめる。
+  if (isAutomaticRequest(deps.changeRequests.findByRunId(run.id))) {
+    rejectUnsafeReviewState(prNumber, status, "push the resolution");
   }
   await ensureVerifiedBranch(context, verified);
   // 衝突の解消の実行は、承認と確かめがすべて済んだ今、検証した木で、きれいなマージのコミットを作る。push するのは、そのコミットだけである。

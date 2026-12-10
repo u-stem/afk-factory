@@ -9,6 +9,7 @@ import {
   type ChangeRequestReplyKind,
   CONFLICT_GONE_REPLY_BODY,
   FALLBACK_FIX_REPLY_BODY,
+  isConflictEntryKind,
 } from "@/server/domain/change-request";
 
 // 答えを頼む回数。1回目が決まった形でなければ、もう1回だけ頼む。
@@ -23,7 +24,7 @@ function replyOf(
   kind: ChangeRequestReplyKind,
   body: string,
 ) {
-  return entry.kind === "conflict" && context.resolution === null
+  return isConflictEntryKind(entry.kind) && context.resolution === null
     ? {
         entryId: entry.id,
         kind: "answer" as const,

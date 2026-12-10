@@ -25,6 +25,8 @@ export const FAILURE_TEXTS = {
   no_result: "調査の結果を、エージェントが書きませんでした",
   conflict_unsupported: "ファクトリーでは解消できない衝突です",
   conflict_unresolved: "衝突を解消できませんでした",
+  review_state_unsafe:
+    "承認か自動マージがあるか、読めなかったため、ファクトリーが並べた衝突の解消を進めませんでした",
 } as const;
 
 /**

@@ -1423,6 +1423,57 @@ describe("pushedAfter", () => {
   });
 });
 
+describe("pushedSince", () => {
+  const SHA = "2".repeat(40);
+  const AFTER_RUN_1 = new Date(STARTED_AT.getTime() + 500);
+
+  function setUp() {
+    addWorkItem("item-a");
+    addSucceededRun("run-1", "item-a");
+    return createSqliteRunRepository(db);
+  }
+
+  test("is true when a run of the pull request that started after the time pushed", () => {
+    const repository = setUp();
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+    repository.update("run-2", { pushedSha: SHA });
+
+    expect(repository.pushedSince("run-1", AFTER_RUN_1)).toBe(true);
+  });
+
+  test("is false when a run that started after the time pushed nothing", () => {
+    const repository = setUp();
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+
+    expect(repository.pushedSince("run-1", AFTER_RUN_1)).toBe(false);
+  });
+
+  test("is false when only a run that started before the time pushed", () => {
+    const repository = setUp();
+    repository.update("run-1", { pushedSha: SHA });
+
+    expect(repository.pushedSince("run-1", AFTER_RUN_1)).toBe(false);
+  });
+
+  test("does not count a run of another pull request", () => {
+    const repository = setUp();
+    repository.add(
+      newRun("run-9", {
+        workItemId: "item-a",
+        attempt: 9,
+        startedAt: new Date(STARTED_AT.getTime() + 9000),
+      }),
+    );
+    repository.update("run-9", { pushedSha: SHA });
+
+    expect(repository.pushedSince("run-1", AFTER_RUN_1)).toBe(false);
+  });
+});
+
 describe("pushedShas", () => {
   const FIRST = "1".repeat(40);
   const SECOND = "2".repeat(40);

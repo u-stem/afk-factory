@@ -125,14 +125,17 @@ export const REVISION_QUEUED_RESULT = "修正待ち";
  *
  * - `queued`: 実行を始めていない依頼がある
  * - `waiting_auto_run`: 実行を始めていない依頼があるが、自動進行が切れているので、始まらない。GitHub のコメントだけの依頼である
+ * - `waiting_resolution`: ファクトリーが並べた衝突の解消の依頼が、今は始まらない。頼む操作で始められる(`changeRequestWaitOf`)
  * - `failed`: 一番新しい実行が失敗した修正の実行
  */
-export type RevisionState = "queued" | "waiting_auto_run" | "failed";
+export type RevisionState =
+  "queued" | "waiting_auto_run" | "waiting_resolution" | "failed";
 
 // 確認待ちの行の2行目に、PR の番号の後ろへ添える文。
 const REVISION_ROW_TEXTS = {
   queued: REVISION_QUEUED_RESULT,
   waiting_auto_run: REVISION_QUEUED_RESULT,
+  waiting_resolution: REVISION_QUEUED_RESULT,
   failed: "修正できませんでした",
 } as const satisfies Record<RevisionState, string>;
 
@@ -141,6 +144,7 @@ const REVISION_NOTICE_TEXTS = {
   queued: "実行の枠が空いたら、修正を始めます",
   waiting_auto_run:
     "自動進行が切れているため、まだ始めません。自動進行を入れるか、画面から修正依頼か質問を足すと、始めます",
+  waiting_resolution: "ファクトリーが並べた衝突の解消は、今は始まりません",
   failed: "修正できませんでした。PR は、依頼の前のままです",
 } as const satisfies Record<RevisionState, string>;
 
@@ -173,21 +177,26 @@ export function revisionNoticeText(state: RevisionState): string {
  * 中止した修正の実行は、何も出さない。利用者が自分でやめたため。
  *
  * @param item 作業項目の状態と、実行を始めていない依頼があるか。
- *   `changeRequestWaitsForAutoRun` が真なら、その依頼は、自動進行が切れているので始まらない(`waitsForAutoRun`)。一覧は、この印を持たない。
+ *   `changeRequestWait` は、その依頼が待っているもの(`changeRequestWaitOf`)。一覧は、この印を持たない。
  * @param run 一番新しい実行。修正の実行かは、PR を作った実行への参照で決める。
  * @returns 確認待ちでなければ、依頼も失敗もなければ undefined。
  */
 export function revisionStateOf(
   item: Pick<WorkItemSummary, "status" | "changeRequestQueued"> & {
-    readonly changeRequestWaitsForAutoRun?: boolean;
+    readonly changeRequestWait?: "resolution" | "auto_run" | undefined;
   },
   run: Pick<WorkItemRunSummary, "originRunId" | "result"> | null | undefined,
 ): RevisionState | undefined {
   if (item.status !== "in_review") return undefined;
   if (item.changeRequestQueued) {
-    return item.changeRequestWaitsForAutoRun === true
-      ? "waiting_auto_run"
-      : "queued";
+    switch (item.changeRequestWait) {
+      case "auto_run":
+        return "waiting_auto_run";
+      case "resolution":
+        return "waiting_resolution";
+      case undefined:
+        return "queued";
+    }
   }
   return isRevisionRun(run) && run?.result === "failed" ? "failed" : undefined;
 }
@@ -358,7 +367,7 @@ export function stallBandTextOf(
   item: Pick<
     WorkItemSummary,
     "status" | "run" | "startBlocker" | "changeRequestQueued"
-  > & { readonly changeRequestWaitsForAutoRun?: boolean },
+  > & { readonly changeRequestWait?: "resolution" | "auto_run" | undefined },
   now: number,
   timeZone?: string,
 ): string | undefined {
@@ -513,7 +522,11 @@ function rowAfterTextOf(
   run: Pick<WorkItemRunSummary, "originRunId" | "result">,
 ): string | undefined {
   const state = revisionStateOf(item, run);
-  if (state === "queued" || state === "waiting_auto_run") {
+  if (
+    state === "queued" ||
+    state === "waiting_auto_run" ||
+    state === "waiting_resolution"
+  ) {
     return REVISION_ROW_TEXTS[state];
   }
   if (item.pullRequestConflicting) return PULL_REQUEST_CONFLICT_ROW_TEXT;

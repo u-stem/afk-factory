@@ -157,6 +157,10 @@ function setUp(
     backoffUntilMs?: number;
     /** PR が衝突している印を持つ、PR を作った実行の ID。 */
     conflictingRunIds?: readonly string[];
+    /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。省くと、始められる。 */
+    automatedIdle?: ReturnType<
+      Parameters<typeof createGetWorkItem>[0]["automatedIdle"]
+    >;
   } = {},
 ) {
   const repository: WorkItemRepository = {
@@ -221,6 +225,7 @@ function setUp(
     holds: { holdOf: () => intake.hold ?? null },
     conflicts: { has: (id) => intake.conflictingRunIds?.includes(id) ?? false },
     backoff: { untilMs: () => intake.backoffUntilMs ?? 0 },
+    automatedIdle: () => intake.automatedIdle,
     clock: { now: () => NOW },
   });
 }
@@ -252,6 +257,54 @@ describe("createGetWorkItem", () => {
     expect(getWorkItem("id-1")?.changeRequest).toEqual({
       entries: QUEUED_REQUEST.entries,
       requestedAt: QUEUED_REQUEST.requestedAt,
+      willStart: true,
+    });
+  });
+
+  describe("whether the queued change request will start", () => {
+    const AUTOMATIC: ChangeRequest = {
+      ...QUEUED_REQUEST,
+      entries: [
+        {
+          id: "entry-a",
+          kind: "auto_conflict",
+          github: null,
+          body: "Resolve.",
+          reply: null,
+        },
+      ],
+    };
+    const willStart = (
+      request: ChangeRequest,
+      mark?: Mark,
+      automatedIdle?: ReturnType<
+        Parameters<typeof createGetWorkItem>[0]["automatedIdle"]
+      >,
+    ) =>
+      setUp(ITEM, mark, null, request, [], { automatedIdle })("id-1")
+        ?.changeRequest?.willStart;
+
+    test("tells that a request of the factory starts when nothing holds it", () => {
+      expect(willStart(AUTOMATIC)).toBe(true);
+    });
+
+    test.each(["auto_run_off", "usage_limited", "usage_threshold"] as const)(
+      "tells that a request of the factory does not start while %s",
+      (reason) => {
+        expect(willStart(AUTOMATIC, undefined, reason)).toBe(false);
+      },
+    );
+
+    test("tells that a request of the factory does not start while the repository cannot be used", () => {
+      expect(
+        willStart(AUTOMATIC, { reason: "no_push", repository: "acme/web" }),
+      ).toBe(false);
+    });
+
+    test("tells that a request of a human starts whatever holds the automatic work", () => {
+      expect(willStart(QUEUED_REQUEST, undefined, "usage_threshold")).toBe(
+        true,
+      );
     });
   });
 

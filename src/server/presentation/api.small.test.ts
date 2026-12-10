@@ -4846,6 +4846,10 @@ describe("POST /api/work-items/:id/change-request", () => {
       "the kind of an entry",
       JSON.stringify({ content: "x", kind: "conflict" }),
     ],
+    [
+      "the kind of an entry that only the factory queues",
+      JSON.stringify({ content: "x", kind: "auto_conflict" }),
+    ],
   ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
     expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
   });
@@ -4993,6 +4997,7 @@ describe("GET /api/work-items/:id with a change request", () => {
             },
           ],
           requestedAt: UPDATED_AT,
+          willStart: true,
         },
       }),
     });
@@ -5013,6 +5018,7 @@ describe("GET /api/work-items/:id with a change request", () => {
             },
           ],
           requestedAt: "2026-12-01T10:30:00.456Z",
+          willStart: true,
         },
       },
     });
@@ -5070,6 +5076,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
             },
           ],
           requestedAt: UPDATED_AT,
+          willStart: true,
         },
       }),
     });

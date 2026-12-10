@@ -30,6 +30,23 @@ export type ChangeRequestMark = {
   readonly withdrawn: boolean;
   /** 人が今頼んだ中身(`isHumanEntryKind`: `screen` と `conflict`)を持つか。 */
   readonly hasHumanEntry: boolean;
+  /**
+   * 中身のすべてが、ファクトリーが並べた種別(`isFactoryEntryKind`)か。
+   *
+   * 人が足した中身も、GitHub のコメントも、持たない依頼である。持ち越しが、前の依頼を探すときに飛ばす。
+   */
+  readonly factoryOnly: boolean;
+};
+
+/**
+ * ファクトリーが並べた衝突の解消の依頼の、前の結果(`lastAutomaticAttempt`)。
+ *
+ * `runId` は、依頼が始めた実行の ID。実行を始める前に、人が取り下げた依頼は null。
+ * `requestedAt` は、依頼した時刻。取り下げた依頼の後に、ファクトリーが push したかを調べる起点になる。
+ */
+export type AutomaticAttempt = {
+  readonly runId: string | null;
+  readonly requestedAt: Date;
 };
 
 /**
@@ -127,6 +144,39 @@ export interface ChangeRequestRepository {
     workItemId: string,
     originRunId: string,
   ): readonly ChangeRequestMark[];
+
+  /**
+   * 1つの PR への、ファクトリーが並べた衝突の解消の依頼(`auto_conflict`)のうち、一番新しい依頼の結果を返す。
+   *
+   * ファクトリーが次に並べてよいかを決める、前の結果を読むのに使う。中身は読まない。
+   * 数えるのは、次の2つである。順は、依頼した時刻の新しい順で、同じなら ID の大きい順。
+   * - 実行を始めた依頼で、`auto_conflict` の中身を持つもの。取り下げた後のものも含む
+   * - 実行を始める前に、人が取り下げた依頼で、衝突の解消の中身(`conflict` か `auto_conflict`)を持つもの。人が足した中身の有無によらない。取り下げは、頼まないという意思である
+   * 並んでいる依頼は、まだ結果がないので数えない。
+   *
+   * @param originRunId PR を作った実行の ID。ほかの PR への依頼は含めない。
+   * @returns 実行を始めた依頼は、その実行の ID(`runId`)と、依頼した時刻。取り下げた依頼は、`runId` が null。なければ `undefined`。
+   */
+  lastAutomaticAttempt(originRunId: string): AutomaticAttempt | undefined;
+
+  /**
+   * 作業項目の、並んでいる依頼の中の、ファクトリーが並べた中身(`auto_conflict`)を、人が頼んだ中身に替える。
+   *
+   * 種別と文だけを書き換え、ID と並び順は変えない。
+   * 持ち越す中身があれば、その依頼の先頭に足し、今ある中身は、その後ろに続ける。
+   * 替えるのも足すのも、1つのトランザクションで行うので、途中の状態は読まれない。
+   * 実行を始めた依頼と、取り下げた依頼は、替えない。
+   *
+   * @param workItemId 作業項目の ID。
+   * @param entry 替える先の種別(`conflict`)と、決まった文。
+   * @param carried 依頼の先頭に足す、持ち越した中身。ない(空)ときは、何も足さない。
+   * @returns 1件以上を替えたら true。並んでいる依頼がないか、ファクトリーが並べた中身がなければ false(このときは何も足さない)。
+   */
+  convertQueuedAutoEntries(
+    workItemId: string,
+    entry: { readonly kind: "conflict"; readonly body: string },
+    carried: readonly NewChangeRequestEntry[],
+  ): boolean;
 
   /**
    * 作業項目の、実行を始めていない、取り下げていない依頼を、取り下げる。

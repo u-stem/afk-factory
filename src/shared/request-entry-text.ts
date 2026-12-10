@@ -6,6 +6,10 @@
  */
 
 import { formatReleaseTime } from "@/shared/date-format";
+import {
+  holdsHumanEntry,
+  isAutomaticResolutionNotStarting,
+} from "@/shared/pull-request-conflict-text";
 
 /** GitHub のコメントの出どころの印。 */
 export const GITHUB_SOURCE_LABEL = "GitHub";
@@ -36,10 +40,6 @@ export function hasGithubEntry(
   return entries.some((entry) => entry.github !== null);
 }
 
-// 人が今頼んだ種別。サーバーの `isHumanEntryKind`(`server/domain/change-request.ts`)と同じ判断である。
-// `shared` はサーバーの層を import できないので写している。食い違わないことは、テストが種別ごとに確かめる。
-const HUMAN_ENTRY_KINDS: readonly string[] = ["screen", "conflict"];
-
 /**
  * 並んでいる依頼が、自動進行が切れているために始まらないかを答える。
  *
@@ -53,16 +53,35 @@ export function waitsForAutoRun(
   entries: readonly { readonly kind: string }[],
   autoRun: boolean | undefined,
 ): boolean {
-  return (
-    autoRun === false &&
-    !entries.some((entry) => HUMAN_ENTRY_KINDS.includes(entry.kind))
-  );
+  return autoRun === false && !holdsHumanEntry(entries);
+}
+
+/**
+ * 並んでいる依頼が、始まらずに待っているとき、何を待っているかを決める。知らせの帯の文を選ぶのに使う。
+ *
+ * - `resolution`: ファクトリーが並べた衝突の解消の依頼が、始まらない(`isAutomaticResolutionNotStarting`)。頼む操作で始められる
+ * - `auto_run`: 人が頼んだ中身を持たない依頼が、自動進行が切れているので始まらない(`waitsForAutoRun`)
+ *
+ * @param request 並んでいる依頼の、中身と、始まるか(詳細の応答の `changeRequest`)。なければ null。
+ * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined。
+ * @returns 待っているもの。待っていなければ undefined。
+ */
+export function changeRequestWaitOf(
+  request: {
+    readonly entries: readonly { readonly kind: string }[];
+    readonly willStart: boolean;
+  } | null,
+  autoRun: boolean | undefined,
+): "resolution" | "auto_run" | undefined {
+  if (request === null) return undefined;
+  if (isAutomaticResolutionNotStarting(request)) return "resolution";
+  return waitsForAutoRun(request.entries, autoRun) ? "auto_run" : undefined;
 }
 
 /**
  * GitHub のコメントの受け取りを止めている理由の文。項目の詳細の画面と、`afkctl show` が出す。
  *
- * - `paused_limit`: 画面と CLI からの依頼を挟まずに、コメントだけで修正の実行が続いた
+ * - `paused_limit`: 画面と CLI からの依頼を挟まずに、修正の実行が続いた(コメントだけの実行と、ファクトリーが並べた衝突の解消の実行を合わせて数える)。止めるのは、コメントの受け取りと、衝突の自動の解消である
  * - `paused_head`: PR の先頭が、ファクトリーが最後に push したコミットと違うか、ファクトリーに push の記録がない
  * - `paused_overflow`: PR のコメントが多く、1回で読み切れない
  *
@@ -71,9 +90,9 @@ export function waitsForAutoRun(
 export const COMMENT_INTAKE_NOTICES = {
   paused_limit: {
     kind: "paused",
-    title: "GitHub のコメントの受け取りを止めています",
+    title: "人の依頼を挟まない実行が続いたため、止めています",
     detail:
-      "画面と端末からの依頼を挟まずに、コメントだけで修正の実行が続いたためです。修正依頼か質問を出すと、受け取りを再開します。",
+      "GitHub のコメントの受け取りと、衝突の自動の解消を止めています。修正依頼か質問を出すか、「衝突の解消を頼む」を押すと、再開します。",
   },
   paused_head: {
     kind: "paused",

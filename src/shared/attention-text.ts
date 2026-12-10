@@ -32,7 +32,8 @@ export const ATTENTION_CONDITIONS = {
   change_request_failed: "修正依頼に対応できなかったとき",
   change_request_answered: "修正依頼に、コミットを足さずに答えたとき",
   change_request_declined: "修正依頼の、直さないと決めたものがあるとき",
-  comment_intake_paused: "GitHub のコメントの受け取りを止めたとき",
+  comment_intake_paused:
+    "人の依頼を挟まない実行が続いて、コメントの受け取りと衝突の自動の解消を止めたとき",
   reply_held: "GitHub への返信を止めたとき",
   pull_request_conflicting:
     "確認待ちの PR が、既定のブランチと衝突しているとき",
@@ -53,7 +54,8 @@ const CHANGE_REQUEST_ANSWERED_TITLE = "修正依頼に答えました";
 
 const CHANGE_REQUEST_DECLINED_TITLE = "修正依頼を見送りました";
 
-const COMMENT_INTAKE_PAUSED_TITLE = "GitHub のコメントの受け取りを止めました";
+const COMMENT_INTAKE_PAUSED_TITLE =
+  "コメントの受け取りと衝突の自動の解消を止めました";
 
 const REPLY_HELD_TITLE = "GitHub への返信を止めました";
 
@@ -63,7 +65,7 @@ const REPLY_HELD_TITLE = "GitHub への返信を止めました";
  * 文は、ファクトリーの知らせと、一覧の行が使うものと同じ(`START_BLOCKED_TEXTS`、`CI_PAUSE_TEXTS`、`FAILURE_TEXTS`)。
  * 失敗の繰り返しの本文は、失敗の文だけにする。2つの失敗は別の項目のものでもあり、項目の名前を出すと、その項目が2回失敗したと読めるため。
  * 修正依頼に対応できなかったときと、答えたときと、見送ったときの本文は、項目の名前にする。その実行が、その項目のものであるため。
- * GitHub のコメントの受け取りを止めたときの本文も、項目の名前にする。止めたのが、その項目の PR であるため。
+ * コメントの受け取りと衝突の自動の解消を止めたときの本文も、項目の名前にする。止めたのが、その項目の PR であるため。
  * GitHub への返信を止めたときの本文も、項目の名前にする。返信が、その項目の PR へのものであるため。
  * PR が衝突しているときの本文も、項目の名前にする。衝突しているのが、その項目の PR であるため。題は、詳細の知らせと同じ文にする。
  * 調査の結果が出たときの本文も、項目の名前にする。結果の文は、エージェントが書いたものなので、通知に出さない。

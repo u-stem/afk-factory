@@ -14,6 +14,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import type { QueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import type { RunControl } from "@/server/application/run-control";
 import { workTreePath } from "@/server/application/run-paths";
@@ -40,6 +41,8 @@ type SyncPullRequestsDeps = {
   readonly pullRequests: Pick<PullRequestHost, "state">;
   /** 衝突している PR の印の置き場。確認待ちの項目の PR を読むたびに、付け外しする。 */
   readonly conflicts: Pick<PullRequestConflicts, "set" | "retain">;
+  /** 衝突の印を付けた確認待ちの項目に、衝突の解消の依頼を、ファクトリーが並べる。印を付けた直後に、同じ回の中で呼ぶ。 */
+  readonly autoResolution: QueueAutoConflictResolution;
   readonly git: Pick<GitWorkspace, "pullRequestCommits" | "removeWorktree">;
   /** 複製に触る git を、ほかの git(着手の確かめ、片付け)と1つずつ流す錠。 */
   readonly gitTurn: <T>(task: () => Promise<T>) => Promise<T>;
@@ -76,6 +79,9 @@ type SyncPullRequestsDeps = {
  * 削除の印を付けた作業項目の PR も読む。PR は GitHub に残っていて、項目は 30 日の間は元に戻せるため。
  * 確認待ちの項目の開いている PR が、取り込み先のブランチと衝突していれば印を付け、していなければ外す(`conflicts`)。
  * GitHub が計算を終えていない間(`unknown`)と、読めなかったときは、前の値のままにする。push の直後に印を外さないため。
+ * 確認待ちの項目の開いている PR は、印を付け外しした直後に、同じ回の中で、衝突の解消の依頼を並べるかを決める(`autoResolution`)。
+ * 印を付けてから並べるまでの間に、await を挟まない。印が付いて、並べる依頼がまだない時が、画面に見えないようにするため。
+ * 修正の実行が動いている項目には、並べない。
  * 印は、PR を作った実行に付ける。PR を閉じてやり直した項目は、新しい実行の PR を読むので、閉じた PR の印は引き継がない。
  * 修正の実行が動いている間も、同じ PR の印は残す。ふつうの修正は既定のブランチを取り込まないので、衝突が解けないため。この間は、付け外しはしない。
  * 衝突の解消の実行は、push の後に、印を自分で外す(`run-work-item-revise.ts` の公開)。
@@ -143,6 +149,7 @@ async function syncRun(
   // 修正の実行だけが動いている項目は、確認待ちに戻るまで印を持たない。
   if (revision === undefined && status?.state === "open") {
     markConflict(deps.conflicts, run.id, status.mergeable);
+    deps.autoResolution(run, status);
   }
   if (status === undefined || status.state === "open") return true;
   await finishEndedRun(deps, run, revision, prNumber, status.state);

@@ -41,16 +41,56 @@ export type PullRequestConflictNotice = {
   readonly resolution: PullRequestConflictResolution;
 };
 
+// 衝突の解消の依頼の種別。サーバーの `CONFLICT_ENTRY_KINDS`(`server/domain/change-request.ts`)と同じ並びである。
+// `shared` はサーバーの層を import できないので写している。食い違わないことは、テストが種別ごとに確かめる。
+const CONFLICT_ENTRY_KINDS: readonly string[] = ["conflict", "auto_conflict"];
+
 /**
  * 並んでいる修正依頼が、衝突の解消を含むかを答える。
  *
  * @param entries 並んでいる依頼の中身。
- * @returns 衝突の解消の中身(`conflict`)があれば true。
+ * @returns 衝突の解消の中身があれば true。
  */
 export function asksToResolveConflict(
   entries: readonly { readonly kind: string }[],
 ): boolean {
-  return entries.some((entry) => entry.kind === "conflict");
+  return entries.some((entry) => CONFLICT_ENTRY_KINDS.includes(entry.kind));
+}
+
+// 人が今頼んだ種別。サーバーの `isHumanEntryKind`(`server/domain/change-request.ts`)と同じ判断である。
+// `shared` はサーバーの層を import できないので写している。食い違わないことは、テストが種別ごとに確かめる。
+const HUMAN_ENTRY_KINDS: readonly string[] = ["screen", "conflict"];
+
+/**
+ * 並んでいる依頼が、人が今頼んだ中身(画面と端末で打った文と、衝突の解消の依頼)を持つかを答える。
+ *
+ * @param entries 並んでいる依頼の中身。
+ * @returns 人が今頼んだ中身が1件でもあれば true。
+ */
+export function holdsHumanEntry(
+  entries: readonly { readonly kind: string }[],
+): boolean {
+  return entries.some((entry) => HUMAN_ENTRY_KINDS.includes(entry.kind));
+}
+
+/**
+ * 並んでいる依頼が、ファクトリーが並べた衝突の解消のまま、今は始まらないかを答える。
+ *
+ * 人が今頼んだ中身を持つ依頼は、人が頼んだ依頼なので、始まらなくても、これには当たらない。
+ * 衝突の解消の依頼でも、頼む操作は何もしないので、ファクトリーが並べた依頼の文を、出さないためである。
+ *
+ * @param request 並んでいる依頼の、中身と、始まるか(詳細の応答の `changeRequest`)。
+ * @returns 衝突の解消を含み、人が今頼んだ中身を持たず、始まらないなら true。
+ */
+export function isAutomaticResolutionNotStarting(request: {
+  readonly entries: readonly { readonly kind: string }[];
+  readonly willStart: boolean;
+}): boolean {
+  return (
+    !request.willStart &&
+    asksToResolveConflict(request.entries) &&
+    !holdsHumanEntry(request.entries)
+  );
 }
 
 /**
@@ -58,8 +98,10 @@ export function asksToResolveConflict(
  *
  * 衝突の印は、取り込みの回の終わりにしか外れない。PR の確認待ち(`in_review`)を離れた項目には、印が残っていても出さない。
  * 調査の確認待ち(`reported`)は、PR を持たないので、出さない。
- * 衝突の解消を頼んである間(並んでいる依頼が、衝突の解消を含むとき)は、出さない。
+ * 衝突の解消を頼んである間(並んでいる依頼が、衝突の解消を含み、始まるとき)は、出さない。
  * 知らせの帯が、いつ始まるかを言い、実行のタブの回が、頼んだ文を出しているため。
+ * ファクトリーが並べた依頼が、始まらないとき(`isAutomaticResolutionNotStarting`)は、出す。始まらないことを言い、頼む操作を添える。人が頼むと、人が頼んだ依頼として始まるため。
+ * 人が今頼んだ中身を持つ依頼は、始まらなくても、並んでいる間は出さない。頼む操作は、人が頼んだ依頼には何もしないため。
  * 初期設定の項目は、衝突の解消を頼めないので、人が解消する文を出す。
  * 最新の実行が、衝突の解消の依頼で失敗した実行(`conflict_unsupported`)のときは、頼んでも同じ結果になるので、人が解消する文を出す。
  * `conflict_unresolved` で失敗した後は、頼み直せるので、頼む操作を出す。
@@ -75,6 +117,7 @@ export function pullRequestConflictNotice(
     readonly pullRequestConflicting: boolean;
     readonly changeRequest: {
       readonly entries: readonly { readonly kind: string }[];
+      readonly willStart: boolean;
     } | null;
     readonly run: {
       readonly originRunId: string | null;
@@ -87,10 +130,10 @@ export function pullRequestConflictNotice(
   if (item.status !== "in_review" || !item.pullRequestConflicting) {
     return undefined;
   }
-  if (
-    item.changeRequest !== null &&
-    asksToResolveConflict(item.changeRequest.entries)
-  ) {
+  const queued = item.changeRequest;
+  // ファクトリーが並べた解消が始まらないとき(自動進行が切れているなど)だけ、頼む操作と一緒に出す。人が頼むと、人が頼んだ依頼になって始まる。
+  const waiting = queued !== null && isAutomaticResolutionNotStarting(queued);
+  if (queued !== null && asksToResolveConflict(queued.entries) && !waiting) {
     return undefined;
   }
   const title = PULL_REQUEST_CONFLICT_TITLE;
@@ -115,7 +158,9 @@ export function pullRequestConflictNotice(
   }
   return {
     title,
-    detail: `このままではマージできません。${ask}と、ファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub か手元で解消して push することもできます。`,
+    detail: waiting
+      ? `このままではマージできません。並べてある衝突の解消は、今は始まりません。${ask}と、実行の枠が空いたときに始めます。GitHub か手元で解消して push することもできます。`
+      : `このままではマージできません。${ask}と、ファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub か手元で解消して push することもできます。`,
     resolution: "available",
   };
 }

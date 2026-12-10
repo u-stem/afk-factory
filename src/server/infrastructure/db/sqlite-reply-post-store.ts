@@ -19,7 +19,10 @@ import type {
   RecordedPost,
   ReplyPostStore,
 } from "@/server/application/ports/reply-post-store";
-import { isChangeRequestReplyKind } from "@/server/domain/change-request";
+import {
+  GITHUB_ENTRY_KINDS,
+  isChangeRequestReplyKind,
+} from "@/server/domain/change-request";
 import {
   type GithubCommentDisposition,
   type GithubCommentKind,
@@ -44,12 +47,8 @@ import {
 } from "@/server/infrastructure/db/schema";
 import { isLatestRunOfItem } from "@/server/infrastructure/db/sqlite-run-repository";
 
-// GitHub のコメントから受け取った中身の種別。画面と CLI で打った中身(`screen`)を、投稿の候補にしないための絞り込みである。
-const GITHUB_KINDS: readonly GithubCommentKind[] = [
-  "review_comment",
-  "review",
-  "issue_comment",
-];
+// GitHub のコメントから受け取った中身の種別。画面と CLI で打った中身と、ファクトリーが並べた中身を、投稿の候補にしないための絞り込みである。
+const GITHUB_KINDS: readonly GithubCommentKind[] = GITHUB_ENTRY_KINDS;
 
 // 投稿の候補にする実行の結果。
 const ENDED = ["succeeded", "failed", "canceled"] as const;

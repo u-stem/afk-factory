@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 
 import type { NewChangeRequest } from "@/server/application/ports/change-request-repository";
 import {
+  AUTO_CONFLICT_ENTRY_BODY,
   CONFLICT_ENTRY_BODY,
   type GithubEntryOrigin,
 } from "@/server/domain/change-request";
@@ -490,6 +491,438 @@ describe("listStartedByWorkItem", () => {
   });
 });
 
+describe("convertQueuedAutoEntries", () => {
+  const ASKED = { kind: "conflict", body: CONFLICT_ENTRY_BODY } as const;
+
+  function queuedAuto(requests = repository()) {
+    requests.add(
+      request("auto", {
+        entries: [
+          {
+            id: "entry-auto",
+            kind: "auto_conflict",
+            github: null,
+            body: AUTO_CONFLICT_ENTRY_BODY,
+          },
+        ],
+      }),
+    );
+    return requests;
+  }
+
+  test("turns the automatic entry of the queued request into the entry of a human", () => {
+    const requests = queuedAuto();
+
+    requests.convertQueuedAutoEntries("item-a", ASKED, []);
+
+    expect(
+      requests
+        .findQueued("item-a")
+        ?.entries.map(({ id, kind, body }) => ({ id, kind, body })),
+    ).toEqual([
+      { id: "entry-auto", kind: "conflict", body: CONFLICT_ENTRY_BODY },
+    ]);
+  });
+
+  test("answers true when it turned an entry", () => {
+    expect(queuedAuto().convertQueuedAutoEntries("item-a", ASKED, [])).toBe(
+      true,
+    );
+  });
+
+  test("leaves the other entries and the order as they are", () => {
+    const requests = queuedAuto();
+    requests.appendToQueued(
+      "item-a",
+      [{ id: "typed", kind: "screen", github: null, body: "More." }],
+      50,
+    );
+
+    requests.convertQueuedAutoEntries("item-a", ASKED, []);
+
+    expect(
+      requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
+    ).toEqual(["conflict", "screen"]);
+  });
+
+  test("answers false and changes nothing when the queued request has no automatic entry", () => {
+    const requests = repository();
+    requests.add(request("typed"));
+
+    expect([
+      requests.convertQueuedAutoEntries("item-a", ASKED, []),
+      requests.findQueued("item-a")?.entries[0]?.kind,
+    ]).toEqual([false, "screen"]);
+  });
+
+  test("answers false when nothing is queued", () => {
+    expect(repository().convertQueuedAutoEntries("item-a", ASKED, [])).toBe(
+      false,
+    );
+  });
+
+  test("does not touch a request that started a run", () => {
+    const requests = queuedAuto();
+    db.update(changeRequests)
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'auto'`)
+      .run();
+
+    expect([
+      requests.convertQueuedAutoEntries("item-a", ASKED, []),
+      db.values(sql`SELECT kind FROM change_request_entries`),
+    ]).toEqual([false, [["auto_conflict"]]]);
+  });
+
+  test("does not touch a withdrawn request", () => {
+    const requests = queuedAuto();
+    requests.withdrawQueued("item-a", LATER);
+
+    expect(requests.convertQueuedAutoEntries("item-a", ASKED, [])).toBe(false);
+  });
+
+  test("does not touch the request of another item", () => {
+    const requests = queuedAuto();
+
+    expect(requests.convertQueuedAutoEntries("item-b", ASKED, [])).toBe(false);
+  });
+
+  describe("with carried entries", () => {
+    const CARRIED = [
+      {
+        id: "carried-1",
+        kind: "issue_comment",
+        github: githubOrigin("IC_1"),
+        body: "Rename it.",
+      },
+      {
+        id: "carried-2",
+        kind: "issue_comment",
+        github: githubOrigin("IC_2"),
+        body: "Add a test.",
+      },
+    ] as const;
+
+    test("puts them before the converted entry, in the order given", () => {
+      const requests = queuedAuto();
+
+      requests.convertQueuedAutoEntries("item-a", ASKED, CARRIED);
+
+      expect(
+        requests.findQueued("item-a")?.entries.map((entry) => entry.id),
+      ).toEqual(["carried-1", "carried-2", "entry-auto"]);
+    });
+
+    test("keeps the github origin of the carried entries and gives them no reply", () => {
+      const requests = queuedAuto();
+
+      requests.convertQueuedAutoEntries("item-a", ASKED, CARRIED);
+
+      expect(
+        requests
+          .findQueued("item-a")
+          ?.entries.slice(0, 2)
+          .map(({ github, reply }) => ({ github, reply })),
+      ).toEqual([
+        { github: githubOrigin("IC_1"), reply: null },
+        { github: githubOrigin("IC_2"), reply: null },
+      ]);
+    });
+
+    test("keeps the entries that were queued after the automatic one, behind the converted entry", () => {
+      const requests = queuedAuto();
+      requests.appendToQueued(
+        "item-a",
+        [{ id: "typed", kind: "screen", github: null, body: "More." }],
+        50,
+      );
+
+      requests.convertQueuedAutoEntries("item-a", ASKED, CARRIED);
+
+      expect(
+        requests.findQueued("item-a")?.entries.map((entry) => entry.id),
+      ).toEqual(["carried-1", "carried-2", "entry-auto", "typed"]);
+    });
+
+    test("adds nothing when the queued request has no automatic entry", () => {
+      const requests = repository();
+      requests.add(request("typed"));
+
+      requests.convertQueuedAutoEntries("item-a", ASKED, CARRIED);
+
+      expect(
+        requests.findQueued("item-a")?.entries.map((entry) => entry.id),
+      ).toEqual(["entry-of-typed"]);
+    });
+
+    test("adds nothing when nothing is queued", () => {
+      const requests = repository();
+
+      requests.convertQueuedAutoEntries("item-a", ASKED, CARRIED);
+
+      expect(db.values(sql`SELECT id FROM change_request_entries`)).toEqual([]);
+    });
+  });
+});
+
+describe("lastAutomaticAttempt", () => {
+  function auto(id: string, overrides: Partial<NewChangeRequest> = {}) {
+    return request(id, {
+      entries: [
+        {
+          id: `entry-of-${id}`,
+          kind: "auto_conflict",
+          github: null,
+          body: AUTO_CONFLICT_ENTRY_BODY,
+        },
+      ],
+      ...overrides,
+    });
+  }
+
+  // 実行を足して、依頼がその実行を始めたことにする。
+  function start(requestId: string, runId: string, attempt: number) {
+    const runs = createSqliteRunRepository(db);
+    // `run-revision` は、どのテストにもある。
+    if (runs.findById(runId) === undefined) {
+      runs.add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: runId,
+        workItemId: "item-a",
+        attempt,
+        repository: "acme/web",
+        branch: "feature/afk-item-a",
+        startedAt: CREATED_AT,
+      });
+    }
+    db.update(changeRequests)
+      .set({ runId })
+      .where(sql`id = ${requestId}`)
+      .run();
+  }
+
+  function attemptOf(requests = repository()) {
+    return requests.lastAutomaticAttempt("run-of-item-a");
+  }
+
+  test("finds nothing when no automatic request started or was withdrawn", () => {
+    expect(attemptOf()).toBeUndefined();
+  });
+
+  test("answers the run that the request started, with the time of the request", () => {
+    const requests = repository();
+    requests.add(auto("auto"));
+    start("auto", "run-revision", 2);
+
+    expect(attemptOf(requests)).toEqual({
+      runId: "run-revision",
+      requestedAt: REQUESTED_AT,
+    });
+  });
+
+  test("answers the newest of the started requests", () => {
+    const requests = repository();
+    requests.add(auto("old"));
+    start("old", "run-revision", 2);
+    requests.add(auto("new", { requestedAt: LATER }));
+    start("new", "run-newer", 3);
+
+    expect(attemptOf(requests)?.runId).toBe("run-newer");
+  });
+
+  test("skips a newer request that holds no automatic entry", () => {
+    const requests = repository();
+    requests.add(auto("auto"));
+    start("auto", "run-revision", 2);
+    requests.add(request("typed", { requestedAt: LATER }));
+    start("typed", "run-newer", 3);
+
+    expect(attemptOf(requests)?.runId).toBe("run-revision");
+  });
+
+  test("finds a started request that holds the automatic entry next to other entries", () => {
+    const requests = repository();
+    requests.add(auto("mixed"));
+    requests.appendToQueued(
+      "item-a",
+      [{ id: "more", kind: "screen", github: null, body: "More." }],
+      50,
+    );
+    start("mixed", "run-revision", 2);
+
+    expect(attemptOf(requests)?.runId).toBe("run-revision");
+  });
+
+  test("does not take a request that is still queued", () => {
+    const requests = repository();
+    requests.add(auto("queued"));
+
+    expect(attemptOf(requests)).toBeUndefined();
+  });
+
+  test("takes a request that was withdrawn after it started a run", () => {
+    const requests = repository();
+    requests.add(auto("auto"));
+    start("auto", "run-revision", 2);
+    db.update(changeRequests)
+      .set({ withdrawnAt: LATER })
+      .where(sql`id = 'auto'`)
+      .run();
+
+    expect(attemptOf(requests)?.runId).toBe("run-revision");
+  });
+
+  describe("a request that a person withdrew before it started", () => {
+    test("answers it without a run, with the time of the request", () => {
+      const requests = repository();
+      requests.add(auto("auto"));
+      requests.withdrawQueued("item-a", LATER);
+
+      expect(attemptOf(requests)).toEqual({
+        runId: null,
+        requestedAt: REQUESTED_AT,
+      });
+    });
+
+    test("is decided by the later request when a started one is older", () => {
+      const requests = repository();
+      requests.add(auto("old"));
+      start("old", "run-revision", 2);
+      requests.add(auto("new", { requestedAt: LATER }));
+      requests.withdrawQueued("item-a", LATER);
+
+      expect(attemptOf(requests)).toEqual({ runId: null, requestedAt: LATER });
+    });
+
+    test("is decided by the later request when a withdrawn one is older", () => {
+      const requests = repository();
+      requests.add(auto("old"));
+      requests.withdrawQueued("item-a", REQUESTED_AT);
+      requests.add(auto("new", { requestedAt: LATER }));
+      start("new", "run-revision", 2);
+
+      expect(attemptOf(requests)?.runId).toBe("run-revision");
+    });
+
+    // 取り下げるのは、頼まないという意思である。人が頼んだ中身を足した依頼も、人が頼んだ衝突の解消の依頼も、同じに扱う。
+    test("takes a withdrawn request that also holds an entry that a human typed", () => {
+      const requests = repository();
+      requests.add(auto("mixed"));
+      requests.appendToQueued(
+        "item-a",
+        [{ id: "more", kind: "screen", github: null, body: "More." }],
+        50,
+      );
+      requests.withdrawQueued("item-a", LATER);
+
+      expect(attemptOf(requests)).toEqual({
+        runId: null,
+        requestedAt: REQUESTED_AT,
+      });
+    });
+
+    test("takes a withdrawn request that a human upgraded with the entry that asks to resolve the conflict", () => {
+      const requests = repository();
+      requests.add(auto("mixed"));
+      requests.appendToQueued(
+        "item-a",
+        [
+          {
+            id: "asked",
+            kind: "conflict",
+            github: null,
+            body: CONFLICT_ENTRY_BODY,
+          },
+        ],
+        50,
+      );
+      requests.withdrawQueued("item-a", LATER);
+
+      expect(attemptOf(requests)?.runId).toBeNull();
+    });
+
+    test("takes a withdrawn request that only a human asked to resolve the conflict", () => {
+      const requests = repository();
+      requests.add(
+        request("asked", {
+          entries: [
+            {
+              id: "entry-of-asked",
+              kind: "conflict",
+              github: null,
+              body: CONFLICT_ENTRY_BODY,
+            },
+          ],
+        }),
+      );
+      requests.withdrawQueued("item-a", LATER);
+
+      expect(attemptOf(requests)?.runId).toBeNull();
+    });
+
+    test("does not take a request that a human asked to resolve the conflict and that started a run, even when it was withdrawn afterwards", () => {
+      const requests = repository();
+      requests.add(
+        request("asked", {
+          entries: [
+            {
+              id: "entry-of-asked",
+              kind: "conflict",
+              github: null,
+              body: CONFLICT_ENTRY_BODY,
+            },
+          ],
+        }),
+      );
+      start("asked", "run-revision", 2);
+      db.update(changeRequests)
+        .set({ withdrawnAt: LATER })
+        .where(sql`id = 'asked'`)
+        .run();
+
+      expect(attemptOf(requests)).toBeUndefined();
+    });
+
+    test("does not take a withdrawn request that does not ask to resolve the conflict", () => {
+      const requests = repository();
+      requests.add(request("typed"));
+      requests.withdrawQueued("item-a", LATER);
+
+      expect(attemptOf(requests)).toBeUndefined();
+    });
+  });
+
+  test("does not take a request of another pull request", () => {
+    const requests = repository();
+    requests.add(
+      auto("other", { workItemId: "item-b", originRunId: "run-of-item-b" }),
+    );
+    requests.withdrawQueued("item-b", LATER);
+
+    expect(attemptOf(requests)).toBeUndefined();
+  });
+
+  test("does not take a request of the other conflict kind", () => {
+    const requests = repository();
+    requests.add(
+      request("human", {
+        entries: [
+          {
+            id: "entry-of-human",
+            kind: "conflict",
+            github: null,
+            body: CONFLICT_ENTRY_BODY,
+          },
+        ],
+      }),
+    );
+    start("human", "run-revision", 2);
+
+    expect(attemptOf(requests)).toBeUndefined();
+  });
+});
+
 describe("listMarksByPullRequest", () => {
   function githubOnly(id: string, overrides: Partial<NewChangeRequest> = {}) {
     return request(id, {
@@ -580,6 +1013,103 @@ describe("listMarksByPullRequest", () => {
         .listMarksByPullRequest("item-a", "run-of-item-a")
         .map((mark) => mark.hasHumanEntry),
     ).toEqual([true]);
+  });
+
+  test("tells a request that holds only an auto_conflict entry as not asked by a human", () => {
+    const requests = repository();
+    requests.add(
+      request("auto", {
+        entries: [
+          {
+            id: "entry-of-auto",
+            kind: "auto_conflict",
+            github: null,
+            body: AUTO_CONFLICT_ENTRY_BODY,
+          },
+        ],
+      }),
+    );
+
+    expect(
+      requests
+        .listMarksByPullRequest("item-a", "run-of-item-a")
+        .map((mark) => mark.hasHumanEntry),
+    ).toEqual([false]);
+  });
+
+  describe("whether a request holds only entries that the factory queued", () => {
+    const AUTO_ENTRY = {
+      id: "entry-of-auto",
+      kind: "auto_conflict",
+      github: null,
+      body: AUTO_CONFLICT_ENTRY_BODY,
+    } as const;
+
+    test("tells a request of an auto_conflict entry alone", () => {
+      const requests = repository();
+      requests.add(request("auto", { entries: [AUTO_ENTRY] }));
+
+      expect(
+        requests
+          .listMarksByPullRequest("item-a", "run-of-item-a")
+          .map((mark) => mark.factoryOnly),
+      ).toEqual([true]);
+    });
+
+    test("does not tell a request that holds a comment next to it", () => {
+      const requests = repository();
+      requests.add(request("auto", { entries: [AUTO_ENTRY] }));
+      requests.appendToQueued(
+        "item-a",
+        [
+          {
+            id: "comment",
+            kind: "issue_comment",
+            github: githubOrigin("IC_comment"),
+            body: "Look.",
+          },
+        ],
+        50,
+      );
+
+      expect(
+        requests
+          .listMarksByPullRequest("item-a", "run-of-item-a")
+          .map((mark) => mark.factoryOnly),
+      ).toEqual([false]);
+    });
+
+    test("does not tell a request that a human upgraded", () => {
+      const requests = repository();
+      requests.add(request("auto", { entries: [AUTO_ENTRY] }));
+      requests.convertQueuedAutoEntries(
+        "item-a",
+        { kind: "conflict", body: CONFLICT_ENTRY_BODY },
+        [],
+      );
+
+      expect(
+        requests
+          .listMarksByPullRequest("item-a", "run-of-item-a")
+          .map((mark) => mark.factoryOnly),
+      ).toEqual([false]);
+    });
+
+    test("does not tell a request of comments or of typed entries", () => {
+      const requests = repository();
+      requests.add(request("typed"));
+      db.update(changeRequests)
+        .set({ runId: "run-revision" })
+        .where(sql`id = 'typed'`)
+        .run();
+      requests.add(githubOnly("comments", { requestedAt: LATER }));
+
+      expect(
+        requests
+          .listMarksByPullRequest("item-a", "run-of-item-a")
+          .map((mark) => mark.factoryOnly),
+      ).toEqual([false, false]);
+    });
   });
 
   test("tells a request that holds both kinds of entries as typed", () => {
@@ -834,6 +1364,56 @@ describe("recordReplies", () => {
 
     expect(() => requests.findQueued("item-a")).toThrow(
       "Invalid change request entry row entry-1: github columns on a conflict entry",
+    );
+  });
+
+  test("reads back an auto_conflict entry without GitHub columns", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          {
+            id: "entry-1",
+            kind: "auto_conflict",
+            github: null,
+            body: AUTO_CONFLICT_ENTRY_BODY,
+          },
+        ],
+      }),
+    );
+
+    expect(requests.findQueued("item-a")?.entries).toEqual([
+      {
+        id: "entry-1",
+        kind: "auto_conflict",
+        github: null,
+        body: AUTO_CONFLICT_ENTRY_BODY,
+        reply: null,
+      },
+    ]);
+  });
+
+  test("stops on an auto_conflict row that has GitHub columns", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          {
+            id: "entry-1",
+            kind: "auto_conflict",
+            github: null,
+            body: AUTO_CONFLICT_ENTRY_BODY,
+          },
+        ],
+      }),
+    );
+    db.update(changeRequestEntries)
+      .set({ githubNodeId: "IC_1" })
+      .where(sql`id = 'entry-1'`)
+      .run();
+
+    expect(() => requests.findQueued("item-a")).toThrow(
+      "Invalid change request entry row entry-1: github columns on a auto_conflict entry",
     );
   });
 

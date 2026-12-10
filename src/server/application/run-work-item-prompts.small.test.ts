@@ -10,6 +10,7 @@ import {
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
 import {
+  AUTO_CONFLICT_ENTRY_BODY,
   CONFLICT_ENTRY_BODY,
   DIFF_HUNK_PROMPT_MAX_LENGTH,
   ENTRY_BODY_PROMPT_MAX_LENGTH,
@@ -148,6 +149,60 @@ describe("revisionPrompt", () => {
 
     test("does not forbid copying the text, which is fixed", () => {
       const prompt = revisionPrompt(ITEM, CONFLICT, START, nonce);
+
+      expect(prompt).not.toContain("そのまま写さないでください");
+    });
+  });
+
+  describe("an entry that the factory queued to resolve the conflict", () => {
+    const AUTO = {
+      entries: [
+        { kind: "auto_conflict" as const, body: AUTO_CONFLICT_ENTRY_BODY },
+      ],
+    };
+
+    test("labels the source as a request to resolve the conflict", () => {
+      const prompt = revisionPrompt(ITEM, AUTO, START, nonce);
+
+      expect(prompt).toEndWith(
+        `修正依頼 1/1(衝突の解消の依頼)\n\n<change-request-${NONCE}>\n${AUTO_CONFLICT_ENTRY_BODY}\n</change-request-${NONCE}>`,
+      );
+    });
+
+    test("does not say that a human asked, because only the factory did", () => {
+      const prompt = revisionPrompt(ITEM, AUTO, START, nonce);
+
+      expect(prompt).toStartWith(
+        "次の作業項目は、実装して PR を出してあります。ファクトリーが並べた依頼に沿って、同じ PR のブランチに修正をコミットまで行ってください。",
+      );
+    });
+
+    test("still says that a human asked when a typed entry is next to it", () => {
+      const prompt = revisionPrompt(
+        ITEM,
+        {
+          entries: [
+            ...AUTO.entries,
+            { kind: "screen" as const, body: "Rename it." },
+          ],
+        },
+        START,
+        nonce,
+      );
+
+      expect(prompt).toStartWith(
+        "次の作業項目は、実装して PR を出してあります。人の修正依頼に沿って、",
+      );
+    });
+
+    test("does not say that the entry is a GitHub comment that is already public", () => {
+      const prompt = revisionPrompt(ITEM, AUTO, START, nonce);
+
+      expect(prompt).not.toContain("もう公開されています");
+    });
+
+    test("does not forbid copying the text, which is fixed", () => {
+      const prompt = revisionPrompt(ITEM, AUTO, START, nonce);
 
       expect(prompt).not.toContain("そのまま写さないでください");
     });

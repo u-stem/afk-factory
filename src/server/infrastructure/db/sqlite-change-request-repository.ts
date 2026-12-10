@@ -7,6 +7,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  or,
   sql,
 } from "drizzle-orm";
 
@@ -20,11 +21,13 @@ import {
   type ChangeRequestEntry,
   type ChangeRequestEntryKind,
   type ChangeRequestReply,
+  CONFLICT_ENTRY_KINDS,
+  FACTORY_ENTRY_KINDS,
   type GithubEntryOrigin,
   HUMAN_ENTRY_KINDS,
   isChangeRequestEntryKind,
   isChangeRequestReplyKind,
-  isHumanEntryKind,
+  isGithubEntryKind,
   type NewChangeRequestEntry,
 } from "@/server/domain/change-request";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -63,14 +66,14 @@ function toReply(
   return { kind: replyKind, body: replyBody, repliedAt };
 }
 
-// 中身の行の、GitHub の列を読み戻す。人が今頼んだ種別(`isHumanEntryKind`)は、どの列も NULL で、それ以外は、ID と整数の ID と書いた時刻を必ず持つ。
-// 種別と列が食い違う行は、正しくない行として扱う。
+// 中身の行の、GitHub の列を読み戻す。GitHub のコメント(`isGithubEntryKind`)は、ID と整数の ID と書いた時刻を必ず持つ。
+// 人が今頼んだ種別と、ファクトリーが並べた種別は、どの列も NULL である。種別と列が食い違う行は、正しくない行として扱う。
 function toGithubOrigin(
   row: typeof changeRequestEntries.$inferSelect,
   kind: ChangeRequestEntryKind,
 ): GithubEntryOrigin | null {
   const { githubNodeId, githubDatabaseId, commentedAt } = row;
-  if (isHumanEntryKind(kind)) {
+  if (!isGithubEntryKind(kind)) {
     if (githubNodeId !== null) {
       throw new Error(
         `Invalid change request entry row ${row.id}: github columns on a ${kind} entry`,
@@ -352,6 +355,11 @@ export function createSqliteChangeRequestRepository(
             HUMAN_ENTRY_KINDS.map((kind) => sql`${kind}`),
             sql`, `,
           )}))`,
+          // ファクトリーが並べた種別以外の中身を、1件も持たない依頼。中身のない依頼は、書けないので、いない。
+          factoryOnly: sql<number>`not exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind not in (${sql.join(
+            FACTORY_ENTRY_KINDS.map((kind) => sql`${kind}`),
+            sql`, `,
+          )}))`,
         })
         .from(changeRequests)
         .where(
@@ -367,7 +375,90 @@ export function createSqliteChangeRequestRepository(
           runId: row.runId,
           withdrawn: row.withdrawnAt !== null,
           hasHumanEntry: row.hasHumanEntry === 1,
+          factoryOnly: row.factoryOnly === 1,
         }));
+    },
+
+    lastAutomaticAttempt(originRunId) {
+      // 中身の本文は読まない。種別を持つ中身があるかだけを、相関する副問い合わせで決める。値は束縛して渡す。
+      const hasKind = (kinds: readonly string[]) => {
+        const list = sql.join(
+          kinds.map((kind) => sql`${kind}`),
+          sql`, `,
+        );
+        return sql`exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind in (${list}))`;
+      };
+      const row = db
+        .select({
+          runId: changeRequests.runId,
+          requestedAt: changeRequests.requestedAt,
+        })
+        .from(changeRequests)
+        .where(
+          and(
+            eq(changeRequests.originRunId, originRunId),
+            or(
+              // 実行を始めた依頼のうち、ファクトリーが並べた中身を持つもの。取り下げた後のものも含む。
+              and(
+                isNotNull(changeRequests.runId),
+                hasKind(FACTORY_ENTRY_KINDS),
+              ),
+              // 実行を始める前に、人が取り下げた依頼のうち、衝突の解消を頼んだもの。人が足した中身の有無によらない。取り下げは、頼まないという意思である。
+              and(
+                isNull(changeRequests.runId),
+                isNotNull(changeRequests.withdrawnAt),
+                hasKind(CONFLICT_ENTRY_KINDS),
+              ),
+            ),
+          ),
+        )
+        .orderBy(desc(changeRequests.requestedAt), desc(changeRequests.id))
+        .get();
+      return row;
+    },
+
+    convertQueuedAutoEntries(workItemId, entry, carried) {
+      // 替えることと、先頭に足すことは、1つのトランザクションで行う。値は束縛して渡す。
+      return db.transaction(
+        (tx) => {
+          const queued = tx
+            .select({ id: changeRequests.id })
+            .from(changeRequests)
+            .where(and(eq(changeRequests.workItemId, workItemId), ...QUEUED))
+            .get();
+          if (queued === undefined) return false;
+          const [auto] = FACTORY_ENTRY_KINDS;
+          const converted =
+            tx
+              .update(changeRequestEntries)
+              .set({ kind: entry.kind, body: entry.body })
+              .where(
+                and(
+                  eq(changeRequestEntries.kind, auto),
+                  eq(changeRequestEntries.changeRequestId, queued.id),
+                ),
+              )
+              .returning({ id: changeRequestEntries.id })
+              .all().length > 0;
+          if (!converted || carried.length === 0) return converted;
+          // 今ある中身の並び順を、持ち越した数だけ後ろにずらし、空いた先頭に持ち越した中身を入れる。
+          tx.update(changeRequestEntries)
+            .set({
+              position: sql`${changeRequestEntries.position} + ${carried.length}`,
+            })
+            .where(eq(changeRequestEntries.changeRequestId, queued.id))
+            .run();
+          tx.insert(changeRequestEntries)
+            .values(
+              carried.map((carriedEntry, position) =>
+                toEntryRow(carriedEntry, queued.id, position),
+              ),
+            )
+            .run();
+          return true;
+        },
+        { behavior: "immediate" },
+      );
     },
 
     withdrawQueued(workItemId, at) {

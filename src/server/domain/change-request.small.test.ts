@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  asksOnlyToResolveConflict,
   asksToResolveConflict,
+  AUTO_CONFLICT_ENTRY_BODY,
+  CHANGE_REQUEST_ENTRY_KINDS,
   type ChangeRequestEntryKind,
   type ChangeRequestReplyKind,
   CONFLICT_ENTRY_BODY,
@@ -9,6 +12,9 @@ import {
   HUMAN_ENTRY_KINDS,
   isChangeRequestEntryKind,
   isChangeRequestReplyKind,
+  isConflictEntryKind,
+  isFactoryEntryKind,
+  isGithubEntryKind,
   isHumanEntryKind,
   judgeChangeRequest,
   judgeNoCommitEnding,
@@ -73,6 +79,7 @@ describe("isChangeRequestEntryKind", () => {
   test.each([
     ["screen", true],
     ["conflict", true],
+    ["auto_conflict", true],
     ["review_comment", true],
     ["review", true],
     ["issue_comment", true],
@@ -87,6 +94,7 @@ describe("isHumanEntryKind", () => {
   test.each<[ChangeRequestEntryKind, boolean]>([
     ["screen", true],
     ["conflict", true],
+    ["auto_conflict", false],
     ["review_comment", false],
     ["review", false],
     ["issue_comment", false],
@@ -96,6 +104,55 @@ describe("isHumanEntryKind", () => {
 
   test("agrees with the list of the human kinds", () => {
     expect([...HUMAN_ENTRY_KINDS]).toEqual(["screen", "conflict"]);
+  });
+});
+
+describe("isGithubEntryKind", () => {
+  test.each<[ChangeRequestEntryKind, boolean]>([
+    ["screen", false],
+    ["conflict", false],
+    ["auto_conflict", false],
+    ["review_comment", true],
+    ["review", true],
+    ["issue_comment", true],
+  ])("answers for %p", (kind, expected) => {
+    expect(isGithubEntryKind(kind)).toBe(expected);
+  });
+});
+
+describe("isFactoryEntryKind", () => {
+  test.each<[ChangeRequestEntryKind, boolean]>([
+    ["screen", false],
+    ["conflict", false],
+    ["auto_conflict", true],
+    ["review_comment", false],
+    ["review", false],
+    ["issue_comment", false],
+  ])("answers for %p", (kind, expected) => {
+    expect(isFactoryEntryKind(kind)).toBe(expected);
+  });
+});
+
+describe("the classes of the entry kinds", () => {
+  test.each(CHANGE_REQUEST_ENTRY_KINDS)(
+    "puts %s in exactly one of the human, GitHub and factory classes",
+    (kind) => {
+      const classes = [
+        isHumanEntryKind(kind),
+        isGithubEntryKind(kind),
+        isFactoryEntryKind(kind),
+      ].filter(Boolean);
+
+      expect(classes).toHaveLength(1);
+    },
+  );
+});
+
+describe("AUTO_CONFLICT_ENTRY_BODY", () => {
+  test("is the fixed text of a request that the factory queued by itself", () => {
+    expect(AUTO_CONFLICT_ENTRY_BODY).toBe(
+      "PR と既定のブランチの衝突を解消してください。（ファクトリーが自動で並べた依頼です）",
+    );
   });
 });
 
@@ -233,6 +290,10 @@ describe("asksToResolveConflict", () => {
     ).toBe(true);
   });
 
+  test("is true for an entry that the factory queued by itself", () => {
+    expect(asksToResolveConflict([{ kind: "auto_conflict" }])).toBe(true);
+  });
+
   test("is false for the entries of the other kinds", () => {
     expect(
       asksToResolveConflict([
@@ -246,5 +307,45 @@ describe("asksToResolveConflict", () => {
 
   test("is false for no entry", () => {
     expect(asksToResolveConflict([])).toBe(false);
+  });
+});
+
+describe("isConflictEntryKind", () => {
+  test.each<[ChangeRequestEntryKind, boolean]>([
+    ["conflict", true],
+    ["auto_conflict", true],
+    ["screen", false],
+    ["review_comment", false],
+    ["review", false],
+    ["issue_comment", false],
+  ])("answers for %p", (kind, expected) => {
+    expect(isConflictEntryKind(kind)).toBe(expected);
+  });
+});
+
+describe("asksOnlyToResolveConflict", () => {
+  test("is true when every entry asks to resolve the conflict", () => {
+    expect(
+      asksOnlyToResolveConflict([{ kind: "conflict" }, { kind: "conflict" }]),
+    ).toBe(true);
+  });
+
+  test("is true when the entries are of the two kinds that ask for the resolution", () => {
+    expect(
+      asksOnlyToResolveConflict([
+        { kind: "conflict" },
+        { kind: "auto_conflict" },
+      ]),
+    ).toBe(true);
+  });
+
+  test("is false when an entry is of another kind", () => {
+    expect(
+      asksOnlyToResolveConflict([{ kind: "conflict" }, { kind: "screen" }]),
+    ).toBe(false);
+  });
+
+  test("is false for no entry", () => {
+    expect(asksOnlyToResolveConflict([])).toBe(false);
   });
 });

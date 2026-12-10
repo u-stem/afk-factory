@@ -6,6 +6,7 @@ import {
   isHumanEntryKind,
 } from "@/server/domain/change-request";
 import {
+  changeRequestWaitOf,
   COMMENT_INTAKE_NOTICES,
   commentIntakeNotice,
   hasGithubEntry,
@@ -55,6 +56,7 @@ describe("waitsForAutoRun against the domain", () => {
   const EXPECTED: Record<ChangeRequestEntryKind, boolean> = {
     screen: false,
     conflict: false,
+    auto_conflict: true,
     review_comment: true,
     review: true,
     issue_comment: true,
@@ -68,6 +70,75 @@ describe("waitsForAutoRun against the domain", () => {
 
   test.each(KINDS)("%s agrees with isHumanEntryKind", (kind) => {
     expect(waitsForAutoRun([{ kind }], false)).toBe(!isHumanEntryKind(kind));
+  });
+});
+
+describe("changeRequestWaitOf", () => {
+  const AUTO = { entries: [{ kind: "auto_conflict" }] };
+
+  test("is nothing without a queued request", () => {
+    expect(changeRequestWaitOf(null, false)).toBeUndefined();
+  });
+
+  test("waits for the resolution when a request of the factory does not start", () => {
+    expect(changeRequestWaitOf({ ...AUTO, willStart: false }, true)).toBe(
+      "resolution",
+    );
+  });
+
+  test("waits for the resolution when it does not start and auto run is off", () => {
+    expect(changeRequestWaitOf({ ...AUTO, willStart: false }, false)).toBe(
+      "resolution",
+    );
+  });
+
+  test("waits for nothing when a request of the factory starts", () => {
+    expect(
+      changeRequestWaitOf({ ...AUTO, willStart: true }, true),
+    ).toBeUndefined();
+  });
+
+  test("waits for auto run when a request of comments waits while auto run is off", () => {
+    expect(
+      changeRequestWaitOf(
+        { entries: [{ kind: "issue_comment" }], willStart: false },
+        false,
+      ),
+    ).toBe("auto_run");
+  });
+
+  test("waits for nothing when a request of comments does not start for another reason", () => {
+    expect(
+      changeRequestWaitOf(
+        { entries: [{ kind: "issue_comment" }], willStart: false },
+        true,
+      ),
+    ).toBeUndefined();
+  });
+
+  test.each([
+    [["conflict"]],
+    [["auto_conflict", "conflict"]],
+    [["auto_conflict", "screen"]],
+  ])(
+    "waits for nothing when a human asked for the request %p, even when it does not start",
+    (kinds) => {
+      expect(
+        changeRequestWaitOf(
+          { entries: kinds.map((kind) => ({ kind })), willStart: false },
+          true,
+        ),
+      ).toBeUndefined();
+    },
+  );
+
+  test("waits for nothing when a human asked, whatever auto run is", () => {
+    expect(
+      changeRequestWaitOf(
+        { entries: [{ kind: "screen" }], willStart: true },
+        false,
+      ),
+    ).toBeUndefined();
   });
 });
 

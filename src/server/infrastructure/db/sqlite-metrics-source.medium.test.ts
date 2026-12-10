@@ -9,6 +9,7 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import {
+  changeRequestEntries,
   changeRequests,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
@@ -451,6 +452,67 @@ describe("change requests", () => {
     addRequest("req-3", "run-1", { runId: "run-3" });
 
     expect(countsByRun()).toEqual([["run-1", 1]]);
+  });
+
+  // 依頼に、種別だけを決めた中身を足す。
+  function addEntries(requestId: string, ...kinds: string[]) {
+    kinds.forEach((kind, position) => {
+      db.insert(changeRequestEntries)
+        .values({
+          id: `entry-${position}-of-${requestId}`,
+          changeRequestId: requestId,
+          position,
+          kind,
+          body: "Resolve.",
+        })
+        .run();
+    });
+  }
+
+  describe("a request that the factory queued by itself", () => {
+    function startedWith(...kinds: string[]) {
+      addRun("run-2", "item-a", LATER);
+      addRequest("req-1", "run-1", { runId: "run-2" });
+      addEntries("req-1", ...kinds);
+      endPullRequest("run-1", "pr_merged");
+    }
+
+    test("does not count a request that holds only auto_conflict entries", () => {
+      startedWith("auto_conflict");
+
+      expect(countsByRun()).toEqual([["run-1", 0]]);
+    });
+
+    test.each([
+      ["a typed entry", ["auto_conflict", "screen"]],
+      [
+        "an entry that a human asked to resolve the conflict",
+        ["auto_conflict", "conflict"],
+      ],
+      ["a comment of GitHub", ["auto_conflict", "issue_comment"]],
+    ])("counts a request that holds %s next to it", (_case, kinds) => {
+      startedWith(...kinds);
+
+      expect(countsByRun()).toEqual([["run-1", 1]]);
+    });
+
+    test.each(["conflict", "screen", "issue_comment"])(
+      "counts a request that holds only a %s entry",
+      (kind) => {
+        startedWith(kind);
+
+        expect(countsByRun()).toEqual([["run-1", 1]]);
+      },
+    );
+
+    test("counts the other requests when one of them was queued by the factory", () => {
+      startedWith("auto_conflict");
+      addRun("run-3", "item-a", LATER);
+      addRequest("req-3", "run-1", { runId: "run-3" });
+      addEntries("req-3", "screen");
+
+      expect(countsByRun()).toEqual([["run-1", 1]]);
+    });
   });
 
   test("counts the requests that started a run on a closed pull request", () => {

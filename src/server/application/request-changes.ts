@@ -80,6 +80,6 @@ export function createRequestChanges(deps: {
       github: null,
       body: content.value,
     } as const;
-    return queueEntry(deps, workItemId, origin.id, typed);
+    return queueEntry(deps, workItemId, origin.id, typed, { carryOver: true });
   };
 }

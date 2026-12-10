@@ -9,7 +9,6 @@ import { firstFreeBranch } from "@/server/application/free-branch";
 import {
   autoResumeAtMs,
   livePausedRuns,
-  usageLimitEndsMs,
 } from "@/server/application/paused-runs";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
@@ -48,6 +47,10 @@ import {
   type StartBlocks,
 } from "@/server/application/start-blocks";
 import {
+  automatedWorkIdle,
+  usageIdle,
+} from "@/server/application/start-conditions";
+import {
   ghFailureIdleReason,
   type StartIdleReason,
   type StartNextResult,
@@ -55,6 +58,7 @@ import {
 } from "@/server/application/start-state";
 import {
   type ChangeRequest,
+  isFactoryEntryKind,
   isHumanEntryKind,
 } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
@@ -72,8 +76,6 @@ import {
   type RepositoryOwner,
 } from "@/server/domain/repository-identity";
 import { branchName } from "@/server/domain/run";
-import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
-import { blockingUsageWindow } from "@/server/domain/usage-window";
 import {
   flowOf,
   followsPullRequest,
@@ -206,8 +208,6 @@ type Memory = {
   /** 最後に、リポジトリを確かめられなかったことを知らせた時刻。確かめられると消す。 */
   readonly checkReportedAt: Map<string, number>;
 };
-
-type RecordedRateLimit = ReturnType<FactoryStatus["lastRateLimit"]>;
 
 // gh にログインしている答えを使い回す長さ。15秒ごとの確かめのたびに、gh を動かさないため。
 const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
@@ -359,11 +359,13 @@ async function startNext(
   // 拡張リポジトリも、同じ間隔で確かめる。設定の画面の行が、取り込めないことと中身の誤りを言えるようにするため。
   const extensionRound = deps.extensionChecks.beginRound();
   await deps.checkExtensions(extensionRound);
-  const usage = usageIdle(deps, settings, paused, human);
+  const now = deps.clock.now();
+  const rateLimit = deps.status.lastRateLimit();
+  const usage = usageIdle({ rateLimit, settings, paused, human, now });
   // 打った中身を持たない依頼は、自動進行が入っていて、使用率が上限の内のときだけ始める。人の作業と違い、2つとも守る。
-  // ここでの `usageIdle` は、人の作業でないものとして、使用率の上限も見る。
+  // 決め方は、ファクトリーの状態(人の出番)と同じ1つの関数(`automatedWorkIdle`)に置く。
   const automatedAllowed =
-    settings.autoRun && usageIdle(deps, settings, paused, false) === undefined;
+    automatedWorkIdle({ rateLimit, settings, paused, now }) === undefined;
   // PR の確認待ちの上限は、並んでいる依頼を数えない。PR は、すでに確認待ちの1件に数えているため。
   if (
     human ||
@@ -600,33 +602,6 @@ async function factoryGate(
   return pushToolsIdle(memory);
 }
 
-// エージェントを動かすことを控える、利用の理由。
-// 再開は、新しい作業ではなく、進めていた作業の続きなので、使用率では控えない。
-// 修正依頼も、人が自分で頼んだ作業なので、使用率では控えない。
-function usageIdle(
-  deps: StartNextDeps,
-  settings: FactorySettings,
-  paused: readonly Run[],
-  human: boolean,
-): "usage_limited" | "usage_threshold" | undefined {
-  const now = deps.clock.now();
-  const rateLimit = deps.status.lastRateLimit();
-  // 利用の上限は、最後の知らせと、利用の上限で一時停止した実行の両方から見る。起こし直してメモリの知らせが消えても、解除まで控えるため。
-  // 始めても、同じ上限ですぐ止まるため。
-  if (
-    activeUsageLimitEndMs(
-      usageLimitEndsMs(rateLimit, paused),
-      now.getTime(),
-    ) !== null
-  ) {
-    return "usage_limited";
-  }
-  if (!human && overUsageThreshold(rateLimit, settings, now)) {
-    return "usage_threshold";
-  }
-  return undefined;
-}
-
 // 再開する実行を選ぶ。止めた流れが動いている間は、`factoryGate` が着手を控えるので、同じ worktree を2つの流れで使うことはない。
 // 再開の前の確かめで使ってはいけないと分かった実行は、確かめ直しの間隔の間、選ばない。待機中の項目への着手を止めないため。
 function resumeCandidate(
@@ -778,7 +753,10 @@ function reviseRun(deps: StartNextDeps, candidate: RevisionCandidate): boolean {
     },
     change: {
       at: startedAt,
-      actor: "human",
+      // ファクトリーが自分で並べた依頼だけのときは、ファクトリーが始めた。ほかは、人の依頼として記録する。
+      actor: request.entries.every((entry) => isFactoryEntryKind(entry.kind))
+        ? "factory"
+        : "human",
       reason: "change_requested",
       runId,
     },
@@ -908,18 +886,6 @@ function launch(deps: StartNextDeps, runId: string): void {
     .then(() => {
       deps.onRunSettled();
     });
-}
-
-// 使用率が、その枠の種類の設定の値以上で、まだ解けていない枠があるかを答える。
-// 枠が知らされていなければ、着手してよいとみなす。
-// 解除の時刻が分からない枠は、知らされた枠に含めない(`toRateLimit`)。待つ時間が決まらないまま止まり続けないため。
-function overUsageThreshold(
-  rateLimit: RecordedRateLimit,
-  settings: FactorySettings,
-  now: Date,
-): boolean {
-  const windows = rateLimit?.info.windows ?? [];
-  return blockingUsageWindow(windows, settings, now) !== undefined;
 }
 
 // 実際に使うリポジトリを当て、決まらない項目を除く。

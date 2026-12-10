@@ -77,7 +77,7 @@ describe("parseGhCall", () => {
         "-R",
         "acme/store-web",
         "--json",
-        "state,mergeable,baseRefName",
+        "state,mergeable,baseRefName,headRefOid,reviewDecision,autoMergeRequest",
       ],
       { kind: "pr_view", number: 7 },
     ],
@@ -237,21 +237,30 @@ describe("stateJson", () => {
     [
       "nothing written",
       undefined,
-      '{"state":"OPEN","mergeable":"MERGEABLE","baseRefName":"main"}',
+      '{"state":"OPEN","mergeable":"MERGEABLE","baseRefName":"main","reviewDecision":"","autoMergeRequest":null}',
     ],
     [
       "unknown word",
       "DRAFT",
-      '{"state":"OPEN","mergeable":"MERGEABLE","baseRefName":"main"}',
+      '{"state":"OPEN","mergeable":"MERGEABLE","baseRefName":"main","reviewDecision":"","autoMergeRequest":null}',
     ],
     [
       "conflicting",
       "CONFLICTING\n",
-      '{"state":"OPEN","mergeable":"CONFLICTING","baseRefName":"main"}',
+      '{"state":"OPEN","mergeable":"CONFLICTING","baseRefName":"main","reviewDecision":"","autoMergeRequest":null}',
     ],
   ])("answers the written state or open (%s)", (_case, saved, json) => {
     expect(stateJson(saved)).toBe(json);
   });
+});
+
+describe("stateJson and the head of the pull request", () => {
+  test.each([undefined, "CONFLICTING"])(
+    "does not tell the head commit, so the factory queues no resolution by itself (%p)",
+    (saved) => {
+      expect(JSON.parse(stateJson(saved))).not.toHaveProperty("headRefOid");
+    },
+  );
 });
 
 describe("pullRequestStateOf", () => {

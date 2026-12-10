@@ -364,6 +364,7 @@ describe("renderDetail", () => {
           },
         ],
         requestedAt: "2026-12-07T03:00:00.000Z",
+        willStart: true,
       },
     });
 
@@ -405,6 +406,7 @@ describe("renderDetail", () => {
               },
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
+            willStart: true,
           },
         }),
         [],
@@ -440,6 +442,7 @@ describe("renderDetail", () => {
               },
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
+            willStart: true,
           },
         }),
         [],
@@ -773,6 +776,7 @@ describe("renderDetail", () => {
             reply: null,
           })),
           requestedAt: REQUESTED_AT,
+          willStart: true,
         },
       });
     }
@@ -984,6 +988,35 @@ describe("renderDetail", () => {
       );
     });
 
+    test("shows the conflict with the command while the resolution that the factory queued does not start", () => {
+      const lines = show(
+        detail({
+          status: "in_review",
+          pullRequestConflicting: true,
+          changeRequest: {
+            entries: [
+              {
+                id: "e-1",
+                kind: "auto_conflict",
+                github: null,
+                body: "PR と既定のブランチの衝突を解消してください。",
+                reply: null,
+              },
+            ],
+            requestedAt: "2026-12-07T03:00:00.000Z",
+            willStart: false,
+          },
+        }),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).toContain(
+        "「afkctl resolve-conflict 1」を実行すると、実行の枠が空いたときに始めます。",
+      );
+    });
+
     test("says nothing about the conflict while the resolution is asked for", () => {
       const lines = show(
         detail({
@@ -1000,6 +1033,7 @@ describe("renderDetail", () => {
               },
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
+            willStart: true,
           },
         }),
         [run()],
@@ -1085,8 +1119,8 @@ describe("renderDetail", () => {
   });
 
   describe("the receipt of GitHub comments", () => {
-    test.each(["paused_limit", "paused_head", "paused_overflow"] as const)(
-      "tells why it stopped (%s)",
+    test.each(["paused_head", "paused_overflow"] as const)(
+      "tells that the receipt stopped, and why (%s)",
       (commentIntake) => {
         const lines = show(
           detail({ status: "in_review", commentIntake }),
@@ -1099,6 +1133,19 @@ describe("renderDetail", () => {
       },
     );
 
+    test("tells that runs without a request of a person stopped the receipt and the automatic resolution", () => {
+      const lines = show(
+        detail({ status: "in_review", commentIntake: "paused_limit" }),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "人の依頼を挟まない実行が続いたため、止めています",
+      );
+    });
+
     test("tells how to resume after the limit", () => {
       const lines = show(
         detail({ status: "in_review", commentIntake: "paused_limit" }),
@@ -1108,7 +1155,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines.join("\n")).toContain(
-        "修正依頼か質問を出すと、受け取りを再開します。",
+        "修正依頼か質問を出すか、「衝突の解消を頼む」を押すと、再開します。",
       );
     });
 

@@ -5,10 +5,12 @@ import type { NewChangeRequest } from "@/server/application/ports/change-request
 import type { InReviewRun } from "@/server/application/ports/run-repository";
 import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
 import {
+  AUTO_CONFLICT_ENTRY_BODY,
   type ChangeRequest,
   CONFLICT_ENTRY_BODY,
   type NewChangeRequestEntry,
 } from "@/server/domain/change-request";
+import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 import type {
   WorkItem,
   WorkItemKind,
@@ -111,8 +113,12 @@ type Options = {
   readonly queued?: ChangeRequest;
   /** 並んでいる依頼の中身が、上限に達している。 */
   readonly full?: boolean;
+  /** ファクトリーが並べた中身を、替えられなかった(読んでから替えるまでの間に、依頼が始まったなど)。 */
+  readonly notConvertible?: boolean;
   /** 実行を始めた依頼。新しい順。 */
   readonly started?: readonly ChangeRequest[];
+  /** 実行を始めた依頼の実行の結果。省くと、失敗。 */
+  readonly startedResult?: "succeeded" | "failed" | "canceled";
 };
 
 function setup(options: Options = {}) {
@@ -121,11 +127,22 @@ function setup(options: Options = {}) {
   const marked = options.marked ?? ["run-1"];
   const added: NewChangeRequest[] = [];
   const appended: NewChangeRequestEntry[][] = [];
+  const converted: { workItemId: string; entry: unknown }[] = [];
+  const convertedCarried: NewChangeRequestEntry[][] = [];
   const ids = ["entry-1", "req-1", "carried-1"];
   const nudges = { count: 0 };
   const request = createRequestConflictResolution({
     workItems: { findById: (id) => (stored?.id === id ? stored : undefined) },
-    runs: { listInReview: () => inReview, findById: () => undefined },
+    runs: {
+      listInReview: () => inReview,
+      findById: (runId) =>
+        options.started?.some((started) => started.runId === runId)
+          ? {
+              ...run(runId, "item-1"),
+              result: options.startedResult ?? "failed",
+            }
+          : undefined,
+    },
     conflicts: { has: (originRunId) => marked.includes(originRunId) },
     changeRequests: {
       add: (added_) => {
@@ -137,9 +154,21 @@ function setup(options: Options = {}) {
         appended.push([...entries]);
         return "appended";
       },
+      convertQueuedAutoEntries: (workItemId, entry, carried) => {
+        converted.push({ workItemId, entry });
+        convertedCarried.push([...carried]);
+        return options.notConvertible !== true;
+      },
       findQueued: () => options.queued,
+      // 並んでいる依頼も、保存先と同じに、印の先頭に並ぶ。
       listMarksByPullRequest: (_id, originRunId) =>
-        marksOf(options.started ?? [], originRunId),
+        marksOf(
+          [
+            ...(options.queued ? [options.queued] : []),
+            ...(options.started ?? []),
+          ],
+          originRunId,
+        ),
       findByRunId: (runId) =>
         options.started?.find((started) => started.runId === runId),
     },
@@ -149,7 +178,7 @@ function setup(options: Options = {}) {
       nudges.count += 1;
     },
   });
-  return { request, added, appended, nudges };
+  return { request, added, appended, converted, convertedCarried, nudges };
 }
 
 describe("createRequestConflictResolution", () => {
@@ -209,6 +238,222 @@ describe("createRequestConflictResolution", () => {
     request("item-1");
 
     expect(nudges.count).toBe(0);
+  });
+
+  describe("a resolution that the factory queued by itself", () => {
+    const AUTO = queuedWith({
+      id: "auto",
+      kind: "auto_conflict",
+      github: null,
+      body: AUTO_CONFLICT_ENTRY_BODY,
+    });
+
+    test("turns the entry of the factory into the entry of a human, instead of adding a second near-identical one", () => {
+      const { request, appended, added, converted } = setup({ queued: AUTO });
+
+      request("item-1");
+
+      expect([converted, appended, added]).toEqual([
+        [
+          {
+            workItemId: "item-1",
+            entry: { kind: "conflict", body: CONFLICT_ENTRY_BODY },
+          },
+        ],
+        [],
+        [],
+      ]);
+    });
+
+    test("adds the entry of a human after all when the automatic entry could not be turned", () => {
+      const { request, appended } = setup({
+        queued: AUTO,
+        notConvertible: true,
+      });
+
+      request("item-1");
+
+      expect(appended).toEqual([[conflictEntry("entry-1")]]);
+    });
+
+    test("turns it too when a comment of GitHub is queued next to it", () => {
+      const { request, converted } = setup({
+        queued: queuedWith(AUTO.entries[0] ?? conflictEntry("unexpected"), {
+          id: "comment",
+          kind: "issue_comment",
+          github: null,
+          body: "Rename it.",
+        }),
+      });
+
+      request("item-1");
+
+      expect(converted).toHaveLength(1);
+    });
+
+    test("returns ok", () => {
+      expect(setup({ queued: AUTO }).request("item-1")).toEqual({ ok: true });
+    });
+
+    describe("after a run of comments that failed", () => {
+      function comment(id: string): NewChangeRequestEntry {
+        return {
+          id,
+          kind: "issue_comment",
+          github: {
+            nodeId: `IC_${id}`,
+            databaseId: 1,
+            threadNodeId: null,
+            path: null,
+            line: null,
+            originalLine: null,
+            startLine: null,
+            diffHunk: null,
+            commitOid: null,
+            outdated: false,
+            commentedAt: NOW,
+          },
+          body: `Body of ${id}`,
+        };
+      }
+
+      // 失敗した実行を始めた、コメントだけの依頼。
+      function failedRequest(...entries: NewChangeRequestEntry[]) {
+        return {
+          ...queuedWith(...entries),
+          id: "req-failed",
+          runId: "run-revision",
+        };
+      }
+
+      test("hands the comments to the conversion with new ids, so that they are not lost", () => {
+        const { request, convertedCarried } = setup({
+          queued: AUTO,
+          started: [failedRequest(comment("a"), comment("b"))],
+        });
+
+        request("item-1");
+
+        expect(convertedCarried).toEqual([
+          [
+            { ...comment("a"), id: "entry-1" },
+            { ...comment("b"), id: "req-1" },
+          ],
+        ]);
+      });
+
+      test("hands over nothing when the run of the comments did not fail", () => {
+        const { request, convertedCarried } = setup({
+          queued: AUTO,
+          started: [failedRequest(comment("a"))],
+          startedResult: "succeeded",
+        });
+
+        request("item-1");
+
+        expect(convertedCarried).toEqual([[]]);
+      });
+
+      test("hands over nothing when no run of comments is before it", () => {
+        const { request, convertedCarried } = setup({ queued: AUTO });
+
+        request("item-1");
+
+        expect(convertedCarried).toEqual([[]]);
+      });
+
+      test("hands over nothing when a request of a person came after the failed run", () => {
+        const { request, convertedCarried } = setup({
+          queued: AUTO,
+          started: [
+            {
+              ...queuedWith(conflictEntry("asked")),
+              id: "req-human",
+              runId: "run-human",
+            },
+            failedRequest(comment("a")),
+          ],
+        });
+
+        request("item-1");
+
+        expect(convertedCarried).toEqual([[]]);
+      });
+
+      test("hands over nothing when a comment is queued next to the automatic entry", () => {
+        const { request, convertedCarried } = setup({
+          queued: queuedWith(AUTO.entries[0] ?? conflictEntry("unexpected"), {
+            ...comment("queued"),
+          }),
+          started: [failedRequest(comment("a"))],
+        });
+
+        request("item-1");
+
+        expect(convertedCarried).toEqual([[]]);
+      });
+
+      test("leaves room for the entries that are already queued", () => {
+        const many = Array.from({ length: REQUEST_ENTRIES_MAX }, (_, index) =>
+          comment(`c${index}`),
+        );
+        const { request, convertedCarried } = setup({
+          queued: AUTO,
+          started: [failedRequest(...many)],
+        });
+
+        request("item-1");
+
+        expect(convertedCarried[0]).toHaveLength(REQUEST_ENTRIES_MAX - 1);
+      });
+
+      test("hands over nothing the second time, as the request is already asked for", () => {
+        const { request, convertedCarried } = setup({
+          queued: queuedWith({ ...conflictEntry("asked") }, comment("carried")),
+          started: [failedRequest(comment("a"))],
+        });
+
+        request("item-1");
+
+        expect(convertedCarried).toEqual([]);
+      });
+    });
+
+    test("asks the start check to run, because the request may start now", () => {
+      const { request, nudges } = setup({ queued: AUTO });
+
+      request("item-1");
+
+      expect(nudges.count).toBe(1);
+    });
+
+    test("stays idempotent once the entry of a human is in the request", () => {
+      const { request, appended, added, converted } = setup({
+        queued: queuedWith(
+          AUTO.entries[0] ?? conflictEntry("unexpected"),
+          conflictEntry("asked"),
+        ),
+      });
+
+      request("item-1");
+
+      expect([appended, added, converted]).toEqual([[], [], []]);
+    });
+
+    test("stays idempotent when a typed entry is already in the request", () => {
+      const { request, appended, added, nudges } = setup({
+        queued: queuedWith(AUTO.entries[0] ?? conflictEntry("unexpected"), {
+          id: "typed",
+          kind: "screen",
+          github: null,
+          body: "Fix it",
+        }),
+      });
+
+      request("item-1");
+
+      expect([appended, added, nudges.count]).toEqual([[], [], 0]);
+    });
   });
 
   describe("a resolution that is already asked for", () => {
