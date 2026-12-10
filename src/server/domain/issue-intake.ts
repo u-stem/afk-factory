@@ -6,7 +6,7 @@ import {
 import type { LabeledProduct } from "@/server/domain/issue-label";
 import { isSameRepository } from "@/server/domain/repository-identity";
 import {
-  stripHtmlComments,
+  stripHiddenHtml,
   stripInvisibleCharacters,
 } from "@/server/domain/untrusted-text";
 import type { FieldError } from "@/server/domain/validation";
@@ -291,7 +291,7 @@ export type CleanedIssueText = {
  *
  * ラベルを付けた人は、描画された Issue を見た。描画で見えない文は、その人が読んでいない文である。
  * 見えない文字(`stripInvisibleCharacters`)を、タイトルと本文から除く。
- * 本文からは、HTML のコメント(`stripHtmlComments`)も除く。タイトルは、コメントを描画しないので、コメントの形の文も、そのまま残す。
+ * 本文からは、描画されない HTML(コメントなど。`stripHiddenHtml`)も除く。タイトルは、これらを描画しないので、その形の文も、そのまま残す。
  * 見えない文字を、先に除く。文字を挟んで、コメントの開きを偽る書き方も、コメントとして除くため。
  * タイトルの改行とタブは、空白にする。
  * このほかに、GitHub の描画で見えなくなる書き方(リンクの参照定義など)は除かない。
@@ -303,7 +303,7 @@ export function cleanIssueText(
 ): CleanedIssueText {
   return {
     title: stripInvisibleCharacters(issue.title).replaceAll(/[\n\t]/g, " "),
-    body: stripHtmlComments(stripInvisibleCharacters(issue.body)),
+    body: stripHiddenHtml(stripInvisibleCharacters(issue.body)),
   };
 }
 

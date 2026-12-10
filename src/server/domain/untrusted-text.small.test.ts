@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   fenceUntrusted,
   stripControlCharacters,
-  stripHtmlComments,
+  stripHiddenHtml,
   stripInvisibleCharacters,
   toSingleLine,
   truncateText,
@@ -149,6 +149,11 @@ describe("stripInvisibleCharacters", () => {
     ["a Braille blank", "a\u2800b"],
     ["a combining grapheme joiner", "a\u034fb"],
     ["the escape character", "a\u001bb"],
+    ["an unassigned tag-block code point", "a\u{e0fff}b"],
+    ["a Khmer inherent vowel", "a\u17b4b"],
+    ["an unassigned default ignorable code point", "a\u2065b"],
+    ["a specials-block code point", "a\ufff0b"],
+    ["a Mongolian free variation selector", "a\u180bb"],
   ])("removes %s", (_case, text) => {
     expect(stripInvisibleCharacters(text)).toBe("ab");
   });
@@ -166,21 +171,21 @@ describe("stripInvisibleCharacters", () => {
   });
 });
 
-describe("stripHtmlComments", () => {
+describe("stripHiddenHtml", () => {
   test("removes a comment and keeps the text around it", () => {
-    expect(stripHtmlComments("a<!-- hidden -->b")).toBe("ab");
+    expect(stripHiddenHtml("a<!-- hidden -->b")).toBe("ab");
   });
 
   test("removes a comment that spans lines", () => {
-    expect(stripHtmlComments("a\n<!--\nhidden\n-->\nb")).toBe("a\n\nb");
+    expect(stripHiddenHtml("a\n<!--\nhidden\n-->\nb")).toBe("a\n\nb");
   });
 
   test("removes every comment", () => {
-    expect(stripHtmlComments("<!--1-->a<!--2-->b<!--3-->")).toBe("ab");
+    expect(stripHiddenHtml("<!--1-->a<!--2-->b<!--3-->")).toBe("ab");
   });
 
   test("removes the rest of the text after a comment that is never closed", () => {
-    expect(stripHtmlComments("a<!-- hidden\nstill hidden")).toBe("a");
+    expect(stripHiddenHtml("a<!-- hidden\nstill hidden")).toBe("a");
   });
 
   test.each([
@@ -188,18 +193,59 @@ describe("stripHtmlComments", () => {
     ["a comment that closes at once", "a<!-->b"],
     ["a comment that closes with a dash", "a<!--->b"],
   ])("removes %s", (_case, text) => {
-    expect(stripHtmlComments(text)).toBe("ab");
+    expect(stripHiddenHtml(text)).toBe("ab");
   });
 
   test("ends a comment at the first closing mark", () => {
-    expect(stripHtmlComments("<!-- a -->b<!-- c -->")).toBe("b");
+    expect(stripHiddenHtml("<!-- a -->b<!-- c -->")).toBe("b");
   });
 
   test("keeps the text that a reader sees even when the text joins up to look like a comment", () => {
-    expect(stripHtmlComments("<!<!-- x -->-- y -->z")).toBe("<!-- y -->z");
+    expect(stripHiddenHtml("<!<!-- x -->-- y -->z")).toBe("<!-- y -->z");
   });
 
   test("keeps text without a comment as it is", () => {
-    expect(stripHtmlComments("a <b> c")).toBe("a <b> c");
+    expect(stripHiddenHtml("a <b> c")).toBe("a <b> c");
+  });
+
+  test.each([
+    ["a processing instruction", "a<?php hidden ?>b"],
+    ["a processing instruction that spans lines", "a<?x\nhidden\n?>b"],
+    ["a declaration", "a<!DOCTYPE hidden>b"],
+    ["a lowercase declaration", "a<!doctype hidden>b"],
+    ["a CDATA section", "a<![CDATA[ hidden > ]] ]]>b"],
+  ])("removes %s", (_case, text) => {
+    expect(stripHiddenHtml(text)).toBe("ab");
+  });
+
+  test.each([
+    ["a processing instruction", "a<?hidden\nstill hidden"],
+    ["a declaration", "a<!DOCTYPE hidden\nstill hidden"],
+    ["a CDATA section", "a<![CDATA[ hidden\nstill hidden"],
+  ])(
+    "removes the rest of the text after %s that is never closed",
+    (_case, text) => {
+      expect(stripHiddenHtml(text)).toBe("a");
+    },
+  );
+
+  test("keeps a bang that is not followed by a letter", () => {
+    expect(stripHiddenHtml("a <!1 b > c")).toBe("a <!1 b > c");
+  });
+
+  test("keeps a CDATA look-alike with a different case", () => {
+    expect(stripHiddenHtml("a<![cdata[ b ]]>c")).toBe("a<![cdata[ b ]]>c");
+  });
+
+  test.each([
+    ["comments that are never closed", "<!--".repeat(16_000)],
+    ["processing instructions that are never closed", "<?".repeat(32_000)],
+    ["declarations that are never closed", "<!a".repeat(21_000)],
+    ["CDATA openings that are never closed", "<![CDATA[".repeat(7_000)],
+    ["dashes that nearly close a comment", `<!--${"--".repeat(32_000)}`],
+  ])("handles 64k characters of %s in linear time", (_case, text) => {
+    const startedAt = performance.now();
+    stripHiddenHtml(text);
+    expect(performance.now() - startedAt).toBeLessThan(500);
   });
 });
