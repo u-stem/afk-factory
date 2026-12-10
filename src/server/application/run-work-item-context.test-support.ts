@@ -179,6 +179,7 @@ export function fakeContext(
       leaks: { scan: unused, scanText: unused },
       checkPushTarget: unused,
       issues: { findByWorkItem: () => undefined },
+      products: { findRepository: () => undefined },
       ciExposure: { read: unused, readWorkflows: unused },
       extensions: { write: unused },
       status: { recordRateLimit: unused },

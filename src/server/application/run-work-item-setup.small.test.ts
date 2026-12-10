@@ -394,6 +394,7 @@ function setUp(options: Options = {}) {
     },
     checkPushTarget: async () => ({ kind: "clear" }),
     issues: { findByWorkItem: () => undefined },
+    products: { findRepository: () => undefined },
     ciExposure: {
       read: async (fullName) => {
         ciReads.push(fullName);

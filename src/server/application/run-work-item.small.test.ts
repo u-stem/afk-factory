@@ -622,6 +622,7 @@ function setUp(options: Options = {}) {
       return options.pushTarget ?? { kind: "clear" };
     },
     issues: { findByWorkItem: () => undefined },
+    products: { findRepository: () => undefined },
     ciExposure: {
       read: async () => {
         throw new Error("the CI settings are read only for a setup item");

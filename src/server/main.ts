@@ -527,6 +527,7 @@ const runWorkItem = createRunWorkItem({
   checkPushTarget,
   // Issue から足した項目の PR の本文に、Issue を閉じる行を足すために、元の Issue を読む。
   issues: issueIntakeStore,
+  products: productRepository,
   // 初期設定の PR の本文に、CI の設定を書くために読む。
   ciExposure,
   extensions: createExtensionStore(),

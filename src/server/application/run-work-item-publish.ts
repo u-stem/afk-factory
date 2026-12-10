@@ -47,7 +47,8 @@ const REPOSITORY_TEMPLATES = [
  *
  * 本文の末尾には、ファクトリーの記録の折りたたみを1つだけ足す。
  * その前に、エージェントが閉じずに残したコメントと折りたたみを閉じる。記録が隠れないようにするため。
- * Issue から足した項目の PR には、記録の前に、Issue を閉じる行を1つ足す(`closingSections`)。エージェントには書かせない。
+ * Issue から足した項目の PR が、元の Issue と同じリポジトリのときは、記録の前に、Issue を閉じる行を1つ足す(`closingSections`)。エージェントには書かせない。
+ * エージェントが、同じ Issue を閉じる書き方を本文に書いていれば、足さない。違うリポジトリの Issue には、足さない。
  * 使う PR(前の流れが作った PR)の本文は、閉じる行に触れない。記録を書き換えても、行は1つのまま残る。
  * 本文を書かせる前に、範囲の起点(`RunContext.base`)の後から検証した HEAD までを、秘密の値の走査にかける。
  * 見つかれば `leak_found` に、走査できなければ `leak_scan_failed` にし、push も PR の作成もしない。
@@ -224,12 +225,19 @@ export async function ensureVerifiedBranch(
 }
 
 // 本文の後に足す、Issue を閉じる行。Issue から足した項目でなければ、足さない。
+// PR のリポジトリの ID は、プロダクトに登録した行から読む。ID を持たない行は、名前で見分ける(`closingSections`)。
 function closingOf(context: RunContext, body: string): string[] {
-  const { deps, run } = context;
+  const { deps, run, item } = context;
   const issue = deps.issues.findByWorkItem(run.workItemId);
-  return issue === undefined
-    ? []
-    : closingSections(body, issue, run.repository);
+  if (issue === undefined) return [];
+  const row =
+    item.effectiveProductId === null
+      ? undefined
+      : deps.products.findRepository(item.effectiveProductId, run.repository);
+  return closingSections(body, issue, {
+    githubId: row?.githubId ?? null,
+    fullName: run.repository,
+  });
 }
 
 // 作る PR。前の流れが作った PR を使うか、新しく作るか。

@@ -47,6 +47,8 @@ type Options = {
   readonly links?: Readonly<Record<string, readonly string[]>>;
   /** 作業項目の元の Issue。省くと、Issue から足した項目ではない。 */
   readonly issue?: IssueLocation;
+  /** PR のリポジトリの、登録した GitHub の ID。省くと、登録した行がない。 */
+  readonly repositoryId?: string;
   /** エージェントが書いた、PR の本文。省くと、`TEXT` の本文。 */
   readonly body?: string;
 };
@@ -108,6 +110,18 @@ function setUp(options: Options = {}) {
       },
       workItems: { findById: () => undefined, setStatus: () => true },
       issues: { findByWorkItem: () => options.issue },
+      products: {
+        findRepository: (productId, fullName) =>
+          options.repositoryId === undefined
+            ? undefined
+            : {
+                id: "row-1",
+                productId,
+                fullName,
+                githubId: options.repositoryId,
+                lastCheck: null,
+              },
+      },
     },
   });
   const run = () =>
@@ -274,12 +288,28 @@ describe("the line that closes the Issue", () => {
     );
   });
 
-  test("names the repository of the Issue when the pull request is in another one", async () => {
+  test("is not put for an Issue of another repository", async () => {
     const world = setUp({ issue: { ...ISSUE, repository: "acme/news" } });
 
     await world.run();
 
-    expect(world.created[0]?.body).toContain("\n\nCloses acme/news#27\n\n");
+    expect(world.created[0]?.body).not.toContain("Closes");
+  });
+
+  test("is put when the registered ID is the ID of the repository of the Issue", async () => {
+    const world = setUp({ issue: ISSUE, repositoryId: "R_1" });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain("\n\nCloses #27\n\n");
+  });
+
+  test("is not put when the registered ID is of another repository with the same name", async () => {
+    const world = setUp({ issue: ISSUE, repositoryId: "R_2" });
+
+    await world.run();
+
+    expect(world.created[0]?.body).not.toContain("Closes");
   });
 
   test("is not put in the pull request of a work item that did not come from an Issue", async () => {
@@ -300,6 +330,14 @@ describe("the line that closes the Issue", () => {
         .split("\n")
         .filter((line) => line === "Closes #27"),
     ).toHaveLength(1);
+  });
+
+  test("is not put when the agent wrote another closing word for the same Issue", async () => {
+    const world = setUp({ issue: ISSUE, body: "Added search.\n\nfixes #27" });
+
+    await world.run();
+
+    expect(world.created[0]?.body).not.toContain("Closes");
   });
 
   test("is put after the blocks that the agent left open are closed", async () => {

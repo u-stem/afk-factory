@@ -350,6 +350,7 @@ function setUp(options: Options = {}) {
     },
     checkPushTarget: async () => ({ kind: "clear" }),
     issues: { findByWorkItem: () => undefined },
+    products: { findRepository: () => undefined },
     ciExposure: {
       read: async () => ({ ok: true, value: { actionsEnabled: false } }),
       readWorkflows: async () => {
