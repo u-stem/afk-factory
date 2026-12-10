@@ -28,6 +28,7 @@ import {
   RATE_LIMIT_TEXT,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
+import { createCommentWriter } from "@/server/infrastructure/gh/gh-replies";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
 // ラベルを付けた Issue を、リポジトリごとに1回の問い合わせで読む。ラベルの出来事と編集の記録も、同じ答えに含める。
@@ -200,9 +201,11 @@ function toIssue(
 }
 
 /**
- * `gh` で GitHub の Issue を読み、ラベルを作る `GithubIssues` を作る。
+ * `gh` で GitHub の Issue を読み、ラベルを作り、コメントを書く `GithubIssues` を作る。
  *
- * 認証は `gh` に任せる。書くのは、ラベルを作る呼び出しだけである。
+ * 認証は `gh` に任せる。書くのは、ラベルを作る呼び出しと、コメントを書く呼び出しだけである。
+ * コメントは、`gh api graphql` の `addComment` に、Issue のノードの ID を渡して書く(`createCommentWriter`)。
+ * 本文は、標準入力の JSON で渡す。引数にもファイルにもならない。
  * 読む問い合わせの変数は、すべて `-f` で渡す。`-F` は `@` で始まる値をファイルとして読むので、外から来た値には使わない。
  * 問い合わせの文に、リポジトリとラベルの名前を埋め込まない。検索の文も作らない。
  * ラベルを作るときは、名前の前に `--` を置き、名前がオプションと読まれないようにする。
@@ -215,7 +218,7 @@ function toIssue(
  *   `maxStdoutBytes` は、gh の標準出力の大きさの上限。超えたら、時間切れではなく、読めない答えとして扱う。
  *   `log` は、出力が上限を超えたときと、見分けられない Issue を飛ばしたときに、英語の1行を渡す。本文は渡さない。
  *   どれも `main.ts` が既定を渡し、テストは偽の gh と小さな上限を渡す。
- * @returns Issue を読み、ラベルを作る ports。
+ * @returns Issue を読み、ラベルを作り、コメントを書く ports。
  */
 export function createGhIssues(options: {
   readonly command: string;
@@ -224,6 +227,9 @@ export function createGhIssues(options: {
   readonly maxStdoutBytes: number;
   readonly log: (message: string) => void;
 }): GithubIssues {
+  // コメントは、PR に書くときと同じ書き方で書く。結果の読み替えも同じにして、結果の分からない書き込みを、試し直さないようにする。
+  const writeComment = createCommentWriter(options);
+
   async function run(argv: readonly string[]) {
     const env = ghQueryEnv(process.env);
     const result = await runCommandResult([options.command, ...argv], {
@@ -381,6 +387,10 @@ export function createGhIssues(options: {
       if (NETWORK_TEXT.test(stderr))
         return { ok: false, failure: "gh_network" };
       return { ok: false, failure: "gh_unexpected" };
+    },
+
+    commentOnIssue({ issueId, body }) {
+      return writeComment({ subjectId: issueId, body });
     },
   };
 }

@@ -66,7 +66,7 @@ export function createAddGithubIssues(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly products: Pick<ProductRepository, "listIntakeProducts" | "findById">;
   readonly workItems: Pick<WorkItemRepository, "countUnfinishedBySource">;
-  readonly github: GithubIssues;
+  readonly github: Pick<GithubIssues, "readLabeledIssues" | "createLabel">;
   readonly store: IssueIntakeStore;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;

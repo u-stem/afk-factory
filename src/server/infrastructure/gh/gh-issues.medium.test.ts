@@ -895,3 +895,102 @@ describe("createLabel", () => {
     expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
   });
 });
+
+describe("commentOnIssue", () => {
+  const COMMENT_OK = JSON.stringify({
+    data: {
+      addComment: {
+        commentEdge: {
+          node: {
+            id: "IC_posted",
+            databaseId: 56,
+            url: "https://github.com/acme/blog/issues/7#issuecomment-56",
+          },
+        },
+      },
+    },
+  });
+
+  // 標準入力も控える偽の gh。コメントは、標準入力の JSON で渡すため。
+  function fakeWriter(stdout: string, exitCode = 0): string {
+    writeFileSync(join(folder, "out"), stdout);
+    const path = join(folder, "gh");
+    writeFileSync(
+      path,
+      [
+        "#!/bin/sh",
+        `dir='${folder}'`,
+        'echo x >> "$dir/count"',
+        'printf \'%s\\0\' "$@" > "$dir/args"',
+        'cat > "$dir/stdin"',
+        'cat "$dir/out"',
+        `exit ${exitCode}`,
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    return path;
+  }
+
+  function sentRequest(): unknown {
+    return JSON.parse(readFileSync(join(folder, "stdin"), "utf8"));
+  }
+
+  test("writes the body with the id of the Issue as the subject", async () => {
+    const command = fakeWriter(COMMENT_OK);
+
+    await issues(command).commentOnIssue({ issueId: "I_kwDO7", body: "Hi" });
+
+    expect(sentRequest()).toMatchObject({
+      variables: { subject: "I_kwDO7", body: "Hi" },
+    });
+  });
+
+  test("asks gh to read the request from the standard input", async () => {
+    const command = fakeWriter(COMMENT_OK);
+
+    await issues(command).commentOnIssue({ issueId: "I_kwDO7", body: "Hi" });
+
+    expect(
+      readFileSync(join(folder, "args"), "utf8").split("\0").slice(0, -1),
+    ).toEqual(["api", "graphql", "--input", "-"]);
+  });
+
+  test("returns the written comment", async () => {
+    const command = fakeWriter(COMMENT_OK);
+
+    const answer = await issues(command).commentOnIssue({
+      issueId: "I_kwDO7",
+      body: "Hi",
+    });
+
+    expect(answer).toEqual({
+      ok: true,
+      comment: {
+        nodeId: "IC_posted",
+        url: "https://github.com/acme/blog/issues/7#issuecomment-56",
+      },
+    });
+  });
+
+  test("does not call gh for an id that is not a node id", async () => {
+    const command = fakeWriter(COMMENT_OK);
+
+    await issues(command).commentOnIssue({ issueId: "a b", body: "Hi" });
+
+    expect(existsSync(join(folder, "count"))).toBe(false);
+  });
+
+  test("returns that it was rejected when GitHub refuses the comment", async () => {
+    const command = fakeWriter(
+      JSON.stringify({ errors: [{ type: "FORBIDDEN" }] }),
+      1,
+    );
+
+    const answer = await issues(command).commentOnIssue({
+      issueId: "I_kwDO7",
+      body: "Hi",
+    });
+
+    expect(answer).toEqual({ ok: false, outcome: "rejected" });
+  });
+});

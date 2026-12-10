@@ -151,37 +151,25 @@ function judgeWrite(
   return { ok: false, outcome: refused ? "rejected" : "unknown" };
 }
 
-/**
- * `gh api graphql` で GitHub にコメントを書く `GithubReplies` を作る。
- *
- * 認証は `gh` に任せる。環境変数は、読む側(`createGhComments`)と同じ作り方で渡す(`ghQueryEnv`)。
- * リクエストの全体を、標準入力に JSON で渡す(`--input -`)。本文は引数に載らないので、`@` や `-` で始まる本文も、ファイルや引数として読まれない。
- * 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダのリポジトリを、gh に読ませないため。
- * 標準出力の大きさに上限があり、超えたら結果が分からないものとして扱う。
- * ID は、GitHub のノードの ID の形だけを通し、本文は空でなく、上限の長さに収まるものだけを通す。通らなければ、gh を動かさずに `rejected` を返す。
- * ログには、固定の文だけを書く。本文は書かない。
- * 結果の読み替えは、`judgeWrite` が決める。
- *
- * @param options `command` は実行する gh のパスか名前。
- *   `timeoutMs` は、gh を1回動かすのを諦めるまでのミリ秒。
- *   `maxStdoutBytes` は、gh の標準出力の大きさの上限。
- *   `log` は、出力が上限を超えて止めたときに、英語の1行を渡す。出力の中身は渡さない。
- *   どれも `main.ts` が既定を渡し、テストは偽の gh を渡す。
- * @returns コメントを書く ports。
- */
-export function createGhReplies(options: {
+// `gh api graphql` を1回動かして書く関数。宛先の ID と本文を確かめてから、gh を動かす。
+type Mutate = (
+  query: string,
+  variables: Readonly<Record<string, string>>,
+  destination: string,
+  body: string,
+  schema: typeof threadReplySchema | typeof addCommentSchema,
+) => Promise<WriteAnswer>;
+
+/** gh を動かす設定。`createGhReplies` と `createCommentWriter` が同じ形で受ける。 */
+type GhWriteOptions = {
   readonly command: string;
   readonly timeoutMs: number;
   readonly maxStdoutBytes: number;
   readonly log: (message: string) => void;
-}): GithubReplies {
-  async function mutate(
-    query: string,
-    variables: Readonly<Record<string, string>>,
-    destination: string,
-    body: string,
-    schema: typeof threadReplySchema | typeof addCommentSchema,
-  ): Promise<WriteAnswer> {
+};
+
+function createMutate(options: GhWriteOptions): Mutate {
+  return async (query, variables, destination, body, schema) => {
     if (
       !NODE_ID.test(destination) ||
       body === "" ||
@@ -205,7 +193,55 @@ export function createGhReplies(options: {
       );
     }
     return judgeWrite(result, schema);
-  }
+  };
+}
+
+/**
+ * 宛先の会話に、コメントを1つ書く関数を作る。PR と Issue のどちらの宛先にも使える。
+ *
+ * 書き方と結果の読み替えは、`createGhReplies` の `commentOnPullRequest` と同じである。
+ *
+ * @param options gh を動かす設定。`createGhReplies` と同じ値を渡す。
+ * @returns 宛先の ID(GraphQL のノードの ID)と本文を受け取り、結果を返す関数。
+ */
+export function createCommentWriter(
+  options: GhWriteOptions,
+): (input: {
+  readonly subjectId: string;
+  readonly body: string;
+}) => Promise<WriteAnswer> {
+  const mutate = createMutate(options);
+  return ({ subjectId, body }) =>
+    mutate(
+      ADD_COMMENT_MUTATION,
+      { subject: subjectId, body },
+      subjectId,
+      body,
+      addCommentSchema,
+    );
+}
+
+/**
+ * `gh api graphql` で GitHub にコメントを書く `GithubReplies` を作る。
+ *
+ * 認証は `gh` に任せる。環境変数は、読む側(`createGhComments`)と同じ作り方で渡す(`ghQueryEnv`)。
+ * リクエストの全体を、標準入力に JSON で渡す(`--input -`)。本文は引数に載らないので、`@` や `-` で始まる本文も、ファイルや引数として読まれない。
+ * 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダのリポジトリを、gh に読ませないため。
+ * 標準出力の大きさに上限があり、超えたら結果が分からないものとして扱う。
+ * ID は、GitHub のノードの ID の形だけを通し、本文は空でなく、上限の長さに収まるものだけを通す。通らなければ、gh を動かさずに `rejected` を返す。
+ * ログには、固定の文だけを書く。本文は書かない。
+ * 結果の読み替えは、`judgeWrite` が決める。
+ *
+ * @param options `command` は実行する gh のパスか名前。
+ *   `timeoutMs` は、gh を1回動かすのを諦めるまでのミリ秒。
+ *   `maxStdoutBytes` は、gh の標準出力の大きさの上限。
+ *   `log` は、出力が上限を超えて止めたときに、英語の1行を渡す。出力の中身は渡さない。
+ *   どれも `main.ts` が既定を渡し、テストは偽の gh を渡す。
+ * @returns コメントを書く ports。
+ */
+export function createGhReplies(options: GhWriteOptions): GithubReplies {
+  const mutate = createMutate(options);
+  const commentOnSubject = createCommentWriter(options);
 
   return {
     replyToThread({ threadId, body }) {
@@ -219,13 +255,7 @@ export function createGhReplies(options: {
     },
 
     commentOnPullRequest({ pullRequestId, body }) {
-      return mutate(
-        ADD_COMMENT_MUTATION,
-        { subject: pullRequestId, body },
-        pullRequestId,
-        body,
-        addCommentSchema,
-      );
+      return commentOnSubject({ subjectId: pullRequestId, body });
     },
   };
 }

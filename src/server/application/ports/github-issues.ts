@@ -1,3 +1,4 @@
+import type { WriteAnswer } from "@/server/application/ports/github-replies";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import type {
@@ -38,10 +39,10 @@ export type LabelAnswer =
   | { readonly ok: false; readonly failure: GhFailure | "refused" };
 
 /**
- * GitHub の Issue を読み、ラベルを作る。
+ * GitHub の Issue を読み、ラベルを作り、コメントを書く。
  *
- * 認証は外の道具(`gh`)に任せる。どの操作も例外は投げず、できなければ失敗の種類を返す。
- * 書くのは、ラベルを作る操作だけである。Issue には何も書かない。
+ * 認証は外の道具(`gh`)に任せる。どの操作も例外は投げず、できなければ失敗の種類か結果を返す。
+ * 書くのは、ラベルを作る操作と、コメントを書く操作だけである。Issue の本文とラベルは、変えない。
  */
 export interface GithubIssues {
   /**
@@ -68,4 +69,18 @@ export interface GithubIssues {
    * @param label 作るラベルの名前。
    */
   createLabel(fullName: string, label: string): Promise<LabelAnswer>;
+
+  /**
+   * Issue に、コメントを1つ書く。
+   *
+   * 結果の読み替えは、PR にコメントを書く操作(`GithubReplies`)と同じである。
+   * 結果が分からない(`unknown`)ときは、書かれたかもしれないので、呼ぶ側は試し直さない。
+   * 本文は、呼ぶ側が決めた文をそのまま書く。この ports は、本文を直さない。
+   *
+   * @param input `issueId` は、Issue の ID(GraphQL のノードの ID)。`body` は、コメントの全文。
+   */
+  commentOnIssue(input: {
+    readonly issueId: string;
+    readonly body: string;
+  }): Promise<WriteAnswer>;
 }
