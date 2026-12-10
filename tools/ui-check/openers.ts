@@ -130,6 +130,21 @@ async function chooseCloseReason(
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
+// 目次を開く。スマホの幅で、タブの下にある閉じた目次の、「目次」のボタンを押す。高さの動きが終わるまで待つ。
+async function openOutline(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, "button[aria-controls]", "目次");
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
+// 右の欄の目次の項目を押す。見出しまで滑らかにスクロールする動きが終わるまで待つ。
+async function pressOutlineEntry(
+  view: Bun.WebView,
+  text: string,
+): Promise<void> {
+  await clickWithText(view, "nav button", text);
+  await Bun.sleep(MOTION_SETTLE_MS * 2);
+}
+
 /**
  * 撮る前の操作を行う。
  *
@@ -164,6 +179,15 @@ export async function performOpener(
       return;
     case "create-extension":
       await openCreateExtensionDialog(view);
+      return;
+    case "outline-open":
+      await openOutline(view);
+      return;
+    case "outline-jump":
+      await pressOutlineEntry(view, "送料無料の判定に使う小計");
+      return;
+    case "outline-jump-last":
+      await pressOutlineEntry(view, "CSV の書き出し");
       return;
   }
 }

@@ -240,7 +240,11 @@ export type SeededIds = {
  * - `close-and-retry`: PR を閉じてやり直す確認のダイアログを開く(確認待ちの「やり直す」のボタンを押す)。理由は選ばない
  * - `close-and-retry-reason`: 同じダイアログを開き、閉じる理由(方針違い)を選ぶ
  * - `create-extension`: 拡張リポジトリを新しく作るダイアログを開く(拡張リポジトリを結んでいないプロダクトの、「新しく作る」のボタンを押す)。押さないので、偽の gh の `repo create` は、撮影では呼ばれない
+ * - `outline-open`: スマホの幅の調査結果のタブで、閉じた目次(「目次」のボタン)を開く
+ * - `outline-jump`: 広い幅の調査結果のタブで、右の欄の目次の、2件目の調査内容の項目を押し、その見出しまでスクロールする
+ * - `outline-jump-last`: 同じく、上限で切られた長い報告の、最後の調査内容の項目を押し、ページの終わりまでスクロールする
  *
+ * 押した後は、見えている範囲だけを撮る。ページの全体に伸ばすと、スクロールした位置が撮れない。
  * 操作の中身は `openers.ts` にある。
  */
 export type Opener =
@@ -250,21 +254,32 @@ export type Opener =
   | "request-changes"
   | "close-and-retry"
   | "close-and-retry-reason"
-  | "create-extension";
+  | "create-extension"
+  | "outline-open"
+  | "outline-jump"
+  | "outline-jump-last";
 
-// 操作ごとの、開くページ。
-const OPENER_PAGES: readonly (readonly [Opener, Path])[] = [
-  ["add-config-missing", STORE_PATH],
-  ["add-setup-in-progress", STORE_PATH],
-  ["add-investigation", STORE_PATH],
+// 操作ごとの、開くページ。3つ目は、撮る幅の限り。省くと、すべての幅で撮る。
+const OPENER_PAGES: readonly (readonly [
+  Opener,
+  Path,
+  readonly number[] | undefined,
+])[] = [
+  ["add-config-missing", STORE_PATH, undefined],
+  ["add-setup-in-progress", STORE_PATH, undefined],
+  ["add-investigation", STORE_PATH, undefined],
   // 修正が続いていない項目と、3回続いた項目の、2つのダイアログを撮る。
-  ["request-changes", REVIEW_ITEM_PATH],
-  ["request-changes", REVISED_ITEM_PATH],
+  ["request-changes", REVIEW_ITEM_PATH, undefined],
+  ["request-changes", REVISED_ITEM_PATH, undefined],
   // 閉じる理由を選ぶ前と、選んだ後の、確認のダイアログ。
-  ["close-and-retry", REVIEW_ITEM_PATH],
-  ["close-and-retry-reason", REVIEW_ITEM_PATH],
+  ["close-and-retry", REVIEW_ITEM_PATH, undefined],
+  ["close-and-retry-reason", REVIEW_ITEM_PATH, undefined],
   // 拡張リポジトリを結んでいない「ストア」の設定の画面から、作るダイアログ。
-  ["create-extension", STORE_SETTINGS_PATH],
+  ["create-extension", STORE_SETTINGS_PATH, undefined],
+  // 目次。スマホの幅では、閉じた目次を開く。広い幅では、右の欄の目次の項目を押して、スクロールした位置を撮る。
+  ["outline-open", INVESTIGATION_RESULT_PATH, [390]],
+  ["outline-jump", INVESTIGATION_RESULT_PATH, [1280]],
+  ["outline-jump-last", INVESTIGATION_LONG_RESULT_PATH, [1280]],
 ];
 
 // 見本の流れの最後に、修正の実行が進行中になってから撮る画面。ほかの画面は、その前に撮る。
@@ -332,9 +347,12 @@ function openerScenarios(
   widths: readonly number[],
   accents: readonly AccentId[],
 ): Scenario[] {
-  return OPENER_PAGES.flatMap(([opener, path]) => {
+  return OPENER_PAGES.flatMap(([opener, path, only]) => {
     if (!paths.includes(path)) return [];
-    return combine([path], themes, widths, accents, "seeded").map(
+    const shotWidths = widths.filter(
+      (width) => only === undefined || only.includes(width),
+    );
+    return combine([path], themes, shotWidths, accents, "seeded").map(
       (scenario) => ({ ...scenario, opener }),
     );
   });

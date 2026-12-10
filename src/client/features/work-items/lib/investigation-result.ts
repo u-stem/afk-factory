@@ -216,10 +216,9 @@ export function titleParts(title: string): readonly TextPart[] {
 }
 
 // 見出しと本文を、空行で区切って並べる。空の欄は並べない。
-function section(heading: string | undefined, body: string): string {
+function section(heading: string, body: string): string {
   const text = body.trim();
-  if (text === "") return "";
-  return heading === undefined ? text : `${heading}\n${text}`;
+  return text === "" ? "" : `${heading}\n${text}`;
 }
 
 /**

@@ -78,8 +78,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 266 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(266);
+  test("takes 272 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(272);
   });
 
   test("never takes the same shot twice", () => {
@@ -216,6 +216,35 @@ describe("buildScenarios", () => {
     expect(shots.length).toBe(4);
   });
 
+  test("shoots the opened outline only at the width of a phone", () => {
+    const shots = buildScenarios({ path: INVESTIGATION_RESULT_PATH }).filter(
+      (s) => s.opener === "outline-open",
+    );
+    expect(shots.map((s) => s.width)).toEqual([390, 390]);
+  });
+
+  test("shoots the jump from the outline only at the wide width", () => {
+    const shots = buildScenarios({ path: INVESTIGATION_RESULT_PATH }).filter(
+      (s) => s.opener === "outline-jump",
+    );
+    expect(shots.map((s) => s.width)).toEqual([1280, 1280]);
+  });
+
+  test("shoots the jump to the last finding of the long report in both themes", () => {
+    const shots = buildScenarios({
+      path: INVESTIGATION_LONG_RESULT_PATH,
+    }).filter((s) => s.opener === "outline-jump-last");
+    expect(shots.map((s) => s.theme).toSorted()).toEqual(["dark", "light"]);
+  });
+
+  test("shoots no outline opener when the width excludes it", () => {
+    const shots = buildScenarios({
+      path: INVESTIGATION_RESULT_PATH,
+      width: 320,
+    }).filter((s) => s.opener !== undefined);
+    expect(shots).toEqual([]);
+  });
+
   test("names a shot with an opener after the opener", () => {
     expect(
       scenarioName({
@@ -257,7 +286,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(252);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(258);
   });
 
   test("uses the requested width for the accent sweep too", () => {

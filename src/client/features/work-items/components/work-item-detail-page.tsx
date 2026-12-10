@@ -28,6 +28,8 @@ import { ExternalLink } from "@/client/components/external-link";
 import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { HeightReveal } from "@/client/components/height-reveal";
 import { MoreActionsMenu } from "@/client/components/more-actions-menu";
+import { Outline } from "@/client/components/outline";
+import { OutlineDisclosure } from "@/client/components/outline-disclosure";
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
 import { PageTabs } from "@/client/components/page-tabs";
@@ -50,6 +52,7 @@ import {
 } from "@/client/features/work-items/components/kind-status-label";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { ProgressNote } from "@/client/features/work-items/components/progress-note";
+import { outlineItemsOf } from "@/client/features/work-items/components/report-outline-items";
 import { ReportView } from "@/client/features/work-items/components/report-view";
 import { RequestChangesDialog } from "@/client/features/work-items/components/request-changes-dialog";
 import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
@@ -67,7 +70,9 @@ import {
   type DetailTab,
   detailTabsOf,
   isReportEntry,
+  reportLayoutOf,
   reportPlainText,
+  type ResultView,
   resultViewOf,
 } from "@/client/features/work-items/lib/investigation-result";
 import {
@@ -82,6 +87,7 @@ import {
   requestAvailabilityOf,
 } from "@/client/features/work-items/lib/item-actions";
 import { nextPullRequestCheckText } from "@/client/features/work-items/lib/next-check";
+import { reportOutlineOf } from "@/client/features/work-items/lib/report-outline";
 import { hasClockText } from "@/client/features/work-items/lib/run-labels";
 import {
   type CurrentPullRequest,
@@ -102,6 +108,7 @@ import {
 import { useBackTarget } from "@/client/hooks/use-back-target";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { useScrollSpy } from "@/client/hooks/use-scroll-spy";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import type { ScreenLink } from "@/client/lib/back-target";
 import {
@@ -118,6 +125,7 @@ import {
   SELECTION_FADE,
   tapMotion,
 } from "@/client/lib/motion";
+import { scrollToHeading } from "@/client/lib/scroll-to-heading";
 import { cn } from "@/client/lib/utils";
 import { formatDateTime } from "@/shared/date-format";
 import {
@@ -605,14 +613,7 @@ function Description({ source }: { source: string }) {
 // 調査結果のタブの本文。タブの名前が「調査結果」なので、見出しは付けない。
 // 報告がまだなければ、実行のタブの空の文と同じ形の1行だけを出す。
 // 結果を読める状態(確認待ちと完了)のときだけ、報告を出す(`resultViewOf`)。やり直した後は、前の回の報告を出さない。
-function Result({
-  item,
-  runs,
-}: {
-  item: Pick<WorkItemDetail, "kind" | "status">;
-  runs: readonly Run[];
-}) {
-  const view = resultViewOf(item, runs);
+function Result({ view }: { view: ResultView }) {
   if (view.kind === "report") {
     // 報告の Markdown の描画が落ちても、画面全体を落とさない。落ちたときは、報告の文を、そのままの文字で出す。
     // 上の帯の「完了にする」は、報告が描けなくても押せる。
@@ -769,6 +770,18 @@ function WorkItemDetailView({
     setToggledAttempts((current) => new Map(current).set(runId, open));
   }, []);
   const reduceMotion = usePrefersReducedMotion();
+  // 調査結果のタブの目次。報告の章と節を並べる。項目が3つに満たないときと、報告がないときは、出さない(`reportOutlineOf`)。
+  const resultView = resultViewOf(item, runs);
+  const outlineEntries =
+    tab === "result" && resultView.kind === "report"
+      ? reportOutlineOf(reportLayoutOf(resultView.report))
+      : [];
+  const outlineItems = outlineItemsOf(outlineEntries);
+  const spy = useScrollSpy(outlineEntries.map((entry) => entry.id));
+  // 目次の項目を押したら、見出しへ移る。見えたら、印をすぐ移す。動きを減らす設定では、すぐ着く。
+  const selectOutlineEntry = (id: string) => {
+    if (scrollToHeading(id, !reduceMotion)) spy.select(id);
+  };
   // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。項目の状態が並ぶタブにする。
   const { status } = item;
   const parent = useMemo<ScreenLink>(
@@ -933,14 +946,28 @@ function WorkItemDetailView({
         compactBack
         title={item.title}
         aside={
-          <Properties
-            item={item}
-            products={products}
-            pullRequest={pullRequest}
-            nextCheckText={nextCheckText}
-            progress={progress}
-            now={now}
-          />
+          // 広い幅では、右の欄は画面に貼り付く。属性の下に目次を置き、欄の高さが画面を超えたときは、目次だけを欄の中で流す。
+          <div className="flex flex-col @3xl:max-h-[calc(100svh-3.25rem)]">
+            <div className="shrink-0">
+              <Properties
+                item={item}
+                products={products}
+                pullRequest={pullRequest}
+                nextCheckText={nextCheckText}
+                progress={progress}
+                now={now}
+              />
+            </div>
+            {/* 広い幅だけ、ここに出す。狭い幅の目次は、タブの下にある。属性の下に置くと、タブより先に長い並びが来るため。 */}
+            {outlineItems.length > 0 && (
+              <Outline
+                className="mt-7 -mr-1 -mb-1 -ml-1 hidden min-h-0 overflow-y-auto p-1 @3xl:block"
+                items={outlineItems}
+                current={spy.current}
+                onSelect={selectOutlineEntry}
+              />
+            )}
+          </div>
         }
         commands={commands}
         tabs={
@@ -1008,7 +1035,19 @@ function WorkItemDetailView({
           {tab === "description" ? (
             <Description source={item.description} />
           ) : tab === "result" ? (
-            <Result item={item} runs={runs} />
+            <>
+              {/* 広い幅では、目次は右の欄にある。狭い幅だけ、タブの直下に、閉じた目次を置く。 */}
+              {outlineItems.length > 0 && (
+                <div className="mb-6 @3xl:hidden">
+                  <OutlineDisclosure
+                    items={outlineItems}
+                    current={spy.current}
+                    onSelect={selectOutlineEntry}
+                  />
+                </div>
+              )}
+              <Result view={resultView} />
+            </>
           ) : (
             <>
               {/* 項目が進まない理由。説明のタブは項目の中身を持つので、進み具合と同じ実行のタブにだけ出す。 */}

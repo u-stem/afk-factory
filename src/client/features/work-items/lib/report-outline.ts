@@ -40,7 +40,7 @@ export type OutlineEntry = {
  *
  * 概要と結論だけの短い報告は、ひと目で読み終えるので、目次を出さない。
  */
-export const MIN_OUTLINE_ENTRIES = 3;
+const MIN_OUTLINE_ENTRIES = 3;
 
 /**
  * 概要の章を出すか。概要の文か、調べた範囲があるとき。
