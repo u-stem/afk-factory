@@ -132,16 +132,25 @@ function capCount<T>(items: readonly T[], count: number, tally: Tally): T[] {
   return items.slice(0, count);
 }
 
-// 空でない行だけを、件数の上限まで残す。
+// 文末の「。」と、その後ろの空白だけを除く。文の途中の「。」と、ASCII の「.」には触れない。
+// 「.」を除くと、`foo.ts.` のようなパスや、英語の文を傷つけるため。
+function withoutFullStop(text: string): string {
+  return text.replace(/(?:。\s*)+$/u, "");
+}
+
+// 空でない行だけを、件数の上限まで残す。`statements` なら、文末の「。」を除く(言い切りの形にそろえる)。
+// 除いて空になった行は落とす。「。」を除いたことは、省いたと数えない。
 function lines(
   items: readonly string[],
   count: number,
   max: number,
   tally: Tally,
+  statements = false,
 ): string[] {
   return capCount(
     items
       .map((item) => oneLine(item, max, tally))
+      .map((item) => (statements ? withoutFullStop(item) : item))
       .filter((item) => item !== ""),
     count,
     tally,
@@ -173,6 +182,8 @@ function fit<T>(
  *
  * 長さの上限を超えた欄は切る。件数の上限を超えた件は落とす。空の調査内容(見出しも本文も空)と、空の行は落とす。
  * 概要は、1段落にする。改行と続く空白は、空白1つにする。
+ * 調べた範囲、確かめていないこと、次の一手の各項目は、言い切りの形の1行にそろえる。文末の「。」(と、続く空白)を除く。文の途中の「。」と「.」には触れない。除いて空になった項目は落とす。
+ * 概要、結論、確信度の理由は、文なので、「。」を除かない。
  * 全部の欄を合わせた上限(`total`)は、概要、結論、確信度の理由、調べた範囲、確かめていないこと、次の一手を先に取り、残りを調査内容に使う。
  * 調査内容が残りに収まらなければ、収まらなくなった件から後ろを、まるごと落とす。1件を、途中で切らない。
  * 概要と確信度の理由は、あれば落とさない。何を調べたかと、確信度のない結論は、単独で読まれるため。
@@ -208,19 +219,25 @@ export function toInvestigationReport(
   };
   // 調べた範囲、確かめていないこと、次の一手を、調査内容より先に取る。
   const scope = fit(
-    lines(draft.scope, limits.scope, limits.scopeItem, tally),
+    lines(draft.scope, limits.scope, limits.scopeItem, tally, true),
     room,
     sizeOfText,
     tally,
   );
   const unverified = fit(
-    lines(draft.unverified, limits.unverified, limits.unverifiedItem, tally),
+    lines(
+      draft.unverified,
+      limits.unverified,
+      limits.unverifiedItem,
+      tally,
+      true,
+    ),
     room,
     sizeOfText,
     tally,
   );
   const nextSteps = fit(
-    lines(draft.nextSteps, limits.nextSteps, limits.nextStep, tally),
+    lines(draft.nextSteps, limits.nextSteps, limits.nextStep, tally, true),
     room,
     sizeOfText,
     tally,

@@ -83,6 +83,7 @@ export function reportPrompt(retry: boolean): string {
     `- \`scope\`(調べた範囲。概要に添えます): 実際に読んだところと、動かしたものを、${limits.scope} 件まで、1件1行で書いてください(${limits.scopeItem} 文字まで。例: \`src/cart/\` と \`src/orders/\` を読んだ、\`bun test src/cart\` を動かした)。読んでいないものは、書かないでください。`,
     `- \`unverified\`(確かめていないこと。結論に添えます): 確かめられなかったこと、推測のことを、${limits.unverified} 件まで、1件1行で書いてください(${limits.unverifiedItem} 文字まで)。確かめていないことがなければ、空にしてください。`,
     `- \`nextSteps\`(次の一手。結論に添えます): 役に立つときだけ、${limits.nextSteps} 件まで、1件1行で書いてください(${limits.nextStep} 文字まで)。`,
+    "- `scope`、`unverified`、`nextSteps` の各項目は、言い切りの形の1行で、文末に「。」を付けずに書いてください(例: `src/cart/` を読んだ)。`findings` の `body` の中の箇条書きも、同じ形で書いてください。",
     `- 全部を合わせて ${limits.total} 文字までです。超えた分は、後ろから切られます。`,
   ].join("\n");
 }

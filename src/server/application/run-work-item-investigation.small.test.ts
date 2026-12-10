@@ -841,6 +841,26 @@ describe("an investigation", () => {
       );
     });
 
+    test("tells the agent to write the list items as plain statements without a trailing 。", async () => {
+      const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "`scope`、`unverified`、`nextSteps` の各項目は、言い切りの形の1行で、文末に「。」を付けずに書いてください",
+      );
+    });
+
+    test("tells the agent that the bullets in a finding body follow the same style", async () => {
+      const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "`findings` の `body` の中の箇条書きも、同じ形で書いてください",
+      );
+    });
+
     test("names the three chapters of the report in the report request", async () => {
       const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
 

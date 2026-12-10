@@ -532,6 +532,88 @@ describe("toInvestigationReport", () => {
   });
 });
 
+describe("toInvestigationReport: the full stop at the end of a list item", () => {
+  const FIELDS = ["scope", "unverified", "nextSteps"] as const;
+
+  test.each(FIELDS)("strips the trailing 。 of an item of %s", (field) => {
+    const report = toInvestigationReport(
+      draft({ [field]: ["確かめていません。"] }),
+    );
+
+    expect(report?.[field]).toEqual(["確かめていません"]);
+  });
+
+  test.each(FIELDS)(
+    "strips repeated 。 and the space after it in %s",
+    (field) => {
+      const report = toInvestigationReport(
+        draft({ [field]: ["読んだ。。 。 "] }),
+      );
+
+      expect(report?.[field]).toEqual(["読んだ"]);
+    },
+  );
+
+  test.each(FIELDS)("keeps a 。 inside an item of %s", (field) => {
+    const report = toInvestigationReport(
+      draft({ [field]: ["一つ目。二つ目。"] }),
+    );
+
+    expect(report?.[field]).toEqual(["一つ目。二つ目"]);
+  });
+
+  test.each(FIELDS)("keeps a trailing . of an item of %s", (field) => {
+    const report = toInvestigationReport(
+      draft({ [field]: ["Read src/a.ts."] }),
+    );
+
+    expect(report?.[field]).toEqual(["Read src/a.ts."]);
+  });
+
+  test.each(FIELDS)("drops an item of %s that was only a 。", (field) => {
+    const report = toInvestigationReport(draft({ [field]: ["。", "残る"] }));
+
+    expect(report?.[field]).toEqual(["残る"]);
+  });
+
+  test.each(FIELDS)(
+    "does not count the stripped 。 of %s as a cut",
+    (field) => {
+      const report = toInvestigationReport(
+        draft({ [field]: ["書いた。", "。"] }),
+      );
+
+      expect(report?.truncated).toBe(false);
+    },
+  );
+
+  test("leaves the 。 at the end of the overview, the conclusion and the reason", () => {
+    const report = toInvestigationReport(
+      draft({
+        overview: "調べました。",
+        conclusion: "答えです。",
+        confidenceReason: "読みました。",
+      }),
+    );
+
+    expect([
+      report?.overview,
+      report?.conclusion,
+      report?.confidenceReason,
+    ]).toEqual(["調べました。", "答えです。", "読みました。"]);
+  });
+
+  test("leaves the 。 at the end of a reference", () => {
+    const report = toInvestigationReport(
+      draft({
+        findings: [{ title: "t", body: "b", references: ["a.ts。"] }],
+      }),
+    );
+
+    expect(report?.findings[0]?.references).toEqual(["a.ts。"]);
+  });
+});
+
 describe("toInvestigationReport: control characters", () => {
   const ESC = "\u001b";
   const RLO = "\u202e";
