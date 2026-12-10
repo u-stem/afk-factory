@@ -748,6 +748,8 @@ function WorkItemDetailView({
     startBlocker: item.startBlocker,
     run: run ?? null,
     changeRequestQueued: item.changeRequest !== null,
+    // 入力待ちは、人が答えた後は、続きの枠を待っていることを、帯が言う。
+    inputState: item.inputRequest?.state ?? null,
     // 人が頼んでいない依頼は、自動進行が切れているか、使用率などで止められていると始まらない。帯が、その理由を言う。
     changeRequestWait: changeRequestWaitOf(item.changeRequest, autoRun),
   };

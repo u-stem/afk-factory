@@ -219,6 +219,7 @@ beforeEach(() => {
       runs: runRepository,
       products: productRepository,
       changeRequests: changeRequestRepository,
+      inputRequests: createSqliteInputRequestRepository(db),
       blocks,
       conflicts: pullRequestConflicts,
     }),
@@ -389,6 +390,7 @@ beforeEach(() => {
       runs: runRepository,
       changeRequests: changeRequestRepository,
       posts: createSqliteReplyPostStore(db),
+      inputRequests: createSqliteInputRequestRepository(db),
       workItems: repository,
     }),
     recordCloseReason: createRecordCloseReason({
@@ -630,6 +632,7 @@ describe("assembled API", () => {
             startBlocker: "no_product",
             changeRequestQueued: false,
             pullRequestConflicting: false,
+            inputState: null,
           },
         ],
         doneCount: 0,
@@ -2472,6 +2475,47 @@ describe("assembled continue API", () => {
     });
   });
 
+  test("tells the content of the open stop in the item", async () => {
+    const { id, requestId } = await addParkedItem();
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      inputRequest: {
+        id: requestId,
+        state: "unanswered",
+        failureKind: "checks_failed",
+        factsUnreadable: false,
+        facts: { failedCheck: "test", fixCount: 2, fixLimit: 2 },
+        agentMessage: null,
+        agentMessageTruncated: false,
+        askedAt: "2026-12-10T09:00:00.000Z",
+        note: null,
+        answeredAt: null,
+      },
+    });
+  });
+
+  test("tells the state of the stop in the row of the list", async () => {
+    const { id } = await addParkedItem();
+
+    expect(await get("/api/work-items")).toMatchObject({
+      items: [{ id, status: "awaiting_input", inputState: "unanswered" }],
+    });
+  });
+
+  test("tells the run that stopped, with the state of its stop", async () => {
+    const { id, requestId } = await addParkedItem();
+
+    expect(await get(`/api/work-items/${id}/runs`)).toMatchObject({
+      items: [
+        {
+          id: "run-1",
+          inputRequest: { id: requestId, state: "unanswered" },
+          continuesInputRequest: null,
+        },
+      ],
+    });
+  });
+
   test("takes the note and keeps the item waiting until the run starts", async () => {
     const { id, requestId } = await addParkedItem();
 
@@ -2484,7 +2528,11 @@ describe("assembled continue API", () => {
       204,
       expect.objectContaining({
         status: "awaiting_input",
-        inputRequest: { id: requestId, state: "queued" },
+        inputRequest: expect.objectContaining({
+          id: requestId,
+          state: "queued",
+          note: "Use the second option.",
+        }),
       }),
     ]);
   });

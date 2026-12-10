@@ -226,20 +226,26 @@ export function phaseText(
     : `${PHASE_LABELS.fixing} ${fixCount}/${fixLimit}`;
 }
 
+// 人が答えた後の入力待ちの文。続きの実行は、実行の枠が空くと、着手の確かめが始める。
+const INPUT_QUEUED_ROW = "続きを待っています";
+const INPUT_QUEUED_BAND = "実行の枠が空いたら、続きを始めます";
+
 /**
  * ファクトリーが着手できない理由の文を決める。進まない理由の文(`stallReasonText`)に使う。
  *
- * 待機中の項目と、リポジトリを使えずに再開できない一時停止の項目に出す。
+ * 待機中の項目と、リポジトリを使えずに再開できない一時停止の項目と、リポジトリを使えずに続けられない入力待ちの項目に出す。
  *
  * @param item 作業項目の状態と、着手できない理由。
- * @returns 理由の文。待機中でも一時停止でもないか、理由がなければ undefined。
+ * @returns 理由の文。待機中、一時停止、入力待ちのどれでもないか、理由がなければ undefined。
  */
 function startBlockerText(item: {
   readonly status: WorkItemStatus;
   readonly startBlocker: StartBlocker | null;
 }): string | undefined {
   if (
-    (item.status !== "todo" && item.status !== "paused") ||
+    (item.status !== "todo" &&
+      item.status !== "paused" &&
+      item.status !== "awaiting_input") ||
     item.startBlocker === null
   ) {
     return undefined;
@@ -315,27 +321,39 @@ export function progressNoteOf(
 /**
  * 項目が進まない理由の文を決める。一覧の行の2行目と、詳細の知らせの帯に出す。
  *
- * 失敗と入力待ちは失敗の理由(入力待ちは、止まった実行の失敗の種類)、待機中は着手できない理由、一時停止は一時停止の理由である。
- * 一時停止でも、リポジトリを使えずに再開できなければ、その理由を先に出す。一時停止の理由より、進まない理由として強いため。
+ * 失敗は失敗の理由、入力待ちは止まった実行の失敗の種類、待機中は着手できない理由、一時停止は一時停止の理由である。
+ * 入力待ちは、人が答えた後は、続きの枠を待っていることを言う。一覧の行は「続きを待っています」、詳細の帯は「実行の枠が空いたら、続きを始めます」と書く(`surface`)。
+ * 一時停止と入力待ちでも、リポジトリを使えずに再開か続きができなければ、その理由を先に出す。それぞれの理由より、進まない理由として強いため。
  * 利用者が止めた一時停止は、「再開」を押すまで理由を出さない(`pauseText`)。
  *
- * @param item 作業項目の状態、今の実行の要約、着手できない理由。
+ * @param item 作業項目の状態、今の実行の要約、着手できない理由、入力待ちの止まりの状態。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
+ * @param surface 文を出す場所。答えた後の入力待ちの文だけが、場所で変わる。省くと、一覧の行。
  * @returns 理由の文。失敗、入力待ち、一時停止、待機中のほかの状態と、理由が揃わないときは undefined。
  */
 export function stallReasonText(
-  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker">,
+  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker" | "inputState">,
   now: number,
   timeZone?: string,
+  surface: "row" | "band" = "row",
 ): string | undefined {
   const { run } = item;
   switch (item.status) {
     case "failed":
-    case "awaiting_input":
       return run === null || run.failureKind === null
         ? undefined
         : FAILURE_LABELS[run.failureKind];
+    case "awaiting_input": {
+      const blocked = startBlockerText(item);
+      if (blocked !== undefined) return blocked;
+      if (item.inputState === "queued") {
+        return surface === "band" ? INPUT_QUEUED_BAND : INPUT_QUEUED_ROW;
+      }
+      return run === null || run.failureKind === null
+        ? undefined
+        : FAILURE_LABELS[run.failureKind];
+    }
     case "paused": {
       const blocked = startBlockerText(item);
       if (blocked !== undefined) return blocked;
@@ -367,12 +385,12 @@ export function stallReasonText(
 export function stallBandTextOf(
   item: Pick<
     WorkItemSummary,
-    "status" | "run" | "startBlocker" | "changeRequestQueued"
+    "status" | "run" | "startBlocker" | "changeRequestQueued" | "inputState"
   > & { readonly changeRequestWait?: "resolution" | "auto_run" | undefined },
   now: number,
   timeZone?: string,
 ): string | undefined {
-  const reason = stallReasonText(item, now, timeZone);
+  const reason = stallReasonText(item, now, timeZone, "band");
   if (reason !== undefined) return reason;
   const state = revisionStateOf(item, item.run);
   return state === undefined ? undefined : revisionNoticeText(state);
@@ -397,6 +415,7 @@ export function hasStallReason(
     | "startBlocker"
     | "changeRequestQueued"
     | "pullRequestConflicting"
+    | "inputState"
   >,
 ): boolean {
   return (
@@ -474,6 +493,7 @@ export function rowNoteOf(
     | "startBlocker"
     | "changeRequestQueued"
     | "pullRequestConflicting"
+    | "inputState"
   > & { readonly kind?: WorkItemKind },
   fixLimit: number | undefined,
   now: number,

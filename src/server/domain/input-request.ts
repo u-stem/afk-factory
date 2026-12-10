@@ -170,3 +170,24 @@ export function inputState(request: {
 }): "unanswered" | "queued" {
   return request.answeredAt === null ? "unanswered" : "queued";
 }
+
+/**
+ * 止まりの、今の行き先を答える。実行ごとの一覧が、止まった回と続きの回の印を決めるのに使う。
+ *
+ * - `unanswered`: 人の答えを待っている
+ * - `queued`: 人が答えて、続きの実行の枠を待っている
+ * - `continued`: 続きの実行を始めた
+ * - `closed`: やり直して、続けないと決まった。答えた後でも、続きを始める前にやり直せば、こうなる
+ *
+ * @param request 止まりの、答えた時刻と、続きの実行と、閉じた時刻。
+ * @returns 行き先。続きの実行、閉じた時刻、答えた時刻の順に見る。
+ */
+export function inputOutcome(request: {
+  readonly answeredAt: Date | null;
+  readonly continuationRunId: string | null;
+  readonly closedAt: Date | null;
+}): "unanswered" | "queued" | "continued" | "closed" {
+  if (request.continuationRunId !== null) return "continued";
+  if (request.closedAt !== null) return "closed";
+  return inputState(request);
+}

@@ -93,6 +93,7 @@ beforeEach(async () => {
       runs: runRepository,
       products: productRepository,
       changeRequests: createSqliteChangeRequestRepository(db),
+      inputRequests: createSqliteInputRequestRepository(db),
       blocks,
       conflicts: pullRequestConflicts,
     }),
@@ -117,6 +118,7 @@ beforeEach(async () => {
       runs: runRepository,
       changeRequests: createSqliteChangeRequestRepository(db),
       posts: createSqliteReplyPostStore(db),
+      inputRequests: createSqliteInputRequestRepository(db),
       workItems: repository,
     }),
     updateWorkItem: createUpdateWorkItem({

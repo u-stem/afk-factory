@@ -184,6 +184,8 @@ function setUp(
     openStop?: boolean;
     /** 開いた止まりに、人が答えた時刻。省くと、答えていない。 */
     answeredAt?: Date;
+    /** 開いた止まりに、人が渡した補足。省くと、補足なし。 */
+    note?: string;
   } = {},
 ) {
   const repository: WorkItemRepository = {
@@ -239,7 +241,11 @@ function setUp(
     inputRequests: {
       findOpen: () =>
         intake.openStop === true
-          ? { ...OPEN_STOP, answeredAt: intake.answeredAt ?? null }
+          ? {
+              ...OPEN_STOP,
+              answeredAt: intake.answeredAt ?? null,
+              note: intake.note ?? null,
+            }
           : undefined,
     },
     changeRequests: {
@@ -410,8 +416,25 @@ describe("createGetWorkItem", () => {
     );
 
     expect(getWorkItem("id-1")?.inputRequest).toEqual({
-      id: "input-1",
+      ...OPEN_STOP,
       state: "unanswered",
+    });
+  });
+
+  test("gives the note and the time of the answer with the stop", () => {
+    const answeredAt = new Date("2026-12-03T00:00:00.000Z");
+    const getWorkItem = setUp(
+      { ...ITEM, status: "awaiting_input" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      { openStop: true, answeredAt, note: "Use the second option." },
+    );
+
+    expect(getWorkItem("id-1")?.inputRequest).toMatchObject({
+      answeredAt,
+      note: "Use the second option.",
     });
   });
 

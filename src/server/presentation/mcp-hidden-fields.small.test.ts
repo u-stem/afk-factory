@@ -73,6 +73,8 @@ const RUN: ListedRun = {
   conflictHeadSha: null,
   prClosed: false,
   noCommitEnding: null,
+  inputRequest: null,
+  continuesInputRequest: null,
   changeRequest: null,
 };
 
@@ -93,6 +95,7 @@ const LISTED: ListedWorkItem = {
   startBlocker: null,
   changeRequestQueued: false,
   pullRequestConflicting: false,
+  inputState: null,
 };
 
 const DETAIL: WorkItemDetail = {
@@ -170,6 +173,8 @@ const CASES: readonly Case[] = [
         "A hint for the row on the screen; the MCP entry does not carry change requests (docs/development/entries.md).",
       pullRequestConflicting:
         "A hint for the row on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
+      inputState:
+        "A hint for the row on the screen about the stop that the user answers; the MCP entry has no continue operation (docs/development/entries.md).",
     },
   },
   {
@@ -220,6 +225,10 @@ const CASES: readonly Case[] = [
         "The report of an investigation, written by the agent from the repository; it could carry instructions. The user reads it on the screen (docs/guide/mcp.md).",
       reportUnreadable:
         "Whether the stored report of an investigation could not be read; it only goes with the report, which the MCP entry does not carry (docs/guide/mcp.md).",
+      inputRequest:
+        "The stop at which the run waited for input; the MCP entry has no continue operation, and the stop carries the last message of the agent (docs/development/entries.md).",
+      continuesInputRequest:
+        "The note that the user gave to the run that continued a stop; written by a person, and the MCP entry has no continue operation (docs/development/entries.md).",
     },
   },
   {

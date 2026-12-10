@@ -1,4 +1,5 @@
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
+import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type {
   RunRepository,
@@ -24,7 +25,23 @@ export type ListedWorkItem = WorkItemSummary & {
   readonly changeRequestQueued: boolean;
   /** PR の確認待ちの項目の PR が、既定のブランチと衝突しているか。調査の項目は、常に偽。一覧の行が、PR の番号の後ろに「衝突しています」を出すのに使う。 */
   readonly pullRequestConflicting: boolean;
+  /**
+   * 入力待ちの項目の、開いた止まりの状態。人の答えを待っているか(`unanswered`)、答えて続きの枠を待っているか(`queued`)。
+   * 一覧の行の2行目が、文を決めるのに使う。入力待ちでない項目と、開いた止まりがない項目は null。
+   */
+  readonly inputState: "unanswered" | "queued" | null;
 };
+
+// 入力待ちの項目の、開いた止まりの状態。答えた後の止まりを先に見る。
+function inputStateOf(
+  item: Pick<WorkItemSummary, "id" | "status">,
+  queued: ReadonlySet<string>,
+  unanswered: ReadonlySet<string>,
+): "unanswered" | "queued" | null {
+  if (item.status !== "awaiting_input") return null;
+  if (queued.has(item.id)) return "queued";
+  return unanswered.has(item.id) ? "unanswered" : null;
+}
 
 /** 終わっていない項目の一覧と、終わった項目の数。 */
 type WorkItemList = {
@@ -48,7 +65,8 @@ export type ListWorkItems = () => WorkItemList;
  *   修正依頼は、並んでいる依頼のある項目を決めるのに使う。
  *   衝突の印は、確認待ちの項目だけに使う。印は取り込みの回の終わりにしか外れないので、確認待ちを離れた項目の印は読まない。
  *   印は PR を作った実行に付くので、最後の実行から引く。PR を閉じてやり直した項目は、閉じた PR の印を読まない。
- * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかと、PR が衝突しているかを足した、終わっていない作業項目と、終わった項目の数を返す関数。
+ *   入力待ちの止まりは、入力待ちの項目の行に、答えたかを足すのに使う。
+ * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかと、PR が衝突しているかと、入力待ちの止まりの状態を足した、終わっていない作業項目と、終わった項目の数を返す関数。
  */
 export function createListWorkItems(deps: {
   readonly repository: Pick<
@@ -58,6 +76,11 @@ export function createListWorkItems(deps: {
   readonly runs: Pick<RunRepository, "listLatest">;
   readonly products: Pick<ProductRepository, "list">;
   readonly changeRequests: Pick<ChangeRequestRepository, "listQueued">;
+  /** 入力待ちの止まり。答えを待っているものと、答えた後で枠を待っているものを読む。 */
+  readonly inputRequests: Pick<
+    InputRequestRepository,
+    "listUnanswered" | "listAnswered"
+  >;
   readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
   readonly conflicts: Pick<PullRequestConflicts, "has">;
 }): ListWorkItems {
@@ -66,6 +89,13 @@ export function createListWorkItems(deps: {
     // 並んでいる依頼は、作業項目ごとに1件までなので、項目の ID の集合で足りる。
     const queuedItemIds = new Set(
       deps.changeRequests.listQueued().map((request) => request.workItemId),
+    );
+    // 開いた止まりは、作業項目ごとに1つまでなので、項目の ID の集合で足りる。
+    const unansweredItemIds = new Set(
+      deps.inputRequests.listUnanswered().map((request) => request.workItemId),
+    );
+    const queuedInputItemIds = new Set(
+      deps.inputRequests.listAnswered().map((request) => request.workItemId),
     );
     const latestRuns = deps.runs.listLatest(items.map((item) => item.id));
     // 生きているプロダクトだけが並ぶ。効いているプロダクトの ID で引く。
@@ -89,6 +119,7 @@ export function createListWorkItems(deps: {
           effectiveRepository: start.effectiveRepository,
           startBlocker: start.startBlocker,
           changeRequestQueued: queuedItemIds.has(item.id),
+          inputState: inputStateOf(item, queuedInputItemIds, unansweredItemIds),
           // 印は PR を作った実行に付く。最後の実行が修正の実行なら、その元の実行である。
           pullRequestConflicting:
             item.status === "in_review" &&

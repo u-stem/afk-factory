@@ -21,7 +21,7 @@ import {
 import type { ChangeRequestEntry } from "@/server/domain/change-request";
 import type { CommentIntakeState } from "@/server/domain/comment-intake";
 import type { ExtensionIssues } from "@/server/domain/extension-issue";
-import { inputState } from "@/server/domain/input-request";
+import { type InputRequest, inputState } from "@/server/domain/input-request";
 import { confirmableRunId } from "@/server/domain/investigation";
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
@@ -42,12 +42,11 @@ export type WorkItemDetail = WorkItem & {
   /**
    * 開いた入力待ちの止まり。入力待ちの項目だけが持つ。ほかは null。
    * `id` は、「続ける」に添える止まりの ID。`state` は、人の答えを待っているか(`unanswered`)、答えた後で枠を待っているか(`queued`)。
-   * 画面と CLI が、「続ける」を出すかと、送る止まりを決めるのに使う。MCP の入口には出さない。
+   * 事実(`facts`)、エージェントの最後の文(`agentMessage`)、人の補足(`note`)も持つ。エージェントの文と事実のパスは、信頼しない文である。
+   * 画面と CLI が、「続ける」を出すかと、送る止まりと、止まりの中身を決めるのに使う。MCP の入口には出さない。
    */
-  readonly inputRequest: {
-    readonly id: string;
-    readonly state: "unanswered" | "queued";
-  } | null;
+  readonly inputRequest:
+    (InputRequest & { readonly state: "unanswered" | "queued" }) | null;
   /**
    * 並んでいる修正依頼(実行を始めていない、取り下げていない依頼)。なければ null。
    * `willStart` は、今の状態で始まるか(`queuedRequestWillStart`)。画面と CLI が、衝突の知らせを、頼む操作と一緒に出すかを決めるのに使う。MCP の入口には出さない。
@@ -154,7 +153,7 @@ export function createGetWorkItem(deps: {
       ),
       inputRequest:
         item.status === "awaiting_input" && open !== undefined
-          ? { id: open.id, state: inputState(open) }
+          ? { ...open, state: inputState(open) }
           : null,
       changeRequest:
         queued === undefined

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   INPUT_REQUEST_LIMITS,
+  inputOutcome,
   inputState,
   judgeContinue,
   toAgentMessage,
@@ -190,5 +191,41 @@ describe("inputState", () => {
 
   test("is queued after a person continued and before the run starts", () => {
     expect(inputState({ answeredAt: new Date(0) })).toBe("queued");
+  });
+});
+
+describe("inputOutcome", () => {
+  const OPEN = { answeredAt: null, continuationRunId: null, closedAt: null };
+
+  test("is unanswered for a stop that waits for a person", () => {
+    expect(inputOutcome(OPEN)).toBe("unanswered");
+  });
+
+  test("is queued for a stop that a person answered", () => {
+    expect(inputOutcome({ ...OPEN, answeredAt: new Date(0) })).toBe("queued");
+  });
+
+  test("is continued for a stop that a run continued", () => {
+    expect(
+      inputOutcome({
+        answeredAt: new Date(0),
+        continuationRunId: "run-2",
+        closedAt: null,
+      }),
+    ).toBe("continued");
+  });
+
+  test("is closed for a stop that a retry closed", () => {
+    expect(inputOutcome({ ...OPEN, closedAt: new Date(0) })).toBe("closed");
+  });
+
+  test("is closed for a stop that a person answered before the retry closed it", () => {
+    expect(
+      inputOutcome({
+        answeredAt: new Date(0),
+        continuationRunId: null,
+        closedAt: new Date(1),
+      }),
+    ).toBe("closed");
   });
 });

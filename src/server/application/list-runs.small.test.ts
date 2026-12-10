@@ -8,6 +8,7 @@ import type {
   NoCommitEnding,
 } from "@/server/domain/change-request";
 import type { ReplyPost } from "@/server/domain/github-reply";
+import type { InputRequest } from "@/server/domain/input-request";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
@@ -100,11 +101,29 @@ const POSTED: ReplyPost = {
   updatedAt: NOW,
 };
 
+// 項目の止まり。`runId` の実行が止まった、人の答えを待つ止まりである。
+const STOP: InputRequest = {
+  id: "input-1",
+  workItemId: "item-1",
+  runId: "run-1",
+  failureKind: "checks_failed",
+  facts: null,
+  factsUnreadable: true,
+  agentMessage: null,
+  agentMessageTruncated: false,
+  askedAt: NOW,
+  note: null,
+  answeredAt: null,
+  continuationRunId: null,
+  closedAt: null,
+};
+
 function listRuns(
   closed: readonly string[] = [],
   requests: readonly ChangeRequest[] = [],
   endings: ReadonlyMap<string, NoCommitEnding> = new Map(),
   recorded: readonly RecordedPost[] = [],
+  stops: readonly InputRequest[] = [],
 ) {
   return createListRuns({
     runs: {
@@ -114,6 +133,7 @@ function listRuns(
     },
     changeRequests: { listStartedByWorkItem: () => requests },
     posts: { listByWorkItem: () => recorded },
+    inputRequests: { listByWorkItem: () => stops },
     workItems: { findById: (id) => (id === "item-1" ? ITEM : undefined) },
   });
 }
@@ -121,7 +141,14 @@ function listRuns(
 describe("createListRuns", () => {
   test("returns the runs of the work item", () => {
     expect(listRuns()("item-1")).toEqual([
-      { ...RUN, prClosed: false, noCommitEnding: null, changeRequest: null },
+      {
+        ...RUN,
+        prClosed: false,
+        noCommitEnding: null,
+        changeRequest: null,
+        inputRequest: null,
+        continuesInputRequest: null,
+      },
     ]);
   });
 
@@ -134,6 +161,7 @@ describe("createListRuns", () => {
       },
       changeRequests: { listStartedByWorkItem: () => [] },
       posts: { listByWorkItem: () => [] },
+      inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
     });
 
@@ -236,6 +264,78 @@ describe("createListRuns", () => {
 
     expect(
       listRuns([], [queued])("item-1")?.map((run) => run.changeRequest),
+    ).toEqual([null]);
+  });
+
+  test.each([
+    ["waits for a person", {}, "unanswered"],
+    ["was answered", { answeredAt: NOW }, "queued"],
+    [
+      "was continued",
+      { answeredAt: NOW, continuationRunId: "run-2" },
+      "continued",
+    ],
+    ["was closed by a retry", { closedAt: NOW }, "closed"],
+  ] as const)(
+    "gives the stop that the run stopped at, as one that %s",
+    (_case, changes, state) => {
+      const stop: InputRequest = { ...STOP, ...changes };
+
+      expect(
+        listRuns(
+          [],
+          [],
+          new Map(),
+          [],
+          [stop],
+        )("item-1")?.map((run) => run.inputRequest),
+      ).toEqual([{ id: "input-1", state }]);
+    },
+  );
+
+  test("gives no stop to a run that another run stopped at", () => {
+    const other: InputRequest = { ...STOP, runId: "run-9" };
+
+    expect(
+      listRuns(
+        [],
+        [],
+        new Map(),
+        [],
+        [other],
+      )("item-1")?.map((run) => run.inputRequest),
+    ).toEqual([null]);
+  });
+
+  test("gives the note that a continuation run received", () => {
+    const continued: InputRequest = {
+      ...STOP,
+      runId: "run-0",
+      note: "Use the second option.",
+      answeredAt: NOW,
+      continuationRunId: "run-1",
+    };
+
+    expect(
+      listRuns(
+        [],
+        [],
+        new Map(),
+        [],
+        [continued],
+      )("item-1")?.map((run) => run.continuesInputRequest),
+    ).toEqual([{ id: "input-1", note: "Use the second option." }]);
+  });
+
+  test("gives no note to a run that no stop started", () => {
+    expect(
+      listRuns(
+        [],
+        [],
+        new Map(),
+        [],
+        [STOP],
+      )("item-1")?.map((run) => run.continuesInputRequest),
     ).toEqual([null]);
   });
 });

@@ -36,6 +36,7 @@ const ENTRY_BASE = {
   startBlocker: null,
   changeRequestQueued: false,
   pullRequestConflicting: false,
+  inputState: null,
 } as const;
 
 describe("detailTabsOf", () => {

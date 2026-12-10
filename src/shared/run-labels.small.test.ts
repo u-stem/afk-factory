@@ -51,7 +51,11 @@ function item(
   overrides: Partial<
     Pick<
       WorkItemSummary,
-      "run" | "startBlocker" | "changeRequestQueued" | "pullRequestConflicting"
+      | "run"
+      | "startBlocker"
+      | "changeRequestQueued"
+      | "pullRequestConflicting"
+      | "inputState"
     >
   > = {},
 ): Pick<
@@ -61,6 +65,7 @@ function item(
   | "startBlocker"
   | "changeRequestQueued"
   | "pullRequestConflicting"
+  | "inputState"
 > {
   return {
     status,
@@ -68,6 +73,7 @@ function item(
     startBlocker: null,
     changeRequestQueued: false,
     pullRequestConflicting: false,
+    inputState: null,
     ...overrides,
   };
 }
@@ -169,6 +175,7 @@ describe("rowNoteOf", () => {
           },
           changeRequestQueued: true,
           pullRequestConflicting: true,
+          inputState: null,
         }),
         changeRequestWait: "resolution" as const,
       };
@@ -249,6 +256,7 @@ describe("rowNoteOf", () => {
         run: REVIEWED,
         changeRequestQueued: true,
         pullRequestConflicting: true,
+        inputState: null,
       });
 
       expect(rowNoteOf(queued, 2, NOW_MS)).toMatchObject({
@@ -870,6 +878,84 @@ describe("revisionNoticeText", () => {
     ["failed", "修正できませんでした。PR は、依頼の前のままです"],
   ] as const)("says what happens next (%s)", (state, text) => {
     expect(revisionNoticeText(state)).toBe(text);
+  });
+});
+
+describe("an item that waits for input", () => {
+  const STOPPED = {
+    ...RUN,
+    result: "failed",
+    failureKind: "checks_failed",
+  } as const;
+
+  test("gives the failure of the stopped run to the row while nobody answered", () => {
+    expect(
+      rowNoteOf(
+        item("awaiting_input", { run: STOPPED, inputState: "unanswered" }),
+        2,
+        NOW_MS,
+      ),
+    ).toEqual({ kind: "text", text: "検証が通りませんでした" });
+  });
+
+  test("tells the row that the item waits for a slot after the answer", () => {
+    expect(
+      rowNoteOf(
+        item("awaiting_input", { run: STOPPED, inputState: "queued" }),
+        2,
+        NOW_MS,
+      ),
+    ).toEqual({ kind: "text", text: "続きを待っています" });
+  });
+
+  test("gives the failure of the stopped run to the band while nobody answered", () => {
+    expect(
+      stallBandTextOf(
+        item("awaiting_input", { run: STOPPED, inputState: "unanswered" }),
+        NOW_MS,
+      ),
+    ).toBe("検証が通りませんでした");
+  });
+
+  test("tells the band that the run starts when a slot is free after the answer", () => {
+    expect(
+      stallBandTextOf(
+        item("awaiting_input", { run: STOPPED, inputState: "queued" }),
+        NOW_MS,
+      ),
+    ).toBe("実行の枠が空いたら、続きを始めます");
+  });
+
+  test.each(["row", "band"] as const)(
+    "puts the repository reason before the answer in the %s",
+    (surface) => {
+      expect(
+        stallReasonText(
+          item("awaiting_input", {
+            run: STOPPED,
+            inputState: "queued",
+            startBlocker: "no_push",
+          }),
+          NOW_MS,
+          undefined,
+          surface,
+        ),
+      ).toBe("リポジトリに push できません");
+    },
+  );
+
+  test("is a stall reason for the page to open on the runs tab, also after the answer", () => {
+    expect(
+      hasStallReason(
+        item("awaiting_input", { run: STOPPED, inputState: "queued" }),
+      ),
+    ).toBe(true);
+  });
+
+  test("gives no text for an item that waits without a run", () => {
+    expect(
+      stallReasonText(item("awaiting_input", { inputState: null }), NOW_MS),
+    ).toBeUndefined();
   });
 });
 

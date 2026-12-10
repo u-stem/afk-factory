@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   cli,
   detail,
+  inputRequest,
   json,
   noContent,
   type Route,
@@ -37,7 +38,7 @@ const WAITING: Record<string, Route> = {
       id: ITEM.id,
       number: 16,
       status: "awaiting_input",
-      inputRequest: { id: REQUEST_ID, state: "unanswered" },
+      inputRequest: inputRequest({ id: REQUEST_ID }),
     }),
   ),
 };
@@ -245,7 +246,7 @@ describe("afkctl continue", () => {
           id: ITEM.id,
           number: 16,
           status: "awaiting_input",
-          inputRequest: { id: REQUEST_ID, state: "queued" },
+          inputRequest: inputRequest({ id: REQUEST_ID, state: "queued" }),
         }),
       ),
     });

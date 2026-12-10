@@ -484,6 +484,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
     changeRequestQueued: item.changeRequestQueued,
     // 確認待ちの項目の PR が、既定のブランチと衝突しているか。MCP の入口には出さない。
     pullRequestConflicting: item.pullRequestConflicting,
+    // 入力待ちの項目の、開いた止まりが、人の答えを待っているか、続きの枠を待っているか。一覧の行の2行目が使う。MCP の入口には出さない。
+    inputState: item.inputState,
   };
 }
 
@@ -504,8 +506,23 @@ export function toDetailResponse(item: WorkItemDetail) {
     configIssues: item.configIssues,
     extensionIssues: item.extensionIssues,
     canceledMidRun: item.canceledMidRun,
-    // 開いた入力待ちの止まり。画面と CLI が、「続ける」に添える止まりの ID と、答えたかを読む。MCP の入口には出さない(「続ける」を渡していないため)。
-    inputRequest: item.inputRequest,
+    // 開いた入力待ちの止まり。画面と CLI が、「続ける」に添える止まりの ID と、答えたかと、止まりの中身を読む。MCP の入口には出さない(「続ける」を渡していないため)。
+    // エージェントの最後の文(`agentMessage`)は、エージェントが書いた文なので、画面と CLI は平文で出す。事実のパスと検証の名前は、リポジトリが書いた文である。
+    inputRequest:
+      item.inputRequest === null
+        ? null
+        : {
+            id: item.inputRequest.id,
+            state: item.inputRequest.state,
+            failureKind: item.inputRequest.failureKind,
+            facts: item.inputRequest.facts,
+            factsUnreadable: item.inputRequest.factsUnreadable,
+            agentMessage: item.inputRequest.agentMessage,
+            agentMessageTruncated: item.inputRequest.agentMessageTruncated,
+            askedAt: item.inputRequest.askedAt.toISOString(),
+            note: item.inputRequest.note,
+            answeredAt: toIsoOrNull(item.inputRequest.answeredAt),
+          },
     // GitHub のコメントの受け取りの状態。画面が、止めている理由を出す。MCP の入口には出さない。
     commentIntake: item.commentIntake,
     // 受け取りが、回数の上限で待っているときの、再開の時刻。画面と CLI が、待っていることを出す。MCP の入口には出さない。
@@ -692,6 +709,10 @@ export function toRunResponse(run: ListedRun) {
     report: run.report,
     // 報告が保存されているのに、読み戻せなかったか。画面が、「まだありません」とは別の文を出す。
     reportUnreadable: run.reportUnreadable,
+    // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。
+    inputRequest: run.inputRequest,
+    // この実行が続きとして始まった止まりと、人が渡した補足。画面と CLI が、続きの回に補足を出す。続きの実行でなければ null。MCP の入口には出さない。
+    continuesInputRequest: run.continuesInputRequest,
     // 修正の実行を始めた依頼。画面が、実行ごとに何を頼んだかを出す。
     changeRequest:
       run.changeRequest === null

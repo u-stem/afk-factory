@@ -48,6 +48,7 @@ const SUMMARY: ListedWorkItem = {
   effectiveRepository: null,
   changeRequestQueued: false,
   pullRequestConflicting: false,
+  inputState: null,
 };
 
 const DETAIL: WorkItemDetail = {
@@ -130,6 +131,8 @@ const FAILED_RUN: ListedRun = {
   conflictHeadSha: null,
   prClosed: false,
   noCommitEnding: null,
+  inputRequest: null,
+  continuesInputRequest: null,
   changeRequest: null,
 };
 
@@ -1488,6 +1491,85 @@ describe("tools/call: results", () => {
     const result = await callTool(useCases, "get_work_item", { id: ID });
 
     expect(JSON.stringify(result)).not.toContain("repository-wrote-this");
+  });
+
+  describe("an item that waits for input", () => {
+    // 止まりの欄ごとに目印の文字列を入れ、どの欄も結果に出ないことを確かめる。
+    const MARKERS = [
+      "marker-agent-message",
+      "marker-note",
+      "marker-failed-check",
+      "marker-path",
+    ];
+    const WAITING: WorkItemDetail = {
+      ...DETAIL,
+      status: "awaiting_input",
+      inputRequest: {
+        id: "input-1",
+        workItemId: ID,
+        runId: "run-1",
+        failureKind: "checks_failed",
+        facts: {
+          failedCheck: "marker-failed-check",
+          fixCount: 2,
+          fixLimit: 2,
+          activeMs: 1000,
+          costUsd: 0.5,
+          headSha: null,
+          changes: {
+            files: 1,
+            additions: 1,
+            deletions: 0,
+            paths: ["marker-path"],
+            omitted: 0,
+          },
+          uncommitted: null,
+          reviewFlags: null,
+        },
+        factsUnreadable: false,
+        agentMessage: "marker-agent-message",
+        agentMessageTruncated: false,
+        askedAt: CREATED_AT,
+        note: "marker-note",
+        answeredAt: CREATED_AT,
+        continuationRunId: null,
+        closedAt: null,
+        state: "queued",
+      },
+    };
+
+    test.each(MARKERS)("leaves %s out of the item", async (marker) => {
+      const { useCases } = fakeUseCases({ getWorkItem: () => WAITING });
+
+      const result = await callTool(useCases, "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result)).not.toContain(marker);
+    });
+
+    test("leaves the note that a continuation run received out of the runs", async () => {
+      const { useCases } = fakeUseCases({
+        listRuns: () => [
+          {
+            ...FAILED_RUN,
+            continuesInputRequest: { id: "input-1", note: "marker-note" },
+          },
+        ],
+      });
+
+      const result = await callTool(useCases, "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result)).not.toContain("marker-note");
+    });
+
+    test("still tells the status of the item", async () => {
+      const { useCases } = fakeUseCases({ getWorkItem: () => WAITING });
+
+      const result = await callTool(useCases, "get_work_item", { id: ID });
+
+      expect(result.structuredContent).toMatchObject({
+        item: { status: "awaiting_input" },
+      });
+    });
   });
 
   test("leaves the names of the extensions out of a run", async () => {

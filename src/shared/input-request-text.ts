@@ -1,0 +1,143 @@
+import type { WorkItemDetail } from "@/shared/api-types";
+import { formatMinutes, formatUsd } from "@/shared/duration";
+import { FAILURE_LABELS } from "@/shared/run-labels";
+
+/** 入力待ちの止まりの、ファクトリーが確かめた事実。画面と `afkctl` が、同じ並びで出す。 */
+export type InputFacts = NonNullable<
+  NonNullable<WorkItemDetail["inputRequest"]>["facts"]
+>;
+
+/** 止まった実行の失敗の種類。 */
+type InputFailureKind = NonNullable<
+  WorkItemDetail["inputRequest"]
+>["failureKind"];
+
+/**
+ * 入力待ちのカードと、`afkctl show` の節が使う、小見出しと注意書きの文。
+ *
+ * エージェントの最後の文は、エージェントが書いたもので、ファクトリーが確かめていない。そのことを、小見出しの下に添える。
+ */
+export const INPUT_REQUEST_TEXTS = {
+  factsHeading: "ファクトリーが確かめたこと",
+  messageHeading: "エージェントが最後に書いた文",
+  messageNote: "エージェントが書いたもので、ファクトリーは確かめていません。",
+  messageTruncated: "長いため、前の部分を省いています。",
+  messageGone: "エージェントの最後の文は、残っていません。",
+  noteHeading: "補足",
+  unreadable: "読めませんでした",
+} as const;
+
+/**
+ * 事実の1行。
+ *
+ * - `text`: 値の文。`code` か `flags` だけで足りるときは空
+ * - `code`: コードの字体で出す値(検証の名前)
+ * - `paths`: コードの字体で並べるパス。リポジトリが書いた文なので、信頼しない
+ * - `more`: パスの上限で省いた分(`ほか 2 件`)
+ * - `flags`: 人の確認が要る変更。理由ごとに、当たったパスを持つ
+ */
+export type InputFactRow = {
+  readonly label: string;
+  readonly text: string;
+  readonly code?: string;
+  readonly paths?: readonly string[];
+  readonly more?: string;
+  readonly flags?: readonly {
+    readonly reason: string;
+    readonly paths: readonly string[];
+  }[];
+};
+
+const { unreadable } = INPUT_REQUEST_TEXTS;
+
+// パスの並びと、省いた数を、行に足す。省いた数が 0 なら、`more` は付けない。
+function withPaths(
+  row: InputFactRow,
+  list: { readonly paths: readonly string[]; readonly omitted: number },
+): InputFactRow {
+  return {
+    ...row,
+    paths: list.paths,
+    ...(list.omitted === 0 ? {} : { more: `ほか ${list.omitted} 件` }),
+  };
+}
+
+function changesRow(facts: InputFacts): InputFactRow {
+  const label = "変えたファイル";
+  const { changes } = facts;
+  if (changes === null) return { label, text: unreadable };
+  return withPaths(
+    {
+      label,
+      text: `${changes.files} 件（+${changes.additions} −${changes.deletions}）`,
+    },
+    changes,
+  );
+}
+
+// コミットしていない変更。ないときは、行を出さない。数には、パスの上限で省いた分を足す。
+function uncommittedRows(facts: InputFacts): readonly InputFactRow[] {
+  const label = "コミットしていない変更";
+  const { uncommitted } = facts;
+  if (uncommitted === null) return [{ label, text: unreadable }];
+  const count = uncommitted.paths.length + uncommitted.omitted;
+  if (count === 0) return [];
+  return [
+    withPaths(
+      { label, text: `${count} 件あります。上の数には含みません。` },
+      uncommitted,
+    ),
+  ];
+}
+
+function flagsRow(facts: InputFacts): InputFactRow {
+  const label = "人の確認が要る変更";
+  const { reviewFlags } = facts;
+  if (reviewFlags === null) return { label, text: unreadable };
+  if (reviewFlags.length === 0) return { label, text: "なし" };
+  return {
+    label,
+    text: "",
+    flags: reviewFlags.map((flag) => ({
+      reason: flag.reason,
+      paths: flag.paths,
+    })),
+  };
+}
+
+/**
+ * 止まりの事実を、画面と `afkctl` が並べる行にする。
+ *
+ * 読めなかった欄は、「読めませんでした」と書く。コミットしていない変更だけは、ないときに行を出さない。
+ * 事実を丸ごと読めなかったときは、止まった理由の行と、読めなかったことを言う1行だけを返す。
+ *
+ * @param failureKind 止まった実行の失敗の種類。止まった理由の文になる。
+ * @param facts 事実。保存した値を読み戻せなかったときは null。
+ * @returns 並べる行。止まった理由、通らなかった検証、直した回数、動いていた時間、費用、変えたファイル、コミットしていない変更、人の確認が要る変更の順。
+ */
+export function inputFactRows(
+  failureKind: InputFailureKind,
+  facts: InputFacts | null,
+): readonly InputFactRow[] {
+  const reason: InputFactRow = {
+    label: "止まった理由",
+    text: FAILURE_LABELS[failureKind],
+  };
+  if (facts === null)
+    return [reason, { label: "確かめたこと", text: unreadable }];
+  return [
+    reason,
+    ...(facts.failedCheck === null
+      ? []
+      : [{ label: "通らなかった検証", text: "", code: facts.failedCheck }]),
+    {
+      label: "直した回数",
+      text: `${facts.fixCount} 回（上限 ${facts.fixLimit} 回）`,
+    },
+    { label: "動いていた時間", text: formatMinutes(facts.activeMs) },
+    { label: "費用", text: formatUsd(facts.costUsd) },
+    changesRow(facts),
+    ...uncommittedRows(facts),
+    flagsRow(facts),
+  ];
+}
