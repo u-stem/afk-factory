@@ -28,6 +28,7 @@ import {
 } from "@/server/application/run-work-item-context.test-support";
 import {
   type ChangeRequest,
+  CONFLICT_ENTRY_BODY,
   FALLBACK_FIX_REPLY_BODY,
 } from "@/server/domain/change-request";
 import type { TreeChange } from "@/server/domain/ci-files";
@@ -1773,6 +1774,29 @@ describe("a revision run", () => {
         entries: [...REQUEST.entries, ...GITHUB_ONLY.entries],
       };
       const world = setUp({ request: mixed, lastPushed: null });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({ result: "succeeded" });
+    });
+  });
+
+  describe("a request that asks to resolve the conflict", () => {
+    const CONFLICT: ChangeRequest = {
+      ...REQUEST,
+      entries: [
+        {
+          id: "entry-1",
+          kind: "conflict",
+          github: null,
+          body: CONFLICT_ENTRY_BODY,
+          reply: null,
+        },
+      ],
+    };
+
+    test("goes on whatever the head is, as a request that a human made now", async () => {
+      const world = setUp({ request: CONFLICT, lastPushed: null });
 
       await world.start();
 

@@ -1,8 +1,8 @@
 /**
  * 修正依頼の中身の出どころと、GitHub のコメントの受け取りの文。画面と `afkctl` が使う。
  *
- * 依頼の中身は、画面か端末で打った文(`screen`)と、GitHub のコメントがある。
- * 打った文には、出どころの印を出さない。印は、GitHub のコメントにだけ付ける。
+ * 依頼の中身は、人が今頼んだもの(画面か端末で打った文`screen`と、衝突の解消の依頼`conflict`)と、GitHub のコメントがある。
+ * 人が今頼んだ中身には、出どころの印を出さない。印は、GitHub のコメントにだけ付ける。
  */
 
 import { formatReleaseTime } from "@/shared/date-format";
@@ -36,11 +36,15 @@ export function hasGithubEntry(
   return entries.some((entry) => entry.github !== null);
 }
 
+// 人が今頼んだ種別。サーバーの `isHumanEntryKind`(`server/domain/change-request.ts`)と同じ判断である。
+// `shared` はサーバーの層を import できないので写している。食い違わないことは、テストが種別ごとに確かめる。
+const HUMAN_ENTRY_KINDS: readonly string[] = ["screen", "conflict"];
+
 /**
  * 並んでいる依頼が、自動進行が切れているために始まらないかを答える。
  *
- * 画面と端末で打った中身を持たない依頼(GitHub のコメントだけ)は、自動進行が切れていると始まらない。
- * 打った中身を持つ依頼は、人が頼んだ作業なので、自動進行によらず始まる。
+ * 人が今頼んだ中身(画面と端末で打った文と、衝突の解消の依頼)を持たない依頼(GitHub のコメントだけ)は、自動進行が切れていると始まらない。
+ * 人が今頼んだ中身を持つ依頼は、人が頼んだ作業なので、自動進行によらず始まる。
  *
  * @param entries 並んでいる依頼の中身。
  * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined で、始まらないとは言わない。
@@ -49,7 +53,10 @@ export function waitsForAutoRun(
   entries: readonly { readonly kind: string }[],
   autoRun: boolean | undefined,
 ): boolean {
-  return autoRun === false && !entries.some((entry) => entry.kind === "screen");
+  return (
+    autoRun === false &&
+    !entries.some((entry) => HUMAN_ENTRY_KINDS.includes(entry.kind))
+  );
 }
 
 /**

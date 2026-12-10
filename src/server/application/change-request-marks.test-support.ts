@@ -1,5 +1,8 @@
 import type { ChangeRequestMark } from "@/server/application/ports/change-request-repository";
-import type { ChangeRequest } from "@/server/domain/change-request";
+import {
+  type ChangeRequest,
+  isHumanEntryKind,
+} from "@/server/domain/change-request";
 
 /**
  * 依頼から、保存先の `listMarksByPullRequest` が返す印を作る。テストの偽の保存先が使う。
@@ -17,6 +20,8 @@ export function marksOf(
       id: request.id,
       runId: request.runId,
       withdrawn: request.withdrawnAt !== null,
-      hasScreen: request.entries.some((entry) => entry.kind === "screen"),
+      hasHumanEntry: request.entries.some((entry) =>
+        isHumanEntryKind(entry.kind),
+      ),
     }));
 }

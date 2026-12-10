@@ -9,6 +9,7 @@ import {
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
 import {
+  CONFLICT_ENTRY_BODY,
   DIFF_HUNK_PROMPT_MAX_LENGTH,
   ENTRY_BODY_PROMPT_MAX_LENGTH,
   type GithubEntryOrigin,
@@ -122,6 +123,32 @@ describe("revisionPrompt", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).not.toContain("もう公開されています");
+  });
+
+  describe("an entry that asks to resolve the conflict", () => {
+    const CONFLICT = {
+      entries: [{ kind: "conflict" as const, body: CONFLICT_ENTRY_BODY }],
+    };
+
+    test("labels the source as a request to resolve the conflict", () => {
+      const prompt = revisionPrompt(ITEM, CONFLICT, START, nonce);
+
+      expect(prompt).toEndWith(
+        `修正依頼 1/1(衝突の解消の依頼)\n\n<change-request-${NONCE}>\n${CONFLICT_ENTRY_BODY}\n</change-request-${NONCE}>`,
+      );
+    });
+
+    test("does not say that the entry is already public", () => {
+      const prompt = revisionPrompt(ITEM, CONFLICT, START, nonce);
+
+      expect(prompt).not.toContain("もう公開されています");
+    });
+
+    test("does not forbid copying the text, which is fixed", () => {
+      const prompt = revisionPrompt(ITEM, CONFLICT, START, nonce);
+
+      expect(prompt).not.toContain("そのまま写さないでください");
+    });
   });
 
   test("forbids reading the conversation of the pull request on GitHub", () => {

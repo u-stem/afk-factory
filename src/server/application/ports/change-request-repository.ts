@@ -28,8 +28,8 @@ export type ChangeRequestMark = {
   /** 依頼が始めた実行の ID。実行を始めていなければ null。 */
   readonly runId: string | null;
   readonly withdrawn: boolean;
-  /** 画面か CLI で打った中身(`screen`)を持つか。 */
-  readonly hasScreen: boolean;
+  /** 人が今頼んだ中身(`isHumanEntryKind`: `screen` と `conflict`)を持つか。 */
+  readonly hasHumanEntry: boolean;
 };
 
 /**

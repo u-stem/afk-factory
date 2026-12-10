@@ -3,9 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { carriedEntries } from "@/server/application/carried-entries";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import type { Run } from "@/server/application/ports/run-repository";
-import type {
-  ChangeRequest,
-  ChangeRequestEntry,
+import {
+  type ChangeRequest,
+  type ChangeRequestEntry,
+  CONFLICT_ENTRY_BODY,
 } from "@/server/domain/change-request";
 import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 
@@ -174,6 +175,35 @@ describe("carriedEntries", () => {
     ).toEqual([]);
   });
 
+  test("skips an entry that asks to resolve the conflict, so that a failed resolution is asked for again", () => {
+    expect(
+      carry([
+        request([
+          githubEntry("conflict", {
+            kind: "conflict",
+            github: null,
+            body: CONFLICT_ENTRY_BODY,
+          }),
+        ]),
+      ]),
+    ).toEqual([]);
+  });
+
+  test("copies the comments next to an entry that asks to resolve the conflict, and not the entry", () => {
+    expect(
+      carry([
+        request([
+          githubEntry("conflict", {
+            kind: "conflict",
+            github: null,
+            body: CONFLICT_ENTRY_BODY,
+          }),
+          githubEntry("a"),
+        ]),
+      ]).map((entry) => entry.kind),
+    ).toEqual(["issue_comment"]);
+  });
+
   test.each(["succeeded", "running", "paused"] as const)(
     "copies nothing after a run that is %s",
     (result) => {
@@ -197,7 +227,7 @@ describe("carriedEntries", () => {
                 id: "req-1",
                 runId: "run-r1",
                 withdrawn: false,
-                hasScreen: false,
+                hasHumanEntry: false,
               },
             ],
             findByRunId: () => undefined,

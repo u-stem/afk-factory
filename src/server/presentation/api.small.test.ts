@@ -4824,6 +4824,10 @@ describe("POST /api/work-items/:id/change-request", () => {
     ["no content", "{}"],
     ["a content that is not a string", JSON.stringify({ content: 1 })],
     ["an extra key", JSON.stringify({ content: "x", source: "agent" })],
+    [
+      "the kind of an entry",
+      JSON.stringify({ content: "x", kind: "conflict" }),
+    ],
   ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
     expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
   });

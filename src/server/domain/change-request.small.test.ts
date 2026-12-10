@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  type ChangeRequestEntryKind,
   type ChangeRequestReplyKind,
+  CONFLICT_ENTRY_BODY,
   entryLocation,
+  HUMAN_ENTRY_KINDS,
   isChangeRequestEntryKind,
   isChangeRequestReplyKind,
+  isHumanEntryKind,
   judgeChangeRequest,
   judgeNoCommitEnding,
   type NoCommitEnding,
@@ -67,6 +71,7 @@ describe("validateChangeRequestContent", () => {
 describe("isChangeRequestEntryKind", () => {
   test.each([
     ["screen", true],
+    ["conflict", true],
     ["review_comment", true],
     ["review", true],
     ["issue_comment", true],
@@ -74,6 +79,30 @@ describe("isChangeRequestEntryKind", () => {
     ["", false],
   ])("answers for %p", (value, expected) => {
     expect(isChangeRequestEntryKind(value)).toBe(expected);
+  });
+});
+
+describe("isHumanEntryKind", () => {
+  test.each<[ChangeRequestEntryKind, boolean]>([
+    ["screen", true],
+    ["conflict", true],
+    ["review_comment", false],
+    ["review", false],
+    ["issue_comment", false],
+  ])("answers for %p", (kind, expected) => {
+    expect(isHumanEntryKind(kind)).toBe(expected);
+  });
+
+  test("agrees with the list of the human kinds", () => {
+    expect([...HUMAN_ENTRY_KINDS]).toEqual(["screen", "conflict"]);
+  });
+});
+
+describe("CONFLICT_ENTRY_BODY", () => {
+  test("is the fixed text of a request to resolve the conflict", () => {
+    expect(CONFLICT_ENTRY_BODY).toBe(
+      "PR と既定のブランチの衝突を解消してください。",
+    );
   });
 });
 

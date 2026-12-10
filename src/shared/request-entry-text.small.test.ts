@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  type ChangeRequestEntryKind,
+  isChangeRequestEntryKind,
+  isHumanEntryKind,
+} from "@/server/domain/change-request";
+import {
   COMMENT_INTAKE_NOTICES,
   commentIntakeNotice,
   hasGithubEntry,
@@ -41,6 +46,28 @@ describe("waitsForAutoRun", () => {
     expect(
       waitsForAutoRun([{ kind: "issue_comment" }, { kind: "screen" }], false),
     ).toBe(false);
+  });
+});
+
+describe("waitsForAutoRun against the domain", () => {
+  // `shared` はサーバーの層を import できないので、種別の判断を写している。写しが食い違わないことを、すべての種別で確かめる。
+  // 表の型が、種別の抜けを許さない。
+  const EXPECTED: Record<ChangeRequestEntryKind, boolean> = {
+    screen: false,
+    conflict: false,
+    review_comment: true,
+    review: true,
+    issue_comment: true,
+  };
+
+  const KINDS = Object.keys(EXPECTED).filter(isChangeRequestEntryKind);
+
+  test.each(KINDS)("%s waits for auto run as the table says", (kind) => {
+    expect(waitsForAutoRun([{ kind }], false)).toBe(EXPECTED[kind]);
+  });
+
+  test.each(KINDS)("%s agrees with isHumanEntryKind", (kind) => {
+    expect(waitsForAutoRun([{ kind }], false)).toBe(!isHumanEntryKind(kind));
   });
 });
 

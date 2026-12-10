@@ -39,6 +39,7 @@ import {
 } from "@/server/application/run-work-item-verify";
 import {
   type ChangeRequest,
+  isHumanEntryKind,
   judgeNoCommitEnding,
 } from "@/server/domain/change-request";
 import { reviewFlags } from "@/server/domain/review-flags";
@@ -58,7 +59,7 @@ function pullRequestOf(run: Run): {
   return { startSha: run.startSha, prNumber: run.prNumber };
 }
 
-// 画面と CLI で打った中身を持たない依頼は、人が今頼んだものではなく、GitHub のコメントから始まる。
+// 人が今頼んだ中身(`isHumanEntryKind`)を持たない依頼は、人が今頼んだものではなく、GitHub のコメントから始まる。
 // その実行は、ファクトリーが最後に push したコミットの上でだけ始める。受け取りの後に、ほかの人が push したコードの上で、動かさないため。
 // 記録がないとき(null)は、食い違いとして断る。依頼を探せないときも、打った中身がないものとして確かめる。
 function rejectUntrustedHead(
@@ -68,7 +69,7 @@ function rejectUntrustedHead(
 ): void {
   const { deps, run } = flow;
   const request = deps.changeRequests.findByRunId(run.id);
-  if (request?.entries.some((entry) => entry.kind === "screen") === true) {
+  if (request?.entries.some((entry) => isHumanEntryKind(entry.kind)) === true) {
     return;
   }
   const pushed = deps.runs.lastPushedSha(originRunId);

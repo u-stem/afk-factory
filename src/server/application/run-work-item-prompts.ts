@@ -3,6 +3,7 @@ import {
   DIFF_HUNK_PROMPT_MAX_LENGTH,
   ENTRY_BODY_PROMPT_MAX_LENGTH,
   entryLocation,
+  isHumanEntryKind,
   REPLIES_TOTAL_MAX_LENGTH,
   REPLY_BODY_MAX_LENGTH,
 } from "@/server/domain/change-request";
@@ -95,6 +96,7 @@ export function implementPrompt(
 // 依頼の中身の出どころを、エージェントに伝える名前。区切りの外に、ファクトリーが書く。
 const ENTRY_SOURCE_TEXTS = {
   screen: "ファクトリーの画面から",
+  conflict: "衝突の解消の依頼",
   review_comment: "GitHub のレビューコメント",
   review: "GitHub のレビュー",
   issue_comment: "GitHub の PR の会話",
@@ -225,8 +227,9 @@ export function revisionPrompt(
   const hasDiffHunk = entries.some(
     (entry) => typeof entry.github?.diffHunk === "string",
   );
+  // 衝突の解消の依頼の文は、いつも同じ決まった文なので、写させない決まりは、打った文(`screen`)にだけ付ける。
   const typed = entries.some((entry) => entry.kind === "screen");
-  const fromGitHub = entries.some((entry) => entry.kind !== "screen");
+  const fromGitHub = entries.some((entry) => !isHumanEntryKind(entry.kind));
   return [
     "次の作業項目は、実装して PR を出してあります。人の修正依頼に沿って、同じ PR のブランチに修正をコミットまで行ってください。",
     `ブランチには、この PR のコミットが既にあります(\`git log ${prBase}..HEAD\` で読めます)。新しいコミットを足して直してください。既存のコミットは書き換えないでください(rebase、amend、reset はしません)。`,

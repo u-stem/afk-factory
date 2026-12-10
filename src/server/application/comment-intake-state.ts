@@ -37,7 +37,7 @@ export function commentIntakeOf(
   const queued = marks.find((mark) => mark.runId === null && !mark.withdrawn);
   return judgeCommentIntake({
     streak: automatedStreak(marks.filter((mark) => mark.runId !== null)),
-    queuedHasScreen: queued?.hasScreen ?? false,
+    queuedHasHumanEntry: queued?.hasHumanEntry ?? false,
     hold,
   });
 }
