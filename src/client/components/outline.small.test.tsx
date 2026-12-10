@@ -3,7 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { Children, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { type OutlineItem, OutlineList } from "@/client/components/outline";
+import {
+  Outline,
+  type OutlineItem,
+  OutlineList,
+} from "@/client/components/outline";
 
 const ITEMS: readonly OutlineItem[] = [
   { id: "a", level: 1, label: "章" },
@@ -61,8 +65,8 @@ describe("OutlineList", () => {
 
   test("draws the mark in the gutter to the left of the text", () => {
     expect(classesOf(null).map((c) => c.split(" "))).toEqual([
-      expect.arrayContaining(["before:-left-2"]),
-      expect.arrayContaining(["before:-left-2"]),
+      expect.arrayContaining(["before:-left-3"]),
+      expect.arrayContaining(["before:-left-3"]),
     ]);
   });
 
@@ -87,5 +91,21 @@ describe("OutlineList", () => {
     );
 
     expect(pressed).toEqual(["a", "b"]);
+  });
+});
+
+describe("Outline", () => {
+  test("indents the entries by one step under its name", () => {
+    const html = renderToStaticMarkup(
+      <Outline
+        items={[{ id: "a", level: 1, label: "A" }]}
+        current={null}
+        onSelect={() => {}}
+      />,
+    );
+
+    expect(html.match(/<nav[^>]*class="([^"]*)"/)?.[1]?.split(" ")).toContain(
+      "pl-3",
+    );
   });
 });

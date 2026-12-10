@@ -21,8 +21,8 @@ export type OutlineProps = {
 };
 
 // 項目は、見出しへ移る操作であって、ページの移動ではないので、リンクではなくボタンにする。
-// 文字の左端は、置き場の左端にそろえる(章は余白なし、節は1段だけ字下げする)。右の欄では、属性のラベルと同じ左端になる。
-// 印は、文字の左の余白(`-left-2`)に、細い線(`before`)で付ける。線は文字を押さないので、印が移っても、文字は動かない。
+// 章の文字は、項目の並びの左端から始め、節は1段だけ字下げする。
+// 印は、文字の左の余白(`-left-3`)に、細い線(`before`)で付ける。線は文字を押さないので、印が移っても、文字は動かない。
 // 置き場は、この余白(`-ml-3 pl-3`)を、自分の中に持たなければならない。持たないと、スクロールの箱や、高さの動きの切り取りが、線を切る。
 // 節は、読んでいる間だけ、文字も濃くする。太さは変えない。変えると、文字の幅が変わり、省く位置が動くため。
 // 印は、滑らせず、すぐ移す。読んでいる見出しは、スクロールの間じゅう替わり続けるため。
@@ -39,7 +39,7 @@ export function OutlineList({ items, current, onSelect }: OutlineProps) {
               onClick={() => onSelect(item.id)}
               className={cn(
                 "relative flex w-full min-w-0 rounded-sm py-1 pr-1 text-left text-[13px]/5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                "before:absolute before:inset-y-1 before:-left-2 before:w-0.5 before:rounded-full",
+                "before:absolute before:inset-y-1 before:-left-3 before:w-0.5 before:rounded-full",
                 item.level === 1 ? "font-medium" : "pl-3",
                 isCurrent && "before:bg-foreground",
                 // 章は濃く、章の中の節は控えめにして、2段を見分ける。節は、読んでいる間だけ濃くなる。
@@ -60,7 +60,8 @@ export function OutlineList({ items, current, onSelect }: OutlineProps) {
 /**
  * 目次。文書の章と節の見出しを並べ、押すと、その見出しへ移る。
  *
- * 右の欄に置く形。小さな名前「目次」を上に付ける。名前と項目の文字は、置き場の左端にそろう。
+ * 右の欄に置く形。小さな名前「目次」を上に付ける。名前は、置き場の左端にそろう。
+ * 項目は、名前の下に1段(`pl-3`)字下げして、名前の中身に見せる。印の線は、名前の左端の真下に来る。
  * 置き場には、印の線を置く左の余白(`-ml-3 pl-3`)を、呼ぶ側が付ける(`OutlineList`)。
  * 項目は、リンクではなくボタンで、URL を変えない(`scrollToHeading`)。
  * 今読んでいる項目には、`aria-current="location"` と、左の線を付ける。
@@ -78,7 +79,7 @@ export function Outline({
       <p id={labelId} className="text-[13px] text-muted-foreground">
         目次
       </p>
-      <nav aria-labelledby={labelId} className="mt-1">
+      <nav aria-labelledby={labelId} className="mt-1 pl-3">
         <OutlineList items={items} current={current} onSelect={onSelect} />
       </nav>
     </div>
