@@ -127,6 +127,14 @@ export const UNKNOWN_RESULT_MESSAGE =
 export const TEMPLATE_UNREADABLE_MESSAGE =
   "ひな形を読めないので、何も作っていません。ファクトリーのファイルが、そろっていないようです。";
 
+/**
+ * 利用者の git の名前かメールアドレスが、ないか、使えない形のときの文。何も作っていない。
+ *
+ * ひな形のコミットの作者にするので、作る前に確かめる。
+ */
+export const GIT_IDENTITY_UNUSABLE_MESSAGE =
+  "git の名前とメール（user.name と user.email）が設定されていないか、使えない形なので、何も作っていません。git config --global で設定してから、もう一度お試しください。";
+
 /** 別の画面で、もう拡張リポジトリを結んでいたときの文。何も作っていない。 */
 export const OCCUPIED_MESSAGE =
   "別の画面で拡張リポジトリを結んだので、何も作りませんでした。";
@@ -155,6 +163,7 @@ export function createFailureErrors(
         | "rate_limited"
         | "unconfirmed"
         | "template_unreadable"
+        | "git_identity_unusable"
         | "network"
         | "server";
     }
@@ -171,6 +180,9 @@ export function createFailureErrors(
   }
   if (failure.reason === "template_unreadable") {
     return { ...NO_ERRORS, form: TEMPLATE_UNREADABLE_MESSAGE };
+  }
+  if (failure.reason === "git_identity_unusable") {
+    return { ...NO_ERRORS, form: GIT_IDENTITY_UNUSABLE_MESSAGE };
   }
   return { ...NO_ERRORS, form: UNKNOWN_RESULT_MESSAGE };
 }

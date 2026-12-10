@@ -1,3 +1,5 @@
+import type { GitIdentity } from "@/server/domain/git-identity";
+
 /** ひな形を push した結果。失敗の `detail` は、ログに残すための理由で、画面には出さない。 */
 export type TemplatePushAnswer =
   { readonly ok: true } | { readonly ok: false; readonly detail: string };
@@ -25,9 +27,14 @@ export type TemplatePreparation =
  *
  * ひな形の中身は、afk-factory に同梱したファイルである(`templates/product-extension/`)。
  * 読むのは、決まったファイルだけで、1つでも足りないか、ほかのものがあれば、読めないものとする。
+ * コミットの作者とコミッターは、利用者の git の名前とメールアドレスで、末尾にファクトリーを共著者とする行が付く。
  * 例外は投げない。ネットワークを使うので、push は数秒かかることがある。
  */
 export interface ExtensionTemplate {
-  /** 同梱のひな形を読む。リポジトリを作る前に呼び、読めなければ何も作らない。要求のたびに読み直す。 */
-  prepare(): TemplatePreparation;
+  /**
+   * 同梱のひな形を読む。リポジトリを作る前に呼び、読めなければ何も作らない。要求のたびに読み直す。
+   *
+   * @param author コミットの作者とコミッターにする、利用者の git の名前とメールアドレス。受ける形でなければ、読めないものとする。
+   */
+  prepare(author: GitIdentity): TemplatePreparation;
 }

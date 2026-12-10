@@ -2906,6 +2906,22 @@ describe("POST /api/products/:id/extension/repository", () => {
     });
   });
 
+  test("returns 503 with a code when the git name or email of the user is not usable", async () => {
+    const useCases = fakeUseCases({
+      createExtensionRepository: async () => ({
+        ok: false,
+        reason: "git_identity_unusable",
+      }),
+    });
+
+    const result = await send(useCases, PATH, post(BODY));
+
+    expect(result).toEqual({
+      status: 503,
+      body: { code: "git_identity_unusable" },
+    });
+  });
+
   test("returns 404 when the product is gone", async () => {
     const useCases = fakeUseCases({
       createExtensionRepository: async () => ({

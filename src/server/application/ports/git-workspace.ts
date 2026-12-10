@@ -495,7 +495,7 @@ export interface GitWorkspace {
    */
   sealMerge(fullName: string, input: SealMergeInput): Promise<string>;
   /**
-   * コミットの作者にする、利用者自身の git の名前とメールアドレスを読む。
+   * コミットの作者にする、利用者自身の git の名前とメールアドレスを読む。マージのコミットと、拡張リポジトリのひな形のコミットに使う。
    *
    * 利用者の設定(`git config --global`)の `user.name` と `user.email` だけを読む。複製の設定と、設定が取り込んだ別のファイル(`includeIf` など)は読まない。
    * 設定のファイルは、エージェントも書けるので、エージェントを起こす前に読み、その値を持ち回る。

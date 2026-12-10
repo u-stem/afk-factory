@@ -773,6 +773,8 @@ const apiUseCases: ApiUseCases = {
       maxStdoutBytes: GH_CREATE_MAX_STDOUT_BYTES,
     }),
     github: githubRepositories,
+    // ひな形のコミットの作者にする、利用者の git の名前とメールアドレスを読む。
+    git,
     // ひな形は、リポジトリを作る要求のたびに読む。本番も開発も、リポジトリの中から `src/server/main.ts` を直接動かすので、
     // リポジトリ直下からの相対で探す。読めなければ、その要求だけが何も作らずに断られる。起動は止めない。
     template: createGitExtensionTemplate({

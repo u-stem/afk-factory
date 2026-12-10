@@ -43,6 +43,11 @@ afk-factory には、拡張リポジトリのひな形が `templates/product-ext
 - 押すと、ファクトリーは次のことをします
   - あなたの GitHub のアカウントで、非公開のリポジトリを作ります
   - ひな形の `README.md` と `settings.json` を、最初のコミットとして push します
+    - コミットの作者は、あなたの git の `user.name` と `user.email` です
+      - 値は、GitHub に push されます
+      - 設定は、[setup.md](./setup.md) の「必要なもの」にあります
+    - コミットの末尾に、ファクトリーが関わったことを示す行が付きます
+      - 行は `Co-Authored-By: afk-factory <noreply@afk-factory.invalid>` です
   - 作ったリポジトリを、プロダクトに結びます
 - ファクトリーが作るのは、非公開のリポジトリだけです
   - 公開のリポジトリは、作れません
@@ -64,6 +69,9 @@ afk-factory には、拡張リポジトリのひな形が `templates/product-ext
   - 欄の一覧の「再読み込み」を押してから、そのリポジトリを選ぶと、結べます
   - 選んでも結べないときは、GitHub でリポジトリを確かめてください
   - 要らなければ、GitHub で消してください
+- git の名前とメールを使えないときは、何も作らずに、そのことを知らせます
+  - あなたの git の `user.name` と `user.email` が、ないか、使えない形です
+  - [setup.md](./setup.md) の「必要なもの」のとおりに設定してから、もう一度作ってください
 - ファクトリーのひな形のファイルを読めないときは、何も作らずに、そのことを知らせます
   - afk-factory のフォルダの `templates/product-extension/` に、足りないか、余分なファイルがあります
 - 作れたか分からないときは、そのことを知らせます
@@ -82,6 +90,7 @@ git -C my-product-extension commit -m "chore: add the extension layout"
 git -C my-product-extension push -u origin HEAD
 ```
 
+- あなたが手で作るコミットに、`Co-Authored-By` の行は要りません
 - 組織に作るときは、名前を `<組織>/my-product-extension` のように書きます
 - 作った後は、次の「結ぶ」の手順で、プロダクトに結びます
   - 結ぶ前に、既定のブランチへのコミットが要ります

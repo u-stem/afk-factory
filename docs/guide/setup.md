@@ -6,15 +6,17 @@ afk-factory を使い始めるまでの手順です。
 
 - [mise](https://mise.jdx.dev/)（Bun、gh、gitleaks のバージョンを `mise.toml` で固定しています）
 - git 2.38 以上（衝突の解消に `git merge-tree --write-tree` を使うため）
-- git の `user.name` と `user.email`（衝突の解消だけに要ります）
+- git の `user.name` と `user.email`（衝突の解消と、拡張リポジトリを新しく作るときに要ります）
   - ファクトリーを動かす利用者の、グローバルの設定（`git config --global`）に書きます
   - 衝突の解消が作るマージのコミットの、作者になります
+  - 拡張リポジトリを新しく作るときの、最初のコミットの作者にもなります
   - 読むファイルは、ファクトリーを動かす利用者のホームの `~/.gitconfig` と `~/.config/git/config` です
     - 両方にあれば、`~/.gitconfig` の値を使います
     - 環境変数 `XDG_CONFIG_HOME` と `GIT_CONFIG_GLOBAL` は、ファクトリーが git に渡さないので、効きません
   - `includeIf` や `include` が指す別のファイルは、読みません
     - グローバルの設定のファイルに、直接書いた値を使います
   - 足りないときは、衝突の解消の実行が、エージェントを動かす前に失敗します
+  - 足りないときは、拡張リポジトリを新しく作る操作が、何も作らずに断ります
 - GitHub のアカウント
 - [Claude Code](https://docs.anthropic.com/en/docs/claude-code)（エージェントで作業項目を進めるときだけ）
 

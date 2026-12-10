@@ -639,7 +639,7 @@ describe("wrappers used by the creation of an extension repository", () => {
       env,
       timeoutMs: 20_000,
       sleep: async () => undefined,
-    }).prepare();
+    }).prepare({ name: "Reviewer", email: "r@example.com" });
     if (!prepared.ok) throw new Error(prepared.detail);
     const pushed = await prepared.push(created.fullName);
     const found = await createGhRepositories({

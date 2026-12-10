@@ -7,6 +7,7 @@ import {
   defaultRepositoryName,
   describeCreateError,
   EXTENSION_TEMPLATE_FILES,
+  GIT_IDENTITY_UNUSABLE_MESSAGE,
   NEUTRAL_REPOSITORY_NAME,
   notLinkedNotice,
   notLinkedToast,
@@ -185,6 +186,18 @@ describe("createFailureErrors", () => {
     expect(
       createFailureErrors({ ok: false, reason: "template_unreadable" }),
     ).toEqual({ ...NO_ERRORS, form: TEMPLATE_UNREADABLE_MESSAGE });
+  });
+
+  test("says that nothing was created when the git name or email is not usable", () => {
+    expect(
+      createFailureErrors({ ok: false, reason: "git_identity_unusable" }),
+    ).toEqual({ ...NO_ERRORS, form: GIT_IDENTITY_UNUSABLE_MESSAGE });
+  });
+
+  test("tells where to set the git name and email", () => {
+    expect(GIT_IDENTITY_UNUSABLE_MESSAGE).toBe(
+      "git の名前とメール（user.name と user.email）が設定されていないか、使えない形なので、何も作っていません。git config --global で設定してから、もう一度お試しください。",
+    );
   });
 
   test.each(["unconfirmed", "network", "server"] as const)(
