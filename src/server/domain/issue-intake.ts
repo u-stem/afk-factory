@@ -34,7 +34,7 @@ export const ISSUE_OPEN_ITEM_LIMIT = 20;
  * - `title_too_long`: タイトルが長すぎる
  * - `body_too_long`: 本文が長すぎる
  */
-export const ISSUE_DECLINE_REASONS = [
+const ISSUE_DECLINE_REASONS = [
   "label_missing",
   "unverifiable",
   "labeled_by_other",
@@ -59,7 +59,7 @@ export function isIssueDeclineReason(
 }
 
 /** ファクトリーが決めた、Issue の扱い。`added` は作業項目にした、`declined` は断った。 */
-export const ISSUE_DISPOSITIONS = ["added", "declined"] as const;
+const ISSUE_DISPOSITIONS = ["added", "declined"] as const;
 
 export type IssueDisposition = (typeof ISSUE_DISPOSITIONS)[number];
 
@@ -326,7 +326,7 @@ export function declineReasonOfErrors(
 }
 
 /** Issue のあるリポジトリを登録している、プロダクトの1つ。`repository` は、そのプロダクトが登録した正式な表記。 */
-export type IssueTarget = {
+type IssueTarget = {
   readonly productId: string;
   readonly repository: string;
 };

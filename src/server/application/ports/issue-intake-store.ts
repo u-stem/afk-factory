@@ -33,7 +33,7 @@ export type IssueLocation = {
  * - `added`: 作業項目と記録を書いた
  * - `already_added`: 記録が、すでに作業項目にしたことを表していたので、何も書かなかった
  */
-export type AddIssueOutcome = "added" | "already_added";
+type AddIssueOutcome = "added" | "already_added";
 
 /**
  * Issue の扱いの保存先。

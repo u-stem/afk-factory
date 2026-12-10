@@ -265,6 +265,7 @@ beforeEach(() => {
     }),
     setProductIssueLabel: createSetProductIssueLabel({
       repository: productRepository,
+      onSaved: () => {},
     }),
     deleteProduct: createDeleteProduct({
       repository: productRepository,
@@ -384,6 +385,7 @@ beforeEach(() => {
       settings: settingsRepository,
       onSaved: () => {},
       onMayStart: () => {},
+      onIssueIntakeChanged: () => {},
     }),
     listRuns: createListRuns({
       runs: runRepository,

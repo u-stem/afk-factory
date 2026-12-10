@@ -78,6 +78,7 @@ beforeEach(async () => {
     settings: settingsRepository,
     onSaved: () => {},
     onMayStart: () => {},
+    onIssueIntakeChanged: () => {},
   });
   const pullRequestConflicts = createPullRequestConflicts();
   const app = createMcp({

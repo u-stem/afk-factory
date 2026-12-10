@@ -23,12 +23,15 @@ export type SetProductIssueLabel = (
  *
  * 空文字と null は、プロダクトの接頭辞を決めず、ファクトリー全体の接頭辞に合わせることを表す。
  * ほかのプロダクトと、使うラベルが重なっても断らない。重なりは、画面が知らせるだけである(`sharedLabelProducts`)。
+ * 書いたら、Issue を読み直すよう知らせる。新しいラベルが、リポジトリになければ、読み直す回が作る。
  *
- * @param deps 保存先。
+ * @param deps 保存先と、Issue を読み直すよう知らせる関数。
  * @returns 書いたら成功を、決まりに合わなければ `invalid` を、プロダクトがなければ `not_found` を返す関数。
  */
 export function createSetProductIssueLabel(deps: {
   readonly repository: Pick<ProductRepository, "setIssueLabelPrefix">;
+  /** 接頭辞を書いたときに呼ぶ。次の見張りを待たずに、Issue を読み、ラベルを作るため。 */
+  readonly onSaved: () => void;
 }): SetProductIssueLabel {
   return (id, input) => {
     // 決まりに合うと分かってから、保存先を使う。
@@ -37,8 +40,8 @@ export function createSetProductIssueLabel(deps: {
       return { ok: false, reason: "invalid", errors: prefix.errors };
     }
     const written = deps.repository.setIssueLabelPrefix(id, prefix.value);
-    return written === "set"
-      ? { ok: true }
-      : { ok: false, reason: "not_found" };
+    if (written !== "set") return { ok: false, reason: "not_found" };
+    deps.onSaved();
+    return { ok: true };
   };
 }
