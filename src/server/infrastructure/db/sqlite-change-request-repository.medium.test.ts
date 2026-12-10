@@ -491,6 +491,99 @@ describe("listStartedByWorkItem", () => {
   });
 });
 
+describe("convertQueuedAutoEntries", () => {
+  const ASKED = { kind: "conflict", body: CONFLICT_ENTRY_BODY } as const;
+
+  function queuedAuto(requests = repository()) {
+    requests.add(
+      request("auto", {
+        entries: [
+          {
+            id: "entry-auto",
+            kind: "auto_conflict",
+            github: null,
+            body: AUTO_CONFLICT_ENTRY_BODY,
+          },
+        ],
+      }),
+    );
+    return requests;
+  }
+
+  test("turns the automatic entry of the queued request into the entry of a human", () => {
+    const requests = queuedAuto();
+
+    requests.convertQueuedAutoEntries("item-a", ASKED);
+
+    expect(
+      requests
+        .findQueued("item-a")
+        ?.entries.map(({ id, kind, body }) => ({ id, kind, body })),
+    ).toEqual([
+      { id: "entry-auto", kind: "conflict", body: CONFLICT_ENTRY_BODY },
+    ]);
+  });
+
+  test("answers true when it turned an entry", () => {
+    expect(queuedAuto().convertQueuedAutoEntries("item-a", ASKED)).toBe(true);
+  });
+
+  test("leaves the other entries and the order as they are", () => {
+    const requests = queuedAuto();
+    requests.appendToQueued(
+      "item-a",
+      [{ id: "typed", kind: "screen", github: null, body: "More." }],
+      50,
+    );
+
+    requests.convertQueuedAutoEntries("item-a", ASKED);
+
+    expect(
+      requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
+    ).toEqual(["conflict", "screen"]);
+  });
+
+  test("answers false and changes nothing when the queued request has no automatic entry", () => {
+    const requests = repository();
+    requests.add(request("typed"));
+
+    expect([
+      requests.convertQueuedAutoEntries("item-a", ASKED),
+      requests.findQueued("item-a")?.entries[0]?.kind,
+    ]).toEqual([false, "screen"]);
+  });
+
+  test("answers false when nothing is queued", () => {
+    expect(repository().convertQueuedAutoEntries("item-a", ASKED)).toBe(false);
+  });
+
+  test("does not touch a request that started a run", () => {
+    const requests = queuedAuto();
+    db.update(changeRequests)
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'auto'`)
+      .run();
+
+    expect([
+      requests.convertQueuedAutoEntries("item-a", ASKED),
+      db.values(sql`SELECT kind FROM change_request_entries`),
+    ]).toEqual([false, [["auto_conflict"]]]);
+  });
+
+  test("does not touch a withdrawn request", () => {
+    const requests = queuedAuto();
+    requests.withdrawQueued("item-a", LATER);
+
+    expect(requests.convertQueuedAutoEntries("item-a", ASKED)).toBe(false);
+  });
+
+  test("does not touch the request of another item", () => {
+    const requests = queuedAuto();
+
+    expect(requests.convertQueuedAutoEntries("item-b", ASKED)).toBe(false);
+  });
+});
+
 describe("lastAutomaticAttempt", () => {
   function auto(id: string, overrides: Partial<NewChangeRequest> = {}) {
     return request(id, {

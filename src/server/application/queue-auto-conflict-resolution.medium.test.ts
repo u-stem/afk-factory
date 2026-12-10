@@ -181,13 +181,9 @@ describe("queueing the automatic resolution against the real store", () => {
     const queue = build();
 
     queue();
-    const second = queue();
+    queue();
 
-    expect([second, requests.listQueued().length, nudges]).toEqual([
-      false,
-      1,
-      1,
-    ]);
+    expect([requests.listQueued().length, nudges]).toEqual([1, 1]);
   });
 
   test("keeps the request that it queued when the second round finds the same state", () => {

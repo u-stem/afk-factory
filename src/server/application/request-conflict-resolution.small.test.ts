@@ -112,6 +112,8 @@ type Options = {
   readonly queued?: ChangeRequest;
   /** 並んでいる依頼の中身が、上限に達している。 */
   readonly full?: boolean;
+  /** ファクトリーが並べた中身を、替えられなかった(読んでから替えるまでの間に、依頼が始まったなど)。 */
+  readonly notConvertible?: boolean;
   /** 実行を始めた依頼。新しい順。 */
   readonly started?: readonly ChangeRequest[];
 };
@@ -122,6 +124,7 @@ function setup(options: Options = {}) {
   const marked = options.marked ?? ["run-1"];
   const added: NewChangeRequest[] = [];
   const appended: NewChangeRequestEntry[][] = [];
+  const converted: { workItemId: string; entry: unknown }[] = [];
   const ids = ["entry-1", "req-1", "carried-1"];
   const nudges = { count: 0 };
   const request = createRequestConflictResolution({
@@ -138,6 +141,10 @@ function setup(options: Options = {}) {
         appended.push([...entries]);
         return "appended";
       },
+      convertQueuedAutoEntries: (workItemId, entry) => {
+        converted.push({ workItemId, entry });
+        return options.notConvertible !== true;
+      },
       findQueued: () => options.queued,
       listMarksByPullRequest: (_id, originRunId) =>
         marksOf(options.started ?? [], originRunId),
@@ -150,7 +157,7 @@ function setup(options: Options = {}) {
       nudges.count += 1;
     },
   });
-  return { request, added, appended, nudges };
+  return { request, added, appended, converted, nudges };
 }
 
 describe("createRequestConflictResolution", () => {
@@ -220,12 +227,47 @@ describe("createRequestConflictResolution", () => {
       body: AUTO_CONFLICT_ENTRY_BODY,
     });
 
-    test("adds the entry of a human to the queued request, so that it becomes the request of a human", () => {
-      const { request, appended, added } = setup({ queued: AUTO });
+    test("turns the entry of the factory into the entry of a human, instead of adding a second near-identical one", () => {
+      const { request, appended, added, converted } = setup({ queued: AUTO });
 
       request("item-1");
 
-      expect([appended, added]).toEqual([[[conflictEntry("entry-1")]], []]);
+      expect([converted, appended, added]).toEqual([
+        [
+          {
+            workItemId: "item-1",
+            entry: { kind: "conflict", body: CONFLICT_ENTRY_BODY },
+          },
+        ],
+        [],
+        [],
+      ]);
+    });
+
+    test("adds the entry of a human after all when the automatic entry could not be turned", () => {
+      const { request, appended } = setup({
+        queued: AUTO,
+        notConvertible: true,
+      });
+
+      request("item-1");
+
+      expect(appended).toEqual([[conflictEntry("entry-1")]]);
+    });
+
+    test("turns it too when a comment of GitHub is queued next to it", () => {
+      const { request, converted } = setup({
+        queued: queuedWith(AUTO.entries[0] ?? conflictEntry("unexpected"), {
+          id: "comment",
+          kind: "issue_comment",
+          github: null,
+          body: "Rename it.",
+        }),
+      });
+
+      request("item-1");
+
+      expect(converted).toHaveLength(1);
     });
 
     test("returns ok", () => {
@@ -241,7 +283,7 @@ describe("createRequestConflictResolution", () => {
     });
 
     test("stays idempotent once the entry of a human is in the request", () => {
-      const { request, appended, added } = setup({
+      const { request, appended, added, converted } = setup({
         queued: queuedWith(
           AUTO.entries[0] ?? conflictEntry("unexpected"),
           conflictEntry("asked"),
@@ -250,7 +292,7 @@ describe("createRequestConflictResolution", () => {
 
       request("item-1");
 
-      expect([appended, added]).toEqual([[], []]);
+      expect([appended, added, converted]).toEqual([[], [], []]);
     });
 
     test("stays idempotent when a typed entry is already in the request", () => {

@@ -151,11 +151,6 @@ describe("what the screen shows while the factory resolves a conflict by itself"
       { conflicting: true, autoRun: true, kind: "setup" },
       "manual",
     ],
-    [
-      "the factory does not queue it: a human pushed the head, the base is not the default, or the limit is reached",
-      { conflicting: true, autoRun: true },
-      "available",
-    ],
   ])(
     "shows the row and the notice as before when %s",
     (_case, state, notice) => {
@@ -167,8 +162,8 @@ describe("what the screen shows while the factory resolves a conflict by itself"
     },
   );
 
-  // 人が、並べた依頼を取り下げると、依頼は並んでいない。ファクトリーは、自分では頼み直さないので、ボタンが戻る。
-  test("shows the notice with the button again after a person withdrew the request", () => {
+  // 依頼が並んでいなければ、見え方は同じである。人が push した先頭、既定でない取り込み先、承認済みか自動マージの PR、上限、取り下げのどれでも、ファクトリーは並べず、ボタンが出る。
+  test("shows the notice with the button when nothing is queued and auto run is on, as after a withdrawal, a head that a human pushed, a base that is not the default, an approval or the limit", () => {
     expect(appearanceOf({ conflicting: true, autoRun: true })).toEqual({
       row: CONFLICT_ROW,
       band: undefined,

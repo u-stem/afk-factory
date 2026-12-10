@@ -221,8 +221,12 @@ function setup(options: Options = {}) {
       nudges.count += 1;
     },
   });
-  const run = (pullRequest: PullRequestFacts = PULL_REQUEST) =>
+  // 並べたかは、足した依頼で見る。ユースケースは、何も返さない。
+  const run = (pullRequest: PullRequestFacts = PULL_REQUEST) => {
+    const before = added.length;
     queue(options.origin ?? ORIGIN, pullRequest);
+    return added.length > before;
+  };
   return { run, added, appended, nudges };
 }
 

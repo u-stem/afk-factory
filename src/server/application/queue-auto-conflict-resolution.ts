@@ -21,7 +21,6 @@ import { AUTO_CONFLICT_ENTRY_BODY } from "@/server/domain/change-request";
  *
  * @param origin PR を作った実行。確認待ちの項目の、最新の実行。
  * @param pullRequest GitHub から読んだ、開いている PR の取り込み先と先頭と、承認済みか、自動マージがあるか。
- * @returns 依頼を並べたら true。
  */
 export type QueueAutoConflictResolution = (
   origin: InReviewRun,
@@ -31,7 +30,7 @@ export type QueueAutoConflictResolution = (
     readonly approved: boolean | null;
     readonly autoMerge: boolean | null;
   },
-) => boolean;
+) => void;
 
 /**
  * 確認待ちの PR が既定のブランチと衝突しているとき、ファクトリーが自分で衝突の解消の依頼(`auto_conflict`)を並べるユースケースを作る。
@@ -71,18 +70,22 @@ export function createQueueAutoConflictResolution(deps: {
   readonly onMayStart: () => void;
 }): QueueAutoConflictResolution {
   return (origin, pullRequest) => {
-    // 衝突していない PR が大半なので、ほかの事実は読まない。
+    // 衝突していない PR が大半なので、安い確かめから先に行い、ほかの事実は読まない。
     const conflicting = deps.conflicts.has(origin.id);
-    if (!conflicting) return false;
+    if (!conflicting) return;
+    const { autoRun } = deps.settings.get();
+    if (!autoRun) return;
+    const queued = deps.changeRequests.findQueued(origin.workItemId);
+    if (queued !== undefined) return;
     // 削除の印を付けた項目は、引けない。PR は読むが、衝突の解消は並べない。
     const item = deps.workItems.findById(origin.workItemId);
-    if (item === undefined) return false;
+    if (item === undefined) return;
     const attempt = deps.changeRequests.lastAutomaticAttempt(origin.id);
     const verdict = judgeAutoResolution({
       conflicting,
       item,
-      autoRun: deps.settings.get().autoRun,
-      queued: deps.changeRequests.findQueued(item.id) !== undefined,
+      autoRun,
+      queued: false,
       defaultBranch: origin.defaultBranch,
       baseRefName: pullRequest.baseRefName,
       headSha: pullRequest.headSha,
@@ -95,9 +98,9 @@ export function createQueueAutoConflictResolution(deps: {
           ? undefined
           : attemptResult(deps, origin, attempt),
     });
-    if (!verdict.ok) return false;
+    if (!verdict.ok) return;
     // 決まりに合うと分かってから、ID を使う。
-    return queueEntry(
+    queueEntry(
       deps,
       item.id,
       origin.id,
@@ -108,7 +111,7 @@ export function createQueueAutoConflictResolution(deps: {
         body: AUTO_CONFLICT_ENTRY_BODY,
       },
       { carryOver: false },
-    ).ok;
+    );
   };
 }
 

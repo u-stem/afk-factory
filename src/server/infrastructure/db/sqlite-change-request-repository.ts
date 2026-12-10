@@ -411,6 +411,32 @@ export function createSqliteChangeRequestRepository(
       return row;
     },
 
+    convertQueuedAutoEntries(workItemId, entry) {
+      // 並んでいる依頼の中身だけを、1つの文で書き換える。値は束縛して渡す。
+      const [auto] = FACTORY_ENTRY_KINDS;
+      return (
+        db
+          .update(changeRequestEntries)
+          .set({ kind: entry.kind, body: entry.body })
+          .where(
+            and(
+              eq(changeRequestEntries.kind, auto),
+              inArray(
+                changeRequestEntries.changeRequestId,
+                db
+                  .select({ id: changeRequests.id })
+                  .from(changeRequests)
+                  .where(
+                    and(eq(changeRequests.workItemId, workItemId), ...QUEUED),
+                  ),
+              ),
+            ),
+          )
+          .returning({ id: changeRequestEntries.id })
+          .all().length > 0
+      );
+    },
+
     withdrawQueued(workItemId, at) {
       return (
         db

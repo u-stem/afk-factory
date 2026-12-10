@@ -154,6 +154,21 @@ export interface ChangeRequestRepository {
   lastAutomaticAttempt(originRunId: string): AutomaticAttempt | undefined;
 
   /**
+   * 作業項目の、並んでいる依頼の中の、ファクトリーが並べた中身(`auto_conflict`)を、人が頼んだ中身に替える。
+   *
+   * 種別と文だけを書き換え、ID と並び順は変えない。1つの文で行うので、途中の状態は読まれない。
+   * 実行を始めた依頼と、取り下げた依頼は、替えない。
+   *
+   * @param workItemId 作業項目の ID。
+   * @param entry 替える先の種別(`conflict`)と、決まった文。
+   * @returns 1件以上を替えたら true。並んでいる依頼がないか、ファクトリーが並べた中身がなければ false。
+   */
+  convertQueuedAutoEntries(
+    workItemId: string,
+    entry: { readonly kind: "conflict"; readonly body: string },
+  ): boolean;
+
+  /**
    * 作業項目の、実行を始めていない、取り下げていない依頼を、取り下げる。
    *
    * 確かめと書き込みは、1つの文で行う。実行を始めた依頼を、取り下げないため。

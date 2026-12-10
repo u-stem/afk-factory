@@ -151,7 +151,7 @@ describe("the classes of the entry kinds", () => {
 describe("AUTO_CONFLICT_ENTRY_BODY", () => {
   test("is the fixed text of a request that the factory queued by itself", () => {
     expect(AUTO_CONFLICT_ENTRY_BODY).toBe(
-      "PR と既定のブランチの衝突を解消してください。(ファクトリーが自動で並べた依頼です)",
+      "PR と既定のブランチの衝突を解消してください。（ファクトリーが自動で並べた依頼です）",
     );
   });
 });
