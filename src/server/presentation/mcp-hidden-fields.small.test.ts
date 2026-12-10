@@ -114,6 +114,7 @@ const DETAIL: WorkItemDetail = {
   confirmRunId: null,
   pullRequestConflicting: false,
   issue: null,
+  cancelReason: null,
   changeRequest: null,
   status: "todo",
   position: 0,
@@ -195,6 +196,8 @@ const CASES: readonly Case[] = [
         "A hint for the notice on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
       issue:
         "The link to the Issue that the item came from, for the screen and afkctl; the caller reads source to tell that an item came from an Issue.",
+      cancelReason:
+        "Why the factory canceled the item, for the screen and afkctl; the caller reads the status of the item.",
     },
   },
   {

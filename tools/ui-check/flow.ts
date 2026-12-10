@@ -13,7 +13,12 @@ import { z } from "zod";
 import { FRAME_ONLY_NOTE } from "@/server/domain/github-reply";
 
 import { REVISION_SLEEP_FILE } from "./fake-claude";
-import { commentsPath, issuesPath, repositoryOverridePath } from "./fake-gh";
+import {
+  commentsPath,
+  type FakeIssuesFile,
+  issuesPath,
+  repositoryOverridePath,
+} from "./fake-gh";
 import type { Fakes } from "./fakes";
 import { addHumanCommit, divergeBranch } from "./origins";
 import type { SeededIds } from "./scenarios";
@@ -748,7 +753,7 @@ async function waitForQueuedEntries(
 async function writeIssues(
   fakes: Fakes,
   repository: string,
-  issues: readonly (typeof ISSUE_WORK_ITEMS)[keyof typeof ISSUE_WORK_ITEMS]["issue"][],
+  issues: FakeIssuesFile["issues"],
 ): Promise<void> {
   await Bun.write(
     issuesPath(fakes.ghState, repository),
@@ -756,53 +761,108 @@ async function writeIssues(
   );
 }
 
+// 作業項目1件の状態と、中止の理由。
+const itemStateSchema = z.object({
+  status: z.string(),
+  cancelReason: z.string().nullable(),
+});
+
 /**
- * Issue からの追加を入れ、見本の Issue が作業項目になるのを待つ。
+ * Issue からの追加を入れ、見本の Issue が作業項目になるのを待つ。足した後に、1つの Issue を閉じ、その項目が中止になるのも待つ。
  *
  * 入れると、サーバーが間隔を待たずに回を流す(設定を保存した直後)。回は、偽の gh から Issue を読み、ラベルのないリポジトリにはラベルを作る。
  * 足した項目の ID は、追加元が GitHub の Issue で、タイトルが見本のものを、一覧から引く。
- * 足した項目は待機中で、プロダクトを決めた項目と、プロダクトを未定にした項目になる。着手の流れには、手を触れない。
+ * 足した項目は待機中で、プロダクトを決めた項目と、プロダクトを未定にした項目と、後で閉じる Issue の項目になる。着手の流れには、手を触れない。
+ * 閉じる Issue は、偽の gh の置き場で `CLOSED` にする。「Issue からの追加」を切って入れ直し、間隔を待たずに回を流させる。
+ * 回が、閉じられた Issue の項目を、着手する前に中止にする。理由(`cancelReason`)が `issue_closed` なのも確かめる。
  *
- * @returns 足した2つの項目の ID。
+ * @returns 足した3つの項目の ID。
  * @throws `WAIT_LIMIT_MS` を過ぎても揃わなければ、読んだ項目を添えた `Error`。
  */
 async function addIssueItems(
   baseUrl: string,
   fakes: Fakes,
   productId: string,
-): Promise<{ readonly decided: string; readonly undecided: string }> {
-  const { decided, undecided } = ISSUE_WORK_ITEMS;
+): Promise<{
+  readonly decided: string;
+  readonly undecided: string;
+  readonly closed: string;
+}> {
+  const { decided, undecided, closed } = ISSUE_WORK_ITEMS;
   await writeIssues(fakes, decided.repository, [decided.issue]);
   await writeIssues(fakes, undecided.repository, [undecided.issue]);
+  await writeIssues(fakes, closed.repository, [closed.issue]);
   await send(baseUrl, "PATCH", "api/factory/settings", { issueIntake: true });
   const deadline = performance.now() + WAIT_LIMIT_MS;
-  for (;;) {
-    const response = await call(baseUrl, "GET", "api/work-items");
-    const items = issueItemsSchema.parse(await response.json()).items;
-    const fromIssues = items.filter((item) => item.source === "github_issue");
-    const decidedItem = fromIssues.find(
-      (item) => item.title === decided.issue.title,
-    );
-    const undecidedItem = fromIssues.find(
-      (item) => item.title === undecided.issue.title,
-    );
-    if (decidedItem !== undefined && undecidedItem !== undefined) {
-      // プロダクトの決まり方が、見本の意図どおりかを確かめる。画面は、決まった項目と、未定の項目の違いを撮る。
+  const added = await (async () => {
+    for (;;) {
+      const response = await call(baseUrl, "GET", "api/work-items");
+      const items = issueItemsSchema.parse(await response.json()).items;
+      const fromIssues = items.filter((item) => item.source === "github_issue");
+      const decidedItem = fromIssues.find(
+        (item) => item.title === decided.issue.title,
+      );
+      const undecidedItem = fromIssues.find(
+        (item) => item.title === undecided.issue.title,
+      );
+      const closedItem = fromIssues.find(
+        (item) => item.title === closed.issue.title,
+      );
       if (
-        decidedItem.productId !== productId ||
-        undecidedItem.productId !== null ||
-        decidedItem.status !== "todo" ||
-        undecidedItem.status !== "todo"
+        decidedItem !== undefined &&
+        undecidedItem !== undefined &&
+        closedItem !== undefined
       ) {
+        // プロダクトの決まり方が、見本の意図どおりかを確かめる。画面は、決まった項目と、未定の項目の違いを撮る。
+        if (
+          decidedItem.productId !== productId ||
+          undecidedItem.productId !== null ||
+          decidedItem.status !== "todo" ||
+          undecidedItem.status !== "todo" ||
+          closedItem.status !== "todo"
+        ) {
+          throw new Error(
+            `Expected the Issue items to be waiting, one in the product, one undecided and one that is closed later, got ${JSON.stringify(fromIssues)}`,
+          );
+        }
+        return {
+          decided: decidedItem.id,
+          undecided: undecidedItem.id,
+          closed: closedItem.id,
+        };
+      }
+      if (performance.now() > deadline) {
         throw new Error(
-          `Expected the Issue items to be waiting, one in the product and one undecided, got ${JSON.stringify(fromIssues)}`,
+          `Timed out after ${WAIT_LIMIT_MS} ms waiting for the Issues to be added: ${JSON.stringify(fromIssues)}`,
         );
       }
-      return { decided: decidedItem.id, undecided: undecidedItem.id };
+      await Bun.sleep(POLL_INTERVAL_MS);
+    }
+  })();
+  // 閉じた Issue は、ラベルを付けた Issue の一覧から外れる。切って入れ直すと、サーバーが、間隔を待たずに回を流す。
+  await writeIssues(fakes, closed.repository, [
+    { ...closed.issue, state: "CLOSED" },
+  ]);
+  await send(baseUrl, "PATCH", "api/factory/settings", { issueIntake: false });
+  await send(baseUrl, "PATCH", "api/factory/settings", { issueIntake: true });
+  for (;;) {
+    const response = await call(
+      baseUrl,
+      "GET",
+      `api/work-items/${added.closed}`,
+    );
+    const state = itemStateSchema.parse(await response.json());
+    if (state.status === "canceled") {
+      if (state.cancelReason !== "issue_closed") {
+        throw new Error(
+          `Expected the item of the closed Issue to be canceled for the closed Issue, got ${JSON.stringify(state)}`,
+        );
+      }
+      return added;
     }
     if (performance.now() > deadline) {
       throw new Error(
-        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the Issues to be added: ${JSON.stringify(fromIssues)}`,
+        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the item of the closed Issue to be canceled: ${JSON.stringify(state)}`,
       );
     }
     await Bun.sleep(POLL_INTERVAL_MS);
@@ -1323,6 +1383,7 @@ export async function seedAndRun(input: {
       mcpItem,
       issueItem: issueItems.decided,
       issueUndecidedItem: issueItems.undecided,
+      issueClosedItem: issueItems.closed,
       answeredItem: merged,
       declinedItem: closed,
       revisedItem: revised,

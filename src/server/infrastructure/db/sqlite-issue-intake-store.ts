@@ -1,4 +1,14 @@
-import { and, eq, exists, inArray, isNull, ne, not, or } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  ne,
+  not,
+  or,
+} from "drizzle-orm";
 
 import type {
   IssueIntakeStore,
@@ -271,6 +281,22 @@ export function createSqliteIssueIntakeStore(
             a.item.workItemId.localeCompare(b.item.workItemId),
         )
         .map(({ item }) => item);
+    },
+
+    wasCanceledForClosedIssue(workItemId) {
+      const last = db
+        .select({ reason: workItemStatusChanges.reason })
+        .from(workItemStatusChanges)
+        .where(
+          and(
+            eq(workItemStatusChanges.workItemId, workItemId),
+            eq(workItemStatusChanges.toStatus, "canceled"),
+          ),
+        )
+        .orderBy(desc(workItemStatusChanges.id))
+        .limit(1)
+        .get();
+      return last?.reason === ISSUE_CLOSED;
     },
 
     addItem({ item, issue, labeledAt, at }) {

@@ -217,16 +217,31 @@
     - ラベルを付けたのは、ログインしているユーザーで、ほかの人の編集はない
     - ラベルがないリポジトリには、回が `label create` を呼ぶ
       - 偽の `gh` は、置き場の `labels.jsonl` に足す
-  - 足す Issue は2つで、見本は `tools/ui-check/seed.ts` の `ISSUE_WORK_ITEMS` にある
+  - 足す Issue は3つで、見本は `tools/ui-check/seed.ts` の `ISSUE_WORK_ITEMS` にある
     - `decided`: 「ブログ」だけが登録した blog-web の Issue
       - プロダクトとリポジトリが決まった項目になる
     - `undecided`: 「ブログ」と「ストア」が同じラベルで分け合う blog-api の Issue
       - プロダクトが未定の項目になる
+    - `closed`: 「ブログ」だけが登録した blog-worker の Issue
+      - 足した後に閉じられ、項目が着手する前に中止になる
   - 足した項目は待機中で、枠を `running` が取っているので、待機中のまま残る
     - ほかの項目の番号を動かさないよう、最後に足す
-  - 撮るのは、2つの項目の詳細の画面である
-    - 置き場のパスは、`/items/:issue-id` と `/items/:issue-undecided-id` である
+    - `closed` は、足す順で最後になる blog-worker に置く
+  - `closed` の Issue は、足した後に閉じる
+    - 偽の `gh` の置き場の Issue に、`"state": "CLOSED"` を書く
+      - ラベルを付けた Issue の一覧から外れ、状態の問い合わせが `CLOSED` と答える
+    - 「Issue からの追加」を切って入れ直し、間隔を待たずに回を流させる
+    - 項目が中止になり、API の `cancelReason` が `issue_closed` になるのを待つ
+  - 偽の `gh` は、Issue へのコメントを、置き場の `issue-comments.jsonl` に足す
+    - 宛先の ID が `I_` で始まる書き込みだけである
+    - PR への書き込みの `posted.jsonl` には、足さない
+  - 撮るのは、3つの項目の画面である
+    - 置き場のパスは、次の3つである
+      - `/items/:issue-id`
+      - `/items/:issue-undecided-id`
+      - `/items/:issue-closed-id/runs`
     - 「追加元」の行に、「GitHub の Issue」と、元の Issue へのリンクが写る
+    - 中止の項目の「実行」のタブに、「Issue が閉じられたので、中止しました。」の帯が写る
 - 修正の実行が進行中の画面は、ほかの画面を撮り終えた後に撮る（`data: "revising"`）
   - 進行中の実行は1つだけなので、`running` と同時には作れない
   - `running` を一時停止して枠を空けると、`revision` の依頼が始まる

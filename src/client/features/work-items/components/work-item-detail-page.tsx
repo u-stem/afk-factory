@@ -694,7 +694,7 @@ function Result({
  * 今の実行に PR があれば、属性の欄の「PR」に出す。確認待ちの間は、その下に、次に状態を確かめる時刻を添える。
  * 段階、時間、金額は、実行のタブの回に出す。
  * 進行中は、「状態」の値の下に、一覧の行と同じ段階と経った時間を出す。
- * 項目が進まない理由(失敗、一時停止、着手できない)は、実行のタブの本文の先頭の知らせの帯(`StallNotice`)に出す。
+ * 項目が進まない理由(失敗、一時停止、着手できない、ファクトリーが決めた中止)は、実行のタブの本文の先頭の知らせの帯(`StallNotice`)に出す。
  * 見出しの下のタブで、説明(`/items/$id`)と実行(`/items/$id/runs`)を切り替える。調査の項目は、その間に調査結果(`/items/$id/result`)を持つ。
  * 調査結果のタブは、確認待ちと完了のときだけ、いちばん新しい実行の報告を出す(`resultViewOf`)。実行のタブの回は、その報告へ移る一行だけを出す。
  *
@@ -776,6 +776,8 @@ function WorkItemDetailView({
     startBlocker: item.startBlocker,
     run: run ?? null,
     changeRequestQueued: item.changeRequest !== null,
+    // 着手する前に、Issue が閉じられて中止になった項目は、帯が、その理由を言う。
+    cancelReason: item.cancelReason,
     // 人が頼んでいない依頼は、自動進行が切れているか、使用率などで止められていると始まらない。帯が、その理由を言う。
     changeRequestWait: changeRequestWaitOf(item.changeRequest, autoRun),
   };

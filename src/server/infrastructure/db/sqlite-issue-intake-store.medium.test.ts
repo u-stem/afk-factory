@@ -663,3 +663,54 @@ describe("listUnstartedItems", () => {
     );
   });
 });
+
+describe("wasCanceledForClosedIssue", () => {
+  const workItems = () => createSqliteWorkItemRepository(db);
+
+  function cancel(reason: "issue_closed" | "cancel") {
+    workItems().finish("item-1", "todo", "canceled", {
+      at: LATER,
+      actor: reason === "issue_closed" ? "factory" : "human",
+      reason,
+      runId: null,
+    });
+  }
+
+  test("is true for a work item that was canceled because its Issue was closed", () => {
+    add();
+    cancel("issue_closed");
+
+    expect(store.wasCanceledForClosedIssue("item-1")).toBe(true);
+  });
+
+  test("is false for a work item that a person canceled", () => {
+    add();
+    cancel("cancel");
+
+    expect(store.wasCanceledForClosedIssue("item-1")).toBe(false);
+  });
+
+  test("is false for a work item that was never canceled", () => {
+    add();
+
+    expect(store.wasCanceledForClosedIssue("item-1")).toBe(false);
+  });
+
+  test("is false for a work item that is not there", () => {
+    expect(store.wasCanceledForClosedIssue("missing")).toBe(false);
+  });
+
+  test("looks at the last time that the work item was canceled", () => {
+    add();
+    cancel("issue_closed");
+    workItems().setStatus("item-1", "canceled", "todo", {
+      at: LATER,
+      actor: "human",
+      reason: "retry",
+      runId: null,
+    });
+    cancel("cancel");
+
+    expect(store.wasCanceledForClosedIssue("item-1")).toBe(false);
+  });
+});

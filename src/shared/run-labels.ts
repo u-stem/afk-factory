@@ -313,19 +313,36 @@ export function progressNoteOf(
 }
 
 /**
+ * 着手する前に、元の Issue が閉じられて、ファクトリーが中止にした項目の、理由の文。
+ * 詳細の知らせの帯(`stallBandTextOf`)と、`afkctl show` の「状態」の下に出す。
+ */
+export const ISSUE_CLOSED_CANCEL_TEXT =
+  "Issue が閉じられたので、中止しました。";
+
+/**
+ * 中止の項目の、ファクトリーが決めた理由。詳細の API が返す(`cancelReason`)。一覧の行は持たない。
+ * `issue_closed` は、着手する前に、元の Issue が閉じられたこと。ほかの中止(利用者の中止、PR を閉じた中止)と、中止でない項目は、null か省く。
+ */
+type CancelReasonField = {
+  readonly cancelReason?: "issue_closed" | null | undefined;
+};
+
+/**
  * 項目が進まない理由の文を決める。一覧の行の2行目と、詳細の知らせの帯に出す。
  *
  * 失敗は失敗の理由、待機中は着手できない理由、一時停止は一時停止の理由である。
+ * 中止は、ファクトリーが決めた理由があるときだけ、その文である(`ISSUE_CLOSED_CANCEL_TEXT`)。利用者が中止した項目は、本人が分かっているので、文を持たない。
  * 一時停止でも、リポジトリを使えずに再開できなければ、その理由を先に出す。一時停止の理由より、進まない理由として強いため。
  * 利用者が止めた一時停止は、「再開」を押すまで理由を出さない(`pauseText`)。
  *
  * @param item 作業項目の状態、今の実行の要約、着手できない理由。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
- * @returns 理由の文。失敗、一時停止、待機中のほかの状態と、理由が揃わないときは undefined。
+ * @returns 理由の文。失敗、一時停止、待機中、ファクトリーが中止にした中止のほかの状態と、理由が揃わないときは undefined。
  */
 export function stallReasonText(
-  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker">,
+  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker"> &
+    CancelReasonField,
   now: number,
   timeZone?: string,
 ): string | undefined {
@@ -342,11 +359,14 @@ export function stallReasonText(
     }
     case "todo":
       return startBlockerText(item);
+    case "canceled":
+      return item.cancelReason === "issue_closed"
+        ? ISSUE_CLOSED_CANCEL_TEXT
+        : undefined;
     case "running":
     case "in_review":
     case "reported":
     case "done":
-    case "canceled":
     case "on_hold":
       return undefined;
   }
@@ -367,7 +387,10 @@ export function stallBandTextOf(
   item: Pick<
     WorkItemSummary,
     "status" | "run" | "startBlocker" | "changeRequestQueued"
-  > & { readonly changeRequestWait?: "resolution" | "auto_run" | undefined },
+  > &
+    CancelReasonField & {
+      readonly changeRequestWait?: "resolution" | "auto_run" | undefined;
+    },
   now: number,
   timeZone?: string,
 ): string | undefined {
@@ -473,7 +496,8 @@ export function rowNoteOf(
     | "startBlocker"
     | "changeRequestQueued"
     | "pullRequestConflicting"
-  > & { readonly kind?: WorkItemKind },
+  > &
+    CancelReasonField & { readonly kind?: WorkItemKind },
   fixLimit: number | undefined,
   now: number,
   timeZone?: string,

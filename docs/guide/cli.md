@@ -740,3 +740,5 @@ CLI から足した項目は、詳細の画面の属性に「追加元」が「C
 
 Issue から足した項目の追加元は、「GitHub の Issue」です。
 `afkctl show` は、その項目の追加元に、元の Issue の表記（`owner/name#12`）と URL を添えます。
+Issue が閉じられて、着手する前にファクトリーが中止にした項目は、`afkctl show` の「状態」の下に、理由を出します。
+文は、「Issue が閉じられたので、中止しました。」です（[issues.md](./issues.md) の「Issue が閉じられたとき」）。

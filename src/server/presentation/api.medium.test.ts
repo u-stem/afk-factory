@@ -648,6 +648,7 @@ describe("assembled API", () => {
         commentIntakeResumesAt: null,
         confirmRunId: null,
         issue: null,
+        cancelReason: null,
         pullRequestConflicting: false,
         changeRequest: null,
         createdAt: expect.any(String),

@@ -154,6 +154,8 @@ export const MCP_WORK_ITEM = {
  *
  * - `decided`: 「ブログ」だけが登録した blog-web の Issue。プロダクトとリポジトリが決まった項目になる
  * - `undecided`: 「ブログ」と「ストア」が、同じラベルで分け合う blog-api の Issue。プロダクトを未定にした項目になる
+ * - `closed`: 「ブログ」だけが登録した blog-worker の Issue。足した後に閉じ、着手する前に、ファクトリーが項目を中止にする
+ *   - 3つの項目の番号を動かさないよう、足す順で最後になる blog-worker に置く
  *
  * ラベルを付けた時刻は、見本を登録するより前の固定の時刻にする。
  * 足した項目は、ほかの項目の番号と順位を動かさないよう、流れの最後に足される。
@@ -182,6 +184,16 @@ export const ISSUE_WORK_ITEMS = {
       title: "記事の API が、削除した記事を返す",
       body: "削除した記事が、一覧の API に残る。削除の印を見て、除く。",
       labeledAt: "2026-12-01T09:30:00.000Z",
+    },
+  },
+  closed: {
+    repository: "acme/blog-worker",
+    issue: {
+      id: "I_blog_worker_3",
+      number: 3,
+      title: "ワーカーの再試行の間隔を、設定で変えられるようにする",
+      body: "再試行の間隔が固定で、混んでいるときに待たされる。設定の値で変える。",
+      labeledAt: "2026-12-01T09:45:00.000Z",
     },
   },
 } as const;

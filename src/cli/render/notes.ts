@@ -57,7 +57,7 @@ export function rowNote(
     | "startBlocker"
     | "changeRequestQueued"
     | "pullRequestConflicting"
-  >,
+  > & { readonly cancelReason?: "issue_closed" | null | undefined },
   env: Pick<RenderEnv, "now" | "timeZone">,
 ): string | undefined {
   const now = env.now.getTime();

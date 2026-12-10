@@ -25,6 +25,8 @@
  * 作った origin に、ひな形の push が届き、結ぶ問い合わせにも答えられる。URL は標準出力に出す。
  * ラベルを付けた Issue を読む問い合わせ(`gh-issues.ts` の `QUERY`)は、置き場の `issues/<owner>/<name>.json` から答える。
  * Issue のラベルは、問い合わせたラベルとし、ラベルを付けたのは、ログインしているユーザーで、ほかの人の編集も、タイトルの変更もない。
+ * 置き場の Issue の `state` が `CLOSED` なら、ラベルを付けた Issue の一覧から外す。Issue の状態を読む問い合わせ(`gh-issues.ts` の `STATE_QUERY`)は、置き場の Issue から答える。置き場にない ID は、null で答える。
+ * Issue へのコメント(宛先の ID が `I_` で始まる書き込み)は、置き場の `issue-comments.jsonl` に足す。PR への書き込みの `posted.jsonl` とは分ける。
  * リポジトリのラベルは、置き場の `labels.jsonl` に、作ったものの `<owner>/<name>` と名前を1行ずつ持つ。なければ、ラベルのないリポジトリとして答える。
  * `label create --repo <owner>/<name> --color <色> --description <説明> -- <名前>` は、`labels.jsonl` に足す。同じ名前があれば、gh と同じ文で断る。
  * サーバーの `infrastructure/gh/` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように標準エラーに出して 2 で終わる。
@@ -248,15 +250,20 @@ export function mutationTarget(
  * 書き込みへの答えを作る。本物の GitHub が返す形で、ID と URL だけを持つ。
  *
  * @param mutation 受けた書き込み。
- * @param place 書き込み先の PR のリポジトリと番号。
+ * @param place 書き込み先の PR か Issue(`issue`)のリポジトリと番号。
  * @param databaseId コメントの整数の ID。
  */
 export function mutationAnswer(
   mutation: FakeMutation,
-  place: { readonly repository: string; readonly number: number },
+  place: {
+    readonly repository: string;
+    readonly number: number;
+    /** 書き込み先が Issue のとき true。省くと PR。 */
+    readonly issue?: boolean;
+  },
   databaseId: number,
 ): Answer {
-  const base = `https://github.com/${place.repository}/pull/${place.number}`;
+  const base = `https://github.com/${place.repository}/${place.issue === true ? "issues" : "pull"}/${place.number}`;
   if (mutation.kind === "thread_reply") {
     return json({
       data: {
@@ -907,12 +914,14 @@ export function labelRecord(repository: string, name: string): string {
 }
 
 // 置き場の Issue の1件。ラベルを付けた時刻だけを持つ。付けたのはログインしているユーザーで、本文とタイトルの変更はない。
+// `state` を省くと、開いている。`CLOSED` にすると、ラベルを付けた Issue の一覧から外れ、状態の問い合わせが `CLOSED` と答える。
 const fakeIssueSchema = z.strictObject({
   id: z.string(),
   number: z.number().int().positive(),
   title: z.string(),
   body: z.string(),
   labeledAt: z.iso.datetime(),
+  state: z.enum(["OPEN", "CLOSED"]).optional(),
 });
 
 // リポジトリごとの、ラベルを付けた Issue の置き場のファイル。
@@ -993,31 +1002,71 @@ export function issuesAnswer(
         label: labelExists ? { id: `L_${label}` } : null,
         issues: {
           pageInfo: LAST_PAGE,
-          nodes: (file?.issues ?? []).map((issue) => ({
-            id: issue.id,
-            number: issue.number,
-            url: `https://github.com/${hit.fullName}/issues/${issue.number}`,
-            title: issue.title,
-            body: issue.body,
-            // 見本の Issue は、一度も編集していない。ラベルも、付けた時刻から変えていない。
-            lastEditedAt: null,
-            editor: null,
-            labels: { nodes: [{ name: label }] },
-            timelineItems: {
-              pageInfo: { hasPreviousPage: false },
-              nodes: [
-                {
-                  __typename: "LabeledEvent",
-                  createdAt: issue.labeledAt,
-                  label: { name: label, updatedAt: issue.labeledAt },
-                  actor,
-                },
-              ],
-            },
-            userContentEdits: { totalCount: 0, nodes: [] },
-          })),
+          // 開いている Issue だけを返す。本物の問い合わせが `states: OPEN` で引くのと同じである。
+          nodes: (file?.issues ?? [])
+            .filter((issue) => issue.state !== "CLOSED")
+            .map((issue) => ({
+              id: issue.id,
+              number: issue.number,
+              url: `https://github.com/${hit.fullName}/issues/${issue.number}`,
+              title: issue.title,
+              body: issue.body,
+              // 見本の Issue は、一度も編集していない。ラベルも、付けた時刻から変えていない。
+              lastEditedAt: null,
+              editor: null,
+              labels: { nodes: [{ name: label }] },
+              timelineItems: {
+                pageInfo: { hasPreviousPage: false },
+                nodes: [
+                  {
+                    __typename: "LabeledEvent",
+                    createdAt: issue.labeledAt,
+                    label: { name: label, updatedAt: issue.labeledAt },
+                    actor,
+                  },
+                ],
+              },
+              userContentEdits: { totalCount: 0, nodes: [] },
+            })),
         },
       },
+    },
+  });
+}
+
+/** Issue の状態を読む問い合わせか。`gh-issues.ts` の `STATE_QUERY` だけが、`... on Issue { id state }` で引く。 */
+export function isIssueStatesQuery(query: string): boolean {
+  return query.includes("... on Issue { id state }");
+}
+
+/** 置き場から読んだ、Issue の見分けと状態。 */
+export type FakeIssueEntry = {
+  readonly id: string;
+  readonly repository: string;
+  readonly number: number;
+  readonly state: "OPEN" | "CLOSED";
+};
+
+/**
+ * Issue の状態を読む問い合わせ(`gh-issues.ts` の `STATE_QUERY`)の答えを作る。
+ *
+ * 置き場にない ID は、本物の GitHub が引けないときと同じく、null で答える。
+ *
+ * @param ids 問い合わせた Issue の ID。
+ * @param entries 置き場にある Issue。
+ */
+export function issueStatesAnswer(
+  ids: readonly string[],
+  entries: readonly FakeIssueEntry[],
+): Answer {
+  return json({
+    data: {
+      nodes: ids.map((id) => {
+        const hit = entries.find((entry) => entry.id === id);
+        return hit === undefined
+          ? null
+          : { __typename: "Issue", id: hit.id, state: hit.state };
+      }),
     },
   });
 }
@@ -1429,6 +1478,10 @@ async function commentOwners(
 // ファクトリーの書き込みを受ける。GitHub には書かず、本文を置き場の `posted.jsonl` に足し、書いたコメントの ID と URL を答える。
 async function mutation(stateDir: string): Promise<Answer> {
   const parsed = parseMutation(await Bun.stdin.text());
+  // 宛先が Issue のコメントは、Issue の ID(`I_`)で見分ける。PR の ID は `PR_<番号>` である。
+  if (parsed?.kind === "add_comment" && parsed.subject.startsWith("I_")) {
+    return issueComment(stateDir, parsed.subject, parsed.body);
+  }
   const number =
     parsed === undefined
       ? undefined
@@ -1459,6 +1512,60 @@ async function mutation(stateDir: string): Promise<Answer> {
   const log = join(stateDir, "posted.jsonl");
   await Bun.write(log, `${(await readText(log)) ?? ""}${line}\n`);
   return mutationAnswer(parsed, { repository, number }, databaseId);
+}
+
+// 置き場の、すべてのリポジトリの Issue を読む。置き場がなければ、空。
+async function readIssueEntries(
+  stateDir: string,
+): Promise<readonly FakeIssueEntry[]> {
+  const root = join(stateDir, "issues");
+  if (!existsSync(root)) return [];
+  const entries: FakeIssueEntry[] = [];
+  for (const name of await readdir(root, { recursive: true })) {
+    if (!name.endsWith(".json")) continue;
+    const saved = await readText(join(root, name));
+    if (saved === undefined) continue;
+    for (const issue of parseIssuesFile(saved).issues) {
+      entries.push({
+        id: issue.id,
+        repository: name.slice(0, -".json".length),
+        number: issue.number,
+        state: issue.state ?? "OPEN",
+      });
+    }
+  }
+  return entries;
+}
+
+// Issue へのコメントを受ける。GitHub には書かず、本文を置き場の `issue-comments.jsonl` に足す。PR へのコメントの記録(`posted.jsonl`)とは分ける。
+async function issueComment(
+  stateDir: string,
+  subject: string,
+  body: string,
+): Promise<Answer> {
+  const hit = (await readIssueEntries(stateDir)).find(
+    (entry) => entry.id === subject,
+  );
+  if (hit === undefined) {
+    return {
+      exitCode: 2,
+      stdout: "",
+      stderr: "fake gh: unsupported mutation\n",
+    };
+  }
+  const counter = join(stateDir, "issue-comment-counter");
+  const databaseId = Number.parseInt((await readText(counter)) ?? "0", 10) + 1;
+  await Bun.write(counter, String(databaseId));
+  const log = join(stateDir, "issue-comments.jsonl");
+  await Bun.write(
+    log,
+    `${(await readText(log)) ?? ""}${JSON.stringify({ repository: hit.repository, number: hit.number, body })}\n`,
+  );
+  return mutationAnswer(
+    { kind: "add_comment", subject, body },
+    { repository: hit.repository, number: hit.number, issue: true },
+    databaseId,
+  );
 }
 
 // ラベルを付けた Issue の問い合わせに答える。Issue は、リポジトリごとの置き場のファイルから、ラベルは、置き場のラベルの一覧から引く。
@@ -1492,18 +1599,27 @@ async function main(): Promise<number> {
   const call = parseGhCall(args);
   switch (call.kind) {
     case "graphql": {
-      const answer = isCommentMetaQuery(call.query)
-        ? await commentMeta(call.variables, stateDir, originsDir, gitPath)
-        : isCommentContentQuery(call.query)
-          ? await commentContent(
-              call.variables.ids ?? "",
-              stateDir,
-              originsDir,
-              gitPath,
-            )
-          : isIssuesQuery(call.query)
-            ? await issues(call, stateDir, originsDir)
-            : graphqlAnswer(call, await readRepositories(stateDir, originsDir));
+      // Issue の状態の問い合わせも `nodes(ids:` で引くので、コメントの本文の問い合わせより先に見分ける。
+      const answer = isIssueStatesQuery(call.query)
+        ? issueStatesAnswer(
+            (call.variables.ids ?? "").split("\n").filter((id) => id !== ""),
+            await readIssueEntries(stateDir),
+          )
+        : isCommentMetaQuery(call.query)
+          ? await commentMeta(call.variables, stateDir, originsDir, gitPath)
+          : isCommentContentQuery(call.query)
+            ? await commentContent(
+                call.variables.ids ?? "",
+                stateDir,
+                originsDir,
+                gitPath,
+              )
+            : isIssuesQuery(call.query)
+              ? await issues(call, stateDir, originsDir)
+              : graphqlAnswer(
+                  call,
+                  await readRepositories(stateDir, originsDir),
+                );
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);
       return answer.exitCode;

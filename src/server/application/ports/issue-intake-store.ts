@@ -158,4 +158,14 @@ export interface IssueIntakeStore {
    * - Issue が閉じられたための中止(`issue_closed`)を、まだ受けていない。中止をやり直した項目を、また中止にしないため
    */
   listUnstartedItems(): readonly UnstartedIssueItem[];
+
+  /**
+   * 作業項目が最後に中止へ移ったのが、元の Issue が閉じられたためかを答える。
+   *
+   * 履歴の、中止へ移った最後の行の理由が `issue_closed` のときに真である。
+   * 利用者が中止した項目と、PR を閉じて中止になった項目は、偽である。中止になったことがない項目も偽である。
+   *
+   * @param workItemId 作業項目の ID。
+   */
+  wasCanceledForClosedIssue(workItemId: string): boolean;
 }

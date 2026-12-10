@@ -794,6 +794,93 @@ describe("gh wrapper read by the real Issue reader", () => {
     });
   });
 
+  test("does not read an Issue that is closed as one that carries the label", async () => {
+    addRepository("acme/blog", {
+      issues: [{ ...ISSUES.issues[0], state: "CLOSED" }],
+    });
+
+    const answer = await reader().readLabeledIssues("acme/blog", "afk-agent");
+
+    expect(answer).toEqual({
+      ok: true,
+      value: expect.objectContaining({ issues: [] }),
+    });
+  });
+
+  test("reads the state of an Issue that is open, one that is closed and one that is not there", async () => {
+    addRepository("acme/blog", {
+      issues: [
+        ISSUES.issues[0],
+        {
+          id: "I_blog_2",
+          number: 15,
+          title: "Add tags",
+          body: "Tag the posts.",
+          labeledAt: "2026-12-09T10:00:00Z",
+          state: "CLOSED",
+        },
+      ],
+    });
+
+    const answer = await reader().readIssueStates([
+      "I_blog_1",
+      "I_blog_2",
+      "I_missing",
+    ]);
+
+    expect(answer).toEqual({
+      ok: true,
+      value: new Map([
+        ["I_blog_1", "open"],
+        ["I_blog_2", "closed"],
+      ]),
+    });
+  });
+
+  test("writes the comment on an Issue in its own log and answers with its URL", async () => {
+    addRepository("acme/blog", ISSUES);
+
+    const answer = await reader().commentOnIssue({
+      issueId: "I_blog_1",
+      body: "[自動返信]",
+    });
+
+    expect(answer).toEqual({
+      ok: true,
+      comment: {
+        nodeId: "IC_fake_1",
+        url: "https://github.com/acme/blog/issues/14#issuecomment-1",
+      },
+    });
+  });
+
+  test("keeps the comment on an Issue apart from the writes to pull requests", async () => {
+    addRepository("acme/blog", ISSUES);
+
+    await reader().commentOnIssue({ issueId: "I_blog_1", body: "[自動返信]" });
+
+    expect(
+      readFileSync(join(fakes.ghState, "issue-comments.jsonl"), "utf8").trim(),
+    ).toBe(
+      JSON.stringify({
+        repository: "acme/blog",
+        number: 14,
+        body: "[自動返信]",
+      }),
+    );
+  });
+
+  test("refuses a comment on an Issue that it does not know", async () => {
+    addRepository("acme/blog", ISSUES);
+
+    const answer = await reader().commentOnIssue({
+      issueId: "I_missing",
+      body: "x",
+    });
+
+    expect(answer).toEqual({ ok: false, outcome: "unknown" });
+  });
+
   test("reads a repository without a file as one without Issues", async () => {
     addRepository("acme/blog");
 
