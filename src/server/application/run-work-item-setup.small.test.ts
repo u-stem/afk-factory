@@ -418,6 +418,7 @@ function setUp(options: Options = {}) {
     clock: { now: () => NOW },
     cleanups: { schedule: () => {}, take: () => undefined },
     control: createRunControl(),
+    pullRequestConflicts: { set: () => undefined },
     ids: { generate: () => NONCE },
     dirs: { runs: "/data/runs" },
     logError: () => {},

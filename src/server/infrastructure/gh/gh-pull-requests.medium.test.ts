@@ -18,6 +18,7 @@ import type {
   PullRequestStatus,
 } from "@/server/application/ports/pull-request-host";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
+import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 
 // テストの上限。gh と git はすぐ終わるが、負荷の高い CI でも間に合う長さにする。
 const TIMEOUT_MS = 10_000;
@@ -279,6 +280,174 @@ describe("push", () => {
       detail: expect.stringContaining(
         "git rev-parse failed: fatal: not a git repository",
       ),
+    });
+  });
+
+  // 衝突の解消の実行が push するのは、きれいなマージのコミットだけである。
+  // ファクトリーが自動のマージで作ったコミットと、エージェントのコミットは、origin に届かない。
+  describe("the merge commit of a conflict resolution", () => {
+    // 複製(`work` の `.git`)に、衝突する2つの側と、その解消を作り、origin に2つの側を送る。
+    async function resolved() {
+      writeFileSync(
+        join(home, ".gitconfig"),
+        "[user]\n\tname = Reviewer\n\temail = reviewer@example.com\n",
+      );
+      gitOk(["checkout", "--quiet", "trunk"], work);
+      writeFileSync(join(work, "a.txt"), "1\n2\n3\n");
+      gitOk(["add", "--all"], work);
+      gitOk(["commit", "--quiet", "--message", "base"], work);
+      gitOk(["checkout", "--quiet", "-B", BRANCH], work);
+      writeFileSync(join(work, "a.txt"), "1\nL\n3\n");
+      gitOk(["commit", "--quiet", "--all", "--message", "head"], work);
+      const head = gitOk(["rev-parse", "HEAD"], work).trim();
+      gitOk(["checkout", "--quiet", "trunk"], work);
+      writeFileSync(join(work, "a.txt"), "1\nR\n3\n");
+      gitOk(["commit", "--quiet", "--all", "--message", "target"], work);
+      const target = gitOk(["rev-parse", "HEAD"], work).trim();
+      gitOk(["push", "--quiet", origin, "trunk", BRANCH], work);
+      const git = createGitWorkspace({
+        reposDir: repos,
+        env: serverEnv(),
+        timeoutMs: TIMEOUT_MS,
+      });
+      const merged = await git.mergeForResolution(FULL_NAME, head, target);
+      if (merged.kind !== "conflicts") throw new Error("expected a conflict");
+      // エージェントが、衝突を解消するコミットを、マージのコミットの上に足す。
+      const blob = Bun.spawnSync(
+        [
+          "git",
+          `--git-dir=${join(work, ".git")}`,
+          "hash-object",
+          "-w",
+          "--stdin",
+        ],
+        {
+          stdin: new TextEncoder().encode("1\nL and R\n3\n"),
+          env: testGitEnv(),
+        },
+      )
+        .stdout.toString()
+        .trim();
+      const tree = Bun.spawnSync(
+        ["git", `--git-dir=${join(work, ".git")}`, "mktree"],
+        {
+          stdin: new TextEncoder().encode(`100644 blob ${blob}\ta.txt\n`),
+          env: testGitEnv(),
+        },
+      )
+        .stdout.toString()
+        .trim();
+      const fix = gitOk(
+        ["commit-tree", tree, "-p", merged.mergeCommit, "-m", "fix: resolve"],
+        work,
+      ).trim();
+      const sealed = await git.sealMerge(FULL_NAME, {
+        head: fix,
+        previousHead: head,
+        target,
+        defaultBranch: "trunk",
+        branch: BRANCH,
+        at: new Date("2026-12-10T09:30:00.000Z"),
+      });
+      return { head, target, merged: merged.mergeCommit, fix, sealed };
+    }
+
+    // origin にオブジェクトがあるか。
+    function originHas(sha: string): boolean {
+      return (
+        Bun.spawnSync(["git", `--git-dir=${origin}`, "cat-file", "-e", sha], {
+          env: testGitEnv(),
+        }).exitCode === 0
+      );
+    }
+
+    test("moves the branch of the repository to the merge commit", async () => {
+      const { sealed } = await resolved();
+
+      await host().push({ fullName: FULL_NAME, branch: BRANCH, sha: sealed });
+
+      expect(gitOk([`--git-dir=${origin}`, "rev-parse", BRANCH]).trim()).toBe(
+        sealed,
+      );
+    });
+
+    test("sends the merge commit as a fast forward from the head of the pull request", async () => {
+      const { sealed, head } = await resolved();
+
+      const result = await host().push({
+        fullName: FULL_NAME,
+        branch: BRANCH,
+        sha: sealed,
+      });
+
+      expect([
+        result.ok,
+        Bun.spawnSync(
+          [
+            "git",
+            `--git-dir=${origin}`,
+            "merge-base",
+            "--is-ancestor",
+            head,
+            sealed,
+          ],
+          { env: testGitEnv() },
+        ).exitCode,
+      ]).toEqual([true, 0]);
+    });
+
+    test.each([
+      ["the commit that the factory merged first", "merged"],
+      ["the commit of the agent", "fix"],
+    ] as const)("never sends %s", async (_case, which) => {
+      const pushed = await resolved();
+
+      await host().push({
+        fullName: FULL_NAME,
+        branch: BRANCH,
+        sha: pushed.sealed,
+      });
+
+      expect(originHas(pushed[which])).toBe(false);
+    });
+
+    test("sends the files of the resolution, from the tree of the commit of the agent", async () => {
+      const { sealed } = await resolved();
+
+      await host().push({ fullName: FULL_NAME, branch: BRANCH, sha: sealed });
+
+      expect(gitOk([`--git-dir=${origin}`, "show", `${sealed}:a.txt`])).toBe(
+        "1\nL and R\n3\n",
+      );
+    });
+
+    test("takes the same commit again as nothing to do", async () => {
+      const { sealed } = await resolved();
+      await host().push({ fullName: FULL_NAME, branch: BRANCH, sha: sealed });
+
+      expect(
+        await host().push({ fullName: FULL_NAME, branch: BRANCH, sha: sealed }),
+      ).toEqual({ ok: true, detail: "" });
+    });
+
+    test("refuses the commit when the branch of the repository moved on", async () => {
+      const { sealed, head } = await resolved();
+      gitOk(["checkout", "--quiet", BRANCH], work);
+      writeFileSync(join(work, "other.txt"), "a person pushed\n");
+      gitOk(["add", "--all"], work);
+      gitOk(["commit", "--quiet", "--message", "person"], work);
+      gitOk(["push", "--quiet", origin, BRANCH], work);
+
+      const result = await host().push({
+        fullName: FULL_NAME,
+        branch: BRANCH,
+        sha: sealed,
+      });
+
+      expect([
+        result.ok,
+        gitOk([`--git-dir=${origin}`, "merge-base", head, BRANCH]).trim(),
+      ]).toEqual([false, head]);
     });
   });
 

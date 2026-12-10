@@ -182,6 +182,7 @@ export function fakeContext(
       clock: { now: () => now },
       cleanups: { schedule: unused, take: unused },
       control: { begin: unused },
+      pullRequestConflicts: { set: unused },
       ids: { generate: () => "nonce" },
       dirs: { runs: "/data/runs" },
       logError: unused,

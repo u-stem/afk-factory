@@ -663,6 +663,7 @@ function setUp(options: Options = {}) {
       take: () => undefined,
     },
     control,
+    pullRequestConflicts: { set: () => undefined },
     ids: { generate: () => NONCE },
     dirs: { runs: RUNS_DIR },
     logError: (message, error) => {

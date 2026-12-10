@@ -1422,6 +1422,50 @@ describe("sealMerge", () => {
   });
 });
 
+describe("the pull request after a conflict resolution", () => {
+  const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+
+  test("lists the commits of the pull request, with the merge commit that has two parents, along the first parent only", async () => {
+    writeFileSync(
+      join(home, ".gitconfig"),
+      `[user]\n\tname = ${USER.name}\n\temail = ${USER.email}\n`,
+    );
+    const base = commit("base", put("a.txt", TEXT));
+    gitOk(["checkout", "--quiet", "-b", "feature"], work);
+    const head = commit(`work\n\n${TRAILER}`, EDIT_LEFT);
+    gitOk(["checkout", "--quiet", "trunk"], work);
+    const target = commit("main", EDIT_RIGHT);
+    gitOk(["push", "--quiet", origin, "trunk", "feature"], work);
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    const sealed = await git.sealMerge(FULL_NAME, {
+      head,
+      previousHead: head,
+      target,
+      defaultBranch: "trunk",
+      branch: "feature",
+      at: new Date("2026-12-10T09:30:00.000Z"),
+    });
+    // 複製から origin へ、PR の参照として送る。
+    gitOk([
+      `--git-dir=${cloneDir()}`,
+      "push",
+      "--quiet",
+      origin,
+      `${sealed}:refs/pull/7/head`,
+    ]);
+
+    const read = await git.pullRequestCommits(FULL_NAME, 7, base);
+
+    expect(
+      read.ok ? read.commits.map((c) => [c.sha, c.parentCount]) : read,
+    ).toEqual([
+      [head, 1],
+      [sealed, 2],
+    ]);
+  });
+});
+
 describe("version", () => {
   // 偽の git。`git version` にだけ、決めた文を答える。
   function fakeVersion(text: string): Record<string, string> {

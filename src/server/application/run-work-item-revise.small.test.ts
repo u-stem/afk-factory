@@ -11,6 +11,7 @@ import type { EntryReplyDraft } from "@/server/application/ports/entry-replies";
 import type {
   GitWorkspace,
   MergeForResolution,
+  SealMergeInput,
 } from "@/server/application/ports/git-workspace";
 import type {
   LeakScanInput,
@@ -51,6 +52,8 @@ const REMOTE_HEAD = "c".repeat(40);
 const NEW_COMMIT = "d".repeat(40);
 // ファクトリーが、PR のブランチの先頭と既定のブランチの先頭を自動でマージして作ったコミット。
 const M0 = "8".repeat(40);
+// 検証を通った作業の木で、ファクトリーが作る、きれいなマージのコミット。push するのは、このコミット。
+const SEALED = "6".repeat(40);
 // 準備の fetch が返す、既定のブランチの先頭。
 const TARGET = "e".repeat(40);
 // 人が既定のブランチを PR のブランチに取り込んだ後の、PR の基点。
@@ -281,6 +284,8 @@ type Options = {
    * 省くと、印は残っていない。Error なら、git が失敗する。
    */
   markers?: readonly (readonly string[] | Error)[];
+  /** きれいなマージのコミットを作ったときの答え。Error なら、作れない。省くと、`SEALED`。 */
+  seal?: string | Error;
   /** worktree の登録を消すときに投げる例外。 */
   removeError?: Error;
   /** 失敗の後に、worktree を揃え直すときに投げる例外。 */
@@ -359,6 +364,14 @@ function setUp(options: Options = {}) {
   const mergeBases: [string, string][] = [];
   // 衝突の解消の準備で、PR のブランチの先頭と既定のブランチの先頭を合わせた呼び出し。
   const merges: [string, string][] = [];
+  // きれいなマージのコミットを作った呼び出し。
+  const seals: SealMergeInput[] = [];
+  // push、成功の書き込み、きれいなマージのコミットへの作業のフォルダの移動が起きた順。
+  const events: string[] = [];
+  // ログに残した、失敗の文。
+  const logged: string[] = [];
+  // PR の衝突の印を、付け外しした呼び出し。
+  const conflictMarks: [string, boolean][] = [];
   // 衝突の印を探した呼び出し。
   const markerReads: [string, string, string, string][] = [];
   const nextMarkers = sequence<readonly string[] | Error>(
@@ -455,8 +468,15 @@ function setUp(options: Options = {}) {
       if (merged instanceof Error) throw merged;
       return merged;
     },
+    sealMerge: async (_fullName, input) => {
+      seals.push(input);
+      const sealed = options.seal ?? SEALED;
+      if (sealed instanceof Error) throw sealed;
+      return sealed;
+    },
     restoreWorktree: async (_fullName, path, branch, sha) => {
       restores.push([path, branch, sha]);
+      if (sha === SEALED) events.push("move");
       prepareOrder.push(`restore ${sha}`);
       const failing =
         restores.length === 1
@@ -529,6 +549,7 @@ function setUp(options: Options = {}) {
         change: StatusChange,
       ) => {
         changes.push([from, to, change]);
+        if (to === "in_review") events.push("finish");
         const written = from === itemStatus && to !== options.movedBefore;
         if (written && change.run !== undefined) updates.push(change.run);
         return written;
@@ -574,6 +595,7 @@ function setUp(options: Options = {}) {
       }) => {
         pushes.push(`${fullName} ${branch} ${sha}`);
         order.push("push");
+        events.push("push");
         return options.push ?? { ok: true, detail: "" };
       },
       // 修正の実行は、PR を作らず、探さない。
@@ -643,6 +665,14 @@ function setUp(options: Options = {}) {
     status: { recordRateLimit: () => undefined },
     clock: { now: () => NOW },
     control,
+    pullRequestConflicts: {
+      set: (originRunId: string, conflicting: boolean) => {
+        conflictMarks.push([originRunId, conflicting]);
+      },
+    },
+    logError: (message: string, error: unknown) => {
+      logged.push(`${message} ${String(error)}`);
+    },
     ids: { generate: () => "nonce" },
     readProductStage: async (_git: unknown, fullName: string, sha: string) => {
       productReads.push([fullName, sha]);
@@ -691,6 +721,10 @@ function setUp(options: Options = {}) {
     sinceBase,
     mergeBases,
     merges,
+    seals,
+    events,
+    logged,
+    conflictMarks,
     markerReads,
     prepareOrder,
     stateReads,
@@ -2598,6 +2632,7 @@ describe("a revision run that resolves a conflict", () => {
         baseSha: M0,
         targetSha: TARGET,
         conflictHeadSha: REMOTE_HEAD,
+        defaultBranch: "trunk",
       });
     });
 
@@ -2705,12 +2740,15 @@ describe("a revision run that resolves a conflict", () => {
       conflictHeadSha: REMOTE_HEAD,
     };
 
-    test("does not go to the network, and does not put the worktree anywhere", async () => {
+    test("does not go to the network, and does not put the worktree anywhere before the push", async () => {
       const world = setUp({ ...MERGED_ON_TARGET, run: STOPPED });
 
       await world.start();
 
-      expect([world.syncs, world.restores]).toEqual([[], []]);
+      expect([
+        world.syncs,
+        world.restores.filter((restore) => restore[2] !== SEALED),
+      ]).toEqual([[], []]);
     });
 
     test("finds the conflicts again from the recorded head and tip", async () => {
@@ -3046,5 +3084,475 @@ describe("the conflict markers that a resolution leaves", () => {
     await world.start();
 
     expect(world.markerReads).toEqual([]);
+  });
+});
+
+describe("publishing a conflict resolution", () => {
+  // 検証と走査が通り、作業のコミットが1つある、衝突の解消の実行。
+  const RESOLVED: Options = {
+    ...MERGED_ON_TARGET,
+    commits: [[NEW_COMMIT_SIGNED]],
+    markers: [[]],
+  };
+  // 準備を終えて、公開の途中まで進んだ、衝突の解消の実行。準備が書いた値を持つ。
+  const PUBLISHING_RESOLUTION: Run = {
+    ...PUBLISHING,
+    baseSha: M0,
+    targetSha: TARGET,
+    conflictHeadSha: REMOTE_HEAD,
+  };
+
+  test("makes the clean merge commit from the verified head, the head of the pull request and the tip of the default branch", async () => {
+    const world = setUp(RESOLVED);
+
+    await world.start();
+
+    expect(world.seals).toEqual([
+      {
+        head: NEW_COMMIT,
+        previousHead: REMOTE_HEAD,
+        target: TARGET,
+        defaultBranch: "trunk",
+        branch: BRANCH,
+        at: BASE_RUN.startedAt,
+      },
+    ]);
+  });
+
+  test("names the default branch that the run merged, even when the run was copied with an old name", async () => {
+    const world = setUp({
+      ...RESOLVED,
+      run: { ...REVISION, defaultBranch: "old-name" },
+    });
+
+    await world.start();
+
+    expect(world.seals[0]?.defaultBranch).toBe("trunk");
+  });
+
+  test("pushes the merge commit, and nothing else", async () => {
+    const world = setUp(RESOLVED);
+
+    await world.start();
+
+    expect(world.pushes).toEqual([`acme/blog ${BRANCH} ${SEALED}`]);
+  });
+
+  test("never pushes the commit that the factory merged first, nor the commit of the agent", async () => {
+    const world = setUp(RESOLVED);
+
+    await world.start();
+
+    expect(
+      world.pushes.some(
+        (push) => push.includes(M0) || push.includes(NEW_COMMIT),
+      ),
+    ).toBe(false);
+  });
+
+  test("records the merge commit as the commit that the run pushed", async () => {
+    const world = setUp(RESOLVED);
+
+    await world.start();
+
+    expect(world.changes[0]?.[2].run).toEqual({
+      result: "succeeded",
+      pushedSha: SEALED,
+      finishedAt: NOW,
+    });
+  });
+
+  test("asks the leak scan about the commits of the agent, after the merge commit, and not about the merge commit", async () => {
+    const world = setUp(RESOLVED);
+
+    await world.start();
+
+    expect(world.leakScans).toEqual([
+      {
+        fullName: "acme/blog",
+        from: M0,
+        ignoreFrom: TARGET,
+        to: NEW_COMMIT,
+        signal: expect.anything(),
+      },
+    ]);
+  });
+
+  test("compares the changes of the pull request from the tip, and the added changes from the merge commit", async () => {
+    const world = setUp(RESOLVED);
+
+    await world.start();
+
+    expect(world.diffs).toEqual([
+      [TARGET, NEW_COMMIT],
+      [M0, NEW_COMMIT],
+    ]);
+  });
+
+  test("writes the record of the pull request body as it does for an ordinary revision", async () => {
+    const world = setUp(RESOLVED);
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).toContain("`test`: 通った");
+  });
+
+  test("clears the conflict mark of the pull request after the push", async () => {
+    const world = setUp(RESOLVED);
+
+    await world.start();
+
+    expect(world.conflictMarks).toEqual([["run-1", false]]);
+  });
+
+  test("moves the worktree to the merge commit only after the push and the success are written", async () => {
+    const world = setUp(RESOLVED);
+
+    await world.start();
+
+    expect(world.events).toEqual(["push", "finish", "move"]);
+  });
+
+  test("moves the worktree and the branch to the merge commit", async () => {
+    const world = setUp(RESOLVED);
+
+    await world.start();
+
+    expect(world.restores.at(-1)).toEqual([WORKTREE, BRANCH, SEALED]);
+  });
+
+  test("still succeeds when the worktree cannot be moved, and logs it", async () => {
+    const world = setUp({
+      ...RESOLVED,
+      restoreAfterFailureError: new Error("locked"),
+    });
+
+    await world.start();
+
+    expect([world.latest().result, world.logged]).toEqual([
+      "succeeded",
+      [
+        "Failed to move the worktree of run run-2 to the merge commit that it pushed: Error: locked",
+      ],
+    ]);
+  });
+
+  describe("before the push", () => {
+    test("does not move the worktree to the merge commit when the push fails", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        push: { ok: false, detail: "rejected" },
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.restores.map((restore) => restore[2]),
+        world.conflictMarks,
+      ]).toEqual(["publish_failed", [M0, M0], []]);
+    });
+
+    test("makes no merge commit when the leak scan finds a secret in the commits of the agent", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        leakScan: {
+          kind: "found",
+          findings: [{ kind: "header", rule: "rule", commit: NEW_COMMIT }],
+        },
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.seals, world.pushes]).toEqual([
+        "leak_found",
+        [],
+        [],
+      ]);
+    });
+
+    test("makes no merge commit when the leak scan cannot finish", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        leakScan: { kind: "failed", detail: "boom" },
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.seals]).toEqual([
+        "leak_scan_failed",
+        [],
+      ]);
+    });
+
+    test("makes no merge commit when the agent made a merge commit", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        leakScan: {
+          kind: "failed",
+          detail:
+            "the commits to push include a merge commit, which gitleaks does not scan",
+        },
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.seals]).toEqual([
+        "leak_scan_failed",
+        [],
+      ]);
+    });
+
+    test("makes no merge commit when a commit of the agent has no trailer", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        commits: [[{ sha: NEW_COMMIT, message: "fix: no trailer" }]],
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.seals]).toEqual([
+        "missing_trailer",
+        [],
+      ]);
+    });
+
+    test("makes no merge commit when the pull request is no longer open", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        run: PUBLISHING_RESOLUTION,
+        prStatus: { state: "closed" },
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.seals, world.pushes]).toEqual([
+        "publish_failed",
+        [],
+        [],
+      ]);
+    });
+
+    test("makes no merge commit when the branch changed after the verification", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        branchHeads: [NEW_COMMIT, "f".repeat(40)],
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.seals]).toEqual([
+        "publish_failed",
+        [],
+      ]);
+    });
+
+    test("fails with publish_failed, and pushes nothing, when the merge commit cannot be made", async () => {
+      const world = setUp({ ...RESOLVED, seal: new Error("tree differs") });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+        world.pushes,
+      ]).toEqual([
+        "publish_failed",
+        "could not make the merge commit: Error: tree differs",
+        [],
+      ]);
+    });
+
+    test("fails with publish_failed when the run has lost the default branch", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        run: { ...PUBLISHING_RESOLUTION, defaultBranch: null },
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.seals, world.pushes]).toEqual([
+        "publish_failed",
+        [],
+        [],
+      ]);
+    });
+  });
+
+  describe("the hold for a change of a CI file", () => {
+    const CI_CHANGE = [fileChange(".github/workflows/ci.yml")];
+    // コミット(H)で止めて、その後に、`approved` のコミットを承認した記録。
+    const held = (approved: string): Partial<Run> => ({
+      heldSha: NEW_COMMIT,
+      heldAt: NOW,
+      pushAllowedSha: approved,
+      pushAllowedAt: new Date(NOW.getTime() + 1000),
+    });
+
+    test("holds the commit of the agent, and makes no merge commit", async () => {
+      const world = setUp({ ...RESOLVED, addedChanges: CI_CHANGE });
+
+      await world.start();
+
+      expect([
+        world.changes[0]?.[1],
+        world.changes[0]?.[2].run,
+        world.seals,
+        world.pushes,
+      ]).toEqual([
+        "paused",
+        expect.objectContaining({ heldSha: NEW_COMMIT }),
+        [],
+        [],
+      ]);
+    });
+
+    test("does not hold a change that came with the merge of the default branch, and only the agent can add one", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        prChanges: CI_CHANGE,
+        addedChanges: [],
+      });
+
+      await world.start();
+
+      expect(world.pushes).toEqual([`acme/blog ${BRANCH} ${SEALED}`]);
+    });
+
+    test("makes the merge commit and pushes it once a person approved the held commit", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        addedChanges: CI_CHANGE,
+        run: { ...PUBLISHING_RESOLUTION, ...held(NEW_COMMIT) },
+      });
+
+      await world.start();
+
+      expect([world.seals.length, world.pushes]).toEqual([
+        1,
+        [`acme/blog ${BRANCH} ${SEALED}`],
+      ]);
+    });
+
+    test("does not take the approval of another commit for the held one", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        addedChanges: CI_CHANGE,
+        run: { ...PUBLISHING_RESOLUTION, ...held("5".repeat(40)) },
+      });
+
+      await world.start();
+
+      expect([world.changes[0]?.[1], world.seals, world.pushes]).toEqual([
+        "paused",
+        [],
+        [],
+      ]);
+    });
+
+    test("does not take the approval of the merge commit for the held one", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        addedChanges: CI_CHANGE,
+        run: { ...PUBLISHING_RESOLUTION, ...held(SEALED) },
+      });
+
+      await world.start();
+
+      expect(world.seals).toEqual([]);
+    });
+  });
+
+  describe("when it continues after the push", () => {
+    // push の後、成功を書く前に止まった。実行は公開の途中のままで、作業のフォルダは、まだ動かしていない。
+    test("makes the same merge commit again from the stored values", async () => {
+      const first = setUp(RESOLVED);
+      const resumed = setUp({ ...RESOLVED, run: PUBLISHING_RESOLUTION });
+
+      await first.start();
+      await resumed.start();
+
+      expect(resumed.seals).toEqual(first.seals);
+    });
+
+    test("pushes the same commit again, which the remote takes as nothing to do", async () => {
+      const resumed = setUp({ ...RESOLVED, run: PUBLISHING_RESOLUTION });
+
+      await resumed.start();
+
+      expect([resumed.pushes, resumed.latest().result]).toEqual([
+        [`acme/blog ${BRANCH} ${SEALED}`],
+        "succeeded",
+      ]);
+    });
+
+    test("finds a worktree that is still on the commit of the agent, and verifies it", async () => {
+      const resumed = setUp({ ...RESOLVED, run: PUBLISHING_RESOLUTION });
+
+      await resumed.start();
+
+      expect(resumed.sinceBase[0]).toEqual([M0, NEW_COMMIT]);
+    });
+  });
+
+  describe("when the request does not need a merge", () => {
+    test("pushes the verified commit itself, and makes no merge commit, for an ordinary revision", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect([world.seals, world.pushes, world.conflictMarks]).toEqual([
+        [],
+        [`acme/blog ${BRANCH} ${NEW_COMMIT}`],
+        [],
+      ]);
+    });
+
+    test("makes no merge commit when a person merged the default branch into the branch on GitHub", async () => {
+      // 人が「ブランチを最新にする」で既定のブランチを取り込んだ後の先頭に、ふつうの修正を足す。
+      const world = setUp({
+        mergeBase: MERGED,
+        recordedTips: [MERGED],
+        request: REQUEST,
+      });
+
+      await world.start();
+
+      expect([world.seals, world.pushes]).toEqual([
+        [],
+        [`acme/blog ${BRANCH} ${NEW_COMMIT}`],
+      ]);
+    });
+
+    test("makes no merge commit when the conflict was already gone", async () => {
+      const world = setUp({
+        request: CONFLICT_REQUEST,
+        prStatus: OPEN_ON_TRUNK,
+        merge: { kind: "clean" },
+        markers: [[]],
+        commits: [[NEW_COMMIT_SIGNED]],
+        replies: [[{ entry: 1, kind: "fix", body: "Done." }]],
+      });
+
+      await world.start();
+
+      expect([world.seals, world.pushes]).toEqual([
+        [],
+        [`acme/blog ${BRANCH} ${NEW_COMMIT}`],
+      ]);
+    });
+
+    test("makes the merge commit whenever the run carries the head of a resolution, whatever the request reads", async () => {
+      // 保存した `conflict_head_sha` だけが、きれいなマージのコミットを作る。依頼の中身は見ない。
+      const world = setUp({
+        ...RESOLVED,
+        request: REQUEST,
+        run: { ...PUBLISHING_RESOLUTION },
+      });
+
+      await world.start();
+
+      expect(world.seals).toHaveLength(1);
+    });
   });
 });

@@ -493,6 +493,7 @@ const runWorkItem = createRunWorkItem({
   clock: systemClock,
   cleanups: runCleanupRepository,
   control,
+  pullRequestConflicts,
   ids: uuidV7IdGenerator,
   dirs,
   // リポジトリの `.mcp.json` が、このサーバー自身の MCP の入口を指していたら、エージェントに渡さない。

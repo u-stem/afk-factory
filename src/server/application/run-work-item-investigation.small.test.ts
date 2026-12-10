@@ -384,6 +384,7 @@ function setUp(options: Options = {}) {
       },
     },
     control: createRunControl(),
+    pullRequestConflicts: { set: () => undefined },
     ids: { generate: () => NONCE },
     dirs: { runs: "/data/runs" },
     logError: (message, error) => {

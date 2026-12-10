@@ -49,7 +49,7 @@ import {
 } from "@/server/domain/change-request";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 import { reviewFlags } from "@/server/domain/review-flags";
-import { workTreeOwnerId } from "@/server/domain/run";
+import { isRevision, workTreeOwnerId } from "@/server/domain/run";
 import { toSingleLine } from "@/server/domain/untrusted-text";
 import { followsPullRequest } from "@/server/domain/work-item";
 
@@ -312,10 +312,13 @@ export async function prepareRevision(
     merge?.kind === "merged"
       ? { headSha: head, targetSha: synced.sha, conflicts: merge.conflicts }
       : null;
+  // マージしたときは、PR の取り込み先と確かめた、既定のブランチの名前も書く。きれいなマージのコミットの題に使う。
+  // PR を作った実行から写した名前は、既定のブランチが付け替えられた後では、古いことがある。
   deps.runs.update(run.id, {
     baseSha: start,
     targetSha: synced.sha,
     conflictHeadSha: resolution?.headSha ?? null,
+    ...(resolution === null ? {} : { defaultBranch: synced.defaultBranch }),
   });
   flow.workspace.current = { worktree, base: start };
   const usage = createRunUsage(deps, {
@@ -336,7 +339,8 @@ export async function prepareRevision(
   return {
     configSha: prBase,
     base: start,
-    defaultBranch: run.defaultBranch,
+    defaultBranch:
+      resolution === null ? run.defaultBranch : synced.defaultBranch,
     worktree,
     config,
     extension: pinnedExtension(run),
@@ -529,6 +533,8 @@ async function publishRevision(
     );
   }
   await ensureVerifiedBranch(context, verified);
+  // 衝突の解消の実行は、承認と確かめがすべて済んだ今、検証した木で、きれいなマージのコミットを作る。push するのは、そのコミットだけである。
+  const toPush = await commitToPush(context, verified.head);
   const flags = reviewFlags(
     changes,
     verified.config.protectedPaths,
@@ -539,9 +545,13 @@ async function publishRevision(
   const pushed = await deps.pullRequests.push({
     fullName: run.repository,
     branch: run.branch,
-    sha: verified.head,
+    sha: toPush,
   });
   if (!pushed.ok) throw new RunFailure("publish_failed", pushed.detail);
+  // push したので、PR は、もう衝突していない。GitHub は、push の直後は計算を終えず、`unknown` を答えるので、待たずに印を外す。
+  if (context.resolution !== null && isRevision(run)) {
+    deps.pullRequestConflicts.set(run.originRunId, false);
+  }
   const record = factoryRecord(context, verified, flags);
   // 書き換えられなくても、push は済んでいるので、成功にして確認待ちへ戻し、そのことだけを残す。
   const rewritten = await deps.pullRequests.rewriteBody({
@@ -556,7 +566,8 @@ async function publishRevision(
   const succeeded: RunChanges = {
     result: "succeeded",
     // GitHub のコメントの受け取りが、PR の先頭と照らす、ファクトリーが最後に push したコミット。
-    pushedSha: verified.head,
+    // 衝突の解消の実行は、検証したコミットではなく、きれいなマージのコミットである。
+    pushedSha: toPush,
     finishedAt,
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
   };
@@ -575,6 +586,61 @@ async function publishRevision(
       ...succeeded,
       failureDetail: [...notes, "work item moved before review"].join("\n\n"),
     });
+  }
+  if (toPush !== verified.head) await moveToPushed(context, toPush);
+}
+
+// push するコミットを決める。衝突の解消の実行は、検証したコミット(H)の木で、きれいなマージのコミット(M)を作る。
+// 第1の親は準備が実行に書いた PR の先頭、第2の親は既定のブランチの先頭である。題と作者は、エージェントの文を含まない。
+// 日時は、実行を始めた時刻で決める。やり直しても、同じコミットになる。木が H と同じことは、作るときに確かめる。
+// 衝突の解消の実行でなければ、検証したコミットのまま。人が GitHub で「ブランチを最新にする」で入れたマージは、ここを通らない。
+async function commitToPush(
+  context: RunContext,
+  head: string,
+): Promise<string> {
+  const { deps, run, resolution, defaultBranch } = context;
+  if (resolution === null) return head;
+  if (defaultBranch === null) {
+    throw new RunFailure(
+      "publish_failed",
+      "the conflict resolution run does not know the default branch that it merged",
+    );
+  }
+  try {
+    return await deps.git.sealMerge(run.repository, {
+      head,
+      previousHead: resolution.headSha,
+      target: resolution.targetSha,
+      defaultBranch,
+      branch: run.branch,
+      at: run.startedAt,
+    });
+  } catch (error) {
+    context.stop.check();
+    throw new RunFailure(
+      "publish_failed",
+      `could not make the merge commit: ${String(error)}`,
+    );
+  }
+}
+
+// push したきれいなマージのコミットへ、作業のフォルダとブランチを動かす。成功を書いた後に行い、できなくても、実行は成功のままにする。
+// 書く前に動かすと、止まったときに、ブランチが範囲の起点の子孫でなくなり、再開が履歴の書き換えとみなすため。
+// 動かせなくても、次の修正の実行の準備が、origin の PR のブランチの先頭へ、作業のフォルダを揃える。
+async function moveToPushed(context: RunContext, sha: string): Promise<void> {
+  const { deps, run } = context;
+  try {
+    await deps.git.restoreWorktree(
+      run.repository,
+      context.worktree,
+      run.branch,
+      sha,
+    );
+  } catch (error) {
+    deps.logError(
+      `Failed to move the worktree of run ${run.id} to the merge commit that it pushed:`,
+      error,
+    );
   }
 }
 

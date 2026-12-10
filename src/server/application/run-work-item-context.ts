@@ -31,6 +31,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type { RunControl, RunStop } from "@/server/application/run-control";
 import type {
   MergedExtensions,
@@ -73,6 +74,8 @@ export type RunWorkItemDeps = {
   readonly cleanups: Pick<RunCleanupRepository, "schedule" | "take">;
   /** 実行の流れを、一時停止と中止で止める。 */
   readonly control: Pick<RunControl, "begin">;
+  /** 衝突の解消を push した後に、PR の衝突の印を外す。GitHub が計算を終えるのを待たずに、確認待ちの項目の知らせを消すため。 */
+  readonly pullRequestConflicts: Pick<PullRequestConflicts, "set">;
   /** 区切りの名前に付ける、推測できない値を作る。 */
   readonly ids: IdGenerator;
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
