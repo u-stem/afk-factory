@@ -13,7 +13,7 @@ import type {
   LeakScanInput,
   LeakScanResult,
 } from "@/server/application/ports/leak-scanner";
-import type { PullRequestState } from "@/server/application/ports/pull-request-host";
+import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
 import type {
   Run,
@@ -269,7 +269,7 @@ type Options = {
   links?: Readonly<Record<string, readonly string[]>>;
   /** 着手のコミットから先頭までの差分。省くと、`addedChanges`。 */
   prChanges?: readonly TreeChange[];
-  prState?: PullRequestState | undefined;
+  prStatus?: PullRequestStatus | undefined;
   push?: { ok: boolean; detail: string };
   leakScan?: LeakScanResult<CommitLeakFinding>;
   pushTarget?: PushTargetOutcome;
@@ -486,7 +486,10 @@ function setUp(options: Options = {}) {
         rewritten.push({ number, body: rewrite(PR_BODY) });
         return options.rewrite ?? { ok: true, detail: "" };
       },
-      state: async () => ("prState" in options ? options.prState : "open"),
+      state: async (): Promise<PullRequestStatus | undefined> =>
+        "prStatus" in options
+          ? options.prStatus
+          : { state: "open", mergeable: "mergeable" },
     },
     changeRequests: {
       findByRunId: () =>
@@ -1408,11 +1411,19 @@ describe("a revision run", () => {
         { push: { ok: false, detail: "rejected" } },
         "publish_failed",
       ],
-      ["the pull request is merged", { prState: "merged" }, "publish_failed"],
-      ["the pull request is closed", { prState: "closed" }, "publish_failed"],
+      [
+        "the pull request is merged",
+        { prStatus: { state: "merged" } },
+        "publish_failed",
+      ],
+      [
+        "the pull request is closed",
+        { prStatus: { state: "closed" } },
+        "publish_failed",
+      ],
       [
         "the pull request cannot be read",
-        { prState: undefined },
+        { prStatus: undefined },
         "publish_failed",
       ],
       [
@@ -1440,7 +1451,7 @@ describe("a revision run", () => {
       ["the branch is gone from origin", { remoteHead: null }],
       ["the agent makes no commit", { commits: [[]] }],
       ["the push is rejected", { push: { ok: false, detail: "rejected" } }],
-      ["the pull request is closed", { prState: "closed" }],
+      ["the pull request is closed", { prStatus: { state: "closed" } }],
       ["the budget runs out", { outcomes: [stopped("budget_exceeded")] }],
     ])(
       "returns the work item to review, not to failed, when %s",

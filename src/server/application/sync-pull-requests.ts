@@ -1,6 +1,9 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
-import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
+import type {
+  PullRequestHost,
+  PullRequestMergeable,
+} from "@/server/application/ports/pull-request-host";
 import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type {
   InReviewRun,
@@ -10,6 +13,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import type { RunControl } from "@/server/application/run-control";
 import { workTreePath } from "@/server/application/run-paths";
@@ -34,6 +38,8 @@ type SyncPullRequestsDeps = {
   /** 初期設定の PR がマージされた後に呼ぶ。設定のファイルを待っていた作業項目に、次の間隔を待たずに着手するため。 */
   readonly onMayStart: () => void;
   readonly pullRequests: Pick<PullRequestHost, "state">;
+  /** 衝突している PR の印の置き場。確認待ちの項目の PR を読むたびに、付け外しする。 */
+  readonly conflicts: Pick<PullRequestConflicts, "set" | "retain">;
   readonly git: Pick<GitWorkspace, "pullRequestCommits" | "removeWorktree">;
   /** 複製に触る git を、ほかの git(着手の確かめ、片付け)と1つずつ流す錠。 */
   readonly gitTurn: <T>(task: () => Promise<T>) => Promise<T>;
@@ -68,6 +74,11 @@ type SyncPullRequestsDeps = {
  * 完了か中止にした時刻を、終わった時刻として書く。PR が閉じた時刻ではなく、取り込んだ時刻である。
  * 開いている PR と、読めなかった PR の作業項目は変えない。読めなかった PR は、次の回にまた読む。
  * 削除の印を付けた作業項目の PR も読む。PR は GitHub に残っていて、項目は 30 日の間は元に戻せるため。
+ * 確認待ちの項目の開いている PR が、取り込み先のブランチと衝突していれば印を付け、していなければ外す(`conflicts`)。
+ * GitHub が計算を終えていない間(`unknown`)と、読めなかったときは、前の値のままにする。push の直後に印を外さないため。
+ * 印は、PR を作った実行に付ける。PR を閉じてやり直した項目は、新しい実行の PR を読むので、閉じた PR の印は引き継がない。
+ * 修正の実行が動いている間も、同じ PR の印は残す。修正では衝突が解けないため。この間は、付け外しはしない。
+ * 回の終わりに、PR が終わった項目と、確認待ちでも修正の最中でもなくなった項目と、PR が替わった項目の印を外す。
  *
  * @param deps ports と、git の順番待ちと、実行の場所の置き場。
  * @returns 確認待ちと、修正の実行が動いている項目の実行を順に調べ、終わるまで待つ関数。
@@ -77,12 +88,14 @@ export function createSyncPullRequests(
 ): SyncPullRequests {
   return async () => {
     const seen = new Set<string>();
+    // 衝突の印を残す、PR を作った実行。この回に PR を見て、終わっていないもの(読めなかったものと、修正の最中のものを含む)。
+    const retained = new Set<string>();
     for (const run of deps.runs.listInReview()) {
       // 新しい順に並ぶので、作業項目ごとに最新の実行だけを見る。
       // 前の実行の PR は、閉じてからやり直したものなので、今の状態を決めない。
       if (seen.has(run.workItemId)) continue;
       seen.add(run.workItemId);
-      await syncRun(deps, run, undefined);
+      if (await syncRun(deps, run, undefined)) retained.add(run.id);
     }
     for (const revision of deps.runs.listRevising()) {
       if (seen.has(revision.workItemId)) continue;
@@ -90,12 +103,16 @@ export function createSyncPullRequests(
       // PR の結果は、PR を作った実行に残す。修正の実行は、PR と worktree をその実行から写している。
       const origin = deps.runs.findById(workTreeOwnerId(revision));
       if (origin === undefined) continue;
-      await syncRun(
+      // 修正では衝突が解けないので、同じ PR の印は、修正の間も残す。ここでは付け外しせず、残すだけにする。
+      const open = await syncRun(
         deps,
         { ...origin, workItemKind: revision.workItemKind },
         revision,
       );
+      if (open) retained.add(origin.id);
     }
+    // PR が終わったか替わった項目と、確認待ちにも修正の最中にもない項目の印を外す。
+    deps.conflicts.retain(retained);
   };
 }
 
@@ -112,15 +129,43 @@ function canceledRevision(now: Date): RunChanges {
 }
 
 // `run` は PR を作った実行。`revision` は、項目が進行中か一時停止のときに動いている、修正の実行。
+// PR がまだ終わっていないか、読めなかったときは true を返す。PR がないか、終わっているときは false を返す。
 async function syncRun(
   deps: SyncPullRequestsDeps,
   run: InReviewRun,
   revision: RevisingRun | undefined,
-): Promise<void> {
+): Promise<boolean> {
   const { prNumber } = run;
-  if (prNumber === null) return;
-  const state = await deps.pullRequests.state(run.repository, prNumber);
-  if (state !== "merged" && state !== "closed") return;
+  if (prNumber === null) return false;
+  const status = await deps.pullRequests.state(run.repository, prNumber);
+  // 修正の実行だけが動いている項目は、確認待ちに戻るまで印を持たない。
+  if (revision === undefined && status?.state === "open") {
+    markConflict(deps.conflicts, run.id, status.mergeable);
+  }
+  if (status === undefined || status.state === "open") return true;
+  await finishEndedRun(deps, run, revision, prNumber, status.state);
+  return false;
+}
+
+// 開いている PR の衝突の有無を、印に写す。
+// GitHub は、push の直後などに、計算を終えるまで `unknown` を返す。そのときは、前の値のままにする。
+function markConflict(
+  conflicts: SyncPullRequestsDeps["conflicts"],
+  originRunId: string,
+  mergeable: PullRequestMergeable,
+): void {
+  if (mergeable === "unknown") return;
+  conflicts.set(originRunId, mergeable === "conflicting");
+}
+
+// 終わった PR を、作業項目の完了か中止に取り込み、worktree を片付ける。
+async function finishEndedRun(
+  deps: SyncPullRequestsDeps,
+  run: InReviewRun,
+  revision: RevisingRun | undefined,
+  prNumber: number,
+  state: "merged" | "closed",
+): Promise<void> {
   // push の途中は止められない。ここで書くと、push した後に、項目を完了にして実行を中止にする。確認待ちへ戻った後の回に扱う。
   if (revision !== undefined && !deps.control.canStop(revision.id)) return;
   const merged = state === "merged";

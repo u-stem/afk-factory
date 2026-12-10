@@ -328,6 +328,7 @@ describe("GET /api/work-items", () => {
             run: null,
             startBlocker: null,
             changeRequestQueued: false,
+            pullRequestConflicting: false,
             effectiveRepository: null,
           },
         ],
@@ -355,6 +356,7 @@ describe("GET /api/work-items", () => {
             run: null,
             startBlocker: null,
             changeRequestQueued: false,
+            pullRequestConflicting: false,
             repository: null,
           },
         ],
@@ -397,6 +399,7 @@ describe("GET /api/work-items", () => {
             },
             startBlocker: null,
             changeRequestQueued: false,
+            pullRequestConflicting: false,
             effectiveRepository: "acme/blog",
           },
         ],
@@ -438,6 +441,7 @@ describe("GET /api/work-items", () => {
             },
             startBlocker: null,
             changeRequestQueued: false,
+            pullRequestConflicting: false,
             repository: "acme/blog",
           },
         ],
@@ -467,6 +471,7 @@ describe("GET /api/work-items", () => {
             startBlocker: null,
             effectiveRepository: "acme/blog",
             changeRequestQueued: true,
+            pullRequestConflicting: false,
           },
         ],
         doneCount: 0,
@@ -480,6 +485,41 @@ describe("GET /api/work-items", () => {
       body: {
         items: [{ changeRequestQueued: true, run: { originRunId: "run-0" } }],
       },
+    });
+  });
+
+  test("tells that the pull request of a row in the list conflicts", async () => {
+    const useCases = fakeUseCases({
+      listWorkItems: () => ({
+        items: [
+          {
+            id: ID,
+            source: "ui",
+            number: 12,
+            title: "Add a work item",
+            kind: "feature",
+            status: "in_review",
+            position: 0,
+            createdAt: CREATED_AT,
+            effectiveProductId: null,
+            finishedAt: null,
+            repository: "acme/blog",
+            run: RUNNING_RUN,
+            startBlocker: null,
+            effectiveRepository: "acme/blog",
+            changeRequestQueued: false,
+            pullRequestConflicting: true,
+          },
+        ],
+        doneCount: 0,
+        doneCountByProduct: new Map(),
+      }),
+    });
+
+    const result = await send(useCases, "/api/work-items");
+
+    expect(result).toMatchObject({
+      body: { items: [{ pullRequestConflicting: true }] },
     });
   });
 
@@ -502,6 +542,7 @@ describe("GET /api/work-items", () => {
             run: null,
             startBlocker: "no_product",
             changeRequestQueued: false,
+            pullRequestConflicting: false,
             effectiveRepository: null,
           },
         ],
@@ -561,6 +602,7 @@ describe("GET /api/work-items/done", () => {
               run: null,
               startBlocker: null,
               changeRequestQueued: false,
+              pullRequestConflicting: false,
             },
           ],
           hasMore: true,
@@ -592,6 +634,7 @@ describe("GET /api/work-items/done", () => {
             run: null,
             startBlocker: null,
             changeRequestQueued: false,
+            pullRequestConflicting: false,
           },
         ],
         hasMore: true,
@@ -663,6 +706,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
+        pullRequestConflicting: false,
         changeRequest: null,
         status: "todo",
         position: 4,
@@ -692,6 +736,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntake: null,
         commentIntakeResumesAt: null,
         confirmRunId: null,
+        pullRequestConflicting: false,
         changeRequest: null,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
@@ -719,6 +764,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: "run-9",
+        pullRequestConflicting: false,
         changeRequest: null,
         status: "reported",
         position: 4,
@@ -756,6 +802,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntake: "active",
         commentIntakeResumesAtMs: UPDATED_AT.getTime(),
         confirmRunId: null,
+        pullRequestConflicting: false,
         changeRequest: null,
       }),
     });
@@ -765,6 +812,40 @@ describe("GET /api/work-items/:id", () => {
     expect(result).toMatchObject({
       body: { commentIntakeResumesAt: "2026-12-01T10:30:00.456Z" },
     });
+  });
+
+  test("tells that the pull request of the item conflicts", async () => {
+    const useCases = fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        source: "ui",
+        number: 1,
+        title: "Add a work item",
+        kind: "bug",
+        description: "",
+        status: "in_review",
+        position: 0,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        productId: null,
+        effectiveProductId: null,
+        repository: null,
+        effectiveRepository: null,
+        startBlocker: null,
+        configIssues: null,
+        extensionIssues: null,
+        canceledMidRun: false,
+        commentIntake: null,
+        commentIntakeResumesAtMs: null,
+        confirmRunId: null,
+        pullRequestConflicting: true,
+        changeRequest: null,
+      }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result).toMatchObject({ body: { pullRequestConflicting: true } });
   });
 
   test("returns the effective product, not the raw one", async () => {
@@ -791,6 +872,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
+        pullRequestConflicting: false,
         changeRequest: null,
       }),
     });
@@ -824,6 +906,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
+        pullRequestConflicting: false,
         changeRequest: null,
       }),
     });
@@ -866,6 +949,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
+        pullRequestConflicting: false,
         changeRequest: null,
       }),
     });
@@ -914,6 +998,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
+        pullRequestConflicting: false,
         changeRequest: null,
       }),
     });
@@ -4814,6 +4899,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
+        pullRequestConflicting: false,
         changeRequest: {
           entries: [
             {
@@ -4890,6 +4976,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
+        pullRequestConflicting: false,
         changeRequest: {
           entries: [
             {

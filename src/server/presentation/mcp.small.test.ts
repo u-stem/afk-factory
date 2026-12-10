@@ -47,6 +47,7 @@ const SUMMARY: ListedWorkItem = {
   startBlocker: "no_product",
   effectiveRepository: null,
   changeRequestQueued: false,
+  pullRequestConflicting: false,
 };
 
 const DETAIL: WorkItemDetail = {
@@ -67,6 +68,7 @@ const DETAIL: WorkItemDetail = {
   commentIntake: null,
   commentIntakeResumesAtMs: null,
   confirmRunId: null,
+  pullRequestConflicting: false,
   changeRequest: null,
   status: "todo",
   position: 4,
@@ -201,6 +203,12 @@ const FACTORY: Factory = {
     {
       key: "change_request:run-4",
       kind: "change_request_declined",
+      workItemId: ID,
+      title: "Add a work item",
+    },
+    {
+      key: "pull_request_conflicting:run-5",
+      kind: "pull_request_conflicting",
       workItemId: ID,
       title: "Add a work item",
     },

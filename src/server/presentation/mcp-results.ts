@@ -173,6 +173,12 @@ const attention = z.discriminatedUnion("kind", [
   }),
   z.object({
     key: z.string(),
+    kind: z.literal("pull_request_conflicting"),
+    workItemId: z.string(),
+    title: z.string(),
+  }),
+  z.object({
+    key: z.string(),
     kind: z.literal("investigation_reported"),
     workItemId: z.string(),
     title: z.string(),

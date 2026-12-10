@@ -33,6 +33,10 @@ import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
+import {
+  createPullRequestConflicts,
+  type PullRequestConflicts,
+} from "@/server/application/pull-request-conflicts";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
@@ -88,6 +92,9 @@ let pullRequestState: "open" | "closed";
 let closeSucceeds: boolean;
 let closedPullRequests: number[];
 
+// PR が衝突している項目の印。取り込みが付け外しするものを、テストが直に付け外しする。
+let pullRequestConflicts: PullRequestConflicts;
+
 // 偽の GitHub に、作るよう頼まれたリポジトリの引数と、ひな形を push した先。実物の gh と git には出ない。
 let createdRepositories: { created: string[]; templates: string[] };
 
@@ -138,6 +145,7 @@ beforeEach(() => {
   pullRequestState = "open";
   closeSucceeds = true;
   closedPullRequests = [];
+  pullRequestConflicts = createPullRequestConflicts();
   createdRepositories = { created: [], templates: [] };
   const repository = createSqliteWorkItemRepository(db);
   const productRepository = createSqliteProductRepository(db);
@@ -207,6 +215,7 @@ beforeEach(() => {
       products: productRepository,
       changeRequests: changeRequestRepository,
       blocks,
+      conflicts: pullRequestConflicts,
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
       repository,
@@ -219,6 +228,7 @@ beforeEach(() => {
       changeRequests: changeRequestRepository,
       blocks,
       holds: createCommentIntakeHolds(),
+      conflicts: pullRequestConflicts,
       backoff: createCommentIntakeBackoff(),
       clock: systemClock,
     }),
@@ -342,6 +352,7 @@ beforeEach(() => {
       runs: runRepository,
       changeRequests: createSqliteChangeRequestRepository(db),
       posts: createSqliteReplyPostStore(db),
+      conflicts: pullRequestConflicts,
       control,
       finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
       workItems: repository,
@@ -389,7 +400,10 @@ beforeEach(() => {
       workItems: repository,
       runs: runRepository,
       pullRequests: {
-        state: async () => pullRequestState,
+        state: async () =>
+          pullRequestState === "open"
+            ? { state: "open", mergeable: "mergeable" }
+            : { state: "closed" },
         close: async ({ number }) => {
           if (!closeSucceeds) {
             return { ok: false, detail: "gh failed", unconfirmed: false };
@@ -579,6 +593,7 @@ describe("assembled API", () => {
             repository: null,
             startBlocker: "no_product",
             changeRequestQueued: false,
+            pullRequestConflicting: false,
           },
         ],
         doneCount: 0,
@@ -601,6 +616,7 @@ describe("assembled API", () => {
         commentIntake: null,
         commentIntakeResumesAt: null,
         confirmRunId: null,
+        pullRequestConflicting: false,
         changeRequest: null,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
@@ -1565,6 +1581,7 @@ describe("assembled factory API", () => {
       canceledMidRun: true,
       commentIntake: null,
       commentIntakeResumesAt: null,
+      pullRequestConflicting: false,
     });
   });
 
@@ -2192,6 +2209,122 @@ describe("assembled revision run API", () => {
 
     expect(await get(`/api/work-items/${id}`)).toMatchObject({
       status: "in_review",
+    });
+  });
+});
+
+describe("assembled pull request conflict API", () => {
+  // 作業項目を足し、PR を作った実行を持つ確認待ちにする。
+  async function addInReviewItem(): Promise<string> {
+    const id = await addItem();
+    const runs = createSqliteRunRepository(db);
+    runs.add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: "run-1",
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: new Date("2026-12-04T09:00:00.000Z"),
+    });
+    runs.update("run-1", {
+      result: "succeeded",
+      prNumber: 7,
+      prUrl: "https://github.com/acme/web/pull/7",
+    });
+    db.update(workItems)
+      .set({ status: "in_review" })
+      .where(eq(workItems.id, id))
+      .run();
+    return id;
+  }
+
+  test("tells the detail that the pull request conflicts", async () => {
+    const id = await addInReviewItem();
+    pullRequestConflicts.set("run-1", true);
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      pullRequestConflicting: true,
+    });
+  });
+
+  test("tells the row of the list that the pull request conflicts", async () => {
+    const id = await addInReviewItem();
+    pullRequestConflicts.set("run-1", true);
+
+    expect(await get("/api/work-items")).toMatchObject({
+      items: [{ id, pullRequestConflicting: true }],
+    });
+  });
+
+  test("tells the factory of the item that needs a person", async () => {
+    const id = await addInReviewItem();
+    pullRequestConflicts.set("run-1", true);
+
+    expect(await get("/api/factory")).toMatchObject({
+      attention: [
+        {
+          key: "pull_request_conflicting:run-1",
+          kind: "pull_request_conflicting",
+          workItemId: id,
+        },
+      ],
+    });
+  });
+
+  describe("after the pull request was closed and made again", () => {
+    // 閉じた PR の実行(run-1)に印が付いたまま、同じ項目の新しい実行(run-2)が PR を作って確認待ちにいる。
+    async function addRetriedItem(): Promise<string> {
+      const id = await addInReviewItem();
+      const runs = createSqliteRunRepository(db);
+      runs.add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: "run-2",
+        workItemId: id,
+        attempt: 2,
+        repository: "acme/web",
+        branch: "feature/afk-2",
+        startedAt: new Date("2026-12-04T10:00:00.000Z"),
+      });
+      runs.update("run-2", {
+        result: "succeeded",
+        prNumber: 9,
+        prUrl: "https://github.com/acme/web/pull/9",
+      });
+      pullRequestConflicts.set("run-1", true);
+      return id;
+    }
+
+    test("does not tell the detail of the old mark", async () => {
+      const id = await addRetriedItem();
+
+      expect(await get(`/api/work-items/${id}`)).toMatchObject({
+        pullRequestConflicting: false,
+      });
+    });
+
+    test("does not tell the row of the list of the old mark", async () => {
+      const id = await addRetriedItem();
+
+      expect(await get("/api/work-items")).toMatchObject({
+        items: [{ id, pullRequestConflicting: false }],
+      });
+    });
+
+    test("does not tell the factory of the old mark", async () => {
+      await addRetriedItem();
+
+      expect(await get("/api/factory")).toMatchObject({ attention: [] });
+    });
+  });
+
+  test("tells nothing while the pull request does not conflict", async () => {
+    const id = await addInReviewItem();
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      pullRequestConflicting: false,
     });
   });
 });

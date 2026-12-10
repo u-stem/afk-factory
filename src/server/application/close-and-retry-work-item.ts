@@ -109,7 +109,8 @@ export function createCloseAndRetryWorkItem(deps: {
     const { prNumber } = origin;
     if (prNumber !== input.prNumber) return PR_CHANGED;
 
-    const state = await deps.pullRequests.state(origin.repository, prNumber);
+    const state = (await deps.pullRequests.state(origin.repository, prNumber))
+      ?.state;
     // 閉じ済みとマージ済みを、成功とみなさない。画面が読み直し、取り込みの普通の流れに任せる。
     if (state === "merged" || state === "closed") return CONFLICT;
     // 読めないときは、開いているか分からない。閉じずに、失敗として返す。

@@ -471,6 +471,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
     startBlocker: item.startBlocker,
     // 実行を始めていない修正依頼があるか。内容は、一覧には載せない。
     changeRequestQueued: item.changeRequestQueued,
+    // 確認待ちの項目の PR が、既定のブランチと衝突しているか。MCP の入口には出さない。
+    pullRequestConflicting: item.pullRequestConflicting,
   };
 }
 
@@ -497,6 +499,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     commentIntakeResumesAt: isoOfMsOrNull(item.commentIntakeResumesAtMs),
     // 確認待ちの調査を完了にできるときの、人が見る結果の実行の ID。できなければ null。画面が、「完了にする」を出すかと、送る実行の ID に使う。MCP の入口には出さない。
     confirmRunId: item.confirmRunId,
+    // 確認待ちの項目の PR が、既定のブランチと衝突しているか。画面と CLI が、直し方を出す。MCP の入口には出さない。
+    pullRequestConflicting: item.pullRequestConflicting,
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null

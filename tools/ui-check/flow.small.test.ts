@@ -6,6 +6,7 @@ const ITEM = {
   id: "s1",
   status: "running",
   startBlocker: null,
+  pullRequestConflicting: false,
   run: { phase: "implementing", prNumber: null },
 };
 
@@ -30,6 +31,11 @@ describe("unmetExpectations", () => {
       "start blocker",
       { status: "running", startBlocker: "missing_config" },
       "S1: start blocker is none, want missing_config",
+    ],
+    [
+      "conflict mark",
+      { status: "running", pullRequestConflicting: true },
+      "S1: conflict mark is false, want true",
     ],
   ] as const)("says what differs (%s)", (_case, want, message) => {
     expect(

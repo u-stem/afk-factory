@@ -69,7 +69,12 @@ export function isReportEntry(item: {
 export function detailEntryOf(
   item: Pick<
     WorkItemSummary,
-    "kind" | "status" | "run" | "startBlocker" | "changeRequestQueued"
+    | "kind"
+    | "status"
+    | "run"
+    | "startBlocker"
+    | "changeRequestQueued"
+    | "pullRequestConflicting"
   >,
 ): DetailTab {
   if (hasStallReason(item)) return "runs";

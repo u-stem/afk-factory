@@ -6,7 +6,8 @@ import { z } from "zod";
 
 import type {
   PullRequestHost,
-  PullRequestState,
+  PullRequestMergeable,
+  PullRequestStatus,
 } from "@/server/application/ports/pull-request-host";
 import { isFullName } from "@/server/domain/repository-name";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
@@ -44,11 +45,20 @@ const listSchema = z.array(
 // `gh pr view --json body` の出力。
 const bodySchema = z.object({ body: z.string() });
 
-// `gh pr view --json state` の出力。gh 2.106.0 は `OPEN`、`MERGED`、`CLOSED` のどれかを返す。
-const stateSchema = z.object({ state: z.enum(["OPEN", "MERGED", "CLOSED"]) });
+// `gh pr view --json state,mergeable` の出力。gh 2.106.0 の `state` は `OPEN`、`MERGED`、`CLOSED` のどれか。
+// `mergeable` は、開いている PR のときだけ読む。
+// マージ済みと閉じ済みの読み取りを、`null` や文字列でない値で巻き込まないよう、型を決めずに受ける。
+const stateSchema = z.object({
+  state: z.enum(["OPEN", "MERGED", "CLOSED"]),
+  mergeable: z.unknown().optional(),
+});
 
-const STATES: Readonly<Record<"OPEN" | "MERGED" | "CLOSED", PullRequestState>> =
-  { OPEN: "open", MERGED: "merged", CLOSED: "closed" };
+// 開いている PR の `mergeable`。
+// 文字列でないか、知らない語か、なければ、衝突の有無が分からないものとして扱う。
+function mergeableOf(value: unknown): PullRequestMergeable {
+  if (value === "MERGEABLE") return "mergeable";
+  return value === "CONFLICTING" ? "conflicting" : "unknown";
+}
 
 // 失敗の理由に入れる標準エラーの最大の文字数。エラーは末尾に出ることが多いので、末尾を残す。
 const MAX_STDERR_LENGTH = 2000;
@@ -126,10 +136,16 @@ function parseBody(stdout: string): string | undefined {
   }
 }
 
-function parseState(stdout: string): PullRequestState | undefined {
+// 状態が読めれば、`mergeable` の有無や型に関わらず答える。
+// 開いている PR の `mergeable` が読めなければ、`unknown` にする(開いていることは確かなため)。
+function parseState(stdout: string): PullRequestStatus | undefined {
   try {
     const parsed = stateSchema.safeParse(JSON.parse(stdout));
-    return parsed.success ? STATES[parsed.data.state] : undefined;
+    if (!parsed.success) return undefined;
+    const { state, mergeable } = parsed.data;
+    if (state === "MERGED") return { state: "merged" };
+    if (state === "CLOSED") return { state: "closed" };
+    return { state: "open", mergeable: mergeableOf(mergeable) };
   } catch {
     return undefined;
   }
@@ -399,7 +415,7 @@ export function createGhPullRequests(options: {
         "-R",
         fullName,
         "--json",
-        "state",
+        "state,mergeable",
       ]);
       return outcome?.exitCode === 0 ? parseState(outcome.stdout) : undefined;
     },

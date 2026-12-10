@@ -88,6 +88,8 @@ function setUp(
     readonly finishedCounts?: ReadonlyMap<string | null, number>;
     /** 実行を始めていない修正依頼がある作業項目の ID。 */
     readonly queuedItemIds?: readonly string[];
+    /** PR が衝突している印を持つ、PR を作った実行の ID。 */
+    readonly conflictingRunIds?: readonly string[];
   } = {},
 ) {
   const runQueries: (readonly string[])[] = [];
@@ -132,6 +134,9 @@ function setUp(
         })),
     },
     blocks,
+    conflicts: {
+      has: (id) => options.conflictingRunIds?.includes(id) ?? false,
+    },
   });
   return Object.assign(listWorkItems, { runQueries });
 }
@@ -171,6 +176,7 @@ describe("createListWorkItems", () => {
         effectiveRepository: null,
         startBlocker: null,
         changeRequestQueued: false,
+        pullRequestConflicting: false,
       },
     ]);
   });
@@ -332,5 +338,94 @@ describe("createListWorkItems", () => {
     expect(
       listWorkItems().items.map((item) => item.changeRequestQueued),
     ).toEqual([false, true]);
+  });
+
+  test("marks an item in review whose pull request conflicts", () => {
+    const listWorkItems = setUp(
+      [
+        { ...SUMMARY, id: "id-1", status: "in_review" },
+        { ...SUMMARY, id: "id-2", number: 2, status: "in_review" },
+      ],
+      {
+        runs: new Map([
+          ["id-1", RUN],
+          ["id-2", { ...RUN, id: "run-2", workItemId: "id-2" }],
+        ]),
+        conflictingRunIds: ["run-2"],
+      },
+    );
+
+    expect(
+      listWorkItems().items.map((item) => item.pullRequestConflicting),
+    ).toEqual([false, true]);
+  });
+
+  test("marks an item in review by the run that made the pull request when a revision run is the latest", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "in_review" }], {
+      runs: new Map([["id-1", { ...RUN, id: "run-2", originRunId: "run-1" }]]),
+      conflictingRunIds: ["run-1"],
+    });
+
+    expect(
+      listWorkItems().items.map((item) => item.pullRequestConflicting),
+    ).toEqual([true]);
+  });
+
+  test("does not mark an item whose pull request was closed and made again", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "in_review" }], {
+      runs: new Map([["id-1", { ...RUN, id: "run-3" }]]),
+      conflictingRunIds: ["run-1"],
+    });
+
+    expect(
+      listWorkItems().items.map((item) => item.pullRequestConflicting),
+    ).toEqual([false]);
+  });
+
+  test("does not mark an item in review that has no run", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "in_review" }], {
+      conflictingRunIds: ["run-1"],
+    });
+
+    expect(
+      listWorkItems().items.map((item) => item.pullRequestConflicting),
+    ).toEqual([false]);
+  });
+
+  test("does not mark a reported investigation, which shares the section of the items in review", () => {
+    const listWorkItems = setUp(
+      [
+        { ...SUMMARY, id: "id-1", status: "in_review" },
+        {
+          ...SUMMARY,
+          id: "id-2",
+          number: 2,
+          kind: "investigation",
+          status: "reported",
+        },
+      ],
+      {
+        runs: new Map([
+          ["id-1", RUN],
+          ["id-2", { ...RUN, id: "run-2", workItemId: "id-2" }],
+        ]),
+        conflictingRunIds: ["run-1", "run-2"],
+      },
+    );
+
+    expect(
+      listWorkItems().items.map((item) => item.pullRequestConflicting),
+    ).toEqual([true, false]);
+  });
+
+  test("does not mark an item that left review while its conflict mark remains", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "running" }], {
+      runs: new Map([["id-1", RUN]]),
+      conflictingRunIds: ["run-1"],
+    });
+
+    expect(
+      listWorkItems().items.map((item) => item.pullRequestConflicting),
+    ).toEqual([false]);
   });
 });

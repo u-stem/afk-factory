@@ -965,18 +965,19 @@
 
 ### 人の出番になるもの
 
-| 種類                      | 当たるとき                                                                                   | `key`                                |
-| ------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `start_blocked`           | 最後の着手の前の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まった          | `idle:<理由>`                        |
-| `review_backlog`          | PR の確認待ちが上限に達して、着手を控えている                                                | `idle:review_backlog`                |
-| `decision_needed`         | CI のファイルの変更で一時停止した項目が、人の承認を待っている                                | `paused:<実行の ID>`                 |
-| `repeated_failure`        | 直近に終わった2回の実行が、同じ失敗の種類で続けて失敗した                                    | `failures:<新しい実行の ID>`         |
-| `change_request_failed`   | 確認待ちの項目の、最新の実行が、失敗した修正の実行である                                     | `change_request:<実行の ID>`         |
-| `change_request_answered` | 確認待ちの項目の、最新の実行が、すべての中身に答えただけで終えた修正の実行である             | `change_request:<実行の ID>`         |
-| `change_request_declined` | 確認待ちの項目の、最新の実行が、直さないと決めた中身がある、答えだけで終えた修正の実行である | `change_request:<実行の ID>`         |
-| `comment_intake_paused`   | 確認待ちの項目の、GitHub のコメントの受け取りを、上限のために止めている                      | `comment_intake:<実行の ID>`         |
-| `reply_held`              | 確認待ちの項目の、最新の修正の実行の、GitHub への返信のうち、止めたものがある                | `reply_held:<実行の ID>`             |
-| `investigation_reported`  | 調査の項目が、確認待ちである                                                                 | `investigation_reported:<実行の ID>` |
+| 種類                       | 当たるとき                                                                                        | `key`                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `start_blocked`            | 最後の着手の前の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まった               | `idle:<理由>`                          |
+| `review_backlog`           | PR の確認待ちが上限に達して、着手を控えている                                                     | `idle:review_backlog`                  |
+| `decision_needed`          | CI のファイルの変更で一時停止した項目が、人の承認を待っている                                     | `paused:<実行の ID>`                   |
+| `repeated_failure`         | 直近に終わった2回の実行が、同じ失敗の種類で続けて失敗した                                         | `failures:<新しい実行の ID>`           |
+| `change_request_failed`    | PR の確認待ちの項目の、最新の実行が、失敗した修正の実行である                                     | `change_request:<実行の ID>`           |
+| `change_request_answered`  | PR の確認待ちの項目の、最新の実行が、すべての中身に答えただけで終えた修正の実行である             | `change_request:<実行の ID>`           |
+| `change_request_declined`  | PR の確認待ちの項目の、最新の実行が、直さないと決めた中身がある、答えだけで終えた修正の実行である | `change_request:<実行の ID>`           |
+| `comment_intake_paused`    | PR の確認待ちの項目の、GitHub のコメントの受け取りを、上限のために止めている                      | `comment_intake:<実行の ID>`           |
+| `reply_held`               | PR の確認待ちの項目の、最新の修正の実行の、GitHub への返信のうち、止めたものがある                | `reply_held:<実行の ID>`               |
+| `pull_request_conflicting` | PR の確認待ちの項目の PR が、既定のブランチと衝突している                                         | `pull_request_conflicting:<実行の ID>` |
+| `investigation_reported`   | 調査の項目が、確認待ちである                                                                      | `investigation_reported:<実行の ID>`   |
 
 - `start_blocked` の理由は、`classifyIdleReason` が `person` に振り分けるものである
   - 着手しない理由は、自動進行が切れていれば `auto_run_off` になる
@@ -1059,6 +1060,22 @@
 - `reply_held` の対象は、PR の確認待ちの項目だけで、状態の API を読むたびに調べる
   - 止めた返信の全文は、ファクトリーの画面と CLI で読める
   - 止めた理由の区分だけが、記録に残る
+- `pull_request_conflicting` の対象は、次の2つを満たす PR である
+  - 項目が PR の確認待ちで、初期設定の項目も含む
+    - 調査の項目は、PR を持たないので、対象にならない
+  - PR の取り込みが、衝突の印を付けている
+    - 印の付け外しは、[pipeline.md](./pipeline.md) の「確認待ちの終わり」にある
+- `pull_request_conflicting` は、印が付いている間、現れ続ける
+  - 次の PR の取り込みが印を外すと、現れなくなる
+  - 項目が PR の確認待ちを離れても、現れなくなる
+    - 修正の実行が同じ PR を直している間は、印が残る
+    - PR の確認待ちに戻ると、すぐ同じ `key` で現れる
+  - `key` は、PR を作った実行の ID である
+    - 印も、PR を作った実行に付く
+    - PR を閉じてやり直すと、新しい `key` になり、閉じた PR の印は掛からない
+- `pull_request_conflicting` には、項目の名前を添える
+- `pull_request_conflicting` の対象は、状態の API を読むたびに調べる
+  - 対象は PR の確認待ちの項目だけで、数が少ないため
 - 直近に終わった実行は、メモリに持ち、実行が終わるまで読み直さない
   - 実装は `src/server/application/recent-finished-runs.ts` にある
   - 状態の API を画面が `LIVE_POLLING_INTERVAL_MS` ごとに読んでも、実行の表を調べないため

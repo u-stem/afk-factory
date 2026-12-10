@@ -15,7 +15,7 @@ import { join } from "node:path";
 
 import type {
   PullRequestHost,
-  PullRequestState,
+  PullRequestStatus,
 } from "@/server/application/ports/pull-request-host";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
 
@@ -928,32 +928,73 @@ describe("rewriteBody", () => {
 });
 
 describe("state", () => {
-  test.each<[string, PullRequestState]>([
-    ["OPEN", "open"],
-    ["MERGED", "merged"],
-    ["CLOSED", "closed"],
-  ])("reads the state %s", async (printed, expected) => {
-    const gh = fakeGh(`echo '{"state":"${printed}"}'`);
+  test.each<[string, PullRequestStatus]>([
+    ["MERGEABLE", { state: "open", mergeable: "mergeable" }],
+    ["CONFLICTING", { state: "open", mergeable: "conflicting" }],
+    ["UNKNOWN", { state: "open", mergeable: "unknown" }],
+    ["SOMETHING_NEW", { state: "open", mergeable: "unknown" }],
+  ])("reads an open pull request that is %s", async (printed, expected) => {
+    const gh = fakeGh(`echo '{"state":"OPEN","mergeable":"${printed}"}'`);
 
-    expect(await host({ command: gh }).state(FULL_NAME, 42)).toBe(expected);
+    expect(await host({ command: gh }).state(FULL_NAME, 42)).toEqual(expected);
   });
 
-  test("asks gh for the state of the numbered pull request", async () => {
-    await host({ command: fakeGh(`echo '{"state":"OPEN"}'`) }).state(
-      FULL_NAME,
-      42,
-    );
+  test.each<[string, PullRequestStatus]>([
+    ["MERGED", { state: "merged" }],
+    ["CLOSED", { state: "closed" }],
+  ])("reads the state %s", async (printed, expected) => {
+    const gh = fakeGh(`echo '{"state":"${printed}","mergeable":"UNKNOWN"}'`);
+
+    expect(await host({ command: gh }).state(FULL_NAME, 42)).toEqual(expected);
+  });
+
+  test.each<[string, string, PullRequestStatus]>([
+    ["MERGED", "", { state: "merged" }],
+    ["CLOSED", "", { state: "closed" }],
+    ["MERGED", `,"mergeable":null`, { state: "merged" }],
+    ["CLOSED", `,"mergeable":1`, { state: "closed" }],
+  ])(
+    "reads %s even when the mergeable field is odd (%s)",
+    async (printed, field, expected) => {
+      const gh = fakeGh(`echo '{"state":"${printed}"${field}}'`);
+
+      expect(await host({ command: gh }).state(FULL_NAME, 42)).toEqual(
+        expected,
+      );
+    },
+  );
+
+  test.each([
+    ["missing", ""],
+    ["null", `,"mergeable":null`],
+    ["not a string", `,"mergeable":1`],
+  ])(
+    "reads an open pull request as unknown when the mergeable field is %s",
+    async (_case, field) => {
+      const gh = fakeGh(`echo '{"state":"OPEN"${field}}'`);
+
+      expect(await host({ command: gh }).state(FULL_NAME, 42)).toEqual({
+        state: "open",
+        mergeable: "unknown",
+      });
+    },
+  );
+
+  test("asks gh for the state and the mergeability of the numbered pull request", async () => {
+    await host({
+      command: fakeGh(`echo '{"state":"OPEN","mergeable":"MERGEABLE"}'`),
+    }).state(FULL_NAME, 42);
 
     expect(recorded("args")).toBe(
-      "pr\nview\n42\n-R\nacme/blog\n--json\nstate\n",
+      "pr\nview\n42\n-R\nacme/blog\n--json\nstate,mergeable\n",
     );
   });
 
   test.each([
     ["not JSON", "echo 'not json'"],
-    ["an unknown state", `echo '{"state":"DRAFT"}'`],
-    ["a missing state", `echo '{}'`],
-    ["a failing gh", `echo '{"state":"OPEN"}'\nexit 1`],
+    ["an unknown state", `echo '{"state":"DRAFT","mergeable":"MERGEABLE"}'`],
+    ["a missing state", `echo '{"mergeable":"MERGEABLE"}'`],
+    ["a failing gh", `echo '{"state":"OPEN","mergeable":"MERGEABLE"}'\nexit 1`],
   ])("reads nothing from %s", async (_case, body) => {
     expect(
       await host({ command: fakeGh(body) }).state(FULL_NAME, 42),

@@ -4,7 +4,10 @@ import type {
   BranchCommit,
   PullRequestCommits,
 } from "@/server/application/ports/git-workspace";
-import type { PullRequestState } from "@/server/application/ports/pull-request-host";
+import type {
+  PullRequestMergeable,
+  PullRequestStatus,
+} from "@/server/application/ports/pull-request-host";
 import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
 import type {
   InReviewRun,
@@ -13,9 +16,12 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
+import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import { COMMIT_TRAILER } from "@/server/domain/run";
 import type { WorkItemStatus } from "@/server/domain/work-item";
+
+type PullRequestState = PullRequestStatus["state"];
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
 const SYNCED_AT = new Date("2026-12-04T09:00:00.000Z");
@@ -121,6 +127,10 @@ type Options = {
   active?: boolean;
   /** PR の番号ごとの状態。ない番号は読めない。 */
   states?: Readonly<Record<number, PullRequestState>>;
+  /** 開いている PR の番号ごとの、衝突の有無。ない番号は衝突していない。 */
+  mergeables?: Readonly<Record<number, PullRequestMergeable>>;
+  /** 取り込みの前から、衝突の印が付いている、PR を作った実行の ID。 */
+  marked?: readonly string[];
   removeWorktree?: () => Promise<void>;
   /** 作業項目を完了にできたか。省くとできる。 */
   finished?: boolean;
@@ -139,7 +149,12 @@ function setUp(options: Options = {}) {
   const calls: string[] = [];
   const config: string[] = [];
   const stopped: string[] = [];
+  const conflicts = createPullRequestConflicts();
+  for (const runId of options.marked ?? []) {
+    conflicts.set(runId, true);
+  }
   const sync = createSyncPullRequests({
+    conflicts,
     runs: {
       listInReview: () => options.runs ?? [run("run-1", "item-1", 7)],
       listRevising: () => options.revising ?? [],
@@ -166,7 +181,11 @@ function setUp(options: Options = {}) {
     pullRequests: {
       state: async (_fullName, number) => {
         read.push(number);
-        return options.states?.[number];
+        const state = options.states?.[number];
+        if (state === undefined) return undefined;
+        return state === "open"
+          ? { state, mergeable: options.mergeables?.[number] ?? "mergeable" }
+          : { state };
       },
     },
     git: {
@@ -219,6 +238,7 @@ function setUp(options: Options = {}) {
     calls,
     config,
     stopped,
+    conflicts,
   };
 }
 
@@ -509,6 +529,159 @@ describe("createSyncPullRequests", () => {
     expect(errors).toEqual([new Error(message)]);
   });
 
+  describe("the conflict mark of an item in review", () => {
+    test("marks an item whose open pull request conflicts", async () => {
+      const { sync, conflicts } = setUp({
+        states: { 7: "open" },
+        mergeables: { 7: "conflicting" },
+      });
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(true);
+    });
+
+    test("unmarks an item whose open pull request is mergeable again", async () => {
+      const { sync, conflicts } = setUp({
+        states: { 7: "open" },
+        mergeables: { 7: "mergeable" },
+        marked: ["run-1"],
+      });
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(false);
+    });
+
+    test("keeps the mark of an item while GitHub has not computed the conflict", async () => {
+      const { sync, conflicts } = setUp({
+        states: { 7: "open" },
+        mergeables: { 7: "unknown" },
+        marked: ["run-1"],
+      });
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(true);
+    });
+
+    test("does not mark an item while GitHub has not computed the conflict", async () => {
+      const { sync, conflicts } = setUp({
+        states: { 7: "open" },
+        mergeables: { 7: "unknown" },
+      });
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(false);
+    });
+
+    test("keeps the mark of an item whose pull request cannot be read", async () => {
+      const { sync, conflicts } = setUp({ states: {}, marked: ["run-1"] });
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(true);
+    });
+
+    test("does not mark an item whose pull request cannot be read", async () => {
+      const { sync, conflicts } = setUp({ states: {} });
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(false);
+    });
+
+    test.each(["merged", "closed"] satisfies PullRequestState[])(
+      "drops the mark of an item whose pull request is %s",
+      async (state) => {
+        const { sync, conflicts } = setUp({
+          states: { 7: state },
+          marked: ["run-1"],
+        });
+
+        await sync();
+
+        expect(conflicts.has("run-1")).toBe(false);
+      },
+    );
+
+    test("drops the mark of an item that has left review", async () => {
+      const { sync, conflicts } = setUp({
+        states: { 7: "open" },
+        marked: ["run-9"],
+      });
+
+      await sync();
+
+      expect(conflicts.has("run-9")).toBe(false);
+    });
+
+    test("drops the mark of an item whose run has no pull request", async () => {
+      const { sync, conflicts } = setUp({
+        runs: [run("run-1", "item-1", null)],
+        marked: ["run-1"],
+      });
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(false);
+    });
+
+    test("marks an item by its latest run only", async () => {
+      const { sync, conflicts } = setUp({
+        runs: [run("run-3", "item-1", 9), run("run-1", "item-1", 7)],
+        states: { 7: "open", 9: "open" },
+        mergeables: { 7: "conflicting", 9: "mergeable" },
+      });
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(false);
+    });
+
+    test("drops the mark of the pull request that was closed and made again", async () => {
+      const { sync, conflicts } = setUp({
+        runs: [run("run-3", "item-1", 9)],
+        states: { 9: "open" },
+        mergeables: { 9: "mergeable" },
+        marked: ["run-1"],
+      });
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(false);
+    });
+
+    test("does not carry the mark of the closed pull request over to the new one", async () => {
+      const { sync, conflicts } = setUp({
+        runs: [run("run-3", "item-1", 9)],
+        states: { 9: "open" },
+        mergeables: { 9: "unknown" },
+        marked: ["run-1"],
+      });
+
+      await sync();
+
+      expect(conflicts.has("run-3")).toBe(false);
+    });
+
+    test("marks each item on its own", async () => {
+      const { sync, conflicts } = setUp({
+        runs: [run("run-2", "item-2", 8), run("run-1", "item-1", 7)],
+        states: { 7: "open", 8: "open" },
+        mergeables: { 8: "conflicting" },
+      });
+
+      await sync();
+
+      expect([conflicts.has("run-1"), conflicts.has("run-2")]).toEqual([
+        false,
+        true,
+      ]);
+    });
+  });
+
   describe("a revision run that is running or paused", () => {
     const ORIGIN = run("run-1", "item-1", 7);
     const RUNNING = revision("run-2", ORIGIN);
@@ -743,6 +916,96 @@ describe("createSyncPullRequests", () => {
       await sync();
 
       expect(read).toEqual([7]);
+    });
+
+    test("does not mark an item that is only revising", async () => {
+      const { sync, conflicts } = revising(RUNNING, {
+        states: { 7: "open" },
+        mergeables: { 7: "conflicting" },
+      });
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(false);
+    });
+
+    test("keeps the mark of an item that is only revising", async () => {
+      const { sync, conflicts } = revising(RUNNING, {
+        states: { 7: "open" },
+        marked: ["run-1"],
+      });
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(true);
+    });
+
+    test("does not unmark an item that is only revising", async () => {
+      const { sync, conflicts } = revising(RUNNING, {
+        states: { 7: "open" },
+        mergeables: { 7: "mergeable" },
+        marked: ["run-1"],
+      });
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(true);
+    });
+
+    test("keeps the mark of an item that is only revising while its pull request cannot be read", async () => {
+      const { sync, conflicts } = revising(RUNNING, {
+        states: {},
+        marked: ["run-1"],
+      });
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(true);
+    });
+
+    test.each(["merged", "closed"] satisfies PullRequestState[])(
+      "drops the mark of an item that is only revising when its pull request is %s",
+      async (state) => {
+        const { sync, conflicts } = revising(RUNNING, {
+          states: { 7: state },
+          marked: ["run-1"],
+        });
+
+        await sync();
+
+        expect(conflicts.has("run-1")).toBe(false);
+      },
+    );
+
+    test("drops the mark of an item that is only revising when its pull request cannot be finished yet", async () => {
+      const { sync, conflicts } = revising(RUNNING, {
+        states: { 7: "merged" },
+        critical: true,
+        marked: ["run-1"],
+      });
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(false);
+    });
+
+    test("keeps the mark of an item that is revised and back in review while GitHub has not computed the conflict", async () => {
+      const options: Options = {
+        runs: [],
+        revising: [RUNNING],
+        byId: { "run-1": ORIGIN, "run-2": RUNNING },
+        states: { 7: "open" },
+        marked: ["run-1"],
+      };
+      const { sync, conflicts } = setUp(options);
+      await sync();
+      options.runs = [ORIGIN];
+      options.revising = [];
+      options.mergeables = { 7: "unknown" };
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(true);
     });
   });
 });

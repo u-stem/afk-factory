@@ -78,6 +78,33 @@ describe("rowNote", () => {
       "PR #12 · 修正待ち",
     ],
     [
+      "that the pull request conflicts after the pull request",
+      summary({
+        status: "in_review",
+        pullRequestConflicting: true,
+        run: runSummary({
+          result: "succeeded",
+          prNumber: 12,
+          prUrl: "https://github.com/acme/web/pull/12",
+        }),
+      }),
+      "PR #12 · 衝突しています",
+    ],
+    [
+      "the result of a reported investigation",
+      summary({ kind: "investigation", status: "reported" }),
+      "調査の結果が出ました",
+    ],
+    [
+      "the result, not a conflict, of a reported investigation that carries a conflict mark",
+      summary({
+        kind: "investigation",
+        status: "reported",
+        pullRequestConflicting: true,
+      }),
+      "調査の結果が出ました",
+    ],
+    [
       "the failure of a failed item",
       summary({
         status: "failed",

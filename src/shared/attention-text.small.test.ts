@@ -119,6 +119,17 @@ describe("attentionText", () => {
       "ログインを直す",
     ],
     [
+      "a pull request that conflicts with the default branch",
+      {
+        key: "a",
+        kind: "pull_request_conflicting",
+        workItemId: "w",
+        title: "ログインを直す",
+      },
+      "PR が既定のブランチと衝突しています",
+      "ログインを直す",
+    ],
+    [
       "an investigation that waits for the result to be confirmed",
       {
         key: "a",
@@ -146,6 +157,7 @@ describe("ATTENTION_CONDITIONS", () => {
       "change_request_declined",
       "comment_intake_paused",
       "reply_held",
+      "pull_request_conflicting",
       "investigation_reported",
     ]);
   });

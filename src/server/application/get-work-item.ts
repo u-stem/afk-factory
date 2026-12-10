@@ -7,6 +7,7 @@ import type { ProductRepository } from "@/server/application/ports/product-repos
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type { ChangeRequestEntry } from "@/server/domain/change-request";
@@ -50,6 +51,11 @@ export type WorkItemDetail = WorkItem & {
    * 確認待ちの調査だけが持つ。画面は、この ID を完了にする操作に添える。MCP の入口には出さない。
    */
   readonly confirmRunId: string | null;
+  /**
+   * PR の確認待ちの項目の PR が、既定のブランチと衝突しているか。調査の項目は、PR を持たないので、常に偽。
+   * 画面と CLI が、マージできないことと、直し方を出すのに使う。MCP の入口には出さない(人の出番の `pull_request_conflicting` で知らせる)。
+   */
+  readonly pullRequestConflicting: boolean;
 };
 
 export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
@@ -57,7 +63,7 @@ export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
 /**
  * 作業項目を1件返すユースケースを作る。
  *
- * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、修正依頼の保存先と、着手できない印の置き場と、受け取りを止めている印の置き場と、問い合わせを控える時刻の置き場と、時刻。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
+ * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、修正依頼の保存先と、着手できない印の置き場と、受け取りを止めている印の置き場と、PR の衝突の印の置き場と、問い合わせを控える時刻の置き場と、時刻。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
  *   実行の保存先は、進行中か一時停止から中止したかを決めるのに使う。
  *   修正依頼の保存先は、並んでいる依頼を読むのに使う。
  * @returns ID の作業項目の全体に実際に使うリポジトリと着手できない理由と設定のファイルの形が合わない場所と受け取りの状態と受け取りを再開する時刻を足して返し、なければ `undefined` を返す関数。
@@ -73,6 +79,8 @@ export function createGetWorkItem(deps: {
   readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
   /** 先頭が違うために、受け取りを止めている項目の印。 */
   readonly holds: Pick<CommentIntakeHolds, "holdOf">;
+  /** PR が既定のブランチと衝突している、PR を作った実行の印。 */
+  readonly conflicts: Pick<PullRequestConflicts, "has">;
   /** 問い合わせの回数の上限に当たったために、問い合わせを控えている時刻。 */
   readonly backoff: Pick<CommentIntakeBackoff, "untilMs">;
   readonly clock: Clock;
@@ -115,6 +123,12 @@ export function createGetWorkItem(deps: {
       commentIntake,
       commentIntakeResumesAtMs,
       confirmRunId: confirmableRunId({ item, latestRun }) ?? null,
+      // 印は取り込みの回の終わりにしか外れないので、確認待ちを離れた項目の印は読まない。
+      // 印は PR を作った実行に付く。PR を閉じてやり直した項目は、閉じた PR の印を読まない。
+      pullRequestConflicting:
+        item.status === "in_review" &&
+        latestRun !== undefined &&
+        deps.conflicts.has(latestRun.id),
     };
   };
 }

@@ -148,6 +148,8 @@ type Options = {
   pausedRuns?: readonly Run[];
   /** 返信を止めた依頼。 */
   heldReplies?: readonly HeldRequest[];
+  /** PR が衝突している印を持つ作業項目の ID。 */
+  conflicting?: readonly string[];
   /** 項目がないか、消えているとき。 */
   noItem?: boolean;
   /** 実行の流れが動いているとき。 */
@@ -223,6 +225,7 @@ function setUp(options: Options = {}) {
         marksOf(options.started ?? [], originRunId),
     },
     posts: { listHeld: () => options.heldReplies ?? [] },
+    conflicts: { has: (id) => options.conflicting?.includes(id) ?? false },
     finishedRuns: { recent: () => options.finished ?? [] },
     workItems: {
       findById: (id) =>
@@ -555,6 +558,115 @@ describe("createGetFactory", () => {
       const { getFactory } = setUp({
         inReviewRuns: [{ ...IN_REVIEW, workItemKind: "setup" }],
         started: AUTOMATED,
+      });
+
+      expect((await getFactory()).attention).toEqual([]);
+    });
+  });
+
+  describe("a pull request that conflicts with the default branch", () => {
+    const IN_REVIEW: InReviewRun = {
+      ...RUNNING,
+      id: "run-0",
+      result: "succeeded",
+      prNumber: 7,
+      workItemKind: "feature",
+    };
+
+    test("lists an item in review whose pull request conflicts", async () => {
+      const { getFactory } = setUp({
+        inReviewRuns: [IN_REVIEW],
+        conflicting: ["run-0"],
+      });
+
+      expect((await getFactory()).attention).toEqual([
+        {
+          key: "pull_request_conflicting:run-0",
+          kind: "pull_request_conflicting",
+          workItemId: "item-1",
+          title: "Title of item-1",
+        },
+      ]);
+    });
+
+    test("lists nothing for an item whose pull request does not conflict", async () => {
+      const { getFactory } = setUp({ inReviewRuns: [IN_REVIEW] });
+
+      expect((await getFactory()).attention).toEqual([]);
+    });
+
+    test("lists nothing for a conflict mark of an item that left review", async () => {
+      const { getFactory } = setUp({ conflicting: ["run-0"] });
+
+      expect((await getFactory()).attention).toEqual([]);
+    });
+
+    test("lists an item of the setup kind", async () => {
+      const { getFactory } = setUp({
+        inReviewRuns: [{ ...IN_REVIEW, workItemKind: "setup" }],
+        conflicting: ["run-0"],
+      });
+
+      expect(
+        (await getFactory()).attention.map((attention) => attention.kind),
+      ).toEqual(["pull_request_conflicting"]);
+    });
+
+    test("lists no conflict for a reported investigation, which waits in the same section", async () => {
+      const reported: Run = {
+        ...RUNNING,
+        id: "run-reported",
+        result: "succeeded",
+      };
+      const { getFactory } = setUp({
+        reportedRuns: [reported],
+        conflicting: ["run-reported"],
+      });
+
+      expect(
+        (await getFactory()).attention.map((attention) => attention.kind),
+      ).toEqual(["investigation_reported"]);
+    });
+
+    test("lists the conflict of a pull request next to a reported investigation", async () => {
+      const reported: Run = {
+        ...RUNNING,
+        id: "run-reported",
+        workItemId: "item-2",
+        result: "succeeded",
+      };
+      const { getFactory } = setUp({
+        inReviewRuns: [IN_REVIEW],
+        reportedRuns: [reported],
+        conflicting: ["run-0"],
+      });
+
+      expect(
+        (await getFactory()).attention.map((attention) => attention.kind),
+      ).toEqual(["pull_request_conflicting", "investigation_reported"]);
+    });
+
+    test("keys the entry by the latest run of the item and lists the item once", async () => {
+      const { getFactory } = setUp({
+        inReviewRuns: [
+          { ...IN_REVIEW, id: "run-1" },
+          { ...IN_REVIEW, id: "run-0" },
+        ],
+        conflicting: ["run-1"],
+      });
+
+      expect(
+        (await getFactory()).attention.map((attention) => attention.key),
+      ).toEqual(["pull_request_conflicting:run-1"]);
+    });
+
+    test("lists nothing for the mark of a pull request that was closed and made again", async () => {
+      const { getFactory } = setUp({
+        inReviewRuns: [
+          { ...IN_REVIEW, id: "run-1" },
+          { ...IN_REVIEW, id: "run-0" },
+        ],
+        conflicting: ["run-0"],
       });
 
       expect((await getFactory()).attention).toEqual([]);

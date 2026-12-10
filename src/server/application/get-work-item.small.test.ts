@@ -138,6 +138,7 @@ const QUEUED_REQUEST: ChangeRequest = {
 // `mark` は、着手の確かめが項目に付けた印。`latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。
 // `queued` は、項目に並んでいる修正依頼。`newer` は、最新の実行より新しい、修正の実行。
 // `intake` は、GitHub のコメントの受け取りを決める、実行を始めた依頼(新しい順)と、先頭が違うための止めの印。
+// `conflictingRunIds` は、PR が衝突している印を持つ、PR を作った実行の ID。
 function setUp(
   stored: WorkItem,
   mark?: Mark,
@@ -152,6 +153,8 @@ function setUp(
     report?: InvestigationReport;
     /** GitHub への問い合わせを控える時刻(ミリ秒)。 */
     backoffUntilMs?: number;
+    /** PR が衝突している印を持つ、PR を作った実行の ID。 */
+    conflictingRunIds?: readonly string[];
   } = {},
 ) {
   const repository: WorkItemRepository = {
@@ -214,6 +217,7 @@ function setUp(
     },
     blocks,
     holds: { holdOf: () => intake.hold ?? null },
+    conflicts: { has: (id) => intake.conflictingRunIds?.includes(id) ?? false },
     backoff: { untilMs: () => intake.backoffUntilMs ?? 0 },
     clock: { now: () => NOW },
   });
@@ -236,6 +240,7 @@ describe("createGetWorkItem", () => {
       commentIntakeResumesAtMs: null,
       confirmRunId: null,
       changeRequest: null,
+      pullRequestConflicting: false,
     });
   });
 
@@ -656,5 +661,87 @@ describe("an investigation", () => {
     );
 
     expect(getWorkItem("id-1")?.commentIntake).toBeNull();
+  });
+
+  test("has no conflict mark even when the run id carries one", () => {
+    const getWorkItem = setUp(REPORTED, undefined, "succeeded", undefined, [], {
+      report: REPORT,
+      conflictingRunIds: [RUN.id],
+    });
+
+    expect(getWorkItem("id-1")?.pullRequestConflicting).toBe(false);
+  });
+});
+
+describe("pullRequestConflicting", () => {
+  test("is true for an item in review whose pull request conflicts", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "in_review" },
+      undefined,
+      "succeeded",
+      undefined,
+      [],
+      { conflictingRunIds: ["run-1"] },
+    );
+
+    expect(getWorkItem("id-1")?.pullRequestConflicting).toBe(true);
+  });
+
+  test("is true when a revision run is newer than the run that made the pull request", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "in_review" },
+      undefined,
+      "succeeded",
+      undefined,
+      [{ ...RUN, id: "run-2", originRunId: "run-1", result: "succeeded" }],
+      { conflictingRunIds: ["run-1"] },
+    );
+
+    expect(getWorkItem("id-1")?.pullRequestConflicting).toBe(true);
+  });
+
+  test("is false for the pull request that was closed and made again", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "in_review" },
+      undefined,
+      "succeeded",
+      undefined,
+      [],
+      { conflictingRunIds: ["run-0"] },
+    );
+
+    expect(getWorkItem("id-1")?.pullRequestConflicting).toBe(false);
+  });
+
+  test("is false for an item in review that has no run", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "in_review" },
+      undefined,
+      null,
+      undefined,
+      [],
+      { conflictingRunIds: ["run-1"] },
+    );
+
+    expect(getWorkItem("id-1")?.pullRequestConflicting).toBe(false);
+  });
+
+  test("is false for an item in review whose pull request does not conflict", () => {
+    const getWorkItem = setUp({ ...ITEM, status: "in_review" });
+
+    expect(getWorkItem("id-1")?.pullRequestConflicting).toBe(false);
+  });
+
+  test("is false for an item that left review while its conflict mark remains", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "running" },
+      undefined,
+      "succeeded",
+      undefined,
+      [],
+      { conflictingRunIds: ["run-1"] },
+    );
+
+    expect(getWorkItem("id-1")?.pullRequestConflicting).toBe(false);
   });
 });

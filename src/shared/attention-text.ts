@@ -1,4 +1,5 @@
 import type { Factory } from "@/shared/api-types";
+import { PULL_REQUEST_CONFLICT_TITLE } from "@/shared/pull-request-conflict-text";
 import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
 import { INVESTIGATION_REPORTED_TEXT } from "@/shared/run-labels";
 import {
@@ -20,7 +21,7 @@ export type AttentionEntry = Factory["attention"][number];
  * 人の出番の種類ごとに、通知する場面を説明する文。設定の画面の通知のページが並べる。
  *
  * 種類の一覧から導いた型(`AttentionEntry["kind"]`)で受けるので、サーバーが人の出番の種類を足すと、ここに文を足すまで型検査が通らない。
- * 並びは、サーバーが集める順(着手、確認待ち、判断、失敗、修正依頼の失敗、修正依頼への答え、修正依頼の見送り、コメントの受け取りの停止、返信の停止、調査の結果)である。
+ * 並びは、サーバーが集める順(着手、確認待ち、判断、失敗、修正依頼の失敗、修正依頼への答え、修正依頼の見送り、コメントの受け取りの停止、返信の停止、PR の衝突、調査の結果)である。
  */
 export const ATTENTION_CONDITIONS = {
   start_blocked:
@@ -33,6 +34,8 @@ export const ATTENTION_CONDITIONS = {
   change_request_declined: "修正依頼の、直さないと決めたものがあるとき",
   comment_intake_paused: "GitHub のコメントの受け取りを止めたとき",
   reply_held: "GitHub への返信を止めたとき",
+  pull_request_conflicting:
+    "確認待ちの PR が、既定のブランチと衝突しているとき",
   investigation_reported: "調査の結果が出て、確認待ちになったとき",
 } as const satisfies Record<AttentionEntry["kind"], string>;
 
@@ -62,6 +65,7 @@ const REPLY_HELD_TITLE = "GitHub への返信を止めました";
  * 修正依頼に対応できなかったときと、答えたときと、見送ったときの本文は、項目の名前にする。その実行が、その項目のものであるため。
  * GitHub のコメントの受け取りを止めたときの本文も、項目の名前にする。止めたのが、その項目の PR であるため。
  * GitHub への返信を止めたときの本文も、項目の名前にする。返信が、その項目の PR へのものであるため。
+ * PR が衝突しているときの本文も、項目の名前にする。衝突しているのが、その項目の PR であるため。題は、詳細の知らせと同じ文にする。
  * 調査の結果が出たときの本文も、項目の名前にする。結果の文は、エージェントが書いたものなので、通知に出さない。
  *
  * @param entry 人の出番の1件。
@@ -96,6 +100,8 @@ export function attentionText(entry: AttentionEntry): AttentionText {
       return { title: COMMENT_INTAKE_PAUSED_TITLE, body: entry.title };
     case "reply_held":
       return { title: REPLY_HELD_TITLE, body: entry.title };
+    case "pull_request_conflicting":
+      return { title: PULL_REQUEST_CONFLICT_TITLE, body: entry.title };
     case "investigation_reported":
       return { title: INVESTIGATION_REPORTED_TEXT, body: entry.title };
   }

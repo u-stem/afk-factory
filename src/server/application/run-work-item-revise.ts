@@ -315,7 +315,8 @@ async function publishRevision(
         );
   const links = await ciLinks(context);
   await checkBeforePush(context, verified.head, ciFilePaths(added, links));
-  const state = await deps.pullRequests.state(run.repository, prNumber);
+  const state = (await deps.pullRequests.state(run.repository, prNumber))
+    ?.state;
   context.stop.check();
   if (state !== "open") {
     throw new RunFailure(

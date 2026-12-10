@@ -22,6 +22,7 @@ import { createListRuns } from "@/server/application/list-runs";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
+import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -78,6 +79,7 @@ beforeEach(async () => {
     onSaved: () => {},
     onMayStart: () => {},
   });
+  const pullRequestConflicts = createPullRequestConflicts();
   const app = createMcp({
     addWorkItem: createAddMcpWorkItem({
       add: addWorkItem,
@@ -91,6 +93,7 @@ beforeEach(async () => {
       products: productRepository,
       changeRequests: createSqliteChangeRequestRepository(db),
       blocks,
+      conflicts: pullRequestConflicts,
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
       repository,
@@ -103,6 +106,7 @@ beforeEach(async () => {
       changeRequests: createSqliteChangeRequestRepository(db),
       blocks,
       holds: createCommentIntakeHolds(),
+      conflicts: pullRequestConflicts,
       backoff: createCommentIntakeBackoff(),
       clock: systemClock,
     }),
@@ -179,6 +183,7 @@ beforeEach(async () => {
       runs: runRepository,
       changeRequests: createSqliteChangeRequestRepository(db),
       posts: createSqliteReplyPostStore(db),
+      conflicts: pullRequestConflicts,
       control,
       finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
       workItems: repository,

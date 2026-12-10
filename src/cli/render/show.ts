@@ -6,6 +6,7 @@ import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { formatDateTime } from "@/shared/date-format";
 import { formatMinutes, formatUsd } from "@/shared/duration";
+import { pullRequestConflictNotice } from "@/shared/pull-request-conflict-text";
 import { replyPostLine } from "@/shared/reply-post-text";
 import {
   commentIntakeNotice,
@@ -102,6 +103,7 @@ function attributes(
             startBlocker: detail.startBlocker,
             run: run ?? null,
             changeRequestQueued: detail.changeRequest !== null,
+            pullRequestConflicting: detail.pullRequestConflicting,
           },
           env,
         );
@@ -225,6 +227,21 @@ function commentIntakeLines(detail: Detail, env: RenderEnv): string[] {
     env.now,
     env.timeZone,
   );
+  if (notice === undefined) return [];
+  return [
+    env.style.bold(notice.title),
+    `  ${env.style.dim(notice.detail)}`,
+    "",
+  ];
+}
+
+/**
+ * PR が既定のブランチと衝突しているときの節。何が起きていて、どう直すかを出す。
+ *
+ * 確認待ちでないときと、衝突していないときは、何も出さない。画面の詳細の知らせと同じ文である。
+ */
+function pullRequestConflictLines(detail: Detail, env: RenderEnv): string[] {
+  const notice = pullRequestConflictNotice(detail);
   if (notice === undefined) return [];
   return [
     env.style.bold(notice.title),
@@ -494,6 +511,7 @@ export function renderDetail(
     ...bordered(detail.description, "説明はありません。", env),
     "",
     ...commentIntakeLines(detail, env),
+    ...pullRequestConflictLines(detail, env),
     ...changeRequestLines(detail, env),
     ...resultLines(detail, runs, env),
   ];

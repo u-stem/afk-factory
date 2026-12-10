@@ -89,6 +89,7 @@ const LISTED: ListedWorkItem = {
   run: RUN,
   startBlocker: null,
   changeRequestQueued: false,
+  pullRequestConflicting: false,
 };
 
 const DETAIL: WorkItemDetail = {
@@ -109,6 +110,7 @@ const DETAIL: WorkItemDetail = {
   commentIntake: null,
   commentIntakeResumesAtMs: null,
   confirmRunId: null,
+  pullRequestConflicting: false,
   changeRequest: null,
   status: "todo",
   position: 0,
@@ -160,6 +162,8 @@ const CASES: readonly Case[] = [
     hidden: {
       changeRequestQueued:
         "A hint for the row on the screen; the MCP entry does not carry change requests (docs/development/entries.md).",
+      pullRequestConflicting:
+        "A hint for the row on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
     },
   },
   {
@@ -184,6 +188,8 @@ const CASES: readonly Case[] = [
         "A hint for the screen about the wait of the receipt of GitHub comments; the MCP entry does not carry change requests (docs/development/entries.md).",
       confirmRunId:
         "The run the user saw when confirming an investigation; the MCP entry has no confirm operation (docs/development/entries.md).",
+      pullRequestConflicting:
+        "A hint for the notice on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
     },
   },
   {

@@ -355,6 +355,21 @@ describe("factoryStatusLine", () => {
     expect(factoryStatusLine(factory, NOW)).toBeNull();
   });
 
+  test("shows nothing for a pull request that conflicts, which the detail of the item shows", () => {
+    const factory = idleFactory({
+      attention: [
+        {
+          key: "pull_request_conflicting:run-1",
+          kind: "pull_request_conflicting",
+          workItemId: "item-1",
+          title: "ログインを直す",
+        },
+      ],
+    });
+
+    expect(factoryStatusLine(factory, NOW)).toBeNull();
+  });
+
   describe("while the screen shows data from before a failed reload", () => {
     test("says so, quietly, without a link", () => {
       expect(factoryStatusLine(idleFactory(), NOW, true)).toEqual({

@@ -35,6 +35,7 @@ const ENTRY_BASE = {
   run: null,
   startBlocker: null,
   changeRequestQueued: false,
+  pullRequestConflicting: false,
 } as const;
 
 describe("detailTabsOf", () => {
@@ -81,6 +82,23 @@ describe("detailEntryOf", () => {
       expect(detailEntryOf({ ...ENTRY_BASE, status })).toBe("result");
     },
   );
+
+  test("opens the result of a reported investigation even when its row carries a conflict mark", () => {
+    expect(detailEntryOf({ ...ENTRY_BASE, pullRequestConflicting: true })).toBe(
+      "result",
+    );
+  });
+
+  test("opens the runs of a feature in review whose pull request conflicts", () => {
+    expect(
+      detailEntryOf({
+        ...ENTRY_BASE,
+        kind: "feature",
+        status: "in_review",
+        pullRequestConflicting: true,
+      }),
+    ).toBe("runs");
+  });
 
   test("opens the description of an investigation that waits to start", () => {
     expect(detailEntryOf({ ...ENTRY_BASE, status: "todo" })).toBe(
