@@ -54,7 +54,8 @@ export function OutlineDisclosureView({
             <m.div
               key="body"
               // はみ出しは切るが、切る縁を外へ広げ、項目の焦点の輪を切らない。
-              className="overflow-clip [overflow-clip-margin:4px]"
+              // 左の余白(`-ml-3 pl-3`)は、印の線を置く場所である。切り取りの内側に持たせ、線を切らない。文字は、本文の左端にそろう。
+              className="-ml-3 overflow-clip pl-3 [overflow-clip-margin:4px]"
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}

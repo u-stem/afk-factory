@@ -971,7 +971,7 @@ function WorkItemDetailView({
               <ReportOutline
                 variant="side"
                 entries={outlineEntries}
-                className="mt-7 -mr-1 -mb-1 -ml-1 hidden min-h-0 overflow-y-auto p-1 @3xl:block"
+                className="mt-7 -mr-1 -mb-1 -ml-3 hidden min-h-0 overflow-y-auto py-1 pr-1 pl-3 @3xl:block"
               />
             )}
           </div>

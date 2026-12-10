@@ -42,10 +42,35 @@ describe("OutlineList", () => {
     ]).toHaveLength(1);
   });
 
-  test("indents an entry of the second level further than one of the first", () => {
-    expect(renderToStaticMarkup(list(null))).toMatch(
-      /pl-3[^>]*><span[^>]*>章.*pl-6[^>]*><span[^>]*>節/,
-    );
+  // 項目のボタンの class を、項目の並びの順に取り出す。
+  function classesOf(current: string | null): string[] {
+    return [
+      ...renderToStaticMarkup(list(current)).matchAll(
+        /<button[^>]*class="([^"]*)"/g,
+      ),
+    ].map((match) => match[1] ?? "");
+  }
+
+  test("starts the text of an entry of the first level at the left edge", () => {
+    expect(classesOf(null)[0]?.split(" ")).not.toContain("pl-3");
+  });
+
+  test("indents an entry of the second level by one step from the left edge", () => {
+    expect(classesOf(null)[1]?.split(" ")).toContain("pl-3");
+  });
+
+  test("draws the mark in the gutter to the left of the text", () => {
+    expect(classesOf(null).map((c) => c.split(" "))).toEqual([
+      expect.arrayContaining(["before:-left-2"]),
+      expect.arrayContaining(["before:-left-2"]),
+    ]);
+  });
+
+  test("keeps the padding of an entry when it becomes the current one", () => {
+    const padding = (classes: string | undefined) =>
+      classes?.split(" ").filter((name) => /^p[lrxy]?-/.test(name));
+
+    expect(padding(classesOf("a")[0])).toEqual(padding(classesOf(null)[0]));
   });
 
   test("makes the entries buttons that do not submit a form", () => {
