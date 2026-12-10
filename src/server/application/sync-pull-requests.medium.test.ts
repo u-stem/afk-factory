@@ -4,8 +4,10 @@ import { sql } from "drizzle-orm";
 
 import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { createRunControl } from "@/server/application/run-control";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import {
   type AppDatabase,
   openDatabase,
@@ -136,6 +138,7 @@ function buildSync(
     blocks: { clearConfig: () => undefined },
     onMayStart: () => undefined,
     conflicts: createPullRequestConflicts(),
+    autoResolution: () => false,
     pullRequests: {
       state: async () =>
         state === "open"
@@ -293,5 +296,92 @@ describe("a queued change request when the pull request ends", () => {
     await buildSync("open").sync();
 
     expect(requests.findQueued("item-a")?.id).toBe("request-1");
+  });
+});
+
+describe("the automatic resolution in one round of the sync", () => {
+  const PUSHED = "b".repeat(40);
+
+  // 本物の保存先、衝突の印、並べるユースケースで、取り込み1回を組み立てる。GitHub は、衝突している開いた PR を答える。
+  function buildAutoSync(head: string | null) {
+    const conflicts = createPullRequestConflicts();
+    const sync = createSyncPullRequests({
+      runs: createSqliteRunRepository(db),
+      control: createRunControl(),
+      workItems: createSqliteWorkItemRepository(db),
+      configs: { forget: () => undefined },
+      blocks: { clearConfig: () => undefined },
+      onMayStart: () => undefined,
+      conflicts,
+      autoResolution: createQueueAutoConflictResolution({
+        workItems: createSqliteWorkItemRepository(db),
+        runs: createSqliteRunRepository(db),
+        changeRequests: createSqliteChangeRequestRepository(db),
+        settings: {
+          get: () => ({ ...DEFAULT_FACTORY_SETTINGS, autoRun: true }),
+        },
+        conflicts,
+        clock: { now: () => SYNCED_AT },
+        idGenerator: { generate: () => crypto.randomUUID() },
+        onMayStart: () => undefined,
+      }),
+      pullRequests: {
+        state: async () => ({
+          state: "open",
+          mergeable: "conflicting",
+          baseRefName: "main",
+          headSha: head,
+        }),
+      },
+      git: {
+        pullRequestCommits: async () => ({ ok: true, commits: [] }),
+        removeWorktree: async () => undefined,
+      },
+      gitTurn: (task) => task(),
+      cleanups: { schedule: () => undefined },
+      clock: { now: () => SYNCED_AT },
+      dirs: { runs: "/data/runs" },
+      onError: () => undefined,
+    });
+    return { sync, conflicts };
+  }
+
+  // PR を作った実行が push したコミットと、既定のブランチを持つ、確認待ちの項目。並んでいる依頼はない。
+  function inReviewWithoutRequest() {
+    const { requests, runs } = inReviewWithRequest();
+    requests.withdrawQueued("item-a", AT);
+    runs.update("run-1", { pushedSha: PUSHED, defaultBranch: "main" });
+    return { requests };
+  }
+
+  test("marks the pull request and queues the request in the same round", async () => {
+    const { requests } = inReviewWithoutRequest();
+    const { sync, conflicts } = buildAutoSync(PUSHED);
+
+    await sync();
+
+    expect([
+      conflicts.has("run-1"),
+      requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
+    ]).toEqual([true, ["auto_conflict"]]);
+  });
+
+  test("queues once in two rounds of the same state", async () => {
+    const { requests } = inReviewWithoutRequest();
+    const { sync } = buildAutoSync(PUSHED);
+
+    await sync();
+    await sync();
+
+    expect(requests.listQueued()).toHaveLength(1);
+  });
+
+  test("marks the pull request and queues nothing when someone else pushed the head", async () => {
+    const { requests } = inReviewWithoutRequest();
+    const { sync, conflicts } = buildAutoSync("c".repeat(40));
+
+    await sync();
+
+    expect([conflicts.has("run-1"), requests.listQueued()]).toEqual([true, []]);
   });
 });

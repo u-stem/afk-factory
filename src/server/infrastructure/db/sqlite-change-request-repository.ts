@@ -370,6 +370,24 @@ export function createSqliteChangeRequestRepository(
         }));
     },
 
+    lastStartedRunIdWithKind(originRunId, kind) {
+      return (
+        db
+          .select({ runId: changeRequests.runId })
+          .from(changeRequests)
+          .where(
+            and(
+              eq(changeRequests.originRunId, originRunId),
+              isNotNull(changeRequests.runId),
+              // 中身の本文は読まない。種別を持つ中身があるかだけを、相関する副問い合わせで決める。値は束縛して渡す。
+              sql`exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind = ${kind})`,
+            ),
+          )
+          .orderBy(desc(changeRequests.requestedAt), desc(changeRequests.id))
+          .get()?.runId ?? undefined
+      );
+    },
+
     withdrawQueued(workItemId, at) {
       return (
         db

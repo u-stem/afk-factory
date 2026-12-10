@@ -4389,6 +4389,48 @@ describe("change requests", () => {
       expect(await world.startNext()).toEqual({ started: "item-r" });
     });
 
+    test("records the start as a move of the factory, not of a human", async () => {
+      const world = setUp(WITH_AUTO_ONLY);
+
+      await world.startNext();
+
+      expect(world.revisions[0]?.change.actor).toBe("factory");
+    });
+
+    test("records the start as a move of a human once a human entry is queued with it", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        requests: [
+          {
+            ...AUTO_ONLY,
+            entries: [
+              ...AUTO_ONLY.entries,
+              {
+                id: "entry-c",
+                kind: "conflict",
+                github: null,
+                body: CONFLICT_ENTRY_BODY,
+                reply: null,
+              },
+            ],
+          },
+        ],
+        settings: { autoRun: false },
+      });
+
+      await world.startNext();
+
+      expect(world.revisions[0]?.change.actor).toBe("human");
+    });
+
+    test("records the start of a request of GitHub comments as a move of a human, as before", async () => {
+      const world = setUp(WITH_GITHUB_ONLY);
+
+      await world.startNext();
+
+      expect(world.revisions[0]?.change.actor).toBe("human");
+    });
+
     test("starts once a human entry is queued with it, while auto run is off", async () => {
       const world = setUp({
         ...WITH_REQUEST,

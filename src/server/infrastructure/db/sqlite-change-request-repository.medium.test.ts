@@ -491,6 +491,158 @@ describe("listStartedByWorkItem", () => {
   });
 });
 
+describe("lastStartedRunIdWithKind", () => {
+  function auto(id: string, overrides: Partial<NewChangeRequest> = {}) {
+    return request(id, {
+      entries: [
+        {
+          id: `entry-of-${id}`,
+          kind: "auto_conflict",
+          github: null,
+          body: AUTO_CONFLICT_ENTRY_BODY,
+        },
+      ],
+      ...overrides,
+    });
+  }
+
+  // 実行を足して、依頼がその実行を始めたことにする。
+  function start(requestId: string, runId: string, attempt: number) {
+    const runs = createSqliteRunRepository(db);
+    // `run-revision` は、どのテストにもある。
+    if (runs.findById(runId) === undefined) {
+      runs.add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: runId,
+        workItemId: "item-a",
+        attempt,
+        repository: "acme/web",
+        branch: "feature/afk-item-a",
+        startedAt: CREATED_AT,
+      });
+    }
+    db.update(changeRequests)
+      .set({ runId })
+      .where(sql`id = ${requestId}`)
+      .run();
+  }
+
+  test("finds nothing when no request started a run", () => {
+    expect(
+      repository().lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
+    ).toBeUndefined();
+  });
+
+  test("answers the run that the request of the kind started", () => {
+    const requests = repository();
+    requests.add(auto("auto"));
+    start("auto", "run-revision", 2);
+
+    expect(
+      requests.lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
+    ).toBe("run-revision");
+  });
+
+  test("answers the newest of the requests of the kind", () => {
+    const requests = repository();
+    requests.add(auto("old"));
+    start("old", "run-revision", 2);
+    requests.add(auto("new", { requestedAt: LATER }));
+    start("new", "run-newer", 3);
+
+    expect(
+      requests.lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
+    ).toBe("run-newer");
+  });
+
+  test("skips a newer request that holds no entry of the kind", () => {
+    const requests = repository();
+    requests.add(auto("auto"));
+    start("auto", "run-revision", 2);
+    requests.add(request("typed", { requestedAt: LATER }));
+    start("typed", "run-newer", 3);
+
+    expect(
+      requests.lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
+    ).toBe("run-revision");
+  });
+
+  test("finds a request that holds the entry of the kind next to other entries", () => {
+    const requests = repository();
+    requests.add(auto("mixed"));
+    requests.appendToQueued(
+      "item-a",
+      [{ id: "more", kind: "screen", github: null, body: "More." }],
+      50,
+    );
+    start("mixed", "run-revision", 2);
+
+    expect(
+      requests.lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
+    ).toBe("run-revision");
+  });
+
+  test("does not take a request that is still queued", () => {
+    const requests = repository();
+    requests.add(auto("queued"));
+
+    expect(
+      requests.lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
+    ).toBeUndefined();
+  });
+
+  test("takes a request that was withdrawn after it started a run", () => {
+    const requests = repository();
+    requests.add(auto("auto"));
+    start("auto", "run-revision", 2);
+    db.update(changeRequests)
+      .set({ withdrawnAt: LATER })
+      .where(sql`id = 'auto'`)
+      .run();
+
+    expect(
+      requests.lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
+    ).toBe("run-revision");
+  });
+
+  test("does not take a request of another pull request", () => {
+    const requests = repository();
+    requests.add(
+      auto("other", { workItemId: "item-b", originRunId: "run-of-item-b" }),
+    );
+    db.update(changeRequests)
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'other'`)
+      .run();
+
+    expect(
+      requests.lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
+    ).toBeUndefined();
+  });
+
+  test("does not take a request of the other conflict kind", () => {
+    const requests = repository();
+    requests.add(
+      request("human", {
+        entries: [
+          {
+            id: "entry-of-human",
+            kind: "conflict",
+            github: null,
+            body: CONFLICT_ENTRY_BODY,
+          },
+        ],
+      }),
+    );
+    start("human", "run-revision", 2);
+
+    expect(
+      requests.lastStartedRunIdWithKind("run-of-item-a", "auto_conflict"),
+    ).toBeUndefined();
+  });
+});
+
 describe("listMarksByPullRequest", () => {
   function githubOnly(id: string, overrides: Partial<NewChangeRequest> = {}) {
     return request(id, {

@@ -1,0 +1,105 @@
+import { commentIntakeOf } from "@/server/application/comment-intake-state";
+import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
+import type { Clock } from "@/server/application/ports/clock";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
+import type { IdGenerator } from "@/server/application/ports/id-generator";
+import type {
+  InReviewRun,
+  RunRepository,
+} from "@/server/application/ports/run-repository";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import { queueEntry } from "@/server/application/queue-change-request";
+import { judgeAutoResolution } from "@/server/domain/auto-resolution";
+import { AUTO_CONFLICT_ENTRY_BODY } from "@/server/domain/change-request";
+
+/**
+ * 衝突している PR に、衝突の解消の依頼を、ファクトリーが並べるかを決めて、並べる。
+ *
+ * @param origin PR を作った実行。確認待ちの項目の、最新の実行。
+ * @param pullRequest GitHub から読んだ、開いている PR の取り込み先と先頭。
+ * @returns 依頼を並べたら true。
+ */
+export type QueueAutoConflictResolution = (
+  origin: InReviewRun,
+  pullRequest: {
+    readonly baseRefName: string | null;
+    readonly headSha: string | null;
+  },
+) => boolean;
+
+/**
+ * 確認待ちの PR が既定のブランチと衝突しているとき、ファクトリーが自分で衝突の解消の依頼(`auto_conflict`)を並べるユースケースを作る。
+ *
+ * 人が「衝突の解消を頼む」を押すまで待たずに、自動進行が入っているときに、人が戻る前に PR をマージできる状態にするため。
+ * 並べてよいかは、事実の一式から決める(`judgeAutoResolution`)。事実は、保存先から読む。メモリの記憶には頼らず、サーバーを起こし直しても同じ答えになる。
+ * 並べるのは、新しい依頼だけである。並んでいる依頼があれば、足さない。
+ * 前の自動の解消の結果は、保存先の事実から読む。一番新しい自動の解消が始めた実行が push せずに終わり、その後にファクトリーが push していなければ、並べない。
+ * 読む前と並べる前の間に、await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
+ * 並べたら、着手の確かめを促す(`queueEntry`)。実行を始めるのは、着手の確かめである。
+ * 実行は、人が頼んだ依頼ではないので、自動進行が切れていれば始まらず、使用率が高ければ始まらず、先頭がファクトリーの push と違えば `head_changed` で終わる。
+ *
+ * @param deps 作業項目、実行、修正依頼、設定の保存先と、衝突の印の置き場と、時刻と ID の ports、並べた後に着手の確かめを促す関数。
+ * @returns PR の取り込みが、衝突の印を付けた直後に呼ぶ関数。
+ */
+export function createQueueAutoConflictResolution(deps: {
+  readonly workItems: Pick<WorkItemRepository, "findById">;
+  readonly runs: Pick<
+    RunRepository,
+    "findById" | "lastPushedSha" | "pushedAfter"
+  >;
+  readonly changeRequests: Pick<
+    ChangeRequestRepository,
+    | "add"
+    | "appendToQueued"
+    | "findQueued"
+    | "findByRunId"
+    | "listMarksByPullRequest"
+    | "lastStartedRunIdWithKind"
+  >;
+  readonly settings: Pick<FactorySettingsRepository, "get">;
+  readonly conflicts: Pick<PullRequestConflicts, "has">;
+  readonly clock: Clock;
+  readonly idGenerator: IdGenerator;
+  /** 新しい依頼を並べた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
+  readonly onMayStart: () => void;
+}): QueueAutoConflictResolution {
+  return (origin, pullRequest) => {
+    // 衝突していない PR が大半なので、ほかの事実は読まない。
+    const conflicting = deps.conflicts.has(origin.id);
+    if (!conflicting) return false;
+    // 削除の印を付けた項目は、引けない。PR は読むが、衝突の解消は並べない。
+    const item = deps.workItems.findById(origin.workItemId);
+    if (item === undefined) return false;
+    const attemptRunId = deps.changeRequests.lastStartedRunIdWithKind(
+      origin.id,
+      "auto_conflict",
+    );
+    const verdict = judgeAutoResolution({
+      conflicting,
+      item,
+      autoRun: deps.settings.get().autoRun,
+      queued: deps.changeRequests.findQueued(item.id) !== undefined,
+      defaultBranch: origin.defaultBranch,
+      baseRefName: pullRequest.baseRefName,
+      headSha: pullRequest.headSha,
+      pushedSha: deps.runs.lastPushedSha(origin.id),
+      commentIntake: commentIntakeOf(deps, item.id, origin.id, null),
+      lastAttempt:
+        attemptRunId === undefined
+          ? undefined
+          : {
+              pushedSha: deps.runs.findById(attemptRunId)?.pushedSha ?? null,
+              pushedSince: deps.runs.pushedAfter(origin.id, attemptRunId),
+            },
+    });
+    if (!verdict.ok) return false;
+    // 決まりに合うと分かってから、ID を使う。
+    return queueEntry(deps, item.id, origin.id, {
+      id: deps.idGenerator.generate(),
+      kind: "auto_conflict",
+      github: null,
+      body: AUTO_CONFLICT_ENTRY_BODY,
+    }).ok;
+  };
+}

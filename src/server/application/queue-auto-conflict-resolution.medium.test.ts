@@ -1,0 +1,263 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
+import { AUTO_CONFLICT_ENTRY_BODY } from "@/server/domain/change-request";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+
+// 保存先は本物(SQLite)で、PR の印と設定は偽である。
+// 並べる決めが保存先の事実だけで決まること(再起動しても同じ)と、同じ状態の2回目の回が何も足さないことを確かめる。
+
+const AT = new Date("2026-12-04T09:00:00.000Z");
+const LATER = new Date("2026-12-05T09:00:00.000Z");
+const START = "a".repeat(40);
+const PUSHED = "b".repeat(40);
+const PR_URL = "https://github.com/acme/web/pull/7";
+
+let db: AppDatabase;
+let nudges: number;
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+  nudges = 0;
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+// PR を作った実行 run-1 を持つ、確認待ちの項目 item-a。run-1 は PUSHED を push した。
+function inReview() {
+  const items = createSqliteWorkItemRepository(db);
+  const runs = createSqliteRunRepository(db);
+  items.add({
+    id: "item-a",
+    source: "ui",
+    title: "Title",
+    kind: "feature",
+    description: "",
+    productId: null,
+    repository: null,
+    status: "in_review",
+    createdAt: AT,
+    updatedAt: AT,
+  });
+  runs.add({
+    extensionRepository: null,
+    extensionSha: null,
+    id: "run-1",
+    workItemId: "item-a",
+    attempt: 1,
+    repository: "acme/web",
+    branch: "feature/afk-1",
+    startedAt: AT,
+  });
+  runs.update("run-1", {
+    result: "succeeded",
+    startSha: START,
+    prNumber: 7,
+    prUrl: PR_URL,
+    pushedSha: PUSHED,
+    defaultBranch: "main",
+  });
+  return { items, runs, requests: createSqliteChangeRequestRepository(db) };
+}
+
+// サーバーを起こし直した後のように、メモリに何も持たない状態で、並べるユースケースを作る。
+function build(options: { readonly autoRun?: boolean } = {}) {
+  const conflicts = createPullRequestConflicts();
+  conflicts.set("run-1", true);
+  const queue = createQueueAutoConflictResolution({
+    workItems: createSqliteWorkItemRepository(db),
+    runs: createSqliteRunRepository(db),
+    changeRequests: createSqliteChangeRequestRepository(db),
+    settings: {
+      get: () => ({
+        ...DEFAULT_FACTORY_SETTINGS,
+        autoRun: options.autoRun ?? true,
+      }),
+    },
+    conflicts,
+    clock: { now: () => LATER },
+    idGenerator: { generate: () => crypto.randomUUID() },
+    onMayStart: () => {
+      nudges += 1;
+    },
+  });
+  return (headSha: string | null = PUSHED) => {
+    const origin = createSqliteRunRepository(db)
+      .listInReview()
+      .find((run) => run.id === "run-1");
+    if (origin === undefined) throw new Error("run-1 is not in review");
+    return queue(origin, { baseRefName: "main", headSha });
+  };
+}
+
+// 自動の解消の依頼で、修正の実行 run-2 を始め、`pushed` のコミットを push して(または push せずに)終える。項目は確認待ちに戻る。
+function startAndEndAutoRun(
+  parts: ReturnType<typeof inReview>,
+  pushed: string | null,
+  at: Date,
+) {
+  const { items, requests } = parts;
+  const queued = requests.findQueued("item-a");
+  if (queued === undefined) throw new Error("no request is queued");
+  items.startRevision({
+    requestId: queued.id,
+    run: {
+      extensionRepository: null,
+      extensionSha: null,
+      id: "run-2",
+      workItemId: "item-a",
+      attempt: 2,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: at,
+      originRunId: "run-1",
+      startSha: START,
+      prNumber: 7,
+      prUrl: PR_URL,
+      defaultBranch: "main",
+    },
+    change: {
+      at,
+      actor: "factory",
+      reason: "change_requested",
+      runId: "run-2",
+    },
+  });
+  items.setStatus("item-a", "running", "in_review", {
+    at,
+    actor: "factory",
+    reason: pushed === null ? "request_answered" : "pr_updated",
+    runId: "run-2",
+    run: {
+      result: "succeeded",
+      finishedAt: at,
+      ...(pushed === null ? {} : { pushedSha: pushed }),
+    },
+  });
+}
+
+describe("queueing the automatic resolution against the real store", () => {
+  test("queues one request that holds one auto_conflict entry", () => {
+    const { requests } = inReview();
+
+    build()();
+
+    expect(
+      requests
+        .findQueued("item-a")
+        ?.entries.map((entry) => [entry.kind, entry.body, entry.github]),
+    ).toEqual([["auto_conflict", AUTO_CONFLICT_ENTRY_BODY, null]]);
+  });
+
+  test("asks the start check to run once", () => {
+    inReview();
+
+    build()();
+
+    expect(nudges).toBe(1);
+  });
+
+  test("adds nothing in a second round in the same state, and does not hit the one queued request per item", () => {
+    const { requests } = inReview();
+    const queue = build();
+
+    queue();
+    const second = queue();
+
+    expect([second, requests.listQueued().length, nudges]).toEqual([
+      false,
+      1,
+      1,
+    ]);
+  });
+
+  test("keeps the request that it queued when the second round finds the same state", () => {
+    const { requests } = inReview();
+    const queue = build();
+    queue();
+    const before = requests.findQueued("item-a");
+    queue();
+
+    expect(requests.findQueued("item-a")).toEqual(before);
+  });
+
+  test("queues nothing while auto run is off, and leaves nothing behind", () => {
+    const { requests } = inReview();
+
+    build({ autoRun: false })();
+
+    expect(requests.listQueued()).toEqual([]);
+  });
+
+  test("queues nothing for a head that the factory did not push", () => {
+    const { requests } = inReview();
+
+    build()("c".repeat(40));
+
+    expect(requests.listQueued()).toEqual([]);
+  });
+
+  describe("after an automatic attempt that pushed nothing", () => {
+    test("queues nothing again, even for a server that has just restarted", () => {
+      const parts = inReview();
+      build()();
+      startAndEndAutoRun(parts, null, AT);
+
+      // 起こし直した後と同じに、新しいユースケースを、メモリに何も持たずに作る。
+      build()();
+
+      expect(parts.requests.listQueued()).toEqual([]);
+    });
+
+    test("queues again once the factory pushed after the attempt", () => {
+      const parts = inReview();
+      build()();
+      startAndEndAutoRun(parts, null, AT);
+      // 人の依頼で、ファクトリーが後から push した。
+      const later = "d".repeat(40);
+      parts.runs.add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: "run-3",
+        workItemId: "item-a",
+        attempt: 3,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: LATER,
+      });
+      parts.runs.update("run-3", {
+        originRunId: "run-1",
+        result: "succeeded",
+        pushedSha: later,
+      });
+
+      build()(later);
+
+      expect(parts.requests.findQueued("item-a")?.entries[0]?.kind).toBe(
+        "auto_conflict",
+      );
+    });
+  });
+
+  test("queues again after an automatic attempt that pushed, as the default branch moved on", () => {
+    const parts = inReview();
+    build()();
+    startAndEndAutoRun(parts, "e".repeat(40), AT);
+
+    build()("e".repeat(40));
+
+    expect(parts.requests.findQueued("item-a")?.entries[0]?.kind).toBe(
+      "auto_conflict",
+    );
+  });
+});

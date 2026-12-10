@@ -1,0 +1,485 @@
+import { describe, expect, test } from "bun:test";
+
+import { marksOf } from "@/server/application/change-request-marks.test-support";
+import type { NewChangeRequest } from "@/server/application/ports/change-request-repository";
+import type { InReviewRun } from "@/server/application/ports/run-repository";
+import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
+import {
+  AUTO_CONFLICT_ENTRY_BODY,
+  type ChangeRequest,
+  type ChangeRequestEntryKind,
+  CONFLICT_ENTRY_BODY,
+  type NewChangeRequestEntry,
+} from "@/server/domain/change-request";
+import { AUTOMATED_REVISION_LIMIT } from "@/server/domain/comment-intake";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type {
+  WorkItem,
+  WorkItemKind,
+  WorkItemStatus,
+} from "@/server/domain/work-item";
+
+const NOW = new Date("2026-12-10T09:00:00.000Z");
+const PUSHED = "a".repeat(40);
+
+function item(
+  status: WorkItemStatus,
+  kind: WorkItemKind = "feature",
+): WorkItem {
+  return {
+    id: "item-1",
+    source: "ui",
+    number: 12,
+    title: "Add search",
+    kind,
+    description: "",
+    productId: null,
+    repository: null,
+    status,
+    createdAt: NOW,
+    updatedAt: NOW,
+    position: 0,
+    effectiveProductId: null,
+  };
+}
+
+const ORIGIN: InReviewRun = {
+  extensionRepository: null,
+  extensionSha: null,
+  id: "run-1",
+  workItemId: "item-1",
+  attempt: 1,
+  repository: "acme/web",
+  branch: "feature/afk-run-1",
+  startedAt: NOW,
+  startSha: "b".repeat(40),
+  phase: "publishing",
+  fixCount: 0,
+  result: "succeeded",
+  failureKind: null,
+  failureDetail: null,
+  failedCheck: null,
+  finishedAt: NOW,
+  activeMs: 1000,
+  costUsd: 1,
+  sessionId: "session-1",
+  prNumber: 7,
+  prUrl: "https://github.com/acme/web/pull/7",
+  extensions: null,
+  pauseReason: null,
+  pausedAt: null,
+  resumeAt: null,
+  resumeRequestedAt: null,
+  pausedMs: 0,
+  defaultBranch: "main",
+  heldSha: null,
+  heldAt: null,
+  pushAllowedSha: null,
+  pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
+  originRunId: null,
+  baseSha: null,
+  pushedSha: PUSHED,
+  report: null,
+  reportUnreadable: false,
+  targetSha: null,
+  conflictHeadSha: null,
+  workItemKind: "feature",
+};
+
+type PullRequestFacts = {
+  readonly baseRefName: string | null;
+  readonly headSha: string | null;
+};
+
+const PULL_REQUEST: PullRequestFacts = { baseRefName: "main", headSha: PUSHED };
+
+function entry(
+  id: string,
+  kind: ChangeRequestEntryKind,
+): NewChangeRequestEntry {
+  return {
+    id,
+    kind,
+    github: null,
+    body:
+      kind === "auto_conflict" ? AUTO_CONFLICT_ENTRY_BODY : CONFLICT_ENTRY_BODY,
+  };
+}
+
+// 実行を始めた依頼。`attempt` は、その実行が push したコミットと、その後に push したかを決める。
+function started(
+  id: string,
+  kind: ChangeRequestEntryKind,
+  runId: string,
+): ChangeRequest {
+  return {
+    id,
+    workItemId: "item-1",
+    originRunId: "run-1",
+    entries: [{ ...entry(`entry-of-${id}`, kind), reply: null }],
+    requestedAt: NOW,
+    runId,
+    withdrawnAt: null,
+  };
+}
+
+type Options = {
+  /** 項目。null なら、削除の印を付けた項目のように、引けない。 */
+  readonly stored?: WorkItem | null;
+  /** PR を作った実行に、衝突の印が付いているか。省くと付いている。 */
+  readonly conflicting?: boolean;
+  readonly autoRun?: boolean;
+  /** 並んでいる依頼。 */
+  readonly queued?: ChangeRequest;
+  /** 実行を始めた依頼。新しい順。 */
+  readonly startedRequests?: readonly ChangeRequest[];
+  /** ファクトリーが最後に push したコミット。省くと `PUSHED`。 */
+  readonly lastPushed?: string | null;
+  /** 実行ごとの、push したコミット。 */
+  readonly pushedByRun?: Readonly<Record<string, string | null>>;
+  /** 実行ごとの、その後に push した実行があるか。 */
+  readonly pushedAfter?: Readonly<Record<string, boolean>>;
+  readonly origin?: InReviewRun;
+};
+
+function setup(options: Options = {}) {
+  const stored =
+    options.stored === undefined ? item("in_review") : options.stored;
+  const added: NewChangeRequest[] = [];
+  const appended: NewChangeRequestEntry[][] = [];
+  const nudges = { count: 0 };
+  const startedRequests = options.startedRequests ?? [];
+  const queue = createQueueAutoConflictResolution({
+    workItems: { findById: (id) => (stored?.id === id ? stored : undefined) },
+    runs: {
+      findById: (id) => {
+        const pushedSha = options.pushedByRun?.[id];
+        return pushedSha === undefined
+          ? undefined
+          : { ...ORIGIN, id, pushedSha };
+      },
+      lastPushedSha: () =>
+        options.lastPushed === undefined ? PUSHED : options.lastPushed,
+      pushedAfter: (_originRunId, runId) =>
+        options.pushedAfter?.[runId] ?? false,
+    },
+    changeRequests: {
+      add: (request) => {
+        added.push(request);
+      },
+      appendToQueued: (_id, entries) => {
+        appended.push([...entries]);
+        return "none";
+      },
+      findQueued: () => options.queued,
+      findByRunId: (runId) =>
+        startedRequests.find((request) => request.runId === runId),
+      listMarksByPullRequest: (_id, originRunId) =>
+        marksOf(startedRequests, originRunId),
+      lastStartedRunIdWithKind: (originRunId, kind) =>
+        startedRequests.find(
+          (request) =>
+            request.originRunId === originRunId &&
+            request.entries.some((candidate) => candidate.kind === kind),
+        )?.runId ?? undefined,
+    },
+    settings: {
+      get: () => ({
+        ...DEFAULT_FACTORY_SETTINGS,
+        autoRun: options.autoRun ?? true,
+      }),
+    },
+    conflicts: { has: () => options.conflicting ?? true },
+    clock: { now: () => NOW },
+    idGenerator: { generate: () => "generated" },
+    onMayStart: () => {
+      nudges.count += 1;
+    },
+  });
+  const run = (pullRequest: PullRequestFacts = PULL_REQUEST) =>
+    queue(options.origin ?? ORIGIN, pullRequest);
+  return { run, added, appended, nudges };
+}
+
+describe("createQueueAutoConflictResolution", () => {
+  describe("when every condition holds", () => {
+    test("queues one request with one auto_conflict entry, on the run that made the pull request", () => {
+      const { run, added } = setup();
+
+      run();
+
+      expect(added).toEqual([
+        {
+          id: "generated",
+          workItemId: "item-1",
+          originRunId: "run-1",
+          entries: [
+            {
+              id: "generated",
+              kind: "auto_conflict",
+              github: null,
+              body: AUTO_CONFLICT_ENTRY_BODY,
+            },
+          ],
+          requestedAt: NOW,
+        },
+      ]);
+    });
+
+    test("answers true", () => {
+      expect(setup().run()).toBe(true);
+    });
+
+    test("asks the start check to run, so that the request does not wait for the next interval", () => {
+      const { run, nudges } = setup();
+
+      run();
+
+      expect(nudges.count).toBe(1);
+    });
+  });
+
+  describe("condition 1: the mark, and an item that can receive change requests", () => {
+    test("queues nothing when the pull request is not marked as conflicting", () => {
+      const { run, added } = setup({ conflicting: false });
+
+      expect([run(), added]).toEqual([false, []]);
+    });
+
+    test("queues nothing for an item that cannot be found, such as a deleted one", () => {
+      const { run, added } = setup({ stored: null });
+
+      expect([run(), added]).toEqual([false, []]);
+    });
+
+    test.each<[WorkItemStatus]>([
+      ["running"],
+      ["paused"],
+      ["done"],
+      ["failed"],
+    ])("queues nothing for an item that is %s", (status) => {
+      const { run, added } = setup({ stored: item(status) });
+
+      expect([run(), added]).toEqual([false, []]);
+    });
+
+    test("queues nothing for a setup item, which cannot receive a change request", () => {
+      const { run, added } = setup({ stored: item("in_review", "setup") });
+
+      expect([run(), added]).toEqual([false, []]);
+    });
+  });
+
+  describe("condition 2: auto run", () => {
+    test("queues nothing while auto run is off", () => {
+      const { run, added, nudges } = setup({ autoRun: false });
+
+      expect([run(), added, nudges.count]).toEqual([false, [], 0]);
+    });
+  });
+
+  describe("condition 3: no request is queued", () => {
+    test.each<[string, ChangeRequest]>([
+      [
+        "a request of a human",
+        { ...started("queued", "conflict", "x"), runId: null },
+      ],
+      [
+        "a request that the factory queued earlier",
+        { ...started("queued", "auto_conflict", "x"), runId: null },
+      ],
+    ])("adds nothing to %s", (_case, queued) => {
+      const { run, added, appended } = setup({ queued });
+
+      expect([run(), added, appended]).toEqual([false, [], []]);
+    });
+  });
+
+  describe("condition 4: the base of the pull request is the default branch", () => {
+    test.each<[string, string | null]>([
+      ["another branch", "release"],
+      ["unknown", null],
+    ])("queues nothing when the base is %s", (_case, baseRefName) => {
+      const { run, added } = setup();
+
+      expect([run({ ...PULL_REQUEST, baseRefName }), added]).toEqual([
+        false,
+        [],
+      ]);
+    });
+
+    test("queues nothing when the run does not know the default branch", () => {
+      const { run, added } = setup({
+        origin: { ...ORIGIN, defaultBranch: null },
+      });
+
+      expect([run(), added]).toEqual([false, []]);
+    });
+  });
+
+  describe("condition 5: the head of the pull request is the commit that the factory pushed", () => {
+    test("queues nothing when someone else pushed", () => {
+      const { run, added } = setup();
+
+      expect([
+        run({ ...PULL_REQUEST, headSha: "9".repeat(40) }),
+        added,
+      ]).toEqual([false, []]);
+    });
+
+    test("queues nothing when GitHub did not tell the head", () => {
+      const { run, added } = setup();
+
+      expect([run({ ...PULL_REQUEST, headSha: null }), added]).toEqual([
+        false,
+        [],
+      ]);
+    });
+
+    test("queues nothing when the factory has no record of its push", () => {
+      const { run, added } = setup({ lastPushed: null });
+
+      expect([run(), added]).toEqual([false, []]);
+    });
+  });
+
+  describe("condition 6: the limit of the unattended runs", () => {
+    const AUTO_RUNS = Array.from({ length: AUTOMATED_REVISION_LIMIT }, (_, i) =>
+      started(`auto-${i}`, "auto_conflict", `run-auto-${i}`),
+    );
+    // 実行が push したので、条件 7 には当たらない。
+    const PUSHED_BY = Object.fromEntries(
+      AUTO_RUNS.map((request) => [request.runId ?? "", PUSHED]),
+    );
+
+    test("queues nothing once the unattended runs reach the limit", () => {
+      const { run, added } = setup({
+        startedRequests: AUTO_RUNS,
+        pushedByRun: PUSHED_BY,
+      });
+
+      expect([run(), added]).toEqual([false, []]);
+    });
+
+    test("counts the runs of the comments of GitHub together with the automatic ones", () => {
+      const comments = (id: string): ChangeRequest => ({
+        ...started(id, "auto_conflict", `run-${id}`),
+        entries: [
+          {
+            id: `entry-${id}`,
+            kind: "issue_comment",
+            github: {
+              nodeId: "IC_1",
+              databaseId: 1,
+              threadNodeId: null,
+              path: null,
+              line: null,
+              originalLine: null,
+              startLine: null,
+              diffHunk: null,
+              commitOid: null,
+              outdated: false,
+              commentedAt: NOW,
+            },
+            body: "Rename.",
+            reply: null,
+          },
+        ],
+      });
+      const { run, added } = setup({
+        startedRequests: [
+          started("auto-1", "auto_conflict", "run-auto-1"),
+          comments("c2"),
+          comments("c1"),
+        ],
+        pushedByRun: { "run-auto-1": PUSHED },
+      });
+
+      expect([run(), added]).toEqual([false, []]);
+    });
+
+    test("queues again below the limit", () => {
+      const { run } = setup({
+        startedRequests: AUTO_RUNS.slice(1),
+        pushedByRun: PUSHED_BY,
+      });
+
+      expect(run()).toBe(true);
+    });
+
+    test("queues again after a request that a human asked for resets the count", () => {
+      const { run } = setup({
+        startedRequests: [
+          started("human", "conflict", "run-human"),
+          ...AUTO_RUNS,
+        ],
+        pushedByRun: PUSHED_BY,
+      });
+
+      expect(run()).toBe(true);
+    });
+  });
+
+  describe("condition 7: no new attempt after one that pushed nothing", () => {
+    const FAILED = started("failed", "auto_conflict", "run-failed");
+
+    test.each<[string, Options]>([
+      [
+        "failed, canceled or answered without a push",
+        { pushedByRun: { "run-failed": null } },
+      ],
+      ["missing from the runs", { pushedByRun: {} }],
+    ])(
+      "queues nothing when the last attempt %s and the factory has not pushed since",
+      (_case, options) => {
+        const { run, added } = setup({
+          startedRequests: [FAILED],
+          ...options,
+        });
+
+        expect([run(), added]).toEqual([false, []]);
+      },
+    );
+
+    test("queues nothing even when a human asked for a resolution before the attempt", () => {
+      const { run, added } = setup({
+        startedRequests: [FAILED, started("human", "conflict", "run-human")],
+        pushedByRun: { "run-failed": null },
+      });
+
+      expect([run(), added]).toEqual([false, []]);
+    });
+
+    test("queues again once the factory pushed after the attempt", () => {
+      const { run } = setup({
+        startedRequests: [FAILED],
+        pushedByRun: { "run-failed": null },
+        pushedAfter: { "run-failed": true },
+      });
+
+      expect(run()).toBe(true);
+    });
+
+    test("queues after an attempt that pushed", () => {
+      const { run } = setup({
+        startedRequests: [FAILED],
+        pushedByRun: { "run-failed": "c".repeat(40) },
+      });
+
+      expect(run()).toBe(true);
+    });
+
+    test("is decided by the facts that the store holds, so a server that restarted decides the same", () => {
+      const facts: Options = {
+        startedRequests: [FAILED],
+        pushedByRun: { "run-failed": null },
+      };
+      const before = setup(facts);
+      const afterRestart = setup(facts);
+
+      expect([before.run(), afterRestart.run()]).toEqual([false, false]);
+    });
+  });
+});

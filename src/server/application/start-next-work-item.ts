@@ -55,6 +55,7 @@ import {
 } from "@/server/application/start-state";
 import {
   type ChangeRequest,
+  isFactoryEntryKind,
   isHumanEntryKind,
 } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
@@ -778,7 +779,10 @@ function reviseRun(deps: StartNextDeps, candidate: RevisionCandidate): boolean {
     },
     change: {
       at: startedAt,
-      actor: "human",
+      // ファクトリーが自分で並べた依頼だけのときは、ファクトリーが始めた。ほかは、人の依頼として記録する。
+      actor: request.entries.every((entry) => isFactoryEntryKind(entry.kind))
+        ? "factory"
+        : "human",
       reason: "change_requested",
       runId,
     },

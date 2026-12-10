@@ -48,6 +48,7 @@ import { createProductExtensionChecks } from "@/server/application/product-exten
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
+import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { createReadAgentGithub } from "@/server/application/read-agent-github";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createReceiveGithubComments } from "@/server/application/receive-github-comments";
@@ -593,6 +594,17 @@ const syncPullRequests = createSyncPullRequests({
   workItems: repository,
   pullRequests,
   conflicts: pullRequestConflicts,
+  // 衝突の印を付けた確認待ちの項目に、自動進行が入っていれば、衝突の解消の依頼を並べる。
+  autoResolution: createQueueAutoConflictResolution({
+    workItems: repository,
+    runs: runRepository,
+    changeRequests: changeRequestRepository,
+    settings: settingsRepository,
+    conflicts: pullRequestConflicts,
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
+    onMayStart: startSoon,
+  }),
   git,
   gitTurn,
   cleanups: runCleanupRepository,

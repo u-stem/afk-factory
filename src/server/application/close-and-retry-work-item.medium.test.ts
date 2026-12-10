@@ -171,6 +171,7 @@ function build(setup: Setup = {}) {
       blocks: { clearConfig: () => undefined },
       onMayStart: () => undefined,
       conflicts: createPullRequestConflicts(),
+      autoResolution: () => false,
       pullRequests: {
         state: async () => {
           await beforeAnswer?.();

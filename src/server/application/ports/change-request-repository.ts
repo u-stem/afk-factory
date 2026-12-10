@@ -1,5 +1,6 @@
 import type {
   ChangeRequest,
+  ChangeRequestEntryKind,
   ChangeRequestReplyKind,
   NewChangeRequestEntry,
 } from "@/server/domain/change-request";
@@ -127,6 +128,21 @@ export interface ChangeRequestRepository {
     workItemId: string,
     originRunId: string,
   ): readonly ChangeRequestMark[];
+
+  /**
+   * 1つの PR への、実行を始めた依頼のうち、指す種別の中身を持つ一番新しい依頼が、始めた実行の ID を返す。
+   *
+   * ファクトリーが並べた依頼の、前の結果を読むのに使う。中身は読まない。
+   * 取り下げた依頼も含む。実行を始めていない依頼は含めない。順は、依頼した時刻の新しい順で、同じなら ID の大きい順。
+   *
+   * @param originRunId PR を作った実行の ID。ほかの PR への依頼は含めない。
+   * @param kind 中身の種別。依頼が、この種別の中身を1件でも持てば、数える。
+   * @returns 実行の ID。なければ `undefined`。
+   */
+  lastStartedRunIdWithKind(
+    originRunId: string,
+    kind: ChangeRequestEntryKind,
+  ): string | undefined;
 
   /**
    * 作業項目の、実行を始めていない、取り下げていない依頼を、取り下げる。
