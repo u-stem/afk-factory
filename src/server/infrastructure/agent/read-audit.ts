@@ -119,51 +119,63 @@ function isMissing(error: unknown): boolean {
  *
  * 読む道具(`Read`、`Grep`、`Glob`)の呼び出しごとに、読む場所を、リンクをたどった実際の場所にして、作業のフォルダの中かを確かめる。
  * 作業のフォルダの中のリンクが、外を指していれば、外である。
- * 次のものは、外として数える。確かめられなかったものを、中とみなさないため。
- * - 読む場所が、入力から決まらない呼び出し
- * - `~` で始まる場所
- * - 実際の場所を決められない場所(権限がない、など)
- * - 形が読めない行と、知らない種類の行(呼び出しを見落としたかもしれない)
- * - 読む道具でも、ファイルを読まないと分かっている道具(`QUIET_TOOLS`)でもない道具の呼び出し
- * - 結果(`tool_result`)が返らなかった呼び出しと、呼び出しのない結果。呼び出しと結果の数が合わないのは、見落としがあるかもしれないため
+ * 確かめられなかったものを、中とみなさないために、結果を4つに分けて数える。
+ * - `outside`: 読む場所が、実際に作業のフォルダの外だった呼び出し
+ * - `unconfirmed`: 中とも外とも言えなかったもの。読む場所が入力から決まらない呼び出し、`~` で始まる場所、実際の場所を決められない場所、
+ *   結果(`tool_result`)が返らなかった呼び出し、呼び出しのない結果、同じ印の呼び出し。呼び出しと結果の数が合わないのは、一時停止と再開でも起きる
+ * - `unknown`: 形が読めない行と、知らない種類の行と、知らない道具の呼び出し。見落としがあるかもしれず、CLI の出力が変わったことも疑う
+ * - `matched`: 道具(読む道具と、ファイルを読まないと分かっている道具(`QUIET_TOOLS`))を呼び、その結果を受けた数。確かめが、この実行まで届いた印になる。
+ *   最後の答えを渡すだけの `StructuredOutput` は、数えない
  * 防ぐのではなく、読んだ後に確かめる。外を読ませないことは、この確かめにはできない。
  * 範囲は、ファイルを読む道具だけである。GitHub を読む道具が返す、同じリポジトリの別の PR と Issue は、含まない。
  *
  * @param cwd 作業のフォルダの絶対パス。読んでよい範囲である。
+ * @param onUnknownType 知らない種類の行か項目を見たときの、種類の名前の受け口。同じ名前は、1回だけ渡す。
  * @returns 行を1つずつ渡す `observe` と、今までの数を返す `result`。
  */
-export function createReadAuditor(cwd: string): {
+export function createReadAuditor(
+  cwd: string,
+  onUnknownType: (name: string) => void,
+): {
   readonly observe: (line: string) => void;
   readonly result: () => ReadAudit;
 } {
   const root = realLocation(cwd);
   let reads = 0;
-  let unconfined = 0;
+  let outside = 0;
+  let unconfirmed = 0;
+  let unknown = 0;
   // 呼び出しの印から、道具の名前。結果と結ぶ。
   const calls = new Map<string, string>();
   const answered = new Set<string>();
-  const isInside = (path: string): boolean => {
+  const reported = new Set<string>();
+  const isInside = (path: string): boolean | undefined => {
     const real = realLocation(path);
-    return (
-      root !== undefined &&
-      real !== undefined &&
-      (real === root || real.startsWith(root + sep))
-    );
+    if (root === undefined || real === undefined) return undefined;
+    return real === root || real.startsWith(root + sep);
   };
   return {
     observe(line) {
-      const { uses, resultIds, unreadable } = parseToolActivity(line);
-      if (unreadable) unconfined += 1;
+      const { uses, resultIds, unreadable, unknownTypes } =
+        parseToolActivity(line);
+      if (unreadable) unknown += 1;
+      for (const name of unknownTypes) {
+        if (reported.has(name)) continue;
+        reported.add(name);
+        onUnknownType(name);
+      }
       for (const use of uses) {
         // 同じ印の呼び出しが2つあると、結果と結べない。
-        if (calls.has(use.id)) unconfined += 1;
+        if (calls.has(use.id)) unconfirmed += 1;
         calls.set(use.id, use.name);
         if (READ_TOOLS.has(use.name)) {
           reads += 1;
           const target = targetOf(use, cwd);
-          if (target === undefined || !isInside(target)) unconfined += 1;
+          const inside = target === undefined ? undefined : isInside(target);
+          if (inside === undefined) unconfirmed += 1;
+          else if (!inside) outside += 1;
         } else if (!QUIET_TOOLS.has(use.name)) {
-          unconfined += 1;
+          unknown += 1;
         }
       }
       for (const id of resultIds) answered.add(id);
@@ -174,7 +186,19 @@ export function createReadAuditor(cwd: string): {
         ([id, name]) => !answered.has(id) && !NO_RESULT_TOOLS.has(name),
       ).length;
       const orphans = [...answered].filter((id) => !calls.has(id)).length;
-      return { reads, unconfined: unconfined + unanswered + orphans };
+      const matched = [...calls].filter(
+        ([id, name]) =>
+          answered.has(id) &&
+          (READ_TOOLS.has(name) || QUIET_TOOLS.has(name)) &&
+          !NO_RESULT_TOOLS.has(name),
+      ).length;
+      return {
+        reads,
+        matched,
+        outside,
+        unconfirmed: unconfirmed + unanswered + orphans,
+        unknown,
+      };
     },
   };
 }

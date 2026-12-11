@@ -102,6 +102,7 @@ function readiness(command: string) {
       loginDir: join(folder, "login"),
       emptyGhConfig: join(folder, "gh-empty"),
       runsDir: join(folder, "runs"),
+      log: () => {},
       env: { PATH: "/usr/bin:/bin", HOME: folder },
       clock: { now: () => NOW },
     }),

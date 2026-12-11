@@ -92,37 +92,53 @@ export function judgeReviewMode(input: {
  *
  * 読む起動は、一時停止と再開で、何回かに分かれる。起動を始めるたびに `started` を、確かめを受け取るたびに `audited` を足す。
  * 起動の途中でサーバーが止まると、確かめが届かず、2つの数が合わない。
- * `reads` は読む道具を呼んだ数、`unconfined` はそのうち作業のフォルダの外か、確かめられなかった数である。
+ * そのほかの数は、起動ごとの確かめ(`ReadAudit`)の合計で、一時停止と再開をまたいで足していく(戻らない)。
+ * - `reads`: 読む道具を呼んだ数。画面に出す
+ * - `matched`: 道具を呼び、その結果を受けた数。確かめが実行まで届いた印
+ * - `outside`: 読む場所が、実際に作業のフォルダの外だった数
+ * - `unconfirmed`: 中とも外とも言えなかった数。結果が返らなかった呼び出しと、呼び出しのない結果を含む
+ * - `unknown`: 形が読めない行と、知らない種類の行と、知らない道具の呼び出しの数
  */
 export type ReviewReads = {
   readonly started: number;
   readonly audited: number;
   readonly reads: number;
-  readonly unconfined: number;
+  readonly matched: number;
+  readonly outside: number;
+  readonly unconfirmed: number;
+  readonly unknown: number;
 };
 
 /**
  * 読むだけの実行の、読んだ場所の確かめの結果。
  *
  * - `confined`: 作業のフォルダの中だけを読んだと言える
- * - `outside`: 外を読んだか、読んだ場所を確かめられなかった呼び出しがある
- * - `unconfirmed`: 外を読んだ印はないが、中だけを読んだとも言えない。読む道具の呼び出しを、1回も確かめていないか、確かめが届いていない
+ * - `outside`: 実際に外を読んだ呼び出しがある
+ * - `unknown_form`: エージェントの出力に、ファクトリーが知らない形の行か道具があった。見落としがあるかもしれない
+ * - `unconfirmed`: 外を読んだ印はないが、中だけを読んだとも言えない。確かめが届いていないか、呼び出しと結果が結べない
  */
-export type ReadsVerdict = "confined" | "outside" | "unconfirmed";
+export type ReadsVerdict =
+  "confined" | "outside" | "unknown_form" | "unconfirmed";
 
 /**
  * 読むだけの実行が、作業のフォルダの中だけを読んだと言えるかを答える。
  *
- * 外を読んだか、確かめられなかった呼び出しが1つでもあれば `outside` である。
- * 中だけと言えるのは、読む起動を1回以上始め、始めたすべての起動の確かめが届き、読む道具の呼び出しを1回以上確かめたときだけである。
- * 本物のレビューは、必ず何かを読む。1回も読んでいない実行は、確かめの欠落を疑い、言えない(`unconfirmed`)。
+ * 実際に外を読んだ呼び出しが1つでもあれば `outside`、知らない形があれば `unknown_form` である。
+ * 中だけと言えるのは、次のすべてを満たすときだけである。
+ * - 読む起動を1回以上始め、始めたすべての起動の確かめが届いた
+ * - 道具を呼び、結果を受けた呼び出しが1回以上ある(確かめが、実行まで届いた印。ファイルを1つも読まないレビューも、差分だけで書ける)
+ * - 呼び出しと結果が、すべて結べた
  * 確かめは、読んだ後のものである。外を読むことを防ぐものではない。
  *
  * @param reads 実行ごとの合計。
  */
 export function readsVerdict(reads: ReviewReads): ReadsVerdict {
-  if (reads.unconfined > 0) return "outside";
-  return reads.started > 0 && reads.audited === reads.started && reads.reads > 0
+  if (reads.outside > 0) return "outside";
+  if (reads.unknown > 0) return "unknown_form";
+  return reads.started > 0 &&
+    reads.audited === reads.started &&
+    reads.matched > 0 &&
+    reads.unconfirmed === 0
     ? "confined"
     : "unconfirmed";
 }

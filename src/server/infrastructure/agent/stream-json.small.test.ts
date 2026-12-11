@@ -381,7 +381,12 @@ describe("parseToolActivity", () => {
     line({ type: "assistant", message: { content } });
   const user = (content: unknown) =>
     line({ type: "user", message: { role: "user", content } });
-  const NONE = { uses: [], resultIds: [], unreadable: false };
+  const NONE = {
+    uses: [],
+    resultIds: [],
+    unreadable: false,
+    unknownTypes: [],
+  };
 
   test("reads the tool calls of an assistant message", () => {
     const text = assistant([
@@ -397,6 +402,7 @@ describe("parseToolActivity", () => {
       ],
       resultIds: [],
       unreadable: false,
+      unknownTypes: [],
     });
   });
 
@@ -410,6 +416,7 @@ describe("parseToolActivity", () => {
       uses: [],
       resultIds: ["t1", "t2"],
       unreadable: false,
+      unknownTypes: [],
     });
   });
 
@@ -437,18 +444,7 @@ describe("parseToolActivity", () => {
       "an assistant message whose content is a number",
       line({ type: "assistant", message: { content: 1 } }),
     ],
-    ["a line of an unknown type", line({ type: "tool_progress" })],
-    ["a stream event", line({ type: "stream_event", event: {} })],
     ["an item that is not an object", assistant(["text", null])],
-    ["an item of an unknown type", assistant([{ type: "server_tool_use" }])],
-    [
-      "a result inside an assistant message",
-      assistant([{ type: "tool_result", tool_use_id: "t1" }]),
-    ],
-    [
-      "a call inside a user message",
-      user([{ type: "tool_use", id: "t1", name: "Read", input: {} }]),
-    ],
     ["a result without the id of its call", user([{ type: "tool_result" }])],
     [
       "a call without an id",
@@ -456,6 +452,57 @@ describe("parseToolActivity", () => {
     ],
   ])("marks %s as unreadable", (_case, text) => {
     expect(parseToolActivity(text)).toEqual({ ...NONE, unreadable: true });
+  });
+
+  test.each([
+    [
+      "a line of an unknown type",
+      line({ type: "tool_progress" }),
+      "tool_progress",
+    ],
+    [
+      "a stream event",
+      line({ type: "stream_event", event: {} }),
+      "stream_event",
+    ],
+    [
+      "an item of an unknown type",
+      assistant([{ type: "server_tool_use" }]),
+      "server_tool_use",
+    ],
+    [
+      "a result inside an assistant message",
+      assistant([{ type: "tool_result", tool_use_id: "t1" }]),
+      "tool_result",
+    ],
+    [
+      "a call inside a user message",
+      user([{ type: "tool_use", id: "t1", name: "Read", input: {} }]),
+      "tool_use",
+    ],
+    [
+      "a line whose type is not a name",
+      line({ type: "a b\nc" }),
+      "(unprintable)",
+    ],
+  ])("marks %s as unreadable and tells its type", (_case, text, name) => {
+    expect(parseToolActivity(text)).toEqual({
+      ...NONE,
+      unreadable: true,
+      unknownTypes: [name],
+    });
+  });
+
+  test("finds no activity in a system line that denies a permission", () => {
+    expect(
+      parseToolActivity(
+        line({
+          type: "system",
+          subtype: "permission_denied",
+          tool_name: "Bash",
+        }),
+      ),
+    ).toEqual(NONE);
   });
 
   test("marks a call without a name as unreadable and keeps the others", () => {
@@ -468,6 +515,7 @@ describe("parseToolActivity", () => {
       uses: [{ id: "t2", name: "Glob", input: { pattern: "*" } }],
       resultIds: [],
       unreadable: true,
+      unknownTypes: [],
     });
   });
 });

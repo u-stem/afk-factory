@@ -604,12 +604,15 @@ export const pullRequestReviews = sqliteTable(
     // コードを動かすつもりだったが、動かさなかった理由。動かさなかったことがなければ NULL。報告に書く事実を、一時停止の後も読み直すために持つ。
     stopReason: text("stop_reason"),
     // 読むだけの起動が、作業のフォルダの外を読んでいないかの確かめの合計(`ReviewReads`)。
-    // 起動を始めた数と、確かめを受けた数と、読む道具を呼んだ数と、そのうち外か確かめられなかった数。読んだ後の確かめで、読むことを防ぐものではない。
+    // 起動を始めた数と、確かめを受けた数と、読む道具を呼んだ数と、道具の結果を受けた数と、外を読んだ数と、確かめられなかった数と、知らない形の数。読んだ後の確かめで、読むことを防ぐものではない。
     // 既定値 0 を DB に持たせるのは、行を準備が足し、起動のたびに数を足すため。
     readsStarted: integer("reads_started").notNull().default(0),
     readsAudited: integer("reads_audited").notNull().default(0),
     readsTotal: integer("reads_total").notNull().default(0),
-    readsUnconfined: integer("reads_unconfined").notNull().default(0),
+    readsMatched: integer("reads_matched").notNull().default(0),
+    readsOutside: integer("reads_outside").notNull().default(0),
+    readsUnconfirmed: integer("reads_unconfirmed").notNull().default(0),
+    readsUnknown: integer("reads_unknown").notNull().default(0),
     // 準備のときに読んだ、レビューの書き方の設定(`ReviewDraft`)。投稿のときの設定と比べて、厳しい方に合わせるために持つ。
     // 値は domain が決め、CHECK を付けない。既定値を DB に持たせるのは、`factory_settings.review_draft` と同じ理由。
     draftPolicy: text("draft_policy").notNull().default("others"),

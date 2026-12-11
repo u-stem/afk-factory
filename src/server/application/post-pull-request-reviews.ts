@@ -92,6 +92,13 @@ type Rendered = {
   }[];
 };
 
+/** 読んだ場所を確かめられなかった判定ごとの、止める理由。 */
+const READS_HELD_REASONS = {
+  outside: "reads_outside",
+  unknown_form: "reads_unknown_form",
+  unconfirmed: "reads_unconfirmed",
+} as const;
+
 /**
  * ファクトリーのレビューの結果を、GitHub に1つのレビューとして書くユースケースを作る。
  *
@@ -105,7 +112,7 @@ type Rendered = {
  * 1つのレビューは、次の順に進める。
  * 1. 試せない投稿(確かに断られて、待つ長さの前、もう確かめないと決めたもの)は、飛ばす。結果が分からない投稿(`unknown`)は、GitHub のあなたのレビューを読み、印を探す。見つかれば、書けたことにする。確かに書かれていなければ、書かれていない失敗にして、待つ長さの後に、試し直す。読み切れなければ、そのままにする。期間を過ぎても確かめられなければ、もう確かめない(`unknown_expired`)
  * 2. 実行を始めた時刻と、入った時刻を比べる。期間も確かめる。外れたら、投稿しない(`skipped`)。未送信のレビューを待つ間に期間を過ぎたときは、`waiting_expired` にする
- * 3. 読むだけのレビューが、作業のフォルダの外を読んだか、読んだ場所を確かめられなかったら、止める(`held`、`reads_outside`)。読む道具の呼び出しを1回も確かめられていなければ、止める(`reads_unconfirmed`)。下書きでも書かない
+ * 3. 読むだけのレビューが、作業のフォルダの外を読んだら、止める(`held`、`reads_outside`)。出力に知らない形があれば(`reads_unknown_form`)、道具の呼び出しと結果が結べないか、確かめが実行まで届いていなければ(`reads_unconfirmed`)、止める。下書きでも書かない
  * 4. あなたの未送信のレビューが PR にあれば、呼ばずに待つ(`waiting_pending_review`)。待たせているのが、ファクトリーが前に書いた下書きなら、そう記録する(`factory_draft`)。待つ間は、PR だけを読み直し、ワークフローも差分も秘密の値の走査も読まない。毎回の回で、読み直す
  * 5. 関所: エージェントの文を、ふつうの文にする。外を指す URL があれば、止める(`url`)。この Mac のパスがあれば止める。秘密の値の走査にかけ、見つかったら止める。走査を終えられなかったときは、止めずに、間を空けて、走査し直す。通った文は、覚えて、走査し直さない
  * 6. PR を読み直す。閉じられたか、マージされたか、読めなければ、投稿しない。リポジトリの ID か名前が違うか、ラベルが外されたか、あなたが付けたと確かめられなければ、投稿しない
@@ -564,12 +571,7 @@ export function createPostPullRequestReviews(deps: {
     if (review.mode === "read_only") {
       const verdict = readsVerdict(review.reads);
       if (verdict !== "confined") {
-        settle(
-          review,
-          postId,
-          "held",
-          verdict === "outside" ? "reads_outside" : "reads_unconfirmed",
-        );
+        settle(review, postId, "held", READS_HELD_REASONS[verdict]);
         return "go";
       }
     }

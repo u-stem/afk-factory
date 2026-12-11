@@ -1082,7 +1082,13 @@ describe("a review that only reads", () => {
     const world = setUp({
       ...readOnly,
       outcomes: [
-        completed(null, "Read the diff.", { reads: 5, unconfined: 1 }),
+        completed(null, "Read the diff.", {
+          reads: 5,
+          matched: 5,
+          outside: 1,
+          unconfirmed: 0,
+          unknown: 0,
+        }),
         REPORT_ANSWER,
       ],
     });
@@ -1091,7 +1097,7 @@ describe("a review that only reads", () => {
 
     expect(world.reads).toEqual([
       "begin run-1",
-      'end run-1 {"reads":5,"unconfined":1}',
+      'end run-1 {"reads":5,"matched":5,"outside":1,"unconfirmed":0,"unknown":0}',
     ]);
   });
 
@@ -1106,7 +1112,13 @@ describe("a review that only reads", () => {
           detail: "claude exited",
           durationMs: 1,
           rateLimit: null,
-          readAudit: { reads: 2, unconfined: 2 },
+          readAudit: {
+            reads: 2,
+            matched: 2,
+            outside: 2,
+            unconfirmed: 0,
+            unknown: 0,
+          },
         },
       ],
     });
@@ -1115,7 +1127,7 @@ describe("a review that only reads", () => {
 
     expect(world.reads).toEqual([
       "begin run-1",
-      'end run-1 {"reads":2,"unconfined":2}',
+      'end run-1 {"reads":2,"matched":2,"outside":2,"unconfirmed":0,"unknown":0}',
     ]);
   });
 
@@ -1730,7 +1742,15 @@ describe("a review that resumes", () => {
     mode: "executing",
     trigger: "label",
     draftPolicy: "others",
-    reads: { started: 0, audited: 0, reads: 0, unconfined: 0 },
+    reads: {
+      started: 0,
+      audited: 0,
+      reads: 0,
+      matched: 0,
+      outside: 0,
+      unconfirmed: 0,
+      unknown: 0,
+    },
     createdAt: NOW,
     executed: false,
     stopReason: null,

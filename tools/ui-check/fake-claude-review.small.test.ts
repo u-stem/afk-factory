@@ -123,15 +123,21 @@ describe("reviewOutputFor", () => {
 
 describe("reviewReadEvents", () => {
   const audit = () => {
-    const auditor = createReadAuditor(process.cwd());
+    const auditor = createReadAuditor(process.cwd(), () => {});
     for (const event of reviewReadEvents(process.cwd())) {
       auditor.observe(JSON.stringify(event));
     }
     return auditor.result();
   };
 
-  test("is read by the audit of the factory as two reads inside the worktree", () => {
-    expect(audit()).toEqual({ reads: 2, unconfined: 0 });
+  test("is read by the audit of the factory as two reads inside the worktree and a matched tool call", () => {
+    expect(audit()).toEqual({
+      reads: 2,
+      matched: 3,
+      outside: 0,
+      unconfirmed: 0,
+      unknown: 0,
+    });
   });
 
   test("pairs every call with its result", () => {

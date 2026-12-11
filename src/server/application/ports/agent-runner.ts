@@ -66,8 +66,14 @@ export type AgentRequest = {
 export type ReadAudit = {
   /** 読む道具(`Read`、`Grep`、`Glob`)を呼んだ数。 */
   readonly reads: number;
-  /** そのうち、作業のフォルダの外を読んだ数と、読む場所を確かめられなかった数の合計。形が読めない行も数える。 */
-  readonly unconfined: number;
+  /** 道具(読む道具と、ファイルを読まないと分かっている道具)を呼び、その結果を受けた数。確かめが、この実行まで届いた印になる。 */
+  readonly matched: number;
+  /** 読む場所が、実際に作業のフォルダの外だった数。 */
+  readonly outside: number;
+  /** 中とも外とも言えなかった数。読む場所が決まらないもの、結果が返らなかった呼び出し、呼び出しのない結果など。 */
+  readonly unconfirmed: number;
+  /** 形が読めない行と、知らない種類の行と、知らない道具の呼び出しの数。 */
+  readonly unknown: number;
 };
 
 /**

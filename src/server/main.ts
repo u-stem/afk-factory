@@ -581,6 +581,9 @@ const agentRunner = createClaudeRunner({
   ...agentDirs,
   registry,
   clock: systemClock,
+  log: (message) => {
+    console.log(message);
+  },
 });
 // 拡張のファイルを書く。実行と、登録の前の確かめが使う。
 const extensionStore = createExtensionStore();

@@ -321,18 +321,38 @@ describe("toReviewTriage", () => {
 });
 
 describe("readsVerdict", () => {
-  const clean = { started: 1, audited: 1, reads: 4, unconfined: 0 };
+  const clean = {
+    started: 1,
+    audited: 1,
+    reads: 4,
+    matched: 4,
+    outside: 0,
+    unconfirmed: 0,
+    unknown: 0,
+  };
 
   test("says confined for a run that read only inside", () => {
     expect(readsVerdict(clean)).toBe("confined");
   });
 
-  test("says outside when a call read outside or could not be checked", () => {
-    expect(readsVerdict({ ...clean, unconfined: 1 })).toBe("outside");
+  test("says outside when a call read outside", () => {
+    expect(readsVerdict({ ...clean, outside: 1 })).toBe("outside");
   });
 
-  test("says outside even when nothing was checked", () => {
-    expect(readsVerdict({ ...clean, reads: 0, unconfined: 1 })).toBe("outside");
+  test("says outside even when nothing was matched", () => {
+    expect(readsVerdict({ ...clean, matched: 0, outside: 1 })).toBe("outside");
+  });
+
+  test("says unknown form when a line or a tool was not known", () => {
+    expect(readsVerdict({ ...clean, unknown: 1 })).toBe("unknown_form");
+  });
+
+  test("says outside before unknown form", () => {
+    expect(readsVerdict({ ...clean, outside: 1, unknown: 1 })).toBe("outside");
+  });
+
+  test("says unconfirmed when a call and a result could not be matched", () => {
+    expect(readsVerdict({ ...clean, unconfirmed: 1 })).toBe("unconfirmed");
   });
 
   test("says unconfirmed when a launch did not report its audit", () => {
@@ -345,7 +365,11 @@ describe("readsVerdict", () => {
     );
   });
 
-  test("says unconfirmed for a run that checked no read at all", () => {
-    expect(readsVerdict({ ...clean, reads: 0 })).toBe("unconfirmed");
+  test("says unconfirmed for a run that matched no call at all", () => {
+    expect(readsVerdict({ ...clean, matched: 0 })).toBe("unconfirmed");
+  });
+
+  test("says confined for a run that read no file but matched calls", () => {
+    expect(readsVerdict({ ...clean, reads: 0 })).toBe("confined");
   });
 });

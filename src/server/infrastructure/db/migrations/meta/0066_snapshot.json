@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0191d133-e471-4c79-a85d-dcc9fabd3307",
+  "id": "1ddecf52-4b91-4788-88b6-9c2456dfd735",
   "prevId": "646253d3-d428-47f3-9a58-0f97e959850a",
   "tables": {
     "change_request_entries": {
@@ -1438,8 +1438,32 @@
           "autoincrement": false,
           "default": 0
         },
-        "reads_unconfined": {
-          "name": "reads_unconfined",
+        "reads_matched": {
+          "name": "reads_matched",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "reads_outside": {
+          "name": "reads_outside",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "reads_unconfirmed": {
+          "name": "reads_unconfirmed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "reads_unknown": {
+          "name": "reads_unknown",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,

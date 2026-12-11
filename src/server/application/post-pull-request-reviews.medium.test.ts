@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
+import type { ReadAudit } from "@/server/application/ports/agent-runner";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { PullRequestSnapshot } from "@/server/application/ports/github-review-pull-requests";
 import type {
@@ -101,7 +102,7 @@ function addReview(
   options: {
     readonly report?: ReviewReport;
     readonly mode?: ReviewMode;
-    readonly reads?: { readonly reads: number; readonly unconfined: number };
+    readonly reads?: ReadAudit;
     readonly finishedAt?: Date;
     readonly draftPolicy?: ReviewDraft;
     readonly startedAt?: Date;
@@ -167,7 +168,13 @@ function addReview(
     reviews.endReads(runId, options.reads);
   } else {
     reviews.beginReads(runId);
-    reviews.endReads(runId, { reads: 3, unconfined: 0 });
+    reviews.endReads(runId, {
+      reads: 3,
+      matched: 3,
+      outside: 0,
+      unconfirmed: 0,
+      unknown: 0,
+    });
   }
   db.run(sql`UPDATE work_items SET status = 'reported' WHERE id = ${itemId}`);
 }
@@ -865,7 +872,7 @@ describe("the review of a run that executed the code", () => {
   test("does not check the reads of a run that could run the code", async () => {
     addReview("1", {
       mode: "executing",
-      reads: { reads: 3, unconfined: 3 },
+      reads: { reads: 3, matched: 3, outside: 3, unconfirmed: 0, unknown: 0 },
     });
     const { world, run } = setUp();
 
@@ -878,7 +885,9 @@ describe("the review of a run that executed the code", () => {
 
 describe("the gate on the reads of a read-only run", () => {
   test("holds a review whose agent read outside of the worktree, and calls nothing", async () => {
-    addReview("1", { reads: { reads: 3, unconfined: 1 } });
+    addReview("1", {
+      reads: { reads: 3, matched: 3, outside: 1, unconfirmed: 0, unknown: 0 },
+    });
     const { world, run } = setUp();
 
     await run();
@@ -916,8 +925,10 @@ describe("the gate on the reads of a read-only run", () => {
     expect(post()?.reason).toBe("reads_unconfirmed");
   });
 
-  test("holds a review of a run that checked no read at all, for a real review reads something", async () => {
-    addReview("1", { reads: { reads: 0, unconfined: 0 } });
+  test("holds a review of a run that matched no call at all, for the audit may not have reached the run", async () => {
+    addReview("1", {
+      reads: { reads: 0, matched: 0, outside: 0, unconfirmed: 0, unknown: 0 },
+    });
     const { world, run } = setUp();
 
     await run();
@@ -929,8 +940,51 @@ describe("the gate on the reads of a read-only run", () => {
     ]);
   });
 
+  test("writes a review that read no file but matched calls of the GitHub tools", async () => {
+    addReview("1", {
+      reads: { reads: 0, matched: 2, outside: 0, unconfirmed: 0, unknown: 0 },
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([post()?.state, world.created.length]).toEqual(["posted", 1]);
+  });
+
+  test("holds a review whose calls and results could not be matched, for it is not outside", async () => {
+    addReview("1", {
+      reads: { reads: 3, matched: 2, outside: 0, unconfirmed: 1, unknown: 0 },
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([post()?.state, post()?.reason, world.created.length]).toEqual([
+      "held",
+      "reads_unconfirmed",
+      0,
+    ]);
+  });
+
+  test("holds a review whose output had a form that is not known", async () => {
+    addReview("1", {
+      reads: { reads: 3, matched: 3, outside: 0, unconfirmed: 0, unknown: 1 },
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([post()?.state, post()?.reason, world.created.length]).toEqual([
+      "held",
+      "reads_unknown_form",
+      0,
+    ]);
+  });
+
   test("does not write a draft either", async () => {
-    addReview("1", { reads: { reads: 1, unconfined: 1 } });
+    addReview("1", {
+      reads: { reads: 1, matched: 1, outside: 1, unconfirmed: 0, unknown: 0 },
+    });
     const { world, run } = setUp();
     world.snapshot = () => ({
       ok: true,
@@ -943,10 +997,12 @@ describe("the gate on the reads of a read-only run", () => {
   });
 
   test("does not try a held review again", async () => {
-    addReview("1", { reads: { reads: 1, unconfined: 1 } });
+    addReview("1", {
+      reads: { reads: 1, matched: 1, outside: 1, unconfirmed: 0, unknown: 0 },
+    });
     const { world, run } = setUp();
     await run();
-    db.run(sql`UPDATE pull_request_reviews SET reads_unconfined = 0`);
+    db.run(sql`UPDATE pull_request_reviews SET reads_outside = 0`);
 
     await run();
 

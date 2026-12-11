@@ -4333,7 +4333,15 @@ describe("GET /api/work-items/:id/runs", () => {
       status: null,
       updatedAt: POSTED_AT,
     } as const;
-    const READS = { started: 1, audited: 1, reads: 4, unconfined: 0 };
+    const READS = {
+      started: 1,
+      audited: 1,
+      reads: 4,
+      matched: 4,
+      outside: 0,
+      unconfirmed: 0,
+      unknown: 0,
+    };
 
     async function reviewPostOf(
       reviewPost: ListedRun["reviewPost"],
@@ -4406,7 +4414,7 @@ describe("GET /api/work-items/:id/runs", () => {
       const body = await reviewPostOf({
         post: null,
         mode: "read_only",
-        reads: { ...READS, reads: 0 },
+        reads: { ...READS, matched: 0 },
         enabled: true,
       });
 
@@ -4419,7 +4427,7 @@ describe("GET /api/work-items/:id/runs", () => {
       const body = await reviewPostOf({
         post: null,
         mode: "read_only",
-        reads: { ...READS, unconfined: 2 },
+        reads: { ...READS, outside: 2 },
         enabled: false,
       });
 
@@ -4437,7 +4445,7 @@ describe("GET /api/work-items/:id/runs", () => {
       const body = await reviewPostOf({
         post: null,
         mode: "executing",
-        reads: { ...READS, unconfined: 2 },
+        reads: { ...READS, outside: 2 },
         enabled: true,
       });
 

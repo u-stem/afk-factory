@@ -97,7 +97,15 @@ describe("record", () => {
       ...review(),
       executed: false,
       stopReason: null,
-      reads: { started: 0, audited: 0, reads: 0, unconfined: 0 },
+      reads: {
+        started: 0,
+        audited: 0,
+        reads: 0,
+        matched: 0,
+        outside: 0,
+        unconfirmed: 0,
+        unknown: 0,
+      },
     });
   });
 
@@ -126,7 +134,13 @@ describe("record", () => {
   test("keeps what the agent read when the preparation starts over", () => {
     store.record(review());
     store.beginReads("run-1");
-    store.endReads("run-1", { reads: 4, unconfined: 1 });
+    store.endReads("run-1", {
+      reads: 4,
+      matched: 4,
+      outside: 1,
+      unconfirmed: 0,
+      unknown: 0,
+    });
 
     store.record(review({ headSha: "c".repeat(40) }));
 
@@ -134,7 +148,10 @@ describe("record", () => {
       started: 1,
       audited: 1,
       reads: 4,
-      unconfined: 1,
+      matched: 4,
+      outside: 1,
+      unconfirmed: 0,
+      unknown: 0,
     });
   });
 
@@ -225,15 +242,30 @@ describe("beginReads and endReads", () => {
     store.record(review());
 
     store.beginReads("run-1");
-    store.endReads("run-1", { reads: 3, unconfined: 0 });
+    store.endReads("run-1", {
+      reads: 3,
+      matched: 3,
+      outside: 0,
+      unconfirmed: 0,
+      unknown: 0,
+    });
     store.beginReads("run-1");
-    store.endReads("run-1", { reads: 2, unconfined: 1 });
+    store.endReads("run-1", {
+      reads: 2,
+      matched: 1,
+      outside: 1,
+      unconfirmed: 2,
+      unknown: 3,
+    });
 
     expect(store.findByRunId("run-1")?.reads).toEqual({
       started: 2,
       audited: 2,
       reads: 5,
-      unconfined: 1,
+      matched: 4,
+      outside: 1,
+      unconfirmed: 2,
+      unknown: 3,
     });
   });
 
@@ -247,7 +279,10 @@ describe("beginReads and endReads", () => {
       started: 1,
       audited: 0,
       reads: 0,
-      unconfined: 0,
+      matched: 0,
+      outside: 0,
+      unconfirmed: 0,
+      unknown: 0,
     });
   });
 
@@ -256,7 +291,13 @@ describe("beginReads and endReads", () => {
     store.record(review({ id: "review-2", runId: "run-2" }));
 
     store.beginReads("run-1");
-    store.endReads("run-1", { reads: 3, unconfined: 0 });
+    store.endReads("run-1", {
+      reads: 3,
+      matched: 3,
+      outside: 0,
+      unconfirmed: 0,
+      unknown: 0,
+    });
 
     expect(store.findByRunId("run-2")?.reads.started).toBe(0);
   });

@@ -71,8 +71,10 @@ const SUCCESS = {
 
 let folder: string;
 let logFile: string;
+let logged: string[];
 
 beforeEach(() => {
+  logged = [];
   folder = mkdtempSync(join(tmpdir(), "claude-runner-"));
   logFile = join(folder, "agent.log");
 });
@@ -181,6 +183,9 @@ function runner(
     },
     registry,
     clock: { now: () => NOW },
+    log: (message) => {
+      logged.push(message);
+    },
   });
 }
 
@@ -939,10 +944,16 @@ describe("createClaudeRunner reading audit", () => {
       request({ cwd: work, readOnly: true }),
     );
 
-    expect(outcome.readAudit).toEqual({ reads: 3, unconfined: 0 });
+    expect(outcome.readAudit).toEqual({
+      reads: 3,
+      matched: 3,
+      outside: 0,
+      unconfirmed: 0,
+      unknown: 0,
+    });
   });
 
-  test("counts a read outside the worktree as unconfined", async () => {
+  test("counts a read outside the worktree as outside", async () => {
     const { work, outside } = worktree();
     const command = fakeClaude(
       lines(
@@ -957,10 +968,16 @@ describe("createClaudeRunner reading audit", () => {
       request({ cwd: work, readOnly: true }),
     );
 
-    expect(outcome.readAudit).toEqual({ reads: 1, unconfined: 1 });
+    expect(outcome.readAudit).toEqual({
+      reads: 1,
+      matched: 1,
+      outside: 1,
+      unconfirmed: 0,
+      unknown: 0,
+    });
   });
 
-  test("counts a read through a symlink inside the worktree as unconfined", async () => {
+  test("counts a read through a symlink inside the worktree as outside", async () => {
     const { work } = worktree();
     const command = fakeClaude(
       lines(
@@ -975,7 +992,42 @@ describe("createClaudeRunner reading audit", () => {
       request({ cwd: work, readOnly: true }),
     );
 
-    expect(outcome.readAudit).toEqual({ reads: 1, unconfined: 1 });
+    expect(outcome.readAudit).toEqual({
+      reads: 1,
+      matched: 1,
+      outside: 1,
+      unconfirmed: 0,
+      unknown: 0,
+    });
+  });
+
+  test("logs the name of a line of an unknown type once, and not its content", async () => {
+    const { work } = worktree();
+    const command = fakeClaude(
+      lines(
+        INIT,
+        { type: "tool_progress", secret: "do not log this" },
+        { type: "tool_progress", secret: "do not log this" },
+        SUCCESS,
+      ),
+    );
+
+    await runner(command).run(request({ cwd: work, readOnly: true }));
+
+    expect(logged).toEqual([
+      "The output of the agent had a line or an item of an unknown type: tool_progress",
+    ]);
+  });
+
+  test("counts a line of an unknown type as unknown in the audit", async () => {
+    const { work } = worktree();
+    const command = fakeClaude(lines(INIT, { type: "tool_progress" }, SUCCESS));
+
+    const outcome = await runner(command).run(
+      request({ cwd: work, readOnly: true }),
+    );
+
+    expect(outcome.readAudit?.unknown).toBe(1);
   });
 
   test("has no audit for a run that is not read-only", async () => {
@@ -1005,7 +1057,13 @@ describe("createClaudeRunner reading audit", () => {
 
     expect(outcome).toMatchObject({
       kind: "error",
-      readAudit: { reads: 1, unconfined: 2 },
+      readAudit: {
+        reads: 1,
+        matched: 0,
+        outside: 1,
+        unconfirmed: 1,
+        unknown: 0,
+      },
     });
   });
 });

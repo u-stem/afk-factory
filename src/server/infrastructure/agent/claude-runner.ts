@@ -39,6 +39,8 @@ type RunnerOptions = {
   readonly clock: Clock;
   readonly registry?: ProcessRegistry;
   readonly resultGraceMs?: number;
+  /** ファクトリーの記録に残す受け口。知らない種類の出力の行の、種類の名前を残す。 */
+  readonly log: (message: string) => void;
 };
 
 // 失敗の説明に残す、標準エラーの末尾の長さ(文字数)。
@@ -240,7 +242,14 @@ async function runClaude(
     result: undefined,
   };
   // 読むだけの起動は、読む道具の呼び出しが、作業のフォルダの外を読んでいないかを、行ごとに数える。
-  const audit = request.readOnly ? createReadAuditor(request.cwd) : undefined;
+  // 知らない種類の行は、種類の名前だけを、起動ごとに1回記録する。CLI の更新で、出力の形が変わったことを、後から調べるため。内容は記録しない。
+  const audit = request.readOnly
+    ? createReadAuditor(request.cwd, (name) => {
+        options.log(
+          `The output of the agent had a line or an item of an unknown type: ${name}`,
+        );
+      })
+    : undefined;
   // 止めると決めた後と、返した後に届いた行は、ログにも書かずに読み捨てる。
   let closed = false;
   const { promise: interrupted, resolve } = Promise.withResolvers<Ending>();

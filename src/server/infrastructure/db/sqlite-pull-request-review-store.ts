@@ -84,7 +84,10 @@ export function createSqlitePullRequestReviewStore(
           started: row.readsStarted,
           audited: row.readsAudited,
           reads: row.readsTotal,
-          unconfined: row.readsUnconfined,
+          matched: row.readsMatched,
+          outside: row.readsOutside,
+          unconfirmed: row.readsUnconfirmed,
+          unknown: row.readsUnknown,
         },
         executed: row.executed,
         stopReason: row.stopReason,
@@ -114,7 +117,10 @@ export function createSqlitePullRequestReviewStore(
         .set({
           readsAudited: sql`${pullRequestReviews.readsAudited} + 1`,
           readsTotal: sql`${pullRequestReviews.readsTotal} + ${audit.reads}`,
-          readsUnconfined: sql`${pullRequestReviews.readsUnconfined} + ${audit.unconfined}`,
+          readsMatched: sql`${pullRequestReviews.readsMatched} + ${audit.matched}`,
+          readsOutside: sql`${pullRequestReviews.readsOutside} + ${audit.outside}`,
+          readsUnconfirmed: sql`${pullRequestReviews.readsUnconfirmed} + ${audit.unconfirmed}`,
+          readsUnknown: sql`${pullRequestReviews.readsUnknown} + ${audit.unknown}`,
         })
         .where(eq(pullRequestReviews.runId, runId))
         .run();

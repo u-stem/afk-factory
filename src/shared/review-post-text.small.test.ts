@@ -97,14 +97,17 @@ describe("reviewPostFacts", () => {
     ["url", "止めました。レビューに、外を指すリンクがあります。"],
     ["local_path", "止めました。レビューに、この Mac のパスがあります。"],
     ["leak_found", "止めました。レビューに、秘密の値に見えるものがあります。"],
-    ["leak_scan_failed", "止めました。秘密の値の走査を終えられませんでした。"],
     [
       "reads_outside",
-      "止めました。エージェントが、作業のフォルダの外を読んだか、読んだ場所を確かめられませんでした。",
+      "止めました。エージェントが、作業のフォルダの外を読みました。",
+    ],
+    [
+      "reads_unknown_form",
+      "止めました。エージェントの出力に、ファクトリーが知らない形がありました。読んだ場所を確かめられないので、書きません。",
     ],
     [
       "reads_unconfirmed",
-      "止めました。エージェントが読んだ場所を、1回も確かめられていません。確かめられないものは、書きません。",
+      "止めました。エージェントが読んだ場所を、確かめきれませんでした。確かめられないものは、書きません。",
     ],
   ] as const)("says why a review was held (%s)", (reason, sentence) => {
     expect(reviewPostFacts(view({ state: "held", reason })).lines).toEqual([
@@ -305,15 +308,29 @@ describe("reviewReadsText", () => {
     );
   });
 
-  test("says that no read could be checked", () => {
-    expect(reviewReadsText(view(null, { readsCheck: "unconfirmed" }))).toBe(
-      "読んだ場所を確かめられませんでした。読み出しを1回も確かめられていません。",
+  test("says that no file was read, when the check is confined and the count is zero", () => {
+    expect(
+      reviewReadsText(view(null, { readsCheck: "confined", readCount: 0 })),
+    ).toBe(
+      "作業のフォルダの外は読んでいません。ファイルは読まずに、差分などだけで書きました。",
     );
   });
 
-  test("says that the agent read outside or that the place could not be checked", () => {
+  test("says that the check did not reach the run", () => {
+    expect(reviewReadsText(view(null, { readsCheck: "unconfirmed" }))).toBe(
+      "読んだ場所を確かめきれませんでした。確かめが届いていないか、道具の呼び出しと結果が結べませんでした。",
+    );
+  });
+
+  test("says that the output had a form that is not known", () => {
+    expect(reviewReadsText(view(null, { readsCheck: "unknown_form" }))).toBe(
+      "読んだ場所を確かめられませんでした。エージェントの出力に、ファクトリーが知らない形がありました。",
+    );
+  });
+
+  test("says that the agent read outside", () => {
     expect(reviewReadsText(view(null, { readsCheck: "outside" }))).toBe(
-      "作業のフォルダの外を読んだか、読んだ場所を確かめられなかった読み出しがあります。",
+      "作業のフォルダの外を読んだ読み出しがあります。",
     );
   });
 

@@ -165,7 +165,15 @@ describe("listPostable", () => {
         viewerLogin: "me",
         mode: "read_only",
         draftPolicy: "others",
-        reads: { started: 0, audited: 0, reads: 0, unconfined: 0 },
+        reads: {
+          started: 0,
+          audited: 0,
+          reads: 0,
+          matched: 0,
+          outside: 0,
+          unconfirmed: 0,
+          unknown: 0,
+        },
         report: REPORT,
         startedAt: new Date(FINISHED.getTime() - 60_000),
         finishedAt: FINISHED,
@@ -333,13 +341,22 @@ describe("listPostable", () => {
     addReview();
     const reviews = createSqlitePullRequestReviewStore(db);
     reviews.beginReads("run-1");
-    reviews.endReads("run-1", { reads: 4, unconfined: 1 });
+    reviews.endReads("run-1", {
+      reads: 4,
+      matched: 4,
+      outside: 1,
+      unconfirmed: 0,
+      unknown: 0,
+    });
 
     expect(store.listPostable(() => {})[0]?.reads).toEqual({
       started: 1,
       audited: 1,
       reads: 4,
-      unconfined: 1,
+      matched: 4,
+      outside: 1,
+      unconfirmed: 0,
+      unknown: 0,
     });
   });
 });
@@ -806,7 +823,15 @@ describe("listByWorkItem", () => {
               updatedAt: NOW,
             },
             mode: "read_only",
-            reads: { started: 0, audited: 0, reads: 0, unconfined: 0 },
+            reads: {
+              started: 0,
+              audited: 0,
+              reads: 0,
+              matched: 0,
+              outside: 0,
+              unconfirmed: 0,
+              unknown: 0,
+            },
           },
         ],
       ]),

@@ -213,12 +213,21 @@ export type ToolUse = {
  * - `uses`: `assistant` の行の `tool_use`
  * - `resultIds`: `user` の行の `tool_result` が指す、`tool_use` の印
  * - `unreadable`: 動きがあったかもしれないのに、読めなかったこと。呼ぶ側が、確かめられなかったものとして扱う
+ * - `unknownTypes`: 知らない種類の行と項目の、種類の名前。診断のために、名前だけを返す(中身は返さない)
  */
 export type ToolActivity = {
   readonly uses: readonly ToolUse[];
   readonly resultIds: readonly string[];
   readonly unreadable: boolean;
+  readonly unknownTypes: readonly string[];
 };
+
+// 種類の名前として、ログに出してよい形。出力は、エージェントが書くので、改行や長い文字列は、名前として出さない。
+const TYPE_NAME = /^[A-Za-z0-9_.-]{1,40}$/;
+
+function typeName(type: string): string {
+  return TYPE_NAME.test(type) ? type : "(unprintable)";
+}
 
 // 道具の動きを持たないと分かっている行の種類。ほかの種類の行は、動きを持つかもしれないので、読めない行として扱う。
 const QUIET_LINE_TYPES: ReadonlySet<string> = new Set([
@@ -255,7 +264,7 @@ const toolResultSchema = z.object({ tool_use_id: z.string().min(1) });
  *
  * `assistant` の行の `message.content` にある `tool_use`(`id`、`name`、`input`)と、
  * `user` の行の `message.content` にある `tool_result`(`tool_use_id`)を返す。
- * `system`、`result`、`rate_limit_event` の行と、空の行は、動きを持たない。
+ * `system`(`init` と `permission_denied` を含む)、`result`、`rate_limit_event` の行と、空の行は、動きを持たない。
  * 次のものは、`unreadable` にする。動きを見落としたかもしれないためで、呼ぶ側が、確かめられなかったものとして扱う。
  * - JSON として読めない行
  * - 知らない種類の行
@@ -267,7 +276,12 @@ const toolResultSchema = z.object({ tool_use_id: z.string().min(1) });
  * @returns 読めた動きと、見落としたかもしれないか。
  */
 export function parseToolActivity(line: string): ToolActivity {
-  const none: ToolActivity = { uses: [], resultIds: [], unreadable: false };
+  const none: ToolActivity = {
+    uses: [],
+    resultIds: [],
+    unreadable: false,
+    unknownTypes: [],
+  };
   if (line.trim() === "") return none;
   let json: unknown;
   try {
@@ -280,13 +294,14 @@ export function parseToolActivity(line: string): ToolActivity {
   const lineType = typed.data.type;
   if (QUIET_LINE_TYPES.has(lineType)) return none;
   if (lineType !== "assistant" && lineType !== "user") {
-    return { ...none, unreadable: true };
+    return { ...none, unreadable: true, unknownTypes: [typeName(lineType)] };
   }
   const message = messageSchema.safeParse(json);
   if (!message.success) return { ...none, unreadable: true };
   const { content } = message.data.message;
   const uses: ToolUse[] = [];
   const resultIds: string[] = [];
+  const unknownTypes: string[] = [];
   let unreadable = false;
   for (const item of typeof content === "string" ? [] : content) {
     const kind = itemTypeSchema.safeParse(item);
@@ -305,7 +320,8 @@ export function parseToolActivity(line: string): ToolActivity {
       else unreadable = true;
     } else {
       unreadable = true;
+      unknownTypes.push(typeName(kind.data.type));
     }
   }
-  return { uses, resultIds, unreadable };
+  return { uses, resultIds, unreadable, unknownTypes };
 }

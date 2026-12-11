@@ -357,7 +357,15 @@ describe("createListRuns", () => {
     const VIEW: ReviewPostView = {
       post: null,
       mode: "read_only",
-      reads: { started: 1, audited: 1, reads: 3, unconfined: 0 },
+      reads: {
+        started: 1,
+        audited: 1,
+        reads: 3,
+        matched: 3,
+        outside: 0,
+        unconfirmed: 0,
+        unknown: 0,
+      },
     };
     const reviewPostOf = (settings: Partial<FactorySettings>) =>
       listRuns(

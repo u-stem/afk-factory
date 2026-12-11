@@ -54,16 +54,16 @@ export function isReviewPostState(value: string): value is ReviewPostState {
  * - `url`: 同じリポジトリの github.com の外を指す URL がある
  * - `local_path`: この Mac のホームのフォルダ、ファクトリーのデータのフォルダ、OS のユーザー名のパスがある
  * - `leak_found`: 秘密の値の走査が、何かを見つけた
- * - `leak_scan_failed`: 秘密の値の走査を終えられなかった
- * - `reads_outside`: 読むだけのレビューが、作業のフォルダの外を読んだか、読んだ場所を確かめられなかった呼び出しがある
- * - `reads_unconfirmed`: 読むだけのレビューが、読む道具の呼び出しを1回も確かめられていないか、確かめが届いていない。本物のレビューは何かを読むので、確かめの欠落を疑う
+ * - `reads_outside`: 読むだけのレビューが、作業のフォルダの外を、実際に読んだ
+ * - `reads_unknown_form`: 読むだけのレビューの出力に、ファクトリーが知らない形の行か道具があった。読んだ場所の確かめを、見落としたかもしれない
+ * - `reads_unconfirmed`: 読むだけのレビューの、読んだ場所の確かめが、実行まで届いていないか、道具の呼び出しと結果が結べない。一時停止と再開でも起きる
  */
 type HeldReason =
   | "url"
   | "local_path"
   | "leak_found"
-  | "leak_scan_failed"
   | "reads_outside"
+  | "reads_unknown_form"
   | "reads_unconfirmed";
 
 /**
@@ -145,8 +145,8 @@ const REVIEW_POST_REASONS: readonly string[] = [
   "url",
   "local_path",
   "leak_found",
-  "leak_scan_failed",
   "reads_outside",
+  "reads_unknown_form",
   "reads_unconfirmed",
   "comment_workflow",
   "workflow_unreadable",
