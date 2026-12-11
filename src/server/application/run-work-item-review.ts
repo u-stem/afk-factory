@@ -1,5 +1,6 @@
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type { ReviewExecution } from "@/server/application/ports/pull-request-review-store";
+import { judgeReviewLabel } from "@/server/application/review-label";
 import { workTreePath } from "@/server/application/run-paths";
 import { concludeReported } from "@/server/application/run-work-item-conclude";
 import {
@@ -23,11 +24,6 @@ import {
   triagePrompt,
 } from "@/server/application/run-work-item-review-prompts";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
-import {
-  effectiveIssueLabelPrefix,
-  issueLabelName,
-} from "@/server/domain/issue-label";
-import { judgePullRequestTrust } from "@/server/domain/pull-request-intake";
 import {
   judgeReviewMode,
   type ReviewReport,
@@ -383,32 +379,15 @@ async function reasonNotToExecute(
   if (snapshot.headSha !== reviewTargetOf(context).headSha) {
     return HEAD_MOVED_REASON;
   }
-  const product = deps.products
-    .listIntakeProducts()
-    .products.find((candidate) => candidate.id === item.effectiveProductId);
-  if (product === undefined) return CONSENT_UNCONFIRMED_REASON;
-  const label = issueLabelName(
-    effectiveIssueLabelPrefix(
-      product.issueLabelPrefix,
-      deps.settings.get().issueLabelPrefix,
-    ),
-  );
-  const trust = judgePullRequestTrust(
-    {
-      readable: true,
-      id: snapshot.id,
-      number: location.number,
-      url: location.url,
-      state: snapshot.state,
-      headSha: snapshot.headSha,
-      labels: snapshot.labels,
-      events: snapshot.events,
-    },
-    snapshot.viewerId,
-    label,
-  );
-  if (trust.trusted) return undefined;
-  return trust.reason === "label_missing"
+  const verdict = judgeReviewLabel(deps, {
+    productId: item.effectiveProductId,
+    snapshot,
+    number: location.number,
+    url: location.url,
+  });
+  if (verdict.kind === "trusted") return undefined;
+  if (verdict.kind === "product_missing") return CONSENT_UNCONFIRMED_REASON;
+  return verdict.reason === "label_missing"
     ? LABEL_MISSING_REASON
     : LABEL_NOT_YOURS_REASON;
 }
