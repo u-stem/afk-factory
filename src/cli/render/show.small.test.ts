@@ -196,6 +196,20 @@ describe("renderDetail", () => {
   });
 
   test.each([
+    ["pr_merged", "PR がマージされたので、完了にしました。"],
+    ["pr_closed", "PR が閉じられたので、完了にしました。"],
+  ] as const)(
+    "tells why the factory finished a review item whose pull request ended (%s)",
+    (doneReason, text) => {
+      const item = detail({ status: "done", doneReason });
+
+      const lines = show(item, [], [], PLAIN);
+
+      expect(lines[4]).toBe(`            ${text}`);
+    },
+  );
+
+  test.each([
     ["keep_open", "元の Issue は開いたままです。"],
     ["pending", "元の Issue を、これから閉じます。"],
     ["closed", "元の Issue も閉じました。"],

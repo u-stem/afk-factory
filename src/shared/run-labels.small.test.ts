@@ -23,6 +23,8 @@ import {
   NO_CHANGE_DONE_TEXT,
   phaseText,
   PR_CLOSED_CANCEL_TEXT,
+  PR_CLOSED_DONE_TEXT,
+  PR_MERGED_DONE_TEXT,
   progressNoteOf,
   REPLY_KIND_LABELS,
   REVISION_MARK,
@@ -995,6 +997,20 @@ describe("doneReasonText", () => {
       );
     },
   );
+
+  test.each([
+    ["pr_merged", "PR がマージされたので、完了にしました。"],
+    ["pr_closed", "PR が閉じられたので、完了にしました。"],
+  ] as const)("tells that the pull request ended (%s)", (doneReason, text) => {
+    expect(doneReasonText({ status: "done", doneReason })).toBe(text);
+  });
+
+  test("is made of the shared texts of the pull request", () => {
+    expect([PR_MERGED_DONE_TEXT, PR_CLOSED_DONE_TEXT]).toEqual([
+      "PR がマージされたので、完了にしました。",
+      "PR が閉じられたので、完了にしました。",
+    ]);
+  });
 
   test("is made of the shared texts", () => {
     expect([

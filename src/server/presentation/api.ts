@@ -596,7 +596,7 @@ export function toDetailResponse(item: WorkItemDetail) {
           },
     // 中止の項目の、ファクトリーが決めた理由(`issue_closed`と`pr_closed`)。ほかは null。画面と CLI が、中止の理由を出す。MCP の入口には出さない。
     cancelReason: item.cancelReason,
-    // 完了の項目の、人の選びが決めた理由(`no_change_needed`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
+    // 完了の項目の、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューの項目の `pr_merged` と `pr_closed`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
     doneReason: item.doneReason,
     // 変更不要で完了にした項目の、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でない項目と、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。
     issueClose: item.issueClose,

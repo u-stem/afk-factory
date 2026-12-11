@@ -368,7 +368,7 @@ describe("createGetWorkItem", () => {
       string,
       WorkItem["status"],
       StatusChangeReason | undefined,
-      "no_change_needed" | null,
+      "no_change_needed" | "pr_merged" | "pr_closed" | null,
     ]
   >([
     [
@@ -378,6 +378,7 @@ describe("createGetWorkItem", () => {
       "no_change_needed",
     ],
     ["a done item that a person confirmed", "done", "confirmed", null],
+    ["a done item whose pull request was merged", "done", "pr_merged", null],
     ["a done item with no history", "done", undefined, null],
     ["an item that is not done", "canceled", "no_change_needed", null],
   ])(
@@ -395,6 +396,25 @@ describe("createGetWorkItem", () => {
       );
 
       expect(getWorkItem("id-1")?.doneReason).toBe(expected);
+    },
+  );
+
+  test.each([
+    ["merged", "pr_merged"],
+    ["closed", "pr_closed"],
+  ] as const)(
+    "gives the reason of a review item that was finished because its pull request was %s",
+    (_case, reason) => {
+      const getWorkItem = setUp(
+        { ...ITEM, status: "done", source: "github_pull_request" },
+        undefined,
+        "failed",
+        undefined,
+        [],
+        { lastReason: reason },
+      );
+
+      expect(getWorkItem("id-1")?.doneReason).toBe(reason);
     },
   );
 

@@ -365,6 +365,18 @@ export type CancelReasonField = {
 export const NO_CHANGE_DONE_TEXT = "変更不要として完了にしました。";
 
 /**
+ * レビューの対象の PR がマージされて、ファクトリーが完了にした項目の、理由の文。
+ * 置き場所は `NO_CHANGE_DONE_TEXT` と同じである。
+ */
+export const PR_MERGED_DONE_TEXT = "PR がマージされたので、完了にしました。";
+
+/**
+ * レビューの対象の PR がマージされずに閉じられて、ファクトリーが完了にした項目の、理由の文。
+ * 置き場所は `NO_CHANGE_DONE_TEXT` と同じである。
+ */
+export const PR_CLOSED_DONE_TEXT = "PR が閉じられたので、完了にしました。";
+
+/**
  * 変更不要で完了にした項目が、元の Issue から足したものであるときに、理由の文へ添える文。Issue の扱いで、4つに言い分ける(`doneReasonText`)。
  * 人が閉じないと選んだときは、人が閉じるまで開いたままであることを伝える。
  */
@@ -389,12 +401,15 @@ const ISSUE_CLOSE_TEXTS = {
 } as const satisfies Record<IssueClose, string>;
 
 /**
- * 完了の項目の、人の選びが決めた理由。詳細の API が返す(`doneReason`)。一覧の行は持たない。
- * `no_change_needed` は、入力待ちから、変更不要で完了にしたこと。ほかの完了(PR のマージ、調査の確認)と、完了でない項目は、null か省く。
+ * 完了の項目の、人の選びか、ファクトリーが決めた理由。詳細の API が返す(`doneReason`)。一覧の行は持たない。
+ * `no_change_needed` は、入力待ちから、変更不要で完了にしたこと。
+ * `pr_merged` と `pr_closed` は、レビューの対象の PR がマージされたか、マージされずに閉じられて、ファクトリーが完了にしたこと。
+ * ほかの完了(ファクトリーが作った PR のマージ、調査の確認)と、完了でない項目は、null か省く。
  * `issueClose` は、変更不要で完了にした項目の、元の Issue の扱い。元が Issue でない項目は、null か省く。
  */
 export type DoneReasonField = {
-  readonly doneReason?: "no_change_needed" | null | undefined;
+  readonly doneReason?:
+    "no_change_needed" | "pr_merged" | "pr_closed" | null | undefined;
   readonly issueClose?: IssueClose | null | undefined;
 };
 
@@ -402,24 +417,33 @@ export type DoneReasonField = {
 type IssueClose = "keep_open" | "pending" | "closed" | "failed";
 
 /**
- * 変更不要で完了にした項目の、理由の文を決める。詳細の知らせの帯と、`afkctl show` の「状態」の下に出す。
+ * 完了にした項目の、理由の文を決める。詳細の知らせの帯と、`afkctl show` の「状態」の下に出す。
  *
+ * レビューの対象の PR が終わって完了にした項目は、PR がマージされたか、閉じられたかを言う(`PR_MERGED_DONE_TEXT`、`PR_CLOSED_DONE_TEXT`)。
  * 元が GitHub の Issue なら、元の Issue の扱い(`issueClose`)を言う2文目を添える。人が閉じないと選んだときは、開いたままであること。閉じる予定のときは、これから閉じること。
  * 閉じたとき(すでに閉じていたときを含む)は、閉じたこと。期限を過ぎて閉じられなかったときは、GitHub で閉じること。
  * 進まない理由ではないので、`stallReasonText` には入れない。一覧の行と、人の出番を決める `hasStallReason` に、完了の項目を当てないため。
  *
  * @param item 作業項目の状態、完了の理由、元の Issue の扱い。
- * @returns 理由の文。変更不要で完了にした項目でなければ undefined。
+ * @returns 理由の文。理由を持つ完了の項目でなければ undefined。
  */
 export function doneReasonText(
   item: Pick<WorkItemSummary, "status"> & DoneReasonField,
 ): string | undefined {
-  if (item.status !== "done" || item.doneReason !== "no_change_needed") {
-    return undefined;
+  if (item.status !== "done") return undefined;
+  switch (item.doneReason) {
+    case "pr_merged":
+      return PR_MERGED_DONE_TEXT;
+    case "pr_closed":
+      return PR_CLOSED_DONE_TEXT;
+    case "no_change_needed":
+      return item.issueClose === null || item.issueClose === undefined
+        ? NO_CHANGE_DONE_TEXT
+        : `${NO_CHANGE_DONE_TEXT}${ISSUE_CLOSE_TEXTS[item.issueClose]}`;
+    case null:
+    case undefined:
+      return undefined;
   }
-  return item.issueClose === null || item.issueClose === undefined
-    ? NO_CHANGE_DONE_TEXT
-    : `${NO_CHANGE_DONE_TEXT}${ISSUE_CLOSE_TEXTS[item.issueClose]}`;
 }
 
 /**

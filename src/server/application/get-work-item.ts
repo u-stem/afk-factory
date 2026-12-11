@@ -122,11 +122,13 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly cancelReason: "issue_closed" | "pr_closed" | null;
   /**
-   * 完了の項目が、完了になった理由のうち、人の選びが決めたもの。
-   * 入力待ちから「変更不要で完了にする」で完了にした項目は `no_change_needed`(状態の履歴の最後の理由で決める)。ほかは null(完了でない項目と、PR のマージや調査の確認で完了にした項目)。
+   * 完了の項目が、完了になった理由のうち、人の選びかファクトリーが決めたもの。
+   * 入力待ちから「変更不要で完了にする」で完了にした項目は `no_change_needed`(状態の履歴の最後の理由で決める)。
+   * 元の PR がマージされたか、マージされずに閉じられて、ファクトリーが完了にしたレビューの項目は `pr_merged` か `pr_closed`(同じく、履歴の最後の理由)。
+   * ほかは null(完了でない項目と、ファクトリーが作った PR のマージや調査の確認で完了にした項目)。
    * 画面と CLI が、完了の理由を出すのに使う。MCP の入口には出さない。
    */
-  readonly doneReason: "no_change_needed" | null;
+  readonly doneReason: "no_change_needed" | "pr_merged" | "pr_closed" | null;
   /**
    * 変更不要で完了にした項目の、元の Issue の扱い。人が閉じないと選んだ(`keep_open`)、閉じる予定で済んでいない(`pending`)、閉じた(`closed`)、閉じられなかった(`failed`)。
    * 元が Issue でない項目と、ほかの完了と、完了でない項目は null。
@@ -178,15 +180,18 @@ function cancelReasonOf(
     : null;
 }
 
-// 完了の項目の、人の選びが決めた理由。履歴の最後の1行で決める。
+// 完了の項目の、人の選びかファクトリーが決めた理由。履歴の最後の1行で決める。
+// PR のマージで完了にした理由は、PR から足したレビューの項目だけが持つ。ファクトリーが作った PR のマージは、含めない。
 function doneReasonOf(
   item: WorkItem,
   deps: { readonly repository: Pick<WorkItemRepository, "lastStatusChange"> },
 ): WorkItemDetail["doneReason"] {
   if (item.status !== "done") return null;
-  return deps.repository.lastStatusChange(item.id)?.reason ===
-    "no_change_needed"
-    ? "no_change_needed"
+  const reason = deps.repository.lastStatusChange(item.id)?.reason;
+  if (reason === "no_change_needed") return reason;
+  return item.source === "github_pull_request" &&
+    (reason === "pr_merged" || reason === "pr_closed")
+    ? reason
     : null;
 }
 
