@@ -21,7 +21,10 @@ export type ReviewPullRequestFixture = {
   readonly authorLogin?: string;
   readonly isCrossRepository?: boolean;
   readonly files?: readonly string[];
-  readonly pendingReview?: boolean;
+  /** 真なら、利用者の未送信のレビューが既にある。`"factory"` なら、ファクトリーの印を持つ。 */
+  readonly pendingReview?: boolean | "factory";
+  /** 真なら、ラベルを付けた時刻を、足す時刻にする。コードを動かす方式の条件(ラベルから15分以内の読み出し)を満たすため。 */
+  readonly labeledNow?: boolean;
 };
 
 /**
@@ -32,6 +35,10 @@ export type ReviewPullRequestFixture = {
  * - waiting: ほかの人の PR で、ログインしているユーザーの未送信のレビューが、既にある。投稿は、そのレビューが片付くまで待つ
  * - held: ほかの人の PR で、エージェントが書いた文に外を指すリンクがある。投稿は、止める
  * - off: 自分の PR で、「レビューの投稿」を切ってから足す。投稿の記録を持たない
+ * - factoryDraft: ほかの人の PR で、ファクトリーが前に書いた下書きが、GitHub に残っている(ファクトリーの印がある、未送信のレビュー)。投稿は、その下書きが片付くまで待つ
+ * - discarded: フォークから出た、ほかの人の PR。下書きで書いた後に、GitHub で捨てられる
+ * - stopped: 自分の PR で、コードを動かすつもりが、動かさずに終わる(動かしてよいかを、エージェントが断る)。指摘はない
+ * - unconfirmed: ほかの人の PR で、偽の claude が、読む道具を1回も呼ばない。読んだ場所を確かめられず、投稿は止まる
  */
 export const REVIEW_PULL_REQUESTS = {
   findings: {
@@ -77,6 +84,43 @@ export const REVIEW_PULL_REQUESTS = {
     labeledAt: "2026-12-02T10:00:00.000Z",
     files: ["src/search/search-box.tsx"],
   },
+  factoryDraft: {
+    repository: "acme/store-docs",
+    id: "PR_store_docs_15",
+    number: 15,
+    labeledAt: "2026-12-02T10:10:00.000Z",
+    authorId: "U_maintainer",
+    authorLogin: "maintainer",
+    files: ["docs/release.md"],
+    pendingReview: "factory",
+  },
+  discarded: {
+    repository: "acme/store-docs",
+    id: "PR_store_docs_16",
+    number: 16,
+    labeledAt: "2026-12-02T10:20:00.000Z",
+    authorId: "U_contributor",
+    authorLogin: "contributor",
+    isCrossRepository: true,
+    files: ["docs/glossary.md"],
+  },
+  stopped: {
+    repository: "acme/store-web",
+    id: "PR_store_web_73",
+    number: 73,
+    labeledAt: "2026-12-02T10:30:00.000Z",
+    labeledNow: true,
+    files: ["src/checkout/cart.ts"],
+  },
+  unconfirmed: {
+    repository: "acme/store-docs",
+    id: "PR_store_docs_17",
+    number: 17,
+    labeledAt: "2026-12-02T10:40:00.000Z",
+    authorId: "U_maintainer",
+    authorLogin: "maintainer",
+    files: ["docs/contact.md"],
+  },
 } as const satisfies Record<string, ReviewPullRequestFixture>;
 
 /** 見本の PR の名前を、足す順に並べたもの。 */
@@ -86,6 +130,10 @@ export const REVIEW_FIXTURE_KEYS = [
   "waiting",
   "held",
   "off",
+  "factoryDraft",
+  "discarded",
+  "stopped",
+  "unconfirmed",
 ] as const;
 
 /** 見本の項目の題。ファクトリーが PR から足す項目の題と同じ。 */
@@ -95,6 +143,10 @@ export const REVIEW_ITEM_TITLES = {
   waiting: reviewTitle(REVIEW_PULL_REQUESTS.waiting),
   held: reviewTitle(REVIEW_PULL_REQUESTS.held),
   off: reviewTitle(REVIEW_PULL_REQUESTS.off),
+  factoryDraft: reviewTitle(REVIEW_PULL_REQUESTS.factoryDraft),
+  discarded: reviewTitle(REVIEW_PULL_REQUESTS.discarded),
+  stopped: reviewTitle(REVIEW_PULL_REQUESTS.stopped),
+  unconfirmed: reviewTitle(REVIEW_PULL_REQUESTS.unconfirmed),
 } as const;
 
 /**
@@ -115,11 +167,39 @@ export function reviewItemTitleOf(number: number): string | null {
 }
 
 /** 偽の claude が、動かしてよいかを尋ねられたときの答え。 */
-export const REVIEW_TRIAGE_ANSWER = {
+const REVIEW_TRIAGE_ANSWER = {
   safeToExecute: true,
   reason:
     "変えたのは、検索欄の画面とそのテストだけで、動かして困る処理はない。",
 } as const;
+
+// 動かさないと答える見本。コードを動かすつもりだったレビューが、動かさずに終わる(`outcome` が `stopped`)。
+const REVIEW_TRIAGE_REFUSAL = {
+  safeToExecute: false,
+  reason:
+    "変えたのは、カートの金額を決める処理で、動かすと、外の決済の接続先を呼ぶテストが走る。動かさずに、読んだ範囲で判断した。",
+} as const;
+
+/**
+ * 偽の claude が、動かしてよいかを尋ねられたときの答えを、項目の題で決める。
+ *
+ * @param title 作業項目の題。分からなければ null。
+ * @returns `stopped` の題には、動かさないと答える。ほかは、動かしてよいと答える。
+ */
+export function reviewTriageFor(title: string | null) {
+  return title === REVIEW_ITEM_TITLES.stopped
+    ? REVIEW_TRIAGE_REFUSAL
+    : REVIEW_TRIAGE_ANSWER;
+}
+
+/**
+ * 偽の claude が、読む道具を1回も呼ばない題か。呼ばないと、読んだ場所を確かめられない。
+ *
+ * @param title 作業項目の題。
+ */
+export function reviewReadsNothing(title: string): boolean {
+  return title === REVIEW_ITEM_TITLES.unconfirmed;
+}
 
 // 形は src/server/infrastructure/review-report.ts の入力と同じ。方式と先頭のコミットは、ファクトリーが足す。
 type ReviewOutput = {
@@ -171,6 +251,14 @@ const SHORT_OUTPUT: ReviewOutput = {
   unverified: ["実際のデプロイでは、確かめていない"],
 };
 
+// コードを動かさずに終わるレビューの結果。指摘はない。
+const STOPPED_OUTPUT: ReviewOutput = {
+  summary:
+    "カートの合計を、税込みで出す変更を読んだ。計算は、読んだ範囲では合っている。コードは動かしていない。",
+  findings: [],
+  unverified: ["外の決済の接続先を呼ぶテストは、流していない"],
+};
+
 const READ_ONLY_OUTPUT: ReviewOutput = {
   summary:
     "導入の手順の、誤字を直す変更を読んだ。直しは、文書の3か所だけで、コードには触れない。直した語は、どれも正しい。指摘はない。",
@@ -195,6 +283,14 @@ export function reviewOutputFor(title: string | null): ReviewOutput {
     case REVIEW_ITEM_TITLES.held:
       return HELD_OUTPUT;
     case REVIEW_ITEM_TITLES.off:
+      return SHORT_OUTPUT;
+    case REVIEW_ITEM_TITLES.factoryDraft:
+      return SHORT_OUTPUT;
+    case REVIEW_ITEM_TITLES.discarded:
+      return READ_ONLY_OUTPUT;
+    case REVIEW_ITEM_TITLES.stopped:
+      return STOPPED_OUTPUT;
+    case REVIEW_ITEM_TITLES.unconfirmed:
       return SHORT_OUTPUT;
     default:
       return {

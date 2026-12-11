@@ -36,6 +36,8 @@ const HELD_SENTENCES: Readonly<Record<string, string>> = {
   leak_scan_failed: "止めました。秘密の値の走査を終えられませんでした。",
   reads_outside:
     "止めました。エージェントが、作業のフォルダの外を読んだか、読んだ場所を確かめられませんでした。",
+  reads_unconfirmed:
+    "止めました。エージェントが読んだ場所を、1回も確かめられていません。確かめられないものは、書きません。",
 };
 
 // 投稿しなかった理由ごとの文。
@@ -134,17 +136,21 @@ export function reviewPostFacts(view: ReviewPostView): {
  * エージェントが読んだ場所の確かめを、1文にする。
  *
  * 読むだけの実行だけが確かめる。コードを動かせる実行は、確かめないので、null を返す。
- * 外を読んだか、読んだ場所を確かめられなかったときは、そう伝える。確かめは、読んだ後のもので、読むことを防ぐものではない。
+ * 外を読んだか、読んだ場所を確かめられなかったときは、そう伝える。
+ * 読む道具の呼び出しを1回も確かめていないときも、確かめられなかったと伝える。確かめは、読んだ後のもので、読むことを防ぐものではない。
  *
  * @param view 実行の、投稿の状態。
  * @returns 1文。確かめない実行は null。
  */
 export function reviewReadsText(view: ReviewPostView): string | null {
-  if (view.readsConfined === null) return null;
-  if (!view.readsConfined) {
-    return "作業のフォルダの外を読んだか、読んだ場所を確かめられなかった読み出しがあります。";
+  switch (view.readsCheck) {
+    case null:
+      return null;
+    case "outside":
+      return "作業のフォルダの外を読んだか、読んだ場所を確かめられなかった読み出しがあります。";
+    case "unconfirmed":
+      return "読んだ場所を確かめられませんでした。読み出しを1回も確かめられていません。";
+    case "confined":
+      return `作業のフォルダの中だけです。読み出しは ${view.readCount} 回でした。`;
   }
-  return view.readCount === 0
-    ? "作業のフォルダの中だけです。ファイルの読み出しはありませんでした。"
-    : `作業のフォルダの中だけです。読み出しは ${view.readCount} 回でした。`;
 }

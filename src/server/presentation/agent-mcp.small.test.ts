@@ -16,6 +16,7 @@ import type {
   AgentGithubFailure,
   ReadAgentGithub,
 } from "@/server/application/read-agent-github";
+import { AGENT_GITHUB_TOOLS } from "@/server/domain/agent-github";
 import { createAgentMcp } from "@/server/presentation/agent-mcp";
 
 const TOKEN = "session-token-1";
@@ -197,13 +198,7 @@ async function listTools() {
   return toolList.parse(await resultOf(response)).tools;
 }
 
-const TOOLS = [
-  "list_pull_requests",
-  "get_pull_request",
-  "get_pull_request_diff",
-  "list_issues",
-  "get_issue",
-];
+const TOOLS = [...AGENT_GITHUB_TOOLS];
 
 describe("the transport", () => {
   test("answers initialize with the name of the server", async () => {

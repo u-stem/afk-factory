@@ -50,6 +50,7 @@ describe("isReviewPostReason", () => {
   test.each([
     "url",
     "reads_outside",
+    "reads_unconfirmed",
     "comment_workflow",
     "body_only",
     "commit_rejected",

@@ -890,10 +890,20 @@ describe("createClaudeRunner", () => {
 });
 
 // 読む道具を呼ぶ、assistant のイベント。
-function toolUse(name: string, input: unknown) {
+function toolUse(name: string, input: unknown, id = "toolu_1") {
   return {
     type: "assistant",
-    message: { content: [{ type: "tool_use", id: "toolu_1", name, input }] },
+    message: { content: [{ type: "tool_use", id, name, input }] },
+  };
+}
+
+// 道具の結果を返す、user のイベント。
+function toolResult(id = "toolu_1") {
+  return {
+    type: "user",
+    message: {
+      content: [{ type: "tool_result", tool_use_id: id, content: "ok" }],
+    },
   };
 }
 
@@ -915,9 +925,12 @@ describe("createClaudeRunner reading audit", () => {
     const command = fakeClaude(
       lines(
         INIT,
-        toolUse("Read", { file_path: join(work, "src", "a.ts") }),
-        toolUse("Grep", { pattern: "export" }),
-        toolUse("Glob", { pattern: "src/**/*.ts" }),
+        toolUse("Read", { file_path: join(work, "src", "a.ts") }, "t1"),
+        toolResult("t1"),
+        toolUse("Grep", { pattern: "export" }, "t2"),
+        toolResult("t2"),
+        toolUse("Glob", { pattern: "src/**/*.ts" }, "t3"),
+        toolResult("t3"),
         SUCCESS,
       ),
     );
@@ -935,6 +948,7 @@ describe("createClaudeRunner reading audit", () => {
       lines(
         INIT,
         toolUse("Read", { file_path: join(outside, "token.txt") }),
+        toolResult(),
         SUCCESS,
       ),
     );
@@ -952,6 +966,7 @@ describe("createClaudeRunner reading audit", () => {
       lines(
         INIT,
         toolUse("Read", { file_path: join(work, "link", "token.txt") }),
+        toolResult(),
         SUCCESS,
       ),
     );
@@ -990,7 +1005,7 @@ describe("createClaudeRunner reading audit", () => {
 
     expect(outcome).toMatchObject({
       kind: "error",
-      readAudit: { reads: 1, unconfined: 1 },
+      readAudit: { reads: 1, unconfined: 2 },
     });
   });
 });

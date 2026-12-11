@@ -37,7 +37,7 @@ import {
   revealsLocalName,
 } from "@/server/domain/github-reply";
 import {
-  readsConfined,
+  readsVerdict,
   type ReviewFinding,
 } from "@/server/domain/pull-request-review";
 import { renderReplyBody } from "@/server/domain/reply-body";
@@ -441,9 +441,18 @@ export function createPostPullRequestReviews(deps: {
       return "go";
     }
     // 読むだけのレビューが、作業のフォルダの外を読んだか、確かめられなければ、下書きでも書かない。
-    if (review.mode === "read_only" && !readsConfined(review.reads)) {
-      settle(review, postId, "held", "reads_outside");
-      return "go";
+    // 1回も読んでいない実行も、確かめの欠落を疑って、書かない。
+    if (review.mode === "read_only") {
+      const verdict = readsVerdict(review.reads);
+      if (verdict !== "confined") {
+        settle(
+          review,
+          postId,
+          "held",
+          verdict === "outside" ? "reads_outside" : "reads_unconfirmed",
+        );
+        return "go";
+      }
     }
     const rendered = render(review);
     if (rendered === "url") {

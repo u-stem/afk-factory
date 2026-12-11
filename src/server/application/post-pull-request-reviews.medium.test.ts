@@ -851,12 +851,12 @@ describe("the gate on the reads of a read-only run", () => {
     await run();
 
     expect([post()?.reason, world.created.length]).toEqual([
-      "reads_outside",
+      "reads_unconfirmed",
       0,
     ]);
   });
 
-  test("holds a review of a run that did not read at all, for it cannot be checked", async () => {
+  test("holds a review of a run that did not launch the agent, for it cannot be checked", async () => {
     addReview();
     db.run(
       sql`UPDATE pull_request_reviews SET reads_started = 0, reads_audited = 0`,
@@ -865,7 +865,20 @@ describe("the gate on the reads of a read-only run", () => {
 
     await run();
 
-    expect(post()?.reason).toBe("reads_outside");
+    expect(post()?.reason).toBe("reads_unconfirmed");
+  });
+
+  test("holds a review of a run that checked no read at all, for a real review reads something", async () => {
+    addReview("1", { reads: { reads: 0, unconfined: 0 } });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([post()?.state, post()?.reason, world.created.length]).toEqual([
+      "held",
+      "reads_unconfirmed",
+      0,
+    ]);
   });
 
   test("does not write a draft either", async () => {

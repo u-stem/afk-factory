@@ -47,7 +47,7 @@ const PULL_REQUEST = {
 
 const POSTED: NonNullable<Run["reviewPost"]> = {
   enabled: true,
-  readsConfined: true,
+  readsCheck: "confined",
   readCount: 4,
   post: {
     state: "posted",
@@ -262,7 +262,7 @@ describe("afkctl show of a review", () => {
         {},
         {
           reviewReport: REPORT,
-          reviewPost: { ...POSTED, readsConfined: null },
+          reviewPost: { ...POSTED, readsCheck: null },
         },
       ),
     );

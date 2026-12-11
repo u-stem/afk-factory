@@ -42,7 +42,7 @@ const PULL_REQUEST = {
 
 const POSTED: ReviewPostView = {
   enabled: true,
-  readsConfined: true,
+  readsCheck: "confined",
   readCount: 4,
   post: {
     state: "posted",
@@ -239,7 +239,7 @@ describe("ReviewResultView", () => {
 
   test("leaves the places that were read out of a review that ran the code", () => {
     expect(
-      render(REPORT, PULL_REQUEST, { ...POSTED, readsConfined: null }),
+      render(REPORT, PULL_REQUEST, { ...POSTED, readsCheck: null }),
     ).not.toContain("読んだ場所");
   });
 });

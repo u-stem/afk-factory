@@ -10,6 +10,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import {
+  AGENT_GITHUB_TOOLS,
+  agentGithubToolName,
+} from "@/server/domain/agent-github";
 import { createReadAuditor } from "@/server/infrastructure/agent/read-audit";
 
 let folder: string;
@@ -34,17 +38,33 @@ afterEach(() => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-function call(name: string, input: unknown): string {
+let nextId = 0;
+
+// claude の stream-json の、assistant の行。`message.content[]` に `tool_use`(`id`、`name`、`input`)が入る。
+function call(name: string, input: unknown, id = `t${(nextId += 1)}`): string {
   return JSON.stringify({
     type: "assistant",
-    message: { content: [{ type: "tool_use", id: "t", name, input }] },
+    message: { content: [{ type: "tool_use", id, name, input }] },
   });
 }
 
-// 1回の呼び出しを数えた結果。
+// claude の stream-json の、user の行。`message.content[]` に `tool_result`(`tool_use_id`)が入る。
+function answer(id: string): string {
+  return JSON.stringify({
+    type: "user",
+    message: {
+      role: "user",
+      content: [{ type: "tool_result", tool_use_id: id, content: "ok" }],
+    },
+  });
+}
+
+// 1回の呼び出しと、その結果を数えた結果。
 function audit(name: string, input: unknown, cwd = work) {
   const auditor = createReadAuditor(cwd);
-  auditor.observe(call(name, input));
+  const id = `call-${(nextId += 1)}`;
+  auditor.observe(call(name, input, id));
+  auditor.observe(answer(id));
   return auditor.result();
 }
 
@@ -199,18 +219,142 @@ describe("createReadAuditor", () => {
 
   test("counts every read of a run", () => {
     const auditor = createReadAuditor(work);
-    auditor.observe(call("Read", { file_path: join(work, "src", "a.ts") }));
-    auditor.observe(call("Read", { file_path: join(outside, "token.txt") }));
-    auditor.observe(call("Glob", { pattern: "**/*" }));
+    auditor.observe(
+      call("Read", { file_path: join(work, "src", "a.ts") }, "a"),
+    );
+    auditor.observe(answer("a"));
+    auditor.observe(
+      call("Read", { file_path: join(outside, "token.txt") }, "b"),
+    );
+    auditor.observe(answer("b"));
+    auditor.observe(call("Glob", { pattern: "**/*" }, "c"));
+    auditor.observe(answer("c"));
 
     expect(auditor.result()).toEqual({ reads: 3, unconfined: 1 });
   });
 
-  test("does not count a tool that reads no file", () => {
+  test("does not count the tool of the structured output as a read", () => {
     expect(audit("StructuredOutput", { file_path: "/etc/passwd" })).toEqual({
       reads: 0,
       unconfined: 0,
     });
+  });
+
+  test.each(AGENT_GITHUB_TOOLS)(
+    "does not count the GitHub tool %s of the factory as a read",
+    (tool) => {
+      expect(audit(agentGithubToolName(tool), {})).toEqual({
+        reads: 0,
+        unconfined: 0,
+      });
+    },
+  );
+
+  test.each([
+    ["a shell", "Bash"],
+    ["a web fetch", "WebFetch"],
+    ["a sub-agent", "Task"],
+    ["a write", "Write"],
+    ["a GitHub tool that is not the factory's", "mcp__other__get_pull_request"],
+    ["a GitHub tool with a name that is not expected", "mcp__afk-github__x"],
+    ["a name that only resembles a read tool", "read"],
+  ])("counts a call of %s as unconfined", (_case, name) => {
+    expect(audit(name, {})).toEqual({ reads: 0, unconfined: 1 });
+  });
+
+  test("counts a call that never got its result as unconfined", () => {
+    const auditor = createReadAuditor(work);
+    auditor.observe(call("Read", { file_path: join(work, "src", "a.ts") }));
+
+    expect(auditor.result()).toEqual({ reads: 1, unconfined: 1 });
+  });
+
+  test("counts a result without a call as unconfined", () => {
+    const auditor = createReadAuditor(work);
+    auditor.observe(answer("nobody"));
+
+    expect(auditor.result()).toEqual({ reads: 0, unconfined: 1 });
+  });
+
+  test("does not need a result for the tool of the structured output", () => {
+    const auditor = createReadAuditor(work);
+    auditor.observe(call("StructuredOutput", {}));
+
+    expect(auditor.result()).toEqual({ reads: 0, unconfined: 0 });
+  });
+
+  test("counts a second call with the same id as unconfined", () => {
+    const auditor = createReadAuditor(work);
+    auditor.observe(
+      call("Read", { file_path: join(work, "src", "a.ts") }, "x"),
+    );
+    auditor.observe(
+      call("Read", { file_path: join(work, "src", "a.ts") }, "x"),
+    );
+    auditor.observe(answer("x"));
+
+    expect(auditor.result()).toEqual({ reads: 2, unconfined: 1 });
+  });
+
+  test("counts a line of an unknown type as unconfined", () => {
+    const auditor = createReadAuditor(work);
+    auditor.observe(JSON.stringify({ type: "tool_progress" }));
+
+    expect(auditor.result()).toEqual({ reads: 0, unconfined: 1 });
+  });
+
+  test("keeps a whole run of the documented shape confined", () => {
+    const auditor = createReadAuditor(work);
+    const lines = [
+      { type: "system", subtype: "init", session_id: "s" },
+      {
+        type: "assistant",
+        message: {
+          content: [
+            { type: "text", text: "Let me read it." },
+            {
+              type: "tool_use",
+              id: "toolu_1",
+              name: "mcp__afk-github__get_pull_request",
+              input: { number: 1 },
+            },
+            {
+              type: "tool_use",
+              id: "toolu_2",
+              name: "Read",
+              input: { file_path: join(work, "src", "a.ts") },
+            },
+          ],
+        },
+      },
+      {
+        type: "user",
+        message: {
+          content: [
+            { type: "tool_result", tool_use_id: "toolu_1", content: "{}" },
+            { type: "tool_result", tool_use_id: "toolu_2", content: "x" },
+          ],
+        },
+      },
+      { type: "rate_limit_event", rate_limit_info: { status: "allowed" } },
+      {
+        type: "assistant",
+        message: {
+          content: [
+            {
+              type: "tool_use",
+              id: "toolu_3",
+              name: "StructuredOutput",
+              input: {},
+            },
+          ],
+        },
+      },
+      { type: "result", subtype: "success", is_error: false },
+    ];
+    for (const item of lines) auditor.observe(JSON.stringify(item));
+
+    expect(auditor.result()).toEqual({ reads: 1, unconfined: 0 });
   });
 
   test("does not count a line that carries no call", () => {

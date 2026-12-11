@@ -3,12 +3,26 @@ import { basename, dirname, join, resolve, sep } from "node:path";
 
 import type { ReadAudit } from "@/server/application/ports/agent-runner";
 import {
-  parseToolUses,
+  AGENT_GITHUB_TOOLS,
+  agentGithubToolName,
+} from "@/server/domain/agent-github";
+import {
+  parseToolActivity,
   type ToolUse,
 } from "@/server/infrastructure/agent/stream-json";
 
 // ファイルを読む道具の名前。`READ_ONLY_TOOLS` と同じである。
 const READ_TOOLS: ReadonlySet<string> = new Set(["Read", "Grep", "Glob"]);
+
+// ファイルを読まないと分かっている道具の名前。ファクトリーが渡す GitHub を読む道具(名前は完全に一致するものだけ)と、
+// `--json-schema` を渡すと claude が足す、構造化した出力の道具。ほかの名前の道具は、何をするか分からないので、確かめられなかったものとして数える。
+const QUIET_TOOLS: ReadonlySet<string> = new Set([
+  ...AGENT_GITHUB_TOOLS.map(agentGithubToolName),
+  "StructuredOutput",
+]);
+
+// 結果が返らなくてよい道具。構造化した出力の道具は、答えを渡すだけで、最後の呼び出しに結果が続かないことがある。
+const NO_RESULT_TOOLS: ReadonlySet<string> = new Set(["StructuredOutput"]);
 
 // パターンの中で、ファイルの名前を決めない部分が始まる文字。
 const GLOB_CHARACTERS = /[*?[{]/;
@@ -109,8 +123,11 @@ function isMissing(error: unknown): boolean {
  * - 読む場所が、入力から決まらない呼び出し
  * - `~` で始まる場所
  * - 実際の場所を決められない場所(権限がない、など)
- * - 形が読めない行(呼び出しを見落としたかもしれない)
+ * - 形が読めない行と、知らない種類の行(呼び出しを見落としたかもしれない)
+ * - 読む道具でも、ファイルを読まないと分かっている道具(`QUIET_TOOLS`)でもない道具の呼び出し
+ * - 結果(`tool_result`)が返らなかった呼び出しと、呼び出しのない結果。呼び出しと結果の数が合わないのは、見落としがあるかもしれないため
  * 防ぐのではなく、読んだ後に確かめる。外を読ませないことは、この確かめにはできない。
+ * 範囲は、ファイルを読む道具だけである。GitHub を読む道具が返す、同じリポジトリの別の PR と Issue は、含まない。
  *
  * @param cwd 作業のフォルダの絶対パス。読んでよい範囲である。
  * @returns 行を1つずつ渡す `observe` と、今までの数を返す `result`。
@@ -122,6 +139,9 @@ export function createReadAuditor(cwd: string): {
   const root = realLocation(cwd);
   let reads = 0;
   let unconfined = 0;
+  // 呼び出しの印から、道具の名前。結果と結ぶ。
+  const calls = new Map<string, string>();
+  const answered = new Set<string>();
   const isInside = (path: string): boolean => {
     const real = realLocation(path);
     return (
@@ -132,15 +152,29 @@ export function createReadAuditor(cwd: string): {
   };
   return {
     observe(line) {
-      const { uses, unreadable } = parseToolUses(line);
+      const { uses, resultIds, unreadable } = parseToolActivity(line);
       if (unreadable) unconfined += 1;
       for (const use of uses) {
-        if (!READ_TOOLS.has(use.name)) continue;
-        reads += 1;
-        const target = targetOf(use, cwd);
-        if (target === undefined || !isInside(target)) unconfined += 1;
+        // 同じ印の呼び出しが2つあると、結果と結べない。
+        if (calls.has(use.id)) unconfined += 1;
+        calls.set(use.id, use.name);
+        if (READ_TOOLS.has(use.name)) {
+          reads += 1;
+          const target = targetOf(use, cwd);
+          if (target === undefined || !isInside(target)) unconfined += 1;
+        } else if (!QUIET_TOOLS.has(use.name)) {
+          unconfined += 1;
+        }
       }
+      for (const id of resultIds) answered.add(id);
     },
-    result: () => ({ reads, unconfined }),
+    result() {
+      // 結果が返らなかった呼び出しと、呼び出しのない結果の数。
+      const unanswered = [...calls].filter(
+        ([id, name]) => !answered.has(id) && !NO_RESULT_TOOLS.has(name),
+      ).length;
+      const orphans = [...answered].filter((id) => !calls.has(id)).length;
+      return { reads, unconfined: unconfined + unanswered + orphans };
+    },
   };
 }

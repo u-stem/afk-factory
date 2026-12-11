@@ -53,10 +53,16 @@ export function isReviewPostState(value: string): value is ReviewPostState {
  * - `local_path`: この Mac のホームのフォルダ、ファクトリーのデータのフォルダ、OS のユーザー名のパスがある
  * - `leak_found`: 秘密の値の走査が、何かを見つけた
  * - `leak_scan_failed`: 秘密の値の走査を終えられなかった
- * - `reads_outside`: 読むだけのレビューが、作業のフォルダの外を読んだか、読んだ場所を確かめられなかった
+ * - `reads_outside`: 読むだけのレビューが、作業のフォルダの外を読んだか、読んだ場所を確かめられなかった呼び出しがある
+ * - `reads_unconfirmed`: 読むだけのレビューが、読む道具の呼び出しを1回も確かめられていないか、確かめが届いていない。本物のレビューは何かを読むので、確かめの欠落を疑う
  */
 type HeldReason =
-  "url" | "local_path" | "leak_found" | "leak_scan_failed" | "reads_outside";
+  | "url"
+  | "local_path"
+  | "leak_found"
+  | "leak_scan_failed"
+  | "reads_outside"
+  | "reads_unconfirmed";
 
 /**
  * 本文を外して、枠だけを書いた理由。
@@ -122,6 +128,7 @@ const REVIEW_POST_REASONS: readonly string[] = [
   "leak_found",
   "leak_scan_failed",
   "reads_outside",
+  "reads_unconfirmed",
   "comment_workflow",
   "workflow_unreadable",
   "body_only",

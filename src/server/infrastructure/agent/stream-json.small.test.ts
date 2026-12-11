@@ -4,7 +4,7 @@ import {
   isUsageLimited,
   judgeResult,
   parseStreamLine,
-  parseToolUses,
+  parseToolActivity,
   toInitEvent,
   toRateLimit,
 } from "@/server/infrastructure/agent/stream-json";
@@ -376,9 +376,12 @@ describe("judgeResult", () => {
   });
 });
 
-describe("parseToolUses", () => {
+describe("parseToolActivity", () => {
   const assistant = (content: readonly unknown[]) =>
     line({ type: "assistant", message: { content } });
+  const user = (content: unknown) =>
+    line({ type: "user", message: { role: "user", content } });
+  const NONE = { uses: [], resultIds: [], unreadable: false };
 
   test("reads the tool calls of an assistant message", () => {
     const text = assistant([
@@ -387,11 +390,25 @@ describe("parseToolUses", () => {
       { type: "tool_use", id: "t2", name: "Grep", input: { pattern: "x" } },
     ]);
 
-    expect(parseToolUses(text)).toEqual({
+    expect(parseToolActivity(text)).toEqual({
       uses: [
-        { name: "Read", input: { file_path: "/a" } },
-        { name: "Grep", input: { pattern: "x" } },
+        { id: "t1", name: "Read", input: { file_path: "/a" } },
+        { id: "t2", name: "Grep", input: { pattern: "x" } },
       ],
+      resultIds: [],
+      unreadable: false,
+    });
+  });
+
+  test("reads the results of a user message", () => {
+    const text = user([
+      { type: "tool_result", tool_use_id: "t1", content: "text" },
+      { type: "tool_result", tool_use_id: "t2", content: [], is_error: true },
+    ]);
+
+    expect(parseToolActivity(text)).toEqual({
+      uses: [],
+      resultIds: ["t1", "t2"],
       unreadable: false,
     });
   });
@@ -399,12 +416,17 @@ describe("parseToolUses", () => {
   test.each([
     ["an init event", line(INIT)],
     ["a result event", line(SUCCESS)],
+    ["a rate limit event", line(RATE_LIMIT)],
     ["an empty line", ""],
     ["a blank line", "   "],
-    ["an assistant message without calls", assistant([{ type: "text" }])],
-    ["an item that is not an object", assistant(["text", null])],
-  ])("finds no call in %s", (_case, text) => {
-    expect(parseToolUses(text)).toEqual({ uses: [], unreadable: false });
+    [
+      "an assistant message of text and thinking",
+      assistant([{ type: "text" }, { type: "thinking", thinking: "x" }]),
+    ],
+    ["a user message of plain text", user("hello")],
+    ["a user message of a text item", user([{ type: "text", text: "hello" }])],
+  ])("finds no activity in %s", (_case, text) => {
+    expect(parseToolActivity(text)).toEqual(NONE);
   });
 
   test.each([
@@ -412,11 +434,28 @@ describe("parseToolUses", () => {
     ["a value without a type", "[]"],
     ["an assistant message without content", line({ type: "assistant" })],
     [
-      "an assistant message whose content is not a list",
-      line({ type: "assistant", message: { content: "x" } }),
+      "an assistant message whose content is a number",
+      line({ type: "assistant", message: { content: 1 } }),
+    ],
+    ["a line of an unknown type", line({ type: "tool_progress" })],
+    ["a stream event", line({ type: "stream_event", event: {} })],
+    ["an item that is not an object", assistant(["text", null])],
+    ["an item of an unknown type", assistant([{ type: "server_tool_use" }])],
+    [
+      "a result inside an assistant message",
+      assistant([{ type: "tool_result", tool_use_id: "t1" }]),
+    ],
+    [
+      "a call inside a user message",
+      user([{ type: "tool_use", id: "t1", name: "Read", input: {} }]),
+    ],
+    ["a result without the id of its call", user([{ type: "tool_result" }])],
+    [
+      "a call without an id",
+      assistant([{ type: "tool_use", name: "Read", input: {} }]),
     ],
   ])("marks %s as unreadable", (_case, text) => {
-    expect(parseToolUses(text)).toEqual({ uses: [], unreadable: true });
+    expect(parseToolActivity(text)).toEqual({ ...NONE, unreadable: true });
   });
 
   test("marks a call without a name as unreadable and keeps the others", () => {
@@ -425,8 +464,9 @@ describe("parseToolUses", () => {
       { type: "tool_use", id: "t2", name: "Glob", input: { pattern: "*" } },
     ]);
 
-    expect(parseToolUses(text)).toEqual({
-      uses: [{ name: "Glob", input: { pattern: "*" } }],
+    expect(parseToolActivity(text)).toEqual({
+      uses: [{ id: "t2", name: "Glob", input: { pattern: "*" } }],
+      resultIds: [],
       unreadable: true,
     });
   });

@@ -4359,7 +4359,7 @@ describe("GET /api/work-items/:id/runs", () => {
             reviewPostState: "posted_draft",
             reviewPost: {
               enabled: true,
-              readsConfined: true,
+              readsCheck: "confined",
               readCount: 4,
               post: {
                 state: "posted_draft",
@@ -4388,7 +4388,7 @@ describe("GET /api/work-items/:id/runs", () => {
         items: [
           {
             reviewPostState: null,
-            reviewPost: { enabled: false, readsConfined: false, post: null },
+            reviewPost: { enabled: false, readsCheck: "outside", post: null },
           },
         ],
       });
@@ -4403,7 +4403,7 @@ describe("GET /api/work-items/:id/runs", () => {
       });
 
       expect(body).toMatchObject({
-        items: [{ reviewPost: { readsConfined: null } }],
+        items: [{ reviewPost: { readsCheck: null } }],
       });
     });
   });

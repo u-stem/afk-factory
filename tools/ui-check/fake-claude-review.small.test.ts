@@ -1,12 +1,20 @@
 import { describe, expect, test } from "bun:test";
 
+import { createReadAuditor } from "@/server/infrastructure/agent/read-audit";
+
 import {
   isReviewPrompt,
   isReviewReportSchema,
   isReviewTriageSchema,
+  reviewReadEvents,
   reviewTitleOf,
 } from "./fake-claude";
-import { REVIEW_ITEM_TITLES, reviewOutputFor } from "./review-fixtures";
+import {
+  REVIEW_ITEM_TITLES,
+  reviewOutputFor,
+  reviewReadsNothing,
+  reviewTriageFor,
+} from "./review-fixtures";
 
 describe("isReviewPrompt", () => {
   test("takes the prompt that asks to read a pull request", () => {
@@ -110,5 +118,46 @@ describe("reviewOutputFor", () => {
 
   test("gives a short review for another title", () => {
     expect(reviewOutputFor(null).findings).toEqual([]);
+  });
+});
+
+describe("reviewReadEvents", () => {
+  const audit = () => {
+    const auditor = createReadAuditor(process.cwd());
+    for (const event of reviewReadEvents(process.cwd())) {
+      auditor.observe(JSON.stringify(event));
+    }
+    return auditor.result();
+  };
+
+  test("is read by the audit of the factory as two reads inside the worktree", () => {
+    expect(audit()).toEqual({ reads: 2, unconfined: 0 });
+  });
+
+  test("pairs every call with its result", () => {
+    const events = reviewReadEvents("/work");
+
+    expect(events.length % 2).toBe(0);
+  });
+});
+
+describe("reviewReadsNothing", () => {
+  test("is true only for the review that reads nothing", () => {
+    expect([
+      reviewReadsNothing(REVIEW_ITEM_TITLES.unconfirmed),
+      reviewReadsNothing(REVIEW_ITEM_TITLES.findings),
+    ]).toEqual([true, false]);
+  });
+});
+
+describe("reviewTriageFor", () => {
+  test("refuses to run the code of the stopped review", () => {
+    expect(reviewTriageFor(REVIEW_ITEM_TITLES.stopped).safeToExecute).toBe(
+      false,
+    );
+  });
+
+  test("allows the others", () => {
+    expect(reviewTriageFor(null).safeToExecute).toBe(true);
   });
 });

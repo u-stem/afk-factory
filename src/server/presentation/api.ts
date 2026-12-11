@@ -84,7 +84,7 @@ import {
   type ProductIssueLabelFieldError,
 } from "@/server/domain/issue-label";
 import type { ProductFieldError } from "@/server/domain/product";
-import { readsConfined } from "@/server/domain/pull-request-review";
+import { readsVerdict } from "@/server/domain/pull-request-review";
 import type {
   ExtensionFieldError,
   RepositoryFieldError,
@@ -730,7 +730,7 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
   const { post } = view;
   return {
     enabled: view.enabled,
-    readsConfined: view.mode === "read_only" ? readsConfined(view.reads) : null,
+    readsCheck: view.mode === "read_only" ? readsVerdict(view.reads) : null,
     readCount: view.reads.reads,
     post:
       post === null

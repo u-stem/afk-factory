@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   consentedHead,
   judgeReviewMode,
-  readsConfined,
+  readsVerdict,
   REVIEW_CONSENT_WINDOW_MS,
   REVIEW_REPORT_LIMITS,
   type ReviewFinding,
@@ -320,26 +320,32 @@ describe("toReviewTriage", () => {
   });
 });
 
-describe("readsConfined", () => {
-  const clean = { started: 2, audited: 2, reads: 9, unconfined: 0 };
+describe("readsVerdict", () => {
+  const clean = { started: 1, audited: 1, reads: 4, unconfined: 0 };
 
-  test("is true when every start was audited and no read left the worktree", () => {
-    expect(readsConfined(clean)).toBe(true);
+  test("says confined for a run that read only inside", () => {
+    expect(readsVerdict(clean)).toBe("confined");
   });
 
-  test("is true for a start that read nothing", () => {
-    expect(readsConfined({ ...clean, reads: 0 })).toBe(true);
+  test("says outside when a call read outside or could not be checked", () => {
+    expect(readsVerdict({ ...clean, unconfined: 1 })).toBe("outside");
   });
 
-  test("is false when the agent read outside or the place could not be checked", () => {
-    expect(readsConfined({ ...clean, unconfined: 1 })).toBe(false);
+  test("says outside even when nothing was checked", () => {
+    expect(readsVerdict({ ...clean, reads: 0, unconfined: 1 })).toBe("outside");
   });
 
-  test("is false when a start has no audit", () => {
-    expect(readsConfined({ ...clean, audited: 1 })).toBe(false);
+  test("says unconfirmed when a launch did not report its audit", () => {
+    expect(readsVerdict({ ...clean, audited: 0 })).toBe("unconfirmed");
   });
 
-  test("is false when nothing was started, so nothing was checked", () => {
-    expect(readsConfined({ ...clean, started: 0, audited: 0 })).toBe(false);
+  test("says unconfirmed for a run that never launched the agent", () => {
+    expect(readsVerdict({ ...clean, started: 0, audited: 0 })).toBe(
+      "unconfirmed",
+    );
+  });
+
+  test("says unconfirmed for a run that checked no read at all", () => {
+    expect(readsVerdict({ ...clean, reads: 0 })).toBe("unconfirmed");
   });
 });

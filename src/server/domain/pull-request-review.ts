@@ -102,19 +102,29 @@ export type ReviewReads = {
 };
 
 /**
+ * 読むだけの実行の、読んだ場所の確かめの結果。
+ *
+ * - `confined`: 作業のフォルダの中だけを読んだと言える
+ * - `outside`: 外を読んだか、読んだ場所を確かめられなかった呼び出しがある
+ * - `unconfirmed`: 外を読んだ印はないが、中だけを読んだとも言えない。読む道具の呼び出しを、1回も確かめていないか、確かめが届いていない
+ */
+export type ReadsVerdict = "confined" | "outside" | "unconfirmed";
+
+/**
  * 読むだけの実行が、作業のフォルダの中だけを読んだと言えるかを答える。
  *
- * 読む起動を、1回以上始め、始めたすべての起動の確かめが届き、外を読んだものも、確かめられなかったものもないときだけ、真である。
+ * 外を読んだか、確かめられなかった呼び出しが1つでもあれば `outside` である。
+ * 中だけと言えるのは、読む起動を1回以上始め、始めたすべての起動の確かめが届き、読む道具の呼び出しを1回以上確かめたときだけである。
+ * 本物のレビューは、必ず何かを読む。1回も読んでいない実行は、確かめの欠落を疑い、言えない(`unconfirmed`)。
  * 確かめは、読んだ後のものである。外を読むことを防ぐものではない。
  *
  * @param reads 実行ごとの合計。
  */
-export function readsConfined(reads: ReviewReads): boolean {
-  return (
-    reads.started > 0 &&
-    reads.audited === reads.started &&
-    reads.unconfined === 0
-  );
+export function readsVerdict(reads: ReviewReads): ReadsVerdict {
+  if (reads.unconfined > 0) return "outside";
+  return reads.started > 0 && reads.audited === reads.started && reads.reads > 0
+    ? "confined"
+    : "unconfirmed";
 }
 
 /** レビュー報告の指摘の重さ。 */

@@ -1539,7 +1539,7 @@ describe("tools/call: results", () => {
       const result = await callTool(posted(), "get_work_item", { id: ID });
 
       expect(JSON.stringify(result)).not.toMatch(
-        /pullrequestreview|body_only|readsConfined/,
+        /pullrequestreview|body_only|readsCheck/,
       );
     });
   });

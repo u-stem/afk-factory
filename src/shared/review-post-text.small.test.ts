@@ -14,7 +14,7 @@ function view(
 ): ReviewPostView {
   return {
     enabled: true,
-    readsConfined: true,
+    readsCheck: "confined",
     readCount: 4,
     post:
       post === null
@@ -100,6 +100,10 @@ describe("reviewPostFacts", () => {
     [
       "reads_outside",
       "止めました。エージェントが、作業のフォルダの外を読んだか、読んだ場所を確かめられませんでした。",
+    ],
+    [
+      "reads_unconfirmed",
+      "止めました。エージェントが読んだ場所を、1回も確かめられていません。確かめられないものは、書きません。",
     ],
   ] as const)("says why a review was held (%s)", (reason, sentence) => {
     expect(reviewPostFacts(view({ state: "held", reason })).lines).toEqual([
@@ -212,26 +216,24 @@ describe("reviewPostFacts", () => {
 
 describe("reviewReadsText", () => {
   test("says that the agent read only inside the worktree, with the number of reads", () => {
-    expect(reviewReadsText(view(null, { readsConfined: true }))).toBe(
+    expect(reviewReadsText(view(null, { readsCheck: "confined" }))).toBe(
       "作業のフォルダの中だけです。読み出しは 4 回でした。",
     );
   });
 
-  test("says that nothing was read when there was no read", () => {
-    expect(
-      reviewReadsText(view(null, { readsConfined: true, readCount: 0 })),
-    ).toBe(
-      "作業のフォルダの中だけです。ファイルの読み出しはありませんでした。",
+  test("says that no read could be checked", () => {
+    expect(reviewReadsText(view(null, { readsCheck: "unconfirmed" }))).toBe(
+      "読んだ場所を確かめられませんでした。読み出しを1回も確かめられていません。",
     );
   });
 
   test("says that the agent read outside or that the place could not be checked", () => {
-    expect(reviewReadsText(view(null, { readsConfined: false }))).toBe(
+    expect(reviewReadsText(view(null, { readsCheck: "outside" }))).toBe(
       "作業のフォルダの外を読んだか、読んだ場所を確かめられなかった読み出しがあります。",
     );
   });
 
   test("says nothing for a run that is not checked", () => {
-    expect(reviewReadsText(view(null, { readsConfined: null }))).toBeNull();
+    expect(reviewReadsText(view(null, { readsCheck: null }))).toBeNull();
   });
 });
