@@ -32,6 +32,7 @@ describe("resolveFactoryDirs", () => {
     expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME)).toEqual({
       repos: "/home/me/.local/share/afk-factory/repos",
       runs: "/home/me/.local/share/afk-factory/runs",
+      scratch: "/home/me/.local/share/afk-factory/scratch",
       emptyGhConfig: "/home/me/.local/share/afk-factory/gh-empty",
       login: "/home/me/.local/share/afk-factory/claude",
     });
@@ -47,6 +48,7 @@ describe("resolveFactoryDirs", () => {
       expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME)).toEqual({
         repos: "/home/me/.local/share/afk-factory-dev/repos",
         runs: "/home/me/.local/share/afk-factory-dev/runs",
+        scratch: "/home/me/.local/share/afk-factory-dev/scratch",
         emptyGhConfig: "/home/me/.local/share/afk-factory-dev/gh-empty",
         login: "/home/me/.local/share/afk-factory/claude",
       });
@@ -59,6 +61,7 @@ describe("resolveFactoryDirs", () => {
     expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME)).toEqual({
       repos: "/data/xdg/afk-factory-dev/repos",
       runs: "/data/xdg/afk-factory-dev/runs",
+      scratch: "/data/xdg/afk-factory-dev/scratch",
       emptyGhConfig: "/data/xdg/afk-factory-dev/gh-empty",
       login: "/data/xdg/afk-factory/claude",
     });
@@ -92,6 +95,7 @@ describe("resolveFactoryDirs", () => {
     expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME)).toEqual({
       repos: "/data/xdg/afk-factory/repos",
       runs: "/data/xdg/afk-factory/runs",
+      scratch: "/data/xdg/afk-factory/scratch",
       emptyGhConfig: "/data/xdg/afk-factory/gh-empty",
       login: "/data/xdg/afk-factory/claude",
     });
@@ -108,6 +112,7 @@ describe("resolveFactoryDirs", () => {
       expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME)).toEqual({
         repos: `${base}/repos`,
         runs: `${base}/runs`,
+        scratch: `${base}/scratch`,
         emptyGhConfig: `${base}/gh-empty`,
         login: "/home/me/.local/share/afk-factory/claude",
       });

@@ -88,4 +88,19 @@ export interface ExtensionStore {
     merged: MergedExtensions,
     sources: ExtensionSources,
   ): Promise<WrittenExtensions>;
+
+  /**
+   * リポジトリを持たない起動のために、本体だけの拡張のファイルを、`ext/` に書く。
+   *
+   * 書き方と検証は `write` と同じで、本体が同梱したファイルだけを使う。skill は同梱のフォルダから写す。
+   * 元のリポジトリがないので、本体の skill 以外の部品(プロダクトとリポジトリの skill、サブエージェント、フック)を持つ拡張は、書かずに例外を投げる。
+   *
+   * @param runDir 場所の絶対パス。
+   * @param merged 重ねた拡張。本体の段だけを重ねたもの。
+   * @returns 書いたフォルダと、起動時に現れるはずの値と、渡した拡張の記録。
+   */
+  writeBundled(
+    runDir: string,
+    merged: MergedExtensions,
+  ): Promise<WrittenExtensions>;
 }

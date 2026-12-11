@@ -19,6 +19,7 @@ import { existingInstructionPath } from "@/server/domain/claude-md";
 import {
   type MergedExtensions,
   mergeExtensions,
+  type ProductStageExtensions,
   type StageExtensions,
 } from "@/server/domain/extension";
 import {
@@ -2698,5 +2699,172 @@ describe("createExtensionStore", () => {
     expect(
       await failureMessage(writeExtensions(merged.value, "0".repeat(40))),
     ).toContain("Cannot read agent bundled from the factory stage");
+  });
+});
+
+describe("createExtensionStore().writeBundled", () => {
+  // 部品を持たない段。テストごとに、足したい部品だけを上書きする。
+  const emptyStage = (
+    overrides: Partial<StageExtensions> & Pick<StageExtensions, "stage">,
+  ): StageExtensions => ({
+    sha: "a".repeat(40),
+    instructions: [],
+    skills: [],
+    agents: [],
+    mcpServers: {},
+    allow: [],
+    deny: [],
+    reserved: [],
+    skipped: [],
+    ...overrides,
+  });
+
+  function mergedOf(...stages: StageExtensions[]): MergedExtensions {
+    const merged = mergeExtensions(stages);
+    if (!merged.ok) throw new Error("the stages should merge");
+    return merged.value;
+  }
+
+  function writeBundled(merged: MergedExtensions) {
+    return createExtensionStore().writeBundled(runDir, merged);
+  }
+
+  test("returns the folder it wrote to", async () => {
+    const written = await writeBundled(mergedOf(FACTORY_STAGE));
+
+    expect(written.dir).toBe(join(runDir, "ext"));
+  });
+
+  test("writes the instructions of the factory", async () => {
+    const merged = mergedOf(FACTORY_STAGE);
+
+    await writeBundled(merged);
+
+    expect(await readText("instructions.md")).toBe(merged.instructions);
+  });
+
+  test("writes the settings of a session with tools and the settings without hooks", async () => {
+    await writeBundled(mergedOf(FACTORY_STAGE));
+
+    expect([
+      JSON.parse(await readText("settings.json")).disableAllHooks,
+      JSON.parse(await readText("settings.no-hooks.json")).disableAllHooks,
+    ]).toEqual([undefined, true]);
+  });
+
+  test("denies what the factory denies in both settings", async () => {
+    await writeBundled(mergedOf(FACTORY_STAGE));
+
+    expect(
+      JSON.parse(await readText("settings.no-hooks.json")).permissions.deny,
+    ).toEqual(["Bash(git push:*)", "Bash(gh:*)"]);
+  });
+
+  test("declares the plugin of the factory", async () => {
+    await writeBundled(mergedOf(FACTORY_STAGE));
+
+    expect(
+      JSON.parse(await readText("plugin", ".claude-plugin", "plugin.json")),
+    ).toEqual({ name: "afk" });
+  });
+
+  test("expects no skill and no sub-agent from the factory stage", async () => {
+    const { expected } = await writeBundled(mergedOf(FACTORY_STAGE));
+
+    expect([expected.skills, expected.agents, expected.mcpServers]).toEqual([
+      [],
+      [],
+      [],
+    ]);
+  });
+
+  test("copies a skill that the factory bundles", async () => {
+    const { expected } = await writeBundled(mergedOf(FACTORY_SETUP_STAGE));
+
+    expect([
+      expected.skills,
+      existsSync(
+        join(runDir, "ext", "plugin", "skills", "initial-setup", "SKILL.md"),
+      ),
+    ]).toEqual([["initial-setup"], true]);
+  });
+
+  test("records the parts that it passed", async () => {
+    const merged = mergedOf(FACTORY_STAGE);
+
+    expect((await writeBundled(merged)).record).toEqual(merged.record);
+  });
+
+  test("empties the folder before it writes", async () => {
+    mkdirSync(join(runDir, "ext", "plugin", "skills", "old"), {
+      recursive: true,
+    });
+
+    await writeBundled(mergedOf(FACTORY_STAGE));
+
+    expect(existsSync(join(runDir, "ext", "plugin", "skills", "old"))).toBe(
+      false,
+    );
+  });
+
+  test("finds nothing to report when the folder is untouched", async () => {
+    const written = await writeBundled(mergedOf(FACTORY_STAGE));
+
+    expect(await written.findChange()).toBeUndefined();
+  });
+
+  test("finds a settings file that was rewritten after it was written", async () => {
+    const written = await writeBundled(mergedOf(FACTORY_STAGE));
+    writeFileSync(join(runDir, "ext", "settings.no-hooks.json"), "{}");
+
+    expect(await written.findChange()).toBe("settings.no-hooks.json");
+  });
+
+  test("refuses a skill that comes from a repository", async () => {
+    const merged = mergedOf(
+      FACTORY_STAGE,
+      emptyStage({
+        stage: "repository",
+        skills: [{ name: "deploy", source: ".claude/skills/deploy" }],
+      }),
+    );
+
+    expect(await failureMessage(writeBundled(merged))).toContain("deploy");
+  });
+
+  test("refuses a sub-agent", async () => {
+    const merged = mergedOf(
+      FACTORY_STAGE,
+      emptyStage({
+        stage: "product",
+        agents: [{ name: "reviewer", source: "agents/reviewer.md" }],
+      }),
+    );
+
+    expect(await failureMessage(writeBundled(merged))).toContain("reviewer");
+  });
+
+  test("refuses hooks", async () => {
+    const product: ProductStageExtensions = {
+      ...emptyStage({ stage: "product" }),
+      hooks: true,
+    };
+
+    expect(
+      await failureMessage(writeBundled(mergedOf(FACTORY_STAGE, product))),
+    ).toContain("hooks");
+  });
+
+  test("writes nothing when it refuses", async () => {
+    const merged = mergedOf(
+      FACTORY_STAGE,
+      emptyStage({
+        stage: "repository",
+        skills: [{ name: "deploy", source: ".claude/skills/deploy" }],
+      }),
+    );
+    await failureMessage(writeBundled(merged));
+
+    expect(existsSync(join(runDir, "ext"))).toBe(false);
   });
 });

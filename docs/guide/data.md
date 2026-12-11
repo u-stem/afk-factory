@@ -7,11 +7,11 @@
 保存するものは、DB と、エージェントの作業に使うフォルダに分かれます。
 下の表の `<置き場>` は、`${XDG_DATA_HOME:-~/.local/share}/afk-factory` です。
 
-| もの                           | `bun start`               | `bun dev`                                                |
-| ------------------------------ | ------------------------- | -------------------------------------------------------- |
-| DB                             | `<置き場>/afk-factory.db` | リポジトリの `data/afk-factory.dev.db`                   |
-| `repos/`、`runs/`、`gh-empty/` | `<置き場>/` の下          | `${XDG_DATA_HOME:-~/.local/share}/afk-factory-dev/` の下 |
-| Claude のログイン              | `<置き場>/claude`         | `<置き場>/claude`                                        |
+| もの                                       | `bun start`               | `bun dev`                                                |
+| ------------------------------------------ | ------------------------- | -------------------------------------------------------- |
+| DB                                         | `<置き場>/afk-factory.db` | リポジトリの `data/afk-factory.dev.db`                   |
+| `repos/`、`runs/`、`scratch/`、`gh-empty/` | `<置き場>/` の下          | `${XDG_DATA_HOME:-~/.local/share}/afk-factory-dev/` の下 |
+| Claude のログイン                          | `<置き場>/claude`         | `<置き場>/claude`                                        |
 
 - `XDG_DATA_HOME` 環境変数が絶対パスなら、`~/.local/share` の代わりにそれを使います
 - 相対パスの `XDG_DATA_HOME` は無視し、`~/.local/share` を使います
@@ -29,7 +29,7 @@
   - 相対パスは、リポジトリのフォルダを基準にします
   - 空の値は、指定しなかったものとして扱います
 - `AFK_FACTORY_DATA_DIR` で、`repos/` などを置くフォルダを変えられます
-  - 変わるのは、`repos/`、`runs/`、`gh-empty/` です
+  - 変わるのは、`repos/`、`runs/`、`scratch/`、`gh-empty/` です
   - 相対パスは、リポジトリのフォルダを基準にします
   - 空の値は、指定しなかったものとして扱います
   - DB と Claude のログインは、動きません
@@ -54,6 +54,10 @@ DB には、次のものを保存します。
   - 複製は、bare リポジトリです
 - `runs/<実行の ID>/` には、実行の場所を置きます
   - 中身と残る期間は、[docs/factory/pipeline.md](../factory/pipeline.md) の「実行ごとに残るもの」にあります
+- `scratch/` は、足す前の確かめ（`afkctl check`）が使う、使い捨てのフォルダです
+  - 確かめごとに1つのフォルダを作り、終わったら消します
+  - サーバーを起動するときに、残っているものをすべて消します
+  - 保存するものはないので、バックアップは要りません
 - `gh-empty/` は、空のフォルダです
   - エージェントに、あなたの `gh` のログインを見せないために使います
 - `claude/` は、ファクトリー専用の Claude のログインです
