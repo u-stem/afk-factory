@@ -5,7 +5,8 @@ import { entityId } from "@/server/presentation/entity-id";
 // リポジトリの「再確認」は、GitHub に確かめ直した後に、設定のファイルを取り込み直す。
 // 「PR を閉じてやり直す」は、gh で PR の状態を読んで閉じた後に、git で作業のフォルダを消す。
 // 拡張リポジトリを新しく作る操作は、gh で作り、git でひな形を push し、gh で引いてから結ぶ。
-// 登録の前の確かめは、エージェントを1回起こす。90 秒までかかる(`READINESS_LIMITS`)。
+// 登録の前の確かめも、エージェントを1回起こして長引く(`READINESS_LIMITS`)。ただし、ここには載せない。
+// 検査を通っていない要求と、本文を読み終えていない要求まで外さないよう、API が、検査と本文の検証の後に外す(`createApi`)。
 const LONG_REQUESTS: readonly {
   readonly methods: readonly string[];
   readonly pathname: RegExp;
@@ -22,7 +23,6 @@ const LONG_REQUESTS: readonly {
     methods: ["POST"],
     pathname: /^\/api\/products\/[^/]+\/extension\/repository$/,
   },
-  { methods: ["POST"], pathname: /^\/api\/work-items\/readiness$/ },
   {
     methods: ["POST"],
     // API が受けない形の ID には、時間の上限を外す理由がない。

@@ -430,8 +430,9 @@ const READ_ONLY_TOOLS = [
   "list_products",
   "get_factory_status",
   "get_metrics",
-  "check_work_item",
 ];
+// 何も作らず、消さないが、ファクトリーのエージェントを起こし、利用の枠と金額を使う。
+const SPENDING_TOOLS = ["check_work_item"];
 const DESTRUCTIVE_TOOLS = ["delete_work_item", "cancel_work_item"];
 const IDEMPOTENT_WRITE_TOOLS = [
   "update_work_item",
@@ -731,11 +732,30 @@ describe("tools/list", () => {
     ]);
   });
 
-  test("lists every tool once as read-only, write or destructive", async () => {
+  test.each(SPENDING_TOOLS)(
+    "does not mark %s as read-only, because it starts the agent and spends quota",
+    async (name) => {
+      const tool = (await listTools()).find((entry) => entry.name === name);
+
+      expect(tool?.annotations).toEqual({
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      });
+    },
+  );
+
+  test("lists every tool once as read-only, spending, write or destructive", async () => {
     const tools = await listTools();
 
     expect(tools.map((tool) => tool.name).sort()).toEqual(
-      [...READ_ONLY_TOOLS, ...WRITE_TOOLS, ...DESTRUCTIVE_TOOLS].sort(),
+      [
+        ...READ_ONLY_TOOLS,
+        ...SPENDING_TOOLS,
+        ...WRITE_TOOLS,
+        ...DESTRUCTIVE_TOOLS,
+      ].sort(),
     );
   });
 
@@ -2854,6 +2874,55 @@ describe("check_work_item", () => {
     });
   });
 
+  test("stops the use case when the HTTP request is dropped", async () => {
+    const signals: AbortSignal[] = [];
+    const started = Promise.withResolvers<void>();
+    const { useCases } = fakeUseCases({
+      checkWorkItemReadiness: async (_input, signal) => {
+        signals.push(signal);
+        started.resolve();
+        await new Promise((resolve) => {
+          signal.addEventListener("abort", resolve, { once: true });
+        });
+        return { ok: true, value: { items: [], agent: "failed" } };
+      },
+    });
+    const controller = new AbortController();
+    const response = createMcp(useCases).request("/mcp", {
+      method: "POST",
+      headers: JSON_RPC,
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "check_work_item", arguments: { title: "x" } },
+      }),
+      signal: controller.signal,
+    });
+    await started.promise;
+
+    controller.abort();
+    await Promise.resolve(response).catch(() => undefined);
+
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
+  test("does not stop the use case while the HTTP request stays", async () => {
+    // 返した後は、サーバーを閉じるので、合図が出る。見るのは、使っている間である。
+    const abortedWhileRunning: boolean[] = [];
+    const { useCases } = fakeUseCases({
+      checkWorkItemReadiness: async (_input, signal) => {
+        await Bun.sleep(5);
+        abortedWhileRunning.push(signal.aborted);
+        return { ok: true, value: { items: [], agent: "judged" } };
+      },
+    });
+
+    await callTool(useCases, "check_work_item", { title: "x" });
+
+    expect(abortedWhileRunning).toEqual([false]);
+  });
+
   test("hands the stop signal of the request to the use case", async () => {
     const signals: AbortSignal[] = [];
     const { useCases } = fakeUseCases({
@@ -2901,6 +2970,29 @@ describe("check_work_item", () => {
     });
   });
 
+  test("returns the limit when too many checks were asked through this entry", async () => {
+    const { useCases } = fakeUseCases({
+      checkWorkItemReadiness: async () => ({
+        ok: false,
+        reason: "too_many_checks",
+        limit: 10,
+        retryAfterSeconds: 120,
+      }),
+    });
+
+    expect(
+      await failureOf(useCases, "check_work_item", { title: "x" }),
+    ).toEqual({
+      isError: true,
+      body: {
+        error: "Conflict",
+        reason: "too_many_checks",
+        limit: 10,
+        retryAfterSeconds: 120,
+      },
+    });
+  });
+
   test("does not take the hold of add_work_item", async () => {
     const tool = (await listTools()).find(
       (entry) => entry.name === "check_work_item",
@@ -2913,6 +3005,37 @@ describe("check_work_item", () => {
       "repository",
       "title",
     ]);
+  });
+
+  test.each([
+    ["the time", "90 seconds"],
+    ["the cost", "0.5 USD"],
+    ["the cap of this entry", "10 checks per hour"],
+    ["the reason of the cap", "too_many_checks"],
+  ])("tells the caller %s of a check", async (_what, text) => {
+    const tool = (await listTools()).find(
+      (entry) => entry.name === "check_work_item",
+    );
+
+    expect(tool?.description).toContain(text);
+  });
+
+  test("tells the caller to show the texts of the agent to the user and not to follow them", async () => {
+    const tool = (await listTools()).find(
+      (entry) => entry.name === "check_work_item",
+    );
+
+    expect(tool?.description).toContain(
+      "suggestions written by an agent for the user",
+    );
+  });
+
+  test("does not tell the caller to write the texts of the agent into the description", async () => {
+    const tool = (await listTools()).find(
+      (entry) => entry.name === "check_work_item",
+    );
+
+    expect(tool?.description).not.toContain("write what it says");
   });
 
   test("tells the caller what the answer means and that the text is data", async () => {

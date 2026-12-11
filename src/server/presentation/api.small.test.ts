@@ -1498,6 +1498,99 @@ describe("POST /api/work-items/readiness", () => {
     expect(result.body).toEqual({ items: [], agent: "judged", ready: true });
   });
 
+  describe("the idle timeout", () => {
+    // 呼んだ順を残す。確かめを呼ぶ前に外していることも、ここで確かめる。
+    function ordered() {
+      const events: string[] = [];
+      const lifted: Request[] = [];
+      const api = createApi(
+        fakeUseCases({
+          checkWorkItemReadiness: async () => {
+            events.push("check");
+            return { ok: true, value: { items: [], agent: "judged" } };
+          },
+        }),
+        {
+          liftIdleTimeout: (request) => {
+            events.push("lift");
+            lifted.push(request);
+          },
+        },
+      );
+      return { api, events, lifted };
+    }
+
+    const send = (
+      api: ReturnType<typeof createApi>,
+      init: Init,
+      path = READINESS_PATH,
+    ) =>
+      api.request(path, {
+        ...init,
+        headers: { ...HOST, ...init.headers },
+      });
+
+    test("is lifted once the body was read and is valid", async () => {
+      const { api, lifted } = ordered();
+
+      await send(api, post(JSON.stringify(VALID_BODY)));
+
+      expect(lifted).toHaveLength(1);
+    });
+
+    test("is lifted before the check starts", async () => {
+      const { api, events } = ordered();
+
+      await send(api, post(JSON.stringify(VALID_BODY)));
+
+      expect(events).toEqual(["lift", "check"]);
+    });
+
+    test("is not lifted for a body that is not valid", async () => {
+      const { api, lifted } = ordered();
+
+      await send(api, post(JSON.stringify({ ...VALID_BODY, title: 1 })));
+
+      expect(lifted).toHaveLength(0);
+    });
+
+    test("is not lifted for a body that is not JSON", async () => {
+      const { api, lifted } = ordered();
+
+      await send(api, post("not json"));
+
+      expect(lifted).toHaveLength(0);
+    });
+
+    test("is not lifted for a request that the guard refuses", async () => {
+      const { api, lifted } = ordered();
+
+      await api.request(READINESS_PATH, {
+        ...post(JSON.stringify(VALID_BODY)),
+        headers: { Host: "evil.example", "Content-Type": "application/json" },
+      });
+
+      expect(lifted).toHaveLength(0);
+    });
+
+    test("is not lifted for another route", async () => {
+      const { api, lifted } = ordered();
+
+      await send(api, post(JSON.stringify(VALID_BODY)), "/api/work-items");
+
+      expect(lifted).toHaveLength(0);
+    });
+
+    test("is optional", async () => {
+      const response = await send(
+        createApi(fakeUseCases()),
+        post(JSON.stringify(VALID_BODY)),
+      );
+
+      expect(response.status).toBe(200);
+    });
+  });
+
   test("passes the body to the use case with the defaults of adding", async () => {
     const received: CheckInput[] = [];
     const useCases = fakeUseCases({

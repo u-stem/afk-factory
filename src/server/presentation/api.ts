@@ -844,6 +844,16 @@ function toProductResponse(product: ProductDetail) {
   };
 }
 
+/** `createApi` に渡す選択。 */
+type ApiOptions = {
+  /**
+   * 登録の前の確かめの要求が、検査を通り、本文を読んで検証し終えた後に呼ぶ。
+   * Bun.serve の idleTimeout を、この要求だけ外すために使う。`/mcp` と同じ決め方である。
+   * 検査の前や、本文を読む間は、通常の idleTimeout が掛かったままなので、本文を少しずつ送って、接続を握り続けることはできない。
+   */
+  readonly liftIdleTimeout?: (request: Request) => void;
+};
+
 /**
  * `/api` の下の Hono のアプリを作る。
  *
@@ -854,7 +864,7 @@ function toProductResponse(product: ProductDetail) {
  * @param useCases 各ルートが呼ぶユースケース。
  * @returns `Bun.serve` の `/api` と `/api/*` から `fetch` を呼ぶアプリ。
  */
-export function createApi(useCases: ApiUseCases) {
+export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
   const app = new Hono().basePath("/api");
   app.use(requestGuard);
   app.notFound((c) => c.json(NOT_FOUND, 404));
@@ -916,6 +926,8 @@ export function createApi(useCases: ApiUseCases) {
       return c.json({ id: result.value.id }, 201);
     })
     .post("/work-items/readiness", jsonBody(addWorkItemBody), async (c) => {
+      // 検査と本文の検証を通った。ここから先は、エージェントを待って長引くので、idleTimeout を外す。
+      options.liftIdleTimeout?.(c.req.raw);
       // 画面が確かめの途中でダイアログを閉じると、接続が切れ、この合図が出て、エージェントが止まる。
       const result = await useCases.checkWorkItemReadiness(
         c.req.valid("json"),

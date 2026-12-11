@@ -15,6 +15,7 @@ import { createApprovePush } from "@/server/application/approve-push";
 import { createCachedLoginStatus } from "@/server/application/cached-login-status";
 import { createCancelClosedIssueItems } from "@/server/application/cancel-closed-issue-items";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
+import { createCheckMcpWorkItemReadiness } from "@/server/application/check-mcp-work-item-readiness";
 import { createCheckPushTarget } from "@/server/application/check-push-target";
 import { createCheckRegisteredConfigs } from "@/server/application/check-registered-configs";
 import { createCheckRegisteredExtensions } from "@/server/application/check-registered-extensions";
@@ -1136,13 +1137,20 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
   }),
 };
-const api = createApi(apiUseCases);
+// 登録の前の確かめは、検査と本文の検証を通った後に、idleTimeout を外す。`server` は、下で待ち受けを始めた後に読む。
+const api = createApi(apiUseCases, {
+  liftIdleTimeout: (request) => server.timeout(request, 0),
+});
 // 利用者の別の Claude が使う MCP の入口。画面だけに残す操作は渡さない(`McpUseCases`)。
 // 自動進行は止める関数だけを渡す。入れる操作と、予算と上限の変更は、型の上でできない。
 // 本文を読み終えた要求だけ、idleTimeout を外す。`server` は、下で待ち受けを始めた後に読む。
 const mcp = createMcp(
   {
-    checkWorkItemReadiness: apiUseCases.checkWorkItemReadiness,
+    // MCP の入口だけ、確かめの数を抑える。画面と CLI は、同じ確かめを数えずに使う。
+    checkWorkItemReadiness: createCheckMcpWorkItemReadiness({
+      check: apiUseCases.checkWorkItemReadiness,
+      clock: systemClock,
+    }),
     listWorkItems: apiUseCases.listWorkItems,
     listFinishedWorkItems: apiUseCases.listFinishedWorkItems,
     getWorkItem: apiUseCases.getWorkItem,

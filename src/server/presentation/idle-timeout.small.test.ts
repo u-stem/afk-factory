@@ -24,12 +24,13 @@ describe("needsNoIdleTimeout", () => {
       "POST",
       `/api/work-items/${ITEM_ID}/close-and-retry`,
     ],
-    ["checking before registration", "POST", "/api/work-items/readiness"],
   ])("lifts the idle timeout (%s)", (_case, method, pathname) => {
     expect(needsNoIdleTimeout(method, pathname)).toBe(true);
   });
 
   test.each([
+    // 確かめは、検査を通り、本文を読み終えた後に、API が外す。ここでは外さない。
+    ["checking before registration", "POST", "/api/work-items/readiness"],
     ["checking before registration by GET", "GET", "/api/work-items/readiness"],
     ["a trailing slash after the check", "POST", "/api/work-items/readiness/"],
     ["listing the work items", "GET", "/api/work-items"],
