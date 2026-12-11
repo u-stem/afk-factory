@@ -15,9 +15,7 @@ export type ReplyTarget = {
   readonly workItemId: string;
   /** 直近のレビューの記録の ID。 */
   readonly reviewId: string;
-  /** 直近のレビューの実行を始めた時刻(記録を書いた時刻)。これより前に書かれた返信は、数えない。 */
-  readonly reviewStartedAt: Date;
-  /** 直近のレビューが書いた、行のコメントの ID。返信が、この指摘のスレッドの下にあるかを見分ける。 */
+  /** この PR にファクトリーが書いた、行のコメントの ID(どの投稿のものも含む)。返信が、この指摘のスレッドの下にあるかを見分ける。 */
   readonly rootIds: ReadonlySet<string>;
   /** 続いている、`reply` の実行の数(`replyStreak`)。 */
   readonly streak: number;

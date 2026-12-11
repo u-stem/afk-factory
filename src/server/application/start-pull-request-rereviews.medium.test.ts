@@ -651,10 +651,6 @@ describe("what is not a reply to a finding", () => {
       "a reply that is not after the first comment of the thread",
       { createdAt: ROOT_AT },
     ],
-    [
-      "a reply from before the review began",
-      { createdAt: new Date(REVIEW_AT.getTime() - 1) },
-    ],
     ["a comment that the factory wrote", { id: "root-1" }],
   ] as const)("does not even record %s", async (_name, overrides) => {
     const parts = fakes({
@@ -670,27 +666,34 @@ describe("what is not a reply to a finding", () => {
     ]);
   });
 
-  test("does not count a reply under a finding of an older review", async () => {
+  test("counts a reply under a finding of an older review", async () => {
     addReview("2", {
       createdAt: new Date(REVIEW_AT.getTime() + 60_000),
       comments: ["root-2"],
       trigger: "reply",
     });
     const parts = fakes({
-      scans: {
-        "acme/blog#7": ok(
-          scan([
-            reply("reply-1", {
-              createdAt: new Date(REVIEW_AT.getTime() + 120_000),
-            }),
-          ]),
-        ),
-      },
+      scans: { "acme/blog#7": ok(scan([reply("reply-1")])) },
     });
 
     await round(parts)();
 
-    expect(statusOf()).toBe("reported");
+    expect(statusOf()).toBe("todo");
+  });
+
+  test("counts a reply that was written before the latest review began", async () => {
+    addReview("2", {
+      createdAt: new Date(REPLY_AT.getTime() + 1000),
+      comments: ["root-2"],
+      trigger: "relabel",
+    });
+    const parts = fakes({
+      scans: { "acme/blog#7": ok(scan([reply("reply-1")])) },
+    });
+
+    await round(parts)();
+
+    expect(statusOf()).toBe("todo");
   });
 
   test("does not count a comment that an older review wrote", async () => {
@@ -1050,6 +1053,25 @@ describe("the limit of the re-reviews by the replies", () => {
     await round(parts)();
 
     expect(statusOf()).toBe("todo");
+  });
+
+  test("counts a reply that was written while the limit was reached once, after a re-label", async () => {
+    addReplyReviews(REREVIEW_LIMIT);
+    const parts = fakes({
+      scans: { "acme/blog#7": ok(scan([reply("reply-1")])) },
+    });
+    const run = round(parts);
+    await run();
+    addReview("9", {
+      trigger: "relabel",
+      createdAt: new Date(REPLY_AT.getTime() + 1000),
+      comments: [],
+    });
+
+    await run();
+    await run();
+
+    expect(replyRows()).toEqual([["reply-1", "counted", null, 1]]);
   });
 
   test("starts again after a re-label", async () => {

@@ -287,15 +287,14 @@ describe("isReplyCandidate", () => {
   const scope = {
     rootIds: new Set(["root-1"]),
     factoryIds: new Set(["root-1", "root-2"]),
-    reviewStartedAt: new Date("2026-12-10T08:00:00.000Z"),
     seen: new Set<string>(),
   };
 
-  test("accepts a submitted reply under a finding of the latest review", () => {
+  test("accepts a submitted reply under a line comment that the factory wrote", () => {
     expect(isReplyCandidate(meta(), scope)).toBe(true);
   });
 
-  test("rejects a reply under a thread that is not a finding of the latest review", () => {
+  test("rejects a reply under a thread that the factory did not start", () => {
     expect(isReplyCandidate(meta({ rootId: "root-9" }), scope)).toBe(false);
   });
 
@@ -319,14 +318,5 @@ describe("isReplyCandidate", () => {
 
   test("rejects a reply that is not after the first comment of the thread", () => {
     expect(isReplyCandidate(meta({ createdAt: ROOT_AT }), scope)).toBe(false);
-  });
-
-  test("rejects a reply that is not after the start of the review", () => {
-    expect(
-      isReplyCandidate(meta(), {
-        ...scope,
-        reviewStartedAt: new Date("2026-12-10T10:00:00.000Z"),
-      }),
-    ).toBe(false);
   });
 });

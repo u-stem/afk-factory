@@ -143,7 +143,6 @@ export function createStartPullRequestRereviews(deps: {
         isReplyCandidate(meta, {
           rootIds: target.rootIds,
           factoryIds,
-          reviewStartedAt: target.reviewStartedAt,
           seen,
         }),
       )

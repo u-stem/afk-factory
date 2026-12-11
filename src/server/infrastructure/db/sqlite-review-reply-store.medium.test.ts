@@ -151,7 +151,7 @@ afterEach(() => {
 });
 
 describe("listTargets", () => {
-  test("returns the latest review that was posted, with the comments that it wrote", () => {
+  test("returns the latest review that was posted, with the comments of the pull request", () => {
     addReview("1", { createdAt: NOW, comments: ["comment-1", "comment-2"] });
 
     expect(store.listTargets()).toEqual([
@@ -161,7 +161,6 @@ describe("listTargets", () => {
         number: 7,
         workItemId: "item-1",
         reviewId: "review-1",
-        reviewStartedAt: NOW,
         rootIds: new Set(["comment-1", "comment-2"]),
         streak: 0,
       },
@@ -214,16 +213,16 @@ describe("listTargets", () => {
     expect(store.listTargets()).toEqual([]);
   });
 
-  test("returns the comments of the latest review, not of the older one", () => {
+  test("returns the comments of every post of the pull request", () => {
     addReview("1", { createdAt: NOW, comments: ["comment-1"] });
     addReview("2", {
       createdAt: new Date(NOW.getTime() + 60_000),
       comments: ["comment-9"],
     });
 
-    expect(store.listTargets().map((target) => [...target.rootIds])).toEqual([
-      ["comment-9"],
-    ]);
+    expect(
+      store.listTargets().map((target) => [...target.rootIds].toSorted()),
+    ).toEqual([["comment-1", "comment-9"]]);
   });
 
   test("counts the reviews that replies started in a row", () => {

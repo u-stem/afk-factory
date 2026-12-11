@@ -103,18 +103,26 @@ export function createSqliteReviewReplyStore(
           .where(eq(pullRequestReviewPosts.reviewId, latest.id))
           .get();
         if (post?.state !== POSTED) continue;
+        // どの投稿の指摘のスレッドへの返信も、数える。指摘が古いレビューのものでも、見ていない返信は、見落とさない。
         const rootIds = new Set(
           db
             .select({ id: pullRequestReviewComments.githubNodeId })
             .from(pullRequestReviewComments)
-            .where(eq(pullRequestReviewComments.postId, post.id))
+            .innerJoin(
+              pullRequestReviewPosts,
+              eq(pullRequestReviewPosts.id, pullRequestReviewComments.postId),
+            )
+            .innerJoin(
+              pullRequestReviews,
+              eq(pullRequestReviews.id, pullRequestReviewPosts.reviewId),
+            )
+            .where(eq(pullRequestReviews.githubNodeId, item.pullRequestId))
             .all()
             .map(({ id }) => id),
         );
         targets.push({
           ...item,
           reviewId: latest.id,
-          reviewStartedAt: latest.createdAt,
           rootIds,
           streak: replyStreak(triggers),
         });

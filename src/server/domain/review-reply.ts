@@ -245,23 +245,22 @@ export function isReplyBurstOver(
  * ファクトリーの指摘の下にあって、まだ見ていない、数える候補の返信かを答える。
  *
  * 次をすべて満たすものを候補にする。
- * - スレッドの最初のコメントが、直近のレビューが書いた、行のコメントである(`rootIds`)
+ * - スレッドの最初のコメントが、ファクトリーがこの PR に書いた、行のコメントである(`rootIds`)
  * - 返信そのものが、ファクトリーが書いた行のコメントではない
  * - 送ったレビューのコメントである(下書きは、本人にしか見えない)
  * - スレッドが、解決済みでない
- * - スレッドの最初のコメントより後で、直近のレビューの実行を始めた後に書かれた
+ * - スレッドの最初のコメントより後に書かれた
  *
  * 見た返信(`seen`)は、候補にしない。1つの返信が、2回、再レビューを始めないため。
  *
  * @param meta 返信の印。
- * @param scope `rootIds` は直近のレビューが書いた行のコメントの ID。`factoryIds` はこの PR にファクトリーが書いたレビューと行のコメントの ID。`reviewStartedAt` は直近のレビューの実行を始めた時刻。`seen` は見た返信の ID。
+ * @param scope `rootIds` はこの PR にファクトリーが書いた行のコメントの ID(どの投稿のものも含む)。`factoryIds` はこの PR にファクトリーが書いたレビューと行のコメントの ID。`seen` は見た返信の ID。
  */
 export function isReplyCandidate(
   meta: ReplyMeta,
   scope: {
     readonly rootIds: ReadonlySet<string>;
     readonly factoryIds: ReadonlySet<string>;
-    readonly reviewStartedAt: Date;
     readonly seen: ReadonlySet<string>;
   },
 ): boolean {
@@ -271,7 +270,6 @@ export function isReplyCandidate(
     !scope.seen.has(meta.id) &&
     meta.state === "SUBMITTED" &&
     !meta.resolved &&
-    meta.createdAt.getTime() > meta.rootCreatedAt.getTime() &&
-    meta.createdAt.getTime() > scope.reviewStartedAt.getTime()
+    meta.createdAt.getTime() > meta.rootCreatedAt.getTime()
   );
 }
