@@ -1192,6 +1192,12 @@ describe("prTextPrompt", () => {
       "- `#` に続けて数字を書かないでください。",
     );
   });
+
+  test("tells the agent not to write a closing word before a reference", () => {
+    expect(prTextPrompt("t", nonce)).toContain(
+      "- 題にも本文にも、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ、参照（`#12` など）を続けて書かないでください。",
+    );
+  });
 });
 
 describe("CONTINUE_PROMPT", () => {

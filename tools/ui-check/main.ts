@@ -644,7 +644,7 @@ try {
       url,
       fakes,
       restart,
-      endsReviews: true,
+      addsExtraScenes: true,
     });
     for (const line of formatServeReport(result.url, seededPaths(result.ids))) {
       console.log(line);
@@ -670,12 +670,12 @@ try {
     for (const scenario of scenarios) {
       current = scenarioName(scenario);
       if (scenario.data !== "empty" && seeded === undefined) {
-        // 文書に残す画像は、一覧の画像が変わらないよう、再レビューを待つ項目と、PR が終わった項目を作らずに撮る。
+        // 文書に残す画像は、一覧の画像が変わらないよう、文書に残す画像を持たない場面の項目を作らずに撮る。
         const result = await seedAndRun({
           url,
           fakes,
           restart,
-          endsReviews: docsMode === undefined,
+          addsExtraScenes: docsMode === undefined,
         });
         url = result.url;
         seeded = result.ids;

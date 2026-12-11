@@ -991,7 +991,13 @@ async function park(
     return false;
   }
   if (!(await hasWorktreeOf(deps, workspace))) return false;
-  const facts = await gatherFacts(deps, current, workspace, failure.kind);
+  const facts = await gatherFacts(
+    deps,
+    current,
+    workspace,
+    failure.kind,
+    item.effectiveProductId,
+  );
   try {
     await deps.git.writePatch(
       workspace.worktree,

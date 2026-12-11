@@ -1,3 +1,7 @@
+import {
+  closingTarget,
+  readCommitClosingReferences,
+} from "@/server/application/commit-closing-references";
 import { readCiLinks } from "@/server/application/held-ci-files";
 import type { PrText } from "@/server/application/ports/pr-text";
 import type { OpenPullRequest } from "@/server/application/ports/pull-request-host";
@@ -25,7 +29,10 @@ import {
   pushApproved,
   type TreeChange,
 } from "@/server/domain/ci-files";
-import { closingSections } from "@/server/domain/closing-reference";
+import {
+  closingSections,
+  neutraliseClosingKeywords,
+} from "@/server/domain/closing-reference";
 import { holdsWorkflowChanges } from "@/server/domain/config-rules";
 import { codeSpan } from "@/server/domain/markdown-code";
 import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
@@ -48,9 +55,12 @@ const REPOSITORY_TEMPLATES = [
  *
  * 本文の末尾には、ファクトリーの記録の折りたたみを1つだけ足す。
  * その前に、エージェントが閉じずに残したコメントと折りたたみを閉じる。記録が隠れないようにするため。
- * Issue から足した項目の PR が、元の Issue と同じリポジトリのときは、記録の前に、Issue を閉じる行を1つ足す(`closingSections`)。エージェントには書かせない。
- * エージェントが、同じ Issue を閉じる書き方を本文に書いていれば、足さない。違うリポジトリの Issue には、足さない。
+ * エージェントが書いた題と本文は、PR を作る前に、参照が続く閉じる語を包んで、閉じる力を外す(`neutraliseClosingKeywords`)。走査の後に行う。
+ * Issue から足した項目の PR が、元の Issue と同じリポジトリのときは、包んだ後の本文に、記録の前に、Issue を閉じる行を1つ足す(`closingSections`)。エージェントには書かせない。
+ * この行が、PR の題と本文で閉じる参照のただ1つになる。違うリポジトリの Issue には、足さない。
  * 使う PR(前の流れが作った PR)の本文は、閉じる行に触れない。記録を書き換えても、行は1つのまま残る。
+ * コミットのメッセージは、書き換えない。PR ぜんたいのコミット(PR の起点から検証した HEAD まで)の、閉じる語に続く参照を読み、人の確認が要る変更の印に出す(`readCommitClosingReferences`)。
+ * ファクトリーが閉じる Issue の参照は、印に出さない。
  * 本文を書かせる前に、範囲の起点(`RunContext.base`)の後から検証した HEAD までを、秘密の値の走査にかける。
  * 見つかれば `leak_found` に、走査できなければ `leak_scan_failed` にし、push も PR の作成もしない。
  * 書かせた題と本文も、PR を作る前に走査する。見つかったときと走査できないときの扱いは、コミットと同じ。
@@ -112,6 +122,14 @@ export async function publish(
         );
   const links = await ciLinks(context);
   const ciPaths = ciFilePaths(changes, links);
+  const closingReferences = await readCommitClosingReferences(
+    deps,
+    run,
+    context.item.effectiveProductId,
+    context.configSha,
+    verified.head,
+  );
+  context.stop.check();
   await checkBeforePush(context, verified.head, ciFilePaths(added, links));
   const target: Target =
     existing === undefined
@@ -119,7 +137,12 @@ export async function publish(
       : { kind: "existing", pullRequest: existing };
   // 道具を渡さずに書かせるが、念のため、検証したものと同じブランチだけを push する。
   await ensureVerifiedBranch(context, verified);
-  const flags = reviewFlags(changes, verified.config.protectedPaths, ciPaths);
+  const flags = reviewFlags(
+    changes,
+    verified.config.protectedPaths,
+    ciPaths,
+    closingReferences,
+  );
   // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、作業項目を止めないため。
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
@@ -140,7 +163,7 @@ export async function publish(
           title: target.text.title,
           body: joinBody(
             target.text.body,
-            ...closingOf(context, target.text.body),
+            ...factoryClosingLines(context),
             record,
           ),
         });
@@ -154,7 +177,7 @@ export async function publish(
     const rewritten = await deps.pullRequests.rewriteBody({
       fullName: run.repository,
       number: created.number,
-      rewrite: (body) => withRecord(body, record),
+      rewrite: (body) => withRecord(body, record, factoryClosingLines(context)),
     });
     if (!rewritten.ok) {
       notes.push(`could not rewrite the factory record: ${rewritten.detail}`);
@@ -226,19 +249,16 @@ export async function ensureVerifiedBranch(
 }
 
 // 本文の後に足す、Issue を閉じる行。Issue から足した項目でなければ、足さない。
-// PR のリポジトリの ID は、プロダクトに登録した行から読む。ID を持たない行は、名前で見分ける(`closingSections`)。
-function closingOf(context: RunContext, body: string): string[] {
-  const { deps, run, item } = context;
-  const issue = deps.issues.findByWorkItem(run.workItemId);
-  if (issue === undefined) return [];
-  const row =
-    item.effectiveProductId === null
-      ? undefined
-      : deps.products.findRepository(item.effectiveProductId, run.repository);
-  return closingSections(body, issue, {
-    githubId: row?.githubId ?? null,
-    fullName: run.repository,
-  });
+// 本文は、足す前に閉じる語を包んである(`newTarget`)ので、この行が、閉じる参照のただ1つになる。
+export function factoryClosingLines(context: RunContext): string[] {
+  const target = closingTarget(
+    context.deps,
+    context.run,
+    context.item.effectiveProductId,
+  );
+  return target === undefined
+    ? []
+    : closingSections(target.issue, target.pullRequest);
 }
 
 // 作る PR。前の流れが作った PR を使うか、新しく作るか。
@@ -345,7 +365,9 @@ export async function checkBeforePush(
 }
 
 // 向き先を先に読む。読めずに失敗する実行に、本文を書かせる費用を払わないため。
-// 書かせた文は、PR を作る前に走査する。
+// 書かせた文は、PR を作る前に走査し、走査を通った後に、題と本文の閉じる語を包む(`neutraliseClosingKeywords`)。
+// 題も包む。開いている PR の題は、GitHub が読まないが、マージのコミットとスカッシュのコミットの既定のメッセージには、題が入る。
+// 包むのは、本文の全体。初期設定の PR のように、ファクトリーが足した節も含むが、節に閉じる語はない。
 async function newTarget(
   context: RunContext,
   writeText: () => Promise<PrText>,
@@ -353,7 +375,14 @@ async function newTarget(
   const base = context.defaultBranch ?? (await readDefaultBranch(context));
   const text = await writeText();
   await scanPrText(context, text);
-  return { kind: "new", base, text };
+  return {
+    kind: "new",
+    base,
+    text: {
+      title: neutraliseClosingKeywords(text.title),
+      body: neutraliseClosingKeywords(text.body),
+    },
+  };
 }
 
 // エージェントが書いた題と本文を走査する。記録の折りたたみを足す前の文で、push の前に行う。
@@ -449,24 +478,33 @@ const RECORD_START = new RegExp(
   "g",
 );
 const RECORD_END = "</details>";
+// 記録の、人の確認が要る変更の1行に並べる、パスと参照の上限。
+const RECORD_FLAG_ITEMS = 50;
 
 // 前の流れが作った PR の本文の、ファクトリーの記録を置き換える。
+// 記録の前の文は、ファクトリーの閉じる行(`keepLines`)のほかの閉じる語を包む(`neutraliseClosingKeywords`)。この変更の前に作った PR も、次の書き換えで直る。
+// 記録の後の文は、人が足したものなので、包まない。
 // 最後に現れた始まりから、その後の最初の閉じるタグまでが、記録である(記録は折りたたみを入れ子にしない)。
 // 記録の前後の文は、改行も含めて、そのまま残す。人が記録の後に足した文を消さないため。
 // 閉じるタグが見つからなければ、記録の始まりから本文の終わりまでを置き換える。改行は LF にそろえる。
 // 人が記録を消していれば、本文の後に足す。
-export function withRecord(body: string, record: string): string {
+export function withRecord(
+  body: string,
+  record: string,
+  keepLines: readonly string[],
+): string {
+  const safe = (text: string) => neutraliseClosingKeywords(text, keepLines);
   const start = [...body.matchAll(RECORD_START)].at(-1)?.index;
   if (start !== undefined) {
     const end = body.indexOf(RECORD_END, start);
     if (end !== -1) {
-      return `${body.slice(0, start)}${record}${body.slice(end + RECORD_END.length)}`;
+      return `${safe(body.slice(0, start))}${record}${body.slice(end + RECORD_END.length)}`;
     }
   }
   const normalized = body.replaceAll("\r\n", "\n");
   const cut = [...normalized.matchAll(RECORD_START)].at(-1)?.index;
   return joinBody(
-    cut === undefined ? normalized : normalized.slice(0, cut),
+    safe(cut === undefined ? normalized : normalized.slice(0, cut)),
     record,
   );
 }
@@ -541,9 +579,7 @@ export function factoryRecord(
     bullets(
       flags.length === 0
         ? ["なし"]
-        : flags.map(
-            (flag) => `${flag.reason}: ${flag.paths.map(codeSpan).join(", ")}`,
-          ),
+        : flags.map((flag) => `${flag.reason}: ${flagItems(flag.paths)}`),
     ),
     "#### 検証",
     bullets([
@@ -565,6 +601,13 @@ export function factoryRecord(
     ),
     "</details>",
   ].join("\n\n");
+}
+
+// 印に当たるパスと参照の並び。コードとして書き、上限を超えた分は、数だけを書く。
+function flagItems(paths: readonly string[]): string {
+  const shown = paths.slice(0, RECORD_FLAG_ITEMS).map(codeSpan);
+  const omitted = paths.length - shown.length;
+  return [...shown, ...(omitted > 0 ? [`ほか ${omitted} 件`] : [])].join(", ");
 }
 
 function short(sha: string): string {

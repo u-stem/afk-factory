@@ -19,4 +19,10 @@ describe("the instructions of the factory stage", () => {
       "- そのときは、何を決めてほしいかを、最後のメッセージに問いとして書いて終えてください。",
     );
   });
+
+  test("tell the agent not to write a closing word before a reference", () => {
+    expect(instructions).toContain(
+      "- コミットのメッセージ、PR のタイトル、PR の本文に、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ、参照（`#12` など）を続けて書かないでください。",
+    );
+  });
 });

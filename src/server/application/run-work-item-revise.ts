@@ -1,3 +1,4 @@
+import { readCommitClosingReferences } from "@/server/application/commit-closing-references";
 import type { MergeForResolution } from "@/server/application/ports/git-workspace";
 import type {
   Run,
@@ -32,6 +33,7 @@ import {
   ciFilePaths,
   ciLinks,
   ensureVerifiedBranch,
+  factoryClosingLines,
   factoryRecord,
   scanForLeaks,
   scanMergeCommitObject,
@@ -630,7 +632,7 @@ function finishAnswered(
  * 修正の実行の作業を、同じ PR に push して、確認待ちへ戻す。
  *
  * PR を作る実行の `publish` とは別の手順である。PR の題と本文は、エージェントに書かせず、変えない。
- * 変えるのは、本文の末尾の、ファクトリーの記録の折りたたみだけである(`withRecord`)。PR にコメントは書かない。
+ * 変えるのは、本文の末尾の、ファクトリーの記録の折りたたみと、記録の前の文の閉じる語の包みだけである(`withRecord`)。PR にコメントは書かない。
  *
  * 次の順に進める。
  * 1. 範囲の起点(`base_sha`)の後から検証した HEAD までを、秘密の値の走査にかける。見つかれば `leak_found`、走査できなければ `leak_scan_failed`
@@ -687,10 +689,20 @@ async function publishRevision(
   await ensureVerifiedBranch(context, verified);
   // 衝突の解消の実行は、承認と確かめがすべて済んだ今、検証した木で、きれいなマージのコミットを作る。push するのは、そのコミットだけである。
   const toPush = await commitToPush(context, verified.head);
+  // コミットのメッセージの閉じる語は、PR ぜんたい(PR の基点から検証した HEAD まで)から読む。マージの後に閉じるのは、このコミットだけではないため。
+  const closingReferences = await readCommitClosingReferences(
+    deps,
+    run,
+    context.item.effectiveProductId,
+    context.configSha,
+    verified.head,
+  );
+  context.stop.check();
   const flags = reviewFlags(
     changes,
     verified.config.protectedPaths,
     ciFilePaths(changes, links),
+    closingReferences,
   );
   // ここから作業項目を確認待ちへ戻すまでは、一時停止と中止を受けない。push した後に、実行を止めないため。
   context.stop.enterCritical();
@@ -709,7 +721,7 @@ async function publishRevision(
   const rewritten = await deps.pullRequests.rewriteBody({
     fullName: run.repository,
     number: prNumber,
-    rewrite: (body) => withRecord(body, record),
+    rewrite: (body) => withRecord(body, record, factoryClosingLines(context)),
   });
   const notes = rewritten.ok
     ? []

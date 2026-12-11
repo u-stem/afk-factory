@@ -53,6 +53,12 @@ type Options = {
   readonly repositoryId?: string;
   /** エージェントが書いた、PR の本文。省くと、`TEXT` の本文。 */
   readonly body?: string;
+  /** エージェントが書いた、PR の題。省くと、`TEXT` の題。 */
+  readonly title?: string;
+  /** 前の流れが作った PR の、今の本文。あれば、その PR を使い、本文の記録を書き換える。 */
+  readonly reusedBody?: string;
+  /** 範囲のコミットのメッセージ。省くと、末尾の行だけのコミット1つ。 */
+  readonly messages?: readonly string[];
 };
 
 // 準備を終えた実行を、検証を通った後の PR の段階から流し、読んだものと書いたものを記録する。
@@ -60,7 +66,9 @@ function setUp(options: Options = {}) {
   const diffFrom: string[] = [];
   const scans: LeakScanInput[] = [];
   const symlinkReads: string[] = [];
-  const created: { body: string }[] = [];
+  const created: { title: string; body: string }[] = [];
+  const messageReads: { from: string; to: string }[] = [];
+  const rewritten: string[] = [];
   const written: (readonly TreeChange[])[] = [];
   const base = fakeContext(NOW, {
     base: options.base ?? BASE,
@@ -76,7 +84,13 @@ function setUp(options: Options = {}) {
           return (options.links?.[sha] ?? []).map((path) => ({ path }));
         },
         currentBranch: async () => BRANCH,
-        commitsBetween: async () => [SIGNED],
+        commitsBetween: async (_fullName, from, to) => {
+          messageReads.push({ from, to });
+          return (options.messages ?? [SIGNED.message]).map((message) => ({
+            sha: HEAD,
+            message,
+          }));
+        },
         isClean: async () => true,
         branchHead: async () => HEAD,
       },
@@ -99,8 +113,18 @@ function setUp(options: Options = {}) {
             reused: false,
           };
         },
-        findOpen: async () => undefined,
-        rewriteBody: async () => ({ ok: true, detail: "" }),
+        findOpen: async () =>
+          options.reusedBody === undefined
+            ? undefined
+            : {
+                ok: true as const,
+                number: 9,
+                url: "https://github.com/acme/blog/pull/9",
+              },
+        rewriteBody: async ({ rewrite }) => {
+          rewritten.push(rewrite(options.reusedBody ?? ""));
+          return { ok: true, detail: "" };
+        },
         state: async () => ({
           state: "open",
           mergeable: "mergeable",
@@ -132,15 +156,34 @@ function setUp(options: Options = {}) {
       },
     },
   });
-  const context = options.noProduct
+  const withProduct = options.noProduct
     ? { ...base, item: { ...base.item, effectiveProductId: null } }
     : base;
+  const context =
+    options.reusedBody === undefined
+      ? withProduct
+      : {
+          ...withProduct,
+          run: { ...withProduct.run, phase: "publishing" as const },
+        };
   const run = () =>
     publish(context, VERIFIED, async (changes) => {
       written.push(changes);
-      return { ...TEXT, body: options.body ?? TEXT.body };
+      return {
+        title: options.title ?? TEXT.title,
+        body: options.body ?? TEXT.body,
+      };
     });
-  return { run, diffFrom, scans, symlinkReads, created, written };
+  return {
+    run,
+    diffFrom,
+    scans,
+    symlinkReads,
+    created,
+    written,
+    messageReads,
+    rewritten,
+  };
 }
 
 async function thrown(promise: Promise<unknown>): Promise<unknown> {
@@ -339,24 +382,35 @@ describe("the line that closes the Issue", () => {
     expect(world.created[0]?.body).not.toContain("Closes");
   });
 
-  test("is written once when the agent already wrote it", async () => {
+  test("is the only effective closing reference when the agent wrote the same words", async () => {
     const world = setUp({ issue: ISSUE, body: "Added search.\n\nCloses #27" });
 
     await world.run();
 
-    expect(
-      world.created[0]?.body
-        .split("\n")
-        .filter((line) => line === "Closes #27"),
-    ).toHaveLength(1);
+    expect(world.created[0]?.body).toStartWith(
+      "Added search.\n\n`Closes` #27\n\nCloses #27\n\n<details>",
+    );
   });
 
-  test("is not put when the agent wrote another closing word for the same Issue", async () => {
+  test("is the only effective closing reference when the agent wrote another closing word for the same Issue", async () => {
     const world = setUp({ issue: ISSUE, body: "Added search.\n\nfixes #27" });
 
     await world.run();
 
-    expect(world.created[0]?.body).not.toContain("Closes");
+    expect(world.created[0]?.body).toStartWith(
+      "Added search.\n\n`fixes` #27\n\nCloses #27\n\n<details>",
+    );
+  });
+
+  test("is put also when the closing words of the agent sit in a code block", async () => {
+    const world = setUp({
+      issue: ISSUE,
+      body: "```\nCloses #27\n```",
+    });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain("\n```\n\nCloses #27\n\n");
   });
 
   test("is put after the blocks that the agent left open are closed", async () => {
@@ -370,6 +424,177 @@ describe("the line that closes the Issue", () => {
   });
 });
 
+describe("the closing words of the agent", () => {
+  test("are neutralised in the body of the pull request", async () => {
+    const world = setUp({
+      body: "Added search.\n\nFixes #12, closes acme/api#3",
+    });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toStartWith(
+      "Added search.\n\n`Fixes` #12, `closes` acme/api#3\n\n<details>",
+    );
+  });
+
+  test("are neutralised in the title of the pull request, which goes into the default merge messages", async () => {
+    const world = setUp({ title: "fix: login (closes #12)" });
+
+    await world.run();
+
+    expect(world.created[0]?.title).toBe("fix: login (`closes` #12)");
+  });
+
+  test("are neutralised for an Issue of another repository", async () => {
+    const world = setUp({
+      issue: {
+        id: "I_3",
+        repository: "acme/news",
+        repositoryId: "R_9",
+        number: 3,
+        url: "https://github.com/acme/news/issues/3",
+      },
+      body: "Closes acme/news#3",
+    });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toStartWith(
+      "`Closes` acme/news#3\n\n<details>",
+    );
+  });
+
+  test("leave a mention without a closing word as it was", async () => {
+    const world = setUp({
+      body: "Added search. See #12.",
+      title: "feat: search (#12)",
+    });
+
+    await world.run();
+
+    expect([
+      world.created[0]?.title,
+      world.created[0]?.body.split("\n")[0],
+    ]).toEqual(["feat: search (#12)", "Added search. See #12."]);
+  });
+});
+
+describe("the closing words of the commit messages", () => {
+  const ISSUE = {
+    id: "I_27",
+    repository: "acme/blog",
+    repositoryId: "R_1",
+    number: 27,
+    url: "https://github.com/acme/blog/issues/27",
+  };
+  const REASON =
+    "コミットのメッセージに閉じる語があり、マージすると Issue か PR が閉じる";
+
+  test("are read from the start commit to the verified head", async () => {
+    const world = setUp();
+
+    await world.run();
+
+    expect(world.messageReads).toContainEqual({ from: START, to: HEAD });
+  });
+
+  test("are flagged in the record of the pull request", async () => {
+    const world = setUp({
+      messages: [`feat: add search\n\nFixes #12\n\n${TRAILER}`],
+    });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(`- ${REASON}: \`#12\``);
+  });
+
+  test("are flagged in the summary of the record", async () => {
+    const world = setUp({ messages: ["Closes acme/api#3"] });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(
+      "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>",
+    );
+  });
+
+  test("are cut at fifty in the record, with the number that was left out", async () => {
+    const world = setUp({
+      messages: [
+        Array.from({ length: 60 }, (_, index) => `Fixes #${index + 1}`).join(
+          ", ",
+        ),
+      ],
+    });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain("`#50`, ほか 10 件");
+  });
+
+  test("are flagged by the commit when a message is too long to read", async () => {
+    const world = setUp({ messages: [`Fixes #1\n${"x".repeat(70_000)}`] });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(
+      "コミットのメッセージが長く、閉じる語をすべては読めていない: `bbbbbbb`",
+    );
+  });
+
+  test("are not flagged when there are none", async () => {
+    const world = setUp();
+
+    await world.run();
+
+    expect(world.created[0]?.body).not.toContain(REASON);
+  });
+
+  test("are not flagged for the Issue that the factory closes", async () => {
+    const world = setUp({ issue: ISSUE, messages: ["Fixes #27"] });
+
+    await world.run();
+
+    expect(world.created[0]?.body).not.toContain(REASON);
+  });
+
+  test("are flagged for the Issue of another repository that the factory does not close", async () => {
+    const world = setUp({
+      issue: { ...ISSUE, repository: "acme/news", repositoryId: "R_9" },
+      messages: ["Fixes acme/news#27"],
+    });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(`\`acme/news#27\``);
+  });
+});
+
+describe("a pull request of a previous flow", () => {
+  const ISSUE = {
+    id: "I_27",
+    repository: "acme/blog",
+    repositoryId: "R_1",
+    number: 27,
+    url: "https://github.com/acme/blog/issues/27",
+  };
+  const RECORD =
+    "<details>\n\n<summary>ファクトリーの記録</summary>\n\n古い記録\n\n</details>";
+
+  test("has the closing words above the record wrapped, but not the closing line of the factory", async () => {
+    const world = setUp({
+      issue: ISSUE,
+      reusedBody: `Fixes #12\n\nCloses #27\n\n${RECORD}`,
+    });
+
+    await world.run();
+
+    expect(world.rewritten[0]).toStartWith(
+      "`Fixes` #12\n\nCloses #27\n\n<details>",
+    );
+  });
+});
+
 describe("withRecord", () => {
   const OLD =
     "<details>\n\n<summary>ファクトリーの記録</summary>\n\n古い記録\n\n</details>";
@@ -377,17 +602,17 @@ describe("withRecord", () => {
     "<details>\n\n<summary>ファクトリーの記録</summary>\n\n新しい記録\n\n</details>";
 
   test("replaces the record and keeps the text above it", () => {
-    expect(withRecord(`本文\n\n${OLD}`, RECORD)).toBe(`本文\n\n${RECORD}`);
+    expect(withRecord(`本文\n\n${OLD}`, RECORD, [])).toBe(`本文\n\n${RECORD}`);
   });
 
   test("keeps the text a person added below the record", () => {
-    expect(withRecord(`本文\n\n${OLD}\n\nFixes #12`, RECORD)).toBe(
+    expect(withRecord(`本文\n\n${OLD}\n\nFixes #12`, RECORD, [])).toBe(
       `本文\n\n${RECORD}\n\nFixes #12`,
     );
   });
 
   test("keeps the text below the record byte for byte, with its trailing blanks", () => {
-    expect(withRecord(`本文\n\n${OLD}\n\n\nFixes #12  \n\n`, RECORD)).toBe(
+    expect(withRecord(`本文\n\n${OLD}\n\n\nFixes #12  \n\n`, RECORD, [])).toBe(
       `本文\n\n${RECORD}\n\n\nFixes #12  \n\n`,
     );
   });
@@ -395,31 +620,31 @@ describe("withRecord", () => {
   test("does not change the line endings of the text outside the record", () => {
     const body = `本文\r\n\r\n${OLD.replaceAll("\n", "\r\n")}\r\n\r\nFixes #12\r\n`;
 
-    expect(withRecord(body, RECORD)).toBe(
+    expect(withRecord(body, RECORD, [])).toBe(
       `本文\r\n\r\n${RECORD}\r\n\r\nFixes #12\r\n`,
     );
   });
 
   test("replaces only the last record when an earlier one is quoted above", () => {
-    expect(withRecord(`${OLD}\n\n本文\n\n${OLD}\n\n後`, RECORD)).toBe(
+    expect(withRecord(`${OLD}\n\n本文\n\n${OLD}\n\n後`, RECORD, [])).toBe(
       `${OLD}\n\n本文\n\n${RECORD}\n\n後`,
     );
   });
 
   test("appends the record when the body has none", () => {
-    expect(withRecord("本文", RECORD)).toBe(`本文\n\n${RECORD}`);
+    expect(withRecord("本文", RECORD, [])).toBe(`本文\n\n${RECORD}`);
   });
 
   test("closes a block that the body left open before it appends the record", () => {
-    expect(withRecord("<details>本文", RECORD)).toBe(
+    expect(withRecord("<details>本文", RECORD, [])).toBe(
       `<details>本文\n\n</details>\n\n${RECORD}`,
     );
   });
 
   test("keeps a line above the record once when it replaces the record", () => {
-    expect(withRecord(`本文\n\nCloses #27\n\n${OLD}`, RECORD)).toBe(
-      `本文\n\nCloses #27\n\n${RECORD}`,
-    );
+    expect(
+      withRecord(`本文\n\nCloses #27\n\n${OLD}`, RECORD, ["Closes #27"]),
+    ).toBe(`本文\n\nCloses #27\n\n${RECORD}`);
   });
 
   test("keeps a line above the record when the record has no closing tag", () => {
@@ -427,12 +652,13 @@ describe("withRecord", () => {
       withRecord(
         "本文\n\nCloses #27\n\n<details>\n\n<summary>ファクトリーの記録</summary>\n\n壊れた記録",
         RECORD,
+        ["Closes #27"],
       ),
     ).toBe(`本文\n\nCloses #27\n\n${RECORD}`);
   });
 
   test("keeps a line above the record when a person removed the record", () => {
-    expect(withRecord("本文\n\nCloses #27", RECORD)).toBe(
+    expect(withRecord("本文\n\nCloses #27", RECORD, ["Closes #27"])).toBe(
       `本文\n\nCloses #27\n\n${RECORD}`,
     );
   });
@@ -442,7 +668,44 @@ describe("withRecord", () => {
       withRecord(
         "本文\n\n<details>\n\n<summary>ファクトリーの記録</summary>\n\n壊れた記録\n\nFixes #12",
         RECORD,
+        [],
       ),
     ).toBe(`本文\n\n${RECORD}`);
+  });
+
+  test("wraps the closing words above the record, except the closing line of the factory", () => {
+    expect(
+      withRecord(
+        `本文 Fixes #12\n\nCloses #27\n\nclose acme/api#3\n\n${OLD}`,
+        RECORD,
+        ["Closes #27"],
+      ),
+    ).toBe(
+      `本文 \`Fixes\` #12\n\nCloses #27\n\n\`close\` acme/api#3\n\n${RECORD}`,
+    );
+  });
+
+  test("wraps the closing words above a record that has no closing tag", () => {
+    expect(
+      withRecord(
+        "Fixes #12\n\n<details>\n\n<summary>ファクトリーの記録</summary>\n\n壊れた記録",
+        RECORD,
+        [],
+      ),
+    ).toBe(`\`Fixes\` #12\n\n${RECORD}`);
+  });
+
+  test("wraps the closing words of a body that has no record", () => {
+    expect(withRecord("Fixes #12", RECORD, [])).toBe(
+      `\`Fixes\` #12\n\n${RECORD}`,
+    );
+  });
+
+  test("gives the same body when it runs twice", () => {
+    const once = withRecord(`Fixes #12\n\nCloses #27\n\n${OLD}`, RECORD, [
+      "Closes #27",
+    ]);
+
+    expect(withRecord(once, RECORD, ["Closes #27"])).toBe(once);
   });
 });

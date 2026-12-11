@@ -20,6 +20,7 @@ import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 import {
   askedQuestion,
   asksForExternalDoc,
+  commitClosingParagraph,
   commitsNothing,
   editWorkflow,
   entryReplies,
@@ -56,6 +57,8 @@ import {
 } from "./readiness-fixtures";
 import {
   AWAITING_INPUT_QUESTION,
+  CLOSING_STOP_COMMIT_CLOSING,
+  CLOSING_STOP_QUESTION,
   NO_CHANGE_CONCLUSIONS,
   STOP_ITEMS,
 } from "./stop-fixtures";
@@ -767,12 +770,34 @@ describe("askedQuestion", () => {
     );
   });
 
+  test("is the question for the sample that closes Issues in a commit", () => {
+    expect(askedQuestion(STOP_ITEMS.closingStop.title)).toBe(
+      CLOSING_STOP_QUESTION,
+    );
+  });
+
   test("is null for the failed sample", () => {
     expect(askedQuestion(STOP_ITEMS.failed.title)).toBeNull();
   });
 
   test("is null when the title is unknown", () => {
     expect(askedQuestion(null)).toBeNull();
+  });
+});
+
+describe("commitClosingParagraph", () => {
+  test("is the paragraph for the sample that closes Issues in a commit", () => {
+    expect(commitClosingParagraph(STOP_ITEMS.closingStop.title)).toBe(
+      CLOSING_STOP_COMMIT_CLOSING,
+    );
+  });
+
+  test("is null for the sample that waits for input without it", () => {
+    expect(commitClosingParagraph(STOP_ITEMS.awaitingInput.title)).toBeNull();
+  });
+
+  test("is null when the title is unknown", () => {
+    expect(commitClosingParagraph(null)).toBeNull();
   });
 });
 
