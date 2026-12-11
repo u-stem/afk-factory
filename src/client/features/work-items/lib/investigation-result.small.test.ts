@@ -238,6 +238,32 @@ describe("resultViewOf", () => {
     },
   );
 
+  test("keeps the last report of a review readable when the re-review run failed", () => {
+    expect(
+      resultViewOf({ kind: "review", status: "failed" }, [
+        { ...WITHOUT, id: "run-4" },
+        REVIEWED,
+      ]),
+    ).toMatchObject({ kind: "review", runId: "run-3" });
+  });
+
+  test("shows nothing for a failed review that never had a report", () => {
+    expect(
+      resultViewOf({ kind: "review", status: "failed" }, [
+        { ...WITHOUT, id: "run-4" },
+      ]),
+    ).toEqual({ kind: "empty" });
+  });
+
+  test("shows no old report for a failed investigation", () => {
+    expect(
+      resultViewOf({ kind: "investigation", status: "failed" }, [
+        { ...WITHOUT, id: "run-4" },
+        OLD,
+      ]),
+    ).toEqual({ kind: "empty" });
+  });
+
   test("shows no report of a waiting item that waits for no re-review", () => {
     expect(
       resultViewOf({ kind: "review", status: "todo", rereviewPending: null }, [
@@ -345,6 +371,19 @@ describe("attemptReportNote", () => {
         "run-3",
       ),
     ).toBe("discarded");
+  });
+
+  test("points to the result tab for the last report of a review whose re-review run failed", () => {
+    expect(
+      attemptReportNote(
+        { kind: "review", status: "failed" },
+        [
+          { id: "run-5", report: null, reviewReport: null },
+          { id: "run-4", report: null, reviewReport: REVIEW },
+        ],
+        "run-4",
+      ),
+    ).toBe("open");
   });
 
   test("points to the result tab for the report of a review that waits for a re-review", () => {
