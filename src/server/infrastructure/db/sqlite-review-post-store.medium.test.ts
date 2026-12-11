@@ -1153,6 +1153,26 @@ describe("hasNewerFindings", () => {
     expect(store.hasNewerFindings("post-1")).toBe(true);
   });
 
+  test.each([
+    ["is unstructured", { unstructured: true }],
+    ["was truncated", { truncated: true }],
+  ])("is true when a later review %s", (_case, overrides) => {
+    posted("1", { statusDue: true });
+    second({ report: { ...REPORT, ...overrides }, createdAt: LATER_REVIEW });
+
+    expect(store.hasNewerFindings("post-1")).toBe(true);
+  });
+
+  test.each([
+    ["has only what was not checked", { unverified: ["Not run"] }],
+    ["stopped", { outcome: "stopped" as const, stopReason: "Not safe" }],
+  ])("is false when a later review %s", (_case, overrides) => {
+    posted("1", { statusDue: true });
+    second({ report: { ...REPORT, ...overrides }, createdAt: LATER_REVIEW });
+
+    expect(store.hasNewerFindings("post-1")).toBe(false);
+  });
+
   test("is false when the later review has no finding", () => {
     posted("1", { statusDue: true });
     second({ createdAt: LATER_REVIEW });

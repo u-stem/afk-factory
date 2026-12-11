@@ -612,8 +612,14 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
         .all()
         .some((row) => {
           // 読めない報告は、指摘があるものとして扱う。成功を付けない方に倒す。
+          // 形にならなかった報告(指摘が平文にある)と、長さで切った報告(指摘が落ちたかもしれない)も、同じである。
           const stored = parseStoredReviewReport(row.report);
-          return stored.kind !== "report" || stored.report.findings.length > 0;
+          return (
+            stored.kind !== "report" ||
+            stored.report.findings.length > 0 ||
+            stored.report.unstructured ||
+            stored.report.truncated
+          );
         });
     },
 

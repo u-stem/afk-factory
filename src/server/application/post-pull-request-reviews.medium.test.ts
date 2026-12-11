@@ -2573,11 +2573,39 @@ describe("the status of the commit", () => {
     expect(post("item-1")?.status).toBe("pending_failed");
   });
 
-  test("overwrites the success when a review that is not clean but has no finding is posted", async () => {
+  test.each([
+    ["is unstructured", { unstructured: true }],
+    ["was truncated", { truncated: true }],
+  ])(
+    "turns the success into pending when a later review %s",
+    async (_case, overrides) => {
+      addReview("1");
+      const { world, run } = setUp();
+      await run();
+      addReview("2", { report: report(overrides) });
+      db.run(
+        sql`UPDATE pull_request_reviews SET github_node_id = 'PR_1' WHERE id = 'review-2'`,
+      );
+      world.snapshot = () => ({ ok: true, value: snapshot() });
+      world.now = new Date(START.getTime() + 60 * 1000);
+
+      await run();
+
+      expect(post("item-1")?.status).toBe("pending");
+    },
+  );
+
+  test.each([
+    [
+      "has only what was not checked",
+      { unverified: ["The tests were not run"] },
+    ],
+    ["stopped", { outcome: "stopped" as const, stopReason: "Not safe to run" }],
+  ])("keeps the success when a later review %s", async (_case, overrides) => {
     addReview("1");
     const { world, run } = setUp();
     await run();
-    addReview("2", { report: report({ unstructured: true }) });
+    addReview("2", { report: report(overrides) });
     db.run(
       sql`UPDATE pull_request_reviews SET github_node_id = 'PR_1' WHERE id = 'review-2'`,
     );
@@ -2588,6 +2616,37 @@ describe("the status of the commit", () => {
 
     expect(post("item-1")?.status).toBe("success");
   });
+
+  test.each([
+    ["is unstructured", { unstructured: true }],
+    ["was truncated", { truncated: true }],
+  ])(
+    "does not set a success when a later review %s exists but was held",
+    async (_case, overrides) => {
+      addReview("1");
+      const { world, run } = setUp();
+      world.status = () => {
+        throw new Error("the server stopped");
+      };
+      await run();
+      world.status = () => ({ ok: true, value: null });
+      addReview("2", {
+        report: report(overrides),
+        reads: { reads: 1, matched: 1, outside: 1, unconfirmed: 0, unknown: 0 },
+      });
+      db.run(
+        sql`UPDATE pull_request_reviews SET github_node_id = 'PR_1' WHERE id = 'review-2'`,
+      );
+      world.now = new Date(START.getTime() + 60 * 1000);
+
+      await run();
+
+      expect([world.statuses.length, post("item-1")?.status]).toEqual([
+        1,
+        null,
+      ]);
+    },
+  );
 });
 
 describe("the destination by name", () => {
