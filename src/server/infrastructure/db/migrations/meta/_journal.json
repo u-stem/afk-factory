@@ -467,22 +467,8 @@
     {
       "idx": 66,
       "version": "6",
-      "when": 1796959209131,
-      "tag": "0066_add_review_posting_settings",
-      "breakpoints": true
-    },
-    {
-      "idx": 67,
-      "version": "6",
-      "when": 1796959688143,
-      "tag": "0067_add_review_read_audit",
-      "breakpoints": true
-    },
-    {
-      "idx": 68,
-      "version": "6",
-      "when": 1796960402239,
-      "tag": "0068_add_review_posts",
+      "when": 1796963711744,
+      "tag": "0066_add_review_posting",
       "breakpoints": true
     }
   ]

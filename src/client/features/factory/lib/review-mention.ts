@@ -1,4 +1,7 @@
-import type { ReviewMentionChoice } from "@/client/features/factory/hooks/use-review-mention";
+import type { FactorySettings } from "@/client/features/factory/api/factory-api";
+
+/** 「レビューの呼びかけ」の値。 */
+export type ReviewMentionChoice = FactorySettings["reviewMention"];
 
 // 選択肢の名前。値を足したら、型検査が、ここに名前のない値を見つける。
 const LABELS: Readonly<Record<ReviewMentionChoice, string>> = {

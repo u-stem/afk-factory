@@ -741,23 +741,24 @@
 
 ### pull_request_reviews
 
-| 列                 | 型      | 意味                                                                                |
-| ------------------ | ------- | ----------------------------------------------------------------------------------- |
-| `id`               | text    | 主キー。NOT NULL                                                                    |
-| `github_node_id`   | text    | レビューした PR の ID。NOT NULL。`github_pull_requests.github_node_id` への外部キー |
-| `run_id`           | text    | レビューした実行。NOT NULL。`runs.id` への外部キー。一意                            |
-| `head_sha`         | text    | レビューした PR の先頭のコミット。NOT NULL                                          |
-| `viewer_login`     | text    | 準備のときに読んだ、ログインしているユーザーの GitHub のログイン名。NOT NULL        |
-| `config_sha`       | text    | 指示と拡張と `setup` を読んだ、既定のブランチの先頭のコミット。NOT NULL             |
-| `mode`             | text    | 方式。NOT NULL。値は `executing`、`read_only`                                       |
-| `trigger`          | text    | この実行のきっかけ。NOT NULL。今は `label` だけ                                     |
-| `executed`         | integer | コードを動かして確かめ始めたか。NOT NULL。0 か 1。既定値 0                          |
-| `stop_reason`      | text    | コードを動かすつもりだったが、動かさなかった理由。NULL なら、そのことがない         |
-| `reads_started`    | integer | 読むだけの起動を始めた数。NOT NULL。既定値 0                                        |
-| `reads_audited`    | integer | そのうち、読んだ場所の確かめを受けた数。NOT NULL。既定値 0                          |
-| `reads_total`      | integer | 読む道具（Read、Grep、Glob）を呼んだ数の合計。NOT NULL。既定値 0                    |
-| `reads_unconfined` | integer | そのうち、作業のフォルダの外を読んだか、確かめられなかった数。NOT NULL。既定値 0    |
-| `created_at`       | integer | 足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                |
+| 列                 | 型      | 意味                                                                                        |
+| ------------------ | ------- | ------------------------------------------------------------------------------------------- |
+| `id`               | text    | 主キー。NOT NULL                                                                            |
+| `github_node_id`   | text    | レビューした PR の ID。NOT NULL。`github_pull_requests.github_node_id` への外部キー         |
+| `run_id`           | text    | レビューした実行。NOT NULL。`runs.id` への外部キー。一意                                    |
+| `head_sha`         | text    | レビューした PR の先頭のコミット。NOT NULL                                                  |
+| `viewer_login`     | text    | 準備のときに読んだ、ログインしているユーザーの GitHub のログイン名。NOT NULL                |
+| `config_sha`       | text    | 指示と拡張と `setup` を読んだ、既定のブランチの先頭のコミット。NOT NULL                     |
+| `mode`             | text    | 方式。NOT NULL。値は `executing`、`read_only`                                               |
+| `trigger`          | text    | この実行のきっかけ。NOT NULL。今は `label` だけ                                             |
+| `executed`         | integer | コードを動かして確かめ始めたか。NOT NULL。0 か 1。既定値 0                                  |
+| `stop_reason`      | text    | コードを動かすつもりだったが、動かさなかった理由。NULL なら、そのことがない                 |
+| `reads_started`    | integer | 読むだけの起動を始めた数。NOT NULL。既定値 0                                                |
+| `reads_audited`    | integer | そのうち、読んだ場所の確かめを受けた数。NOT NULL。既定値 0                                  |
+| `reads_total`      | integer | 読む道具（Read、Grep、Glob）を呼んだ数の合計。NOT NULL。既定値 0                            |
+| `reads_unconfined` | integer | そのうち、作業のフォルダの外を読んだか、確かめられなかった数。NOT NULL。既定値 0            |
+| `draft_policy`     | text    | 準備のときの、レビューの書き方の設定。NOT NULL。値は `review_draft` と同じ。既定値 `others` |
+| `created_at`       | integer | 足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                        |
 
 - レビューの実行1回につき、1行を持つ
   - 足すのは、準備で PR の先頭を決めたときである
@@ -767,6 +768,9 @@
   - 一時停止から再開しても、同じ決まりで読ませるため
 - `mode` と `trigger` の値は、domain が決める（`ReviewMode`、`ReviewTrigger`）
   - CHECK 制約は付けない（「列と制約の決まり」）
+- `draft_policy` は、準備のときの設定の値である
+  - 投稿のときの設定と比べて、厳しい方に合わせるため
+  - 厳しさの順は、`all`、`others`、`none` である
 - `executed` と `stop_reason` は、動かし始めるときと、動かさないと決めたときに書く
   - 一時停止から再開した実行が、報告に書く事実を、読み直すために持つ
   - 既定値 0 を持たせるのは、行の追加を準備に任せ、動かし始めるときだけ書き換えるため
@@ -1016,7 +1020,7 @@
 | `pull_request_review`            | integer | PR をレビューの作業項目として足すか。NOT NULL。0 か 1。既定値 0             |
 | `pull_request_review_posting`    | integer | レビューの結果を GitHub に書くか。NOT NULL。0 か 1。既定値 0                |
 | `review_mention`                 | text    | レビューで呼ぶ人。NOT NULL。`self`、`author`、`both`、`none`。既定値 `self` |
-| `review_draft_for_others`        | integer | ほかの人の PR を下書きで書くか。NOT NULL。0 か 1。既定値 1                  |
+| `review_draft`                   | text    | レビューの書き方。NOT NULL。`all`、`others`、`none`。既定値 `others`        |
 
 - ファクトリー全体で 1 行だけを持つ
 - 行がないときは、既定値として扱う
@@ -1030,7 +1034,7 @@
   - `pull_request_review`
   - `pull_request_review_posting`
   - `review_mention`
-  - `review_draft_for_others`
+  - `review_draft`
   - 理由は、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
 

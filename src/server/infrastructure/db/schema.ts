@@ -610,6 +610,9 @@ export const pullRequestReviews = sqliteTable(
     readsAudited: integer("reads_audited").notNull().default(0),
     readsTotal: integer("reads_total").notNull().default(0),
     readsUnconfined: integer("reads_unconfined").notNull().default(0),
+    // 準備のときに読んだ、レビューの書き方の設定(`ReviewDraft`)。投稿のときの設定と比べて、厳しい方に合わせるために持つ。
+    // 値は domain が決め、CHECK を付けない。既定値を DB に持たせるのは、`factory_settings.review_draft` と同じ理由。
+    draftPolicy: text("draft_policy").notNull().default("others"),
     // 足した時刻。UTC のミリ秒。DB の既定値は付けない。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -769,9 +772,8 @@ export const factorySettings = sqliteTable("factory_settings", {
     .default(false),
   // 値は domain が決め(`ReviewMention`)、CHECK を付けない。
   reviewMention: text("review_mention").notNull().default("self"),
-  reviewDraftForOthers: integer("review_draft_for_others", { mode: "boolean" })
-    .notNull()
-    .default(true),
+  // 値は domain が決め(`ReviewDraft`)、CHECK を付けない。
+  reviewDraft: text("review_draft").notNull().default("others"),
   timeLimitMinutes: integer("time_limit_minutes").notNull(),
   budgetUsd: real("budget_usd").notNull(),
   usageThresholdPercent: integer("usage_threshold_percent").notNull(),

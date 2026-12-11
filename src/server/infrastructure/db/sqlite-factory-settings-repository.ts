@@ -19,7 +19,7 @@ const COLUMNS = {
   pullRequestReview: factorySettings.pullRequestReview,
   pullRequestReviewPosting: factorySettings.pullRequestReviewPosting,
   reviewMention: factorySettings.reviewMention,
-  reviewDraftForOthers: factorySettings.reviewDraftForOthers,
+  reviewDraft: factorySettings.reviewDraft,
   timeLimitMinutes: factorySettings.timeLimitMinutes,
   budgetUsd: factorySettings.budgetUsd,
   usageThresholdPercent: factorySettings.usageThresholdPercent,
@@ -31,8 +31,9 @@ const COLUMNS = {
 // 範囲を外れた値の行を黙って通さず止める。保存の前に domain で確かめるので、通常は起きない。
 // 選択肢の列は、DB では文字列である。確かめた値で、設定の型にする。
 function restore(
-  row: Omit<FactorySettings, "reviewMention"> & {
+  row: Omit<FactorySettings, "reviewMention" | "reviewDraft"> & {
     readonly reviewMention: string;
+    readonly reviewDraft: string;
   },
 ): FactorySettings {
   const checked = validateFactorySettingsChanges(row);

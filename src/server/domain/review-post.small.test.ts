@@ -20,6 +20,7 @@ import {
   reviewMarker,
   type ReviewPost,
   statusDescription,
+  strictestDraft,
   trustedReviewUrl,
 } from "@/server/domain/review-post";
 
@@ -192,22 +193,39 @@ describe("mentionLine", () => {
 
 describe("judgePostMode", () => {
   test.each([
-    [true, false, true, "immediate"],
-    [true, false, false, "immediate"],
-    [true, true, true, "draft"],
-    [true, true, false, "immediate"],
-    [false, false, true, "draft"],
-    [false, false, false, "immediate"],
-    [false, true, true, "draft"],
-    [false, true, false, "immediate"],
+    [true, false, "all", "draft"],
+    [true, true, "all", "draft"],
+    [false, false, "all", "draft"],
+    [false, true, "all", "draft"],
+    [true, false, "others", "immediate"],
+    [true, true, "others", "draft"],
+    [false, false, "others", "draft"],
+    [false, true, "others", "draft"],
+    [true, false, "none", "immediate"],
+    [true, true, "none", "immediate"],
+    [false, false, "none", "immediate"],
+    [false, true, "none", "immediate"],
   ] as const)(
     "own %s, cross-repository %s, draft setting %s writes %s",
-    (authorIsViewer, isCrossRepository, draftForOthers, expected) => {
-      expect(
-        judgePostMode({ authorIsViewer, isCrossRepository, draftForOthers }),
-      ).toBe(expected);
+    (authorIsViewer, isCrossRepository, draft, expected) => {
+      expect(judgePostMode({ authorIsViewer, isCrossRepository, draft })).toBe(
+        expected,
+      );
     },
   );
+});
+
+describe("strictestDraft", () => {
+  test.each([
+    ["all", "others", "all"],
+    ["others", "all", "all"],
+    ["others", "none", "others"],
+    ["none", "others", "others"],
+    ["none", "none", "none"],
+    ["all", "none", "all"],
+  ] as const)("takes the stricter of %s and %s: %s", (a, b, expected) => {
+    expect(strictestDraft(a, b)).toBe(expected);
+  });
 });
 
 describe("patchLines", () => {

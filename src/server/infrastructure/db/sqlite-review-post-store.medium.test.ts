@@ -95,6 +95,7 @@ function addReview(
     configSha: "b".repeat(40),
     mode: "read_only",
     trigger: "label",
+    draftPolicy: "others",
     createdAt: FINISHED,
   });
   db.run(sql`UPDATE work_items SET status = 'reported' WHERE id = ${itemId}`);
@@ -163,8 +164,10 @@ describe("listPostable", () => {
         headSha: HEAD,
         viewerLogin: "me",
         mode: "read_only",
+        draftPolicy: "others",
         reads: { started: 0, audited: 0, reads: 0, unconfined: 0 },
         report: REPORT,
+        startedAt: new Date(FINISHED.getTime() - 60_000),
         finishedAt: FINISHED,
         post: null,
         postId: null,
@@ -838,6 +841,7 @@ describe("listByWorkItem", () => {
       configSha: "b".repeat(40),
       mode: "executing",
       trigger: "label",
+      draftPolicy: "others",
       createdAt: NOW,
     });
 

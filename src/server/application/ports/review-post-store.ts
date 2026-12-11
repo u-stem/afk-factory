@@ -1,3 +1,4 @@
+import type { ReviewDraft } from "@/server/domain/factory-settings";
 import type {
   ReviewMode,
   ReviewReads,
@@ -26,9 +27,13 @@ export type PostableReview = {
   /** 準備のときに読んだ、ログインしているユーザーのログイン名。 */
   readonly viewerLogin: string;
   readonly mode: ReviewMode;
+  /** 準備のときに読んだ、レビューの書き方の設定。 */
+  readonly draftPolicy: ReviewDraft;
   /** 読むだけの起動が、読んだ場所の確かめ。 */
   readonly reads: ReviewReads;
   readonly report: ReviewReport;
+  /** 実行を始めた時刻。投稿が入った時刻との比べには、この時刻を使う。実行が、自分の結果の投稿を、入れられないようにするため。 */
+  readonly startedAt: Date;
   /** 実行が終わった時刻。 */
   readonly finishedAt: Date;
   /** 投稿の記録。まだ何も書いていなければ null。 */

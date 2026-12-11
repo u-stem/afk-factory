@@ -18,6 +18,7 @@ import { UNREADABLE, type WorkflowRead } from "@/server/domain/ci-exposure";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
+  type ReviewDraft,
 } from "@/server/domain/factory-settings";
 import type {
   ReviewFinding,
@@ -100,6 +101,8 @@ function addReview(
     readonly mode?: ReviewMode;
     readonly reads?: { readonly reads: number; readonly unconfined: number };
     readonly finishedAt?: Date;
+    readonly draftPolicy?: ReviewDraft;
+    readonly startedAt?: Date;
   } = {},
 ) {
   const itemId = `item-${suffix}`;
@@ -135,7 +138,7 @@ function addReview(
     attempt: 1,
     repository: "acme/blog",
     branch: `chore/afk-${suffix}`,
-    startedAt: new Date(FINISHED.getTime() - 60_000),
+    startedAt: options.startedAt ?? new Date(FINISHED.getTime() - 60_000),
     extensionRepository: null,
     extensionSha: null,
   });
@@ -154,6 +157,7 @@ function addReview(
     configSha: "b".repeat(40),
     mode: options.mode ?? "read_only",
     trigger: "label",
+    draftPolicy: options.draftPolicy ?? "others",
     createdAt: FINISHED,
   });
   if (options.reads !== undefined) {
@@ -335,6 +339,18 @@ describe("the switches", () => {
       world.snapshotReads,
       store.enabledAt(START),
     ]).toEqual([0, 0, START]);
+  });
+
+  test("does not post the result of a run that started before the posting was switched on, even if it finished after", async () => {
+    addReview("1", { startedAt: new Date(ENABLED.getTime() - 1000) });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([world.created.length, post()?.reason]).toEqual([
+      0,
+      "before_enabled",
+    ]);
   });
 
   test("does nothing while the posting is off", async () => {
@@ -675,10 +691,10 @@ describe("the mode of posting", () => {
     expect(world.created[0]?.draft).toBe(true);
   });
 
-  test("posts a review of another person at once when the setting is off", async () => {
-    addReview();
+  test("posts a review of another person at once when the setting is none", async () => {
+    addReview("1", { draftPolicy: "none" });
     const { world, run } = setUp();
-    world.settings = { ...world.settings, reviewDraftForOthers: false };
+    world.settings = { ...world.settings, reviewDraft: "none" };
     world.snapshot = () => ({
       ok: true,
       value: snapshot({ authorId: "U_other", authorLogin: "octocat" }),
@@ -687,6 +703,42 @@ describe("the mode of posting", () => {
     await run();
 
     expect([world.created[0]?.draft, post()?.state]).toEqual([false, "posted"]);
+  });
+
+  test("keeps the stricter policy of the run when the setting was loosened after the preparation", async () => {
+    addReview("1", { draftPolicy: "others" });
+    const { world, run } = setUp();
+    world.settings = { ...world.settings, reviewDraft: "none" };
+    world.snapshot = () => ({
+      ok: true,
+      value: snapshot({ authorId: "U_other", authorLogin: "octocat" }),
+    });
+
+    await run();
+
+    expect(world.created[0]?.draft).toBe(true);
+  });
+
+  test("keeps the stricter current setting when the setting was tightened after the preparation", async () => {
+    addReview("1", { draftPolicy: "none" });
+    const { world, run } = setUp();
+    world.settings = { ...world.settings, reviewDraft: "all" };
+
+    await run();
+
+    expect(world.created[0]?.draft).toBe(true);
+  });
+
+  test("writes a draft even for the own pull request when the setting is all", async () => {
+    addReview("1", { draftPolicy: "all" });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([world.created[0]?.draft, post()?.state]).toEqual([
+      true,
+      "posted_draft",
+    ]);
   });
 
   test("calls the author when the setting says so", async () => {

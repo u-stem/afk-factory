@@ -80,6 +80,7 @@ function review(
     configSha: CONFIG,
     mode: "read_only",
     trigger: "label",
+    draftPolicy: "others",
     createdAt: NOW,
     ...overrides,
   } satisfies Omit<

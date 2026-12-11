@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 
 import type { PullRequestReviewStore } from "@/server/application/ports/pull-request-review-store";
+import { isReviewDraft } from "@/server/domain/factory-settings";
 import type {
   ReviewMode,
   ReviewTrigger,
@@ -40,6 +41,7 @@ export function createSqlitePullRequestReviewStore(
         configSha: review.configSha,
         mode: review.mode,
         trigger: review.trigger,
+        draftPolicy: review.draftPolicy,
         executed: false,
         stopReason: null,
         createdAt: review.createdAt,
@@ -64,6 +66,9 @@ export function createSqlitePullRequestReviewStore(
       // 方式ときっかけは DB では検査しない文字列なので、読み戻すときに確かめる。
       if (!isReviewMode(row.mode)) return invalid(row.id, "mode");
       if (row.trigger !== LABEL_TRIGGER) return invalid(row.id, "trigger");
+      if (!isReviewDraft(row.draftPolicy)) {
+        return invalid(row.id, "draft_policy");
+      }
       return {
         id: row.id,
         pullRequestId: row.githubNodeId,
@@ -73,6 +78,7 @@ export function createSqlitePullRequestReviewStore(
         configSha: row.configSha,
         mode: row.mode,
         trigger: row.trigger,
+        draftPolicy: row.draftPolicy,
         createdAt: row.createdAt,
         reads: {
           started: row.readsStarted,

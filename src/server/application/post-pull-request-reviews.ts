@@ -54,6 +54,7 @@ import {
   type ReviewPostReason,
   STALE_REVIEW_POSTING_MS,
   statusDescription,
+  strictestDraft,
   trustedReviewUrl,
 } from "@/server/domain/review-post";
 
@@ -430,7 +431,8 @@ export function createPostPullRequestReviews(deps: {
     const now = deps.clock.now();
     // 確かに断られた投稿は、待つ長さの前に、読み直さない。
     if (!canTryReviewPost(review.post, now)) return "go";
-    if (review.finishedAt.getTime() < enabledAt.getTime()) {
+    // 実行を始めた時刻で比べる。実行の間に投稿を入れても、その実行の結果は書かない。
+    if (review.startedAt.getTime() < enabledAt.getTime()) {
       settle(review, postId, "skipped", "before_enabled");
       return "go";
     }
@@ -554,7 +556,8 @@ export function createPostPullRequestReviews(deps: {
     const mode = judgePostMode({
       authorIsViewer,
       isCrossRepository: snapshot.isCrossRepository,
-      draftForOthers: settings.reviewDraftForOthers,
+      // 準備のときの設定と、今の設定の、厳しい方に合わせる。
+      draft: strictestDraft(review.draftPolicy, settings.reviewDraft),
     });
     const mention = mentionLine(settings.reviewMention, snapshot.viewerLogin, {
       login: snapshot.authorLogin,

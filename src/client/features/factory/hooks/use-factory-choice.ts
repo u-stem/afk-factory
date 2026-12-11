@@ -8,19 +8,16 @@ import {
 } from "@/client/features/factory/api/factory-api";
 import { settleSwitch } from "@/client/features/factory/lib/switch-settlement";
 
-/** 「レビューの呼びかけ」の値。 */
-export type ReviewMentionChoice = FactorySettings["reviewMention"];
-
-/** 選んだ呼びかけの、見た目と、変える関数。 */
-export type ReviewMentionState = {
+/** 選んだ値の、見た目と、変える関数。 */
+export type FactoryChoiceState<Choice extends string> = {
   /** 今の見た目の値。選んだ値へ、結果を待たずに替わる。 */
-  readonly value: ReviewMentionChoice;
+  readonly value: Choice;
   /** 値を変える。保存と読み直しが終わると解決する。 */
-  readonly setValue: (next: ReviewMentionChoice) => Promise<void>;
+  readonly setValue: (next: Choice) => Promise<void>;
 };
 
 /**
- * 「レビューの呼びかけ」を扱う。選んだらすぐ見た目を変え、結果を待たない。
+ * ファクトリーの設定の選択肢(「レビューの呼びかけ」「レビューの書き方」)を扱う。選んだらすぐ見た目を変え、結果を待たない。
  *
  * 保存の扱いは、入切の `useFactorySwitch` と同じである。
  * 成功したら、ルートの loader の読み直しを待つ。失敗したら、最後に保存できた値へ見た目を戻して、エラーのトーストを出す。
@@ -29,12 +26,14 @@ export type ReviewMentionState = {
  *
  * @param current ルートの loader が読んだ、今の値。
  * @param failureMessage 保存に失敗したときに、トーストで知らせる文。
+ * @param toChange 選んだ値を、設定への変更にする関数。項目の名前を動的なキーにすると型が崩れるので、呼ぶ側が作る。
  * @returns 見た目の値と、変える関数。
  */
-export function useReviewMention(
-  current: ReviewMentionChoice,
+export function useFactoryChoice<Choice extends string>(
+  current: Choice,
   failureMessage: string,
-): ReviewMentionState {
+  toChange: (next: Choice) => Partial<FactorySettings>,
+): FactoryChoiceState<Choice> {
   const router = useRouter();
   const [value, setValueState] = useState(current);
   const [loaded, setLoaded] = useState(current);
@@ -50,11 +49,11 @@ export function useReviewMention(
     saved.current = current;
   }, [current]);
 
-  const setValue = async (next: ReviewMentionChoice) => {
+  const setValue = async (next: Choice) => {
     lastRequest.current += 1;
     const request = lastRequest.current;
     setValueState(next);
-    const result = await updateFactorySettings({ reviewMention: next });
+    const result = await updateFactorySettings(toChange(next));
     if (result.ok) saved.current = next;
     const settlement = settleSwitch(result.ok, request === lastRequest.current);
     if (settlement === "revert") {

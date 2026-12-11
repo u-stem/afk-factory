@@ -30,12 +30,16 @@ import {
 } from "@/client/components/ui/select";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { updateFactorySettings } from "@/client/features/factory/api/factory-api";
+import { useFactoryChoice } from "@/client/features/factory/hooks/use-factory-choice";
 import { useFactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
-import { useReviewMention } from "@/client/features/factory/hooks/use-review-mention";
 import {
   type NumberSettingField,
   useSettingForm,
 } from "@/client/features/factory/hooks/use-setting-form";
+import {
+  parseReviewDraft,
+  REVIEW_DRAFT_OPTIONS,
+} from "@/client/features/factory/lib/review-draft";
 import {
   parseReviewMention,
   REVIEW_MENTION_OPTIONS,
@@ -328,7 +332,7 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
 }
 
 /**
- * 「レビューの投稿」の3つの行。投稿するか、だれを呼ぶか、ほかの人の PR を下書きで書くか。
+ * 「レビューの投稿」の3つの行。投稿するか、だれを呼ぶか、下書きで書くか、すぐ送るか。
  *
  * 「PR のレビュー」が切れている間は、投稿のスイッチを押せない見た目にし、理由を添える。ファクトリーは、レビューを始めない間、投稿もしない。
  * 3つとも、押したか選んだらすぐ保存する。
@@ -345,16 +349,21 @@ function ReviewPostingRows({
     settings.pullRequestReviewPosting,
     "レビューの投稿を切り替えられませんでした。もう一度お試しください。",
   );
-  const draft = useFactorySwitch(
-    "reviewDraftForOthers",
-    settings.reviewDraftForOthers,
-    "下書きで書く設定を切り替えられませんでした。もう一度お試しください。",
+  const draft = useFactoryChoice(
+    settings.reviewDraft,
+    "レビューの書き方を変えられませんでした。もう一度お試しください。",
+    (next) => ({ reviewDraft: next }),
   );
-  const mention = useReviewMention(
+  const mention = useFactoryChoice(
     settings.reviewMention,
     "レビューの呼びかけを変えられませんでした。もう一度お試しください。",
+    (next) => ({ reviewMention: next }),
   );
   const mentionTitleId = useId();
+  const draftTitleId = useId();
+  const draftDescription = REVIEW_DRAFT_OPTIONS.find(
+    (option) => option.value === draft.value,
+  )?.description;
 
   return (
     <>
@@ -370,7 +379,7 @@ function ReviewPostingRows({
       <SettingRow
         labelId={mentionTitleId}
         title="レビューの呼びかけ"
-        description="レビューの先頭で呼ぶ人です。自分の PR では、自分だけを呼びます。Bot は呼びません。"
+        description="レビューの先頭で呼ぶ人です。「PR を書いた人」と「自分と PR を書いた人」では、PR を書いた人に通知が届きます。自分の PR では、自分だけを呼びます。「呼ばない」は、自分の PR でも、だれも呼びません。Bot は呼びません。"
       >
         <div className="min-w-0">
           <Select
@@ -396,12 +405,38 @@ function ReviewPostingRows({
           </Select>
         </div>
       </SettingRow>
-      <SwitchSettingRow
-        title="ほかの人の PR は下書きで書く"
-        description="ほかの人の PR と、フォークの PR には、送らない下書きで書きます。GitHub で読んで、送ってください。切ると、すぐ送ります。"
-        checked={draft.checked}
-        onCheckedChange={(next) => void draft.setChecked(next)}
-      />
+      <SettingRow
+        labelId={draftTitleId}
+        title="レビューの書き方"
+        description="レビューを、送らない下書きで書くか、すぐ送るかです。下書きは、GitHub で読んで、あなたが送ります。"
+      >
+        <div className="min-w-0">
+          <Select
+            value={draft.value}
+            onValueChange={(next) => {
+              const choice = parseReviewDraft(next);
+              if (choice !== undefined) void draft.setValue(choice);
+            }}
+          >
+            <SelectTrigger
+              aria-labelledby={draftTitleId}
+              className="w-full sm:w-60"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {REVIEW_DRAFT_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="mt-2 text-[13px] text-pretty text-muted-foreground">
+            {draftDescription}
+          </p>
+        </div>
+      </SettingRow>
     </>
   );
 }

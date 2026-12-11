@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f5561dc6-15db-4cfc-8d32-8f6d930be29d",
+  "id": "0191d133-e471-4c79-a85d-dcc9fabd3307",
   "prevId": "646253d3-d428-47f3-9a58-0f97e959850a",
   "tables": {
     "change_request_entries": {
@@ -396,13 +396,13 @@
           "autoincrement": false,
           "default": "'self'"
         },
-        "review_draft_for_others": {
-          "name": "review_draft_for_others",
-          "type": "integer",
+        "review_draft": {
+          "name": "review_draft",
+          "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "default": true
+          "default": "'others'"
         },
         "time_limit_minutes": {
           "name": "time_limit_minutes",
@@ -1178,6 +1178,168 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "pull_request_review_comments": {
+      "name": "pull_request_review_comments",
+      "columns": {
+        "github_node_id": {
+          "name": "github_node_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "post_id": {
+          "name": "post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "pull_request_review_comments_post_id_idx": {
+          "name": "pull_request_review_comments_post_id_idx",
+          "columns": [
+            "post_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "pull_request_review_comments_post_id_pull_request_review_posts_id_fk": {
+          "name": "pull_request_review_comments_post_id_pull_request_review_posts_id_fk",
+          "tableFrom": "pull_request_review_comments",
+          "tableTo": "pull_request_review_posts",
+          "columnsFrom": [
+            "post_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "pull_request_review_posts": {
+      "name": "pull_request_review_posts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "review_id": {
+          "name": "review_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "draft": {
+          "name": "draft",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "github_review_id": {
+          "name": "github_review_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "github_node_id": {
+          "name": "github_node_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "review_url": {
+          "name": "review_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status_state": {
+          "name": "status_state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "comments_read": {
+          "name": "comments_read",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "pull_request_review_posts_review_id_unique": {
+          "name": "pull_request_review_posts_review_id_unique",
+          "columns": [
+            "review_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "pull_request_review_posts_review_id_pull_request_reviews_id_fk": {
+          "name": "pull_request_review_posts_review_id_pull_request_reviews_id_fk",
+          "tableFrom": "pull_request_review_posts",
+          "tableTo": "pull_request_reviews",
+          "columnsFrom": [
+            "review_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "pull_request_reviews": {
       "name": "pull_request_reviews",
       "columns": {
@@ -1251,6 +1413,46 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "reads_started": {
+          "name": "reads_started",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "reads_audited": {
+          "name": "reads_audited",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "reads_total": {
+          "name": "reads_total",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "reads_unconfined": {
+          "name": "reads_unconfined",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "draft_policy": {
+          "name": "draft_policy",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'others'"
         },
         "created_at": {
           "name": "created_at",
@@ -1443,6 +1645,30 @@
         "items": {
           "name": "items",
           "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "review_posting": {
+      "name": "review_posting",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "enabled_at": {
+          "name": "enabled_at",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false

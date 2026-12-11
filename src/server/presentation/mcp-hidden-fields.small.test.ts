@@ -285,8 +285,8 @@ const CASES: readonly Case[] = [
         "Turning it on lets the factory write to GitHub under the login of the user, so the user changes it on the screen only (docs/development/entries.md).",
       reviewMention:
         "It decides whom a posted review calls; it goes with the posting setting, which is for the screen.",
-      reviewDraftForOthers:
-        "It decides whether a review of another person's pull request is sent at once; it goes with the posting setting, which is for the screen.",
+      reviewDraft:
+        "It decides whether a posted review is a draft or is sent at once; it goes with the posting setting, which is for the screen.",
       timeLimitMinutes: SETTING_HIDDEN,
       budgetUsd: SETTING_HIDDEN,
       usageThresholdPercent: SETTING_HIDDEN,

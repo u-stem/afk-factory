@@ -26,3 +26,12 @@ CREATE TABLE `review_posting` (
 	`id` integer PRIMARY KEY NOT NULL,
 	`enabled_at` integer NOT NULL
 );
+--> statement-breakpoint
+ALTER TABLE `factory_settings` ADD `pull_request_review_posting` integer DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE `factory_settings` ADD `review_mention` text DEFAULT 'self' NOT NULL;--> statement-breakpoint
+ALTER TABLE `factory_settings` ADD `review_draft` text DEFAULT 'others' NOT NULL;--> statement-breakpoint
+ALTER TABLE `pull_request_reviews` ADD `reads_started` integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE `pull_request_reviews` ADD `reads_audited` integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE `pull_request_reviews` ADD `reads_total` integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE `pull_request_reviews` ADD `reads_unconfined` integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE `pull_request_reviews` ADD `draft_policy` text DEFAULT 'others' NOT NULL;

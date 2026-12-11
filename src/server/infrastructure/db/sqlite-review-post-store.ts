@@ -5,6 +5,7 @@ import type {
   ReviewPostStore,
   ReviewPostView,
 } from "@/server/application/ports/review-post-store";
+import { isReviewDraft } from "@/server/domain/factory-settings";
 import type { ReviewMode } from "@/server/domain/pull-request-review";
 import {
   canTryReviewPost,
@@ -149,11 +150,13 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
           headSha: pullRequestReviews.headSha,
           viewerLogin: pullRequestReviews.viewerLogin,
           mode: pullRequestReviews.mode,
+          draftPolicy: pullRequestReviews.draftPolicy,
           readsStarted: pullRequestReviews.readsStarted,
           readsAudited: pullRequestReviews.readsAudited,
           readsTotal: pullRequestReviews.readsTotal,
           readsUnconfined: pullRequestReviews.readsUnconfined,
           reviewReport: runs.reviewReport,
+          startedAt: runs.startedAt,
           finishedAt: runs.finishedAt,
           post: pullRequestReviewPosts,
         })
@@ -197,7 +200,8 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
           if (
             stored.kind !== "report" ||
             finishedAt === null ||
-            mode === undefined
+            mode === undefined ||
+            !isReviewDraft(row.draftPolicy)
           ) {
             return [];
           }
@@ -213,6 +217,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
               headSha: row.headSha,
               viewerLogin: row.viewerLogin,
               mode,
+              draftPolicy: row.draftPolicy,
               reads: {
                 started: row.readsStarted,
                 audited: row.readsAudited,
@@ -220,6 +225,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
                 unconfined: row.readsUnconfined,
               },
               report: stored.report,
+              startedAt: row.startedAt,
               finishedAt,
               post: row.post === null ? null : toPost(row.post),
               postId: row.post?.id ?? null,

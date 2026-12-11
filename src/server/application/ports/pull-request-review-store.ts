@@ -1,4 +1,5 @@
 import type { ReadAudit } from "@/server/application/ports/agent-runner";
+import type { ReviewDraft } from "@/server/domain/factory-settings";
 import type {
   ReviewMode,
   ReviewReads,
@@ -27,6 +28,8 @@ export type PullRequestReviewRecord = ReviewExecution & {
   readonly configSha: string;
   readonly mode: ReviewMode;
   readonly trigger: ReviewTrigger;
+  /** 準備のときに読んだ、レビューの書き方の設定。投稿のときの設定と比べて、厳しい方に合わせる。 */
+  readonly draftPolicy: ReviewDraft;
   /** 読むだけの起動が、作業のフォルダの中だけを読んだかの確かめ。レビューの結果を GitHub に書く前の関所が読む。 */
   readonly reads: ReviewReads;
   readonly createdAt: Date;

@@ -17,7 +17,6 @@ export type FactorySwitchField = Extract<
   | "issueIntake"
   | "pullRequestReview"
   | "pullRequestReviewPosting"
-  | "reviewDraftForOthers"
 >;
 
 // 項目の名前を動的なキーにすると型が崩れるので、項目ごとに変更を作る。
@@ -36,16 +35,14 @@ function changeOf(
       return { pullRequestReview: next };
     case "pullRequestReviewPosting":
       return { pullRequestReviewPosting: next };
-    case "reviewDraftForOthers":
-      return { reviewDraftForOthers: next };
   }
 }
 
 /**
- * ファクトリーの設定の入と切(「自動進行」「スリープの防止」「Issue からの追加」「PR のレビュー」「レビューの投稿」「ほかの人の PR は下書きで書く」)を扱う。押したらすぐ見た目を変え、結果を待たない。
+ * ファクトリーの設定の入と切(「自動進行」「スリープの防止」「Issue からの追加」「PR のレビュー」「レビューの投稿」)を扱う。押したらすぐ見た目を変え、結果を待たない。
  *
  * アプリの枠で項目ごとに1回だけ呼び、サイドバーの行(自動進行)か設定の画面のスイッチ(スリープの防止、Issue からの追加、PR のレビュー)と、コマンドパレットの両方へ渡す。見た目の元を1つにするため。
- * コマンドパレットに並べない入切(レビューの投稿、ほかの人の PR は下書きで書く)は、設定の画面の行が、その場で1回だけ呼ぶ。
+ * コマンドパレットに並べない入切(レビューの投稿)は、設定の画面の行が、その場で1回だけ呼ぶ。
  * 保存が成功したら、ルートの loader の読み直しを待つ。成功のトーストは出さない(スイッチの見た目が結果)。
  * 失敗したら、最後に保存できた値へ見た目を戻して、エラーのトーストを出す。
  * 続けて押して保存が重なったときは、最後に押した分の結果だけで、見た目を戻すかを決める(`settleSwitch`)。

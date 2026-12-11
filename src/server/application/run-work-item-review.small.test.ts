@@ -669,6 +669,7 @@ describe("the preparation of a review", () => {
         configSha: SHA,
         mode: "executing",
         trigger: "label",
+        draftPolicy: "others",
         createdAt: NOW,
       },
     ]);
@@ -1727,6 +1728,7 @@ describe("a review that resumes", () => {
     configSha: SHA,
     mode: "executing",
     trigger: "label",
+    draftPolicy: "others",
     reads: { started: 0, audited: 0, reads: 0, unconfined: 0 },
     createdAt: NOW,
     executed: false,

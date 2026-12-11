@@ -134,6 +134,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     configSha,
     mode: pinned.mode,
     trigger: "label",
+    draftPolicy: flow.settings.reviewDraft,
     createdAt: deps.clock.now(),
   });
   const usage = createRunUsage(deps, {

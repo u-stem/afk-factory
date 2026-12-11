@@ -1,4 +1,8 @@
-import type { ReviewMention } from "@/server/domain/factory-settings";
+import {
+  REVIEW_DRAFTS,
+  type ReviewDraft,
+  type ReviewMention,
+} from "@/server/domain/factory-settings";
 import { AUTO_REPLY_MARKER } from "@/server/domain/github-comment";
 import { FRAME_ONLY_NOTE } from "@/server/domain/github-reply";
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
@@ -317,18 +321,46 @@ export type PostMode = "immediate" | "draft";
 /**
  * レビューの書き方を決める。
  *
- * ユーザー自身が書いた、同じリポジトリの PR は、いつもすぐ送る。
- * ほかの人の PR と、フォークの PR(ユーザー自身のものも)は、下書き(`draftForOthers`)の設定が入っていれば、下書きにする。切れていれば、すぐ送る。
+ * 設定(`ReviewDraft`)で決める。
+ * - `all`: すべて下書きにする。ユーザー自身の PR も下書きにする
+ * - `others`: ユーザー自身が書いた、同じリポジトリの PR は、すぐ送る。ほかの人の PR と、フォークの PR(ユーザー自身のものも)は、下書きにする
+ * - `none`: すべてすぐ送る
  *
- * @param input `authorIsViewer` は、書いたのがログインしているユーザー自身か。`isCrossRepository` は、フォークから出された PR か。`draftForOthers` は、設定の値。
+ * @param input `authorIsViewer` は、書いたのがログインしているユーザー自身か。`isCrossRepository` は、フォークから出された PR か。`draft` は、使う設定の値。
  */
 export function judgePostMode(input: {
   readonly authorIsViewer: boolean;
   readonly isCrossRepository: boolean;
-  readonly draftForOthers: boolean;
+  readonly draft: ReviewDraft;
 }): PostMode {
-  if (input.authorIsViewer && !input.isCrossRepository) return "immediate";
-  return input.draftForOthers ? "draft" : "immediate";
+  switch (input.draft) {
+    case "all":
+      return "draft";
+    case "none":
+      return "immediate";
+    case "others":
+      return input.authorIsViewer && !input.isCrossRepository
+        ? "immediate"
+        : "draft";
+  }
+}
+
+/**
+ * 2つの設定のうち、厳しい方(下書きにする範囲が広い方)を返す。
+ *
+ * レビューの準備のときの設定と、投稿のときの設定の、厳しい方に合わせる。実行の間に設定を緩めても、その実行の結果が、緩い方で書かれないためである。
+ * 厳しさの順は、`all`、`others`、`none` である。
+ *
+ * @param first 1つ目の設定。
+ * @param second 2つ目の設定。
+ */
+export function strictestDraft(
+  first: ReviewDraft,
+  second: ReviewDraft,
+): ReviewDraft {
+  return REVIEW_DRAFTS.indexOf(first) <= REVIEW_DRAFTS.indexOf(second)
+    ? first
+    : second;
 }
 
 /**
