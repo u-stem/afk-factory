@@ -73,6 +73,12 @@ describe("setupPrTextPrompt", () => {
     );
   });
 
+  test("tells the agent not to write a closing word before a reference", () => {
+    expect(prompt).toContain(
+      "- 題にも本文にも、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ、参照（`#12` など）を続けて書かないでください。",
+    );
+  });
+
   test("points at the skill for the details of the notes", () => {
     expect(prompt).toContain(
       "詳しくは、`afk:initial-setup` の「PR に添える説明」にあります。",
