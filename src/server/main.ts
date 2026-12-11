@@ -822,6 +822,10 @@ const checkWorkItemReadiness = createCheckWorkItemReadiness({
   factoryStage: FACTORY_STAGE,
   format: READINESS_FORMAT,
   ids: uuidV7IdGenerator,
+  log: (message) => {
+    console.log(message);
+  },
+  logError,
 });
 const updateFactorySettings = createUpdateFactorySettings({
   settings: settingsRepository,

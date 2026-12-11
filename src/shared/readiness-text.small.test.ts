@@ -30,6 +30,11 @@ describe("readinessItemText", () => {
 });
 
 describe("READINESS_AGENT_NOTES", () => {
+  test("does not name a single cause for a failed answer", () => {
+    // failed は、答えが読めないときだけでなく、金額の上限、拡張の食い違い、起動の失敗でも使う。
+    expect(READINESS_AGENT_NOTES.failed).not.toContain("読み取");
+  });
+
   test("has no note when the agent judged", () => {
     expect(READINESS_AGENT_NOTES.judged).toBeNull();
   });

@@ -15,7 +15,10 @@ import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { ReadinessFormat } from "@/server/application/ports/readiness-format";
 import type { RunRepository } from "@/server/application/ports/run-repository";
-import type { ScratchSpaces } from "@/server/application/ports/scratch-spaces";
+import type {
+  ScratchSpace,
+  ScratchSpaces,
+} from "@/server/application/ports/scratch-spaces";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { WorkItemAssembler } from "@/server/application/work-item-assembler";
 import {
@@ -26,6 +29,7 @@ import {
   mergeExtensions,
   type StageExtensions,
 } from "@/server/domain/extension";
+import { toSingleLine } from "@/server/domain/untrusted-text";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
 import type { FieldError } from "@/server/domain/validation";
 import { flowOf } from "@/server/domain/work-item";
@@ -81,17 +85,41 @@ type Deps = {
   readonly format: ReadinessFormat;
   /** 区切りの名前に付ける、推測できない値を作る。 */
   readonly ids: IdGenerator;
+  /** 確かめごとの診断の1行を、ログに残す。入力の文も、エージェントの文も渡さない。 */
+  readonly log: (message: string) => void;
+  /** 場所を消せなかったことを、ログに残す。答えは変えない。 */
+  readonly logError: (message: string, error: unknown) => void;
 };
 
-/** エージェントの判断の結果。 */
+/**
+ * エージェントの判断の結果と、診断の元になる事実。
+ *
+ * `trace` は、入力の文もエージェントの文も持たない。ログの1行を作るためだけに使う。
+ */
 type Judgement = {
   readonly items: readonly ReadinessItem[];
   readonly state: ReadinessAgentState;
+  readonly trace: Trace;
 };
 
+/** 確かめの終わり方の診断。 */
+type Trace = {
+  /** 終わり方の名前。エージェントの終わり方(`AgentOutcome` の `kind`)か、起こさなかった理由。 */
+  readonly outcome: string;
+  /** 使った金額(米ドル)。分からなければ null。 */
+  readonly costUsd: number | null;
+  /** 失敗の説明。食い違いの一覧か、エージェントの起動の失敗の説明。 */
+  readonly detail: string | undefined;
+};
+
+// エージェントを起こさなかった、または金額が分からない終わり方の診断。
+function trace(outcome: string, detail?: string): Trace {
+  return { outcome, costUsd: null, detail };
+}
+
 // エージェントが、足りないものを挙げなかったときの答え。使えなかった理由か、判断した(`judged`)かを添える。
-function noItems(state: ReadinessAgentState): Judgement {
-  return { items: [], state };
+function noItems(state: ReadinessAgentState, why: Trace): Judgement {
+  return { items: [], state, trace: why };
 }
 
 /**
@@ -123,6 +151,7 @@ export function createCheckWorkItemReadiness(
     }
     if (running) return { ok: false, reason: "readiness_in_progress" };
     running = true;
+    const startedAt = deps.clock.now().getTime();
     try {
       const found =
         fields.value.productId === null
@@ -142,6 +171,9 @@ export function createCheckWorkItemReadiness(
         repository: fields.value.repository,
       });
       const judgement = await judge(deps, { ...fields.value, product }, signal);
+      deps.log(
+        diagnosis(judgement.trace, deps.clock.now().getTime() - startedAt),
+      );
       return {
         ok: true,
         value: {
@@ -156,25 +188,30 @@ export function createCheckWorkItemReadiness(
 }
 
 // エージェントに、説明の足りない点を判断させる。使えない理由があれば、起こさずにその理由を返す。
+// 止める合図が出ていたら、時間のかかる読み出しの前と後で、起こさずに返す。頼んだ側は、もう答えを待っていない。
 async function judge(
   deps: Deps,
   subject: ReadinessSubject,
   signal: AbortSignal,
 ): Promise<Judgement> {
-  if (flowOf(subject.kind) === "setup") return noItems("judged");
+  if (flowOf(subject.kind) === "setup")
+    return noItems("judged", trace("setup"));
+  if (signal.aborted) return noItems("failed", trace("aborted"));
   const refusal = await unavailable(deps);
-  if (refusal !== undefined) return noItems(refusal);
+  if (refusal !== undefined) return noItems(refusal, trace(refusal));
+  // ログインの読み出しは、10 秒ほどかかることがある。その間に、頼んだ側が諦めているかもしれない。
+  if (signal.aborted) return noItems("failed", trace("aborted"));
   const space = await deps.scratch.open();
   try {
     const merged = mergeExtensions([deps.factoryStage]);
-    if (!merged.ok) return noItems("failed");
+    if (!merged.ok) return noItems("failed", trace("extension_merge_failed"));
     const extensions = await deps.extensions.writeBundled(
       space.dir,
       merged.value,
     );
     // 書いた後に、拡張のファイルが変わっていないかを、起こす前に確かめる。実行と同じである。
     if ((await extensions.findChange()) !== undefined) {
-      return noItems("failed");
+      return noItems("failed", trace("extension_changed"));
     }
     const request: AgentRequest = {
       cwd: space.dir,
@@ -192,9 +229,37 @@ async function judge(
     };
     return interpret(deps, await deps.agent.run(request));
   } finally {
-    await space.remove();
+    await removeQuietly(deps, space);
   }
 }
+
+// 場所を消す。消せなくても、判断した答えは変えない。ログにだけ残す。
+async function removeQuietly(deps: Deps, space: ScratchSpace): Promise<void> {
+  try {
+    await space.remove();
+  } catch (error) {
+    deps.logError(
+      "Failed to remove the scratch folder of a readiness check",
+      error,
+    );
+  }
+}
+
+// 診断の1行。入口によらない事実だけを書く。入力の文も、プロダクトとリポジトリの名前も、エージェントの文も書かない。
+// 失敗の説明は、エージェントの起動の失敗を説明する英語の文だが、端末を操る文字を除き、1行にして、長さを切る。
+function diagnosis(why: Trace, durationMs: number): string {
+  const cost = why.costUsd === null ? "unknown" : String(why.costUsd);
+  // 食い違いは一覧、ほかは説明である。
+  const label = why.outcome === "extension_mismatch" ? "mismatches" : "detail";
+  const detail =
+    why.detail === undefined
+      ? ""
+      : ` ${label}=${toSingleLine(why.detail, DETAIL_LOG_LENGTH)}`;
+  return `Readiness check finished: outcome=${why.outcome} duration=${durationMs}ms costUsd=${cost}${detail}`;
+}
+
+// 失敗の説明の、ログに残す長さの上限(コードポイントの数)。
+const DETAIL_LOG_LENGTH = 500;
 
 // エージェントを起こしてよいかを、着手と同じ読み出しで見る。人が頼んだ作業なので、自動進行の入切と使用率の上限は見ない。
 async function unavailable(
@@ -225,21 +290,45 @@ function interpret(deps: Deps, outcome: AgentOutcome): Judgement {
   }
   switch (outcome.kind) {
     case "completed": {
+      const done = {
+        outcome: "completed",
+        costUsd: outcome.totalCostUsd,
+        detail: undefined,
+      };
       const texts = deps.format.parse(outcome.structuredOutput);
       // 決まった形でない答えは、やり直さない。
-      if (texts === undefined) return noItems("failed");
+      if (texts === undefined) {
+        return noItems("failed", { ...done, outcome: "unreadable_answer" });
+      }
       return {
         items: texts.map((text) => ({ kind: "description", text })),
         state: "judged",
+        trace: done,
       };
     }
     case "usage_limited":
-      return noItems("usage_limited");
+      return noItems("usage_limited", failedTrace(outcome));
     case "timed_out":
-      return noItems("timed_out");
+      return noItems("timed_out", failedTrace(outcome));
     case "budget_exceeded":
     case "error":
+      return noItems("failed", failedTrace(outcome));
     case "extension_mismatch":
-      return noItems("failed");
+      return noItems("failed", {
+        outcome: outcome.kind,
+        costUsd: null,
+        detail: outcome.mismatches.join("; "),
+      });
   }
+}
+
+// 失敗で終わったエージェントの診断。失敗の説明を添える。
+function failedTrace(
+  outcome: Extract<AgentOutcome, { readonly detail: string }>,
+): Trace {
+  return {
+    outcome: outcome.kind,
+    costUsd: outcome.totalCostUsd,
+    detail: outcome.detail,
+  };
 }

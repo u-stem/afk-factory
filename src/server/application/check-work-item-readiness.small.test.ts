@@ -178,7 +178,18 @@ type Setup = {
   readonly changed?: string | undefined;
   /** 起こすと投げる。 */
   readonly throws?: true;
+  /** 場所を消すと投げる。 */
+  readonly removeThrows?: true;
+  /** ログインを読んだときに呼ぶ。読む間に、止める合図を出すために使う。 */
+  readonly onLogin?: () => void;
 };
+
+// 既定のログインは、期限のある、済んだログイン。`login` を渡したときは、読めないもの(undefined)も含めてそのまま返す。
+function loginOf(options: Setup): LoginStatus | undefined {
+  return "login" in options
+    ? options.login
+    : { loggedIn: true, expiresAt: LATER };
+}
 
 // 偽のポートを組み、使われ方を記録するユースケースを作る。
 function setup(options: Setup = {}) {
@@ -188,11 +199,28 @@ function setup(options: Setup = {}) {
     opened: number;
     recorded: RateLimitInfo[];
     written: string[];
-  } = { requests: [], removed: 0, opened: 0, recorded: [], written: [] };
+    logins: number;
+    logs: string[];
+    errors: { message: string; error: unknown }[];
+  } = {
+    requests: [],
+    removed: 0,
+    opened: 0,
+    recorded: [],
+    written: [],
+    logins: 0,
+    logs: [],
+    errors: [],
+  };
   const product = "product" in options ? options.product : STORE;
   const products = { findById: () => product };
   let counter = 0;
   const ids = { generate: () => `nonce-${++counter}` };
+  // エージェントを起こした後の時刻は、1234 ミリ秒進める。確かめにかかった時間を確かめるため。
+  const clock = {
+    now: () =>
+      calls.requests.length > 0 ? new Date(NOW.getTime() + 1234) : NOW,
+  };
   const check = createCheckWorkItemReadiness({
     assembler: createWorkItemAssembler({
       products,
@@ -201,10 +229,11 @@ function setup(options: Setup = {}) {
     }),
     products,
     status: {
-      login: async () =>
-        "login" in options
-          ? options.login
-          : { loggedIn: true, expiresAt: LATER },
+      login: async () => {
+        calls.logins += 1;
+        options.onLogin?.();
+        return loginOf(options);
+      },
       lastRateLimit: () =>
         options.lastRateLimit === undefined || options.lastRateLimit === null
           ? null
@@ -215,7 +244,7 @@ function setup(options: Setup = {}) {
     },
     runs: { listPaused: () => options.paused ?? [] },
     workItems: { findById: () => PAUSED_ITEM },
-    clock: { now: () => NOW },
+    clock,
     agent: {
       run: async (request) => {
         calls.requests.push(request);
@@ -251,6 +280,7 @@ function setup(options: Setup = {}) {
           logFile: "/scratch/one/agent.jsonl",
           remove: async () => {
             calls.removed += 1;
+            if (options.removeThrows === true) throw new Error("rm failed");
           },
         };
       },
@@ -266,6 +296,12 @@ function setup(options: Setup = {}) {
       },
     },
     ids,
+    log: (message) => {
+      calls.logs.push(message);
+    },
+    logError: (message, error) => {
+      calls.errors.push({ message, error });
+    },
   });
   return { check, calls };
 }
@@ -733,6 +769,264 @@ describe("createCheckWorkItemReadiness", () => {
       await run(check).catch(() => undefined);
 
       expect(calls.removed).toBe(1);
+    });
+  });
+
+  describe("a signal that is already out", () => {
+    const aborted = () => {
+      const controller = new AbortController();
+      controller.abort();
+      return controller.signal;
+    };
+
+    test("does not read the login when the signal is out before the check", async () => {
+      const { check, calls } = setup();
+
+      await check(INPUT, aborted());
+
+      expect(calls.logins).toBe(0);
+    });
+
+    test("does not launch the agent when the signal is out before the check", async () => {
+      const { check, calls } = setup();
+
+      await check(INPUT, aborted());
+
+      expect([calls.opened, calls.requests.length]).toEqual([0, 0]);
+    });
+
+    test("does not open the scratch folder when the signal came out while the login was read", async () => {
+      const controller = new AbortController();
+      const { check, calls } = setup({ onLogin: () => controller.abort() });
+
+      await check(INPUT, controller.signal);
+
+      expect([calls.opened, calls.requests.length]).toEqual([0, 0]);
+    });
+
+    test("still answers what the factory decides, without a judgement of the agent", async () => {
+      const { check } = setup({ product: NO_REPOSITORY });
+
+      expect(await check(INPUT, aborted())).toEqual({
+        ok: true,
+        value: {
+          items: [{ kind: "repository", blocker: "no_repository" }],
+          agent: "failed",
+        },
+      });
+    });
+  });
+
+  describe("the cleanup of the scratch folder", () => {
+    test("does not hide the judgement when the removal fails", async () => {
+      const { check } = setup({
+        removeThrows: true,
+        outcome: COMPLETED({ missing: ["完了の条件を書いてください"] }),
+      });
+
+      expect(await run(check)).toMatchObject({
+        ok: true,
+        value: { agent: "judged" },
+      });
+    });
+
+    test("logs the failure of the removal with its error", async () => {
+      const { check, calls } = setup({ removeThrows: true });
+
+      await run(check);
+
+      expect(calls.errors).toEqual([
+        {
+          message: "Failed to remove the scratch folder of a readiness check",
+          error: new Error("rm failed"),
+        },
+      ]);
+    });
+
+    test("logs nothing when the removal works", async () => {
+      const { check, calls } = setup();
+
+      await run(check);
+
+      expect(calls.errors).toEqual([]);
+    });
+  });
+
+  describe("the log line of a check", () => {
+    test("writes one line for each check", async () => {
+      const { check, calls } = setup();
+
+      await run(check);
+
+      expect(calls.logs).toHaveLength(1);
+    });
+
+    test("names the outcome of a finished agent", async () => {
+      const { check, calls } = setup();
+
+      await run(check);
+
+      expect(calls.logs[0]).toContain("outcome=completed");
+    });
+
+    test("tells how long the check took", async () => {
+      const { check, calls } = setup();
+
+      await run(check);
+
+      expect(calls.logs[0]).toContain("duration=1234ms");
+    });
+
+    test("tells the cost when the agent reported it", async () => {
+      const { check, calls } = setup();
+
+      await run(check);
+
+      expect(calls.logs[0]).toContain("costUsd=0.05");
+    });
+
+    test("says that the cost is unknown when the agent reported none", async () => {
+      const { check, calls } = setup({ outcome: FAILED("timed_out") });
+
+      await run(check);
+
+      expect(calls.logs[0]).toContain("costUsd=unknown");
+    });
+
+    test("lists the mismatches of an extension", async () => {
+      const { check, calls } = setup({
+        outcome: {
+          kind: "extension_mismatch",
+          sessionId: null,
+          mismatches: ["unexpected tool: Bash", "missing skill: a"],
+          durationMs: 1,
+        },
+      });
+
+      await run(check);
+
+      expect(calls.logs[0]).toContain(
+        "outcome=extension_mismatch duration=1234ms costUsd=unknown mismatches=unexpected tool: Bash; missing skill: a",
+      );
+    });
+
+    test.each(["error", "budget_exceeded", "timed_out"] as const)(
+      "gives the detail of %s",
+      async (kind) => {
+        const { check, calls } = setup({ outcome: FAILED(kind) });
+
+        await run(check);
+
+        expect(calls.logs[0]).toContain(
+          `outcome=${kind} duration=1234ms costUsd=unknown detail=detail`,
+        );
+      },
+    );
+
+    test("writes the detail on one line with no control character", async () => {
+      const { check, calls } = setup({
+        outcome: {
+          kind: "error",
+          sessionId: null,
+          totalCostUsd: null,
+          detail: "claude exited\nstderr\u001b[31m line",
+          durationMs: 1,
+          rateLimit: null,
+        },
+      });
+
+      await run(check);
+
+      expect(calls.logs[0]).toContain("detail=claude exited?stderr?[31m line");
+    });
+
+    test("names why the agent was not launched", async () => {
+      const { check, calls } = setup({ login: undefined });
+
+      await run(check);
+
+      expect(calls.logs[0]).toContain("outcome=not_logged_in");
+    });
+
+    test("names a limit that stopped the launch", async () => {
+      const { check, calls } = setup({ lastRateLimit: REJECTED });
+
+      await run(check);
+
+      expect(calls.logs[0]).toContain("outcome=usage_limited");
+    });
+
+    test("names a check that was stopped before the launch", async () => {
+      const controller = new AbortController();
+      controller.abort();
+      const { check, calls } = setup();
+
+      await check(INPUT, controller.signal);
+
+      expect(calls.logs[0]).toContain("outcome=aborted");
+    });
+
+    test("names an initial setup item, which does not launch the agent", async () => {
+      const { check, calls } = setup();
+
+      await run(check, { ...INPUT, kind: "setup" });
+
+      expect(calls.logs[0]).toContain("outcome=setup");
+    });
+
+    test("names an answer of a wrong shape", async () => {
+      const { check, calls } = setup({ outcome: COMPLETED("not an object") });
+
+      await run(check);
+
+      expect(calls.logs[0]).toContain("outcome=unreadable_answer");
+    });
+
+    test("names a changed extension", async () => {
+      const { check, calls } = setup({ changed: "settings.json" });
+
+      await run(check);
+
+      expect(calls.logs[0]).toContain("outcome=extension_changed");
+    });
+
+    test("writes no line for an invalid input", async () => {
+      const { check, calls } = setup();
+
+      await run(check, { ...INPUT, title: "" });
+
+      expect(calls.logs).toEqual([]);
+    });
+
+    test("writes no line for a check that was refused because another one runs", async () => {
+      const gate = Promise.withResolvers<AgentOutcome>();
+      const { check, calls } = setup({ outcome: gate.promise });
+      const first = run(check);
+      await run(check);
+
+      gate.resolve(COMPLETED({ missing: [] }));
+      await first;
+
+      expect(calls.logs).toHaveLength(1);
+    });
+
+    test("never writes the title, the description, the names or the texts of the agent", async () => {
+      const { check, calls } = setup({
+        outcome: COMPLETED({ missing: ["完了の条件を書いてください"] }),
+      });
+
+      await run(check);
+
+      const line = calls.logs.join("\n");
+      expect(
+        [
+          "検索を速くする",
+          "一覧の検索が遅い",
+          "ストア",
+          "acme/store-web",
+          "完了の条件",
+        ].filter((secret) => line.includes(secret)),
+      ).toEqual([]);
     });
   });
 

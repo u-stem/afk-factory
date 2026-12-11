@@ -18,6 +18,45 @@ describe("READINESS_FORMAT.parse", () => {
     ]);
   });
 
+  test("removes terminal controls from a text", () => {
+    expect(
+      READINESS_FORMAT.parse({ missing: [{ text: "\u001b[31m完了\u0007" }] }),
+    ).toEqual(["[31m完了"]);
+  });
+
+  test("removes the characters that reorder or hide a text", () => {
+    // 向きを変える文字、幅のない文字、タグ文字
+    const text = "完了\u202E\u200B\u{E0041}の条件";
+
+    expect(READINESS_FORMAT.parse({ missing: [{ text }] })).toEqual([
+      "完了の条件",
+    ]);
+  });
+
+  test("puts a text on one line", () => {
+    const text = "一行目\n二行目\r\n\t三行目";
+
+    expect(READINESS_FORMAT.parse({ missing: [{ text }] })).toEqual([
+      "一行目 二行目 三行目",
+    ]);
+  });
+
+  test("measures the length after the removal", () => {
+    const text = `${"あ".repeat(READINESS_LIMITS.text)}\u200B\u200B`;
+
+    expect(READINESS_FORMAT.parse({ missing: [{ text }] })).toEqual([
+      "あ".repeat(READINESS_LIMITS.text),
+    ]);
+  });
+
+  test("refuses the whole answer when a text has nothing visible left", () => {
+    expect(
+      READINESS_FORMAT.parse({
+        missing: [{ text: "対象を書く" }, { text: "\u200B\u202E\u{E0041}" }],
+      }),
+    ).toBeUndefined();
+  });
+
   test("reads an empty list as nothing missing", () => {
     expect(READINESS_FORMAT.parse({ missing: [] })).toEqual([]);
   });

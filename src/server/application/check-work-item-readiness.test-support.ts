@@ -82,5 +82,7 @@ export function createReadinessForTest(deps: {
     factoryStage: EMPTY_STAGE,
     format: READINESS_FORMAT,
     ids: uuidV7IdGenerator,
+    log: () => {},
+    logError: () => {},
   });
 }

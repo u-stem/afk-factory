@@ -110,6 +110,8 @@ function readiness(command: string) {
     factoryStage: FACTORY_STAGE,
     format: READINESS_FORMAT,
     ids,
+    log: () => {},
+    logError: () => {},
   });
 }
 
