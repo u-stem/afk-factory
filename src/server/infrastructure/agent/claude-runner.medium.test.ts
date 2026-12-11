@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -878,6 +885,112 @@ describe("createClaudeRunner", () => {
       GIT_CONFIG_KEY_1: "core.hooksPath",
       GIT_CONFIG_VALUE_1: "/dev/null",
       MISE_TRUSTED_CONFIG_PATHS: "/data/runs",
+    });
+  });
+});
+
+// 読む道具を呼ぶ、assistant のイベント。
+function toolUse(name: string, input: unknown) {
+  return {
+    type: "assistant",
+    message: { content: [{ type: "tool_use", id: "toolu_1", name, input }] },
+  };
+}
+
+describe("createClaudeRunner reading audit", () => {
+  // 作業のフォルダ(worktree)と、その外のフォルダ。外のフォルダへのリンクを、作業のフォルダの中に置く。
+  function worktree(): { readonly work: string; readonly outside: string } {
+    const work = join(folder, "work");
+    const outside = join(folder, "outside");
+    mkdirSync(join(work, "src"), { recursive: true });
+    mkdirSync(outside);
+    writeFileSync(join(work, "src", "a.ts"), "export {};");
+    writeFileSync(join(outside, "token.txt"), "token");
+    symlinkSync(outside, join(work, "link"));
+    return { work, outside };
+  }
+
+  test("counts the reads inside the worktree as confined", async () => {
+    const { work } = worktree();
+    const command = fakeClaude(
+      lines(
+        INIT,
+        toolUse("Read", { file_path: join(work, "src", "a.ts") }),
+        toolUse("Grep", { pattern: "export" }),
+        toolUse("Glob", { pattern: "src/**/*.ts" }),
+        SUCCESS,
+      ),
+    );
+
+    const outcome = await runner(command).run(
+      request({ cwd: work, readOnly: true }),
+    );
+
+    expect(outcome.readAudit).toEqual({ reads: 3, unconfined: 0 });
+  });
+
+  test("counts a read outside the worktree as unconfined", async () => {
+    const { work, outside } = worktree();
+    const command = fakeClaude(
+      lines(
+        INIT,
+        toolUse("Read", { file_path: join(outside, "token.txt") }),
+        SUCCESS,
+      ),
+    );
+
+    const outcome = await runner(command).run(
+      request({ cwd: work, readOnly: true }),
+    );
+
+    expect(outcome.readAudit).toEqual({ reads: 1, unconfined: 1 });
+  });
+
+  test("counts a read through a symlink inside the worktree as unconfined", async () => {
+    const { work } = worktree();
+    const command = fakeClaude(
+      lines(
+        INIT,
+        toolUse("Read", { file_path: join(work, "link", "token.txt") }),
+        SUCCESS,
+      ),
+    );
+
+    const outcome = await runner(command).run(
+      request({ cwd: work, readOnly: true }),
+    );
+
+    expect(outcome.readAudit).toEqual({ reads: 1, unconfined: 1 });
+  });
+
+  test("has no audit for a run that is not read-only", async () => {
+    const { work, outside } = worktree();
+    const command = fakeClaude(
+      lines(
+        INIT,
+        toolUse("Read", { file_path: join(outside, "token.txt") }),
+        SUCCESS,
+      ),
+    );
+
+    const outcome = await runner(command).run(request({ cwd: work }));
+
+    expect(outcome.readAudit).toBeUndefined();
+  });
+
+  test("keeps the audit when the run does not finish", async () => {
+    const { work, outside } = worktree();
+    const command = fakeClaude(
+      lines(INIT, toolUse("Read", { file_path: join(outside, "token.txt") })),
+    );
+
+    const outcome = await runner(command).run(
+      request({ cwd: work, readOnly: true }),
+    );
+
+    expect(outcome).toMatchObject({
+      kind: "error",
+      readAudit: { reads: 1, unconfined: 1 },
     });
   });
 });

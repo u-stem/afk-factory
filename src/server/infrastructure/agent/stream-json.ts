@@ -199,3 +199,66 @@ function resultDetail(event: ResultStreamEvent): string {
   if (event.result !== "") return event.result;
   return `claude ended with ${event.subtype}`;
 }
+
+/** エージェントが呼んだ道具1回。入力の中身は検証していない。 */
+export type ToolUse = {
+  readonly name: string;
+  readonly input: unknown;
+};
+
+/** 1行から読んだ、道具の呼び出し。`unreadable` は、呼び出しがあったかもしれないのに、形が読めなかったこと。 */
+export type ToolUses = {
+  readonly uses: readonly ToolUse[];
+  readonly unreadable: boolean;
+};
+
+const lineTypeSchema = z.object({ type: z.string() });
+
+const assistantMessageSchema = z.object({
+  type: z.literal("assistant"),
+  message: z.object({ content: z.array(z.unknown()) }),
+});
+
+const contentTypeSchema = z.object({ type: z.string() });
+
+const toolUseSchema = z.object({
+  type: z.literal("tool_use"),
+  name: z.string(),
+  input: z.unknown(),
+});
+
+/**
+ * stream-json の1行から、エージェントが呼んだ道具を読む。
+ *
+ * `assistant` のイベントの `message.content` にある、`tool_use` の項目だけを返す。ほかのイベントは、呼び出しを持たないので、空を返す。
+ * 空の行は、呼び出しを持たない。
+ * JSON として読めない行と、`assistant` なのに形が読めない行と、形が読めない `tool_use` の項目は、`unreadable` にする。
+ * 呼び出しを見落としたかもしれないためで、呼ぶ側が、確かめられなかったものとして扱う。
+ *
+ * @param line 改行を除いた1行。
+ * @returns 読めた呼び出しと、見落としたかもしれないか。
+ */
+export function parseToolUses(line: string): ToolUses {
+  if (line.trim() === "") return { uses: [], unreadable: false };
+  let json: unknown;
+  try {
+    json = JSON.parse(line);
+  } catch {
+    return { uses: [], unreadable: true };
+  }
+  const typed = lineTypeSchema.safeParse(json);
+  if (!typed.success) return { uses: [], unreadable: true };
+  if (typed.data.type !== "assistant") return { uses: [], unreadable: false };
+  const message = assistantMessageSchema.safeParse(json);
+  if (!message.success) return { uses: [], unreadable: true };
+  const uses: ToolUse[] = [];
+  let unreadable = false;
+  for (const item of message.data.message.content) {
+    const kind = contentTypeSchema.safeParse(item);
+    if (!kind.success || kind.data.type !== "tool_use") continue;
+    const use = toolUseSchema.safeParse(item);
+    if (use.success) uses.push({ name: use.data.name, input: use.data.input });
+    else unreadable = true;
+  }
+  return { uses, unreadable };
+}

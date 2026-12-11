@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type {
   AgentOutcome,
   AgentRequest,
+  ReadAudit,
 } from "@/server/application/ports/agent-runner";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type {
@@ -199,7 +200,11 @@ const PRODUCT_STAGE: StageExtensions = {
   allow: ["Bash(bun test)"],
 };
 
-function completed(structuredOutput: unknown, resultText = ""): AgentOutcome {
+function completed(
+  structuredOutput: unknown,
+  resultText = "",
+  readAudit?: ReadAudit,
+): AgentOutcome {
   return {
     kind: "completed",
     sessionId: "session-1",
@@ -208,6 +213,7 @@ function completed(structuredOutput: unknown, resultText = ""): AgentOutcome {
     structuredOutput,
     durationMs: 60_000,
     rateLimit: null,
+    readAudit,
   };
 }
 
@@ -290,7 +296,11 @@ function setUp(options: Options = {}) {
   const commands: string[] = [];
   const statuses: { from: string; to: string; reason: string }[] = [];
   const written: MergedExtensions[] = [];
-  const recorded: Omit<PullRequestReviewRecord, keyof ReviewExecution>[] = [];
+  const recorded: Omit<
+    PullRequestReviewRecord,
+    keyof ReviewExecution | "reads"
+  >[] = [];
+  const reads: string[] = [];
   const settled: ReviewExecution[] = [];
   const fetched: [string, number][] = [];
   const worktrees: [string, string, string][] = [];
@@ -589,6 +599,12 @@ function setUp(options: Options = {}) {
         events.push("settle");
         settled.push(execution);
       },
+      beginReads: (runId) => {
+        reads.push(`begin ${runId}`);
+      },
+      endReads: (runId, audit) => {
+        reads.push(`end ${runId} ${JSON.stringify(audit)}`);
+      },
     },
     wait: async (milliseconds) => {
       events.push("wait");
@@ -605,6 +621,7 @@ function setUp(options: Options = {}) {
     statuses,
     written,
     recorded,
+    reads,
     settled,
     fetched,
     worktrees,
@@ -1056,6 +1073,55 @@ describe("a review that only reads", () => {
     expect(
       world.requests.map((request) => request.jsonSchema === null),
     ).toEqual([true, false]);
+  });
+
+  test("writes the start of the read and the audit that the read returned", async () => {
+    const world = setUp({
+      ...readOnly,
+      outcomes: [
+        completed(null, "Read the diff.", { reads: 5, unconfined: 1 }),
+        REPORT_ANSWER,
+      ],
+    });
+
+    await world.start();
+
+    expect(world.reads).toEqual([
+      "begin run-1",
+      'end run-1 {"reads":5,"unconfined":1}',
+    ]);
+  });
+
+  test("writes the audit of a read that did not complete", async () => {
+    const world = setUp({
+      ...readOnly,
+      outcomes: [
+        {
+          kind: "error",
+          sessionId: "session-1",
+          totalCostUsd: null,
+          detail: "claude exited",
+          durationMs: 1,
+          rateLimit: null,
+          readAudit: { reads: 2, unconfined: 2 },
+        },
+      ],
+    });
+
+    await world.start();
+
+    expect(world.reads).toEqual([
+      "begin run-1",
+      'end run-1 {"reads":2,"unconfined":2}',
+    ]);
+  });
+
+  test("writes no audit when the read returned none", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(world.reads).toEqual(["begin run-1", "end run-1 undefined"]);
   });
 
   test("never asks whether the code may run", async () => {
@@ -1660,6 +1726,7 @@ describe("a review that resumes", () => {
     configSha: SHA,
     mode: "executing",
     trigger: "label",
+    reads: { started: 0, audited: 0, reads: 0, unconfined: 0 },
     createdAt: NOW,
     executed: false,
     stopReason: null,

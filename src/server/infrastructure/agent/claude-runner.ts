@@ -17,6 +17,7 @@ import {
 } from "@/server/domain/extension";
 import { mergeUsageWindows } from "@/server/domain/usage-window";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
+import { createReadAuditor } from "@/server/infrastructure/agent/read-audit";
 import {
   isUsageLimited,
   judgeResult,
@@ -194,6 +195,8 @@ type Ending =
  *
  * `result` を受けた後は、claude が自分で終わるのを少しだけ待ち、終わらなければ止めて結果を返す。
  *
+ * 読むだけの起動(`readOnly`)は、読む道具の呼び出しも見る。読む場所が、作業のフォルダの外か、確かめられなければ、数えて結果の `readAudit` に持たせる(`createReadAuditor`)。
+ *
  * 時間切れと、`registry` からの停止では、子をプロセスグループごと止める。
  * `signal` の合図でも、子をプロセスグループごと止め、`error` にする。
  * エージェントが自分で終わったときも、残った子孫(背景で起動したサーバーなど)をプロセスグループごと止める。
@@ -236,6 +239,8 @@ async function runClaude(
     rateLimit: null,
     result: undefined,
   };
+  // 読むだけの起動は、読む道具の呼び出しが、作業のフォルダの外を読んでいないかを、行ごとに数える。
+  const audit = request.readOnly ? createReadAuditor(request.cwd) : undefined;
   // 止めると決めた後と、返した後に届いた行は、ログにも書かずに読み捨てる。
   let closed = false;
   const { promise: interrupted, resolve } = Promise.withResolvers<Ending>();
@@ -248,6 +253,7 @@ async function runClaude(
   const onLine = (line: string) => {
     if (closed) return;
     appendFileSync(request.logFile, `${line}\n`);
+    audit?.observe(line);
     const observation = observe(
       seen,
       line,
@@ -295,7 +301,10 @@ async function runClaude(
 
   try {
     const ending = await Promise.race([exited, interrupted]);
-    return toOutcome(ending, seen, request.timeoutMs, elapsed());
+    const outcome = toOutcome(ending, seen, request.timeoutMs, elapsed());
+    return audit === undefined
+      ? outcome
+      : { ...outcome, readAudit: audit.result() };
   } finally {
     closed = true;
     clearTimeout(timer);

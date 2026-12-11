@@ -449,6 +449,8 @@ function setUp(options: Options = {}) {
       record: () => {},
       findByRunId: () => undefined,
       settle: () => {},
+      beginReads: () => {},
+      endReads: () => {},
     },
     wait: async () => {},
   });

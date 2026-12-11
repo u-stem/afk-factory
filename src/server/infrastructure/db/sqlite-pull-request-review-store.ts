@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import type { PullRequestReviewStore } from "@/server/application/ports/pull-request-review-store";
 import type {
@@ -74,6 +74,12 @@ export function createSqlitePullRequestReviewStore(
         mode: row.mode,
         trigger: row.trigger,
         createdAt: row.createdAt,
+        reads: {
+          started: row.readsStarted,
+          audited: row.readsAudited,
+          reads: row.readsTotal,
+          unconfined: row.readsUnconfined,
+        },
         executed: row.executed,
         stopReason: row.stopReason,
       };
@@ -84,6 +90,25 @@ export function createSqlitePullRequestReviewStore(
         .set({
           executed: execution.executed,
           stopReason: execution.stopReason,
+        })
+        .where(eq(pullRequestReviews.runId, runId))
+        .run();
+    },
+
+    beginReads(runId) {
+      db.update(pullRequestReviews)
+        .set({ readsStarted: sql`${pullRequestReviews.readsStarted} + 1` })
+        .where(eq(pullRequestReviews.runId, runId))
+        .run();
+    },
+
+    endReads(runId, audit) {
+      if (audit === undefined) return;
+      db.update(pullRequestReviews)
+        .set({
+          readsAudited: sql`${pullRequestReviews.readsAudited} + 1`,
+          readsTotal: sql`${pullRequestReviews.readsTotal} + ${audit.reads}`,
+          readsUnconfined: sql`${pullRequestReviews.readsUnconfined} + ${audit.unconfined}`,
         })
         .where(eq(pullRequestReviews.runId, runId))
         .run();

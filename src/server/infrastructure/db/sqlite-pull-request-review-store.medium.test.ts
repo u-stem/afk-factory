@@ -68,7 +68,7 @@ afterEach(() => {
 
 function review(
   overrides: Partial<
-    Omit<PullRequestReviewRecord, "executed" | "stopReason">
+    Omit<PullRequestReviewRecord, "executed" | "stopReason" | "reads">
   > = {},
 ) {
   return {
@@ -82,7 +82,10 @@ function review(
     trigger: "label",
     createdAt: NOW,
     ...overrides,
-  } satisfies Omit<PullRequestReviewRecord, "executed" | "stopReason">;
+  } satisfies Omit<
+    PullRequestReviewRecord,
+    "executed" | "stopReason" | "reads"
+  >;
 }
 
 describe("record", () => {
@@ -93,6 +96,7 @@ describe("record", () => {
       ...review(),
       executed: false,
       stopReason: null,
+      reads: { started: 0, audited: 0, reads: 0, unconfined: 0 },
     });
   });
 
@@ -115,6 +119,21 @@ describe("record", () => {
     expect(store.findByRunId("run-1")).toMatchObject({
       executed: false,
       stopReason: null,
+    });
+  });
+
+  test("keeps what the agent read when the preparation starts over", () => {
+    store.record(review());
+    store.beginReads("run-1");
+    store.endReads("run-1", { reads: 4, unconfined: 1 });
+
+    store.record(review({ headSha: "c".repeat(40) }));
+
+    expect(store.findByRunId("run-1")?.reads).toEqual({
+      started: 1,
+      audited: 1,
+      reads: 4,
+      unconfined: 1,
     });
   });
 
@@ -182,5 +201,47 @@ describe("settle", () => {
     store.settle("run-1", { executed: true, stopReason: null });
 
     expect(store.findByRunId("run-2")?.executed).toBe(false);
+  });
+});
+
+describe("beginReads and endReads", () => {
+  test("count the reads that the agent made across the starts", () => {
+    store.record(review());
+
+    store.beginReads("run-1");
+    store.endReads("run-1", { reads: 3, unconfined: 0 });
+    store.beginReads("run-1");
+    store.endReads("run-1", { reads: 2, unconfined: 1 });
+
+    expect(store.findByRunId("run-1")?.reads).toEqual({
+      started: 2,
+      audited: 2,
+      reads: 5,
+      unconfined: 1,
+    });
+  });
+
+  test("leave a start without an audit when the audit never arrives", () => {
+    store.record(review());
+
+    store.beginReads("run-1");
+    store.endReads("run-1", undefined);
+
+    expect(store.findByRunId("run-1")?.reads).toEqual({
+      started: 1,
+      audited: 0,
+      reads: 0,
+      unconfined: 0,
+    });
+  });
+
+  test("leave the other runs as they were", () => {
+    store.record(review());
+    store.record(review({ id: "review-2", runId: "run-2" }));
+
+    store.beginReads("run-1");
+    store.endReads("run-1", { reads: 3, unconfined: 0 });
+
+    expect(store.findByRunId("run-2")?.reads.started).toBe(0);
   });
 });

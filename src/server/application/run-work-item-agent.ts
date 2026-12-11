@@ -1,6 +1,7 @@
 import type {
   AgentOutcome,
   AgentRequest,
+  ReadAudit,
 } from "@/server/application/ports/agent-runner";
 import type { WrittenExtensions } from "@/server/application/ports/extension-store";
 import type { RunStop } from "@/server/application/run-control";
@@ -36,6 +37,7 @@ const FAILURE_KINDS = {
  * 利用の上限に達したら、`UsageLimitReached` を投げる。
  * `work` が完了したときは、エージェントの最後の文を `onWorkCompleted` に渡す。入力待ちの止まりに残すため。
  * `read` は、読む道具(`READ_ONLY_TOOLS`)と、GitHub を読む MCP サーバーだけで起動する。フックは切る(`AgentRequest.readOnly`)。
+ * 読む起動は、始める前に `reads.begin` を、終わった後に `reads.end` を呼ぶ。終わり方によらず、起動が返した、読んだ場所の確かめを渡す。
  *
  * @param deps エージェントと、利用の上限の記録先。
  * @param input `usage` は実行の金額と時間を数えるもの。`cwd` は worktree。
@@ -55,6 +57,11 @@ export function createAgentSession(
     readonly onWorkCompleted: (resultText: string) => void;
     /** レビューする PR の木が持つ、プロジェクトの skill とサブエージェントの名前。`read` の起動で、現れたら食い違いにする。 */
     readonly projectNames?: readonly string[];
+    /** 読む起動が、読んだ場所の確かめを残す先。レビューの実行だけが残し、ほかの実行は何もしない関数を渡す。 */
+    readonly reads: {
+      readonly begin: () => void;
+      readonly end: (audit: ReadAudit | undefined) => void;
+    };
   },
 ): AgentSession {
   const { usage, extensions } = input;
@@ -73,6 +80,7 @@ export function createAgentSession(
         `the extension file ext/${changed} changed after the factory wrote it`,
       );
     }
+    if (request.readOnly) input.reads.begin();
     const outcome = await deps.agent.run({
       ...request,
       cwd: input.cwd,
@@ -86,6 +94,8 @@ export function createAgentSession(
       onInit: (sessionId) => usage.recordSession(sessionId),
       signal: input.stop.signal,
     });
+    // 起動が途中で終わっても、読んだ場所の確かめは、先に残す。
+    if (request.readOnly) input.reads.end(outcome.readAudit);
     if (outcome.kind === "extension_mismatch") {
       usage.addAgent({ ...outcome, totalCostUsd: null });
       throw new RunFailure("extension_mismatch", outcome.mismatches.join("\n"));

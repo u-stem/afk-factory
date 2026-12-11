@@ -603,6 +603,13 @@ export const pullRequestReviews = sqliteTable(
     executed: integer("executed", { mode: "boolean" }).notNull().default(false),
     // コードを動かすつもりだったが、動かさなかった理由。動かさなかったことがなければ NULL。報告に書く事実を、一時停止の後も読み直すために持つ。
     stopReason: text("stop_reason"),
+    // 読むだけの起動が、作業のフォルダの外を読んでいないかの確かめの合計(`ReviewReads`)。
+    // 起動を始めた数と、確かめを受けた数と、読む道具を呼んだ数と、そのうち外か確かめられなかった数。読んだ後の確かめで、読むことを防ぐものではない。
+    // 既定値 0 を DB に持たせるのは、行を準備が足し、起動のたびに数を足すため。
+    readsStarted: integer("reads_started").notNull().default(0),
+    readsAudited: integer("reads_audited").notNull().default(0),
+    readsTotal: integer("reads_total").notNull().default(0),
+    readsUnconfined: integer("reads_unconfined").notNull().default(0),
     // 足した時刻。UTC のミリ秒。DB の既定値は付けない。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },

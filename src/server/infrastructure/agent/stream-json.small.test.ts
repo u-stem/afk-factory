@@ -4,6 +4,7 @@ import {
   isUsageLimited,
   judgeResult,
   parseStreamLine,
+  parseToolUses,
   toInitEvent,
   toRateLimit,
 } from "@/server/infrastructure/agent/stream-json";
@@ -372,5 +373,61 @@ describe("judgeResult", () => {
     };
 
     expect(judge(event)).toMatchObject({ detail });
+  });
+});
+
+describe("parseToolUses", () => {
+  const assistant = (content: readonly unknown[]) =>
+    line({ type: "assistant", message: { content } });
+
+  test("reads the tool calls of an assistant message", () => {
+    const text = assistant([
+      { type: "text", text: "I read a file." },
+      { type: "tool_use", id: "t1", name: "Read", input: { file_path: "/a" } },
+      { type: "tool_use", id: "t2", name: "Grep", input: { pattern: "x" } },
+    ]);
+
+    expect(parseToolUses(text)).toEqual({
+      uses: [
+        { name: "Read", input: { file_path: "/a" } },
+        { name: "Grep", input: { pattern: "x" } },
+      ],
+      unreadable: false,
+    });
+  });
+
+  test.each([
+    ["an init event", line(INIT)],
+    ["a result event", line(SUCCESS)],
+    ["an empty line", ""],
+    ["a blank line", "   "],
+    ["an assistant message without calls", assistant([{ type: "text" }])],
+    ["an item that is not an object", assistant(["text", null])],
+  ])("finds no call in %s", (_case, text) => {
+    expect(parseToolUses(text)).toEqual({ uses: [], unreadable: false });
+  });
+
+  test.each([
+    ["broken JSON", '{"type":"assistant"'],
+    ["a value without a type", "[]"],
+    ["an assistant message without content", line({ type: "assistant" })],
+    [
+      "an assistant message whose content is not a list",
+      line({ type: "assistant", message: { content: "x" } }),
+    ],
+  ])("marks %s as unreadable", (_case, text) => {
+    expect(parseToolUses(text)).toEqual({ uses: [], unreadable: true });
+  });
+
+  test("marks a call without a name as unreadable and keeps the others", () => {
+    const text = assistant([
+      { type: "tool_use", id: "t1", input: {} },
+      { type: "tool_use", id: "t2", name: "Glob", input: { pattern: "*" } },
+    ]);
+
+    expect(parseToolUses(text)).toEqual({
+      uses: [{ name: "Glob", input: { pattern: "*" } }],
+      unreadable: true,
+    });
   });
 });

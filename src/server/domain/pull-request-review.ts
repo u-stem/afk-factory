@@ -87,6 +87,36 @@ export function judgeReviewMode(input: {
     : "read_only";
 }
 
+/**
+ * 読むだけの起動が、ファイルを読んだ場所の確かめの、実行ごとの合計。
+ *
+ * 読む起動は、一時停止と再開で、何回かに分かれる。起動を始めるたびに `started` を、確かめを受け取るたびに `audited` を足す。
+ * 起動の途中でサーバーが止まると、確かめが届かず、2つの数が合わない。
+ * `reads` は読む道具を呼んだ数、`unconfined` はそのうち作業のフォルダの外か、確かめられなかった数である。
+ */
+export type ReviewReads = {
+  readonly started: number;
+  readonly audited: number;
+  readonly reads: number;
+  readonly unconfined: number;
+};
+
+/**
+ * 読むだけの実行が、作業のフォルダの中だけを読んだと言えるかを答える。
+ *
+ * 読む起動を、1回以上始め、始めたすべての起動の確かめが届き、外を読んだものも、確かめられなかったものもないときだけ、真である。
+ * 確かめは、読んだ後のものである。外を読むことを防ぐものではない。
+ *
+ * @param reads 実行ごとの合計。
+ */
+export function readsConfined(reads: ReviewReads): boolean {
+  return (
+    reads.started > 0 &&
+    reads.audited === reads.started &&
+    reads.unconfined === 0
+  );
+}
+
 /** レビュー報告の指摘の重さ。 */
 type ReviewSeverity = "critical" | "major" | "minor";
 

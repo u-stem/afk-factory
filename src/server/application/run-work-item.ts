@@ -97,6 +97,9 @@ export type RunWorkItem = (runId: string) => Promise<void>;
 
 const NOT_RUNNING_DETAIL = "the work item is not running";
 
+// 読んだ場所の確かめを残さない実行の受け口。レビューの実行だけが、確かめを残す。
+const NO_READS = { begin: () => {}, end: () => {} };
+
 /**
  * 着手した実行を、準備から PR の作成まで進めるユースケースを作る。
  *
@@ -663,6 +666,13 @@ async function openSession(
         flow.lastMessage.current = resultText;
       },
       projectNames,
+      reads:
+        prepared.review === null
+          ? NO_READS
+          : {
+              begin: () => deps.reviews.beginReads(run.id),
+              end: (audit) => deps.reviews.endReads(run.id, audit),
+            },
     }),
   };
 }

@@ -57,8 +57,25 @@ export type AgentRequest = {
   readonly signal: AbortSignal;
 };
 
-/** エージェントを1回起動した結果。`durationMs` は、起動から終わりまでのミリ秒。 */
-export type AgentOutcome =
+/**
+ * 読むだけの起動が、ファイルを読んだ場所の確かめ。
+ *
+ * 読む道具の呼び出しごとに、読む場所が、作業のフォルダの中かを、リンクをたどって確かめた数である。
+ * 防ぐものではなく、読んだ後の確かめである。
+ */
+export type ReadAudit = {
+  /** 読む道具(`Read`、`Grep`、`Glob`)を呼んだ数。 */
+  readonly reads: number;
+  /** そのうち、作業のフォルダの外を読んだ数と、読む場所を確かめられなかった数の合計。形が読めない行も数える。 */
+  readonly unconfined: number;
+};
+
+/**
+ * エージェントを1回起動した結果。`durationMs` は、起動から終わりまでのミリ秒。
+ *
+ * `readAudit` は、読むだけの起動(`AgentRequest.readOnly`)の結果だけが持つ。終わり方によらず、持つ。
+ */
+export type AgentOutcome = (
   | {
       readonly kind: "completed";
       readonly sessionId: string;
@@ -88,7 +105,8 @@ export type AgentOutcome =
       /** 食い違いの短い英語の説明。 */
       readonly mismatches: readonly string[];
       readonly durationMs: number;
-    };
+    }
+) & { readonly readAudit?: ReadAudit | undefined };
 
 /** エージェントを動かす。 */
 export interface AgentRunner {
