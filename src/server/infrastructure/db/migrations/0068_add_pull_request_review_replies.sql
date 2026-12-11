@@ -18,4 +18,6 @@ CREATE TABLE `pull_request_review_replies` (
 --> statement-breakpoint
 CREATE INDEX `pull_request_review_replies_pull_request_id_idx` ON `pull_request_review_replies` (`pull_request_id`);--> statement-breakpoint
 CREATE INDEX `pull_request_review_replies_review_id_idx` ON `pull_request_review_replies` (`review_id`);--> statement-breakpoint
-ALTER TABLE `github_pull_requests` ADD `rereview_trigger` text;
+ALTER TABLE `github_pull_requests` ADD `rereview_trigger` text;--> statement-breakpoint
+ALTER TABLE `github_pull_requests` ADD `relabel_pending_at` integer;--> statement-breakpoint
+ALTER TABLE `github_pull_requests` ADD `relabel_head_sha` text;

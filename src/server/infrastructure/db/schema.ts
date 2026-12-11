@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_review_posts` の理由と GitHub の列と `status_state`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_review_posts` の理由と GitHub の列と `status_state`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -558,6 +558,12 @@ export const githubPullRequests = sqliteTable(
     // 再レビューを始めたきっかけで、まだ実行の準備が受け取っていないもの。値は domain が決め(`ReviewTrigger`)、CHECK を付けない。`reply` か `relabel`。
     // 再レビューを始めるときに書き、準備がレビューの記録を書くと同時に消す。NULL なら、受け取り待ちの再レビューがない(準備は `label` のきっかけで記録する)。
     rereviewTrigger: text("rereview_trigger"),
+    // 実行が進んでいる間に、ラベルが付け直されたことを読んだ時刻。UTC のミリ秒。実行が終わった後に、再レビューを始めると消す。
+    // 付け直しを受けていなければ NULL。受けた付け直しは、同意を書き換えず、ここに残す。走っている実行は、始めたときの同意で進むため。
+    relabelPendingAt: integer("relabel_pending_at", { mode: "timestamp_ms" }),
+    // `relabel_pending_at` を書いたときに、同意する先頭のコミット。再レビューを始めるときに、`head_sha_at_label` に書く。
+    // 付け直しのラベルから、読むまでが `REVIEW_CONSENT_WINDOW_MS` を超えていれば NULL(同意にならない)。`relabel_pending_at` が NULL なら NULL。
+    relabelHeadSha: text("relabel_head_sha"),
     // 扱い。`added`(作業項目にした)、`declined`(断った)。値は domain が決め(`IssueDisposition`)、CHECK を付けない。
     disposition: text("disposition").notNull(),
     // 断った理由。値は domain が決め(`PullRequestDeclineReason`)、CHECK を付けない。作業項目にした行は NULL。

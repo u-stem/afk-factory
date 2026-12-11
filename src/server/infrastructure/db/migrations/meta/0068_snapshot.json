@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a7a6be55-59f7-4382-bb10-3a078070cf23",
+  "id": "80596ad0-6ebf-4564-8a80-ff41867f3b8d",
   "prevId": "da604905-9dc0-4f2d-a0de-bec58363f5df",
   "tables": {
     "change_request_entries": {
@@ -943,6 +943,20 @@
         },
         "rereview_trigger": {
           "name": "rereview_trigger",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "relabel_pending_at": {
+          "name": "relabel_pending_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "relabel_head_sha": {
+          "name": "relabel_head_sha",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
