@@ -7,8 +7,8 @@ export type PendingClosure = {
   /** Issue のあるリポジトリと番号。ログに出す。 */
   readonly repository: string;
   readonly number: number;
-  /** 画面に出る、作業項目の通し番号。閉じた後のコメントに書く。 */
-  readonly workItemNumber: number;
+  /** 画面に出る、作業項目の通し番号。閉じた後のコメントに書く。作業項目を完全に消した予定は、読めないので null。 */
+  readonly workItemNumber: number | null;
   /** 人が閉じると選んだ時刻。期限の起点になる(`isClosureExpired`)。 */
   readonly requestedAt: Date;
   /** 閉じた時刻。閉じていなければ null。閉じていて、コメントが残る予定は、閉じる操作もしない。 */
@@ -36,8 +36,9 @@ export interface IssueClosureStore {
   /**
    * まだ済んでいない予定を、人が選んだ時刻の古い順に返す。時刻が同じなら、Issue の ID の順にする。
    *
-   * 済んだ予定(閉じて、コメントも済んだ。あきらめた)は含めない。作業項目を完全に消して、番号が読めない予定も含めない。
+   * 済んだ予定(閉じて、コメントも済んだ。あきらめた)は含めない。
    * ごみ箱にある作業項目の予定は、含めて、印(`inTrash`)を付ける。期限を過ぎた予定を、あきらめるためである。
+   * 作業項目を完全に消した予定も、含める。作業項目を指さないので、番号(`workItemNumber`)は null である。同じく、期限を過ぎた予定を、あきらめるためである。
    * 設定の「Issue からの追加」が切れていても、外したリポジトリでも、含める。人が押して頼んだ操作だからである。
    */
   listPending(): readonly PendingClosure[];

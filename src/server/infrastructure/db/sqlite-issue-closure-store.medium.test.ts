@@ -221,10 +221,30 @@ describe("listPending", () => {
     expect(closures.listPending()[0]?.commentedAt).toEqual(LATER);
   });
 
-  test("leaves out a closure of a work item that was purged", () => {
+  test("gives a closure of a work item that was purged, without the number", () => {
     addIssueItem();
     complete();
     db.run(sql`UPDATE github_issues SET work_item_id = NULL`);
+
+    expect(closures.listPending()).toEqual([
+      {
+        issueId: "I_1",
+        repository: "acme/blog",
+        number: 7,
+        workItemNumber: null,
+        requestedAt: REQUESTED,
+        closedAt: null,
+        commentedAt: null,
+        inTrash: false,
+      },
+    ]);
+  });
+
+  test("lets a closure of a work item that was purged give up", () => {
+    addIssueItem();
+    complete();
+    db.run(sql`UPDATE github_issues SET work_item_id = NULL`);
+    closures.markGaveUp("I_1", LATER);
 
     expect(closures.listPending()).toEqual([]);
   });

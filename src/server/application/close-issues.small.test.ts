@@ -377,6 +377,17 @@ describe("createCloseIssues", () => {
       expect([gaveUp, reads, closes]).toEqual([["I_old"], [], []]);
     });
 
+    test("gives up a closure of a work item that was purged and is old, and does not try the others", async () => {
+      pending = [
+        closure("I_old", { requestedAt: OLD, workItemNumber: null }),
+        closure("I_purged", { workItemNumber: null }),
+      ];
+
+      await round()();
+
+      expect([gaveUp, reads, closes]).toEqual([["I_old"], [], []]);
+    });
+
     test("does not count the closure that gave up against the writes of the round", async () => {
       pending = [closure("I_old", { requestedAt: OLD }), closure("I_1")];
 

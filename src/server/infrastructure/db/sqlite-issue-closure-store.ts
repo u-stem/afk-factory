@@ -44,8 +44,8 @@ export function createSqliteIssueClosureStore(
     },
 
     listPending() {
-      // 作業項目を完全に消すと、Issue の行は作業項目を指さなくなる。番号が読めないので、含めない。
-      // ごみ箱の作業項目は含め、呼び出し側が、期限の判定だけをする。
+      // 作業項目を完全に消すと、Issue の行は作業項目を指さなくなる。番号は null で、含める。
+      // ごみ箱の作業項目と、完全に消した作業項目は含め、呼び出し側が、期限の判定だけをする。
       return db
         .select({
           issueId: githubIssues.githubNodeId,
@@ -62,7 +62,7 @@ export function createSqliteIssueClosureStore(
           githubIssues,
           eq(githubIssues.githubNodeId, githubIssueClosures.githubNodeId),
         )
-        .innerJoin(workItems, eq(workItems.id, githubIssues.workItemId))
+        .leftJoin(workItems, eq(workItems.id, githubIssues.workItemId))
         .where(and(isUnfinished, isNull(githubIssueClosures.gaveUpAt)))
         .orderBy(
           asc(githubIssueClosures.requestedAt),

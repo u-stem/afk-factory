@@ -33,6 +33,7 @@ export type CloseIssues = () => Promise<void>;
  *    - 書いた後に記録が失敗したときは、同じ起動の間は、書き直さない。記録だけをやり直す。メモリだけに持つので、起こし直すと忘れる
  * 人が選んだ時刻から `CLOSE_ISSUE_EXPIRY_MS` を過ぎた予定は、試さずに、あきらめたと記録する。閉じた後のコメントだけが残る予定も、同じである(状態は「閉じた」のまま)。
  * ごみ箱にある作業項目の予定は、期限の内は、試さない。戻せば、続きから試す。期限を過ぎていれば、ごみ箱の中でも、あきらめる。
+ * 作業項目を完全に消した予定は、番号が読めず、戻せないので、試さない。期限を過ぎれば、あきらめる。そうして、いつまでも残らないようにする。
  * 回数の上限に当たったとき(`rate_limited`)は、この回を終える。記録せず、次の回に試す。
  * 1回の回に動かす予定は、`MAX_WRITES_PER_ROUND` までで、続けて動かす2つの間に `WRITE_PAUSE_MS` を置く(コメントを書く回と同じ値)。
  * 試す順は、まだ試していない予定が先で、その後は、前に試した時刻が古い順にする。断られ続ける予定が、枠を占めないため。
@@ -83,12 +84,13 @@ export function createCloseIssues(deps: {
   // 閉じた後のコメントを書く。回を終えるなら true を返す。
   async function comment(
     closure: PendingClosure,
+    workItemNumber: number,
     where: string,
   ): Promise<boolean> {
     if (!commentTried.has(closure.issueId)) {
       const written = await deps.github.commentOnIssue({
         issueId: closure.issueId,
-        body: issueClosingNoticeText(closure.workItemNumber),
+        body: issueClosingNoticeText(workItemNumber),
       });
       if (!written.ok) {
         if (written.outcome === "rate_limited") {
@@ -118,7 +120,10 @@ export function createCloseIssues(deps: {
   }
 
   // 1つの予定を行う。回を終えるなら true を返す。
-  async function handle(closure: PendingClosure): Promise<boolean> {
+  async function handle(
+    closure: PendingClosure,
+    workItemNumber: number,
+  ): Promise<boolean> {
     const where = `${closure.repository}#${closure.number}`;
     lastTried.set(closure.issueId, deps.clock.now().getTime());
     if (closure.closedAt === null) {
@@ -172,7 +177,9 @@ export function createCloseIssues(deps: {
       deps.store.markClosed(closure.issueId, deps.clock.now());
       deps.log(`Closed the Issue ${where}`);
     }
-    return closure.commentedAt === null ? comment(closure, where) : false;
+    return closure.commentedAt === null
+      ? comment(closure, workItemNumber, where)
+      : false;
   }
 
   return async () => {
@@ -196,11 +203,13 @@ export function createCloseIssues(deps: {
           continue;
         }
         // ごみ箱にある間は、試さない。戻せば、期限の内なら、続きから試す。
-        if (closure.inTrash) continue;
+        // 作業項目を完全に消した予定も、試さない。コメントに書く番号が読めず、戻せないため。期限が来れば、上であきらめる。
+        const number = closure.workItemNumber;
+        if (closure.inTrash || number === null) continue;
         if (writes >= MAX_WRITES_PER_ROUND) return;
         if (writes > 0) await deps.pause(WRITE_PAUSE_MS);
         writes += 1;
-        if (await handle(closure)) return;
+        if (await handle(closure, number)) return;
       } catch (error) {
         deps.onError(error);
       }
