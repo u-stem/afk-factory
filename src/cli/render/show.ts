@@ -20,9 +20,14 @@ import {
   WITHDRAW_GITHUB_NOTE,
 } from "@/shared/request-entry-text";
 import {
+  REVIEW_POST_LABEL,
+  REVIEW_READS_LABEL,
+  reviewPostFacts,
+  reviewReadsText,
+} from "@/shared/review-post-text";
+import {
   findingLocationText,
   NO_FINDINGS_TEXT,
-  REVIEW_NOT_POSTED_TEXT,
   REVIEW_RESULT_LABEL,
   REVIEW_SEVERITY_LABELS,
   REVIEW_UNREADABLE_TEXT,
@@ -574,10 +579,11 @@ type ReviewReport = NonNullable<Safe<Run>["reviewReport"]>;
  * 方式とレビューした版は、ファクトリーが決めた事実で、線を付けずに出す。
  * 決まった形の報告が得られなかったレビュー(`unstructured`)は、指摘の節を出さない。
  * 長さか件数の上限で省いた分があれば(`truncated`)、そのことを1行で添える。画面と同じ文である。
- * 最後に、結果が GitHub に書かれていないことを、1行で添える。
+ * 最後に、投稿の状態と、読んだ場所を添える(`postLines`)。
  */
 function reviewLines(
   report: ReviewReport,
+  post: Safe<Run>["reviewPost"],
   pullRequest: Detail["pullRequest"],
   env: RenderEnv,
 ): string[] {
@@ -618,7 +624,30 @@ function reviewLines(
     ...listLines(style.bold(REPORT_LABELS.unverified), report.unverified),
     ...(report.truncated ? ["", `  ${style.dim(REPORT_TRUNCATED_TEXT)}`] : []),
     "",
-    `  ${style.dim(REVIEW_NOT_POSTED_TEXT)}`,
+    ...postLines(post, env),
+  ];
+}
+
+/**
+ * 投稿の状態と、読んだ場所の行。画面の「投稿」と「読んだ場所」と同じ言葉である。
+ *
+ * ファクトリーが決めた文だけなので、結果を出さない出力にも、添える。
+ * 書いたレビューのリンクがあれば、最後に出す。
+ */
+function postLines(post: Safe<Run>["reviewPost"], env: RenderEnv): string[] {
+  if (post === null) return [];
+  const { style } = env;
+  const facts = reviewPostFacts(post);
+  const reads = reviewReadsText(post);
+  return [
+    ...facts.lines.map(
+      (line, index) =>
+        `  ${style.dim(index === 0 ? `${REVIEW_POST_LABEL}: ${line}` : `  ${line}`)}`,
+    ),
+    ...(facts.url === null ? [] : [`  ${style.dim(`  ${facts.url}`)}`]),
+    ...(reads === null
+      ? []
+      : [`  ${style.dim(`${REVIEW_READS_LABEL}: ${reads}`)}`]),
   ];
 }
 
@@ -654,13 +683,14 @@ function resultLines(
         heading,
         when,
         `  ${style.dim(`結果は、端末でないため出していません。端末で afkctl show ${detail.number} を開いて、読んでください`)}`,
+        ...postLines(run.reviewPost, env),
         "",
       ];
     }
     return [
       heading,
       when,
-      ...reviewLines(run.reviewReport, detail.pullRequest, env),
+      ...reviewLines(run.reviewReport, run.reviewPost, detail.pullRequest, env),
       ...(detail.confirmRunId === null
         ? []
         : [

@@ -180,7 +180,11 @@ describe("detailEntryOf", () => {
 });
 
 describe("resultViewOf", () => {
-  const NO_REVIEW = { reviewReport: null, reviewReportUnreadable: false };
+  const NO_REVIEW = {
+    reviewReport: null,
+    reviewReportUnreadable: false,
+    reviewPost: null,
+  };
   const WITH = {
     id: "run-2",
     report: STRUCTURED,
@@ -211,6 +215,7 @@ describe("resultViewOf", () => {
     reportUnreadable: false,
     reviewReport: REVIEW,
     reviewReportUnreadable: false,
+    reviewPost: null,
   };
   const REVIEW_BROKEN = {
     id: "run-3",
@@ -218,6 +223,7 @@ describe("resultViewOf", () => {
     reportUnreadable: false,
     reviewReport: null,
     reviewReportUnreadable: true,
+    reviewPost: null,
   };
   const REPORTED = { kind: "investigation", status: "reported" } as const;
 
@@ -255,7 +261,12 @@ describe("resultViewOf", () => {
   test("shows the review report of the latest run of a review that is reported", () => {
     expect(
       resultViewOf({ kind: "review", status: "reported" }, [REVIEWED, OLD]),
-    ).toEqual({ kind: "review", runId: "run-3", report: REVIEW });
+    ).toEqual({
+      kind: "review",
+      runId: "run-3",
+      report: REVIEW,
+      reviewPost: null,
+    });
   });
 
   test("shows no review report of a review that waits again", () => {

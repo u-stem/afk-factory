@@ -7,9 +7,15 @@ import { sameReport } from "@/client/features/work-items/lib/investigation-resul
 import { cn } from "@/client/lib/utils";
 import type { ReviewReport } from "@/shared/api-types";
 import {
+  REVIEW_POST_LABEL,
+  REVIEW_READS_LABEL,
+  reviewPostFacts,
+  type ReviewPostView,
+  reviewReadsText,
+} from "@/shared/review-post-text";
+import {
   findingLocationText,
   NO_FINDINGS_TEXT,
-  REVIEW_NOT_POSTED_TEXT,
   REVIEW_SEVERITY_LABELS,
   reviewModeText,
   reviewStopReasonLabel,
@@ -73,22 +79,27 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
  * - 概要: エージェントが書いた総評。決まった形で書けなかった報告(`unstructured`)は、書いた平文がここに入る
  * - 指摘: 1件ごとに、場所(`path:line`)、重さ、題、本文。なければ「指摘はありません。」の1行
  * - 確かめていないこと: 項目がなければ、節ごと出さない
- * - GitHub には書いていないこと: 結果が、ファクトリーの中だけにあることを、末尾に1行で伝える
+ * - 投稿: GitHub に書いたか、書いていないか、その理由。書いたレビューへのリンク(あれば)
+ * - 読んだ場所: 読むだけの実行で、作業のフォルダの外を読んだか
  *
  * 報告の中身が同じ間は、描き直さない。親が、スクロールの現在地や、分ごとの時計で描き直されても、ここには届かない。
  */
 export const ReviewResultView = memo(
   function ReviewResultView({
     report,
+    reviewPost,
     pullRequest,
   }: {
     report: ReviewReport;
+    reviewPost: ReviewPostView | null;
     pullRequest: {
       readonly repository: string;
       readonly number: number;
       readonly url: string;
     } | null;
   }) {
+    const post = reviewPost === null ? null : reviewPostFacts(reviewPost);
+    const reads = reviewPost === null ? null : reviewReadsText(reviewPost);
     return (
       <div className="text-[15px]/relaxed">
         <dl className="mb-12 space-y-1 text-[13px]/6">
@@ -106,6 +117,19 @@ export const ReviewResultView = memo(
               {shortSha(report.headSha)}
             </code>
           </Fact>
+          {post !== null && (
+            <Fact label={REVIEW_POST_LABEL}>
+              {post.lines.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+              {post.url !== null && (
+                <p>
+                  <ExternalLink href={post.url}>GitHub で開く</ExternalLink>
+                </p>
+              )}
+            </Fact>
+          )}
+          {reads !== null && <Fact label={REVIEW_READS_LABEL}>{reads}</Fact>}
           {pullRequest !== null && (
             <Fact label="PR">
               <ExternalLink href={pullRequest.url}>
@@ -175,13 +199,11 @@ export const ReviewResultView = memo(
         {report.truncated && (
           <p className="mt-12 text-muted-foreground">{REPORT_TRUNCATED_TEXT}</p>
         )}
-        <p className="mt-12 text-[13px]/6 text-muted-foreground">
-          {REVIEW_NOT_POSTED_TEXT}
-        </p>
       </div>
     );
   },
   (before, after) =>
     before.pullRequest?.url === after.pullRequest?.url &&
+    JSON.stringify(before.reviewPost) === JSON.stringify(after.reviewPost) &&
     sameReport(before.report, after.report),
 );

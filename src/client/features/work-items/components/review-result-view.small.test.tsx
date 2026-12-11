@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { ReviewResultView } from "@/client/features/work-items/components/review-result-view";
 import type { ReviewReport } from "@/shared/api-types";
+import type { ReviewPostView } from "@/shared/review-post-text";
 
 const REPORT: ReviewReport = {
   outcome: "reviewed",
@@ -39,12 +40,32 @@ const PULL_REQUEST = {
   url: "https://github.com/acme/blog/pull/31",
 };
 
+const POSTED: ReviewPostView = {
+  enabled: true,
+  readsConfined: true,
+  readCount: 4,
+  post: {
+    state: "posted",
+    reason: null,
+    attempts: 1,
+    url: "https://github.com/acme/blog/pull/31#pullrequestreview-9",
+    draft: false,
+    status: "success",
+    updatedAt: "2026-12-10T00:00:00.000Z",
+  },
+};
+
 function render(
   report: ReviewReport,
   pullRequest: typeof PULL_REQUEST | null = PULL_REQUEST,
+  reviewPost: ReviewPostView | null = null,
 ): string {
   return renderToStaticMarkup(
-    <ReviewResultView report={report} pullRequest={pullRequest} />,
+    <ReviewResultView
+      report={report}
+      reviewPost={reviewPost}
+      pullRequest={pullRequest}
+    />,
   );
 }
 
@@ -182,13 +203,50 @@ describe("ReviewResultView", () => {
     );
   });
 
-  test("tells that nothing was written to GitHub", () => {
-    expect(render(REPORT)).toContain("GitHub には書いていません。");
+  test("leaves the posting out without its state", () => {
+    expect(text(REPORT)).not.toContain("投稿");
+  });
+
+  test("tells that the review was sent to GitHub", () => {
+    expect(render(REPORT, PULL_REQUEST, POSTED)).toContain(
+      "GitHub に送りました。",
+    );
+  });
+
+  test("links the review that was written", () => {
+    expect(render(REPORT, PULL_REQUEST, POSTED)).toContain(
+      'href="https://github.com/acme/blog/pull/31#pullrequestreview-9"',
+    );
+  });
+
+  test("tells that the status was set", () => {
+    expect(render(REPORT, PULL_REQUEST, POSTED)).toContain(
+      "コミットステータスを付けました。",
+    );
+  });
+
+  test("tells that nothing was written while the posting is off", () => {
+    expect(
+      render(REPORT, PULL_REQUEST, { ...POSTED, enabled: false, post: null }),
+    ).toContain("書いていません。「レビューの投稿」が切れています。");
+  });
+
+  test("tells the places that were read of a read-only review", () => {
+    expect(render(REPORT, PULL_REQUEST, POSTED)).toContain(
+      "作業のフォルダの中だけです。読み出しは 4 回でした。",
+    );
+  });
+
+  test("leaves the places that were read out of a review that ran the code", () => {
+    expect(
+      render(REPORT, PULL_REQUEST, { ...POSTED, readsConfined: null }),
+    ).not.toContain("読んだ場所");
   });
 });
 
 type Props = {
   report: ReviewReport;
+  reviewPost: ReviewPostView | null;
   pullRequest: typeof PULL_REQUEST | null;
 };
 
@@ -211,8 +269,12 @@ describe("ReviewResultView re-rendering", () => {
   test("is not built again for a copy of the same report that a reload makes", () => {
     expect(
       compareProps(
-        { report: REPORT, pullRequest: PULL_REQUEST },
-        { report: structuredClone(REPORT), pullRequest: PULL_REQUEST },
+        { report: REPORT, reviewPost: null, pullRequest: PULL_REQUEST },
+        {
+          report: structuredClone(REPORT),
+          reviewPost: null,
+          pullRequest: PULL_REQUEST,
+        },
       ),
     ).toBe(true);
   });
@@ -220,9 +282,10 @@ describe("ReviewResultView re-rendering", () => {
   test("is built again for a different report", () => {
     expect(
       compareProps(
-        { report: REPORT, pullRequest: PULL_REQUEST },
+        { report: REPORT, reviewPost: null, pullRequest: PULL_REQUEST },
         {
           report: { ...REPORT, summary: "Another" },
+          reviewPost: null,
           pullRequest: PULL_REQUEST,
         },
       ),
@@ -232,8 +295,30 @@ describe("ReviewResultView re-rendering", () => {
   test("is built again for another pull request", () => {
     expect(
       compareProps(
-        { report: REPORT, pullRequest: PULL_REQUEST },
-        { report: REPORT, pullRequest: null },
+        { report: REPORT, reviewPost: null, pullRequest: PULL_REQUEST },
+        { report: REPORT, reviewPost: null, pullRequest: null },
+      ),
+    ).toBe(false);
+  });
+
+  test("is not built again for a copy of the same posting", () => {
+    expect(
+      compareProps(
+        { report: REPORT, reviewPost: POSTED, pullRequest: PULL_REQUEST },
+        {
+          report: REPORT,
+          reviewPost: structuredClone(POSTED),
+          pullRequest: PULL_REQUEST,
+        },
+      ),
+    ).toBe(true);
+  });
+
+  test("is built again when the posting changes", () => {
+    expect(
+      compareProps(
+        { report: REPORT, reviewPost: null, pullRequest: PULL_REQUEST },
+        { report: REPORT, reviewPost: POSTED, pullRequest: PULL_REQUEST },
       ),
     ).toBe(false);
   });
