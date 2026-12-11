@@ -61,10 +61,15 @@ const threadReplySchema = z.object({
 });
 
 // Issue を閉じた答え。閉じた Issue が返る。
+// `state` は `CLOSED` だけを成功とする。終了コード 0 でも別の値なら、閉じたと言えないので、読めない答えと同じく `unknown` になる。
+// `unknown` は、次の回に閉じ直す。閉じる操作は、重ねても何も変わらないので、二重の害がない。
 const closeIssueSchema = z.object({
   data: z.object({
     closeIssue: z.object({
-      issue: z.object({ id: z.string().regex(NODE_ID), state: z.string() }),
+      issue: z.object({
+        id: z.string().regex(NODE_ID),
+        state: z.literal("CLOSED"),
+      }),
     }),
   }),
 });

@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, or } from "drizzle-orm";
 
 import type { IssueClosureStore } from "@/server/application/ports/issue-closure-store";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -7,6 +7,12 @@ import {
   githubIssues,
   workItems,
 } from "@/server/infrastructure/db/schema";
+
+// 済んでいない予定の条件。閉じていないか、閉じた後のコメントが残っている。
+const isUnfinished = or(
+  isNull(githubIssueClosures.closedAt),
+  isNull(githubIssueClosures.commentedAt),
+);
 
 /**
  * SQLite に保存する `IssueClosureStore` を作る。
@@ -39,6 +45,7 @@ export function createSqliteIssueClosureStore(
 
     listPending() {
       // 作業項目を完全に消すと、Issue の行は作業項目を指さなくなる。番号が読めないので、含めない。
+      // ごみ箱の作業項目は含め、呼び出し側が、期限の判定だけをする。
       return db
         .select({
           issueId: githubIssues.githubNodeId,
@@ -46,7 +53,9 @@ export function createSqliteIssueClosureStore(
           number: githubIssues.number,
           workItemNumber: workItems.number,
           requestedAt: githubIssueClosures.requestedAt,
+          closedAt: githubIssueClosures.closedAt,
           commentedAt: githubIssueClosures.commentedAt,
+          deletedAt: workItems.deletedAt,
         })
         .from(githubIssueClosures)
         .innerJoin(
@@ -54,17 +63,17 @@ export function createSqliteIssueClosureStore(
           eq(githubIssues.githubNodeId, githubIssueClosures.githubNodeId),
         )
         .innerJoin(workItems, eq(workItems.id, githubIssues.workItemId))
-        .where(
-          and(
-            isNull(githubIssueClosures.closedAt),
-            isNull(githubIssueClosures.gaveUpAt),
-          ),
-        )
+        .where(and(isUnfinished, isNull(githubIssueClosures.gaveUpAt)))
         .orderBy(
           asc(githubIssueClosures.requestedAt),
           asc(githubIssueClosures.githubNodeId),
         )
-        .all();
+        .all()
+        .map(({ deletedAt, ...closure }) => ({
+          ...closure,
+          // 削除の印がある作業項目は、ごみ箱にある。戻せば、印が外れる。
+          inTrash: deletedAt !== null,
+        }));
     },
 
     markCommented(issueId, at) {
@@ -91,14 +100,27 @@ export function createSqliteIssueClosureStore(
         .run();
     },
 
+    markClosedByOther(issueId, at) {
+      db.update(githubIssueClosures)
+        .set({ closedAt: at, commentedAt: at })
+        .where(
+          and(
+            eq(githubIssueClosures.githubNodeId, issueId),
+            isNull(githubIssueClosures.closedAt),
+          ),
+        )
+        .run();
+    },
+
     markGaveUp(issueId, at) {
-      // 閉じた予定には書かない。閉じた記録が、あきらめた記録より先に立つ(`issueCloseStateOf`)が、閉じた予定を、あきらめたことにもしない。
+      // 済んだ予定(閉じて、コメントも済んだ)には書かない。閉じた記録が、あきらめた記録より先に立つ(`issueCloseStateOf`)ので、
+      // 閉じた後のコメントだけをあきらめても、状態は「閉じた」のままである。
       db.update(githubIssueClosures)
         .set({ gaveUpAt: at })
         .where(
           and(
             eq(githubIssueClosures.githubNodeId, issueId),
-            isNull(githubIssueClosures.closedAt),
+            isUnfinished,
             isNull(githubIssueClosures.gaveUpAt),
           ),
         )

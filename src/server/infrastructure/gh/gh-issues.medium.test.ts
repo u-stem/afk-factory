@@ -1054,6 +1054,19 @@ describe("closeIssue", () => {
     ).toEqual(["api", "graphql", "--input", "-"]);
   });
 
+  test("does not take an answer whose state is not CLOSED for a close, and cannot tell", async () => {
+    const command = fakeCloser(
+      JSON.stringify({
+        data: { closeIssue: { issue: { id: "I_kwDO7", state: "OPEN" } } },
+      }),
+    );
+
+    expect(await issues(command).closeIssue("I_kwDO7")).toEqual({
+      ok: false,
+      outcome: "unknown",
+    });
+  });
+
   test("returns success when the Issue was closed", async () => {
     const command = fakeCloser(CLOSE_OK);
 

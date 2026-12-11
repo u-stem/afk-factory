@@ -53,6 +53,12 @@ describe("issueClosingNoticeText", () => {
     expect(issueClosingNoticeText(7)).toContain("作業項目 7 を");
   });
 
+  test("says that the Issue was closed, as the comment is written after the close", () => {
+    expect(issueClosingNoticeText(7).split("\n")[2]).toBe(
+      "エージェントが、すでに解消済みで、変更は要らないと結論したためです。この Issue を閉じました。",
+    );
+  });
+
   test("never puts a hash before a number", () => {
     expect(issueClosingNoticeText(7)).not.toContain("#");
   });

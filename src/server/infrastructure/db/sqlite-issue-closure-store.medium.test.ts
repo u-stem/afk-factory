@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 
 import type { IssueClosureStore } from "@/server/application/ports/issue-closure-store";
 import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
+import { issueCloseStateOf } from "@/server/domain/issue-closure";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import {
   type AppDatabase,
@@ -147,7 +148,9 @@ describe("listPending", () => {
         number: 7,
         workItemNumber: 1,
         requestedAt: REQUESTED,
+        closedAt: null,
         commentedAt: null,
+        inTrash: false,
       },
     ]);
   });
@@ -164,12 +167,42 @@ describe("listPending", () => {
     ]);
   });
 
-  test("leaves out a closure that closed", () => {
+  test("keeps a closure that closed and has the comment left, with the time of the close", () => {
     addIssueItem();
     complete();
     closures.markClosed("I_1", LATER);
 
+    expect(closures.listPending()[0]?.closedAt).toEqual(LATER);
+  });
+
+  test("leaves out a closure that closed and wrote the comment", () => {
+    addIssueItem();
+    complete();
+    closures.markClosed("I_1", LATER);
+    closures.markCommented("I_1", LATER);
+
     expect(closures.listPending()).toEqual([]);
+  });
+
+  test("leaves out a closure of an Issue that was closed from the start", () => {
+    addIssueItem();
+    complete();
+    closures.markClosedByOther("I_1", LATER);
+
+    expect(closures.listPending()).toEqual([]);
+  });
+
+  test("marks the closure of an item in the trash, and no longer once it is restored", () => {
+    addIssueItem();
+    complete();
+    db.run(sql`UPDATE work_items SET deleted_at = ${LATER.getTime()}`);
+    const inTrash = closures.listPending()[0]?.inTrash;
+    db.run(sql`UPDATE work_items SET deleted_at = NULL`);
+
+    expect([inTrash, closures.listPending()[0]?.inTrash]).toEqual([
+      true,
+      false,
+    ]);
   });
 
   test("leaves out a closure that gave up", () => {
@@ -218,14 +251,56 @@ describe("the records of what is done", () => {
     expect(closures.findByWorkItem("item-1")?.closedAt).toEqual(LATER);
   });
 
-  test("does not say that a closure that closed gave up", () => {
+  test("writes the time of giving up for a closure that closed and has the comment left", () => {
     addIssueItem();
     complete();
     closures.markClosed("I_1", LATER);
 
     closures.markGaveUp("I_1", LATER);
 
+    expect(closures.findByWorkItem("item-1")?.gaveUpAt).toEqual(LATER);
+  });
+
+  test("keeps the state closed for a closure that gave up the comment", () => {
+    addIssueItem();
+    complete();
+    closures.markClosed("I_1", LATER);
+    closures.markGaveUp("I_1", LATER);
+
+    expect(issueCloseStateOf(closures.findByWorkItem("item-1"))).toBe("closed");
+  });
+
+  test("does not say that a closure that closed and wrote the comment gave up", () => {
+    addIssueItem();
+    complete();
+    closures.markClosed("I_1", LATER);
+    closures.markCommented("I_1", LATER);
+
+    closures.markGaveUp("I_1", LATER);
+
     expect(closures.findByWorkItem("item-1")?.gaveUpAt).toBeNull();
+  });
+
+  test("writes the time of the close and of the comment together for an Issue that was closed from the start", () => {
+    addIssueItem();
+    complete();
+
+    closures.markClosedByOther("I_1", LATER);
+
+    expect(closures.findByWorkItem("item-1")).toMatchObject({
+      closedAt: LATER,
+      commentedAt: LATER,
+    });
+  });
+
+  test("does not write the time of the close by another over the time of a close", () => {
+    addIssueItem();
+    complete();
+    closures.markClosed("I_1", LATER);
+
+    closures.markClosedByOther("I_1", new Date(LATER.getTime() + 1));
+
+    expect(closures.findByWorkItem("item-1")?.closedAt).toEqual(LATER);
   });
 
   test("does not write the time of giving up twice", () => {

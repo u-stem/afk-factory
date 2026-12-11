@@ -1,18 +1,22 @@
 import type { IssueClosureRecord } from "@/server/domain/issue-closure";
 
-/** 元の Issue を閉じる予定のうち、まだ済んでいないもの。 */
+/** 元の Issue を閉じる予定のうち、まだ済んでいないもの。閉じていないものと、閉じた後のコメントが残るもの。 */
 export type PendingClosure = {
   /** Issue の ID(GraphQL のノードの ID)。 */
   readonly issueId: string;
   /** Issue のあるリポジトリと番号。ログに出す。 */
   readonly repository: string;
   readonly number: number;
-  /** 画面に出る、作業項目の通し番号。閉じる前のコメントに書く。 */
+  /** 画面に出る、作業項目の通し番号。閉じた後のコメントに書く。 */
   readonly workItemNumber: number;
   /** 人が閉じると選んだ時刻。期限の起点になる(`isClosureExpired`)。 */
   readonly requestedAt: Date;
-  /** 閉じる前のコメントを書き終えた時刻。書き終えていなければ null。書き終えた予定は、コメントを書き直さない。 */
+  /** 閉じた時刻。閉じていなければ null。閉じていて、コメントが残る予定は、閉じる操作もしない。 */
+  readonly closedAt: Date | null;
+  /** 閉じた後のコメントを書き終えた時刻。書き終えていなければ null。書き終えた予定は、コメントを書き直さない。 */
   readonly commentedAt: Date | null;
+  /** 作業項目がごみ箱にあるか。ごみ箱にある間は、試さない。期限を過ぎていれば、あきらめる。 */
+  readonly inTrash: boolean;
 };
 
 /**
@@ -32,13 +36,14 @@ export interface IssueClosureStore {
   /**
    * まだ済んでいない予定を、人が選んだ時刻の古い順に返す。時刻が同じなら、Issue の ID の順にする。
    *
-   * 済んだ予定(閉じた、あきらめた)は含めない。作業項目を完全に消して、番号が読めない予定も含めない。
+   * 済んだ予定(閉じて、コメントも済んだ。あきらめた)は含めない。作業項目を完全に消して、番号が読めない予定も含めない。
+   * ごみ箱にある作業項目の予定は、含めて、印(`inTrash`)を付ける。期限を過ぎた予定を、あきらめるためである。
    * 設定の「Issue からの追加」が切れていても、外したリポジトリでも、含める。人が押して頼んだ操作だからである。
    */
   listPending(): readonly PendingClosure[];
 
   /**
-   * 閉じる前のコメントを書き終えたと記録する。書けたときと、書けたか分からないまま試し直さないと決めたときに呼ぶ。
+   * 閉じた後のコメントを書き終えたと記録する。書けたときと、書けたか分からないまま試し直さないと決めたときに呼ぶ。
    *
    * @param issueId Issue の ID。
    * @param at 書き終えた時刻。
@@ -46,15 +51,25 @@ export interface IssueClosureStore {
   markCommented(issueId: string, at: Date): void;
 
   /**
-   * Issue を閉じたと記録する。すでに閉じていたことを読んだときも呼ぶ。
+   * ファクトリーが Issue を閉じたと記録する。コメントは、まだ書いていない。
    *
    * @param issueId Issue の ID。
-   * @param at 閉じたことを確かめた時刻。
+   * @param at 閉じた時刻。
    */
   markClosed(issueId: string, at: Date): void;
 
   /**
-   * 期限を過ぎて、閉じるのをあきらめたと記録する。閉じた予定には書かない。
+   * 最初から閉じていた Issue だと記録する。ほかの人が閉じたもので、コメントも書かない。
+   * 閉じたことと、コメントが済んだことを、同じ時刻で記録する。
+   *
+   * @param issueId Issue の ID。
+   * @param at 閉じていたことを確かめた時刻。
+   */
+  markClosedByOther(issueId: string, at: Date): void;
+
+  /**
+   * 期限を過ぎて、あきらめたと記録する。閉じていないときは閉じるのを、閉じた後のコメントが残るときはコメントを、あきらめる。
+   * 閉じた予定の状態は、あきらめた後も「閉じた」のままである(`issueCloseStateOf`)。コメントとコメントの印だけが、書かれないまま残る。
    *
    * @param issueId Issue の ID。
    * @param at あきらめた時刻。

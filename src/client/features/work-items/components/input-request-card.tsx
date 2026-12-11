@@ -250,14 +250,12 @@ function NoteForm({
           <FormAlert message={errors.form} failures={form.failures} />
         </div>
         {/* 完了にする側の組(「元の Issue も閉じる」と「変更不要で完了にする」)と「続ける」は、狭い幅で折り返しても、右に寄せたまま、順を保つ。「続ける」の位置は、左の組の出入りで動かない。 */}
-        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {stop.completable && (
-            // 選びは、押すと一緒に送る「変更不要で完了にする」の組に入れる。「続ける」には関わらないので、組として名前を付け、「続ける」とは離す。
-            <div
-              role="group"
-              aria-label={INPUT_REQUEST_TEXTS.completeNoChange}
-              className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2"
-            >
+            // 選びは、押すと一緒に送る「変更不要で完了にする」の組に入れる。「続ける」には関わらないので、組の外に置き、「続ける」とは離す。
+            // 組に名前(role="group" と aria-label)は付けない。名前が、中のボタンの名前と重なり、読み上げが二度言うため。
+            // チェックボックスの名前(「元の Issue も閉じる」)が、何を選ぶかを言い、ボタンの直前にある。
+            <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
               {fromIssue && (
                 <CloseIssueCheckbox
                   checked={closeIssue}

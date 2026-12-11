@@ -37,7 +37,9 @@ export function issueCloseStateOf(
 }
 
 /**
- * 変更不要で完了にしたことを、閉じる前の Issue に知らせるコメントの全文。
+ * 変更不要で完了にしたことを、閉じた後の Issue に知らせるコメントの全文。
+ *
+ * 閉じる操作が通った後に書く。閉じられていない Issue に、閉じたと書かないため。
  *
  * 1行目は、ファクトリーの書いたコメントの印(`AUTO_REPLY_MARKER`)にする。Issue を足したことの知らせ(`addedNoticeText`)と同じ決まりである。
  * 作業項目の番号に `#` を付けない。GitHub が、同じリポジトリの Issue か PR への参照にしてしまうため。
@@ -49,7 +51,7 @@ export function issueClosingNoticeText(workItemNumber: number): string {
   return [
     AUTO_REPLY_MARKER,
     `afk-factory が、この Issue の作業項目 ${workItemNumber} を、変更不要として完了にしました。`,
-    "エージェントが、すでに解消済みで、変更は要らないと結論したためです。この Issue を閉じます。",
+    "エージェントが、すでに解消済みで、変更は要らないと結論したためです。この Issue を閉じました。",
   ].join("\n");
 }
 

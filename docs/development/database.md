@@ -696,13 +696,13 @@
 
 ### github_issue_closures
 
-| 列               | 型      | 意味                                                              |
-| ---------------- | ------- | ----------------------------------------------------------------- |
-| `github_node_id` | text    | 主キー。Issue の ID。`github_issues.github_node_id` への外部キー  |
-| `requested_at`   | integer | 人が閉じると選んだ時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）  |
-| `commented_at`   | integer | 閉じる前のコメントを書き終えた時刻。NULL なら、書き終えていない   |
-| `closed_at`      | integer | 閉じた時刻。NULL なら、閉じていない。すでに閉じていたときも、書く |
-| `gave_up_at`     | integer | 期限を過ぎて、あきらめた時刻。NULL なら、あきらめていない         |
+| 列               | 型      | 意味                                                                |
+| ---------------- | ------- | ------------------------------------------------------------------- |
+| `github_node_id` | text    | 主キー。Issue の ID。`github_issues.github_node_id` への外部キー    |
+| `requested_at`   | integer | 人が閉じると選んだ時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）    |
+| `commented_at`   | integer | 閉じた後のコメントを書き終えた時刻。NULL なら、書き終えていない     |
+| `closed_at`      | integer | 閉じた時刻。NULL なら、閉じていない。最初から閉じていたときも、書く |
+| `gave_up_at`     | integer | 期限を過ぎて、あきらめた時刻。NULL なら、あきらめていない           |
 
 - 変更不要で完了にした項目の、元の Issue を閉じる予定を、Issue の記録ごとに1行で持つ
   - 流れは、[pipeline.md](../factory/pipeline.md) の「元の Issue を閉じる」にある
@@ -713,8 +713,16 @@
 - 状態は、行の有無と時刻から決める（`issueCloseStateOf`）
   - 行がない: 閉じないと選んだ
   - `closed_at` がある: 閉じた
+    - 閉じた後のコメントをあきらめた（`gave_up_at` もある）ときも、閉じたである
   - `gave_up_at` だけがある: 閉じられなかった
   - どちらもない: 閉じる予定で、まだ済んでいない
+- 最初から閉じていた Issue は、`closed_at` と `commented_at` を、同じ時刻で書く
+  - コメントを書かないことを、`commented_at` が持つ
+- 済んでいない予定は、閉じていないか、閉じた後のコメントが残っているものである
+  - `gave_up_at` が NULL で、`closed_at` か `commented_at` が NULL のもの
+  - 作業項目がごみ箱にある（削除の印がある）予定も、期限の判定のために読む
+    - 期限の内は、試さない
+    - 期限を過ぎていれば、あきらめる
 - 主キーが `github_node_id` なので、ほかの索引は置かない
 - Issue の行は消さないので、この表の行も消さない
 - 作業項目の番号は、Issue の記録から作業項目を引いて読む
