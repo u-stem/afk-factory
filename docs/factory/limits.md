@@ -1115,6 +1115,31 @@
 - 設定にはしない
   - MCP の入口から、変えられないようにするため
 
+### 自動の再レビューの上限
+
+- 返信を受けて自動で始める再レビューは、PR ごとに、続けて3回までにする
+  - 数えるのは、PR のレビューの実行のうち、新しい側から続く、きっかけが `reply` のものである
+  - きっかけが `label` か `relabel` の実行で、数え直す
+    - 利用者が付け直したラベルと、「やり直す」が、これに当たる
+  - 上限に達している間は、返信を読まず、再レビューも始めない
+  - 結果の画面と `afkctl show` が、上限に達したことと、ラベルを付け直すと、また始まることを伝える
+- 返信が続いても、1回に数える
+  - 最後の更新から2分が過ぎるまで、始めずに待つ
+  - 1回の再レビューに数える返信は、20件までにする
+    - 古い返信から数える
+    - 超えた返信は、見たものとして記録し、数えない
+- 返信1つの本文は、4000字までにして、エージェントに渡す
+- 値の SSOT は、次の定数である
+  - `src/server/domain/pull-request-review.ts` の `REREVIEW_LIMIT`
+  - `src/server/domain/review-reply.ts` の `REREVIEW_REPLIES_MAX` と `REPLY_BODY_MAX`
+  - `src/server/domain/github-comment.ts` の `INTAKE_QUIET_PERIOD_MS`
+- 設定にはしない
+  - 返信を書く人が、上限を外せないようにするため
+- 返信を読む間隔は、PR のレビューの見張りと同じ5分である
+  - 値の SSOT は `src/server/main.ts` の `PULL_REQUEST_REVIEW_INTERVAL_MS` である
+- 返信の印を読む上限は、GitHub のコメントの受け取りと同じである
+  - 値の SSOT は `src/server/main.ts` の `GH_COMMENTS_PAGE_CAP` である
+
 ### Issue に書くコメントの上限
 
 - 1回の回に、Issue へ書くコメントは、10件までにする
