@@ -19,6 +19,7 @@ import { createCheckPushTarget } from "@/server/application/check-push-target";
 import { createCheckRegisteredConfigs } from "@/server/application/check-registered-configs";
 import { createCheckRegisteredExtensions } from "@/server/application/check-registered-extensions";
 import { createCheckRepository } from "@/server/application/check-repository";
+import { createCheckWorkItemReadiness } from "@/server/application/check-work-item-readiness";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createClearProductExtension } from "@/server/application/clear-product-extension";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
@@ -88,6 +89,7 @@ import { createUncancelWorkItem } from "@/server/application/uncancel-work-item"
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
+import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import { AGENT_GITHUB_PATH } from "@/server/domain/agent-github";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
@@ -107,6 +109,7 @@ import {
   SETUP_PR_TEXT_FORMAT,
 } from "@/server/infrastructure/agent/pr-text";
 import { readProductStage } from "@/server/infrastructure/agent/product-stage";
+import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { createCaffeinateSleepGuard } from "@/server/infrastructure/caffeinate/caffeinate-sleep-guard";
 import {
   ensureFactoryDirs,
@@ -155,6 +158,10 @@ import { readPackageVersion } from "@/server/infrastructure/package-version";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 import { createRunFolders } from "@/server/infrastructure/run-folders";
+import {
+  clearScratchSpaces,
+  createScratchSpaces,
+} from "@/server/infrastructure/scratch-spaces";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
@@ -354,6 +361,8 @@ function logError(message: string, error: unknown): void {
 // ログインのフォルダは作らない。利用者が `claude auth login` で作る。
 const dirs = resolveFactoryDirs(process.env, REPOSITORY_ROOT, homedir());
 ensureFactoryDirs(dirs);
+// 前のサーバーが、登録の前の確かめの途中で落ちると、使い捨ての場所が残る。起動のときに空にする。
+await clearScratchSpaces(dirs.scratch);
 
 const runRepository = finishedRuns.trackRuns(rawRunRepository);
 const runCleanupRepository = createSqliteRunCleanupRepository(db);
@@ -515,6 +524,15 @@ const ciExposure = createGhCiExposure({
   command: "gh",
   timeoutMs: GH_TIMEOUT_MS,
 });
+// 実行と、登録の前の確かめが、同じエージェントの起動を使う。登録しておくので、見張りを止めるときに、確かめの子もまとめて止まる。
+const agentRunner = createClaudeRunner({
+  command: "claude",
+  ...agentDirs,
+  registry,
+  clock: systemClock,
+});
+// 拡張のファイルを書く。実行と、登録の前の確かめが使う。
+const extensionStore = createExtensionStore();
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   workItems: repository,
@@ -522,12 +540,7 @@ const runWorkItem = createRunWorkItem({
   settings: settingsRepository,
   git,
   commands: shellCommands,
-  agent: createClaudeRunner({
-    command: "claude",
-    ...agentDirs,
-    registry,
-    clock: systemClock,
-  }),
+  agent: agentRunner,
   pullRequests,
   changeRequests: changeRequestRepository,
   leaks: leakScanner,
@@ -537,7 +550,7 @@ const runWorkItem = createRunWorkItem({
   products: productRepository,
   // 初期設定の PR の本文に、CI の設定を書くために読む。
   ciExposure,
-  extensions: createExtensionStore(),
+  extensions: extensionStore,
   status: factoryStatus,
   clock: systemClock,
   cleanups: runCleanupRepository,
@@ -787,6 +800,29 @@ const addWorkItem = createAddWorkItem({
   clock: systemClock,
   idGenerator: uuidV7IdGenerator,
 });
+// 登録の前の確かめ。画面の API と MCP の入口が、同じものを使う。確かめは、サーバーで1つずつ流れる。
+const checkWorkItemReadiness = createCheckWorkItemReadiness({
+  // 追加と同じ決まりで入力を確かめる。
+  assembler: createWorkItemAssembler({
+    products: productRepository,
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
+  }),
+  products: productRepository,
+  status: factoryStatus,
+  runs: runRepository,
+  workItems: repository,
+  clock: systemClock,
+  agent: agentRunner,
+  extensions: extensionStore,
+  scratch: createScratchSpaces({
+    dir: dirs.scratch,
+    ids: uuidV7IdGenerator,
+  }),
+  factoryStage: FACTORY_STAGE,
+  format: READINESS_FORMAT,
+  ids: uuidV7IdGenerator,
+});
 const updateFactorySettings = createUpdateFactorySettings({
   settings: settingsRepository,
   // スリープの防止の設定を変えたとき、15 秒ごとの確かめを待たずに合わせる。
@@ -826,6 +862,7 @@ function automatedIdle() {
 }
 const apiUseCases: ApiUseCases = {
   addWorkItem,
+  checkWorkItemReadiness,
   listWorkItems: createListWorkItems({
     repository,
     runs: runRepository,
@@ -1100,6 +1137,7 @@ const api = createApi(apiUseCases);
 // 本文を読み終えた要求だけ、idleTimeout を外す。`server` は、下で待ち受けを始めた後に読む。
 const mcp = createMcp(
   {
+    checkWorkItemReadiness: apiUseCases.checkWorkItemReadiness,
     listWorkItems: apiUseCases.listWorkItems,
     listFinishedWorkItems: apiUseCases.listFinishedWorkItems,
     getWorkItem: apiUseCases.getWorkItem,

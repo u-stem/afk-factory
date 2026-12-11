@@ -10,6 +10,7 @@ import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
 import type { ApprovePush } from "@/server/application/approve-push";
 import type { CancelWorkItem } from "@/server/application/cancel-work-item";
+import type { CheckWorkItemReadiness } from "@/server/application/check-work-item-readiness";
 import type { ClearProductExtension } from "@/server/application/clear-product-extension";
 import type { CloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import type { ConfirmWorkItem } from "@/server/application/confirm-work-item";
@@ -91,6 +92,10 @@ import { isFullName } from "@/server/domain/repository-name";
 import { CLOSE_REASONS } from "@/server/domain/run";
 import type { UsageWindow } from "@/server/domain/usage-window";
 import type { FieldError } from "@/server/domain/validation";
+import {
+  isReady,
+  type WorkItemReadiness,
+} from "@/server/domain/work-item-readiness";
 import { type ConflictReason } from "@/server/presentation/conflict-reasons";
 import { entityId } from "@/server/presentation/entity-id";
 import {
@@ -103,6 +108,7 @@ import { requestGuard } from "@/server/presentation/request-guard";
 /** API が呼ぶユースケース。`main.ts` が組み立てて渡す。 */
 export type ApiUseCases = {
   readonly addWorkItem: AddWorkItem;
+  readonly checkWorkItemReadiness: CheckWorkItemReadiness;
   readonly listWorkItems: ListWorkItems;
   readonly listFinishedWorkItems: ListFinishedWorkItems;
   readonly getWorkItem: GetWorkItem;
@@ -780,6 +786,21 @@ function toCandidateListResponse(list: CachedCandidates) {
   };
 }
 
+/**
+ * 登録の前の確かめの答えを、API と MCP の入口が返す形にする。
+ *
+ * `ready` は、足りないものがなく、エージェントが判断を返したか(`isReady`)。呼ぶ側が、決まりを写さずに読めるようにする。
+ *
+ * @param readiness ユースケースの答え。
+ */
+export function toReadinessResponse(readiness: WorkItemReadiness) {
+  return {
+    items: readiness.items,
+    agent: readiness.agent,
+    ready: isReady(readiness),
+  };
+}
+
 function toProductResponse(product: ProductDetail) {
   return {
     id: product.id,
@@ -893,6 +914,20 @@ export function createApi(useCases: ApiUseCases) {
         return c.json({ errors }, 400);
       }
       return c.json({ id: result.value.id }, 201);
+    })
+    .post("/work-items/readiness", jsonBody(addWorkItemBody), async (c) => {
+      // 画面が確かめの途中でダイアログを閉じると、接続が切れ、この合図が出て、エージェントが止まる。
+      const result = await useCases.checkWorkItemReadiness(
+        c.req.valid("json"),
+        c.req.raw.signal,
+      );
+      if (result.ok) return c.json(toReadinessResponse(result.value), 200);
+      if (result.reason === "invalid") {
+        // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
+        const errors: readonly ApiFieldError[] = result.errors;
+        return c.json({ errors }, 400);
+      }
+      return c.json(conflict(result.reason), 409);
     })
     .patch(
       "/work-items/:id",

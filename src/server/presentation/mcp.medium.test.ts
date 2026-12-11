@@ -8,6 +8,7 @@ import { z } from "zod";
 import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
+import { createReadinessForTest } from "@/server/application/check-work-item-readiness.test-support";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
@@ -84,6 +85,24 @@ beforeEach(async () => {
   });
   const pullRequestConflicts = createPullRequestConflicts();
   const app = createMcp({
+    checkWorkItemReadiness: createReadinessForTest({
+      products: productRepository,
+      runs: runRepository,
+      workItems: repository,
+      agent: {
+        run: async () => ({
+          kind: "completed",
+          sessionId: "s1",
+          totalCostUsd: 0.05,
+          resultText: "Done.",
+          structuredOutput: {
+            missing: [{ text: "完了の条件を書いてください" }],
+          },
+          durationMs: 1,
+          rateLimit: null,
+        }),
+      },
+    }),
     addWorkItem: createAddMcpWorkItem({
       add: addWorkItem,
       workItems: repository,
@@ -275,7 +294,33 @@ describe("the MCP entry with a real database", () => {
   test("connects with the SDK client and lists the tools", async () => {
     const { tools } = await client.listTools();
 
-    expect(tools).toHaveLength(19);
+    expect(tools).toHaveLength(20);
+  });
+
+  test("checks an item that is not added, listing what the factory and the agent found", async () => {
+    const result = await call("check_work_item", { title: "Check it" });
+
+    expect(result.structuredContent).toEqual({
+      items: [
+        { kind: "product", blocker: "no_product" },
+        { kind: "description", text: "完了の条件を書いてください" },
+      ],
+      agent: "judged",
+      ready: false,
+    });
+  });
+
+  test("adds nothing when it checks an item", async () => {
+    await call("check_work_item", { title: "Check it" });
+
+    expect(await listedItems()).toEqual([]);
+  });
+
+  test("returns the errors of adding when the item to check is invalid", async () => {
+    expect(await failureOf("check_work_item", { title: "  " })).toEqual({
+      isError: true,
+      body: { errors: [{ field: "title", code: "required" }] },
+    });
   });
 
   test("takes no entry kind of a change request in any tool", async () => {

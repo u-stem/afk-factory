@@ -24,11 +24,14 @@ describe("needsNoIdleTimeout", () => {
       "POST",
       `/api/work-items/${ITEM_ID}/close-and-retry`,
     ],
+    ["checking before registration", "POST", "/api/work-items/readiness"],
   ])("lifts the idle timeout (%s)", (_case, method, pathname) => {
     expect(needsNoIdleTimeout(method, pathname)).toBe(true);
   });
 
   test.each([
+    ["checking before registration by GET", "GET", "/api/work-items/readiness"],
+    ["a trailing slash after the check", "POST", "/api/work-items/readiness/"],
     ["listing the work items", "GET", "/api/work-items"],
     ["reading a product", "GET", "/api/products/product-a"],
     [

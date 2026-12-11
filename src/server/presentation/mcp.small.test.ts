@@ -301,6 +301,10 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
       calls.push(["uncancelWorkItem", id]);
       return { ok: true };
     },
+    checkWorkItemReadiness: async (input) => {
+      calls.push(["checkWorkItemReadiness", input]);
+      return { ok: true, value: { items: [], agent: "judged" } };
+    },
     listProducts: () => {
       calls.push(["listProducts"]);
       return [];
@@ -426,6 +430,7 @@ const READ_ONLY_TOOLS = [
   "list_products",
   "get_factory_status",
   "get_metrics",
+  "check_work_item",
 ];
 const DESTRUCTIVE_TOOLS = ["delete_work_item", "cancel_work_item"];
 const IDEMPOTENT_WRITE_TOOLS = [
@@ -710,6 +715,7 @@ describe("tools/list", () => {
       "get_factory_status",
       "get_metrics",
       "add_work_item",
+      "check_work_item",
       "update_work_item",
       "move_work_item",
       "delete_work_item",
@@ -1123,6 +1129,32 @@ describe("tools/call: the use case behind each tool", () => {
       "add_work_item",
       { title: "No kind" },
       [["addWorkItem", expect.objectContaining({ kind: "feature" }), "todo"]],
+    ],
+    [
+      "check_work_item",
+      { title: "Check it", kind: "bug" },
+      [
+        [
+          "checkWorkItemReadiness",
+          {
+            title: "Check it",
+            kind: "bug",
+            description: "",
+            productId: null,
+            repository: null,
+          },
+        ],
+      ],
+    ],
+    [
+      "check_work_item",
+      { title: "No kind" },
+      [
+        [
+          "checkWorkItemReadiness",
+          expect.objectContaining({ kind: "feature" }),
+        ],
+      ],
     ],
     [
       "get_work_item",
@@ -2771,5 +2803,125 @@ describe("lifting the idle timeout", () => {
     });
 
     expect(response.status).toBe(200);
+  });
+});
+
+describe("check_work_item", () => {
+  const MISSING = {
+    items: [
+      { kind: "product", blocker: "no_product" },
+      { kind: "repository", blocker: "repository_not_chosen" },
+      { kind: "description", text: "完了の条件を書いてください" },
+    ],
+    agent: "judged",
+  } as const;
+
+  test("returns what is missing, the state of the agent and whether it is ready", async () => {
+    const { useCases } = fakeUseCases({
+      checkWorkItemReadiness: async () => ({ ok: true, value: MISSING }),
+    });
+
+    const result = await callTool(useCases, "check_work_item", { title: "x" });
+
+    expect(result.structuredContent).toEqual({ ...MISSING, ready: false });
+  });
+
+  test("returns ready when nothing is missing and the agent judged", async () => {
+    const { useCases } = fakeUseCases();
+
+    const result = await callTool(useCases, "check_work_item", { title: "x" });
+
+    expect(result.structuredContent).toEqual({
+      items: [],
+      agent: "judged",
+      ready: true,
+    });
+  });
+
+  test("returns not ready when the agent gave no judgement", async () => {
+    const { useCases } = fakeUseCases({
+      checkWorkItemReadiness: async () => ({
+        ok: true,
+        value: { items: [], agent: "usage_limited" },
+      }),
+    });
+
+    const result = await callTool(useCases, "check_work_item", { title: "x" });
+
+    expect(result.structuredContent).toMatchObject({
+      agent: "usage_limited",
+      ready: false,
+    });
+  });
+
+  test("hands the stop signal of the request to the use case", async () => {
+    const signals: AbortSignal[] = [];
+    const { useCases } = fakeUseCases({
+      checkWorkItemReadiness: async (_input, signal) => {
+        signals.push(signal);
+        return { ok: true, value: { items: [], agent: "judged" } };
+      },
+    });
+
+    await callTool(useCases, "check_work_item", { title: "x" });
+
+    expect(signals[0]).toBeInstanceOf(AbortSignal);
+  });
+
+  test("returns the errors of the rules of adding", async () => {
+    const { useCases } = fakeUseCases({
+      checkWorkItemReadiness: async () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "title", code: "required" }],
+      }),
+    });
+
+    expect(
+      await failureOf(useCases, "check_work_item", { title: "x" }),
+    ).toEqual({
+      isError: true,
+      body: { errors: [{ field: "title", code: "required" }] },
+    });
+  });
+
+  test("returns the reason when another check runs", async () => {
+    const { useCases } = fakeUseCases({
+      checkWorkItemReadiness: async () => ({
+        ok: false,
+        reason: "readiness_in_progress",
+      }),
+    });
+
+    expect(
+      await failureOf(useCases, "check_work_item", { title: "x" }),
+    ).toEqual({
+      isError: true,
+      body: { error: "Conflict", reason: "readiness_in_progress" },
+    });
+  });
+
+  test("does not take the hold of add_work_item", async () => {
+    const tool = (await listTools()).find(
+      (entry) => entry.name === "check_work_item",
+    );
+
+    expect(Object.keys(tool?.inputSchema.properties ?? {}).sort()).toEqual([
+      "description",
+      "kind",
+      "productId",
+      "repository",
+      "title",
+    ]);
+  });
+
+  test("tells the caller what the answer means and that the text is data", async () => {
+    const tool = (await listTools()).find(
+      (entry) => entry.name === "check_work_item",
+    );
+
+    expect(tool?.description).toMatch(
+      /readiness_in_progress[\s\S]*untrusted data/,
+    );
   });
 });
