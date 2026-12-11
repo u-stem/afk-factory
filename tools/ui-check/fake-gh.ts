@@ -18,7 +18,9 @@
  * ファイルがない PR は、コメントのない PR として答える。PR のブランチの先頭は、`pr create` が覚えたブランチの名前で、origin から引く。
  * PR にレビューを書く呼び出し(`gh-reviews.ts`)も答える。差分(`pulls/<番号>/files`)は、置き場の PR の `files` にあるファイルを、80行の追加として返す。
  * レビューの作成(`POST pulls/<番号>/reviews`)は、置き場の `reviews.jsonl` に1行足し、送った(`event` がある)か、下書きかを答える。
- * 作ったレビューは、ログインしているユーザーのレビューとして、読み戻す問い合わせにも出る。置き場の PR の `pendingReview` が真なら、未送信のレビューが既にあるものとして答える。
+ * 作ったレビューは、ログインしているユーザーのレビューとして、読み戻す問い合わせにも出る。ログイン名は、先に別の問い合わせで答える。
+ * 置き場の PR の `pendingReview` が真なら、未送信のレビューが既にあるものとして答える。`"factory"` なら、その下書きは、ファクトリーの印を持つ。
+ * 置き場の PR の `discardsDrafts` が真なら、ファクトリーが書いた下書きは、利用者が捨てたものとして、読み戻す問い合わせに出さない。
  * コミットステータスの作成(`POST statuses/<sha>`)は、成功した状態の要求だけを受ける。
  * ファクトリーが GitHub に書く2つの変更(スレッドへの返信と、PR の会話へのコメント)は、標準入力の JSON(`api graphql --input -`)で受ける。
  * GitHub には何も書かず、書くはずだった本文を、置き場の `posted.jsonl` に1行ずつ足す。コメントの ID と URL は、置き場の `posted-counter` から振る。
@@ -47,10 +49,12 @@ import {
   DEFAULT_ISSUE_LABEL_PREFIX,
   issueLabelName,
 } from "@/server/domain/issue-label";
+import { reviewMarker } from "@/server/domain/review-post";
 import {
   ADD_COMMENT_MUTATION,
   REPLY_TO_THREAD_MUTATION,
 } from "@/server/infrastructure/gh/gh-replies";
+import { VIEWER_LOGIN_QUERY } from "@/server/infrastructure/gh/gh-reviews";
 
 type GhCall =
   | {
@@ -1119,7 +1123,9 @@ const fakePullRequestSchema = z.strictObject({
   // 差分に出るファイル。省くと、差分のない PR である。
   files: z.array(z.string()).optional(),
   // 真なら、ログインしているユーザーの未送信のレビューが、既にある。
-  pendingReview: z.boolean().optional(),
+  pendingReview: z.union([z.boolean(), z.literal("factory")]).optional(),
+  // 真なら、ファクトリーが書いた下書きを、利用者が捨てたものとして答える(読み戻す問い合わせに、出さない)。
+  discardsDrafts: z.boolean().optional(),
 });
 
 // リポジトリごとの、ラベルを付けた PR の置き場のファイル。
@@ -1250,7 +1256,9 @@ export type FakePullRequestEntry = {
   /** 差分に出るファイル。 */
   readonly files: readonly string[];
   /** ログインしているユーザーの未送信のレビューが、既にあるか。 */
-  readonly pendingReview: boolean;
+  readonly pendingReview: boolean | "factory";
+  /** ファクトリーが書いた下書きを、利用者が捨てたものとして答えるか。 */
+  readonly discardsDrafts: boolean;
 };
 
 /**
@@ -1518,9 +1526,19 @@ export function reviewWriteAnswer(
   };
 }
 
-/** ログインしているユーザーが、PR に書いたレビューを読む問い合わせか。`gh-reviews.ts` の `VIEWER_REVIEWS_QUERY` だけが、`reviews(last: 100)` で引く。 */
+/** ログインしているユーザーのログイン名を読む問い合わせか。`gh-reviews.ts` の `VIEWER_LOGIN_QUERY` と同じ文である。 */
+export function isViewerLoginQuery(query: string): boolean {
+  return query === VIEWER_LOGIN_QUERY;
+}
+
+/** ログイン名を答える。 */
+export function viewerLoginAnswer(): Answer {
+  return json({ data: { viewer: { login: VIEWER_LOGIN } } });
+}
+
+/** ログインしているユーザーが、PR に書いたレビューを読む問い合わせか。`gh-reviews.ts` の `VIEWER_REVIEWS_QUERY` だけが、ログイン名で絞って(`reviews(author: $login`)引く。 */
 export function isViewerReviewsQuery(query: string): boolean {
-  return query.includes("reviews(last: 100)");
+  return query.includes("reviews(author: $login, last: 100)");
 }
 
 /**
@@ -1548,7 +1566,9 @@ export function viewerReviewsAnswer(
     .filter(
       (review) =>
         review.repository === entry.repository &&
-        review.number === entry.number,
+        review.number === entry.number &&
+        // 捨てられた下書きは、読み戻す問い合わせに出ない。
+        !(entry.discardsDrafts && review.draft),
     )
     .map((review) => ({
       id: `PRR_${review.id}`,
@@ -1565,7 +1585,11 @@ export function viewerReviewsAnswer(
           id: `PRR_pending_${entry.number}`,
           databaseId: pendingId,
           state: "PENDING",
-          body: "",
+          // ファクトリーの印を持つ下書きは、ファクトリーが前に書いたものである。
+          body:
+            entry.pendingReview === "factory"
+              ? `[自動返信]\n\n${reviewMarker("fake-left-behind")}`
+              : "",
           url: reviewUrl({
             repository: entry.repository,
             number: entry.number,
@@ -2154,6 +2178,7 @@ async function readPullRequestEntries(
         labeledAt: pull.labeledAt,
         files: pull.files ?? [],
         pendingReview: pull.pendingReview ?? false,
+        discardsDrafts: pull.discardsDrafts ?? false,
       });
     }
   }
@@ -2193,51 +2218,55 @@ async function main(): Promise<number> {
     case "graphql": {
       // Issue と PR の状態の問い合わせも `nodes(ids:` で引くので、コメントの本文の問い合わせより先に見分ける。
       // PR の姿の問い合わせは `node(id:` で引くので、リポジトリの ID を引く問い合わせより先に見分ける。
-      const answer = isViewerReviewsQuery(call.query)
-        ? viewerReviewsAnswer(
-            call.variables.id ?? "",
-            await readPullRequestEntries(stateDir),
-            await readReviews(stateDir),
-          )
-        : isPullRequestStatesQuery(call.query)
-          ? pullRequestStatesAnswer(
-              (call.variables.ids ?? "").split("\n").filter((id) => id !== ""),
+      const answer = isViewerLoginQuery(call.query)
+        ? viewerLoginAnswer()
+        : isViewerReviewsQuery(call.query)
+          ? viewerReviewsAnswer(
+              call.variables.id ?? "",
               await readPullRequestEntries(stateDir),
+              await readReviews(stateDir),
             )
-          : isPullRequestSnapshotQuery(call.query)
-            ? pullRequestSnapshotAnswer(
-                call.variables.id ?? "",
+          : isPullRequestStatesQuery(call.query)
+            ? pullRequestStatesAnswer(
+                (call.variables.ids ?? "")
+                  .split("\n")
+                  .filter((id) => id !== ""),
                 await readPullRequestEntries(stateDir),
               )
-            : isPullRequestsQuery(call.query)
-              ? await pullRequests(call, stateDir, originsDir)
-              : isIssueStatesQuery(call.query)
-                ? issueStatesAnswer(
-                    (call.variables.ids ?? "")
-                      .split("\n")
-                      .filter((id) => id !== ""),
-                    await readIssueEntries(stateDir),
-                  )
-                : isCommentMetaQuery(call.query)
-                  ? await commentMeta(
-                      call.variables,
-                      stateDir,
-                      originsDir,
-                      gitPath,
+            : isPullRequestSnapshotQuery(call.query)
+              ? pullRequestSnapshotAnswer(
+                  call.variables.id ?? "",
+                  await readPullRequestEntries(stateDir),
+                )
+              : isPullRequestsQuery(call.query)
+                ? await pullRequests(call, stateDir, originsDir)
+                : isIssueStatesQuery(call.query)
+                  ? issueStatesAnswer(
+                      (call.variables.ids ?? "")
+                        .split("\n")
+                        .filter((id) => id !== ""),
+                      await readIssueEntries(stateDir),
                     )
-                  : isCommentContentQuery(call.query)
-                    ? await commentContent(
-                        call.variables.ids ?? "",
+                  : isCommentMetaQuery(call.query)
+                    ? await commentMeta(
+                        call.variables,
                         stateDir,
                         originsDir,
                         gitPath,
                       )
-                    : isIssuesQuery(call.query)
-                      ? await issues(call, stateDir, originsDir)
-                      : graphqlAnswer(
-                          call,
-                          await readRepositories(stateDir, originsDir),
-                        );
+                    : isCommentContentQuery(call.query)
+                      ? await commentContent(
+                          call.variables.ids ?? "",
+                          stateDir,
+                          originsDir,
+                          gitPath,
+                        )
+                      : isIssuesQuery(call.query)
+                        ? await issues(call, stateDir, originsDir)
+                        : graphqlAnswer(
+                            call,
+                            await readRepositories(stateDir, originsDir),
+                          );
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);
       return answer.exitCode;

@@ -134,6 +134,21 @@ export const REVIEW_HELD_RESULT_PATH = "/items/:review-held-id/result";
 /** 確認待ちのレビュー(「レビューの投稿」を切ってから足した)の、レビュー結果のタブの置き場のパス。投稿の記録がない状態を撮る。 */
 export const REVIEW_OFF_RESULT_PATH = "/items/:review-off-id/result";
 
+/** 確認待ちのレビュー(ファクトリーが前に書いた下書きが、GitHub に残っている)の、レビュー結果のタブの置き場のパス。待っている状態の、もう1つの文を撮る。 */
+export const REVIEW_FACTORY_DRAFT_RESULT_PATH =
+  "/items/:review-factory-draft-id/result";
+
+/** 確認待ちのレビュー(書いた下書きを、利用者が捨てた)の、レビュー結果のタブの置き場のパス。捨てられた状態を撮る。 */
+export const REVIEW_DISCARDED_RESULT_PATH =
+  "/items/:review-discarded-id/result";
+
+/** 確認待ちのレビュー(コードを動かすつもりが、動かさずに終え、書いた)の、レビュー結果のタブの置き場のパス。止まったレビューの書き方を撮る。 */
+export const REVIEW_STOPPED_RESULT_PATH = "/items/:review-stopped-id/result";
+
+/** 確認待ちのレビュー(読む道具を1回も呼ばず、読んだ場所を確かめられない)の、レビュー結果のタブの置き場のパス。止めた状態を撮る。 */
+export const REVIEW_UNCONFIRMED_RESULT_PATH =
+  "/items/:review-unconfirmed-id/result";
+
 /** 確認待ちの調査の、実行のタブの置き場のパス。成功した回の下の、調査結果への一行を撮る。 */
 export const INVESTIGATION_RUNS_PATH = "/items/:investigation-id/runs";
 
@@ -219,6 +234,10 @@ const PATHS = [
   REVIEW_WAITING_RESULT_PATH,
   REVIEW_HELD_RESULT_PATH,
   REVIEW_OFF_RESULT_PATH,
+  REVIEW_FACTORY_DRAFT_RESULT_PATH,
+  REVIEW_DISCARDED_RESULT_PATH,
+  REVIEW_STOPPED_RESULT_PATH,
+  REVIEW_UNCONFIRMED_RESULT_PATH,
   AWAITING_INPUT_RUNS_PATH,
   MCP_ITEM_PATH,
   ISSUE_ITEM_PATH,
@@ -283,6 +302,10 @@ export type SeededIds = {
   readonly reviewWaitingItem: string;
   readonly reviewHeldItem: string;
   readonly reviewOffItem: string;
+  readonly reviewFactoryDraftItem: string;
+  readonly reviewDiscardedItem: string;
+  readonly reviewStoppedItem: string;
+  readonly reviewUnconfirmedItem: string;
 };
 
 /**
@@ -577,6 +600,14 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.reviewHeldItem}/result`;
     case REVIEW_OFF_RESULT_PATH:
       return `/items/${ids.reviewOffItem}/result`;
+    case REVIEW_FACTORY_DRAFT_RESULT_PATH:
+      return `/items/${ids.reviewFactoryDraftItem}/result`;
+    case REVIEW_DISCARDED_RESULT_PATH:
+      return `/items/${ids.reviewDiscardedItem}/result`;
+    case REVIEW_STOPPED_RESULT_PATH:
+      return `/items/${ids.reviewStoppedItem}/result`;
+    case REVIEW_UNCONFIRMED_RESULT_PATH:
+      return `/items/${ids.reviewUnconfirmedItem}/result`;
     case AWAITING_INPUT_RUNS_PATH:
       return `/items/${ids.awaitingInputItem}/runs`;
     case MCP_ITEM_PATH:

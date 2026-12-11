@@ -773,7 +773,19 @@ async function writeIssues(
 type ReviewKey = (typeof REVIEW_FIXTURE_KEYS)[number];
 
 // 「レビューの投稿」を入れてから足す PR。足す順である。
-const POSTED_REVIEWS = ["findings", "readOnly", "waiting", "held"] as const;
+const POSTED_REVIEWS = [
+  "findings",
+  "readOnly",
+  "waiting",
+  "held",
+  "factoryDraft",
+  "discarded",
+  "stopped",
+  "unconfirmed",
+] as const;
+
+// PR を足した時点の姿。先頭のコミットと、ラベルを付けた時刻。書き直しても、動かさない。
+type PlacedReview = { readonly headSha: string; readonly labeledAt: string };
 
 // 項目の ID の表から、PR の名前の項目を引く。なければ、足す流れの誤りである。
 function reviewItemOf(
@@ -797,28 +809,35 @@ function reviewItemOf(
 async function writeReviewPullRequests(
   fakes: Fakes,
   keys: readonly ReviewKey[],
-  heads: Map<ReviewKey, string>,
+  heads: Map<ReviewKey, PlacedReview>,
 ): Promise<void> {
   for (const key of keys) {
     const fixture: ReviewPullRequestFixture = REVIEW_PULL_REQUESTS[key];
-    heads.set(
-      key,
-      await addPullRequestRef(fakes, fixture.repository, fixture.number),
-    );
+    heads.set(key, {
+      headSha: await addPullRequestRef(
+        fakes,
+        fixture.repository,
+        fixture.number,
+      ),
+      // コードを動かす方式は、ラベルから15分以内の読み出しで決まる。足す時刻をラベルの時刻にする見本がある。
+      labeledAt: fixture.labeledNow
+        ? new Date().toISOString()
+        : fixture.labeledAt,
+    });
   }
   const repositories = new Set(
     [...heads.keys()].map((key) => REVIEW_PULL_REQUESTS[key].repository),
   );
   for (const repository of repositories) {
-    const pullRequests = [...heads.entries()].flatMap(([key, headSha]) => {
+    const pullRequests = [...heads.entries()].flatMap(([key, placed]) => {
       const fixture: ReviewPullRequestFixture = REVIEW_PULL_REQUESTS[key];
       return fixture.repository === repository
         ? [
             {
               id: fixture.id,
               number: fixture.number,
-              labeledAt: fixture.labeledAt,
-              headSha,
+              labeledAt: placed.labeledAt,
+              headSha: placed.headSha,
               ...(fixture.authorId === undefined
                 ? {}
                 : { authorId: fixture.authorId }),
@@ -832,6 +851,9 @@ async function writeReviewPullRequests(
               ...(fixture.pendingReview === undefined
                 ? {}
                 : { pendingReview: fixture.pendingReview }),
+              ...(fixture.discardsDrafts === undefined
+                ? {}
+                : { discardsDrafts: fixture.discardsDrafts }),
             },
           ]
         : [];
@@ -1363,7 +1385,7 @@ export async function seedAndRun(input: {
   // PR のレビューは、その次に入れる。足した項目の番号は、入力待ちの項目の次になり、ほかの項目の番号を動かさない。
   // 足した項目は、待機中の列の最後に並ぶ。ほかの項目の後に、続けて着手される。
   // 「レビューの投稿」も一緒に入れる。投稿を入れた回より後に終わるレビューだけが、GitHub に書かれる。
-  const reviewHeads = new Map<ReviewKey, string>();
+  const reviewHeads = new Map<ReviewKey, PlacedReview>();
   await writeReviewPullRequests(input.fakes, POSTED_REVIEWS, reviewHeads);
   await send(url, "PATCH", "api/factory/settings", {
     pullRequestReview: true,
@@ -1379,6 +1401,10 @@ export async function seedAndRun(input: {
     readOnly: reviewItemOf(postedItems, "readOnly"),
     waiting: reviewItemOf(postedItems, "waiting"),
     held: reviewItemOf(postedItems, "held"),
+    factoryDraft: reviewItemOf(postedItems, "factoryDraft"),
+    discarded: reviewItemOf(postedItems, "discarded"),
+    stopped: reviewItemOf(postedItems, "stopped"),
+    unconfirmed: reviewItemOf(postedItems, "unconfirmed"),
   };
   await send(url, "PATCH", "api/factory/settings", { autoRun: true });
   const conflictSettled = await waitFor(
@@ -1415,6 +1441,26 @@ export async function seedAndRun(input: {
         id: reviewItems.held,
         status: "reported",
       },
+      {
+        label: "review of a pull request with a draft of the factory left",
+        id: reviewItems.factoryDraft,
+        status: "reported",
+      },
+      {
+        label: "review whose draft is thrown away",
+        id: reviewItems.discarded,
+        status: "reported",
+      },
+      {
+        label: "review that stopped before it ran the code",
+        id: reviewItems.stopped,
+        status: "reported",
+      },
+      {
+        label: "review whose reads could not be confirmed",
+        id: reviewItems.unconfirmed,
+        status: "reported",
+      },
     ],
   );
   // 投稿が終わってから、投稿を切る。切ってから足すレビューは、投稿の記録を持たない。
@@ -1423,6 +1469,10 @@ export async function seedAndRun(input: {
     [reviewItems.readOnly, "posted_draft"],
     [reviewItems.waiting, "waiting_pending_review"],
     [reviewItems.held, "held"],
+    [reviewItems.factoryDraft, "waiting_pending_review"],
+    [reviewItems.discarded, "discarded"],
+    [reviewItems.stopped, "posted"],
+    [reviewItems.unconfirmed, "held"],
   ]);
   await send(url, "PATCH", "api/factory/settings", {
     pullRequestReviewPosting: false,
@@ -1638,6 +1688,10 @@ export async function seedAndRun(input: {
       reviewReadOnlyItem: reviewItems.readOnly,
       reviewWaitingItem: reviewItems.waiting,
       reviewHeldItem: reviewItems.held,
+      reviewFactoryDraftItem: reviewItems.factoryDraft,
+      reviewDiscardedItem: reviewItems.discarded,
+      reviewStoppedItem: reviewItems.stopped,
+      reviewUnconfirmedItem: reviewItems.unconfirmed,
       reviewOffItem: reviewOff,
     },
   };

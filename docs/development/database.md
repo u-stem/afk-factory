@@ -789,20 +789,20 @@
 
 ### pull_request_review_posts
 
-| 列                 | 型      | 意味                                                                                                                             |
-| ------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `id`               | text    | 主キー。NOT NULL。本文の印にも使う                                                                                               |
-| `review_id`        | text    | 投稿するレビュー。NOT NULL。`pull_request_reviews.id` への外部キー。一意                                                         |
-| `state`            | text    | 投稿の状態。NOT NULL。値は `waiting_pending_review`、`posting`、`posted`、`posted_draft`、`held`、`skipped`、`failed`、`unknown` |
-| `reason`           | text    | 状態の理由の区分。NULL なら、理由がない                                                                                          |
-| `attempts`         | integer | GitHub を呼んだ回数。NOT NULL。待った回と、回数の上限に当たった回は、数えない                                                    |
-| `draft`            | integer | 未送信のレビューとして書いたか。NOT NULL。0 か 1                                                                                 |
-| `github_review_id` | integer | 書いたレビューの整数の ID。NULL なら、書いていない                                                                               |
-| `github_node_id`   | text    | 書いたレビューの ID（GraphQL のノードの ID）。NULL なら、書いていない                                                            |
-| `review_url`       | text    | 書いたレビューの URL。NULL なら、書いていないか、使える URL ではなかった                                                         |
-| `status_state`     | text    | コミットステータスの結果。値は `success`、`failed`。NULL なら、付けていない                                                      |
-| `comments_read`    | integer | 行のコメントの ID を、読み戻して書き終えたか。NOT NULL。0 か 1                                                                   |
-| `updated_at`       | integer | 状態を最後に書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                 |
+| 列                 | 型      | 意味                                                                                                                                          |
+| ------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`               | text    | 主キー。NOT NULL。本文の印にも使う                                                                                                            |
+| `review_id`        | text    | 投稿するレビュー。NOT NULL。`pull_request_reviews.id` への外部キー。一意                                                                      |
+| `state`            | text    | 投稿の状態。NOT NULL。値は `waiting_pending_review`、`posting`、`posted`、`posted_draft`、`discarded`、`held`、`skipped`、`failed`、`unknown` |
+| `reason`           | text    | 状態の理由の区分。NULL なら、理由がない                                                                                                       |
+| `attempts`         | integer | GitHub を呼んだ回数。NOT NULL。待った回と、回数の上限に当たった回は、数えない                                                                 |
+| `draft`            | integer | 未送信のレビューとして書いたか。NOT NULL。0 か 1                                                                                              |
+| `github_review_id` | integer | 書いたレビューの整数の ID。NULL なら、書いていない                                                                                            |
+| `github_node_id`   | text    | 書いたレビューの ID（GraphQL のノードの ID）。NULL なら、書いていない                                                                         |
+| `review_url`       | text    | 書いたレビューの URL。NULL なら、書いていないか、使える URL ではなかった                                                                      |
+| `status_state`     | text    | コミットステータスの結果と予定。「status_state の値」を参照。NULL なら、付けていない                                                          |
+| `comments_read`    | integer | 行のコメントの ID を、読み戻して書き終えたか。NOT NULL。0 か 1                                                                                |
+| `updated_at`       | integer | 状態を最後に書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                              |
 
 - ファクトリーが GitHub に書くレビューの記録を、レビューごとに1行で持つ
   - 何を書くかは、[pull-request-reviews.md](../guide/pull-request-reviews.md) の「GitHub への投稿」にある
@@ -814,6 +814,15 @@
   - CHECK 制約は付けない（「列と制約の決まり」）
 - `review_id` に一意の索引を置く
   - 1つのレビューを、2回書かないため
+- `status_state` の値は、次のとおりである
+  - `due`: 成功を付ける予定
+    - 書いた記録と同じトランザクションで書く
+  - `success`: 成功を付けた
+  - `pending_due`: 成功を付けたが、保留に書き換える予定
+  - `pending`: 保留に書き換えた
+  - `failed`: 付けられなかった
+  - 予定（`due`、`pending_due`）は、付ける前にサーバーが止まっても、次の回に拾うために持つ
+  - 画面と API では、`due` を「付けていない」、`pending_due` を「成功」として読む
 
 ### pull_request_review_comments
 

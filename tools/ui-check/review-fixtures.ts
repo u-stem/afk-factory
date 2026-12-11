@@ -25,6 +25,8 @@ export type ReviewPullRequestFixture = {
   readonly pendingReview?: boolean | "factory";
   /** 真なら、ラベルを付けた時刻を、足す時刻にする。コードを動かす方式の条件(ラベルから15分以内の読み出し)を満たすため。 */
   readonly labeledNow?: boolean;
+  /** 真なら、ファクトリーが書いた下書きを、利用者が捨てたものとして、偽の gh が答える。 */
+  readonly discardsDrafts?: boolean;
 };
 
 /**
@@ -103,6 +105,7 @@ export const REVIEW_PULL_REQUESTS = {
     authorLogin: "contributor",
     isCrossRepository: true,
     files: ["docs/glossary.md"],
+    discardsDrafts: true,
   },
   stopped: {
     repository: "acme/store-web",

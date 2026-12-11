@@ -38,12 +38,16 @@ import {
   PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
   resolvePath,
+  REVIEW_DISCARDED_RESULT_PATH,
+  REVIEW_FACTORY_DRAFT_RESULT_PATH,
   REVIEW_HELD_RESULT_PATH,
   REVIEW_ITEM_PATH,
   REVIEW_OFF_RESULT_PATH,
   REVIEW_READ_ONLY_RESULT_PATH,
   REVIEW_RESULT_PATH,
   REVIEW_RUNS_PATH,
+  REVIEW_STOPPED_RESULT_PATH,
+  REVIEW_UNCONFIRMED_RESULT_PATH,
   REVIEW_WAITING_RESULT_PATH,
   REVISED_ITEM_PATH,
   REVISED_RUNS_PATH,
@@ -95,11 +99,15 @@ const IDS = {
   reviewWaitingItem: "0190-review-waiting",
   reviewHeldItem: "0190-review-held",
   reviewOffItem: "0190-review-off",
+  reviewFactoryDraftItem: "0190-review-factory-draft",
+  reviewDiscardedItem: "0190-review-discarded",
+  reviewStoppedItem: "0190-review-stopped",
+  reviewUnconfirmedItem: "0190-review-unconfirmed",
 };
 
 describe("buildScenarios", () => {
-  test("takes 336 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(336);
+  test("takes 352 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(352);
   });
 
   test("never takes the same shot twice", () => {
@@ -336,7 +344,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(322);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(338);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -395,6 +403,13 @@ describe("resolvePath", () => {
     [REVIEW_WAITING_RESULT_PATH, "/items/0190-review-waiting/result"],
     [REVIEW_HELD_RESULT_PATH, "/items/0190-review-held/result"],
     [REVIEW_OFF_RESULT_PATH, "/items/0190-review-off/result"],
+    [
+      REVIEW_FACTORY_DRAFT_RESULT_PATH,
+      "/items/0190-review-factory-draft/result",
+    ],
+    [REVIEW_DISCARDED_RESULT_PATH, "/items/0190-review-discarded/result"],
+    [REVIEW_STOPPED_RESULT_PATH, "/items/0190-review-stopped/result"],
+    [REVIEW_UNCONFIRMED_RESULT_PATH, "/items/0190-review-unconfirmed/result"],
     [AWAITING_INPUT_RUNS_PATH, "/items/0190-awaiting-input/runs"],
   ] as const)("opens the seeded thing (%s)", (path, resolved) => {
     expect(resolvePath(path, IDS)).toBe(resolved);

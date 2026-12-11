@@ -26,6 +26,7 @@ const ENTRY: FakePullRequestEntry = {
   labeledAt: "2026-12-02T09:00:00.000Z",
   files: [],
   pendingReview: false,
+  discardsDrafts: false,
 };
 
 describe("the queries about pull requests", () => {

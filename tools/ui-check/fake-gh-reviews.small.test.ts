@@ -4,11 +4,13 @@ import {
   FAKE_REVIEW_ID_BASE,
   type FakePullRequestEntry,
   type FakeReview,
+  isViewerLoginQuery,
   isViewerReviewsQuery,
   parseGhCall,
   reviewReadAnswer,
   reviewWriteAnswer,
   VIEWER_USER_ID,
+  viewerLoginAnswer,
   viewerReviewsAnswer,
 } from "./fake-gh";
 
@@ -24,6 +26,7 @@ const ENTRY: FakePullRequestEntry = {
   labeledAt: "2026-12-02T09:00:00.000Z",
   files: ["src/a.ts", "src/b.ts"],
   pendingReview: false,
+  discardsDrafts: false,
 };
 
 const REVIEW: FakeReview = {
@@ -285,7 +288,8 @@ describe("reviewWriteAnswer", () => {
 });
 
 describe("viewerReviewsAnswer", () => {
-  const QUERY = "query($id: ID!) { node(id: $id) { ... reviews(last: 100) } }";
+  const QUERY =
+    "query($id: ID!, $login: String!) { node(id: $id) { ... reviews(author: $login, last: 100) } }";
 
   test("tells the query that reads the reviews of the viewer", () => {
     expect(isViewerReviewsQuery(QUERY)).toBe(true);
@@ -355,5 +359,55 @@ describe("viewerReviewsAnswer", () => {
     const answer = viewerReviewsAnswer("PR_9", [ENTRY], []);
 
     expect(JSON.parse(answer.stdout).data.node).toBeNull();
+  });
+});
+
+describe("the login of the viewer", () => {
+  test("is told by the query that the factory sends first", () => {
+    expect(isViewerLoginQuery("query { viewer { login } }")).toBe(true);
+  });
+
+  test("does not take another query", () => {
+    expect(isViewerLoginQuery("query { viewer { id } }")).toBe(false);
+  });
+
+  test("is answered with the login of the viewer", () => {
+    expect(JSON.parse(viewerLoginAnswer().stdout)).toEqual({
+      data: { viewer: { login: "kumo-labs" } },
+    });
+  });
+});
+
+describe("the drafts of the factory", () => {
+  test("gives the pending review that was left behind the marker of the factory", () => {
+    const answer = viewerReviewsAnswer(
+      "PR_71",
+      [{ ...ENTRY, pendingReview: "factory" }],
+      [],
+    );
+
+    expect(JSON.parse(answer.stdout).data.node.reviews.nodes[0].body).toContain(
+      "<!-- afk-factory-review:",
+    );
+  });
+
+  test("leaves out a draft that the user threw away", () => {
+    const answer = viewerReviewsAnswer(
+      "PR_71",
+      [{ ...ENTRY, discardsDrafts: true }],
+      [{ ...REVIEW, draft: true }],
+    );
+
+    expect(JSON.parse(answer.stdout).data.node.reviews.totalCount).toBe(0);
+  });
+
+  test("keeps a review that was sent, although drafts are thrown away", () => {
+    const answer = viewerReviewsAnswer(
+      "PR_71",
+      [{ ...ENTRY, discardsDrafts: true }],
+      [REVIEW],
+    );
+
+    expect(JSON.parse(answer.stdout).data.node.reviews.totalCount).toBe(1);
   });
 });
