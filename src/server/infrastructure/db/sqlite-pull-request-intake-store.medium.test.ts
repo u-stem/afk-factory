@@ -287,6 +287,45 @@ describe("relabel", () => {
     },
   );
 
+  test("keeps the label that came while the review runs, with the head to consent to", () => {
+    add();
+    setStatus("running");
+
+    relabel();
+
+    expect(
+      db.values(
+        sql`SELECT relabel_pending_at, relabel_head_sha, rereview_trigger FROM github_pull_requests`,
+      ),
+    ).toEqual([[LATER.getTime(), MOVED_HEAD, null]]);
+  });
+
+  test("keeps no head when the label that came while the review runs is too old", () => {
+    add();
+    setStatus("running");
+
+    relabel(null, { headSha: null });
+
+    expect(
+      db.values(sql`SELECT relabel_head_sha FROM github_pull_requests`),
+    ).toEqual([[null]]);
+  });
+
+  test("forgets the label that was kept when the consent is renewed", () => {
+    add();
+    setStatus("running");
+    relabel();
+    setStatus("todo");
+
+    relabel(null, { triggeredAt: new Date(LATER_LABELED_AT.getTime() + 1) });
+
+    expect(
+      db.values(
+        sql`SELECT relabel_pending_at, relabel_head_sha FROM github_pull_requests`,
+      ),
+    ).toEqual([[null, null]]);
+  });
+
   test("asks for a new item when the item is done", () => {
     add();
     setStatus("done");
@@ -349,6 +388,48 @@ describe("relabel", () => {
     expect(
       db.values(sql`SELECT rereview_trigger FROM github_pull_requests`),
     ).toEqual([[null]]);
+  });
+
+  // 数えたが、まだ結んでいない返信を、1つ書く。
+  function addCountedReply() {
+    db.run(
+      sql`INSERT INTO pull_request_review_replies (github_node_id, pull_request_id, review_comment_id, disposition, reason, review_id, author_login, author_is_viewer, body, path, line, created_at, seen_at) VALUES ('reply-1', 'PR_1', 'comment-1', 'counted', NULL, NULL, 'bob', 0, 'Text', 'a.ts', 3, ${NOW.getTime()}, ${NOW.getTime()})`,
+    );
+  }
+
+  function replyRow() {
+    return db.values(
+      sql`SELECT disposition, reason, body FROM pull_request_review_replies`,
+    );
+  }
+
+  test("marks the replies that were counted and not tied as superseded when it adds the new item", () => {
+    add();
+    setStatus("done");
+    addCountedReply();
+
+    relabel(item("item-2"));
+
+    expect(replyRow()).toEqual([["ignored", "superseded", null]]);
+  });
+
+  test("marks the replies that were counted and not tied as superseded when it starts a re-review", () => {
+    add();
+    setStatus("reported");
+    addCountedReply();
+
+    relabel();
+
+    expect(replyRow()).toEqual([["ignored", "superseded", null]]);
+  });
+
+  test("keeps the replies that were counted when it only renews the consent", () => {
+    add();
+    addCountedReply();
+
+    relabel();
+
+    expect(replyRow()).toEqual([["counted", null, "Text"]]);
   });
 
   test("returns unchanged for a declined record", () => {
@@ -454,6 +535,107 @@ describe("listReportedItems", () => {
     expect(
       store.listReportedItems().map((reported) => reported.workItemId),
     ).toEqual(["item-2", "item-1"]);
+  });
+});
+
+describe("startPendingRelabels", () => {
+  function keep(headSha: string | null = MOVED_HEAD) {
+    add();
+    setStatus("running");
+    relabel(null, { headSha });
+    setStatus("reported");
+  }
+
+  test("moves a reported item back to todo for the label that was kept", () => {
+    keep();
+
+    expect([store.startPendingRelabels(LATER), statusOf()]).toEqual([
+      [{ repository: "acme/blog", number: 7 }],
+      "todo",
+    ]);
+  });
+
+  test("records that the factory moved the item for a re-review", () => {
+    keep();
+
+    store.startPendingRelabels(LATER);
+
+    expect(
+      db.values(
+        sql`SELECT from_status, to_status, reason, run_id FROM work_item_status_changes WHERE reason = 'rereview'`,
+      ),
+    ).toEqual([["reported", "todo", "rereview", null]]);
+  });
+
+  test("consents to the head that was kept and leaves a request for a re-review by the label", () => {
+    keep();
+
+    store.startPendingRelabels(LATER);
+
+    expect(
+      db.values(
+        sql`SELECT head_sha_at_label, rereview_trigger, relabel_pending_at, relabel_head_sha FROM github_pull_requests`,
+      ),
+    ).toEqual([[MOVED_HEAD, "relabel", null, null]]);
+  });
+
+  test("consents to no head when none was kept", () => {
+    keep(null);
+
+    store.startPendingRelabels(LATER);
+
+    expect(
+      db.values(sql`SELECT head_sha_at_label FROM github_pull_requests`),
+    ).toEqual([[null]]);
+  });
+
+  test("marks the replies that were counted and not tied as superseded", () => {
+    keep();
+    db.run(
+      sql`INSERT INTO pull_request_review_replies (github_node_id, pull_request_id, review_comment_id, disposition, reason, review_id, author_login, author_is_viewer, body, path, line, created_at, seen_at) VALUES ('reply-1', 'PR_1', 'comment-1', 'counted', NULL, NULL, 'bob', 0, 'Text', 'a.ts', 3, ${NOW.getTime()}, ${NOW.getTime()})`,
+    );
+
+    store.startPendingRelabels(LATER);
+
+    expect(
+      db.values(sql`SELECT reason FROM pull_request_review_replies`),
+    ).toEqual([["superseded"]]);
+  });
+
+  test("waits while the item is still running", () => {
+    keep();
+    setStatus("running");
+
+    expect(store.startPendingRelabels(LATER)).toEqual([]);
+  });
+
+  test("starts nothing when no label was kept", () => {
+    add();
+    setStatus("reported");
+
+    expect(store.startPendingRelabels(LATER)).toEqual([]);
+  });
+
+  test("starts nothing for a deleted item", () => {
+    keep();
+    db.run(sql`UPDATE work_items SET deleted_at = ${NOW.getTime()}`);
+
+    expect(store.startPendingRelabels(LATER)).toEqual([]);
+  });
+
+  test("starts nothing for a repository that is not registered any more", () => {
+    keep();
+    db.run(sql`DELETE FROM repositories`);
+
+    expect(store.startPendingRelabels(LATER)).toEqual([]);
+  });
+
+  test("starts a re-review only once", () => {
+    keep();
+    store.startPendingRelabels(LATER);
+    setStatus("reported");
+
+    expect(store.startPendingRelabels(LATER)).toEqual([]);
   });
 });
 
@@ -589,6 +771,52 @@ describe("findByWorkItem", () => {
     db.run(sql`UPDATE github_pull_requests SET work_item_id = NULL`);
 
     expect(store.findByWorkItem("item-1")).toBeUndefined();
+  });
+
+  test("says that the pull request is not taken over by another item", () => {
+    add();
+
+    expect(store.findByWorkItem("item-1")?.superseded).toBe(false);
+  });
+
+  // 項目 `item-1` の実行を足し、その実行のレビューの記録を書く。
+  function addReview(workItemId = "item-1") {
+    db.run(
+      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+          VALUES ('run-1', ${workItemId}, 1, 'acme/blog', 'chore/afk-1', 'preparing', 0, 'succeeded', 0, 0, 0)`,
+    );
+    db.run(
+      sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at) VALUES ('review-1', 'run-1', 'PR_1', ${HEAD}, 'me', ${HEAD}, 'read_only', 'label', 'others', 0, ${NOW.getTime()})`,
+    );
+  }
+
+  test("finds the pull request of an item that a new item took over, and says so", () => {
+    add();
+    addReview();
+    setStatus("done");
+    relabel(item("item-2"));
+
+    expect(store.findByWorkItem("item-1")).toMatchObject({
+      ...pullRequest(),
+      superseded: true,
+    });
+  });
+
+  test("says that the pull request is the one of the new item for the new item", () => {
+    add();
+    addReview();
+    setStatus("done");
+    relabel(item("item-2"));
+
+    expect(store.findByWorkItem("item-2")?.superseded).toBe(false);
+  });
+
+  test("finds the pull request of an item whose link was cleared, through its reviews", () => {
+    add();
+    addReview();
+    db.run(sql`UPDATE github_pull_requests SET work_item_id = NULL`);
+
+    expect(store.findByWorkItem("item-1")?.superseded).toBe(true);
   });
 });
 

@@ -138,6 +138,7 @@ const LOCATION: PullRequestTarget = {
   number: 31,
   url: "https://github.com/acme/blog/pull/31",
   headShaAtLabel: HEAD,
+  superseded: false,
 };
 
 // 同じリポジトリのブランチから、ログインしているユーザー自身が出した、開いている PR。
@@ -882,6 +883,25 @@ describe("the preparation of a review", () => {
     await world.start();
 
     expect(world.waits).toEqual([]);
+  });
+
+  test("fails with setup_failed and says why when a newer item reviews the pull request", async () => {
+    const world = setUp({ location: { ...LOCATION, superseded: true } });
+
+    await world.start();
+
+    expect([world.latest().failureKind, world.latest().failureDetail]).toEqual([
+      "setup_failed",
+      "a newer review item reviews the pull request acme/blog#31",
+    ]);
+  });
+
+  test("does not read the pull request when a newer item reviews it", async () => {
+    const world = setUp({ location: { ...LOCATION, superseded: true } });
+
+    await world.start();
+
+    expect(world.events).not.toContain("readPullRequest");
   });
 
   test("fails with setup_failed when the item has no pull request", async () => {

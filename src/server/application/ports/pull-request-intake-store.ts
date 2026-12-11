@@ -17,6 +17,13 @@ export type PullRequestRecord = {
 export type PullRequestTarget = PullRequestLocation & {
   /** ラベルを付けた(同意した)ときの PR の先頭のコミット。分からなければ null。 */
   readonly headShaAtLabel: string | null;
+  /**
+   * PR の記録が、別の項目に結び直されているか。
+   *
+   * ラベルの付け直しで、完了した項目の代わりに新しい項目ができると、記録は新しい項目に結ばれる。
+   * 前の項目を、削除から戻して着手しても、その PR は、新しい項目がレビューする。
+   */
+  readonly superseded: boolean;
 };
 
 /** 記録する PR の場所。リポジトリの名前と ID は、GitHub が読んだときに返した値である。 */
@@ -65,7 +72,7 @@ export type ReportedReviewItem = {
  * - `unchanged`: 作業項目にした記録がないので、何も書かなかった
  * - `renewed`: 項目が待機中、保留、失敗、中止なので、同意を書き換えた
  * - `rereview`: 項目が確認待ちなので、同意を書き換え、待機中に戻して、再レビューを始めた
- * - `touched`: 項目が進行中か一時停止なので、ラベルの時刻だけを書き換えた
+ * - `touched`: 項目が進行中か一時停止なので、同意は書き換えず、付け直しを残した(`startPendingRelabels` が、実行の後に始める)
  * - `replaced`: 項目が完了か削除なので、新しい項目に結び直した
  * - `needs_replacement`: 項目が完了か削除なので、新しい項目が要る。何も書かなかった
  */
@@ -102,6 +109,7 @@ export interface PullRequestIntakeStore {
    * 作業項目の元になった PR を返す。
    *
    * 作業項目を完全に消した後や、PR から足した項目でなければ、記録は結ばれていないので、undefined を返す。
+   * 記録が別の項目に結び直されていても、この項目のレビューの記録があれば、その PR を返し、`superseded` を真にする。
    *
    * @param workItemId 作業項目の ID。
    */
@@ -147,7 +155,7 @@ export interface PullRequestIntakeStore {
    * ラベルを付け直すことは、そのときの先頭のコミットへの、新しい同意である。項目の状態で、当て方を変える。
    * - 待機中、保留、失敗、中止: 同意を書き換える。やり直すのは、「やり直す」の操作である
    * - 確認待ち: 同意を書き換え、ファクトリーが待機中に戻して、再レビューを始める(履歴の理由は `rereview`、きっかけは `relabel`)
-   * - 進行中、一時停止: ラベルの時刻だけを書き換える。同じ付け直しが、実行の後に、また効かないようにするため。同意は、書き換えない
+   * - 進行中、一時停止: ラベルの時刻を書き換え、付け直しを受けたことと、同意する先頭のコミットを残す。同意は、書き換えない。実行の後に、`startPendingRelabels` が再レビューを始める
    * - 完了、削除した項目、項目を完全に消した後: 新しい項目(`replacement`)を足し、記録を新しい項目に結び直す。前の項目の実行と結果は、前の項目に残る
    * 新しい項目が要るのに `replacement` がなければ、何も書かずに `needs_replacement` を返す。
    * 状態の確かめと書き込みは、1つのトランザクションで行う。
@@ -164,6 +172,25 @@ export interface PullRequestIntakeStore {
       readonly replacement: NewWorkItem | null;
     },
   ): RelabelOutcome;
+
+  /**
+   * 実行が進んでいる間に受けた、ラベルの付け直しを、結果が出た項目から始める。
+   *
+   * 次のすべてを満たす項目の、再レビューを始める(`relabel` が確認待ちの項目にするのと同じ)。
+   * - 付け直しを受けて、まだ始めていない(`touched` で残した)
+   * - 状態が、確認待ちである。実行が終わっていない項目は、待つ
+   * - 削除の印がない
+   * - PR のリポジトリが、今も、生きているプロダクトに登録されている。GitHub の ID で見分ける
+   * 項目を待機中に戻し(履歴の理由は `rereview`、きっかけは `relabel`)、残しておいた先頭のコミットを、同意した先頭にする。
+   * まだ結んでいない、数えた返信は、数えなかったことにする。
+   * 読み出しと書き込みは、1つのトランザクションで行う。
+   *
+   * @param at 決めた時刻。履歴に書く。
+   * @returns 再レビューを始めた項目の PR のリポジトリと番号。ログに出す。
+   */
+  startPendingRelabels(
+    at: Date,
+  ): readonly { readonly repository: string; readonly number: number }[];
 
   /**
    * 結果が出た、PR から足したレビューの項目を返す。

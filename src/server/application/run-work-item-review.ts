@@ -71,6 +71,7 @@ const SETUP_FAILED_REASON =
  * レビューの実行を準備する。
  *
  * 次の順に行う。
+ * 0. 項目の PR の記録を読む。記録が別の項目に結び直されていれば(ラベルの付け直しで新しい項目ができた)、`setup_failed` にする。同じ PR を、2つの項目がレビューしないため
  * 1. 複製を最新にし、既定のブランチの先頭を決める。指示と拡張と設定は、PR の先頭ではなく、この先頭から読む。PR を書いた人が、指示を差し替えられないため
  * 2. PR の今の姿を読み直す。閉じられたか、マージされていれば、実行を失敗にせず、作業項目を中止にする(履歴の理由は `pr_closed`)。結果が出たレビューの実行がすでにある項目は、完了にする(理由は `pr_merged` か `pr_closed`)。読めなければ `setup_failed`
  *    読み直した答えから、方式(`judgeReviewMode`)を決める。足したときの記録では決めない。ただし、ラベルを付けたときの先頭から動いた PR は、読むだけにする
@@ -99,6 +100,12 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     throw new RunFailure(
       "setup_failed",
       "the review item has no pull request to review",
+    );
+  }
+  if (location.superseded) {
+    throw new RunFailure(
+      "setup_failed",
+      `a newer review item reviews the pull request ${location.repository}#${location.number}`,
     );
   }
   // 再レビューのきっかけと、きっかけになった返信は、記録を書く前に読む。記録を書くと、返信が記録に結ばれる。

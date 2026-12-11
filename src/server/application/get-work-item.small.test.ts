@@ -333,6 +333,7 @@ const PULL_REQUEST: PullRequestTarget = {
   number: 31,
   url: "https://github.com/acme/blog/pull/31",
   headShaAtLabel: "a".repeat(40),
+  superseded: false,
 };
 
 describe("createGetWorkItem", () => {

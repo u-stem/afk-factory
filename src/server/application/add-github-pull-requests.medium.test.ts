@@ -1434,11 +1434,11 @@ describe("the consent of a pull request", () => {
 
       expect([
         headsAtLabel(),
-        logs.filter((l) => l.includes("consent")),
+        logs.filter((l) => l.includes("Kept the new label")),
       ]).toEqual([
         [["PR_31", HEAD]],
         [
-          "Did not renew the consent of the pull request acme/blog#31: its review is running",
+          "Kept the new label of the pull request acme/blog#31: its review is running, and a re-review starts after it",
         ],
       ]);
     },
@@ -1454,6 +1454,51 @@ describe("the consent of a pull request", () => {
     expect(
       db.values(sql`SELECT triggered_at FROM github_pull_requests`),
     ).toEqual([[at(12).getTime()]]);
+  });
+
+  test("starts a re-review after the review that was running reports", async () => {
+    await first();
+    db.run(sql`UPDATE work_items SET status = 'running'`);
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+    const again = labeledAgain();
+    await again();
+    db.run(sql`UPDATE work_items SET status = 'reported'`);
+    mayStart = 0;
+    logs.length = 0;
+
+    await again();
+
+    expect({
+      status: db.values(sql`SELECT status FROM work_items`),
+      head: headsAtLabel(),
+      trigger: db.values(
+        sql`SELECT rereview_trigger FROM github_pull_requests`,
+      ),
+      mayStart,
+      logs,
+    }).toEqual({
+      status: [["todo"]],
+      head: [["PR_31", "b".repeat(40)]],
+      trigger: [["relabel"]],
+      mayStart: 1,
+      logs: [
+        "Started a re-review of the pull request acme/blog#31: the label was added again while its review was running",
+      ],
+    });
+  });
+
+  test("does not start the re-review while the review is still running", async () => {
+    await first();
+    db.run(sql`UPDATE work_items SET status = 'running'`);
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+    const again = labeledAgain();
+    await again();
+
+    await again();
+
+    expect(db.values(sql`SELECT status FROM work_items`)).toEqual([
+      ["running"],
+    ]);
   });
 
   test("starts a re-review when the label is applied again to a reported item", async () => {

@@ -46,7 +46,7 @@ const REVIEW_KINDS = [REVIEW_KIND];
  * ラベルを付けた GitHub の PR を、レビューの作業項目として足すユースケースを作る。
  *
  * 1回分の流れは、次のとおりである。
- * 1. 設定で PR のレビューが切れていれば、GitHub に問い合わせずに終える
+ * 1. 設定で PR のレビューが切れていれば、GitHub に問い合わせずに終える。入っていれば、実行が進んでいる間に付け直されたラベルを、実行が終わった項目から、再レビューにする(`startPendingRelabels`)
  * 2. 生きているプロダクトの、登録したリポジトリと使うラベルから、読む組を決める(`issueRoutes`)。どのプロダクトにも登録していないリポジトリは、読まない
  *    接頭辞が決まりを外れているプロダクトは、飛ばして記録する。ほかのプロダクトは止めない
  * 3. リポジトリごとに、使うラベルを1つずつ読む。読めなければ、そのリポジトリを飛ばして記録する。回数の上限に当たったときは、残りのリポジトリも、この回は読まない
@@ -63,7 +63,7 @@ const REVIEW_KINDS = [REVIEW_KIND];
  * 作業項目にした PR は、信頼できたラベルが記録より新しいときに、項目の状態に合わせて扱う(`relabel`)。
  * - 待機中、保留、失敗、中止の項目は、同意を書き換える
  * - 確認待ちの項目は、同意を書き換え、待機中に戻して、再レビューを始める
- * - 進行中と一時停止の項目は、ラベルの時刻だけを書き換える
+ * - 進行中と一時停止の項目は、同意を書き換えず、付け直しを残す。実行が終わって確認待ちになった項目は、次の回の初めに、再レビューを始める(`startPendingRelabels`)
  * - 完了した項目と、削除した項目は、新しい項目を足す。このときも、足せる数の上限(`REVIEW_OPEN_ITEM_LIMIT`)を数える
  * 足した作業項目は、待機中で、種別はレビューにし、入口は `github_pull_request` にする。
  * 足せるラベルを使うプロダクトが、1つに決まるときは、そのプロダクトとリポジトリにする。
@@ -192,7 +192,7 @@ export function createAddGithubPullRequests(deps: {
     if (outcome === "touched") {
       note(
         key,
-        `Did not renew the consent of the pull request ${where}: its review is running`,
+        `Kept the new label of the pull request ${where}: its review is running, and a re-review starts after it`,
       );
       return "none";
     }
@@ -425,6 +425,14 @@ export function createAddGithubPullRequests(deps: {
 
   return async () => {
     if (!enabled()) return;
+    // 実行が進んでいる間に受けた付け直しは、実行が終わった項目から、再レビューを始める。
+    const resumed = deps.store.startPendingRelabels(deps.clock.now());
+    for (const { repository, number } of resumed) {
+      deps.log(
+        `Started a re-review of the pull request ${repository}#${number}: the label was added again while its review was running`,
+      );
+    }
+    if (resumed.length > 0) deps.onMayStart();
     const { products, unreadable } = deps.products.listIntakeProducts();
     for (const product of unreadable) {
       note(
