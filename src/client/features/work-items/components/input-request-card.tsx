@@ -17,6 +17,7 @@ import type {
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
+import { CompleteNoChangeButton } from "@/client/features/work-items/components/complete-no-change-button";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import { useInputRequestForm } from "@/client/features/work-items/hooks/use-input-request-form";
 import { answeredText } from "@/client/features/work-items/lib/input-request";
@@ -196,12 +197,26 @@ function NoteForm({ itemId, stop }: { itemId: string; stop: InputRequest }) {
         <div className="min-w-0 flex-1 text-sm max-sm:basis-full">
           <FormAlert message={errors.form} failures={form.failures} />
         </div>
-        <SaveButton
-          label="続ける"
-          pendingText="送信中"
-          saving={form.saving}
-          pending={form.pending}
-        />
+        {/* 2つのボタンは、狭い幅で折り返しても、右に寄せたまま、順を保つ。「続ける」の位置は、左のボタンの出入りで動かない。 */}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {stop.completable && (
+            <CompleteNoChangeButton
+              busy={form.busy}
+              completing={form.completing}
+              pending={form.completePending}
+              onComplete={() => {
+                void form.complete();
+              }}
+            />
+          )}
+          <SaveButton
+            label="続ける"
+            pendingText="送信中"
+            saving={form.saving}
+            pending={form.pending}
+            disabled={form.completing}
+          />
+        </div>
       </div>
     </form>
   );

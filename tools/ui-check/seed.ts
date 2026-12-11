@@ -206,6 +206,9 @@ export const ISSUE_WORK_ITEMS = {
  * - `failed`: store-api で、偽の claude が結果を出さずに終わり、`agent_error` で失敗する(検証の失敗は入力待ちになるので、この項目では使わない)
  * - `awaitingInput`: store-api で、検証が通らず、偽の claude の最後の文が問いになる。入力待ちで止まる。
  *   ほかの項目の番号を動かさないよう、最後に足す(`conflict` の次)
+ * - `unchangedStop`: store-api で、偽の claude が何もコミットせず、変更は要らないと結論する。手つかずのまま入力待ちで止まり、カードに「変更不要で完了にする」が出る。
+ *   ほかの項目の番号を動かさないよう、最後に足す(レビューの項目の次)
+ * - `noChangeDone`: `unchangedStop` と同じ止まり方をし、流し方(`flow.ts`)が、変更不要で完了にする。知らせの帯の完了の理由を撮る
  * - `missingConfig`: store-docs に設定のファイルがなく、「.afk-factory/config.json がありません」の印が付く
  * - `setup`: store-site の初期設定。偽の claude が設定のファイルを足し、PR まで進んで確認待ちになる。普通の項目と同じ実行のタブを撮る
  * - `invalidConfig`: store-search の設定のファイルの形が正しくなく、着手できない印と、誤りの場所の並びが付く
@@ -379,6 +382,20 @@ export const STORE_WORK_ITEMS = {
     product: STORE_PRODUCT,
     repository: "acme/store-api",
     description: STOP_ITEMS.awaitingInput.description,
+  },
+  unchangedStop: {
+    title: STOP_ITEMS.unchangedStop.title,
+    kind: "bug",
+    product: STORE_PRODUCT,
+    repository: "acme/store-api",
+    description: STOP_ITEMS.unchangedStop.description,
+  },
+  noChangeDone: {
+    title: STOP_ITEMS.noChangeDone.title,
+    kind: "bug",
+    product: STORE_PRODUCT,
+    repository: "acme/store-api",
+    description: STOP_ITEMS.noChangeDone.description,
   },
 } as const satisfies Record<string, SeedWorkItem>;
 

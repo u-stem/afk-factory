@@ -13,6 +13,7 @@ import {
 } from "@/cli/commands/change-request";
 import { checkCommand } from "@/cli/commands/check";
 import { closeAndRetryCommand } from "@/cli/commands/close-and-retry";
+import { completeNoChangeCommand } from "@/cli/commands/complete-no-change";
 import { createCompletionCommand } from "@/cli/commands/completion";
 import { confirmCommand } from "@/cli/commands/confirm";
 import { continueCommand } from "@/cli/commands/continue";
@@ -45,6 +46,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   closeAndRetryCommand,
   confirmCommand,
   continueCommand,
+  completeNoChangeCommand,
   deleteCommand,
   restoreCommand,
   statusCommand,

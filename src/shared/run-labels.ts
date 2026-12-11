@@ -359,6 +359,46 @@ export type CancelReasonField = {
 };
 
 /**
+ * 入力待ちから「変更不要で完了にする」で完了にした項目の、理由の文。
+ * 詳細の知らせの帯(`doneReasonText`)と、`afkctl show` の「状態」の下に出す。
+ */
+export const NO_CHANGE_DONE_TEXT = "変更不要として完了にしました。";
+
+/**
+ * 変更不要で完了にした項目が、元の Issue から足したものであるときに、理由の文へ添える文。
+ * ファクトリーは Issue を閉じないので、人が閉じるまで開いたままであることを伝える。
+ */
+export const ISSUE_LEFT_OPEN_TEXT = "元の Issue は開いたままです。";
+
+/**
+ * 完了の項目の、人の選びが決めた理由。詳細の API が返す(`doneReason`)。一覧の行は持たない。
+ * `no_change_needed` は、入力待ちから、変更不要で完了にしたこと。ほかの完了(PR のマージ、調査の確認)と、完了でない項目は、null か省く。
+ */
+export type DoneReasonField = {
+  readonly doneReason?: "no_change_needed" | null | undefined;
+};
+
+/**
+ * 変更不要で完了にした項目の、理由の文を決める。詳細の知らせの帯と、`afkctl show` の「状態」の下に出す。
+ *
+ * 元が GitHub の Issue なら、「元の Issue は開いたままです。」を添える。ファクトリーは Issue を閉じない。
+ * 進まない理由ではないので、`stallReasonText` には入れない。一覧の行と、人の出番を決める `hasStallReason` に、完了の項目を当てないため。
+ *
+ * @param item 作業項目の状態、元の入口、完了の理由。
+ * @returns 理由の文。変更不要で完了にした項目でなければ undefined。
+ */
+export function doneReasonText(
+  item: Pick<WorkItemSummary, "status" | "source"> & DoneReasonField,
+): string | undefined {
+  if (item.status !== "done" || item.doneReason !== "no_change_needed") {
+    return undefined;
+  }
+  return item.source === "github_issue"
+    ? `${NO_CHANGE_DONE_TEXT}${ISSUE_LEFT_OPEN_TEXT}`
+    : NO_CHANGE_DONE_TEXT;
+}
+
+/**
  * 項目が進まない理由の文を決める。一覧の行の2行目と、詳細の知らせの帯に出す。
  *
  * 失敗は失敗の理由、入力待ちは止まった実行の失敗の種類、待機中は着手できない理由、一時停止は一時停止の理由である。

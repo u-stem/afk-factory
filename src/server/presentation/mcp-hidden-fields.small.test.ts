@@ -123,6 +123,7 @@ const DETAIL: WorkItemDetail = {
   issue: null,
   pullRequest: null,
   cancelReason: null,
+  doneReason: null,
   changeRequest: null,
   status: "todo",
   position: 0,
@@ -214,6 +215,8 @@ const CASES: readonly Case[] = [
         "The link to the pull request that the review item came from, for the screen and afkctl; the caller reads source to tell that an item came from a pull request.",
       cancelReason:
         "Why the factory canceled the item, for the screen and afkctl; the caller reads the status of the item.",
+      doneReason:
+        "Why the item was completed without a change, for the screen and afkctl; the MCP entry has no complete operation (docs/development/entries.md).",
     },
   },
   {

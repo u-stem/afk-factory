@@ -290,3 +290,45 @@ export function continueConflictOf(body: unknown): ContinueConflict {
     ? "input_request_changed"
     : "not_continuable";
 }
+
+/**
+ * 入力待ちの項目を、変更不要で完了にする操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
+ *
+ * - `not_completable`: 今の状態では完了にできない(入力待ちでない、もう答えた、作業のフォルダがない、作業のフォルダを読めない)
+ * - `input_request_changed`: 画面が見せた止まりと、項目の今の止まりが違う。見ていない止まりを、完了にしないための印である
+ * - `work_changed`: 作業のフォルダに、エージェントの変更が残っている。変更を捨てるときは「中止」、生かすときは「続ける」である
+ */
+export const COMPLETE_NO_CHANGE_CONFLICT_TEXTS = {
+  not_completable: "この項目は今、変更不要で完了にできません。",
+  input_request_changed: CONTINUE_CONFLICT_TEXTS.input_request_changed,
+  work_changed:
+    "作業のフォルダに、エージェントの変更が残っています。変更を捨てるときは「中止」を選んでください。",
+} as const;
+
+/** 入力待ちの項目を、変更不要で完了にする操作が、断られた理由。 */
+export type CompleteNoChangeConflict =
+  keyof typeof COMPLETE_NO_CHANGE_CONFLICT_TEXTS;
+
+/**
+ * 入力待ちの項目を、変更不要で完了にする操作の 409 の本文から、断られた理由を読む。
+ *
+ * 知らない理由と、読めない本文は、`not_completable` として扱う。画面は読み直すので、今の状態が出る。
+ *
+ * @param body 409 の本文を JSON として読んだ値。信頼しない値として扱う。
+ * @returns 断られた理由。
+ */
+export function completeNoChangeConflictOf(
+  body: unknown,
+): CompleteNoChangeConflict {
+  if (typeof body !== "object" || body === null || !("reason" in body)) {
+    return "not_completable";
+  }
+  switch (body.reason) {
+    case "input_request_changed":
+      return "input_request_changed";
+    case "work_changed":
+      return "work_changed";
+    default:
+      return "not_completable";
+  }
+}

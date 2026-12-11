@@ -11,10 +11,13 @@ import type {
 import { CI_PAUSE_TEXTS } from "@/shared/run-failure-text";
 import {
   confidenceLabelText,
+  doneReasonText,
   FAILURE_LABELS,
   hasStallReason,
   isRevisionRun,
   ISSUE_CLOSED_CANCEL_TEXT,
+  ISSUE_LEFT_OPEN_TEXT,
+  NO_CHANGE_DONE_TEXT,
   phaseText,
   PR_CLOSED_CANCEL_TEXT,
   progressNoteOf,
@@ -960,6 +963,49 @@ describe("the reason of an item that the factory canceled", () => {
         NOW_MS,
       ),
     ).toEqual({ kind: "text", text: "Issue が閉じられたので、中止しました。" });
+  });
+});
+
+describe("doneReasonText", () => {
+  test("tells that a person completed the item without a change", () => {
+    expect(
+      doneReasonText({
+        status: "done",
+        source: "ui",
+        doneReason: "no_change_needed",
+      }),
+    ).toBe("変更不要として完了にしました。");
+  });
+
+  test("adds that the Issue stays open for an item from an Issue", () => {
+    expect(
+      doneReasonText({
+        status: "done",
+        source: "github_issue",
+        doneReason: "no_change_needed",
+      }),
+    ).toBe("変更不要として完了にしました。元の Issue は開いたままです。");
+  });
+
+  test("is made of the shared texts", () => {
+    expect([NO_CHANGE_DONE_TEXT, ISSUE_LEFT_OPEN_TEXT]).toEqual([
+      "変更不要として完了にしました。",
+      "元の Issue は開いたままです。",
+    ]);
+  });
+
+  test.each([
+    ["a done item without a reason", "done", null],
+    ["a done item that has no reason field", "done", undefined],
+    ["an item that is not done", "canceled", "no_change_needed"],
+  ] as const)("tells nothing for %s", (_case, status, doneReason) => {
+    expect(
+      doneReasonText({ status, source: "ui", doneReason }),
+    ).toBeUndefined();
+  });
+
+  test("is not given to the band of the reasons that stop an item", () => {
+    expect(stallBandTextOf(item("done"), NOW_MS)).toBeUndefined();
   });
 });
 

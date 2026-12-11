@@ -4,9 +4,12 @@ import {
   INPUT_REQUEST_LIMITS,
   inputOutcome,
   inputState,
+  isUntouchedWork,
+  judgeComplete,
   judgeContinue,
   toAgentMessage,
   validateInputNote,
+  wasUntouchedAtStop,
 } from "@/server/domain/input-request";
 import { DESCRIPTION_MAX_LENGTH } from "@/server/domain/work-item";
 
@@ -227,5 +230,118 @@ describe("inputOutcome", () => {
         closedAt: new Date(1),
       }),
     ).toBe("closed");
+  });
+});
+
+describe("judgeComplete", () => {
+  const OPEN = { id: "input-1", answeredAt: null };
+
+  test("lets a person complete the open stop that the screen showed", () => {
+    expect(
+      judgeComplete({
+        status: "awaiting_input",
+        requestId: "input-1",
+        open: OPEN,
+      }),
+    ).toBe("ok");
+  });
+
+  test.each([
+    ["an item that does not wait for input", "running", OPEN],
+    ["an item that has no open stop", "awaiting_input", undefined],
+    [
+      "a stop that was already answered",
+      "awaiting_input",
+      { id: "input-1", answeredAt: new Date(0) },
+    ],
+  ] as const)("refuses %s", (_case, status, open) => {
+    expect(judgeComplete({ status, requestId: "input-1", open })).toBe(
+      "not_completable",
+    );
+  });
+
+  test("tells that the stop the screen showed is not the open one any more", () => {
+    expect(
+      judgeComplete({
+        status: "awaiting_input",
+        requestId: "input-0",
+        open: OPEN,
+      }),
+    ).toBe("input_request_changed");
+  });
+});
+
+describe("isUntouchedWork", () => {
+  const START = "a".repeat(40);
+
+  test("accepts a branch that stays at the start commit with no change", () => {
+    expect(isUntouchedWork({ head: START, startSha: START, clean: true })).toBe(
+      true,
+    );
+  });
+
+  test("refuses a branch that moved from the start commit", () => {
+    expect(
+      isUntouchedWork({ head: "b".repeat(40), startSha: START, clean: true }),
+    ).toBe(false);
+  });
+
+  test("refuses a work tree with a change that is not committed", () => {
+    expect(
+      isUntouchedWork({ head: START, startSha: START, clean: false }),
+    ).toBe(false);
+  });
+
+  test("refuses a branch that is gone", () => {
+    expect(
+      isUntouchedWork({ head: undefined, startSha: START, clean: true }),
+    ).toBe(false);
+  });
+});
+
+describe("wasUntouchedAtStop", () => {
+  const START = "a".repeat(40);
+  const NONE = { paths: [], omitted: 0 };
+
+  test("accepts facts of a branch at the start commit with no change", () => {
+    expect(
+      wasUntouchedAtStop({ headSha: START, uncommitted: NONE }, START),
+    ).toBe(true);
+  });
+
+  test.each([
+    ["facts that could not be read", null, START],
+    [
+      "a start commit that is not decided",
+      { headSha: START, uncommitted: NONE },
+      null,
+    ],
+    [
+      "a head that could not be read",
+      { headSha: null, uncommitted: NONE },
+      START,
+    ],
+    [
+      "a head that moved",
+      { headSha: "b".repeat(40), uncommitted: NONE },
+      START,
+    ],
+    [
+      "uncommitted changes that could not be read",
+      { headSha: START, uncommitted: null },
+      START,
+    ],
+    [
+      "an uncommitted path",
+      { headSha: START, uncommitted: { paths: ["a.ts"], omitted: 0 } },
+      START,
+    ],
+    [
+      "uncommitted paths that were omitted",
+      { headSha: START, uncommitted: { paths: [], omitted: 3 } },
+      START,
+    ],
+  ] as const)("refuses %s", (_case, facts, startSha) => {
+    expect(wasUntouchedAtStop(facts, startSha)).toBe(false);
   });
 });

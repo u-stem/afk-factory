@@ -28,6 +28,7 @@ import { createClearProductExtension } from "@/server/application/clear-product-
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
+import { createCompleteNoChange } from "@/server/application/complete-no-change";
 import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
 import { createContinueWorkItem } from "@/server/application/continue-work-item";
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
@@ -1141,6 +1142,15 @@ const apiUseCases: ApiUseCases = {
     dirs,
     clock: systemClock,
     onMayStart: startSoon,
+  }),
+  // 人が選んだときだけ、手つかずで止まった入力待ちの項目を、変更不要で完了にする。MCP の入口には渡さない。
+  completeNoChange: createCompleteNoChange({
+    workItems: repository,
+    runs: runRepository,
+    inputRequests: inputRequestRepository,
+    git,
+    dirs,
+    clock: systemClock,
   }),
   holdWorkItem: createHoldWorkItem({
     workItems: repository,

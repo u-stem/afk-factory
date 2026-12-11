@@ -11,6 +11,7 @@ import {
   AWAITING_INPUT_RUNS_PATH,
   FAILED_RUNS_PATH,
   INVESTIGATION_RESULT_PATH,
+  NO_CHANGE_DONE_RUNS_PATH,
   PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
   REVIEW_ITEM_PATH,
@@ -19,6 +20,7 @@ import {
   REVISION_RUNS_PATH,
   type Scenario,
   scenarioName,
+  UNCHANGED_STOP_RUNS_PATH,
 } from "./scenarios";
 
 /** 残す画像の置き場。リポジトリのルートからのパス。 */
@@ -118,6 +120,20 @@ export const DOC_IMAGES: readonly DocImage[] = [
   {
     name: "detail-input-request",
     path: AWAITING_INPUT_RUNS_PATH,
+    theme: "light",
+    accent: "blue",
+    width: 1280,
+  },
+  {
+    name: "detail-input-request-unchanged",
+    path: UNCHANGED_STOP_RUNS_PATH,
+    theme: "light",
+    accent: "blue",
+    width: 1280,
+  },
+  {
+    name: "detail-done-no-change",
+    path: NO_CHANGE_DONE_RUNS_PATH,
     theme: "light",
     accent: "blue",
     width: 1280,

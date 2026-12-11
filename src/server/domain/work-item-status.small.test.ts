@@ -22,6 +22,7 @@ const ALLOWED: readonly [WorkItemStatus, WorkItemStatus][] = [
   ["awaiting_input", "running"],
   ["awaiting_input", "todo"],
   ["awaiting_input", "canceled"],
+  ["awaiting_input", "done"],
   ["paused", "running"],
   ["paused", "canceled"],
   ["paused", "in_review"],
@@ -68,7 +69,6 @@ describe("canTransition", () => {
     ["awaiting_input", "in_review"],
     ["awaiting_input", "failed"],
     ["awaiting_input", "paused"],
-    ["awaiting_input", "done"],
     ["awaiting_input", "reported"],
     ["awaiting_input", "on_hold"],
     ["todo", "awaiting_input"],
@@ -85,6 +85,7 @@ describe("isStatusChangeReason", () => {
     ["a failure kind", "checks_failed"],
     ["the reason of a person giving input", "input_given"],
     ["the reason of a cancel", "cancel"],
+    ["the reason of completing without a change", "no_change_needed"],
   ])("accepts %s", (_case, value) => {
     expect(isStatusChangeReason(value)).toBe(true);
   });

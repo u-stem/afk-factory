@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import {
   answeredText,
+  COMPLETE_NO_CHANGE_RELOAD_FAILURE_ERRORS,
+  completeNoChangeFailureOf,
   CONTINUATION_MARK,
   CONTINUE_RELOAD_FAILURE_ERRORS,
   continueFailureOf,
@@ -254,5 +256,61 @@ describe("startingInputNote", () => {
     });
 
     expect(keys).toEqual([inputNoteDraftKey("item-7")]);
+  });
+});
+
+describe("completeNoChangeFailureOf", () => {
+  test.each([
+    ["not_completable", "この項目は今、変更不要で完了にできません。"],
+    [
+      "input_request_changed",
+      "入力待ちの中身が変わりました。もう一度確かめてください。",
+    ],
+    [
+      "work_changed",
+      "作業のフォルダに、エージェントの変更が残っています。変更を捨てるときは「中止」を選んでください。",
+    ],
+  ] as const)(
+    "reads again and tells why the item cannot be completed (%s)",
+    (conflict, text) => {
+      expect(
+        completeNoChangeFailureOf({ ok: false, reason: "conflict", conflict }),
+      ).toEqual({
+        errors: { fields: {}, form: undefined },
+        notice: text,
+        reload: true,
+      });
+    },
+  );
+
+  test("reads again and tells that the item cannot be completed when it is gone", () => {
+    expect(
+      completeNoChangeFailureOf({ ok: false, reason: "not_found" }),
+    ).toEqual({
+      errors: { fields: {}, form: undefined },
+      notice: "この項目は今、変更不要で完了にできません。",
+      reload: true,
+    });
+  });
+
+  test.each(["network", "server"] as const)(
+    "puts a failure of the connection near the button (%s)",
+    (reason) => {
+      const failure = completeNoChangeFailureOf({ ok: false, reason });
+
+      expect([failure.notice, failure.reload, failure.errors.form]).toEqual([
+        undefined,
+        false,
+        expect.any(String),
+      ]);
+    },
+  );
+});
+
+describe("COMPLETE_NO_CHANGE_RELOAD_FAILURE_ERRORS", () => {
+  test("does not ask to try again, because a second request cannot go through", () => {
+    expect(COMPLETE_NO_CHANGE_RELOAD_FAILURE_ERRORS.form).not.toContain(
+      "もう一度",
+    );
   });
 });

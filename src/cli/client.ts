@@ -8,6 +8,8 @@ import {
   type CloseAndRetryConflict,
   closeAndRetryConflictOf,
   closeFailureCodeOf,
+  type CompleteNoChangeConflict,
+  completeNoChangeConflictOf,
   type ConfirmConflict,
   confirmConflictOf,
   type ContinueConflict,
@@ -138,6 +140,12 @@ type ContinueResult =
   | { readonly kind: "invalid"; readonly errors: FieldErrors }
   | { readonly kind: "conflict"; readonly reason: ContinueConflict };
 
+/** 入力待ちの項目を、変更不要で完了にした結果。`conflict` の `reason` で、今は完了にできないか、見せた止まりから変わっていたか、作業のフォルダに変更が残っているかが分かる。 */
+type CompleteNoChangeResult =
+  | { readonly kind: "ok" }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "conflict"; readonly reason: CompleteNoChangeConflict };
+
 /**
  * CLI が使える操作。サーバーの API のうち、CLI に出すものだけを並べる。
  *
@@ -189,6 +197,11 @@ export type AfkApi = {
     inputRequestId: string,
     note: string,
   ) => Promise<ContinueResult>;
+  /** 手つかずで止まった入力待ちの項目を、変更不要で完了にする。人が見た止まりの ID は必須。 */
+  readonly completeNoChange: (
+    id: string,
+    inputRequestId: string,
+  ) => Promise<CompleteNoChangeResult>;
   /** 並んでいる修正依頼を取り下げる。 */
   readonly withdrawChangeRequest: (id: string) => Promise<WithdrawResult>;
   readonly listProducts: () => Promise<readonly Product[]>;
@@ -593,6 +606,24 @@ export function createClient(
       if (response.status === 409) {
         const body = await readJson(() => response.json(), status);
         return { kind: "conflict", reason: continueConflictOf(body) };
+      }
+      throw unexpected(status, base);
+    },
+    async completeNoChange(id, inputRequestId) {
+      const response = await send(
+        (options) =>
+          items[":id"]["complete-no-change"].$post(
+            { param: { id }, json: { inputRequestId } },
+            options,
+          ),
+        timeouts.write,
+      );
+      const status: number = response.status;
+      if (response.status === 204) return { kind: "ok" };
+      if (response.status === 404) return { kind: "not_found" };
+      if (response.status === 409) {
+        const body = await readJson(() => response.json(), status);
+        return { kind: "conflict", reason: completeNoChangeConflictOf(body) };
       }
       throw unexpected(status, base);
     },

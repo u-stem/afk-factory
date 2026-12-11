@@ -35,7 +35,11 @@ import {
   reviewItemTitleOf,
   reviewOutputFor,
 } from "./review-fixtures";
-import { AWAITING_INPUT_QUESTION, STOP_ITEMS } from "./stop-fixtures";
+import {
+  AWAITING_INPUT_QUESTION,
+  NO_CHANGE_CONCLUSIONS,
+  STOP_ITEMS,
+} from "./stop-fixtures";
 
 // 値を1つ取る引数。`claude-runner.ts` の `claudeArgs` が渡すものと、`--agents`。値をいくつも取る引数は、下の `VARIADIC_FLAGS`。
 const VALUE_FLAGS = new Set([
@@ -622,6 +626,16 @@ export function askedQuestion(title: string | null): string | null {
 }
 
 /**
+ * 実装の実行が、変更は要らないと結論する題の、最後に書く文を答える。この題の実行は、何もコミットしない。
+ *
+ * @param title 作業項目の題。分からなければ null。
+ * @returns 結論を書く題なら、その文。ほかは null。
+ */
+export function noChangeConclusion(title: string | null): string | null {
+  return title === null ? null : (NO_CHANGE_CONCLUSIONS[title] ?? null);
+}
+
+/**
  * 修正依頼の答えを作る。形は `infrastructure/agent/entry-replies.ts` の JSON Schema に合わせる。
  *
  * @param prompt 答えの頼みの文。中身の数を読む。読めなければ 1 件とみなす。
@@ -888,7 +902,12 @@ async function main(): Promise<void> {
       // 何もしない。
     } else if (mode === "workflow") await commitWorkflow(session.title);
     else if (mode === "setup") await commitSetup(session.title);
-    else if (!commitsNothing(session.replyKinds)) await commit(session.title);
+    else if (
+      !commitsNothing(session.replyKinds) &&
+      noChangeConclusion(session.title) === null
+    ) {
+      await commit(session.title);
+    }
   }
   // 調査の報告を頼む呼び出しは、見本の報告で答える。形のない報告の題には、平文だけを返す。
   const investigation =
@@ -904,7 +923,9 @@ async function main(): Promise<void> {
         (isInvestigationPrompt(call.prompt)
           ? investigationWorkText(session.title)
           : // 問いを書く題は、どの呼び出しも最後の文が問いになる。直しの呼び出しの後にも、問いが最後の文として残るようにするため。
-            (askedQuestion(session.title) ?? "Done.")),
+            (askedQuestion(session.title) ??
+            noChangeConclusion(session.title) ??
+            "Done.")),
       structuredOutput:
         investigation !== undefined
           ? investigation.structuredOutput
