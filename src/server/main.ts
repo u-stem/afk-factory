@@ -361,8 +361,9 @@ function logError(message: string, error: unknown): void {
 // ログインのフォルダは作らない。利用者が `claude auth login` で作る。
 const dirs = resolveFactoryDirs(process.env, REPOSITORY_ROOT, homedir());
 ensureFactoryDirs(dirs);
-// 前のサーバーが、登録の前の確かめの途中で落ちると、使い捨ての場所が残る。起動のときに空にする。
-await clearScratchSpaces(dirs.scratch);
+// 前のサーバーが、登録の前の確かめの途中で落ちると、使い捨ての場所が残る。起動のときに、古い残りだけを消す。
+// 開発のサーバーは置き場を分け合うので、新しいものと、確かめのものでないものには触れない。
+await clearScratchSpaces(dirs.scratch, systemClock.now());
 
 const runRepository = finishedRuns.trackRuns(rawRunRepository);
 const runCleanupRepository = createSqliteRunCleanupRepository(db);

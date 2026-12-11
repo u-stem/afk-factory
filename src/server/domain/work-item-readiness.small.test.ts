@@ -4,6 +4,7 @@ import {
   factoryReadinessItems,
   isReady,
   READINESS_LIMITS,
+  READINESS_SCRATCH_STALE_MS,
   type WorkItemReadiness,
 } from "@/server/domain/work-item-readiness";
 
@@ -86,5 +87,14 @@ describe("READINESS_LIMITS", () => {
     expect([READINESS_LIMITS.timeoutMs, READINESS_LIMITS.budgetUsd]).toEqual([
       90_000, 0.5,
     ]);
+  });
+});
+
+describe("READINESS_SCRATCH_STALE_MS", () => {
+  test("is far above the time that a running check can take", () => {
+    // 時間の上限と、ログインの読み出し(10 秒)を足した値の、5倍以上である。
+    expect(READINESS_SCRATCH_STALE_MS).toBeGreaterThanOrEqual(
+      (READINESS_LIMITS.timeoutMs + 10_000) * 5,
+    );
   });
 });
