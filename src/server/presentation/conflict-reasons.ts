@@ -27,6 +27,8 @@ export const CONFLICT_REASONS = [
   "run_changed",
   "not_continuable",
   "input_request_changed",
+  "not_completable",
+  "work_changed",
   "readiness_in_progress",
   "conflict",
 ] as const;

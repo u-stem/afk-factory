@@ -1,13 +1,19 @@
 import { z } from "zod";
 
-import type { ContinueResult } from "@/client/features/work-items/api/work-items-api";
+import type {
+  CompleteNoChangeResult,
+  ContinueResult,
+} from "@/client/features/work-items/api/work-items-api";
 import {
   connectionFailureMessage,
   type FormErrors as SharedFormErrors,
   groupFieldErrors,
   NO_ERRORS,
 } from "@/client/lib/form-errors";
-import { CONTINUE_CONFLICT_TEXTS } from "@/shared/action-conflict-text";
+import {
+  COMPLETE_NO_CHANGE_CONFLICT_TEXTS,
+  CONTINUE_CONFLICT_TEXTS,
+} from "@/shared/action-conflict-text";
 import { describeFieldError } from "@/shared/field-error-text";
 
 /** 入力待ちのカードで、エラーを結ぶ欄の名前。欄は、補足だけである。 */
@@ -211,6 +217,58 @@ export function continueFailureOf(
       return {
         errors: NO_ERRORS,
         notice: CONTINUE_CONFLICT_TEXTS.not_continuable,
+        reload: true,
+      };
+    case "network":
+    case "server":
+      return {
+        errors: {
+          ...NO_ERRORS,
+          form: connectionFailureMessage(failure.reason),
+        },
+        notice: undefined,
+        reload: false,
+      };
+  }
+}
+
+/**
+ * 変更不要で完了にする操作は受け付けられたが、画面を読み直せなかったときに、ボタンの近くに出すエラー。
+ *
+ * 「もう一度お試しください」とは言わない。もう一度押すと、完了にする操作は重ねて通らず、食い違いになるため。
+ */
+export const COMPLETE_NO_CHANGE_RELOAD_FAILURE_ERRORS: InputFormErrors = {
+  ...NO_ERRORS,
+  form: "完了にする操作は受け付けました。画面を読み直せなかったので、ページを開き直してください。",
+};
+
+/**
+ * 変更不要で完了にする操作の失敗を、画面の扱いにする。
+ *
+ * - 今の状態では完了にできなかったとき(作業のフォルダに変更が残っているときを含む)と、項目がないときは、読み直してから、エラーのトーストで知らせる(`notice`)。文は `afkctl` と同じ
+ * - 通信やサーバーの失敗は、ボタンの近くに出す。読み直さない。もう一度押せば通りうるため
+ *
+ * @param failure 変更不要で完了にする操作の結果のうち、失敗のもの。
+ * @returns 出すエラーと、トーストの文、読み直すか。
+ */
+export function completeNoChangeFailureOf(
+  failure: Exclude<CompleteNoChangeResult, { readonly ok: true }>,
+): {
+  readonly errors: InputFormErrors;
+  readonly notice: string | undefined;
+  readonly reload: boolean;
+} {
+  switch (failure.reason) {
+    case "conflict":
+      return {
+        errors: NO_ERRORS,
+        notice: COMPLETE_NO_CHANGE_CONFLICT_TEXTS[failure.conflict],
+        reload: true,
+      };
+    case "not_found":
+      return {
+        errors: NO_ERRORS,
+        notice: COMPLETE_NO_CHANGE_CONFLICT_TEXTS.not_completable,
         reload: true,
       };
     case "network":

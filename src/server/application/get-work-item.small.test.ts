@@ -10,12 +10,16 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type { ChangeRequest } from "@/server/domain/change-request";
 import type { CommentHold } from "@/server/domain/comment-intake";
-import type { InputRequest } from "@/server/domain/input-request";
+import type {
+  InputRequest,
+  InputRequestFacts,
+} from "@/server/domain/input-request";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { Product } from "@/server/domain/product";
 import type { RunResult } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItem } from "@/server/domain/work-item";
+import type { StatusChangeReason } from "@/server/domain/work-item-status";
 
 const NOW = new Date("2026-12-01T09:00:00.000Z");
 
@@ -198,6 +202,12 @@ function setUp(
     answeredAt?: Date;
     /** 開いた止まりに、人が渡した補足。省くと、補足なし。 */
     note?: string;
+    /** 開いた止まりの事実。省くと、読み戻せなかった止まり。 */
+    facts?: InputRequestFacts;
+    /** 止まった実行の着手のコミット。省くと、実行の既定の値。 */
+    startSha?: string | null;
+    /** 状態の履歴の最後の1行の理由。省くと、履歴がない。 */
+    lastReason?: StatusChangeReason | undefined;
   } = {},
 ) {
   const repository: WorkItemRepository = {
@@ -220,7 +230,15 @@ function setUp(
     startRevision: () => false,
     parkForInput: () => false,
     startContinuation: () => false,
-    lastStatusChange: () => undefined,
+    lastStatusChange: () =>
+      intake.lastReason === undefined
+        ? undefined
+        : {
+            from: "awaiting_input",
+            to: "done",
+            reason: intake.lastReason,
+            runId: "run-1",
+          },
     countOpenPullRequests: () => 0,
   };
   const blocks: Pick<StartBlocks, "get" | "reasonOf"> = {
@@ -252,6 +270,10 @@ function setUp(
           : [
               {
                 ...RUN,
+                startSha:
+                  intake.startSha === undefined
+                    ? RUN.startSha
+                    : intake.startSha,
                 result: latestRunResult,
                 prNumber: intake.prNumber ?? null,
                 report: intake.report ?? null,
@@ -266,6 +288,9 @@ function setUp(
               ...OPEN_STOP,
               answeredAt: intake.answeredAt ?? null,
               note: intake.note ?? null,
+              ...(intake.facts === undefined
+                ? {}
+                : { facts: intake.facts, factsUnreadable: false }),
             }
           : undefined,
     },
@@ -328,8 +353,44 @@ describe("createGetWorkItem", () => {
       issue: null,
       pullRequest: null,
       cancelReason: null,
+      doneReason: null,
     });
   });
+
+  test.each<
+    [
+      string,
+      WorkItem["status"],
+      StatusChangeReason | undefined,
+      "no_change_needed" | null,
+    ]
+  >([
+    [
+      "a done item that a person completed without a change",
+      "done",
+      "no_change_needed",
+      "no_change_needed",
+    ],
+    ["a done item that a person confirmed", "done", "confirmed", null],
+    ["a done item with no history", "done", undefined, null],
+    ["an item that is not done", "canceled", "no_change_needed", null],
+  ])(
+    "gives the reason of a done item (%s)",
+    (_case, status, lastReason, expected) => {
+      const getWorkItem = setUp(
+        { ...ITEM, status },
+        undefined,
+        "failed",
+        undefined,
+        [],
+        {
+          lastReason,
+        },
+      );
+
+      expect(getWorkItem("id-1")?.doneReason).toBe(expected);
+    },
+  );
 
   test("returns the Issue that an item from an Issue came from", () => {
     const getWorkItem = setUp(
@@ -599,6 +660,66 @@ describe("createGetWorkItem", () => {
     expect(getWorkItem("id-1")?.inputRequest).toEqual({
       ...OPEN_STOP,
       state: "unanswered",
+      completable: false,
+    });
+  });
+
+  describe("completable", () => {
+    const START = "a".repeat(40);
+    const UNTOUCHED: InputRequestFacts = {
+      failedCheck: null,
+      fixCount: 0,
+      fixLimit: 2,
+      activeMs: 1000,
+      costUsd: 0.5,
+      headSha: START,
+      changes: { files: 0, additions: 0, deletions: 0, paths: [], omitted: 0 },
+      uncommitted: { paths: [], omitted: 0 },
+      reviewFlags: [],
+    };
+
+    function completable(intake: Parameters<typeof setUp>[5]) {
+      const getWorkItem = setUp(
+        { ...ITEM, status: "awaiting_input" },
+        undefined,
+        "failed",
+        undefined,
+        [],
+        { openStop: true, ...intake },
+      );
+      return getWorkItem("id-1")?.inputRequest?.completable;
+    }
+
+    test("is true for a stop that waits for an answer and left the work untouched", () => {
+      expect(completable({ facts: UNTOUCHED })).toBe(true);
+    });
+
+    test("is false for a stop whose facts could not be read", () => {
+      expect(completable({})).toBe(false);
+    });
+
+    test("is false for a stop whose branch moved from the start commit", () => {
+      expect(
+        completable({ facts: { ...UNTOUCHED, headSha: "b".repeat(40) } }),
+      ).toBe(false);
+    });
+
+    test("is false for a stop that left a change that is not committed", () => {
+      expect(
+        completable({
+          facts: { ...UNTOUCHED, uncommitted: { paths: ["a.ts"], omitted: 0 } },
+        }),
+      ).toBe(false);
+    });
+
+    test("is false for a stop that a person answered already", () => {
+      expect(completable({ facts: UNTOUCHED, answeredAt: new Date(0) })).toBe(
+        false,
+      );
+    });
+
+    test("is false when the run that stopped has no start commit", () => {
+      expect(completable({ facts: UNTOUCHED, startSha: null })).toBe(false);
     });
   });
 

@@ -709,6 +709,32 @@ async function confirmInvestigation(
   });
 }
 
+const stopSchema = z.object({ inputRequest: z.object({ id: z.string() }) });
+
+/**
+ * 入力待ちの項目を、人が変更不要で完了にする。画面の「変更不要で完了にする」と同じ API を、詳細が見せた止まりの ID を付けて呼ぶ。
+ *
+ * 見本で、変更不要で完了にした項目を作るため。止まりの ID は、詳細から読む。
+ */
+async function completeWithoutChange(
+  baseUrl: string,
+  workItemId: string,
+): Promise<void> {
+  const response = await call(baseUrl, "GET", `api/work-items/${workItemId}`);
+  if (response.status !== 200) {
+    throw new Error(
+      `GET ${workItemId} failed: ${response.status} ${await response.text()}`,
+    );
+  }
+  const { inputRequest } = stopSchema.parse(await response.json());
+  await send(
+    baseUrl,
+    "POST",
+    `api/work-items/${workItemId}/complete-no-change`,
+    { inputRequestId: inputRequest.id },
+  );
+}
+
 /**
  * 偽の gh の置き場に、PR の GitHub のコメントを書く。
  *
@@ -983,6 +1009,8 @@ async function addIssueItems(
  * その後に、PR が衝突している実装の項目（`conflict`）を、最後に足す。ほかの項目の番号と、文書の画像の行を、動かさないため。
  * 足す前に、着手できる待機中の項目を保留にし、この項目だけを先に流して確認待ちにする。PR を衝突していると書いて、保留を解く。
  * その次に、入力待ちの項目(`awaitingInput`)を足す。検証が通らず、問いを書いて入力待ちで止まる。`conflict` と同じ回に流す。
+ * 最後に、変更は要らないと結論して手つかずで止まる項目を2つ足す(`unchangedStop` と `noChangeDone`)。どちらも入力待ちになり、後者は、人の操作として変更不要で完了にする。
+ * 足すのは、レビューの項目の次なので、ほかの項目の番号を動かさない。
  * 番号は、Issue から足した項目より後にする。Issue から足した項目の番号を、動かさないため。
  *
  * 最後に、`revision` に GitHub のコメントを受け取らせ、続けて画面から修正の依頼を足す。
@@ -1285,6 +1313,9 @@ export async function seedAndRun(input: {
   // PR のレビューは、その次に入れる。足した2項目の番号は、入力待ちの項目の次になり、ほかの項目の番号を動かさない。
   // 足した項目は、待機中の列の最後に並ぶ。ほかの項目の後に、続けて着手される。
   const reviewItems = await addReviewItems(url, input.fakes, storeProduct.id);
+  // 変更は要らないと結論する2項目は、最後に足す。ほかの項目の番号を、動かさないため。
+  const unchangedStop = await add(STORE_WORK_ITEMS.unchangedStop);
+  const noChangeDone = await add(STORE_WORK_ITEMS.noChangeDone);
   await send(url, "PATCH", "api/factory/settings", { autoRun: true });
   const conflictSettled = await waitFor(
     url,
@@ -1301,6 +1332,16 @@ export async function seedAndRun(input: {
         status: "awaiting_input",
       },
       {
+        label: "item that concluded no change is needed",
+        id: unchangedStop,
+        status: "awaiting_input",
+      },
+      {
+        label: "item to complete without a change",
+        id: noChangeDone,
+        status: "awaiting_input",
+      },
+      {
         label: "review of a pull request of the viewer",
         id: reviewItems.findings,
         status: "reported",
@@ -1313,6 +1354,8 @@ export async function seedAndRun(input: {
     ],
   );
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  // 人が、変更不要で完了にする。完了の理由の帯を撮るため。もう1つは、入力待ちのまま残す(カードの2つのボタンを撮る)。
+  await completeWithoutChange(url, noChangeDone);
   // 実装の項目の PR も、衝突しているものとして答えさせる。「衝突の解消を頼む」を撮るため。
   await Bun.write(
     join(input.fakes.ghState, `pr-${prNumberOf(conflictSettled, conflict)}`),
@@ -1504,6 +1547,8 @@ export async function seedAndRun(input: {
       investigationBrokenItem: investigationBroken,
       conflictItem: conflict,
       awaitingInputItem: awaitingInput,
+      unchangedStopItem: unchangedStop,
+      noChangeDoneItem: noChangeDone,
       reviewResultItem: reviewItems.findings,
       reviewReadOnlyItem: reviewItems.readOnly,
     },

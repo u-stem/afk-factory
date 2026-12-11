@@ -32,7 +32,7 @@ export const ATTENTION_CONDITIONS = {
   review_backlog: "PR の確認待ちと入力待ちが上限に達して、着手を控えているとき",
   decision_needed: "ワークフローの変更で、人の承認を待っているとき",
   input_needed: "作業が行き詰まって、入力待ちになったとき",
-  repeated_failure: "同じ理由の失敗が続いたとき",
+  repeated_failure: "直近 2 回の実行が、同じ理由で失敗したとき",
   change_request_failed: "修正依頼に対応できなかったとき",
   change_request_answered: "修正依頼に、コミットを足さずに答えたとき",
   change_request_declined: "修正依頼の、直さないと決めたものがあるとき",
@@ -53,7 +53,7 @@ export type AttentionText = {
 
 const INPUT_NEEDED_TITLE = "作業が止まり、入力を待っています";
 
-const REPEATED_FAILURE_TITLE = "同じ理由の失敗が続いています";
+const REPEATED_FAILURE_TITLE = "直近 2 回の実行が、同じ理由で失敗しました";
 
 const CHANGE_REQUEST_FAILED_TITLE = "修正依頼に対応できませんでした";
 

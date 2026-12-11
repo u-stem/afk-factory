@@ -4,6 +4,8 @@ import {
   CLOSE_AND_RETRY_TEXTS,
   closeAndRetryConflictOf,
   closeFailureCodeOf,
+  COMPLETE_NO_CHANGE_CONFLICT_TEXTS,
+  completeNoChangeConflictOf,
   CONFIRM_CONFLICT_TEXTS,
   confirmConflictOf,
   type ConflictAction,
@@ -253,6 +255,42 @@ describe("continueConflictOf", () => {
       not_continuable: "この項目は今、続けられません。",
       input_request_changed:
         "入力待ちの中身が変わりました。もう一度確かめてください。",
+    });
+  });
+});
+
+describe("completeNoChangeConflictOf", () => {
+  test.each([
+    [
+      "a reason that says the stop changed",
+      { reason: "input_request_changed" },
+      "input_request_changed",
+    ],
+    [
+      "a reason that says the work changed",
+      { reason: "work_changed" },
+      "work_changed",
+    ],
+    [
+      "a reason that says it cannot be completed",
+      { reason: "not_completable" },
+      "not_completable",
+    ],
+    ["a reason that is unknown", { reason: "new" }, "not_completable"],
+    ["a body without a reason", {}, "not_completable"],
+    ["a body that is null", null, "not_completable"],
+    ["a body that is a string", "x", "not_completable"],
+  ] as const)("reads %s", (_case, body, expected) => {
+    expect(completeNoChangeConflictOf(body)).toBe(expected);
+  });
+
+  test("tells each reason in a sentence", () => {
+    expect(COMPLETE_NO_CHANGE_CONFLICT_TEXTS).toEqual({
+      not_completable: "この項目は今、変更不要で完了にできません。",
+      input_request_changed:
+        "入力待ちの中身が変わりました。もう一度確かめてください。",
+      work_changed:
+        "作業のフォルダに、エージェントの変更が残っています。変更を捨てるときは「中止」を選んでください。",
     });
   });
 });

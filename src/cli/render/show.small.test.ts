@@ -183,6 +183,32 @@ describe("renderDetail", () => {
     ]);
   });
 
+  test("tells why a person completed an item without a change under its status", () => {
+    const item = detail({ status: "done", doneReason: "no_change_needed" });
+
+    const lines = show(item, [], [], PLAIN);
+
+    expect(lines.slice(2, 5)).toEqual([
+      "  種別      機能",
+      "  状態      完了",
+      "            変更不要として完了にしました。",
+    ]);
+  });
+
+  test("tells that the Issue stays open for an item that came from an Issue", () => {
+    const item = detail({
+      status: "done",
+      doneReason: "no_change_needed",
+      source: "github_issue",
+    });
+
+    const lines = show(item, [], [], PLAIN);
+
+    expect(lines[4]).toBe(
+      "            変更不要として完了にしました。元の Issue は開いたままです。",
+    );
+  });
+
   test("tells nothing under the status of an item that a person canceled", () => {
     const item = detail({ status: "canceled", cancelReason: null });
 
@@ -1112,6 +1138,20 @@ describe("renderDetail", () => {
       const lines = show(waiting(), [STOPPED], [], PLAIN);
 
       expect(sectionOf(lines)).toContain("  続けるには: afkctl continue 16");
+    });
+
+    test("tells the command to complete without a change for a stop that left the work untouched", () => {
+      const lines = show(waiting({ completable: true }), [STOPPED], [], PLAIN);
+
+      expect(sectionOf(lines)).toContain(
+        "  変更不要で完了にするには: afkctl complete-no-change 16",
+      );
+    });
+
+    test("does not tell the command to complete without a change for a stop that left a change", () => {
+      const lines = show(waiting({ completable: false }), [STOPPED], [], PLAIN);
+
+      expect(sectionOf(lines).join("\n")).not.toContain("complete-no-change");
     });
 
     test("shows the note and says that the run starts when a slot is free after the answer", () => {

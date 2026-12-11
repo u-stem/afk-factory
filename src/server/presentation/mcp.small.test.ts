@@ -74,6 +74,7 @@ const DETAIL: WorkItemDetail = {
   issue: null,
   pullRequest: null,
   cancelReason: null,
+  doneReason: null,
   changeRequest: null,
   status: "todo",
   position: 4,
@@ -1594,6 +1595,7 @@ describe("tools/call: results", () => {
         continuationRunId: null,
         closedAt: null,
         state: "queued",
+        completable: false,
       },
     };
 

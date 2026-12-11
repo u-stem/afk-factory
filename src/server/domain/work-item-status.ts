@@ -6,6 +6,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 // 中止から一時停止と失敗と入力待ちへは、利用者の中止を元に戻すときだけ移る。中止の前の状態へ戻す。
 // 進行中から入力待ちへは、実行が止まって作業のフォルダを残すときに移る。入力待ちから進行中へは、人が補足を渡して、続きの実行を始めるときに移る。
 // 入力待ちから待機中へは、人がやり直すときに移る。
+// 入力待ちから完了へは、エージェントが変更は要らないと結論して手つかずで止まった項目を、人が変更不要で完了にするときだけ移る(`no_change_needed`)。
 // PR を閉じての中止は、状態の履歴の理由(`pr_closed`)で、利用者の中止(`cancel`)と見分けられる。
 // 確認待ちから進行中へは、修正依頼で修正の実行を始めるときだけ移る。修正の実行は、終わるか失敗するか中止されると、確認待ちへ戻る。
 // 修正の実行が進行中か一時停止の間に、PR がマージされたか閉じられたときは、進行中と一時停止から完了と中止へ、直に移る。
@@ -34,7 +35,10 @@ const TRANSITIONS: ReadonlyMap<
     "paused",
     new Set<WorkItemStatus>(["running", "in_review", "done", "canceled"]),
   ],
-  ["awaiting_input", new Set<WorkItemStatus>(["running", "todo", "canceled"])],
+  [
+    "awaiting_input",
+    new Set<WorkItemStatus>(["running", "todo", "canceled", "done"]),
+  ],
   ["in_review", new Set<WorkItemStatus>(["running", "done", "canceled"])],
   ["reported", new Set<WorkItemStatus>(["done", "todo"])],
   ["failed", new Set<WorkItemStatus>(["todo", "canceled"])],
@@ -72,6 +76,7 @@ const OWN_STATUS_CHANGE_REASONS = [
   "request_declined",
   "reported",
   "confirmed",
+  "no_change_needed",
   "issue_closed",
 ] as const;
 
@@ -92,6 +97,7 @@ const OWN_STATUS_CHANGE_REASONS = [
  * 修正の実行が失敗して確認待ちへ戻るときは、失敗の種類を理由にする。利用者が中止して戻るときは、`cancel`。
  * `pr_merged` と `pr_closed` は、修正の実行が進行中か一時停止の間に PR が終わったときも使う。進行中か一時停止から、完了か中止へ直に移る。
  * `reported` は、調査が結果を残して、確認待ちへ移ったとき。`confirmed` は、人が「完了にする」を押して、確認待ちから完了へ移ったとき。
+ * `no_change_needed` は、人が「変更不要で完了にする」を押して、入力待ちから完了へ移ったとき。
  * `issue_closed` は、Issue から足した項目の Issue が、着手する前に閉じられたため、ファクトリーが待機中か保留から中止にしたとき。
  */
 export type StatusChangeReason =

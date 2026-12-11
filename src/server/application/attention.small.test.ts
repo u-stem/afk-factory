@@ -9,6 +9,7 @@ import type {
 import type { StartIdleReason } from "@/server/application/start-state";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { WorkItem } from "@/server/domain/work-item";
+import type { StatusChangeReason } from "@/server/domain/work-item-status";
 
 const NOW = new Date("2026-12-07T09:00:00.000Z");
 
@@ -123,6 +124,10 @@ function attentionOf(
   input: Partial<Omit<Input, "workItems">> & {
     /** 存在する作業項目。既定は、実行が指す `item-1` と `item-2`。 */
     items?: readonly WorkItem[];
+    /** 項目ごとの、状態の履歴の最後の1行。既定は、履歴なし。 */
+    lastChanges?: Readonly<
+      Record<string, { reason: StatusChangeReason; runId: string | null }>
+    >;
   } = {},
 ): readonly Attention[] {
   const items = input.items ?? [workItem("item-1"), workItem("item-2")];
@@ -139,7 +144,15 @@ function attentionOf(
     pausedIntakes: input.pausedIntakes ?? [],
     heldReplies: input.heldReplies ?? [],
     conflictingPullRequests: input.conflictingPullRequests ?? [],
-    workItems: { findById: (id) => items.find((item) => item.id === id) },
+    workItems: {
+      findById: (id) => items.find((item) => item.id === id),
+      lastStatusChange: (id) => {
+        const last = input.lastChanges?.[id];
+        return last === undefined
+          ? undefined
+          : { from: "awaiting_input", to: "done", ...last };
+      },
+    },
   });
 }
 
@@ -623,6 +636,101 @@ describe("listAttention", () => {
       const runs = [failedRun({ id: "run-new" }), failedRun({ id: "run-old" })];
 
       expect(attentionOf({ recentlyFinished: runs, items: [] })).toEqual([]);
+    });
+
+    describe("a stop that a person completed without a change", () => {
+      const DONE = [workItem("item-1", { status: "done" }), workItem("item-2")];
+      const ACCEPTED = {
+        "item-1": { reason: "no_change_needed", runId: "run-accepted" },
+      } as const;
+
+      test.each([
+        [
+          "the newer run",
+          [
+            failedRun({ id: "run-accepted", workItemId: "item-1" }),
+            failedRun({ id: "run-old", workItemId: "item-2" }),
+          ],
+        ],
+        [
+          "the older run",
+          [
+            failedRun({ id: "run-new", workItemId: "item-2" }),
+            failedRun({ id: "run-accepted", workItemId: "item-1" }),
+          ],
+        ],
+      ])("breaks the repetition when it is %s", (_case, runs) => {
+        expect(
+          attentionOf({
+            recentlyFinished: runs,
+            items: DONE,
+            lastChanges: ACCEPTED,
+          }),
+        ).toEqual([]);
+      });
+
+      test("does not slide the window to the earlier runs, so that no old notice comes back", () => {
+        const runs = [
+          failedRun({ id: "run-accepted", workItemId: "item-1" }),
+          failedRun({ id: "run-new", workItemId: "item-2" }),
+          failedRun({ id: "run-old", workItemId: "item-2" }),
+        ];
+
+        expect(
+          attentionOf({
+            recentlyFinished: runs,
+            items: DONE,
+            lastChanges: ACCEPTED,
+          }),
+        ).toEqual([]);
+      });
+
+      test("lists the pair that does not include the run of the stop", () => {
+        const runs = [
+          failedRun({ id: "run-new", workItemId: "item-2" }),
+          failedRun({ id: "run-old", workItemId: "item-2" }),
+          failedRun({ id: "run-accepted", workItemId: "item-1" }),
+        ];
+
+        expect(
+          attentionOf({
+            recentlyFinished: runs,
+            items: DONE,
+            lastChanges: ACCEPTED,
+          }),
+        ).toMatchObject([{ key: "failures:run-new" }]);
+      });
+
+      test.each([
+        [
+          "the item is not done",
+          [workItem("item-1"), workItem("item-2")],
+          ACCEPTED,
+        ],
+        [
+          "the item was completed for another reason",
+          DONE,
+          { "item-1": { reason: "confirmed", runId: "run-accepted" } },
+        ],
+        [
+          "the item was completed after another run",
+          DONE,
+          { "item-1": { reason: "no_change_needed", runId: "run-other" } },
+        ],
+        ["the item has no history", DONE, {}],
+      ] as const)(
+        "still counts the run when %s",
+        (_case, items, lastChanges) => {
+          const runs = [
+            failedRun({ id: "run-accepted", workItemId: "item-1" }),
+            failedRun({ id: "run-old", workItemId: "item-2" }),
+          ];
+
+          expect(
+            attentionOf({ recentlyFinished: runs, items, lastChanges }),
+          ).toMatchObject([{ key: "failures:run-accepted" }]);
+        },
+      );
     });
 
     test("skips a run that the factory aborted when it pairs the failures", () => {

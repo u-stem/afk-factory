@@ -18,6 +18,7 @@ import {
   COMMIT_TRAILER,
   hasCommitTrailer,
   isRevision,
+  NO_COMMITS_DETAIL,
 } from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 import { toSingleLine } from "@/server/domain/untrusted-text";
@@ -210,7 +211,7 @@ async function verify(context: RunContext): Promise<{
   );
   const commits = head === undefined ? [] : await commitsOf(context, head);
   if (head === undefined || commits.length === 0) {
-    throw new RunFailure("no_commits", "the agent made no commits");
+    throw new RunFailure("no_commits", NO_COMMITS_DETAIL);
   }
   // 修正の実行は、PR のコミットを書き換えられない。起点が HEAD の祖先でなければ、検証のコマンドを流す前に、直させる。
   if (

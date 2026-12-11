@@ -191,6 +191,17 @@ export type ConflictingPullRequest = {
   readonly workItemId: string;
 };
 
+// 実行が止まった入力待ちの止まりを、人が変更不要で完了にして終えたか。
+// 項目が完了で、状態の履歴の最後の1行が、その実行を指す `no_change_needed` のときだけ、真になる。
+function isAcceptedStop(
+  run: Pick<Run, "id" | "workItemId">,
+  workItems: Pick<WorkItemRepository, "findById" | "lastStatusChange">,
+): boolean {
+  if (workItems.findById(run.workItemId)?.status !== "done") return false;
+  const last = workItems.lastStatusChange(run.workItemId);
+  return last?.reason === "no_change_needed" && last.runId === run.id;
+}
+
 /**
  * 今、人の出番になっているものを集める。
  *
@@ -202,7 +213,7 @@ export type ConflictingPullRequest = {
  * - CI のファイルの変更で一時停止した項目が、人の承認を待っている。「再開」を求めた後は、待っていない
  * - 作業が行き詰まって、入力待ちになった項目が、人の答えを待っている(`input_needed`)。
  *   止まりごとに1件で、補足を渡して続けると、現れなくなる。やり直した後にまた止まれば、別の1件として現れる
- * - 直近に終わった2回の実行が、同じ理由で続けて失敗した。ファクトリーが打ち切った実行(`isAbortedRun`)と、修正の実行は、数えない
+ * - 直近に終わった2回の実行が、同じ理由で続けて失敗した。ファクトリーが打ち切った実行(`isAbortedRun`)と、修正の実行は、数えない。新しい2件のどちらかが、人が変更不要で完了にした止まりの実行なら、知らせない(繰り返しを断ち切る)
  * - 確認待ちの項目の、最新の実行が、失敗した修正の実行である。修正の実行は項目を失敗にしないので、ほかに気づく場所がない。
  *   新しい実行が始まるか、項目が確認待ちを離れると、現れなくなる
  * - 確認待ちの項目の、最新の実行が、答えだけで終えた修正の実行である(コミットを足さずに成功した)。
@@ -252,7 +263,7 @@ export function listAttention(input: {
   readonly heldReplies: readonly HeldRequest[];
   readonly conflictingPullRequests: readonly ConflictingPullRequest[];
   readonly reportedRuns: readonly Run[];
-  readonly workItems: Pick<WorkItemRepository, "findById">;
+  readonly workItems: Pick<WorkItemRepository, "findById" | "lastStatusChange">;
 }): readonly Attention[] {
   const decisions = input.pausedRuns.flatMap((run): Attention[] => {
     const item = input.workItems.findById(run.workItemId);
@@ -291,6 +302,11 @@ export function listAttention(input: {
   const [newer, older] = input.recentlyFinished.filter(
     (run) => !isAbortedRun(run),
   );
+  // 人が「変更不要で完了にする」で終えた止まりの実行は、繰り返しを断ち切る。人が、この結果でよいと決めたため。
+  // 並びからは除かない。除くと、窓が過去へずれ、決着をつけた直後に、前の2件を指す古い知らせが出直すため。
+  const settled =
+    (newer !== undefined && isAcceptedStop(newer, input.workItems)) ||
+    (older !== undefined && isAcceptedStop(older, input.workItems));
   const item =
     newer === undefined
       ? undefined
@@ -301,7 +317,8 @@ export function listAttention(input: {
     older !== undefined &&
     item !== undefined &&
     kind !== null &&
-    kind === failedKind(older)
+    kind === failedKind(older) &&
+    !settled
       ? [
           {
             key: `failures:${newer.id}`,

@@ -161,7 +161,7 @@ export function createGetFactory(deps: {
   readonly finishedRuns: { readonly recent: () => readonly Run[] };
   readonly workItems: Pick<
     WorkItemRepository,
-    "findById" | "countByStatus" | "countOpenPullRequests"
+    "findById" | "lastStatusChange" | "countByStatus" | "countOpenPullRequests"
   >;
   /** 入力待ちの止まり。答えを待っているものと、その数と、答えた後で枠を待っている数を読む。 */
   readonly inputRequests: Pick<

@@ -147,6 +147,7 @@ import {
   REVIEW_UNREADABLE_TEXT,
 } from "@/shared/review-report-text";
 import {
+  doneReasonText,
   isRevisionRun,
   progressNoteOf,
   REPORT_UNREADABLE_TEXT,
@@ -828,7 +829,8 @@ function WorkItemDetailView({
     nextPullRequestCheckAt,
     new Date(now),
   );
-  const stallText = stallBandTextOf(itemWithRun, now);
+  // 変更不要で完了にした項目は、進まない理由を持たない。完了の理由を、同じ帯に出す(`doneReasonText`)。一覧の行は変えない。
+  const stallText = stallBandTextOf(itemWithRun, now) ?? doneReasonText(item);
   // 設定のファイルか拡張リポジトリが壊れているときだけ、知らせの帯の文の下に、誤りの場所を並べる。並べきれない分は、数を最後の行に出す。
   // 同時に壊れて持つことはない。着手の確かめが、設定のファイルを先に確かめるため。
   const configIssueItems = [

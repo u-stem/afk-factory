@@ -1,9 +1,11 @@
 /**
  * 止まる見本。偽の claude が、題で見分けて、止まり方を変える項目の題と説明。
  *
- * どちらも store-api の項目で、検証(`false`)が通らない。止まり方は、偽の claude の動きで分かれる。
+ * どれも store-api の項目で、検証(`false`)が通らない。止まり方は、偽の claude の動きで分かれる。
  * - `failed`: 結果を出さずに終わる(`agent_error`)。入力待ちにならず、失敗のまま残る
  * - `awaitingInput`: コミットしたうえで、最後に問いを書く。検証が通らないので、問いと一緒に入力待ちになる
+ * - `unchangedStop`: 何もコミットせず、すでに解消済みで変更は要らないと結論する。コミットがないので、手つかずのまま入力待ちになり、入力待ちのカードに「変更不要で完了にする」が出る
+ * - `noChangeDone`: `unchangedStop` と同じ止まり方をする。流し方(`flow.ts`)が、人の操作として変更不要で完了にする。知らせの帯の完了の理由を撮る
  */
 
 /** 見本の項目の題と説明。 */
@@ -16,7 +18,38 @@ export const STOP_ITEMS = {
     title: "注文の API で、割引コードの併用を止める",
     description: "割引コードは、1つの注文に1つまでにする。",
   },
+  unchangedStop: {
+    title: "注文の API で、送料の端数を切り捨てにする",
+    description: "送料は、1 円未満を切り捨てる。",
+  },
+  noChangeDone: {
+    title: "注文の API で、割引の合計が負の値になる誤りを直す",
+    description: "割引の合計は、0 円を下回らないようにする。",
+  },
 } as const;
+
+/**
+ * 変更は要らないと結論する題と、偽の claude が最後に書く文。
+ *
+ * 実際のエージェントは、すでに解消済みであることを確かめ、根拠を添えて結論を書く。Markdown(強調、文中のコード、箇条書き)で書く。
+ */
+export const NO_CHANGE_CONCLUSIONS: Readonly<Record<string, string>> = {
+  [STOP_ITEMS.unchangedStop.title]: [
+    "確かめたところ、**すでに解消済み**でした。",
+    "",
+    "- `shippingFee` は、`Math.floor` で 1 円未満を切り捨てている",
+    "- 同じ内容のテストも、すでにある",
+    "",
+    "そのため、変更は要りません。",
+  ].join("\n"),
+  [STOP_ITEMS.noChangeDone.title]: [
+    "確かめたところ、**すでに解消済み**でした。",
+    "",
+    "- `discountTotal` は、`Math.max(0, …)` で 0 円を下回らないようにしている",
+    "",
+    "そのため、変更は要りません。",
+  ].join("\n"),
+};
 
 /** 入力待ちの見本で、偽の claude が最後に書く問い。Markdown(強調、文中のコード、箇条書き)で、実際のエージェントの書き方に近い。 */
 export const AWAITING_INPUT_QUESTION = [

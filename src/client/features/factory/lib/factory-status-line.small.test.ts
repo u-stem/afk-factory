@@ -305,7 +305,7 @@ describe("factoryStatusLine", () => {
       const factory = idleFactory({ attention: REPEATED });
 
       expect(factoryStatusLine(factory, NOW)).toEqual({
-        text: "同じ理由の失敗が続いています",
+        text: "直近 2 回の実行が、同じ理由で失敗しました",
         link: { kind: "item_runs", workItemId: "item-2" },
         tone: "notice",
       });
@@ -335,7 +335,7 @@ describe("factoryStatusLine", () => {
       });
 
       expect(factoryStatusLine(factory, NOW)?.text).toBe(
-        "同じ理由の失敗が続いています",
+        "直近 2 回の実行が、同じ理由で失敗しました",
       );
     });
   });

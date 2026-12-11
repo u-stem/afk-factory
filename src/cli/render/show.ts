@@ -32,6 +32,7 @@ import {
 } from "@/shared/review-report-text";
 import {
   confidenceLabelText,
+  doneReasonText,
   FAILURE_LABELS,
   REPLY_KIND_LABELS,
   REPORT_TRUNCATED_TEXT,
@@ -111,7 +112,7 @@ function attributes(
   const note =
     detail.status === "in_review"
       ? undefined
-      : rowNote(
+      : (rowNote(
           {
             kind: detail.kind,
             status: detail.status,
@@ -123,7 +124,7 @@ function attributes(
             inputState: detail.inputRequest?.state ?? null,
           },
           env,
-        );
+        ) ?? doneReasonText(detail));
   if (note !== undefined) {
     pairs.push([{ text: "" }, { text: note, paint: style.dim }]);
   }
@@ -332,7 +333,15 @@ function inputRequestTail(
     ...message,
   ];
   if (request.answeredAt === null) {
-    return [...head, "", `  続けるには: afkctl continue ${number}`];
+    // 手つかずで止まったときだけ、変更不要で完了にする道を添える。
+    return [
+      ...head,
+      "",
+      `  続けるには: afkctl continue ${number}`,
+      ...(request.completable
+        ? [`  変更不要で完了にするには: afkctl complete-no-change ${number}`]
+        : []),
+    ];
   }
   const answer =
     request.note === null

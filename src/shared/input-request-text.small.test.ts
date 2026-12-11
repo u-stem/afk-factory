@@ -40,6 +40,8 @@ describe("INPUT_REQUEST_TEXTS", () => {
       messageTruncated: "長いため、前の部分を省いています。",
       messageGone: "エージェントの最後の文は、残っていません。",
       noteHeading: "補足",
+      noteHint: "書いた文は、続きの実行でエージェントに渡します。",
+      completeNoChange: "変更不要で完了にする",
       unreadable: "読めませんでした",
     });
   });
