@@ -150,7 +150,6 @@ export function createSqlitePullRequestIntakeStore(
         number: githubPullRequests.number,
         url: githubPullRequests.url,
         headShaAtLabel: githubPullRequests.headShaAtLabel,
-        rereviewTrigger: githubPullRequests.rereviewTrigger,
       };
       // 受け取り待ちのきっかけは、DB では検査しない文字列なので、読み戻すときに確かめる。
       const pending = (trigger: string | null) => {
@@ -161,7 +160,10 @@ export function createSqlitePullRequestIntakeStore(
         );
       };
       const current = db
-        .select(columns)
+        .select({
+          ...columns,
+          rereviewTrigger: githubPullRequests.rereviewTrigger,
+        })
         .from(githubPullRequests)
         .where(eq(githubPullRequests.workItemId, workItemId))
         .get();
@@ -188,13 +190,10 @@ export function createSqlitePullRequestIntakeStore(
           ),
         )
         .get();
-      if (reviewed === undefined) return undefined;
-      const { rereviewTrigger, ...rest } = reviewed;
-      return {
-        ...rest,
-        superseded: true,
-        rereviewPending: pending(rereviewTrigger),
-      };
+      // 別の項目が結ばれた PR の、再レビューの待ちは、その項目のものである。この項目は、待たない。
+      return reviewed === undefined
+        ? undefined
+        : { ...reviewed, superseded: true, rereviewPending: null };
     },
 
     recordDeclined(pullRequest, decision) {

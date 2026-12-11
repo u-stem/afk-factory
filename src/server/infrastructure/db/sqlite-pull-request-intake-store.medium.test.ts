@@ -813,6 +813,25 @@ describe("findByWorkItem", () => {
     );
   });
 
+  test("says that no re-review is waited for by an old item whose pull request a new item took", () => {
+    add();
+    db.run(
+      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+          VALUES ('run-1', 'item-1', 1, 'acme/blog', 'chore/afk-1', 'preparing', 0, 'succeeded', 0, 0, 0)`,
+    );
+    db.run(
+      sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at) VALUES ('review-1', 'run-1', 'PR_1', ${HEAD}, 'me', ${HEAD}, 'read_only', 'label', 'others', 0, ${NOW.getTime()})`,
+    );
+    setStatus("done");
+    relabel(item("item-2"));
+    db.run(sql`UPDATE github_pull_requests SET rereview_trigger = 'reply'`);
+
+    expect([
+      store.findByWorkItem("item-1")?.rereviewPending,
+      store.findByWorkItem("item-2")?.rereviewPending,
+    ]).toEqual([null, "reply"]);
+  });
+
   test("says that the pull request is not taken over by another item", () => {
     add();
 
