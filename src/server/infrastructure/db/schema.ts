@@ -687,6 +687,17 @@ export const factorySettings = sqliteTable("factory_settings", {
   pullRequestReview: integer("pull_request_review", { mode: "boolean" })
     .notNull()
     .default(false),
+  // 既定値を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  pullRequestReviewPosting: integer("pull_request_review_posting", {
+    mode: "boolean",
+  })
+    .notNull()
+    .default(false),
+  // 値は domain が決め(`ReviewMention`)、CHECK を付けない。
+  reviewMention: text("review_mention").notNull().default("self"),
+  reviewDraftForOthers: integer("review_draft_for_others", { mode: "boolean" })
+    .notNull()
+    .default(true),
   timeLimitMinutes: integer("time_limit_minutes").notNull(),
   budgetUsd: real("budget_usd").notNull(),
   usageThresholdPercent: integer("usage_threshold_percent").notNull(),

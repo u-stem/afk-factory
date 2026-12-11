@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
   validateFactorySettingsChanges,
 } from "@/server/domain/factory-settings";
 
@@ -12,6 +13,9 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       keepAwake: true,
       issueIntake: false,
       pullRequestReview: false,
+      pullRequestReviewPosting: false,
+      reviewMention: "self",
+      reviewDraftForOthers: true,
       timeLimitMinutes: 60,
       budgetUsd: 10,
       usageThresholdPercent: 80,
@@ -23,7 +27,7 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
 });
 
 describe("validateFactorySettingsChanges", () => {
-  test.each([
+  test.each<[string, Partial<FactorySettings>]>([
     ["time limit", { timeLimitMinutes: 30 }],
     ["lowest time limit", { timeLimitMinutes: 5 }],
     ["highest time limit", { timeLimitMinutes: 480 }],
@@ -44,6 +48,14 @@ describe("validateFactorySettingsChanges", () => {
     ["issue intake off", { issueIntake: false }],
     ["pull request review on", { pullRequestReview: true }],
     ["pull request review off", { pullRequestReview: false }],
+    ["review posting on", { pullRequestReviewPosting: true }],
+    ["review posting off", { pullRequestReviewPosting: false }],
+    ["review draft for others on", { reviewDraftForOthers: true }],
+    ["review draft for others off", { reviewDraftForOthers: false }],
+    ["review mention self", { reviewMention: "self" }],
+    ["review mention author", { reviewMention: "author" }],
+    ["review mention both", { reviewMention: "both" }],
+    ["review mention none", { reviewMention: "none" }],
     ["issue label prefix", { issueLabelPrefix: "blog-team" }],
   ])("accepts the value (%s)", (_case, input) => {
     expect(validateFactorySettingsChanges(input)).toEqual({
@@ -177,6 +189,15 @@ describe("validateFactorySettingsChanges", () => {
     ["autoRun", "a string", { autoRun: "yes" }],
     ["keepAwake", "a string", { keepAwake: "yes" }],
     ["keepAwake", "a number", { keepAwake: 1 }],
+    [
+      "pullRequestReviewPosting",
+      "a string",
+      { pullRequestReviewPosting: "on" },
+    ],
+    ["reviewDraftForOthers", "a number", { reviewDraftForOthers: 0 }],
+    ["reviewMention", "an unknown word", { reviewMention: "everyone" }],
+    ["reviewMention", "a number", { reviewMention: 1 }],
+    ["reviewMention", "null", { reviewMention: null }],
   ])("rejects %s (%s) as an invalid value", (field, _case, input) => {
     expect(validateFactorySettingsChanges(input)).toEqual({
       ok: false,

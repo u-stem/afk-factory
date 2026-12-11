@@ -3920,6 +3920,9 @@ describe("GET /api/factory", () => {
           keepAwake: true,
           issueIntake: false,
           pullRequestReview: false,
+          pullRequestReviewPosting: false,
+          reviewMention: "self",
+          reviewDraftForOthers: true,
           timeLimitMinutes: 60,
           budgetUsd: 10,
           usageThresholdPercent: 80,
@@ -4218,6 +4221,16 @@ describe("PATCH /api/factory/settings", () => {
       "wrong type for pullRequestReview",
       '{"pullRequestReview":"yes"}',
       [{ field: "pullRequestReview", code: "invalid_type" }],
+    ],
+    [
+      "wrong type for pullRequestReviewPosting",
+      '{"pullRequestReviewPosting":"yes"}',
+      [{ field: "pullRequestReviewPosting", code: "invalid_type" }],
+    ],
+    [
+      "wrong type for reviewDraftForOthers",
+      '{"reviewDraftForOthers":1}',
+      [{ field: "reviewDraftForOthers", code: "invalid_type" }],
     ],
     ["not JSON", "{", [{ field: "", code: "invalid_type" }]],
   ])("returns 400 for a malformed body (%s)", async (_case, body, errors) => {

@@ -4,6 +4,19 @@ import {
 } from "@/server/domain/issue-label";
 import type { FieldError, Result } from "@/server/domain/validation";
 
+/** `ReviewMention` の値の一覧。画面の選択肢の並びでもある。 */
+export const REVIEW_MENTIONS = ["self", "author", "both", "none"] as const;
+
+/**
+ * レビューを書くときに、だれを呼ぶか。
+ *
+ * - `self`: ログインしているユーザー本人
+ * - `author`: PR を書いた人。Bot は呼ばない
+ * - `both`: 本人と、PR を書いた人
+ * - `none`: だれも呼ばない
+ */
+export type ReviewMention = (typeof REVIEW_MENTIONS)[number];
+
 /** ファクトリー全体の設定。画面から変えられる。 */
 export type FactorySettings = {
   /** true なら、進行中の実行がなく、確認待ちと入力待ちの項目が合わせて上限(`reviewBacklogLimit`)に達していないときに、次の項目を自動で始める。 */
@@ -20,6 +33,19 @@ export type FactorySettings = {
    * 入れると、人が足さなくても作業が始まりうる。そのため、利用者の側の MCP の入口からは入れられない。既定は false。
    */
   readonly pullRequestReview: boolean;
+  /**
+   * true なら、ファクトリーが、PR のレビューの結果を、GitHub に1つのレビューとして書く。
+   * 利用者のログインで GitHub に書くので、入れると、人が頼まなくても、PR に文が載りうる。そのため、利用者の側の MCP の入口からは入れられない。
+   * 「PR のレビュー」(`pullRequestReview`)が切れている間は、入っていても、書かない。既定は false。
+   */
+  readonly pullRequestReviewPosting: boolean;
+  /** レビューを書くときに、だれを `@` で呼ぶか(`ReviewMention`)。自分の PR では、どの値も自分だけになる。 */
+  readonly reviewMention: ReviewMention;
+  /**
+   * true なら、ほかの人の PR と、フォークの PR へのレビューは、下書き(未送信のレビュー)で書く。利用者が GitHub で読んで、送る。
+   * false なら、自分の PR と同じく、すぐ送る。自分の同じリポジトリの PR は、この値によらず、すぐ送る。既定は true。
+   */
+  readonly reviewDraftForOthers: boolean;
   /** 1回の実行に使える時間の上限(分)。 */
   readonly timeLimitMinutes: number;
   /** 1回の実行に使える金額の上限(米ドル)。 */
@@ -40,6 +66,9 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   keepAwake: true,
   issueIntake: false,
   pullRequestReview: false,
+  pullRequestReviewPosting: false,
+  reviewMention: "self",
+  reviewDraftForOthers: true,
   timeLimitMinutes: 60,
   budgetUsd: 10,
   usageThresholdPercent: 80,
@@ -68,17 +97,35 @@ const BOOLEAN_FIELDS = [
   "keepAwake",
   "issueIntake",
   "pullRequestReview",
+  "pullRequestReviewPosting",
+  "reviewDraftForOthers",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
-// 文字の項目。ここにも真偽の項目にもない項目が、数の項目になる。
+// ラベルの接頭辞の項目。
 const TEXT_FIELDS = [
   "issueLabelPrefix",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
+// 選択肢の項目。ここにも真偽の項目にも文字の項目にもない項目が、数の項目になる。
+const CHOICE_FIELDS = [
+  "reviewMention",
+] as const satisfies readonly (keyof FactorySettings)[];
+
 type NumberSettingKey = Exclude<
   keyof FactorySettings,
-  (typeof BOOLEAN_FIELDS)[number] | (typeof TEXT_FIELDS)[number]
+  | (typeof BOOLEAN_FIELDS)[number]
+  | (typeof TEXT_FIELDS)[number]
+  | (typeof CHOICE_FIELDS)[number]
 >;
+
+/**
+ * 値が `ReviewMention` かを答える。DB の列は検査しないので、読み戻すときに使う。
+ *
+ * @param value 確かめる値。
+ */
+export function isReviewMention(value: unknown): value is ReviewMention {
+  return REVIEW_MENTIONS.some((mention) => mention === value);
+}
 
 type NumberRule = (typeof NUMBER_RULES)[number];
 
@@ -124,6 +171,13 @@ export function validateFactorySettingsChanges(
     const checked = checkIssueLabelPrefix(sent, field);
     if (checked.ok) value[field] = checked.value;
     else errors.push(...checked.errors);
+  }
+
+  for (const field of CHOICE_FIELDS) {
+    const sent = input[field];
+    if (sent === undefined) continue;
+    if (isReviewMention(sent)) value[field] = sent;
+    else errors.push({ field, code: "invalid_value" });
   }
 
   for (const rule of NUMBER_RULES) {

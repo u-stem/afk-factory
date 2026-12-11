@@ -945,6 +945,9 @@
 | `issue_label_prefix`             | text    | Issue のラベルの接頭辞。NOT NULL。既定値 `afk`                              |
 | `issue_intake`                   | integer | Issue から作業項目を足すか。NOT NULL。0 か 1。既定値 0                      |
 | `pull_request_review`            | integer | PR をレビューの作業項目として足すか。NOT NULL。0 か 1。既定値 0             |
+| `pull_request_review_posting`    | integer | レビューの結果を GitHub に書くか。NOT NULL。0 か 1。既定値 0                |
+| `review_mention`                 | text    | レビューで呼ぶ人。NOT NULL。`self`、`author`、`both`、`none`。既定値 `self` |
+| `review_draft_for_others`        | integer | ほかの人の PR を下書きで書くか。NOT NULL。0 か 1。既定値 1                  |
 
 - ファクトリー全体で 1 行だけを持つ
 - 行がないときは、既定値として扱う
@@ -956,6 +959,9 @@
   - `issue_label_prefix`
   - `issue_intake`
   - `pull_request_review`
+  - `pull_request_review_posting`
+  - `review_mention`
+  - `review_draft_for_others`
   - 理由は、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
 
