@@ -25,6 +25,7 @@ import { isPullRequestDeclineReason } from "@/server/domain/pull-request-intake"
 import type { ReviewTrigger } from "@/server/domain/pull-request-review";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
+import { dropUntiedReviewReplies } from "@/server/infrastructure/db/drop-untied-review-replies";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   githubPullRequests,
@@ -39,7 +40,6 @@ import {
   insertWorkItem,
   recordStatusChange,
 } from "@/server/infrastructure/db/sqlite-work-item-repository";
-import { supersedeReviewReplies } from "@/server/infrastructure/db/supersede-review-replies";
 
 // 記録に書く扱い。値は domain が決める。
 const ADDED: IssueDisposition = "added";
@@ -352,7 +352,7 @@ export function createSqlitePullRequestIntakeStore(
               })
               .where(eq(githubPullRequests.githubNodeId, pullRequestId))
               .run();
-            supersedeReviewReplies(tx, pullRequestId);
+            dropUntiedReviewReplies(tx, pullRequestId);
             return "replaced";
           }
           if (RENEWABLE_STATUSES.some((candidate) => candidate === status)) {
@@ -373,7 +373,7 @@ export function createSqlitePullRequestIntakeStore(
             });
             rewrite({ rereviewTrigger: RELABEL_TRIGGER });
             // 返信を数えて待っていた再レビューは、付け直しの再レビューになる。数えた返信は、後の返信と混ぜない。
-            supersedeReviewReplies(tx, pullRequestId);
+            dropUntiedReviewReplies(tx, pullRequestId);
             return "rereview";
           }
           // 進行中と一時停止の項目は、同意を書き換えない。走っている実行は、始めたときの同意で進む。
@@ -441,7 +441,7 @@ export function createSqlitePullRequestIntakeStore(
               })
               .where(eq(githubPullRequests.githubNodeId, item.pullRequestId))
               .run();
-            supersedeReviewReplies(tx, item.pullRequestId);
+            dropUntiedReviewReplies(tx, item.pullRequestId);
           }
           return pending.map(({ repository, number }) => ({
             repository,

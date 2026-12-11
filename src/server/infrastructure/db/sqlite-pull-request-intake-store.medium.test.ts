@@ -13,6 +13,7 @@ import {
 } from "@/server/infrastructure/db/open-database";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
+import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-review-reply-store";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 const LABELED_AT = new Date("2026-12-09T10:00:00.000Z");
@@ -403,24 +404,36 @@ describe("relabel", () => {
     );
   }
 
-  test("marks the replies that were counted and not tied as superseded when it adds the new item", () => {
+  test("forgets the replies that were counted and not tied when it adds the new item", () => {
     add();
     setStatus("done");
     addCountedReply();
 
     relabel(item("item-2"));
 
-    expect(replyRow()).toEqual([["ignored", "superseded", null]]);
+    expect(replyRow()).toEqual([]);
   });
 
-  test("marks the replies that were counted and not tied as superseded when it starts a re-review", () => {
+  test("forgets the replies that were counted and not tied when it starts a re-review", () => {
     add();
     setStatus("reported");
     addCountedReply();
 
     relabel();
 
-    expect(replyRow()).toEqual([["ignored", "superseded", null]]);
+    expect(replyRow()).toEqual([]);
+  });
+
+  test("makes a reply that was forgotten unseen again, so that the next read can count it", () => {
+    add();
+    setStatus("reported");
+    addCountedReply();
+
+    relabel();
+
+    expect(createSqliteReviewReplyStore(db).findSeen(["reply-1"])).toEqual(
+      new Set(),
+    );
   });
 
   test("keeps the replies that were counted when it only renews the consent", () => {
@@ -589,7 +602,7 @@ describe("startPendingRelabels", () => {
     ).toEqual([[null]]);
   });
 
-  test("marks the replies that were counted and not tied as superseded", () => {
+  test("forgets the replies that were counted and not tied", () => {
     keep();
     db.run(
       sql`INSERT INTO pull_request_review_replies (github_node_id, pull_request_id, review_comment_id, disposition, reason, review_id, author_login, author_is_viewer, body, path, line, created_at, seen_at) VALUES ('reply-1', 'PR_1', 'comment-1', 'counted', NULL, NULL, 'bob', 0, 'Text', 'a.ts', 3, ${NOW.getTime()}, ${NOW.getTime()})`,
@@ -598,8 +611,8 @@ describe("startPendingRelabels", () => {
     store.startPendingRelabels(LATER);
 
     expect(
-      db.values(sql`SELECT reason FROM pull_request_review_replies`),
-    ).toEqual([["superseded"]]);
+      db.values(sql`SELECT github_node_id FROM pull_request_review_replies`),
+    ).toEqual([]);
   });
 
   test("waits while the item is still running", () => {

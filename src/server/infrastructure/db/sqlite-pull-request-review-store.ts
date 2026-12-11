@@ -23,6 +23,7 @@ import {
   type ReviewMode,
   type ReviewTrigger,
 } from "@/server/domain/pull-request-review";
+import { dropUntiedReviewReplies } from "@/server/infrastructure/db/drop-untied-review-replies";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   githubPullRequests,
@@ -30,7 +31,6 @@ import {
   pullRequestReviews,
   runs,
 } from "@/server/infrastructure/db/schema";
-import { supersedeReviewReplies } from "@/server/infrastructure/db/supersede-review-replies";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 
 // 読み戻す値の確かめ。値は domain が決める(`ReviewMode`、`ReviewTrigger`)。
@@ -199,7 +199,7 @@ export function createSqlitePullRequestReviewStore(
               .run();
           } else {
             // 返信が決めたレビューではない。結んでいない返信は、このレビューの後に読み直される。
-            supersedeReviewReplies(tx, review.pullRequestId);
+            dropUntiedReviewReplies(tx, review.pullRequestId);
           }
         },
         { behavior: "immediate" },

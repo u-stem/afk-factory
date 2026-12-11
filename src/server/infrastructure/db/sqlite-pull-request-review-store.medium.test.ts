@@ -381,26 +381,14 @@ describe("record of a re-review", () => {
     ).toEqual([[null]]);
   });
 
-  test("does not tie a reply to the record of a re-review by the label", () => {
+  test("does not tie a reply to the record of a re-review by the label, and forgets it", () => {
     addReply("reply-1");
 
     store.record(review({ trigger: "relabel" }));
 
     expect(
-      db.values(sql`SELECT review_id FROM pull_request_review_replies`),
-    ).toEqual([[null]]);
-  });
-
-  test("marks a counted reply that is not tied as superseded when the label starts the review", () => {
-    addReply("reply-1");
-
-    store.record(review({ trigger: "relabel" }));
-
-    expect(
-      db.values(
-        sql`SELECT disposition, reason, author_login, body FROM pull_request_review_replies`,
-      ),
-    ).toEqual([["ignored", "superseded", null, null]]);
+      db.values(sql`SELECT github_node_id FROM pull_request_review_replies`),
+    ).toEqual([]);
   });
 
   test("leaves the replies that are tied to another record when the label starts the review", () => {

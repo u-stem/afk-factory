@@ -1,38 +1,28 @@
 import { and, eq, isNull } from "drizzle-orm";
 
-import type { ReplyIgnoreReason } from "@/server/domain/review-reply";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { pullRequestReviewReplies } from "@/server/infrastructure/db/schema";
 
-// 値は domain が決める(`ReplyIgnoreReason`)。
+// 数えた返信の扱い。値は `pull_request_review_replies.disposition` の説明にある。
 const COUNTED = "counted";
-const IGNORED = "ignored";
-const SUPERSEDED: ReplyIgnoreReason = "superseded";
 
 /**
- * PR の、再レビューにまだ結んでいない、数えた返信を、数えなかったことにする。
+ * PR の、再レビューにまだ結んでいない、数えた返信の記録を、消す。
  *
  * ラベルの付け直しなど、返信以外のきっかけで次のレビューが決まったときに呼ぶ。
  * 数えた返信が、受け取り待ちのまま残ると、後の返信の再レビューに、古い返信が混ざるため。
- * 数えなかった返信は、本文と書いた人と場所を持たない。それに合わせて、これらを消す。
+ * 消した返信は、見ていない返信に戻る。次に返信を読む回で、もう一度、数えるかを決める。
+ * 付け直しのレビューは返信を読まないので、付け直しの前に書かれた返信が、その後の再レビューを1回始めうる。
  * 書き込むときと同じトランザクションの中で呼ぶ。
  *
  * @param tx トランザクション。
  * @param pullRequestId PR の ID(GraphQL のノードの ID)。
  */
-export function supersedeReviewReplies(
-  tx: Pick<AppDatabase, "update">,
+export function dropUntiedReviewReplies(
+  tx: Pick<AppDatabase, "delete">,
   pullRequestId: string,
 ): void {
-  tx.update(pullRequestReviewReplies)
-    .set({
-      disposition: IGNORED,
-      reason: SUPERSEDED,
-      authorLogin: null,
-      body: null,
-      path: null,
-      line: null,
-    })
+  tx.delete(pullRequestReviewReplies)
     .where(
       and(
         eq(pullRequestReviewReplies.pullRequestId, pullRequestId),
