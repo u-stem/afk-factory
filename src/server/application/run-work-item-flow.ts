@@ -7,6 +7,7 @@ import type { RunStop } from "@/server/application/run-control";
 import {
   type ConflictResolutionContext,
   type PinnedExtension,
+  type ReviewContext,
   RunFailure,
   type RunUsage,
   type RunWorkItemDeps,
@@ -53,6 +54,8 @@ export type PreparedRun = {
   readonly extension: PinnedExtension | null;
   /** 衝突の解消のために、ファクトリーが自動でマージしたコミットを足場にするときの、マージの材料。ほかは null。 */
   readonly resolution: ConflictResolutionContext | null;
+  /** レビューの実行の、準備で決まった値。レビューの項目の実行だけが持つ。ほかは null。 */
+  readonly review: ReviewContext | null;
   readonly usage: RunUsage;
 };
 

@@ -206,6 +206,7 @@ function liveWorkItemsOf(
   repository: string | null;
   latestRunResult: RunResult | undefined;
   hasOpenInputRequest: boolean;
+  canceledForClosedPullRequest: boolean;
 }[] {
   return executor
     .select({
@@ -216,6 +217,11 @@ function liveWorkItemsOf(
       latestRunResult: sql<
         string | null
       >`(SELECT "runs"."result" FROM "runs" WHERE "runs"."work_item_id" = "work_items"."id" AND "runs"."origin_run_id" IS NULL ORDER BY "runs"."started_at" DESC, "runs"."attempt" DESC LIMIT 1)`,
+      // 最後に中止へ移った行の理由が、PR が閉じられたこと(`pr_closed`)か。続きから進める中止ではない。
+      canceledForClosedPullRequest:
+        sql<boolean>`(SELECT "work_item_status_changes"."reason" FROM "work_item_status_changes" WHERE "work_item_status_changes"."work_item_id" = "work_items"."id" AND "work_item_status_changes"."to_status" = 'canceled' ORDER BY "work_item_status_changes"."id" DESC LIMIT 1) = 'pr_closed'`.mapWith(
+          Boolean,
+        ),
       hasOpenInputRequest:
         sql<boolean>`EXISTS (SELECT 1 FROM "input_requests" WHERE "input_requests"."work_item_id" = "work_items"."id" AND "input_requests"."continuation_run_id" IS NULL AND "input_requests"."closed_at" IS NULL)`.mapWith(
           Boolean,
@@ -243,6 +249,7 @@ function liveWorkItemsOf(
         repository: item.repository,
         latestRunResult: latestRunResult ?? undefined,
         hasOpenInputRequest: item.hasOpenInputRequest,
+        canceledForClosedPullRequest: item.canceledForClosedPullRequest,
       };
     });
 }

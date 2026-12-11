@@ -1,6 +1,7 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type { PullRequestIntakeStore } from "@/server/application/ports/pull-request-intake-store";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
@@ -9,6 +10,7 @@ import {
   applyWorkItemChanges,
   validateWorkItemChanges,
 } from "@/server/domain/work-item";
+import { reviewPlacementErrors } from "@/server/domain/work-item-repository-choice";
 
 type UpdateWorkItemInput = {
   readonly title?: string | undefined;
@@ -42,6 +44,7 @@ export type UpdateWorkItem = (
  * 返す関数は、値の形を呼び出し側が検査済みであるとする。送られた項目だけを変える。
  * 値が変わらないときは、書かず、更新日時も進めない。
  *
+ * レビューの項目は、行き先を、元の PR のリポジトリにだけ変えられる(`reviewPlacementErrors`)。プロダクトかリポジトリを変えるときだけ確かめる。見分けは、GitHub の ID で行う。
  * MCP の入口(`entry` が `mcp`)は、入力待ちの項目の、タイトルと説明を変えられない(`locked`)。人が止まりを読んで「続ける」を押した後に、続きの頼みが変わらないようにするため。
  * 進行中、一時停止、入力待ちから中止した項目かは、PR を作る側の最新の実行と、開いた入力待ちの止まりから決める(`isCanceledMidRun`)。修正の実行は、中止した後の状態を決めない。
  *
@@ -51,6 +54,11 @@ export type UpdateWorkItem = (
 export function createUpdateWorkItem(deps: {
   readonly repository: WorkItemRepository;
   readonly products: Pick<ProductRepository, "findById">;
+  /** レビューの項目の、元の PR のリポジトリを読む。 */
+  readonly pullRequests: Pick<
+    PullRequestIntakeStore,
+    "findByWorkItem" | "wasCanceledForClosedPullRequest"
+  >;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
   /** 入力待ちから中止した項目を、開いた止まりで見分ける。 */
   readonly inputRequests: Pick<InputRequestRepository, "findOpen">;
@@ -72,6 +80,9 @@ export function createUpdateWorkItem(deps: {
         current.status,
         latestRun?.result,
         hasOpenInputRequest,
+        current.status === "canceled" &&
+          current.kind === "review" &&
+          deps.pullRequests.wasCanceledForClosedPullRequest(id),
       ),
     };
     const changes = validateWorkItemChanges(input, item, (productId) =>
@@ -84,6 +95,26 @@ export function createUpdateWorkItem(deps: {
     }
     const next = applyWorkItemChanges(current, changes.value);
     if (next === undefined) return { ok: true };
+    // レビューの項目は、行き先を変えるときだけ、元の PR のリポジトリかを確かめる。
+    const origin =
+      current.kind === "review" &&
+      (input.productId !== undefined || input.repository !== undefined)
+        ? deps.pullRequests.findByWorkItem(id)
+        : undefined;
+    if (origin !== undefined) {
+      const errors = reviewPlacementErrors(
+        {
+          productId: next.productId,
+          repository: next.repository,
+          repositories:
+            next.productId === null
+              ? undefined
+              : deps.products.findById(next.productId)?.repositories,
+        },
+        { fullName: origin.repository, githubId: origin.repositoryId },
+      );
+      if (errors.length > 0) return { ok: false, reason: "invalid", errors };
+    }
     // bun:sqlite は同期で、このユースケースも同期で走る。読んでから書くまでに、他の書き込みは入らない。
     deps.repository.update(id, { ...next, updatedAt: deps.clock.now() });
     return { ok: true };

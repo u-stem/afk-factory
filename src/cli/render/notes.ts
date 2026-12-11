@@ -3,6 +3,7 @@ import type { RenderEnv } from "@/cli/context";
 import type { WorkItemKind, WorkItemSummary } from "@/shared/api-types";
 import { formatMinutes } from "@/shared/duration";
 import {
+  type CancelReasonField,
   pauseText as sharedPauseText,
   phaseText as sharedPhaseText,
   REVISION_MARK,
@@ -58,7 +59,8 @@ export function rowNote(
     | "changeRequestQueued"
     | "pullRequestConflicting"
     | "inputState"
-  > & { readonly cancelReason?: "issue_closed" | null | undefined },
+  > &
+    CancelReasonField,
   env: Pick<RenderEnv, "now" | "timeZone">,
 ): string | undefined {
   const now = env.now.getTime();

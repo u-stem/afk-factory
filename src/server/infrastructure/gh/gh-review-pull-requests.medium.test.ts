@@ -1,0 +1,905 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type { GithubActor } from "@/server/domain/github-comment";
+import { createGhReviewPullRequests } from "@/server/infrastructure/gh/gh-review-pull-requests";
+
+// テストの上限。負荷の下でも、すぐ終わる偽の gh が、何回も呼ばれて間に合う長さにする。
+const TIMEOUT_MS = 5000;
+const PAGE_CAP = 3;
+const MAX_STDOUT_BYTES = 1_000_000;
+const HEAD = "a".repeat(40);
+
+let folder: string;
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), "gh-review-pull-requests-"));
+});
+
+afterEach(() => {
+  rmSync(folder, { recursive: true, force: true });
+});
+
+type Answer = {
+  readonly json?: unknown;
+  readonly stdout?: string;
+  readonly exitCode?: number;
+  readonly stderr?: string;
+};
+
+// 呼ばれた順に、答えを1つずつ出す偽の gh を置き、そのパスを返す。実物の gh とネットワークには出ない。
+// 受けた引数は、呼び出しごとに `args-<番号>` へ、ヌル文字で区切って書く。
+function fakeGh(answers: readonly Answer[]): string {
+  answers.forEach((answer, index) => {
+    writeFileSync(
+      join(folder, `out-${index + 1}`),
+      answer.stdout ?? JSON.stringify(answer.json ?? {}),
+    );
+    writeFileSync(join(folder, `err-${index + 1}`), answer.stderr ?? "");
+    writeFileSync(
+      join(folder, `exit-${index + 1}`),
+      String(answer.exitCode ?? 0),
+    );
+  });
+  const path = join(folder, "gh");
+  writeFileSync(
+    path,
+    [
+      "#!/bin/sh",
+      `dir='${folder}'`,
+      'n=$(cat "$dir/count" 2>/dev/null || echo 0)',
+      "n=$((n + 1))",
+      'echo "$n" > "$dir/count"',
+      'printf \'%s\\0\' "$@" > "$dir/args-$n"',
+      'cat "$dir/out-$n"',
+      'cat "$dir/err-$n" >&2',
+      'exit "$(cat "$dir/exit-$n")"',
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  return path;
+}
+
+function calls(): number {
+  return existsSync(join(folder, "count"))
+    ? Number(readFileSync(join(folder, "count"), "utf8"))
+    : 0;
+}
+
+function argsOf(call: number): string[] {
+  return readFileSync(join(folder, `args-${call}`), "utf8")
+    .split("\0")
+    .slice(0, -1);
+}
+
+function reader(
+  command: string,
+  overrides: {
+    timeoutMs?: number;
+    pageCap?: number;
+    maxStdoutBytes?: number;
+    log?: (message: string) => void;
+  } = {},
+) {
+  return createGhReviewPullRequests({
+    command,
+    timeoutMs: overrides.timeoutMs ?? TIMEOUT_MS,
+    pageCap: overrides.pageCap ?? PAGE_CAP,
+    maxStdoutBytes: overrides.maxStdoutBytes ?? MAX_STDOUT_BYTES,
+    log: overrides.log ?? (() => undefined),
+  });
+}
+
+const USER = { __typename: "User", id: "U_me" };
+
+function pullRequestNode(
+  id: string,
+  overrides: Record<string, unknown> = {},
+  number = 31,
+) {
+  return {
+    id,
+    number,
+    url: `https://github.com/acme/blog/pull/${number}`,
+    state: "OPEN",
+    headRefOid: HEAD,
+    labels: { nodes: [{ name: "afk-agent" }] },
+    timelineItems: {
+      nodes: [
+        {
+          __typename: "LabeledEvent",
+          createdAt: "2026-12-09T10:00:00Z",
+          label: { name: "afk-agent", updatedAt: "2026-12-01T00:00:00Z" },
+          actor: USER,
+        },
+      ],
+    },
+    ...overrides,
+  };
+}
+
+function page(
+  nodes: unknown[],
+  options: {
+    next?: string;
+    repository?: Record<string, unknown> | null;
+    viewer?: string;
+  } = {},
+) {
+  return {
+    data: {
+      viewer: { id: options.viewer ?? "U_me" },
+      repository:
+        options.repository === null
+          ? null
+          : {
+              id: "R_1",
+              nameWithOwner: "acme/blog",
+              label: { id: "L_1" },
+              pullRequests: {
+                pageInfo:
+                  options.next === undefined
+                    ? { hasNextPage: false, endCursor: null }
+                    : { hasNextPage: true, endCursor: options.next },
+                nodes,
+              },
+              ...options.repository,
+            },
+    },
+  };
+}
+
+async function read(answers: readonly Answer[], label = "afk-agent") {
+  return reader(fakeGh(answers)).readLabeledPullRequests("acme/blog", label);
+}
+
+describe("readLabeledPullRequests", () => {
+  test("returns the viewer and the repository that gh answered", async () => {
+    const answer = await read([{ json: page([]) }]);
+
+    expect(answer).toEqual({
+      ok: true,
+      value: {
+        viewerId: "U_me",
+        repository: { id: "R_1", fullName: "acme/blog" },
+        labelExists: true,
+        pullRequests: [],
+        truncated: false,
+      },
+    });
+  });
+
+  test("returns a pull request with its labels and the events of its labels", async () => {
+    const answer = await read([{ json: page([pullRequestNode("PR_1")]) }]);
+
+    expect(answer).toEqual({
+      ok: true,
+      value: expect.objectContaining({
+        pullRequests: [
+          {
+            readable: true,
+            id: "PR_1",
+            number: 31,
+            url: "https://github.com/acme/blog/pull/31",
+            state: "open",
+            headSha: HEAD,
+            labels: ["afk-agent"],
+            events: [
+              {
+                kind: "labeled",
+                label: "afk-agent",
+                at: new Date("2026-12-09T10:00:00Z"),
+                actor: { kind: "user", id: "U_me" },
+                labelUpdatedAt: new Date("2026-12-01T00:00:00Z"),
+              },
+            ],
+          },
+        ],
+      }),
+    });
+  });
+
+  test("passes the repository and the label as variables, never in the query", async () => {
+    await read([{ json: page([]) }]);
+
+    const args = argsOf(1);
+    const query = args.find((arg) => arg.startsWith("query=")) ?? "";
+    expect({
+      leadingArgs: args.slice(0, 3),
+      owner: args.includes("owner=acme"),
+      name: args.includes("name=blog"),
+      label: args.includes("label=afk-agent"),
+      queryHasLabel: query.includes("afk-agent"),
+      queryHasOwner: query.includes("acme"),
+      noRawFields: !args.includes("-F"),
+    }).toEqual({
+      leadingArgs: ["api", "graphql", "-f"],
+      owner: true,
+      name: true,
+      label: true,
+      queryHasLabel: false,
+      queryHasOwner: false,
+      noRawFields: true,
+    });
+  });
+
+  test("asks for the open pull requests with the label, the newest update first", async () => {
+    await read([{ json: page([]) }]);
+
+    const query = argsOf(1).find((arg) => arg.startsWith("query=")) ?? "";
+    expect(query).toContain(
+      "pullRequests(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC})",
+    );
+  });
+
+  test("asks for the label events only, and not for the author or the fork", async () => {
+    await read([{ json: page([]) }]);
+
+    const query = argsOf(1).find((arg) => arg.startsWith("query=")) ?? "";
+    expect({
+      labelEvents: query.includes("itemTypes: [LABELED_EVENT]"),
+      author: query.includes("author"),
+      fork: query.includes("isCrossRepository"),
+    }).toEqual({ labelEvents: true, author: false, fork: false });
+  });
+
+  test("reports that the label does not exist", async () => {
+    const answer = await read([
+      { json: page([], { repository: { label: null } }) },
+    ]);
+
+    expect(answer).toEqual({
+      ok: true,
+      value: expect.objectContaining({ labelExists: false }),
+    });
+  });
+
+  test("returns null for a repository that cannot be read", async () => {
+    const answer = await read([
+      {
+        json: {
+          ...page([], { repository: null }),
+          errors: [{ type: "NOT_FOUND" }],
+        },
+        exitCode: 1,
+      },
+    ]);
+
+    expect(answer).toEqual({ ok: true, value: null });
+  });
+
+  test("reads the next page with the cursor", async () => {
+    await read([
+      { json: page([pullRequestNode("PR_1")], { next: "CUR_1" }) },
+      { json: page([pullRequestNode("PR_2", {}, 32)]) },
+    ]);
+
+    expect(argsOf(2)).toContain("after=CUR_1");
+  });
+
+  test("joins the pages", async () => {
+    const answer = await read([
+      { json: page([pullRequestNode("PR_1")], { next: "CUR_1" }) },
+      { json: page([pullRequestNode("PR_2", {}, 32)]) },
+    ]);
+
+    expect(
+      answer.ok && answer.value?.pullRequests.map((pull) => pull.id),
+    ).toEqual(["PR_1", "PR_2"]);
+  });
+
+  test("keeps a pull request once when two pages hold it", async () => {
+    const answer = await read([
+      { json: page([pullRequestNode("PR_1")], { next: "CUR_1" }) },
+      { json: page([pullRequestNode("PR_1")]) },
+    ]);
+
+    expect(answer.ok && answer.value?.pullRequests).toHaveLength(1);
+  });
+
+  test("stops at the page cap and says that it did not read everything", async () => {
+    const answers = [1, 2, 3, 4].map((n) => ({
+      json: page([pullRequestNode(`PR_${n}`, {}, n)], { next: `CUR_${n}` }),
+    }));
+
+    const answer = await read(answers);
+
+    expect(answer).toEqual({
+      ok: true,
+      value: expect.objectContaining({ truncated: true }),
+    });
+    expect(calls()).toBe(PAGE_CAP);
+  });
+
+  test("fails when the viewer differs between pages", async () => {
+    const answer = await read([
+      { json: page([], { next: "CUR_1" }) },
+      { json: page([], { viewer: "U_other" }) },
+    ]);
+
+    expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
+  });
+
+  test("fails when the repository differs between pages", async () => {
+    const answer = await read([
+      { json: page([], { next: "CUR_1" }) },
+      { json: page([], { repository: { id: "R_2" } }) },
+    ]);
+
+    expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
+  });
+
+  test.each<[string, unknown, GithubActor | null]>([
+    ["a bot", { __typename: "Bot", id: "B_1" }, { kind: "other" }],
+    ["a user without an id", { __typename: "User" }, { kind: "other" }],
+    ["nobody", null, null],
+  ])(
+    "reads %s as the actor of a label event",
+    async (_case, actor, expected) => {
+      const node = pullRequestNode("PR_1", {
+        timelineItems: {
+          nodes: [
+            {
+              __typename: "LabeledEvent",
+              createdAt: "2026-12-09T10:00:00Z",
+              label: { name: "afk-agent", updatedAt: "2026-12-01T00:00:00Z" },
+              actor,
+            },
+          ],
+        },
+      });
+
+      const answer = await read([{ json: page([node]) }]);
+
+      const [pull] = answer.ok ? (answer.value?.pullRequests ?? []) : [];
+      expect(pull?.readable && pull.events[0]?.actor).toEqual(expected);
+    },
+  );
+
+  test.each([
+    ["closed", "closed"],
+    ["merged", "merged"],
+  ] as const)(
+    "reads the state %s of a pull request",
+    async (state, expected) => {
+      const answer = await read([
+        {
+          json: page([pullRequestNode("PR_1", { state: state.toUpperCase() })]),
+        },
+      ]);
+
+      const [pull] = answer.ok ? (answer.value?.pullRequests ?? []) : [];
+      expect(pull?.readable && pull.state).toBe(expected);
+    },
+  );
+
+  test("returns a pull request whose details cannot be read as unreadable", async () => {
+    const answer = await read([
+      { json: page([pullRequestNode("PR_1", { labels: null })]) },
+    ]);
+
+    expect(answer).toEqual({
+      ok: true,
+      value: expect.objectContaining({
+        pullRequests: [
+          {
+            readable: false,
+            id: "PR_1",
+            number: 31,
+            url: "https://github.com/acme/blog/pull/31",
+          },
+        ],
+      }),
+    });
+  });
+
+  test("returns a pull request whose head is not a commit id as unreadable", async () => {
+    const answer = await read([
+      {
+        json: page([
+          pullRequestNode("PR_1", { headRefOid: "refs/heads/main" }),
+        ]),
+      },
+    ]);
+
+    expect(answer.ok && answer.value?.pullRequests[0]?.readable).toBe(false);
+  });
+
+  test("returns a pull request with an event of an unknown kind as unreadable", async () => {
+    const node = pullRequestNode("PR_1", {
+      timelineItems: { nodes: [{ __typename: "ClosedEvent" }] },
+    });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    const [pull] = answer.ok ? (answer.value?.pullRequests ?? []) : [];
+    expect(pull?.readable).toBe(false);
+  });
+
+  test("skips a pull request with a URL that is not of the repository", async () => {
+    const node = pullRequestNode("PR_1", {
+      url: "https://github.com/other/blog/pull/31",
+    });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    expect(answer.ok && answer.value?.pullRequests).toEqual([]);
+  });
+
+  test("accepts a URL that differs from the answered name only in case", async () => {
+    const node = pullRequestNode("PR_1", {
+      url: "https://github.com/Acme/Blog/pull/31",
+    });
+
+    const answer = await read([{ json: page([node]) }]);
+
+    expect(answer.ok && answer.value?.pullRequests).toHaveLength(1);
+  });
+
+  test("skips a pull request that cannot even be told apart, and logs how many", async () => {
+    const logs: string[] = [];
+    const gh = fakeGh([{ json: page([{ id: 1 }, pullRequestNode("PR_1")]) }]);
+
+    const answer = await reader(gh, {
+      log: (message) => logs.push(message),
+    }).readLabeledPullRequests("acme/blog", "afk-agent");
+
+    expect({
+      count: answer.ok && answer.value?.pullRequests.length,
+      logs,
+    }).toEqual({
+      count: 1,
+      logs: [
+        "Skipped 1 pull request(s) of acme/blog: their shape could not be read",
+      ],
+    });
+  });
+
+  test("fails for an answer in a shape that it does not know", async () => {
+    const answer = await read([{ json: { data: { viewer: null } } }]);
+
+    expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
+  });
+
+  test("fails for output larger than the limit, and logs it", async () => {
+    const logs: string[] = [];
+    const gh = fakeGh([{ json: page([pullRequestNode("PR_1")]) }]);
+
+    const answer = await reader(gh, {
+      maxStdoutBytes: 100,
+      log: (message) => logs.push(message),
+    }).readLabeledPullRequests("acme/blog", "afk-agent");
+
+    expect({ answer, logs }).toEqual({
+      answer: { ok: false, failure: "gh_unexpected" },
+      logs: ["Stopped gh: the output was larger than 100 bytes"],
+    });
+  });
+
+  test("fails when gh cannot be started", async () => {
+    const answer = await reader(
+      join(folder, "missing"),
+    ).readLabeledPullRequests("acme/blog", "afk-agent");
+
+    expect(answer).toEqual({ ok: false, failure: "gh_missing" });
+  });
+
+  test("fails when gh asks for a login", async () => {
+    const answer = await read([{ exitCode: 4, stderr: "gh auth login" }]);
+
+    expect(answer).toEqual({ ok: false, failure: "gh_unauthenticated" });
+  });
+
+  test("fails when the rate limit is reached", async () => {
+    const answer = await read([
+      { exitCode: 1, stderr: "API rate limit exceeded" },
+    ]);
+
+    expect(answer).toEqual({ ok: false, failure: "gh_rate_limited" });
+  });
+
+  test.each([
+    ["a full name that is not a full name", "acme", "afk-agent"],
+    ["a full name that leaves the folder", "acme/..", "afk-agent"],
+    ["a label that starts with a hyphen", "acme/blog", "-agent"],
+    ["a label with a line break", "acme/blog", "afk\nagent"],
+    ["an empty label", "acme/blog", ""],
+    ["a label that is too long", "acme/blog", "a".repeat(51)],
+  ])("does not call gh with %s", async (_case, fullName, label) => {
+    const gh = fakeGh([{ json: page([]) }]);
+
+    const answer = await reader(gh).readLabeledPullRequests(fullName, label);
+
+    expect({ answer, calls: calls() }).toEqual({
+      answer: { ok: false, failure: "gh_unexpected" },
+      calls: 0,
+    });
+  });
+});
+
+describe("readPullRequestStates", () => {
+  function states(nodes: unknown[]) {
+    return { json: { data: { nodes } } };
+  }
+
+  test("reads whether each pull request is open, closed or merged", async () => {
+    const command = fakeGh([
+      states([
+        { __typename: "PullRequest", id: "PR_1", state: "OPEN" },
+        { __typename: "PullRequest", id: "PR_2", state: "CLOSED" },
+        { __typename: "PullRequest", id: "PR_3", state: "MERGED" },
+      ]),
+    ]);
+
+    const answer = await reader(command).readPullRequestStates([
+      "PR_1",
+      "PR_2",
+      "PR_3",
+    ]);
+
+    expect(answer).toEqual({
+      ok: true,
+      value: new Map([
+        ["PR_1", "open"],
+        ["PR_2", "closed"],
+        ["PR_3", "merged"],
+      ]),
+    });
+  });
+
+  test("passes the IDs as variables with -f, not in the text of the query", async () => {
+    const command = fakeGh([states([])]);
+
+    await reader(command).readPullRequestStates(["PR_1", "PR_2"]);
+
+    expect(argsOf(1).filter((arg) => arg.startsWith("ids[]="))).toEqual([
+      "ids[]=PR_1",
+      "ids[]=PR_2",
+    ]);
+  });
+
+  test("does not put an ID in the query", async () => {
+    const command = fakeGh([states([])]);
+
+    await reader(command).readPullRequestStates(["PR_1"]);
+
+    expect(
+      argsOf(1)
+        .find((arg) => arg.startsWith("query="))
+        ?.includes("PR_1"),
+    ).toBe(false);
+  });
+
+  test("asks for the state of pull requests only", async () => {
+    const command = fakeGh([states([])]);
+
+    await reader(command).readPullRequestStates(["PR_1"]);
+
+    expect(argsOf(1)).toContain(
+      "query=query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on PullRequest { id state } } }",
+    );
+  });
+
+  test("reads in batches of 50 IDs", async () => {
+    const command = fakeGh([states([]), states([]), states([])]);
+    const ids = Array.from({ length: 120 }, (_, index) => `PR_${index}`);
+
+    await reader(command).readPullRequestStates(ids);
+
+    expect(calls()).toBe(3);
+  });
+
+  test("puts the answers of all batches together", async () => {
+    const ids = Array.from({ length: 51 }, (_, index) => `PR_${index}`);
+    const command = fakeGh([
+      states(
+        ids
+          .slice(0, 50)
+          .map((id) => ({ __typename: "PullRequest", id, state: "OPEN" })),
+      ),
+      states([{ __typename: "PullRequest", id: "PR_50", state: "CLOSED" }]),
+    ]);
+
+    const answer = await reader(command).readPullRequestStates(ids);
+
+    expect(answer.ok && answer.value.size).toBe(51);
+  });
+
+  test("does not call gh when there is no ID", async () => {
+    const command = fakeGh([]);
+
+    await reader(command).readPullRequestStates([]);
+
+    expect(calls()).toBe(0);
+  });
+
+  test("leaves out a node that is not a pull request", async () => {
+    const command = fakeGh([
+      states([
+        { __typename: "Issue", id: "I_1" },
+        { __typename: "PullRequest", id: "PR_2", state: "CLOSED" },
+      ]),
+    ]);
+
+    const answer = await reader(command).readPullRequestStates(["I_1", "PR_2"]);
+
+    expect(answer.ok && [...answer.value.keys()]).toEqual(["PR_2"]);
+  });
+
+  test("leaves out a pull request that GitHub could not find", async () => {
+    const command = fakeGh([
+      {
+        exitCode: 1,
+        json: {
+          data: {
+            nodes: [
+              null,
+              { __typename: "PullRequest", id: "PR_2", state: "OPEN" },
+            ],
+          },
+          errors: [{ type: "NOT_FOUND", path: ["nodes", 0] }],
+        },
+      },
+    ]);
+
+    const answer = await reader(command).readPullRequestStates([
+      "PR_1",
+      "PR_2",
+    ]);
+
+    expect(answer.ok && [...answer.value.keys()]).toEqual(["PR_2"]);
+  });
+
+  test("leaves out a pull request with a state that it does not know", async () => {
+    const command = fakeGh([
+      states([{ __typename: "PullRequest", id: "PR_1", state: "DRAFT" }]),
+    ]);
+
+    const answer = await reader(command).readPullRequestStates(["PR_1"]);
+
+    expect(answer.ok && answer.value.size).toBe(0);
+  });
+
+  test("fails for an answer in a shape that it does not know", async () => {
+    const command = fakeGh([{ json: { data: {} } }]);
+
+    expect(await reader(command).readPullRequestStates(["PR_1"])).toEqual({
+      ok: false,
+      failure: "gh_unexpected",
+    });
+  });
+
+  test("fails for an ID that is not a node ID", async () => {
+    const command = fakeGh([states([])]);
+
+    expect(await reader(command).readPullRequestStates(["a b"])).toEqual({
+      ok: false,
+      failure: "gh_unexpected",
+    });
+  });
+
+  test("fails when gh asks for a login", async () => {
+    const command = fakeGh([{ exitCode: 4, stderr: "gh auth login" }]);
+
+    expect(await reader(command).readPullRequestStates(["PR_1"])).toEqual({
+      ok: false,
+      failure: "gh_unauthenticated",
+    });
+  });
+});
+
+describe("readPullRequest", () => {
+  function snapshot(overrides: Record<string, unknown> = {}) {
+    return {
+      json: {
+        data: {
+          viewer: { id: "U_me", login: "me" },
+          node: {
+            __typename: "PullRequest",
+            id: "PR_1",
+            state: "OPEN",
+            isCrossRepository: false,
+            headRefOid: HEAD,
+            lastEditedAt: null,
+            editor: null,
+            author: USER,
+            repository: { id: "R_1" },
+            labels: { nodes: [{ name: "afk-agent" }] },
+            timelineItems: {
+              nodes: [
+                {
+                  __typename: "LabeledEvent",
+                  createdAt: "2026-12-09T10:00:00Z",
+                  label: {
+                    name: "afk-agent",
+                    updatedAt: "2026-12-01T00:00:00Z",
+                  },
+                  actor: USER,
+                },
+              ],
+            },
+            ...overrides,
+          },
+        },
+      },
+    };
+  }
+
+  test("reads the state, the author, the fork, the head and the repository", async () => {
+    const answer = await reader(fakeGh([snapshot()])).readPullRequest("PR_1");
+
+    expect(answer).toEqual({
+      ok: true,
+      value: {
+        viewerId: "U_me",
+        viewerLogin: "me",
+        id: "PR_1",
+        state: "open",
+        authorId: "U_me",
+        isCrossRepository: false,
+        headSha: HEAD,
+        repositoryId: "R_1",
+        bodyEditedByOther: false,
+        labels: ["afk-agent"],
+        events: [
+          {
+            kind: "labeled",
+            label: "afk-agent",
+            at: new Date("2026-12-09T10:00:00Z"),
+            actor: { kind: "user", id: "U_me" },
+            labelUpdatedAt: new Date("2026-12-01T00:00:00Z"),
+          },
+        ],
+      },
+    });
+  });
+
+  test.each<[string, Record<string, unknown>, boolean]>([
+    ["never edited", { lastEditedAt: null, editor: null }, false],
+    [
+      "edited by the viewer",
+      { lastEditedAt: "2026-12-09T10:00:00Z", editor: USER },
+      false,
+    ],
+    [
+      "edited by another user",
+      {
+        lastEditedAt: "2026-12-09T10:00:00Z",
+        editor: { __typename: "User", id: "U_other" },
+      },
+      true,
+    ],
+    [
+      "edited by a bot",
+      {
+        lastEditedAt: "2026-12-09T10:00:00Z",
+        editor: { __typename: "Bot", id: "B_1" },
+      },
+      true,
+    ],
+    [
+      "edited by an account that is gone",
+      { lastEditedAt: "2026-12-09T10:00:00Z", editor: null },
+      true,
+    ],
+  ])(
+    "tells whether the body was last edited by another: %s",
+    async (_case, edit, expected) => {
+      const answer = await reader(fakeGh([snapshot(edit)])).readPullRequest(
+        "PR_1",
+      );
+
+      expect(answer.ok && answer.value?.bodyEditedByOther).toBe(expected);
+    },
+  );
+
+  test("reads a pull request from a fork", async () => {
+    const answer = await reader(
+      fakeGh([snapshot({ isCrossRepository: true })]),
+    ).readPullRequest("PR_1");
+
+    expect(answer.ok && answer.value?.isCrossRepository).toBe(true);
+  });
+
+  test.each<[string, unknown]>([
+    ["a bot", { __typename: "Bot", id: "B_1" }],
+    ["nobody", null],
+  ])("reads the author as nobody for %s", async (_case, author) => {
+    const answer = await reader(fakeGh([snapshot({ author })])).readPullRequest(
+      "PR_1",
+    );
+
+    expect(answer.ok && answer.value?.authorId).toBeNull();
+  });
+
+  test("passes the ID as a variable, not in the text of the query", async () => {
+    await reader(fakeGh([snapshot()])).readPullRequest("PR_1");
+
+    const query = argsOf(1).find((arg) => arg.startsWith("query=")) ?? "";
+    expect({
+      id: argsOf(1).includes("id=PR_1"),
+      queryHasId: query.includes("PR_1"),
+    }).toEqual({ id: true, queryHasId: false });
+  });
+
+  test("returns null for a node that is not a pull request", async () => {
+    const command = fakeGh([
+      {
+        json: {
+          data: {
+            viewer: { id: "U_me", login: "me" },
+            node: { __typename: "Issue" },
+          },
+        },
+      },
+    ]);
+
+    expect(await reader(command).readPullRequest("I_1")).toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  test("returns null for a pull request that GitHub could not find", async () => {
+    const command = fakeGh([
+      {
+        exitCode: 1,
+        json: {
+          data: { viewer: { id: "U_me", login: "me" }, node: null },
+          errors: [{ type: "NOT_FOUND" }],
+        },
+      },
+    ]);
+
+    expect(await reader(command).readPullRequest("PR_1")).toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  test("returns null for a head that is not a commit id", async () => {
+    const answer = await reader(
+      fakeGh([snapshot({ headRefOid: "refs/heads/main" })]),
+    ).readPullRequest("PR_1");
+
+    expect(answer).toEqual({ ok: true, value: null });
+  });
+
+  test("fails for an answer in a shape that it does not know", async () => {
+    const command = fakeGh([{ json: { data: {} } }]);
+
+    expect(await reader(command).readPullRequest("PR_1")).toEqual({
+      ok: false,
+      failure: "gh_unexpected",
+    });
+  });
+
+  test("fails for an ID that is not a node ID, without calling gh", async () => {
+    const command = fakeGh([snapshot()]);
+
+    expect({
+      answer: await reader(command).readPullRequest("a b"),
+      calls: calls(),
+    }).toEqual({
+      answer: { ok: false, failure: "gh_unexpected" },
+      calls: 0,
+    });
+  });
+
+  test("fails when gh asks for a login", async () => {
+    const command = fakeGh([{ exitCode: 4, stderr: "gh auth login" }]);
+
+    expect(await reader(command).readPullRequest("PR_1")).toEqual({
+      ok: false,
+      failure: "gh_unauthenticated",
+    });
+  });
+});

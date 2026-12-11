@@ -95,6 +95,15 @@ describe("isAttemptExpandable", () => {
     },
   );
 
+  test("has a body to open for a review that succeeded", () => {
+    expect(
+      isAttemptExpandable(
+        { result: "succeeded", changeRequest: null },
+        "review",
+      ),
+    ).toBe(true);
+  });
+
   test("has no body to open for a setup that succeeded", () => {
     expect(
       isAttemptExpandable(

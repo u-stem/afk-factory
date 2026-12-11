@@ -8,22 +8,22 @@
 
 ### work_items
 
-| 列            | 型      | 意味                                                                                                                                 |
-| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`          | text    | 主キー。NOT NULL                                                                                                                     |
-| `title`       | text    | タイトル。NOT NULL                                                                                                                   |
-| `kind`        | text    | 種別。NOT NULL                                                                                                                       |
-| `description` | text    | 説明。NOT NULL。ないときは空文字を入れる                                                                                             |
-| `position`    | integer | 並び順。NOT NULL                                                                                                                     |
-| `status`      | text    | 状態。NOT NULL                                                                                                                       |
-| `created_at`  | integer | 作成した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                               |
-| `updated_at`  | integer | 項目自身の値を最後に変えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。作ったときは `created_at` と同じ。並び順の変更では変えない |
-| `deleted_at`  | integer | 削除の印を付けた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら生きている項目                                                        |
-| `number`      | integer | 作った順の通し番号。NOT NULL。一意。消した項目の番号を再び使わない                                                                   |
-| `product_id`  | text    | 属するプロダクト。`products.id` への外部キー。NULL なら未定                                                                          |
-| `repository`  | text    | 選んだリポジトリの正式な表記（`owner/name`）。NULL なら選んでいない                                                                  |
-| `finished_at` | integer | 完了か中止になった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                      |
-| `source`      | text    | 作った入口。NOT NULL。既定値 `ui`。`ui`（画面）、`mcp`（MCP の入口）、`cli`（CLI）、`github_issue`（GitHub の Issue）                |
+| 列            | 型      | 意味                                                                                                                                                         |
+| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`          | text    | 主キー。NOT NULL                                                                                                                                             |
+| `title`       | text    | タイトル。NOT NULL                                                                                                                                           |
+| `kind`        | text    | 種別。NOT NULL                                                                                                                                               |
+| `description` | text    | 説明。NOT NULL。ないときは空文字を入れる                                                                                                                     |
+| `position`    | integer | 並び順。NOT NULL                                                                                                                                             |
+| `status`      | text    | 状態。NOT NULL                                                                                                                                               |
+| `created_at`  | integer | 作成した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                                                       |
+| `updated_at`  | integer | 項目自身の値を最後に変えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。作ったときは `created_at` と同じ。並び順の変更では変えない                         |
+| `deleted_at`  | integer | 削除の印を付けた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら生きている項目                                                                                |
+| `number`      | integer | 作った順の通し番号。NOT NULL。一意。消した項目の番号を再び使わない                                                                                           |
+| `product_id`  | text    | 属するプロダクト。`products.id` への外部キー。NULL なら未定                                                                                                  |
+| `repository`  | text    | 選んだリポジトリの正式な表記（`owner/name`）。NULL なら選んでいない                                                                                          |
+| `finished_at` | integer | 完了か中止になった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                                              |
+| `source`      | text    | 作った入口。NOT NULL。既定値 `ui`。`ui`（画面）、`mcp`（MCP の入口）、`cli`（CLI）、`github_issue`（GitHub の Issue）、`github_pull_request`（GitHub の PR） |
 
 - `number` は、作業項目を作った順に 1 から振る
   - 振るのは保存先で、追加と同じトランザクションの中で `counters` の値を進めて使う
@@ -222,6 +222,7 @@
 | `extension_repository` | text    | 着手のときに結んでいた拡張リポジトリの `owner/name`。NULL なら結んでいない                                                    |
 | `extension_sha`        | text    | 着手の前の確かめが判定した、拡張リポジトリの既定のブランチの先頭。NULL なら結んでいない                                       |
 | `report`               | text    | 調査報告の JSON 文字列。NULL なら、調査報告を残していない                                                                     |
+| `review_report`        | text    | レビュー報告の JSON 文字列。NULL なら、レビュー報告を残していない                                                             |
 
 - 実行のたびに、1 行を足す
   - 作業項目を完全に消すときは、その項目の `runs` も消す（消す順は「削除」を参照）
@@ -340,6 +341,16 @@
       - 一覧の読み直しのたびに、長い JSON を解かないため
     - 書くのは、報告を残すときだけである（消す書き換えはない）
   - 調査の結果の確認待ち（`reported`）の項目の、最新の実行を引く読み出し（`listReported`）が、人の出番を作る
+- `review_report` は、レビューの項目の実行が、成功で終えるときに書く
+  - 値の形は、domain の `ReviewReport` である（`src/server/domain/pull-request-review.ts`）
+    - 概要、指摘、確かめていないこと、方式、レビューした版、コードを動かしたかを持つ
+    - 動かさなかったときは、その理由を持つ
+    - 決まった形でなかったことの印（`unstructured`）と、省いたことの印（`truncated`）を持つ
+  - 読み戻し方と、扱いは、`report` と同じである
+    - 関数は、`src/server/infrastructure/review-report.ts` の `parseStoredReviewReport` である
+    - 読み戻せない値は、読めなかったことの印（実行の記録の `reviewReportUnreadable`）を立てる
+  - 一覧と要約の応答には、出さない
+  - 調査の報告の列（`report`）とは、分けて持つ
 - 一時停止から再開しても、行は増やさない
   - 同じ実行を続きから進める
 - `pause_reason` の値は、domain が決める
@@ -683,6 +694,81 @@
 - Issue の行は消さないので、この表の行も消さない
 - 外部キーの子の列だが、主キーの先頭が `github_node_id` なので、ほかの索引は置かない
 
+### github_pull_requests
+
+| 列                     | 型      | 意味                                                                                                          |
+| ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
+| `github_node_id`       | text    | 主キー。PR の ID（GraphQL のノードの ID）                                                                     |
+| `repository_full_name` | text    | PR があるリポジトリの、GitHub が返した正式な `owner/name`。NOT NULL                                           |
+| `repository_github_id` | text    | PR があるリポジトリの ID（GraphQL のノードの ID）。NOT NULL                                                   |
+| `number`               | integer | PR の番号。NOT NULL                                                                                           |
+| `url`                  | text    | PR の URL。NOT NULL                                                                                           |
+| `trigger`              | text    | レビューのきっかけ。NOT NULL。今は `label` だけ                                                               |
+| `triggered_at`         | integer | きっかけを確かめた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、読めなかった                               |
+| `head_sha_at_label`    | text    | ラベルの後の最初の読み出しで見た PR の先頭のコミット。NULL なら、断った行か、ラベルから読み出しまでが長かった |
+| `disposition`          | text    | 扱い。NOT NULL。値は `added`、`declined`                                                                      |
+| `decline_reason`       | text    | 断った理由。NULL なら、作業項目にした行                                                                       |
+| `work_item_id`         | text    | 作業項目にした行の作業項目。`work_items.id` への外部キー。一意。NULL なら、断った行か、作業項目を消した後の行 |
+| `decided_at`           | integer | 扱いを最後に決めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                              |
+
+- ファクトリーが扱いを決めた PR を、1件1行で持つ
+  - 書くのは、PR から作業項目を足す回である（[pipeline.md](../factory/pipeline.md) の「PR のレビューの追加」）
+  - 作業項目にした PR と、断った PR を、同じ表に書く
+- `disposition` と `decline_reason` の値は、domain が決める（`PullRequestDeclineReason`）
+  - CHECK 制約は付けない（「列と制約の決まり」）
+  - 断った理由は、`label_missing`、`unverifiable`、`labeled_by_other`、`not_open` である
+- 作業項目にした PR は、二度と足さない
+  - 断った行は、ラベルを付け直したときだけ、書き換える
+- 作業項目と記録は、1つのトランザクションで書く
+- `work_item_id` は、作業項目と PR を1対1にする
+  - 一意の索引を置く
+    - NULL は重ならない
+  - 作業項目を完全に消すときは、行を消さずに、NULL にする
+- `trigger` と `triggered_at` は、レビューのきっかけを持つ
+  - 今のきっかけは、ラベルだけである
+- `head_sha_at_label` は、利用者が同意した PR の先頭を持つ
+  - 作業項目にするときに書く
+  - ラベルの後の最初の読み出しで見た先頭である
+  - ラベルから読み出しまでが15分を超えたときは、NULL にする
+  - ラベルが付け直されたときは、`triggered_at` と一緒に書き換える
+    - 信頼できたラベル（利用者が付けたもの）の時刻だけを使う
+    - 項目が、待機中、保留、失敗、中止のときだけ書き換える
+  - 着手の準備で読み直した先頭と違えば、方式を「読むだけ」にする
+  - NULL でも、方式を「読むだけ」にする
+  - 作業項目にした行だけを書き換える
+- リポジトリの名前と ID は、PR を読んだときに GitHub が返した値を持つ
+  - 登録したリポジトリの行は指さない
+
+### pull_request_reviews
+
+| 列               | 型      | 意味                                                                                |
+| ---------------- | ------- | ----------------------------------------------------------------------------------- |
+| `id`             | text    | 主キー。NOT NULL                                                                    |
+| `github_node_id` | text    | レビューした PR の ID。NOT NULL。`github_pull_requests.github_node_id` への外部キー |
+| `run_id`         | text    | レビューした実行。NOT NULL。`runs.id` への外部キー。一意                            |
+| `head_sha`       | text    | レビューした PR の先頭のコミット。NOT NULL                                          |
+| `viewer_login`   | text    | 準備のときに読んだ、ログインしているユーザーの GitHub のログイン名。NOT NULL        |
+| `config_sha`     | text    | 指示と拡張と `setup` を読んだ、既定のブランチの先頭のコミット。NOT NULL             |
+| `mode`           | text    | 方式。NOT NULL。値は `executing`、`read_only`                                       |
+| `trigger`        | text    | この実行のきっかけ。NOT NULL。今は `label` だけ                                     |
+| `executed`       | integer | コードを動かして確かめ始めたか。NOT NULL。0 か 1。既定値 0                          |
+| `stop_reason`    | text    | コードを動かすつもりだったが、動かさなかった理由。NULL なら、そのことがない         |
+| `created_at`     | integer | 足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                |
+
+- レビューの実行1回につき、1行を持つ
+  - 足すのは、準備で PR の先頭を決めたときである
+  - 同じ実行の行があれば、新しい値に書き換える
+    - 準備の途中で止まった実行が、準備からやり直すとき、PR の先頭が進んでいることがあるため
+- `viewer_login` は、コードを動かすレビューで、エージェントが読める会話を絞るために持つ
+  - 一時停止から再開しても、同じ決まりで読ませるため
+- `mode` と `trigger` の値は、domain が決める（`ReviewMode`、`ReviewTrigger`）
+  - CHECK 制約は付けない（「列と制約の決まり」）
+- `executed` と `stop_reason` は、動かし始めるときと、動かさないと決めたときに書く
+  - 一時停止から再開した実行が、報告に書く事実を、読み直すために持つ
+  - 既定値 0 を持たせるのは、行の追加を準備に任せ、動かし始めるときだけ書き換えるため
+- `run_id` に一意の索引を、`github_node_id` に索引を置く
+  - 外部キーの子の列で、PR ごとの読み出しが、表を総なめにしないため
+
 ### github_posts
 
 | 列                  | 型      | 意味                                                                                             |
@@ -858,6 +944,7 @@
 | `keep_awake`                     | integer | 実行の間と待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1      |
 | `issue_label_prefix`             | text    | Issue のラベルの接頭辞。NOT NULL。既定値 `afk`                              |
 | `issue_intake`                   | integer | Issue から作業項目を足すか。NOT NULL。0 か 1。既定値 0                      |
+| `pull_request_review`            | integer | PR をレビューの作業項目として足すか。NOT NULL。0 か 1。既定値 0             |
 
 - ファクトリー全体で 1 行だけを持つ
 - 行がないときは、既定値として扱う
@@ -868,6 +955,7 @@
   - `weekly_usage_threshold_percent`
   - `issue_label_prefix`
   - `issue_intake`
+  - `pull_request_review`
   - 理由は、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
 
@@ -924,16 +1012,17 @@
 - 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
   - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
   - ちょうど保持期間の行も消す
-  - 消すときは、先にその項目の次の6つをこの順に消し、次に `runs` を消す
+  - 消すときは、先にその項目の次の6つをこの順に消し、次にレビューの実行ごとの記録（`pull_request_reviews`）、`runs` の順に消す
     - 入力待ちの止まり（`input_requests`）
     - 状態の履歴（`work_item_status_changes`）
     - 返信の投稿の記録（`github_posts`）
     - 修正依頼の中身（`change_request_entries`）
     - 修正依頼（`change_requests`）
     - 受け取り記録（`github_comments`）
-  - 同じトランザクションで、Issue の記録（`github_issues`）の `work_item_id` を、NULL にする
+  - 同じトランザクションで、Issue と PR の記録の `work_item_id` を、NULL にする
+    - 表は、`github_issues` と `github_pull_requests` である
     - 行は消さない
-      - その Issue を二度と足さないため
+      - その Issue と PR を二度と足さないため
     - 作業項目を消す前に行う
       - 外部キーが、作業項目の削除を止めるため
   - この順に消すのは、次の外部キーが親の削除を止めるため
@@ -942,6 +1031,7 @@
     - 返信の投稿の記録が、修正依頼と修正依頼の中身を指す
     - 修正依頼の中身が、修正依頼を指す
     - 受け取り記録が、実行を指す
+    - レビューの実行ごとの記録が、実行を指す
     - 実行が、作業項目を指す
   - 修正の実行は、同じ表の PR を作った実行を指す
     - 実行は1つの文で消すので、消す順は要らない

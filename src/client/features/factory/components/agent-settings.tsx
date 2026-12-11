@@ -252,7 +252,7 @@ function NumberSettingRow<Field extends NumberSettingField>({
 }
 
 /**
- * 「Issue のラベル」の行。接頭辞の欄と「保存」を置く。
+ * 「Issue と PR のラベル」の行。接頭辞の欄と「保存」を置く。
  *
  * 欄の後ろに、固定の末尾を付けて見せる(`IssueLabelField`)。プロダクトが自分の接頭辞を決めていなければ、この接頭辞を使う。
  */
@@ -267,8 +267,8 @@ function IssueLabelRow({ prefix, suffix }: { prefix: string; suffix: string }) {
   return (
     <SettingRow
       labelId={rowTitleId}
-      title="Issue のラベル"
-      description="足す Issue に付けるラベルです。"
+      title="Issue と PR のラベル"
+      description="足す Issue と、レビューする PR に付けるラベルです。"
     >
       <IssueLabelField field={field} labelId={rowTitleId} suffix={suffix} />
     </SettingRow>
@@ -318,10 +318,12 @@ function AgentSettingRows({
   factory,
   keepAwake,
   issueIntake,
+  pullRequestReview,
 }: {
   factory: Factory;
   keepAwake: SwitchState;
   issueIntake: SwitchState;
+  pullRequestReview: SwitchState;
 }) {
   // ログインの期限と、枠が戻る時刻の書き方(今日か)を、1分ごとに見直す。
   const now = new Date(useMinuteClock(true));
@@ -368,6 +370,13 @@ function AgentSettingRows({
         prefix={settings.issueLabelPrefix}
         suffix={factory.issueLabelSuffix}
       />
+      {/* 「PR のレビュー」は、結果がファクトリーの中だけに残ることを、説明で先に伝える。 */}
+      <SwitchSettingRow
+        title="PR のレビュー"
+        description="ラベルを付けた PR を読んで、レビューします。結果はファクトリーの中だけに残り、GitHub には書きません。"
+        checked={pullRequestReview.checked}
+        onCheckedChange={(next) => void pullRequestReview.setChecked(next)}
+      />
       <SwitchSettingRow
         title="スリープの防止"
         description="実行が進んでいる間、Mac がスリープしないようにします。"
@@ -412,21 +421,23 @@ function AgentSettingsLoadFailed() {
 }
 
 /**
- * 設定の画面の「エージェント」のページの本文。1回の実行の上限、着手を控える使用率、PR の確認待ちの上限、Issue からの追加、Issue のラベル、スリープの防止、claude のログインの行を置く。
+ * 設定の画面の「エージェント」のページの本文。1回の実行の上限、着手を控える使用率、PR の確認待ちの上限、Issue からの追加、Issue と PR のラベル、PR のレビュー、スリープの防止、claude のログインの行を置く。
  *
- * 数の欄と Issue のラベルの欄は、行ごとに「保存」で保存する(`useSettingForm`、`useSavedTextField`)。スイッチ(Issue からの追加、スリープの防止)は、押したらすぐ保存する(`useFactorySwitch`)。
+ * 数の欄と Issue のラベルの欄は、行ごとに「保存」で保存する(`useSettingForm`、`useSavedTextField`)。スイッチ(Issue からの追加、PR のレビュー、スリープの防止)は、押したらすぐ保存する(`useFactorySwitch`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
- * `keepAwake` は、「スリープの防止」の入切。`issueIntake` は、「Issue からの追加」の入切。どちらもアプリの枠が持ち、コマンドパレットと共有する。
+ * `keepAwake` は、「スリープの防止」の入切。`issueIntake` は、「Issue からの追加」の入切。`pullRequestReview` は、「PR のレビュー」の入切。いずれもアプリの枠が持ち、コマンドパレットと共有する。
  */
 export function AgentSettings({
   factory,
   keepAwake,
   issueIntake,
+  pullRequestReview,
 }: {
   factory: Factory | null;
   keepAwake: SwitchState;
   issueIntake: SwitchState;
+  pullRequestReview: SwitchState;
 }) {
   return factory === null ? (
     <AgentSettingsLoadFailed />
@@ -435,6 +446,7 @@ export function AgentSettings({
       factory={factory}
       keepAwake={keepAwake}
       issueIntake={issueIntake}
+      pullRequestReview={pullRequestReview}
     />
   );
 }

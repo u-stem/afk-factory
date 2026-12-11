@@ -57,6 +57,7 @@ export function WorkItemFields({
   onRepositoryChange,
   needsRepositoryChoice = false,
   placementLockedNote,
+  questionLockedNote,
   kindChoices,
   kindNote,
   onTitleChange,
@@ -79,6 +80,11 @@ export function WorkItemFields({
   needsRepositoryChoice?: boolean;
   /** プロダクトとリポジトリを、項目の今の状態では変えられないときの理由。あれば2つの欄を押せない見た目にし、理由を下に添える。 */
   placementLockedNote?: string | undefined;
+  /**
+   * タイトルと説明を、項目の今の状態では変えられないときの理由。
+   * あれば、タイトルを読むだけの欄にして、理由を下に添える。説明の欄は出さない。
+   */
+  questionLockedNote?: string | undefined;
   /** 種別の選択欄に並べる種別。null なら、選べない値として出す(編集の初期設定の項目)。 */
   kindChoices: readonly KindChoice[] | null;
   /** 種別を絞っている理由の文。あれば、選択欄の下に1文だけ出し、選択欄と結ぶ。 */
@@ -99,6 +105,7 @@ export function WorkItemFields({
     product: `${id}-product`,
     repository: `${id}-repository`,
     placementNote: `${id}-placement-note`,
+    questionNote: `${id}-question-note`,
     description: `${id}-description`,
     error: (field: ErrorField) => `${id}-${field}-error`,
   };
@@ -122,6 +129,7 @@ export function WorkItemFields({
       : undefined;
   const placementNoteId =
     placementNote === undefined ? undefined : ids.placementNote;
+  const questionLocked = questionLockedNote !== undefined;
 
   return (
     <>
@@ -140,12 +148,16 @@ export function WorkItemFields({
               if (event.key !== "Enter" || isComposing(native)) return;
               // Enter で保存しない(フォームの暗黙の送信を止める)。説明の欄へ移る。
               event.preventDefault();
-              if (!isPlainEnter(native)) return;
+              // 説明の欄がないときは、移る先がない。
+              if (questionLocked || !isPlainEnter(native)) return;
               if (tabs.tab === "write") elements.description?.focus();
               else tabs.showTab("write");
             }}
+            readOnly={questionLocked}
             aria-invalid={errors.fields.title !== undefined || undefined}
-            aria-describedby={describedBy("title")}
+            aria-describedby={
+              questionLocked ? ids.questionNote : describedBy("title")
+            }
             enterKeyHint="next"
             autoComplete="off"
             placeholder="例: パスワードを再設定できるようにする"
@@ -155,6 +167,12 @@ export function WorkItemFields({
           key={session}
           id={ids.error("title")}
           message={errors.fields.title}
+        />
+        {/* 変えられない理由は、タイトルの下に添える。説明の欄は出さない。 */}
+        <FieldHint
+          key={`question-${session}`}
+          id={ids.questionNote}
+          message={questionLockedNote}
         />
         {/* プロダクトの欄は、タイトルと同じ箱の中で出し入れする。 */}
         {/* 枠の本文の欄の間の隙間(FormDialog の gap-6)は、箱が高さ 0 でも残り、箱を外した瞬間に詰まるため。 */}
@@ -256,34 +274,36 @@ export function WorkItemFields({
         />
       </div>
 
-      <div>
-        <DescriptionField
-          tabs={tabs}
-          session={session}
-          id={ids.description}
-          label={
-            <Label htmlFor={ids.description}>
-              {FIELD_LABELS.description}
-              <span className="font-normal text-muted-foreground">任意</span>
-            </Label>
-          }
-          value={values.description}
-          onChange={onDescriptionChange}
-          textareaRef={(textarea) => {
-            elements.description = textarea;
-          }}
-          invalid={errors.fields.description !== undefined}
-          describedBy={describedBy("description")}
-          placeholder="背景、やってほしいこと、完了の条件など。Markdown で書けます。"
-          previewOf={previewOf}
-        />
-        <FieldError
-          key={session}
-          id={ids.error("description")}
-          message={errors.fields.description}
-        />
-        {afterDescription}
-      </div>
+      {!questionLocked && (
+        <div>
+          <DescriptionField
+            tabs={tabs}
+            session={session}
+            id={ids.description}
+            label={
+              <Label htmlFor={ids.description}>
+                {FIELD_LABELS.description}
+                <span className="font-normal text-muted-foreground">任意</span>
+              </Label>
+            }
+            value={values.description}
+            onChange={onDescriptionChange}
+            textareaRef={(textarea) => {
+              elements.description = textarea;
+            }}
+            invalid={errors.fields.description !== undefined}
+            describedBy={describedBy("description")}
+            placeholder="背景、やってほしいこと、完了の条件など。Markdown で書けます。"
+            previewOf={previewOf}
+          />
+          <FieldError
+            key={session}
+            id={ids.error("description")}
+            message={errors.fields.description}
+          />
+          {afterDescription}
+        </div>
+      )}
     </>
   );
 }

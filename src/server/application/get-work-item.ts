@@ -9,6 +9,10 @@ import type {
   IssueLocation,
 } from "@/server/application/ports/issue-intake-store";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type {
+  PullRequestIntakeStore,
+  PullRequestLocation,
+} from "@/server/application/ports/pull-request-intake-store";
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
@@ -88,11 +92,20 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly issue: Pick<IssueLocation, "repository" | "number" | "url"> | null;
   /**
+   * 作業項目の元になった GitHub の PR。追加元が `github_pull_request` で、記録が結ばれているときだけ持つ。ほかは null。
+   * 作業項目を完全に消した後の記録は結ばれていないが、その項目はもう読めない。
+   * 画面と CLI が、PR へのリンクを出すのに使う。MCP の入口には出さない。
+   */
+  readonly pullRequest: Pick<
+    PullRequestLocation,
+    "repository" | "number" | "url"
+  > | null;
+  /**
    * 中止の項目が、中止になった理由のうち、ファクトリーが決めたもの。
-   * 着手する前に、元の Issue が閉じられて中止になった項目は `issue_closed`。ほかは null(中止でない項目と、利用者が中止した項目、PR を閉じて中止になった項目)。
+   * 着手する前に、元の Issue が閉じられて中止になった項目は `issue_closed`、元の PR が閉じられて中止になったレビューの項目は `pr_closed`。ほかは null(中止でない項目と、利用者が中止した項目、ファクトリーが作った PR を閉じて中止になった項目)。
    * 画面と CLI が、中止の理由を出すのに使う。MCP の入口には出さない。
    */
-  readonly cancelReason: "issue_closed" | null;
+  readonly cancelReason: "issue_closed" | "pr_closed" | null;
 };
 
 // リポジトリを使ってはいけない印が付いているか。
@@ -107,6 +120,35 @@ function issueOf(
 ): WorkItemDetail["issue"] {
   if (source !== "github_issue" || found === undefined) return null;
   return { repository: found.repository, number: found.number, url: found.url };
+}
+
+// 元の PR。PR から足したレビューの項目だけが持つ。
+function pullRequestOf(
+  source: WorkItem["source"],
+  found: PullRequestLocation | undefined,
+): WorkItemDetail["pullRequest"] {
+  if (source !== "github_pull_request" || found === undefined) return null;
+  return { repository: found.repository, number: found.number, url: found.url };
+}
+
+// 中止の項目の、ファクトリーが決めた理由。Issue から足した項目は Issue が閉じられたため、PR から足した項目は PR が閉じられたため。
+function cancelReasonOf(
+  item: WorkItem,
+  deps: {
+    readonly issues: Pick<IssueIntakeStore, "wasCanceledForClosedIssue">;
+    readonly pullRequests: Pick<
+      PullRequestIntakeStore,
+      "wasCanceledForClosedPullRequest"
+    >;
+  },
+  id: string,
+): WorkItemDetail["cancelReason"] {
+  if (item.status !== "canceled") return null;
+  if (deps.issues.wasCanceledForClosedIssue(id)) return "issue_closed";
+  return item.source === "github_pull_request" &&
+    deps.pullRequests.wasCanceledForClosedPullRequest(id)
+    ? "pr_closed"
+    : null;
 }
 
 export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
@@ -135,6 +177,11 @@ export function createGetWorkItem(deps: {
   readonly issues: Pick<
     IssueIntakeStore,
     "findByWorkItem" | "wasCanceledForClosedIssue"
+  >;
+  /** 作業項目の元になった PR を読む保存先。 */
+  readonly pullRequests: Pick<
+    PullRequestIntakeStore,
+    "findByWorkItem" | "wasCanceledForClosedPullRequest"
   >;
   readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
   /** 先頭が違うために、受け取りを止めている項目の印。 */
@@ -175,6 +222,7 @@ export function createGetWorkItem(deps: {
       commentIntake === "active" && deps.clock.now().getTime() < backoffUntilMs
         ? backoffUntilMs
         : null;
+    const cancelReason = cancelReasonOf(item, deps, id);
     return {
       ...item,
       ...resolveWorkItemStart(item, repositories, deps.blocks),
@@ -182,6 +230,7 @@ export function createGetWorkItem(deps: {
         item.status,
         latestRun?.result,
         open !== undefined,
+        cancelReason === "pr_closed",
       ),
       inputRequest:
         item.status === "awaiting_input" && open !== undefined
@@ -209,10 +258,11 @@ export function createGetWorkItem(deps: {
         latestRun !== undefined &&
         deps.conflicts.has(latestRun.id),
       issue: issueOf(item.source, deps.issues.findByWorkItem(id)),
-      cancelReason:
-        item.status === "canceled" && deps.issues.wasCanceledForClosedIssue(id)
-          ? "issue_closed"
-          : null,
+      pullRequest: pullRequestOf(
+        item.source,
+        deps.pullRequests.findByWorkItem(id),
+      ),
+      cancelReason,
     };
   };
 }

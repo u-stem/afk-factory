@@ -1,0 +1,1891 @@
+import { describe, expect, test } from "bun:test";
+
+import type {
+  AgentOutcome,
+  AgentRequest,
+} from "@/server/application/ports/agent-runner";
+import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import type {
+  GithubReviewPullRequests,
+  PullRequestSnapshot,
+} from "@/server/application/ports/github-review-pull-requests";
+import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
+import type {
+  PullRequestReviewRecord,
+  ReviewExecution,
+} from "@/server/application/ports/pull-request-review-store";
+import type {
+  RepoConfig,
+  RepoConfigRead,
+} from "@/server/application/ports/repo-config";
+import type {
+  Run,
+  RunChanges,
+} from "@/server/application/ports/run-repository";
+import { createRunControl } from "@/server/application/run-control";
+import { createRunWorkItem } from "@/server/application/run-work-item";
+import type { RunWorkItemDeps } from "@/server/application/run-work-item-context";
+import { reviewTargetOf } from "@/server/application/run-work-item-review";
+import {
+  REVIEW_CONTINUE_PROMPT,
+  REVIEW_EXECUTE_CONTINUE_PROMPT,
+  REVIEW_EXECUTE_PROMPT,
+} from "@/server/application/run-work-item-review-prompts";
+import type {
+  MergedExtensions,
+  StageExtensions,
+} from "@/server/domain/extension";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type {
+  ReviewFinding,
+  ReviewReportDraft,
+} from "@/server/domain/pull-request-review";
+import type { WorkItem } from "@/server/domain/work-item";
+import {
+  REVIEW_REPORT_FORMAT,
+  REVIEW_TRIAGE_FORMAT,
+} from "@/server/infrastructure/review-report";
+
+const NOW = new Date("2026-12-10T09:00:00.000Z");
+const SHA = "a".repeat(40);
+const HEAD = "b".repeat(40);
+const MOVED = "c".repeat(40);
+const NONCE = "0190-nonce";
+const CONFIG_PATH = ".afk-factory/config.json";
+const REPOSITORY_ID = "R_blog";
+
+const RUN: Run = {
+  extensionRepository: null,
+  extensionSha: null,
+  id: "run-1",
+  workItemId: "item-1",
+  attempt: 1,
+  repository: "acme/blog",
+  branch: "chore/afk-12",
+  startedAt: NOW,
+  startSha: null,
+  phase: "preparing",
+  fixCount: 0,
+  result: "running",
+  failureKind: null,
+  failureDetail: null,
+  failedCheck: null,
+  finishedAt: null,
+  activeMs: 0,
+  costUsd: 0,
+  sessionId: null,
+  prNumber: null,
+  prUrl: null,
+  extensions: null,
+  pauseReason: null,
+  pausedAt: null,
+  resumeAt: null,
+  resumeRequestedAt: null,
+  pausedMs: 0,
+  defaultBranch: null,
+  heldSha: null,
+  heldAt: null,
+  pushAllowedSha: null,
+  pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
+  originRunId: null,
+  continuesRunId: null,
+  baseSha: null,
+  pushedSha: null,
+  targetSha: null,
+  conflictHeadSha: null,
+  report: null,
+  reportUnreadable: false,
+  reviewReport: null,
+  reviewReportUnreadable: false,
+};
+
+// 準備を終えて、読む途中で止まった実行。
+function pausedAt(phase: Run["phase"], sessionId: string | null): Run {
+  return {
+    ...RUN,
+    startSha: SHA,
+    phase,
+    sessionId,
+    defaultBranch: "trunk",
+  };
+}
+
+const ITEM: WorkItem = {
+  id: "item-1",
+  source: "github_pull_request",
+  number: 12,
+  title: "acme/blog#31 のレビュー",
+  kind: "review",
+  description: "",
+  productId: "product-1",
+  repository: "acme/blog",
+  status: "running",
+  createdAt: NOW,
+  updatedAt: NOW,
+  position: 1,
+  effectiveProductId: "product-1",
+};
+
+const LOCATION: PullRequestTarget = {
+  id: "PR_1",
+  repository: "acme/blog",
+  repositoryId: REPOSITORY_ID,
+  number: 31,
+  url: "https://github.com/acme/blog/pull/31",
+  headShaAtLabel: HEAD,
+};
+
+// 同じリポジトリのブランチから、ログインしているユーザー自身が出した、開いている PR。
+const OWN: PullRequestSnapshot = {
+  viewerId: "U_me",
+  viewerLogin: "me",
+  id: "PR_1",
+  state: "open",
+  authorId: "U_me",
+  isCrossRepository: false,
+  headSha: HEAD,
+  repositoryId: REPOSITORY_ID,
+  bodyEditedByOther: false,
+  labels: ["afk-agent"],
+  events: [
+    {
+      kind: "labeled",
+      label: "afk-agent",
+      at: new Date("2026-12-09T09:00:00.000Z"),
+      actor: { kind: "user", id: "U_me" },
+      labelUpdatedAt: new Date("2026-12-01T00:00:00.000Z"),
+    },
+  ],
+};
+
+const CONFIG: RepoConfig = {
+  setup: ["bun install", "bun run build"],
+  checks: [],
+  prTemplate: null,
+  protectedPaths: [],
+  workflowChanges: "hold",
+};
+
+const FACTORY_STAGE: StageExtensions = {
+  stage: "factory",
+  sha: null,
+  instructions: [{ name: "instructions.md", content: "factory rules" }],
+  skills: [],
+  agents: [],
+  mcpServers: {},
+  allow: [],
+  deny: [],
+  reserved: [],
+  skipped: [],
+};
+
+const EXTENSION = "acme/blog-kit";
+const EXTENSION_SHA = "e".repeat(40);
+const WITH_EXTENSION: Run = {
+  ...RUN,
+  extensionRepository: EXTENSION,
+  extensionSha: EXTENSION_SHA,
+};
+
+const PRODUCT_STAGE: StageExtensions = {
+  ...FACTORY_STAGE,
+  stage: "product",
+  sha: EXTENSION_SHA,
+  instructions: [{ name: "instructions.md", content: "product rules" }],
+  skills: [{ name: "product-skill", source: "/p/skills/product-skill" }],
+  mcpServers: { docs: { command: "docs" } },
+  allow: ["Bash(bun test)"],
+};
+
+function completed(structuredOutput: unknown, resultText = ""): AgentOutcome {
+  return {
+    kind: "completed",
+    sessionId: "session-1",
+    totalCostUsd: 1,
+    resultText,
+    structuredOutput,
+    durationMs: 60_000,
+    rateLimit: null,
+  };
+}
+
+const ANSWER: ReviewReportDraft = {
+  summary: "The change reads the cache twice.",
+  findings: [
+    {
+      path: "src/cache.ts",
+      line: 12,
+      severity: "major",
+      title: "Reads twice",
+      body: "The second read can be stale.",
+    },
+  ],
+  unverified: ["The tests were not run"],
+};
+
+const EXPECTED_FINDING: ReviewFinding = {
+  path: "src/cache.ts",
+  line: 12,
+  severity: "major",
+  title: "Reads twice",
+  body: "The second read can be stale.",
+};
+
+const SAFE = { safeToExecute: true, reason: "Only the tests run." };
+const UNSAFE = { safeToExecute: false, reason: "The build script is odd." };
+
+const OK_HEAD = { ok: true, sha: HEAD } as const;
+
+type Options = {
+  run?: Run;
+  /** エージェントの結果。順に返す。例外は、投げる。 */
+  outcomes?: readonly (AgentOutcome | Error)[];
+  /** PR の今の姿の読み出しの答え。順に返し、尽きたら最後の答えを返す。省くと、自分の PR。 */
+  snapshots?: readonly GithubAnswer<PullRequestSnapshot | null>[];
+  /** PR の先頭の取り込みの答え。順に返し、尽きたら最後の答えを返す。省くと、PR の先頭。 */
+  fetches?: readonly (
+    | { readonly ok: true; readonly sha: string }
+    | { readonly ok: false; readonly detail: string }
+  )[];
+  /** 項目の PR の場所。省くと `LOCATION`。null なら、PR の記録がない。 */
+  location?: PullRequestTarget | null;
+  /** 実行の記録。準備を終えた実行を開き直すときの値。省くと、ない。 */
+  record?: PullRequestReviewRecord;
+  /** 着手のコミットの設定のファイルの文面。省くと、ある(`CONFIG`)。 */
+  startConfig?: RepoConfigRead;
+  /** 複製を最新にできるか。 */
+  syncFails?: boolean;
+  /** 作業のフォルダを作れるか。 */
+  worktreeFails?: boolean;
+  /** `setup` のコマンドが通るか。 */
+  commandsFail?: boolean;
+  /** 作業項目が、先に中止などへ動かされているか。状態の移し替えが断られる。 */
+  workItemMoved?: boolean;
+  /** PR の先頭の木の、追跡しているパス。省くと、空。 */
+  paths?: readonly string[];
+  /** PR の先頭の木のパスを、読めないか。 */
+  listPathsFails?: boolean;
+  /** コードを動かす前の読み直しで、項目の PR の場所がなくなるか。準備の読み出しまでは、ある。 */
+  locationVanishes?: boolean;
+  /** コードを動かす前の読み直しで、項目のプロダクトが見つからないか。 */
+  productIsGone?: boolean;
+  /** プロダクトのラベルの接頭辞。省くと、ファクトリー全体の接頭辞を使う。 */
+  labelPrefix?: string | null;
+  /** 登録した行の GitHub の ID。省くと、行がない。 */
+  registeredId?: string | null;
+  /** 項目の、使うプロダクト。省くと `product-1`。null なら、決まっていない。 */
+  effectiveProductId?: string | null;
+  /** プロダクトの拡張リポジトリの段。省くと、使わない。 */
+  productStage?: StageExtensions;
+  /** リポジトリの拡張の段の中身。 */
+  repositoryStage?: Partial<StageExtensions>;
+};
+
+function setUp(options: Options = {}) {
+  const updates: RunChanges[] = [];
+  const events: string[] = [];
+  const requests: AgentRequest[] = [];
+  const commands: string[] = [];
+  const statuses: { from: string; to: string; reason: string }[] = [];
+  const written: MergedExtensions[] = [];
+  const recorded: Omit<PullRequestReviewRecord, keyof ReviewExecution>[] = [];
+  const settled: ReviewExecution[] = [];
+  const fetched: [string, number][] = [];
+  const worktrees: [string, string, string][] = [];
+  const waits: number[] = [];
+  const mcpRuns: Parameters<RunWorkItemDeps["factoryMcpServers"]>[0][] = [];
+  let lookups = 0;
+  const untrustedFlags: (boolean | undefined)[] = [];
+  const inspected: string[] = [];
+  const removed: string[] = [];
+  const outcomes = [...(options.outcomes ?? [])];
+  const snapshots = [...(options.snapshots ?? [{ ok: true, value: OWN }])];
+  const fetches = [...(options.fetches ?? [OK_HEAD])];
+  const run = options.run ?? RUN;
+  const location =
+    options.location === undefined ? LOCATION : (options.location ?? undefined);
+  const startConfig: RepoConfigRead = options.startConfig ?? {
+    kind: "present",
+    config: CONFIG,
+  };
+
+  const reviewPullRequests: Pick<GithubReviewPullRequests, "readPullRequest"> =
+    {
+      readPullRequest: async () => {
+        events.push("readPullRequest");
+        const answer = snapshots.length > 1 ? snapshots.shift() : snapshots[0];
+        return answer ?? { ok: true, value: null };
+      },
+    };
+
+  const runWorkItem = createRunWorkItem({
+    runs: {
+      findById: (id) => (id === run.id ? run : undefined),
+      update: (_id, changes) => {
+        updates.push(changes);
+        return true;
+      },
+      lastPushedSha: () => null,
+      targetShas: () => [],
+    },
+    inputRequests: {
+      findByContinuationRunId: () => undefined,
+      countContinuedOn: () => 0,
+    },
+    workItems: {
+      parkForInput: () => false,
+      findById: (id) =>
+        id === ITEM.id
+          ? {
+              ...ITEM,
+              effectiveProductId:
+                options.effectiveProductId === undefined
+                  ? ITEM.effectiveProductId
+                  : options.effectiveProductId,
+            }
+          : undefined,
+      setStatus: (_id, from, to, change) => {
+        events.push(`status ${to}`);
+        statuses.push({ from, to, reason: String(change.reason) });
+        if (change.run !== undefined) updates.push(change.run);
+        return true;
+      },
+      finish: (_id, from, to, change) => {
+        if (options.workItemMoved === true) return false;
+        events.push(`status ${to}`);
+        statuses.push({ from, to, reason: String(change.reason) });
+        if (change.run !== undefined) updates.push(change.run);
+        return true;
+      },
+    },
+    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+    git: {
+      sync: async () =>
+        options.syncFails === true
+          ? { ok: false, detail: "offline" }
+          : { ok: true, defaultBranch: "trunk", sha: SHA },
+      branchTaken: async () => false,
+      readFile: async (_fullName, _sha, path) =>
+        path === CONFIG_PATH ? "config" : undefined,
+      listFiles: async () => [],
+      listPaths: async () => {
+        if (options.listPathsFails === true) throw new Error("no tree");
+        return options.paths ?? [];
+      },
+      exportDirectory: async () => {},
+      createWorktree: async (
+        _repository,
+        worktree,
+        branch,
+        base,
+        untrusted,
+      ) => {
+        events.push("createWorktree");
+        worktrees.push([worktree, branch, base]);
+        untrustedFlags.push(untrusted);
+        return options.worktreeFails !== true;
+      },
+      hasWorktree: async () => true,
+      removeWorktree: async (_repository, worktree) => {
+        events.push("removeWorktree");
+        removed.push(worktree);
+      },
+      currentBranch: async () => RUN.branch,
+      commitsBetween: async () => [],
+      pullRequestCommits: async () => ({ ok: true, commits: [] }),
+      branchHead: async () => {
+        inspected.push("branchHead");
+        return undefined;
+      },
+      isClean: async () => {
+        inspected.push("isClean");
+        return true;
+      },
+      changesSince: async () => {
+        throw new Error("a review is not verified");
+      },
+      writePatch: async () => {
+        inspected.push("writePatch");
+      },
+      treeDiff: async () => [],
+      listSymlinks: async () => [],
+      readBlob: async () => ({ kind: "text", text: "" }),
+      blobSizes: async () => new Map(),
+      mergeForResolution: async () => ({ kind: "clean" }),
+      conflictMarkerPaths: async () => [],
+      sealMerge: async () => "0".repeat(40),
+      readIdentity: async () => ({ name: "A", email: "a@example.com" }),
+      readCommitObject: async () => "",
+      supportsMergeResolution: async () => true,
+      changedPaths: async () => [],
+      isAncestor: async () => false,
+      mergeBase: async () => undefined,
+      fetchPullRequestHead: async (repository, number) => {
+        events.push("fetchPullRequestHead");
+        fetched.push([repository, number]);
+        const answer = fetches.length > 1 ? fetches.shift() : fetches[0];
+        return answer ?? { ok: false, detail: "no answer" };
+      },
+      restoreWorktree: async () => {},
+      isIgnored: async () => false,
+    },
+    commands: {
+      run: async (_cwd, command) => {
+        events.push("command");
+        commands.push(command);
+        return options.commandsFail === true
+          ? { ok: false, output: "failed" }
+          : { ok: true, output: "" };
+      },
+    },
+    agent: {
+      run: async (request) => {
+        events.push("agent");
+        requests.push(request);
+        const outcome = outcomes.shift() ?? completed(ANSWER, "Done.");
+        if (outcome instanceof Error) throw outcome;
+        if (outcome.sessionId !== null) request.onInit(outcome.sessionId);
+        return outcome;
+      },
+    },
+    pullRequests: {
+      push: async () => {
+        throw new Error("a review pushes nothing");
+      },
+      create: async () => {
+        throw new Error("a review opens no pull request");
+      },
+      findOpen: async () => undefined,
+      rewriteBody: async () => ({ ok: true, detail: "" }),
+      state: async () => ({
+        state: "open",
+        mergeable: "mergeable",
+        baseRefName: "main",
+        headSha: null,
+        approved: false,
+        autoMerge: false,
+      }),
+    },
+    changeRequests: {
+      findByRunId: () => undefined,
+      recordReplies: () => undefined,
+    },
+    leaks: {
+      scan: async () => {
+        throw new Error("a review is not scanned");
+      },
+      scanText: async () => {
+        throw new Error("a review is not scanned");
+      },
+    },
+    checkPushTarget: async () => ({ kind: "clear" }),
+    issues: { findByWorkItem: () => undefined },
+    products: {
+      listIntakeProducts: () => ({
+        products:
+          options.productIsGone === true
+            ? []
+            : [
+                {
+                  id: "product-1",
+                  name: "Blog",
+                  issueLabelPrefix: options.labelPrefix ?? null,
+                  repositories: [],
+                },
+              ],
+        unreadable: [],
+      }),
+      findRepository: (_productId, fullName) =>
+        options.registeredId === undefined
+          ? undefined
+          : {
+              id: "row-1",
+              productId: "product-1",
+              fullName,
+              githubId: options.registeredId,
+              lastCheck: null,
+            },
+    },
+    ciExposure: {
+      read: async () => ({ ok: true, value: { actionsEnabled: false } }),
+      readWorkflows: async () => {
+        throw new Error("the workflows are read only to post a reply");
+      },
+    },
+    extensions: {
+      write: async (runDir, merged) => {
+        written.push(merged);
+        return {
+          dir: `${runDir}/ext`,
+          expected: {
+            tools: ["Bash", "Edit", "Read"],
+            mcpServers: Object.keys(merged.mcpServers),
+            pluginName: "afk",
+            skills: [],
+            agents: [],
+            permissionMode: "bypassPermissions",
+            disallowedTools: [],
+          },
+          record: merged.record,
+          findChange: async () => undefined,
+        };
+      },
+    },
+    status: { recordRateLimit: () => {} },
+    clock: { now: () => NOW },
+    cleanups: { schedule: () => {}, take: () => undefined },
+    control: createRunControl(),
+    pullRequestConflicts: { set: () => undefined },
+    ids: { generate: () => NONCE },
+    dirs: { runs: "/data/runs" },
+    logError: () => {},
+    readProductStage: async () => ({
+      ok: true,
+      stage: options.productStage ?? PRODUCT_STAGE,
+    }),
+    readRepositoryStage: async () => ({
+      ...FACTORY_STAGE,
+      stage: "repository",
+      sha: SHA,
+      instructions: [],
+      skills: [{ name: "repo-skill", source: "/r/skills/repo-skill" }],
+      mcpServers: { repo: { command: "repo" } },
+      ...options.repositoryStage,
+    }),
+    factoryStage: FACTORY_STAGE,
+    factorySetupStage: FACTORY_STAGE,
+    factoryMcpServers: (mcpRun) => {
+      mcpRuns.push(mcpRun);
+      return { "afk-github": { url: "http://127.0.0.1/agent-mcp" } };
+    },
+    factoryPrTemplate: "factory template",
+    parseRepoConfig: (text) => {
+      return text === "config" ? startConfig : { kind: "missing" };
+    },
+    prText: { jsonSchema: "{}", parse: () => undefined },
+    entryReplies: { jsonSchema: "{}", parse: () => undefined },
+    setupPrText: { jsonSchema: "{}", parse: () => undefined },
+    investigationReport: { jsonSchema: "{}", parse: () => undefined },
+    reviewReport: REVIEW_REPORT_FORMAT,
+    reviewTriage: REVIEW_TRIAGE_FORMAT,
+    pullRequestIntake: {
+      findByWorkItem: () => {
+        lookups += 1;
+        return options.locationVanishes === true && lookups > 1
+          ? undefined
+          : location;
+      },
+    },
+    reviewPullRequests,
+    reviews: {
+      record: (review) => {
+        events.push("record");
+        recorded.push(review);
+      },
+      findByRunId: () => options.record,
+      settle: (_runId, execution) => {
+        events.push("settle");
+        settled.push(execution);
+      },
+    },
+    wait: async (milliseconds) => {
+      events.push("wait");
+      waits.push(milliseconds);
+    },
+  });
+
+  return {
+    start: () => runWorkItem(RUN.id),
+    updates,
+    events,
+    requests,
+    commands,
+    statuses,
+    written,
+    recorded,
+    settled,
+    fetched,
+    worktrees,
+    waits,
+    mcpRuns,
+    untrustedFlags,
+    inspected,
+    removed,
+    latest: (): RunChanges =>
+      updates.reduce<RunChanges>(
+        (all, changes) => ({ ...all, ...changes }),
+        {},
+      ),
+  };
+}
+
+// 読む、判断、報告まで、実行の順に返す答え。
+const READ = completed(null, "Read the diff.");
+const REPORT_ANSWER = completed(ANSWER);
+
+const OTHER: PullRequestSnapshot = { ...OWN, authorId: "U_other" };
+
+describe("the preparation of a review", () => {
+  test("makes the worktree as one of an untrusted tree", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.untrustedFlags).toEqual([true]);
+  });
+
+  test("records the head, the commit of the configuration and the mode of the run", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.recorded).toEqual([
+      {
+        id: NONCE,
+        pullRequestId: "PR_1",
+        runId: "run-1",
+        headSha: HEAD,
+        viewerLogin: "me",
+        configSha: SHA,
+        mode: "executing",
+        trigger: "label",
+        createdAt: NOW,
+      },
+    ]);
+  });
+
+  test("starts the range from the head of the pull request, not from the commit of the configuration", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.worktrees).toEqual([
+      ["/data/runs/run-1/worktree", "chore/afk-12", HEAD],
+    ]);
+  });
+
+  test("limits what the agent reads from GitHub to the pull request and the user's own words when the code may run", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.mcpRuns).toEqual([
+      {
+        id: "run-1",
+        repository: "acme/blog",
+        scope: {
+          pullRequestNumber: 31,
+          pullRequestId: "PR_1",
+          headSha: HEAD,
+          viewerLogin: "me",
+        },
+      },
+    ]);
+  });
+
+  test("does not limit what the agent reads from GitHub when the review only reads", async () => {
+    const world = setUp({ snapshots: [{ ok: true, value: OTHER }] });
+
+    await world.start();
+
+    expect(world.mcpRuns).toEqual([{ id: "run-1", repository: "acme/blog" }]);
+  });
+
+  test("tells the read-only start the skills and agents that the tree of the pull request adds", async () => {
+    const world = setUp({
+      paths: [".claude/skills/deploy/SKILL.md", "src/index.ts"],
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.expected.projectNames).toEqual(["deploy"]);
+  });
+
+  test("fails with setup_failed when the tree of the pull request cannot be listed", async () => {
+    const world = setUp({ listPathsFails: true });
+
+    await world.start();
+
+    expect(world.latest()).toMatchObject({
+      failureKind: "setup_failed",
+      failureDetail: expect.stringContaining("could not list the files"),
+    });
+  });
+
+  test("writes the commit of the configuration as the start of the run", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.latest()).toMatchObject({
+      startSha: SHA,
+      defaultBranch: "trunk",
+    });
+  });
+
+  test("takes the head of the pull request from the references of the repository", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.fetched).toEqual([["acme/blog", 31]]);
+  });
+
+  test("reads the pull request again before it takes the head", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(
+      world.events.indexOf("readPullRequest") <
+        world.events.indexOf("fetchPullRequestHead"),
+    ).toBe(true);
+  });
+
+  test("runs no setup command while it prepares", async () => {
+    const world = setUp({ outcomes: [READ, completed(UNSAFE), REPORT_ANSWER] });
+
+    await world.start();
+
+    expect(world.commands).toEqual([]);
+  });
+
+  test.each([
+    ["the viewer wrote it in the same repository", OWN, "executing"],
+    ["another person wrote it", OTHER, "read_only"],
+    ["it comes from a fork", { ...OWN, isCrossRepository: true }, "read_only"],
+    ["no user wrote it", { ...OWN, authorId: null }, "read_only"],
+  ] as const)(
+    "decides the mode from the pull request read now: %s",
+    async (_case, snapshot, mode) => {
+      const world = setUp({ snapshots: [{ ok: true, value: snapshot }] });
+
+      await world.start();
+
+      expect(world.recorded[0]?.mode).toBe(mode);
+    },
+  );
+
+  test("reads only a pull request whose head moved after the label", async () => {
+    const world = setUp({ location: { ...LOCATION, headShaAtLabel: MOVED } });
+
+    await world.start();
+
+    expect(world.recorded[0]?.mode).toBe("read_only");
+  });
+
+  test("reads only a pull request with no record of the head at the label", async () => {
+    const world = setUp({ location: { ...LOCATION, headShaAtLabel: null } });
+
+    await world.start();
+
+    expect(world.recorded[0]?.mode).toBe("read_only");
+  });
+
+  test("removes the half-made work tree before it prepares again", async () => {
+    const world = setUp({ run: { ...RUN, startSha: SHA } });
+
+    await world.start();
+
+    expect(
+      world.events.indexOf("removeWorktree") <
+        world.events.indexOf("createWorktree"),
+    ).toBe(true);
+  });
+
+  test("tries again when the head moved between the two reads", async () => {
+    const world = setUp({
+      snapshots: [
+        { ok: true, value: OWN },
+        { ok: true, value: { ...OWN, headSha: MOVED } },
+      ],
+      fetches: [{ ok: true, sha: MOVED }],
+    });
+
+    await world.start();
+
+    expect(world.recorded[0]?.headSha).toBe(MOVED);
+  });
+
+  test("waits two seconds before it reads again", async () => {
+    const world = setUp({
+      snapshots: [
+        { ok: true, value: OWN },
+        { ok: true, value: { ...OWN, headSha: MOVED } },
+      ],
+      fetches: [{ ok: true, sha: MOVED }],
+    });
+
+    await world.start();
+
+    expect(world.waits).toEqual([2000]);
+  });
+
+  test("tries three times in all when the head keeps moving", async () => {
+    const world = setUp({
+      snapshots: [{ ok: true, value: OWN }],
+      fetches: [{ ok: true, sha: MOVED }],
+    });
+
+    await world.start();
+
+    expect(world.fetched).toHaveLength(3);
+  });
+
+  test("fails when the head still moves at the third read", async () => {
+    const world = setUp({
+      snapshots: [{ ok: true, value: OWN }],
+      fetches: [{ ok: true, sha: MOVED }],
+    });
+
+    await world.start();
+
+    expect(world.latest().failureDetail).toContain(
+      "the head of the pull request moved",
+    );
+  });
+
+  test("does not wait when the head holds at the first read", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.waits).toEqual([]);
+  });
+
+  test("fails with setup_failed when the item has no pull request", async () => {
+    const world = setUp({ location: null });
+
+    await world.start();
+
+    expect(world.statuses).toEqual([
+      { from: "running", to: "failed", reason: "setup_failed" },
+    ]);
+  });
+
+  test("fails with setup_failed when the repository cannot be synced", async () => {
+    const world = setUp({ syncFails: true });
+
+    await world.start();
+
+    expect(world.latest()).toMatchObject({
+      failureKind: "setup_failed",
+      failureDetail: expect.stringContaining("offline"),
+    });
+  });
+
+  test("fails with setup_failed when the pull request cannot be read", async () => {
+    const world = setUp({
+      snapshots: [{ ok: false, failure: "gh_network" }],
+    });
+
+    await world.start();
+
+    expect(world.latest().failureDetail).toContain("gh_network");
+  });
+
+  test("fails with setup_failed when the pull request is gone", async () => {
+    const world = setUp({ snapshots: [{ ok: true, value: null }] });
+
+    await world.start();
+
+    expect(world.latest().failureKind).toBe("setup_failed");
+  });
+
+  test.each([
+    ["closed", { ...OWN, state: "closed" }],
+    ["merged", { ...OWN, state: "merged" }],
+  ] as const)(
+    "cancels the item for the reason pr_closed when the pull request is %s",
+    async (_case, snapshot) => {
+      const world = setUp({ snapshots: [{ ok: true, value: snapshot }] });
+
+      await world.start();
+
+      expect(world.statuses).toEqual([
+        { from: "running", to: "canceled", reason: "pr_closed" },
+      ]);
+    },
+  );
+
+  test("still ends the run as canceled when the item was moved before", async () => {
+    const world = setUp({
+      snapshots: [{ ok: true, value: { ...OWN, state: "closed" } }],
+      workItemMoved: true,
+    });
+
+    await world.start();
+
+    expect(world.latest()).toMatchObject({ result: "canceled" });
+  });
+
+  test("ends the run as canceled, not failed, when the pull request is closed", async () => {
+    const world = setUp({
+      snapshots: [{ ok: true, value: { ...OWN, state: "closed" } }],
+    });
+
+    await world.start();
+
+    expect(world.latest()).toMatchObject({ result: "canceled" });
+  });
+
+  test("does not take the head of a pull request that is closed", async () => {
+    const world = setUp({
+      snapshots: [{ ok: true, value: { ...OWN, state: "closed" } }],
+    });
+
+    await world.start();
+
+    expect(world.fetched).toEqual([]);
+  });
+
+  test("fails when the item is placed in another repository than its pull request", async () => {
+    const world = setUp({
+      run: { ...RUN, repository: "acme/other" },
+      registeredId: "R_other",
+    });
+
+    await world.start();
+
+    expect(world.latest().failureDetail).toContain(
+      "not in the repository of its pull request",
+    );
+  });
+
+  test("compares the names of the repositories when the item has no product", async () => {
+    const world = setUp({ effectiveProductId: null });
+
+    await world.start();
+
+    expect(world.recorded).toHaveLength(1);
+  });
+
+  test("accepts a repository that was renamed, since the ids are the same", async () => {
+    const world = setUp({
+      run: { ...RUN, repository: "acme/old-name" },
+      registeredId: REPOSITORY_ID,
+    });
+
+    await world.start();
+
+    expect(world.recorded).toHaveLength(1);
+  });
+
+  test("fails with setup_failed when the head cannot be taken", async () => {
+    const world = setUp({ fetches: [{ ok: false, detail: "no such ref" }] });
+
+    await world.start();
+
+    expect(world.latest().failureDetail).toBe("no such ref");
+  });
+
+  test("fails with setup_failed when the work tree cannot be made", async () => {
+    const world = setUp({ worktreeFails: true });
+
+    await world.start();
+
+    expect(world.latest().failureDetail).toContain(
+      "could not create a worktree",
+    );
+  });
+
+  test("goes on without a configuration file", async () => {
+    const world = setUp({
+      startConfig: { kind: "missing" },
+      outcomes: [READ, completed(SAFE), READ, REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.commands).toEqual([]);
+  });
+});
+
+describe("a review that only reads", () => {
+  const readOnly = { snapshots: [{ ok: true, value: OTHER }] } as const;
+
+  test("moves through the phases preparing, implementing and reporting", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(
+      world.updates.flatMap((changes) =>
+        changes.phase === undefined ? [] : [changes.phase],
+      ),
+    ).toEqual(["preparing", "implementing", "reporting"]);
+  });
+
+  test("reads with the tools that read, then writes the report with no tool", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(world.requests.map((request) => request.expected.tools)).toEqual([
+      ["Read", "Grep", "Glob"],
+      [],
+    ]);
+  });
+
+  test("starts the read as a read-only run and the report as an ordinary answer", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(world.requests.map((request) => request.readOnly)).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  test("hands only the GitHub-reading server to the read", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(world.requests[0]?.expected.mcpServers).toEqual(["afk-github"]);
+  });
+
+  test("asks for the report in a form with the schema of the report", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(
+      world.requests.map((request) => request.jsonSchema === null),
+    ).toEqual([true, false]);
+  });
+
+  test("never asks whether the code may run", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(world.requests).toHaveLength(2);
+  });
+
+  test("runs no setup command", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(world.commands).toEqual([]);
+  });
+
+  test("tells the agent that nothing is written to GitHub and that the code is not run", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    const prompt = world.requests[0]?.prompt ?? "";
+    expect([
+      prompt.includes("PR #31 のレビューです"),
+      prompt.includes("GitHub には何も書きません"),
+      prompt.includes("この PR のコードは動かしません"),
+      prompt.includes(HEAD),
+    ]).toEqual([true, true, true, true]);
+  });
+
+  test("keeps only the instructions of the stages of the product and the repository", async () => {
+    const world = setUp({
+      ...readOnly,
+      run: WITH_EXTENSION,
+    });
+
+    await world.start();
+
+    expect(world.written[0]).toMatchObject({
+      skills: [],
+      agents: [],
+      allow: [],
+      deny: [],
+      hooks: false,
+      mcpServers: { "afk-github": { url: "http://127.0.0.1/agent-mcp" } },
+    });
+  });
+
+  test("still tells the instructions of the product to the agent", async () => {
+    const world = setUp({
+      ...readOnly,
+      run: WITH_EXTENSION,
+    });
+
+    await world.start();
+
+    expect(world.written[0]?.instructions).toContain("product rules");
+  });
+
+  test("writes the report with the facts that the factory decided", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toEqual({
+      outcome: "reviewed",
+      stopReason: null,
+      summary: ANSWER.summary,
+      findings: [EXPECTED_FINDING],
+      unverified: ANSWER.unverified,
+      headSha: HEAD,
+      mode: "read_only",
+      executed: false,
+      unstructured: false,
+      truncated: false,
+    });
+  });
+
+  test("does not run git on the tree when the review only reads", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(world.inspected).toEqual([]);
+  });
+
+  test("ends the run as succeeded and reports the item", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect([world.statuses, world.latest().result]).toEqual([
+      [{ from: "running", to: "reported", reason: "reported" }],
+      "succeeded",
+    ]);
+  });
+
+  test("removes the work tree after the status is written", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(world.events.slice(-2)).toEqual([
+      "status reported",
+      "removeWorktree",
+    ]);
+  });
+
+  test("asks once more when the first answer is not in the shape", async () => {
+    const world = setUp({
+      ...readOnly,
+      outcomes: [READ, completed(null, "text"), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toMatchObject({ unstructured: false });
+  });
+
+  test("makes a report of the plain text when no answer is in the shape", async () => {
+    const world = setUp({
+      ...readOnly,
+      outcomes: [READ, completed(null, "first"), completed(null, "second")],
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toMatchObject({
+      unstructured: true,
+      summary: "second",
+      findings: [],
+    });
+  });
+
+  test("uses the text of the first answer when the second has none", async () => {
+    const world = setUp({
+      ...readOnly,
+      outcomes: [READ, completed(null, "first"), completed(null, "  ")],
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toMatchObject({ summary: "first" });
+  });
+
+  test("uses the text of the read when the report calls wrote none", async () => {
+    const world = setUp({
+      ...readOnly,
+      outcomes: [completed(null, "the read"), completed(null), completed(null)],
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toMatchObject({
+      unstructured: true,
+      summary: "the read",
+    });
+  });
+
+  test("fails with no_result when the agent wrote nothing at all", async () => {
+    const world = setUp({
+      ...readOnly,
+      outcomes: [completed(null), completed(null), completed(null)],
+    });
+
+    await world.start();
+
+    expect(world.latest().failureKind).toBe("no_result");
+  });
+
+  test("keeps the text of the read as the report when the report call used up the budget", async () => {
+    const world = setUp({
+      ...readOnly,
+      outcomes: [
+        completed(null, "the read"),
+        {
+          kind: "budget_exceeded",
+          sessionId: "session-1",
+          totalCostUsd: 20,
+          detail: "over",
+          durationMs: 1,
+          rateLimit: null,
+        },
+      ],
+    });
+
+    await world.start();
+
+    expect([world.latest().reviewReport, world.latest().failureDetail]).toEqual(
+      [
+        expect.objectContaining({ unstructured: true, summary: "the read" }),
+        "the report call used up the budget; the text of the review is the report",
+      ],
+    );
+  });
+
+  test("does not keep the text as the report when the report call threw an error that is not a failure of the run", async () => {
+    const world = setUp({
+      ...readOnly,
+      outcomes: [completed(null, "the read"), new Error("disk is gone")],
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toBeUndefined();
+  });
+
+  test("fails when the report call failed and there is no text to keep", async () => {
+    const world = setUp({
+      ...readOnly,
+      outcomes: [
+        completed(null),
+        {
+          kind: "error",
+          sessionId: "session-1",
+          totalCostUsd: 1,
+          detail: "crashed",
+          durationMs: 1,
+          rateLimit: null,
+        },
+      ],
+    });
+
+    await world.start();
+
+    expect(world.latest().failureKind).toBe("agent_error");
+  });
+
+  test("fails with the kind of the failure that cannot be kept as text", async () => {
+    const world = setUp({
+      ...readOnly,
+      outcomes: [
+        completed(null, "the read"),
+        {
+          kind: "extension_mismatch",
+          sessionId: "session-1",
+          mismatches: ["tools"],
+          durationMs: 1,
+        },
+      ],
+    });
+
+    await world.start();
+
+    expect(world.latest().failureKind).toBe("extension_mismatch");
+  });
+});
+
+describe("a review that may run the code", () => {
+  test("reads, asks, runs the setup, runs the code and writes the report", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), completed(null, "ran"), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.requests.map((request) => request.expected.tools)).toEqual([
+      ["Read", "Grep", "Glob"],
+      [],
+      ["Bash", "Edit", "Read"],
+      [],
+    ]);
+  });
+
+  test("asks whether the code may run with no tool and in the shape of the decision", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect([
+      world.requests[1]?.jsonSchema,
+      world.requests[1]?.expected.mcpServers,
+    ]).toEqual([REVIEW_TRIAGE_FORMAT.jsonSchema, []]);
+  });
+
+  test("runs the commands of the setup in order, after the decision", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.commands).toEqual(["bun install", "bun run build"]);
+  });
+
+  test("moves through the phases preparing, implementing, verifying and reporting", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(
+      world.updates.flatMap((changes) =>
+        changes.phase === undefined ? [] : [changes.phase],
+      ),
+    ).toEqual(["preparing", "implementing", "verifying", "reporting"]);
+  });
+
+  test("writes in the record of the run that the code was run before it runs", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.settled).toEqual([{ executed: true, stopReason: null }]);
+  });
+
+  test("runs the code with the tools of the ordinary run and the prompt for it", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect([world.requests[2]?.readOnly, world.requests[2]?.prompt]).toEqual([
+      false,
+      REVIEW_EXECUTE_PROMPT,
+    ]);
+  });
+
+  test("writes a report that says the code was run", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toMatchObject({
+      outcome: "reviewed",
+      mode: "executing",
+      executed: true,
+      stopReason: null,
+    });
+  });
+
+  test("does not run the code when the decision says no", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(UNSAFE), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect([world.commands, world.requests]).toEqual([
+      [],
+      [
+        expect.objectContaining({ readOnly: true }),
+        expect.objectContaining({
+          expected: expect.objectContaining({ tools: [] }),
+        }),
+        expect.objectContaining({
+          expected: expect.objectContaining({ tools: [] }),
+        }),
+      ],
+    ]);
+  });
+
+  test("writes the reason why the code was not run in the record and in the report", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(UNSAFE), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect([world.settled, world.latest().reviewReport]).toEqual([
+      [{ executed: false, stopReason: UNSAFE.reason }],
+      expect.objectContaining({
+        outcome: "stopped",
+        executed: false,
+        stopReason: UNSAFE.reason,
+      }),
+    ]);
+  });
+
+  test("fences the reason in the prompt of the report", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(UNSAFE), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.requests[2]?.prompt).toContain(
+      `<review-stop-reason-${NONCE}>\n${UNSAFE.reason}\n</review-stop-reason-${NONCE}>`,
+    );
+  });
+
+  test("asks once more when the decision is not in the shape", async () => {
+    const world = setUp({
+      outcomes: [
+        READ,
+        completed({ safeToExecute: "yes" }),
+        completed(SAFE),
+        completed(null),
+        REPORT_ANSWER,
+      ],
+    });
+
+    await world.start();
+
+    expect(world.settled).toEqual([{ executed: true, stopReason: null }]);
+  });
+
+  test("does not run the code when the decision cannot be read twice", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(null), completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect([world.commands, world.settled]).toEqual([
+      [],
+      [
+        {
+          executed: false,
+          stopReason:
+            "動かしてよいかの判断を読めなかったので、コードを動かしませんでした",
+        },
+      ],
+    ]);
+  });
+
+  test("does not run the code when a command of the setup fails, and says so", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), REPORT_ANSWER],
+      commandsFail: true,
+    });
+
+    await world.start();
+
+    expect([world.commands, world.settled]).toEqual([
+      ["bun install"],
+      [
+        {
+          executed: false,
+          stopReason:
+            "setup のコマンドが通らなかったので、コードを動かしませんでした",
+        },
+      ],
+    ]);
+  });
+
+  test("goes on to the report when the setup fails", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), REPORT_ANSWER],
+      commandsFail: true,
+    });
+
+    await world.start();
+
+    expect(world.statuses.map((status) => status.to)).toEqual(["reported"]);
+  });
+});
+
+describe("a review that is about to run the code", () => {
+  const CLOSED_REASON =
+    "動かす前に、PR が閉じられていたので、コードを動かしませんでした";
+  const LABEL_GONE_REASON =
+    "動かす前に、このプロダクトのラベルが PR に付いていなかったので、コードを動かしませんでした";
+  const NOT_YOURS_REASON =
+    "動かす前に、あなたが付けたラベルと確かめられなかったので、コードを動かしませんでした";
+  const HEAD_MOVED_REASON =
+    "動かす前に、PR の先頭が動いていたので、コードを動かしませんでした";
+  const UNCONFIRMED_REASON =
+    "動かす前に、PR とラベルを確かめられなかったので、コードを動かしませんでした";
+
+  // 準備では、PR が開いてラベルが付いている。コードを動かす前の読み直しだけが、`again` になる。
+  // 動かさないときは、動かす頼みがないので、答えは、読む、判断、報告の順になる。
+  async function stoppedBy(again: Options = {}) {
+    const { snapshots, ...rest } = again;
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), REPORT_ANSWER],
+      ...rest,
+      snapshots: snapshots ?? [{ ok: true, value: OWN }],
+    });
+    await world.start();
+    return world;
+  }
+
+  test("reads the pull request again just before it runs the code", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(
+      world.events.filter((event) => event === "readPullRequest"),
+    ).toHaveLength(2);
+  });
+
+  test("runs the code when the pull request is open and the label of the viewer is still on it", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.settled).toEqual([{ executed: true, stopReason: null }]);
+  });
+
+  test.each([
+    [
+      "the pull request was closed",
+      { ok: true, value: { ...OWN, state: "closed" } },
+      CLOSED_REASON,
+    ],
+    [
+      "the pull request was merged",
+      { ok: true, value: { ...OWN, state: "merged" } },
+      CLOSED_REASON,
+    ],
+    [
+      "the label was taken off",
+      { ok: true, value: { ...OWN, labels: [] } },
+      LABEL_GONE_REASON,
+    ],
+    [
+      "the label was applied by another user",
+      {
+        ok: true,
+        value: {
+          ...OWN,
+          events: OWN.events.map((event) => ({
+            ...event,
+            actor: { kind: "user", id: "U_other" } as const,
+          })),
+        },
+      },
+      NOT_YOURS_REASON,
+    ],
+    [
+      "the head of the pull request moved",
+      { ok: true, value: { ...OWN, headSha: MOVED } },
+      HEAD_MOVED_REASON,
+    ],
+    [
+      "the pull request cannot be found",
+      { ok: true, value: null },
+      UNCONFIRMED_REASON,
+    ],
+    [
+      "the pull request cannot be read",
+      { ok: false, failure: "gh_network" },
+      UNCONFIRMED_REASON,
+    ],
+  ] as const)(
+    "does not run the code and says why when %s",
+    async (_case, answer, reason) => {
+      const world = await stoppedBy({
+        snapshots: [{ ok: true, value: OWN }, answer],
+      });
+
+      expect([world.commands, world.settled]).toEqual([
+        [],
+        [{ executed: false, stopReason: reason }],
+      ]);
+    },
+  );
+
+  test("does not run the code when the item has no product to take the label from", async () => {
+    const world = await stoppedBy({
+      snapshots: [{ ok: true, value: OWN }],
+      productIsGone: true,
+    });
+
+    expect(world.settled).toEqual([
+      { executed: false, stopReason: UNCONFIRMED_REASON },
+    ]);
+  });
+
+  test("does not run the code when the item lost its pull request in between", async () => {
+    const world = await stoppedBy({ locationVanishes: true });
+
+    expect(world.settled).toEqual([
+      { executed: false, stopReason: UNCONFIRMED_REASON },
+    ]);
+  });
+
+  test("looks for the label of the product, not the one of the factory", async () => {
+    const world = await stoppedBy({ labelPrefix: "review" });
+
+    expect(world.settled).toEqual([
+      { executed: false, stopReason: LABEL_GONE_REASON },
+    ]);
+  });
+});
+
+describe("a review that resumes", () => {
+  const record = (
+    overrides: Partial<PullRequestReviewRecord> = {},
+  ): PullRequestReviewRecord => ({
+    id: "review-1",
+    pullRequestId: "PR_1",
+    runId: "run-1",
+    headSha: HEAD,
+    viewerLogin: "me",
+    configSha: SHA,
+    mode: "executing",
+    trigger: "label",
+    createdAt: NOW,
+    executed: false,
+    stopReason: null,
+    ...overrides,
+  });
+
+  test("does not read the pull request again or take the head again", async () => {
+    const world = setUp({
+      run: pausedAt("implementing", "session-1"),
+      record: record(),
+      outcomes: [READ, completed(UNSAFE), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect([world.fetched, world.events.includes("readPullRequest")]).toEqual([
+      [],
+      false,
+    ]);
+  });
+
+  test("continues the read in the same session", async () => {
+    const world = setUp({
+      run: pausedAt("implementing", "session-1"),
+      record: record({ mode: "read_only" }),
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toBe(REVIEW_CONTINUE_PROMPT);
+  });
+
+  test("asks for the read again when there is no session yet", async () => {
+    const world = setUp({
+      run: pausedAt("implementing", null),
+      record: record({ mode: "read_only" }),
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain("PR #31 のレビューです");
+  });
+
+  test("keeps the mode that the preparation decided", async () => {
+    const world = setUp({
+      run: pausedAt("implementing", "session-1"),
+      record: record({ mode: "read_only" }),
+      snapshots: [{ ok: true, value: OWN }],
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toMatchObject({
+      mode: "read_only",
+      headSha: HEAD,
+    });
+  });
+
+  test("runs the setup again and the code when it stopped before it began to run", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ executed: false }),
+      outcomes: [completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect([world.commands, world.requests[0]?.prompt]).toEqual([
+      ["bun install", "bun run build"],
+      REVIEW_EXECUTE_PROMPT,
+    ]);
+  });
+
+  test("continues the run of the code without the setup when it had begun", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ executed: true }),
+      outcomes: [completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect([world.commands, world.requests[0]?.prompt]).toEqual([
+      [],
+      REVIEW_EXECUTE_CONTINUE_PROMPT,
+    ]);
+  });
+
+  test("reads the pull request again before it goes on with the code that it had begun to run", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ executed: true }),
+      outcomes: [completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.events.includes("readPullRequest")).toBe(true);
+  });
+
+  test("stops the code that it had begun to run when the pull request was closed meanwhile", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ executed: true }),
+      snapshots: [{ ok: true, value: { ...OWN, state: "closed" } }],
+      outcomes: [REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.settled).toEqual([
+      {
+        executed: true,
+        stopReason:
+          "動かす前に、PR が閉じられていたので、コードを動かしませんでした",
+      },
+    ]);
+  });
+
+  test("does not run the setup when the label was taken off during the pause", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ executed: false }),
+      snapshots: [{ ok: true, value: { ...OWN, labels: [] } }],
+      outcomes: [REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.commands).toEqual([]);
+  });
+
+  test("runs the code from the start when it had begun but there is no session", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", null),
+      record: record({ executed: true }),
+      outcomes: [completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toBe(REVIEW_EXECUTE_PROMPT);
+  });
+
+  test("goes straight to the report when it stopped at the report", async () => {
+    const world = setUp({
+      run: pausedAt("reporting", "session-1"),
+      record: record({
+        executed: false,
+        stopReason: "a stop reason",
+      }),
+      outcomes: [REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect([world.requests, world.latest().reviewReport]).toEqual([
+      [
+        expect.objectContaining({
+          jsonSchema: REVIEW_REPORT_FORMAT.jsonSchema,
+        }),
+      ],
+      expect.objectContaining({
+        outcome: "stopped",
+        stopReason: "a stop reason",
+        executed: false,
+      }),
+    ]);
+  });
+
+  test("reports the code that was run when it stopped at the report", async () => {
+    const world = setUp({
+      run: pausedAt("reporting", "session-1"),
+      record: record({ executed: true }),
+      outcomes: [REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toMatchObject({
+      outcome: "reviewed",
+      executed: true,
+    });
+  });
+
+  test("fails when there is no record of the preparation", async () => {
+    const world = setUp({ run: pausedAt("implementing", "session-1") });
+
+    await world.start();
+
+    expect(world.latest().failureDetail).toContain(
+      "no record of its preparation",
+    );
+  });
+
+  test("fails when the item has no pull request", async () => {
+    const world = setUp({
+      run: pausedAt("implementing", "session-1"),
+      record: record(),
+      location: null,
+    });
+
+    await world.start();
+
+    expect(world.latest().failureKind).toBe("agent_error");
+  });
+});
+
+describe("reviewTargetOf", () => {
+  test("returns the values that the preparation decided", () => {
+    const review = {
+      mode: "read_only",
+      headSha: HEAD,
+      pullRequestNumber: 31,
+      pullRequestId: "PR_1",
+      viewerLogin: "me",
+      executed: false,
+      stopReason: null,
+    } as const;
+
+    expect(reviewTargetOf({ review })).toBe(review);
+  });
+
+  test("fails when the run has no values of a review", () => {
+    expect(() => reviewTargetOf({ review: null })).toThrow(
+      "the review run has no review context",
+    );
+  });
+});

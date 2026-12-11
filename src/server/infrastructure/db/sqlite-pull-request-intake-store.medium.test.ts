@@ -1,0 +1,539 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { sql } from "drizzle-orm";
+
+import type {
+  PullRequestIntakeStore,
+  PullRequestLocation,
+} from "@/server/application/ports/pull-request-intake-store";
+import type { NewWorkItem } from "@/server/domain/work-item";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+
+const LABELED_AT = new Date("2026-12-09T10:00:00.000Z");
+const LATER_LABELED_AT = new Date("2026-12-09T12:00:00.000Z");
+const HEAD = "a".repeat(40);
+const MOVED_HEAD = "b".repeat(40);
+const NOW = new Date("2026-12-09T13:00:00.000Z");
+const LATER = new Date("2026-12-09T14:00:00.000Z");
+
+let db: AppDatabase;
+let store: PullRequestIntakeStore;
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+  store = createSqlitePullRequestIntakeStore(db);
+  // PR のリポジトリは、生きているプロダクトに、同じ GitHub の ID で登録してある。
+  const products = createSqliteProductRepository(db);
+  products.add({ id: "p1", name: "Blog", createdAt: NOW, updatedAt: NOW });
+  products.addRepository({
+    id: "r1",
+    productId: "p1",
+    fullName: "acme/blog",
+    githubId: "R_1",
+    createdAt: NOW,
+  });
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+function pullRequest(
+  id = "PR_1",
+  overrides: Partial<PullRequestLocation> = {},
+): PullRequestLocation {
+  return {
+    id,
+    repository: "acme/blog",
+    repositoryId: "R_1",
+    number: 7,
+    url: "https://github.com/acme/blog/pull/7",
+    ...overrides,
+  };
+}
+
+function item(id = "item-1", overrides: Partial<NewWorkItem> = {}) {
+  return {
+    id,
+    title: "acme/blog#7 のレビュー",
+    kind: "review",
+    description: "",
+    productId: null,
+    repository: null,
+    source: "github_pull_request",
+    status: "todo",
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...overrides,
+  } satisfies NewWorkItem;
+}
+
+function add(
+  overrides: {
+    pullRequest?: PullRequestLocation;
+    item?: NewWorkItem;
+    at?: Date;
+  } = {},
+) {
+  return store.addItem({
+    pullRequest: overrides.pullRequest ?? pullRequest(),
+    item: overrides.item ?? item(),
+    triggeredAt: LABELED_AT,
+    headSha: HEAD,
+    at: overrides.at ?? NOW,
+  });
+}
+
+function decline(
+  overrides: Partial<
+    Parameters<PullRequestIntakeStore["recordDeclined"]>[1]
+  > = {},
+  target = pullRequest(),
+) {
+  store.recordDeclined(target, {
+    reason: "labeled_by_other",
+    triggeredAt: LABELED_AT,
+    at: NOW,
+    ...overrides,
+  });
+}
+
+function itemCount(): unknown {
+  return db.values(sql`SELECT count(*) FROM work_items`)[0]?.[0];
+}
+
+describe("addItem", () => {
+  test("adds the work item with the origin of the pull request", () => {
+    add();
+
+    expect(
+      db.values(sql`SELECT id, source, status, kind FROM work_items`),
+    ).toEqual([["item-1", "github_pull_request", "todo", "review"]]);
+  });
+
+  test("records the pull request as added and ties it to the work item", () => {
+    add();
+
+    expect(store.findRecords(["PR_1"]).get("PR_1")).toEqual({
+      disposition: "added",
+      declineReason: null,
+      triggeredAt: LABELED_AT,
+      workItemId: "item-1",
+    });
+  });
+
+  test("keeps where the pull request is and what started the review", () => {
+    add();
+
+    expect(
+      db.values(
+        sql`SELECT repository_full_name, repository_github_id, number, url, trigger FROM github_pull_requests`,
+      ),
+    ).toEqual([
+      ["acme/blog", "R_1", 7, "https://github.com/acme/blog/pull/7", "label"],
+    ]);
+  });
+
+  test("returns added", () => {
+    expect(add()).toBe("added");
+  });
+
+  test("keeps the head of the pull request when the label was applied", () => {
+    add();
+
+    expect(
+      db.values(sql`SELECT head_sha_at_label FROM github_pull_requests`),
+    ).toEqual([[HEAD]]);
+  });
+
+  test("adds nothing for a pull request that was added before", () => {
+    add();
+
+    add({ item: item("item-2") });
+
+    expect(itemCount()).toBe(1);
+  });
+
+  test("returns already_added for a pull request that was added before", () => {
+    add();
+
+    expect(add({ item: item("item-2") })).toBe("already_added");
+  });
+
+  test("turns a declined record into an added one", () => {
+    decline();
+
+    add();
+
+    expect(store.findRecords(["PR_1"]).get("PR_1")).toMatchObject({
+      disposition: "added",
+      declineReason: null,
+      workItemId: "item-1",
+    });
+  });
+
+  test("writes neither the work item nor the record when the work item cannot be written", () => {
+    add();
+
+    expect(() =>
+      add({ pullRequest: pullRequest("PR_2"), item: item() }),
+    ).toThrow();
+
+    expect(store.findRecords(["PR_2"]).size).toBe(0);
+  });
+});
+
+describe("renewConsent", () => {
+  test("replaces the head and the time of the label of an added pull request", () => {
+    add();
+
+    store.renewConsent("PR_1", {
+      triggeredAt: LATER_LABELED_AT,
+      headSha: MOVED_HEAD,
+      at: LATER,
+    });
+
+    expect([
+      store.findByWorkItem("item-1")?.headShaAtLabel,
+      store.findRecords(["PR_1"]).get("PR_1")?.triggeredAt,
+    ]).toEqual([MOVED_HEAD, LATER_LABELED_AT]);
+  });
+
+  test("leaves a declined record as it was", () => {
+    decline();
+
+    store.renewConsent("PR_1", {
+      triggeredAt: LATER_LABELED_AT,
+      headSha: MOVED_HEAD,
+      at: LATER,
+    });
+
+    expect(store.findRecords(["PR_1"]).get("PR_1")?.triggeredAt).toEqual(
+      LABELED_AT,
+    );
+  });
+});
+
+describe("recordDeclined", () => {
+  test("keeps no head for a declined pull request", () => {
+    decline();
+
+    expect(
+      db.values(sql`SELECT head_sha_at_label FROM github_pull_requests`),
+    ).toEqual([[null]]);
+  });
+
+  test("records the reason, the time of the label and the time of the decision", () => {
+    decline();
+
+    expect(
+      db.values(
+        sql`SELECT disposition, decline_reason, triggered_at, decided_at, work_item_id FROM github_pull_requests`,
+      ),
+    ).toEqual([
+      [
+        "declined",
+        "labeled_by_other",
+        LABELED_AT.getTime(),
+        NOW.getTime(),
+        null,
+      ],
+    ]);
+  });
+
+  test("records an unknown time of the label as null", () => {
+    decline({ triggeredAt: null });
+
+    expect(store.findRecords(["PR_1"]).get("PR_1")?.triggeredAt).toBeNull();
+  });
+
+  test("overwrites an earlier declined record", () => {
+    decline();
+
+    decline({
+      reason: "unverifiable",
+      triggeredAt: LATER_LABELED_AT,
+      at: LATER,
+    });
+
+    expect(store.findRecords(["PR_1"]).get("PR_1")).toEqual({
+      disposition: "declined",
+      declineReason: "unverifiable",
+      triggeredAt: LATER_LABELED_AT,
+      workItemId: null,
+    });
+  });
+
+  test("leaves an added record as it is", () => {
+    add();
+
+    decline({ reason: "not_open" });
+
+    expect(store.findRecords(["PR_1"]).get("PR_1")).toMatchObject({
+      disposition: "added",
+      declineReason: null,
+    });
+  });
+});
+
+describe("findRecords", () => {
+  test("returns only the pull requests that have a record", () => {
+    add();
+
+    expect([...store.findRecords(["PR_1", "PR_9"]).keys()]).toEqual(["PR_1"]);
+  });
+
+  test("returns nothing for no id", () => {
+    expect(store.findRecords([]).size).toBe(0);
+  });
+
+  test("reads more ids than one query takes", () => {
+    add();
+    const ids = Array.from({ length: 1200 }, (_, index) => `PR_x${index}`);
+
+    expect([...store.findRecords([...ids, "PR_1"]).keys()]).toEqual(["PR_1"]);
+  });
+
+  test("throws for a row whose disposition is not known", () => {
+    add();
+    db.run(sql`UPDATE github_pull_requests SET disposition = 'odd'`);
+
+    expect(() => store.findRecords(["PR_1"])).toThrow(
+      "Invalid github pull request row PR_1: disposition invalid_value",
+    );
+  });
+
+  test("throws for a declined row without a reason", () => {
+    decline();
+    db.run(sql`UPDATE github_pull_requests SET decline_reason = NULL`);
+
+    expect(() => store.findRecords(["PR_1"])).toThrow(
+      "Invalid github pull request row PR_1: declineReason invalid_value",
+    );
+  });
+
+  test("throws for a row whose reason is not known", () => {
+    decline();
+    db.run(sql`UPDATE github_pull_requests SET decline_reason = 'odd'`);
+
+    expect(() => store.findRecords(["PR_1"])).toThrow(
+      "Invalid github pull request row PR_1: declineReason invalid_value",
+    );
+  });
+});
+
+describe("findByWorkItem", () => {
+  test("returns the pull request that the work item came from", () => {
+    add();
+
+    expect(store.findByWorkItem("item-1")).toMatchObject(pullRequest());
+  });
+
+  test("returns the head that the label was applied to", () => {
+    add();
+
+    expect(store.findByWorkItem("item-1")?.headShaAtLabel).toBe(HEAD);
+  });
+
+  test("returns undefined for a work item that did not come from a pull request", () => {
+    createSqliteWorkItemRepository(db).add(item("item-9", { source: "ui" }));
+
+    expect(store.findByWorkItem("item-9")).toBeUndefined();
+  });
+
+  test("returns undefined once the link was cleared", () => {
+    add();
+    db.run(sql`UPDATE github_pull_requests SET work_item_id = NULL`);
+
+    expect(store.findByWorkItem("item-1")).toBeUndefined();
+  });
+});
+
+describe("listUnstartedItems", () => {
+  test("returns a waiting review item", () => {
+    add();
+
+    expect(store.listUnstartedItems()).toEqual([
+      {
+        pullRequestId: "PR_1",
+        repository: "acme/blog",
+        number: 7,
+        workItemId: "item-1",
+        status: "todo",
+      },
+    ]);
+  });
+
+  test("returns a review item on hold, with its state", () => {
+    add({ item: item("item-1", { status: "on_hold" }) });
+
+    expect(store.listUnstartedItems().map((entry) => entry.status)).toEqual([
+      "on_hold",
+    ]);
+  });
+
+  test("orders the items by position", () => {
+    add({ pullRequest: pullRequest("PR_1"), item: item("item-b") });
+    add({ pullRequest: pullRequest("PR_2"), item: item("item-a") });
+
+    expect(store.listUnstartedItems().map((entry) => entry.workItemId)).toEqual(
+      ["item-b", "item-a"],
+    );
+  });
+
+  test("orders the waiting items and the items on hold together by position", () => {
+    add({
+      pullRequest: pullRequest("PR_1"),
+      item: item("item-held", { status: "on_hold" }),
+    });
+    add({ pullRequest: pullRequest("PR_2"), item: item("item-todo") });
+
+    expect(store.listUnstartedItems().map((entry) => entry.workItemId)).toEqual(
+      ["item-held", "item-todo"],
+    );
+  });
+
+  test("leaves out an item that has a run", () => {
+    add();
+    db.run(
+      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+          VALUES ('run-1', 'item-1', 1, 'acme/blog', 'chore/afk-1', 'preparing', 0, 'failed', 0, 0, 0)`,
+    );
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("leaves out an item that was marked as deleted", () => {
+    add();
+    createSqliteWorkItemRepository(db).markDeleted("item-1", NOW);
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("leaves out an item that is not waiting", () => {
+    add({ item: item("item-1", { status: "reported" }) });
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("leaves out a pull request that was declined", () => {
+    decline();
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("leaves out an item whose repository is no longer registered", () => {
+    add();
+    createSqliteProductRepository(db).removeRepository("p1", "r1", true);
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("leaves out an item whose product was deleted", () => {
+    add();
+    createSqliteProductRepository(db).markDeleted("p1", NOW);
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("leaves out an item that was canceled for a closed pull request and put back", () => {
+    add();
+    const workItems = createSqliteWorkItemRepository(db);
+    workItems.finish("item-1", "todo", "canceled", {
+      at: NOW,
+      actor: "factory",
+      reason: "pr_closed",
+      runId: null,
+    });
+    workItems.setStatus("item-1", "canceled", "todo", {
+      at: LATER,
+      actor: "human",
+      reason: "retry",
+      runId: null,
+    });
+
+    expect(store.listUnstartedItems()).toEqual([]);
+  });
+
+  test("returns an item that a person canceled and put back", () => {
+    add();
+    const workItems = createSqliteWorkItemRepository(db);
+    workItems.finish("item-1", "todo", "canceled", {
+      at: NOW,
+      actor: "human",
+      reason: "cancel",
+      runId: null,
+    });
+    workItems.setStatus("item-1", "canceled", "todo", {
+      at: LATER,
+      actor: "human",
+      reason: "retry",
+      runId: null,
+    });
+
+    expect(store.listUnstartedItems()).toHaveLength(1);
+  });
+});
+
+describe("wasCanceledForClosedPullRequest", () => {
+  test("is true when the last cancel was for a closed pull request", () => {
+    add();
+    createSqliteWorkItemRepository(db).finish("item-1", "todo", "canceled", {
+      at: NOW,
+      actor: "factory",
+      reason: "pr_closed",
+      runId: null,
+    });
+
+    expect(store.wasCanceledForClosedPullRequest("item-1")).toBe(true);
+  });
+
+  test("is false when a person canceled", () => {
+    add();
+    createSqliteWorkItemRepository(db).finish("item-1", "todo", "canceled", {
+      at: NOW,
+      actor: "human",
+      reason: "cancel",
+      runId: null,
+    });
+
+    expect(store.wasCanceledForClosedPullRequest("item-1")).toBe(false);
+  });
+
+  test("is false for an item that was never canceled", () => {
+    add();
+
+    expect(store.wasCanceledForClosedPullRequest("item-1")).toBe(false);
+  });
+
+  test("follows the last cancel", () => {
+    add();
+    const workItems = createSqliteWorkItemRepository(db);
+    workItems.finish("item-1", "todo", "canceled", {
+      at: NOW,
+      actor: "factory",
+      reason: "pr_closed",
+      runId: null,
+    });
+    workItems.setStatus("item-1", "canceled", "todo", {
+      at: NOW,
+      actor: "human",
+      reason: "retry",
+      runId: null,
+    });
+    workItems.finish("item-1", "todo", "canceled", {
+      at: LATER,
+      actor: "human",
+      reason: "cancel",
+      runId: null,
+    });
+
+    expect(store.wasCanceledForClosedPullRequest("item-1")).toBe(false);
+  });
+});

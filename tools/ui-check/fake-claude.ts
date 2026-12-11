@@ -30,6 +30,11 @@ import {
   READINESS_FAILED_TITLE,
   READINESS_MISSING_TEXTS,
 } from "./readiness-fixtures";
+import {
+  REVIEW_TRIAGE_ANSWER,
+  reviewItemTitleOf,
+  reviewOutputFor,
+} from "./review-fixtures";
 import { AWAITING_INPUT_QUESTION, STOP_ITEMS } from "./stop-fixtures";
 
 // 値を1つ取る引数。`claude-runner.ts` の `claudeArgs` が渡すものと、`--agents`。値をいくつも取る引数は、下の `VARIADIC_FLAGS`。
@@ -393,7 +398,10 @@ export function nextSession(
     : previous?.replyExternal;
   return {
     costUsd: Math.round(((previous?.costUsd ?? 0) + cost) * 100) / 100,
-    title: previous?.title ?? workItemTitle(call.prompt),
+    title:
+      previous?.title ??
+      workItemTitle(call.prompt) ??
+      reviewTitleOf(call.prompt),
     ...(replyKinds === undefined ? {} : { replyKinds }),
     ...(replyExternal === undefined ? {} : { replyExternal }),
   };
@@ -531,6 +539,63 @@ export function investigationOutput(title: string | null): {
   return output.kind === "structured"
     ? { text: "Done.", structuredOutput: output.report }
     : { text: output.text, structuredOutput: null };
+}
+
+/**
+ * 渡された形が、レビューの結果のものかを答える。`findings` と `summary` を持てばそうとみなす。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isReviewReportSchema(jsonSchema: string): boolean {
+  const parsed = schemaShape.safeParse(JSON.parse(jsonSchema));
+  return (
+    parsed.success &&
+    Object.hasOwn(parsed.data.properties, "findings") &&
+    Object.hasOwn(parsed.data.properties, "summary")
+  );
+}
+
+/**
+ * 渡された形が、コードを動かしてよいかの判断のものかを答える。`safeToExecute` を持てばそうとみなす。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isReviewTriageSchema(jsonSchema: string): boolean {
+  const parsed = schemaShape.safeParse(JSON.parse(jsonSchema));
+  return (
+    parsed.success && Object.hasOwn(parsed.data.properties, "safeToExecute")
+  );
+}
+
+// サーバーのレビューの頼みの文(`run-work-item-review-prompts.ts` の `reviewPrompt`)の、最初の文。
+const REVIEW_PROMPT = /^次の作業項目は、PR #(\d+) のレビューです。/;
+
+// サーバーの、コードを動かして確かめる頼みの文(`REVIEW_EXECUTE_PROMPT`)の、最初の文。
+const REVIEW_EXECUTE_PROMPT_START =
+  "コードを動かして、読んで見つけた点を確かめてください。";
+
+/**
+ * レビューの頼みの文から、見本の項目の題を取り出す。
+ *
+ * レビューの頼みの文は、PR の番号を持ち、項目の題を持たない。番号で、見本の項目を引く。
+ *
+ * @param prompt 渡されたプロンプト。
+ * @returns レビューの頼みでなければ、見本にない番号なら null。
+ */
+export function reviewTitleOf(prompt: string): string | null {
+  const number = REVIEW_PROMPT.exec(prompt)?.[1];
+  return number === undefined ? null : reviewItemTitleOf(Number(number));
+}
+
+/**
+ * 渡されたプロンプトが、レビューで読むか、コードを動かして確かめる頼みかを答える。どちらも、コードを変えない。
+ *
+ * @param prompt 渡されたプロンプト。
+ */
+export function isReviewPrompt(prompt: string): boolean {
+  return (
+    REVIEW_PROMPT.test(prompt) || prompt.startsWith(REVIEW_EXECUTE_PROMPT_START)
+  );
 }
 
 /**
@@ -818,8 +883,8 @@ async function main(): Promise<void> {
       console.error("fake claude: stopped without a result");
       process.exit(1);
     }
-    // 調査は、コードを変えない。動き方によらず、コミットしない。
-    if (isInvestigationPrompt(call.prompt)) {
+    // 調査とレビューは、コードを変えない。動き方によらず、コミットしない。
+    if (isInvestigationPrompt(call.prompt) || isReviewPrompt(call.prompt)) {
       // 何もしない。
     } else if (mode === "workflow") await commitWorkflow(session.title);
     else if (mode === "setup") await commitSetup(session.title);
@@ -845,17 +910,21 @@ async function main(): Promise<void> {
           ? investigation.structuredOutput
           : call.jsonSchema === null
             ? null
-            : isReadinessSchema(call.jsonSchema)
-              ? readinessOutput(call.prompt, session.title)
-              : isEntryRepliesSchema(call.jsonSchema)
-                ? entryReplies(
-                    call.prompt,
-                    session.replyKinds,
-                    session.replyExternal,
-                  )
-                : isSetupPrTextSchema(call.jsonSchema)
-                  ? setupPrText(session.title)
-                  : prText(session.title),
+            : isReviewTriageSchema(call.jsonSchema)
+              ? REVIEW_TRIAGE_ANSWER
+              : isReviewReportSchema(call.jsonSchema)
+                ? reviewOutputFor(session.title)
+                : isReadinessSchema(call.jsonSchema)
+                  ? readinessOutput(call.prompt, session.title)
+                  : isEntryRepliesSchema(call.jsonSchema)
+                    ? entryReplies(
+                        call.prompt,
+                        session.replyKinds,
+                        session.replyExternal,
+                      )
+                    : isSetupPrTextSchema(call.jsonSchema)
+                      ? setupPrText(session.title)
+                      : prText(session.title),
     }),
   );
 }

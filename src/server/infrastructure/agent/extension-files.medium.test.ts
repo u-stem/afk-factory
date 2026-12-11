@@ -1600,6 +1600,43 @@ describe("createExtensionStore", () => {
     expect(JSON.parse(await readText("mcp.json"))).toEqual({ mcpServers: {} });
   });
 
+  test("writes the MCP config of a read-only session with the GitHub-reading server only", async () => {
+    const { merged, sha } = await mergedWith({
+      ".mcp.json": jsonText({
+        mcpServers: { docs: { command: "docs-server" } },
+      }),
+    });
+
+    await writeExtensions(
+      {
+        ...merged,
+        mcpServers: {
+          ...merged.mcpServers,
+          "afk-github": { url: "http://127.0.0.1/agent-mcp" },
+        },
+      },
+      sha,
+    );
+
+    expect(JSON.parse(await readText("mcp.read-only.json"))).toEqual({
+      mcpServers: { "afk-github": { url: "http://127.0.0.1/agent-mcp" } },
+    });
+  });
+
+  test("writes the MCP config of a read-only session without servers when the run has no GitHub-reading server", async () => {
+    const { merged, sha } = await mergedWith({
+      ".mcp.json": jsonText({
+        mcpServers: { docs: { command: "docs-server" } },
+      }),
+    });
+
+    await writeExtensions(merged, sha);
+
+    expect(JSON.parse(await readText("mcp.read-only.json"))).toEqual({
+      mcpServers: {},
+    });
+  });
+
   test("writes the plugin manifest", async () => {
     const { merged, sha } = await mergedWith({ "README.md": "hello" });
 

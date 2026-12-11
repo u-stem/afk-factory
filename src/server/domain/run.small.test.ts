@@ -84,9 +84,13 @@ describe("isCanceledMidRun", () => {
   ])(
     "tells whether the cancel left a run to continue (%s)",
     (_case, status, result, openStop, expected) => {
-      expect(isCanceledMidRun(status, result, openStop)).toBe(expected);
+      expect(isCanceledMidRun(status, result, openStop, false)).toBe(expected);
     },
   );
+
+  test("does not take a cancel for a closed pull request as one with a run to continue", () => {
+    expect(isCanceledMidRun("canceled", "canceled", false, true)).toBe(false);
+  });
 });
 
 describe("finishedPreparing", () => {

@@ -1308,6 +1308,33 @@ describe("an Issue that is declined", () => {
     ).toEqual([["edited_by_other", 0]]);
   });
 
+  test("judges the freshness of the notice by the label of the viewer, not by a newer label of another user", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
+    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    const both = issue("I_1", {
+      title: "",
+      labels: ["afk-agent", "shop-agent"],
+      events: [
+        labeledEvent("shop-agent", new Date("2026-12-07T10:00:00.000Z"), ME),
+        labeledEvent("afk-agent", at(12), OTHER),
+      ],
+    });
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([both])),
+      "acme/blog|shop-agent": ok(labeledIssues([both])),
+    });
+
+    await round(github)();
+
+    expect(
+      db.values(
+        sql`SELECT decline_reason, decline_notice_due FROM github_issues`,
+      ),
+    ).toEqual([["title_empty", 0]]);
+  });
+
   test("does not tell the reason for an Issue whose shape could not be read", async () => {
     turnOn();
     addProduct("p1", [BLOG]);

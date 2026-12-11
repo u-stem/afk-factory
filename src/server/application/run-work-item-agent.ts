@@ -11,6 +11,7 @@ import {
   type RunWorkItemDeps,
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
+import { readOnlyExpected } from "@/server/domain/extension";
 import type { FailureKind } from "@/server/domain/run";
 
 const FAILURE_KINDS = {
@@ -34,6 +35,7 @@ const FAILURE_KINDS = {
  * 利用の上限の知らせがあれば、記録する。
  * 利用の上限に達したら、`UsageLimitReached` を投げる。
  * `work` が完了したときは、エージェントの最後の文を `onWorkCompleted` に渡す。入力待ちの止まりに残すため。
+ * `read` は、読む道具(`READ_ONLY_TOOLS`)と、GitHub を読む MCP サーバーだけで起動する。フックは切る(`AgentRequest.readOnly`)。
  *
  * @param deps エージェントと、利用の上限の記録先。
  * @param input `usage` は実行の金額と時間を数えるもの。`cwd` は worktree。
@@ -51,11 +53,16 @@ export function createAgentSession(
     readonly stop: RunStop;
     /** `work` の起動が完了したときに、エージェントが最後に書いた文を受け取る。 */
     readonly onWorkCompleted: (resultText: string) => void;
+    /** レビューする PR の木が持つ、プロジェクトの skill とサブエージェントの名前。`read` の起動で、現れたら食い違いにする。 */
+    readonly projectNames?: readonly string[];
   },
 ): AgentSession {
   const { usage, extensions } = input;
   const start = async (
-    request: Pick<AgentRequest, "prompt" | "expected" | "jsonSchema">,
+    request: Pick<
+      AgentRequest,
+      "prompt" | "expected" | "jsonSchema" | "readOnly"
+    >,
   ) => {
     input.stop.check();
     const changed = await extensions.findChange();
@@ -102,16 +109,26 @@ export function createAgentSession(
         prompt,
         expected: extensions.expected,
         jsonSchema: null,
+        readOnly: false,
       });
       input.onWorkCompleted(outcome.resultText);
       return outcome;
     },
+    // 読むだけの起動の文は、`onWorkCompleted` に渡さない。入力待ちの止まりに残す文は、作業の起動のものだけである。
+    read: (prompt) =>
+      start({
+        prompt,
+        expected: readOnlyExpected(extensions.expected, input.projectNames),
+        jsonSchema: null,
+        readOnly: true,
+      }),
     answer: (prompt, jsonSchema) =>
       start({
         prompt,
         // 道具を渡さない起動には、MCP サーバーも渡さない。答えを書くだけの起動に、外を読む道具を残さないため。
         expected: { ...extensions.expected, tools: [], mcpServers: [] },
         jsonSchema,
+        readOnly: false,
       }),
   };
 }

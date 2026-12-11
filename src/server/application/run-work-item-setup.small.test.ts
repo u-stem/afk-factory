@@ -77,6 +77,8 @@ const RUN: Run = {
   pushedSha: null,
   report: null,
   reportUnreadable: false,
+  reviewReport: null,
+  reviewReportUnreadable: false,
   targetSha: null,
   conflictHeadSha: null,
 };
@@ -279,6 +281,7 @@ function setUp(options: Options = {}) {
       countContinuedOn: () => 0,
     },
     workItems: {
+      finish: () => true,
       parkForInput: () => false,
       findById: (id) => (id === ITEM.id ? ITEM : undefined),
       setStatus: (_id, _from, to, status) => {
@@ -346,6 +349,7 @@ function setUp(options: Options = {}) {
         mergeBaseCalls.push(first);
         return undefined;
       },
+      fetchPullRequestHead: async () => ({ ok: false, detail: "unused" }),
       restoreWorktree: async () => {},
       isIgnored: async (_path, _relativePath, ignoringIndex) => {
         ignoreChecks.push(ignoringIndex === true);
@@ -400,7 +404,10 @@ function setUp(options: Options = {}) {
     },
     checkPushTarget: async () => ({ kind: "clear" }),
     issues: { findByWorkItem: () => undefined },
-    products: { findRepository: () => undefined },
+    products: {
+      findRepository: () => undefined,
+      listIntakeProducts: () => ({ products: [], unreadable: [] }),
+    },
     ciExposure: {
       read: async (fullName) => {
         ciReads.push(fullName);
@@ -475,6 +482,19 @@ function setUp(options: Options = {}) {
       jsonSchema: '{"type":"object"}',
       parse: () => undefined,
     },
+    // この項目の流れは、レビューを使わない。
+    reviewReport: { jsonSchema: "{}", parse: () => undefined },
+    reviewTriage: { jsonSchema: "{}", parse: () => undefined },
+    pullRequestIntake: { findByWorkItem: () => undefined },
+    reviewPullRequests: {
+      readPullRequest: async () => ({ ok: true, value: null }),
+    },
+    reviews: {
+      record: () => {},
+      findByRunId: () => undefined,
+      settle: () => {},
+    },
+    wait: async () => {},
   });
 
   return {

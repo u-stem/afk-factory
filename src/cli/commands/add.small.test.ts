@@ -271,6 +271,11 @@ describe("afkctl add", () => {
   test.each([
     ["no title", ["add"]],
     ["an unknown kind", ["add", "t", "--kind", "epic"]],
+    ["the review kind", ["add", "t", "--kind", "review"]],
+    [
+      "the review kind by its name on the screen",
+      ["add", "t", "--kind", "レビュー"],
+    ],
     [
       "both a description and a file",
       ["add", "t", "--description", "a", "--description-file", "b"],

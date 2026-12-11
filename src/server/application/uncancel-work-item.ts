@@ -32,6 +32,7 @@ export type UncancelWorkItem = (id: string) => Promise<UncancelWorkItemResult>;
  * 作業のフォルダがもうないときと、予定がないときは、戻さない。続きを始められない入力待ちを作らないため。
  * 続きの実行の中止も、同じく一時停止に戻す。作業のフォルダは、連なりの最初の実行(`workTreeOwnerId`)のものである。
  * PR を閉じての中止は、実行が成功のままなので戻さない。
+ * レビューの準備が、PR が閉じられているのを見つけた中止も、戻さない(履歴の最後の行の理由が `pr_closed`)。戻しても、再開が同じ中止を繰り返すだけであるため。「やり直す」が戻る道である。
  *
  * @param deps 作業項目と実行の保存先、git の ports、実行の場所の置き場、時刻の ports。
  * @returns 戻したら成功を、項目がないか消してあれば `not_found` を、戻せなければ `not_undoable` を返す関数。
@@ -57,6 +58,9 @@ export function createUncancelWorkItem(deps: {
       run === undefined ||
       (run.result !== "canceled" && run.result !== "failed")
     ) {
+      return { ok: false, reason: "not_undoable" };
+    }
+    if (deps.workItems.lastStatusChange(id)?.reason === "pr_closed") {
       return { ok: false, reason: "not_undoable" };
     }
     const change: StatusChange = {

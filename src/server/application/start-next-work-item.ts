@@ -86,6 +86,8 @@ import {
   flowOf,
   followsPullRequest,
   isSetupKind,
+  kindsOfFlow,
+  leavesResultText,
   type WorkItem,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
@@ -244,9 +246,9 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 依頼を出した後に PR が替わった(閉じて、やり直した)依頼と、確認待ちでなくなった項目の依頼は、始めない。
  * 修正の実行の行を足すことと、依頼が実行を指すことと、作業項目を確認待ちから進行中にすることは、1つのトランザクションで行う。
  * 作業項目の着手は、確認待ちの件数、利用の上限、利用の枠ごとの使用率の順に確かめ、当たれば着手しない。
- * 調査の項目は、PR の確認待ちの上限の外にある。PR を作らないので、上限に達していても着手し、上限にも数えない。
- * 調査には、確認待ちの調査の数の上限がある(`INVESTIGATION_REPORTED_LIMIT`)。達していれば、調査には着手せず、印(`investigation_backlog`)を付ける。ほかの種別には効かない。
- * 調査は、設定のファイルを求めない。初期設定より前にも着手できる。
+ * 調査とレビューの項目は、PR の確認待ちの上限の外にある。PR を作らないので、上限に達していても着手し、上限にも数えない。
+ * 調査には、確認待ちの調査の数の上限がある(`INVESTIGATION_REPORTED_LIMIT`)。達していれば、調査には着手せず、印(`investigation_backlog`)を付ける。数えるのは、確認待ちの調査だけである。レビューの項目は数えず、ほかの種別には効かない。
+ * 調査とレビューは、設定のファイルを求めない。初期設定より前にも着手できる。
  * gh のログインと gitleaks の起動は、通った答えだけを5分間使い回す。通らなかった答えは、次の回にすぐ確かめ直す。
  * 候補は、並び順の上から、リポジトリが決まった待機中の項目を選ぶ。
  * 選んだ項目のリポジトリは、設定のファイルを読む前に、GitHub で確かめる(`checkRepository`)。
@@ -395,12 +397,12 @@ async function startNext(
   }
   // 修正の実行が動いている間も、PR は開いたまま、人の確認を待っている。確認待ちと同じく数える。
   // 人の答えを待っている入力待ちの止まりも、人の確認を待つものとして、同じ上限に数える。答えた後の止まりは、もう人を待っていないので数えない。
-  // 調査は PR を作らないので、上限の外にある。上限に達していても、着手する調査があれば、先へ進む。
+  // 調査とレビューは PR を作らないので、上限の外にある。上限に達していても、着手する調査かレビューがあれば、先へ進む。
   const backlogFull =
     deps.workItems.countOpenPullRequests() +
       deps.inputRequests.countUnanswered() >=
     settings.reviewBacklogLimit;
-  if (backlogFull && !hasInvestigationToStart(deps)) {
+  if (backlogFull && !hasResultFlowToStart(deps)) {
     return { idle: "review_backlog" };
   }
   if (usage !== undefined) return { idle: usage };
@@ -420,16 +422,16 @@ async function startNext(
     deps.blocks,
     candidates,
   );
-  // PR の確認待ちの上限に達しているときは、調査だけを着手の候補にする。
+  // PR の確認待ちの上限に達しているときは、調査とレビューだけを着手の候補にする。
   const skipped = new Set<string>(
     backlogFull
       ? candidates
-          .filter((ready) => flowOf(ready.kind) !== "investigation")
+          .filter((ready) => !leavesResultText(ready.kind))
           .map((ready) => ready.id)
       : [],
   );
   const checks = new Map<string, RoundCheck>();
-  // 着手の候補がなくなったときの結果。PR の確認待ちの上限で候補を調査に絞っていれば、着手しない理由は、上限のままにする。
+  // 着手の候補がなくなったときの結果。PR の確認待ちの上限で候補を調査とレビューに絞っていれば、着手しない理由は、上限のままにする。
   const nothingToStart = async (): Promise<StartNextResult> => {
     const result = await humanWorkOrIdle(
       deps,
@@ -514,25 +516,26 @@ async function startNext(
   }
 }
 
-// PR の確認待ちの上限に達していても着手できる、待機中の調査があるかを答える。
-function hasInvestigationToStart(deps: StartNextDeps): boolean {
+// PR の確認待ちの上限に達していても着手できる、待機中の調査かレビューがあるかを答える。
+function hasResultFlowToStart(deps: StartNextDeps): boolean {
   return deps.workItems
     .listStartCandidates()
     .some(
       (candidate) =>
-        candidate.status === "todo" &&
-        flowOf(candidate.kind) === "investigation",
+        candidate.status === "todo" && leavesResultText(candidate.kind),
     );
 }
 
 // 調査の候補が、確認待ちの調査の上限に当たっているかを答える。ほかの種別の候補は当たらない。
+// 数えるのは、確認待ちの調査だけである。確認待ちのレビューは数えない。人が読む結果は、調査の上限とは別に積まれる。
 function investigationBacklogFull(
   deps: StartNextDeps,
   candidate: ReadyCandidate,
 ): boolean {
   return (
     flowOf(candidate.kind) === "investigation" &&
-    deps.workItems.countByStatus("reported") >= INVESTIGATION_REPORTED_LIMIT
+    deps.workItems.countByStatus("reported", kindsOfFlow("investigation")) >=
+      INVESTIGATION_REPORTED_LIMIT
   );
 }
 
@@ -1256,9 +1259,9 @@ async function hasConfig(
 ): Promise<boolean> {
   const { id, repository } = candidate;
   const flow = flowOf(candidate.kind);
-  // 調査は、設定のファイルを求めない。あってもなくても、壊れていても着手する(`run-work-item-investigation.ts`)。
+  // 調査とレビューは、設定のファイルを求めない。あってもなくても、壊れていても着手する(`run-work-item-investigation.ts`、`run-work-item-review.ts`)。
   // 設定のファイルの印は、ほかの理由のものが残らないよう外す。拡張リポジトリの印は、`hasExtension` が受け持つので残す。
-  if (flow === "investigation") {
+  if (flow === "investigation" || flow === "review") {
     clearConfigBlock(deps, id);
     return true;
   }

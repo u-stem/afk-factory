@@ -54,6 +54,8 @@ function run(id: string, workItemId: string): Run {
     pushedSha: null,
     report: null,
     reportUnreadable: false,
+    reviewReport: null,
+    reviewReportUnreadable: false,
     targetSha: null,
     conflictHeadSha: null,
   };

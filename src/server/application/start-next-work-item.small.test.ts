@@ -52,7 +52,11 @@ import type { InputRequest } from "@/server/domain/input-request";
 import type { GithubRepository } from "@/server/domain/repository-access";
 import type { StartBlockReason } from "@/server/domain/start-blocker";
 import { UNKNOWN_RESET_WAIT_MS } from "@/server/domain/usage-limit";
-import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
+import type {
+  WorkItem,
+  WorkItemKind,
+  WorkItemStatus,
+} from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
 const LATER = new Date("2026-12-03T12:00:00.000Z");
@@ -115,6 +119,8 @@ const RUNNING: Run = {
   pushedSha: null,
   report: null,
   reportUnreadable: false,
+  reviewReport: null,
+  reviewReportUnreadable: false,
   targetSha: null,
   conflictHeadSha: null,
 };
@@ -364,6 +370,8 @@ function foundByName(
 function setUp(options: Options = {}) {
   const blocks = createStartBlocks();
   const added: NewRun[] = [];
+  // 状態ごとの数を数えるときに渡された、種別の絞り込み。
+  const countedKinds: (readonly WorkItemKind[] | undefined)[] = [];
   const updates: [string, RunChanges][] = [];
   const statuses: [string, WorkItemStatus, WorkItemStatus][] = [];
   const changes: StatusChange[] = [];
@@ -538,7 +546,10 @@ function setUp(options: Options = {}) {
     },
     workItems: {
       listStartCandidates: () => listed.candidates,
-      countByStatus: (status) => options.statusCounts?.[status] ?? 0,
+      countByStatus: (status, kinds) => {
+        countedKinds.push(kinds);
+        return options.statusCounts?.[status] ?? 0;
+      },
       findById: (id) =>
         options.deleted?.includes(id) === true ||
         (branchChecks.length > 0 &&
@@ -756,6 +767,7 @@ function setUp(options: Options = {}) {
     branchChecks,
     blocks,
     added,
+    countedKinds,
     updates,
     statuses,
     changes,
@@ -5256,6 +5268,92 @@ describe("investigation items", () => {
 
       expect(world.blocks.reasonOf("item-a")).toBeUndefined();
     });
+  });
+});
+
+describe("review items", () => {
+  const REVIEW_A = candidate("item-a", 0, { kind: "review" });
+  const LIMIT = 5;
+  const FULL_BACKLOG = DEFAULT_FACTORY_SETTINGS.reviewBacklogLimit;
+
+  test("starts a review when the config file is missing", async () => {
+    const world = setUp({ candidates: [REVIEW_A], configs: {} });
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("starts a review when the config file is malformed", async () => {
+    const world = setUp({
+      candidates: [REVIEW_A],
+      configs: { "acme/web": "{" },
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("clears a mark that an earlier check left on a review", async () => {
+    const world = setUp({ candidates: [REVIEW_A], configs: {} });
+    world.blocks.set("item-a", {
+      reason: "missing_config",
+      repository: "acme/web",
+    });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-a")).toBeUndefined();
+  });
+
+  test("starts a review when the review backlog is full", async () => {
+    const world = setUp({ candidates: [REVIEW_A], inReview: FULL_BACKLOG });
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("skips the ordinary item above a review when the review backlog is full", async () => {
+    const world = setUp({
+      candidates: [ITEM_A, candidate("item-c", 1, { kind: "review" })],
+      inReview: FULL_BACKLOG,
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-c" });
+  });
+
+  test("keeps the review backlog as the reason when the only review is not waiting", async () => {
+    const world = setUp({
+      candidates: [
+        candidate("item-a", 0, { kind: "review", status: "running" }),
+      ],
+      inReview: FULL_BACKLOG,
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "review_backlog" });
+  });
+
+  test("does not hold a review back when the limit of reported investigations is reached", async () => {
+    const world = setUp({
+      candidates: [REVIEW_A],
+      statusCounts: { reported: LIMIT },
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("counts only the reported investigations against the limit of an investigation", async () => {
+    const world = setUp({
+      candidates: [candidate("item-a", 0, { kind: "investigation" })],
+    });
+
+    await world.startNext();
+
+    expect(world.countedKinds).toContainEqual(["investigation"]);
+  });
+
+  test("starts the run of a review with the branch of the chore kind", async () => {
+    const world = setUp({ candidates: [REVIEW_A], configs: {} });
+
+    await world.startNext();
+
+    expect(world.added[0]?.branch).toBe("chore/afk-12");
   });
 });
 

@@ -80,6 +80,7 @@ import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/s
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
@@ -271,6 +272,7 @@ beforeEach(() => {
       inputRequests: createSqliteInputRequestRepository(db),
       changeRequests: changeRequestRepository,
       issues: createSqliteIssueIntakeStore(db, () => {}),
+      pullRequests: createSqlitePullRequestIntakeStore(db),
       blocks,
       holds: createCommentIntakeHolds(),
       conflicts: pullRequestConflicts,
@@ -281,6 +283,10 @@ beforeEach(() => {
     updateWorkItem: createUpdateWorkItem({
       repository,
       products: productRepository,
+      pullRequests: {
+        findByWorkItem: () => undefined,
+        wasCanceledForClosedPullRequest: () => false,
+      },
       runs: runRepository,
       inputRequests: createSqliteInputRequestRepository(db),
       clock: systemClock,
@@ -429,6 +435,7 @@ beforeEach(() => {
       onSaved: () => {},
       onMayStart: () => {},
       onIssueIntakeChanged: () => {},
+      onPullRequestReviewChanged: () => {},
     }),
     listRuns: createListRuns({
       runs: runRepository,
@@ -701,6 +708,7 @@ describe("assembled API", () => {
         commentIntakeResumesAt: null,
         confirmRunId: null,
         issue: null,
+        pullRequest: null,
         cancelReason: null,
         pullRequestConflicting: false,
         changeRequest: null,

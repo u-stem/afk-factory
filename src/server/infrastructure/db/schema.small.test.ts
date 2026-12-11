@@ -10,8 +10,10 @@ import {
   githubIssueNotices,
   githubIssues,
   githubPosts,
+  githubPullRequests,
   inputRequests,
   products,
+  pullRequestReviews,
   repositories,
   runs,
   workItems,
@@ -121,6 +123,41 @@ describe("schema", () => {
     ).toEqual(["work_items"]);
   });
 
+  test("refers to the work items from the pull request records", () => {
+    const { foreignKeys } = getTableConfig(githubPullRequests);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["work_items"]);
+  });
+
+  test("lets a work item have one pull request record at most", () => {
+    const { indexes } = getTableConfig(githubPullRequests);
+
+    expect(
+      indexes.map((index) => [index.config.name, index.config.unique]),
+    ).toEqual([["github_pull_requests_work_item_id_unique", true]]);
+  });
+
+  test("refers to the pull request records and the runs from the reviews", () => {
+    const { foreignKeys } = getTableConfig(pullRequestReviews);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["github_pull_requests", "runs"]);
+  });
+
+  test("lets a run have one review record, and indexes the reviews by the pull request", () => {
+    const { indexes } = getTableConfig(pullRequestReviews);
+
+    expect(
+      indexes.map((index) => [index.config.name, index.config.unique]),
+    ).toEqual([
+      ["pull_request_reviews_run_id_unique", true],
+      ["pull_request_reviews_github_node_id_idx", false],
+    ]);
+  });
+
   test("refers to the work items and the runs from the change requests", () => {
     const { foreignKeys } = getTableConfig(changeRequests);
 
@@ -186,6 +223,8 @@ describe("schema", () => {
     ["github_comments", githubComments, [undefined]],
     ["github_posts", githubPosts, [undefined, undefined]],
     ["github_issue_notices", githubIssueNotices, [undefined]],
+    ["github_pull_requests", githubPullRequests, [undefined]],
+    ["pull_request_reviews", pullRequestReviews, [undefined, undefined]],
     ["input_requests", inputRequests, [undefined, undefined, undefined]],
   ] as const)(
     "gives the foreign keys no ON DELETE action (%s)",

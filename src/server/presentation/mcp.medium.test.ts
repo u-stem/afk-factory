@@ -53,6 +53,7 @@ import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/s
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -100,6 +101,7 @@ beforeEach(async () => {
     onSaved: () => {},
     onMayStart: () => {},
     onIssueIntakeChanged: () => {},
+    onPullRequestReviewChanged: () => {},
   });
   const pullRequestConflicts = createPullRequestConflicts();
   agentRun = async () => AGENT_ANSWER;
@@ -139,6 +141,7 @@ beforeEach(async () => {
       inputRequests: createSqliteInputRequestRepository(db),
       changeRequests: createSqliteChangeRequestRepository(db),
       issues: createSqliteIssueIntakeStore(db, () => {}),
+      pullRequests: createSqlitePullRequestIntakeStore(db),
       blocks,
       holds: createCommentIntakeHolds(),
       conflicts: pullRequestConflicts,
@@ -156,6 +159,10 @@ beforeEach(async () => {
     updateWorkItem: createUpdateWorkItem({
       repository,
       products: productRepository,
+      pullRequests: {
+        findByWorkItem: () => undefined,
+        wasCanceledForClosedPullRequest: () => false,
+      },
       runs: runRepository,
       inputRequests: createSqliteInputRequestRepository(db),
       clock: systemClock,

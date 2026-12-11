@@ -433,6 +433,7 @@ export async function prepareRevision(
     config,
     extension: pinnedExtension(run),
     resolution,
+    review: null,
     usage,
   };
 }

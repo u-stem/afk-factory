@@ -15,6 +15,11 @@ export type FactorySettings = {
    * 入れると、人が足さなくても作業が始まりうる。そのため、利用者の側の MCP の入口からは入れられない。既定は false。
    */
   readonly issueIntake: boolean;
+  /**
+   * true なら、ファクトリーが、登録したリポジトリの PR を読み、ラベルを付けた PR を、レビューの作業項目として足す。
+   * 入れると、人が足さなくても作業が始まりうる。そのため、利用者の側の MCP の入口からは入れられない。既定は false。
+   */
+  readonly pullRequestReview: boolean;
   /** 1回の実行に使える時間の上限(分)。 */
   readonly timeLimitMinutes: number;
   /** 1回の実行に使える金額の上限(米ドル)。 */
@@ -34,6 +39,7 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   autoRun: false,
   keepAwake: true,
   issueIntake: false,
+  pullRequestReview: false,
   timeLimitMinutes: 60,
   budgetUsd: 10,
   usageThresholdPercent: 80,
@@ -61,6 +67,7 @@ const BOOLEAN_FIELDS = [
   "autoRun",
   "keepAwake",
   "issueIntake",
+  "pullRequestReview",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
 // 文字の項目。ここにも真偽の項目にもない項目が、数の項目になる。

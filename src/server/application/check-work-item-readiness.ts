@@ -224,6 +224,8 @@ async function judge(
       resumeSessionId: null,
       // 続けない起動なので、セッションの記録は残さない。足していない項目の文を、ログインのフォルダに残さないため。
       persistSession: false,
+      // 道具を1つも渡さないので、読むだけの起動の区別は要らない。
+      readOnly: false,
       jsonSchema: deps.format.jsonSchema,
       logFile: space.logFile,
       onInit: () => undefined,

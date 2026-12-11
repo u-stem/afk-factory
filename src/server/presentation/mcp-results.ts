@@ -191,6 +191,12 @@ const attention = z.discriminatedUnion("kind", [
     workItemId: z.string(),
     title: z.string(),
   }),
+  z.object({
+    key: z.string(),
+    kind: z.literal("review_reported"),
+    workItemId: z.string(),
+    title: z.string(),
+  }),
 ]);
 
 /** ファクトリーの今の状態。 */

@@ -256,8 +256,15 @@ export interface WorkItemRepository {
   /** 削除の印のない項目を、実行を始める候補として、並び順の順に返す。並び順が同じなら ID の順にする。 */
   listStartCandidates(): readonly StartCandidate[];
 
-  /** 削除の印のない項目のうち、状態が `status` のものの数を返す。 */
-  countByStatus(status: WorkItemStatus): number;
+  /**
+   * 削除の印のない項目のうち、状態が `status` のものの数を返す。
+   *
+   * `kinds` を渡すと、その種別の項目だけを数える。省くと、すべての種別を数える。
+   */
+  countByStatus(
+    status: WorkItemStatus,
+    kinds?: readonly WorkItemKind[],
+  ): number;
 
   /**
    * 削除の印のない項目のうち、開いた PR が人の確認を待っているものの数を返す。

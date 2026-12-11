@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import { ADDABLE_KINDS as SERVER_ADDABLE_KINDS } from "@/server/domain/work-item";
 import {
+  ADDABLE_KINDS,
   isWorkItemKind,
   KIND_LABELS,
   STATUS_LABELS,
@@ -8,7 +10,7 @@ import {
 } from "@/shared/work-item-labels";
 
 describe("isWorkItemKind", () => {
-  test.each(["feature", "bug", "chore", "setup", "investigation"])(
+  test.each(["feature", "bug", "chore", "setup", "investigation", "review"])(
     "accepts a kind (%s)",
     (value) => {
       expect(isWorkItemKind(value)).toBe(true);
@@ -47,6 +49,24 @@ describe("WORK_ITEM_KINDS", () => {
       "chore",
       "setup",
       "investigation",
+      "review",
     ]);
+  });
+});
+
+describe("ADDABLE_KINDS", () => {
+  test("lists the kinds without the review", () => {
+    expect(ADDABLE_KINDS).toEqual([
+      "feature",
+      "bug",
+      "chore",
+      "setup",
+      "investigation",
+    ]);
+  });
+
+  // 画面と `afkctl` は、サーバーの値を import できない(層の向き)。値が食い違えば、ここで見つける。
+  test("is the same as the kinds that the server accepts", () => {
+    expect(ADDABLE_KINDS).toEqual([...SERVER_ADDABLE_KINDS]);
   });
 });

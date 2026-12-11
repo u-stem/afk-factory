@@ -24,9 +24,11 @@ const KIND_NAMES: Readonly<Record<WorkItemKind, string>> = {
   chore: "改善",
   setup: "初期設定",
   investigation: "調査",
+  review: "レビュー",
 };
 
 // 流れごとの、やり遂げるという言葉の意味と、大きすぎる場合の言い方。
+// レビューは、確かめの入力が受けない種別(`ADDABLE_KINDS` の外)なので、ふだんは使わない。種別の全体を型で満たすために持つ。
 const FLOW_TEXTS: Readonly<
   Record<WorkItemFlow, { readonly finish: string; readonly tooLarge: string }>
 > = {
@@ -45,6 +47,11 @@ const FLOW_TEXTS: Readonly<
       "調べて、聞かれていることへの答えを報告にまとめるところまで進めること",
     tooLarge:
       "調べる範囲が広すぎて、1つの報告では答えきれない(そのことと、理由を書いてください)",
+  },
+  review: {
+    finish: "PR を読んで、レビューの結果をまとめるところまで進めること",
+    tooLarge:
+      "1つのレビューでは読みきれない大きさである(そのことと、理由を書いてください)",
   },
 };
 

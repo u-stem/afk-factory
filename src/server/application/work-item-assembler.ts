@@ -7,6 +7,7 @@ import {
   type NewWorkItem,
   validateWorkItemInput,
   type ValidWorkItemInput,
+  type WorkItemKind,
 } from "@/server/domain/work-item";
 
 /** `validate` が受ける入力。画面、MCP、端末、Issue のどの入口も、同じ形で渡す。 */
@@ -23,9 +24,13 @@ export type WorkItemAssembler = {
    * プロダクトとリポジトリは、プロダクトの保存先で確かめる。
    *
    * @param input 確かめる入力。
+   * @param acceptedKinds 受ける種別。省くと、人の入口から足せる種別(`ADDABLE_KINDS`)。
    * @returns 決まりに合えば空白を除いた入力を、合わなければ理由をすべて返す。
    */
-  readonly validate: (input: WorkItemFields) => Result<ValidWorkItemInput>;
+  readonly validate: (
+    input: WorkItemFields,
+    acceptedKinds?: readonly WorkItemKind[],
+  ) => Result<ValidWorkItemInput>;
 
   /**
    * 決まりに合う入力から、新しい作業項目を作る。ID と時刻を、1回ずつ使う。
@@ -54,11 +59,14 @@ export function createWorkItemAssembler(deps: {
   readonly idGenerator: IdGenerator;
 }): WorkItemAssembler {
   return {
-    validate: (input) =>
-      validateWorkItemInput(input, (productId) =>
-        deps.products
-          .findById(productId)
-          ?.repositories.map((repository) => repository.fullName),
+    validate: (input, acceptedKinds) =>
+      validateWorkItemInput(
+        input,
+        (productId) =>
+          deps.products
+            .findById(productId)
+            ?.repositories.map((repository) => repository.fullName),
+        acceptedKinds,
       ),
     assemble: (fields, entry) =>
       createWorkItem(

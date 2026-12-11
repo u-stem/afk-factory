@@ -16,6 +16,7 @@ import {
   isRevisionRun,
   ISSUE_CLOSED_CANCEL_TEXT,
   phaseText,
+  PR_CLOSED_CANCEL_TEXT,
   progressNoteOf,
   REPLY_KIND_LABELS,
   REVISION_MARK,
@@ -96,6 +97,15 @@ describe("phaseText", () => {
     ["reporting", "報告"],
   ] as const)("names the phase of an investigation (%s)", (phase, expected) => {
     expect(phaseText(phase, 0, 2, "investigation")).toBe(expected);
+  });
+
+  test.each([
+    ["preparing", "準備"],
+    ["implementing", "レビュー"],
+    ["verifying", "レビュー"],
+    ["reporting", "報告"],
+  ] as const)("names the phase of a review (%s)", (phase, expected) => {
+    expect(phaseText(phase, 0, 2, "review")).toBe(expected);
   });
 
   test("keeps the name of the implementation for the other kinds", () => {
@@ -297,6 +307,18 @@ describe("rowNoteOf", () => {
     });
   });
 
+  test("says that the result of a reported review is out", () => {
+    const reported = {
+      ...item("reported", { run: { ...RUN, result: "succeeded" } }),
+      kind: "review" as const,
+    };
+
+    expect(rowNoteOf(reported, 2, NOW_MS)).toEqual({
+      kind: "text",
+      text: "レビューの結果が出ました",
+    });
+  });
+
   test("adds nothing to an item that is done", () => {
     const done = item("done", { run: { ...RUN, result: "succeeded" } });
 
@@ -335,7 +357,7 @@ describe("rowNoteOf", () => {
       "head_changed",
       "PR の先頭が、ファクトリーが最後に push したコミットと違うか、push の記録がないため、コメントからの修正を始めませんでした",
     ],
-    ["no_result", "調査の結果を、エージェントが書きませんでした"],
+    ["no_result", "調査かレビューの結果を、エージェントが書きませんでした"],
   ] as const)("tells why a failed item failed (%s)", (failureKind, text) => {
     const failed = item("failed", {
       run: { ...RUN, result: "failed", failureKind },
@@ -892,10 +914,23 @@ describe("the reason of an item that the factory canceled", () => {
     ).toBe("Issue が閉じられたので、中止しました。");
   });
 
+  test("is told for a canceled item whose pull request was closed", () => {
+    expect(
+      stallReasonText(
+        { ...item("canceled"), cancelReason: "pr_closed" },
+        NOW_MS,
+      ),
+    ).toBe("PR が閉じられたので、中止しました。");
+  });
+
   test("is the text that afkctl show shares", () => {
     expect(ISSUE_CLOSED_CANCEL_TEXT).toBe(
       "Issue が閉じられたので、中止しました。",
     );
+  });
+
+  test("is the text for a closed pull request that the band shares", () => {
+    expect(PR_CLOSED_CANCEL_TEXT).toBe("PR が閉じられたので、中止しました。");
   });
 
   test("is not told for a canceled item that a person canceled", () => {

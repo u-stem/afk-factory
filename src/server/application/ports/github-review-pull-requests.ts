@@ -1,0 +1,103 @@
+import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import type { LabeledEvent } from "@/server/domain/issue-intake";
+import type {
+  GithubPullRequest,
+  PullRequestState,
+  UnreadablePullRequest,
+} from "@/server/domain/pull-request-intake";
+
+/**
+ * 1つのリポジトリで、1つのラベルが付いた、開いている PR の読み出し結果。
+ *
+ * `pullRequests` は、新しく更新した順に並べる。ラベルを付けると更新日時が進むので、付けたばかりの PR が先に来る。
+ * `truncated` は、ページの数の上限に達して、読み切らずに止めたこと。
+ */
+export type LabeledPullRequests = {
+  /** ログインしているユーザーの ID(GraphQL のノードの ID)。 */
+  readonly viewerId: string;
+  /** リポジトリの、GitHub が返した ID と正式な表記。 */
+  readonly repository: {
+    readonly id: string;
+    readonly fullName: string;
+  };
+  /** リポジトリに、探した名前のラベルがあるか。大文字と小文字は、区別して探す。 */
+  readonly labelExists: boolean;
+  readonly pullRequests: readonly (GithubPullRequest | UnreadablePullRequest)[];
+  readonly truncated: boolean;
+};
+
+/**
+ * 着手の準備で読み直した、PR の今の姿。
+ *
+ * レビューの方式(`judgeReviewMode`)と、レビューする先頭のコミットは、足したときの記録ではなく、この読み直しで決める。
+ */
+export type PullRequestSnapshot = {
+  /** ログインしているユーザーの ID(GraphQL のノードの ID)。 */
+  readonly viewerId: string;
+  /** ログインしているユーザーの GitHub のログイン名。コードを動かすレビューで、エージェントが読む会話を、このユーザーが書いたものだけにするために使う。 */
+  readonly viewerLogin: string;
+  /** PR の ID(GraphQL のノードの ID)。 */
+  readonly id: string;
+  readonly state: PullRequestState;
+  /** PR を書いた人のユーザーの ID。ユーザーでない(Bot、消えたユーザーなど)ときは null。 */
+  readonly authorId: string | null;
+  /** PR が、フォークから出されたものか。 */
+  readonly isCrossRepository: boolean;
+  /** PR の先頭のコミット。 */
+  readonly headSha: string;
+  /** PR があるリポジトリの、GitHub が返した ID(GraphQL のノードの ID)。 */
+  readonly repositoryId: string;
+  /** PR の本文を最後に編集したのが、ログインしているユーザー以外か。編集がなければ false。最後の編集だけを見る。 */
+  readonly bodyEditedByOther: boolean;
+  /** PR に付いているラベルの名前。 */
+  readonly labels: readonly string[];
+  /** ラベルを付けた出来事。古い順に並べる。コードを動かす前に、ラベルが今も付いているかを確かめる(`judgePullRequestTrust`)。 */
+  readonly events: readonly LabeledEvent[];
+};
+
+/**
+ * GitHub の、レビューする PR を読む。
+ *
+ * 認証は外の道具(`gh`)に任せる。どの操作も例外は投げず、できなければ失敗の種類を返す。
+ * 読むだけである。GitHub には何も書かない(ラベルを作る操作は、Issue の ports にある)。
+ */
+export interface GithubReviewPullRequests {
+  /**
+   * リポジトリの、ラベルが付いた開いている PR を読む。
+   *
+   * 検索の索引ではなく、リポジトリの PR の一覧から読む。索引の遅れで、付けたばかりのラベルを見落とさないため。
+   * 1つの問い合わせの答えが、確かめる材料と、足す行き先と、同意した先頭のコミットの元になる。確かめた後に読み直さない。
+   *
+   * @param fullName リポジトリの正式な表記(`owner/name`)。
+   * @param label ラベルの名前。
+   * @returns 読めた PR。リポジトリが読めない(見つからない、権限がない)ときは null。
+   */
+  readLabeledPullRequests(
+    fullName: string,
+    label: string,
+  ): Promise<GithubAnswer<LabeledPullRequests | null>>;
+
+  /**
+   * PR の状態(開いているか、閉じたか、マージしたか)を、ID で読む。
+   *
+   * 引けなかった PR(消えた、権限がない)と、PR でないものと、知らない状態は、答えに入れない。
+   * 入れない PR は、状態が分からないものとして、呼ぶ側が何も変えない。
+   * 多くの ID は、一定の数ずつ分けて問い合わせる。1つでも問い合わせられなければ、全体を失敗にする。
+   *
+   * @param ids PR の ID(GraphQL のノードの ID)。
+   * @returns ID から状態への写し。
+   */
+  readPullRequestStates(
+    ids: readonly string[],
+  ): Promise<GithubAnswer<ReadonlyMap<string, PullRequestState>>>;
+
+  /**
+   * PR 1つの今の姿を、ID で読む。
+   *
+   * @param id PR の ID(GraphQL のノードの ID)。
+   * @returns 読めた PR の姿。引けなかった(消えた、権限がない、PR でない)ときは null。
+   */
+  readPullRequest(
+    id: string,
+  ): Promise<GithubAnswer<PullRequestSnapshot | null>>;
+}

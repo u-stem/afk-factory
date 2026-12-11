@@ -197,6 +197,24 @@ describe("runStagesOf", () => {
     ]);
   });
 
+  test("names the stages of a review prepare, review and report", () => {
+    expect(runStagesOf("review").map((stage) => stage.label)).toEqual([
+      "準備",
+      "レビュー",
+      "報告",
+    ]);
+  });
+
+  test("counts the verifying phase of a review as the review stage", () => {
+    const progress = stageProgress(
+      run("verifying", "running"),
+      2,
+      runStagesOf("review"),
+    );
+
+    expect([progress.label, progress.position]).toEqual(["レビュー", "2/3"]);
+  });
+
   test("names the stages of the other kinds prepare, implement, verify and pull request", () => {
     expect(runStagesOf("feature").map((stage) => stage.label)).toEqual([
       "準備",

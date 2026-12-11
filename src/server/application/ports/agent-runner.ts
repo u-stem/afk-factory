@@ -37,6 +37,13 @@ export type AgentRequest = {
   readonly persistSession: boolean;
   /** 結果の形を決める JSON Schema の文字列。決めないときは null。 */
   readonly jsonSchema: string | null;
+  /**
+   * 読むだけの起動か。
+   *
+   * 真なら、MCP の設定は、GitHub を読むサーバーだけの設定のファイル(`MCP_READ_ONLY_FILE`)から渡し、フックはすべて切る。
+   * 渡す道具は、呼ぶ側が `expected.tools` で絞る。
+   */
+  readonly readOnly: boolean;
   /** エージェントの出力を追記するファイルの絶対パス。フォルダは先にあること。 */
   readonly logFile: string;
   /**

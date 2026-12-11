@@ -7,6 +7,7 @@ const LABELS: Record<WorkItemSource, string | null> = {
   mcp: "MCP",
   cli: "CLI",
   github_issue: "GitHub の Issue",
+  github_pull_request: "GitHub の PR",
 };
 
 /**

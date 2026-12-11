@@ -66,6 +66,9 @@ function setUp(options: { answers: readonly unknown[] }) {
       work: async (): Promise<never> => {
         throw new Error("the reply call does not work");
       },
+      read: async (): Promise<never> => {
+        throw new Error("the reply call does not read");
+      },
       answer: async (prompt, jsonSchema) => {
         asked.push({ prompt, jsonSchema });
         const value = options.answers[next];

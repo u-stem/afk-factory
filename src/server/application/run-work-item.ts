@@ -1,13 +1,17 @@
 import { gatherFacts } from "@/server/application/input-request-facts";
 import { ExtensionWriteError } from "@/server/application/ports/extension-store";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
-import type { Run } from "@/server/application/ports/run-repository";
+import type {
+  Run,
+  RunChanges,
+} from "@/server/application/ports/run-repository";
 import { workTreePath } from "@/server/application/run-paths";
 import { createAgentSession } from "@/server/application/run-work-item-agent";
 import {
   type ConflictResolutionContext,
   outputTail,
   type PinnedExtension,
+  PullRequestClosed,
   type RunContext,
   RunFailure,
   RunPaused,
@@ -38,6 +42,13 @@ import {
   writePrText,
 } from "@/server/application/run-work-item-publish";
 import {
+  prepareReview,
+  reopenReview,
+  review,
+  reviewTargetOf,
+} from "@/server/application/run-work-item-review";
+import { reviewPrompt } from "@/server/application/run-work-item-review-prompts";
+import {
   endsWithoutAgent,
   failRevision,
   finishConflictGone,
@@ -54,8 +65,10 @@ import { CONFIG_PATH } from "@/server/domain/config-rules";
 import {
   type ExtensionError,
   type ExtensionStage,
+  instructionsOnly,
   type MergedExtensions,
   mergeExtensions,
+  projectExtensionNames,
   type StageExtensions,
 } from "@/server/domain/extension";
 import {
@@ -89,6 +102,7 @@ const NOT_RUNNING_DETAIL = "the work item is not running";
  *
  * 段階を順に実行に書く。準備、拡張、実装、検証と直し、PR の本文、push と PR の順に進める。
  * 調査の項目は、検証と PR を通らず、結果の文を残して確認待ちで終わる(`run-work-item-investigation.ts`)。
+ * レビューの項目も、検証と PR を通らず、結果の文を残して確認待ちで終わる(`run-work-item-review.ts`)。PR の先頭のコミットを取り出して読み、GitHub には何も書かない。
  * 初期設定の項目も同じ順に進む。違うのは次の3つである(`run-work-item-setup.ts`)。
  * - 設定のファイルを読まず、`setup` を流さずに、準備を終える
  * - 実装の頼みと PR の本文の頼みが、初期設定のものになる
@@ -167,6 +181,10 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
 }
 
 async function prepare(flow: RunFlow): Promise<RunContext> {
+  // レビューの項目は、PR の先頭のコミットを取り出す準備をする。`setup` は、動かしてよいと判断した後に流す。
+  if (flowOf(flow.item.kind) === "review") {
+    return openSession(flow, await prepareReview(flow));
+  }
   const { deps, run, stop } = flow;
   // 止めた後に始まった流れ(開発中の評価し直しの後など)は、何も書かずに抜ける。
   stop.check();
@@ -225,6 +243,7 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
     config,
     extension,
     resolution: null,
+    review: null,
     usage,
   });
 }
@@ -274,8 +293,10 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
     }
     throw new RunFailure("worktree_missing", detail);
   }
-  // 範囲の起点は、着手のコミット。修正の実行は、始めたときの PR の先頭。
-  const base = rangeBaseOf({ ...run, startSha: sha });
+  // 範囲の起点は、着手のコミット。修正の実行は、始めたときの PR の先頭。レビューの実行は、準備のときに取り出した PR の先頭。
+  const reviewing =
+    flowOf(flow.item.kind) === "review" ? reopenReview(flow) : null;
+  const base = reviewing?.base ?? rangeBaseOf({ ...run, startSha: sha });
   flow.workspace.current = { worktree, base };
   // 衝突の解消の実行は、準備のときに書いた値から、マージの材料を読み直す。ネットワークには出ない。
   const resolution = await resumedResolution(flow);
@@ -308,6 +329,7 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
     config,
     extension: pinnedExtension(run),
     resolution,
+    review: reviewing?.review ?? null,
     usage,
   });
 }
@@ -388,7 +410,7 @@ async function refuseExistingConfig(flow: RunFlow, sha: string): Promise<void> {
 // 設定のファイルを、流れごとに扱う。
 // 初期設定の項目は、設定のファイルがまだない。読まず、`setup` も流さない。
 // 準備のときは、着手の前に調べてあるので、あるのは、読み出しの失敗で「ない」と取り違えたときか、その後に足されたとき。人が書いた設定を、書き換えさせない。
-// 調査の項目は、あれば読み、なければ(壊れていても)設定なしで進める。
+// 調査とレビューの項目は、あれば読み、なければ(壊れていても)設定なしで進める。
 async function configOf(
   flow: RunFlow,
   sha: string,
@@ -399,6 +421,7 @@ async function configOf(
       if (preparing) await refuseExistingConfig(flow, sha);
       return null;
     case "investigation":
+    case "review":
       return readOptionalConfig(flow, sha);
     case "implementation":
       return readConfig(flow, sha);
@@ -407,8 +430,8 @@ async function configOf(
 
 // 流れごとに、本体として渡す拡張を選ぶ。
 // 初期設定の skill は、初期設定の項目にだけ渡す。ふつうの作業項目の記録と指示を、ふやさないため。
-// 調査は、ふつうの本体を渡す。本体の指示は、push、PR、ブランチの切り替えを止め、最後に要約を書かせるだけで、コミットを求めない。
-// コミットしないことは、調査の頼み(`investigationPrompt`)が伝える。
+// 調査とレビューは、ふつうの本体を渡す。本体の指示は、push、PR、ブランチの切り替えを止め、最後に要約を書かせるだけで、コミットを求めない。
+// コミットしないことは、調査の頼み(`investigationPrompt`)とレビューの頼み(`reviewPrompt`)が伝える。
 function factoryStageOf(
   deps: RunWorkItemDeps,
   kind: WorkItemKind,
@@ -418,6 +441,7 @@ function factoryStageOf(
       return deps.factorySetupStage;
     case "implementation":
     case "investigation":
+    case "review":
       return deps.factoryStage;
   }
 }
@@ -531,7 +555,24 @@ async function layerStages(
   // どの流れの実行にも同じに渡す。
   const factory = {
     ...bundled,
-    mcpServers: { ...bundled.mcpServers, ...deps.factoryMcpServers(run) },
+    mcpServers: {
+      ...bundled.mcpServers,
+      ...deps.factoryMcpServers({
+        id: run.id,
+        repository: run.repository,
+        // コードを動かすレビューは、Bash を持つ。ほかの人が書ける会話を、読ませない。
+        ...(prepared.review?.mode === "executing"
+          ? {
+              scope: {
+                pullRequestNumber: prepared.review.pullRequestNumber,
+                pullRequestId: prepared.review.pullRequestId,
+                headSha: prepared.review.headSha,
+                viewerLogin: prepared.review.viewerLogin,
+              },
+            }
+          : {}),
+      }),
+    },
   };
   const repository = await readStage(
     flow,
@@ -543,7 +584,12 @@ async function layerStages(
     () =>
       deps.readRepositoryStage(deps.git, run.repository, prepared.configSha),
   );
-  if (prepared.extension === null) return [factory, repository];
+  // 読むだけのレビューは、プロダクトの拡張とリポジトリの拡張から、指示の文だけを受け取る。
+  // skill、サブエージェント、MCP サーバー、フック、許可の規則を、読むだけの起動に渡さないため。
+  // 読み出しは、ふつうと同じに行い、壊れていれば失敗にする。渡すときに、指示の文だけにする。
+  const narrow = (stage: StageExtensions): StageExtensions =>
+    prepared.review?.mode === "read_only" ? instructionsOnly(stage) : stage;
+  if (prepared.extension === null) return [factory, narrow(repository)];
   const { extension } = prepared;
   const product = await readStage(
     flow,
@@ -561,7 +607,7 @@ async function layerStages(
       productIssuesText(extension, product.issues),
     );
   }
-  return [factory, product.stage, repository];
+  return [factory, narrow(product.stage), narrow(repository)];
 }
 
 // 拡張を組み立てて書き、セッションを開く。再開のときも書き直す。
@@ -587,6 +633,8 @@ async function openSession(
     prepared,
   );
   stop.check();
+  const projectNames = await reviewProjectNames(flow, prepared);
+  stop.check();
   deps.runs.update(run.id, {
     extensions: JSON.stringify(extensions.record),
   });
@@ -602,6 +650,7 @@ async function openSession(
     config: prepared.config,
     extension: prepared.extension,
     resolution: prepared.resolution,
+    review: prepared.review,
     record: extensions.record,
     usage: prepared.usage,
     session: createAgentSession(deps, {
@@ -613,8 +662,34 @@ async function openSession(
       onWorkCompleted: (resultText) => {
         flow.lastMessage.current = resultText;
       },
+      projectNames,
     }),
   };
+}
+
+// レビューする PR の木が持つ、プロジェクトの skill とサブエージェントの名前を、先頭のコミットから読む。
+// レビューでない実行は、空を返す。読めなければ、読むだけの起動で突き合わせられないので、準備の失敗にする。
+async function reviewProjectNames(
+  flow: RunFlow,
+  prepared: PreparedRun,
+): Promise<readonly string[]> {
+  if (prepared.review === null) return [];
+  const { headSha } = prepared.review;
+  try {
+    return projectExtensionNames(
+      await flow.deps.git.listPaths(flow.run.repository, headSha),
+    );
+  } catch (error) {
+    flow.stop.check();
+    flow.deps.logError(
+      `Failed to list the files of the pull request head of run ${flow.run.id}:`,
+      error,
+    );
+    throw new RunFailure(
+      "setup_failed",
+      "could not list the files of the pull request head, so the run was not started",
+    );
+  }
 }
 
 // 拡張のファイルを書く。プロダクトの拡張の部品を書けなければ、捨てずに、拡張の食い違いの失敗にする。
@@ -653,9 +728,13 @@ async function writeExtensions(
 // 検証か PR の途中で止まったときは、エージェントを起こさずに、検証からやり直す。
 async function work(context: RunContext): Promise<void> {
   const flow = flowOf(context.item.kind);
-  // 調査は、検証も PR も通らない。結果の文を残して終える。
+  // 調査とレビューは、検証も PR も通らない。結果の文を残して終える。
   if (flow === "investigation") {
     await investigate(context, () => taskPrompt(context));
+    return;
+  }
+  if (flow === "review") {
+    await review(context, () => taskPrompt(context));
     return;
   }
   // 衝突の解消の依頼だけで、衝突がもうないときは、エージェントを起こさず、決まった答えで終える。
@@ -715,7 +794,7 @@ function continuationTask(context: RunContext): string {
   );
 }
 
-// 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を、調査の項目は、調べる仕事を頼む。修正の実行は、修正依頼を頼む。
+// 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を、調査の項目は、調べる仕事を、レビューの項目は、PR を読む仕事を頼む。修正の実行は、修正依頼を頼む。
 // 入力待ちから続けた実行は、止まりの内容と補足を添えて、続きを頼む。
 function taskPrompt(context: RunContext): string {
   if (isRevision(context.run)) return revisionTask(context);
@@ -726,9 +805,21 @@ function taskPrompt(context: RunContext): string {
       return setupPrompt(context.item, nextNonce);
     case "investigation":
       return investigationPrompt(context.item, nextNonce);
+    case "review":
+      return reviewTask(context);
     case "implementation":
       return implementPrompt(context.item, nextNonce);
   }
+}
+
+// レビューの項目の、最初に頼む仕事の文。準備で決めた PR の番号と先頭のコミットと方式を渡す。
+function reviewTask(context: RunContext): string {
+  const target = reviewTargetOf(context);
+  return reviewPrompt({
+    pullRequestNumber: target.pullRequestNumber,
+    headSha: target.headSha,
+    mode: target.mode,
+  });
 }
 
 // 流れを止めた例外を、利用の上限か CI のファイルの変更の一時停止か、入力待ちか、失敗として書く。
@@ -762,12 +853,42 @@ async function settle(
     );
     return;
   }
+  if (error instanceof PullRequestClosed) {
+    cancelForClosedPullRequest(deps, run);
+    return;
+  }
   const failure =
     error instanceof RunFailure
       ? error
       : new RunFailure("agent_error", String(error));
   if (await park(deps, run, workspace, lastMessage, failure)) return;
   await fail(deps, run, workspace, failure);
+}
+
+// レビューする PR が閉じられていた実行を、中止にする。失敗にしない。閉じた PR は、レビューする意味がなく、利用者のやり直しも要らないため。
+// 準備のときに見つかるので、作業のフォルダは、まだない。
+// 作業項目が進行中でなければ(利用者が先に中止したなど)、実行だけを中止にする。
+function cancelForClosedPullRequest(deps: RunWorkItemDeps, run: Run): void {
+  const finishedAt = deps.clock.now();
+  const canceled: RunChanges = {
+    result: "canceled",
+    finishedAt,
+    pauseReason: null,
+    pausedAt: null,
+    resumeAt: null,
+    resumeRequestedAt: null,
+  };
+  if (
+    !deps.workItems.finish(run.workItemId, "running", "canceled", {
+      at: finishedAt,
+      actor: "factory",
+      reason: "pr_closed",
+      runId: run.id,
+      run: canceled,
+    })
+  ) {
+    deps.runs.update(run.id, canceled);
+  }
 }
 
 // 作業を残して、入力待ちにできる止まりなら、入力待ちにして true を返す。ほかは false を返し、呼ぶ側が失敗にする。

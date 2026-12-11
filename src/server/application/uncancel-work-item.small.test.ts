@@ -5,6 +5,7 @@ import type { StatusChange } from "@/server/application/ports/work-item-reposito
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { RunPhase, RunResult } from "@/server/domain/run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
+import type { StatusChangeReason } from "@/server/domain/work-item-status";
 
 const NOW = new Date("2026-12-04T09:00:00.000Z");
 
@@ -65,6 +66,8 @@ const RUN: Run = {
   pushedSha: null,
   report: null,
   reportUnreadable: false,
+  reviewReport: null,
+  reviewReportUnreadable: false,
   targetSha: null,
   conflictHeadSha: null,
 };
@@ -84,6 +87,8 @@ type Options = {
   moved?: boolean;
   /** 状態の履歴の最後の行の、移る前の状態。履歴がなければ undefined。 */
   lastFrom?: WorkItemStatus;
+  /** 状態の履歴の最後の行の理由。省くと `cancel`。 */
+  lastReason?: StatusChangeReason;
   /** あれば、最新の実行の、作業のフォルダを持つ実行。 */
   continuesRunId?: string;
 };
@@ -107,7 +112,7 @@ function setUp(options: Options = {}) {
           : {
               from: options.lastFrom,
               to: "canceled",
-              reason: "cancel",
+              reason: options.lastReason ?? "cancel",
               runId: "run-1",
             },
     },
@@ -155,6 +160,20 @@ describe("createUncancelWorkItem", () => {
     const { uncancel, changes } = setUp({
       runResult: "succeeded",
       revisionResult: "failed",
+    });
+
+    expect([await uncancel("item-1"), changes]).toEqual([
+      { ok: false, reason: "not_undoable" },
+      [],
+    ]);
+  });
+
+  test("does not undo the cancel that the preparation made for a closed pull request, since it would only repeat", async () => {
+    const { uncancel, changes } = setUp({
+      runResult: "canceled",
+      lastFrom: "running",
+      lastReason: "pr_closed",
+      worktree: true,
     });
 
     expect([await uncancel("item-1"), changes]).toEqual([

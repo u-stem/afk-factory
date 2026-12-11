@@ -5,7 +5,7 @@ import type {
   WorkItemSummary,
 } from "@/client/features/work-items/api/work-items-api";
 import { code, plain, type TextPart } from "@/client/lib/text-parts";
-import type { ReportConfidence } from "@/shared/api-types";
+import type { ReportConfidence, ReviewReport } from "@/shared/api-types";
 import { confidenceLabelText, hasStallReason } from "@/shared/run-labels";
 
 /** 調査報告。エージェントが書いた文なので、信頼しないデータとして出す。 */
@@ -16,33 +16,46 @@ export type ReportData = NonNullable<Run["report"]>;
  *
  * 報告の Markdown の組み立ては重いので、読み直しで同じ報告が新しいオブジェクトになっても、描き直さないために使う。
  * 実行の報告は、書いた後に変わらない。同じ参照なら、中身を見ずに同じとする。
+ * 調査報告にも、レビュー報告にも使う。
  *
  * @param before 前の報告。
  * @param after 今の報告。
  */
-export function sameReport(before: ReportData, after: ReportData): boolean {
+export function sameReport(
+  before: ReportData | ReviewReport,
+  after: ReportData | ReviewReport,
+): boolean {
   return before === after || JSON.stringify(before) === JSON.stringify(after);
 }
 
-/** 作業項目の詳細のタブ。`result` は調査の項目だけが持つ。 */
+/** 作業項目の詳細のタブ。`result` は調査とレビューの項目だけが持つ。 */
 export type DetailTab = "description" | "result" | "runs";
 
 /**
  * 項目の種別が持つ、詳細のタブ。並べる順。
  *
- * 調査の項目は、説明と実行の間に、調査結果を置く。読む順(問い、答え、経緯)にするため。
+ * 調査とレビューの項目は、説明と実行の間に、結果を置く。読む順(問い、答え、経緯)にするため。
  * ほかの種別は、説明と実行だけを持つ。
  *
  * @param kind 作業項目の種別。
  */
 export function detailTabsOf(kind: WorkItemKind): readonly DetailTab[] {
-  return kind === "investigation"
+  return leavesResult(kind)
     ? ["description", "result", "runs"]
     : ["description", "runs"];
 }
 
 /**
- * 項目の結果が、読める状態か。調査の項目が、確認待ちか完了のとき。
+ * 結果の文を残す種別か。調査とレビュー。
+ *
+ * @param kind 作業項目の種別。
+ */
+export function leavesResult(kind: WorkItemKind): boolean {
+  return kind === "investigation" || kind === "review";
+}
+
+/**
+ * 項目の結果が、読める状態か。調査かレビューの項目が、確認待ちか完了のとき。
  *
  * @param item 項目の種別と状態。
  */
@@ -51,7 +64,7 @@ export function isReportEntry(item: {
   readonly status: WorkItemStatus;
 }): boolean {
   return (
-    item.kind === "investigation" &&
+    leavesResult(item.kind) &&
     (item.status === "reported" || item.status === "done")
   );
 }
@@ -60,7 +73,7 @@ export function isReportEntry(item: {
  * 一覧の行が開く、詳細のタブを決める。
  *
  * 進まない理由を持つ項目は、その理由と直し方がある「実行」のタブを開く。
- * 結果を読める調査(`isReportEntry`)は、「調査結果」のタブを開く。戻ってきた人の出番は、結果を読むことであるため。
+ * 結果を読める調査とレビュー(`isReportEntry`)は、結果のタブを開く。戻ってきた人の出番は、結果を読むことであるため。
  * ほかは、項目の中身がある「説明」のタブを開く。
  * 入口が決めるだけで、`/items/:id` を直接開いたときは、いつも「説明」のタブである。
  *
@@ -83,9 +96,10 @@ export function detailEntryOf(
 }
 
 /**
- * 「調査結果」のタブが出すもの。
+ * 結果のタブ(「調査結果」と「レビュー結果」)が出すもの。
  *
- * - `report`: 出す報告
+ * - `report`: 出す調査報告
+ * - `review`: 出すレビュー報告
  * - `unreadable`: 報告が保存されているのに、読み戻せなかった。そのことを伝える1行だけを出す
  * - `empty`: 出す報告がない。「まだありません」の1行だけを出す
  */
@@ -95,6 +109,12 @@ export type ResultView =
       /** 報告を持つ実行の ID。描画が落ちた枠を、別の実行の報告に替わったときに戻すための印。 */
       readonly runId: string;
       readonly report: ReportData;
+    }
+  | {
+      readonly kind: "review";
+      /** 報告を持つ実行の ID。 */
+      readonly runId: string;
+      readonly report: ReviewReport;
     }
   | { readonly kind: "unreadable" }
   | { readonly kind: "empty" };
@@ -113,14 +133,26 @@ export type ResultView =
  */
 export function resultViewOf(
   item: { readonly kind: WorkItemKind; readonly status: WorkItemStatus },
-  runs: readonly Pick<Run, "id" | "report" | "reportUnreadable">[],
+  runs: readonly Pick<
+    Run,
+    | "id"
+    | "report"
+    | "reportUnreadable"
+    | "reviewReport"
+    | "reviewReportUnreadable"
+  >[],
 ): ResultView {
   const latest = runs[0];
   if (!isReportEntry(item) || latest === undefined) return { kind: "empty" };
   if (latest.report !== null) {
     return { kind: "report", runId: latest.id, report: latest.report };
   }
-  return latest.reportUnreadable ? { kind: "unreadable" } : { kind: "empty" };
+  if (latest.reviewReport !== null) {
+    return { kind: "review", runId: latest.id, report: latest.reviewReport };
+  }
+  return latest.reportUnreadable || latest.reviewReportUnreadable
+    ? { kind: "unreadable" }
+    : { kind: "empty" };
 }
 
 /**
@@ -138,11 +170,13 @@ export function resultViewOf(
  */
 export function attemptReportNote(
   item: { readonly kind: WorkItemKind; readonly status: WorkItemStatus },
-  runs: readonly Pick<Run, "id" | "report">[],
+  runs: readonly Pick<Run, "id" | "report" | "reviewReport">[],
   runId: string,
 ): "open" | "discarded" | undefined {
   const run = runs.find((candidate) => candidate.id === runId);
-  if (run === undefined || run.report === null) return undefined;
+  if (run === undefined || (run.report === null && run.reviewReport === null)) {
+    return undefined;
+  }
   // 「調査結果」のタブが出すのは、いちばん新しい実行の報告だけ(`resultViewOf`)。
   return isReportEntry(item) && runs[0]?.id === runId ? "open" : "discarded";
 }

@@ -37,6 +37,7 @@ function show(
     toSafe(products),
     env,
     `http://127.0.0.1:23500/items/${item.id}`,
+    true,
   );
 }
 

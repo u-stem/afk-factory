@@ -1,3 +1,4 @@
+import type { AgentGithubScope } from "@/server/application/agent-github-sessions";
 import type { CheckPushTarget } from "@/server/application/check-push-target";
 import type {
   AgentOutcome,
@@ -12,6 +13,7 @@ import type { ExtensionStore } from "@/server/application/ports/extension-store"
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { InvestigationReportFormat } from "@/server/application/ports/investigation-report";
@@ -24,10 +26,16 @@ import type {
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { ReadProductStage } from "@/server/application/ports/product-stage";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
+import type { PullRequestIntakeStore } from "@/server/application/ports/pull-request-intake-store";
+import type { PullRequestReviewStore } from "@/server/application/ports/pull-request-review-store";
 import type {
   RepoConfig,
   RepoConfigRead,
 } from "@/server/application/ports/repo-config";
+import type {
+  ReviewReportFormat,
+  ReviewTriageFormat,
+} from "@/server/application/ports/review-report";
 import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type {
   Run,
@@ -42,6 +50,7 @@ import type {
 } from "@/server/domain/extension";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
+import type { ReviewMode } from "@/server/domain/pull-request-review";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
 import type { WorkItem } from "@/server/domain/work-item";
 
@@ -54,7 +63,7 @@ export type RunWorkItemDeps = {
   /** `parkForInput` は、行き詰まった実行を、作業を残して入力待ちにする。 */
   readonly workItems: Pick<
     WorkItemRepository,
-    "findById" | "setStatus" | "parkForInput"
+    "findById" | "setStatus" | "finish" | "parkForInput"
   >;
   /** 続きの実行が、受けた止まりを読む。PR の記録が、人の入力の回数を数える。 */
   readonly inputRequests: Pick<
@@ -81,7 +90,10 @@ export type RunWorkItemDeps = {
   /** Issue から足した項目の PR の本文に、Issue を閉じる行を足すために、元の Issue を読む。 */
   readonly issues: Pick<IssueIntakeStore, "findByWorkItem">;
   /** 同じ PR に使うリポジトリの、登録した GitHub の ID を読む。元の Issue と同じリポジトリかを、名前ではなく ID で見分けるため。 */
-  readonly products: Pick<ProductRepository, "findRepository">;
+  readonly products: Pick<
+    ProductRepository,
+    "findRepository" | "listIntakeProducts"
+  >;
   /** 初期設定の PR の本文に書く、CI の設定を、GitHub で読む。 */
   readonly ciExposure: CiExposureSource;
   readonly extensions: Pick<ExtensionStore, "write">;
@@ -120,6 +132,8 @@ export type RunWorkItemDeps = {
   readonly factoryMcpServers: (run: {
     readonly id: string;
     readonly repository: string;
+    /** コードを動かすレビューの実行だけが持つ。読める範囲を、レビューする PR とユーザーの会話に狭める。 */
+    readonly scope?: AgentGithubScope;
   }) => Readonly<Record<string, unknown>>;
   /** 本体の PR のテンプレート。 */
   readonly factoryPrTemplate: string;
@@ -132,6 +146,21 @@ export type RunWorkItemDeps = {
   readonly setupPrText: SetupPrTextFormat;
   /** 調査の項目の報告を、エージェントに書かせる形。 */
   readonly investigationReport: InvestigationReportFormat;
+  /** レビューの項目の報告を、エージェントに書かせる形。 */
+  readonly reviewReport: ReviewReportFormat;
+  /** レビューの項目で、コードを動かしてよいかを、エージェントに答えさせる形。 */
+  readonly reviewTriage: ReviewTriageFormat;
+  /** レビューの項目の、元の PR を読む。 */
+  readonly pullRequestIntake: Pick<PullRequestIntakeStore, "findByWorkItem">;
+  /** レビューの準備で、PR の今の姿を読み直す。 */
+  readonly reviewPullRequests: Pick<
+    GithubReviewPullRequests,
+    "readPullRequest"
+  >;
+  /** レビューの実行ごとの記録を、準備で書き、再開で読み、コードを動かしたかを書く。 */
+  readonly reviews: PullRequestReviewStore;
+  /** 指定のミリ秒だけ待つ。レビューの準備で、PR の先頭が落ち着くのを待つ。テストは、待たずに返す関数を渡す。 */
+  readonly wait: (milliseconds: number) => Promise<void>;
 };
 
 /** 実行を、その種類の失敗で終わらせる例外。流れの途中から、後始末の1か所へ戻るために使う。 */
@@ -141,6 +170,17 @@ export class RunFailure extends Error {
   constructor(kind: FailureKind, detail: string) {
     super(detail);
     this.kind = kind;
+  }
+}
+
+/**
+ * レビューする PR が、閉じられたか、マージされていたことを知らせる例外。
+ * 実行を失敗にせず、作業項目を中止にするために使う。閉じた PR は、レビューする意味がなく、利用者にも失敗として見せないため。
+ */
+export class PullRequestClosed extends Error {
+  constructor(detail: string) {
+    super(detail);
+    this.name = "PullRequestClosed";
   }
 }
 
@@ -177,6 +217,14 @@ export type AgentSession = {
    * 完了しなければ、その種類の `RunFailure` を投げる。
    */
   work(prompt: string): Promise<CompletedOutcome>;
+  /**
+   * 読む道具だけで作業させる。前のセッションを続ける。
+   *
+   * 渡す道具は、ファイルを読む、探すだけである(`READ_ONLY_TOOLS`)。MCP サーバーは、GitHub を読むサーバーだけを渡し、フックは動かさない。
+   * ファイルもブランチも変えられず、コマンドも動かせない。
+   * 完了しなければ、その種類の `RunFailure` を投げる。
+   */
+  read(prompt: string): Promise<CompletedOutcome>;
   /**
    * 道具を1つも渡さずに、前のセッションを続けて、形の決まった答えを書かせる。
    *
@@ -241,6 +289,24 @@ export type ConflictResolutionContext = {
   readonly identity: GitIdentity;
 };
 
+/** レビューの実行の、準備で決まった値。レビューの項目の実行だけが持つ。 */
+export type ReviewContext = {
+  /** 方式。準備のときに、PR を読み直して決めた。再開のときは、記録から読む。 */
+  readonly mode: ReviewMode;
+  /** レビューする PR の先頭のコミット。作業のフォルダに取り出してある。 */
+  readonly headSha: string;
+  /** レビューする PR の番号。 */
+  readonly pullRequestNumber: number;
+  /** レビューする PR の ID(GraphQL のノードの ID)。 */
+  readonly pullRequestId: string;
+  /** ログインしているユーザーの GitHub のログイン名。準備のときに読んだ。再開のときは、記録から読む。 */
+  readonly viewerLogin: string;
+  /** コードを動かして確かめ始めたか。再開した実行は、記録から読む。 */
+  readonly executed: boolean;
+  /** コードを動かすつもりだったが、動かさなかった理由。再開した実行は、記録から読む。 */
+  readonly stopReason: string | null;
+};
+
 /** 1つの実行の、準備で決まった値。手順ごとの関数が受け取る。 */
 export type RunContext = {
   readonly deps: RunWorkItemDeps;
@@ -273,6 +339,8 @@ export type RunContext = {
    * このとき、範囲の起点(`base`)は、そのマージのコミットである。ほかの実行は null。
    */
   readonly resolution: ConflictResolutionContext | null;
+  /** レビューの実行の、準備で決まった値。レビューの項目の実行だけが持つ。ほかは null。 */
+  readonly review: ReviewContext | null;
   /** 渡した拡張の記録。 */
   readonly record: MergedExtensions["record"];
   readonly usage: RunUsage;

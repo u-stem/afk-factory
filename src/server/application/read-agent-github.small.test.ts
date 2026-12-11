@@ -11,6 +11,7 @@ import type {
   PullRequestSummary,
 } from "@/server/application/ports/github-reader";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import type { PullRequestSnapshot } from "@/server/application/ports/github-review-pull-requests";
 import {
   AGENT_GITHUB_DIFF_PAGE_SIZE,
   createReadAgentGithub,
@@ -119,13 +120,46 @@ function fakeReader(answers: ReaderAnswers = {}) {
 const GRANTED: ReturnType<AgentGithubSessions["use"]> = {
   ok: true,
   repository: REPOSITORY,
+  scope: null,
+};
+
+// コードを動かすレビューの実行。レビューする PR は #7、ユーザーは alice である。
+const NARROWED: ReturnType<AgentGithubSessions["use"]> = {
+  ok: true,
+  repository: REPOSITORY,
+  scope: {
+    pullRequestNumber: 7,
+    pullRequestId: "PR_7",
+    headSha: "a".repeat(40),
+    viewerLogin: "alice",
+  },
+};
+
+// 範囲を狭めた実行が、PR を読む前に確かめる、PR の今の姿。先頭は、取り出したコミットと同じで、本文は、ユーザーのまま。
+const SNAPSHOT: PullRequestSnapshot = {
+  viewerId: "U_alice",
+  viewerLogin: "alice",
+  id: "PR_7",
+  state: "open",
+  authorId: "U_alice",
+  isCrossRepository: false,
+  headSha: "a".repeat(40),
+  repositoryId: "R_1",
+  bodyEditedByOther: false,
+  labels: [],
+  events: [],
 };
 
 function setUp(
   answers: ReaderAnswers = {},
   session: ReturnType<AgentGithubSessions["use"]> = GRANTED,
+  snapshot: GithubAnswer<PullRequestSnapshot | null> = {
+    ok: true,
+    value: SNAPSHOT,
+  },
 ) {
   const { reader, calls } = fakeReader(answers);
+  let checks = 0;
   const tokens: string[] = [];
   const read = createReadAgentGithub({
     sessions: {
@@ -135,8 +169,14 @@ function setUp(
       },
     },
     reader,
+    snapshots: {
+      readPullRequest: async () => {
+        checks += 1;
+        return snapshot;
+      },
+    },
   });
-  return { read, calls, tokens };
+  return { read, calls, tokens, checks: () => checks };
 }
 
 // 値が成功なら、その値。失敗なら、テストを失敗にする。
@@ -727,5 +767,249 @@ describe("getPullRequestDiff", () => {
     );
 
     expect(value.total).toBe(big.length);
+  });
+});
+
+describe("a run that may run code", () => {
+  const MINE: GithubComment = { ...COMMENT, author: "Alice", body: "Mine" };
+  const THEIRS: GithubComment = { ...COMMENT, author: "mallory", body: "Hi" };
+  const MY_REVIEW: PullRequestReview = { ...REVIEW, author: "alice" };
+  const MALLORY_REVIEW: PullRequestReview = { ...REVIEW, author: "mallory" };
+  const OWN_DETAIL: PullRequestDetail = {
+    ...DETAIL,
+    author: "alice",
+    comments: [MINE, THEIRS, { ...THEIRS, author: null }],
+    reviews: [MY_REVIEW, MALLORY_REVIEW],
+  };
+
+  function narrowed(
+    pullRequest: PullRequestDetail | null = OWN_DETAIL,
+    snapshot?: GithubAnswer<PullRequestSnapshot | null>,
+  ) {
+    return setUp(
+      { pullRequest: { ok: true, value: pullRequest } },
+      NARROWED,
+      snapshot,
+    );
+  }
+
+  const EDITED: GithubAnswer<PullRequestSnapshot | null> = {
+    ok: true,
+    value: { ...SNAPSHOT, bodyEditedByOther: true },
+  };
+  const MOVED: GithubAnswer<PullRequestSnapshot | null> = {
+    ok: true,
+    value: { ...SNAPSHOT, headSha: "b".repeat(40) },
+  };
+
+  test("withholds the description that someone else edited last", async () => {
+    const { read } = narrowed(OWN_DETAIL, EDITED);
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect([value.body, value.bodyWithheld]).toEqual(["", true]);
+  });
+
+  test("tells the agent that the description was withheld, and not to fetch it by other means", async () => {
+    const { read } = narrowed(OWN_DETAIL, EDITED);
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect(value.notice).toContain(
+      "The description was last edited by someone other than the user who runs the factory, so it was withheld.",
+    );
+  });
+
+  test("tells the agent not to fetch the withheld conversation by other means", async () => {
+    const { read } = narrowed();
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect(value.notice).toContain("Do not fetch the withheld text");
+  });
+
+  test("keeps the description when the user edited it last", async () => {
+    const { read } = narrowed();
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect([value.body, value.bodyWithheld]).toEqual([
+      "Adds search.",
+      undefined,
+    ]);
+  });
+
+  test("reads nothing more once the head of the pull request moved", async () => {
+    const { read, calls } = narrowed(OWN_DETAIL, MOVED);
+
+    const answer = await read.getPullRequest(TOKEN, 7);
+
+    expect([answer, calls]).toEqual([{ ok: false, failure: "head_moved" }, []]);
+  });
+
+  test("does not read the diff either once the head moved", async () => {
+    const { read, calls } = narrowed(OWN_DETAIL, MOVED);
+
+    const answer = await read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+
+    expect([answer, calls]).toEqual([{ ok: false, failure: "head_moved" }, []]);
+  });
+
+  test("reads nothing when the pull request cannot be checked", async () => {
+    const { read, calls } = narrowed(OWN_DETAIL, {
+      ok: false,
+      failure: "gh_network",
+    });
+
+    const answer = await read.getPullRequest(TOKEN, 7);
+
+    expect([answer, calls]).toEqual([{ ok: false, failure: "gh_network" }, []]);
+  });
+
+  test("reads nothing when the pull request is gone", async () => {
+    const { read } = narrowed(OWN_DETAIL, { ok: true, value: null });
+
+    expect(await read.getPullRequest(TOKEN, 7)).toEqual({
+      ok: false,
+      failure: "not_found",
+    });
+  });
+
+  test("does not check a run that only reads", async () => {
+    const { read, checks } = setUp();
+
+    await read.getPullRequest(TOKEN, 7);
+
+    expect(checks()).toBe(0);
+  });
+
+  test("returns only the conversation that the user wrote", async () => {
+    const { read } = narrowed();
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect([
+      value.comments.map((comment) => comment.body),
+      value.reviews.map((review) => review.body),
+    ]).toEqual([["Mine"], [REVIEW.body]]);
+  });
+
+  test("counts what it withheld", async () => {
+    const { read } = narrowed();
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect([value.withheldComments, value.withheldReviews]).toEqual([2, 1]);
+  });
+
+  test("tells the agent how many were withheld", async () => {
+    const { read } = narrowed();
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect(value.notice).toContain(
+      "2 comments and 1 reviews by other people were withheld",
+    );
+  });
+
+  test("tells the agent when nothing was withheld", async () => {
+    const { read } = narrowed({ ...OWN_DETAIL, comments: [MINE], reviews: [] });
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect(value.notice).toContain("Every comment and review shown here");
+  });
+
+  test("does not read a pull request that another person wrote", async () => {
+    const { read } = narrowed({ ...OWN_DETAIL, author: "mallory" });
+
+    expect(await read.getPullRequest(TOKEN, 7)).toEqual({
+      ok: false,
+      failure: "not_found",
+    });
+  });
+
+  test("does not read a pull request that the user wrote but is not the one under review", async () => {
+    const { read, calls } = narrowed();
+
+    const answer = await read.getPullRequest(TOKEN, 8);
+
+    expect([answer, calls]).toEqual([
+      { ok: false, failure: "not_allowed" },
+      [],
+    ]);
+  });
+
+  test("does not read the diff of another pull request", async () => {
+    const { read, calls } = narrowed();
+
+    const answer = await read.getPullRequestDiff(TOKEN, {
+      ...DIFF_REQUEST,
+      number: 8,
+    });
+
+    expect([answer, calls]).toEqual([
+      { ok: false, failure: "not_allowed" },
+      [],
+    ]);
+  });
+
+  test("reads the diff of the pull request under review", async () => {
+    const { read } = narrowed();
+
+    const answer = await read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+
+    expect(answer.ok).toBe(true);
+  });
+
+  test("does not list pull requests", async () => {
+    const { read, calls } = narrowed();
+
+    const answer = await read.listPullRequests(TOKEN, FILTER);
+
+    expect([answer, calls]).toEqual([
+      { ok: false, failure: "not_allowed" },
+      [],
+    ]);
+  });
+
+  test("does not list or read issues", async () => {
+    const { read, calls } = narrowed();
+
+    const answers = [
+      await read.listIssues(TOKEN, FILTER),
+      await read.getIssue(TOKEN, 3),
+    ];
+
+    expect([answers, calls]).toEqual([
+      [
+        { ok: false, failure: "not_allowed" },
+        { ok: false, failure: "not_allowed" },
+      ],
+      [],
+    ]);
+  });
+
+  test("returns a pull request that is not found as not found", async () => {
+    const { read } = narrowed(null);
+
+    expect(await read.getPullRequest(TOKEN, 7)).toEqual({
+      ok: false,
+      failure: "not_found",
+    });
+  });
+});
+
+describe("a run that may only read", () => {
+  test("returns the whole conversation, with nothing withheld", async () => {
+    const { read } = setUp();
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect([
+      value.comments.length,
+      value.withheldComments,
+      value.notice,
+    ]).toEqual([1, undefined, undefined]);
   });
 });

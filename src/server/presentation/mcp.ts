@@ -10,11 +10,11 @@ import type { ListedRun } from "@/server/application/list-runs";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { FULL_NAME_PATTERN } from "@/server/domain/repository-name";
 import {
+  ADDABLE_KINDS,
   DEFAULT_WORK_ITEM_KIND,
   DESCRIPTION_MAX_LENGTH,
   TITLE_MAX_LENGTH,
   UNFINISHED_WORK_ITEM_STATUSES,
-  WORK_ITEM_KINDS,
 } from "@/server/domain/work-item";
 import {
   type ApiUseCases,
@@ -261,7 +261,7 @@ function toFactoryResult(
 // 上限は、domain が書記素(利用者に見える1字)で数える。スキーマの `maxLength` は UTF-16 の単位で数えるので、絵文字や結合文字の多い文を、誤って断ってしまう。
 // 数は、domain の値から作った、ツールの説明で伝える(`LENGTH_LIMITS`)。
 const titleInput = z.string().describe("Short title.");
-const kindInput = z.enum(WORK_ITEM_KINDS);
+const kindInput = z.enum(ADDABLE_KINDS);
 const descriptionInput = z
   .string()
   .describe("What to do and why, as Markdown.");

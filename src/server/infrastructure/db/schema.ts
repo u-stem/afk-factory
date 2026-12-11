@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label`、`pull_request_reviews.stop_reason`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -232,6 +232,10 @@ export const runs = sqliteTable(
     // 調査報告の JSON 文字列。調査の流れの実行だけが、成功で終えるときに書く。ほかの実行と、報告を残せなかった実行は NULL。
     // 形は domain の `InvestigationReport` で、読み戻すときに infrastructure で確かめる(`parseStoredReport`)。
     report: text("report"),
+    // レビュー報告の JSON 文字列。レビューの流れの実行だけが、成功で終えるときに書く。ほかの実行と、報告を残せなかった実行は NULL。
+    // 形は domain の `ReviewReport` で、読み戻すときに infrastructure で確かめる(`parseStoredReviewReport`)。
+    // 調査報告の列(`report`)とは分ける。2つの形を、1つの列に混ぜないため。
+    reviewReport: text("review_report"),
   },
   (table) => [
     // 外部キーの子の列に索引を置く。作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため。
@@ -529,6 +533,86 @@ export const githubIssues = sqliteTable(
   ],
 );
 
+// ラベルを付けた PR の扱いの記録。PR 1つにつき1行で、ファクトリーがレビューの項目にした PR と、断った PR を持つ。
+// 作業項目を完全に消すときは、先に `pull_request_reviews` の行を消し、この表の `work_item_id` を NULL にする(docs/development/database.md の「削除」)。
+export const githubPullRequests = sqliteTable(
+  "github_pull_requests",
+  {
+    // PR の ID(GraphQL のノードの ID)。
+    githubNodeId: text("github_node_id").primaryKey(),
+    // PR があるリポジトリの、GitHub が返した正式な owner/name。登録した名前ではなく、読んだときの名前を持つ。
+    repositoryFullName: text("repository_full_name").notNull(),
+    // PR があるリポジトリの GitHub の ID(GraphQL のノードの ID)。
+    repositoryGithubId: text("repository_github_id").notNull(),
+    // PR の番号。
+    number: integer("number").notNull(),
+    // PR の URL。GitHub が返した値のまま持つ。
+    url: text("url").notNull(),
+    // レビューのきっかけ。値は domain が決め(`PullRequestTrigger`)、CHECK を付けない。今は `label` だけ。
+    trigger: text("trigger").notNull(),
+    // きっかけを確かめた時刻。ラベルの出来事の時刻。UTC のミリ秒。DB の既定値は付けない。出来事が読めなかったときは NULL。
+    triggeredAt: integer("triggered_at", { mode: "timestamp_ms" }),
+    // ラベルを付けた(同意した)ときの PR の先頭のコミット。作業項目にした行は、必ず持つ。断った行は NULL。
+    // 着手の準備で読み直した先頭が、これと違えば、コードを動かさない(同意したのは、別のコミットだったため)。ラベルを付け直すと、書き換わる。
+    headShaAtLabel: text("head_sha_at_label"),
+    // 扱い。`added`(作業項目にした)、`declined`(断った)。値は domain が決め(`IssueDisposition`)、CHECK を付けない。
+    disposition: text("disposition").notNull(),
+    // 断った理由。値は domain が決め(`PullRequestDeclineReason`)、CHECK を付けない。作業項目にした行は NULL。
+    declineReason: text("decline_reason"),
+    // 作業項目にした行の、作業項目。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    // 作業項目を完全に消した後と、断った行は NULL。
+    workItemId: text("work_item_id").references(() => workItems.id),
+    // 扱いを最後に決めた時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
+    decidedAt: integer("decided_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // 作業項目と PR は1対1にする。NULL は重ならない。
+    uniqueIndex("github_pull_requests_work_item_id_unique").on(
+      table.workItemId,
+    ),
+  ],
+);
+
+// レビューの実行1回につき1行の記録。どの PR の、どの先頭のコミットを、どの設定のコミットで、どの方式で読んだかを持つ。
+// 行を足すのは、準備で PR の先頭を決めたときである。実行を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const pullRequestReviews = sqliteTable(
+  "pull_request_reviews",
+  {
+    id: text("id").primaryKey(),
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    githubNodeId: text("github_node_id")
+      .notNull()
+      .references(() => githubPullRequests.githubNodeId),
+    // レビューした実行。実行ごとに1行まで。
+    runId: text("run_id")
+      .notNull()
+      .references(() => runs.id),
+    // レビューした PR の先頭のコミット。準備で決め、この実行は、このコミットだけを読む。
+    headSha: text("head_sha").notNull(),
+    // ログインしているユーザーの GitHub のログイン名。準備のときに読んだもの。
+    // コードを動かすレビューでは、エージェントが読める PR の会話を、このユーザーが書いたものだけにする。一時停止から再開しても、同じ決まりで読ませるために持つ。
+    viewerLogin: text("viewer_login").notNull(),
+    // 指示と拡張と setup を読んだ、既定のブランチの先頭のコミット。PR の先頭からは読まない。
+    configSha: text("config_sha").notNull(),
+    // 方式。`executing`(コードを動かしてよい)、`read_only`(読むだけ)。値は domain が決め(`ReviewMode`)、CHECK を付けない。
+    mode: text("mode").notNull(),
+    // この実行のきっかけ。値は domain が決め(`ReviewTrigger`)、CHECK を付けない。今は `label` だけ。
+    trigger: text("trigger").notNull(),
+    // コードを動かして確かめ始めたか。動かし始めるときに true にする。一時停止から再開した実行が、報告に書く事実を、読み直すために持つ。
+    // 既定値 false を DB に持たせるのは、行の追加を準備に任せ、動かし始めるときだけ書き換えるため。
+    executed: integer("executed", { mode: "boolean" }).notNull().default(false),
+    // コードを動かすつもりだったが、動かさなかった理由。動かさなかったことがなければ NULL。報告に書く事実を、一時停止の後も読み直すために持つ。
+    stopReason: text("stop_reason"),
+    // 足した時刻。UTC のミリ秒。DB の既定値は付けない。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("pull_request_reviews_run_id_unique").on(table.runId),
+    // 外部キーの子の列に索引を置く。PR ごとの読み出しが、表を総なめにしないため。
+    index("pull_request_reviews_github_node_id_idx").on(table.githubNodeId),
+  ],
+);
+
 // 断った理由のうち、Issue に知らせ終えた理由。Issue と理由の組ごとに1行で、同じ理由は、1つの Issue に1回までしか知らせない。
 // 書けたときと、書けたか分からないまま試し直さないと決めたとき、古くなって書かないと決めたときに、行を足す。
 // Issue の行は消さないので、この表の行も消さない。
@@ -597,6 +681,10 @@ export const factorySettings = sqliteTable("factory_settings", {
   keepAwake: integer("keep_awake", { mode: "boolean" }).notNull().default(true),
   // 既定値 false を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   issueIntake: integer("issue_intake", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  // 既定値 false を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  pullRequestReview: integer("pull_request_review", { mode: "boolean" })
     .notNull()
     .default(false),
   timeLimitMinutes: integer("time_limit_minutes").notNull(),

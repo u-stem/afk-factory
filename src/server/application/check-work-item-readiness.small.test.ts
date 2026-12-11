@@ -125,6 +125,8 @@ const PAUSED_FOR_LIMIT: Run = {
   reportUnreadable: false,
   targetSha: null,
   conflictHeadSha: null,
+  reviewReport: null,
+  reviewReportUnreadable: false,
 };
 
 const PAUSED_ITEM: WorkItem = {
@@ -552,6 +554,22 @@ describe("createCheckWorkItemReadiness", () => {
           errors: [{ field: "title", code: "required" }],
         },
         0,
+        0,
+      ]);
+    });
+
+    test("refuses the review kind, which is never added by hand", async () => {
+      const { check, calls } = setup();
+
+      expect([
+        await run(check, { ...INPUT, kind: "review" }),
+        calls.requests.length,
+      ]).toEqual([
+        {
+          ok: false,
+          reason: "invalid",
+          errors: [{ field: "kind", code: "invalid_value" }],
+        },
         0,
       ]);
     });

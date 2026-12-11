@@ -51,7 +51,7 @@ import { type DraftRead } from "@/client/lib/draft";
 import { readStoredDraft, writeStoredDraft } from "@/client/lib/draft-storage";
 import { NO_ERRORS } from "@/client/lib/form-errors";
 import { finishDescription } from "@/shared/description-template";
-import { isWorkItemKind, WORK_ITEM_KINDS } from "@/shared/work-item-labels";
+import { ADDABLE_KINDS, isWorkItemKind } from "@/shared/work-item-labels";
 
 // 下書きを置く localStorage のキー。
 const DRAFT_STORAGE_KEY = "work-item-draft";
@@ -421,7 +421,7 @@ export function useAddWorkItemForm(
       setValues((current) => changeKind(current, kind, usedRepositoryName));
       setNotice(undefined);
     },
-    kindChoices: kindChoices(availability.choosable, WORK_ITEM_KINDS),
+    kindChoices: kindChoices(availability.choosable, ADDABLE_KINDS),
     kindNote:
       availability.restriction === null
         ? undefined

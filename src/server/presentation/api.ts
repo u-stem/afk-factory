@@ -391,6 +391,7 @@ const factorySettingsBody = z
     autoRun: z.boolean().optional(),
     keepAwake: z.boolean().optional(),
     issueIntake: z.boolean().optional(),
+    pullRequestReview: z.boolean().optional(),
     timeLimitMinutes: z.unknown().optional(),
     budgetUsd: z.unknown().optional(),
     usageThresholdPercent: z.unknown().optional(),
@@ -564,7 +565,16 @@ export function toDetailResponse(item: WorkItemDetail) {
             number: item.issue.number,
             url: item.issue.url,
           },
-    // 中止の項目の、ファクトリーが決めた理由(`issue_closed`)。ほかは null。画面と CLI が、中止の理由を出す。MCP の入口には出さない。
+    // 作業項目の元になった GitHub の PR。PR から足したレビューの項目だけが持つ。画面と CLI が、PR へのリンクを出す。MCP の入口には出さない。
+    pullRequest:
+      item.pullRequest === null
+        ? null
+        : {
+            repository: item.pullRequest.repository,
+            number: item.pullRequest.number,
+            url: item.pullRequest.url,
+          },
+    // 中止の項目の、ファクトリーが決めた理由(`issue_closed`と`pr_closed`)。ほかは null。画面と CLI が、中止の理由を出す。MCP の入口には出さない。
     cancelReason: item.cancelReason,
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
@@ -659,6 +669,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       autoRun: settings.autoRun,
       keepAwake: settings.keepAwake,
       issueIntake: settings.issueIntake,
+      pullRequestReview: settings.pullRequestReview,
       timeLimitMinutes: settings.timeLimitMinutes,
       budgetUsd: settings.budgetUsd,
       usageThresholdPercent: settings.usageThresholdPercent,
@@ -748,6 +759,10 @@ export function toRunResponse(run: ListedRun) {
     report: run.report,
     // 報告が保存されているのに、読み戻せなかったか。画面が、「まだありません」とは別の文を出す。
     reportUnreadable: run.reportUnreadable,
+    // レビュー報告(概要、指摘、確かめていないこと、方式と先頭のコミット)。エージェントが書いた文なので、画面と CLI は、平文で出す。レビューの流れの、成功した実行だけが持つ。一覧の行と MCP の入口には、出さない。
+    reviewReport: run.reviewReport,
+    // レビュー報告が保存されているのに、読み戻せなかったか。画面が、「まだありません」とは別の文を出す。
+    reviewReportUnreadable: run.reviewReportUnreadable,
     // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。
     inputRequest: run.inputRequest,
     // この実行が続きとして始まった止まりと、人が渡した補足。画面と CLI が、続きの回に補足を出す。続きの実行でなければ null。MCP の入口には出さない。

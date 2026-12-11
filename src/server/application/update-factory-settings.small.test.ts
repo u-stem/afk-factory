@@ -27,6 +27,9 @@ function setUp(autoRun = false, before: Partial<FactorySettings> = {}) {
     onIssueIntakeChanged: () => {
       events.push("issues");
     },
+    onPullRequestReviewChanged: () => {
+      events.push("pull_requests");
+    },
   });
   return { update, saved, events };
 }
@@ -206,5 +209,67 @@ describe("createUpdateFactorySettings and the Issues", () => {
     update({ issueIntake: "yes" });
 
     expect(events).toEqual([]);
+  });
+});
+
+describe("createUpdateFactorySettings and the pull request reviews", () => {
+  test.each([
+    ["the review is turned on", {}, { pullRequestReview: true }],
+    [
+      "the prefix changes while the review is on",
+      { pullRequestReview: true },
+      { issueLabelPrefix: "blog" },
+    ],
+    [
+      "the review is turned on with a new prefix",
+      {},
+      { pullRequestReview: true, issueLabelPrefix: "blog" },
+    ],
+  ])("asks to read the pull requests again (%s)", (_case, before, input) => {
+    const { update, events } = setUp(false, before);
+
+    update(input);
+
+    expect(events).toContain("pull_requests");
+  });
+
+  test.each([
+    [
+      "the prefix changes while the review is off",
+      {},
+      { issueLabelPrefix: "blog" },
+    ],
+    [
+      "the review is turned off",
+      { pullRequestReview: true },
+      { pullRequestReview: false },
+    ],
+    [
+      "the review stays on with the same prefix",
+      { pullRequestReview: true },
+      { pullRequestReview: true, issueLabelPrefix: "afk" },
+    ],
+    [
+      "another setting changes while on",
+      { pullRequestReview: true },
+      { budgetUsd: 5 },
+    ],
+  ])(
+    "does not ask to read the pull requests again (%s)",
+    (_case, before, input) => {
+      const { update, events } = setUp(false, before);
+
+      update(input);
+
+      expect(events).not.toContain("pull_requests");
+    },
+  );
+
+  test("does not read the Issues again for the review switch alone", () => {
+    const { update, events } = setUp();
+
+    update({ pullRequestReview: true });
+
+    expect(events).not.toContain("issues");
   });
 });

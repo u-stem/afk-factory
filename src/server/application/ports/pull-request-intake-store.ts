@@ -1,0 +1,152 @@
+import type { IssueDisposition } from "@/server/domain/issue-intake";
+import type { PullRequestDeclineReason } from "@/server/domain/pull-request-intake";
+import type { NewWorkItem } from "@/server/domain/work-item";
+
+/** 扱いを決めた PR の記録。 */
+export type PullRequestRecord = {
+  readonly disposition: IssueDisposition;
+  /** 断った理由。作業項目にした PR は null。 */
+  readonly declineReason: PullRequestDeclineReason | null;
+  /** 確かめたラベルの出来事の時刻。出来事が読めなかったときは null。 */
+  readonly triggeredAt: Date | null;
+  /** 作業項目にした PR の、作業項目の ID。断った PR と、作業項目を完全に消した後は null。 */
+  readonly workItemId: string | null;
+};
+
+/** 着手の準備が読む、レビューする PR。場所に、ラベルを付けたときの先頭を足す。 */
+export type PullRequestTarget = PullRequestLocation & {
+  /** ラベルを付けた(同意した)ときの PR の先頭のコミット。分からなければ null。 */
+  readonly headShaAtLabel: string | null;
+};
+
+/** 記録する PR の場所。リポジトリの名前と ID は、GitHub が読んだときに返した値である。 */
+export type PullRequestLocation = {
+  /** PR の ID(GraphQL のノードの ID)。 */
+  readonly id: string;
+  /** リポジトリの、GitHub が返した正式な表記(`owner/name`)。 */
+  readonly repository: string;
+  /** リポジトリの GitHub の ID(GraphQL のノードの ID)。 */
+  readonly repositoryId: string;
+  readonly number: number;
+  readonly url: string;
+};
+
+/** 着手していない、PR から足したレビューの項目。PR が閉じられたかを確かめる対象になる。 */
+export type UnstartedReviewItem = {
+  /** PR の ID(GraphQL のノードの ID)。 */
+  readonly pullRequestId: string;
+  /** PR のあるリポジトリと番号。ログに出す。 */
+  readonly repository: string;
+  readonly number: number;
+  readonly workItemId: string;
+  /** 今の状態。中止に移すときの、元の状態になる。 */
+  readonly status: "todo" | "on_hold";
+};
+
+/**
+ * PR をレビューの項目にした結果。
+ *
+ * - `added`: 作業項目と記録を書いた
+ * - `already_added`: 記録が、すでに作業項目にしたことを表していたので、何も書かなかった
+ */
+type AddPullRequestOutcome = "added" | "already_added";
+
+/**
+ * PR の扱いの保存先。
+ *
+ * PR 1つに、記録は1行までである。作業項目にした PR(`added`)の記録は、書き換えない。
+ */
+export interface PullRequestIntakeStore {
+  /**
+   * 記録を、PR の ID で引く。記録のない PR は含めない。
+   *
+   * @param ids PR の ID。
+   */
+  findRecords(ids: readonly string[]): ReadonlyMap<string, PullRequestRecord>;
+
+  /**
+   * 作業項目の元になった PR を返す。
+   *
+   * 作業項目を完全に消した後や、PR から足した項目でなければ、記録は結ばれていないので、undefined を返す。
+   *
+   * @param workItemId 作業項目の ID。
+   */
+  findByWorkItem(workItemId: string): PullRequestTarget | undefined;
+
+  /**
+   * PR を断ったと記録する。
+   *
+   * 記録がなければ足す。断った記録があれば、新しい値に書き換える。作業項目にした記録は、書き換えない。
+   *
+   * @param pullRequest 断った PR。
+   * @param decision 断った理由と、確かめたラベルの出来事の時刻と、決めた時刻。
+   */
+  recordDeclined(
+    pullRequest: PullRequestLocation,
+    decision: {
+      readonly reason: PullRequestDeclineReason;
+      readonly triggeredAt: Date | null;
+      readonly at: Date;
+    },
+  ): void;
+
+  /**
+   * PR をレビューの項目にする。作業項目と記録を、1つのトランザクションで書く。
+   *
+   * 途中で止まっても、作業項目だけが残ることはない。同じ PR から、作業項目が2つできない。
+   * 記録がすでに作業項目にしたことを表していれば、何も書かずに `already_added` を返す。
+   * 断った記録があれば、作業項目にした記録に書き換える。
+   *
+   * @param input 足す作業項目(状態と入口は決めてある)と、その元の PR と、確かめたラベルの出来事の時刻と、同意した先頭のコミット(同意できなければ null)と、決めた時刻。
+   */
+  addItem(input: {
+    readonly item: NewWorkItem;
+    readonly pullRequest: PullRequestLocation;
+    readonly triggeredAt: Date;
+    readonly headSha: string | null;
+    readonly at: Date;
+  }): AddPullRequestOutcome;
+
+  /**
+   * 作業項目にした PR の、ラベルの同意を、付け直した時点のものに書き換える。
+   *
+   * ラベルを付け直すことは、そのときの先頭のコミットへの、新しい同意である。
+   * 書き換えるのは、作業項目にした記録で、項目が待機中、保留、失敗、中止のときだけである。
+   * 進行中、確認待ちなどの項目と、完了した項目、消した項目は、書き換えない。やり直すのは、「やり直す」の操作である。
+   *
+   * @param pullRequestId PR の ID。
+   * @param consent 付け直したラベルの出来事の時刻と、同意した先頭のコミット(同意できなければ null)と、決めた時刻。
+   * @returns 書き換えたか。書き換えなかったときは false。
+   */
+  renewConsent(
+    pullRequestId: string,
+    consent: {
+      readonly triggeredAt: Date;
+      readonly headSha: string | null;
+      readonly at: Date;
+    },
+  ): boolean;
+
+  /**
+   * 着手していない、PR から足したレビューの項目を返す。
+   *
+   * 次のすべてを満たす項目である。
+   * - 状態が、待機中か保留である
+   * - 実行が1つもない。やり直して待機中に戻った項目は、前の実行が残るので、含めない
+   * - 削除の印がない
+   * - PR のリポジトリが、今も、生きているプロダクトに登録されている。GitHub の ID で見分ける
+   * - PR が閉じられたための中止(`pr_closed`)を、まだ受けていない。中止をやり直した項目を、また中止にしないため
+   */
+  listUnstartedItems(): readonly UnstartedReviewItem[];
+
+  /**
+   * 作業項目が最後に中止へ移ったのが、元の PR が閉じられたためかを答える。
+   *
+   * 履歴の、中止へ移った最後の行の理由が `pr_closed` のときに真である。
+   * 利用者が中止した項目は、偽である。中止になったことがない項目も偽である。
+   * PR から足したレビューの項目に使う。ファクトリーが作った PR を閉じて中止になった項目も同じ理由を持つので、ほかの項目には使わない。
+   *
+   * @param workItemId 作業項目の ID。
+   */
+  wasCanceledForClosedPullRequest(workItemId: string): boolean;
+}

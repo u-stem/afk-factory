@@ -1,3 +1,21 @@
+/**
+ * エージェントが GitHub で読める範囲を、狭める印。コードを動かすレビューの実行だけが持つ。
+ *
+ * コードを動かす実行は、Bash を持つ。PR の会話は、ほかの人が書ける文なので、そのまま読ませれば、
+ * ほかの人の文が、コマンドを動かせるエージェントに届く。そのため、読める PR を、レビューする1つに絞り、
+ * その会話は、ログインしているユーザーが書いたものだけにする。
+ */
+export type AgentGithubScope = {
+  /** 読める PR の番号。ほかの PR と、Issue は読めない。 */
+  readonly pullRequestNumber: number;
+  /** 読める PR の ID(GraphQL のノードの ID)。読む前に、本文の編集と先頭のコミットを確かめるために使う。 */
+  readonly pullRequestId: string;
+  /** レビューが取り出した、PR の先頭のコミット。PR の先頭が、これと変わったら、PR を読ませない。 */
+  readonly headSha: string;
+  /** ログインしているユーザーの GitHub のログイン名。会話のコメントとレビューは、このユーザーが書いたものだけを返す。 */
+  readonly viewerLogin: string;
+};
+
 /** 実行の中のエージェントが、GitHub を読むための合図(トークン)を持つ、実行ごとの集まり。 */
 export type AgentGithubSessions = {
   /**
@@ -8,27 +26,31 @@ export type AgentGithubSessions = {
    *
    * @param runId 実行の ID。
    * @param repository 実行が作業するリポジトリの `owner/name`。エージェントは、このリポジトリしか読めない。
+   * @param scope 読める範囲を狭める印。省くと、リポジトリの PR と Issue をすべて読める。
    * @returns 推測できないトークン。エージェントへ渡す。
    */
-  open(runId: string, repository: string): string;
+  open(runId: string, repository: string, scope?: AgentGithubScope): string;
   /**
    * トークンで、1回の呼び出しを数える。
    *
    * 実行が動いていなければ、そのトークンは忘れる。呼び出しの上限に達していれば、数えずに断る。
    *
    * @param token `open` が返したトークン。
-   * @returns 読んでよければ、リポジトリ。断るときは、理由。
+   * @returns 読んでよければ、リポジトリと、範囲を狭める印(なければ null)。断るときは、理由。
    */
-  use(
-    token: string,
-  ):
-    | { readonly ok: true; readonly repository: string }
+  use(token: string):
+    | {
+        readonly ok: true;
+        readonly repository: string;
+        readonly scope: AgentGithubScope | null;
+      }
     | { readonly ok: false; readonly reason: "unknown_session" | "call_limit" };
 };
 
 type Session = {
   readonly runId: string;
   readonly repository: string;
+  readonly scope: AgentGithubScope | null;
   calls: number;
 };
 
@@ -48,7 +70,7 @@ export function createAgentGithubSessions(deps: {
   const sessions = new Map<string, Session>();
 
   return {
-    open(runId, repository) {
+    open(runId, repository, scope) {
       // 同じ実行の前のトークンが残っていれば、数えた回数を引き継ぐ。
       // 止めて再開するたびに、上限まで読み直せないようにするため。
       let calls = 0;
@@ -59,7 +81,7 @@ export function createAgentGithubSessions(deps: {
         }
       }
       const token = deps.nextToken();
-      sessions.set(token, { runId, repository, calls });
+      sessions.set(token, { runId, repository, scope: scope ?? null, calls });
       return token;
     },
     use(token) {
@@ -74,7 +96,11 @@ export function createAgentGithubSessions(deps: {
         return { ok: false, reason: "call_limit" };
       }
       session.calls += 1;
-      return { ok: true, repository: session.repository };
+      return {
+        ok: true,
+        repository: session.repository,
+        scope: session.scope,
+      };
     },
   };
 }

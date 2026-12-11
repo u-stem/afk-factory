@@ -68,7 +68,7 @@ export function isAttemptOpen(
  *
  * 成功した回には、見出しより多く出すものがない。ただし、修正の実行は、頼まれたこと(`changeRequest`)を出す。
  * 入力を受けて続けた回も、人が渡した補足があれば出す(`continuationNoteOf`)。
- * 調査の回は、成功しても開ける。ほかの種別と同じように、段階の並び(準備、調査、報告)を見せるため。
+ * 調査とレビューの回は、成功しても開ける。ほかの種別と同じように、段階の並び(準備、調査かレビュー、報告)を見せるため。
  *
  * @param run 実行の結果と、始めた修正依頼(なければ null)。
  * @param kind 作業項目の種別。
@@ -82,7 +82,8 @@ export function isAttemptExpandable(
     run.result !== "succeeded" ||
     run.changeRequest !== null ||
     continuationNoteOf(run) !== undefined ||
-    kind === "investigation"
+    kind === "investigation" ||
+    kind === "review"
   );
 }
 

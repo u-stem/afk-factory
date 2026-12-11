@@ -97,6 +97,12 @@ describe("readinessPrompt", () => {
     expect(prompt).toContain("報告にまとめるところまで");
   });
 
+  test("defines finishing as a review result for a review item", () => {
+    const prompt = readinessPrompt({ ...subject, kind: "review" }, nextNonce);
+
+    expect(prompt).toContain("レビューの結果をまとめるところまで");
+  });
+
   test("defines finishing as a pull request that adds the config file for a setup item", () => {
     const prompt = readinessPrompt({ ...subject, kind: "setup" }, nextNonce);
 

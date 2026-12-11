@@ -1,5 +1,6 @@
 import type { NoCommitEnding } from "@/server/domain/change-request";
 import type { InvestigationReport } from "@/server/domain/investigation";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type {
   CloseReason,
   FailureKind,
@@ -138,6 +139,15 @@ export type Run = NewRun & {
   readonly report: InvestigationReport | null;
   /** 報告が保存されているのに、読み戻せなかったか。真のとき、`report` は null である。 */
   readonly reportUnreadable: boolean;
+  /**
+   * レビュー報告。レビューの流れの実行が、成功で終えるときに書く。ほかの実行と、報告を残せなかった実行は null。
+   *
+   * 保存した値が読み戻せない実行も null になる(その実行だけで、ほかの実行と一覧は読める)。
+   * エージェントが書いた文で、上限に収めてある(`toReviewReport`)。
+   */
+  readonly reviewReport: ReviewReport | null;
+  /** レビュー報告が保存されているのに、読み戻せなかったか。真のとき、`reviewReport` は null である。 */
+  readonly reviewReportUnreadable: boolean;
 };
 
 /** 確認待ちの項目の実行。マージを見つけたときの扱いが種別で違うので、作業項目の種別を添える。 */
@@ -159,20 +169,31 @@ export type AnsweredRevision = {
 /**
  * 実行の書き換える列。送らなかった列は変えない。
  *
- * 調査報告は、書くだけで、消さない。報告を持つ実行が、報告を持たない実行に戻ることはない。
+ * 調査報告とレビュー報告は、書くだけで、消さない。報告を持つ実行が、報告を持たない実行に戻ることはない。
  */
 export type RunChanges = Partial<
-  Omit<Run, keyof NewRun | "report" | "reportUnreadable">
+  Omit<
+    Run,
+    | keyof NewRun
+    | "report"
+    | "reportUnreadable"
+    | "reviewReport"
+    | "reviewReportUnreadable"
+  >
 > & {
   readonly report?: InvestigationReport;
+  readonly reviewReport?: ReviewReport;
 };
 
 /**
- * 調査報告を読まない実行。一覧の行が使う。
+ * 調査報告とレビュー報告を読まない実行。一覧の行が使う。
  *
  * 報告は、エージェントが書いた長い文なので、一覧の読み直しのたびには、読んで解かない。
  */
-export type RunSummary = Omit<Run, "report" | "reportUnreadable">;
+export type RunSummary = Omit<
+  Run,
+  "report" | "reportUnreadable" | "reviewReport" | "reviewReportUnreadable"
+>;
 
 /**
  * 実行の記録の保存先。

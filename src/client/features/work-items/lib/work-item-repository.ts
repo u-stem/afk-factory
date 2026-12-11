@@ -51,6 +51,31 @@ export function issueRepositoryIn(
 }
 
 /**
+ * レビューの項目が選べるプロダクトと、そのリポジトリを返す。
+ *
+ * レビューの項目は、元の PR があるリポジトリだけで着手できる。サーバーは、ほかのリポジトリへの付け替えを断る。
+ * そのため、選択欄には、そのリポジトリを登録したプロダクトだけを並べ、リポジトリも、それ1つに絞る。
+ * 比べるときは、大文字と小文字を区別しない(GitHub と同じ)。サーバーは、GitHub の ID で見分けるが、画面は ID を持たない。
+ *
+ * @param products 生きているプロダクトの一覧。
+ * @param pullRequestRepository 元の PR のリポジトリの `owner/name`。
+ * @returns リポジトリを登録したプロダクトを、プロダクトが登録した表記のリポジトリ1つに絞って、一覧の順に返す。
+ */
+export function productsForPullRequest(
+  products: readonly ProductOption[],
+  pullRequestRepository: string,
+): readonly ProductOption[] {
+  return products.flatMap((product) => {
+    const repository = product.repositories.find(
+      (name) => name.toLowerCase() === pullRequestRepository.toLowerCase(),
+    );
+    return repository === undefined
+      ? []
+      : [{ ...product, repositories: [repository] }];
+  });
+}
+
+/**
  * リポジトリの欄を出すかを決める。
  *
  * リポジトリが1つのプロダクトでは、それに決まるので出さない。

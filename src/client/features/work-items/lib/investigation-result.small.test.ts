@@ -12,6 +12,7 @@ import {
   sameReport,
   titleParts,
 } from "@/client/features/work-items/lib/investigation-result";
+import type { ReviewReport } from "@/shared/api-types";
 
 const STRUCTURED: ReportData = {
   overview: "概要です。",
@@ -25,6 +26,19 @@ const STRUCTURED: ReportData = {
   scope: ["`src/` を読んだ"],
   unverified: ["未確認1"],
   nextSteps: ["次の一手1"],
+  unstructured: false,
+  truncated: false,
+};
+
+const REVIEW: ReviewReport = {
+  outcome: "reviewed",
+  stopReason: null,
+  summary: "The change reads the cache twice.",
+  findings: [],
+  unverified: [],
+  headSha: "a".repeat(40),
+  mode: "read_only",
+  executed: false,
   unstructured: false,
   truncated: false,
 };
@@ -46,6 +60,10 @@ describe("detailTabsOf", () => {
       "result",
       "runs",
     ]);
+  });
+
+  test("puts the result between the description and the runs for a review", () => {
+    expect(detailTabsOf("review")).toEqual(["description", "result", "runs"]);
   });
 
   test.each(["feature", "bug", "chore", "setup"] as const)(
@@ -71,6 +89,10 @@ describe("isReportEntry", () => {
     },
   );
 
+  test("is true for a review that is reported", () => {
+    expect(isReportEntry({ kind: "review", status: "reported" })).toBe(true);
+  });
+
   test("is false for another kind that is done", () => {
     expect(isReportEntry({ kind: "feature", status: "done" })).toBe(false);
   });
@@ -83,6 +105,10 @@ describe("detailEntryOf", () => {
       expect(detailEntryOf({ ...ENTRY_BASE, status })).toBe("result");
     },
   );
+
+  test("opens the result of a reported review", () => {
+    expect(detailEntryOf({ ...ENTRY_BASE, kind: "review" })).toBe("result");
+  });
 
   test("opens the result of a reported investigation even when its row carries a conflict mark", () => {
     expect(detailEntryOf({ ...ENTRY_BASE, pullRequestConflicting: true })).toBe(
@@ -154,10 +180,45 @@ describe("detailEntryOf", () => {
 });
 
 describe("resultViewOf", () => {
-  const WITH = { id: "run-2", report: STRUCTURED, reportUnreadable: false };
-  const WITHOUT = { id: "run-2", report: null, reportUnreadable: false };
-  const BROKEN = { id: "run-2", report: null, reportUnreadable: true };
-  const OLD = { id: "run-1", report: STRUCTURED, reportUnreadable: false };
+  const NO_REVIEW = { reviewReport: null, reviewReportUnreadable: false };
+  const WITH = {
+    id: "run-2",
+    report: STRUCTURED,
+    reportUnreadable: false,
+    ...NO_REVIEW,
+  };
+  const WITHOUT = {
+    id: "run-2",
+    report: null,
+    reportUnreadable: false,
+    ...NO_REVIEW,
+  };
+  const BROKEN = {
+    id: "run-2",
+    report: null,
+    reportUnreadable: true,
+    ...NO_REVIEW,
+  };
+  const OLD = {
+    id: "run-1",
+    report: STRUCTURED,
+    reportUnreadable: false,
+    ...NO_REVIEW,
+  };
+  const REVIEWED = {
+    id: "run-3",
+    report: null,
+    reportUnreadable: false,
+    reviewReport: REVIEW,
+    reviewReportUnreadable: false,
+  };
+  const REVIEW_BROKEN = {
+    id: "run-3",
+    report: null,
+    reportUnreadable: false,
+    reviewReport: null,
+    reviewReportUnreadable: true,
+  };
   const REPORTED = { kind: "investigation", status: "reported" } as const;
 
   test.each(["reported", "done"] as const)(
@@ -191,6 +252,24 @@ describe("resultViewOf", () => {
     ).toEqual({ kind: "empty" });
   });
 
+  test("shows the review report of the latest run of a review that is reported", () => {
+    expect(
+      resultViewOf({ kind: "review", status: "reported" }, [REVIEWED, OLD]),
+    ).toEqual({ kind: "review", runId: "run-3", report: REVIEW });
+  });
+
+  test("shows no review report of a review that waits again", () => {
+    expect(
+      resultViewOf({ kind: "review", status: "todo" }, [REVIEWED]),
+    ).toEqual({ kind: "empty" });
+  });
+
+  test("tells that the review report could not be read", () => {
+    expect(
+      resultViewOf({ kind: "review", status: "reported" }, [REVIEW_BROKEN]),
+    ).toEqual({ kind: "unreadable" });
+  });
+
   test("shows nothing while the latest run has no report", () => {
     expect(resultViewOf(REPORTED, [WITHOUT, OLD])).toEqual({ kind: "empty" });
   });
@@ -214,9 +293,9 @@ describe("resultViewOf", () => {
 
 describe("attemptReportNote", () => {
   const RUNS = [
-    { id: "run-3", report: STRUCTURED },
-    { id: "run-2", report: null },
-    { id: "run-1", report: STRUCTURED },
+    { id: "run-3", report: STRUCTURED, reviewReport: null },
+    { id: "run-2", report: null, reviewReport: null },
+    { id: "run-1", report: STRUCTURED, reviewReport: null },
   ];
   const REPORTED = { kind: "investigation", status: "reported" } as const;
 
@@ -236,6 +315,16 @@ describe("attemptReportNote", () => {
         "run-3",
       ),
     ).toBe("discarded");
+  });
+
+  test("points to the result tab for the review report of the latest run", () => {
+    expect(
+      attemptReportNote(
+        { kind: "review", status: "reported" },
+        [{ id: "run-4", report: null, reviewReport: REVIEW }],
+        "run-4",
+      ),
+    ).toBe("open");
   });
 
   test("says nothing for a run without a report", () => {

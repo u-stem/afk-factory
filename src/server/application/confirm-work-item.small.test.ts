@@ -81,6 +81,8 @@ function run(id: string, overrides: Partial<Run> = {}): Run {
     conflictHeadSha: null,
     report: REPORT,
     reportUnreadable: false,
+    reviewReport: null,
+    reviewReportUnreadable: false,
     ...overrides,
   };
 }

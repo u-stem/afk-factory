@@ -113,6 +113,7 @@ function setUp(options: Options = {}) {
       workItems: {
         findById: () => undefined,
         setStatus: () => true,
+        finish: () => true,
         parkForInput: () => false,
       },
       issues: { findByWorkItem: () => options.issue },
@@ -127,6 +128,7 @@ function setUp(options: Options = {}) {
                 githubId: options.repositoryId,
                 lastCheck: null,
               },
+        listIntakeProducts: () => ({ products: [], unreadable: [] }),
       },
     },
   });

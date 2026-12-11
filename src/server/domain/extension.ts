@@ -1,3 +1,4 @@
+import { AGENT_GITHUB_SERVER_NAME } from "@/server/domain/agent-github";
 import type { Result } from "@/server/domain/validation";
 
 /** 本体と拡張の段の一覧。広い順に並べる。 */
@@ -26,6 +27,21 @@ export const SETTINGS_FILE = "settings.json";
  * そこでは、フックが止められるものがなく、構造化した出力の内部の道具を止めたり、起動と終わりのフックが動いたりするだけなので、切る。
  */
 export const SETTINGS_NO_HOOKS_FILE = "settings.no-hooks.json";
+
+/**
+ * `ext/` の、読むだけの起動に渡す MCP の設定のファイル。
+ *
+ * ファクトリーが渡す、GitHub を読むサーバー(`AGENT_GITHUB_SERVER_NAME`)だけを持つ。
+ * プロダクトの拡張とリポジトリの拡張の MCP サーバーは、読むだけの起動には渡さない。
+ */
+export const MCP_READ_ONLY_FILE = "mcp.read-only.json";
+
+/**
+ * 読むだけの起動に渡す組み込みの道具。ファイルを読む、探すだけで、書く、動かす、外に出る道具は含めない。
+ *
+ * 実行ごとに現れる MCP の道具は、ここには数えない(`initMismatches`)。
+ */
+export const READ_ONLY_TOOLS = ["Read", "Grep", "Glob"] as const;
 
 /** プロダクトの拡張リポジトリで、フックを置くフォルダ。plugin の `hooks/` に、そのまま写す。 */
 export const HOOKS_DIR = "hooks";
@@ -432,6 +448,81 @@ function isOneGroup(text: string): boolean {
   return depth === 0;
 }
 
+/**
+ * 読むだけの起動で、`system/init` に現れるはずの値を決める。
+ *
+ * 道具は、読む道具(`READ_ONLY_TOOLS`)だけにする。MCP サーバーは、GitHub を読むサーバーだけにする。
+ * skill、サブエージェント、plugin は、書いた拡張のまま。道具を絞るので、呼び出せない。
+ *
+ * @param expected 実行の拡張から作った、現れるはずの値。
+ * @param projectNames PR の木が持つ、プロジェクトの skill とサブエージェントの名前。現れたら食い違いにする。
+ */
+export function readOnlyExpected(
+  expected: ExpectedInit,
+  projectNames: readonly string[] = [],
+): ExpectedInit {
+  return {
+    ...expected,
+    projectNames,
+    tools: READ_ONLY_TOOLS,
+    mcpServers: expected.mcpServers.filter(
+      (name) => name === AGENT_GITHUB_SERVER_NAME,
+    ),
+  };
+}
+
+// プロジェクトの skill、サブエージェント、スラッシュコマンドの置き場。名前は、skill ではフォルダ、ほかはファイルの名前である。
+const PROJECT_EXTENSION_PATH =
+  /^\.claude\/(?:skills\/([^/]+)\/|(?:agents|commands)\/([^/]+)\.md$)/;
+
+/**
+ * 木のパスから、プロジェクトの skill とサブエージェントとスラッシュコマンドの名前を集める。
+ *
+ * レビューする PR は、`.claude/` に、skill やサブエージェントを足せる。
+ * 読むだけの起動で、それらが現れたことを、`initMismatches` が食い違いとみなして止める。
+ * これは見張りであり、保証ではない。見つけたものに止まるだけで、見つけられない名前や書き方は、通る。
+ * 境界は、起動の引数 `--setting-sources ""` と、道具の厳密な突き合わせである。
+ *
+ * @param paths 木の、追跡しているファイルのパス。
+ * @returns 重ならない名前。
+ */
+export function projectExtensionNames(
+  paths: readonly string[],
+): readonly string[] {
+  const names = new Set<string>();
+  for (const path of paths) {
+    const match = PROJECT_EXTENSION_PATH.exec(path);
+    const name = match?.[1] ?? match?.[2];
+    if (name !== undefined) names.add(name);
+  }
+  return [...names];
+}
+
+/**
+ * 段の拡張を、指示の文だけにする。
+ *
+ * skill、サブエージェント、MCP サーバー、フック、許可の規則、禁止の規則を捨て、指示のファイルと、捨てた理由の記録だけを残す。
+ * 渡された段の値を写さず、項目を1つずつ選ぶ。プロダクトの拡張の段が持つフックの印(`ProductStageExtensions`)を、持ち越さないため。
+ * 読むだけのレビューが、プロダクトの拡張とリポジトリの拡張から、道具や動かすものを受け取らないために使う。
+ * 本体は、この関数に通さない。本体の MCP サーバーと禁止の規則を残すため。
+ *
+ * @param stage 段の拡張。
+ */
+export function instructionsOnly(stage: StageExtensions): StageExtensions {
+  return {
+    stage: stage.stage,
+    sha: stage.sha,
+    instructions: stage.instructions,
+    skills: [],
+    agents: [],
+    mcpServers: {},
+    allow: [],
+    deny: [],
+    reserved: stage.reserved,
+    skipped: stage.skipped,
+  };
+}
+
 /** `system/init` イベントのうち、突き合わせに使う項目。 */
 export type InitEvent = {
   readonly tools: readonly string[];
@@ -459,6 +550,12 @@ export type ExpectedInit = {
   /** plugin のサブエージェントの名前（`<pluginName>:` を付けない形）。 */
   readonly agents: readonly string[];
   readonly permissionMode: string;
+  /**
+   * レビューする PR の木が持つ、プロジェクトの skill とサブエージェントの名前(`projectExtensionNames`)。
+   * 読むだけの起動だけが持つ。`system/init` に、接頭辞のない同じ名前が現れたら、食い違いとみなして止める。見張りであり、保証ではない。
+   * 組み込みの skill とサブエージェントは、接頭辞がなくても数えない。この名前と同じものだけを、PR が足したものとして止める。
+   */
+  readonly projectNames?: readonly string[];
 };
 
 // Claude Code が自分で足す plugin の名前の頭。
@@ -511,6 +608,10 @@ export function initMismatches(
     // エージェントは worktree を書き換えられるので、既知の抜けである。
     ...setDifferences("skill", skills.actual, skills.expected),
     ...setDifferences("agent", agents.actual, agents.expected),
+    // 読むだけの起動では、PR の木が足したプロジェクトの skill とサブエージェントが、現れていないことも確かめる。
+    // 組み込みと見分けられないので、PR の木にある名前と、同じものだけを数える。
+    ...projectDifferences("skill", init.skills, expected.projectNames),
+    ...projectDifferences("agent", init.agents, expected.projectNames),
   ];
   if (init.permissionMode !== expected.permissionMode) {
     mismatches.push(
@@ -518,6 +619,18 @@ export function initMismatches(
     );
   }
   return mismatches;
+}
+
+// 接頭辞のない名前のうち、PR の木が足した名前と同じものを、余分なものとして報告する。
+function projectDifferences(
+  label: string,
+  actual: readonly string[],
+  projectNames: readonly string[] | undefined,
+): string[] {
+  const names = new Set(projectNames);
+  return actual
+    .filter((name) => !name.includes(":") && names.has(name))
+    .map((name) => `unexpected project ${label}: ${name}`);
 }
 
 // 集合として比べ、余分なものと足りないものを別々に報告する。

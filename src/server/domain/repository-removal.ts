@@ -47,6 +47,8 @@ export function judgeRepositoryRemoval(input: {
     readonly latestRunResult: RunResult | undefined;
     /** 開いた入力待ちの止まりがあるか(`isCanceledMidRun`)。 */
     readonly hasOpenInputRequest: boolean;
+    /** 最後の中止が、PR が閉じられたためか(`isCanceledMidRun`)。 */
+    readonly canceledForClosedPullRequest: boolean;
   }[];
   readonly confirmed: boolean;
 }): RemovalDecision {
@@ -64,6 +66,7 @@ export function judgeRepositoryRemoval(input: {
           item.status,
           item.latestRunResult,
           item.hasOpenInputRequest,
+          item.canceledForClosedPullRequest,
         ),
     )
   ) {

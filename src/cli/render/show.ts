@@ -20,6 +20,17 @@ import {
   WITHDRAW_GITHUB_NOTE,
 } from "@/shared/request-entry-text";
 import {
+  findingLocationText,
+  NO_FINDINGS_TEXT,
+  REVIEW_NOT_POSTED_TEXT,
+  REVIEW_RESULT_LABEL,
+  REVIEW_SEVERITY_LABELS,
+  REVIEW_UNREADABLE_TEXT,
+  reviewModeText,
+  reviewStopReasonLabel,
+  shortSha,
+} from "@/shared/review-report-text";
+import {
   confidenceLabelText,
   FAILURE_LABELS,
   REPLY_KIND_LABELS,
@@ -121,12 +132,13 @@ function attributes(
   }
   add(LABELS.product, productText(detail, products));
   add(LABELS.repository, repositoryText(detail, products));
-  // Issue から足した項目は、入口の名前に、元の Issue の表記と URL を添える。PR の行と同じ書き方にする。
+  // Issue か PR から足した項目は、入口の名前に、元の Issue か PR の表記と URL を添える。PR の行と同じ書き方にする。
   const origin = sourceLabel(detail.source) ?? undefined;
+  const from = detail.issue ?? detail.pullRequest;
   add(
     LABELS.source,
-    origin !== undefined && detail.issue !== null
-      ? `${origin} ${issueReference(detail.issue)} ${detail.issue.url}`
+    origin !== undefined && from !== null
+      ? `${origin} ${issueReference(from)} ${from.url}`
       : origin,
   );
   const at = (iso: string) =>
@@ -552,16 +564,112 @@ function reportBodyLines(report: Report, env: RenderEnv): string[] {
   ];
 }
 
+type ReviewReport = NonNullable<Safe<Run>["reviewReport"]>;
+
 /**
- * 調査報告の節。今の実行が報告を持つときだけ出す。
+ * レビュー報告の行。方式、レビューした版、PR、概要、指摘、確かめていないことの順に出す。画面と同じ順と名前である。
+ *
+ * 文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
+ * 指摘の場所と題は、1行に直して出す。Markdown としては読まない。
+ * 方式とレビューした版は、ファクトリーが決めた事実で、線を付けずに出す。
+ * 決まった形の報告が得られなかったレビュー(`unstructured`)は、指摘の節を出さない。
+ * 長さか件数の上限で省いた分があれば(`truncated`)、そのことを1行で添える。画面と同じ文である。
+ * 最後に、結果が GitHub に書かれていないことを、1行で添える。
+ */
+function reviewLines(
+  report: ReviewReport,
+  pullRequest: Detail["pullRequest"],
+  env: RenderEnv,
+): string[] {
+  const { style } = env;
+  const findings = report.findings.flatMap((finding, index) => [
+    ...(index === 0 ? [] : [""]),
+    `  ${index + 1}. ${style.dim(`${REVIEW_SEVERITY_LABELS[finding.severity]} · ${toOneLine(findingLocationText(finding))}`)}`,
+    ...(finding.title === "" ? [] : [`     ${toOneLine(finding.title)}`]),
+    ...(finding.body.trim() === "" ? [] : bordered(finding.body, "", env)),
+  ]);
+  return [
+    `  ${reviewModeText(report)}`,
+    // 動かさなかった理由は、エージェントが書いた文を含む。方式の行には混ぜず、線を付けて別に出す。
+    ...(report.stopReason === null
+      ? []
+      : [
+          `  ${style.dim(`${reviewStopReasonLabel(report)}(引用)`)}`,
+          ...bordered(report.stopReason, "", env),
+        ]),
+    `  ${style.dim(`レビューした版: ${shortSha(report.headSha)}`)}`,
+    ...(pullRequest === null
+      ? []
+      : [
+          `  ${style.dim(`PR: ${issueReference(pullRequest)} ${pullRequest.url}`)}`,
+        ]),
+    "",
+    `  ${style.bold(REVIEW_LABELS.summary)}`,
+    ...bordered(report.summary, "概要はありません。", env),
+    ...(report.unstructured
+      ? []
+      : [
+          "",
+          `  ${style.bold(REVIEW_LABELS.findings)}`,
+          ...(report.findings.length === 0
+            ? [`  ${style.dim(NO_FINDINGS_TEXT)}`]
+            : findings),
+        ]),
+    ...listLines(style.bold(REPORT_LABELS.unverified), report.unverified),
+    ...(report.truncated ? ["", `  ${style.dim(REPORT_TRUNCATED_TEXT)}`] : []),
+    "",
+    `  ${style.dim(REVIEW_NOT_POSTED_TEXT)}`,
+  ];
+}
+
+// レビュー報告の小見出し。
+const REVIEW_LABELS = { summary: "概要", findings: "指摘" } as const;
+
+/**
+ * 結果の節。今の実行が、調査報告かレビュー報告を持つときだけ出す。
  *
  * 完了にできるとき(`confirmRunId`)は、完了にする操作を、最後に添える。
  */
-function resultLines(detail: Detail, runs: Runs, env: RenderEnv): string[] {
+function resultLines(
+  detail: Detail,
+  runs: Runs,
+  env: RenderEnv,
+  showReview: boolean,
+): string[] {
   const run = currentRun(detail, runs);
   if (run === undefined) return [];
   const { style } = env;
   const at = formatDateTime(new Date(run.startedAt), env.now, env.timeZone);
+  if (detail.kind === "review") {
+    const heading = style.bold(REVIEW_RESULT_LABEL);
+    const when = `  ${style.dim(`${run.attempt} 回目 · ${at}`)}`;
+    if (run.reviewReport === null) {
+      return run.reviewReportUnreadable
+        ? [heading, when, `  ${REVIEW_UNREADABLE_TEXT}`, ""]
+        : [];
+    }
+    // 結果は、エージェントが書いた文を含む。端末でない出力(エージェントが読みうる)には、頼まれたときだけ出す。
+    if (!showReview) {
+      return [
+        heading,
+        when,
+        `  ${style.dim(`結果は、端末でないため出していません。端末で afkctl show ${detail.number} を開いて、読んでください`)}`,
+        "",
+      ];
+    }
+    return [
+      heading,
+      when,
+      ...reviewLines(run.reviewReport, detail.pullRequest, env),
+      ...(detail.confirmRunId === null
+        ? []
+        : [
+            "",
+            `  ${style.dim(`読んだら: afkctl confirm ${detail.number} --run ${run.attempt}`)}`,
+          ]),
+      "",
+    ];
+  }
   // 保存した報告を読み戻せなかった実行は、「ない」とは別に、読めなかったことを伝える。
   if (run.report === null) {
     return run.reportUnreadable
@@ -592,7 +700,7 @@ function resultLines(detail: Detail, runs: Runs, env: RenderEnv): string[] {
  *
  * 属性は画面の詳細の右の欄と同じ言葉と順で、「追加元」は画面以外から足した項目だけに出す。
  * 説明は、左に線を引く。サーバーの値は、洗った型(`Safe`)でだけ受ける。
- * 調査の項目は、説明の後ろに、結果を出す(`resultLines`)。
+ * 調査とレビューの項目は、説明の後ろに、結果を出す(`resultLines`)。
  * 実行の表の後ろに、修正の実行が依頼に返した答えを、依頼と一緒に出す(`replyLines`)。
  *
  * @param detail 作業項目。
@@ -600,6 +708,7 @@ function resultLines(detail: Detail, runs: Runs, env: RenderEnv): string[] {
  * @param products 生きているプロダクト。名前を引く。
  * @param env 端末の状態と時刻。
  * @param screen この項目の画面の URL。属性の最後の行に出す。
+ * @param showReview レビューの結果の中身を出すか。出さないときは、読み方を1行で出す。
  * @returns 出力する行。
  */
 export function renderDetail(
@@ -608,6 +717,7 @@ export function renderDetail(
   products: Products,
   env: RenderEnv,
   screen: string,
+  showReview: boolean,
 ): string[] {
   const { style } = env;
   const lines = [
@@ -622,7 +732,7 @@ export function renderDetail(
     ...pullRequestConflictLines(detail, runs, env),
     ...inputRequestLines(detail, env),
     ...changeRequestLines(detail, env),
-    ...resultLines(detail, runs, env),
+    ...resultLines(detail, runs, env, showReview),
   ];
   if (runs.length === 0) {
     lines.push(style.bold("実行"), `  ${style.dim("実行はまだありません。")}`);

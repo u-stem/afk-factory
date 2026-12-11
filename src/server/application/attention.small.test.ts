@@ -53,6 +53,8 @@ const RUN: Run = {
   pushedSha: null,
   report: null,
   reportUnreadable: false,
+  reviewReport: null,
+  reviewReportUnreadable: false,
   targetSha: null,
   conflictHeadSha: null,
 };
@@ -695,6 +697,22 @@ describe("a reported investigation", () => {
       {
         key: "investigation_reported:run-reported",
         kind: "investigation_reported",
+        workItemId: "item-1",
+        title: "Title of item-1",
+      },
+    ]);
+  });
+
+  test("lists the review of a review item as another kind, with the id of the run in the key", () => {
+    expect(
+      attentionOf({
+        reportedRuns: [reportedRun()],
+        items: [{ ...workItem("item-1"), kind: "review" }],
+      }),
+    ).toEqual([
+      {
+        key: "review_reported:run-reported",
+        kind: "review_reported",
         workItemId: "item-1",
         title: "Title of item-1",
       },

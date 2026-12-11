@@ -238,6 +238,42 @@ export async function addHumanCommit(
 }
 
 /**
+ * origin の PR の参照(`refs/pull/<番号>/head`)を、既定のブランチの先頭に1つのコミットを足したものとして書く。レビューする PR の代わり。
+ *
+ * 中身は変えず、先頭と同じ木で足す。PR の番号ごとに、別のコミットになるよう、番号をメッセージに書く。
+ *
+ * @param fakes 書き出した偽物。origin は `fakes.origins` にある。
+ * @param fullName 書く origin の `owner/name`。
+ * @param prNumber PR の番号。
+ * @returns 書いたコミット。偽の gh が、PR の先頭として答える。
+ */
+export async function addPullRequestRef(
+  fakes: Fakes,
+  fullName: string,
+  prNumber: number,
+): Promise<string> {
+  const gitDir = `--git-dir=${join(fakes.origins, `${fullName}.git`)}`;
+  const tip = await git(fakes, [gitDir, "rev-parse", "refs/heads/main"]);
+  const tree = await git(fakes, [gitDir, "rev-parse", `${tip}^{tree}`]);
+  const commit = await git(fakes, [
+    gitDir,
+    "commit-tree",
+    tree,
+    "-p",
+    tip,
+    "-m",
+    `Pull request ${prNumber}`,
+  ]);
+  await git(fakes, [
+    gitDir,
+    "update-ref",
+    `refs/pull/${prNumber}/head`,
+    commit,
+  ]);
+  return commit;
+}
+
+/**
  * origin のブランチを、元の履歴を含まない1つのコミットに書き換える。人が履歴を書き換えた状態の代わり。
  *
  * サーバーの修正の実行は、PR のブランチが作業を始めたコミットを含まなくなると、エージェントを起こさずに `branch_diverged` で失敗にする。

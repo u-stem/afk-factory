@@ -1,0 +1,325 @@
+import {
+  capCount,
+  clip,
+  fit,
+  lines,
+  oneLine,
+  sizeOfText,
+  type Tally,
+} from "@/server/domain/report-text";
+
+/**
+ * PR から足した、終わっていないレビューの項目の数の上限。
+ *
+ * 失敗した項目は確認待ちに数えられないので、人の確認が追いつかない歯止めが効かない。
+ * 積んだ数だけ、実行ごとの時間と金額の上限が使われるので、この数で入口の側から抑える。
+ * 上限に達している間は、PR を断らず、見送る。次の回に、また足せるか確かめる。
+ * 設定にはしない。ラベルを付けた人が、上限を外せないようにするため。
+ */
+export const REVIEW_OPEN_ITEM_LIMIT = 10;
+
+/**
+ * ラベルを付けてから、ファクトリーが PR を読むまでに許す時間(ミリ秒)。
+ *
+ * 同意した先頭のコミットは、ラベルの後の最初の読み出しで見た先頭である。
+ * その読み出しが、ラベルから、この時間より後なら、先頭が同意したものか分からないので、同意した先頭を持たせない。
+ * 見張りの間隔(5分)の3倍である。付け直すと、また同意になる。
+ */
+export const REVIEW_CONSENT_WINDOW_MS = 15 * 60 * 1000;
+
+/**
+ * 同意した先頭のコミットを決める。
+ *
+ * @param headSha 読んだ PR の先頭。
+ * @param labeledAt 信頼できたラベルの出来事の時刻。
+ * @param now 読んだ時刻。
+ * @returns 読むまでの時間が、許す時間(`REVIEW_CONSENT_WINDOW_MS`)以内なら先頭。超えたら null(読むだけにする)。
+ */
+export function consentedHead(
+  headSha: string,
+  labeledAt: Date,
+  now: Date,
+): string | null {
+  return now.getTime() - labeledAt.getTime() <= REVIEW_CONSENT_WINDOW_MS
+    ? headSha
+    : null;
+}
+
+/**
+ * レビューの方式。
+ *
+ * - `executing`: 読んだ後に、安全と判断すれば、コードを動かして確かめてよい
+ * - `read_only`: 読むだけ。コードを動かさず、`setup` も流さない
+ */
+export type ReviewMode = "executing" | "read_only";
+
+/**
+ * レビューの実行を始めたきっかけ。
+ *
+ * - `label`: 利用者が付けたラベル
+ */
+export type ReviewTrigger = "label";
+
+/**
+ * レビューの方式を決める。
+ *
+ * コードを動かしてよいのは、PR を書いたのがログインしているユーザー自身で、同じリポジトリのブランチから出した PR だけである。
+ * ほかの人の PR と、フォークの PR は、いつも読むだけにする。書いた人のコードを、利用者の Mac で動かさないため。
+ * 利用者自身のフォークの PR も、読むだけにする。フォークは、リポジトリの持ち主の管理の外で変わりうるため。
+ * 書いた人が分からない PR は、読むだけにする。
+ * ラベルを付けたときの先頭から、先頭が変わった PR も、読むだけにする。利用者が同意したのは、別のコミットだったため。
+ * 同意したときの先頭が分からないときも、読むだけにする。ラベルを付け直すと、そのときの先頭に同意したことになる。
+ * 着手の準備のときに読み直した答えで決める。足したときの記録では決めない。
+ *
+ * @param input `authorId` は PR を書いた人のユーザーの ID(GraphQL のノードの ID)で、ユーザーでなければ null。`viewerId` はログインしているユーザーの ID。`isCrossRepository` は、PR がフォークから出されたか。`headSha` は、読み直した PR の先頭。`headShaAtLabel` は、ラベルを付けたときの先頭で、記録がなければ null。
+ */
+export function judgeReviewMode(input: {
+  readonly authorId: string | null;
+  readonly viewerId: string;
+  readonly isCrossRepository: boolean;
+  readonly headSha: string;
+  readonly headShaAtLabel: string | null;
+}): ReviewMode {
+  return input.authorId === input.viewerId &&
+    !input.isCrossRepository &&
+    input.headSha === input.headShaAtLabel
+    ? "executing"
+    : "read_only";
+}
+
+/** レビュー報告の指摘の重さ。 */
+type ReviewSeverity = "critical" | "major" | "minor";
+
+/**
+ * レビュー報告の、欄ごとの長さの上限(コードポイントの数)と、件数の上限。
+ *
+ * 長さと件数が上限を超えても、受け付けずに断らず、上限まで切る。読んだ作業を、長さのために無駄にしないため。
+ * `total` は、全部の欄を合わせた上限である。概要と止めた理由と確かめていないことを先に取り、残りに収まらない指摘を、後ろからまるごと落とす。
+ * `unstructured` は、決まった形の報告が得られず、平文を概要に入れたときの、概要の上限である。
+ */
+export const REVIEW_REPORT_LIMITS = {
+  summary: 2000,
+  stopReason: 400,
+  findings: 20,
+  findingTitle: 120,
+  findingBody: 3000,
+  findingPath: 300,
+  unverified: 8,
+  unverifiedItem: 300,
+  total: 30_000,
+  unstructured: 8000,
+} as const;
+
+/** レビュー報告の指摘1件。 */
+export type ReviewFinding = {
+  /** 指摘するファイルのパス。リポジトリ直下から。 */
+  readonly path: string;
+  /** 指摘する行。1 以上の整数。ファイル全体への指摘は null。 */
+  readonly line: number | null;
+  readonly severity: ReviewSeverity;
+  /** 短い見出し。 */
+  readonly title: string;
+  /** 本文。平文として出す。 */
+  readonly body: string;
+};
+
+/**
+ * レビュー報告。エージェントが欄を埋め、ファクトリーが枠と事実を決める。
+ *
+ * `outcome` が `stopped` のとき、コードを動かすつもりだったが、動かさずに終えた。読んだ後に、動かすのが安全でないと判断したか、`setup` が失敗した。理由は `stopReason` に書く。
+ * `outcome`、`stopReason`、`mode`、`headSha`、`executed` は、ファクトリーが書く。エージェントの文には任せない。
+ * `unstructured` が真なら、決まった形の報告が得られず、エージェントの平文を `summary` に入れた報告で、指摘は空である。
+ */
+export type ReviewReport = {
+  readonly outcome: "reviewed" | "stopped";
+  /** 動かさずに終えた理由。`outcome` が `reviewed` なら null。 */
+  readonly stopReason: string | null;
+  readonly summary: string;
+  readonly findings: readonly ReviewFinding[];
+  /** 確かめていないこと。 */
+  readonly unverified: readonly string[];
+  /** レビューした PR の先頭のコミット。 */
+  readonly headSha: string;
+  readonly mode: ReviewMode;
+  /** コードを動かして確かめたか。`mode` が `executing` でも、動かさずに終えることがある。 */
+  readonly executed: boolean;
+  readonly unstructured: boolean;
+  /** 長さか件数の上限で、エージェントが書いた分の一部を省いたか。 */
+  readonly truncated: boolean;
+};
+
+/**
+ * エージェントが埋めた欄。形は確かめてあり、長さと件数はまだ見ていない。
+ *
+ * 概要だけが、なくてはならない。指摘の行は、なくてもよい。
+ */
+export type ReviewReportDraft = {
+  readonly summary: string;
+  readonly findings: readonly {
+    readonly path: string;
+    readonly line?: number | null | undefined;
+    readonly severity: ReviewSeverity;
+    readonly title: string;
+    readonly body: string;
+  }[];
+  readonly unverified: readonly string[];
+};
+
+/** ファクトリーが決める、報告の事実。エージェントの文には任せない。 */
+export type ReviewReportFacts = {
+  readonly headSha: string;
+  readonly mode: ReviewMode;
+  /** コードを動かして確かめたか。 */
+  readonly executed: boolean;
+  /**
+   * コードを動かすつもりだったが、動かさなかった理由。動かさなかったことがなければ null。
+   * エージェントの判断の理由は、そのまま渡す。長さは、ここで切る。
+   */
+  readonly stopReason: string | null;
+};
+
+/**
+ * エージェントが埋めた欄を、上限に収めたレビュー報告にする。
+ *
+ * 長さの上限を超えた欄は切る。件数の上限を超えた件は落とす。見出しも本文も空の指摘と、空の行は落とす。
+ * 指摘の行が、1 以上の整数でなければ、ファイル全体への指摘(null)にする。
+ * 全部の欄を合わせた上限(`total`)は、概要、止めた理由、確かめていないことを先に取り、残りを指摘に使う。収まらなくなった指摘から後ろは、まるごと落とす。
+ * 切ったか、落としたものがあれば、`truncated` を立てる。
+ * 概要が空なら、報告にならないので undefined を返す。形が合わない答えと同じに扱い、呼ぶ側が頼み直すか、平文に落とす。
+ * 止めた理由(`stopReason`)があれば、報告は `stopped` で、1行にして切る。空の理由は、理由を書かなかったことの印として、固定の語にする。
+ *
+ * @param draft 形を確かめた、エージェントの欄。
+ * @param facts ファクトリーが決めた事実。
+ * @returns 上限に収めた報告。概要が空なら undefined。
+ */
+export function toReviewReport(
+  draft: ReviewReportDraft,
+  facts: ReviewReportFacts,
+): ReviewReport | undefined {
+  const limits = REVIEW_REPORT_LIMITS;
+  const tally: Tally = { truncated: false };
+  const summary = clip(draft.summary, limits.summary, tally);
+  if (summary === "") return undefined;
+  const stopReason =
+    facts.stopReason === null
+      ? null
+      : oneLine(facts.stopReason, limits.stopReason, tally);
+  const room = {
+    left: limits.total - sizeOfText(summary) - sizeOfText(stopReason ?? ""),
+  };
+  const unverified = fit(
+    lines(draft.unverified, limits.unverified, limits.unverifiedItem, tally),
+    room,
+    sizeOfText,
+    tally,
+  );
+  const findings = fit(
+    capCount(
+      draft.findings
+        .map((finding): ReviewFinding => ({
+          path: oneLine(finding.path, limits.findingPath, tally),
+          line: lineOf(finding.line),
+          severity: finding.severity,
+          title: oneLine(finding.title, limits.findingTitle, tally),
+          body: clip(finding.body, limits.findingBody, tally),
+        }))
+        .filter((finding) => finding.title !== "" || finding.body !== ""),
+      limits.findings,
+      tally,
+    ),
+    room,
+    (finding) =>
+      sizeOfText(finding.path) +
+      sizeOfText(finding.title) +
+      sizeOfText(finding.body),
+    tally,
+  );
+  return {
+    outcome: stopReason === null ? "reviewed" : "stopped",
+    stopReason,
+    summary,
+    findings,
+    unverified,
+    headSha: facts.headSha,
+    mode: facts.mode,
+    executed: facts.executed,
+    unstructured: false,
+    truncated: tally.truncated,
+  };
+}
+
+// 行は、1 以上の整数だけを残す。ほかは、ファイル全体への指摘にする。
+function lineOf(line: number | null | undefined): number | null {
+  return typeof line === "number" && Number.isInteger(line) && line >= 1
+    ? line
+    : null;
+}
+
+/**
+ * 決まった形の報告が得られなかったときの、平文の報告にする。
+ *
+ * 平文のうち、最初の空でないものを、概要に入れる。指摘と確かめていないことは空にし、`unstructured` を立てる。
+ * 呼ぶ側が、使いたい順に並べて渡す。概要の上限(`summary`)は効かず、`unstructured` の上限まで残す。
+ *
+ * @param sources 平文の候補。値のないものは、空と同じに扱う。
+ * @param facts ファクトリーが決めた事実。
+ * @returns 平文の報告。どれも空なら undefined。
+ */
+export function unstructuredReviewReport(
+  sources: readonly (string | null | undefined)[],
+  facts: ReviewReportFacts,
+): ReviewReport | undefined {
+  for (const source of sources) {
+    const tally: Tally = { truncated: false };
+    const text = clip(source ?? "", REVIEW_REPORT_LIMITS.unstructured, tally);
+    if (text !== "") {
+      const stopReason =
+        facts.stopReason === null
+          ? null
+          : oneLine(facts.stopReason, REVIEW_REPORT_LIMITS.stopReason, tally);
+      return {
+        outcome: stopReason === null ? "reviewed" : "stopped",
+        stopReason,
+        summary: text,
+        findings: [],
+        unverified: [],
+        headSha: facts.headSha,
+        mode: facts.mode,
+        executed: facts.executed,
+        unstructured: true,
+        truncated: tally.truncated,
+      };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * 読んだ後に、コードを動かしてよいかの判断。
+ *
+ * 判断は、エージェントの判断であり、境界ではない。動かすコードが安全だと、保証しない。
+ */
+export type ReviewTriage = {
+  readonly safeToExecute: boolean;
+  /** 判断の理由。1行。 */
+  readonly reason: string;
+};
+
+/**
+ * エージェントが答えた判断を、上限に収める。
+ *
+ * 理由は、1行にして、止めた理由の上限(`stopReason`)まで切る。
+ *
+ * @param draft 形を確かめた、エージェントの答え。
+ */
+export function toReviewTriage(draft: {
+  readonly safeToExecute: boolean;
+  readonly reason: string;
+}): ReviewTriage {
+  return {
+    safeToExecute: draft.safeToExecute,
+    reason: oneLine(draft.reason, REVIEW_REPORT_LIMITS.stopReason, {
+      truncated: false,
+    }),
+  };
+}

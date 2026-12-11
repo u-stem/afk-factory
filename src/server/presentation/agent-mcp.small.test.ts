@@ -899,6 +899,8 @@ describe("tools/call: failures", () => {
   const FAILURES: readonly Exclude<AgentGithubFailure, "not_found">[] = [
     "unknown_session",
     "call_limit",
+    "not_allowed",
+    "head_moved",
     "gh_missing",
     "gh_timeout",
     "gh_network",
@@ -951,6 +953,16 @@ describe("tools/call: failures", () => {
     expect(result.body.message).toBe(
       "The factory's GitHub login is not available. Continue without GitHub and say so in the final summary.",
     );
+  });
+
+  test("tells the agent that only the pull request under review can be read", async () => {
+    const { github } = fakeGithub({
+      getIssue: async () => failing("not_allowed"),
+    });
+
+    const result = await failureOf(github, "get_issue", { number: 3 });
+
+    expect(result.body.message).toContain("only the pull request under review");
   });
 
   test("tells the agent that the reads of the run are used up", async () => {

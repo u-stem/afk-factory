@@ -77,6 +77,11 @@ export type PullRequestCommits =
   | { readonly ok: true; readonly commits: readonly BranchCommit[] }
   | { readonly ok: false; readonly detail: string };
 
+/** PR の先頭を取り込んだ結果。失敗なら、その理由を人が読める文で持つ。 */
+type PullRequestHead =
+  | { readonly ok: true; readonly sha: string }
+  | { readonly ok: false; readonly detail: string };
+
 /**
  * PR の先頭と既定のブランチの先頭を合わせてみた結果(`mergeForResolution`)。
  *
@@ -207,6 +212,7 @@ export interface GitWorkspace {
    * @param path worktree を作るフォルダの絶対パス。
    * @param branch 作るブランチの名前。
    * @param sha ブランチの始まりのコミット。
+   * @param untrusted 信頼しない木(レビューする PR の先頭)か。真なら、この worktree で動かす git は、利用者とシステムの git の設定と属性を読まない。属性が指す外部コマンド(textconv、filter、LFS の smudge)を、動かさないため。省くと偽。
    * @returns 作れたか。同じ名前のブランチがあるなど、git が断ると false。
    */
   createWorktree(
@@ -214,6 +220,7 @@ export interface GitWorkspace {
     path: string,
     branch: string,
     sha: string,
+    untrusted?: boolean,
   ): Promise<boolean>;
   /**
    * 複製で、`ancestor` が `descendant` の祖先か(同じコミットも含む)を答える。
@@ -332,6 +339,23 @@ export interface GitWorkspace {
     prNumber: number,
     from: string,
   ): Promise<PullRequestCommits>;
+  /**
+   * PR の先頭のコミットを、複製に取り込み、その SHA を返す。
+   *
+   * 取り込みは `pullRequestCommits` と同じく、ファクトリーが作る一時の bare から、明示した URL で行い、複製の設定を読ませない。
+   * PR の参照(`refs/pull/<番号>/head`)を読む。同じリポジトリのブランチの PR も、フォークの PR も、リポジトリの側にこの参照があるので、フォークには触れない。
+   * 取り込んだオブジェクトは複製に入れるが、参照は複製に書かない。返った SHA は、複製のオブジェクトで指せる。
+   * 複製がないか、他のリポジトリのオブジェクトを借りていれば、取り込まずに失敗にする。
+   * ネットワークを使うので、時間がかかることがある。例外は投げない。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param prNumber PR の番号。
+   * @returns PR の先頭のコミットの SHA。読めなければ失敗の理由。
+   */
+  fetchPullRequestHead(
+    fullName: string,
+    prNumber: number,
+  ): Promise<PullRequestHead>;
   /**
    * worktree の複製で、ブランチの先頭のコミットを返す。
    *

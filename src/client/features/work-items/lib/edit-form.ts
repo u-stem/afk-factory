@@ -199,25 +199,25 @@ export function keepAliveProduct(
  * プロダクトを選んだときの、リポジトリの入力を返す。
  *
  * 保存したプロダクトに戻したときは、保存したリポジトリに戻す。
- * Issue から足した項目は、選んだプロダクトが元の Issue のリポジトリを登録していれば(`issueRepositoryIn`)、それを選んだ状態にする。利用者は変えられる。
+ * Issue か PR から足した項目は、選んだプロダクトが元の Issue か PR のリポジトリを登録していれば(`issueRepositoryIn`)、それを選んだ状態にする。利用者は変えられる。
  * ほかは、リポジトリが違うので未定にする。
  *
  * @param productId 選んだプロダクトの ID。null なら未定。
  * @param baseline 入力と比べている、保存した値。
- * @param issue 項目の元の Issue。Issue から足した項目でなければ null。
+ * @param origin 項目の元の Issue か PR。Issue と PR から足した項目でなければ null。
  * @param products 生きているプロダクトの一覧。
- * @returns 保存したプロダクトなら保存したリポジトリ。そうでなければ、元の Issue のリポジトリか、null。
+ * @returns 保存したプロダクトなら保存したリポジトリ。そうでなければ、元の Issue か PR のリポジトリか、null。
  */
 export function repositoryForProduct(
   productId: string | null,
   baseline: Pick<EditFormValues, "productId" | "repository">,
-  issue: { readonly repository: string } | null,
+  origin: { readonly repository: string } | null,
   products: readonly ProductOption[],
 ): string | null {
   if (productId === baseline.productId) return baseline.repository;
-  return issue === null
+  return origin === null
     ? null
-    : issueRepositoryIn(productId, issue.repository, products);
+    : issueRepositoryIn(productId, origin.repository, products);
 }
 
 /**
