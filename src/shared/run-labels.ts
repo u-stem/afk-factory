@@ -447,6 +447,54 @@ export function doneReasonText(
 }
 
 /**
+ * 指摘への返信を受けて、レビューの項目が、再レビューを待っているときの文。
+ * 置き場所は `doneReasonText` と同じである。
+ */
+export const REREVIEW_REPLY_PENDING_TEXT =
+  "指摘への返信を受けて、もう一度レビューします。";
+
+/**
+ * ラベルが付け直されて、レビューの項目が、再レビューを待っているときの文。
+ * 置き場所は `doneReasonText` と同じである。
+ */
+export const REREVIEW_RELABEL_PENDING_TEXT =
+  "ラベルが付け直されたので、もう一度レビューします。";
+
+/**
+ * 待機中のレビューの項目が、再レビューを待っているときの、きっかけ。詳細の API が返す(`rereviewPending`)。一覧の行は持たない。
+ * `reply` は指摘への返信、`relabel` はラベルの付け直し。待っていない項目は、null か省く。
+ */
+export type RereviewPendingField = {
+  readonly rereviewPending?: "reply" | "relabel" | null | undefined;
+};
+
+/**
+ * 待機中のレビューの項目が、再レビューを待っていることを伝える文を決める。詳細の知らせの帯と、`afkctl show` の「状態」の下に出す。
+ *
+ * 進まない理由ではないので、`stallReasonText` には入れない。待ち始めた項目は、実行の枠が空けば、ひとりでに始まる。
+ * 着手できない理由(`startBlocker`)があるときは、その理由を先に出すので、この文は出さない。
+ *
+ * @param item 作業項目の状態、再レビューを待っているきっかけ、着手できない理由。
+ * @returns 文。待機中でないとき、再レビューを待っていないとき、着手できないときは undefined。
+ */
+export function rereviewPendingText(
+  item: Pick<WorkItemSummary, "status" | "startBlocker"> & RereviewPendingField,
+): string | undefined {
+  if (item.status !== "todo" || startBlockerText(item) !== undefined) {
+    return undefined;
+  }
+  switch (item.rereviewPending) {
+    case "reply":
+      return REREVIEW_REPLY_PENDING_TEXT;
+    case "relabel":
+      return REREVIEW_RELABEL_PENDING_TEXT;
+    case null:
+    case undefined:
+      return undefined;
+  }
+}
+
+/**
  * 項目が進まない理由の文を決める。一覧の行の2行目と、詳細の知らせの帯に出す。
  *
  * 失敗は失敗の理由、入力待ちは止まった実行の失敗の種類、待機中は着手できない理由、一時停止は一時停止の理由である。

@@ -122,6 +122,12 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly cancelReason: "issue_closed" | "pr_closed" | null;
   /**
+   * 待機中のレビューの項目が、再レビューを待っているときの、きっかけ。`reply` は指摘への返信、`relabel` はラベルの付け直し。
+   * 待機中でない項目と、再レビューを待っていない項目は null。
+   * 画面と CLI が、再レビューを待っていることを出すのに使う。MCP の入口には出さない。
+   */
+  readonly rereviewPending: "reply" | "relabel" | null;
+  /**
    * 完了の項目が、完了になった理由のうち、人の選びかファクトリーが決めたもの。
    * 入力待ちから「変更不要で完了にする」で完了にした項目は `no_change_needed`(状態の履歴の最後の理由で決める)。
    * 元の PR がマージされたか、マージされずに閉じられて、ファクトリーが完了にしたレビューの項目は `pr_merged` か `pr_closed`(同じく、履歴の最後の理由)。
@@ -271,6 +277,7 @@ export function createGetWorkItem(deps: {
         : null;
     const cancelReason = cancelReasonOf(item, deps, id);
     const issue = issueOf(item.source, deps.issues.findByWorkItem(id));
+    const origin = deps.pullRequests.findByWorkItem(id);
     const doneReason = doneReasonOf(item, deps);
     const stop =
       item.status === "awaiting_input" && open !== undefined ? open : undefined;
@@ -320,11 +327,10 @@ export function createGetWorkItem(deps: {
         latestRun !== undefined &&
         deps.conflicts.has(latestRun.id),
       issue,
-      pullRequest: pullRequestOf(
-        item.source,
-        deps.pullRequests.findByWorkItem(id),
-      ),
+      pullRequest: pullRequestOf(item.source, origin),
       cancelReason,
+      rereviewPending:
+        item.status === "todo" ? (origin?.rereviewPending ?? null) : null,
       doneReason,
       // 元の Issue の扱いは、変更不要で完了にした、元が Issue の項目だけが持つ。予定がなければ、人が閉じないと選んだ。
       issueClose:

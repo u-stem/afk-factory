@@ -27,6 +27,9 @@ import {
   PR_MERGED_DONE_TEXT,
   progressNoteOf,
   REPLY_KIND_LABELS,
+  REREVIEW_RELABEL_PENDING_TEXT,
+  REREVIEW_REPLY_PENDING_TEXT,
+  rereviewPendingText,
   REVISION_MARK,
   revisionMarkOf,
   revisionNoticeText,
@@ -1040,6 +1043,54 @@ describe("doneReasonText", () => {
 
   test("is not given to the band of the reasons that stop an item", () => {
     expect(stallBandTextOf(item("done"), NOW_MS)).toBeUndefined();
+  });
+});
+
+describe("rereviewPendingText", () => {
+  test.each([
+    ["reply", "指摘への返信を受けて、もう一度レビューします。"],
+    ["relabel", "ラベルが付け直されたので、もう一度レビューします。"],
+  ] as const)(
+    "tells that a waiting review item waits for a re-review (%s)",
+    (rereviewPending, text) => {
+      expect(
+        rereviewPendingText({
+          status: "todo",
+          startBlocker: null,
+          rereviewPending,
+        }),
+      ).toBe(text);
+    },
+  );
+
+  test("is made of the shared texts", () => {
+    expect([
+      REREVIEW_REPLY_PENDING_TEXT,
+      REREVIEW_RELABEL_PENDING_TEXT,
+    ]).toEqual([
+      "指摘への返信を受けて、もう一度レビューします。",
+      "ラベルが付け直されたので、もう一度レビューします。",
+    ]);
+  });
+
+  test.each([
+    ["an item that is not waiting", "running", null, null],
+    ["an item that waits for no re-review", "todo", null, null],
+    ["an item that has no such field", "todo", null, undefined],
+    ["an item that cannot start", "todo", "no_product", "reply"],
+  ] as const)(
+    "tells nothing for %s",
+    (_case, status, startBlocker, rereviewPending) => {
+      expect(
+        rereviewPendingText({ status, startBlocker, rereviewPending }),
+      ).toBeUndefined();
+    },
+  );
+
+  test("is not given to the band of the reasons that stop an item", () => {
+    const waiting = { ...item("todo"), rereviewPending: "reply" } as const;
+
+    expect(stallBandTextOf(waiting, NOW_MS)).toBeUndefined();
   });
 });
 

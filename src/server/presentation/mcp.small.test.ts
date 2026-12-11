@@ -74,6 +74,7 @@ const DETAIL: WorkItemDetail = {
   issue: null,
   pullRequest: null,
   cancelReason: null,
+  rereviewPending: null,
   doneReason: null,
   issueClose: null,
   changeRequest: null,

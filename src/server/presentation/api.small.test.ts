@@ -738,6 +738,7 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        rereviewPending: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -774,6 +775,7 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        rereviewPending: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -807,6 +809,7 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        rereviewPending: null,
         doneReason: null,
         issueClose: null,
         issue: {
@@ -858,6 +861,7 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        rereviewPending: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -911,6 +915,7 @@ describe("GET /api/work-items/:id", () => {
         issue: null,
         pullRequest: null,
         cancelReason: "issue_closed",
+        rereviewPending: null,
         doneReason: null,
         issueClose: null,
         inputRequest: null,
@@ -925,6 +930,47 @@ describe("GET /api/work-items/:id", () => {
     const result = await send(useCases, `/api/work-items/${ID}`);
 
     expect(result.body).toMatchObject({ cancelReason: "issue_closed" });
+  });
+
+  test("returns the re-review that a waiting review item waits for", async () => {
+    const useCases = fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        source: "github_pull_request",
+        number: 12,
+        title: "Add search",
+        kind: "feature",
+        description: "",
+        productId: null,
+        effectiveProductId: null,
+        repository: null,
+        effectiveRepository: null,
+        startBlocker: null,
+        configIssues: null,
+        extensionIssues: null,
+        canceledMidRun: false,
+        commentIntake: null,
+        commentIntakeResumesAtMs: null,
+        confirmRunId: null,
+        pullRequestConflicting: false,
+        issue: null,
+        pullRequest: null,
+        cancelReason: null,
+        rereviewPending: "reply",
+        doneReason: null,
+        issueClose: null,
+        inputRequest: null,
+        changeRequest: null,
+        status: "todo",
+        position: 4,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+      }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result.body).toMatchObject({ rereviewPending: "reply" });
   });
 
   test("returns the run to confirm of a reported investigation", async () => {
@@ -950,6 +996,7 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: "run-9",
         pullRequestConflicting: false,
         cancelReason: null,
+        rereviewPending: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -994,6 +1041,7 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        rereviewPending: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -1038,6 +1086,7 @@ describe("GET /api/work-items/:id", () => {
         issue: null,
         pullRequest: null,
         cancelReason: null,
+        rereviewPending: null,
         doneReason: null,
         issueClose: null,
         changeRequest: null,
@@ -1076,6 +1125,7 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        rereviewPending: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -1116,6 +1166,7 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        rereviewPending: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -1165,6 +1216,7 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        rereviewPending: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -1220,6 +1272,7 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        rereviewPending: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -6116,6 +6169,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        rereviewPending: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -6201,6 +6255,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        rereviewPending: null,
         doneReason: null,
         issueClose: null,
         issue: null,

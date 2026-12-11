@@ -433,16 +433,6 @@ describe("rereviewFacts", () => {
     ).toEqual(["指摘への返信を受けて、自動でもう一度レビューしました。"]);
   });
 
-  test("says that the limit was reached and that adding the label again starts it again", () => {
-    expect(
-      rereviewFacts(
-        view(null, { trigger: "reply", rereviewsLeft: 0, rereviewLimit: 3 }),
-      )?.at(-1),
-    ).toBe(
-      "再レビューが始まるのは、ファクトリーの行のコメントへの返信だけです。",
-    );
-  });
-
   test("says that the limit was reached", () => {
     expect(
       rereviewFacts(

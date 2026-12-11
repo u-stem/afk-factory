@@ -773,6 +773,33 @@ describe("findByWorkItem", () => {
     expect(store.findByWorkItem("item-1")).toBeUndefined();
   });
 
+  test.each(["reply", "relabel"] as const)(
+    "says that a re-review by %s is waiting",
+    (trigger) => {
+      add();
+      db.run(
+        sql`UPDATE github_pull_requests SET rereview_trigger = ${trigger}`,
+      );
+
+      expect(store.findByWorkItem("item-1")?.rereviewPending).toBe(trigger);
+    },
+  );
+
+  test("says that no re-review is waiting", () => {
+    add();
+
+    expect(store.findByWorkItem("item-1")?.rereviewPending).toBeNull();
+  });
+
+  test("throws for a waiting request that is not a trigger of a re-review", () => {
+    add();
+    db.run(sql`UPDATE github_pull_requests SET rereview_trigger = 'label'`);
+
+    expect(() => store.findByWorkItem("item-1")).toThrow(
+      "Invalid github pull request row for the work item item-1: rereviewTrigger invalid_value",
+    );
+  });
+
   test("says that the pull request is not taken over by another item", () => {
     add();
 

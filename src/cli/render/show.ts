@@ -44,6 +44,7 @@ import {
   REPLY_KIND_LABELS,
   REPORT_TRUNCATED_TEXT,
   REPORT_UNREADABLE_TEXT,
+  rereviewPendingText,
   revisionMarkOf,
   RUN_RESULT_LABELS,
 } from "@/shared/run-labels";
@@ -131,7 +132,9 @@ function attributes(
             inputState: detail.inputRequest?.state ?? null,
           },
           env,
-        ) ?? doneReasonText(detail));
+        ) ??
+        doneReasonText(detail) ??
+        rereviewPendingText(detail));
   if (note !== undefined) {
     pairs.push([{ text: "" }, { text: note, paint: style.dim }]);
   }

@@ -139,6 +139,7 @@ const LOCATION: PullRequestTarget = {
   url: "https://github.com/acme/blog/pull/31",
   headShaAtLabel: HEAD,
   superseded: false,
+  rereviewPending: null,
 };
 
 // 同じリポジトリのブランチから、ログインしているユーザー自身が出した、開いている PR。

@@ -24,6 +24,11 @@ export type PullRequestTarget = PullRequestLocation & {
    * 前の項目を、削除から戻して着手しても、その PR は、新しい項目がレビューする。
    */
   readonly superseded: boolean;
+  /**
+   * 再レビューを始めたきっかけで、まだ実行の準備が受け取っていないもの。`reply` は指摘への返信、`relabel` はラベルの付け直し。
+   * 待機中の項目が、再レビューを待っているかを、画面が言うのに使う。待っていなければ null。
+   */
+  readonly rereviewPending: "reply" | "relabel" | null;
 };
 
 /** 記録する PR の場所。リポジトリの名前と ID は、GitHub が読んだときに返した値である。 */

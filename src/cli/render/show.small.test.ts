@@ -196,6 +196,29 @@ describe("renderDetail", () => {
   });
 
   test.each([
+    ["reply", "指摘への返信を受けて、もう一度レビューします。"],
+    ["relabel", "ラベルが付け直されたので、もう一度レビューします。"],
+  ] as const)(
+    "tells that a review item waits for a re-review under its status (%s)",
+    (rereviewPending, text) => {
+      const item = detail({
+        kind: "review",
+        status: "todo",
+        startBlocker: null,
+        rereviewPending,
+      });
+
+      const lines = show(item, [], [], PLAIN);
+
+      expect(lines.slice(2, 5)).toEqual([
+        "  種別      レビュー",
+        "  状態      待機中",
+        `            ${text}`,
+      ]);
+    },
+  );
+
+  test.each([
     ["pr_merged", "PR がマージされたので、完了にしました。"],
     ["pr_closed", "PR が閉じられたので、完了にしました。"],
   ] as const)(

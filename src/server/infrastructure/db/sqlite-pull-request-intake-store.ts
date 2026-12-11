@@ -150,13 +150,29 @@ export function createSqlitePullRequestIntakeStore(
         number: githubPullRequests.number,
         url: githubPullRequests.url,
         headShaAtLabel: githubPullRequests.headShaAtLabel,
+        rereviewTrigger: githubPullRequests.rereviewTrigger,
+      };
+      // 受け取り待ちのきっかけは、DB では検査しない文字列なので、読み戻すときに確かめる。
+      const pending = (trigger: string | null) => {
+        if (trigger === null) return null;
+        if (trigger === "reply" || trigger === "relabel") return trigger;
+        throw new Error(
+          `Invalid github pull request row for the work item ${workItemId}: rereviewTrigger invalid_value`,
+        );
       };
       const current = db
         .select(columns)
         .from(githubPullRequests)
         .where(eq(githubPullRequests.workItemId, workItemId))
         .get();
-      if (current !== undefined) return { ...current, superseded: false };
+      if (current !== undefined) {
+        const { rereviewTrigger, ...rest } = current;
+        return {
+          ...rest,
+          superseded: false,
+          rereviewPending: pending(rereviewTrigger),
+        };
+      }
       // 記録が別の項目に結び直された(ラベルの付け直しで、新しい項目ができた)ときは、この項目のレビューの記録をたどる。
       const reviewed = db
         .select(columns)
@@ -172,9 +188,13 @@ export function createSqlitePullRequestIntakeStore(
           ),
         )
         .get();
-      return reviewed === undefined
-        ? undefined
-        : { ...reviewed, superseded: true };
+      if (reviewed === undefined) return undefined;
+      const { rereviewTrigger, ...rest } = reviewed;
+      return {
+        ...rest,
+        superseded: true,
+        rereviewPending: pending(rereviewTrigger),
+      };
     },
 
     recordDeclined(pullRequest, decision) {

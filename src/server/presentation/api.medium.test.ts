@@ -743,6 +743,7 @@ describe("assembled API", () => {
         issue: null,
         pullRequest: null,
         cancelReason: null,
+        rereviewPending: null,
         doneReason: null,
         issueClose: null,
         pullRequestConflicting: false,

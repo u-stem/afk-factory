@@ -524,6 +524,7 @@ describe("createUpdateWorkItem for a review item", () => {
     url: "https://github.com/acme/web/pull/31",
     headShaAtLabel: "a".repeat(40),
     superseded: false,
+    rereviewPending: null,
   };
   const WITH_IDS: Product = {
     ...PRODUCT,

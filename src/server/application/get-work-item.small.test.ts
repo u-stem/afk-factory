@@ -334,6 +334,7 @@ const PULL_REQUEST: PullRequestTarget = {
   url: "https://github.com/acme/blog/pull/31",
   headShaAtLabel: "a".repeat(40),
   superseded: false,
+  rereviewPending: null,
 };
 
 describe("createGetWorkItem", () => {
@@ -358,6 +359,7 @@ describe("createGetWorkItem", () => {
       issue: null,
       pullRequest: null,
       cancelReason: null,
+      rereviewPending: null,
       doneReason: null,
       issueClose: null,
     });
@@ -398,6 +400,43 @@ describe("createGetWorkItem", () => {
       expect(getWorkItem("id-1")?.doneReason).toBe(expected);
     },
   );
+
+  describe("the re-review that an item waits for", () => {
+    function waiting(
+      status: WorkItem["status"],
+      pending: PullRequestTarget["rereviewPending"],
+    ) {
+      return setUp(
+        { ...ITEM, status, source: "github_pull_request" },
+        undefined,
+        "failed",
+        undefined,
+        [],
+        { pullRequest: { ...PULL_REQUEST, rereviewPending: pending } },
+      )("id-1")?.rereviewPending;
+    }
+
+    test.each(["reply", "relabel"] as const)(
+      "gives the trigger of a waiting item (%s)",
+      (pending) => {
+        expect(waiting("todo", pending)).toBe(pending);
+      },
+    );
+
+    test("gives nothing for an item that is not waiting", () => {
+      expect(waiting("running", "reply")).toBeNull();
+    });
+
+    test("gives nothing for an item that waits for no re-review", () => {
+      expect(waiting("todo", null)).toBeNull();
+    });
+
+    test("gives nothing for an item that has no pull request record", () => {
+      expect(
+        setUp({ ...ITEM, status: "todo" })("id-1")?.rereviewPending,
+      ).toBeNull();
+    });
+  });
 
   test.each([
     ["merged", "pr_merged"],
