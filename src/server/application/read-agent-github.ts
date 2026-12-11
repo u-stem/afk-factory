@@ -19,6 +19,7 @@ import type { GithubAnswer } from "@/server/application/ports/github-repositorie
 import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
 import { diffForFile, pageOfText } from "@/server/domain/diff-text";
 import type { GhFailure } from "@/server/domain/gh-failure";
+import { AUTO_REPLY_MARKER } from "@/server/domain/github-comment";
 import { truncateText } from "@/server/domain/untrusted-text";
 
 /** 一覧で頼める件数の上限。 */
@@ -224,6 +225,19 @@ function writtenBy(author: string | null, viewerLogin: string): boolean {
   return author?.toLowerCase() === viewerLogin.toLowerCase();
 }
 
+// ユーザーの言葉か。ユーザーのアカウントで、ファクトリーが書いた文(`AUTO_REPLY_MARKER` で始まる)は、ユーザーの言葉ではない。
+// ファクトリーが書いたレビューの本文は、エージェントの文で、ほかの人の文を含みうる。コードを動かす実行には、渡さない。
+// この道具が返すのは、会話のコメントとレビューの本文だけで、行のコメントとスレッドの返信は、返さない。
+function usersWords(
+  item: { readonly author: string | null; readonly body: string },
+  viewerLogin: string,
+): boolean {
+  return (
+    writtenBy(item.author, viewerLogin) &&
+    !item.body.trim().startsWith(AUTO_REPLY_MARKER)
+  );
+}
+
 // コードを動かす実行に渡す PR から、ログインしているユーザーが書いていない会話のコメントとレビューを外す。
 // 外した件数と、エージェントへの文を添える。PR 自体を書いたのが、ほかの人なら、読ませない(null)。
 function onlyViewers(
@@ -233,10 +247,10 @@ function onlyViewers(
 ): TrimmedPullRequest | null {
   if (!writtenBy(pullRequest.author, viewerLogin)) return null;
   const comments = pullRequest.comments.filter((comment) =>
-    writtenBy(comment.author, viewerLogin),
+    usersWords(comment, viewerLogin),
   );
   const reviews = pullRequest.reviews.filter((review) =>
-    writtenBy(review.author, viewerLogin),
+    usersWords(review, viewerLogin),
   );
   const withheldComments = pullRequest.comments.length - comments.length;
   const withheldReviews = pullRequest.reviews.length - reviews.length;
@@ -250,7 +264,7 @@ function onlyViewers(
     ...(withheldComments + withheldReviews === 0
       ? []
       : [
-          `${withheldComments} comments and ${withheldReviews} reviews by other people were withheld, because code may run in this review. Only what the user who runs the factory wrote is shown.`,
+          `${withheldComments} comments and ${withheldReviews} reviews by other people were withheld (text that the factory posted counts as other people), because code may run in this review. Only what the user who runs the factory wrote by hand is shown.`,
         ]),
     ...(bodyEditedByOther
       ? [

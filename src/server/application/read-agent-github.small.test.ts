@@ -896,6 +896,29 @@ describe("a run that may run code", () => {
     ]).toEqual([["Mine"], [REVIEW.body]]);
   });
 
+  test("does not return a comment or a review that the factory posted as the user", async () => {
+    const { read } = narrowed({
+      ...OWN_DETAIL,
+      comments: [
+        MINE,
+        { ...MINE, body: "[自動返信] A reply of the factory" },
+        { ...MINE, body: "  [自動返信]\nA reply with a space before" },
+      ],
+      reviews: [
+        MY_REVIEW,
+        { ...MY_REVIEW, body: "[自動返信]\n\nThe summary of a review" },
+      ],
+    });
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect([
+      value.comments.map((comment) => comment.body),
+      value.reviews.map((review) => review.body),
+      [value.withheldComments, value.withheldReviews],
+    ]).toEqual([["Mine"], [REVIEW.body], [2, 1]]);
+  });
+
   test("counts what it withheld", async () => {
     const { read } = narrowed();
 
