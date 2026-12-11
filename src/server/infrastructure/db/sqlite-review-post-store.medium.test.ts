@@ -42,7 +42,11 @@ let store: ReviewPostStore;
 // 項目 `item-1`(PR_1)に、成功で終わった実行 `run-1` と、そのレビューの記録 `review-1` を足す。項目は確認待ち。
 function addReview(
   suffix = "1",
-  options: { readonly run?: "succeeded" | "failed" } = {},
+  options: {
+    readonly run?: "succeeded" | "failed";
+    readonly report?: ReviewReport;
+    readonly createdAt?: Date;
+  } = {},
 ) {
   const itemId = `item-${suffix}`;
   const runId = `run-${suffix}`;
@@ -84,7 +88,7 @@ function addReview(
   runs.update(runId, {
     result: options.run ?? "succeeded",
     finishedAt: FINISHED,
-    reviewReport: REPORT,
+    reviewReport: options.report ?? REPORT,
   });
   createSqlitePullRequestReviewStore(db).record({
     id: `review-${suffix}`,
@@ -96,7 +100,7 @@ function addReview(
     mode: "read_only",
     trigger: "label",
     draftPolicy: "others",
-    createdAt: FINISHED,
+    createdAt: options.createdAt ?? FINISHED,
   });
   db.run(sql`UPDATE work_items SET status = 'reported' WHERE id = ${itemId}`);
 }
@@ -981,7 +985,13 @@ describe("the status that is due", () => {
     posted("1", { statusDue: true });
 
     expect(store.listStatusDue()).toEqual([
-      { postId: "post-1", repository: "acme/blog", sha: HEAD, kind: "success" },
+      {
+        postId: "post-1",
+        repository: "acme/blog",
+        sha: HEAD,
+        kind: "success",
+        sinceMs: NOW.getTime(),
+      },
     ]);
   });
 
@@ -1014,8 +1024,57 @@ describe("the status that is due", () => {
     supersede("2", 72);
 
     expect(store.listStatusDue()).toEqual([
-      { postId: "post-1", repository: "acme/blog", sha: HEAD, kind: "pending" },
+      {
+        postId: "post-1",
+        repository: "acme/blog",
+        sha: HEAD,
+        kind: "pending",
+        sinceMs: LATER.getTime(),
+      },
     ]);
+  });
+
+  test("cancels the success that is not set yet when a later post of the same commit supersedes it", () => {
+    posted("1", { statusDue: true });
+
+    supersede("2", 72);
+
+    expect(store.listStatusDue()).toEqual([]);
+  });
+
+  test("shows no status for the success that was cancelled", () => {
+    posted("1", { statusDue: true });
+
+    supersede("2", 72);
+
+    expect(
+      store.listByWorkItem("item-1").get("run-1")?.post?.status,
+    ).toBeNull();
+  });
+
+  test("keeps the success that is due when a later post that does not supersede is written", () => {
+    posted("1", { statusDue: true });
+
+    posted("2");
+
+    expect(store.listStatusDue().map((due) => due.postId)).toEqual(["post-1"]);
+  });
+
+  test("clears the due status with null", () => {
+    posted("1", { statusDue: true });
+
+    store.recordStatus("post-1", null);
+
+    expect(store.listStatusDue()).toEqual([]);
+  });
+
+  test("reads a status whose overwrite was refused", () => {
+    posted("1");
+    store.recordStatus("post-1", "pending_failed");
+
+    expect(store.listByWorkItem("item-1").get("run-1")?.post?.status).toBe(
+      "pending_failed",
+    );
   });
 
   test("still shows the earlier success while the overwrite is due", () => {
@@ -1062,6 +1121,102 @@ describe("the status that is due", () => {
     expect(store.listByWorkItem("item-1").get("run-1")?.post?.status).toBe(
       "pending",
     );
+  });
+});
+
+describe("hasNewerFindings", () => {
+  const WITH_FINDINGS: ReviewReport = {
+    ...REPORT,
+    findings: [
+      {
+        path: "src/cache.ts",
+        line: 12,
+        severity: "major",
+        title: "Reads twice",
+        body: "The second read can be stale.",
+      },
+    ],
+  };
+  const EARLIER = new Date(FINISHED.getTime() - 1000);
+  const LATER_REVIEW = new Date(FINISHED.getTime() + 1000);
+
+  // 同じ PR(PR_1)と同じコミットの、2つ目のレビューを足す。投稿の記録は足さない。
+  function second(options: Parameters<typeof addReview>[1] = {}) {
+    addReview("2", options);
+    sameCommit("2");
+  }
+
+  test("is true when a later review of the same commit has findings", () => {
+    posted("1", { statusDue: true });
+    second({ report: WITH_FINDINGS, createdAt: LATER_REVIEW });
+
+    expect(store.hasNewerFindings("post-1")).toBe(true);
+  });
+
+  test("is false when the later review has no finding", () => {
+    posted("1", { statusDue: true });
+    second({ createdAt: LATER_REVIEW });
+
+    expect(store.hasNewerFindings("post-1")).toBe(false);
+  });
+
+  test("is false when the review with findings is earlier", () => {
+    posted("1", { statusDue: true });
+    second({ report: WITH_FINDINGS, createdAt: EARLIER });
+
+    expect(store.hasNewerFindings("post-1")).toBe(false);
+  });
+
+  test("tells a review of the same time by its id", () => {
+    posted("1", { statusDue: true });
+    second({ report: WITH_FINDINGS });
+
+    expect(store.hasNewerFindings("post-1")).toBe(true);
+  });
+
+  test("is false for a review of the same time with a smaller id", () => {
+    posted("2", { statusDue: true });
+    addReview("1", { report: WITH_FINDINGS });
+    sameCommit("2");
+    sameCommit("1");
+
+    expect(store.hasNewerFindings("post-2")).toBe(false);
+  });
+
+  test("is false for a review of another commit", () => {
+    posted("1", { statusDue: true });
+    second({ report: WITH_FINDINGS, createdAt: LATER_REVIEW });
+    db.run(
+      sql`UPDATE pull_request_reviews SET head_sha = ${"b".repeat(40)} WHERE id = 'review-2'`,
+    );
+
+    expect(store.hasNewerFindings("post-1")).toBe(false);
+  });
+
+  test("is false for a review of another pull request", () => {
+    posted("1", { statusDue: true });
+    addReview("2", { report: WITH_FINDINGS, createdAt: LATER_REVIEW });
+
+    expect(store.hasNewerFindings("post-1")).toBe(false);
+  });
+
+  test("is false for a later review whose run failed", () => {
+    posted("1", { statusDue: true });
+    second({ report: WITH_FINDINGS, createdAt: LATER_REVIEW, run: "failed" });
+
+    expect(store.hasNewerFindings("post-1")).toBe(false);
+  });
+
+  test("is true for a later review whose report cannot be read", () => {
+    posted("1", { statusDue: true });
+    second({ createdAt: LATER_REVIEW });
+    db.run(sql`UPDATE runs SET review_report = 'not json' WHERE id = 'run-2'`);
+
+    expect(store.hasNewerFindings("post-1")).toBe(true);
+  });
+
+  test("is false for a post that does not exist", () => {
+    expect(store.hasNewerFindings("post-9")).toBe(false);
   });
 });
 

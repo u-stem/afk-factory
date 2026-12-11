@@ -145,6 +145,8 @@ export function reviewPostFacts(view: ReviewPostView): {
         return "コミットステータスを付けました。";
       case "pending":
         return "コミットステータスを、保留に書き換えました。同じ版に、指摘のあるレビューを書いたためです。";
+      case "pending_failed":
+        return "コミットステータスを、保留に書き換えられませんでした。前のレビューが付けた成功が、GitHub に残っています。同じ版に、指摘のあるレビューがあります。";
       case "failed":
         return "コミットステータスは、付けられませんでした。";
       case null:

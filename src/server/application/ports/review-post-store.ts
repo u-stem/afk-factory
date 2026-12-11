@@ -93,8 +93,8 @@ type PostedReview = {
    */
   readonly statusDue?: boolean;
   /**
-   * 同じ PR の同じコミットに付けた成功のステータスを、保留に書き換える予定にするか。指摘のあるレビューを書いたときに真。
-   * 書いた記録と同じトランザクションで、予定を書く。
+   * 同じ PR の同じコミットの、別の投稿の成功のステータスを止めるか。指摘のあるレビューを書いたときに真。
+   * 付ける予定のものは取りやめ、付けたものは、保留に書き換える予定にする。書いた記録と同じトランザクションで、予定を書く。
    */
   readonly supersedesStatus?: boolean;
 };
@@ -105,6 +105,8 @@ type StatusDue = {
   readonly repository: string;
   readonly sha: string;
   readonly kind: "success" | "pending";
+  /** 付ける予定になった時刻(UTC のミリ秒)。期間を過ぎたら、もう試さないために使う。 */
+  readonly sinceMs: number;
 };
 
 /** 見張る下書き。あなたが送ったか、捨てたかを、読み戻して確かめる。 */
@@ -319,9 +321,19 @@ export interface ReviewPostStore {
    * コミットステータスの結果を書く。付ける予定は、これで消える。
    *
    * @param postId 投稿の記録の ID。
-   * @param status 結果。
+   * @param status 結果。null は、付けずに取りやめること。
    */
-  recordStatus(postId: string, status: ReviewStatusState): void;
+  recordStatus(postId: string, status: ReviewStatusState | null): void;
+
+  /**
+   * 同じ PR の同じコミットに、あとから終わった、指摘のあるレビューの報告があるか。
+   *
+   * 書いたかどうか(止めたか、失敗したか、投稿していないか)は、問わない。指摘のある報告が、あるだけで、成功を付けない理由になる。
+   * 成功のステータスを付ける直前に確かめる。
+   *
+   * @param postId 投稿の記録の ID。
+   */
+  hasNewerFindings(postId: string): boolean;
 
   /**
    * `before` より前に始めた、結果を書いていない投稿(`posting`)を、結果が分からないものにする。

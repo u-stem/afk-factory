@@ -826,6 +826,8 @@
   - `success`: 成功を付けた
   - `pending_due`: 成功を付けたが、保留に書き換える予定
   - `pending`: 保留に書き換えた
+  - `pending_failed`: 保留に書き換えられなかった
+    - 成功が GitHub に残っている
   - `failed`: 付けられなかった
   - 予定（`due`、`pending_due`）は、付ける前にサーバーが止まっても、次の回に拾うために持つ
   - 画面と API では、`due` を「付けていない」、`pending_due` を「成功」として読む

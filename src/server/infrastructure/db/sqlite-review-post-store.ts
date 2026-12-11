@@ -2,11 +2,13 @@ import {
   and,
   asc,
   eq,
+  gt,
   gte,
   inArray,
   isNotNull,
   isNull,
   lt,
+  ne,
   or,
 } from "drizzle-orm";
 
@@ -84,6 +86,7 @@ function toStatus(row: PostRow): ReviewStatusState | null {
     case "success":
       return "success";
     case "pending":
+    case "pending_failed":
     case "failed":
       return row.statusState;
     default:
@@ -435,7 +438,8 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
             throw new Error(`No review post to write the result of: ${postId}`);
           }
           if (posted.supersedesStatus !== true) return;
-          // 同じ PR の同じコミットに、成功を付けた別の投稿があれば、保留に書き換える予定にする。
+          // 同じ PR の同じコミットの別の投稿の、成功のステータスを、止める。
+          // 付ける予定のものは、取りやめる。付けたものは、保留に書き換える予定にする。
           // 外部キーで、書いた投稿のレビューの行は、必ずある。
           for (const own of tx
             .select({
@@ -446,7 +450,10 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
             .where(eq(pullRequestReviews.id, written.reviewId))
             .all()) {
             const earlier = tx
-              .select({ id: pullRequestReviewPosts.id })
+              .select({
+                id: pullRequestReviewPosts.id,
+                statusState: pullRequestReviewPosts.statusState,
+              })
               .from(pullRequestReviewPosts)
               .innerJoin(
                 pullRequestReviews,
@@ -456,13 +463,20 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
                 and(
                   eq(pullRequestReviews.githubNodeId, own.githubNodeId),
                   eq(pullRequestReviews.headSha, own.headSha),
-                  eq(pullRequestReviewPosts.statusState, "success"),
+                  ne(pullRequestReviewPosts.id, postId),
+                  inArray(pullRequestReviewPosts.statusState, [
+                    "due",
+                    "success",
+                  ]),
                 ),
               )
               .all();
             for (const row of earlier) {
               tx.update(pullRequestReviewPosts)
-                .set({ statusState: "pending_due" })
+                .set({
+                  statusState: row.statusState === "due" ? null : "pending_due",
+                  updatedAt: at,
+                })
                 .where(eq(pullRequestReviewPosts.id, row.id))
                 .run();
             }
@@ -531,6 +545,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
           repository: githubPullRequests.repositoryFullName,
           sha: pullRequestReviews.headSha,
           statusState: pullRequestReviewPosts.statusState,
+          since: pullRequestReviewPosts.updatedAt,
         })
         .from(pullRequestReviewPosts)
         .innerJoin(
@@ -554,7 +569,52 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
             row.statusState === "due"
               ? ("success" as const)
               : ("pending" as const),
+          sinceMs: row.since.getTime(),
         }));
+    },
+
+    hasNewerFindings(postId) {
+      const own = db
+        .select({
+          reviewId: pullRequestReviews.id,
+          githubNodeId: pullRequestReviews.githubNodeId,
+          headSha: pullRequestReviews.headSha,
+          createdAt: pullRequestReviews.createdAt,
+        })
+        .from(pullRequestReviewPosts)
+        .innerJoin(
+          pullRequestReviews,
+          eq(pullRequestReviews.id, pullRequestReviewPosts.reviewId),
+        )
+        .where(eq(pullRequestReviewPosts.id, postId))
+        .get();
+      if (own === undefined) return false;
+      return db
+        .select({ report: runs.reviewReport })
+        .from(pullRequestReviews)
+        .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
+        .where(
+          and(
+            eq(pullRequestReviews.githubNodeId, own.githubNodeId),
+            eq(pullRequestReviews.headSha, own.headSha),
+            ne(pullRequestReviews.id, own.reviewId),
+            eq(runs.result, "succeeded"),
+            isNotNull(runs.reviewReport),
+            or(
+              gt(pullRequestReviews.createdAt, own.createdAt),
+              and(
+                eq(pullRequestReviews.createdAt, own.createdAt),
+                gt(pullRequestReviews.id, own.reviewId),
+              ),
+            ),
+          ),
+        )
+        .all()
+        .some((row) => {
+          // 読めない報告は、指摘があるものとして扱う。成功を付けない方に倒す。
+          const stored = parseStoredReviewReport(row.report);
+          return stored.kind !== "report" || stored.report.findings.length > 0;
+        });
     },
 
     recordComments(postId, nodeIds) {
@@ -647,7 +707,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
       );
     },
 
-    recordStatus(postId, status: ReviewStatusState) {
+    recordStatus(postId, status: ReviewStatusState | null) {
       db.update(pullRequestReviewPosts)
         .set({ statusState: status })
         .where(eq(pullRequestReviewPosts.id, postId))

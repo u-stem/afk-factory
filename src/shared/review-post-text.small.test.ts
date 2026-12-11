@@ -250,6 +250,16 @@ describe("reviewPostFacts", () => {
     ]);
   });
 
+  test("says that the earlier success is still on GitHub when it could not be overwritten", () => {
+    expect(
+      reviewPostFacts(view({ state: "posted", status: "pending_failed" }))
+        .lines,
+    ).toEqual([
+      "GitHub に送りました。",
+      "コミットステータスを、保留に書き換えられませんでした。前のレビューが付けた成功が、GitHub に残っています。同じ版に、指摘のあるレビューがあります。",
+    ]);
+  });
+
   test("says that the rate limit was hit", () => {
     expect(
       reviewPostFacts(view({ state: "failed", reason: "rate_limited" })).lines,

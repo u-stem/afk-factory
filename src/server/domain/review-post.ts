@@ -183,11 +183,13 @@ export function isReviewPostReason(value: string): value is ReviewPostReason {
  *
  * - `success`: 指摘がないと伝えるステータスを付けた
  * - `pending`: 同じコミットに、あとから指摘のあるレビューを書いたので、成功を、保留に書き換えた
+ * - `pending_failed`: 成功を、保留に書き換えられなかった。前のレビューが付けた成功が、GitHub に残っている
  * - `failed`: ステータスを付けられなかった。レビューの投稿には、影響しない
  *
  * 失敗(`failure`)は、付けない。必須のチェックにしてはいけない。
  */
-export type ReviewStatusState = "success" | "pending" | "failed";
+export type ReviewStatusState =
+  "success" | "pending" | "pending_failed" | "failed";
 
 /**
  * レビュー1件の投稿の記録。画面と CLI が、1行の状態にする。

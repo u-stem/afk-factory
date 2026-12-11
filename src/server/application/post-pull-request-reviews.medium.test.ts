@@ -2475,7 +2475,103 @@ describe("the status of the commit", () => {
 
     await run();
 
-    expect(post("item-1")?.status).toBe("failed");
+    expect(post("item-1")?.status).toBe("pending_failed");
+  });
+
+  // 付ける予定の成功(`item-1`)を残したまま、同じ PR の同じ版に、2つ目のレビューを足す。
+  async function leaveDueSuccess() {
+    addReview("1");
+    const setup = setUp();
+    setup.world.status = () => {
+      throw new Error("the server stopped");
+    };
+    await setup.run();
+    setup.world.status = () => ({ ok: true, value: null });
+    return setup;
+  }
+
+  test("cancels a success that is not set yet when a review with findings is posted for the same commit", async () => {
+    const { world, run } = await leaveDueSuccess();
+    addReview("2", { report: report({ findings: [FINDING] }) });
+    db.run(
+      sql`UPDATE pull_request_reviews SET github_node_id = 'PR_1' WHERE id = 'review-2'`,
+    );
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+    // 付ける予定は回の初めに拾うので、2つ目のレビューが、1つ目の予定を取りやめる前に、止める。
+    world.now = new Date(START.getTime() + 60 * 1000);
+
+    await run();
+
+    expect([world.statuses.length, post("item-1")?.status]).toEqual([1, null]);
+  });
+
+  test("does not set a success when a later review with findings exists but was held", async () => {
+    const { world, run } = await leaveDueSuccess();
+    addReview("2", {
+      report: report({ findings: [FINDING] }),
+      reads: { reads: 1, matched: 1, outside: 1, unconfirmed: 0, unknown: 0 },
+    });
+    db.run(
+      sql`UPDATE pull_request_reviews SET github_node_id = 'PR_1' WHERE id = 'review-2'`,
+    );
+    world.now = new Date(START.getTime() + 60 * 1000);
+
+    await run();
+
+    expect([
+      world.statuses.length,
+      post("item-1")?.status,
+      post("item-2")?.state,
+    ]).toEqual([1, null, "held"]);
+  });
+
+  test("gives up a success that was not set within the window", async () => {
+    const { world, run } = await leaveDueSuccess();
+    world.now = new Date(START.getTime() + 3 * 24 * 60 * 60 * 1000 + 1000);
+
+    await run();
+
+    expect([world.statuses.length, post("item-1")?.status]).toEqual([
+      1,
+      "failed",
+    ]);
+  });
+
+  test("gives up a pending overwrite that was not set within the window", async () => {
+    addReview("1");
+    const { world, run } = setUp();
+    await run();
+    addReview("2", { report: report({ findings: [FINDING] }) });
+    db.run(
+      sql`UPDATE pull_request_reviews SET github_node_id = 'PR_1' WHERE id = 'review-2'`,
+    );
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+    world.status = () => ({ ok: false, outcome: "unknown" });
+    world.now = new Date(START.getTime() + 60 * 1000);
+    await run();
+    world.now = new Date(
+      START.getTime() + 60 * 1000 + 3 * 24 * 60 * 60 * 1000 + 1000,
+    );
+
+    await run();
+
+    expect(post("item-1")?.status).toBe("pending_failed");
+  });
+
+  test("overwrites the success when a review that is not clean but has no finding is posted", async () => {
+    addReview("1");
+    const { world, run } = setUp();
+    await run();
+    addReview("2", { report: report({ unstructured: true }) });
+    db.run(
+      sql`UPDATE pull_request_reviews SET github_node_id = 'PR_1' WHERE id = 'review-2'`,
+    );
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+    world.now = new Date(START.getTime() + 60 * 1000);
+
+    await run();
+
+    expect(post("item-1")?.status).toBe("success");
   });
 });
 

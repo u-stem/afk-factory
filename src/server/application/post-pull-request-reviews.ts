@@ -121,7 +121,7 @@ const READS_HELD_REASONS = {
  * 9. 書く直前に、設定と PR をもう一度読む。書く数の上限と、間を確かめて、投稿の権利を取る(`begin`)。GitHub を呼ぶ前に書くので、結果が分からない呼び出しは、試し直さない。書き方(下書きか)は、準備のときの設定と、今の設定の、厳しい方で決める
  * 10. 書く。行のコメントが解決できないと断られたら、本文だけのレビューで、1回だけ書き直す。レビューするコミットを断られたら、PR の先頭が動いたと読んで確かめたときだけ、コミットを指さずに、本文だけで書き直す。動いていなければ、失敗にする
  * 11. 書けたら、行のコメントの ID を読み戻して記録する。読み戻せなければ、次の回に読み直す。レビューが消えていれば、行のコメントはなかったと記録して、読み戻しを終える
- * 12. 自分の同じリポジトリの PR に、すぐ送った、最後まで終えた、指摘も確かめていないこともないレビューには、コミットに成功のステータスを付ける予定を、書いた記録と同じトランザクションで書く。付けられなくても、投稿は失敗にしない。指摘のあるレビューを書いたときは、同じ版の、前の成功を、保留に書き換える予定にする。予定は、回の初めにも拾う
+ * 12. 自分の同じリポジトリの PR に、すぐ送った、最後まで終えた、指摘も確かめていないこともないレビューには、コミットに成功のステータスを付ける予定を、書いた記録と同じトランザクションで書く。付けられなくても、投稿は失敗にしない。指摘のあるレビューを書いたときは、同じ版の、前の成功を、保留に書き換える予定にし、付ける前の成功の予定は取りやめる。予定は、回の初めにも拾う。成功を付ける直前に、同じ版に、あとから終わった、指摘のある報告(止めたか失敗したか、投稿していないものも含む)がないかを確かめ、あれば付けない。予定になってから3日を過ぎたら、もう試さない。保留への書き換えを確かに断られたら、成功が残っていると記録する(`pending_failed`)
  *
  * 回の初めに、付ける予定のステータスと、書いた下書きを、先に片づける。下書きは、あなたが送ったか(`posted`)、捨てたか(`discarded`)を、間を空けて読み戻す。
  * 確かに断られたら、数回まで間を空けて試し直す。結果が分からなければ、試し直さない。
@@ -454,7 +454,21 @@ export function createPostPullRequestReviews(deps: {
   // ステータスを付ける予定の投稿に、ステータスを付ける。付けた書き込みは、1回の回の上限に数える。
   // 付ける前にサーバーが止まった投稿と、保留に書き換える投稿も、ここで拾う。
   async function settleStatuses(round: Round): Promise<Next> {
+    const nowMs = deps.clock.now().getTime();
     for (const due of deps.store.listStatusDue()) {
+      // 成功を付ける直前に、あとから終わった、指摘のある報告がないかを確かめる。あれば、付けない。
+      if (due.kind === "success" && deps.store.hasNewerFindings(due.postId)) {
+        deps.store.recordStatus(due.postId, null);
+        continue;
+      }
+      // 予定になってから、投稿する期間を過ぎたら、もう試さない。
+      if (nowMs - due.sinceMs > REVIEW_POST_WINDOW_MS) {
+        deps.store.recordStatus(
+          due.postId,
+          due.kind === "success" ? "failed" : "pending_failed",
+        );
+        continue;
+      }
       if (round.writes >= MAX_WRITES_PER_ROUND) return "full";
       if (round.writes > 0) await deps.pause(WRITE_PAUSE_MS);
       round.writes += 1;
@@ -476,9 +490,11 @@ export function createPostPullRequestReviews(deps: {
         `Could not set the status of the review of ${due.repository} (${status.outcome})`,
       );
       if (status.outcome === "rate_limited") return "backoff";
-      // 成功を付けられなかったときは、失敗と記録する。保留に書き換えられなかったときは、次の回に試す。確かに断られたときだけ、諦める。
-      if (due.kind === "success" || status.outcome === "rejected") {
+      // 成功を付けられなかったときは、失敗と記録する。保留に書き換えられなかったときは、次の回に試す。確かに断られたとき(と、期間を過ぎたとき)だけ、諦める。
+      if (due.kind === "success") {
         deps.store.recordStatus(due.postId, "failed");
+      } else if (status.outcome === "rejected") {
+        deps.store.recordStatus(due.postId, "pending_failed");
       }
     }
     return "go";
@@ -859,7 +875,7 @@ export function createPostPullRequestReviews(deps: {
         nodeId: created.nodeId,
         url: trustedReviewUrl(created.url, review.repository),
         statusDue: statusEligible && !draft,
-        supersedesStatus: !clean,
+        supersedesStatus: report.findings.length > 0,
       },
       at,
     );
