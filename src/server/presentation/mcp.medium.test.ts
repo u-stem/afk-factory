@@ -130,6 +130,7 @@ beforeEach(async () => {
     updateWorkItem: createUpdateWorkItem({
       repository,
       products: productRepository,
+      pullRequests: { findByWorkItem: () => undefined },
       runs: runRepository,
       inputRequests: createSqliteInputRequestRepository(db),
       clock: systemClock,

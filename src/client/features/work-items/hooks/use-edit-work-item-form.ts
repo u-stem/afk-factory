@@ -23,6 +23,7 @@ import {
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import { isEditKind } from "@/client/features/work-items/lib/pickable-kinds";
+import { locksQuestion } from "@/client/features/work-items/lib/question-lock";
 import {
   type ProductOption,
   undecideDeletedProduct,
@@ -107,13 +108,17 @@ export function useEditWorkItemForm(
   // 画面に出し、保存した値と比べ、保存に送る入力。選んだプロダクトが消えていたら、保存した値に戻して扱う。
   // 変えられない間(`locksPlacement`)は、プロダクトとリポジトリを保存した値のまま扱う。欄は押せないので、下書きの値も戻せないため。
   const alive = keepAliveProduct(values, baseline, aliveProductIds);
-  const shown = locksPlacement(item.status, item.canceledMidRun)
+  const placed = locksPlacement(item.status, item.canceledMidRun)
     ? {
         ...alive,
         productId: baseline.productId,
         repository: baseline.repository,
       }
     : alive;
+  // タイトルと説明を変えられない項目(`locksQuestion`)は、保存した値のまま扱う。欄は押せないので、下書きの値も戻せないため。
+  const shown = locksQuestion(item.kind, item.status)
+    ? { ...placed, title: baseline.title, description: baseline.description }
+    : placed;
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const { elements, focusField } = useFormElements();
   const requestFocus = useFocusAfterRender(focusField);

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type { Run } from "@/server/application/ports/run-repository";
 import type {
   WorkItemRepository,
@@ -116,6 +117,10 @@ function setUp(
   newer: readonly Run[] = [],
   /** 項目に、開いた入力待ちの止まりがあるか。 */
   openStop = false,
+  /** 項目の元の PR。省くと、PR から足した項目ではない。 */
+  origin?: PullRequestTarget,
+  /** 保存先にあるプロダクト。 */
+  product: Product = PRODUCT,
 ) {
   const updates: { id: string; values: WorkItemUpdate }[] = [];
   let readings = 0;
@@ -155,8 +160,9 @@ function setUp(
       ],
     },
     products: {
-      findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined),
+      findById: (id) => (id === product.id ? product : undefined),
     },
+    pullRequests: { findByWorkItem: () => origin },
     inputRequests: { findOpen: () => (openStop ? OPEN_STOP : undefined) },
     clock: {
       now: () => {
@@ -469,5 +475,174 @@ describe("createUpdateWorkItem", () => {
     updateWorkItem("item-a", { title: "Old title" });
 
     expect(readings()).toBe(0);
+  });
+});
+
+describe("createUpdateWorkItem for a review item", () => {
+  const REVIEW: WorkItem = {
+    ...ITEM,
+    kind: "review",
+    source: "github_pull_request",
+    productId: PRODUCT.id,
+    effectiveProductId: PRODUCT.id,
+    repository: "acme/web",
+  };
+  // 元の PR は、acme/web にある。登録した行は、GitHub の ID を持つ。
+  const ORIGIN: PullRequestTarget = {
+    id: "PR_1",
+    repository: "acme/web",
+    repositoryId: "R_web",
+    number: 31,
+    url: "https://github.com/acme/web/pull/31",
+    headShaAtLabel: "a".repeat(40),
+  };
+  const WITH_IDS: Product = {
+    ...PRODUCT,
+    repositories: [
+      { id: "repository-api", fullName: "acme/api", githubId: "R_api" },
+      { id: "repository-web", fullName: "acme/web", githubId: "R_web" },
+    ],
+  };
+  const REJECTED = {
+    ok: false,
+    reason: "invalid",
+    errors: [{ field: "repository", code: "invalid_value" }],
+  } as const;
+
+  test("accepts the repository of the pull request", () => {
+    const { updateWorkItem } = setUp(
+      { ...REVIEW, repository: "acme/api" },
+      null,
+      [],
+      false,
+      ORIGIN,
+      WITH_IDS,
+    );
+
+    expect(updateWorkItem("item-a", { repository: "acme/web" })).toEqual({
+      ok: true,
+    });
+  });
+
+  test("rejects another repository of the product", () => {
+    const { updateWorkItem } = setUp(REVIEW, null, [], false, ORIGIN, WITH_IDS);
+
+    expect(updateWorkItem("item-a", { repository: "acme/api" })).toEqual(
+      REJECTED,
+    );
+  });
+
+  test("writes nothing for a repository that was rejected", () => {
+    const { updateWorkItem, updates } = setUp(
+      REVIEW,
+      null,
+      [],
+      false,
+      ORIGIN,
+      WITH_IDS,
+    );
+
+    updateWorkItem("item-a", { repository: "acme/api" });
+
+    expect(updates).toEqual([]);
+  });
+
+  test("rejects a product where the repository cannot be told", () => {
+    const { updateWorkItem } = setUp(
+      {
+        ...REVIEW,
+        productId: null,
+        effectiveProductId: null,
+        repository: null,
+      },
+      null,
+      [],
+      false,
+      ORIGIN,
+      WITH_IDS,
+    );
+
+    expect(updateWorkItem("item-a", { productId: PRODUCT.id })).toEqual(
+      REJECTED,
+    );
+  });
+
+  test("tells the repositories apart by the id of GitHub, not by the name", () => {
+    const renamed: Product = {
+      ...WITH_IDS,
+      repositories: [
+        { id: "repository-web", fullName: "acme/web", githubId: "R_other" },
+        { id: "repository-api", fullName: "acme/api", githubId: "R_api" },
+      ],
+    };
+    const { updateWorkItem } = setUp(
+      { ...REVIEW, repository: "acme/api" },
+      null,
+      [],
+      false,
+      ORIGIN,
+      renamed,
+    );
+
+    expect(updateWorkItem("item-a", { repository: "acme/web" })).toEqual(
+      REJECTED,
+    );
+  });
+
+  test("accepts leaving the product undecided", () => {
+    const { updateWorkItem } = setUp(REVIEW, null, [], false, ORIGIN, WITH_IDS);
+
+    expect(updateWorkItem("item-a", { productId: null })).toEqual({ ok: true });
+  });
+
+  test("does not look at the pull request when only the title is sent", () => {
+    const { updateWorkItem } = setUp(REVIEW, null, [], false, undefined);
+
+    expect(updateWorkItem("item-a", { title: "Same" })).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "title", code: "locked" }],
+    });
+  });
+
+  test("does not check an item that has no pull request behind it", () => {
+    const { updateWorkItem } = setUp(
+      REVIEW,
+      null,
+      [],
+      false,
+      undefined,
+      WITH_IDS,
+    );
+
+    expect(updateWorkItem("item-a", { repository: "acme/api" })).toEqual({
+      ok: true,
+    });
+  });
+
+  test("does not check an item that is not a review", () => {
+    const { updateWorkItem } = setUp(
+      { ...ITEM, productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
+      null,
+      [],
+      false,
+      ORIGIN,
+      WITH_IDS,
+    );
+
+    expect(updateWorkItem("item-a", { repository: "acme/api" })).toEqual({
+      ok: true,
+    });
+  });
+
+  test("rejects a product that was removed", () => {
+    const { updateWorkItem } = setUp(REVIEW, null, [], false, ORIGIN, {
+      ...WITH_IDS,
+      id: "product-gone",
+    });
+
+    expect(updateWorkItem("item-a", { repository: "acme/web" })).toMatchObject({
+      ok: false,
+    });
   });
 });

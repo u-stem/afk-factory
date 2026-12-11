@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
-import type { PullRequestLocation } from "@/server/application/ports/pull-request-intake-store";
+import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
@@ -185,7 +185,7 @@ function setUp(
     /** 項目が最後に中止へ移ったのが、Issue が閉じられたためか。省くと、違う。 */
     canceledForClosedIssue?: boolean;
     /** 記録が結んでいる、元の PR。省くと、結んでいない。 */
-    pullRequest?: PullRequestLocation;
+    pullRequest?: PullRequestTarget;
     /** 項目が最後に中止へ移ったのが、PR が閉じられたためか。省くと、違う。 */
     canceledForClosedPullRequest?: boolean;
     /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。省くと、始められる。 */
@@ -297,12 +297,13 @@ const ISSUE: IssueLocation = {
   url: "https://github.com/acme/blog/issues/12",
 };
 
-const PULL_REQUEST: PullRequestLocation = {
+const PULL_REQUEST: PullRequestTarget = {
   id: "PR_1",
   repository: "acme/blog",
   repositoryId: "R_1",
   number: 31,
   url: "https://github.com/acme/blog/pull/31",
+  headShaAtLabel: "a".repeat(40),
 };
 
 describe("createGetWorkItem", () => {
@@ -679,6 +680,12 @@ describe("createGetWorkItem", () => {
 
   test.each<[string, Partial<WorkItem>, Mark, StartBlocker | null]>([
     ["no product", {}, undefined, "no_product"],
+    [
+      "a review item with no product",
+      { kind: "review", source: "github_pull_request" },
+      undefined,
+      "no_product",
+    ],
     [
       "deleted product",
       { productId: PRODUCT.id, effectiveProductId: null },

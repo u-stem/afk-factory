@@ -933,6 +933,7 @@ const apiUseCases: ApiUseCases = {
   updateWorkItem: createUpdateWorkItem({
     repository,
     products: productRepository,
+    pullRequests: pullRequestIntakeStore,
     runs: runRepository,
     inputRequests: inputRequestRepository,
     clock: systemClock,

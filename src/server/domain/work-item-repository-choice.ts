@@ -1,3 +1,7 @@
+import {
+  isSameRepository,
+  type RepositoryOwner,
+} from "@/server/domain/repository-identity";
 import type { FieldError } from "@/server/domain/validation";
 
 /**
@@ -39,6 +43,39 @@ export function repositoryErrors(
 ): FieldError[] {
   if (typeof repository !== "string") return [];
   return productRepositories?.includes(repository) === true
+    ? []
+    : [{ field: "repository", code: "invalid_value" }];
+}
+
+/**
+ * レビューの項目の行き先が、元の PR のリポジトリかを確かめる。
+ *
+ * レビューの項目は、元の PR があるリポジトリだけで着手できる。PR の番号は、リポジトリごとに別の PR を指すためである。
+ * 行き先のプロダクトが未定なら、まだ決まっていないので確かめない。
+ * プロダクトが決まっていて、使うリポジトリ(`effectiveRepository`)が決まらないか、PR のリポジトリと違うときは、リポジトリを `invalid_value` にする。
+ * 見分けは、GitHub の ID が両方にあれば ID で、なければ名前で行う(`isSameRepository`)。
+ *
+ * @param placement 変えた後の行き先。`repositories` は、そのプロダクトの登録したリポジトリ。プロダクトが消えていれば undefined。
+ * @param pullRequest 元の PR のリポジトリ。名前と GitHub の ID。
+ * @returns 合わなければ理由。合えば空。
+ */
+export function reviewPlacementErrors(
+  placement: {
+    readonly productId: string | null;
+    readonly repository: string | null;
+    readonly repositories: readonly RepositoryOwner[] | undefined;
+  },
+  pullRequest: RepositoryOwner,
+): FieldError[] {
+  if (placement.productId === null) return [];
+  const used = effectiveRepository(
+    placement.repository,
+    placement.repositories?.map((repository) => repository.fullName),
+  );
+  const row = placement.repositories?.find(
+    (repository) => repository.fullName === used,
+  );
+  return row !== undefined && isSameRepository(row, pullRequest)
     ? []
     : [{ field: "repository", code: "invalid_value" }];
 }

@@ -9,6 +9,7 @@ import {
   issueRepositoryIn,
   locksPlacement,
   placementLockedNote,
+  productsForPullRequest,
   resolveRepositoryChoice,
   showsRepositoryField,
   undecideRemovedRepository,
@@ -191,5 +192,29 @@ describe("issueRepositoryIn", () => {
 
   test("returns null when no product is chosen", () => {
     expect(issueRepositoryIn(null, "acme/web", PRODUCTS)).toBeNull();
+  });
+});
+
+describe("productsForPullRequest", () => {
+  test("keeps only the products that registered the repository of the pull request", () => {
+    expect(
+      productsForPullRequest(PRODUCTS, "acme/web").map(({ id }) => id),
+    ).toEqual([BLOG.id]);
+  });
+
+  test("narrows the repositories of a product to that one", () => {
+    expect(
+      productsForPullRequest(PRODUCTS, "acme/web")[0]?.repositories,
+    ).toEqual(["acme/web"]);
+  });
+
+  test("ignores the case, as GitHub does, and keeps the name that the product registered", () => {
+    expect(
+      productsForPullRequest(PRODUCTS, "ACME/Web")[0]?.repositories,
+    ).toEqual(["acme/web"]);
+  });
+
+  test("offers no product when none registered the repository", () => {
+    expect(productsForPullRequest(PRODUCTS, "acme/other")).toEqual([]);
   });
 });

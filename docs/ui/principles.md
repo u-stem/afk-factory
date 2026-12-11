@@ -1071,6 +1071,20 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
   - 保存した項目のプロダクトに戻したときは、保存したリポジトリに戻す
   - 決め方の SSOT は、次の関数である
     - `src/client/features/work-items/lib/edit-form.ts` の `repositoryForProduct`
+- レビューの項目の編集では、タイトルを読むだけの欄にし、説明の欄を出さない
+  - タイトルの下に、「レビューの項目のタイトルは、ファクトリーが決めるので、変えられません。」と添える
+  - 下書きに別の値があっても、出さず、送らない
+  - 調査も、結果が出た後は、同じ決まりである
+    - 確認待ちと完了の間である
+  - 分け方の SSOT は、次の関数である
+    - `src/client/features/work-items/lib/question-lock.ts` の `locksQuestion`
+    - サーバーの `locksQuestion`(`src/server/domain/work-item.ts`)と揃える
+- レビューの項目の編集で選べるプロダクトは、元の PR のリポジトリを登録したものだけにする
+  - リポジトリも、その1つに絞る
+  - 絞り方の SSOT は、次の関数である
+    - `src/client/features/work-items/lib/work-item-repository.ts`
+    - 関数の名前は `productsForPullRequest` である
+  - サーバーは、GitHub の ID で見分け、ほかのリポジトリへの付け替えを断る
 - 編集の保存は、トーストを出さない
   - 閉じると、新しい値が後ろの画面に見えるため
   - 移る先もないため

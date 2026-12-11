@@ -42,7 +42,8 @@ export const WORK_ITEM_KINDS: readonly WorkItemKind[] =
 
 /**
  * 画面、`afkctl`、MCP から足せる種別。`WORK_ITEM_KINDS` から、レビューを除いたもの。
- * レビューの項目は、ラベルを付けた PR から、ファクトリーだけが足す。サーバーの `ADDABLE_KINDS` と同じ並びである。
+ * レビューの項目は、ラベルを付けた PR から、ファクトリーだけが足す。
+ * サーバーの `ADDABLE_KINDS`(src/server/domain/work-item.ts)と同じ並びである。層の向きで import できないので、同じ並びかを、テストで確かめる。
  */
 export const ADDABLE_KINDS: readonly WorkItemKind[] = WORK_ITEM_KINDS.filter(
   (kind) => kind !== "review",

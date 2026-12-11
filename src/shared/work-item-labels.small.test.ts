@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { ADDABLE_KINDS as SERVER_ADDABLE_KINDS } from "@/server/domain/work-item";
 import {
   ADDABLE_KINDS,
   isWorkItemKind,
@@ -62,5 +63,10 @@ describe("ADDABLE_KINDS", () => {
       "setup",
       "investigation",
     ]);
+  });
+
+  // 画面と `afkctl` は、サーバーの値を import できない(層の向き)。値が食い違えば、ここで見つける。
+  test("is the same as the kinds that the server accepts", () => {
+    expect(ADDABLE_KINDS).toEqual([...SERVER_ADDABLE_KINDS]);
   });
 });

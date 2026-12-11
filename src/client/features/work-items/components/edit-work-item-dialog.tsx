@@ -15,10 +15,15 @@ import {
   EDIT_KINDS,
   kindFieldMode,
 } from "@/client/features/work-items/lib/pickable-kinds";
+import {
+  locksQuestion,
+  questionLockedNote,
+} from "@/client/features/work-items/lib/question-lock";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import {
   locksPlacement,
   placementLockedNote,
+  productsForPullRequest,
 } from "@/client/features/work-items/lib/work-item-repository";
 import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 
@@ -44,6 +49,12 @@ export function EditWorkItemDialog({
   const form = useEditWorkItemForm(item, open, () => setOpen(false), products);
   const { values, errors, elements } = form;
   const locked = locksPlacement(item.status, item.canceledMidRun);
+  const questionLocked = locksQuestion(item.kind, item.status);
+  // レビューの項目は、元の PR のリポジトリを登録したプロダクトだけを選べる。保存の検査は、フック(`products`)の全体の一覧で行う。
+  const offeredProducts =
+    item.kind === "review" && item.pullRequest !== null
+      ? productsForPullRequest(products, item.pullRequest.repository)
+      : products;
   const { tabs, dialogProps } = useWorkItemDialogLifecycle({
     open,
     form,
@@ -100,7 +111,7 @@ export function EditWorkItemDialog({
         elements={elements}
         tabs={tabs}
         session={form.session}
-        products={products}
+        products={offeredProducts}
         productId={values.productId}
         onProductChange={form.setProduct}
         repository={form.repository}
@@ -114,6 +125,9 @@ export function EditWorkItemDialog({
         }
         placementLockedNote={
           locked ? placementLockedNote(item.status) : undefined
+        }
+        questionLockedNote={
+          questionLocked ? questionLockedNote(item.kind) : undefined
         }
         kindChoices={
           kindFieldMode(values.kind) === "fixed" ? null : EDIT_CHOICES
