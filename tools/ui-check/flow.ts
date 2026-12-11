@@ -1385,13 +1385,15 @@ async function waitForIssueClosed(
  *
  * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行も2回になる。
  *
- * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。
+ * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。`endsReviews` は、再レビューを待つ項目と、PR が終わった項目を作るか。
  * @returns 最後のサーバーの URL と、置き場のパスを差し替える ID。
  */
 export async function seedAndRun(input: {
   readonly url: string;
   readonly fakes: Fakes;
   readonly restart: () => Promise<string>;
+  /** 再レビューを待つ項目と、PR が終わった項目を作るか。文書に残す画像を撮るときは、一覧の画像を変えないために、作らない。 */
+  readonly endsReviews: boolean;
 }): Promise<{
   readonly url: string;
   readonly ids: SeededIds;
@@ -1812,10 +1814,12 @@ export async function seedAndRun(input: {
   ]);
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
   // 再レビューを待つ項目と、PR がマージされて完了にした項目を作る。待機中の項目は、自動進行が切れているので、始まらない。
-  await endReviews(url, input.fakes, reviewHeads, {
-    waiting: reviewItems.waiting,
-    ended: reviewItems.discarded,
-  });
+  if (input.endsReviews) {
+    await endReviews(url, input.fakes, reviewHeads, {
+      waiting: reviewItems.waiting,
+      ended: reviewItems.discarded,
+    });
+  }
   // 人が、変更不要で完了にする。完了の理由の帯を撮るため。もう1つは、入力待ちのまま残す(カードの2つのボタンを撮る)。
   await completeWithoutChange(url, noChangeDone, false);
   // Issue から足した項目は、元の Issue も閉じて完了にする。閉じ終わるまで待つ。もう1つは、入力待ちのまま残す(カードのチェックボックスを撮る)。
