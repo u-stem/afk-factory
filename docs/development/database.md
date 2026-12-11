@@ -736,21 +736,23 @@
 
 ### github_pull_requests
 
-| 列                     | 型      | 意味                                                                                                                 |
-| ---------------------- | ------- | -------------------------------------------------------------------------------------------------------------------- |
-| `github_node_id`       | text    | 主キー。PR の ID（GraphQL のノードの ID）                                                                            |
-| `repository_full_name` | text    | PR があるリポジトリの、GitHub が返した正式な `owner/name`。NOT NULL                                                  |
-| `repository_github_id` | text    | PR があるリポジトリの ID（GraphQL のノードの ID）。NOT NULL                                                          |
-| `number`               | integer | PR の番号。NOT NULL                                                                                                  |
-| `url`                  | text    | PR の URL。NOT NULL                                                                                                  |
-| `trigger`              | text    | レビューのきっかけ。NOT NULL。今は `label` だけ                                                                      |
-| `triggered_at`         | integer | きっかけを確かめた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、読めなかった                                      |
-| `head_sha_at_label`    | text    | ラベルの後の最初の読み出しで見た PR の先頭のコミット。NULL なら、断った行か、ラベルから読み出しまでが長かった        |
-| `rereview_trigger`     | text    | 再レビューのきっかけで、実行の準備がまだ受け取っていないもの。値は `reply`、`relabel`。NULL なら、受け取り待ちはない |
-| `disposition`          | text    | 扱い。NOT NULL。値は `added`、`declined`                                                                             |
-| `decline_reason`       | text    | 断った理由。NULL なら、作業項目にした行                                                                              |
-| `work_item_id`         | text    | 作業項目にした行の作業項目。`work_items.id` への外部キー。一意。NULL なら、断った行か、作業項目を消した後の行        |
-| `decided_at`           | integer | 扱いを最後に決めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                     |
+| 列                     | 型      | 意味                                                                                                                             |
+| ---------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `github_node_id`       | text    | 主キー。PR の ID（GraphQL のノードの ID）                                                                                        |
+| `repository_full_name` | text    | PR があるリポジトリの、GitHub が返した正式な `owner/name`。NOT NULL                                                              |
+| `repository_github_id` | text    | PR があるリポジトリの ID（GraphQL のノードの ID）。NOT NULL                                                                      |
+| `number`               | integer | PR の番号。NOT NULL                                                                                                              |
+| `url`                  | text    | PR の URL。NOT NULL                                                                                                              |
+| `trigger`              | text    | レビューのきっかけ。NOT NULL。今は `label` だけ                                                                                  |
+| `triggered_at`         | integer | きっかけを確かめた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、読めなかった                                                  |
+| `head_sha_at_label`    | text    | ラベルの後の最初の読み出しで見た PR の先頭のコミット。NULL なら、断った行か、ラベルから読み出しまでが長かった                    |
+| `rereview_trigger`     | text    | 再レビューのきっかけで、実行の準備がまだ受け取っていないもの。値は `reply`、`relabel`。NULL なら、受け取り待ちはない             |
+| `relabel_pending_at`   | integer | 実行が進んでいる間に、ラベルの付け直しを読んだ時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、残した付け直しはない              |
+| `relabel_head_sha`     | text    | `relabel_pending_at` のときに、同意する先頭のコミット。NULL なら、ラベルから読み出しまでが長かった、または、残した付け直しはない |
+| `disposition`          | text    | 扱い。NOT NULL。値は `added`、`declined`                                                                                         |
+| `decline_reason`       | text    | 断った理由。NULL なら、作業項目にした行                                                                                          |
+| `work_item_id`         | text    | 作業項目にした行の作業項目。`work_items.id` への外部キー。一意。NULL なら、断った行か、作業項目を消した後の行                    |
+| `decided_at`           | integer | 扱いを最後に決めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                 |
 
 - ファクトリーが扱いを決めた PR を、1件1行で持つ
   - 書くのは、PR から作業項目を足す回である（[pipeline.md](../factory/pipeline.md) の「PR のレビューの追加」）
@@ -778,6 +780,7 @@
     - 信頼できたラベル（利用者が付けたもの）の時刻だけを使う
     - 項目が、待機中、保留、失敗、中止、確認待ちのときに書き換える
     - 進行中と一時停止の項目は、`triggered_at` だけを書き換える
+    - 付け直しは、`relabel_pending_at` と `relabel_head_sha` に残す
   - 着手の準備で読み直した先頭と違えば、方式を「読むだけ」にする
   - NULL でも、方式を「読むだけ」にする
   - 作業項目にした行だけを書き換える
@@ -786,10 +789,20 @@
   - 準備が、レビューの記録（`pull_request_reviews`）を書くのと、同じトランザクションで消す
   - 準備が、記録の `trigger` に、この値を書く
   - NULL なら、準備は `label` を書く
+- `relabel_pending_at` と `relabel_head_sha` は、実行が終わるまで、付け直しを預かる
+  - 持つのは、実行が進んでいる間に受けた付け直しである
+  - 付け直しを読んだ項目が、進行中か一時停止のときに書く
+  - 実行が終わって確認待ちになったら、次の回の初めに、再レビューを始める
+    - 項目を待機中に戻し、`relabel_head_sha` を `head_sha_at_label` に書く
+    - `rereview_trigger` を `relabel` にして、2つの列を NULL に戻す
+  - 同意を書き換える付け直しと、新しい項目を足す付け直しも、2つの列を NULL に戻す
+  - 準備がレビューの記録を書いても、消さない
+    - 走っている実行の準備が、後の再レビューの付け直しを、消さないためである
 - `work_item_id` は、新しい項目に付け替えることがある
   - 完了した項目か、削除した項目の PR に、ラベルが付け直されたときである
   - 前の項目の実行と、レビューの記録は、前の項目に残る
-  - 前の項目からは、元の PR の記録を引けなくなる
+  - 前の項目は、自分のレビューの記録から、元の PR の記録をたどる
+    - たどった記録は、別の項目に結ばれているものとして扱う
 - リポジトリの名前と ID は、PR を読んだときに GitHub が返した値を持つ
   - 登録したリポジトリの行は指さない
 
@@ -933,16 +946,22 @@
   - 数えなかった理由を、後から調べるためでもある
 - `disposition` と `reason` の値は、domain が決める（`ReplyIgnoreReason`）
   - CHECK 制約は付けない（「列と制約の決まり」）
-  - 理由は、次の11個である
+  - 理由は、次の12個である
     - `minimized`、`email`、`not_user`、`edited_by_other`
     - `no_write_access`、`unverifiable`、`permission_unreadable`
     - `auto_reply`、`empty`、`gone`、`over_limit`
+    - `superseded`
+  - `superseded` は、数えた後で、ラベルが付け直されたか、返信以外のきっかけのレビューが始まったことを表す
+    - まだ結んでいない、数えた返信が、この理由になる
+    - 本文と書いた人と場所は、数えなかった返信と同じく、持たなくなる
 - 数えた返信だけが、本文と書いた人と場所を持つ
   - 数えなかった返信の本文は、読まないので、持たない
   - 本文は、見えない文字と描画されない HTML を除き、4000文字に切った値である
 - `review_id` は、再レビューの準備が、レビューの記録を書くのと同じトランザクションで書く
   - 返信を数えてから準備までは、NULL である
   - 準備は、PR の、まだ結んでいない数えた返信を、すべて結ぶ
+  - 失敗した再レビューを試し直す実行の準備は、失敗した実行の記録に結んだ返信も、結び直す
+  - きっかけが返信でない準備は、結んでいない返信を、結ばずに `superseded` にする
 - `pull_request_id` と `review_id` に索引を置く
   - 外部キーの子の列で、PR ごとの読み出しと、完全に消すときの削除が、表を総なめにしないため
 
