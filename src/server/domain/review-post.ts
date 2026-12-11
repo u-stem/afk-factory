@@ -19,19 +19,21 @@ export const REVIEW_POST_STATES = [
   "skipped",
   "failed",
   "unknown",
+  "discarded",
 ] as const;
 
 /**
  * レビュー1件の、GitHub への投稿の状態。
  *
- * - `waiting_pending_review`: GitHub に、あなたの未送信のレビューがある。GitHub は、1人に1つの PR につき1つの未送信のレビューしか許さない。呼ばずに待つ。試す回数に数えない。毎回の回で読み直す
+ * - `waiting_pending_review`: GitHub に、あなたの未送信のレビューがある。ファクトリーが前に書いた下書きのときは、理由が `factory_draft` になる。GitHub は、1人に1つの PR につき1つの未送信のレビューしか許さない。呼ばずに待つ。試す回数に数えない。毎回の回で読み直す
  * - `posting`: 投稿を始める印を書いた。GitHub を呼ぶ前に書き、結果を書くまで残る。結果を書く前に止まると、結果が分からない
  * - `posted`: レビューを送った
  * - `posted_draft`: 未送信のレビューとして書いた。あなたが GitHub で読んで、送る
  * - `held`: 止めた。投稿していない。本文か読んだ場所が、決まりに当たった(`HeldReason`)
  * - `skipped`: 投稿しなかった。PR や設定が、今の状態でないなど(`SkippedReason`)
  * - `failed`: 投稿できなかった。確かに断られたなら、数回まで試し直す(`FailedReason`)
- * - `unknown`: 書かれたか分からない。次の回に、あなたのレビューを読んで、印を探す。確かめられなければ、このまま残す
+ * - `unknown`: 書かれたか分からない。次の回に、あなたのレビューを読んで、印を探す。確かめられなければ、このまま残す。期間を過ぎたら、もう確かめない(`unknown_expired`)
+ * - `discarded`: 下書きとして書いたレビューを、あなたが GitHub で捨てた。読み戻して見つけた。もう書かない
  *
  * `pull_request_review_posts.state` は CHECK を付けず、この値で決める。
  */
@@ -91,8 +93,12 @@ type FallbackReason = "body_only" | "commit_rejected";
  * - `pull_request_unreadable`: GitHub が PR を返さない(見つからない、権限がない)
  * - `label_missing`: ラベルが、PR から外された
  * - `label_not_yours`: ラベルが、あなたが付けたものと確かめられない
+ * - `repository_renamed`: 書く先のリポジトリの名前が、記録した名前と違う。作り直されたか、名前が変わった
+ * - `waiting_expired`: 未送信のレビューを待つ間に、期間を過ぎた
  */
 type SkippedReason =
+  | "repository_renamed"
+  | "waiting_expired"
   | "before_enabled"
   | "window_expired"
   | "repository_unregistered"
@@ -110,8 +116,20 @@ type SkippedReason =
  */
 type FailedReason = "rejected" | "rate_limited";
 
-/** 結果が分からなかった理由。 */
-type UnknownReason = "unknown_outcome";
+/**
+ * 結果が分からなかった理由。
+ *
+ * - `unknown_outcome`: 書いたか分からない。次の回に、GitHub を読んで確かめる
+ * - `unknown_expired`: 期間を過ぎても、確かめられなかった。もう確かめない
+ */
+type UnknownReason = "unknown_outcome" | "unknown_expired";
+
+/**
+ * 未送信のレビューを待っている理由。
+ *
+ * - `factory_draft`: 待たせているのが、ファクトリーが前に書いた下書きである(ファクトリーの印がある)。あなたが GitHub で送るか捨てると、書く
+ */
+type WaitingReason = "factory_draft";
 
 /** 投稿の記録に書く理由の区分。状態ごとに、取りうる区分が決まる。 */
 export type ReviewPostReason =
@@ -120,7 +138,8 @@ export type ReviewPostReason =
   | FallbackReason
   | SkippedReason
   | FailedReason
-  | UnknownReason;
+  | UnknownReason
+  | WaitingReason;
 
 const REVIEW_POST_REASONS: readonly string[] = [
   "url",
@@ -141,9 +160,13 @@ const REVIEW_POST_REASONS: readonly string[] = [
   "pull_request_unreadable",
   "label_missing",
   "label_not_yours",
+  "repository_renamed",
+  "waiting_expired",
   "rejected",
   "rate_limited",
   "unknown_outcome",
+  "unknown_expired",
+  "factory_draft",
 ];
 
 /**
@@ -156,12 +179,15 @@ export function isReviewPostReason(value: string): value is ReviewPostReason {
 }
 
 /**
- * clean な(指摘がない)レビューにだけ付ける、コミットステータスの結果。
+ * コミットステータスの結果。
  *
- * - `success`: ステータスを付けた
+ * - `success`: 指摘がないと伝えるステータスを付けた
+ * - `pending`: 同じコミットに、あとから指摘のあるレビューを書いたので、成功を、保留に書き換えた
  * - `failed`: ステータスを付けられなかった。レビューの投稿には、影響しない
+ *
+ * 失敗(`failure`)は、付けない。必須のチェックにしてはいけない。
  */
-export type ReviewStatusState = "success" | "failed";
+export type ReviewStatusState = "success" | "pending" | "failed";
 
 /**
  * レビュー1件の投稿の記録。画面と CLI が、1行の状態にする。
@@ -215,8 +241,10 @@ export function canTryReviewPost(post: ReviewPost | null, now: Date): boolean {
   if (post === null) return true;
   switch (post.state) {
     case "waiting_pending_review":
-    case "unknown":
       return true;
+    case "unknown":
+      // 期間を過ぎて、もう確かめないと決めたものは、試さない。
+      return post.reason !== "unknown_expired";
     case "failed":
       return (
         now.getTime() - post.updatedAt.getTime() >=
@@ -229,8 +257,46 @@ export function canTryReviewPost(post: ReviewPost | null, now: Date): boolean {
     case "posted_draft":
     case "held":
     case "skipped":
+    case "discarded":
       return false;
   }
+}
+
+/**
+ * 投稿が、もう試されないかを答える。画面が、「もう試しません。やり直すと、もう一度レビューします」と伝える。
+ *
+ * - 確かに断られた(`rejected`)投稿が、回数の上限(`MAX_REVIEW_POST_ATTEMPTS`)を使い切った
+ * - 期間を過ぎて、書いたかを確かめるのをやめた(`unknown_expired`)
+ * 回数の上限に当たった(`rate_limited`)投稿は、いつか試し直すので、含まない。
+ *
+ * @param post 投稿の記録。
+ */
+export function isFinalReviewPost(post: ReviewPost): boolean {
+  if (post.state === "unknown") return post.reason === "unknown_expired";
+  return (
+    post.state === "failed" &&
+    post.reason !== "rate_limited" &&
+    post.attempts >= MAX_REVIEW_POST_ATTEMPTS
+  );
+}
+
+/**
+ * 書いた下書きを、見張る長さ(ミリ秒)。
+ *
+ * 下書きは、あなたが送るか捨てるまで残る。過ぎた下書きは、もう読み戻さない。
+ * 設定にはしない。
+ */
+export const REVIEW_DRAFT_WATCH_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * 本文が、ファクトリーが書いたレビューの印(`reviewMarker`)を含むかを答える。どの投稿の印でもよい。
+ *
+ * あなたの未送信のレビューが、ファクトリーが前に書いた下書きかを見分けるために使う。
+ *
+ * @param body レビューの本文。
+ */
+export function isFactoryReviewBody(body: string): boolean {
+  return body.includes(REVIEW_MARKER_PREFIX);
 }
 
 /** 投稿の枠を作る、コミットステータスの文脈。 */
@@ -242,6 +308,9 @@ export const MAX_REVIEW_INLINE_COMMENTS = 20;
 /** 本文の長さの上限(UTF-16 の単位の数)。GitHub の上限(65536)より小さくする。 */
 export const REVIEW_BODY_MAX_LENGTH = 60_000;
 
+// ファクトリーの印の、postId の前までの部分。
+const REVIEW_MARKER_PREFIX = "<!-- afk-factory-review:";
+
 /**
  * 本文と行のコメントに書く、ファクトリーの印。
  *
@@ -250,7 +319,7 @@ export const REVIEW_BODY_MAX_LENGTH = 60_000;
  * @param postId 投稿の記録の ID。
  */
 export function reviewMarker(postId: string): string {
-  return `<!-- afk-factory-review:${postId} -->`;
+  return `${REVIEW_MARKER_PREFIX}${postId} -->`;
 }
 
 /**
@@ -484,7 +553,7 @@ export type ReviewBodyInput = {
   readonly headSha: string;
   /** コードを動かして確かめたか。 */
   readonly executed: boolean;
-  /** コードを動かさなかった理由を、ふつうの文にしたもの。なければ null。 */
+  /** コードを動かさなかった理由を、ふつうの文にしたもの(`renderReplyBody` が、引用にしている)。なければ null。 */
   readonly stopReason: string | null;
   /** レビューの後に、PR の先頭が動いたか。 */
   readonly moved: boolean;
@@ -492,7 +561,7 @@ export type ReviewBodyInput = {
   readonly summary: string | null;
   /** 確かめていないことを、ふつうの文にしたもの。なければ null。 */
   readonly unverified: string | null;
-  /** 指摘がないと言えるか。決まった形の報告で、指摘が空で、省いたものがないときだけ真。 */
+  /** 指摘がないと言えるか。最後まで終えた(`reviewed`)、決まった形の報告で、指摘が空で、省いたものがないときだけ真。 */
   readonly clean: boolean;
   /** 本文に書く、場所のない指摘。 */
   readonly findings: readonly TextFinding[];
@@ -541,7 +610,10 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
     sections.push(FRAME_ONLY_NOTE);
   } else {
     if (input.stopReason !== null) {
-      sections.push(`コードを動かさなかった理由:\n${input.stopReason}`);
+      // 止まったレビューは、指摘がないとは言わない。理由は、エージェントが書いた文なので、引用で書く。
+      sections.push(
+        `コードを動かして確かめるつもりでしたが、動かさずに終えました。理由(エージェントが書いた文):\n${input.stopReason}`,
+      );
     }
     sections.push(input.summary);
     if (input.clean) sections.push("指摘はありません。");
@@ -576,6 +648,15 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
  */
 export function statusDescription(headSha: string): string {
   return `指摘はありません (${headSha.slice(0, SHORT_SHA_LENGTH)})`;
+}
+
+/**
+ * 成功のステータスを書き換える、保留のステータスの説明を作る。コミットの SHA は、短くして書く。
+ *
+ * @param headSha ステータスを付けるコミット。
+ */
+export function pendingStatusDescription(headSha: string): string {
+  return `指摘があります (${headSha.slice(0, SHORT_SHA_LENGTH)})`;
 }
 
 /**

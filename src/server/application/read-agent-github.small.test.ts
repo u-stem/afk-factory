@@ -146,6 +146,7 @@ const SNAPSHOT: PullRequestSnapshot = {
   isCrossRepository: false,
   headSha: "a".repeat(40),
   repositoryId: "R_1",
+  repositoryName: "acme/blog",
   bodyEditedByOther: false,
   labels: [],
   events: [],

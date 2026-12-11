@@ -9,6 +9,7 @@ import type {
 } from "@/server/application/ports/github-reviews";
 import {
   createGhReviews,
+  VIEWER_LOGIN_QUERY,
   VIEWER_REVIEWS_QUERY,
 } from "@/server/infrastructure/gh/gh-reviews";
 
@@ -109,6 +110,9 @@ function reviews(
   });
 }
 
+// 先に読む、ログイン名の答え。
+const LOGIN = { stdout: JSON.stringify({ data: { viewer: { login: "me" } } }) };
+
 function graphql(node: unknown, login = "me") {
   return JSON.stringify({ data: { viewer: { login }, node } });
 }
@@ -134,22 +138,74 @@ function review(overrides: Record<string, unknown> = {}) {
 
 describe("readViewerReviews", () => {
   test("asks with the id of the pull request as a variable", async () => {
-    const command = fakeGh({ stdout: graphql(reviewNode([])) });
+    const command = fakeGh(LOGIN, { stdout: graphql(reviewNode([])) });
 
     await reviews(command).readViewerReviews("PR_1");
 
-    expect(args()).toEqual([
+    expect(args(2)).toEqual([
       "api",
       "graphql",
       "-f",
       `query=${VIEWER_REVIEWS_QUERY}`,
       "-f",
       "id=PR_1",
+      "-f",
+      "login=me",
     ]);
   });
 
+  test("reads the login of the viewer first, with a query that has no variable", async () => {
+    const command = fakeGh(LOGIN, { stdout: graphql(reviewNode([])) });
+
+    await reviews(command).readViewerReviews("PR_1");
+
+    expect(args(1)).toEqual([
+      "api",
+      "graphql",
+      "-f",
+      `query=${VIEWER_LOGIN_QUERY}`,
+    ]);
+  });
+
+  test("filters the reviews by the author in the query, so that the count is about the viewer", () => {
+    expect(VIEWER_REVIEWS_QUERY).toContain(
+      "reviews(author: $login, last: 100)",
+    );
+  });
+
+  test("does not read the reviews when the login cannot be read", async () => {
+    const command = fakeGh({ stdout: JSON.stringify({ data: {} }) });
+
+    const answer = await reviews(command).readViewerReviews("PR_1");
+
+    expect([answer, calls()]).toEqual([
+      { ok: false, failure: "gh_unexpected" },
+      1,
+    ]);
+  });
+
+  test("does not pass a login of a wrong shape to the second query", async () => {
+    const command = fakeGh({ stdout: graphql(null, "bad login") });
+
+    const answer = await reviews(command).readViewerReviews("PR_1");
+
+    expect([answer, calls()]).toEqual([
+      { ok: false, failure: "gh_unexpected" },
+      1,
+    ]);
+  });
+
+  test("fails with the kind of failure of gh when the login cannot be read", async () => {
+    const command = fakeGh({ stderr: "gh: HTTP 502", exitCode: 1 });
+
+    expect(await reviews(command).readViewerReviews("PR_1")).toEqual({
+      ok: false,
+      failure: "gh_network",
+    });
+  });
+
   test("returns the reviews of the viewer, with the pending ones", async () => {
-    const command = fakeGh({
+    const command = fakeGh(LOGIN, {
       stdout: graphql(
         reviewNode([
           review(),
@@ -185,7 +241,7 @@ describe("readViewerReviews", () => {
   });
 
   test("leaves out the reviews of other people and of a deleted user, ignoring the case of the login", async () => {
-    const command = fakeGh({
+    const command = fakeGh(LOGIN, {
       stdout: graphql(
         reviewNode([
           review({ author: { login: "Octocat" } }),
@@ -203,7 +259,7 @@ describe("readViewerReviews", () => {
   });
 
   test("says that it did not read every review when there are more", async () => {
-    const command = fakeGh({
+    const command = fakeGh(LOGIN, {
       stdout: graphql(reviewNode([review()], 150)),
     });
 
@@ -213,7 +269,7 @@ describe("readViewerReviews", () => {
   });
 
   test("says that it did not read every review when one could not be read", async () => {
-    const command = fakeGh({
+    const command = fakeGh(LOGIN, {
       stdout: graphql(reviewNode([review(), null], 2)),
     });
 
@@ -223,7 +279,7 @@ describe("readViewerReviews", () => {
   });
 
   test("answers null for a pull request that cannot be found", async () => {
-    const command = fakeGh({
+    const command = fakeGh(LOGIN, {
       stdout: JSON.stringify({
         data: { viewer: { login: "me" }, node: null },
         errors: [{ type: "NOT_FOUND" }],
@@ -238,7 +294,7 @@ describe("readViewerReviews", () => {
   });
 
   test("does not run gh for an id of a wrong shape", async () => {
-    const command = fakeGh();
+    const command = fakeGh(LOGIN);
 
     const answer = await reviews(command).readViewerReviews("not an id!");
 
@@ -249,7 +305,7 @@ describe("readViewerReviews", () => {
   });
 
   test("fails with gh_unexpected for an answer of a shape that it cannot read", async () => {
-    const command = fakeGh({ stdout: JSON.stringify({ data: {} }) });
+    const command = fakeGh(LOGIN, { stdout: JSON.stringify({ data: {} }) });
 
     expect(await reviews(command).readViewerReviews("PR_1")).toEqual({
       ok: false,
@@ -258,7 +314,7 @@ describe("readViewerReviews", () => {
   });
 
   test("fails with the kind of failure of gh", async () => {
-    const command = fakeGh({ stderr: "gh: HTTP 502", exitCode: 1 });
+    const command = fakeGh(LOGIN, { stderr: "gh: HTTP 502", exitCode: 1 });
 
     expect(await reviews(command).readViewerReviews("PR_1")).toEqual({
       ok: false,
@@ -521,6 +577,21 @@ describe("createReview", () => {
       '{"message":"Unprocessable Entity","errors":["commit_id is not part of the pull request"]}',
       "commit_rejected",
     ],
+    [
+      "a line that is not part of the diff",
+      '{"message":"Unprocessable Entity","errors":["Line must be part of the diff"]}',
+      "unresolvable",
+    ],
+    [
+      "a commit whose message also says that a path could not be resolved",
+      '{"message":"Unprocessable Entity","errors":["commit_id is not part of the pull request","Path could not be resolved"]}',
+      "commit_rejected",
+    ],
+    [
+      "a pending review together with a path that cannot be resolved",
+      '{"errors":["Path could not be resolved","User can only have one pending review per pull request"]}',
+      "pending_exists",
+    ],
     ["another 422", '{"message":"Validation Failed"}', "rejected"],
   ])("tells %s from the answer of GitHub", async (_case, stdout, outcome) => {
     expect(
@@ -754,18 +825,19 @@ describe("readReviewComments", () => {
   });
 });
 
-describe("setSuccessStatus", () => {
+describe("setStatus", () => {
   const status = {
     repository: "acme/blog",
     sha: SHA,
     context: "afk-factory/review",
+    state: "success" as const,
     description: "指摘はありません (aaaaaaa)",
   };
 
   test("posts a success status on the commit", async () => {
     const command = fakeGh({ stdout: '{"id":5}' });
 
-    const answer = await reviews(command).setSuccessStatus(status);
+    const answer = await reviews(command).setStatus(status);
 
     expect([answer, args(), stdin()]).toEqual([
       { ok: true, value: null },
@@ -785,10 +857,26 @@ describe("setSuccessStatus", () => {
     ]);
   });
 
+  test("posts a pending status on the commit", async () => {
+    const command = fakeGh({ stdout: '{"id":5}' });
+
+    await reviews(command).setStatus({
+      ...status,
+      state: "pending",
+      description: "指摘があります (aaaaaaa)",
+    });
+
+    expect(stdin()).toEqual({
+      state: "pending",
+      context: "afk-factory/review",
+      description: "指摘があります (aaaaaaa)",
+    });
+  });
+
   test("turns an answer that cannot be read into an outcome that is not known", async () => {
     const command = fakeGh({ stdout: "{}" });
 
-    expect(await reviews(command).setSuccessStatus(status)).toEqual({
+    expect(await reviews(command).setStatus(status)).toEqual({
       ok: false,
       outcome: "unknown",
     });
@@ -800,7 +888,7 @@ describe("setSuccessStatus", () => {
       exitCode: 1,
     });
 
-    expect(await reviews(command).setSuccessStatus(status)).toEqual({
+    expect(await reviews(command).setStatus(status)).toEqual({
       ok: false,
       outcome: "rejected",
     });
@@ -814,7 +902,7 @@ describe("setSuccessStatus", () => {
   ])("does not run gh for %s", async (_case, overrides) => {
     const command = fakeGh({ stdout: '{"id":5}' });
 
-    const answer = await reviews(command).setSuccessStatus({
+    const answer = await reviews(command).setStatus({
       ...status,
       ...overrides,
     });

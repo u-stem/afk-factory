@@ -87,6 +87,35 @@ type PostedReview = {
   readonly nodeId: string;
   /** 記録に残してよい URL(`trustedReviewUrl`)。残せなければ null。 */
   readonly url: string | null;
+  /**
+   * 成功のステータスを付ける予定か。付ける条件を満たすレビューだけが真。
+   * 書いた記録と同じトランザクションで、予定を書く。ステータスを付ける前にサーバーが止まっても、次の回に拾うため。
+   */
+  readonly statusDue?: boolean;
+  /**
+   * 同じ PR の同じコミットに付けた成功のステータスを、保留に書き換える予定にするか。指摘のあるレビューを書いたときに真。
+   * 書いた記録と同じトランザクションで、予定を書く。
+   */
+  readonly supersedesStatus?: boolean;
+};
+
+/** ステータスを付ける予定のコミット。`kind` は、付ける状態。 */
+type StatusDue = {
+  readonly postId: string;
+  readonly repository: string;
+  readonly sha: string;
+  readonly kind: "success" | "pending";
+};
+
+/** 見張る下書き。あなたが送ったか、捨てたかを、読み戻して確かめる。 */
+type WatchedDraft = {
+  readonly postId: string;
+  /** PR の ID(GraphQL のノードの ID)。 */
+  readonly pullRequestId: string;
+  readonly repository: string;
+  readonly number: number;
+  /** 書いた下書きの ID(GraphQL のノードの ID)。 */
+  readonly githubNodeId: string;
 };
 
 /** 行のコメントを読み戻す対象の投稿。 */
@@ -157,6 +186,7 @@ export interface ReviewPostStore {
    *
    * 記録がないか、待っているか、確かに書かれていない記録のときだけ書く。結果が分からない記録は、書き換えない。
    * 待つときは、回数を変えない。
+   * 待っている記録に、同じ待ちを書き直してよい。理由と時刻を書き換える。
    *
    * @param target 書く対象。
    * @param result 状態と理由。待つときは、理由を持たない。
@@ -170,7 +200,11 @@ export interface ReviewPostStore {
           readonly state: "held" | "skipped";
           readonly reason: ReviewPostReason;
         }
-      | { readonly state: "waiting_pending_review"; readonly reason: null },
+      | {
+          readonly state: "waiting_pending_review";
+          /** 待たせているのが、ファクトリーが前に書いた下書きなら `factory_draft`。 */
+          readonly reason: "factory_draft" | null;
+        },
     at: Date,
   ): boolean;
 
@@ -224,6 +258,46 @@ export interface ReviewPostStore {
   listUnreadComments(): readonly UnreadComments[];
 
   /**
+   * 結果が分からない投稿を、期間を過ぎたので、もう確かめないことにする。状態は、結果が分からないまま、理由を `unknown_expired` にする。
+   *
+   * 結果が分からない記録がなければ、例外を投げる。
+   *
+   * @param postId 投稿の記録の ID。
+   * @param at 今の時刻。
+   */
+  expireUnknown(postId: string, at: Date): void;
+
+  /**
+   * 下書きとして書いた投稿のうち、`sinceMs` 以降に書いたものを返す。あなたが送ったか、捨てたかを、読み戻して確かめるために使う。
+   *
+   * @param sinceMs この時刻(UTC のミリ秒)以降に書いた下書きを返す。
+   */
+  listDrafts(sinceMs: number): readonly WatchedDraft[];
+
+  /**
+   * 下書きを、あなたが送ったことを書く。状態を `posted` にする。
+   *
+   * 下書きの投稿がなければ、例外を投げる。
+   *
+   * @param postId 投稿の記録の ID。
+   * @param at 今の時刻。
+   */
+  markDraftSubmitted(postId: string, at: Date): void;
+
+  /**
+   * 下書きを、あなたが捨てたことを書く。状態を `discarded` にする。
+   *
+   * 下書きの投稿がなければ、例外を投げる。
+   *
+   * @param postId 投稿の記録の ID。
+   * @param at 今の時刻。
+   */
+  markDraftDiscarded(postId: string, at: Date): void;
+
+  /** ステータスを付ける予定の投稿を返す。付ける前にサーバーが止まった投稿と、保留に書き換える投稿を、拾うために使う。 */
+  listStatusDue(): readonly StatusDue[];
+
+  /**
    * 投稿できなかったことを書く。
    *
    * `rejected` は確かに断られたこと(何も書かれていない)。数回まで試し直す。
@@ -242,7 +316,7 @@ export interface ReviewPostStore {
   ): void;
 
   /**
-   * コミットステータスの結果を書く。
+   * コミットステータスの結果を書く。付ける予定は、これで消える。
    *
    * @param postId 投稿の記録の ID。
    * @param status 結果。

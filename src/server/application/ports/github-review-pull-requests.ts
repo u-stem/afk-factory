@@ -49,6 +49,8 @@ export type PullRequestSnapshot = {
   readonly headSha: string;
   /** PR があるリポジトリの、GitHub が返した ID(GraphQL のノードの ID)。 */
   readonly repositoryId: string;
+  /** PR があるリポジトリの、GitHub が返した正式な表記(`owner/name`)。投稿は、記録した名前と同じときだけ書く。リポジトリが、名前を変えたか、作り直されたときに、別の場所へ書かないため。 */
+  readonly repositoryName: string;
   /** PR の本文を最後に編集したのが、ログインしているユーザー以外か。編集がなければ false。最後の編集だけを見る。 */
   readonly bodyEditedByOther: boolean;
   /** PR に付いているラベルの名前。 */

@@ -56,7 +56,7 @@ export type ReviewLineComment = {
  * - `unknown`: 書かれたか分からない。時間切れ、出力が大きすぎた、答えが読めない、GitHub の側の障害など。試し直してはいけない
  * - `pending_exists`: あなたの未送信のレビューが、PR に既にある。何も書かれていない
  * - `unresolvable`: 行のコメントの、ファイルか行を、GitHub が解決できない。レビューは、1つでも解決できなければ、全体を断る。何も書かれていない
- * - `commit_rejected`: 指したコミットを、GitHub が断った。何も書かれていない
+ * - `commit_rejected`: 指したコミットを、GitHub が断った。何も書かれていない。コミットの文は、行の文より先に見分ける
  */
 export type WriteFailure =
   | "rejected"
@@ -84,6 +84,7 @@ export interface GithubReviews {
    * ログインしているユーザーが、PR に書いたレビューを読む。
    *
    * 未送信のレビューも含む。未送信のレビューは、書いた本人にしか見えない。
+   * ログイン名を先に読み、レビューを、書いた人で絞って読む。`complete` は、ユーザーのレビューを、すべて読めたかである。
    *
    * @param pullRequestId PR の ID(GraphQL のノードの ID)。
    * @returns 読めたレビュー。PR が引けなかったときは null。
@@ -135,14 +136,15 @@ export interface GithubReviews {
   ): Promise<GithubAnswer<readonly string[] | null>>;
 
   /**
-   * コミットに、成功のステータスを付ける。
+   * コミットに、ステータスを付ける。成功(`success`)か、保留(`pending`)だけである。失敗(`failure`)は付けない。
    *
-   * @param input `sha` は、ステータスを付けるコミット。`context` は、ステータスの名前。`description` は、説明。
+   * @param input `sha` は、ステータスを付けるコミット。`context` は、ステータスの名前。`state` は、付ける状態。`description` は、説明。
    */
-  setSuccessStatus(input: {
+  setStatus(input: {
     readonly repository: string;
     readonly sha: string;
     readonly context: string;
+    readonly state: "success" | "pending";
     readonly description: string;
   }): Promise<WriteResult<null>>;
 }

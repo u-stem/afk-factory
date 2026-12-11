@@ -1305,7 +1305,10 @@ export function pullRequestSnapshotAnswer(
                 id: hit.authorId,
                 login: hit.authorLogin,
               },
-              repository: { id: fakeNodeId(hit.repository) },
+              repository: {
+                id: fakeNodeId(hit.repository),
+                nameWithOwner: hit.repository,
+              },
               labels: { nodes: [{ name: REVIEW_LABEL }] },
               timelineItems: {
                 nodes: [
@@ -1354,7 +1357,7 @@ const reviewRequestSchema = z.object({
 
 // コミットステータスの作成の要求。
 const statusRequestSchema = z.object({
-  state: z.literal("success"),
+  state: z.enum(["success", "pending"]),
   context: z.string(),
   description: z.string(),
 });

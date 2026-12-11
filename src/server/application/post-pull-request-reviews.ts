@@ -46,9 +46,12 @@ import {
   composeFindingComment,
   composeReviewBody,
   hasReviewMarker,
+  isFactoryReviewBody,
   judgePostMode,
   mentionLine,
+  pendingStatusDescription,
   placeFindings,
+  REVIEW_DRAFT_WATCH_MS,
   REVIEW_POST_WINDOW_MS,
   REVIEW_STATUS_CONTEXT,
   type ReviewPostReason,
@@ -66,6 +69,9 @@ export type PostPullRequestReviews = () => Promise<void>;
 // - `backoff`: 回数の上限に当たったので、回を終える
 // - `full`: 書く数の上限に達したので、回を終える
 type Next = "go" | "later" | "backoff" | "full";
+
+// 書いた下書きを、あなたが送ったか捨てたかを読み戻す間隔(ミリ秒)。1つの下書きにつき、これより短い間隔では読まない。
+const DRAFT_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
 // 1回の回で、GitHub に書いた数。
 type Round = { writes: number };
@@ -97,22 +103,23 @@ type Rendered = {
  * レビューが終わってから `REVIEW_POST_WINDOW_MS` を過ぎたものも、投稿せずに記録する(`window_expired`)。
  *
  * 1つのレビューは、次の順に進める。
- * 1. 結果が分からない投稿(`unknown`)は、GitHub のあなたのレビューを読み、印を探す。見つかれば、書けたことにする。確かに書かれていなければ、書かれていない失敗にして、待つ長さの後に、試し直す。読み切れなければ、そのままにする
- * 2. 入った時刻と、期間を確かめる。外れたら、投稿しない(`skipped`)
- * 3. 読むだけのレビューが、作業のフォルダの外を読んだか、読んだ場所を確かめられなかったら、止める(`held`、`reads_outside`)。下書きでも書かない
- * 4. 関所: エージェントの文を、ふつうの文にする。外を指す URL があれば、止める(`url`)。この Mac のパスがあれば止める(`local_path`)。秘密の値の走査にかけ、見つかったか走査できなければ止める
- * 5. PR を読み直す。閉じられたか、マージされたか、読めなければ、投稿しない。リポジトリの ID が違うか、ラベルが外されたか、あなたが付けたと確かめられなければ、投稿しない
- * 6. ワークフローを読む。コメントで動くものがあるか、読めなければ、本文を外した枠だけを書く
- * 7. 本文に載る指摘は、GitHub の差分に照らして、行のコメントにするか、本文に書くかを決める(`placeFindings`)。PR の先頭が動いていれば、すべて本文に書く
- * 8. あなたの未送信のレビューが PR にあれば、呼ばずに待つ(`waiting_pending_review`)。毎回の回で、読み直す
- * 9. 書く直前に、設定と PR をもう一度読む。書く数の上限と、間を確かめて、投稿の権利を取る(`begin`)。GitHub を呼ぶ前に書くので、結果が分からない呼び出しは、試し直さない
- * 10. 書く。行のコメントが解決できないと断られたら、本文だけのレビューで、1回だけ書き直す。レビューするコミットを断られたら、コミットを指さずに、本文だけで書き直す
- * 11. 書けたら、行のコメントの ID を読み戻して記録する。読み戻せなければ、次の回に読み直す
- * 12. 指摘がなく、すぐ送ったレビューには、コミットに成功のステータスを付ける。付けられなくても、投稿は失敗にしない
+ * 1. 試せない投稿(確かに断られて、待つ長さの前、もう確かめないと決めたもの)は、飛ばす。結果が分からない投稿(`unknown`)は、GitHub のあなたのレビューを読み、印を探す。見つかれば、書けたことにする。確かに書かれていなければ、書かれていない失敗にして、待つ長さの後に、試し直す。読み切れなければ、そのままにする。期間を過ぎても確かめられなければ、もう確かめない(`unknown_expired`)
+ * 2. 実行を始めた時刻と、入った時刻を比べる。期間も確かめる。外れたら、投稿しない(`skipped`)。未送信のレビューを待つ間に期間を過ぎたときは、`waiting_expired` にする
+ * 3. 読むだけのレビューが、作業のフォルダの外を読んだか、読んだ場所を確かめられなかったら、止める(`held`、`reads_outside`)。読む道具の呼び出しを1回も確かめられていなければ、止める(`reads_unconfirmed`)。下書きでも書かない
+ * 4. あなたの未送信のレビューが PR にあれば、呼ばずに待つ(`waiting_pending_review`)。待たせているのが、ファクトリーが前に書いた下書きなら、そう記録する(`factory_draft`)。待つ間は、PR だけを読み直し、ワークフローも差分も秘密の値の走査も読まない。毎回の回で、読み直す
+ * 5. 関所: エージェントの文を、ふつうの文にする。外を指す URL があれば、止める(`url`)。この Mac のパスがあれば止める。秘密の値の走査にかけ、見つかったら止める。走査を終えられなかったときは、止めずに、間を空けて、走査し直す。通った文は、覚えて、走査し直さない
+ * 6. PR を読み直す。閉じられたか、マージされたか、読めなければ、投稿しない。リポジトリの ID か名前が違うか、ラベルが外されたか、あなたが付けたと確かめられなければ、投稿しない
+ * 7. ワークフローを読む。コメントで動くものがあるか、読めなければ、本文を外した枠だけを書く
+ * 8. 本文に載る指摘は、GitHub の差分に照らして、行のコメントにするか、本文に書くかを決める(`placeFindings`)。PR の先頭が動いていれば、すべて本文に書く
+ * 9. 書く直前に、設定と PR をもう一度読む。書く数の上限と、間を確かめて、投稿の権利を取る(`begin`)。GitHub を呼ぶ前に書くので、結果が分からない呼び出しは、試し直さない。書き方(下書きか)は、準備のときの設定と、今の設定の、厳しい方で決める
+ * 10. 書く。行のコメントが解決できないと断られたら、本文だけのレビューで、1回だけ書き直す。レビューするコミットを断られたら、PR の先頭が動いたと読んで確かめたときだけ、コミットを指さずに、本文だけで書き直す。動いていなければ、失敗にする
+ * 11. 書けたら、行のコメントの ID を読み戻して記録する。読み戻せなければ、次の回に読み直す。レビューが消えていれば、行のコメントはなかったと記録して、読み戻しを終える
+ * 12. 自分の同じリポジトリの PR に、すぐ送った、最後まで終えた、指摘も確かめていないこともないレビューには、コミットに成功のステータスを付ける予定を、書いた記録と同じトランザクションで書く。付けられなくても、投稿は失敗にしない。指摘のあるレビューを書いたときは、同じ版の、前の成功を、保留に書き換える予定にする。予定は、回の初めにも拾う
  *
+ * 回の初めに、付ける予定のステータスと、書いた下書きを、先に片づける。下書きは、あなたが送ったか(`posted`)、捨てたか(`discarded`)を、間を空けて読み戻す。
  * 確かに断られたら、数回まで間を空けて試し直す。結果が分からなければ、試し直さない。
  * 回数の上限に当たったら、`RATE_LIMIT_BACKOFF_MS` の間、問い合わせない。書き込みで当たったときは、試す回数に数えない。
- * 書き込みは、1回の回に `MAX_WRITES_PER_ROUND` 件までにし、続けて書く2つの間に `WRITE_PAUSE_MS` を置く。返信の投稿と同じ値である。
+ * 書き込みは、1回の回に `MAX_WRITES_PER_ROUND` 件までにし、続けて書く2つの間に `WRITE_PAUSE_MS` を置く。値は、返信の投稿と同じだが、数は、別に数える。
  * ログには、固定の文と、ID と区分だけを書く。レビューの本文と、見つかった値は書かない。
  *
  * @param deps 設定、投稿の記録、PR とレビューの ports、ワークフローを読む ports、秘密の値の走査、作業項目とプロダクト、この Mac の名前、時刻と待ちと ID の ports。
@@ -142,6 +149,10 @@ export function createPostPullRequestReviews(deps: {
   const retries = new Map<string, { failures: number; untilMs: number }>();
   // 待っていることをログに書いたレビュー。書けたら、忘れる。同じ文を、毎回の回で書かないため。
   const loggedWaits = new Set<string>();
+  // 秘密の値の走査を通した文の、レビューの ID と PR の先頭。同じ文を、毎回の回で走査し直さないため。メモリだけに持つ。
+  const scanned = new Set<string>();
+  // 下書きを、次に読み戻してよい時刻(ミリ秒)。メモリだけに持つ。
+  const draftChecks = new Map<string, number>();
 
   function id(): string {
     return deps.idGenerator.generate();
@@ -165,8 +176,10 @@ export function createPostPullRequestReviews(deps: {
   }
 
   // 本文の4つの関所のうち、止める理由を返す。止めなければ undefined。
+  // 秘密の値の走査を通った文は、覚えておく。同じレビューを、次の回に、走査し直さない。
   async function gate(
     rendered: Rendered,
+    memo: string,
   ): Promise<"local_path" | "leak_found" | "leak_scan_failed" | undefined> {
     const pieces = [
       rendered.summary,
@@ -186,13 +199,16 @@ export function createPostPullRequestReviews(deps: {
       return "local_path";
     }
     // 関所4。
+    if (scanned.has(memo)) return undefined;
     const result = await deps.leaks.scanText({
       title: rendered.summary.plain,
       body: pieces.map((piece) => piece.text).join("\n\n"),
       signal: new AbortController().signal,
     });
     if (result.kind === "found") return "leak_found";
-    return result.kind === "failed" ? "leak_scan_failed" : undefined;
+    if (result.kind === "failed") return "leak_scan_failed";
+    scanned.add(memo);
+    return undefined;
   }
 
   // エージェントが書いた文を、ふつうの文にする。外を指す URL があれば、止める印を返す。
@@ -263,9 +279,11 @@ export function createPostPullRequestReviews(deps: {
         : "go";
     }
     if (answer.value === null) {
+      // 消えたレビューは、何度読んでも読めない。読んだが、行のコメントはなかったと記録して、読み戻しを終える。
       deps.log(
-        `Could not read back the comments of the review of ${repository}#${number}: the review is not readable`,
+        `Could not read back the comments of the review of ${repository}#${number}: the review is not readable; recorded as read with none`,
       );
+      deps.store.recordComments(postId, []);
       return "go";
     }
     deps.store.recordComments(postId, answer.value);
@@ -273,10 +291,11 @@ export function createPostPullRequestReviews(deps: {
   }
 
   // 結果が分からない投稿を、あなたのレビューを読んで、確かめる。
+  // 確かめられなかったときは `unresolved` を返す。読めなかったときは、続け方を返す。
   async function reconcile(
     review: PostableReview,
     postId: string,
-  ): Promise<Next> {
+  ): Promise<Next | "unresolved"> {
     const where = `${review.repository}#${review.number}`;
     const answer = await deps.reviews.readViewerReviews(review.pullRequestId);
     if (!answer.ok) {
@@ -285,7 +304,7 @@ export function createPostPullRequestReviews(deps: {
       );
       return nextAfterReadFailure(answer.failure);
     }
-    if (answer.value === null) return "go";
+    if (answer.value === null) return "unresolved";
     const found = answer.value.reviews.find((candidate) =>
       hasReviewMarker(candidate.body, postId),
     );
@@ -310,7 +329,7 @@ export function createPostPullRequestReviews(deps: {
       );
     }
     // 読み切れなかったときは、印がないことを、書かれていない証拠にできない。
-    if (!answer.value.complete) return "go";
+    if (!answer.value.complete) return "unresolved";
     deps.store.confirmAbsent(postId, deps.clock.now());
     deps.log(
       `Confirmed that the review of ${where} was not written: it is tried again after a delay`,
@@ -348,6 +367,12 @@ export function createPostPullRequestReviews(deps: {
     }
     if (snapshot.repositoryId !== review.repositoryId) {
       return { kind: "skip", reason: "repository_unregistered" };
+    }
+    // 書く先は、名前で指す。名前が、記録した名前と違えば、別のリポジトリへ書くことになるので、書かない。
+    if (
+      snapshot.repositoryName.toLowerCase() !== review.repository.toLowerCase()
+    ) {
+      return { kind: "skip", reason: "repository_renamed" };
     }
     const verdict = judgeReviewLabel(deps, {
       productId,
@@ -419,6 +444,80 @@ export function createPostPullRequestReviews(deps: {
     });
   }
 
+  // ステータスを付ける予定の投稿に、ステータスを付ける。付けた書き込みは、1回の回の上限に数える。
+  // 付ける前にサーバーが止まった投稿と、保留に書き換える投稿も、ここで拾う。
+  async function settleStatuses(round: Round): Promise<Next> {
+    for (const due of deps.store.listStatusDue()) {
+      if (round.writes >= MAX_WRITES_PER_ROUND) return "full";
+      if (round.writes > 0) await deps.pause(WRITE_PAUSE_MS);
+      round.writes += 1;
+      const status = await deps.reviews.setStatus({
+        repository: due.repository,
+        sha: due.sha,
+        context: REVIEW_STATUS_CONTEXT,
+        state: due.kind,
+        description:
+          due.kind === "success"
+            ? statusDescription(due.sha)
+            : pendingStatusDescription(due.sha),
+      });
+      if (status.ok) {
+        deps.store.recordStatus(due.postId, due.kind);
+        continue;
+      }
+      deps.log(
+        `Could not set the status of the review of ${due.repository} (${status.outcome})`,
+      );
+      if (status.outcome === "rate_limited") return "backoff";
+      // 成功を付けられなかったときは、失敗と記録する。保留に書き換えられなかったときは、次の回に試す。確かに断られたときだけ、諦める。
+      if (due.kind === "success" || status.outcome === "rejected") {
+        deps.store.recordStatus(due.postId, "failed");
+      }
+    }
+    return "go";
+  }
+
+  // 下書きとして書いたレビューを、あなたが送ったか、捨てたかを、読み戻す。
+  async function watchDrafts(now: Date): Promise<Next> {
+    const sinceMs = now.getTime() - REVIEW_DRAFT_WATCH_MS;
+    for (const draft of deps.store.listDrafts(sinceMs)) {
+      const due = draftChecks.get(draft.postId);
+      if (due !== undefined && now.getTime() < due) continue;
+      draftChecks.set(draft.postId, now.getTime() + DRAFT_CHECK_INTERVAL_MS);
+      const answer = await deps.reviews.readViewerReviews(draft.pullRequestId);
+      if (!answer.ok) {
+        deps.log(
+          `Could not read the draft review of ${draft.repository}#${draft.number} (${answer.failure})`,
+        );
+        if (nextAfterReadFailure(answer.failure) === "backoff") {
+          return "backoff";
+        }
+        continue;
+      }
+      if (answer.value === null) continue;
+      const found = answer.value.reviews.find(
+        (candidate) => candidate.nodeId === draft.githubNodeId,
+      );
+      if (found !== undefined) {
+        if (found.state !== "PENDING") {
+          deps.store.markDraftSubmitted(draft.postId, now);
+          draftChecks.delete(draft.postId);
+          deps.log(
+            `The draft review of ${draft.repository}#${draft.number} was sent by the user`,
+          );
+        }
+      } else if (answer.value.complete) {
+        // 全部を読めて、下書きがなければ、捨てられている。
+        deps.store.markDraftDiscarded(draft.postId, now);
+        draftChecks.delete(draft.postId);
+        deps.log(
+          `The draft review of ${draft.repository}#${draft.number} was discarded by the user`,
+        );
+      }
+    }
+    return "go";
+  }
+
   async function postFor(
     review: PostableReview,
     round: Round,
@@ -426,18 +525,38 @@ export function createPostPullRequestReviews(deps: {
   ): Promise<Next> {
     const where = `${review.repository}#${review.number}`;
     const postId = review.postId ?? id();
-    // 結果が分からない投稿は、書き直す前に、書かれていないかを確かめる。
-    if (review.post?.state === "unknown") return reconcile(review, postId);
     const now = deps.clock.now();
-    // 確かに断られた投稿は、待つ長さの前に、読み直さない。
+    // 確かに断られた投稿は、待つ長さの前に、読み直さない。もう確かめない投稿も、読まない。
     if (!canTryReviewPost(review.post, now)) return "go";
+    const expired =
+      now.getTime() - review.finishedAt.getTime() > REVIEW_POST_WINDOW_MS;
+    // 結果が分からない投稿は、書き直す前に、書かれていないかを確かめる。期間を過ぎても確かめられなければ、もう確かめない。
+    if (review.post?.state === "unknown") {
+      const outcome = await reconcile(review, postId);
+      if (outcome !== "unresolved") return outcome;
+      if (expired) {
+        deps.store.expireUnknown(postId, deps.clock.now());
+        deps.log(
+          `Gave up checking whether the review of ${where} was written: the period has passed`,
+        );
+      }
+      return "go";
+    }
     // 実行を始めた時刻で比べる。実行の間に投稿を入れても、その実行の結果は書かない。
     if (review.startedAt.getTime() < enabledAt.getTime()) {
       settle(review, postId, "skipped", "before_enabled");
       return "go";
     }
-    if (now.getTime() - review.finishedAt.getTime() > REVIEW_POST_WINDOW_MS) {
-      settle(review, postId, "skipped", "window_expired");
+    if (expired) {
+      // 未送信のレビューを待つ間に過ぎたときは、そう伝える。
+      settle(
+        review,
+        postId,
+        "skipped",
+        review.post?.state === "waiting_pending_review"
+          ? "waiting_expired"
+          : "window_expired",
+      );
       return "go";
     }
     // 読むだけのレビューが、作業のフォルダの外を読んだか、確かめられなければ、下書きでも書かない。
@@ -454,18 +573,68 @@ export function createPostPullRequestReviews(deps: {
         return "go";
       }
     }
+    const item = deps.workItems.findById(review.workItemId);
+    const productId = item?.effectiveProductId ?? null;
+
+    // あなたの未送信のレビューが PR にあれば、GitHub は、レビューを書かせない。呼ばずに待つ。
+    // 待つだけの回は、ワークフローも、差分も、秘密の値の走査も、読まない。軽い問い合わせの後に、すぐ待つ。
+    const own = await deps.reviews.readViewerReviews(review.pullRequestId);
+    if (!own.ok) {
+      deps.log(
+        `Skipped the review of ${where} for now: could not read the reviews (${own.failure})`,
+      );
+      return nextAfterReadFailure(own.failure);
+    }
+    const pending = (own.value?.reviews ?? []).filter(
+      (candidate) => candidate.state === "PENDING",
+    );
+    if (pending.length > 0) {
+      // 待つ間も、PR が閉じられたかなどは、確かめる。
+      const waiting = await check(review, productId);
+      if (waiting.kind === "next") return waiting.next;
+      if (waiting.kind === "skip") {
+        settle(review, postId, "skipped", waiting.reason);
+        return "go";
+      }
+      deps.store.settle(
+        { reviewId: review.reviewId, postId },
+        {
+          state: "waiting_pending_review",
+          // 待たせているのが、ファクトリーが前に書いた下書きなら、そう伝える。
+          reason: pending.some((candidate) =>
+            isFactoryReviewBody(candidate.body),
+          )
+            ? "factory_draft"
+            : null,
+        },
+        deps.clock.now(),
+      );
+      if (!loggedWaits.has(review.reviewId)) {
+        loggedWaits.add(review.reviewId);
+        deps.log(
+          `Waiting to post the review of ${where}: a pending review of the user exists on the pull request`,
+        );
+      }
+      return "go";
+    }
+
     const rendered = render(review);
     if (rendered === "url") {
       settle(review, postId, "held", "url");
       return "go";
     }
-    const held = await gate(rendered);
+    const held = await gate(rendered, `${review.reviewId}:${review.headSha}`);
+    // 秘密の値の走査を終えられなかったときは、止めない。間を空けて、走査し直す。
+    if (held === "leak_scan_failed") {
+      deps.log(
+        `Skipped the review of ${where} for now: the scan of secret values did not finish`,
+      );
+      return "later";
+    }
     if (held !== undefined) {
       settle(review, postId, "held", held);
       return "go";
     }
-    const item = deps.workItems.findById(review.workItemId);
-    const productId = item?.effectiveProductId ?? null;
     const checked = await check(review, productId);
     if (checked.kind === "next") return checked.next;
     if (checked.kind === "skip") {
@@ -521,29 +690,6 @@ export function createPostPullRequestReviews(deps: {
       diff = read.value;
     }
 
-    // あなたの未送信のレビューが PR にあれば、GitHub は、レビューを書かせない。呼ばずに待つ。
-    const own = await deps.reviews.readViewerReviews(review.pullRequestId);
-    if (!own.ok) {
-      deps.log(
-        `Skipped the review of ${where} for now: could not read the reviews (${own.failure})`,
-      );
-      return nextAfterReadFailure(own.failure);
-    }
-    if (own.value?.reviews.some((candidate) => candidate.state === "PENDING")) {
-      deps.store.settle(
-        { reviewId: review.reviewId, postId },
-        { state: "waiting_pending_review", reason: null },
-        deps.clock.now(),
-      );
-      if (!loggedWaits.has(review.reviewId)) {
-        loggedWaits.add(review.reviewId);
-        deps.log(
-          `Waiting to post the review of ${where}: a pending review of the user exists on the pull request`,
-        );
-      }
-      return "go";
-    }
-
     // 書く直前の確かめ。設定が切れていないか。書く数の上限。間を空けて、PR を読み直す。
     const settings = deps.settings.get();
     if (!settings.pullRequestReview || !settings.pullRequestReviewPosting) {
@@ -572,8 +718,19 @@ export function createPostPullRequestReviews(deps: {
       login: snapshot.authorLogin,
       isViewer: authorIsViewer,
     });
+    // 最後まで終えた(コードを動かすつもりが、動かさずに終えたのではない)、決まった形の報告で、指摘がないときだけ、指摘がないと言う。
     const clean =
-      !report.unstructured && !report.truncated && report.findings.length === 0;
+      report.outcome === "reviewed" &&
+      !report.unstructured &&
+      !report.truncated &&
+      report.findings.length === 0;
+    // 成功のステータスは、自分の同じリポジトリの PR だけに付ける。確かめていないことが残るレビューには、付けない。
+    const statusEligible =
+      clean &&
+      report.unverified.length === 0 &&
+      authorIsViewer &&
+      !snapshot.isCrossRepository &&
+      frameOnly === null;
     const placement =
       frameOnly === null
         ? placeFindings(report.findings, diff)
@@ -626,7 +783,8 @@ export function createPostPullRequestReviews(deps: {
     }
     if (begun.kind !== "ok") return "go";
 
-    // 書く。1回目で、行のコメントか、レビューするコミットを断られたら、本文だけで、1回だけ書き直す。
+    // 書く。1回目で、行のコメントを断られたら、本文だけで、1回だけ書き直す。
+    // レビューするコミットを断られたときは、PR の先頭が、レビューしたコミットから動いたと、読んで確かめたときだけ、コミットを指さずに書き直す。
     round.writes += 1;
     let reason: ReviewPostReason | null = frameOnly;
     let answer: WriteResult<CreatedReview> = await deps.reviews.createReview({
@@ -641,7 +799,7 @@ export function createPostPullRequestReviews(deps: {
     if (!answer.ok) {
       if (answer.outcome === "unresolvable" && comments.length > 0) {
         fallbackOf = "body_only";
-      } else if (answer.outcome === "commit_rejected") {
+      } else if (answer.outcome === "commit_rejected" && moved) {
         fallbackOf = "commit_rejected";
       }
     }
@@ -689,6 +847,7 @@ export function createPostPullRequestReviews(deps: {
     }
     const created = answer.value;
     const draft = created.state === "PENDING";
+    // ステータスを付ける予定は、書いた記録と同じトランザクションで書く。付ける前にサーバーが止まっても、次の回に拾う。
     deps.store.complete(
       postId,
       {
@@ -697,6 +856,8 @@ export function createPostPullRequestReviews(deps: {
         reviewId: created.databaseId,
         nodeId: created.nodeId,
         url: trustedReviewUrl(created.url, review.repository),
+        statusDue: statusEligible && !draft,
+        supersedesStatus: !clean,
       },
       at,
     );
@@ -714,36 +875,14 @@ export function createPostPullRequestReviews(deps: {
     } else {
       deps.store.recordComments(postId, []);
     }
-    // 指摘がなく、すぐ送ったレビューにだけ、成功のステータスを付ける。付けられなくても、投稿は失敗にしない。
-    if (clean && frameOnly === null && !draft) {
-      round.writes += 1;
-      await deps.pause(WRITE_PAUSE_MS);
-      const status = await deps.reviews.setSuccessStatus({
-        repository: review.repository,
-        sha: review.headSha,
-        context: REVIEW_STATUS_CONTEXT,
-        description: statusDescription(review.headSha),
-      });
-      deps.store.recordStatus(postId, status.ok ? "success" : "failed");
-      if (!status.ok) {
-        deps.log(
-          `Could not set the status of the review of ${where} (${status.outcome})`,
-        );
-        if (status.outcome === "rate_limited") return "backoff";
-      }
-    }
-    return "go";
+    // ステータスを付ける。付けられなくても、投稿は失敗にしない。
+    return settleStatuses(round);
   }
 
   return async () => {
     const settings = deps.settings.get();
-    // 「PR のレビュー」が切れている間も、投稿は何もしない。切れたことを見つけたら、入った時刻を忘れる。
-    if (!settings.pullRequestReview || !settings.pullRequestReviewPosting) {
-      deps.store.disable();
-      return;
-    }
     const now = deps.clock.now();
-    if (now.getTime() < backoffUntilMs) return;
+    // 書き込みの途中で止まった印は、投稿が切れている間も、結果が分からないものにする。
     const abandoned = deps.store.abandonStale(
       now.getTime() - STALE_REVIEW_POSTING_MS,
       now,
@@ -753,6 +892,15 @@ export function createPostPullRequestReviews(deps: {
         `Marked ${abandoned} review post(s) as unknown: the server stopped before it wrote the result`,
       );
     }
+    // 「PR のレビュー」が切れている間も、投稿は何もしない。切れたことを見つけたら、入った時刻を忘れる。
+    if (!settings.pullRequestReview || !settings.pullRequestReviewPosting) {
+      deps.store.disable();
+      return;
+    }
+    if (now.getTime() < backoffUntilMs) return;
+    const backoff = () => {
+      backoffUntilMs = deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS;
+    };
     // 行のコメントを読み戻せなかった投稿を、先に読み直す。この回に書いた投稿を、続けて読み直さないため。
     for (const unread of deps.store.listUnreadComments()) {
       const next = await readBackComments(
@@ -762,16 +910,27 @@ export function createPostPullRequestReviews(deps: {
         unread.githubReviewId,
       ).catch((): Next => "later");
       if (next === "backoff") {
-        backoffUntilMs = deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS;
+        backoff();
         return;
       }
+    }
+    const round: Round = { writes: 0 };
+    // 付ける予定のステータスと、書いた下書きの行き先を、先に片づける。
+    const statuses = await settleStatuses(round).catch((): Next => "later");
+    if (statuses === "backoff") {
+      backoff();
+      return;
+    }
+    const drafts = await watchDrafts(now).catch((): Next => "later");
+    if (drafts === "backoff") {
+      backoff();
+      return;
     }
 
     const enabledAt = deps.store.enabledAt(now);
     const reviews = deps.store.listPostable((reviewId) => {
       deps.log(`Left out the review ${reviewId}: a stored row is not valid`);
     });
-    const round: Round = { writes: 0 };
     for (const review of reviews) {
       const hold = retries.get(review.reviewId);
       if (hold !== undefined && deps.clock.now().getTime() < hold.untilMs) {
@@ -786,9 +945,7 @@ export function createPostPullRequestReviews(deps: {
       });
       if (next === "later") retryLater(review.reviewId);
       else retries.delete(review.reviewId);
-      if (next === "backoff") {
-        backoffUntilMs = deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS;
-      }
+      if (next === "backoff") backoff();
       if (next === "backoff" || next === "full") return;
     }
   };

@@ -908,3 +908,238 @@ describe("purging a work item", () => {
     ]).toEqual([[["post-2"]], [["PRRC_2"]]]);
   });
 });
+
+// 書いた(送った)投稿を、項目ごとに作る。
+function posted(suffix: string, options: { statusDue?: boolean } = {}) {
+  addReview(suffix);
+  store.begin(target(suffix), NOW);
+  store.complete(
+    `post-${suffix}`,
+    {
+      draft: false,
+      reason: null,
+      reviewId: Number(suffix) + 70,
+      nodeId: `PRR_${suffix}`,
+      url: null,
+      statusDue: options.statusDue ?? false,
+    },
+    NOW,
+  );
+}
+
+function sameCommit(suffix: string) {
+  db.run(
+    sql`UPDATE pull_request_reviews SET github_node_id = 'PR_1' WHERE id = ${`review-${suffix}`}`,
+  );
+}
+
+function supersede(suffix: string, reviewId: number) {
+  addReview(suffix);
+  sameCommit(suffix);
+  store.begin(target(suffix), NOW);
+  store.complete(
+    `post-${suffix}`,
+    {
+      draft: false,
+      reason: null,
+      reviewId,
+      nodeId: `PRR_${suffix}`,
+      url: null,
+      supersedesStatus: true,
+    },
+    LATER,
+  );
+}
+
+describe("the status that is due", () => {
+  test("is listed for a post that was written with a status due", () => {
+    posted("1", { statusDue: true });
+
+    expect(store.listStatusDue()).toEqual([
+      { postId: "post-1", repository: "acme/blog", sha: HEAD, kind: "success" },
+    ]);
+  });
+
+  test("is not listed for a post without it", () => {
+    posted("1");
+
+    expect(store.listStatusDue()).toEqual([]);
+  });
+
+  test("is shown as no status until it is set", () => {
+    posted("1", { statusDue: true });
+
+    expect(
+      store.listByWorkItem("item-1").get("run-1")?.post?.status,
+    ).toBeNull();
+  });
+
+  test("is cleared by recording the status", () => {
+    posted("1", { statusDue: true });
+
+    store.recordStatus("post-1", "success");
+
+    expect(store.listStatusDue()).toEqual([]);
+  });
+
+  test("lists the earlier success as pending after a later post of the same commit that supersedes it", () => {
+    posted("1", { statusDue: true });
+    store.recordStatus("post-1", "success");
+
+    supersede("2", 72);
+
+    expect(store.listStatusDue()).toEqual([
+      { postId: "post-1", repository: "acme/blog", sha: HEAD, kind: "pending" },
+    ]);
+  });
+
+  test("still shows the earlier success while the overwrite is due", () => {
+    posted("1", { statusDue: true });
+    store.recordStatus("post-1", "success");
+
+    supersede("2", 72);
+
+    expect(store.listByWorkItem("item-1").get("run-1")?.post?.status).toBe(
+      "success",
+    );
+  });
+
+  test("does not touch a success on another commit", () => {
+    posted("1", { statusDue: true });
+    store.recordStatus("post-1", "success");
+    addReview("2");
+    sameCommit("2");
+    db.run(
+      sql`UPDATE pull_request_reviews SET head_sha = ${"b".repeat(40)} WHERE id = 'review-2'`,
+    );
+    store.begin(target("2"), NOW);
+
+    store.complete(
+      "post-2",
+      {
+        draft: false,
+        reason: null,
+        reviewId: 72,
+        nodeId: "PRR_2",
+        url: null,
+        supersedesStatus: true,
+      },
+      LATER,
+    );
+
+    expect(store.listStatusDue()).toEqual([]);
+  });
+
+  test("reads a pending status", () => {
+    posted("1");
+    store.recordStatus("post-1", "pending");
+
+    expect(store.listByWorkItem("item-1").get("run-1")?.post?.status).toBe(
+      "pending",
+    );
+  });
+});
+
+describe("the drafts that are watched", () => {
+  function drafted(suffix = "1") {
+    addReview(suffix);
+    store.begin(target(suffix), NOW);
+    store.complete(
+      `post-${suffix}`,
+      {
+        draft: true,
+        reason: null,
+        reviewId: 77,
+        nodeId: `PRR_${suffix}`,
+        url: null,
+      },
+      NOW,
+    );
+  }
+
+  test("lists a draft that was written after the time", () => {
+    drafted();
+
+    expect(store.listDrafts(NOW.getTime() - 1000)).toEqual([
+      {
+        postId: "post-1",
+        pullRequestId: "PR_1",
+        repository: "acme/blog",
+        number: 1,
+        githubNodeId: "PRR_1",
+      },
+    ]);
+  });
+
+  test("leaves out a draft that was written before the time", () => {
+    drafted();
+
+    expect(store.listDrafts(LATER.getTime())).toEqual([]);
+  });
+
+  test("leaves out a review that was sent", () => {
+    posted("1");
+
+    expect(store.listDrafts(0)).toEqual([]);
+  });
+
+  test("marks a draft that the user sent as posted", () => {
+    drafted();
+
+    store.markDraftSubmitted("post-1", LATER);
+
+    expect([postRow()?.[0], postRow()?.[3]]).toEqual(["posted", 0]);
+  });
+
+  test("marks a draft that the user threw away as discarded", () => {
+    drafted();
+
+    store.markDraftDiscarded("post-1", LATER);
+
+    expect(postRow()?.[0]).toBe("discarded");
+  });
+
+  test("throws for a post that is not a draft", () => {
+    posted("1");
+
+    expect(() => store.markDraftSubmitted("post-1", LATER)).toThrow(
+      "No review post to write the result of: post-1",
+    );
+  });
+});
+
+describe("expireUnknown", () => {
+  test("keeps the state and changes the reason", () => {
+    addReview();
+    store.begin(target(), NOW);
+    store.fail("post-1", "unknown_outcome", NOW);
+
+    store.expireUnknown("post-1", LATER);
+
+    expect([postRow()?.[0], postRow()?.[1]]).toEqual([
+      "unknown",
+      "unknown_expired",
+    ]);
+  });
+
+  test("throws when the post is not unknown", () => {
+    addReview();
+    store.begin(target(), NOW);
+
+    expect(() => store.expireUnknown("post-1", LATER)).toThrow();
+  });
+});
+
+describe("settle for a draft of the factory", () => {
+  test("writes the reason of waiting", () => {
+    addReview();
+
+    store.settle(
+      target(),
+      { state: "waiting_pending_review", reason: "factory_draft" },
+      NOW,
+    );
+
+    expect(postRow()?.[1]).toBe("factory_draft");
+  });
+});

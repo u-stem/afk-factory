@@ -90,6 +90,7 @@ import type {
   RepositoryFieldError,
 } from "@/server/domain/repository";
 import { isFullName } from "@/server/domain/repository-name";
+import { isFinalReviewPost } from "@/server/domain/review-post";
 import { CLOSE_REASONS } from "@/server/domain/run";
 import type { UsageWindow } from "@/server/domain/usage-window";
 import type { FieldError } from "@/server/domain/validation";
@@ -739,6 +740,8 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
             state: post.state,
             reason: post.reason,
             attempts: post.attempts,
+            // もう試されないか。画面が、「もう試しません。やり直す」と伝える。
+            final: isFinalReviewPost(post),
             url: post.url,
             draft: post.draft,
             status: post.status,

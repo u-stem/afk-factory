@@ -34,14 +34,27 @@ import {
   runCommandResult,
 } from "@/server/infrastructure/process/spawn-command";
 
+/** ログインしているユーザーのログイン名を読む GraphQL の問い合わせ。 */
+export const VIEWER_LOGIN_QUERY = "query { viewer { login } }";
+
 /**
  * ログインしているユーザーが、PR に書いたレビューを読む GraphQL の問い合わせ。
  *
- * 新しい側の100件を読む。未送信のレビューは、書いた本人にしか見えない。本文は、ファクトリーの印を探すために読む。
- * ID は、問い合わせの文に埋め込まず、変数に渡す。
+ * レビューを、書いた人(`author`)で絞って、新しい側の100件を読む。絞らないと、ほかの人のレビューが100件を占めたときに、自分のレビューを読み落とす。
+ * 絞ったレビューの総数(`totalCount`)で、すべて読めたかを決める。未送信のレビューは、書いた本人にしか見えない。本文は、ファクトリーの印を探すために読む。
+ * ID とログイン名は、問い合わせの文に埋め込まず、変数に渡す。ログイン名は、先に読む(`VIEWER_LOGIN_QUERY`)。
  */
 export const VIEWER_REVIEWS_QUERY =
-  "query($id: ID!) { viewer { login } node(id: $id) { __typename ... on PullRequest { reviews(last: 100) { totalCount nodes { id databaseId state body url author { login } } } } } }";
+  "query($id: ID!, $login: String!) { node(id: $id) { __typename ... on PullRequest { reviews(author: $login, last: 100) { totalCount nodes { id databaseId state body url author { login } } } } } }";
+
+// ログイン名の形。変数に渡す前に確かめる。
+const LOGIN_SHAPE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+
+const viewerLoginSchema = z.object({
+  data: z.object({
+    viewer: z.object({ login: z.string().regex(LOGIN_SHAPE) }),
+  }),
+});
 
 // 1ページに読む件数。GitHub の上限である。
 const PAGE_SIZE = 100;
@@ -56,10 +69,7 @@ const MAX_COMMENTS = 20;
 const STATUS_DESCRIPTION_MAX_LENGTH = 140;
 
 const viewerReviewsSchema = z.object({
-  data: z.object({
-    viewer: z.object({ login: z.string().min(1) }),
-    node: z.unknown(),
-  }),
+  data: z.object({ node: z.unknown() }),
 });
 
 const pullRequestNodeSchema = z.object({
@@ -110,7 +120,9 @@ const NEVER_SENT = /^error connecting to |connection refused|no such host/m;
 
 // 422 の答えの文。GitHub の答えの本文(標準出力)と、gh の文(標準エラー)の両方から探す。
 const PENDING_REVIEW_TEXT = /one pending review/i;
-const UNRESOLVABLE_TEXT = /could not be resolved/i;
+// 行のコメントの、ファイルか行が、差分にない。測った文は、"Path could not be resolved" と "Line could not be resolved"。
+const UNRESOLVABLE_TEXT = /could not be resolved|part of the diff/i;
+// コミットを断られた。行の文より先に見る。コミットの文に、行の文が含まれることがあるため。
 const COMMIT_TEXT = /commit_id|commit sha|not part of the pull request/i;
 
 function writeFailure(outcome: WriteFailure): WriteResult<never> {
@@ -120,8 +132,8 @@ function writeFailure(outcome: WriteFailure): WriteResult<never> {
 // 422 の答えを、理由に分ける。GitHub は、行のコメントが1つでも解決できないと、レビュー全体を 422 で断る。
 function unprocessable(text: string): WriteFailure {
   if (PENDING_REVIEW_TEXT.test(text)) return "pending_exists";
-  if (UNRESOLVABLE_TEXT.test(text)) return "unresolvable";
-  return COMMIT_TEXT.test(text) ? "commit_rejected" : "rejected";
+  if (COMMIT_TEXT.test(text)) return "commit_rejected";
+  return UNRESOLVABLE_TEXT.test(text) ? "unresolvable" : "rejected";
 }
 
 /**
@@ -251,6 +263,18 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
       if (!NODE_ID.test(pullRequestId)) {
         return { ok: false, failure: "gh_unexpected" };
       }
+      // 先に、ログイン名を読む。レビューを、ログイン名で絞って読むため。
+      const first = await run([
+        "api",
+        "graphql",
+        "-f",
+        `query=${VIEWER_LOGIN_QUERY}`,
+      ]);
+      const loginAnswer = judgeGraphql(first.result, first.envToken);
+      if (!loginAnswer.ok) return loginAnswer;
+      const viewer = viewerLoginSchema.safeParse(loginAnswer.body);
+      if (!viewer.success) return { ok: false, failure: "gh_unexpected" };
+      const login = viewer.data.data.viewer.login.toLowerCase();
       const { result, envToken } = await run([
         "api",
         "graphql",
@@ -258,6 +282,8 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
         `query=${VIEWER_REVIEWS_QUERY}`,
         "-f",
         `id=${pullRequestId}`,
+        "-f",
+        `login=${viewer.data.data.viewer.login}`,
       ]);
       const answer = judgeGraphql(result, envToken);
       if (!answer.ok) return answer;
@@ -266,8 +292,8 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
       const node = pullRequestNodeSchema.safeParse(parsed.data.data.node);
       // 消えた PR は、`NOT_FOUND` の誤りと null で返る。読めないものとして null で答える。
       if (!node.success) return { ok: true, value: null };
-      const login = parsed.data.data.viewer.login.toLowerCase();
       const { nodes, totalCount } = node.data.reviews;
+      // 絞って読んでいるが、念のため、書いた人も確かめる。
       const reviews = nodes.flatMap((review) =>
         review !== null && review.author?.login.toLowerCase() === login
           ? [
@@ -398,8 +424,8 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
       return { ok: true, value: nodeIds };
     },
 
-    setSuccessStatus(input) {
-      const { repository, sha, context, description } = input;
+    setStatus(input) {
+      const { repository, sha, context, description, state } = input;
       const valid =
         isFullName(repository) &&
         SHA.test(sha) &&
@@ -408,7 +434,7 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
       if (!valid) return Promise.resolve(writeFailure("rejected"));
       return write(
         `repos/${repository}/statuses/${sha}`,
-        { state: "success", context, description },
+        { state, context, description },
         (response) =>
           statusSchema.safeParse(response).success ? null : undefined,
       );

@@ -43,7 +43,7 @@ const STATE_QUERY =
 
 // PR 1つの今の姿。着手の準備と、コードを動かす前に読み直す。書いた人は、ユーザーだけが ID を持つ。
 // ラベルと、ラベルを付けた出来事は、コードを動かす前に、ログインしているユーザーが付けたラベルが今も付いているかを確かめるために読む。
-const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid lastEditedAt editor { __typename ... on Node { id } } author { __typename login ... on Node { id } } repository { id } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } } } }`;
+const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid lastEditedAt editor { __typename ... on Node { id } } author { __typename login ... on Node { id } } repository { id nameWithOwner } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } } } }`;
 
 // 1回の問い合わせで引く ID の数。GitHub の `nodes` の上限(100)より小さく、余裕を持たせる。
 const STATE_CHUNK = 50;
@@ -146,7 +146,10 @@ const snapshotNodeSchema = z.object({
   lastEditedAt: z.string().nullable(),
   editor: actorSchema,
   author: authorSchema,
-  repository: z.object({ id: z.string().min(1) }),
+  repository: z.object({
+    id: z.string().min(1),
+    nameWithOwner: z.string().min(1),
+  }),
   labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
   timelineItems: z.object({ nodes: z.array(labeledEventSchema) }),
 });
@@ -378,6 +381,7 @@ export function createGhReviewPullRequests(options: {
           isCrossRepository: node.data.isCrossRepository,
           headSha: node.data.headRefOid,
           repositoryId: node.data.repository.id,
+          repositoryName: node.data.repository.nameWithOwner,
           // 編集した人が、ユーザーでないか、消えたときも、ログインしているユーザー以外として数える。
           bodyEditedByOther:
             node.data.lastEditedAt !== null &&

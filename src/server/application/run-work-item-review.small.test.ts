@@ -149,6 +149,7 @@ const OWN: PullRequestSnapshot = {
   isCrossRepository: false,
   headSha: HEAD,
   repositoryId: REPOSITORY_ID,
+  repositoryName: "acme/blog",
   bodyEditedByOther: false,
   labels: ["afk-agent"],
   events: [

@@ -6,6 +6,8 @@ import {
   composeFindingComment,
   composeReviewBody,
   hasReviewMarker,
+  isFactoryReviewBody,
+  isFinalReviewPost,
   isReviewPostReason,
   isReviewPostState,
   judgePostMode,
@@ -13,8 +15,10 @@ import {
   MAX_REVIEW_POST_ATTEMPTS,
   mentionLine,
   patchLines,
+  pendingStatusDescription,
   placeFindings,
   REVIEW_BODY_MAX_LENGTH,
+  REVIEW_DRAFT_WATCH_MS,
   REVIEW_POST_RETRY_DELAY_MS,
   type ReviewBodyInput,
   reviewMarker,
@@ -37,6 +41,7 @@ describe("isReviewPostState", () => {
     "skipped",
     "failed",
     "unknown",
+    "discarded",
   ])("accepts %s", (state) => {
     expect(isReviewPostState(state)).toBe(true);
   });
@@ -59,6 +64,10 @@ describe("isReviewPostReason", () => {
     "label_not_yours",
     "rate_limited",
     "unknown_outcome",
+    "unknown_expired",
+    "factory_draft",
+    "repository_renamed",
+    "waiting_expired",
   ])("accepts %s", (reason) => {
     expect(isReviewPostReason(reason)).toBe(true);
   });
@@ -118,12 +127,25 @@ describe("canTryReviewPost", () => {
     ).toBe(true);
   });
 
-  test.each(["posting", "posted", "posted_draft", "held", "skipped"] as const)(
-    "does not try a review in the state %s",
-    (state) => {
-      expect(canTryReviewPost(post({ state, reason: null }), NOW)).toBe(false);
-    },
-  );
+  test("does not try an unknown outcome that was given up", () => {
+    expect(
+      canTryReviewPost(
+        post({ state: "unknown", reason: "unknown_expired", updatedAt: NOW }),
+        NOW,
+      ),
+    ).toBe(false);
+  });
+
+  test.each([
+    "posting",
+    "posted",
+    "posted_draft",
+    "held",
+    "skipped",
+    "discarded",
+  ] as const)("does not try a review in the state %s", (state) => {
+    expect(canTryReviewPost(post({ state, reason: null }), NOW)).toBe(false);
+  });
 });
 
 describe("the marker", () => {
@@ -397,10 +419,22 @@ describe("composeReviewBody", () => {
     expect(composeReviewBody(bodyInput())).not.toContain("指摘はありません。");
   });
 
-  test("writes the reason of not running the code before the summary", () => {
-    const body = composeReviewBody(bodyInput({ stopReason: "> Not safe." }));
+  test("says that the review stopped and quotes the reason of the agent", () => {
+    const body = composeReviewBody(
+      bodyInput({ stopReason: "> Not safe.\n> Second" }),
+    );
 
-    expect(body).toContain("コードを動かさなかった理由:\n> Not safe.");
+    expect(body).toContain(
+      "動かさずに終えました。理由(エージェントが書いた文):\n> Not safe.\n> Second",
+    );
+  });
+
+  test("does not say that there is no finding for a review that stopped", () => {
+    const body = composeReviewBody(
+      bodyInput({ stopReason: "Not safe.", clean: false }),
+    );
+
+    expect(body).not.toContain("指摘はありません。");
   });
 
   test("tells the number of the findings that are inline", () => {
@@ -501,5 +535,65 @@ describe("trustedReviewUrl", () => {
         "acme",
       ),
     ).toBeNull();
+  });
+});
+
+describe("isFinalReviewPost", () => {
+  test("is final for a refusal that used up the attempts", () => {
+    expect(
+      isFinalReviewPost(post({ attempts: MAX_REVIEW_POST_ATTEMPTS })),
+    ).toBe(true);
+  });
+
+  test("is not final for a refusal with attempts left", () => {
+    expect(isFinalReviewPost(post({ attempts: 1 }))).toBe(false);
+  });
+
+  test("is not final for a rate limit, whatever the attempts", () => {
+    expect(
+      isFinalReviewPost(
+        post({ reason: "rate_limited", attempts: MAX_REVIEW_POST_ATTEMPTS }),
+      ),
+    ).toBe(false);
+  });
+
+  test("is final for an unknown outcome that was given up", () => {
+    expect(
+      isFinalReviewPost(post({ state: "unknown", reason: "unknown_expired" })),
+    ).toBe(true);
+  });
+
+  test("is not final for an unknown outcome that is still checked", () => {
+    expect(
+      isFinalReviewPost(post({ state: "unknown", reason: "unknown_outcome" })),
+    ).toBe(false);
+  });
+
+  test("is not final for a review that was posted", () => {
+    expect(isFinalReviewPost(post({ state: "posted", reason: null }))).toBe(
+      false,
+    );
+  });
+});
+
+describe("isFactoryReviewBody", () => {
+  test("knows a body with the marker of any post", () => {
+    expect(isFactoryReviewBody(`text\n${reviewMarker("another")}`)).toBe(true);
+  });
+
+  test("does not take a body of a person", () => {
+    expect(isFactoryReviewBody("Looks good to me")).toBe(false);
+  });
+});
+
+describe("pendingStatusDescription", () => {
+  test("says that there are findings, with the short commit", () => {
+    expect(pendingStatusDescription(SHA)).toBe("指摘があります (a1b2c3d)");
+  });
+});
+
+describe("REVIEW_DRAFT_WATCH_MS", () => {
+  test("is thirty days", () => {
+    expect(REVIEW_DRAFT_WATCH_MS).toBe(30 * 24 * 60 * 60 * 1000);
   });
 });

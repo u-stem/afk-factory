@@ -4376,6 +4376,45 @@ describe("GET /api/work-items/:id/runs", () => {
       });
     });
 
+    test("says that a refusal that used up its attempts is final", async () => {
+      const body = await reviewPostOf({
+        post: { ...POST, state: "failed", reason: "rejected", attempts: 3 },
+        mode: "read_only",
+        reads: READS,
+        enabled: true,
+      });
+
+      expect(body).toMatchObject({
+        items: [{ reviewPost: { post: { state: "failed", final: true } } }],
+      });
+    });
+
+    test("says that a refusal with attempts left is not final", async () => {
+      const body = await reviewPostOf({
+        post: { ...POST, state: "failed", reason: "rejected", attempts: 1 },
+        mode: "read_only",
+        reads: READS,
+        enabled: true,
+      });
+
+      expect(body).toMatchObject({
+        items: [{ reviewPost: { post: { final: false } } }],
+      });
+    });
+
+    test("says that the reads could not be confirmed", async () => {
+      const body = await reviewPostOf({
+        post: null,
+        mode: "read_only",
+        reads: { ...READS, reads: 0 },
+        enabled: true,
+      });
+
+      expect(body).toMatchObject({
+        items: [{ reviewPost: { readsCheck: "unconfirmed" } }],
+      });
+    });
+
     test("says that the reads went outside of the worktree", async () => {
       const body = await reviewPostOf({
         post: null,

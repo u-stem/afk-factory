@@ -11,22 +11,37 @@ export const REVIEW_POST_LABEL = "投稿";
 /** 結果の事実の欄で、エージェントが読んだ場所の行の名前。 */
 export const REVIEW_READS_LABEL = "読んだ場所";
 
-// 状態ごとの、最初の文。理由が要る状態は、理由ごとの文を、`reasonSentence` が決める。
+// 状態ごとの、最初の文。理由が要る状態は、理由ごとの文が決める。
 const STATE_SENTENCES: Readonly<
   Record<
-    Exclude<ReviewPostRecord["state"], "held" | "skipped" | "failed">,
+    Exclude<
+      ReviewPostRecord["state"],
+      "held" | "skipped" | "failed" | "unknown" | "waiting_pending_review"
+    >,
     string
   >
 > = {
-  waiting_pending_review:
-    "待っています。GitHub にある、あなたの未送信のレビューを、送るか捨ててください。そのあとで、書きます。",
   posting: "GitHub に書いています。",
   posted: "GitHub に送りました。",
   posted_draft:
     "未送信の下書きとして、GitHub に書きました。GitHub で読んで、送ってください。",
-  unknown:
-    "書けたか分かりません。次の回に、GitHub を読んで確かめます。確かめられなければ、このまま残ります。",
+  discarded:
+    "下書きとして書きましたが、GitHub で捨てられました。もう書きません。「やり直す」で、レビューをもう一度行います。",
 };
+
+// 待っているときの文。待たせているのが、ファクトリーが前に書いた下書きかで、分ける。
+function waitingSentence(post: ReviewPostRecord): string {
+  return post.reason === "factory_draft"
+    ? "待っています。ファクトリーが前に書いた下書きが、GitHub に残っています。GitHub で送るか捨ててください。そのあとで、書きます。"
+    : "待っています。GitHub にある、あなたの未送信のレビューを、送るか捨ててください。そのあとで、書きます。";
+}
+
+// 書けたか分からないときの文。期間を過ぎて、もう確かめないときは、そう伝える。
+function unknownSentence(post: ReviewPostRecord): string {
+  return post.reason === "unknown_expired"
+    ? "書けたか分かりません。3日を過ぎたので、もう確かめません。GitHub で確かめてください。「やり直す」で、レビューをもう一度行います。同じ版に、もう1つレビューが載ります。"
+    : "書けたか分かりません。次の回に、GitHub を読んで確かめます。確かめられなければ、このまま残ります。";
+}
 
 // 止めた理由ごとの文。
 const HELD_SENTENCES: Readonly<Record<string, string>> = {
@@ -46,6 +61,10 @@ const SKIPPED_SENTENCES: Readonly<Record<string, string>> = {
     "投稿しませんでした。このレビューが終わった後に、「レビューの投稿」を入れたためです。",
   window_expired:
     "投稿しませんでした。レビューが終わってから、3日を過ぎました。",
+  waiting_expired:
+    "投稿しませんでした。あなたの未送信のレビューを待つ間に、レビューが終わってから3日を過ぎました。",
+  repository_renamed:
+    "投稿しませんでした。リポジトリの名前が、記録した名前と違います。名前が変わったか、作り直されました。",
   repository_unregistered:
     "投稿しませんでした。リポジトリが、プロダクトに登録されていません。",
   pull_request_closed: "投稿しませんでした。PR が閉じられました。",
@@ -72,7 +91,9 @@ const POSTED_NOTES: Readonly<Record<string, string>> = {
 function failedSentence(post: ReviewPostRecord): string {
   return post.reason === "rate_limited"
     ? "書けませんでした。GitHub の回数の上限に当たりました。間を空けて、試し直します。"
-    : `書けませんでした。GitHub が断りました。${post.attempts} 回試しました。数回まで、間を空けて試し直します。`;
+    : post.final
+      ? `書けませんでした。GitHub が断りました。${post.attempts} 回試したので、もう試しません。「やり直す」で、レビューをもう一度行います。`
+      : `書けませんでした。GitHub が断りました。${post.attempts} 回試しました。数回まで、間を空けて試し直します。`;
 }
 
 /**
@@ -109,6 +130,10 @@ export function reviewPostFacts(view: ReviewPostView): {
         return SKIPPED_SENTENCES[post.reason ?? ""] ?? "投稿しませんでした。";
       case "failed":
         return failedSentence(post);
+      case "unknown":
+        return unknownSentence(post);
+      case "waiting_pending_review":
+        return waitingSentence(post);
       default:
         return STATE_SENTENCES[post.state];
     }
@@ -118,6 +143,8 @@ export function reviewPostFacts(view: ReviewPostView): {
     switch (post.status) {
       case "success":
         return "コミットステータスを付けました。";
+      case "pending":
+        return "コミットステータスを、保留に書き換えました。同じ版に、指摘のあるレビューを書いたためです。";
       case "failed":
         return "コミットステータスは、付けられませんでした。";
       case null:

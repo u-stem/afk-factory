@@ -713,7 +713,7 @@ describe("readPullRequest", () => {
             lastEditedAt: null,
             editor: null,
             author: AUTHOR,
-            repository: { id: "R_1" },
+            repository: { id: "R_1", nameWithOwner: "acme/blog" },
             labels: { nodes: [{ name: "afk-agent" }] },
             timelineItems: {
               nodes: [
@@ -750,6 +750,7 @@ describe("readPullRequest", () => {
         isCrossRepository: false,
         headSha: HEAD,
         repositoryId: "R_1",
+        repositoryName: "acme/blog",
         bodyEditedByOther: false,
         labels: ["afk-agent"],
         events: [

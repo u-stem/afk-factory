@@ -23,6 +23,7 @@ function view(
             state: "posted",
             reason: null,
             attempts: 1,
+            final: false,
             url: null,
             draft: false,
             status: null,
@@ -160,6 +161,78 @@ describe("reviewPostFacts", () => {
       ).lines,
     ).toEqual([
       "書けませんでした。GitHub が断りました。2 回試しました。数回まで、間を空けて試し直します。",
+    ]);
+  });
+
+  test("says that it will not try again after the last attempt, and how to run the review again", () => {
+    expect(
+      reviewPostFacts(
+        view({ state: "failed", reason: "rejected", attempts: 3, final: true }),
+      ).lines,
+    ).toEqual([
+      "書けませんでした。GitHub が断りました。3 回試したので、もう試しません。「やり直す」で、レビューをもう一度行います。",
+    ]);
+  });
+
+  test("says that the draft that is in the way is the one of the factory", () => {
+    expect(
+      reviewPostFacts(
+        view({ state: "waiting_pending_review", reason: "factory_draft" }),
+      ).lines,
+    ).toEqual([
+      "待っています。ファクトリーが前に書いた下書きが、GitHub に残っています。GitHub で送るか捨ててください。そのあとで、書きます。",
+    ]);
+  });
+
+  test("says that the draft that is in the way is the one of the user", () => {
+    expect(
+      reviewPostFacts(view({ state: "waiting_pending_review" })).lines,
+    ).toEqual([
+      "待っています。GitHub にある、あなたの未送信のレビューを、送るか捨ててください。そのあとで、書きます。",
+    ]);
+  });
+
+  test("says that a draft was thrown away", () => {
+    expect(reviewPostFacts(view({ state: "discarded" })).lines).toEqual([
+      "下書きとして書きましたが、GitHub で捨てられました。もう書きません。「やり直す」で、レビューをもう一度行います。",
+    ]);
+  });
+
+  test("says that it stopped checking an unknown outcome after the period", () => {
+    expect(
+      reviewPostFacts(view({ state: "unknown", reason: "unknown_expired" }))
+        .lines[0],
+    ).toContain("もう確かめません。");
+  });
+
+  test("says that it checks an unknown outcome in the next round", () => {
+    expect(
+      reviewPostFacts(view({ state: "unknown", reason: "unknown_outcome" }))
+        .lines[0],
+    ).toContain("次の回に、GitHub を読んで確かめます。");
+  });
+
+  test.each([
+    [
+      "waiting_expired",
+      "投稿しませんでした。あなたの未送信のレビューを待つ間に、レビューが終わってから3日を過ぎました。",
+    ],
+    [
+      "repository_renamed",
+      "投稿しませんでした。リポジトリの名前が、記録した名前と違います。名前が変わったか、作り直されました。",
+    ],
+  ] as const)("says why a review was not posted (%s)", (reason, sentence) => {
+    expect(reviewPostFacts(view({ state: "skipped", reason })).lines).toEqual([
+      sentence,
+    ]);
+  });
+
+  test("says that the status was turned into pending", () => {
+    expect(
+      reviewPostFacts(view({ state: "posted", status: "pending" })).lines,
+    ).toEqual([
+      "GitHub に送りました。",
+      "コミットステータスを、保留に書き換えました。同じ版に、指摘のあるレビューを書いたためです。",
     ]);
   });
 
