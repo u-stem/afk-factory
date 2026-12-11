@@ -16,7 +16,10 @@ import type {
   GithubPullRequest,
   UnreadablePullRequest,
 } from "@/server/domain/pull-request-intake";
-import { REVIEW_OPEN_ITEM_LIMIT } from "@/server/domain/pull-request-review";
+import {
+  REVIEW_OPEN_ITEM_LIMIT,
+  type ReviewReport,
+} from "@/server/domain/pull-request-review";
 import {
   type AppDatabase,
   openDatabase,
@@ -25,10 +28,23 @@ import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/d
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { stringifyReviewReport } from "@/server/infrastructure/review-report";
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 // 回を流す時刻。既定は、足すラベル(10時)の5分後。
 const MINUTE_MS = 60_000;
+const REPORT: ReviewReport = {
+  outcome: "reviewed",
+  stopReason: null,
+  summary: "Done.",
+  findings: [],
+  unverified: [],
+  headSha: "a".repeat(40),
+  mode: "read_only",
+  executed: false,
+  unstructured: false,
+  truncated: false,
+};
 const HEAD = "a".repeat(40);
 const ME = { kind: "user", id: "U_me" } as const;
 const OTHER = { kind: "user", id: "U_other" } as const;
@@ -1404,24 +1420,29 @@ describe("the consent of a pull request", () => {
     expect(headsAtLabel()).toEqual([["PR_31", HEAD]]);
   });
 
-  test.each(["in_review", "running", "reported", "done"] as const)(
+  // 2回目の回で、12時に付け直されたラベルを読む。
+  function labeledAgain(): ReturnType<typeof round> {
+    return round(
+      fake({
+        "acme/blog|afk-agent": ok(
+          labeledPullRequests([
+            pullRequest("PR_31", {
+              headSha: "b".repeat(40),
+              events: [labeledEvent("afk-agent", at(12), ME)],
+            }),
+          ]),
+        ),
+      }),
+    );
+  }
+
+  test.each(["in_review", "running", "paused"] as const)(
     "is left alone, and said once, while the review item is %s",
     async (status) => {
       await first();
       db.run(sql`UPDATE work_items SET status = ${status}`);
       now = new Date(at(12).getTime() + 5 * MINUTE_MS);
-      const again = round(
-        fake({
-          "acme/blog|afk-agent": ok(
-            labeledPullRequests([
-              pullRequest("PR_31", {
-                headSha: "b".repeat(40),
-                events: [labeledEvent("afk-agent", at(12), ME)],
-              }),
-            ]),
-          ),
-        }),
-      );
+      const again = labeledAgain();
       logs.length = 0;
 
       await again();
@@ -1429,15 +1450,244 @@ describe("the consent of a pull request", () => {
 
       expect([
         headsAtLabel(),
-        logs.filter((l) => l.includes("consent")),
+        logs.filter((l) => l.includes("Kept the new label")),
       ]).toEqual([
         [["PR_31", HEAD]],
         [
-          "Did not renew the consent of the pull request acme/blog#31: its review item is running, waiting for a reader, done or deleted",
+          "Kept the new label of the pull request acme/blog#31: its review is running, and a re-review starts after it",
         ],
       ]);
     },
   );
+
+  test("writes the time of the label while the review item is running, so that it is not taken again", async () => {
+    await first();
+    db.run(sql`UPDATE work_items SET status = 'running'`);
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+
+    await labeledAgain()();
+
+    expect(
+      db.values(sql`SELECT triggered_at FROM github_pull_requests`),
+    ).toEqual([[at(12).getTime()]]);
+  });
+
+  test("starts a re-review after the review that was running reports", async () => {
+    await first();
+    db.run(sql`UPDATE work_items SET status = 'running'`);
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+    const again = labeledAgain();
+    await again();
+    db.run(sql`UPDATE work_items SET status = 'reported'`);
+    mayStart = 0;
+    logs.length = 0;
+
+    await again();
+
+    expect({
+      status: db.values(sql`SELECT status FROM work_items`),
+      head: headsAtLabel(),
+      trigger: db.values(
+        sql`SELECT rereview_trigger FROM github_pull_requests`,
+      ),
+      mayStart,
+      logs,
+    }).toEqual({
+      status: [["todo"]],
+      head: [["PR_31", "b".repeat(40)]],
+      trigger: [["relabel"]],
+      mayStart: 1,
+      logs: [
+        "Started a re-review of the pull request acme/blog#31: the label was added again while its review was running",
+      ],
+    });
+  });
+
+  test("waits for the post of the finished review when the posting is on", async () => {
+    await first();
+    createSqliteFactorySettingsRepository(db).update({
+      pullRequestReviewPosting: true,
+    });
+    db.run(sql`UPDATE work_items SET status = 'running'`);
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+    const again = labeledAgain();
+    await again();
+    db.run(
+      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd, review_report)
+          SELECT 'run-1', id, 1, 'acme/blog', 'chore/afk-1', 'preparing', 0, 'succeeded', 0, 0, 0, ${stringifyReviewReport(REPORT)} FROM work_items`,
+    );
+    db.run(
+      sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at) VALUES ('review-1', 'run-1', 'PR_31', ${HEAD}, 'me', ${HEAD}, 'read_only', 'label', 'others', 0, 0)`,
+    );
+    db.run(sql`UPDATE work_items SET status = 'reported'`);
+
+    await again();
+
+    expect(db.values(sql`SELECT status FROM work_items`)).toEqual([
+      ["reported"],
+    ]);
+  });
+
+  test("does not start the re-review while the review is still running", async () => {
+    await first();
+    db.run(sql`UPDATE work_items SET status = 'running'`);
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+    const again = labeledAgain();
+    await again();
+
+    await again();
+
+    expect(db.values(sql`SELECT status FROM work_items`)).toEqual([
+      ["running"],
+    ]);
+  });
+
+  test("starts a re-review when the label is applied again to a reported item", async () => {
+    await first();
+    db.run(sql`UPDATE work_items SET status = 'reported'`);
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+    mayStart = 0;
+    logs.length = 0;
+
+    await labeledAgain()();
+
+    expect({
+      status: db.values(sql`SELECT status FROM work_items`),
+      head: headsAtLabel(),
+      trigger: db.values(
+        sql`SELECT rereview_trigger FROM github_pull_requests`,
+      ),
+      reason: db.values(sql`SELECT reason FROM work_item_status_changes`),
+      mayStart,
+      logs,
+    }).toEqual({
+      status: [["todo"]],
+      head: [["PR_31", "b".repeat(40)]],
+      trigger: [["relabel"]],
+      reason: [["rereview"]],
+      mayStart: 1,
+      logs: [
+        "Started a re-review of the pull request acme/blog#31: the label was added again",
+      ],
+    });
+  });
+
+  test("starts a re-review only once for one new label", async () => {
+    await first();
+    db.run(sql`UPDATE work_items SET status = 'reported'`);
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+    const again = labeledAgain();
+    await again();
+    db.run(sql`UPDATE work_items SET status = 'reported'`);
+
+    await again();
+
+    expect(db.values(sql`SELECT status FROM work_items`)).toEqual([
+      ["reported"],
+    ]);
+  });
+
+  test("adds a new item for a pull request whose review item is done", async () => {
+    await first();
+    db.run(sql`UPDATE work_items SET status = 'done'`);
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+    mayStart = 0;
+    logs.length = 0;
+
+    await labeledAgain()();
+
+    expect({
+      items: db.values(sql`SELECT id, status FROM work_items ORDER BY number`),
+      tied: db.values(sql`SELECT work_item_id FROM github_pull_requests`),
+      mayStart,
+      logs,
+    }).toEqual({
+      items: [
+        ["item-1", "done"],
+        ["item-2", "todo"],
+      ],
+      tied: [["item-2"]],
+      mayStart: 1,
+      logs: ["Added the pull request acme/blog#31 as a review item again"],
+    });
+  });
+
+  test("adds a new item for a pull request whose review item is deleted", async () => {
+    await first();
+    db.run(sql`UPDATE work_items SET deleted_at = 1`);
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+
+    await labeledAgain()();
+
+    expect(
+      db.values(sql`SELECT work_item_id FROM github_pull_requests`),
+    ).toEqual([["item-2"]]);
+  });
+
+  test("gives the new item the head of the new label as its consent", async () => {
+    await first();
+    db.run(sql`UPDATE work_items SET status = 'done'`);
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+
+    await labeledAgain()();
+
+    expect(headsAtLabel()).toEqual([["PR_31", "b".repeat(40)]]);
+  });
+
+  test("leaves the new item for a later round while the open review items are at the limit", async () => {
+    await first();
+    db.run(sql`UPDATE work_items SET status = 'done'`);
+    fill(REVIEW_OPEN_ITEM_LIMIT);
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+    logs.length = 0;
+
+    await labeledAgain()();
+
+    expect({
+      tied: db.values(sql`SELECT work_item_id FROM github_pull_requests`),
+      logs,
+    }).toEqual({
+      tied: [["item-1"]],
+      logs: [
+        `Left 1 pull request(s) of acme/blog for a later round: ${REVIEW_OPEN_ITEM_LIMIT} review items from pull requests are not finished`,
+      ],
+    });
+  });
+
+  test("does not add the new item when the product disappeared", async () => {
+    await first();
+    db.run(sql`UPDATE work_items SET status = 'done'`);
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+    logs.length = 0;
+    const products = createSqliteProductRepository(db);
+    // 読んでいる間に、プロダクトが消える。
+    const github: Fake = {
+      ...fake({}),
+      github: {
+        readLabeledPullRequests: async () => {
+          products.markDeleted("p1", CREATED_AT);
+          return ok(
+            labeledPullRequests([
+              pullRequest("PR_31", {
+                headSha: "b".repeat(40),
+                events: [labeledEvent("afk-agent", at(12), ME)],
+              }),
+            ]),
+          );
+        },
+      },
+    };
+
+    await round(github)();
+
+    expect({
+      tied: db.values(sql`SELECT work_item_id FROM github_pull_requests`),
+      logs,
+    }).toEqual({
+      tied: [["item-1"]],
+      logs: ["Skipped the pull request acme/blog#31: could not place it"],
+    });
+  });
 
   test.each(["todo", "on_hold", "failed", "canceled"] as const)(
     "is renewed while the review item is %s",
@@ -1462,27 +1712,6 @@ describe("the consent of a pull request", () => {
       expect(headsAtLabel()).toEqual([["PR_31", "b".repeat(40)]]);
     },
   );
-
-  test("is not renewed for a deleted review item", async () => {
-    await first();
-    db.run(sql`UPDATE work_items SET deleted_at = 1`);
-    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
-
-    await round(
-      fake({
-        "acme/blog|afk-agent": ok(
-          labeledPullRequests([
-            pullRequest("PR_31", {
-              headSha: "b".repeat(40),
-              events: [labeledEvent("afk-agent", at(12), ME)],
-            }),
-          ]),
-        ),
-      }),
-    )();
-
-    expect(headsAtLabel()).toEqual([["PR_31", HEAD]]);
-  });
 });
 
 describe("the log of an unreadable repository with two labels", () => {

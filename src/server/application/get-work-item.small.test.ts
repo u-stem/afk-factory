@@ -10,6 +10,7 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type { ChangeRequest } from "@/server/domain/change-request";
 import type { CommentHold } from "@/server/domain/comment-intake";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type {
   InputRequest,
   InputRequestFacts,
@@ -191,8 +192,10 @@ function setUp(
     canceledForClosedIssue?: boolean;
     /** 記録が結んでいる、元の PR。省くと、結んでいない。 */
     pullRequest?: PullRequestTarget;
-    /** 項目が最後に中止へ移ったのが、PR が閉じられたためか。省くと、違う。 */
-    canceledForClosedPullRequest?: boolean;
+    /** 項目が最後に中止へ移った理由が、元の PR のものなら、その理由。省くと、違う。 */
+    pullRequestCancelReason?: "pr_closed" | "pr_taken";
+    /** 「PR のレビュー」と「レビューの投稿」が入っているか。省くと、どちらも入っている。 */
+    reviewSettings?: { readonly review?: boolean; readonly posting?: boolean };
     /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。省くと、始められる。 */
     automatedIdle?: ReturnType<
       Parameters<typeof createGetWorkItem>[0]["automatedIdle"]
@@ -262,8 +265,7 @@ function setUp(
     },
     pullRequests: {
       findByWorkItem: () => intake.pullRequest,
-      wasCanceledForClosedPullRequest: () =>
-        intake.canceledForClosedPullRequest === true,
+      pullRequestCancelReason: () => intake.pullRequestCancelReason ?? null,
     },
     runs: {
       listByWorkItem: () => [
@@ -314,6 +316,13 @@ function setUp(
     conflicts: { has: (id) => intake.conflictingRunIds?.includes(id) ?? false },
     backoff: { untilMs: () => intake.backoffUntilMs ?? 0 },
     automatedIdle: () => intake.automatedIdle,
+    settings: {
+      get: () => ({
+        ...DEFAULT_FACTORY_SETTINGS,
+        pullRequestReview: intake.reviewSettings?.review ?? true,
+        pullRequestReviewPosting: intake.reviewSettings?.posting ?? true,
+      }),
+    },
     clock: { now: () => NOW },
   });
 }
@@ -333,6 +342,9 @@ const PULL_REQUEST: PullRequestTarget = {
   number: 31,
   url: "https://github.com/acme/blog/pull/31",
   headShaAtLabel: "a".repeat(40),
+  superseded: false,
+  rereviewPending: null,
+  relabelKept: false,
 };
 
 describe("createGetWorkItem", () => {
@@ -357,6 +369,8 @@ describe("createGetWorkItem", () => {
       issue: null,
       pullRequest: null,
       cancelReason: null,
+      rereviewPending: null,
+      relabelKept: false,
       doneReason: null,
       issueClose: null,
     });
@@ -367,7 +381,7 @@ describe("createGetWorkItem", () => {
       string,
       WorkItem["status"],
       StatusChangeReason | undefined,
-      "no_change_needed" | null,
+      "no_change_needed" | "pr_merged" | "pr_closed" | null,
     ]
   >([
     [
@@ -377,6 +391,7 @@ describe("createGetWorkItem", () => {
       "no_change_needed",
     ],
     ["a done item that a person confirmed", "done", "confirmed", null],
+    ["a done item whose pull request was merged", "done", "pr_merged", null],
     ["a done item with no history", "done", undefined, null],
     ["an item that is not done", "canceled", "no_change_needed", null],
   ])(
@@ -394,6 +409,114 @@ describe("createGetWorkItem", () => {
       );
 
       expect(getWorkItem("id-1")?.doneReason).toBe(expected);
+    },
+  );
+
+  describe("the re-label that was kept while the review ran", () => {
+    function kept(
+      status: WorkItem["status"],
+      options: {
+        readonly relabelKept?: boolean;
+        readonly review?: boolean;
+        readonly posting?: boolean;
+      } = {},
+    ) {
+      return setUp(
+        { ...ITEM, status, source: "github_pull_request" },
+        undefined,
+        "failed",
+        undefined,
+        [],
+        {
+          pullRequest: {
+            ...PULL_REQUEST,
+            relabelKept: options.relabelKept ?? true,
+          },
+          reviewSettings: options,
+        },
+      )("id-1")?.relabelKept;
+    }
+
+    test("tells that a reported item has a kept re-label that waits for the post", () => {
+      expect(kept("reported")).toBe(true);
+    });
+
+    test("tells nothing for an item that is not reported", () => {
+      expect(kept("running")).toBe(false);
+    });
+
+    test("tells nothing for an item that has no kept re-label", () => {
+      expect(kept("reported", { relabelKept: false })).toBe(false);
+    });
+
+    test("tells nothing when the posting is off, since the re-review starts at once", () => {
+      expect(kept("reported", { posting: false })).toBe(false);
+    });
+
+    test("tells nothing when the review of pull requests is off", () => {
+      expect(kept("reported", { review: false })).toBe(false);
+    });
+
+    test("tells nothing for an item that has no pull request record", () => {
+      expect(setUp({ ...ITEM, status: "reported" })("id-1")?.relabelKept).toBe(
+        false,
+      );
+    });
+  });
+
+  describe("the re-review that an item waits for", () => {
+    function waiting(
+      status: WorkItem["status"],
+      pending: PullRequestTarget["rereviewPending"],
+    ) {
+      return setUp(
+        { ...ITEM, status, source: "github_pull_request" },
+        undefined,
+        "failed",
+        undefined,
+        [],
+        { pullRequest: { ...PULL_REQUEST, rereviewPending: pending } },
+      )("id-1")?.rereviewPending;
+    }
+
+    test.each(["reply", "relabel"] as const)(
+      "gives the trigger of a waiting item (%s)",
+      (pending) => {
+        expect(waiting("todo", pending)).toBe(pending);
+      },
+    );
+
+    test("gives nothing for an item that is not waiting", () => {
+      expect(waiting("running", "reply")).toBeNull();
+    });
+
+    test("gives nothing for an item that waits for no re-review", () => {
+      expect(waiting("todo", null)).toBeNull();
+    });
+
+    test("gives nothing for an item that has no pull request record", () => {
+      expect(
+        setUp({ ...ITEM, status: "todo" })("id-1")?.rereviewPending,
+      ).toBeNull();
+    });
+  });
+
+  test.each([
+    ["merged", "pr_merged"],
+    ["closed", "pr_closed"],
+  ] as const)(
+    "gives the reason of a review item that was finished because its pull request was %s",
+    (_case, reason) => {
+      const getWorkItem = setUp(
+        { ...ITEM, status: "done", source: "github_pull_request" },
+        undefined,
+        "failed",
+        undefined,
+        [],
+        { lastReason: reason },
+      );
+
+      expect(getWorkItem("id-1")?.doneReason).toBe(reason);
     },
   );
 
@@ -537,6 +660,32 @@ describe("createGetWorkItem", () => {
     expect(getWorkItem("id-1")?.pullRequest).toBeNull();
   });
 
+  test("tells that a canceled review item was canceled because a newer item reviews its pull request", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, source: "github_pull_request", status: "canceled" },
+      undefined,
+      null,
+      undefined,
+      [],
+      { pullRequest: PULL_REQUEST, pullRequestCancelReason: "pr_taken" },
+    );
+
+    expect(getWorkItem("id-1")?.cancelReason).toBe("pr_taken");
+  });
+
+  test("does not offer to undo the cancel for a newer item", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, source: "github_pull_request", status: "canceled" },
+      undefined,
+      null,
+      undefined,
+      [{ ...RUN, result: "canceled" }],
+      { pullRequest: PULL_REQUEST, pullRequestCancelReason: "pr_taken" },
+    );
+
+    expect(getWorkItem("id-1")?.canceledMidRun).toBe(false);
+  });
+
   test("tells that a canceled review item was canceled because its pull request was closed", () => {
     const getWorkItem = setUp(
       { ...ITEM, source: "github_pull_request", status: "canceled" },
@@ -544,7 +693,7 @@ describe("createGetWorkItem", () => {
       null,
       undefined,
       [],
-      { pullRequest: PULL_REQUEST, canceledForClosedPullRequest: true },
+      { pullRequest: PULL_REQUEST, pullRequestCancelReason: "pr_closed" },
     );
 
     expect(getWorkItem("id-1")?.cancelReason).toBe("pr_closed");
@@ -557,7 +706,7 @@ describe("createGetWorkItem", () => {
       "canceled",
       undefined,
       [],
-      { pullRequest: PULL_REQUEST, canceledForClosedPullRequest: true },
+      { pullRequest: PULL_REQUEST, pullRequestCancelReason: "pr_closed" },
     );
 
     expect(getWorkItem("id-1")?.canceledMidRun).toBe(false);
@@ -581,7 +730,7 @@ describe("createGetWorkItem", () => {
       undefined,
       [],
       {
-        canceledForClosedPullRequest: true,
+        pullRequestCancelReason: "pr_closed",
       },
     );
 

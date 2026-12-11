@@ -47,6 +47,11 @@ const PULL_REQUEST = {
 
 const POSTED: NonNullable<Run["reviewPost"]> = {
   enabled: true,
+  trigger: "label",
+  followsHeadSha: null,
+  rereviewsLeft: 3,
+  rereviewLimit: 3,
+  lineComments: 2,
   readsCheck: "confined",
   readCount: 4,
   post: {
@@ -190,6 +195,37 @@ describe("afkctl show of a review", () => {
     );
 
     expect(result.stdout).toContain("  投稿: GitHub に送りました。\n");
+  });
+
+  test("says nothing of a re-review for the first review", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf({}, { reviewReport: REPORT, reviewPost: POSTED }),
+    );
+
+    expect(result.stdout).not.toContain("再レビュー");
+  });
+
+  test("tells how a re-review by a reply started, which review it follows and how many are left", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: REPORT,
+          reviewPost: {
+            ...POSTED,
+            trigger: "reply",
+            followsHeadSha: "fedcba9876543210fedcba9876543210fedcba98",
+            rereviewsLeft: 0,
+          },
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain(
+      "  再レビュー: 指摘への返信を受けて、自動でもう一度レビューしました。\n    前のレビューの版は fedcba9 です。\n    自動の再レビューは、上限の 3 回に達しました。ラベルを付け直すと、また自動で始まります。\n",
+    );
   });
 
   test("prints the link of the review that was written", async () => {

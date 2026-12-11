@@ -41,6 +41,7 @@ export type ReviewPullRequestFixture = {
  * - discarded: フォークから出た、ほかの人の PR。下書きで書いた後に、GitHub で捨てられる
  * - stopped: 自分の PR で、コードを動かすつもりが、動かさずに終わる(動かしてよいかを、エージェントが断る)。指摘はない
  * - unconfirmed: ほかの人の PR で、偽の claude が、読む道具を1回も呼ばない。読んだ場所を確かめられず、投稿は止まる
+ * - capped: 自分の PR で、書き込める人の返信を、続けて3回受ける。自動の再レビューの上限に達する
  */
 export const REVIEW_PULL_REQUESTS = {
   findings: {
@@ -125,6 +126,14 @@ export const REVIEW_PULL_REQUESTS = {
     authorLogin: "maintainer",
     files: ["docs/contact.md"],
   },
+  capped: {
+    repository: "acme/store-web",
+    id: "PR_store_web_74",
+    number: 74,
+    labeledAt: "2026-12-02T10:50:00.000Z",
+    labeledNow: true,
+    files: ["src/search/filter-products.ts", "src/search/search-box.tsx"],
+  },
 } as const satisfies Record<string, ReviewPullRequestFixture>;
 
 /** 見本の PR の名前を、足す順に並べたもの。 */
@@ -138,6 +147,7 @@ export const REVIEW_FIXTURE_KEYS = [
   "discarded",
   "stopped",
   "unconfirmed",
+  "capped",
 ] as const;
 
 /** 見本の項目の題。ファクトリーが PR から足す項目の題と同じ。 */
@@ -151,6 +161,7 @@ export const REVIEW_ITEM_TITLES = {
   discarded: reviewTitle(REVIEW_PULL_REQUESTS.discarded),
   stopped: reviewTitle(REVIEW_PULL_REQUESTS.stopped),
   unconfirmed: reviewTitle(REVIEW_PULL_REQUESTS.unconfirmed),
+  capped: reviewTitle(REVIEW_PULL_REQUESTS.capped),
 } as const;
 
 /**
@@ -296,6 +307,8 @@ export function reviewOutputFor(title: string | null): ReviewOutput {
       return STOPPED_OUTPUT;
     case REVIEW_ITEM_TITLES.unconfirmed:
       return SHORT_OUTPUT;
+    case REVIEW_ITEM_TITLES.capped:
+      return FINDINGS_OUTPUT;
     default:
       return {
         summary: "ui-check の偽の claude が書いた、レビューの概要です。",

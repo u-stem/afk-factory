@@ -13,7 +13,9 @@ import type {
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type {
   PullRequestReviewRecord,
+  RereviewContext,
   ReviewExecution,
+  ReviewReply,
 } from "@/server/application/ports/pull-request-review-store";
 import type {
   RepoConfig,
@@ -136,6 +138,9 @@ const LOCATION: PullRequestTarget = {
   number: 31,
   url: "https://github.com/acme/blog/pull/31",
   headShaAtLabel: HEAD,
+  superseded: false,
+  rereviewPending: null,
+  relabelKept: false,
 };
 
 // 同じリポジトリのブランチから、ログインしているユーザー自身が出した、開いている PR。
@@ -271,6 +276,8 @@ type Options = {
   commandsFail?: boolean;
   /** 作業項目が、先に中止などへ動かされているか。状態の移し替えが断られる。 */
   workItemMoved?: boolean;
+  /** 項目の、ほかの実行。省くと、ない。 */
+  otherRuns?: readonly Run[];
   /** PR の先頭の木の、追跡しているパス。省くと、空。 */
   paths?: readonly string[];
   /** PR の先頭の木のパスを、読めないか。 */
@@ -289,6 +296,8 @@ type Options = {
   productStage?: StageExtensions;
   /** リポジトリの拡張の段の中身。 */
   repositoryStage?: Partial<StageExtensions>;
+  /** 再レビューとしての文脈。省くと、最初のレビュー(`label`)。 */
+  rereview?: RereviewContext;
 };
 
 function setUp(options: Options = {}) {
@@ -305,6 +314,8 @@ function setUp(options: Options = {}) {
   const reads: string[] = [];
   const settled: ReviewExecution[] = [];
   const fetched: [string, number][] = [];
+  const adopted: [string, Date][] = [];
+  let adoptedBeforeLookup = false;
   const worktrees: [string, string, string][] = [];
   const waits: number[] = [];
   const mcpRuns: Parameters<RunWorkItemDeps["factoryMcpServers"]>[0][] = [];
@@ -340,6 +351,7 @@ function setUp(options: Options = {}) {
         return true;
       },
       lastPushedSha: () => null,
+      listByWorkItem: () => [run, ...(options.otherRuns ?? [])],
       targetShas: () => [],
     },
     inputRequests: {
@@ -583,7 +595,11 @@ function setUp(options: Options = {}) {
     reviewReport: REVIEW_REPORT_FORMAT,
     reviewTriage: REVIEW_TRIAGE_FORMAT,
     pullRequestIntake: {
+      adoptKeptRelabel: (workItemId, startedAt) => {
+        adopted.push([workItemId, startedAt]);
+      },
       findByWorkItem: () => {
+        if (lookups === 0) adoptedBeforeLookup = adopted.length > 0;
         lookups += 1;
         return options.locationVanishes === true && lookups > 1
           ? undefined
@@ -597,6 +613,8 @@ function setUp(options: Options = {}) {
         recorded.push(review);
       },
       findByRunId: () => options.record,
+      findRereview: () =>
+        options.rereview ?? { trigger: "label", replies: [], previous: null },
       settle: (_runId, execution) => {
         events.push("settle");
         settled.push(execution);
@@ -626,6 +644,8 @@ function setUp(options: Options = {}) {
     reads,
     settled,
     fetched,
+    adopted,
+    adoptedBeforeLookup: () => adoptedBeforeLookup,
     worktrees,
     waits,
     mcpRuns,
@@ -875,6 +895,59 @@ describe("the preparation of a review", () => {
     expect(world.waits).toEqual([]);
   });
 
+  test("cancels the item for the reason pr_taken when a newer item reviews the pull request", async () => {
+    const world = setUp({ location: { ...LOCATION, superseded: true } });
+
+    await world.start();
+
+    expect(world.statuses).toEqual([
+      { from: "running", to: "canceled", reason: "pr_taken" },
+    ]);
+  });
+
+  test("ends the run as canceled, not failed, when a newer item reviews the pull request", async () => {
+    const world = setUp({ location: { ...LOCATION, superseded: true } });
+
+    await world.start();
+
+    expect(world.latest()).toMatchObject({ result: "canceled" });
+  });
+
+  test("still ends the run as canceled when the item was moved before a newer item took the pull request", async () => {
+    const world = setUp({
+      location: { ...LOCATION, superseded: true },
+      workItemMoved: true,
+    });
+
+    await world.start();
+
+    expect(world.latest()).toMatchObject({ result: "canceled" });
+  });
+
+  test("does not read the pull request when a newer item reviews it", async () => {
+    const world = setUp({ location: { ...LOCATION, superseded: true } });
+
+    await world.start();
+
+    expect(world.events).not.toContain("readPullRequest");
+  });
+
+  test("takes the consent of a kept re-label for the item and the start of the run", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.adopted).toEqual([[ITEM.id, RUN.startedAt]]);
+  });
+
+  test("takes the consent of a kept re-label before it reads the record of the pull request", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.adoptedBeforeLookup()).toBe(true);
+  });
+
   test("fails with setup_failed when the item has no pull request", async () => {
     const world = setUp({ location: null });
 
@@ -929,6 +1002,66 @@ describe("the preparation of a review", () => {
       ]);
     },
   );
+
+  describe("when the item has a run with a report already", () => {
+    const REPORTED_RUN: Run = {
+      ...RUN,
+      id: "run-0",
+      reviewReport: {
+        outcome: "reviewed",
+        stopReason: null,
+        summary: "Done.",
+        findings: [],
+        unverified: [],
+        headSha: SHA,
+        mode: "read_only",
+        executed: false,
+        unstructured: false,
+        truncated: false,
+      },
+    };
+
+    test.each([
+      ["closed", "pr_closed"],
+      ["merged", "pr_merged"],
+    ] as const)(
+      "finishes the item as done for the reason of a pull request that is %s",
+      async (state, reason) => {
+        const world = setUp({
+          snapshots: [{ ok: true, value: { ...OWN, state } }],
+          otherRuns: [REPORTED_RUN],
+        });
+
+        await world.start();
+
+        expect(world.statuses).toEqual([
+          { from: "running", to: "done", reason },
+        ]);
+      },
+    );
+
+    test("counts a report that cannot be read as a report", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: { ...OWN, state: "merged" } }],
+        otherRuns: [{ ...RUN, id: "run-0", reviewReportUnreadable: true }],
+      });
+
+      await world.start();
+
+      expect(world.statuses.map((status) => status.to)).toEqual(["done"]);
+    });
+
+    test("does not count the report of this run itself", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: { ...OWN, state: "merged" } }],
+        run: { ...REPORTED_RUN, id: RUN.id },
+      });
+
+      await world.start();
+
+      expect(world.statuses.map((status) => status.to)).toEqual(["canceled"]);
+    });
+  });
 
   test("still ends the run as canceled when the item was moved before", async () => {
     const world = setUp({
@@ -1978,5 +2111,140 @@ describe("reviewTargetOf", () => {
     expect(() => reviewTargetOf({ review: null })).toThrow(
       "the review run has no review context",
     );
+  });
+});
+
+describe("the preparation of a re-review", () => {
+  const REPLY_BY_VIEWER: ReviewReply = {
+    id: "reply-1",
+    reviewCommentId: "comment-1",
+    authorLogin: "me",
+    authorIsViewer: true,
+    body: "It is fixed in the next commit.",
+    path: "src/cache.ts",
+    line: 12,
+    createdAt: new Date("2026-12-10T09:00:00.000Z"),
+  };
+  const REPLY_BY_OTHER: ReviewReply = {
+    ...REPLY_BY_VIEWER,
+    id: "reply-2",
+    authorLogin: "bob",
+    authorIsViewer: false,
+  };
+  const PREVIOUS = {
+    trusted: true,
+    headSha: "c".repeat(40),
+    report: {
+      outcome: "reviewed",
+      stopReason: null,
+      summary: "The cache is read twice.",
+      findings: [
+        {
+          path: "src/cache.ts",
+          line: 12,
+          severity: "major",
+          title: "Reads the cache twice",
+          body: "Read it once.",
+        },
+      ],
+      unverified: [],
+      headSha: "c".repeat(40),
+      mode: "read_only",
+      executed: false,
+      unstructured: false,
+      truncated: false,
+    },
+  } as const;
+
+  function reply(replies: readonly ReviewReply[]): RereviewContext {
+    return { trigger: "reply", replies, previous: PREVIOUS };
+  }
+
+  test("records the trigger of the re-review", async () => {
+    const world = setUp({ rereview: reply([REPLY_BY_VIEWER]) });
+
+    await world.start();
+
+    expect(world.recorded.map((review) => review.trigger)).toEqual(["reply"]);
+  });
+
+  test("keeps the mode that the pull request decides when only the viewer replied", async () => {
+    const world = setUp({ rereview: reply([REPLY_BY_VIEWER]) });
+
+    await world.start();
+
+    expect(world.recorded.map((review) => review.mode)).toEqual(["executing"]);
+  });
+
+  test("reads only when another person replied, even on the pull request of the viewer", async () => {
+    const world = setUp({
+      rereview: reply([REPLY_BY_VIEWER, REPLY_BY_OTHER]),
+    });
+
+    await world.start();
+
+    expect(world.recorded.map((review) => review.mode)).toEqual(["read_only"]);
+  });
+
+  test("does not limit what the agent reads from GitHub when another person replied", async () => {
+    const world = setUp({ rereview: reply([REPLY_BY_OTHER]) });
+
+    await world.start();
+
+    expect(world.mcpRuns).toEqual([{ id: "run-1", repository: "acme/blog" }]);
+  });
+
+  test("does not change the mode for a re-review by the label", async () => {
+    const world = setUp({
+      rereview: { trigger: "relabel", replies: [], previous: PREVIOUS },
+    });
+
+    await world.start();
+
+    expect(
+      world.recorded.map((review) => [review.trigger, review.mode]),
+    ).toEqual([["relabel", "executing"]]);
+  });
+
+  test("asks for the first review with no previous review for a review by the label", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).not.toContain("再レビュー");
+  });
+
+  test("adds the previous review and the replies to the first request of a re-review", async () => {
+    const world = setUp({ rereview: reply([REPLY_BY_VIEWER]) });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(
+      "It is fixed in the next commit.",
+    );
+  });
+
+  test("does not add the previous findings to a request that may run the code when they cannot be trusted", async () => {
+    const world = setUp({
+      rereview: {
+        trigger: "relabel",
+        replies: [],
+        previous: { ...PREVIOUS, trusted: false },
+      },
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).not.toContain("Reads the cache twice");
+  });
+
+  test("adds the previous findings to the first request of a re-review by the label", async () => {
+    const world = setUp({
+      rereview: { trigger: "relabel", replies: [], previous: PREVIOUS },
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain("Reads the cache twice");
   });
 });

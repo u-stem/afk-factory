@@ -2831,3 +2831,42 @@ describe("the stops that wait for input", () => {
     });
   });
 });
+
+describe("purging the replies to the reviews", () => {
+  // 項目 `before`(消してある)と `alive` に、PR の記録、レビューの記録、返信の記録を足す。
+  function addReviewsWithReplies() {
+    const runRepository = createSqliteRunRepository(db);
+    for (const id of ["before", "alive"]) {
+      runRepository.add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: `run-of-${id}`,
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CREATED_AT,
+      });
+      db.run(
+        sql`INSERT INTO github_pull_requests (github_node_id, repository_full_name, repository_github_id, number, url, trigger, disposition, work_item_id, decided_at) VALUES (${`PR_${id}`}, 'acme/web', 'R_1', 1, 'https://github.com/acme/web/pull/1', 'label', 'added', ${id}, 0)`,
+      );
+      db.run(
+        sql`INSERT INTO pull_request_reviews (id, github_node_id, run_id, head_sha, viewer_login, config_sha, mode, trigger, created_at) VALUES (${`review-of-${id}`}, ${`PR_${id}`}, ${`run-of-${id}`}, 'a', 'me', 'b', 'read_only', 'reply', 0)`,
+      );
+      db.run(
+        sql`INSERT INTO pull_request_review_replies (github_node_id, pull_request_id, review_comment_id, disposition, review_id, author_is_viewer, created_at, seen_at) VALUES (${`reply-of-${id}`}, ${`PR_${id}`}, 'c', 'counted', ${`review-of-${id}`}, 0, 0, 0)`,
+      );
+    }
+  }
+
+  test("purges the replies that started the reviews of the purged items and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    addReviewsWithReplies();
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(
+      db.values(sql`SELECT github_node_id FROM pull_request_review_replies`),
+    ).toEqual([["reply-of-alive"]]);
+  });
+});

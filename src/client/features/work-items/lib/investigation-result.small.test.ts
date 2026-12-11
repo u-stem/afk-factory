@@ -227,6 +227,51 @@ describe("resultViewOf", () => {
   };
   const REPORTED = { kind: "investigation", status: "reported" } as const;
 
+  test.each(["reply", "relabel"] as const)(
+    "shows the report of the latest run of a review that waits for a re-review (%s)",
+    (rereviewPending) => {
+      expect(
+        resultViewOf({ kind: "review", status: "todo", rereviewPending }, [
+          REVIEWED,
+        ]),
+      ).toMatchObject({ kind: "review", runId: "run-3" });
+    },
+  );
+
+  test("keeps the last report of a review readable when the re-review run failed", () => {
+    expect(
+      resultViewOf({ kind: "review", status: "failed" }, [
+        { ...WITHOUT, id: "run-4" },
+        REVIEWED,
+      ]),
+    ).toMatchObject({ kind: "review", runId: "run-3" });
+  });
+
+  test("shows nothing for a failed review that never had a report", () => {
+    expect(
+      resultViewOf({ kind: "review", status: "failed" }, [
+        { ...WITHOUT, id: "run-4" },
+      ]),
+    ).toEqual({ kind: "empty" });
+  });
+
+  test("shows no old report for a failed investigation", () => {
+    expect(
+      resultViewOf({ kind: "investigation", status: "failed" }, [
+        { ...WITHOUT, id: "run-4" },
+        OLD,
+      ]),
+    ).toEqual({ kind: "empty" });
+  });
+
+  test("shows no report of a waiting item that waits for no re-review", () => {
+    expect(
+      resultViewOf({ kind: "review", status: "todo", rereviewPending: null }, [
+        REVIEWED,
+      ]),
+    ).toEqual({ kind: "empty" });
+  });
+
   test.each(["reported", "done"] as const)(
     "shows the report of the latest run of an investigation that is %s",
     (status) => {
@@ -326,6 +371,29 @@ describe("attemptReportNote", () => {
         "run-3",
       ),
     ).toBe("discarded");
+  });
+
+  test("points to the result tab for the last report of a review whose re-review run failed", () => {
+    expect(
+      attemptReportNote(
+        { kind: "review", status: "failed" },
+        [
+          { id: "run-5", report: null, reviewReport: null },
+          { id: "run-4", report: null, reviewReport: REVIEW },
+        ],
+        "run-4",
+      ),
+    ).toBe("open");
+  });
+
+  test("points to the result tab for the report of a review that waits for a re-review", () => {
+    expect(
+      attemptReportNote(
+        { kind: "review", status: "todo", rereviewPending: "reply" },
+        [{ id: "run-4", report: null, reviewReport: REVIEW }],
+        "run-4",
+      ),
+    ).toBe("open");
   });
 
   test("points to the result tab for the review report of the latest run", () => {

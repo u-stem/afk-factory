@@ -166,6 +166,7 @@ export function fakeContext(
         update: () => true,
         lastPushedSha: unused,
         targetShas: unused,
+        listByWorkItem: unused,
       },
       workItems: {
         findById: unused,
@@ -219,11 +220,15 @@ export function fakeContext(
       investigationReport: { jsonSchema: "{}", parse: unused },
       reviewReport: { jsonSchema: "{}", parse: unused },
       reviewTriage: { jsonSchema: "{}", parse: unused },
-      pullRequestIntake: { findByWorkItem: () => undefined },
+      pullRequestIntake: {
+        findByWorkItem: () => undefined,
+        adoptKeptRelabel: () => {},
+      },
       reviewPullRequests: { readPullRequest: unused },
       reviews: {
         record: unused,
         findByRunId: unused,
+        findRereview: unused,
         settle: unused,
         beginReads: unused,
         endReads: unused,

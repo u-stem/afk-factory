@@ -219,6 +219,8 @@ export function detail(
     issue: null,
     pullRequest: null,
     cancelReason: null,
+    rereviewPending: null,
+    relabelKept: false,
     doneReason: null,
     issueClose: null,
     changeRequest: null,

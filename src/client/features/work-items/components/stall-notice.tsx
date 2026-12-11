@@ -22,7 +22,9 @@ const MotionLink = createLink(m.a);
  * 作業項目の詳細の、知らせの帯。項目が進まない理由(失敗、一時停止、着手できない、ファクトリーが決めた中止)と、変更不要で完了にした理由を、状態のアイコンと文で出す。
  *
  * `text` は進まない理由の文(`stallReasonText`)で、undefined なら枠を出さない。`status` は、枠のアイコンに使う。
- * 変更不要で完了にした項目では、完了の理由の文(`doneReasonText`)を出す。読み上げの名前は、「進まない理由」ではなく「完了の理由」にする。
+ * 変更不要で完了にした項目と、PR が終わって完了にしたレビューの項目では、完了の理由の文(`doneReasonText`)を出す。
+ * 再レビューを待つ項目では、待っていることの文(`rereviewPendingText`)を出す。
+ * 読み上げの名前(`label`)は、文の種類で変える。「進まない理由」「完了の理由」「再レビューの待ち」のどれかである。
  * `items` があれば、文の下に1行ずつ黒丸を付けて並べる(`BulletList`)。設定のファイルが壊れているときの、誤りの場所に使う(`configIssueText`)。
  * 項目は文の片の並びで、名前の片はコードの字体で出す(`TextParts`)。
  * `omittedText` があれば、並びの最後に、控えめな色の1行として足す。並べきれなかった誤りの場所の数に使う(`omittedConfigIssuesText`)。
@@ -36,12 +38,14 @@ const MotionLink = createLink(m.a);
 export function StallNotice({
   status,
   text,
+  label,
   items,
   omittedText,
   target,
 }: {
   status: WorkItemStatus;
   text: string | undefined;
+  label: string;
   items: readonly (readonly TextPart[])[];
   omittedText: string | undefined;
   target: SettingsTarget | null;
@@ -57,7 +61,7 @@ export function StallNotice({
             {/* 背景と枠線は、失敗の出力の箱と同じ控えめなトークンにする。色では区別しない。 */}
             <div
               role="note"
-              aria-label={status === "done" ? "完了の理由" : "進まない理由"}
+              aria-label={label}
               className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
             >
               {/* 状態、文、移る先のどれかが替わったら、アイコンと文と操作を一緒に置き換える。 */}

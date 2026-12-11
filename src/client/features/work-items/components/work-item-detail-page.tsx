@@ -151,6 +151,7 @@ import {
   isRevisionRun,
   progressNoteOf,
   REPORT_UNREADABLE_TEXT,
+  rereviewPendingText,
   type RunProgressNote,
   stallBandTextOf,
 } from "@/shared/run-labels";
@@ -835,8 +836,17 @@ function WorkItemDetailView({
     nextPullRequestCheckAt,
     new Date(now),
   );
-  // 変更不要で完了にした項目は、進まない理由を持たない。完了の理由を、同じ帯に出す(`doneReasonText`)。一覧の行は変えない。
-  const stallText = stallBandTextOf(itemWithRun, now) ?? doneReasonText(item);
+  // 変更不要で完了にした項目と、PR が終わって完了にしたレビューの項目は、進まない理由を持たない。完了の理由を、同じ帯に出す(`doneReasonText`)。一覧の行は変えない。
+  // 再レビューを待つ待機中のレビューの項目も、進まない理由を持たない。待っていることを、同じ帯に出す(`rereviewPendingText`)。
+  const stallReason = stallBandTextOf(itemWithRun, now);
+  const stallText =
+    stallReason ?? doneReasonText(item) ?? rereviewPendingText(item);
+  const stallLabel =
+    stallReason !== undefined
+      ? "進まない理由"
+      : item.status === "done"
+        ? "完了の理由"
+        : "再レビューの待ち";
   // 設定のファイルか拡張リポジトリが壊れているときだけ、知らせの帯の文の下に、誤りの場所を並べる。並べきれない分は、数を最後の行に出す。
   // 同時に壊れて持つことはない。着手の確かめが、設定のファイルを先に確かめるため。
   const configIssueItems = [
@@ -1149,6 +1159,7 @@ function WorkItemDetailView({
               <StallNotice
                 status={item.status}
                 text={stallText}
+                label={stallLabel}
                 items={configIssueItems}
                 omittedText={omittedIssuesText}
                 target={target}
@@ -1193,6 +1204,7 @@ function WorkItemDetailView({
                 onToggle={toggleAttempt}
                 fixLimit={fixLimit}
                 itemStatus={item.status}
+                rereviewPending={item.rereviewPending}
                 itemKind={item.kind}
                 currentPrUrl={pullRequest?.url ?? null}
                 now={now}

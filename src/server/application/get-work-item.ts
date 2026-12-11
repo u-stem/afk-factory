@@ -3,6 +3,7 @@ import type { CommentIntakeHolds } from "@/server/application/comment-intake-hol
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { IssueClosureStore } from "@/server/application/ports/issue-closure-store";
 import type {
@@ -117,16 +118,30 @@ export type WorkItemDetail = WorkItem & {
   > | null;
   /**
    * 中止の項目が、中止になった理由のうち、ファクトリーが決めたもの。
-   * 着手する前に、元の Issue が閉じられて中止になった項目は `issue_closed`、元の PR が閉じられて中止になったレビューの項目は `pr_closed`。ほかは null(中止でない項目と、利用者が中止した項目、ファクトリーが作った PR を閉じて中止になった項目)。
+   * 着手する前に、元の Issue が閉じられて中止になった項目は `issue_closed`、元の PR が閉じられて中止になったレビューの項目は `pr_closed`。ラベルの付け直しで新しい項目ができた PR の、前の項目を着手して中止になったレビューの項目は `pr_taken`。ほかは null(中止でない項目と、利用者が中止した項目、ファクトリーが作った PR を閉じて中止になった項目)。
    * 画面と CLI が、中止の理由を出すのに使う。MCP の入口には出さない。
    */
-  readonly cancelReason: "issue_closed" | "pr_closed" | null;
+  readonly cancelReason: "issue_closed" | "pr_closed" | "pr_taken" | null;
   /**
-   * 完了の項目が、完了になった理由のうち、人の選びが決めたもの。
-   * 入力待ちから「変更不要で完了にする」で完了にした項目は `no_change_needed`(状態の履歴の最後の理由で決める)。ほかは null(完了でない項目と、PR のマージや調査の確認で完了にした項目)。
+   * 待機中のレビューの項目が、再レビューを待っているときの、きっかけ。`reply` は指摘への返信、`relabel` はラベルの付け直し。
+   * 待機中でない項目と、再レビューを待っていない項目は null。
+   * 画面と CLI が、再レビューを待っていることを出すのに使う。MCP の入口には出さない。
+   */
+  readonly rereviewPending: "reply" | "relabel" | null;
+  /**
+   * 確認待ちのレビューの項目に、実行の間に受けたラベルの付け直しが残っていて、レビューの投稿が片づくのを待っているか。
+   * 「PR のレビュー」と「レビューの投稿」の両方が入っているときだけ真である。投稿が切れていれば、付け直しは、すぐ再レビューを始める。
+   * 画面と CLI が、再レビューを待っていることを出すのに使う。MCP の入口には出さない。
+   */
+  readonly relabelKept: boolean;
+  /**
+   * 完了の項目が、完了になった理由のうち、人の選びかファクトリーが決めたもの。
+   * 入力待ちから「変更不要で完了にする」で完了にした項目は `no_change_needed`(状態の履歴の最後の理由で決める)。
+   * 元の PR がマージされたか、マージされずに閉じられて、ファクトリーが完了にしたレビューの項目は `pr_merged` か `pr_closed`(同じく、履歴の最後の理由)。
+   * ほかは null(完了でない項目と、ファクトリーが作った PR のマージや調査の確認で完了にした項目)。
    * 画面と CLI が、完了の理由を出すのに使う。MCP の入口には出さない。
    */
-  readonly doneReason: "no_change_needed" | null;
+  readonly doneReason: "no_change_needed" | "pr_merged" | "pr_closed" | null;
   /**
    * 変更不要で完了にした項目の、元の Issue の扱い。人が閉じないと選んだ(`keep_open`)、閉じる予定で済んでいない(`pending`)、閉じた(`closed`)、閉じられなかった(`failed`)。
    * 元が Issue でない項目と、ほかの完了と、完了でない項目は null。
@@ -165,29 +180,39 @@ function cancelReasonOf(
     readonly issues: Pick<IssueIntakeStore, "wasCanceledForClosedIssue">;
     readonly pullRequests: Pick<
       PullRequestIntakeStore,
-      "wasCanceledForClosedPullRequest"
+      "pullRequestCancelReason"
     >;
   },
   id: string,
 ): WorkItemDetail["cancelReason"] {
   if (item.status !== "canceled") return null;
   if (deps.issues.wasCanceledForClosedIssue(id)) return "issue_closed";
-  return item.source === "github_pull_request" &&
-    deps.pullRequests.wasCanceledForClosedPullRequest(id)
-    ? "pr_closed"
+  return item.source === "github_pull_request"
+    ? deps.pullRequests.pullRequestCancelReason(id)
     : null;
 }
 
-// 完了の項目の、人の選びが決めた理由。履歴の最後の1行で決める。
+// 完了の項目の、人の選びかファクトリーが決めた理由。履歴の最後の1行で決める。
+// PR のマージで完了にした理由は、PR から足したレビューの項目だけが持つ。ファクトリーが作った PR のマージは、含めない。
 function doneReasonOf(
   item: WorkItem,
   deps: { readonly repository: Pick<WorkItemRepository, "lastStatusChange"> },
 ): WorkItemDetail["doneReason"] {
   if (item.status !== "done") return null;
-  return deps.repository.lastStatusChange(item.id)?.reason ===
-    "no_change_needed"
-    ? "no_change_needed"
+  const reason = deps.repository.lastStatusChange(item.id)?.reason;
+  if (reason === "no_change_needed") return reason;
+  return item.source === "github_pull_request" &&
+    (reason === "pr_merged" || reason === "pr_closed")
+    ? reason
     : null;
+}
+
+// 付け直しが、レビューの投稿の片づくのを待つ設定か。
+function postingOn(settings: {
+  readonly pullRequestReview: boolean;
+  readonly pullRequestReviewPosting: boolean;
+}): boolean {
+  return settings.pullRequestReview && settings.pullRequestReviewPosting;
 }
 
 export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
@@ -222,7 +247,7 @@ export function createGetWorkItem(deps: {
   /** 作業項目の元になった PR を読む保存先。 */
   readonly pullRequests: Pick<
     PullRequestIntakeStore,
-    "findByWorkItem" | "wasCanceledForClosedPullRequest"
+    "findByWorkItem" | "pullRequestCancelReason"
   >;
   readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
   /** 先頭が違うために、受け取りを止めている項目の印。 */
@@ -233,6 +258,8 @@ export function createGetWorkItem(deps: {
   readonly backoff: Pick<CommentIntakeBackoff, "untilMs">;
   /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。始められれば undefined。 */
   readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
+  /** 付け直しが、レビューの投稿を待つかを決める設定。 */
+  readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly clock: Clock;
 }): GetWorkItem {
   return (id) => {
@@ -266,6 +293,7 @@ export function createGetWorkItem(deps: {
         : null;
     const cancelReason = cancelReasonOf(item, deps, id);
     const issue = issueOf(item.source, deps.issues.findByWorkItem(id));
+    const origin = deps.pullRequests.findByWorkItem(id);
     const doneReason = doneReasonOf(item, deps);
     const stop =
       item.status === "awaiting_input" && open !== undefined ? open : undefined;
@@ -281,7 +309,7 @@ export function createGetWorkItem(deps: {
         item.status,
         latestRun?.result,
         open !== undefined,
-        cancelReason === "pr_closed",
+        cancelReason === "pr_closed" || cancelReason === "pr_taken",
       ),
       inputRequest:
         stop === undefined
@@ -315,11 +343,14 @@ export function createGetWorkItem(deps: {
         latestRun !== undefined &&
         deps.conflicts.has(latestRun.id),
       issue,
-      pullRequest: pullRequestOf(
-        item.source,
-        deps.pullRequests.findByWorkItem(id),
-      ),
+      pullRequest: pullRequestOf(item.source, origin),
       cancelReason,
+      rereviewPending:
+        item.status === "todo" ? (origin?.rereviewPending ?? null) : null,
+      relabelKept:
+        item.status === "reported" &&
+        origin?.relabelKept === true &&
+        postingOn(deps.settings.get()),
       doneReason,
       // 元の Issue の扱いは、変更不要で完了にした、元が Issue の項目だけが持つ。予定がなければ、人が閉じないと選んだ。
       issueClose:

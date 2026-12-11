@@ -351,11 +351,19 @@ export const ISSUE_CLOSED_CANCEL_TEXT =
 export const PR_CLOSED_CANCEL_TEXT = "PR が閉じられたので、中止しました。";
 
 /**
+ * 新しいレビューの項目が同じ PR をレビューしていて、ファクトリーが中止にした項目の、理由の文。
+ * 置き場所は `ISSUE_CLOSED_CANCEL_TEXT` と同じである。
+ */
+export const PR_TAKEN_CANCEL_TEXT =
+  "新しい項目が、この PR をレビューしているので、中止しました。";
+
+/**
  * 中止の項目の、ファクトリーが決めた理由。詳細の API が返す(`cancelReason`)。一覧の行は持たない。
- * `issue_closed` は、着手する前に、元の Issue が閉じられたこと。`pr_closed` は、着手する前に、レビューの対象の PR が閉じられたこと。ほかの中止(利用者の中止、ファクトリーが作った PR を閉じた中止)と、中止でない項目は、null か省く。
+ * `issue_closed` は、着手する前に、元の Issue が閉じられたこと。`pr_closed` は、着手する前に、レビューの対象の PR が閉じられたこと。`pr_taken` は、新しい項目が同じ PR をレビューしていること。ほかの中止(利用者の中止、ファクトリーが作った PR を閉じた中止)と、中止でない項目は、null か省く。
  */
 export type CancelReasonField = {
-  readonly cancelReason?: "issue_closed" | "pr_closed" | null | undefined;
+  readonly cancelReason?:
+    "issue_closed" | "pr_closed" | "pr_taken" | null | undefined;
 };
 
 /**
@@ -363,6 +371,18 @@ export type CancelReasonField = {
  * 詳細の知らせの帯(`doneReasonText`)と、`afkctl show` の「状態」の下に出す。
  */
 export const NO_CHANGE_DONE_TEXT = "変更不要として完了にしました。";
+
+/**
+ * レビューの対象の PR がマージされて、ファクトリーが完了にした項目の、理由の文。
+ * 置き場所は `NO_CHANGE_DONE_TEXT` と同じである。
+ */
+export const PR_MERGED_DONE_TEXT = "PR がマージされたので、完了にしました。";
+
+/**
+ * レビューの対象の PR がマージされずに閉じられて、ファクトリーが完了にした項目の、理由の文。
+ * 置き場所は `NO_CHANGE_DONE_TEXT` と同じである。
+ */
+export const PR_CLOSED_DONE_TEXT = "PR が閉じられたので、完了にしました。";
 
 /**
  * 変更不要で完了にした項目が、元の Issue から足したものであるときに、理由の文へ添える文。Issue の扱いで、4つに言い分ける(`doneReasonText`)。
@@ -389,12 +409,15 @@ const ISSUE_CLOSE_TEXTS = {
 } as const satisfies Record<IssueClose, string>;
 
 /**
- * 完了の項目の、人の選びが決めた理由。詳細の API が返す(`doneReason`)。一覧の行は持たない。
- * `no_change_needed` は、入力待ちから、変更不要で完了にしたこと。ほかの完了(PR のマージ、調査の確認)と、完了でない項目は、null か省く。
+ * 完了の項目の、人の選びか、ファクトリーが決めた理由。詳細の API が返す(`doneReason`)。一覧の行は持たない。
+ * `no_change_needed` は、入力待ちから、変更不要で完了にしたこと。
+ * `pr_merged` と `pr_closed` は、レビューの対象の PR がマージされたか、マージされずに閉じられて、ファクトリーが完了にしたこと。
+ * ほかの完了(ファクトリーが作った PR のマージ、調査の確認)と、完了でない項目は、null か省く。
  * `issueClose` は、変更不要で完了にした項目の、元の Issue の扱い。元が Issue でない項目は、null か省く。
  */
 export type DoneReasonField = {
-  readonly doneReason?: "no_change_needed" | null | undefined;
+  readonly doneReason?:
+    "no_change_needed" | "pr_merged" | "pr_closed" | null | undefined;
   readonly issueClose?: IssueClose | null | undefined;
 };
 
@@ -402,24 +425,94 @@ export type DoneReasonField = {
 type IssueClose = "keep_open" | "pending" | "closed" | "failed";
 
 /**
- * 変更不要で完了にした項目の、理由の文を決める。詳細の知らせの帯と、`afkctl show` の「状態」の下に出す。
+ * 完了にした項目の、理由の文を決める。詳細の知らせの帯と、`afkctl show` の「状態」の下に出す。
  *
+ * レビューの対象の PR が終わって完了にした項目は、PR がマージされたか、閉じられたかを言う(`PR_MERGED_DONE_TEXT`、`PR_CLOSED_DONE_TEXT`)。
  * 元が GitHub の Issue なら、元の Issue の扱い(`issueClose`)を言う2文目を添える。人が閉じないと選んだときは、開いたままであること。閉じる予定のときは、これから閉じること。
  * 閉じたとき(すでに閉じていたときを含む)は、閉じたこと。期限を過ぎて閉じられなかったときは、GitHub で閉じること。
  * 進まない理由ではないので、`stallReasonText` には入れない。一覧の行と、人の出番を決める `hasStallReason` に、完了の項目を当てないため。
  *
  * @param item 作業項目の状態、完了の理由、元の Issue の扱い。
- * @returns 理由の文。変更不要で完了にした項目でなければ undefined。
+ * @returns 理由の文。理由を持つ完了の項目でなければ undefined。
  */
 export function doneReasonText(
   item: Pick<WorkItemSummary, "status"> & DoneReasonField,
 ): string | undefined {
-  if (item.status !== "done" || item.doneReason !== "no_change_needed") {
+  if (item.status !== "done") return undefined;
+  switch (item.doneReason) {
+    case "pr_merged":
+      return PR_MERGED_DONE_TEXT;
+    case "pr_closed":
+      return PR_CLOSED_DONE_TEXT;
+    case "no_change_needed":
+      return item.issueClose === null || item.issueClose === undefined
+        ? NO_CHANGE_DONE_TEXT
+        : `${NO_CHANGE_DONE_TEXT}${ISSUE_CLOSE_TEXTS[item.issueClose]}`;
+    case null:
+    case undefined:
+      return undefined;
+  }
+}
+
+/**
+ * 指摘への返信を受けて、レビューの項目が、再レビューを待っているときの文。
+ * 置き場所は `doneReasonText` と同じである。
+ */
+export const REREVIEW_REPLY_PENDING_TEXT =
+  "指摘への返信を受けて、もう一度レビューします。";
+
+/**
+ * ラベルが付け直されて、レビューの項目が、再レビューを待っているときの文。
+ * 置き場所は `doneReasonText` と同じである。
+ */
+export const REREVIEW_RELABEL_PENDING_TEXT =
+  "ラベルが付け直されたので、もう一度レビューします。";
+
+/**
+ * 待機中のレビューの項目が、再レビューを待っているときの、きっかけ。詳細の API が返す(`rereviewPending`)。一覧の行は持たない。
+ * `reply` は指摘への返信、`relabel` はラベルの付け直し。待っていない項目は、null か省く。
+ */
+export type RereviewPendingField = {
+  readonly rereviewPending?: "reply" | "relabel" | null | undefined;
+  /** 確認待ちの項目に、実行の間に受けたラベルの付け直しが残り、投稿が片づくのを待っているか。 */
+  readonly relabelKept?: boolean | undefined;
+};
+
+/**
+ * 確認待ちのレビューの項目に、実行の間に受けたラベルの付け直しが残っているときの文。
+ * レビューの投稿が片づいたら、再レビューを始めることを言う。置き場所は `doneReasonText` と同じである。
+ */
+export const REREVIEW_KEPT_TEXT =
+  "ラベルが付け直されました。レビューの投稿が片づいたら、もう一度レビューします。";
+
+/**
+ * 待機中のレビューの項目が、再レビューを待っていることを伝える文を決める。詳細の知らせの帯と、`afkctl show` の「状態」の下に出す。
+ *
+ * 進まない理由ではないので、`stallReasonText` には入れない。待ち始めた項目は、実行の枠が空けば、ひとりでに始まる。
+ * 着手できない理由(`startBlocker`)があるときは、その理由を先に出すので、この文は出さない。
+ * 確認待ちの項目は、付け直しが残っていて、投稿が片づくのを待っているときだけ、その文を出す(`REREVIEW_KEPT_TEXT`)。
+ *
+ * @param item 作業項目の状態、再レビューを待っているきっかけ、付け直しが残っているか、着手できない理由。
+ * @returns 文。待機中と確認待ちのどちらでもないとき、再レビューを待っていないとき、着手できないときは undefined。
+ */
+export function rereviewPendingText(
+  item: Pick<WorkItemSummary, "status" | "startBlocker"> & RereviewPendingField,
+): string | undefined {
+  if (item.status === "reported") {
+    return item.relabelKept === true ? REREVIEW_KEPT_TEXT : undefined;
+  }
+  if (item.status !== "todo" || startBlockerText(item) !== undefined) {
     return undefined;
   }
-  return item.issueClose === null || item.issueClose === undefined
-    ? NO_CHANGE_DONE_TEXT
-    : `${NO_CHANGE_DONE_TEXT}${ISSUE_CLOSE_TEXTS[item.issueClose]}`;
+  switch (item.rereviewPending) {
+    case "reply":
+      return REREVIEW_REPLY_PENDING_TEXT;
+    case "relabel":
+      return REREVIEW_RELABEL_PENDING_TEXT;
+    case null:
+    case undefined:
+      return undefined;
+  }
 }
 
 /**
@@ -476,6 +569,8 @@ export function stallReasonText(
           return ISSUE_CLOSED_CANCEL_TEXT;
         case "pr_closed":
           return PR_CLOSED_CANCEL_TEXT;
+        case "pr_taken":
+          return PR_TAKEN_CANCEL_TEXT;
         case null:
         case undefined:
           return undefined;

@@ -542,6 +542,7 @@ function Attempt({
   onToggle,
   fixLimit,
   itemStatus,
+  rereviewPending,
   currentPrUrl,
   now,
 }: {
@@ -555,6 +556,7 @@ function Attempt({
   onToggle: (open: boolean) => void;
   fixLimit: number | undefined;
   itemStatus: WorkItemStatus;
+  rereviewPending: "reply" | "relabel" | null | undefined;
   currentPrUrl: string | null;
   now: number;
 }) {
@@ -564,7 +566,7 @@ function Attempt({
   const expandable = isAttemptExpandable(run, itemKind);
   const continuationNote = continuationNoteOf(run);
   const reportNote = attemptReportNote(
-    { kind: itemKind, status: itemStatus },
+    { kind: itemKind, status: itemStatus, rereviewPending },
     runs,
     run.id,
   );
@@ -738,6 +740,7 @@ function QueuedAttempt({
  * @param onToggle 回を開閉したときに呼ぶ。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
  * @param itemStatus 作業項目の状態。知らせの帯に失敗の理由が出ているかの判断に使う。
+ * @param rereviewPending 待機中のレビューの項目が、再レビューを待っているときの、きっかけ。待っている間も、前の回の報告を、結果のタブが出す。
  * @param itemKind 作業項目の種別。段階の並びを決める(調査は、準備、調査、報告。レビューは、準備、レビュー、報告)。
  * @param currentPrUrl 右の欄の「PR」に出している PR の URL。出していなければ null。
  * @param now 今の時刻(エポックからのミリ秒)。進んでいる回の時間に使う。
@@ -750,6 +753,7 @@ export function RunAttempts({
   onToggle,
   fixLimit,
   itemStatus,
+  rereviewPending,
   itemKind,
   currentPrUrl,
   now,
@@ -761,6 +765,7 @@ export function RunAttempts({
   onToggle: (runId: string, open: boolean) => void;
   fixLimit: number | undefined;
   itemStatus: WorkItemStatus;
+  rereviewPending?: "reply" | "relabel" | null | undefined;
   itemKind: WorkItemKind;
   currentPrUrl: string | null;
   now: number;
@@ -803,6 +808,7 @@ export function RunAttempts({
               onToggle={(open) => onToggle(run.id, open)}
               fixLimit={fixLimit}
               itemStatus={itemStatus}
+              rereviewPending={rereviewPending}
               currentPrUrl={currentPrUrl}
               now={now}
             />

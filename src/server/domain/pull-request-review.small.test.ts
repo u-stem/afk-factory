@@ -2,8 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import {
   consentedHead,
+  isReviewTrigger,
   judgeReviewMode,
   readsVerdict,
+  replyStreak,
+  REREVIEW_LIMIT,
+  rereviewMode,
+  rereviewsLeft,
   REVIEW_CONSENT_WINDOW_MS,
   REVIEW_REPORT_LIMITS,
   type ReviewFinding,
@@ -371,5 +376,80 @@ describe("readsVerdict", () => {
 
   test("says confined for a run that read no file but matched calls", () => {
     expect(readsVerdict({ ...clean, reads: 0 })).toBe("confined");
+  });
+});
+
+describe("isReviewTrigger", () => {
+  test.each(["label", "relabel", "reply"])("accepts %s", (value) => {
+    expect(isReviewTrigger(value)).toBe(true);
+  });
+
+  test("rejects an unknown trigger", () => {
+    expect(isReviewTrigger("commit")).toBe(false);
+  });
+});
+
+describe("replyStreak", () => {
+  test("counts the replies from the newest", () => {
+    expect(replyStreak(["reply", "reply", "label", "reply"])).toBe(2);
+  });
+
+  test("stops at a re-label", () => {
+    expect(replyStreak(["reply", "relabel", "reply"])).toBe(1);
+  });
+
+  test("is zero when the newest review is not a reply", () => {
+    expect(replyStreak(["label", "reply"])).toBe(0);
+  });
+
+  test("counts every review when all of them are replies", () => {
+    expect(replyStreak(["reply", "reply"])).toBe(2);
+  });
+
+  test("is zero for no review", () => {
+    expect(replyStreak([])).toBe(0);
+  });
+});
+
+describe("rereviewsLeft", () => {
+  test("is the limit before any re-review", () => {
+    expect(rereviewsLeft(0)).toBe(REREVIEW_LIMIT);
+  });
+
+  test("shrinks with each re-review", () => {
+    expect(rereviewsLeft(2)).toBe(REREVIEW_LIMIT - 2);
+  });
+
+  test("stops at zero", () => {
+    expect(rereviewsLeft(REREVIEW_LIMIT + 2)).toBe(0);
+  });
+});
+
+describe("rereviewMode", () => {
+  const VIEWER = { authorIsViewer: true };
+  const OTHER = { authorIsViewer: false };
+
+  test("keeps the mode when the viewer wrote every reply", () => {
+    expect(rereviewMode("executing", "reply", [VIEWER, VIEWER])).toBe(
+      "executing",
+    );
+  });
+
+  test("reads only when someone else wrote a reply", () => {
+    expect(rereviewMode("executing", "reply", [VIEWER, OTHER])).toBe(
+      "read_only",
+    );
+  });
+
+  test("keeps a mode that already reads only", () => {
+    expect(rereviewMode("read_only", "reply", [VIEWER])).toBe("read_only");
+  });
+
+  test("does not look at replies for a re-review by the label", () => {
+    expect(rereviewMode("executing", "relabel", [OTHER])).toBe("executing");
+  });
+
+  test("does not look at replies for the first review", () => {
+    expect(rereviewMode("executing", "label", [OTHER])).toBe("executing");
   });
 });

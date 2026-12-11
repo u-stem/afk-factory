@@ -196,6 +196,57 @@ describe("renderDetail", () => {
   });
 
   test.each([
+    ["reply", "指摘への返信を受けて、もう一度レビューします。"],
+    ["relabel", "ラベルが付け直されたので、もう一度レビューします。"],
+  ] as const)(
+    "tells that a review item waits for a re-review under its status (%s)",
+    (rereviewPending, text) => {
+      const item = detail({
+        kind: "review",
+        status: "todo",
+        startBlocker: null,
+        rereviewPending,
+      });
+
+      const lines = show(item, [], [], PLAIN);
+
+      expect(lines.slice(2, 5)).toEqual([
+        "  種別      レビュー",
+        "  状態      待機中",
+        `            ${text}`,
+      ]);
+    },
+  );
+
+  test("tells that a reported review item keeps a re-label that waits for the post", () => {
+    const item = detail({
+      kind: "review",
+      status: "reported",
+      relabelKept: true,
+    });
+
+    const lines = show(item, [], [], PLAIN);
+
+    expect(lines[4]).toBe(
+      "            ラベルが付け直されました。レビューの投稿が片づいたら、もう一度レビューします。",
+    );
+  });
+
+  test.each([
+    ["pr_merged", "PR がマージされたので、完了にしました。"],
+    ["pr_closed", "PR が閉じられたので、完了にしました。"],
+  ] as const)(
+    "tells why the factory finished a review item whose pull request ended (%s)",
+    (doneReason, text) => {
+      const item = detail({ status: "done", doneReason });
+
+      const lines = show(item, [], [], PLAIN);
+
+      expect(lines[4]).toBe(`            ${text}`);
+    },
+  );
+
+  test.each([
     ["keep_open", "元の Issue は開いたままです。"],
     ["pending", "元の Issue を、これから閉じます。"],
     ["closed", "元の Issue も閉じました。"],

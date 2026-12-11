@@ -16,6 +16,7 @@ import {
   products,
   pullRequestReviewComments,
   pullRequestReviewPosts,
+  pullRequestReviewReplies,
   pullRequestReviews,
   repositories,
   runs,
@@ -177,6 +178,25 @@ describe("schema", () => {
     ).toEqual(["pull_request_review_posts"]);
   });
 
+  test("refers to the pull request records and the review records from the replies to the reviews", () => {
+    const { foreignKeys } = getTableConfig(pullRequestReviewReplies);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["github_pull_requests", "pull_request_reviews"]);
+  });
+
+  test("indexes the replies by the pull request and by the review", () => {
+    const { indexes } = getTableConfig(pullRequestReviewReplies);
+
+    expect(
+      indexes.map((index) => [index.config.name, index.config.unique]),
+    ).toEqual([
+      ["pull_request_review_replies_pull_request_id_idx", false],
+      ["pull_request_review_replies_review_id_idx", false],
+    ]);
+  });
+
   test("refers to the work items and the runs from the change requests", () => {
     const { foreignKeys } = getTableConfig(changeRequests);
 
@@ -255,6 +275,11 @@ describe("schema", () => {
     ["pull_request_reviews", pullRequestReviews, [undefined, undefined]],
     ["pull_request_review_posts", pullRequestReviewPosts, [undefined]],
     ["pull_request_review_comments", pullRequestReviewComments, [undefined]],
+    [
+      "pull_request_review_replies",
+      pullRequestReviewReplies,
+      [undefined, undefined],
+    ],
     ["input_requests", inputRequests, [undefined, undefined, undefined]],
   ] as const)(
     "gives the foreign keys no ON DELETE action (%s)",

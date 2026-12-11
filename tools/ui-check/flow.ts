@@ -18,6 +18,7 @@ import {
   type FakeIssuesFile,
   issuesPath,
   pullRequestsPath,
+  repliesPath,
   repositoryOverridePath,
 } from "./fake-gh";
 import type { Fakes } from "./fakes";
@@ -815,7 +816,12 @@ const POSTED_REVIEWS = [
 ] as const;
 
 // PR を足した時点の姿。先頭のコミットと、ラベルを付けた時刻。書き直しても、動かさない。
-type PlacedReview = { readonly headSha: string; readonly labeledAt: string };
+// `state` は、後でマージしたときに書く。省くと、開いている。
+type PlacedReview = {
+  readonly headSha: string;
+  readonly labeledAt: string;
+  readonly state?: "MERGED";
+};
 
 // 項目の ID の表から、PR の名前の項目を引く。なければ、足す流れの誤りである。
 function reviewItemOf(
@@ -868,6 +874,7 @@ async function writeReviewPullRequests(
               number: fixture.number,
               labeledAt: placed.labeledAt,
               headSha: placed.headSha,
+              ...(placed.state === undefined ? {} : { state: placed.state }),
               ...(fixture.authorId === undefined
                 ? {}
                 : { authorId: fixture.authorId }),
@@ -968,6 +975,185 @@ async function waitForReviewPostStates(
     }
     await Bun.sleep(POLL_INTERVAL_MS);
   }
+}
+
+// 再レビューの見本として足す PR の名前。足せる数の上限(10件)に収まるよう、1つだけ足す。
+const REREVIEW_REVIEWS = ["capped"] as const;
+
+// 実行のうち、レビューの投稿の状態と、実行を始めたきっかけ。
+const reviewRunsSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      result: z.string(),
+      reviewPost: z
+        .object({
+          trigger: z.string(),
+          rereviewsLeft: z.number().int(),
+          post: z
+            .object({ state: z.string(), url: z.string().nullable() })
+            .nullable(),
+        })
+        .nullable(),
+    }),
+  ),
+});
+
+/**
+ * 項目の実行が `count` 個になり、いちばん新しい実行の結果が、GitHub に送られるのを待つ。
+ *
+ * 再レビューは、項目を待機中に戻し、新しい実行を足す。実行が終わって、結果が送られるまでを待つ。
+ *
+ * @param count 待つ実行の数。
+ * @returns いちばん新しい実行のきっかけと、送ったレビューの整数の ID(返信が指す行のコメントを決める)。
+ * @throws `INTAKE_WAIT_LIMIT_MS` を過ぎても揃わなければ、読んだ実行を添えた `Error`。
+ */
+async function waitForReviewRuns(
+  baseUrl: string,
+  workItemId: string,
+  count: number,
+): Promise<{ readonly trigger: string; readonly reviewId: number }> {
+  const deadline = performance.now() + INTAKE_WAIT_LIMIT_MS;
+  for (;;) {
+    const response = await call(
+      baseUrl,
+      "GET",
+      `api/work-items/${workItemId}/runs`,
+    );
+    const runs = reviewRunsSchema.parse(await response.json()).items;
+    const [latest] = runs;
+    const id = /pullrequestreview-(\d+)$/.exec(
+      latest?.reviewPost?.post?.url ?? "",
+    )?.[1];
+    if (
+      runs.length === count &&
+      latest?.result === "succeeded" &&
+      latest.reviewPost?.post?.state === "posted" &&
+      id !== undefined
+    ) {
+      return {
+        trigger: latest.reviewPost.trigger,
+        reviewId: Number.parseInt(id, 10),
+      };
+    }
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${INTAKE_WAIT_LIMIT_MS} ms waiting for ${count} review runs: ${JSON.stringify(runs)}`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+}
+
+// PR のレビューの見張りの回を、間隔を待たずに流す。「PR のレビュー」を切って入れ直すと、回が流れる。
+async function requestReviewRound(baseUrl: string): Promise<void> {
+  await send(baseUrl, "PATCH", "api/factory/settings", {
+    pullRequestReview: false,
+  });
+  await send(baseUrl, "PATCH", "api/factory/settings", {
+    pullRequestReview: true,
+  });
+}
+
+// 返信の見本。書き込める人(共同作業者)が、いちばん新しいレビューの最初の指摘に返信する。
+function replyFixture(number: number, cycle: number, reviewId: number) {
+  return {
+    id: `PRRC_reply_${number}_${cycle}`,
+    reviewId,
+    rootIndex: 0,
+    authorId: "U_maintainer",
+    authorLogin: "maintainer",
+    association: "COLLABORATOR",
+    body: "空白だけの語は、呼び出し側で除いています。この指摘は、当たらないと思います。もう一度、確かめてください。",
+    path: "src/search/filter-products.ts",
+    line: 24,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * 再レビューの見本を作る。ラベルの付け直しと、指摘への返信と、返信の上限である。
+ *
+ * 「レビューの投稿」が入っている間に流す。PR から足せる数の上限(10件)があるので、足す PR は1つだけにする。
+ * - stopped: 足してあるレビュー。結果が送られた後に、ラベルの時刻を新しくする。2回目の実行は、きっかけが `relabel` になる
+ * - capped: 足す PR。書き込める人(共同作業者)が、続けて3回返信する。4つ目の実行まで流れ、自動の再レビューの上限に達する
+ * 返信は、そのつど、いちばん新しいレビューの最初の指摘に書き、前の返信は残す。置き場のファイルに書き、偽の gh が、スレッドの返信として答える。
+ *
+ * @param stoppedId ラベルを付け直すレビューの項目の ID。
+ * @returns 足した項目の ID。
+ */
+async function addRereviews(
+  baseUrl: string,
+  fakes: Fakes,
+  productId: string,
+  heads: Map<ReviewKey, PlacedReview>,
+  stoppedId: string,
+): Promise<{ readonly capped: string }> {
+  // ラベルを付け直す。付け直した時刻は、足したときより新しい。
+  const placed = heads.get("stopped");
+  if (placed === undefined) throw new Error("No placed review for stopped");
+  heads.set("stopped", { ...placed, labeledAt: new Date().toISOString() });
+  await writeReviewPullRequests(fakes, REREVIEW_REVIEWS, heads);
+  await requestReviewRound(baseUrl);
+  const items = await waitForReviewItems(baseUrl, productId, REREVIEW_REVIEWS);
+  const capped = reviewItemOf(items, "capped");
+  await waitForReviewRuns(baseUrl, stoppedId, 2);
+  const number = REVIEW_PULL_REQUESTS.capped.number;
+  const replies: ReturnType<typeof replyFixture>[] = [];
+  for (let cycle = 1; cycle <= 3; cycle += 1) {
+    const latest = await waitForReviewRuns(baseUrl, capped, cycle);
+    replies.push(replyFixture(number, cycle, latest.reviewId));
+    await Bun.write(
+      repliesPath(fakes.ghState, number),
+      `${JSON.stringify({ rootCreatedAt: "2026-12-01T00:00:00.000Z", replies })}\n`,
+    );
+    await requestReviewRound(baseUrl);
+  }
+  await waitForReviewRuns(baseUrl, capped, 4);
+  return { capped };
+}
+
+/**
+ * 再レビューを待つ項目と、PR が終わって完了にした項目の見本を作る。
+ *
+ * 自動進行を切った後に流す。待機中に戻った項目は、そのまま待機中に残る。
+ * - 待つ項目(`waiting`): 結果が出た項目に、ラベルを付け直す。待機中に戻り、再レビューを待つ
+ * - 完了にする項目(`discarded`): PR をマージする。回が、確認待ちの項目を完了にする
+ * どちらも、実行のタブの知らせの帯に、理由が出る。
+ *
+ * @param baseUrl サーバーの URL。
+ * @param fakes 偽の gh の置き場。
+ * @param heads PR の名前ごとの、先頭のコミットとラベルの時刻。書き換える。
+ * @param ids 待つ項目と、完了にする項目の ID。
+ * @throws `WAIT_LIMIT_MS` を過ぎても揃わなければ、揃わない値を並べた `Error`。
+ */
+async function endReviews(
+  baseUrl: string,
+  fakes: Fakes,
+  heads: Map<ReviewKey, PlacedReview>,
+  ids: { readonly waiting: string; readonly ended: string },
+): Promise<void> {
+  const waiting = heads.get("waiting");
+  const ended = heads.get("discarded");
+  if (waiting === undefined || ended === undefined) {
+    throw new Error("No placed review for waiting or discarded");
+  }
+  heads.set("waiting", { ...waiting, labeledAt: new Date().toISOString() });
+  heads.set("discarded", { ...ended, state: "MERGED" });
+  await writeReviewPullRequests(fakes, [], heads);
+  await requestReviewRound(baseUrl);
+  await waitFor(baseUrl, "the review items to wait or to finish", [
+    {
+      label: "review that waits for a re-review",
+      id: ids.waiting,
+      status: "todo",
+    },
+    {
+      label: "review whose pull request was merged",
+      id: ids.ended,
+      status: "done",
+    },
+  ]);
 }
 
 // 作業項目1件の状態と、中止の理由。
@@ -1199,13 +1385,15 @@ async function waitForIssueClosed(
  *
  * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行も2回になる。
  *
- * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。
+ * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。`endsReviews` は、再レビューを待つ項目と、PR が終わった項目を作るか。
  * @returns 最後のサーバーの URL と、置き場のパスを差し替える ID。
  */
 export async function seedAndRun(input: {
   readonly url: string;
   readonly fakes: Fakes;
   readonly restart: () => Promise<string>;
+  /** 再レビューを待つ項目と、PR が終わった項目を作るか。文書に残す画像を撮るときは、一覧の画像を変えないために、作らない。 */
+  readonly endsReviews: boolean;
 }): Promise<{
   readonly url: string;
   readonly ids: SeededIds;
@@ -1598,6 +1786,14 @@ export async function seedAndRun(input: {
     [reviewItems.stopped, "posted"],
     [reviewItems.unconfirmed, "held"],
   ]);
+  // 再レビューの見本は、「レビューの投稿」が入っている間に作る。返信で始めるのは、GitHub に送ったレビューだけである。
+  const rereviewItems = await addRereviews(
+    url,
+    input.fakes,
+    storeProduct.id,
+    reviewHeads,
+    reviewItems.stopped,
+  );
   await send(url, "PATCH", "api/factory/settings", {
     pullRequestReviewPosting: false,
   });
@@ -1617,6 +1813,13 @@ export async function seedAndRun(input: {
     },
   ]);
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  // 再レビューを待つ項目と、PR がマージされて完了にした項目を作る。待機中の項目は、自動進行が切れているので、始まらない。
+  if (input.endsReviews) {
+    await endReviews(url, input.fakes, reviewHeads, {
+      waiting: reviewItems.waiting,
+      ended: reviewItems.discarded,
+    });
+  }
   // 人が、変更不要で完了にする。完了の理由の帯を撮るため。もう1つは、入力待ちのまま残す(カードの2つのボタンを撮る)。
   await completeWithoutChange(url, noChangeDone, false);
   // Issue から足した項目は、元の Issue も閉じて完了にする。閉じ終わるまで待つ。もう1つは、入力待ちのまま残す(カードのチェックボックスを撮る)。
@@ -1825,6 +2028,7 @@ export async function seedAndRun(input: {
       reviewDiscardedItem: reviewItems.discarded,
       reviewStoppedItem: reviewItems.stopped,
       reviewUnconfirmedItem: reviewItems.unconfirmed,
+      reviewCappedItem: rereviewItems.capped,
       reviewOffItem: reviewOff,
     },
   };

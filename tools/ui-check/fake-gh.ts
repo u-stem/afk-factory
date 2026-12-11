@@ -1836,6 +1836,185 @@ export function isCommentContentQuery(query: string): boolean {
   return query.includes("nodes(ids:");
 }
 
+// 置き場の、ファクトリーの指摘への返信の1件。`reviewId` と `rootIndex` が、返信がある行のコメントを指す(`PRRC_<reviewId>_<rootIndex>`)。
+const fakeReplySchema = z.strictObject({
+  id: z.string(),
+  reviewId: z.number().int(),
+  rootIndex: z.number().int(),
+  authorId: z.string(),
+  authorLogin: z.string(),
+  association: z.string(),
+  body: z.string(),
+  path: z.string(),
+  line: z.number().int(),
+  createdAt: z.iso.datetime(),
+});
+
+// PR ごとの、返信の置き場のファイル。`rootCreatedAt` は、スレッドの最初のコメントを書いた時刻である。
+const fakeRepliesFileSchema = z.strictObject({
+  rootCreatedAt: z.iso.datetime(),
+  replies: z.array(fakeReplySchema),
+});
+
+/** PR ごとの、偽の返信の置き場のファイルの中身。 */
+export type FakeRepliesFile = z.infer<typeof fakeRepliesFileSchema>;
+
+/**
+ * 返信を置くファイルの場所。ファイルがなければ、返信のない PR として答える。
+ *
+ * @param stateDir 偽の gh の置き場。
+ * @param number PR の番号。
+ * @returns `<置き場>/replies-<番号>.json`。
+ */
+export function repliesPath(stateDir: string, number: number): string {
+  return join(stateDir, `replies-${number}.json`);
+}
+
+/**
+ * 偽の返信の置き場のファイルを、読めるかたちに直す。
+ *
+ * @param saved ファイルの中身。
+ * @throws 形が違えば、zod の例外。書き間違えを、空の答えに黙って戻さないため。
+ */
+export function parseRepliesFile(saved: string): FakeRepliesFile {
+  return fakeRepliesFileSchema.parse(JSON.parse(saved));
+}
+
+/** 返信の印を読む問い合わせか。`gh-review-replies.ts` の問い合わせだけが、書いた人との関係(`authorAssociation`)を頼む。 */
+export function isReplyScanQuery(query: string): boolean {
+  return query.includes("authorAssociation");
+}
+
+/**
+ * 返信の印を読む問い合わせ(`gh-review-replies.ts` の `REPLIES_QUERY`)の答えを作る。
+ *
+ * 作ったレビューの行のコメントごとに、スレッドを1つ作る。スレッドの最初のコメントは、ログインしているユーザーが書いたものにする。
+ * 返信は、置き場のファイルのものを、指す行のコメントのスレッドに入れる。更新の時刻は、静かな時間を過ぎたものにする。
+ *
+ * @param entry 置き場の PR。なければ、PR が読めないものとして答える。
+ * @param file 返信の置き場のファイル。なければ、返信のない PR として答える。
+ * @param reviews これまでに作ったレビュー。
+ */
+export function replyScanAnswer(
+  entry: FakePullRequestEntry | undefined,
+  file: FakeRepliesFile | undefined,
+  reviews: readonly FakeReview[],
+): Answer {
+  const viewer = { id: VIEWER_USER_ID };
+  if (entry === undefined) {
+    return json({ data: { viewer, repository: { pullRequest: null } } });
+  }
+  const rootAt = file?.rootCreatedAt ?? "2026-12-01T00:00:00.000Z";
+  const marks = (createdAt: string) => ({
+    createdAt,
+    updatedAt: commentUpdatedAt(createdAt),
+    lastEditedAt: null,
+    isMinimized: false,
+    createdViaEmail: false,
+    editor: null,
+  });
+  const threads = reviews
+    .filter(
+      (review) =>
+        review.repository === entry.repository &&
+        review.number === entry.number,
+    )
+    .flatMap((review) =>
+      review.comments.map((_, index) => ({
+        isResolved: false,
+        comments: {
+          pageInfo: { hasNextPage: false },
+          nodes: [
+            {
+              id: `PRRC_${review.id}_${index}`,
+              ...marks(rootAt),
+              updatedAt: rootAt,
+              state: review.draft ? "PENDING" : "SUBMITTED",
+              authorAssociation: "OWNER",
+              author: {
+                __typename: "User",
+                login: VIEWER_LOGIN,
+                id: VIEWER_USER_ID,
+              },
+            },
+            ...(file?.replies ?? [])
+              .filter(
+                (reply) =>
+                  reply.reviewId === review.id && reply.rootIndex === index,
+              )
+              .map((reply) => ({
+                id: reply.id,
+                ...marks(reply.createdAt),
+                state: "SUBMITTED",
+                authorAssociation: reply.association,
+                author: {
+                  __typename: "User",
+                  login: reply.authorLogin,
+                  id: reply.authorId,
+                },
+              })),
+          ],
+        },
+      })),
+    );
+  return json({
+    data: {
+      viewer,
+      repository: {
+        pullRequest: {
+          id: entry.id,
+          state: entry.state,
+          author: { __typename: "User", id: entry.authorId },
+          reviewThreads: { pageInfo: { hasNextPage: false }, nodes: threads },
+        },
+      },
+    },
+  });
+}
+
+/**
+ * 返信の本文と位置を読む問い合わせの、返信の1件の答えを作る。
+ *
+ * @param id 頼まれたノードの ID。
+ * @param files すべての PR の返信の置き場のファイル。
+ * @returns 返信が見つかれば、本文と位置を持つノード。なければ null。
+ */
+export function replyContentNode(
+  id: string,
+  files: readonly FakeRepliesFile[],
+): unknown {
+  for (const file of files) {
+    const reply = file.replies.find((candidate) => candidate.id === id);
+    if (reply === undefined) continue;
+    return {
+      __typename: "PullRequestReviewComment",
+      id: reply.id,
+      updatedAt: commentUpdatedAt(reply.createdAt),
+      isMinimized: false,
+      editor: null,
+      body: reply.body,
+      path: reply.path,
+      line: reply.line,
+      originalLine: reply.line,
+      startLine: null,
+      diffHunk: "@@ -0,0 +1,80 @@",
+      outdated: false,
+      originalCommit: null,
+    };
+  }
+  return null;
+}
+
+/** ユーザーのリポジトリでの役割を読む REST の問い合わせか。 */
+export function isRoleRead(path: string): boolean {
+  return /^repos\/[^/]+\/[^/]+\/collaborators\/[^/]+\/permission$/.test(path);
+}
+
+/** 役割の答え。見本の返信を書く人は、書き込める人にする。 */
+export function roleAnswer(): Answer {
+  return json({ permission: "write", role_name: "write" });
+}
+
 async function readText(path: string): Promise<string | undefined> {
   return existsSync(path) ? Bun.file(path).text() : undefined;
 }
@@ -2010,7 +2189,48 @@ async function commentContent(
       ),
     });
   }
-  return commentContentAnswer(ids === "" ? [] : ids.split("\n"), sources);
+  const wanted = ids === "" ? [] : ids.split("\n");
+  const base = commentContentAnswer(wanted, sources);
+  // 返信は、コメントの置き場にない。引けなかったノードを、返信の置き場から引く。
+  const replyFiles: FakeRepliesFile[] = [];
+  for (const name of await readdir(stateDir)) {
+    if (!/^replies-\d+\.json$/.test(name)) continue;
+    const saved = await readText(join(stateDir, name));
+    if (saved !== undefined) replyFiles.push(parseRepliesFile(saved));
+  }
+  if (replyFiles.length === 0) return base;
+  const parsed = z
+    .object({ data: z.object({ nodes: z.array(z.unknown()) }) })
+    .parse(JSON.parse(base.stdout));
+  return json({
+    data: {
+      nodes: parsed.data.nodes.map((node, index) =>
+        node === null
+          ? replyContentNode(wanted[index] ?? "", replyFiles)
+          : node,
+      ),
+    },
+  });
+}
+
+// 返信の印を読む問い合わせに答える。PR は、リポジトリの名前と番号で、置き場から引く。
+async function replyScan(
+  variables: Readonly<Record<string, string>>,
+  stateDir: string,
+): Promise<Answer> {
+  const number = Number.parseInt(variables.number ?? "", 10);
+  const fullName = `${variables.owner ?? ""}/${variables.name ?? ""}`;
+  const entry = (await readPullRequestEntries(stateDir)).find(
+    (candidate) =>
+      candidate.repository.toLowerCase() === fullName.toLowerCase() &&
+      candidate.number === number,
+  );
+  const saved = await readText(repliesPath(stateDir, number));
+  return replyScanAnswer(
+    entry,
+    saved === undefined ? undefined : parseRepliesFile(saved),
+    await readReviews(stateDir),
+  );
 }
 
 // 置き場のコメントのファイルから、PR の番号ごとのコメントの ID を集める。スレッドの ID から、PR の番号を引くため。
@@ -2274,63 +2494,67 @@ async function main(): Promise<number> {
       // PR の姿の問い合わせは `node(id:` で引くので、リポジトリの ID を引く問い合わせより先に見分ける。
       const answer = isViewerLoginQuery(call.query)
         ? viewerLoginAnswer()
-        : isViewerReviewsQuery(call.query)
-          ? viewerReviewsAnswer(
-              call.variables.id ?? "",
-              await readPullRequestEntries(stateDir),
-              await readReviews(stateDir),
-            )
-          : isPullRequestStatesQuery(call.query)
-            ? pullRequestStatesAnswer(
-                (call.variables.ids ?? "")
-                  .split("\n")
-                  .filter((id) => id !== ""),
+        : isReplyScanQuery(call.query)
+          ? await replyScan(call.variables, stateDir)
+          : isViewerReviewsQuery(call.query)
+            ? viewerReviewsAnswer(
+                call.variables.id ?? "",
                 await readPullRequestEntries(stateDir),
+                await readReviews(stateDir),
               )
-            : isPullRequestSnapshotQuery(call.query)
-              ? pullRequestSnapshotAnswer(
-                  call.variables.id ?? "",
+            : isPullRequestStatesQuery(call.query)
+              ? pullRequestStatesAnswer(
+                  (call.variables.ids ?? "")
+                    .split("\n")
+                    .filter((id) => id !== ""),
                   await readPullRequestEntries(stateDir),
                 )
-              : isPullRequestsQuery(call.query)
-                ? await pullRequests(call, stateDir, originsDir)
-                : isIssueStatesQuery(call.query)
-                  ? issueStatesAnswer(
-                      (call.variables.ids ?? "")
-                        .split("\n")
-                        .filter((id) => id !== ""),
-                      await readIssueEntries(stateDir),
-                    )
-                  : isCommentMetaQuery(call.query)
-                    ? await commentMeta(
-                        call.variables,
-                        stateDir,
-                        originsDir,
-                        gitPath,
+              : isPullRequestSnapshotQuery(call.query)
+                ? pullRequestSnapshotAnswer(
+                    call.variables.id ?? "",
+                    await readPullRequestEntries(stateDir),
+                  )
+                : isPullRequestsQuery(call.query)
+                  ? await pullRequests(call, stateDir, originsDir)
+                  : isIssueStatesQuery(call.query)
+                    ? issueStatesAnswer(
+                        (call.variables.ids ?? "")
+                          .split("\n")
+                          .filter((id) => id !== ""),
+                        await readIssueEntries(stateDir),
                       )
-                    : isCommentContentQuery(call.query)
-                      ? await commentContent(
-                          call.variables.ids ?? "",
+                    : isCommentMetaQuery(call.query)
+                      ? await commentMeta(
+                          call.variables,
                           stateDir,
                           originsDir,
                           gitPath,
                         )
-                      : isIssuesQuery(call.query)
-                        ? await issues(call, stateDir, originsDir)
-                        : graphqlAnswer(
-                            call,
-                            await readRepositories(stateDir, originsDir),
-                          );
+                      : isCommentContentQuery(call.query)
+                        ? await commentContent(
+                            call.variables.ids ?? "",
+                            stateDir,
+                            originsDir,
+                            gitPath,
+                          )
+                        : isIssuesQuery(call.query)
+                          ? await issues(call, stateDir, originsDir)
+                          : graphqlAnswer(
+                              call,
+                              await readRepositories(stateDir, originsDir),
+                            );
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);
       return answer.exitCode;
     }
     case "rest_read": {
-      const answer = reviewReadAnswer(
-        call,
-        await readPullRequestEntries(stateDir),
-        await readReviews(stateDir),
-      );
+      const answer = isRoleRead(call.path)
+        ? roleAnswer()
+        : reviewReadAnswer(
+            call,
+            await readPullRequestEntries(stateDir),
+            await readReviews(stateDir),
+          );
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);
       return answer.exitCode;

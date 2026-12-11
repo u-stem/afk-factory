@@ -70,6 +70,52 @@ export function isReportEntry(item: {
 }
 
 /**
+ * 結果のタブが、報告を出せる状態か。
+ *
+ * 結果を読める状態(`isReportEntry`)に加えて、再レビューを待つ待機中のレビューの項目も、前の回の報告を出す。
+ * 待っている間も、人が前の結果を読めるようにするため。
+ *
+ * @param item 項目の種別と状態と、再レビューを待っているきっかけ。
+ */
+function showsResult(item: {
+  readonly kind: WorkItemKind;
+  readonly status: WorkItemStatus;
+  readonly rereviewPending?: "reply" | "relabel" | null | undefined;
+}): boolean {
+  return (
+    isReportEntry(item) ||
+    (item.status === "todo" &&
+      item.rereviewPending !== null &&
+      item.rereviewPending !== undefined)
+  );
+}
+
+/**
+ * 結果のタブが出す報告を持つ実行を選ぶ。
+ *
+ * 結果を読める状態と、再レビューを待つ待機中の状態(`showsResult`)では、いちばん新しい実行である。
+ * 失敗したレビューの項目では、報告を持つ、いちばん新しい実行である。再レビューが失敗しても、前の結果を読めるようにするため。
+ * 失敗の理由は、「実行」のタブに、いつものとおり出る。
+ *
+ * @param item 項目の種別と状態と、再レビューを待っているきっかけ。
+ * @param runs 作業項目の実行。新しい順。
+ * @returns 実行。出さないときは undefined。
+ */
+function shownRunOf<Run extends { readonly reviewReport: unknown }>(
+  item: {
+    readonly kind: WorkItemKind;
+    readonly status: WorkItemStatus;
+    readonly rereviewPending?: "reply" | "relabel" | null | undefined;
+  },
+  runs: readonly Run[],
+): Run | undefined {
+  if (item.kind === "review" && item.status === "failed") {
+    return runs.find((run) => run.reviewReport !== null);
+  }
+  return showsResult(item) ? runs[0] : undefined;
+}
+
+/**
  * 一覧の行が開く、詳細のタブを決める。
  *
  * 進まない理由を持つ項目は、その理由と直し方がある「実行」のタブを開く。
@@ -124,8 +170,9 @@ export type ResultView =
 /**
  * 「調査結果」のタブが出すものを選ぶ。
  *
- * 結果を読める状態(`isReportEntry`、確認待ちと完了)で、いちばん新しい実行が報告を持つときだけ、その報告を出す。
- * ほかの状態(やり直した後の、待機中、進行中、失敗など)では、前の回の報告を出さない。
+ * 結果を読める状態(`isReportEntry`、確認待ちと完了)と、再レビューを待つ待機中の状態で、いちばん新しい実行が報告を持つときだけ、その報告を出す。
+ * 失敗したレビューの項目は、報告を持つ、いちばん新しい実行の報告を出す(`shownRunOf`)。
+ * ほかの状態(やり直した後の、待機中、進行中など)では、前の回の報告を出さない。
  * 説明を直せる状態で、前の問いへの答えを、今の問いの答えと読み違えないため。
  * 結果を読める状態で、報告が読み戻せなかったときは、「まだありません」ではなく、読めなかったことを伝える。
  * その項目は、「やり直す」で、もう一度調べられる。
@@ -134,7 +181,11 @@ export type ResultView =
  * @param runs 作業項目の実行。新しい順。
  */
 export function resultViewOf(
-  item: { readonly kind: WorkItemKind; readonly status: WorkItemStatus },
+  item: {
+    readonly kind: WorkItemKind;
+    readonly status: WorkItemStatus;
+    readonly rereviewPending?: "reply" | "relabel" | null | undefined;
+  },
   runs: readonly Pick<
     Run,
     | "id"
@@ -145,8 +196,8 @@ export function resultViewOf(
     | "reviewPost"
   >[],
 ): ResultView {
-  const latest = runs[0];
-  if (!isReportEntry(item) || latest === undefined) return { kind: "empty" };
+  const latest = shownRunOf(item, runs);
+  if (latest === undefined) return { kind: "empty" };
   if (latest.report !== null) {
     return { kind: "report", runId: latest.id, report: latest.report };
   }
@@ -177,7 +228,11 @@ export function resultViewOf(
  * @returns 出す一行の種類。報告を持たない回は undefined。
  */
 export function attemptReportNote(
-  item: { readonly kind: WorkItemKind; readonly status: WorkItemStatus },
+  item: {
+    readonly kind: WorkItemKind;
+    readonly status: WorkItemStatus;
+    readonly rereviewPending?: "reply" | "relabel" | null | undefined;
+  },
   runs: readonly Pick<Run, "id" | "report" | "reviewReport">[],
   runId: string,
 ): "open" | "discarded" | undefined {
@@ -186,7 +241,7 @@ export function attemptReportNote(
     return undefined;
   }
   // 「調査結果」のタブが出すのは、いちばん新しい実行の報告だけ(`resultViewOf`)。
-  return isReportEntry(item) && runs[0]?.id === runId ? "open" : "discarded";
+  return shownRunOf(item, runs)?.id === runId ? "open" : "discarded";
 }
 
 /** 報告の調査内容の1件。 */

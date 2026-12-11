@@ -85,7 +85,11 @@ import {
   type ProductIssueLabelFieldError,
 } from "@/server/domain/issue-label";
 import type { ProductFieldError } from "@/server/domain/product";
-import { readsVerdict } from "@/server/domain/pull-request-review";
+import {
+  readsVerdict,
+  REREVIEW_LIMIT,
+  rereviewsLeft,
+} from "@/server/domain/pull-request-review";
 import type {
   ExtensionFieldError,
   RepositoryFieldError,
@@ -592,7 +596,11 @@ export function toDetailResponse(item: WorkItemDetail) {
           },
     // 中止の項目の、ファクトリーが決めた理由(`issue_closed`と`pr_closed`)。ほかは null。画面と CLI が、中止の理由を出す。MCP の入口には出さない。
     cancelReason: item.cancelReason,
-    // 完了の項目の、人の選びが決めた理由(`no_change_needed`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
+    // 待機中のレビューの項目が、再レビューを待っているときの、きっかけ(`reply`、`relabel`)。ほかは null。画面と CLI が、再レビューを待っていることを出す。MCP の入口には出さない。
+    rereviewPending: item.rereviewPending,
+    // 確認待ちのレビューの項目に、実行の間に受けたラベルの付け直しが残り、投稿が片づくのを待っているか。画面と CLI が、そのことを出す。MCP の入口には出さない。
+    relabelKept: item.relabelKept,
+    // 完了の項目の、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューの項目の `pr_merged` と `pr_closed`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
     doneReason: item.doneReason,
     // 変更不要で完了にした項目の、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でない項目と、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。
     issueClose: item.issueClose,
@@ -746,6 +754,13 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
   const { post } = view;
   return {
     enabled: view.enabled,
+    // 実行を始めたきっかけと、1つ前のレビューの版と、自動の再レビューをあと何回行えるか。画面と CLI が、再レビューの始まり方を伝える。
+    trigger: view.trigger,
+    followsHeadSha: view.followsHeadSha,
+    rereviewsLeft: rereviewsLeft(view.replyStreak),
+    rereviewLimit: REREVIEW_LIMIT,
+    // 投稿が書いた行のコメントの数。読み戻すまでは null。返信が再レビューを始めるのは行のコメントの下だけなので、画面と CLI が、回数を言うかを決める。
+    lineComments: view.lineComments,
     readsCheck: view.mode === "read_only" ? readsVerdict(view.reads) : null,
     readCount: view.reads.reads,
     post:

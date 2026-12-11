@@ -58,7 +58,7 @@ import type { WorkItem } from "@/server/domain/work-item";
 export type RunWorkItemDeps = {
   readonly runs: Pick<
     RunRepository,
-    "findById" | "update" | "lastPushedSha" | "targetShas"
+    "findById" | "update" | "lastPushedSha" | "targetShas" | "listByWorkItem"
   >;
   /** `parkForInput` は、行き詰まった実行を、作業を残して入力待ちにする。 */
   readonly workItems: Pick<
@@ -151,7 +151,10 @@ export type RunWorkItemDeps = {
   /** レビューの項目で、コードを動かしてよいかを、エージェントに答えさせる形。 */
   readonly reviewTriage: ReviewTriageFormat;
   /** レビューの項目の、元の PR を読む。 */
-  readonly pullRequestIntake: Pick<PullRequestIntakeStore, "findByWorkItem">;
+  readonly pullRequestIntake: Pick<
+    PullRequestIntakeStore,
+    "findByWorkItem" | "adoptKeptRelabel"
+  >;
   /** レビューの準備で、PR の今の姿を読み直す。 */
   readonly reviewPullRequests: Pick<
     GithubReviewPullRequests,
@@ -175,12 +178,28 @@ export class RunFailure extends Error {
 
 /**
  * レビューする PR が、閉じられたか、マージされていたことを知らせる例外。
- * 実行を失敗にせず、作業項目を中止にするために使う。閉じた PR は、レビューする意味がなく、利用者にも失敗として見せないため。
+ * 実行を失敗にせず、作業項目を中止か完了にするために使う。閉じた PR は、レビューする意味がなく、利用者にも失敗として見せないため。
  */
 export class PullRequestClosed extends Error {
-  constructor(detail: string) {
+  /** マージされたか、マージされずに閉じられたか。 */
+  readonly state: "closed" | "merged";
+
+  constructor(detail: string, state: "closed" | "merged") {
     super(detail);
     this.name = "PullRequestClosed";
+    this.state = state;
+  }
+}
+
+/**
+ * レビューする PR を、新しいレビューの項目がレビューしていることを知らせる例外。
+ * ラベルの付け直しで、完了した項目の代わりに新しい項目ができた後に、前の項目を、削除から戻して着手したときに使う。
+ * 実行を失敗にせず、作業項目を中止にするために使う。失敗にしても、やり直しが同じ結果を繰り返すだけで、利用者にできることがないため。
+ */
+export class PullRequestTaken extends Error {
+  constructor(detail: string) {
+    super(detail);
+    this.name = "PullRequestTaken";
   }
 }
 

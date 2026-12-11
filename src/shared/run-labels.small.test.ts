@@ -23,8 +23,15 @@ import {
   NO_CHANGE_DONE_TEXT,
   phaseText,
   PR_CLOSED_CANCEL_TEXT,
+  PR_CLOSED_DONE_TEXT,
+  PR_MERGED_DONE_TEXT,
+  PR_TAKEN_CANCEL_TEXT,
   progressNoteOf,
   REPLY_KIND_LABELS,
+  REREVIEW_KEPT_TEXT,
+  REREVIEW_RELABEL_PENDING_TEXT,
+  REREVIEW_REPLY_PENDING_TEXT,
+  rereviewPendingText,
   REVISION_MARK,
   revisionMarkOf,
   revisionNoticeText,
@@ -929,6 +936,21 @@ describe("the reason of an item that the factory canceled", () => {
     ).toBe("PR が閉じられたので、中止しました。");
   });
 
+  test("is told for a canceled item whose pull request a newer item reviews", () => {
+    expect(
+      stallReasonText(
+        { ...item("canceled"), cancelReason: "pr_taken" },
+        NOW_MS,
+      ),
+    ).toBe(PR_TAKEN_CANCEL_TEXT);
+  });
+
+  test("says that a newer item reviews the pull request", () => {
+    expect(PR_TAKEN_CANCEL_TEXT).toBe(
+      "新しい項目が、この PR をレビューしているので、中止しました。",
+    );
+  });
+
   test("is the text that afkctl show shares", () => {
     expect(ISSUE_CLOSED_CANCEL_TEXT).toBe(
       "Issue が閉じられたので、中止しました。",
@@ -996,6 +1018,20 @@ describe("doneReasonText", () => {
     },
   );
 
+  test.each([
+    ["pr_merged", "PR がマージされたので、完了にしました。"],
+    ["pr_closed", "PR が閉じられたので、完了にしました。"],
+  ] as const)("tells that the pull request ended (%s)", (doneReason, text) => {
+    expect(doneReasonText({ status: "done", doneReason })).toBe(text);
+  });
+
+  test("is made of the shared texts of the pull request", () => {
+    expect([PR_MERGED_DONE_TEXT, PR_CLOSED_DONE_TEXT]).toEqual([
+      "PR がマージされたので、完了にしました。",
+      "PR が閉じられたので、完了にしました。",
+    ]);
+  });
+
   test("is made of the shared texts", () => {
     expect([
       NO_CHANGE_DONE_TEXT,
@@ -1024,6 +1060,83 @@ describe("doneReasonText", () => {
 
   test("is not given to the band of the reasons that stop an item", () => {
     expect(stallBandTextOf(item("done"), NOW_MS)).toBeUndefined();
+  });
+});
+
+describe("rereviewPendingText", () => {
+  test.each([
+    ["reply", "指摘への返信を受けて、もう一度レビューします。"],
+    ["relabel", "ラベルが付け直されたので、もう一度レビューします。"],
+  ] as const)(
+    "tells that a waiting review item waits for a re-review (%s)",
+    (rereviewPending, text) => {
+      expect(
+        rereviewPendingText({
+          status: "todo",
+          startBlocker: null,
+          rereviewPending,
+        }),
+      ).toBe(text);
+    },
+  );
+
+  test("tells that a reported item keeps a re-label that waits for the post", () => {
+    expect(
+      rereviewPendingText({
+        status: "reported",
+        startBlocker: null,
+        relabelKept: true,
+      }),
+    ).toBe(REREVIEW_KEPT_TEXT);
+  });
+
+  test.each([false, undefined])(
+    "tells nothing for a reported item that keeps no re-label (%s)",
+    (relabelKept) => {
+      expect(
+        rereviewPendingText({
+          status: "reported",
+          startBlocker: null,
+          relabelKept,
+        }),
+      ).toBeUndefined();
+    },
+  );
+
+  test("says that the re-review starts once the post is settled", () => {
+    expect(REREVIEW_KEPT_TEXT).toBe(
+      "ラベルが付け直されました。レビューの投稿が片づいたら、もう一度レビューします。",
+    );
+  });
+
+  test("is made of the shared texts", () => {
+    expect([
+      REREVIEW_REPLY_PENDING_TEXT,
+      REREVIEW_RELABEL_PENDING_TEXT,
+    ]).toEqual([
+      "指摘への返信を受けて、もう一度レビューします。",
+      "ラベルが付け直されたので、もう一度レビューします。",
+    ]);
+  });
+
+  test.each([
+    ["an item that is not waiting", "running", null, null],
+    ["an item that waits for no re-review", "todo", null, null],
+    ["an item that has no such field", "todo", null, undefined],
+    ["an item that cannot start", "todo", "no_product", "reply"],
+  ] as const)(
+    "tells nothing for %s",
+    (_case, status, startBlocker, rereviewPending) => {
+      expect(
+        rereviewPendingText({ status, startBlocker, rereviewPending }),
+      ).toBeUndefined();
+    },
+  );
+
+  test("is not given to the band of the reasons that stop an item", () => {
+    const waiting = { ...item("todo"), rereviewPending: "reply" } as const;
+
+    expect(stallBandTextOf(waiting, NOW_MS)).toBeUndefined();
   });
 });
 

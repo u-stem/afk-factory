@@ -1,8 +1,20 @@
-import { and, desc, eq, exists, inArray, isNull, not } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  not,
+} from "drizzle-orm";
 
 import type {
   PullRequestIntakeStore,
   PullRequestRecord,
+  RelabelOutcome,
+  ReportedReviewItem,
   UnstartedReviewItem,
 } from "@/server/application/ports/pull-request-intake-store";
 import {
@@ -11,18 +23,26 @@ import {
 } from "@/server/domain/issue-intake";
 import { isPullRequestDeclineReason } from "@/server/domain/pull-request-intake";
 import type { ReviewTrigger } from "@/server/domain/pull-request-review";
+import { MAX_REVIEW_POST_ATTEMPTS } from "@/server/domain/review-post";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
+import { dropUntiedReviewReplies } from "@/server/infrastructure/db/drop-untied-review-replies";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   githubPullRequests,
   products,
+  pullRequestReviewPosts,
+  pullRequestReviews,
   repositories,
   runs,
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
-import { insertWorkItem } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import {
+  insertWorkItem,
+  recordStatusChange,
+} from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 
 // 記録に書く扱い。値は domain が決める。
 const ADDED: IssueDisposition = "added";
@@ -31,8 +51,12 @@ const DECLINED: IssueDisposition = "declined";
 // 記録に書くきっかけ。値は domain が決める(`ReviewTrigger`)。
 const LABEL_TRIGGER: ReviewTrigger = "label";
 
-// PR が閉じられたための中止の、履歴の理由。値は domain が決める(`StatusChangeReason`)。
+// PR が閉じられたための中止と、新しい項目が同じ PR をレビューしているための中止の、履歴の理由。値は domain が決める(`StatusChangeReason`)。
 const PR_CLOSED: StatusChangeReason = "pr_closed";
+
+// 再レビューを始めた、履歴の理由と、受け取り待ちの印。値は domain が決める(`StatusChangeReason`、`ReviewTrigger`)。
+const REREVIEW: StatusChangeReason = "rereview";
+const RELABEL_TRIGGER: ReviewTrigger = "relabel";
 
 // 同意を書き換えてよい項目の状態。値は domain が決める(`WorkItemStatus`)。
 const RENEWABLE_STATUSES: readonly WorkItemStatus[] = [
@@ -40,6 +64,15 @@ const RENEWABLE_STATUSES: readonly WorkItemStatus[] = [
   "on_hold",
   "failed",
   "canceled",
+];
+
+// 投稿が片付いている状態。値は domain が決める(`ReviewPostState`)。
+const SETTLED_POST_STATES: readonly string[] = [
+  "posted",
+  "posted_draft",
+  "held",
+  "skipped",
+  "discarded",
 ];
 
 // 1回の問い合わせに渡す ID の数。SQLite の変数の上限に、余裕を持って収める。
@@ -91,6 +124,43 @@ export function registeredRepository(db: AppDatabase) {
   );
 }
 
+// 項目の、最も新しいレビューの投稿が、片付いているか。記録がなければ、書くものがないので、片付いている。
+// 保存した報告を読み戻せないレビューも、片付いている。投稿の候補にならず、投稿の記録が、いつまでもできないため。
+function isPostSettled(
+  tx: Pick<AppDatabase, "select">,
+  workItemId: string,
+): boolean {
+  const latest = tx
+    .select({
+      reviewReport: runs.reviewReport,
+      state: pullRequestReviewPosts.state,
+      reason: pullRequestReviewPosts.reason,
+      attempts: pullRequestReviewPosts.attempts,
+    })
+    .from(pullRequestReviews)
+    .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
+    .leftJoin(
+      pullRequestReviewPosts,
+      eq(pullRequestReviewPosts.reviewId, pullRequestReviews.id),
+    )
+    .where(eq(runs.workItemId, workItemId))
+    .orderBy(desc(pullRequestReviews.createdAt), desc(pullRequestReviews.id))
+    .get();
+  if (latest === undefined) return true;
+  if (parseStoredReviewReport(latest.reviewReport).kind !== "report") {
+    return true;
+  }
+  if (latest.state === null || latest.attempts === null) return false;
+  if (SETTLED_POST_STATES.some((state) => state === latest.state)) return true;
+  // もう試さない投稿(`isFinalReviewPost`)。
+  if (latest.state === "unknown") return latest.reason === "unknown_expired";
+  return (
+    latest.state === "failed" &&
+    latest.reason !== "rate_limited" &&
+    latest.attempts >= MAX_REVIEW_POST_ATTEMPTS
+  );
+}
+
 /**
  * SQLite に保存する `PullRequestIntakeStore` を作る。
  *
@@ -122,18 +192,64 @@ export function createSqlitePullRequestIntakeStore(
     },
 
     findByWorkItem(workItemId) {
-      return db
+      const columns = {
+        id: githubPullRequests.githubNodeId,
+        repository: githubPullRequests.repositoryFullName,
+        repositoryId: githubPullRequests.repositoryGithubId,
+        number: githubPullRequests.number,
+        url: githubPullRequests.url,
+        headShaAtLabel: githubPullRequests.headShaAtLabel,
+      };
+      // 受け取り待ちのきっかけは、DB では検査しない文字列なので、読み戻すときに確かめる。
+      const pending = (trigger: string | null) => {
+        if (trigger === null) return null;
+        if (trigger === "reply" || trigger === "relabel") return trigger;
+        throw new Error(
+          `Invalid github pull request row for the work item ${workItemId}: rereviewTrigger invalid_value`,
+        );
+      };
+      const current = db
         .select({
-          id: githubPullRequests.githubNodeId,
-          repository: githubPullRequests.repositoryFullName,
-          repositoryId: githubPullRequests.repositoryGithubId,
-          number: githubPullRequests.number,
-          url: githubPullRequests.url,
-          headShaAtLabel: githubPullRequests.headShaAtLabel,
+          ...columns,
+          rereviewTrigger: githubPullRequests.rereviewTrigger,
+          relabelPendingAt: githubPullRequests.relabelPendingAt,
         })
         .from(githubPullRequests)
         .where(eq(githubPullRequests.workItemId, workItemId))
         .get();
+      if (current !== undefined) {
+        const { rereviewTrigger, relabelPendingAt, ...rest } = current;
+        return {
+          ...rest,
+          superseded: false,
+          rereviewPending: pending(rereviewTrigger),
+          relabelKept: relabelPendingAt !== null,
+        };
+      }
+      // 記録が別の項目に結び直された(ラベルの付け直しで、新しい項目ができた)ときは、この項目のレビューの記録をたどる。
+      const reviewed = db
+        .select(columns)
+        .from(githubPullRequests)
+        .where(
+          inArray(
+            githubPullRequests.githubNodeId,
+            db
+              .select({ id: pullRequestReviews.githubNodeId })
+              .from(pullRequestReviews)
+              .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
+              .where(eq(runs.workItemId, workItemId)),
+          ),
+        )
+        .get();
+      // 別の項目が結ばれた PR の、再レビューの待ちは、その項目のものである。この項目は、待たない。
+      return reviewed === undefined
+        ? undefined
+        : {
+            ...reviewed,
+            superseded: true,
+            rereviewPending: null,
+            relabelKept: false,
+          };
     },
 
     recordDeclined(pullRequest, decision) {
@@ -214,7 +330,7 @@ export function createSqlitePullRequestIntakeStore(
         .map(({ item }) => item);
     },
 
-    wasCanceledForClosedPullRequest(workItemId) {
+    pullRequestCancelReason(workItemId) {
       const last = db
         .select({ reason: workItemStatusChanges.reason })
         .from(workItemStatusChanges)
@@ -227,39 +343,256 @@ export function createSqlitePullRequestIntakeStore(
         .orderBy(desc(workItemStatusChanges.id))
         .limit(1)
         .get();
-      return last?.reason === PR_CLOSED;
+      return last?.reason === "pr_closed" || last?.reason === "pr_taken"
+        ? last.reason
+        : null;
     },
 
-    renewConsent(pullRequestId, consent) {
-      // 項目が、待機中、保留、失敗、中止のときだけ書き換える。進行中、確認待ちなど、完了、削除した項目の記録は、そのままにする。
-      const changed = db
-        .update(githubPullRequests)
-        .set({
-          triggeredAt: consent.triggeredAt,
-          headShaAtLabel: consent.headSha,
-          decidedAt: consent.at,
-        })
-        .where(
-          and(
-            eq(githubPullRequests.githubNodeId, pullRequestId),
-            eq(githubPullRequests.disposition, ADDED),
-            exists(
-              db
-                .select({ id: workItems.id })
-                .from(workItems)
-                .where(
-                  and(
-                    eq(workItems.id, githubPullRequests.workItemId),
-                    isNull(workItems.deletedAt),
-                    inArray(workItems.status, RENEWABLE_STATUSES),
+    relabel(pullRequestId, { triggeredAt, headSha, at, replacement }) {
+      // 状態を読んでから書くまでの間に、状態が変わらないよう、1つのトランザクションにする。IMMEDIATE で始める理由は、`move` と同じ。
+      return db.transaction(
+        (tx): RelabelOutcome => {
+          const row = tx
+            .select({
+              workItemId: githubPullRequests.workItemId,
+              status: workItems.status,
+              deletedAt: workItems.deletedAt,
+            })
+            .from(githubPullRequests)
+            .leftJoin(
+              workItems,
+              eq(workItems.id, githubPullRequests.workItemId),
+            )
+            .where(
+              and(
+                eq(githubPullRequests.githubNodeId, pullRequestId),
+                eq(githubPullRequests.disposition, ADDED),
+              ),
+            )
+            .get();
+          if (row === undefined) return "unchanged";
+          const { workItemId, status, deletedAt } = row;
+          const consent = {
+            triggeredAt,
+            headShaAtLabel: headSha,
+            decidedAt: at,
+          };
+          // 同意を書き換えると、実行の間に受けた付け直しは、この付け直しが上書きする。
+          const renewal = {
+            ...consent,
+            relabelPendingAt: null,
+            relabelHeadSha: null,
+          };
+          const rewrite = (extra: {
+            rereviewTrigger?: ReviewTrigger | null;
+          }) => {
+            tx.update(githubPullRequests)
+              .set({ ...renewal, ...extra })
+              .where(eq(githubPullRequests.githubNodeId, pullRequestId))
+              .run();
+          };
+          // 項目が、完了か削除か、完全に消えていれば、新しい項目が要る。
+          if (
+            workItemId === null ||
+            status === null ||
+            deletedAt !== null ||
+            status === "done"
+          ) {
+            if (replacement === null) return "needs_replacement";
+            insertWorkItem(tx, replacement);
+            // 前の項目の再レビューの受け取り待ちと、まだ結んでいない返信は、新しい項目に持ち越さない。
+            tx.update(githubPullRequests)
+              .set({
+                ...renewal,
+                workItemId: replacement.id,
+                rereviewTrigger: null,
+              })
+              .where(eq(githubPullRequests.githubNodeId, pullRequestId))
+              .run();
+            dropUntiedReviewReplies(tx, pullRequestId);
+            return "replaced";
+          }
+          if (RENEWABLE_STATUSES.some((candidate) => candidate === status)) {
+            rewrite({});
+            return "renewed";
+          }
+          if (status === "reported") {
+            // 状態は、同じトランザクションの中で、確認待ちと読んだ。書き込みの鍵を持っているので、その間に変わらない。
+            tx.update(workItems)
+              .set({ status: "todo", finishedAt: null })
+              .where(eq(workItems.id, workItemId))
+              .run();
+            recordStatusChange(tx, workItemId, "reported", "todo", {
+              at,
+              actor: "factory",
+              reason: REREVIEW,
+              runId: null,
+            });
+            rewrite({ rereviewTrigger: RELABEL_TRIGGER });
+            // 返信を数えて待っていた再レビューは、付け直しの再レビューになる。数えた返信は、後の返信と混ぜない。
+            dropUntiedReviewReplies(tx, pullRequestId);
+            return "rereview";
+          }
+          // 進行中と一時停止の項目は、同意を書き換えない。走っている実行は、始めたときの同意で進む。
+          // 付け直しは捨てず、実行が終わった後に再レビューを始めるために残す(`startPendingRelabels`)。
+          tx.update(githubPullRequests)
+            .set({
+              triggeredAt,
+              decidedAt: at,
+              relabelPendingAt: at,
+              relabelHeadSha: headSha,
+            })
+            .where(eq(githubPullRequests.githubNodeId, pullRequestId))
+            .run();
+          return "touched";
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    adoptKeptRelabel(workItemId, runStartedAt) {
+      // 読んでから書くまでの間に、付け直しが変わらないよう、1つのトランザクションにする。
+      db.transaction(
+        (tx) => {
+          const kept = tx
+            .select({
+              pullRequestId: githubPullRequests.githubNodeId,
+              pendingAt: githubPullRequests.relabelPendingAt,
+              headSha: githubPullRequests.relabelHeadSha,
+            })
+            .from(githubPullRequests)
+            .where(
+              and(
+                eq(githubPullRequests.workItemId, workItemId),
+                isNotNull(githubPullRequests.relabelPendingAt),
+              ),
+            )
+            .get();
+          if (
+            kept?.pendingAt != null &&
+            kept.pendingAt.getTime() < runStartedAt.getTime()
+          ) {
+            tx.update(githubPullRequests)
+              .set({
+                headShaAtLabel: kept.headSha,
+                relabelPendingAt: null,
+                relabelHeadSha: null,
+              })
+              .where(eq(githubPullRequests.githubNodeId, kept.pullRequestId))
+              .run();
+          }
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    startPendingRelabels(at, { postingEnabled }) {
+      // 読んでから書くまでの間に状態が変わらないよう、1つのトランザクションにする。IMMEDIATE で始める理由は、`move` と同じ。
+      return db.transaction(
+        (tx) => {
+          const started: { repository: string; number: number }[] = [];
+          const pending = tx
+            .select({
+              pullRequestId: githubPullRequests.githubNodeId,
+              repository: githubPullRequests.repositoryFullName,
+              number: githubPullRequests.number,
+              workItemId: workItems.id,
+              headSha: githubPullRequests.relabelHeadSha,
+            })
+            .from(githubPullRequests)
+            .innerJoin(
+              workItems,
+              eq(workItems.id, githubPullRequests.workItemId),
+            )
+            .where(
+              and(
+                eq(githubPullRequests.disposition, ADDED),
+                isNull(workItems.deletedAt),
+                eq(workItems.status, "reported"),
+                isNotNull(githubPullRequests.relabelPendingAt),
+                registered(),
+              ),
+            )
+            .orderBy(asc(workItems.position))
+            .all();
+          for (const item of pending) {
+            // 終わったレビューの投稿が片付くまで、待つ。次の実行が始まると、そのレビューが投稿されなくなる。
+            if (postingEnabled && !isPostSettled(tx, item.workItemId)) continue;
+            tx.update(workItems)
+              .set({ status: "todo", finishedAt: null })
+              .where(eq(workItems.id, item.workItemId))
+              .run();
+            recordStatusChange(tx, item.workItemId, "reported", "todo", {
+              at,
+              actor: "factory",
+              reason: REREVIEW,
+              runId: null,
+            });
+            tx.update(githubPullRequests)
+              .set({
+                headShaAtLabel: item.headSha,
+                rereviewTrigger: RELABEL_TRIGGER,
+                relabelPendingAt: null,
+                relabelHeadSha: null,
+              })
+              .where(eq(githubPullRequests.githubNodeId, item.pullRequestId))
+              .run();
+            dropUntiedReviewReplies(tx, item.pullRequestId);
+            started.push({ repository: item.repository, number: item.number });
+          }
+          return started;
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    listReportedItems() {
+      // 状態ごとに引き、状態の値をそのまま付ける(`listUnstartedItems` と同じ理由)。
+      const reported = (status: ReportedReviewItem["status"]) =>
+        db
+          .select({
+            pullRequestId: githubPullRequests.githubNodeId,
+            repository: githubPullRequests.repositoryFullName,
+            number: githubPullRequests.number,
+            workItemId: workItems.id,
+            position: workItems.position,
+          })
+          .from(githubPullRequests)
+          .innerJoin(workItems, eq(workItems.id, githubPullRequests.workItemId))
+          .where(
+            and(
+              eq(githubPullRequests.disposition, ADDED),
+              isNull(workItems.deletedAt),
+              eq(workItems.status, status),
+              registered(),
+              // 確認待ちでない項目は、結果が出た実行がすでにあるものだけである。
+              status === "reported"
+                ? undefined
+                : exists(
+                    db
+                      .select({ id: runs.id })
+                      .from(runs)
+                      .where(
+                        and(
+                          eq(runs.workItemId, workItems.id),
+                          isNotNull(runs.reviewReport),
+                        ),
+                      ),
                   ),
-                ),
             ),
-          ),
-        )
-        .returning({ id: githubPullRequests.githubNodeId })
-        .all();
-      return changed.length > 0;
+          )
+          .all()
+          .map(({ position, ...row }) => ({
+            position,
+            item: { ...row, status } satisfies ReportedReviewItem,
+          }));
+      return [
+        ...reported("reported"),
+        ...reported("todo"),
+        ...reported("on_hold"),
+      ]
+        .sort((a, b) => a.position - b.position)
+        .map(({ item }) => item);
     },
 
     addItem({ item, pullRequest, triggeredAt, headSha, at }) {

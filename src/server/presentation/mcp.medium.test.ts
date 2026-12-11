@@ -150,6 +150,7 @@ beforeEach(async () => {
       conflicts: pullRequestConflicts,
       backoff: createCommentIntakeBackoff(),
       automatedIdle: () => undefined,
+      settings: settingsRepository,
       clock: systemClock,
     }),
     listRuns: createListRuns({
@@ -167,7 +168,7 @@ beforeEach(async () => {
       products: productRepository,
       pullRequests: {
         findByWorkItem: () => undefined,
-        wasCanceledForClosedPullRequest: () => false,
+        pullRequestCancelReason: () => null,
       },
       runs: runRepository,
       inputRequests: createSqliteInputRequestRepository(db),

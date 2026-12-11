@@ -274,6 +274,7 @@ function setUp(options: Options = {}) {
         return true;
       },
       lastPushedSha: () => null,
+      listByWorkItem: () => [],
       targetShas: () => [],
     },
     inputRequests: {
@@ -485,13 +486,17 @@ function setUp(options: Options = {}) {
     // この項目の流れは、レビューを使わない。
     reviewReport: { jsonSchema: "{}", parse: () => undefined },
     reviewTriage: { jsonSchema: "{}", parse: () => undefined },
-    pullRequestIntake: { findByWorkItem: () => undefined },
+    pullRequestIntake: {
+      findByWorkItem: () => undefined,
+      adoptKeptRelabel: () => {},
+    },
     reviewPullRequests: {
       readPullRequest: async () => ({ ok: true, value: null }),
     },
     reviews: {
       record: () => {},
       findByRunId: () => undefined,
+      findRereview: () => ({ trigger: "label", replies: [], previous: null }),
       settle: () => {},
       beginReads: () => {},
       endReads: () => {},

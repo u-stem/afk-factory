@@ -17,6 +17,24 @@ export type PullRequestRecord = {
 export type PullRequestTarget = PullRequestLocation & {
   /** ラベルを付けた(同意した)ときの PR の先頭のコミット。分からなければ null。 */
   readonly headShaAtLabel: string | null;
+  /**
+   * PR の記録が、別の項目に結び直されているか。
+   *
+   * ラベルの付け直しで、完了した項目の代わりに新しい項目ができると、記録は新しい項目に結ばれる。
+   * 前の項目を、削除から戻して着手しても、その PR は、新しい項目がレビューする。
+   */
+  readonly superseded: boolean;
+  /**
+   * 再レビューを始めたきっかけで、まだ実行の準備が受け取っていないもの。`reply` は指摘への返信、`relabel` はラベルの付け直し。
+   * 待機中の項目が、再レビューを待っているかを、画面が言うのに使う。待っていなければ null。
+   * 記録が別の項目に結び直されている(`superseded`)ときは、待っているのは新しい項目なので、null である。
+   */
+  readonly rereviewPending: "reply" | "relabel" | null;
+  /**
+   * 実行が進んでいる間に受けたラベルの付け直しが、まだ再レビューになっていないか(`startPendingRelabels` が始めるまで残っている)。
+   * 確認待ちの項目が、再レビューを待っていることを、画面が言うのに使う。
+   */
+  readonly relabelKept: boolean;
 };
 
 /** 記録する PR の場所。リポジトリの名前と ID は、GitHub が読んだときに返した値である。 */
@@ -44,6 +62,40 @@ export type UnstartedReviewItem = {
 };
 
 /**
+ * 結果が出た、PR から足したレビューの項目。PR が閉じられたかを確かめる対象になる。
+ *
+ * 確認待ちの項目と、再レビューを待っている(待機中か保留で、結果が出た実行がすでにある)項目である。
+ */
+export type ReportedReviewItem = {
+  /** PR の ID(GraphQL のノードの ID)。 */
+  readonly pullRequestId: string;
+  /** PR のあるリポジトリと番号。ログに出す。 */
+  readonly repository: string;
+  readonly number: number;
+  readonly workItemId: string;
+  /** 今の状態。完了に移すときの、元の状態になる。 */
+  readonly status: "reported" | "todo" | "on_hold";
+};
+
+/**
+ * ラベルの付け直しを、記録に当てた結果。
+ *
+ * - `unchanged`: 作業項目にした記録がないので、何も書かなかった
+ * - `renewed`: 項目が待機中、保留、失敗、中止なので、同意を書き換えた
+ * - `rereview`: 項目が確認待ちなので、同意を書き換え、待機中に戻して、再レビューを始めた
+ * - `touched`: 項目が進行中か一時停止なので、同意は書き換えず、付け直しを残した(`startPendingRelabels` が、実行の後に始める)
+ * - `replaced`: 項目が完了か削除なので、新しい項目に結び直した
+ * - `needs_replacement`: 項目が完了か削除なので、新しい項目が要る。何も書かなかった
+ */
+export type RelabelOutcome =
+  | "unchanged"
+  | "renewed"
+  | "rereview"
+  | "touched"
+  | "replaced"
+  | "needs_replacement";
+
+/**
  * PR をレビューの項目にした結果。
  *
  * - `added`: 作業項目と記録を書いた
@@ -68,6 +120,7 @@ export interface PullRequestIntakeStore {
    * 作業項目の元になった PR を返す。
    *
    * 作業項目を完全に消した後や、PR から足した項目でなければ、記録は結ばれていないので、undefined を返す。
+   * 記録が別の項目に結び直されていても、この項目のレビューの記録があれば、その PR を返し、`superseded` を真にする。
    *
    * @param workItemId 作業項目の ID。
    */
@@ -108,24 +161,76 @@ export interface PullRequestIntakeStore {
   }): AddPullRequestOutcome;
 
   /**
-   * 作業項目にした PR の、ラベルの同意を、付け直した時点のものに書き換える。
+   * 作業項目にした PR に、ラベルが付け直されたことを、記録に当てる。
    *
-   * ラベルを付け直すことは、そのときの先頭のコミットへの、新しい同意である。
-   * 書き換えるのは、作業項目にした記録で、項目が待機中、保留、失敗、中止のときだけである。
-   * 進行中、確認待ちなどの項目と、完了した項目、消した項目は、書き換えない。やり直すのは、「やり直す」の操作である。
+   * ラベルを付け直すことは、そのときの先頭のコミットへの、新しい同意である。項目の状態で、当て方を変える。
+   * - 待機中、保留、失敗、中止: 同意を書き換える。やり直すのは、「やり直す」の操作である
+   * - 確認待ち: 同意を書き換え、ファクトリーが待機中に戻して、再レビューを始める(履歴の理由は `rereview`、きっかけは `relabel`)
+   * - 進行中、一時停止: ラベルの時刻を書き換え、付け直しを受けたことと、同意する先頭のコミットを残す。同意は、書き換えない。実行の後に、`startPendingRelabels` が再レビューを始める
+   * - 完了、削除した項目、項目を完全に消した後: 新しい項目(`replacement`)を足し、記録を新しい項目に結び直す。前の項目の実行と結果は、前の項目に残る
+   * 新しい項目が要るのに `replacement` がなければ、何も書かずに `needs_replacement` を返す。
+   * 状態の確かめと書き込みは、1つのトランザクションで行う。
    *
    * @param pullRequestId PR の ID。
-   * @param consent 付け直したラベルの出来事の時刻と、同意した先頭のコミット(同意できなければ null)と、決めた時刻。
-   * @returns 書き換えたか。書き換えなかったときは false。
+   * @param input 付け直したラベルの出来事の時刻と、同意した先頭のコミット(同意できなければ null)と、決めた時刻と、新しい項目が要るときに足す項目(なければ null)。
    */
-  renewConsent(
+  relabel(
     pullRequestId: string,
-    consent: {
+    input: {
       readonly triggeredAt: Date;
       readonly headSha: string | null;
       readonly at: Date;
+      readonly replacement: NewWorkItem | null;
     },
-  ): boolean;
+  ): RelabelOutcome;
+
+  /**
+   * 実行が進んでいる間に受けた、ラベルの付け直しを、結果が出た項目から始める。
+   *
+   * 次のすべてを満たす項目の、再レビューを始める(`relabel` が確認待ちの項目にするのと同じ)。
+   * - 付け直しを受けて、まだ始めていない(`touched` で残した)
+   * - 状態が、確認待ちである。実行が終わっていない項目は、待つ
+   * - 終わったレビューの投稿が、片付いている。「レビューの投稿」が切れているときは、片付いているものとして扱う
+   *   片付いているとは、書いた(`posted`、`posted_draft`)、止めた(`held`)、投稿しなかった(`skipped`)、捨てられた(`discarded`)、もう試さない(回数を使い切った失敗か、期間を過ぎた確かめ)のどれかである
+   *   投稿の記録がまだないか、待っているか、書いている途中なら、待つ。項目を待機中に戻すと、次の実行が始まり、終わったレビューが「最新の実行」でなくなって、投稿されなくなるため
+   * - 削除の印がない
+   * - PR のリポジトリが、今も、生きているプロダクトに登録されている。GitHub の ID で見分ける
+   * 項目を待機中に戻し(履歴の理由は `rereview`、きっかけは `relabel`)、残しておいた先頭のコミットを、同意した先頭にする。
+   * まだ結んでいない、数えた返信は、数えなかったことにする。
+   * 読み出しと書き込みは、1つのトランザクションで行う。
+   *
+   * @param at 決めた時刻。履歴に書く。
+   * @param options `postingEnabled` は、「レビューの投稿」が入っているか。
+   * @returns 再レビューを始めた項目の PR のリポジトリと番号。ログに出す。
+   */
+  startPendingRelabels(
+    at: Date,
+    options: { readonly postingEnabled: boolean },
+  ): readonly { readonly repository: string; readonly number: number }[];
+
+  /**
+   * 実行を始める前に受けた、残してあるラベルの付け直しを、今の同意にして、消す。
+   *
+   * 実行が進んでいる間に受けた付け直し(`touched` で残した)は、その実行が終わった後に、再レビューを始める(`startPendingRelabels`)。
+   * 実行が失敗か中止で終わった後で、人が試し直すなどして、付け直しより後に始めた実行は、その付け直しの同意を使う。再レビューは始めない。
+   * 付け直しが残っていて、その時刻が、実行を始めた時刻より前なら、残した先頭のコミットを `head_sha_at_label` に書き、残した付け直しを消す。
+   * 付け直しの時刻が、実行を始めた時刻以降なら、何も書かない。走っている実行は、始めたときの同意で進むため。
+   * 準備の最初に呼ぶ。方式を決める前に、新しい同意を読むため。
+   *
+   * @param workItemId 作業項目の ID。
+   * @param runStartedAt 準備する実行を始めた時刻。
+   */
+  adoptKeptRelabel(workItemId: string, runStartedAt: Date): void;
+
+  /**
+   * 結果が出た、PR から足したレビューの項目を返す。
+   *
+   * 次のすべてを満たす項目である。
+   * - 状態が、確認待ちである。または、待機中か保留で、結果が出た実行(レビュー報告を持つ実行)がすでにある。再レビューを待っている項目である
+   * - 削除の印がない
+   * - PR のリポジトリが、今も、生きているプロダクトに登録されている。GitHub の ID で見分ける
+   */
+  listReportedItems(): readonly ReportedReviewItem[];
 
   /**
    * 着手していない、PR から足したレビューの項目を返す。
@@ -140,13 +245,14 @@ export interface PullRequestIntakeStore {
   listUnstartedItems(): readonly UnstartedReviewItem[];
 
   /**
-   * 作業項目が最後に中止へ移ったのが、元の PR が閉じられたためかを答える。
+   * 作業項目が最後に中止へ移ったのが、元の PR のためかを答える。
    *
-   * 履歴の、中止へ移った最後の行の理由が `pr_closed` のときに真である。
-   * 利用者が中止した項目は、偽である。中止になったことがない項目も偽である。
+   * 履歴の、中止へ移った最後の行の理由が、`pr_closed`(PR が閉じられた)か `pr_taken`(新しい項目が同じ PR をレビューしている)なら、その理由を返す。
+   * 利用者が中止した項目は、null である。中止になったことがない項目も null である。
+   * どちらの理由の中止も、続きがないので、続きから進められない中止として扱う。呼ぶ側は、null かで決める。
    * PR から足したレビューの項目に使う。ファクトリーが作った PR を閉じて中止になった項目も同じ理由を持つので、ほかの項目には使わない。
    *
    * @param workItemId 作業項目の ID。
    */
-  wasCanceledForClosedPullRequest(workItemId: string): boolean;
+  pullRequestCancelReason(workItemId: string): "pr_closed" | "pr_taken" | null;
 }

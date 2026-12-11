@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  rereviewFacts,
   reviewPostFacts,
   type ReviewPostView,
   reviewReadsText,
@@ -14,6 +15,11 @@ function view(
 ): ReviewPostView {
   return {
     enabled: true,
+    trigger: "label",
+    followsHeadSha: null,
+    rereviewsLeft: 3,
+    rereviewLimit: 3,
+    lineComments: 2,
     readsCheck: "confined",
     readCount: 4,
     post:
@@ -355,5 +361,97 @@ describe("reviewReadsText", () => {
 
   test("says nothing for a run that is not checked", () => {
     expect(reviewReadsText(view(null, { readsCheck: null }))).toBeNull();
+  });
+});
+
+describe("rereviewFacts", () => {
+  const HEAD = "0123456789abcdef0123456789abcdef01234567";
+
+  test("says nothing for the first review", () => {
+    expect(rereviewFacts(view(null))).toBeNull();
+  });
+
+  test("says that the label added again started a re-review, and the version before", () => {
+    expect(
+      rereviewFacts(view(null, { trigger: "relabel", followsHeadSha: HEAD })),
+    ).toEqual([
+      "ラベルの付け直しを受けて、もう一度レビューしました。",
+      "前のレビューの版は 0123456 です。",
+    ]);
+  });
+
+  test("leaves out the version before when there is none", () => {
+    expect(
+      rereviewFacts(view(null, { trigger: "relabel", followsHeadSha: null })),
+    ).toEqual(["ラベルの付け直しを受けて、もう一度レビューしました。"]);
+  });
+
+  test("says that a reply started the re-review and how many are left", () => {
+    expect(
+      rereviewFacts(
+        view(null, {
+          trigger: "reply",
+          followsHeadSha: HEAD,
+          rereviewsLeft: 2,
+        }),
+      ),
+    ).toEqual([
+      "指摘への返信を受けて、自動でもう一度レビューしました。",
+      "前のレビューの版は 0123456 です。",
+      "自動の再レビューは、あと 2 回までです。",
+      "再レビューが始まるのは、ファクトリーの行のコメントへの返信だけです。",
+    ]);
+  });
+
+  test("says that only a reply under a line comment starts a re-review", () => {
+    expect(rereviewFacts(view(null, { trigger: "reply" }))?.at(-1)).toBe(
+      "再レビューが始まるのは、ファクトリーの行のコメントへの返信だけです。",
+    );
+  });
+
+  test("does not say how many are left when the post has no line comments", () => {
+    expect(
+      rereviewFacts(view({}, { trigger: "reply", lineComments: 0 }))?.join(
+        "\n",
+      ),
+    ).not.toContain("あと");
+  });
+
+  test("says that a reply does not start a re-review when the post that was sent has no line comments", () => {
+    expect(
+      rereviewFacts(view({}, { trigger: "reply", lineComments: 0 }))?.at(-1),
+    ).toBe(
+      "この投稿には行のコメントがないので、返信では再レビューが始まりません。",
+    );
+  });
+
+  test("says nothing about replies while the line comments are not known", () => {
+    expect(
+      rereviewFacts(view({}, { trigger: "reply", lineComments: null })),
+    ).toEqual(["指摘への返信を受けて、自動でもう一度レビューしました。"]);
+  });
+
+  test("says nothing about the line comments of a post that was not sent yet", () => {
+    expect(
+      rereviewFacts(
+        view({ state: "posting" }, { trigger: "reply", lineComments: 0 }),
+      ),
+    ).toEqual(["指摘への返信を受けて、自動でもう一度レビューしました。"]);
+  });
+
+  test("says that the limit was reached", () => {
+    expect(
+      rereviewFacts(
+        view(null, { trigger: "reply", rereviewsLeft: 0, rereviewLimit: 3 }),
+      )?.at(-2),
+    ).toBe(
+      "自動の再レビューは、上限の 3 回に達しました。ラベルを付け直すと、また自動で始まります。",
+    );
+  });
+
+  test("does not put the text of a reply or the name of its writer in the lines", () => {
+    expect(
+      rereviewFacts(view(null, { trigger: "reply" }))?.join("\n"),
+    ).not.toMatch(/@|bob/);
   });
 });

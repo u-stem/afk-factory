@@ -640,7 +640,12 @@ try {
   if (serveMode !== undefined) {
     // 撮らずに、見本を流したままのサーバーを起動しておく。修正の実行を進行中にする `startRevision` は呼ばない。
     // 呼ぶと `running` を一時停止するので、ほかの画面の状態が変わってしまう。
-    const result = await seedAndRun({ url, fakes, restart });
+    const result = await seedAndRun({
+      url,
+      fakes,
+      restart,
+      endsReviews: true,
+    });
     for (const line of formatServeReport(result.url, seededPaths(result.ids))) {
       console.log(line);
     }
@@ -665,7 +670,13 @@ try {
     for (const scenario of scenarios) {
       current = scenarioName(scenario);
       if (scenario.data !== "empty" && seeded === undefined) {
-        const result = await seedAndRun({ url, fakes, restart });
+        // 文書に残す画像は、一覧の画像が変わらないよう、再レビューを待つ項目と、PR が終わった項目を作らずに撮る。
+        const result = await seedAndRun({
+          url,
+          fakes,
+          restart,
+          endsReviews: docsMode === undefined,
+        });
         url = result.url;
         seeded = result.ids;
         startRevision = result.startRevision;

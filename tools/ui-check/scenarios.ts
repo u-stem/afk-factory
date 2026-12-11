@@ -149,6 +149,15 @@ export const REVIEW_STOPPED_RESULT_PATH = "/items/:review-stopped-id/result";
 export const REVIEW_UNCONFIRMED_RESULT_PATH =
   "/items/:review-unconfirmed-id/result";
 
+/** 確認待ちのレビュー(返信で、続けて3回、再レビューを始めた)の、レビュー結果のタブの置き場のパス。返信で始めた再レビューの行と、上限に達した行を撮る。 */
+export const REVIEW_CAPPED_RESULT_PATH = "/items/:review-capped-id/result";
+
+/** 再レビューを待つ待機中のレビューの、実行のタブの置き場のパス。知らせの帯の、再レビューを待っている文を撮る。 */
+export const REVIEW_PENDING_RUNS_PATH = "/items/:review-pending-id/runs";
+
+/** PR がマージされて、ファクトリーが完了にしたレビューの、実行のタブの置き場のパス。知らせの帯の、完了の理由の文を撮る。 */
+export const REVIEW_FINISHED_RUNS_PATH = "/items/:review-finished-id/runs";
+
 /** 確認待ちの調査の、実行のタブの置き場のパス。成功した回の下の、調査結果への一行を撮る。 */
 export const INVESTIGATION_RUNS_PATH = "/items/:investigation-id/runs";
 
@@ -252,6 +261,9 @@ const PATHS = [
   REVIEW_DISCARDED_RESULT_PATH,
   REVIEW_STOPPED_RESULT_PATH,
   REVIEW_UNCONFIRMED_RESULT_PATH,
+  REVIEW_CAPPED_RESULT_PATH,
+  REVIEW_PENDING_RUNS_PATH,
+  REVIEW_FINISHED_RUNS_PATH,
   AWAITING_INPUT_RUNS_PATH,
   UNCHANGED_STOP_RUNS_PATH,
   NO_CHANGE_DONE_RUNS_PATH,
@@ -328,6 +340,7 @@ export type SeededIds = {
   readonly reviewDiscardedItem: string;
   readonly reviewStoppedItem: string;
   readonly reviewUnconfirmedItem: string;
+  readonly reviewCappedItem: string;
 };
 
 /**
@@ -630,6 +643,12 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.reviewStoppedItem}/result`;
     case REVIEW_UNCONFIRMED_RESULT_PATH:
       return `/items/${ids.reviewUnconfirmedItem}/result`;
+    case REVIEW_CAPPED_RESULT_PATH:
+      return `/items/${ids.reviewCappedItem}/result`;
+    case REVIEW_PENDING_RUNS_PATH:
+      return `/items/${ids.reviewWaitingItem}/runs`;
+    case REVIEW_FINISHED_RUNS_PATH:
+      return `/items/${ids.reviewDiscardedItem}/runs`;
     case AWAITING_INPUT_RUNS_PATH:
       return `/items/${ids.awaitingInputItem}/runs`;
     case UNCHANGED_STOP_RUNS_PATH:

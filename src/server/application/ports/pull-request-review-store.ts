@@ -3,6 +3,7 @@ import type { ReviewDraft } from "@/server/domain/factory-settings";
 import type {
   ReviewMode,
   ReviewReads,
+  ReviewReport,
   ReviewTrigger,
 } from "@/server/domain/pull-request-review";
 
@@ -12,6 +13,56 @@ export type ReviewExecution = {
   readonly executed: boolean;
   /** コードを動かすつもりだったが、動かさなかった理由。動かさなかったことがなければ null。 */
   readonly stopReason: string | null;
+};
+
+/**
+ * 再レビューのきっかけになった、ファクトリーの指摘への返信。
+ *
+ * 本文は、見えない文字と描画されない HTML を除き、決まった長さに切ってある。信頼しない文なので、エージェントに渡すときは、区切りに入れる。
+ */
+export type ReviewReply = {
+  /** 返信の ID(GraphQL のノードの ID)。 */
+  readonly id: string;
+  /** 返信があるスレッドの、最初のコメント(ファクトリーが書いた指摘)の ID。 */
+  readonly reviewCommentId: string;
+  /** 書いた人の GitHub のログイン名。 */
+  readonly authorLogin: string | null;
+  /** 書いたのが、ログインしているユーザーか。 */
+  readonly authorIsViewer: boolean;
+  readonly body: string;
+  /** 返信があるスレッドの、ファイルのパスと行。GitHub が返した値のまま持つ。パスは、リポジトリ由来の文である。読めなかったときは null。 */
+  readonly path: string | null;
+  readonly line: number | null;
+  /** 返信を書いた時刻。 */
+  readonly createdAt: Date;
+};
+
+/** 前のレビュー。再レビューの頼みに、前の指摘を添えるために読む。 */
+export type PreviousReview = {
+  /** 前のレビューがレビューした、PR の先頭のコミット。 */
+  readonly headSha: string;
+  readonly report: ReviewReport;
+  /**
+   * 結果の文に、ほかの人が書いた文が混ざっていないと言えるか。
+   *
+   * 同じ PR の、ラベルで始めたレビューから、この前のレビューまでの、すべてのレビューが、コードを動かす方式で、ほかの人の返信を受けていなければ真である。
+   * 読むだけの方式の実行は、PR のすべての文を読むので、結果にほかの人の文が混ざりうる。ほかの人の返信を受けた実行も、同じである。
+   * 偽の結果は、コードを動かす方式の再レビューに、文として渡さない。
+   */
+  readonly trusted: boolean;
+};
+
+/**
+ * 実行の、再レビューとしての文脈。
+ *
+ * `trigger` は、実行のきっかけ。記録がある実行は記録の値、まだない実行は、受け取り待ちの再レビュー(なければ `label`)である。
+ * `replies` は、`reply` の実行のきっかけになった返信を、書いた古い順に並べたもの。ほかのきっかけは空。
+ * `previous` は、同じ PR の、前のレビューのうち、報告を読み戻せる新しいもの。なければ null。
+ */
+export type RereviewContext = {
+  readonly trigger: ReviewTrigger;
+  readonly replies: readonly ReviewReply[];
+  readonly previous: PreviousReview | null;
 };
 
 /** レビューの実行1回の記録。 */
@@ -45,6 +96,7 @@ export interface PullRequestReviewStore {
    * 実行の記録を書く。コードは、まだ動かしていないことにする。
    *
    * 同じ実行の記録があれば、新しい値に書き換える。準備の途中で止まった実行が、準備からやり直すときに、PR の先頭が進んでいることがあるため。
+   * 同じトランザクションで、PR の受け取り待ちの再レビューを消す。きっかけが `reply` なら、まだ結んでいない返信を、この記録に結ぶ。
    * 読んだ場所の確かめ(`reads`)は、書き換えない。準備からやり直す実行は、まだ読んでいない。
    *
    * @param review 書く記録。
@@ -62,6 +114,19 @@ export interface PullRequestReviewStore {
    * @returns 記録。なければ undefined。
    */
   findByRunId(runId: string): PullRequestReviewRecord | undefined;
+
+  /**
+   * 実行の、再レビューとしての文脈を返す。
+   *
+   * 記録がある実行(準備からやり直す実行と、再開した実行)は、記録に結んだ返信を返す。
+   * 記録がまだない実行は、PR の、受け取り待ちの再レビュー(`github_pull_requests.rereview_trigger`)と、まだ結んでいない返信を返す。
+   * 受け取り待ちがなければ、きっかけは `label` で、返信はない。
+   * 前のレビューは、この実行の記録より前の記録(記録がなければ、すべて)のうち、報告を読み戻せる最も新しいものである。
+   *
+   * @param runId 実行の ID。
+   * @param pullRequestId PR の ID(GraphQL のノードの ID)。
+   */
+  findRereview(runId: string, pullRequestId: string): RereviewContext;
 
   /**
    * コードを動かしたか、動かさなかった理由を、実行の記録に書く。

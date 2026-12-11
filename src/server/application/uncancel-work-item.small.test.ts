@@ -182,6 +182,20 @@ describe("createUncancelWorkItem", () => {
     ]);
   });
 
+  test("does not undo the cancel that the preparation made for a pull request that a newer item reviews", async () => {
+    const { uncancel, changes } = setUp({
+      runResult: "canceled",
+      lastFrom: "running",
+      lastReason: "pr_taken",
+      worktree: true,
+    });
+
+    expect([await uncancel("item-1"), changes]).toEqual([
+      { ok: false, reason: "not_undoable" },
+      [],
+    ]);
+  });
+
   test("pauses the item and the run again and forgets the cleanup in one human change", async () => {
     const { uncancel, changes } = setUp();
 
