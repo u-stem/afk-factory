@@ -95,6 +95,12 @@ export function AppShell() {
     factory?.settings.issueIntake ?? false,
     "Issue からの追加を切り替えられませんでした。もう一度お試しください。",
   );
+  // 「PR のレビュー」の入切も、同じ理由でここで持つ。読めていないときの既定は、設定の既定(切)にする。
+  const pullRequestReview = useFactorySwitch(
+    "pullRequestReview",
+    factory?.settings.pullRequestReview ?? false,
+    "PR のレビューを切り替えられませんでした。もう一度お試しください。",
+  );
   const matchRoute = useMatchRoute();
   // 開いているプロダクトのページか、その設定の画面のプロダクト。
   const productPage = matchRoute({ to: "/products/$id", fuzzy: true });
@@ -177,7 +183,7 @@ export function AppShell() {
       <PageCommandsProvider>
         {/* 設定の入切を、設定の画面のページへ渡す。 */}
         <ShellSwitchesProvider
-          value={{ keepAwake, issueIntake, notifications }}
+          value={{ keepAwake, issueIntake, pullRequestReview, notifications }}
         >
           <SidebarProvider defaultOpen={readSidebarOpen(document.cookie)}>
             <AppSidebar
@@ -218,6 +224,9 @@ export function AppShell() {
               products={loadedItems(products)}
               autoRun={factory === null ? undefined : autoRun}
               issueIntake={factory === null ? undefined : issueIntake}
+              pullRequestReview={
+                factory === null ? undefined : pullRequestReview
+              }
               keepAwake={factory === null ? undefined : keepAwake}
               notifications={notifications}
             />

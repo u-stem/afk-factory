@@ -1,0 +1,174 @@
+import { memo, type ReactNode } from "react";
+
+import { ExternalLink } from "@/client/components/external-link";
+import { PathText } from "@/client/components/path-text";
+import { proseHeadingClassName } from "@/client/features/work-items/components/markdown-prose";
+import { sameReport } from "@/client/features/work-items/lib/investigation-result";
+import { cn } from "@/client/lib/utils";
+import type { ReviewReport } from "@/shared/api-types";
+import {
+  findingLocationText,
+  NO_FINDINGS_TEXT,
+  REVIEW_NOT_POSTED_TEXT,
+  REVIEW_SEVERITY_LABELS,
+  reviewModeText,
+  shortSha,
+} from "@/shared/review-report-text";
+import { REPORT_TRUNCATED_TEXT } from "@/shared/run-labels";
+import { issueReference } from "@/shared/source-label";
+
+// エージェントが書いた文は、Markdown として読まず、平文のまま出す。
+// 改行はそのまま残し、長い1つの塊だけを途中で折る。
+const PLAIN_TEXT = "whitespace-pre-wrap wrap-anywhere";
+
+// 節の見出し(h2)。説明の `##` と同じ字組み。節の間は、節を囲む要素が取る。
+function SectionHeading({ id, children }: { id: string; children: string }) {
+  return (
+    <h2 id={id} className={cn(proseHeadingClassName(2), "mt-0")}>
+      {children}
+    </h2>
+  );
+}
+
+function Section({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id} className="mt-12 first:mt-0">
+      <SectionHeading id={id}>{title}</SectionHeading>
+      {children}
+    </section>
+  );
+}
+
+// 事実の1行。ファクトリーが決めた事実(方式、レビューした版、PR)で、エージェントの文ではない。
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex gap-x-4">
+      <dt className="w-24 shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 wrap-anywhere">{children}</dd>
+    </div>
+  );
+}
+
+/**
+ * 「レビュー結果」のタブの本文。レビュー報告を、概要、指摘、確かめていないことの節に、1つの文書として組む。
+ *
+ * エージェントが書いた文は、すべて平文で出す。Markdown もリンクも解釈しない。
+ * 方式、レビューした版、PR は、ファクトリーが決めた事実なので、エージェントの文とは分けて、先頭の事実の欄に出す。
+ * 色では分けない。指摘の重さは、文字で伝える。
+ *
+ * - 事実の欄: コードを動かしたか(動かさなかったときは、その理由)、レビューした版(先頭のコミット)、PR へのリンク
+ * - 概要: エージェントが書いた総評。決まった形で書けなかった報告(`unstructured`)は、書いた平文がここに入る
+ * - 指摘: 1件ごとに、場所(`path:line`)、重さ、題、本文。なければ「指摘はありません。」の1行
+ * - 確かめていないこと: 項目がなければ、節ごと出さない
+ * - GitHub には書いていないこと: 結果が、ファクトリーの中だけにあることを、末尾に1行で伝える
+ *
+ * 報告の中身が同じ間は、描き直さない。親が、スクロールの現在地や、分ごとの時計で描き直されても、ここには届かない。
+ */
+export const ReviewResultView = memo(
+  function ReviewResultView({
+    report,
+    pullRequest,
+  }: {
+    report: ReviewReport;
+    pullRequest: {
+      readonly repository: string;
+      readonly number: number;
+      readonly url: string;
+    } | null;
+  }) {
+    return (
+      <div className="text-[15px]/relaxed">
+        <dl className="mb-12 space-y-1 text-[13px]/6">
+          <Fact label="方式">{reviewModeText(report)}</Fact>
+          <Fact label="レビューした版">
+            <code className="font-mono" title={report.headSha}>
+              {shortSha(report.headSha)}
+            </code>
+          </Fact>
+          {pullRequest !== null && (
+            <Fact label="PR">
+              <ExternalLink href={pullRequest.url}>
+                {issueReference(pullRequest)}
+              </ExternalLink>
+            </Fact>
+          )}
+        </dl>
+        <Section id="review-summary" title="概要">
+          <p className={PLAIN_TEXT}>{report.summary}</p>
+        </Section>
+        {!report.unstructured && (
+          <Section id="review-findings" title="指摘">
+            {report.findings.length === 0 ? (
+              <p className="text-muted-foreground">{NO_FINDINGS_TEXT}</p>
+            ) : (
+              <ol className="space-y-8">
+                {report.findings.map((finding, index) => (
+                  // 同じ報告からは、いつも同じ並びになるので、位置を key にしてよい。
+                  <li key={`${index}-${finding.path}-${finding.title}`}>
+                    <p className="font-mono text-xs/5 text-muted-foreground">
+                      <PathText text={findingLocationText(finding)} />
+                      <span aria-hidden="true" className="px-1.5">
+                        ·
+                      </span>
+                      <span className="sr-only">、</span>
+                      <span className="font-sans font-medium whitespace-nowrap text-foreground">
+                        {REVIEW_SEVERITY_LABELS[finding.severity]}
+                      </span>
+                    </p>
+                    {finding.title !== "" && (
+                      <h3
+                        className={cn(
+                          proseHeadingClassName(3),
+                          "mt-1 text-pretty wrap-anywhere",
+                        )}
+                      >
+                        {finding.title}
+                      </h3>
+                    )}
+                    {finding.body !== "" && (
+                      <p className={cn(PLAIN_TEXT, "mt-2")}>{finding.body}</p>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Section>
+        )}
+        {report.unverified.length > 0 && (
+          <Section id="review-unverified" title="確かめていないこと">
+            <ul className="space-y-2">
+              {report.unverified.map((item, index) => (
+                <li
+                  key={`${index}-${item}`}
+                  className={cn(
+                    PLAIN_TEXT,
+                    "relative pl-4 before:absolute before:top-[.8em] before:left-0.5 before:size-1 before:rounded-full before:bg-muted-foreground",
+                  )}
+                >
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+        {report.truncated && (
+          <p className="mt-12 text-muted-foreground">{REPORT_TRUNCATED_TEXT}</p>
+        )}
+        <p className="mt-12 text-[13px]/6 text-muted-foreground">
+          {REVIEW_NOT_POSTED_TEXT}
+        </p>
+      </div>
+    );
+  },
+  (before, after) =>
+    before.pullRequest?.url === after.pullRequest?.url &&
+    sameReport(before.report, after.report),
+);

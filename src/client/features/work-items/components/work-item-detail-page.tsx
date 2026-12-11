@@ -39,6 +39,7 @@ import { Button } from "@/client/components/ui/button";
 import type {
   Run,
   WorkItemDetail,
+  WorkItemKind,
 } from "@/client/features/work-items/api/work-items-api";
 import { CiFilesSection } from "@/client/features/work-items/components/ci-files-section";
 import { CloseAndRetryDialog } from "@/client/features/work-items/components/close-and-retry-dialog";
@@ -55,6 +56,7 @@ import { ProgressNote } from "@/client/features/work-items/components/progress-n
 import { ReportOutline } from "@/client/features/work-items/components/report-outline";
 import { ReportView } from "@/client/features/work-items/components/report-view";
 import { RequestChangesDialog } from "@/client/features/work-items/components/request-changes-dialog";
+import { ReviewResultView } from "@/client/features/work-items/components/review-result-view";
 import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
 import { StallNotice } from "@/client/features/work-items/components/stall-notice";
 import { WithdrawChangeRequestDialog } from "@/client/features/work-items/components/withdraw-change-request-dialog";
@@ -139,6 +141,11 @@ import {
   commentIntakeNotice,
   hasGithubEntry,
 } from "@/shared/request-entry-text";
+import {
+  REVIEW_EMPTY_TEXT,
+  REVIEW_RESULT_LABEL,
+  REVIEW_UNREADABLE_TEXT,
+} from "@/shared/review-report-text";
 import {
   isRevisionRun,
   progressNoteOf,
@@ -501,12 +508,16 @@ function PullRequestProperty({
   );
 }
 
-// 元の Issue へのリンク。所有者を淡く、名前を強く、番号を添えて出す。リポジトリのリンクと同じ見た目と開き方にする。
+// 元の Issue か PR へのリンク。所有者を淡く、名前を強く、番号を添えて出す。リポジトリのリンクと同じ見た目と開き方にする。
 // 文字の形は、`afkctl show` と同じ `issueReferenceParts` で決める。
-function IssueLink({ issue }: { issue: NonNullable<WorkItemDetail["issue"]> }) {
-  const { owner, name, number } = issueReferenceParts(issue);
+function OriginLink({
+  origin,
+}: {
+  origin: NonNullable<WorkItemDetail["issue"]>;
+}) {
+  const { owner, name, number } = issueReferenceParts(origin);
   return (
-    <ExternalLink href={issue.url}>
+    <ExternalLink href={origin.url}>
       <span className="truncate">
         <span className="text-muted-foreground">{owner}</span>
         <span className="font-medium">{name}</span>
@@ -536,6 +547,7 @@ function Properties({
   // 登録日時と更新日時の年は、今の時刻で決める。この2つは、時計を動かす理由にしない。年が替わる瞬間に開いたままでも、次に描き直したときに揃う。
   const written = (date: Date) => formatDateTime(date, new Date(now));
   const entry = sourceLabel(item.source);
+  const origin = item.issue ?? item.pullRequest;
   return (
     // 行どうしの間隔は、各行の上の余白で取る(PropertyTerms)。最初の行の上の余白は、負の余白で打ち消す。
     <dl className="-mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 text-[13px]">
@@ -584,17 +596,17 @@ function Properties({
         </Property>
       )}
       {/* 画面以外から作った項目だけに出す。画面から作った項目は、出さないのが普通なので、行を足さない。 */}
-      {/* Issue から足した項目は、入口の名前の下に、元の Issue へのリンクを添える。 */}
+      {/* Issue か PR から足した項目は、入口の名前の下に、元の Issue か PR へのリンクを添える。 */}
       {entry !== null && (
-        <Property label={ATTRIBUTE_LABELS.source} stacked={item.issue !== null}>
-          {item.issue === null ? (
+        <Property label={ATTRIBUTE_LABELS.source} stacked={origin !== null}>
+          {origin === null ? (
             entry
           ) : (
             <>
               {/* 2行目が下に入っても、入口の名前がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
               <span className="flex min-h-7 items-center">{entry}</span>
               <span className="flex min-h-7 items-center pb-1">
-                <IssueLink issue={item.issue} />
+                <OriginLink origin={origin} />
               </span>
             </>
           )}
@@ -616,12 +628,18 @@ function Properties({
   );
 }
 
-// タブの名前。調査結果は、調査の項目だけが持つ(`detailTabsOf`)。
+// タブの名前。結果のタブは、調査とレビューの項目だけが持つ(`detailTabsOf`)。名前は、種別で変わる。
 const TAB_LABELS = {
   description: "説明",
   result: "調査結果",
   runs: "実行",
 } as const satisfies Record<DetailTab, string>;
+
+function tabLabel(tab: DetailTab, kind: WorkItemKind): string {
+  return tab === "result" && kind === "review"
+    ? REVIEW_RESULT_LABEL
+    : TAB_LABELS[tab];
+}
 
 // タブの行き先。`linkOptions` は、行き先の型を保ったまま作るので、タブごとに書く。
 function tabLink(tab: DetailTab, id: string) {
@@ -654,17 +672,35 @@ function PlainReport({ report }: { report: ReportData }) {
   );
 }
 
-// 調査結果のタブの本文。タブの名前が「調査結果」なので、見出しは付けない。
+// 結果を出せないときの1行。読み戻せなかったときと、まだないときで文が違う。
+function emptyResultText(view: "unreadable" | "empty", kind: WorkItemKind) {
+  if (kind === "review") {
+    return view === "unreadable" ? REVIEW_UNREADABLE_TEXT : REVIEW_EMPTY_TEXT;
+  }
+  return view === "unreadable"
+    ? REPORT_UNREADABLE_TEXT
+    : "調査結果はまだありません。";
+}
+
+// 結果のタブの本文。タブの名前が「調査結果」か「レビュー結果」なので、見出しは付けない。
 // 報告がまだなければ、実行のタブの空の文と同じ形の1行だけを出す。
 // 結果を読める状態(確認待ちと完了)のときだけ、報告を出す(`resultViewOf`)。やり直した後は、前の回の報告を出さない。
 // `onFail` は、報告を描けず、代わりの文を出したときに、その報告の実行の ID を渡して呼ぶ。目次は、代わりの文には移る先がないので、画面が外す。
 function Result({
   view,
+  kind,
+  pullRequest,
   onFail,
 }: {
   view: ResultView;
+  kind: WorkItemKind;
+  pullRequest: WorkItemDetail["pullRequest"];
   onFail: (runId: string) => void;
 }) {
+  // レビュー報告は、平文だけで組むので、描画が落ちることがない。守りの枠は要らない。
+  if (view.kind === "review") {
+    return <ReviewResultView report={view.report} pullRequest={pullRequest} />;
+  }
   if (view.kind === "report") {
     // 報告の Markdown の描画が落ちても、画面全体を落とさない。
     // 上の帯の「完了にする」は、報告が描けなくても押せる。
@@ -680,9 +716,7 @@ function Result({
   }
   return (
     <p className="text-[15px] text-muted-foreground">
-      {view.kind === "unreadable"
-        ? REPORT_UNREADABLE_TEXT
-        : "調査結果はまだありません。"}
+      {emptyResultText(view.kind, kind)}
     </p>
   );
 }
@@ -697,8 +731,8 @@ function Result({
  * 段階、時間、金額は、実行のタブの回に出す。
  * 進行中は、「状態」の値の下に、一覧の行と同じ段階と経った時間を出す。
  * 項目が進まない理由(失敗、一時停止、着手できない、ファクトリーが決めた中止)は、実行のタブの本文の先頭の知らせの帯(`StallNotice`)に出す。
- * 見出しの下のタブで、説明(`/items/$id`)と実行(`/items/$id/runs`)を切り替える。調査の項目は、その間に調査結果(`/items/$id/result`)を持つ。
- * 調査結果のタブは、確認待ちと完了のときだけ、いちばん新しい実行の報告を出す(`resultViewOf`)。実行のタブの回は、その報告へ移る一行だけを出す。
+ * 見出しの下のタブで、説明(`/items/$id`)と実行(`/items/$id/runs`)を切り替える。調査とレビューの項目は、その間に結果(`/items/$id/result`)を持つ。
+ * 結果のタブは、確認待ちと完了のときだけ、いちばん新しい実行の報告を出す(`resultViewOf`)。実行のタブの回は、その報告へ移る一行だけを出す。
  *
  * @param tab 描くタブ。
  * @param runs 作業項目の実行。新しい順。
@@ -1023,7 +1057,7 @@ function WorkItemDetailView({
           <PageTabs
             label="作業項目"
             tabs={tabs.map((name) => ({
-              label: TAB_LABELS[name],
+              label: tabLabel(name, item.kind),
               link: tabLink(name, item.id),
             }))}
             current={tabs.indexOf(tab)}
@@ -1091,7 +1125,12 @@ function WorkItemDetailView({
                   <ReportOutline variant="inline" entries={outlineEntries} />
                 </div>
               )}
-              <Result view={resultView} onFail={setFailedRunId} />
+              <Result
+                view={resultView}
+                kind={item.kind}
+                pullRequest={item.pullRequest}
+                onFail={setFailedRunId}
+              />
             </>
           ) : (
             <>

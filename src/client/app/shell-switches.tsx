@@ -9,6 +9,8 @@ export type ShellSwitches = {
   readonly keepAwake: SwitchState;
   /** 「Issue からの追加」の入切。 */
   readonly issueIntake: SwitchState;
+  /** 「PR のレビュー」の入切。 */
+  readonly pullRequestReview: SwitchState;
   /** 通知の入切。通知の API がないブラウザでは undefined。 */
   readonly notifications: NotificationsSwitch | undefined;
 };

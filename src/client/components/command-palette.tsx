@@ -7,6 +7,8 @@ import {
   CheckIcon,
   CircleDotDashedIcon,
   CircleDotIcon,
+  GitPullRequestClosedIcon,
+  GitPullRequestIcon,
   ListTodoIcon,
   type LucideIcon,
   MonitorIcon,
@@ -81,7 +83,7 @@ const THEMES: readonly {
  * パレットは機能を import できないので、追加のダイアログを直接は開かない。
  * 「項目を追加」と「プロダクトを追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った関数を呼ぶ。
  * プロダクトの一覧も、アプリの枠から受け取り、「移動」に並べる。
- * 「自動進行」と「スリープの防止」と「通知」の入切も、アプリの枠から受け取り、「操作」の最後に、この順で並べる。
+ * 「自動進行」と「Issue からの追加」と「PR のレビュー」と「スリープの防止」と「通知」の入切も、アプリの枠から受け取り、「操作」の最後に、この順で並べる。
  * 「自動進行」と「スリープの防止」は、ファクトリーを読めていなければ並べない。
  * 「通知」は、このブラウザだけの設定なので、ファクトリーの状態に依らず並べる。通知の API がないブラウザでは並べない。
  * 今の画面が `Page` の `commands` で渡したコマンドは、「操作」の後に、その画面の見出しのグループで出す。
@@ -93,6 +95,7 @@ export function CommandPalette({
   products,
   autoRun,
   issueIntake,
+  pullRequestReview,
   keepAwake,
   notifications,
 }: {
@@ -101,6 +104,7 @@ export function CommandPalette({
   products: readonly PaletteProduct[];
   autoRun: SwitchState | undefined;
   issueIntake: SwitchState | undefined;
+  pullRequestReview: SwitchState | undefined;
   keepAwake: SwitchState | undefined;
   notifications: SwitchState | undefined;
 }) {
@@ -221,6 +225,31 @@ export function CommandPalette({
                   {issueIntake.checked
                     ? "Issue からの追加を止める"
                     : "Issue からの追加を始める"}
+                </CommandItem>
+              )}
+              {pullRequestReview !== undefined && (
+                <CommandItem
+                  keywords={[
+                    "pr",
+                    "pull request",
+                    "review",
+                    "レビュー",
+                    "github",
+                  ]}
+                  onSelect={() =>
+                    closeAndRun(() =>
+                      pullRequestReview.setChecked(!pullRequestReview.checked),
+                    )
+                  }
+                >
+                  {pullRequestReview.checked ? (
+                    <GitPullRequestClosedIcon />
+                  ) : (
+                    <GitPullRequestIcon />
+                  )}
+                  {pullRequestReview.checked
+                    ? "PR のレビューを止める"
+                    : "PR のレビューを始める"}
                 </CommandItem>
               )}
               {keepAwake !== undefined && (

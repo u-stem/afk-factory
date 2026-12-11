@@ -49,6 +49,7 @@ import {
   WorkItemsPage,
 } from "@/client/features/work-items/components/work-items-page";
 import { createCiFilesLoader } from "@/client/features/work-items/lib/ci-files-loader";
+import { leavesResult } from "@/client/features/work-items/lib/investigation-result";
 import { isFirstRun } from "@/client/features/work-items/lib/tab-empty-text";
 import {
   DONE_PAGE_SIZE,
@@ -294,9 +295,9 @@ const ciFilesLoader = createCiFilesLoader({
   content: fetchCiFileContent,
 });
 
-// 作業項目の詳細の枠。見出し、タブ、属性の欄、上の帯の操作を持ち、タブ(説明、調査結果、実行)の本文も描く。
+// 作業項目の詳細の枠。見出し、タブ、属性の欄、上の帯の操作を持ち、タブ(説明、結果、実行)の本文も描く。
 // タブを子のルートにして、タブを移っても枠を作り直さない(docs/ui/detail.md の「詳細の実行の情報」)。
-// 調査結果のタブは、調査の項目だけが持つ。ほかの種別の項目で開いたときは、存在しないパスと同じ 404 の画面にする。
+// 結果のタブは、調査とレビューの項目だけが持つ。ほかの種別の項目で開いたときは、存在しないパスと同じ 404 の画面にする。
 // 子のルートは、どのタブかを URL で表すだけで、読むものも描くものも持たない。どちらのタブも、この枠が読んだ項目と実行を使うため。
 // 項目と実行は、並べて読む。
 const loadItemAndRuns = reloadSafe(
@@ -305,7 +306,7 @@ const loadItemAndRuns = reloadSafe(
   ([item, runs]) => item === undefined || runs === undefined,
 );
 
-// 調査結果のタブのパス。末尾の `/` は許す。
+// 結果のタブのパス。末尾の `/` は許す。
 const RESULT_PATH = /\/result\/?$/;
 
 const workItemRoute = createRoute({
@@ -316,7 +317,7 @@ const workItemRoute = createRoute({
     // ない ID は、存在しないパスと同じ 404 の画面にする。
     // 片方を読む間に消されたときも、同じにする。
     if (item === undefined || runs === undefined) throw notFound();
-    if (RESULT_PATH.test(location.pathname) && item.kind !== "investigation") {
+    if (RESULT_PATH.test(location.pathname) && !leavesResult(item.kind)) {
       throw notFound();
     }
     // 止めた実行の CI のファイルは、実行を読んでから読む。止めた実行かは、実行で決まるため。
@@ -420,12 +421,13 @@ const settingsAgentRoute = createRoute({
 
 function SettingsAgentRoute() {
   // 機能どうしは import しないので、ファクトリーの状態と、枠が持つ入切は app が渡す。
-  const { keepAwake, issueIntake } = useShellSwitches();
+  const { keepAwake, issueIntake, pullRequestReview } = useShellSwitches();
   return (
     <AgentSettings
       factory={rootRoute.useLoaderData<typeof router>().factory}
       keepAwake={keepAwake}
       issueIntake={issueIntake}
+      pullRequestReview={pullRequestReview}
     />
   );
 }

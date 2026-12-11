@@ -161,14 +161,16 @@ function AttemptPullRequest({
   );
 }
 
-// 調査の回の見出しの下に付け足す、報告への一行。報告の全文は、「調査結果」のタブにあるので、回の中には出さない。
+// 調査とレビューの回の見出しの下に付け足す、報告への一行。報告の全文は、結果のタブ(「調査結果」と「レビュー結果」)にあるので、回の中には出さない。
 // 報告を、そのタブが出している回には、そのタブへ移るリンクを置く。やり直しで破棄された報告には、文だけを置く。
 // 見出しのボタンを広げた面(after)より上に重ね、押しても開閉しないようにする(PR のリンクと同じ)。
 function AttemptReportNote({
   itemId,
+  itemKind,
   note,
 }: {
   itemId: string;
+  itemKind: WorkItemKind;
   note: NonNullable<ReturnType<typeof attemptReportNote>>;
 }) {
   return (
@@ -179,7 +181,7 @@ function AttemptReportNote({
           params={{ id: itemId }}
           className="relative z-10 rounded-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
-          調査結果を開く
+          {itemKind === "review" ? "レビュー結果を開く" : "調査結果を開く"}
         </Link>
       ) : (
         <Phrases text="この回の結果は、やり直しで破棄されました" />
@@ -576,7 +578,11 @@ function Attempt({
         pullRequest={pullRequest}
         reportNote={
           reportNote === undefined ? undefined : (
-            <AttemptReportNote itemId={itemId} note={reportNote} />
+            <AttemptReportNote
+              itemId={itemId}
+              itemKind={itemKind}
+              note={reportNote}
+            />
           )
         }
         title={
@@ -732,7 +738,7 @@ function QueuedAttempt({
  * @param onToggle 回を開閉したときに呼ぶ。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
  * @param itemStatus 作業項目の状態。知らせの帯に失敗の理由が出ているかの判断に使う。
- * @param itemKind 作業項目の種別。段階の並びを決める(調査は、準備、調査、報告)。
+ * @param itemKind 作業項目の種別。段階の並びを決める(調査は、準備、調査、報告。レビューは、準備、レビュー、報告)。
  * @param currentPrUrl 右の欄の「PR」に出している PR の URL。出していなければ null。
  * @param now 今の時刻(エポックからのミリ秒)。進んでいる回の時間に使う。
  */

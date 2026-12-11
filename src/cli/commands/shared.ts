@@ -13,15 +13,16 @@ import type { CloseReason, WorkItemKind } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
 import { describeFieldError } from "@/shared/field-error-text";
 import {
+  ADDABLE_KINDS,
   FIELD_LABELS,
-  isWorkItemKind,
   KIND_LABELS,
 } from "@/shared/work-item-labels";
 
 /** 補完に出す種別。API の名前に、画面の名前を添える。 */
-export const KIND_CHOICES: readonly Choice[] = Object.entries(KIND_LABELS).map(
-  ([value, note]) => ({ value, note }),
-);
+export const KIND_CHOICES: readonly Choice[] = ADDABLE_KINDS.map((value) => ({
+  value,
+  note: KIND_LABELS[value],
+}));
 
 /** 補完に出す、PR を閉じた理由。API の名前に、画面の名前を添える。 */
 export const CLOSE_REASON_CHOICES: readonly Choice[] = CLOSE_REASONS.map(
@@ -65,15 +66,13 @@ export function fieldErrorsFailure(errors: Safe<FieldErrors>): CliError {
  */
 export function parseKind(text: string): WorkItemKind {
   const wanted = text.trim();
-  const found = Object.keys(KIND_LABELS)
-    .filter(isWorkItemKind)
-    .find(
-      (kind) => kind === wanted.toLowerCase() || KIND_LABELS[kind] === wanted,
-    );
+  const found = ADDABLE_KINDS.find(
+    (kind) => kind === wanted.toLowerCase() || KIND_LABELS[kind] === wanted,
+  );
   if (found !== undefined) return found;
-  const names = Object.entries(KIND_LABELS)
-    .map(([kind, label]) => `${kind}（${label}）`)
-    .join("、");
+  const names = ADDABLE_KINDS.map(
+    (kind) => `${kind}（${KIND_LABELS[kind]}）`,
+  ).join("、");
   throw usageError(
     `種別を読めません: ${text}`,
     `次のどれかにしてください: ${names}`,
