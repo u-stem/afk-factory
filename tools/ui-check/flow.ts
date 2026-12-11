@@ -816,7 +816,12 @@ const POSTED_REVIEWS = [
 ] as const;
 
 // PR を足した時点の姿。先頭のコミットと、ラベルを付けた時刻。書き直しても、動かさない。
-type PlacedReview = { readonly headSha: string; readonly labeledAt: string };
+// `state` は、後でマージしたときに書く。省くと、開いている。
+type PlacedReview = {
+  readonly headSha: string;
+  readonly labeledAt: string;
+  readonly state?: "MERGED";
+};
 
 // 項目の ID の表から、PR の名前の項目を引く。なければ、足す流れの誤りである。
 function reviewItemOf(
@@ -869,6 +874,7 @@ async function writeReviewPullRequests(
               number: fixture.number,
               labeledAt: placed.labeledAt,
               headSha: placed.headSha,
+              ...(placed.state === undefined ? {} : { state: placed.state }),
               ...(fixture.authorId === undefined
                 ? {}
                 : { authorId: fixture.authorId }),
@@ -1105,6 +1111,49 @@ async function addRereviews(
   }
   await waitForReviewRuns(baseUrl, capped, 4);
   return { capped };
+}
+
+/**
+ * 再レビューを待つ項目と、PR が終わって完了にした項目の見本を作る。
+ *
+ * 自動進行を切った後に流す。待機中に戻った項目は、そのまま待機中に残る。
+ * - 待つ項目(`waiting`): 結果が出た項目に、ラベルを付け直す。待機中に戻り、再レビューを待つ
+ * - 完了にする項目(`discarded`): PR をマージする。回が、確認待ちの項目を完了にする
+ * どちらも、実行のタブの知らせの帯に、理由が出る。
+ *
+ * @param baseUrl サーバーの URL。
+ * @param fakes 偽の gh の置き場。
+ * @param heads PR の名前ごとの、先頭のコミットとラベルの時刻。書き換える。
+ * @param ids 待つ項目と、完了にする項目の ID。
+ * @throws `WAIT_LIMIT_MS` を過ぎても揃わなければ、揃わない値を並べた `Error`。
+ */
+async function endReviews(
+  baseUrl: string,
+  fakes: Fakes,
+  heads: Map<ReviewKey, PlacedReview>,
+  ids: { readonly waiting: string; readonly ended: string },
+): Promise<void> {
+  const waiting = heads.get("waiting");
+  const ended = heads.get("discarded");
+  if (waiting === undefined || ended === undefined) {
+    throw new Error("No placed review for waiting or discarded");
+  }
+  heads.set("waiting", { ...waiting, labeledAt: new Date().toISOString() });
+  heads.set("discarded", { ...ended, state: "MERGED" });
+  await writeReviewPullRequests(fakes, [], heads);
+  await requestReviewRound(baseUrl);
+  await waitFor(baseUrl, "the review items to wait or to finish", [
+    {
+      label: "review that waits for a re-review",
+      id: ids.waiting,
+      status: "todo",
+    },
+    {
+      label: "review whose pull request was merged",
+      id: ids.ended,
+      status: "done",
+    },
+  ]);
 }
 
 // 作業項目1件の状態と、中止の理由。
@@ -1762,6 +1811,11 @@ export async function seedAndRun(input: {
     },
   ]);
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  // 再レビューを待つ項目と、PR がマージされて完了にした項目を作る。待機中の項目は、自動進行が切れているので、始まらない。
+  await endReviews(url, input.fakes, reviewHeads, {
+    waiting: reviewItems.waiting,
+    ended: reviewItems.discarded,
+  });
   // 人が、変更不要で完了にする。完了の理由の帯を撮るため。もう1つは、入力待ちのまま残す(カードの2つのボタンを撮る)。
   await completeWithoutChange(url, noChangeDone, false);
   // Issue から足した項目は、元の Issue も閉じて完了にする。閉じ終わるまで待つ。もう1つは、入力待ちのまま残す(カードのチェックボックスを撮る)。

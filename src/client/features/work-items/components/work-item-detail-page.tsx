@@ -1204,6 +1204,7 @@ function WorkItemDetailView({
                 onToggle={toggleAttempt}
                 fixLimit={fixLimit}
                 itemStatus={item.status}
+                rereviewPending={item.rereviewPending}
                 itemKind={item.kind}
                 currentPrUrl={pullRequest?.url ?? null}
                 now={now}
