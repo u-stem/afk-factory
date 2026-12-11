@@ -19,8 +19,8 @@ const TRANSITIONS: ReadonlyMap<
   WorkItemStatus,
   ReadonlySet<WorkItemStatus>
 > = new Map([
-  ["todo", new Set<WorkItemStatus>(["running", "on_hold", "canceled"])],
-  ["on_hold", new Set<WorkItemStatus>(["todo", "canceled"])],
+  ["todo", new Set<WorkItemStatus>(["running", "on_hold", "canceled", "done"])],
+  ["on_hold", new Set<WorkItemStatus>(["todo", "canceled", "done"])],
   [
     "running",
     new Set<WorkItemStatus>([
@@ -104,6 +104,7 @@ const OWN_STATUS_CHANGE_REASONS = [
  * `issue_closed` は、Issue から足した項目の Issue が、着手する前に閉じられたため、ファクトリーが待機中か保留から中止にしたとき。
  * `rereview` は、レビューの項目が、ファクトリーの指摘への返信か、ラベルの付け直しを受けて、確認待ちから待機中に戻ったとき。
  * `pr_merged` と `pr_closed` は、レビューの項目の確認待ちから完了へ、ファクトリーが移したときにも使う。
+ * 再レビューを待っている項目(待機中か保留で、結果が出た実行がある)が、PR の終わりで完了へ移るときも同じである。
  */
 export type StatusChangeReason =
   FailureKind | (typeof OWN_STATUS_CHANGE_REASONS)[number];

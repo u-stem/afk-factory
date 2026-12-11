@@ -880,7 +880,7 @@ async function settle(
     return;
   }
   if (error instanceof PullRequestClosed) {
-    cancelForClosedPullRequest(deps, run);
+    endForClosedPullRequest(deps, run, error.state);
     return;
   }
   const failure =
@@ -892,9 +892,14 @@ async function settle(
 }
 
 // レビューする PR が閉じられていた実行を、中止にする。失敗にしない。閉じた PR は、レビューする意味がなく、利用者のやり直しも要らないため。
+// 結果が出たレビューの実行がすでにある項目(再レビューを待っていた項目)は、中止にせず、完了にする。人が読める結果が残っているため。
 // 準備のときに見つかるので、作業のフォルダは、まだない。
 // 作業項目が進行中でなければ(利用者が先に中止したなど)、実行だけを中止にする。
-function cancelForClosedPullRequest(deps: RunWorkItemDeps, run: Run): void {
+function endForClosedPullRequest(
+  deps: RunWorkItemDeps,
+  run: Run,
+  state: "closed" | "merged",
+): void {
   const finishedAt = deps.clock.now();
   const canceled: RunChanges = {
     result: "canceled",
@@ -904,14 +909,26 @@ function cancelForClosedPullRequest(deps: RunWorkItemDeps, run: Run): void {
     resumeAt: null,
     resumeRequestedAt: null,
   };
+  const reported = deps.runs
+    .listByWorkItem(run.workItemId)
+    .some(
+      (other) =>
+        other.id !== run.id &&
+        (other.reviewReport !== null || other.reviewReportUnreadable),
+    );
   if (
-    !deps.workItems.finish(run.workItemId, "running", "canceled", {
-      at: finishedAt,
-      actor: "factory",
-      reason: "pr_closed",
-      runId: run.id,
-      run: canceled,
-    })
+    !deps.workItems.finish(
+      run.workItemId,
+      "running",
+      reported ? "done" : "canceled",
+      {
+        at: finishedAt,
+        actor: "factory",
+        reason: reported && state === "merged" ? "pr_merged" : "pr_closed",
+        runId: run.id,
+        run: canceled,
+      },
+    )
   ) {
     deps.runs.update(run.id, canceled);
   }

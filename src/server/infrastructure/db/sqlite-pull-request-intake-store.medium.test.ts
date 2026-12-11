@@ -381,12 +381,45 @@ describe("listReportedItems", () => {
         repository: "acme/blog",
         number: 7,
         workItemId: "item-1",
+        status: "reported",
       },
     ]);
   });
 
   test("lists nothing for an item that is not reported", () => {
     add();
+
+    expect(store.listReportedItems()).toEqual([]);
+  });
+
+  // 項目 `item-1` に、レビュー報告を持つ実行を足す。
+  function addReportedRun() {
+    db.run(
+      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd, review_report)
+          VALUES ('run-1', 'item-1', 1, 'acme/blog', 'chore/afk-1', 'preparing', 0, 'succeeded', 0, 0, 0, '{}')`,
+    );
+  }
+
+  test.each(["todo", "on_hold"])(
+    "lists an item that is %s with a run that has a report, because it waits for a re-review",
+    (status) => {
+      add();
+      addReportedRun();
+      setStatus(status);
+
+      expect(
+        store.listReportedItems().map((reported) => reported.status),
+      ).toEqual([status]);
+    },
+  );
+
+  test("lists nothing for an item that is waiting and has no run with a report", () => {
+    add();
+    setStatus("todo");
+    db.run(
+      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+          VALUES ('run-1', 'item-1', 1, 'acme/blog', 'chore/afk-1', 'preparing', 0, 'failed', 0, 0, 0)`,
+    );
 
     expect(store.listReportedItems()).toEqual([]);
   });

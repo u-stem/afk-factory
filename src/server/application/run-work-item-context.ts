@@ -58,7 +58,7 @@ import type { WorkItem } from "@/server/domain/work-item";
 export type RunWorkItemDeps = {
   readonly runs: Pick<
     RunRepository,
-    "findById" | "update" | "lastPushedSha" | "targetShas"
+    "findById" | "update" | "lastPushedSha" | "targetShas" | "listByWorkItem"
   >;
   /** `parkForInput` は、行き詰まった実行を、作業を残して入力待ちにする。 */
   readonly workItems: Pick<
@@ -175,12 +175,16 @@ export class RunFailure extends Error {
 
 /**
  * レビューする PR が、閉じられたか、マージされていたことを知らせる例外。
- * 実行を失敗にせず、作業項目を中止にするために使う。閉じた PR は、レビューする意味がなく、利用者にも失敗として見せないため。
+ * 実行を失敗にせず、作業項目を中止か完了にするために使う。閉じた PR は、レビューする意味がなく、利用者にも失敗として見せないため。
  */
 export class PullRequestClosed extends Error {
-  constructor(detail: string) {
+  /** マージされたか、マージされずに閉じられたか。 */
+  readonly state: "closed" | "merged";
+
+  constructor(detail: string, state: "closed" | "merged") {
     super(detail);
     this.name = "PullRequestClosed";
+    this.state = state;
   }
 }
 

@@ -16,12 +16,16 @@ import type { PullRequestState } from "@/server/domain/pull-request-intake";
 
 const NOW = new Date("2026-12-09T13:00:00.000Z");
 
-function reported(n: number): ReportedReviewItem {
+function reported(
+  n: number,
+  status: ReportedReviewItem["status"] = "reported",
+): ReportedReviewItem {
   return {
     pullRequestId: `PR_${n}`,
     repository: "acme/blog",
     number: n,
     workItemId: `item-${n}`,
+    status,
   };
 }
 
@@ -112,6 +116,20 @@ describe("createFinishClosedPullRequestItems", () => {
 
     expect(finished.map((entry) => entry.change.reason)).toEqual(["pr_closed"]);
   });
+
+  test.each(["todo", "on_hold"] as const)(
+    "finishes an item that waits for a re-review as %s, from the state that it was read in",
+    async (status) => {
+      listed = [reported(1, status)];
+      states([["PR_1", "merged"]]);
+
+      await round()();
+
+      expect(finished.map((entry) => [entry.from, entry.to])).toEqual([
+        [status, "done"],
+      ]);
+    },
+  );
 
   test("leaves an item whose pull request is open", async () => {
     listed = [reported(1)];

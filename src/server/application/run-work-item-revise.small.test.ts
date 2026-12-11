@@ -579,6 +579,7 @@ function setUp(options: Options = {}) {
         updates.push(changes);
         return true;
       },
+      listByWorkItem: () => [],
       lastPushedSha: () =>
         options.lastPushed === undefined ? REMOTE_HEAD : options.lastPushed,
       targetShas: (originRunId: string) => {

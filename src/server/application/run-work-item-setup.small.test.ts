@@ -274,6 +274,7 @@ function setUp(options: Options = {}) {
         return true;
       },
       lastPushedSha: () => null,
+      listByWorkItem: () => [],
       targetShas: () => [],
     },
     inputRequests: {

@@ -166,6 +166,7 @@ export function fakeContext(
         update: () => true,
         lastPushedSha: unused,
         targetShas: unused,
+        listByWorkItem: unused,
       },
       workItems: {
         findById: unused,

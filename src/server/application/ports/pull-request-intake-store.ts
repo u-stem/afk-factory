@@ -43,7 +43,11 @@ export type UnstartedReviewItem = {
   readonly status: "todo" | "on_hold";
 };
 
-/** 結果が出て、確認待ちの、PR から足したレビューの項目。PR が閉じられたかを確かめる対象になる。 */
+/**
+ * 結果が出た、PR から足したレビューの項目。PR が閉じられたかを確かめる対象になる。
+ *
+ * 確認待ちの項目と、再レビューを待っている(待機中か保留で、結果が出た実行がすでにある)項目である。
+ */
 export type ReportedReviewItem = {
   /** PR の ID(GraphQL のノードの ID)。 */
   readonly pullRequestId: string;
@@ -51,6 +55,8 @@ export type ReportedReviewItem = {
   readonly repository: string;
   readonly number: number;
   readonly workItemId: string;
+  /** 今の状態。完了に移すときの、元の状態になる。 */
+  readonly status: "reported" | "todo" | "on_hold";
 };
 
 /**
@@ -160,10 +166,10 @@ export interface PullRequestIntakeStore {
   ): RelabelOutcome;
 
   /**
-   * 結果が出て確認待ちの、PR から足したレビューの項目を返す。
+   * 結果が出た、PR から足したレビューの項目を返す。
    *
    * 次のすべてを満たす項目である。
-   * - 状態が、確認待ちである
+   * - 状態が、確認待ちである。または、待機中か保留で、結果が出た実行(レビュー報告を持つ実行)がすでにある。再レビューを待っている項目である
    * - 削除の印がない
    * - PR のリポジトリが、今も、生きているプロダクトに登録されている。GitHub の ID で見分ける
    */

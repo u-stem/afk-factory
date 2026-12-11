@@ -72,7 +72,7 @@ const SETUP_FAILED_REASON =
  *
  * 次の順に行う。
  * 1. 複製を最新にし、既定のブランチの先頭を決める。指示と拡張と設定は、PR の先頭ではなく、この先頭から読む。PR を書いた人が、指示を差し替えられないため
- * 2. PR の今の姿を読み直す。閉じられたか、マージされていれば、実行を失敗にせず、作業項目を中止にする(履歴の理由は `pr_closed`)。読めなければ `setup_failed`
+ * 2. PR の今の姿を読み直す。閉じられたか、マージされていれば、実行を失敗にせず、作業項目を中止にする(履歴の理由は `pr_closed`)。結果が出たレビューの実行がすでにある項目は、完了にする(理由は `pr_merged` か `pr_closed`)。読めなければ `setup_failed`
  *    読み直した答えから、方式(`judgeReviewMode`)を決める。足したときの記録では決めない。ただし、ラベルを付けたときの先頭から動いた PR は、読むだけにする
  *    返信を受けた再レビューは、ほかの人の返信が1つでもあれば、読むだけにする(`rereviewMode`)。返信は、同意を書き換えないので、修正で先頭が動いた PR は、元の決まりで、すでに読むだけである
  * 3. PR の先頭のコミットを、複製に取り込む(`fetchPullRequestHead`)。同じリポジトリのブランチの PR も、フォークの PR も、リポジトリの側の参照から取り込む
@@ -196,6 +196,7 @@ async function pinPullRequest(
     if (snapshot.state !== "open") {
       throw new PullRequestClosed(
         `the pull request ${location.repository}#${location.number} is not open`,
+        snapshot.state,
       );
     }
     // 項目の行き先を、別のリポジトリに選び直していないか。PR の番号は、リポジトリごとに別の PR を指す。

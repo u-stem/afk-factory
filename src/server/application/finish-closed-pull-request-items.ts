@@ -9,14 +9,15 @@ export type FinishClosedPullRequestItems = () => Promise<void>;
 /**
  * PR がマージされたか閉じられた、結果が出たレビューの項目を、完了にするユースケースを作る。
  *
- * 確認待ちの、PR から足したレビューの項目(`PullRequestIntakeStore.listReportedItems`)の PR の状態を、まとめて読む。
+ * 結果が出た、PR から足したレビューの項目(`PullRequestIntakeStore.listReportedItems`)の PR の状態を、まとめて読む。確認待ちの項目と、再レビューを待っている項目である。
+ * 再レビューを待っている項目も、完了にする。着手の準備が、閉じた PR を見つけて中止にするのを待たない。最後の結果が、完了にした項目で読めるため。
  * マージされていれば `pr_merged`、マージされずに閉じられていれば `pr_closed` を履歴の理由にして、項目を完了にする。ファクトリーが移したものとして残す。
  * 閉じた PR には、もう再レビューもできず、人が確かめることも残らないため。結果は、完了にした項目の画面で、そのまま読める。
  * 次の場合は、何も変えない。
  * - PR のレビューが切れている。GitHub にも問い合わせない
  * - 状態を読めなかった。ログに残し、次の回に試す。同じ文のログは、続けては出さない
  * - PR の状態が、開いているか、分からない(引けなかった)
- * 読んでいる間に、項目が動いたかもしれない。完了にする移し方は、状態を確認待ちに決めて書く(`WorkItemRepository.finish`)。状態が変わっていれば、書かない。
+ * 読んでいる間に、項目が動いたかもしれない。完了にする移し方は、読んだときの状態を元の状態に決めて書く(`WorkItemRepository.finish`)。状態が変わっていれば、書かない。
  * PR には、何も書かない。ログには、固定の文と、PR の場所だけを書く。題と本文は書かない。
  * 1つの項目の例外は、`onError` に渡し、次の項目に進む。
  *
@@ -59,7 +60,7 @@ export function createFinishClosedPullRequestItems(deps: {
       try {
         const finished = deps.workItems.finish(
           item.workItemId,
-          "reported",
+          item.status,
           "done",
           {
             at: deps.clock.now(),

@@ -1,9 +1,19 @@
-import { and, asc, desc, eq, exists, inArray, isNull, not } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  not,
+} from "drizzle-orm";
 
 import type {
   PullRequestIntakeStore,
   PullRequestRecord,
   RelabelOutcome,
+  ReportedReviewItem,
   UnstartedReviewItem,
 } from "@/server/application/ports/pull-request-intake-store";
 import {
@@ -326,25 +336,52 @@ export function createSqlitePullRequestIntakeStore(
     },
 
     listReportedItems() {
-      return db
-        .select({
-          pullRequestId: githubPullRequests.githubNodeId,
-          repository: githubPullRequests.repositoryFullName,
-          number: githubPullRequests.number,
-          workItemId: workItems.id,
-        })
-        .from(githubPullRequests)
-        .innerJoin(workItems, eq(workItems.id, githubPullRequests.workItemId))
-        .where(
-          and(
-            eq(githubPullRequests.disposition, ADDED),
-            isNull(workItems.deletedAt),
-            eq(workItems.status, "reported"),
-            registered(),
-          ),
-        )
-        .orderBy(asc(workItems.position))
-        .all();
+      // 状態ごとに引き、状態の値をそのまま付ける(`listUnstartedItems` と同じ理由)。
+      const reported = (status: ReportedReviewItem["status"]) =>
+        db
+          .select({
+            pullRequestId: githubPullRequests.githubNodeId,
+            repository: githubPullRequests.repositoryFullName,
+            number: githubPullRequests.number,
+            workItemId: workItems.id,
+            position: workItems.position,
+          })
+          .from(githubPullRequests)
+          .innerJoin(workItems, eq(workItems.id, githubPullRequests.workItemId))
+          .where(
+            and(
+              eq(githubPullRequests.disposition, ADDED),
+              isNull(workItems.deletedAt),
+              eq(workItems.status, status),
+              registered(),
+              // 確認待ちでない項目は、結果が出た実行がすでにあるものだけである。
+              status === "reported"
+                ? undefined
+                : exists(
+                    db
+                      .select({ id: runs.id })
+                      .from(runs)
+                      .where(
+                        and(
+                          eq(runs.workItemId, workItems.id),
+                          isNotNull(runs.reviewReport),
+                        ),
+                      ),
+                  ),
+            ),
+          )
+          .all()
+          .map(({ position, ...row }) => ({
+            position,
+            item: { ...row, status } satisfies ReportedReviewItem,
+          }));
+      return [
+        ...reported("reported"),
+        ...reported("todo"),
+        ...reported("on_hold"),
+      ]
+        .sort((a, b) => a.position - b.position)
+        .map(({ item }) => item);
     },
 
     addItem({ item, pullRequest, triggeredAt, headSha, at }) {

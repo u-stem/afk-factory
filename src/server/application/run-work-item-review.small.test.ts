@@ -273,6 +273,8 @@ type Options = {
   commandsFail?: boolean;
   /** 作業項目が、先に中止などへ動かされているか。状態の移し替えが断られる。 */
   workItemMoved?: boolean;
+  /** 項目の、ほかの実行。省くと、ない。 */
+  otherRuns?: readonly Run[];
   /** PR の先頭の木の、追跡しているパス。省くと、空。 */
   paths?: readonly string[];
   /** PR の先頭の木のパスを、読めないか。 */
@@ -344,6 +346,7 @@ function setUp(options: Options = {}) {
         return true;
       },
       lastPushedSha: () => null,
+      listByWorkItem: () => [run, ...(options.otherRuns ?? [])],
       targetShas: () => [],
     },
     inputRequests: {
@@ -935,6 +938,66 @@ describe("the preparation of a review", () => {
       ]);
     },
   );
+
+  describe("when the item has a run with a report already", () => {
+    const REPORTED_RUN: Run = {
+      ...RUN,
+      id: "run-0",
+      reviewReport: {
+        outcome: "reviewed",
+        stopReason: null,
+        summary: "Done.",
+        findings: [],
+        unverified: [],
+        headSha: SHA,
+        mode: "read_only",
+        executed: false,
+        unstructured: false,
+        truncated: false,
+      },
+    };
+
+    test.each([
+      ["closed", "pr_closed"],
+      ["merged", "pr_merged"],
+    ] as const)(
+      "finishes the item as done for the reason of a pull request that is %s",
+      async (state, reason) => {
+        const world = setUp({
+          snapshots: [{ ok: true, value: { ...OWN, state } }],
+          otherRuns: [REPORTED_RUN],
+        });
+
+        await world.start();
+
+        expect(world.statuses).toEqual([
+          { from: "running", to: "done", reason },
+        ]);
+      },
+    );
+
+    test("counts a report that cannot be read as a report", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: { ...OWN, state: "merged" } }],
+        otherRuns: [{ ...RUN, id: "run-0", reviewReportUnreadable: true }],
+      });
+
+      await world.start();
+
+      expect(world.statuses.map((status) => status.to)).toEqual(["done"]);
+    });
+
+    test("does not count the report of this run itself", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: { ...OWN, state: "merged" } }],
+        run: { ...REPORTED_RUN, id: RUN.id },
+      });
+
+      await world.start();
+
+      expect(world.statuses.map((status) => status.to)).toEqual(["canceled"]);
+    });
+  });
 
   test("still ends the run as canceled when the item was moved before", async () => {
     const world = setUp({
