@@ -136,13 +136,75 @@ function review(overrides: Record<string, unknown> = {}) {
   };
 }
 
+describe("readViewerLogin", () => {
+  test("reads the login with a query that has no variable", async () => {
+    const command = fakeGh(LOGIN);
+
+    await reviews(command).readViewerLogin();
+
+    expect(args(1)).toEqual([
+      "api",
+      "graphql",
+      "-f",
+      `query=${VIEWER_LOGIN_QUERY}`,
+    ]);
+  });
+
+  test("returns the login", async () => {
+    const command = fakeGh(LOGIN);
+
+    expect(await reviews(command).readViewerLogin()).toEqual({
+      ok: true,
+      value: "me",
+    });
+  });
+
+  test("accepts a login with an underscore", async () => {
+    const command = fakeGh({
+      stdout: JSON.stringify({ data: { viewer: { login: "octo_corp" } } }),
+    });
+
+    expect(await reviews(command).readViewerLogin()).toEqual({
+      ok: true,
+      value: "octo_corp",
+    });
+  });
+
+  test("fails with gh_unexpected when the answer has no login", async () => {
+    const command = fakeGh({ stdout: JSON.stringify({ data: {} }) });
+
+    expect(await reviews(command).readViewerLogin()).toEqual({
+      ok: false,
+      failure: "gh_unexpected",
+    });
+  });
+
+  test("fails with gh_unexpected for a login of a wrong shape", async () => {
+    const command = fakeGh({ stdout: graphql(null, "bad login") });
+
+    expect(await reviews(command).readViewerLogin()).toEqual({
+      ok: false,
+      failure: "gh_unexpected",
+    });
+  });
+
+  test("fails with the kind of failure of gh", async () => {
+    const command = fakeGh({ stderr: "gh: HTTP 502", exitCode: 1 });
+
+    expect(await reviews(command).readViewerLogin()).toEqual({
+      ok: false,
+      failure: "gh_network",
+    });
+  });
+});
+
 describe("readViewerReviews", () => {
   test("asks with the id of the pull request as a variable", async () => {
-    const command = fakeGh(LOGIN, { stdout: graphql(reviewNode([])) });
+    const command = fakeGh({ stdout: graphql(reviewNode([])) });
 
-    await reviews(command).readViewerReviews("PR_1");
+    await reviews(command).readViewerReviews("PR_1", "me");
 
-    expect(args(2)).toEqual([
+    expect(args(1)).toEqual([
       "api",
       "graphql",
       "-f",
@@ -154,58 +216,36 @@ describe("readViewerReviews", () => {
     ]);
   });
 
-  test("reads the login of the viewer first, with a query that has no variable", async () => {
-    const command = fakeGh(LOGIN, { stdout: graphql(reviewNode([])) });
-
-    await reviews(command).readViewerReviews("PR_1");
-
-    expect(args(1)).toEqual([
-      "api",
-      "graphql",
-      "-f",
-      `query=${VIEWER_LOGIN_QUERY}`,
-    ]);
-  });
-
   test("filters the reviews by the author in the query, so that the count is about the viewer", () => {
     expect(VIEWER_REVIEWS_QUERY).toContain(
       "reviews(author: $login, last: 100)",
     );
   });
 
-  test("does not read the reviews when the login cannot be read", async () => {
-    const command = fakeGh({ stdout: JSON.stringify({ data: {} }) });
+  test("does not run gh for a login of a wrong shape", async () => {
+    const command = fakeGh({ stdout: "" });
 
-    const answer = await reviews(command).readViewerReviews("PR_1");
-
-    expect([answer, calls()]).toEqual([
-      { ok: false, failure: "gh_unexpected" },
-      1,
-    ]);
-  });
-
-  test("does not pass a login of a wrong shape to the second query", async () => {
-    const command = fakeGh({ stdout: graphql(null, "bad login") });
-
-    const answer = await reviews(command).readViewerReviews("PR_1");
+    const answer = await reviews(command).readViewerReviews(
+      "PR_1",
+      "bad login",
+    );
 
     expect([answer, calls()]).toEqual([
       { ok: false, failure: "gh_unexpected" },
-      1,
+      0,
     ]);
   });
 
-  test("fails with the kind of failure of gh when the login cannot be read", async () => {
-    const command = fakeGh({ stderr: "gh: HTTP 502", exitCode: 1 });
+  test("passes a login with an underscore of a managed user", async () => {
+    const command = fakeGh({ stdout: graphql(reviewNode([])) });
 
-    expect(await reviews(command).readViewerReviews("PR_1")).toEqual({
-      ok: false,
-      failure: "gh_network",
-    });
+    await reviews(command).readViewerReviews("PR_1", "octo_corp");
+
+    expect(args(1).at(-1)).toBe("login=octo_corp");
   });
 
   test("returns the reviews of the viewer, with the pending ones", async () => {
-    const command = fakeGh(LOGIN, {
+    const command = fakeGh({
       stdout: graphql(
         reviewNode([
           review(),
@@ -214,7 +254,7 @@ describe("readViewerReviews", () => {
       ),
     });
 
-    const answer = await reviews(command).readViewerReviews("PR_1");
+    const answer = await reviews(command).readViewerReviews("PR_1", "me");
 
     expect(answer).toEqual({
       ok: true,
@@ -241,7 +281,7 @@ describe("readViewerReviews", () => {
   });
 
   test("leaves out the reviews of other people and of a deleted user, ignoring the case of the login", async () => {
-    const command = fakeGh(LOGIN, {
+    const command = fakeGh({
       stdout: graphql(
         reviewNode([
           review({ author: { login: "Octocat" } }),
@@ -251,7 +291,7 @@ describe("readViewerReviews", () => {
       ),
     });
 
-    const answer = await reviews(command).readViewerReviews("PR_1");
+    const answer = await reviews(command).readViewerReviews("PR_1", "me");
 
     expect(answer.ok && answer.value?.reviews.map((r) => r.nodeId)).toEqual([
       "PRR_4",
@@ -259,27 +299,27 @@ describe("readViewerReviews", () => {
   });
 
   test("says that it did not read every review when there are more", async () => {
-    const command = fakeGh(LOGIN, {
+    const command = fakeGh({
       stdout: graphql(reviewNode([review()], 150)),
     });
 
-    const answer = await reviews(command).readViewerReviews("PR_1");
+    const answer = await reviews(command).readViewerReviews("PR_1", "me");
 
     expect(answer.ok && answer.value?.complete).toBe(false);
   });
 
   test("says that it did not read every review when one could not be read", async () => {
-    const command = fakeGh(LOGIN, {
+    const command = fakeGh({
       stdout: graphql(reviewNode([review(), null], 2)),
     });
 
-    const answer = await reviews(command).readViewerReviews("PR_1");
+    const answer = await reviews(command).readViewerReviews("PR_1", "me");
 
     expect(answer.ok && answer.value?.complete).toBe(false);
   });
 
   test("answers null for a pull request that cannot be found", async () => {
-    const command = fakeGh(LOGIN, {
+    const command = fakeGh({
       stdout: JSON.stringify({
         data: { viewer: { login: "me" }, node: null },
         errors: [{ type: "NOT_FOUND" }],
@@ -287,16 +327,16 @@ describe("readViewerReviews", () => {
       exitCode: 1,
     });
 
-    expect(await reviews(command).readViewerReviews("PR_1")).toEqual({
+    expect(await reviews(command).readViewerReviews("PR_1", "me")).toEqual({
       ok: true,
       value: null,
     });
   });
 
   test("does not run gh for an id of a wrong shape", async () => {
-    const command = fakeGh(LOGIN);
+    const command = fakeGh({ stdout: "" });
 
-    const answer = await reviews(command).readViewerReviews("not an id!");
+    const answer = await reviews(command).readViewerReviews("not an id!", "me");
 
     expect([answer, calls()]).toEqual([
       { ok: false, failure: "gh_unexpected" },
@@ -305,18 +345,18 @@ describe("readViewerReviews", () => {
   });
 
   test("fails with gh_unexpected for an answer of a shape that it cannot read", async () => {
-    const command = fakeGh(LOGIN, { stdout: JSON.stringify({ data: {} }) });
+    const command = fakeGh({ stdout: JSON.stringify({ data: {} }) });
 
-    expect(await reviews(command).readViewerReviews("PR_1")).toEqual({
+    expect(await reviews(command).readViewerReviews("PR_1", "me")).toEqual({
       ok: false,
       failure: "gh_unexpected",
     });
   });
 
   test("fails with the kind of failure of gh", async () => {
-    const command = fakeGh(LOGIN, { stderr: "gh: HTTP 502", exitCode: 1 });
+    const command = fakeGh({ stderr: "gh: HTTP 502", exitCode: 1 });
 
-    expect(await reviews(command).readViewerReviews("PR_1")).toEqual({
+    expect(await reviews(command).readViewerReviews("PR_1", "me")).toEqual({
       ok: false,
       failure: "gh_network",
     });

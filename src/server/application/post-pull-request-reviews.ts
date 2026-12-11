@@ -1,6 +1,7 @@
 import type { CiExposureSource } from "@/server/application/ports/ci-exposure-source";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
+import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type {
   GithubReviewPullRequests,
   PullRequestSnapshot,
@@ -10,6 +11,7 @@ import type {
   GithubReviews,
   ReviewDiff,
   ReviewLineComment,
+  ViewerReviews,
   WriteResult,
 } from "@/server/application/ports/github-reviews";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
@@ -73,8 +75,8 @@ type Next = "go" | "later" | "backoff" | "full";
 // 書いた下書きを、あなたが送ったか捨てたかを読み戻す間隔(ミリ秒)。1つの下書きにつき、これより短い間隔では読まない。
 const DRAFT_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
-// 1回の回で、GitHub に書いた数。
-type Round = { writes: number };
+// 1回の回の値。GitHub に書いた数と、読んだログイン名(回の間だけ覚える)。
+type Round = { writes: number; login: string | undefined };
 
 // エージェントの文を、ふつうの文にしたもの(`renderReplyBody`)。
 type Piece = { readonly text: string; readonly plain: string };
@@ -297,14 +299,28 @@ export function createPostPullRequestReviews(deps: {
     return "go";
   }
 
+  // あなたのレビューを読む。ログイン名は、1回の回に1回だけ読む。
+  async function viewerReviews(
+    round: Round,
+    pullRequestId: string,
+  ): Promise<GithubAnswer<ViewerReviews | null>> {
+    if (round.login === undefined) {
+      const login = await deps.reviews.readViewerLogin();
+      if (!login.ok) return login;
+      round.login = login.value;
+    }
+    return deps.reviews.readViewerReviews(pullRequestId, round.login);
+  }
+
   // 結果が分からない投稿を、あなたのレビューを読んで、確かめる。
   // 確かめられなかったときは `unresolved` を返す。読めなかったときは、続け方を返す。
   async function reconcile(
     review: PostableReview,
     postId: string,
+    round: Round,
   ): Promise<Next | "unresolved"> {
     const where = `${review.repository}#${review.number}`;
-    const answer = await deps.reviews.readViewerReviews(review.pullRequestId);
+    const answer = await viewerReviews(round, review.pullRequestId);
     if (!answer.ok) {
       deps.log(
         `Could not check whether the review of ${where} was written (${answer.failure})`,
@@ -501,13 +517,13 @@ export function createPostPullRequestReviews(deps: {
   }
 
   // 下書きとして書いたレビューを、あなたが送ったか、捨てたかを、読み戻す。
-  async function watchDrafts(now: Date): Promise<Next> {
+  async function watchDrafts(now: Date, round: Round): Promise<Next> {
     const sinceMs = now.getTime() - REVIEW_DRAFT_WATCH_MS;
     for (const draft of deps.store.listDrafts(sinceMs)) {
       const due = draftChecks.get(draft.postId);
       if (due !== undefined && now.getTime() < due) continue;
       draftChecks.set(draft.postId, now.getTime() + DRAFT_CHECK_INTERVAL_MS);
-      const answer = await deps.reviews.readViewerReviews(draft.pullRequestId);
+      const answer = await viewerReviews(round, draft.pullRequestId);
       if (!answer.ok) {
         deps.log(
           `Could not read the draft review of ${draft.repository}#${draft.number} (${answer.failure})`,
@@ -555,7 +571,7 @@ export function createPostPullRequestReviews(deps: {
       now.getTime() - review.finishedAt.getTime() > REVIEW_POST_WINDOW_MS;
     // 結果が分からない投稿は、書き直す前に、書かれていないかを確かめる。期間を過ぎても確かめられなければ、もう確かめない。
     if (review.post?.state === "unknown") {
-      const outcome = await reconcile(review, postId);
+      const outcome = await reconcile(review, postId, round);
       if (outcome !== "unresolved") return outcome;
       if (expired) {
         deps.store.expireUnknown(postId, deps.clock.now());
@@ -596,7 +612,7 @@ export function createPostPullRequestReviews(deps: {
 
     // あなたの未送信のレビューが PR にあれば、GitHub は、レビューを書かせない。呼ばずに待つ。
     // 待つだけの回は、ワークフローも、差分も、秘密の値の走査も、読まない。軽い問い合わせの後に、すぐ待つ。
-    const own = await deps.reviews.readViewerReviews(review.pullRequestId);
+    const own = await viewerReviews(round, review.pullRequestId);
     if (!own.ok) {
       deps.log(
         `Skipped the review of ${where} for now: could not read the reviews (${own.failure})`,
@@ -932,14 +948,14 @@ export function createPostPullRequestReviews(deps: {
         return;
       }
     }
-    const round: Round = { writes: 0 };
+    const round: Round = { writes: 0, login: undefined };
     // 付ける予定のステータスと、書いた下書きの行き先を、先に片づける。
     const statuses = await settleStatuses(round).catch((): Next => "later");
     if (statuses === "backoff") {
       backoff();
       return;
     }
-    const drafts = await watchDrafts(now).catch((): Next => "later");
+    const drafts = await watchDrafts(now, round).catch((): Next => "later");
     if (drafts === "backoff") {
       backoff();
       return;

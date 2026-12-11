@@ -334,8 +334,9 @@ export function hasReviewMarker(body: string, postId: string): boolean {
   return body.includes(reviewMarker(postId));
 }
 
-// GitHub のログイン名の形。英数字とハイフンで、先頭は英数字、39文字まで。ここを通らない名前は、呼ばない。
-const LOGIN_SHAPE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+// GitHub のログイン名の形。英数字とハイフンとアンダースコアで、先頭は英数字、39文字まで。ここを通らない名前は、呼ばない。
+// アンダースコアは、管理されたユーザー(`name_shortcode`)の名前に入る。
+const LOGIN_SHAPE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/;
 
 function isLogin(login: string): boolean {
   return LOGIN_SHAPE.test(login);

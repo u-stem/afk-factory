@@ -81,16 +81,27 @@ export type WriteResult<T> =
  */
 export interface GithubReviews {
   /**
+   * ログインしているユーザーのログイン名を読む。
+   *
+   * 呼ぶ側が、1回の回の間、覚えて使う。回をまたいでは、覚えない。ログインし直した後に、別の人のレビューを読まないため。
+   *
+   * @returns ログイン名。
+   */
+  readViewerLogin(): Promise<GithubAnswer<string>>;
+
+  /**
    * ログインしているユーザーが、PR に書いたレビューを読む。
    *
    * 未送信のレビューも含む。未送信のレビューは、書いた本人にしか見えない。
-   * ログイン名を先に読み、レビューを、書いた人で絞って読む。`complete` は、ユーザーのレビューを、すべて読めたかである。
+   * レビューを、書いた人で絞って読む。`complete` は、ユーザーのレビューを、すべて読めたかである。
    *
    * @param pullRequestId PR の ID(GraphQL のノードの ID)。
+   * @param viewerLogin ログインしているユーザーのログイン名(`readViewerLogin`)。形が違えば、gh を動かさずに失敗を返す。
    * @returns 読めたレビュー。PR が引けなかったときは null。
    */
   readViewerReviews(
     pullRequestId: string,
+    viewerLogin: string,
   ): Promise<GithubAnswer<ViewerReviews | null>>;
 
   /**

@@ -42,13 +42,13 @@ export const VIEWER_LOGIN_QUERY = "query { viewer { login } }";
  *
  * レビューを、書いた人(`author`)で絞って、新しい側の100件を読む。絞らないと、ほかの人のレビューが100件を占めたときに、自分のレビューを読み落とす。
  * 絞ったレビューの総数(`totalCount`)で、すべて読めたかを決める。未送信のレビューは、書いた本人にしか見えない。本文は、ファクトリーの印を探すために読む。
- * ID とログイン名は、問い合わせの文に埋め込まず、変数に渡す。ログイン名は、先に読む(`VIEWER_LOGIN_QUERY`)。
+ * ID とログイン名は、問い合わせの文に埋め込まず、変数に渡す。ログイン名は、呼ぶ側が、先に読んで渡す(`VIEWER_LOGIN_QUERY`)。
  */
 export const VIEWER_REVIEWS_QUERY =
   "query($id: ID!, $login: String!) { node(id: $id) { __typename ... on PullRequest { reviews(author: $login, last: 100) { totalCount nodes { id databaseId state body url author { login } } } } } }";
 
-// ログイン名の形。変数に渡す前に確かめる。
-const LOGIN_SHAPE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+// ログイン名の形。変数に渡す前に確かめる。アンダースコアは、管理されたユーザー(`name_shortcode`)の名前に入る。
+const LOGIN_SHAPE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/;
 
 const viewerLoginSchema = z.object({
   data: z.object({
@@ -259,22 +259,26 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
   }
 
   return {
-    async readViewerReviews(pullRequestId) {
-      if (!NODE_ID.test(pullRequestId)) {
-        return { ok: false, failure: "gh_unexpected" };
-      }
-      // 先に、ログイン名を読む。レビューを、ログイン名で絞って読むため。
-      const first = await run([
+    async readViewerLogin() {
+      const { result, envToken } = await run([
         "api",
         "graphql",
         "-f",
         `query=${VIEWER_LOGIN_QUERY}`,
       ]);
-      const loginAnswer = judgeGraphql(first.result, first.envToken);
-      if (!loginAnswer.ok) return loginAnswer;
-      const viewer = viewerLoginSchema.safeParse(loginAnswer.body);
-      if (!viewer.success) return { ok: false, failure: "gh_unexpected" };
-      const login = viewer.data.data.viewer.login.toLowerCase();
+      const answer = judgeGraphql(result, envToken);
+      if (!answer.ok) return answer;
+      const viewer = viewerLoginSchema.safeParse(answer.body);
+      return viewer.success
+        ? { ok: true, value: viewer.data.data.viewer.login }
+        : { ok: false, failure: "gh_unexpected" };
+    },
+
+    async readViewerReviews(pullRequestId, viewerLogin) {
+      if (!NODE_ID.test(pullRequestId) || !LOGIN_SHAPE.test(viewerLogin)) {
+        return { ok: false, failure: "gh_unexpected" };
+      }
+      const login = viewerLogin.toLowerCase();
       const { result, envToken } = await run([
         "api",
         "graphql",
@@ -283,7 +287,7 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
         "-f",
         `id=${pullRequestId}`,
         "-f",
-        `login=${viewer.data.data.viewer.login}`,
+        `login=${viewerLogin}`,
       ]);
       const answer = judgeGraphql(result, envToken);
       if (!answer.ok) return answer;

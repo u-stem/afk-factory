@@ -221,6 +221,11 @@ type World = {
   workflows: () => GithubAnswer<readonly WorkflowRead[] | typeof UNREADABLE>;
   diff: () => GithubAnswer<ReviewDiff | null>;
   viewerReviews: () => GithubAnswer<ViewerReviews | null>;
+  viewerLogin: () => GithubAnswer<string>;
+  /** `readViewerLogin` を呼んだ数。 */
+  loginReads: number;
+  /** `readViewerReviews` に渡された、ログイン名。 */
+  loginsGiven: string[];
   /** 呼ばれた順に使う、`createReview` の答え。尽きたら、成功を返す。 */
   creates: ((input: CreateInput) => WriteResult<CreatedReview>)[];
   created: CreateInput[];
@@ -258,6 +263,9 @@ function setUp() {
       ok: true,
       value: { reviews: [], complete: true },
     }),
+    viewerLogin: () => ({ ok: true, value: "me" }),
+    loginReads: 0,
+    loginsGiven: [],
     creates: [],
     created: [],
     status: () => ({ ok: true, value: null }),
@@ -269,7 +277,14 @@ function setUp() {
     ids: 0,
   };
   const reviews: GithubReviews = {
-    readViewerReviews: async () => world.viewerReviews(),
+    readViewerLogin: async () => {
+      world.loginReads += 1;
+      return world.viewerLogin();
+    },
+    readViewerReviews: async (_id, login) => {
+      world.loginsGiven.push(login);
+      return world.viewerReviews();
+    },
     readDiff: async () => world.diff(),
     createReview: async (input) => {
       world.created.push(input);
@@ -2683,5 +2698,58 @@ describe("the work at the start of a round", () => {
     await setup.run();
 
     expect(state("item-2")).toBeUndefined();
+  });
+});
+
+describe("the login of the viewer", () => {
+  test("is read once for the reviews of a round", async () => {
+    addReview("1");
+    addReview("2");
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([world.loginReads, world.loginsGiven]).toEqual([1, ["me", "me"]]);
+  });
+
+  test("is read again in the next round", async () => {
+    addReview("1");
+    const { world, run } = setUp();
+    await run();
+    addReview("2");
+
+    await run();
+
+    expect(world.loginReads).toBe(2);
+  });
+
+  test("is not read in a round that has nothing to read", async () => {
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.loginReads).toBe(0);
+  });
+
+  test("leaves the review for a later round when the login cannot be read", async () => {
+    addReview("1");
+    const { world, run } = setUp();
+    world.viewerLogin = () => ({ ok: false, failure: "gh_network" });
+
+    await run();
+
+    expect([world.created.length, post()]).toEqual([0, null]);
+  });
+
+  test("waits for the next round when the login hits a rate limit", async () => {
+    addReview("1");
+    const { world, run } = setUp();
+    world.viewerLogin = () => ({ ok: false, failure: "gh_rate_limited" });
+    await run();
+    world.viewerLogin = () => ({ ok: true, value: "me" });
+
+    await run();
+
+    expect(world.created.length).toBe(0);
   });
 });

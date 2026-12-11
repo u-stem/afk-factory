@@ -207,6 +207,10 @@ describe("mentionLine", () => {
     expect(mentionLine("self", "bad login", other)).toBeNull();
   });
 
+  test("calls a managed user whose login has an underscore", () => {
+    expect(mentionLine("self", "octo_corp", other)).toBe("@octo_corp");
+  });
+
   test("calls a person once when both logins differ only by case", () => {
     expect(mentionLine("both", "Me", { login: "me", isViewer: false })).toBe(
       "@Me",
