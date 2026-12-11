@@ -995,6 +995,137 @@ describe("commentOnIssue", () => {
   });
 });
 
+describe("closeIssue", () => {
+  const CLOSE_OK = JSON.stringify({
+    data: { closeIssue: { issue: { id: "I_kwDO7", state: "CLOSED" } } },
+  });
+
+  // 標準入力も控える偽の gh。変更は、標準入力の JSON で渡すため。
+  function fakeCloser(stdout: string, exitCode = 0, stderr = ""): string {
+    writeFileSync(join(folder, "out"), stdout);
+    writeFileSync(join(folder, "err"), stderr);
+    const path = join(folder, "gh");
+    writeFileSync(
+      path,
+      [
+        "#!/bin/sh",
+        `dir='${folder}'`,
+        'echo x >> "$dir/count"',
+        'printf \'%s\\0\' "$@" > "$dir/args"',
+        'cat > "$dir/stdin"',
+        'cat "$dir/out"',
+        'cat "$dir/err" >&2',
+        `exit ${exitCode}`,
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    return path;
+  }
+
+  function sentRequest(): { query: string; variables: unknown } {
+    return JSON.parse(readFileSync(join(folder, "stdin"), "utf8"));
+  }
+
+  test("closes the Issue with the reason completed", async () => {
+    const command = fakeCloser(CLOSE_OK);
+
+    await issues(command).closeIssue("I_kwDO7");
+
+    expect(sentRequest().query).toContain(
+      "closeIssue(input: {issueId: $issue, stateReason: COMPLETED})",
+    );
+  });
+
+  test("passes the id of the Issue as a variable, not in the text of the mutation", async () => {
+    const command = fakeCloser(CLOSE_OK);
+
+    await issues(command).closeIssue("I_kwDO7");
+
+    expect(sentRequest()).toMatchObject({ variables: { issue: "I_kwDO7" } });
+  });
+
+  test("asks gh to read the request from the standard input", async () => {
+    const command = fakeCloser(CLOSE_OK);
+
+    await issues(command).closeIssue("I_kwDO7");
+
+    expect(
+      readFileSync(join(folder, "args"), "utf8").split("\0").slice(0, -1),
+    ).toEqual(["api", "graphql", "--input", "-"]);
+  });
+
+  test("does not take an answer whose state is not CLOSED for a close, and cannot tell", async () => {
+    const command = fakeCloser(
+      JSON.stringify({
+        data: { closeIssue: { issue: { id: "I_kwDO7", state: "OPEN" } } },
+      }),
+    );
+
+    expect(await issues(command).closeIssue("I_kwDO7")).toEqual({
+      ok: false,
+      outcome: "unknown",
+    });
+  });
+
+  test("returns success when the Issue was closed", async () => {
+    const command = fakeCloser(CLOSE_OK);
+
+    expect(await issues(command).closeIssue("I_kwDO7")).toEqual({ ok: true });
+  });
+
+  test("does not call gh for an id that is not a node id", async () => {
+    const command = fakeCloser(CLOSE_OK);
+
+    await issues(command).closeIssue("a b");
+
+    expect(existsSync(join(folder, "count"))).toBe(false);
+  });
+
+  test.each([
+    [
+      "GitHub refuses",
+      JSON.stringify({ errors: [{ type: "FORBIDDEN" }] }),
+      1,
+      "",
+      "rejected",
+    ],
+    [
+      "the rate limit is hit",
+      JSON.stringify({ errors: [{ type: "RATE_LIMITED" }] }),
+      1,
+      "",
+      "rate_limited",
+    ],
+    [
+      "GitHub fails with an unknown kind of error",
+      JSON.stringify({ errors: [{ type: "INTERNAL" }] }),
+      1,
+      "",
+      "unknown",
+    ],
+    ["the answer cannot be read", "not json", 0, "", "unknown"],
+    ["the exit code is of an unknown kind", "", 2, "", "unknown"],
+    ["gh asks for a login", "", 4, "", "rejected"],
+    [
+      "a 4xx comes on the standard error",
+      "",
+      1,
+      "gh: x (HTTP 403)",
+      "rejected",
+    ],
+  ] as const)(
+    "returns %s as %s",
+    async (_case, stdout, exitCode, stderr, outcome) => {
+      const command = fakeCloser(stdout, exitCode, stderr);
+
+      expect(await issues(command).closeIssue("I_kwDO7")).toEqual({
+        ok: false,
+        outcome,
+      });
+    },
+  );
+});
+
 describe("readIssueStates", () => {
   function states(nodes: unknown[]) {
     return { json: { data: { nodes } } };

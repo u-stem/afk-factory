@@ -183,6 +183,40 @@ describe("renderDetail", () => {
     ]);
   });
 
+  test("tells why a person completed an item without a change under its status", () => {
+    const item = detail({ status: "done", doneReason: "no_change_needed" });
+
+    const lines = show(item, [], [], PLAIN);
+
+    expect(lines.slice(2, 5)).toEqual([
+      "  種別      機能",
+      "  状態      完了",
+      "            変更不要として完了にしました。",
+    ]);
+  });
+
+  test.each([
+    ["keep_open", "元の Issue は開いたままです。"],
+    ["pending", "元の Issue を、これから閉じます。"],
+    ["closed", "元の Issue も閉じました。"],
+    ["failed", "元の Issue は閉じられませんでした。GitHub で閉じてください。"],
+  ] as const)(
+    "tells what became of the Issue that is %s",
+    (issueClose, text) => {
+      const item = detail({
+        status: "done",
+        doneReason: "no_change_needed",
+        issueClose,
+      });
+
+      const lines = show(item, [], [], PLAIN);
+
+      expect(lines[4]).toBe(
+        `            変更不要として完了にしました。${text}`,
+      );
+    },
+  );
+
   test("tells nothing under the status of an item that a person canceled", () => {
     const item = detail({ status: "canceled", cancelReason: null });
 
@@ -1112,6 +1146,48 @@ describe("renderDetail", () => {
       const lines = show(waiting(), [STOPPED], [], PLAIN);
 
       expect(sectionOf(lines)).toContain("  続けるには: afkctl continue 16");
+    });
+
+    test("tells the command to complete without a change for a stop that left the work untouched", () => {
+      const lines = show(waiting({ completable: true }), [STOPPED], [], PLAIN);
+
+      expect(sectionOf(lines)).toContain(
+        "  変更不要で完了にするには: afkctl complete-no-change 16",
+      );
+    });
+
+    test("tells that the Issue is closed too, and how to keep it open, for an item from an Issue", () => {
+      const lines = show(
+        detail({
+          number: 16,
+          status: "awaiting_input",
+          inputRequest: inputRequest({ completable: true }),
+          issue: {
+            repository: "acme/blog",
+            number: 12,
+            url: "https://github.com/acme/blog/issues/12",
+          },
+        }),
+        [STOPPED],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines)).toContain(
+        "  元の Issue も閉じます。閉じないときは: afkctl complete-no-change 16 --keep-issue",
+      );
+    });
+
+    test("does not mention the Issue for an item that is not from an Issue", () => {
+      const lines = show(waiting({ completable: true }), [STOPPED], [], PLAIN);
+
+      expect(sectionOf(lines).join("\n")).not.toContain("--keep-issue");
+    });
+
+    test("does not tell the command to complete without a change for a stop that left a change", () => {
+      const lines = show(waiting({ completable: false }), [STOPPED], [], PLAIN);
+
+      expect(sectionOf(lines).join("\n")).not.toContain("complete-no-change");
     });
 
     test("shows the note and says that the run starts when a slot is free after the answer", () => {

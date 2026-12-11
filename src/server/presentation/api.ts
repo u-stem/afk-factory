@@ -13,6 +13,7 @@ import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { CheckWorkItemReadiness } from "@/server/application/check-work-item-readiness";
 import type { ClearProductExtension } from "@/server/application/clear-product-extension";
 import type { CloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
+import type { CompleteNoChange } from "@/server/application/complete-no-change";
 import type { ConfirmWorkItem } from "@/server/application/confirm-work-item";
 import type { ContinueWorkItem } from "@/server/application/continue-work-item";
 import type { CreateExtensionRepository } from "@/server/application/create-extension-repository";
@@ -143,6 +144,7 @@ export type ApiUseCases = {
   readonly closeAndRetryWorkItem: CloseAndRetryWorkItem;
   readonly confirmWorkItem: ConfirmWorkItem;
   readonly continueWorkItem: ContinueWorkItem;
+  readonly completeNoChange: CompleteNoChange;
   readonly pauseWorkItem: PauseWorkItem;
   readonly holdWorkItem: HoldWorkItem;
   readonly releaseWorkItem: ReleaseWorkItem;
@@ -275,6 +277,13 @@ const confirmBody = z.strictObject({ runId: entityId });
 const continueBody = z.strictObject({
   inputRequestId: entityId,
   note: z.string(),
+});
+
+// 「変更不要で完了にする」の本文。画面が見せた止まりの ID は必須で、今の止まりと違えば、サーバーは断る。余計な項目を持つ本文は断る。
+// `closeIssue` は、元の Issue も閉じるか。必須の真偽である。元が Issue でない項目に真が来ても、閉じる予定を足さず、完了にするだけである(閉じる元がないため)。
+const completeNoChangeBody = z.strictObject({
+  inputRequestId: entityId,
+  closeIssue: z.boolean(),
 });
 
 // 実行の値を変える本文。今変えられるのは、PR を閉じた理由だけである。値は domain の一覧から作る。余計な項目を持つ本文は断る。
@@ -552,6 +561,8 @@ export function toDetailResponse(item: WorkItemDetail) {
             askedAt: item.inputRequest.askedAt.toISOString(),
             note: item.inputRequest.note,
             answeredAt: toIsoOrNull(item.inputRequest.answeredAt),
+            // 画面が「変更不要で完了にする」を出すか。止まったときの写しから決めた安い判定で、完了にしてよいかは、操作を受けたサーバーが決める。
+            completable: item.inputRequest.completable,
           },
     // GitHub のコメントの受け取りの状態。画面が、止めている理由を出す。MCP の入口には出さない。
     commentIntake: item.commentIntake,
@@ -581,6 +592,10 @@ export function toDetailResponse(item: WorkItemDetail) {
           },
     // 中止の項目の、ファクトリーが決めた理由(`issue_closed`と`pr_closed`)。ほかは null。画面と CLI が、中止の理由を出す。MCP の入口には出さない。
     cancelReason: item.cancelReason,
+    // 完了の項目の、人の選びが決めた理由(`no_change_needed`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
+    doneReason: item.doneReason,
+    // 変更不要で完了にした項目の、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でない項目と、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。
+    issueClose: item.issueClose,
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null
@@ -1439,6 +1454,20 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
           const errors: readonly ApiFieldError[] = result.errors;
           return c.json({ errors }, 400);
         }
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/complete-no-change",
+      pathParams(idPath),
+      jsonBody(completeNoChangeBody),
+      async (c) => {
+        const result = await useCases.completeNoChange(
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(conflict(result.reason), 409);
       },
     )

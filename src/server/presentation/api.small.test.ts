@@ -226,6 +226,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     retryWorkItem: async () => ({ ok: true }),
     confirmWorkItem: () => ({ ok: true }),
     continueWorkItem: async () => ({ ok: true }),
+    completeNoChange: async () => ({ ok: true }),
     closeAndRetryWorkItem: async () => ({ ok: true }),
     pauseWorkItem: () => ({ ok: true }),
     holdWorkItem: () => ({ ok: true }),
@@ -737,6 +738,8 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -771,6 +774,8 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -802,6 +807,8 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        doneReason: null,
+        issueClose: null,
         issue: {
           repository: "acme/blog",
           number: 7,
@@ -851,6 +858,8 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: {
           repository: "acme/blog",
@@ -902,6 +911,8 @@ describe("GET /api/work-items/:id", () => {
         issue: null,
         pullRequest: null,
         cancelReason: "issue_closed",
+        doneReason: null,
+        issueClose: null,
         inputRequest: null,
         changeRequest: null,
         status: "canceled",
@@ -939,6 +950,8 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: "run-9",
         pullRequestConflicting: false,
         cancelReason: null,
+        doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -981,6 +994,8 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -1023,6 +1038,8 @@ describe("GET /api/work-items/:id", () => {
         issue: null,
         pullRequest: null,
         cancelReason: null,
+        doneReason: null,
+        issueClose: null,
         changeRequest: null,
       }),
     });
@@ -1059,6 +1076,8 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -1097,6 +1116,8 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -1144,6 +1165,8 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -1197,6 +1220,8 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -5586,6 +5611,111 @@ describe("GET /api/work-items/:id/runs/:runId/ci-files/content", () => {
   });
 });
 
+describe("POST /api/work-items/:id/complete-no-change", () => {
+  const PATH = `/api/work-items/${ID}/complete-no-change`;
+  const REQUEST_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03e";
+  const BODY = JSON.stringify({
+    inputRequestId: REQUEST_ID,
+    closeIssue: false,
+  });
+
+  test("returns 204 after it completes the item", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post(BODY))).toBe(204);
+  });
+
+  test("passes the id and the stop that the person saw to the use case", async () => {
+    const calls: unknown[] = [];
+    const useCases = fakeUseCases({
+      completeNoChange: async (id, input) => {
+        calls.push([id, input]);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post(BODY));
+
+    expect(calls).toEqual([
+      [ID, { inputRequestId: REQUEST_ID, closeIssue: false }],
+    ]);
+  });
+
+  test("passes the choice to close the Issue to the use case", async () => {
+    const calls: unknown[] = [];
+    const useCases = fakeUseCases({
+      completeNoChange: async (_id, input) => {
+        calls.push(input);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      PATH,
+      post(JSON.stringify({ inputRequestId: REQUEST_ID, closeIssue: true })),
+    );
+
+    expect(calls).toEqual([{ inputRequestId: REQUEST_ID, closeIssue: true }]);
+  });
+
+  test("returns 404 for an unknown item", async () => {
+    const useCases = fakeUseCases({
+      completeNoChange: async () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test.each([
+    "not_completable",
+    "input_request_changed",
+    "work_changed",
+  ] as const)("returns 409 with the reason (%s)", async (reason) => {
+    const useCases = fakeUseCases({
+      completeNoChange: async () => ({ ok: false, reason }),
+    });
+
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
+      status: 409,
+      body: { error: "Conflict", reason },
+    });
+  });
+
+  test.each([
+    ["no keys", "{}"],
+    [
+      "a stop that is not an id",
+      JSON.stringify({ inputRequestId: "request-1", closeIssue: false }),
+    ],
+    [
+      "no choice to close the Issue",
+      JSON.stringify({ inputRequestId: REQUEST_ID }),
+    ],
+    [
+      "a choice that is not a boolean",
+      JSON.stringify({ inputRequestId: REQUEST_ID, closeIssue: "yes" }),
+    ],
+    [
+      "an extra key",
+      JSON.stringify({
+        inputRequestId: REQUEST_ID,
+        closeIssue: false,
+        note: "x",
+      }),
+    ],
+  ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
+    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
+
+  test("returns 404 for an id that is not a UUID", async () => {
+    const path = "/api/work-items/not-a-uuid/complete-no-change";
+
+    expect(await statusOf(fakeUseCases(), path, post(BODY))).toBe(404);
+  });
+});
+
 describe("POST /api/work-items/:id/runs/:runId/push-approval", () => {
   const PATH = `/api/work-items/${ID}/runs/${RUN_ID}/push-approval`;
   const BODY = JSON.stringify({ head: HELD_HEAD });
@@ -5925,6 +6055,8 @@ describe("GET /api/work-items/:id with a change request", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: {
@@ -6008,6 +6140,8 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         cancelReason: null,
+        doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: {

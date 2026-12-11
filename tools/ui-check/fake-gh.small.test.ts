@@ -6,6 +6,7 @@ import {
 } from "@/server/domain/github-comment";
 import {
   ADD_COMMENT_MUTATION,
+  CLOSE_ISSUE_MUTATION,
   REPLY_TO_THREAD_MUTATION,
 } from "@/server/infrastructure/gh/gh-replies";
 
@@ -1038,6 +1039,45 @@ describe("writes", () => {
       kind: "add_comment",
       subject: "PR_7",
       body: "[自動返信]",
+    });
+  });
+
+  test("reads the closing of an Issue", () => {
+    expect(
+      parseMutation(
+        JSON.stringify({
+          query: CLOSE_ISSUE_MUTATION,
+          variables: { issue: "I_blog_1" },
+        }),
+      ),
+    ).toEqual({ kind: "close_issue", issue: "I_blog_1" });
+  });
+
+  test("refuses the closing of an Issue without its ID", () => {
+    expect(
+      parseMutation(
+        JSON.stringify({ query: CLOSE_ISSUE_MUTATION, variables: {} }),
+      ),
+    ).toBeUndefined();
+  });
+
+  test("does not find a pull request for the closing of an Issue", () => {
+    expect(
+      mutationTarget({ kind: "close_issue", issue: "I_1" }, new Map()),
+    ).toBeUndefined();
+  });
+
+  test("answers the closing of an Issue with the closed Issue", () => {
+    expect(
+      JSON.parse(
+        mutationAnswer(
+          { kind: "close_issue", issue: "I_1" },
+          { repository: "acme/blog", number: 14, issue: true },
+          0,
+        ).stdout,
+      ),
+    ).toEqual({
+      data: { closeIssue: { issue: { id: "I_1", state: "CLOSED" } } },
     });
   });
 

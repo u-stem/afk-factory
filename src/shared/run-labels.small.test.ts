@@ -11,10 +11,16 @@ import type {
 import { CI_PAUSE_TEXTS } from "@/shared/run-failure-text";
 import {
   confidenceLabelText,
+  doneReasonText,
   FAILURE_LABELS,
   hasStallReason,
   isRevisionRun,
   ISSUE_CLOSED_CANCEL_TEXT,
+  ISSUE_CLOSED_TEXT,
+  ISSUE_CLOSING_TEXT,
+  ISSUE_LEFT_OPEN_TEXT,
+  ISSUE_NOT_CLOSED_TEXT,
+  NO_CHANGE_DONE_TEXT,
   phaseText,
   PR_CLOSED_CANCEL_TEXT,
   progressNoteOf,
@@ -960,6 +966,64 @@ describe("the reason of an item that the factory canceled", () => {
         NOW_MS,
       ),
     ).toEqual({ kind: "text", text: "Issue が閉じられたので、中止しました。" });
+  });
+});
+
+describe("doneReasonText", () => {
+  const DONE = { status: "done", doneReason: "no_change_needed" } as const;
+
+  test("tells that a person completed the item without a change", () => {
+    expect(doneReasonText({ ...DONE, issueClose: null })).toBe(
+      "変更不要として完了にしました。",
+    );
+  });
+
+  test("tells the same for an item whose detail has no Issue field", () => {
+    expect(doneReasonText(DONE)).toBe("変更不要として完了にしました。");
+  });
+
+  test.each([
+    ["keep_open", "元の Issue は開いたままです。"],
+    ["pending", "元の Issue を、これから閉じます。"],
+    ["closed", "元の Issue も閉じました。"],
+    ["failed", "元の Issue は閉じられませんでした。GitHub で閉じてください。"],
+  ] as const)(
+    "adds the sentence of the Issue that is %s",
+    (issueClose, text) => {
+      expect(doneReasonText({ ...DONE, issueClose })).toBe(
+        `変更不要として完了にしました。${text}`,
+      );
+    },
+  );
+
+  test("is made of the shared texts", () => {
+    expect([
+      NO_CHANGE_DONE_TEXT,
+      ISSUE_LEFT_OPEN_TEXT,
+      ISSUE_CLOSING_TEXT,
+      ISSUE_CLOSED_TEXT,
+      ISSUE_NOT_CLOSED_TEXT,
+    ]).toEqual([
+      "変更不要として完了にしました。",
+      "元の Issue は開いたままです。",
+      "元の Issue を、これから閉じます。",
+      "元の Issue も閉じました。",
+      "元の Issue は閉じられませんでした。GitHub で閉じてください。",
+    ]);
+  });
+
+  test.each([
+    ["a done item without a reason", "done", null],
+    ["a done item that has no reason field", "done", undefined],
+    ["an item that is not done", "canceled", "no_change_needed"],
+  ] as const)("tells nothing for %s", (_case, status, doneReason) => {
+    expect(
+      doneReasonText({ status, doneReason, issueClose: "closed" }),
+    ).toBeUndefined();
+  });
+
+  test("is not given to the band of the reasons that stop an item", () => {
+    expect(stallBandTextOf(item("done"), NOW_MS)).toBeUndefined();
   });
 });
 

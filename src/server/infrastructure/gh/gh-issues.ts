@@ -30,7 +30,10 @@ import {
   RATE_LIMIT_TEXT,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
-import { createCommentWriter } from "@/server/infrastructure/gh/gh-replies";
+import {
+  createCommentWriter,
+  createIssueCloser,
+} from "@/server/infrastructure/gh/gh-replies";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
 // ラベルを付けた Issue を、リポジトリごとに1回の問い合わせで読む。ラベルの出来事と編集の記録も、同じ答えに含める。
@@ -254,6 +257,7 @@ export function createGhIssues(options: {
 }): GithubIssues {
   // コメントは、PR に書くときと同じ書き方で書く。結果の読み替えも同じにして、結果の分からない書き込みを、試し直さないようにする。
   const writeComment = createCommentWriter(options);
+  const closeIssue = createIssueCloser(options);
 
   async function run(argv: readonly string[]) {
     const env = ghQueryEnv(process.env);
@@ -450,6 +454,10 @@ export function createGhIssues(options: {
 
     commentOnIssue({ issueId, body }) {
       return writeComment({ subjectId: issueId, body });
+    },
+
+    closeIssue(issueId) {
+      return closeIssue(issueId);
     },
   };
 }

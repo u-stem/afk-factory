@@ -711,6 +711,23 @@ export const githubIssueNotices = sqliteTable(
   (table) => [primaryKey({ columns: [table.githubNodeId, table.reason] })],
 );
 
+// 変更不要で完了にした項目の、元の Issue を閉じる予定。Issue 1つにつき1行で、人が「元の Issue も閉じる」を選んだときに、完了と同じトランザクションで足す。
+// 人が閉じないと選んだときは、足さない。Issue の行は消さないので、この表の行も消さない。
+export const githubIssueClosures = sqliteTable("github_issue_closures", {
+  // 閉じる Issue。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  githubNodeId: text("github_node_id")
+    .primaryKey()
+    .references(() => githubIssues.githubNodeId),
+  // 人が閉じると選んだ時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。期限の起点になる。
+  requestedAt: integer("requested_at", { mode: "timestamp_ms" }).notNull(),
+  // 閉じた後のコメントを、書き終えた時刻。書けたときと、書けたか分からないまま試し直さないと決めたときと、最初から閉じていたときに書く。NULL の間は、閉じた後なら回ごとに試す。
+  commentedAt: integer("commented_at", { mode: "timestamp_ms" }),
+  // Issue を閉じた時刻。最初から閉じていたことを読んだときも書く。NULL の間は、回ごとに試す。
+  closedAt: integer("closed_at", { mode: "timestamp_ms" }),
+  // 期限を過ぎて、あきらめた時刻。閉じていなければ閉じるのを、閉じた後のコメントが残るときはコメントを、あきらめた。書いた後は、もう試さない。
+  gaveUpAt: integer("gave_up_at", { mode: "timestamp_ms" }),
+});
+
 // GitHub のコメントの受け取りを、初めて動かした時刻。`id` が常に 1 の 1 行だけを持つ。
 // この時刻より前に書かれたコメントは受け取らない。1度書いたら変えない。
 export const commentIntake = sqliteTable("comment_intake", {

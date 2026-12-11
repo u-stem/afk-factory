@@ -102,6 +102,14 @@ export function countHumanCommits(
   ).length;
 }
 
+/**
+ * 実行が何もコミットしなかったときの、失敗の詳細(`no_commits`)。
+ *
+ * 画面は、同じ文を `src/shared/run-failure-text.ts` の `NO_COMMITS_DETAIL` に持ち、知らせの帯と同じことを言うだけの詳細を、出さずに省く。
+ * サーバーは `shared` を import できないので、2つの定数は別に持ち、`run-failure-text.small.test.ts` が同じ文であることを確かめる。
+ */
+export const NO_COMMITS_DETAIL = "the agent made no commits";
+
 /** 実行が失敗した理由の種類。 */
 export type FailureKind = (typeof FAILURE_KINDS)[number];
 

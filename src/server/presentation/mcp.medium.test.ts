@@ -50,6 +50,7 @@ import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
+import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -142,6 +143,7 @@ beforeEach(async () => {
       inputRequests: createSqliteInputRequestRepository(db),
       changeRequests: createSqliteChangeRequestRepository(db),
       issues: createSqliteIssueIntakeStore(db, () => {}),
+      closures: createSqliteIssueClosureStore(db),
       pullRequests: createSqlitePullRequestIntakeStore(db),
       blocks,
       holds: createCommentIntakeHolds(),

@@ -159,6 +159,80 @@ export function judgeContinue(input: {
   return input.open.answeredAt === null ? "ok" : "not_continuable";
 }
 
+/** 「変更不要で完了にする」を断る理由。名前は、API の 409 の `reason` と同じである。 */
+type CompleteRefusal = "not_completable" | "input_request_changed";
+
+/**
+ * 人が「変更不要で完了にする」を押したときに、止まりの側から見て、完了にしてよいかを決める。
+ *
+ * 「続ける」と同じ条件を、同じ順で見る(`judgeContinue`)。入力待ちで、開いた止まりがあり、まだ答えておらず、画面が見せた止まりと同じであること。
+ * 作業のフォルダが手つかずかは、git の今の状態でしか決められないので、ここでは見ない(`isUntouchedWork`)。
+ *
+ * - `not_completable`: 作業項目が入力待ちでない、開いた止まりがない、もう答えた
+ * - `input_request_changed`: 画面が見せた止まり(`requestId`)が、今の開いた止まりと違う
+ *
+ * @param input 作業項目の状態、画面が見せた止まりの ID、今の開いた止まり(なければ undefined)。
+ * @returns 完了にしてよければ `ok`。ほかは断る理由。
+ */
+export function judgeComplete(input: {
+  readonly status: WorkItemStatus;
+  readonly requestId: string;
+  readonly open:
+    { readonly id: string; readonly answeredAt: Date | null } | undefined;
+}): "ok" | CompleteRefusal {
+  const verdict = judgeContinue(input);
+  return verdict === "not_continuable" ? "not_completable" : verdict;
+}
+
+/**
+ * 作業のフォルダが、手つかずかを答える。HEAD が実行のブランチにいて、ブランチの先頭が着手のコミットから動かず、コミットしていない変更もないことである。
+ *
+ * エージェントが何も変えずに、変更は要らないと結論したときの姿である。git の今の状態から決める。
+ * HEAD が別のブランチや detached HEAD にあるときは、ブランチの先頭と作業ツリーが手つかずに見えても、そこにコミットがありうる。
+ * 片付けは実行のブランチを消すので、そのコミットに届かなくなる。そのため、手つかずとは言わない。
+ *
+ * @param input 作業のフォルダの HEAD が指すブランチ(ブランチを離れていれば null)と、実行のブランチ、ブランチの先頭、着手のコミット、コミットしていない変更がないか。ブランチがなければ、先頭は undefined。
+ * @returns 手つかずなら true。
+ */
+export function isUntouchedWork(input: {
+  readonly currentBranch: string | null;
+  readonly branch: string;
+  readonly head: string | undefined;
+  readonly startSha: string;
+  readonly clean: boolean;
+}): boolean {
+  return (
+    input.currentBranch === input.branch &&
+    input.head === input.startSha &&
+    input.clean
+  );
+}
+
+/**
+ * 止まりの事実(止まったときの写し)から、作業のフォルダが手つかずだったかを答える。
+ *
+ * 画面が「変更不要で完了にする」を出すかを、git に触れずに安く決めるために使う。
+ * 写しは古くなりうるので、完了にしてよいかの判定には使わない(`isUntouchedWork`)。
+ * 事実が読めなかったときと、ブランチの先頭かコミットしていない変更を読めなかったときは、偽にする。
+ *
+ * @param facts 止まりの事実。読めなかったときは null。
+ * @param startSha 止まった実行の、着手のコミット。決まっていなければ null。
+ * @returns 止まったときに、ブランチの先頭が着手のコミットのままで、コミットしていない変更が0件なら true。
+ */
+export function wasUntouchedAtStop(
+  facts: Pick<InputRequestFacts, "headSha" | "uncommitted"> | null,
+  startSha: string | null,
+): boolean {
+  if (facts === null || startSha === null || facts.uncommitted === null) {
+    return false;
+  }
+  return (
+    facts.headSha === startSha &&
+    facts.uncommitted.paths.length === 0 &&
+    facts.uncommitted.omitted === 0
+  );
+}
+
 /**
  * 開いた止まりが、人の答えを待っているか、答えた後で枠を待っているかを答える。
  *

@@ -58,6 +58,9 @@ type CleanupChange =
  * - `inputRequests`: 状態と同じトランザクションで、項目の開いた止まり(続きの実行も、閉じた時刻もない止まり)に当てる変更
  *   - `unanswer`: 答えを消す(`answered_at` を null に戻す)。補足は残す。入力待ちの中止が、「元に戻す」の後に押さずに始まらないようにするために渡す
  *   - `close`: 閉じる(`at` を閉じた時刻にする)。入力待ちからやり直すときに渡す。続けないと決まった止まりを、次の止まりと区別するため
+ * - `closeIssue`: 真なら、状態と同じトランザクションで、項目の元の Issue を閉じる予定を足す(`at` を、人が閉じると選んだ時刻にする)
+ *   - 変更不要で完了にするときに、人が「元の Issue も閉じる」を選んだなら渡す。GitHub への書き込みは、ここではしない。背景の回が行う
+ *   - 元が Issue でない項目には、足す予定がないので、何も書かない
  */
 export type StatusChange = {
   readonly at: Date;
@@ -69,6 +72,7 @@ export type StatusChange = {
   readonly otherRun?: { readonly id: string; readonly changes: RunChanges };
   readonly withdrawRequests?: boolean;
   readonly inputRequests?: "unanswer" | "close";
+  readonly closeIssue?: boolean;
 };
 
 /** 状態の履歴の1行。入力待ちの中止を元に戻すときに、行き先を決めるのに使う。 */

@@ -28,8 +28,11 @@ import {
   INVESTIGATION_RUNS_PATH,
   ISSUE_CLOSED_RUNS_PATH,
   ISSUE_ITEM_PATH,
+  ISSUE_NO_CHANGE_DONE_RUNS_PATH,
+  ISSUE_UNCHANGED_STOP_RUNS_PATH,
   ISSUE_UNDECIDED_ITEM_PATH,
   MCP_ITEM_PATH,
+  NO_CHANGE_DONE_RUNS_PATH,
   NO_PUSH_RUNS_PATH,
   parseFilters,
   PAUSED_ITEM_PATH,
@@ -60,6 +63,7 @@ import {
   STORE_DONE_PATH,
   STORE_PATH,
   STORE_SETTINGS_PATH,
+  UNCHANGED_STOP_RUNS_PATH,
 } from "./scenarios";
 
 const IDS = {
@@ -94,6 +98,10 @@ const IDS = {
   investigationLongItem: "0190-investigation-long",
   investigationBrokenItem: "0190-investigation-broken",
   awaitingInputItem: "0190-awaiting-input",
+  unchangedStopItem: "0190-unchanged-stop",
+  noChangeDoneItem: "0190-no-change-done",
+  issueUnchangedStopItem: "0190-issue-unchanged-stop",
+  issueNoChangeDoneItem: "0190-issue-no-change-done",
   reviewResultItem: "0190-review-result",
   reviewReadOnlyItem: "0190-review-read-only",
   reviewWaitingItem: "0190-review-waiting",
@@ -106,8 +114,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 352 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(352);
+  test("takes 368 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(368);
   });
 
   test("never takes the same shot twice", () => {
@@ -178,6 +186,10 @@ describe("buildScenarios", () => {
     CANCELED_ITEM_PATH,
     CLOSED_RUNS_PATH,
     AWAITING_INPUT_RUNS_PATH,
+    UNCHANGED_STOP_RUNS_PATH,
+    NO_CHANGE_DONE_RUNS_PATH,
+    ISSUE_UNCHANGED_STOP_RUNS_PATH,
+    ISSUE_NO_CHANGE_DONE_RUNS_PATH,
     MCP_ITEM_PATH,
     ISSUE_ITEM_PATH,
     ISSUE_UNDECIDED_ITEM_PATH,
@@ -344,7 +356,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(338);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(354);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -411,6 +423,10 @@ describe("resolvePath", () => {
     [REVIEW_STOPPED_RESULT_PATH, "/items/0190-review-stopped/result"],
     [REVIEW_UNCONFIRMED_RESULT_PATH, "/items/0190-review-unconfirmed/result"],
     [AWAITING_INPUT_RUNS_PATH, "/items/0190-awaiting-input/runs"],
+    [UNCHANGED_STOP_RUNS_PATH, "/items/0190-unchanged-stop/runs"],
+    [ISSUE_UNCHANGED_STOP_RUNS_PATH, "/items/0190-issue-unchanged-stop/runs"],
+    [ISSUE_NO_CHANGE_DONE_RUNS_PATH, "/items/0190-issue-no-change-done/runs"],
+    [NO_CHANGE_DONE_RUNS_PATH, "/items/0190-no-change-done/runs"],
   ] as const)("opens the seeded thing (%s)", (path, resolved) => {
     expect(resolvePath(path, IDS)).toBe(resolved);
   });

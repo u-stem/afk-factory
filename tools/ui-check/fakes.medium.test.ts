@@ -881,6 +881,36 @@ describe("gh wrapper read by the real Issue reader", () => {
     expect(answer).toEqual({ ok: false, outcome: "unknown" });
   });
 
+  test("closes the Issue in the store and logs it", async () => {
+    addRepository("acme/blog", ISSUES);
+
+    await reader().closeIssue("I_blog_1");
+
+    expect(await reader().readIssueStates(["I_blog_1"])).toEqual({
+      ok: true,
+      value: new Map([["I_blog_1", "closed"]]),
+    });
+  });
+
+  test("keeps the closing of an Issue in its own log", async () => {
+    addRepository("acme/blog", ISSUES);
+
+    await reader().closeIssue("I_blog_1");
+
+    expect(
+      readFileSync(join(fakes.ghState, "issue-closures.jsonl"), "utf8").trim(),
+    ).toBe(JSON.stringify({ repository: "acme/blog", number: 14 }));
+  });
+
+  test("refuses to close an Issue that it does not know", async () => {
+    addRepository("acme/blog", ISSUES);
+
+    expect(await reader().closeIssue("I_missing")).toEqual({
+      ok: false,
+      outcome: "unknown",
+    });
+  });
+
   test("reads a repository without a file as one without Issues", async () => {
     addRepository("acme/blog");
 

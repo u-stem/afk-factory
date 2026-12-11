@@ -32,6 +32,7 @@ import type { SeededIds } from "./scenarios";
 import {
   CI_FILES_WORK_ITEM,
   GITHUB_COMMENTS,
+  ISSUE_STOP_ITEMS,
   ISSUE_WORK_ITEMS,
   MCP_WORK_ITEM,
   REVISION_REQUESTS,
@@ -715,6 +716,35 @@ async function confirmInvestigation(
   });
 }
 
+const stopSchema = z.object({ inputRequest: z.object({ id: z.string() }) });
+
+/**
+ * 入力待ちの項目を、人が変更不要で完了にする。画面の「変更不要で完了にする」と同じ API を、詳細が見せた止まりの ID を付けて呼ぶ。
+ *
+ * 見本で、変更不要で完了にした項目を作るため。止まりの ID は、詳細から読む。
+ *
+ * @param closeIssue 元の Issue も閉じるか。元が Issue でない項目では、閉じる予定は作られない。
+ */
+async function completeWithoutChange(
+  baseUrl: string,
+  workItemId: string,
+  closeIssue: boolean,
+): Promise<void> {
+  const response = await call(baseUrl, "GET", `api/work-items/${workItemId}`);
+  if (response.status !== 200) {
+    throw new Error(
+      `GET ${workItemId} failed: ${response.status} ${await response.text()}`,
+    );
+  }
+  const { inputRequest } = stopSchema.parse(await response.json());
+  await send(
+    baseUrl,
+    "POST",
+    `api/work-items/${workItemId}/complete-no-change`,
+    { inputRequestId: inputRequest.id, closeIssue },
+  );
+}
+
 /**
  * 偽の gh の置き場に、PR の GitHub のコメントを書く。
  *
@@ -1048,6 +1078,73 @@ async function addIssueItems(
   }
 }
 
+const issueCloseSchema = z.object({ issueClose: z.string().nullable() });
+
+/**
+ * 変更は要らないと結論して止まる、Issue から足した2項目を入れ、見本の Issue が作業項目になるのを待つ。
+ *
+ * 偽の gh の置き場に、store-api の Issue を2つ書き、「Issue からの追加」を切って入れ直す。サーバーが、間隔を待たずに回を流す。
+ * 足した項目は待機中で、自動進行を始めると着手される。題は `STOP_ITEMS` のものなので、偽の claude が、何もコミットせず、変更は要らないと結論する。
+ *
+ * @returns 足した2つの項目の ID。
+ * @throws `WAIT_LIMIT_MS` を過ぎても揃わなければ、読んだ項目を添えた `Error`。
+ */
+async function addIssueStopItems(
+  baseUrl: string,
+  fakes: Fakes,
+): Promise<{ readonly unchanged: string; readonly done: string }> {
+  const { unchanged, done } = ISSUE_STOP_ITEMS;
+  await writeIssues(fakes, unchanged.repository, [unchanged.issue, done.issue]);
+  await send(baseUrl, "PATCH", "api/factory/settings", { issueIntake: false });
+  await send(baseUrl, "PATCH", "api/factory/settings", { issueIntake: true });
+  const deadline = performance.now() + WAIT_LIMIT_MS;
+  for (;;) {
+    const response = await call(baseUrl, "GET", "api/work-items");
+    const fromIssues = issueItemsSchema
+      .parse(await response.json())
+      .items.filter((item) => item.source === "github_issue");
+    const unchangedItem = fromIssues.find(
+      (item) => item.title === unchanged.issue.title,
+    );
+    const doneItem = fromIssues.find((item) => item.title === done.issue.title);
+    if (unchangedItem !== undefined && doneItem !== undefined) {
+      return { unchanged: unchangedItem.id, done: doneItem.id };
+    }
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the Issues that stop unchanged to be added: ${JSON.stringify(fromIssues)}`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+}
+
+/**
+ * 元の Issue も閉じて完了にした項目の、閉じる予定が済むのを待つ。
+ *
+ * 完了にすると、サーバーが間隔を待たずに回を流し、元の Issue にコメントを書いて閉じる。
+ * 詳細の `issueClose` が `closed` になれば済んでいる。
+ *
+ * @throws `WAIT_LIMIT_MS` を過ぎても済まなければ、読んだ値を添えた `Error`。
+ */
+async function waitForIssueClosed(
+  baseUrl: string,
+  workItemId: string,
+): Promise<void> {
+  const deadline = performance.now() + WAIT_LIMIT_MS;
+  for (;;) {
+    const response = await call(baseUrl, "GET", `api/work-items/${workItemId}`);
+    const { issueClose } = issueCloseSchema.parse(await response.json());
+    if (issueClose === "closed") return;
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the Issue of ${workItemId} to be closed: ${String(issueClose)}`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+}
+
 /**
  * 見本を登録し、実行を流して、撮る状態を作る。
  *
@@ -1083,6 +1180,8 @@ async function addIssueItems(
  * その後に、PR が衝突している実装の項目（`conflict`）を、最後に足す。ほかの項目の番号と、文書の画像の行を、動かさないため。
  * 足す前に、着手できる待機中の項目を保留にし、この項目だけを先に流して確認待ちにする。PR を衝突していると書いて、保留を解く。
  * その次に、入力待ちの項目(`awaitingInput`)を足す。検証が通らず、問いを書いて入力待ちで止まる。`conflict` と同じ回に流す。
+ * 最後に、変更は要らないと結論して手つかずで止まる項目を2つ足す(`unchangedStop` と `noChangeDone`)。どちらも入力待ちになり、後者は、人の操作として変更不要で完了にする。
+ * 足すのは、レビューの項目の次なので、ほかの項目の番号を動かさない。
  * 番号は、Issue から足した項目より後にする。Issue から足した項目の番号を、動かさないため。
  *
  * 最後に、`revision` に GitHub のコメントを受け取らせ、続けて画面から修正の依頼を足す。
@@ -1406,6 +1505,11 @@ export async function seedAndRun(input: {
     stopped: reviewItemOf(postedItems, "stopped"),
     unconfirmed: reviewItemOf(postedItems, "unconfirmed"),
   };
+  // 変更は要らないと結論する2項目は、最後に足す。ほかの項目の番号を、動かさないため。
+  const unchangedStop = await add(STORE_WORK_ITEMS.unchangedStop);
+  const noChangeDone = await add(STORE_WORK_ITEMS.noChangeDone);
+  // 同じ止まり方をする、Issue から足した2項目も、その次に足す。自動進行が切れているので、足した項目は、自動進行を始めるまで着手されない。
+  const issueStops = await addIssueStopItems(url, input.fakes);
   await send(url, "PATCH", "api/factory/settings", { autoRun: true });
   const conflictSettled = await waitFor(
     url,
@@ -1419,6 +1523,26 @@ export async function seedAndRun(input: {
       {
         label: "item that waits for input",
         id: awaitingInput,
+        status: "awaiting_input",
+      },
+      {
+        label: "item that concluded no change is needed",
+        id: unchangedStop,
+        status: "awaiting_input",
+      },
+      {
+        label: "item to complete without a change",
+        id: noChangeDone,
+        status: "awaiting_input",
+      },
+      {
+        label: "item from an Issue that concluded no change is needed",
+        id: issueStops.unchanged,
+        status: "awaiting_input",
+      },
+      {
+        label: "item from an Issue to complete without a change",
+        id: issueStops.done,
         status: "awaiting_input",
       },
       {
@@ -1493,6 +1617,11 @@ export async function seedAndRun(input: {
     },
   ]);
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  // 人が、変更不要で完了にする。完了の理由の帯を撮るため。もう1つは、入力待ちのまま残す(カードの2つのボタンを撮る)。
+  await completeWithoutChange(url, noChangeDone, false);
+  // Issue から足した項目は、元の Issue も閉じて完了にする。閉じ終わるまで待つ。もう1つは、入力待ちのまま残す(カードのチェックボックスを撮る)。
+  await completeWithoutChange(url, issueStops.done, true);
+  await waitForIssueClosed(url, issueStops.done);
   // 実装の項目の PR も、衝突しているものとして答えさせる。「衝突の解消を頼む」を撮るため。
   await Bun.write(
     join(input.fakes.ghState, `pr-${prNumberOf(conflictSettled, conflict)}`),
@@ -1684,6 +1813,10 @@ export async function seedAndRun(input: {
       investigationBrokenItem: investigationBroken,
       conflictItem: conflict,
       awaitingInputItem: awaitingInput,
+      unchangedStopItem: unchangedStop,
+      noChangeDoneItem: noChangeDone,
+      issueUnchangedStopItem: issueStops.unchanged,
+      issueNoChangeDoneItem: issueStops.done,
       reviewResultItem: reviewItems.findings,
       reviewReadOnlyItem: reviewItems.readOnly,
       reviewWaitingItem: reviewItems.waiting,

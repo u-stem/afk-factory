@@ -270,6 +270,7 @@ function setUp(options: Options = {}) {
                 ? "paused"
                 : "running",
             },
+      lastStatusChange: () => undefined,
       countByStatus: (status) =>
         status === "paused" ? (options.paused ?? 0) : 0,
       countOpenPullRequests: () => options.inReview ?? 0,

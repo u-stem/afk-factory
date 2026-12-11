@@ -113,7 +113,7 @@ describe("notificationContent", () => {
     };
 
     expect(notificationContent(entry)).toEqual({
-      title: "同じ理由の失敗が続いています",
+      title: "直近 2 回の実行が、同じ理由で失敗しました",
       body: FAILURE_TEXTS.checks_failed,
       tag: "failures:run-2",
       url: "/items/item-2/runs",

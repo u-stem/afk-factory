@@ -32,6 +32,7 @@ import {
   isRevisionPrompt,
   isSetupPrTextSchema,
   nextSession,
+  noChangeConclusion,
   parseClaudeArgs,
   prText,
   rateLimitEvent,
@@ -53,7 +54,11 @@ import {
   READINESS_FAILED_TITLE,
   READINESS_MISSING_TEXTS,
 } from "./readiness-fixtures";
-import { AWAITING_INPUT_QUESTION, STOP_ITEMS } from "./stop-fixtures";
+import {
+  AWAITING_INPUT_QUESTION,
+  NO_CHANGE_CONCLUSIONS,
+  STOP_ITEMS,
+} from "./stop-fixtures";
 
 // `claude-runner.ts` が渡す引数の形。値は短くしてある。
 const PRINT_ARGS = [
@@ -768,6 +773,29 @@ describe("askedQuestion", () => {
 
   test("is null when the title is unknown", () => {
     expect(askedQuestion(null)).toBeNull();
+  });
+});
+
+describe("noChangeConclusion", () => {
+  test.each([
+    ["the sample that stops unchanged", STOP_ITEMS.unchangedStop.title],
+    ["the sample that a person completes", STOP_ITEMS.noChangeDone.title],
+  ])("is the conclusion of %s", (_case, title) => {
+    expect(noChangeConclusion(title)).toBe(
+      NO_CHANGE_CONCLUSIONS[title] ?? null,
+    );
+  });
+
+  test.each<[string, string | null]>([
+    ["the sample that waits for input", STOP_ITEMS.awaitingInput.title],
+    ["an unknown title", "unknown"],
+    ["no title", null],
+  ])("is null for %s", (_case, title) => {
+    expect(noChangeConclusion(title)).toBeNull();
+  });
+
+  test("never asks a question, so the stop is not one that waits for an answer", () => {
+    expect(askedQuestion(STOP_ITEMS.unchangedStop.title)).toBeNull();
   });
 });
 

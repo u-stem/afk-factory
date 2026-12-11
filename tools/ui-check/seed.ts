@@ -200,12 +200,46 @@ export const ISSUE_WORK_ITEMS = {
 } as const;
 
 /**
+ * 変更は要らないと結論して止まる、GitHub の Issue の見本。`STOP_ITEMS` の題で、偽の claude が見分ける。
+ *
+ * - `unchanged`: store-api の Issue。手つかずで入力待ちになり、カードに「元の Issue も閉じる」が出る。入力待ちのまま残す
+ * - `done`: store-api の Issue。流し方(`flow.ts`)が、元の Issue も閉じて完了にする。偽の gh の置き場の Issue が、閉じた状態になる
+ *
+ * ほかの項目の番号を動かさないよう、最後に足す(`noChangeDone` の次)。
+ */
+export const ISSUE_STOP_ITEMS = {
+  unchanged: {
+    repository: "acme/store-api",
+    issue: {
+      id: "I_store_api_21",
+      number: 21,
+      title: STOP_ITEMS.issueUnchangedStop.title,
+      body: STOP_ITEMS.issueUnchangedStop.description,
+      labeledAt: "2026-12-01T10:00:00.000Z",
+    },
+  },
+  done: {
+    repository: "acme/store-api",
+    issue: {
+      id: "I_store_api_22",
+      number: 22,
+      title: STOP_ITEMS.issueNoChangeDone.title,
+      body: STOP_ITEMS.issueNoChangeDone.description,
+      labeledAt: "2026-12-01T10:15:00.000Z",
+    },
+  },
+} as const;
+
+/**
  * 「ストア」の見本の作業項目。流し方(`flow.ts`)が、役ごとに決まった時に足して、状態を作る。
  *
  * - `review`、`merged`、`closed`: store-web で PR まで進める。後で、`merged` は完了に、`closed` は中止になる
  * - `failed`: store-api で、偽の claude が結果を出さずに終わり、`agent_error` で失敗する(検証の失敗は入力待ちになるので、この項目では使わない)
  * - `awaitingInput`: store-api で、検証が通らず、偽の claude の最後の文が問いになる。入力待ちで止まる。
  *   ほかの項目の番号を動かさないよう、最後に足す(`conflict` の次)
+ * - `unchangedStop`: store-api で、偽の claude が何もコミットせず、変更は要らないと結論する。手つかずのまま入力待ちで止まり、カードに「変更不要で完了にする」が出る。
+ *   ほかの項目の番号を動かさないよう、最後に足す(レビューの項目の次)
+ * - `noChangeDone`: `unchangedStop` と同じ止まり方をし、流し方(`flow.ts`)が、変更不要で完了にする。知らせの帯の完了の理由を撮る
  * - `missingConfig`: store-docs に設定のファイルがなく、「.afk-factory/config.json がありません」の印が付く
  * - `setup`: store-site の初期設定。偽の claude が設定のファイルを足し、PR まで進んで確認待ちになる。普通の項目と同じ実行のタブを撮る
  * - `invalidConfig`: store-search の設定のファイルの形が正しくなく、着手できない印と、誤りの場所の並びが付く
@@ -379,6 +413,20 @@ export const STORE_WORK_ITEMS = {
     product: STORE_PRODUCT,
     repository: "acme/store-api",
     description: STOP_ITEMS.awaitingInput.description,
+  },
+  unchangedStop: {
+    title: STOP_ITEMS.unchangedStop.title,
+    kind: "bug",
+    product: STORE_PRODUCT,
+    repository: "acme/store-api",
+    description: STOP_ITEMS.unchangedStop.description,
+  },
+  noChangeDone: {
+    title: STOP_ITEMS.noChangeDone.title,
+    kind: "bug",
+    product: STORE_PRODUCT,
+    repository: "acme/store-api",
+    description: STOP_ITEMS.noChangeDone.description,
   },
 } as const satisfies Record<string, SeedWorkItem>;
 

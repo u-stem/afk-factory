@@ -7,6 +7,8 @@ import {
   type CloseAndRetryConflict,
   closeAndRetryConflictOf,
   closeFailureCodeOf,
+  type CompleteNoChangeConflict,
+  completeNoChangeConflictOf,
   type ConfirmConflict,
   confirmConflictOf,
   type ContinueConflict,
@@ -835,6 +837,59 @@ export async function continueWorkItem(
       ok: false,
       reason: "conflict",
       conflict: continueConflictOf(payload),
+    };
+  }
+  return { ok: false, reason: "server" };
+}
+
+/**
+ * 入力待ちの項目を、変更不要で完了にした結果。
+ *
+ * `conflict` は今の状態ではできないこと(409)で、断られ方(`CompleteNoChangeConflict`)を持つ。
+ * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ */
+export type CompleteNoChangeResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "conflict";
+      readonly conflict: CompleteNoChangeConflict;
+    }
+  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
+
+/**
+ * 手つかずで止まった入力待ちの項目を、変更不要で完了にする。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @param inputRequestId 画面が見せた止まりの ID。今の止まりと違えば、サーバーは何も変えない。
+ * @param closeIssue 元の Issue も閉じるか。人が選ぶ。
+ * @returns 成功か、失敗の理由。
+ */
+export async function completeNoChange(
+  id: string,
+  inputRequestId: string,
+  closeIssue: boolean,
+): Promise<CompleteNoChangeResult> {
+  const response = await workItems[":id"]["complete-no-change"]
+    .$post({
+      param: { id: encodeURIComponent(id) },
+      json: { inputRequestId, closeIssue },
+    })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  // RPC の型にない状態(500、403、415 など)も届きうる。数値として比べる。
+  const status: number = response.status;
+  if (status === 204) return { ok: true };
+  if (status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 409) {
+    // JSON として読めなければ、今の状態ではできなかったものとして扱う。読み直すので、今の状態が出る。
+    const payload = await response.json().catch(() => undefined);
+    return {
+      ok: false,
+      reason: "conflict",
+      conflict: completeNoChangeConflictOf(payload),
     };
   }
   return { ok: false, reason: "server" };

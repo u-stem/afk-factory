@@ -107,6 +107,27 @@
   - 偽の claude は、コミットしたうえで、最初の作業の最後の文に問いを書く
     - 動きは、項目の題で選ぶ（`tools/ui-check/stop-fixtures.ts`）
     - カードの「エージェントが最後に書いた文」に、この問いが写る
+  - 手つかずで止まった入力待ちの項目（`unchangedStop`、store-api）は、カードに2つのボタンが写る
+    - 実行のタブ（`/items/:unchanged-stop-id/runs`）で撮る
+    - 偽の claude は、何もコミットせず、すでに解消済みで変更は要らないと結論する
+      - 動きは、項目の題で選ぶ（`tools/ui-check/stop-fixtures.ts`）
+    - コミットがないので、手つかずのまま入力待ちになり、カードに「変更不要で完了にする」が出る
+  - 変更不要で完了にした項目（`noChangeDone`、store-api）は、知らせの帯に完了の理由が写る
+    - 実行のタブ（`/items/:no-change-done-id/runs`）で撮る
+    - `unchangedStop` と同じ止まり方をした後に、流し方が、画面と同じ API で完了にする
+  - 同じ止まり方をする、GitHub の Issue から足した項目が、2つある
+    - どちらも、store-api の Issue（`ISSUE_STOP_ITEMS`、`tools/ui-check/seed.ts`）である
+    - `issueUnchangedStop` は、カードに「元の Issue も閉じる」が写る
+      - 実行のタブ（`/items/:issue-unchanged-stop-id/runs`）で撮る
+    - `issueNoChangeDone` は、元の Issue も閉じて完了にする
+      - 実行のタブ（`/items/:issue-no-change-done-id/runs`）で撮る
+      - 知らせの帯に、「元の Issue も閉じました。」が写る
+      - 流し方は、詳細の `issueClose` が `closed` になるまで待つ
+    - 偽の `gh` は、Issue を閉じる書き込みを受け、置き場の Issue の `state` を `CLOSED` にする
+      - 閉じた Issue を、置き場の `issue-closures.jsonl` に足す
+  - この4つは、レビューの項目の次に、最後に足す
+    - ほかの項目の番号と、文書の画像の行を、動かさないため
+    - 同じ回に流し、2つとも入力待ちになるのを待つ
   - 失敗の項目（`failed`、store-api）は、偽の claude が結果を出さずに終わり、`agent_error` で失敗する
     - 検証の失敗は入力待ちになるので、失敗のまま残る見本は、エージェントの異常で作る
     - やり直しても、同じ形で失敗する

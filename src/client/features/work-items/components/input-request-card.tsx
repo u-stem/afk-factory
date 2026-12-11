@@ -1,5 +1,5 @@
 import { AnimatePresence, useIsPresent } from "motion/react";
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import {
   FieldError,
@@ -10,16 +10,21 @@ import { HeightReveal } from "@/client/components/height-reveal";
 import { PathText } from "@/client/components/path-text";
 import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
+import { Checkbox } from "@/client/components/ui/checkbox";
 import { Label } from "@/client/components/ui/label";
 import { Textarea } from "@/client/components/ui/textarea";
 import type {
   WorkItemDetail,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
+import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
+import { CompleteNoChangeButton } from "@/client/features/work-items/components/complete-no-change-button";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import { useInputRequestForm } from "@/client/features/work-items/hooks/use-input-request-form";
 import { answeredText } from "@/client/features/work-items/lib/input-request";
-import { isFocusLost } from "@/client/lib/main-content";
+import { reopenCutFence } from "@/client/lib/cut-fence";
+import { focusMainHeadingIfLost, isFocusLost } from "@/client/lib/main-content";
+import { cn } from "@/client/lib/utils";
 import {
   INPUT_REQUEST_TEXTS,
   type InputFactRow,
@@ -109,7 +114,9 @@ function Facts({ stop }: { stop: InputRequest }) {
   );
 }
 
-// エージェントが最後に書いた文。エージェントが書いたもので、ファクトリーは確かめていない。Markdown としても、リンクとしても読まない。
+// エージェントが最後に書いた文。エージェントが書いたもので、ファクトリーは確かめていない。
+// Markdown として描くが、リンクは押せない文字にし、画像と生の HTML は出さない(`AgentMarkdown`)。
+// 見出しは、カードの h2 と小見出しの h3 の下に収める。前を省いた文は、囲みコードの途中から始まりうるので、開きの印を足す。
 function LastMessage({ stop }: { stop: InputRequest }) {
   const headingId = useId();
   return (
@@ -131,24 +138,74 @@ function LastMessage({ stop }: { stop: InputRequest }) {
               <Phrases text={INPUT_REQUEST_TEXTS.messageTruncated} />
             </p>
           )}
-          <p className="mt-2 rounded-md border border-border bg-background px-3 py-2 text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
-            <Phrases text={stop.agentMessage} />
-          </p>
+          <div className="mt-2 rounded-md border border-border bg-background px-3 py-2">
+            <AgentMarkdown
+              source={
+                stop.agentMessageTruncated
+                  ? reopenCutFence(stop.agentMessage)
+                  : stop.agentMessage
+              }
+              headingBase={4}
+              size="card"
+            />
+          </div>
         </>
       )}
     </section>
   );
 }
 
+// 「元の Issue も閉じる」のチェックボックス。送っている間は、押せない見た目と読み上げ(aria-disabled)にし、フォーカスは受けたまま残す。
+function CloseIssueCheckbox({
+  checked,
+  busy,
+  onCheckedChange,
+}: {
+  checked: boolean;
+  busy: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-center gap-2">
+      <Checkbox
+        id={id}
+        checked={checked}
+        aria-disabled={busy || undefined}
+        onCheckedChange={(next) => {
+          if (!busy) onCheckedChange(next === true);
+        }}
+      />
+      <Label
+        htmlFor={id}
+        className={cn("font-normal", busy && "cursor-not-allowed opacity-50")}
+      >
+        {INPUT_REQUEST_TEXTS.closeIssue}
+      </Label>
+    </div>
+  );
+}
+
 // 補足を入れて「続ける」を押すフォーム。補足は任意で、上限は書かない。
-function NoteForm({ itemId, stop }: { itemId: string; stop: InputRequest }) {
+function NoteForm({
+  itemId,
+  stop,
+  fromIssue,
+}: {
+  itemId: string;
+  stop: InputRequest;
+  fromIssue: boolean;
+}) {
   const form = useInputRequestForm(itemId, stop);
+  // 「元の Issue も閉じる」の選び。既定は閉じる。止まりが替わっても、フォームと一緒に残す。
+  const [closeIssue, setCloseIssue] = useState(true);
   // 修正依頼のダイアログと同じく、⌘ + Enter(Apple 以外は Ctrl + Enter)で送る。変換中の Enter は、送らない。
   const handleKeyDown = useFormShortcuts(undefined, () => {
     void form.submit();
   });
   const id = useId();
   const fieldId = `${id}-note`;
+  const hintId = `${id}-note-hint`;
   const errorId = `${id}-note-error`;
   const { errors } = form;
   return (
@@ -161,12 +218,20 @@ function NoteForm({ itemId, stop }: { itemId: string; stop: InputRequest }) {
       onKeyDown={handleKeyDown}
     >
       <div className="grid gap-2">
-        <Label htmlFor={fieldId}>
-          <span>
-            {INPUT_REQUEST_TEXTS.noteHeading}
-            <span className="font-normal text-muted-foreground">（任意）</span>
-          </span>
-        </Label>
+        {/* 何を書くと何が起きるかを、ラベルの下の控えめな1行で言う。欄とは aria-describedby で結ぶ。 */}
+        <div className="grid gap-0.5">
+          <Label htmlFor={fieldId}>
+            <span>
+              {INPUT_REQUEST_TEXTS.noteHeading}
+              <span className="font-normal text-muted-foreground">
+                （任意）
+              </span>
+            </span>
+          </Label>
+          <p id={hintId} className="text-xs text-muted-foreground text-pretty">
+            <Phrases text={INPUT_REQUEST_TEXTS.noteHint} />
+          </p>
+        </div>
         <Textarea
           id={fieldId}
           ref={form.textarea}
@@ -174,7 +239,7 @@ function NoteForm({ itemId, stop }: { itemId: string; stop: InputRequest }) {
           onChange={(event) => form.setNote(event.target.value)}
           aria-invalid={errors.fields.note !== undefined || undefined}
           aria-describedby={
-            errors.fields.note === undefined ? undefined : errorId
+            errors.fields.note === undefined ? hintId : `${hintId} ${errorId}`
           }
           className="max-h-[min(24rem,45dvh)] min-h-24"
         />
@@ -184,12 +249,38 @@ function NoteForm({ itemId, stop }: { itemId: string; stop: InputRequest }) {
         <div className="min-w-0 flex-1 text-sm max-sm:basis-full">
           <FormAlert message={errors.form} failures={form.failures} />
         </div>
-        <SaveButton
-          label="続ける"
-          pendingText="送信中"
-          saving={form.saving}
-          pending={form.pending}
-        />
+        {/* 完了にする側の組(「元の Issue も閉じる」と「変更不要で完了にする」)と「続ける」は、狭い幅で折り返しても、右に寄せたまま、順を保つ。「続ける」の位置は、左の組の出入りで動かない。 */}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {stop.completable && (
+            // 選びは、押すと一緒に送る「変更不要で完了にする」の組に入れる。「続ける」には関わらないので、組の外に置き、「続ける」とは離す。
+            // 組に名前(role="group" と aria-label)は付けない。名前が、中のボタンの名前と重なり、読み上げが二度言うため。
+            // チェックボックスの名前(「元の Issue も閉じる」)が、何を選ぶかを言い、ボタンの直前にある。
+            <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+              {fromIssue && (
+                <CloseIssueCheckbox
+                  checked={closeIssue}
+                  busy={form.busy}
+                  onCheckedChange={setCloseIssue}
+                />
+              )}
+              <CompleteNoChangeButton
+                busy={form.busy}
+                completing={form.completing}
+                pending={form.completePending}
+                onComplete={() => {
+                  void form.complete(fromIssue && closeIssue);
+                }}
+              />
+            </div>
+          )}
+          <SaveButton
+            label="続ける"
+            pendingText="送信中"
+            saving={form.saving}
+            pending={form.pending}
+            disabled={form.completing}
+          />
+        </div>
       </div>
     </form>
   );
@@ -218,7 +309,15 @@ function Answered({ stop }: { stop: InputRequest }) {
 }
 
 // カードの中身。止まりが替わったら、事実、最後の文、補足をまとめて置き換える。
-function CardBody({ itemId, stop }: { itemId: string; stop: InputRequest }) {
+function CardBody({
+  itemId,
+  stop,
+  fromIssue,
+}: {
+  itemId: string;
+  stop: InputRequest;
+  fromIssue: boolean;
+}) {
   const headingId = useId();
   const present = useIsPresent();
   const sectionRef = useRef<HTMLElement>(null);
@@ -262,7 +361,7 @@ function CardBody({ itemId, stop }: { itemId: string; stop: InputRequest }) {
         {/* 答えたかで、フォームと答えた後の表示を、その場で置き換える。高さは外の `HeightReveal` が動かす。 */}
         <StateSwap swapKey={stop.state}>
           {stop.state === "unanswered" ? (
-            <NoteForm itemId={itemId} stop={stop} />
+            <NoteForm itemId={itemId} stop={stop} fromIssue={fromIssue} />
           ) : (
             <Answered stop={stop} />
           )}
@@ -276,29 +375,36 @@ function CardBody({ itemId, stop }: { itemId: string; stop: InputRequest }) {
  * 実行のタブの、入力待ちのカード。止まった項目に、ファクトリーが確かめたことと、エージェントが最後に書いた文を見せ、補足を受けて「続ける」。
  *
  * 知らせの帯の下、回の並びの上に置く。入力待ちの項目だけに出し、読み直しで止まりが消えたときは、高さごと消える。
- * 3つの欄を並べる。確かめたこと(`inputFactRows`)、エージェントが最後に書いた文(平文。ファクトリーは確かめていない)、補足(任意)である。
+ * 3つの欄を並べる。確かめたこと(`inputFactRows`)、エージェントが最後に書いた文(Markdown。リンクは押せない。ファクトリーは確かめていない)、補足(任意)である。
  * 答えた後は、フォームを「受け取りました」と、送った補足の読み取りに替える。トーストは出さない。押したボタンが消えるので、フォーカスをカードの先頭へ移す。
  * 画面を開いたときと読み直したときは、変わっていないカードを動かさない。
+ * 消え終わったときに、フォーカスが行き場を失っていれば、本文の見出しへ移す。
  * 読み上げの領域(`aria-live`)にはしない。知らせの帯と同じく、戻ったときに見れば足りるため。
  *
  * @param itemId 作業項目の ID。
  * @param status 作業項目の状態。入力待ちでなければ、カードを出さない。
  * @param stop 開いた止まり。なければ、カードを出さない。
+ * @param fromIssue 項目が GitHub の Issue から来たか。そうで、完了にできる止まりのときだけ、「元の Issue も閉じる」を出す。
  */
 export function InputRequestCard({
   itemId,
   status,
   stop,
+  fromIssue,
 }: {
   itemId: string;
   status: WorkItemStatus;
   stop: InputRequest | null;
+  fromIssue: boolean;
 }) {
   return (
-    <AnimatePresence initial={false}>
+    // カードが消え終わったときにも、フォーカスが行き場を失っていないかを調べる。
+    // 消えていく間、カードは文書に残るので、読み直しの直後には、押したボタンがまだフォーカスを持っていることがある。
+    // 退場が終わって外れた後に、フォーカスが body へ落ちたままにしないため(詳細の上の帯の操作の組と同じ形)。
+    <AnimatePresence initial={false} onExitComplete={focusMainHeadingIfLost}>
       {status === "awaiting_input" && stop !== null && (
         <HeightReveal key="input-request">
-          <CardBody itemId={itemId} stop={stop} />
+          <CardBody itemId={itemId} stop={stop} fromIssue={fromIssue} />
         </HeightReveal>
       )}
     </AnimatePresence>

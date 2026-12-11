@@ -219,6 +219,8 @@ export function detail(
     issue: null,
     pullRequest: null,
     cancelReason: null,
+    doneReason: null,
+    issueClose: null,
     changeRequest: null,
     createdAt: "2026-12-04T00:05:00.000Z",
     updatedAt: "2026-12-04T00:35:00.000Z",
@@ -262,6 +264,7 @@ export function inputRequest(
     askedAt: "2026-12-04T00:40:00.000Z",
     note: null,
     answeredAt: null,
+    completable: false,
     ...overrides,
   };
 }

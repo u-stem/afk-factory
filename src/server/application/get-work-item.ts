@@ -4,6 +4,7 @@ import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
+import type { IssueClosureStore } from "@/server/application/ports/issue-closure-store";
 import type {
   IssueIntakeStore,
   IssueLocation,
@@ -29,8 +30,16 @@ import {
 import type { ChangeRequestEntry } from "@/server/domain/change-request";
 import type { CommentIntakeState } from "@/server/domain/comment-intake";
 import type { ExtensionIssues } from "@/server/domain/extension-issue";
-import { type InputRequest, inputState } from "@/server/domain/input-request";
+import {
+  type InputRequest,
+  inputState,
+  wasUntouchedAtStop,
+} from "@/server/domain/input-request";
 import { confirmableRunId } from "@/server/domain/investigation";
+import {
+  type IssueCloseState,
+  issueCloseStateOf,
+} from "@/server/domain/issue-closure";
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import { followsPullRequest, type WorkItem } from "@/server/domain/work-item";
@@ -50,11 +59,17 @@ export type WorkItemDetail = WorkItem & {
   /**
    * 開いた入力待ちの止まり。入力待ちの項目だけが持つ。ほかは null。
    * `id` は、「続ける」に添える止まりの ID。`state` は、人の答えを待っているか(`unanswered`)、答えた後で枠を待っているか(`queued`)。
+   * `completable` は、画面が「変更不要で完了にする」を出すか。人の答えを待っていて、止まったときに作業のフォルダが手つかずだったとき(`wasUntouchedAtStop`)だけ真になる。
+   * 止まりの事実の写しから決める安い判定なので、完了にしてよいかの判定ではない。判定は、サーバーが git の今の状態で行う(`createCompleteNoChange`)。
    * 事実(`facts`)、エージェントの最後の文(`agentMessage`)、人の補足(`note`)も持つ。エージェントの文と事実のパスは、信頼しない文である。
    * 画面と CLI が、「続ける」を出すかと、送る止まりと、止まりの中身を決めるのに使う。MCP の入口には出さない。
    */
   readonly inputRequest:
-    (InputRequest & { readonly state: "unanswered" | "queued" }) | null;
+    | (InputRequest & {
+        readonly state: "unanswered" | "queued";
+        readonly completable: boolean;
+      })
+    | null;
   /**
    * 並んでいる修正依頼(実行を始めていない、取り下げていない依頼)。なければ null。
    * `willStart` は、今の状態で始まるか(`queuedRequestWillStart`)。画面と CLI が、衝突の知らせを、頼む操作と一緒に出すかを決めるのに使う。MCP の入口には出さない。
@@ -106,6 +121,18 @@ export type WorkItemDetail = WorkItem & {
    * 画面と CLI が、中止の理由を出すのに使う。MCP の入口には出さない。
    */
   readonly cancelReason: "issue_closed" | "pr_closed" | null;
+  /**
+   * 完了の項目が、完了になった理由のうち、人の選びが決めたもの。
+   * 入力待ちから「変更不要で完了にする」で完了にした項目は `no_change_needed`(状態の履歴の最後の理由で決める)。ほかは null(完了でない項目と、PR のマージや調査の確認で完了にした項目)。
+   * 画面と CLI が、完了の理由を出すのに使う。MCP の入口には出さない。
+   */
+  readonly doneReason: "no_change_needed" | null;
+  /**
+   * 変更不要で完了にした項目の、元の Issue の扱い。人が閉じないと選んだ(`keep_open`)、閉じる予定で済んでいない(`pending`)、閉じた(`closed`)、閉じられなかった(`failed`)。
+   * 元が Issue でない項目と、ほかの完了と、完了でない項目は null。
+   * 画面と CLI が、完了の理由の2文目を出すのに使う。MCP の入口には出さない。
+   */
+  readonly issueClose: IssueCloseState | null;
 };
 
 // リポジトリを使ってはいけない印が付いているか。
@@ -151,6 +178,18 @@ function cancelReasonOf(
     : null;
 }
 
+// 完了の項目の、人の選びが決めた理由。履歴の最後の1行で決める。
+function doneReasonOf(
+  item: WorkItem,
+  deps: { readonly repository: Pick<WorkItemRepository, "lastStatusChange"> },
+): WorkItemDetail["doneReason"] {
+  if (item.status !== "done") return null;
+  return deps.repository.lastStatusChange(item.id)?.reason ===
+    "no_change_needed"
+    ? "no_change_needed"
+    : null;
+}
+
 export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
 
 /**
@@ -169,6 +208,8 @@ export function createGetWorkItem(deps: {
   readonly runs: Pick<RunRepository, "listByWorkItem">;
   /** 入力待ちから中止した項目を、開いた止まりで見分ける。 */
   readonly inputRequests: Pick<InputRequestRepository, "findOpen">;
+  /** 変更不要で完了にした項目の、元の Issue を閉じる予定を読む保存先。 */
+  readonly closures: Pick<IssueClosureStore, "findByWorkItem">;
   readonly changeRequests: Pick<
     ChangeRequestRepository,
     "findQueued" | "listMarksByPullRequest"
@@ -206,7 +247,8 @@ export function createGetWorkItem(deps: {
       (repository) => repository.fullName,
     );
     // 実行は新しい順に並ぶので、修正の実行を除いた最初が最新である。中止の分け方は、PR を作る側の実行で決まる。
-    const latestRun = latestImplementationRun(deps.runs.listByWorkItem(id));
+    const allRuns = deps.runs.listByWorkItem(id);
+    const latestRun = latestImplementationRun(allRuns);
     const queued = deps.changeRequests.findQueued(id);
     const open = deps.inputRequests.findOpen(id);
     // 受け取りの対象は、確認待ちで、PR を作る流れ(初期設定と調査を除く)で、PR を作った実行を持つ項目である。
@@ -223,6 +265,15 @@ export function createGetWorkItem(deps: {
         ? backoffUntilMs
         : null;
     const cancelReason = cancelReasonOf(item, deps, id);
+    const issue = issueOf(item.source, deps.issues.findByWorkItem(id));
+    const doneReason = doneReasonOf(item, deps);
+    const stop =
+      item.status === "awaiting_input" && open !== undefined ? open : undefined;
+    // 止まった実行の着手のコミットと、止まりの事実の写しから、手つかずで止まったかを安く決める。
+    const stoppedRun =
+      stop === undefined
+        ? undefined
+        : allRuns.find((run) => run.id === stop.runId);
     return {
       ...item,
       ...resolveWorkItemStart(item, repositories, deps.blocks),
@@ -233,9 +284,15 @@ export function createGetWorkItem(deps: {
         cancelReason === "pr_closed",
       ),
       inputRequest:
-        item.status === "awaiting_input" && open !== undefined
-          ? { ...open, state: inputState(open) }
-          : null,
+        stop === undefined
+          ? null
+          : {
+              ...stop,
+              state: inputState(stop),
+              completable:
+                inputState(stop) === "unanswered" &&
+                wasUntouchedAtStop(stop.facts, stoppedRun?.startSha ?? null),
+            },
       changeRequest:
         queued === undefined
           ? null
@@ -257,12 +314,18 @@ export function createGetWorkItem(deps: {
         item.status === "in_review" &&
         latestRun !== undefined &&
         deps.conflicts.has(latestRun.id),
-      issue: issueOf(item.source, deps.issues.findByWorkItem(id)),
+      issue,
       pullRequest: pullRequestOf(
         item.source,
         deps.pullRequests.findByWorkItem(id),
       ),
       cancelReason,
+      doneReason,
+      // 元の Issue の扱いは、変更不要で完了にした、元が Issue の項目だけが持つ。予定がなければ、人が閉じないと選んだ。
+      issueClose:
+        doneReason === "no_change_needed" && issue !== null
+          ? issueCloseStateOf(deps.closures.findByWorkItem(id))
+          : null,
     };
   };
 }

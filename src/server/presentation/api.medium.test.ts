@@ -14,6 +14,7 @@ import { createClearProductExtension } from "@/server/application/clear-product-
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
+import { createCompleteNoChange } from "@/server/application/complete-no-change";
 import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
 import { createContinueWorkItem } from "@/server/application/continue-work-item";
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
@@ -73,10 +74,11 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
-import { workItems } from "@/server/infrastructure/db/schema";
+import { githubIssues, workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
+import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -155,6 +157,18 @@ const HELD_GIT = {
   blobSizes: async (_fullName: string, oids: readonly string[]) =>
     new Map(oids.map((oid) => [oid, 10])),
   hasWorktree: async () => true,
+};
+
+// 手つかずで止まった入力待ちの項目の、作業のフォルダの今の状態の代わり。テストごとに戻す。
+const COMPLETE_START = "c".repeat(40);
+const workTree: {
+  head: string | undefined;
+  clean: boolean;
+  currentBranch: string | null;
+} = {
+  head: COMPLETE_START,
+  clean: true,
+  currentBranch: "feature/afk-1",
 };
 
 // main.ts と同じ組み立てを、本物の保存先と :memory: の DB で行う。
@@ -273,6 +287,7 @@ beforeEach(() => {
       inputRequests: createSqliteInputRequestRepository(db),
       changeRequests: changeRequestRepository,
       issues: createSqliteIssueIntakeStore(db, () => {}),
+      closures: createSqliteIssueClosureStore(db),
       pullRequests: createSqlitePullRequestIntakeStore(db),
       blocks,
       holds: createCommentIntakeHolds(),
@@ -560,6 +575,20 @@ beforeEach(() => {
       clock: systemClock,
       onMayStart: () => {},
     }),
+    completeNoChange: createCompleteNoChange({
+      workItems: repository,
+      runs: runRepository,
+      inputRequests: createSqliteInputRequestRepository(db),
+      git: {
+        hasWorktree: async () => true,
+        branchHead: async () => workTree.head,
+        isClean: async () => workTree.clean,
+        currentBranch: async () => workTree.currentBranch,
+      },
+      dirs: { runs: "/data/runs" },
+      clock: systemClock,
+      onMayClose: () => {},
+    }),
   });
 });
 
@@ -714,6 +743,8 @@ describe("assembled API", () => {
         issue: null,
         pullRequest: null,
         cancelReason: null,
+        doneReason: null,
+        issueClose: null,
         pullRequestConflicting: false,
         changeRequest: null,
         createdAt: expect.any(String),
@@ -2863,6 +2894,239 @@ describe("assembled continue API", () => {
     const response = await sendContinue(crypto.randomUUID(), {
       inputRequestId: crypto.randomUUID(),
       note: "",
+    });
+
+    expect(response.status).toBe(404);
+  });
+});
+
+describe("assembled complete-no-change API", () => {
+  beforeEach(() => {
+    workTree.head = COMPLETE_START;
+    workTree.clean = true;
+    workTree.currentBranch = "feature/afk-1";
+  });
+
+  // 入力待ちの項目。止まった実行は、着手のコミットから動かず、コミットしていない変更もなかった。
+  async function addUntouchedItem(): Promise<{
+    id: string;
+    requestId: string;
+  }> {
+    const id = await addRunningItem();
+    createSqliteRunRepository(db).update("run-1", { startSha: COMPLETE_START });
+    const requestId = crypto.randomUUID();
+    const at = new Date("2026-12-10T09:00:00.000Z");
+    createSqliteWorkItemRepository(db).parkForInput({
+      request: {
+        id: requestId,
+        workItemId: id,
+        runId: "run-1",
+        failureKind: "no_commits",
+        facts: {
+          failedCheck: null,
+          fixCount: 0,
+          fixLimit: 2,
+          activeMs: 1000,
+          costUsd: 0.5,
+          headSha: COMPLETE_START,
+          changes: {
+            files: 0,
+            additions: 0,
+            deletions: 0,
+            paths: [],
+            omitted: 0,
+          },
+          uncommitted: { paths: [], omitted: 0 },
+          reviewFlags: [],
+        },
+        agentMessage: "Already fixed.",
+        agentMessageTruncated: false,
+        askedAt: at,
+      },
+      change: {
+        at,
+        actor: "factory",
+        reason: "no_commits",
+        runId: "run-1",
+        run: { result: "failed", failureKind: "no_commits", finishedAt: at },
+      },
+    });
+    return { id, requestId };
+  }
+
+  function sendComplete(id: string, body: Record<string, unknown>) {
+    return api.request(`/api/work-items/${id}/complete-no-change`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify({ closeIssue: false, ...body }),
+    });
+  }
+
+  // 元が GitHub の Issue である印を、項目に付ける。Issue から足した項目と同じ行である。
+  function linkToIssue(id: string) {
+    db.update(workItems)
+      .set({ source: "github_issue" })
+      .where(eq(workItems.id, id))
+      .run();
+    db.insert(githubIssues)
+      .values({
+        githubNodeId: "I_1",
+        repositoryFullName: "acme/web",
+        repositoryGithubId: "R_1",
+        number: 7,
+        url: "https://github.com/acme/web/issues/7",
+        disposition: "added",
+        workItemId: id,
+        decidedAt: new Date("2026-12-09T10:00:00.000Z"),
+      })
+      .run();
+  }
+
+  test("plans to close the Issue when the person chose so, and tells it as pending", async () => {
+    const { id, requestId } = await addUntouchedItem();
+    linkToIssue(id);
+
+    await sendComplete(id, { inputRequestId: requestId, closeIssue: true });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      doneReason: "no_change_needed",
+      issueClose: "pending",
+    });
+  });
+
+  test("tells that the Issue stays open when the person chose so", async () => {
+    const { id, requestId } = await addUntouchedItem();
+    linkToIssue(id);
+
+    await sendComplete(id, { inputRequestId: requestId, closeIssue: false });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      issueClose: "keep_open",
+    });
+  });
+
+  test("completes an item that did not come from an Issue without a plan, even when asked to close", async () => {
+    const { id, requestId } = await addUntouchedItem();
+
+    await sendComplete(id, { inputRequestId: requestId, closeIssue: true });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "done",
+      issueClose: null,
+    });
+  });
+
+  test("answers 400 for a body without the choice to close the Issue", async () => {
+    const { id, requestId } = await addUntouchedItem();
+
+    const response = await api.request(
+      `/api/work-items/${id}/complete-no-change`,
+      {
+        method: "POST",
+        headers: { ...HEADERS, "Content-Type": "application/json" },
+        body: JSON.stringify({ inputRequestId: requestId }),
+      },
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  test("tells that the stop can be completed without a change", async () => {
+    const { id } = await addUntouchedItem();
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      inputRequest: { completable: true },
+    });
+  });
+
+  test("completes the item and keeps the run as a failure", async () => {
+    const { id, requestId } = await addUntouchedItem();
+
+    const response = await sendComplete(id, { inputRequestId: requestId });
+
+    expect([
+      response.status,
+      await get(`/api/work-items/${id}`),
+      await get(`/api/work-items/${id}/runs`),
+    ]).toEqual([
+      204,
+      expect.objectContaining({
+        status: "done",
+        inputRequest: null,
+        doneReason: "no_change_needed",
+      }),
+      expect.objectContaining({
+        items: [expect.objectContaining({ id: "run-1", result: "failed" })],
+      }),
+    ]);
+  });
+
+  test("closes the stop and schedules the cleanup of the worktree at once", async () => {
+    const { id, requestId } = await addUntouchedItem();
+
+    await sendComplete(id, { inputRequestId: requestId });
+
+    expect([
+      createSqliteInputRequestRepository(db).findOpen(id),
+      createSqliteRunCleanupRepository(db).take("run-1"),
+    ]).toEqual([
+      undefined,
+      expect.objectContaining({ runId: "run-1", removeRunFolder: false }),
+    ]);
+  });
+
+  test("answers 409 work_changed for a work tree that has a change", async () => {
+    const { id, requestId } = await addUntouchedItem();
+    workTree.clean = false;
+
+    const response = await sendComplete(id, { inputRequestId: requestId });
+
+    expect([response.status, await response.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "work_changed" },
+    ]);
+  });
+
+  test("answers 409 work_changed for a HEAD that left the branch", async () => {
+    const { id, requestId } = await addUntouchedItem();
+    workTree.currentBranch = null;
+
+    const response = await sendComplete(id, { inputRequestId: requestId });
+
+    expect([response.status, await response.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "work_changed" },
+    ]);
+  });
+
+  test("answers 409 not_completable for a second request", async () => {
+    const { id, requestId } = await addUntouchedItem();
+    await sendComplete(id, { inputRequestId: requestId });
+
+    const response = await sendComplete(id, { inputRequestId: requestId });
+
+    expect([response.status, await response.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "not_completable" },
+    ]);
+  });
+
+  test("answers 409 input_request_changed for a stop that the person did not see", async () => {
+    const { id } = await addUntouchedItem();
+
+    const response = await sendComplete(id, {
+      inputRequestId: crypto.randomUUID(),
+    });
+
+    expect([response.status, await response.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "input_request_changed" },
+    ]);
+  });
+
+  test("answers 404 for an item that is gone", async () => {
+    const response = await sendComplete(crypto.randomUUID(), {
+      inputRequestId: crypto.randomUUID(),
     });
 
     expect(response.status).toBe(404);
