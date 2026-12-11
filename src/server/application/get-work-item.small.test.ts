@@ -419,6 +419,19 @@ describe("createGetWorkItem", () => {
     expect(getWorkItem("id-1")?.cancelReason).toBe("pr_closed");
   });
 
+  test("does not take a review item canceled for a closed pull request as canceled mid run, although its run was canceled", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, source: "github_pull_request", status: "canceled" },
+      undefined,
+      "canceled",
+      undefined,
+      [],
+      { pullRequest: PULL_REQUEST, canceledForClosedPullRequest: true },
+    );
+
+    expect(getWorkItem("id-1")?.canceledMidRun).toBe(false);
+  });
+
   test("gives no reason for a canceled review item that a person canceled", () => {
     const getWorkItem = setUp({
       ...ITEM,

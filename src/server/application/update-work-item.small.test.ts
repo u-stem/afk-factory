@@ -121,6 +121,8 @@ function setUp(
   origin?: PullRequestTarget,
   /** 保存先にあるプロダクト。 */
   product: Product = PRODUCT,
+  /** 最後の中止が、PR が閉じられたためか。 */
+  closedPullRequest = false,
 ) {
   const updates: { id: string; values: WorkItemUpdate }[] = [];
   let readings = 0;
@@ -162,7 +164,10 @@ function setUp(
     products: {
       findById: (id) => (id === product.id ? product : undefined),
     },
-    pullRequests: { findByWorkItem: () => origin },
+    pullRequests: {
+      findByWorkItem: () => origin,
+      wasCanceledForClosedPullRequest: () => closedPullRequest,
+    },
     inputRequests: { findOpen: () => (openStop ? OPEN_STOP : undefined) },
     clock: {
       now: () => {
@@ -365,6 +370,29 @@ describe("createUpdateWorkItem", () => {
       ok: false,
       reason: "invalid",
       errors: [{ field: "repository", code: "locked" }],
+    });
+  });
+
+  test("lets a review item canceled for a closed pull request change its repository, since it has no run to continue", () => {
+    const { updateWorkItem } = setUp(
+      {
+        ...ITEM,
+        kind: "review",
+        productId: "product-a",
+        effectiveProductId: "product-a",
+        repository: "acme/web",
+        status: "canceled",
+      },
+      "canceled",
+      [],
+      false,
+      undefined,
+      PRODUCT,
+      true,
+    );
+
+    expect(updateWorkItem("item-a", { repository: "acme/api" })).toEqual({
+      ok: true,
     });
   });
 

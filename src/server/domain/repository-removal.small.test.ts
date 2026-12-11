@@ -13,6 +13,7 @@ function decide(
     repository: string | null;
     latestRunResult?: RunResult;
     hasOpenInputRequest?: boolean;
+    canceledForClosedPullRequest?: boolean;
   }[],
   { confirmed = false, productRepositories = [WEB, "acme/api"] } = {},
 ) {
@@ -25,6 +26,7 @@ function decide(
       repository: item.repository,
       latestRunResult: item.latestRunResult,
       hasOpenInputRequest: item.hasOpenInputRequest ?? false,
+      canceledForClosedPullRequest: item.canceledForClosedPullRequest ?? false,
     })),
     confirmed,
   });

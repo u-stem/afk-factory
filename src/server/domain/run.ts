@@ -155,20 +155,24 @@ export function isParkableStop(kind: FailureKind, phase: RunPhase): boolean {
  * 作業項目が、進行中、一時停止、入力待ちから中止されたかを答える。
  *
  * 進行中か一時停止からの中止は、最新の実行が中止で終わっている。失敗からの中止は実行が失敗のまま、PR を閉じての中止は成功のまま残る。
+ * レビューの準備が、PR が閉じられているのを見つけた中止も、実行は中止で終わるが、続きがないので、この中止ではない(`canceledForClosedPullRequest`)。
  * 入力待ちからの中止は、最新の実行が失敗のまま残る。止まりの行が、開いたまま(続きの実行も、閉じた時刻もない)残るので、それで見分ける。
  * この中止は「元に戻す」で一時停止か入力待ちに戻り、着手したときのリポジトリで続きを進めうる(`uncancel-work-item.ts`)。
  *
  * @param status 作業項目の状態。
  * @param latestRunResult 作業項目の最新の実行の結果。実行がなければ undefined。
  * @param hasOpenInputRequest 作業項目に、開いた入力待ちの止まりがあるか。
+ * @param canceledForClosedPullRequest 最後の中止が、PR が閉じられたためか(履歴の理由 `pr_closed`)。そうなら、続きから進める中止ではない。
  */
 export function isCanceledMidRun(
   status: WorkItemStatus,
   latestRunResult: RunResult | undefined,
   hasOpenInputRequest: boolean,
+  canceledForClosedPullRequest: boolean,
 ): boolean {
   return (
     status === "canceled" &&
+    !canceledForClosedPullRequest &&
     (latestRunResult === "canceled" || hasOpenInputRequest)
   );
 }

@@ -55,7 +55,10 @@ export function createUpdateWorkItem(deps: {
   readonly repository: WorkItemRepository;
   readonly products: Pick<ProductRepository, "findById">;
   /** レビューの項目の、元の PR のリポジトリを読む。 */
-  readonly pullRequests: Pick<PullRequestIntakeStore, "findByWorkItem">;
+  readonly pullRequests: Pick<
+    PullRequestIntakeStore,
+    "findByWorkItem" | "wasCanceledForClosedPullRequest"
+  >;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
   /** 入力待ちから中止した項目を、開いた止まりで見分ける。 */
   readonly inputRequests: Pick<InputRequestRepository, "findOpen">;
@@ -77,6 +80,9 @@ export function createUpdateWorkItem(deps: {
         current.status,
         latestRun?.result,
         hasOpenInputRequest,
+        current.status === "canceled" &&
+          current.kind === "review" &&
+          deps.pullRequests.wasCanceledForClosedPullRequest(id),
       ),
     };
     const changes = validateWorkItemChanges(input, item, (productId) =>

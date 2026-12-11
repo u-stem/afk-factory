@@ -249,7 +249,10 @@ beforeEach(() => {
     updateWorkItem: createUpdateWorkItem({
       repository,
       products: productRepository,
-      pullRequests: { findByWorkItem: () => undefined },
+      pullRequests: {
+        findByWorkItem: () => undefined,
+        wasCanceledForClosedPullRequest: () => false,
+      },
       runs: runRepository,
       inputRequests: createSqliteInputRequestRepository(db),
       clock: systemClock,

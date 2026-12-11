@@ -15,6 +15,7 @@ import {
   repositories,
   runs,
   workItems,
+  workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -1056,6 +1057,30 @@ describe("removeRepository with work items", () => {
       const repository = withItem();
       db.update(workItems).set({ status: "canceled" }).run();
       withRuns(results);
+
+      expect(repository.removeRepository("p", "r", true).kind).toBe(expected);
+    },
+  );
+
+  test.each<[string, string, "in_use" | "removed"]>([
+    ["the pull request was closed", "pr_closed", "removed"],
+    ["the person canceled it", "cancel", "in_use"],
+  ])(
+    "decides by the reason of the last cancel (%s)",
+    (_case, reason, expected) => {
+      const repository = withItem();
+      db.update(workItems).set({ status: "canceled" }).run();
+      withRuns(["canceled"]);
+      db.insert(workItemStatusChanges)
+        .values({
+          workItemId: "w",
+          fromStatus: "running",
+          toStatus: "canceled",
+          changedAt: CREATED_AT,
+          reason,
+          actor: "factory",
+        })
+        .run();
 
       expect(repository.removeRepository("p", "r", true).kind).toBe(expected);
     },

@@ -222,6 +222,7 @@ export function createGetWorkItem(deps: {
       commentIntake === "active" && deps.clock.now().getTime() < backoffUntilMs
         ? backoffUntilMs
         : null;
+    const cancelReason = cancelReasonOf(item, deps, id);
     return {
       ...item,
       ...resolveWorkItemStart(item, repositories, deps.blocks),
@@ -229,6 +230,7 @@ export function createGetWorkItem(deps: {
         item.status,
         latestRun?.result,
         open !== undefined,
+        cancelReason === "pr_closed",
       ),
       inputRequest:
         item.status === "awaiting_input" && open !== undefined
@@ -260,7 +262,7 @@ export function createGetWorkItem(deps: {
         item.source,
         deps.pullRequests.findByWorkItem(id),
       ),
-      cancelReason: cancelReasonOf(item, deps, id),
+      cancelReason,
     };
   };
 }
