@@ -80,7 +80,7 @@ const LABELS = ["レビュー結果", "  概要", "  指摘", "  確かめてい
 describe("afkctl show of a review", () => {
   test("prints the sections of the review in order, each with its label", async () => {
     const result = await cli(
-      ["show", "16"],
+      ["show", "16", "--result"],
       routesOf({}, { reviewReport: REPORT }),
     );
 
@@ -91,7 +91,7 @@ describe("afkctl show of a review", () => {
 
   test("tells the mode, the reviewed commit and the pull request", async () => {
     const result = await cli(
-      ["show", "16"],
+      ["show", "16", "--result"],
       routesOf({}, { reviewReport: REPORT }),
     );
 
@@ -102,7 +102,7 @@ describe("afkctl show of a review", () => {
 
   test("prints a finding with its severity, its place, its title and its body", async () => {
     const result = await cli(
-      ["show", "16"],
+      ["show", "16", "--result"],
       routesOf({}, { reviewReport: REPORT }),
     );
 
@@ -113,7 +113,7 @@ describe("afkctl show of a review", () => {
 
   test("prints a finding of the whole file by its path only", async () => {
     const result = await cli(
-      ["show", "16"],
+      ["show", "16", "--result"],
       routesOf({}, { reviewReport: REPORT }),
     );
 
@@ -122,7 +122,7 @@ describe("afkctl show of a review", () => {
 
   test("tells that there is no finding", async () => {
     const result = await cli(
-      ["show", "16"],
+      ["show", "16", "--result"],
       routesOf({}, { reviewReport: { ...REPORT, findings: [] } }),
     );
 
@@ -131,7 +131,7 @@ describe("afkctl show of a review", () => {
 
   test("leaves out the findings of an unstructured review", async () => {
     const result = await cli(
-      ["show", "16"],
+      ["show", "16", "--result"],
       routesOf(
         {},
         {
@@ -150,7 +150,7 @@ describe("afkctl show of a review", () => {
 
   test("leaves out the pull request line when the item has none", async () => {
     const result = await cli(
-      ["show", "16"],
+      ["show", "16", "--result"],
       routesOf({ pullRequest: null }, { reviewReport: REPORT }),
     );
 
@@ -159,7 +159,7 @@ describe("afkctl show of a review", () => {
 
   test("tells that a part of the review was left out", async () => {
     const result = await cli(
-      ["show", "16"],
+      ["show", "16", "--result"],
       routesOf({}, { reviewReport: { ...REPORT, truncated: true } }),
     );
 
@@ -168,7 +168,7 @@ describe("afkctl show of a review", () => {
 
   test("tells that nothing was written to GitHub", async () => {
     const result = await cli(
-      ["show", "16"],
+      ["show", "16", "--result"],
       routesOf({}, { reviewReport: REPORT }),
     );
 
@@ -179,7 +179,7 @@ describe("afkctl show of a review", () => {
 
   test("tells that the review could not be read, not that there is none", async () => {
     const result = await cli(
-      ["show", "16"],
+      ["show", "16", "--result"],
       routesOf({}, { reviewReport: null, reviewReportUnreadable: true }),
     );
 
@@ -188,7 +188,7 @@ describe("afkctl show of a review", () => {
 
   test("prints no result section for a run that has no review", async () => {
     const result = await cli(
-      ["show", "16"],
+      ["show", "16", "--result"],
       routesOf({}, { reviewReport: null, reviewReportUnreadable: false }),
     );
 
@@ -197,7 +197,7 @@ describe("afkctl show of a review", () => {
 
   test("tells how to finish the item when the result can be confirmed", async () => {
     const result = await cli(
-      ["show", "16"],
+      ["show", "16", "--result"],
       routesOf({ confirmRunId: "run-1" }, { reviewReport: REPORT }),
     );
 
@@ -206,7 +206,7 @@ describe("afkctl show of a review", () => {
 
   test("names the origin by the pull request", async () => {
     const result = await cli(
-      ["show", "16"],
+      ["show", "16", "--result"],
       routesOf({}, { reviewReport: REPORT }),
     );
 
@@ -217,7 +217,7 @@ describe("afkctl show of a review", () => {
 
   test("strips the control characters that the agent wrote", async () => {
     const result = await cli(
-      ["show", "16"],
+      ["show", "16", "--result"],
       routesOf(
         {},
         { reviewReport: { ...REPORT, summary: "ok\u001b[31mred\u001b[0m" } },
@@ -225,5 +225,97 @@ describe("afkctl show of a review", () => {
     );
 
     expect(result.stdout).not.toContain("\u001b");
+  });
+});
+
+describe("afkctl show of a review whose result is withheld", () => {
+  const routes = () =>
+    routesOf({ confirmRunId: "run-1" }, { reviewReport: REPORT });
+
+  test("does not print the result when the output is not a terminal", async () => {
+    const result = await cli(["show", "16"], routes());
+
+    expect(result.stdout).not.toContain("検索の実装を読みました。");
+  });
+
+  test("tells in one line how to read the result", async () => {
+    const result = await cli(["show", "16"], routes());
+
+    expect(result.stdout).toContain(
+      "  結果は、端末でないため出していません。読むには: afkctl show 16 --result\n",
+    );
+  });
+
+  test("does not tell how to confirm what was not shown", async () => {
+    const result = await cli(["show", "16"], routes());
+
+    expect(result.stdout).not.toContain("読んだら: afkctl confirm");
+  });
+
+  test("prints the result on a terminal", async () => {
+    const result = await cli(["show", "16"], routes(), { outIsTty: true });
+
+    expect(result.stdout).toContain("検索の実装を読みました。");
+  });
+
+  test("prints the result when it is asked for", async () => {
+    const result = await cli(["show", "16", "--result"], routes());
+
+    expect(result.stdout).toContain("検索の実装を読みました。");
+  });
+
+  test("leaves the result out of the JSON when the output is not a terminal", async () => {
+    const result = await cli(["show", "16", "--json"], routes());
+
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      runs: [{ reviewReport: null }],
+      reviewResultWithheld: true,
+    });
+  });
+
+  test("keeps the result in the JSON when it is asked for", async () => {
+    const result = await cli(["show", "16", "--json", "--result"], routes());
+
+    expect(JSON.parse(result.stdout).runs[0].reviewReport.summary).toBe(
+      "検索の実装を読みました。",
+    );
+  });
+
+  test("does not mark the JSON of an item that has no result", async () => {
+    const result = await cli(
+      ["show", "16", "--json"],
+      routesOf({}, { reviewReport: null }),
+    );
+
+    expect(JSON.parse(result.stdout).reviewResultWithheld).toBeUndefined();
+  });
+});
+
+describe("afkctl show of a review that did not run the code", () => {
+  const STOPPED: NonNullable<Run["reviewReport"]> = {
+    ...REPORT,
+    mode: "executing",
+    outcome: "stopped",
+    stopReason: "ビルドの手順が不審です",
+  };
+
+  test("quotes the reason apart from the line of the mode", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf({}, { reviewReport: STOPPED }),
+    );
+
+    expect(result.stdout).toContain(
+      "  コードは動かしていません。\n  理由(引用)\n  │ ビルドの手順が不審です\n",
+    );
+  });
+
+  test("names the reason of a run that was stopped midway as such", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf({}, { reviewReport: { ...STOPPED, executed: true } }),
+    );
+
+    expect(result.stdout).toContain("  止めた理由(引用)\n");
   });
 });

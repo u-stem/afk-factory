@@ -60,6 +60,37 @@ function headings(report: ReviewReport): string[] {
   );
 }
 
+describe("the reason why the code was not run", () => {
+  const STOPPED: ReviewReport = {
+    ...REPORT,
+    mode: "executing",
+    outcome: "stopped",
+    stopReason: "The build script is odd.",
+  };
+
+  test("is shown in a quotation, apart from the line of the mode", () => {
+    expect(render(STOPPED)).toContain("<blockquote");
+  });
+
+  test("is not mixed into the line of the mode", () => {
+    expect(text(STOPPED)).toContain(
+      "コードは動かしていません。理由The build script is odd.",
+    );
+  });
+
+  test("is named the reason when the run did not begin", () => {
+    expect(text(STOPPED)).toContain("理由");
+  });
+
+  test("is named the reason for stopping when the run had begun", () => {
+    expect(text({ ...STOPPED, executed: true })).toContain("止めた理由");
+  });
+
+  test("is not shown when there is none", () => {
+    expect(render(REPORT)).not.toContain("<blockquote");
+  });
+});
+
 describe("ReviewResultView", () => {
   test("puts the chapters on the second level and a finding on the third", () => {
     expect(headings(REPORT)).toEqual([

@@ -27,6 +27,7 @@ import {
   REVIEW_SEVERITY_LABELS,
   REVIEW_UNREADABLE_TEXT,
   reviewModeText,
+  reviewStopReasonLabel,
   shortSha,
 } from "@/shared/review-report-text";
 import {
@@ -589,6 +590,13 @@ function reviewLines(
   ]);
   return [
     `  ${reviewModeText(report)}`,
+    // 動かさなかった理由は、エージェントが書いた文を含む。方式の行には混ぜず、線を付けて別に出す。
+    ...(report.stopReason === null
+      ? []
+      : [
+          `  ${style.dim(`${reviewStopReasonLabel(report)}(引用)`)}`,
+          ...bordered(report.stopReason, "", env),
+        ]),
     `  ${style.dim(`レビューした版: ${shortSha(report.headSha)}`)}`,
     ...(pullRequest === null
       ? []
@@ -622,7 +630,12 @@ const REVIEW_LABELS = { summary: "概要", findings: "指摘" } as const;
  *
  * 完了にできるとき(`confirmRunId`)は、完了にする操作を、最後に添える。
  */
-function resultLines(detail: Detail, runs: Runs, env: RenderEnv): string[] {
+function resultLines(
+  detail: Detail,
+  runs: Runs,
+  env: RenderEnv,
+  showReview: boolean,
+): string[] {
   const run = currentRun(detail, runs);
   if (run === undefined) return [];
   const { style } = env;
@@ -634,6 +647,15 @@ function resultLines(detail: Detail, runs: Runs, env: RenderEnv): string[] {
       return run.reviewReportUnreadable
         ? [heading, when, `  ${REVIEW_UNREADABLE_TEXT}`, ""]
         : [];
+    }
+    // 結果は、エージェントが書いた文を含む。端末でない出力(エージェントが読みうる)には、頼まれたときだけ出す。
+    if (!showReview) {
+      return [
+        heading,
+        when,
+        `  ${style.dim(`結果は、端末でないため出していません。読むには: afkctl show ${detail.number} --result`)}`,
+        "",
+      ];
     }
     return [
       heading,
@@ -686,6 +708,7 @@ function resultLines(detail: Detail, runs: Runs, env: RenderEnv): string[] {
  * @param products 生きているプロダクト。名前を引く。
  * @param env 端末の状態と時刻。
  * @param screen この項目の画面の URL。属性の最後の行に出す。
+ * @param showReview レビューの結果の中身を出すか。出さないときは、読み方を1行で出す。
  * @returns 出力する行。
  */
 export function renderDetail(
@@ -694,6 +717,7 @@ export function renderDetail(
   products: Products,
   env: RenderEnv,
   screen: string,
+  showReview: boolean,
 ): string[] {
   const { style } = env;
   const lines = [
@@ -708,7 +732,7 @@ export function renderDetail(
     ...pullRequestConflictLines(detail, runs, env),
     ...inputRequestLines(detail, env),
     ...changeRequestLines(detail, env),
-    ...resultLines(detail, runs, env),
+    ...resultLines(detail, runs, env, showReview),
   ];
   if (runs.length === 0) {
     lines.push(style.bold("実行"), `  ${style.dim("実行はまだありません。")}`);

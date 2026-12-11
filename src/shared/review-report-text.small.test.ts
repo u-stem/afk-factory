@@ -3,38 +3,37 @@ import { describe, expect, test } from "bun:test";
 import {
   findingLocationText,
   reviewModeText,
+  reviewStopReasonLabel,
   shortSha,
 } from "@/shared/review-report-text";
 
 describe("reviewModeText", () => {
   test("says that the code was run", () => {
-    expect(
-      reviewModeText({ mode: "executing", executed: true, stopReason: null }),
-    ).toBe("コードを動かして確かめました。");
-  });
-
-  test("says that a read-only review did not run the code", () => {
-    expect(
-      reviewModeText({ mode: "read_only", executed: false, stopReason: null }),
-    ).toBe("コードは動かしていません。この PR は、読むだけにしています。");
-  });
-
-  test("gives the reason when the code was not run although it was allowed", () => {
-    expect(
-      reviewModeText({
-        mode: "executing",
-        executed: false,
-        stopReason: "動かすのは安全でないと判断しました",
-      }),
-    ).toBe(
-      "コードは動かしていません。理由: 動かすのは安全でないと判断しました",
+    expect(reviewModeText({ mode: "executing", executed: true })).toBe(
+      "コードを動かして確かめました。",
     );
   });
 
-  test("leaves the reason out when there is none", () => {
-    expect(
-      reviewModeText({ mode: "executing", executed: false, stopReason: null }),
-    ).toBe("コードは動かしていません。");
+  test("says that a read-only review did not run the code", () => {
+    expect(reviewModeText({ mode: "read_only", executed: false })).toBe(
+      "コードは動かしていません。この PR は、読むだけにしています。",
+    );
+  });
+
+  test("does not carry the reason, which the agent may have written", () => {
+    expect(reviewModeText({ mode: "executing", executed: false })).toBe(
+      "コードは動かしていません。",
+    );
+  });
+});
+
+describe("reviewStopReasonLabel", () => {
+  test("calls the reason of a run that did not begin just the reason", () => {
+    expect(reviewStopReasonLabel({ executed: false })).toBe("理由");
+  });
+
+  test("calls the reason of a run that was stopped midway the reason for stopping", () => {
+    expect(reviewStopReasonLabel({ executed: true })).toBe("止めた理由");
   });
 });
 

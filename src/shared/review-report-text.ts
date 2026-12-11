@@ -29,20 +29,33 @@ export const REVIEW_NOT_POSTED_TEXT =
 /**
  * コードを動かして確かめたかを、1文で言う。
  *
- * ファクトリーが決めた事実だけを言う。動かさなかったときは、その理由を添える。
+ * ファクトリーが決めた事実だけを言う。動かさなかった理由は、エージェントが書いた文を含むので、ここには入れない。
+ * 理由は、`reviewStopReasonLabel` の名前を付けて、引用として別に出す。
  *
- * @param report レビュー報告の、方式と、動かしたかと、動かさなかった理由。
+ * @param report レビュー報告の、方式と、動かしたか。
  */
 export function reviewModeText(
-  report: Pick<ReviewReport, "mode" | "executed" | "stopReason">,
+  report: Pick<ReviewReport, "mode" | "executed">,
 ): string {
   if (report.executed) return "コードを動かして確かめました。";
   if (report.mode === "read_only") {
     return "コードは動かしていません。この PR は、読むだけにしています。";
   }
-  return report.stopReason === null
-    ? "コードは動かしていません。"
-    : `コードは動かしていません。理由: ${report.stopReason}`;
+  return "コードは動かしていません。";
+}
+
+/**
+ * 動かさなかった理由(`stopReason`)の名前。
+ *
+ * 理由は、エージェントが書いた文を含む。ファクトリーが決めた事実とは分けて、引用として出す。
+ * 動かし始めた後に止めたときは、「止めた理由」にする。
+ *
+ * @param report レビュー報告の、動かしたか。
+ */
+export function reviewStopReasonLabel(
+  report: Pick<ReviewReport, "executed">,
+): string {
+  return report.executed ? "止めた理由" : "理由";
 }
 
 /**

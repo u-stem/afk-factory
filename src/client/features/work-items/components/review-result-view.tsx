@@ -12,6 +12,7 @@ import {
   REVIEW_NOT_POSTED_TEXT,
   REVIEW_SEVERITY_LABELS,
   reviewModeText,
+  reviewStopReasonLabel,
   shortSha,
 } from "@/shared/review-report-text";
 import { REPORT_TRUNCATED_TEXT } from "@/shared/run-labels";
@@ -20,6 +21,9 @@ import { issueReference } from "@/shared/source-label";
 // エージェントが書いた文は、Markdown として読まず、平文のまま出す。
 // 改行はそのまま残し、長い1つの塊だけを途中で折る。
 const PLAIN_TEXT = "whitespace-pre-wrap wrap-anywhere";
+
+// 引用の字組み。エージェントの文を、事実の欄で、ファクトリーの文と見分けるために、線を引く。
+const QUOTE = "border-l-2 border-border pl-3 text-muted-foreground";
 
 // 節の見出し(h2)。説明の `##` と同じ字組み。節の間は、節を囲む要素が取る。
 function SectionHeading({ id, children }: { id: string; children: string }) {
@@ -62,9 +66,10 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
  *
  * エージェントが書いた文は、すべて平文で出す。Markdown もリンクも解釈しない。
  * 方式、レビューした版、PR は、ファクトリーが決めた事実なので、エージェントの文とは分けて、先頭の事実の欄に出す。
+ * 動かさなかった理由は、エージェントが書いた文を含むので、事実の行には混ぜず、引用として別の行に出す。
  * 色では分けない。指摘の重さは、文字で伝える。
  *
- * - 事実の欄: コードを動かしたか(動かさなかったときは、その理由)、レビューした版(先頭のコミット)、PR へのリンク
+ * - 事実の欄: コードを動かしたか、動かさなかった理由(あれば、引用で)、レビューした版(先頭のコミット)、PR へのリンク
  * - 概要: エージェントが書いた総評。決まった形で書けなかった報告(`unstructured`)は、書いた平文がここに入る
  * - 指摘: 1件ごとに、場所(`path:line`)、重さ、題、本文。なければ「指摘はありません。」の1行
  * - 確かめていないこと: 項目がなければ、節ごと出さない
@@ -88,6 +93,14 @@ export const ReviewResultView = memo(
       <div className="text-[15px]/relaxed">
         <dl className="mb-12 space-y-1 text-[13px]/6">
           <Fact label="方式">{reviewModeText(report)}</Fact>
+          {report.stopReason !== null && (
+            // 理由は、エージェントが書いた文を含む。ファクトリーが決めた方式の行とは分け、引用として出す。
+            <Fact label={reviewStopReasonLabel(report)}>
+              <blockquote className={cn(PLAIN_TEXT, QUOTE)}>
+                {report.stopReason}
+              </blockquote>
+            </Fact>
+          )}
           <Fact label="レビューした版">
             <code className="font-mono" title={report.headSha}>
               {shortSha(report.headSha)}
