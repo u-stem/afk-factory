@@ -1158,6 +1158,8 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     changeRequests: changeRequestRepository,
     posts: replyPostStore,
+    reviewPosts: reviewPostStore,
+    settings: settingsRepository,
     inputRequests: inputRequestRepository,
     workItems: repository,
   }),

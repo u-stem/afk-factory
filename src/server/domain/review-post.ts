@@ -5,7 +5,8 @@ import type { ReviewFinding } from "@/server/domain/pull-request-review";
 import { isFullName } from "@/server/domain/repository-name";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
-const REVIEW_POST_STATES = [
+/** `ReviewPostState` の値の一覧。 */
+export const REVIEW_POST_STATES = [
   "waiting_pending_review",
   "posting",
   "posted",

@@ -314,7 +314,8 @@ function setUp() {
 }
 
 function post(itemId = "item-1") {
-  return createSqliteReviewPostStore(db).findByWorkItem(itemId);
+  const views = createSqliteReviewPostStore(db).listByWorkItem(itemId);
+  return [...views.values()][0]?.post ?? null;
 }
 
 function state(itemId = "item-1"): string | undefined {

@@ -1,0 +1,147 @@
+import type { Run } from "@/shared/api-types";
+
+/** レビューの実行の、GitHub への投稿の状態。API の実行の `reviewPost` である。 */
+export type ReviewPostView = NonNullable<Run["reviewPost"]>;
+
+type ReviewPostRecord = NonNullable<ReviewPostView["post"]>;
+
+/** 結果の事実の欄で、GitHub への投稿の行の名前。 */
+export const REVIEW_POST_LABEL = "投稿";
+
+/** 結果の事実の欄で、エージェントが読んだ場所の行の名前。 */
+export const REVIEW_READS_LABEL = "読んだ場所";
+
+// 状態ごとの、最初の文。理由が要る状態は、理由ごとの文を、`reasonSentence` が決める。
+const STATE_SENTENCES: Readonly<
+  Record<
+    Exclude<ReviewPostRecord["state"], "held" | "skipped" | "failed">,
+    string
+  >
+> = {
+  waiting_pending_review:
+    "待っています。GitHub にある、あなたの未送信のレビューを、送るか捨ててください。そのあとで、書きます。",
+  posting: "GitHub に書いています。",
+  posted: "GitHub に送りました。",
+  posted_draft:
+    "未送信の下書きとして、GitHub に書きました。GitHub で読んで、送ってください。",
+  unknown:
+    "書けたか分かりません。次の回に、GitHub を読んで確かめます。確かめられなければ、このまま残ります。",
+};
+
+// 止めた理由ごとの文。
+const HELD_SENTENCES: Readonly<Record<string, string>> = {
+  url: "止めました。レビューに、外を指すリンクがあります。",
+  local_path: "止めました。レビューに、この Mac のパスがあります。",
+  leak_found: "止めました。レビューに、秘密の値に見えるものがあります。",
+  leak_scan_failed: "止めました。秘密の値の走査を終えられませんでした。",
+  reads_outside:
+    "止めました。エージェントが、作業のフォルダの外を読んだか、読んだ場所を確かめられませんでした。",
+};
+
+// 投稿しなかった理由ごとの文。
+const SKIPPED_SENTENCES: Readonly<Record<string, string>> = {
+  before_enabled:
+    "投稿しませんでした。このレビューが終わった後に、「レビューの投稿」を入れたためです。",
+  window_expired:
+    "投稿しませんでした。レビューが終わってから、3日を過ぎました。",
+  repository_unregistered:
+    "投稿しませんでした。リポジトリが、プロダクトに登録されていません。",
+  pull_request_closed: "投稿しませんでした。PR が閉じられました。",
+  pull_request_merged: "投稿しませんでした。PR がマージされました。",
+  pull_request_unreadable: "投稿しませんでした。GitHub が、PR を返しません。",
+  label_missing: "投稿しませんでした。ラベルが、PR から外されました。",
+  label_not_yours:
+    "投稿しませんでした。ラベルを、あなたが付けたものと確かめられませんでした。",
+};
+
+// 送ったか、下書きで書いたときに、添える文。本文を外した理由と、指摘を本文にまとめた理由。
+const POSTED_NOTES: Readonly<Record<string, string>> = {
+  comment_workflow:
+    "コメントで動くワークフローがあるため、概要と指摘は書かず、枠だけを書きました。内容は、この画面で読めます。",
+  workflow_unreadable:
+    "ワークフローを読めなかったため、概要と指摘は書かず、枠だけを書きました。内容は、この画面で読めます。",
+  body_only:
+    "GitHub が、指摘の場所を受け付けなかったので、指摘は本文にまとめました。",
+  commit_rejected:
+    "GitHub が、レビューした版を受け付けなかったので、指摘は本文にまとめました。",
+};
+
+// 書けなかったときの文。
+function failedSentence(post: ReviewPostRecord): string {
+  return post.reason === "rate_limited"
+    ? "書けませんでした。GitHub の回数の上限に当たりました。間を空けて、試し直します。"
+    : `書けませんでした。GitHub が断りました。${post.attempts} 回試しました。数回まで、間を空けて試し直します。`;
+}
+
+/**
+ * 投稿の状態を、画面と `afkctl show` が同じ言葉で出す、文の並びにする。
+ *
+ * 記録がなければ、投稿が入っているか(`enabled`)で、2つの文に分ける。
+ * 入っていなければ、「入っていない」ことを伝える。入っているが、記録がなければ、まだ書いていないことを伝える。
+ * 文は、状態ごとに、ファクトリーが決める。GitHub が返した文も、エージェントが書いた文も、含まない。
+ * `url` は、書いたレビューへのリンク。記録に残せる URL だけを持つ(`trustedReviewUrl`)。
+ *
+ * @param view 実行の、投稿の状態。
+ * @returns 文の並びと、書いたレビューへのリンク。リンクがなければ null。
+ */
+export function reviewPostFacts(view: ReviewPostView): {
+  readonly lines: readonly string[];
+  readonly url: string | null;
+} {
+  const { post } = view;
+  if (post === null) {
+    return {
+      lines: [
+        view.enabled
+          ? "まだ書いていません。次の回に、書きます。"
+          : "書いていません。「レビューの投稿」が切れています。",
+      ],
+      url: null,
+    };
+  }
+  const first = (() => {
+    switch (post.state) {
+      case "held":
+        return HELD_SENTENCES[post.reason ?? ""] ?? "止めました。";
+      case "skipped":
+        return SKIPPED_SENTENCES[post.reason ?? ""] ?? "投稿しませんでした。";
+      case "failed":
+        return failedSentence(post);
+      default:
+        return STATE_SENTENCES[post.state];
+    }
+  })();
+  const note = post.reason === null ? undefined : POSTED_NOTES[post.reason];
+  const status = (() => {
+    switch (post.status) {
+      case "success":
+        return "コミットステータスを付けました。";
+      case "failed":
+        return "コミットステータスは、付けられませんでした。";
+      case null:
+        return undefined;
+    }
+  })();
+  return {
+    lines: [first, note, status].flatMap((line) =>
+      line === undefined ? [] : [line],
+    ),
+    url: post.url,
+  };
+}
+
+/**
+ * エージェントが読んだ場所の確かめを、1文にする。
+ *
+ * 読むだけの実行だけが確かめる。コードを動かせる実行は、確かめないので、null を返す。
+ * 外を読んだか、読んだ場所を確かめられなかったときは、そう伝える。確かめは、読んだ後のもので、読むことを防ぐものではない。
+ *
+ * @param view 実行の、投稿の状態。
+ * @returns 1文。確かめない実行は null。
+ */
+export function reviewReadsText(view: ReviewPostView): string | null {
+  if (view.readsConfined === null) return null;
+  return view.readsConfined
+    ? `作業のフォルダの中だけです。読み出しは ${view.readCount} 回でした。`
+    : "作業のフォルダの外を読んだか、読んだ場所を確かめられなかった読み出しがあります。";
+}

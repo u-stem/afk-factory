@@ -783,20 +783,73 @@ describe("abandonStale", () => {
   });
 });
 
-describe("findByWorkItem", () => {
-  test("returns the record of the review of the item", () => {
+describe("listByWorkItem", () => {
+  test("returns the record of posting and the reads of the run of the review", () => {
     addReview();
     store.settle(target(), { state: "held", reason: "url" }, NOW);
 
-    expect(store.findByWorkItem("item-1")).toEqual({
-      state: "held",
-      reason: "url",
-      attempts: 0,
-      url: null,
-      draft: false,
-      status: null,
-      updatedAt: NOW,
+    expect(store.listByWorkItem("item-1")).toEqual(
+      new Map([
+        [
+          "run-1",
+          {
+            post: {
+              state: "held",
+              reason: "url",
+              attempts: 0,
+              url: null,
+              draft: false,
+              status: null,
+              updatedAt: NOW,
+            },
+            mode: "read_only",
+            reads: { started: 0, audited: 0, reads: 0, unconfined: 0 },
+          },
+        ],
+      ]),
+    );
+  });
+
+  test("returns a review that has no record of posting with a null record", () => {
+    addReview();
+
+    expect(store.listByWorkItem("item-1").get("run-1")?.post).toBeNull();
+  });
+
+  test("returns the reviews of every run of the item", () => {
+    addReview();
+    const runs = createSqliteRunRepository(db);
+    runs.add({
+      id: "run-2",
+      workItemId: "item-1",
+      attempt: 2,
+      repository: "acme/blog",
+      branch: "chore/afk-1",
+      startedAt: NOW,
+      extensionRepository: null,
+      extensionSha: null,
     });
+    createSqlitePullRequestReviewStore(db).record({
+      id: "review-2",
+      pullRequestId: "PR_1",
+      runId: "run-2",
+      headSha: HEAD,
+      viewerLogin: "me",
+      configSha: "b".repeat(40),
+      mode: "executing",
+      trigger: "label",
+      createdAt: NOW,
+    });
+
+    expect(
+      [...store.listByWorkItem("item-1")].map(([runId, view]) => [
+        runId,
+        view.mode,
+      ]),
+    ).toEqual([
+      ["run-1", "read_only"],
+      ["run-2", "executing"],
+    ]);
   });
 
   test("throws for a record whose state is not known", () => {
@@ -804,19 +857,20 @@ describe("findByWorkItem", () => {
     store.settle(target(), { state: "held", reason: "url" }, NOW);
     db.run(sql`UPDATE pull_request_review_posts SET state = 'odd'`);
 
-    expect(() => store.findByWorkItem("item-1")).toThrow(
+    expect(() => store.listByWorkItem("item-1")).toThrow(
       "Invalid pull request review post row post-1: state invalid_value",
     );
   });
 
-  test("returns null for an item whose review has no record", () => {
+  test("leaves out a review whose mode is not known", () => {
     addReview();
+    db.run(sql`UPDATE pull_request_reviews SET mode = 'odd'`);
 
-    expect(store.findByWorkItem("item-1")).toBeNull();
+    expect(store.listByWorkItem("item-1").size).toBe(0);
   });
 
-  test("returns null for an item that has no review", () => {
-    expect(store.findByWorkItem("item-9")).toBeNull();
+  test("returns nothing for an item that has no review", () => {
+    expect(store.listByWorkItem("item-9").size).toBe(0);
   });
 });
 

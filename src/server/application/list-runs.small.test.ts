@@ -2,11 +2,16 @@ import { describe, expect, test } from "bun:test";
 
 import { createListRuns } from "@/server/application/list-runs";
 import type { RecordedPost } from "@/server/application/ports/reply-post-store";
+import type { ReviewPostView } from "@/server/application/ports/review-post-store";
 import type { Run } from "@/server/application/ports/run-repository";
 import type {
   ChangeRequest,
   NoCommitEnding,
 } from "@/server/domain/change-request";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
 import type { ReplyPost } from "@/server/domain/github-reply";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -126,6 +131,8 @@ function listRuns(
   endings: ReadonlyMap<string, NoCommitEnding> = new Map(),
   recorded: readonly RecordedPost[] = [],
   stops: readonly InputRequest[] = [],
+  reviewViews: ReadonlyMap<string, ReviewPostView> = new Map(),
+  settings: Partial<FactorySettings> = {},
 ) {
   return createListRuns({
     runs: {
@@ -135,6 +142,8 @@ function listRuns(
     },
     changeRequests: { listStartedByWorkItem: () => requests },
     posts: { listByWorkItem: () => recorded },
+    reviewPosts: { listByWorkItem: () => reviewViews },
+    settings: { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...settings }) },
     inputRequests: { listByWorkItem: () => stops },
     workItems: { findById: (id) => (id === "item-1" ? ITEM : undefined) },
   });
@@ -150,6 +159,7 @@ describe("createListRuns", () => {
         changeRequest: null,
         inputRequest: null,
         continuesInputRequest: null,
+        reviewPost: null,
       },
     ]);
   });
@@ -163,6 +173,8 @@ describe("createListRuns", () => {
       },
       changeRequests: { listStartedByWorkItem: () => [] },
       posts: { listByWorkItem: () => [] },
+      reviewPosts: { listByWorkItem: () => new Map() },
+      settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
     });
@@ -339,5 +351,56 @@ describe("createListRuns", () => {
         [STOP],
       )("item-1")?.map((run) => run.continuesInputRequest),
     ).toEqual([null]);
+  });
+
+  describe("the posting of a review", () => {
+    const VIEW: ReviewPostView = {
+      post: null,
+      mode: "read_only",
+      reads: { started: 1, audited: 1, reads: 3, unconfined: 0 },
+    };
+    const reviewPostOf = (settings: Partial<FactorySettings>) =>
+      listRuns(
+        [],
+        [],
+        new Map(),
+        [],
+        [],
+        new Map([["run-1", VIEW]]),
+        settings,
+      )("item-1")?.map((run) => run.reviewPost);
+
+    test("adds the state of the posting and the reads to the run of a review", () => {
+      expect(
+        reviewPostOf({
+          pullRequestReview: true,
+          pullRequestReviewPosting: true,
+        }),
+      ).toEqual([{ ...VIEW, enabled: true }]);
+    });
+
+    test("says that the posting is off when only the review is on", () => {
+      expect(
+        reviewPostOf({
+          pullRequestReview: true,
+          pullRequestReviewPosting: false,
+        })?.[0]?.enabled,
+      ).toBe(false);
+    });
+
+    test("says that the posting is off when the review is off", () => {
+      expect(
+        reviewPostOf({
+          pullRequestReview: false,
+          pullRequestReviewPosting: true,
+        })?.[0]?.enabled,
+      ).toBe(false);
+    });
+
+    test("gives nothing to a run that is not a review", () => {
+      expect(listRuns()("item-1")?.map((run) => run.reviewPost)).toEqual([
+        null,
+      ]);
+    });
   });
 });

@@ -1,0 +1,229 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  reviewPostFacts,
+  type ReviewPostView,
+  reviewReadsText,
+} from "@/shared/review-post-text";
+
+type Post = NonNullable<ReviewPostView["post"]>;
+
+function view(
+  post: Partial<Post> | null,
+  overrides: Partial<ReviewPostView> = {},
+): ReviewPostView {
+  return {
+    enabled: true,
+    readsConfined: true,
+    readCount: 4,
+    post:
+      post === null
+        ? null
+        : {
+            state: "posted",
+            reason: null,
+            attempts: 1,
+            url: null,
+            draft: false,
+            status: null,
+            updatedAt: "2026-12-11T09:00:00.000Z",
+            ...post,
+          },
+    ...overrides,
+  };
+}
+
+describe("reviewPostFacts", () => {
+  test("says that nothing was written because the posting is off", () => {
+    expect(reviewPostFacts(view(null, { enabled: false }))).toEqual({
+      lines: ["書いていません。「レビューの投稿」が切れています。"],
+      url: null,
+    });
+  });
+
+  test("says that nothing was written yet when the posting is on", () => {
+    expect(reviewPostFacts(view(null)).lines).toEqual([
+      "まだ書いていません。次の回に、書きます。",
+    ]);
+  });
+
+  test("tells the user to send or discard the pending review while it waits", () => {
+    expect(
+      reviewPostFacts(view({ state: "waiting_pending_review" })).lines,
+    ).toEqual([
+      "待っています。GitHub にある、あなたの未送信のレビューを、送るか捨ててください。そのあとで、書きます。",
+    ]);
+  });
+
+  test("says that the post is in progress", () => {
+    expect(reviewPostFacts(view({ state: "posting" })).lines).toEqual([
+      "GitHub に書いています。",
+    ]);
+  });
+
+  test("gives the link of a review that was sent", () => {
+    expect(
+      reviewPostFacts(
+        view({
+          state: "posted",
+          url: "https://github.com/acme/blog/pull/7#pullrequestreview-77",
+        }),
+      ),
+    ).toEqual({
+      lines: ["GitHub に送りました。"],
+      url: "https://github.com/acme/blog/pull/7#pullrequestreview-77",
+    });
+  });
+
+  test("tells the user to read and send a draft on GitHub", () => {
+    expect(
+      reviewPostFacts(view({ state: "posted_draft", draft: true })).lines,
+    ).toEqual([
+      "未送信の下書きとして、GitHub に書きました。GitHub で読んで、送ってください。",
+    ]);
+  });
+
+  test("says that the outcome is not known", () => {
+    expect(
+      reviewPostFacts(view({ state: "unknown", reason: "unknown_outcome" }))
+        .lines,
+    ).toEqual([
+      "書けたか分かりません。次の回に、GitHub を読んで確かめます。確かめられなければ、このまま残ります。",
+    ]);
+  });
+
+  test.each([
+    ["url", "止めました。レビューに、外を指すリンクがあります。"],
+    ["local_path", "止めました。レビューに、この Mac のパスがあります。"],
+    ["leak_found", "止めました。レビューに、秘密の値に見えるものがあります。"],
+    ["leak_scan_failed", "止めました。秘密の値の走査を終えられませんでした。"],
+    [
+      "reads_outside",
+      "止めました。エージェントが、作業のフォルダの外を読んだか、読んだ場所を確かめられませんでした。",
+    ],
+  ] as const)("says why a review was held (%s)", (reason, sentence) => {
+    expect(reviewPostFacts(view({ state: "held", reason })).lines).toEqual([
+      sentence,
+    ]);
+  });
+
+  test("says that a review was held even when the reason is not known", () => {
+    expect(
+      reviewPostFacts(view({ state: "held", reason: null })).lines,
+    ).toEqual(["止めました。"]);
+  });
+
+  test.each([
+    [
+      "before_enabled",
+      "投稿しませんでした。このレビューが終わった後に、「レビューの投稿」を入れたためです。",
+    ],
+    [
+      "window_expired",
+      "投稿しませんでした。レビューが終わってから、3日を過ぎました。",
+    ],
+    [
+      "repository_unregistered",
+      "投稿しませんでした。リポジトリが、プロダクトに登録されていません。",
+    ],
+    ["pull_request_closed", "投稿しませんでした。PR が閉じられました。"],
+    ["pull_request_merged", "投稿しませんでした。PR がマージされました。"],
+    [
+      "pull_request_unreadable",
+      "投稿しませんでした。GitHub が、PR を返しません。",
+    ],
+    ["label_missing", "投稿しませんでした。ラベルが、PR から外されました。"],
+    [
+      "label_not_yours",
+      "投稿しませんでした。ラベルを、あなたが付けたものと確かめられませんでした。",
+    ],
+  ] as const)("says why a review was not posted (%s)", (reason, sentence) => {
+    expect(reviewPostFacts(view({ state: "skipped", reason })).lines).toEqual([
+      sentence,
+    ]);
+  });
+
+  test("says that a review was not posted even when the reason is not known", () => {
+    expect(
+      reviewPostFacts(view({ state: "skipped", reason: null })).lines,
+    ).toEqual(["投稿しませんでした。"]);
+  });
+
+  test("says that GitHub refused and how many times it was tried", () => {
+    expect(
+      reviewPostFacts(
+        view({ state: "failed", reason: "rejected", attempts: 2 }),
+      ).lines,
+    ).toEqual([
+      "書けませんでした。GitHub が断りました。2 回試しました。数回まで、間を空けて試し直します。",
+    ]);
+  });
+
+  test("says that the rate limit was hit", () => {
+    expect(
+      reviewPostFacts(view({ state: "failed", reason: "rate_limited" })).lines,
+    ).toEqual([
+      "書けませんでした。GitHub の回数の上限に当たりました。間を空けて、試し直します。",
+    ]);
+  });
+
+  test.each([
+    [
+      "comment_workflow",
+      "コメントで動くワークフローがあるため、概要と指摘は書かず、枠だけを書きました。内容は、この画面で読めます。",
+    ],
+    [
+      "workflow_unreadable",
+      "ワークフローを読めなかったため、概要と指摘は書かず、枠だけを書きました。内容は、この画面で読めます。",
+    ],
+    [
+      "body_only",
+      "GitHub が、指摘の場所を受け付けなかったので、指摘は本文にまとめました。",
+    ],
+    [
+      "commit_rejected",
+      "GitHub が、レビューした版を受け付けなかったので、指摘は本文にまとめました。",
+    ],
+  ] as const)(
+    "adds a note to a review that was written differently (%s)",
+    (reason, note) => {
+      expect(reviewPostFacts(view({ state: "posted", reason })).lines).toEqual([
+        "GitHub に送りました。",
+        note,
+      ]);
+    },
+  );
+
+  test("adds the state of the commit status", () => {
+    expect(
+      reviewPostFacts(view({ state: "posted", status: "success" })).lines,
+    ).toEqual(["GitHub に送りました。", "コミットステータスを付けました。"]);
+  });
+
+  test("says that the commit status could not be set", () => {
+    expect(
+      reviewPostFacts(view({ state: "posted", status: "failed" })).lines,
+    ).toEqual([
+      "GitHub に送りました。",
+      "コミットステータスは、付けられませんでした。",
+    ]);
+  });
+});
+
+describe("reviewReadsText", () => {
+  test("says that the agent read only inside the worktree, with the number of reads", () => {
+    expect(reviewReadsText(view(null, { readsConfined: true }))).toBe(
+      "作業のフォルダの中だけです。読み出しは 4 回でした。",
+    );
+  });
+
+  test("says that the agent read outside or that the place could not be checked", () => {
+    expect(reviewReadsText(view(null, { readsConfined: false }))).toBe(
+      "作業のフォルダの外を読んだか、読んだ場所を確かめられなかった読み出しがあります。",
+    );
+  });
+
+  test("says nothing for a run that is not checked", () => {
+    expect(reviewReadsText(view(null, { readsConfined: null }))).toBeNull();
+  });
+});

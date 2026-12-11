@@ -1,6 +1,11 @@
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { ReplyPostStore } from "@/server/application/ports/reply-post-store";
+import type {
+  ReviewPostStore,
+  ReviewPostView,
+} from "@/server/application/ports/review-post-store";
 import type {
   Run,
   RunRepository,
@@ -22,6 +27,7 @@ import { inputOutcome } from "@/server/domain/input-request";
  * `inputRequest` は、この実行が止まった入力待ちの止まりと、その行き先。止まらなかった実行は null。
  * `continuesInputRequest` は、この実行が続きとして始まった止まりと、人が渡した補足(`note`。補足なしは null)。続きの実行でなければ null。
  * 依頼の `posts` は、中身の ID ごとの、GitHub への返信の投稿の記録。`notice` は、失敗か中止の知らせの記録。記録のないものは持たない。
+ * `reviewPost` は、レビューの実行の、GitHub への投稿の状態。レビューの実行でなければ null。`enabled` は、投稿が入っているか(「PR のレビュー」と「レビューの投稿」の両方が入っているか)。
  */
 export type ListedRun = Run & {
   readonly prClosed: boolean;
@@ -40,6 +46,7 @@ export type ListedRun = Run & {
     readonly id: string;
     readonly note: string | null;
   } | null;
+  readonly reviewPost: (ReviewPostView & { readonly enabled: boolean }) | null;
 };
 
 export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
@@ -52,9 +59,10 @@ export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
  * 修正の実行には、始めた依頼の中身と依頼した時刻(`changeRequest`)を添える。画面が、実行ごとに何を頼んだかを出すため。
  *
  * 修正の実行の依頼には、GitHub への返信の投稿の記録(`posts`、`notice`)を添える。画面と `afkctl` が、返信の下に、1行の状態を出すため。
+ * レビューの実行には、GitHub への投稿の状態と、読んだ場所の確かめ(`reviewPost`)を添える。画面と `afkctl` が、結果の下に、投稿の状態を出すため。
  * 入力待ちの止まりは、止まった実行(`inputRequest`)と、続きの実行(`continuesInputRequest`)に添える。画面と `afkctl` が、止まった回の印と、続きの回が受けた補足を出すため。
  *
- * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、入力待ちの止まりの保存先と、作業項目の保存先。作業項目の保存先は、項目があるかを確かめるのに使う。
+ * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、設定と、入力待ちの止まりの保存先と、作業項目の保存先。作業項目の保存先は、項目があるかを確かめるのに使う。
  * @returns 作業項目の実行を、新しい順に返す関数。作業項目がないか、削除してあれば `undefined` を返す。
  */
 export function createListRuns(deps: {
@@ -67,6 +75,8 @@ export function createListRuns(deps: {
     "listStartedByWorkItem"
   >;
   readonly posts: Pick<ReplyPostStore, "listByWorkItem">;
+  readonly reviewPosts: Pick<ReviewPostStore, "listByWorkItem">;
+  readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly inputRequests: Pick<InputRequestRepository, "listByWorkItem">;
   readonly workItems: Pick<WorkItemRepository, "findById">;
 }): ListRuns {
@@ -82,6 +92,8 @@ export function createListRuns(deps: {
         ),
     );
     const recorded = deps.posts.listByWorkItem(workItemId);
+    const reviewPosts = deps.reviewPosts.listByWorkItem(workItemId);
+    const { pullRequestReview, pullRequestReviewPosting } = deps.settings.get();
     // 1つの実行に、止まりは1つ、続きとして始まる止まりも1つまでである。
     const stops = deps.inputRequests.listByWorkItem(workItemId);
     const stoppedAt = new Map(stops.map((stop) => [stop.runId, stop] as const));
@@ -96,9 +108,17 @@ export function createListRuns(deps: {
       const request = requests.get(run.id);
       const stopped = stoppedAt.get(run.id);
       const continued = continuedFrom.get(run.id);
+      const reviewed = reviewPosts.get(run.id);
       return {
         ...run,
         prClosed: closed.has(run.id),
+        reviewPost:
+          reviewed === undefined
+            ? null
+            : {
+                ...reviewed,
+                enabled: pullRequestReview && pullRequestReviewPosting,
+              },
         noCommitEnding: endings.get(run.id) ?? null,
         inputRequest:
           stopped === undefined

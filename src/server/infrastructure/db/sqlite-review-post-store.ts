@@ -1,18 +1,9 @@
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  or,
-} from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 
 import type {
   PostableReview,
   ReviewPostStore,
+  ReviewPostView,
 } from "@/server/application/ports/review-post-store";
 import type { ReviewMode } from "@/server/domain/pull-request-review";
 import {
@@ -505,19 +496,42 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
         .all().length;
     },
 
-    findByWorkItem(workItemId) {
-      const row = db
-        .select({ post: pullRequestReviewPosts })
+    listByWorkItem(workItemId) {
+      const views = new Map<string, ReviewPostView>();
+      const rows = db
+        .select({
+          runId: runs.id,
+          mode: pullRequestReviews.mode,
+          readsStarted: pullRequestReviews.readsStarted,
+          readsAudited: pullRequestReviews.readsAudited,
+          readsTotal: pullRequestReviews.readsTotal,
+          readsUnconfined: pullRequestReviews.readsUnconfined,
+          post: pullRequestReviewPosts,
+        })
         .from(pullRequestReviews)
         .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
-        .innerJoin(
+        .leftJoin(
           pullRequestReviewPosts,
           eq(pullRequestReviewPosts.reviewId, pullRequestReviews.id),
         )
         .where(eq(runs.workItemId, workItemId))
-        .orderBy(desc(pullRequestReviews.createdAt), desc(runs.attempt))
-        .get();
-      return row === undefined ? null : toPost(row.post);
+        .all();
+      for (const row of rows) {
+        const mode = MODES.find((candidate) => candidate === row.mode);
+        // 方式が読めない行は、ほかの実行を読めなくしないよう、飛ばす。
+        if (mode === undefined) continue;
+        views.set(row.runId, {
+          post: row.post === null ? null : toPost(row.post),
+          mode,
+          reads: {
+            started: row.readsStarted,
+            audited: row.readsAudited,
+            reads: row.readsTotal,
+            unconfined: row.readsUnconfined,
+          },
+        });
+      }
+      return views;
     },
 
     factoryNodeIds(pullRequestId) {

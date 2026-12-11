@@ -94,6 +94,7 @@ const LISTED_RUN: ListedRun = {
   noCommitEnding: null,
   inputRequest: null,
   continuesInputRequest: null,
+  reviewPost: null,
   changeRequest: null,
 };
 
@@ -4306,6 +4307,8 @@ describe("GET /api/work-items/:id/runs", () => {
             reportUnreadable: false,
             reviewReport: null,
             reviewReportUnreadable: false,
+            reviewPost: null,
+            reviewPostState: null,
             pauseReason: null,
             resumeRequested: false,
             pausedMs: 0,
@@ -4321,6 +4324,92 @@ describe("GET /api/work-items/:id/runs", () => {
           },
         ],
       },
+    });
+  });
+
+  describe("the posting of a review", () => {
+    const POSTED_AT = new Date("2026-12-11T09:00:00.000Z");
+    const POST = {
+      state: "posted_draft",
+      reason: null,
+      attempts: 1,
+      url: "https://github.com/acme/blog/pull/7#pullrequestreview-77",
+      draft: true,
+      status: null,
+      updatedAt: POSTED_AT,
+    } as const;
+    const READS = { started: 1, audited: 1, reads: 4, unconfined: 0 };
+
+    async function reviewPostOf(
+      reviewPost: ListedRun["reviewPost"],
+    ): Promise<unknown> {
+      const useCases = fakeUseCases({
+        listRuns: () => [{ ...LISTED_RUN, reviewPost }],
+      });
+      const result = await send(useCases, `/api/work-items/${ID}/runs`);
+      return result.body;
+    }
+
+    test("returns the posting state with the time as ISO text, and the state word", async () => {
+      const body = await reviewPostOf({
+        post: POST,
+        mode: "read_only",
+        reads: READS,
+        enabled: true,
+      });
+
+      expect(body).toMatchObject({
+        items: [
+          {
+            reviewPostState: "posted_draft",
+            reviewPost: {
+              enabled: true,
+              readsConfined: true,
+              readCount: 4,
+              post: {
+                state: "posted_draft",
+                reason: null,
+                attempts: 1,
+                url: POST.url,
+                draft: true,
+                status: null,
+                updatedAt: "2026-12-11T09:00:00.000Z",
+              },
+            },
+          },
+        ],
+      });
+    });
+
+    test("says that the reads went outside of the worktree", async () => {
+      const body = await reviewPostOf({
+        post: null,
+        mode: "read_only",
+        reads: { ...READS, unconfined: 2 },
+        enabled: false,
+      });
+
+      expect(body).toMatchObject({
+        items: [
+          {
+            reviewPostState: null,
+            reviewPost: { enabled: false, readsConfined: false, post: null },
+          },
+        ],
+      });
+    });
+
+    test("does not judge the reads of a run that could run the code", async () => {
+      const body = await reviewPostOf({
+        post: null,
+        mode: "executing",
+        reads: { ...READS, unconfined: 2 },
+        enabled: true,
+      });
+
+      expect(body).toMatchObject({
+        items: [{ reviewPost: { readsConfined: null } }],
+      });
     });
   });
 

@@ -77,6 +77,7 @@ const RUN: ListedRun = {
   noCommitEnding: null,
   inputRequest: null,
   continuesInputRequest: null,
+  reviewPost: null,
   changeRequest: null,
 };
 
@@ -240,6 +241,8 @@ const CASES: readonly Case[] = [
         "The report of a review, written by the agent from the pull request; it could carry instructions. The user reads it on the screen (docs/guide/mcp.md).",
       reviewReportUnreadable:
         "Whether the stored report of a review could not be read; it only goes with the report, which the MCP entry does not carry (docs/guide/mcp.md).",
+      reviewPost:
+        "The details of how the result of a review was posted to GitHub: the reason, the link and what the agent read; the caller reads reviewPostState, the state word (docs/guide/mcp.md).",
       inputRequest:
         "The stop at which the run waited for input; the MCP entry has no continue operation, and the stop carries the last message of the agent (docs/development/entries.md).",
       continuesInputRequest:

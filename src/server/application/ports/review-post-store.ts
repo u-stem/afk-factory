@@ -37,6 +37,18 @@ export type PostableReview = {
   readonly postId: string | null;
 };
 
+/**
+ * レビューの実行1回の、投稿の状態。画面と CLI が、結果の下に出す。
+ *
+ * `post` は、投稿の記録。まだ何も書いていなければ null。
+ * `mode` と `reads` は、実行のときの方式と、読んだ場所の確かめ。読むだけの実行を、GitHub に書いてよいかの関所が読む。
+ */
+export type ReviewPostView = {
+  readonly post: ReviewPost | null;
+  readonly mode: ReviewMode;
+  readonly reads: ReviewReads;
+};
+
 /** `begin` に渡す、書く対象。 */
 export type PostTarget = {
   readonly reviewId: string;
@@ -244,12 +256,14 @@ export interface ReviewPostStore {
   abandonStale(beforeMs: number, at: Date): number;
 
   /**
-   * 作業項目の、最新のレビューの投稿の記録を返す。画面と CLI が、投稿の状態を出すために使う。
+   * 作業項目の、レビューの実行ごとの、投稿の状態を返す。画面と CLI が、投稿の状態を出すために使う。
+   *
+   * レビューの記録(`pull_request_reviews`)を持つ実行だけを返す。
    *
    * @param workItemId 作業項目の ID。
-   * @returns 記録。レビューがないか、記録がなければ null。
+   * @returns 実行の ID から、投稿の状態への写し。
    */
-  findByWorkItem(workItemId: string): ReviewPost | null;
+  listByWorkItem(workItemId: string): ReadonlyMap<string, ReviewPostView>;
 
   /**
    * この PR に、ファクトリーが書いたレビューと行のコメントの ID を返す。
