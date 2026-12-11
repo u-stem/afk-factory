@@ -155,7 +155,8 @@ export function reviewPostFacts(view: ReviewPostView): {
     lines: [first, note, status].flatMap((line) =>
       line === undefined ? [] : [line],
     ),
-    url: post.url,
+    // 捨てられた下書きへのリンクは、開いても何もないので、出さない。
+    url: post.state === "discarded" ? null : post.url,
   };
 }
 

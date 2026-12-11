@@ -198,6 +198,17 @@ describe("reviewPostFacts", () => {
     ]);
   });
 
+  test("gives no link to a draft that was thrown away", () => {
+    expect(
+      reviewPostFacts(
+        view({
+          state: "discarded",
+          url: "https://github.com/acme/blog/pull/1",
+        }),
+      ).url,
+    ).toBeNull();
+  });
+
   test("says that it stopped checking an unknown outcome after the period", () => {
     expect(
       reviewPostFacts(view({ state: "unknown", reason: "unknown_expired" }))
