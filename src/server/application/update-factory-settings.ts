@@ -68,7 +68,9 @@ export function createUpdateFactorySettings(deps: {
     if (
       value.pullRequestReview &&
       (!before.pullRequestReview ||
-        before.issueLabelPrefix !== value.issueLabelPrefix)
+        before.issueLabelPrefix !== value.issueLabelPrefix ||
+        // 投稿を入れた時刻は、回が流れたときに決まる。入れた直後に回を流さないと、その後に終わるレビューを、入れる前のものとして見送る。
+        (value.pullRequestReviewPosting && !before.pullRequestReviewPosting))
     ) {
       deps.onPullRequestReviewChanged();
     }

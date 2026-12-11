@@ -225,6 +225,11 @@ describe("createUpdateFactorySettings and the pull request reviews", () => {
       {},
       { pullRequestReview: true, issueLabelPrefix: "blog" },
     ],
+    [
+      "the posting is turned on while the review is on",
+      { pullRequestReview: true },
+      { pullRequestReviewPosting: true },
+    ],
   ])("asks to read the pull requests again (%s)", (_case, before, input) => {
     const { update, events } = setUp(false, before);
 
@@ -253,6 +258,21 @@ describe("createUpdateFactorySettings and the pull request reviews", () => {
       "another setting changes while on",
       { pullRequestReview: true },
       { budgetUsd: 5 },
+    ],
+    [
+      "the posting is turned on while the review is off",
+      {},
+      { pullRequestReviewPosting: true },
+    ],
+    [
+      "the posting stays on",
+      { pullRequestReview: true, pullRequestReviewPosting: true },
+      { pullRequestReviewPosting: true },
+    ],
+    [
+      "the posting is turned off",
+      { pullRequestReview: true, pullRequestReviewPosting: true },
+      { pullRequestReviewPosting: false },
     ],
   ])(
     "does not ask to read the pull requests again (%s)",
