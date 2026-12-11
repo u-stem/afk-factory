@@ -474,20 +474,33 @@ export const REREVIEW_RELABEL_PENDING_TEXT =
  */
 export type RereviewPendingField = {
   readonly rereviewPending?: "reply" | "relabel" | null | undefined;
+  /** 確認待ちの項目に、実行の間に受けたラベルの付け直しが残り、投稿が片づくのを待っているか。 */
+  readonly relabelKept?: boolean | undefined;
 };
+
+/**
+ * 確認待ちのレビューの項目に、実行の間に受けたラベルの付け直しが残っているときの文。
+ * レビューの投稿が片づいたら、再レビューを始めることを言う。置き場所は `doneReasonText` と同じである。
+ */
+export const REREVIEW_KEPT_TEXT =
+  "ラベルが付け直されました。レビューの投稿が片づいたら、もう一度レビューします。";
 
 /**
  * 待機中のレビューの項目が、再レビューを待っていることを伝える文を決める。詳細の知らせの帯と、`afkctl show` の「状態」の下に出す。
  *
  * 進まない理由ではないので、`stallReasonText` には入れない。待ち始めた項目は、実行の枠が空けば、ひとりでに始まる。
  * 着手できない理由(`startBlocker`)があるときは、その理由を先に出すので、この文は出さない。
+ * 確認待ちの項目は、付け直しが残っていて、投稿が片づくのを待っているときだけ、その文を出す(`REREVIEW_KEPT_TEXT`)。
  *
- * @param item 作業項目の状態、再レビューを待っているきっかけ、着手できない理由。
- * @returns 文。待機中でないとき、再レビューを待っていないとき、着手できないときは undefined。
+ * @param item 作業項目の状態、再レビューを待っているきっかけ、付け直しが残っているか、着手できない理由。
+ * @returns 文。待機中と確認待ちのどちらでもないとき、再レビューを待っていないとき、着手できないときは undefined。
  */
 export function rereviewPendingText(
   item: Pick<WorkItemSummary, "status" | "startBlocker"> & RereviewPendingField,
 ): string | undefined {
+  if (item.status === "reported") {
+    return item.relabelKept === true ? REREVIEW_KEPT_TEXT : undefined;
+  }
   if (item.status !== "todo" || startBlockerText(item) !== undefined) {
     return undefined;
   }

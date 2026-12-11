@@ -528,6 +528,7 @@ describe("createUpdateWorkItem for a review item", () => {
     headShaAtLabel: "a".repeat(40),
     superseded: false,
     rereviewPending: null,
+    relabelKept: false,
   };
   const WITH_IDS: Product = {
     ...PRODUCT,

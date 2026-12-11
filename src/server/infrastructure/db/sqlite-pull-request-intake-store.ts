@@ -42,6 +42,7 @@ import {
   insertWorkItem,
   recordStatusChange,
 } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 
 // 記録に書く扱い。値は domain が決める。
 const ADDED: IssueDisposition = "added";
@@ -124,12 +125,14 @@ export function registeredRepository(db: AppDatabase) {
 }
 
 // 項目の、最も新しいレビューの投稿が、片付いているか。記録がなければ、書くものがないので、片付いている。
+// 保存した報告を読み戻せないレビューも、片付いている。投稿の候補にならず、投稿の記録が、いつまでもできないため。
 function isPostSettled(
   tx: Pick<AppDatabase, "select">,
   workItemId: string,
 ): boolean {
   const latest = tx
     .select({
+      reviewReport: runs.reviewReport,
       state: pullRequestReviewPosts.state,
       reason: pullRequestReviewPosts.reason,
       attempts: pullRequestReviewPosts.attempts,
@@ -144,6 +147,9 @@ function isPostSettled(
     .orderBy(desc(pullRequestReviews.createdAt), desc(pullRequestReviews.id))
     .get();
   if (latest === undefined) return true;
+  if (parseStoredReviewReport(latest.reviewReport).kind !== "report") {
+    return true;
+  }
   if (latest.state === null || latest.attempts === null) return false;
   if (SETTLED_POST_STATES.some((state) => state === latest.state)) return true;
   // もう試さない投稿(`isFinalReviewPost`)。
@@ -206,16 +212,18 @@ export function createSqlitePullRequestIntakeStore(
         .select({
           ...columns,
           rereviewTrigger: githubPullRequests.rereviewTrigger,
+          relabelPendingAt: githubPullRequests.relabelPendingAt,
         })
         .from(githubPullRequests)
         .where(eq(githubPullRequests.workItemId, workItemId))
         .get();
       if (current !== undefined) {
-        const { rereviewTrigger, ...rest } = current;
+        const { rereviewTrigger, relabelPendingAt, ...rest } = current;
         return {
           ...rest,
           superseded: false,
           rereviewPending: pending(rereviewTrigger),
+          relabelKept: relabelPendingAt !== null,
         };
       }
       // 記録が別の項目に結び直された(ラベルの付け直しで、新しい項目ができた)ときは、この項目のレビューの記録をたどる。
@@ -236,7 +244,12 @@ export function createSqlitePullRequestIntakeStore(
       // 別の項目が結ばれた PR の、再レビューの待ちは、その項目のものである。この項目は、待たない。
       return reviewed === undefined
         ? undefined
-        : { ...reviewed, superseded: true, rereviewPending: null };
+        : {
+            ...reviewed,
+            superseded: true,
+            rereviewPending: null,
+            relabelKept: false,
+          };
     },
 
     recordDeclined(pullRequest, decision) {

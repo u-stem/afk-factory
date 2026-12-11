@@ -16,7 +16,10 @@ import type {
   GithubPullRequest,
   UnreadablePullRequest,
 } from "@/server/domain/pull-request-intake";
-import { REVIEW_OPEN_ITEM_LIMIT } from "@/server/domain/pull-request-review";
+import {
+  REVIEW_OPEN_ITEM_LIMIT,
+  type ReviewReport,
+} from "@/server/domain/pull-request-review";
 import {
   type AppDatabase,
   openDatabase,
@@ -25,10 +28,23 @@ import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/d
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { stringifyReviewReport } from "@/server/infrastructure/review-report";
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 // 回を流す時刻。既定は、足すラベル(10時)の5分後。
 const MINUTE_MS = 60_000;
+const REPORT: ReviewReport = {
+  outcome: "reviewed",
+  stopReason: null,
+  summary: "Done.",
+  findings: [],
+  unverified: [],
+  headSha: "a".repeat(40),
+  mode: "read_only",
+  executed: false,
+  unstructured: false,
+  truncated: false,
+};
 const HEAD = "a".repeat(40);
 const ME = { kind: "user", id: "U_me" } as const;
 const OTHER = { kind: "user", id: "U_other" } as const;
@@ -1497,8 +1513,8 @@ describe("the consent of a pull request", () => {
     const again = labeledAgain();
     await again();
     db.run(
-      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
-          SELECT 'run-1', id, 1, 'acme/blog', 'chore/afk-1', 'preparing', 0, 'succeeded', 0, 0, 0 FROM work_items`,
+      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd, review_report)
+          SELECT 'run-1', id, 1, 'acme/blog', 'chore/afk-1', 'preparing', 0, 'succeeded', 0, 0, 0, ${stringifyReviewReport(REPORT)} FROM work_items`,
     );
     db.run(
       sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at) VALUES ('review-1', 'run-1', 'PR_31', ${HEAD}, 'me', ${HEAD}, 'read_only', 'label', 'others', 0, 0)`,

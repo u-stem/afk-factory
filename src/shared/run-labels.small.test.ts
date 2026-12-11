@@ -28,6 +28,7 @@ import {
   PR_TAKEN_CANCEL_TEXT,
   progressNoteOf,
   REPLY_KIND_LABELS,
+  REREVIEW_KEPT_TEXT,
   REREVIEW_RELABEL_PENDING_TEXT,
   REREVIEW_REPLY_PENDING_TEXT,
   rereviewPendingText,
@@ -1078,6 +1079,35 @@ describe("rereviewPendingText", () => {
       ).toBe(text);
     },
   );
+
+  test("tells that a reported item keeps a re-label that waits for the post", () => {
+    expect(
+      rereviewPendingText({
+        status: "reported",
+        startBlocker: null,
+        relabelKept: true,
+      }),
+    ).toBe(REREVIEW_KEPT_TEXT);
+  });
+
+  test.each([false, undefined])(
+    "tells nothing for a reported item that keeps no re-label (%s)",
+    (relabelKept) => {
+      expect(
+        rereviewPendingText({
+          status: "reported",
+          startBlocker: null,
+          relabelKept,
+        }),
+      ).toBeUndefined();
+    },
+  );
+
+  test("says that the re-review starts once the post is settled", () => {
+    expect(REREVIEW_KEPT_TEXT).toBe(
+      "ラベルが付け直されました。レビューの投稿が片づいたら、もう一度レビューします。",
+    );
+  });
 
   test("is made of the shared texts", () => {
     expect([

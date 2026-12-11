@@ -3,6 +3,7 @@ import type { CommentIntakeHolds } from "@/server/application/comment-intake-hol
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { IssueClosureStore } from "@/server/application/ports/issue-closure-store";
 import type {
@@ -128,6 +129,12 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly rereviewPending: "reply" | "relabel" | null;
   /**
+   * 確認待ちのレビューの項目に、実行の間に受けたラベルの付け直しが残っていて、レビューの投稿が片づくのを待っているか。
+   * 「PR のレビュー」と「レビューの投稿」の両方が入っているときだけ真である。投稿が切れていれば、付け直しは、すぐ再レビューを始める。
+   * 画面と CLI が、再レビューを待っていることを出すのに使う。MCP の入口には出さない。
+   */
+  readonly relabelKept: boolean;
+  /**
    * 完了の項目が、完了になった理由のうち、人の選びかファクトリーが決めたもの。
    * 入力待ちから「変更不要で完了にする」で完了にした項目は `no_change_needed`(状態の履歴の最後の理由で決める)。
    * 元の PR がマージされたか、マージされずに閉じられて、ファクトリーが完了にしたレビューの項目は `pr_merged` か `pr_closed`(同じく、履歴の最後の理由)。
@@ -200,6 +207,14 @@ function doneReasonOf(
     : null;
 }
 
+// 付け直しが、レビューの投稿の片づくのを待つ設定か。
+function postingOn(settings: {
+  readonly pullRequestReview: boolean;
+  readonly pullRequestReviewPosting: boolean;
+}): boolean {
+  return settings.pullRequestReview && settings.pullRequestReviewPosting;
+}
+
 export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
 
 /**
@@ -243,6 +258,8 @@ export function createGetWorkItem(deps: {
   readonly backoff: Pick<CommentIntakeBackoff, "untilMs">;
   /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。始められれば undefined。 */
   readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
+  /** 付け直しが、レビューの投稿を待つかを決める設定。 */
+  readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly clock: Clock;
 }): GetWorkItem {
   return (id) => {
@@ -330,6 +347,10 @@ export function createGetWorkItem(deps: {
       cancelReason,
       rereviewPending:
         item.status === "todo" ? (origin?.rereviewPending ?? null) : null,
+      relabelKept:
+        item.status === "reported" &&
+        origin?.relabelKept === true &&
+        postingOn(deps.settings.get()),
       doneReason,
       // 元の Issue の扱いは、変更不要で完了にした、元が Issue の項目だけが持つ。予定がなければ、人が閉じないと選んだ。
       issueClose:

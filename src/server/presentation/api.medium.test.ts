@@ -294,6 +294,7 @@ beforeEach(() => {
       conflicts: pullRequestConflicts,
       backoff: createCommentIntakeBackoff(),
       automatedIdle: () => undefined,
+      settings: createSqliteFactorySettingsRepository(db),
       clock: systemClock,
     }),
     updateWorkItem: createUpdateWorkItem({
@@ -744,6 +745,7 @@ describe("assembled API", () => {
         pullRequest: null,
         cancelReason: null,
         rereviewPending: null,
+        relabelKept: false,
         doneReason: null,
         issueClose: null,
         pullRequestConflicting: false,

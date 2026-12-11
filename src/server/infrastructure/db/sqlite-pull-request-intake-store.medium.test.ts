@@ -6,6 +6,7 @@ import type {
   PullRequestIntakeStore,
   PullRequestLocation,
 } from "@/server/application/ports/pull-request-intake-store";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import {
   type AppDatabase,
@@ -15,7 +16,20 @@ import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-review-reply-store";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { stringifyReviewReport } from "@/server/infrastructure/review-report";
 
+const REPORT: ReviewReport = {
+  outcome: "reviewed",
+  stopReason: null,
+  summary: "Done.",
+  findings: [],
+  unverified: [],
+  headSha: "a".repeat(40),
+  mode: "read_only",
+  executed: false,
+  unstructured: false,
+  truncated: false,
+};
 const LABELED_AT = new Date("2026-12-09T10:00:00.000Z");
 const LATER_LABELED_AT = new Date("2026-12-09T12:00:00.000Z");
 const HEAD = "a".repeat(40);
@@ -676,10 +690,11 @@ describe("startPendingRelabels", () => {
     state: string | null,
     reason: string | null = null,
     attempts = 1,
+    reviewReport: string | null = stringifyReviewReport(REPORT),
   ) {
     db.run(
-      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
-          VALUES ('run-1', 'item-1', 1, 'acme/blog', 'chore/afk-1', 'preparing', 0, 'succeeded', 0, 0, 0)`,
+      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd, review_report)
+          VALUES ('run-1', 'item-1', 1, 'acme/blog', 'chore/afk-1', 'preparing', 0, 'succeeded', 0, 0, 0, ${reviewReport})`,
     );
     db.run(
       sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at) VALUES ('review-1', 'run-1', 'PR_1', ${HEAD}, 'me', ${HEAD}, 'read_only', 'label', 'others', 0, ${NOW.getTime()})`,
@@ -729,6 +744,21 @@ describe("startPendingRelabels", () => {
     (_case, state, reason, attempts) => {
       keep();
       addPost(state, reason, attempts);
+
+      expect(
+        store.startPendingRelabels(LATER, { postingEnabled: true }),
+      ).toHaveLength(1);
+    },
+  );
+
+  test.each([
+    ["no report", null],
+    ["a report that cannot be read back", "{"],
+  ])(
+    "starts the re-review when the finished review has %s, since it never gets a post",
+    (_case, reviewReport) => {
+      keep();
+      addPost(null, null, 1, reviewReport);
 
       expect(
         store.startPendingRelabels(LATER, { postingEnabled: true }),
@@ -945,6 +975,36 @@ describe("findByWorkItem", () => {
       expect(store.findByWorkItem("item-1")?.rereviewPending).toBe(trigger);
     },
   );
+
+  test("says that a re-label was kept while a review ran", () => {
+    add();
+    setStatus("running");
+    relabel();
+
+    expect(store.findByWorkItem("item-1")?.relabelKept).toBe(true);
+  });
+
+  test("says that no re-label was kept", () => {
+    add();
+
+    expect(store.findByWorkItem("item-1")?.relabelKept).toBe(false);
+  });
+
+  test("says that no re-label is kept for an old item whose pull request a new item took", () => {
+    add();
+    db.run(
+      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+          VALUES ('run-1', 'item-1', 1, 'acme/blog', 'chore/afk-1', 'preparing', 0, 'succeeded', 0, 0, 0)`,
+    );
+    db.run(
+      sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at) VALUES ('review-1', 'run-1', 'PR_1', ${HEAD}, 'me', ${HEAD}, 'read_only', 'label', 'others', 0, ${NOW.getTime()})`,
+    );
+    db.run(
+      sql`UPDATE github_pull_requests SET work_item_id = NULL, relabel_pending_at = ${NOW.getTime()}`,
+    );
+
+    expect(store.findByWorkItem("item-1")?.relabelKept).toBe(false);
+  });
 
   test("says that no re-review is waiting", () => {
     add();

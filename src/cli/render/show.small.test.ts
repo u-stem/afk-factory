@@ -218,6 +218,20 @@ describe("renderDetail", () => {
     },
   );
 
+  test("tells that a reported review item keeps a re-label that waits for the post", () => {
+    const item = detail({
+      kind: "review",
+      status: "reported",
+      relabelKept: true,
+    });
+
+    const lines = show(item, [], [], PLAIN);
+
+    expect(lines[4]).toBe(
+      "            ラベルが付け直されました。レビューの投稿が片づいたら、もう一度レビューします。",
+    );
+  });
+
   test.each([
     ["pr_merged", "PR がマージされたので、完了にしました。"],
     ["pr_closed", "PR が閉じられたので、完了にしました。"],

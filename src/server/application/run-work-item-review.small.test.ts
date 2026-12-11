@@ -140,6 +140,7 @@ const LOCATION: PullRequestTarget = {
   headShaAtLabel: HEAD,
   superseded: false,
   rereviewPending: null,
+  relabelKept: false,
 };
 
 // 同じリポジトリのブランチから、ログインしているユーザー自身が出した、開いている PR。

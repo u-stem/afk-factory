@@ -125,6 +125,7 @@ const DETAIL: WorkItemDetail = {
   pullRequest: null,
   cancelReason: null,
   rereviewPending: null,
+  relabelKept: false,
   doneReason: null,
   issueClose: null,
   changeRequest: null,
@@ -218,6 +219,8 @@ const CASES: readonly Case[] = [
         "The link to the pull request that the review item came from, for the screen and afkctl; the caller reads source to tell that an item came from a pull request.",
       cancelReason:
         "Why the factory canceled the item, for the screen and afkctl; the caller reads the status of the item.",
+      relabelKept:
+        "Whether a reported review item keeps a re-label that waits for the post, for the screen and afkctl; the caller reads the status of the item.",
       rereviewPending:
         "Which re-review a waiting review item waits for, for the screen and afkctl; the caller reads the status of the item.",
       doneReason:

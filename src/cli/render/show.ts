@@ -120,7 +120,9 @@ function attributes(
   const note =
     detail.status === "in_review"
       ? undefined
-      : (rowNote(
+      : // 残してあるラベルの付け直しは、確認待ちの「結果が出ました」より先に言う。待機中は、着手できない理由が先である。
+        (rereviewPendingText(detail) ??
+        rowNote(
           {
             kind: detail.kind,
             status: detail.status,
@@ -133,8 +135,7 @@ function attributes(
           },
           env,
         ) ??
-        doneReasonText(detail) ??
-        rereviewPendingText(detail));
+        doneReasonText(detail));
   if (note !== undefined) {
     pairs.push([{ text: "" }, { text: note, paint: style.dim }]);
   }

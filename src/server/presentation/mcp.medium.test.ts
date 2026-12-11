@@ -150,6 +150,7 @@ beforeEach(async () => {
       conflicts: pullRequestConflicts,
       backoff: createCommentIntakeBackoff(),
       automatedIdle: () => undefined,
+      settings: settingsRepository,
       clock: systemClock,
     }),
     listRuns: createListRuns({

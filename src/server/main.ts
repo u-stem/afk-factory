@@ -1083,6 +1083,7 @@ const apiUseCases: ApiUseCases = {
     backoff: commentIntakeBackoff,
     conflicts: pullRequestConflicts,
     automatedIdle,
+    settings: settingsRepository,
     clock: systemClock,
   }),
   updateWorkItem: createUpdateWorkItem({
