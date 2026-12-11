@@ -2855,6 +2855,51 @@ describe("createExtensionStore().writeBundled", () => {
     ).toContain("hooks");
   });
 
+  test("refuses the instructions of a product stage", async () => {
+    const merged = mergedOf(
+      FACTORY_STAGE,
+      emptyStage({
+        stage: "product",
+        instructions: [{ name: "AGENTS.md", content: "product rules" }],
+      }),
+    );
+
+    expect(await failureMessage(writeBundled(merged))).toContain(
+      "instructions AGENTS.md of the product stage",
+    );
+  });
+
+  test("refuses an MCP server of a repository stage", async () => {
+    const merged = mergedOf(
+      FACTORY_STAGE,
+      emptyStage({
+        stage: "repository",
+        mcpServers: { db: { command: "db-mcp" } },
+      }),
+    );
+
+    expect(await failureMessage(writeBundled(merged))).toContain(
+      "mcp db of the repository stage",
+    );
+  });
+
+  test("refuses a part that a stage skipped", async () => {
+    const merged = mergedOf(
+      FACTORY_STAGE,
+      emptyStage({ stage: "product", skipped: ["not a file"] }),
+    );
+
+    expect(await failureMessage(writeBundled(merged))).toContain(
+      "skipped not a file of the product stage",
+    );
+  });
+
+  test("accepts what the factory stage alone records", async () => {
+    const merged = mergedOf(FACTORY_STAGE);
+
+    expect(await failureMessage(writeBundled(merged))).toBe("");
+  });
+
   test("writes nothing when it refuses", async () => {
     const merged = mergedOf(
       FACTORY_STAGE,

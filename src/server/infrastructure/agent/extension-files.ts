@@ -978,6 +978,7 @@ export function createExtensionStore(): ExtensionStore {
 }
 
 // 本体の同梱のファイルだけで書けるか確かめる。リポジトリから読む部品、サブエージェント、フックを持つ拡張は、元がないので書けない。
+// 記録のどの項目も、本体の段のものでなければならない。
 // 本体は、サブエージェントとフックを持たない(`copyBundledSkill` の上のコメントを参照)。
 function assertBundledOnly(merged: MergedExtensions): void {
   const foreign = [
@@ -991,6 +992,14 @@ function assertBundledOnly(merged: MergedExtensions): void {
   }
   if (merged.hooks) {
     throw new Error("Cannot write hooks without a source repository");
+  }
+  // 指示、MCP サーバー、捨てた部品の記録も、本体の段のものだけを書ける。
+  // `writeBase` は、重ねた指示と MCP サーバーを、段を問わずそのまま書くので、記録に本体以外の段があれば、書かずに断る。
+  const other = merged.record.find((entry) => entry.stage !== "factory");
+  if (other !== undefined) {
+    throw new Error(
+      `Cannot write ${other.kind} ${other.name} of the ${other.stage} stage without a source repository: only the factory stage is bundled`,
+    );
   }
 }
 
