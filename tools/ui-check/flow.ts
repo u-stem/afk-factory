@@ -793,7 +793,6 @@ async function addReviewItems(
           {
             id: fixture.id,
             number: fixture.number,
-            title: fixture.title,
             labeledAt: fixture.labeledAt,
             headSha,
             ...("authorId" in fixture ? { authorId: fixture.authorId } : {}),

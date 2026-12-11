@@ -756,25 +756,20 @@ function taskPrompt(context: RunContext): string {
     case "investigation":
       return investigationPrompt(context.item, nextNonce);
     case "review":
-      return reviewTask(context, nextNonce);
+      return reviewTask(context);
     case "implementation":
       return implementPrompt(context.item, nextNonce);
   }
 }
 
 // レビューの項目の、最初に頼む仕事の文。準備で決めた PR の番号と先頭のコミットと方式を渡す。
-function reviewTask(context: RunContext, nextNonce: () => string): string {
+function reviewTask(context: RunContext): string {
   const target = reviewTargetOf(context);
-  const { item } = context;
-  return reviewPrompt(
-    {
-      item,
-      pullRequestNumber: target.pullRequestNumber,
-      headSha: target.headSha,
-      mode: target.mode,
-    },
-    nextNonce,
-  );
+  return reviewPrompt({
+    pullRequestNumber: target.pullRequestNumber,
+    headSha: target.headSha,
+    mode: target.mode,
+  });
 }
 
 // 流れを止めた例外を、利用の上限か CI のファイルの変更の一時停止か、入力待ちか、失敗として書く。

@@ -6,7 +6,7 @@ import type { Run } from "@/shared/api-types";
 const REVIEW = summary({
   id: "0192ce07-0000-7000-8000-000000000016",
   number: 16,
-  title: "acme/blog#31 のレビュー: 検索を足す",
+  title: "acme/blog#31 のレビュー",
   kind: "review",
   status: "reported",
 });

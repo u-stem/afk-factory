@@ -33,7 +33,7 @@ import { runCommandResult } from "@/server/infrastructure/process/spawn-command"
 // ラベルの出来事には、ラベルの `updatedAt` も読む。付けた後に、ラベルの名前などを変えたかを、domain が確かめる。
 // 並びは、更新が新しい順にする。ラベルを付けると更新日時が進むので、付けたばかりの PR が先に読める。
 // PR を書いた人と、フォークかは、読まない。レビューの方式は、着手の準備で、PR を読み直して決めるため(`readPullRequest`)。
-const QUERY = `query($owner: String!, $name: String!, $label: String!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { id nameWithOwner label(name: $label) { id } pullRequests(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number url title state labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } } } } }`;
+const QUERY = `query($owner: String!, $name: String!, $label: String!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { id nameWithOwner label(name: $label) { id } pullRequests(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number url state labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } } } } }`;
 
 // PR の状態を、ID でまとめて読む。`nodes` は、引けなかったものを null で返す。状態は、`... on PullRequest` だけが持つ。
 // ID は、問い合わせの文に埋め込まず、変数に渡す。
@@ -82,7 +82,6 @@ const identitySchema = z.object({
 
 // PR の中身。ここが読めない PR は、確かめられないものとして断る。
 const detailSchema = z.object({
-  title: z.string(),
   state: stateSchema,
   labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
   timelineItems: z.object({ nodes: z.array(labeledEventSchema) }),
@@ -145,11 +144,10 @@ function toPullRequest(
   if (url.toLowerCase() !== expected.toLowerCase()) return undefined;
   const detail = detailSchema.safeParse(node);
   if (!detail.success) return { readable: false, ...identity.data };
-  const { title, state, labels, timelineItems } = detail.data;
+  const { state, labels, timelineItems } = detail.data;
   return {
     readable: true,
     ...identity.data,
-    title,
     state,
     labels: labels.nodes.map((label) => label.name),
     events: timelineItems.nodes,

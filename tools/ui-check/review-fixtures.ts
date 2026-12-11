@@ -1,7 +1,7 @@
 /**
  * レビューの見本。偽の gh に置く PR と、偽の claude が返すレビューの結果。
  *
- * 偽の claude は、項目の題で、返す結果を選ぶ(reviewOutputFor)。項目の題は、PR の場所と題から決まる(reviewTitle)。
+ * 偽の claude は、項目の題で、返す結果を選ぶ(reviewOutputFor)。項目の題は、PR の場所から決まる(reviewTitle)。
  * - findings: ログインしているユーザー自身が、同じリポジトリのブランチから出した PR。方式は「動かしてよい」で、偽の claude は、動かしてよいと答える。指摘が2件ある
  * - readOnly: ほかの人が、フォークから出した PR。方式は「読むだけ」になる。指摘がない
  *
@@ -17,14 +17,12 @@ export const REVIEW_PULL_REQUESTS = {
     repository: "acme/store-web",
     id: "PR_store_web_71",
     number: 71,
-    title: "商品の一覧に、キーワードの検索欄を足す",
     labeledAt: "2026-12-02T09:00:00.000Z",
   },
   readOnly: {
     repository: "acme/store-docs",
     id: "PR_store_docs_12",
     number: 12,
-    title: "導入の手順の、誤字を直す",
     labeledAt: "2026-12-02T09:30:00.000Z",
     authorId: "U_contributor",
     isCrossRepository: true,
@@ -36,6 +34,24 @@ export const REVIEW_ITEM_TITLES = {
   findings: reviewTitle(REVIEW_PULL_REQUESTS.findings),
   readOnly: reviewTitle(REVIEW_PULL_REQUESTS.readOnly),
 } as const;
+
+/**
+ * レビューの頼みの文が指す PR の番号から、見本の項目の題を引く。
+ *
+ * レビューの頼みの文は、項目の題を含まない。偽の claude は、PR の番号で、返す結果を選ぶ。
+ *
+ * @param number PR の番号。
+ * @returns 見本の PR の番号と一致すれば、その項目の題。ほかは null。
+ */
+export function reviewItemTitleOf(number: number): string | null {
+  for (const [key, fixture] of Object.entries(REVIEW_PULL_REQUESTS)) {
+    if (fixture.number !== number) continue;
+    return key === "findings"
+      ? REVIEW_ITEM_TITLES.findings
+      : REVIEW_ITEM_TITLES.readOnly;
+  }
+  return null;
+}
 
 /** 偽の claude が、動かしてよいかを尋ねられたときの答え。 */
 export const REVIEW_TRIAGE_ANSWER = {

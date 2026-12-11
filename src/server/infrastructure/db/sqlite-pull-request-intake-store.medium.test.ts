@@ -59,7 +59,7 @@ function pullRequest(
 function item(id = "item-1", overrides: Partial<NewWorkItem> = {}) {
   return {
     id,
-    title: "acme/blog#7 のレビュー: Add search",
+    title: "acme/blog#7 のレビュー",
     kind: "review",
     description: "",
     productId: null,

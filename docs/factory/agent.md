@@ -79,7 +79,7 @@
   - レビューの項目には、PR を読んで、直したほうがよい点を見つけるよう頼む
     - 書き換えも、コミットも、push も、させない
     - PR の題、説明、差分、会話は、渡さず、GitHub を読む道具で読ませる
-    - タイトルは、信頼しないデータとして区切って渡す
+    - タイトルは、ファクトリーが決めた文なので、渡さない
     - 読み終えた後に、コードを動かしてよいかの判断と、決まった形の報告を、別の起動で頼む
     - 頼む文の SSOT は `src/server/application/run-work-item-review-prompts.ts` である
       - 読ませる頼みは `reviewPrompt`、判断は `triagePrompt`、報告は `reviewReportPrompt` である

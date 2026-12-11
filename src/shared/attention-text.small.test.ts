@@ -184,10 +184,10 @@ describe("attentionText", () => {
         key: "a",
         kind: "review_reported",
         workItemId: "w",
-        title: "acme/blog#31 のレビュー: 検索を足す",
+        title: "acme/blog#31 のレビュー",
       },
       "レビューの結果が出ました",
-      "acme/blog#31 のレビュー: 検索を足す",
+      "acme/blog#31 のレビュー",
     ],
   ])("tells the entry (%s)", (_case, entry, title, body) => {
     expect(attentionText(entry)).toEqual({ title, body });

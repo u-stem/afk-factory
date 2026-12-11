@@ -115,7 +115,7 @@ const ITEM: WorkItem = {
   id: "item-1",
   source: "github_pull_request",
   number: 12,
-  title: "acme/blog#31 のレビュー: Add search",
+  title: "acme/blog#31 のレビュー",
   kind: "review",
   description: "",
   productId: "product-1",
@@ -892,9 +892,8 @@ describe("a review that only reads", () => {
       prompt.includes("PR #31 のレビューです"),
       prompt.includes("GitHub には何も書きません"),
       prompt.includes("この PR のコードは動かしません"),
-      prompt.includes(`<work-item-title-${NONCE}>`),
       prompt.includes(HEAD),
-    ]).toEqual([true, true, true, true, true]);
+    ]).toEqual([true, true, true, true]);
   });
 
   test("keeps only the instructions of the stages of the product and the repository", async () => {

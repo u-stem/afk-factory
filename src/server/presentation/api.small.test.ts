@@ -829,7 +829,7 @@ describe("GET /api/work-items/:id", () => {
         id,
         source: "github_pull_request",
         number: 12,
-        title: "acme/blog#31 のレビュー: Add search",
+        title: "acme/blog#31 のレビュー",
         kind: "review",
         description: "",
         productId: null,

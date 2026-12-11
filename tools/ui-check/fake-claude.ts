@@ -24,7 +24,11 @@ import {
   investigationOutputFor,
   investigationWorkText,
 } from "./investigation-fixtures";
-import { REVIEW_TRIAGE_ANSWER, reviewOutputFor } from "./review-fixtures";
+import {
+  REVIEW_TRIAGE_ANSWER,
+  reviewItemTitleOf,
+  reviewOutputFor,
+} from "./review-fixtures";
 import { AWAITING_INPUT_QUESTION, STOP_ITEMS } from "./stop-fixtures";
 
 // 値を1つ取る引数。`claude-runner.ts` の `claudeArgs` が渡すものと、`--agents`。値をいくつも取る引数は、下の `VARIADIC_FLAGS`。
@@ -369,7 +373,10 @@ export function nextSession(
     : previous?.replyExternal;
   return {
     costUsd: Math.round(((previous?.costUsd ?? 0) + cost) * 100) / 100,
-    title: previous?.title ?? workItemTitle(call.prompt),
+    title:
+      previous?.title ??
+      workItemTitle(call.prompt) ??
+      reviewTitleOf(call.prompt),
     ...(replyKinds === undefined ? {} : { replyKinds }),
     ...(replyExternal === undefined ? {} : { replyExternal }),
   };
@@ -507,11 +514,24 @@ export function isReviewTriageSchema(jsonSchema: string): boolean {
 }
 
 // サーバーのレビューの頼みの文(`run-work-item-review-prompts.ts` の `reviewPrompt`)の、最初の文。
-const REVIEW_PROMPT = /^次の作業項目は、PR #\d+ のレビューです。/;
+const REVIEW_PROMPT = /^次の作業項目は、PR #(\d+) のレビューです。/;
 
 // サーバーの、コードを動かして確かめる頼みの文(`REVIEW_EXECUTE_PROMPT`)の、最初の文。
 const REVIEW_EXECUTE_PROMPT_START =
   "コードを動かして、読んで見つけた点を確かめてください。";
+
+/**
+ * レビューの頼みの文から、見本の項目の題を取り出す。
+ *
+ * レビューの頼みの文は、PR の番号を持ち、項目の題を持たない。番号で、見本の項目を引く。
+ *
+ * @param prompt 渡されたプロンプト。
+ * @returns レビューの頼みでなければ、見本にない番号なら null。
+ */
+export function reviewTitleOf(prompt: string): string | null {
+  const number = REVIEW_PROMPT.exec(prompt)?.[1];
+  return number === undefined ? null : reviewItemTitleOf(Number(number));
+}
 
 /**
  * 渡されたプロンプトが、レビューで読むか、コードを動かして確かめる頼みかを答える。どちらも、コードを変えない。

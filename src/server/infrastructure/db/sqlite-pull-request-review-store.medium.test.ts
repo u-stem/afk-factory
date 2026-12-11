@@ -27,7 +27,7 @@ beforeEach(() => {
   createSqlitePullRequestIntakeStore(db).addItem({
     item: {
       id: "item-1",
-      title: "acme/blog#7 のレビュー: Add search",
+      title: "acme/blog#7 のレビュー",
       kind: "review",
       description: "",
       productId: null,

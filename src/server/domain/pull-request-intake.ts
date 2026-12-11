@@ -7,8 +7,6 @@ import {
   type LabelVerdict,
   newestLabeledEvent,
 } from "@/server/domain/issue-intake";
-import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
-import { TITLE_MAX_LENGTH } from "@/server/domain/work-item";
 
 /**
  * PR を作業項目にしなかった理由。`github_pull_requests.decline_reason` に、この値で書く。
@@ -58,7 +56,6 @@ export type GithubPullRequest = {
   readonly id: string;
   readonly number: number;
   readonly url: string;
-  readonly title: string;
   readonly state: PullRequestState;
   /** PR に付いているラベルの名前。 */
   readonly labels: readonly string[];
@@ -153,27 +150,14 @@ export function judgePullRequest(
 /**
  * レビューの項目のタイトルを作る。
  *
- * `owner/name#番号 のレビュー: <PR の題>` の形にする。PR の題は、見えない文字と改行を除く。
- * 長すぎるときは、PR の題を切って `…` を付ける。長さのために、PR を断らない。
- * PR の題が空なら、`owner/name#番号 のレビュー` にする。
+ * `owner/name#番号 のレビュー` の形にする。PR の題は写さない。PR の題は、PR を書いた人が決める文で、見えない文字や長さを含みうるため。
+ * 項目のタイトルを、ファクトリーが決めた文だけにすれば、エージェントへの指示や画面に、PR の文が混ざらない。
  *
- * @param pullRequest 場所と題。`repository` は、GitHub が返したリポジトリの正式な表記。
+ * @param pullRequest 場所。`repository` は、GitHub が返したリポジトリの正式な表記。
  */
 export function reviewTitle(pullRequest: {
   readonly repository: string;
   readonly number: number;
-  readonly title: string;
 }): string {
-  const head = `${pullRequest.repository}#${pullRequest.number} のレビュー`;
-  const title = stripInvisibleCharacters(pullRequest.title)
-    .replaceAll(/[\n\t]/g, " ")
-    .trim();
-  if (title === "") return head;
-  const prefix = `${head}: `;
-  // コードポイントの数は、書記素の数以上なので、コードポイントで収めれば、タイトルの上限に収まる。
-  const room = TITLE_MAX_LENGTH - Array.from(prefix).length;
-  const points = Array.from(title);
-  return points.length <= room
-    ? `${prefix}${title}`
-    : `${prefix}${points.slice(0, room - 1).join("")}…`;
+  return `${pullRequest.repository}#${pullRequest.number} のレビュー`;
 }

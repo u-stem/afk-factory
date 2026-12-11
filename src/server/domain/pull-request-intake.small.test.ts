@@ -9,7 +9,6 @@ import {
   judgePullRequestTrust,
   reviewTitle,
 } from "@/server/domain/pull-request-intake";
-import { TITLE_MAX_LENGTH } from "@/server/domain/work-item";
 
 const ME: GithubActor = { kind: "user", id: "U_me" };
 const OTHER: GithubActor = { kind: "user", id: "U_other" };
@@ -36,7 +35,6 @@ function pullRequest(
     id: "PR_1",
     number: 31,
     url: "https://github.com/acme/blog/pull/31",
-    title: "Add search",
     state: "open",
     labels: ["afk-agent"],
     events: [labeled()],
@@ -257,55 +255,9 @@ describe("judgePullRequest", () => {
 });
 
 describe("reviewTitle", () => {
-  test("puts the repository and the number before the title of the pull request", () => {
-    expect(
-      reviewTitle({ repository: "acme/blog", number: 31, title: "Add search" }),
-    ).toBe("acme/blog#31 のレビュー: Add search");
-  });
-
-  test("turns line breaks and tabs of the title into spaces and trims it", () => {
-    expect(
-      reviewTitle({
-        repository: "acme/blog",
-        number: 31,
-        title: " Add\nsearch\tnow ",
-      }),
-    ).toBe("acme/blog#31 のレビュー: Add search now");
-  });
-
-  test("removes invisible characters from the title", () => {
-    expect(
-      reviewTitle({
-        repository: "acme/blog",
-        number: 31,
-        title: "Add‮ search​",
-      }),
-    ).toBe("acme/blog#31 のレビュー: Add search");
-  });
-
-  test("drops the colon when the title is empty", () => {
-    expect(
-      reviewTitle({ repository: "acme/blog", number: 31, title: " ​ " }),
-    ).toBe("acme/blog#31 のレビュー");
-  });
-
-  test("clips a long title with an ellipsis, within the limit of a title", () => {
-    const title = reviewTitle({
-      repository: "acme/blog",
-      number: 31,
-      title: "x".repeat(TITLE_MAX_LENGTH * 2),
-    });
-
-    expect(Array.from(title)).toHaveLength(TITLE_MAX_LENGTH);
-    expect(title.endsWith("…")).toBe(true);
-  });
-
-  test("keeps a title that fills the room exactly", () => {
-    const prefix = "acme/blog#31 のレビュー: ";
-    const title = "x".repeat(TITLE_MAX_LENGTH - Array.from(prefix).length);
-
-    expect(reviewTitle({ repository: "acme/blog", number: 31, title })).toBe(
-      `${prefix}${title}`,
+  test("is the repository and the number, without the title of the pull request", () => {
+    expect(reviewTitle({ repository: "acme/blog", number: 31 })).toBe(
+      "acme/blog#31 のレビュー",
     );
   });
 });

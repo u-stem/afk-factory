@@ -4,6 +4,7 @@ import {
   isReviewPrompt,
   isReviewReportSchema,
   isReviewTriageSchema,
+  reviewTitleOf,
 } from "./fake-claude";
 import { REVIEW_ITEM_TITLES, reviewOutputFor } from "./review-fixtures";
 
@@ -22,6 +23,24 @@ describe("isReviewPrompt", () => {
 
   test("leaves the prompt of an implementation", () => {
     expect(isReviewPrompt("次の作業項目を実装してください。")).toBe(false);
+  });
+});
+
+describe("reviewTitleOf", () => {
+  test("names the item of the pull request that the prompt points at", () => {
+    expect(reviewTitleOf("次の作業項目は、PR #71 のレビューです。読む")).toBe(
+      REVIEW_ITEM_TITLES.findings,
+    );
+  });
+
+  test("has no title for a pull request that is not in the fixtures", () => {
+    expect(reviewTitleOf("次の作業項目は、PR #999 のレビューです。")).toBe(
+      null,
+    );
+  });
+
+  test("has no title for a prompt that is not a review", () => {
+    expect(reviewTitleOf("次の作業項目を実装してください。")).toBe(null);
   });
 });
 

@@ -71,7 +71,6 @@ function pullRequest(
     id,
     number: Number(id.replace(/\D/g, "")) || 1,
     url: `https://github.com/acme/blog/pull/${Number(id.replace(/\D/g, "")) || 1}`,
-    title: `Title of ${id}`,
     state: "open",
     labels: ["afk-agent"],
     events: [labeledEvent("afk-agent", at(10), ME)],
@@ -245,7 +244,7 @@ describe("a trusted pull request", () => {
     expect(items()).toEqual([
       [
         "item-1",
-        "acme/blog#31 のレビュー: Title of PR_31",
+        "acme/blog#31 のレビュー",
         "",
         "review",
         "todo",

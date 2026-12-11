@@ -109,7 +109,6 @@ function pullRequestNode(
     id,
     number,
     url: `https://github.com/acme/blog/pull/${number}`,
-    title: "Add search",
     state: "OPEN",
     labels: { nodes: [{ name: "afk-agent" }] },
     timelineItems: {
@@ -189,7 +188,6 @@ describe("readLabeledPullRequests", () => {
             id: "PR_1",
             number: 31,
             url: "https://github.com/acme/blog/pull/31",
-            title: "Add search",
             state: "open",
             labels: ["afk-agent"],
             events: [

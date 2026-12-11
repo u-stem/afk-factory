@@ -1077,7 +1077,6 @@ export function issueStatesAnswer(
 const fakePullRequestSchema = z.strictObject({
   id: z.string(),
   number: z.number().int().positive(),
-  title: z.string(),
   labeledAt: z.iso.datetime(),
   headSha: z.string(),
   state: z.enum(["OPEN", "CLOSED", "MERGED"]).optional(),
@@ -1165,7 +1164,6 @@ export function pullRequestsAnswer(
               id: pull.id,
               number: pull.number,
               url: `https://github.com/${hit.fullName}/pull/${pull.number}`,
-              title: pull.title,
               state: "OPEN",
               labels: { nodes: [{ name: label }] },
               timelineItems: {

@@ -50,7 +50,7 @@ const REVIEW_KINDS = [REVIEW_KIND];
  * 4. 読んだ PR のうち、まだ決めていない PR と、断って、その後にラベルを付け直した PR(`shouldJudgeIssue`)だけを、確かめる
  * 5. PR ごとに、付いている使うラベルを、ラベルごとに確かめ、行き先を決める(`judgePullRequest`)。足せるラベルがなければ、断った理由を記録する
  *    断った PR には、何も書かない。記録だけを残す
- * 6. 題を、`owner/name#番号 のレビュー: <PR の題>` にし(`reviewTitle`)、作業項目の決まりに合うかを、画面や MCP の入口と同じ道具で確かめる(`createWorkItemAssembler`)。説明は空にする。PR の本文は写さない
+ * 6. 題を、`owner/name#番号 のレビュー` にし(`reviewTitle`)、作業項目の決まりに合うかを、画面や MCP の入口と同じ道具で確かめる(`createWorkItemAssembler`)。説明は空にする。PR の本文は写さない
  *    決まりに合わないのは、プロダクトが消えたか、リポジトリが外れたときだけである。断らず、次の回に決め直す
  * 7. 終わっていない、PR から足した作業項目が上限(`REVIEW_OPEN_ITEM_LIMIT`)に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる
  * 8. 作業項目と記録を、1つのトランザクションで書く(`PullRequestIntakeStore.addItem`)
@@ -212,13 +212,12 @@ export function createAddGithubPullRequests(deps: {
         decline(verdict.reason, verdict.labeledAt);
         continue;
       }
-      // 作業項目の決まりは、画面や MCP の入口と同じ道具で確かめる。題は切ってあるので、合わないのは、プロダクトとリポジトリだけである。
+      // 作業項目の決まりは、画面や MCP の入口と同じ道具で確かめる。題は決まった文なので、合わないのは、プロダクトとリポジトリだけである。
       const fields = assembler.validate(
         {
           title: reviewTitle({
             repository: repository.fullName,
             number: pullRequest.number,
-            title: pullRequest.title,
           }),
           kind: REVIEW_KIND,
           description: "",
