@@ -222,6 +222,8 @@ async function judge(
       budgetUsd: READINESS_LIMITS.budgetUsd,
       timeoutMs: READINESS_LIMITS.timeoutMs,
       resumeSessionId: null,
+      // 続けない起動なので、セッションの記録は残さない。足していない項目の文を、ログインのフォルダに残さないため。
+      persistSession: false,
       jsonSchema: deps.format.jsonSchema,
       logFile: space.logFile,
       onInit: () => undefined,

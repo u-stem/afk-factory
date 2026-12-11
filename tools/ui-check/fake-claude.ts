@@ -48,7 +48,12 @@ const VALUE_FLAGS = new Set([
   "--agents",
 ]);
 
-const BOOLEAN_FLAGS = new Set(["-p", "--verbose", "--strict-mcp-config"]);
+const BOOLEAN_FLAGS = new Set([
+  "-p",
+  "--verbose",
+  "--strict-mcp-config",
+  "--no-session-persistence",
+]);
 
 // 次の `-` で始まる引数まで、値をいくつでも取る引数。値は、まねる動きに要らないので読み捨てる。
 const VARIADIC_FLAGS = new Set(["--disallowedTools"]);

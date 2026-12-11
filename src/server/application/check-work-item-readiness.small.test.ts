@@ -420,6 +420,14 @@ describe("createCheckWorkItemReadiness", () => {
       expect(() => calls.requests[0]?.onInit("s1")).not.toThrow();
     });
 
+    test("does not keep the session on disk", async () => {
+      const { check, calls } = setup();
+
+      await run(check);
+
+      expect(calls.requests[0]?.persistSession).toBe(false);
+    });
+
     test("starts a new session", async () => {
       const { check, calls } = setup();
 

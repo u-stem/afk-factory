@@ -183,6 +183,12 @@ describe("the readiness check through the real launch", () => {
     ]);
   });
 
+  test("keeps no record of the session on disk", async () => {
+    await run(fakeClaude([INIT, RESULT]));
+
+    expect(writtenArgs()).toContain("--no-session-persistence");
+  });
+
   test("starts a new session", async () => {
     await run(fakeClaude([INIT, RESULT]));
 

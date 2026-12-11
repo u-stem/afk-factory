@@ -145,6 +145,7 @@ function request(overrides: Partial<AgentRequest> = {}): AgentRequest {
     budgetUsd: 2.5,
     timeoutMs: TIMEOUT_MS,
     resumeSessionId: null,
+    persistSession: true,
     jsonSchema: null,
     logFile,
     onInit: () => {},
@@ -788,6 +789,36 @@ describe("createClaudeRunner", () => {
     );
 
     expect(writtenArgs().slice(9, 11)).toEqual(["--tools", ""]);
+  });
+
+  test("leaves the session on disk by default", async () => {
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    await runner(command).run(request());
+
+    expect(writtenArgs()).not.toContain("--no-session-persistence");
+  });
+
+  test("asks claude not to save the session when the launch is never resumed", async () => {
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    await runner(command).run(request({ persistSession: false }));
+
+    expect(writtenArgs()).toContain("--no-session-persistence");
+  });
+
+  test("puts --no-session-persistence before the prompt", async () => {
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    await runner(command).run(request({ persistSession: false }));
+
+    expect(writtenArgs().slice(-5)).toEqual([
+      "--max-budget-usd",
+      "2.5",
+      "--no-session-persistence",
+      "--",
+      "Implement #12",
+    ]);
   });
 
   test("leaves out --resume and --json-schema when not given", async () => {

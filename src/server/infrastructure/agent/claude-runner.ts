@@ -68,6 +68,7 @@ function expectedFor(request: AgentRequest): ExpectedInit {
 // 止められる道具の呼び出しがなく、構造化した出力の内部の道具を止められたり、起動と終わりのフックが動いたりするため。
 // 同じ起動には、MCP の設定も渡さない。`--tools` が絞るのは組み込みの道具だけで、MCP の道具は残るため。
 // `--strict-mcp-config` は残すので、渡さなければ、MCP サーバーは1つもつながらない。
+// 続けない起動(`persistSession` が false)には、`--no-session-persistence` を渡す。セッションの記録をディスクに残させないため。
 // プロンプトは最後に `--` の後ろに置く。値を取る引数(`--mcp-config` など)が、続く値を飲み込むため。
 function claudeArgs(command: string, request: AgentRequest): string[] {
   const ext = request.extensionDir;
@@ -100,6 +101,7 @@ function claudeArgs(command: string, request: AgentRequest): string[] {
     ...(request.resumeSessionId === null
       ? []
       : ["--resume", request.resumeSessionId]),
+    ...(request.persistSession ? [] : ["--no-session-persistence"]),
     ...(request.jsonSchema === null
       ? []
       : ["--json-schema", request.jsonSchema]),

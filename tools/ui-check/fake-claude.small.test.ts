@@ -129,6 +129,17 @@ describe("parseClaudeArgs", () => {
     expect(printCall(PRINT_ARGS)[key]).toBe(path);
   });
 
+  test("accepts the flag that keeps no session on disk", () => {
+    const args = [
+      ...PRINT_ARGS.slice(0, -2),
+      "--no-session-persistence",
+      "--",
+      "prompt",
+    ];
+
+    expect(printCall(args).prompt).toBe("prompt");
+  });
+
   test("takes everything after the separator as the prompt", () => {
     expect(printCall([...PRINT_ARGS, "more"]).prompt).toBe("do the work more");
   });
