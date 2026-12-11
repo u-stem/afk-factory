@@ -807,6 +807,14 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
           trigger: row.trigger,
           followsHeadSha: sequence[index - 1]?.headSha ?? null,
           replyStreak: replyStreak(triggers),
+          lineComments:
+            row.post === null
+              ? 0
+              : db
+                  .select({ id: pullRequestReviewComments.githubNodeId })
+                  .from(pullRequestReviewComments)
+                  .where(eq(pullRequestReviewComments.postId, row.post.id))
+                  .all().length,
           post: row.post === null ? null : toPost(row.post),
           mode,
           reads: {

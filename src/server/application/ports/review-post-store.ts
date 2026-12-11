@@ -50,6 +50,7 @@ export type PostableReview = {
  * `mode` と `reads` は、実行のときの方式と、読んだ場所の確かめ。読むだけの実行を、GitHub に書いてよいかの関所が読む。
  * `trigger` は、実行を始めたきっかけ。`followsHeadSha` は、同じ PR の1つ前のレビューがレビューした先頭のコミットで、前のレビューがなければ null。
  * `replyStreak` は、この実行までに続いている、返信を受けて自動で始めた再レビューの数(`replyStreak`)。この実行が `reply` でなければ 0。
+ * `lineComments` は、投稿が GitHub に書いた行のコメントの数。返信が再レビューを始めるのは、行のコメントの下だけなので、画面が、自動の再レビューの回数を言うかを決めるのに使う。
  */
 export type ReviewPostView = {
   readonly post: ReviewPost | null;
@@ -58,6 +59,7 @@ export type ReviewPostView = {
   readonly trigger: ReviewTrigger;
   readonly followsHeadSha: string | null;
   readonly replyStreak: number;
+  readonly lineComments: number;
 };
 
 /** `begin` に渡す、書く対象。 */

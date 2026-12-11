@@ -51,6 +51,7 @@ const POSTED: NonNullable<Run["reviewPost"]> = {
   followsHeadSha: null,
   rereviewsLeft: 3,
   rereviewLimit: 3,
+  lineComments: 2,
   readsCheck: "confined",
   readCount: 4,
   post: {

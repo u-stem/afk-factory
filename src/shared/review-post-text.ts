@@ -202,7 +202,9 @@ export function reviewReadsText(view: ReviewPostView): string | null {
  *
  * 最初のレビュー(`label`)は、再レビューではないので、null を返す。
  * ラベルの付け直しを受けた再レビューは、そのことと、前のレビューの版を伝える。
- * 返信を受けた再レビューは、そのことと、前のレビューの版と、自動の再レビューをあと何回行えるか(上限に達していれば、そのこと)を伝える。
+ * 返信を受けた再レビューは、そのことと、前のレビューの版を伝える。
+ * 投稿に行のコメントがあれば、自動の再レビューをあと何回行えるか(上限に達していれば、そのこと)と、返信が再レビューを始めるのは行のコメントの下だけであることを伝える。
+ * 返信が再レビューを始めるのは、ファクトリーが書いた行のコメントの下の返信だけなので、行のコメントがない投稿には、回数を言わない。送った投稿に行のコメントがないときは、返信では始まらないことを伝える。
  * 文は、ファクトリーが決める。返信の本文も、書いた人も含まない。
  *
  * @param view 実行の、投稿の状態。
@@ -220,8 +222,21 @@ export function rereviewFacts(view: ReviewPostView): readonly string[] | null {
   return [
     "指摘への返信を受けて、自動でもう一度レビューしました。",
     ...follows,
-    view.rereviewsLeft > 0
-      ? `自動の再レビューは、あと ${view.rereviewsLeft} 回までです。`
-      : `自動の再レビューは、上限の ${view.rereviewLimit} 回に達しました。ラベルを付け直すと、また自動で始まります。`,
+    ...replyRule(view),
   ];
+}
+
+// 返信が再レビューを始める決まりの文。行のコメントがあるときだけ、回数を言う。
+function replyRule(view: ReviewPostView): readonly string[] {
+  if (view.lineComments > 0) {
+    return [
+      view.rereviewsLeft > 0
+        ? `自動の再レビューは、あと ${view.rereviewsLeft} 回までです。`
+        : `自動の再レビューは、上限の ${view.rereviewLimit} 回に達しました。ラベルを付け直すと、また自動で始まります。`,
+      "再レビューが始まるのは、ファクトリーの行のコメントへの返信だけです。",
+    ];
+  }
+  return view.post?.state === "posted"
+    ? ["この投稿には行のコメントがないので、返信では再レビューが始まりません。"]
+    : [];
 }

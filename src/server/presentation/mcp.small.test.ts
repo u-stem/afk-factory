@@ -1536,6 +1536,7 @@ describe("tools/call: results", () => {
               trigger: "label",
               followsHeadSha: null,
               replyStreak: 0,
+              lineComments: 0,
             },
           },
         ],

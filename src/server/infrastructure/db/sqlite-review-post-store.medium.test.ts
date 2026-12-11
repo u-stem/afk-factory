@@ -830,6 +830,7 @@ describe("listByWorkItem", () => {
             trigger: "label",
             followsHeadSha: null,
             replyStreak: 0,
+            lineComments: 0,
             reads: {
               started: 0,
               audited: 0,
@@ -1344,6 +1345,37 @@ describe("settle for a draft of the factory", () => {
     );
 
     expect(postRow()?.[1]).toBe("factory_draft");
+  });
+});
+
+describe("listByWorkItem and the line comments", () => {
+  function postWith(comments: readonly string[]) {
+    addReview();
+    store.begin(target(), NOW);
+    store.complete(
+      "post-1",
+      { draft: false, reason: null, reviewId: 1, nodeId: "PRR_1", url: null },
+      NOW,
+    );
+    store.recordComments("post-1", comments);
+  }
+
+  test("counts the line comments that were written with the review", () => {
+    postWith(["PRRC_1", "PRRC_2"]);
+
+    expect(store.listByWorkItem("item-1").get("run-1")?.lineComments).toBe(2);
+  });
+
+  test("says no line comments for a review that wrote only the body", () => {
+    postWith([]);
+
+    expect(store.listByWorkItem("item-1").get("run-1")?.lineComments).toBe(0);
+  });
+
+  test("says no line comments for a review that has no post", () => {
+    addReview();
+
+    expect(store.listByWorkItem("item-1").get("run-1")?.lineComments).toBe(0);
   });
 });
 

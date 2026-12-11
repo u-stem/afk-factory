@@ -4372,7 +4372,7 @@ describe("GET /api/work-items/:id/runs", () => {
     async function reviewPostOf(
       reviewPost: Omit<
         NonNullable<ListedRun["reviewPost"]>,
-        "trigger" | "followsHeadSha" | "replyStreak"
+        "trigger" | "followsHeadSha" | "replyStreak" | "lineComments"
       > &
         Partial<NonNullable<ListedRun["reviewPost"]>>,
     ): Promise<unknown> {
@@ -4384,6 +4384,7 @@ describe("GET /api/work-items/:id/runs", () => {
               trigger: "label",
               followsHeadSha: null,
               replyStreak: 0,
+              lineComments: 0,
               ...reviewPost,
             },
           },
@@ -4449,6 +4450,7 @@ describe("GET /api/work-items/:id/runs", () => {
         trigger: "reply",
         followsHeadSha: "c".repeat(40),
         replyStreak: 2,
+        lineComments: 4,
       });
 
       expect(body).toMatchObject({
@@ -4459,6 +4461,7 @@ describe("GET /api/work-items/:id/runs", () => {
               followsHeadSha: "c".repeat(40),
               rereviewsLeft: 1,
               rereviewLimit: 3,
+              lineComments: 4,
             },
           },
         ],
@@ -4474,6 +4477,7 @@ describe("GET /api/work-items/:id/runs", () => {
         draftUnwatched: false,
         trigger: "reply",
         replyStreak: 3,
+        lineComments: 0,
       });
 
       expect(body).toMatchObject({

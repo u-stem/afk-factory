@@ -362,6 +362,7 @@ describe("createListRuns", () => {
       trigger: "label",
       followsHeadSha: null,
       replyStreak: 0,
+      lineComments: 0,
       mode: "read_only",
       reads: {
         started: 1,
