@@ -367,7 +367,7 @@ describe("the line that closes the Issue", () => {
     await world.run();
 
     expect(world.created[0]?.body).toStartWith(
-      "Added search.\n\nCloses `#27`\n\nCloses #27\n\n<details>",
+      "Added search.\n\n`Closes` #27\n\nCloses #27\n\n<details>",
     );
   });
 
@@ -377,7 +377,7 @@ describe("the line that closes the Issue", () => {
     await world.run();
 
     expect(world.created[0]?.body).toStartWith(
-      "Added search.\n\nfixes `#27`\n\nCloses #27\n\n<details>",
+      "Added search.\n\n`fixes` #27\n\nCloses #27\n\n<details>",
     );
   });
 
@@ -412,16 +412,16 @@ describe("the closing words of the agent", () => {
     await world.run();
 
     expect(world.created[0]?.body).toStartWith(
-      "Added search.\n\nFixes `#12`, closes `acme/api#3`\n\n<details>",
+      "Added search.\n\n`Fixes` #12, `closes` acme/api#3\n\n<details>",
     );
   });
 
-  test("are neutralised in the title of the pull request", async () => {
+  test("are left in the title of the pull request, which GitHub does not read", async () => {
     const world = setUp({ title: "fix: login (closes #12)" });
 
     await world.run();
 
-    expect(world.created[0]?.title).toBe("fix: login (closes `#12`)");
+    expect(world.created[0]?.title).toBe("fix: login (closes #12)");
   });
 
   test("are neutralised for an Issue of another repository", async () => {
@@ -439,7 +439,7 @@ describe("the closing words of the agent", () => {
     await world.run();
 
     expect(world.created[0]?.body).toStartWith(
-      "Closes `acme/news#3`\n\n<details>",
+      "`Closes` acme/news#3\n\n<details>",
     );
   });
 

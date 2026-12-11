@@ -31,7 +31,7 @@ import {
 } from "@/server/domain/ci-files";
 import {
   closingSections,
-  neutraliseClosingReferences,
+  neutraliseClosingKeywords,
 } from "@/server/domain/closing-reference";
 import { holdsWorkflowChanges } from "@/server/domain/config-rules";
 import { codeSpan } from "@/server/domain/markdown-code";
@@ -55,7 +55,7 @@ const REPOSITORY_TEMPLATES = [
  *
  * 本文の末尾には、ファクトリーの記録の折りたたみを1つだけ足す。
  * その前に、エージェントが閉じずに残したコメントと折りたたみを閉じる。記録が隠れないようにするため。
- * エージェントが書いた題と本文は、PR を作る前に、閉じる語に続く参照を包んで、閉じる力を外す(`neutraliseClosingReferences`)。走査の後に行う。
+ * エージェントが書いた本文は、PR を作る前に、参照が続く閉じる語を包んで、閉じる力を外す(`neutraliseClosingKeywords`)。走査の後に行う。題は、GitHub が閉じる語を読まないので、変えない。
  * Issue から足した項目の PR が、元の Issue と同じリポジトリのときは、包んだ後の本文に、記録の前に、Issue を閉じる行を1つ足す(`closingSections`)。エージェントには書かせない。
  * この行が、PR の題と本文で閉じる参照のただ1つになる。違うリポジトリの Issue には、足さない。
  * 使う PR(前の流れが作った PR)の本文は、閉じる行に触れない。記録を書き換えても、行は1つのまま残る。
@@ -245,7 +245,7 @@ export async function ensureVerifiedBranch(
 }
 
 // 本文の後に足す、Issue を閉じる行。Issue から足した項目でなければ、足さない。
-// 本文は、足す前に閉じる参照を包んである(`newTarget`)ので、この行が、閉じる参照のただ1つになる。
+// 本文は、足す前に閉じる語を包んである(`newTarget`)ので、この行が、閉じる参照のただ1つになる。
 function closingOf(context: RunContext): string[] {
   const target = closingTarget(
     context.deps,
@@ -361,8 +361,9 @@ export async function checkBeforePush(
 }
 
 // 向き先を先に読む。読めずに失敗する実行に、本文を書かせる費用を払わないため。
-// 書かせた文は、PR を作る前に走査し、走査を通った後に、閉じる語に続く参照を包む(`neutraliseClosingReferences`)。
-// 包むのは、題と本文の全体。初期設定の PR のように、ファクトリーが足した節も含むが、節に閉じる参照はない。
+// 書かせた文は、PR を作る前に走査し、走査を通った後に、本文の閉じる語を包む(`neutraliseClosingKeywords`)。
+// 題は変えない。GitHub は、題の閉じる語を読まない(測ってある)。
+// 包むのは、本文の全体。初期設定の PR のように、ファクトリーが足した節も含むが、節に閉じる語はない。
 async function newTarget(
   context: RunContext,
   writeText: () => Promise<PrText>,
@@ -373,10 +374,7 @@ async function newTarget(
   return {
     kind: "new",
     base,
-    text: {
-      title: neutraliseClosingReferences(text.title),
-      body: neutraliseClosingReferences(text.body),
-    },
+    text: { title: text.title, body: neutraliseClosingKeywords(text.body) },
   };
 }
 
