@@ -1,4 +1,9 @@
-import { type CommandSpec, type ParsedArgs, takeOne } from "@/cli/command";
+import {
+  type CommandSpec,
+  flagOption,
+  type ParsedArgs,
+  takeOne,
+} from "@/cli/command";
 import { itemNotFound } from "@/cli/commands/shared";
 import { type Context, println } from "@/cli/context";
 import { failure } from "@/cli/errors";
@@ -29,7 +34,13 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       "補足は受け取り済みです。実行の枠が空くと、続きを始めます。",
     );
   }
-  const result = await context.api.completeNoChange(item.id, request.id);
+  // 元が Issue の項目は、既定で元の Issue も閉じる。`--keep-issue` で閉じない。
+  const closeIssue = detail.issue !== null && !flagOption(args, "keep-issue");
+  const result = await context.api.completeNoChange(
+    item.id,
+    request.id,
+    closeIssue,
+  );
   switch (result.kind) {
     case "not_found":
       throw itemNotFound();
@@ -39,7 +50,11 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         conflictHint(result.reason, item.number, detail.status),
       );
     case "ok":
-      println(context, `${nameOf(item)}を、変更不要で完了にしました。`);
+      println(
+        context,
+        `${nameOf(item)}を、変更不要で完了にしました。` +
+          (closeIssue ? "元の Issue も閉じます。" : ""),
+      );
   }
 }
 
@@ -65,11 +80,20 @@ export const completeNoChangeCommand: CommandSpec = {
   group: "状態を変える",
   summary: "入力待ちの項目を、変更不要で完了にする",
   positionals: [{ name: "項目", candidates: "awaiting-input-item" }],
-  options: {},
+  options: {
+    "keep-issue": {
+      type: "boolean",
+      description: "元の Issue を閉じない（既定は、元が Issue なら閉じる）",
+    },
+  },
   examples: [
     [
       "afkctl complete-no-change 16",
       "エージェントが、すでに解消済みと結論して止まった項目を、完了にする",
+    ],
+    [
+      "afkctl complete-no-change 16 --keep-issue",
+      "元の Issue は、開いたままにする",
     ],
   ],
   run,

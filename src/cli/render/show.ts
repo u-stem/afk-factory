@@ -314,6 +314,7 @@ function factPairs(
 function inputRequestTail(
   request: NonNullable<Detail["inputRequest"]>,
   number: number,
+  fromIssue: boolean,
   env: RenderEnv,
 ): string[] {
   const { style } = env;
@@ -334,12 +335,19 @@ function inputRequestTail(
   ];
   if (request.answeredAt === null) {
     // 手つかずで止まったときだけ、変更不要で完了にする道を添える。
+    // 元が Issue なら、既定で Issue も閉じることと、閉じない道を言う。
     return [
       ...head,
       "",
       `  続けるには: afkctl continue ${number}`,
       ...(request.completable
         ? [`  変更不要で完了にするには: afkctl complete-no-change ${number}`]
+        : []),
+      ...(request.completable && fromIssue
+        ? [
+            "  元の Issue も閉じます。閉じないときは: " +
+              `afkctl complete-no-change ${number} --keep-issue`,
+          ]
         : []),
     ];
   }
@@ -374,7 +382,7 @@ function inputRequestLines(detail: Detail, env: RenderEnv): string[] {
       ),
       "  ",
     ),
-    ...inputRequestTail(request, detail.number, env),
+    ...inputRequestTail(request, detail.number, detail.issue !== null, env),
     "",
   ];
 }

@@ -197,10 +197,11 @@ export type AfkApi = {
     inputRequestId: string,
     note: string,
   ) => Promise<ContinueResult>;
-  /** 手つかずで止まった入力待ちの項目を、変更不要で完了にする。人が見た止まりの ID は必須。 */
+  /** 手つかずで止まった入力待ちの項目を、変更不要で完了にする。人が見た止まりの ID は必須。`closeIssue` は、元の Issue も閉じるか。 */
   readonly completeNoChange: (
     id: string,
     inputRequestId: string,
+    closeIssue: boolean,
   ) => Promise<CompleteNoChangeResult>;
   /** 並んでいる修正依頼を取り下げる。 */
   readonly withdrawChangeRequest: (id: string) => Promise<WithdrawResult>;
@@ -609,11 +610,11 @@ export function createClient(
       }
       throw unexpected(status, base);
     },
-    async completeNoChange(id, inputRequestId) {
+    async completeNoChange(id, inputRequestId, closeIssue) {
       const response = await send(
         (options) =>
           items[":id"]["complete-no-change"].$post(
-            { param: { id }, json: { inputRequestId } },
+            { param: { id }, json: { inputRequestId, closeIssue } },
             options,
           ),
         timeouts.write,

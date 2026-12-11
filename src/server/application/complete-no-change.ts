@@ -20,7 +20,11 @@ type CompleteNoChangeResult =
 
 export type CompleteNoChange = (
   id: string,
-  input: { readonly inputRequestId: string },
+  input: {
+    readonly inputRequestId: string;
+    /** 元の Issue も閉じるか。人が選ぶ。元が Issue でない項目では、予定を足さない。 */
+    readonly closeIssue: boolean;
+  },
 ) => Promise<CompleteNoChangeResult>;
 
 const NOT_FOUND = { ok: false, reason: "not_found" } as const;
@@ -40,10 +44,12 @@ const NOT_COMPLETABLE = { ok: false, reason: "not_completable" } as const;
  * 作業のフォルダを読んで待つ間に、中止、やり直し、「続ける」が入りうる。待った後に、項目と止まりを読み直してから書く(`continue-work-item.ts` と同じ形)。
  * 読み直しから書き込みまで、await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
  * 書き込みは1つのトランザクションで、状態、履歴、止まりを閉じること、並んでいる修正依頼の取り下げ、作業のフォルダの片付けの予定を書く。
+ * 人が「元の Issue も閉じる」を選んだとき(`closeIssue`)は、元の Issue を閉じる予定も、同じトランザクションで書く。GitHub には、ここでは書かない。背景の回が行う(`close-issues.ts`)。
+ * 書いた後に、閉じる回を、次の間隔を待たずに流させる(`onMayClose`)。
  * 手つかずなので、片付けはすぐ予定する。実行は、失敗のまま残す。
  * 履歴の行は、人(`human`)が理由 `no_change_needed` で移したものとして残す。
  *
- * @param deps 作業項目、実行、止まりの保存先、git の ports、実行の場所の置き場、時刻の ports。
+ * @param deps 作業項目、実行、止まりの保存先、git の ports、実行の場所の置き場、時刻の ports、閉じる回を流させる関数。
  * @returns 項目がなければ `not_found` を、完了にしてよい状態でなければ `not_completable` を、見せた止まりが今の止まりと違えば `input_request_changed` を、作業のフォルダに変更が残っていれば `work_changed` を、完了にしたら成功を返す関数。
  */
 export function createCompleteNoChange(deps: {
@@ -57,6 +63,7 @@ export function createCompleteNoChange(deps: {
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
   readonly clock: Clock;
+  readonly onMayClose: () => void;
 }): CompleteNoChange {
   // 項目と開いた止まりを読み、完了にしてよいかを決める。よければ、開いた止まりを返す。
   function judged(id: string, requestId: string) {
@@ -115,6 +122,7 @@ export function createCompleteNoChange(deps: {
       // 止まりは、続きを始めずに閉じる。次の止まりと区別するため。
       inputRequests: "close",
       withdrawRequests: true,
+      closeIssue: input.closeIssue,
       // 手つかずで、残す作業がない。作業のフォルダとブランチは、すぐ片付ける。
       cleanup: {
         kind: "schedule",
@@ -127,6 +135,8 @@ export function createCompleteNoChange(deps: {
         },
       },
     });
-    return finished ? { ok: true } : NOT_COMPLETABLE;
+    if (!finished) return NOT_COMPLETABLE;
+    if (input.closeIssue) deps.onMayClose();
+    return { ok: true };
   };
 }

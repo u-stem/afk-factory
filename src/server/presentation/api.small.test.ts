@@ -738,6 +738,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -773,6 +774,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -805,6 +807,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         doneReason: null,
+        issueClose: null,
         issue: {
           repository: "acme/blog",
           number: 7,
@@ -855,6 +858,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: {
           repository: "acme/blog",
@@ -907,6 +911,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequest: null,
         cancelReason: "issue_closed",
         doneReason: null,
+        issueClose: null,
         inputRequest: null,
         changeRequest: null,
         status: "canceled",
@@ -945,6 +950,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -988,6 +994,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -1031,6 +1038,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequest: null,
         cancelReason: null,
         doneReason: null,
+        issueClose: null,
         changeRequest: null,
       }),
     });
@@ -1068,6 +1076,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -1107,6 +1116,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -1155,6 +1165,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -1209,6 +1220,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -5438,7 +5450,10 @@ describe("GET /api/work-items/:id/runs/:runId/ci-files/content", () => {
 describe("POST /api/work-items/:id/complete-no-change", () => {
   const PATH = `/api/work-items/${ID}/complete-no-change`;
   const REQUEST_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03e";
-  const BODY = JSON.stringify({ inputRequestId: REQUEST_ID });
+  const BODY = JSON.stringify({
+    inputRequestId: REQUEST_ID,
+    closeIssue: false,
+  });
 
   test("returns 204 after it completes the item", async () => {
     expect(await statusOf(fakeUseCases(), PATH, post(BODY))).toBe(204);
@@ -5455,7 +5470,27 @@ describe("POST /api/work-items/:id/complete-no-change", () => {
 
     await statusOf(useCases, PATH, post(BODY));
 
-    expect(calls).toEqual([[ID, { inputRequestId: REQUEST_ID }]]);
+    expect(calls).toEqual([
+      [ID, { inputRequestId: REQUEST_ID, closeIssue: false }],
+    ]);
+  });
+
+  test("passes the choice to close the Issue to the use case", async () => {
+    const calls: unknown[] = [];
+    const useCases = fakeUseCases({
+      completeNoChange: async (_id, input) => {
+        calls.push(input);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      PATH,
+      post(JSON.stringify({ inputRequestId: REQUEST_ID, closeIssue: true })),
+    );
+
+    expect(calls).toEqual([{ inputRequestId: REQUEST_ID, closeIssue: true }]);
   });
 
   test("returns 404 for an unknown item", async () => {
@@ -5488,9 +5523,24 @@ describe("POST /api/work-items/:id/complete-no-change", () => {
     ["no keys", "{}"],
     [
       "a stop that is not an id",
-      JSON.stringify({ inputRequestId: "request-1" }),
+      JSON.stringify({ inputRequestId: "request-1", closeIssue: false }),
     ],
-    ["an extra key", JSON.stringify({ inputRequestId: REQUEST_ID, note: "x" })],
+    [
+      "no choice to close the Issue",
+      JSON.stringify({ inputRequestId: REQUEST_ID }),
+    ],
+    [
+      "a choice that is not a boolean",
+      JSON.stringify({ inputRequestId: REQUEST_ID, closeIssue: "yes" }),
+    ],
+    [
+      "an extra key",
+      JSON.stringify({
+        inputRequestId: REQUEST_ID,
+        closeIssue: false,
+        note: "x",
+      }),
+    ],
   ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
     expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
   });
@@ -5842,6 +5892,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: {
@@ -5926,6 +5977,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         doneReason: null,
+        issueClose: null,
         issue: null,
         pullRequest: null,
         changeRequest: {

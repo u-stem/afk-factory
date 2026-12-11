@@ -7,6 +7,7 @@ import {
   changeRequestEntries,
   changeRequests,
   githubComments,
+  githubIssueClosures,
   githubIssueNotices,
   githubIssues,
   githubPosts,
@@ -198,6 +199,14 @@ describe("schema", () => {
     ).toEqual(["github_issues"]);
   });
 
+  test("refers to the Issue records from the plans to close them", () => {
+    const { foreignKeys } = getTableConfig(githubIssueClosures);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["github_issues"]);
+  });
+
   test("identifies a notice that was told by the Issue and the reason", () => {
     const { primaryKeys } = getTableConfig(githubIssueNotices);
 
@@ -223,6 +232,7 @@ describe("schema", () => {
     ["github_comments", githubComments, [undefined]],
     ["github_posts", githubPosts, [undefined, undefined]],
     ["github_issue_notices", githubIssueNotices, [undefined]],
+    ["github_issue_closures", githubIssueClosures, [undefined]],
     ["github_pull_requests", githubPullRequests, [undefined]],
     ["pull_request_reviews", pullRequestReviews, [undefined, undefined]],
     ["input_requests", inputRequests, [undefined, undefined, undefined]],

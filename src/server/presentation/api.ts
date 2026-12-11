@@ -278,7 +278,11 @@ const continueBody = z.strictObject({
 });
 
 // 「変更不要で完了にする」の本文。画面が見せた止まりの ID は必須で、今の止まりと違えば、サーバーは断る。余計な項目を持つ本文は断る。
-const completeNoChangeBody = z.strictObject({ inputRequestId: entityId });
+// `closeIssue` は、元の Issue も閉じるか。必須の真偽である。元が Issue でない項目に真が来ても、閉じる予定を足さず、完了にするだけである(閉じる元がないため)。
+const completeNoChangeBody = z.strictObject({
+  inputRequestId: entityId,
+  closeIssue: z.boolean(),
+});
 
 // 実行の値を変える本文。今変えられるのは、PR を閉じた理由だけである。値は domain の一覧から作る。余計な項目を持つ本文は断る。
 const runChangeBody = z.strictObject({ closeReason: z.enum(CLOSE_REASONS) });
@@ -585,6 +589,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     cancelReason: item.cancelReason,
     // 完了の項目の、人の選びが決めた理由(`no_change_needed`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
     doneReason: item.doneReason,
+    // 変更不要で完了にした項目の、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でない項目と、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。
+    issueClose: item.issueClose,
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null

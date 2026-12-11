@@ -26,6 +26,7 @@ import { createCheckWorkItemReadiness } from "@/server/application/check-work-it
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createClearProductExtension } from "@/server/application/clear-product-extension";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
+import { createCloseIssues } from "@/server/application/close-issues";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createCompleteNoChange } from "@/server/application/complete-no-change";
@@ -130,6 +131,7 @@ import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
+import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -388,6 +390,8 @@ const commentIntakeStore = createSqliteCommentIntakeStore(db);
 const issueIntakeStore = createSqliteIssueIntakeStore(db, (message) => {
   console.log(message);
 });
+// 変更不要で完了にした項目の、元の Issue を閉じる予定の保存先。閉じる回と、作業項目の詳細(完了の理由の2文目)が使う。
+const issueClosureStore = createSqliteIssueClosureStore(db);
 // PR の扱いの保存先。レビューの項目を足す回と、作業項目の詳細(元の PR のリンク)が使う。
 const pullRequestIntakeStore = createSqlitePullRequestIntakeStore(db);
 // レビューの実行ごとの記録の保存先。レビューの準備が、PR の先頭と方式を書く。
@@ -487,7 +491,8 @@ let stopped = false;
 function startSoon() {
   if (!stopped) watchStart();
 }
-// Issue からの追加を、次の間隔を待たずに流す。設定を入れたとき、ラベルが変わったとき、リポジトリを登録したときに呼ぶ。
+// Issue からの追加を、次の間隔を待たずに流す。設定を入れたとき、ラベルが変わったとき、リポジトリを登録したとき、
+// 元の Issue も閉じる選びで、項目を変更不要で完了にしたときに呼ぶ(閉じる段が、同じ回の中にあるため)。
 // 前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。同時には走らず、頼みも読み落とさない。
 // 流している回は、頼みより前の状態を読んでいるかもしれないため。
 function issueIntakeSoon() {
@@ -835,6 +840,19 @@ const postIssueNotices = createPostIssueNotices({
     console.error("Error in the Issue notices:", error);
   },
 });
+// 変更不要で完了にした項目の、元の Issue を閉じる。人が選んだ予定だけを行うので、設定の「Issue からの追加」が切れていても動く。Issue にコメントを書く回の後に流す。
+const closeIssues = createCloseIssues({
+  store: issueClosureStore,
+  github: githubIssues,
+  clock: systemClock,
+  pause: (ms) => Bun.sleep(ms),
+  log: (message) => {
+    console.log(message);
+  },
+  onError: (error) => {
+    console.error("Error in closing the Issues:", error);
+  },
+});
 // OS のユーザー名。返信の本文に、パスの部分として出してはいけない名前である。分からなければ空文字にして、確かめを掛けない。
 function osUserName(): string {
   try {
@@ -964,6 +982,7 @@ const apiUseCases: ApiUseCases = {
     products: productRepository,
     runs: runRepository,
     inputRequests: inputRequestRepository,
+    closures: issueClosureStore,
     changeRequests: changeRequestRepository,
     issues: issueIntakeStore,
     pullRequests: pullRequestIntakeStore,
@@ -1151,6 +1170,7 @@ const apiUseCases: ApiUseCases = {
     git,
     dirs,
     clock: systemClock,
+    onMayClose: issueIntakeSoon,
   }),
   holdWorkItem: createHoldWorkItem({
     workItems: repository,
@@ -1453,12 +1473,17 @@ const watchComments = createWatcher("receive the GitHub comments", () =>
 // 間隔ごとの回(`tick`)は、前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
 // すぐの頼み(`request`)は、前の回の直後に1回だけ流す(`issueIntakeSoon`)。
 // 足すのは、1つの Issue に1回までにする。重なった回があっても、保存先の `addItem` が、同じ Issue から作業項目を2つ作らない。
-// 足した後に、閉じられた Issue の項目の中止と、Issue へのコメントを、同じ見張りの中で、続けて流す。
+// 足した後に、閉じられた Issue の項目の中止と、Issue へのコメントと、変更不要で完了にした項目の Issue を閉じることを、同じ見張りの中で、続けて流す。
 // 段ごとに例外を受ける。ある段の失敗が、ほかの段を止めない(`createIntakeRound`)。
 const issueIntakeWatcher = createRequestableWatcher(
   "add the GitHub Issues",
   createIntakeRound({
-    steps: [addGithubIssues, cancelClosedIssueItems, postIssueNotices],
+    steps: [
+      addGithubIssues,
+      cancelClosedIssueItems,
+      postIssueNotices,
+      closeIssues,
+    ],
     isStopped: () => stopped,
     onError: (error) => {
       console.error("Error in a step of the Issue intake:", error);

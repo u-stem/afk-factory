@@ -37,6 +37,7 @@ import {
   changeRequests,
   counters,
   githubComments,
+  githubIssueClosures,
   githubIssues,
   githubPosts,
   githubPullRequests,
@@ -188,6 +189,20 @@ function recordStatusChange(
         ),
       )
       .run();
+  }
+  // 元の Issue を閉じる予定を足す。元が Issue でない項目は、Issue の行を持たないので、何も足さない。同じ Issue の予定は、1つまでである。
+  if (change.closeIssue === true) {
+    const issue = tx
+      .select({ id: githubIssues.githubNodeId })
+      .from(githubIssues)
+      .where(eq(githubIssues.workItemId, id))
+      .get();
+    if (issue !== undefined) {
+      tx.insert(githubIssueClosures)
+        .values({ githubNodeId: issue.id, requestedAt: change.at })
+        .onConflictDoNothing()
+        .run();
+    }
   }
   tx.insert(workItemStatusChanges)
     .values({

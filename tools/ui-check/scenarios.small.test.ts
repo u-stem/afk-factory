@@ -28,6 +28,8 @@ import {
   INVESTIGATION_RUNS_PATH,
   ISSUE_CLOSED_RUNS_PATH,
   ISSUE_ITEM_PATH,
+  ISSUE_NO_CHANGE_DONE_RUNS_PATH,
+  ISSUE_UNCHANGED_STOP_RUNS_PATH,
   ISSUE_UNDECIDED_ITEM_PATH,
   MCP_ITEM_PATH,
   NO_CHANGE_DONE_RUNS_PATH,
@@ -91,13 +93,15 @@ const IDS = {
   awaitingInputItem: "0190-awaiting-input",
   unchangedStopItem: "0190-unchanged-stop",
   noChangeDoneItem: "0190-no-change-done",
+  issueUnchangedStopItem: "0190-issue-unchanged-stop",
+  issueNoChangeDoneItem: "0190-issue-no-change-done",
   reviewResultItem: "0190-review-result",
   reviewReadOnlyItem: "0190-review-read-only",
 };
 
 describe("buildScenarios", () => {
-  test("takes 332 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(332);
+  test("takes 340 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(340);
   });
 
   test("never takes the same shot twice", () => {
@@ -170,6 +174,8 @@ describe("buildScenarios", () => {
     AWAITING_INPUT_RUNS_PATH,
     UNCHANGED_STOP_RUNS_PATH,
     NO_CHANGE_DONE_RUNS_PATH,
+    ISSUE_UNCHANGED_STOP_RUNS_PATH,
+    ISSUE_NO_CHANGE_DONE_RUNS_PATH,
     MCP_ITEM_PATH,
     ISSUE_ITEM_PATH,
     ISSUE_UNDECIDED_ITEM_PATH,
@@ -336,7 +342,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(318);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(326);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -394,6 +400,8 @@ describe("resolvePath", () => {
     [REVIEW_READ_ONLY_RESULT_PATH, "/items/0190-review-read-only/result"],
     [AWAITING_INPUT_RUNS_PATH, "/items/0190-awaiting-input/runs"],
     [UNCHANGED_STOP_RUNS_PATH, "/items/0190-unchanged-stop/runs"],
+    [ISSUE_UNCHANGED_STOP_RUNS_PATH, "/items/0190-issue-unchanged-stop/runs"],
+    [ISSUE_NO_CHANGE_DONE_RUNS_PATH, "/items/0190-issue-no-change-done/runs"],
     [NO_CHANGE_DONE_RUNS_PATH, "/items/0190-no-change-done/runs"],
   ] as const)("opens the seeded thing (%s)", (path, resolved) => {
     expect(resolvePath(path, IDS)).toBe(resolved);

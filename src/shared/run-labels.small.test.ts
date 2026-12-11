@@ -16,7 +16,10 @@ import {
   hasStallReason,
   isRevisionRun,
   ISSUE_CLOSED_CANCEL_TEXT,
+  ISSUE_CLOSED_TEXT,
+  ISSUE_CLOSING_TEXT,
   ISSUE_LEFT_OPEN_TEXT,
+  ISSUE_NOT_CLOSED_TEXT,
   NO_CHANGE_DONE_TEXT,
   phaseText,
   PR_CLOSED_CANCEL_TEXT,
@@ -967,30 +970,45 @@ describe("the reason of an item that the factory canceled", () => {
 });
 
 describe("doneReasonText", () => {
+  const DONE = { status: "done", doneReason: "no_change_needed" } as const;
+
   test("tells that a person completed the item without a change", () => {
-    expect(
-      doneReasonText({
-        status: "done",
-        source: "ui",
-        doneReason: "no_change_needed",
-      }),
-    ).toBe("変更不要として完了にしました。");
+    expect(doneReasonText({ ...DONE, issueClose: null })).toBe(
+      "変更不要として完了にしました。",
+    );
   });
 
-  test("adds that the Issue stays open for an item from an Issue", () => {
-    expect(
-      doneReasonText({
-        status: "done",
-        source: "github_issue",
-        doneReason: "no_change_needed",
-      }),
-    ).toBe("変更不要として完了にしました。元の Issue は開いたままです。");
+  test("tells the same for an item whose detail has no Issue field", () => {
+    expect(doneReasonText(DONE)).toBe("変更不要として完了にしました。");
   });
+
+  test.each([
+    ["keep_open", "元の Issue は開いたままです。"],
+    ["pending", "元の Issue を、これから閉じます。"],
+    ["closed", "元の Issue も閉じました。"],
+    ["failed", "元の Issue は閉じられませんでした。GitHub で閉じてください。"],
+  ] as const)(
+    "adds the sentence of the Issue that is %s",
+    (issueClose, text) => {
+      expect(doneReasonText({ ...DONE, issueClose })).toBe(
+        `変更不要として完了にしました。${text}`,
+      );
+    },
+  );
 
   test("is made of the shared texts", () => {
-    expect([NO_CHANGE_DONE_TEXT, ISSUE_LEFT_OPEN_TEXT]).toEqual([
+    expect([
+      NO_CHANGE_DONE_TEXT,
+      ISSUE_LEFT_OPEN_TEXT,
+      ISSUE_CLOSING_TEXT,
+      ISSUE_CLOSED_TEXT,
+      ISSUE_NOT_CLOSED_TEXT,
+    ]).toEqual([
       "変更不要として完了にしました。",
       "元の Issue は開いたままです。",
+      "元の Issue を、これから閉じます。",
+      "元の Issue も閉じました。",
+      "元の Issue は閉じられませんでした。GitHub で閉じてください。",
     ]);
   });
 
@@ -1000,7 +1018,7 @@ describe("doneReasonText", () => {
     ["an item that is not done", "canceled", "no_change_needed"],
   ] as const)("tells nothing for %s", (_case, status, doneReason) => {
     expect(
-      doneReasonText({ status, source: "ui", doneReason }),
+      doneReasonText({ status, doneReason, issueClose: "closed" }),
     ).toBeUndefined();
   });
 

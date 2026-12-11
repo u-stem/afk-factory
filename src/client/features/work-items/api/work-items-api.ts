@@ -864,16 +864,18 @@ export type CompleteNoChangeResult =
  *
  * @param id 作業項目の ID。
  * @param inputRequestId 画面が見せた止まりの ID。今の止まりと違えば、サーバーは何も変えない。
+ * @param closeIssue 元の Issue も閉じるか。人が選ぶ。
  * @returns 成功か、失敗の理由。
  */
 export async function completeNoChange(
   id: string,
   inputRequestId: string,
+  closeIssue: boolean,
 ): Promise<CompleteNoChangeResult> {
   const response = await workItems[":id"]["complete-no-change"]
     .$post({
       param: { id: encodeURIComponent(id) },
-      json: { inputRequestId },
+      json: { inputRequestId, closeIssue },
     })
     .catch(() => undefined);
   if (response === undefined) return { ok: false, reason: "network" };

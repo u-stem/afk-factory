@@ -306,7 +306,7 @@ const CALLS: Readonly<{
   closeAndRetry: (api) => api.closeAndRetry(ID, "approach", 7),
   confirm: (api) => api.confirm(ID, ID),
   continueWorkItem: (api) => api.continueWorkItem(ID, ID, "Use the second."),
-  completeNoChange: (api) => api.completeNoChange(ID, ID),
+  completeNoChange: (api) => api.completeNoChange(ID, ID, true),
   requestChanges: (api) => api.requestChanges(ID, "Rename the helper."),
   withdrawChangeRequest: (api) => api.withdrawChangeRequest(ID),
   resolveConflict: (api) => api.resolveConflict(ID),

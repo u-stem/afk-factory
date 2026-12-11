@@ -124,6 +124,7 @@ const DETAIL: WorkItemDetail = {
   pullRequest: null,
   cancelReason: null,
   doneReason: null,
+  issueClose: null,
   changeRequest: null,
   status: "todo",
   position: 0,
@@ -217,6 +218,8 @@ const CASES: readonly Case[] = [
         "Why the factory canceled the item, for the screen and afkctl; the caller reads the status of the item.",
       doneReason:
         "Why the item was completed without a change, for the screen and afkctl; the MCP entry has no complete operation (docs/development/entries.md).",
+      issueClose:
+        "What happens to the Issue of an item that was completed without a change, for the screen and afkctl; the MCP entry has no complete operation (docs/development/entries.md).",
     },
   },
   {

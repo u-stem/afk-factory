@@ -138,7 +138,7 @@ ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl
 | `afkctl retry <項目>...`                                    | 失敗、入力待ち、中止の項目と、確認待ちの調査を、待機中に戻してやり直す        |
 | `afkctl confirm <項目> --run <回>`                          | 確認待ちの調査とレビューを、結果を読んで完了にする                            |
 | `afkctl continue <項目> [--note <文>]`                      | 入力待ちの項目に、補足を渡して続ける                                          |
-| `afkctl complete-no-change <項目>`                          | 手つかずで止まった入力待ちの項目を、変更不要で完了にする                      |
+| `afkctl complete-no-change <項目> [--keep-issue]`           | 手つかずで止まった入力待ちの項目を、変更不要で完了にする                      |
 | `afkctl request-changes <項目> --content <文>`              | 確認待ちの PR の修正や、質問を依頼する                                        |
 | `afkctl resolve-conflict <項目>`                            | 確認待ちの PR の、既定のブランチとの衝突の解消を頼む                          |
 | `afkctl withdraw-change-request <項目>...`                  | 実行を始めていない修正依頼を、取り下げる                                      |
@@ -556,6 +556,7 @@ afkctl continue 16 --note "検証は npm run test:ci で流す"
 ```bash
 afkctl show 16
 afkctl complete-no-change 16
+afkctl complete-no-change 16 --keep-issue
 ```
 
 - 項目を1つだけ指します
@@ -570,8 +571,15 @@ afkctl complete-no-change 16
 - 項目が入力待ちでないときと、もう補足を受け取っているときも、何も変えずに、終了コード 1 で止まります
 - 読んだ後に、止まりが変わったときも、何も変えずに、終了コード 1 で止まります
   - `afkctl show <項目>` で、今の止まりを読み直してください
-- 完了にしても、元の Issue は閉じません
-  - 元が GitHub の Issue なら、`afkctl show` の「状態」の下に、開いたままであることが出ます
+- 元が GitHub の Issue の項目は、既定で、元の Issue も閉じます
+  - 閉じるのは、完了にした後の、見張りの回です
+  - Issue に、決まった文のコメントを1つ書いてから、閉じます
+  - 閉じたくないときは、`--keep-issue` を付けます
+  - `afkctl show` の「状態」の下に、元の Issue がどうなったかが出ます
+    - 「これから閉じる」「閉じた」「開いたまま」「閉じられなかった」の4つです
+  - 閉じられなかったときは、GitHub で閉じてください
+  - 元が Issue でない項目では、`--keep-issue` は何も変えません
+  - Issue を閉じる流れは、[issues.md](./issues.md) の「変更不要で完了にしたとき」にあります
 - 止まった実行は、失敗のまま残ります
 - MCP の入口には、この操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
 
@@ -700,6 +708,7 @@ afkctl metrics --since 2026-12-01 --until 2026-12-06
   - 補足を渡した後は、補足と、続きを始めることも出ます
   - 渡す前は、続けるコマンドを節の下に添えます
   - 手つかずで止まったときは、変更不要で完了にするコマンドも添えます
+    - 元が Issue の項目には、元の Issue も閉じることと、`--keep-issue` も添えます
 - `afkctl status` に、入力待ちの件数が出ます
   - 人の答えを待っている止まりだけを数えます
   - 答えた後の止まりは、数えません

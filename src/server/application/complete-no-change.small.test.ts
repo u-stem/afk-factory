@@ -108,6 +108,7 @@ type Options = {
 function setUp(options: Options = {}) {
   const finishes: [string, string, string, StatusChange][] = [];
   const reads: string[] = [];
+  const closeRequests = { count: 0 };
   const state = {
     status: options.status === undefined ? "awaiting_input" : options.status,
     open: options.open === undefined ? OPEN : options.open,
@@ -147,11 +148,14 @@ function setUp(options: Options = {}) {
     },
     dirs: { runs: "/data/runs" },
     clock: { now: () => NOW },
+    onMayClose: () => {
+      closeRequests.count += 1;
+    },
   });
-  return { complete, finishes, reads };
+  return { complete, finishes, reads, closeRequests };
 }
 
-const INPUT = { inputRequestId: "request-1" };
+const INPUT = { inputRequestId: "request-1", closeIssue: false };
 
 describe("createCompleteNoChange", () => {
   test("returns success for a stop that left the work untouched", async () => {
@@ -177,6 +181,7 @@ describe("createCompleteNoChange", () => {
           runId: "run-1",
           inputRequests: "close",
           withdrawRequests: true,
+          closeIssue: false,
           cleanup: {
             kind: "schedule",
             cleanup: {
@@ -190,6 +195,49 @@ describe("createCompleteNoChange", () => {
         },
       ],
     ]);
+  });
+
+  describe("closing the Issue", () => {
+    const CLOSING = { inputRequestId: "request-1", closeIssue: true };
+
+    test("asks for the plan to close the Issue in the same write as the completion", async () => {
+      const { complete, finishes } = setUp();
+
+      await complete("item-1", CLOSING);
+
+      expect(finishes[0]?.[3].closeIssue).toBe(true);
+    });
+
+    test("does not ask for the plan when the person chose to keep the Issue open", async () => {
+      const { complete, finishes } = setUp();
+
+      await complete("item-1", INPUT);
+
+      expect(finishes[0]?.[3].closeIssue).toBe(false);
+    });
+
+    test("asks the round that closes Issues to run when the plan was asked for", async () => {
+      const { complete, closeRequests } = setUp();
+
+      await complete("item-1", CLOSING);
+
+      expect(closeRequests.count).toBe(1);
+    });
+
+    test.each([
+      ["the person chose to keep the Issue open", INPUT, {}],
+      ["the write was refused", CLOSING, { finished: false }],
+      ["the work changed", CLOSING, { clean: false }],
+    ] as const)(
+      "does not ask the round to run when %s",
+      async (_case, input, options) => {
+        const { complete, closeRequests } = setUp(options);
+
+        await complete("item-1", input);
+
+        expect(closeRequests.count).toBe(0);
+      },
+    );
   });
 
   test("reads the worktree and the branch of the run that stopped", async () => {
@@ -277,7 +325,12 @@ describe("createCompleteNoChange", () => {
   test("refuses with input_request_changed when the screen showed another stop", async () => {
     const { complete } = setUp();
 
-    expect(await complete("item-1", { inputRequestId: "request-0" })).toEqual({
+    expect(
+      await complete("item-1", {
+        inputRequestId: "request-0",
+        closeIssue: false,
+      }),
+    ).toEqual({
       ok: false,
       reason: "input_request_changed",
     });

@@ -26,6 +26,7 @@ export const INPUT_REQUEST_TEXTS = {
   noteHeading: "補足",
   noteHint: "書いた文は、続きの実行でエージェントに渡します。",
   completeNoChange: "変更不要で完了にする",
+  closeIssue: "元の Issue も閉じる",
   unreadable: "読めませんでした",
 } as const;
 
