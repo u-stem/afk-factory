@@ -60,6 +60,7 @@ function ignored(
  * 1つの項目の流れは、次のとおりである。
  * 1. 自動の再レビューの上限(`REREVIEW_LIMIT`)に達していれば、何も読まない。ラベルを付け直すと、数え直す
  * 2. PR の、レビューのスレッドの返信の印を読む(`GithubReviewReplies.readReplies`)。本文は読まない。PR が開いていなければ、何もしない
+ *    上限で読み切れなかったとき(`truncated`)は、それをログに残す。同じ文のログは、続けては出さない
  * 3. 返信のうち、まだ見ていない候補(`isReplyCandidate`)を、古い順に印で決める(`judgeReplyMeta`)
  *    数えない返信は、理由を付けて記録する。書いたのが、PR を書いた人でもログインしているユーザーでもない返信は、書き込みの権限を GitHub で確かめる(`readRole`)
  *    権限を読めなかったとき(ネットワーク、回数の上限)は、記録せず、次の回にもう一度決める。権限の答えがないときは、数えない
@@ -136,6 +137,16 @@ export function createStartPullRequestRereviews(deps: {
       return { stop: false };
     }
     if (read.pullRequest.state !== "OPEN") return { stop: false };
+    // 上限で読み切れなかった返信は、次の回にも読み切れない。見落としうることを、1回だけ伝える。
+    const truncatedKey = `truncated|${target.pullRequestId}`;
+    if (read.truncated) {
+      note(
+        truncatedKey,
+        `Read only a part of the replies of the pull request ${where}: there are more than the limit of the read`,
+      );
+    } else {
+      forget(truncatedKey);
+    }
     const seen = deps.store.findSeen(read.replies.map((reply) => reply.id));
     const factoryIds = deps.reviewPosts.factoryNodeIds(target.pullRequestId);
     const candidates = read.replies

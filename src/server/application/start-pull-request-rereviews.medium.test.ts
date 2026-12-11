@@ -1096,6 +1096,52 @@ describe("the limit of the re-reviews by the replies", () => {
   });
 });
 
+describe("the replies that could not be read to the end", () => {
+  test("says once that only a part of the replies was read", async () => {
+    const parts = fakes({
+      scans: { "acme/blog#7": ok({ ...scan([]), truncated: true }) },
+    });
+    const run = round(parts);
+
+    await run();
+    await run();
+
+    expect(logs).toEqual([
+      "Read only a part of the replies of the pull request acme/blog#7: there are more than the limit of the read",
+    ]);
+  });
+
+  test("says it again when it happens after a read that was complete", async () => {
+    let truncated = true;
+    const parts = fakes({});
+    const github: GithubReviewReplies = {
+      ...parts.github,
+      readReplies: async () => ok({ ...scan([]), truncated }),
+    };
+    const run = round({ ...parts, github });
+
+    await run();
+    truncated = false;
+    await run();
+    truncated = true;
+    await run();
+
+    expect(logs).toHaveLength(2);
+  });
+
+  test("still counts the replies that were read", async () => {
+    const parts = fakes({
+      scans: {
+        "acme/blog#7": ok({ ...scan([reply("reply-1")]), truncated: true }),
+      },
+    });
+
+    await round(parts)();
+
+    expect(statusOf()).toBe("todo");
+  });
+});
+
 describe("the failures", () => {
   test("says once that the replies cannot be read, and again after they could", async () => {
     let failing = true;
