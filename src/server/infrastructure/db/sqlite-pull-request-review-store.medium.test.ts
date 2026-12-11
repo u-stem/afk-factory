@@ -426,6 +426,51 @@ describe("record of a re-review", () => {
   });
 });
 
+describe("record and a re-label that was kept", () => {
+  // `run-1`(開始は `NOW`)より前か後に、実行の間に受けた付け直しを残す。
+  function keep(at: Date, headSha: string | null = "c".repeat(40)) {
+    db.run(
+      sql`UPDATE github_pull_requests SET relabel_pending_at = ${at.getTime()}, relabel_head_sha = ${headSha}`,
+    );
+  }
+
+  function pending() {
+    return db.values(
+      sql`SELECT head_sha_at_label, relabel_pending_at, relabel_head_sha FROM github_pull_requests`,
+    );
+  }
+
+  test("takes the head of a re-label that came before the run started, and forgets it", () => {
+    keep(new Date(NOW.getTime() - 1000));
+
+    store.record(review());
+
+    expect(pending()).toEqual([["c".repeat(40), null, null]]);
+  });
+
+  test("takes no head when the re-label could not give consent", () => {
+    keep(new Date(NOW.getTime() - 1000), null);
+
+    store.record(review());
+
+    expect(pending()).toEqual([[null, null, null]]);
+  });
+
+  test("keeps a re-label that came after the run started", () => {
+    keep(new Date(NOW.getTime() + 1000));
+
+    store.record(review());
+
+    expect(pending()).toEqual([[HEAD, NOW.getTime() + 1000, "c".repeat(40)]]);
+  });
+
+  test("changes nothing when no re-label was kept", () => {
+    store.record(review());
+
+    expect(pending()).toEqual([[HEAD, null, null]]);
+  });
+});
+
 describe("findRereview", () => {
   test("says the label and no replies for a run with nothing waiting", () => {
     expect(store.findRereview("run-1", "PR_1")).toEqual({
