@@ -38,10 +38,13 @@ import {
   PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
   resolvePath,
+  REVIEW_HELD_RESULT_PATH,
   REVIEW_ITEM_PATH,
+  REVIEW_OFF_RESULT_PATH,
   REVIEW_READ_ONLY_RESULT_PATH,
   REVIEW_RESULT_PATH,
   REVIEW_RUNS_PATH,
+  REVIEW_WAITING_RESULT_PATH,
   REVISED_ITEM_PATH,
   REVISED_RUNS_PATH,
   REVISION_RUNS_PATH,
@@ -89,11 +92,14 @@ const IDS = {
   awaitingInputItem: "0190-awaiting-input",
   reviewResultItem: "0190-review-result",
   reviewReadOnlyItem: "0190-review-read-only",
+  reviewWaitingItem: "0190-review-waiting",
+  reviewHeldItem: "0190-review-held",
+  reviewOffItem: "0190-review-off",
 };
 
 describe("buildScenarios", () => {
-  test("takes 324 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(324);
+  test("takes 336 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(336);
   });
 
   test("never takes the same shot twice", () => {
@@ -330,7 +336,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(310);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(322);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -386,6 +392,9 @@ describe("resolvePath", () => {
     [INVESTIGATION_FAILED_RUNS_PATH, "/items/0190-investigation-broken/runs"],
     [REVIEW_RESULT_PATH, "/items/0190-review-result/result"],
     [REVIEW_READ_ONLY_RESULT_PATH, "/items/0190-review-read-only/result"],
+    [REVIEW_WAITING_RESULT_PATH, "/items/0190-review-waiting/result"],
+    [REVIEW_HELD_RESULT_PATH, "/items/0190-review-held/result"],
+    [REVIEW_OFF_RESULT_PATH, "/items/0190-review-off/result"],
     [AWAITING_INPUT_RUNS_PATH, "/items/0190-awaiting-input/runs"],
   ] as const)("opens the seeded thing (%s)", (path, resolved) => {
     expect(resolvePath(path, IDS)).toBe(resolved);

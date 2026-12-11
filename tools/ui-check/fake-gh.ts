@@ -16,6 +16,10 @@
  * 更新の時刻は、1回目と2回目の問い合わせで同じにする。2回目で違うと、サーバーは、間に編集されたものとして飛ばす。
  * コメントは、送ったレビューの行コメントと、会話のコメントだけを答える。
  * ファイルがない PR は、コメントのない PR として答える。PR のブランチの先頭は、`pr create` が覚えたブランチの名前で、origin から引く。
+ * PR にレビューを書く呼び出し(`gh-reviews.ts`)も答える。差分(`pulls/<番号>/files`)は、置き場の PR の `files` にあるファイルを、80行の追加として返す。
+ * レビューの作成(`POST pulls/<番号>/reviews`)は、置き場の `reviews.jsonl` に1行足し、送った(`event` がある)か、下書きかを答える。
+ * 作ったレビューは、ログインしているユーザーのレビューとして、読み戻す問い合わせにも出る。置き場の PR の `pendingReview` が真なら、未送信のレビューが既にあるものとして答える。
+ * コミットステータスの作成(`POST statuses/<sha>`)は、成功した状態の要求だけを受ける。
  * ファクトリーが GitHub に書く2つの変更(スレッドへの返信と、PR の会話へのコメント)は、標準入力の JSON(`api graphql --input -`)で受ける。
  * GitHub には何も書かず、書くはずだった本文を、置き場の `posted.jsonl` に1行ずつ足す。コメントの ID と URL は、置き場の `posted-counter` から振る。
  * 変更の文は、サーバーの `gh-replies.ts` が持つ2つの文と、そのまま同じものだけを受ける。ほかの文は、書き込みなので受けない。
@@ -56,6 +60,12 @@ type GhCall =
     }
   | { readonly kind: "mutation" }
   | { readonly kind: "rest"; readonly path: string }
+  | {
+      readonly kind: "rest_read";
+      readonly path: string;
+      readonly fields: Readonly<Record<string, string>>;
+    }
+  | { readonly kind: "rest_write"; readonly path: string }
   | { readonly kind: "auth_status" }
   | {
       readonly kind: "pr_create";
@@ -135,6 +145,25 @@ export function parseGhCall(args: readonly string[]): GhCall {
     return { kind: "mutation" };
   }
   if (pair === "api graphql") return parseGraphql(args.slice(2));
+  // レビューの読み書き(`gh-reviews.ts`)。読みは `--method GET <パス> -f key=value ...`、書きは `--method POST <パス> --input -`。
+  if (command === "api" && subcommand === "--method") {
+    const path = args[3];
+    if (path?.startsWith("repos/") !== true) return UNSUPPORTED;
+    if (first === "POST" && args.length === 6) {
+      return args[4] === "--input" && args[5] === "-"
+        ? { kind: "rest_write", path }
+        : UNSUPPORTED;
+    }
+    if (first !== "GET") return UNSUPPORTED;
+    const fields: Record<string, string> = {};
+    for (let index = 4; index < args.length; index += 2) {
+      const field = args[index + 1] ?? "";
+      const equals = field.indexOf("=");
+      if (args[index] !== "-f" || equals === -1) return UNSUPPORTED;
+      fields[field.slice(0, equals)] = field.slice(equals + 1);
+    }
+    return { kind: "rest_read", path, fields };
+  }
   if (
     command === "api" &&
     subcommand?.startsWith("repos/") === true &&
@@ -1077,7 +1106,7 @@ export function issueStatesAnswer(
 
 // 置き場の PR の1件。ラベルを付けた時刻と、PR の先頭のコミットを持つ。ラベルを付けたのは、ログインしているユーザーである。
 // `state` を省くと、開いている。閉じるかマージすると、ラベルを付けた PR の一覧から外れ、状態の問い合わせが、その状態を答える。
-// `authorId` を省くと、PR を書いたのは、ログインしているユーザーである。`isCrossRepository` を省くと、同じリポジトリのブランチの PR である。
+// `authorId` を省くと、PR を書いたのは、ログインしているユーザーである。`authorLogin` を省くと、ほかの人のログイン名は `contributor` である。`isCrossRepository` を省くと、同じリポジトリのブランチの PR である。
 const fakePullRequestSchema = z.strictObject({
   id: z.string(),
   number: z.number().int().positive(),
@@ -1085,7 +1114,12 @@ const fakePullRequestSchema = z.strictObject({
   headSha: z.string(),
   state: z.enum(["OPEN", "CLOSED", "MERGED"]).optional(),
   authorId: z.string().optional(),
+  authorLogin: z.string().optional(),
   isCrossRepository: z.boolean().optional(),
+  // 差分に出るファイル。省くと、差分のない PR である。
+  files: z.array(z.string()).optional(),
+  // 真なら、ログインしているユーザーの未送信のレビューが、既にある。
+  pendingReview: z.boolean().optional(),
 });
 
 // リポジトリごとの、ラベルを付けた PR の置き場のファイル。
@@ -1208,10 +1242,15 @@ export type FakePullRequestEntry = {
   readonly number: number;
   readonly state: "OPEN" | "CLOSED" | "MERGED";
   readonly authorId: string;
+  readonly authorLogin: string;
   readonly isCrossRepository: boolean;
   readonly headSha: string;
   /** ログインしているユーザーがラベルを付けた時刻。 */
   readonly labeledAt: string;
+  /** 差分に出るファイル。 */
+  readonly files: readonly string[];
+  /** ログインしているユーザーの未送信のレビューが、既にあるか。 */
+  readonly pendingReview: boolean;
 };
 
 /**
@@ -1261,7 +1300,11 @@ export function pullRequestSnapshotAnswer(
               headRefOid: hit.headSha,
               lastEditedAt: null,
               editor: null,
-              author: { __typename: "User", id: hit.authorId },
+              author: {
+                __typename: "User",
+                id: hit.authorId,
+                login: hit.authorLogin,
+              },
               repository: { id: fakeNodeId(hit.repository) },
               labels: { nodes: [{ name: REVIEW_LABEL }] },
               timelineItems: {
@@ -1275,6 +1318,268 @@ export function pullRequestSnapshotAnswer(
                 ],
               },
             },
+    },
+  });
+}
+
+// 置き場の `reviews.jsonl` の1行の形。
+const fakeReviewSchema = z.object({
+  id: z.number().int(),
+  repository: z.string(),
+  number: z.number().int(),
+  draft: z.boolean(),
+  body: z.string(),
+  comments: z.array(z.object({ path: z.string(), line: z.number().int() })),
+});
+
+/** 偽の gh が作った、レビューの1件。置き場の `reviews.jsonl` の1行である。 */
+export type FakeReview = z.infer<typeof fakeReviewSchema>;
+
+// レビューの作成の要求。`gh-reviews.ts` の `createReview` が標準入力に渡す形である。
+const reviewRequestSchema = z.object({
+  commit_id: z.string().optional(),
+  body: z.string(),
+  event: z.literal("COMMENT").optional(),
+  comments: z
+    .array(
+      z.object({
+        path: z.string(),
+        line: z.number().int(),
+        side: z.literal("RIGHT"),
+        body: z.string(),
+      }),
+    )
+    .optional(),
+});
+
+// コミットステータスの作成の要求。
+const statusRequestSchema = z.object({
+  state: z.literal("success"),
+  context: z.string(),
+  description: z.string(),
+});
+
+// 偽の差分の1ファイルの行数。レビューが指す行は、この中にある。
+const FAKE_PATCH_LINES = 80;
+
+// 差分の1ファイルの patch。すべての行を追加した1つのまとまりにする。
+function fakePatch(): string {
+  const lines = Array.from(
+    { length: FAKE_PATCH_LINES },
+    (_, index) => `+line ${index + 1}`,
+  );
+  return [`@@ -0,0 +1,${FAKE_PATCH_LINES} @@`, ...lines].join("\n");
+}
+
+/** 偽のレビューの ID の起点。ほかの ID と見分けるため。 */
+export const FAKE_REVIEW_ID_BASE = 7000;
+
+// レビューの URL。
+function reviewUrl(review: {
+  readonly repository: string;
+  readonly number: number;
+  readonly id: number;
+}): string {
+  return `https://github.com/${review.repository}/pull/${review.number}#pullrequestreview-${review.id}`;
+}
+
+// 読み書きの対象の PR を、リポジトリの名前(大文字と小文字は区別しない)と番号で引く。
+function entryOf(
+  entries: readonly FakePullRequestEntry[],
+  repository: string,
+  number: number,
+): FakePullRequestEntry | undefined {
+  return entries.find(
+    (candidate) =>
+      candidate.repository.toLowerCase() === repository.toLowerCase() &&
+      candidate.number === number,
+  );
+}
+
+const UNSUPPORTED_REST = (path: string): Answer => ({
+  exitCode: 2,
+  stdout: "",
+  stderr: `fake gh: unsupported request: ${path}\n`,
+});
+
+/**
+ * `gh api --method GET repos/<owner>/<name>/pulls/<番号>/...` の答えを作る。
+ *
+ * 差分(`files`)は、置き場の PR のファイルを、1ページ目だけに返す。2ページ目からは空である。
+ * レビューの行コメント(`reviews/<ID>/comments`)は、作ったレビューの行コメントの数だけ、ノードの ID を返す。
+ * 知らない PR とレビューは、HTTP 404 で答える。ほかのパスは 2 で終わる。
+ *
+ * @param call 読んだ呼び出し。
+ * @param entries 置き場にある PR。
+ * @param reviews これまでに作ったレビュー。
+ */
+export function reviewReadAnswer(
+  call: Extract<GhCall, { readonly kind: "rest_read" }>,
+  entries: readonly FakePullRequestEntry[],
+  reviews: readonly FakeReview[],
+): Answer {
+  const match =
+    /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/(?:(files)|reviews\/(\d+)\/comments)$/.exec(
+      call.path,
+    );
+  if (match === null) return UNSUPPORTED_REST(call.path);
+  const number = Number.parseInt(match[2] ?? "", 10);
+  const entry = entryOf(entries, match[1] ?? "", number);
+  if (entry === undefined) return REST_NOT_FOUND;
+  const firstPage = call.fields.page === "1";
+  if (match[3] === "files") {
+    return json(
+      firstPage
+        ? entry.files.map((filename) => ({ filename, patch: fakePatch() }))
+        : [],
+    );
+  }
+  const reviewId = Number.parseInt(match[4] ?? "", 10);
+  const review = reviews.find(
+    (candidate) =>
+      candidate.id === reviewId &&
+      candidate.repository === entry.repository &&
+      candidate.number === number,
+  );
+  if (review === undefined) return REST_NOT_FOUND;
+  return json(
+    firstPage
+      ? review.comments.map((_, index) => ({
+          node_id: `PRRC_${review.id}_${index}`,
+        }))
+      : [],
+  );
+}
+
+// JSON を読む。読めなければ null。
+function parseJsonOrNull(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `gh api --method POST repos/<owner>/<name>/...` の答えを作る。
+ *
+ * レビューの作成(`pulls/<番号>/reviews`)は、要求の形を確かめ、新しい ID を振って答える。`event` がなければ、未送信の下書きである。
+ * コミットステータスの作成(`statuses/<sha>`)は、成功した状態の要求だけを受ける。
+ * 知らない PR は HTTP 404 で、形の違う要求とほかのパスは 2 で終わる。
+ *
+ * @param path REST のパス。
+ * @param stdin 標準入力の JSON。
+ * @param entries 置き場にある PR。
+ * @param nextId 次に振る ID。
+ * @returns 答えと、作ったレビュー(レビューの作成のときだけ。ほかは null)。
+ */
+export function reviewWriteAnswer(
+  path: string,
+  stdin: string,
+  entries: readonly FakePullRequestEntry[],
+  nextId: number,
+): { readonly answer: Answer; readonly review: FakeReview | null } {
+  const body = parseJsonOrNull(stdin);
+  if (/^repos\/[^/]+\/[^/]+\/statuses\/[0-9a-f]{40,64}$/.test(path)) {
+    return statusRequestSchema.safeParse(body).success
+      ? { answer: json({ id: nextId }), review: null }
+      : { answer: UNSUPPORTED_REST(path), review: null };
+  }
+  const match = /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/reviews$/.exec(path);
+  const request = reviewRequestSchema.safeParse(body);
+  if (match === null || !request.success) {
+    return { answer: UNSUPPORTED_REST(path), review: null };
+  }
+  const number = Number.parseInt(match[2] ?? "", 10);
+  const entry = entryOf(entries, match[1] ?? "", number);
+  if (entry === undefined) return { answer: REST_NOT_FOUND, review: null };
+  const review: FakeReview = {
+    id: nextId,
+    repository: entry.repository,
+    number,
+    draft: request.data.event === undefined,
+    body: request.data.body,
+    comments: (request.data.comments ?? []).map((comment) => ({
+      path: comment.path,
+      line: comment.line,
+    })),
+  };
+  return {
+    answer: json({
+      id: review.id,
+      node_id: `PRR_${review.id}`,
+      html_url: reviewUrl(review),
+      state: review.draft ? "PENDING" : "COMMENTED",
+    }),
+    review,
+  };
+}
+
+/** ログインしているユーザーが、PR に書いたレビューを読む問い合わせか。`gh-reviews.ts` の `VIEWER_REVIEWS_QUERY` だけが、`reviews(last: 100)` で引く。 */
+export function isViewerReviewsQuery(query: string): boolean {
+  return query.includes("reviews(last: 100)");
+}
+
+/**
+ * ログインしているユーザーのレビューを読む問い合わせの答えを作る。
+ *
+ * 作ったレビューは、送ったもの(`COMMENTED`)も下書き(`PENDING`)も、ログインしているユーザーのものとして返す。
+ * 置き場の PR の `pendingReview` が真なら、ファクトリーの印のない未送信のレビューを、ほかに1件足す。
+ * 置き場にない ID は、null のノードで答える。
+ *
+ * @param id 問い合わせた PR の ID。
+ * @param entries 置き場にある PR。
+ * @param reviews これまでに作ったレビュー。
+ */
+export function viewerReviewsAnswer(
+  id: string,
+  entries: readonly FakePullRequestEntry[],
+  reviews: readonly FakeReview[],
+): Answer {
+  const entry = entries.find((candidate) => candidate.id === id);
+  if (entry === undefined) {
+    return json({ data: { viewer: { login: VIEWER_LOGIN }, node: null } });
+  }
+  const author = { login: VIEWER_LOGIN };
+  const own = reviews
+    .filter(
+      (review) =>
+        review.repository === entry.repository &&
+        review.number === entry.number,
+    )
+    .map((review) => ({
+      id: `PRR_${review.id}`,
+      databaseId: review.id,
+      state: review.draft ? "PENDING" : "COMMENTED",
+      body: review.body,
+      url: reviewUrl(review),
+      author,
+    }));
+  const pendingId = FAKE_REVIEW_ID_BASE - entry.number;
+  const pending = entry.pendingReview
+    ? [
+        {
+          id: `PRR_pending_${entry.number}`,
+          databaseId: pendingId,
+          state: "PENDING",
+          body: "",
+          url: reviewUrl({
+            repository: entry.repository,
+            number: entry.number,
+            id: pendingId,
+          }),
+          author,
+        },
+      ]
+    : [];
+  const nodes = [...pending, ...own];
+  return json({
+    data: {
+      viewer: { login: VIEWER_LOGIN },
+      node: {
+        __typename: "PullRequest",
+        reviews: { totalCount: nodes.length, nodes },
+      },
     },
   });
 }
@@ -1804,6 +2109,21 @@ async function issues(
   );
 }
 
+// 作ったレビューの置き場のファイル。
+function reviewsPath(stateDir: string): string {
+  return join(stateDir, "reviews.jsonl");
+}
+
+// これまでに作ったレビューを読む。置き場がなければ、空。
+async function readReviews(stateDir: string): Promise<readonly FakeReview[]> {
+  const saved = await readText(reviewsPath(stateDir));
+  if (saved === undefined) return [];
+  return saved
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => fakeReviewSchema.parse(JSON.parse(line)));
+}
+
 // 置き場の、すべてのリポジトリの PR を読む。置き場がなければ、空。
 async function readPullRequestEntries(
   stateDir: string,
@@ -1822,9 +2142,15 @@ async function readPullRequestEntries(
         number: pull.number,
         state: pull.state ?? "OPEN",
         authorId: pull.authorId ?? VIEWER_USER_ID,
+        authorLogin:
+          pull.authorId === undefined
+            ? VIEWER_LOGIN
+            : (pull.authorLogin ?? "contributor"),
         isCrossRepository: pull.isCrossRepository ?? false,
         headSha: pull.headSha,
         labeledAt: pull.labeledAt,
+        files: pull.files ?? [],
+        pendingReview: pull.pendingReview ?? false,
       });
     }
   }
@@ -1864,48 +2190,83 @@ async function main(): Promise<number> {
     case "graphql": {
       // Issue と PR の状態の問い合わせも `nodes(ids:` で引くので、コメントの本文の問い合わせより先に見分ける。
       // PR の姿の問い合わせは `node(id:` で引くので、リポジトリの ID を引く問い合わせより先に見分ける。
-      const answer = isPullRequestStatesQuery(call.query)
-        ? pullRequestStatesAnswer(
-            (call.variables.ids ?? "").split("\n").filter((id) => id !== ""),
+      const answer = isViewerReviewsQuery(call.query)
+        ? viewerReviewsAnswer(
+            call.variables.id ?? "",
             await readPullRequestEntries(stateDir),
+            await readReviews(stateDir),
           )
-        : isPullRequestSnapshotQuery(call.query)
-          ? pullRequestSnapshotAnswer(
-              call.variables.id ?? "",
+        : isPullRequestStatesQuery(call.query)
+          ? pullRequestStatesAnswer(
+              (call.variables.ids ?? "").split("\n").filter((id) => id !== ""),
               await readPullRequestEntries(stateDir),
             )
-          : isPullRequestsQuery(call.query)
-            ? await pullRequests(call, stateDir, originsDir)
-            : isIssueStatesQuery(call.query)
-              ? issueStatesAnswer(
-                  (call.variables.ids ?? "")
-                    .split("\n")
-                    .filter((id) => id !== ""),
-                  await readIssueEntries(stateDir),
-                )
-              : isCommentMetaQuery(call.query)
-                ? await commentMeta(
-                    call.variables,
-                    stateDir,
-                    originsDir,
-                    gitPath,
+          : isPullRequestSnapshotQuery(call.query)
+            ? pullRequestSnapshotAnswer(
+                call.variables.id ?? "",
+                await readPullRequestEntries(stateDir),
+              )
+            : isPullRequestsQuery(call.query)
+              ? await pullRequests(call, stateDir, originsDir)
+              : isIssueStatesQuery(call.query)
+                ? issueStatesAnswer(
+                    (call.variables.ids ?? "")
+                      .split("\n")
+                      .filter((id) => id !== ""),
+                    await readIssueEntries(stateDir),
                   )
-                : isCommentContentQuery(call.query)
-                  ? await commentContent(
-                      call.variables.ids ?? "",
+                : isCommentMetaQuery(call.query)
+                  ? await commentMeta(
+                      call.variables,
                       stateDir,
                       originsDir,
                       gitPath,
                     )
-                  : isIssuesQuery(call.query)
-                    ? await issues(call, stateDir, originsDir)
-                    : graphqlAnswer(
-                        call,
-                        await readRepositories(stateDir, originsDir),
-                      );
+                  : isCommentContentQuery(call.query)
+                    ? await commentContent(
+                        call.variables.ids ?? "",
+                        stateDir,
+                        originsDir,
+                        gitPath,
+                      )
+                    : isIssuesQuery(call.query)
+                      ? await issues(call, stateDir, originsDir)
+                      : graphqlAnswer(
+                          call,
+                          await readRepositories(stateDir, originsDir),
+                        );
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);
       return answer.exitCode;
+    }
+    case "rest_read": {
+      const answer = reviewReadAnswer(
+        call,
+        await readPullRequestEntries(stateDir),
+        await readReviews(stateDir),
+      );
+      process.stdout.write(answer.stdout);
+      process.stderr.write(answer.stderr);
+      return answer.exitCode;
+    }
+    case "rest_write": {
+      const reviews = await readReviews(stateDir);
+      const written = reviewWriteAnswer(
+        call.path,
+        await Bun.stdin.text(),
+        await readPullRequestEntries(stateDir),
+        FAKE_REVIEW_ID_BASE + reviews.length + 1,
+      );
+      if (written.review !== null) {
+        const saved = (await readText(reviewsPath(stateDir))) ?? "";
+        await Bun.write(
+          reviewsPath(stateDir),
+          `${saved}${JSON.stringify(written.review)}\n`,
+        );
+      }
+      process.stdout.write(written.answer.stdout);
+      process.stderr.write(written.answer.stderr);
+      return written.answer.exitCode;
     }
     case "mutation": {
       const answer = await mutation(stateDir);

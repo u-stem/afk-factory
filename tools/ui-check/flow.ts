@@ -22,7 +22,12 @@ import {
 } from "./fake-gh";
 import type { Fakes } from "./fakes";
 import { addHumanCommit, addPullRequestRef, divergeBranch } from "./origins";
-import { REVIEW_ITEM_TITLES, REVIEW_PULL_REQUESTS } from "./review-fixtures";
+import {
+  REVIEW_FIXTURE_KEYS,
+  REVIEW_ITEM_TITLES,
+  REVIEW_PULL_REQUESTS,
+  type ReviewPullRequestFixture,
+} from "./review-fixtures";
 import type { SeededIds } from "./scenarios";
 import {
   CI_FILES_WORK_ITEM,
@@ -399,6 +404,7 @@ const runsSchema = z.object({
       branch: z.string(),
       result: z.string(),
       originRunId: z.string().nullable(),
+      reviewPostState: z.string().nullable(),
       changeRequest: z
         .object({
           entries: z.array(
@@ -763,77 +769,149 @@ async function writeIssues(
   );
 }
 
+/** 見本の PR の名前。 */
+type ReviewKey = (typeof REVIEW_FIXTURE_KEYS)[number];
+
+// 「レビューの投稿」を入れてから足す PR。足す順である。
+const POSTED_REVIEWS = ["findings", "readOnly", "waiting", "held"] as const;
+
+// 項目の ID の表から、PR の名前の項目を引く。なければ、足す流れの誤りである。
+function reviewItemOf(
+  items: ReadonlyMap<ReviewKey, string>,
+  key: ReviewKey,
+): string {
+  const id = items.get(key);
+  if (id === undefined) throw new Error(`No review item for ${key}`);
+  return id;
+}
+
 /**
- * PR のレビューを入れ、見本の PR が、レビューの項目になるのを待つ。
+ * 見本の PR を、偽の gh の置き場に書き、origin に、PR の参照(`refs/pull/<番号>/head`)を書く。
  *
- * 偽の gh の置き場に、ラベルを付けた PR を書き、origin に、PR の参照(`refs/pull/<番号>/head`)を書く。
- * 入れると、サーバーが間隔を待たずに回を流す(設定を保存した直後)。回は、偽の gh から PR を読み、ラベルのないリポジトリにはラベルを作る。
- * 足した項目の ID は、追加元が GitHub の PR で、タイトルが見本のものを、一覧から引く。
- * 足した項目は待機中で、プロダクトとリポジトリが決まっている。着手の流れには、手を触れない。
+ * 置き場のファイルは、リポジトリごとに1つである。同じリポジトリの、これまでに書いた PR も、一緒に書き直す。
+ * PR の先頭のコミットは、初めて書くときに決め、`heads` に覚える。書き直しても、先頭は動かさない。
  *
- * @returns 足した2つの項目の ID。
- * @throws `WAIT_LIMIT_MS` を過ぎても揃わなければ、読んだ項目を添えた `Error`。
+ * @param keys 足す PR の名前。
+ * @param heads PR の名前ごとの、先頭のコミット。足した分を書き足す。
  */
-async function addReviewItems(
-  baseUrl: string,
+async function writeReviewPullRequests(
   fakes: Fakes,
-  productId: string,
-): Promise<{ readonly findings: string; readonly readOnly: string }> {
-  for (const fixture of Object.values(REVIEW_PULL_REQUESTS)) {
-    const headSha = await addPullRequestRef(
-      fakes,
-      fixture.repository,
-      fixture.number,
-    );
-    const file = pullRequestsPath(fakes.ghState, fixture.repository);
-    await Bun.write(
-      file,
-      `${JSON.stringify({
-        pullRequests: [
-          {
-            id: fixture.id,
-            number: fixture.number,
-            labeledAt: fixture.labeledAt,
-            headSha,
-            ...("authorId" in fixture ? { authorId: fixture.authorId } : {}),
-            ...("isCrossRepository" in fixture
-              ? { isCrossRepository: fixture.isCrossRepository }
-              : {}),
-          },
-        ],
-      })}\n`,
+  keys: readonly ReviewKey[],
+  heads: Map<ReviewKey, string>,
+): Promise<void> {
+  for (const key of keys) {
+    const fixture: ReviewPullRequestFixture = REVIEW_PULL_REQUESTS[key];
+    heads.set(
+      key,
+      await addPullRequestRef(fakes, fixture.repository, fixture.number),
     );
   }
-  await send(baseUrl, "PATCH", "api/factory/settings", {
-    pullRequestReview: true,
-  });
+  const repositories = new Set(
+    [...heads.keys()].map((key) => REVIEW_PULL_REQUESTS[key].repository),
+  );
+  for (const repository of repositories) {
+    const pullRequests = [...heads.entries()].flatMap(([key, headSha]) => {
+      const fixture: ReviewPullRequestFixture = REVIEW_PULL_REQUESTS[key];
+      return fixture.repository === repository
+        ? [
+            {
+              id: fixture.id,
+              number: fixture.number,
+              labeledAt: fixture.labeledAt,
+              headSha,
+              ...(fixture.authorId === undefined
+                ? {}
+                : { authorId: fixture.authorId }),
+              ...(fixture.authorLogin === undefined
+                ? {}
+                : { authorLogin: fixture.authorLogin }),
+              ...(fixture.isCrossRepository === undefined
+                ? {}
+                : { isCrossRepository: fixture.isCrossRepository }),
+              ...(fixture.files === undefined ? {} : { files: fixture.files }),
+              ...(fixture.pendingReview === undefined
+                ? {}
+                : { pendingReview: fixture.pendingReview }),
+            },
+          ]
+        : [];
+    });
+    await Bun.write(
+      pullRequestsPath(fakes.ghState, repository),
+      `${JSON.stringify({ pullRequests })}\n`,
+    );
+  }
+}
+
+/**
+ * 見本の PR が、レビューの項目になるのを待つ。
+ *
+ * 足した項目の ID は、追加元が GitHub の PR で、タイトルが見本のものを、一覧から引く。
+ * 項目は、見本のプロダクトにある。状態は問わない。
+ *
+ * @param keys 待つ PR の名前。
+ * @returns PR の名前ごとの、項目の ID。
+ * @throws `WAIT_LIMIT_MS` を過ぎても揃わなければ、読んだ項目を添えた `Error`。
+ */
+async function waitForReviewItems(
+  baseUrl: string,
+  productId: string,
+  keys: readonly ReviewKey[],
+): Promise<ReadonlyMap<ReviewKey, string>> {
   const deadline = performance.now() + WAIT_LIMIT_MS;
   for (;;) {
     const response = await call(baseUrl, "GET", "api/work-items");
     const items = issueItemsSchema
       .parse(await response.json())
       .items.filter((item) => item.source === "github_pull_request");
-    const findings = items.find(
-      (item) => item.title === REVIEW_ITEM_TITLES.findings,
-    );
-    const readOnly = items.find(
-      (item) => item.title === REVIEW_ITEM_TITLES.readOnly,
-    );
-    if (findings !== undefined && readOnly !== undefined) {
-      if (
-        findings.productId !== productId ||
-        findings.status !== "todo" ||
-        readOnly.status !== "todo"
-      ) {
+    const found = keys.flatMap((key) => {
+      const item = items.find(
+        (candidate) => candidate.title === REVIEW_ITEM_TITLES[key],
+      );
+      return item === undefined ? [] : [[key, item] as const];
+    });
+    if (found.length === keys.length) {
+      const wrong = found.filter(([, item]) => item.productId !== productId);
+      if (wrong.length > 0) {
         throw new Error(
-          `Expected the review items to be waiting in the store product, got ${JSON.stringify(items)}`,
+          `Expected the review items to be in the store product, got ${JSON.stringify(items)}`,
         );
       }
-      return { findings: findings.id, readOnly: readOnly.id };
+      return new Map(found.map(([key, item]) => [key, item.id]));
     }
     if (performance.now() > deadline) {
       throw new Error(
         `Timed out after ${WAIT_LIMIT_MS} ms waiting for the pull requests to be added: ${JSON.stringify(items)}`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+}
+
+/**
+ * レビューの項目の、一番新しい実行の投稿の状態が、見本の意図どおりに揃うのを待つ。
+ *
+ * 投稿は、レビューが終わった直後の回が行う。サーバーを起動し直す前に待つ。
+ * 途中で止めると、投稿の途中の記録が残り、撮る画面が変わるため。
+ *
+ * @param expected 項目の ID と、待つ投稿の状態。
+ */
+async function waitForReviewPostStates(
+  baseUrl: string,
+  expected: readonly (readonly [string, string])[],
+): Promise<void> {
+  const deadline = performance.now() + INTAKE_WAIT_LIMIT_MS;
+  for (;;) {
+    const states = await Promise.all(
+      expected.map(async ([id, state]) => {
+        const [latest] = await runsOf(baseUrl, id);
+        return { id, state, actual: latest?.reviewPostState ?? null };
+      }),
+    );
+    if (states.every(({ state, actual }) => state === actual)) return;
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${INTAKE_WAIT_LIMIT_MS} ms waiting for the reviews to be posted: ${JSON.stringify(states)}`,
       );
     }
     await Bun.sleep(POLL_INTERVAL_MS);
@@ -1282,9 +1360,26 @@ export async function seedAndRun(input: {
   // 入力待ちの項目は、その次に足す。検証が通らず、問いを書いて止まる。止まった項目は枠を使わない。
   // 番号は、Issue から足した項目より後になる。Issue から足した項目の番号を、文書の画像で動かさないため。
   const awaitingInput = await add(STORE_WORK_ITEMS.awaitingInput);
-  // PR のレビューは、その次に入れる。足した2項目の番号は、入力待ちの項目の次になり、ほかの項目の番号を動かさない。
+  // PR のレビューは、その次に入れる。足した項目の番号は、入力待ちの項目の次になり、ほかの項目の番号を動かさない。
   // 足した項目は、待機中の列の最後に並ぶ。ほかの項目の後に、続けて着手される。
-  const reviewItems = await addReviewItems(url, input.fakes, storeProduct.id);
+  // 「レビューの投稿」も一緒に入れる。投稿を入れた回より後に終わるレビューだけが、GitHub に書かれる。
+  const reviewHeads = new Map<ReviewKey, string>();
+  await writeReviewPullRequests(input.fakes, POSTED_REVIEWS, reviewHeads);
+  await send(url, "PATCH", "api/factory/settings", {
+    pullRequestReview: true,
+    pullRequestReviewPosting: true,
+  });
+  const postedItems = await waitForReviewItems(
+    url,
+    storeProduct.id,
+    POSTED_REVIEWS,
+  );
+  const reviewItems = {
+    findings: reviewItemOf(postedItems, "findings"),
+    readOnly: reviewItemOf(postedItems, "readOnly"),
+    waiting: reviewItemOf(postedItems, "waiting"),
+    held: reviewItemOf(postedItems, "held"),
+  };
   await send(url, "PATCH", "api/factory/settings", { autoRun: true });
   const conflictSettled = await waitFor(
     url,
@@ -1310,8 +1405,43 @@ export async function seedAndRun(input: {
         id: reviewItems.readOnly,
         status: "reported",
       },
+      {
+        label: "review of a pull request that waits for a draft",
+        id: reviewItems.waiting,
+        status: "reported",
+      },
+      {
+        label: "review of a pull request that is held",
+        id: reviewItems.held,
+        status: "reported",
+      },
     ],
   );
+  // 投稿が終わってから、投稿を切る。切ってから足すレビューは、投稿の記録を持たない。
+  await waitForReviewPostStates(url, [
+    [reviewItems.findings, "posted"],
+    [reviewItems.readOnly, "posted_draft"],
+    [reviewItems.waiting, "waiting_pending_review"],
+    [reviewItems.held, "held"],
+  ]);
+  await send(url, "PATCH", "api/factory/settings", {
+    pullRequestReviewPosting: false,
+  });
+  // PR の取り込みの回は、レビューを入れ直すと流れる。
+  await writeReviewPullRequests(input.fakes, ["off"], reviewHeads);
+  await send(url, "PATCH", "api/factory/settings", {
+    pullRequestReview: false,
+  });
+  await send(url, "PATCH", "api/factory/settings", { pullRequestReview: true });
+  const offItems = await waitForReviewItems(url, storeProduct.id, ["off"]);
+  const reviewOff = reviewItemOf(offItems, "off");
+  await waitFor(url, "the review that is not posted to be reported", [
+    {
+      label: "review while the posting is off",
+      id: reviewOff,
+      status: "reported",
+    },
+  ]);
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
   // 実装の項目の PR も、衝突しているものとして答えさせる。「衝突の解消を頼む」を撮るため。
   await Bun.write(
@@ -1506,6 +1636,9 @@ export async function seedAndRun(input: {
       awaitingInputItem: awaitingInput,
       reviewResultItem: reviewItems.findings,
       reviewReadOnlyItem: reviewItems.readOnly,
+      reviewWaitingItem: reviewItems.waiting,
+      reviewHeldItem: reviewItems.held,
+      reviewOffItem: reviewOff,
     },
   };
 }

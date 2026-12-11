@@ -11,13 +11,35 @@
 
 import { reviewTitle } from "@/server/domain/pull-request-intake";
 
-/** 見本の PR。repository は、origin を持つ「ストア」のリポジトリ。 */
+/** 見本の PR の1件。偽の gh の置き場の PR(`fake-gh.ts` の `fakePullRequestSchema`)と同じ形。 */
+export type ReviewPullRequestFixture = {
+  readonly repository: string;
+  readonly id: string;
+  readonly number: number;
+  readonly labeledAt: string;
+  readonly authorId?: string;
+  readonly authorLogin?: string;
+  readonly isCrossRepository?: boolean;
+  readonly files?: readonly string[];
+  readonly pendingReview?: boolean;
+};
+
+/**
+ * 見本の PR。repository は、origin を持つ「ストア」のリポジトリ。
+ *
+ * - findings: 自分の PR で、投稿は、すぐに送る。指摘が2件あり、差分に出るファイルを指す
+ * - readOnly: フォークから出た、ほかの人の PR で、投稿は、未送信の下書きになる
+ * - waiting: ほかの人の PR で、ログインしているユーザーの未送信のレビューが、既にある。投稿は、そのレビューが片付くまで待つ
+ * - held: ほかの人の PR で、エージェントが書いた文に外を指すリンクがある。投稿は、止める
+ * - off: 自分の PR で、「レビューの投稿」を切ってから足す。投稿の記録を持たない
+ */
 export const REVIEW_PULL_REQUESTS = {
   findings: {
     repository: "acme/store-web",
     id: "PR_store_web_71",
     number: 71,
     labeledAt: "2026-12-02T09:00:00.000Z",
+    files: ["src/search/filter-products.ts", "src/search/search-box.tsx"],
   },
   readOnly: {
     repository: "acme/store-docs",
@@ -25,14 +47,54 @@ export const REVIEW_PULL_REQUESTS = {
     number: 12,
     labeledAt: "2026-12-02T09:30:00.000Z",
     authorId: "U_contributor",
+    authorLogin: "contributor",
     isCrossRepository: true,
+    files: ["docs/setup.md"],
   },
-} as const;
+  waiting: {
+    repository: "acme/store-docs",
+    id: "PR_store_docs_13",
+    number: 13,
+    labeledAt: "2026-12-02T09:40:00.000Z",
+    authorId: "U_maintainer",
+    authorLogin: "maintainer",
+    files: ["docs/deploy.md"],
+    pendingReview: true,
+  },
+  held: {
+    repository: "acme/store-docs",
+    id: "PR_store_docs_14",
+    number: 14,
+    labeledAt: "2026-12-02T09:50:00.000Z",
+    authorId: "U_maintainer",
+    authorLogin: "maintainer",
+    files: ["docs/faq.md"],
+  },
+  off: {
+    repository: "acme/store-web",
+    id: "PR_store_web_72",
+    number: 72,
+    labeledAt: "2026-12-02T10:00:00.000Z",
+    files: ["src/search/search-box.tsx"],
+  },
+} as const satisfies Record<string, ReviewPullRequestFixture>;
+
+/** 見本の PR の名前を、足す順に並べたもの。 */
+export const REVIEW_FIXTURE_KEYS = [
+  "findings",
+  "readOnly",
+  "waiting",
+  "held",
+  "off",
+] as const;
 
 /** 見本の項目の題。ファクトリーが PR から足す項目の題と同じ。 */
 export const REVIEW_ITEM_TITLES = {
   findings: reviewTitle(REVIEW_PULL_REQUESTS.findings),
   readOnly: reviewTitle(REVIEW_PULL_REQUESTS.readOnly),
+  waiting: reviewTitle(REVIEW_PULL_REQUESTS.waiting),
+  held: reviewTitle(REVIEW_PULL_REQUESTS.held),
+  off: reviewTitle(REVIEW_PULL_REQUESTS.off),
 } as const;
 
 /**
@@ -44,11 +106,10 @@ export const REVIEW_ITEM_TITLES = {
  * @returns 見本の PR の番号と一致すれば、その項目の題。ほかは null。
  */
 export function reviewItemTitleOf(number: number): string | null {
-  for (const [key, fixture] of Object.entries(REVIEW_PULL_REQUESTS)) {
-    if (fixture.number !== number) continue;
-    return key === "findings"
-      ? REVIEW_ITEM_TITLES.findings
-      : REVIEW_ITEM_TITLES.readOnly;
+  for (const key of REVIEW_FIXTURE_KEYS) {
+    if (REVIEW_PULL_REQUESTS[key].number === number) {
+      return REVIEW_ITEM_TITLES[key];
+    }
   }
   return null;
 }
@@ -95,6 +156,21 @@ const FINDINGS_OUTPUT: ReviewOutput = {
   unverified: ["実際のブラウザで、日本語の変換中の入力を確かめていない"],
 };
 
+// 外を指すリンクを含む結果。ファクトリーの投稿の関門が止める見本である。
+const HELD_OUTPUT: ReviewOutput = {
+  summary:
+    "よくある質問の文書に、問い合わせ先を足す変更を読んだ。足した文は読みやすい。詳しい手順は、https://example.com/support/faq にもある。指摘はない。",
+  findings: [],
+  unverified: [],
+};
+
+const SHORT_OUTPUT: ReviewOutput = {
+  summary:
+    "デプロイの手順に、確認の1行を足す変更を読んだ。足した行は、手順と合っている。指摘はない。",
+  findings: [],
+  unverified: ["実際のデプロイでは、確かめていない"],
+};
+
 const READ_ONLY_OUTPUT: ReviewOutput = {
   summary:
     "導入の手順の、誤字を直す変更を読んだ。直しは、文書の3か所だけで、コードには触れない。直した語は、どれも正しい。指摘はない。",
@@ -114,6 +190,12 @@ export function reviewOutputFor(title: string | null): ReviewOutput {
       return FINDINGS_OUTPUT;
     case REVIEW_ITEM_TITLES.readOnly:
       return READ_ONLY_OUTPUT;
+    case REVIEW_ITEM_TITLES.waiting:
+      return SHORT_OUTPUT;
+    case REVIEW_ITEM_TITLES.held:
+      return HELD_OUTPUT;
+    case REVIEW_ITEM_TITLES.off:
+      return SHORT_OUTPUT;
     default:
       return {
         summary: "ui-check の偽の claude が書いた、レビューの概要です。",

@@ -125,6 +125,15 @@ export const REVIEW_RESULT_PATH = "/items/:review-result-id/result";
 export const REVIEW_READ_ONLY_RESULT_PATH =
   "/items/:review-read-only-id/result";
 
+/** 確認待ちのレビュー(ほかの人の PR で、ログインしているユーザーの未送信のレビューが既にある)の、レビュー結果のタブの置き場のパス。投稿が待っている状態を撮る。 */
+export const REVIEW_WAITING_RESULT_PATH = "/items/:review-waiting-id/result";
+
+/** 確認待ちのレビュー(結果に外を指すリンクがあり、投稿を止めた)の、レビュー結果のタブの置き場のパス。止めた状態を撮る。 */
+export const REVIEW_HELD_RESULT_PATH = "/items/:review-held-id/result";
+
+/** 確認待ちのレビュー(「レビューの投稿」を切ってから足した)の、レビュー結果のタブの置き場のパス。投稿の記録がない状態を撮る。 */
+export const REVIEW_OFF_RESULT_PATH = "/items/:review-off-id/result";
+
 /** 確認待ちの調査の、実行のタブの置き場のパス。成功した回の下の、調査結果への一行を撮る。 */
 export const INVESTIGATION_RUNS_PATH = "/items/:investigation-id/runs";
 
@@ -207,6 +216,9 @@ const PATHS = [
   INVESTIGATION_FAILED_RUNS_PATH,
   REVIEW_RESULT_PATH,
   REVIEW_READ_ONLY_RESULT_PATH,
+  REVIEW_WAITING_RESULT_PATH,
+  REVIEW_HELD_RESULT_PATH,
+  REVIEW_OFF_RESULT_PATH,
   AWAITING_INPUT_RUNS_PATH,
   MCP_ITEM_PATH,
   ISSUE_ITEM_PATH,
@@ -268,6 +280,9 @@ export type SeededIds = {
   readonly awaitingInputItem: string;
   readonly reviewResultItem: string;
   readonly reviewReadOnlyItem: string;
+  readonly reviewWaitingItem: string;
+  readonly reviewHeldItem: string;
+  readonly reviewOffItem: string;
 };
 
 /**
@@ -556,6 +571,12 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.reviewResultItem}/result`;
     case REVIEW_READ_ONLY_RESULT_PATH:
       return `/items/${ids.reviewReadOnlyItem}/result`;
+    case REVIEW_WAITING_RESULT_PATH:
+      return `/items/${ids.reviewWaitingItem}/result`;
+    case REVIEW_HELD_RESULT_PATH:
+      return `/items/${ids.reviewHeldItem}/result`;
+    case REVIEW_OFF_RESULT_PATH:
+      return `/items/${ids.reviewOffItem}/result`;
     case AWAITING_INPUT_RUNS_PATH:
       return `/items/${ids.awaitingInputItem}/runs`;
     case MCP_ITEM_PATH:

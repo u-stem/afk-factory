@@ -33,6 +33,17 @@ describe("reviewTitleOf", () => {
     );
   });
 
+  test.each([
+    ["readOnly", 12],
+    ["waiting", 13],
+    ["held", 14],
+    ["off", 72],
+  ] as const)("names the item of the fixture %s", (key, number) => {
+    expect(
+      reviewTitleOf(`次の作業項目は、PR #${number} のレビューです。読む`),
+    ).toBe(REVIEW_ITEM_TITLES[key]);
+  });
+
   test("has no title for a pull request that is not in the fixtures", () => {
     expect(reviewTitleOf("次の作業項目は、PR #999 のレビューです。")).toBe(
       null,
@@ -77,6 +88,24 @@ describe("reviewOutputFor", () => {
 
   test("gives no finding for the pull request from a fork", () => {
     expect(reviewOutputFor(REVIEW_ITEM_TITLES.readOnly).findings).toEqual([]);
+  });
+
+  test("gives a review with a link for the pull request that is held", () => {
+    expect(reviewOutputFor(REVIEW_ITEM_TITLES.held).summary).toContain(
+      "https://",
+    );
+  });
+
+  test("gives no link for the pull request that waits for a draft", () => {
+    expect(reviewOutputFor(REVIEW_ITEM_TITLES.waiting).summary).not.toContain(
+      "https://",
+    );
+  });
+
+  test("gives no link for the pull request that is reviewed without posting", () => {
+    expect(reviewOutputFor(REVIEW_ITEM_TITLES.off).summary).not.toContain(
+      "https://",
+    );
   });
 
   test("gives a short review for another title", () => {
