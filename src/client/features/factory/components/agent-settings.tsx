@@ -361,6 +361,9 @@ function ReviewPostingRows({
   );
   const mentionTitleId = useId();
   const draftTitleId = useId();
+  const mentionDescription = REVIEW_MENTION_OPTIONS.find(
+    (option) => option.value === mention.value,
+  )?.description;
   const draftDescription = REVIEW_DRAFT_OPTIONS.find(
     (option) => option.value === draft.value,
   )?.description;
@@ -369,7 +372,7 @@ function ReviewPostingRows({
     <>
       <SwitchSettingRow
         title="レビューの投稿"
-        description="レビューの結果を、あなたのアカウントで、PR に1つのレビューとして書きます。承認と変更の依頼はしません。"
+        description="レビューの結果を、あなたのアカウントで PR に書きます。1つのレビューにまとめます。承認と変更の依頼は、しません。"
         checked={posting.checked}
         onCheckedChange={(next) => void posting.setChecked(next)}
         unavailableReason={
@@ -379,7 +382,7 @@ function ReviewPostingRows({
       <SettingRow
         labelId={mentionTitleId}
         title="レビューの呼びかけ"
-        description="レビューの先頭で呼ぶ人です。「PR を書いた人」と「自分と PR を書いた人」では、PR を書いた人に通知が届きます。自分の PR では、自分だけを呼びます。「呼ばない」は、自分の PR でも、だれも呼びません。Bot は呼びません。"
+        description="レビューの先頭で呼ぶ人です。Bot は呼びません。"
       >
         <div className="min-w-0">
           <Select
@@ -403,6 +406,9 @@ function ReviewPostingRows({
               ))}
             </SelectContent>
           </Select>
+          <p className="mt-2 text-[13px] text-pretty text-muted-foreground">
+            <Phrases text={mentionDescription ?? ""} />
+          </p>
         </div>
       </SettingRow>
       <SettingRow
@@ -433,7 +439,7 @@ function ReviewPostingRows({
             </SelectContent>
           </Select>
           <p className="mt-2 text-[13px] text-pretty text-muted-foreground">
-            {draftDescription}
+            <Phrases text={draftDescription ?? ""} />
           </p>
         </div>
       </SettingRow>
