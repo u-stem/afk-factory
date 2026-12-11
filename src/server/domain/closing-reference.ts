@@ -12,15 +12,18 @@ export type ClosedIssue = {
 };
 
 // GitHub が、PR かコミットを閉じる語として読む語。大文字と小文字は、Unicode の単純な大文字小文字の折りたたみで区別しない(`u` と `i`)。
+// GitHub は、完全な折りたたみも使う(測ってある)。`ﬁ`(U+FB01)は、`fi` に折りたたまれるので、`fix` の `fi` は、どちらでもよい。
+// 完全な折りたたみで、複数の文字になるものは、ほかに `ss`(`ß`)、`st`(`ﬆ`)、`fl`(`ﬂ`)、`ff`(`ﬀ`)などがあるが、9つの語に、この並びは出てこない。
 // 語の前は、文字と数字が来ない(`bugfixes` は、閉じない)。`_Fixes #1_` のように、`_` と `*` は前に来てよい。語の後ろも、文字と数字が来ない。
-const KEYWORD = String.raw`(?<![\p{L}\p{N}])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?![\p{L}\p{N}])`;
+const KEYWORD = String.raw`(?<![\p{L}\p{N}])(?:close[sd]?|(?:fi|\ufb01)x(?:e[sd])?|resolve[sd]?)(?![\p{L}\p{N}])`;
 
-// 語と参照の間。コロンか、横の空白(タブと、Unicode の空白 `Zs`)。コロンの前後に、空白と、強調の記号 `*` `_` `~` があってもよい。改行は含めない。
+// 語と参照の間。コロンか、横の空白(タブ、垂直タブ、改頁、`\r` だけの改行、Unicode の空白 `Zs`)。コロンの前後に、空白と、強調の記号 `*` `_` `~` があってもよい。`\n` は含めない。
+// 改頁は、測ってある。垂直タブと `\r` は、広めに数える。`\r` は、`\n` で分けた行の中に残るので、ここで受ける。
 // 空白の並びが、後戻りで長くならないよう、選択肢を分けて書く。
-const SEPARATOR = String.raw`[*_~]*(?:[\t\p{Zs}]*:[*_~]*[\t\p{Zs}]*|[\t\p{Zs}]+)`;
+const SEPARATOR = String.raw`[*_~]*(?:[\t\v\f\r\p{Zs}]*:[*_~]*[\t\v\f\r\p{Zs}]*|[\t\v\f\r\p{Zs}]+)`;
 
 // 区切りと参照の間に挟まる、記号。3つまで。記号の後ろに、横の空白が1つ付いてもよい。`Fixes (#5)`、`Fixes **#5**`、`Fixes "#5"`、`Fixes - #5`、`Fixes \#5` を含む。
-const BETWEEN = String.raw`(?:[^\s\p{L}\p{N}][\t\p{Zs}]?){0,3}`;
+const BETWEEN = String.raw`(?:[^\s\p{L}\p{N}][\t\v\f\r\p{Zs}]?){0,3}`;
 
 // 語の後ろに続くと、参照になりうるものの始まり。
 // `#`、`GH-`、`owner/name#`、URL の始まり、`github.com`、`<`(自動リンクと HTML の `a`)、`[`(Markdown のリンク)、`&`(文字参照)。
@@ -32,9 +35,10 @@ const KEYWORD_BEFORE_REFERENCE = new RegExp(
   "giu",
 );
 
-// HTML の文字参照の始まり。`&#` と 1 から 7 桁の数字、`&#x` と 1 から 6 桁の 16 進数、`&` と名前(2 から 32 字)の後ろに、`;` が続く。
+// HTML の文字参照の始まり。`&#` に数字が続く、`&#x` か `&#X` に 16 進数が続く(桁数と `;` は問わない)、`&` と名前(英字で始まる 2 から 32 字)の後ろに `;` が続く。
+// 名前は、2つ目の取り込み。
 const CHARACTER_REFERENCE =
-  /&(?=(#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)/g;
+  /&(?:(?=#(?:\d|[xX][0-9a-fA-F]))|(?=([A-Za-z][A-Za-z0-9]{1,31});))/g;
 
 // 書いたままにする文字参照。語の文字、空白、コロン、`#` を、綴れない。
 const PLAIN_CHARACTER_REFERENCES: ReadonlySet<string> = new Set([
@@ -49,8 +53,12 @@ const PLAIN_CHARACTER_REFERENCES: ReadonlySet<string> = new Set([
 // 変えた文は、表示では `&#32;` のように見える文字になり、空白や `#` として読まれない。
 // `&amp;` は変えないので、2回通しても、同じ文になる。
 function defuseCharacterReferences(line: string): string {
-  return line.replaceAll(CHARACTER_REFERENCE, (ampersand, reference: string) =>
-    PLAIN_CHARACTER_REFERENCES.has(reference) ? ampersand : "&amp;",
+  return line.replaceAll(
+    CHARACTER_REFERENCE,
+    (ampersand, name: string | undefined) =>
+      name !== undefined && PLAIN_CHARACTER_REFERENCES.has(name)
+        ? ampersand
+        : "&amp;",
   );
 }
 
@@ -58,6 +66,7 @@ function defuseCharacterReferences(line: string): string {
  * 文の中の、参照が続く閉じる語を、コードの範囲に包んで、閉じる力を外す。
  *
  * まず、HTML の文字参照の `&` を `&amp;` にする(`&lt;` `&gt;` `&amp;` `&quot;` `&apos;` は、そのまま)。
+ * 数字の参照(`&#` と数字、`&#x` と 16 進数)は、桁数と `;` の有無を問わず、広めに変える。名前の参照は、`;` が続くときだけ変える。
  * 文字参照で、語の文字、空白、コロン、`#` を綴って、閉じる語を作らせないため。`AT&Co;` のような、文字参照に見えるだけの文字も、`AT&amp;Co;` になる。
  * 次に、語を `` `Fixes` `` のように包む。語の後ろに、コロン、横の空白、強調の記号が続き、その後に、記号が3つまで挟まって、参照になりうるものの始まりが続くときだけ包む。
  * 始まりは、`#`、`GH-`、`owner/name#`、URL の始まり、`github.com`、`<`、`[`、`&` である。
@@ -75,17 +84,20 @@ function defuseCharacterReferences(line: string): string {
  * - 本文の次の形は、閉じる
  *   - `Closes #20`、`Fixes: #23`、`Fixes #25, #26`(2つとも)、`fixes GH-29`、`Resolves <URL>` と URL の直書き、`Fixes [text](URL)`、`Fixes [text][r]` と `[r]: URL`、`Fixes <a href="URL">`、`Fixes \#35`(`\` の逃がしは効かない)
  *   - `Fixes&#32;#N`、`Fixes &#35;N`、`Fi&#120;es #N`、`Fixes&colon; #N`(文字参照は、閉じる語の中でも、空白と `#` と語の文字の代わりに効く)
- *   - `Cloſes #N`(U+017F。大文字小文字の比べ方は、Unicode の単純な折りたたみ)、`_Fixes #N_`、`Fixes` とタブと `#N`
+ *   - `Cloſes #N`(U+017F。大文字小文字の比べ方は、Unicode の折りたたみ)、`ﬁxes #N`(U+FB01。完全な折りたたみで、`fi` と同じになる)、`_Fixes #N_`、`Fixes` とタブと `#N`、`Fixes` と改頁(U+000C)と `#N`
  *   - コードの範囲やコードブロックを、見分けそこなう4つの形(リストの中で始めた囲みの後に、字下げの浅い行がある。前の行から開いたままの `` ` ``。表の行の中で対が割れる `` ` ``。`\r` だけの改行を挟んだ、1行に見えるコードの範囲)
  * - 本文の次の形は、閉じない
  *   - 参照をコードの範囲に入れた形(`` Closes `#21` ``)、URL をコードの範囲に入れた形、`**Fixes:** #22`、語と参照の間の改行、コードブロックの中、`Fixes #21 and #22` の `#22`
  *   - 語をコードの範囲に入れた形(`` `Fixes` #22 `` など、どの形でも)
+ *   - `<div>Fi&#120es #N</div>`、`<div>Fixes&#32#N</div>`、`<div>Fixes&#0000000032;#N</div>`、`Fi&#120es #N`(`;` のない文字参照)、`日本語Fixes #N`(語の直前の文字)、`Fi<!-- -->xes #N`、カンマで並べた参照を次の行に続けた形(最初の1つだけ結びつく)
  *   - `Fixes&nbsp;#N`、`Fixes **#N**`、`Fixes _#N_`、`Fixes#N`、`Fixes<!-- x --> #N`、`bugfixes #N`、`Fixes (#N)`、`Fixes - #N`、`Fixes "#N"`、`Fixes` と U+2003 と `#N`、`Fixes` と U+3000 と `#N`、`**Fixes** #N`
  *   - 閉じない形のうち、`Fixes **#N**`、`Fixes (#N)`、`Fixes "#N"`、`Fixes - #N`、`**Fixes** #N`、U+2003 と U+3000 は、広めに数えて、包む
  * - PR の題は、開いている間は、閉じる語を読まない(本文が空の PR で、`closes #27` を書いても結びつかない)
  *   - ただし、マージのコミットとスカッシュのコミットの、既定のメッセージには、題が入る。既定のブランチに入ったコミットの閉じる語は、Issue を閉じる(GitHub の文書にある。マージでの動きは、測っていない)
  *   - そのため、題も、本文と同じに包む
  * - 測っていない: マージしたときの動き。ほかのリポジトリの Issue(`owner/name#N`)。全角の文字(`ｆｉｘ` など)
+ * - この関数の出力は、25 の入力で測った。どれも結びつかなかった(早い版の10の閉じる形、7つの形、`\Fixes #N`、語の前の開いた `` ` ``、`&#x46;ixes #N`、`Fixes&Tab;#N`、`Fixes&amp;#32;#N`、`Fixes owner/repo#N`、見分けそこなう4つの形)
+ * - GitHub は、描いた後の文を、完全な大文字小文字の折りたたみで比べる。測っていない形が、ほかにある恐れがある
  *
  * @param text エージェントが書いた、PR の題か本文。
  * @param keepLines 変えない行。ファクトリーが足した、Issue を閉じる行(`Closes #27`)。行末の `\r` は無視して、行ぜんたいが同じときだけ守る。省くと、守る行はない。

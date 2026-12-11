@@ -162,6 +162,15 @@ describe("neutraliseClosingKeywords", () => {
       ["Fixes&colon; #12", "Fixes&amp;colon; #12"],
       ["Fixes&nbsp;#12", "Fixes&amp;nbsp;#12"],
       ["Fixes&Tab;#12", "Fixes&amp;Tab;#12"],
+      ["Fi&#120es #12", "Fi&amp;#120es #12"],
+      ["Fixes&#32#12", "Fixes&amp;#32#12"],
+      ["Fixes&#0000000032;#12", "Fixes&amp;#0000000032;#12"],
+      ["Fixes&#x20#12", "Fixes&amp;#x20#12"],
+      [
+        "Fixes&#12345678901234567890;#12",
+        "Fixes&amp;#12345678901234567890;#12",
+      ],
+      ["Fixes&Tab#12", "Fixes&Tab#12"],
     ])("makes a character reference plain text (%s)", (before, after) => {
       expect(neutraliseClosingKeywords(before)).toBe(after);
     });
@@ -180,7 +189,8 @@ describe("neutraliseClosingKeywords", () => {
       "AT&T",
       "a & b",
       "&#;",
-      "&#12345678;",
+      "&#x;",
+      "&#xg;",
       "&;",
     ])("does not touch %j", (text) => {
       expect(neutraliseClosingKeywords(text)).toBe(text);
@@ -199,6 +209,38 @@ describe("neutraliseClosingKeywords", () => {
 
       expect(neutraliseClosingKeywords(once)).toBe(once);
     });
+  });
+
+  test.each([
+    ["ﬁxes #1", "`ﬁxes` #1"],
+    ["ﬁxed: #1", "`ﬁxed`: #1"],
+    ["ﬁx #1", "`ﬁx` #1"],
+    ["ﬁX #1", "`ﬁX` #1"],
+    ["FIxes #1", "`FIxes` #1"],
+  ])(
+    "wraps a keyword with the ligature fi, and keeps its characters (%s)",
+    (before, after) => {
+      expect(neutraliseClosingKeywords(before)).toBe(after);
+    },
+  );
+
+  test.each([
+    ["Fixes\f#1", "`Fixes`\f#1"],
+    ["Fixes\v#1", "`Fixes`\v#1"],
+    ["Fixes\r#1", "`Fixes`\r#1"],
+    ["Fixes:\f#1", "`Fixes`:\f#1"],
+    ["Fixes\r\n#1", "Fixes\r\n#1"],
+  ])(
+    "wraps the keyword before a form feed, a vertical tab or a bare CR (%j)",
+    (before, after) => {
+      expect(neutraliseClosingKeywords(before)).toBe(after);
+    },
+  );
+
+  test("keeps the closing line of the factory when a bare CR is in the next line", () => {
+    expect(
+      neutraliseClosingKeywords("Closes #27\r\nFixes\r#1", ["Closes #27"]),
+    ).toBe("Closes #27\r\n`Fixes`\r#1");
   });
 
   test("wraps every keyword of a text", () => {
@@ -227,11 +269,13 @@ describe("neutraliseClosingKeywords", () => {
     "fixes: nothing here",
     "Closes#12",
     "Fixes\n#30",
-    "Fixes\r#30",
     "`Fixes` #22",
     "`Closes` #36, #37",
     "fixer #12",
     "closer to #12",
+    "日本語Fixes #12",
+    "Fi<!-- -->xes #12",
+    "ﬂixes #12",
     "本文\n\n- 変更点",
   ])("does not touch text that cannot close (%j)", (text) => {
     expect(neutraliseClosingKeywords(text)).toBe(text);
@@ -326,6 +370,9 @@ describe("neutraliseClosingKeywords", () => {
     ["a long path", `fix ${"a/".repeat(50_000)}`],
     ["entities", "&#32".repeat(50_000)],
     ["ampersands", "&".repeat(100_000)],
+    ["digits", `&#${"1".repeat(100_000)}`],
+    ["hex digits", `&#x${"a".repeat(100_000)}`],
+    ["ligatures", "ﬁ".repeat(100_000)],
   ])("answers in a short time for %s", (_name, body) => {
     const started = performance.now();
 
@@ -526,6 +573,22 @@ describe("commitClosingReferences", () => {
         undefined,
       ).references,
     ).toEqual([]);
+  });
+
+  test.each([["ﬁxes #5"], ["Fixes\f#5"], ["Fixes\v#5"], ["Fixes\r#5"]])(
+    "reads the ligature and the separators that GitHub accepts (%j)",
+    (message) => {
+      expect(
+        commitClosingReferences([commit(message)], undefined).references,
+      ).toEqual(["#5"]);
+    },
+  );
+
+  test("ignores the continuation of a comma list on the next line", () => {
+    expect(
+      commitClosingReferences([commit("Closes #1\n, #2")], undefined)
+        .references,
+    ).toEqual(["#1"]);
   });
 
   test("ignores a reference after a line break", () => {
