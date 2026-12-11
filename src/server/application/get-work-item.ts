@@ -117,10 +117,10 @@ export type WorkItemDetail = WorkItem & {
   > | null;
   /**
    * 中止の項目が、中止になった理由のうち、ファクトリーが決めたもの。
-   * 着手する前に、元の Issue が閉じられて中止になった項目は `issue_closed`、元の PR が閉じられて中止になったレビューの項目は `pr_closed`。ほかは null(中止でない項目と、利用者が中止した項目、ファクトリーが作った PR を閉じて中止になった項目)。
+   * 着手する前に、元の Issue が閉じられて中止になった項目は `issue_closed`、元の PR が閉じられて中止になったレビューの項目は `pr_closed`。ラベルの付け直しで新しい項目ができた PR の、前の項目を着手して中止になったレビューの項目は `pr_taken`。ほかは null(中止でない項目と、利用者が中止した項目、ファクトリーが作った PR を閉じて中止になった項目)。
    * 画面と CLI が、中止の理由を出すのに使う。MCP の入口には出さない。
    */
-  readonly cancelReason: "issue_closed" | "pr_closed" | null;
+  readonly cancelReason: "issue_closed" | "pr_closed" | "pr_taken" | null;
   /**
    * 待機中のレビューの項目が、再レビューを待っているときの、きっかけ。`reply` は指摘への返信、`relabel` はラベルの付け直し。
    * 待機中でない項目と、再レビューを待っていない項目は null。
@@ -170,6 +170,7 @@ function pullRequestOf(
 function cancelReasonOf(
   item: WorkItem,
   deps: {
+    readonly repository: Pick<WorkItemRepository, "lastStatusChange">;
     readonly issues: Pick<IssueIntakeStore, "wasCanceledForClosedIssue">;
     readonly pullRequests: Pick<
       PullRequestIntakeStore,
@@ -180,9 +181,10 @@ function cancelReasonOf(
 ): WorkItemDetail["cancelReason"] {
   if (item.status !== "canceled") return null;
   if (deps.issues.wasCanceledForClosedIssue(id)) return "issue_closed";
-  return item.source === "github_pull_request" &&
-    deps.pullRequests.wasCanceledForClosedPullRequest(id)
-    ? "pr_closed"
+  if (item.source !== "github_pull_request") return null;
+  if (deps.pullRequests.wasCanceledForClosedPullRequest(id)) return "pr_closed";
+  return deps.repository.lastStatusChange(id)?.reason === "pr_taken"
+    ? "pr_taken"
     : null;
 }
 
@@ -293,7 +295,7 @@ export function createGetWorkItem(deps: {
         item.status,
         latestRun?.result,
         open !== undefined,
-        cancelReason === "pr_closed",
+        cancelReason === "pr_closed" || cancelReason === "pr_taken",
       ),
       inputRequest:
         stop === undefined

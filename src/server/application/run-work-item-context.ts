@@ -188,6 +188,18 @@ export class PullRequestClosed extends Error {
   }
 }
 
+/**
+ * レビューする PR を、新しいレビューの項目がレビューしていることを知らせる例外。
+ * ラベルの付け直しで、完了した項目の代わりに新しい項目ができた後に、前の項目を、削除から戻して着手したときに使う。
+ * 実行を失敗にせず、作業項目を中止にするために使う。失敗にしても、やり直しが同じ結果を繰り返すだけで、利用者にできることがないため。
+ */
+export class PullRequestTaken extends Error {
+  constructor(detail: string) {
+    super(detail);
+    this.name = "PullRequestTaken";
+  }
+}
+
 /** エージェントが利用の上限に達したことを知らせる例外。実行を失敗にせず、一時停止にするために使う。 */
 export class UsageLimitReached extends Error {
   /** 知らされた解除の時刻。知らされていなければ null。 */

@@ -351,11 +351,19 @@ export const ISSUE_CLOSED_CANCEL_TEXT =
 export const PR_CLOSED_CANCEL_TEXT = "PR が閉じられたので、中止しました。";
 
 /**
+ * 新しいレビューの項目が同じ PR をレビューしていて、ファクトリーが中止にした項目の、理由の文。
+ * 置き場所は `ISSUE_CLOSED_CANCEL_TEXT` と同じである。
+ */
+export const PR_TAKEN_CANCEL_TEXT =
+  "新しい項目が、この PR をレビューしているので、中止しました。";
+
+/**
  * 中止の項目の、ファクトリーが決めた理由。詳細の API が返す(`cancelReason`)。一覧の行は持たない。
- * `issue_closed` は、着手する前に、元の Issue が閉じられたこと。`pr_closed` は、着手する前に、レビューの対象の PR が閉じられたこと。ほかの中止(利用者の中止、ファクトリーが作った PR を閉じた中止)と、中止でない項目は、null か省く。
+ * `issue_closed` は、着手する前に、元の Issue が閉じられたこと。`pr_closed` は、着手する前に、レビューの対象の PR が閉じられたこと。`pr_taken` は、新しい項目が同じ PR をレビューしていること。ほかの中止(利用者の中止、ファクトリーが作った PR を閉じた中止)と、中止でない項目は、null か省く。
  */
 export type CancelReasonField = {
-  readonly cancelReason?: "issue_closed" | "pr_closed" | null | undefined;
+  readonly cancelReason?:
+    "issue_closed" | "pr_closed" | "pr_taken" | null | undefined;
 };
 
 /**
@@ -548,6 +556,8 @@ export function stallReasonText(
           return ISSUE_CLOSED_CANCEL_TEXT;
         case "pr_closed":
           return PR_CLOSED_CANCEL_TEXT;
+        case "pr_taken":
+          return PR_TAKEN_CANCEL_TEXT;
         case null:
         case undefined:
           return undefined;

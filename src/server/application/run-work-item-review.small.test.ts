@@ -886,15 +886,33 @@ describe("the preparation of a review", () => {
     expect(world.waits).toEqual([]);
   });
 
-  test("fails with setup_failed and says why when a newer item reviews the pull request", async () => {
+  test("cancels the item for the reason pr_taken when a newer item reviews the pull request", async () => {
     const world = setUp({ location: { ...LOCATION, superseded: true } });
 
     await world.start();
 
-    expect([world.latest().failureKind, world.latest().failureDetail]).toEqual([
-      "setup_failed",
-      "a newer review item reviews the pull request acme/blog#31",
+    expect(world.statuses).toEqual([
+      { from: "running", to: "canceled", reason: "pr_taken" },
     ]);
+  });
+
+  test("ends the run as canceled, not failed, when a newer item reviews the pull request", async () => {
+    const world = setUp({ location: { ...LOCATION, superseded: true } });
+
+    await world.start();
+
+    expect(world.latest()).toMatchObject({ result: "canceled" });
+  });
+
+  test("still ends the run as canceled when the item was moved before a newer item took the pull request", async () => {
+    const world = setUp({
+      location: { ...LOCATION, superseded: true },
+      workItemMoved: true,
+    });
+
+    await world.start();
+
+    expect(world.latest()).toMatchObject({ result: "canceled" });
   });
 
   test("does not read the pull request when a newer item reviews it", async () => {

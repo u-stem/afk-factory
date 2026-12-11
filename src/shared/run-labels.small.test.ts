@@ -25,6 +25,7 @@ import {
   PR_CLOSED_CANCEL_TEXT,
   PR_CLOSED_DONE_TEXT,
   PR_MERGED_DONE_TEXT,
+  PR_TAKEN_CANCEL_TEXT,
   progressNoteOf,
   REPLY_KIND_LABELS,
   REREVIEW_RELABEL_PENDING_TEXT,
@@ -932,6 +933,21 @@ describe("the reason of an item that the factory canceled", () => {
         NOW_MS,
       ),
     ).toBe("PR が閉じられたので、中止しました。");
+  });
+
+  test("is told for a canceled item whose pull request a newer item reviews", () => {
+    expect(
+      stallReasonText(
+        { ...item("canceled"), cancelReason: "pr_taken" },
+        NOW_MS,
+      ),
+    ).toBe(PR_TAKEN_CANCEL_TEXT);
+  });
+
+  test("says that a newer item reviews the pull request", () => {
+    expect(PR_TAKEN_CANCEL_TEXT).toBe(
+      "新しい項目が、この PR をレビューしているので、中止しました。",
+    );
   });
 
   test("is the text that afkctl show shares", () => {

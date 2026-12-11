@@ -12,6 +12,7 @@ import {
   outputTail,
   type PinnedExtension,
   PullRequestClosed,
+  PullRequestTaken,
   type RunContext,
   RunFailure,
   RunPaused,
@@ -883,6 +884,10 @@ async function settle(
     endForClosedPullRequest(deps, run, error.state);
     return;
   }
+  if (error instanceof PullRequestTaken) {
+    cancelForTakenPullRequest(deps, run);
+    return;
+  }
   const failure =
     error instanceof RunFailure
       ? error
@@ -929,6 +934,32 @@ function endForClosedPullRequest(
         run: canceled,
       },
     )
+  ) {
+    deps.runs.update(run.id, canceled);
+  }
+}
+
+// レビューする PR を、新しい項目がレビューしていた実行を、中止にする。失敗にしない。やり直しても、同じ結果になるため。
+// 準備のときに見つかるので、作業のフォルダは、まだない。
+// 作業項目が進行中でなければ(利用者が先に中止したなど)、実行だけを中止にする。
+function cancelForTakenPullRequest(deps: RunWorkItemDeps, run: Run): void {
+  const finishedAt = deps.clock.now();
+  const canceled: RunChanges = {
+    result: "canceled",
+    finishedAt,
+    pauseReason: null,
+    pausedAt: null,
+    resumeAt: null,
+    resumeRequestedAt: null,
+  };
+  if (
+    !deps.workItems.finish(run.workItemId, "running", "canceled", {
+      at: finishedAt,
+      actor: "factory",
+      reason: "pr_taken",
+      runId: run.id,
+      run: canceled,
+    })
   ) {
     deps.runs.update(run.id, canceled);
   }

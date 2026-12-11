@@ -1064,6 +1064,7 @@ describe("removeRepository with work items", () => {
 
   test.each<[string, string, "in_use" | "removed"]>([
     ["the pull request was closed", "pr_closed", "removed"],
+    ["a newer item reviews the pull request", "pr_taken", "removed"],
     ["the person canceled it", "cancel", "in_use"],
   ])(
     "decides by the reason of the last cancel (%s)",

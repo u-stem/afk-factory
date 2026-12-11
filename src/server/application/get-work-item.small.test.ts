@@ -597,6 +597,32 @@ describe("createGetWorkItem", () => {
     expect(getWorkItem("id-1")?.pullRequest).toBeNull();
   });
 
+  test("tells that a canceled review item was canceled because a newer item reviews its pull request", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, source: "github_pull_request", status: "canceled" },
+      undefined,
+      null,
+      undefined,
+      [],
+      { pullRequest: PULL_REQUEST, lastReason: "pr_taken" },
+    );
+
+    expect(getWorkItem("id-1")?.cancelReason).toBe("pr_taken");
+  });
+
+  test("does not offer to undo the cancel for a newer item", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, source: "github_pull_request", status: "canceled" },
+      undefined,
+      null,
+      undefined,
+      [{ ...RUN, result: "canceled" }],
+      { pullRequest: PULL_REQUEST, lastReason: "pr_taken" },
+    );
+
+    expect(getWorkItem("id-1")?.canceledMidRun).toBe(false);
+  });
+
   test("tells that a canceled review item was canceled because its pull request was closed", () => {
     const getWorkItem = setUp(
       { ...ITEM, source: "github_pull_request", status: "canceled" },
