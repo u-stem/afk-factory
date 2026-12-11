@@ -204,6 +204,20 @@ export interface PullRequestIntakeStore {
   ): readonly { readonly repository: string; readonly number: number }[];
 
   /**
+   * 実行を始める前に受けた、残してあるラベルの付け直しを、今の同意にして、消す。
+   *
+   * 実行が進んでいる間に受けた付け直し(`touched` で残した)は、その実行が終わった後に、再レビューを始める(`startPendingRelabels`)。
+   * 実行が失敗か中止で終わった後で、人が試し直すなどして、付け直しより後に始めた実行は、その付け直しの同意を使う。再レビューは始めない。
+   * 付け直しが残っていて、その時刻が、実行を始めた時刻より前なら、残した先頭のコミットを `head_sha_at_label` に書き、残した付け直しを消す。
+   * 付け直しの時刻が、実行を始めた時刻以降なら、何も書かない。走っている実行は、始めたときの同意で進むため。
+   * 準備の最初に呼ぶ。方式を決める前に、新しい同意を読むため。
+   *
+   * @param workItemId 作業項目の ID。
+   * @param runStartedAt 準備する実行を始めた時刻。
+   */
+  adoptKeptRelabel(workItemId: string, runStartedAt: Date): void;
+
+  /**
    * 結果が出た、PR から足したレビューの項目を返す。
    *
    * 次のすべてを満たす項目である。

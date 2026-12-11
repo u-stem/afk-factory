@@ -220,7 +220,10 @@ export function fakeContext(
       investigationReport: { jsonSchema: "{}", parse: unused },
       reviewReport: { jsonSchema: "{}", parse: unused },
       reviewTriage: { jsonSchema: "{}", parse: unused },
-      pullRequestIntake: { findByWorkItem: () => undefined },
+      pullRequestIntake: {
+        findByWorkItem: () => undefined,
+        adoptKeptRelabel: () => {},
+      },
       reviewPullRequests: { readPullRequest: unused },
       reviews: {
         record: unused,

@@ -551,6 +551,62 @@ describe("listReportedItems", () => {
   });
 });
 
+describe("adoptKeptRelabel", () => {
+  // 項目の実行が始まる前(`NOW` の前)か後に、実行の間に受けた付け直しを残す。
+  function keep(at: Date, headSha: string | null = MOVED_HEAD) {
+    add();
+    db.run(
+      sql`UPDATE github_pull_requests SET relabel_pending_at = ${at.getTime()}, relabel_head_sha = ${headSha}`,
+    );
+  }
+
+  function pending() {
+    return db.values(
+      sql`SELECT head_sha_at_label, relabel_pending_at, relabel_head_sha FROM github_pull_requests`,
+    );
+  }
+
+  test("takes the head of a re-label that came before the run started, and forgets it", () => {
+    keep(new Date(NOW.getTime() - 1000));
+
+    store.adoptKeptRelabel("item-1", NOW);
+
+    expect(pending()).toEqual([[MOVED_HEAD, null, null]]);
+  });
+
+  test("takes no head when the re-label could not give consent", () => {
+    keep(new Date(NOW.getTime() - 1000), null);
+
+    store.adoptKeptRelabel("item-1", NOW);
+
+    expect(pending()).toEqual([[null, null, null]]);
+  });
+
+  test("keeps a re-label that came after the run started", () => {
+    keep(new Date(NOW.getTime() + 1000));
+
+    store.adoptKeptRelabel("item-1", NOW);
+
+    expect(pending()).toEqual([[HEAD, NOW.getTime() + 1000, MOVED_HEAD]]);
+  });
+
+  test("changes nothing when no re-label was kept", () => {
+    add();
+
+    store.adoptKeptRelabel("item-1", NOW);
+
+    expect(pending()).toEqual([[HEAD, null, null]]);
+  });
+
+  test("changes nothing for an item that has no pull request", () => {
+    keep(new Date(NOW.getTime() - 1000));
+
+    store.adoptKeptRelabel("item-9", NOW);
+
+    expect(pending()).toEqual([[HEAD, NOW.getTime() - 1000, MOVED_HEAD]]);
+  });
+});
+
 describe("startPendingRelabels", () => {
   function keep(headSha: string | null = MOVED_HEAD) {
     add();

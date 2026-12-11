@@ -171,36 +171,6 @@ export function createSqlitePullRequestReviewStore(
             .set({ rereviewTrigger: null })
             .where(eq(githubPullRequests.githubNodeId, review.pullRequestId))
             .run();
-          // 実行を始める前に受けた付け直しは、この実行が失敗や中止で終わっても、再レビューを始めない。
-          // 付け直しが与えた同意を、今の同意にして、残した付け直しを消す。実行の間に受けたものは、残す。
-          const kept = tx
-            .select({
-              pendingAt: githubPullRequests.relabelPendingAt,
-              headSha: githubPullRequests.relabelHeadSha,
-              startedAt: runs.startedAt,
-            })
-            .from(githubPullRequests)
-            .innerJoin(runs, eq(runs.id, review.runId))
-            .where(
-              and(
-                eq(githubPullRequests.githubNodeId, review.pullRequestId),
-                isNotNull(githubPullRequests.relabelPendingAt),
-              ),
-            )
-            .get();
-          if (
-            kept?.pendingAt != null &&
-            kept.pendingAt.getTime() < kept.startedAt.getTime()
-          ) {
-            tx.update(githubPullRequests)
-              .set({
-                headShaAtLabel: kept.headSha,
-                relabelPendingAt: null,
-                relabelHeadSha: null,
-              })
-              .where(eq(githubPullRequests.githubNodeId, review.pullRequestId))
-              .run();
-          }
           if (review.trigger === REPLY_TRIGGER) {
             // 失敗した再レビューを試し直す実行は、失敗した記録に結んだ返信も受け取る。
             const failed = failedRereview(

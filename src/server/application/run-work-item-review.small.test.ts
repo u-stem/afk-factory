@@ -313,6 +313,8 @@ function setUp(options: Options = {}) {
   const reads: string[] = [];
   const settled: ReviewExecution[] = [];
   const fetched: [string, number][] = [];
+  const adopted: [string, Date][] = [];
+  let adoptedBeforeLookup = false;
   const worktrees: [string, string, string][] = [];
   const waits: number[] = [];
   const mcpRuns: Parameters<RunWorkItemDeps["factoryMcpServers"]>[0][] = [];
@@ -592,7 +594,11 @@ function setUp(options: Options = {}) {
     reviewReport: REVIEW_REPORT_FORMAT,
     reviewTriage: REVIEW_TRIAGE_FORMAT,
     pullRequestIntake: {
+      adoptKeptRelabel: (workItemId, startedAt) => {
+        adopted.push([workItemId, startedAt]);
+      },
       findByWorkItem: () => {
+        if (lookups === 0) adoptedBeforeLookup = adopted.length > 0;
         lookups += 1;
         return options.locationVanishes === true && lookups > 1
           ? undefined
@@ -637,6 +643,8 @@ function setUp(options: Options = {}) {
     reads,
     settled,
     fetched,
+    adopted,
+    adoptedBeforeLookup: () => adoptedBeforeLookup,
     worktrees,
     waits,
     mcpRuns,
@@ -921,6 +929,22 @@ describe("the preparation of a review", () => {
     await world.start();
 
     expect(world.events).not.toContain("readPullRequest");
+  });
+
+  test("takes the consent of a kept re-label for the item and the start of the run", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.adopted).toEqual([[ITEM.id, RUN.startedAt]]);
+  });
+
+  test("takes the consent of a kept re-label before it reads the record of the pull request", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.adoptedBeforeLookup()).toBe(true);
   });
 
   test("fails with setup_failed when the item has no pull request", async () => {

@@ -437,6 +437,42 @@ export function createSqlitePullRequestIntakeStore(
       );
     },
 
+    adoptKeptRelabel(workItemId, runStartedAt) {
+      // 読んでから書くまでの間に、付け直しが変わらないよう、1つのトランザクションにする。
+      db.transaction(
+        (tx) => {
+          const kept = tx
+            .select({
+              pullRequestId: githubPullRequests.githubNodeId,
+              pendingAt: githubPullRequests.relabelPendingAt,
+              headSha: githubPullRequests.relabelHeadSha,
+            })
+            .from(githubPullRequests)
+            .where(
+              and(
+                eq(githubPullRequests.workItemId, workItemId),
+                isNotNull(githubPullRequests.relabelPendingAt),
+              ),
+            )
+            .get();
+          if (
+            kept?.pendingAt != null &&
+            kept.pendingAt.getTime() < runStartedAt.getTime()
+          ) {
+            tx.update(githubPullRequests)
+              .set({
+                headShaAtLabel: kept.headSha,
+                relabelPendingAt: null,
+                relabelHeadSha: null,
+              })
+              .where(eq(githubPullRequests.githubNodeId, kept.pullRequestId))
+              .run();
+          }
+        },
+        { behavior: "immediate" },
+      );
+    },
+
     startPendingRelabels(at, { postingEnabled }) {
       // 読んでから書くまでの間に状態が変わらないよう、1つのトランザクションにする。IMMEDIATE で始める理由は、`move` と同じ。
       return db.transaction(

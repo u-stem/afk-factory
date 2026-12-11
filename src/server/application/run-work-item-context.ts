@@ -151,7 +151,10 @@ export type RunWorkItemDeps = {
   /** レビューの項目で、コードを動かしてよいかを、エージェントに答えさせる形。 */
   readonly reviewTriage: ReviewTriageFormat;
   /** レビューの項目の、元の PR を読む。 */
-  readonly pullRequestIntake: Pick<PullRequestIntakeStore, "findByWorkItem">;
+  readonly pullRequestIntake: Pick<
+    PullRequestIntakeStore,
+    "findByWorkItem" | "adoptKeptRelabel"
+  >;
   /** レビューの準備で、PR の今の姿を読み直す。 */
   readonly reviewPullRequests: Pick<
     GithubReviewPullRequests,
