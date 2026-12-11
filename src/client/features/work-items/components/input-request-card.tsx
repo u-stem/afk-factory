@@ -16,9 +16,11 @@ import type {
   WorkItemDetail,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
+import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import { useInputRequestForm } from "@/client/features/work-items/hooks/use-input-request-form";
 import { answeredText } from "@/client/features/work-items/lib/input-request";
+import { reopenCutFence } from "@/client/lib/cut-fence";
 import { isFocusLost } from "@/client/lib/main-content";
 import {
   INPUT_REQUEST_TEXTS,
@@ -109,7 +111,9 @@ function Facts({ stop }: { stop: InputRequest }) {
   );
 }
 
-// エージェントが最後に書いた文。エージェントが書いたもので、ファクトリーは確かめていない。Markdown としても、リンクとしても読まない。
+// エージェントが最後に書いた文。エージェントが書いたもので、ファクトリーは確かめていない。
+// Markdown として描くが、リンクは押せない文字にし、画像と生の HTML は出さない(`AgentMarkdown`)。
+// 見出しは、カードの h2 と小見出しの h3 の下に収める。前を省いた文は、囲みコードの途中から始まりうるので、開きの印を足す。
 function LastMessage({ stop }: { stop: InputRequest }) {
   const headingId = useId();
   return (
@@ -131,9 +135,17 @@ function LastMessage({ stop }: { stop: InputRequest }) {
               <Phrases text={INPUT_REQUEST_TEXTS.messageTruncated} />
             </p>
           )}
-          <p className="mt-2 rounded-md border border-border bg-background px-3 py-2 text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
-            <Phrases text={stop.agentMessage} />
-          </p>
+          <div className="mt-2 rounded-md border border-border bg-background px-3 py-2">
+            <AgentMarkdown
+              source={
+                stop.agentMessageTruncated
+                  ? reopenCutFence(stop.agentMessage)
+                  : stop.agentMessage
+              }
+              headingBase={4}
+              size="card"
+            />
+          </div>
         </>
       )}
     </section>
@@ -276,7 +288,7 @@ function CardBody({ itemId, stop }: { itemId: string; stop: InputRequest }) {
  * 実行のタブの、入力待ちのカード。止まった項目に、ファクトリーが確かめたことと、エージェントが最後に書いた文を見せ、補足を受けて「続ける」。
  *
  * 知らせの帯の下、回の並びの上に置く。入力待ちの項目だけに出し、読み直しで止まりが消えたときは、高さごと消える。
- * 3つの欄を並べる。確かめたこと(`inputFactRows`)、エージェントが最後に書いた文(平文。ファクトリーは確かめていない)、補足(任意)である。
+ * 3つの欄を並べる。確かめたこと(`inputFactRows`)、エージェントが最後に書いた文(Markdown。リンクは押せない。ファクトリーは確かめていない)、補足(任意)である。
  * 答えた後は、フォームを「受け取りました」と、送った補足の読み取りに替える。トーストは出さない。押したボタンが消えるので、フォーカスをカードの先頭へ移す。
  * 画面を開いたときと読み直したときは、変わっていないカードを動かさない。
  * 読み上げの領域(`aria-live`)にはしない。知らせの帯と同じく、戻ったときに見れば足りるため。

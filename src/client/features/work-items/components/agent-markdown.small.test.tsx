@@ -186,6 +186,14 @@ describe("AgentMarkdown body", () => {
   test("sets the body at the size of the description", () => {
     expect(render("text")).toContain("text-[15px]/relaxed");
   });
+
+  test("sets a card at the size of the text in the card", () => {
+    const html = renderToStaticMarkup(
+      <AgentMarkdown source="text" headingBase={4} size="card" />,
+    );
+
+    expect(html).toContain("text-[13px]/relaxed");
+  });
 });
 
 describe("AgentMarkdown with a deep nesting", () => {
