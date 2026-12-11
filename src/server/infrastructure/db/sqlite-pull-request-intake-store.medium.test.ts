@@ -189,34 +189,238 @@ describe("addItem", () => {
   });
 });
 
-describe("renewConsent", () => {
-  test("replaces the head and the time of the label of an added pull request", () => {
+// 項目の状態を、直に書き換える。状態ごとの扱いを確かめるため。
+function setStatus(status: string, id = "item-1") {
+  db.run(sql`UPDATE work_items SET status = ${status} WHERE id = ${id}`);
+}
+
+function relabel(
+  replacement: NewWorkItem | null = null,
+  overrides: { triggeredAt?: Date; headSha?: string | null } = {},
+) {
+  return store.relabel("PR_1", {
+    triggeredAt: overrides.triggeredAt ?? LATER_LABELED_AT,
+    headSha: overrides.headSha === undefined ? MOVED_HEAD : overrides.headSha,
+    at: LATER,
+    replacement,
+  });
+}
+
+function statusOf(id = "item-1"): unknown {
+  return db.values(sql`SELECT status FROM work_items WHERE id = ${id}`)[0]?.[0];
+}
+
+describe("relabel", () => {
+  test.each(["todo", "on_hold", "failed", "canceled"])(
+    "renews the head and the time of the label of an item that is %s",
+    (status) => {
+      add();
+      setStatus(status);
+
+      expect(relabel()).toBe("renewed");
+      expect([
+        store.findByWorkItem("item-1")?.headShaAtLabel,
+        store.findRecords(["PR_1"]).get("PR_1")?.triggeredAt,
+      ]).toEqual([MOVED_HEAD, LATER_LABELED_AT]);
+    },
+  );
+
+  test("leaves the status of an item that is renewed", () => {
     add();
 
-    store.renewConsent("PR_1", {
-      triggeredAt: LATER_LABELED_AT,
-      headSha: MOVED_HEAD,
-      at: LATER,
-    });
+    relabel();
 
-    expect([
-      store.findByWorkItem("item-1")?.headShaAtLabel,
-      store.findRecords(["PR_1"]).get("PR_1")?.triggeredAt,
-    ]).toEqual([MOVED_HEAD, LATER_LABELED_AT]);
+    expect(statusOf()).toBe("todo");
   });
 
-  test("leaves a declined record as it was", () => {
-    decline();
+  test("moves a reported item back to todo and starts a re-review", () => {
+    add();
+    setStatus("reported");
 
-    store.renewConsent("PR_1", {
-      triggeredAt: LATER_LABELED_AT,
-      headSha: MOVED_HEAD,
-      at: LATER,
-    });
+    expect([relabel(), statusOf()]).toEqual(["rereview", "todo"]);
+  });
+
+  test("renews the consent of a reported item when it starts a re-review", () => {
+    add();
+    setStatus("reported");
+
+    relabel();
+
+    expect(store.findByWorkItem("item-1")?.headShaAtLabel).toBe(MOVED_HEAD);
+  });
+
+  test("records that the factory moved the item for a re-review", () => {
+    add();
+    setStatus("reported");
+
+    relabel();
+
+    expect(
+      db.values(
+        sql`SELECT from_status, to_status, reason, run_id FROM work_item_status_changes`,
+      ),
+    ).toEqual([["reported", "todo", "rereview", null]]);
+  });
+
+  test("leaves a request for a re-review by the label for the preparation", () => {
+    add();
+    setStatus("reported");
+
+    relabel();
+
+    expect(
+      db.values(sql`SELECT rereview_trigger FROM github_pull_requests`),
+    ).toEqual([["relabel"]]);
+  });
+
+  test.each(["running", "paused", "awaiting_input", "in_review"])(
+    "writes only the time of the label for an item that is %s",
+    (status) => {
+      add();
+      setStatus(status);
+
+      expect(relabel()).toBe("touched");
+      expect([
+        store.findByWorkItem("item-1")?.headShaAtLabel,
+        store.findRecords(["PR_1"]).get("PR_1")?.triggeredAt,
+      ]).toEqual([HEAD, LATER_LABELED_AT]);
+    },
+  );
+
+  test("asks for a new item when the item is done", () => {
+    add();
+    setStatus("done");
+
+    expect(relabel()).toBe("needs_replacement");
+  });
+
+  test("writes nothing when it asks for a new item", () => {
+    add();
+    setStatus("done");
+
+    relabel();
 
     expect(store.findRecords(["PR_1"]).get("PR_1")?.triggeredAt).toEqual(
       LABELED_AT,
     );
+  });
+
+  test("asks for a new item when the item is deleted", () => {
+    add();
+    db.run(sql`UPDATE work_items SET deleted_at = ${NOW.getTime()}`);
+
+    expect(relabel()).toBe("needs_replacement");
+  });
+
+  test("asks for a new item when the item was purged", () => {
+    add();
+    db.run(sql`UPDATE github_pull_requests SET work_item_id = NULL`);
+
+    expect(relabel()).toBe("needs_replacement");
+  });
+
+  test("adds the new item and ties the pull request to it when the item is done", () => {
+    add();
+    setStatus("done");
+
+    expect(relabel(item("item-2"))).toBe("replaced");
+    expect([
+      store.findByWorkItem("item-1"),
+      store.findByWorkItem("item-2")?.headShaAtLabel,
+    ]).toEqual([undefined, MOVED_HEAD]);
+  });
+
+  test("keeps the old item, which is done, as it was", () => {
+    add();
+    setStatus("done");
+
+    relabel(item("item-2"));
+
+    expect([statusOf("item-1"), statusOf("item-2")]).toEqual(["done", "todo"]);
+  });
+
+  test("drops a waiting re-review when it adds the new item", () => {
+    add();
+    setStatus("done");
+    db.run(sql`UPDATE github_pull_requests SET rereview_trigger = 'reply'`);
+
+    relabel(item("item-2"));
+
+    expect(
+      db.values(sql`SELECT rereview_trigger FROM github_pull_requests`),
+    ).toEqual([[null]]);
+  });
+
+  test("returns unchanged for a declined record", () => {
+    decline();
+
+    expect(relabel()).toBe("unchanged");
+  });
+
+  test("returns unchanged for a pull request without a record", () => {
+    expect(relabel()).toBe("unchanged");
+  });
+
+  test("renews the consent with no head when the label is too old", () => {
+    add();
+
+    relabel(null, { headSha: null });
+
+    expect(store.findByWorkItem("item-1")?.headShaAtLabel).toBeNull();
+  });
+});
+
+describe("listReportedItems", () => {
+  test("lists a reported item with the place of its pull request", () => {
+    add();
+    setStatus("reported");
+
+    expect(store.listReportedItems()).toEqual([
+      {
+        pullRequestId: "PR_1",
+        repository: "acme/blog",
+        number: 7,
+        workItemId: "item-1",
+      },
+    ]);
+  });
+
+  test("lists nothing for an item that is not reported", () => {
+    add();
+
+    expect(store.listReportedItems()).toEqual([]);
+  });
+
+  test("lists nothing for a deleted item", () => {
+    add();
+    setStatus("reported");
+    db.run(sql`UPDATE work_items SET deleted_at = ${NOW.getTime()}`);
+
+    expect(store.listReportedItems()).toEqual([]);
+  });
+
+  test("lists nothing for a repository that is not registered any more", () => {
+    add();
+    setStatus("reported");
+    db.run(sql`DELETE FROM repositories`);
+
+    expect(store.listReportedItems()).toEqual([]);
+  });
+
+  test("lists the items in the order of the work items", () => {
+    add();
+    add({
+      pullRequest: pullRequest("PR_2", { number: 8 }),
+      item: item("item-2"),
+    });
+    setStatus("reported", "item-1");
+    setStatus("reported", "item-2");
+    db.run(sql`UPDATE work_items SET position = 5 WHERE id = 'item-1'`);
+    db.run(sql`UPDATE work_items SET position = 1 WHERE id = 'item-2'`);
+
+    expect(
+      store.listReportedItems().map((reported) => reported.workItemId),
+    ).toEqual(["item-2", "item-1"]);
   });
 });
 

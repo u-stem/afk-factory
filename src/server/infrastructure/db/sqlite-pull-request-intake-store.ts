@@ -1,8 +1,9 @@
-import { and, desc, eq, exists, inArray, isNull, not } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, isNull, not } from "drizzle-orm";
 
 import type {
   PullRequestIntakeStore,
   PullRequestRecord,
+  RelabelOutcome,
   UnstartedReviewItem,
 } from "@/server/application/ports/pull-request-intake-store";
 import {
@@ -22,7 +23,10 @@ import {
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
-import { insertWorkItem } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import {
+  insertWorkItem,
+  recordStatusChange,
+} from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 // 記録に書く扱い。値は domain が決める。
 const ADDED: IssueDisposition = "added";
@@ -33,6 +37,10 @@ const LABEL_TRIGGER: ReviewTrigger = "label";
 
 // PR が閉じられたための中止の、履歴の理由。値は domain が決める(`StatusChangeReason`)。
 const PR_CLOSED: StatusChangeReason = "pr_closed";
+
+// 再レビューを始めた、履歴の理由と、受け取り待ちの印。値は domain が決める(`StatusChangeReason`、`ReviewTrigger`)。
+const REREVIEW: StatusChangeReason = "rereview";
+const RELABEL_TRIGGER: ReviewTrigger = "relabel";
 
 // 同意を書き換えてよい項目の状態。値は domain が決める(`WorkItemStatus`)。
 const RENEWABLE_STATUSES: readonly WorkItemStatus[] = [
@@ -230,36 +238,113 @@ export function createSqlitePullRequestIntakeStore(
       return last?.reason === PR_CLOSED;
     },
 
-    renewConsent(pullRequestId, consent) {
-      // 項目が、待機中、保留、失敗、中止のときだけ書き換える。進行中、確認待ちなど、完了、削除した項目の記録は、そのままにする。
-      const changed = db
-        .update(githubPullRequests)
-        .set({
-          triggeredAt: consent.triggeredAt,
-          headShaAtLabel: consent.headSha,
-          decidedAt: consent.at,
+    relabel(pullRequestId, { triggeredAt, headSha, at, replacement }) {
+      // 状態を読んでから書くまでの間に、状態が変わらないよう、1つのトランザクションにする。IMMEDIATE で始める理由は、`move` と同じ。
+      return db.transaction(
+        (tx): RelabelOutcome => {
+          const row = tx
+            .select({
+              workItemId: githubPullRequests.workItemId,
+              status: workItems.status,
+              deletedAt: workItems.deletedAt,
+            })
+            .from(githubPullRequests)
+            .leftJoin(
+              workItems,
+              eq(workItems.id, githubPullRequests.workItemId),
+            )
+            .where(
+              and(
+                eq(githubPullRequests.githubNodeId, pullRequestId),
+                eq(githubPullRequests.disposition, ADDED),
+              ),
+            )
+            .get();
+          if (row === undefined) return "unchanged";
+          const { workItemId, status, deletedAt } = row;
+          const consent = {
+            triggeredAt,
+            headShaAtLabel: headSha,
+            decidedAt: at,
+          };
+          const rewrite = (extra: {
+            rereviewTrigger?: ReviewTrigger | null;
+          }) => {
+            tx.update(githubPullRequests)
+              .set({ ...consent, ...extra })
+              .where(eq(githubPullRequests.githubNodeId, pullRequestId))
+              .run();
+          };
+          // 項目が、完了か削除か、完全に消えていれば、新しい項目が要る。
+          if (
+            workItemId === null ||
+            status === null ||
+            deletedAt !== null ||
+            status === "done"
+          ) {
+            if (replacement === null) return "needs_replacement";
+            insertWorkItem(tx, replacement);
+            // 前の項目の再レビューの受け取り待ちは、新しい項目に持ち越さない。
+            tx.update(githubPullRequests)
+              .set({
+                ...consent,
+                workItemId: replacement.id,
+                rereviewTrigger: null,
+              })
+              .where(eq(githubPullRequests.githubNodeId, pullRequestId))
+              .run();
+            return "replaced";
+          }
+          if (RENEWABLE_STATUSES.some((candidate) => candidate === status)) {
+            rewrite({});
+            return "renewed";
+          }
+          if (status === "reported") {
+            // 状態は、同じトランザクションの中で、確認待ちと読んだ。書き込みの鍵を持っているので、その間に変わらない。
+            tx.update(workItems)
+              .set({ status: "todo", finishedAt: null })
+              .where(eq(workItems.id, workItemId))
+              .run();
+            recordStatusChange(tx, workItemId, "reported", "todo", {
+              at,
+              actor: "factory",
+              reason: REREVIEW,
+              runId: null,
+            });
+            rewrite({ rereviewTrigger: RELABEL_TRIGGER });
+            return "rereview";
+          }
+          // 進行中と一時停止の項目は、同意を書き換えない。走っている実行は、始めたときの同意で進む。
+          tx.update(githubPullRequests)
+            .set({ triggeredAt, decidedAt: at })
+            .where(eq(githubPullRequests.githubNodeId, pullRequestId))
+            .run();
+          return "touched";
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    listReportedItems() {
+      return db
+        .select({
+          pullRequestId: githubPullRequests.githubNodeId,
+          repository: githubPullRequests.repositoryFullName,
+          number: githubPullRequests.number,
+          workItemId: workItems.id,
         })
+        .from(githubPullRequests)
+        .innerJoin(workItems, eq(workItems.id, githubPullRequests.workItemId))
         .where(
           and(
-            eq(githubPullRequests.githubNodeId, pullRequestId),
             eq(githubPullRequests.disposition, ADDED),
-            exists(
-              db
-                .select({ id: workItems.id })
-                .from(workItems)
-                .where(
-                  and(
-                    eq(workItems.id, githubPullRequests.workItemId),
-                    isNull(workItems.deletedAt),
-                    inArray(workItems.status, RENEWABLE_STATUSES),
-                  ),
-                ),
-            ),
+            isNull(workItems.deletedAt),
+            eq(workItems.status, "reported"),
+            registered(),
           ),
         )
-        .returning({ id: githubPullRequests.githubNodeId })
+        .orderBy(asc(workItems.position))
         .all();
-      return changed.length > 0;
     },
 
     addItem({ item, pullRequest, triggeredAt, headSha, at }) {

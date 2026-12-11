@@ -60,7 +60,11 @@ const REVIEW_KINDS = [REVIEW_KIND];
  * 8. 作業項目と記録を、1つのトランザクションで書く(`PullRequestIntakeStore.addItem`)
  *
  * 同意した先頭のコミットは、信頼できたラベルの時刻から `REVIEW_CONSENT_WINDOW_MS` 以内に読んだときだけ記録する(`consentedHead`)。超えたときは、記録せず、読むだけの方式になる。
- * 作業項目にした PR は、信頼できたラベルが記録より新しいときに、同意を書き換える。待機中、保留、失敗、中止の項目だけである。
+ * 作業項目にした PR は、信頼できたラベルが記録より新しいときに、項目の状態に合わせて扱う(`relabel`)。
+ * - 待機中、保留、失敗、中止の項目は、同意を書き換える
+ * - 確認待ちの項目は、同意を書き換え、待機中に戻して、再レビューを始める
+ * - 進行中と一時停止の項目は、ラベルの時刻だけを書き換える
+ * - 完了した項目と、削除した項目は、新しい項目を足す。このときも、足せる数の上限(`REVIEW_OPEN_ITEM_LIMIT`)を数える
  * 足した作業項目は、待機中で、種別はレビューにし、入口は `github_pull_request` にする。
  * 足せるラベルを使うプロダクトが、1つに決まるときは、そのプロダクトとリポジトリにする。
  * 2つ以上のプロダクトに決まるときは、プロダクトとリポジトリを決めない。
@@ -111,46 +115,99 @@ export function createAddGithubPullRequests(deps: {
     }
   };
 
-  // 作業項目にした PR に、ラベルが付け直されていれば、同意した先頭のコミットを、今の先頭に書き換える。
+  // 作業項目にした PR に、ラベルが付け直されていれば、項目の状態に合わせて、新しい同意として扱う。
   // 付け直しは、信頼できたラベル(ログインしているユーザーが付けたもの)の時刻が、記録した時刻より新しいことで見分ける。
   // ほかの人が付けたラベルの時刻は、数えない。
   // ラベルから読むまでが長いときは、同意した先頭を持たせない(`consentedHead`)。
-  // 項目が、待機中、保留、失敗、中止でなければ、書き換えず、1行だけ記録に残す。
-  function renewConsent(
+  // 項目の状態ごとの扱いは、`PullRequestIntakeStore.relabel` が決める。完了した項目と、消した項目には、新しい項目を足す。
+  // 戻り値の `started` は、再レビューか新しい項目を始めたこと、`left` は、足せる数の上限のために、新しい項目を見送ったこと。
+  function relabel(
     pullRequest: GithubPullRequest,
     record: PullRequestRecord,
     route: IssueRoute,
     viewerId: string,
-    where: string,
-  ): void {
+    repositoryName: string,
+    placing: Set<string>,
+  ): "started" | "left" | "none" {
+    const where = `${repositoryName}#${pullRequest.number}`;
     const verdict = judgePullRequest(pullRequest, viewerId, route);
-    if (!verdict.accepted) return;
+    if (!verdict.accepted) return "none";
     if (
       record.triggeredAt !== null &&
       verdict.trustedLabeledAt.getTime() <= record.triggeredAt.getTime()
     ) {
-      return;
+      return "none";
     }
     const now = deps.clock.now();
+    const change = {
+      triggeredAt: verdict.trustedLabeledAt,
+      headSha: consentedHead(
+        pullRequest.headSha,
+        verdict.trustedLabeledAt,
+        now,
+      ),
+      at: now,
+    };
     const key = `consent|${pullRequest.id}`;
-    if (
-      deps.store.renewConsent(pullRequest.id, {
-        triggeredAt: verdict.trustedLabeledAt,
-        headSha: consentedHead(
-          pullRequest.headSha,
-          verdict.trustedLabeledAt,
-          now,
-        ),
-        at: now,
-      })
-    ) {
-      forget(key);
-      return;
+    let outcome = deps.store.relabel(pullRequest.id, {
+      ...change,
+      replacement: null,
+    });
+    if (outcome === "needs_replacement") {
+      // 上限に達していれば、足さない。次の回に、また足せるか確かめる。
+      if (
+        deps.workItems.countUnfinishedBySource("github_pull_request") >=
+        REVIEW_OPEN_ITEM_LIMIT
+      ) {
+        return "left";
+      }
+      const fields = assembler.validate(
+        {
+          title: reviewTitle({
+            repository: repositoryName,
+            number: pullRequest.number,
+          }),
+          kind: REVIEW_KIND,
+          description: "",
+          productId: verdict.productId,
+          repository: verdict.repository,
+        },
+        REVIEW_KINDS,
+      );
+      if (!fields.ok) {
+        // プロダクトが消えた、リポジトリが外れたときは、次の回に、決め直す。
+        const placeKey = `place|${route.repository}|${pullRequest.id}`;
+        placing.add(placeKey);
+        note(placeKey, `Skipped the pull request ${where}: could not place it`);
+        return "none";
+      }
+      outcome = deps.store.relabel(pullRequest.id, {
+        ...change,
+        replacement: assembler.assemble(fields.value, {
+          source: "github_pull_request",
+          status: "todo",
+        }),
+      });
     }
-    note(
-      key,
-      `Did not renew the consent of the pull request ${where}: its review item is running, waiting for a reader, done or deleted`,
-    );
+    if (outcome === "touched") {
+      note(
+        key,
+        `Did not renew the consent of the pull request ${where}: its review is running`,
+      );
+      return "none";
+    }
+    forget(key);
+    if (outcome === "rereview") {
+      deps.log(
+        `Started a re-review of the pull request ${where}: the label was added again`,
+      );
+      return "started";
+    }
+    if (outcome === "replaced") {
+      deps.log(`Added the pull request ${where} as a review item again`);
+      return "started";
+    }
+    return "none";
   }
 
   // 1つの組(リポジトリ)を扱う。回数の上限に当たったか、設定が切れたら `stop` を返し、残りの組を読まない。足した数を返す。
@@ -228,16 +285,19 @@ export function createAddGithubPullRequests(deps: {
         ? newestLabelTime(pullRequest, route)
         : null;
       const record = records.get(pullRequest.id);
-      // 作業項目にした PR は、足し直さない。ただし、ラベルを付け直したなら、そのときの先頭への、新しい同意として書き換える。
+      // 作業項目にした PR は、足し直さない。ただし、ラベルを付け直したなら、項目の状態に合わせて、新しい同意として扱う(`relabel`)。
       if (record?.disposition === "added") {
         if (pullRequest.readable) {
-          renewConsent(
+          const outcome = relabel(
             pullRequest,
             record,
             route,
             viewerId,
-            `${repository.fullName}#${pullRequest.number}`,
+            repository.fullName,
+            placing,
           );
+          if (outcome === "started") added += 1;
+          if (outcome === "left") left += 1;
         }
         continue;
       }

@@ -43,6 +43,34 @@ export type UnstartedReviewItem = {
   readonly status: "todo" | "on_hold";
 };
 
+/** 結果が出て、確認待ちの、PR から足したレビューの項目。PR が閉じられたかを確かめる対象になる。 */
+export type ReportedReviewItem = {
+  /** PR の ID(GraphQL のノードの ID)。 */
+  readonly pullRequestId: string;
+  /** PR のあるリポジトリと番号。ログに出す。 */
+  readonly repository: string;
+  readonly number: number;
+  readonly workItemId: string;
+};
+
+/**
+ * ラベルの付け直しを、記録に当てた結果。
+ *
+ * - `unchanged`: 作業項目にした記録がないので、何も書かなかった
+ * - `renewed`: 項目が待機中、保留、失敗、中止なので、同意を書き換えた
+ * - `rereview`: 項目が確認待ちなので、同意を書き換え、待機中に戻して、再レビューを始めた
+ * - `touched`: 項目が進行中か一時停止なので、ラベルの時刻だけを書き換えた
+ * - `replaced`: 項目が完了か削除なので、新しい項目に結び直した
+ * - `needs_replacement`: 項目が完了か削除なので、新しい項目が要る。何も書かなかった
+ */
+export type RelabelOutcome =
+  | "unchanged"
+  | "renewed"
+  | "rereview"
+  | "touched"
+  | "replaced"
+  | "needs_replacement";
+
 /**
  * PR をレビューの項目にした結果。
  *
@@ -108,24 +136,38 @@ export interface PullRequestIntakeStore {
   }): AddPullRequestOutcome;
 
   /**
-   * 作業項目にした PR の、ラベルの同意を、付け直した時点のものに書き換える。
+   * 作業項目にした PR に、ラベルが付け直されたことを、記録に当てる。
    *
-   * ラベルを付け直すことは、そのときの先頭のコミットへの、新しい同意である。
-   * 書き換えるのは、作業項目にした記録で、項目が待機中、保留、失敗、中止のときだけである。
-   * 進行中、確認待ちなどの項目と、完了した項目、消した項目は、書き換えない。やり直すのは、「やり直す」の操作である。
+   * ラベルを付け直すことは、そのときの先頭のコミットへの、新しい同意である。項目の状態で、当て方を変える。
+   * - 待機中、保留、失敗、中止: 同意を書き換える。やり直すのは、「やり直す」の操作である
+   * - 確認待ち: 同意を書き換え、ファクトリーが待機中に戻して、再レビューを始める(履歴の理由は `rereview`、きっかけは `relabel`)
+   * - 進行中、一時停止: ラベルの時刻だけを書き換える。同じ付け直しが、実行の後に、また効かないようにするため。同意は、書き換えない
+   * - 完了、削除した項目、項目を完全に消した後: 新しい項目(`replacement`)を足し、記録を新しい項目に結び直す。前の項目の実行と結果は、前の項目に残る
+   * 新しい項目が要るのに `replacement` がなければ、何も書かずに `needs_replacement` を返す。
+   * 状態の確かめと書き込みは、1つのトランザクションで行う。
    *
    * @param pullRequestId PR の ID。
-   * @param consent 付け直したラベルの出来事の時刻と、同意した先頭のコミット(同意できなければ null)と、決めた時刻。
-   * @returns 書き換えたか。書き換えなかったときは false。
+   * @param input 付け直したラベルの出来事の時刻と、同意した先頭のコミット(同意できなければ null)と、決めた時刻と、新しい項目が要るときに足す項目(なければ null)。
    */
-  renewConsent(
+  relabel(
     pullRequestId: string,
-    consent: {
+    input: {
       readonly triggeredAt: Date;
       readonly headSha: string | null;
       readonly at: Date;
+      readonly replacement: NewWorkItem | null;
     },
-  ): boolean;
+  ): RelabelOutcome;
+
+  /**
+   * 結果が出て確認待ちの、PR から足したレビューの項目を返す。
+   *
+   * 次のすべてを満たす項目である。
+   * - 状態が、確認待ちである
+   * - 削除の印がない
+   * - PR のリポジトリが、今も、生きているプロダクトに登録されている。GitHub の ID で見分ける
+   */
+  listReportedItems(): readonly ReportedReviewItem[];
 
   /**
    * 着手していない、PR から足したレビューの項目を返す。
