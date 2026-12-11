@@ -1,0 +1,429 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { sql } from "drizzle-orm";
+
+import type {
+  ReplyDecision,
+  ReviewReplyStore,
+} from "@/server/application/ports/review-reply-store";
+import type { ReviewTrigger } from "@/server/domain/pull-request-review";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
+import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
+import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-review-reply-store";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+
+const NOW = new Date("2026-12-11T09:00:00.000Z");
+const HEAD = "a".repeat(40);
+
+let db: AppDatabase;
+let store: ReviewReplyStore;
+
+// 項目 `item-1`(PR_1)に、レビューの実行を足す。`posted` なら、レビューを GitHub に書いた記録と、行のコメント `comment-<番号>` を足す。
+function addReview(
+  suffix: string,
+  options: {
+    readonly trigger?: ReviewTrigger;
+    readonly createdAt: Date;
+    readonly postState?: string | null;
+    readonly comments?: readonly string[];
+  },
+) {
+  const runId = `run-${suffix}`;
+  createSqliteRunRepository(db).add({
+    id: runId,
+    workItemId: "item-1",
+    attempt: Number(suffix),
+    repository: "acme/blog",
+    branch: `chore/afk-${suffix}`,
+    startedAt: options.createdAt,
+    extensionRepository: null,
+    extensionSha: null,
+  });
+  createSqlitePullRequestReviewStore(db).record({
+    id: `review-${suffix}`,
+    pullRequestId: "PR_1",
+    runId,
+    headSha: HEAD,
+    viewerLogin: "me",
+    configSha: "b".repeat(40),
+    mode: "read_only",
+    trigger: options.trigger ?? "label",
+    draftPolicy: "others",
+    createdAt: options.createdAt,
+  });
+  const state = options.postState === undefined ? "posted" : options.postState;
+  if (state === null) return;
+  db.run(
+    sql`INSERT INTO pull_request_review_posts (id, review_id, state, reason, attempts, draft, comments_read, updated_at) VALUES (${`post-${suffix}`}, ${`review-${suffix}`}, ${state}, NULL, 1, 0, 1, ${NOW.getTime()})`,
+  );
+  for (const comment of options.comments ?? []) {
+    db.run(
+      sql`INSERT INTO pull_request_review_comments (github_node_id, post_id) VALUES (${comment}, ${`post-${suffix}`})`,
+    );
+  }
+}
+
+function setStatus(status: string) {
+  db.run(sql`UPDATE work_items SET status = ${status} WHERE id = 'item-1'`);
+}
+
+function decision(
+  id: string,
+  overrides: Partial<ReplyDecision> = {},
+): ReplyDecision {
+  return {
+    id,
+    reviewCommentId: "comment-1",
+    createdAt: new Date("2026-12-11T10:00:00.000Z"),
+    authorIsViewer: false,
+    authorLogin: "bob",
+    outcome: {
+      kind: "counted",
+      body: "Please look again.",
+      path: "a.ts",
+      line: 3,
+    },
+    ...overrides,
+  };
+}
+
+function record(
+  decisions: readonly ReplyDecision[],
+  start = false,
+  workItemId = "item-1",
+) {
+  return store.record({
+    pullRequestId: "PR_1",
+    workItemId,
+    decisions,
+    start,
+    at: new Date("2026-12-11T11:00:00.000Z"),
+  });
+}
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+  store = createSqliteReviewReplyStore(db);
+  const products = createSqliteProductRepository(db);
+  products.add({ id: "p1", name: "Blog", createdAt: NOW, updatedAt: NOW });
+  products.addRepository({
+    id: "r1",
+    productId: "p1",
+    fullName: "acme/blog",
+    githubId: "R_1",
+    createdAt: NOW,
+  });
+  createSqlitePullRequestIntakeStore(db).addItem({
+    item: {
+      id: "item-1",
+      title: "acme/blog#7 のレビュー",
+      kind: "review",
+      description: "",
+      productId: null,
+      repository: null,
+      source: "github_pull_request",
+      status: "todo",
+      createdAt: NOW,
+      updatedAt: NOW,
+    },
+    pullRequest: {
+      id: "PR_1",
+      repository: "acme/blog",
+      repositoryId: "R_1",
+      number: 7,
+      url: "https://github.com/acme/blog/pull/7",
+    },
+    triggeredAt: NOW,
+    headSha: HEAD,
+    at: NOW,
+  });
+  setStatus("reported");
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+describe("listTargets", () => {
+  test("returns the latest review that was posted, with the comments that it wrote", () => {
+    addReview("1", { createdAt: NOW, comments: ["comment-1", "comment-2"] });
+
+    expect(store.listTargets()).toEqual([
+      {
+        pullRequestId: "PR_1",
+        repository: "acme/blog",
+        number: 7,
+        workItemId: "item-1",
+        reviewId: "review-1",
+        reviewStartedAt: NOW,
+        rootIds: new Set(["comment-1", "comment-2"]),
+        streak: 0,
+      },
+    ]);
+  });
+
+  test("returns nothing for an item that is not reported", () => {
+    addReview("1", { createdAt: NOW });
+    setStatus("done");
+
+    expect(store.listTargets()).toEqual([]);
+  });
+
+  test("returns nothing for a deleted item", () => {
+    addReview("1", { createdAt: NOW });
+    db.run(sql`UPDATE work_items SET deleted_at = ${NOW.getTime()}`);
+
+    expect(store.listTargets()).toEqual([]);
+  });
+
+  test("returns nothing for a repository that is not registered any more", () => {
+    addReview("1", { createdAt: NOW });
+    db.run(sql`DELETE FROM repositories`);
+
+    expect(store.listTargets()).toEqual([]);
+  });
+
+  test.each(["posted_draft", "held", "posting", "failed"])(
+    "returns nothing while the post is %s",
+    (state) => {
+      addReview("1", { createdAt: NOW, postState: state });
+
+      expect(store.listTargets()).toEqual([]);
+    },
+  );
+
+  test("returns nothing while the review has no post", () => {
+    addReview("1", { createdAt: NOW, postState: null });
+
+    expect(store.listTargets()).toEqual([]);
+  });
+
+  test("looks at the latest review only", () => {
+    addReview("1", { createdAt: NOW, comments: ["comment-1"] });
+    addReview("2", {
+      createdAt: new Date(NOW.getTime() + 60_000),
+      postState: "held",
+    });
+
+    expect(store.listTargets()).toEqual([]);
+  });
+
+  test("returns the comments of the latest review, not of the older one", () => {
+    addReview("1", { createdAt: NOW, comments: ["comment-1"] });
+    addReview("2", {
+      createdAt: new Date(NOW.getTime() + 60_000),
+      comments: ["comment-9"],
+    });
+
+    expect(store.listTargets().map((target) => [...target.rootIds])).toEqual([
+      ["comment-9"],
+    ]);
+  });
+
+  test("counts the reviews that replies started in a row", () => {
+    addReview("1", { createdAt: NOW });
+    addReview("2", {
+      createdAt: new Date(NOW.getTime() + 60_000),
+      trigger: "reply",
+    });
+    addReview("3", {
+      createdAt: new Date(NOW.getTime() + 120_000),
+      trigger: "reply",
+    });
+
+    expect(store.listTargets().map((target) => target.streak)).toEqual([2]);
+  });
+
+  test("starts to count again after a re-label", () => {
+    addReview("1", { createdAt: NOW, trigger: "reply" });
+    addReview("2", {
+      createdAt: new Date(NOW.getTime() + 60_000),
+      trigger: "relabel",
+    });
+
+    expect(store.listTargets().map((target) => target.streak)).toEqual([0]);
+  });
+
+  test("throws for a review whose trigger is not known", () => {
+    addReview("1", { createdAt: NOW });
+    db.run(sql`UPDATE pull_request_reviews SET trigger = 'odd'`);
+
+    expect(() => store.listTargets()).toThrow(
+      "Invalid pull request review row review-1: trigger invalid_value",
+    );
+  });
+
+  test("returns nothing for an item that has no review of its own", () => {
+    addReview("1", { createdAt: NOW });
+    createSqliteWorkItemRepository(db).add({
+      id: "item-0",
+      title: "Other",
+      kind: "review",
+      description: "",
+      productId: null,
+      repository: null,
+      source: "github_pull_request",
+      status: "todo",
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    db.run(sql`UPDATE runs SET work_item_id = 'item-0'`);
+
+    expect(store.listTargets()).toEqual([]);
+  });
+});
+
+describe("findSeen", () => {
+  test("returns the replies that were recorded", () => {
+    addReview("1", { createdAt: NOW });
+    record([decision("reply-1"), decision("reply-2")]);
+
+    expect(store.findSeen(["reply-1", "reply-3"])).toEqual(
+      new Set(["reply-1"]),
+    );
+  });
+
+  test("returns nothing for no ids", () => {
+    expect(store.findSeen([])).toEqual(new Set());
+  });
+});
+
+describe("record", () => {
+  test("keeps what was decided for a counted reply", () => {
+    addReview("1", { createdAt: NOW });
+
+    record([decision("reply-1", { authorIsViewer: true })]);
+
+    expect(
+      db.values(
+        sql`SELECT github_node_id, pull_request_id, review_comment_id, disposition, reason, review_id, author_login, author_is_viewer, body, path, line, created_at, seen_at FROM pull_request_review_replies`,
+      ),
+    ).toEqual([
+      [
+        "reply-1",
+        "PR_1",
+        "comment-1",
+        "counted",
+        null,
+        null,
+        "bob",
+        1,
+        "Please look again.",
+        "a.ts",
+        3,
+        new Date("2026-12-11T10:00:00.000Z").getTime(),
+        new Date("2026-12-11T11:00:00.000Z").getTime(),
+      ],
+    ]);
+  });
+
+  test("keeps the reason, and no text and no name, for a reply that was ignored", () => {
+    addReview("1", { createdAt: NOW });
+
+    record([
+      decision("reply-1", { outcome: { kind: "ignored", reason: "email" } }),
+    ]);
+
+    expect(
+      db.values(
+        sql`SELECT disposition, reason, author_login, body, path, line FROM pull_request_review_replies`,
+      ),
+    ).toEqual([["ignored", "email", null, null, null, null]]);
+  });
+
+  test("does not write a reply again", () => {
+    addReview("1", { createdAt: NOW });
+    record([decision("reply-1")]);
+
+    record([
+      decision("reply-1", { outcome: { kind: "ignored", reason: "email" } }),
+    ]);
+
+    expect(
+      db.values(sql`SELECT disposition FROM pull_request_review_replies`),
+    ).toEqual([["counted"]]);
+  });
+
+  test("returns recorded when it does not start a re-review", () => {
+    addReview("1", { createdAt: NOW });
+
+    expect(record([decision("reply-1")])).toBe("recorded");
+  });
+
+  test("leaves the item as it was when it does not start a re-review", () => {
+    addReview("1", { createdAt: NOW });
+
+    record([decision("reply-1")]);
+
+    expect(
+      db.values(sql`SELECT status FROM work_items WHERE id = 'item-1'`),
+    ).toEqual([["reported"]]);
+  });
+
+  test("moves the item back to todo when it starts a re-review", () => {
+    addReview("1", { createdAt: NOW });
+
+    expect(record([decision("reply-1")], true)).toBe("started");
+    expect(
+      db.values(
+        sql`SELECT status, finished_at FROM work_items WHERE id = 'item-1'`,
+      ),
+    ).toEqual([["todo", null]]);
+  });
+
+  test("records that the factory moved the item for a re-review", () => {
+    addReview("1", { createdAt: NOW });
+
+    record([decision("reply-1")], true);
+
+    expect(
+      db.values(
+        sql`SELECT from_status, to_status, reason, run_id FROM work_item_status_changes ORDER BY id DESC LIMIT 1`,
+      ),
+    ).toEqual([["reported", "todo", "rereview", null]]);
+  });
+
+  test("leaves a request for a re-review by the reply for the preparation", () => {
+    addReview("1", { createdAt: NOW });
+
+    record([decision("reply-1")], true);
+
+    expect(
+      db.values(sql`SELECT rereview_trigger FROM github_pull_requests`),
+    ).toEqual([["reply"]]);
+  });
+
+  test("writes nothing when the item is no longer reported", () => {
+    addReview("1", { createdAt: NOW });
+    setStatus("done");
+
+    expect(record([decision("reply-1")], true)).toBe("item_moved");
+    expect(
+      db.values(sql`SELECT count(*) FROM pull_request_review_replies`),
+    ).toEqual([[0]]);
+  });
+
+  test("writes nothing when the item was deleted", () => {
+    addReview("1", { createdAt: NOW });
+    db.run(sql`UPDATE work_items SET deleted_at = ${NOW.getTime()}`);
+
+    expect(record([decision("reply-1")], true)).toBe("item_moved");
+  });
+
+  test("does not leave the request for a re-review when the item moved", () => {
+    addReview("1", { createdAt: NOW });
+    setStatus("done");
+
+    record([decision("reply-1")], true);
+
+    expect(
+      db.values(sql`SELECT rereview_trigger FROM github_pull_requests`),
+    ).toEqual([[null]]);
+  });
+});

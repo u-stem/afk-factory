@@ -13,6 +13,8 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 // 一時停止の修正の実行を中止すると、一時停止から確認待ちへ戻る。
 // 調査は、結果を残して、進行中から確認待ち(`reported`)へ移る。人が完了にするか、やり直して待機中へ戻す。
 // 待機中と保留から中止へは、ファクトリーが、元の Issue が閉じられた項目を、着手する前に中止にするときだけ移る(`issue_closed`)。人の操作では移らない。
+// レビューの項目の確認待ちから待機中へは、人のやり直し(`retry`)のほかに、ファクトリーが再レビューを始めるときに移る(`rereview`)。
+// レビューの項目の確認待ちから完了へは、人の操作(`confirmed`)のほかに、元の PR がマージされたか閉じられたときに、ファクトリーが移す(`pr_merged`、`pr_closed`)。
 const TRANSITIONS: ReadonlyMap<
   WorkItemStatus,
   ReadonlySet<WorkItemStatus>
@@ -78,6 +80,7 @@ const OWN_STATUS_CHANGE_REASONS = [
   "confirmed",
   "no_change_needed",
   "issue_closed",
+  "rereview",
 ] as const;
 
 /**
@@ -99,6 +102,8 @@ const OWN_STATUS_CHANGE_REASONS = [
  * `reported` は、調査が結果を残して、確認待ちへ移ったとき。`confirmed` は、人が「完了にする」を押して、確認待ちから完了へ移ったとき。
  * `no_change_needed` は、人が「変更不要で完了にする」を押して、入力待ちから完了へ移ったとき。
  * `issue_closed` は、Issue から足した項目の Issue が、着手する前に閉じられたため、ファクトリーが待機中か保留から中止にしたとき。
+ * `rereview` は、レビューの項目が、ファクトリーの指摘への返信か、ラベルの付け直しを受けて、確認待ちから待機中に戻ったとき。
+ * `pr_merged` と `pr_closed` は、レビューの項目の確認待ちから完了へ、ファクトリーが移したときにも使う。
  */
 export type StatusChangeReason =
   FailureKind | (typeof OWN_STATUS_CHANGE_REASONS)[number];

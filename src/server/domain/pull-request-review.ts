@@ -56,9 +56,71 @@ export type ReviewMode = "executing" | "read_only";
 /**
  * レビューの実行を始めたきっかけ。
  *
- * - `label`: 利用者が付けたラベル
+ * - `label`: 利用者が付けたラベル。「やり直す」と、終わった項目へのラベルの付け直し(新しい項目)も含む
+ * - `relabel`: 利用者が、レビューの結果が出た項目の PR に、ラベルを付け直した
+ * - `reply`: ファクトリーの指摘への返信を受けて、ファクトリーが自動で始めた
  */
-export type ReviewTrigger = "label";
+export type ReviewTrigger = "label" | "relabel" | "reply";
+
+const REVIEW_TRIGGERS: readonly ReviewTrigger[] = ["label", "relabel", "reply"];
+
+/**
+ * 値が `ReviewTrigger` かを答える。DB のきっかけの列は検査しないので、読み戻すときに使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isReviewTrigger(value: string): value is ReviewTrigger {
+  return REVIEW_TRIGGERS.some((trigger) => trigger === value);
+}
+
+/**
+ * 1つの PR につき、返信を受けて自動で始める再レビューの、続けて行える回数の上限。
+ *
+ * 数えるのは、新しい側から続く `reply` の実行である。`label` か `relabel` の実行(「やり直す」も含む)で、数え直す。
+ * 返信のたびに実行が1回ずつ増えるので、返信が続いても、金額と時間が増え続けない歯止めである。
+ * 設定にはしない。返信を書く人が、上限を外せないようにするため。
+ */
+export const REREVIEW_LIMIT = 3;
+
+/**
+ * 新しい側から続く、`reply` の実行の数を数える。
+ *
+ * @param triggers ある PR の実行のきっかけ。新しい順に並べる。
+ */
+export function replyStreak(triggers: readonly ReviewTrigger[]): number {
+  const other = triggers.findIndex((trigger) => trigger !== "reply");
+  return other === -1 ? triggers.length : other;
+}
+
+/**
+ * 自動の再レビューを、あと何回行えるかを答える。
+ *
+ * @param streak 続いている `reply` の実行の数(`replyStreak`)。
+ */
+export function rereviewsLeft(streak: number): number {
+  return Math.max(0, REREVIEW_LIMIT - streak);
+}
+
+/**
+ * 返信を受けて始めた再レビューの方式を決める。
+ *
+ * ログインしているユーザー以外が書いた返信が1つでもあれば、`read_only` にする。
+ * ほかの人の文を、コードを動かすエージェントに届けないため。ラベルを付け直した再レビューと、最初のレビューは、方式を変えない。
+ * 返信を受けた再レビューは、ラベルの同意(`headShaAtLabel`)を書き換えない。修正で PR の先頭が動いていれば、元の決まり(`judgeReviewMode`)で、すでに読むだけになる。
+ *
+ * @param mode 元の決まりで決めた方式。
+ * @param trigger この実行のきっかけ。
+ * @param replies 再レビューのきっかけになった返信。`authorIsViewer` は、ログインしているユーザーが書いたか。
+ */
+export function rereviewMode(
+  mode: ReviewMode,
+  trigger: ReviewTrigger,
+  replies: readonly { readonly authorIsViewer: boolean }[],
+): ReviewMode {
+  return trigger === "reply" && replies.some((reply) => !reply.authorIsViewer)
+    ? "read_only"
+    : mode;
+}
 
 /**
  * レビューの方式を決める。

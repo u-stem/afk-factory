@@ -224,6 +224,7 @@ export function fakeContext(
       reviews: {
         record: unused,
         findByRunId: unused,
+        findRereview: unused,
         settle: unused,
         beginReads: unused,
         endReads: unused,

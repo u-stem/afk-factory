@@ -18,7 +18,11 @@ import type {
   ReviewPostView,
 } from "@/server/application/ports/review-post-store";
 import { isReviewDraft } from "@/server/domain/factory-settings";
-import type { ReviewMode } from "@/server/domain/pull-request-review";
+import {
+  isReviewTrigger,
+  replyStreak,
+  type ReviewMode,
+} from "@/server/domain/pull-request-review";
 import {
   canTryReviewPost,
   isReviewPostReason,
@@ -739,7 +743,10 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
       const rows = db
         .select({
           runId: runs.id,
+          reviewId: pullRequestReviews.id,
+          pullRequestId: pullRequestReviews.githubNodeId,
           mode: pullRequestReviews.mode,
+          trigger: pullRequestReviews.trigger,
           readsStarted: pullRequestReviews.readsStarted,
           readsAudited: pullRequestReviews.readsAudited,
           readsTotal: pullRequestReviews.readsTotal,
@@ -757,11 +764,49 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
         )
         .where(eq(runs.workItemId, workItemId))
         .all();
+      // 同じ PR の、すべてのレビューを古い順に。1つ前のレビューと、返信を受けた再レビューの連なりを、数えるため。
+      // PR ごとに1回だけ読み、覚える。
+      const sequences = new Map<
+        string,
+        readonly { id: string; trigger: string; headSha: string }[]
+      >();
+      const sequenceOf = (pullRequestId: string) => {
+        const known = sequences.get(pullRequestId);
+        if (known !== undefined) return known;
+        const read = db
+          .select({
+            id: pullRequestReviews.id,
+            trigger: pullRequestReviews.trigger,
+            headSha: pullRequestReviews.headSha,
+          })
+          .from(pullRequestReviews)
+          .where(eq(pullRequestReviews.githubNodeId, pullRequestId))
+          .orderBy(
+            asc(pullRequestReviews.createdAt),
+            asc(pullRequestReviews.id),
+          )
+          .all();
+        sequences.set(pullRequestId, read);
+        return read;
+      };
       for (const row of rows) {
         const mode = MODES.find((candidate) => candidate === row.mode);
-        // 方式が読めない行は、ほかの実行を読めなくしないよう、飛ばす。
-        if (mode === undefined) continue;
+        // 方式かきっかけが読めない行は、ほかの実行を読めなくしないよう、飛ばす。
+        if (mode === undefined || !isReviewTrigger(row.trigger)) continue;
+        const sequence = sequenceOf(row.pullRequestId);
+        const index = sequence.findIndex(
+          (review) => review.id === row.reviewId,
+        );
+        const triggers = sequence
+          .slice(0, index + 1)
+          .toReversed()
+          .flatMap((review) =>
+            isReviewTrigger(review.trigger) ? [review.trigger] : [],
+          );
         views.set(row.runId, {
+          trigger: row.trigger,
+          followsHeadSha: sequence[index - 1]?.headSha ?? null,
+          replyStreak: replyStreak(triggers),
           post: row.post === null ? null : toPost(row.post),
           mode,
           reads: {

@@ -477,6 +477,13 @@
       "when": 1796969564529,
       "tag": "0067_add_review_posting",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "6",
+      "when": 1796971703483,
+      "tag": "0068_add_pull_request_review_replies",
+      "breakpoints": true
     }
   ]
 }

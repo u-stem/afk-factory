@@ -359,6 +359,9 @@ describe("createListRuns", () => {
   describe("the posting of a review", () => {
     const VIEW: ReviewPostView = {
       post: null,
+      trigger: "label",
+      followsHeadSha: null,
+      replyStreak: 0,
       mode: "read_only",
       reads: {
         started: 1,

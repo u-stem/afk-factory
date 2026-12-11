@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label`、`pull_request_reviews.stop_reason`、`pull_request_review_posts` の理由と GitHub の列と `status_state`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_review_posts` の理由と GitHub の列と `status_state`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -555,6 +555,9 @@ export const githubPullRequests = sqliteTable(
     // ラベルを付けた(同意した)ときの PR の先頭のコミット。作業項目にした行は、必ず持つ。断った行は NULL。
     // 着手の準備で読み直した先頭が、これと違えば、コードを動かさない(同意したのは、別のコミットだったため)。ラベルを付け直すと、書き換わる。
     headShaAtLabel: text("head_sha_at_label"),
+    // 再レビューを始めたきっかけで、まだ実行の準備が受け取っていないもの。値は domain が決め(`ReviewTrigger`)、CHECK を付けない。`reply` か `relabel`。
+    // 再レビューを始めるときに書き、準備がレビューの記録を書くと同時に消す。NULL なら、受け取り待ちの再レビューがない(準備は `label` のきっかけで記録する)。
+    rereviewTrigger: text("rereview_trigger"),
     // 扱い。`added`(作業項目にした)、`declined`(断った)。値は domain が決め(`IssueDisposition`)、CHECK を付けない。
     disposition: text("disposition").notNull(),
     // 断った理由。値は domain が決め(`PullRequestDeclineReason`)、CHECK を付けない。作業項目にした行は NULL。
@@ -682,6 +685,49 @@ export const pullRequestReviewComments = sqliteTable(
   (table) => [
     // 外部キーの子の列に索引を置く。実行を完全に消すときの、外部キーの確かめと行の削除が、表を総なめにしないため。
     index("pull_request_review_comments_post_id_idx").on(table.postId),
+  ],
+);
+
+// ファクトリーの指摘への返信の記録。返信(行のコメント)の ID(GraphQL のノードの ID)ごとに1行。
+// 見た返信を、すべて書く。1つの返信が、2回、再レビューを始めないためと、数えなかった理由を後から調べるために持つ。
+// 数えた返信(`counted`)は、再レビューの準備が、始めた実行のレビューの記録(`review_id`)に結ぶ。結ぶまでは `review_id` が NULL。
+// 実行を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const pullRequestReviewReplies = sqliteTable(
+  "pull_request_review_replies",
+  {
+    githubNodeId: text("github_node_id").primaryKey(),
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    pullRequestId: text("pull_request_id")
+      .notNull()
+      .references(() => githubPullRequests.githubNodeId),
+    // 返信があるスレッドの、最初のコメント(ファクトリーが書いた指摘)の ID。
+    reviewCommentId: text("review_comment_id").notNull(),
+    // 扱い。`counted`(再レビューのきっかけに数えた)、`ignored`(数えなかった)。値は domain が決め、CHECK を付けない。
+    disposition: text("disposition").notNull(),
+    // 数えなかった理由。値は domain が決め(`ReplyIgnoreReason`)、CHECK を付けない。数えた返信は NULL。
+    reason: text("reason"),
+    // 数えた返信が始めた実行のレビューの記録。準備が結ぶまでと、数えなかった返信は NULL。
+    reviewId: text("review_id").references(() => pullRequestReviews.id),
+    // 書いた人の GitHub のログイン名。エージェントに渡す、書いた人の名前。数えた返信だけが持つ。
+    authorLogin: text("author_login"),
+    // 書いたのが、ログインしているユーザーか。再レビューの方式を決める。ユーザーの ID で見分けた結果である。
+    authorIsViewer: integer("author_is_viewer", { mode: "boolean" }).notNull(),
+    // 返信の本文。見えない文字と描画されない HTML を除き、決まった長さに切ったもの。数えた返信だけが持つ。
+    body: text("body"),
+    // 返信があるスレッドの、ファイルのパスと行。GitHub が返した値のまま持つ。リポジトリ由来の文なので、エージェントに渡すときは、1行に直して区切りの外に書く。数えた返信だけが持つ。
+    path: text("path"),
+    line: integer("line"),
+    // 返信を書いた時刻。UTC のミリ秒。DB の既定値は付けない。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    // 見た時刻。UTC のミリ秒。DB の既定値は付けない。
+    seenAt: integer("seen_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // 外部キーの子の列に索引を置く。PR ごとの読み出しと、実行を完全に消すときの削除が、表を総なめにしないため。
+    index("pull_request_review_replies_pull_request_id_idx").on(
+      table.pullRequestId,
+    ),
+    index("pull_request_review_replies_review_id_idx").on(table.reviewId),
   ],
 );
 

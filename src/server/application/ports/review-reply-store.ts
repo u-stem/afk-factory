@@ -1,0 +1,98 @@
+import type { ReplyIgnoreReason } from "@/server/domain/review-reply";
+
+/**
+ * 返信を読む対象の、結果が出たレビュー1件。
+ *
+ * 項目が確認待ちで、直近のレビューの投稿が「送った」(`posted`)状態のものだけが対象になる。
+ * 下書きは、あなたが送ったと読み戻すまで、対象にならない。
+ */
+export type ReplyTarget = {
+  /** PR の ID(GraphQL のノードの ID)。 */
+  readonly pullRequestId: string;
+  /** PR のあるリポジトリの、GitHub が返した正式な表記(`owner/name`)と番号。 */
+  readonly repository: string;
+  readonly number: number;
+  readonly workItemId: string;
+  /** 直近のレビューの記録の ID。 */
+  readonly reviewId: string;
+  /** 直近のレビューの実行を始めた時刻(記録を書いた時刻)。これより前に書かれた返信は、数えない。 */
+  readonly reviewStartedAt: Date;
+  /** 直近のレビューが書いた、行のコメントの ID。返信が、この指摘のスレッドの下にあるかを見分ける。 */
+  readonly rootIds: ReadonlySet<string>;
+  /** 続いている、`reply` の実行の数(`replyStreak`)。 */
+  readonly streak: number;
+};
+
+/** 返信1つについて決めたこと。 */
+export type ReplyDecision = {
+  /** 返信の ID(GraphQL のノードの ID)。 */
+  readonly id: string;
+  /** 返信があるスレッドの、最初のコメントの ID。 */
+  readonly reviewCommentId: string;
+  readonly createdAt: Date;
+  readonly authorIsViewer: boolean;
+  /** 書いた人のログイン名。書いた人が分からないときは null。 */
+  readonly authorLogin: string | null;
+  readonly outcome:
+    | {
+        readonly kind: "counted";
+        readonly body: string;
+        /** 返信があるスレッドの、ファイルのパスと行。読めなかったときは null。 */
+        readonly path: string | null;
+        readonly line: number | null;
+      }
+    | { readonly kind: "ignored"; readonly reason: ReplyIgnoreReason };
+};
+
+/**
+ * `record` の答え。
+ *
+ * - `recorded`: 決めたことを書いた
+ * - `started`: 決めたことを書き、項目を待機中に戻して、再レビューを始めた
+ * - `item_moved`: 再レビューを始めようとしたが、項目が確認待ちでなくなっていたので、何も書かなかった
+ */
+type RecordRepliesOutcome = "recorded" | "started" | "item_moved";
+
+/**
+ * ファクトリーの指摘への返信の記録の保存先。
+ *
+ * 見た返信は、数えたものも数えなかったものも、すべて書く。1つの返信が、2回、再レビューを始めないため。
+ */
+export interface ReviewReplyStore {
+  /**
+   * 返信を読む対象のレビューを返す。
+   *
+   * 次をすべて満たす項目の、直近のレビューである。
+   * - PR から足した、レビューの項目である
+   * - 状態が、確認待ちで、削除の印がない
+   * - PR のリポジトリが、今も、生きているプロダクトに登録されている
+   * - 項目の直近のレビューの投稿が、送った状態(`posted`)である
+   * 並びは、項目の並び順にする。行に正しくない値(知らないきっかけ)があれば、例外を投げる。
+   */
+  listTargets(): readonly ReplyTarget[];
+
+  /**
+   * 見た返信を、ID で引く。
+   *
+   * @param ids 返信の ID(GraphQL のノードの ID)。
+   * @returns 見たことがある返信の ID。
+   */
+  findSeen(ids: readonly string[]): ReadonlySet<string>;
+
+  /**
+   * 返信について決めたことを書く。再レビューを始めるときは、同じトランザクションで、項目を待機中に戻す。
+   *
+   * 始めるときは、項目が確認待ちで、削除の印がないことを確かめる。確かめに通らなければ、何も書かずに `item_moved` を返す。
+   * 始めたときは、履歴の理由は `rereview`、ファクトリーが移したものとして残し、PR に、受け取り待ちの再レビュー(`reply`)を書く。
+   * すでに書いた返信は、書き直さない。
+   *
+   * @param input `start` は、再レビューを始めるか。始めるときだけ、`workItemId` の項目を移す。
+   */
+  record(input: {
+    readonly pullRequestId: string;
+    readonly workItemId: string;
+    readonly decisions: readonly ReplyDecision[];
+    readonly start: boolean;
+    readonly at: Date;
+  }): RecordRepliesOutcome;
+}

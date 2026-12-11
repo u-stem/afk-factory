@@ -736,20 +736,21 @@
 
 ### github_pull_requests
 
-| 列                     | 型      | 意味                                                                                                          |
-| ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
-| `github_node_id`       | text    | 主キー。PR の ID（GraphQL のノードの ID）                                                                     |
-| `repository_full_name` | text    | PR があるリポジトリの、GitHub が返した正式な `owner/name`。NOT NULL                                           |
-| `repository_github_id` | text    | PR があるリポジトリの ID（GraphQL のノードの ID）。NOT NULL                                                   |
-| `number`               | integer | PR の番号。NOT NULL                                                                                           |
-| `url`                  | text    | PR の URL。NOT NULL                                                                                           |
-| `trigger`              | text    | レビューのきっかけ。NOT NULL。今は `label` だけ                                                               |
-| `triggered_at`         | integer | きっかけを確かめた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、読めなかった                               |
-| `head_sha_at_label`    | text    | ラベルの後の最初の読み出しで見た PR の先頭のコミット。NULL なら、断った行か、ラベルから読み出しまでが長かった |
-| `disposition`          | text    | 扱い。NOT NULL。値は `added`、`declined`                                                                      |
-| `decline_reason`       | text    | 断った理由。NULL なら、作業項目にした行                                                                       |
-| `work_item_id`         | text    | 作業項目にした行の作業項目。`work_items.id` への外部キー。一意。NULL なら、断った行か、作業項目を消した後の行 |
-| `decided_at`           | integer | 扱いを最後に決めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                              |
+| 列                     | 型      | 意味                                                                                                                 |
+| ---------------------- | ------- | -------------------------------------------------------------------------------------------------------------------- |
+| `github_node_id`       | text    | 主キー。PR の ID（GraphQL のノードの ID）                                                                            |
+| `repository_full_name` | text    | PR があるリポジトリの、GitHub が返した正式な `owner/name`。NOT NULL                                                  |
+| `repository_github_id` | text    | PR があるリポジトリの ID（GraphQL のノードの ID）。NOT NULL                                                          |
+| `number`               | integer | PR の番号。NOT NULL                                                                                                  |
+| `url`                  | text    | PR の URL。NOT NULL                                                                                                  |
+| `trigger`              | text    | レビューのきっかけ。NOT NULL。今は `label` だけ                                                                      |
+| `triggered_at`         | integer | きっかけを確かめた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、読めなかった                                      |
+| `head_sha_at_label`    | text    | ラベルの後の最初の読み出しで見た PR の先頭のコミット。NULL なら、断った行か、ラベルから読み出しまでが長かった        |
+| `rereview_trigger`     | text    | 再レビューのきっかけで、実行の準備がまだ受け取っていないもの。値は `reply`、`relabel`。NULL なら、受け取り待ちはない |
+| `disposition`          | text    | 扱い。NOT NULL。値は `added`、`declined`                                                                             |
+| `decline_reason`       | text    | 断った理由。NULL なら、作業項目にした行                                                                              |
+| `work_item_id`         | text    | 作業項目にした行の作業項目。`work_items.id` への外部キー。一意。NULL なら、断った行か、作業項目を消した後の行        |
+| `decided_at`           | integer | 扱いを最後に決めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                     |
 
 - ファクトリーが扱いを決めた PR を、1件1行で持つ
   - 書くのは、PR から作業項目を足す回である（[pipeline.md](../factory/pipeline.md) の「PR のレビューの追加」）
@@ -757,7 +758,8 @@
 - `disposition` と `decline_reason` の値は、domain が決める（`PullRequestDeclineReason`）
   - CHECK 制約は付けない（「列と制約の決まり」）
   - 断った理由は、`label_missing`、`unverifiable`、`labeled_by_other`、`not_open` である
-- 作業項目にした PR は、二度と足さない
+- 作業項目にした PR は、新しい項目としては、足さない
+  - 例外は、項目が完了したか、消された後に、ラベルが付け直されたときである
   - 断った行は、ラベルを付け直したときだけ、書き換える
 - 作業項目と記録は、1つのトランザクションで書く
 - `work_item_id` は、作業項目と PR を1対1にする
@@ -766,16 +768,28 @@
   - 作業項目を完全に消すときは、行を消さずに、NULL にする
 - `trigger` と `triggered_at` は、レビューのきっかけを持つ
   - 今のきっかけは、ラベルだけである
+  - `triggered_at` は、ラベルが付け直されたときに、新しい時刻に書き換える
+  - 付け直しは、この時刻より新しい、信頼できたラベルで見分ける
 - `head_sha_at_label` は、利用者が同意した PR の先頭を持つ
   - 作業項目にするときに書く
   - ラベルの後の最初の読み出しで見た先頭である
   - ラベルから読み出しまでが15分を超えたときは、NULL にする
   - ラベルが付け直されたときは、`triggered_at` と一緒に書き換える
     - 信頼できたラベル（利用者が付けたもの）の時刻だけを使う
-    - 項目が、待機中、保留、失敗、中止のときだけ書き換える
+    - 項目が、待機中、保留、失敗、中止、確認待ちのときに書き換える
+    - 進行中と一時停止の項目は、`triggered_at` だけを書き換える
   - 着手の準備で読み直した先頭と違えば、方式を「読むだけ」にする
   - NULL でも、方式を「読むだけ」にする
   - 作業項目にした行だけを書き換える
+- `rereview_trigger` は、再レビューを始めたときに書き、実行の準備が消す
+  - 返信を受けて始めたときは `reply`、ラベルの付け直しで始めたときは `relabel` を書く
+  - 準備が、レビューの記録（`pull_request_reviews`）を書くのと、同じトランザクションで消す
+  - 準備が、記録の `trigger` に、この値を書く
+  - NULL なら、準備は `label` を書く
+- `work_item_id` は、新しい項目に付け替えることがある
+  - 完了した項目か、削除した項目の PR に、ラベルが付け直されたときである
+  - 前の項目の実行と、レビューの記録は、前の項目に残る
+  - 前の項目からは、元の PR の記録を引けなくなる
 - リポジトリの名前と ID は、PR を読んだときに GitHub が返した値を持つ
   - 登録したリポジトリの行は指さない
 
@@ -790,7 +804,7 @@
 | `viewer_login`      | text    | 準備のときに読んだ、ログインしているユーザーの GitHub のログイン名。NOT NULL                |
 | `config_sha`        | text    | 指示と拡張と `setup` を読んだ、既定のブランチの先頭のコミット。NOT NULL                     |
 | `mode`              | text    | 方式。NOT NULL。値は `executing`、`read_only`                                               |
-| `trigger`           | text    | この実行のきっかけ。NOT NULL。今は `label` だけ                                             |
+| `trigger`           | text    | この実行のきっかけ。NOT NULL。値は `label`、`relabel`、`reply`                              |
 | `executed`          | integer | コードを動かして確かめ始めたか。NOT NULL。0 か 1。既定値 0                                  |
 | `stop_reason`       | text    | コードを動かすつもりだったが、動かさなかった理由。NULL なら、そのことがない                 |
 | `reads_started`     | integer | 読むだけの起動を始めた数。NOT NULL。既定値 0                                                |
@@ -811,6 +825,13 @@
   - 一時停止から再開しても、同じ決まりで読ませるため
 - `mode` と `trigger` の値は、domain が決める（`ReviewMode`、`ReviewTrigger`）
   - CHECK 制約は付けない（「列と制約の決まり」）
+- `trigger` は、準備が、受け取り待ちの再レビュー（`github_pull_requests.rereview_trigger`）から決める
+  - `label`: 最初のレビュー
+    - 「やり直す」も、これである
+    - 完了した項目へのラベルの付け直しで足した、新しい項目も、これである
+  - `relabel`: 確認待ちの項目に、ラベルが付け直された
+  - `reply`: ファクトリーの指摘への返信を受けて、ファクトリーが始めた
+  - 自動の再レビューの上限は、新しい側から続く `reply` の数で数える（[limits.md](../factory/limits.md) の「自動の再レビューの上限」）
 - `draft_policy` は、準備のときの設定の値である
   - 投稿のときの設定と比べて、厳しい方に合わせるため
   - 厳しさの順は、`all`、`others`、`none` である
@@ -886,6 +907,44 @@
   - 書いたレビューの ID（`pull_request_review_posts.github_node_id`）も、同じ目的で読む
 - `post_id` に索引を置く
   - 外部キーの子の列で、完全に消すときの確かめが、表を総なめにしないため
+
+### pull_request_review_replies
+
+| 列                  | 型      | 意味                                                                                                                            |
+| ------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `github_node_id`    | text    | 主キー。返信（行のコメント）の ID（GraphQL のノードの ID）                                                                      |
+| `pull_request_id`   | text    | 返信がある PR。NOT NULL。`github_pull_requests.github_node_id` への外部キー                                                     |
+| `review_comment_id` | text    | 返信があるスレッドの、最初のコメント（ファクトリーが書いた指摘）の ID。NOT NULL                                                 |
+| `disposition`       | text    | 扱い。NOT NULL。値は `counted`、`ignored`                                                                                       |
+| `reason`            | text    | 数えなかった理由。NULL なら、数えた返信                                                                                         |
+| `review_id`         | text    | 数えた返信が始めた実行のレビューの記録。`pull_request_reviews.id` への外部キー。NULL なら、まだ結んでいないか、数えなかった返信 |
+| `author_login`      | text    | 書いた人の GitHub のログイン名。数えた返信だけが持つ                                                                            |
+| `author_is_viewer`  | integer | 書いたのが、ログインしているユーザーか。NOT NULL。0 か 1                                                                        |
+| `body`              | text    | 返信の本文。数えた返信だけが持つ                                                                                                |
+| `path`              | text    | 返信があるスレッドのファイルのパス。数えた返信だけが持つ                                                                        |
+| `line`              | integer | 返信があるスレッドの行。数えた返信だけが持つ                                                                                    |
+| `created_at`        | integer | 返信を書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                      |
+| `seen_at`           | integer | ファクトリーが見た時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                |
+
+- ファクトリーが書いた指摘への返信を、見たものすべて、1件1行で持つ
+  - 書くのは、返信を受けて再レビューを始める回である（[pipeline.md](../factory/pipeline.md) の「再レビュー」）
+  - 数えた返信と、数えなかった返信を、同じ表に書く
+  - 1つの返信が、2回、再レビューを始めないためである
+  - 数えなかった理由を、後から調べるためでもある
+- `disposition` と `reason` の値は、domain が決める（`ReplyIgnoreReason`）
+  - CHECK 制約は付けない（「列と制約の決まり」）
+  - 理由は、次の11個である
+    - `minimized`、`email`、`not_user`、`edited_by_other`
+    - `no_write_access`、`unverifiable`、`permission_unreadable`
+    - `auto_reply`、`empty`、`gone`、`over_limit`
+- 数えた返信だけが、本文と書いた人と場所を持つ
+  - 数えなかった返信の本文は、読まないので、持たない
+  - 本文は、見えない文字と描画されない HTML を除き、4000文字に切った値である
+- `review_id` は、再レビューの準備が、レビューの記録を書くのと同じトランザクションで書く
+  - 返信を数えてから準備までは、NULL である
+  - 準備は、PR の、まだ結んでいない数えた返信を、すべて結ぶ
+- `pull_request_id` と `review_id` に索引を置く
+  - 外部キーの子の列で、PR ごとの読み出しと、完全に消すときの削除が、表を総なめにしないため
 
 ### review_posting
 
@@ -1151,7 +1210,7 @@
 - 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
   - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
   - ちょうど保持期間の行も消す
-  - 消すときは、先にその項目の次の10個を、この順に消す
+  - 消すときは、先にその項目の次の11個を、この順に消す
     - 入力待ちの止まり（`input_requests`）
     - 状態の履歴（`work_item_status_changes`）
     - 返信の投稿の記録（`github_posts`）
@@ -1160,6 +1219,7 @@
     - 受け取り記録（`github_comments`）
     - レビューの行のコメントの記録（`pull_request_review_comments`）
     - レビューの投稿の記録（`pull_request_review_posts`）
+    - 返信の記録（`pull_request_review_replies`）のうち、消すレビューの実行ごとの記録に結んだもの
     - レビューの実行ごとの記録（`pull_request_reviews`）
     - 実行（`runs`）
   - 同じトランザクションで、Issue と PR の記録の `work_item_id` を、NULL にする
@@ -1176,6 +1236,7 @@
     - 受け取り記録が、実行を指す
     - レビューの行のコメントの記録が、レビューの投稿の記録を指す
     - レビューの投稿の記録が、レビューの実行ごとの記録を指す
+    - 返信の記録が、レビューの実行ごとの記録を指す
     - レビューの実行ごとの記録が、実行を指す
     - 実行が、作業項目を指す
   - 修正の実行は、同じ表の PR を作った実行を指す

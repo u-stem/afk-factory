@@ -45,6 +45,7 @@ import {
   products,
   pullRequestReviewComments,
   pullRequestReviewPosts,
+  pullRequestReviewReplies,
   pullRequestReviews,
   runCleanups,
   runs,
@@ -134,7 +135,7 @@ function countOf(rows: readonly { readonly n: number }[]): number {
 type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 
 // 状態を書いた行を、履歴に1行足し、一緒に移す実行の変更を書く。状態を書いたのと同じトランザクションの中で呼ぶ。
-function recordStatusChange(
+export function recordStatusChange(
   tx: Transaction,
   id: string,
   from: WorkItemStatus,
@@ -496,6 +497,10 @@ export function createSqliteWorkItemRepository(
             .run();
           tx.delete(pullRequestReviewPosts)
             .where(inArray(pullRequestReviewPosts.reviewId, purgedReviews))
+            .run();
+          // 返信の記録は、レビューの実行ごとの記録を指す(再レビューを始めた返信)ので、それより先に消す。
+          tx.delete(pullRequestReviewReplies)
+            .where(inArray(pullRequestReviewReplies.reviewId, purgedReviews))
             .run();
           // レビューの実行ごとの記録は、実行を指すので、実行より先に消す。
           tx.delete(pullRequestReviews)

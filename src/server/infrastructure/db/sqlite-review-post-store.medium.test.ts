@@ -827,6 +827,9 @@ describe("listByWorkItem", () => {
               updatedAt: NOW,
             },
             mode: "read_only",
+            trigger: "label",
+            followsHeadSha: null,
+            replyStreak: 0,
             reads: {
               started: 0,
               audited: 0,
@@ -1341,5 +1344,102 @@ describe("settle for a draft of the factory", () => {
     );
 
     expect(postRow()?.[1]).toBe("factory_draft");
+  });
+});
+
+describe("listByWorkItem for a re-review", () => {
+  // 項目 `item-1`(PR_1)に、レビューの実行を足す。
+  function addRun(
+    suffix: string,
+    trigger: "label" | "relabel" | "reply",
+    createdAt: Date,
+    headSha: string,
+  ) {
+    createSqliteRunRepository(db).add({
+      id: `run-${suffix}`,
+      workItemId: "item-1",
+      attempt: Number(suffix),
+      repository: "acme/blog",
+      branch: `chore/afk-${suffix}`,
+      startedAt: createdAt,
+      extensionRepository: null,
+      extensionSha: null,
+    });
+    createSqlitePullRequestReviewStore(db).record({
+      id: `review-${suffix}`,
+      pullRequestId: "PR_1",
+      runId: `run-${suffix}`,
+      headSha,
+      viewerLogin: "me",
+      configSha: "b".repeat(40),
+      mode: "read_only",
+      trigger,
+      draftPolicy: "others",
+      createdAt,
+    });
+  }
+
+  const T2 = new Date("2026-12-11T10:00:00.000Z");
+  const T3 = new Date("2026-12-11T11:00:00.000Z");
+  const T4 = new Date("2026-12-11T12:00:00.000Z");
+
+  test("says that the first review follows no review", () => {
+    addReview();
+
+    expect(store.listByWorkItem("item-1").get("run-1")).toMatchObject({
+      trigger: "label",
+      followsHeadSha: null,
+      replyStreak: 0,
+    });
+  });
+
+  test("tells the head that the previous review looked at", () => {
+    addReview();
+    addRun("2", "relabel", NOW, "c".repeat(40));
+
+    expect(store.listByWorkItem("item-1").get("run-2")).toMatchObject({
+      trigger: "relabel",
+      followsHeadSha: HEAD,
+      replyStreak: 0,
+    });
+  });
+
+  test("counts the re-reviews that replies started in a row, up to each run", () => {
+    addReview();
+    addRun("2", "reply", T2, "b".repeat(40));
+    addRun("3", "reply", T3, "c".repeat(40));
+    addRun("4", "relabel", T4, "d".repeat(40));
+
+    expect(
+      [...store.listByWorkItem("item-1")].map(([runId, view]) => [
+        runId,
+        view.replyStreak,
+      ]),
+    ).toEqual([
+      ["run-1", 0],
+      ["run-2", 1],
+      ["run-3", 2],
+      ["run-4", 0],
+    ]);
+  });
+
+  test("skips a record whose trigger is not known", () => {
+    addReview();
+    addRun("2", "reply", T2, "b".repeat(40));
+    db.run(
+      sql`UPDATE pull_request_reviews SET trigger = 'odd' WHERE id = 'review-2'`,
+    );
+
+    addRun("3", "reply", T3, "c".repeat(40));
+
+    expect(
+      [...store.listByWorkItem("item-1")].map(([runId, view]) => [
+        runId,
+        view.replyStreak,
+      ]),
+    ).toEqual([
+      ["run-1", 0],
+      ["run-3", 1],
+    ]);
   });
 });

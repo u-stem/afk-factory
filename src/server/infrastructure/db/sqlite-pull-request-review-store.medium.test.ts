@@ -6,6 +6,7 @@ import type {
   PullRequestReviewRecord,
   PullRequestReviewStore,
 } from "@/server/application/ports/pull-request-review-store";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
 import {
   type AppDatabase,
   openDatabase,
@@ -13,6 +14,7 @@ import {
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { stringifyReviewReport } from "@/server/infrastructure/review-report";
 
 const NOW = new Date("2026-12-09T13:00:00.000Z");
 const HEAD = "a".repeat(40);
@@ -300,5 +302,254 @@ describe("beginReads and endReads", () => {
     });
 
     expect(store.findByRunId("run-2")?.reads.started).toBe(0);
+  });
+});
+
+const EARLIER = new Date("2026-12-09T12:00:00.000Z");
+const REPLY_AT = new Date("2026-12-09T13:30:00.000Z");
+
+function report(summary: string): ReviewReport {
+  return {
+    outcome: "reviewed",
+    stopReason: null,
+    summary,
+    findings: [],
+    unverified: [],
+    headSha: HEAD,
+    mode: "read_only",
+    executed: false,
+    unstructured: false,
+    truncated: false,
+  };
+}
+
+// 返信の行を、直に書く。
+function addReply(
+  id: string,
+  overrides: {
+    disposition?: string;
+    reviewId?: string | null;
+    body?: string | null;
+    createdAt?: Date;
+    isViewer?: boolean;
+    pullRequestId?: string;
+  } = {},
+) {
+  db.run(
+    sql`INSERT INTO pull_request_review_replies (github_node_id, pull_request_id, review_comment_id, disposition, reason, review_id, author_login, author_is_viewer, body, path, line, created_at, seen_at) VALUES (${id}, ${overrides.pullRequestId ?? "PR_1"}, 'comment-1', ${overrides.disposition ?? "counted"}, NULL, ${overrides.reviewId ?? null}, 'bob', ${overrides.isViewer === true ? 1 : 0}, ${overrides.body === undefined ? `Body of ${id}` : overrides.body}, 'src/a.ts', 12, ${(overrides.createdAt ?? REPLY_AT).getTime()}, ${NOW.getTime()})`,
+  );
+}
+
+function waiting(trigger: string | null) {
+  db.run(sql`UPDATE github_pull_requests SET rereview_trigger = ${trigger}`);
+}
+
+describe("record of a re-review", () => {
+  test("clears the waiting request of a re-review", () => {
+    waiting("reply");
+
+    store.record(review({ trigger: "reply" }));
+
+    expect(
+      db.values(sql`SELECT rereview_trigger FROM github_pull_requests`),
+    ).toEqual([[null]]);
+  });
+
+  test("ties the replies that were counted and not tied to the record of a reply", () => {
+    addReply("reply-1");
+    addReply("reply-2");
+
+    store.record(review({ trigger: "reply" }));
+
+    expect(
+      db.values(
+        sql`SELECT github_node_id, review_id FROM pull_request_review_replies ORDER BY github_node_id`,
+      ),
+    ).toEqual([
+      ["reply-1", "review-1"],
+      ["reply-2", "review-1"],
+    ]);
+  });
+
+  test("leaves the replies that were not counted", () => {
+    addReply("reply-1", { disposition: "ignored", body: null });
+
+    store.record(review({ trigger: "reply" }));
+
+    expect(
+      db.values(sql`SELECT review_id FROM pull_request_review_replies`),
+    ).toEqual([[null]]);
+  });
+
+  test("does not tie a reply to the record of a re-review by the label", () => {
+    addReply("reply-1");
+
+    store.record(review({ trigger: "relabel" }));
+
+    expect(
+      db.values(sql`SELECT review_id FROM pull_request_review_replies`),
+    ).toEqual([[null]]);
+  });
+
+  test("ties a reply that arrived before the preparation starts over to the same record", () => {
+    addReply("reply-1");
+    store.record(review({ trigger: "reply" }));
+    addReply("reply-2");
+
+    store.record(review({ id: "review-9", trigger: "reply" }));
+
+    expect(
+      db.values(
+        sql`SELECT github_node_id, review_id FROM pull_request_review_replies ORDER BY github_node_id`,
+      ),
+    ).toEqual([
+      ["reply-1", "review-1"],
+      ["reply-2", "review-1"],
+    ]);
+  });
+
+  test("keeps the trigger that the record was written with", () => {
+    store.record(review({ trigger: "relabel" }));
+
+    expect(store.findByRunId("run-1")?.trigger).toBe("relabel");
+  });
+});
+
+describe("findRereview", () => {
+  test("says the label and no replies for a run with nothing waiting", () => {
+    expect(store.findRereview("run-1", "PR_1")).toEqual({
+      trigger: "label",
+      replies: [],
+      previous: null,
+    });
+  });
+
+  test("says the trigger that is waiting for a run with no record", () => {
+    waiting("relabel");
+
+    expect(store.findRereview("run-1", "PR_1").trigger).toBe("relabel");
+  });
+
+  test("returns the replies that are not tied yet for a waiting reply", () => {
+    waiting("reply");
+    addReply("reply-1", { isViewer: true });
+
+    expect(store.findRereview("run-1", "PR_1").replies).toEqual([
+      {
+        id: "reply-1",
+        reviewCommentId: "comment-1",
+        authorLogin: "bob",
+        authorIsViewer: true,
+        body: "Body of reply-1",
+        path: "src/a.ts",
+        line: 12,
+        createdAt: REPLY_AT,
+      },
+    ]);
+  });
+
+  test("returns the replies from the oldest", () => {
+    waiting("reply");
+    addReply("reply-b", { createdAt: new Date(REPLY_AT.getTime() + 1000) });
+    addReply("reply-a");
+
+    expect(
+      store.findRereview("run-1", "PR_1").replies.map((reply) => reply.id),
+    ).toEqual(["reply-a", "reply-b"]);
+  });
+
+  test("leaves out the replies that were not counted and the replies that are tied", () => {
+    store.record(review({ id: "review-2", runId: "run-2" }));
+    waiting("reply");
+    addReply("reply-1", { disposition: "ignored", body: null });
+    addReply("reply-2", { reviewId: "review-2" });
+    addReply("reply-3");
+
+    expect(
+      store.findRereview("run-1", "PR_1").replies.map((reply) => reply.id),
+    ).toEqual(["reply-3"]);
+  });
+
+  test("returns no replies for a re-review by the label", () => {
+    waiting("relabel");
+    addReply("reply-1");
+
+    expect(store.findRereview("run-1", "PR_1").replies).toEqual([]);
+  });
+
+  test("returns the trigger and the replies of the record for a run that has one", () => {
+    store.record(review({ trigger: "reply" }));
+    addReply("reply-1", { reviewId: "review-1" });
+    addReply("reply-2");
+
+    expect(store.findRereview("run-1", "PR_1")).toMatchObject({
+      trigger: "reply",
+      replies: [{ id: "reply-1" }],
+    });
+  });
+
+  test("throws for a counted reply that has no text", () => {
+    waiting("reply");
+    addReply("reply-1", { body: null });
+
+    expect(() => store.findRereview("run-1", "PR_1")).toThrow(
+      "Invalid pull request review reply row reply-1: body invalid_value",
+    );
+  });
+
+  test("throws for a waiting request that is not a trigger", () => {
+    waiting("odd");
+
+    expect(() => store.findRereview("run-1", "PR_1")).toThrow(
+      "Invalid pull request review row run-1: trigger invalid_value",
+    );
+  });
+
+  test("returns the newest earlier review that has a report as the previous one", () => {
+    store.record(review({ createdAt: EARLIER }));
+    db.run(
+      sql`UPDATE runs SET review_report = ${stringifyReviewReport(report("First"))} WHERE id = 'run-1'`,
+    );
+
+    expect(store.findRereview("run-2", "PR_1").previous).toEqual({
+      headSha: HEAD,
+      report: report("First"),
+    });
+  });
+
+  test("looks only before the record of the run", () => {
+    store.record(review({ createdAt: EARLIER }));
+    store.record(review({ id: "review-2", runId: "run-2", createdAt: NOW }));
+    db.run(
+      sql`UPDATE runs SET review_report = ${stringifyReviewReport(report("First"))} WHERE id = 'run-1'`,
+    );
+    db.run(
+      sql`UPDATE runs SET review_report = ${stringifyReviewReport(report("Second"))} WHERE id = 'run-2'`,
+    );
+
+    expect([
+      store.findRereview("run-1", "PR_1").previous,
+      store.findRereview("run-2", "PR_1").previous?.report.summary,
+    ]).toEqual([null, "First"]);
+  });
+
+  test("skips a report that cannot be read", () => {
+    store.record(review({ createdAt: EARLIER }));
+    store.record(review({ id: "review-2", runId: "run-2", createdAt: NOW }));
+    db.run(sql`UPDATE runs SET review_report = '{' WHERE id = 'run-2'`);
+    db.run(
+      sql`UPDATE runs SET review_report = ${stringifyReviewReport(report("First"))} WHERE id = 'run-1'`,
+    );
+
+    expect(store.findRereview("run-3", "PR_1").previous?.report.summary).toBe(
+      "First",
+    );
+  });
+
+  test("returns no previous review when no report can be read", () => {
+    store.record(review({ createdAt: EARLIER }));
+    db.run(sql`UPDATE runs SET review_report = '{' WHERE id = 'run-1'`);
+
+    expect(store.findRereview("run-2", "PR_1").previous).toBeNull();
   });
 });

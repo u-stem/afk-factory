@@ -492,6 +492,7 @@ function setUp(options: Options = {}) {
     reviews: {
       record: () => {},
       findByRunId: () => undefined,
+      findRereview: () => ({ trigger: "label", replies: [], previous: null }),
       settle: () => {},
       beginReads: () => {},
       endReads: () => {},
