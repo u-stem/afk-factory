@@ -967,6 +967,7 @@ describe("judgeIssue", () => {
     expect(judgeIssue(issue(), VIEWER, ONE_LABEL)).toEqual({
       accepted: true,
       labeledAt: at(10),
+      trustedLabeledAt: at(10),
       productId: "p1",
       repository: "acme/blog",
     });
@@ -976,6 +977,7 @@ describe("judgeIssue", () => {
     expect(judgeIssue(twoLabels(), VIEWER, TWO_LABELS)).toEqual({
       accepted: true,
       labeledAt: at(10),
+      trustedLabeledAt: at(10),
       productId: null,
       repository: null,
     });
@@ -990,6 +992,7 @@ describe("judgeIssue", () => {
     expect(judgeIssue(twoLabels({ events }), VIEWER, TWO_LABELS)).toEqual({
       accepted: true,
       labeledAt: at(12),
+      trustedLabeledAt: at(10),
       productId: "p2",
       repository: "acme/blog",
     });
@@ -1057,6 +1060,7 @@ describe("judgeIssue", () => {
     expect(judgeIssue(twoLabels({ events }), VIEWER, TWO_LABELS)).toEqual({
       accepted: true,
       labeledAt: at(10),
+      trustedLabeledAt: at(10),
       productId: "p1",
       repository: "acme/blog",
     });

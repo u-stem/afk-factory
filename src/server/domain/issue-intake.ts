@@ -625,10 +625,18 @@ export function newestLabelTime(
  *
  * `labeledAt` は、Issue に付いている、組のすべてのラベルの出来事のうち、一番新しい時刻である。
  * 信頼したかによらずに数える。出来事が読めないときは null。
+ * 足すときは、`trustedLabeledAt` を持つ。信頼できたラベル(ログインしているユーザーが付けたもの)だけのうち、一番新しい出来事の時刻である。
+ * 足した後の断り(文の決まりに合わない)を本人に知らせるかは、この時刻で決める。ほかの人のラベルの時刻では決めない。
  */
-export type IssueVerdict = LabelVerdict<
-  Extract<IssueTrust, { readonly trusted: false }>["reason"]
->;
+export type IssueVerdict =
+  | (Extract<
+      LabelVerdict<Extract<IssueTrust, { readonly trusted: false }>["reason"]>,
+      { readonly accepted: true }
+    > & { readonly trustedLabeledAt: Date })
+  | Extract<
+      LabelVerdict<Extract<IssueTrust, { readonly trusted: false }>["reason"]>,
+      { readonly accepted: false }
+    >;
 
 /** 足してよいかと行き先の答え。`R` は、断る理由の種類。Issue と PR が、理由の種類だけを違えて使う。 */
 export type LabelVerdict<R extends string> =
@@ -665,12 +673,20 @@ export function judgeIssue(
   viewerId: string,
   route: IssueRoute,
 ): IssueVerdict {
-  return judgeByLabels(
+  const trustedTimes: Date[] = [];
+  const verdict = judgeByLabels(
     issue,
     route,
-    (label) => judgeIssueTrust(issue, viewerId, label),
+    (label) => {
+      const trust = judgeIssueTrust(issue, viewerId, label);
+      if (trust.trusted) trustedTimes.push(trust.labeledAt);
+      return trust;
+    },
     "label_missing",
   );
+  if (!verdict.accepted) return verdict;
+  const trustedLabeledAt = trustedTimes.reduce(laterOf);
+  return { ...verdict, trustedLabeledAt };
 }
 
 /**

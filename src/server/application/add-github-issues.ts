@@ -174,6 +174,9 @@ export function createAddGithubIssues(deps: {
         reason: IssueDeclineReason,
         labeledAt: Date | null,
         byViewer: boolean,
+        // 知らせるかを決める時刻。省くと、記録する時刻と同じ。
+        // 足せると決めた後の断りでは、本人のラベルだけの時刻を渡す。ほかの人のラベルが新しくても、本人の古いラベルに知らせないため。
+        noticeLabeledAt: Date | null = labeledAt,
       ) => {
         const at = deps.clock.now();
         // 知らせるのは、本人のラベルで、最近付けられ、文を持つ理由のときだけ。古いラベルには、今になって知らせない。
@@ -184,7 +187,7 @@ export function createAddGithubIssues(deps: {
           notice: shouldNoticeDecline({
             reason,
             byViewer,
-            labeledAt,
+            labeledAt: noticeLabeledAt,
             decidedAt: at,
           }),
         });
@@ -216,7 +219,7 @@ export function createAddGithubIssues(deps: {
           placing.add(key);
           note(key, `Skipped the Issue ${where}: could not place it`);
         } else {
-          decline(reason, verdict.labeledAt, true);
+          decline(reason, verdict.labeledAt, true, verdict.trustedLabeledAt);
         }
         continue;
       }
