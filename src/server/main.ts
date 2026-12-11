@@ -36,6 +36,7 @@ import { createCreateExtensionRepository } from "@/server/application/create-ext
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createFinishClosedPullRequestItems } from "@/server/application/finish-closed-pull-request-items";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
 import { createGetProduct } from "@/server/application/get-product";
@@ -87,6 +88,7 @@ import { createSetProductIssueLabel } from "@/server/application/set-product-iss
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { automatedWorkIdle } from "@/server/application/start-conditions";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
+import { createStartPullRequestRereviews } from "@/server/application/start-pull-request-rereviews";
 import { createStartState } from "@/server/application/start-state";
 import { createKeepAwake } from "@/server/application/stay-awake";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
@@ -141,6 +143,7 @@ import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/s
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
+import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-review-reply-store";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -154,6 +157,7 @@ import { createGhReplies } from "@/server/infrastructure/gh/gh-replies";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
 import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-repository-creator";
 import { createGhReviewPullRequests } from "@/server/infrastructure/gh/gh-review-pull-requests";
+import { createGhReviewReplies } from "@/server/infrastructure/gh/gh-review-replies";
 import { createGhReviews } from "@/server/infrastructure/gh/gh-reviews";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
@@ -409,6 +413,8 @@ const pullRequestReviewStore = createSqlitePullRequestReviewStore(db);
 const replyPostStore = createSqliteReplyPostStore(db);
 // レビューの GitHub への投稿の記録の保存先。レビューを書く回と、作業項目の詳細と、修正依頼の受け取りが使う。
 const reviewPostStore = createSqliteReviewPostStore(db);
+// ファクトリーの指摘への返信の記録の保存先。再レビューを始める回が使う。
+const reviewReplyStore = createSqliteReviewReplyStore(db);
 // 先頭が、ファクトリーが最後に push したコミットと違う PR の印。見張りが付け外しし、詳細の画面が読む。
 const commentIntakeHolds = createCommentIntakeHolds();
 // 開いている PR が、取り込み先のブランチと衝突している確認待ちの項目の印。PR の取り込みが付け外しする。
@@ -844,6 +850,20 @@ const cancelClosedPullRequestItems = createCancelClosedPullRequestItems({
     console.error("Error in the pull request review cancel:", error);
   },
 });
+// 結果が出た、PR がマージされたか閉じられたレビューの項目を、完了にする。PR を足す回の前に流す。
+const finishClosedPullRequestItems = createFinishClosedPullRequestItems({
+  settings: settingsRepository,
+  store: pullRequestIntakeStore,
+  github: githubReviewPullRequests,
+  workItems: repository,
+  clock: systemClock,
+  log: (message) => {
+    console.log(message);
+  },
+  onError: (error) => {
+    console.error("Error in the pull request review finish:", error);
+  },
+});
 // ファクトリーが Issue に書くコメント(足したことと、足さなかった理由の知らせ)を書く。Issue を足す回の後に流す。
 const postIssueNotices = createPostIssueNotices({
   settings: settingsRepository,
@@ -933,6 +953,30 @@ const postPullRequestReviews = createPostPullRequestReviews({
   idGenerator: uuidV7IdGenerator,
   log: (message) => {
     console.log(message);
+  },
+});
+// ファクトリーの指摘への返信を受けて、レビューの項目を、もう一度レビューにする。GitHub には書かない。PR のレビューの見張りの最後の段で流す。
+const startPullRequestRereviews = createStartPullRequestRereviews({
+  settings: settingsRepository,
+  store: reviewReplyStore,
+  reviewPosts: reviewPostStore,
+  github: createGhReviewReplies({
+    command: "gh",
+    timeoutMs: GH_COMMENTS_TIMEOUT_MS,
+    pageCap: GH_COMMENTS_PAGE_CAP,
+    maxStdoutBytes: GH_COMMENTS_MAX_STDOUT_BYTES,
+    log: (message) => {
+      console.log(message);
+    },
+  }),
+  comments: githubComments,
+  clock: systemClock,
+  onMayStart: startSoon,
+  log: (message) => {
+    console.log(message);
+  },
+  onError: (error) => {
+    console.error("Error in the pull request re-review:", error);
   },
 });
 // 画面の API と MCP の入口が、同じ追加のユースケースを使う。入口は、それぞれの presentation が決めて渡す。
@@ -1544,15 +1588,18 @@ const issueIntakeWatcher = createRequestableWatcher(
 
 // PR のレビューの見張り。Issue の見張りと同じ作りで、別の見張りにする。Issue の読み出しが遅くても、PR を待たせないため。
 // 足すのは、1つの PR に1回までにする。重なった回があっても、保存先の `addItem` が、同じ PR から作業項目を2つ作らない。
-// 先に、閉じられた PR の項目の中止を流し、その後で足す。閉じられた PR の項目が、足せる数の上限を塞がないため。
-// 最後に、終わったレビューの結果を、GitHub に書く。「レビューの投稿」が切れている間は、PR には何も書かない。
+// 先に、閉じられた PR の項目の中止と、結果が出た項目の完了を流し、その後で足す。閉じられた PR の項目が、足せる数の上限を塞がないため。
+// その後で、終わったレビューの結果を、GitHub に書く。「レビューの投稿」が切れている間は、PR には何も書かない。
+// 最後に、書いたレビューの指摘への返信を読み、返信があれば、項目をもう一度レビューにする。GitHub には、何も書かない。
 const pullRequestReviewWatcher = createRequestableWatcher(
   "add the GitHub pull requests as review items",
   createIntakeRound({
     steps: [
       cancelClosedPullRequestItems,
+      finishClosedPullRequestItems,
       addGithubPullRequests,
       postPullRequestReviews,
+      startPullRequestRereviews,
     ],
     isStopped: () => stopped,
     onError: (error) => {
