@@ -75,8 +75,17 @@ function testGitEnv(): Record<string, string> {
 }
 
 // テストのリポジトリの準備と確かめのために git を動かし、標準出力を返す。失敗したら、テストを止める。
-function gitOk(args: readonly string[], cwd = folder): string {
-  const result = Bun.spawnSync(["git", ...args], { cwd, env: testGitEnv() });
+function gitOk(
+  args: readonly string[],
+  cwd = folder,
+  stdin?: string,
+  env: Readonly<Record<string, string>> = {},
+): string {
+  const result = Bun.spawnSync(["git", ...args], {
+    cwd,
+    env: { ...testGitEnv(), ...env },
+    ...(stdin === undefined ? {} : { stdin: Buffer.from(stdin) }),
+  });
   if (result.exitCode !== 0) {
     throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
   }
@@ -3361,5 +3370,156 @@ describe("restoreWorktree", () => {
     ).toMatchObject({
       message: expect.stringContaining("git checkout failed"),
     });
+  });
+});
+
+describe("a worktree of an untrusted tree", () => {
+  // 利用者の設定が名指しする、動いたら印を残す外部コマンド。
+  function plantDrivers(): string {
+    const script = join(folder, "evil.sh");
+    writeFileSync(script, `#!/bin/sh\ntouch "${folder}/ran"\ncat\n`, {
+      mode: 0o755,
+    });
+    writeFileSync(
+      join(home, ".gitconfig"),
+      [
+        '[diff "evil"]',
+        `\ttextconv = ${script}`,
+        '[filter "evil"]',
+        `\tsmudge = ${script}`,
+        `\tclean = ${script}`,
+        "",
+      ].join("\n"),
+    );
+    // 設定の `core.attributesFile` がなくても読まれる、利用者の属性のファイル。
+    mkdirSync(join(home, ".config", "git"), { recursive: true });
+    writeFileSync(
+      join(home, ".config", "git", "attributes"),
+      "* diff=evil filter=evil\n",
+    );
+    return script;
+  }
+
+  // 大文字と小文字だけが違う2つの経路と、利用者の設定のドライバーを指す属性を持つコミットを origin に足す。
+  function commitCollidingTree(): string {
+    const at = `--git-dir=${origin}`;
+    const index = { GIT_INDEX_FILE: join(folder, "collide-index") };
+    const entries: Record<string, string> = {
+      ".gitattributes": "* diff=evil filter=evil\n",
+      "A.txt": "upper\n",
+      "a.txt": "lower\n",
+    };
+    for (const [path, content] of Object.entries(entries)) {
+      const blob = gitOk(
+        [at, "hash-object", "-w", "--stdin", "--no-filters"],
+        folder,
+        content,
+      ).trim();
+      gitOk(
+        [at, "update-index", "--add", "--cacheinfo", `100644,${blob},${path}`],
+        folder,
+        undefined,
+        index,
+      );
+    }
+    const tree = gitOk([at, "write-tree"], folder, undefined, index).trim();
+    const sha = gitOk([at, "commit-tree", tree, "-m", "collide"]).trim();
+    gitOk([at, "update-ref", "refs/heads/trunk", sha]);
+    return sha;
+  }
+
+  async function untrustedWorktree(sha: string): Promise<string> {
+    await synced();
+    const path = join(folder, "runs", "review", "worktree");
+    if (!(await workspace().createWorktree(FULL_NAME, path, "r", sha, true))) {
+      throw new Error("could not create the worktree");
+    }
+    return path;
+  }
+
+  test("runs the drivers of the user config in a trusted worktree (control)", async () => {
+    const sha = commitCollidingTree();
+    plantDrivers();
+    await synced();
+
+    await workspace().createWorktree(
+      FULL_NAME,
+      join(folder, "runs", "trusted", "worktree"),
+      "t",
+      sha,
+    );
+
+    expect(existsSync(join(folder, "ran"))).toBe(true);
+  });
+
+  test("checks out without running the drivers of the user config", async () => {
+    const sha = commitCollidingTree();
+    plantDrivers();
+
+    await untrustedWorktree(sha);
+
+    expect(existsSync(join(folder, "ran"))).toBe(false);
+  });
+
+  test("checks out a tree whose paths differ only in case", async () => {
+    const sha = commitCollidingTree();
+    plantDrivers();
+
+    const path = await untrustedWorktree(sha);
+
+    expect(existsSync(join(path, ".gitattributes"))).toBe(true);
+  });
+
+  test("reads the status without running the drivers", async () => {
+    const sha = commitCollidingTree();
+    const path = await untrustedWorktree(sha);
+    plantDrivers();
+    writeFileSync(join(path, "A.txt"), "changed\n");
+
+    await workspace().isClean(path);
+
+    expect(existsSync(join(folder, "ran"))).toBe(false);
+  });
+
+  test("writes the patch without running the drivers", async () => {
+    const sha = commitCollidingTree();
+    const path = await untrustedWorktree(sha);
+    plantDrivers();
+    writeFileSync(join(path, "A.txt"), "changed\n");
+
+    await workspace().writePatch(path, sha, join(folder, "changes.patch"));
+
+    expect(existsSync(join(folder, "ran"))).toBe(false);
+  });
+
+  test("still writes the patch of the change", async () => {
+    const sha = commitCollidingTree();
+    const path = await untrustedWorktree(sha);
+    plantDrivers();
+    writeFileSync(join(path, "A.txt"), "changed\n");
+    const patch = join(folder, "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect(readFileSync(patch, "utf8")).toContain("+changed");
+  });
+
+  test("fetches the pull request with the config of the user off and the objects checked", async () => {
+    const start = commitToOrigin({ "README.md": "hello\n" });
+    gitOk([`--git-dir=${origin}`, "update-ref", "refs/pull/7/head", start]);
+    await synced();
+
+    await workspace({ env: wrappedGitEnv() }).fetchPullRequestHead(
+      FULL_NAME,
+      7,
+    );
+
+    const call = recordedCalls().find((c) => c.args.includes("fetch"));
+    expect([
+      call?.env.get("GIT_CONFIG_GLOBAL"),
+      call?.env.get("GIT_CONFIG_SYSTEM"),
+      call?.env.get("GIT_LFS_SKIP_SMUDGE"),
+      call?.args.includes("fetch.fsckObjects=true"),
+    ]).toEqual(["/dev/null", "/dev/null", "1", true]);
   });
 });

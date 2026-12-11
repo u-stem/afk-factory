@@ -212,6 +212,7 @@ export interface GitWorkspace {
    * @param path worktree を作るフォルダの絶対パス。
    * @param branch 作るブランチの名前。
    * @param sha ブランチの始まりのコミット。
+   * @param untrusted 信頼しない木(レビューする PR の先頭)か。真なら、この worktree で動かす git は、利用者とシステムの git の設定と属性を読まない。属性が指す外部コマンド(textconv、filter、LFS の smudge)を、動かさないため。省くと偽。
    * @returns 作れたか。同じ名前のブランチがあるなど、git が断ると false。
    */
   createWorktree(
@@ -219,6 +220,7 @@ export interface GitWorkspace {
     path: string,
     branch: string,
     sha: string,
+    untrusted?: boolean,
   ): Promise<boolean>;
   /**
    * 複製で、`ancestor` が `descendant` の祖先か(同じコミットも含む)を答える。

@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   renameSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
@@ -106,10 +107,33 @@ type GitCall = {
   // worktree で動かすときの、その場所。
   readonly cwd?: string;
   readonly remote?: boolean;
+  // 信頼しない木(レビューする PR の先頭)を扱うか。真なら、利用者とシステムの設定と属性を読ませない(`UNTRUSTED_GIT_ENV`)。
+  // worktree(`cwd`)で動かすコマンドは、隣に印(`UNTRUSTED_MARKER`)があれば、この値を渡さなくても真になる。
+  readonly untrusted?: boolean;
   // 標準入力に渡す文字列。
   readonly stdin?: string;
   readonly env?: Readonly<Record<string, string>>;
 };
+
+// 信頼しない木を扱う git に渡す環境変数。
+// PR の `.gitattributes` が、利用者の設定の textconv、filter、LFS の smudge の名前を指せば、git が、利用者の設定のコマンドを、PR の木に対して動かす。
+// 利用者とシステムの設定を読ませず(`GIT_CONFIG_GLOBAL` と `GIT_CONFIG_SYSTEM` を空にする)、システムの属性も読ませない。
+// 利用者の属性のファイルは、既定の場所にあれば読まれるので、設定の引数で空にする(`UNTRUSTED_GIT_CONFIG`)。LFS の smudge も、環境変数で止める。
+// origin と話す認証は、引数の設定(`REMOTE_AUTH`)と gh の変数で渡るので、設定のファイルを読まなくても動く。
+const UNTRUSTED_GIT_ENV: Readonly<Record<string, string>> = {
+  ...ISOLATED_GIT_ENV,
+  GIT_CONFIG_SYSTEM: "/dev/null",
+  GIT_LFS_SKIP_SMUDGE: "1",
+};
+
+const UNTRUSTED_GIT_CONFIG = ["core.attributesFile=/dev/null"];
+
+// レビューの worktree の隣(実行のフォルダ)に置く印。この worktree で動かす git は、信頼しない木として扱う。
+const UNTRUSTED_MARKER = "untrusted-worktree";
+
+function untrustedMarker(worktree: string): string {
+  return join(dirname(worktree), UNTRUSTED_MARKER);
+}
 
 type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
 
@@ -264,12 +288,17 @@ export function createGitWorkspace(options: {
     args: readonly string[],
     call: GitCall,
   ): Promise<CommandOutcome | undefined> {
+    const untrusted =
+      call.untrusted === true ||
+      (call.cwd !== undefined && existsSync(untrustedMarker(call.cwd)));
     return runCommand(
       [
         "git",
         ...(call.gitDir === undefined ? [] : [`--git-dir=${call.gitDir}`]),
         ...FACTORY_GIT_CONFIG,
-        ...(call.config ?? []).flatMap((setting) => ["-c", setting]),
+        ...(untrusted ? UNTRUSTED_GIT_CONFIG : [])
+          .concat(call.config ?? [])
+          .flatMap((setting) => ["-c", setting]),
         ...(call.remote === true ? REMOTE_AUTH : []),
         subcommand,
         ...args,
@@ -279,6 +308,7 @@ export function createGitWorkspace(options: {
         env: gitEnv(options.env, call.remote === true, {
           // 複製の replace ref で、読む内容を差し替えさせない。push するのは本物の内容のため。
           GIT_NO_REPLACE_OBJECTS: "1",
+          ...(untrusted ? UNTRUSTED_GIT_ENV : {}),
           ...call.env,
         }),
         timeoutMs: options.timeoutMs,
@@ -455,6 +485,7 @@ export function createGitWorkspace(options: {
     url: string,
     refspec: string,
     prune: boolean,
+    untrusted = false,
   ): Promise<Attempt> {
     return attempt(
       "fetch",
@@ -468,7 +499,13 @@ export function createGitWorkspace(options: {
         url,
         refspec,
       ],
-      { gitDir: scratch, remote: true, env: intoClone(repo) },
+      {
+        gitDir: scratch,
+        remote: true,
+        env: intoClone(repo),
+        // 信頼しない木を取り込むときは、壊れたオブジェクトを複製に入れない(`fetch.fsckObjects`)。
+        ...(untrusted ? { untrusted, config: ["fetch.fsckObjects=true"] } : {}),
+      },
     );
   }
 
@@ -849,11 +886,16 @@ export function createGitWorkspace(options: {
       }
     },
 
-    async createWorktree(fullName, path, branch, sha) {
+    async createWorktree(fullName, path, branch, sha, untrusted = false) {
+      // 印は、worktree を作る前に置く。作るときの checkout が、すでに信頼しない木を扱うため。
+      if (untrusted) {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(untrustedMarker(path), "");
+      }
       const outcome = await finished(
         "worktree",
         ["add", "--quiet", "-b", branch, "--", path, sha],
-        { gitDir: clonePath(fullName) },
+        { gitDir: clonePath(fullName), untrusted },
       );
       return outcome.exitCode === 0;
     },
@@ -1022,6 +1064,7 @@ export function createGitWorkspace(options: {
           cloneUrl(fullName),
           `+${ref}:${ref}`,
           false,
+          true,
         );
         if (!fetched.ok) return fetched;
         // 参照は一時のリポジトリにだけあるので、そこから読む。複製の参照は、書かず、読まない。
@@ -1181,6 +1224,8 @@ export function createGitWorkspace(options: {
             "--binary",
             "--no-color",
             "--no-ext-diff",
+            // 属性の `diff=<名前>` が、利用者の設定の textconv を動かさないようにする。
+            "--no-textconv",
             "--src-prefix=a/",
             "--dst-prefix=b/",
             `--output=${file}`,

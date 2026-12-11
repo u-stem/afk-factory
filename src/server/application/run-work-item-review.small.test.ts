@@ -268,6 +268,8 @@ function setUp(options: Options = {}) {
   const settled: ReviewExecution[] = [];
   const fetched: [string, number][] = [];
   const worktrees: [string, string, string][] = [];
+  const untrustedFlags: (boolean | undefined)[] = [];
+  const inspected: string[] = [];
   const removed: string[] = [];
   const outcomes = [...(options.outcomes ?? [])];
   const snapshots = [...(options.snapshots ?? [{ ok: true, value: OWN }])];
@@ -334,9 +336,16 @@ function setUp(options: Options = {}) {
       listFiles: async () => [],
       listPaths: async () => [],
       exportDirectory: async () => {},
-      createWorktree: async (_repository, worktree, branch, base) => {
+      createWorktree: async (
+        _repository,
+        worktree,
+        branch,
+        base,
+        untrusted,
+      ) => {
         events.push("createWorktree");
         worktrees.push([worktree, branch, base]);
+        untrustedFlags.push(untrusted);
         return options.worktreeFails !== true;
       },
       hasWorktree: async () => true,
@@ -347,12 +356,20 @@ function setUp(options: Options = {}) {
       currentBranch: async () => RUN.branch,
       commitsBetween: async () => [],
       pullRequestCommits: async () => ({ ok: true, commits: [] }),
-      branchHead: async () => undefined,
-      isClean: async () => true,
+      branchHead: async () => {
+        inspected.push("branchHead");
+        return undefined;
+      },
+      isClean: async () => {
+        inspected.push("isClean");
+        return true;
+      },
       changesSince: async () => {
         throw new Error("a review is not verified");
       },
-      writePatch: async () => {},
+      writePatch: async () => {
+        inspected.push("writePatch");
+      },
       treeDiff: async () => [],
       listSymlinks: async () => [],
       readBlob: async () => ({ kind: "text", text: "" }),
@@ -526,6 +543,8 @@ function setUp(options: Options = {}) {
     settled,
     fetched,
     worktrees,
+    untrustedFlags,
+    inspected,
     removed,
     latest: (): RunChanges =>
       updates.reduce<RunChanges>(
@@ -542,6 +561,14 @@ const REPORT_ANSWER = completed(ANSWER);
 const OTHER: PullRequestSnapshot = { ...OWN, authorId: "U_other" };
 
 describe("the preparation of a review", () => {
+  test("makes the worktree as one of an untrusted tree", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.untrustedFlags).toEqual([true]);
+  });
+
   test("records the head, the commit of the configuration and the mode of the run", async () => {
     const world = setUp();
 
@@ -916,6 +943,14 @@ describe("a review that only reads", () => {
       unstructured: false,
       truncated: false,
     });
+  });
+
+  test("does not run git on the tree when the review only reads", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(world.inspected).toEqual([]);
   });
 
   test("ends the run as succeeded and reports the item", async () => {

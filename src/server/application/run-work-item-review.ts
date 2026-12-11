@@ -87,6 +87,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
       worktree,
       run.branch,
       pinned.headSha,
+      true,
     ))
   ) {
     throw new RunFailure(

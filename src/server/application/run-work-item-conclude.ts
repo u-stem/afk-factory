@@ -6,7 +6,7 @@ import type { ReviewReport } from "@/server/domain/pull-request-review";
 
 /**
  * 結果の文(調査報告かレビュー報告)を書いて終える。調査とレビューの流れが共に使う。次の順に行う。
- * 1. 作業のフォルダに、コミットか編集が残っていれば、差分を patch に残す。ローカルにだけ残し、push はしない
+ * 1. 作業のフォルダに、コミットか編集が残っていれば、差分を patch に残す。ローカルにだけ残し、push はしない。読むだけのレビュー(`read_only`)は、書く道具を持たないので、確かめず、残さない
  * 2. 実行の成功と、報告と、作業項目の進行中から確認待ちへの移り変わりと、作業のフォルダの片付けの予定を、1つのトランザクションで書く
  * 3. 作業のフォルダと、ローカルのブランチを消す。消せたら、片付けの予定を取り出す。消せなければ、予定が残り、片付けの回が消す
  * 2 の後に落ちても、片付けの予定が残るので、作業のフォルダは、片付けの回が消す。
@@ -25,17 +25,20 @@ export async function concludeReported(
 ): Promise<void> {
   const { deps, run, stop, worktree, base } = context;
   stop.check();
-  // ブランチの先頭を SHA で1回読み、その SHA から、参照のない一時のリポジトリでコミットを数える。
-  const tip = await deps.git.branchHead(worktree, run.branch);
-  const committed =
-    tip !== undefined &&
-    (await deps.git.commitsBetween(run.repository, base, tip)).length > 0;
-  if (committed || !(await deps.git.isClean(worktree))) {
-    await deps.git.writePatch(
-      worktree,
-      base,
-      `${deps.dirs.runs}/${run.id}/changes.patch`,
-    );
+  // 読むだけのレビューは、書く道具を持たない。PR の木に対して git を動かさず、patch も残さない。
+  if (context.review?.mode !== "read_only") {
+    // ブランチの先頭を SHA で1回読み、その SHA から、参照のない一時のリポジトリでコミットを数える。
+    const tip = await deps.git.branchHead(worktree, run.branch);
+    const committed =
+      tip !== undefined &&
+      (await deps.git.commitsBetween(run.repository, base, tip)).length > 0;
+    if (committed || !(await deps.git.isClean(worktree))) {
+      await deps.git.writePatch(
+        worktree,
+        base,
+        `${deps.dirs.runs}/${run.id}/changes.patch`,
+      );
+    }
   }
   // ここから書き終えるまで、一時停止と中止を受けない。報告を書いた後に、作業項目を止めないため。
   stop.enterCritical();
