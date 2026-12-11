@@ -315,6 +315,7 @@ cat spec.md | afkctl add 仕様を実装する --description-file -
 答えは、足りないものの一覧です。
 何も足さず、足すことも止めません。
 確かめの決まりは、[pipeline.md](../factory/pipeline.md) の「登録の前の確かめ」にあります。
+追加と編集のダイアログの「確かめる」も、同じ確かめを動かします。
 
 ```bash
 afkctl check ログインのエラーを直す --kind bug

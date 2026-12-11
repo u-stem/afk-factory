@@ -60,8 +60,8 @@ export function saveFailureMessage(reason: SaveFailureReason): string {
     : connectionFailureMessage(reason);
 }
 
-/** 保存の失敗。入力が決まりに合わなかったときは、サーバーのエラーを持つ。 */
-type SaveFailure =
+/** 保存の失敗。入力が決まりに合わなかったときは、サーバーのエラーを持つ。足す前の確かめの失敗も、同じ形で受ける。 */
+export type SaveFailure =
   | { readonly reason: "invalid"; readonly errors: readonly ApiFieldError[] }
   | { readonly reason: SaveFailureReason };
 

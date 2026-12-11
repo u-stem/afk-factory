@@ -406,7 +406,9 @@ Issue から足した項目の Issue が、着手する前に閉じられたら�
 答えは、足りないものの一覧である。
 
 - 確かめは、人が頼んだときだけ動く
-  - 頼む入口は、次の3つである
+  - 頼む入口は、次の4つである
+    - 追加と編集のダイアログの「確かめる」
+      - 画面の決まりは、`docs/ui/principles.md` の「登録の前の確かめ」にある
     - API（`POST /api/work-items/readiness`）
     - CLI（`afkctl check`）
     - MCP の入口（`check_work_item`）
