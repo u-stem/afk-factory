@@ -1385,15 +1385,18 @@ async function waitForIssueClosed(
  *
  * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行も2回になる。
  *
- * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。`endsReviews` は、再レビューを待つ項目と、PR が終わった項目を作るか。
+ * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。`addsExtraScenes` は、文書に残す画像を持たない場面の項目を作るか。
  * @returns 最後のサーバーの URL と、置き場のパスを差し替える ID。
  */
 export async function seedAndRun(input: {
   readonly url: string;
   readonly fakes: Fakes;
   readonly restart: () => Promise<string>;
-  /** 再レビューを待つ項目と、PR が終わった項目を作るか。文書に残す画像を撮るときは、一覧の画像を変えないために、作らない。 */
-  readonly endsReviews: boolean;
+  /**
+   * 文書に残す画像を持たない場面の項目を作るか。再レビューを待つ項目と、PR が終わった項目と、閉じる語を書いて止まる項目(`closingStop`)である。
+   * 文書に残す画像を撮るときは、一覧の画像を変えないために、作らない。
+   */
+  readonly addsExtraScenes: boolean;
 }): Promise<{
   readonly url: string;
   readonly ids: SeededIds;
@@ -1698,6 +1701,10 @@ export async function seedAndRun(input: {
   const noChangeDone = await add(STORE_WORK_ITEMS.noChangeDone);
   // 同じ止まり方をする、Issue から足した2項目も、その次に足す。自動進行が切れているので、足した項目は、自動進行を始めるまで着手されない。
   const issueStops = await addIssueStopItems(url, input.fakes);
+  // 閉じる語を書いて止まる項目は、最後に足す。文書に残す画像を撮るときは、足さない。
+  const closingStop = input.addsExtraScenes
+    ? await add(STORE_WORK_ITEMS.closingStop)
+    : undefined;
   await send(url, "PATCH", "api/factory/settings", { autoRun: true });
   const conflictSettled = await waitFor(
     url,
@@ -1733,6 +1740,15 @@ export async function seedAndRun(input: {
         id: issueStops.done,
         status: "awaiting_input",
       },
+      ...(closingStop === undefined
+        ? []
+        : [
+            {
+              label: "item whose commit closes Issues",
+              id: closingStop,
+              status: "awaiting_input" as const,
+            },
+          ]),
       {
         label: "review of a pull request of the viewer",
         id: reviewItems.findings,
@@ -1814,7 +1830,7 @@ export async function seedAndRun(input: {
   ]);
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
   // 再レビューを待つ項目と、PR がマージされて完了にした項目を作る。待機中の項目は、自動進行が切れているので、始まらない。
-  if (input.endsReviews) {
+  if (input.addsExtraScenes) {
     await endReviews(url, input.fakes, reviewHeads, {
       waiting: reviewItems.waiting,
       ended: reviewItems.discarded,
@@ -2016,6 +2032,7 @@ export async function seedAndRun(input: {
       investigationBrokenItem: investigationBroken,
       conflictItem: conflict,
       awaitingInputItem: awaitingInput,
+      closingStopItem: closingStop,
       unchangedStopItem: unchangedStop,
       noChangeDoneItem: noChangeDone,
       issueUnchangedStopItem: issueStops.unchanged,

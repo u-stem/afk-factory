@@ -180,6 +180,9 @@ export const INVESTIGATION_FAILED_RUNS_PATH =
 /** 検証が通らずに、問いを書いて止まった項目(入力待ち)の、実行のタブの置き場のパス。入力を求めるカードと、止まった回を撮る。 */
 export const AWAITING_INPUT_RUNS_PATH = "/items/:awaiting-input-id/runs";
 
+/** コミットのメッセージに閉じる語を書いて止まった項目(入力待ち)の、実行のタブの置き場のパス。入力を求めるカードの、人の確認が要る変更に写る、閉じる Issue の参照を撮る。文書に残す画像は持たない。 */
+export const CLOSING_STOP_RUNS_PATH = "/items/:closing-stop-id/runs";
+
 /** 何もコミットせず、変更は要らないと結論して止まった項目(入力待ち)の、実行のタブの置き場のパス。入力を求めるカードの、「変更不要で完了にする」と「続ける」の2つのボタンを撮る。 */
 export const UNCHANGED_STOP_RUNS_PATH = "/items/:unchanged-stop-id/runs";
 
@@ -265,6 +268,7 @@ const PATHS = [
   REVIEW_PENDING_RUNS_PATH,
   REVIEW_FINISHED_RUNS_PATH,
   AWAITING_INPUT_RUNS_PATH,
+  CLOSING_STOP_RUNS_PATH,
   UNCHANGED_STOP_RUNS_PATH,
   NO_CHANGE_DONE_RUNS_PATH,
   ISSUE_UNCHANGED_STOP_RUNS_PATH,
@@ -327,6 +331,8 @@ export type SeededIds = {
   readonly investigationLongItem: string;
   readonly investigationBrokenItem: string;
   readonly awaitingInputItem: string;
+  /** 文書に残す画像を撮るときは、足さないので、ない。 */
+  readonly closingStopItem?: string | undefined;
   readonly unchangedStopItem: string;
   readonly noChangeDoneItem: string;
   readonly issueUnchangedStopItem: string;
@@ -651,6 +657,10 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.reviewDiscardedItem}/runs`;
     case AWAITING_INPUT_RUNS_PATH:
       return `/items/${ids.awaitingInputItem}/runs`;
+    case CLOSING_STOP_RUNS_PATH:
+      return ids.closingStopItem === undefined
+        ? path
+        : `/items/${ids.closingStopItem}/runs`;
     case UNCHANGED_STOP_RUNS_PATH:
       return `/items/${ids.unchangedStopItem}/runs`;
     case NO_CHANGE_DONE_RUNS_PATH:

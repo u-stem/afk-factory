@@ -38,6 +38,8 @@ import {
 } from "./review-fixtures";
 import {
   AWAITING_INPUT_QUESTION,
+  CLOSING_STOP_COMMIT_CLOSING,
+  CLOSING_STOP_QUESTION,
   NO_CHANGE_CONCLUSIONS,
   STOP_ITEMS,
 } from "./stop-fixtures";
@@ -621,8 +623,25 @@ export function stopsWithoutResult(title: string | null): boolean {
  * @returns 問いを書く題なら、その文。ほかは null。
  */
 export function askedQuestion(title: string | null): string | null {
-  return title === STOP_ITEMS.awaitingInput.title
-    ? AWAITING_INPUT_QUESTION
+  switch (title) {
+    case STOP_ITEMS.awaitingInput.title:
+      return AWAITING_INPUT_QUESTION;
+    case STOP_ITEMS.closingStop.title:
+      return CLOSING_STOP_QUESTION;
+    default:
+      return null;
+  }
+}
+
+/**
+ * 実装の実行が、コミットのメッセージの本文に書く、閉じる語の段落を答える。
+ *
+ * @param title 作業項目の題。分からなければ null。
+ * @returns 閉じる語を書く題なら、その段落。ほかは null。
+ */
+export function commitClosingParagraph(title: string | null): string | null {
+  return title === STOP_ITEMS.closingStop.title
+    ? CLOSING_STOP_COMMIT_CLOSING
     : null;
 }
 
@@ -870,11 +889,13 @@ async function commit(title: string | null): Promise<void> {
   const file = join(folder, `${count + 1}.md`);
   await Bun.write(file, `- ${title ?? FALLBACK_TITLE}\n`);
   git(["add", "--", file]);
+  const closing = commitClosingParagraph(title);
   git([
     "commit",
     "--quiet",
     "-m",
     title ?? FALLBACK_TITLE,
+    ...(closing === null ? [] : ["-m", closing]),
     "-m",
     COMMIT_TRAILER,
   ]);
