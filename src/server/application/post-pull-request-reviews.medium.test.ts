@@ -2224,6 +2224,21 @@ describe("the writes of a round", () => {
     expect(world.created).toHaveLength(11);
   });
 
+  test("sets at most ten statuses in a round and leaves the others", async () => {
+    for (let n = 1; n <= 11; n += 1) {
+      addReview(String(n), { report: report({ findings: [FINDING] }) });
+    }
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+    await run();
+    await run();
+    db.run(sql`UPDATE pull_request_review_posts SET status_state = 'due'`);
+
+    await run();
+
+    expect(world.statuses).toHaveLength(10);
+  });
+
   test("waits one second between two writes", async () => {
     addReview("1", { report: report({ findings: [FINDING] }) });
     addReview("2", { report: report({ findings: [FINDING] }) });
