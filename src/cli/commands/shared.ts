@@ -1,14 +1,16 @@
-import { type FieldErrors, MAX_BODY_BYTES } from "@/cli/client";
+import { type FieldErrors, MAX_BODY_BYTES, type Product } from "@/cli/client";
 import {
   type Choice,
   flagOption,
+  type OptionSpec,
   type ParsedArgs,
   stringOption,
 } from "@/cli/command";
 import type { Context } from "@/cli/context";
 import { type CliError, failure, usageError } from "@/cli/errors";
-import type { Safe } from "@/cli/lib/safe";
+import { type Safe, toSafe } from "@/cli/lib/safe";
 import { excerpt } from "@/cli/lib/text";
+import { resolveProduct } from "@/cli/resolve";
 import type { CloseReason, WorkItemKind } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
 import { describeFieldError } from "@/shared/field-error-text";
@@ -34,7 +36,7 @@ export const CLOSE_REASON_LIST = CLOSE_REASONS.map(
 ).join("、");
 
 /** 種別を省いたときの既定。画面の追加のダイアログと同じである。 */
-export const DEFAULT_KIND: WorkItemKind = "feature";
+const DEFAULT_KIND: WorkItemKind = "feature";
 
 // 欄の見出し。API が返す欄の名前から引く。知らない名前は、そのまま出す。
 function labelOfField(field: string): string {
@@ -43,6 +45,96 @@ function labelOfField(field: string): string {
 
 function isFieldName(field: string): field is keyof typeof FIELD_LABELS {
   return Object.hasOwn(FIELD_LABELS, field);
+}
+
+/**
+ * 項目の内容を決めるオプション。`afkctl add` と `afkctl check` が、同じ名前と同じ意味で持つ。
+ *
+ * タイトルは、位置で渡す。説明をエディタで書く `--edit` と、保留で足す `--hold` は、足すコマンドだけが持つ。
+ */
+export const ITEM_FIELD_OPTIONS = {
+  kind: {
+    type: "string",
+    short: "k",
+    value: "種別",
+    description: "feature(既定)、bug、chore、setup、investigation",
+    candidates: KIND_CHOICES,
+  },
+  product: {
+    type: "string",
+    short: "p",
+    value: "プロダクト",
+    description: "属するプロダクト。1つだけなら省ける",
+    candidates: "product",
+  },
+  "no-product": {
+    type: "boolean",
+    description: "プロダクトを選ばない（未定にする）",
+  },
+  repo: {
+    type: "string",
+    value: "owner/name",
+    description: "使うリポジトリ。プロダクトのリポジトリから選ぶ",
+  },
+  description: {
+    type: "string",
+    short: "d",
+    value: "文",
+    description: "説明（Markdown）。- で始まる文は = でつなぐ",
+  },
+  "description-file": {
+    type: "string",
+    short: "F",
+    value: "パス",
+    description: "説明を読むファイル。- なら標準入力から読む",
+    candidates: "file",
+  },
+} as const satisfies Readonly<Record<string, OptionSpec>>;
+
+/**
+ * `--kind` を読む。省くと既定の種別(`DEFAULT_KIND`)にする。
+ *
+ * @param args 解いた引数。
+ * @throws {CliError} 種別にない値(使い方の誤り)。
+ */
+export function kindOption(args: ParsedArgs): WorkItemKind {
+  const text = stringOption(args, "kind");
+  return text === undefined ? DEFAULT_KIND : parseKind(text);
+}
+
+/**
+ * プロダクトの指定を読む。`--product` は選び、`--no-product` は未定にする。
+ * どちらもなければ、プロダクトが1つのときだけ、それを選ぶ(画面の追加のダイアログと同じ)。
+ *
+ * @param args 解いた引数。
+ * @param context 呼び出しの文脈。
+ * @returns 選んだプロダクト(未定なら undefined)と、指定がなくて、1つだけだから選んだのか。
+ * @throws {CliError} 両方を付けたとき(使い方の誤り)、指したプロダクトが見つからないか、複数に当たるとき。
+ */
+export async function chooseProduct(
+  args: ParsedArgs,
+  context: Context,
+): Promise<{
+  readonly product: Safe<Product> | undefined;
+  readonly implied: boolean;
+}> {
+  const text = stringOption(args, "product");
+  const none = flagOption(args, "no-product");
+  if (text !== undefined && none) {
+    throw usageError(
+      "--product と --no-product は、どちらか一方だけ付けてください。",
+    );
+  }
+  if (none) return { product: undefined, implied: false };
+  const products = toSafe(await context.api.listProducts());
+  if (text !== undefined) {
+    return { product: resolveProduct(products, text), implied: false };
+  }
+  // 画面の追加のダイアログと同じく、プロダクトが1つだけなら、それを選ぶ。
+  const [only, ...others] = products;
+  return only !== undefined && others.length === 0
+    ? { product: only, implied: true }
+    : { product: undefined, implied: false };
 }
 
 /**

@@ -25,6 +25,7 @@ import type {
   Run,
   WorkItemDetail,
   WorkItemList,
+  WorkItemReadiness,
 } from "@/shared/api-types";
 
 /** HTTP を送る関数。本物は `fetch`、テストでは偽物を渡す。 */
@@ -52,6 +53,9 @@ export type AddInput = Omit<
   "source"
 >;
 
+/** 登録の前の確かめの入力。追加の入力と同じ形である。 */
+type CheckInput = AddInput;
+
 /** 変更の入力。送った項目だけを変える。 */
 export type UpdateInput = InferRequestType<WorkItemRoute["$patch"]>["json"];
 
@@ -72,6 +76,12 @@ export type FieldErrors = readonly ApiFieldError[];
 type AddResult =
   | { readonly kind: "ok"; readonly id: string }
   | { readonly kind: "invalid"; readonly errors: FieldErrors };
+
+/** 登録の前の確かめの結果。`busy` は、ほかの確かめが動いていて、受けなかったこと。 */
+type CheckResult =
+  | { readonly kind: "ok"; readonly readiness: WorkItemReadiness }
+  | { readonly kind: "invalid"; readonly errors: FieldErrors }
+  | { readonly kind: "busy" };
 
 /** 変更の結果。 */
 export type UpdateResult =
@@ -145,6 +155,8 @@ export type AfkApi = {
   /** ない項目なら undefined。新しい順。 */
   readonly listRuns: (id: string) => Promise<readonly Run[] | undefined>;
   readonly addWorkItem: (input: AddInput, hold: boolean) => Promise<AddResult>;
+  /** 項目を足す前に、人に質問せずに最後までやり遂げられるかを確かめる。何も足さない。エージェントを1回起こすので、答えまで時間がかかる。 */
+  readonly checkWorkItemReadiness: (input: CheckInput) => Promise<CheckResult>;
   readonly updateWorkItem: (
     id: string,
     input: UpdateInput,
@@ -210,7 +222,7 @@ export type Timeouts = {
 };
 
 /** 既定の待つ時間。 */
-const DEFAULT_TIMEOUTS: Timeouts = {
+export const DEFAULT_TIMEOUTS: Timeouts = {
   read: 15_000,
   write: 30_000,
   slow: 12 * 60_000,
@@ -343,12 +355,13 @@ export function createClient(
   const items = api["work-items"];
 
   // 要求ごとに、待つ時間と、リダイレクトに従わない指定を付ける。失敗は、理由ごとの文にして終える。
+  // `changes` は、サーバーの記録を変える要求か。省くと、読むだけの要求の時間(`read`)でなければ、変える要求とみなす。
+  // 読むだけの要求は、記録を変えない。それ以外は、時間切れの後に、サーバーの側で済んでいるかもしれない。
   async function send<T>(
     call: (options: { readonly init: RequestInit }) => Promise<T>,
     ms: number,
+    changes = ms !== timeouts.read,
   ): Promise<T> {
-    // 読むだけの要求は、記録を変えない。それ以外は、時間切れの後に、サーバーの側で済んでいるかもしれない。
-    const changes = ms !== timeouts.read;
     try {
       return await call({
         init: { signal: AbortSignal.timeout(ms), redirect: "error" },
@@ -447,6 +460,27 @@ export function createClient(
         const body = await readJson(() => response.json(), status);
         return { kind: "invalid", errors: body.errors };
       }
+      throw unexpected(status, base);
+    },
+    async checkWorkItemReadiness(input) {
+      // エージェントを待つので、遅い要求の時間で待つ。何も変えないので、時間切れの文に、変更の注意は添えない。
+      const response = await send(
+        (options) => items.readiness.$post({ json: input }, options),
+        timeouts.slow,
+        false,
+      );
+      const status: number = response.status;
+      if (response.status === 200) {
+        return {
+          kind: "ok",
+          readiness: await readJson(() => response.json(), status),
+        };
+      }
+      if (response.status === 400) {
+        const body = await readJson(() => response.json(), status);
+        return { kind: "invalid", errors: body.errors };
+      }
+      if (response.status === 409) return { kind: "busy" };
       throw unexpected(status, base);
     },
     async updateWorkItem(id, input) {

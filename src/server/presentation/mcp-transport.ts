@@ -89,14 +89,18 @@ async function closeQuietly(server: McpServer): Promise<void> {
  * サーバーとトランスポートは要求ごとに作り、返したら閉じる。トランスポートは、状態を持たない形では、要求をまたいで使えないため。
  * 処理には時間の上限を掛ける。超えたら、結果を待たずに誤りを返す。呼んだユースケースは止められないので、そのまま終わるまで動く。
  *
+ * 接続が切れたことは、要求の合図(`request.signal`)で知る。作る関数に渡すので、長いツールは、これで途中をやめられる。
+ * 状態を持たない入口では、MCP の取り消しの通知(`notifications/cancelled`)は別のサーバーに届くので、ツールの合図は出ない。
+ * 全部のツールを閉じる形にはしない。サーバーを閉じると、ほかのツールの呼び出しにも影響が出るため。
+ *
  * @param request リクエストの検査を通った POST。
- * @param createServer ツールを登録したサーバーを、要求ごとに作る関数。
+ * @param createServer ツールを登録したサーバーを、要求ごとに作る関数。要求の合図を受ける。
  * @param options 時間の上限と、idleTimeout を外す関数。
  * @returns JSON で返す応答。
  */
 export async function serveStatelessMcp(
   request: Request,
-  createServer: () => McpServer,
+  createServer: (httpSignal: AbortSignal) => McpServer,
   options: StatelessMcpOptions,
 ): Promise<Response> {
   const read = await readJsonRpcBody(request);
@@ -104,7 +108,7 @@ export async function serveStatelessMcp(
   // 検査を通り、本文を読み終えた。ここから先は、ツールの待ちで長引くので、idleTimeout を外す。
   options.liftIdleTimeout?.(request);
 
-  const server = createServer();
+  const server = createServer(request.signal);
   // ツールを登録すると、一覧の変更の通知を出す宣言が入る。状態を持たず、通知の流れもないので、出さない。
   server.server.registerCapabilities({ tools: { listChanged: false } });
   // セッションの ID の生成関数を渡さないと、状態を持たない形になる。

@@ -88,8 +88,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 296 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(296);
+  test("takes 316 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(316);
   });
 
   test("never takes the same shot twice", () => {
@@ -131,8 +131,8 @@ describe("buildScenarios", () => {
     },
   );
 
-  test("shoots the auto tab again once a revision run is going on", () => {
-    expect(buildScenarios({ path: "/auto" }).length).toBe(12);
+  test("shoots the auto tab again for the revision run and the checks before registration", () => {
+    expect(buildScenarios({ path: "/auto" }).length).toBe(24);
   });
 
   test.each([
@@ -228,6 +228,22 @@ describe("buildScenarios", () => {
         "add-config-missing",
         "add-setup-in-progress",
         "add-investigation",
+        "add-readiness-ready",
+        "add-readiness-stale",
+      ]),
+    );
+    expect(shots.length).toBe(20);
+  });
+
+  test("shoots the check before registration from a page that leaves the product undecided", () => {
+    const shots = buildScenarios({ path: "/auto" }).filter(
+      (s) => s.opener !== undefined,
+    );
+    expect(new Set(shots.map((s) => s.opener))).toEqual(
+      new Set([
+        "add-readiness-missing",
+        "add-readiness-unjudged",
+        "add-readiness-stale-missing",
       ]),
     );
     expect(shots.length).toBe(12);
@@ -310,7 +326,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(282);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(302);
   });
 
   test("uses the requested width for the accent sweep too", () => {

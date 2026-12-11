@@ -265,6 +265,11 @@ export type SeededIds = {
  * - `add-config-missing`: 追加のダイアログを開き、設定のファイルがなく、初期設定が進んでいないリポジトリ(store-docs)を選ぶ
  * - `add-setup-in-progress`: 追加のダイアログを開き、初期設定が進んでいるリポジトリ(store-site)を選ぶ
  * - `add-investigation`: 追加のダイアログを開き、設定のファイルがないリポジトリ(store-docs)を選んでから、種別の「調査」を選ぶ
+ * - `add-readiness-missing`: 追加のダイアログを、プロダクトを選ばずに開き、タイトルだけを打って「確かめる」を押す。ファクトリーが決める足りないもの(プロダクトが未定)と、エージェントが挙げる足りない点が並ぶ
+ * - `add-readiness-ready`: 追加のダイアログを開き、リポジトリ(store-web)を選び、タイトルと説明を打って「確かめる」を押す。足りないものがない答えを撮る
+ * - `add-readiness-unjudged`: 追加のダイアログを、プロダクトを選ばずに開き、確かめの見本の失敗の題を打って「確かめる」を押す。エージェントが判断を返せず、ファクトリーが決めた足りないものと、その理由が出る
+ * - `add-readiness-stale-missing`: `add-readiness-missing` の後に、説明へ文を足す。足りないものの結果の終わりに、入力を変える前のものだと添える行が足される
+ * - `add-readiness-stale`: `add-readiness-ready` の後に、説明へ文を足す。結果は残り、入力を変える前のものだと添える
  * - `request-changes`: 修正依頼のダイアログを開く(「修正依頼・質問」のボタンを押す)
  * - `close-and-retry`: PR を閉じてやり直す確認のダイアログを開く(確認待ちの「やり直す」のボタンを押す)。理由は選ばない
  * - `close-and-retry-reason`: 同じダイアログを開き、閉じる理由(方針違い)を選ぶ
@@ -280,6 +285,11 @@ export type Opener =
   | "add-config-missing"
   | "add-setup-in-progress"
   | "add-investigation"
+  | "add-readiness-missing"
+  | "add-readiness-ready"
+  | "add-readiness-unjudged"
+  | "add-readiness-stale"
+  | "add-readiness-stale-missing"
   | "request-changes"
   | "close-and-retry"
   | "close-and-retry-reason"
@@ -297,6 +307,12 @@ const OPENER_PAGES: readonly (readonly [
   ["add-config-missing", STORE_PATH, undefined],
   ["add-setup-in-progress", STORE_PATH, undefined],
   ["add-investigation", STORE_PATH, undefined],
+  // 足す前の確かめの結果。プロダクトを選ばない一覧の画面から開く 2 つと、「ストア」のページから開く 2 つ。
+  ["add-readiness-missing", "/auto", undefined],
+  ["add-readiness-unjudged", "/auto", undefined],
+  ["add-readiness-stale-missing", "/auto", undefined],
+  ["add-readiness-ready", STORE_PATH, undefined],
+  ["add-readiness-stale", STORE_PATH, undefined],
   // 修正が続いていない項目と、3回続いた項目の、2つのダイアログを撮る。
   ["request-changes", REVIEW_ITEM_PATH, undefined],
   ["request-changes", REVISED_ITEM_PATH, undefined],

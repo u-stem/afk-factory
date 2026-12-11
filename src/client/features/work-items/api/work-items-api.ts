@@ -29,6 +29,7 @@ import type {
   WorkItemDetail,
   WorkItemKind,
   WorkItemList,
+  WorkItemReadiness,
   WorkItemRunSummary,
   WorkItemStatus,
   WorkItemSummary,
@@ -47,6 +48,7 @@ export type {
   WorkItemDetail,
   WorkItemKind,
   WorkItemList,
+  WorkItemReadiness,
   WorkItemRunSummary,
   WorkItemStatus,
   WorkItemSummary,
@@ -272,6 +274,56 @@ export async function addWorkItem(
     return { ok: false, reason: "invalid", errors: payload.errors };
   }
   // RPC の型には 201 と 400 しかないが、500、403、415、413 も届きうる。
+  return { ok: false, reason: "server" };
+}
+
+/**
+ * 足す前の確かめの結果。
+ *
+ * `invalid` は入力が追加と同じ決まりに合わないこと(400)、`busy` はほかの確かめが動いていること(409)。
+ * `network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ */
+export type ReadinessCheckResult =
+  | { readonly ok: true; readonly readiness: WorkItemReadiness }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly ApiFieldError[];
+    }
+  | { readonly ok: false; readonly reason: "busy" | "network" | "server" };
+
+/**
+ * 作業項目を足す前に、エージェントが人に質問せずに最後まで進められるかを確かめる。何も足さない。
+ *
+ * エージェントを1回起こすので、答えまで時間がかかる(サーバーは 90 秒で止める)。
+ * 失敗しても例外は投げず、理由を返す。ダイアログが、入力を残したまま理由を出すため。
+ * `signal` が出たら、通信を切る。サーバーは、切れたことを知って、エージェントを止める。切れた結果は、呼んだ側が捨てる。
+ *
+ * @param body 追加と同じ本文。
+ * @param signal 確かめをやめる合図。
+ * @returns 足りないものの一覧か、失敗の理由。
+ */
+export async function checkWorkItemReadiness(
+  body: AddWorkItemBody,
+  signal: AbortSignal,
+): Promise<ReadinessCheckResult> {
+  const response = await workItems.readiness
+    .$post({ json: body }, { init: { signal } })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  // RPC の型には 200、400、409 しかないが、500、403、415、413 も届きうる。
+  if (response.status === 200) {
+    // 本文が JSON として読めないときも、`server` にする。
+    const payload = await response.json().catch(() => undefined);
+    if (payload === undefined) return { ok: false, reason: "server" };
+    return { ok: true, readiness: payload };
+  }
+  if (response.status === 400) {
+    const payload = await response.json().catch(() => undefined);
+    if (payload === undefined) return { ok: false, reason: "server" };
+    return { ok: false, reason: "invalid", errors: payload.errors };
+  }
+  if (response.status === 409) return { ok: false, reason: "busy" };
   return { ok: false, reason: "server" };
 }
 

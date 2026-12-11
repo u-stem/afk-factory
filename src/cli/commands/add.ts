@@ -1,4 +1,4 @@
-import type { AddInput, Product, WorkItemDetail } from "@/cli/client";
+import type { AddInput, WorkItemDetail } from "@/cli/client";
 import {
   type CommandSpec,
   flagOption,
@@ -8,21 +8,21 @@ import {
 } from "@/cli/command";
 import {
   checkEditAlone,
-  DEFAULT_KIND,
+  chooseProduct,
   editDescription,
   editOption,
   fieldErrorsFailure,
+  ITEM_FIELD_OPTIONS,
   JSON_OPTION,
-  KIND_CHOICES,
-  parseKind,
+  kindOption,
   readDescription,
   requireTerminal,
 } from "@/cli/commands/shared";
 import { advise, type Context, printJson, println } from "@/cli/context";
-import { type CliError, failure, usageError } from "@/cli/errors";
+import { type CliError, failure } from "@/cli/errors";
 import { type Safe, toSafe } from "@/cli/lib/safe";
 import { toOneLine } from "@/cli/lib/text";
-import { nameOf, resolveProduct } from "@/cli/resolve";
+import { nameOf } from "@/cli/resolve";
 import { screenUrl } from "@/cli/screen-url";
 import {
   descriptionTemplate,
@@ -30,33 +30,6 @@ import {
 } from "@/shared/description-template";
 import { sourceLabel } from "@/shared/source-label";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
-
-// プロダクトの指定。`--product` は選び、`--no-product` は未定にする。どちらもなければ、プロダクトが1つのときだけ、それを選ぶ。
-async function chooseProduct(
-  args: ParsedArgs,
-  context: Context,
-): Promise<{
-  readonly product: Safe<Product> | undefined;
-  readonly implied: boolean;
-}> {
-  const text = stringOption(args, "product");
-  const none = flagOption(args, "no-product");
-  if (text !== undefined && none) {
-    throw usageError(
-      "--product と --no-product は、どちらか一方だけ付けてください。",
-    );
-  }
-  if (none) return { product: undefined, implied: false };
-  const products = toSafe(await context.api.listProducts());
-  if (text !== undefined) {
-    return { product: resolveProduct(products, text), implied: false };
-  }
-  // 画面の追加のダイアログと同じく、プロダクトが1つだけなら、それを選ぶ。
-  const [only, ...others] = products;
-  return only !== undefined && others.length === 0
-    ? { product: only, implied: true }
-    : { product: undefined, implied: false };
-}
 
 // 足した項目を読み戻す。読めなければ undefined。足すのは済んでいるので、読めないことでは失敗にしない。
 async function readBack(
@@ -128,8 +101,7 @@ function printScreen(context: Context, id: string): void {
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const title = takeOne(addCommand, args.positionals);
-  const kindText = stringOption(args, "kind");
-  const kind = kindText === undefined ? DEFAULT_KIND : parseKind(kindText);
+  const kind = kindOption(args);
   checkEditAlone(args);
   const edit = flagOption(args, "edit");
   if (edit) requireTerminal(context);
@@ -209,42 +181,7 @@ export const addCommand: CommandSpec = {
   summary: "作業項目を足す",
   positionals: [{ name: "タイトル", joined: true }],
   options: {
-    kind: {
-      type: "string",
-      short: "k",
-      value: "種別",
-      description: "feature(既定)、bug、chore、setup、investigation",
-      candidates: KIND_CHOICES,
-    },
-    product: {
-      type: "string",
-      short: "p",
-      value: "プロダクト",
-      description: "属するプロダクト。1つだけなら省ける",
-      candidates: "product",
-    },
-    "no-product": {
-      type: "boolean",
-      description: "プロダクトを選ばない（未定にする）",
-    },
-    repo: {
-      type: "string",
-      value: "owner/name",
-      description: "使うリポジトリ。プロダクトのリポジトリから選ぶ",
-    },
-    description: {
-      type: "string",
-      short: "d",
-      value: "文",
-      description: "説明（Markdown）。- で始まる文は = でつなぐ",
-    },
-    "description-file": {
-      type: "string",
-      short: "F",
-      value: "パス",
-      description: "説明を読むファイル。- なら標準入力から読む",
-      candidates: "file",
-    },
+    ...ITEM_FIELD_OPTIONS,
     edit: editOption("エディタ（VISUAL か EDITOR）で説明を書く"),
     hold: {
       type: "boolean",

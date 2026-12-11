@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 
 import {
   BelowFieldReveal,
@@ -63,6 +63,7 @@ export function WorkItemFields({
   onKindChange,
   onDescriptionChange,
   previewOf,
+  afterDescription,
 }: {
   values: WorkItemFormValues;
   errors: FormErrors;
@@ -87,6 +88,8 @@ export function WorkItemFields({
   onDescriptionChange: (description: string) => void;
   /** 説明のプレビューに出す文を、入力から作る関数。なければ、入力をそのまま出す。 */
   previewOf?: ((description: string) => string) | undefined;
+  /** 説明の欄の下に置くもの(足す前の確かめの結果)。欄のエラーの下で、同じ箱の中に置く。何も描かないときは、場所を取らないこと。 */
+  afterDescription?: ReactNode;
 }) {
   const id = useId();
   const ids = {
@@ -279,6 +282,7 @@ export function WorkItemFields({
           id={ids.error("description")}
           message={errors.fields.description}
         />
+        {afterDescription}
       </div>
     </>
   );

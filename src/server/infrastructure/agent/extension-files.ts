@@ -939,12 +939,7 @@ export function createExtensionStore(): ExtensionStore {
   return {
     async write(runDir, merged, sources): Promise<WrittenExtensions> {
       assertNoCollisions(merged);
-      const dir = await writeBase(runDir, merged);
-      const pluginDir = join(dir, "plugin");
-      await Bun.write(
-        join(pluginDir, ".claude-plugin", "plugin.json"),
-        JSON.stringify({ name: AGENT_PLUGIN_NAME }),
-      );
+      const { dir, pluginDir } = await writeBaseWithPlugin(runDir, merged);
       const dropped: Dropped[] = [];
       for (const item of merged.skills) {
         const note = discard(
@@ -966,15 +961,75 @@ export function createExtensionStore(): ExtensionStore {
       }
       // フックは、プロダクトの拡張の段のものだけを写す(`mergeExtensions` が決める)。名前での置き換えはない。
       if (merged.hooks) await writeHooks(sources, pluginDir);
-      const written = fingerprint(dir);
-      return {
+      return written(
         dir,
-        expected: expectedInit(merged, dropped),
-        record: writtenRecord(merged, dropped, sources.repository.sha),
-        findChange: async () => firstDifference(written, fingerprint(dir)),
-      };
+        expectedInit(merged, dropped),
+        writtenRecord(merged, dropped, sources.repository.sha),
+      );
+    },
+    async writeBundled(runDir, merged): Promise<WrittenExtensions> {
+      assertBundledOnly(merged);
+      assertNoCollisions(merged);
+      const { dir, pluginDir } = await writeBaseWithPlugin(runDir, merged);
+      for (const item of merged.skills) copyBundledSkill(pluginDir, item);
+      return written(dir, expectedInit(merged, []), merged.record);
     },
   };
+}
+
+// 本体の同梱のファイルだけで書けるか確かめる。リポジトリから読む部品、サブエージェント、フックを持つ拡張は、元がないので書けない。
+// 記録のどの項目も、本体の段のものでなければならない。
+// 本体は、サブエージェントとフックを持たない(`copyBundledSkill` の上のコメントを参照)。
+function assertBundledOnly(merged: MergedExtensions): void {
+  const foreign = [
+    ...merged.skills.filter((item) => item.stage !== "factory"),
+    ...merged.agents,
+  ][0];
+  if (foreign !== undefined) {
+    throw new Error(
+      `Cannot write ${foreign.name} without a source repository: it is not bundled with the factory`,
+    );
+  }
+  if (merged.hooks) {
+    throw new Error("Cannot write hooks without a source repository");
+  }
+  // 指示、MCP サーバー、捨てた部品の記録も、本体の段のものだけを書ける。
+  // `writeBase` は、重ねた指示と MCP サーバーを、段を問わずそのまま書くので、記録に本体以外の段があれば、書かずに断る。
+  const other = merged.record.find((entry) => entry.stage !== "factory");
+  if (other !== undefined) {
+    throw new Error(
+      `Cannot write ${other.kind} ${other.name} of the ${other.stage} stage without a source repository: only the factory stage is bundled`,
+    );
+  }
+}
+
+// 書いたフォルダの、変わったものを探す手を添えて返す。書き終えた時点の中身を覚える。
+function written(
+  dir: string,
+  expected: ExpectedInit,
+  record: MergedExtensions["record"],
+): WrittenExtensions {
+  const before = fingerprint(dir);
+  return {
+    dir,
+    expected,
+    record,
+    findChange: async () => firstDifference(before, fingerprint(dir)),
+  };
+}
+
+// 空にした `ext/` に、指示、設定、MCP の設定と、plugin の宣言を書く。plugin の部品は、呼んだ側が足す。
+async function writeBaseWithPlugin(
+  runDir: string,
+  merged: MergedExtensions,
+): Promise<{ readonly dir: string; readonly pluginDir: string }> {
+  const dir = await writeBase(runDir, merged);
+  const pluginDir = join(dir, "plugin");
+  await Bun.write(
+    join(pluginDir, ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: AGENT_PLUGIN_NAME }),
+  );
+  return { dir, pluginDir };
 }
 
 // 空にした `ext/` に、指示、設定、MCP の設定を書き、そのフォルダを返す。

@@ -264,6 +264,85 @@ describe("addWorkItem", () => {
   });
 });
 
+describe("checkWorkItemReadiness", () => {
+  const READINESS = {
+    items: [{ kind: "description", text: "完了の条件を書いてください" }],
+    agent: "judged",
+    ready: false,
+  } as const;
+
+  test("sends the fields of the item and nothing about the entry", async () => {
+    const { api, calls } = clientFor({
+      "POST /api/work-items/readiness": json(READINESS),
+    });
+
+    await api.checkWorkItemReadiness(INPUT);
+
+    expect(calls[0]?.body).toEqual(INPUT);
+  });
+
+  test("returns the answer", async () => {
+    const { api } = clientFor({
+      "POST /api/work-items/readiness": json(READINESS),
+    });
+
+    expect(await api.checkWorkItemReadiness(INPUT)).toEqual({
+      kind: "ok",
+      readiness: READINESS,
+    });
+  });
+
+  test("returns the errors of the rules", async () => {
+    const errors = [{ field: "title", code: "required" }] as const;
+    const { api } = clientFor({
+      "POST /api/work-items/readiness": json({ errors }, 400),
+    });
+
+    expect(await api.checkWorkItemReadiness(INPUT)).toEqual({
+      kind: "invalid",
+      errors,
+    });
+  });
+
+  test("returns busy when another check runs", async () => {
+    const { api } = clientFor({
+      "POST /api/work-items/readiness": json(
+        { error: "Conflict", reason: "readiness_in_progress" },
+        409,
+      ),
+    });
+
+    expect(await api.checkWorkItemReadiness(INPUT)).toEqual({ kind: "busy" });
+  });
+
+  test("fails on an unexpected status", async () => {
+    const { api } = clientFor({
+      "POST /api/work-items/readiness": json({}, 502),
+    });
+
+    expect(
+      (await errorOf(api.checkWorkItemReadiness(INPUT))).message,
+    ).toContain("HTTP 502");
+  });
+
+  test("waits as long as a slow request and says nothing was changed on a timeout", async () => {
+    const api = createClient(
+      DEFAULT_URL,
+      async () => {
+        throw new DOMException("timed out", "TimeoutError");
+      },
+      { read: 15_000, write: 30_000, slow: 120_000 },
+    );
+
+    const error = await errorOf(api.checkWorkItemReadiness(INPUT));
+
+    expect([error.message, error.hint]).toEqual([
+      "afk-factory から、2 分待っても答えがありませんでした（http://127.0.0.1:23500）。",
+      "サーバーが重いか、止まっているかもしれません。少し待って、もう一度試してください。",
+    ]);
+  });
+});
+
 describe("updateWorkItem", () => {
   test.each<[string, Response, UpdateResult]>([
     ["done", noContent(), { kind: "ok" }],

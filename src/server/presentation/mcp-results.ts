@@ -14,6 +14,7 @@ import {
   WORK_ITEM_SOURCES,
   WORK_ITEM_STATUSES,
 } from "@/server/domain/work-item";
+import { READINESS_AGENT_STATES } from "@/server/domain/work-item-readiness";
 
 // MCP の入口がツールの結果として返す形。`tools/list` の `outputSchema` と、結果を作るときの検査に、同じ定義を使う。
 // 結果は、ここに書いた項目だけを返す。ユースケースが項目を足しても、ここに足すまでは、ツールの結果に出ない。
@@ -266,6 +267,30 @@ export const metrics = z.object({
 
 /** 足した項目の ID。 */
 export const addedItem = z.object({ id: z.string() });
+
+/**
+ * 登録の前の確かめの答え。
+ *
+ * `product` と `repository` はファクトリーが決めた足りないもので、`blocker` が着手できない理由と同じ名前を持つ。
+ * `description` はエージェントが挙げた足りない点で、`text` は信頼しない文である。
+ */
+export const readinessResult = z.object({
+  items: z.array(
+    z.discriminatedUnion("kind", [
+      z.object({
+        kind: z.literal("product"),
+        blocker: z.literal("no_product"),
+      }),
+      z.object({
+        kind: z.literal("repository"),
+        blocker: z.enum(["no_repository", "repository_not_chosen"]),
+      }),
+      z.object({ kind: z.literal("description"), text: z.string() }),
+    ]),
+  ),
+  agent: z.enum(READINESS_AGENT_STATES),
+  ready: z.boolean(),
+});
 
 /** 操作を受け付けたこと。 */
 export const acknowledged = z.object({ ok: z.literal(true) });
