@@ -316,10 +316,13 @@ describe("openDatabase", () => {
       ["github_pull_requests"],
       ["input_requests"],
       ["products"],
+      ["pull_request_review_comments"],
+      ["pull_request_review_posts"],
       ["pull_request_reviews"],
       ["reply_posting"],
       ["repositories"],
       ["repository_candidate_cache"],
+      ["review_posting"],
       ["run_cleanups"],
       ["runs"],
       // AUTOINCREMENT の主キー(`work_item_status_changes.id`)の最後の値を、SQLite が持つ表。

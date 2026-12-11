@@ -229,6 +229,47 @@ describe("afkctl show of a review", () => {
     );
   });
 
+  test("indents the lines after the first line of the posting", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: REPORT,
+          reviewPost: {
+            ...POSTED,
+            post: {
+              state: "posted",
+              reason: null,
+              attempts: 1,
+              url: null,
+              draft: false,
+              status: "success",
+              updatedAt: "2026-12-10T00:00:00.000Z",
+            },
+          },
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain("    コミットステータスを付けました。\n");
+  });
+
+  test("prints no line of the places that were read for a run that is not checked", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: REPORT,
+          reviewPost: { ...POSTED, readsConfined: null },
+        },
+      ),
+    );
+
+    expect(result.stdout).not.toContain("読んだ場所:");
+  });
+
   test("prints no posting line for a run without a posting record", async () => {
     const result = await cli(
       ["show", "16", "--result"],
