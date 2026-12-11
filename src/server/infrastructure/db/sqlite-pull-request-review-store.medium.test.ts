@@ -50,7 +50,7 @@ beforeEach(() => {
     headSha: "a".repeat(40),
     at: NOW,
   });
-  for (const id of ["run-1", "run-2"]) {
+  for (const id of ["run-1", "run-2", "run-3"]) {
     createSqliteRunRepository(db).add({
       id,
       workItemId: "item-1",
@@ -391,6 +391,29 @@ describe("record of a re-review", () => {
     ).toEqual([[null]]);
   });
 
+  test("marks a counted reply that is not tied as superseded when the label starts the review", () => {
+    addReply("reply-1");
+
+    store.record(review({ trigger: "relabel" }));
+
+    expect(
+      db.values(
+        sql`SELECT disposition, reason, author_login, body FROM pull_request_review_replies`,
+      ),
+    ).toEqual([["ignored", "superseded", null, null]]);
+  });
+
+  test("leaves the replies that are tied to another record when the label starts the review", () => {
+    store.record(review({ id: "review-2", runId: "run-2", trigger: "reply" }));
+    addReply("reply-1", { reviewId: "review-2" });
+
+    store.record(review({ trigger: "relabel" }));
+
+    expect(
+      db.values(sql`SELECT disposition FROM pull_request_review_replies`),
+    ).toEqual([["counted"]]);
+  });
+
   test("ties a reply that arrived before the preparation starts over to the same record", () => {
     addReply("reply-1");
     store.record(review({ trigger: "reply" }));
@@ -514,6 +537,7 @@ describe("findRereview", () => {
     expect(store.findRereview("run-2", "PR_1").previous).toEqual({
       headSha: HEAD,
       report: report("First"),
+      trusted: false,
     });
   });
 
@@ -551,5 +575,183 @@ describe("findRereview", () => {
     db.run(sql`UPDATE runs SET review_report = '{' WHERE id = 'run-1'`);
 
     expect(store.findRereview("run-2", "PR_1").previous).toBeNull();
+  });
+});
+
+// 実行 `run-2`(同じ項目の2回目)の再レビューを、失敗した実行 `run-1` の続きとして始める。
+function failedReview(trigger: "reply" | "relabel", createdAt = EARLIER) {
+  store.record(review({ trigger, createdAt }));
+}
+
+describe("findRereview of a run that retries a failed re-review", () => {
+  test("takes the trigger of the failed run", () => {
+    failedReview("relabel");
+
+    expect(store.findRereview("run-2", "PR_1").trigger).toBe("relabel");
+  });
+
+  test("takes the replies that were tied to the failed run", () => {
+    failedReview("reply");
+    addReply("reply-1", { reviewId: "review-1" });
+
+    expect(
+      store.findRereview("run-2", "PR_1").replies.map((reply) => reply.id),
+    ).toEqual(["reply-1"]);
+  });
+
+  test("takes the replies that arrived after the failed run, too", () => {
+    failedReview("reply");
+    addReply("reply-1", { reviewId: "review-1" });
+    addReply("reply-2");
+
+    expect(
+      store.findRereview("run-2", "PR_1").replies.map((reply) => reply.id),
+    ).toEqual(["reply-1", "reply-2"]);
+  });
+
+  test("prefers a waiting request over the failed run", () => {
+    failedReview("reply");
+    waiting("relabel");
+
+    expect(store.findRereview("run-2", "PR_1").trigger).toBe("relabel");
+  });
+
+  test("does not take the trigger of a run that has a report", () => {
+    failedReview("reply");
+    db.run(
+      sql`UPDATE runs SET review_report = ${stringifyReviewReport(report("First"))} WHERE id = 'run-1'`,
+    );
+
+    expect(store.findRereview("run-2", "PR_1").trigger).toBe("label");
+  });
+
+  test("looks only at the latest run that has a record", () => {
+    failedReview("reply");
+    store.record(
+      review({
+        id: "review-2",
+        runId: "run-3",
+        trigger: "label",
+        createdAt: new Date(EARLIER.getTime() + 1000),
+      }),
+    );
+    db.run(
+      sql`UPDATE runs SET review_report = ${stringifyReviewReport(report("Second"))} WHERE id = 'run-3'`,
+    );
+
+    expect(store.findRereview("run-2", "PR_1").trigger).toBe("label");
+  });
+
+  test("ties the replies of the failed run to the record of the retry", () => {
+    failedReview("reply");
+    addReply("reply-1", { reviewId: "review-1" });
+    addReply("reply-2");
+
+    store.record(review({ id: "review-2", runId: "run-2", trigger: "reply" }));
+
+    expect(
+      db.values(
+        sql`SELECT github_node_id, review_id FROM pull_request_review_replies ORDER BY github_node_id`,
+      ),
+    ).toEqual([
+      ["reply-1", "review-2"],
+      ["reply-2", "review-2"],
+    ]);
+  });
+});
+
+describe("findRereview and whether the previous review can be trusted", () => {
+  function reported(
+    id: string,
+    runId: string,
+    options: {
+      readonly mode?: "executing" | "read_only";
+      readonly trigger?: "label" | "reply" | "relabel";
+      readonly at: number;
+    },
+  ) {
+    store.record(
+      review({
+        id,
+        runId,
+        mode: options.mode ?? "executing",
+        trigger: options.trigger ?? "label",
+        createdAt: new Date(EARLIER.getTime() + options.at),
+      }),
+    );
+    db.run(
+      sql`UPDATE runs SET review_report = ${stringifyReviewReport(report(id))} WHERE id = ${runId}`,
+    );
+  }
+
+  test("trusts a previous review that ran code and read nothing from other people", () => {
+    reported("review-1", "run-1", { at: 0 });
+
+    expect(store.findRereview("run-2", "PR_1").previous?.trusted).toBe(true);
+  });
+
+  test("does not trust a previous review that did not run code", () => {
+    reported("review-1", "run-1", { mode: "read_only", at: 0 });
+
+    expect(store.findRereview("run-2", "PR_1").previous?.trusted).toBe(false);
+  });
+
+  test("does not trust a previous review that was started by a reply of another person", () => {
+    reported("review-1", "run-1", { at: 0 });
+    reported("review-2", "run-2", { trigger: "reply", at: 1000 });
+    addReply("reply-1", { reviewId: "review-2", isViewer: false });
+
+    expect(store.findRereview("run-3", "PR_1").previous?.trusted).toBe(false);
+  });
+
+  test("trusts a previous review that was started by a reply of the user", () => {
+    reported("review-1", "run-1", { at: 0 });
+    reported("review-2", "run-2", { trigger: "reply", at: 1000 });
+    addReply("reply-1", { reviewId: "review-2", isViewer: true });
+
+    expect(store.findRereview("run-3", "PR_1").previous?.trusted).toBe(true);
+  });
+
+  test("does not trust a review whose chain has a review that did not run code", () => {
+    reported("review-1", "run-1", { mode: "read_only", at: 0 });
+    reported("review-2", "run-2", { trigger: "relabel", at: 1000 });
+
+    expect(store.findRereview("run-3", "PR_1").previous?.trusted).toBe(false);
+  });
+
+  test("does not trust a review whose chain has a reply of another person, even if the reply was before it", () => {
+    reported("review-1", "run-1", { at: 0 });
+    addReply("reply-1", { reviewId: "review-1", isViewer: false });
+    reported("review-2", "run-2", { trigger: "relabel", at: 1000 });
+
+    expect(store.findRereview("run-3", "PR_1").previous?.trusted).toBe(false);
+  });
+
+  test("starts a new chain at the last review by the label", () => {
+    reported("review-1", "run-1", { mode: "read_only", at: 0 });
+    reported("review-2", "run-2", { at: 1000 });
+
+    expect(store.findRereview("run-3", "PR_1").previous?.trusted).toBe(true);
+  });
+
+  test("ends a chain that has no review by the label at the oldest review", () => {
+    reported("review-1", "run-1", { trigger: "relabel", at: 0 });
+
+    expect(store.findRereview("run-2", "PR_1").previous?.trusted).toBe(true);
+  });
+
+  test("looks at the chain up to the previous review, not at the run that failed after it", () => {
+    reported("review-1", "run-1", { at: 0 });
+    store.record(
+      review({
+        id: "review-2",
+        runId: "run-2",
+        mode: "read_only",
+        trigger: "relabel",
+        createdAt: new Date(EARLIER.getTime() + 1000),
+      }),
+    );
+
+    expect(store.findRereview("run-3", "PR_1").previous?.trusted).toBe(true);
   });
 });

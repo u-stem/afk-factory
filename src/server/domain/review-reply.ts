@@ -31,6 +31,7 @@ export const LOGIN_SHAPE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/;
  * - `empty`: 本文が空
  * - `gone`: 本文を読もうとしたときに、コメントが消えていた
  * - `over_limit`: 1回の再レビューに数える上限(`REREVIEW_REPLIES_MAX`)を超えた
+ * - `superseded`: 数えた後で、ラベルが付け直されて、別のきっかけのレビューが始まった。その返信は、新しいレビューが読み直す
  */
 export type ReplyIgnoreReason =
   | "minimized"
@@ -43,7 +44,8 @@ export type ReplyIgnoreReason =
   | "auto_reply"
   | "empty"
   | "gone"
-  | "over_limit";
+  | "over_limit"
+  | "superseded";
 
 const REPLY_IGNORE_REASONS: readonly ReplyIgnoreReason[] = [
   "minimized",
@@ -57,6 +59,7 @@ const REPLY_IGNORE_REASONS: readonly ReplyIgnoreReason[] = [
   "empty",
   "gone",
   "over_limit",
+  "superseded",
 ];
 
 /**

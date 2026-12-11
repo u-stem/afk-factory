@@ -3,10 +3,12 @@ import {
   asc,
   desc,
   eq,
+  inArray,
   isNotNull,
   isNull,
   lt,
   ne,
+  or,
   sql,
 } from "drizzle-orm";
 
@@ -28,10 +30,12 @@ import {
   pullRequestReviews,
   runs,
 } from "@/server/infrastructure/db/schema";
+import { supersedeReviewReplies } from "@/server/infrastructure/db/supersede-review-replies";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 
 // 読み戻す値の確かめ。値は domain が決める(`ReviewMode`、`ReviewTrigger`)。
 const MODES: readonly ReviewMode[] = ["executing", "read_only"];
+const EXECUTING: ReviewMode = "executing";
 const LABEL_TRIGGER: ReviewTrigger = "label";
 const REPLY_TRIGGER: ReviewTrigger = "reply";
 
@@ -40,6 +44,81 @@ const COUNTED = "counted";
 
 // 前のレビューを探すときに、報告が読み戻せないレビューを飛ばして、さかのぼる数の上限。
 const PREVIOUS_LOOKBACK = 10;
+
+// 同じ作業項目の、ほかの実行のうち、最も新しいレビューの記録。報告がなければ(失敗か中止で終わった実行)、それを返す。
+// 失敗した再レビューを、人が試し直したときに、きっかけと返信を引き継ぐために読む。
+function failedRereview(
+  db: Pick<AppDatabase, "select">,
+  runId: string,
+  pullRequestId: string,
+): { readonly id: string; readonly trigger: string } | undefined {
+  const latest = db
+    .select({
+      id: pullRequestReviews.id,
+      trigger: pullRequestReviews.trigger,
+      reviewReport: runs.reviewReport,
+    })
+    .from(pullRequestReviews)
+    .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
+    .where(
+      and(
+        eq(pullRequestReviews.githubNodeId, pullRequestId),
+        ne(pullRequestReviews.runId, runId),
+        inArray(
+          runs.workItemId,
+          db
+            .select({ workItemId: runs.workItemId })
+            .from(runs)
+            .where(eq(runs.id, runId)),
+        ),
+      ),
+    )
+    .orderBy(desc(pullRequestReviews.createdAt), desc(pullRequestReviews.id))
+    .get();
+  return latest === undefined || latest.reviewReport !== null
+    ? undefined
+    : { id: latest.id, trigger: latest.trigger };
+}
+
+// ログインしているユーザー以外が書いた返信を、数えて結んだレビューの記録の ID。
+function notFromViewer(
+  db: Pick<AppDatabase, "select">,
+  pullRequestId: string,
+): ReadonlySet<string | null> {
+  return new Set(
+    db
+      .select({ reviewId: pullRequestReviewReplies.reviewId })
+      .from(pullRequestReviewReplies)
+      .where(
+        and(
+          eq(pullRequestReviewReplies.pullRequestId, pullRequestId),
+          eq(pullRequestReviewReplies.disposition, COUNTED),
+          eq(pullRequestReviewReplies.authorIsViewer, false),
+          isNotNull(pullRequestReviewReplies.reviewId),
+        ),
+      )
+      .all()
+      .map((row) => row.reviewId),
+  );
+}
+
+// 前のレビューの結果に、ほかの人の文が混ざっていないと言えるかを答える。
+// `chain` は、前のレビューから古い方へ、同じ PR のレビューを並べたもの。ラベルで始めたレビュー(`label`)で、きっかけの連なりが始まる。
+// 連なりのレビューが、1つでも読むだけの方式か、ほかの人の返信を受けていれば、後のレビューの結果にも、その文が混ざりうる。
+function isTrustedChain(
+  chain: readonly {
+    readonly id: string;
+    readonly mode: string;
+    readonly trigger: string;
+  }[],
+  others: ReadonlySet<string | null>,
+): boolean {
+  const start = chain.findIndex((review) => review.trigger === LABEL_TRIGGER);
+  const links = start === -1 ? chain : chain.slice(0, start + 1);
+  return links.every(
+    (review) => review.mode === EXECUTING && !others.has(review.id),
+  );
+}
 
 function isReviewMode(value: string): value is ReviewMode {
   return MODES.some((mode) => mode === value);
@@ -93,6 +172,13 @@ export function createSqlitePullRequestReviewStore(
             .where(eq(githubPullRequests.githubNodeId, review.pullRequestId))
             .run();
           if (review.trigger === REPLY_TRIGGER) {
+            // 失敗した再レビューを試し直す実行は、失敗した記録に結んだ返信も受け取る。
+            const failed = failedRereview(
+              tx,
+              review.runId,
+              review.pullRequestId,
+            );
+            const notTied = isNull(pullRequestReviewReplies.reviewId);
             tx.update(pullRequestReviewReplies)
               .set({ reviewId: written.id })
               .where(
@@ -102,10 +188,18 @@ export function createSqlitePullRequestReviewStore(
                     review.pullRequestId,
                   ),
                   eq(pullRequestReviewReplies.disposition, COUNTED),
-                  isNull(pullRequestReviewReplies.reviewId),
+                  failed === undefined
+                    ? notTied
+                    : or(
+                        notTied,
+                        eq(pullRequestReviewReplies.reviewId, failed.id),
+                      ),
                 ),
               )
               .run();
+          } else {
+            // 返信が決めたレビューではない。結んでいない返信は、このレビューの後に読み直される。
+            supersedeReviewReplies(tx, review.pullRequestId);
           }
         },
         { behavior: "immediate" },
@@ -127,13 +221,25 @@ export function createSqlitePullRequestReviewStore(
         .from(githubPullRequests)
         .where(eq(githubPullRequests.githubNodeId, pullRequestId))
         .get()?.trigger;
+      // 受け取り待ちの再レビューがなく、記録もない実行は、失敗した再レビューを試し直すかもしれない。
+      const failed =
+        own === undefined && (waiting ?? null) === null
+          ? failedRereview(db, runId, pullRequestId)
+          : undefined;
       const trigger = (() => {
         const value =
-          own === undefined ? (waiting ?? LABEL_TRIGGER) : own.trigger;
+          own === undefined
+            ? (waiting ?? failed?.trigger ?? LABEL_TRIGGER)
+            : own.trigger;
         if (!isReviewTrigger(value)) return invalid(runId, "trigger");
         return value;
       })();
       // 返信は、実行の記録に結んだものか、まだ結んでいない(記録がない実行が受け取る)ものである。
+      // 失敗した再レビューを試し直す実行は、失敗した記録に結んだ返信も受け取る。
+      const notTied = and(
+        eq(pullRequestReviewReplies.pullRequestId, pullRequestId),
+        isNull(pullRequestReviewReplies.reviewId),
+      );
       const replyRows = db
         .select()
         .from(pullRequestReviewReplies)
@@ -141,10 +247,9 @@ export function createSqlitePullRequestReviewStore(
           and(
             eq(pullRequestReviewReplies.disposition, COUNTED),
             own === undefined
-              ? and(
-                  eq(pullRequestReviewReplies.pullRequestId, pullRequestId),
-                  isNull(pullRequestReviewReplies.reviewId),
-                )
+              ? failed === undefined
+                ? notTied
+                : or(notTied, eq(pullRequestReviewReplies.reviewId, failed.id))
               : eq(pullRequestReviewReplies.reviewId, own.id),
           ),
         )
@@ -174,8 +279,12 @@ export function createSqlitePullRequestReviewStore(
               };
             })
           : [];
-      const candidates = db
+      // この実行より前の、この PR のレビューを、新しい順に。
+      const earlier = db
         .select({
+          id: pullRequestReviews.id,
+          mode: pullRequestReviews.mode,
+          trigger: pullRequestReviews.trigger,
           headSha: pullRequestReviews.headSha,
           reviewReport: runs.reviewReport,
         })
@@ -184,7 +293,6 @@ export function createSqlitePullRequestReviewStore(
         .where(
           and(
             eq(pullRequestReviews.githubNodeId, pullRequestId),
-            isNotNull(runs.reviewReport),
             ...(own === undefined
               ? []
               : [
@@ -197,13 +305,23 @@ export function createSqlitePullRequestReviewStore(
           desc(pullRequestReviews.createdAt),
           desc(pullRequestReviews.id),
         )
-        .limit(PREVIOUS_LOOKBACK)
         .all();
+      // 報告を読み戻せる、最も新しいレビューを、前のレビューにする。
       let previous: PreviousReview | null = null;
-      for (const candidate of candidates) {
+      const withReport = earlier
+        .filter((row) => row.reviewReport !== null)
+        .slice(0, PREVIOUS_LOOKBACK);
+      for (const candidate of withReport) {
         const stored = parseStoredReviewReport(candidate.reviewReport);
         if (stored.kind === "report") {
-          previous = { headSha: candidate.headSha, report: stored.report };
+          previous = {
+            headSha: candidate.headSha,
+            report: stored.report,
+            trusted: isTrustedChain(
+              earlier.slice(earlier.indexOf(candidate)),
+              notFromViewer(db, pullRequestId),
+            ),
+          };
           break;
         }
       }

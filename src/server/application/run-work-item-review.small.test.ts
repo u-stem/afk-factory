@@ -2005,6 +2005,7 @@ describe("the preparation of a re-review", () => {
     authorIsViewer: false,
   };
   const PREVIOUS = {
+    trusted: true,
     headSha: "c".repeat(40),
     report: {
       outcome: "reviewed",
@@ -2094,6 +2095,20 @@ describe("the preparation of a re-review", () => {
     expect(world.requests[0]?.prompt).toContain(
       "It is fixed in the next commit.",
     );
+  });
+
+  test("does not add the previous findings to a request that may run the code when they cannot be trusted", async () => {
+    const world = setUp({
+      rereview: {
+        trigger: "relabel",
+        replies: [],
+        previous: { ...PREVIOUS, trusted: false },
+      },
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).not.toContain("Reads the cache twice");
   });
 
   test("adds the previous findings to the first request of a re-review by the label", async () => {
