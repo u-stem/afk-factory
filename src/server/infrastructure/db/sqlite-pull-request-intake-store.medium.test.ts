@@ -1097,8 +1097,20 @@ describe("listUnstartedItems", () => {
   });
 });
 
-describe("wasCanceledForClosedPullRequest", () => {
-  test("is true when the last cancel was for a closed pull request", () => {
+describe("pullRequestCancelReason", () => {
+  test("tells that a newer item reviews the pull request when the last cancel was for that", () => {
+    add();
+    createSqliteWorkItemRepository(db).finish("item-1", "todo", "canceled", {
+      at: NOW,
+      actor: "factory",
+      reason: "pr_taken",
+      runId: null,
+    });
+
+    expect(store.pullRequestCancelReason("item-1")).toBe("pr_taken");
+  });
+
+  test("tells that the pull request was closed when the last cancel was for that", () => {
     add();
     createSqliteWorkItemRepository(db).finish("item-1", "todo", "canceled", {
       at: NOW,
@@ -1107,10 +1119,10 @@ describe("wasCanceledForClosedPullRequest", () => {
       runId: null,
     });
 
-    expect(store.wasCanceledForClosedPullRequest("item-1")).toBe(true);
+    expect(store.pullRequestCancelReason("item-1")).toBe("pr_closed");
   });
 
-  test("is false when a person canceled", () => {
+  test("is null when a person canceled", () => {
     add();
     createSqliteWorkItemRepository(db).finish("item-1", "todo", "canceled", {
       at: NOW,
@@ -1119,13 +1131,13 @@ describe("wasCanceledForClosedPullRequest", () => {
       runId: null,
     });
 
-    expect(store.wasCanceledForClosedPullRequest("item-1")).toBe(false);
+    expect(store.pullRequestCancelReason("item-1")).toBeNull();
   });
 
-  test("is false for an item that was never canceled", () => {
+  test("is null for an item that was never canceled", () => {
     add();
 
-    expect(store.wasCanceledForClosedPullRequest("item-1")).toBe(false);
+    expect(store.pullRequestCancelReason("item-1")).toBeNull();
   });
 
   test("follows the last cancel", () => {
@@ -1150,6 +1162,6 @@ describe("wasCanceledForClosedPullRequest", () => {
       runId: null,
     });
 
-    expect(store.wasCanceledForClosedPullRequest("item-1")).toBe(false);
+    expect(store.pullRequestCancelReason("item-1")).toBeNull();
   });
 });

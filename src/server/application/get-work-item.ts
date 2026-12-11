@@ -170,21 +170,18 @@ function pullRequestOf(
 function cancelReasonOf(
   item: WorkItem,
   deps: {
-    readonly repository: Pick<WorkItemRepository, "lastStatusChange">;
     readonly issues: Pick<IssueIntakeStore, "wasCanceledForClosedIssue">;
     readonly pullRequests: Pick<
       PullRequestIntakeStore,
-      "wasCanceledForClosedPullRequest"
+      "pullRequestCancelReason"
     >;
   },
   id: string,
 ): WorkItemDetail["cancelReason"] {
   if (item.status !== "canceled") return null;
   if (deps.issues.wasCanceledForClosedIssue(id)) return "issue_closed";
-  if (item.source !== "github_pull_request") return null;
-  if (deps.pullRequests.wasCanceledForClosedPullRequest(id)) return "pr_closed";
-  return deps.repository.lastStatusChange(id)?.reason === "pr_taken"
-    ? "pr_taken"
+  return item.source === "github_pull_request"
+    ? deps.pullRequests.pullRequestCancelReason(id)
     : null;
 }
 
@@ -235,7 +232,7 @@ export function createGetWorkItem(deps: {
   /** 作業項目の元になった PR を読む保存先。 */
   readonly pullRequests: Pick<
     PullRequestIntakeStore,
-    "findByWorkItem" | "wasCanceledForClosedPullRequest"
+    "findByWorkItem" | "pullRequestCancelReason"
   >;
   readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
   /** 先頭が違うために、受け取りを止めている項目の印。 */

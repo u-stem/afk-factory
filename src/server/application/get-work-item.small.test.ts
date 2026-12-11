@@ -191,8 +191,8 @@ function setUp(
     canceledForClosedIssue?: boolean;
     /** 記録が結んでいる、元の PR。省くと、結んでいない。 */
     pullRequest?: PullRequestTarget;
-    /** 項目が最後に中止へ移ったのが、PR が閉じられたためか。省くと、違う。 */
-    canceledForClosedPullRequest?: boolean;
+    /** 項目が最後に中止へ移った理由が、元の PR のものなら、その理由。省くと、違う。 */
+    pullRequestCancelReason?: "pr_closed" | "pr_taken";
     /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。省くと、始められる。 */
     automatedIdle?: ReturnType<
       Parameters<typeof createGetWorkItem>[0]["automatedIdle"]
@@ -262,8 +262,7 @@ function setUp(
     },
     pullRequests: {
       findByWorkItem: () => intake.pullRequest,
-      wasCanceledForClosedPullRequest: () =>
-        intake.canceledForClosedPullRequest === true,
+      pullRequestCancelReason: () => intake.pullRequestCancelReason ?? null,
     },
     runs: {
       listByWorkItem: () => [
@@ -604,7 +603,7 @@ describe("createGetWorkItem", () => {
       null,
       undefined,
       [],
-      { pullRequest: PULL_REQUEST, lastReason: "pr_taken" },
+      { pullRequest: PULL_REQUEST, pullRequestCancelReason: "pr_taken" },
     );
 
     expect(getWorkItem("id-1")?.cancelReason).toBe("pr_taken");
@@ -617,7 +616,7 @@ describe("createGetWorkItem", () => {
       null,
       undefined,
       [{ ...RUN, result: "canceled" }],
-      { pullRequest: PULL_REQUEST, lastReason: "pr_taken" },
+      { pullRequest: PULL_REQUEST, pullRequestCancelReason: "pr_taken" },
     );
 
     expect(getWorkItem("id-1")?.canceledMidRun).toBe(false);
@@ -630,7 +629,7 @@ describe("createGetWorkItem", () => {
       null,
       undefined,
       [],
-      { pullRequest: PULL_REQUEST, canceledForClosedPullRequest: true },
+      { pullRequest: PULL_REQUEST, pullRequestCancelReason: "pr_closed" },
     );
 
     expect(getWorkItem("id-1")?.cancelReason).toBe("pr_closed");
@@ -643,7 +642,7 @@ describe("createGetWorkItem", () => {
       "canceled",
       undefined,
       [],
-      { pullRequest: PULL_REQUEST, canceledForClosedPullRequest: true },
+      { pullRequest: PULL_REQUEST, pullRequestCancelReason: "pr_closed" },
     );
 
     expect(getWorkItem("id-1")?.canceledMidRun).toBe(false);
@@ -667,7 +666,7 @@ describe("createGetWorkItem", () => {
       undefined,
       [],
       {
-        canceledForClosedPullRequest: true,
+        pullRequestCancelReason: "pr_closed",
       },
     );
 

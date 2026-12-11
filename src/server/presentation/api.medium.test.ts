@@ -301,7 +301,7 @@ beforeEach(() => {
       products: productRepository,
       pullRequests: {
         findByWorkItem: () => undefined,
-        wasCanceledForClosedPullRequest: () => false,
+        pullRequestCancelReason: () => null,
       },
       runs: runRepository,
       inputRequests: createSqliteInputRequestRepository(db),

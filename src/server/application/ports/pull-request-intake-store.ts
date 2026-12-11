@@ -226,13 +226,14 @@ export interface PullRequestIntakeStore {
   listUnstartedItems(): readonly UnstartedReviewItem[];
 
   /**
-   * 作業項目が最後に中止へ移ったのが、元の PR が閉じられたためかを答える。
+   * 作業項目が最後に中止へ移ったのが、元の PR のためかを答える。
    *
-   * 履歴の、中止へ移った最後の行の理由が `pr_closed` のときに真である。
-   * 利用者が中止した項目は、偽である。中止になったことがない項目も偽である。
+   * 履歴の、中止へ移った最後の行の理由が、`pr_closed`(PR が閉じられた)か `pr_taken`(新しい項目が同じ PR をレビューしている)なら、その理由を返す。
+   * 利用者が中止した項目は、null である。中止になったことがない項目も null である。
+   * どちらの理由の中止も、続きがないので、続きから進められない中止として扱う。呼ぶ側は、null かで決める。
    * PR から足したレビューの項目に使う。ファクトリーが作った PR を閉じて中止になった項目も同じ理由を持つので、ほかの項目には使わない。
    *
    * @param workItemId 作業項目の ID。
    */
-  wasCanceledForClosedPullRequest(workItemId: string): boolean;
+  pullRequestCancelReason(workItemId: string): "pr_closed" | "pr_taken" | null;
 }

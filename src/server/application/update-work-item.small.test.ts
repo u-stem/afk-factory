@@ -121,8 +121,8 @@ function setUp(
   origin?: PullRequestTarget,
   /** 保存先にあるプロダクト。 */
   product: Product = PRODUCT,
-  /** 最後の中止が、PR が閉じられたためか。 */
-  closedPullRequest = false,
+  /** 最後の中止の、元の PR のための理由。PR のためでなければ、null。 */
+  pullRequestCancelReason: "pr_closed" | "pr_taken" | null = null,
 ) {
   const updates: { id: string; values: WorkItemUpdate }[] = [];
   let readings = 0;
@@ -166,7 +166,7 @@ function setUp(
     },
     pullRequests: {
       findByWorkItem: () => origin,
-      wasCanceledForClosedPullRequest: () => closedPullRequest,
+      pullRequestCancelReason: () => pullRequestCancelReason,
     },
     inputRequests: { findOpen: () => (openStop ? OPEN_STOP : undefined) },
     clock: {
@@ -373,28 +373,31 @@ describe("createUpdateWorkItem", () => {
     });
   });
 
-  test("lets a review item canceled for a closed pull request change its repository, since it has no run to continue", () => {
-    const { updateWorkItem } = setUp(
-      {
-        ...ITEM,
-        kind: "review",
-        productId: "product-a",
-        effectiveProductId: "product-a",
-        repository: "acme/web",
-        status: "canceled",
-      },
-      "canceled",
-      [],
-      false,
-      undefined,
-      PRODUCT,
-      true,
-    );
+  test.each(["pr_closed", "pr_taken"] as const)(
+    "lets a review item canceled for %s change its repository, since it has no run to continue",
+    (reason) => {
+      const { updateWorkItem } = setUp(
+        {
+          ...ITEM,
+          kind: "review",
+          productId: "product-a",
+          effectiveProductId: "product-a",
+          repository: "acme/web",
+          status: "canceled",
+        },
+        "canceled",
+        [],
+        false,
+        undefined,
+        PRODUCT,
+        reason,
+      );
 
-    expect(updateWorkItem("item-a", { repository: "acme/api" })).toEqual({
-      ok: true,
-    });
-  });
+      expect(updateWorkItem("item-a", { repository: "acme/api" })).toEqual({
+        ok: true,
+      });
+    },
+  );
 
   test("decides whether a canceled item may change its repository from the run that creates the pull request, not from a newer revision run", () => {
     const revision: Run = {

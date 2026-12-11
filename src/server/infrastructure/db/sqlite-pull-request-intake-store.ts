@@ -50,7 +50,7 @@ const DECLINED: IssueDisposition = "declined";
 // 記録に書くきっかけ。値は domain が決める(`ReviewTrigger`)。
 const LABEL_TRIGGER: ReviewTrigger = "label";
 
-// PR が閉じられたための中止の、履歴の理由。値は domain が決める(`StatusChangeReason`)。
+// PR が閉じられたための中止と、新しい項目が同じ PR をレビューしているための中止の、履歴の理由。値は domain が決める(`StatusChangeReason`)。
 const PR_CLOSED: StatusChangeReason = "pr_closed";
 
 // 再レビューを始めた、履歴の理由と、受け取り待ちの印。値は domain が決める(`StatusChangeReason`、`ReviewTrigger`)。
@@ -317,7 +317,7 @@ export function createSqlitePullRequestIntakeStore(
         .map(({ item }) => item);
     },
 
-    wasCanceledForClosedPullRequest(workItemId) {
+    pullRequestCancelReason(workItemId) {
       const last = db
         .select({ reason: workItemStatusChanges.reason })
         .from(workItemStatusChanges)
@@ -330,7 +330,9 @@ export function createSqlitePullRequestIntakeStore(
         .orderBy(desc(workItemStatusChanges.id))
         .limit(1)
         .get();
-      return last?.reason === PR_CLOSED;
+      return last?.reason === "pr_closed" || last?.reason === "pr_taken"
+        ? last.reason
+        : null;
     },
 
     relabel(pullRequestId, { triggeredAt, headSha, at, replacement }) {
