@@ -162,6 +162,7 @@ function NoteForm({ itemId, stop }: { itemId: string; stop: InputRequest }) {
   });
   const id = useId();
   const fieldId = `${id}-note`;
+  const hintId = `${id}-note-hint`;
   const errorId = `${id}-note-error`;
   const { errors } = form;
   return (
@@ -174,12 +175,20 @@ function NoteForm({ itemId, stop }: { itemId: string; stop: InputRequest }) {
       onKeyDown={handleKeyDown}
     >
       <div className="grid gap-2">
-        <Label htmlFor={fieldId}>
-          <span>
-            {INPUT_REQUEST_TEXTS.noteHeading}
-            <span className="font-normal text-muted-foreground">（任意）</span>
-          </span>
-        </Label>
+        {/* 何を書くと何が起きるかを、ラベルの下の控えめな1行で言う。欄とは aria-describedby で結ぶ。 */}
+        <div className="grid gap-0.5">
+          <Label htmlFor={fieldId}>
+            <span>
+              {INPUT_REQUEST_TEXTS.noteHeading}
+              <span className="font-normal text-muted-foreground">
+                （任意）
+              </span>
+            </span>
+          </Label>
+          <p id={hintId} className="text-xs text-muted-foreground text-pretty">
+            <Phrases text={INPUT_REQUEST_TEXTS.noteHint} />
+          </p>
+        </div>
         <Textarea
           id={fieldId}
           ref={form.textarea}
@@ -187,7 +196,7 @@ function NoteForm({ itemId, stop }: { itemId: string; stop: InputRequest }) {
           onChange={(event) => form.setNote(event.target.value)}
           aria-invalid={errors.fields.note !== undefined || undefined}
           aria-describedby={
-            errors.fields.note === undefined ? undefined : errorId
+            errors.fields.note === undefined ? hintId : `${hintId} ${errorId}`
           }
           className="max-h-[min(24rem,45dvh)] min-h-24"
         />
