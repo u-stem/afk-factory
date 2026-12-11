@@ -217,6 +217,14 @@ describe("reviewReadsText", () => {
     );
   });
 
+  test("says that nothing was read when there was no read", () => {
+    expect(
+      reviewReadsText(view(null, { readsConfined: true, readCount: 0 })),
+    ).toBe(
+      "作業のフォルダの中だけです。ファイルの読み出しはありませんでした。",
+    );
+  });
+
   test("says that the agent read outside or that the place could not be checked", () => {
     expect(reviewReadsText(view(null, { readsConfined: false }))).toBe(
       "作業のフォルダの外を読んだか、読んだ場所を確かめられなかった読み出しがあります。",

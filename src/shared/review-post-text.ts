@@ -141,7 +141,10 @@ export function reviewPostFacts(view: ReviewPostView): {
  */
 export function reviewReadsText(view: ReviewPostView): string | null {
   if (view.readsConfined === null) return null;
-  return view.readsConfined
-    ? `作業のフォルダの中だけです。読み出しは ${view.readCount} 回でした。`
-    : "作業のフォルダの外を読んだか、読んだ場所を確かめられなかった読み出しがあります。";
+  if (!view.readsConfined) {
+    return "作業のフォルダの外を読んだか、読んだ場所を確かめられなかった読み出しがあります。";
+  }
+  return view.readCount === 0
+    ? "作業のフォルダの中だけです。ファイルの読み出しはありませんでした。"
+    : `作業のフォルダの中だけです。読み出しは ${view.readCount} 回でした。`;
 }
