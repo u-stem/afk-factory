@@ -41,6 +41,7 @@ import {
   PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
   resolvePath,
+  REVIEW_CAPPED_RESULT_PATH,
   REVIEW_DISCARDED_RESULT_PATH,
   REVIEW_FACTORY_DRAFT_RESULT_PATH,
   REVIEW_HELD_RESULT_PATH,
@@ -111,11 +112,12 @@ const IDS = {
   reviewDiscardedItem: "0190-review-discarded",
   reviewStoppedItem: "0190-review-stopped",
   reviewUnconfirmedItem: "0190-review-unconfirmed",
+  reviewCappedItem: "0190-review-capped",
 };
 
 describe("buildScenarios", () => {
-  test("takes 368 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(368);
+  test("takes 372 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(372);
   });
 
   test("never takes the same shot twice", () => {
@@ -356,7 +358,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(354);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(358);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -422,6 +424,7 @@ describe("resolvePath", () => {
     [REVIEW_DISCARDED_RESULT_PATH, "/items/0190-review-discarded/result"],
     [REVIEW_STOPPED_RESULT_PATH, "/items/0190-review-stopped/result"],
     [REVIEW_UNCONFIRMED_RESULT_PATH, "/items/0190-review-unconfirmed/result"],
+    [REVIEW_CAPPED_RESULT_PATH, "/items/0190-review-capped/result"],
     [AWAITING_INPUT_RUNS_PATH, "/items/0190-awaiting-input/runs"],
     [UNCHANGED_STOP_RUNS_PATH, "/items/0190-unchanged-stop/runs"],
     [ISSUE_UNCHANGED_STOP_RUNS_PATH, "/items/0190-issue-unchanged-stop/runs"],

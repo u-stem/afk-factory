@@ -18,6 +18,7 @@ import {
   type FakeIssuesFile,
   issuesPath,
   pullRequestsPath,
+  repliesPath,
   repositoryOverridePath,
 } from "./fake-gh";
 import type { Fakes } from "./fakes";
@@ -970,6 +971,142 @@ async function waitForReviewPostStates(
   }
 }
 
+// 再レビューの見本として足す PR の名前。足せる数の上限(10件)に収まるよう、1つだけ足す。
+const REREVIEW_REVIEWS = ["capped"] as const;
+
+// 実行のうち、レビューの投稿の状態と、実行を始めたきっかけ。
+const reviewRunsSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      result: z.string(),
+      reviewPost: z
+        .object({
+          trigger: z.string(),
+          rereviewsLeft: z.number().int(),
+          post: z
+            .object({ state: z.string(), url: z.string().nullable() })
+            .nullable(),
+        })
+        .nullable(),
+    }),
+  ),
+});
+
+/**
+ * 項目の実行が `count` 個になり、いちばん新しい実行の結果が、GitHub に送られるのを待つ。
+ *
+ * 再レビューは、項目を待機中に戻し、新しい実行を足す。実行が終わって、結果が送られるまでを待つ。
+ *
+ * @param count 待つ実行の数。
+ * @returns いちばん新しい実行のきっかけと、送ったレビューの整数の ID(返信が指す行のコメントを決める)。
+ * @throws `INTAKE_WAIT_LIMIT_MS` を過ぎても揃わなければ、読んだ実行を添えた `Error`。
+ */
+async function waitForReviewRuns(
+  baseUrl: string,
+  workItemId: string,
+  count: number,
+): Promise<{ readonly trigger: string; readonly reviewId: number }> {
+  const deadline = performance.now() + INTAKE_WAIT_LIMIT_MS;
+  for (;;) {
+    const response = await call(
+      baseUrl,
+      "GET",
+      `api/work-items/${workItemId}/runs`,
+    );
+    const runs = reviewRunsSchema.parse(await response.json()).items;
+    const [latest] = runs;
+    const id = /pullrequestreview-(\d+)$/.exec(
+      latest?.reviewPost?.post?.url ?? "",
+    )?.[1];
+    if (
+      runs.length === count &&
+      latest?.result === "succeeded" &&
+      latest.reviewPost?.post?.state === "posted" &&
+      id !== undefined
+    ) {
+      return {
+        trigger: latest.reviewPost.trigger,
+        reviewId: Number.parseInt(id, 10),
+      };
+    }
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${INTAKE_WAIT_LIMIT_MS} ms waiting for ${count} review runs: ${JSON.stringify(runs)}`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+}
+
+// PR のレビューの見張りの回を、間隔を待たずに流す。「PR のレビュー」を切って入れ直すと、回が流れる。
+async function requestReviewRound(baseUrl: string): Promise<void> {
+  await send(baseUrl, "PATCH", "api/factory/settings", {
+    pullRequestReview: false,
+  });
+  await send(baseUrl, "PATCH", "api/factory/settings", {
+    pullRequestReview: true,
+  });
+}
+
+// 返信の見本。書き込める人(共同作業者)が、いちばん新しいレビューの最初の指摘に返信する。
+function replyFixture(number: number, cycle: number, reviewId: number) {
+  return {
+    id: `PRRC_reply_${number}_${cycle}`,
+    reviewId,
+    rootIndex: 0,
+    authorId: "U_maintainer",
+    authorLogin: "maintainer",
+    association: "COLLABORATOR",
+    body: "空白だけの語は、呼び出し側で除いています。この指摘は、当たらないと思います。もう一度、確かめてください。",
+    path: "src/search/filter-products.ts",
+    line: 24,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * 再レビューの見本を作る。ラベルの付け直しと、指摘への返信と、返信の上限である。
+ *
+ * 「レビューの投稿」が入っている間に流す。PR から足せる数の上限(10件)があるので、足す PR は1つだけにする。
+ * - stopped: 足してあるレビュー。結果が送られた後に、ラベルの時刻を新しくする。2回目の実行は、きっかけが `relabel` になる
+ * - capped: 足す PR。書き込める人(共同作業者)が、続けて3回返信する。4つ目の実行まで流れ、自動の再レビューの上限に達する
+ * 返信は、そのつど、いちばん新しいレビューの最初の指摘に書き、前の返信は残す。置き場のファイルに書き、偽の gh が、スレッドの返信として答える。
+ *
+ * @param stoppedId ラベルを付け直すレビューの項目の ID。
+ * @returns 足した項目の ID。
+ */
+async function addRereviews(
+  baseUrl: string,
+  fakes: Fakes,
+  productId: string,
+  heads: Map<ReviewKey, PlacedReview>,
+  stoppedId: string,
+): Promise<{ readonly capped: string }> {
+  // ラベルを付け直す。付け直した時刻は、足したときより新しい。
+  const placed = heads.get("stopped");
+  if (placed === undefined) throw new Error("No placed review for stopped");
+  heads.set("stopped", { ...placed, labeledAt: new Date().toISOString() });
+  await writeReviewPullRequests(fakes, REREVIEW_REVIEWS, heads);
+  await requestReviewRound(baseUrl);
+  const items = await waitForReviewItems(baseUrl, productId, REREVIEW_REVIEWS);
+  const capped = reviewItemOf(items, "capped");
+  await waitForReviewRuns(baseUrl, stoppedId, 2);
+  const number = REVIEW_PULL_REQUESTS.capped.number;
+  const replies: ReturnType<typeof replyFixture>[] = [];
+  for (let cycle = 1; cycle <= 3; cycle += 1) {
+    const latest = await waitForReviewRuns(baseUrl, capped, cycle);
+    replies.push(replyFixture(number, cycle, latest.reviewId));
+    await Bun.write(
+      repliesPath(fakes.ghState, number),
+      `${JSON.stringify({ rootCreatedAt: "2026-12-01T00:00:00.000Z", replies })}\n`,
+    );
+    await requestReviewRound(baseUrl);
+  }
+  await waitForReviewRuns(baseUrl, capped, 4);
+  return { capped };
+}
+
 // 作業項目1件の状態と、中止の理由。
 const itemStateSchema = z.object({
   status: z.string(),
@@ -1598,6 +1735,14 @@ export async function seedAndRun(input: {
     [reviewItems.stopped, "posted"],
     [reviewItems.unconfirmed, "held"],
   ]);
+  // 再レビューの見本は、「レビューの投稿」が入っている間に作る。返信で始めるのは、GitHub に送ったレビューだけである。
+  const rereviewItems = await addRereviews(
+    url,
+    input.fakes,
+    storeProduct.id,
+    reviewHeads,
+    reviewItems.stopped,
+  );
   await send(url, "PATCH", "api/factory/settings", {
     pullRequestReviewPosting: false,
   });
@@ -1825,6 +1970,7 @@ export async function seedAndRun(input: {
       reviewDiscardedItem: reviewItems.discarded,
       reviewStoppedItem: reviewItems.stopped,
       reviewUnconfirmedItem: reviewItems.unconfirmed,
+      reviewCappedItem: rereviewItems.capped,
       reviewOffItem: reviewOff,
     },
   };
