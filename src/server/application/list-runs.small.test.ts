@@ -14,6 +14,7 @@ import {
 } from "@/server/domain/factory-settings";
 import type { ReplyPost } from "@/server/domain/github-reply";
 import type { InputRequest } from "@/server/domain/input-request";
+import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
@@ -146,6 +147,7 @@ function listRuns(
     settings: { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...settings }) },
     inputRequests: { listByWorkItem: () => stops },
     workItems: { findById: (id) => (id === "item-1" ? ITEM : undefined) },
+    clock: { now: () => NOW },
   });
 }
 
@@ -177,6 +179,7 @@ describe("createListRuns", () => {
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      clock: { now: () => NOW },
     });
 
     expect(list("item-1")).toEqual([]);
@@ -384,7 +387,7 @@ describe("createListRuns", () => {
           pullRequestReview: true,
           pullRequestReviewPosting: true,
         }),
-      ).toEqual([{ ...VIEW, enabled: true }]);
+      ).toEqual([{ ...VIEW, enabled: true, draftUnwatched: false }]);
     });
 
     test("says that the posting is off when only the review is on", () => {
@@ -403,6 +406,46 @@ describe("createListRuns", () => {
           pullRequestReviewPosting: true,
         })?.[0]?.enabled,
       ).toBe(false);
+    });
+
+    describe("a draft that was written long ago", () => {
+      const draftAt = (updatedAt: Date) =>
+        listRuns(
+          [],
+          [],
+          new Map(),
+          [],
+          [],
+          new Map([
+            [
+              "run-1",
+              {
+                ...VIEW,
+                post: {
+                  state: "posted_draft" as const,
+                  reason: null,
+                  attempts: 1,
+                  url: null,
+                  draft: true,
+                  status: null,
+                  updatedAt,
+                },
+              },
+            ],
+          ]),
+        )("item-1")?.[0]?.reviewPost?.draftUnwatched;
+
+      test("is not watched any more after the watch", () => {
+        expect(
+          draftAt(new Date(NOW.getTime() - REVIEW_DRAFT_WATCH_MS - 1)),
+        ).toBe(true);
+      });
+
+      test("is still watched within the watch", () => {
+        expect(
+          draftAt(new Date(NOW.getTime() - REVIEW_DRAFT_WATCH_MS + 1000)),
+        ).toBe(false);
+      });
     });
 
     test("gives nothing to a run that is not a review", () => {

@@ -158,6 +158,7 @@ beforeEach(async () => {
       settings: createSqliteFactorySettingsRepository(db),
       inputRequests: createSqliteInputRequestRepository(db),
       workItems: repository,
+      clock: systemClock,
     }),
     updateWorkItem: createUpdateWorkItem({
       repository,

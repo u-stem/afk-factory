@@ -446,6 +446,7 @@ beforeEach(() => {
       settings: createSqliteFactorySettingsRepository(db),
       inputRequests: createSqliteInputRequestRepository(db),
       workItems: repository,
+      clock: systemClock,
     }),
     recordCloseReason: createRecordCloseReason({
       workItems: repository,

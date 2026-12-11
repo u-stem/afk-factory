@@ -49,6 +49,7 @@ const POSTED: ReviewPostView = {
     reason: null,
     attempts: 1,
     final: false,
+    unwatched: false,
     url: "https://github.com/acme/blog/pull/31#pullrequestreview-9",
     draft: false,
     status: "success",

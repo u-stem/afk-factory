@@ -745,6 +745,8 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
             url: post.url,
             draft: post.draft,
             status: post.status,
+            // 下書きを、見張る長さを過ぎて、もう読み戻していないか。画面が、そう伝える。
+            unwatched: view.draftUnwatched,
             updatedAt: post.updatedAt.toISOString(),
           },
   };

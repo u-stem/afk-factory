@@ -4353,12 +4353,27 @@ describe("GET /api/work-items/:id/runs", () => {
       return result.body;
     }
 
+    test("says that a draft is not watched any more", async () => {
+      const body = await reviewPostOf({
+        post: POST,
+        mode: "read_only",
+        reads: READS,
+        enabled: true,
+        draftUnwatched: true,
+      });
+
+      expect(body).toMatchObject({
+        items: [{ reviewPost: { post: { unwatched: true } } }],
+      });
+    });
+
     test("returns the posting state with the time as ISO text, and the state word", async () => {
       const body = await reviewPostOf({
         post: POST,
         mode: "read_only",
         reads: READS,
         enabled: true,
+        draftUnwatched: false,
       });
 
       expect(body).toMatchObject({
@@ -4390,6 +4405,7 @@ describe("GET /api/work-items/:id/runs", () => {
         mode: "read_only",
         reads: READS,
         enabled: true,
+        draftUnwatched: false,
       });
 
       expect(body).toMatchObject({
@@ -4403,6 +4419,7 @@ describe("GET /api/work-items/:id/runs", () => {
         mode: "read_only",
         reads: READS,
         enabled: true,
+        draftUnwatched: false,
       });
 
       expect(body).toMatchObject({
@@ -4416,6 +4433,7 @@ describe("GET /api/work-items/:id/runs", () => {
         mode: "read_only",
         reads: { ...READS, matched: 0 },
         enabled: true,
+        draftUnwatched: false,
       });
 
       expect(body).toMatchObject({
@@ -4429,6 +4447,7 @@ describe("GET /api/work-items/:id/runs", () => {
         mode: "read_only",
         reads: { ...READS, outside: 2 },
         enabled: false,
+        draftUnwatched: false,
       });
 
       expect(body).toMatchObject({
@@ -4447,6 +4466,7 @@ describe("GET /api/work-items/:id/runs", () => {
         mode: "executing",
         reads: { ...READS, outside: 2 },
         enabled: true,
+        draftUnwatched: false,
       });
 
       expect(body).toMatchObject({

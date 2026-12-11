@@ -134,6 +134,10 @@ export function reviewPostFacts(view: ReviewPostView): {
         return unknownSentence(post);
       case "waiting_pending_review":
         return waitingSentence(post);
+      case "posted_draft":
+        return post.unwatched
+          ? "未送信の下書きとして、GitHub に書きました。30日を過ぎたので、もう読み戻しません。送ったか捨てたかは、ここに反映されません。"
+          : STATE_SENTENCES.posted_draft;
       default:
         return STATE_SENTENCES[post.state];
     }

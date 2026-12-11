@@ -24,6 +24,7 @@ function view(
             reason: null,
             attempts: 1,
             final: false,
+            unwatched: false,
             url: null,
             draft: false,
             status: null,
@@ -247,6 +248,14 @@ describe("reviewPostFacts", () => {
     ).toEqual([
       "GitHub に送りました。",
       "コミットステータスを、保留に書き換えました。同じ版に、指摘のあるレビューを書いたためです。",
+    ]);
+  });
+
+  test("says that a draft that was written long ago is not read back any more", () => {
+    expect(
+      reviewPostFacts(view({ state: "posted_draft", unwatched: true })).lines,
+    ).toEqual([
+      "未送信の下書きとして、GitHub に書きました。30日を過ぎたので、もう読み戻しません。送ったか捨てたかは、ここに反映されません。",
     ]);
   });
 

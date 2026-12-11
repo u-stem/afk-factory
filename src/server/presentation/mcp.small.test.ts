@@ -1530,6 +1530,7 @@ describe("tools/call: results", () => {
                 unknown: 0,
               },
               enabled: true,
+              draftUnwatched: false,
             },
           },
         ],

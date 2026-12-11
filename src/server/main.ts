@@ -1165,6 +1165,7 @@ const apiUseCases: ApiUseCases = {
     settings: settingsRepository,
     inputRequests: inputRequestRepository,
     workItems: repository,
+    clock: systemClock,
   }),
   retryWorkItem,
   // 人が選んだときだけ、PR を閉じる。閉じた後の「やり直す」は、上の `retryWorkItem` をそのまま使う。
