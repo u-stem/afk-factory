@@ -17,10 +17,12 @@ import {
   commentsPath,
   type FakeIssuesFile,
   issuesPath,
+  pullRequestsPath,
   repositoryOverridePath,
 } from "./fake-gh";
 import type { Fakes } from "./fakes";
-import { addHumanCommit, divergeBranch } from "./origins";
+import { addHumanCommit, addPullRequestRef, divergeBranch } from "./origins";
+import { REVIEW_ITEM_TITLES, REVIEW_PULL_REQUESTS } from "./review-fixtures";
 import type { SeededIds } from "./scenarios";
 import {
   CI_FILES_WORK_ITEM,
@@ -761,6 +763,84 @@ async function writeIssues(
   );
 }
 
+/**
+ * PR のレビューを入れ、見本の PR が、レビューの項目になるのを待つ。
+ *
+ * 偽の gh の置き場に、ラベルを付けた PR を書き、origin に、PR の参照(`refs/pull/<番号>/head`)を書く。
+ * 入れると、サーバーが間隔を待たずに回を流す(設定を保存した直後)。回は、偽の gh から PR を読み、ラベルのないリポジトリにはラベルを作る。
+ * 足した項目の ID は、追加元が GitHub の PR で、タイトルが見本のものを、一覧から引く。
+ * 足した項目は待機中で、プロダクトとリポジトリが決まっている。着手の流れには、手を触れない。
+ *
+ * @returns 足した2つの項目の ID。
+ * @throws `WAIT_LIMIT_MS` を過ぎても揃わなければ、読んだ項目を添えた `Error`。
+ */
+async function addReviewItems(
+  baseUrl: string,
+  fakes: Fakes,
+  productId: string,
+): Promise<{ readonly findings: string; readonly readOnly: string }> {
+  for (const fixture of Object.values(REVIEW_PULL_REQUESTS)) {
+    const headSha = await addPullRequestRef(
+      fakes,
+      fixture.repository,
+      fixture.number,
+    );
+    const file = pullRequestsPath(fakes.ghState, fixture.repository);
+    await Bun.write(
+      file,
+      `${JSON.stringify({
+        pullRequests: [
+          {
+            id: fixture.id,
+            number: fixture.number,
+            title: fixture.title,
+            labeledAt: fixture.labeledAt,
+            headSha,
+            ...("authorId" in fixture ? { authorId: fixture.authorId } : {}),
+            ...("isCrossRepository" in fixture
+              ? { isCrossRepository: fixture.isCrossRepository }
+              : {}),
+          },
+        ],
+      })}\n`,
+    );
+  }
+  await send(baseUrl, "PATCH", "api/factory/settings", {
+    pullRequestReview: true,
+  });
+  const deadline = performance.now() + WAIT_LIMIT_MS;
+  for (;;) {
+    const response = await call(baseUrl, "GET", "api/work-items");
+    const items = issueItemsSchema
+      .parse(await response.json())
+      .items.filter((item) => item.source === "github_pull_request");
+    const findings = items.find(
+      (item) => item.title === REVIEW_ITEM_TITLES.findings,
+    );
+    const readOnly = items.find(
+      (item) => item.title === REVIEW_ITEM_TITLES.readOnly,
+    );
+    if (findings !== undefined && readOnly !== undefined) {
+      if (
+        findings.productId !== productId ||
+        findings.status !== "todo" ||
+        readOnly.status !== "todo"
+      ) {
+        throw new Error(
+          `Expected the review items to be waiting in the store product, got ${JSON.stringify(items)}`,
+        );
+      }
+      return { findings: findings.id, readOnly: readOnly.id };
+    }
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the pull requests to be added: ${JSON.stringify(items)}`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+}
+
 // 作業項目1件の状態と、中止の理由。
 const itemStateSchema = z.object({
   status: z.string(),
@@ -1203,6 +1283,9 @@ export async function seedAndRun(input: {
   // 入力待ちの項目は、その次に足す。検証が通らず、問いを書いて止まる。止まった項目は枠を使わない。
   // 番号は、Issue から足した項目より後になる。Issue から足した項目の番号を、文書の画像で動かさないため。
   const awaitingInput = await add(STORE_WORK_ITEMS.awaitingInput);
+  // PR のレビューは、その次に入れる。足した2項目の番号は、入力待ちの項目の次になり、ほかの項目の番号を動かさない。
+  // 足した項目は、待機中の列の最後に並ぶ。ほかの項目の後に、続けて着手される。
+  const reviewItems = await addReviewItems(url, input.fakes, storeProduct.id);
   await send(url, "PATCH", "api/factory/settings", { autoRun: true });
   const conflictSettled = await waitFor(
     url,
@@ -1217,6 +1300,16 @@ export async function seedAndRun(input: {
         label: "item that waits for input",
         id: awaitingInput,
         status: "awaiting_input",
+      },
+      {
+        label: "review of a pull request of the viewer",
+        id: reviewItems.findings,
+        status: "reported",
+      },
+      {
+        label: "review of a pull request from a fork",
+        id: reviewItems.readOnly,
+        status: "reported",
       },
     ],
   );
@@ -1412,6 +1505,8 @@ export async function seedAndRun(input: {
       investigationBrokenItem: investigationBroken,
       conflictItem: conflict,
       awaitingInputItem: awaitingInput,
+      reviewResultItem: reviewItems.findings,
+      reviewReadOnlyItem: reviewItems.readOnly,
     },
   };
 }

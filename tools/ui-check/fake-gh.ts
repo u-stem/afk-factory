@@ -1071,6 +1071,196 @@ export function issueStatesAnswer(
   });
 }
 
+// 置き場の PR の1件。ラベルを付けた時刻と、PR の先頭のコミットを持つ。ラベルを付けたのは、ログインしているユーザーである。
+// `state` を省くと、開いている。閉じるかマージすると、ラベルを付けた PR の一覧から外れ、状態の問い合わせが、その状態を答える。
+// `authorId` を省くと、PR を書いたのは、ログインしているユーザーである。`isCrossRepository` を省くと、同じリポジトリのブランチの PR である。
+const fakePullRequestSchema = z.strictObject({
+  id: z.string(),
+  number: z.number().int().positive(),
+  title: z.string(),
+  labeledAt: z.iso.datetime(),
+  headSha: z.string(),
+  state: z.enum(["OPEN", "CLOSED", "MERGED"]).optional(),
+  authorId: z.string().optional(),
+  isCrossRepository: z.boolean().optional(),
+});
+
+// リポジトリごとの、ラベルを付けた PR の置き場のファイル。
+const fakePullRequestsFileSchema = z.strictObject({
+  pullRequests: z.array(fakePullRequestSchema),
+});
+
+/** リポジトリごとの、偽の PR の置き場のファイルの中身。 */
+export type FakePullRequestsFile = z.infer<typeof fakePullRequestsFileSchema>;
+
+/**
+ * リポジトリの、レビューする PR を置くファイルの場所。ファイルがなければ、PR のないリポジトリとして答える。
+ *
+ * @param stateDir 偽の gh の置き場。
+ * @param fullName `owner/name`。
+ * @returns `<置き場>/pull-requests/<owner>/<name>.json`。
+ */
+export function pullRequestsPath(stateDir: string, fullName: string): string {
+  return join(stateDir, "pull-requests", `${fullName}.json`);
+}
+
+/**
+ * 偽の PR の置き場のファイルを、読めるかたちに直す。
+ *
+ * @param saved ファイルの中身。
+ * @throws 形が違えば、zod の例外。書き間違えを、空の答えに黙って戻さないため。
+ */
+export function parsePullRequestsFile(saved: string): FakePullRequestsFile {
+  return fakePullRequestsFileSchema.parse(JSON.parse(saved));
+}
+
+/** ラベルを付けた PR を読む問い合わせか。`gh-review-pull-requests.ts` の `QUERY` だけが、`pullRequests(labels:` で引く。 */
+export function isPullRequestsQuery(query: string): boolean {
+  return query.includes("pullRequests(labels:");
+}
+
+/**
+ * ラベルを付けた PR を読む問い合わせの答えを作る。
+ *
+ * PR は1ページで返す。開いている PR だけを返し、ラベルは、問い合わせたラベルが付いたものとする。ラベルを付けたのは、ログインしているユーザーにする。
+ * リポジトリは、置き場にあるものを、大文字と小文字を区別せずに引く。なければ、読めないリポジトリ(null)として答える。
+ *
+ * @param call 読んだ `api graphql` の呼び出し。
+ * @param repositories 答えるリポジトリ。
+ * @param file リポジトリの PR の置き場のファイル。なければ undefined。
+ * @param labelExists リポジトリに、問い合わせたラベルがあるか。
+ */
+export function pullRequestsAnswer(
+  call: Extract<GhCall, { readonly kind: "graphql" }>,
+  repositories: readonly FakeRepository[],
+  file: FakePullRequestsFile | undefined,
+  labelExists: boolean,
+): Answer {
+  const { wanted, hit } = findByName(call, repositories);
+  if (hit === undefined) {
+    const message = `Could not resolve to a Repository with the name '${wanted}'.`;
+    return {
+      exitCode: 1,
+      stdout: JSON.stringify({
+        data: { viewer: { id: VIEWER_USER_ID }, repository: null },
+        errors: [{ type: "NOT_FOUND", path: ["repository"], message }],
+      }),
+      stderr: `gh: ${message}\n`,
+    };
+  }
+  const label = call.variables.label ?? "";
+  const actor = { __typename: "User", id: VIEWER_USER_ID };
+  return json({
+    data: {
+      viewer: { id: VIEWER_USER_ID },
+      repository: {
+        id: fakeNodeId(hit.fullName),
+        nameWithOwner: hit.fullName,
+        label: labelExists ? { id: `L_${label}` } : null,
+        pullRequests: {
+          pageInfo: LAST_PAGE,
+          nodes: (file?.pullRequests ?? [])
+            .filter((pull) => (pull.state ?? "OPEN") === "OPEN")
+            .map((pull) => ({
+              id: pull.id,
+              number: pull.number,
+              url: `https://github.com/${hit.fullName}/pull/${pull.number}`,
+              title: pull.title,
+              state: "OPEN",
+              labels: { nodes: [{ name: label }] },
+              timelineItems: {
+                nodes: [
+                  {
+                    __typename: "LabeledEvent",
+                    createdAt: pull.labeledAt,
+                    label: { name: label, updatedAt: pull.labeledAt },
+                    actor,
+                  },
+                ],
+              },
+            })),
+        },
+      },
+    },
+  });
+}
+
+/** PR の状態を読む問い合わせか。`gh-review-pull-requests.ts` の `STATE_QUERY` だけが、`... on PullRequest { id state }` で引く。 */
+export function isPullRequestStatesQuery(query: string): boolean {
+  return query.includes("... on PullRequest { id state }");
+}
+
+/**
+ * PR 1つの今の姿を読む問い合わせか。`gh-review-pull-requests.ts` の `SNAPSHOT_QUERY` だけが、ノードの ID で PR を引く(`node(id: $id) { __typename ... on PullRequest`)。
+ * コメントの問い合わせも `headRefOid` を読むので、`headRefOid` では見分けない。
+ */
+export function isPullRequestSnapshotQuery(query: string): boolean {
+  return query.includes("node(id: $id) { __typename ... on PullRequest");
+}
+
+/** 置き場から読んだ、PR の見分けと姿。 */
+export type FakePullRequestEntry = {
+  readonly id: string;
+  readonly repository: string;
+  readonly number: number;
+  readonly state: "OPEN" | "CLOSED" | "MERGED";
+  readonly authorId: string;
+  readonly isCrossRepository: boolean;
+  readonly headSha: string;
+};
+
+/**
+ * PR の状態を読む問い合わせの答えを作る。置き場にない ID は、本物の GitHub が引けないときと同じく、null で答える。
+ *
+ * @param ids 問い合わせた PR の ID。
+ * @param entries 置き場にある PR。
+ */
+export function pullRequestStatesAnswer(
+  ids: readonly string[],
+  entries: readonly FakePullRequestEntry[],
+): Answer {
+  return json({
+    data: {
+      nodes: ids.map((id) => {
+        const hit = entries.find((entry) => entry.id === id);
+        return hit === undefined
+          ? null
+          : { __typename: "PullRequest", id: hit.id, state: hit.state };
+      }),
+    },
+  });
+}
+
+/**
+ * PR 1つの今の姿を読む問い合わせの答えを作る。置き場にない ID は、null で答える。
+ *
+ * @param id 問い合わせた PR の ID。
+ * @param entries 置き場にある PR。
+ */
+export function pullRequestSnapshotAnswer(
+  id: string,
+  entries: readonly FakePullRequestEntry[],
+): Answer {
+  const hit = entries.find((entry) => entry.id === id);
+  return json({
+    data: {
+      viewer: { id: VIEWER_USER_ID },
+      node:
+        hit === undefined
+          ? null
+          : {
+              __typename: "PullRequest",
+              id: hit.id,
+              state: hit.state,
+              isCrossRepository: hit.isCrossRepository,
+              headRefOid: hit.headSha,
+              author: { __typename: "User", id: hit.authorId },
+              repository: { id: fakeNodeId(hit.repository) },
+            },
+    },
+  });
+}
+
 // 更新の時刻を、`since` より前に置くときの余裕。時計の刻みの差で、静かな時間に1ミリ秒足りなくならないため。
 const QUIET_MARGIN_MS = 3000;
 
@@ -1593,33 +1783,104 @@ async function issues(
   );
 }
 
+// 置き場の、すべてのリポジトリの PR を読む。置き場がなければ、空。
+async function readPullRequestEntries(
+  stateDir: string,
+): Promise<readonly FakePullRequestEntry[]> {
+  const root = join(stateDir, "pull-requests");
+  if (!existsSync(root)) return [];
+  const entries: FakePullRequestEntry[] = [];
+  for (const name of await readdir(root, { recursive: true })) {
+    if (!name.endsWith(".json")) continue;
+    const saved = await readText(join(root, name));
+    if (saved === undefined) continue;
+    for (const pull of parsePullRequestsFile(saved).pullRequests) {
+      entries.push({
+        id: pull.id,
+        repository: name.slice(0, -".json".length),
+        number: pull.number,
+        state: pull.state ?? "OPEN",
+        authorId: pull.authorId ?? VIEWER_USER_ID,
+        isCrossRepository: pull.isCrossRepository ?? false,
+        headSha: pull.headSha,
+      });
+    }
+  }
+  return entries;
+}
+
+// ラベルを付けた PR の問い合わせに答える。PR は、リポジトリごとの置き場のファイルから、ラベルは、置き場のラベルの一覧から引く。
+async function pullRequests(
+  call: Extract<GhCall, { readonly kind: "graphql" }>,
+  stateDir: string,
+  originsDir: string,
+): Promise<Answer> {
+  const repositories = await readRepositories(stateDir, originsDir);
+  const { hit } = findByName(call, repositories);
+  const saved =
+    hit === undefined
+      ? undefined
+      : await readText(pullRequestsPath(stateDir, hit.fullName));
+  return pullRequestsAnswer(
+    call,
+    repositories,
+    saved === undefined ? undefined : parsePullRequestsFile(saved),
+    hit !== undefined &&
+      hasLabel(
+        await readText(labelsPath(stateDir)),
+        hit.fullName,
+        call.variables.label ?? "",
+      ),
+  );
+}
+
 async function main(): Promise<number> {
   const [stateDir = "", originsDir = "", gitPath = "", ...args] =
     Bun.argv.slice(2);
   const call = parseGhCall(args);
   switch (call.kind) {
     case "graphql": {
-      // Issue の状態の問い合わせも `nodes(ids:` で引くので、コメントの本文の問い合わせより先に見分ける。
-      const answer = isIssueStatesQuery(call.query)
-        ? issueStatesAnswer(
+      // Issue と PR の状態の問い合わせも `nodes(ids:` で引くので、コメントの本文の問い合わせより先に見分ける。
+      // PR の姿の問い合わせは `node(id:` で引くので、リポジトリの ID を引く問い合わせより先に見分ける。
+      const answer = isPullRequestStatesQuery(call.query)
+        ? pullRequestStatesAnswer(
             (call.variables.ids ?? "").split("\n").filter((id) => id !== ""),
-            await readIssueEntries(stateDir),
+            await readPullRequestEntries(stateDir),
           )
-        : isCommentMetaQuery(call.query)
-          ? await commentMeta(call.variables, stateDir, originsDir, gitPath)
-          : isCommentContentQuery(call.query)
-            ? await commentContent(
-                call.variables.ids ?? "",
-                stateDir,
-                originsDir,
-                gitPath,
-              )
-            : isIssuesQuery(call.query)
-              ? await issues(call, stateDir, originsDir)
-              : graphqlAnswer(
-                  call,
-                  await readRepositories(stateDir, originsDir),
-                );
+        : isPullRequestSnapshotQuery(call.query)
+          ? pullRequestSnapshotAnswer(
+              call.variables.id ?? "",
+              await readPullRequestEntries(stateDir),
+            )
+          : isPullRequestsQuery(call.query)
+            ? await pullRequests(call, stateDir, originsDir)
+            : isIssueStatesQuery(call.query)
+              ? issueStatesAnswer(
+                  (call.variables.ids ?? "")
+                    .split("\n")
+                    .filter((id) => id !== ""),
+                  await readIssueEntries(stateDir),
+                )
+              : isCommentMetaQuery(call.query)
+                ? await commentMeta(
+                    call.variables,
+                    stateDir,
+                    originsDir,
+                    gitPath,
+                  )
+                : isCommentContentQuery(call.query)
+                  ? await commentContent(
+                      call.variables.ids ?? "",
+                      stateDir,
+                      originsDir,
+                      gitPath,
+                    )
+                  : isIssuesQuery(call.query)
+                    ? await issues(call, stateDir, originsDir)
+                    : graphqlAnswer(
+                        call,
+                        await readRepositories(stateDir, originsDir),
+                      );
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);
       return answer.exitCode;

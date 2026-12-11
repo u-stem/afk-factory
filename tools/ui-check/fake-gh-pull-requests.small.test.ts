@@ -1,0 +1,96 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  type FakePullRequestEntry,
+  isPullRequestSnapshotQuery,
+  isPullRequestsQuery,
+  isPullRequestStatesQuery,
+  parsePullRequestsFile,
+  pullRequestSnapshotAnswer,
+  pullRequestsPath,
+  pullRequestStatesAnswer,
+  VIEWER_USER_ID,
+} from "./fake-gh";
+
+const ENTRY: FakePullRequestEntry = {
+  id: "PR_1",
+  repository: "acme/store-web",
+  number: 71,
+  state: "OPEN",
+  authorId: VIEWER_USER_ID,
+  isCrossRepository: false,
+  headSha: "a".repeat(40),
+};
+
+describe("the queries about pull requests", () => {
+  test("tells the query that lists the labeled pull requests", () => {
+    expect(isPullRequestsQuery("{ pullRequests(labels: [$label]) }")).toBe(
+      true,
+    );
+  });
+
+  test("tells the query that reads the states", () => {
+    expect(
+      isPullRequestStatesQuery(
+        "{ nodes(ids: $ids) { ... on PullRequest { id state } } }",
+      ),
+    ).toBe(true);
+  });
+
+  test("tells the query that reads one pull request by its node ID", () => {
+    expect(
+      isPullRequestSnapshotQuery(
+        "query($id: ID!) { node(id: $id) { __typename ... on PullRequest { headRefOid } } }",
+      ),
+    ).toBe(true);
+  });
+
+  test("does not take the query of the comments, which also reads the head", () => {
+    expect(
+      isPullRequestSnapshotQuery(
+        "{ repository(owner: $owner) { pullRequest(number: $number) { id headRefOid state } } }",
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("pullRequestStatesAnswer", () => {
+  test("answers the state, and null for an unknown ID", () => {
+    const answer = pullRequestStatesAnswer(["PR_1", "PR_9"], [ENTRY]);
+
+    expect(JSON.parse(answer.stdout).data.nodes).toEqual([
+      { __typename: "PullRequest", id: "PR_1", state: "OPEN" },
+      null,
+    ]);
+  });
+});
+
+describe("pullRequestSnapshotAnswer", () => {
+  test("answers the head, the author and whether it comes from a fork", () => {
+    const answer = pullRequestSnapshotAnswer("PR_1", [ENTRY]);
+
+    expect(JSON.parse(answer.stdout).data.node).toMatchObject({
+      headRefOid: "a".repeat(40),
+      isCrossRepository: false,
+      author: { id: VIEWER_USER_ID },
+    });
+  });
+
+  test("answers null for an unknown ID", () => {
+    expect(
+      JSON.parse(pullRequestSnapshotAnswer("PR_9", [ENTRY]).stdout).data.node,
+    ).toBeNull();
+  });
+});
+
+describe("the store of the pull requests", () => {
+  test("puts the file under the repository", () => {
+    expect(pullRequestsPath("/state", "acme/store-web")).toBe(
+      "/state/pull-requests/acme/store-web.json",
+    );
+  });
+
+  test("refuses a file of the wrong shape", () => {
+    expect(() => parsePullRequestsFile('{"pullRequests":[{}]}')).toThrow();
+  });
+});

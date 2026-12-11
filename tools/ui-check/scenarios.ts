@@ -118,6 +118,13 @@ export const INVESTIGATION_ITEM_PATH = "/items/:investigation-id";
 /** 確認待ちの調査(決まった形の報告)の、調査結果のタブの置き場のパス。報告の組み方を撮る。 */
 export const INVESTIGATION_RESULT_PATH = "/items/:investigation-id/result";
 
+/** 確認待ちのレビュー(動かしてよい方式で、指摘が2件ある)の、レビュー結果のタブの置き場のパス。結果の組み方を撮る。 */
+export const REVIEW_RESULT_PATH = "/items/:review-result-id/result";
+
+/** 確認待ちのレビュー(読むだけの方式で、指摘がない)の、レビュー結果のタブの置き場のパス。動かしていないことと、指摘のない形を撮る。 */
+export const REVIEW_READ_ONLY_RESULT_PATH =
+  "/items/:review-read-only-id/result";
+
 /** 確認待ちの調査の、実行のタブの置き場のパス。成功した回の下の、調査結果への一行を撮る。 */
 export const INVESTIGATION_RUNS_PATH = "/items/:investigation-id/runs";
 
@@ -198,6 +205,8 @@ const PATHS = [
   INVESTIGATION_DONE_RESULT_PATH,
   INVESTIGATION_LONG_RESULT_PATH,
   INVESTIGATION_FAILED_RUNS_PATH,
+  REVIEW_RESULT_PATH,
+  REVIEW_READ_ONLY_RESULT_PATH,
   AWAITING_INPUT_RUNS_PATH,
   MCP_ITEM_PATH,
   ISSUE_ITEM_PATH,
@@ -257,6 +266,8 @@ export type SeededIds = {
   readonly investigationLongItem: string;
   readonly investigationBrokenItem: string;
   readonly awaitingInputItem: string;
+  readonly reviewResultItem: string;
+  readonly reviewReadOnlyItem: string;
 };
 
 /**
@@ -525,6 +536,10 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.investigationLongItem}/result`;
     case INVESTIGATION_FAILED_RUNS_PATH:
       return `/items/${ids.investigationBrokenItem}/runs`;
+    case REVIEW_RESULT_PATH:
+      return `/items/${ids.reviewResultItem}/result`;
+    case REVIEW_READ_ONLY_RESULT_PATH:
+      return `/items/${ids.reviewReadOnlyItem}/result`;
     case AWAITING_INPUT_RUNS_PATH:
       return `/items/${ids.awaitingInputItem}/runs`;
     case MCP_ITEM_PATH:

@@ -24,6 +24,7 @@ import {
   investigationOutputFor,
   investigationWorkText,
 } from "./investigation-fixtures";
+import { REVIEW_TRIAGE_ANSWER, reviewOutputFor } from "./review-fixtures";
 import { AWAITING_INPUT_QUESTION, STOP_ITEMS } from "./stop-fixtures";
 
 // 値を1つ取る引数。`claude-runner.ts` の `claudeArgs` が渡すものと、`--agents`。値をいくつも取る引数は、下の `VARIADIC_FLAGS`。
@@ -480,6 +481,50 @@ export function investigationOutput(title: string | null): {
 }
 
 /**
+ * 渡された形が、レビューの結果のものかを答える。`findings` と `summary` を持てばそうとみなす。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isReviewReportSchema(jsonSchema: string): boolean {
+  const parsed = schemaShape.safeParse(JSON.parse(jsonSchema));
+  return (
+    parsed.success &&
+    Object.hasOwn(parsed.data.properties, "findings") &&
+    Object.hasOwn(parsed.data.properties, "summary")
+  );
+}
+
+/**
+ * 渡された形が、コードを動かしてよいかの判断のものかを答える。`safeToExecute` を持てばそうとみなす。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isReviewTriageSchema(jsonSchema: string): boolean {
+  const parsed = schemaShape.safeParse(JSON.parse(jsonSchema));
+  return (
+    parsed.success && Object.hasOwn(parsed.data.properties, "safeToExecute")
+  );
+}
+
+// サーバーのレビューの頼みの文(`run-work-item-review-prompts.ts` の `reviewPrompt`)の、最初の文。
+const REVIEW_PROMPT = /^次の作業項目は、PR #\d+ のレビューです。/;
+
+// サーバーの、コードを動かして確かめる頼みの文(`REVIEW_EXECUTE_PROMPT`)の、最初の文。
+const REVIEW_EXECUTE_PROMPT_START =
+  "コードを動かして、読んで見つけた点を確かめてください。";
+
+/**
+ * 渡されたプロンプトが、レビューで読むか、コードを動かして確かめる頼みかを答える。どちらも、コードを変えない。
+ *
+ * @param prompt 渡されたプロンプト。
+ */
+export function isReviewPrompt(prompt: string): boolean {
+  return (
+    REVIEW_PROMPT.test(prompt) || prompt.startsWith(REVIEW_EXECUTE_PROMPT_START)
+  );
+}
+
+/**
  * 実装の実行が、結果を出さずに終わる題かを答える。ファクトリーは、この実行を `agent_error` で失敗にする。
  *
  * 検証の失敗は、入力待ちとして止まるので、失敗のまま残る見本は、エージェントの異常で作る。
@@ -764,8 +809,8 @@ async function main(): Promise<void> {
       console.error("fake claude: stopped without a result");
       process.exit(1);
     }
-    // 調査は、コードを変えない。動き方によらず、コミットしない。
-    if (isInvestigationPrompt(call.prompt)) {
+    // 調査とレビューは、コードを変えない。動き方によらず、コミットしない。
+    if (isInvestigationPrompt(call.prompt) || isReviewPrompt(call.prompt)) {
       // 何もしない。
     } else if (mode === "workflow") await commitWorkflow(session.title);
     else if (mode === "setup") await commitSetup(session.title);
@@ -791,15 +836,19 @@ async function main(): Promise<void> {
           ? investigation.structuredOutput
           : call.jsonSchema === null
             ? null
-            : isEntryRepliesSchema(call.jsonSchema)
-              ? entryReplies(
-                  call.prompt,
-                  session.replyKinds,
-                  session.replyExternal,
-                )
-              : isSetupPrTextSchema(call.jsonSchema)
-                ? setupPrText(session.title)
-                : prText(session.title),
+            : isReviewTriageSchema(call.jsonSchema)
+              ? REVIEW_TRIAGE_ANSWER
+              : isReviewReportSchema(call.jsonSchema)
+                ? reviewOutputFor(session.title)
+                : isEntryRepliesSchema(call.jsonSchema)
+                  ? entryReplies(
+                      call.prompt,
+                      session.replyKinds,
+                      session.replyExternal,
+                    )
+                  : isSetupPrTextSchema(call.jsonSchema)
+                    ? setupPrText(session.title)
+                    : prText(session.title),
     }),
   );
 }
