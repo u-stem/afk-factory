@@ -23,6 +23,7 @@ import {
 } from "@/server/domain/issue-intake";
 import { isPullRequestDeclineReason } from "@/server/domain/pull-request-intake";
 import type { ReviewTrigger } from "@/server/domain/pull-request-review";
+import { MAX_REVIEW_POST_ATTEMPTS } from "@/server/domain/review-post";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import { dropUntiedReviewReplies } from "@/server/infrastructure/db/drop-untied-review-replies";
@@ -30,6 +31,7 @@ import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   githubPullRequests,
   products,
+  pullRequestReviewPosts,
   pullRequestReviews,
   repositories,
   runs,
@@ -61,6 +63,15 @@ const RENEWABLE_STATUSES: readonly WorkItemStatus[] = [
   "on_hold",
   "failed",
   "canceled",
+];
+
+// 投稿が片付いている状態。値は domain が決める(`ReviewPostState`)。
+const SETTLED_POST_STATES: readonly string[] = [
+  "posted",
+  "posted_draft",
+  "held",
+  "skipped",
+  "discarded",
 ];
 
 // 1回の問い合わせに渡す ID の数。SQLite の変数の上限に、余裕を持って収める。
@@ -109,6 +120,38 @@ export function registeredRepository(db: AppDatabase) {
           isNull(products.deletedAt),
         ),
       ),
+  );
+}
+
+// 項目の、最も新しいレビューの投稿が、片付いているか。記録がなければ、書くものがないので、片付いている。
+function isPostSettled(
+  tx: Pick<AppDatabase, "select">,
+  workItemId: string,
+): boolean {
+  const latest = tx
+    .select({
+      state: pullRequestReviewPosts.state,
+      reason: pullRequestReviewPosts.reason,
+      attempts: pullRequestReviewPosts.attempts,
+    })
+    .from(pullRequestReviews)
+    .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
+    .leftJoin(
+      pullRequestReviewPosts,
+      eq(pullRequestReviewPosts.reviewId, pullRequestReviews.id),
+    )
+    .where(eq(runs.workItemId, workItemId))
+    .orderBy(desc(pullRequestReviews.createdAt), desc(pullRequestReviews.id))
+    .get();
+  if (latest === undefined) return true;
+  if (latest.state === null || latest.attempts === null) return false;
+  if (SETTLED_POST_STATES.some((state) => state === latest.state)) return true;
+  // もう試さない投稿(`isFinalReviewPost`)。
+  if (latest.state === "unknown") return latest.reason === "unknown_expired";
+  return (
+    latest.state === "failed" &&
+    latest.reason !== "rate_limited" &&
+    latest.attempts >= MAX_REVIEW_POST_ATTEMPTS
   );
 }
 
@@ -392,10 +435,11 @@ export function createSqlitePullRequestIntakeStore(
       );
     },
 
-    startPendingRelabels(at) {
+    startPendingRelabels(at, { postingEnabled }) {
       // 読んでから書くまでの間に状態が変わらないよう、1つのトランザクションにする。IMMEDIATE で始める理由は、`move` と同じ。
       return db.transaction(
         (tx) => {
+          const started: { repository: string; number: number }[] = [];
           const pending = tx
             .select({
               pullRequestId: githubPullRequests.githubNodeId,
@@ -421,6 +465,8 @@ export function createSqlitePullRequestIntakeStore(
             .orderBy(asc(workItems.position))
             .all();
           for (const item of pending) {
+            // 終わったレビューの投稿が片付くまで、待つ。次の実行が始まると、そのレビューが投稿されなくなる。
+            if (postingEnabled && !isPostSettled(tx, item.workItemId)) continue;
             tx.update(workItems)
               .set({ status: "todo", finishedAt: null })
               .where(eq(workItems.id, item.workItemId))
@@ -441,11 +487,9 @@ export function createSqlitePullRequestIntakeStore(
               .where(eq(githubPullRequests.githubNodeId, item.pullRequestId))
               .run();
             dropUntiedReviewReplies(tx, item.pullRequestId);
+            started.push({ repository: item.repository, number: item.number });
           }
-          return pending.map(({ repository, number }) => ({
-            repository,
-            number,
-          }));
+          return started;
         },
         { behavior: "immediate" },
       );

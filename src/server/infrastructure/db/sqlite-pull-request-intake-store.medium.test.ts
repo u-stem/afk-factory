@@ -562,16 +562,16 @@ describe("startPendingRelabels", () => {
   test("moves a reported item back to todo for the label that was kept", () => {
     keep();
 
-    expect([store.startPendingRelabels(LATER), statusOf()]).toEqual([
-      [{ repository: "acme/blog", number: 7 }],
-      "todo",
-    ]);
+    expect([
+      store.startPendingRelabels(LATER, { postingEnabled: true }),
+      statusOf(),
+    ]).toEqual([[{ repository: "acme/blog", number: 7 }], "todo"]);
   });
 
   test("records that the factory moved the item for a re-review", () => {
     keep();
 
-    store.startPendingRelabels(LATER);
+    store.startPendingRelabels(LATER, { postingEnabled: true });
 
     expect(
       db.values(
@@ -583,7 +583,7 @@ describe("startPendingRelabels", () => {
   test("consents to the head that was kept and leaves a request for a re-review by the label", () => {
     keep();
 
-    store.startPendingRelabels(LATER);
+    store.startPendingRelabels(LATER, { postingEnabled: true });
 
     expect(
       db.values(
@@ -595,7 +595,7 @@ describe("startPendingRelabels", () => {
   test("consents to no head when none was kept", () => {
     keep(null);
 
-    store.startPendingRelabels(LATER);
+    store.startPendingRelabels(LATER, { postingEnabled: true });
 
     expect(
       db.values(sql`SELECT head_sha_at_label FROM github_pull_requests`),
@@ -608,47 +608,139 @@ describe("startPendingRelabels", () => {
       sql`INSERT INTO pull_request_review_replies (github_node_id, pull_request_id, review_comment_id, disposition, reason, review_id, author_login, author_is_viewer, body, path, line, created_at, seen_at) VALUES ('reply-1', 'PR_1', 'comment-1', 'counted', NULL, NULL, 'bob', 0, 'Text', 'a.ts', 3, ${NOW.getTime()}, ${NOW.getTime()})`,
     );
 
-    store.startPendingRelabels(LATER);
+    store.startPendingRelabels(LATER, { postingEnabled: true });
 
     expect(
       db.values(sql`SELECT github_node_id FROM pull_request_review_replies`),
     ).toEqual([]);
   });
 
+  // 項目 `item-1` の、終わったレビューと、その投稿の記録を足す。状態を省くと、投稿の記録がない。
+  function addPost(
+    state: string | null,
+    reason: string | null = null,
+    attempts = 1,
+  ) {
+    db.run(
+      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+          VALUES ('run-1', 'item-1', 1, 'acme/blog', 'chore/afk-1', 'preparing', 0, 'succeeded', 0, 0, 0)`,
+    );
+    db.run(
+      sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at) VALUES ('review-1', 'run-1', 'PR_1', ${HEAD}, 'me', ${HEAD}, 'read_only', 'label', 'others', 0, ${NOW.getTime()})`,
+    );
+    if (state === null) return;
+    db.run(
+      sql`INSERT INTO pull_request_review_posts (id, review_id, state, reason, attempts, draft, comments_read, updated_at) VALUES ('post-1', 'review-1', ${state}, ${reason}, ${attempts}, 0, 0, ${NOW.getTime()})`,
+    );
+  }
+
+  test.each(["posted", "posted_draft", "held", "skipped", "discarded"])(
+    "starts the re-review once the post of the finished review is %s",
+    (state) => {
+      keep();
+      addPost(state);
+
+      expect(
+        store.startPendingRelabels(LATER, { postingEnabled: true }),
+      ).toHaveLength(1);
+    },
+  );
+
+  test.each([
+    ["not written yet", null, null, 1],
+    ["waiting for a draft of the user", "waiting_pending_review", null, 1],
+    ["being written", "posting", null, 1],
+    ["unknown and still checked", "unknown", null, 1],
+    ["failed and tried again", "failed", "rejected", 1],
+    ["failed for the limit of the rate", "failed", "rate_limited", 3],
+  ] as const)(
+    "waits while the post of the finished review is %s",
+    (_case, state, reason, attempts) => {
+      keep();
+      addPost(state, reason, attempts);
+
+      expect(
+        store.startPendingRelabels(LATER, { postingEnabled: true }),
+      ).toEqual([]);
+    },
+  );
+
+  test.each([
+    ["unknown and no more checked", "unknown", "unknown_expired", 1],
+    ["failed and no more tried", "failed", "rejected", 3],
+  ] as const)(
+    "starts the re-review when the post is %s",
+    (_case, state, reason, attempts) => {
+      keep();
+      addPost(state, reason, attempts);
+
+      expect(
+        store.startPendingRelabels(LATER, { postingEnabled: true }),
+      ).toHaveLength(1);
+    },
+  );
+
+  test("starts the re-review without a post when the posting is off", () => {
+    keep();
+    addPost(null);
+
+    expect(
+      store.startPendingRelabels(LATER, { postingEnabled: false }),
+    ).toHaveLength(1);
+  });
+
+  test("starts the re-review of an item whose review has no record", () => {
+    keep();
+
+    expect(
+      store.startPendingRelabels(LATER, { postingEnabled: true }),
+    ).toHaveLength(1);
+  });
+
   test("waits while the item is still running", () => {
     keep();
     setStatus("running");
 
-    expect(store.startPendingRelabels(LATER)).toEqual([]);
+    expect(store.startPendingRelabels(LATER, { postingEnabled: true })).toEqual(
+      [],
+    );
   });
 
   test("starts nothing when no label was kept", () => {
     add();
     setStatus("reported");
 
-    expect(store.startPendingRelabels(LATER)).toEqual([]);
+    expect(store.startPendingRelabels(LATER, { postingEnabled: true })).toEqual(
+      [],
+    );
   });
 
   test("starts nothing for a deleted item", () => {
     keep();
     db.run(sql`UPDATE work_items SET deleted_at = ${NOW.getTime()}`);
 
-    expect(store.startPendingRelabels(LATER)).toEqual([]);
+    expect(store.startPendingRelabels(LATER, { postingEnabled: true })).toEqual(
+      [],
+    );
   });
 
   test("starts nothing for a repository that is not registered any more", () => {
     keep();
     db.run(sql`DELETE FROM repositories`);
 
-    expect(store.startPendingRelabels(LATER)).toEqual([]);
+    expect(store.startPendingRelabels(LATER, { postingEnabled: true })).toEqual(
+      [],
+    );
   });
 
   test("starts a re-review only once", () => {
     keep();
-    store.startPendingRelabels(LATER);
+    store.startPendingRelabels(LATER, { postingEnabled: true });
     setStatus("reported");
 
-    expect(store.startPendingRelabels(LATER)).toEqual([]);
+    expect(store.startPendingRelabels(LATER, { postingEnabled: true })).toEqual(
+      [],
+    );
   });
 });
 

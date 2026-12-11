@@ -1487,6 +1487,31 @@ describe("the consent of a pull request", () => {
     });
   });
 
+  test("waits for the post of the finished review when the posting is on", async () => {
+    await first();
+    createSqliteFactorySettingsRepository(db).update({
+      pullRequestReviewPosting: true,
+    });
+    db.run(sql`UPDATE work_items SET status = 'running'`);
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+    const again = labeledAgain();
+    await again();
+    db.run(
+      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+          SELECT 'run-1', id, 1, 'acme/blog', 'chore/afk-1', 'preparing', 0, 'succeeded', 0, 0, 0 FROM work_items`,
+    );
+    db.run(
+      sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at) VALUES ('review-1', 'run-1', 'PR_31', ${HEAD}, 'me', ${HEAD}, 'read_only', 'label', 'others', 0, 0)`,
+    );
+    db.run(sql`UPDATE work_items SET status = 'reported'`);
+
+    await again();
+
+    expect(db.values(sql`SELECT status FROM work_items`)).toEqual([
+      ["reported"],
+    ]);
+  });
+
   test("does not start the re-review while the review is still running", async () => {
     await first();
     db.run(sql`UPDATE work_items SET status = 'running'`);

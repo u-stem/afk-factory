@@ -185,6 +185,9 @@ export interface PullRequestIntakeStore {
    * 次のすべてを満たす項目の、再レビューを始める(`relabel` が確認待ちの項目にするのと同じ)。
    * - 付け直しを受けて、まだ始めていない(`touched` で残した)
    * - 状態が、確認待ちである。実行が終わっていない項目は、待つ
+   * - 終わったレビューの投稿が、片付いている。「レビューの投稿」が切れているときは、片付いているものとして扱う
+   *   片付いているとは、書いた(`posted`、`posted_draft`)、止めた(`held`)、投稿しなかった(`skipped`)、捨てられた(`discarded`)、もう試さない(回数を使い切った失敗か、期間を過ぎた確かめ)のどれかである
+   *   投稿の記録がまだないか、待っているか、書いている途中なら、待つ。項目を待機中に戻すと、次の実行が始まり、終わったレビューが「最新の実行」でなくなって、投稿されなくなるため
    * - 削除の印がない
    * - PR のリポジトリが、今も、生きているプロダクトに登録されている。GitHub の ID で見分ける
    * 項目を待機中に戻し(履歴の理由は `rereview`、きっかけは `relabel`)、残しておいた先頭のコミットを、同意した先頭にする。
@@ -192,10 +195,12 @@ export interface PullRequestIntakeStore {
    * 読み出しと書き込みは、1つのトランザクションで行う。
    *
    * @param at 決めた時刻。履歴に書く。
+   * @param options `postingEnabled` は、「レビューの投稿」が入っているか。
    * @returns 再レビューを始めた項目の PR のリポジトリと番号。ログに出す。
    */
   startPendingRelabels(
     at: Date,
+    options: { readonly postingEnabled: boolean },
   ): readonly { readonly repository: string; readonly number: number }[];
 
   /**

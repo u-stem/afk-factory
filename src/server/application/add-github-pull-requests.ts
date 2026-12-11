@@ -426,7 +426,10 @@ export function createAddGithubPullRequests(deps: {
   return async () => {
     if (!enabled()) return;
     // 実行が進んでいる間に受けた付け直しは、実行が終わった項目から、再レビューを始める。
-    const resumed = deps.store.startPendingRelabels(deps.clock.now());
+    // 終わったレビューの投稿が片付くまでは、待つ。次の実行が、そのレビューを「最新の実行」でなくしてしまうため。
+    const resumed = deps.store.startPendingRelabels(deps.clock.now(), {
+      postingEnabled: deps.settings.get().pullRequestReviewPosting,
+    });
     for (const { repository, number } of resumed) {
       deps.log(
         `Started a re-review of the pull request ${repository}#${number}: the label was added again while its review was running`,
