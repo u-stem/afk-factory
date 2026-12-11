@@ -145,6 +145,7 @@ const OWN: PullRequestSnapshot = {
   id: "PR_1",
   state: "open",
   authorId: "U_me",
+  authorLogin: "me",
   isCrossRepository: false,
   headSha: HEAD,
   repositoryId: REPOSITORY_ID,

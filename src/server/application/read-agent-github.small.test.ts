@@ -142,6 +142,7 @@ const SNAPSHOT: PullRequestSnapshot = {
   id: "PR_7",
   state: "open",
   authorId: "U_alice",
+  authorLogin: "alice",
   isCrossRepository: false,
   headSha: "a".repeat(40),
   repositoryId: "R_1",

@@ -41,6 +41,8 @@ export type PullRequestSnapshot = {
   readonly state: PullRequestState;
   /** PR を書いた人のユーザーの ID。ユーザーでない(Bot、消えたユーザーなど)ときは null。 */
   readonly authorId: string | null;
+  /** PR を書いた人の GitHub のログイン名。ユーザーでない(Bot、消えたユーザーなど)ときは null。レビューを書くときの呼びかけに使う。 */
+  readonly authorLogin: string | null;
   /** PR が、フォークから出されたものか。 */
   readonly isCrossRepository: boolean;
   /** PR の先頭のコミット。 */

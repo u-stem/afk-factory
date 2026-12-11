@@ -43,7 +43,7 @@ const STATE_QUERY =
 
 // PR 1つの今の姿。着手の準備と、コードを動かす前に読み直す。書いた人は、ユーザーだけが ID を持つ。
 // ラベルと、ラベルを付けた出来事は、コードを動かす前に、ログインしているユーザーが付けたラベルが今も付いているかを確かめるために読む。
-const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid lastEditedAt editor { __typename ... on Node { id } } author { __typename ... on Node { id } } repository { id } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } } } }`;
+const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid lastEditedAt editor { __typename ... on Node { id } } author { __typename login ... on Node { id } } repository { id } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } } } }`;
 
 // 1回の問い合わせで引く ID の数。GitHub の `nodes` の上限(100)より小さく、余裕を持たせる。
 const STATE_CHUNK = 50;
@@ -123,6 +123,19 @@ const snapshotAnswerSchema = z.object({
   }),
 });
 
+// PR を書いた人。ユーザーかを見分ける印(`actorSchema`)と、ログイン名を持つ。ログイン名は、ユーザーのものだけを使う。
+const authorSchema = z
+  .object({
+    __typename: z.string(),
+    id: z.string().optional(),
+    login: z.string().optional(),
+  })
+  .nullable()
+  .transform((raw) => ({
+    actor: actorSchema.parse(raw),
+    login: raw?.__typename === "User" ? (raw.login ?? null) : null,
+  }));
+
 // 1つの PR の今の姿。PR でないノードと、形の違うノードは、読めない(null)として扱う。
 const snapshotNodeSchema = z.object({
   __typename: z.literal("PullRequest"),
@@ -132,7 +145,7 @@ const snapshotNodeSchema = z.object({
   headRefOid: z.string().regex(/^[0-9a-f]{40,64}$/),
   lastEditedAt: z.string().nullable(),
   editor: actorSchema,
-  author: actorSchema,
+  author: authorSchema,
   repository: z.object({ id: z.string().min(1) }),
   labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
   timelineItems: z.object({ nodes: z.array(labeledEventSchema) }),
@@ -360,7 +373,8 @@ export function createGhReviewPullRequests(options: {
           viewerLogin: parsed.data.data.viewer.login,
           id: node.data.id,
           state: node.data.state,
-          authorId: author?.kind === "user" ? author.id : null,
+          authorId: author.actor?.kind === "user" ? author.actor.id : null,
+          authorLogin: author.login,
           isCrossRepository: node.data.isCrossRepository,
           headSha: node.data.headRefOid,
           repositoryId: node.data.repository.id,

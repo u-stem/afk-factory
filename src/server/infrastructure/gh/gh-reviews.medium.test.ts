@@ -1,0 +1,824 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type {
+  WriteFailure,
+  WriteResult,
+} from "@/server/application/ports/github-reviews";
+import {
+  createGhReviews,
+  VIEWER_REVIEWS_QUERY,
+} from "@/server/infrastructure/gh/gh-reviews";
+
+// テストの上限。負荷の下でも、すぐ終わる偽の gh が間に合う長さにする。
+const TIMEOUT_MS = 5000;
+// 期限で諦めることを確かめるテストの上限。遅い偽の gh は、これより十分長く眠る。
+const DEADLINE_MS = 500;
+const MAX_STDOUT_BYTES = 1_000_000;
+const SHA = "a".repeat(40);
+
+let folder: string;
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), "gh-reviews-"));
+});
+
+afterEach(() => {
+  rmSync(folder, { recursive: true, force: true });
+});
+
+type Answer = {
+  readonly stdout?: string;
+  readonly stderr?: string;
+  readonly exitCode?: number;
+  readonly sleep?: boolean;
+};
+
+// 偽の gh を置き、そのパスを返す。実物の gh とネットワークには出ない。
+// 呼ばれた順に、`answers` の答えを返す。尽きたら、最後の答えを返す。
+// 受けた引数は `args.N` に、標準入力は `stdin.N` に書く(N は呼ばれた順の番号)。
+function fakeGh(...answers: readonly Answer[]): string {
+  answers.forEach((answer, index) => {
+    const n = index + 1;
+    writeFileSync(join(folder, `out.${n}`), answer.stdout ?? "");
+    writeFileSync(join(folder, `err.${n}`), answer.stderr ?? "");
+    writeFileSync(join(folder, `exit.${n}`), String(answer.exitCode ?? 0));
+    writeFileSync(
+      join(folder, `sleep.${n}`),
+      answer.sleep === true ? "1" : "0",
+    );
+  });
+  const path = join(folder, "gh");
+  writeFileSync(
+    path,
+    [
+      "#!/bin/sh",
+      `dir='${folder}'`,
+      'n=$(cat "$dir/count" 2>/dev/null || echo 0)',
+      "n=$((n + 1))",
+      'echo $n > "$dir/count"',
+      `last=${answers.length}`,
+      'k=$n; if [ "$k" -gt "$last" ]; then k=$last; fi',
+      'printf \'%s\\0\' "$@" > "$dir/args.$n"',
+      '[ "$(cat "$dir/sleep.$k")" = "1" ] && sleep 30',
+      'cat > "$dir/stdin.$n"',
+      'cat "$dir/out.$k"',
+      'cat "$dir/err.$k" >&2',
+      'exit "$(cat "$dir/exit.$k")"',
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  return path;
+}
+
+function calls(): number {
+  try {
+    return Number(readFileSync(join(folder, "count"), "utf8"));
+  } catch {
+    return 0;
+  }
+}
+
+function args(call = 1): string[] {
+  return readFileSync(join(folder, `args.${call}`), "utf8")
+    .split("\0")
+    .slice(0, -1);
+}
+
+function stdin(call = 1): unknown {
+  return JSON.parse(readFileSync(join(folder, `stdin.${call}`), "utf8"));
+}
+
+function reviews(
+  command: string,
+  overrides: {
+    timeoutMs?: number;
+    maxStdoutBytes?: number;
+    pageCap?: number;
+    log?: (message: string) => void;
+  } = {},
+) {
+  return createGhReviews({
+    command,
+    timeoutMs: overrides.timeoutMs ?? TIMEOUT_MS,
+    maxStdoutBytes: overrides.maxStdoutBytes ?? MAX_STDOUT_BYTES,
+    pageCap: overrides.pageCap ?? 3,
+    log: overrides.log ?? (() => undefined),
+  });
+}
+
+function graphql(node: unknown, login = "me") {
+  return JSON.stringify({ data: { viewer: { login }, node } });
+}
+
+function reviewNode(
+  nodes: readonly unknown[],
+  totalCount = nodes.length,
+): unknown {
+  return { __typename: "PullRequest", reviews: { totalCount, nodes } };
+}
+
+function review(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "PRR_1",
+    databaseId: 11,
+    state: "COMMENTED",
+    body: "text",
+    url: "https://github.com/acme/blog/pull/7#pullrequestreview-11",
+    author: { login: "me" },
+    ...overrides,
+  };
+}
+
+describe("readViewerReviews", () => {
+  test("asks with the id of the pull request as a variable", async () => {
+    const command = fakeGh({ stdout: graphql(reviewNode([])) });
+
+    await reviews(command).readViewerReviews("PR_1");
+
+    expect(args()).toEqual([
+      "api",
+      "graphql",
+      "-f",
+      `query=${VIEWER_REVIEWS_QUERY}`,
+      "-f",
+      "id=PR_1",
+    ]);
+  });
+
+  test("returns the reviews of the viewer, with the pending ones", async () => {
+    const command = fakeGh({
+      stdout: graphql(
+        reviewNode([
+          review(),
+          review({ id: "PRR_2", databaseId: 12, state: "PENDING" }),
+        ]),
+      ),
+    });
+
+    const answer = await reviews(command).readViewerReviews("PR_1");
+
+    expect(answer).toEqual({
+      ok: true,
+      value: {
+        reviews: [
+          {
+            nodeId: "PRR_1",
+            databaseId: 11,
+            state: "COMMENTED",
+            body: "text",
+            url: "https://github.com/acme/blog/pull/7#pullrequestreview-11",
+          },
+          {
+            nodeId: "PRR_2",
+            databaseId: 12,
+            state: "PENDING",
+            body: "text",
+            url: "https://github.com/acme/blog/pull/7#pullrequestreview-11",
+          },
+        ],
+        complete: true,
+      },
+    });
+  });
+
+  test("leaves out the reviews of other people and of a deleted user, ignoring the case of the login", async () => {
+    const command = fakeGh({
+      stdout: graphql(
+        reviewNode([
+          review({ author: { login: "Octocat" } }),
+          review({ id: "PRR_3", author: null }),
+          review({ id: "PRR_4", author: { login: "ME" } }),
+        ]),
+      ),
+    });
+
+    const answer = await reviews(command).readViewerReviews("PR_1");
+
+    expect(answer.ok && answer.value?.reviews.map((r) => r.nodeId)).toEqual([
+      "PRR_4",
+    ]);
+  });
+
+  test("says that it did not read every review when there are more", async () => {
+    const command = fakeGh({
+      stdout: graphql(reviewNode([review()], 150)),
+    });
+
+    const answer = await reviews(command).readViewerReviews("PR_1");
+
+    expect(answer.ok && answer.value?.complete).toBe(false);
+  });
+
+  test("says that it did not read every review when one could not be read", async () => {
+    const command = fakeGh({
+      stdout: graphql(reviewNode([review(), null], 2)),
+    });
+
+    const answer = await reviews(command).readViewerReviews("PR_1");
+
+    expect(answer.ok && answer.value?.complete).toBe(false);
+  });
+
+  test("answers null for a pull request that cannot be found", async () => {
+    const command = fakeGh({
+      stdout: JSON.stringify({
+        data: { viewer: { login: "me" }, node: null },
+        errors: [{ type: "NOT_FOUND" }],
+      }),
+      exitCode: 1,
+    });
+
+    expect(await reviews(command).readViewerReviews("PR_1")).toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  test("does not run gh for an id of a wrong shape", async () => {
+    const command = fakeGh();
+
+    const answer = await reviews(command).readViewerReviews("not an id!");
+
+    expect([answer, calls()]).toEqual([
+      { ok: false, failure: "gh_unexpected" },
+      0,
+    ]);
+  });
+
+  test("fails with gh_unexpected for an answer of a shape that it cannot read", async () => {
+    const command = fakeGh({ stdout: JSON.stringify({ data: {} }) });
+
+    expect(await reviews(command).readViewerReviews("PR_1")).toEqual({
+      ok: false,
+      failure: "gh_unexpected",
+    });
+  });
+
+  test("fails with the kind of failure of gh", async () => {
+    const command = fakeGh({ stderr: "gh: HTTP 502", exitCode: 1 });
+
+    expect(await reviews(command).readViewerReviews("PR_1")).toEqual({
+      ok: false,
+      failure: "gh_network",
+    });
+  });
+});
+
+describe("readDiff", () => {
+  const file = (filename: string, patch?: string) => ({ filename, patch });
+
+  test("reads the lines of the new side of each file", async () => {
+    const command = fakeGh({
+      stdout: JSON.stringify([
+        file("src/a.ts", "@@ -1,2 +1,3 @@\n a\n+b\n c"),
+        file("logo.png"),
+      ]),
+    });
+
+    const answer = await reviews(command).readDiff("acme/blog", 7);
+
+    expect(answer).toEqual({
+      ok: true,
+      value: new Map([
+        ["src/a.ts", new Set([1, 2, 3])],
+        ["logo.png", new Set()],
+      ]),
+    });
+  });
+
+  test("asks with the method GET and the page as fields", async () => {
+    const command = fakeGh({ stdout: "[]" });
+
+    await reviews(command).readDiff("acme/blog", 7);
+
+    expect(args()).toEqual([
+      "api",
+      "--method",
+      "GET",
+      "repos/acme/blog/pulls/7/files",
+      "-f",
+      "per_page=100",
+      "-f",
+      "page=1",
+    ]);
+  });
+
+  test("reads the next page while a page is full, up to the cap of pages", async () => {
+    const full = JSON.stringify(
+      Array.from({ length: 100 }, (_, i) => file(`f${i}.ts`)),
+    );
+    const command = fakeGh({ stdout: full });
+
+    await reviews(command, { pageCap: 2 }).readDiff("acme/blog", 7);
+
+    expect(calls()).toBe(2);
+  });
+
+  test("stops at a page that is not full", async () => {
+    const full = JSON.stringify(
+      Array.from({ length: 100 }, (_, i) => file(`f${i}.ts`)),
+    );
+    const command = fakeGh({ stdout: full }, { stdout: "[]" });
+
+    const answer = await reviews(command).readDiff("acme/blog", 7);
+
+    expect([calls(), answer.ok && answer.value?.size]).toEqual([2, 100]);
+  });
+
+  test("answers null for a pull request that GitHub refuses to show", async () => {
+    const command = fakeGh({
+      stderr: "gh: Not Found (HTTP 404)",
+      exitCode: 1,
+    });
+
+    expect(await reviews(command).readDiff("acme/blog", 7)).toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  test("answers null when the second page is refused", async () => {
+    const full = JSON.stringify(
+      Array.from({ length: 100 }, (_, i) => file(`f${i}.ts`)),
+    );
+    const command = fakeGh(
+      { stdout: full },
+      { stderr: "gh: Not Found (HTTP 404)", exitCode: 1 },
+    );
+
+    expect(await reviews(command).readDiff("acme/blog", 7)).toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  test("fails with the kind of failure when the limit is hit", async () => {
+    const command = fakeGh({
+      stderr: "gh: API rate limit exceeded (HTTP 403)",
+      exitCode: 1,
+    });
+
+    expect(await reviews(command).readDiff("acme/blog", 7)).toEqual({
+      ok: false,
+      failure: "gh_rate_limited",
+    });
+  });
+
+  test("fails with gh_unexpected for a body that is not a list of files", async () => {
+    const command = fakeGh({ stdout: '{"message":"x"}' });
+
+    expect(await reviews(command).readDiff("acme/blog", 7)).toEqual({
+      ok: false,
+      failure: "gh_unexpected",
+    });
+  });
+
+  test("fails with gh_unexpected when the output is too large", async () => {
+    const log: string[] = [];
+    const command = fakeGh({ stdout: "x".repeat(2000) });
+
+    const answer = await reviews(command, {
+      maxStdoutBytes: 100,
+      log: (message) => log.push(message),
+    }).readDiff("acme/blog", 7);
+
+    expect([answer, log]).toEqual([
+      { ok: false, failure: "gh_unexpected" },
+      ["Stopped gh: the output was larger than 100 bytes"],
+    ]);
+  });
+
+  test.each([
+    ["a name of a wrong shape", "acme", 7],
+    ["a number that is not positive", "acme/blog", 0],
+    ["a number that is not an integer", "acme/blog", 1.5],
+  ])("does not run gh for %s", async (_case, repository, number) => {
+    const command = fakeGh();
+
+    const answer = await reviews(command).readDiff(repository, number);
+
+    expect([answer, calls()]).toEqual([
+      { ok: false, failure: "gh_unexpected" },
+      0,
+    ]);
+  });
+});
+
+const CREATED = JSON.stringify({
+  id: 77,
+  node_id: "PRR_77",
+  html_url: "https://github.com/acme/blog/pull/7#pullrequestreview-77",
+  state: "COMMENTED",
+  commit_id: SHA,
+});
+
+function input(overrides: Record<string, unknown> = {}) {
+  return {
+    repository: "acme/blog",
+    number: 7,
+    commitId: SHA,
+    body: "[自動返信]\ntext",
+    draft: false,
+    comments: [{ path: "src/a.ts", line: 3, body: "[自動返信]\nlook" }],
+    ...overrides,
+  };
+}
+
+async function created(
+  answer: Answer,
+  overrides: Record<string, unknown> = {},
+): Promise<WriteResult<unknown>> {
+  return reviews(fakeGh(answer)).createReview(input(overrides));
+}
+
+describe("createReview", () => {
+  test("posts the whole request as JSON on the standard input", async () => {
+    await created({ stdout: CREATED });
+
+    expect([args(), stdin()]).toEqual([
+      [
+        "api",
+        "--method",
+        "POST",
+        "repos/acme/blog/pulls/7/reviews",
+        "--input",
+        "-",
+      ],
+      {
+        commit_id: SHA,
+        body: "[自動返信]\ntext",
+        event: "COMMENT",
+        comments: [
+          {
+            path: "src/a.ts",
+            line: 3,
+            side: "RIGHT",
+            body: "[自動返信]\nlook",
+          },
+        ],
+      },
+    ]);
+  });
+
+  test("sends no event for a draft, so that the review stays pending", async () => {
+    await created({ stdout: CREATED }, { draft: true });
+
+    expect(stdin()).not.toHaveProperty("event");
+  });
+
+  test("never sends a review that approves or requests changes", async () => {
+    await created({ stdout: CREATED });
+
+    expect(stdin()).toHaveProperty("event", "COMMENT");
+  });
+
+  test("sends no comments and no commit when there are none", async () => {
+    await created({ stdout: CREATED }, { comments: [], commitId: null });
+
+    expect(stdin()).toEqual({ body: "[自動返信]\ntext", event: "COMMENT" });
+  });
+
+  test("returns the review that GitHub wrote", async () => {
+    expect(await created({ stdout: CREATED })).toEqual({
+      ok: true,
+      value: {
+        databaseId: 77,
+        nodeId: "PRR_77",
+        url: "https://github.com/acme/blog/pull/7#pullrequestreview-77",
+        state: "COMMENTED",
+      },
+    });
+  });
+
+  test("turns an answer that cannot be read into an outcome that is not known", async () => {
+    expect(await created({ stdout: '{"id":"x"}' })).toEqual({
+      ok: false,
+      outcome: "unknown",
+    });
+  });
+
+  test.each<[string, string, WriteFailure]>([
+    [
+      "a pending review that exists",
+      '{"message":"Unprocessable Entity","errors":["User can only have one pending review per pull request"]}',
+      "pending_exists",
+    ],
+    [
+      "a path that cannot be resolved",
+      '{"message":"Unprocessable Entity","errors":["Path could not be resolved"]}',
+      "unresolvable",
+    ],
+    [
+      "a line that cannot be resolved",
+      '{"errors":[{"field":"line","message":"Line could not be resolved"}]}',
+      "unresolvable",
+    ],
+    [
+      "a commit that is refused",
+      '{"message":"Unprocessable Entity","errors":["commit_id is not part of the pull request"]}',
+      "commit_rejected",
+    ],
+    ["another 422", '{"message":"Validation Failed"}', "rejected"],
+  ])("tells %s from the answer of GitHub", async (_case, stdout, outcome) => {
+    expect(
+      await created({
+        stdout,
+        stderr: "gh: Unprocessable Entity (HTTP 422)",
+        exitCode: 1,
+      }),
+    ).toEqual({ ok: false, outcome });
+  });
+
+  test.each<[string, string, WriteFailure]>([
+    ["a rate limit", "gh: API rate limit exceeded (HTTP 403)", "rate_limited"],
+    [
+      "a secondary rate limit",
+      "gh: You have exceeded a secondary rate limit (HTTP 403)",
+      "rate_limited",
+    ],
+    ["too many requests", "gh: HTTP 429", "rate_limited"],
+    ["a token that is rejected", "gh: Bad credentials (HTTP 401)", "rejected"],
+    ["a missing pull request", "gh: Not Found (HTTP 404)", "rejected"],
+    ["a refusal", "gh: Forbidden (HTTP 403)", "rejected"],
+    [
+      "a connection that failed before sending",
+      "error connecting to api.github.com",
+      "rejected",
+    ],
+    ["a failure of GitHub", "gh: Bad Gateway (HTTP 502)", "unknown"],
+    ["an error that is not known", "something odd", "unknown"],
+  ])("turns %s into %s", async (_case, stderr, outcome) => {
+    expect(await created({ stderr, exitCode: 1 })).toEqual({
+      ok: false,
+      outcome,
+    });
+  });
+
+  test("turns a login that is needed into a refusal", async () => {
+    expect(await created({ exitCode: 4 })).toEqual({
+      ok: false,
+      outcome: "rejected",
+    });
+  });
+
+  test("turns an exit code that is not known into an outcome that is not known", async () => {
+    expect(await created({ exitCode: 2 })).toEqual({
+      ok: false,
+      outcome: "unknown",
+    });
+  });
+
+  test("turns a command that does not start into a refusal", async () => {
+    expect(
+      await reviews(join(folder, "missing")).createReview(input()),
+    ).toEqual({ ok: false, outcome: "rejected" });
+  });
+
+  test("turns a timeout into an outcome that is not known", async () => {
+    const command = fakeGh({ sleep: true });
+
+    expect(
+      await reviews(command, { timeoutMs: DEADLINE_MS }).createReview(input()),
+    ).toEqual({ ok: false, outcome: "unknown" });
+  });
+
+  test("turns an output that is too large into an outcome that is not known", async () => {
+    const command = fakeGh({ stdout: CREATED });
+
+    expect(
+      await reviews(command, { maxStdoutBytes: 10 }).createReview(input()),
+    ).toEqual({ ok: false, outcome: "unknown" });
+  });
+
+  test.each([
+    ["a name of a wrong shape", { repository: "acme" }],
+    ["a number that is not positive", { number: 0 }],
+    ["a commit that is not a SHA", { commitId: "main" }],
+    ["an empty body", { body: "" }],
+    ["a body that is too long", { body: "x".repeat(60_001) }],
+    [
+      "more than 20 comments",
+      {
+        comments: Array.from({ length: 21 }, () => ({
+          path: "a",
+          line: 1,
+          body: "x",
+        })),
+      },
+    ],
+    [
+      "a comment without a path",
+      { comments: [{ path: "", line: 1, body: "x" }] },
+    ],
+    ["a comment on line 0", { comments: [{ path: "a", line: 0, body: "x" }] }],
+    [
+      "a comment without a body",
+      { comments: [{ path: "a", line: 1, body: "" }] },
+    ],
+    [
+      "a comment whose body is too long",
+      { comments: [{ path: "a", line: 1, body: "x".repeat(60_001) }] },
+    ],
+  ])("does not run gh for %s", async (_case, overrides) => {
+    const command = fakeGh({ stdout: CREATED });
+
+    const answer = await reviews(command).createReview(input(overrides));
+
+    expect([answer, calls()]).toEqual([{ ok: false, outcome: "rejected" }, 0]);
+  });
+});
+
+describe("readReviewComments", () => {
+  const comment = (id: string) => ({ node_id: id, body: "x" });
+
+  test("reads the ids of the comments of the review", async () => {
+    const command = fakeGh({
+      stdout: JSON.stringify([comment("PRRC_1"), comment("PRRC_2")]),
+    });
+
+    const answer = await reviews(command).readReviewComments(
+      "acme/blog",
+      7,
+      77,
+    );
+
+    expect([answer, args()]).toEqual([
+      { ok: true, value: ["PRRC_1", "PRRC_2"] },
+      [
+        "api",
+        "--method",
+        "GET",
+        "repos/acme/blog/pulls/7/reviews/77/comments",
+        "-f",
+        "per_page=100",
+        "-f",
+        "page=1",
+      ],
+    ]);
+  });
+
+  test("reads the next page while a page is full", async () => {
+    const full = JSON.stringify(
+      Array.from({ length: 100 }, (_, i) => comment(`PRRC_${i}`)),
+    );
+    const command = fakeGh(
+      { stdout: full },
+      { stdout: '[{"node_id":"PRRC_x"}]' },
+    );
+
+    const answer = await reviews(command).readReviewComments(
+      "acme/blog",
+      7,
+      77,
+    );
+
+    expect([calls(), answer.ok && answer.value?.length]).toEqual([2, 101]);
+  });
+
+  test("answers null for a review that cannot be found", async () => {
+    const command = fakeGh({ stderr: "gh: Not Found (HTTP 404)", exitCode: 1 });
+
+    expect(
+      await reviews(command).readReviewComments("acme/blog", 7, 77),
+    ).toEqual({ ok: true, value: null });
+  });
+
+  test("fails with gh_unexpected for a comment without an id of the right shape", async () => {
+    const command = fakeGh({ stdout: '[{"node_id":"bad id"}]' });
+
+    expect(
+      await reviews(command).readReviewComments("acme/blog", 7, 77),
+    ).toEqual({ ok: false, failure: "gh_unexpected" });
+  });
+
+  test("stops at the cap of pages", async () => {
+    const full = JSON.stringify(
+      Array.from({ length: 100 }, (_, i) => comment(`PRRC_${i}`)),
+    );
+    const command = fakeGh({ stdout: full });
+
+    await reviews(command, { pageCap: 2 }).readReviewComments(
+      "acme/blog",
+      7,
+      77,
+    );
+
+    expect(calls()).toBe(2);
+  });
+
+  test("answers null when the second page is refused", async () => {
+    const full = JSON.stringify(
+      Array.from({ length: 100 }, (_, i) => comment(`PRRC_${i}`)),
+    );
+    const command = fakeGh(
+      { stdout: full },
+      { stderr: "gh: Not Found (HTTP 404)", exitCode: 1 },
+    );
+
+    expect(
+      await reviews(command).readReviewComments("acme/blog", 7, 77),
+    ).toEqual({ ok: true, value: null });
+  });
+
+  test("fails with the kind of failure of gh", async () => {
+    const command = fakeGh({
+      stderr: "gh: API rate limit exceeded (HTTP 403)",
+      exitCode: 1,
+    });
+
+    expect(
+      await reviews(command).readReviewComments("acme/blog", 7, 77),
+    ).toEqual({ ok: false, failure: "gh_rate_limited" });
+  });
+
+  test.each([
+    ["a name of a wrong shape", "acme", 7, 77],
+    ["a number that is not positive", "acme/blog", 0, 77],
+    ["a review id that is not positive", "acme/blog", 7, 0],
+  ])("does not run gh for %s", async (_case, repository, number, id) => {
+    const command = fakeGh();
+
+    const answer = await reviews(command).readReviewComments(
+      repository,
+      number,
+      id,
+    );
+
+    expect([answer, calls()]).toEqual([
+      { ok: false, failure: "gh_unexpected" },
+      0,
+    ]);
+  });
+});
+
+describe("setSuccessStatus", () => {
+  const status = {
+    repository: "acme/blog",
+    sha: SHA,
+    context: "afk-factory/review",
+    description: "指摘はありません (aaaaaaa)",
+  };
+
+  test("posts a success status on the commit", async () => {
+    const command = fakeGh({ stdout: '{"id":5}' });
+
+    const answer = await reviews(command).setSuccessStatus(status);
+
+    expect([answer, args(), stdin()]).toEqual([
+      { ok: true, value: null },
+      [
+        "api",
+        "--method",
+        "POST",
+        `repos/acme/blog/statuses/${SHA}`,
+        "--input",
+        "-",
+      ],
+      {
+        state: "success",
+        context: "afk-factory/review",
+        description: "指摘はありません (aaaaaaa)",
+      },
+    ]);
+  });
+
+  test("turns an answer that cannot be read into an outcome that is not known", async () => {
+    const command = fakeGh({ stdout: "{}" });
+
+    expect(await reviews(command).setSuccessStatus(status)).toEqual({
+      ok: false,
+      outcome: "unknown",
+    });
+  });
+
+  test("turns a refusal into a refusal", async () => {
+    const command = fakeGh({
+      stderr: "gh: Forbidden (HTTP 403)",
+      exitCode: 1,
+    });
+
+    expect(await reviews(command).setSuccessStatus(status)).toEqual({
+      ok: false,
+      outcome: "rejected",
+    });
+  });
+
+  test.each([
+    ["a name of a wrong shape", { repository: "acme" }],
+    ["a commit that is not a SHA", { sha: "main" }],
+    ["an empty context", { context: "" }],
+    ["a description that is too long", { description: "x".repeat(141) }],
+  ])("does not run gh for %s", async (_case, overrides) => {
+    const command = fakeGh({ stdout: '{"id":5}' });
+
+    const answer = await reviews(command).setSuccessStatus({
+      ...status,
+      ...overrides,
+    });
+
+    expect([answer, calls()]).toEqual([{ ok: false, outcome: "rejected" }, 0]);
+  });
+});
