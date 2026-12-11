@@ -195,19 +195,27 @@ describe("renderDetail", () => {
     ]);
   });
 
-  test("tells that the Issue stays open for an item that came from an Issue", () => {
-    const item = detail({
-      status: "done",
-      doneReason: "no_change_needed",
-      source: "github_issue",
-    });
+  test.each([
+    ["keep_open", "元の Issue は開いたままです。"],
+    ["pending", "元の Issue を、これから閉じます。"],
+    ["closed", "元の Issue も閉じました。"],
+    ["failed", "元の Issue は閉じられませんでした。GitHub で閉じてください。"],
+  ] as const)(
+    "tells what became of the Issue that is %s",
+    (issueClose, text) => {
+      const item = detail({
+        status: "done",
+        doneReason: "no_change_needed",
+        issueClose,
+      });
 
-    const lines = show(item, [], [], PLAIN);
+      const lines = show(item, [], [], PLAIN);
 
-    expect(lines[4]).toBe(
-      "            変更不要として完了にしました。元の Issue は開いたままです。",
-    );
-  });
+      expect(lines[4]).toBe(
+        `            変更不要として完了にしました。${text}`,
+      );
+    },
+  );
 
   test("tells nothing under the status of an item that a person canceled", () => {
     const item = detail({ status: "canceled", cancelReason: null });
@@ -1146,6 +1154,34 @@ describe("renderDetail", () => {
       expect(sectionOf(lines)).toContain(
         "  変更不要で完了にするには: afkctl complete-no-change 16",
       );
+    });
+
+    test("tells that the Issue is closed too, and how to keep it open, for an item from an Issue", () => {
+      const lines = show(
+        detail({
+          number: 16,
+          status: "awaiting_input",
+          inputRequest: inputRequest({ completable: true }),
+          issue: {
+            repository: "acme/blog",
+            number: 12,
+            url: "https://github.com/acme/blog/issues/12",
+          },
+        }),
+        [STOPPED],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines)).toContain(
+        "  元の Issue も閉じます。閉じないときは: afkctl complete-no-change 16 --keep-issue",
+      );
+    });
+
+    test("does not mention the Issue for an item that is not from an Issue", () => {
+      const lines = show(waiting({ completable: true }), [STOPPED], [], PLAIN);
+
+      expect(sectionOf(lines).join("\n")).not.toContain("--keep-issue");
     });
 
     test("does not tell the command to complete without a change for a stop that left a change", () => {

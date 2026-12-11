@@ -4,6 +4,7 @@ import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
+import type { IssueClosureStore } from "@/server/application/ports/issue-closure-store";
 import type {
   IssueIntakeStore,
   IssueLocation,
@@ -35,6 +36,10 @@ import {
   wasUntouchedAtStop,
 } from "@/server/domain/input-request";
 import { confirmableRunId } from "@/server/domain/investigation";
+import {
+  type IssueCloseState,
+  issueCloseStateOf,
+} from "@/server/domain/issue-closure";
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import { followsPullRequest, type WorkItem } from "@/server/domain/work-item";
@@ -122,6 +127,12 @@ export type WorkItemDetail = WorkItem & {
    * 画面と CLI が、完了の理由を出すのに使う。MCP の入口には出さない。
    */
   readonly doneReason: "no_change_needed" | null;
+  /**
+   * 変更不要で完了にした項目の、元の Issue の扱い。人が閉じないと選んだ(`keep_open`)、閉じる予定で済んでいない(`pending`)、閉じた(`closed`)、閉じられなかった(`failed`)。
+   * 元が Issue でない項目と、ほかの完了と、完了でない項目は null。
+   * 画面と CLI が、完了の理由の2文目を出すのに使う。MCP の入口には出さない。
+   */
+  readonly issueClose: IssueCloseState | null;
 };
 
 // リポジトリを使ってはいけない印が付いているか。
@@ -197,6 +208,8 @@ export function createGetWorkItem(deps: {
   readonly runs: Pick<RunRepository, "listByWorkItem">;
   /** 入力待ちから中止した項目を、開いた止まりで見分ける。 */
   readonly inputRequests: Pick<InputRequestRepository, "findOpen">;
+  /** 変更不要で完了にした項目の、元の Issue を閉じる予定を読む保存先。 */
+  readonly closures: Pick<IssueClosureStore, "findByWorkItem">;
   readonly changeRequests: Pick<
     ChangeRequestRepository,
     "findQueued" | "listMarksByPullRequest"
@@ -252,6 +265,8 @@ export function createGetWorkItem(deps: {
         ? backoffUntilMs
         : null;
     const cancelReason = cancelReasonOf(item, deps, id);
+    const issue = issueOf(item.source, deps.issues.findByWorkItem(id));
+    const doneReason = doneReasonOf(item, deps);
     const stop =
       item.status === "awaiting_input" && open !== undefined ? open : undefined;
     // 止まった実行の着手のコミットと、止まりの事実の写しから、手つかずで止まったかを安く決める。
@@ -299,13 +314,18 @@ export function createGetWorkItem(deps: {
         item.status === "in_review" &&
         latestRun !== undefined &&
         deps.conflicts.has(latestRun.id),
-      issue: issueOf(item.source, deps.issues.findByWorkItem(id)),
+      issue,
       pullRequest: pullRequestOf(
         item.source,
         deps.pullRequests.findByWorkItem(id),
       ),
       cancelReason,
-      doneReason: doneReasonOf(item, deps),
+      doneReason,
+      // 元の Issue の扱いは、変更不要で完了にした、元が Issue の項目だけが持つ。予定がなければ、人が閉じないと選んだ。
+      issueClose:
+        doneReason === "no_change_needed" && issue !== null
+          ? issueCloseStateOf(deps.closures.findByWorkItem(id))
+          : null,
     };
   };
 }

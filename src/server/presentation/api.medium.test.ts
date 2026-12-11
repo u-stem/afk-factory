@@ -74,10 +74,11 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
-import { workItems } from "@/server/infrastructure/db/schema";
+import { githubIssues, workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
+import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -285,6 +286,7 @@ beforeEach(() => {
       inputRequests: createSqliteInputRequestRepository(db),
       changeRequests: changeRequestRepository,
       issues: createSqliteIssueIntakeStore(db, () => {}),
+      closures: createSqliteIssueClosureStore(db),
       pullRequests: createSqlitePullRequestIntakeStore(db),
       blocks,
       holds: createCommentIntakeHolds(),
@@ -581,6 +583,7 @@ beforeEach(() => {
       },
       dirs: { runs: "/data/runs" },
       clock: systemClock,
+      onMayClose: () => {},
     }),
   });
 });
@@ -737,6 +740,7 @@ describe("assembled API", () => {
         pullRequest: null,
         cancelReason: null,
         doneReason: null,
+        issueClose: null,
         pullRequestConflicting: false,
         changeRequest: null,
         createdAt: expect.any(String),
@@ -2946,13 +2950,82 @@ describe("assembled complete-no-change API", () => {
     return { id, requestId };
   }
 
-  function sendComplete(id: string, body: unknown) {
+  function sendComplete(id: string, body: Record<string, unknown>) {
     return api.request(`/api/work-items/${id}/complete-no-change`, {
       method: "POST",
       headers: { ...HEADERS, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ closeIssue: false, ...body }),
     });
   }
+
+  // 元が GitHub の Issue である印を、項目に付ける。Issue から足した項目と同じ行である。
+  function linkToIssue(id: string) {
+    db.update(workItems)
+      .set({ source: "github_issue" })
+      .where(eq(workItems.id, id))
+      .run();
+    db.insert(githubIssues)
+      .values({
+        githubNodeId: "I_1",
+        repositoryFullName: "acme/web",
+        repositoryGithubId: "R_1",
+        number: 7,
+        url: "https://github.com/acme/web/issues/7",
+        disposition: "added",
+        workItemId: id,
+        decidedAt: new Date("2026-12-09T10:00:00.000Z"),
+      })
+      .run();
+  }
+
+  test("plans to close the Issue when the person chose so, and tells it as pending", async () => {
+    const { id, requestId } = await addUntouchedItem();
+    linkToIssue(id);
+
+    await sendComplete(id, { inputRequestId: requestId, closeIssue: true });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      doneReason: "no_change_needed",
+      issueClose: "pending",
+    });
+  });
+
+  test("tells that the Issue stays open when the person chose so", async () => {
+    const { id, requestId } = await addUntouchedItem();
+    linkToIssue(id);
+
+    await sendComplete(id, { inputRequestId: requestId, closeIssue: false });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      issueClose: "keep_open",
+    });
+  });
+
+  test("completes an item that did not come from an Issue without a plan, even when asked to close", async () => {
+    const { id, requestId } = await addUntouchedItem();
+
+    await sendComplete(id, { inputRequestId: requestId, closeIssue: true });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "done",
+      issueClose: null,
+    });
+  });
+
+  test("answers 400 for a body without the choice to close the Issue", async () => {
+    const { id, requestId } = await addUntouchedItem();
+
+    const response = await api.request(
+      `/api/work-items/${id}/complete-no-change`,
+      {
+        method: "POST",
+        headers: { ...HEADERS, "Content-Type": "application/json" },
+        body: JSON.stringify({ inputRequestId: requestId }),
+      },
+    );
+
+    expect(response.status).toBe(400);
+  });
 
   test("tells that the stop can be completed without a change", async () => {
     const { id } = await addUntouchedItem();

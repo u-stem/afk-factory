@@ -6,6 +6,8 @@
  * - `awaitingInput`: コミットしたうえで、最後に問いを書く。検証が通らないので、問いと一緒に入力待ちになる
  * - `unchangedStop`: 何もコミットせず、すでに解消済みで変更は要らないと結論する。コミットがないので、手つかずのまま入力待ちになり、入力待ちのカードに「変更不要で完了にする」が出る
  * - `noChangeDone`: `unchangedStop` と同じ止まり方をする。流し方(`flow.ts`)が、人の操作として変更不要で完了にする。知らせの帯の完了の理由を撮る
+ * - `issueUnchangedStop`: `unchangedStop` と同じ止まり方をする、GitHub の Issue から足した項目。カードに「元の Issue も閉じる」が出る。題と説明は、Issue の題と本文になる
+ * - `issueNoChangeDone`: `issueUnchangedStop` と同じ止まり方をし、流し方が、元の Issue も閉じて完了にする。知らせの帯の、元の Issue を閉じた文を撮る
  */
 
 /** 見本の項目の題と説明。 */
@@ -25,6 +27,15 @@ export const STOP_ITEMS = {
   noChangeDone: {
     title: "注文の API で、割引の合計が負の値になる誤りを直す",
     description: "割引の合計は、0 円を下回らないようにする。",
+  },
+  issueUnchangedStop: {
+    title: "注文の API で、取り消した注文を一覧に出さない",
+    description:
+      "取り消した注文が、注文の一覧に残る。取り消しの印を見て、除く。",
+  },
+  issueNoChangeDone: {
+    title: "注文の API で、空のカートの注文を断る",
+    description: "商品が1つもない注文は、受け付けずに断る。",
   },
 } as const;
 
@@ -46,6 +57,21 @@ export const NO_CHANGE_CONCLUSIONS: Readonly<Record<string, string>> = {
     "確かめたところ、**すでに解消済み**でした。",
     "",
     "- `discountTotal` は、`Math.max(0, …)` で 0 円を下回らないようにしている",
+    "",
+    "そのため、変更は要りません。",
+  ].join("\n"),
+  [STOP_ITEMS.issueUnchangedStop.title]: [
+    "確かめたところ、**すでに解消済み**でした。",
+    "",
+    "- `listOrders` は、`canceledAt` のある注文を除いている",
+    "- 同じ内容のテストも、すでにある",
+    "",
+    "そのため、変更は要りません。",
+  ].join("\n"),
+  [STOP_ITEMS.issueNoChangeDone.title]: [
+    "確かめたところ、**すでに解消済み**でした。",
+    "",
+    "- `createOrder` は、商品が空なら `EmptyCartError` で断っている",
     "",
     "そのため、変更は要りません。",
   ].join("\n"),

@@ -200,6 +200,37 @@ export const ISSUE_WORK_ITEMS = {
 } as const;
 
 /**
+ * 変更は要らないと結論して止まる、GitHub の Issue の見本。`STOP_ITEMS` の題で、偽の claude が見分ける。
+ *
+ * - `unchanged`: store-api の Issue。手つかずで入力待ちになり、カードに「元の Issue も閉じる」が出る。入力待ちのまま残す
+ * - `done`: store-api の Issue。流し方(`flow.ts`)が、元の Issue も閉じて完了にする。偽の gh の置き場の Issue が、閉じた状態になる
+ *
+ * ほかの項目の番号を動かさないよう、最後に足す(`noChangeDone` の次)。
+ */
+export const ISSUE_STOP_ITEMS = {
+  unchanged: {
+    repository: "acme/store-api",
+    issue: {
+      id: "I_store_api_21",
+      number: 21,
+      title: STOP_ITEMS.issueUnchangedStop.title,
+      body: STOP_ITEMS.issueUnchangedStop.description,
+      labeledAt: "2026-12-01T10:00:00.000Z",
+    },
+  },
+  done: {
+    repository: "acme/store-api",
+    issue: {
+      id: "I_store_api_22",
+      number: 22,
+      title: STOP_ITEMS.issueNoChangeDone.title,
+      body: STOP_ITEMS.issueNoChangeDone.description,
+      labeledAt: "2026-12-01T10:15:00.000Z",
+    },
+  },
+} as const;
+
+/**
  * 「ストア」の見本の作業項目。流し方(`flow.ts`)が、役ごとに決まった時に足して、状態を作る。
  *
  * - `review`、`merged`、`closed`: store-web で PR まで進める。後で、`merged` は完了に、`closed` は中止になる

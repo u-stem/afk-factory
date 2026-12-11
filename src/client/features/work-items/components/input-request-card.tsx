@@ -1,5 +1,5 @@
 import { AnimatePresence, useIsPresent } from "motion/react";
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import {
   FieldError,
@@ -10,6 +10,7 @@ import { HeightReveal } from "@/client/components/height-reveal";
 import { PathText } from "@/client/components/path-text";
 import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
+import { Checkbox } from "@/client/components/ui/checkbox";
 import { Label } from "@/client/components/ui/label";
 import { Textarea } from "@/client/components/ui/textarea";
 import type {
@@ -23,6 +24,7 @@ import { useInputRequestForm } from "@/client/features/work-items/hooks/use-inpu
 import { answeredText } from "@/client/features/work-items/lib/input-request";
 import { reopenCutFence } from "@/client/lib/cut-fence";
 import { focusMainHeadingIfLost, isFocusLost } from "@/client/lib/main-content";
+import { cn } from "@/client/lib/utils";
 import {
   INPUT_REQUEST_TEXTS,
   type InputFactRow,
@@ -153,9 +155,50 @@ function LastMessage({ stop }: { stop: InputRequest }) {
   );
 }
 
+// 「元の Issue も閉じる」のチェックボックス。送っている間は、押せない見た目と読み上げ(aria-disabled)にし、フォーカスは受けたまま残す。
+function CloseIssueCheckbox({
+  checked,
+  busy,
+  onCheckedChange,
+}: {
+  checked: boolean;
+  busy: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-center gap-2">
+      <Checkbox
+        id={id}
+        checked={checked}
+        aria-disabled={busy || undefined}
+        onCheckedChange={(next) => {
+          if (!busy) onCheckedChange(next === true);
+        }}
+      />
+      <Label
+        htmlFor={id}
+        className={cn("font-normal", busy && "cursor-not-allowed opacity-50")}
+      >
+        {INPUT_REQUEST_TEXTS.closeIssue}
+      </Label>
+    </div>
+  );
+}
+
 // 補足を入れて「続ける」を押すフォーム。補足は任意で、上限は書かない。
-function NoteForm({ itemId, stop }: { itemId: string; stop: InputRequest }) {
+function NoteForm({
+  itemId,
+  stop,
+  fromIssue,
+}: {
+  itemId: string;
+  stop: InputRequest;
+  fromIssue: boolean;
+}) {
   const form = useInputRequestForm(itemId, stop);
+  // 「元の Issue も閉じる」の選び。既定は閉じる。止まりが替わっても、フォームと一緒に残す。
+  const [closeIssue, setCloseIssue] = useState(true);
   // 修正依頼のダイアログと同じく、⌘ + Enter(Apple 以外は Ctrl + Enter)で送る。変換中の Enter は、送らない。
   const handleKeyDown = useFormShortcuts(undefined, () => {
     void form.submit();
@@ -206,17 +249,31 @@ function NoteForm({ itemId, stop }: { itemId: string; stop: InputRequest }) {
         <div className="min-w-0 flex-1 text-sm max-sm:basis-full">
           <FormAlert message={errors.form} failures={form.failures} />
         </div>
-        {/* 2つのボタンは、狭い幅で折り返しても、右に寄せたまま、順を保つ。「続ける」の位置は、左のボタンの出入りで動かない。 */}
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        {/* 完了にする側の組(「元の Issue も閉じる」と「変更不要で完了にする」)と「続ける」は、狭い幅で折り返しても、右に寄せたまま、順を保つ。「続ける」の位置は、左の組の出入りで動かない。 */}
+        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
           {stop.completable && (
-            <CompleteNoChangeButton
-              busy={form.busy}
-              completing={form.completing}
-              pending={form.completePending}
-              onComplete={() => {
-                void form.complete();
-              }}
-            />
+            // 選びは、押すと一緒に送る「変更不要で完了にする」の組に入れる。「続ける」には関わらないので、組として名前を付け、「続ける」とは離す。
+            <div
+              role="group"
+              aria-label={INPUT_REQUEST_TEXTS.completeNoChange}
+              className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2"
+            >
+              {fromIssue && (
+                <CloseIssueCheckbox
+                  checked={closeIssue}
+                  busy={form.busy}
+                  onCheckedChange={setCloseIssue}
+                />
+              )}
+              <CompleteNoChangeButton
+                busy={form.busy}
+                completing={form.completing}
+                pending={form.completePending}
+                onComplete={() => {
+                  void form.complete(fromIssue && closeIssue);
+                }}
+              />
+            </div>
           )}
           <SaveButton
             label="続ける"
@@ -254,7 +311,15 @@ function Answered({ stop }: { stop: InputRequest }) {
 }
 
 // カードの中身。止まりが替わったら、事実、最後の文、補足をまとめて置き換える。
-function CardBody({ itemId, stop }: { itemId: string; stop: InputRequest }) {
+function CardBody({
+  itemId,
+  stop,
+  fromIssue,
+}: {
+  itemId: string;
+  stop: InputRequest;
+  fromIssue: boolean;
+}) {
   const headingId = useId();
   const present = useIsPresent();
   const sectionRef = useRef<HTMLElement>(null);
@@ -298,7 +363,7 @@ function CardBody({ itemId, stop }: { itemId: string; stop: InputRequest }) {
         {/* 答えたかで、フォームと答えた後の表示を、その場で置き換える。高さは外の `HeightReveal` が動かす。 */}
         <StateSwap swapKey={stop.state}>
           {stop.state === "unanswered" ? (
-            <NoteForm itemId={itemId} stop={stop} />
+            <NoteForm itemId={itemId} stop={stop} fromIssue={fromIssue} />
           ) : (
             <Answered stop={stop} />
           )}
@@ -321,15 +386,18 @@ function CardBody({ itemId, stop }: { itemId: string; stop: InputRequest }) {
  * @param itemId 作業項目の ID。
  * @param status 作業項目の状態。入力待ちでなければ、カードを出さない。
  * @param stop 開いた止まり。なければ、カードを出さない。
+ * @param fromIssue 項目が GitHub の Issue から来たか。そうで、完了にできる止まりのときだけ、「元の Issue も閉じる」を出す。
  */
 export function InputRequestCard({
   itemId,
   status,
   stop,
+  fromIssue,
 }: {
   itemId: string;
   status: WorkItemStatus;
   stop: InputRequest | null;
+  fromIssue: boolean;
 }) {
   return (
     // カードが消え終わったときにも、フォーカスが行き場を失っていないかを調べる。
@@ -338,7 +406,7 @@ export function InputRequestCard({
     <AnimatePresence initial={false} onExitComplete={focusMainHeadingIfLost}>
       {status === "awaiting_input" && stop !== null && (
         <HeightReveal key="input-request">
-          <CardBody itemId={itemId} stop={stop} />
+          <CardBody itemId={itemId} stop={stop} fromIssue={fromIssue} />
         </HeightReveal>
       )}
     </AnimatePresence>

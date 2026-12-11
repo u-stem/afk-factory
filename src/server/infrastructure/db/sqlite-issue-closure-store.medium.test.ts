@@ -1,0 +1,240 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { sql } from "drizzle-orm";
+
+import type { IssueClosureStore } from "@/server/application/ports/issue-closure-store";
+import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
+import type { NewWorkItem } from "@/server/domain/work-item";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
+import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+
+const LABELED_AT = new Date("2026-12-09T10:00:00.000Z");
+const NOW = new Date("2026-12-09T13:00:00.000Z");
+const REQUESTED = new Date("2026-12-11T09:00:00.000Z");
+const LATER = new Date("2026-12-11T10:00:00.000Z");
+
+let db: AppDatabase;
+let closures: IssueClosureStore;
+let intake: IssueIntakeStore;
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+  closures = createSqliteIssueClosureStore(db);
+  intake = createSqliteIssueIntakeStore(db, () => {});
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+function newItem(id: string, source: NewWorkItem["source"]): NewWorkItem {
+  return {
+    id,
+    title: `Title ${id}`,
+    kind: "bug",
+    description: "",
+    productId: null,
+    repository: null,
+    source,
+    status: "todo",
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
+}
+
+// Issue から足した項目を、入力待ちにしておく。完了にするのは、各テストである。
+function addIssueItem(id = "item-1", issueId = "I_1") {
+  intake.addItem({
+    issue: {
+      id: issueId,
+      repository: "acme/blog",
+      repositoryId: "R_1",
+      number: 7,
+      url: "https://github.com/acme/blog/issues/7",
+    },
+    item: newItem(id, "github_issue"),
+    labeledAt: LABELED_AT,
+    at: NOW,
+  });
+  db.run(sql`UPDATE work_items SET status = 'awaiting_input' WHERE id = ${id}`);
+}
+
+function complete(id = "item-1", closeIssue = true) {
+  return createSqliteWorkItemRepository(db).finish(
+    id,
+    "awaiting_input",
+    "done",
+    {
+      at: REQUESTED,
+      actor: "human",
+      reason: "no_change_needed",
+      runId: null,
+      closeIssue,
+    },
+  );
+}
+
+describe("finish with closeIssue", () => {
+  test("records the plan to close the Issue in the same write as the completion", () => {
+    addIssueItem();
+
+    complete();
+
+    expect(closures.findByWorkItem("item-1")).toEqual({
+      requestedAt: REQUESTED,
+      commentedAt: null,
+      closedAt: null,
+      gaveUpAt: null,
+    });
+  });
+
+  test("records no plan when the person chose to keep the Issue open", () => {
+    addIssueItem();
+
+    complete("item-1", false);
+
+    expect(closures.findByWorkItem("item-1")).toBeUndefined();
+  });
+
+  test("writes nothing for an item that did not come from an Issue", () => {
+    createSqliteWorkItemRepository(db).add(newItem("item-2", "ui"));
+    db.run(
+      sql`UPDATE work_items SET status = 'awaiting_input' WHERE id = 'item-2'`,
+    );
+
+    const completed = complete("item-2");
+
+    expect([
+      completed,
+      db.values(sql`SELECT count(*) FROM github_issue_closures`)[0]?.[0],
+    ]).toEqual([true, 0]);
+  });
+
+  test("keeps the item out of the items that the Issue watcher cancels", () => {
+    addIssueItem();
+
+    complete();
+
+    expect(intake.listUnstartedItems()).toEqual([]);
+  });
+
+  test("keeps the record of the Issue, so that the intake does not add it again", () => {
+    addIssueItem();
+
+    complete();
+
+    expect(intake.findRecords(["I_1"]).get("I_1")).toMatchObject({
+      disposition: "added",
+      workItemId: "item-1",
+    });
+  });
+});
+
+describe("listPending", () => {
+  test("gives the closures that are not settled, with the number of the work item", () => {
+    addIssueItem();
+    complete();
+
+    expect(closures.listPending()).toEqual([
+      {
+        issueId: "I_1",
+        repository: "acme/blog",
+        number: 7,
+        workItemNumber: 1,
+        requestedAt: REQUESTED,
+        commentedAt: null,
+      },
+    ]);
+  });
+
+  test("gives them in the order that the people chose, then by Issue id", () => {
+    addIssueItem("item-1", "I_b");
+    addIssueItem("item-2", "I_a");
+    complete("item-1");
+    complete("item-2");
+
+    expect(closures.listPending().map((closure) => closure.issueId)).toEqual([
+      "I_a",
+      "I_b",
+    ]);
+  });
+
+  test("leaves out a closure that closed", () => {
+    addIssueItem();
+    complete();
+    closures.markClosed("I_1", LATER);
+
+    expect(closures.listPending()).toEqual([]);
+  });
+
+  test("leaves out a closure that gave up", () => {
+    addIssueItem();
+    complete();
+    closures.markGaveUp("I_1", LATER);
+
+    expect(closures.listPending()).toEqual([]);
+  });
+
+  test("keeps a closure that only wrote the comment, with the time of it", () => {
+    addIssueItem();
+    complete();
+    closures.markCommented("I_1", LATER);
+
+    expect(closures.listPending()[0]?.commentedAt).toEqual(LATER);
+  });
+
+  test("leaves out a closure of a work item that was purged", () => {
+    addIssueItem();
+    complete();
+    db.run(sql`UPDATE github_issues SET work_item_id = NULL`);
+
+    expect(closures.listPending()).toEqual([]);
+  });
+});
+
+describe("the records of what is done", () => {
+  test("does not write the time of the comment twice", () => {
+    addIssueItem();
+    complete();
+    closures.markCommented("I_1", LATER);
+
+    closures.markCommented("I_1", new Date(LATER.getTime() + 1));
+
+    expect(closures.findByWorkItem("item-1")?.commentedAt).toEqual(LATER);
+  });
+
+  test("does not write the time of the close twice", () => {
+    addIssueItem();
+    complete();
+    closures.markClosed("I_1", LATER);
+
+    closures.markClosed("I_1", new Date(LATER.getTime() + 1));
+
+    expect(closures.findByWorkItem("item-1")?.closedAt).toEqual(LATER);
+  });
+
+  test("does not say that a closure that closed gave up", () => {
+    addIssueItem();
+    complete();
+    closures.markClosed("I_1", LATER);
+
+    closures.markGaveUp("I_1", LATER);
+
+    expect(closures.findByWorkItem("item-1")?.gaveUpAt).toBeNull();
+  });
+
+  test("does not write the time of giving up twice", () => {
+    addIssueItem();
+    complete();
+    closures.markGaveUp("I_1", LATER);
+
+    closures.markGaveUp("I_1", new Date(LATER.getTime() + 1));
+
+    expect(closures.findByWorkItem("item-1")?.gaveUpAt).toEqual(LATER);
+  });
+});

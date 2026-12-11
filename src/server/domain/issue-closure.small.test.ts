@@ -1,0 +1,73 @@
+import { describe, expect, test } from "bun:test";
+
+import { AUTO_REPLY_MARKER } from "@/server/domain/github-comment";
+import {
+  CLOSE_ISSUE_EXPIRY_MS,
+  isClosureExpired,
+  issueCloseStateOf,
+  issueClosingNoticeText,
+} from "@/server/domain/issue-closure";
+
+const AT = new Date("2026-12-11T00:00:00.000Z");
+const LATER = new Date("2026-12-11T00:10:00.000Z");
+
+describe("issueCloseStateOf", () => {
+  test.each([
+    ["no record", undefined, "keep_open"],
+    [
+      "a request that nothing has settled",
+      { requestedAt: AT, commentedAt: null, closedAt: null, gaveUpAt: null },
+      "pending",
+    ],
+    [
+      "a request with only the comment written",
+      { requestedAt: AT, commentedAt: LATER, closedAt: null, gaveUpAt: null },
+      "pending",
+    ],
+    [
+      "a request that closed the Issue",
+      { requestedAt: AT, commentedAt: LATER, closedAt: LATER, gaveUpAt: null },
+      "closed",
+    ],
+    [
+      "a request that gave up",
+      { requestedAt: AT, commentedAt: null, closedAt: null, gaveUpAt: LATER },
+      "failed",
+    ],
+    [
+      "a request that closed before it gave up",
+      { requestedAt: AT, commentedAt: null, closedAt: AT, gaveUpAt: LATER },
+      "closed",
+    ],
+  ] as const)("reads %s", (_case, record, expected) => {
+    expect(issueCloseStateOf(record)).toBe(expected);
+  });
+});
+
+describe("issueClosingNoticeText", () => {
+  test("starts with the mark of a comment that the factory wrote", () => {
+    expect(issueClosingNoticeText(7).split("\n")[0]).toBe(AUTO_REPLY_MARKER);
+  });
+
+  test("names the work item without a hash, which GitHub would read as a link", () => {
+    expect(issueClosingNoticeText(7)).toContain("作業項目 7 を");
+  });
+
+  test("never puts a hash before a number", () => {
+    expect(issueClosingNoticeText(7)).not.toContain("#");
+  });
+});
+
+describe("isClosureExpired", () => {
+  test("is false at the limit", () => {
+    expect(
+      isClosureExpired(AT, new Date(AT.getTime() + CLOSE_ISSUE_EXPIRY_MS)),
+    ).toBe(false);
+  });
+
+  test("is true after the limit", () => {
+    expect(
+      isClosureExpired(AT, new Date(AT.getTime() + CLOSE_ISSUE_EXPIRY_MS + 1)),
+    ).toBe(true);
+  });
+});

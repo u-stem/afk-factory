@@ -1,0 +1,72 @@
+import { AUTO_REPLY_MARKER } from "@/server/domain/github-comment";
+
+/**
+ * 変更不要で完了にした項目の、元の Issue を閉じる予定の、状態。
+ *
+ * - `keep_open`: 人が、閉じないと選んだ。予定を持たない
+ * - `pending`: 閉じる予定で、まだ済んでいない
+ * - `closed`: 閉じた。すでに閉じていたことを読んだときも、これである
+ * - `failed`: 期限を過ぎて、閉じられなかった
+ */
+export type IssueCloseState = "keep_open" | "pending" | "closed" | "failed";
+
+/** 閉じる予定の記録。人が閉じると選んだ時刻と、済んだ時刻。 */
+export type IssueClosureRecord = {
+  readonly requestedAt: Date;
+  /** 閉じる前のコメントを書き終えた時刻。書き終えていなければ null。 */
+  readonly commentedAt: Date | null;
+  /** 閉じた時刻。閉じていなければ null。 */
+  readonly closedAt: Date | null;
+  /** 期限を過ぎて、あきらめた時刻。あきらめていなければ null。 */
+  readonly gaveUpAt: Date | null;
+};
+
+/**
+ * 元の Issue を閉じる予定の、状態を決める。
+ *
+ * 閉じた記録が、あきらめた記録より先に立つ。
+ *
+ * @param record 予定の記録。予定がなければ(人が閉じないと選んだ)undefined。
+ */
+export function issueCloseStateOf(
+  record: IssueClosureRecord | undefined,
+): IssueCloseState {
+  if (record === undefined) return "keep_open";
+  if (record.closedAt !== null) return "closed";
+  return record.gaveUpAt === null ? "pending" : "failed";
+}
+
+/**
+ * 変更不要で完了にしたことを、閉じる前の Issue に知らせるコメントの全文。
+ *
+ * 1行目は、ファクトリーの書いたコメントの印(`AUTO_REPLY_MARKER`)にする。Issue を足したことの知らせ(`addedNoticeText`)と同じ決まりである。
+ * 作業項目の番号に `#` を付けない。GitHub が、同じリポジトリの Issue か PR への参照にしてしまうため。
+ * Issue の文も、エージェントの文も、写さない。この Mac の場所も、書かない。
+ *
+ * @param workItemNumber 画面に出る、作業項目の通し番号。
+ */
+export function issueClosingNoticeText(workItemNumber: number): string {
+  return [
+    AUTO_REPLY_MARKER,
+    `afk-factory が、この Issue の作業項目 ${workItemNumber} を、変更不要として完了にしました。`,
+    "エージェントが、すでに解消済みで、変更は要らないと結論したためです。この Issue を閉じます。",
+  ].join("\n");
+}
+
+/**
+ * 閉じる予定を、あきらめるまでの時間(ミリ秒)。人が閉じると選んだ時刻からである。
+ *
+ * 閉じられないまま何週間も過ぎた後に、突然閉じない。断られ続ける予定を、いつまでも試し続けないためでもある。
+ * 設定にはしない。
+ */
+export const CLOSE_ISSUE_EXPIRY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * 閉じる予定が、あきらめるほど、古いかを答える。
+ *
+ * @param requestedAt 人が閉じると選んだ時刻。
+ * @param now 今の時刻。
+ */
+export function isClosureExpired(requestedAt: Date, now: Date): boolean {
+  return now.getTime() - requestedAt.getTime() > CLOSE_ISSUE_EXPIRY_MS;
+}

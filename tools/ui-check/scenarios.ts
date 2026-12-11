@@ -153,6 +153,14 @@ export const UNCHANGED_STOP_RUNS_PATH = "/items/:unchanged-stop-id/runs";
 /** 変更不要で完了にした項目の、実行のタブの置き場のパス。知らせの帯の、完了の理由を撮る。 */
 export const NO_CHANGE_DONE_RUNS_PATH = "/items/:no-change-done-id/runs";
 
+/** 変更は要らないと結論して止まった、Issue から足した項目(入力待ち)の、実行のタブの置き場のパス。入力を求めるカードの、「元の Issue も閉じる」のチェックボックスを撮る。 */
+export const ISSUE_UNCHANGED_STOP_RUNS_PATH =
+  "/items/:issue-unchanged-stop-id/runs";
+
+/** 元の Issue も閉じて、変更不要で完了にした項目の、実行のタブの置き場のパス。知らせの帯の、元の Issue も閉じた文を撮る。 */
+export const ISSUE_NO_CHANGE_DONE_RUNS_PATH =
+  "/items/:issue-no-change-done-id/runs";
+
 /** MCP の入口から足した(保留の)項目の、詳細の画面の置き場のパス。「追加元」の行を撮るため。文書に残す画像には入れない。 */
 export const MCP_ITEM_PATH = "/items/:mcp-id";
 
@@ -216,6 +224,8 @@ const PATHS = [
   AWAITING_INPUT_RUNS_PATH,
   UNCHANGED_STOP_RUNS_PATH,
   NO_CHANGE_DONE_RUNS_PATH,
+  ISSUE_UNCHANGED_STOP_RUNS_PATH,
+  ISSUE_NO_CHANGE_DONE_RUNS_PATH,
   MCP_ITEM_PATH,
   ISSUE_ITEM_PATH,
   ISSUE_UNDECIDED_ITEM_PATH,
@@ -276,6 +286,8 @@ export type SeededIds = {
   readonly awaitingInputItem: string;
   readonly unchangedStopItem: string;
   readonly noChangeDoneItem: string;
+  readonly issueUnchangedStopItem: string;
+  readonly issueNoChangeDoneItem: string;
   readonly reviewResultItem: string;
   readonly reviewReadOnlyItem: string;
 };
@@ -572,6 +584,10 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.unchangedStopItem}/runs`;
     case NO_CHANGE_DONE_RUNS_PATH:
       return `/items/${ids.noChangeDoneItem}/runs`;
+    case ISSUE_UNCHANGED_STOP_RUNS_PATH:
+      return `/items/${ids.issueUnchangedStopItem}/runs`;
+    case ISSUE_NO_CHANGE_DONE_RUNS_PATH:
+      return `/items/${ids.issueNoChangeDoneItem}/runs`;
     case MCP_ITEM_PATH:
       return `/items/${ids.mcpItem}`;
     case ISSUE_ITEM_PATH:

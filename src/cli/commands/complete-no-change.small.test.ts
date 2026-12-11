@@ -66,7 +66,59 @@ describe("afkctl complete-no-change", () => {
       [COMPLETE]: noContent(),
     });
 
-    expect(result.calls.at(-1)?.body).toEqual({ inputRequestId: REQUEST_ID });
+    expect(result.calls.at(-1)?.body).toEqual({
+      inputRequestId: REQUEST_ID,
+      closeIssue: false,
+    });
+  });
+
+  describe("for an item from an Issue", () => {
+    const FROM_ISSUE: Record<string, Route> = {
+      ...LISTS,
+      [DETAIL]: json(
+        detail({
+          id: ITEM.id,
+          number: 16,
+          status: "awaiting_input",
+          inputRequest: inputRequest({ id: REQUEST_ID }),
+          issue: {
+            repository: "acme/blog",
+            number: 12,
+            url: "https://github.com/acme/blog/issues/12",
+          },
+        }),
+      ),
+      [COMPLETE]: noContent(),
+    };
+
+    test("closes the Issue too by default", async () => {
+      const result = await cli(["complete-no-change", "16"], FROM_ISSUE);
+
+      expect(result.calls.at(-1)?.body).toEqual({
+        inputRequestId: REQUEST_ID,
+        closeIssue: true,
+      });
+    });
+
+    test("says that the Issue will be closed", async () => {
+      const result = await cli(["complete-no-change", "16"], FROM_ISSUE);
+
+      expect(result.stdout).toBe(
+        "#16 「ログインを直す」を、変更不要で完了にしました。元の Issue も閉じます。\n",
+      );
+    });
+
+    test("keeps the Issue open with --keep-issue", async () => {
+      const result = await cli(
+        ["complete-no-change", "16", "--keep-issue"],
+        FROM_ISSUE,
+      );
+
+      expect(result.calls.at(-1)?.body).toEqual({
+        inputRequestId: REQUEST_ID,
+        closeIssue: false,
+      });
+    });
   });
 
   test("exits with 2 when no item is given", async () => {

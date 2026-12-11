@@ -15,6 +15,7 @@ import type {
   InputRequestFacts,
 } from "@/server/domain/input-request";
 import type { InvestigationReport } from "@/server/domain/investigation";
+import type { IssueClosureRecord } from "@/server/domain/issue-closure";
 import type { Product } from "@/server/domain/product";
 import type { RunResult } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
@@ -206,6 +207,8 @@ function setUp(
     facts?: InputRequestFacts;
     /** 止まった実行の着手のコミット。省くと、実行の既定の値。 */
     startSha?: string | null;
+    /** 元の Issue を閉じる予定の記録。省くと、予定がない(人が閉じないと選んだ)。 */
+    closure?: IssueClosureRecord;
     /** 状態の履歴の最後の1行の理由。省くと、履歴がない。 */
     lastReason?: StatusChangeReason | undefined;
   } = {},
@@ -281,6 +284,7 @@ function setUp(
             ]),
       ],
     },
+    closures: { findByWorkItem: () => intake.closure },
     inputRequests: {
       findOpen: () =>
         intake.openStop === true
@@ -354,6 +358,7 @@ describe("createGetWorkItem", () => {
       pullRequest: null,
       cancelReason: null,
       doneReason: null,
+      issueClose: null,
     });
   });
 
@@ -391,6 +396,71 @@ describe("createGetWorkItem", () => {
       expect(getWorkItem("id-1")?.doneReason).toBe(expected);
     },
   );
+
+  describe("what happens to the Issue of an item completed without a change", () => {
+    const AT = new Date("2026-12-11T09:00:00.000Z");
+    const PENDING: IssueClosureRecord = {
+      requestedAt: AT,
+      commentedAt: null,
+      closedAt: null,
+      gaveUpAt: null,
+    };
+
+    function issueClose(
+      overrides: {
+        source?: WorkItem["source"];
+        lastReason?: StatusChangeReason;
+        closure?: IssueClosureRecord;
+        status?: WorkItem["status"];
+        withIssue?: boolean;
+      } = {},
+    ) {
+      const {
+        source = "github_issue",
+        status = "done",
+        withIssue = true,
+      } = overrides;
+      const getWorkItem = setUp(
+        { ...ITEM, source, status },
+        undefined,
+        "failed",
+        undefined,
+        [],
+        {
+          lastReason: overrides.lastReason ?? "no_change_needed",
+          ...(withIssue ? { issue: ISSUE } : {}),
+          ...(overrides.closure === undefined
+            ? {}
+            : { closure: overrides.closure }),
+        },
+      );
+      return getWorkItem("id-1")?.issueClose;
+    }
+
+    test("says that the person chose to keep the Issue open when no plan was recorded", () => {
+      expect(issueClose()).toBe("keep_open");
+    });
+
+    test.each([
+      ["a plan that is not settled", PENDING, "pending"],
+      ["a plan that closed the Issue", { ...PENDING, closedAt: AT }, "closed"],
+      ["a plan that gave up", { ...PENDING, gaveUpAt: AT }, "failed"],
+    ] as const)("tells %s", (_case, closure, expected) => {
+      expect(issueClose({ closure })).toBe(expected);
+    });
+
+    test.each([
+      ["an item that did not come from an Issue", { source: "ui" as const }],
+      ["an item whose Issue is not tied to it any more", { withIssue: false }],
+      [
+        "an item completed for another reason",
+        { lastReason: "confirmed" as const },
+      ],
+      ["an item that is not done", { status: "canceled" as const }],
+    ])("tells nothing for %s", (_case, overrides) => {
+      expect(issueClose({ ...overrides, closure: PENDING })).toBeNull();
+    });
+  });
 
   test("returns the Issue that an item from an Issue came from", () => {
     const getWorkItem = setUp(

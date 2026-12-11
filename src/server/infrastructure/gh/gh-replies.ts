@@ -2,9 +2,11 @@ import { tmpdir } from "node:os";
 
 import { z } from "zod";
 
+import type { CloseAnswer } from "@/server/application/ports/github-issues";
 import type {
   GithubReplies,
   WriteAnswer,
+  WrittenComment,
 } from "@/server/application/ports/github-replies";
 import { NODE_ID } from "@/server/infrastructure/gh/gh-comments";
 import { ghQueryEnv } from "@/server/infrastructure/gh/gh-env";
@@ -22,7 +24,7 @@ import {
 } from "@/server/infrastructure/process/spawn-command";
 
 /**
- * レビューのスレッドに返信を書く GraphQL の変更。ファクトリーが書く変更は、この2つだけで、ここにだけ書く。
+ * レビューのスレッドに返信を書く GraphQL の変更。ファクトリーが書く変更は、この3つだけで、ここにだけ書く。
  *
  * スレッドは解決しない。返信の ID と URL だけを返させる。
  */
@@ -32,6 +34,15 @@ export const REPLY_TO_THREAD_MUTATION =
 /** PR の会話にコメントを書く GraphQL の変更。コメントの ID と URL だけを返させる。 */
 export const ADD_COMMENT_MUTATION =
   "mutation($subject: ID!, $body: String!) { addComment(input: {subjectId: $subject, body: $body}) { commentEdge { node { id databaseId url } } } }";
+
+/**
+ * Issue を、「完了」の理由で閉じる GraphQL の変更。閉じた Issue の ID と状態だけを返させる。
+ *
+ * `closeIssue` の入力は `issueId`(必須)と `stateReason`(`COMPLETED`、`NOT_PLANNED`、`DUPLICATE`)を持つ。
+ * 名前と引数は、GitHub の GraphQL のスキーマを読んで確かめた。
+ */
+export const CLOSE_ISSUE_MUTATION =
+  "mutation($issue: ID!) { closeIssue(input: {issueId: $issue, stateReason: COMPLETED}) { issue { id state } } }";
 
 // 本文の長さの上限。GitHub のコメントの上限(65536)より小さく、想定外の大きさを断るためだけに置く。
 const BODY_MAX_LENGTH = 60_000;
@@ -46,6 +57,15 @@ const writtenSchema = z.object({
 const threadReplySchema = z.object({
   data: z.object({
     addPullRequestReviewThreadReply: z.object({ comment: writtenSchema }),
+  }),
+});
+
+// Issue を閉じた答え。閉じた Issue が返る。
+const closeIssueSchema = z.object({
+  data: z.object({
+    closeIssue: z.object({
+      issue: z.object({ id: z.string().regex(NODE_ID), state: z.string() }),
+    }),
   }),
 });
 
@@ -86,52 +106,65 @@ const NEVER_SENT = /^error connecting to |connection refused|no such host/m;
 // GitHub が HTTP の 4xx で断った文。gh 2.106.0 は `gh: <message> (HTTP 403)` と出す。
 const HTTP_REFUSED = /HTTP 4\d\d\b/;
 
-// 読んだ答えを、書いたコメントか、結果が分からないものにする。
-function written(
+// 読んだ答えを、書いたコメントにする。読めなければ undefined。
+function readWritten(
   body: unknown,
   schema: typeof threadReplySchema | typeof addCommentSchema,
-): WriteAnswer {
+): WrittenComment | undefined {
   const parsed = schema.safeParse(body);
-  if (!parsed.success) return { ok: false, outcome: "unknown" };
+  if (!parsed.success) return undefined;
   const comment =
     "addPullRequestReviewThreadReply" in parsed.data.data
       ? parsed.data.data.addPullRequestReviewThreadReply.comment
       : parsed.data.data.addComment.commentEdge.node;
-  return { ok: true, comment: { nodeId: comment.id, url: comment.url } };
+  return { nodeId: comment.id, url: comment.url };
 }
 
+// 書き込みを1回動かした結果の読み替え。成功の値(`T`)か、書かれていないか分からないかの別。
+type Judged<T> =
+  | { readonly ok: true; readonly value: T }
+  | {
+      readonly ok: false;
+      readonly outcome: "rejected" | "rate_limited" | "unknown";
+    };
+
 /**
- * `gh api graphql` を1回動かした結果を、書いたコメントか、断られたか、分からないかに読み替える。
+ * `gh api graphql` を1回動かした結果を、成功の値か、断られたか、分からないかに読み替える。
  *
- * 書き込みは、結果が分からないときに、試し直すと二重に書く。そのため、確かに書かれていないと言えるものだけを `rejected` にする。
+ * 書き込みは、結果が分からないときに、試し直すと二重に書くことがある。そのため、確かに書かれていないと言えるものだけを `rejected` にする。
  * - 回数の上限(GraphQL の `RATE_LIMITED`、標準エラーの回数の上限の文、HTTP 429): `rate_limited`。書かれていないが、試す回数には数えない
  * - 起動できなかった、gh が認証を求めた(終了コード 4)、HTTP 401 と 4xx、送る前の接続の失敗: `rejected`
- * - 終了コード 1 で、本文が GraphQL の誤りを1つ以上持ち、書いたコメントを持たず、すべての誤りの種類が `REFUSING_TYPES` にある: `rejected`
+ * - 終了コード 1 で、本文が GraphQL の誤りを1つ以上持ち、成功の値を持たず、すべての誤りの種類が `REFUSING_TYPES` にある: `rejected`
  * - 同じで、1つでも別の種類(種類がない誤りを含む)がある: `unknown`。書かれたかもしれないため
- * - 終了コード 0 で、書いたコメントが読める: 成功
+ * - 終了コード 0 で、成功の値が読める: 成功
  * - 時間切れ、出力が大きすぎた、答えが読めない、HTTP の 5xx、ほかの失敗: `unknown`
  *
  * @param result gh を動かした結果。
- * @param schema 成功の答えの形。
+ * @param read 答えの本文から、成功の値を読む関数。読めなければ undefined。
  */
-function judgeWrite(
+function judgeMutation<T>(
   result: CappedCommandResult,
-  schema: typeof threadReplySchema | typeof addCommentSchema,
-): WriteAnswer {
+  read: (body: unknown) => T | undefined,
+): Judged<T> {
   if (result === "not_started") return { ok: false, outcome: "rejected" };
   if (result === "stopped" || result === "too_large") {
     return { ok: false, outcome: "unknown" };
   }
   const body = parseJson(result.stdout);
-  if (result.exitCode === EXIT_OK) return written(body, schema);
+  if (result.exitCode === EXIT_OK) {
+    const value = read(body);
+    return value === undefined
+      ? { ok: false, outcome: "unknown" }
+      : { ok: true, value };
+  }
   if (result.exitCode === EXIT_AUTH_REQUIRED) {
     return { ok: false, outcome: "rejected" };
   }
   if (result.exitCode !== EXIT_FAILED) return { ok: false, outcome: "unknown" };
   const errors = graphqlErrorsSchema.safeParse(body);
   if (errors.success) {
-    // 誤りと一緒に、書いたコメントが返ることはない。返っていれば、書かれているので、結果が分からないものとする。
-    if (written(body, schema).ok) return { ok: false, outcome: "unknown" };
+    // 誤りと一緒に、成功の値が返ることはない。返っていれば、書かれているので、結果が分からないものとする。
+    if (read(body) !== undefined) return { ok: false, outcome: "unknown" };
     const types = errors.data.errors.map((error) => error.type ?? "");
     if (types.includes(RATE_LIMITED_TYPE)) {
       return { ok: false, outcome: "rate_limited" };
@@ -151,6 +184,26 @@ function judgeWrite(
   return { ok: false, outcome: refused ? "rejected" : "unknown" };
 }
 
+// コメントを書いた結果を、`WriteAnswer` にする。
+function judgeWrite(
+  result: CappedCommandResult,
+  schema: typeof threadReplySchema | typeof addCommentSchema,
+): WriteAnswer {
+  const judged = judgeMutation(result, (body) => readWritten(body, schema));
+  return judged.ok
+    ? { ok: true, comment: judged.value }
+    : { ok: false, outcome: judged.outcome };
+}
+
+// Issue を閉じた結果を、`CloseAnswer` にする。
+function judgeClose(result: CappedCommandResult): CloseAnswer {
+  const judged = judgeMutation(result, (body) => {
+    const parsed = closeIssueSchema.safeParse(body);
+    return parsed.success ? true : undefined;
+  });
+  return judged.ok ? { ok: true } : { ok: false, outcome: judged.outcome };
+}
+
 // `gh api graphql` を1回動かして書く関数。宛先の ID と本文を確かめてから、gh を動かす。
 type Mutate = (
   query: string,
@@ -168,6 +221,30 @@ type GhWriteOptions = {
   readonly log: (message: string) => void;
 };
 
+// GraphQL の変更を、標準入力に JSON で渡して、gh を1回動かす。本文は引数に載らない。
+async function runMutation(
+  options: GhWriteOptions,
+  query: string,
+  variables: Readonly<Record<string, string>>,
+): Promise<CappedCommandResult> {
+  const result = await runCommandResult(
+    [options.command, "api", "graphql", "--input", "-"],
+    {
+      cwd: tmpdir(),
+      env: ghQueryEnv(process.env),
+      timeoutMs: options.timeoutMs,
+      maxStdoutBytes: options.maxStdoutBytes,
+      stdin: JSON.stringify({ query, variables }),
+    },
+  );
+  if (result === "too_large") {
+    options.log(
+      `Stopped gh: the output of a GraphQL mutation was larger than ${options.maxStdoutBytes} bytes`,
+    );
+  }
+  return result;
+}
+
 function createMutate(options: GhWriteOptions): Mutate {
   return async (query, variables, destination, body, schema) => {
     if (
@@ -177,22 +254,27 @@ function createMutate(options: GhWriteOptions): Mutate {
     ) {
       return { ok: false, outcome: "rejected" };
     }
-    const result = await runCommandResult(
-      [options.command, "api", "graphql", "--input", "-"],
-      {
-        cwd: tmpdir(),
-        env: ghQueryEnv(process.env),
-        timeoutMs: options.timeoutMs,
-        maxStdoutBytes: options.maxStdoutBytes,
-        stdin: JSON.stringify({ query, variables }),
-      },
+    return judgeWrite(await runMutation(options, query, variables), schema);
+  };
+}
+
+/**
+ * Issue を閉じる関数を作る。理由は「完了」である。
+ *
+ * ID は、GitHub のノードの ID の形だけを通す。通らなければ、gh を動かさずに `rejected` を返す。
+ * 結果の読み替えは、コメントを書くときと同じである(`judgeMutation`)。
+ *
+ * @param options gh を動かす設定。`createGhReplies` と同じ値を渡す。
+ * @returns Issue の ID(GraphQL のノードの ID)を受け取り、結果を返す関数。
+ */
+export function createIssueCloser(
+  options: GhWriteOptions,
+): (issueId: string) => Promise<CloseAnswer> {
+  return async (issueId) => {
+    if (!NODE_ID.test(issueId)) return { ok: false, outcome: "rejected" };
+    return judgeClose(
+      await runMutation(options, CLOSE_ISSUE_MUTATION, { issue: issueId }),
     );
-    if (result === "too_large") {
-      options.log(
-        `Stopped gh: the output of a GraphQL mutation was larger than ${options.maxStdoutBytes} bytes`,
-      );
-    }
-    return judgeWrite(result, schema);
   };
 }
 

@@ -14,6 +14,7 @@ import { z } from "zod";
 import type { WriteAnswer } from "@/server/application/ports/github-replies";
 import {
   ADD_COMMENT_MUTATION,
+  CLOSE_ISSUE_MUTATION,
   createGhReplies,
   REPLY_TO_THREAD_MUTATION,
 } from "@/server/infrastructure/gh/gh-replies";
@@ -140,6 +141,14 @@ describe("the mutations", () => {
   test("comment on a pull request", () => {
     expect(ADD_COMMENT_MUTATION).toBe(
       "mutation($subject: ID!, $body: String!) { addComment(input: {subjectId: $subject, body: $body}) { commentEdge { node { id databaseId url } } } }",
+    );
+  });
+});
+
+describe("the mutation that closes an Issue", () => {
+  test("closes it as completed and asks only for the ID and the state", () => {
+    expect(CLOSE_ISSUE_MUTATION).toBe(
+      "mutation($issue: ID!) { closeIssue(input: {issueId: $issue, stateReason: COMPLETED}) { issue { id state } } }",
     );
   });
 });

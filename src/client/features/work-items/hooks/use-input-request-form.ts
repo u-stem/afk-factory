@@ -34,7 +34,7 @@ import { focusMainHeadingIfLost } from "@/client/lib/main-content";
  * 入力は、失敗しても消さない。今の状態では続けられなかったときと、項目がないときは、画面を読み直してから、エラーのトーストで知らせる。
  * 補足が決まりに合わなければ欄の下に、通信とサーバーの失敗はボタンの近くに出す。
  * 送る途中は、次の「続ける」も「変更不要で完了にする」も受け付けない。2つのボタンが、二重に送らないようにするため。
- * 「変更不要で完了にする」は、補足を送らない。補足の入力と下書きには触れない。
+ * 「変更不要で完了にする」は、補足を送らない。補足の入力と下書きには触れない。元の Issue も閉じるかの選びを、一緒に送る。
  * 成功したら、読み直しを待つ。項目が完了になり、カードは高さごと消える。トーストは出さない。
  * 押した「変更不要で完了にする」が消えるので、行き場を失ったフォーカスを、本文の見出しへ移す。
  * 読み直しの直後に1度調べ、カードが消え終わったときにも調べる(`InputRequestCard`)。消えていく間、カードは文書に残るため。
@@ -50,7 +50,7 @@ import { focusMainHeadingIfLost } from "@/client/lib/main-content";
  *   `submit` は補足を渡して続ける。
  *   `completing` は、変更不要で完了にする操作を送る途中か。`completePending` はそれが少し続いたか。
  *   `busy` は、どちらかの操作を送る途中か。2つのボタンを、押せない見た目にするのに使う。
- *   `complete` は変更不要で完了にする。
+ *   `complete` は変更不要で完了にする。引数は、元の Issue も閉じるか。
  */
 export function useInputRequestForm(
   itemId: string,
@@ -124,13 +124,13 @@ export function useInputRequestForm(
     }
   };
 
-  const complete = async () => {
+  const complete = async (closeIssue: boolean) => {
     if (saveState.isSaving() || completeState.isSaving()) return;
     completeState.startSaving();
     // 完了にできたときは、送っている表示を下ろさない。カードが消えるまで、押したボタンを回る印のままにする。
     let release = true;
     try {
-      const result = await completeNoChange(itemId, stop.id);
+      const result = await completeNoChange(itemId, stop.id, closeIssue);
       if (result.ok) {
         const reloaded = await router.invalidate().then(
           () => true,

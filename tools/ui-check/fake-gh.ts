@@ -16,9 +16,9 @@
  * 更新の時刻は、1回目と2回目の問い合わせで同じにする。2回目で違うと、サーバーは、間に編集されたものとして飛ばす。
  * コメントは、送ったレビューの行コメントと、会話のコメントだけを答える。
  * ファイルがない PR は、コメントのない PR として答える。PR のブランチの先頭は、`pr create` が覚えたブランチの名前で、origin から引く。
- * ファクトリーが GitHub に書く2つの変更(スレッドへの返信と、PR の会話へのコメント)は、標準入力の JSON(`api graphql --input -`)で受ける。
+ * ファクトリーが GitHub に書く変更(スレッドへの返信、会話へのコメント、Issue を閉じる)は、標準入力の JSON(`api graphql --input -`)で受ける。
  * GitHub には何も書かず、書くはずだった本文を、置き場の `posted.jsonl` に1行ずつ足す。コメントの ID と URL は、置き場の `posted-counter` から振る。
- * 変更の文は、サーバーの `gh-replies.ts` が持つ2つの文と、そのまま同じものだけを受ける。ほかの文は、書き込みなので受けない。
+ * 変更の文は、サーバーの `gh-replies.ts` が持つ3つの文と、そのまま同じものだけを受ける。ほかの文は、書き込みなので受けない。
  * 書き込みの宛先の PR は、スレッドの ID(`PRRT_<コメントの ID>`)か、PR の ID(`PR_<番号>`)から引く。リポジトリは、`pr create` が置き場の `pr-repo-<番号>` に覚える。
  * `repo create --private -- <name>` は、origin の置き場に、空の bare リポジトリ(`<owner>/<name>.git`、既定のブランチは `main`)を作る。
  * owner を省くと、ログインしているユーザーの下に作る。同じ名前があれば、GitHub と同じ文で断る。作ったリポジトリは、非公開で答える。
@@ -27,6 +27,7 @@
  * Issue のラベルは、問い合わせたラベルとし、ラベルを付けたのは、ログインしているユーザーで、ほかの人の編集も、タイトルの変更もない。
  * 置き場の Issue の `state` が `CLOSED` なら、ラベルを付けた Issue の一覧から外す。Issue の状態を読む問い合わせ(`gh-issues.ts` の `STATE_QUERY`)は、置き場の Issue から答える。置き場にない ID は、null で答える。
  * Issue へのコメント(宛先の ID が `I_` で始まる書き込み)は、置き場の `issue-comments.jsonl` に足す。PR への書き込みの `posted.jsonl` とは分ける。
+ * Issue を閉じる書き込みは、置き場の Issue の `state` を `CLOSED` に書き換え、`issue-closures.jsonl` に足す。
  * リポジトリのラベルは、置き場の `labels.jsonl` に、作ったものの `<owner>/<name>` と名前を1行ずつ持つ。なければ、ラベルのないリポジトリとして答える。
  * `label create --repo <owner>/<name> --color <色> --description <説明> -- <名前>` は、`labels.jsonl` に足す。同じ名前があれば、gh と同じ文で断る。
  * サーバーの `infrastructure/gh/` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように標準エラーに出して 2 で終わる。
@@ -45,6 +46,7 @@ import {
 } from "@/server/domain/issue-label";
 import {
   ADD_COMMENT_MUTATION,
+  CLOSE_ISSUE_MUTATION,
   REPLY_TO_THREAD_MUTATION,
 } from "@/server/infrastructure/gh/gh-replies";
 
@@ -189,7 +191,7 @@ const mutationRequestSchema = z.object({
   variables: z.record(z.string(), z.string()),
 });
 
-/** 偽の gh が受けた書き込み。宛先は、スレッドの ID か、PR の ID。 */
+/** 偽の gh が受けた書き込み。宛先は、スレッドの ID か、PR の ID か、閉じる Issue の ID。 */
 export type FakeMutation =
   | {
       readonly kind: "thread_reply";
@@ -200,13 +202,14 @@ export type FakeMutation =
       readonly kind: "add_comment";
       readonly subject: string;
       readonly body: string;
-    };
+    }
+  | { readonly kind: "close_issue"; readonly issue: string };
 
 /**
  * 標準入力の JSON を、書き込みとして読む。
  *
  * @param stdin 標準入力の中身。
- * @returns 書き込み。サーバーが書く2つの変更の文と同じものでなければ、undefined。本文か宛先がなくても undefined。
+ * @returns 書き込み。サーバーが書く3つの変更の文と同じものでなければ、undefined。コメントの本文か宛先がなくても undefined。
  */
 export function parseMutation(stdin: string): FakeMutation | undefined {
   let value: unknown;
@@ -218,7 +221,10 @@ export function parseMutation(stdin: string): FakeMutation | undefined {
   const parsed = mutationRequestSchema.safeParse(value);
   if (!parsed.success) return undefined;
   const { query, variables } = parsed.data;
-  const { body, thread, subject } = variables;
+  const { body, thread, subject, issue } = variables;
+  if (query === CLOSE_ISSUE_MUTATION && issue !== undefined) {
+    return { kind: "close_issue", issue };
+  }
   if (body === undefined || body === "") return undefined;
   if (query === REPLY_TO_THREAD_MUTATION && thread !== undefined) {
     return { kind: "thread_reply", thread, body };
@@ -242,6 +248,8 @@ export function mutationTarget(
   mutation: FakeMutation,
   owners: ReadonlyMap<number, readonly string[]>,
 ): number | undefined {
+  // Issue を閉じる書き込みは、PR を宛先にしない。
+  if (mutation.kind === "close_issue") return undefined;
   if (mutation.kind === "add_comment") {
     const matched = /^PR_(\d+)$/.exec(mutation.subject);
     return matched === null ? undefined : Number.parseInt(matched[1] ?? "", 10);
@@ -267,6 +275,11 @@ export function mutationAnswer(
   },
   databaseId: number,
 ): Answer {
+  if (mutation.kind === "close_issue") {
+    return json({
+      data: { closeIssue: { issue: { id: mutation.issue, state: "CLOSED" } } },
+    });
+  }
   const base = `https://github.com/${place.repository}/${place.issue === true ? "issues" : "pull"}/${place.number}`;
   if (mutation.kind === "thread_reply") {
     return json({
@@ -1689,6 +1702,7 @@ async function commentOwners(
 // ファクトリーの書き込みを受ける。GitHub には書かず、本文を置き場の `posted.jsonl` に足し、書いたコメントの ID と URL を答える。
 async function mutation(stateDir: string): Promise<Answer> {
   const parsed = parseMutation(await Bun.stdin.text());
+  if (parsed?.kind === "close_issue") return issueClose(stateDir, parsed);
   // 宛先が Issue のコメントは、Issue の ID(`I_`)で見分ける。PR の ID は `PR_<番号>` である。
   if (parsed?.kind === "add_comment" && parsed.subject.startsWith("I_")) {
     return issueComment(stateDir, parsed.subject, parsed.body);
@@ -1746,6 +1760,46 @@ async function readIssueEntries(
     }
   }
   return entries;
+}
+
+// Issue を閉じる書き込みを受ける。GitHub には書かず、置き場の Issue を `CLOSED` にし、閉じた Issue を `issue-closures.jsonl` に足す。
+// 閉じた Issue は、ラベルを付けた Issue の一覧から外れ、状態の問い合わせが `CLOSED` と答える。本物の GitHub と同じである。
+async function issueClose(
+  stateDir: string,
+  mutation: Extract<FakeMutation, { readonly kind: "close_issue" }>,
+): Promise<Answer> {
+  const hit = (await readIssueEntries(stateDir)).find(
+    (entry) => entry.id === mutation.issue,
+  );
+  const path =
+    hit === undefined ? undefined : issuesPath(stateDir, hit.repository);
+  const saved = path === undefined ? undefined : await readText(path);
+  if (hit === undefined || path === undefined || saved === undefined) {
+    return {
+      exitCode: 2,
+      stdout: "",
+      stderr: "fake gh: unsupported mutation\n",
+    };
+  }
+  const file = parseIssuesFile(saved);
+  await Bun.write(
+    path,
+    `${JSON.stringify({
+      issues: file.issues.map((issue) =>
+        issue.id === mutation.issue ? { ...issue, state: "CLOSED" } : issue,
+      ),
+    })}\n`,
+  );
+  const log = join(stateDir, "issue-closures.jsonl");
+  await Bun.write(
+    log,
+    `${(await readText(log)) ?? ""}${JSON.stringify({ repository: hit.repository, number: hit.number })}\n`,
+  );
+  return mutationAnswer(
+    mutation,
+    { repository: hit.repository, number: hit.number, issue: true },
+    0,
+  );
 }
 
 // Issue へのコメントを受ける。GitHub には書かず、本文を置き場の `issue-comments.jsonl` に足す。PR へのコメントの記録(`posted.jsonl`)とは分ける。

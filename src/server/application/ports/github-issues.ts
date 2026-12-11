@@ -42,10 +42,27 @@ export type LabelAnswer =
   | { readonly ok: false; readonly failure: GhFailure | "refused" };
 
 /**
- * GitHub の Issue を読み、ラベルを作り、コメントを書く。
+ * Issue を閉じた結果。
+ *
+ * - `rejected`: GitHub か gh が、確かに断った。何も変わっていない
+ * - `rate_limited`: GitHub の回数の上限に当たった。何も変わっていない。間を空けて試し直す
+ * - `unknown`: 閉じたか分からない。時間切れ、出力が大きすぎた、答えが読めない、GitHub の側の障害など
+ *
+ * 閉じる操作は、閉じている Issue に重ねても、何も変わらない。そのため、`unknown` も、呼ぶ側が試し直してよい。
+ */
+export type CloseAnswer =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly outcome: "rejected" | "rate_limited" | "unknown";
+    };
+
+/**
+ * GitHub の Issue を読み、ラベルを作り、コメントを書き、Issue を閉じる。
  *
  * 認証は外の道具(`gh`)に任せる。どの操作も例外は投げず、できなければ失敗の種類か結果を返す。
- * 書くのは、ラベルを作る操作と、コメントを書く操作だけである。Issue の本文とラベルは、変えない。
+ * 書くのは、ラベルを作る操作と、コメントを書く操作と、Issue を閉じる操作だけである。Issue の本文とラベルは、変えない。
+ * 閉じるのは、人が「元の Issue も閉じる」を選んだときだけである(`docs/factory/pipeline.md` の「変更不要で完了」)。
  */
 export interface GithubIssues {
   /**
@@ -100,4 +117,14 @@ export interface GithubIssues {
     readonly issueId: string;
     readonly body: string;
   }): Promise<WriteAnswer>;
+
+  /**
+   * Issue を閉じる。理由は「完了」(`COMPLETED`)である。
+   *
+   * 閉じている Issue に重ねても、何も変わらない。Issue のコメントも本文も、変えない。
+   * 結果の読み替えは、コメントを書く操作と同じである。ただし、閉じたか分からない(`unknown`)ときは、試し直してよい。
+   *
+   * @param issueId Issue の ID(GraphQL のノードの ID)。形が違えば、GitHub を呼ばずに `rejected` を返す。
+   */
+  closeIssue(issueId: string): Promise<CloseAnswer>;
 }

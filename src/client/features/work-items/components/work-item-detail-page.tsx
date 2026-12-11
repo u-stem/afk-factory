@@ -1152,6 +1152,7 @@ function WorkItemDetailView({
                 itemId={item.id}
                 status={item.status}
                 stop={item.inputRequest}
+                fromIssue={item.issue !== null}
               />
               {/* GitHub のコメントの受け取りの知らせ。止めた訳と戻し方、または回数の上限で待つ訳と再開の時刻を出す。 */}
               <IntakeNotice
