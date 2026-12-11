@@ -15,7 +15,7 @@ import { issueLabelFailureMessages } from "@/client/features/products/lib/produc
 import { useSavedTextField } from "@/client/hooks/use-saved-text-field";
 
 /**
- * プロダクトの設定の画面の「Issue のラベル」の節。接頭辞の欄と「保存」を置く。
+ * プロダクトの設定の画面の「Issue と PR のラベル」の節。接頭辞の欄と「保存」を置く。
  *
  * 欄と「保存」の形と振る舞いは、設定の画面(`/settings`)の接頭辞の欄にそろえる(`IssueLabelField`)。
  * 空のまま保存すると、ファクトリー全体のラベルに合わせる。説明の文でそのことを伝え、欄が空のときは、その接頭辞を、欄の薄い文字でも見せる。
@@ -44,7 +44,7 @@ export function IssueLabelSection({ product }: { product: ProductDetail }) {
         id={headingId}
         className="mb-1 text-[13px] font-semibold text-muted-foreground"
       >
-        Issue のラベル
+        Issue と PR のラベル
       </h2>
       <div className="border-t border-border pt-6">
         {/* 説明は、欄の説明として読み上げに結ぶ。空のときの決まりを、読み上げでも聞けるようにするため。 */}

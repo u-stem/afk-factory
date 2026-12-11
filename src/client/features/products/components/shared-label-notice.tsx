@@ -6,7 +6,7 @@ import { TextParts } from "@/client/components/text-parts";
 import { partsKey, type TextPart } from "@/client/lib/text-parts";
 
 /**
- * 設定の画面の「Issue のラベル」の節で、同じラベルを分け合うプロダクトがあることを、欄の下に知らせる。
+ * 設定の画面の「Issue と PR のラベル」の節で、同じラベルを分け合うプロダクトがあることを、欄の下に知らせる。
  *
  * 保存を止めない知らせである。注意は色で示さず、アイコンと文で伝える(docs/ui/principles.md の「色」)。
  * 出入りは、高さごと動かす(`BelowFieldReveal`)。画面を開いたときは、動かさない。

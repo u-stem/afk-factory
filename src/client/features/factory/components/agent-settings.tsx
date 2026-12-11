@@ -252,7 +252,7 @@ function NumberSettingRow<Field extends NumberSettingField>({
 }
 
 /**
- * 「Issue のラベル」の行。接頭辞の欄と「保存」を置く。
+ * 「Issue と PR のラベル」の行。接頭辞の欄と「保存」を置く。
  *
  * 欄の後ろに、固定の末尾を付けて見せる(`IssueLabelField`)。プロダクトが自分の接頭辞を決めていなければ、この接頭辞を使う。
  */
@@ -267,8 +267,8 @@ function IssueLabelRow({ prefix, suffix }: { prefix: string; suffix: string }) {
   return (
     <SettingRow
       labelId={rowTitleId}
-      title="Issue のラベル"
-      description="足す Issue に付けるラベルです。"
+      title="Issue と PR のラベル"
+      description="足す Issue と、レビューする PR に付けるラベルです。"
     >
       <IssueLabelField field={field} labelId={rowTitleId} suffix={suffix} />
     </SettingRow>
@@ -421,7 +421,7 @@ function AgentSettingsLoadFailed() {
 }
 
 /**
- * 設定の画面の「エージェント」のページの本文。1回の実行の上限、着手を控える使用率、PR の確認待ちの上限、Issue からの追加、Issue のラベル、PR のレビュー、スリープの防止、claude のログインの行を置く。
+ * 設定の画面の「エージェント」のページの本文。1回の実行の上限、着手を控える使用率、PR の確認待ちの上限、Issue からの追加、Issue と PR のラベル、PR のレビュー、スリープの防止、claude のログインの行を置く。
  *
  * 数の欄と Issue のラベルの欄は、行ごとに「保存」で保存する(`useSettingForm`、`useSavedTextField`)。スイッチ(Issue からの追加、PR のレビュー、スリープの防止)は、押したらすぐ保存する(`useFactorySwitch`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。

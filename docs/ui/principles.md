@@ -1208,7 +1208,9 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
 - 今の値を示し、直して保存する欄にも、ダイアログの外の入力欄の決まりを当てる
   - 例: 設定の画面の数の欄（[settings.md](./settings.md) の「エージェントの設定の欄」）
   - 例: プロダクトの設定の画面の名前の欄（[products.md](./products.md) の「名前」）
-  - 例: Issue のラベルの接頭辞の欄（[settings.md](./settings.md) の「「Issue のラベル」の行」と、[products.md](./products.md) の「Issue のラベル」）
+  - 例: ラベルの接頭辞の欄
+    - 定義: [settings.md](./settings.md) の「「Issue と PR のラベル」の行」
+    - 定義: [products.md](./products.md) の「Issue と PR のラベル」
   - 当てるのは、保存中の表示、変換中の Enter、エラーの出し方、欄に結べないエラーの置き場、失敗したときのフォーカスである
 - 「保存」は、欄の横に置く
 - 欄の Enter でも保存する

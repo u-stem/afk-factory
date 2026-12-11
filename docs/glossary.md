@@ -50,13 +50,13 @@
   - ひな形は、リポジトリの中身の見本であり、PR の本文には関わらない
 - 定義: [repositories.md](./guide/repositories.md) の「ひな形から作る」
 
-### Issue のラベル
+### Issue と PR のラベル
 
-- 意味: 作業項目として足す GitHub の Issue を見分けるラベル
+- 意味: 作業項目として足す GitHub の Issue と、レビューする PR を見分けるラベル
   - 名前は、接頭辞と、固定の末尾 `-agent` をつないだ形である
 - 違い: 「種別」は、作業項目の機能、不具合、改善などの分類である
   - 「種別」は、GitHub のラベルとは関わらない
-- 定義: [settings.md](./ui/settings.md) の「「Issue のラベル」の行」と、[products.md](./ui/products.md) の「Issue のラベル」
+- 定義: [settings.md](./ui/settings.md) の「「Issue と PR のラベル」の行」と、[products.md](./ui/products.md) の「Issue と PR のラベル」
 
 ### 接頭辞
 
@@ -65,7 +65,7 @@
   - 変えられるのは、接頭辞だけである
 - 違い: ファクトリー全体の接頭辞と、プロダクトの接頭辞がある
   - プロダクトが決めていなければ、ファクトリー全体の接頭辞を使う
-- 定義: [settings.md](./ui/settings.md) の「「Issue のラベル」の行」と、[products.md](./ui/products.md) の「Issue のラベル」
+- 定義: [settings.md](./ui/settings.md) の「「Issue と PR のラベル」の行」と、[products.md](./ui/products.md) の「Issue と PR のラベル」
 
 ### Issue からの追加
 
