@@ -807,9 +807,10 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
           trigger: row.trigger,
           followsHeadSha: sequence[index - 1]?.headSha ?? null,
           replyStreak: replyStreak(triggers),
+          // 行のコメントの ID は、読み戻し終えるまで書かれない。それまでは、数えられない。
           lineComments:
-            row.post === null
-              ? 0
+            row.post === null || !row.post.commentsRead
+              ? null
               : db
                   .select({ id: pullRequestReviewComments.githubNodeId })
                   .from(pullRequestReviewComments)

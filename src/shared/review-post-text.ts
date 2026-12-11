@@ -205,6 +205,7 @@ export function reviewReadsText(view: ReviewPostView): string | null {
  * 返信を受けた再レビューは、そのことと、前のレビューの版を伝える。
  * 投稿に行のコメントがあれば、自動の再レビューをあと何回行えるか(上限に達していれば、そのこと)と、返信が再レビューを始めるのは行のコメントの下だけであることを伝える。
  * 返信が再レビューを始めるのは、ファクトリーが書いた行のコメントの下の返信だけなので、行のコメントがない投稿には、回数を言わない。送った投稿に行のコメントがないときは、返信では始まらないことを伝える。
+ * 行のコメントの数が分からない間(`lineComments` が null)は、返信についての文を出さない。
  * 文は、ファクトリーが決める。返信の本文も、書いた人も含まない。
  *
  * @param view 実行の、投稿の状態。
@@ -228,6 +229,7 @@ export function rereviewFacts(view: ReviewPostView): readonly string[] | null {
 
 // 返信が再レビューを始める決まりの文。行のコメントがあるときだけ、回数を言う。
 function replyRule(view: ReviewPostView): readonly string[] {
+  if (view.lineComments === null) return [];
   if (view.lineComments > 0) {
     return [
       view.rereviewsLeft > 0

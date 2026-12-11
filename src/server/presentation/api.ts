@@ -757,7 +757,7 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
     followsHeadSha: view.followsHeadSha,
     rereviewsLeft: rereviewsLeft(view.replyStreak),
     rereviewLimit: REREVIEW_LIMIT,
-    // 投稿が書いた行のコメントの数。返信が再レビューを始めるのは行のコメントの下だけなので、画面と CLI が、回数を言うかを決める。
+    // 投稿が書いた行のコメントの数。読み戻すまでは null。返信が再レビューを始めるのは行のコメントの下だけなので、画面と CLI が、回数を言うかを決める。
     lineComments: view.lineComments,
     readsCheck: view.mode === "read_only" ? readsVerdict(view.reads) : null,
     readCount: view.reads.reads,

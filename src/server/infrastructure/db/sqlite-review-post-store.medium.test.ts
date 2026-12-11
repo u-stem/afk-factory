@@ -830,7 +830,7 @@ describe("listByWorkItem", () => {
             trigger: "label",
             followsHeadSha: null,
             replyStreak: 0,
-            lineComments: 0,
+            lineComments: null,
             reads: {
               started: 0,
               audited: 0,
@@ -1372,10 +1372,26 @@ describe("listByWorkItem and the line comments", () => {
     expect(store.listByWorkItem("item-1").get("run-1")?.lineComments).toBe(0);
   });
 
-  test("says no line comments for a review that has no post", () => {
+  test("does not know the line comments of a review that has no post", () => {
     addReview();
 
-    expect(store.listByWorkItem("item-1").get("run-1")?.lineComments).toBe(0);
+    expect(
+      store.listByWorkItem("item-1").get("run-1")?.lineComments,
+    ).toBeNull();
+  });
+
+  test("does not know the line comments before they are read back", () => {
+    addReview();
+    store.begin(target(), NOW);
+    store.complete(
+      "post-1",
+      { draft: false, reason: null, reviewId: 1, nodeId: "PRR_1", url: null },
+      NOW,
+    );
+
+    expect(
+      store.listByWorkItem("item-1").get("run-1")?.lineComments,
+    ).toBeNull();
   });
 });
 

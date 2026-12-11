@@ -425,6 +425,12 @@ describe("rereviewFacts", () => {
     );
   });
 
+  test("says nothing about replies while the line comments are not known", () => {
+    expect(
+      rereviewFacts(view({}, { trigger: "reply", lineComments: null })),
+    ).toEqual(["指摘への返信を受けて、自動でもう一度レビューしました。"]);
+  });
+
   test("says nothing about the line comments of a post that was not sent yet", () => {
     expect(
       rereviewFacts(
