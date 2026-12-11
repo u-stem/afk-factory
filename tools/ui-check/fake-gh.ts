@@ -1169,6 +1169,7 @@ export function pullRequestsAnswer(
               number: pull.number,
               url: `https://github.com/${hit.fullName}/pull/${pull.number}`,
               state: "OPEN",
+              headRefOid: pull.headSha,
               labels: { nodes: [{ name: label }] },
               timelineItems: {
                 nodes: [

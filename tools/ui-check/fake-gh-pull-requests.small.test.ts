@@ -6,9 +6,11 @@ import {
   isPullRequestsQuery,
   isPullRequestStatesQuery,
   parsePullRequestsFile,
+  pullRequestsAnswer,
   pullRequestSnapshotAnswer,
   pullRequestsPath,
   pullRequestStatesAnswer,
+  SAFE_CI,
   VIEWER_USER_ID,
 } from "./fake-gh";
 
@@ -63,6 +65,43 @@ describe("pullRequestStatesAnswer", () => {
       { __typename: "PullRequest", id: "PR_1", state: "OPEN" },
       null,
     ]);
+  });
+});
+
+describe("pullRequestsAnswer", () => {
+  test("answers the head of each labeled pull request", () => {
+    const answer = pullRequestsAnswer(
+      {
+        kind: "graphql",
+        query: "",
+        variables: { owner: "acme", name: "store-web", label: "afk-agent" },
+      },
+      [
+        {
+          fullName: "acme/store-web",
+          viewerPermission: "ADMIN",
+          isArchived: false,
+          isPrivate: true,
+          ci: SAFE_CI,
+        },
+      ],
+      {
+        pullRequests: [
+          {
+            id: "PR_1",
+            number: 71,
+            labeledAt: "2026-12-02T09:00:00.000Z",
+            headSha: "a".repeat(40),
+          },
+        ],
+      },
+      true,
+    );
+
+    expect(
+      JSON.parse(answer.stdout).data.repository.pullRequests.nodes[0]
+        .headRefOid,
+    ).toBe("a".repeat(40));
   });
 });
 
