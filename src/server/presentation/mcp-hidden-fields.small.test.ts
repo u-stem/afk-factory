@@ -218,8 +218,10 @@ const CASES: readonly Case[] = [
         "The link to the pull request that the review item came from, for the screen and afkctl; the caller reads source to tell that an item came from a pull request.",
       cancelReason:
         "Why the factory canceled the item, for the screen and afkctl; the caller reads the status of the item.",
+      rereviewPending:
+        "Which re-review a waiting review item waits for, for the screen and afkctl; the caller reads the status of the item.",
       doneReason:
-        "Why the item was completed without a change, for the screen and afkctl; the MCP entry has no complete operation (docs/development/entries.md).",
+        "Why the item was completed (without a change, or because its pull request ended), for the screen and afkctl; the caller reads the status of the item, and the MCP entry has no complete operation (docs/development/entries.md).",
       issueClose:
         "What happens to the Issue of an item that was completed without a change, for the screen and afkctl; the MCP entry has no complete operation (docs/development/entries.md).",
     },
