@@ -1,3 +1,7 @@
+import {
+  type ClosingDeps,
+  readCommitClosingReferences,
+} from "@/server/application/commit-closing-references";
 import { readCiLinks } from "@/server/application/held-ci-files";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { Run } from "@/server/application/ports/run-repository";
@@ -16,14 +20,19 @@ import { toSingleLine } from "@/server/domain/untrusted-text";
 
 type TreeDiff = Awaited<ReturnType<GitWorkspace["treeDiff"]>>;
 
-/** 事実を集めるのに使う git と、設定の文面を読む関数。 */
+/** 事実を集めるのに使う git と、設定の文面を読む関数と、元の Issue を読む保存先。 */
 type FactsDeps = {
   readonly git: Pick<
     GitWorkspace,
-    "branchHead" | "treeDiff" | "changedPaths" | "readFile" | "listSymlinks"
+    | "branchHead"
+    | "treeDiff"
+    | "changedPaths"
+    | "readFile"
+    | "listSymlinks"
+    | "commitsBetween"
   >;
   readonly parseRepoConfig: RunWorkItemDeps["parseRepoConfig"];
-};
+} & Pick<ClosingDeps, "issues" | "products">;
 
 // 読めなかった欄は、止まりを妨げずに null にする。git の失敗は、止まった理由ではないため。
 async function tryRead<T>(read: () => Promise<T>): Promise<T | null> {
@@ -61,7 +70,9 @@ function changesOf(diff: TreeDiff): NonNullable<InputRequestFacts["changes"]> {
 async function flagsOf(
   deps: FactsDeps,
   run: Run,
+  productId: string | null,
   base: string,
+  head: string,
   diff: TreeDiff,
 ): Promise<InputRequestFacts["reviewFlags"]> {
   return tryRead(async () => {
@@ -74,6 +85,7 @@ async function flagsOf(
       diff,
       config.config.protectedPaths,
       ciFilePaths(diff, links),
+      await readCommitClosingReferences(deps, run, productId, base, head),
     );
     return flags.map((flag) => ({
       reason: flag.reason,
@@ -88,12 +100,13 @@ async function flagsOf(
  * エージェントの言い分は集めない。数えた値と、git が答えた値だけを持つ。
  * 数と印は、コミットした差分(着手のコミットからブランチの先頭まで)から作る。コミットしていない変更は、パスだけを別の欄に持つ。
  * 読めなかった欄は null にして、残りは集める。git が投げても、止まりを作れるようにするため。
- * 人の確認が要る変更の印は、着手のコミットの設定の `protectedPaths` と、CI のファイルから決める(公開のときと同じ決め方)。
+ * 人の確認が要る変更の印は、着手のコミットの設定の `protectedPaths` と、CI のファイルと、コミットのメッセージの閉じる語から決める(公開のときと同じ決め方)。
  *
- * @param deps git と、設定の文面を読む関数。
+ * @param deps git と、設定の文面を読む関数と、元の Issue を読む保存先。
  * @param run 止まったときの実行の行。段階、直した回数、動いた時間、費用、通らなかった検証の名前を読む。
  * @param workspace 作業のフォルダと、範囲の起点(着手のコミット)。
  * @param kind 止まった理由。通らなかった検証の名前は、検証が通らなかったときだけ残す。
+ * @param productId 作業項目が今使うプロダクトの ID。決まっていなければ null。元の Issue を、PR を作るリポジトリの Issue と見分けるために使う。
  * @returns 事実。
  */
 export async function gatherFacts(
@@ -101,6 +114,7 @@ export async function gatherFacts(
   run: Run,
   workspace: NonNullable<Workspace>,
   kind: FailureKind,
+  productId: string | null,
 ): Promise<InputRequestFacts> {
   const { git } = deps;
   const headSha =
@@ -128,6 +142,8 @@ export async function gatherFacts(
         ? null
         : limitedPaths(uncommittedPaths),
     reviewFlags:
-      diff === null ? null : await flagsOf(deps, run, workspace.base, diff),
+      diff === null || headSha === null
+        ? null
+        : await flagsOf(deps, run, productId, workspace.base, headSha, diff),
   };
 }

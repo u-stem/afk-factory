@@ -1063,6 +1063,33 @@ describe("a revision run", () => {
       expect(world.rewritten[0]?.body).toContain("`CLAUDE.md`");
     });
 
+    test("flags the references that the commit messages of the whole pull request close", async () => {
+      const world = setUp({
+        commits: [
+          [
+            {
+              sha: NEW_COMMIT,
+              message: `fix: rename the helper\n\nCloses acme/api#3\n\n${TRAILER}`,
+            },
+          ],
+        ],
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "コミットのメッセージに閉じる語があり、マージすると Issue が閉じる: `acme/api#3`",
+      );
+    });
+
+    test("reads the commit messages of the whole pull request from the base of the pull request", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.sinceBase.at(-1)).toEqual([START, NEW_COMMIT]);
+    });
+
     test("writes the cost and the time of the run itself, with the call for the replies", async () => {
       const world = setUp();
 

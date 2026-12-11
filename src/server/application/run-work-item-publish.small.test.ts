@@ -53,6 +53,10 @@ type Options = {
   readonly repositoryId?: string;
   /** エージェントが書いた、PR の本文。省くと、`TEXT` の本文。 */
   readonly body?: string;
+  /** エージェントが書いた、PR の題。省くと、`TEXT` の題。 */
+  readonly title?: string;
+  /** 範囲のコミットのメッセージ。省くと、末尾の行だけのコミット1つ。 */
+  readonly messages?: readonly string[];
 };
 
 // 準備を終えた実行を、検証を通った後の PR の段階から流し、読んだものと書いたものを記録する。
@@ -60,7 +64,8 @@ function setUp(options: Options = {}) {
   const diffFrom: string[] = [];
   const scans: LeakScanInput[] = [];
   const symlinkReads: string[] = [];
-  const created: { body: string }[] = [];
+  const created: { title: string; body: string }[] = [];
+  const messageReads: { from: string; to: string }[] = [];
   const written: (readonly TreeChange[])[] = [];
   const base = fakeContext(NOW, {
     base: options.base ?? BASE,
@@ -76,7 +81,13 @@ function setUp(options: Options = {}) {
           return (options.links?.[sha] ?? []).map((path) => ({ path }));
         },
         currentBranch: async () => BRANCH,
-        commitsBetween: async () => [SIGNED],
+        commitsBetween: async (_fullName, from, to) => {
+          messageReads.push({ from, to });
+          return (options.messages ?? [SIGNED.message]).map((message) => ({
+            sha: HEAD,
+            message,
+          }));
+        },
         isClean: async () => true,
         branchHead: async () => HEAD,
       },
@@ -138,9 +149,20 @@ function setUp(options: Options = {}) {
   const run = () =>
     publish(context, VERIFIED, async (changes) => {
       written.push(changes);
-      return { ...TEXT, body: options.body ?? TEXT.body };
+      return {
+        title: options.title ?? TEXT.title,
+        body: options.body ?? TEXT.body,
+      };
     });
-  return { run, diffFrom, scans, symlinkReads, created, written };
+  return {
+    run,
+    diffFrom,
+    scans,
+    symlinkReads,
+    created,
+    written,
+    messageReads,
+  };
 }
 
 async function thrown(promise: Promise<unknown>): Promise<unknown> {
@@ -339,24 +361,35 @@ describe("the line that closes the Issue", () => {
     expect(world.created[0]?.body).not.toContain("Closes");
   });
 
-  test("is written once when the agent already wrote it", async () => {
+  test("is the only effective closing reference when the agent wrote the same words", async () => {
     const world = setUp({ issue: ISSUE, body: "Added search.\n\nCloses #27" });
 
     await world.run();
 
-    expect(
-      world.created[0]?.body
-        .split("\n")
-        .filter((line) => line === "Closes #27"),
-    ).toHaveLength(1);
+    expect(world.created[0]?.body).toStartWith(
+      "Added search.\n\nCloses `#27`\n\nCloses #27\n\n<details>",
+    );
   });
 
-  test("is not put when the agent wrote another closing word for the same Issue", async () => {
+  test("is the only effective closing reference when the agent wrote another closing word for the same Issue", async () => {
     const world = setUp({ issue: ISSUE, body: "Added search.\n\nfixes #27" });
 
     await world.run();
 
-    expect(world.created[0]?.body).not.toContain("Closes");
+    expect(world.created[0]?.body).toStartWith(
+      "Added search.\n\nfixes `#27`\n\nCloses #27\n\n<details>",
+    );
+  });
+
+  test("is put also when the closing words of the agent sit in a code block", async () => {
+    const world = setUp({
+      issue: ISSUE,
+      body: "```\nCloses #27\n```",
+    });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain("\n```\n\nCloses #27\n\n");
   });
 
   test("is put after the blocks that the agent left open are closed", async () => {
@@ -367,6 +400,128 @@ describe("the line that closes the Issue", () => {
     expect(world.created[0]?.body).toStartWith(
       "<!-- left open\n\n-->\n\nCloses #27\n\n<details>",
     );
+  });
+});
+
+describe("the closing words of the agent", () => {
+  test("are neutralised in the body of the pull request", async () => {
+    const world = setUp({
+      body: "Added search.\n\nFixes #12, closes acme/api#3",
+    });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toStartWith(
+      "Added search.\n\nFixes `#12`, closes `acme/api#3`\n\n<details>",
+    );
+  });
+
+  test("are neutralised in the title of the pull request", async () => {
+    const world = setUp({ title: "fix: login (closes #12)" });
+
+    await world.run();
+
+    expect(world.created[0]?.title).toBe("fix: login (closes `#12`)");
+  });
+
+  test("are neutralised for an Issue of another repository", async () => {
+    const world = setUp({
+      issue: {
+        id: "I_3",
+        repository: "acme/news",
+        repositoryId: "R_9",
+        number: 3,
+        url: "https://github.com/acme/news/issues/3",
+      },
+      body: "Closes acme/news#3",
+    });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toStartWith(
+      "Closes `acme/news#3`\n\n<details>",
+    );
+  });
+
+  test("leave a mention without a closing word as it was", async () => {
+    const world = setUp({
+      body: "Added search. See #12.",
+      title: "feat: search (#12)",
+    });
+
+    await world.run();
+
+    expect([
+      world.created[0]?.title,
+      world.created[0]?.body.split("\n")[0],
+    ]).toEqual(["feat: search (#12)", "Added search. See #12."]);
+  });
+});
+
+describe("the closing words of the commit messages", () => {
+  const ISSUE = {
+    id: "I_27",
+    repository: "acme/blog",
+    repositoryId: "R_1",
+    number: 27,
+    url: "https://github.com/acme/blog/issues/27",
+  };
+  const REASON =
+    "コミットのメッセージに閉じる語があり、マージすると Issue が閉じる";
+
+  test("are read from the start commit to the verified head", async () => {
+    const world = setUp();
+
+    await world.run();
+
+    expect(world.messageReads).toContainEqual({ from: START, to: HEAD });
+  });
+
+  test("are flagged in the record of the pull request", async () => {
+    const world = setUp({
+      messages: [`feat: add search\n\nFixes #12\n\n${TRAILER}`],
+    });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(`- ${REASON}: \`#12\``);
+  });
+
+  test("are flagged in the summary of the record", async () => {
+    const world = setUp({ messages: ["Closes acme/api#3"] });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(
+      "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>",
+    );
+  });
+
+  test("are not flagged when there are none", async () => {
+    const world = setUp();
+
+    await world.run();
+
+    expect(world.created[0]?.body).not.toContain(REASON);
+  });
+
+  test("are not flagged for the Issue that the factory closes", async () => {
+    const world = setUp({ issue: ISSUE, messages: ["Fixes #27"] });
+
+    await world.run();
+
+    expect(world.created[0]?.body).not.toContain(REASON);
+  });
+
+  test("are flagged for the Issue of another repository that the factory does not close", async () => {
+    const world = setUp({
+      issue: { ...ISSUE, repository: "acme/news", repositoryId: "R_9" },
+      messages: ["Fixes acme/news#27"],
+    });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(`\`acme/news#27\``);
   });
 });
 

@@ -1,3 +1,4 @@
+import { readCommitClosingReferences } from "@/server/application/commit-closing-references";
 import type { MergeForResolution } from "@/server/application/ports/git-workspace";
 import type {
   Run,
@@ -687,10 +688,20 @@ async function publishRevision(
   await ensureVerifiedBranch(context, verified);
   // 衝突の解消の実行は、承認と確かめがすべて済んだ今、検証した木で、きれいなマージのコミットを作る。push するのは、そのコミットだけである。
   const toPush = await commitToPush(context, verified.head);
+  // コミットのメッセージの閉じる語は、PR ぜんたい(PR の基点から検証した HEAD まで)から読む。マージの後に閉じるのは、このコミットだけではないため。
+  const closingReferences = await readCommitClosingReferences(
+    deps,
+    run,
+    context.item.effectiveProductId,
+    context.configSha,
+    verified.head,
+  );
+  context.stop.check();
   const flags = reviewFlags(
     changes,
     verified.config.protectedPaths,
     ciFilePaths(changes, links),
+    closingReferences,
   );
   // ここから作業項目を確認待ちへ戻すまでは、一時停止と中止を受けない。push した後に、実行を止めないため。
   context.stop.enterCritical();

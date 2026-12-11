@@ -85,6 +85,10 @@ type Options = {
   readonly uncommitted?: readonly string[] | undefined | "throws";
   readonly config?: RepoConfigRead | "throws";
   readonly symlinks?: readonly { path: string }[] | "throws";
+  /** 範囲のコミットのメッセージ。 */
+  readonly messages?: readonly string[] | "throws";
+  /** 作業項目の元の Issue の番号。同じリポジトリに登録した行がある。 */
+  readonly issueNumber?: number;
 };
 
 function setUp(options: Options = {}) {
@@ -101,7 +105,12 @@ function setUp(options: Options = {}) {
   });
   const git: Pick<
     GitWorkspace,
-    "branchHead" | "treeDiff" | "changedPaths" | "readFile" | "listSymlinks"
+    | "branchHead"
+    | "treeDiff"
+    | "changedPaths"
+    | "readFile"
+    | "listSymlinks"
+    | "commitsBetween"
   > = {
     branchHead: async (path, branch) => {
       calls.push(`branchHead ${path} ${branch}`);
@@ -130,6 +139,14 @@ function setUp(options: Options = {}) {
       if (options.symlinks === "throws") throw new Error("symlinks failed");
       return options.symlinks ?? [];
     },
+    commitsBetween: async (fullName, from, to) => {
+      calls.push(`commitsBetween ${fullName} ${from} ${to}`);
+      if (options.messages === "throws") throw new Error("log failed");
+      return (options.messages ?? []).map((message, index) => ({
+        sha: String(index).repeat(40),
+        message,
+      }));
+    },
   };
   const gather = (
     run: Run = RUN,
@@ -138,6 +155,27 @@ function setUp(options: Options = {}) {
     gatherFacts(
       {
         git,
+        issues: {
+          findByWorkItem: () =>
+            options.issueNumber === undefined
+              ? undefined
+              : {
+                  id: "I_1",
+                  repository: "acme/blog",
+                  repositoryId: "R_1",
+                  number: options.issueNumber,
+                  url: "https://github.com/acme/blog/issues/1",
+                },
+        },
+        products: {
+          findRepository: () => ({
+            id: "repo-1",
+            productId: "product-1",
+            fullName: "acme/blog",
+            githubId: "R_1",
+            lastCheck: null,
+          }),
+        },
         parseRepoConfig: (text) =>
           text === "config"
             ? options.config === undefined || options.config === "throws"
@@ -148,6 +186,7 @@ function setUp(options: Options = {}) {
       run,
       { worktree: WORKTREE, base: BASE },
       kind,
+      "product-1",
     );
   return { gather, calls };
 }
@@ -380,5 +419,42 @@ describe("gatherFacts", () => {
     expect((await gather()).reviewFlags?.[0]?.paths.length).toBe(
       INPUT_REQUEST_LIMITS.paths,
     );
+  });
+
+  test("reads the messages of the commits from the commit that the run started from to the head", async () => {
+    const { gather, calls } = setUp();
+
+    await gather();
+
+    expect(calls).toContain(`commitsBetween acme/blog ${BASE} ${HEAD}`);
+  });
+
+  test("flags the references that the messages close", async () => {
+    const { gather } = setUp({
+      messages: ["fix: a thing\n\nFixes #12", "Closes acme/api#3"],
+    });
+
+    expect((await gather()).reviewFlags).toEqual([
+      {
+        reason:
+          "コミットのメッセージに閉じる語があり、マージすると Issue が閉じる",
+        paths: ["#12", "acme/api#3"],
+      },
+    ]);
+  });
+
+  test("does not flag the Issue that the factory closes", async () => {
+    const { gather } = setUp({
+      messages: ["Fixes #12"],
+      issueNumber: 12,
+    });
+
+    expect((await gather()).reviewFlags).toEqual([]);
+  });
+
+  test("gives no flags when the messages cannot be read", async () => {
+    const { gather } = setUp({ messages: "throws" });
+
+    expect((await gather()).reviewFlags).toBeNull();
   });
 });
