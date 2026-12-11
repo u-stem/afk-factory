@@ -85,7 +85,11 @@ import {
   type ProductIssueLabelFieldError,
 } from "@/server/domain/issue-label";
 import type { ProductFieldError } from "@/server/domain/product";
-import { readsVerdict } from "@/server/domain/pull-request-review";
+import {
+  readsVerdict,
+  REREVIEW_LIMIT,
+  rereviewsLeft,
+} from "@/server/domain/pull-request-review";
 import type {
   ExtensionFieldError,
   RepositoryFieldError,
@@ -746,6 +750,11 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
   const { post } = view;
   return {
     enabled: view.enabled,
+    // 実行を始めたきっかけと、1つ前のレビューの版と、自動の再レビューをあと何回行えるか。画面と CLI が、再レビューの始まり方を伝える。
+    trigger: view.trigger,
+    followsHeadSha: view.followsHeadSha,
+    rereviewsLeft: rereviewsLeft(view.replyStreak),
+    rereviewLimit: REREVIEW_LIMIT,
     readsCheck: view.mode === "read_only" ? readsVerdict(view.reads) : null,
     readCount: view.reads.reads,
     post:

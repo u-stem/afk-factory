@@ -4368,11 +4368,26 @@ describe("GET /api/work-items/:id/runs", () => {
       unknown: 0,
     };
 
+    // 再レビューの始まり方を持たない呼び出しは、最初のレビューとして扱う。
     async function reviewPostOf(
-      reviewPost: ListedRun["reviewPost"],
+      reviewPost: Omit<
+        NonNullable<ListedRun["reviewPost"]>,
+        "trigger" | "followsHeadSha" | "replyStreak"
+      > &
+        Partial<NonNullable<ListedRun["reviewPost"]>>,
     ): Promise<unknown> {
       const useCases = fakeUseCases({
-        listRuns: () => [{ ...LISTED_RUN, reviewPost }],
+        listRuns: () => [
+          {
+            ...LISTED_RUN,
+            reviewPost: {
+              trigger: "label",
+              followsHeadSha: null,
+              replyStreak: 0,
+              ...reviewPost,
+            },
+          },
+        ],
       });
       const result = await send(useCases, `/api/work-items/${ID}/runs`);
       return result.body;
@@ -4421,6 +4436,48 @@ describe("GET /api/work-items/:id/runs", () => {
             },
           },
         ],
+      });
+    });
+
+    test("returns how the review started, which review it follows and how many automatic re-reviews are left", async () => {
+      const body = await reviewPostOf({
+        post: POST,
+        mode: "read_only",
+        reads: READS,
+        enabled: true,
+        draftUnwatched: false,
+        trigger: "reply",
+        followsHeadSha: "c".repeat(40),
+        replyStreak: 2,
+      });
+
+      expect(body).toMatchObject({
+        items: [
+          {
+            reviewPost: {
+              trigger: "reply",
+              followsHeadSha: "c".repeat(40),
+              rereviewsLeft: 1,
+              rereviewLimit: 3,
+            },
+          },
+        ],
+      });
+    });
+
+    test("says that no automatic re-review is left when the streak reached the limit", async () => {
+      const body = await reviewPostOf({
+        post: POST,
+        mode: "read_only",
+        reads: READS,
+        enabled: true,
+        draftUnwatched: false,
+        trigger: "reply",
+        replyStreak: 3,
+      });
+
+      expect(body).toMatchObject({
+        items: [{ reviewPost: { rereviewsLeft: 0 } }],
       });
     });
 

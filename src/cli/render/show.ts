@@ -20,8 +20,10 @@ import {
   WITHDRAW_GITHUB_NOTE,
 } from "@/shared/request-entry-text";
 import {
+  rereviewFacts,
   REVIEW_POST_LABEL,
   REVIEW_READS_LABEL,
+  REVIEW_RERUN_LABEL,
   reviewPostFacts,
   reviewReadsText,
 } from "@/shared/review-post-text";
@@ -646,7 +648,7 @@ function reviewLines(
 }
 
 /**
- * 投稿の状態と、読んだ場所の行。画面の「投稿」と「読んだ場所」と同じ言葉である。
+ * 再レビューの始まり方と、投稿の状態と、読んだ場所の行。画面の「再レビュー」と「投稿」と「読んだ場所」と同じ言葉である。
  *
  * ファクトリーが決めた文だけなので、結果を出さない出力にも、添える。
  * 書いたレビューのリンクがあれば、最後に出す。
@@ -656,7 +658,14 @@ function postLines(post: Safe<Run>["reviewPost"], env: RenderEnv): string[] {
   const { style } = env;
   const facts = reviewPostFacts(post);
   const reads = reviewReadsText(post);
+  const rerun = rereviewFacts(post);
   return [
+    ...(rerun === null
+      ? []
+      : rerun.map(
+          (line, index) =>
+            `  ${style.dim(index === 0 ? `${REVIEW_RERUN_LABEL}: ${line}` : `  ${line}`)}`,
+        )),
     ...facts.lines.map(
       (line, index) =>
         `  ${style.dim(index === 0 ? `${REVIEW_POST_LABEL}: ${line}` : `  ${line}`)}`,

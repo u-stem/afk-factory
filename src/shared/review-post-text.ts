@@ -1,4 +1,5 @@
 import type { Run } from "@/shared/api-types";
+import { shortSha } from "@/shared/review-report-text";
 
 /** レビューの実行の、GitHub への投稿の状態。API の実行の `reviewPost` である。 */
 export type ReviewPostView = NonNullable<Run["reviewPost"]>;
@@ -7,6 +8,9 @@ type ReviewPostRecord = NonNullable<ReviewPostView["post"]>;
 
 /** 結果の事実の欄で、GitHub への投稿の行の名前。 */
 export const REVIEW_POST_LABEL = "投稿";
+
+/** 結果の事実の欄で、再レビューの行の名前。 */
+export const REVIEW_RERUN_LABEL = "再レビュー";
 
 /** 結果の事実の欄で、エージェントが読んだ場所の行の名前。 */
 export const REVIEW_READS_LABEL = "読んだ場所";
@@ -191,4 +195,33 @@ export function reviewReadsText(view: ReviewPostView): string | null {
         ? "作業のフォルダの外は読んでいません。ファイルは読まずに、差分などだけで書きました。"
         : `作業のフォルダの中だけです。読み出しは ${view.readCount} 回でした。`;
   }
+}
+
+/**
+ * 再レビューの始まり方を、画面と `afkctl show` が同じ言葉で出す、文の並びにする。
+ *
+ * 最初のレビュー(`label`)は、再レビューではないので、null を返す。
+ * ラベルの付け直しを受けた再レビューは、そのことと、前のレビューの版を伝える。
+ * 返信を受けた再レビューは、そのことと、前のレビューの版と、自動の再レビューをあと何回行えるか(上限に達していれば、そのこと)を伝える。
+ * 文は、ファクトリーが決める。返信の本文も、書いた人も含まない。
+ *
+ * @param view 実行の、投稿の状態。
+ * @returns 文の並び。再レビューでなければ null。
+ */
+export function rereviewFacts(view: ReviewPostView): readonly string[] | null {
+  if (view.trigger === "label") return null;
+  const follows =
+    view.followsHeadSha === null
+      ? []
+      : [`前のレビューの版は ${shortSha(view.followsHeadSha)} です。`];
+  if (view.trigger === "relabel") {
+    return ["ラベルの付け直しを受けて、もう一度レビューしました。", ...follows];
+  }
+  return [
+    "指摘への返信を受けて、自動でもう一度レビューしました。",
+    ...follows,
+    view.rereviewsLeft > 0
+      ? `自動の再レビューは、あと ${view.rereviewsLeft} 回までです。`
+      : `自動の再レビューは、上限の ${view.rereviewLimit} 回に達しました。ラベルを付け直すと、また自動で始まります。`,
+  ];
 }

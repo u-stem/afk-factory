@@ -7,8 +7,10 @@ import { sameReport } from "@/client/features/work-items/lib/investigation-resul
 import { cn } from "@/client/lib/utils";
 import type { ReviewReport } from "@/shared/api-types";
 import {
+  rereviewFacts,
   REVIEW_POST_LABEL,
   REVIEW_READS_LABEL,
+  REVIEW_RERUN_LABEL,
   reviewPostFacts,
   type ReviewPostView,
   reviewReadsText,
@@ -75,7 +77,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
  * 動かさなかった理由は、エージェントが書いた文を含むので、事実の行には混ぜず、引用として別の行に出す。
  * 色では分けない。指摘の重さは、文字で伝える。
  *
- * - 事実の欄: コードを動かしたか、動かさなかった理由(あれば、引用で)、レビューした版(先頭のコミット)、PR へのリンク
+ * - 事実の欄: コードを動かしたか、動かさなかった理由(あれば、引用で)、レビューした版(先頭のコミット)、再レビューなら始まり方、PR へのリンク
  * - 概要: エージェントが書いた総評。決まった形で書けなかった報告(`unstructured`)は、書いた平文がここに入る
  * - 指摘: 1件ごとに、場所(`path:line`)、重さ、題、本文。なければ「指摘はありません。」の1行
  * - 確かめていないこと: 項目がなければ、節ごと出さない
@@ -100,6 +102,7 @@ export const ReviewResultView = memo(
   }) {
     const post = reviewPost === null ? null : reviewPostFacts(reviewPost);
     const reads = reviewPost === null ? null : reviewReadsText(reviewPost);
+    const rerun = reviewPost === null ? null : rereviewFacts(reviewPost);
     return (
       <div className="text-[15px]/relaxed">
         <dl className="mb-12 space-y-1 text-[13px]/6">
@@ -117,6 +120,13 @@ export const ReviewResultView = memo(
               {shortSha(report.headSha)}
             </code>
           </Fact>
+          {rerun !== null && (
+            <Fact label={REVIEW_RERUN_LABEL}>
+              {rerun.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </Fact>
+          )}
           {post !== null && (
             <Fact label={REVIEW_POST_LABEL}>
               {post.lines.map((line) => (

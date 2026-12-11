@@ -42,6 +42,10 @@ const PULL_REQUEST = {
 
 const POSTED: ReviewPostView = {
   enabled: true,
+  trigger: "label",
+  followsHeadSha: null,
+  rereviewsLeft: 3,
+  rereviewLimit: 3,
   readsCheck: "confined",
   readCount: 4,
   post: {
@@ -231,6 +235,39 @@ describe("ReviewResultView", () => {
     expect(
       render(REPORT, PULL_REQUEST, { ...POSTED, enabled: false, post: null }),
     ).toContain("書いていません。「レビューの投稿」が切れています。");
+  });
+
+  test("says nothing of a re-review for the first review", () => {
+    expect(render(REPORT, PULL_REQUEST, POSTED)).not.toContain("再レビュー");
+  });
+
+  test("tells that a reply started the re-review, which review it follows and how many are left", () => {
+    const html = render(REPORT, PULL_REQUEST, {
+      ...POSTED,
+      trigger: "reply",
+      followsHeadSha: "0123456789abcdef0123456789abcdef01234567",
+      rereviewsLeft: 1,
+    }).replaceAll(/<[^>]*>/g, "");
+
+    expect(html).toContain(
+      "再レビュー指摘への返信を受けて、自動でもう一度レビューしました。前のレビューの版は 0123456 です。自動の再レビューは、あと 1 回までです。",
+    );
+  });
+
+  test("tells that the limit of the automatic re-reviews was reached", () => {
+    expect(
+      render(REPORT, PULL_REQUEST, {
+        ...POSTED,
+        trigger: "reply",
+        rereviewsLeft: 0,
+      }),
+    ).toContain("上限の 3 回に達しました");
+  });
+
+  test("tells that adding the label again started the re-review", () => {
+    expect(
+      render(REPORT, PULL_REQUEST, { ...POSTED, trigger: "relabel" }),
+    ).toContain("ラベルの付け直しを受けて、もう一度レビューしました。");
   });
 
   test("tells the places that were read of a read-only review", () => {
