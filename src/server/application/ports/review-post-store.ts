@@ -1,0 +1,252 @@
+import type {
+  ReviewMode,
+  ReviewReads,
+  ReviewReport,
+} from "@/server/domain/pull-request-review";
+import type {
+  ReviewPost,
+  ReviewPostReason,
+  ReviewStatusState,
+} from "@/server/domain/review-post";
+
+/** 投稿の候補になるレビュー1件。レビューの実行が成功で終わり、報告を持つ。 */
+export type PostableReview = {
+  readonly reviewId: string;
+  readonly runId: string;
+  readonly workItemId: string;
+  /** レビューした PR の ID(GraphQL のノードの ID)。書く先は、記録のこの値だけで決める。エージェントの文からは決めない。 */
+  readonly pullRequestId: string;
+  /** PR があるリポジトリの、GitHub が返した正式な表記(`owner/name`)。 */
+  readonly repository: string;
+  /** PR があるリポジトリの GitHub の ID(GraphQL のノードの ID)。 */
+  readonly repositoryId: string;
+  readonly number: number;
+  /** レビューした PR の先頭のコミット。 */
+  readonly headSha: string;
+  /** 準備のときに読んだ、ログインしているユーザーのログイン名。 */
+  readonly viewerLogin: string;
+  readonly mode: ReviewMode;
+  /** 読むだけの起動が、読んだ場所の確かめ。 */
+  readonly reads: ReviewReads;
+  readonly report: ReviewReport;
+  /** 実行が終わった時刻。 */
+  readonly finishedAt: Date;
+  /** 投稿の記録。まだ何も書いていなければ null。 */
+  readonly post: ReviewPost | null;
+  /** 投稿の記録の ID。まだ何も書いていなければ null。 */
+  readonly postId: string | null;
+};
+
+/** `begin` に渡す、書く対象。 */
+export type PostTarget = {
+  readonly reviewId: string;
+  /** 投稿の記録の ID。記録がなければ、この ID で足す。本文の印(`reviewMarker`)にも、同じ ID を使う。 */
+  readonly postId: string;
+};
+
+/**
+ * `begin` の答え。
+ *
+ * - `ok`: 書く権利を取った。`attempts` は、GitHub を呼ぶ回数(今の分を含む)
+ * - `taken`: 記録があって、試し直せない。何も書かなかった
+ * - `item_deleted`: 作業項目が消されている。何も書かなかった
+ * - `repository_unregistered`: リポジトリが、生きているプロダクトに登録されていない。何も書かなかった
+ */
+export type BeginResult =
+  | { readonly kind: "ok"; readonly attempts: number }
+  | {
+      readonly kind: "taken" | "item_deleted" | "repository_unregistered";
+    };
+
+/** `complete` に渡す、書けた結果。 */
+export type PostedReview = {
+  /** 送ったか、未送信の下書きか。 */
+  readonly draft: boolean;
+  /** 本文を外した理由か、行のコメントをやめた理由。ふつうに書けたなら null。 */
+  readonly reason: ReviewPostReason | null;
+  /** 書いたレビューの整数の ID。 */
+  readonly reviewId: number;
+  /** 書いたレビューの ID(GraphQL のノードの ID)。 */
+  readonly nodeId: string;
+  /** 記録に残してよい URL(`trustedReviewUrl`)。残せなければ null。 */
+  readonly url: string | null;
+};
+
+/** 行のコメントを読み戻す対象の投稿。 */
+export type UnreadComments = {
+  readonly postId: string;
+  readonly repository: string;
+  readonly number: number;
+  /** 書いたレビューの整数の ID。 */
+  readonly githubReviewId: number;
+};
+
+/**
+ * レビューの GitHub への投稿の記録の保存先。
+ *
+ * 投稿は、1回までにする。`begin` が、GitHub を呼ぶ前に、呼ぶ権利を1つのトランザクションで取る。
+ * 呼んだ結果が分からないものは、`posting` のまま残るか、`fail` で分からなかったと書く。どちらも、確かめずには、`begin` が許さない。
+ * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。ただし、候補の読み出し(`listPostable`)は、その行のレビューだけを外す。
+ */
+export interface ReviewPostStore {
+  /**
+   * 投稿が入った時刻を返す。まだなければ、`now` を書いて返す。
+   *
+   * この時刻より前に終わったレビューは、投稿しない。
+   *
+   * @param now 今の時刻。
+   */
+  enabledAt(now: Date): Date;
+
+  /** 投稿が切れていることを書く。入った時刻を忘れる。次に入ったときの時刻が、新しい境になる。 */
+  disable(): void;
+
+  /**
+   * 投稿の候補のレビューを返す。
+   *
+   * 次をすべて満たすレビューだけを返す。
+   * - 実行が成功で終わり、報告を読み戻せる
+   * - その実行が、作業項目の最新の実行である。やり直した項目の、前のレビューは返さない
+   * - 作業項目が消されておらず、確認待ちか完了である
+   * - 投稿の記録がないか、まだ試せる状態である(待ち、呼ぶ前の失敗、結果が分からないもの)
+   *
+   * 並びは、実行が終わった古い順にする。
+   * 行に正しくない値(知らない状態、知らない理由)があれば、そのレビューだけを外す。ほかのレビューは、返す。
+   *
+   * @param onInvalid 正しくない行のために外したレビューの ID を受け取る関数。
+   */
+  listPostable(
+    onInvalid: (reviewId: string) => void,
+  ): readonly PostableReview[];
+
+  /**
+   * 投稿を始める印を書き、GitHub を呼ぶ権利を取る。
+   *
+   * 確かめと書き込みは、1つのトランザクションで行う。
+   * - 作業項目が消えていれば、何も書かない
+   * - リポジトリが、生きているプロダクトに登録されていなければ、何も書かない
+   * - 記録がなければ、`posting` の行を足す。呼ぶ回数は 1
+   * - 待っている記録と、確かに書かれていない(`rejected`、`rate_limited`)記録を、試し直してよいとき(`canTryReviewPost`)は、`posting` に戻し、回数を 1 足す
+   * - 結果が分からない記録は、`confirmedAbsent` が真のときだけ、`posting` に戻す。回数を 1 足す
+   * - それ以外は、何も書かない
+   *
+   * @param target 書く対象。
+   * @param at 今の時刻。
+   * @param confirmedAbsent 結果が分からない投稿を、GitHub を読んで、書かれていないと確かめたか。
+   */
+  begin(target: PostTarget, at: Date, confirmedAbsent: boolean): BeginResult;
+
+  /**
+   * GitHub を呼ばずに決めた結果を書く。止めたか、投稿しなかったか、未送信のレビューが片づくのを待っている。
+   *
+   * 記録がないか、待っているか、確かに書かれていない記録のときだけ書く。結果が分からない記録は、書き換えない。
+   * 待つときは、回数を変えない。
+   *
+   * @param target 書く対象。
+   * @param result 状態と理由。待つときは、理由を持たない。
+   * @param at 今の時刻。
+   * @returns 書けたら true。
+   */
+  settle(
+    target: PostTarget,
+    result:
+      | {
+          readonly state: "held" | "skipped";
+          readonly reason: ReviewPostReason;
+        }
+      | { readonly state: "waiting_pending_review"; readonly reason: null },
+    at: Date,
+  ): boolean;
+
+  /**
+   * 書いた呼び出しを、待つ状態に戻す。GitHub が、未送信のレビューが既にあると断ったときに使う。
+   *
+   * 回数は、1 戻す。何も書かれていないためである。
+   * `posting` の記録がなければ、例外を投げる。
+   *
+   * @param postId 投稿の記録の ID。
+   * @param at 今の時刻。
+   */
+  release(postId: string, at: Date): void;
+
+  /**
+   * 書けたことを書く。
+   *
+   * 記録の更新と、行のコメントの記録は、別の操作(`recordComments`)で書く。
+   * `posting` か、結果が分からない記録がなければ、例外を投げる。
+   *
+   * @param postId 投稿の記録の ID。
+   * @param posted 書いたレビュー。
+   * @param at 今の時刻。
+   */
+  complete(postId: string, posted: PostedReview, at: Date): void;
+
+  /**
+   * 書いたレビューの、行のコメントの ID を書く。書き終えたことも、同じトランザクションで書く。
+   *
+   * 修正依頼の受け取りが、これらのコメントと、その下の返信を、依頼にしないために読む(`factoryNodeIds`)。
+   *
+   * @param postId 投稿の記録の ID。
+   * @param nodeIds 行のコメントの ID(GraphQL のノードの ID)。
+   */
+  recordComments(postId: string, nodeIds: readonly string[]): void;
+
+  /**
+   * 行のコメントを、まだ読み戻していない投稿を返す。読み戻しに失敗した投稿を、次の回に読み直すために使う。
+   */
+  listUnreadComments(): readonly UnreadComments[];
+
+  /**
+   * 投稿できなかったことを書く。
+   *
+   * `rejected` は確かに断られたこと(何も書かれていない)。数回まで試し直す。
+   * `rate_limited` は、GitHub の回数の上限に当たったこと(何も書かれていない)。試す回数に数えず、上限なしで試し直す。
+   * `unknown_outcome` は、書かれたか分からないこと。次の回に、GitHub を読んで確かめる。
+   * `posting` の記録がなければ、例外を投げる。
+   *
+   * @param postId 投稿の記録の ID。
+   * @param reason 失敗の種類。
+   * @param at 今の時刻。
+   */
+  fail(
+    postId: string,
+    reason: "rejected" | "rate_limited" | "unknown_outcome",
+    at: Date,
+  ): void;
+
+  /**
+   * コミットステータスの結果を書く。
+   *
+   * @param postId 投稿の記録の ID。
+   * @param status 結果。
+   */
+  recordStatus(postId: string, status: ReviewStatusState): void;
+
+  /**
+   * `before` より前に始めた、結果を書いていない投稿(`posting`)を、結果が分からないものにする。
+   *
+   * サーバーが、GitHub を呼んだ後、結果を書く前に止まったときの行である。
+   *
+   * @param beforeMs この時刻(UTC のミリ秒)より前に書いた行を対象にする。
+   * @param at 今の時刻。
+   * @returns 書き換えた行の数。
+   */
+  abandonStale(beforeMs: number, at: Date): number;
+
+  /**
+   * 作業項目の、最新のレビューの投稿の記録を返す。画面と CLI が、投稿の状態を出すために使う。
+   *
+   * @param workItemId 作業項目の ID。
+   * @returns 記録。レビューがないか、記録がなければ null。
+   */
+  findByWorkItem(workItemId: string): ReviewPost | null;
+
+  /**
+   * この PR に、ファクトリーが書いたレビューと行のコメントの ID を返す。
+   *
+   * 修正依頼の受け取りが、ファクトリー自身のレビューと、その下の返信を、依頼にしないために使う。
+   *
+   * @param pullRequestId PR の ID(GraphQL のノードの ID)。
+   */
+  factoryNodeIds(pullRequestId: string): ReadonlySet<string>;
+}

@@ -741,19 +741,23 @@
 
 ### pull_request_reviews
 
-| 列               | 型      | 意味                                                                                |
-| ---------------- | ------- | ----------------------------------------------------------------------------------- |
-| `id`             | text    | 主キー。NOT NULL                                                                    |
-| `github_node_id` | text    | レビューした PR の ID。NOT NULL。`github_pull_requests.github_node_id` への外部キー |
-| `run_id`         | text    | レビューした実行。NOT NULL。`runs.id` への外部キー。一意                            |
-| `head_sha`       | text    | レビューした PR の先頭のコミット。NOT NULL                                          |
-| `viewer_login`   | text    | 準備のときに読んだ、ログインしているユーザーの GitHub のログイン名。NOT NULL        |
-| `config_sha`     | text    | 指示と拡張と `setup` を読んだ、既定のブランチの先頭のコミット。NOT NULL             |
-| `mode`           | text    | 方式。NOT NULL。値は `executing`、`read_only`                                       |
-| `trigger`        | text    | この実行のきっかけ。NOT NULL。今は `label` だけ                                     |
-| `executed`       | integer | コードを動かして確かめ始めたか。NOT NULL。0 か 1。既定値 0                          |
-| `stop_reason`    | text    | コードを動かすつもりだったが、動かさなかった理由。NULL なら、そのことがない         |
-| `created_at`     | integer | 足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                |
+| 列                 | 型      | 意味                                                                                |
+| ------------------ | ------- | ----------------------------------------------------------------------------------- |
+| `id`               | text    | 主キー。NOT NULL                                                                    |
+| `github_node_id`   | text    | レビューした PR の ID。NOT NULL。`github_pull_requests.github_node_id` への外部キー |
+| `run_id`           | text    | レビューした実行。NOT NULL。`runs.id` への外部キー。一意                            |
+| `head_sha`         | text    | レビューした PR の先頭のコミット。NOT NULL                                          |
+| `viewer_login`     | text    | 準備のときに読んだ、ログインしているユーザーの GitHub のログイン名。NOT NULL        |
+| `config_sha`       | text    | 指示と拡張と `setup` を読んだ、既定のブランチの先頭のコミット。NOT NULL             |
+| `mode`             | text    | 方式。NOT NULL。値は `executing`、`read_only`                                       |
+| `trigger`          | text    | この実行のきっかけ。NOT NULL。今は `label` だけ                                     |
+| `executed`         | integer | コードを動かして確かめ始めたか。NOT NULL。0 か 1。既定値 0                          |
+| `stop_reason`      | text    | コードを動かすつもりだったが、動かさなかった理由。NULL なら、そのことがない         |
+| `reads_started`    | integer | 読むだけの起動を始めた数。NOT NULL。既定値 0                                        |
+| `reads_audited`    | integer | そのうち、読んだ場所の確かめを受けた数。NOT NULL。既定値 0                          |
+| `reads_total`      | integer | 読む道具（Read、Grep、Glob）を呼んだ数の合計。NOT NULL。既定値 0                    |
+| `reads_unconfined` | integer | そのうち、作業のフォルダの外を読んだか、確かめられなかった数。NOT NULL。既定値 0    |
+| `created_at`       | integer | 足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                |
 
 - レビューの実行1回につき、1行を持つ
   - 足すのは、準備で PR の先頭を決めたときである
@@ -766,8 +770,73 @@
 - `executed` と `stop_reason` は、動かし始めるときと、動かさないと決めたときに書く
   - 一時停止から再開した実行が、報告に書く事実を、読み直すために持つ
   - 既定値 0 を持たせるのは、行の追加を準備に任せ、動かし始めるときだけ書き換えるため
+- `reads_started` から `reads_unconfined` までは、読むだけの起動が、作業のフォルダの外を読んでいないかの確かめを持つ
+  - 読む起動を始めるたびに `reads_started` を足し、確かめを受けるたびに `reads_audited` と、数を足す
+  - 起動の途中でサーバーが止まると、2つの数が合わなくなる
+  - 読んだ後の確かめで、読むことを防ぐものではない
+  - 作業のフォルダの中だけを読んだと言えるのは、次のすべてを満たすときである
+    - 起動を、1回以上始めている
+    - 始めた数と、確かめを受けた数が、同じである
+    - 外を読んだ数と、確かめられなかった数が、0 である
+  - レビューの結果を GitHub に書く前の関所が読む（[safety.md](../guide/safety.md) の「PR のレビューについて」）
+  - 既定値 0 を持たせるのは、行の追加を準備に任せ、起動のたびに数を足すため
 - `run_id` に一意の索引を、`github_node_id` に索引を置く
   - 外部キーの子の列で、PR ごとの読み出しが、表を総なめにしないため
+
+### pull_request_review_posts
+
+| 列                 | 型      | 意味                                                                                                                             |
+| ------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `id`               | text    | 主キー。NOT NULL。本文の印にも使う                                                                                               |
+| `review_id`        | text    | 投稿するレビュー。NOT NULL。`pull_request_reviews.id` への外部キー。一意                                                         |
+| `state`            | text    | 投稿の状態。NOT NULL。値は `waiting_pending_review`、`posting`、`posted`、`posted_draft`、`held`、`skipped`、`failed`、`unknown` |
+| `reason`           | text    | 状態の理由の区分。NULL なら、理由がない                                                                                          |
+| `attempts`         | integer | GitHub を呼んだ回数。NOT NULL。待った回と、回数の上限に当たった回は、数えない                                                    |
+| `draft`            | integer | 未送信のレビューとして書いたか。NOT NULL。0 か 1                                                                                 |
+| `github_review_id` | integer | 書いたレビューの整数の ID。NULL なら、書いていない                                                                               |
+| `github_node_id`   | text    | 書いたレビューの ID（GraphQL のノードの ID）。NULL なら、書いていない                                                            |
+| `review_url`       | text    | 書いたレビューの URL。NULL なら、書いていないか、使える URL ではなかった                                                         |
+| `status_state`     | text    | コミットステータスの結果。値は `success`、`failed`。NULL なら、付けていない                                                      |
+| `comments_read`    | integer | 行のコメントの ID を、読み戻して書き終えたか。NOT NULL。0 か 1                                                                   |
+| `updated_at`       | integer | 状態を最後に書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                 |
+
+- ファクトリーが GitHub に書くレビューの記録を、レビューごとに1行で持つ
+  - 何を書くかは、[pull-request-reviews.md](../guide/pull-request-reviews.md) の「GitHub への投稿」にある
+  - 状態の動きは、[pipeline.md](../factory/pipeline.md) の「レビューの投稿」にある
+- 行を足すのは、GitHub を呼ぶ前である
+  - 呼んだ結果は、同じ行に書く
+  - 結果を書く前に止まった行は、結果が分からないものにする
+- `state` と `reason` の値は、domain が決める（`ReviewPostState`、`ReviewPostReason`）
+  - CHECK 制約は付けない（「列と制約の決まり」）
+- `review_id` に一意の索引を置く
+  - 1つのレビューを、2回書かないため
+
+### pull_request_review_comments
+
+| 列               | 型   | 意味                                                                   |
+| ---------------- | ---- | ---------------------------------------------------------------------- |
+| `github_node_id` | text | 主キー。ファクトリーが書いた行のコメントの ID（GraphQL のノードの ID） |
+| `post_id`        | text | 書いた投稿。NOT NULL。`pull_request_review_posts.id` への外部キー      |
+
+- 書いたレビューの行のコメントを、1件1行で持つ
+  - 書くのは、レビューを書いた後に、読み戻したときである
+- 修正依頼の受け取りが、この表を読む
+  - ファクトリー自身のコメントと、その下の返信を、依頼にしないため
+  - 書いたレビューの ID（`pull_request_review_posts.github_node_id`）も、同じ目的で読む
+- `post_id` に索引を置く
+  - 外部キーの子の列で、完全に消すときの確かめが、表を総なめにしないため
+
+### review_posting
+
+| 列           | 型      | 意味                                                       |
+| ------------ | ------- | ---------------------------------------------------------- |
+| `id`         | integer | 主キー。常に 1                                             |
+| `enabled_at` | integer | 投稿が入った時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`） |
+
+- レビューの投稿が入っている間の、入れた時刻を、1行だけ持つ
+  - この時刻より前に終わったレビューは、投稿しない
+  - 投稿が切れたことを回が見つけたら、行を消す
+  - 次に入れたときの時刻が、新しい境になる
 
 ### github_posts
 
@@ -1018,13 +1087,17 @@
 - 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
   - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
   - ちょうど保持期間の行も消す
-  - 消すときは、先にその項目の次の6つをこの順に消し、次にレビューの実行ごとの記録（`pull_request_reviews`）、`runs` の順に消す
+  - 消すときは、先にその項目の次の10個を、この順に消す
     - 入力待ちの止まり（`input_requests`）
     - 状態の履歴（`work_item_status_changes`）
     - 返信の投稿の記録（`github_posts`）
     - 修正依頼の中身（`change_request_entries`）
     - 修正依頼（`change_requests`）
     - 受け取り記録（`github_comments`）
+    - レビューの行のコメントの記録（`pull_request_review_comments`）
+    - レビューの投稿の記録（`pull_request_review_posts`）
+    - レビューの実行ごとの記録（`pull_request_reviews`）
+    - 実行（`runs`）
   - 同じトランザクションで、Issue と PR の記録の `work_item_id` を、NULL にする
     - 表は、`github_issues` と `github_pull_requests` である
     - 行は消さない
@@ -1037,6 +1110,8 @@
     - 返信の投稿の記録が、修正依頼と修正依頼の中身を指す
     - 修正依頼の中身が、修正依頼を指す
     - 受け取り記録が、実行を指す
+    - レビューの行のコメントの記録が、レビューの投稿の記録を指す
+    - レビューの投稿の記録が、レビューの実行ごとの記録を指す
     - レビューの実行ごとの記録が、実行を指す
     - 実行が、作業項目を指す
   - 修正の実行は、同じ表の PR を作った実行を指す

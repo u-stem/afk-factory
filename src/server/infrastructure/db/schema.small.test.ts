@@ -13,6 +13,8 @@ import {
   githubPullRequests,
   inputRequests,
   products,
+  pullRequestReviewComments,
+  pullRequestReviewPosts,
   pullRequestReviews,
   repositories,
   runs,
@@ -225,6 +227,8 @@ describe("schema", () => {
     ["github_issue_notices", githubIssueNotices, [undefined]],
     ["github_pull_requests", githubPullRequests, [undefined]],
     ["pull_request_reviews", pullRequestReviews, [undefined, undefined]],
+    ["pull_request_review_posts", pullRequestReviewPosts, [undefined]],
+    ["pull_request_review_comments", pullRequestReviewComments, [undefined]],
     ["input_requests", inputRequests, [undefined, undefined, undefined]],
   ] as const)(
     "gives the foreign keys no ON DELETE action (%s)",

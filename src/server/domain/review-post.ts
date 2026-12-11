@@ -1,0 +1,560 @@
+import type { ReviewMention } from "@/server/domain/factory-settings";
+import { AUTO_REPLY_MARKER } from "@/server/domain/github-comment";
+import { FRAME_ONLY_NOTE } from "@/server/domain/github-reply";
+import type { ReviewFinding } from "@/server/domain/pull-request-review";
+import { isFullName } from "@/server/domain/repository-name";
+import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
+
+const REVIEW_POST_STATES = [
+  "waiting_pending_review",
+  "posting",
+  "posted",
+  "posted_draft",
+  "held",
+  "skipped",
+  "failed",
+  "unknown",
+] as const;
+
+/**
+ * レビュー1件の、GitHub への投稿の状態。
+ *
+ * - `waiting_pending_review`: GitHub に、あなたの未送信のレビューがある。GitHub は、1人に1つの PR につき1つの未送信のレビューしか許さない。呼ばずに待つ。試す回数に数えない。毎回の回で読み直す
+ * - `posting`: 投稿を始める印を書いた。GitHub を呼ぶ前に書き、結果を書くまで残る。結果を書く前に止まると、結果が分からない
+ * - `posted`: レビューを送った
+ * - `posted_draft`: 未送信のレビューとして書いた。あなたが GitHub で読んで、送る
+ * - `held`: 止めた。投稿していない。本文か読んだ場所が、決まりに当たった(`HeldReason`)
+ * - `skipped`: 投稿しなかった。PR や設定が、今の状態でないなど(`SkippedReason`)
+ * - `failed`: 投稿できなかった。確かに断られたなら、数回まで試し直す(`FailedReason`)
+ * - `unknown`: 書かれたか分からない。次の回に、あなたのレビューを読んで、印を探す。確かめられなければ、このまま残す
+ *
+ * `pull_request_review_posts.state` は CHECK を付けず、この値で決める。
+ */
+export type ReviewPostState = (typeof REVIEW_POST_STATES)[number];
+
+/**
+ * 値が `ReviewPostState` かを答える。DB の状態の列は検査しないので、読み戻すときに使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isReviewPostState(value: string): value is ReviewPostState {
+  return REVIEW_POST_STATES.some((state) => state === value);
+}
+
+/**
+ * 本文か読んだ場所を止めた理由。止めた本文の中身は、記録に書かない。
+ *
+ * - `url`: 同じリポジトリの github.com の外を指す URL がある
+ * - `local_path`: この Mac のホームのフォルダ、ファクトリーのデータのフォルダ、OS のユーザー名のパスがある
+ * - `leak_found`: 秘密の値の走査が、何かを見つけた
+ * - `leak_scan_failed`: 秘密の値の走査を終えられなかった
+ * - `reads_outside`: 読むだけのレビューが、作業のフォルダの外を読んだか、読んだ場所を確かめられなかった
+ */
+type HeldReason =
+  "url" | "local_path" | "leak_found" | "leak_scan_failed" | "reads_outside";
+
+/**
+ * 本文を外して、枠だけを書いた理由。
+ *
+ * - `comment_workflow`: コメントで動くワークフローがある
+ * - `workflow_unreadable`: ワークフローを読めなかった
+ */
+type FrameOnlyReason = "comment_workflow" | "workflow_unreadable";
+
+/**
+ * 指摘を、行のコメントにせず、本文にまとめた理由。
+ *
+ * - `body_only`: GitHub が、指摘の場所を解決できないと断ったので、本文だけで書き直した
+ * - `commit_rejected`: GitHub が、レビューしたコミットを断ったので、本文だけで書き直した。PR の先頭が動いた後に起きる
+ */
+type FallbackReason = "body_only" | "commit_rejected";
+
+/**
+ * 投稿しなかった理由。
+ *
+ * - `before_enabled`: レビューが終わった後に、投稿を入れた。さかのぼって投稿しない
+ * - `window_expired`: レビューが終わってから、投稿する期間(`REVIEW_POST_WINDOW_MS`)を過ぎた
+ * - `repository_unregistered`: リポジトリが、生きているプロダクトに登録されていない
+ * - `pull_request_closed`: PR が、マージされずに閉じられた
+ * - `pull_request_merged`: PR がマージされた
+ * - `pull_request_unreadable`: GitHub が PR を返さない(見つからない、権限がない)
+ * - `label_missing`: ラベルが、PR から外された
+ * - `label_not_yours`: ラベルが、あなたが付けたものと確かめられない
+ */
+type SkippedReason =
+  | "before_enabled"
+  | "window_expired"
+  | "repository_unregistered"
+  | "pull_request_closed"
+  | "pull_request_merged"
+  | "pull_request_unreadable"
+  | "label_missing"
+  | "label_not_yours";
+
+/**
+ * 投稿できなかった理由。
+ *
+ * - `rejected`: GitHub か gh が、確かに断った。何も書かれていない。数回まで試し直す
+ * - `rate_limited`: GitHub の回数の上限に当たった。何も書かれていない。試す回数に数えず、間を空けて試し直す
+ */
+type FailedReason = "rejected" | "rate_limited";
+
+/** 結果が分からなかった理由。 */
+type UnknownReason = "unknown_outcome";
+
+/** 投稿の記録に書く理由の区分。状態ごとに、取りうる区分が決まる。 */
+export type ReviewPostReason =
+  | HeldReason
+  | FrameOnlyReason
+  | FallbackReason
+  | SkippedReason
+  | FailedReason
+  | UnknownReason;
+
+const REVIEW_POST_REASONS: readonly string[] = [
+  "url",
+  "local_path",
+  "leak_found",
+  "leak_scan_failed",
+  "reads_outside",
+  "comment_workflow",
+  "workflow_unreadable",
+  "body_only",
+  "commit_rejected",
+  "before_enabled",
+  "window_expired",
+  "repository_unregistered",
+  "pull_request_closed",
+  "pull_request_merged",
+  "pull_request_unreadable",
+  "label_missing",
+  "label_not_yours",
+  "rejected",
+  "rate_limited",
+  "unknown_outcome",
+];
+
+/**
+ * 値が `ReviewPostReason` かを答える。DB の理由の列は検査しないので、読み戻すときに使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isReviewPostReason(value: string): value is ReviewPostReason {
+  return REVIEW_POST_REASONS.includes(value);
+}
+
+/**
+ * clean な(指摘がない)レビューにだけ付ける、コミットステータスの結果。
+ *
+ * - `success`: ステータスを付けた
+ * - `failed`: ステータスを付けられなかった。レビューの投稿には、影響しない
+ */
+export type ReviewStatusState = "success" | "failed";
+
+/**
+ * レビュー1件の投稿の記録。画面と CLI が、1行の状態にする。
+ *
+ * `draft` は、未送信のレビューとして書いたか。`posted_draft` のときと、結果が分からないものを後から見つけたときに真になる。
+ */
+export type ReviewPost = {
+  readonly state: ReviewPostState;
+  readonly reason: ReviewPostReason | null;
+  /** GitHub を呼んだ回数。待った回と、回数の上限に当たった回は、数えない。 */
+  readonly attempts: number;
+  /** 書いたレビューの URL。GitHub が返した、同じリポジトリの PR の URL だけを持つ。 */
+  readonly url: string | null;
+  readonly draft: boolean;
+  /** コミットステータスの結果。付けなかったら null。 */
+  readonly status: ReviewStatusState | null;
+  /** 状態を最後に書いた時刻。 */
+  readonly updatedAt: Date;
+};
+
+/**
+ * レビューが終わってから、GitHub に書く対象にする長さ(ミリ秒)。
+ *
+ * 過ぎたレビューは、投稿せずに、期間を過ぎたこと(`window_expired`)を記録する。止まっていた後に、古いレビューを今さら書かないため。
+ * 設定にはしない。
+ */
+export const REVIEW_POST_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+
+/** 確かに断られた投稿を試し直す回数の上限(最初の1回を含む)。 */
+export const MAX_REVIEW_POST_ATTEMPTS = 3;
+
+/** 確かに断られた投稿を、試し直すまで待つ長さ(ミリ秒)。 */
+export const REVIEW_POST_RETRY_DELAY_MS = 5 * 60 * 1000;
+
+/** 投稿を始めた印から、結果が分からないものとみなすまでの長さ(ミリ秒)。gh の時間切れより十分に長くする。 */
+export const STALE_REVIEW_POSTING_MS = 15 * 60 * 1000;
+
+/**
+ * 投稿を、いま試してよいかを答える。
+ *
+ * - 記録がない: 試す
+ * - `waiting_pending_review`: 試す。毎回の回で、未送信のレビューが消えたかを確かめる
+ * - `unknown`: 試す。ただし、書かれたかを確かめてから、確かに書かれていないときだけ書き直す
+ * - `failed`: 確かに書かれていない失敗だけが、待つ長さ(`REVIEW_POST_RETRY_DELAY_MS`)の後に試せる。断られた(`rejected`)投稿は、回数の上限(`MAX_REVIEW_POST_ATTEMPTS`)の中でだけ。回数の上限に当たった(`rate_limited`)投稿は、数えない
+ * - ほかの状態: 試さない
+ *
+ * @param post 投稿の記録。なければ null。
+ * @param now 今の時刻。
+ */
+export function canTryReviewPost(post: ReviewPost | null, now: Date): boolean {
+  if (post === null) return true;
+  switch (post.state) {
+    case "waiting_pending_review":
+    case "unknown":
+      return true;
+    case "failed":
+      return (
+        now.getTime() - post.updatedAt.getTime() >=
+          REVIEW_POST_RETRY_DELAY_MS &&
+        (post.reason === "rate_limited" ||
+          post.attempts < MAX_REVIEW_POST_ATTEMPTS)
+      );
+    case "posting":
+    case "posted":
+    case "posted_draft":
+    case "held":
+    case "skipped":
+      return false;
+  }
+}
+
+/** 投稿の枠を作る、コミットステータスの文脈。 */
+export const REVIEW_STATUS_CONTEXT = "afk-factory/review";
+
+/** 行のコメントの数の上限。これを超えた指摘は、本文にまとめる。 */
+export const MAX_REVIEW_INLINE_COMMENTS = 20;
+
+/** 本文の長さの上限(UTF-16 の単位の数)。GitHub の上限(65536)より小さくする。 */
+export const REVIEW_BODY_MAX_LENGTH = 60_000;
+
+/**
+ * 本文と行のコメントに書く、ファクトリーの印。
+ *
+ * 本文の最後に書く。この文を含む自分のレビューを探して、結果が分からなかった投稿が、書かれたかを確かめる。
+ *
+ * @param postId 投稿の記録の ID。
+ */
+export function reviewMarker(postId: string): string {
+  return `<!-- afk-factory-review:${postId} -->`;
+}
+
+/**
+ * 本文が、この投稿の印(`reviewMarker`)を含むかを答える。
+ *
+ * @param body レビューの本文。
+ * @param postId 投稿の記録の ID。
+ */
+export function hasReviewMarker(body: string, postId: string): boolean {
+  return body.includes(reviewMarker(postId));
+}
+
+// GitHub のログイン名の形。英数字とハイフンで、先頭は英数字、39文字まで。ここを通らない名前は、呼ばない。
+const LOGIN_SHAPE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+
+function isLogin(login: string): boolean {
+  return LOGIN_SHAPE.test(login);
+}
+
+/**
+ * レビューの先頭で呼ぶ人の行を決める。
+ *
+ * - `self`: ログインしているユーザー
+ * - `author`: PR を書いた人
+ * - `both`: 両方
+ * - `none`: 呼ばない
+ * ユーザー自身が書いた PR では、`author` と `both` が、自分だけになる。`none` は呼ばない。
+ * PR を書いた人が、ユーザーでない(Bot、消えたユーザー)ときは、書いた人を呼ばない。
+ * ログイン名は、形を確かめる(`LOGIN_SHAPE`)。通らなければ、その人は呼ばない。
+ *
+ * @param mention 設定の値。
+ * @param viewerLogin ログインしているユーザーのログイン名。
+ * @param author PR を書いた人。`login` は、ユーザーでなければ null。`isViewer` は、書いたのがログインしているユーザー自身か。
+ * @returns `@` で始まる呼びかけの行。呼ぶ人がいなければ null。
+ */
+export function mentionLine(
+  mention: ReviewMention,
+  viewerLogin: string,
+  author: { readonly login: string | null; readonly isViewer: boolean },
+): string | null {
+  const viewer = isLogin(viewerLogin) ? viewerLogin : null;
+  const writer =
+    author.login !== null && isLogin(author.login) ? author.login : null;
+  const targets = (() => {
+    switch (mention) {
+      case "self":
+        return [viewer];
+      case "author":
+        return [author.isViewer ? viewer : writer];
+      case "both":
+        return author.isViewer ? [viewer] : [viewer, writer];
+      case "none":
+        return [];
+    }
+  })();
+  const names = targets.filter((name) => name !== null);
+  const unique = names.filter(
+    (name, index) =>
+      names.findIndex((other) => other.toLowerCase() === name.toLowerCase()) ===
+      index,
+  );
+  return unique.length === 0
+    ? null
+    : unique.map((name) => `@${name}`).join(" ");
+}
+
+/**
+ * レビューの書き方。
+ *
+ * - `immediate`: 送る(`COMMENT`)
+ * - `draft`: 送らない下書き(未送信のレビュー)。あなたが GitHub で読んで、送る
+ */
+export type PostMode = "immediate" | "draft";
+
+/**
+ * レビューの書き方を決める。
+ *
+ * ユーザー自身が書いた、同じリポジトリの PR は、いつもすぐ送る。
+ * ほかの人の PR と、フォークの PR(ユーザー自身のものも)は、下書き(`draftForOthers`)の設定が入っていれば、下書きにする。切れていれば、すぐ送る。
+ *
+ * @param input `authorIsViewer` は、書いたのがログインしているユーザー自身か。`isCrossRepository` は、フォークから出された PR か。`draftForOthers` は、設定の値。
+ */
+export function judgePostMode(input: {
+  readonly authorIsViewer: boolean;
+  readonly isCrossRepository: boolean;
+  readonly draftForOthers: boolean;
+}): PostMode {
+  if (input.authorIsViewer && !input.isCrossRepository) return "immediate";
+  return input.draftForOthers ? "draft" : "immediate";
+}
+
+/**
+ * パッチ(GitHub が返す、ファイルごとの差分)から、レビューの行が付けられる行を集める。
+ *
+ * 差分の新しい側(`RIGHT`)の行で、追加した行と、前後の変わっていない行である。行の番号は、新しいファイルのものである。
+ * 削除した行は、新しい側にないので、含めない。
+ *
+ * @param patch ファイルのパッチ。`@@ -a,b +c,d @@` で始まる塊が並ぶ。
+ * @returns 新しい側の行の番号。
+ */
+export function patchLines(patch: string): ReadonlySet<number> {
+  const lines = new Set<number>();
+  let next = 0;
+  const rows = patch.split("\n");
+  // 最後の改行の後の空の行は、差分の行ではない。途中の空の行は、前の空白を失った、変わっていない行として数える。
+  if (rows.at(-1) === "") rows.pop();
+  for (const line of rows) {
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    if (hunk !== null) {
+      next = Number(hunk[1]);
+      continue;
+    }
+    // 塊が始まる前の行と、「改行がない」の行は、行の番号を進めない。
+    if (next === 0 || line.startsWith("\\") || line.startsWith("-")) continue;
+    lines.add(next);
+    next += 1;
+  }
+  return lines;
+}
+
+/** 指摘を、行のコメントにするか、本文に書くかの分け。`index` は、報告の指摘の並びの位置。 */
+export type Placement = {
+  readonly inline: readonly {
+    readonly index: number;
+    readonly path: string;
+    readonly line: number;
+  }[];
+  readonly text: readonly number[];
+};
+
+/**
+ * 指摘を、GitHub のパッチに照らして、行のコメントにするか、本文に書くかを分ける。
+ *
+ * 行のコメントにするのは、ファイルが差分にあり、行が差分の新しい側にあるものだけである。
+ * ファイルが差分にないもの、行がないもの、行が差分の外のものは、本文に書く。
+ * 行のコメントは、`MAX_REVIEW_INLINE_COMMENTS` 件までにする。超えた分は、本文に書く。
+ * GitHub は、レビューに解決できないコメントが1つでもあると、レビュー全体を断る。そのため、確かでないものは、行のコメントにしない。
+ *
+ * @param findings 報告の指摘。
+ * @param diff ファイルのパスから、新しい側の行の番号への写し。パッチを持たないファイルは、空の集まりで持つ。
+ */
+export function placeFindings(
+  findings: readonly Pick<ReviewFinding, "path" | "line">[],
+  diff: ReadonlyMap<string, ReadonlySet<number>>,
+): Placement {
+  const inline: { index: number; path: string; line: number }[] = [];
+  const text: number[] = [];
+  findings.forEach((finding, index) => {
+    const placeable =
+      finding.line !== null &&
+      inline.length < MAX_REVIEW_INLINE_COMMENTS &&
+      diff.get(finding.path)?.has(finding.line) === true;
+    if (placeable) {
+      inline.push({ index, path: finding.path, line: finding.line });
+    } else {
+      text.push(index);
+    }
+  });
+  return { inline, text };
+}
+
+// 指摘の重さの、ファクトリーが決める見出し。
+const SEVERITY_LABELS = {
+  critical: "重大",
+  major: "重要",
+  minor: "軽微",
+} as const satisfies Record<ReviewFinding["severity"], string>;
+
+/**
+ * 行のコメントの全文を作る。1行目は、いつも `AUTO_REPLY_MARKER` である。
+ *
+ * 見出しと印は、ファクトリーが決める。題と本文は、呼ぶ側が、ふつうの文にした(`renderReplyBody`)ものを渡す。
+ * 印(`reviewMarker`)も、全文の最後に書く。
+ *
+ * @param input `severity` は指摘の重さ。`text` は、題と本文を、ふつうの文にしたもの。`postId` は、投稿の記録の ID。
+ */
+export function composeFindingComment(input: {
+  readonly severity: ReviewFinding["severity"];
+  readonly text: string;
+  readonly postId: string;
+}): string {
+  return [
+    AUTO_REPLY_MARKER,
+    `**${SEVERITY_LABELS[input.severity]}**`,
+    "",
+    input.text,
+    "",
+    reviewMarker(input.postId),
+  ].join("\n");
+}
+
+/** 本文に書く、場所のない指摘1件。`text` は、場所と題と本文を、ふつうの文にしたもの。 */
+export type TextFinding = {
+  readonly severity: ReviewFinding["severity"];
+  readonly text: string;
+};
+
+/** レビューの本文に書く内容。エージェントの文は、すべて、ふつうの文にしたものを渡す。 */
+export type ReviewBodyInput = {
+  /** 先頭の呼びかけの行(`mentionLine`)。呼ばなければ null。 */
+  readonly mention: string | null;
+  /** レビューしたコミット。 */
+  readonly headSha: string;
+  /** コードを動かして確かめたか。 */
+  readonly executed: boolean;
+  /** コードを動かさなかった理由を、ふつうの文にしたもの。なければ null。 */
+  readonly stopReason: string | null;
+  /** レビューの後に、PR の先頭が動いたか。 */
+  readonly moved: boolean;
+  /** 概要を、ふつうの文にしたもの。本文を外した枠だけのときは null。 */
+  readonly summary: string | null;
+  /** 確かめていないことを、ふつうの文にしたもの。なければ null。 */
+  readonly unverified: string | null;
+  /** 指摘がないと言えるか。決まった形の報告で、指摘が空で、省いたものがないときだけ真。 */
+  readonly clean: boolean;
+  /** 本文に書く、場所のない指摘。 */
+  readonly findings: readonly TextFinding[];
+  /** 行のコメントにした指摘の数。本文に、件数だけを書く。 */
+  readonly inlineCount: number;
+  readonly postId: string;
+};
+
+/**
+ * レビューの本文の全文を作る。1行目は、いつも `AUTO_REPLY_MARKER` で、最後の行は、投稿の印(`reviewMarker`)である。
+ *
+ * 枠は、ファクトリーが決める。呼びかけ、書いたのがファクトリーであること、レビューしたコミット、コードを動かしたか、
+ * PR が動いたこと、概要、場所のない指摘、確かめていないこと、の順に並べる。
+ * 長さが上限(`REVIEW_BODY_MAX_LENGTH`)を超えるときは、場所のない指摘を、後ろから落とし、落とした件数を書く。
+ * 概要が null のときは、枠だけで、決まった1行(`FRAME_ONLY_NOTE`)を添える。
+ *
+ * @param input 本文に書く内容。
+ */
+export function composeReviewBody(input: ReviewBodyInput): string {
+  let kept = input.findings.length;
+  let body = buildBody(input, kept);
+  while (body.length > REVIEW_BODY_MAX_LENGTH && kept > 0) {
+    kept -= 1;
+    body = buildBody(input, kept);
+  }
+  return body;
+}
+
+function buildBody(input: ReviewBodyInput, kept: number): string {
+  const lines: string[] = [AUTO_REPLY_MARKER];
+  if (input.mention !== null) lines.push(input.mention);
+  lines.push(
+    "afk-factory が書いたレビューです。",
+    `レビューしたコミット: \`${input.headSha}\``,
+    input.executed
+      ? "コードを動かして確かめました。"
+      : "コードは動かさず、読んだだけです。",
+  );
+  if (input.moved) {
+    lines.push(
+      "レビューした後に、PR の先頭が動きました。この文は、上のコミットについてのものです。",
+    );
+  }
+  const sections: string[] = [];
+  if (input.summary === null) {
+    sections.push(FRAME_ONLY_NOTE);
+  } else {
+    if (input.stopReason !== null) {
+      sections.push(`コードを動かさなかった理由:\n${input.stopReason}`);
+    }
+    sections.push(input.summary);
+    if (input.clean) sections.push("指摘はありません。");
+    if (input.inlineCount > 0) {
+      sections.push(`行への指摘が ${input.inlineCount} 件あります。`);
+    }
+    const shown = input.findings.slice(0, kept);
+    for (const finding of shown) {
+      sections.push(
+        `**${SEVERITY_LABELS[finding.severity]}**\n${finding.text}`,
+      );
+    }
+    const omitted = input.findings.length - shown.length;
+    if (omitted > 0) {
+      sections.push(
+        `長いため、${omitted} 件の指摘を省きました。続きはファクトリーの画面で読めます。`,
+      );
+    }
+    if (input.unverified !== null) {
+      sections.push(`確かめていないこと:\n${input.unverified}`);
+    }
+  }
+  return [lines.join("\n"), ...sections, reviewMarker(input.postId)].join(
+    "\n\n",
+  );
+}
+
+/**
+ * コミットステータスの説明を作る。コミットの SHA は、短くして書く。
+ *
+ * @param headSha ステータスを付けるコミット。
+ */
+export function statusDescription(headSha: string): string {
+  return `指摘はありません (${headSha.slice(0, SHORT_SHA_LENGTH)})`;
+}
+
+/**
+ * GitHub が返した、書いたレビューの URL を、記録に残してよいかを決める。
+ *
+ * 同じリポジトリの PR を指す、`https://github.com/` の URL だけを通す。ほかは null にして、画面にリンクを出さない。
+ *
+ * @param url GitHub が返した URL。
+ * @param repository レビューしたリポジトリの正式な表記。
+ * @returns 通した URL。通さなければ null。
+ */
+export function trustedReviewUrl(
+  url: string,
+  repository: string,
+): string | null {
+  if (!isFullName(repository)) return null;
+  const prefix = `https://github.com/${repository}/pull/`.toLowerCase();
+  if (!url.toLowerCase().startsWith(prefix)) return null;
+  return /^\d+#pullrequestreview-\d+$/.test(url.slice(prefix.length))
+    ? url
+    : null;
+}

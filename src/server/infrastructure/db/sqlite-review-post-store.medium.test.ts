@@ -1,0 +1,833 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { sql } from "drizzle-orm";
+
+import type {
+  PostTarget,
+  ReviewPostStore,
+} from "@/server/application/ports/review-post-store";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
+import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
+import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+
+const NOW = new Date("2026-12-11T09:00:00.000Z");
+const LATER = new Date("2026-12-11T09:10:00.000Z");
+const FINISHED = new Date("2026-12-11T08:00:00.000Z");
+const HEAD = "a".repeat(40);
+
+const REPORT: ReviewReport = {
+  outcome: "reviewed",
+  stopReason: null,
+  summary: "The change reads the cache twice.",
+  findings: [],
+  unverified: [],
+  headSha: HEAD,
+  mode: "read_only",
+  executed: false,
+  unstructured: false,
+  truncated: false,
+};
+
+let db: AppDatabase;
+let store: ReviewPostStore;
+
+// 項目 `item-1`(PR_1)に、成功で終わった実行 `run-1` と、そのレビューの記録 `review-1` を足す。項目は確認待ち。
+function addReview(
+  suffix = "1",
+  options: { readonly run?: "succeeded" | "failed" } = {},
+) {
+  const itemId = `item-${suffix}`;
+  const runId = `run-${suffix}`;
+  createSqlitePullRequestIntakeStore(db).addItem({
+    item: {
+      id: itemId,
+      title: `acme/blog#${suffix} のレビュー`,
+      kind: "review",
+      description: "",
+      productId: null,
+      repository: null,
+      source: "github_pull_request",
+      status: "todo",
+      createdAt: NOW,
+      updatedAt: NOW,
+    },
+    pullRequest: {
+      id: `PR_${suffix}`,
+      repository: "acme/blog",
+      repositoryId: "R_1",
+      number: Number(suffix),
+      url: `https://github.com/acme/blog/pull/${suffix}`,
+    },
+    triggeredAt: NOW,
+    headSha: HEAD,
+    at: NOW,
+  });
+  const runs = createSqliteRunRepository(db);
+  runs.add({
+    id: runId,
+    workItemId: itemId,
+    attempt: 1,
+    repository: "acme/blog",
+    branch: `chore/afk-${suffix}`,
+    startedAt: new Date(FINISHED.getTime() - 60_000),
+    extensionRepository: null,
+    extensionSha: null,
+  });
+  runs.update(runId, {
+    result: options.run ?? "succeeded",
+    finishedAt: FINISHED,
+    reviewReport: REPORT,
+  });
+  createSqlitePullRequestReviewStore(db).record({
+    id: `review-${suffix}`,
+    pullRequestId: `PR_${suffix}`,
+    runId,
+    headSha: HEAD,
+    viewerLogin: "me",
+    configSha: "b".repeat(40),
+    mode: "read_only",
+    trigger: "label",
+    createdAt: FINISHED,
+  });
+  db.run(sql`UPDATE work_items SET status = 'reported' WHERE id = ${itemId}`);
+}
+
+function target(suffix = "1", postId = `post-${suffix}`): PostTarget {
+  return { reviewId: `review-${suffix}`, postId };
+}
+
+function postRow(suffix = "1") {
+  return db.values(
+    sql`SELECT state, reason, attempts, draft, github_review_id, github_node_id, review_url, status_state, comments_read FROM pull_request_review_posts WHERE review_id = ${`review-${suffix}`}`,
+  )[0];
+}
+
+function postable(): string[] {
+  return store.listPostable(() => {}).map((review) => review.reviewId);
+}
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+  store = createSqliteReviewPostStore(db);
+  const products = createSqliteProductRepository(db);
+  products.add({ id: "p1", name: "Blog", createdAt: NOW, updatedAt: NOW });
+  products.addRepository({
+    id: "r1",
+    productId: "p1",
+    fullName: "acme/blog",
+    githubId: "R_1",
+    createdAt: NOW,
+  });
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+describe("enabledAt and disable", () => {
+  test("writes the time on the first call and keeps it", () => {
+    store.enabledAt(NOW);
+
+    expect(store.enabledAt(LATER)).toEqual(NOW);
+  });
+
+  test("forgets the time when posting is switched off", () => {
+    store.enabledAt(NOW);
+    store.disable();
+
+    expect(store.enabledAt(LATER)).toEqual(LATER);
+  });
+});
+
+describe("listPostable", () => {
+  test("returns a review that has a report and no record of posting", () => {
+    addReview();
+
+    expect(store.listPostable(() => {})).toEqual([
+      {
+        reviewId: "review-1",
+        runId: "run-1",
+        workItemId: "item-1",
+        pullRequestId: "PR_1",
+        repository: "acme/blog",
+        repositoryId: "R_1",
+        number: 1,
+        headSha: HEAD,
+        viewerLogin: "me",
+        mode: "read_only",
+        reads: { started: 0, audited: 0, reads: 0, unconfined: 0 },
+        report: REPORT,
+        finishedAt: FINISHED,
+        post: null,
+        postId: null,
+      },
+    ]);
+  });
+
+  test("returns the reviews in the order that they finished", () => {
+    addReview("2");
+    addReview("1");
+    createSqliteRunRepository(db).update("run-2", {
+      finishedAt: new Date(FINISHED.getTime() + 1000),
+    });
+
+    expect(postable()).toEqual(["review-1", "review-2"]);
+  });
+
+  test("leaves out a review whose run failed", () => {
+    addReview("1", { run: "failed" });
+
+    expect(postable()).toEqual([]);
+  });
+
+  test("leaves out a review whose report cannot be read", () => {
+    addReview();
+    db.run(sql`UPDATE runs SET review_report = '{'`);
+
+    expect(postable()).toEqual([]);
+  });
+
+  test("leaves out a review whose item is deleted", () => {
+    addReview();
+    createSqliteWorkItemRepository(db).markDeleted("item-1", NOW);
+
+    expect(postable()).toEqual([]);
+  });
+
+  test.each(["todo", "running", "failed", "canceled", "on_hold"])(
+    "leaves out a review whose item is %s",
+    (status) => {
+      addReview();
+      db.run(sql`UPDATE work_items SET status = ${status}`);
+
+      expect(postable()).toEqual([]);
+    },
+  );
+
+  test("returns a review whose item is done", () => {
+    addReview();
+    db.run(sql`UPDATE work_items SET status = 'done'`);
+
+    expect(postable()).toEqual(["review-1"]);
+  });
+
+  test("leaves out the review of a run that a newer run replaced", () => {
+    addReview();
+    createSqliteRunRepository(db).add({
+      id: "run-new",
+      workItemId: "item-1",
+      attempt: 2,
+      repository: "acme/blog",
+      branch: "chore/afk-1",
+      startedAt: NOW,
+      extensionRepository: null,
+      extensionSha: null,
+    });
+
+    expect(postable()).toEqual([]);
+  });
+
+  test.each([
+    ["waiting_pending_review", true],
+    ["failed", true],
+    ["unknown", true],
+    ["posting", false],
+    ["posted", false],
+    ["posted_draft", false],
+    ["held", false],
+    ["skipped", false],
+  ])("for a record in the state %s, listing is %s", (state, listed) => {
+    addReview();
+    store.settle(target(), { state: "held", reason: "url" }, NOW);
+    db.run(sql`UPDATE pull_request_review_posts SET state = ${state}`);
+
+    expect(postable().length === 1).toBe(listed);
+  });
+
+  test("returns the record of posting with the review", () => {
+    addReview();
+    store.settle(
+      target(),
+      { state: "waiting_pending_review", reason: null },
+      NOW,
+    );
+
+    expect(store.listPostable(() => {})[0]).toMatchObject({
+      postId: "post-1",
+      post: {
+        state: "waiting_pending_review",
+        reason: null,
+        attempts: 0,
+        draft: false,
+        status: null,
+        url: null,
+        updatedAt: NOW,
+      },
+    });
+  });
+
+  test("returns the other reviews when one review has a record that is not valid", () => {
+    addReview("1");
+    addReview("2");
+    store.settle(
+      target("1"),
+      { state: "waiting_pending_review", reason: null },
+      NOW,
+    );
+    db.run(
+      sql`UPDATE pull_request_review_posts SET reason = 'odd' WHERE review_id = 'review-1'`,
+    );
+
+    expect(postable()).toEqual(["review-2"]);
+  });
+
+  test("reports the review whose record has a reason that is not known", () => {
+    addReview();
+    store.settle(
+      target(),
+      { state: "waiting_pending_review", reason: null },
+      NOW,
+    );
+    db.run(sql`UPDATE pull_request_review_posts SET reason = 'odd'`);
+    const invalid: string[] = [];
+
+    store.listPostable((id) => invalid.push(id));
+
+    expect(invalid).toEqual(["review-1"]);
+  });
+
+  test("reports the review whose record has a status that is not known", () => {
+    addReview();
+    store.settle(
+      target(),
+      { state: "waiting_pending_review", reason: null },
+      NOW,
+    );
+    db.run(sql`UPDATE pull_request_review_posts SET status_state = 'odd'`);
+    const invalid: string[] = [];
+
+    store.listPostable((id) => invalid.push(id));
+
+    expect(invalid).toEqual(["review-1"]);
+  });
+
+  test("leaves out a review whose mode is not known", () => {
+    addReview();
+    db.run(sql`UPDATE pull_request_reviews SET mode = 'odd'`);
+
+    expect(postable()).toEqual([]);
+  });
+
+  test("returns what the agent read", () => {
+    addReview();
+    const reviews = createSqlitePullRequestReviewStore(db);
+    reviews.beginReads("run-1");
+    reviews.endReads("run-1", { reads: 4, unconfined: 1 });
+
+    expect(store.listPostable(() => {})[0]?.reads).toEqual({
+      started: 1,
+      audited: 1,
+      reads: 4,
+      unconfined: 1,
+    });
+  });
+});
+
+describe("begin", () => {
+  test("writes the first record as posting with one attempt", () => {
+    addReview();
+
+    const result = store.begin(target(), NOW, false);
+
+    expect([result, postRow()?.slice(0, 3)]).toEqual([
+      { kind: "ok", attempts: 1 },
+      ["posting", null, 1],
+    ]);
+  });
+
+  test("takes the right to post a waiting record and counts the attempt", () => {
+    addReview();
+    store.settle(
+      target(),
+      { state: "waiting_pending_review", reason: null },
+      NOW,
+    );
+
+    expect(store.begin(target(), LATER, false)).toEqual({
+      kind: "ok",
+      attempts: 1,
+    });
+  });
+
+  test("does not give the right twice", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+
+    expect(store.begin(target(), LATER, false)).toEqual({ kind: "taken" });
+  });
+
+  test("gives the right again to a refusal after the delay, with one more attempt", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+    store.fail("post-1", "rejected", NOW);
+
+    expect(store.begin(target(), LATER, false)).toEqual({
+      kind: "ok",
+      attempts: 2,
+    });
+  });
+
+  test("does not give the right to a refusal before the delay", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+    store.fail("post-1", "rejected", NOW);
+
+    expect(store.begin(target(), NOW, false)).toEqual({ kind: "taken" });
+  });
+
+  test("does not give the right to a record whose outcome is not known unless the review is confirmed absent", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+    store.fail("post-1", "unknown_outcome", NOW);
+
+    expect(store.begin(target(), LATER, false)).toEqual({ kind: "taken" });
+  });
+
+  test("gives the right to a record whose outcome is not known when the review is confirmed absent", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+    store.fail("post-1", "unknown_outcome", NOW);
+
+    expect(store.begin(target(), LATER, true)).toEqual({
+      kind: "ok",
+      attempts: 2,
+    });
+  });
+
+  test("writes nothing for an item that is deleted", () => {
+    addReview();
+    createSqliteWorkItemRepository(db).markDeleted("item-1", NOW);
+
+    expect([store.begin(target(), NOW, false), postRow()]).toEqual([
+      { kind: "item_deleted" },
+      undefined,
+    ]);
+  });
+
+  test("writes nothing for a review that does not exist", () => {
+    expect(store.begin(target("9"), NOW, false)).toEqual({
+      kind: "item_deleted",
+    });
+  });
+
+  test("writes nothing when the repository is no longer registered", () => {
+    addReview();
+    db.run(sql`DELETE FROM repositories`);
+
+    expect([store.begin(target(), NOW, false), postRow()]).toEqual([
+      { kind: "repository_unregistered" },
+      undefined,
+    ]);
+  });
+
+  test("writes nothing when the product of the repository is deleted", () => {
+    addReview();
+    createSqliteProductRepository(db).markDeleted("p1", NOW);
+
+    expect(store.begin(target(), NOW, false)).toEqual({
+      kind: "repository_unregistered",
+    });
+  });
+});
+
+describe("settle", () => {
+  test("writes a held record without an attempt", () => {
+    addReview();
+
+    const written = store.settle(
+      target(),
+      { state: "held", reason: "url" },
+      NOW,
+    );
+
+    expect([written, postRow()?.slice(0, 3)]).toEqual([
+      true,
+      ["held", "url", 0],
+    ]);
+  });
+
+  test("writes a record that waits again over a waiting record", () => {
+    addReview();
+    store.settle(
+      target(),
+      { state: "waiting_pending_review", reason: null },
+      NOW,
+    );
+
+    expect(
+      store.settle(
+        target(),
+        { state: "skipped", reason: "window_expired" },
+        NOW,
+      ),
+    ).toBe(true);
+  });
+
+  test("writes over a refusal", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+    store.fail("post-1", "rejected", NOW);
+
+    store.settle(target(), { state: "held", reason: "leak_found" }, LATER);
+
+    expect(postRow()?.slice(0, 2)).toEqual(["held", "leak_found"]);
+  });
+
+  test.each(["unknown_outcome"] as const)(
+    "does not write over a record whose outcome is not known",
+    () => {
+      addReview();
+      store.begin(target(), NOW, false);
+      store.fail("post-1", "unknown_outcome", NOW);
+
+      expect(
+        store.settle(target(), { state: "held", reason: "url" }, LATER),
+      ).toBe(false);
+    },
+  );
+
+  test("does not write over a record that was posted", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+    store.complete(
+      "post-1",
+      { draft: false, reason: null, reviewId: 1, nodeId: "PRR_1", url: null },
+      NOW,
+    );
+
+    expect(
+      store.settle(target(), { state: "held", reason: "url" }, LATER),
+    ).toBe(false);
+  });
+});
+
+describe("release", () => {
+  test("puts a post in progress back to waiting and takes back the attempt", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+
+    store.release("post-1", LATER);
+
+    expect(postRow()?.slice(0, 3)).toEqual(["waiting_pending_review", null, 0]);
+  });
+
+  test("throws for a post that is not in progress", () => {
+    addReview();
+    store.settle(target(), { state: "held", reason: "url" }, NOW);
+
+    expect(() => store.release("post-1", LATER)).toThrow(
+      "No review post in progress: post-1",
+    );
+  });
+});
+
+describe("complete", () => {
+  test("writes a sent review with the ids and the url", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+
+    store.complete(
+      "post-1",
+      {
+        draft: false,
+        reason: "body_only",
+        reviewId: 77,
+        nodeId: "PRR_77",
+        url: "https://github.com/acme/blog/pull/1#pullrequestreview-77",
+      },
+      LATER,
+    );
+
+    expect(postRow()).toEqual([
+      "posted",
+      "body_only",
+      1,
+      0,
+      77,
+      "PRR_77",
+      "https://github.com/acme/blog/pull/1#pullrequestreview-77",
+      null,
+      0,
+    ]);
+  });
+
+  test("writes a draft review as posted_draft", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+
+    store.complete(
+      "post-1",
+      { draft: true, reason: null, reviewId: 77, nodeId: "PRR_77", url: null },
+      LATER,
+    );
+
+    expect(postRow()?.slice(0, 4)).toEqual(["posted_draft", null, 1, 1]);
+  });
+
+  test("writes the review that was found for a record whose outcome was not known", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+    store.fail("post-1", "unknown_outcome", NOW);
+
+    store.complete(
+      "post-1",
+      { draft: false, reason: null, reviewId: 77, nodeId: "PRR_77", url: null },
+      LATER,
+    );
+
+    expect(postRow()?.[0]).toBe("posted");
+  });
+
+  test("throws for a record that is not being posted", () => {
+    addReview();
+    store.settle(target(), { state: "held", reason: "url" }, NOW);
+
+    expect(() =>
+      store.complete(
+        "post-1",
+        { draft: false, reason: null, reviewId: 1, nodeId: "PRR_1", url: null },
+        LATER,
+      ),
+    ).toThrow("No review post to write the result of: post-1");
+  });
+});
+
+describe("fail", () => {
+  test("writes a refusal and keeps the attempt", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+
+    store.fail("post-1", "rejected", LATER);
+
+    expect(postRow()?.slice(0, 3)).toEqual(["failed", "rejected", 1]);
+  });
+
+  test("writes a rate limit and takes back the attempt", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+
+    store.fail("post-1", "rate_limited", LATER);
+
+    expect(postRow()?.slice(0, 3)).toEqual(["failed", "rate_limited", 0]);
+  });
+
+  test("writes an outcome that is not known as unknown", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+
+    store.fail("post-1", "unknown_outcome", LATER);
+
+    expect(postRow()?.slice(0, 3)).toEqual(["unknown", "unknown_outcome", 1]);
+  });
+
+  test("throws for a post that is not in progress", () => {
+    addReview();
+
+    expect(() => store.fail("post-1", "rejected", NOW)).toThrow(
+      "No review post in progress: post-1",
+    );
+  });
+});
+
+describe("recordStatus", () => {
+  test("writes the result of the status", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+
+    store.recordStatus("post-1", "failed");
+
+    expect(postRow()?.[7]).toBe("failed");
+  });
+});
+
+describe("recordComments, listUnreadComments and factoryNodeIds", () => {
+  function posted(suffix = "1") {
+    store.begin(target(suffix), NOW, false);
+    store.complete(
+      `post-${suffix}`,
+      {
+        draft: false,
+        reason: null,
+        reviewId: Number(suffix) * 10,
+        nodeId: `PRR_${suffix}`,
+        url: null,
+      },
+      NOW,
+    );
+  }
+
+  test("lists a posted review whose comments were not read back", () => {
+    addReview();
+    posted();
+
+    expect(store.listUnreadComments()).toEqual([
+      {
+        postId: "post-1",
+        repository: "acme/blog",
+        number: 1,
+        githubReviewId: 10,
+      },
+    ]);
+  });
+
+  test("stops listing a review whose comments were recorded", () => {
+    addReview();
+    posted();
+
+    store.recordComments("post-1", ["PRRC_1", "PRRC_2"]);
+
+    expect(store.listUnreadComments()).toEqual([]);
+  });
+
+  test("does not list a record that is not posted", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+
+    expect(store.listUnreadComments()).toEqual([]);
+  });
+
+  test("returns the ids of the review and its comments for the pull request", () => {
+    addReview();
+    posted();
+    store.recordComments("post-1", ["PRRC_1", "PRRC_2"]);
+
+    expect(store.factoryNodeIds("PR_1")).toEqual(
+      new Set(["PRR_1", "PRRC_1", "PRRC_2"]),
+    );
+  });
+
+  test("returns nothing for another pull request", () => {
+    addReview("1");
+    addReview("2");
+    posted("1");
+    store.recordComments("post-1", ["PRRC_1"]);
+
+    expect(store.factoryNodeIds("PR_2")).toEqual(new Set());
+  });
+
+  test("writes the same comment once", () => {
+    addReview();
+    posted();
+
+    store.recordComments("post-1", ["PRRC_1"]);
+    store.recordComments("post-1", ["PRRC_1"]);
+
+    expect(
+      db.values(sql`SELECT count(*) FROM pull_request_review_comments`),
+    ).toEqual([[1]]);
+  });
+
+  test("returns only the ids that are written when a posted review has no id of its own", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+
+    expect(store.factoryNodeIds("PR_1")).toEqual(new Set());
+  });
+});
+
+describe("abandonStale", () => {
+  test("turns a post that has been in progress for long into one whose outcome is not known", () => {
+    addReview();
+    store.begin(target(), NOW, false);
+
+    const count = store.abandonStale(LATER.getTime(), LATER);
+
+    expect([count, postRow()?.slice(0, 2)]).toEqual([
+      1,
+      ["unknown", "unknown_outcome"],
+    ]);
+  });
+
+  test("leaves a post that started recently", () => {
+    addReview();
+    store.begin(target(), LATER, false);
+
+    expect(store.abandonStale(NOW.getTime(), LATER)).toBe(0);
+  });
+});
+
+describe("findByWorkItem", () => {
+  test("returns the record of the review of the item", () => {
+    addReview();
+    store.settle(target(), { state: "held", reason: "url" }, NOW);
+
+    expect(store.findByWorkItem("item-1")).toEqual({
+      state: "held",
+      reason: "url",
+      attempts: 0,
+      url: null,
+      draft: false,
+      status: null,
+      updatedAt: NOW,
+    });
+  });
+
+  test("throws for a record whose state is not known", () => {
+    addReview();
+    store.settle(target(), { state: "held", reason: "url" }, NOW);
+    db.run(sql`UPDATE pull_request_review_posts SET state = 'odd'`);
+
+    expect(() => store.findByWorkItem("item-1")).toThrow(
+      "Invalid pull request review post row post-1: state invalid_value",
+    );
+  });
+
+  test("returns null for an item whose review has no record", () => {
+    addReview();
+
+    expect(store.findByWorkItem("item-1")).toBeNull();
+  });
+
+  test("returns null for an item that has no review", () => {
+    expect(store.findByWorkItem("item-9")).toBeNull();
+  });
+});
+
+describe("purging a work item", () => {
+  test("purges the records of posting of the purged items and keeps the others", () => {
+    addReview("1");
+    addReview("2");
+    for (const suffix of ["1", "2"]) {
+      store.begin(target(suffix), NOW, false);
+      store.complete(
+        `post-${suffix}`,
+        {
+          draft: false,
+          reason: null,
+          reviewId: 1,
+          nodeId: `PRR_${suffix}`,
+          url: null,
+        },
+        NOW,
+      );
+      store.recordComments(`post-${suffix}`, [`PRRC_${suffix}`]);
+    }
+    const items = createSqliteWorkItemRepository(db);
+    items.markDeleted("item-1", FINISHED);
+
+    items.purgeDeletedBefore(NOW.getTime(), NOW.getTime());
+
+    expect([
+      db.values(sql`SELECT id FROM pull_request_review_posts`),
+      db.values(sql`SELECT github_node_id FROM pull_request_review_comments`),
+    ]).toEqual([[["post-2"]], [["PRRC_2"]]]);
+  });
+});
