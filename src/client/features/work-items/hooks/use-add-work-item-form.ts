@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { dismissToast, notifySuccess } from "@/client/components/toaster";
 import {
   addWorkItem,
+  type AddWorkItemBody,
   type RepositorySetup,
 } from "@/client/features/work-items/api/work-items-api";
 import { useFormElements } from "@/client/features/work-items/hooks/use-form-elements";
@@ -24,6 +25,7 @@ import {
 import {
   firstErrorField,
   type FormErrors,
+  type SaveFailure,
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import {
@@ -99,6 +101,8 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  *   `session` は開いた回数。閉じる動きの途中に開き直したときに、動きで前の状態から戻して見せず、作り直したい部品の `key` に使う。
  *   `save` は、引数が `true` なら開いたまま入力を空に戻し、`false` なら閉じる。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
+ *   `readinessBody` は、足す前の確かめに送る本文。`showCheckFailure` は、確かめの失敗を、保存の失敗と同じに欄とフォームに出す。
+ *   `clearErrors` は、欄のエラーを消す。
  */
 export function useAddWorkItemForm(
   open: boolean,
@@ -375,11 +379,34 @@ export function useAddWorkItemForm(
     }
   };
 
+  // 足す前の確かめに送る本文。保存に送る本文と同じ決まりで作る。
+  const readinessBody: AddWorkItemBody = {
+    title: values.title,
+    kind: values.kind,
+    description: finishDescription(values.description),
+    productId,
+    repository,
+  };
+
+  // 足す前の確かめが、入力を決まりに合わないと答えたときの出し方。保存に失敗したときと同じで、欄の下に出し、最初の欄へフォーカスを移す。
+  // 選んだプロダクトとリポジトリを未定に戻す処理は、保存のときだけ行う。確かめは、入力を変えない。
+  const showCheckFailure = (failure: SaveFailure) => {
+    const next = saveFailureErrors(failure);
+    setErrors(next);
+    saveState.countFailure();
+    const field = firstErrorField(next);
+    if (field !== undefined) requestFocus(field);
+  };
+
   return {
     values,
     productId,
     repository,
     errors,
+    readinessBody,
+    showCheckFailure,
+    // 確かめで入力が決まりに合うと分かったら、前の保存や確かめが残した欄のエラーは、もう当たらない。
+    clearErrors: () => setErrors(NO_ERRORS),
     notice,
     failures: saveState.failures,
     session: saveState.session,

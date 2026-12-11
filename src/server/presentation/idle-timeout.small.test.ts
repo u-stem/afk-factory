@@ -29,6 +29,10 @@ describe("needsNoIdleTimeout", () => {
   });
 
   test.each([
+    // 確かめは、検査を通り、本文を読み終えた後に、API が外す。ここでは外さない。
+    ["checking before registration", "POST", "/api/work-items/readiness"],
+    ["checking before registration by GET", "GET", "/api/work-items/readiness"],
+    ["a trailing slash after the check", "POST", "/api/work-items/readiness/"],
     ["listing the work items", "GET", "/api/work-items"],
     ["reading a product", "GET", "/api/products/product-a"],
     [

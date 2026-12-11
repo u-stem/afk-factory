@@ -71,6 +71,7 @@ function expectedFor(request: AgentRequest): ExpectedInit {
 // `--strict-mcp-config` は残すので、渡さなければ、MCP サーバーは1つもつながらない。
 // 読むだけの起動(`readOnly`)は、MCP の設定を、GitHub を読むサーバーだけの設定のファイルから渡し、フックもすべて切る。
 // 本体のほかの段が持つ MCP サーバーとフックを、読むだけの起動に渡さないため。
+// 続けない起動(`persistSession` が false)には、`--no-session-persistence` を渡す。セッションの記録をディスクに残させないため。
 // プロンプトは最後に `--` の後ろに置く。値を取る引数(`--mcp-config` など)が、続く値を飲み込むため。
 function claudeArgs(command: string, request: AgentRequest): string[] {
   const ext = request.extensionDir;
@@ -109,6 +110,7 @@ function claudeArgs(command: string, request: AgentRequest): string[] {
     ...(request.resumeSessionId === null
       ? []
       : ["--resume", request.resumeSessionId]),
+    ...(request.persistSession ? [] : ["--no-session-persistence"]),
     ...(request.jsonSchema === null
       ? []
       : ["--json-schema", request.jsonSchema]),

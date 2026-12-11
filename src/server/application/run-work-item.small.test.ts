@@ -1655,6 +1655,14 @@ describe("createRunWorkItem", () => {
   });
 
   describe("session", () => {
+    test("keeps the session on disk so that the next step can resume it", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[0]?.persistSession).toBe(true);
+    });
+
     test("writes the session id when the agent reports it", async () => {
       const world = setUp();
 

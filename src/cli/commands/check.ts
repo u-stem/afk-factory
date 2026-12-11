@@ -1,0 +1,106 @@
+import { DEFAULT_TIMEOUTS } from "@/cli/client";
+import {
+  type CommandSpec,
+  type ParsedArgs,
+  stringOption,
+  takeOne,
+} from "@/cli/command";
+import {
+  chooseProduct,
+  fieldErrorsFailure,
+  ITEM_FIELD_OPTIONS,
+  JSON_OPTION,
+  kindOption,
+  readDescription,
+} from "@/cli/commands/shared";
+import { advise, type Context, printJson, println } from "@/cli/context";
+import { failure, ReportedFailure } from "@/cli/errors";
+import { toSafe } from "@/cli/lib/safe";
+import { toOneLine } from "@/cli/lib/text";
+import {
+  READINESS_AGENT_NOTES,
+  readinessItemText,
+} from "@/shared/readiness-text";
+
+// 答えを待つ時間。エージェントは90秒までで止まる(サーバーの `READINESS_LIMITS`)ので、起動と後始末の分を足した長さにする。
+const CHECK_TIMEOUT_MS = 2 * 60_000;
+
+async function run(args: ParsedArgs, context: Context): Promise<void> {
+  const title = takeOne(checkCommand, args.positionals);
+  const kind = kindOption(args);
+  const description = await readDescription(args, context);
+  const { product, implied } = await chooseProduct(args, context);
+
+  const result = await context.api.checkWorkItemReadiness({
+    title,
+    kind,
+    description: description ?? "",
+    productId: product?.id ?? null,
+    repository: stringOption(args, "repo") ?? null,
+  });
+  if (result.kind === "invalid") {
+    throw fieldErrorsFailure(toSafe(result.errors));
+  }
+  if (result.kind === "busy") {
+    throw failure(
+      "ほかの確かめが動いています。",
+      "確かめは、1つずつ流れます。終わるまで待って、もう一度試してください。",
+    );
+  }
+
+  const readiness = toSafe(result.readiness);
+  if (context.json) {
+    // `--json` は、足りないものがあるときも書く。終了コードが 1 でも、スクリプトが中身を読めるようにする。
+    printJson(context, result.readiness);
+  } else {
+    if (implied && product !== undefined) {
+      // 頼んでいないのに選んだことは、結果ではなく、確かめるための知らせなので、標準エラーに書く。
+      advise(
+        context,
+        `プロダクト: ${toOneLine(product.name)}（プロダクトが1つだけなので、選びました）`,
+      );
+    }
+    if (readiness.ready) {
+      println(context, "足りないものはありません。");
+    } else {
+      println(
+        context,
+        readiness.items.length === 0
+          ? "ファクトリーが決められる足りないものは、見つかりませんでした。"
+          : "足りないものがあります。",
+      );
+      for (const item of readiness.items) {
+        println(context, `- ${toOneLine(readinessItemText(item))}`);
+      }
+      const note = READINESS_AGENT_NOTES[readiness.agent];
+      if (note !== null) println(context, `${note}。`);
+    }
+  }
+  // 足りないものがあるときと、エージェントが判断を返さなかったときは、終了コード 1 にする。答えは書いたので、失敗の文は足さない。
+  // 終了コード 0 は、足りないものがなく、エージェントが判断を返したときだけである。
+  if (!readiness.ready) throw new ReportedFailure();
+}
+
+export const checkCommand: CommandSpec = {
+  name: "check",
+  group: "足す・直す",
+  summary: "足す前に、足りないものを確かめる",
+  timeouts: { ...DEFAULT_TIMEOUTS, slow: CHECK_TIMEOUT_MS },
+  positionals: [{ name: "タイトル", joined: true }],
+  options: { ...ITEM_FIELD_OPTIONS, json: JSON_OPTION },
+  examples: [
+    [
+      "afkctl check ログインのエラーを直す --kind bug",
+      "足す前に、足りないものを確かめる",
+    ],
+    [
+      "afkctl check 仕様を実装する --description-file spec.md",
+      "説明をファイルから読んで確かめる",
+    ],
+    [
+      "afkctl check 在庫の表示を直す && afkctl add 在庫の表示を直す",
+      "足りないものがなければ、足す",
+    ],
+  ],
+  run,
+};

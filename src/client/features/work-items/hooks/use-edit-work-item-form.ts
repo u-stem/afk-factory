@@ -2,6 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
+  type AddWorkItemBody,
   updateWorkItem,
   type WorkItemDetail,
 } from "@/client/features/work-items/api/work-items-api";
@@ -20,6 +21,7 @@ import {
 import {
   firstErrorField,
   type FormErrors,
+  type SaveFailure,
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import { isEditKind } from "@/client/features/work-items/lib/pickable-kinds";
@@ -84,6 +86,8 @@ function writeEditDraft(id: string, draft: string | null): boolean {
  *   保存に成功して閉じるときは、閉じる動きが終わるまで、どちらも変えない。
  *   `session` は開いた回数。閉じる動きの途中に開き直したときに、動きで前の状態から戻して見せず、作り直したい部品の `key` に使う。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
+ *   `readinessBody` は、足す前の確かめに送る本文。`showCheckFailure` は、確かめの失敗を、保存の失敗と同じに欄とフォームに出す。
+ *   `clearErrors` は、欄のエラーを消す。
  */
 export function useEditWorkItemForm(
   item: WorkItemDetail,
@@ -307,15 +311,40 @@ export function useEditWorkItemForm(
     }
   };
 
+  // 画面と送る値は、今のプロダクトで決めた値。`changed` と下書きの比べは、選んだ値のまま。
+  // ダイアログを開いている間にリポジトリが外されると、両者は違う値になりうる。
+  const repository = resolveRepositoryChoice(
+    shown.repository,
+    shown.productId,
+    products,
+  );
+
+  // 足す前の確かめに送る本文。変えた項目だけでなく、今の入力のすべてを送る。確かめは、項目を足す前の文を見る。
+  const readinessBody: AddWorkItemBody = {
+    title: shown.title,
+    kind: shown.kind,
+    description: shown.description,
+    productId: shown.productId,
+    repository,
+  };
+
+  // 足す前の確かめが、入力を決まりに合わないと答えたときの出し方。保存に失敗したときと同じで、欄の下に出し、最初の欄へフォーカスを移す。
+  // 選んだプロダクトとリポジトリを未定に戻す処理は、保存のときだけ行う。確かめは、入力を変えない。
+  const showCheckFailure = (failure: SaveFailure) => {
+    const next = saveFailureErrors(failure);
+    setErrors(next);
+    saveState.countFailure();
+    const field = firstErrorField(next);
+    if (field !== undefined) requestFocus(field);
+  };
+
   return {
     values: shown,
-    // 画面と送る値は、今のプロダクトで決めた値。`changed` と下書きの比べは、選んだ値のまま。
-    // ダイアログを開いている間にリポジトリが外されると、両者は違う値になりうる。
-    repository: resolveRepositoryChoice(
-      shown.repository,
-      shown.productId,
-      products,
-    ),
+    repository,
+    readinessBody,
+    showCheckFailure,
+    // 確かめで入力が決まりに合うと分かったら、前の保存や確かめが残した欄のエラーは、もう当たらない。
+    clearErrors: () => setErrors(NO_ERRORS),
     errors,
     failures: saveState.failures,
     session: saveState.session,

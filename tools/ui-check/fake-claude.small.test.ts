@@ -6,12 +6,14 @@ import {
   implementPrompt,
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
+import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
 import { isNoOpCheck } from "@/server/domain/config-rules";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import {
   PR_TEXT_FORMAT,
   SETUP_PR_TEXT_FORMAT,
 } from "@/server/infrastructure/agent/pr-text";
+import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
@@ -26,24 +28,31 @@ import {
   isEntryRepliesSchema,
   isInvestigationPrompt,
   isInvestigationReportSchema,
+  isReadinessSchema,
   isRevisionPrompt,
   isSetupPrTextSchema,
   nextSession,
   parseClaudeArgs,
   prText,
   rateLimitEvent,
+  readinessOutput,
   replyKindOf,
   resultEvent,
   revisionEntries,
   setupConfigFile,
   setupPrText,
   stopsWithoutResult,
+  workItemDescription,
   workItemTitle,
 } from "./fake-claude";
 import {
   INVESTIGATION_ITEMS,
   investigationWorkText,
 } from "./investigation-fixtures";
+import {
+  READINESS_FAILED_TITLE,
+  READINESS_MISSING_TEXTS,
+} from "./readiness-fixtures";
 import { AWAITING_INPUT_QUESTION, STOP_ITEMS } from "./stop-fixtures";
 
 // `claude-runner.ts` が渡す引数の形。値は短くしてある。
@@ -118,6 +127,17 @@ describe("parseClaudeArgs", () => {
     ["pluginDir", "/ext/plugin"],
   ] as const)("reads the extension path (%s)", (key, path) => {
     expect(printCall(PRINT_ARGS)[key]).toBe(path);
+  });
+
+  test("accepts the flag that keeps no session on disk", () => {
+    const args = [
+      ...PRINT_ARGS.slice(0, -2),
+      "--no-session-persistence",
+      "--",
+      "prompt",
+    ];
+
+    expect(printCall(args).prompt).toBe("prompt");
   });
 
   test("takes everything after the separator as the prompt", () => {
@@ -758,5 +778,82 @@ describe("the stop samples", () => {
 
   test("end the question with a sentence a person can answer", () => {
     expect(AWAITING_INPUT_QUESTION).toContain("しますか。");
+  });
+});
+
+// サーバーの確かめの頼みの文を、本物の関数で作る。偽の claude が、その区切りを読めるかを確かめるため。
+function readinessPromptOf(title: string, description: string): string {
+  return readinessPrompt(
+    { title, description, kind: "feature", product: null },
+    () => "n1",
+  );
+}
+
+describe("isReadinessSchema", () => {
+  test("recognizes the shape of the readiness answer", () => {
+    expect(isReadinessSchema(READINESS_FORMAT.jsonSchema)).toBe(true);
+  });
+
+  test("tells the shape of the pull request text apart", () => {
+    expect(isReadinessSchema(PR_TEXT_FORMAT.jsonSchema)).toBe(false);
+  });
+});
+
+describe("workItemDescription", () => {
+  test("takes the fenced description", () => {
+    expect(
+      workItemDescription(readinessPromptOf("検索を速くする", "遅い。")),
+    ).toBe("遅い。");
+  });
+
+  test("takes an empty description as an empty text", () => {
+    expect(workItemDescription(readinessPromptOf("検索を速くする", ""))).toBe(
+      "",
+    );
+  });
+
+  test("returns null when the prompt has no description block", () => {
+    expect(workItemDescription("Fix the checks.")).toBeNull();
+  });
+});
+
+describe("readinessOutput", () => {
+  test("answers that nothing is missing for an item with a description", () => {
+    const prompt = readinessPromptOf("検索を速くする", "遅い。");
+
+    expect(
+      READINESS_FORMAT.parse(readinessOutput(prompt, "検索を速くする")),
+    ).toEqual([]);
+  });
+
+  test.each([
+    ["an empty description", ""],
+    ["a description of spaces", "  \n "],
+  ])("lists what is missing for %s", (_case, description) => {
+    const prompt = readinessPromptOf("検索を速くする", description);
+
+    expect(
+      READINESS_FORMAT.parse(readinessOutput(prompt, "検索を速くする")),
+    ).toEqual([...READINESS_MISSING_TEXTS]);
+  });
+
+  test("answers in a shape that the factory cannot read for the failing sample", () => {
+    const prompt = readinessPromptOf(READINESS_FAILED_TITLE, "詳しく書いた。");
+
+    expect(
+      READINESS_FORMAT.parse(readinessOutput(prompt, READINESS_FAILED_TITLE)),
+    ).toBeUndefined();
+  });
+
+  test("answers that nothing is missing when the prompt has no description block", () => {
+    expect(
+      READINESS_FORMAT.parse(readinessOutput("Fix the checks.", null)),
+    ).toEqual([]);
+  });
+
+  test("reads the title that the fake takes from the prompt", () => {
+    const prompt = readinessPromptOf(READINESS_FAILED_TITLE, "x");
+
+    expect(workItemTitle(prompt)).toBe(READINESS_FAILED_TITLE);
   });
 });

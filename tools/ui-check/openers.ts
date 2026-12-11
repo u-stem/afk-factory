@@ -8,6 +8,7 @@
 
 import { z } from "zod";
 
+import { READINESS_FAILED_TITLE } from "./readiness-fixtures";
 import type { Opener } from "./scenarios";
 
 // ダイアログ(入力のダイアログは `dialog`、確認のダイアログは `alertdialog`)が開き、CSS と Web Animations の動きが終わるまで待つ。時間内に開かなければ false。
@@ -67,6 +68,19 @@ async function waitForDialog(view: Bun.WebView): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
+// 確かめの結果が出るまで待つ。結果の領域に、確かめている間の文以外が出たら終わる。時間内に出なければ false。
+const WAIT_FOR_READINESS = `Promise.race([
+  new Promise((resolve) => setTimeout(() => resolve(false), 30000)),
+  new Promise((resolve) => {
+    const check = () => {
+      const text = document.querySelector('[role="dialog"] [data-slot="readiness-result"]')?.textContent ?? "";
+      if (text !== "" && !text.includes("確かめています。")) resolve(true);
+      else setTimeout(check, 100);
+    };
+    check();
+  }),
+])`;
+
 // 追加のダイアログを開き、リポジトリを選ぶ。プロダクトは、プロダクトのページから開くので、選んである。
 async function openAddDialog(
   view: Bun.WebView,
@@ -85,6 +99,72 @@ async function openAddDialog(
   await view.click(Math.round(x), Math.round(y));
   await Bun.sleep(MOTION_SETTLE_MS / 2);
   await clickWithText(view, '[role="option"]', repository);
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
+// 追加のダイアログを、プロダクトが決まらないまま開く。プロダクトを選ばない一覧の画面から開く。
+async function openPlainAddDialog(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, "button", "項目を追加");
+  await waitForDialog(view);
+}
+
+// ダイアログの入力欄を押して、文字を打つ。
+async function typeInDialog(
+  view: Bun.WebView,
+  selector: string,
+  text: string,
+): Promise<void> {
+  await clickWithText(view, `[role="dialog"] ${selector}`, undefined);
+  await view.type(text);
+  await Bun.sleep(MOTION_SETTLE_MS / 4);
+}
+
+// 追加のダイアログのタイトルを打つ。
+async function typeTitle(view: Bun.WebView, text: string): Promise<void> {
+  await typeInDialog(view, "input[placeholder]", text);
+}
+
+// 説明の欄に、フォーカスを置き、文字の選びを決める。キー操作の全選択は、見本のブラウザで効かないので、欄の関数で決める。
+const FOCUS_DESCRIPTION = (selection: "all" | "end") => `(() => {
+  const area = document.querySelector('[role="dialog"] textarea');
+  if (area === null) return false;
+  area.focus({ preventScroll: true });
+  ${selection === "all" ? "area.select();" : "area.setSelectionRange(area.value.length, area.value.length);"}
+  return true;
+})()`;
+
+async function focusDescription(
+  view: Bun.WebView,
+  selection: "all" | "end",
+): Promise<void> {
+  if ((await view.evaluate(FOCUS_DESCRIPTION(selection))) !== true) {
+    throw new Error("No description field in the dialog");
+  }
+}
+
+// 追加のダイアログの説明を打つ。初めに入っている雛形は、全部選んで置き換える。
+async function typeDescription(view: Bun.WebView, text: string): Promise<void> {
+  await focusDescription(view, "all");
+  await view.type(text);
+  await Bun.sleep(MOTION_SETTLE_MS / 4);
+}
+
+// 追加のダイアログの説明の終わりに、文を足す。結果の近くの欄を触るので、ダイアログのスクロールの位置が動かない。
+async function appendToDescription(
+  view: Bun.WebView,
+  text: string,
+): Promise<void> {
+  await focusDescription(view, "end");
+  await view.type(text);
+  await Bun.sleep(MOTION_SETTLE_MS / 4);
+}
+
+// 「確かめる」を押し、結果が出て、動きが終わるまで待つ。
+async function pressCheck(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, '[role="dialog"] button', "確かめる");
+  if ((await view.evaluate(WAIT_FOR_READINESS)) !== true) {
+    throw new Error("The readiness check did not answer");
+  }
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
@@ -166,6 +246,42 @@ export async function performOpener(
     case "add-investigation":
       await openAddDialog(view, "acme/store-docs");
       await chooseKind(view, "調査");
+      return;
+    case "add-readiness-missing":
+      // 説明がなく、プロダクトも未定。ファクトリーが決める足りないものと、エージェントが挙げる足りない点が並ぶ。
+      await openPlainAddDialog(view);
+      await typeTitle(view, "検索の結果を、速く出せるようにする");
+      await pressCheck(view);
+      return;
+    case "add-readiness-ready":
+      await openAddDialog(view, "acme/store-web");
+      await typeTitle(view, "在庫の表示を、注文の確定の後に直す");
+      await typeDescription(
+        view,
+        "注文を確定した後も、商品ページの在庫の数が古いままになっている。確定の直後に、在庫の数を読み直す。完了の条件は、確定の直後の表示が、倉庫の数と一致すること。",
+      );
+      await pressCheck(view);
+      return;
+    case "add-readiness-unjudged":
+      // 題が、確かめの見本の失敗(`readiness-fixtures.ts`)。エージェントが判断を返せず、ファクトリーが決めたものだけが残る。
+      await openPlainAddDialog(view);
+      await typeTitle(view, READINESS_FAILED_TITLE);
+      await pressCheck(view);
+      return;
+    case "add-readiness-stale-missing":
+      // 足りないものの結果は、ふだん終わりに添える行を持たない。入力を変えると、その行が足される。
+      await openPlainAddDialog(view);
+      await typeTitle(view, "検索の結果を、速く出せるようにする");
+      await pressCheck(view);
+      await appendToDescription(view, "急ぎで直す。");
+      return;
+    case "add-readiness-stale":
+      // 結果が出た後に、入力を変える。結果は残り、変える前のものだと添える。
+      await openAddDialog(view, "acme/store-web");
+      await typeTitle(view, "在庫の表示を、注文の確定の後に直す");
+      await typeDescription(view, "確定の直後に、在庫の数を読み直す。");
+      await pressCheck(view);
+      await appendToDescription(view, "急ぎで直す。");
       return;
     case "request-changes":
       await openRequestDialog(view);

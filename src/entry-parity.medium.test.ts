@@ -74,6 +74,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // `get_work_item` は、項目と実行の記録を、1つの結果で返す。
   "GET /work-items/:id/runs": both("get_work_item"),
   "POST /work-items": both("add_work_item"),
+  // 項目を足す前の確かめ。何も足さず、何も変えないので、エージェントが自分の止まりを外すことにならない。CLI と MCP の入口に出す。
+  "POST /work-items/readiness": both("check_work_item"),
   "PATCH /work-items/:id": both("update_work_item"),
   "DELETE /work-items/:id": both("delete_work_item"),
   "POST /work-items/:id/restore": both("restore_work_item"),
@@ -148,6 +150,7 @@ function unused(): never {
 
 const API_USE_CASES: ApiUseCases = {
   addWorkItem: unused,
+  checkWorkItemReadiness: unused,
   listWorkItems: unused,
   listFinishedWorkItems: unused,
   getWorkItem: unused,
@@ -277,6 +280,14 @@ const CALLS: Readonly<{
       },
       false,
     ),
+  checkWorkItemReadiness: (api) =>
+    api.checkWorkItemReadiness({
+      title: "t",
+      kind: "feature",
+      description: "",
+      productId: null,
+      repository: null,
+    }),
   updateWorkItem: (api) => api.updateWorkItem(ID, { title: "t" }),
   moveWorkItem: (api) => api.moveWorkItem(ID, null),
   deleteWorkItem: (api) => api.deleteWorkItem(ID),

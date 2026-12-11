@@ -28,6 +28,13 @@ export type AgentRequest = {
   readonly timeoutMs: number;
   /** 続けるセッションの ID。新しく始めるときは null。 */
   readonly resumeSessionId: string | null;
+  /**
+   * セッションの記録を、ログインのフォルダに残すか。
+   *
+   * 残さない起動は、続けられない。後で `resumeSessionId` に渡さない起動(登録の前の確かめ)は、false にする。
+   * 残すと、入力の文が、足していない項目のものでも、フォルダに残るため。
+   */
+  readonly persistSession: boolean;
   /** 結果の形を決める JSON Schema の文字列。決めないときは null。 */
   readonly jsonSchema: string | null;
   /**

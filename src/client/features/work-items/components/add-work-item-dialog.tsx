@@ -12,10 +12,13 @@ import {
 import { Label } from "@/client/components/ui/label";
 import { Switch } from "@/client/components/ui/switch";
 import type { RepositorySetup } from "@/client/features/work-items/api/work-items-api";
+import { ReadinessCheckButton } from "@/client/features/work-items/components/readiness-check-button";
+import { ReadinessResult } from "@/client/features/work-items/components/readiness-result";
 import { WorkItemFields } from "@/client/features/work-items/components/work-item-fields";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import { useAddWorkItemForm } from "@/client/features/work-items/hooks/use-add-work-item-form";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
+import { useReadinessCheck } from "@/client/features/work-items/hooks/use-readiness-check";
 import { useWorkItemDialogLifecycle } from "@/client/features/work-items/hooks/use-work-item-dialog-lifecycle";
 import {
   addedMessage,
@@ -30,6 +33,8 @@ import { finishDescription } from "@/shared/description-template";
  * 作業項目を追加するダイアログ。一覧の上の帯のボタンか、コマンドパレットから開く。
  *
  * 保存したら閉じる。「続けて追加」がオンのときは、開いたまま入力を空に戻し、続けて次の項目を書けるようにする。
+ * 「確かめる」は、押したときだけ、足す前に、足りないものを確かめる。結果は説明の下に出す。保存を待たせず、止めない。
+ * 閉じるときと、「続けて追加」で次の項目へ移るときは、動いている確かめをやめ、結果を消す。
  * 「続けて追加」は、開くたびにオフから始める。
  * スマホの幅では画面いっぱいに広げ、保存ボタンをキーボードの上の下端に固定する。
  * `products` は生きているプロダクトの一覧で、プロダクトの選択肢と初期値に使う。
@@ -65,20 +70,32 @@ export function AddWorkItemDialog({
   useFocusOnOpenRequest(focusRequests, () => elements.title, focusTitle);
   // 「続けて追加」。覚えずに、開くたびにオフから始める。
   const [continuous, setContinuous] = useState(false);
+  const readiness = useReadinessCheck({
+    open,
+    body: form.readinessBody,
+    onValid: form.clearErrors,
+    onFailure: form.showCheckFailure,
+  });
   const { tabs, dialogProps } = useWorkItemDialogLifecycle({
     open,
     form,
     restoreFocus,
     discardFocusReturn,
-    onRestart: () => setContinuous(false),
+    // 結果は、閉じ終えてから消す。閉じる動きの途中で消すと、中身が消えるちらつきになる。
+    onRestart: () => {
+      setContinuous(false);
+      readiness.reset();
+    },
   });
   const handleKeyDown = useFormShortcuts(tabs, () => {
     void form.save(continuous);
   });
 
-  // 保存に成功したら、次の項目を「書く」から始める。
+  // 保存に成功したら、次の項目を「書く」から始める。前の項目の確かめの結果は、次の項目のものではないので、消す。
   useLayoutEffect(() => {
-    if (notice !== undefined) tabs.setTab("write");
+    if (notice === undefined) return;
+    tabs.setTab("write");
+    readiness.reset();
   }, [notice]);
 
   return (
@@ -140,7 +157,13 @@ export function AddWorkItemDialog({
             <FormAlert message={errors.form} failures={form.failures} />
           </FooterMessageRow>
           {/* 「追加」は、切り替えとの並びの右端に置く。左の「破棄」が出入りしても、動かない。 */}
+          {/* 「確かめる」は、主な操作の「追加」より控えめにし、「破棄」から離して、右の並びの左端に置く。 */}
           <div className="ml-auto flex shrink-0 items-center gap-3">
+            <ReadinessCheckButton
+              checking={readiness.checking}
+              pending={readiness.pending}
+              onCheck={readiness.check}
+            />
             <Label
               htmlFor={continuousId}
               className="cursor-pointer gap-2 whitespace-nowrap text-muted-foreground"
@@ -180,6 +203,13 @@ export function AddWorkItemDialog({
         onDescriptionChange={form.setDescription}
         // プレビューには、保存される説明を出す。テンプレートのままなら、空の表示になる。
         previewOf={finishDescription}
+        afterDescription={
+          <ReadinessResult
+            regionRef={readiness.regionRef}
+            view={readiness.view}
+            stale={readiness.stale}
+          />
+        }
       />
     </FormDialog>
   );

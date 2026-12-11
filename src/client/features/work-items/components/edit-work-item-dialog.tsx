@@ -6,9 +6,12 @@ import {
   SaveButton,
 } from "@/client/components/form-feedback";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
+import { ReadinessCheckButton } from "@/client/features/work-items/components/readiness-check-button";
+import { ReadinessResult } from "@/client/features/work-items/components/readiness-result";
 import { WorkItemFields } from "@/client/features/work-items/components/work-item-fields";
 import { useEditWorkItemForm } from "@/client/features/work-items/hooks/use-edit-work-item-form";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
+import { useReadinessCheck } from "@/client/features/work-items/hooks/use-readiness-check";
 import { useWorkItemDialogLifecycle } from "@/client/features/work-items/hooks/use-work-item-dialog-lifecycle";
 import { kindChoices } from "@/client/features/work-items/lib/kind-availability";
 import {
@@ -34,6 +37,7 @@ const EDIT_CHOICES = kindChoices(EDIT_KINDS, EDIT_KINDS);
  * 作業項目を編集するダイアログ。詳細の画面の「編集」から開く。
  *
  * 形と動きは、追加のダイアログと同じにする。保存に成功したら、画面の読み直しを待ってから閉じる。
+ * 「確かめる」も同じで、今の入力で、足りないものを確かめる。保存は、確かめに止められない。
  * 成功はトーストで知らせない。閉じると、新しい値が後ろの画面に見えるため。
  */
 export function EditWorkItemDialog({
@@ -55,11 +59,19 @@ export function EditWorkItemDialog({
     item.kind === "review" && item.pullRequest !== null
       ? productsForPullRequest(products, item.pullRequest.repository)
       : products;
+  const readiness = useReadinessCheck({
+    open,
+    body: form.readinessBody,
+    onValid: form.clearErrors,
+    onFailure: form.showCheckFailure,
+  });
   const { tabs, dialogProps } = useWorkItemDialogLifecycle({
     open,
     form,
     restoreFocus,
     discardFocusReturn,
+    // 結果は、閉じ終えてから消す。閉じる動きの途中で消すと、中身が消えるちらつきになる。
+    onRestart: readiness.reset,
   });
   const handleKeyDown = useFormShortcuts(tabs, () => {
     void form.save();
@@ -95,7 +107,15 @@ export function EditWorkItemDialog({
           >
             <FormAlert message={errors.form} failures={form.failures} />
           </FooterMessageRow>
-          <div className="ml-auto flex shrink-0 items-center">
+          <div className="ml-auto flex shrink-0 items-center gap-3">
+            {/* タイトルと説明を変えられない項目(レビュー、結果の出た調査)には、足りないものを確かめる相手の文がない。レビューの種別は、確かめも断る。 */}
+            {!questionLocked && (
+              <ReadinessCheckButton
+                checking={readiness.checking}
+                pending={readiness.pending}
+                onCheck={readiness.check}
+              />
+            )}
             <SaveButton
               label="保存"
               saving={form.saving}
@@ -135,6 +155,13 @@ export function EditWorkItemDialog({
         onTitleChange={form.setTitle}
         onKindChange={form.setKind}
         onDescriptionChange={form.setDescription}
+        afterDescription={
+          <ReadinessResult
+            regionRef={readiness.regionRef}
+            view={readiness.view}
+            stale={readiness.stale}
+          />
+        }
       />
     </FormDialog>
   );

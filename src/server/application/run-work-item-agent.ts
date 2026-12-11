@@ -80,6 +80,8 @@ export function createAgentSession(
       budgetUsd: usage.budgetLeft(),
       timeoutMs: usage.timeLeft(),
       resumeSessionId: usage.sessionId(),
+      // 次の段階と修正が、同じセッションを続ける。
+      persistSession: true,
       logFile: input.logFile,
       onInit: (sessionId) => usage.recordSession(sessionId),
       signal: input.stop.signal,

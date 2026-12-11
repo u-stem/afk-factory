@@ -115,6 +115,18 @@ export type RepositorySetup = InferResponseType<
 /** 期間の数字。出せない数字は null。 */
 export type Metrics = InferResponseType<Client["api"]["metrics"]["$get"], 200>;
 
+/** 登録の前の確かめの答え。`ready` は、足りないものがなく、エージェントが判断を返したか。 */
+export type WorkItemReadiness = InferResponseType<
+  WorkItemsRoute["readiness"]["$post"],
+  200
+>;
+
+/** 登録の前の確かめが挙げる、足りないもの1件。 */
+export type ReadinessItem = WorkItemReadiness["items"][number];
+
+/** エージェントが判断を返したか。返さなかったときは、その理由。 */
+export type ReadinessAgent = WorkItemReadiness["agent"];
+
 /** 追加と更新の API が 400 で返す、項目ごとのエラー。 */
 export type ApiFieldError = InferResponseType<
   WorkItemsRoute["$post"],

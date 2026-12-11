@@ -8,6 +8,8 @@ import { z } from "zod";
 import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
+import { createCheckMcpWorkItemReadiness } from "@/server/application/check-mcp-work-item-readiness";
+import { createReadinessForTest } from "@/server/application/check-work-item-readiness.test-support";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
@@ -22,6 +24,10 @@ import { createListRuns } from "@/server/application/list-runs";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
+import type {
+  AgentOutcome,
+  AgentRequest,
+} from "@/server/application/ports/agent-runner";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
@@ -60,6 +66,19 @@ const URL_OF_MCP = "http://127.0.0.1:23500/mcp";
 
 let db: AppDatabase;
 let client: Client;
+let app: ReturnType<typeof createMcp>;
+
+// 確かめの偽のエージェントの動き。既定は、足りない点を1つ挙げて終わる。テストが、止められるまで待つ動きに替える。
+const AGENT_ANSWER: AgentOutcome = {
+  kind: "completed",
+  sessionId: "s1",
+  totalCostUsd: 0.05,
+  resultText: "Done.",
+  structuredOutput: { missing: [{ text: "完了の条件を書いてください" }] },
+  durationMs: 1,
+  rateLimit: null,
+};
+let agentRun: (request: AgentRequest) => Promise<AgentOutcome>;
 
 // main.ts と同じ組み立てを、本物の保存先と :memory: の DB で行う。
 // git と claude のログインだけは偽物にする。MCP には、`main.ts` と同じく、狭くしたユースケースを渡す。
@@ -85,7 +104,17 @@ beforeEach(async () => {
     onPullRequestReviewChanged: () => {},
   });
   const pullRequestConflicts = createPullRequestConflicts();
-  const app = createMcp({
+  agentRun = async () => AGENT_ANSWER;
+  app = createMcp({
+    checkWorkItemReadiness: createCheckMcpWorkItemReadiness({
+      check: createReadinessForTest({
+        products: productRepository,
+        runs: runRepository,
+        workItems: repository,
+        agent: { run: (request) => agentRun(request) },
+      }),
+      clock: systemClock,
+    }),
     addWorkItem: createAddMcpWorkItem({
       add: addWorkItem,
       workItems: repository,
@@ -282,7 +311,89 @@ describe("the MCP entry with a real database", () => {
   test("connects with the SDK client and lists the tools", async () => {
     const { tools } = await client.listTools();
 
-    expect(tools).toHaveLength(19);
+    expect(tools).toHaveLength(20);
+  });
+
+  test("checks an item that is not added, listing what the factory and the agent found", async () => {
+    const result = await call("check_work_item", { title: "Check it" });
+
+    expect(result.structuredContent).toEqual({
+      items: [
+        { kind: "product", blocker: "no_product" },
+        { kind: "description", text: "完了の条件を書いてください" },
+      ],
+      agent: "judged",
+      ready: false,
+    });
+  });
+
+  test("stops the agent when the HTTP connection drops during a check", async () => {
+    // 本物の接続で確かめる。状態を持たない入口では、取り消しの通知がツールに届かないので、接続の切断が唯一の合図になる。
+    const started = Promise.withResolvers<void>();
+    const stopped = Promise.withResolvers<boolean>();
+    agentRun = (request) =>
+      new Promise((resolve) => {
+        started.resolve();
+        request.signal.addEventListener(
+          "abort",
+          () => {
+            stopped.resolve(true);
+            resolve({
+              kind: "error",
+              sessionId: null,
+              totalCostUsd: null,
+              detail: "claude was stopped before it finished",
+              durationMs: 1,
+              rateLimit: null,
+            });
+          },
+          { once: true },
+        );
+      });
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (request) => app.fetch(request),
+    });
+    const controller = new AbortController();
+    const sent = fetch(`http://127.0.0.1:${server.port}/mcp`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "check_work_item", arguments: { title: "Check it" } },
+      }),
+      signal: controller.signal,
+    }).catch(() => undefined);
+    await started.promise;
+
+    controller.abort();
+    const wasStopped = await Promise.race([
+      stopped.promise,
+      Bun.sleep(3000).then(() => false),
+    ]);
+    await sent;
+    await server.stop(true);
+
+    expect(wasStopped).toBe(true);
+  });
+
+  test("adds nothing when it checks an item", async () => {
+    await call("check_work_item", { title: "Check it" });
+
+    expect(await listedItems()).toEqual([]);
+  });
+
+  test("returns the errors of adding when the item to check is invalid", async () => {
+    expect(await failureOf("check_work_item", { title: "  " })).toEqual({
+      isError: true,
+      body: { errors: [{ field: "title", code: "required" }] },
+    });
   });
 
   test("takes no entry kind of a change request in any tool", async () => {

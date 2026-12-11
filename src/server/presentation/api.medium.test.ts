@@ -9,6 +9,7 @@ import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckRepository } from "@/server/application/check-repository";
+import { createReadinessForTest } from "@/server/application/check-work-item-readiness.test-support";
 import { createClearProductExtension } from "@/server/application/clear-product-extension";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
@@ -33,6 +34,10 @@ import { createListRuns } from "@/server/application/list-runs";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
+import type {
+  AgentOutcome,
+  AgentRequest,
+} from "@/server/application/ports/agent-runner";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import {
   createPullRequestConflicts,
@@ -98,6 +103,12 @@ let pullRequestState: "open" | "closed";
 let closeSucceeds: boolean;
 let closedPullRequests: number[];
 
+// 登録の前の確かめの、偽のエージェント。起こされた回数と、答えを返す前に待つ関門。
+let readinessAgent: {
+  requests: AgentRequest[];
+  outcome: Promise<AgentOutcome>;
+};
+
 // PR が衝突している項目の印。取り込みが付け外しするものを、テストが直に付け外しする。
 let pullRequestConflicts: PullRequestConflicts;
 
@@ -154,6 +165,18 @@ beforeEach(() => {
   closeSucceeds = true;
   closedPullRequests = [];
   pullRequestConflicts = createPullRequestConflicts();
+  readinessAgent = {
+    requests: [],
+    outcome: Promise.resolve({
+      kind: "completed",
+      sessionId: "s1",
+      totalCostUsd: 0.05,
+      resultText: "Done.",
+      structuredOutput: { missing: [] },
+      durationMs: 1,
+      rateLimit: null,
+    }),
+  };
   createdRepositories = { created: [], templates: [] };
   const repository = createSqliteWorkItemRepository(db);
   const productRepository = createSqliteProductRepository(db);
@@ -208,6 +231,17 @@ beforeEach(() => {
     clock: systemClock,
   });
   api = createApi({
+    checkWorkItemReadiness: createReadinessForTest({
+      products: productRepository,
+      runs: runRepository,
+      workItems: repository,
+      agent: {
+        run: (request) => {
+          readinessAgent.requests.push(request);
+          return readinessAgent.outcome;
+        },
+      },
+    }),
     confirmWorkItem: createConfirmWorkItem({
       workItems: repository,
       runs: runRepository,
@@ -2828,5 +2862,112 @@ describe("assembled continue API", () => {
     });
 
     expect(response.status).toBe(404);
+  });
+});
+
+describe("assembled readiness API", () => {
+  function check(body: unknown) {
+    return api.request("/api/work-items/readiness", {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  const BODY = { title: "Add a search box", kind: "feature" };
+
+  test("answers that nothing is missing for an item with a product", async () => {
+    const productId = await addProduct("ブログ");
+    await addRepository(productId, "acme/blog-web");
+
+    const response = await check({ ...BODY, productId });
+
+    expect([response.status, await response.json()]).toEqual([
+      200,
+      { items: [], agent: "judged", ready: true },
+    ]);
+  });
+
+  test("lists an undecided product before what the agent found", async () => {
+    readinessAgent.outcome = Promise.resolve({
+      kind: "completed",
+      sessionId: "s1",
+      totalCostUsd: 0.05,
+      resultText: "Done.",
+      structuredOutput: { missing: [{ text: "完了の条件を書いてください" }] },
+      durationMs: 1,
+      rateLimit: null,
+    });
+
+    const response = await check(BODY);
+
+    expect(await response.json()).toEqual({
+      items: [
+        { kind: "product", blocker: "no_product" },
+        { kind: "description", text: "完了の条件を書いてください" },
+      ],
+      agent: "judged",
+      ready: false,
+    });
+  });
+
+  test("answers with the field errors of adding when the input is invalid", async () => {
+    const response = await check({ ...BODY, title: "  " });
+
+    expect([response.status, await response.json()]).toEqual([
+      400,
+      { errors: [{ field: "title", code: "required" }] },
+    ]);
+  });
+
+  test("does not start the agent for an invalid input", async () => {
+    await check({ ...BODY, kind: "nope" });
+
+    expect(readinessAgent.requests).toEqual([]);
+  });
+
+  test("creates no work item", async () => {
+    await check(BODY);
+
+    expect(await listIds()).toEqual([]);
+  });
+
+  test("answers 409 while another check runs", async () => {
+    const gate = Promise.withResolvers<AgentOutcome>();
+    readinessAgent.outcome = gate.promise;
+    const first = check(BODY);
+    await Bun.sleep(0);
+
+    const second = await check(BODY);
+
+    gate.resolve({
+      kind: "timed_out",
+      sessionId: null,
+      totalCostUsd: null,
+      detail: "slow",
+      durationMs: 1,
+      rateLimit: null,
+    });
+    await first;
+    expect([second.status, await second.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "readiness_in_progress" },
+    ]);
+  });
+
+  test("stops the agent when the request is aborted", async () => {
+    const controller = new AbortController();
+    const response = api.request("/api/work-items/readiness", {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify(BODY),
+      signal: controller.signal,
+    });
+    await Bun.sleep(0);
+
+    controller.abort();
+    await Promise.resolve(response).catch(() => undefined);
+
+    expect(readinessAgent.requests[0]?.signal.aborted).toBe(true);
   });
 });

@@ -160,6 +160,10 @@ const METRICS: Metrics = {
 function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
   return {
     addWorkItem: () => ({ ok: true, value: { id: ID } }),
+    checkWorkItemReadiness: async () => ({
+      ok: true,
+      value: { items: [], agent: "judged" },
+    }),
     listWorkItems: () => ({
       items: [],
       doneCount: 0,
@@ -251,6 +255,7 @@ type Init = {
   readonly method?: string;
   readonly headers?: Readonly<Record<string, string>>;
   readonly body?: string;
+  readonly signal?: AbortSignal;
 };
 
 // 状態と本文を1つの値にまとめ、1つのアサーションで確かめる。
@@ -1504,6 +1509,262 @@ describe("POST /api/work-items", () => {
       status: 400,
       body: { errors: [{ field: "", code: "invalid_type" }] },
     });
+  });
+});
+
+describe("POST /api/work-items/readiness", () => {
+  type CheckInput = Parameters<ApiUseCases["checkWorkItemReadiness"]>[0];
+
+  const READINESS_PATH = "/api/work-items/readiness";
+
+  test("returns 200 with the items and the state of the agent", async () => {
+    const useCases = fakeUseCases({
+      checkWorkItemReadiness: async () => ({
+        ok: true,
+        value: {
+          items: [
+            { kind: "product", blocker: "no_product" },
+            { kind: "description", text: "完了の条件を書いてください" },
+          ],
+          agent: "judged",
+        },
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      READINESS_PATH,
+      post(JSON.stringify(VALID_BODY)),
+    );
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        items: [
+          { kind: "product", blocker: "no_product" },
+          { kind: "description", text: "完了の条件を書いてください" },
+        ],
+        agent: "judged",
+        ready: false,
+      },
+    });
+  });
+
+  test("says that the item is ready when nothing is missing and the agent judged", async () => {
+    const result = await send(
+      fakeUseCases(),
+      READINESS_PATH,
+      post(JSON.stringify(VALID_BODY)),
+    );
+
+    expect(result.body).toEqual({ items: [], agent: "judged", ready: true });
+  });
+
+  describe("the idle timeout", () => {
+    // 呼んだ順を残す。確かめを呼ぶ前に外していることも、ここで確かめる。
+    function ordered() {
+      const events: string[] = [];
+      const lifted: Request[] = [];
+      const api = createApi(
+        fakeUseCases({
+          checkWorkItemReadiness: async () => {
+            events.push("check");
+            return { ok: true, value: { items: [], agent: "judged" } };
+          },
+        }),
+        {
+          liftIdleTimeout: (request) => {
+            events.push("lift");
+            lifted.push(request);
+          },
+        },
+      );
+      return { api, events, lifted };
+    }
+
+    const send = (
+      api: ReturnType<typeof createApi>,
+      init: Init,
+      path = READINESS_PATH,
+    ) =>
+      api.request(path, {
+        ...init,
+        headers: { ...HOST, ...init.headers },
+      });
+
+    test("is lifted once the body was read and is valid", async () => {
+      const { api, lifted } = ordered();
+
+      await send(api, post(JSON.stringify(VALID_BODY)));
+
+      expect(lifted).toHaveLength(1);
+    });
+
+    test("is lifted before the check starts", async () => {
+      const { api, events } = ordered();
+
+      await send(api, post(JSON.stringify(VALID_BODY)));
+
+      expect(events).toEqual(["lift", "check"]);
+    });
+
+    test("is not lifted for a body that is not valid", async () => {
+      const { api, lifted } = ordered();
+
+      await send(api, post(JSON.stringify({ ...VALID_BODY, title: 1 })));
+
+      expect(lifted).toHaveLength(0);
+    });
+
+    test("is not lifted for a body that is not JSON", async () => {
+      const { api, lifted } = ordered();
+
+      await send(api, post("not json"));
+
+      expect(lifted).toHaveLength(0);
+    });
+
+    test("is not lifted for a request that the guard refuses", async () => {
+      const { api, lifted } = ordered();
+
+      await api.request(READINESS_PATH, {
+        ...post(JSON.stringify(VALID_BODY)),
+        headers: { Host: "evil.example", "Content-Type": "application/json" },
+      });
+
+      expect(lifted).toHaveLength(0);
+    });
+
+    test("is not lifted for another route", async () => {
+      const { api, lifted } = ordered();
+
+      await send(api, post(JSON.stringify(VALID_BODY)), "/api/work-items");
+
+      expect(lifted).toHaveLength(0);
+    });
+
+    test("is optional", async () => {
+      const response = await send(
+        createApi(fakeUseCases()),
+        post(JSON.stringify(VALID_BODY)),
+      );
+
+      expect(response.status).toBe(200);
+    });
+  });
+
+  test("passes the body to the use case with the defaults of adding", async () => {
+    const received: CheckInput[] = [];
+    const useCases = fakeUseCases({
+      checkWorkItemReadiness: async (input) => {
+        received.push(input);
+        return { ok: true, value: { items: [], agent: "judged" } };
+      },
+    });
+    const { description: _description, ...withoutDescription } = VALID_BODY;
+
+    await send(
+      useCases,
+      READINESS_PATH,
+      post(JSON.stringify(withoutDescription)),
+    );
+
+    expect(received).toEqual([
+      { ...VALID_BODY, description: "", productId: null, repository: null },
+    ]);
+  });
+
+  test("hands the abort signal of the request to the use case", async () => {
+    const signals: AbortSignal[] = [];
+    const useCases = fakeUseCases({
+      checkWorkItemReadiness: async (_input, signal) => {
+        signals.push(signal);
+        return { ok: true, value: { items: [], agent: "judged" } };
+      },
+    });
+    const controller = new AbortController();
+
+    await send(useCases, READINESS_PATH, {
+      ...post(JSON.stringify(VALID_BODY)),
+      signal: controller.signal,
+    });
+    controller.abort();
+
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
+  test("returns the field errors with 400", async () => {
+    const useCases = fakeUseCases({
+      checkWorkItemReadiness: async () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "title", code: "required" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      READINESS_PATH,
+      post(JSON.stringify(VALID_BODY)),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "title", code: "required" }] },
+    });
+  });
+
+  test("returns 409 with the reason while another check runs", async () => {
+    const useCases = fakeUseCases({
+      checkWorkItemReadiness: async () => ({
+        ok: false,
+        reason: "readiness_in_progress",
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      READINESS_PATH,
+      post(JSON.stringify(VALID_BODY)),
+    );
+
+    expect(result).toEqual({
+      status: 409,
+      body: { error: "Conflict", reason: "readiness_in_progress" },
+    });
+  });
+
+  test("returns 400 for a body that is not valid JSON", async () => {
+    const result = await send(fakeUseCases(), READINESS_PATH, post("not json"));
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "", code: "invalid_type" }] },
+    });
+  });
+
+  test("returns 400 when the title is not a string", async () => {
+    const result = await send(
+      fakeUseCases(),
+      READINESS_PATH,
+      post(JSON.stringify({ ...VALID_BODY, title: 1 })),
+    );
+
+    expect(result.status).toBe(400);
+  });
+
+  test("does not take a work item by this path", async () => {
+    const created: unknown[] = [];
+    const useCases = fakeUseCases({
+      addWorkItem: (input) => {
+        created.push(input);
+        return { ok: true, value: { id: ID } };
+      },
+    });
+
+    await send(useCases, READINESS_PATH, post(JSON.stringify(VALID_BODY)));
+
+    expect(created).toEqual([]);
   });
 });
 
