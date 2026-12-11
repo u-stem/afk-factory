@@ -33,7 +33,12 @@ describe("createAgentGithubSessions", () => {
 
   test("gives the scope that the run was opened with to the token", () => {
     const sessions = setUp();
-    const scope = { pullRequestNumber: 31, viewerLogin: "me" };
+    const scope = {
+      pullRequestNumber: 31,
+      pullRequestId: "PR_1",
+      headSha: "a".repeat(40),
+      viewerLogin: "me",
+    };
     const token = sessions.open("run-1", "acme/blog", scope);
 
     expect(sessions.use(token)).toEqual({ ...BLOG_OK, scope });

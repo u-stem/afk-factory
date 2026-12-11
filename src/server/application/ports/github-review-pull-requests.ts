@@ -47,6 +47,8 @@ export type PullRequestSnapshot = {
   readonly headSha: string;
   /** PR があるリポジトリの、GitHub が返した ID(GraphQL のノードの ID)。 */
   readonly repositoryId: string;
+  /** PR の本文を最後に編集したのが、ログインしているユーザー以外か。編集がなければ false。最後の編集だけを見る。 */
+  readonly bodyEditedByOther: boolean;
   /** PR に付いているラベルの名前。 */
   readonly labels: readonly string[];
   /** ラベルを付けた出来事。古い順に並べる。コードを動かす前に、ラベルが今も付いているかを確かめる(`judgePullRequestTrust`)。 */
@@ -64,7 +66,7 @@ export interface GithubReviewPullRequests {
    * リポジトリの、ラベルが付いた開いている PR を読む。
    *
    * 検索の索引ではなく、リポジトリの PR の一覧から読む。索引の遅れで、付けたばかりのラベルを見落とさないため。
-   * 1つの問い合わせの答えが、確かめる材料と、足す題の元になる。確かめた後に読み直さない。
+   * 1つの問い合わせの答えが、確かめる材料と、足す行き先と、同意した先頭のコミットの元になる。確かめた後に読み直さない。
    *
    * @param fullName リポジトリの正式な表記(`owner/name`)。
    * @param label ラベルの名前。

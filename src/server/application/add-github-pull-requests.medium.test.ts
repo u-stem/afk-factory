@@ -27,7 +27,8 @@ import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/s
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
-const NOW = new Date("2026-12-09T13:00:00.000Z");
+// 回を流す時刻。既定は、足すラベル(10時)の5分後。
+const MINUTE_MS = 60_000;
 const HEAD = "a".repeat(40);
 const ME = { kind: "user", id: "U_me" } as const;
 const OTHER = { kind: "user", id: "U_other" } as const;
@@ -37,8 +38,10 @@ let logs: string[];
 let errors: unknown[];
 let mayStart: number;
 let ids: number;
+let now: Date;
 
 beforeEach(() => {
+  now = new Date(Date.UTC(2026, 11, 9, 10, 5));
   db = openDatabase(":memory:");
   logs = [];
   errors = [];
@@ -179,7 +182,7 @@ function round(
     github: parts.github,
     labels: parts.labels,
     store,
-    clock: { now: () => NOW },
+    clock: { now: () => now },
     idGenerator: { generate: () => `item-${(ids += 1)}` },
     onMayStart: () => {
       mayStart += 1;
@@ -1254,6 +1257,8 @@ describe("a pull request that was added and then labeled again", () => {
         "acme/blog|afk-agent": ok(labeledPullRequests([pullRequest("PR_31")])),
       }),
     )();
+    // 付け直しは、12時に付いたとして、5分後に読む。
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
     await round(
       fake({
         "acme/blog|afk-agent": ok(
@@ -1312,5 +1317,192 @@ describe("a pull request that was added and then labeled again", () => {
     )();
 
     expect(headsAtLabel()).toEqual([["PR_31", HEAD]]);
+  });
+});
+
+describe("the consent of a pull request", () => {
+  async function first(overrides: Partial<GithubPullRequest> = {}) {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    await round(
+      fake({
+        "acme/blog|afk-agent": ok(
+          labeledPullRequests([pullRequest("PR_31", overrides)]),
+        ),
+      }),
+    )();
+  }
+
+  test("is kept when the pull request is read within 15 minutes after the label", async () => {
+    now = new Date(at(10).getTime() + 15 * MINUTE_MS);
+
+    await first();
+
+    expect(headsAtLabel()).toEqual([["PR_31", HEAD]]);
+  });
+
+  test("is not given when the pull request is read later than that", async () => {
+    now = new Date(at(10).getTime() + 15 * MINUTE_MS + 1);
+
+    await first();
+
+    expect(headsAtLabel()).toEqual([["PR_31", null]]);
+  });
+
+  test("is given again by a new label that is read in time", async () => {
+    now = new Date(at(11).getTime());
+    await first();
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+
+    await round(
+      fake({
+        "acme/blog|afk-agent": ok(
+          labeledPullRequests([
+            pullRequest("PR_31", {
+              headSha: "b".repeat(40),
+              events: [labeledEvent("afk-agent", at(12), ME)],
+            }),
+          ]),
+        ),
+      }),
+    )();
+
+    expect(headsAtLabel()).toEqual([["PR_31", "b".repeat(40)]]);
+  });
+
+  test("is not renewed by a later label that another person applied", async () => {
+    const both = {
+      labels: ["afk-agent", "blog-agent"],
+      headSha: "b".repeat(40),
+      events: [
+        labeledEvent("afk-agent", at(10), ME),
+        labeledEvent("blog-agent", at(12), OTHER),
+      ],
+    };
+    turnOn();
+    addProduct("p1", [BLOG]);
+    addProduct("p2", [BLOG]);
+    db.run(
+      sql`UPDATE products SET issue_label_prefix = 'blog' WHERE id = 'p2'`,
+    );
+    const answers = fake({
+      "acme/blog|afk-agent": ok(labeledPullRequests([pullRequest("PR_31")])),
+      "acme/blog|blog-agent": ok(labeledPullRequests([])),
+    });
+    await round(answers)();
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+
+    await round(
+      fake({
+        "acme/blog|afk-agent": ok(
+          labeledPullRequests([pullRequest("PR_31", both)]),
+        ),
+        "acme/blog|blog-agent": ok(labeledPullRequests([])),
+      }),
+    )();
+
+    expect(headsAtLabel()).toEqual([["PR_31", HEAD]]);
+  });
+
+  test.each(["in_review", "running", "reported", "done"] as const)(
+    "is left alone, and said once, while the review item is %s",
+    async (status) => {
+      await first();
+      db.run(sql`UPDATE work_items SET status = ${status}`);
+      now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+      const again = round(
+        fake({
+          "acme/blog|afk-agent": ok(
+            labeledPullRequests([
+              pullRequest("PR_31", {
+                headSha: "b".repeat(40),
+                events: [labeledEvent("afk-agent", at(12), ME)],
+              }),
+            ]),
+          ),
+        }),
+      );
+      logs.length = 0;
+
+      await again();
+      await again();
+
+      expect([
+        headsAtLabel(),
+        logs.filter((l) => l.includes("consent")),
+      ]).toEqual([
+        [["PR_31", HEAD]],
+        [
+          "Did not renew the consent of the pull request acme/blog#31: its review item is running, waiting for a reader, done or deleted",
+        ],
+      ]);
+    },
+  );
+
+  test.each(["todo", "on_hold", "failed", "canceled"] as const)(
+    "is renewed while the review item is %s",
+    async (status) => {
+      await first();
+      db.run(sql`UPDATE work_items SET status = ${status}`);
+      now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+
+      await round(
+        fake({
+          "acme/blog|afk-agent": ok(
+            labeledPullRequests([
+              pullRequest("PR_31", {
+                headSha: "b".repeat(40),
+                events: [labeledEvent("afk-agent", at(12), ME)],
+              }),
+            ]),
+          ),
+        }),
+      )();
+
+      expect(headsAtLabel()).toEqual([["PR_31", "b".repeat(40)]]);
+    },
+  );
+
+  test("is not renewed for a deleted review item", async () => {
+    await first();
+    db.run(sql`UPDATE work_items SET deleted_at = 1`);
+    now = new Date(at(12).getTime() + 5 * MINUTE_MS);
+
+    await round(
+      fake({
+        "acme/blog|afk-agent": ok(
+          labeledPullRequests([
+            pullRequest("PR_31", {
+              headSha: "b".repeat(40),
+              events: [labeledEvent("afk-agent", at(12), ME)],
+            }),
+          ]),
+        ),
+      }),
+    )();
+
+    expect(headsAtLabel()).toEqual([["PR_31", HEAD]]);
+  });
+});
+
+describe("the log of an unreadable repository with two labels", () => {
+  test("is said once while the second label stays unreadable", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    addProduct("p2", [BLOG]);
+    db.run(
+      sql`UPDATE products SET issue_label_prefix = 'blog' WHERE id = 'p2'`,
+    );
+    const run = round(
+      fake({
+        "acme/blog|afk-agent": ok(labeledPullRequests([])),
+        "acme/blog|blog-agent": fail("gh_network"),
+      }),
+    );
+
+    await run();
+    await run();
+
+    expect(logs).toHaveLength(1);
   });
 });

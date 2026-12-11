@@ -479,7 +479,9 @@ const PROJECT_EXTENSION_PATH =
  * 木のパスから、プロジェクトの skill とサブエージェントとスラッシュコマンドの名前を集める。
  *
  * レビューする PR は、`.claude/` に、skill やサブエージェントを足せる。
- * 読むだけの起動で、それらが現れたことを、`initMismatches` が食い違いとみなす。
+ * 読むだけの起動で、それらが現れたことを、`initMismatches` が食い違いとみなして止める。
+ * これは見張りであり、保証ではない。見つけたものに止まるだけで、見つけられない名前や書き方は、通る。
+ * 境界は、起動の引数 `--setting-sources ""` と、道具の厳密な突き合わせである。
  *
  * @param paths 木の、追跡しているファイルのパス。
  * @returns 重ならない名前。
@@ -550,7 +552,7 @@ export type ExpectedInit = {
   readonly permissionMode: string;
   /**
    * レビューする PR の木が持つ、プロジェクトの skill とサブエージェントの名前(`projectExtensionNames`)。
-   * 読むだけの起動だけが持つ。`system/init` に、接頭辞のない同じ名前が現れたら、食い違いとみなす。
+   * 読むだけの起動だけが持つ。`system/init` に、接頭辞のない同じ名前が現れたら、食い違いとみなして止める。見張りであり、保証ではない。
    * 組み込みの skill とサブエージェントは、接頭辞がなくても数えない。この名前と同じものだけを、PR が足したものとして止める。
    */
   readonly projectNames?: readonly string[];

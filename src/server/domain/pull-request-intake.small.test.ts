@@ -194,8 +194,29 @@ describe("judgePullRequest", () => {
     expect(judgePullRequest(pullRequest(), "U_me", route())).toEqual({
       accepted: true,
       labeledAt: LABELED_AT,
+      trustedLabeledAt: LABELED_AT,
       productId: "p1",
       repository: "acme/blog",
+    });
+  });
+
+  test("takes the time of consent from the trusted label only, not from a later label of another person", () => {
+    const later = new Date("2026-12-09T11:00:00.000Z");
+    const result = judgePullRequest(
+      pullRequest({
+        labels: ["afk-agent", "blog-agent"],
+        events: [
+          labeled(),
+          labeled({ label: "blog-agent", actor: OTHER, at: later }),
+        ],
+      }),
+      "U_me",
+      route(),
+    );
+
+    expect(result).toMatchObject({
+      labeledAt: later,
+      trustedLabeledAt: LABELED_AT,
     });
   });
 

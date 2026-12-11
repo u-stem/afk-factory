@@ -107,6 +107,14 @@ describe("triagePrompt", () => {
   });
 });
 
+describe("REVIEW_EXECUTE_PROMPT", () => {
+  test("asks the agent not to fetch the withheld conversation by other means", () => {
+    expect(REVIEW_EXECUTE_PROMPT).toContain(
+      "gh、curl、ほかのネットワークの手段で取りに行かないでください",
+    );
+  });
+});
+
 describe("reviewReportPrompt", () => {
   test("tells a report of a run of the code to write what it found", () => {
     expect(report({ mode: "executing", executed: true })).toContain(

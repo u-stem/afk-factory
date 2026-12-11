@@ -147,6 +147,7 @@ const OWN: PullRequestSnapshot = {
   isCrossRepository: false,
   headSha: HEAD,
   repositoryId: REPOSITORY_ID,
+  bodyEditedByOther: false,
   labels: ["afk-agent"],
   events: [
     {
@@ -674,7 +675,12 @@ describe("the preparation of a review", () => {
       {
         id: "run-1",
         repository: "acme/blog",
-        scope: { pullRequestNumber: 31, viewerLogin: "me" },
+        scope: {
+          pullRequestNumber: 31,
+          pullRequestId: "PR_1",
+          headSha: HEAD,
+          viewerLogin: "me",
+        },
       },
     ]);
   });
@@ -1512,7 +1518,11 @@ describe("a review that is about to run the code", () => {
   const CLOSED_REASON =
     "動かす前に、PR が閉じられていたので、コードを動かしませんでした";
   const LABEL_GONE_REASON =
-    "動かす前に、ラベルが外されていたので、コードを動かしませんでした";
+    "動かす前に、このプロダクトのラベルが PR に付いていなかったので、コードを動かしませんでした";
+  const NOT_YOURS_REASON =
+    "動かす前に、あなたが付けたラベルと確かめられなかったので、コードを動かしませんでした";
+  const HEAD_MOVED_REASON =
+    "動かす前に、PR の先頭が動いていたので、コードを動かしませんでした";
   const UNCONFIRMED_REASON =
     "動かす前に、PR とラベルを確かめられなかったので、コードを動かしませんでした";
 
@@ -1579,7 +1589,12 @@ describe("a review that is about to run the code", () => {
           })),
         },
       },
-      LABEL_GONE_REASON,
+      NOT_YOURS_REASON,
+    ],
+    [
+      "the head of the pull request moved",
+      { ok: true, value: { ...OWN, headSha: MOVED } },
+      HEAD_MOVED_REASON,
     ],
     [
       "the pull request cannot be found",
@@ -1859,6 +1874,7 @@ describe("reviewTargetOf", () => {
       mode: "read_only",
       headSha: HEAD,
       pullRequestNumber: 31,
+      pullRequestId: "PR_1",
       viewerLogin: "me",
       executed: false,
       stopReason: null,

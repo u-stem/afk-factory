@@ -24,7 +24,10 @@ import {
   reviewTitle,
   type UnreadablePullRequest,
 } from "@/server/domain/pull-request-intake";
-import { REVIEW_OPEN_ITEM_LIMIT } from "@/server/domain/pull-request-review";
+import {
+  consentedHead,
+  REVIEW_OPEN_ITEM_LIMIT,
+} from "@/server/domain/pull-request-review";
 import { REVIEW_KIND } from "@/server/domain/work-item";
 
 export type AddGithubPullRequests = () => Promise<void>;
@@ -56,6 +59,8 @@ const REVIEW_KINDS = [REVIEW_KIND];
  * 7. 終わっていない、PR から足した作業項目が上限(`REVIEW_OPEN_ITEM_LIMIT`)に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる
  * 8. 作業項目と記録を、1つのトランザクションで書く(`PullRequestIntakeStore.addItem`)
  *
+ * 同意した先頭のコミットは、信頼できたラベルの時刻から `REVIEW_CONSENT_WINDOW_MS` 以内に読んだときだけ記録する(`consentedHead`)。超えたときは、記録せず、読むだけの方式になる。
+ * 作業項目にした PR は、信頼できたラベルが記録より新しいときに、同意を書き換える。待機中、保留、失敗、中止の項目だけである。
  * 足した作業項目は、待機中で、種別はレビューにし、入口は `github_pull_request` にする。
  * 足せるラベルを使うプロダクトが、1つに決まるときは、そのプロダクトとリポジトリにする。
  * 2つ以上のプロダクトに決まるときは、プロダクトとリポジトリを決めない。
@@ -107,26 +112,45 @@ export function createAddGithubPullRequests(deps: {
   };
 
   // 作業項目にした PR に、ラベルが付け直されていれば、同意した先頭のコミットを、今の先頭に書き換える。
-  // 付け直しは、今のラベルを付けた時刻が、記録した時刻より新しいことで見分ける。ログインしているユーザーが付けたものだけを、同意とする。
+  // 付け直しは、信頼できたラベル(ログインしているユーザーが付けたもの)の時刻が、記録した時刻より新しいことで見分ける。
+  // ほかの人が付けたラベルの時刻は、数えない。
+  // ラベルから読むまでが長いときは、同意した先頭を持たせない(`consentedHead`)。
+  // 項目が、待機中、保留、失敗、中止でなければ、書き換えず、1行だけ記録に残す。
   function renewConsent(
     pullRequest: GithubPullRequest,
     record: PullRequestRecord,
     route: IssueRoute,
     viewerId: string,
+    where: string,
   ): void {
     const verdict = judgePullRequest(pullRequest, viewerId, route);
     if (!verdict.accepted) return;
     if (
       record.triggeredAt !== null &&
-      verdict.labeledAt.getTime() <= record.triggeredAt.getTime()
+      verdict.trustedLabeledAt.getTime() <= record.triggeredAt.getTime()
     ) {
       return;
     }
-    deps.store.renewConsent(pullRequest.id, {
-      triggeredAt: verdict.labeledAt,
-      headSha: pullRequest.headSha,
-      at: deps.clock.now(),
-    });
+    const now = deps.clock.now();
+    const key = `consent|${pullRequest.id}`;
+    if (
+      deps.store.renewConsent(pullRequest.id, {
+        triggeredAt: verdict.trustedLabeledAt,
+        headSha: consentedHead(
+          pullRequest.headSha,
+          verdict.trustedLabeledAt,
+          now,
+        ),
+        at: now,
+      })
+    ) {
+      forget(key);
+      return;
+    }
+    note(
+      key,
+      `Did not renew the consent of the pull request ${where}: its review item is running, waiting for a reader, done or deleted`,
+    );
   }
 
   // 1つの組(リポジトリ)を扱う。回数の上限に当たったか、設定が切れたら `stop` を返し、残りの組を読まない。足した数を返す。
@@ -134,7 +158,7 @@ export function createAddGithubPullRequests(deps: {
     route: IssueRoute,
   ): Promise<{ readonly added: number; readonly stop: boolean }> {
     // ラベルごとに1回ずつ読み、PR を ID でまとめる。同じ PR が、複数のラベルの答えに入るため。
-    // 確かめる読み手とリポジトリは、その PR を最初に返した答えのものにする。確かめと、足す題を、同じ答えにそろえる。
+    // 確かめる読み手とリポジトリは、その PR を最初に返した答えのものにする。確かめと、足す行き先と、同意した先頭を、同じ答えにそろえる。
     const candidates = new Map<string, Candidate>();
     const missing: string[] = [];
     for (const entry of route.labels) {
@@ -165,7 +189,6 @@ export function createAddGithubPullRequests(deps: {
         );
         return { added: 0, stop: false };
       }
-      forget(readKey(route.repository));
       if (labeled.labelExists) forget(labelKey(route.repository, entry.label));
       else missing.push(entry.label);
       const truncatedKey = `truncated|${route.repository}|${entry.label}`;
@@ -186,6 +209,8 @@ export function createAddGithubPullRequests(deps: {
         });
       }
     }
+    // すべてのラベルが読めたときだけ、読めなかった記録を忘れる。1つでも読めなければ、ここまで来ない。
+    forget(readKey(route.repository));
     // 待つ間に、設定が切れたかもしれない。切れていれば、GitHub に書かず、足さない。
     if (!enabled()) return { added: 0, stop: true };
     for (const label of missing) {
@@ -205,8 +230,15 @@ export function createAddGithubPullRequests(deps: {
       const record = records.get(pullRequest.id);
       // 作業項目にした PR は、足し直さない。ただし、ラベルを付け直したなら、そのときの先頭への、新しい同意として書き換える。
       if (record?.disposition === "added") {
-        if (pullRequest.readable)
-          renewConsent(pullRequest, record, route, viewerId);
+        if (pullRequest.readable) {
+          renewConsent(
+            pullRequest,
+            record,
+            route,
+            viewerId,
+            `${repository.fullName}#${pullRequest.number}`,
+          );
+        }
         continue;
       }
       if (
@@ -285,8 +317,12 @@ export function createAddGithubPullRequests(deps: {
           status: "todo",
         }),
         pullRequest: location,
-        triggeredAt: verdict.labeledAt,
-        headSha: pullRequest.headSha,
+        triggeredAt: verdict.trustedLabeledAt,
+        headSha: consentedHead(
+          pullRequest.headSha,
+          verdict.trustedLabeledAt,
+          deps.clock.now(),
+        ),
         at: deps.clock.now(),
       });
       if (outcome === "added") {

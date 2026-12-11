@@ -8,6 +8,7 @@ import type {
   LabeledPullRequests,
   PullRequestSnapshot,
 } from "@/server/application/ports/github-review-pull-requests";
+import { isViewer } from "@/server/domain/issue-intake";
 import type {
   GithubPullRequest,
   PullRequestState,
@@ -28,7 +29,7 @@ import {
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
 // ラベルを付けた PR を、リポジトリごとに1回の問い合わせで読む。ラベルの出来事も、同じ答えに含める。
-// 確かめる材料と、足す題を、同じ時点の答えにするため。`gh pr list --label` と同じ `pullRequests(labels:)` の一覧であり、検索の索引は使わない。
+// 確かめる材料と、足す行き先と、PR の先頭を、同じ時点の答えにするため。`gh pr list --label` と同じ `pullRequests(labels:)` の一覧であり、検索の索引は使わない。
 // 付けたラベルは、出来事の `LabeledEvent` で読む。古い順に並ぶ最後の100件を読む。ラベルを付けた出来事が、その中になければ、確かめられないものとして断る。
 // ラベルの出来事には、ラベルの `updatedAt` も読む。付けた後に、ラベルの名前などを変えたかを、domain が確かめる。
 // 並びは、更新が新しい順にする。ラベルを付けると更新日時が進むので、付けたばかりの PR が先に読める。
@@ -42,7 +43,7 @@ const STATE_QUERY =
 
 // PR 1つの今の姿。着手の準備と、コードを動かす前に読み直す。書いた人は、ユーザーだけが ID を持つ。
 // ラベルと、ラベルを付けた出来事は、コードを動かす前に、ログインしているユーザーが付けたラベルが今も付いているかを確かめるために読む。
-const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid author { __typename ... on Node { id } } repository { id } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } } } }`;
+const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid lastEditedAt editor { __typename ... on Node { id } } author { __typename ... on Node { id } } repository { id } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } } } }`;
 
 // 1回の問い合わせで引く ID の数。GitHub の `nodes` の上限(100)より小さく、余裕を持たせる。
 const STATE_CHUNK = 50;
@@ -129,6 +130,8 @@ const snapshotNodeSchema = z.object({
   state: stateSchema,
   isCrossRepository: z.boolean(),
   headRefOid: z.string().regex(/^[0-9a-f]{40,64}$/),
+  lastEditedAt: z.string().nullable(),
+  editor: actorSchema,
   author: actorSchema,
   repository: z.object({ id: z.string().min(1) }),
   labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
@@ -361,6 +364,10 @@ export function createGhReviewPullRequests(options: {
           isCrossRepository: node.data.isCrossRepository,
           headSha: node.data.headRefOid,
           repositoryId: node.data.repository.id,
+          // 編集した人が、ユーザーでないか、消えたときも、ログインしているユーザー以外として数える。
+          bodyEditedByOther:
+            node.data.lastEditedAt !== null &&
+            !isViewer(node.data.editor, parsed.data.data.viewer.id),
           labels: node.data.labels.nodes.map((label) => label.name),
           events: node.data.timelineItems.nodes,
         } satisfies PullRequestSnapshot,

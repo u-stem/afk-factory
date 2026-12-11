@@ -297,6 +297,8 @@ export type ReviewContext = {
   readonly headSha: string;
   /** レビューする PR の番号。 */
   readonly pullRequestNumber: number;
+  /** レビューする PR の ID(GraphQL のノードの ID)。 */
+  readonly pullRequestId: string;
   /** ログインしているユーザーの GitHub のログイン名。準備のときに読んだ。再開のときは、記録から読む。 */
   readonly viewerLogin: string;
   /** コードを動かして確かめ始めたか。再開した実行は、記録から読む。 */

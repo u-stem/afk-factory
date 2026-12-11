@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  consentedHead,
   judgeReviewMode,
+  REVIEW_CONSENT_WINDOW_MS,
   REVIEW_REPORT_LIMITS,
   type ReviewFinding,
   type ReviewReportDraft,
@@ -39,6 +41,31 @@ function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
     ...overrides,
   };
 }
+
+describe("consentedHead", () => {
+  const LABELED = new Date("2026-12-09T10:00:00.000Z");
+  const HEAD = "a".repeat(40);
+
+  test("keeps the head that was read within the window after the label", () => {
+    expect(
+      consentedHead(
+        HEAD,
+        LABELED,
+        new Date(LABELED.getTime() + REVIEW_CONSENT_WINDOW_MS),
+      ),
+    ).toBe(HEAD);
+  });
+
+  test("keeps no head that was read after the window", () => {
+    expect(
+      consentedHead(
+        HEAD,
+        LABELED,
+        new Date(LABELED.getTime() + REVIEW_CONSENT_WINDOW_MS + 1),
+      ),
+    ).toBeNull();
+  });
+});
 
 describe("judgeReviewMode", () => {
   const OWN = {

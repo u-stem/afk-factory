@@ -11,6 +11,7 @@ import {
 } from "@/server/domain/issue-intake";
 import { isPullRequestDeclineReason } from "@/server/domain/pull-request-intake";
 import type { ReviewTrigger } from "@/server/domain/pull-request-review";
+import type { WorkItemStatus } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -32,6 +33,14 @@ const LABEL_TRIGGER: ReviewTrigger = "label";
 
 // PR が閉じられたための中止の、履歴の理由。値は domain が決める(`StatusChangeReason`)。
 const PR_CLOSED: StatusChangeReason = "pr_closed";
+
+// 同意を書き換えてよい項目の状態。値は domain が決める(`WorkItemStatus`)。
+const RENEWABLE_STATUSES: readonly WorkItemStatus[] = [
+  "todo",
+  "on_hold",
+  "failed",
+  "canceled",
+];
 
 // 1回の問い合わせに渡す ID の数。SQLite の変数の上限に、余裕を持って収める。
 const FIND_CHUNK = 500;
@@ -213,7 +222,9 @@ export function createSqlitePullRequestIntakeStore(
     },
 
     renewConsent(pullRequestId, consent) {
-      db.update(githubPullRequests)
+      // 項目が、待機中、保留、失敗、中止のときだけ書き換える。進行中、確認待ちなど、完了、削除した項目の記録は、そのままにする。
+      const changed = db
+        .update(githubPullRequests)
         .set({
           triggeredAt: consent.triggeredAt,
           headShaAtLabel: consent.headSha,
@@ -223,9 +234,23 @@ export function createSqlitePullRequestIntakeStore(
           and(
             eq(githubPullRequests.githubNodeId, pullRequestId),
             eq(githubPullRequests.disposition, ADDED),
+            exists(
+              db
+                .select({ id: workItems.id })
+                .from(workItems)
+                .where(
+                  and(
+                    eq(workItems.id, githubPullRequests.workItemId),
+                    isNull(workItems.deletedAt),
+                    inArray(workItems.status, RENEWABLE_STATUSES),
+                  ),
+                ),
+            ),
           ),
         )
-        .run();
+        .returning({ id: githubPullRequests.githubNodeId })
+        .all();
+      return changed.length > 0;
     },
 
     addItem({ item, pullRequest, triggeredAt, headSha, at }) {

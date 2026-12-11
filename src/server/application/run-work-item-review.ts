@@ -49,9 +49,18 @@ const CONSENT_UNCONFIRMED_REASON =
 const PULL_REQUEST_CLOSED_REASON =
   "動かす前に、PR が閉じられていたので、コードを動かしませんでした";
 
-// 動かす前に、ラベルが外されていたときに、動かさなかった理由として報告に書く文。画面に出る。
-const LABEL_GONE_REASON =
-  "動かす前に、ラベルが外されていたので、コードを動かしませんでした";
+// 動かす前に、項目のプロダクトのラベルが、PR に付いていなかったときに、動かさなかった理由として報告に書く文。画面に出る。
+// ラベルが外されたときと、手で選んだプロダクトのラベルが、元から付いていないときの、両方である。
+const LABEL_MISSING_REASON =
+  "動かす前に、このプロダクトのラベルが PR に付いていなかったので、コードを動かしませんでした";
+
+// 動かす前に、ラベルは付いていたが、あなたが付けたものと確かめられなかったときに、動かさなかった理由として報告に書く文。画面に出る。
+const LABEL_NOT_YOURS_REASON =
+  "動かす前に、あなたが付けたラベルと確かめられなかったので、コードを動かしませんでした";
+
+// 動かす前に、PR の先頭が、取り出したコミットから動いていたときに、動かさなかった理由として報告に書く文。画面に出る。
+const HEAD_MOVED_REASON =
+  "動かす前に、PR の先頭が動いていたので、コードを動かしませんでした";
 
 // 先頭のコミットが落ち着くのを待つ回数と、その間隔。PR に push した直後は、GitHub の答えと、取り込める参照が、少しの間食い違う。
 const HEAD_READ_TRIES = 3;
@@ -149,6 +158,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
       mode: pinned.mode,
       headSha: pinned.headSha,
       pullRequestNumber: location.number,
+      pullRequestId: location.id,
       viewerLogin: pinned.viewerLogin,
       executed: false,
       stopReason: null,
@@ -258,6 +268,7 @@ export function reopenReview(flow: RunFlow): {
       mode: record.mode,
       headSha: record.headSha,
       pullRequestNumber: location.number,
+      pullRequestId: location.id,
       viewerLogin: record.viewerLogin,
       executed: record.executed,
       stopReason: record.stopReason,
@@ -351,8 +362,8 @@ function declineToExecute(
   return execution;
 }
 
-// 動かす前に、PR が開いていて、ログインしているユーザーが付けたラベルが今も付いているかを、読み直して確かめる。
-// 一時停止の間に、PR が閉じられたか、ラベルが外されたかもしれない。ラベルは、利用者がコードを動かしてよいと頼んだ印である。
+// 動かす前に、PR が開いていて、先頭が取り出したコミットのままで、ログインしているユーザーが付けたラベルが今も付いているかを、読み直して確かめる。
+// 一時停止の間に、PR が閉じられたか、先頭が動いたか、ラベルが外されたかもしれない。ラベルは、利用者がコードを動かしてよいと頼んだ印である。
 // 動かしてよければ undefined を返す。動かさないなら、報告に書く理由を返す。読めないときも、動かさない。
 async function reasonNotToExecute(
   context: RunContext,
@@ -369,6 +380,9 @@ async function reasonNotToExecute(
   }
   const snapshot = answer.value;
   if (snapshot.state !== "open") return PULL_REQUEST_CLOSED_REASON;
+  if (snapshot.headSha !== reviewTargetOf(context).headSha) {
+    return HEAD_MOVED_REASON;
+  }
   const product = deps.products
     .listIntakeProducts()
     .products.find((candidate) => candidate.id === item.effectiveProductId);
@@ -393,7 +407,10 @@ async function reasonNotToExecute(
     snapshot.viewerId,
     label,
   );
-  return trust.trusted ? undefined : LABEL_GONE_REASON;
+  if (trust.trusted) return undefined;
+  return trust.reason === "label_missing"
+    ? LABEL_MISSING_REASON
+    : LABEL_NOT_YOURS_REASON;
 }
 
 // 読んだ後に、コードを動かしてよいかを、道具を渡さずに答えさせる。

@@ -93,6 +93,8 @@ const FAILURE_MESSAGES: Record<
     "This GitHub session is not valid, for example because the run is over. Continue without GitHub and say so in the final summary.",
   call_limit:
     "No more GitHub reads are allowed in this run. Continue with what you already have.",
+  head_moved:
+    "The head of the pull request moved after this review began, so it cannot be read any more. Continue with the commit in the working folder and say so in the final summary.",
   not_allowed:
     "This run may read only the pull request under review, and only the conversation written by the user who runs the factory. Other pull requests and issues cannot be read. Continue with what you already have.",
   gh_missing:

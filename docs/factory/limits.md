@@ -940,6 +940,11 @@
   - 積んだ数だけ、1つの実行の上限（時間と金額）が使われる
 - 画面と CLI と MCP の入口から足す項目には、この上限を掛けない
   - 数えるのも、Issue から足した項目だけである
+- ラベルから、PR を読むまでに許す時間は、15分である
+  - 超えたときは、同意した先頭のコミットを記録せず、読むだけの方式になる
+  - 見張りの間隔（5分）の3倍である
+  - 値の SSOT は、次の定数である
+    - `src/server/domain/pull-request-review.ts` の `REVIEW_CONSENT_WINDOW_MS`
 - 上限は設定にしない
   - ラベルを付けた人が、上限を外せないようにするため
 - 上限の値の SSOT は `src/server/domain/issue-intake.ts` の `ISSUE_OPEN_ITEM_LIMIT` である

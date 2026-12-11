@@ -1217,6 +1217,7 @@ const agentMcp = createAgentMcp(
   {
     github: createReadAgentGithub({
       sessions: agentGithubSessions,
+      snapshots: githubReviewPullRequests,
       reader: createGhReader({
         command: "gh",
         timeoutMs: GH_READER_TIMEOUT_MS,

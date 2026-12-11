@@ -653,7 +653,7 @@ function resultLines(
       return [
         heading,
         when,
-        `  ${style.dim(`結果は、端末でないため出していません。読むには: afkctl show ${detail.number} --result`)}`,
+        `  ${style.dim(`結果は、端末でないため出していません。端末で afkctl show ${detail.number} を開いて、読んでください`)}`,
         "",
       ];
     }

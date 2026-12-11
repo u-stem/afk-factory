@@ -19,6 +19,33 @@ import {
 export const REVIEW_OPEN_ITEM_LIMIT = 10;
 
 /**
+ * ラベルを付けてから、ファクトリーが PR を読むまでに許す時間(ミリ秒)。
+ *
+ * 同意した先頭のコミットは、ラベルの後の最初の読み出しで見た先頭である。
+ * その読み出しが、ラベルから、この時間より後なら、先頭が同意したものか分からないので、同意した先頭を持たせない。
+ * 見張りの間隔(5分)の3倍である。付け直すと、また同意になる。
+ */
+export const REVIEW_CONSENT_WINDOW_MS = 15 * 60 * 1000;
+
+/**
+ * 同意した先頭のコミットを決める。
+ *
+ * @param headSha 読んだ PR の先頭。
+ * @param labeledAt 信頼できたラベルの出来事の時刻。
+ * @param now 読んだ時刻。
+ * @returns 読むまでの時間が、許す時間(`REVIEW_CONSENT_WINDOW_MS`)以内なら先頭。超えたら null(読むだけにする)。
+ */
+export function consentedHead(
+  headSha: string,
+  labeledAt: Date,
+  now: Date,
+): string | null {
+  return now.getTime() - labeledAt.getTime() <= REVIEW_CONSENT_WINDOW_MS
+    ? headSha
+    : null;
+}
+
+/**
  * レビューの方式。
  *
  * - `executing`: 読んだ後に、安全と判断すれば、コードを動かして確かめてよい

@@ -8,6 +8,10 @@
 export type AgentGithubScope = {
   /** 読める PR の番号。ほかの PR と、Issue は読めない。 */
   readonly pullRequestNumber: number;
+  /** 読める PR の ID(GraphQL のノードの ID)。読む前に、本文の編集と先頭のコミットを確かめるために使う。 */
+  readonly pullRequestId: string;
+  /** レビューが取り出した、PR の先頭のコミット。PR の先頭が、これと変わったら、PR を読ませない。 */
+  readonly headSha: string;
   /** ログインしているユーザーの GitHub のログイン名。会話のコメントとレビューは、このユーザーが書いたものだけを返す。 */
   readonly viewerLogin: string;
 };

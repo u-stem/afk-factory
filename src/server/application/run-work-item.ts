@@ -565,6 +565,8 @@ async function layerStages(
           ? {
               scope: {
                 pullRequestNumber: prepared.review.pullRequestNumber,
+                pullRequestId: prepared.review.pullRequestId,
+                headSha: prepared.review.headSha,
                 viewerLogin: prepared.review.viewerLogin,
               },
             }

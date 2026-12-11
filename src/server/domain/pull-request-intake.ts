@@ -127,6 +127,20 @@ export function judgePullRequestTrust(
 }
 
 /**
+ * PR を足してよいかと行き先の答え。
+ * 足すときは、`trustedLabeledAt` を持つ。信頼できたラベル(ログインしているユーザーが付けたもの)だけのうち、一番新しい出来事の時刻である。
+ */
+export type PullRequestVerdict =
+  | (Extract<
+      LabelVerdict<PullRequestDeclineReason>,
+      { readonly accepted: true }
+    > & { readonly trustedLabeledAt: Date })
+  | Extract<
+      LabelVerdict<PullRequestDeclineReason>,
+      { readonly accepted: false }
+    >;
+
+/**
  * PR を足してよいかと、足すときの行き先を、PR ごとに決める。
  *
  * 決め方は Issue と同じである(`judgeIssue`)。付いている組のラベルごとに、信頼してよいかを確かめ(`judgePullRequestTrust`)、
@@ -140,13 +154,24 @@ export function judgePullRequest(
   pullRequest: GithubPullRequest,
   viewerId: string,
   route: IssueRoute,
-): LabelVerdict<PullRequestDeclineReason> {
-  return judgeByLabels(
+): PullRequestVerdict {
+  const trustedTimes: Date[] = [];
+  const verdict = judgeByLabels(
     pullRequest,
     route,
-    (label) => judgePullRequestTrust(pullRequest, viewerId, label),
+    (label) => {
+      const trust = judgePullRequestTrust(pullRequest, viewerId, label);
+      if (trust.trusted) trustedTimes.push(trust.labeledAt);
+      return trust;
+    },
     "label_missing",
   );
+  if (!verdict.accepted) return verdict;
+  // 同意の時刻は、信頼できたラベルだけで決める。ほかの人のラベルの時刻は、数えない(`verdict.labeledAt` は数える)。
+  const trustedLabeledAt = trustedTimes.reduce((newest, time) =>
+    time.getTime() > newest.getTime() ? time : newest,
+  );
+  return { ...verdict, trustedLabeledAt };
 }
 
 /**

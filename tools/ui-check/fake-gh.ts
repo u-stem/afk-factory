@@ -1259,6 +1259,8 @@ export function pullRequestSnapshotAnswer(
               state: hit.state,
               isCrossRepository: hit.isCrossRepository,
               headRefOid: hit.headSha,
+              lastEditedAt: null,
+              editor: null,
               author: { __typename: "User", id: hit.authorId },
               repository: { id: fakeNodeId(hit.repository) },
               labels: { nodes: [{ name: REVIEW_LABEL }] },

@@ -900,6 +900,7 @@ describe("tools/call: failures", () => {
     "unknown_session",
     "call_limit",
     "not_allowed",
+    "head_moved",
     "gh_missing",
     "gh_timeout",
     "gh_network",

@@ -708,6 +708,8 @@ describe("readPullRequest", () => {
             state: "OPEN",
             isCrossRepository: false,
             headRefOid: HEAD,
+            lastEditedAt: null,
+            editor: null,
             author: USER,
             repository: { id: "R_1" },
             labels: { nodes: [{ name: "afk-agent" }] },
@@ -745,6 +747,7 @@ describe("readPullRequest", () => {
         isCrossRepository: false,
         headSha: HEAD,
         repositoryId: "R_1",
+        bodyEditedByOther: false,
         labels: ["afk-agent"],
         events: [
           {
@@ -758,6 +761,45 @@ describe("readPullRequest", () => {
       },
     });
   });
+
+  test.each<[string, Record<string, unknown>, boolean]>([
+    ["never edited", { lastEditedAt: null, editor: null }, false],
+    [
+      "edited by the viewer",
+      { lastEditedAt: "2026-12-09T10:00:00Z", editor: USER },
+      false,
+    ],
+    [
+      "edited by another user",
+      {
+        lastEditedAt: "2026-12-09T10:00:00Z",
+        editor: { __typename: "User", id: "U_other" },
+      },
+      true,
+    ],
+    [
+      "edited by a bot",
+      {
+        lastEditedAt: "2026-12-09T10:00:00Z",
+        editor: { __typename: "Bot", id: "B_1" },
+      },
+      true,
+    ],
+    [
+      "edited by an account that is gone",
+      { lastEditedAt: "2026-12-09T10:00:00Z", editor: null },
+      true,
+    ],
+  ])(
+    "tells whether the body was last edited by another: %s",
+    async (_case, edit, expected) => {
+      const answer = await reader(fakeGh([snapshot(edit)])).readPullRequest(
+        "PR_1",
+      );
+
+      expect(answer.ok && answer.value?.bodyEditedByOther).toBe(expected);
+    },
+  );
 
   test("reads a pull request from a fork", async () => {
     const answer = await reader(

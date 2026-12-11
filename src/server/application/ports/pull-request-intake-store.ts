@@ -97,32 +97,35 @@ export interface PullRequestIntakeStore {
    * 記録がすでに作業項目にしたことを表していれば、何も書かずに `already_added` を返す。
    * 断った記録があれば、作業項目にした記録に書き換える。
    *
-   * @param input 足す作業項目(状態と入口は決めてある)と、その元の PR と、確かめたラベルの出来事の時刻と、そのときの PR の先頭のコミットと、決めた時刻。
+   * @param input 足す作業項目(状態と入口は決めてある)と、その元の PR と、確かめたラベルの出来事の時刻と、同意した先頭のコミット(同意できなければ null)と、決めた時刻。
    */
   addItem(input: {
     readonly item: NewWorkItem;
     readonly pullRequest: PullRequestLocation;
     readonly triggeredAt: Date;
-    readonly headSha: string;
+    readonly headSha: string | null;
     readonly at: Date;
   }): AddPullRequestOutcome;
 
   /**
    * 作業項目にした PR の、ラベルの同意を、付け直した時点のものに書き換える。
    *
-   * ラベルを付け直すことは、そのときの先頭のコミットへの、新しい同意である。作業項目にした記録だけを書き換える。
+   * ラベルを付け直すことは、そのときの先頭のコミットへの、新しい同意である。
+   * 書き換えるのは、作業項目にした記録で、項目が待機中、保留、失敗、中止のときだけである。
+   * 進行中、確認待ちなどの項目と、完了した項目、消した項目は、書き換えない。やり直すのは、「やり直す」の操作である。
    *
    * @param pullRequestId PR の ID。
-   * @param consent 付け直したラベルの出来事の時刻と、そのときの PR の先頭のコミットと、決めた時刻。
+   * @param consent 付け直したラベルの出来事の時刻と、同意した先頭のコミット(同意できなければ null)と、決めた時刻。
+   * @returns 書き換えたか。書き換えなかったときは false。
    */
   renewConsent(
     pullRequestId: string,
     consent: {
       readonly triggeredAt: Date;
-      readonly headSha: string;
+      readonly headSha: string | null;
       readonly at: Date;
     },
-  ): void;
+  ): boolean;
 
   /**
    * 着手していない、PR から足したレビューの項目を返す。

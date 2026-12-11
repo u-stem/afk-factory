@@ -238,12 +238,18 @@ describe("afkctl show of a review whose result is withheld", () => {
     expect(result.stdout).not.toContain("検索の実装を読みました。");
   });
 
-  test("tells in one line how to read the result", async () => {
+  test("tells in one line to read the result on a terminal", async () => {
     const result = await cli(["show", "16"], routes());
 
     expect(result.stdout).toContain(
-      "  結果は、端末でないため出していません。読むには: afkctl show 16 --result\n",
+      "  結果は、端末でないため出していません。端末で afkctl show 16 を開いて、読んでください\n",
     );
+  });
+
+  test("does not print the command that would print the result", async () => {
+    const result = await cli(["show", "16"], routes());
+
+    expect(result.stdout).not.toContain("--result");
   });
 
   test("does not tell how to confirm what was not shown", async () => {
