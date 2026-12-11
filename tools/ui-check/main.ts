@@ -611,6 +611,8 @@ for (const [signal, code] of [
 ] as const) {
   process.on(signal, () => {
     interrupted = true;
+    // 起動したままにしている間は、終了コードが 0 で、何も出さないと、自分で終わったのか、止められたのか見分けられない。止めた合図を出す。
+    if (serving) console.log(`Stopped by ${signal}.`);
     void cleanup().finally(() => process.exit(serving ? 0 : code));
   });
 }

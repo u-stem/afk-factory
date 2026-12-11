@@ -48,6 +48,7 @@ export const REVIEW_PULL_REQUESTS = {
     id: "PR_store_web_71",
     number: 71,
     labeledAt: "2026-12-02T09:00:00.000Z",
+    labeledNow: true,
     files: ["src/search/filter-products.ts", "src/search/search-box.tsx"],
   },
   readOnly: {
