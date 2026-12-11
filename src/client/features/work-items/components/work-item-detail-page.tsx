@@ -509,6 +509,7 @@ function PullRequestProperty({
 }
 
 // 元の Issue か PR へのリンク。所有者を淡く、名前を強く、番号を添えて出す。リポジトリのリンクと同じ見た目と開き方にする。
+// 幅が足りないときは、所有者と名前を省き、番号は削らない。番号が、リンクの先を見分ける唯一の手がかりなため。
 // 文字の形は、`afkctl show` と同じ `issueReferenceParts` で決める。
 function OriginLink({
   origin,
@@ -518,10 +519,12 @@ function OriginLink({
   const { owner, name, number } = issueReferenceParts(origin);
   return (
     <ExternalLink href={origin.url}>
-      <span className="truncate">
-        <span className="text-muted-foreground">{owner}</span>
-        <span className="font-medium">{name}</span>
-        <span className="tabular-nums">{number}</span>
+      <span className="flex min-w-0">
+        <span className="min-w-0 truncate">
+          <span className="text-muted-foreground">{owner}</span>
+          <span className="font-medium">{name}</span>
+        </span>
+        <span className="shrink-0 tabular-nums">{number}</span>
       </span>
     </ExternalLink>
   );

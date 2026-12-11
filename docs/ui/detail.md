@@ -635,6 +635,8 @@ PR を作って確認待ちになった項目の、説明のタブである。
   - 値は入口の名前で、「MCP」と「CLI」と「GitHub の Issue」と「GitHub の PR」がある
   - 「GitHub の Issue」の項目は、名前の下に、元の Issue へのリンクを添える
     - 文字は `owner/name#12` の形で、所有者を淡く、名前を強く出す
+    - 幅が足りないときは、所有者と名前を「…」で省き、番号は必ず残す
+      - 番号が、元の Issue を見分ける手がかりなため
     - 形の SSOT は `src/shared/source-label.ts` の `issueReferenceParts` である
       - `afkctl show` の行も、同じ形を使う
     - 開き方は、「リポジトリ」のリンクと同じ、新しいタブである
