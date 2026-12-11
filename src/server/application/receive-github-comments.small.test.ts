@@ -116,6 +116,8 @@ function run(
     pushedSha: HEAD,
     report: null,
     reportUnreadable: false,
+    reviewReport: null,
+    reviewReportUnreadable: false,
     targetSha: null,
     conflictHeadSha: null,
     workItemKind: "feature",

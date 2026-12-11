@@ -45,6 +45,10 @@ import {
   parseStoredReport,
   stringifyReport,
 } from "@/server/infrastructure/investigation-report";
+import {
+  parseStoredReviewReport,
+  stringifyReviewReport,
+} from "@/server/infrastructure/review-report";
 
 // 読み戻す列。`work_items` を結ぶ問い合わせでも、`runs` の列だけを読むため、名指しする。
 const RUN_COLUMNS = {
@@ -89,10 +93,15 @@ const RUN_COLUMNS = {
   extensionRepository: runs.extensionRepository,
   extensionSha: runs.extensionSha,
   report: runs.report,
+  reviewReport: runs.reviewReport,
 };
 
-// 一覧の行が使う列。調査報告は、長い JSON なので、読まない(`RunSummary`)。
-const { report: _report, ...RUN_SUMMARY_COLUMNS } = RUN_COLUMNS;
+// 一覧の行が使う列。調査報告とレビュー報告は、長い JSON なので、読まない(`RunSummary`)。
+const {
+  report: _report,
+  reviewReport: _reviewReport,
+  ...RUN_SUMMARY_COLUMNS
+} = RUN_COLUMNS;
 
 type RunRow = Omit<
   Run,
@@ -103,8 +112,11 @@ type RunRow = Omit<
   | "closeReason"
   | "report"
   | "reportUnreadable"
+  | "reviewReport"
+  | "reviewReportUnreadable"
 > & {
   readonly report: string | null;
+  readonly reviewReport: string | null;
   readonly phase: string;
   readonly result: string;
   readonly failureKind: string | null;
@@ -136,7 +148,9 @@ export function isLatestRunOfItem(db: AppDatabase) {
   );
 }
 
-function toRunSummary(row: Omit<RunRow, "report">): RunSummary {
+function toRunSummary(
+  row: Omit<RunRow, "report" | "reviewReport">,
+): RunSummary {
   const { phase, result, failureKind, pauseReason, closeReason } = row;
   if (
     isRunPhase(phase) &&
@@ -172,11 +186,18 @@ function readRun(row: RunRow, logged: Set<string>): Run {
     // 報告の中身は、エージェントが書いた文なので、記録しない。実行の ID だけを書く。
     console.error(`Unreadable investigation report in run ${row.id}`);
   }
+  const storedReview = parseStoredReviewReport(row.reviewReport);
+  if (storedReview.kind === "unreadable" && !logged.has(row.id)) {
+    logged.add(row.id);
+    console.error(`Unreadable review report in run ${row.id}`);
+  }
   return {
     ...toRunSummary(row),
     // 読み戻せない報告は、その実行の報告なしにし、読み戻せなかったことの印を立てる。ほかの実行と一覧を、読めなくしないため。
     report: stored.kind === "report" ? stored.report : null,
     reportUnreadable: stored.kind === "unreadable",
+    reviewReport: storedReview.kind === "report" ? storedReview.report : null,
+    reviewReportUnreadable: storedReview.kind === "unreadable",
   };
 }
 
@@ -188,10 +209,13 @@ function readRun(row: RunRow, logged: Set<string>): Run {
  * @param changes 書き換える列。送らなかった列は含めない。
  */
 export function toRunSet(changes: RunChanges) {
-  const { report, ...rest } = changes;
+  const { report, reviewReport, ...rest } = changes;
   return {
     ...rest,
     ...(report === undefined ? {} : { report: stringifyReport(report) }),
+    ...(reviewReport === undefined
+      ? {}
+      : { reviewReport: stringifyReviewReport(reviewReport) }),
   };
 }
 

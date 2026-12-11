@@ -146,6 +146,7 @@ function request(overrides: Partial<AgentRequest> = {}): AgentRequest {
     timeoutMs: TIMEOUT_MS,
     resumeSessionId: null,
     jsonSchema: null,
+    readOnly: false,
     logFile,
     onInit: () => {},
     signal: new AbortController().signal,
@@ -760,6 +761,30 @@ describe("createClaudeRunner", () => {
         '{"type":"object"}',
         "--",
         "Implement #12",
+      ]);
+    });
+
+    test("gives a read-only session the MCP config of the GitHub-reading server and the settings file without hooks", async () => {
+      const command = fakeClaude(
+        lines({ ...INIT, tools: ["Read", "Grep", "Glob"] }, SUCCESS),
+      );
+
+      await runner(command).run(
+        request({
+          expected: { ...EXPECTED, tools: ["Read", "Grep", "Glob"] },
+          readOnly: true,
+        }),
+      );
+
+      const args = writtenArgs();
+      expect([
+        args[args.indexOf("--tools") + 1],
+        args[args.indexOf("--settings") + 1],
+        args[args.indexOf("--mcp-config") + 1],
+      ]).toEqual([
+        "Read,Grep,Glob",
+        "/run/ext/settings.no-hooks.json",
+        "/run/ext/mcp.read-only.json",
       ]);
     });
 

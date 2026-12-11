@@ -1,0 +1,297 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  judgeReviewMode,
+  REVIEW_REPORT_LIMITS,
+  type ReviewFinding,
+  type ReviewReportDraft,
+  type ReviewReportFacts,
+  toReviewReport,
+  toReviewTriage,
+  unstructuredReviewReport,
+} from "@/server/domain/pull-request-review";
+
+const LIMITS = REVIEW_REPORT_LIMITS;
+
+const FACTS: ReviewReportFacts = {
+  headSha: "a".repeat(40),
+  mode: "read_only",
+  executed: false,
+  stopReason: null,
+};
+
+function draft(overrides: Partial<ReviewReportDraft> = {}): ReviewReportDraft {
+  return {
+    summary: "The change reads the cache twice.",
+    findings: [],
+    unverified: [],
+    ...overrides,
+  };
+}
+
+function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
+  return {
+    path: "src/cache.ts",
+    line: 12,
+    severity: "major",
+    title: "Reads the cache twice",
+    body: "The second read can see a stale value.",
+    ...overrides,
+  };
+}
+
+describe("judgeReviewMode", () => {
+  test("lets the code run for a pull request of the viewer from the same repository", () => {
+    expect(
+      judgeReviewMode({
+        authorId: "U_me",
+        viewerId: "U_me",
+        isCrossRepository: false,
+      }),
+    ).toBe("executing");
+  });
+
+  test("reads only a pull request of another author", () => {
+    expect(
+      judgeReviewMode({
+        authorId: "U_other",
+        viewerId: "U_me",
+        isCrossRepository: false,
+      }),
+    ).toBe("read_only");
+  });
+
+  test("reads only a pull request from a fork, even the viewer's own", () => {
+    expect(
+      judgeReviewMode({
+        authorId: "U_me",
+        viewerId: "U_me",
+        isCrossRepository: true,
+      }),
+    ).toBe("read_only");
+  });
+
+  test("reads only a pull request whose author is not a user", () => {
+    expect(
+      judgeReviewMode({
+        authorId: null,
+        viewerId: "U_me",
+        isCrossRepository: false,
+      }),
+    ).toBe("read_only");
+  });
+});
+
+describe("toReviewReport", () => {
+  test("keeps the fields of a report that fits", () => {
+    expect(
+      toReviewReport(
+        draft({
+          findings: [finding()],
+          unverified: ["The tests were not run"],
+        }),
+        FACTS,
+      ),
+    ).toEqual({
+      outcome: "reviewed",
+      stopReason: null,
+      summary: "The change reads the cache twice.",
+      findings: [finding()],
+      unverified: ["The tests were not run"],
+      headSha: FACTS.headSha,
+      mode: "read_only",
+      executed: false,
+      unstructured: false,
+      truncated: false,
+    });
+  });
+
+  test("returns nothing when the summary is empty", () => {
+    expect(toReviewReport(draft({ summary: " \n " }), FACTS)).toBeUndefined();
+  });
+
+  test("writes the facts of the factory, not of the agent", () => {
+    const report = toReviewReport(draft(), {
+      headSha: "b".repeat(40),
+      mode: "executing",
+      executed: true,
+      stopReason: null,
+    });
+
+    expect(report).toMatchObject({
+      headSha: "b".repeat(40),
+      mode: "executing",
+      executed: true,
+    });
+  });
+
+  test("marks the report stopped when the code was not run, with the reason in one line", () => {
+    const report = toReviewReport(draft(), {
+      ...FACTS,
+      mode: "executing",
+      stopReason: "Runs a\ninstall script.",
+    });
+
+    expect(report).toMatchObject({
+      outcome: "stopped",
+      stopReason: "Runs a install script.",
+    });
+  });
+
+  test.each([
+    ["zero", 0],
+    ["negative", -3],
+    ["a fraction", 1.5],
+    ["missing", undefined],
+    ["null", null],
+  ])(
+    "turns a line that is %s into a finding of the whole file",
+    (_name, line) => {
+      const report = toReviewReport(
+        draft({ findings: [{ ...finding(), line }] }),
+        FACTS,
+      );
+
+      expect(report?.findings[0]?.line).toBeNull();
+    },
+  );
+
+  test("drops a finding without a title and a body", () => {
+    const report = toReviewReport(
+      draft({ findings: [finding({ title: "", body: "  " }), finding()] }),
+      FACTS,
+    );
+
+    expect(report?.findings).toEqual([finding()]);
+  });
+
+  test("keeps a finding that has only a body", () => {
+    const report = toReviewReport(
+      draft({ findings: [finding({ title: "" })] }),
+      FACTS,
+    );
+
+    expect(report?.findings).toHaveLength(1);
+  });
+
+  test("cuts a summary that is too long and tells it", () => {
+    const report = toReviewReport(
+      draft({ summary: "x".repeat(LIMITS.summary + 1) }),
+      FACTS,
+    );
+
+    expect(report).toMatchObject({
+      summary: "x".repeat(LIMITS.summary),
+      truncated: true,
+    });
+  });
+
+  test("drops the findings over the count limit and tells it", () => {
+    const findings = Array.from({ length: LIMITS.findings + 1 }, (_, index) =>
+      finding({ title: `Finding ${index}` }),
+    );
+
+    const report = toReviewReport(draft({ findings }), FACTS);
+
+    expect(report).toMatchObject({
+      findings: { length: LIMITS.findings },
+      truncated: true,
+    });
+  });
+
+  test("drops the findings that do not fit the total, from the back", () => {
+    const big = "y".repeat(LIMITS.findingBody);
+    const findings = Array.from({ length: LIMITS.findings }, (_, index) =>
+      finding({ title: `Finding ${index}`, body: big }),
+    );
+
+    const report = toReviewReport(draft({ findings }), FACTS);
+
+    expect(report?.findings.map((kept) => kept.title)).toEqual(
+      findings.slice(0, 9).map((kept) => kept.title),
+    );
+  });
+
+  test("keeps the lines that are not unverified and drops the empty ones", () => {
+    const report = toReviewReport(
+      draft({ unverified: ["  ", "The tests were not run"] }),
+      FACTS,
+    );
+
+    expect(report?.unverified).toEqual(["The tests were not run"]);
+  });
+
+  test("removes control characters from the text of the agent", () => {
+    const report = toReviewReport(
+      draft({ summary: "Looks\u001b[31m fine" }),
+      FACTS,
+    );
+
+    expect(report?.summary).toBe("Looks[31m fine");
+  });
+});
+
+describe("unstructuredReviewReport", () => {
+  test("puts the first plain text into the summary", () => {
+    expect(unstructuredReviewReport(["", "It reads well."], FACTS)).toEqual({
+      outcome: "reviewed",
+      stopReason: null,
+      summary: "It reads well.",
+      findings: [],
+      unverified: [],
+      headSha: FACTS.headSha,
+      mode: "read_only",
+      executed: false,
+      unstructured: true,
+      truncated: false,
+    });
+  });
+
+  test("returns nothing for no text", () => {
+    expect(
+      unstructuredReviewReport([undefined, null, "  "], FACTS),
+    ).toBeUndefined();
+  });
+
+  test("cuts a long text at the limit of the plain text", () => {
+    const report = unstructuredReviewReport(
+      ["x".repeat(LIMITS.unstructured + 1)],
+      FACTS,
+    );
+
+    expect(report).toMatchObject({
+      summary: "x".repeat(LIMITS.unstructured),
+      truncated: true,
+    });
+  });
+
+  test("keeps the reason that the code was not run", () => {
+    const report = unstructuredReviewReport(["Text"], {
+      ...FACTS,
+      stopReason: "Not safe",
+    });
+
+    expect(report).toMatchObject({
+      outcome: "stopped",
+      stopReason: "Not safe",
+    });
+  });
+});
+
+describe("toReviewTriage", () => {
+  test("keeps the answer", () => {
+    expect(
+      toReviewTriage({ safeToExecute: true, reason: "Only tests change." }),
+    ).toEqual({ safeToExecute: true, reason: "Only tests change." });
+  });
+
+  test("puts the reason in one line within the limit", () => {
+    const triage = toReviewTriage({
+      safeToExecute: false,
+      reason: `a\nb ${"x".repeat(LIMITS.stopReason)}`,
+    });
+
+    expect(triage.reason).toStartWith("a b ");
+    expect(Array.from(triage.reason)).toHaveLength(LIMITS.stopReason);
+  });
+});

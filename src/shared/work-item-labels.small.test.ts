@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  ADDABLE_KINDS,
   isWorkItemKind,
   KIND_LABELS,
   STATUS_LABELS,
@@ -8,7 +9,7 @@ import {
 } from "@/shared/work-item-labels";
 
 describe("isWorkItemKind", () => {
-  test.each(["feature", "bug", "chore", "setup", "investigation"])(
+  test.each(["feature", "bug", "chore", "setup", "investigation", "review"])(
     "accepts a kind (%s)",
     (value) => {
       expect(isWorkItemKind(value)).toBe(true);
@@ -42,6 +43,19 @@ describe("STATUS_LABELS", () => {
 describe("WORK_ITEM_KINDS", () => {
   test("lists the kinds with feature first", () => {
     expect(WORK_ITEM_KINDS).toEqual([
+      "feature",
+      "bug",
+      "chore",
+      "setup",
+      "investigation",
+      "review",
+    ]);
+  });
+});
+
+describe("ADDABLE_KINDS", () => {
+  test("lists the kinds without the review", () => {
+    expect(ADDABLE_KINDS).toEqual([
       "feature",
       "bug",
       "chore",

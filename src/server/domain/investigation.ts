@@ -1,9 +1,16 @@
+import type { ReviewReport } from "@/server/domain/pull-request-review";
 import {
-  stripControlCharacters,
-  truncateText,
-} from "@/server/domain/untrusted-text";
+  capCount,
+  clip,
+  fit,
+  lines,
+  oneLine,
+  sizeOfText,
+  type Tally,
+} from "@/server/domain/report-text";
 import {
   flowOf,
+  leavesResultText,
   type WorkItemKind,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
@@ -106,76 +113,6 @@ export type InvestigationReportDraft = {
   readonly unverified: readonly string[];
   readonly nextSteps: readonly string[];
 };
-
-const sizeOfText = (text: string): number => Array.from(text).length;
-
-// 欄を整える間に、省いたものがあったかを覚える。
-type Tally = { truncated: boolean };
-
-// 制御文字と見えない書式の文字を除き、前後の空白を除き、決まった長さに切る。切ったら、省いたことを覚える。
-// 除くのは、エージェントが書いた文に、端末を操る文字や、並びを偽る向きの文字が混じっていても、画面と端末に届かないため。
-// 改行とタブは残す。1行の欄は、`oneLine` が、改行とタブを先に空白にする。
-function clip(text: string, max: number, tally: Tally): string {
-  const cut = truncateText(stripControlCharacters(text).trim(), max, "start");
-  if (cut.truncated) tally.truncated = true;
-  return cut.text;
-}
-
-// 1行の欄にする。改行と、続く空白は、空白1つにする。
-function oneLine(text: string, max: number, tally: Tally): string {
-  return clip(text.replaceAll(/\s+/g, " "), max, tally);
-}
-
-// 空でない件だけを、件数の上限まで残す。上限を超えた件は落とし、省いたことを覚える。
-function capCount<T>(items: readonly T[], count: number, tally: Tally): T[] {
-  if (items.length > count) tally.truncated = true;
-  return items.slice(0, count);
-}
-
-// 文末の「。」と、その後ろの空白だけを除く。文の途中の「。」と、ASCII の「.」には触れない。
-// 「.」を除くと、`foo.ts.` のようなパスや、英語の文を傷つけるため。
-function withoutFullStop(text: string): string {
-  return text.replace(/(?:。\s*)+$/u, "");
-}
-
-// 空でない行だけを、件数の上限まで残す。`statements` なら、文末の「。」を除く(言い切りの形にそろえる)。
-// 除いて空になった行は落とす。「。」を除いたことは、省いたと数えない。
-function lines(
-  items: readonly string[],
-  count: number,
-  max: number,
-  tally: Tally,
-  statements = false,
-): string[] {
-  return capCount(
-    items
-      .map((item) => oneLine(item, max, tally))
-      .map((item) => (statements ? withoutFullStop(item) : item))
-      .filter((item) => item !== ""),
-    count,
-    tally,
-  );
-}
-
-// 並びを、先頭から、合計の残りに収まる件数だけ残す。収まらなくなった件から後ろは、まるごと落とす。
-function fit<T>(
-  items: readonly T[],
-  room: { left: number },
-  sizeOf: (item: T) => number,
-  tally: Tally,
-): T[] {
-  const kept: T[] = [];
-  for (const item of items) {
-    const size = sizeOf(item);
-    if (size > room.left) {
-      tally.truncated = true;
-      break;
-    }
-    room.left -= size;
-    kept.push(item);
-  }
-  return kept;
-}
 
 /**
  * エージェントが埋めた欄を、上限に収めた調査報告にする。
@@ -329,17 +266,18 @@ type ConfirmInput = {
         readonly id: string;
         readonly result: string;
         readonly report: InvestigationReport | null;
+        readonly reviewReport: ReviewReport | null;
         readonly prNumber: number | null;
       }
     | undefined;
 };
 
 /**
- * 確認待ちの調査を、今、完了にしてよいなら、完了にする実行(最新の実行)の ID を返す。
+ * 確認待ちの調査かレビューを、今、完了にしてよいなら、完了にする実行(最新の実行)の ID を返す。
  *
  * 次のすべてを満たすときだけ、完了にしてよい。
- * - 調査の流れの項目で、確認待ちである
- * - 最新の実行が成功で、調査報告を持ち、PR を持たない
+ * - 調査かレビューの流れの項目で、確認待ちである
+ * - 最新の実行が成功で、その流れの報告(調査は調査報告、レビューはレビュー報告)を持ち、PR を持たない
  *
  * 画面が「完了にする」を出すかと、画面が送る実行の ID に使う。
  *
@@ -349,20 +287,21 @@ type ConfirmInput = {
 export function confirmableRunId(input: ConfirmInput): string | undefined {
   const { item, latestRun } = input;
   if (
-    flowOf(item.kind) !== "investigation" ||
+    !leavesResultText(item.kind) ||
     item.status !== "reported" ||
     latestRun === undefined ||
     latestRun.result !== "succeeded" ||
-    latestRun.report === null ||
     latestRun.prNumber !== null
   ) {
     return undefined;
   }
-  return latestRun.id;
+  const report =
+    flowOf(item.kind) === "review" ? latestRun.reviewReport : latestRun.report;
+  return report === null ? undefined : latestRun.id;
 }
 
 /**
- * 確認待ちの調査を、人が見た実行のまま、完了にしてよいかを答える。
+ * 確認待ちの調査かレビューを、人が見た実行のまま、完了にしてよいかを答える。
  *
  * 完了にしてよい条件は `confirmableRunId`。満たさなければ `not_confirmable`。
  * 満たしたうえで、人が見た実行が最新の実行と違えば `run_changed`。

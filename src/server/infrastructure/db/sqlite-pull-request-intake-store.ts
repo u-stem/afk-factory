@@ -1,0 +1,250 @@
+import { and, desc, eq, exists, inArray, isNull, not } from "drizzle-orm";
+
+import type {
+  PullRequestIntakeStore,
+  PullRequestRecord,
+  UnstartedReviewItem,
+} from "@/server/application/ports/pull-request-intake-store";
+import {
+  isIssueDisposition,
+  type IssueDisposition,
+} from "@/server/domain/issue-intake";
+import { isPullRequestDeclineReason } from "@/server/domain/pull-request-intake";
+import type { ReviewTrigger } from "@/server/domain/pull-request-review";
+import type { StatusChangeReason } from "@/server/domain/work-item-status";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import {
+  githubPullRequests,
+  products,
+  repositories,
+  runs,
+  workItems,
+  workItemStatusChanges,
+} from "@/server/infrastructure/db/schema";
+import { insertWorkItem } from "@/server/infrastructure/db/sqlite-work-item-repository";
+
+// 記録に書く扱い。値は domain が決める。
+const ADDED: IssueDisposition = "added";
+const DECLINED: IssueDisposition = "declined";
+
+// 記録に書くきっかけ。値は domain が決める(`ReviewTrigger`)。
+const LABEL_TRIGGER: ReviewTrigger = "label";
+
+// PR が閉じられたための中止の、履歴の理由。値は domain が決める(`StatusChangeReason`)。
+const PR_CLOSED: StatusChangeReason = "pr_closed";
+
+// 1回の問い合わせに渡す ID の数。SQLite の変数の上限に、余裕を持って収める。
+const FIND_CHUNK = 500;
+
+type Row = typeof githubPullRequests.$inferSelect;
+
+function invalid(row: Row, field: string): never {
+  throw new Error(
+    `Invalid github pull request row ${row.githubNodeId}: ${field} invalid_value`,
+  );
+}
+
+// 読み戻した行の、扱いと理由が正しいかを確かめる。CHECK 制約を付けない代わりの、読み戻しの確かめ。
+// 断った行は、理由を持つ。
+function toRecord(row: Row): PullRequestRecord {
+  const { disposition, declineReason, triggeredAt, workItemId } = row;
+  if (!isIssueDisposition(disposition)) return invalid(row, "disposition");
+  if (declineReason === null) {
+    if (disposition === DECLINED) return invalid(row, "declineReason");
+    return { disposition, declineReason, triggeredAt, workItemId };
+  }
+  if (!isPullRequestDeclineReason(declineReason)) {
+    return invalid(row, "declineReason");
+  }
+  return { disposition, declineReason, triggeredAt, workItemId };
+}
+
+/**
+ * SQLite に保存する `PullRequestIntakeStore` を作る。
+ *
+ * @param db `openDatabase` で開いた接続。
+ * @returns PR の扱いの保存先。
+ */
+export function createSqlitePullRequestIntakeStore(
+  db: AppDatabase,
+): PullRequestIntakeStore {
+  // PR のリポジトリが、今も、生きているプロダクトに登録されているか。GitHub の ID で見分ける。
+  // 外したリポジトリと、消したプロダクトの PR には、中止もしない。ID を持たない登録の行は、見分けられないので、合わない。
+  const registered = () =>
+    exists(
+      db
+        .select({ id: repositories.id })
+        .from(repositories)
+        .innerJoin(products, eq(products.id, repositories.productId))
+        .where(
+          and(
+            eq(repositories.githubId, githubPullRequests.repositoryGithubId),
+            isNull(products.deletedAt),
+          ),
+        ),
+    );
+
+  return {
+    findRecords(ids) {
+      const records = new Map<string, PullRequestRecord>();
+      for (let start = 0; start < ids.length; start += FIND_CHUNK) {
+        const rows = db
+          .select()
+          .from(githubPullRequests)
+          .where(
+            inArray(
+              githubPullRequests.githubNodeId,
+              ids.slice(start, start + FIND_CHUNK),
+            ),
+          )
+          .all();
+        for (const row of rows) records.set(row.githubNodeId, toRecord(row));
+      }
+      return records;
+    },
+
+    findByWorkItem(workItemId) {
+      return db
+        .select({
+          id: githubPullRequests.githubNodeId,
+          repository: githubPullRequests.repositoryFullName,
+          repositoryId: githubPullRequests.repositoryGithubId,
+          number: githubPullRequests.number,
+          url: githubPullRequests.url,
+        })
+        .from(githubPullRequests)
+        .where(eq(githubPullRequests.workItemId, workItemId))
+        .get();
+    },
+
+    recordDeclined(pullRequest, decision) {
+      const values = {
+        repositoryFullName: pullRequest.repository,
+        repositoryGithubId: pullRequest.repositoryId,
+        number: pullRequest.number,
+        url: pullRequest.url,
+        trigger: LABEL_TRIGGER,
+        triggeredAt: decision.triggeredAt,
+        disposition: DECLINED,
+        declineReason: decision.reason,
+        workItemId: null,
+        decidedAt: decision.at,
+      };
+      // 作業項目にした記録は、書き換えない。書き換えるのは、断った記録だけである。
+      db.insert(githubPullRequests)
+        .values({ githubNodeId: pullRequest.id, ...values })
+        .onConflictDoUpdate({
+          target: githubPullRequests.githubNodeId,
+          set: values,
+          setWhere: eq(githubPullRequests.disposition, DECLINED),
+        })
+        .run();
+    },
+
+    listUnstartedItems() {
+      // 状態ごとに引き、状態の値をそのまま付ける。決まった2つの値だけを、型のまま持つため。
+      const unstarted = (status: UnstartedReviewItem["status"]) =>
+        db
+          .select({
+            pullRequestId: githubPullRequests.githubNodeId,
+            repository: githubPullRequests.repositoryFullName,
+            number: githubPullRequests.number,
+            workItemId: workItems.id,
+            position: workItems.position,
+          })
+          .from(githubPullRequests)
+          .innerJoin(workItems, eq(workItems.id, githubPullRequests.workItemId))
+          .where(
+            and(
+              eq(githubPullRequests.disposition, ADDED),
+              isNull(workItems.deletedAt),
+              eq(workItems.status, status),
+              registered(),
+              not(
+                exists(
+                  db
+                    .select({ id: runs.id })
+                    .from(runs)
+                    .where(eq(runs.workItemId, workItems.id)),
+                ),
+              ),
+              not(
+                exists(
+                  db
+                    .select({ id: workItemStatusChanges.id })
+                    .from(workItemStatusChanges)
+                    .where(
+                      and(
+                        eq(workItemStatusChanges.workItemId, workItems.id),
+                        eq(workItemStatusChanges.reason, PR_CLOSED),
+                      ),
+                    ),
+                ),
+              ),
+            ),
+          )
+          .all()
+          .map(({ position, ...row }) => ({
+            position,
+            item: { ...row, status } satisfies UnstartedReviewItem,
+          }));
+      // 作業項目の並び順に返す。並び順の値は、作業項目ごとに別の値である。
+      return [...unstarted("todo"), ...unstarted("on_hold")]
+        .sort((a, b) => a.position - b.position)
+        .map(({ item }) => item);
+    },
+
+    wasCanceledForClosedPullRequest(workItemId) {
+      const last = db
+        .select({ reason: workItemStatusChanges.reason })
+        .from(workItemStatusChanges)
+        .where(
+          and(
+            eq(workItemStatusChanges.workItemId, workItemId),
+            eq(workItemStatusChanges.toStatus, "canceled"),
+          ),
+        )
+        .orderBy(desc(workItemStatusChanges.id))
+        .limit(1)
+        .get();
+      return last?.reason === PR_CLOSED;
+    },
+
+    addItem({ item, pullRequest, triggeredAt, at }) {
+      // 作業項目と記録は、1つのトランザクションで書く。どちらかだけが残ると、同じ PR から、作業項目がもう1つできるため。
+      // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
+      return db.transaction(
+        (tx) => {
+          const existing = tx
+            .select({ disposition: githubPullRequests.disposition })
+            .from(githubPullRequests)
+            .where(eq(githubPullRequests.githubNodeId, pullRequest.id))
+            .get();
+          if (existing?.disposition === ADDED) return "already_added";
+          insertWorkItem(tx, item);
+          const values = {
+            repositoryFullName: pullRequest.repository,
+            repositoryGithubId: pullRequest.repositoryId,
+            number: pullRequest.number,
+            url: pullRequest.url,
+            trigger: LABEL_TRIGGER,
+            triggeredAt,
+            disposition: ADDED,
+            declineReason: null,
+            workItemId: item.id,
+            decidedAt: at,
+          };
+          tx.insert(githubPullRequests)
+            .values({ githubNodeId: pullRequest.id, ...values })
+            .onConflictDoUpdate({
+              target: githubPullRequests.githubNodeId,
+              set: values,
+            })
+            .run();
+          return "added";
+        },
+        { behavior: "immediate" },
+      );
+    },
+  };
+}

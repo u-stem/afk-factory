@@ -1,0 +1,68 @@
+import type { ReviewFinding, ReviewReport } from "@/shared/api-types";
+
+/** レビュー報告の指摘の重さの表示名。画面と `afkctl show` が、同じ言葉を使う。 */
+export const REVIEW_SEVERITY_LABELS = {
+  critical: "重大",
+  major: "重要",
+  minor: "軽微",
+} as const satisfies Record<ReviewFinding["severity"], string>;
+
+/** レビューの項目の、結果のタブの名前。 */
+export const REVIEW_RESULT_LABEL = "レビュー結果";
+
+/** レビューの結果が、保存されているのに読み戻せなかったときの文。 */
+export const REVIEW_UNREADABLE_TEXT = "レビュー結果を読み込めませんでした。";
+
+/** レビューの結果が、まだないときの文。 */
+export const REVIEW_EMPTY_TEXT = "レビュー結果はまだありません。";
+
+/** 指摘が1件もないときの文。 */
+export const NO_FINDINGS_TEXT = "指摘はありません。";
+
+/**
+ * レビューの結果が、ファクトリーの中にだけあることを伝える文。
+ * この版は、レビューの結果を GitHub に書かない。
+ */
+export const REVIEW_NOT_POSTED_TEXT =
+  "この結果は、ファクトリーの中だけにあります。GitHub には書いていません。";
+
+/**
+ * コードを動かして確かめたかを、1文で言う。
+ *
+ * ファクトリーが決めた事実だけを言う。動かさなかったときは、その理由を添える。
+ *
+ * @param report レビュー報告の、方式と、動かしたかと、動かさなかった理由。
+ */
+export function reviewModeText(
+  report: Pick<ReviewReport, "mode" | "executed" | "stopReason">,
+): string {
+  if (report.executed) return "コードを動かして確かめました。";
+  if (report.mode === "read_only") {
+    return "コードは動かしていません。この PR は、読むだけにしています。";
+  }
+  return report.stopReason === null
+    ? "コードは動かしていません。"
+    : `コードは動かしていません。理由: ${report.stopReason}`;
+}
+
+/**
+ * 指摘の場所を、`path:line` の形で書く。行がなければ、パスだけである。
+ *
+ * @param finding 指摘の、パスと行。
+ */
+export function findingLocationText(
+  finding: Pick<ReviewFinding, "path" | "line">,
+): string {
+  return finding.line === null
+    ? finding.path
+    : `${finding.path}:${finding.line}`;
+}
+
+/**
+ * コミットの ID を、見分けられる長さに縮める。
+ *
+ * @param sha コミットの ID(40桁)。
+ */
+export function shortSha(sha: string): string {
+  return sha.slice(0, 7);
+}

@@ -14,6 +14,7 @@ import type {
   GithubIssue,
   IssueEdit,
   IssueEvent,
+  LabeledEvent,
   UnreadableIssue,
 } from "@/server/domain/issue-intake";
 import { isFullName } from "@/server/domain/repository-name";
@@ -43,7 +44,7 @@ import { runCommandResult } from "@/server/infrastructure/process/spawn-command"
 // 並びは、更新が新しい順にする。ラベルを付けると更新日時が進むので、付けたばかりの Issue が先に読める。
 // 作成順にすると、開いている Issue が1回の上限を超えて続いたときに、新しく付けた Issue が、後ろに押し出されて読めない。
 // 行為者は、`__typename` と ID だけを読む。ユーザーだけが、ログインしているユーザーと同じ ID になりうる。
-const ACTOR = "actor { __typename ... on Node { id } }";
+export const ACTOR = "actor { __typename ... on Node { id } }";
 const QUERY = `query($owner: String!, $name: String!, $label: String!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { id nameWithOwner label(name: $label) { id } issues(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number url title body lastEditedAt editor { __typename ... on Node { id } } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT, RENAMED_TITLE_EVENT], last: 100) { pageInfo { hasPreviousPage } nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } ... on RenamedTitleEvent { createdAt ${ACTOR} } } } userContentEdits(first: 100) { totalCount nodes { createdAt editedAt editor { __typename ... on Node { id } } } } } } } }`;
 
 // Issue の状態を、ID でまとめて読む。`nodes` は、引けなかったものを null で返す。状態は、`... on Issue` だけが持つ。
@@ -82,7 +83,7 @@ const HTTP_CLIENT_ERROR = /\bHTTP 4\d\d\b/;
 const timeSchema = z.iso.datetime().transform((value) => new Date(value));
 
 // 行為者。null は、GitHub が返さなかったこと(消えたユーザーなど)。ユーザー以外(Bot、アプリ、組織)は `other` にする。
-const actorSchema = z
+export const actorSchema = z
   .object({ __typename: z.string(), id: z.string().optional() })
   .nullable()
   .transform((raw): GithubActor | null => {
@@ -92,25 +93,28 @@ const actorSchema = z
       : { kind: "other" };
   });
 
+// ラベルを付けた出来事。PR の読み出し(`gh-review-pull-requests.ts`)も、同じ形で読む。
+export const labeledEventSchema = z
+  .object({
+    __typename: z.literal("LabeledEvent"),
+    createdAt: timeSchema,
+    // 消したラベルの出来事は、ラベルが null で返る。どのラベルとも違う名前にし、変えた時刻は出来事の時刻にする。
+    // ラベルの `updatedAt` が null のときも、出来事の時刻にする。Issue ごと読めないものにはしない。
+    label: z
+      .object({ name: z.string(), updatedAt: timeSchema.nullable() })
+      .nullable(),
+    actor: actorSchema,
+  })
+  .transform((event): LabeledEvent => ({
+    kind: "labeled",
+    label: event.label?.name ?? "",
+    at: event.createdAt,
+    actor: event.actor,
+    labelUpdatedAt: event.label?.updatedAt ?? event.createdAt,
+  }));
+
 const eventSchema = z.discriminatedUnion("__typename", [
-  z
-    .object({
-      __typename: z.literal("LabeledEvent"),
-      createdAt: timeSchema,
-      // 消したラベルの出来事は、ラベルが null で返る。どのラベルとも違う名前にし、変えた時刻は出来事の時刻にする。
-      // ラベルの `updatedAt` が null のときも、出来事の時刻にする。Issue ごと読めないものにはしない。
-      label: z
-        .object({ name: z.string(), updatedAt: timeSchema.nullable() })
-        .nullable(),
-      actor: actorSchema,
-    })
-    .transform((event): IssueEvent => ({
-      kind: "labeled",
-      label: event.label?.name ?? "",
-      at: event.createdAt,
-      actor: event.actor,
-      labelUpdatedAt: event.label?.updatedAt ?? event.createdAt,
-    })),
+  labeledEventSchema,
   z
     .object({
       __typename: z.literal("RenamedTitleEvent"),

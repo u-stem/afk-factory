@@ -1,0 +1,427 @@
+import type { PullRequestLocation } from "@/server/application/ports/pull-request-intake-store";
+import type { ReviewExecution } from "@/server/application/ports/pull-request-review-store";
+import { workTreePath } from "@/server/application/run-paths";
+import { concludeReported } from "@/server/application/run-work-item-conclude";
+import {
+  type ReviewContext,
+  type RunContext,
+  RunFailure,
+  setPhase,
+} from "@/server/application/run-work-item-context";
+import {
+  pinnedExtension,
+  type PreparedRun,
+  type RunFlow,
+} from "@/server/application/run-work-item-flow";
+import { readOptionalConfig } from "@/server/application/run-work-item-investigation";
+import {
+  REVIEW_CONTINUE_PROMPT,
+  REVIEW_EXECUTE_CONTINUE_PROMPT,
+  REVIEW_EXECUTE_PROMPT,
+  reviewReportPrompt,
+  triagePrompt,
+} from "@/server/application/run-work-item-review-prompts";
+import { createRunUsage } from "@/server/application/run-work-item-usage";
+import {
+  judgeReviewMode,
+  type ReviewReport,
+  type ReviewTriage,
+  unstructuredReviewReport,
+} from "@/server/domain/pull-request-review";
+import { isSameRepository } from "@/server/domain/repository-identity";
+import type { FailureKind } from "@/server/domain/run";
+
+// 動かしてよいかの判断を読めなかったときに、動かさなかった理由として報告に書く文。画面に出る。
+const TRIAGE_UNREADABLE_REASON =
+  "動かしてよいかの判断を読めなかったので、コードを動かしませんでした";
+
+// `setup` のコマンドが通らなかったときに、動かさなかった理由として報告に書く文。画面に出る。
+const SETUP_FAILED_REASON =
+  "setup のコマンドが通らなかったので、コードを動かしませんでした";
+
+/**
+ * レビューの実行を準備する。
+ *
+ * 次の順に行う。
+ * 1. 複製を最新にし、既定のブランチの先頭を決める。指示と拡張と設定は、PR の先頭ではなく、この先頭から読む。PR を書いた人が、指示を差し替えられないため
+ * 2. PR の今の姿を読み直す。閉じられたか、マージされたか、読めなければ `review_target_closed`。読み直した答えから、方式(`judgeReviewMode`)を決める。足したときの記録では決めない
+ * 3. PR の先頭のコミットを、複製に取り込む(`fetchPullRequestHead`)。同じリポジトリのブランチの PR も、フォークの PR も、リポジトリの側の参照から取り込む
+ *    取り込んだコミットが、読み直した先頭と違えば、1回だけ読み直す。それでも違えば失敗にする。PR が動いている間は、レビューしない
+ * 4. PR の先頭のコミットから、手元のブランチと作業のフォルダを作る。サブモジュールは取り出さない
+ * 5. 実行の記録(PR の先頭、設定のコミット、方式)を書く
+ * `setup` は、ここでは流さない。コードを動かしてよいと判断した後に、流す。
+ *
+ * @param flow 実行の流れ。
+ * @returns セッションを開くのに使う値。範囲の起点は、PR の先頭のコミットである。
+ */
+export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
+  const { deps, run, item, stop } = flow;
+  // 止めた後に始まった流れは、何も書かずに抜ける。
+  stop.check();
+  const worktree = workTreePath(deps.dirs, run.id);
+  setPhase({ deps, run }, "preparing");
+  // 準備の途中で止まった実行は、作りかけの worktree とブランチを消してから作り直す。
+  if (run.startSha !== null) {
+    await deps.git.removeWorktree(run.repository, worktree, run.branch);
+  }
+  const location = deps.pullRequestIntake.findByWorkItem(item.id);
+  if (location === undefined) {
+    throw new RunFailure(
+      "setup_failed",
+      "the review item has no pull request to review",
+    );
+  }
+  const synced = await deps.git.sync(run.repository);
+  stop.check();
+  if (!synced.ok) throw new RunFailure("setup_failed", synced.detail);
+  const configSha = synced.sha;
+  deps.runs.update(run.id, {
+    startSha: configSha,
+    defaultBranch: synced.defaultBranch,
+  });
+  const config = await readOptionalConfig(flow, configSha);
+  const pinned = await pinPullRequest(flow, location);
+  if (
+    !(await deps.git.createWorktree(
+      run.repository,
+      worktree,
+      run.branch,
+      pinned.headSha,
+    ))
+  ) {
+    throw new RunFailure(
+      "setup_failed",
+      `could not create a worktree for the branch ${run.branch}`,
+    );
+  }
+  flow.workspace.current = { worktree, base: pinned.headSha };
+  stop.check();
+  deps.reviews.record({
+    id: deps.ids.generate(),
+    pullRequestId: location.id,
+    runId: run.id,
+    headSha: pinned.headSha,
+    configSha,
+    mode: pinned.mode,
+    trigger: "label",
+    createdAt: deps.clock.now(),
+  });
+  const usage = createRunUsage(deps, {
+    run,
+    settings: flow.settings,
+    worktree,
+    stop,
+  });
+  return {
+    configSha,
+    base: pinned.headSha,
+    defaultBranch: synced.defaultBranch,
+    worktree,
+    config,
+    extension: pinnedExtension(run),
+    resolution: null,
+    review: {
+      mode: pinned.mode,
+      headSha: pinned.headSha,
+      pullRequestNumber: location.number,
+      executed: false,
+      stopReason: null,
+    },
+    usage,
+  };
+}
+
+// PR を読み直し、先頭のコミットを複製に取り込んで、レビューする先頭と方式を決める。
+// GitHub の答えの先頭と、取り込んだ参照の先頭が食い違えば、1回だけ読み直す。
+async function pinPullRequest(
+  flow: RunFlow,
+  location: PullRequestLocation,
+): Promise<Pick<ReviewContext, "headSha" | "mode">> {
+  const { deps, run, item, stop } = flow;
+  for (let attempt = 1; ; attempt += 1) {
+    const answer = await deps.reviewPullRequests.readPullRequest(location.id);
+    stop.check();
+    if (!answer.ok) {
+      throw new RunFailure(
+        "setup_failed",
+        `could not read the pull request ${location.repository}#${location.number} (${answer.failure})`,
+      );
+    }
+    const snapshot = answer.value;
+    if (snapshot === null || snapshot.state !== "open") {
+      throw new RunFailure(
+        "review_target_closed",
+        `the pull request ${location.repository}#${location.number} is not open`,
+      );
+    }
+    // 項目の行き先を、別のリポジトリに選び直していないか。PR の番号は、リポジトリごとに別の PR を指す。
+    // 登録した行の GitHub の ID と、PR のリポジトリの ID で見分ける。ID を持たない行は、名前で見分ける。
+    const row =
+      item.effectiveProductId === null
+        ? undefined
+        : deps.products.findRepository(item.effectiveProductId, run.repository);
+    if (
+      !isSameRepository(
+        { fullName: run.repository, githubId: row?.githubId ?? null },
+        { fullName: location.repository, githubId: snapshot.repositoryId },
+      )
+    ) {
+      throw new RunFailure(
+        "setup_failed",
+        `the review item is placed in ${run.repository}, not in the repository of its pull request ${location.repository}`,
+      );
+    }
+    const fetched = await deps.git.fetchPullRequestHead(
+      run.repository,
+      location.number,
+    );
+    stop.check();
+    if (!fetched.ok) throw new RunFailure("setup_failed", fetched.detail);
+    if (fetched.sha === snapshot.headSha) {
+      return {
+        headSha: fetched.sha,
+        mode: judgeReviewMode({
+          authorId: snapshot.authorId,
+          viewerId: snapshot.viewerId,
+          isCrossRepository: snapshot.isCrossRepository,
+        }),
+      };
+    }
+    if (attempt >= 2) {
+      throw new RunFailure(
+        "setup_failed",
+        "the head of the pull request moved while the review was prepared",
+      );
+    }
+  }
+}
+
+/**
+ * 準備を終えたレビューの実行を、開き直すときの値を、実行の記録から読む。
+ *
+ * ネットワークには出ない。PR を読み直さず、取り込み直さない。再開した実行は、準備のときに決めた先頭のコミットと方式で続ける。
+ *
+ * @param flow 実行の流れ。
+ * @returns レビューの値と、範囲の起点(PR の先頭のコミット)。
+ */
+export function reopenReview(flow: RunFlow): {
+  readonly review: ReviewContext;
+  readonly base: string;
+} {
+  const { deps, run, item } = flow;
+  const record = deps.reviews.findByRunId(run.id);
+  const location = deps.pullRequestIntake.findByWorkItem(item.id);
+  if (record === undefined || location === undefined) {
+    throw new RunFailure(
+      "agent_error",
+      "the review run has no record of its preparation",
+    );
+  }
+  return {
+    review: {
+      mode: record.mode,
+      headSha: record.headSha,
+      pullRequestNumber: location.number,
+      executed: record.executed,
+      stopReason: record.stopReason,
+    },
+    base: record.headSha,
+  };
+}
+
+/**
+ * 実行の、準備で決めたレビューの値を返す。
+ *
+ * レビューの項目の実行は、準備(`prepareReview`)か開き直し(`reopenReview`)が、必ず値を持たせる。ないのは、ファクトリーの誤りである。
+ *
+ * @param context 実行の、レビューの値。
+ * @throws {RunFailure} レビューの値がないとき(`agent_error`)。
+ */
+export function reviewTargetOf(
+  context: Pick<RunContext, "review">,
+): ReviewContext {
+  if (context.review === null) {
+    throw new RunFailure("agent_error", "the review run has no review context");
+  }
+  return context.review;
+}
+
+/**
+ * レビューの流れを進める。読み、必要なら動かして確かめ、報告を書かせ、確認待ちで終える。
+ *
+ * 段階は、実行の段階(`RunPhase`)と対応させる。再開した実行は、止まった段階から続ける。
+ * - 読む(`implementing`): 読む道具だけで、PR を読ませる(`AgentSession.read`)。ファイルを書き換えられず、コマンドも動かせない
+ * - 動かして確かめる(`verifying`): 方式が `executing` で、読んだ後の判断が「動かしてよい」のときだけ。`setup` を流し、実装と同じ道具で動かさせる
+ * - 報告(`reporting`): 道具を渡さずに、レビュー報告を決まった形(`ReviewReportFormat`)で書かせる
+ *
+ * 動かしてよいかの判断(`triagePrompt`)は、道具を渡さずに答えさせる。判断は、エージェントの判断であり、境界ではない。
+ * 判断が「動かさない」か、読めないか、`setup` が通らなければ、動かさずに報告まで進む。動かさなかった理由は、報告に残す。
+ * 方式が `read_only` なら、動かさず、`setup` も流さない。
+ * 動かし始めたことと、動かさなかった理由は、実行の記録に書く。一時停止から再開しても、報告に同じ事実を書くため。
+ *
+ * 報告は、終えるまで保存しない。報告で止まった実行は、再開したときに、読み直さず、報告だけを頼み直す。
+ * 形に沿わない答えは、1回だけ頼み直す。それでも形に沿わなければ、平文を概要に入れた報告にする。
+ * どれも空なら、失敗(`no_result`)にする。失敗の詳細に、エージェントの出力は入れない。
+ *
+ * @param context 準備を終えた実行。
+ * @param task 最初に頼む仕事の文を作る関数。続きから進めるときは呼ばない。
+ */
+export async function review(
+  context: RunContext,
+  task: () => string,
+): Promise<void> {
+  const target = reviewTargetOf(context);
+  const { phase } = context.run;
+  let execution: ReviewExecution = {
+    executed: target.executed,
+    stopReason: target.stopReason,
+  };
+  let readText: string | undefined;
+  if (phase === "preparing" || phase === "implementing") {
+    setPhase(context, "implementing");
+    const read = await context.session.read(
+      phase === "preparing" || context.usage.sessionId() === null
+        ? task()
+        : REVIEW_CONTINUE_PROMPT,
+    );
+    readText = read.resultText;
+    if (target.mode === "executing") {
+      const decision = await triage(context);
+      execution = decision.safeToExecute
+        ? await execute(context, false)
+        : declineToExecute(context, decision.reason);
+    }
+  } else if (phase === "verifying") {
+    execution = await execute(context, target.executed);
+  }
+  setPhase(context, "reporting");
+  const written = await writeReport(context, target, execution, readText);
+  await concludeReported(
+    context,
+    { reviewReport: written.report },
+    written.note,
+  );
+}
+
+// コードを動かさないと決めたことを、実行の記録に書く。
+function declineToExecute(
+  context: RunContext,
+  reason: string,
+): ReviewExecution {
+  const execution = { executed: false, stopReason: reason };
+  context.deps.reviews.settle(context.run.id, execution);
+  return execution;
+}
+
+// 読んだ後に、コードを動かしてよいかを、道具を渡さずに答えさせる。
+// 形に沿わない答えは、1回だけ頼み直す。それでも読めなければ、動かさない。
+async function triage(context: RunContext): Promise<ReviewTriage> {
+  const { reviewTriage: format } = context.deps;
+  for (const retry of [false, true]) {
+    const answered = await context.session.answer(
+      triagePrompt(retry),
+      format.jsonSchema,
+    );
+    const decision = format.parse(answered.structuredOutput);
+    if (decision !== undefined) return decision;
+  }
+  return { safeToExecute: false, reason: TRIAGE_UNREADABLE_REASON };
+}
+
+// コードを動かして確かめる。`resumed` なら、`setup` を流し終えて動かし始めた実行の続きなので、`setup` を流し直さない。
+// `setup` が通らなければ、動かさない。動かし始める前に、動かし始めたことを実行の記録に書く。再開した実行が、同じ事実を報告に書くため。
+async function execute(
+  context: RunContext,
+  resumed: boolean,
+): Promise<ReviewExecution> {
+  setPhase(context, "verifying");
+  if (!resumed) {
+    for (const command of context.config?.setup ?? []) {
+      const result = await context.usage.runCommand(command);
+      if (!result.ok) return declineToExecute(context, SETUP_FAILED_REASON);
+    }
+    context.deps.reviews.settle(context.run.id, {
+      executed: true,
+      stopReason: null,
+    });
+  }
+  await context.session.work(
+    resumed && context.usage.sessionId() !== null
+      ? REVIEW_EXECUTE_CONTINUE_PROMPT
+      : REVIEW_EXECUTE_PROMPT,
+  );
+  return { executed: true, stopReason: null };
+}
+
+// 報告の起動の失敗のうち、読んだ結果を捨てずに、平文で終えてよいもの。
+// 利用の上限は一時停止にして再開で頼み直すので、含めない。拡張のファイルの食い違いは、守りの失敗なので、含めない。
+const REPORT_FALLBACK_NOTES: Readonly<Partial<Record<FailureKind, string>>> = {
+  budget_exceeded: "the report call used up the budget",
+  time_exceeded: "the report call used up the time limit",
+  agent_error: "the report call failed",
+};
+
+// 報告を書かせる。決まった形の報告を得るか、平文の報告にするか、失敗にする。
+// 報告の起動が、予算か時間の上限に達するか、エージェントの誤りで終わったときは、平文があれば、それを概要に入れて終える。
+// 読んだ作業を、報告の起動の失敗で捨てないため。平文は、報告の起動の最後の文、読んだ起動の最後の文の順に使う。
+// 終えたことの印(`note`)は、エージェントの文を含まない決まった文にする。
+async function writeReport(
+  context: RunContext,
+  target: ReviewContext,
+  execution: ReviewExecution,
+  readText: string | undefined,
+): Promise<{ report: ReviewReport; note?: string }> {
+  const { reviewReport: format } = context.deps;
+  const facts = {
+    headSha: target.headSha,
+    mode: target.mode,
+    executed: execution.executed,
+    stopReason: execution.stopReason,
+  };
+  const nextNonce = () => context.deps.ids.generate();
+  const ask = (retry: boolean) =>
+    context.session.answer(
+      reviewReportPrompt(
+        {
+          retry,
+          mode: target.mode,
+          executed: execution.executed,
+          stopReason: execution.stopReason,
+        },
+        nextNonce,
+      ),
+      format.jsonSchema,
+    );
+  let plain: string | undefined;
+  try {
+    const first = await ask(false);
+    let report = format.parse(first.structuredOutput, facts);
+    plain = first.resultText;
+    if (report === undefined) {
+      const second = await ask(true);
+      report = format.parse(second.structuredOutput, facts);
+      // 平文は、新しい答えを先に使う。
+      plain =
+        second.resultText.trim() === "" ? first.resultText : second.resultText;
+    }
+    const result = report ?? unstructuredReviewReport([plain, readText], facts);
+    if (result === undefined) {
+      throw new RunFailure("no_result", "the agent wrote no result");
+    }
+    return { report: result };
+  } catch (error) {
+    const note =
+      error instanceof RunFailure
+        ? REPORT_FALLBACK_NOTES[error.kind]
+        : undefined;
+    const fallback =
+      note === undefined
+        ? undefined
+        : unstructuredReviewReport([plain, readText], facts);
+    if (note === undefined || fallback === undefined) throw error;
+    return {
+      report: fallback,
+      note: `${note}; the text of the review is the report`,
+    };
+  }
+}

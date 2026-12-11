@@ -78,6 +78,8 @@ const RUN: Run = {
   conflictHeadSha: null,
   report: null,
   reportUnreadable: false,
+  reviewReport: null,
+  reviewReportUnreadable: false,
 };
 
 // 着手の前の確かめが、拡張リポジトリの中身を判定した実行。コミットも、着手のときに書いてある。
@@ -306,6 +308,7 @@ function setUp(options: Options = {}) {
       changedPaths: async () => [],
       isAncestor: async () => false,
       mergeBase: async () => undefined,
+      fetchPullRequestHead: async () => ({ ok: false, detail: "unused" }),
       restoreWorktree: async () => {},
       isIgnored: async () => false,
     },
@@ -431,6 +434,18 @@ function setUp(options: Options = {}) {
     entryReplies: { jsonSchema: "{}", parse: () => undefined },
     setupPrText: { jsonSchema: "{}", parse: () => undefined },
     investigationReport: INVESTIGATION_REPORT_FORMAT,
+    // この項目の流れは、レビューを使わない。
+    reviewReport: { jsonSchema: "{}", parse: () => undefined },
+    reviewTriage: { jsonSchema: "{}", parse: () => undefined },
+    pullRequestIntake: { findByWorkItem: () => undefined },
+    reviewPullRequests: {
+      readPullRequest: async () => ({ ok: true, value: null }),
+    },
+    reviews: {
+      record: () => {},
+      findByRunId: () => undefined,
+      settle: () => {},
+    },
   });
 
   return {

@@ -77,6 +77,8 @@ const RUN: Run = {
   pushedSha: null,
   report: null,
   reportUnreadable: false,
+  reviewReport: null,
+  reviewReportUnreadable: false,
   targetSha: null,
   conflictHeadSha: null,
 };
@@ -346,6 +348,7 @@ function setUp(options: Options = {}) {
         mergeBaseCalls.push(first);
         return undefined;
       },
+      fetchPullRequestHead: async () => ({ ok: false, detail: "unused" }),
       restoreWorktree: async () => {},
       isIgnored: async (_path, _relativePath, ignoringIndex) => {
         ignoreChecks.push(ignoringIndex === true);
@@ -474,6 +477,18 @@ function setUp(options: Options = {}) {
     investigationReport: {
       jsonSchema: '{"type":"object"}',
       parse: () => undefined,
+    },
+    // この項目の流れは、レビューを使わない。
+    reviewReport: { jsonSchema: "{}", parse: () => undefined },
+    reviewTriage: { jsonSchema: "{}", parse: () => undefined },
+    pullRequestIntake: { findByWorkItem: () => undefined },
+    reviewPullRequests: {
+      readPullRequest: async () => ({ ok: true, value: null }),
+    },
+    reviews: {
+      record: () => {},
+      findByRunId: () => undefined,
+      settle: () => {},
     },
   });
 

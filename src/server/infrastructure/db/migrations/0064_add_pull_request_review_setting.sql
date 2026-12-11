@@ -1,0 +1,1 @@
+ALTER TABLE `factory_settings` ADD `pull_request_review` integer DEFAULT false NOT NULL;

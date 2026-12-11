@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { FieldError } from "@/server/domain/validation";
 import {
+  ADDABLE_KINDS,
   applyWorkItemChanges,
   createWorkItem,
   crossesFlowBoundary,
@@ -12,6 +13,8 @@ import {
   isSetupKind,
   isWorkItemKind,
   isWorkItemStatus,
+  kindsOfFlow,
+  leavesResultText,
   locksQuestion,
   restoreWorkItem,
   restoreWorkItemSummary,
@@ -134,6 +137,28 @@ describe("validateWorkItemInput", () => {
       expect(result.ok).toBe(true);
     },
   );
+
+  test("rejects the review kind that the entries of a person cannot add", () => {
+    const result = validateWorkItemInput(
+      input({ kind: "review" }),
+      repositoriesOf,
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [{ field: "kind", code: "invalid_value" }],
+    });
+  });
+
+  test("accepts the review kind for an entry that is told to accept it", () => {
+    const result = validateWorkItemInput(
+      input({ kind: "review" }),
+      repositoriesOf,
+      ["review"],
+    );
+
+    expect(result.ok).toBe(true);
+  });
 
   test.each<[string, Partial<Input>]>([
     ["title at the limit", { title: "a".repeat(200) }],
@@ -1094,6 +1119,10 @@ describe("the kind of a work item across the flow boundary", () => {
     ["feature", "investigation", true],
     ["investigation", "setup", true],
     ["investigation", "investigation", false],
+    ["review", "feature", true],
+    ["feature", "review", true],
+    ["review", "investigation", true],
+    ["review", "review", false],
   ] as const)(
     "tells a change that crosses the boundary (%s to %s)",
     (from, to, expected) => {
@@ -1107,6 +1136,7 @@ describe("the kind of a work item across the flow boundary", () => {
     ["chore", "implementation"],
     ["setup", "setup"],
     ["investigation", "investigation"],
+    ["review", "review"],
   ] as const)("tells the flow of a kind (%s)", (kind, expected) => {
     expect(flowOf(kind)).toBe(expected);
   });
@@ -1117,6 +1147,7 @@ describe("the kind of a work item across the flow boundary", () => {
     ["chore", true],
     ["setup", false],
     ["investigation", false],
+    ["review", false],
   ] as const)(
     "tells whether a kind follows a pull request (%s)",
     (kind, expected) => {
@@ -1130,6 +1161,9 @@ describe("the kind of a work item across the flow boundary", () => {
     ["investigation", "todo", false],
     ["investigation", "running", false],
     ["investigation", "failed", false],
+    ["review", "reported", true],
+    ["review", "todo", true],
+    ["review", "running", true],
     ["feature", "reported", false],
     ["feature", "done", false],
     ["setup", "done", false],
@@ -1139,6 +1173,30 @@ describe("the kind of a work item across the flow boundary", () => {
       expect(locksQuestion({ kind, status })).toBe(expected);
     },
   );
+
+  test.each([
+    ["feature", false],
+    ["setup", false],
+    ["investigation", true],
+    ["review", true],
+  ] as const)(
+    "tells whether a kind leaves a result text (%s)",
+    (kind, expected) => {
+      expect(leavesResultText(kind)).toBe(expected);
+    },
+  );
+
+  test("lists the kinds of the review flow", () => {
+    expect(kindsOfFlow("review")).toEqual(["review"]);
+  });
+
+  test("lists the kinds of the implementation flow", () => {
+    expect(kindsOfFlow("implementation")).toEqual(["feature", "bug", "chore"]);
+  });
+
+  test("does not let the entries of a person add a review", () => {
+    expect(ADDABLE_KINDS).not.toContain("review");
+  });
 
   test("accepts a stored row of the setup kind", () => {
     const result = restoreWorkItem({ ...STORED, kind: "setup" });

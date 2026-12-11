@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
+import type { PullRequestLocation } from "@/server/application/ports/pull-request-intake-store";
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
@@ -103,6 +104,8 @@ const RUN: Run = {
   pushedSha: null,
   report: null,
   reportUnreadable: false,
+  reviewReport: null,
+  reviewReportUnreadable: false,
   targetSha: null,
   conflictHeadSha: null,
 };
@@ -181,6 +184,10 @@ function setUp(
     issue?: IssueLocation;
     /** 項目が最後に中止へ移ったのが、Issue が閉じられたためか。省くと、違う。 */
     canceledForClosedIssue?: boolean;
+    /** 記録が結んでいる、元の PR。省くと、結んでいない。 */
+    pullRequest?: PullRequestLocation;
+    /** 項目が最後に中止へ移ったのが、PR が閉じられたためか。省くと、違う。 */
+    canceledForClosedPullRequest?: boolean;
     /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。省くと、始められる。 */
     automatedIdle?: ReturnType<
       Parameters<typeof createGetWorkItem>[0]["automatedIdle"]
@@ -231,6 +238,11 @@ function setUp(
     issues: {
       findByWorkItem: () => intake.issue,
       wasCanceledForClosedIssue: () => intake.canceledForClosedIssue === true,
+    },
+    pullRequests: {
+      findByWorkItem: () => intake.pullRequest,
+      wasCanceledForClosedPullRequest: () =>
+        intake.canceledForClosedPullRequest === true,
     },
     runs: {
       listByWorkItem: () => [
@@ -285,6 +297,14 @@ const ISSUE: IssueLocation = {
   url: "https://github.com/acme/blog/issues/12",
 };
 
+const PULL_REQUEST: PullRequestLocation = {
+  id: "PR_1",
+  repository: "acme/blog",
+  repositoryId: "R_1",
+  number: 31,
+  url: "https://github.com/acme/blog/pull/31",
+};
+
 describe("createGetWorkItem", () => {
   test("returns the item with the id", () => {
     const getWorkItem = setUp(ITEM);
@@ -305,6 +325,7 @@ describe("createGetWorkItem", () => {
       changeRequest: null,
       pullRequestConflicting: false,
       issue: null,
+      pullRequest: null,
       cancelReason: null,
     });
   });
@@ -351,6 +372,75 @@ describe("createGetWorkItem", () => {
     );
 
     expect(getWorkItem("id-1")?.cancelReason).toBe("issue_closed");
+  });
+
+  test("returns the pull request that a review item came from", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, source: "github_pull_request" },
+      undefined,
+      null,
+      undefined,
+      [],
+      { pullRequest: PULL_REQUEST },
+    );
+
+    expect(getWorkItem("id-1")?.pullRequest).toEqual({
+      repository: "acme/blog",
+      number: 31,
+      url: "https://github.com/acme/blog/pull/31",
+    });
+  });
+
+  test("returns no pull request for an item whose link is gone", () => {
+    const getWorkItem = setUp({ ...ITEM, source: "github_pull_request" });
+
+    expect(getWorkItem("id-1")?.pullRequest).toBeNull();
+  });
+
+  test("returns no pull request for an item that did not come from one", () => {
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      pullRequest: PULL_REQUEST,
+    });
+
+    expect(getWorkItem("id-1")?.pullRequest).toBeNull();
+  });
+
+  test("tells that a canceled review item was canceled because its pull request was closed", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, source: "github_pull_request", status: "canceled" },
+      undefined,
+      null,
+      undefined,
+      [],
+      { pullRequest: PULL_REQUEST, canceledForClosedPullRequest: true },
+    );
+
+    expect(getWorkItem("id-1")?.cancelReason).toBe("pr_closed");
+  });
+
+  test("gives no reason for a canceled review item that a person canceled", () => {
+    const getWorkItem = setUp({
+      ...ITEM,
+      source: "github_pull_request",
+      status: "canceled",
+    });
+
+    expect(getWorkItem("id-1")?.cancelReason).toBeNull();
+  });
+
+  test("ignores the pull request reason for an item that is not from a pull request", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "canceled" },
+      undefined,
+      null,
+      undefined,
+      [],
+      {
+        canceledForClosedPullRequest: true,
+      },
+    );
+
+    expect(getWorkItem("id-1")?.cancelReason).toBeNull();
   });
 
   test("gives no reason for a canceled item that a person canceled", () => {

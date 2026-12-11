@@ -11,6 +11,7 @@ import {
 } from "@/server/application/start-state";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { FailureKind } from "@/server/domain/run";
+import { flowOf } from "@/server/domain/work-item";
 
 /** 着手しなかった理由のうち、この Mac の前で誰かが何かをしないと解けないもの。 */
 type PersonIdleReason = Extract<
@@ -113,6 +114,16 @@ export type Attention =
   | {
       readonly key: string;
       /**
+       * レビューの項目が、結果を出して、人の確認を待っている。
+       * 結果の文は載せない。エージェントが書いた文を、通知に出さないため。
+       */
+      readonly kind: "review_reported";
+      readonly workItemId: string;
+      readonly title: string;
+    }
+  | {
+      readonly key: string;
+      /**
        * 確認待ちの項目の、最新の修正の実行が返した答えのうち、GitHub への返信を止めたものがある。
        * 本文が、投稿の決まりに当たったため。止めた返信は、ファクトリーの画面でしか読めない。
        */
@@ -207,6 +218,7 @@ export type ConflictingPullRequest = {
  *   GitHub が衝突を解消し終えたと答えるか、項目が確認待ちを離れると、現れなくなる
  *
  * - 調査の項目が、確認待ちである(`investigation_reported`)。
+ * - レビューの項目が、確認待ちである(`review_reported`)。
  *   項目が確認待ちを離れる(完了にするか、やり直す)と、現れなくなる
  *
  * 利用者が止めた一時停止と、ファクトリーが止まった一時停止は含めない。止めた本人には、言わなくても分かるため。
@@ -379,13 +391,18 @@ export function listAttention(input: {
     },
   );
 
+  // 確認待ちの項目は、調査かレビューである。結果を読む画面も、文も違うので、種別で分ける。
   const reported = input.reportedRuns.flatMap((run): Attention[] => {
     const owner = input.workItems.findById(run.workItemId);
     if (owner === undefined) return [];
+    const kind =
+      flowOf(owner.kind) === "review"
+        ? "review_reported"
+        : "investigation_reported";
     return [
       {
-        key: `investigation_reported:${run.id}`,
-        kind: "investigation_reported",
+        key: `${kind}:${run.id}`,
+        kind,
         workItemId: run.workItemId,
         title: owner.title,
       },

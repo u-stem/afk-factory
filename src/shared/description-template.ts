@@ -45,6 +45,8 @@ const TEMPLATES = {
   chore: [...PURPOSE, "", ...REST].join("\n"),
   setup: SETUP.join("\n"),
   investigation: INVESTIGATION.join("\n"),
+  // レビューは、説明を持たない。人の入口から足せず、タイトルも説明も、PR からファクトリーが作る。
+  review: "",
 } as const satisfies Record<WorkItemKind, string>;
 
 // 見出しと案内の行は、テンプレートの文字列から取り出す。テンプレートと二重に持たず、テンプレートを変えても食い違わないようにする。

@@ -81,6 +81,8 @@ const RUNNING_RUN: Run = {
   pushedSha: null,
   report: null,
   reportUnreadable: false,
+  reviewReport: null,
+  reviewReportUnreadable: false,
   targetSha: null,
   conflictHeadSha: null,
 };
@@ -730,6 +732,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         issue: null,
+        pullRequest: null,
         changeRequest: null,
         status: "todo",
         position: 4,
@@ -763,6 +766,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         issue: null,
+        pullRequest: null,
         changeRequest: null,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
@@ -797,6 +801,7 @@ describe("GET /api/work-items/:id", () => {
           number: 7,
           url: "https://github.com/acme/blog/issues/7",
         },
+        pullRequest: null,
         inputRequest: null,
         changeRequest: null,
         status: "todo",
@@ -814,6 +819,55 @@ describe("GET /api/work-items/:id", () => {
         repository: "acme/blog",
         number: 7,
         url: "https://github.com/acme/blog/issues/7",
+      },
+    });
+  });
+
+  test("returns the pull request that the review item came from", async () => {
+    const useCases = fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        source: "github_pull_request",
+        number: 12,
+        title: "acme/blog#31 のレビュー: Add search",
+        kind: "review",
+        description: "",
+        productId: null,
+        effectiveProductId: null,
+        repository: null,
+        effectiveRepository: null,
+        startBlocker: "no_product",
+        configIssues: null,
+        extensionIssues: null,
+        canceledMidRun: false,
+        commentIntake: null,
+        commentIntakeResumesAtMs: null,
+        confirmRunId: null,
+        pullRequestConflicting: false,
+        cancelReason: null,
+        issue: null,
+        pullRequest: {
+          repository: "acme/blog",
+          number: 31,
+          url: "https://github.com/acme/blog/pull/31",
+        },
+        inputRequest: null,
+        changeRequest: null,
+        status: "todo",
+        position: 4,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+      }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result.body).toMatchObject({
+      source: "github_pull_request",
+      pullRequest: {
+        repository: "acme/blog",
+        number: 31,
+        url: "https://github.com/acme/blog/pull/31",
       },
     });
   });
@@ -840,6 +894,7 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: false,
         issue: null,
+        pullRequest: null,
         cancelReason: "issue_closed",
         inputRequest: null,
         changeRequest: null,
@@ -879,6 +934,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         issue: null,
+        pullRequest: null,
         changeRequest: null,
         status: "reported",
         position: 4,
@@ -920,6 +976,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         issue: null,
+        pullRequest: null,
         changeRequest: null,
       }),
     });
@@ -958,6 +1015,7 @@ describe("GET /api/work-items/:id", () => {
         confirmRunId: null,
         pullRequestConflicting: true,
         issue: null,
+        pullRequest: null,
         cancelReason: null,
         changeRequest: null,
       }),
@@ -996,6 +1054,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         issue: null,
+        pullRequest: null,
         changeRequest: null,
       }),
     });
@@ -1033,6 +1092,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         issue: null,
+        pullRequest: null,
         changeRequest: null,
       }),
     });
@@ -1079,6 +1139,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         issue: null,
+        pullRequest: null,
         changeRequest: null,
       }),
     });
@@ -1131,6 +1192,7 @@ describe("GET /api/work-items/:id", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         issue: null,
+        pullRequest: null,
         changeRequest: null,
       }),
     });
@@ -3596,6 +3658,7 @@ describe("GET /api/factory", () => {
           autoRun: true,
           keepAwake: true,
           issueIntake: false,
+          pullRequestReview: false,
           timeLimitMinutes: 60,
           budgetUsd: 10,
           usageThresholdPercent: 80,
@@ -3890,6 +3953,11 @@ describe("PATCH /api/factory/settings", () => {
       '{"issueIntake":"yes"}',
       [{ field: "issueIntake", code: "invalid_type" }],
     ],
+    [
+      "wrong type for pullRequestReview",
+      '{"pullRequestReview":"yes"}',
+      [{ field: "pullRequestReview", code: "invalid_type" }],
+    ],
     ["not JSON", "{", [{ field: "", code: "invalid_type" }]],
   ])("returns 400 for a malformed body (%s)", async (_case, body, errors) => {
     const result = await send(
@@ -3962,6 +4030,8 @@ describe("GET /api/work-items/:id/runs", () => {
             prUrl: "https://github.com/acme/blog/pull/7",
             report: null,
             reportUnreadable: false,
+            reviewReport: null,
+            reviewReportUnreadable: false,
             pauseReason: null,
             resumeRequested: false,
             pausedMs: 0,
@@ -5431,6 +5501,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         issue: null,
+        pullRequest: null,
         changeRequest: {
           entries: [
             {
@@ -5513,6 +5584,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         pullRequestConflicting: false,
         cancelReason: null,
         issue: null,
+        pullRequest: null,
         changeRequest: {
           entries: [
             {

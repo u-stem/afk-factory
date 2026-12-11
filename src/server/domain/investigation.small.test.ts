@@ -9,6 +9,7 @@ import {
   toInvestigationReport,
   unstructuredInvestigationReport,
 } from "@/server/domain/investigation";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
 
 const LIMITS = INVESTIGATION_REPORT_LIMITS;
 
@@ -864,14 +865,49 @@ const RUN = {
   id: "run-2",
   result: "succeeded",
   report: REPORT,
+  reviewReport: null,
   prNumber: null,
 };
 
+const REVIEW_REPORT: ReviewReport = {
+  outcome: "reviewed",
+  stopReason: null,
+  summary: "Looks fine.",
+  findings: [],
+  unverified: [],
+  headSha: "a".repeat(40),
+  mode: "read_only",
+  executed: false,
+  unstructured: false,
+  truncated: false,
+};
+
+const REVIEW_RUN = { ...RUN, report: null, reviewReport: REVIEW_REPORT };
+
 const REPORTED = { kind: "investigation", status: "reported" } as const;
+const REPORTED_REVIEW = { kind: "review", status: "reported" } as const;
 
 describe("confirmableRunId", () => {
   test("returns the id of the latest run of a reported investigation", () => {
     expect(confirmableRunId({ item: REPORTED, latestRun: RUN })).toBe("run-2");
+  });
+
+  test("returns the id of the latest run of a reported review", () => {
+    expect(
+      confirmableRunId({ item: REPORTED_REVIEW, latestRun: REVIEW_RUN }),
+    ).toBe("run-2");
+  });
+
+  test("returns nothing for a review whose run carries only an investigation report", () => {
+    expect(
+      confirmableRunId({ item: REPORTED_REVIEW, latestRun: RUN }),
+    ).toBeUndefined();
+  });
+
+  test("returns nothing for an investigation whose run carries only a review report", () => {
+    expect(
+      confirmableRunId({ item: REPORTED, latestRun: REVIEW_RUN }),
+    ).toBeUndefined();
   });
 
   test.each([

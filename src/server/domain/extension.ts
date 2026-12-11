@@ -1,3 +1,4 @@
+import { AGENT_GITHUB_SERVER_NAME } from "@/server/domain/agent-github";
 import type { Result } from "@/server/domain/validation";
 
 /** 本体と拡張の段の一覧。広い順に並べる。 */
@@ -26,6 +27,21 @@ export const SETTINGS_FILE = "settings.json";
  * そこでは、フックが止められるものがなく、構造化した出力の内部の道具を止めたり、起動と終わりのフックが動いたりするだけなので、切る。
  */
 export const SETTINGS_NO_HOOKS_FILE = "settings.no-hooks.json";
+
+/**
+ * `ext/` の、読むだけの起動に渡す MCP の設定のファイル。
+ *
+ * ファクトリーが渡す、GitHub を読むサーバー(`AGENT_GITHUB_SERVER_NAME`)だけを持つ。
+ * プロダクトの拡張とリポジトリの拡張の MCP サーバーは、読むだけの起動には渡さない。
+ */
+export const MCP_READ_ONLY_FILE = "mcp.read-only.json";
+
+/**
+ * 読むだけの起動に渡す組み込みの道具。ファイルを読む、探すだけで、書く、動かす、外に出る道具は含めない。
+ *
+ * 実行ごとに現れる MCP の道具は、ここには数えない(`initMismatches`)。
+ */
+export const READ_ONLY_TOOLS = ["Read", "Grep", "Glob"] as const;
 
 /** プロダクトの拡張リポジトリで、フックを置くフォルダ。plugin の `hooks/` に、そのまま写す。 */
 export const HOOKS_DIR = "hooks";
@@ -430,6 +446,49 @@ function isOneGroup(text: string): boolean {
     }
   }
   return depth === 0;
+}
+
+/**
+ * 読むだけの起動で、`system/init` に現れるはずの値を決める。
+ *
+ * 道具は、読む道具(`READ_ONLY_TOOLS`)だけにする。MCP サーバーは、GitHub を読むサーバーだけにする。
+ * skill、サブエージェント、plugin は、書いた拡張のまま。道具を絞るので、呼び出せない。
+ *
+ * @param expected 実行の拡張から作った、現れるはずの値。
+ */
+export function readOnlyExpected(expected: ExpectedInit): ExpectedInit {
+  return {
+    ...expected,
+    tools: READ_ONLY_TOOLS,
+    mcpServers: expected.mcpServers.filter(
+      (name) => name === AGENT_GITHUB_SERVER_NAME,
+    ),
+  };
+}
+
+/**
+ * 段の拡張を、指示の文だけにする。
+ *
+ * skill、サブエージェント、MCP サーバー、フック、許可の規則、禁止の規則を捨て、指示のファイルと、捨てた理由の記録だけを残す。
+ * 渡された段の値を写さず、項目を1つずつ選ぶ。プロダクトの拡張の段が持つフックの印(`ProductStageExtensions`)を、持ち越さないため。
+ * 読むだけのレビューが、プロダクトの拡張とリポジトリの拡張から、道具や動かすものを受け取らないために使う。
+ * 本体は、この関数に通さない。本体の MCP サーバーと禁止の規則を残すため。
+ *
+ * @param stage 段の拡張。
+ */
+export function instructionsOnly(stage: StageExtensions): StageExtensions {
+  return {
+    stage: stage.stage,
+    sha: stage.sha,
+    instructions: stage.instructions,
+    skills: [],
+    agents: [],
+    mcpServers: {},
+    allow: [],
+    deny: [],
+    reserved: stage.reserved,
+    skipped: stage.skipped,
+  };
 }
 
 /** `system/init` イベントのうち、突き合わせに使う項目。 */

@@ -21,6 +21,7 @@ export const FAILURE_KINDS = [
   "conflict_unsupported",
   "conflict_unresolved",
   "review_state_unsafe",
+  "review_target_closed",
 ] as const;
 
 export const RUN_PHASES = [
@@ -238,6 +239,8 @@ const BRANCH_PREFIXES = {
   setup: "chore",
   // 調査は、何も push しないので、ブランチは作業のフォルダの名前に過ぎない。新しい区切りを足さず、改善と同じにする。
   investigation: "chore",
+  // レビューも、何も push しない。ブランチは、PR の先頭のコミットを置く、手元だけの名前に過ぎない。調査と同じく、改善と同じにする。
+  review: "chore",
 } as const satisfies Record<WorkItemKind, string>;
 
 // エージェントのブランチの名前の、通し番号より前の部分。区切りの後ろに `/afk-` を続ける。

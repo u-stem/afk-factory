@@ -30,7 +30,11 @@ const START_LIMITS = [
  * - Issue のラベルの接頭辞が、前と違う値になった
  * ラベルがないリポジトリには、読み直す回が、ラベルを作る。
  *
- * @param deps 設定の保存先と、保存を知らせる関数と、着手を確かめるよう知らせる関数と、Issue を読み直すよう知らせる関数。
+ * 保存の後に、PR のレビューが入っていて、次のどちらかのときは、PR を読み直すよう知らせる。
+ * - 切れていた PR のレビューが入った
+ * - Issue のラベルの接頭辞が、前と違う値になった。PR も、同じラベルを使う
+ *
+ * @param deps 設定の保存先と、保存を知らせる関数と、着手を確かめるよう知らせる関数と、Issue と PR を読み直すよう知らせる関数。
  * @returns 変えた後の設定か、決まりに合わない理由のすべてを返す関数。
  */
 export function createUpdateFactorySettings(deps: {
@@ -41,6 +45,8 @@ export function createUpdateFactorySettings(deps: {
   readonly onMayStart: () => void;
   /** Issue からの追加が入ったか、ラベルが変わったときに呼ぶ。次の見張りを待たずに、Issue を読み、ラベルを作るため。 */
   readonly onIssueIntakeChanged: () => void;
+  /** PR のレビューが入ったか、ラベルが変わったときに呼ぶ。次の見張りを待たずに、PR を読み、ラベルを作るため。 */
+  readonly onPullRequestReviewChanged: () => void;
 }): UpdateFactorySettings {
   return (input) => {
     const changes = validateFactorySettingsChanges(input);
@@ -58,6 +64,13 @@ export function createUpdateFactorySettings(deps: {
         before.issueLabelPrefix !== value.issueLabelPrefix)
     ) {
       deps.onIssueIntakeChanged();
+    }
+    if (
+      value.pullRequestReview &&
+      (!before.pullRequestReview ||
+        before.issueLabelPrefix !== value.issueLabelPrefix)
+    ) {
+      deps.onPullRequestReviewChanged();
     }
     return { ok: true, value };
   };

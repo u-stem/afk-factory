@@ -19,7 +19,21 @@ export const WORK_ITEM_KINDS = [
   "chore",
   "setup",
   "investigation",
+  "review",
 ] as const;
+
+/**
+ * 画面、CLI、MCP の入口から足せる種別。
+ *
+ * レビューの項目は、ラベルを付けた PR から、ファクトリーだけが足す。人の入口は、レビューを足せない。
+ */
+export const ADDABLE_KINDS = [
+  "feature",
+  "bug",
+  "chore",
+  "setup",
+  "investigation",
+] as const satisfies readonly WorkItemKind[];
 
 /** 種別が省かれたときに使う種別。画面の追加のダイアログと同じである。 */
 export const DEFAULT_WORK_ITEM_KIND = "feature" as const satisfies WorkItemKind;
@@ -44,13 +58,23 @@ export const WORK_ITEM_STATUSES = [
  * - `mcp`: MCP の入口
  * - `cli`: CLI(`afkctl`)
  * - `github_issue`: GitHub の Issue。ファクトリーが、ラベルを付けた Issue から足した
+ * - `github_pull_request`: GitHub の PR。ファクトリーが、ラベルを付けた PR から、レビューの項目として足した
  */
-export const WORK_ITEM_SOURCES = ["ui", "mcp", "cli", "github_issue"] as const;
+export const WORK_ITEM_SOURCES = [
+  "ui",
+  "mcp",
+  "cli",
+  "github_issue",
+  "github_pull_request",
+] as const;
 
 export type WorkItemKind = (typeof WORK_ITEM_KINDS)[number];
 
 /** 初期設定の種別。 */
 export const SETUP_KIND = "setup" as const satisfies WorkItemKind;
+
+/** レビューの種別。ラベルを付けた PR から足す。 */
+export const REVIEW_KIND = "review" as const satisfies WorkItemKind;
 
 /**
  * 作業項目の流れ。種別ごとに、実行の進み方と終わり方が違う。
@@ -58,8 +82,14 @@ export const SETUP_KIND = "setup" as const satisfies WorkItemKind;
  * - `implementation`: 実装して PR を出し、人の確認を待つ(機能、バグ、改善)
  * - `setup`: 設定のファイルを書く PR を出す(初期設定)
  * - `investigation`: 調べて結果の文を残し、人の確認を待つ。何も push しない(調査)
+ * - `review`: 他人か自分の PR を読んで、結果の文を残し、人の確認を待つ。何も push せず、GitHub に何も書かない(レビュー)
  */
-const WORK_ITEM_FLOWS = ["implementation", "setup", "investigation"] as const;
+const WORK_ITEM_FLOWS = [
+  "implementation",
+  "setup",
+  "investigation",
+  "review",
+] as const;
 
 export type WorkItemFlow = (typeof WORK_ITEM_FLOWS)[number];
 
@@ -81,7 +111,20 @@ export function flowOf(kind: WorkItemKind): WorkItemFlow {
       return "setup";
     case "investigation":
       return "investigation";
+    case "review":
+      return "review";
   }
+}
+
+/**
+ * 流れに乗る種別を、種別の一覧の順に答える。
+ *
+ * 流れごとに数えるときに使う(確認待ちの調査の数など)。種別を足したときに、数える種別の一覧を書き直さないため。
+ *
+ * @param flow 作業項目の流れ。
+ */
+export function kindsOfFlow(flow: WorkItemFlow): readonly WorkItemKind[] {
+  return WORK_ITEM_KINDS.filter((kind) => flowOf(kind) === flow);
 }
 
 /**
@@ -116,7 +159,7 @@ export function crossesFlowBoundary(
 /**
  * 項目が、PR を作る流れに乗っていて、PR への修正依頼と GitHub のコメントの受け取りの対象になりうるかを答える。
  *
- * 初期設定と調査は、対象にしない。調査は、PR を作らない。
+ * 初期設定と調査とレビューは、対象にしない。調査とレビューは、PR を作らない。
  *
  * @param kind 作業項目の種別。
  */
@@ -126,8 +169,39 @@ export function followsPullRequest(kind: WorkItemKind): boolean {
       return true;
     case "setup":
     case "investigation":
+    case "review":
       return false;
   }
+}
+
+/**
+ * 項目が、PR を作らずに結果の文を残す流れ(調査かレビュー)に乗っているかを答える。
+ *
+ * この流れの項目は、PR の確認待ちの上限の外にある。着手の確かめと、確認待ちの数え方が、実装の流れと違う。
+ *
+ * @param kind 作業項目の種別。
+ */
+export function leavesResultText(kind: WorkItemKind): boolean {
+  switch (flowOf(kind)) {
+    case "investigation":
+    case "review":
+      return true;
+    case "implementation":
+    case "setup":
+      return false;
+  }
+}
+
+// 調査かレビューが、結果を出した後(確認待ちと完了)かを答える。
+// 出した後は、結果を出したリポジトリを、付け替えない。結果は、そのリポジトリのものであるため。
+function hasResult(item: {
+  readonly kind: WorkItemKind;
+  readonly status: WorkItemStatus;
+}): boolean {
+  return (
+    leavesResultText(item.kind) &&
+    (item.status === "reported" || item.status === "done")
+  );
 }
 
 /**
@@ -135,6 +209,7 @@ export function followsPullRequest(kind: WorkItemKind): boolean {
  *
  * 調査の結果を出した後(確認待ちと完了)は、問いと結果が食い違わないよう変えない。
  * やり直して待機中に戻ると、また変えられる。
+ * レビューは、いつも変えない。タイトルは、PR の題からファクトリーが作ったもので、説明は持たない。
  *
  * @param item 項目の種別と状態。
  */
@@ -144,7 +219,9 @@ export function locksQuestion(item: {
 }): boolean {
   switch (flowOf(item.kind)) {
     case "investigation":
-      return item.status === "reported" || item.status === "done";
+      return hasResult(item);
+    case "review":
+      return true;
     case "implementation":
     case "setup":
       return false;
@@ -425,16 +502,19 @@ function productErrors(
  *
  * @param input 確かめる入力。
  * @param productRepositories プロダクトのリポジトリを答える関数。プロダクトが送られたときだけ呼ぶ。
+ * @param acceptedKinds 受ける種別。省くと、人の入口から足せる種別(`ADDABLE_KINDS`)。
  * @returns 決まりに合えば空白を除いた入力を、合わなければ理由をすべて返す。
  */
 export function validateWorkItemInput(
   input: WorkItemInput,
   productRepositories: ProductRepositories,
+  acceptedKinds: readonly WorkItemKind[] = ADDABLE_KINDS,
 ): Result<ValidWorkItemInput> {
   const title = input.title.trim();
   const { kind, productId, repository } = input;
 
-  const kindIsValid = isWorkItemKind(kind);
+  const kindIsValid =
+    isWorkItemKind(kind) && acceptedKinds.some((accepted) => accepted === kind);
   const repositories = repositoriesOf(productId, productRepositories);
 
   // 消えたプロダクトのリポジトリは確かめられない。同じ原因のエラーを2つ出さない。
@@ -533,10 +613,10 @@ export function validateWorkItemChanges(
         );
 
   // 進行中、一時停止、入力待ち、確認待ちの間と、続きのある中止の間と、調査の結果を出した後は、プロダクトとリポジトリを変えない。
-  // 調査の結果は、調べたリポジトリのものなので、結果を出した後に、リポジトリを付け替えない。
+  // 調査とレビューの結果は、調べたリポジトリのものなので、結果を出した後に、リポジトリを付け替えない。
   // 今使っている値と同じなら、変えないので受ける。画面は、生の値ではなく、今使っている値を出して送るため。
   const holding =
-    locksPlacement(item.status, item.canceledMidRun) || locksQuestion(item);
+    locksPlacement(item.status, item.canceledMidRun) || hasResult(item);
   const productLocked =
     holding && productId !== undefined && productId !== item.effectiveProductId;
   const repositoryLocked =

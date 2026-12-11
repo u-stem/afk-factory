@@ -1001,6 +1001,43 @@ export function createGitWorkspace(options: {
       });
     },
 
+    async fetchPullRequestHead(fullName, prNumber) {
+      if (!isFullName(fullName)) {
+        return { ok: false, detail: invalidRepositoryName(fullName) };
+      }
+      const repo = clonePath(fullName);
+      // 取り込むのは、複製のオブジェクトの中だけである。なければ、複製し直さずに失敗にする。
+      if (!existsSync(repo)) {
+        return { ok: false, detail: `the clone of ${fullName} does not exist` };
+      }
+      // 理由は `sync` と同じ。alternates が指すリポジトリで、gh のログインを持ったまま git を動かさないため。
+      if (hasAlternates(repo)) return { ok: false, detail: ALTERNATES_DETAIL };
+      const ref = `refs/pull/${prNumber}/head`;
+      return inScratch(async (scratch) => {
+        const prepared = await prepareScratch(scratch, repo);
+        if (!prepared.ok) return prepared;
+        const fetched = await fetchThrough(
+          scratch,
+          repo,
+          cloneUrl(fullName),
+          `+${ref}:${ref}`,
+          false,
+        );
+        if (!fetched.ok) return fetched;
+        // 参照は一時のリポジトリにだけあるので、そこから読む。複製の参照は、書かず、読まない。
+        const head = await attempt(
+          "rev-parse",
+          ["--verify", `${ref}^{commit}`],
+          {
+            gitDir: scratch,
+            env: intoClone(repo),
+          },
+        );
+        if (!head.ok) return head;
+        return { ok: true, sha: head.stdout.trim() };
+      });
+    },
+
     async pullRequestCommits(fullName, prNumber, from) {
       if (!isFullName(fullName)) {
         return { ok: false, detail: invalidRepositoryName(fullName) };

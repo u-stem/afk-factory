@@ -151,7 +151,15 @@ export type UnreadableIssue = {
 };
 
 /** ラベルを付けた出来事。`kind` が `labeled` のもの。 */
-type LabeledEvent = Extract<IssueEvent, { readonly kind: "labeled" }>;
+export type LabeledEvent = Extract<IssueEvent, { readonly kind: "labeled" }>;
+
+/** ラベルと出来事を持つもの。Issue も PR も、これを満たす。ラベルを付けた人の確かめと、行き先の決め方が、共通である。 */
+export type LabeledSubject = {
+  /** 付いているラベルの名前。 */
+  readonly labels: readonly string[];
+  /** ラベルを付けた出来事を含む出来事。古い順に並べる。 */
+  readonly events: readonly IssueEvent[];
+};
 
 function sameLabel(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
@@ -163,15 +171,15 @@ function sameLabel(a: string, b: string): boolean {
  * ラベルの名前は、大文字と小文字を区別せずに比べる(GitHub と同じ)。
  * ラベルを外した出来事は、読まない。今ラベルが付いているかは、Issue のラベルで確かめる。
  *
- * @param issue 読めた Issue。
+ * @param subject 読めた Issue か PR。
  * @param label 探すラベルの名前。
  * @returns 一番新しい出来事。なければ undefined。
  */
 export function newestLabeledEvent(
-  issue: GithubIssue,
+  subject: Pick<LabeledSubject, "events">,
   label: string,
 ): LabeledEvent | undefined {
-  return issue.events
+  return subject.events
     .filter(
       (event): event is LabeledEvent =>
         event.kind === "labeled" && sameLabel(event.label, label),
@@ -192,25 +200,38 @@ export function newestLabeledEvent(
  * ラベルを付けた本人が断られたことを、Issue に知らせるかどうかを決めるのに使う(`declineNoticeText`)。
  * ほかの人が付けたラベルと、付けた人が分からないラベルには、答えない。
  */
-export type IssueTrust =
+export type IssueTrust = LabelTrust<
+  Extract<
+    IssueDeclineReason,
+    | "label_missing"
+    | "unverifiable"
+    | "labeled_by_other"
+    | "edited_by_other"
+    | "edited_just_before"
+    | "retitled_by_other"
+    | "retitled_just_before"
+  >
+>;
+
+/** ラベルを付けた人を信頼してよいかの答え。`R` は、信頼しない理由の種類。Issue と PR が、理由の種類だけを違えて使う。 */
+export type LabelTrust<R extends string> =
   | { readonly trusted: true; readonly labeledAt: Date }
   | {
       readonly trusted: false;
-      readonly reason: Extract<
-        IssueDeclineReason,
-        | "label_missing"
-        | "unverifiable"
-        | "labeled_by_other"
-        | "edited_by_other"
-        | "edited_just_before"
-        | "retitled_by_other"
-        | "retitled_just_before"
-      >;
+      readonly reason: R;
       readonly labeledAt: Date | null;
       readonly byViewer: boolean;
     };
 
-function isViewer(actor: GithubActor | null, viewerId: string): boolean {
+/**
+ * 行為者が、ログインしているユーザーかを答える。
+ *
+ * Bot、アプリ、組織、行為者がないもの(消えたユーザーなど)は、ユーザーではない。
+ *
+ * @param actor 出来事の行為者。GitHub が返さなければ null。
+ * @param viewerId ログインしているユーザーの ID(GraphQL のノードの ID)。
+ */
+export function isViewer(actor: GithubActor | null, viewerId: string): boolean {
   return actor?.kind === "user" && actor.id === viewerId;
 }
 
@@ -561,11 +582,11 @@ export function placementOfTargets(targets: readonly IssueTarget[]): {
 
 /** 組のラベルのうち、Issue に付いているもの。 */
 function carriedLabels(
-  issue: Pick<GithubIssue, "labels">,
+  subject: Pick<LabeledSubject, "labels">,
   route: IssueRoute,
 ): IssueLabelRoute[] {
   return route.labels.filter((entry) =>
-    issue.labels.some((name) => sameLabel(name, entry.label)),
+    subject.labels.some((name) => sameLabel(name, entry.label)),
   );
 }
 
@@ -583,16 +604,16 @@ function isNewer(a: Date | null, b: Date | null): boolean {
  *
  * どのラベルの出来事も、信頼できたかによらずに数える。いずれかのラベルを付け直せば、時刻が進み、確かめ直す(`shouldJudgeIssue`)。
  *
- * @param issue 読めた Issue。
+ * @param subject 読めた Issue か PR。
  * @param route 読んだ組。
  * @returns 時刻。出来事が読めなければ null。
  */
 export function newestLabelTime(
-  issue: GithubIssue,
+  subject: LabeledSubject,
   route: IssueRoute,
 ): Date | null {
-  return carriedLabels(issue, route)
-    .flatMap((entry) => newestLabeledEvent(issue, entry.label)?.at ?? [])
+  return carriedLabels(subject, route)
+    .flatMap((entry) => newestLabeledEvent(subject, entry.label)?.at ?? [])
     .reduce<Date | null>(
       (newest, time) => (newest === null ? time : laterOf(newest, time)),
       null,
@@ -605,7 +626,12 @@ export function newestLabelTime(
  * `labeledAt` は、Issue に付いている、組のすべてのラベルの出来事のうち、一番新しい時刻である。
  * 信頼したかによらずに数える。出来事が読めないときは null。
  */
-export type IssueVerdict =
+export type IssueVerdict = LabelVerdict<
+  Extract<IssueTrust, { readonly trusted: false }>["reason"]
+>;
+
+/** 足してよいかと行き先の答え。`R` は、断る理由の種類。Issue と PR が、理由の種類だけを違えて使う。 */
+export type LabelVerdict<R extends string> =
   | {
       readonly accepted: true;
       readonly labeledAt: Date;
@@ -614,12 +640,9 @@ export type IssueVerdict =
     }
   | {
       readonly accepted: false;
-      readonly reason: Extract<
-        IssueTrust,
-        { readonly trusted: false }
-      >["reason"];
+      readonly reason: R;
       readonly labeledAt: Date | null;
-      /** 断る理由を決めたラベルの出来事が、ログインしているユーザーの付けたものか(`IssueTrust`)。 */
+      /** 断る理由を決めたラベルの出来事が、ログインしているユーザーの付けたものか(`LabelTrust`)。 */
       readonly byViewer: boolean;
     };
 
@@ -642,12 +665,36 @@ export function judgeIssue(
   viewerId: string,
   route: IssueRoute,
 ): IssueVerdict {
-  const judged = carriedLabels(issue, route).map((entry) => ({
+  return judgeByLabels(
+    issue,
+    route,
+    (label) => judgeIssueTrust(issue, viewerId, label),
+    "label_missing",
+  );
+}
+
+/**
+ * Issue か PR を足してよいかと、行き先を、付いている組のラベルごとの確かめから決める。
+ *
+ * `judgeIssue` の決め方を、確かめの中身から分けたもの。PR も、同じ決め方で、ラベルごとの確かめだけを変えて使う。
+ *
+ * @param subject 読めた Issue か PR。
+ * @param route 読んだ組。
+ * @param judgeLabel 1つのラベルを付けた人を、信頼してよいかを決める関数。
+ * @param noneCarried 組のラベルが1つも付いていないときに、断る理由。
+ */
+export function judgeByLabels<R extends string>(
+  subject: LabeledSubject,
+  route: IssueRoute,
+  judgeLabel: (label: string) => LabelTrust<R>,
+  noneCarried: R,
+): LabelVerdict<R> {
+  const judged = carriedLabels(subject, route).map((entry) => ({
     targets: entry.targets,
-    trust: judgeIssueTrust(issue, viewerId, entry.label),
+    trust: judgeLabel(entry.label),
   }));
   const trusted: { targets: readonly IssueTarget[]; labeledAt: Date }[] = [];
-  const declined: Extract<IssueTrust, { readonly trusted: false }>[] = [];
+  const declined: Extract<LabelTrust<R>, { readonly trusted: false }>[] = [];
   for (const { targets, trust } of judged) {
     if (trust.trusted) trusted.push({ targets, labeledAt: trust.labeledAt });
     else declined.push(trust);
@@ -666,7 +713,7 @@ export function judgeIssue(
       .reduce(laterOf, first.labeledAt);
     return { accepted: true, labeledAt, ...placement };
   }
-  const labeledAt = newestLabelTime(issue, route);
+  const labeledAt = newestLabelTime(subject, route);
   // 断った理由は、一番新しい出来事のラベルのもの。同じ時刻か、時刻が読めないときは、先に並ぶラベルのもの。
   const decisive = declined.reduce<(typeof declined)[number] | undefined>(
     (best, candidate) =>
@@ -677,7 +724,7 @@ export function judgeIssue(
   );
   return {
     accepted: false,
-    reason: decisive?.reason ?? "label_missing",
+    reason: decisive?.reason ?? noneCarried,
     labeledAt,
     byViewer: decisive?.byViewer ?? false,
   };

@@ -7,6 +7,7 @@ export const KIND_LABELS = {
   chore: "改善",
   setup: "初期設定",
   investigation: "調査",
+  review: "レビュー",
 } as const satisfies Record<WorkItemKind, string>;
 
 /**
@@ -38,6 +39,14 @@ export function isWorkItemKind(value: string): value is WorkItemKind {
 /** 種別を、選ぶ欄に並べる順に並べたもの。 */
 export const WORK_ITEM_KINDS: readonly WorkItemKind[] =
   Object.keys(KIND_LABELS).filter(isWorkItemKind);
+
+/**
+ * 画面、`afkctl`、MCP から足せる種別。`WORK_ITEM_KINDS` から、レビューを除いたもの。
+ * レビューの項目は、ラベルを付けた PR から、ファクトリーだけが足す。サーバーの `ADDABLE_KINDS` と同じ並びである。
+ */
+export const ADDABLE_KINDS: readonly WorkItemKind[] = WORK_ITEM_KINDS.filter(
+  (kind) => kind !== "review",
+);
 
 /**
  * 入力の欄の見出し。画面の追加と編集の欄、`afkctl` の入力の誤りの文が、同じ言葉を使う。

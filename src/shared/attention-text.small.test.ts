@@ -178,6 +178,17 @@ describe("attentionText", () => {
       "調査の結果が出ました",
       "ビルドが遅い理由",
     ],
+    [
+      "a review that waits for the result to be confirmed",
+      {
+        key: "a",
+        kind: "review_reported",
+        workItemId: "w",
+        title: "acme/blog#31 のレビュー: 検索を足す",
+      },
+      "レビューの結果が出ました",
+      "acme/blog#31 のレビュー: 検索を足す",
+    ],
   ])("tells the entry (%s)", (_case, entry, title, body) => {
     expect(attentionText(entry)).toEqual({ title, body });
   });
@@ -216,6 +227,7 @@ describe("ATTENTION_CONDITIONS", () => {
       "reply_held",
       "pull_request_conflicting",
       "investigation_reported",
+      "review_reported",
     ]);
   });
 });

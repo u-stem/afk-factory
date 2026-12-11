@@ -39,6 +39,7 @@ import {
   HOOKS_FILE,
   type InstructionFile,
   isValidPermissionRule,
+  MCP_READ_ONLY_FILE,
   type MergedExtensions,
   type NamedItem,
   SETTINGS_FILE,
@@ -990,6 +991,21 @@ async function writeBase(
   await Bun.write(
     join(dir, "mcp.json"),
     JSON.stringify({ mcpServers: merged.mcpServers }, null, 2),
+  );
+  // 読むだけの起動に渡す設定は、GitHub を読むサーバーだけにする。ほかのサーバーは、名前が重ならなくても渡さない。
+  await Bun.write(
+    join(dir, MCP_READ_ONLY_FILE),
+    JSON.stringify(
+      {
+        mcpServers: Object.fromEntries(
+          Object.entries(merged.mcpServers).filter(
+            ([name]) => name === AGENT_GITHUB_SERVER_NAME,
+          ),
+        ),
+      },
+      null,
+      2,
+    ),
   );
   return dir;
 }

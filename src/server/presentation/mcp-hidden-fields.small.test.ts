@@ -69,6 +69,8 @@ const RUN: ListedRun = {
   pushedSha: null,
   report: null,
   reportUnreadable: false,
+  reviewReport: null,
+  reviewReportUnreadable: false,
   targetSha: null,
   conflictHeadSha: null,
   prClosed: false,
@@ -119,6 +121,7 @@ const DETAIL: WorkItemDetail = {
   confirmRunId: null,
   pullRequestConflicting: false,
   issue: null,
+  pullRequest: null,
   cancelReason: null,
   changeRequest: null,
   status: "todo",
@@ -207,6 +210,8 @@ const CASES: readonly Case[] = [
         "The stop that the user answers to go on, with its id, facts and the last message of the agent; the MCP entry has no continue operation (docs/development/entries.md). The id of the stop still appears in the key of the input_needed attention, which is harmless: nothing the MCP entry offers takes it (docs/guide/mcp.md).",
       issue:
         "The link to the Issue that the item came from, for the screen and afkctl; the caller reads source to tell that an item came from an Issue.",
+      pullRequest:
+        "The link to the pull request that the review item came from, for the screen and afkctl; the caller reads source to tell that an item came from a pull request.",
       cancelReason:
         "Why the factory canceled the item, for the screen and afkctl; the caller reads the status of the item.",
     },
@@ -231,6 +236,10 @@ const CASES: readonly Case[] = [
         "The report of an investigation, written by the agent from the repository; it could carry instructions. The user reads it on the screen (docs/guide/mcp.md).",
       reportUnreadable:
         "Whether the stored report of an investigation could not be read; it only goes with the report, which the MCP entry does not carry (docs/guide/mcp.md).",
+      reviewReport:
+        "The report of a review, written by the agent from the pull request; it could carry instructions. The user reads it on the screen (docs/guide/mcp.md).",
+      reviewReportUnreadable:
+        "Whether the stored report of a review could not be read; it only goes with the report, which the MCP entry does not carry (docs/guide/mcp.md).",
       inputRequest:
         "The stop at which the run waited for input; the MCP entry has no continue operation, and the stop carries the last message of the agent (docs/development/entries.md).",
       continuesInputRequest:
@@ -266,6 +275,8 @@ const CASES: readonly Case[] = [
     hidden: {
       keepAwake: SETTING_HIDDEN,
       issueIntake:
+        "Turning it on lets work start without a person adding an item, so the user changes it on the screen only (docs/development/entries.md).",
+      pullRequestReview:
         "Turning it on lets work start without a person adding an item, so the user changes it on the screen only (docs/development/entries.md).",
       timeLimitMinutes: SETTING_HIDDEN,
       budgetUsd: SETTING_HIDDEN,

@@ -1,7 +1,10 @@
 import type { Factory } from "@/shared/api-types";
 import { PULL_REQUEST_CONFLICT_TITLE } from "@/shared/pull-request-conflict-text";
 import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
-import { INVESTIGATION_REPORTED_TEXT } from "@/shared/run-labels";
+import {
+  INVESTIGATION_REPORTED_TEXT,
+  REVIEW_REPORTED_TEXT,
+} from "@/shared/run-labels";
 import {
   reviewBacklogConsequence,
   reviewBacklogText,
@@ -39,6 +42,7 @@ export const ATTENTION_CONDITIONS = {
   pull_request_conflicting:
     "確認待ちの PR が、既定のブランチと衝突しているとき",
   investigation_reported: "調査の結果が出て、確認待ちになったとき",
+  review_reported: "レビューの結果が出て、確認待ちになったとき",
 } as const satisfies Record<AttentionEntry["kind"], string>;
 
 /** 人の出番の文。題には、何が起きたか、何をしてほしいかを、本文には、何が止まっているかを出す。 */
@@ -115,5 +119,7 @@ export function attentionText(entry: AttentionEntry): AttentionText {
       return { title: PULL_REQUEST_CONFLICT_TITLE, body: entry.title };
     case "investigation_reported":
       return { title: INVESTIGATION_REPORTED_TEXT, body: entry.title };
+    case "review_reported":
+      return { title: REVIEW_REPORTED_TEXT, body: entry.title };
   }
 }

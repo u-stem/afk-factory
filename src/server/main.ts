@@ -6,6 +6,7 @@ import { serve } from "bun";
 
 import index from "@/client/index.html";
 import { createAddGithubIssues } from "@/server/application/add-github-issues";
+import { createAddGithubPullRequests } from "@/server/application/add-github-pull-requests";
 import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
@@ -14,6 +15,7 @@ import { createAgentGithubSessions } from "@/server/application/agent-github-ses
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCachedLoginStatus } from "@/server/application/cached-login-status";
 import { createCancelClosedIssueItems } from "@/server/application/cancel-closed-issue-items";
+import { createCancelClosedPullRequestItems } from "@/server/application/cancel-closed-pull-request-items";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckPushTarget } from "@/server/application/check-push-target";
 import { createCheckRegisteredConfigs } from "@/server/application/check-registered-configs";
@@ -36,7 +38,7 @@ import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
-import { createIssueIntakeRound } from "@/server/application/issue-intake-round";
+import { createIntakeRound } from "@/server/application/intake-round";
 import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListProducts } from "@/server/application/list-products";
@@ -126,6 +128,8 @@ import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/s
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
+import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
@@ -140,6 +144,7 @@ import { createGhReader } from "@/server/infrastructure/gh/gh-reader";
 import { createGhReplies } from "@/server/infrastructure/gh/gh-replies";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
 import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-repository-creator";
+import { createGhReviewPullRequests } from "@/server/infrastructure/gh/gh-review-pull-requests";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
@@ -154,6 +159,10 @@ import { createLock } from "@/server/infrastructure/lock";
 import { readPackageVersion } from "@/server/infrastructure/package-version";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
+import {
+  REVIEW_REPORT_FORMAT,
+  REVIEW_TRIAGE_FORMAT,
+} from "@/server/infrastructure/review-report";
 import { createRunFolders } from "@/server/infrastructure/run-folders";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 import { systemClock } from "@/server/infrastructure/system-clock";
@@ -208,6 +217,9 @@ const COMMENT_INTAKE_INTERVAL_MS = 60 * 1000;
 // ラベルを付けた GitHub の Issue を、作業項目として足す間隔。
 // Webhook は使わず、`gh search` も使わない(索引の遅れで、付けたばかりのラベルを見落とすため)。間隔ごとに、登録したリポジトリを読む。
 const ISSUE_INTAKE_INTERVAL_MS = 5 * 60 * 1000;
+
+// ラベルを付けた GitHub の PR を、レビューの作業項目として足す間隔。Issue と同じ考え方で、間隔ごとに読む。
+const PULL_REQUEST_REVIEW_INTERVAL_MS = 5 * 60 * 1000;
 
 // git のコマンドを1つ諦めるまでの時間。大きなリポジトリの最初の複製に間に合う長さにする。
 const GIT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -364,6 +376,10 @@ const commentIntakeStore = createSqliteCommentIntakeStore(db);
 const issueIntakeStore = createSqliteIssueIntakeStore(db, (message) => {
   console.log(message);
 });
+// PR の扱いの保存先。レビューの項目を足す回と、作業項目の詳細(元の PR のリンク)が使う。
+const pullRequestIntakeStore = createSqlitePullRequestIntakeStore(db);
+// レビューの実行ごとの記録の保存先。レビューの準備が、PR の先頭と方式を書く。
+const pullRequestReviewStore = createSqlitePullRequestReviewStore(db);
 const replyPostStore = createSqliteReplyPostStore(db);
 // 先頭が、ファクトリーが最後に push したコミットと違う PR の印。見張りが付け外しし、詳細の画面が読む。
 const commentIntakeHolds = createCommentIntakeHolds();
@@ -465,10 +481,19 @@ function startSoon() {
 function issueIntakeSoon() {
   if (!stopped) issueIntakeWatcher.request();
 }
-// リポジトリを登録したら、着手を確かめ、Issue も読む。新しいリポジトリに、ラベルを作るため。
+// ラベルを付けた PR を、レビューの項目として、次の間隔を待たずに流す。`issueIntakeSoon` と同じ考え方で、設定を入れたとき、ラベルが変わったとき、リポジトリを登録したときに呼ぶ。
+function pullRequestReviewSoon() {
+  if (!stopped) pullRequestReviewWatcher.request();
+}
+// Issue と PR のラベルが変わったら、どちらも読み直す。ラベルは、同じ接頭辞で決まるため。
+function labelsChanged() {
+  issueIntakeSoon();
+  pullRequestReviewSoon();
+}
+// リポジトリを登録したら、着手を確かめ、Issue と PR も読む。新しいリポジトリに、ラベルを作るため。
 function repositoryRegistered() {
   startSoon();
-  issueIntakeSoon();
+  labelsChanged();
 }
 // 実行が終わるたびに、片付けの回も流す。片付けは流れが動いている間は進まないので、
 // 着手が続いて1日ごとの回がいつも流れと重なっても、予定を残し続けないため。
@@ -514,6 +539,16 @@ const shellCommands = createShellCommandRunner({
 const ciExposure = createGhCiExposure({
   command: "gh",
   timeoutMs: GH_TIMEOUT_MS,
+});
+// レビューする PR を読む。ラベルを付けた PR と、PR の状態と、着手の準備で読み直す PR の姿を読む。GitHub には何も書かない。
+const githubReviewPullRequests = createGhReviewPullRequests({
+  command: "gh",
+  timeoutMs: GH_ISSUES_TIMEOUT_MS,
+  pageCap: GH_ISSUES_PAGE_CAP,
+  maxStdoutBytes: GH_ISSUES_MAX_STDOUT_BYTES,
+  log: (message) => {
+    console.log(message);
+  },
 });
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
@@ -573,6 +608,12 @@ const runWorkItem = createRunWorkItem({
   entryReplies: ENTRY_REPLIES_FORMAT,
   setupPrText: SETUP_PR_TEXT_FORMAT,
   investigationReport: INVESTIGATION_REPORT_FORMAT,
+  reviewReport: REVIEW_REPORT_FORMAT,
+  reviewTriage: REVIEW_TRIAGE_FORMAT,
+  // レビューの項目の、元の PR と、準備で読み直す PR の姿と、実行ごとの記録。
+  pullRequestIntake: pullRequestIntakeStore,
+  reviewPullRequests: githubReviewPullRequests,
+  reviews: pullRequestReviewStore,
 });
 // 設定のファイルの確かめの記憶。着手の確かめと画面の読み出しが、同じ取り込みの間隔と結果を使う。
 const repositoryConfigs = createRepositoryConfigs({
@@ -731,6 +772,38 @@ const cancelClosedIssueItems = createCancelClosedIssueItems({
     console.error("Error in the Issue cancel:", error);
   },
 });
+// ラベルを付けた PR を、レビューの作業項目として足す。足した後の着手は、着手の確かめが始める。
+const addGithubPullRequests = createAddGithubPullRequests({
+  settings: settingsRepository,
+  products: productRepository,
+  workItems: repository,
+  github: githubReviewPullRequests,
+  labels: githubIssues,
+  store: pullRequestIntakeStore,
+  clock: systemClock,
+  idGenerator: uuidV7IdGenerator,
+  onMayStart: startSoon,
+  log: (message) => {
+    console.log(message);
+  },
+  onError: (error) => {
+    console.error("Error in the pull request review intake:", error);
+  },
+});
+// PR が閉じられた、着手していないレビューの項目を、中止にする。PR を足す回の後に流す。
+const cancelClosedPullRequestItems = createCancelClosedPullRequestItems({
+  settings: settingsRepository,
+  store: pullRequestIntakeStore,
+  github: githubReviewPullRequests,
+  workItems: repository,
+  clock: systemClock,
+  log: (message) => {
+    console.log(message);
+  },
+  onError: (error) => {
+    console.error("Error in the pull request review cancel:", error);
+  },
+});
 // ファクトリーが Issue に書くコメント(足したことと、足さなかった理由の知らせ)を書く。Issue を足す回の後に流す。
 const postIssueNotices = createPostIssueNotices({
   settings: settingsRepository,
@@ -794,6 +867,8 @@ const updateFactorySettings = createUpdateFactorySettings({
   onMayStart: startSoon,
   // Issue からの追加を入れたときと、ラベルの接頭辞を変えたとき、間隔を待たずに Issue を読み、足りないラベルを作る。
   onIssueIntakeChanged: issueIntakeSoon,
+  // PR のレビューを入れたときと、ラベルの接頭辞を変えたとき、間隔を待たずに PR を読み、足りないラベルを作る。
+  onPullRequestReviewChanged: pullRequestReviewSoon,
 });
 // 画面の API、MCP の入口、「PR を閉じてやり直す」が、同じやり直すを使う。
 const retryWorkItem = createRetryWorkItem({
@@ -846,6 +921,7 @@ const apiUseCases: ApiUseCases = {
     inputRequests: inputRequestRepository,
     changeRequests: changeRequestRepository,
     issues: issueIntakeStore,
+    pullRequests: pullRequestIntakeStore,
     blocks,
     holds: commentIntakeHolds,
     backoff: commentIntakeBackoff,
@@ -886,8 +962,8 @@ const apiUseCases: ApiUseCases = {
   }),
   setProductIssueLabel: createSetProductIssueLabel({
     repository: productRepository,
-    // プロダクトのラベルを変えたとき、間隔を待たずに Issue を読み、足りないラベルを作る。
-    onSaved: issueIntakeSoon,
+    // プロダクトのラベルを変えたとき、間隔を待たずに Issue と PR を読み、足りないラベルを作る。
+    onSaved: labelsChanged,
   }),
   deleteProduct: createDeleteProduct({
     repository: productRepository,
@@ -1314,14 +1390,31 @@ const watchComments = createWatcher("receive the GitHub comments", () =>
 // すぐの頼み(`request`)は、前の回の直後に1回だけ流す(`issueIntakeSoon`)。
 // 足すのは、1つの Issue に1回までにする。重なった回があっても、保存先の `addItem` が、同じ Issue から作業項目を2つ作らない。
 // 足した後に、閉じられた Issue の項目の中止と、Issue へのコメントを、同じ見張りの中で、続けて流す。
-// 段ごとに例外を受ける。ある段の失敗が、ほかの段を止めない(`createIssueIntakeRound`)。
+// 段ごとに例外を受ける。ある段の失敗が、ほかの段を止めない(`createIntakeRound`)。
 const issueIntakeWatcher = createRequestableWatcher(
   "add the GitHub Issues",
-  createIssueIntakeRound({
+  createIntakeRound({
     steps: [addGithubIssues, cancelClosedIssueItems, postIssueNotices],
     isStopped: () => stopped,
     onError: (error) => {
       console.error("Error in a step of the Issue intake:", error);
+    },
+  }),
+);
+
+// PR のレビューの見張り。Issue の見張りと同じ作りで、別の見張りにする。Issue の読み出しが遅くても、PR を待たせないため。
+// 足すのは、1つの PR に1回までにする。重なった回があっても、保存先の `addItem` が、同じ PR から作業項目を2つ作らない。
+// 足した後に、閉じられた PR の項目の中止を、同じ見張りの中で、続けて流す。PR には、何も書かない。
+const pullRequestReviewWatcher = createRequestableWatcher(
+  "add the GitHub pull requests as review items",
+  createIntakeRound({
+    steps: [addGithubPullRequests, cancelClosedPullRequestItems],
+    isStopped: () => stopped,
+    onError: (error) => {
+      console.error(
+        "Error in a step of the pull request review intake:",
+        error,
+      );
     },
   }),
 );
@@ -1347,6 +1440,7 @@ watchPullRequests();
 watchComments();
 watchReplies();
 issueIntakeWatcher.tick();
+pullRequestReviewWatcher.tick();
 const startTimer = setInterval(watchStart, START_INTERVAL_MS);
 const pullRequestTimer = setInterval(
   watchPullRequests,
@@ -1358,6 +1452,10 @@ const issueIntakeTimer = setInterval(
   issueIntakeWatcher.tick,
   ISSUE_INTAKE_INTERVAL_MS,
 );
+const pullRequestReviewTimer = setInterval(
+  pullRequestReviewWatcher.tick,
+  PULL_REQUEST_REVIEW_INTERVAL_MS,
+);
 Reflect.set(globalThis, RUNNER_SLOT, () => {
   stopped = true;
   clearInterval(startTimer);
@@ -1365,6 +1463,7 @@ Reflect.set(globalThis, RUNNER_SLOT, () => {
   clearInterval(commentTimer);
   clearInterval(replyTimer);
   clearInterval(issueIntakeTimer);
+  clearInterval(pullRequestReviewTimer);
   control.stopAll();
   registry.stopAll();
 });

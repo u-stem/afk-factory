@@ -14,6 +14,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       autoRun: true,
       keepAwake: true,
       issueIntake: false,
+      pullRequestReview: false,
       timeLimitMinutes: 30,
       budgetUsd: 5,
       usageThresholdPercent: 80,

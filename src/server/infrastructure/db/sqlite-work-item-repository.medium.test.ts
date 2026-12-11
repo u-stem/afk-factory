@@ -824,6 +824,23 @@ describe("number", () => {
     expect(repository.countByStatus("in_review")).toBe(2);
   });
 
+  test("counts only the items of the given kinds in a status", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), kind: "investigation" });
+    repository.add({ ...newItem("item-b"), kind: "review" });
+    repository.add(newItem("item-c"));
+
+    expect(repository.countByStatus("todo", ["investigation"])).toBe(1);
+  });
+
+  test("counts the items of every kind when no kinds are given", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), kind: "investigation" });
+    repository.add({ ...newItem("item-b"), kind: "review" });
+
+    expect(repository.countByStatus("todo")).toBe(2);
+  });
+
   test("leaves the deleted items out of the count by status", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));

@@ -401,8 +401,9 @@ export function judgeChangeRequest(item: {
   switch (flowOf(item.kind)) {
     case "setup":
       return { ok: false, reason: "setup_not_change_requestable" };
-    // 調査は、確認待ちにならないので、上の状態の確かめで断っている。ここに来る調査の項目はない。
+    // 調査とレビューは、確認待ちにならないので、上の状態の確かめで断っている。ここに来る項目はない。
     case "investigation":
+    case "review":
       return { ok: false, reason: "not_change_requestable" };
     case "implementation":
       return { ok: true };

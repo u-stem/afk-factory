@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { createIssueIntakeRound } from "@/server/application/issue-intake-round";
+import { createIntakeRound } from "@/server/application/intake-round";
 
 function setUp(
   steps: readonly (() => Promise<void>)[],
   stopped: () => boolean = () => false,
 ) {
   const errors: unknown[] = [];
-  const round = createIssueIntakeRound({
+  const round = createIntakeRound({
     steps,
     isStopped: stopped,
     onError: (error) => errors.push(error),
@@ -15,7 +15,7 @@ function setUp(
   return { round, errors };
 }
 
-describe("createIssueIntakeRound", () => {
+describe("createIntakeRound", () => {
   test("runs the steps in order", async () => {
     const seen: string[] = [];
     const { round } = setUp([

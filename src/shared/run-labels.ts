@@ -33,6 +33,16 @@ const INVESTIGATION_PHASE_LABELS = {
 } as const satisfies Record<RunPhase, string>;
 
 /**
+ * レビューの流れでの、実行の段階の表示名。読む段階と、コードを動かして確かめる段階を、どちらも「レビュー」と呼ぶ。
+ * 動かして確かめる段階は、PR の作者が本人で同じリポジトリのときだけ通るので、段階の並びには出さない。
+ */
+const REVIEW_PHASE_LABELS = {
+  ...PHASE_LABELS,
+  implementing: "レビュー",
+  verifying: "レビュー",
+} as const satisfies Record<RunPhase, string>;
+
+/**
  * 実行が失敗した理由の文。一覧の行と詳細に出す。
  *
  * 文の SSOT は `FAILURE_TEXTS`(通知と共有)。ここで、サーバーの失敗の種類に足りない文があれば、型検査が見つける。
@@ -207,7 +217,7 @@ export function revisionStateOf(
  * @param phase 今の段階。
  * @param fixCount 直しに入った回数。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、分母を出さない(`直し 1`)。
- * @param kind 作業項目の種別。調査なら、実装の段階を「調査」と書く。省くと、実装の流れの名前で書く。
+ * @param kind 作業項目の種別。調査なら、実装の段階を「調査」と書く。レビューなら、実装と検証の段階を「レビュー」と書く。省くと、実装の流れの名前で書く。
  * @returns 書いた文字列。
  */
 export function phaseText(
@@ -217,9 +227,18 @@ export function phaseText(
   kind?: WorkItemKind,
 ): string {
   if (phase !== "fixing") {
-    return kind === "investigation"
-      ? INVESTIGATION_PHASE_LABELS[phase]
-      : PHASE_LABELS[phase];
+    switch (kind) {
+      case "investigation":
+        return INVESTIGATION_PHASE_LABELS[phase];
+      case "review":
+        return REVIEW_PHASE_LABELS[phase];
+      case "feature":
+      case "bug":
+      case "chore":
+      case "setup":
+      case undefined:
+        return PHASE_LABELS[phase];
+    }
   }
   return fixLimit === undefined
     ? `${PHASE_LABELS.fixing} ${fixCount}`
@@ -326,11 +345,17 @@ export const ISSUE_CLOSED_CANCEL_TEXT =
   "Issue が閉じられたので、中止しました。";
 
 /**
- * 中止の項目の、ファクトリーが決めた理由。詳細の API が返す(`cancelReason`)。一覧の行は持たない。
- * `issue_closed` は、着手する前に、元の Issue が閉じられたこと。ほかの中止(利用者の中止、PR を閉じた中止)と、中止でない項目は、null か省く。
+ * 着手する前に、レビューの対象の PR が閉じられて、ファクトリーが中止にした項目の、理由の文。
+ * 置き場所は `ISSUE_CLOSED_CANCEL_TEXT` と同じである。
  */
-type CancelReasonField = {
-  readonly cancelReason?: "issue_closed" | null | undefined;
+export const PR_CLOSED_CANCEL_TEXT = "PR が閉じられたので、中止しました。";
+
+/**
+ * 中止の項目の、ファクトリーが決めた理由。詳細の API が返す(`cancelReason`)。一覧の行は持たない。
+ * `issue_closed` は、着手する前に、元の Issue が閉じられたこと。`pr_closed` は、着手する前に、レビューの対象の PR が閉じられたこと。ほかの中止(利用者の中止、ファクトリーが作った PR を閉じた中止)と、中止でない項目は、null か省く。
+ */
+export type CancelReasonField = {
+  readonly cancelReason?: "issue_closed" | "pr_closed" | null | undefined;
 };
 
 /**
@@ -382,9 +407,15 @@ export function stallReasonText(
     case "todo":
       return startBlockerText(item);
     case "canceled":
-      return item.cancelReason === "issue_closed"
-        ? ISSUE_CLOSED_CANCEL_TEXT
-        : undefined;
+      switch (item.cancelReason) {
+        case "issue_closed":
+          return ISSUE_CLOSED_CANCEL_TEXT;
+        case "pr_closed":
+          return PR_CLOSED_CANCEL_TEXT;
+        case null:
+        case undefined:
+          return undefined;
+      }
     case "running":
     case "in_review":
     case "reported":
@@ -455,6 +486,12 @@ export function hasStallReason(
  * 結果そのものは、エージェントが書いた文なので、一覧にも通知にも出さない。
  */
 export const INVESTIGATION_REPORTED_TEXT = "調査の結果が出ました";
+
+/**
+ * レビューの結果が出たことを伝える文。レビューの確認待ちの行の2行目と、人の出番の通知の題が、同じ文を使う。
+ * 結果そのものは、エージェントが書いた文なので、一覧にも通知にも出さない。
+ */
+export const REVIEW_REPORTED_TEXT = "レビューの結果が出ました";
 
 /** 調査報告の確信度の段の表示名。 */
 const CONFIDENCE_LEVEL_LABELS = {
@@ -548,9 +585,15 @@ export function rowNoteOf(
       ...(after === undefined ? {} : { after }),
     };
   }
-  // 調査の確認待ちの行にも、人の出番の理由を付ける。PR の確認待ちの行と同じ形にするため。結果は、詳細の「調査結果」のタブで読む。
+  // 調査とレビューの確認待ちの行にも、人の出番の理由を付ける。PR の確認待ちの行と同じ形にするため。結果は、詳細の結果のタブで読む。
   if (item.status === "reported") {
-    return { kind: "text", text: INVESTIGATION_REPORTED_TEXT };
+    return {
+      kind: "text",
+      text:
+        item.kind === "review"
+          ? REVIEW_REPORTED_TEXT
+          : INVESTIGATION_REPORTED_TEXT,
+    };
   }
   const text =
     stallReasonText(item, now, timeZone) ?? userPauseText(item, fixLimit);

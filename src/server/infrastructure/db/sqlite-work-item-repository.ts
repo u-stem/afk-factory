@@ -39,8 +39,10 @@ import {
   githubComments,
   githubIssues,
   githubPosts,
+  githubPullRequests,
   inputRequests,
   products,
+  pullRequestReviews,
   runCleanups,
   runs,
   workItems,
@@ -455,11 +457,27 @@ export function createSqliteWorkItemRepository(
               ),
             )
             .run();
+          // レビューの実行ごとの記録は、実行を指すので、実行より先に消す。
+          tx.delete(pullRequestReviews)
+            .where(
+              inArray(
+                pullRequestReviews.runId,
+                tx
+                  .select({ id: runs.id })
+                  .from(runs)
+                  .where(inArray(runs.workItemId, expiredIds)),
+              ),
+            )
+            .run();
           tx.delete(runs).where(inArray(runs.workItemId, expiredIds)).run();
-          // Issue の記録は、作業項目を指す。行は消さず、指す先だけを外す。作業項目を消した後も、その Issue を二度と足さないため。
+          // Issue と PR の記録は、作業項目を指す。行は消さず、指す先だけを外す。作業項目を消した後も、その Issue と PR を二度と足さないため。
           tx.update(githubIssues)
             .set({ workItemId: null })
             .where(inArray(githubIssues.workItemId, expiredIds))
+            .run();
+          tx.update(githubPullRequests)
+            .set({ workItemId: null })
+            .where(inArray(githubPullRequests.workItemId, expiredIds))
             .run();
           return tx
             .delete(workItems)
@@ -745,12 +763,20 @@ export function createSqliteWorkItemRepository(
         });
     },
 
-    countByStatus(status) {
+    countByStatus(status, kinds) {
       return countOf(
         db
           .select({ n: count() })
           .from(workItems)
-          .where(and(ALIVE, eq(workItems.status, status)))
+          .where(
+            and(
+              ALIVE,
+              eq(workItems.status, status),
+              kinds === undefined
+                ? undefined
+                : inArray(workItems.kind, [...kinds]),
+            ),
+          )
           .all(),
       );
     },

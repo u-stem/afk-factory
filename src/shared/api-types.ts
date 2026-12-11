@@ -49,6 +49,12 @@ export type ReportConfidence = NonNullable<
   NonNullable<Run["report"]>["confidence"]
 >;
 
+/** レビュー報告。指摘、概要、方式と、レビューした先頭のコミットを持つ。 */
+export type ReviewReport = NonNullable<Run["reviewReport"]>;
+
+/** レビュー報告の指摘1件。 */
+export type ReviewFinding = ReviewReport["findings"][number];
+
 /** 待機中の項目に、ファクトリーが着手できない理由。 */
 export type StartBlocker = NonNullable<WorkItemSummary["startBlocker"]>;
 

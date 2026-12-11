@@ -121,6 +121,8 @@ const RUN: Run = {
   pushedSha: null,
   report: null,
   reportUnreadable: false,
+  reviewReport: null,
+  reviewReportUnreadable: false,
   targetSha: null,
   conflictHeadSha: null,
 };
@@ -630,6 +632,7 @@ function setUp(options: Options = {}) {
       isIgnored: async () => false,
       isAncestor: async () => false,
       mergeBase: async () => undefined,
+      fetchPullRequestHead: async () => ({ ok: false, detail: "unused" }),
       restoreWorktree: async () => {},
     },
     commands: {
@@ -806,6 +809,18 @@ function setUp(options: Options = {}) {
     setupPrText: { jsonSchema: SCHEMA, parse: () => undefined },
     // 実装の項目は、調査の報告を使わない。
     investigationReport: { jsonSchema: SCHEMA, parse: () => undefined },
+    // この項目の流れは、レビューを使わない。
+    reviewReport: { jsonSchema: "{}", parse: () => undefined },
+    reviewTriage: { jsonSchema: "{}", parse: () => undefined },
+    pullRequestIntake: { findByWorkItem: () => undefined },
+    reviewPullRequests: {
+      readPullRequest: async () => ({ ok: true, value: null }),
+    },
+    reviews: {
+      record: () => {},
+      findByRunId: () => undefined,
+      settle: () => {},
+    },
   });
 
   // 実行に書いた値を、書いた順に重ねたもの。

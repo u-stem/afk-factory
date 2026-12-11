@@ -11,6 +11,7 @@ import type { Clock } from "@/server/application/ports/clock";
 import {
   type ExpectedInit,
   initMismatches,
+  MCP_READ_ONLY_FILE,
   SETTINGS_FILE,
   SETTINGS_NO_HOOKS_FILE,
 } from "@/server/domain/extension";
@@ -68,10 +69,13 @@ function expectedFor(request: AgentRequest): ExpectedInit {
 // 止められる道具の呼び出しがなく、構造化した出力の内部の道具を止められたり、起動と終わりのフックが動いたりするため。
 // 同じ起動には、MCP の設定も渡さない。`--tools` が絞るのは組み込みの道具だけで、MCP の道具は残るため。
 // `--strict-mcp-config` は残すので、渡さなければ、MCP サーバーは1つもつながらない。
+// 読むだけの起動(`readOnly`)は、MCP の設定を、GitHub を読むサーバーだけの設定のファイルから渡し、フックもすべて切る。
+// 本体のほかの段が持つ MCP サーバーとフックを、読むだけの起動に渡さないため。
 // プロンプトは最後に `--` の後ろに置く。値を取る引数(`--mcp-config` など)が、続く値を飲み込むため。
 function claudeArgs(command: string, request: AgentRequest): string[] {
   const ext = request.extensionDir;
   const noTools = request.expected.tools.length === 0;
+  const noHooks = noTools || request.readOnly;
   return [
     command,
     "-p",
@@ -91,8 +95,13 @@ function claudeArgs(command: string, request: AgentRequest): string[] {
     "--append-system-prompt-file",
     join(ext, "instructions.md"),
     "--settings",
-    join(ext, noTools ? SETTINGS_NO_HOOKS_FILE : SETTINGS_FILE),
-    ...(noTools ? [] : ["--mcp-config", join(ext, "mcp.json")]),
+    join(ext, noHooks ? SETTINGS_NO_HOOKS_FILE : SETTINGS_FILE),
+    ...(noTools
+      ? []
+      : [
+          "--mcp-config",
+          join(ext, request.readOnly ? MCP_READ_ONLY_FILE : "mcp.json"),
+        ]),
     "--plugin-dir",
     join(ext, "plugin"),
     "--max-budget-usd",

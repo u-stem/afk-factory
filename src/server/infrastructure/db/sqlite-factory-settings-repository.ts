@@ -16,6 +16,7 @@ const COLUMNS = {
   autoRun: factorySettings.autoRun,
   keepAwake: factorySettings.keepAwake,
   issueIntake: factorySettings.issueIntake,
+  pullRequestReview: factorySettings.pullRequestReview,
   timeLimitMinutes: factorySettings.timeLimitMinutes,
   budgetUsd: factorySettings.budgetUsd,
   usageThresholdPercent: factorySettings.usageThresholdPercent,

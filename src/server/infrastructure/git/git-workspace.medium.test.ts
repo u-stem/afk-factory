@@ -2015,6 +2015,132 @@ describe("pullRequestCommits", () => {
   });
 });
 
+describe("fetchPullRequestHead", () => {
+  // origin の参照 `ref` に、`parent` を親に持つコミットを足し、その SHA を返す。
+  function commitOnOriginRef(ref: string, parent: string): string {
+    const at = `--git-dir=${origin}`;
+    const tree = gitOk([at, "rev-parse", `${parent}^{tree}`]).trim();
+    const sha = gitOk([
+      at,
+      "commit-tree",
+      tree,
+      "-p",
+      parent,
+      "-m",
+      "feat: change",
+    ]).trim();
+    gitOk([at, "update-ref", ref, sha]);
+    return sha;
+  }
+
+  test("returns the head of the pull request", async () => {
+    const start = commitToOrigin({ "README.md": "hello\n" });
+    const head = commitOnOriginRef("refs/pull/7/head", start);
+    await synced();
+
+    expect(await workspace().fetchPullRequestHead(FULL_NAME, 7)).toEqual({
+      ok: true,
+      sha: head,
+    });
+  });
+
+  test("puts the objects of the head into the clone", async () => {
+    const start = commitToOrigin({ "README.md": "hello\n" });
+    const head = commitOnOriginRef("refs/pull/7/head", start);
+    await synced();
+    const clone = join(repos, "acme", "blog.git");
+
+    await workspace().fetchPullRequestHead(FULL_NAME, 7);
+
+    expect(gitOk([`--git-dir=${clone}`, "cat-file", "-t", head]).trim()).toBe(
+      "commit",
+    );
+  });
+
+  test("leaves the refs of the clone as they were", async () => {
+    const start = commitToOrigin({ "README.md": "hello\n" });
+    commitOnOriginRef("refs/pull/7/head", start);
+    await synced();
+    const clone = join(repos, "acme", "blog.git");
+    const before = gitOk([`--git-dir=${clone}`, "for-each-ref"]);
+
+    await workspace().fetchPullRequestHead(FULL_NAME, 7);
+
+    expect(gitOk([`--git-dir=${clone}`, "for-each-ref"])).toBe(before);
+  });
+
+  test("fails for a pull request that origin does not have", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    const read = await workspace().fetchPullRequestHead(FULL_NAME, 9);
+
+    expect(read).toMatchObject({
+      ok: false,
+      detail: expect.stringContaining("git fetch failed"),
+    });
+  });
+
+  test("fails without a clone", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+
+    expect(await workspace().fetchPullRequestHead(FULL_NAME, 7)).toEqual({
+      ok: false,
+      detail: "the clone of acme/blog does not exist",
+    });
+  });
+
+  test("fails for a name that is not owner/name", async () => {
+    expect(await workspace().fetchPullRequestHead("blog", 7)).toEqual({
+      ok: false,
+      detail: "invalid repository name: blog",
+    });
+  });
+
+  test("refuses a clone that borrows objects from another repository", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const clone = join(repos, "acme", "blog.git");
+    writeFileSync(join(clone, "objects", "info", "alternates"), "/elsewhere\n");
+
+    expect(await workspace().fetchPullRequestHead(FULL_NAME, 7)).toEqual({
+      ok: false,
+      detail:
+        "the clone borrows objects from another repository (objects/info/alternates)",
+    });
+  });
+
+  test("fails when git cannot read the fetched ref", async () => {
+    const start = commitToOrigin({ "README.md": "hello\n" });
+    commitOnOriginRef("refs/pull/7/head", start);
+    await synced();
+
+    const read = await workspace({
+      env: wrappedGitEnv(failing("--verify")),
+    }).fetchPullRequestHead(FULL_NAME, 7);
+
+    expect(read).toEqual({
+      ok: false,
+      detail: "git rev-parse failed: fake failure",
+    });
+  });
+
+  test("fails when the temporary repository cannot be made", async () => {
+    const start = commitToOrigin({ "README.md": "hello\n" });
+    commitOnOriginRef("refs/pull/7/head", start);
+    await synced();
+
+    const read = await workspace({
+      env: wrappedGitEnv(failing("init")),
+    }).fetchPullRequestHead(FULL_NAME, 7);
+
+    expect(read).toEqual({
+      ok: false,
+      detail: "git init failed: fake failure",
+    });
+  });
+});
+
 describe("branchHead", () => {
   test("returns the commit at the tip of the branch", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });

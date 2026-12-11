@@ -11,6 +11,7 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       autoRun: false,
       keepAwake: true,
       issueIntake: false,
+      pullRequestReview: false,
       timeLimitMinutes: 60,
       budgetUsd: 10,
       usageThresholdPercent: 80,
@@ -41,6 +42,8 @@ describe("validateFactorySettingsChanges", () => {
     ["keep awake off", { keepAwake: false }],
     ["issue intake on", { issueIntake: true }],
     ["issue intake off", { issueIntake: false }],
+    ["pull request review on", { pullRequestReview: true }],
+    ["pull request review off", { pullRequestReview: false }],
     ["issue label prefix", { issueLabelPrefix: "blog-team" }],
   ])("accepts the value (%s)", (_case, input) => {
     expect(validateFactorySettingsChanges(input)).toEqual({
