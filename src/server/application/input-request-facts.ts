@@ -87,10 +87,17 @@ async function flagsOf(
       ciFilePaths(diff, links),
       await readCommitClosingReferences(deps, run, productId, base, head),
     );
-    return flags.map((flag) => ({
-      reason: flag.reason,
-      paths: limitedPaths(flag.paths).paths,
-    }));
+    return flags.map((flag) => {
+      const limited = limitedPaths(flag.paths);
+      return {
+        reason: flag.reason,
+        // 上限で省いた分は、数だけを、最後の1つとして残す。
+        paths:
+          limited.omitted === 0
+            ? limited.paths
+            : [...limited.paths, `ほか ${limited.omitted} 件`],
+      };
+    });
   });
 }
 
@@ -101,6 +108,9 @@ async function flagsOf(
  * 数と印は、コミットした差分(着手のコミットからブランチの先頭まで)から作る。コミットしていない変更は、パスだけを別の欄に持つ。
  * 読めなかった欄は null にして、残りは集める。git が投げても、止まりを作れるようにするため。
  * 人の確認が要る変更の印は、着手のコミットの設定の `protectedPaths` と、CI のファイルと、コミットのメッセージの閉じる語から決める(公開のときと同じ決め方)。
+ * 印の範囲は、止まった実行の、範囲の起点(`workspace.base`)から先頭までである。変わったファイルの範囲と同じである。
+ * 人が補足を渡して続けた実行は、前の実行のコミットを範囲に含めないことがある。PR ぜんたいの範囲は、公開のときに読み直す(`publish`)。ここでは、この実行が足した変更だけを見せる。
+ * 印に当たるパスと参照が、上限(`INPUT_REQUEST_LIMITS.paths`)を超えたら、省いた数を「ほか N 件」として最後に足す。
  *
  * @param deps git と、設定の文面を読む関数と、元の Issue を読む保存先。
  * @param run 止まったときの実行の行。段階、直した回数、動いた時間、費用、通らなかった検証の名前を読む。

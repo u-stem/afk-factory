@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { type FileChange, reviewFlags } from "@/server/domain/review-flags";
 
+const NO_CLOSING = { references: [], unread: [] };
+
 function modified(path: string): FileChange {
   return { status: "M", path };
 }
@@ -14,7 +16,7 @@ describe("reviewFlags", () => {
   test("returns no flags for ordinary changes", () => {
     const changes = [modified("src/app.ts"), deleted("src/old.ts")];
 
-    expect(reviewFlags(changes, [], [], [])).toEqual([]);
+    expect(reviewFlags(changes, [], [], NO_CLOSING)).toEqual([]);
   });
 
   test.each([
@@ -88,7 +90,7 @@ describe("reviewFlags", () => {
     ["biome", "biome.json", "テスト、lint、カバレッジ、型検査の設定を変えた"],
     ["knip", "knip.json", "テスト、lint、カバレッジ、型検査の設定を変えた"],
   ])("flags a changed file (%s)", (_case, path, reason) => {
-    expect(reviewFlags([modified(path)], [], [], [])).toEqual([
+    expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([
       { reason, paths: [path] },
     ]);
   });
@@ -98,7 +100,7 @@ describe("reviewFlags", () => {
     ["spec", "src/a.spec.tsx"],
     ["__tests__", "src/__tests__/a.ts"],
   ])("flags a deleted test file (%s)", (_case, path) => {
-    expect(reviewFlags([deleted(path)], [], [], [])).toEqual([
+    expect(reviewFlags([deleted(path)], [], [], NO_CLOSING)).toEqual([
       { reason: "テストのファイルを消した", paths: [path] },
     ]);
   });
@@ -108,7 +110,7 @@ describe("reviewFlags", () => {
     ["nested lockfile", "apps/web/bun.lock"],
     ["tool versions", ".tool-versions"],
   ])("flags a dependency file: %s", (_name, path) => {
-    expect(reviewFlags([modified(path)], [], [], [])).toEqual([
+    expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([
       { reason: "依存の宣言かロックファイルを変えた", paths: [path] },
     ]);
   });
@@ -126,7 +128,7 @@ describe("reviewFlags", () => {
     ["compose.yml"],
     ["compose.yaml"],
   ])("flags a deploy file: %s", (path) => {
-    expect(reviewFlags([modified(path)], [], [], [])).toEqual([
+    expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([
       { reason: "デプロイの設定を変えた", paths: [path] },
     ]);
   });
@@ -134,7 +136,7 @@ describe("reviewFlags", () => {
   test.each([["db/migrations/0001_init.sql"], ["migrations/0002.sql"]])(
     "flags a migration: %s",
     (path) => {
-      expect(reviewFlags([modified(path)], [], [], [])).toEqual([
+      expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([
         { reason: "DB の migration を変えた", paths: [path] },
       ]);
     },
@@ -148,17 +150,19 @@ describe("reviewFlags", () => {
     ["xcompose.yml"],
     ["src/migrations.ts"],
   ])("does not flag a lookalike path: %s", (path) => {
-    expect(reviewFlags([modified(path)], [], [], [])).toEqual([]);
+    expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([]);
   });
 
   test("does not flag a test file that is only changed", () => {
-    expect(reviewFlags([modified("src/a.test.ts")], [], [], [])).toEqual([]);
+    expect(
+      reviewFlags([modified("src/a.test.ts")], [], [], NO_CLOSING),
+    ).toEqual([]);
   });
 
   test("flags a path in protectedPaths", () => {
     const changes = [modified("infra/prod/main.tf")];
 
-    expect(reviewFlags(changes, ["infra/**"], [], [])).toEqual([
+    expect(reviewFlags(changes, ["infra/**"], [], NO_CLOSING)).toEqual([
       {
         reason: "protectedPaths に書いたパスを変えた",
         paths: ["infra/prod/main.tf"],
@@ -173,7 +177,7 @@ describe("reviewFlags", () => {
       { status: "A", path: "docs/CLAUDE.md" } satisfies FileChange,
     ];
 
-    expect(reviewFlags(changes, ["*.json"], [], [])).toEqual([
+    expect(reviewFlags(changes, ["*.json"], [], NO_CLOSING)).toEqual([
       {
         reason: "エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた",
         paths: ["CLAUDE.md", "docs/CLAUDE.md"],
@@ -192,7 +196,7 @@ describe("reviewFlags", () => {
         [{ status: "M", path: "CLAUDE.md" }],
         [],
         [".github/workflows/ci.yml"],
-        [],
+        NO_CLOSING,
       ).map((flag) => flag.reason),
     ).toEqual([
       "CI のファイル（ワークフロー、action、シンボリックリンク）を変えた",
@@ -206,7 +210,7 @@ describe("reviewFlags", () => {
         [{ status: "M", path: "CLAUDE.md" }],
         [],
         [".github/workflows/ci.yml"],
-        ["#12", "acme/api#3"],
+        { references: ["#12", "acme/api#3"], unread: [] },
       ),
     ).toEqual([
       {
@@ -216,7 +220,7 @@ describe("reviewFlags", () => {
       },
       {
         reason:
-          "コミットのメッセージに閉じる語があり、マージすると Issue が閉じる",
+          "コミットのメッセージに閉じる語があり、マージすると Issue か PR が閉じる",
         paths: ["#12", "acme/api#3"],
       },
       {
@@ -227,11 +231,30 @@ describe("reviewFlags", () => {
   });
 
   test("flags the references even when no file needs a review", () => {
-    expect(reviewFlags([modified("src/app.ts")], [], [], ["#12"])).toEqual([
+    expect(
+      reviewFlags([modified("src/app.ts")], [], [], {
+        references: ["#12"],
+        unread: [],
+      }),
+    ).toEqual([
       {
         reason:
-          "コミットのメッセージに閉じる語があり、マージすると Issue が閉じる",
+          "コミットのメッセージに閉じる語があり、マージすると Issue か PR が閉じる",
         paths: ["#12"],
+      },
+    ]);
+  });
+
+  test("flags the commits whose messages were too long to read", () => {
+    expect(
+      reviewFlags([modified("src/app.ts")], [], [], {
+        references: [],
+        unread: ["b".repeat(40)],
+      }),
+    ).toEqual([
+      {
+        reason: "コミットのメッセージが長く、閉じる語をすべては読めていない",
+        paths: ["bbbbbbb"],
       },
     ]);
   });

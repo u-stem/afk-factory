@@ -11,220 +11,141 @@ export type ClosedIssue = {
   readonly number: number;
 };
 
-// GitHub が、PR かコミットを閉じる語として読む語。大文字と小文字は区別しない。
-const KEYWORD = String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)`;
+// GitHub が、PR かコミットを閉じる語として読む語。大文字と小文字は、Unicode の単純な大文字小文字の折りたたみで区別しない(`u` と `i`)。
+// 語の前は、文字と数字が来ない(`bugfixes` は、閉じない)。`_Fixes #1_` のように、`_` と `*` は前に来てよい。語の後ろも、文字と数字が来ない。
+const KEYWORD = String.raw`(?<![\p{L}\p{N}])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?![\p{L}\p{N}])`;
 
-// 語と参照の間。空白(タブと nbsp を含む)か、コロン(前後に空白と、強調の記号 `*` `_` `~` があってもよい)。改行は含めない。
-// 改行を挟むと閉じないことと、強調の中のコロンでも閉じないことは、測ってある。強調の記号は、測った結果より広く数える。
+// 語と参照の間。コロンか、横の空白(タブと、Unicode の空白 `Zs`)。コロンの前後に、空白と、強調の記号 `*` `_` `~` があってもよい。改行は含めない。
 // 空白の並びが、後戻りで長くならないよう、選択肢を分けて書く。
-const SEPARATOR = String.raw`[*_~]*(?:[ \t ]*:[*_~]*[ \t ]*|[ \t ]+)`;
+const SEPARATOR = String.raw`[*_~]*(?:[\t\p{Zs}]*:[*_~]*[\t\p{Zs}]*|[\t\p{Zs}]+)`;
 
-// 語の後ろに続くと、参照になりうるものの始まり。`\` の逃がしが前にあっても、閉じる(`Fixes \#35` は、測ってある)。`#`、`GH-`、`owner/name#`、URL の始まり、`github.com`、`<`(自動リンクと HTML の `a`)、`[`(Markdown のリンク)。
-const REFERENCE_START = String.raw`#|GH-|[\w.-]+\/[\w.-]+#|https?:|www\.|github\.com|<|\[`;
+// 区切りと参照の間に挟まる、記号。3つまで。記号の後ろに、横の空白が1つ付いてもよい。`Fixes (#5)`、`Fixes **#5**`、`Fixes "#5"`、`Fixes - #5`、`Fixes \#5` を含む。
+const BETWEEN = String.raw`(?:[^\s\p{L}\p{N}][\t\p{Zs}]?){0,3}`;
+
+// 語の後ろに続くと、参照になりうるものの始まり。
+// `#`、`GH-`、`owner/name#`、URL の始まり、`github.com`、`<`(自動リンクと HTML の `a`)、`[`(Markdown のリンク)、`&`(文字参照)。
+const REFERENCE_START = String.raw`#|GH-|[\w.-]{1,100}\/[\w.-]{1,100}#|https?:|www\.|github\.com|<|\[|&`;
 
 // 参照になりうるものが続く語。後ろは先読みにして、語だけを包めるようにする。
 const KEYWORD_BEFORE_REFERENCE = new RegExp(
-  `${KEYWORD}(?=${SEPARATOR}\\\\?(?:${REFERENCE_START}))`,
-  "gi",
+  `${KEYWORD}(?=${SEPARATOR}${BETWEEN}(?:${REFERENCE_START}))`,
+  "giu",
 );
+
+// HTML の文字参照の始まり。`&#` と 1 から 7 桁の数字、`&#x` と 1 から 6 桁の 16 進数、`&` と名前(2 から 32 字)の後ろに、`;` が続く。
+const CHARACTER_REFERENCE =
+  /&(?=(#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)/g;
+
+// 書いたままにする文字参照。語の文字、空白、コロン、`#` を、綴れない。
+const PLAIN_CHARACTER_REFERENCES: ReadonlySet<string> = new Set([
+  "lt",
+  "gt",
+  "amp",
+  "quot",
+  "apos",
+]);
+
+// 文字参照の `&` を、`&amp;` にする。書いたままにする5つ(`PLAIN_CHARACTER_REFERENCES`)は、変えない。
+// 変えた文は、表示では `&#32;` のように見える文字になり、空白や `#` として読まれない。
+// `&amp;` は変えないので、2回通しても、同じ文になる。
+function defuseCharacterReferences(line: string): string {
+  return line.replaceAll(CHARACTER_REFERENCE, (ampersand, reference: string) =>
+    PLAIN_CHARACTER_REFERENCES.has(reference) ? ampersand : "&amp;",
+  );
+}
 
 /**
  * 文の中の、参照が続く閉じる語を、コードの範囲に包んで、閉じる力を外す。
  *
- * 語は `` `Fixes` `` のように包む。語の後ろ(コロン、空白、強調の記号の後)に、`#`、`GH-`、`owner/name#`、URL の始まり、`github.com`、`<`、`[` が続くときだけ包む。
+ * まず、HTML の文字参照の `&` を `&amp;` にする(`&lt;` `&gt;` `&amp;` `&quot;` `&apos;` は、そのまま)。
+ * 文字参照で、語の文字、空白、コロン、`#` を綴って、閉じる語を作らせないため。`AT&Co;` のような、文字参照に見えるだけの文字も、`AT&amp;Co;` になる。
+ * 次に、語を `` `Fixes` `` のように包む。語の後ろに、コロン、横の空白、強調の記号が続き、その後に、記号が3つまで挟まって、参照になりうるものの始まりが続くときだけ包む。
+ * 始まりは、`#`、`GH-`、`owner/name#`、URL の始まり、`github.com`、`<`、`[`、`&` である。
  * 1つの規則で、`#12`、`owner/name#12`、`GH-12`、URL、`<URL>`、Markdown のリンク、参照式のリンク、HTML の `a`、カンマで並べた参照を、まとめて外せる。
  * 参照の側は変えない。続くものが参照になるかは見分けないので、`fixes [WIP]` のような文も包む。
  * 「this fixes the bug」のように、参照が続かない語は、変えない。
- * 2回通しても、同じ文になる。包んだ語は、後ろに空白かコロンが続かないので、もう当たらない。
+ * 行ごとに行う。語と参照の間に、改行は挟めない。
+ * 2回通しても、同じ文になる。包んだ語の後ろには、コロンも空白も続かない。
  *
- * コードの範囲とコードブロックの中は、変えない(閉じないことを、測ってある)。見分けるのは、次の場合に限る。
- * - 文に `<` が1つもない(HTML と自動リンクは、コードの範囲より先に読まれうるので、見分けを諦め、全体を包む)
- * - コードブロックは、行頭から3つまでの空白の後に、同じ記号(`` ` `` か `~`)が3つ以上並ぶ囲みで、同じ記号の長さ以上の囲みで閉じるもの。閉じていない囲みは、コードとみなさない
- * - コードの範囲は、1行の中で、同じ長さの `` ` `` の並びが対になるもの。`\` の直後の `` ` `` は、数えない
- * 見分けられない場所の語は、包む。コードの範囲の中の語を包むと、バッククォートが入れ子になり、表示が崩れる。読めなくはならず、閉じる力は残らない。
+ * コードの範囲、コードブロック、HTML のコメントの中も、区別せずに包む。
+ * コードかどうかを決めるには、Markdown と HTML を読み解く必要がある。読み違えると、閉じる語が残る(リストの中の囲み、複数の行にまたがるコードの範囲、表の行、`\r` だけの改行で、測ってある)。
+ * 代わりに、コードの例に閉じる語があると、語の両側に `` ` `` が足されて、表示が崩れる。コードの範囲の中は、`` ``Fixes` #12` `` のように、バッククォートが入れ子になる。
  *
  * 測った結果(2026-12-11、GitHub の非公開のリポジトリで、開いた PR の GraphQL `closingIssuesReferences` を読んだ)。
- * - 本文の次の形は、閉じる: `Closes #20`、`Fixes: #23`、`Fixes #25, #26`(2つとも)、`fixes GH-29`、`Resolves <URL>` と URL の直書き、`Fixes [text](URL)`、`Fixes [text][r]` と `[r]: URL`、`Fixes <a href="URL">`、`Fixes \#35`(`\` の逃がしは効かない)
- * - 本文の次の形は、閉じない: 参照のコードの範囲(`` Closes `#21` ``)、URL のコードの範囲、`**Fixes:** #22`、語と参照の間の改行、コードブロックの中、`Fixes #21 and #22` の `#22`、コードの範囲に入れた語(`` `Fixes` #22 `` など、どの形でも)
- * - PR の題は、閉じる語を読まない(本文が空の PR で、`closes #27` を書いても結びつかない)。そのため、題は変えない(`publish` が、そのまま渡す)
- * - 測っていない: コミットのメッセージ(GitHub の文書は、閉じるとしている)。マージしたときの動き。ほかのリポジトリの Issue(`owner/name#N`)
+ * - 本文の次の形は、閉じる
+ *   - `Closes #20`、`Fixes: #23`、`Fixes #25, #26`(2つとも)、`fixes GH-29`、`Resolves <URL>` と URL の直書き、`Fixes [text](URL)`、`Fixes [text][r]` と `[r]: URL`、`Fixes <a href="URL">`、`Fixes \#35`(`\` の逃がしは効かない)
+ *   - `Fixes&#32;#N`、`Fixes &#35;N`、`Fi&#120;es #N`、`Fixes&colon; #N`(文字参照は、閉じる語の中でも、空白と `#` と語の文字の代わりに効く)
+ *   - `Cloſes #N`(U+017F。大文字小文字の比べ方は、Unicode の単純な折りたたみ)、`_Fixes #N_`、`Fixes` とタブと `#N`
+ *   - コードの範囲やコードブロックを、見分けそこなう4つの形(リストの中で始めた囲みの後に、字下げの浅い行がある。前の行から開いたままの `` ` ``。表の行の中で対が割れる `` ` ``。`\r` だけの改行を挟んだ、1行に見えるコードの範囲)
+ * - 本文の次の形は、閉じない
+ *   - 参照をコードの範囲に入れた形(`` Closes `#21` ``)、URL をコードの範囲に入れた形、`**Fixes:** #22`、語と参照の間の改行、コードブロックの中、`Fixes #21 and #22` の `#22`
+ *   - 語をコードの範囲に入れた形(`` `Fixes` #22 `` など、どの形でも)
+ *   - `Fixes&nbsp;#N`、`Fixes **#N**`、`Fixes _#N_`、`Fixes#N`、`Fixes<!-- x --> #N`、`bugfixes #N`、`Fixes (#N)`、`Fixes - #N`、`Fixes "#N"`、`Fixes` と U+2003 と `#N`、`Fixes` と U+3000 と `#N`、`**Fixes** #N`
+ *   - 閉じない形のうち、`Fixes **#N**`、`Fixes (#N)`、`Fixes "#N"`、`Fixes - #N`、`**Fixes** #N`、U+2003 と U+3000 は、広めに数えて、包む
+ * - PR の題は、開いている間は、閉じる語を読まない(本文が空の PR で、`closes #27` を書いても結びつかない)
+ *   - ただし、マージのコミットとスカッシュのコミットの、既定のメッセージには、題が入る。既定のブランチに入ったコミットの閉じる語は、Issue を閉じる(GitHub の文書にある。マージでの動きは、測っていない)
+ *   - そのため、題も、本文と同じに包む
+ * - 測っていない: マージしたときの動き。ほかのリポジトリの Issue(`owner/name#N`)。全角の文字(`ｆｉｘ` など)
  *
- * @param text エージェントが書いた、PR の本文。
- * @returns 参照が続く閉じる語を、コードの範囲に包んだ文。
+ * @param text エージェントが書いた、PR の題か本文。
+ * @param keepLines 変えない行。ファクトリーが足した、Issue を閉じる行(`Closes #27`)。行末の `\r` は無視して、行ぜんたいが同じときだけ守る。省くと、守る行はない。
+ * @returns 文字参照を無害にして、参照が続く閉じる語を包んだ文。
  */
-export function neutraliseClosingKeywords(text: string): string {
-  return inertPieces(text)
-    .map((piece) =>
-      piece.inert
-        ? piece.text
-        : piece.text.replaceAll(
+export function neutraliseClosingKeywords(
+  text: string,
+  keepLines: readonly string[] = [],
+): string {
+  return text
+    .split("\n")
+    .map((line) =>
+      keepLines.includes(line.replace(/\r$/, ""))
+        ? line
+        : defuseCharacterReferences(line).replaceAll(
             KEYWORD_BEFORE_REFERENCE,
             (keyword) => `\`${keyword}\``,
           ),
     )
-    .join("");
-}
-
-/** 文の一部。`inert` は、コードの範囲かコードブロックで、閉じる語を読まれない部分。 */
-type Piece = { readonly inert: boolean; readonly text: string };
-
-// コードブロックの始まりの行。行頭から3つまでの空白の後に、`` ` `` か `~` が3つ以上並ぶ。
-const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
-
-// 改行を含めて、行に分ける。
-function linesOf(text: string): string[] {
-  return text.split(/(?<=\n)/);
-}
-
-function withoutBreak(line: string): string {
-  return line.replace(/\r?\n$/, "");
-}
-
-// `start` の行(`line`)で始まり、閉じている囲みの、次の行の位置。囲みでないか、閉じていなければ undefined。
-// 正規表現の取り込みは、当たれば必ずあるので、`String` で文字にする。
-function fenceEnd(
-  lines: readonly string[],
-  start: number,
-  line: string,
-): number | undefined {
-  const opening = FENCE.exec(withoutBreak(line));
-  if (opening === null) return undefined;
-  const fence = String(opening[1]);
-  // `` ` `` の囲みの、情報の文字列は、`` ` `` を含めない。含むと、コードの範囲の始まりになる。
-  if (fence.startsWith("`") && String(opening[2]).includes("`")) {
-    return undefined;
-  }
-  for (const [offset, candidate] of lines.slice(start + 1).entries()) {
-    const closing = FENCE_CLOSE.exec(withoutBreak(candidate));
-    if (closing === null) continue;
-    const mark = String(closing[1]);
-    if (mark.startsWith(fence.slice(0, 1)) && mark.length >= fence.length) {
-      return start + offset + 2;
-    }
-  }
-  return undefined;
-}
-
-// `` ` `` の並びの長さ。
-function runLength(line: string, from: number): number {
-  let end = from;
-  while (line.charAt(end) === "`") end += 1;
-  return end - from;
-}
-
-// `from` 以降で、ちょうど `length` の長さの `` ` `` の並びが始まる位置。なければ undefined。
-function findRun(
-  line: string,
-  from: number,
-  length: number,
-): number | undefined {
-  let index = from;
-  while (index < line.length) {
-    if (line.charAt(index) !== "`") {
-      index += 1;
-      continue;
-    }
-    const run = runLength(line, index);
-    if (run === length) return index;
-    index += run;
-  }
-  return undefined;
-}
-
-// コードブロックの外の文を、1行の中のコードの範囲と、それ以外に分ける。
-function inlinePieces(prose: string): Piece[] {
-  const pieces: Piece[] = [];
-  let plain = "";
-  for (const line of linesOf(prose)) {
-    let index = 0;
-    while (index < line.length) {
-      const char = line.charAt(index);
-      // `\` の直後の `` ` `` は、文字である。並びの残りは、後で数える。
-      if (char === "\\" && line.charAt(index + 1) === "`") {
-        plain += line.slice(index, index + 2);
-        index += 2;
-        continue;
-      }
-      if (char !== "`") {
-        plain += char;
-        index += 1;
-        continue;
-      }
-      const length = runLength(line, index);
-      const close = findRun(line, index + length, length);
-      if (close === undefined) {
-        plain += line.slice(index, index + length);
-        index += length;
-        continue;
-      }
-      if (plain !== "") pieces.push({ inert: false, text: plain });
-      plain = "";
-      pieces.push({ inert: true, text: line.slice(index, close + length) });
-      index = close + length;
-    }
-  }
-  if (plain !== "") pieces.push({ inert: false, text: plain });
-  return pieces;
-}
-
-// 文を、コードの範囲とコードブロックと、それ以外に分ける。つなげると、元の文になる。
-function inertPieces(text: string): Piece[] {
-  // `<` があれば、HTML か自動リンクが、バッククォートより先に読まれうる。見分けを諦め、全体を包む側に倒す。
-  if (text.includes("<")) return [{ inert: false, text }];
-  const lines = linesOf(text);
-  const pieces: Piece[] = [];
-  let prose = "";
-  // 囲みの中の行は、囲みの次の行まで、読み飛ばす。
-  let skipUntil = 0;
-  for (const [index, line] of lines.entries()) {
-    if (index < skipUntil) continue;
-    const end = fenceEnd(lines, index, line);
-    if (end === undefined) {
-      prose += line;
-      continue;
-    }
-    pieces.push(...inlinePieces(prose));
-    prose = "";
-    pieces.push({ inert: true, text: lines.slice(index, end).join("") });
-    skipUntil = end;
-  }
-  pieces.push(...inlinePieces(prose));
-  return pieces;
+    .join("\n");
 }
 
 // 語と、その後ろの区切り。参照を読むときは、この後ろから始める。
-const KEYWORD_WITH_SEPARATOR = new RegExp(`${KEYWORD}${SEPARATOR}`, "gi");
+const KEYWORD_WITH_SEPARATOR = new RegExp(`${KEYWORD}${SEPARATOR}`, "giu");
 
 // 参照の URL。Issue か PR。`github.com` の前の `https://` と `www.` は、なくてもよい。1組目が `owner/name`、2組目が番号。
-const ISSUE_URL = String.raw`(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/(\d+)`;
+const ISSUE_URL = String.raw`(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]{1,100}\/[\w.-]{1,100})\/(?:issues|pull)\/(\d+)`;
 
 // コンマの区切り。語は、カンマで並べた参照の、どの項目にも効く(測ってある)。`and` の後ろには効かない。
 const LIST_COMMA = /[ \t]*,[ \t]*/y;
 
-// 参照の書き方ごとの、読み方。`y` は、今の位置から始まるものだけを読む。
+// 参照の書き方ごとの、読み方。`y` は、今の位置から始まるものだけを読む。長さを決めない量指定は、置かない。
 const REFERENCE_FORMS = [
   // URL(`<URL>` も)。
   {
-    pattern: new RegExp(`<?${ISSUE_URL}(?:[?#][^\\s<>),]*)?>?`, "iy"),
+    pattern: new RegExp(`<?${ISSUE_URL}(?:[?#][^\\s<>),]{0,2000})?>?`, "iy"),
     kind: "url",
   },
   // Markdown のリンク。文字は何でもよい。
   {
-    pattern: new RegExp(`\\[[^\\]\\n]*\\]\\([ \\t]*<?${ISSUE_URL}`, "iy"),
+    pattern: new RegExp(
+      `\\[[^\\]\\n]{0,2000}\\]\\([ \\t]{0,100}<?${ISSUE_URL}`,
+      "iy",
+    ),
     kind: "url",
   },
   // HTML の `a`。
   {
-    pattern: new RegExp(`<a\\s[^>]*?href\\s*=\\s*["']?${ISSUE_URL}`, "iy"),
+    pattern: new RegExp(
+      `<a\\s[^>]{0,2000}?href\\s{0,100}=\\s{0,100}["']?${ISSUE_URL}`,
+      "iy",
+    ),
     kind: "url",
   },
   // 参照式のリンク(`[text][r]`、`[r][]`、`[r]`)。`[r]: URL` の定義を、同じ文から探す。
   {
-    pattern: /\[([^\]\n]*)\](?:\[([^\]\n]*)\])?/y,
+    pattern: /\[([^\]\n]{0,2000})\](?:\[([^\]\n]{0,2000})\])?/y,
     kind: "label",
   },
-  { pattern: /([\w.-]+\/[\w.-]+)#(\d+)/y, kind: "url" },
+  { pattern: /([\w.-]{1,100}\/[\w.-]{1,100})#(\d+)/y, kind: "url" },
   { pattern: /\\?#(\d+)/y, kind: "number" },
   { pattern: /GH-(\d+)/iy, kind: "number" },
 ] as const;
@@ -244,7 +165,7 @@ type ReferenceRead = {
 function readDefinitions(text: string): ReadonlyMap<string, ClosingReference> {
   const definitions = new Map<string, ClosingReference>();
   const pattern = new RegExp(
-    `^[ \\t]{0,3}\\[([^\\]\\n]+)\\]:[ \\t]*<?${ISSUE_URL}`,
+    `^[ \\t]{0,3}\\[([^\\]\\n]{1,2000})\\]:[ \\t]{0,100}<?${ISSUE_URL}`,
     "gim",
   );
   for (const match of text.matchAll(pattern)) {
@@ -300,7 +221,7 @@ function readReference(
 function closingReferences(text: string): ClosingReference[] {
   const definitions = readDefinitions(text);
   const found: ClosingReference[] = [];
-  const keyword = new RegExp(KEYWORD_WITH_SEPARATOR.source, "gi");
+  const keyword = new RegExp(KEYWORD_WITH_SEPARATOR.source, "giu");
   for (;;) {
     const match = keyword.exec(text);
     if (match === null) break;
@@ -319,33 +240,59 @@ function closingReferences(text: string): ClosingReference[] {
   return found;
 }
 
+/** 読む長さの上限。1つのメッセージ(文字数)。 */
+export const MESSAGE_READ_LIMIT = 64 * 1024;
+
+/** 読む長さの上限。PR のすべてのメッセージの合計(文字数)。 */
+export const TOTAL_READ_LIMIT = 512 * 1024;
+
+/**
+ * コミットのメッセージから読んだ、閉じる語に続く参照。
+ *
+ * - `references`: 参照の表記。出てきた順
+ * - `unread`: 長すぎて、最後まで読めなかったコミットの SHA
+ */
+export type CommitClosingRead = {
+  readonly references: readonly string[];
+  readonly unread: readonly string[];
+};
+
 /**
  * コミットのメッセージの、閉じる語に続く参照を、人が読む表記で並べる。
  *
  * 読む参照は、次のとおりである。測っていないので、コミットのメッセージは、GitHub の文書にある形に、広めに合わせる。
- * - `#<番号>`、`<owner>/<name>#<番号>`、`GH-<番号>`
+ * - `#<番号>`、`\#<番号>`、`<owner>/<name>#<番号>`、`GH-<番号>`
  * - `github.com` の Issue と PR の URL(`<URL>` も)。`https://` と `www.` はなくてもよい
  * - Markdown のリンク(`[text](URL)`)、参照式のリンク(`[text][r]` と、同じメッセージの `[r]: URL`)、HTML の `a`(`<a href="URL">`)
  * - 語に続く参照の後ろに、カンマで続く参照は、すべて読む(`Fixes #1, #2` は、2つとも)。`and` の後ろは、最初の1つだけを読む
- * 語と参照の間は、空白かコロンである。改行は挟まない。
+ * 語の大文字小文字の比べ方と、前後の決まりと、区切りは、PR の本文の語と同じである(`neutraliseClosingKeywords`)。語と参照の間の記号と、文字参照は、読まない。
+ *
+ * 読む長さに上限がある。1つのメッセージは先頭の `MESSAGE_READ_LIMIT` 文字まで、PR のメッセージの合計は `TOTAL_READ_LIMIT` 文字までを読む。
+ * 超えたコミットは、`unread` に SHA を並べる。超えた分は読まない。
+ * 参照を読む量指定は、どれも長さを決めてある。
  *
  * 同じ参照は1つにする(リポジトリの名前は大文字と小文字を区別しない)。出てきた順に並べる。
  * 同じリポジトリの Issue は `#<番号>`、ほかのリポジトリの Issue と URL は `<owner>/<name>#<番号>` と書く。
  * ファクトリーが閉じる Issue(`closedByFactory`)は、閉じるのが決まりなので、並べない。
  * Issue かどうかは見分けない。PR の番号も、語に続けば並べる。
  *
- * @param messages 範囲のコミットのメッセージ。
+ * @param commits 範囲のコミット。
  * @param closedByFactory ファクトリーが PR の本文で閉じる Issue(`factoryClosedIssue`)。ないときは undefined。
- * @returns 参照の表記。閉じる語がなければ空。
+ * @returns 参照の表記と、最後まで読めなかったコミット。閉じる語がなければ、どちらも空。
  */
 export function commitClosingReferences(
-  messages: readonly string[],
+  commits: readonly { readonly sha: string; readonly message: string }[],
   closedByFactory: ClosedIssue | undefined,
-): readonly string[] {
+): CommitClosingRead {
   const seen = new Set<string>();
-  const labels: string[] = [];
-  for (const message of messages) {
-    for (const { repository, number } of closingReferences(message)) {
+  const references: string[] = [];
+  const unread: string[] = [];
+  let budget = TOTAL_READ_LIMIT;
+  for (const { sha, message } of commits) {
+    const readable = message.slice(0, Math.min(MESSAGE_READ_LIMIT, budget));
+    budget -= readable.length;
+    if (readable.length < message.length) unread.push(sha);
+    for (const { repository, number } of closingReferences(readable)) {
       if (
         closedByFactory !== undefined &&
         number === closedByFactory.number &&
@@ -358,10 +305,10 @@ export function commitClosingReferences(
       const key = label.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      labels.push(label);
+      references.push(label);
     }
   }
-  return labels;
+  return { references, unread };
 }
 
 /**

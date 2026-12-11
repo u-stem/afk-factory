@@ -4,7 +4,9 @@ import {
   closingSections,
   commitClosingReferences,
   factoryClosedIssue,
+  MESSAGE_READ_LIMIT,
   neutraliseClosingKeywords,
+  TOTAL_READ_LIMIT,
 } from "@/server/domain/closing-reference";
 
 const ISSUE = { repository: "acme/blog", repositoryId: "R_1", number: 27 };
@@ -60,7 +62,6 @@ describe("factoryClosedIssue", () => {
 });
 
 const URL = "https://github.com/acme/api/issues";
-
 describe("neutraliseClosingKeywords", () => {
   test.each([
     ["Closes #20", "`Closes` #20"],
@@ -82,12 +83,31 @@ describe("neutraliseClosingKeywords", () => {
     ["Fixes:#23", "`Fixes`:#23"],
     ["Fixes   #12", "`Fixes`   #12"],
     ["Fixes\t#12", "`Fixes`\t#12"],
-    ["Fixes\u00a0#12", "`Fixes`\u00a0#12"],
+    ["Fixes #12", "`Fixes` #12"],
+    ["Fixes #12", "`Fixes` #12"],
+    ["Fixes　#12", "`Fixes`　#12"],
     ["Fixes \\#35", "`Fixes` \\#35"],
     ["**Fixes:** #22", "**`Fixes`:** #22"],
     ["**Fixes** #22", "**`Fixes`** #22"],
+    ["_Fixes #22_", "_`Fixes` #22_"],
+    ["*Fixes #22*", "*`Fixes` #22*"],
   ])(
     "wraps the keyword before a reference after a colon or white space (%j)",
+    (before, after) => {
+      expect(neutraliseClosingKeywords(before)).toBe(after);
+    },
+  );
+
+  test.each([
+    ["Fixes **#5**", "`Fixes` **#5**"],
+    ["Fixes _#5_", "`Fixes` _#5_"],
+    ["Fixes (#5)", "`Fixes` (#5)"],
+    ['Fixes "#5"', '`Fixes` "#5"'],
+    ["Fixes - #5", "`Fixes` - #5"],
+    ["Fixes `#21`", "`Fixes` `#21`"],
+    ["Fixes: -#5", "`Fixes`: -#5"],
+  ])(
+    "wraps the keyword before a reference behind up to three marks (%j)",
     (before, after) => {
       expect(neutraliseClosingKeywords(before)).toBe(after);
     },
@@ -99,7 +119,7 @@ describe("neutraliseClosingKeywords", () => {
     ["Fixes acme/api#3", "`Fixes` acme/api#3"],
     [`Resolves ${URL}/31`, `\`Resolves\` ${URL}/31`],
     [
-      `Resolves www.github.com/acme/api/issues/31`,
+      "Resolves www.github.com/acme/api/issues/31",
       "`Resolves` www.github.com/acme/api/issues/31",
     ],
     [`Resolves <${URL}/30>`, `\`Resolves\` <${URL}/30>`],
@@ -118,6 +138,68 @@ describe("neutraliseClosingKeywords", () => {
       expect(neutraliseClosingKeywords(before)).toBe(after);
     },
   );
+
+  test.each([
+    ["Cloſes #1", "`Cloſes` #1"],
+    ["fixeſ #1", "`fixeſ` #1"],
+    ["reſolves #1", "`reſolves` #1"],
+    ["cloſeſ #1", "`cloſeſ` #1"],
+    ["ReSoLVeD #1", "`ReSoLVeD` #1"],
+  ])(
+    "wraps a keyword that Unicode case folding makes (%s)",
+    (before, after) => {
+      expect(neutraliseClosingKeywords(before)).toBe(after);
+    },
+  );
+
+  describe("character references", () => {
+    test.each([
+      ["Fixes&#32;#12", "Fixes&amp;#32;#12"],
+      ["Fixes &#35;12", "`Fixes` &amp;#35;12"],
+      ["Fi&#120;es #12", "Fi&amp;#120;es #12"],
+      ["Fi&#x78;es #12", "Fi&amp;#x78;es #12"],
+      ["Fi&#X78;es #12", "Fi&amp;#X78;es #12"],
+      ["Fixes&colon; #12", "Fixes&amp;colon; #12"],
+      ["Fixes&nbsp;#12", "Fixes&amp;nbsp;#12"],
+      ["Fixes&Tab;#12", "Fixes&amp;Tab;#12"],
+    ])("makes a character reference plain text (%s)", (before, after) => {
+      expect(neutraliseClosingKeywords(before)).toBe(after);
+    });
+
+    test("wraps the keyword before the character reference of an angle bracket", () => {
+      expect(neutraliseClosingKeywords(`Fixes &lt;${URL}/5&gt;`)).toBe(
+        `\`Fixes\` &lt;${URL}/5&gt;`,
+      );
+    });
+
+    test.each([
+      "a &lt; b",
+      "a &gt; b &amp; c",
+      "say &quot;x&quot; &apos;y&apos;",
+      "&amp;#32;",
+      "AT&T",
+      "a & b",
+      "&#;",
+      "&#12345678;",
+      "&;",
+    ])("does not touch %j", (text) => {
+      expect(neutraliseClosingKeywords(text)).toBe(text);
+    });
+
+    test("makes a character reference that only looks like one plain too", () => {
+      expect(neutraliseClosingKeywords("AT&Co; rules")).toBe(
+        "AT&amp;Co; rules",
+      );
+    });
+
+    test("gives the same text when it runs twice", () => {
+      const once = neutraliseClosingKeywords(
+        "Fixes&#32;#1 Fi&#120;es #2 Fixes &#35;3 Fixes&colon; #4",
+      );
+
+      expect(neutraliseClosingKeywords(once)).toBe(once);
+    });
+  });
 
   test("wraps every keyword of a text", () => {
     expect(
@@ -139,96 +221,81 @@ describe("neutraliseClosingKeywords", () => {
     "Related to #12 and acme/blog#3",
     "Issue #12 is related",
     "prefixes #12",
+    "bugfixes #12",
     "Closes",
     "Closes the gap",
     "fixes: nothing here",
     "Closes#12",
     "Fixes\n#30",
-    "Fixes `#21`",
-    "Resolves `https://github.com/acme/api/issues/23`",
+    "Fixes\r#30",
     "`Fixes` #22",
     "`Closes` #36, #37",
+    "fixer #12",
+    "closer to #12",
     "本文\n\n- 変更点",
   ])("does not touch text that cannot close (%j)", (text) => {
     expect(neutraliseClosingKeywords(text)).toBe(text);
   });
 
-  describe("code", () => {
+  describe("code is not told from text", () => {
     test.each([
-      ["a fenced block", "```\nFixes #28\n```"],
-      ["a fenced block with an info string", "```ts\nFixes #28\n```"],
-      ["a tilde fence", "~~~\nFixes #28\n~~~"],
-      ["a fence that three spaces indent", "   ```\nFixes #28\n   ```"],
-      ["a block closed by a longer fence", "```\nFixes #28\n````"],
-      ["a block with CRLF line breaks", "```\r\nFixes #28\r\n```\r\n"],
-      ["a code span", "`Fixes #12`"],
-      ["a code span of two backticks", "``Fixes #12``"],
-      ["a code span after text", "see `Fixes #12` here"],
-    ])("leaves %s as it was", (_name, text) => {
-      expect(neutraliseClosingKeywords(text)).toBe(text);
+      ["a fenced block", "```\nFixes #28\n```", "```\n`Fixes` #28\n```"],
+      ["a code span", "`Fixes #12`", "``Fixes` #12`"],
+      ["a code span of two backticks", "``Fixes #12``", "```Fixes` #12``"],
+      ["an HTML comment", "<!-- Closes #12 -->", "<!-- `Closes` #12 -->"],
+      [
+        "a fence in a list item, then a shallow line, then a column-0 fence",
+        "- ```\n  x\nFixes #5\n```",
+        "- ```\n  x\n`Fixes` #5\n```",
+      ],
+      [
+        "a backtick left open on the previous line",
+        "`a\n`b` Fixes #5 `c`",
+        "`a\n`b` `Fixes` #5 `c`",
+      ],
+      [
+        "a table row that splits a backtick pair",
+        "| `x | Fixes #5 | y` |",
+        "| `x | `Fixes` #5 | y` |",
+      ],
+      [
+        "bare carriage returns inside a code span",
+        "`a\rFixes #5\rb`",
+        "`a\r`Fixes` #5\rb`",
+      ],
+      [
+        "an HTML block with a fence",
+        "<div>\n```\nFixes #12\n```\n</div>",
+        "<div>\n```\n`Fixes` #12\n```\n</div>",
+      ],
+    ])("wraps the keyword in %s", (_name, before, after) => {
+      expect(neutraliseClosingKeywords(before)).toBe(after);
     });
+  });
 
-    test("wraps the keyword after a fenced block", () => {
-      expect(neutraliseClosingKeywords("```\nx\n```\nFixes #12")).toBe(
-        "```\nx\n```\n`Fixes` #12",
-      );
-    });
+  test("keeps a line that is the closing line of the factory, and wraps the rest", () => {
+    expect(
+      neutraliseClosingKeywords("Fixes #1\n\nCloses #27\n\nCloses #27 too", [
+        "Closes #27",
+      ]),
+    ).toBe("`Fixes` #1\n\nCloses #27\n\n`Closes` #27 too");
+  });
 
-    test("wraps the keyword outside a code span on the same line", () => {
-      expect(neutraliseClosingKeywords("`a` Fixes #12 `b`")).toBe(
-        "`a` `Fixes` #12 `b`",
-      );
-    });
+  test("keeps the closing line of the factory with a CRLF line break", () => {
+    expect(
+      neutraliseClosingKeywords("Fixes #1\r\nCloses #27\r\n", ["Closes #27"]),
+    ).toBe("`Fixes` #1\r\nCloses #27\r\n");
+  });
 
-    test.each([
-      ["an unclosed fence", "```\nFixes #28", "```\n`Fixes` #28"],
-      [
-        "a fence closed by a shorter fence",
-        "````\nFixes #28\n```",
-        "````\n`Fixes` #28\n```",
-      ],
-      [
-        "a fence closed by another mark",
-        "```\nFixes #28\n~~~",
-        "```\n`Fixes` #28\n~~~",
-      ],
-      [
-        "a backtick fence with a backtick in the info",
-        "``` a`b\nFixes #28\n```",
-        "``` a`b\n`Fixes` #28\n```",
-      ],
-      [
-        "a block that four spaces indent",
-        "    ```\nFixes #28\n    ```",
-        "    ```\n`Fixes` #28\n    ```",
-      ],
-      ["an unclosed backtick", "`Fixes #12", "``Fixes` #12"],
-      ["backticks of different lengths", "``Fixes #12`", "```Fixes` #12`"],
-      ["escaped backticks", "\\`Fixes #12\\`", "\\``Fixes` #12\\`"],
-      ["a code span over two lines", "`a\nFixes #12`", "`a\n`Fixes` #12`"],
-    ])(
-      "wraps the keyword in %s, because it is not code",
-      (_name, before, after) => {
-        expect(neutraliseClosingKeywords(before)).toBe(after);
-      },
+  test("wraps a line that only starts like the closing line of the factory", () => {
+    expect(neutraliseClosingKeywords("Closes #270", ["Closes #27"])).toBe(
+      "`Closes` #270",
     );
-
-    test("wraps inside a code span too when the text has a `<`", () => {
-      expect(neutraliseClosingKeywords("`Fixes #12` <b>x</b>")).toBe(
-        "``Fixes` #12` <b>x</b>",
-      );
-    });
-
-    test("wraps inside a fenced block too when the text has a `<`", () => {
-      expect(
-        neutraliseClosingKeywords("<div>\n```\nFixes #12\n```\n</div>"),
-      ).toBe("<div>\n```\n`Fixes` #12\n```\n</div>");
-    });
   });
 
   test("gives the same text when it runs twice", () => {
     const once = neutraliseClosingKeywords(
-      `Fixes #12, closes acme/api#3\n\n\`\`\`\nFixes #1\n\`\`\``,
+      "Fixes #12, closes acme/api#3\n\n```\nFixes #1\n```\n_Fixes #2_ Fixes (#3)",
     );
 
     expect(neutraliseClosingKeywords(once)).toBe(once);
@@ -252,8 +319,14 @@ describe("neutraliseClosingKeywords", () => {
     expect(performance.now() - started).toBeLessThan(500);
   });
 
-  test("answers in a short time for a long line of backticks", () => {
-    const body = "`a``b```c````d".repeat(20_000);
+  test.each([
+    ["emphasis marks", `fix${"*".repeat(100_000)} x`],
+    ["a long word", `fix ${"a".repeat(100_000)}`],
+    ["marks and spaces", `fix${"* ".repeat(50_000)}x`],
+    ["a long path", `fix ${"a/".repeat(50_000)}`],
+    ["entities", "&#32".repeat(50_000)],
+    ["ampersands", "&".repeat(100_000)],
+  ])("answers in a short time for %s", (_name, body) => {
     const started = performance.now();
 
     neutraliseClosingKeywords(body);
@@ -262,95 +335,136 @@ describe("neutraliseClosingKeywords", () => {
   });
 });
 
+const commit = (message: string, sha = "a".repeat(40)) => ({ sha, message });
+
 describe("commitClosingReferences", () => {
   test("lists the references in the order they appear", () => {
     expect(
       commitClosingReferences(
-        ["feat: add a thing\n\nFixes #12", "fix: more\n\nCloses acme/api#3"],
+        [
+          commit("feat: add a thing\n\nFixes #12"),
+          commit("fix: more\n\nCloses acme/api#3"),
+        ],
         undefined,
-      ),
+      ).references,
     ).toEqual(["#12", "acme/api#3"]);
   });
 
   test("shows a URL as a repository-qualified reference", () => {
     expect(
       commitClosingReferences(
-        ["Resolves https://github.com/acme/api/issues/7"],
+        [commit("Resolves https://github.com/acme/api/issues/7")],
         undefined,
-      ),
+      ).references,
     ).toEqual(["acme/api#7"]);
   });
 
   test("shows a GH-style reference like a plain one", () => {
-    expect(commitClosingReferences(["Fixes GH-9"], undefined)).toEqual(["#9"]);
+    expect(
+      commitClosingReferences([commit("Fixes GH-9")], undefined).references,
+    ).toEqual(["#9"]);
   });
 
   test("lists a reference once", () => {
     expect(
       commitClosingReferences(
-        ["Fixes #12", "closes #12", "Fixes ACME/API#3", "fixes acme/api#3"],
+        [
+          commit("Fixes #12"),
+          commit("closes #12"),
+          commit("Fixes ACME/API#3"),
+          commit("fixes acme/api#3"),
+        ],
         undefined,
-      ),
+      ).references,
     ).toEqual(["#12", "ACME/API#3"]);
   });
 
   test("leaves out the Issue that the factory closes", () => {
-    expect(commitClosingReferences(["Fixes #27", "Closes #28"], ISSUE)).toEqual(
-      ["#28"],
-    );
+    expect(
+      commitClosingReferences(
+        [commit("Fixes #27"), commit("Closes #28")],
+        ISSUE,
+      ).references,
+    ).toEqual(["#28"]);
   });
 
   test("leaves out the Issue that the factory closes when it is written with the repository", () => {
     expect(
-      commitClosingReferences(["Fixes Acme/Blog#27", "Closes acme/news#27"], {
-        ...ISSUE,
-      }),
+      commitClosingReferences(
+        [commit("Fixes Acme/Blog#27"), commit("Closes acme/news#27")],
+        { ...ISSUE },
+      ).references,
     ).toEqual(["acme/news#27"]);
   });
 
   test("keeps the Issue of the same number when the factory closes nothing", () => {
-    expect(commitClosingReferences(["Fixes #27"], undefined)).toEqual(["#27"]);
+    expect(
+      commitClosingReferences([commit("Fixes #27")], undefined).references,
+    ).toEqual(["#27"]);
   });
 
   test("ignores a mention without a keyword", () => {
     expect(
-      commitClosingReferences(["See #12", "Part of #3"], undefined),
+      commitClosingReferences(
+        [commit("See #12"), commit("Part of #3")],
+        undefined,
+      ).references,
     ).toEqual([]);
   });
 
   test("ignores a number that no Issue can have", () => {
     expect(
       commitClosingReferences(
-        ["Fixes #0", `Fixes #${"9".repeat(30)}`],
+        [commit("Fixes #0"), commit(`Fixes #${"9".repeat(30)}`)],
         undefined,
-      ),
+      ).references,
     ).toEqual([]);
   });
 
   test("finds a reference in a message of several lines", () => {
     expect(
       commitClosingReferences(
-        ["fix: a thing\n\nLong text.\n\nCloses: #5\nCo-Authored-By: x"],
+        [commit("fix: a thing\n\nLong text.\n\nCloses: #5\nCo-Authored-By: x")],
         undefined,
-      ),
+      ).references,
     ).toEqual(["#5"]);
+  });
+
+  test.each([["Cloſes #5"], ["_Fixes #5_"], ["Fixes #5"], ["Fixes\t#5"]])(
+    "reads the keyword the way GitHub does (%j)",
+    (message) => {
+      expect(
+        commitClosingReferences([commit(message)], undefined).references,
+      ).toEqual(["#5"]);
+    },
+  );
+
+  test("ignores a keyword in the middle of a word", () => {
+    expect(
+      commitClosingReferences([commit("bugfixes #5")], undefined).references,
+    ).toEqual([]);
   });
 
   test("lists every item of a comma list", () => {
     expect(
-      commitClosingReferences(["Fixes #25, #26,#27 , acme/api#3"], undefined),
+      commitClosingReferences(
+        [commit("Fixes #25, #26,#27 , acme/api#3")],
+        undefined,
+      ).references,
     ).toEqual(["#25", "#26", "#27", "acme/api#3"]);
   });
 
   test("lists only the first item of a list with and", () => {
-    expect(commitClosingReferences(["Fixes #21 and #22"], undefined)).toEqual([
-      "#21",
-    ]);
+    expect(
+      commitClosingReferences([commit("Fixes #21 and #22")], undefined)
+        .references,
+    ).toEqual(["#21"]);
   });
 
   test("lists the item of each keyword of a line", () => {
     expect(
-      commitClosingReferences(["Fixes #1, closes #2 and #3"], undefined),
+      commitClosingReferences([commit("Fixes #1, closes #2 and #3")], undefined)
+        .references,
     ).toEqual(["#1", "#2"]);
   });
 
@@ -371,52 +485,112 @@ describe("commitClosingReferences", () => {
       `Fixes <a class="x" href='${URL}/31'>y</a>`,
     ],
   ])("lists the Issue of %s", (_name, message) => {
-    expect(commitClosingReferences([message], undefined)).toEqual([
-      "acme/api#31",
-    ]);
+    expect(
+      commitClosingReferences([commit(message)], undefined).references,
+    ).toEqual(["acme/api#31"]);
   });
 
   test("lists the Issue of a pull request URL", () => {
     expect(
       commitClosingReferences(
-        ["Fixes https://github.com/acme/api/pull/8"],
+        [commit("Fixes https://github.com/acme/api/pull/8")],
         undefined,
-      ),
+      ).references,
     ).toEqual(["acme/api#8"]);
   });
 
   test("lists a list of URLs", () => {
     expect(
-      commitClosingReferences([`Fixes ${URL}/1, ${URL}/2`], undefined),
+      commitClosingReferences([commit(`Fixes ${URL}/1, ${URL}/2`)], undefined)
+        .references,
     ).toEqual(["acme/api#1", "acme/api#2"]);
   });
 
   test("lists a reference with a backslash before the hash", () => {
-    expect(commitClosingReferences(["Fixes \\#35"], undefined)).toEqual([
-      "#35",
-    ]);
+    expect(
+      commitClosingReferences([commit("Fixes \\#35")], undefined).references,
+    ).toEqual(["#35"]);
   });
 
   test("ignores a reference link that has no definition", () => {
     expect(
-      commitClosingReferences(["Fixes [the issue][r]"], undefined),
+      commitClosingReferences([commit("Fixes [the issue][r]")], undefined)
+        .references,
     ).toEqual([]);
   });
 
   test("ignores a link to something that is not an Issue", () => {
     expect(
       commitClosingReferences(
-        ["Fixes [x](https://example.com/acme/api/issues/1)"],
+        [commit("Fixes [x](https://example.com/acme/api/issues/1)")],
         undefined,
-      ),
+      ).references,
     ).toEqual([]);
   });
 
   test("ignores a reference after a line break", () => {
-    expect(commitClosingReferences(["Fixes\n#30"], undefined)).toEqual([]);
+    expect(
+      commitClosingReferences([commit("Fixes\n#30")], undefined).references,
+    ).toEqual([]);
   });
 
-  test("ignores a reference in a code span", () => {
-    expect(commitClosingReferences(["Fixes `#21`"], undefined)).toEqual([]);
+  describe("the limits of the length", () => {
+    const SHA = "b".repeat(40);
+
+    test("reads a message up to the limit", () => {
+      const message = `Fixes #1\n${"x".repeat(MESSAGE_READ_LIMIT - 9)}`;
+
+      expect(commitClosingReferences([commit(message)], undefined)).toEqual({
+        references: ["#1"],
+        unread: [],
+      });
+    });
+
+    test("does not read after the limit of a message, and tells the commit", () => {
+      expect(
+        commitClosingReferences(
+          [commit(`${"x".repeat(MESSAGE_READ_LIMIT)}\nFixes #1`, SHA)],
+          undefined,
+        ),
+      ).toEqual({ references: [], unread: [SHA] });
+    });
+
+    test("still reads the part before the limit of a message that is too long", () => {
+      expect(
+        commitClosingReferences(
+          [commit(`Fixes #1\n${"x".repeat(MESSAGE_READ_LIMIT)}`, SHA)],
+          undefined,
+        ),
+      ).toEqual({ references: ["#1"], unread: [SHA] });
+    });
+
+    test("stops reading when the messages together pass the total limit", () => {
+      const messages = Array.from(
+        { length: TOTAL_READ_LIMIT / MESSAGE_READ_LIMIT + 1 },
+        (_, index) =>
+          commit(
+            `Fixes #${index + 1}\n${"x".repeat(MESSAGE_READ_LIMIT - 12)}`,
+            String(index).repeat(40),
+          ),
+      );
+
+      expect(commitClosingReferences(messages, undefined).unread).toEqual([
+        "8".repeat(40),
+      ]);
+    });
+
+    test.each([
+      ["brackets", `Fixes ${"[".repeat(30_000)}`],
+      ["an anchor", `Fixes <a ${"a=".repeat(30_000)}`],
+      ["a link", `Fixes [${"a".repeat(30_000)}`],
+      ["a URL", `Fixes https://github.com/${"a".repeat(30_000)}`],
+      ["keywords", "fix ".repeat(15_000)],
+    ])("reads %s in a short time", (_name, message) => {
+      const started = performance.now();
+
+      commitClosingReferences([commit(message)], undefined);
+
+      expect(performance.now() - started).toBeLessThan(1000);
+    });
   });
 });

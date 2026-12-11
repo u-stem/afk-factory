@@ -1,4 +1,6 @@
+import type { CommitClosingRead } from "@/server/domain/closing-reference";
 import { matchesGlob } from "@/server/domain/glob";
+import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
 /** コミットで変わったファイル。`A` は足した、`M` は変えた、`D` は消したファイル。 */
 export type FileChange = {
@@ -13,6 +15,7 @@ export type ReviewFlag = {
   /**
    * リポジトリ直下からのパス。変わったファイルの順。
    * コミットのメッセージの印(`CLOSING_REFERENCE_REASON`)だけは、パスの代わりに、閉じる参照(`#12`、`acme/api#3`)を持つ。
+   * 読めなかった印(`UNREAD_REASON`)だけは、パスの代わりに、コミットの短い SHA を持つ。
    */
   readonly paths: readonly string[];
 };
@@ -133,27 +136,30 @@ const CI_REASON =
   "CI のファイル（ワークフロー、action、シンボリックリンク）を変えた";
 
 const CLOSING_REFERENCE_REASON =
-  "コミットのメッセージに閉じる語があり、マージすると Issue が閉じる";
+  "コミットのメッセージに閉じる語があり、マージすると Issue か PR が閉じる";
+
+const UNREAD_REASON =
+  "コミットのメッセージが長く、閉じる語をすべては読めていない";
 
 /**
  * エージェントの変更のうち、人の確認が要るものを見つける。
  *
  * 印は知らせるだけで、実行を止めない。正当なテストの整理まで失敗にしないため。
  * ファイルの中身(`test.skip` や閾値の引き下げなど)は見ない。
- * CI のファイルの印は、ほかの印より先に置く。その次に、コミットのメッセージの閉じる語の印を置く。
+ * CI のファイルの印は、ほかの印より先に置く。その次に、コミットのメッセージの閉じる語の印と、長すぎて読めなかった印を置く。
  * 閉じる語の印は、ファイルの変更ではなく、コミットのメッセージから決める。マージで Issue が閉じるので、同じ並びで人に見せる。
  *
  * @param changes PR ぜんたいの起点(PR を作る実行は着手のコミット、修正の実行は PR の基点)から作業ブランチの先頭までに変わったファイル。
  * @param protectedPaths リポジトリの `.afk-factory/config.json` の `protectedPaths`(glob)。
  * @param ciPaths 変わったファイルのうち、CI のファイル(`isCiFile`)のパス。変わったファイルの順。
- * @param closingReferences PR のコミットのメッセージが、閉じる語に続けて書いた参照(`commitClosingReferences`)。出てきた順。
- * @returns 当たるパスのある理由。CI のファイル、閉じる語の参照、決まりの順に並ぶ。空なら印は要らない。
+ * @param closing PR のコミットのメッセージが、閉じる語に続けて書いた参照と、長すぎて読めなかったコミット(`commitClosingReferences`)。
+ * @returns 当たるパスのある理由。CI のファイル、閉じる語の参照、読めなかったコミット、決まりの順に並ぶ。空なら印は要らない。
  */
 export function reviewFlags(
   changes: readonly FileChange[],
   protectedPaths: readonly string[],
   ciPaths: readonly string[],
-  closingReferences: readonly string[],
+  closing: CommitClosingRead,
 ): readonly ReviewFlag[] {
   const rules: readonly FlagRule[] = [
     ...RULES,
@@ -172,9 +178,17 @@ export function reviewFlags(
   // CI のファイルの決め方は、パスの形だけでなく mode とリンク先にもよるので、呼ぶ側が `isCiFile` で決めて渡す。
   return [
     ...(ciPaths.length === 0 ? [] : [{ reason: CI_REASON, paths: ciPaths }]),
-    ...(closingReferences.length === 0
+    ...(closing.references.length === 0
       ? []
-      : [{ reason: CLOSING_REFERENCE_REASON, paths: closingReferences }]),
+      : [{ reason: CLOSING_REFERENCE_REASON, paths: closing.references }]),
+    ...(closing.unread.length === 0
+      ? []
+      : [
+          {
+            reason: UNREAD_REASON,
+            paths: closing.unread.map((sha) => sha.slice(0, SHORT_SHA_LENGTH)),
+          },
+        ]),
     ...flags,
   ];
 }

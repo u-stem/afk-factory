@@ -416,9 +416,10 @@ describe("gatherFacts", () => {
     );
     const { gather } = setUp({ diff });
 
-    expect((await gather()).reviewFlags?.[0]?.paths.length).toBe(
-      INPUT_REQUEST_LIMITS.paths,
-    );
+    expect((await gather()).reviewFlags?.[0]?.paths.slice(-2)).toEqual([
+      `.github/workflows/w${INPUT_REQUEST_LIMITS.paths - 1}.yml`,
+      "ほか 5 件",
+    ]);
   });
 
   test("reads the messages of the commits from the commit that the run started from to the head", async () => {
@@ -437,7 +438,7 @@ describe("gatherFacts", () => {
     expect((await gather()).reviewFlags).toEqual([
       {
         reason:
-          "コミットのメッセージに閉じる語があり、マージすると Issue が閉じる",
+          "コミットのメッセージに閉じる語があり、マージすると Issue か PR が閉じる",
         paths: ["#12", "acme/api#3"],
       },
     ]);

@@ -13,6 +13,7 @@ import type {
   MergeForResolution,
   SealMergeInput,
 } from "@/server/application/ports/git-workspace";
+import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
 import type {
   LeakScanInput,
   LeakScanResult,
@@ -208,6 +209,14 @@ const EMPTY_STAGE: StageExtensions = {
 };
 
 // PR の本文。人が書いた文の後に、前の流れの記録がある。
+const ISSUE = {
+  id: "I_27",
+  repository: "acme/blog",
+  repositoryId: "R_1",
+  number: 27,
+  url: "https://github.com/acme/blog/issues/27",
+};
+
 const PR_BODY =
   "人が書いた本文\n\n<details>\n\n<summary>ファクトリーの記録</summary>\n\n古い記録\n\n</details>";
 
@@ -338,6 +347,8 @@ type Options = {
   rewrite?: { ok: boolean; detail: string };
   /** PR の今の本文。省くと、`PR_BODY`。 */
   prBody?: string;
+  /** 作業項目の元の Issue。省くと、Issue から足した項目ではない。 */
+  issue?: IssueLocation;
   worktreeExists?: boolean;
   /** この手順の途中で、利用者が止めたことにする。 */
   stopDuring?: "agent";
@@ -573,6 +584,7 @@ function setUp(options: Options = {}) {
   };
   const deps = {
     ...base,
+    issues: { findByWorkItem: () => options.issue },
     runs: {
       findById: (id: string) => (id === run.id ? run : undefined),
       update: (_id: string, changes: RunChanges) => {
@@ -864,6 +876,7 @@ describe("a revision run", () => {
 
     test("keeps the line that closes the Issue once, above the new record", async () => {
       const world = setUp({
+        issue: ISSUE,
         prBody: `人が書いた本文\n\nCloses #27\n\n${PR_BODY.slice("人が書いた本文\n\n".length)}`,
       });
 
@@ -874,6 +887,27 @@ describe("a revision run", () => {
           .split("\n")
           .filter((line) => line === "Closes #27"),
       ).toHaveLength(1);
+    });
+
+    test("wraps the closing words above the record, which a pull request of an earlier version may have", async () => {
+      const world = setUp({
+        issue: ISSUE,
+        prBody: `Fixes #12\n\nCloses #27\n\n${PR_BODY.slice("人が書いた本文\n\n".length)}`,
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toStartWith(
+        "`Fixes` #12\n\nCloses #27\n\n<details>",
+      );
+    });
+
+    test("leaves the closing words below the record as a person wrote them", async () => {
+      const world = setUp({ prBody: `${PR_BODY}\n\nFixes #12` });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toEndWith("\n\nFixes #12");
     });
 
     test("replaces the old record in the body", async () => {
@@ -1078,7 +1112,7 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        "コミットのメッセージに閉じる語があり、マージすると Issue が閉じる: `acme/api#3`",
+        "コミットのメッセージに閉じる語があり、マージすると Issue か PR が閉じる: `acme/api#3`",
       );
     });
 

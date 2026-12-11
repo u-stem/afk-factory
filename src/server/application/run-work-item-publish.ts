@@ -55,7 +55,7 @@ const REPOSITORY_TEMPLATES = [
  *
  * 本文の末尾には、ファクトリーの記録の折りたたみを1つだけ足す。
  * その前に、エージェントが閉じずに残したコメントと折りたたみを閉じる。記録が隠れないようにするため。
- * エージェントが書いた本文は、PR を作る前に、参照が続く閉じる語を包んで、閉じる力を外す(`neutraliseClosingKeywords`)。走査の後に行う。題は、GitHub が閉じる語を読まないので、変えない。
+ * エージェントが書いた題と本文は、PR を作る前に、参照が続く閉じる語を包んで、閉じる力を外す(`neutraliseClosingKeywords`)。走査の後に行う。
  * Issue から足した項目の PR が、元の Issue と同じリポジトリのときは、包んだ後の本文に、記録の前に、Issue を閉じる行を1つ足す(`closingSections`)。エージェントには書かせない。
  * この行が、PR の題と本文で閉じる参照のただ1つになる。違うリポジトリの Issue には、足さない。
  * 使う PR(前の流れが作った PR)の本文は、閉じる行に触れない。記録を書き換えても、行は1つのまま残る。
@@ -161,7 +161,11 @@ export async function publish(
           sha: verified.head,
           base: target.base,
           title: target.text.title,
-          body: joinBody(target.text.body, ...closingOf(context), record),
+          body: joinBody(
+            target.text.body,
+            ...factoryClosingLines(context),
+            record,
+          ),
         });
   if (!created.ok) throw new RunFailure("publish_failed", created.detail);
   // 前の流れが作った PR は、作るときに見つけたものも含めて、記録を書き換える。
@@ -173,7 +177,7 @@ export async function publish(
     const rewritten = await deps.pullRequests.rewriteBody({
       fullName: run.repository,
       number: created.number,
-      rewrite: (body) => withRecord(body, record),
+      rewrite: (body) => withRecord(body, record, factoryClosingLines(context)),
     });
     if (!rewritten.ok) {
       notes.push(`could not rewrite the factory record: ${rewritten.detail}`);
@@ -246,7 +250,7 @@ export async function ensureVerifiedBranch(
 
 // 本文の後に足す、Issue を閉じる行。Issue から足した項目でなければ、足さない。
 // 本文は、足す前に閉じる語を包んである(`newTarget`)ので、この行が、閉じる参照のただ1つになる。
-function closingOf(context: RunContext): string[] {
+export function factoryClosingLines(context: RunContext): string[] {
   const target = closingTarget(
     context.deps,
     context.run,
@@ -361,8 +365,8 @@ export async function checkBeforePush(
 }
 
 // 向き先を先に読む。読めずに失敗する実行に、本文を書かせる費用を払わないため。
-// 書かせた文は、PR を作る前に走査し、走査を通った後に、本文の閉じる語を包む(`neutraliseClosingKeywords`)。
-// 題は変えない。GitHub は、題の閉じる語を読まない(測ってある)。
+// 書かせた文は、PR を作る前に走査し、走査を通った後に、題と本文の閉じる語を包む(`neutraliseClosingKeywords`)。
+// 題も包む。開いている PR の題は、GitHub が読まないが、マージのコミットとスカッシュのコミットの既定のメッセージには、題が入る。
 // 包むのは、本文の全体。初期設定の PR のように、ファクトリーが足した節も含むが、節に閉じる語はない。
 async function newTarget(
   context: RunContext,
@@ -374,7 +378,10 @@ async function newTarget(
   return {
     kind: "new",
     base,
-    text: { title: text.title, body: neutraliseClosingKeywords(text.body) },
+    text: {
+      title: neutraliseClosingKeywords(text.title),
+      body: neutraliseClosingKeywords(text.body),
+    },
   };
 }
 
@@ -471,24 +478,33 @@ const RECORD_START = new RegExp(
   "g",
 );
 const RECORD_END = "</details>";
+// 記録の、人の確認が要る変更の1行に並べる、パスと参照の上限。
+const RECORD_FLAG_ITEMS = 50;
 
 // 前の流れが作った PR の本文の、ファクトリーの記録を置き換える。
+// 記録の前の文は、ファクトリーの閉じる行(`keepLines`)のほかの閉じる語を包む(`neutraliseClosingKeywords`)。この変更の前に作った PR も、次の書き換えで直る。
+// 記録の後の文は、人が足したものなので、包まない。
 // 最後に現れた始まりから、その後の最初の閉じるタグまでが、記録である(記録は折りたたみを入れ子にしない)。
 // 記録の前後の文は、改行も含めて、そのまま残す。人が記録の後に足した文を消さないため。
 // 閉じるタグが見つからなければ、記録の始まりから本文の終わりまでを置き換える。改行は LF にそろえる。
 // 人が記録を消していれば、本文の後に足す。
-export function withRecord(body: string, record: string): string {
+export function withRecord(
+  body: string,
+  record: string,
+  keepLines: readonly string[],
+): string {
+  const safe = (text: string) => neutraliseClosingKeywords(text, keepLines);
   const start = [...body.matchAll(RECORD_START)].at(-1)?.index;
   if (start !== undefined) {
     const end = body.indexOf(RECORD_END, start);
     if (end !== -1) {
-      return `${body.slice(0, start)}${record}${body.slice(end + RECORD_END.length)}`;
+      return `${safe(body.slice(0, start))}${record}${body.slice(end + RECORD_END.length)}`;
     }
   }
   const normalized = body.replaceAll("\r\n", "\n");
   const cut = [...normalized.matchAll(RECORD_START)].at(-1)?.index;
   return joinBody(
-    cut === undefined ? normalized : normalized.slice(0, cut),
+    safe(cut === undefined ? normalized : normalized.slice(0, cut)),
     record,
   );
 }
@@ -563,9 +579,7 @@ export function factoryRecord(
     bullets(
       flags.length === 0
         ? ["なし"]
-        : flags.map(
-            (flag) => `${flag.reason}: ${flag.paths.map(codeSpan).join(", ")}`,
-          ),
+        : flags.map((flag) => `${flag.reason}: ${flagItems(flag.paths)}`),
     ),
     "#### 検証",
     bullets([
@@ -587,6 +601,13 @@ export function factoryRecord(
     ),
     "</details>",
   ].join("\n\n");
+}
+
+// 印に当たるパスと参照の並び。コードとして書き、上限を超えた分は、数だけを書く。
+function flagItems(paths: readonly string[]): string {
+  const shown = paths.slice(0, RECORD_FLAG_ITEMS).map(codeSpan);
+  const omitted = paths.length - shown.length;
+  return [...shown, ...(omitted > 0 ? [`ほか ${omitted} 件`] : [])].join(", ");
 }
 
 function short(sha: string): string {
