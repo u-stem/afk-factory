@@ -1,12 +1,20 @@
 import { describe, expect, test } from "bun:test";
 
+import { createReadAuditor } from "@/server/infrastructure/agent/read-audit";
+
 import {
   isReviewPrompt,
   isReviewReportSchema,
   isReviewTriageSchema,
+  reviewReadEvents,
   reviewTitleOf,
 } from "./fake-claude";
-import { REVIEW_ITEM_TITLES, reviewOutputFor } from "./review-fixtures";
+import {
+  REVIEW_ITEM_TITLES,
+  reviewOutputFor,
+  reviewReadsNothing,
+  reviewTriageFor,
+} from "./review-fixtures";
 
 describe("isReviewPrompt", () => {
   test("takes the prompt that asks to read a pull request", () => {
@@ -31,6 +39,17 @@ describe("reviewTitleOf", () => {
     expect(reviewTitleOf("次の作業項目は、PR #71 のレビューです。読む")).toBe(
       REVIEW_ITEM_TITLES.findings,
     );
+  });
+
+  test.each([
+    ["readOnly", 12],
+    ["waiting", 13],
+    ["held", 14],
+    ["off", 72],
+  ] as const)("names the item of the fixture %s", (key, number) => {
+    expect(
+      reviewTitleOf(`次の作業項目は、PR #${number} のレビューです。読む`),
+    ).toBe(REVIEW_ITEM_TITLES[key]);
   });
 
   test("has no title for a pull request that is not in the fixtures", () => {
@@ -79,7 +98,72 @@ describe("reviewOutputFor", () => {
     expect(reviewOutputFor(REVIEW_ITEM_TITLES.readOnly).findings).toEqual([]);
   });
 
+  test("gives a review with a link for the pull request that is held", () => {
+    expect(reviewOutputFor(REVIEW_ITEM_TITLES.held).summary).toContain(
+      "https://",
+    );
+  });
+
+  test("gives no link for the pull request that waits for a draft", () => {
+    expect(reviewOutputFor(REVIEW_ITEM_TITLES.waiting).summary).not.toContain(
+      "https://",
+    );
+  });
+
+  test("gives no link for the pull request that is reviewed without posting", () => {
+    expect(reviewOutputFor(REVIEW_ITEM_TITLES.off).summary).not.toContain(
+      "https://",
+    );
+  });
+
   test("gives a short review for another title", () => {
     expect(reviewOutputFor(null).findings).toEqual([]);
+  });
+});
+
+describe("reviewReadEvents", () => {
+  const audit = () => {
+    const auditor = createReadAuditor(process.cwd(), () => {});
+    for (const event of reviewReadEvents(process.cwd())) {
+      auditor.observe(JSON.stringify(event));
+    }
+    return auditor.result();
+  };
+
+  test("is read by the audit of the factory as two reads inside the worktree and a matched tool call", () => {
+    expect(audit()).toEqual({
+      reads: 2,
+      matched: 3,
+      outside: 0,
+      unconfirmed: 0,
+      unknown: 0,
+    });
+  });
+
+  test("pairs every call with its result", () => {
+    const events = reviewReadEvents("/work");
+
+    expect(events.length % 2).toBe(0);
+  });
+});
+
+describe("reviewReadsNothing", () => {
+  test("is true only for the review that reads nothing", () => {
+    expect([
+      reviewReadsNothing(REVIEW_ITEM_TITLES.unconfirmed),
+      reviewReadsNothing(REVIEW_ITEM_TITLES.findings),
+    ]).toEqual([true, false]);
+  });
+});
+
+describe("reviewTriageFor", () => {
+  test("refuses to run the code of the stopped review", () => {
+    expect(reviewTriageFor(REVIEW_ITEM_TITLES.stopped).safeToExecute).toBe(
+      false,
+    );
+  });
+
+  test("allows the others", () => {
+    expect(reviewTriageFor(null).safeToExecute).toBe(true);
   });
 });

@@ -20,9 +20,13 @@ const ENTRY: FakePullRequestEntry = {
   number: 71,
   state: "OPEN",
   authorId: VIEWER_USER_ID,
+  authorLogin: "kumo-labs",
   isCrossRepository: false,
   headSha: "a".repeat(40),
   labeledAt: "2026-12-02T09:00:00.000Z",
+  files: [],
+  pendingReview: false,
+  discardsDrafts: false,
 };
 
 describe("the queries about pull requests", () => {

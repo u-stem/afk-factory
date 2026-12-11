@@ -115,6 +115,8 @@ export type ResultView =
       /** 報告を持つ実行の ID。 */
       readonly runId: string;
       readonly report: ReviewReport;
+      /** GitHub への投稿の状態と、読んだ場所の確かめ。 */
+      readonly reviewPost: Run["reviewPost"];
     }
   | { readonly kind: "unreadable" }
   | { readonly kind: "empty" };
@@ -140,6 +142,7 @@ export function resultViewOf(
     | "reportUnreadable"
     | "reviewReport"
     | "reviewReportUnreadable"
+    | "reviewPost"
   >[],
 ): ResultView {
   const latest = runs[0];
@@ -148,7 +151,12 @@ export function resultViewOf(
     return { kind: "report", runId: latest.id, report: latest.report };
   }
   if (latest.reviewReport !== null) {
-    return { kind: "review", runId: latest.id, report: latest.reviewReport };
+    return {
+      kind: "review",
+      runId: latest.id,
+      report: latest.reviewReport,
+      reviewPost: latest.reviewPost,
+    };
   }
   return latest.reportUnreadable || latest.reviewReportUnreadable
     ? { kind: "unreadable" }

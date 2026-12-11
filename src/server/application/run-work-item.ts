@@ -102,7 +102,7 @@ const NOT_RUNNING_DETAIL = "the work item is not running";
  *
  * 段階を順に実行に書く。準備、拡張、実装、検証と直し、PR の本文、push と PR の順に進める。
  * 調査の項目は、検証と PR を通らず、結果の文を残して確認待ちで終わる(`run-work-item-investigation.ts`)。
- * レビューの項目も、検証と PR を通らず、結果の文を残して確認待ちで終わる(`run-work-item-review.ts`)。PR の先頭のコミットを取り出して読み、GitHub には何も書かない。
+ * レビューの項目も、検証と PR を通らず、結果の文を残して確認待ちで終わる(`run-work-item-review.ts`)。PR の先頭のコミットを取り出して読む。GitHub への投稿は、この実行の後に、別の見張りが行う(`post-pull-request-reviews.ts`)。
  * 初期設定の項目も同じ順に進む。違うのは次の3つである(`run-work-item-setup.ts`)。
  * - 設定のファイルを読まず、`setup` を流さずに、準備を終える
  * - 実装の頼みと PR の本文の頼みが、初期設定のものになる
@@ -663,6 +663,11 @@ async function openSession(
         flow.lastMessage.current = resultText;
       },
       projectNames,
+      // 確かめるのは、読むだけの起動(レビューの実行)だけ。記録の行がない実行では、何も書かない。
+      reads: {
+        begin: () => deps.reviews.beginReads(run.id),
+        end: (audit) => deps.reviews.endReads(run.id, audit),
+      },
     }),
   };
 }

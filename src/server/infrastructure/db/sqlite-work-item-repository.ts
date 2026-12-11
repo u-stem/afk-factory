@@ -43,6 +43,8 @@ import {
   githubPullRequests,
   inputRequests,
   products,
+  pullRequestReviewComments,
+  pullRequestReviewPosts,
   pullRequestReviews,
   runCleanups,
   runs,
@@ -471,6 +473,29 @@ export function createSqliteWorkItemRepository(
                   .where(inArray(runs.workItemId, expiredIds)),
               ),
             )
+            .run();
+          // レビューの投稿の記録と、行のコメントの記録は、レビューの実行ごとの記録を指すので、それより先に消す。コメントの記録は、投稿の記録を指すので、投稿の記録より先に消す。
+          const purgedReviews = tx
+            .select({ id: pullRequestReviews.id })
+            .from(pullRequestReviews)
+            .where(
+              inArray(
+                pullRequestReviews.runId,
+                tx
+                  .select({ id: runs.id })
+                  .from(runs)
+                  .where(inArray(runs.workItemId, expiredIds)),
+              ),
+            );
+          const purgedPosts = tx
+            .select({ id: pullRequestReviewPosts.id })
+            .from(pullRequestReviewPosts)
+            .where(inArray(pullRequestReviewPosts.reviewId, purgedReviews));
+          tx.delete(pullRequestReviewComments)
+            .where(inArray(pullRequestReviewComments.postId, purgedPosts))
+            .run();
+          tx.delete(pullRequestReviewPosts)
+            .where(inArray(pullRequestReviewPosts.reviewId, purgedReviews))
             .run();
           // レビューの実行ごとの記録は、実行を指すので、実行より先に消す。
           tx.delete(pullRequestReviews)

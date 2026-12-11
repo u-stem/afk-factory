@@ -2,13 +2,19 @@ import { describe, expect, test } from "bun:test";
 
 import { createListRuns } from "@/server/application/list-runs";
 import type { RecordedPost } from "@/server/application/ports/reply-post-store";
+import type { ReviewPostView } from "@/server/application/ports/review-post-store";
 import type { Run } from "@/server/application/ports/run-repository";
 import type {
   ChangeRequest,
   NoCommitEnding,
 } from "@/server/domain/change-request";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
 import type { ReplyPost } from "@/server/domain/github-reply";
 import type { InputRequest } from "@/server/domain/input-request";
+import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
@@ -126,6 +132,8 @@ function listRuns(
   endings: ReadonlyMap<string, NoCommitEnding> = new Map(),
   recorded: readonly RecordedPost[] = [],
   stops: readonly InputRequest[] = [],
+  reviewViews: ReadonlyMap<string, ReviewPostView> = new Map(),
+  settings: Partial<FactorySettings> = {},
 ) {
   return createListRuns({
     runs: {
@@ -135,8 +143,11 @@ function listRuns(
     },
     changeRequests: { listStartedByWorkItem: () => requests },
     posts: { listByWorkItem: () => recorded },
+    reviewPosts: { listByWorkItem: () => reviewViews },
+    settings: { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...settings }) },
     inputRequests: { listByWorkItem: () => stops },
     workItems: { findById: (id) => (id === "item-1" ? ITEM : undefined) },
+    clock: { now: () => NOW },
   });
 }
 
@@ -150,6 +161,7 @@ describe("createListRuns", () => {
         changeRequest: null,
         inputRequest: null,
         continuesInputRequest: null,
+        reviewPost: null,
       },
     ]);
   });
@@ -163,8 +175,11 @@ describe("createListRuns", () => {
       },
       changeRequests: { listStartedByWorkItem: () => [] },
       posts: { listByWorkItem: () => [] },
+      reviewPosts: { listByWorkItem: () => new Map() },
+      settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      clock: { now: () => NOW },
     });
 
     expect(list("item-1")).toEqual([]);
@@ -339,5 +354,104 @@ describe("createListRuns", () => {
         [STOP],
       )("item-1")?.map((run) => run.continuesInputRequest),
     ).toEqual([null]);
+  });
+
+  describe("the posting of a review", () => {
+    const VIEW: ReviewPostView = {
+      post: null,
+      mode: "read_only",
+      reads: {
+        started: 1,
+        audited: 1,
+        reads: 3,
+        matched: 3,
+        outside: 0,
+        unconfirmed: 0,
+        unknown: 0,
+      },
+    };
+    const reviewPostOf = (settings: Partial<FactorySettings>) =>
+      listRuns(
+        [],
+        [],
+        new Map(),
+        [],
+        [],
+        new Map([["run-1", VIEW]]),
+        settings,
+      )("item-1")?.map((run) => run.reviewPost);
+
+    test("adds the state of the posting and the reads to the run of a review", () => {
+      expect(
+        reviewPostOf({
+          pullRequestReview: true,
+          pullRequestReviewPosting: true,
+        }),
+      ).toEqual([{ ...VIEW, enabled: true, draftUnwatched: false }]);
+    });
+
+    test("says that the posting is off when only the review is on", () => {
+      expect(
+        reviewPostOf({
+          pullRequestReview: true,
+          pullRequestReviewPosting: false,
+        })?.[0]?.enabled,
+      ).toBe(false);
+    });
+
+    test("says that the posting is off when the review is off", () => {
+      expect(
+        reviewPostOf({
+          pullRequestReview: false,
+          pullRequestReviewPosting: true,
+        })?.[0]?.enabled,
+      ).toBe(false);
+    });
+
+    describe("a draft that was written long ago", () => {
+      const draftAt = (updatedAt: Date) =>
+        listRuns(
+          [],
+          [],
+          new Map(),
+          [],
+          [],
+          new Map([
+            [
+              "run-1",
+              {
+                ...VIEW,
+                post: {
+                  state: "posted_draft" as const,
+                  reason: null,
+                  attempts: 1,
+                  url: null,
+                  draft: true,
+                  status: null,
+                  updatedAt,
+                },
+              },
+            ],
+          ]),
+        )("item-1")?.[0]?.reviewPost?.draftUnwatched;
+
+      test("is not watched any more after the watch", () => {
+        expect(
+          draftAt(new Date(NOW.getTime() - REVIEW_DRAFT_WATCH_MS - 1)),
+        ).toBe(true);
+      });
+
+      test("is still watched within the watch", () => {
+        expect(
+          draftAt(new Date(NOW.getTime() - REVIEW_DRAFT_WATCH_MS + 1000)),
+        ).toBe(false);
+      });
+    });
+
+    test("gives nothing to a run that is not a review", () => {
+      expect(listRuns()("item-1")?.map((run) => run.reviewPost)).toEqual([
+        null,
+      ]);
+    });
   });
 });

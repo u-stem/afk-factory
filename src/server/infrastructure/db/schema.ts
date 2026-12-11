@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label`、`pull_request_reviews.stop_reason`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label`、`pull_request_reviews.stop_reason`、`pull_request_review_posts` の理由と GitHub の列と `status_state`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -603,6 +603,19 @@ export const pullRequestReviews = sqliteTable(
     executed: integer("executed", { mode: "boolean" }).notNull().default(false),
     // コードを動かすつもりだったが、動かさなかった理由。動かさなかったことがなければ NULL。報告に書く事実を、一時停止の後も読み直すために持つ。
     stopReason: text("stop_reason"),
+    // 読むだけの起動が、作業のフォルダの外を読んでいないかの確かめの合計(`ReviewReads`)。
+    // 起動を始めた数と、確かめを受けた数と、読む道具を呼んだ数と、道具の結果を受けた数と、外を読んだ数と、確かめられなかった数と、知らない形の数。読んだ後の確かめで、読むことを防ぐものではない。
+    // 既定値 0 を DB に持たせるのは、行を準備が足し、起動のたびに数を足すため。
+    readsStarted: integer("reads_started").notNull().default(0),
+    readsAudited: integer("reads_audited").notNull().default(0),
+    readsTotal: integer("reads_total").notNull().default(0),
+    readsMatched: integer("reads_matched").notNull().default(0),
+    readsOutside: integer("reads_outside").notNull().default(0),
+    readsUnconfirmed: integer("reads_unconfirmed").notNull().default(0),
+    readsUnknown: integer("reads_unknown").notNull().default(0),
+    // 準備のときに読んだ、レビューの書き方の設定(`ReviewDraft`)。投稿のときの設定と比べて、厳しい方に合わせるために持つ。
+    // 値は domain が決め、CHECK を付けない。既定値を DB に持たせるのは、`factory_settings.review_draft` と同じ理由。
+    draftPolicy: text("draft_policy").notNull().default("others"),
     // 足した時刻。UTC のミリ秒。DB の既定値は付けない。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -612,6 +625,73 @@ export const pullRequestReviews = sqliteTable(
     index("pull_request_reviews_github_node_id_idx").on(table.githubNodeId),
   ],
 );
+
+// レビュー1件の、GitHub への投稿の記録。レビューの実行ごとに1行まで。
+// 行を足すのは、GitHub を呼ぶ前である。呼んだ結果は、同じ行に書く。結果を書く前に止まった行は、結果が分からないものとして、後で GitHub を読んで確かめる。
+// 呼ばずに待つことと、止めることと、投稿しないことも、同じ行に書く。
+// 実行を完全に消すときは、先に `pull_request_review_comments`、この表、`pull_request_reviews` の順に行を消す(docs/development/database.md の「削除」)。
+export const pullRequestReviewPosts = sqliteTable(
+  "pull_request_review_posts",
+  {
+    id: text("id").primaryKey(),
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    reviewId: text("review_id")
+      .notNull()
+      .references(() => pullRequestReviews.id),
+    // 投稿の状態。値は domain が決め(`ReviewPostState`)、CHECK を付けない。
+    state: text("state").notNull(),
+    // 止めた理由、本文を外した理由、投稿しなかった理由、失敗の種類。値は domain が決め(`ReviewPostReason`)、CHECK を付けない。NULL なら理由がない。
+    reason: text("reason"),
+    // GitHub を呼んだ回数。呼ばずに待った回と、回数の上限に当たった回は、数えない。
+    attempts: integer("attempts").notNull(),
+    // 未送信のレビューとして書いたか。
+    draft: integer("draft", { mode: "boolean" }).notNull(),
+    // 書いたレビューの整数の ID。書いていなければ NULL。
+    githubReviewId: integer("github_review_id"),
+    // 書いたレビューの ID(GraphQL のノードの ID)。書いていなければ NULL。
+    githubNodeId: text("github_node_id"),
+    // 書いたレビューの URL。GitHub が返した、同じリポジトリの PR の URL だけを持つ。それ以外は NULL。
+    reviewUrl: text("review_url"),
+    // コミットステータスの結果。値は domain が決め(`ReviewStatusState`)、CHECK を付けない。付けなかったら NULL。
+    statusState: text("status_state"),
+    // 書いたレビューの行のコメントの ID を、読み戻して `pull_request_review_comments` に書き終えたか。
+    commentsRead: integer("comments_read", { mode: "boolean" }).notNull(),
+    // 状態を最後に書いた時刻。UTC のミリ秒。DB の既定値は付けない。
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // レビューごとに1行まで。
+    uniqueIndex("pull_request_review_posts_review_id_unique").on(
+      table.reviewId,
+    ),
+  ],
+);
+
+// ファクトリーが書いたレビューの、行のコメントの記録。コメントの ID(GraphQL のノードの ID)ごとに1行。
+// 修正依頼の受け取りが、この PR の、ファクトリー自身のコメントと、その下の返信を、依頼にしないために読む。
+// 実行を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const pullRequestReviewComments = sqliteTable(
+  "pull_request_review_comments",
+  {
+    githubNodeId: text("github_node_id").primaryKey(),
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    postId: text("post_id")
+      .notNull()
+      .references(() => pullRequestReviewPosts.id),
+  },
+  (table) => [
+    // 外部キーの子の列に索引を置く。実行を完全に消すときの、外部キーの確かめと行の削除が、表を総なめにしないため。
+    index("pull_request_review_comments_post_id_idx").on(table.postId),
+  ],
+);
+
+// レビューの投稿が、入っている間の、入れた時刻。`id` が常に 1 の 1 行だけを持つ。
+// この時刻より前に終わったレビューは、投稿しない。投稿が切れたことを見つけると、行を消す。次に入れたときの時刻が、新しく入る。
+export const reviewPosting = sqliteTable("review_posting", {
+  id: integer("id").primaryKey(),
+  // UTC のミリ秒。DB の既定値は付けない。
+  enabledAt: integer("enabled_at", { mode: "timestamp_ms" }).notNull(),
+});
 
 // 断った理由のうち、Issue に知らせ終えた理由。Issue と理由の組ごとに1行で、同じ理由は、1つの Issue に1回までしか知らせない。
 // 書けたときと、書けたか分からないまま試し直さないと決めたとき、古くなって書かないと決めたときに、行を足す。
@@ -704,6 +784,16 @@ export const factorySettings = sqliteTable("factory_settings", {
   pullRequestReview: integer("pull_request_review", { mode: "boolean" })
     .notNull()
     .default(false),
+  // 既定値を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  pullRequestReviewPosting: integer("pull_request_review_posting", {
+    mode: "boolean",
+  })
+    .notNull()
+    .default(false),
+  // 値は domain が決め(`ReviewMention`)、CHECK を付けない。
+  reviewMention: text("review_mention").notNull().default("self"),
+  // 値は domain が決め(`ReviewDraft`)、CHECK を付けない。
+  reviewDraft: text("review_draft").notNull().default("others"),
   timeLimitMinutes: integer("time_limit_minutes").notNull(),
   budgetUsd: real("budget_usd").notNull(),
   usageThresholdPercent: integer("usage_threshold_percent").notNull(),

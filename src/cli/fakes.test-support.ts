@@ -305,6 +305,8 @@ export function run(overrides: Partial<Run> = {}): Run {
     reportUnreadable: false,
     reviewReport: null,
     reviewReportUnreadable: false,
+    reviewPost: null,
+    reviewPostState: null,
     changeRequest: null,
     ...overrides,
   };
@@ -328,6 +330,9 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
       keepAwake: true,
       issueIntake: false,
       pullRequestReview: false,
+      pullRequestReviewPosting: false,
+      reviewMention: "self",
+      reviewDraft: "others",
       timeLimitMinutes: 60,
       budgetUsd: 5,
       usageThresholdPercent: 80,

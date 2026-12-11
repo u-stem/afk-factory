@@ -21,12 +21,29 @@ import { SettingRow } from "@/client/components/setting-row";
 import { SwitchSettingRow } from "@/client/components/switch-setting-row";
 import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/client/components/ui/select";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { updateFactorySettings } from "@/client/features/factory/api/factory-api";
+import { useFactoryChoice } from "@/client/features/factory/hooks/use-factory-choice";
+import { useFactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
 import {
   type NumberSettingField,
   useSettingForm,
 } from "@/client/features/factory/hooks/use-setting-form";
+import {
+  parseReviewDraft,
+  REVIEW_DRAFT_OPTIONS,
+} from "@/client/features/factory/lib/review-draft";
+import {
+  parseReviewMention,
+  REVIEW_MENTION_OPTIONS,
+} from "@/client/features/factory/lib/review-mention";
 import { issueLabelFailureMessages } from "@/client/features/factory/lib/setting-errors";
 import { usageLines } from "@/client/features/factory/lib/usage";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
@@ -314,6 +331,122 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
   );
 }
 
+/**
+ * 「レビューの投稿」の3つの行。投稿するか、だれを呼ぶか、どのレビューを下書きで書くか。
+ *
+ * 「PR のレビュー」が切れている間は、投稿のスイッチを押せない見た目にし、理由を添える。ファクトリーは、レビューを始めない間、投稿もしない。
+ * 3つとも、押したか選んだらすぐ保存する。
+ */
+function ReviewPostingRows({
+  settings,
+  reviewOn,
+}: {
+  settings: Factory["settings"];
+  reviewOn: boolean;
+}) {
+  const posting = useFactorySwitch(
+    "pullRequestReviewPosting",
+    settings.pullRequestReviewPosting,
+    "レビューの投稿を切り替えられませんでした。もう一度お試しください。",
+  );
+  const draft = useFactoryChoice(
+    settings.reviewDraft,
+    "レビューの書き方を変えられませんでした。もう一度お試しください。",
+    (next) => ({ reviewDraft: next }),
+  );
+  const mention = useFactoryChoice(
+    settings.reviewMention,
+    "レビューの呼びかけを変えられませんでした。もう一度お試しください。",
+    (next) => ({ reviewMention: next }),
+  );
+  const mentionTitleId = useId();
+  const draftTitleId = useId();
+  const mentionDescription = REVIEW_MENTION_OPTIONS.find(
+    (option) => option.value === mention.value,
+  )?.description;
+  const draftDescription = REVIEW_DRAFT_OPTIONS.find(
+    (option) => option.value === draft.value,
+  )?.description;
+
+  return (
+    <>
+      <SwitchSettingRow
+        title="レビューの投稿"
+        description="レビューの結果を、あなたのアカウントで PR に書きます。1つのレビューにまとめます。承認と変更の依頼は、しません。"
+        checked={posting.checked}
+        onCheckedChange={(next) => void posting.setChecked(next)}
+        unavailableReason={
+          reviewOn ? undefined : "「PR のレビュー」を入れると、変えられます。"
+        }
+      />
+      <SettingRow
+        labelId={mentionTitleId}
+        title="レビューの呼びかけ"
+        description="レビューの先頭で呼ぶ人です。Bot は呼びません。"
+      >
+        <div className="min-w-0">
+          <Select
+            value={mention.value}
+            onValueChange={(next) => {
+              const choice = parseReviewMention(next);
+              if (choice !== undefined) void mention.setValue(choice);
+            }}
+          >
+            <SelectTrigger
+              aria-labelledby={mentionTitleId}
+              className="w-full sm:w-60"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {REVIEW_MENTION_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="mt-2 text-[13px] text-pretty text-muted-foreground">
+            <Phrases text={mentionDescription ?? ""} />
+          </p>
+        </div>
+      </SettingRow>
+      <SettingRow
+        labelId={draftTitleId}
+        title="レビューの書き方"
+        description="レビューを、送らない下書きで書くか、すぐ送るかです。下書きは、GitHub で読んで、あなたが送ります。"
+      >
+        <div className="min-w-0">
+          <Select
+            value={draft.value}
+            onValueChange={(next) => {
+              const choice = parseReviewDraft(next);
+              if (choice !== undefined) void draft.setValue(choice);
+            }}
+          >
+            <SelectTrigger
+              aria-labelledby={draftTitleId}
+              className="w-full sm:w-60"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {REVIEW_DRAFT_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="mt-2 text-[13px] text-pretty text-muted-foreground">
+            <Phrases text={draftDescription ?? ""} />
+          </p>
+        </div>
+      </SettingRow>
+    </>
+  );
+}
+
 function AgentSettingRows({
   factory,
   keepAwake,
@@ -370,12 +503,16 @@ function AgentSettingRows({
         prefix={settings.issueLabelPrefix}
         suffix={factory.issueLabelSuffix}
       />
-      {/* 「PR のレビュー」は、結果がファクトリーの中だけに残ることを、説明で先に伝える。 */}
+      {/* 「PR のレビュー」は、結果をファクトリーの画面で読めることを、説明で伝える。GitHub に書くかは、次の「レビューの投稿」が決める。 */}
       <SwitchSettingRow
         title="PR のレビュー"
-        description="ラベルを付けた PR を読んで、レビューします。結果はファクトリーの中だけに残り、GitHub には書きません。"
+        description="ラベルを付けた PR を読んで、レビューします。結果は、ファクトリーの画面で読めます。"
         checked={pullRequestReview.checked}
         onCheckedChange={(next) => void pullRequestReview.setChecked(next)}
+      />
+      <ReviewPostingRows
+        settings={settings}
+        reviewOn={pullRequestReview.checked}
       />
       <SwitchSettingRow
         title="スリープの防止"
@@ -421,9 +558,9 @@ function AgentSettingsLoadFailed() {
 }
 
 /**
- * 設定の画面の「エージェント」のページの本文。1回の実行の上限、着手を控える使用率、PR の確認待ちの上限、Issue からの追加、Issue と PR のラベル、PR のレビュー、スリープの防止、claude のログインの行を置く。
+ * 設定の画面の「エージェント」のページの本文。1回の実行の上限、着手を控える使用率、PR の確認待ちの上限、Issue からの追加、Issue と PR のラベル、PR のレビュー、レビューの投稿、レビューの呼びかけ、レビューの書き方、スリープの防止、claude のログインの行を置く。
  *
- * 数の欄と Issue のラベルの欄は、行ごとに「保存」で保存する(`useSettingForm`、`useSavedTextField`)。スイッチ(Issue からの追加、PR のレビュー、スリープの防止)は、押したらすぐ保存する(`useFactorySwitch`)。
+ * 数の欄と Issue のラベルの欄は、行ごとに「保存」で保存する(`useSettingForm`、`useSavedTextField`)。スイッチ(Issue からの追加、PR のレビュー、レビューの投稿、スリープの防止)と、レビューの呼びかけと書き方の選択は、押したか選んだらすぐ保存する(`useFactorySwitch`、`useFactoryChoice`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
  * `keepAwake` は、「スリープの防止」の入切。`issueIntake` は、「Issue からの追加」の入切。`pullRequestReview` は、「PR のレビュー」の入切。いずれもアプリの枠が持ち、コマンドパレットと共有する。

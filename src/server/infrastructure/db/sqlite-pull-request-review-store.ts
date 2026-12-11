@@ -1,6 +1,7 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import type { PullRequestReviewStore } from "@/server/application/ports/pull-request-review-store";
+import { isReviewDraft } from "@/server/domain/factory-settings";
 import type {
   ReviewMode,
   ReviewTrigger,
@@ -40,6 +41,7 @@ export function createSqlitePullRequestReviewStore(
         configSha: review.configSha,
         mode: review.mode,
         trigger: review.trigger,
+        draftPolicy: review.draftPolicy,
         executed: false,
         stopReason: null,
         createdAt: review.createdAt,
@@ -64,6 +66,9 @@ export function createSqlitePullRequestReviewStore(
       // 方式ときっかけは DB では検査しない文字列なので、読み戻すときに確かめる。
       if (!isReviewMode(row.mode)) return invalid(row.id, "mode");
       if (row.trigger !== LABEL_TRIGGER) return invalid(row.id, "trigger");
+      if (!isReviewDraft(row.draftPolicy)) {
+        return invalid(row.id, "draft_policy");
+      }
       return {
         id: row.id,
         pullRequestId: row.githubNodeId,
@@ -73,7 +78,17 @@ export function createSqlitePullRequestReviewStore(
         configSha: row.configSha,
         mode: row.mode,
         trigger: row.trigger,
+        draftPolicy: row.draftPolicy,
         createdAt: row.createdAt,
+        reads: {
+          started: row.readsStarted,
+          audited: row.readsAudited,
+          reads: row.readsTotal,
+          matched: row.readsMatched,
+          outside: row.readsOutside,
+          unconfirmed: row.readsUnconfirmed,
+          unknown: row.readsUnknown,
+        },
         executed: row.executed,
         stopReason: row.stopReason,
       };
@@ -84,6 +99,28 @@ export function createSqlitePullRequestReviewStore(
         .set({
           executed: execution.executed,
           stopReason: execution.stopReason,
+        })
+        .where(eq(pullRequestReviews.runId, runId))
+        .run();
+    },
+
+    beginReads(runId) {
+      db.update(pullRequestReviews)
+        .set({ readsStarted: sql`${pullRequestReviews.readsStarted} + 1` })
+        .where(eq(pullRequestReviews.runId, runId))
+        .run();
+    },
+
+    endReads(runId, audit) {
+      if (audit === undefined) return;
+      db.update(pullRequestReviews)
+        .set({
+          readsAudited: sql`${pullRequestReviews.readsAudited} + 1`,
+          readsTotal: sql`${pullRequestReviews.readsTotal} + ${audit.reads}`,
+          readsMatched: sql`${pullRequestReviews.readsMatched} + ${audit.matched}`,
+          readsOutside: sql`${pullRequestReviews.readsOutside} + ${audit.outside}`,
+          readsUnconfirmed: sql`${pullRequestReviews.readsUnconfirmed} + ${audit.unconfirmed}`,
+          readsUnknown: sql`${pullRequestReviews.readsUnknown} + ${audit.unknown}`,
         })
         .where(eq(pullRequestReviews.runId, runId))
         .run();

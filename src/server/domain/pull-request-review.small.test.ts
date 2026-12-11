@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   consentedHead,
   judgeReviewMode,
+  readsVerdict,
   REVIEW_CONSENT_WINDOW_MS,
   REVIEW_REPORT_LIMITS,
   type ReviewFinding,
@@ -316,5 +317,59 @@ describe("toReviewTriage", () => {
 
     expect(triage.reason).toStartWith("a b ");
     expect(Array.from(triage.reason)).toHaveLength(LIMITS.stopReason);
+  });
+});
+
+describe("readsVerdict", () => {
+  const clean = {
+    started: 1,
+    audited: 1,
+    reads: 4,
+    matched: 4,
+    outside: 0,
+    unconfirmed: 0,
+    unknown: 0,
+  };
+
+  test("says confined for a run that read only inside", () => {
+    expect(readsVerdict(clean)).toBe("confined");
+  });
+
+  test("says outside when a call read outside", () => {
+    expect(readsVerdict({ ...clean, outside: 1 })).toBe("outside");
+  });
+
+  test("says outside even when nothing was matched", () => {
+    expect(readsVerdict({ ...clean, matched: 0, outside: 1 })).toBe("outside");
+  });
+
+  test("says unknown form when a line or a tool was not known", () => {
+    expect(readsVerdict({ ...clean, unknown: 1 })).toBe("unknown_form");
+  });
+
+  test("says outside before unknown form", () => {
+    expect(readsVerdict({ ...clean, outside: 1, unknown: 1 })).toBe("outside");
+  });
+
+  test("says unconfirmed when a call and a result could not be matched", () => {
+    expect(readsVerdict({ ...clean, unconfirmed: 1 })).toBe("unconfirmed");
+  });
+
+  test("says unconfirmed when a launch did not report its audit", () => {
+    expect(readsVerdict({ ...clean, audited: 0 })).toBe("unconfirmed");
+  });
+
+  test("says unconfirmed for a run that never launched the agent", () => {
+    expect(readsVerdict({ ...clean, started: 0, audited: 0 })).toBe(
+      "unconfirmed",
+    );
+  });
+
+  test("says unconfirmed for a run that matched no call at all", () => {
+    expect(readsVerdict({ ...clean, matched: 0 })).toBe("unconfirmed");
+  });
+
+  test("says confined for a run that read no file but matched calls", () => {
+    expect(readsVerdict({ ...clean, reads: 0 })).toBe("confined");
   });
 });

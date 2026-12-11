@@ -11,6 +11,7 @@ import type {
 } from "@/server/application/ports/comment-intake-store";
 import type { GithubComments } from "@/server/application/ports/github-comments";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
+import type { ReviewPostStore } from "@/server/application/ports/review-post-store";
 import type {
   InReviewRun,
   RunRepository,
@@ -46,7 +47,7 @@ export type ReceiveGithubComments = () => Promise<void>;
  * 1. 画面と CLI からの依頼を挟まずに、修正の実行が上限まで続いていれば、GitHub に問い合わせず、止める
  * 2. PR の印とコメントの印を読む。本文は読まない。読めない、回数の上限に当たった、のどちらかなら、この回は見送る
  * 3. PR が開いていて、ログインしているユーザーが作り、先頭がファクトリーが最後に push したコミットで、読み切れているときだけ進む。先頭が違うか、読み切れていなければ、その印を付けて止める(画面が理由を出す)
- * 4. 印だけで受け取ってよいコメントを選ぶ。記録にあるものは除く。解決済みのスレッドと、ほかの人も書いたスレッドのコメントは、見送ったと記録する
+ * 4. 印だけで受け取ってよいコメントを選ぶ。記録にあるものは除く。ファクトリーが書いたレビューの指摘の下の返信と、解決済みのスレッドと、ほかの人も書いたスレッドのコメントは、見送ったと記録する
  * 5. 候補のうち一番新しい更新から、静かな時間が過ぎていなければ、この回は待つ
  * 6. 古い順に、並んでいる依頼の空きの数まで、本文と位置を読む。その間に編集されたコメントと、消えたコメントは、この回は飛ばす。
  *    本文が返らなかったコメントは、数だけをログに残す(本文は書かない)。
@@ -75,6 +76,8 @@ export function createReceiveGithubComments(deps: {
     "findQueued" | "listMarksByPullRequest" | "findByRunId"
   >;
   readonly store: CommentIntakeStore;
+  /** この PR に、ファクトリーが書いたレビューと行のコメントの ID。それらと、その下の返信を、依頼にしないために読む。 */
+  readonly reviewPosts: Pick<ReviewPostStore, "factoryNodeIds">;
   readonly comments: Pick<GithubComments, "readPullRequest" | "readContents">;
   readonly holds: CommentIntakeHolds;
   /** 回数の上限に当たったときに、問い合わせを控える時刻の置き場。項目の詳細が、受け取りを再開する時刻を出すのに読む。 */
@@ -145,10 +148,19 @@ export function createReceiveGithubComments(deps: {
     if (hold !== null || !judged.ok) return "done";
 
     // 印だけで決める。ほかの人のコメントは、ここで外れ、本文を読まない。
+    // ファクトリーが書いたレビューと、その指摘の下の返信は、修正の依頼にしない。
+    const factoryNodeIds = deps.reviewPosts.factoryNodeIds(
+      pullRequest.pullRequest.id,
+    );
     const relevant = pullRequest.comments
       .map((meta) => ({
         meta,
-        verdict: judgeComment(meta, pullRequest.viewerId, enabledAt).verdict,
+        verdict: judgeComment(
+          meta,
+          pullRequest.viewerId,
+          enabledAt,
+          factoryNodeIds,
+        ).verdict,
       }))
       .filter(({ verdict }) => verdict !== "ignored");
     const seen = deps.store.findSeen(relevant.map(({ meta }) => meta.id));

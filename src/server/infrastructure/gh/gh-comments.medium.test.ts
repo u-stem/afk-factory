@@ -277,6 +277,48 @@ describe("readPullRequest", () => {
     });
   });
 
+  test("reads the first comment of a thread as the root of the thread on each comment", async () => {
+    const gh = fakeGh([
+      {
+        json: metaAnswer({
+          reviewThreads: connection([
+            thread("PRRT_1", [
+              commentNode("PRRC_1", { state: "SUBMITTED" }),
+              commentNode("PRRC_2", { state: "SUBMITTED" }),
+            ]),
+          ]),
+        }),
+      },
+    ]);
+
+    const answer = await readMeta(gh);
+
+    expect(
+      answer.ok && answer.value?.comments.map((c) => c.thread?.rootId),
+    ).toEqual(["PRRC_1", "PRRC_1"]);
+  });
+
+  test("reads no root for a thread whose first comment could not be read", async () => {
+    const gh = fakeGh([
+      {
+        json: metaAnswer({
+          reviewThreads: connection([
+            thread("PRRT_1", [
+              null,
+              commentNode("PRRC_2", { state: "SUBMITTED" }),
+            ]),
+          ]),
+        }),
+      },
+    ]);
+
+    const answer = await readMeta(gh);
+
+    expect(
+      answer.ok && answer.value?.comments.map((c) => c.thread?.rootId),
+    ).toEqual([null]);
+  });
+
   test("reads the authors of every comment of a thread on each of its comments", async () => {
     const gh = fakeGh([
       {

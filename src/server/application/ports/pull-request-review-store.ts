@@ -1,5 +1,8 @@
+import type { ReadAudit } from "@/server/application/ports/agent-runner";
+import type { ReviewDraft } from "@/server/domain/factory-settings";
 import type {
   ReviewMode,
+  ReviewReads,
   ReviewTrigger,
 } from "@/server/domain/pull-request-review";
 
@@ -25,6 +28,10 @@ export type PullRequestReviewRecord = ReviewExecution & {
   readonly configSha: string;
   readonly mode: ReviewMode;
   readonly trigger: ReviewTrigger;
+  /** 準備のときに読んだ、レビューの書き方の設定。投稿のときの設定と比べて、厳しい方に合わせる。 */
+  readonly draftPolicy: ReviewDraft;
+  /** 読むだけの起動が、作業のフォルダの中だけを読んだかの確かめ。レビューの結果を GitHub に書く前の関所が読む。 */
+  readonly reads: ReviewReads;
   readonly createdAt: Date;
 };
 
@@ -38,10 +45,13 @@ export interface PullRequestReviewStore {
    * 実行の記録を書く。コードは、まだ動かしていないことにする。
    *
    * 同じ実行の記録があれば、新しい値に書き換える。準備の途中で止まった実行が、準備からやり直すときに、PR の先頭が進んでいることがあるため。
+   * 読んだ場所の確かめ(`reads`)は、書き換えない。準備からやり直す実行は、まだ読んでいない。
    *
    * @param review 書く記録。
    */
-  record(review: Omit<PullRequestReviewRecord, keyof ReviewExecution>): void;
+  record(
+    review: Omit<PullRequestReviewRecord, keyof ReviewExecution | "reads">,
+  ): void;
 
   /**
    * 実行の記録を返す。
@@ -62,4 +72,23 @@ export interface PullRequestReviewStore {
    * @param execution 書く事実。
    */
   settle(runId: string, execution: ReviewExecution): void;
+
+  /**
+   * 読むだけの起動を始めたことを、実行の記録に書く。
+   *
+   * 起動の確かめ(`endReads`)が届く前に、サーバーが止まっても、始めたことが残る。残った実行は、作業のフォルダの中だけを読んだとは言えない。
+   *
+   * @param runId 実行の ID。
+   */
+  beginReads(runId: string): void;
+
+  /**
+   * 読むだけの起動の確かめを、実行の記録に足す。
+   *
+   * 確かめがない(読んだ場所を数えられなかった)起動は、何も足さない。始めた数と合わないままになり、確かめられなかったものとして扱う。
+   *
+   * @param runId 実行の ID。
+   * @param audit 起動が返した、読んだ場所の確かめ。
+   */
+  endReads(runId: string, audit: ReadAudit | undefined): void;
 }

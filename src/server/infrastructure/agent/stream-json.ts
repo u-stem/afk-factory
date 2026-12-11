@@ -199,3 +199,129 @@ function resultDetail(event: ResultStreamEvent): string {
   if (event.result !== "") return event.result;
   return `claude ended with ${event.subtype}`;
 }
+
+/** エージェントが呼んだ道具1回。`id` は、結果(`tool_result`)と結ぶ印。入力の中身は検証していない。 */
+export type ToolUse = {
+  readonly id: string;
+  readonly name: string;
+  readonly input: unknown;
+};
+
+/**
+ * 1行から読んだ、道具の動き。
+ *
+ * - `uses`: `assistant` の行の `tool_use`
+ * - `resultIds`: `user` の行の `tool_result` が指す、`tool_use` の印
+ * - `unreadable`: 動きがあったかもしれないのに、読めなかったこと。呼ぶ側が、確かめられなかったものとして扱う
+ * - `unknownTypes`: 知らない種類の行と項目の、種類の名前。診断のために、名前だけを返す(中身は返さない)
+ */
+export type ToolActivity = {
+  readonly uses: readonly ToolUse[];
+  readonly resultIds: readonly string[];
+  readonly unreadable: boolean;
+  readonly unknownTypes: readonly string[];
+};
+
+// 種類の名前として、ログに出してよい形。出力は、エージェントが書くので、改行や長い文字列は、名前として出さない。
+const TYPE_NAME = /^[A-Za-z0-9_.-]{1,40}$/;
+
+function typeName(type: string): string {
+  return TYPE_NAME.test(type) ? type : "(unprintable)";
+}
+
+// 道具の動きを持たないと分かっている行の種類。ほかの種類の行は、動きを持つかもしれないので、読めない行として扱う。
+const QUIET_LINE_TYPES: ReadonlySet<string> = new Set([
+  "system",
+  "result",
+  "rate_limit_event",
+]);
+
+// 道具の動きを持たないと分かっている、メッセージの項目の種類。
+const QUIET_ITEM_TYPES: ReadonlySet<string> = new Set([
+  "text",
+  "thinking",
+  "redacted_thinking",
+]);
+
+const lineTypeSchema = z.object({ type: z.string() });
+
+const messageSchema = z.object({
+  message: z.object({ content: z.union([z.string(), z.array(z.unknown())]) }),
+});
+
+const itemTypeSchema = z.object({ type: z.string() });
+
+const toolUseSchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  input: z.unknown(),
+});
+
+const toolResultSchema = z.object({ tool_use_id: z.string().min(1) });
+
+/**
+ * stream-json の1行から、エージェントが呼んだ道具と、その結果を読む。
+ *
+ * `assistant` の行の `message.content` にある `tool_use`(`id`、`name`、`input`)と、
+ * `user` の行の `message.content` にある `tool_result`(`tool_use_id`)を返す。
+ * `system`(`init` と `permission_denied` を含む)、`result`、`rate_limit_event` の行と、空の行は、動きを持たない。
+ * 次のものは、`unreadable` にする。動きを見落としたかもしれないためで、呼ぶ側が、確かめられなかったものとして扱う。
+ * - JSON として読めない行
+ * - 知らない種類の行
+ * - `assistant` と `user` なのに、形が読めない行
+ * - 知らない種類の項目と、形が読めない項目
+ * - `assistant` にある `tool_result`、`user` にある `tool_use`
+ *
+ * @param line 改行を除いた1行。
+ * @returns 読めた動きと、見落としたかもしれないか。
+ */
+export function parseToolActivity(line: string): ToolActivity {
+  const none: ToolActivity = {
+    uses: [],
+    resultIds: [],
+    unreadable: false,
+    unknownTypes: [],
+  };
+  if (line.trim() === "") return none;
+  let json: unknown;
+  try {
+    json = JSON.parse(line);
+  } catch {
+    return { ...none, unreadable: true };
+  }
+  const typed = lineTypeSchema.safeParse(json);
+  if (!typed.success) return { ...none, unreadable: true };
+  const lineType = typed.data.type;
+  if (QUIET_LINE_TYPES.has(lineType)) return none;
+  if (lineType !== "assistant" && lineType !== "user") {
+    return { ...none, unreadable: true, unknownTypes: [typeName(lineType)] };
+  }
+  const message = messageSchema.safeParse(json);
+  if (!message.success) return { ...none, unreadable: true };
+  const { content } = message.data.message;
+  const uses: ToolUse[] = [];
+  const resultIds: string[] = [];
+  const unknownTypes: string[] = [];
+  let unreadable = false;
+  for (const item of typeof content === "string" ? [] : content) {
+    const kind = itemTypeSchema.safeParse(item);
+    if (!kind.success) {
+      unreadable = true;
+      continue;
+    }
+    if (QUIET_ITEM_TYPES.has(kind.data.type)) continue;
+    if (kind.data.type === "tool_use" && lineType === "assistant") {
+      const use = toolUseSchema.safeParse(item);
+      if (use.success) uses.push(use.data);
+      else unreadable = true;
+    } else if (kind.data.type === "tool_result" && lineType === "user") {
+      const result = toolResultSchema.safeParse(item);
+      if (result.success) resultIds.push(result.data.tool_use_id);
+      else unreadable = true;
+    } else {
+      unreadable = true;
+      unknownTypes.push(typeName(kind.data.type));
+    }
+  }
+  return { uses, resultIds, unreadable, unknownTypes };
+}

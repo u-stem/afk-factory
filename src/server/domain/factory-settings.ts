@@ -4,6 +4,33 @@ import {
 } from "@/server/domain/issue-label";
 import type { FieldError, Result } from "@/server/domain/validation";
 
+/** `ReviewMention` の値の一覧。画面の選択肢の並びでもある。 */
+const REVIEW_MENTIONS = ["self", "author", "both", "none"] as const;
+
+/** `ReviewDraft` の値の一覧。画面の選択肢の並びでもある。厳しい方から並べる。 */
+export const REVIEW_DRAFTS = ["all", "others", "none"] as const;
+
+/**
+ * レビューを書くときに、だれを呼ぶか。
+ *
+ * - `self`: ログインしているユーザー本人
+ * - `author`: PR を書いた人。Bot は呼ばない
+ * - `both`: 本人と、PR を書いた人
+ * - `none`: だれも呼ばない
+ *
+ * 自分が書いた PR では、`author` と `both` は、自分だけを呼ぶ。`none` は、だれも呼ばないままである。
+ */
+export type ReviewMention = (typeof REVIEW_MENTIONS)[number];
+
+/**
+ * レビューを、送らない下書きで書くか、すぐ送るか。
+ *
+ * - `all`: すべてのレビューを下書きで書く。自分の PR も含む。全部の文を、GitHub で読んでから送りたい人向け
+ * - `others`: ほかの人が書いた PR と、フォークから出されたすべての PR は、下書きで書く。自分が書いた同じリポジトリの PR は、すぐ送る
+ * - `none`: すべてすぐ送る。ほかの人の PR にも、読まれる前に、レビューが載る
+ */
+export type ReviewDraft = (typeof REVIEW_DRAFTS)[number];
+
 /** ファクトリー全体の設定。画面から変えられる。 */
 export type FactorySettings = {
   /** true なら、進行中の実行がなく、確認待ちと入力待ちの項目が合わせて上限(`reviewBacklogLimit`)に達していないときに、次の項目を自動で始める。 */
@@ -20,6 +47,16 @@ export type FactorySettings = {
    * 入れると、人が足さなくても作業が始まりうる。そのため、利用者の側の MCP の入口からは入れられない。既定は false。
    */
   readonly pullRequestReview: boolean;
+  /**
+   * true なら、ファクトリーが、PR のレビューの結果を、GitHub に1つのレビューとして書く。
+   * 利用者のログインで GitHub に書くので、入れると、人が頼まなくても、PR に文が載りうる。そのため、利用者の側の MCP の入口からは入れられない。
+   * 「PR のレビュー」(`pullRequestReview`)が切れている間は、入っていても、書かない。既定は false。
+   */
+  readonly pullRequestReviewPosting: boolean;
+  /** レビューを書くときに、だれを `@` で呼ぶか(`ReviewMention`)。自分の PR では、`author` と `both` は自分だけを呼び、`none` はだれも呼ばない。 */
+  readonly reviewMention: ReviewMention;
+  /** レビューを、下書き(未送信のレビュー)で書くか、すぐ送るか(`ReviewDraft`)。下書きは、利用者が GitHub で読んで、送る。既定は `others`。 */
+  readonly reviewDraft: ReviewDraft;
   /** 1回の実行に使える時間の上限(分)。 */
   readonly timeLimitMinutes: number;
   /** 1回の実行に使える金額の上限(米ドル)。 */
@@ -40,6 +77,9 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   keepAwake: true,
   issueIntake: false,
   pullRequestReview: false,
+  pullRequestReviewPosting: false,
+  reviewMention: "self",
+  reviewDraft: "others",
   timeLimitMinutes: 60,
   budgetUsd: 10,
   usageThresholdPercent: 80,
@@ -68,17 +108,44 @@ const BOOLEAN_FIELDS = [
   "keepAwake",
   "issueIntake",
   "pullRequestReview",
+  "pullRequestReviewPosting",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
-// 文字の項目。ここにも真偽の項目にもない項目が、数の項目になる。
+// ラベルの接頭辞の項目。
 const TEXT_FIELDS = [
   "issueLabelPrefix",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
+// 選択肢の項目。ここにも真偽の項目にも文字の項目にもない項目が、数の項目になる。
+const CHOICE_FIELDS = [
+  "reviewMention",
+  "reviewDraft",
+] as const satisfies readonly (keyof FactorySettings)[];
+
 type NumberSettingKey = Exclude<
   keyof FactorySettings,
-  (typeof BOOLEAN_FIELDS)[number] | (typeof TEXT_FIELDS)[number]
+  | (typeof BOOLEAN_FIELDS)[number]
+  | (typeof TEXT_FIELDS)[number]
+  | (typeof CHOICE_FIELDS)[number]
 >;
+
+/**
+ * 値が `ReviewMention` かを答える。DB の列は検査しないので、読み戻すときに使う。
+ *
+ * @param value 確かめる値。
+ */
+function isReviewMention(value: unknown): value is ReviewMention {
+  return REVIEW_MENTIONS.some((mention) => mention === value);
+}
+
+/**
+ * 値が `ReviewDraft` かを答える。DB の列は検査しないので、読み戻すときに使う。
+ *
+ * @param value 確かめる値。
+ */
+export function isReviewDraft(value: unknown): value is ReviewDraft {
+  return REVIEW_DRAFTS.some((draft) => draft === value);
+}
 
 type NumberRule = (typeof NUMBER_RULES)[number];
 
@@ -124,6 +191,15 @@ export function validateFactorySettingsChanges(
     const checked = checkIssueLabelPrefix(sent, field);
     if (checked.ok) value[field] = checked.value;
     else errors.push(...checked.errors);
+  }
+
+  for (const field of CHOICE_FIELDS) {
+    const sent = input[field];
+    if (sent === undefined) continue;
+    if (field === "reviewMention" && isReviewMention(sent)) value[field] = sent;
+    else if (field === "reviewDraft" && isReviewDraft(sent))
+      value[field] = sent;
+    else errors.push({ field, code: "invalid_value" });
   }
 
   for (const rule of NUMBER_RULES) {

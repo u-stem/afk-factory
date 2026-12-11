@@ -14,6 +14,8 @@ import {
   githubPullRequests,
   inputRequests,
   products,
+  pullRequestReviewComments,
+  pullRequestReviewPosts,
   pullRequestReviews,
   repositories,
   runs,
@@ -159,6 +161,22 @@ describe("schema", () => {
     ]);
   });
 
+  test("refers to the review records from the posts of the reviews", () => {
+    const { foreignKeys } = getTableConfig(pullRequestReviewPosts);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["pull_request_reviews"]);
+  });
+
+  test("refers to the posts of the reviews from the comments of the reviews", () => {
+    const { foreignKeys } = getTableConfig(pullRequestReviewComments);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["pull_request_review_posts"]);
+  });
+
   test("refers to the work items and the runs from the change requests", () => {
     const { foreignKeys } = getTableConfig(changeRequests);
 
@@ -235,6 +253,8 @@ describe("schema", () => {
     ["github_issue_closures", githubIssueClosures, [undefined]],
     ["github_pull_requests", githubPullRequests, [undefined]],
     ["pull_request_reviews", pullRequestReviews, [undefined, undefined]],
+    ["pull_request_review_posts", pullRequestReviewPosts, [undefined]],
+    ["pull_request_review_comments", pullRequestReviewComments, [undefined]],
     ["input_requests", inputRequests, [undefined, undefined, undefined]],
   ] as const)(
     "gives the foreign keys no ON DELETE action (%s)",

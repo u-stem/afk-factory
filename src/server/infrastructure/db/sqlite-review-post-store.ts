@@ -1,0 +1,813 @@
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+} from "drizzle-orm";
+
+import type {
+  PostableReview,
+  ReviewPostStore,
+  ReviewPostView,
+} from "@/server/application/ports/review-post-store";
+import { isReviewDraft } from "@/server/domain/factory-settings";
+import type { ReviewMode } from "@/server/domain/pull-request-review";
+import {
+  canTryReviewPost,
+  isReviewPostReason,
+  isReviewPostState,
+  type ReviewPost,
+  type ReviewStatusState,
+} from "@/server/domain/review-post";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import {
+  githubPullRequests,
+  pullRequestReviewComments,
+  pullRequestReviewPosts,
+  pullRequestReviews,
+  reviewPosting,
+  runs,
+  workItems,
+} from "@/server/infrastructure/db/schema";
+import { registeredRepository } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
+import { isLatestRunOfItem } from "@/server/infrastructure/db/sqlite-run-repository";
+import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
+
+// 設定の行の `id`。1 行だけを持つので、常にこの値にする。
+const POSTING_ID = 1;
+
+// 投稿の候補にする作業項目の状態。結果が出た項目と、完了にした項目。
+const POSTABLE_STATUSES = ["reported", "done"] as const;
+
+// 読み戻す値の確かめ。値は domain が決める(`ReviewMode`)。
+const MODES: readonly ReviewMode[] = ["executing", "read_only"];
+
+type PostRow = typeof pullRequestReviewPosts.$inferSelect;
+
+// 状態と理由は DB では検査しない文字列なので、読み戻すときに確かめる。
+function toPost(row: PostRow): ReviewPost {
+  if (!isReviewPostState(row.state)) {
+    throw new Error(
+      `Invalid pull request review post row ${row.id}: state invalid_value`,
+    );
+  }
+  if (row.reason !== null && !isReviewPostReason(row.reason)) {
+    throw new Error(
+      `Invalid pull request review post row ${row.id}: reason invalid_value`,
+    );
+  }
+  const status = toStatus(row);
+  return {
+    state: row.state,
+    reason: row.reason,
+    attempts: row.attempts,
+    url: row.reviewUrl,
+    draft: row.draft,
+    status,
+    updatedAt: row.updatedAt,
+  };
+}
+
+// ステータスの列の値。付ける予定(`due`)は、まだ付いていないので、null として読む。
+// 保留に書き換える予定(`pending_due`)は、GitHub には、まだ成功が付いているので、成功として読む。
+function toStatus(row: PostRow): ReviewStatusState | null {
+  switch (row.statusState) {
+    case null:
+    case "due":
+      return null;
+    case "pending_due":
+    case "success":
+      return "success";
+    case "pending":
+    case "pending_failed":
+    case "failed":
+      return row.statusState;
+    default:
+      throw new Error(
+        `Invalid pull request review post row ${row.id}: status_state invalid_value`,
+      );
+  }
+}
+
+type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
+
+function findPost(
+  tx: Pick<Transaction, "select">,
+  reviewId: string,
+): PostRow | undefined {
+  return tx
+    .select()
+    .from(pullRequestReviewPosts)
+    .where(eq(pullRequestReviewPosts.reviewId, reviewId))
+    .get();
+}
+
+/**
+ * SQLite に保存する `ReviewPostStore` を作る。
+ *
+ * @param db `openDatabase` で開いた接続。
+ * @returns レビューの GitHub への投稿の記録の保存先。
+ */
+export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
+  // 結果を書く行を、状態を限って更新する。なければ、結果を書く先がないので、例外を投げる。
+  function update(
+    postId: string,
+    states: readonly string[],
+    changes: Partial<typeof pullRequestReviewPosts.$inferInsert>,
+  ): void {
+    const updated = db
+      .update(pullRequestReviewPosts)
+      .set(changes)
+      .where(
+        and(
+          eq(pullRequestReviewPosts.id, postId),
+          inArray(pullRequestReviewPosts.state, [...states]),
+        ),
+      )
+      .returning({ id: pullRequestReviewPosts.id })
+      .all();
+    if (updated.length === 0) {
+      throw new Error(`No review post to write the result of: ${postId}`);
+    }
+  }
+
+  return {
+    enabledAt(now) {
+      return db.transaction(
+        (tx) => {
+          tx.insert(reviewPosting)
+            .values({ id: POSTING_ID, enabledAt: now })
+            .onConflictDoNothing()
+            .run();
+          // 行は、いま足したか、前からある。集計は常に値を返すので、行がなければ、足した時刻になる。
+          return tx
+            .select({ enabledAt: reviewPosting.enabledAt })
+            .from(reviewPosting)
+            .where(eq(reviewPosting.id, POSTING_ID))
+            .all()
+            .reduce((_first, row) => row.enabledAt, now);
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    disable() {
+      db.delete(reviewPosting).where(eq(reviewPosting.id, POSTING_ID)).run();
+    },
+
+    listPostable(onInvalid) {
+      const rows = db
+        .select({
+          reviewId: pullRequestReviews.id,
+          runId: runs.id,
+          workItemId: workItems.id,
+          pullRequestId: githubPullRequests.githubNodeId,
+          repository: githubPullRequests.repositoryFullName,
+          repositoryId: githubPullRequests.repositoryGithubId,
+          number: githubPullRequests.number,
+          headSha: pullRequestReviews.headSha,
+          viewerLogin: pullRequestReviews.viewerLogin,
+          mode: pullRequestReviews.mode,
+          draftPolicy: pullRequestReviews.draftPolicy,
+          readsStarted: pullRequestReviews.readsStarted,
+          readsAudited: pullRequestReviews.readsAudited,
+          readsTotal: pullRequestReviews.readsTotal,
+          readsMatched: pullRequestReviews.readsMatched,
+          readsOutside: pullRequestReviews.readsOutside,
+          readsUnconfirmed: pullRequestReviews.readsUnconfirmed,
+          readsUnknown: pullRequestReviews.readsUnknown,
+          reviewReport: runs.reviewReport,
+          startedAt: runs.startedAt,
+          finishedAt: runs.finishedAt,
+          post: pullRequestReviewPosts,
+        })
+        .from(pullRequestReviews)
+        .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
+        .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+        .innerJoin(
+          githubPullRequests,
+          eq(githubPullRequests.githubNodeId, pullRequestReviews.githubNodeId),
+        )
+        .leftJoin(
+          pullRequestReviewPosts,
+          eq(pullRequestReviewPosts.reviewId, pullRequestReviews.id),
+        )
+        .where(
+          and(
+            eq(runs.result, "succeeded"),
+            isNotNull(runs.reviewReport),
+            isNotNull(runs.finishedAt),
+            isNull(workItems.deletedAt),
+            inArray(workItems.status, [...POSTABLE_STATUSES]),
+            isLatestRunOfItem(db),
+            or(
+              isNull(pullRequestReviewPosts.id),
+              inArray(pullRequestReviewPosts.state, [
+                "waiting_pending_review",
+                "failed",
+                "unknown",
+              ]),
+            ),
+          ),
+        )
+        .orderBy(asc(runs.finishedAt), asc(pullRequestReviews.id))
+        .all();
+      return rows.flatMap((row): PostableReview[] => {
+        const { finishedAt } = row;
+        const mode = MODES.find((candidate) => candidate === row.mode);
+        // 正しくない行は、そのレビューだけを外す。ほかのレビューの投稿を、止めないため。
+        try {
+          const stored = parseStoredReviewReport(row.reviewReport);
+          if (
+            stored.kind !== "report" ||
+            finishedAt === null ||
+            mode === undefined ||
+            !isReviewDraft(row.draftPolicy)
+          ) {
+            return [];
+          }
+          return [
+            {
+              reviewId: row.reviewId,
+              runId: row.runId,
+              workItemId: row.workItemId,
+              pullRequestId: row.pullRequestId,
+              repository: row.repository,
+              repositoryId: row.repositoryId,
+              number: row.number,
+              headSha: row.headSha,
+              viewerLogin: row.viewerLogin,
+              mode,
+              draftPolicy: row.draftPolicy,
+              reads: {
+                started: row.readsStarted,
+                audited: row.readsAudited,
+                reads: row.readsTotal,
+                matched: row.readsMatched,
+                outside: row.readsOutside,
+                unconfirmed: row.readsUnconfirmed,
+                unknown: row.readsUnknown,
+              },
+              report: stored.report,
+              startedAt: row.startedAt,
+              finishedAt,
+              post: row.post === null ? null : toPost(row.post),
+              postId: row.post?.id ?? null,
+            },
+          ];
+        } catch {
+          onInvalid(row.reviewId);
+          return [];
+        }
+      });
+    },
+
+    begin(target, at) {
+      return db.transaction(
+        (tx) => {
+          const scope = tx
+            .select({
+              deletedAt: workItems.deletedAt,
+              registered: registeredRepository(db),
+            })
+            .from(pullRequestReviews)
+            .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
+            .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+            .innerJoin(
+              githubPullRequests,
+              eq(
+                githubPullRequests.githubNodeId,
+                pullRequestReviews.githubNodeId,
+              ),
+            )
+            .where(eq(pullRequestReviews.id, target.reviewId))
+            .get();
+          if (scope === undefined || scope.deletedAt !== null) {
+            return { kind: "item_deleted" } as const;
+          }
+          if (!scope.registered) {
+            return { kind: "repository_unregistered" } as const;
+          }
+          const existing = findPost(tx, target.reviewId);
+          if (existing === undefined) {
+            tx.insert(pullRequestReviewPosts)
+              .values({
+                id: target.postId,
+                reviewId: target.reviewId,
+                state: "posting",
+                reason: null,
+                attempts: 1,
+                draft: false,
+                githubReviewId: null,
+                githubNodeId: null,
+                reviewUrl: null,
+                statusState: null,
+                commentsRead: false,
+                updatedAt: at,
+              })
+              .run();
+            return { kind: "ok", attempts: 1 } as const;
+          }
+          const post = toPost(existing);
+          if (!canTryReviewPost(post, at) || post.state === "unknown") {
+            return { kind: "taken" } as const;
+          }
+          tx.update(pullRequestReviewPosts)
+            .set({
+              state: "posting",
+              reason: null,
+              attempts: existing.attempts + 1,
+              updatedAt: at,
+            })
+            .where(eq(pullRequestReviewPosts.id, existing.id))
+            .run();
+          return { kind: "ok", attempts: existing.attempts + 1 } as const;
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    settle(target, result, at) {
+      return db.transaction(
+        (tx) => {
+          const existing = findPost(tx, target.reviewId);
+          if (existing === undefined) {
+            tx.insert(pullRequestReviewPosts)
+              .values({
+                id: target.postId,
+                reviewId: target.reviewId,
+                state: result.state,
+                reason: result.reason,
+                attempts: 0,
+                draft: false,
+                githubReviewId: null,
+                githubNodeId: null,
+                reviewUrl: null,
+                statusState: null,
+                commentsRead: false,
+                updatedAt: at,
+              })
+              .run();
+            return true;
+          }
+          // 書かれていないと言える記録だけを書き換える。結果が分からない記録は、書かれているかもしれない。
+          const writable =
+            existing.state === "waiting_pending_review" ||
+            existing.state === "failed";
+          if (!writable) return false;
+          tx.update(pullRequestReviewPosts)
+            .set({ state: result.state, reason: result.reason, updatedAt: at })
+            .where(eq(pullRequestReviewPosts.id, existing.id))
+            .run();
+          return true;
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    confirmAbsent(postId, at) {
+      update(postId, ["unknown"], {
+        state: "failed",
+        reason: "rejected",
+        updatedAt: at,
+      });
+    },
+
+    release(postId, at) {
+      db.transaction(
+        (tx) => {
+          const row = tx
+            .select()
+            .from(pullRequestReviewPosts)
+            .where(
+              and(
+                eq(pullRequestReviewPosts.id, postId),
+                eq(pullRequestReviewPosts.state, "posting"),
+              ),
+            )
+            .get();
+          if (row === undefined) {
+            throw new Error(`No review post in progress: ${postId}`);
+          }
+          tx.update(pullRequestReviewPosts)
+            .set({
+              state: "waiting_pending_review",
+              reason: null,
+              attempts: Math.max(row.attempts - 1, 0),
+              updatedAt: at,
+            })
+            .where(eq(pullRequestReviewPosts.id, postId))
+            .run();
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    complete(postId, posted, at) {
+      db.transaction(
+        (tx) => {
+          const updated = tx
+            .update(pullRequestReviewPosts)
+            .set({
+              state: posted.draft ? "posted_draft" : "posted",
+              reason: posted.reason,
+              draft: posted.draft,
+              githubReviewId: posted.reviewId,
+              githubNodeId: posted.nodeId,
+              reviewUrl: posted.url,
+              statusState: posted.statusDue === true ? "due" : null,
+              updatedAt: at,
+            })
+            .where(
+              and(
+                eq(pullRequestReviewPosts.id, postId),
+                inArray(pullRequestReviewPosts.state, ["posting", "unknown"]),
+              ),
+            )
+            .returning({ reviewId: pullRequestReviewPosts.reviewId })
+            .all();
+          const [written] = updated;
+          if (written === undefined) {
+            throw new Error(`No review post to write the result of: ${postId}`);
+          }
+          if (posted.supersedesStatus !== true) return;
+          // 同じ PR の同じコミットの別の投稿の、成功のステータスを、止める。
+          // 付ける予定のものは、取りやめる。付けたものは、保留に書き換える予定にする。
+          // 外部キーで、書いた投稿のレビューの行は、必ずある。
+          for (const own of tx
+            .select({
+              githubNodeId: pullRequestReviews.githubNodeId,
+              headSha: pullRequestReviews.headSha,
+            })
+            .from(pullRequestReviews)
+            .where(eq(pullRequestReviews.id, written.reviewId))
+            .all()) {
+            const earlier = tx
+              .select({
+                id: pullRequestReviewPosts.id,
+                statusState: pullRequestReviewPosts.statusState,
+              })
+              .from(pullRequestReviewPosts)
+              .innerJoin(
+                pullRequestReviews,
+                eq(pullRequestReviews.id, pullRequestReviewPosts.reviewId),
+              )
+              .where(
+                and(
+                  eq(pullRequestReviews.githubNodeId, own.githubNodeId),
+                  eq(pullRequestReviews.headSha, own.headSha),
+                  ne(pullRequestReviewPosts.id, postId),
+                  inArray(pullRequestReviewPosts.statusState, [
+                    "due",
+                    "success",
+                  ]),
+                ),
+              )
+              .all();
+            for (const row of earlier) {
+              tx.update(pullRequestReviewPosts)
+                .set({
+                  statusState: row.statusState === "due" ? null : "pending_due",
+                  updatedAt: at,
+                })
+                .where(eq(pullRequestReviewPosts.id, row.id))
+                .run();
+            }
+          }
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    expireUnknown(postId, at) {
+      update(postId, ["unknown"], { reason: "unknown_expired", updatedAt: at });
+    },
+
+    listDrafts(sinceMs) {
+      return (
+        db
+          .select({
+            postId: pullRequestReviewPosts.id,
+            pullRequestId: pullRequestReviews.githubNodeId,
+            repository: githubPullRequests.repositoryFullName,
+            number: githubPullRequests.number,
+            githubNodeId: pullRequestReviewPosts.githubNodeId,
+          })
+          .from(pullRequestReviewPosts)
+          .innerJoin(
+            pullRequestReviews,
+            eq(pullRequestReviews.id, pullRequestReviewPosts.reviewId),
+          )
+          .innerJoin(
+            githubPullRequests,
+            eq(
+              githubPullRequests.githubNodeId,
+              pullRequestReviews.githubNodeId,
+            ),
+          )
+          .where(
+            and(
+              eq(pullRequestReviewPosts.state, "posted_draft"),
+              isNotNull(pullRequestReviewPosts.githubNodeId),
+              gte(pullRequestReviewPosts.updatedAt, new Date(sinceMs)),
+            ),
+          )
+          .orderBy(asc(pullRequestReviewPosts.updatedAt))
+          .all()
+          // 問い合わせが、ID を持つ行だけを選ぶ。型を文字列にするために読み替える。
+          .map((row) => ({ ...row, githubNodeId: String(row.githubNodeId) }))
+      );
+    },
+
+    markDraftSubmitted(postId, at) {
+      update(postId, ["posted_draft"], {
+        state: "posted",
+        draft: false,
+        updatedAt: at,
+      });
+    },
+
+    markDraftDiscarded(postId, at) {
+      update(postId, ["posted_draft"], { state: "discarded", updatedAt: at });
+    },
+
+    listStatusDue() {
+      return db
+        .select({
+          postId: pullRequestReviewPosts.id,
+          repository: githubPullRequests.repositoryFullName,
+          sha: pullRequestReviews.headSha,
+          statusState: pullRequestReviewPosts.statusState,
+          since: pullRequestReviewPosts.updatedAt,
+        })
+        .from(pullRequestReviewPosts)
+        .innerJoin(
+          pullRequestReviews,
+          eq(pullRequestReviews.id, pullRequestReviewPosts.reviewId),
+        )
+        .innerJoin(
+          githubPullRequests,
+          eq(githubPullRequests.githubNodeId, pullRequestReviews.githubNodeId),
+        )
+        .where(
+          inArray(pullRequestReviewPosts.statusState, ["due", "pending_due"]),
+        )
+        .orderBy(asc(pullRequestReviewPosts.updatedAt))
+        .all()
+        .map((row) => ({
+          postId: row.postId,
+          repository: row.repository,
+          sha: row.sha,
+          kind:
+            row.statusState === "due"
+              ? ("success" as const)
+              : ("pending" as const),
+          sinceMs: row.since.getTime(),
+        }));
+    },
+
+    hasNewerFindings(postId) {
+      const own = db
+        .select({
+          reviewId: pullRequestReviews.id,
+          githubNodeId: pullRequestReviews.githubNodeId,
+          headSha: pullRequestReviews.headSha,
+          createdAt: pullRequestReviews.createdAt,
+        })
+        .from(pullRequestReviewPosts)
+        .innerJoin(
+          pullRequestReviews,
+          eq(pullRequestReviews.id, pullRequestReviewPosts.reviewId),
+        )
+        .where(eq(pullRequestReviewPosts.id, postId))
+        .get();
+      if (own === undefined) return false;
+      return db
+        .select({ report: runs.reviewReport })
+        .from(pullRequestReviews)
+        .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
+        .where(
+          and(
+            eq(pullRequestReviews.githubNodeId, own.githubNodeId),
+            eq(pullRequestReviews.headSha, own.headSha),
+            ne(pullRequestReviews.id, own.reviewId),
+            eq(runs.result, "succeeded"),
+            isNotNull(runs.reviewReport),
+            or(
+              gt(pullRequestReviews.createdAt, own.createdAt),
+              and(
+                eq(pullRequestReviews.createdAt, own.createdAt),
+                gt(pullRequestReviews.id, own.reviewId),
+              ),
+            ),
+          ),
+        )
+        .all()
+        .some((row) => {
+          // 読めない報告は、指摘があるものとして扱う。成功を付けない方に倒す。
+          // 形にならなかった報告(指摘が平文にある)と、長さで切った報告(指摘が落ちたかもしれない)も、同じである。
+          const stored = parseStoredReviewReport(row.report);
+          return (
+            stored.kind !== "report" ||
+            stored.report.findings.length > 0 ||
+            stored.report.unstructured ||
+            stored.report.truncated
+          );
+        });
+    },
+
+    recordComments(postId, nodeIds) {
+      db.transaction(
+        (tx) => {
+          for (const nodeId of nodeIds) {
+            tx.insert(pullRequestReviewComments)
+              .values({ githubNodeId: nodeId, postId })
+              .onConflictDoNothing()
+              .run();
+          }
+          tx.update(pullRequestReviewPosts)
+            .set({ commentsRead: true })
+            .where(eq(pullRequestReviewPosts.id, postId))
+            .run();
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    listUnreadComments() {
+      return (
+        db
+          .select({
+            postId: pullRequestReviewPosts.id,
+            repository: githubPullRequests.repositoryFullName,
+            number: githubPullRequests.number,
+            githubReviewId: pullRequestReviewPosts.githubReviewId,
+          })
+          .from(pullRequestReviewPosts)
+          .innerJoin(
+            pullRequestReviews,
+            eq(pullRequestReviews.id, pullRequestReviewPosts.reviewId),
+          )
+          .innerJoin(
+            githubPullRequests,
+            eq(
+              githubPullRequests.githubNodeId,
+              pullRequestReviews.githubNodeId,
+            ),
+          )
+          .where(
+            and(
+              inArray(pullRequestReviewPosts.state, ["posted", "posted_draft"]),
+              eq(pullRequestReviewPosts.commentsRead, false),
+              isNotNull(pullRequestReviewPosts.githubReviewId),
+            ),
+          )
+          .orderBy(asc(pullRequestReviewPosts.updatedAt))
+          .all()
+          // 問い合わせが、ID を持つ行だけを選ぶ。型を整数にするために読み替える。
+          .map((row) => ({
+            ...row,
+            githubReviewId: Number(row.githubReviewId),
+          }))
+      );
+    },
+
+    fail(postId, reason, at) {
+      db.transaction(
+        (tx) => {
+          const row = tx
+            .select()
+            .from(pullRequestReviewPosts)
+            .where(
+              and(
+                eq(pullRequestReviewPosts.id, postId),
+                eq(pullRequestReviewPosts.state, "posting"),
+              ),
+            )
+            .get();
+          if (row === undefined) {
+            throw new Error(`No review post in progress: ${postId}`);
+          }
+          tx.update(pullRequestReviewPosts)
+            .set({
+              state: reason === "unknown_outcome" ? "unknown" : "failed",
+              reason,
+              // 回数の上限に当たったときは、書かれていないので、試す回数に数えない。
+              attempts:
+                reason === "rate_limited"
+                  ? Math.max(row.attempts - 1, 0)
+                  : row.attempts,
+              updatedAt: at,
+            })
+            .where(eq(pullRequestReviewPosts.id, postId))
+            .run();
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    recordStatus(postId, status: ReviewStatusState | null) {
+      db.update(pullRequestReviewPosts)
+        .set({ statusState: status })
+        .where(eq(pullRequestReviewPosts.id, postId))
+        .run();
+    },
+
+    abandonStale(beforeMs, at) {
+      return db
+        .update(pullRequestReviewPosts)
+        .set({ state: "unknown", reason: "unknown_outcome", updatedAt: at })
+        .where(
+          and(
+            eq(pullRequestReviewPosts.state, "posting"),
+            lt(pullRequestReviewPosts.updatedAt, new Date(beforeMs)),
+          ),
+        )
+        .returning({ id: pullRequestReviewPosts.id })
+        .all().length;
+    },
+
+    listByWorkItem(workItemId) {
+      const views = new Map<string, ReviewPostView>();
+      const rows = db
+        .select({
+          runId: runs.id,
+          mode: pullRequestReviews.mode,
+          readsStarted: pullRequestReviews.readsStarted,
+          readsAudited: pullRequestReviews.readsAudited,
+          readsTotal: pullRequestReviews.readsTotal,
+          readsMatched: pullRequestReviews.readsMatched,
+          readsOutside: pullRequestReviews.readsOutside,
+          readsUnconfirmed: pullRequestReviews.readsUnconfirmed,
+          readsUnknown: pullRequestReviews.readsUnknown,
+          post: pullRequestReviewPosts,
+        })
+        .from(pullRequestReviews)
+        .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
+        .leftJoin(
+          pullRequestReviewPosts,
+          eq(pullRequestReviewPosts.reviewId, pullRequestReviews.id),
+        )
+        .where(eq(runs.workItemId, workItemId))
+        .all();
+      for (const row of rows) {
+        const mode = MODES.find((candidate) => candidate === row.mode);
+        // 方式が読めない行は、ほかの実行を読めなくしないよう、飛ばす。
+        if (mode === undefined) continue;
+        views.set(row.runId, {
+          post: row.post === null ? null : toPost(row.post),
+          mode,
+          reads: {
+            started: row.readsStarted,
+            audited: row.readsAudited,
+            reads: row.readsTotal,
+            matched: row.readsMatched,
+            outside: row.readsOutside,
+            unconfirmed: row.readsUnconfirmed,
+            unknown: row.readsUnknown,
+          },
+        });
+      }
+      return views;
+    },
+
+    factoryNodeIds(pullRequestId) {
+      const comments = db
+        .select({ id: pullRequestReviewComments.githubNodeId })
+        .from(pullRequestReviewComments)
+        .innerJoin(
+          pullRequestReviewPosts,
+          eq(pullRequestReviewPosts.id, pullRequestReviewComments.postId),
+        )
+        .innerJoin(
+          pullRequestReviews,
+          eq(pullRequestReviews.id, pullRequestReviewPosts.reviewId),
+        )
+        .where(eq(pullRequestReviews.githubNodeId, pullRequestId))
+        .all();
+      const reviews = db
+        .select({ id: pullRequestReviewPosts.githubNodeId })
+        .from(pullRequestReviewPosts)
+        .innerJoin(
+          pullRequestReviews,
+          eq(pullRequestReviews.id, pullRequestReviewPosts.reviewId),
+        )
+        .where(
+          and(
+            eq(pullRequestReviews.githubNodeId, pullRequestId),
+            isNotNull(pullRequestReviewPosts.githubNodeId),
+          ),
+        )
+        .all();
+      // 問い合わせが、ID を持つ行だけを選ぶ。型を文字列にするために読み替える。
+      return new Set([...comments, ...reviews].map(({ id }) => String(id)));
+    },
+  };
+}

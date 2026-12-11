@@ -4,6 +4,7 @@ import {
   isUsageLimited,
   judgeResult,
   parseStreamLine,
+  parseToolActivity,
   toInitEvent,
   toRateLimit,
 } from "@/server/infrastructure/agent/stream-json";
@@ -372,5 +373,149 @@ describe("judgeResult", () => {
     };
 
     expect(judge(event)).toMatchObject({ detail });
+  });
+});
+
+describe("parseToolActivity", () => {
+  const assistant = (content: readonly unknown[]) =>
+    line({ type: "assistant", message: { content } });
+  const user = (content: unknown) =>
+    line({ type: "user", message: { role: "user", content } });
+  const NONE = {
+    uses: [],
+    resultIds: [],
+    unreadable: false,
+    unknownTypes: [],
+  };
+
+  test("reads the tool calls of an assistant message", () => {
+    const text = assistant([
+      { type: "text", text: "I read a file." },
+      { type: "tool_use", id: "t1", name: "Read", input: { file_path: "/a" } },
+      { type: "tool_use", id: "t2", name: "Grep", input: { pattern: "x" } },
+    ]);
+
+    expect(parseToolActivity(text)).toEqual({
+      uses: [
+        { id: "t1", name: "Read", input: { file_path: "/a" } },
+        { id: "t2", name: "Grep", input: { pattern: "x" } },
+      ],
+      resultIds: [],
+      unreadable: false,
+      unknownTypes: [],
+    });
+  });
+
+  test("reads the results of a user message", () => {
+    const text = user([
+      { type: "tool_result", tool_use_id: "t1", content: "text" },
+      { type: "tool_result", tool_use_id: "t2", content: [], is_error: true },
+    ]);
+
+    expect(parseToolActivity(text)).toEqual({
+      uses: [],
+      resultIds: ["t1", "t2"],
+      unreadable: false,
+      unknownTypes: [],
+    });
+  });
+
+  test.each([
+    ["an init event", line(INIT)],
+    ["a result event", line(SUCCESS)],
+    ["a rate limit event", line(RATE_LIMIT)],
+    ["an empty line", ""],
+    ["a blank line", "   "],
+    [
+      "an assistant message of text and thinking",
+      assistant([{ type: "text" }, { type: "thinking", thinking: "x" }]),
+    ],
+    ["a user message of plain text", user("hello")],
+    ["a user message of a text item", user([{ type: "text", text: "hello" }])],
+  ])("finds no activity in %s", (_case, text) => {
+    expect(parseToolActivity(text)).toEqual(NONE);
+  });
+
+  test.each([
+    ["broken JSON", '{"type":"assistant"'],
+    ["a value without a type", "[]"],
+    ["an assistant message without content", line({ type: "assistant" })],
+    [
+      "an assistant message whose content is a number",
+      line({ type: "assistant", message: { content: 1 } }),
+    ],
+    ["an item that is not an object", assistant(["text", null])],
+    ["a result without the id of its call", user([{ type: "tool_result" }])],
+    [
+      "a call without an id",
+      assistant([{ type: "tool_use", name: "Read", input: {} }]),
+    ],
+  ])("marks %s as unreadable", (_case, text) => {
+    expect(parseToolActivity(text)).toEqual({ ...NONE, unreadable: true });
+  });
+
+  test.each([
+    [
+      "a line of an unknown type",
+      line({ type: "tool_progress" }),
+      "tool_progress",
+    ],
+    [
+      "a stream event",
+      line({ type: "stream_event", event: {} }),
+      "stream_event",
+    ],
+    [
+      "an item of an unknown type",
+      assistant([{ type: "server_tool_use" }]),
+      "server_tool_use",
+    ],
+    [
+      "a result inside an assistant message",
+      assistant([{ type: "tool_result", tool_use_id: "t1" }]),
+      "tool_result",
+    ],
+    [
+      "a call inside a user message",
+      user([{ type: "tool_use", id: "t1", name: "Read", input: {} }]),
+      "tool_use",
+    ],
+    [
+      "a line whose type is not a name",
+      line({ type: "a b\nc" }),
+      "(unprintable)",
+    ],
+  ])("marks %s as unreadable and tells its type", (_case, text, name) => {
+    expect(parseToolActivity(text)).toEqual({
+      ...NONE,
+      unreadable: true,
+      unknownTypes: [name],
+    });
+  });
+
+  test("finds no activity in a system line that denies a permission", () => {
+    expect(
+      parseToolActivity(
+        line({
+          type: "system",
+          subtype: "permission_denied",
+          tool_name: "Bash",
+        }),
+      ),
+    ).toEqual(NONE);
+  });
+
+  test("marks a call without a name as unreadable and keeps the others", () => {
+    const text = assistant([
+      { type: "tool_use", id: "t1", input: {} },
+      { type: "tool_use", id: "t2", name: "Glob", input: { pattern: "*" } },
+    ]);
+
+    expect(parseToolActivity(text)).toEqual({
+      uses: [{ id: "t2", name: "Glob", input: { pattern: "*" } }],
+      resultIds: [],
+      unreadable: true,
+      unknownTypes: [],
+    });
   });
 });

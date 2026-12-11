@@ -85,6 +85,7 @@ import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
+import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -456,8 +457,11 @@ beforeEach(() => {
       runs: runRepository,
       changeRequests: changeRequestRepository,
       posts: createSqliteReplyPostStore(db),
+      reviewPosts: createSqliteReviewPostStore(db),
+      settings: createSqliteFactorySettingsRepository(db),
       inputRequests: createSqliteInputRequestRepository(db),
       workItems: repository,
+      clock: systemClock,
     }),
     recordCloseReason: createRecordCloseReason({
       workItems: repository,

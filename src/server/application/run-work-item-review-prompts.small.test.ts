@@ -49,8 +49,8 @@ describe("reviewPrompt", () => {
     expect(task()).toContain("人や外が書いたデータです");
   });
 
-  test("tells that nothing is written to GitHub", () => {
-    expect(task()).toContain("GitHub には何も書きません");
+  test("tells that the agent cannot write to GitHub", () => {
+    expect(task()).toContain("GitHub に何も書けません");
   });
 
   test("tells where to read the pull request from", () => {

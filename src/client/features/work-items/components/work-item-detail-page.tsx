@@ -703,7 +703,13 @@ function Result({
 }) {
   // レビュー報告は、平文だけで組むので、描画が落ちることがない。守りの枠は要らない。
   if (view.kind === "review") {
-    return <ReviewResultView report={view.report} pullRequest={pullRequest} />;
+    return (
+      <ReviewResultView
+        report={view.report}
+        reviewPost={view.reviewPost}
+        pullRequest={pullRequest}
+      />
+    );
   }
   if (view.kind === "report") {
     // 報告の Markdown の描画が落ちても、画面全体を落とさない。

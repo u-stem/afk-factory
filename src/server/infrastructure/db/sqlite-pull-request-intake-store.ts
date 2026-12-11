@@ -69,6 +69,29 @@ function toRecord(row: Row): PullRequestRecord {
 }
 
 /**
+ * PR のリポジトリが、今も、生きているプロダクトに登録されているかの条件を作る。`github_pull_requests` を引く問い合わせの中で使う。
+ *
+ * GitHub の ID で見分ける。外したリポジトリと、消したプロダクトの PR には、中止もしない。
+ * ID を持たない登録の行は、見分けられないので、合わない。
+ *
+ * @param db `openDatabase` で開いた接続。
+ */
+export function registeredRepository(db: AppDatabase) {
+  return exists(
+    db
+      .select({ id: repositories.id })
+      .from(repositories)
+      .innerJoin(products, eq(products.id, repositories.productId))
+      .where(
+        and(
+          eq(repositories.githubId, githubPullRequests.repositoryGithubId),
+          isNull(products.deletedAt),
+        ),
+      ),
+  );
+}
+
+/**
  * SQLite に保存する `PullRequestIntakeStore` を作る。
  *
  * @param db `openDatabase` で開いた接続。
@@ -77,21 +100,7 @@ function toRecord(row: Row): PullRequestRecord {
 export function createSqlitePullRequestIntakeStore(
   db: AppDatabase,
 ): PullRequestIntakeStore {
-  // PR のリポジトリが、今も、生きているプロダクトに登録されているか。GitHub の ID で見分ける。
-  // 外したリポジトリと、消したプロダクトの PR には、中止もしない。ID を持たない登録の行は、見分けられないので、合わない。
-  const registered = () =>
-    exists(
-      db
-        .select({ id: repositories.id })
-        .from(repositories)
-        .innerJoin(products, eq(products.id, repositories.productId))
-        .where(
-          and(
-            eq(repositories.githubId, githubPullRequests.repositoryGithubId),
-            isNull(products.deletedAt),
-          ),
-        ),
-    );
+  const registered = () => registeredRepository(db);
 
   return {
     findRecords(ids) {

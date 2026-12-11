@@ -230,6 +230,8 @@ function toRunResult(run: ListedRun) {
     closeReason: run.closeReason,
     prClosed: run.prClosed,
     originRunId: run.originRunId,
+    // 投稿の状態を表す語だけ。投稿の理由、URL、読んだ場所の確かめは、返さない。
+    reviewPostState: run.reviewPost?.post?.state ?? null,
   };
 }
 

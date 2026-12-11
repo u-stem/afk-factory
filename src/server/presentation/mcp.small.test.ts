@@ -140,6 +140,7 @@ const FAILED_RUN: ListedRun = {
   noCommitEnding: null,
   inputRequest: null,
   continuesInputRequest: null,
+  reviewPost: null,
   changeRequest: null,
 };
 
@@ -1498,8 +1499,59 @@ describe("tools/call: results", () => {
           closeReason: null,
           prClosed: false,
           originRunId: null,
+          reviewPostState: null,
         },
       ],
+    });
+  });
+
+  describe("a run of a review that was posted", () => {
+    const posted = () =>
+      fakeUseCases({
+        listRuns: () => [
+          {
+            ...FAILED_RUN,
+            reviewPost: {
+              post: {
+                state: "posted_draft",
+                reason: "body_only",
+                attempts: 1,
+                url: "https://github.com/acme/blog/pull/7#pullrequestreview-77",
+                draft: true,
+                status: "success",
+                updatedAt: STARTED_AT,
+              },
+              mode: "read_only",
+              reads: {
+                started: 1,
+                audited: 1,
+                reads: 4,
+                matched: 4,
+                outside: 0,
+                unconfirmed: 0,
+                unknown: 0,
+              },
+              enabled: true,
+              draftUnwatched: false,
+            },
+          },
+        ],
+      }).useCases;
+
+    test("returns the state word of the posting", async () => {
+      const result = await callTool(posted(), "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result.structuredContent)).toContain(
+        '"reviewPostState":"posted_draft"',
+      );
+    });
+
+    test("returns neither the link nor the reason of the posting", async () => {
+      const result = await callTool(posted(), "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result)).not.toMatch(
+        /pullrequestreview|body_only|readsCheck/,
+      );
     });
   });
 

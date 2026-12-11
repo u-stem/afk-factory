@@ -2,6 +2,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
 import { EXTENSION_PROBLEMS } from "@/server/domain/extension-issue";
+import { REVIEW_POST_STATES } from "@/server/domain/review-post";
 import {
   CLOSE_REASONS,
   FAILURE_KINDS,
@@ -114,6 +115,8 @@ export const runRecord = z.object({
   closeReason: z.enum(CLOSE_REASONS).nullable(),
   prClosed: z.boolean(),
   originRunId: z.string().nullable(),
+  // レビューの実行の、GitHub への投稿の状態を表す語だけ。投稿の理由、URL、読んだ場所の確かめは返さない。記録がなければ null。
+  reviewPostState: z.enum(REVIEW_POST_STATES).nullable(),
 });
 
 const attention = z.discriminatedUnion("kind", [

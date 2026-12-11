@@ -41,12 +41,16 @@ export type PullRequestSnapshot = {
   readonly state: PullRequestState;
   /** PR を書いた人のユーザーの ID。ユーザーでない(Bot、消えたユーザーなど)ときは null。 */
   readonly authorId: string | null;
+  /** PR を書いた人の GitHub のログイン名。ユーザーでない(Bot、消えたユーザーなど)ときは null。レビューを書くときの呼びかけに使う。 */
+  readonly authorLogin: string | null;
   /** PR が、フォークから出されたものか。 */
   readonly isCrossRepository: boolean;
   /** PR の先頭のコミット。 */
   readonly headSha: string;
   /** PR があるリポジトリの、GitHub が返した ID(GraphQL のノードの ID)。 */
   readonly repositoryId: string;
+  /** PR があるリポジトリの、GitHub が返した正式な表記(`owner/name`)。投稿は、記録した名前と同じときだけ書く。リポジトリが、名前を変えたか、作り直されたときに、別の場所へ書かないため。 */
+  readonly repositoryName: string;
   /** PR の本文を最後に編集したのが、ログインしているユーザー以外か。編集がなければ false。最後の編集だけを見る。 */
   readonly bodyEditedByOther: boolean;
   /** PR に付いているラベルの名前。 */

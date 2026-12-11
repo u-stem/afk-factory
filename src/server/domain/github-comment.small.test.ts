@@ -18,6 +18,7 @@ import {
 } from "@/server/domain/github-comment";
 
 const ENABLED_AT = new Date("2026-12-09T01:00:00.000Z");
+const NO_FACTORY_NODES: ReadonlySet<string> = new Set();
 const WRITTEN_AT = new Date("2026-12-09T02:00:00.000Z");
 const HEAD = "a".repeat(40);
 const ME = { kind: "user", id: "U_me" } as const;
@@ -104,7 +105,7 @@ describe("judgePullRequest", () => {
 
 describe("judgeComment", () => {
   function judge(overrides: Partial<GithubCommentMeta>) {
-    return judgeComment(meta(overrides), "U_me", ENABLED_AT);
+    return judgeComment(meta(overrides), "U_me", ENABLED_AT, NO_FACTORY_NODES);
   }
 
   test("takes the comment that the viewer wrote after the receipt was enabled", () => {
@@ -185,6 +186,7 @@ describe("judgeComment", () => {
         state: "SUBMITTED",
         thread: {
           id: "PRRT_1",
+          rootId: null,
           resolved: true,
           authors: [{ kind: "user", id: "U_me" }],
         },
@@ -199,6 +201,7 @@ describe("judgeComment", () => {
         state: "SUBMITTED",
         thread: {
           id: "PRRT_1",
+          rootId: null,
           resolved: false,
           authors: [{ kind: "user", id: "U_me" }],
         },
@@ -212,10 +215,104 @@ describe("judgeComment", () => {
         author: { kind: "user", id: "U_other" },
         thread: {
           id: "PRRT_1",
+          rootId: null,
           resolved: true,
           authors: [{ kind: "user", id: "U_me" }],
         },
       }),
+    ).toEqual({ verdict: "ignored", gate: "author" });
+  });
+});
+
+describe("the review that the factory wrote", () => {
+  const FACTORY = new Set(["PRR_1", "PRRC_root"]);
+
+  function judgeWith(overrides: Partial<GithubCommentMeta>) {
+    return judgeComment(meta(overrides), "U_me", ENABLED_AT, FACTORY);
+  }
+
+  const inThread = (rootId: string | null) => ({
+    id: "PRRT_1",
+    rootId,
+    resolved: false,
+    authors: [ME],
+  });
+
+  test("does not take the review itself, by its id", () => {
+    expect(
+      judgeWith({ id: "PRR_1", kind: "review", state: "COMMENTED" }),
+    ).toEqual({ verdict: "review_thread" });
+  });
+
+  test("does not take the comment of the review, by its id", () => {
+    expect(
+      judgeWith({
+        id: "PRRC_root",
+        kind: "review_comment",
+        state: "SUBMITTED",
+        thread: inThread("PRRC_root"),
+      }),
+    ).toEqual({ verdict: "review_thread" });
+  });
+
+  test("does not take a reply of the user under a comment of the review", () => {
+    expect(
+      judgeWith({
+        id: "PRRC_reply",
+        kind: "review_comment",
+        state: "SUBMITTED",
+        thread: inThread("PRRC_root"),
+      }),
+    ).toEqual({ verdict: "review_thread" });
+  });
+
+  test("does not take a reply under a comment of the review when the thread is resolved", () => {
+    expect(
+      judgeWith({
+        id: "PRRC_reply",
+        kind: "review_comment",
+        state: "SUBMITTED",
+        thread: { ...inThread("PRRC_root"), resolved: true },
+      }),
+    ).toEqual({ verdict: "review_thread" });
+  });
+
+  test("takes a comment of a thread whose first comment is not of the factory", () => {
+    expect(
+      judgeWith({
+        id: "PRRC_own",
+        kind: "review_comment",
+        state: "SUBMITTED",
+        thread: inThread("PRRC_other"),
+      }),
+    ).toEqual({ verdict: "candidate" });
+  });
+
+  test("takes a comment of a thread whose first comment is not known", () => {
+    expect(
+      judgeWith({
+        id: "PRRC_own",
+        kind: "review_comment",
+        state: "SUBMITTED",
+        thread: inThread(null),
+      }),
+    ).toEqual({ verdict: "candidate" });
+  });
+
+  test("still ignores the comment that another user wrote under the review", () => {
+    expect(
+      judgeComment(
+        meta({
+          id: "PRRC_reply",
+          kind: "review_comment",
+          state: "SUBMITTED",
+          author: { kind: "user", id: "U_other" },
+          thread: inThread("PRRC_root"),
+        }),
+        "U_me",
+        ENABLED_AT,
+        FACTORY,
+      ),
     ).toEqual({ verdict: "ignored", gate: "author" });
   });
 });
@@ -228,6 +325,7 @@ describe("a thread that someone else wrote in", () => {
       meta({ kind: "review_comment", state: "SUBMITTED", thread: authors }),
       "U_me",
       ENABLED_AT,
+      NO_FACTORY_NODES,
     );
   }
 
@@ -235,6 +333,7 @@ describe("a thread that someone else wrote in", () => {
     expect(
       judgeInThread({
         id: "PRRT_1",
+        rootId: null,
         resolved: false,
         authors: [ME, OTHER],
       }),
@@ -245,6 +344,7 @@ describe("a thread that someone else wrote in", () => {
     expect(
       judgeInThread({
         id: "PRRT_1",
+        rootId: null,
         resolved: false,
         authors: [ME, { kind: "other" }],
       }),
@@ -253,13 +353,23 @@ describe("a thread that someone else wrote in", () => {
 
   test("marks the comment of a thread where another user wrote even when it is resolved", () => {
     expect(
-      judgeInThread({ id: "PRRT_1", resolved: true, authors: [OTHER, ME] }),
+      judgeInThread({
+        id: "PRRT_1",
+        rootId: null,
+        resolved: true,
+        authors: [OTHER, ME],
+      }),
     ).toEqual({ verdict: "shared_thread" });
   });
 
   test("takes the comment of a thread that only the viewer wrote in", () => {
     expect(
-      judgeInThread({ id: "PRRT_1", resolved: false, authors: [ME, ME] }),
+      judgeInThread({
+        id: "PRRT_1",
+        rootId: null,
+        resolved: false,
+        authors: [ME, ME],
+      }),
     ).toEqual({ verdict: "candidate" });
   });
 });
@@ -299,6 +409,7 @@ describe("hasOtherAuthors", () => {
           meta({
             thread: {
               id: "PRRT_1",
+              rootId: null,
               resolved: false,
               authors: [ME, { kind: "user", id: "U_other" }],
             },
@@ -535,6 +646,7 @@ describe("toGithubEntry", () => {
           databaseId: 77,
           thread: {
             id: "PRRT_1",
+            rootId: null,
             resolved: false,
             authors: [{ kind: "user", id: "U_me" }],
           },

@@ -45,6 +45,23 @@ const PULL_REQUEST = {
   url: "https://github.com/acme/blog/pull/31",
 };
 
+const POSTED: NonNullable<Run["reviewPost"]> = {
+  enabled: true,
+  readsCheck: "confined",
+  readCount: 4,
+  post: {
+    state: "posted",
+    reason: null,
+    attempts: 1,
+    final: false,
+    unwatched: false,
+    url: "https://github.com/acme/blog/pull/31#pullrequestreview-9",
+    draft: false,
+    status: null,
+    updatedAt: "2026-12-10T00:00:00.000Z",
+  },
+};
+
 function routesOf(
   detailOverrides: Parameters<typeof detail>[0],
   runOverrides: Parameters<typeof run>[0],
@@ -166,15 +183,104 @@ describe("afkctl show of a review", () => {
     expect(result.stdout).toContain("  長いため、一部を省いています。\n");
   });
 
-  test("tells that nothing was written to GitHub", async () => {
+  test("tells that the review was sent to GitHub", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf({}, { reviewReport: REPORT, reviewPost: POSTED }),
+    );
+
+    expect(result.stdout).toContain("  投稿: GitHub に送りました。\n");
+  });
+
+  test("prints the link of the review that was written", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf({}, { reviewReport: REPORT, reviewPost: POSTED }),
+    );
+
+    expect(result.stdout).toContain(
+      "    https://github.com/acme/blog/pull/31#pullrequestreview-9\n",
+    );
+  });
+
+  test("tells that nothing was written while the posting is off", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: REPORT,
+          reviewPost: { ...POSTED, enabled: false, post: null },
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain(
+      "  投稿: 書いていません。「レビューの投稿」が切れています。\n",
+    );
+  });
+
+  test("tells the places that were read", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf({}, { reviewReport: REPORT, reviewPost: POSTED }),
+    );
+
+    expect(result.stdout).toContain(
+      "  読んだ場所: 作業のフォルダの中だけです。読み出しは 4 回でした。\n",
+    );
+  });
+
+  test("indents the lines after the first line of the posting", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: REPORT,
+          reviewPost: {
+            ...POSTED,
+            post: {
+              state: "posted",
+              reason: null,
+              attempts: 1,
+              final: false,
+              unwatched: false,
+              url: null,
+              draft: false,
+              status: "success",
+              updatedAt: "2026-12-10T00:00:00.000Z",
+            },
+          },
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain("    コミットステータスを付けました。\n");
+  });
+
+  test("prints no line of the places that were read for a run that is not checked", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: REPORT,
+          reviewPost: { ...POSTED, readsCheck: null },
+        },
+      ),
+    );
+
+    expect(result.stdout).not.toContain("読んだ場所:");
+  });
+
+  test("prints no posting line for a run without a posting record", async () => {
     const result = await cli(
       ["show", "16", "--result"],
       routesOf({}, { reviewReport: REPORT }),
     );
 
-    expect(result.stdout).toContain(
-      "  この結果は、ファクトリーの中だけにあります。GitHub には書いていません。\n",
-    );
+    expect(result.stdout).not.toContain("投稿:");
   });
 
   test("tells that the review could not be read, not that there is none", async () => {
@@ -244,6 +350,18 @@ describe("afkctl show of a review whose result is withheld", () => {
     expect(result.stdout).toContain(
       "  結果は、端末でないため出していません。端末で afkctl show 16 を開いて、読んでください\n",
     );
+  });
+
+  test("tells the state of the posting although the result is withheld", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routesOf(
+        { confirmRunId: "run-1" },
+        { reviewReport: REPORT, reviewPost: POSTED },
+      ),
+    );
+
+    expect(result.stdout).toContain("  投稿: GitHub に送りました。\n");
   });
 
   test("does not print the command that would print the result", async () => {

@@ -31,9 +31,10 @@ import {
   READINESS_MISSING_TEXTS,
 } from "./readiness-fixtures";
 import {
-  REVIEW_TRIAGE_ANSWER,
   reviewItemTitleOf,
   reviewOutputFor,
+  reviewReadsNothing,
+  reviewTriageFor,
 } from "./review-fixtures";
 import {
   AWAITING_INPUT_QUESTION,
@@ -804,6 +805,53 @@ function emit(event: unknown): void {
   console.log(JSON.stringify(event));
 }
 
+/**
+ * レビューで、エージェントが読む道具を呼んだ印。本物の claude の stream-json と同じ形で、呼び出しと結果が対になる。
+ *
+ * assistant の行の `message.content[]` に `tool_use`(`id`、`name`、`input`)が、user の行の `message.content[]` に `tool_result`(`tool_use_id`)が入る。
+ * 作業のフォルダの中の `README.md` を `Read` で、作業のフォルダを `Grep` で、GitHub を読む道具で `get_pull_request` を、読む。
+ * ファクトリーの読んだ場所の確かめが、読む道具の2回(`Read`、`Grep`)を数え、外を読んだ数は 0 になる。
+ *
+ * @param cwd 作業のフォルダ。
+ */
+export function reviewReadEvents(cwd: string): readonly unknown[] {
+  const calls = [
+    {
+      id: "toolu_fake_read",
+      name: "Read",
+      input: { file_path: join(cwd, "README.md") },
+    },
+    {
+      id: "toolu_fake_grep",
+      name: "Grep",
+      input: { pattern: "TODO", path: cwd },
+    },
+    {
+      id: "toolu_fake_github",
+      name: "mcp__afk-github__get_pull_request",
+      input: { number: 1 },
+    },
+  ];
+  return calls.flatMap((call) => [
+    {
+      type: "assistant",
+      message: {
+        role: "assistant",
+        content: [{ type: "tool_use", ...call }],
+      },
+    },
+    {
+      type: "user",
+      message: {
+        role: "user",
+        content: [
+          { type: "tool_result", tool_use_id: call.id, content: "(fake)" },
+        ],
+      },
+    },
+  ]);
+}
+
 function git(args: readonly string[]): void {
   // PATH の先頭の git の包みを通す。利用者の git の設定を読ませないため。
   const result = Bun.spawnSync(["git", ...args], {
@@ -880,6 +928,11 @@ async function main(): Promise<void> {
 
   emit(initEvent(sessionId, call, await discover(call)));
   emit(rateLimitEvent(Date.now()));
+  // レビューの読みの呼び出しは、読む道具を呼んだ印を出す。印を出さない題は、読んだ場所を確かめられない。
+  const readTitle = reviewTitleOf(call.prompt);
+  if (readTitle !== null && !reviewReadsNothing(readTitle)) {
+    for (const event of reviewReadEvents(process.cwd())) emit(event);
+  }
   if (call.jsonSchema === null) {
     const { mode } = modeSchema.parse(await readJson("ui-check-agent.json"));
     // 修正依頼の実行は、見本の流れが置いた印があるときだけ待つ。
@@ -932,7 +985,7 @@ async function main(): Promise<void> {
           : call.jsonSchema === null
             ? null
             : isReviewTriageSchema(call.jsonSchema)
-              ? REVIEW_TRIAGE_ANSWER
+              ? reviewTriageFor(session.title)
               : isReviewReportSchema(call.jsonSchema)
                 ? reviewOutputFor(session.title)
                 : isReadinessSchema(call.jsonSchema)

@@ -16,6 +16,7 @@ import {
   NO_CHANGE_DONE_RUNS_PATH,
   PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
+  REVIEW_HELD_RESULT_PATH,
   REVIEW_ITEM_PATH,
   REVIEW_READ_ONLY_RESULT_PATH,
   REVIEW_RESULT_PATH,
@@ -178,6 +179,13 @@ export const DOC_IMAGES: readonly DocImage[] = [
   {
     name: "detail-review-result-read-only",
     path: REVIEW_READ_ONLY_RESULT_PATH,
+    theme: "light",
+    accent: "blue",
+    width: 1280,
+  },
+  {
+    name: "detail-review-result-held",
+    path: REVIEW_HELD_RESULT_PATH,
     theme: "light",
     accent: "blue",
     width: 1280,

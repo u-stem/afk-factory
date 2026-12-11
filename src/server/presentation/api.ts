@@ -85,11 +85,13 @@ import {
   type ProductIssueLabelFieldError,
 } from "@/server/domain/issue-label";
 import type { ProductFieldError } from "@/server/domain/product";
+import { readsVerdict } from "@/server/domain/pull-request-review";
 import type {
   ExtensionFieldError,
   RepositoryFieldError,
 } from "@/server/domain/repository";
 import { isFullName } from "@/server/domain/repository-name";
+import { isFinalReviewPost } from "@/server/domain/review-post";
 import { CLOSE_REASONS } from "@/server/domain/run";
 import type { UsageWindow } from "@/server/domain/usage-window";
 import type { FieldError } from "@/server/domain/validation";
@@ -401,6 +403,9 @@ const factorySettingsBody = z
     keepAwake: z.boolean().optional(),
     issueIntake: z.boolean().optional(),
     pullRequestReview: z.boolean().optional(),
+    pullRequestReviewPosting: z.boolean().optional(),
+    reviewMention: z.unknown().optional(),
+    reviewDraft: z.unknown().optional(),
     timeLimitMinutes: z.unknown().optional(),
     budgetUsd: z.unknown().optional(),
     usageThresholdPercent: z.unknown().optional(),
@@ -685,6 +690,9 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       keepAwake: settings.keepAwake,
       issueIntake: settings.issueIntake,
       pullRequestReview: settings.pullRequestReview,
+      pullRequestReviewPosting: settings.pullRequestReviewPosting,
+      reviewMention: settings.reviewMention,
+      reviewDraft: settings.reviewDraft,
       timeLimitMinutes: settings.timeLimitMinutes,
       budgetUsd: settings.budgetUsd,
       usageThresholdPercent: settings.usageThresholdPercent,
@@ -729,6 +737,33 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     attention: factory.attention,
     // 次に PR を取り込む時刻。画面が、確認待ちの項目の詳細に出す。MCP の入口には出さない。
     nextPullRequestCheckAt: isoOfMsOrNull(factory.nextPullRequestCheckAtMs),
+  };
+}
+
+// レビューの実行の、投稿の状態。読んだ場所は、読むだけの実行だけが確かめる。コードを動かせる実行は、確かめない(null)。
+function toReviewPostResponse(view: ListedRun["reviewPost"]) {
+  if (view === null) return null;
+  const { post } = view;
+  return {
+    enabled: view.enabled,
+    readsCheck: view.mode === "read_only" ? readsVerdict(view.reads) : null,
+    readCount: view.reads.reads,
+    post:
+      post === null
+        ? null
+        : {
+            state: post.state,
+            reason: post.reason,
+            attempts: post.attempts,
+            // もう試されないか。画面が、「もう試しません。やり直す」と伝える。
+            final: isFinalReviewPost(post),
+            url: post.url,
+            draft: post.draft,
+            status: post.status,
+            // 下書きを、見張る長さを過ぎて、もう読み戻していないか。画面が、そう伝える。
+            unwatched: view.draftUnwatched,
+            updatedAt: post.updatedAt.toISOString(),
+          },
   };
 }
 
@@ -778,6 +813,10 @@ export function toRunResponse(run: ListedRun) {
     reviewReport: run.reviewReport,
     // レビュー報告が保存されているのに、読み戻せなかったか。画面が、「まだありません」とは別の文を出す。
     reviewReportUnreadable: run.reviewReportUnreadable,
+    // レビューの実行の、GitHub への投稿の状態と、読んだ場所の確かめ。画面と CLI が、結果の下に出す。レビューの実行でなければ null。
+    reviewPost: toReviewPostResponse(run.reviewPost),
+    // 投稿の状態を表す語だけ。MCP の入口には、この語だけを出す。投稿の記録がなければ null。
+    reviewPostState: run.reviewPost?.post?.state ?? null,
     // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。
     inputRequest: run.inputRequest,
     // この実行が続きとして始まった止まりと、人が渡した補足。画面と CLI が、続きの回に補足を出す。続きの実行でなければ null。MCP の入口には出さない。
