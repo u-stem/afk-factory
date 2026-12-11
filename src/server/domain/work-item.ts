@@ -83,7 +83,7 @@ export const REVIEW_KIND = "review" as const satisfies WorkItemKind;
  * - `implementation`: 実装して PR を出し、人の確認を待つ(機能、バグ、改善)
  * - `setup`: 設定のファイルを書く PR を出す(初期設定)
  * - `investigation`: 調べて結果の文を残し、人の確認を待つ。何も push しない(調査)
- * - `review`: 他人か自分の PR を読んで、結果の文を残し、人の確認を待つ。何も push せず、GitHub に何も書かない(レビュー)
+ * - `review`: 他人か自分の PR を読んで、結果の文を残し、人の確認を待つ。何も push しない。結果は、「レビューの投稿」が入っていれば、実行の後に、ファクトリーのコードが GitHub に書く(レビュー)
  */
 const WORK_ITEM_FLOWS = [
   "implementation",

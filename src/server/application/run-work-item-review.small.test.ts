@@ -1149,7 +1149,7 @@ describe("a review that only reads", () => {
     const prompt = world.requests[0]?.prompt ?? "";
     expect([
       prompt.includes("PR #31 のレビューです"),
-      prompt.includes("GitHub には何も書きません"),
+      prompt.includes("GitHub に何も書けません"),
       prompt.includes("この PR のコードは動かしません"),
       prompt.includes(HEAD),
     ]).toEqual([true, true, true, true]);
