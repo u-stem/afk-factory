@@ -157,6 +157,7 @@ function setUp(
     workItems: items,
     changeRequests,
     store,
+    reviewPosts: { factoryNodeIds: () => new Set() },
     comments: github,
     holds: createCommentIntakeHolds(),
     backoff: createCommentIntakeBackoff(),
@@ -291,6 +292,7 @@ describe("the ledger", () => {
         state: "SUBMITTED",
         thread: {
           id: "PRRT_1",
+          rootId: null,
           resolved: true,
           authors: [{ kind: "user", id: "U_me" }],
         },
@@ -314,6 +316,7 @@ describe("the ledger", () => {
         state: "SUBMITTED",
         thread: {
           id: "PRRT_1",
+          rootId: null,
           resolved,
           authors: [{ kind: "user", id: "U_me" }],
         },

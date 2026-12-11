@@ -345,7 +345,7 @@ describe("begin", () => {
   test("writes the first record as posting with one attempt", () => {
     addReview();
 
-    const result = store.begin(target(), NOW, false);
+    const result = store.begin(target(), NOW);
 
     expect([result, postRow()?.slice(0, 3)]).toEqual([
       { kind: "ok", attempts: 1 },
@@ -361,7 +361,7 @@ describe("begin", () => {
       NOW,
     );
 
-    expect(store.begin(target(), LATER, false)).toEqual({
+    expect(store.begin(target(), LATER)).toEqual({
       kind: "ok",
       attempts: 1,
     });
@@ -369,17 +369,17 @@ describe("begin", () => {
 
   test("does not give the right twice", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
 
-    expect(store.begin(target(), LATER, false)).toEqual({ kind: "taken" });
+    expect(store.begin(target(), LATER)).toEqual({ kind: "taken" });
   });
 
   test("gives the right again to a refusal after the delay, with one more attempt", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
     store.fail("post-1", "rejected", NOW);
 
-    expect(store.begin(target(), LATER, false)).toEqual({
+    expect(store.begin(target(), LATER)).toEqual({
       kind: "ok",
       attempts: 2,
     });
@@ -387,43 +387,41 @@ describe("begin", () => {
 
   test("does not give the right to a refusal before the delay", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
     store.fail("post-1", "rejected", NOW);
 
-    expect(store.begin(target(), NOW, false)).toEqual({ kind: "taken" });
+    expect(store.begin(target(), NOW)).toEqual({ kind: "taken" });
   });
 
-  test("does not give the right to a record whose outcome is not known unless the review is confirmed absent", () => {
+  test("does not give the right to a record whose outcome is not known", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
     store.fail("post-1", "unknown_outcome", NOW);
 
-    expect(store.begin(target(), LATER, false)).toEqual({ kind: "taken" });
+    expect(store.begin(target(), LATER)).toEqual({ kind: "taken" });
   });
 
-  test("gives the right to a record whose outcome is not known when the review is confirmed absent", () => {
+  test("gives the right again to a record whose outcome is not known after it is confirmed absent", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
     store.fail("post-1", "unknown_outcome", NOW);
+    store.confirmAbsent("post-1", NOW);
 
-    expect(store.begin(target(), LATER, true)).toEqual({
-      kind: "ok",
-      attempts: 2,
-    });
+    expect(store.begin(target(), LATER)).toEqual({ kind: "ok", attempts: 2 });
   });
 
   test("writes nothing for an item that is deleted", () => {
     addReview();
     createSqliteWorkItemRepository(db).markDeleted("item-1", NOW);
 
-    expect([store.begin(target(), NOW, false), postRow()]).toEqual([
+    expect([store.begin(target(), NOW), postRow()]).toEqual([
       { kind: "item_deleted" },
       undefined,
     ]);
   });
 
   test("writes nothing for a review that does not exist", () => {
-    expect(store.begin(target("9"), NOW, false)).toEqual({
+    expect(store.begin(target("9"), NOW)).toEqual({
       kind: "item_deleted",
     });
   });
@@ -432,7 +430,7 @@ describe("begin", () => {
     addReview();
     db.run(sql`DELETE FROM repositories`);
 
-    expect([store.begin(target(), NOW, false), postRow()]).toEqual([
+    expect([store.begin(target(), NOW), postRow()]).toEqual([
       { kind: "repository_unregistered" },
       undefined,
     ]);
@@ -442,7 +440,7 @@ describe("begin", () => {
     addReview();
     createSqliteProductRepository(db).markDeleted("p1", NOW);
 
-    expect(store.begin(target(), NOW, false)).toEqual({
+    expect(store.begin(target(), NOW)).toEqual({
       kind: "repository_unregistered",
     });
   });
@@ -483,7 +481,7 @@ describe("settle", () => {
 
   test("writes over a refusal", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
     store.fail("post-1", "rejected", NOW);
 
     store.settle(target(), { state: "held", reason: "leak_found" }, LATER);
@@ -495,7 +493,7 @@ describe("settle", () => {
     "does not write over a record whose outcome is not known",
     () => {
       addReview();
-      store.begin(target(), NOW, false);
+      store.begin(target(), NOW);
       store.fail("post-1", "unknown_outcome", NOW);
 
       expect(
@@ -506,7 +504,7 @@ describe("settle", () => {
 
   test("does not write over a record that was posted", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
     store.complete(
       "post-1",
       { draft: false, reason: null, reviewId: 1, nodeId: "PRR_1", url: null },
@@ -519,10 +517,31 @@ describe("settle", () => {
   });
 });
 
+describe("confirmAbsent", () => {
+  test("turns a record whose outcome is not known into a refusal that keeps the attempt", () => {
+    addReview();
+    store.begin(target(), NOW);
+    store.fail("post-1", "unknown_outcome", NOW);
+
+    store.confirmAbsent("post-1", LATER);
+
+    expect(postRow()?.slice(0, 3)).toEqual(["failed", "rejected", 1]);
+  });
+
+  test("throws for a record whose outcome is known", () => {
+    addReview();
+    store.begin(target(), NOW);
+
+    expect(() => store.confirmAbsent("post-1", LATER)).toThrow(
+      "No review post to write the result of: post-1",
+    );
+  });
+});
+
 describe("release", () => {
   test("puts a post in progress back to waiting and takes back the attempt", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
 
     store.release("post-1", LATER);
 
@@ -542,7 +561,7 @@ describe("release", () => {
 describe("complete", () => {
   test("writes a sent review with the ids and the url", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
 
     store.complete(
       "post-1",
@@ -571,7 +590,7 @@ describe("complete", () => {
 
   test("writes a draft review as posted_draft", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
 
     store.complete(
       "post-1",
@@ -584,7 +603,7 @@ describe("complete", () => {
 
   test("writes the review that was found for a record whose outcome was not known", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
     store.fail("post-1", "unknown_outcome", NOW);
 
     store.complete(
@@ -613,7 +632,7 @@ describe("complete", () => {
 describe("fail", () => {
   test("writes a refusal and keeps the attempt", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
 
     store.fail("post-1", "rejected", LATER);
 
@@ -622,7 +641,7 @@ describe("fail", () => {
 
   test("writes a rate limit and takes back the attempt", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
 
     store.fail("post-1", "rate_limited", LATER);
 
@@ -631,7 +650,7 @@ describe("fail", () => {
 
   test("writes an outcome that is not known as unknown", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
 
     store.fail("post-1", "unknown_outcome", LATER);
 
@@ -650,7 +669,7 @@ describe("fail", () => {
 describe("recordStatus", () => {
   test("writes the result of the status", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
 
     store.recordStatus("post-1", "failed");
 
@@ -660,7 +679,7 @@ describe("recordStatus", () => {
 
 describe("recordComments, listUnreadComments and factoryNodeIds", () => {
   function posted(suffix = "1") {
-    store.begin(target(suffix), NOW, false);
+    store.begin(target(suffix), NOW);
     store.complete(
       `post-${suffix}`,
       {
@@ -699,7 +718,7 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
 
   test("does not list a record that is not posted", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
 
     expect(store.listUnreadComments()).toEqual([]);
   });
@@ -737,7 +756,7 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
 
   test("returns only the ids that are written when a posted review has no id of its own", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
 
     expect(store.factoryNodeIds("PR_1")).toEqual(new Set());
   });
@@ -746,7 +765,7 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
 describe("abandonStale", () => {
   test("turns a post that has been in progress for long into one whose outcome is not known", () => {
     addReview();
-    store.begin(target(), NOW, false);
+    store.begin(target(), NOW);
 
     const count = store.abandonStale(LATER.getTime(), LATER);
 
@@ -758,7 +777,7 @@ describe("abandonStale", () => {
 
   test("leaves a post that started recently", () => {
     addReview();
-    store.begin(target(), LATER, false);
+    store.begin(target(), LATER);
 
     expect(store.abandonStale(NOW.getTime(), LATER)).toBe(0);
   });
@@ -806,7 +825,7 @@ describe("purging a work item", () => {
     addReview("1");
     addReview("2");
     for (const suffix of ["1", "2"]) {
-      store.begin(target(suffix), NOW, false);
+      store.begin(target(suffix), NOW);
       store.complete(
         `post-${suffix}`,
         {

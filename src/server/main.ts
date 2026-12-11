@@ -54,6 +54,7 @@ import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { livePausedRuns } from "@/server/application/paused-runs";
 import { createPostGithubReplies } from "@/server/application/post-github-replies";
 import { createPostIssueNotices } from "@/server/application/post-issue-notices";
+import { createPostPullRequestReviews } from "@/server/application/post-pull-request-reviews";
 import { createProductExtensionChecks } from "@/server/application/product-extension-checks";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
@@ -136,6 +137,7 @@ import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/s
 import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
+import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -149,6 +151,7 @@ import { createGhReplies } from "@/server/infrastructure/gh/gh-replies";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
 import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-repository-creator";
 import { createGhReviewPullRequests } from "@/server/infrastructure/gh/gh-review-pull-requests";
+import { createGhReviews } from "@/server/infrastructure/gh/gh-reviews";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
@@ -297,6 +300,13 @@ const AGENT_GITHUB_CALL_LIMIT = 300;
 const GH_REPLIES_TIMEOUT_MS = 60_000;
 const GH_REPLIES_MAX_STDOUT_BYTES = 64 * 1024;
 
+// GitHub に、レビューを書くときと、書く前に読むときの上限。見張りの中で動くので、API の GH_TIMEOUT_MS より長くとる。
+// 差分は、100 ファイルずつ読む。パッチを含むので、1ページで数 MB になりうる。超えた答えは、読めなかったものとして扱う。
+const GH_REVIEWS_TIMEOUT_MS = 60_000;
+// 読むページの数の上限。1ページ 100 ファイルなので、1つの PR で 1,000 ファイルを読む。超えたファイルへの指摘は、本文に書く。
+const GH_REVIEWS_PAGE_CAP = 10;
+const GH_REVIEWS_MAX_STDOUT_BYTES = 16 * 1024 * 1024;
+
 // GitHub への返信を投稿する間隔。実行が終わった直後にも流す(`runSettled`)。
 const REPLY_POST_INTERVAL_MS = 60 * 1000;
 
@@ -392,6 +402,8 @@ const pullRequestIntakeStore = createSqlitePullRequestIntakeStore(db);
 // レビューの実行ごとの記録の保存先。レビューの準備が、PR の先頭と方式を書く。
 const pullRequestReviewStore = createSqlitePullRequestReviewStore(db);
 const replyPostStore = createSqliteReplyPostStore(db);
+// レビューの GitHub への投稿の記録の保存先。レビューを書く回と、作業項目の詳細と、修正依頼の受け取りが使う。
+const reviewPostStore = createSqliteReviewPostStore(db);
 // 先頭が、ファクトリーが最後に push したコミットと違う PR の印。見張りが付け外しし、詳細の画面が読む。
 const commentIntakeHolds = createCommentIntakeHolds();
 // 開いている PR が、取り込み先のブランチと衝突している確認待ちの項目の印。PR の取り込みが付け外しする。
@@ -515,6 +527,8 @@ function runSettled() {
   watchCleanUp();
   watchStart();
   watchReplies();
+  // 終わったレビューの結果を、次の間隔を待たずに書く。
+  pullRequestReviewSoon();
 }
 const logRunnerError = (error: unknown) => {
   console.error("Error in the work item runner:", error);
@@ -737,6 +751,7 @@ const receiveGithubComments = createReceiveGithubComments({
   workItems: repository,
   changeRequests: changeRequestRepository,
   store: commentIntakeStore,
+  reviewPosts: reviewPostStore,
   comments: githubComments,
   holds: commentIntakeHolds,
   backoff: commentIntakeBackoff,
@@ -857,6 +872,36 @@ const postGithubReplies = createPostGithubReplies({
   ciExposure,
   leaks: leakScanner,
   runs: runRepository,
+  local: {
+    paths: [homedir(), dirname(dirs.repos), dirs.login, REPOSITORY_ROOT],
+    userName: osUserName(),
+  },
+  clock: systemClock,
+  pause: (ms) => Bun.sleep(ms),
+  idGenerator: uuidV7IdGenerator,
+  log: (message) => {
+    console.log(message);
+  },
+});
+// レビューの結果を、GitHub に1つのレビューとして書く。PR のレビューの見張りの最後の段で流す。
+// 書く先は、保存した記録だけで決める。本文に出してはいけない、この Mac のパスとユーザー名は、返信の投稿と同じ値を渡す。
+const postPullRequestReviews = createPostPullRequestReviews({
+  settings: settingsRepository,
+  store: reviewPostStore,
+  pullRequests: githubReviewPullRequests,
+  reviews: createGhReviews({
+    command: "gh",
+    timeoutMs: GH_REVIEWS_TIMEOUT_MS,
+    pageCap: GH_REVIEWS_PAGE_CAP,
+    maxStdoutBytes: GH_REVIEWS_MAX_STDOUT_BYTES,
+    log: (message) => {
+      console.log(message);
+    },
+  }),
+  ciExposure,
+  leaks: leakScanner,
+  workItems: repository,
+  products: productRepository,
   local: {
     paths: [homedir(), dirname(dirs.repos), dirs.login, REPOSITORY_ROOT],
     userName: osUserName(),
@@ -1458,11 +1503,16 @@ const issueIntakeWatcher = createRequestableWatcher(
 
 // PR のレビューの見張り。Issue の見張りと同じ作りで、別の見張りにする。Issue の読み出しが遅くても、PR を待たせないため。
 // 足すのは、1つの PR に1回までにする。重なった回があっても、保存先の `addItem` が、同じ PR から作業項目を2つ作らない。
-// 先に、閉じられた PR の項目の中止を流し、その後で足す。閉じられた PR の項目が、足せる数の上限を塞がないため。PR には、何も書かない。
+// 先に、閉じられた PR の項目の中止を流し、その後で足す。閉じられた PR の項目が、足せる数の上限を塞がないため。
+// 最後に、終わったレビューの結果を、GitHub に書く。「レビューの投稿」が切れている間は、PR には何も書かない。
 const pullRequestReviewWatcher = createRequestableWatcher(
   "add the GitHub pull requests as review items",
   createIntakeRound({
-    steps: [cancelClosedPullRequestItems, addGithubPullRequests],
+    steps: [
+      cancelClosedPullRequestItems,
+      addGithubPullRequests,
+      postPullRequestReviews,
+    ],
     isStopped: () => stopped,
     onError: (error) => {
       console.error(

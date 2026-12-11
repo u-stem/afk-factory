@@ -5,7 +5,7 @@ import {
 import type { FieldError, Result } from "@/server/domain/validation";
 
 /** `ReviewMention` の値の一覧。画面の選択肢の並びでもある。 */
-export const REVIEW_MENTIONS = ["self", "author", "both", "none"] as const;
+const REVIEW_MENTIONS = ["self", "author", "both", "none"] as const;
 
 /**
  * レビューを書くときに、だれを呼ぶか。
@@ -123,7 +123,7 @@ type NumberSettingKey = Exclude<
  *
  * @param value 確かめる値。
  */
-export function isReviewMention(value: unknown): value is ReviewMention {
+function isReviewMention(value: unknown): value is ReviewMention {
   return REVIEW_MENTIONS.some((mention) => mention === value);
 }
 

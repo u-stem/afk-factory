@@ -241,7 +241,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
       });
     },
 
-    begin(target, at, confirmedAbsent) {
+    begin(target, at) {
       return db.transaction(
         (tx) => {
           const scope = tx
@@ -288,11 +288,9 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
             return { kind: "ok", attempts: 1 } as const;
           }
           const post = toPost(existing);
-          const allowed =
-            post.state === "unknown"
-              ? confirmedAbsent
-              : canTryReviewPost(post, at);
-          if (!allowed) return { kind: "taken" } as const;
+          if (!canTryReviewPost(post, at) || post.state === "unknown") {
+            return { kind: "taken" } as const;
+          }
           tx.update(pullRequestReviewPosts)
             .set({
               state: "posting",
@@ -344,6 +342,14 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
         },
         { behavior: "immediate" },
       );
+    },
+
+    confirmAbsent(postId, at) {
+      update(postId, ["unknown"], {
+        state: "failed",
+        reason: "rejected",
+        updatedAt: at,
+      });
     },
 
     release(postId, at) {
@@ -542,11 +548,8 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
           ),
         )
         .all();
-      return new Set(
-        [...comments, ...reviews].flatMap(({ id }) =>
-          id === null ? [] : [id],
-        ),
-      );
+      // 問い合わせが、ID を持つ行だけを選ぶ。型を文字列にするために読み替える。
+      return new Set([...comments, ...reviews].map(({ id }) => String(id)));
     },
   };
 }

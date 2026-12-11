@@ -431,7 +431,7 @@ export function composeFindingComment(input: {
 }
 
 /** 本文に書く、場所のない指摘1件。`text` は、場所と題と本文を、ふつうの文にしたもの。 */
-export type TextFinding = {
+type TextFinding = {
   readonly severity: ReviewFinding["severity"];
   readonly text: string;
 };

@@ -60,6 +60,8 @@ export type GithubCommentMeta = {
   /** レビューのコメントが属するスレッド。ほかの種別は null。 */
   readonly thread: {
     readonly id: string;
+    /** スレッドの最初のコメントの ID。読めなければ null。ファクトリーのレビューの指摘の下の返信を見分けるために使う。 */
+    readonly rootId: string | null;
     readonly resolved: boolean;
     /** スレッドの全コメントの書いた人。ほかの人が返信したスレッドを見分けるために使う。 */
     readonly authors: readonly GithubActor[];
@@ -158,10 +160,13 @@ type CommentGate =
  * - `candidate`: 受け取りの候補
  * - `resolved`: 解決済みのスレッドのコメント。見送ったと記録する
  * - `shared_thread`: ほかの人も書いたスレッドのコメント。見送ったと記録する
+ * - `review_thread`: ファクトリーが書いたレビューか、その行のコメントか、その指摘の下の返信。見送ったと記録する
  */
 export type CommentVerdict =
   | { readonly verdict: "candidate" }
-  | { readonly verdict: "resolved" | "shared_thread" }
+  | {
+      readonly verdict: "resolved" | "shared_thread" | "review_thread";
+    }
   | { readonly verdict: "ignored"; readonly gate: CommentGate };
 
 // 書いた人も編集した人も、ログインしているユーザー本人の ID と、一致することを見る。
@@ -191,17 +196,21 @@ function isDraft(meta: GithubCommentMeta): boolean {
  * - 折りたたまれていない
  * - メールから作られていない
  * - 受け取りを動かした時刻より後に書かれた
- * 候補のうち、ほかの人も書いたスレッドのコメントは `shared_thread`、解決済みのスレッドのコメントは `resolved` にする。見送ったと記録するため。
+ * 候補のうち、ファクトリーが書いたレビューの指摘の下の返信は `review_thread`、ほかの人も書いたスレッドのコメントは `shared_thread`、解決済みのスレッドのコメントは `resolved` にする。見送ったと記録するため。
  * ほかの人が返信したスレッドのコメントを受け取ると、その人の文が、本人のコメントの経路でエージェントに届くので、受け取らない。
+ * ファクトリーのレビューの指摘の下で、あなたが書いた返信は、レビューへの返事であって、修正の依頼ではない。依頼にしない。
+ * ファクトリーが書いたレビューと行のコメントは、記録した ID でも見分ける。本文の先頭の印(`AUTO_REPLY_MARKER`)で見送るのと、二重に守るため。
  *
  * @param meta コメントの印。
  * @param viewerId ログインしているユーザーの ID。
  * @param enabledAt 受け取りを初めて動かした時刻。
+ * @param factoryNodeIds この PR に、ファクトリーが書いたレビューと行のコメントの ID。
  */
 export function judgeComment(
   meta: GithubCommentMeta,
   viewerId: string,
   enabledAt: Date,
+  factoryNodeIds: ReadonlySet<string>,
 ): CommentVerdict {
   if (!isViewer(meta.author, viewerId)) {
     return { verdict: "ignored", gate: "author" };
@@ -219,6 +228,13 @@ export function judgeComment(
   if (meta.createdViaEmail) return { verdict: "ignored", gate: "email" };
   if (meta.createdAt.getTime() < enabledAt.getTime()) {
     return { verdict: "ignored", gate: "before_enabled" };
+  }
+  const rootId = meta.thread?.rootId ?? null;
+  if (
+    factoryNodeIds.has(meta.id) ||
+    (rootId !== null && factoryNodeIds.has(rootId))
+  ) {
+    return { verdict: "review_thread" };
   }
   if (meta.thread?.authors.some((author) => !isViewer(author, viewerId))) {
     return { verdict: "shared_thread" };

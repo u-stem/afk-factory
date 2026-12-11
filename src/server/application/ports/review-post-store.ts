@@ -52,14 +52,14 @@ export type PostTarget = {
  * - `item_deleted`: 作業項目が消されている。何も書かなかった
  * - `repository_unregistered`: リポジトリが、生きているプロダクトに登録されていない。何も書かなかった
  */
-export type BeginResult =
+type BeginResult =
   | { readonly kind: "ok"; readonly attempts: number }
   | {
       readonly kind: "taken" | "item_deleted" | "repository_unregistered";
     };
 
 /** `complete` に渡す、書けた結果。 */
-export type PostedReview = {
+type PostedReview = {
   /** 送ったか、未送信の下書きか。 */
   readonly draft: boolean;
   /** 本文を外した理由か、行のコメントをやめた理由。ふつうに書けたなら null。 */
@@ -73,7 +73,7 @@ export type PostedReview = {
 };
 
 /** 行のコメントを読み戻す対象の投稿。 */
-export type UnreadComments = {
+type UnreadComments = {
   readonly postId: string;
   readonly repository: string;
   readonly number: number;
@@ -127,14 +127,13 @@ export interface ReviewPostStore {
    * - リポジトリが、生きているプロダクトに登録されていなければ、何も書かない
    * - 記録がなければ、`posting` の行を足す。呼ぶ回数は 1
    * - 待っている記録と、確かに書かれていない(`rejected`、`rate_limited`)記録を、試し直してよいとき(`canTryReviewPost`)は、`posting` に戻し、回数を 1 足す
-   * - 結果が分からない記録は、`confirmedAbsent` が真のときだけ、`posting` に戻す。回数を 1 足す
+   * - 結果が分からない記録は、`posting` に戻さない。書かれていないと確かめたら、先に `confirmAbsent` で、確かに書かれていない失敗にする
    * - それ以外は、何も書かない
    *
    * @param target 書く対象。
    * @param at 今の時刻。
-   * @param confirmedAbsent 結果が分からない投稿を、GitHub を読んで、書かれていないと確かめたか。
    */
-  begin(target: PostTarget, at: Date, confirmedAbsent: boolean): BeginResult;
+  begin(target: PostTarget, at: Date): BeginResult;
 
   /**
    * GitHub を呼ばずに決めた結果を書く。止めたか、投稿しなかったか、未送信のレビューが片づくのを待っている。
@@ -157,6 +156,17 @@ export interface ReviewPostStore {
       | { readonly state: "waiting_pending_review"; readonly reason: null },
     at: Date,
   ): boolean;
+
+  /**
+   * 結果が分からない投稿を、GitHub を読んで、書かれていないと確かめたことを書く。
+   *
+   * 確かに書かれていない失敗(`rejected`)にする。回数は、そのままである。待つ長さの後に、試し直せる。
+   * 結果が分からない記録がなければ、例外を投げる。
+   *
+   * @param postId 投稿の記録の ID。
+   * @param at 今の時刻。
+   */
+  confirmAbsent(postId: string, at: Date): void;
 
   /**
    * 書いた呼び出しを、待つ状態に戻す。GitHub が、未送信のレビューが既にあると断ったときに使う。

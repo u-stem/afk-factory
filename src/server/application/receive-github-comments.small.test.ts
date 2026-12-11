@@ -258,6 +258,8 @@ type Options = {
   /** ファクトリーが、この PR に push したコミット。省くと `HEAD` だけ。 */
   readonly pushedShas?: readonly string[];
   readonly findRun?: (id: string) => Run | undefined;
+  /** ファクトリーが、この PR に書いたレビューと行のコメントの ID。省くと、なし。 */
+  readonly factoryNodeIds?: readonly string[];
   /** 本文を読んでいる間に呼ぶ。待っている間に起きることを再現する。 */
   readonly duringRead?: () => void;
 };
@@ -312,6 +314,9 @@ function setUp(options: Options = {}) {
         ),
       findByRunId: (runId) =>
         state.started.find((started) => started.runId === runId),
+    },
+    reviewPosts: {
+      factoryNodeIds: () => new Set(options.factoryNodeIds ?? []),
     },
     store: {
       enabledAt: (now) => {
@@ -412,7 +417,12 @@ describe("a comment that is received", () => {
   });
 
   test("keeps the position of a review comment", async () => {
-    const thread = { id: "PRRT_1", resolved: false, authors: [ME] };
+    const thread = {
+      id: "PRRT_1",
+      rootId: null,
+      resolved: false,
+      authors: [ME],
+    };
     const world = setUp({
       pushedShas: ["abc"],
       pull: {
@@ -466,7 +476,12 @@ describe("a comment that is received", () => {
             meta("PRRC_1", {
               kind: "review_comment",
               state: "SUBMITTED",
-              thread: { id: "PRRT_1", resolved: false, authors: [ME] },
+              thread: {
+                id: "PRRT_1",
+                rootId: null,
+                resolved: false,
+                authors: [ME],
+              },
             }),
           ]),
         },
@@ -694,6 +709,7 @@ describe("the gates that keep a comment out", () => {
         state: "SUBMITTED",
         thread: {
           id: "PRRT_1",
+          rootId: null,
           resolved: true,
           authors: [{ kind: "user", id: "U_me" }],
         },
@@ -712,6 +728,7 @@ describe("the gates that keep a comment out", () => {
         state: "SUBMITTED",
         thread: {
           id: "PRRT_1",
+          rootId: null,
           resolved: true,
           authors: [{ kind: "user", id: "U_me" }],
         },
@@ -723,6 +740,36 @@ describe("the gates that keep a comment out", () => {
     expect(world.calls.skipped).toEqual([
       { kind: "review_comment", nodeId: "PRRC_done" },
     ]);
+  });
+
+  test("records a reply under a comment of the review of the factory as skipped, and does not read it", async () => {
+    const world = setUp({
+      factoryNodeIds: ["PRRC_root"],
+      pull: {
+        ok: true,
+        value: snapshot([
+          meta("PRRC_reply", {
+            kind: "review_comment",
+            state: "SUBMITTED",
+            thread: {
+              id: "PRRT_1",
+              rootId: "PRRC_root",
+              resolved: false,
+              authors: [{ kind: "user", id: "U_me" }],
+            },
+          }),
+          meta(MINE),
+        ]),
+      },
+      contents: [content(MINE)],
+    });
+
+    await world.receive();
+
+    expect([
+      world.calls.skipped,
+      world.calls.reads[0]?.map((comment) => comment.id),
+    ]).toEqual([[{ kind: "review_comment", nodeId: "PRRC_reply" }], [MINE]]);
   });
 
   test("does not record the comments of other gates as skipped", async () => {
@@ -767,6 +814,7 @@ describe("the gates that keep a comment out", () => {
             state: "SUBMITTED",
             thread: {
               id: "PRRT_1",
+              rootId: null,
               resolved: true,
               authors: [{ kind: "user", id: "U_me" }],
             },
@@ -836,7 +884,7 @@ describe("the text of others that could come in through a comment of the viewer"
     return meta(id, {
       kind: "review_comment",
       state: "SUBMITTED",
-      thread: { id: "PRRT_1", resolved: false, authors },
+      thread: { id: "PRRT_1", rootId: null, resolved: false, authors },
     });
   }
 

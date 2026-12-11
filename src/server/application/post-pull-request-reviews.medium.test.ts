@@ -1,0 +1,1865 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { sql } from "drizzle-orm";
+
+import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import type { PullRequestSnapshot } from "@/server/application/ports/github-review-pull-requests";
+import type {
+  CreatedReview,
+  GithubReviews,
+  ReviewDiff,
+  ViewerReviews,
+  WriteResult,
+} from "@/server/application/ports/github-reviews";
+import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
+import { createPostPullRequestReviews } from "@/server/application/post-pull-request-reviews";
+import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
+import { UNREADABLE, type WorkflowRead } from "@/server/domain/ci-exposure";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
+import type {
+  ReviewFinding,
+  ReviewMode,
+  ReviewReport,
+} from "@/server/domain/pull-request-review";
+import {
+  REVIEW_POST_RETRY_DELAY_MS,
+  REVIEW_POST_WINDOW_MS,
+  reviewMarker,
+  type ReviewPostReason,
+  STALE_REVIEW_POSTING_MS,
+} from "@/server/domain/review-post";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
+import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
+import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+
+const START = new Date("2026-12-11T09:00:00.000Z");
+const FINISHED = new Date("2026-12-11T08:00:00.000Z");
+const ENABLED = new Date("2026-12-10T00:00:00.000Z");
+const HEAD = "a".repeat(40);
+const MOVED = "c".repeat(40);
+const REVIEW_URL = "https://github.com/acme/blog/pull/1#pullrequestreview-77";
+
+let db: AppDatabase;
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+  const products = createSqliteProductRepository(db);
+  products.add({ id: "p1", name: "Blog", createdAt: START, updatedAt: START });
+  products.addRepository({
+    id: "r1",
+    productId: "p1",
+    fullName: "acme/blog",
+    githubId: "R_1",
+    createdAt: START,
+  });
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+const FINDING: ReviewFinding = {
+  path: "src/cache.ts",
+  line: 12,
+  severity: "major",
+  title: "Reads twice",
+  body: "The second read can be stale.",
+};
+
+function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
+  return {
+    outcome: "reviewed",
+    stopReason: null,
+    summary: "The change reads the cache twice.",
+    findings: [],
+    unverified: [],
+    headSha: HEAD,
+    mode: "read_only",
+    executed: false,
+    unstructured: false,
+    truncated: false,
+    ...overrides,
+  };
+}
+
+// 項目 `item-<n>`(PR_<n>、番号 <n>)に、成功で終わった実行と、そのレビューの記録を足す。項目は確認待ち。
+function addReview(
+  suffix = "1",
+  options: {
+    readonly report?: ReviewReport;
+    readonly mode?: ReviewMode;
+    readonly reads?: { readonly reads: number; readonly unconfined: number };
+    readonly finishedAt?: Date;
+  } = {},
+) {
+  const itemId = `item-${suffix}`;
+  const runId = `run-${suffix}`;
+  createSqlitePullRequestIntakeStore(db).addItem({
+    item: {
+      id: itemId,
+      title: `acme/blog#${suffix} のレビュー`,
+      kind: "review",
+      description: "",
+      productId: "p1",
+      repository: null,
+      source: "github_pull_request",
+      status: "todo",
+      createdAt: START,
+      updatedAt: START,
+    },
+    pullRequest: {
+      id: `PR_${suffix}`,
+      repository: "acme/blog",
+      repositoryId: "R_1",
+      number: Number(suffix),
+      url: `https://github.com/acme/blog/pull/${suffix}`,
+    },
+    triggeredAt: START,
+    headSha: HEAD,
+    at: START,
+  });
+  const runs = createSqliteRunRepository(db);
+  runs.add({
+    id: runId,
+    workItemId: itemId,
+    attempt: 1,
+    repository: "acme/blog",
+    branch: `chore/afk-${suffix}`,
+    startedAt: new Date(FINISHED.getTime() - 60_000),
+    extensionRepository: null,
+    extensionSha: null,
+  });
+  runs.update(runId, {
+    result: "succeeded",
+    finishedAt: options.finishedAt ?? FINISHED,
+    reviewReport: options.report ?? report(),
+  });
+  const reviews = createSqlitePullRequestReviewStore(db);
+  reviews.record({
+    id: `review-${suffix}`,
+    pullRequestId: `PR_${suffix}`,
+    runId,
+    headSha: HEAD,
+    viewerLogin: "me",
+    configSha: "b".repeat(40),
+    mode: options.mode ?? "read_only",
+    trigger: "label",
+    createdAt: FINISHED,
+  });
+  if (options.reads !== undefined) {
+    reviews.beginReads(runId);
+    reviews.endReads(runId, options.reads);
+  } else {
+    reviews.beginReads(runId);
+    reviews.endReads(runId, { reads: 3, unconfined: 0 });
+  }
+  db.run(sql`UPDATE work_items SET status = 'reported' WHERE id = ${itemId}`);
+}
+
+function snapshot(
+  overrides: Partial<PullRequestSnapshot> = {},
+): PullRequestSnapshot {
+  return {
+    viewerId: "U_me",
+    viewerLogin: "me",
+    id: "PR_1",
+    state: "open",
+    authorId: "U_me",
+    authorLogin: "me",
+    isCrossRepository: false,
+    headSha: HEAD,
+    repositoryId: "R_1",
+    bodyEditedByOther: false,
+    labels: ["afk-agent"],
+    events: [
+      {
+        kind: "labeled",
+        label: "afk-agent",
+        at: new Date("2026-12-09T09:00:00.000Z"),
+        actor: { kind: "user", id: "U_me" },
+        labelUpdatedAt: new Date("2026-12-01T00:00:00.000Z"),
+      },
+    ],
+    ...overrides,
+  };
+}
+
+type CreateInput = Parameters<GithubReviews["createReview"]>[0];
+type StatusInput = Parameters<GithubReviews["setSuccessStatus"]>[0];
+
+// テストが書き換える、ports の答えと、ports が受けた呼び出しの記録。
+type World = {
+  now: Date;
+  settings: FactorySettings;
+  snapshot: () => GithubAnswer<PullRequestSnapshot | null>;
+  snapshotReads: number;
+  workflowCommits: (string | undefined)[];
+  workflows: () => GithubAnswer<readonly WorkflowRead[] | typeof UNREADABLE>;
+  diff: () => GithubAnswer<ReviewDiff | null>;
+  viewerReviews: () => GithubAnswer<ViewerReviews | null>;
+  /** 呼ばれた順に使う、`createReview` の答え。尽きたら、成功を返す。 */
+  creates: ((input: CreateInput) => WriteResult<CreatedReview>)[];
+  created: CreateInput[];
+  status: () => WriteResult<null>;
+  statuses: StatusInput[];
+  readBack: () => GithubAnswer<readonly string[] | null>;
+  leak: LeakScanResult<never>;
+  scanned: string[];
+  throwOnCreate: boolean;
+  ids: number;
+};
+
+// ports を作り、1回分の投稿を流す世界。テストは、`world` の値を書き換えて、場面を作る。
+function setUp() {
+  const store = createSqliteReviewPostStore(db);
+  store.enabledAt(ENABLED);
+  const logs: string[] = [];
+  const pauses: number[] = [];
+  const world: World = {
+    now: START,
+    settings: {
+      ...DEFAULT_FACTORY_SETTINGS,
+      pullRequestReview: true,
+      pullRequestReviewPosting: true,
+    },
+    snapshot: () => ({ ok: true, value: snapshot() }),
+    snapshotReads: 0,
+    workflowCommits: [],
+    workflows: () => ({ ok: true, value: [] }),
+    diff: () => ({
+      ok: true,
+      value: new Map([["src/cache.ts", new Set([11, 12, 13])]]),
+    }),
+    viewerReviews: () => ({
+      ok: true,
+      value: { reviews: [], complete: true },
+    }),
+    creates: [],
+    created: [],
+    status: () => ({ ok: true, value: null }),
+    statuses: [],
+    readBack: () => ({ ok: true, value: ["PRRC_1"] }),
+    leak: { kind: "clean" },
+    scanned: [],
+    throwOnCreate: false,
+    ids: 0,
+  };
+  const reviews: GithubReviews = {
+    readViewerReviews: async () => world.viewerReviews(),
+    readDiff: async () => world.diff(),
+    createReview: async (input) => {
+      world.created.push(input);
+      if (world.throwOnCreate) throw new Error("boom with a body");
+      const next = world.creates.shift();
+      if (next !== undefined) return next(input);
+      return {
+        ok: true,
+        value: {
+          databaseId: 77,
+          nodeId: "PRR_77",
+          url: REVIEW_URL,
+          state: input.draft ? "PENDING" : "COMMENTED",
+        },
+      };
+    },
+    readReviewComments: async () => world.readBack(),
+    setSuccessStatus: async (input) => {
+      world.statuses.push(input);
+      return world.status();
+    },
+  };
+  const run = createPostPullRequestReviews({
+    settings: { get: () => world.settings },
+    store,
+    pullRequests: {
+      readPullRequest: async () => {
+        world.snapshotReads += 1;
+        return world.snapshot();
+      },
+    },
+    reviews,
+    ciExposure: {
+      readWorkflows: async (_name, commit) => {
+        world.workflowCommits.push(commit);
+        return world.workflows();
+      },
+    },
+    leaks: {
+      scanText: async (input) => {
+        world.scanned.push(`${input.title}\n${input.body}`);
+        return world.leak;
+      },
+    },
+    workItems: createSqliteWorkItemRepository(db),
+    products: createSqliteProductRepository(db),
+    local: { paths: ["/Users/tester"], userName: "tester" },
+    clock: { now: () => world.now },
+    pause: async (ms) => {
+      pauses.push(ms);
+    },
+    idGenerator: { generate: () => `id-${(world.ids += 1)}` },
+    log: (message) => logs.push(message),
+  });
+  return { world, store, run, logs, pauses };
+}
+
+function post(itemId = "item-1") {
+  return createSqliteReviewPostStore(db).findByWorkItem(itemId);
+}
+
+function state(itemId = "item-1"): string | undefined {
+  return post(itemId)?.state;
+}
+
+describe("the switches", () => {
+  test("does nothing and forgets the time of enabling while the review is off", async () => {
+    addReview();
+    const { world, run, store } = setUp();
+    world.settings = { ...world.settings, pullRequestReview: false };
+
+    await run();
+
+    expect([
+      world.created.length,
+      world.snapshotReads,
+      store.enabledAt(START),
+    ]).toEqual([0, 0, START]);
+  });
+
+  test("does nothing while the posting is off", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.settings = { ...world.settings, pullRequestReviewPosting: false };
+
+    await run();
+
+    expect([world.created.length, state()]).toEqual([0, undefined]);
+  });
+
+  test("does not post a review that finished before the posting was switched on", async () => {
+    addReview();
+    const { world, run, store } = setUp();
+    store.disable();
+    world.settings = { ...world.settings, pullRequestReviewPosting: false };
+    await run();
+    world.settings = { ...world.settings, pullRequestReviewPosting: true };
+
+    await run();
+
+    expect([world.created.length, post()?.reason]).toEqual([
+      0,
+      "before_enabled",
+    ]);
+  });
+
+  test("stops before it writes when the posting is switched off while it reads", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.workflows = () => {
+      world.settings = { ...world.settings, pullRequestReviewPosting: false };
+      return { ok: true, value: [] };
+    };
+
+    await run();
+
+    expect([world.created.length, state()]).toEqual([0, undefined]);
+  });
+});
+
+describe("a review without findings", () => {
+  test("posts one review that is a comment, on the reviewed commit, with the markers", async () => {
+    addReview();
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created).toHaveLength(1);
+    const [input] = world.created;
+    expect(input).toMatchObject({
+      repository: "acme/blog",
+      number: 1,
+      commitId: HEAD,
+      draft: false,
+      comments: [],
+    });
+    expect(input?.body.startsWith("[自動返信]\n")).toBe(true);
+    expect(input?.body).toContain(reviewMarker("id-1"));
+    expect(input?.body).toContain("指摘はありません。");
+    expect(input?.body).toContain("@me");
+    expect(input?.body).toContain(`\`${HEAD}\``);
+    expect(input?.body).toContain("コードは動かさず、読んだだけです。");
+  });
+
+  test("records that the review was posted, with the url", async () => {
+    addReview();
+    const { run } = setUp();
+
+    await run();
+
+    expect(post()).toMatchObject({
+      state: "posted",
+      reason: null,
+      attempts: 1,
+      url: REVIEW_URL,
+      draft: false,
+    });
+  });
+
+  test("sets the success status on the reviewed commit", async () => {
+    addReview();
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.statuses).toEqual([
+      {
+        repository: "acme/blog",
+        sha: HEAD,
+        context: "afk-factory/review",
+        description: "指摘はありません (aaaaaaa)",
+      },
+    ]);
+  });
+
+  test("records the success of the status", async () => {
+    addReview();
+    const { run } = setUp();
+
+    await run();
+
+    expect(post()?.status).toBe("success");
+  });
+
+  test("records a status that failed and still counts the review as posted", async () => {
+    addReview();
+    const { world, run, logs } = setUp();
+    world.status = () => ({ ok: false, outcome: "rejected" });
+
+    await run();
+
+    expect([post()?.state, post()?.status, logs.at(-1)]).toEqual([
+      "posted",
+      "failed",
+      "Could not set the status of the review of acme/blog#1 (rejected)",
+    ]);
+  });
+
+  test("ends the round when the status hits a rate limit", async () => {
+    addReview("1");
+    addReview("2");
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+    world.status = () => ({ ok: false, outcome: "rate_limited" });
+
+    await run();
+
+    expect(world.created).toHaveLength(1);
+  });
+
+  test("does not say that there is no finding for a report that is not structured", async () => {
+    addReview("1", { report: report({ unstructured: true }) });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([
+      world.created[0]?.body.includes("指摘はありません"),
+      world.statuses,
+    ]).toEqual([false, []]);
+  });
+
+  test("does not set the status for a report that was cut", async () => {
+    addReview("1", { report: report({ truncated: true }) });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.statuses).toEqual([]);
+  });
+});
+
+describe("a review with findings", () => {
+  const withFinding = () =>
+    addReview("1", { report: report({ findings: [FINDING] }) });
+
+  test("puts a finding on a line of the diff into an inline comment", async () => {
+    withFinding();
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.comments).toEqual([
+      {
+        path: "src/cache.ts",
+        line: 12,
+        body: expect.stringMatching(
+          /^\[自動返信\]\n\*\*重要\*\*\n\n> Reads twice\n> \n> The second read can be stale\\\.\n\n<!-- afk-factory-review:id-1 -->$/,
+        ),
+      },
+    ]);
+  });
+
+  test("tells the number of the inline comments in the body", async () => {
+    withFinding();
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.body).toContain("行への指摘が 1 件あります。");
+  });
+
+  test("does not set a status when there is a finding", async () => {
+    withFinding();
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.statuses).toEqual([]);
+  });
+
+  test("writes a finding on a line outside of the hunks in the body, as text with its place", async () => {
+    addReview("1", {
+      report: report({ findings: [{ ...FINDING, line: 99 }] }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]).toMatchObject({
+      comments: [],
+      body: expect.stringContaining("src/cache.ts:99"),
+    });
+  });
+
+  test("writes a finding for a whole file in the body, with the path only", async () => {
+    addReview("1", {
+      report: report({ findings: [{ ...FINDING, line: null }] }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([
+      world.created[0]?.comments,
+      world.created[0]?.body.includes("> `src/cache.ts`\n"),
+    ]).toEqual([[], true]);
+  });
+
+  test("writes a finding on a file that is not in the diff in the body", async () => {
+    addReview("1", {
+      report: report({ findings: [{ ...FINDING, path: "src/other.ts" }] }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.comments).toEqual([]);
+  });
+
+  test("reads back the ids of the comments and keeps them for the pull request", async () => {
+    withFinding();
+    const { world, run, store } = setUp();
+    world.readBack = () => ({ ok: true, value: ["PRRC_1", "PRRC_2"] });
+
+    await run();
+
+    expect(store.factoryNodeIds("PR_1")).toEqual(
+      new Set(["PRR_77", "PRRC_1", "PRRC_2"]),
+    );
+  });
+
+  test("reads the comments again in a later round when the read-back failed", async () => {
+    withFinding();
+    const { world, run, store } = setUp();
+    world.readBack = () => ({ ok: false, failure: "gh_network" });
+    await run();
+    world.readBack = () => ({ ok: true, value: ["PRRC_1"] });
+
+    await run();
+
+    expect(store.factoryNodeIds("PR_1")).toEqual(new Set(["PRR_77", "PRRC_1"]));
+  });
+
+  test("ends the round when the read-back hits a rate limit", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    addReview("2", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+    world.readBack = () => ({ ok: false, failure: "gh_rate_limited" });
+
+    await run();
+    await run();
+
+    expect(world.created).toHaveLength(1);
+  });
+
+  test("keeps the review as posted when a comment cannot be read back because the review is gone", async () => {
+    withFinding();
+    const { world, run, logs } = setUp();
+    world.readBack = () => ({ ok: true, value: null });
+
+    await run();
+
+    expect(logs).toContain(
+      "Could not read back the comments of the review of acme/blog#1: the review is not readable",
+    );
+  });
+
+  test("keeps the review as posted when a later read of the comments throws", async () => {
+    withFinding();
+    const { world, run } = setUp();
+    world.readBack = () => ({ ok: false, failure: "gh_network" });
+    await run();
+    world.readBack = () => {
+      throw new Error("boom");
+    };
+
+    await run();
+
+    expect(state()).toBe("posted");
+  });
+
+  test("stops the round when a later read of the comments hits a rate limit", async () => {
+    withFinding();
+    const { world, run } = setUp();
+    world.readBack = () => ({ ok: false, failure: "gh_network" });
+    await run();
+    addReview("2", { report: report({ findings: [FINDING] }) });
+    world.readBack = () => ({ ok: false, failure: "gh_rate_limited" });
+
+    await run();
+
+    expect(world.created).toHaveLength(1);
+  });
+});
+
+describe("the mode of posting", () => {
+  test("posts a review of a pull request of another person as a draft", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.snapshot = () => ({
+      ok: true,
+      value: snapshot({ authorId: "U_other", authorLogin: "octocat" }),
+    });
+
+    await run();
+
+    expect([world.created[0]?.draft, post()?.state, world.statuses]).toEqual([
+      true,
+      "posted_draft",
+      [],
+    ]);
+  });
+
+  test("posts a review of a pull request of a fork as a draft even when it is the own", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.snapshot = () => ({
+      ok: true,
+      value: snapshot({ isCrossRepository: true }),
+    });
+
+    await run();
+
+    expect(world.created[0]?.draft).toBe(true);
+  });
+
+  test("posts a review of another person at once when the setting is off", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.settings = { ...world.settings, reviewDraftForOthers: false };
+    world.snapshot = () => ({
+      ok: true,
+      value: snapshot({ authorId: "U_other", authorLogin: "octocat" }),
+    });
+
+    await run();
+
+    expect([world.created[0]?.draft, post()?.state]).toEqual([false, "posted"]);
+  });
+
+  test("calls the author when the setting says so", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.settings = { ...world.settings, reviewMention: "both" };
+    world.snapshot = () => ({
+      ok: true,
+      value: snapshot({ authorId: "U_other", authorLogin: "octocat" }),
+    });
+
+    await run();
+
+    expect(world.created[0]?.body).toContain("@me @octocat");
+  });
+
+  test("calls no one when the author is not a user and the setting wants the author", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.settings = { ...world.settings, reviewMention: "author" };
+    world.snapshot = () => ({
+      ok: true,
+      value: snapshot({ authorId: null, authorLogin: null }),
+    });
+
+    await run();
+
+    expect(world.created[0]?.body).not.toContain("@");
+  });
+});
+
+describe("the review of a run that executed the code", () => {
+  test("says in the body that the code was run and why it was not", async () => {
+    addReview("1", {
+      mode: "executing",
+      report: report({ mode: "executing", executed: true }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.body).toContain("コードを動かして確かめました。");
+  });
+
+  test("writes the reason of not running the code as text of the agent", async () => {
+    addReview("1", {
+      mode: "executing",
+      report: report({
+        mode: "executing",
+        outcome: "stopped",
+        stopReason: "The build script is odd.",
+      }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.body).toContain(
+      "コードを動かさなかった理由:\n> The build script is odd\\.",
+    );
+  });
+
+  test("writes what was not checked", async () => {
+    addReview("1", {
+      report: report({ unverified: ["The tests were not run"] }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.body).toContain(
+      "確かめていないこと:\n> ・The tests were not run",
+    );
+  });
+
+  test("does not check the reads of a run that could run the code", async () => {
+    addReview("1", {
+      mode: "executing",
+      reads: { reads: 3, unconfined: 3 },
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(state()).toBe("posted");
+    expect(world.created).toHaveLength(1);
+  });
+});
+
+describe("the gate on the reads of a read-only run", () => {
+  test("holds a review whose agent read outside of the worktree, and calls nothing", async () => {
+    addReview("1", { reads: { reads: 3, unconfined: 1 } });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([
+      post()?.state,
+      post()?.reason,
+      world.created.length,
+      world.snapshotReads,
+    ]).toEqual(["held", "reads_outside", 0, 0]);
+  });
+
+  test("holds a review whose reads were not audited", async () => {
+    addReview();
+    db.run(sql`UPDATE pull_request_reviews SET reads_audited = 0`);
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([post()?.reason, world.created.length]).toEqual([
+      "reads_outside",
+      0,
+    ]);
+  });
+
+  test("holds a review of a run that did not read at all, for it cannot be checked", async () => {
+    addReview();
+    db.run(
+      sql`UPDATE pull_request_reviews SET reads_started = 0, reads_audited = 0`,
+    );
+    const { run } = setUp();
+
+    await run();
+
+    expect(post()?.reason).toBe("reads_outside");
+  });
+
+  test("does not write a draft either", async () => {
+    addReview("1", { reads: { reads: 1, unconfined: 1 } });
+    const { world, run } = setUp();
+    world.snapshot = () => ({
+      ok: true,
+      value: snapshot({ authorId: "U_other", authorLogin: "octocat" }),
+    });
+
+    await run();
+
+    expect(world.created).toEqual([]);
+  });
+
+  test("does not try a held review again", async () => {
+    addReview("1", { reads: { reads: 1, unconfined: 1 } });
+    const { world, run } = setUp();
+    await run();
+    db.run(sql`UPDATE pull_request_reviews SET reads_unconfined = 0`);
+
+    await run();
+
+    expect([post()?.state, world.created.length]).toEqual(["held", 0]);
+  });
+});
+
+describe("the gates on the text of the agent", () => {
+  test.each<[string, string, ReviewPostReason]>([
+    ["a link outside", "See https://evil.example/x", "url"],
+    ["a path of this Mac", "It reads /Users/tester/secrets.txt", "local_path"],
+    ["the user name of this Mac", "It is in /home/tester/app", "local_path"],
+  ])(
+    "holds a review with %s in the summary",
+    async (_case, summary, reason) => {
+      addReview("1", { report: report({ summary }) });
+      const { world, run } = setUp();
+
+      await run();
+
+      expect([post()?.state, post()?.reason, world.created.length]).toEqual([
+        "held",
+        reason,
+        0,
+      ]);
+    },
+  );
+
+  test("holds a review with a link outside in the title of a finding", async () => {
+    addReview("1", {
+      report: report({
+        findings: [{ ...FINDING, title: "go to https://evil.example/y" }],
+      }),
+    });
+    const { run } = setUp();
+
+    await run();
+
+    expect(post()?.reason).toBe("url");
+  });
+
+  test("holds a review with a link outside in the reason of not running the code", async () => {
+    addReview("1", {
+      report: report({
+        stopReason: "see www.evil.example",
+        outcome: "stopped",
+      }),
+    });
+    const { run } = setUp();
+
+    await run();
+
+    expect(post()?.reason).toBe("url");
+  });
+
+  test("holds a review with a path of this Mac in what was not checked", async () => {
+    addReview("1", { report: report({ unverified: ["/Users/tester/x"] }) });
+    const { run } = setUp();
+
+    await run();
+
+    expect(post()?.reason).toBe("local_path");
+  });
+
+  test("holds a review in which the scan found a secret", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.leak = { kind: "found", findings: [] };
+
+    await run();
+
+    expect([post()?.reason, world.created.length]).toEqual(["leak_found", 0]);
+  });
+
+  test("holds a review whose scan could not finish", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.leak = { kind: "failed", detail: "no gitleaks" };
+
+    await run();
+
+    expect(post()?.reason).toBe("leak_scan_failed");
+  });
+
+  test("scans the text of the agent", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.scanned[0]).toContain("Reads twice");
+  });
+
+  test("does not read the pull request of a review that is held", async () => {
+    addReview("1", {
+      report: report({ summary: "See https://evil.example/x" }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.snapshotReads).toBe(0);
+  });
+});
+
+describe("the check of the pull request before posting", () => {
+  test.each<[string, Partial<PullRequestSnapshot>, ReviewPostReason]>([
+    ["is closed", { state: "closed" }, "pull_request_closed"],
+    ["is merged", { state: "merged" }, "pull_request_merged"],
+    [
+      "is of another repository",
+      { repositoryId: "R_2" },
+      "repository_unregistered",
+    ],
+    ["lost the label", { labels: [], events: [] }, "label_missing"],
+    [
+      "has the label put by another",
+      {
+        events: [
+          {
+            kind: "labeled",
+            label: "afk-agent",
+            at: new Date("2026-12-09T09:00:00.000Z"),
+            actor: { kind: "user", id: "U_other" },
+            labelUpdatedAt: new Date("2026-12-01T00:00:00.000Z"),
+          },
+        ],
+      },
+      "label_not_yours",
+    ],
+  ])(
+    "skips a review of a pull request that %s",
+    async (_case, override, reason) => {
+      addReview();
+      const { world, run } = setUp();
+      world.snapshot = () => ({ ok: true, value: snapshot(override) });
+
+      await run();
+
+      expect([post()?.state, post()?.reason, world.created.length]).toEqual([
+        "skipped",
+        reason,
+        0,
+      ]);
+    },
+  );
+
+  test("skips a review of a pull request that GitHub does not return", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: null });
+
+    await run();
+
+    expect(post()?.reason).toBe("pull_request_unreadable");
+  });
+
+  test("skips a review whose item has no product any more", async () => {
+    addReview();
+    createSqliteProductRepository(db).markDeleted("p1", START);
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([post()?.reason, world.created.length]).toEqual([
+      "repository_unregistered",
+      0,
+    ]);
+  });
+
+  test("does not write the record of a review whose item is deleted", async () => {
+    addReview();
+    createSqliteWorkItemRepository(db).markDeleted("item-1", START);
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([post(), world.created.length]).toEqual([null, 0]);
+  });
+
+  test("writes nothing when the item is deleted while the review is prepared", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.workflows = () => {
+      createSqliteWorkItemRepository(db).markDeleted("item-1", START);
+      return { ok: true, value: [] };
+    };
+
+    await run();
+
+    expect([post(), world.created.length]).toEqual([null, 0]);
+  });
+
+  test("writes nothing when another round took the right to post", async () => {
+    addReview();
+    const { world, run, store } = setUp();
+    world.workflows = () => {
+      store.begin({ reviewId: "review-1", postId: "id-other" }, START);
+      return { ok: true, value: [] };
+    };
+
+    await run();
+
+    expect([state(), world.created.length]).toEqual(["posting", 0]);
+  });
+
+  test("does not write the review when the repository is no longer registered", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.workflows = () => {
+      db.run(sql`DELETE FROM repositories`);
+      return { ok: true, value: [] };
+    };
+
+    await run();
+
+    expect([post()?.reason, world.created.length]).toEqual([
+      "repository_unregistered",
+      0,
+    ]);
+  });
+
+  test("skips the review when the pull request is closed between the two reads", async () => {
+    addReview();
+    const { world, run } = setUp();
+    let reads = 0;
+    world.snapshot = () => {
+      reads += 1;
+      return {
+        ok: true,
+        value: snapshot(reads === 1 ? {} : { state: "closed" }),
+      };
+    };
+
+    await run();
+
+    expect([post()?.reason, world.created.length]).toEqual([
+      "pull_request_closed",
+      0,
+    ]);
+  });
+
+  test("tries again later when the head moves between the two reads", async () => {
+    addReview();
+    const { world, run } = setUp();
+    let reads = 0;
+    world.snapshot = () => {
+      reads += 1;
+      return {
+        ok: true,
+        value: snapshot({ headSha: reads === 1 ? HEAD : MOVED }),
+      };
+    };
+
+    await run();
+
+    expect([post(), world.created.length]).toEqual([null, 0]);
+  });
+
+  test("skips a review that is older than the window", async () => {
+    addReview("1", {
+      finishedAt: new Date(START.getTime() - REVIEW_POST_WINDOW_MS - 1000),
+    });
+    const { world, run, store } = setUp();
+    store.disable();
+    store.enabledAt(new Date(0));
+
+    await run();
+
+    expect([post()?.reason, world.created.length]).toEqual([
+      "window_expired",
+      0,
+    ]);
+  });
+});
+
+describe("reading failures", () => {
+  test("tries a review later when the pull request cannot be read, and not again at once", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: false, failure: "gh_network" });
+    await run();
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+
+    await run();
+
+    expect([post(), world.created.length]).toEqual([null, 0]);
+  });
+
+  test("tries the review again after the delay", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: false, failure: "gh_network" });
+    await run();
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+    world.now = new Date(START.getTime() + 3 * 60 * 1000);
+
+    await run();
+
+    expect(state()).toBe("posted");
+  });
+
+  test("ends the round when a read hits a rate limit, and stays quiet for a while", async () => {
+    addReview("1");
+    addReview("2");
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: false, failure: "gh_rate_limited" });
+    await run();
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+    world.now = new Date(START.getTime() + RATE_LIMIT_BACKOFF_MS - 1);
+
+    await run();
+
+    expect(world.created).toEqual([]);
+  });
+
+  test("works again after the backoff", async () => {
+    addReview("1");
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: false, failure: "gh_rate_limited" });
+    await run();
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+    world.now = new Date(START.getTime() + RATE_LIMIT_BACKOFF_MS);
+
+    await run();
+
+    expect(world.created).toHaveLength(1);
+  });
+
+  test("tries later when the second read of the pull request fails", async () => {
+    addReview();
+    const { world, run } = setUp();
+    let reads = 0;
+    world.snapshot = () => {
+      reads += 1;
+      return reads === 1
+        ? { ok: true, value: snapshot() }
+        : { ok: false, failure: "gh_network" };
+    };
+
+    await run();
+
+    expect([post(), world.created.length]).toEqual([null, 0]);
+  });
+
+  test("tries later when the workflows cannot be read", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.workflows = () => ({ ok: false, failure: "gh_timeout" });
+
+    await run();
+
+    expect(world.created).toEqual([]);
+  });
+
+  test("tries later when the diff cannot be read", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.diff = () => ({ ok: false, failure: "gh_timeout" });
+
+    await run();
+
+    expect(world.created).toEqual([]);
+  });
+
+  test("tries later when GitHub does not show the diff", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run, logs } = setUp();
+    world.diff = () => ({ ok: true, value: null });
+
+    await run();
+
+    expect(logs).toContain(
+      "Skipped the review of acme/blog#1 for now: the diff is not readable",
+    );
+  });
+
+  test("tries later when the reviews of the user cannot be read", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.viewerReviews = () => ({ ok: false, failure: "gh_timeout" });
+
+    await run();
+
+    expect(world.created).toEqual([]);
+  });
+
+  test("leaves out a review whose stored record is not valid, and says so", async () => {
+    addReview();
+    const { world, run, logs, store } = setUp();
+    store.settle(
+      { reviewId: "review-1", postId: "post-x" },
+      { state: "waiting_pending_review", reason: null },
+      START,
+    );
+    db.run(sql`UPDATE pull_request_review_posts SET reason = 'odd'`);
+
+    await run();
+
+    expect([world.created.length, logs]).toEqual([
+      0,
+      ["Left out the review review-1: a stored row is not valid"],
+    ]);
+  });
+
+  test("does not stop the other reviews when one of them throws", async () => {
+    addReview("1");
+    addReview("2");
+    const { world, run, logs } = setUp();
+    world.snapshot = () => {
+      throw new Error("boom with a body");
+    };
+
+    await run();
+
+    expect(logs).toEqual([
+      "Failed to post the review review-1 (acme/blog#1); going on with the next review",
+      "Failed to post the review review-2 (acme/blog#2); going on with the next review",
+    ]);
+  });
+});
+
+describe("the workflows that read comments", () => {
+  const COMMENT_WORKFLOW: WorkflowRead = {
+    path: ".github/workflows/ci.yml",
+    triggers: ["issue_comment"],
+    writePermissions: [],
+  };
+
+  test("writes only the frame, with no summary and no findings", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.workflows = () => ({ ok: true, value: [COMMENT_WORKFLOW] });
+
+    await run();
+
+    const body = world.created[0]?.body ?? "";
+    expect([
+      body.includes("内容は、ファクトリーの画面で読めます。"),
+      body.includes("reads the cache"),
+      world.created[0]?.comments,
+      post()?.reason,
+      world.statuses,
+    ]).toEqual([true, false, [], "comment_workflow", []]);
+  });
+
+  test("writes only the frame when the workflows cannot be read", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.workflows = () => ({ ok: true, value: UNREADABLE });
+
+    await run();
+
+    expect(post()?.reason).toBe("workflow_unreadable");
+  });
+
+  test("reads the workflows of the default branch and of the head", async () => {
+    addReview();
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.workflowCommits).toEqual([undefined, HEAD]);
+  });
+});
+
+describe("a pull request that moved after the review", () => {
+  test("says so in the body, still points at the reviewed commit, and writes the findings as text", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+
+    await run();
+
+    expect(world.created[0]).toMatchObject({
+      commitId: HEAD,
+      comments: [],
+      body: expect.stringContaining(
+        "レビューした後に、PR の先頭が動きました。",
+      ),
+    });
+  });
+
+  test("does not read the diff of a pull request that moved", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    let diffReads = 0;
+    world.diff = () => {
+      diffReads += 1;
+      return { ok: true, value: new Map() };
+    };
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+
+    await run();
+
+    expect(diffReads).toBe(0);
+  });
+
+  test("writes again without the commit when GitHub refuses the old commit", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+    world.creates.push(() => ({ ok: false, outcome: "commit_rejected" }));
+
+    await run();
+
+    expect([
+      world.created.map((input) => input.commitId),
+      post()?.state,
+      post()?.reason,
+    ]).toEqual([[HEAD, null], "posted", "commit_rejected"]);
+  });
+
+  test("fails when GitHub refuses the commit and the second call fails too", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "commit_rejected" }));
+    world.creates.push(() => ({ ok: false, outcome: "commit_rejected" }));
+
+    await run();
+
+    expect(post()).toMatchObject({ state: "failed", reason: "rejected" });
+  });
+});
+
+describe("a review that GitHub refuses", () => {
+  test("writes the findings again in the body when a line cannot be resolved, with a pause between", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run, pauses } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unresolvable" }));
+
+    await run();
+
+    expect([
+      world.created.map((input) => input.comments.length),
+      world.created[1]?.body.includes("src/cache.ts:12"),
+      post()?.state,
+      post()?.reason,
+      pauses.length > 0,
+    ]).toEqual([[1, 0], true, "posted", "body_only", true]);
+  });
+
+  test("does not read back comments of a review that was written in the body", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run, store } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unresolvable" }));
+
+    await run();
+
+    expect(store.factoryNodeIds("PR_1")).toEqual(new Set(["PRR_77"]));
+  });
+
+  test("tries only once more", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unresolvable" }));
+    world.creates.push(() => ({ ok: false, outcome: "unresolvable" }));
+
+    await run();
+
+    expect([world.created.length, state()]).toEqual([2, "failed"]);
+  });
+
+  test("treats a line that cannot be resolved as a refusal when there are no comments", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unresolvable" }));
+
+    await run();
+
+    expect([world.created.length, post()?.reason]).toEqual([1, "rejected"]);
+  });
+
+  test("tries a refusal again after the delay, up to three attempts", async () => {
+    addReview();
+    const { world, run } = setUp();
+    for (let i = 0; i < 4; i += 1) {
+      world.creates.push(() => ({ ok: false, outcome: "rejected" }));
+    }
+    await run();
+    for (let i = 0; i < 3; i += 1) {
+      world.now = new Date(world.now.getTime() + REVIEW_POST_RETRY_DELAY_MS);
+      await run();
+    }
+
+    expect([world.created.length, post()?.attempts]).toEqual([3, 3]);
+  });
+
+  test("does not try a refusal again before the delay", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "rejected" }));
+    await run();
+    const reads = world.snapshotReads;
+
+    await run();
+
+    expect(world.snapshotReads).toBe(reads);
+  });
+
+  test("ends the round on a rate limit and does not count the attempt", async () => {
+    addReview("1");
+    addReview("2");
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "rate_limited" }));
+
+    await run();
+
+    expect([
+      world.created.length,
+      post()?.state,
+      post()?.reason,
+      post()?.attempts,
+    ]).toEqual([1, "failed", "rate_limited", 0]);
+  });
+});
+
+describe("the pending review of the user", () => {
+  const PENDING: ViewerReviews = {
+    reviews: [
+      {
+        nodeId: "PRR_p",
+        databaseId: 5,
+        state: "PENDING",
+        body: "the draft of the user",
+        url: "https://github.com/acme/blog/pull/1#pullrequestreview-5",
+      },
+    ],
+    complete: true,
+  };
+
+  test("waits without a call, and does not count an attempt", async () => {
+    addReview();
+    const { world, run, logs } = setUp();
+    world.viewerReviews = () => ({ ok: true, value: PENDING });
+
+    await run();
+
+    expect([
+      world.created.length,
+      post()?.state,
+      post()?.attempts,
+      logs,
+    ]).toEqual([
+      0,
+      "waiting_pending_review",
+      0,
+      [
+        "Waiting to post the review of acme/blog#1: a pending review of the user exists on the pull request",
+      ],
+    ]);
+  });
+
+  test("writes the log of waiting once", async () => {
+    addReview();
+    const { world, run, logs } = setUp();
+    world.viewerReviews = () => ({ ok: true, value: PENDING });
+
+    await run();
+    await run();
+
+    expect(logs).toHaveLength(1);
+  });
+
+  test("posts in a later round when the pending review is gone", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.viewerReviews = () => ({ ok: true, value: PENDING });
+    await run();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: { reviews: [], complete: true },
+    });
+
+    await run();
+
+    expect([state(), post()?.attempts]).toEqual(["posted", 1]);
+  });
+
+  test("goes back to waiting when GitHub says that a pending review exists", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "pending_exists" }));
+
+    await run();
+
+    expect([post()?.state, post()?.attempts]).toEqual([
+      "waiting_pending_review",
+      0,
+    ]);
+  });
+
+  test("does not wait for a review that is not pending", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: {
+        reviews: PENDING.reviews.map((review) => ({
+          ...review,
+          state: "COMMENTED",
+        })),
+        complete: true,
+      },
+    });
+
+    await run();
+
+    expect(state()).toBe("posted");
+  });
+
+  test("goes on when the pull request cannot be found while looking for the reviews", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.viewerReviews = () => ({ ok: true, value: null });
+
+    await run();
+
+    expect(state()).toBe("posted");
+  });
+
+  test("abandons a review that waited longer than the window", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.viewerReviews = () => ({ ok: true, value: PENDING });
+    await run();
+    world.now = new Date(START.getTime() + REVIEW_POST_WINDOW_MS + 1000);
+
+    await run();
+
+    expect([post()?.state, post()?.reason]).toEqual([
+      "skipped",
+      "window_expired",
+    ]);
+  });
+});
+
+describe("a result that is not known", () => {
+  test("is recorded as unknown", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+
+    await run();
+
+    expect([state(), post()?.reason, post()?.attempts]).toEqual([
+      "unknown",
+      "unknown_outcome",
+      1,
+    ]);
+  });
+
+  test("is not written again in the round that finds nothing", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+    await run();
+
+    await run();
+
+    expect(world.created).toHaveLength(1);
+  });
+
+  test("is found by the marker in a later round and recorded as posted", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+    await run();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: {
+        reviews: [
+          {
+            nodeId: "PRR_9",
+            databaseId: 9,
+            state: "COMMENTED",
+            body: `[自動返信]\ntext\n\n${reviewMarker("id-1")}`,
+            url: "https://github.com/acme/blog/pull/1#pullrequestreview-9",
+          },
+        ],
+        complete: true,
+      },
+    });
+
+    await run();
+
+    expect([post()?.state, post()?.url, world.created.length]).toEqual([
+      "posted",
+      "https://github.com/acme/blog/pull/1#pullrequestreview-9",
+      1,
+    ]);
+  });
+
+  test("is found as a draft when the review that was found is pending", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+    await run();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: {
+        reviews: [
+          {
+            nodeId: "PRR_9",
+            databaseId: 9,
+            state: "PENDING",
+            body: reviewMarker("id-1"),
+            url: "https://evil.example/x",
+          },
+        ],
+        complete: true,
+      },
+    });
+
+    await run();
+
+    expect([post()?.state, post()?.url]).toEqual(["posted_draft", null]);
+  });
+
+  test("reads back the comments of the review that was found", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run, store } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+    await run();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: {
+        reviews: [
+          {
+            nodeId: "PRR_9",
+            databaseId: 9,
+            state: "COMMENTED",
+            body: reviewMarker("id-1"),
+            url: REVIEW_URL,
+          },
+        ],
+        complete: true,
+      },
+    });
+
+    await run();
+
+    expect(store.factoryNodeIds("PR_1")).toEqual(new Set(["PRR_9", "PRRC_1"]));
+  });
+
+  test("is written again after a delay when the review is confirmed absent", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+    await run();
+    await run();
+    const afterConfirm = [state(), post()?.reason];
+    world.now = new Date(START.getTime() + REVIEW_POST_RETRY_DELAY_MS);
+
+    await run();
+
+    expect([
+      afterConfirm,
+      world.created.length,
+      state(),
+      post()?.attempts,
+    ]).toEqual([["failed", "rejected"], 2, "posted", 2]);
+  });
+
+  test("stays unknown when the reviews could not be read to the end", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+    await run();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: { reviews: [], complete: false },
+    });
+
+    await run();
+
+    expect([state(), world.created.length]).toEqual(["unknown", 1]);
+  });
+
+  test("stays unknown when the reviews cannot be read", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+    await run();
+    world.viewerReviews = () => ({ ok: false, failure: "gh_timeout" });
+
+    await run();
+
+    expect(state()).toBe("unknown");
+  });
+
+  test("stays unknown when the pull request cannot be found", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+    await run();
+    world.viewerReviews = () => ({ ok: true, value: null });
+
+    await run();
+
+    expect(state()).toBe("unknown");
+  });
+
+  test("turns a post that was in progress for long into one that is not known, and checks it", async () => {
+    addReview();
+    const { world, run, store } = setUp();
+    store.begin({ reviewId: "review-1", postId: "id-lost" }, START);
+    world.now = new Date(START.getTime() + STALE_REVIEW_POSTING_MS + 1000);
+    world.viewerReviews = () => ({
+      ok: true,
+      value: {
+        reviews: [
+          {
+            nodeId: "PRR_9",
+            databaseId: 9,
+            state: "COMMENTED",
+            body: reviewMarker("id-lost"),
+            url: REVIEW_URL,
+          },
+        ],
+        complete: true,
+      },
+    });
+
+    await run();
+
+    expect([state(), world.created.length]).toEqual(["posted", 0]);
+  });
+
+  test("keeps a review that was not found unknown when the window passed", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+    await run();
+    world.now = new Date(START.getTime() + REVIEW_POST_WINDOW_MS + 1000);
+    world.viewerReviews = () => ({
+      ok: true,
+      value: { reviews: [], complete: false },
+    });
+
+    await run();
+
+    expect(state()).toBe("unknown");
+  });
+});
+
+describe("the writes of a round", () => {
+  test("writes at most ten reviews, with a pause between them", async () => {
+    for (let n = 1; n <= 11; n += 1) {
+      addReview(String(n), { report: report({ findings: [FINDING] }) });
+    }
+    const { world, run, pauses } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+
+    await run();
+
+    expect([world.created.length, pauses.length]).toEqual([10, 9]);
+  });
+
+  test("writes the review that was left over in the next round", async () => {
+    for (let n = 1; n <= 11; n += 1) {
+      addReview(String(n), { report: report({ findings: [FINDING] }) });
+    }
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+    await run();
+
+    await run();
+
+    expect(world.created).toHaveLength(11);
+  });
+
+  test("waits one second between two writes", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    addReview("2", { report: report({ findings: [FINDING] }) });
+    const { world, run, pauses } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+
+    await run();
+
+    expect(pauses).toEqual([1000]);
+  });
+
+  test("ends the round when a write hits a rate limit, and leaves the others", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    addReview("2", { report: report({ findings: [FINDING] }) });
+    const { world, run, logs } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+    world.creates.push(() => ({ ok: false, outcome: "rate_limited" }));
+
+    await run();
+
+    expect([world.created.length, logs.at(-1)]).toEqual([
+      1,
+      "Stopped posting reviews to GitHub for a while: a rate limit on acme/blog#1",
+    ]);
+  });
+
+  test("writes nothing when the review of the same item was posted already", async () => {
+    addReview();
+    const { world, run } = setUp();
+    await run();
+
+    await run();
+
+    expect(world.created).toHaveLength(1);
+  });
+
+  test("logs fixed sentences only, never the text of the review", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { run, logs } = setUp();
+
+    await run();
+
+    expect(logs.join("\n")).not.toContain("Reads twice");
+  });
+
+  test("records a throw while writing as a failure of the round, and not as a post", async () => {
+    addReview();
+    const { world, run, logs } = setUp();
+    world.throwOnCreate = true;
+
+    await run();
+
+    expect([state(), logs.at(-1)]).toEqual([
+      "posting",
+      "Failed to post the review review-1 (acme/blog#1); going on with the next review",
+    ]);
+  });
+});

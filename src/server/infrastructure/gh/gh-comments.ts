@@ -450,6 +450,8 @@ export function createGhComments(options: {
               kind: "review_comment",
               thread: {
                 id: thread.id,
+                // スレッドの最初のコメント。読めなかったときは null。
+                rootId: thread.comments.nodes[0]?.id ?? null,
                 resolved: thread.isResolved,
                 authors: threadAuthors,
               },
