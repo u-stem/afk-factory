@@ -170,6 +170,21 @@ describe("findByRunId", () => {
       "Invalid pull request review row review-1: trigger invalid_value",
     );
   });
+
+  test("throws for a record whose draft policy is not known", () => {
+    store.record(review());
+    db.run(sql`UPDATE pull_request_reviews SET draft_policy = 'odd'`);
+
+    expect(() => store.findByRunId("run-1")).toThrow(
+      "Invalid pull request review row review-1: draft_policy invalid_value",
+    );
+  });
+
+  test("keeps the draft policy of the preparation", () => {
+    store.record({ ...review(), draftPolicy: "all" });
+
+    expect(store.findByRunId("run-1")?.draftPolicy).toBe("all");
+  });
 });
 
 describe("settle", () => {

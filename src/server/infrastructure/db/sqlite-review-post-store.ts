@@ -430,35 +430,36 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
           }
           if (posted.supersedesStatus !== true) return;
           // 同じ PR の同じコミットに、成功を付けた別の投稿があれば、保留に書き換える予定にする。
-          const own = tx
+          // 外部キーで、書いた投稿のレビューの行は、必ずある。
+          for (const own of tx
             .select({
               githubNodeId: pullRequestReviews.githubNodeId,
               headSha: pullRequestReviews.headSha,
             })
             .from(pullRequestReviews)
             .where(eq(pullRequestReviews.id, written.reviewId))
-            .get();
-          if (own === undefined) return;
-          const earlier = tx
-            .select({ id: pullRequestReviewPosts.id })
-            .from(pullRequestReviewPosts)
-            .innerJoin(
-              pullRequestReviews,
-              eq(pullRequestReviews.id, pullRequestReviewPosts.reviewId),
-            )
-            .where(
-              and(
-                eq(pullRequestReviews.githubNodeId, own.githubNodeId),
-                eq(pullRequestReviews.headSha, own.headSha),
-                eq(pullRequestReviewPosts.statusState, "success"),
-              ),
-            )
-            .all();
-          for (const row of earlier) {
-            tx.update(pullRequestReviewPosts)
-              .set({ statusState: "pending_due" })
-              .where(eq(pullRequestReviewPosts.id, row.id))
-              .run();
+            .all()) {
+            const earlier = tx
+              .select({ id: pullRequestReviewPosts.id })
+              .from(pullRequestReviewPosts)
+              .innerJoin(
+                pullRequestReviews,
+                eq(pullRequestReviews.id, pullRequestReviewPosts.reviewId),
+              )
+              .where(
+                and(
+                  eq(pullRequestReviews.githubNodeId, own.githubNodeId),
+                  eq(pullRequestReviews.headSha, own.headSha),
+                  eq(pullRequestReviewPosts.statusState, "success"),
+                ),
+              )
+              .all();
+            for (const row of earlier) {
+              tx.update(pullRequestReviewPosts)
+                .set({ statusState: "pending_due" })
+                .where(eq(pullRequestReviewPosts.id, row.id))
+                .run();
+            }
           }
         },
         { behavior: "immediate" },

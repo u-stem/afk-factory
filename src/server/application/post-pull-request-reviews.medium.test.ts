@@ -2469,3 +2469,52 @@ describe("the sweep of the posts that were left in progress", () => {
     expect(state()).toBe("unknown");
   });
 });
+
+describe("the work at the start of a round", () => {
+  test("ends the round when the status that was left hits a rate limit", async () => {
+    addReview("1");
+    const { world, run } = setUp();
+    world.status = () => {
+      throw new Error("the server stopped");
+    };
+    await run();
+    addReview("2");
+    world.status = () => ({ ok: false, outcome: "rate_limited" });
+    world.now = new Date(START.getTime() + 60 * 1000);
+
+    await run();
+
+    expect(world.created).toHaveLength(1);
+  });
+
+  test("goes on with the reviews when the status that was left cannot be set", async () => {
+    addReview("1");
+    const { world, run } = setUp();
+    world.status = () => {
+      throw new Error("the server stopped");
+    };
+    await run();
+    addReview("2");
+    world.now = new Date(START.getTime() + 60 * 1000);
+
+    await run();
+
+    expect(state("item-2")).toBe("posted");
+  });
+
+  test("goes on with the reviews when the draft cannot be read", async () => {
+    addReview("1");
+    const setup = setUp();
+    setup.world.settings = { ...setup.world.settings, reviewDraft: "all" };
+    await setup.run();
+    addReview("2");
+    setup.world.viewerReviews = () => {
+      throw new Error("gh broke");
+    };
+    setup.world.now = new Date(START.getTime() + 16 * 60 * 1000);
+
+    await setup.run();
+
+    expect(state("item-2")).toBeUndefined();
+  });
+});
