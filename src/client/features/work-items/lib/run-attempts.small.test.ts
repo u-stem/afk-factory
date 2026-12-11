@@ -289,6 +289,33 @@ describe("attemptFailureOf", () => {
     ).toBeUndefined();
   });
 
+  describe("an attempt that made no commits", () => {
+    const NO_COMMITS = {
+      result: "failed" as const,
+      failureKind: "no_commits" as const,
+      failedCheck: null,
+      failureDetail: "the agent made no commits",
+    };
+
+    test.each<[string, WorkItemStatus]>([
+      ["failed", "failed"],
+      ["waiting for input", "awaiting_input"],
+    ])(
+      "gives nothing for the newest attempt of an item that is %s",
+      (_case, status) => {
+        expect(attemptFailureOf(NO_COMMITS, true, status)).toBeUndefined();
+      },
+    );
+
+    test("gives the reason alone for an earlier attempt, without the sentence of the server", () => {
+      expect(attemptFailureOf(NO_COMMITS, false, "failed")).toEqual({
+        reason: "エージェントが何もコミットしませんでした",
+        check: null,
+        output: null,
+      });
+    });
+  });
+
   test("gives nothing for an attempt that did not fail", () => {
     expect(
       attemptFailureOf({ ...FAILED, result: "canceled" }, false, "canceled"),

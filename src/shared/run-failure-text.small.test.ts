@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { FAILURE_TEXTS } from "@/shared/run-failure-text";
+import { NO_COMMITS_DETAIL as SERVER_NO_COMMITS_DETAIL } from "@/server/domain/run";
+import { FAILURE_TEXTS, NO_COMMITS_DETAIL } from "@/shared/run-failure-text";
+
+describe("NO_COMMITS_DETAIL", () => {
+  test("is the sentence that the server writes when the agent made no commits", () => {
+    expect(NO_COMMITS_DETAIL).toBe(SERVER_NO_COMMITS_DETAIL);
+  });
+});
 
 describe("FAILURE_TEXTS", () => {
   test.each([

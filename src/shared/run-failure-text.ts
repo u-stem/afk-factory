@@ -30,6 +30,16 @@ export const FAILURE_TEXTS = {
 } as const;
 
 /**
+ * 実装の流れの実行が、何もコミットしなかったときの、失敗の詳細。サーバーが書く英語の固定文である。
+ *
+ * 画面は、失敗の種類が `no_commits` で、詳細がこの文と同じときだけ、詳細の箱を出さない。
+ * 知らせの帯と、入力待ちのカードが、同じことを日本語で言っているため。
+ * サーバーの `src/server/domain/run.ts` の `NO_COMMITS_DETAIL` と、同じ文でなければならない(テストが確かめる)。
+ * 修正の実行が書く、別の固定文は、情報を持つので、出したままにする。
+ */
+export const NO_COMMITS_DETAIL = "the agent made no commits";
+
+/**
  * CI のファイルの変更で止めた一時停止の理由の文。キーは、一時停止の理由の `ci_files_changed` である。
  *
  * 一覧の行と詳細と、ブラウザの通知が使う。
