@@ -7,6 +7,7 @@ import type { ProductRepository } from "@/server/application/ports/product-repos
 import type {
   PullRequestIntakeStore,
   PullRequestLocation,
+  PullRequestRecord,
 } from "@/server/application/ports/pull-request-intake-store";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
@@ -105,6 +106,29 @@ export function createAddGithubPullRequests(deps: {
     }
   };
 
+  // 作業項目にした PR に、ラベルが付け直されていれば、同意した先頭のコミットを、今の先頭に書き換える。
+  // 付け直しは、今のラベルを付けた時刻が、記録した時刻より新しいことで見分ける。ログインしているユーザーが付けたものだけを、同意とする。
+  function renewConsent(
+    pullRequest: GithubPullRequest,
+    record: PullRequestRecord,
+    route: IssueRoute,
+    viewerId: string,
+  ): void {
+    const verdict = judgePullRequest(pullRequest, viewerId, route);
+    if (!verdict.accepted) return;
+    if (
+      record.triggeredAt !== null &&
+      verdict.labeledAt.getTime() <= record.triggeredAt.getTime()
+    ) {
+      return;
+    }
+    deps.store.renewConsent(pullRequest.id, {
+      triggeredAt: verdict.labeledAt,
+      headSha: pullRequest.headSha,
+      at: deps.clock.now(),
+    });
+  }
+
   // 1つの組(リポジトリ)を扱う。回数の上限に当たったか、設定が切れたら `stop` を返し、残りの組を読まない。足した数を返す。
   async function addFor(
     route: IssueRoute,
@@ -119,31 +143,39 @@ export function createAddGithubPullRequests(deps: {
         entry.label,
       );
       if (!answer.ok) {
-        deps.log(
+        note(
+          readKey(route.repository),
           `Skipped the pull requests of ${route.repository}: could not read them (${answer.failure})`,
         );
         return { added: 0, stop: answer.failure === "gh_rate_limited" };
       }
       const labeled = answer.value;
       if (labeled === null) {
-        deps.log(
+        note(
+          readKey(route.repository),
           `Skipped the pull requests of ${route.repository}: the repository is not readable`,
         );
         return { added: 0, stop: false };
       }
       // 登録した ID と、答えた ID が違えば、別のリポジトリを読んでいる。作り直されたか、名前を取られたため、足さず、ラベルも作らない。
       if (route.githubId !== null && labeled.repository.id !== route.githubId) {
-        deps.log(
+        note(
+          readKey(route.repository),
           `Skipped the pull requests of ${route.repository}: the repository that answered is not the registered one`,
         );
         return { added: 0, stop: false };
       }
+      forget(readKey(route.repository));
       if (labeled.labelExists) forget(labelKey(route.repository, entry.label));
       else missing.push(entry.label);
+      const truncatedKey = `truncated|${route.repository}|${entry.label}`;
       if (labeled.truncated) {
-        deps.log(
+        note(
+          truncatedKey,
           `Read only part of the pull requests of ${route.repository}: more pull requests carry the label ${entry.label} than one round reads`,
         );
+      } else {
+        forget(truncatedKey);
       }
       for (const pullRequest of labeled.pullRequests) {
         if (candidates.has(pullRequest.id)) continue;
@@ -171,6 +203,12 @@ export function createAddGithubPullRequests(deps: {
         ? newestLabelTime(pullRequest, route)
         : null;
       const record = records.get(pullRequest.id);
+      // 作業項目にした PR は、足し直さない。ただし、ラベルを付け直したなら、そのときの先頭への、新しい同意として書き換える。
+      if (record?.disposition === "added") {
+        if (pullRequest.readable)
+          renewConsent(pullRequest, record, route, viewerId);
+        continue;
+      }
       if (
         !shouldJudgeIssue(
           record === undefined
@@ -248,6 +286,7 @@ export function createAddGithubPullRequests(deps: {
         }),
         pullRequest: location,
         triggeredAt: verdict.labeledAt,
+        headSha: pullRequest.headSha,
         at: deps.clock.now(),
       });
       if (outcome === "added") {
@@ -267,6 +306,8 @@ export function createAddGithubPullRequests(deps: {
     }
     return { added, stop: false };
   }
+
+  const readKey = (repository: string) => `read|${repository}`;
 
   const labelKey = (repository: string, label: string) =>
     `label|${repository}|${label}`;

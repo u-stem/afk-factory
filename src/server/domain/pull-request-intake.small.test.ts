@@ -36,6 +36,7 @@ function pullRequest(
     number: 31,
     url: "https://github.com/acme/blog/pull/31",
     state: "open",
+    headSha: "a".repeat(40),
     labels: ["afk-agent"],
     events: [labeled()],
     ...overrides,

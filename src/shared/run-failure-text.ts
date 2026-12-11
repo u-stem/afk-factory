@@ -27,8 +27,6 @@ export const FAILURE_TEXTS = {
   conflict_unresolved: "衝突を解消できませんでした",
   review_state_unsafe:
     "承認か自動マージがあるか、読めなかったため、ファクトリーが並べた衝突の解消を進めませんでした",
-  review_target_closed:
-    "レビューする PR が、閉じられたか、マージされたか、読めなくなりました",
 } as const;
 
 /**

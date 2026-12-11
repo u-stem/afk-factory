@@ -705,6 +705,7 @@
 | `url`                  | text    | PR の URL。NOT NULL                                                                                           |
 | `trigger`              | text    | レビューのきっかけ。NOT NULL。今は `label` だけ                                                               |
 | `triggered_at`         | integer | きっかけを確かめた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、読めなかった                               |
+| `head_sha_at_label`    | text    | ラベルを付けたときの PR の先頭のコミット。作業項目にした行は、必ず持つ。NULL なら、断った行                   |
 | `disposition`          | text    | 扱い。NOT NULL。値は `added`、`declined`                                                                      |
 | `decline_reason`       | text    | 断った理由。NULL なら、作業項目にした行                                                                       |
 | `work_item_id`         | text    | 作業項目にした行の作業項目。`work_items.id` への外部キー。一意。NULL なら、断った行か、作業項目を消した後の行 |
@@ -725,6 +726,11 @@
   - 作業項目を完全に消すときは、行を消さずに、NULL にする
 - `trigger` と `triggered_at` は、レビューのきっかけを持つ
   - 今のきっかけは、ラベルだけである
+- `head_sha_at_label` は、利用者が同意した PR の先頭を持つ
+  - 作業項目にするときに書く
+  - ラベルが付け直されたときは、`triggered_at` と一緒に書き換える
+  - 着手の準備で読み直した先頭と違えば、方式を「読むだけ」にする
+  - 作業項目にした行だけを書き換える
 - リポジトリの名前と ID は、PR を読んだときに GitHub が返した値を持つ
   - 登録したリポジトリの行は指さない
 
@@ -736,6 +742,7 @@
 | `github_node_id` | text    | レビューした PR の ID。NOT NULL。`github_pull_requests.github_node_id` への外部キー |
 | `run_id`         | text    | レビューした実行。NOT NULL。`runs.id` への外部キー。一意                            |
 | `head_sha`       | text    | レビューした PR の先頭のコミット。NOT NULL                                          |
+| `viewer_login`   | text    | 準備のときに読んだ、ログインしているユーザーの GitHub のログイン名。NOT NULL        |
 | `config_sha`     | text    | 指示と拡張と `setup` を読んだ、既定のブランチの先頭のコミット。NOT NULL             |
 | `mode`           | text    | 方式。NOT NULL。値は `executing`、`read_only`                                       |
 | `trigger`        | text    | この実行のきっかけ。NOT NULL。今は `label` だけ                                     |
@@ -747,6 +754,8 @@
   - 足すのは、準備で PR の先頭を決めたときである
   - 同じ実行の行があれば、新しい値に書き換える
     - 準備の途中で止まった実行が、準備からやり直すとき、PR の先頭が進んでいることがあるため
+- `viewer_login` は、コードを動かすレビューで、エージェントが読める会話を絞るために持つ
+  - 一時停止から再開しても、同じ決まりで読ませるため
 - `mode` と `trigger` の値は、domain が決める（`ReviewMode`、`ReviewTrigger`）
   - CHECK 制約は付けない（「列と制約の決まり」）
 - `executed` と `stop_reason` は、動かし始めるときと、動かさないと決めたときに書く

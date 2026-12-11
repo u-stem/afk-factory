@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id`、`pull_request_reviews.stop_reason`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label`、`pull_request_reviews.stop_reason`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -552,6 +552,9 @@ export const githubPullRequests = sqliteTable(
     trigger: text("trigger").notNull(),
     // きっかけを確かめた時刻。ラベルの出来事の時刻。UTC のミリ秒。DB の既定値は付けない。出来事が読めなかったときは NULL。
     triggeredAt: integer("triggered_at", { mode: "timestamp_ms" }),
+    // ラベルを付けた(同意した)ときの PR の先頭のコミット。作業項目にした行は、必ず持つ。断った行は NULL。
+    // 着手の準備で読み直した先頭が、これと違えば、コードを動かさない(同意したのは、別のコミットだったため)。ラベルを付け直すと、書き換わる。
+    headShaAtLabel: text("head_sha_at_label"),
     // 扱い。`added`(作業項目にした)、`declined`(断った)。値は domain が決め(`IssueDisposition`)、CHECK を付けない。
     disposition: text("disposition").notNull(),
     // 断った理由。値は domain が決め(`PullRequestDeclineReason`)、CHECK を付けない。作業項目にした行は NULL。
@@ -586,6 +589,9 @@ export const pullRequestReviews = sqliteTable(
       .references(() => runs.id),
     // レビューした PR の先頭のコミット。準備で決め、この実行は、このコミットだけを読む。
     headSha: text("head_sha").notNull(),
+    // ログインしているユーザーの GitHub のログイン名。準備のときに読んだもの。
+    // コードを動かすレビューでは、エージェントが読める PR の会話を、このユーザーが書いたものだけにする。一時停止から再開しても、同じ決まりで読ませるために持つ。
+    viewerLogin: text("viewer_login").notNull(),
     // 指示と拡張と setup を読んだ、既定のブランチの先頭のコミット。PR の先頭からは読まない。
     configSha: text("config_sha").notNull(),
     // 方式。`executing`(コードを動かしてよい)、`read_only`(読むだけ)。値は domain が決め(`ReviewMode`)、CHECK を付けない。

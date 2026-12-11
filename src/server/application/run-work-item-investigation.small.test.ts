@@ -245,6 +245,7 @@ function setUp(options: Options = {}) {
       countContinuedOn: () => 0,
     },
     workItems: {
+      finish: () => true,
       parkForInput: () => false,
       findById: (id) => (id === ITEM.id ? ITEM : undefined),
       setStatus: (_id, from, to, change) => {
@@ -359,7 +360,10 @@ function setUp(options: Options = {}) {
     },
     checkPushTarget: async () => ({ kind: "clear" }),
     issues: { findByWorkItem: () => undefined },
-    products: { findRepository: () => undefined },
+    products: {
+      findRepository: () => undefined,
+      listIntakeProducts: () => ({ products: [], unreadable: [] }),
+    },
     ciExposure: {
       read: async () => ({ ok: true, value: { actionsEnabled: false } }),
       readWorkflows: async () => {
@@ -446,6 +450,7 @@ function setUp(options: Options = {}) {
       findByRunId: () => undefined,
       settle: () => {},
     },
+    wait: async () => {},
   });
 
   return {

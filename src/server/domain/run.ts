@@ -21,7 +21,6 @@ export const FAILURE_KINDS = [
   "conflict_unsupported",
   "conflict_unresolved",
   "review_state_unsafe",
-  "review_target_closed",
 ] as const;
 
 export const RUN_PHASES = [

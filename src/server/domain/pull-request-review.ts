@@ -40,16 +40,22 @@ export type ReviewTrigger = "label";
  * ほかの人の PR と、フォークの PR は、いつも読むだけにする。書いた人のコードを、利用者の Mac で動かさないため。
  * 利用者自身のフォークの PR も、読むだけにする。フォークは、リポジトリの持ち主の管理の外で変わりうるため。
  * 書いた人が分からない PR は、読むだけにする。
+ * ラベルを付けたときの先頭から、先頭が変わった PR も、読むだけにする。利用者が同意したのは、別のコミットだったため。
+ * 同意したときの先頭が分からないときも、読むだけにする。ラベルを付け直すと、そのときの先頭に同意したことになる。
  * 着手の準備のときに読み直した答えで決める。足したときの記録では決めない。
  *
- * @param input `authorId` は PR を書いた人のユーザーの ID(GraphQL のノードの ID)で、ユーザーでなければ null。`viewerId` はログインしているユーザーの ID。`isCrossRepository` は、PR がフォークから出されたか。
+ * @param input `authorId` は PR を書いた人のユーザーの ID(GraphQL のノードの ID)で、ユーザーでなければ null。`viewerId` はログインしているユーザーの ID。`isCrossRepository` は、PR がフォークから出されたか。`headSha` は、読み直した PR の先頭。`headShaAtLabel` は、ラベルを付けたときの先頭で、記録がなければ null。
  */
 export function judgeReviewMode(input: {
   readonly authorId: string | null;
   readonly viewerId: string;
   readonly isCrossRepository: boolean;
+  readonly headSha: string;
+  readonly headShaAtLabel: string | null;
 }): ReviewMode {
-  return input.authorId === input.viewerId && !input.isCrossRepository
+  return input.authorId === input.viewerId &&
+    !input.isCrossRepository &&
+    input.headSha === input.headShaAtLabel
     ? "executing"
     : "read_only";
 }

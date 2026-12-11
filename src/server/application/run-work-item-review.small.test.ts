@@ -9,7 +9,7 @@ import type {
   GithubReviewPullRequests,
   PullRequestSnapshot,
 } from "@/server/application/ports/github-review-pull-requests";
-import type { PullRequestLocation } from "@/server/application/ports/pull-request-intake-store";
+import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type {
   PullRequestReviewRecord,
   ReviewExecution,
@@ -24,6 +24,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
+import type { RunWorkItemDeps } from "@/server/application/run-work-item-context";
 import { reviewTargetOf } from "@/server/application/run-work-item-review";
 import {
   REVIEW_CONTINUE_PROMPT,
@@ -127,23 +128,35 @@ const ITEM: WorkItem = {
   effectiveProductId: "product-1",
 };
 
-const LOCATION: PullRequestLocation = {
+const LOCATION: PullRequestTarget = {
   id: "PR_1",
   repository: "acme/blog",
   repositoryId: REPOSITORY_ID,
   number: 31,
   url: "https://github.com/acme/blog/pull/31",
+  headShaAtLabel: HEAD,
 };
 
 // 同じリポジトリのブランチから、ログインしているユーザー自身が出した、開いている PR。
 const OWN: PullRequestSnapshot = {
   viewerId: "U_me",
+  viewerLogin: "me",
   id: "PR_1",
   state: "open",
   authorId: "U_me",
   isCrossRepository: false,
   headSha: HEAD,
   repositoryId: REPOSITORY_ID,
+  labels: ["afk-agent"],
+  events: [
+    {
+      kind: "labeled",
+      label: "afk-agent",
+      at: new Date("2026-12-09T09:00:00.000Z"),
+      actor: { kind: "user", id: "U_me" },
+      labelUpdatedAt: new Date("2026-12-01T00:00:00.000Z"),
+    },
+  ],
 };
 
 const CONFIG: RepoConfig = {
@@ -236,7 +249,7 @@ type Options = {
     | { readonly ok: false; readonly detail: string }
   )[];
   /** 項目の PR の場所。省くと `LOCATION`。null なら、PR の記録がない。 */
-  location?: PullRequestLocation | null;
+  location?: PullRequestTarget | null;
   /** 実行の記録。準備を終えた実行を開き直すときの値。省くと、ない。 */
   record?: PullRequestReviewRecord;
   /** 着手のコミットの設定のファイルの文面。省くと、ある(`CONFIG`)。 */
@@ -247,6 +260,18 @@ type Options = {
   worktreeFails?: boolean;
   /** `setup` のコマンドが通るか。 */
   commandsFail?: boolean;
+  /** 作業項目が、先に中止などへ動かされているか。状態の移し替えが断られる。 */
+  workItemMoved?: boolean;
+  /** PR の先頭の木の、追跡しているパス。省くと、空。 */
+  paths?: readonly string[];
+  /** PR の先頭の木のパスを、読めないか。 */
+  listPathsFails?: boolean;
+  /** コードを動かす前の読み直しで、項目の PR の場所がなくなるか。準備の読み出しまでは、ある。 */
+  locationVanishes?: boolean;
+  /** コードを動かす前の読み直しで、項目のプロダクトが見つからないか。 */
+  productIsGone?: boolean;
+  /** プロダクトのラベルの接頭辞。省くと、ファクトリー全体の接頭辞を使う。 */
+  labelPrefix?: string | null;
   /** 登録した行の GitHub の ID。省くと、行がない。 */
   registeredId?: string | null;
   /** 項目の、使うプロダクト。省くと `product-1`。null なら、決まっていない。 */
@@ -268,6 +293,9 @@ function setUp(options: Options = {}) {
   const settled: ReviewExecution[] = [];
   const fetched: [string, number][] = [];
   const worktrees: [string, string, string][] = [];
+  const waits: number[] = [];
+  const mcpRuns: Parameters<RunWorkItemDeps["factoryMcpServers"]>[0][] = [];
+  let lookups = 0;
   const untrustedFlags: (boolean | undefined)[] = [];
   const inspected: string[] = [];
   const removed: string[] = [];
@@ -323,6 +351,13 @@ function setUp(options: Options = {}) {
         if (change.run !== undefined) updates.push(change.run);
         return true;
       },
+      finish: (_id, from, to, change) => {
+        if (options.workItemMoved === true) return false;
+        events.push(`status ${to}`);
+        statuses.push({ from, to, reason: String(change.reason) });
+        if (change.run !== undefined) updates.push(change.run);
+        return true;
+      },
     },
     settings: { get: () => DEFAULT_FACTORY_SETTINGS },
     git: {
@@ -334,7 +369,10 @@ function setUp(options: Options = {}) {
       readFile: async (_fullName, _sha, path) =>
         path === CONFIG_PATH ? "config" : undefined,
       listFiles: async () => [],
-      listPaths: async () => [],
+      listPaths: async () => {
+        if (options.listPathsFails === true) throw new Error("no tree");
+        return options.paths ?? [];
+      },
       exportDirectory: async () => {},
       createWorktree: async (
         _repository,
@@ -444,6 +482,20 @@ function setUp(options: Options = {}) {
     checkPushTarget: async () => ({ kind: "clear" }),
     issues: { findByWorkItem: () => undefined },
     products: {
+      listIntakeProducts: () => ({
+        products:
+          options.productIsGone === true
+            ? []
+            : [
+                {
+                  id: "product-1",
+                  name: "Blog",
+                  issueLabelPrefix: options.labelPrefix ?? null,
+                  repositories: [],
+                },
+              ],
+        unreadable: [],
+      }),
       findRepository: (_productId, fullName) =>
         options.registeredId === undefined
           ? undefined
@@ -503,9 +555,10 @@ function setUp(options: Options = {}) {
     }),
     factoryStage: FACTORY_STAGE,
     factorySetupStage: FACTORY_STAGE,
-    factoryMcpServers: () => ({
-      "afk-github": { url: "http://127.0.0.1/agent-mcp" },
-    }),
+    factoryMcpServers: (mcpRun) => {
+      mcpRuns.push(mcpRun);
+      return { "afk-github": { url: "http://127.0.0.1/agent-mcp" } };
+    },
     factoryPrTemplate: "factory template",
     parseRepoConfig: (text) => {
       return text === "config" ? startConfig : { kind: "missing" };
@@ -516,7 +569,14 @@ function setUp(options: Options = {}) {
     investigationReport: { jsonSchema: "{}", parse: () => undefined },
     reviewReport: REVIEW_REPORT_FORMAT,
     reviewTriage: REVIEW_TRIAGE_FORMAT,
-    pullRequestIntake: { findByWorkItem: () => location },
+    pullRequestIntake: {
+      findByWorkItem: () => {
+        lookups += 1;
+        return options.locationVanishes === true && lookups > 1
+          ? undefined
+          : location;
+      },
+    },
     reviewPullRequests,
     reviews: {
       record: (review) => {
@@ -528,6 +588,10 @@ function setUp(options: Options = {}) {
         events.push("settle");
         settled.push(execution);
       },
+    },
+    wait: async (milliseconds) => {
+      events.push("wait");
+      waits.push(milliseconds);
     },
   });
 
@@ -543,6 +607,8 @@ function setUp(options: Options = {}) {
     settled,
     fetched,
     worktrees,
+    waits,
+    mcpRuns,
     untrustedFlags,
     inspected,
     removed,
@@ -580,6 +646,7 @@ describe("the preparation of a review", () => {
         pullRequestId: "PR_1",
         runId: "run-1",
         headSha: HEAD,
+        viewerLogin: "me",
         configSha: SHA,
         mode: "executing",
         trigger: "label",
@@ -596,6 +663,49 @@ describe("the preparation of a review", () => {
     expect(world.worktrees).toEqual([
       ["/data/runs/run-1/worktree", "chore/afk-12", HEAD],
     ]);
+  });
+
+  test("limits what the agent reads from GitHub to the pull request and the user's own words when the code may run", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.mcpRuns).toEqual([
+      {
+        id: "run-1",
+        repository: "acme/blog",
+        scope: { pullRequestNumber: 31, viewerLogin: "me" },
+      },
+    ]);
+  });
+
+  test("does not limit what the agent reads from GitHub when the review only reads", async () => {
+    const world = setUp({ snapshots: [{ ok: true, value: OTHER }] });
+
+    await world.start();
+
+    expect(world.mcpRuns).toEqual([{ id: "run-1", repository: "acme/blog" }]);
+  });
+
+  test("tells the read-only start the skills and agents that the tree of the pull request adds", async () => {
+    const world = setUp({
+      paths: [".claude/skills/deploy/SKILL.md", "src/index.ts"],
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.expected.projectNames).toEqual(["deploy"]);
+  });
+
+  test("fails with setup_failed when the tree of the pull request cannot be listed", async () => {
+    const world = setUp({ listPathsFails: true });
+
+    await world.start();
+
+    expect(world.latest()).toMatchObject({
+      failureKind: "setup_failed",
+      failureDetail: expect.stringContaining("could not list the files"),
+    });
   });
 
   test("writes the commit of the configuration as the start of the run", async () => {
@@ -652,6 +762,22 @@ describe("the preparation of a review", () => {
     },
   );
 
+  test("reads only a pull request whose head moved after the label", async () => {
+    const world = setUp({ location: { ...LOCATION, headShaAtLabel: MOVED } });
+
+    await world.start();
+
+    expect(world.recorded[0]?.mode).toBe("read_only");
+  });
+
+  test("reads only a pull request with no record of the head at the label", async () => {
+    const world = setUp({ location: { ...LOCATION, headShaAtLabel: null } });
+
+    await world.start();
+
+    expect(world.recorded[0]?.mode).toBe("read_only");
+  });
+
   test("removes the half-made work tree before it prepares again", async () => {
     const world = setUp({ run: { ...RUN, startSha: SHA } });
 
@@ -663,7 +789,7 @@ describe("the preparation of a review", () => {
     ).toBe(true);
   });
 
-  test("tries again once when the head moved between the two reads", async () => {
+  test("tries again when the head moved between the two reads", async () => {
     const world = setUp({
       snapshots: [
         { ok: true, value: OWN },
@@ -677,13 +803,35 @@ describe("the preparation of a review", () => {
     expect(world.recorded[0]?.headSha).toBe(MOVED);
   });
 
-  test("fails when the head still moves at the second read", async () => {
+  test("waits two seconds before it reads again", async () => {
     const world = setUp({
       snapshots: [
         { ok: true, value: OWN },
         { ok: true, value: { ...OWN, headSha: MOVED } },
       ],
-      fetches: [{ ok: true, sha: "d".repeat(40) }],
+      fetches: [{ ok: true, sha: MOVED }],
+    });
+
+    await world.start();
+
+    expect(world.waits).toEqual([2000]);
+  });
+
+  test("tries three times in all when the head keeps moving", async () => {
+    const world = setUp({
+      snapshots: [{ ok: true, value: OWN }],
+      fetches: [{ ok: true, sha: MOVED }],
+    });
+
+    await world.start();
+
+    expect(world.fetched).toHaveLength(3);
+  });
+
+  test("fails when the head still moves at the third read", async () => {
+    const world = setUp({
+      snapshots: [{ ok: true, value: OWN }],
+      fetches: [{ ok: true, sha: MOVED }],
     });
 
     await world.start();
@@ -691,6 +839,14 @@ describe("the preparation of a review", () => {
     expect(world.latest().failureDetail).toContain(
       "the head of the pull request moved",
     );
+  });
+
+  test("does not wait when the head holds at the first read", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.waits).toEqual([]);
   });
 
   test("fails with setup_failed when the item has no pull request", async () => {
@@ -724,20 +880,50 @@ describe("the preparation of a review", () => {
     expect(world.latest().failureDetail).toContain("gh_network");
   });
 
+  test("fails with setup_failed when the pull request is gone", async () => {
+    const world = setUp({ snapshots: [{ ok: true, value: null }] });
+
+    await world.start();
+
+    expect(world.latest().failureKind).toBe("setup_failed");
+  });
+
   test.each([
-    ["is gone", { ok: true, value: null }],
-    ["is closed", { ok: true, value: { ...OWN, state: "closed" } }],
-    ["is merged", { ok: true, value: { ...OWN, state: "merged" } }],
+    ["closed", { ...OWN, state: "closed" }],
+    ["merged", { ...OWN, state: "merged" }],
   ] as const)(
-    "fails with review_target_closed when the pull request %s",
-    async (_case, answer) => {
-      const world = setUp({ snapshots: [answer] });
+    "cancels the item for the reason pr_closed when the pull request is %s",
+    async (_case, snapshot) => {
+      const world = setUp({ snapshots: [{ ok: true, value: snapshot }] });
 
       await world.start();
 
-      expect(world.latest().failureKind).toBe("review_target_closed");
+      expect(world.statuses).toEqual([
+        { from: "running", to: "canceled", reason: "pr_closed" },
+      ]);
     },
   );
+
+  test("still ends the run as canceled when the item was moved before", async () => {
+    const world = setUp({
+      snapshots: [{ ok: true, value: { ...OWN, state: "closed" } }],
+      workItemMoved: true,
+    });
+
+    await world.start();
+
+    expect(world.latest()).toMatchObject({ result: "canceled" });
+  });
+
+  test("ends the run as canceled, not failed, when the pull request is closed", async () => {
+    const world = setUp({
+      snapshots: [{ ok: true, value: { ...OWN, state: "closed" } }],
+    });
+
+    await world.start();
+
+    expect(world.latest()).toMatchObject({ result: "canceled" });
+  });
 
   test("does not take the head of a pull request that is closed", async () => {
     const world = setUp({
@@ -1322,6 +1508,131 @@ describe("a review that may run the code", () => {
   });
 });
 
+describe("a review that is about to run the code", () => {
+  const CLOSED_REASON =
+    "動かす前に、PR が閉じられていたので、コードを動かしませんでした";
+  const LABEL_GONE_REASON =
+    "動かす前に、ラベルが外されていたので、コードを動かしませんでした";
+  const UNCONFIRMED_REASON =
+    "動かす前に、PR とラベルを確かめられなかったので、コードを動かしませんでした";
+
+  // 準備では、PR が開いてラベルが付いている。コードを動かす前の読み直しだけが、`again` になる。
+  // 動かさないときは、動かす頼みがないので、答えは、読む、判断、報告の順になる。
+  async function stoppedBy(again: Options = {}) {
+    const { snapshots, ...rest } = again;
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), REPORT_ANSWER],
+      ...rest,
+      snapshots: snapshots ?? [{ ok: true, value: OWN }],
+    });
+    await world.start();
+    return world;
+  }
+
+  test("reads the pull request again just before it runs the code", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(
+      world.events.filter((event) => event === "readPullRequest"),
+    ).toHaveLength(2);
+  });
+
+  test("runs the code when the pull request is open and the label of the viewer is still on it", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.settled).toEqual([{ executed: true, stopReason: null }]);
+  });
+
+  test.each([
+    [
+      "the pull request was closed",
+      { ok: true, value: { ...OWN, state: "closed" } },
+      CLOSED_REASON,
+    ],
+    [
+      "the pull request was merged",
+      { ok: true, value: { ...OWN, state: "merged" } },
+      CLOSED_REASON,
+    ],
+    [
+      "the label was taken off",
+      { ok: true, value: { ...OWN, labels: [] } },
+      LABEL_GONE_REASON,
+    ],
+    [
+      "the label was applied by another user",
+      {
+        ok: true,
+        value: {
+          ...OWN,
+          events: OWN.events.map((event) => ({
+            ...event,
+            actor: { kind: "user", id: "U_other" } as const,
+          })),
+        },
+      },
+      LABEL_GONE_REASON,
+    ],
+    [
+      "the pull request cannot be found",
+      { ok: true, value: null },
+      UNCONFIRMED_REASON,
+    ],
+    [
+      "the pull request cannot be read",
+      { ok: false, failure: "gh_network" },
+      UNCONFIRMED_REASON,
+    ],
+  ] as const)(
+    "does not run the code and says why when %s",
+    async (_case, answer, reason) => {
+      const world = await stoppedBy({
+        snapshots: [{ ok: true, value: OWN }, answer],
+      });
+
+      expect([world.commands, world.settled]).toEqual([
+        [],
+        [{ executed: false, stopReason: reason }],
+      ]);
+    },
+  );
+
+  test("does not run the code when the item has no product to take the label from", async () => {
+    const world = await stoppedBy({
+      snapshots: [{ ok: true, value: OWN }],
+      productIsGone: true,
+    });
+
+    expect(world.settled).toEqual([
+      { executed: false, stopReason: UNCONFIRMED_REASON },
+    ]);
+  });
+
+  test("does not run the code when the item lost its pull request in between", async () => {
+    const world = await stoppedBy({ locationVanishes: true });
+
+    expect(world.settled).toEqual([
+      { executed: false, stopReason: UNCONFIRMED_REASON },
+    ]);
+  });
+
+  test("looks for the label of the product, not the one of the factory", async () => {
+    const world = await stoppedBy({ labelPrefix: "review" });
+
+    expect(world.settled).toEqual([
+      { executed: false, stopReason: LABEL_GONE_REASON },
+    ]);
+  });
+});
+
 describe("a review that resumes", () => {
   const record = (
     overrides: Partial<PullRequestReviewRecord> = {},
@@ -1330,6 +1641,7 @@ describe("a review that resumes", () => {
     pullRequestId: "PR_1",
     runId: "run-1",
     headSha: HEAD,
+    viewerLogin: "me",
     configSha: SHA,
     mode: "executing",
     trigger: "label",
@@ -1421,6 +1733,50 @@ describe("a review that resumes", () => {
     ]);
   });
 
+  test("reads the pull request again before it goes on with the code that it had begun to run", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ executed: true }),
+      outcomes: [completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.events.includes("readPullRequest")).toBe(true);
+  });
+
+  test("stops the code that it had begun to run when the pull request was closed meanwhile", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ executed: true }),
+      snapshots: [{ ok: true, value: { ...OWN, state: "closed" } }],
+      outcomes: [REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.settled).toEqual([
+      {
+        executed: true,
+        stopReason:
+          "動かす前に、PR が閉じられていたので、コードを動かしませんでした",
+      },
+    ]);
+  });
+
+  test("does not run the setup when the label was taken off during the pause", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ executed: false }),
+      snapshots: [{ ok: true, value: { ...OWN, labels: [] } }],
+      outcomes: [REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.commands).toEqual([]);
+  });
+
   test("runs the code from the start when it had begun but there is no session", async () => {
     const world = setUp({
       run: pausedAt("verifying", null),
@@ -1503,6 +1859,7 @@ describe("reviewTargetOf", () => {
       mode: "read_only",
       headSha: HEAD,
       pullRequestNumber: 31,
+      viewerLogin: "me",
       executed: false,
       stopReason: null,
     } as const;

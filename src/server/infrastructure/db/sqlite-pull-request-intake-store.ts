@@ -111,6 +111,7 @@ export function createSqlitePullRequestIntakeStore(
           repositoryId: githubPullRequests.repositoryGithubId,
           number: githubPullRequests.number,
           url: githubPullRequests.url,
+          headShaAtLabel: githubPullRequests.headShaAtLabel,
         })
         .from(githubPullRequests)
         .where(eq(githubPullRequests.workItemId, workItemId))
@@ -125,6 +126,7 @@ export function createSqlitePullRequestIntakeStore(
         url: pullRequest.url,
         trigger: LABEL_TRIGGER,
         triggeredAt: decision.triggeredAt,
+        headShaAtLabel: null,
         disposition: DECLINED,
         declineReason: decision.reason,
         workItemId: null,
@@ -210,7 +212,23 @@ export function createSqlitePullRequestIntakeStore(
       return last?.reason === PR_CLOSED;
     },
 
-    addItem({ item, pullRequest, triggeredAt, at }) {
+    renewConsent(pullRequestId, consent) {
+      db.update(githubPullRequests)
+        .set({
+          triggeredAt: consent.triggeredAt,
+          headShaAtLabel: consent.headSha,
+          decidedAt: consent.at,
+        })
+        .where(
+          and(
+            eq(githubPullRequests.githubNodeId, pullRequestId),
+            eq(githubPullRequests.disposition, ADDED),
+          ),
+        )
+        .run();
+    },
+
+    addItem({ item, pullRequest, triggeredAt, headSha, at }) {
       // 作業項目と記録は、1つのトランザクションで書く。どちらかだけが残ると、同じ PR から、作業項目がもう1つできるため。
       // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
       return db.transaction(
@@ -229,6 +247,7 @@ export function createSqlitePullRequestIntakeStore(
             url: pullRequest.url,
             trigger: LABEL_TRIGGER,
             triggeredAt,
+            headShaAtLabel: headSha,
             disposition: ADDED,
             declineReason: null,
             workItemId: item.id,

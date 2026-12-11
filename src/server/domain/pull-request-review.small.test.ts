@@ -41,44 +41,40 @@ function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
 }
 
 describe("judgeReviewMode", () => {
+  const OWN = {
+    authorId: "U_me",
+    viewerId: "U_me",
+    isCrossRepository: false,
+    headSha: "a".repeat(40),
+    headShaAtLabel: "a".repeat(40),
+  };
+
   test("lets the code run for a pull request of the viewer from the same repository", () => {
-    expect(
-      judgeReviewMode({
-        authorId: "U_me",
-        viewerId: "U_me",
-        isCrossRepository: false,
-      }),
-    ).toBe("executing");
+    expect(judgeReviewMode(OWN)).toBe("executing");
   });
 
   test("reads only a pull request of another author", () => {
-    expect(
-      judgeReviewMode({
-        authorId: "U_other",
-        viewerId: "U_me",
-        isCrossRepository: false,
-      }),
-    ).toBe("read_only");
+    expect(judgeReviewMode({ ...OWN, authorId: "U_other" })).toBe("read_only");
   });
 
   test("reads only a pull request from a fork, even the viewer's own", () => {
-    expect(
-      judgeReviewMode({
-        authorId: "U_me",
-        viewerId: "U_me",
-        isCrossRepository: true,
-      }),
-    ).toBe("read_only");
+    expect(judgeReviewMode({ ...OWN, isCrossRepository: true })).toBe(
+      "read_only",
+    );
   });
 
   test("reads only a pull request whose author is not a user", () => {
-    expect(
-      judgeReviewMode({
-        authorId: null,
-        viewerId: "U_me",
-        isCrossRepository: false,
-      }),
-    ).toBe("read_only");
+    expect(judgeReviewMode({ ...OWN, authorId: null })).toBe("read_only");
+  });
+
+  test("reads only a pull request whose head moved after the label", () => {
+    expect(judgeReviewMode({ ...OWN, headSha: "b".repeat(40) })).toBe(
+      "read_only",
+    );
+  });
+
+  test("reads only a pull request with no record of the head at the label", () => {
+    expect(judgeReviewMode({ ...OWN, headShaAtLabel: null })).toBe("read_only");
   });
 });
 

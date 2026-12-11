@@ -57,6 +57,8 @@ export type GithubPullRequest = {
   readonly number: number;
   readonly url: string;
   readonly state: PullRequestState;
+  /** PR の先頭のコミット。ラベルを付けた(同意した)ときの先頭として、記録する。 */
+  readonly headSha: string;
   /** PR に付いているラベルの名前。 */
   readonly labels: readonly string[];
   /** ラベルを付けた出来事。古い順に並べる。 */

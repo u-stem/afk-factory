@@ -18,8 +18,8 @@ function setUp(
   });
 }
 
-const BLOG_OK = { ok: true, repository: "acme/blog" } as const;
-const SHOP_OK = { ok: true, repository: "acme/shop" } as const;
+const BLOG_OK = { ok: true, repository: "acme/blog", scope: null } as const;
+const SHOP_OK = { ok: true, repository: "acme/shop", scope: null } as const;
 const UNKNOWN = { ok: false, reason: "unknown_session" } as const;
 const OVER_LIMIT = { ok: false, reason: "call_limit" } as const;
 
@@ -29,6 +29,14 @@ describe("createAgentGithubSessions", () => {
     const token = sessions.open("run-1", "acme/blog");
 
     expect(sessions.use(token)).toEqual(BLOG_OK);
+  });
+
+  test("gives the scope that the run was opened with to the token", () => {
+    const sessions = setUp();
+    const scope = { pullRequestNumber: 31, viewerLogin: "me" };
+    const token = sessions.open("run-1", "acme/blog", scope);
+
+    expect(sessions.use(token)).toEqual({ ...BLOG_OK, scope });
   });
 
   test("gives each run its own token", () => {

@@ -28,6 +28,7 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 const NOW = new Date("2026-12-09T13:00:00.000Z");
+const HEAD = "a".repeat(40);
 const ME = { kind: "user", id: "U_me" } as const;
 const OTHER = { kind: "user", id: "U_other" } as const;
 
@@ -72,6 +73,7 @@ function pullRequest(
     number: Number(id.replace(/\D/g, "")) || 1,
     url: `https://github.com/acme/blog/pull/${Number(id.replace(/\D/g, "")) || 1}`,
     state: "open",
+    headSha: HEAD,
     labels: ["afk-agent"],
     events: [labeledEvent("afk-agent", at(10), ME)],
     ...overrides,
@@ -199,6 +201,12 @@ function records(): unknown[][] {
   );
 }
 
+function headsAtLabel(): unknown[][] {
+  return db.values(
+    sql`SELECT github_node_id, head_sha_at_label FROM github_pull_requests ORDER BY github_node_id`,
+  );
+}
+
 const BLOG = { fullName: "acme/blog", githubId: "R_1" };
 
 // PR から足した、終わっていない作業項目を、`count` 件置く。
@@ -253,6 +261,18 @@ describe("a trusted pull request", () => {
         "acme/blog",
       ],
     ]);
+  });
+
+  test("keeps the head of the pull request that the label was applied to", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const github = fake({
+      "acme/blog|afk-agent": ok(labeledPullRequests([pullRequest("PR_31")])),
+    });
+
+    await round(github)();
+
+    expect(headsAtLabel()).toEqual([["PR_31", HEAD]]);
   });
 
   test("is recorded as added with the work item and the time of the label", async () => {
@@ -855,6 +875,17 @@ describe("a repository that cannot be read", () => {
     ]);
   });
 
+  test("is logged once while the failure stays the same", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const run = round(fake({ "acme/blog|afk-agent": fail("gh_network") }));
+
+    await run();
+    await run();
+
+    expect(logs).toHaveLength(1);
+  });
+
   test("stops the round when the rate limit is reached", async () => {
     turnOn();
     addProduct("p1", [BLOG, { fullName: "acme/shop", githubId: "R_2" }]);
@@ -901,6 +932,40 @@ describe("a repository that cannot be read", () => {
       errors: [thrown],
       records: ["PR_40"],
     });
+  });
+
+  test("says once that the pull requests were not all read while it stays so", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const run = round(
+      fake({
+        "acme/blog|afk-agent": ok(labeledPullRequests([], { truncated: true })),
+      }),
+    );
+
+    await run();
+    await run();
+
+    expect(logs).toHaveLength(1);
+  });
+
+  test("says again after the pull requests were all read in between", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const truncated = ok(labeledPullRequests([], { truncated: true }));
+    const answers = {
+      "acme/blog|afk-agent": truncated,
+    };
+    const github = fake(answers);
+    const run = round(github);
+    await run();
+    answers["acme/blog|afk-agent"] = ok(labeledPullRequests([]));
+    await run();
+    answers["acme/blog|afk-agent"] = truncated;
+
+    await run();
+
+    expect(logs).toHaveLength(2);
   });
 
   test("says when the pull requests were not all read", async () => {
@@ -1172,5 +1237,80 @@ describe("a round that is cut short", () => {
     expect(
       logs.filter((line) => line.endsWith("could not place it")),
     ).toHaveLength(1);
+  });
+});
+
+describe("a pull request that was added and then labeled again", () => {
+  const MOVED = "b".repeat(40);
+
+  // 最初の回で足し、PR の先頭と、ラベルを付けた時刻を替えて、2回目の回を流す。
+  async function relabel(
+    again: Partial<GithubPullRequest>,
+  ): Promise<ReturnType<typeof headsAtLabel>> {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    await round(
+      fake({
+        "acme/blog|afk-agent": ok(labeledPullRequests([pullRequest("PR_31")])),
+      }),
+    )();
+    await round(
+      fake({
+        "acme/blog|afk-agent": ok(
+          labeledPullRequests([pullRequest("PR_31", again)]),
+        ),
+      }),
+    )();
+    return headsAtLabel();
+  }
+
+  test("takes the head of the time of the new label as the head that was agreed to", async () => {
+    expect(
+      await relabel({
+        headSha: MOVED,
+        events: [labeledEvent("afk-agent", at(12), ME)],
+      }),
+    ).toEqual([["PR_31", MOVED]]);
+  });
+
+  test("keeps the head when the label was not applied again", async () => {
+    expect(await relabel({ headSha: MOVED })).toEqual([["PR_31", HEAD]]);
+  });
+
+  test("keeps the head when someone else applied the new label", async () => {
+    expect(
+      await relabel({
+        headSha: MOVED,
+        events: [labeledEvent("afk-agent", at(12), OTHER)],
+      }),
+    ).toEqual([["PR_31", HEAD]]);
+  });
+
+  test("adds no second work item", async () => {
+    await relabel({ events: [labeledEvent("afk-agent", at(12), ME)] });
+
+    expect(items()).toHaveLength(1);
+  });
+
+  test("keeps the record when the pull request cannot be read any more", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    await round(
+      fake({
+        "acme/blog|afk-agent": ok(labeledPullRequests([pullRequest("PR_31")])),
+      }),
+    )();
+    const broken: UnreadablePullRequest = {
+      readable: false,
+      id: "PR_31",
+      number: 31,
+      url: "https://github.com/acme/blog/pull/31",
+    };
+
+    await round(
+      fake({ "acme/blog|afk-agent": ok(labeledPullRequests([broken])) }),
+    )();
+
+    expect(headsAtLabel()).toEqual([["PR_31", HEAD]]);
   });
 });

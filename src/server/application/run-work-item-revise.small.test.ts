@@ -587,6 +587,7 @@ function setUp(options: Options = {}) {
       },
     },
     workItems: {
+      finish: () => true,
       parkForInput: () => false,
       findById: () => ({
         ...fakeContext(NOW).item,

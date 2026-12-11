@@ -33,15 +33,16 @@ import { runCommandResult } from "@/server/infrastructure/process/spawn-command"
 // ラベルの出来事には、ラベルの `updatedAt` も読む。付けた後に、ラベルの名前などを変えたかを、domain が確かめる。
 // 並びは、更新が新しい順にする。ラベルを付けると更新日時が進むので、付けたばかりの PR が先に読める。
 // PR を書いた人と、フォークかは、読まない。レビューの方式は、着手の準備で、PR を読み直して決めるため(`readPullRequest`)。
-const QUERY = `query($owner: String!, $name: String!, $label: String!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { id nameWithOwner label(name: $label) { id } pullRequests(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number url state labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } } } } }`;
+const QUERY = `query($owner: String!, $name: String!, $label: String!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { id nameWithOwner label(name: $label) { id } pullRequests(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number url state headRefOid labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } } } } }`;
 
 // PR の状態を、ID でまとめて読む。`nodes` は、引けなかったものを null で返す。状態は、`... on PullRequest` だけが持つ。
 // ID は、問い合わせの文に埋め込まず、変数に渡す。
 const STATE_QUERY =
   "query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on PullRequest { id state } } }";
 
-// PR 1つの今の姿。着手の準備で読み直す。書いた人は、ユーザーだけが ID を持つ。
-const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid author { __typename ... on Node { id } } repository { id } } } }`;
+// PR 1つの今の姿。着手の準備と、コードを動かす前に読み直す。書いた人は、ユーザーだけが ID を持つ。
+// ラベルと、ラベルを付けた出来事は、コードを動かす前に、ログインしているユーザーが付けたラベルが今も付いているかを確かめるために読む。
+const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid author { __typename ... on Node { id } } repository { id } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } } } }`;
 
 // 1回の問い合わせで引く ID の数。GitHub の `nodes` の上限(100)より小さく、余裕を持たせる。
 const STATE_CHUNK = 50;
@@ -82,6 +83,7 @@ const identitySchema = z.object({
 
 // PR の中身。ここが読めない PR は、確かめられないものとして断る。
 const detailSchema = z.object({
+  headRefOid: z.string().regex(/^[0-9a-f]{40,64}$/),
   state: stateSchema,
   labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
   timelineItems: z.object({ nodes: z.array(labeledEventSchema) }),
@@ -115,7 +117,7 @@ type Page = z.infer<typeof pageSchema>;
 
 const snapshotAnswerSchema = z.object({
   data: z.object({
-    viewer: z.object({ id: z.string().min(1) }),
+    viewer: z.object({ id: z.string().min(1), login: z.string().min(1) }),
     node: z.unknown(),
   }),
 });
@@ -129,6 +131,8 @@ const snapshotNodeSchema = z.object({
   headRefOid: z.string().regex(/^[0-9a-f]{40,64}$/),
   author: actorSchema,
   repository: z.object({ id: z.string().min(1) }),
+  labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
+  timelineItems: z.object({ nodes: z.array(labeledEventSchema) }),
 });
 
 // PR 1つを、読めた PR か、読めなかった PR にする。見分けも読めなければ undefined。
@@ -144,11 +148,12 @@ function toPullRequest(
   if (url.toLowerCase() !== expected.toLowerCase()) return undefined;
   const detail = detailSchema.safeParse(node);
   if (!detail.success) return { readable: false, ...identity.data };
-  const { state, labels, timelineItems } = detail.data;
+  const { headRefOid, state, labels, timelineItems } = detail.data;
   return {
     readable: true,
     ...identity.data,
     state,
+    headSha: headRefOid,
     labels: labels.nodes.map((label) => label.name),
     events: timelineItems.nodes,
   };
@@ -349,12 +354,15 @@ export function createGhReviewPullRequests(options: {
         ok: true,
         value: {
           viewerId: parsed.data.data.viewer.id,
+          viewerLogin: parsed.data.data.viewer.login,
           id: node.data.id,
           state: node.data.state,
           authorId: author?.kind === "user" ? author.id : null,
           isCrossRepository: node.data.isCrossRepository,
           headSha: node.data.headRefOid,
           repositoryId: node.data.repository.id,
+          labels: node.data.labels.nodes.map((label) => label.name),
+          events: node.data.timelineItems.nodes,
         } satisfies PullRequestSnapshot,
       };
     },

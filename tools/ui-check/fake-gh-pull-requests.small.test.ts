@@ -20,6 +20,7 @@ const ENTRY: FakePullRequestEntry = {
   authorId: VIEWER_USER_ID,
   isCrossRepository: false,
   headSha: "a".repeat(40),
+  labeledAt: "2026-12-02T09:00:00.000Z",
 };
 
 describe("the queries about pull requests", () => {
@@ -74,6 +75,14 @@ describe("pullRequestSnapshotAnswer", () => {
       isCrossRepository: false,
       author: { id: VIEWER_USER_ID },
     });
+  });
+
+  test("answers the label that the viewer applied", () => {
+    const answer = pullRequestSnapshotAnswer("PR_1", [ENTRY]);
+
+    expect(JSON.parse(answer.stdout).data.node.labels.nodes).toEqual([
+      { name: "afk-agent" },
+    ]);
   });
 
   test("answers null for an unknown ID", () => {

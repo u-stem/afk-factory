@@ -3,8 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { AGENT_GITHUB_SERVER_NAME } from "@/server/domain/agent-github";
 import {
   type ExpectedInit,
+  type InitEvent,
+  initMismatches,
   instructionsOnly,
   type ProductStageExtensions,
+  projectExtensionNames,
   READ_ONLY_TOOLS,
   readOnlyExpected,
   type StageExtensions,
@@ -73,6 +76,104 @@ describe("readOnlyExpected", () => {
       agents: ["reviewer"],
       permissionMode: "bypassPermissions",
     });
+  });
+});
+
+describe("projectExtensionNames", () => {
+  test("takes the name of a skill from its folder", () => {
+    expect(projectExtensionNames([".claude/skills/deploy/SKILL.md"])).toEqual([
+      "deploy",
+    ]);
+  });
+
+  test.each([
+    [".claude/agents/reviewer.md", "reviewer"],
+    [".claude/commands/ship.md", "ship"],
+  ])("takes the name of %s from its file", (path, name) => {
+    expect(projectExtensionNames([path])).toEqual([name]);
+  });
+
+  test("counts a name once", () => {
+    expect(
+      projectExtensionNames([
+        ".claude/skills/deploy/SKILL.md",
+        ".claude/skills/deploy/notes.md",
+      ]),
+    ).toEqual(["deploy"]);
+  });
+
+  test("leaves the other paths", () => {
+    expect(
+      projectExtensionNames([
+        "src/index.ts",
+        ".claude/settings.json",
+        ".claude/agents/nested/deep.txt",
+        "docs/.claude/skills/x/SKILL.md",
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe("a project skill in a read-only run", () => {
+  function init(overrides: Partial<InitEvent> = {}): InitEvent {
+    return {
+      tools: ["Read", "Grep", "Glob"],
+      mcpServers: [AGENT_GITHUB_SERVER_NAME],
+      plugins: ["afk"],
+      skills: ["afk:lint", "debug"],
+      agents: ["afk:reviewer", "Explore"],
+      permissionMode: "bypassPermissions",
+      ...overrides,
+    };
+  }
+
+  function expected(projectNames: readonly string[]): ExpectedInit {
+    return readOnlyExpected(
+      expectedInit({ mcpServers: [AGENT_GITHUB_SERVER_NAME] }),
+      projectNames,
+    );
+  }
+
+  test("is not counted when the tree has none", () => {
+    expect(initMismatches(init(), expected([]))).toEqual([]);
+  });
+
+  test("does not count a built-in skill that the tree did not add", () => {
+    expect(initMismatches(init(), expected(["deploy"]))).toEqual([]);
+  });
+
+  test("counts a skill that the tree added", () => {
+    expect(
+      initMismatches(
+        init({ skills: ["afk:lint", "debug", "deploy"] }),
+        expected(["deploy"]),
+      ),
+    ).toEqual(["unexpected project skill: deploy"]);
+  });
+
+  test("counts an agent that the tree added", () => {
+    expect(
+      initMismatches(
+        init({ agents: ["afk:reviewer", "Explore", "helper"] }),
+        expected(["helper"]),
+      ),
+    ).toEqual(["unexpected project agent: helper"]);
+  });
+
+  test("does not count a plugin skill that has the same name", () => {
+    expect(initMismatches(init(), expected(["lint"]))).toEqual([]);
+  });
+
+  test("is not checked in a run that does not ask for it", () => {
+    expect(
+      initMismatches(
+        init({ skills: ["afk:lint", "debug", "deploy"] }),
+        expectedInit({
+          tools: READ_ONLY_TOOLS,
+          mcpServers: [AGENT_GITHUB_SERVER_NAME],
+        }),
+      ),
+    ).toEqual([]);
   });
 });
 

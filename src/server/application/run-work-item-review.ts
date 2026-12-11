@@ -1,8 +1,9 @@
-import type { PullRequestLocation } from "@/server/application/ports/pull-request-intake-store";
+import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type { ReviewExecution } from "@/server/application/ports/pull-request-review-store";
 import { workTreePath } from "@/server/application/run-paths";
 import { concludeReported } from "@/server/application/run-work-item-conclude";
 import {
+  PullRequestClosed,
   type ReviewContext,
   type RunContext,
   RunFailure,
@@ -23,6 +24,11 @@ import {
 } from "@/server/application/run-work-item-review-prompts";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import {
+  effectiveIssueLabelPrefix,
+  issueLabelName,
+} from "@/server/domain/issue-label";
+import { judgePullRequestTrust } from "@/server/domain/pull-request-intake";
+import {
   judgeReviewMode,
   type ReviewReport,
   type ReviewTriage,
@@ -35,6 +41,22 @@ import type { FailureKind } from "@/server/domain/run";
 const TRIAGE_UNREADABLE_REASON =
   "動かしてよいかの判断を読めなかったので、コードを動かしませんでした";
 
+// 動かす前に、PR の今の姿を確かめられなかったときに、動かさなかった理由として報告に書く文。画面に出る。
+const CONSENT_UNCONFIRMED_REASON =
+  "動かす前に、PR とラベルを確かめられなかったので、コードを動かしませんでした";
+
+// 動かす前に、PR が閉じられていたときに、動かさなかった理由として報告に書く文。画面に出る。
+const PULL_REQUEST_CLOSED_REASON =
+  "動かす前に、PR が閉じられていたので、コードを動かしませんでした";
+
+// 動かす前に、ラベルが外されていたときに、動かさなかった理由として報告に書く文。画面に出る。
+const LABEL_GONE_REASON =
+  "動かす前に、ラベルが外されていたので、コードを動かしませんでした";
+
+// 先頭のコミットが落ち着くのを待つ回数と、その間隔。PR に push した直後は、GitHub の答えと、取り込める参照が、少しの間食い違う。
+const HEAD_READ_TRIES = 3;
+const HEAD_READ_WAIT_MS = 2000;
+
 // `setup` のコマンドが通らなかったときに、動かさなかった理由として報告に書く文。画面に出る。
 const SETUP_FAILED_REASON =
   "setup のコマンドが通らなかったので、コードを動かしませんでした";
@@ -44,10 +66,11 @@ const SETUP_FAILED_REASON =
  *
  * 次の順に行う。
  * 1. 複製を最新にし、既定のブランチの先頭を決める。指示と拡張と設定は、PR の先頭ではなく、この先頭から読む。PR を書いた人が、指示を差し替えられないため
- * 2. PR の今の姿を読み直す。閉じられたか、マージされたか、読めなければ `review_target_closed`。読み直した答えから、方式(`judgeReviewMode`)を決める。足したときの記録では決めない
+ * 2. PR の今の姿を読み直す。閉じられたか、マージされていれば、実行を失敗にせず、作業項目を中止にする(履歴の理由は `pr_closed`)。読めなければ `setup_failed`
+ *    読み直した答えから、方式(`judgeReviewMode`)を決める。足したときの記録では決めない。ただし、ラベルを付けたときの先頭から動いた PR は、読むだけにする
  * 3. PR の先頭のコミットを、複製に取り込む(`fetchPullRequestHead`)。同じリポジトリのブランチの PR も、フォークの PR も、リポジトリの側の参照から取り込む
- *    取り込んだコミットが、読み直した先頭と違えば、1回だけ読み直す。それでも違えば失敗にする。PR が動いている間は、レビューしない
- * 4. PR の先頭のコミットから、手元のブランチと作業のフォルダを作る。サブモジュールは取り出さない
+ *    取り込んだコミットが、読み直した先頭と違えば、少し待って、3回まで読み直す。それでも違えば失敗にする。PR が動いている間は、レビューしない
+ * 4. PR の先頭のコミットから、手元のブランチと作業のフォルダを作る。信頼しない木として作る(`createWorktree`)。サブモジュールは取り出さない
  * 5. 実行の記録(PR の先頭、設定のコミット、方式)を書く
  * `setup` は、ここでは流さない。コードを動かしてよいと判断した後に、流す。
  *
@@ -102,6 +125,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     pullRequestId: location.id,
     runId: run.id,
     headSha: pinned.headSha,
+    viewerLogin: pinned.viewerLogin,
     configSha,
     mode: pinned.mode,
     trigger: "label",
@@ -125,6 +149,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
       mode: pinned.mode,
       headSha: pinned.headSha,
       pullRequestNumber: location.number,
+      viewerLogin: pinned.viewerLogin,
       executed: false,
       stopReason: null,
     },
@@ -133,11 +158,11 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
 }
 
 // PR を読み直し、先頭のコミットを複製に取り込んで、レビューする先頭と方式を決める。
-// GitHub の答えの先頭と、取り込んだ参照の先頭が食い違えば、1回だけ読み直す。
+// GitHub の答えの先頭と、取り込んだ参照の先頭が食い違えば、少し待って読み直す。3回まで試す。
 async function pinPullRequest(
   flow: RunFlow,
-  location: PullRequestLocation,
-): Promise<Pick<ReviewContext, "headSha" | "mode">> {
+  location: PullRequestTarget,
+): Promise<Pick<ReviewContext, "headSha" | "mode" | "viewerLogin">> {
   const { deps, run, item, stop } = flow;
   for (let attempt = 1; ; attempt += 1) {
     const answer = await deps.reviewPullRequests.readPullRequest(location.id);
@@ -149,9 +174,14 @@ async function pinPullRequest(
       );
     }
     const snapshot = answer.value;
-    if (snapshot === null || snapshot.state !== "open") {
+    if (snapshot === null) {
       throw new RunFailure(
-        "review_target_closed",
+        "setup_failed",
+        `the pull request ${location.repository}#${location.number} could not be found`,
+      );
+    }
+    if (snapshot.state !== "open") {
+      throw new PullRequestClosed(
         `the pull request ${location.repository}#${location.number} is not open`,
       );
     }
@@ -181,19 +211,24 @@ async function pinPullRequest(
     if (fetched.sha === snapshot.headSha) {
       return {
         headSha: fetched.sha,
+        viewerLogin: snapshot.viewerLogin,
         mode: judgeReviewMode({
           authorId: snapshot.authorId,
           viewerId: snapshot.viewerId,
           isCrossRepository: snapshot.isCrossRepository,
+          headSha: fetched.sha,
+          headShaAtLabel: location.headShaAtLabel,
         }),
       };
     }
-    if (attempt >= 2) {
+    if (attempt >= HEAD_READ_TRIES) {
       throw new RunFailure(
         "setup_failed",
         "the head of the pull request moved while the review was prepared",
       );
     }
+    await deps.wait(HEAD_READ_WAIT_MS);
+    stop.check();
   }
 }
 
@@ -223,6 +258,7 @@ export function reopenReview(flow: RunFlow): {
       mode: record.mode,
       headSha: record.headSha,
       pullRequestNumber: location.number,
+      viewerLogin: record.viewerLogin,
       executed: record.executed,
       stopReason: record.stopReason,
     },
@@ -304,14 +340,60 @@ export async function review(
   );
 }
 
-// コードを動かさないと決めたことを、実行の記録に書く。
+// コードを動かさないと決めたことを、実行の記録に書く。`executed` は、すでに動かし始めた実行を止めるときだけ真にする。
 function declineToExecute(
   context: RunContext,
   reason: string,
+  executed = false,
 ): ReviewExecution {
-  const execution = { executed: false, stopReason: reason };
+  const execution = { executed, stopReason: reason };
   context.deps.reviews.settle(context.run.id, execution);
   return execution;
+}
+
+// 動かす前に、PR が開いていて、ログインしているユーザーが付けたラベルが今も付いているかを、読み直して確かめる。
+// 一時停止の間に、PR が閉じられたか、ラベルが外されたかもしれない。ラベルは、利用者がコードを動かしてよいと頼んだ印である。
+// 動かしてよければ undefined を返す。動かさないなら、報告に書く理由を返す。読めないときも、動かさない。
+async function reasonNotToExecute(
+  context: RunContext,
+): Promise<string | undefined> {
+  const { deps, item, stop } = context;
+  const location = deps.pullRequestIntake.findByWorkItem(item.id);
+  const answer =
+    location === undefined
+      ? undefined
+      : await deps.reviewPullRequests.readPullRequest(location.id);
+  stop.check();
+  if (location === undefined || !answer?.ok || answer.value === null) {
+    return CONSENT_UNCONFIRMED_REASON;
+  }
+  const snapshot = answer.value;
+  if (snapshot.state !== "open") return PULL_REQUEST_CLOSED_REASON;
+  const product = deps.products
+    .listIntakeProducts()
+    .products.find((candidate) => candidate.id === item.effectiveProductId);
+  if (product === undefined) return CONSENT_UNCONFIRMED_REASON;
+  const label = issueLabelName(
+    effectiveIssueLabelPrefix(
+      product.issueLabelPrefix,
+      deps.settings.get().issueLabelPrefix,
+    ),
+  );
+  const trust = judgePullRequestTrust(
+    {
+      readable: true,
+      id: snapshot.id,
+      number: location.number,
+      url: location.url,
+      state: snapshot.state,
+      headSha: snapshot.headSha,
+      labels: snapshot.labels,
+      events: snapshot.events,
+    },
+    snapshot.viewerId,
+    label,
+  );
+  return trust.trusted ? undefined : LABEL_GONE_REASON;
 }
 
 // 読んだ後に、コードを動かしてよいかを、道具を渡さずに答えさせる。
@@ -335,6 +417,8 @@ async function execute(
   context: RunContext,
   resumed: boolean,
 ): Promise<ReviewExecution> {
+  const blocked = await reasonNotToExecute(context);
+  if (blocked !== undefined) return declineToExecute(context, blocked, resumed);
   setPhase(context, "verifying");
   if (!resumed) {
     for (const command of context.config?.setup ?? []) {

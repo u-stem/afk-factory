@@ -1218,7 +1218,6 @@ const FAILURE_KINDS: Record<FailureKind, true> = {
   conflict_unsupported: true,
   conflict_unresolved: true,
   review_state_unsafe: true,
-  review_target_closed: true,
 };
 
 const REPLY_KINDS: Record<EntryReplyKind, true> = {

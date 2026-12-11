@@ -36,6 +36,7 @@ export function createSqlitePullRequestReviewStore(
       const values = {
         githubNodeId: review.pullRequestId,
         headSha: review.headSha,
+        viewerLogin: review.viewerLogin,
         configSha: review.configSha,
         mode: review.mode,
         trigger: review.trigger,
@@ -68,6 +69,7 @@ export function createSqlitePullRequestReviewStore(
         pullRequestId: row.githubNodeId,
         runId: row.runId,
         headSha: row.headSha,
+        viewerLogin: row.viewerLogin,
         configSha: row.configSha,
         mode: row.mode,
         trigger: row.trigger,

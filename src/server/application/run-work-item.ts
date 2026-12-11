@@ -1,13 +1,17 @@
 import { gatherFacts } from "@/server/application/input-request-facts";
 import { ExtensionWriteError } from "@/server/application/ports/extension-store";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
-import type { Run } from "@/server/application/ports/run-repository";
+import type {
+  Run,
+  RunChanges,
+} from "@/server/application/ports/run-repository";
 import { workTreePath } from "@/server/application/run-paths";
 import { createAgentSession } from "@/server/application/run-work-item-agent";
 import {
   type ConflictResolutionContext,
   outputTail,
   type PinnedExtension,
+  PullRequestClosed,
   type RunContext,
   RunFailure,
   RunPaused,
@@ -64,6 +68,7 @@ import {
   instructionsOnly,
   type MergedExtensions,
   mergeExtensions,
+  projectExtensionNames,
   type StageExtensions,
 } from "@/server/domain/extension";
 import {
@@ -550,7 +555,22 @@ async function layerStages(
   // どの流れの実行にも同じに渡す。
   const factory = {
     ...bundled,
-    mcpServers: { ...bundled.mcpServers, ...deps.factoryMcpServers(run) },
+    mcpServers: {
+      ...bundled.mcpServers,
+      ...deps.factoryMcpServers({
+        id: run.id,
+        repository: run.repository,
+        // コードを動かすレビューは、Bash を持つ。ほかの人が書ける会話を、読ませない。
+        ...(prepared.review?.mode === "executing"
+          ? {
+              scope: {
+                pullRequestNumber: prepared.review.pullRequestNumber,
+                viewerLogin: prepared.review.viewerLogin,
+              },
+            }
+          : {}),
+      }),
+    },
   };
   const repository = await readStage(
     flow,
@@ -611,6 +631,8 @@ async function openSession(
     prepared,
   );
   stop.check();
+  const projectNames = await reviewProjectNames(flow, prepared);
+  stop.check();
   deps.runs.update(run.id, {
     extensions: JSON.stringify(extensions.record),
   });
@@ -638,8 +660,34 @@ async function openSession(
       onWorkCompleted: (resultText) => {
         flow.lastMessage.current = resultText;
       },
+      projectNames,
     }),
   };
+}
+
+// レビューする PR の木が持つ、プロジェクトの skill とサブエージェントの名前を、先頭のコミットから読む。
+// レビューでない実行は、空を返す。読めなければ、読むだけの起動で突き合わせられないので、準備の失敗にする。
+async function reviewProjectNames(
+  flow: RunFlow,
+  prepared: PreparedRun,
+): Promise<readonly string[]> {
+  if (prepared.review === null) return [];
+  const { headSha } = prepared.review;
+  try {
+    return projectExtensionNames(
+      await flow.deps.git.listPaths(flow.run.repository, headSha),
+    );
+  } catch (error) {
+    flow.stop.check();
+    flow.deps.logError(
+      `Failed to list the files of the pull request head of run ${flow.run.id}:`,
+      error,
+    );
+    throw new RunFailure(
+      "setup_failed",
+      "could not list the files of the pull request head, so the run was not started",
+    );
+  }
 }
 
 // 拡張のファイルを書く。プロダクトの拡張の部品を書けなければ、捨てずに、拡張の食い違いの失敗にする。
@@ -803,12 +851,42 @@ async function settle(
     );
     return;
   }
+  if (error instanceof PullRequestClosed) {
+    cancelForClosedPullRequest(deps, run);
+    return;
+  }
   const failure =
     error instanceof RunFailure
       ? error
       : new RunFailure("agent_error", String(error));
   if (await park(deps, run, workspace, lastMessage, failure)) return;
   await fail(deps, run, workspace, failure);
+}
+
+// レビューする PR が閉じられていた実行を、中止にする。失敗にしない。閉じた PR は、レビューする意味がなく、利用者のやり直しも要らないため。
+// 準備のときに見つかるので、作業のフォルダは、まだない。
+// 作業項目が進行中でなければ(利用者が先に中止したなど)、実行だけを中止にする。
+function cancelForClosedPullRequest(deps: RunWorkItemDeps, run: Run): void {
+  const finishedAt = deps.clock.now();
+  const canceled: RunChanges = {
+    result: "canceled",
+    finishedAt,
+    pauseReason: null,
+    pausedAt: null,
+    resumeAt: null,
+    resumeRequestedAt: null,
+  };
+  if (
+    !deps.workItems.finish(run.workItemId, "running", "canceled", {
+      at: finishedAt,
+      actor: "factory",
+      reason: "pr_closed",
+      runId: run.id,
+      run: canceled,
+    })
+  ) {
+    deps.runs.update(run.id, canceled);
+  }
 }
 
 // 作業を残して、入力待ちにできる止まりなら、入力待ちにして true を返す。ほかは false を返し、呼ぶ側が失敗にする。

@@ -19,6 +19,8 @@ export type PullRequestReviewRecord = ReviewExecution & {
   readonly runId: string;
   /** レビューした PR の先頭のコミット。 */
   readonly headSha: string;
+  /** 準備のときに読んだ、ログインしているユーザーの GitHub のログイン名。 */
+  readonly viewerLogin: string;
   /** 指示と拡張を読んだ、既定のブランチの先頭のコミット。 */
   readonly configSha: string;
   readonly mode: ReviewMode;

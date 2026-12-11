@@ -455,15 +455,45 @@ function isOneGroup(text: string): boolean {
  * skill、サブエージェント、plugin は、書いた拡張のまま。道具を絞るので、呼び出せない。
  *
  * @param expected 実行の拡張から作った、現れるはずの値。
+ * @param projectNames PR の木が持つ、プロジェクトの skill とサブエージェントの名前。現れたら食い違いにする。
  */
-export function readOnlyExpected(expected: ExpectedInit): ExpectedInit {
+export function readOnlyExpected(
+  expected: ExpectedInit,
+  projectNames: readonly string[] = [],
+): ExpectedInit {
   return {
     ...expected,
+    projectNames,
     tools: READ_ONLY_TOOLS,
     mcpServers: expected.mcpServers.filter(
       (name) => name === AGENT_GITHUB_SERVER_NAME,
     ),
   };
+}
+
+// プロジェクトの skill、サブエージェント、スラッシュコマンドの置き場。名前は、skill ではフォルダ、ほかはファイルの名前である。
+const PROJECT_EXTENSION_PATH =
+  /^\.claude\/(?:skills\/([^/]+)\/|(?:agents|commands)\/([^/]+)\.md$)/;
+
+/**
+ * 木のパスから、プロジェクトの skill とサブエージェントとスラッシュコマンドの名前を集める。
+ *
+ * レビューする PR は、`.claude/` に、skill やサブエージェントを足せる。
+ * 読むだけの起動で、それらが現れたことを、`initMismatches` が食い違いとみなす。
+ *
+ * @param paths 木の、追跡しているファイルのパス。
+ * @returns 重ならない名前。
+ */
+export function projectExtensionNames(
+  paths: readonly string[],
+): readonly string[] {
+  const names = new Set<string>();
+  for (const path of paths) {
+    const match = PROJECT_EXTENSION_PATH.exec(path);
+    const name = match?.[1] ?? match?.[2];
+    if (name !== undefined) names.add(name);
+  }
+  return [...names];
 }
 
 /**
@@ -518,6 +548,12 @@ export type ExpectedInit = {
   /** plugin のサブエージェントの名前（`<pluginName>:` を付けない形）。 */
   readonly agents: readonly string[];
   readonly permissionMode: string;
+  /**
+   * レビューする PR の木が持つ、プロジェクトの skill とサブエージェントの名前(`projectExtensionNames`)。
+   * 読むだけの起動だけが持つ。`system/init` に、接頭辞のない同じ名前が現れたら、食い違いとみなす。
+   * 組み込みの skill とサブエージェントは、接頭辞がなくても数えない。この名前と同じものだけを、PR が足したものとして止める。
+   */
+  readonly projectNames?: readonly string[];
 };
 
 // Claude Code が自分で足す plugin の名前の頭。
@@ -570,6 +606,10 @@ export function initMismatches(
     // エージェントは worktree を書き換えられるので、既知の抜けである。
     ...setDifferences("skill", skills.actual, skills.expected),
     ...setDifferences("agent", agents.actual, agents.expected),
+    // 読むだけの起動では、PR の木が足したプロジェクトの skill とサブエージェントが、現れていないことも確かめる。
+    // 組み込みと見分けられないので、PR の木にある名前と、同じものだけを数える。
+    ...projectDifferences("skill", init.skills, expected.projectNames),
+    ...projectDifferences("agent", init.agents, expected.projectNames),
   ];
   if (init.permissionMode !== expected.permissionMode) {
     mismatches.push(
@@ -577,6 +617,18 @@ export function initMismatches(
     );
   }
   return mismatches;
+}
+
+// 接頭辞のない名前のうち、PR の木が足した名前と同じものを、余分なものとして報告する。
+function projectDifferences(
+  label: string,
+  actual: readonly string[],
+  projectNames: readonly string[] | undefined,
+): string[] {
+  const names = new Set(projectNames);
+  return actual
+    .filter((name) => !name.includes(":") && names.has(name))
+    .map((name) => `unexpected project ${label}: ${name}`);
 }
 
 // 集合として比べ、余分なものと足りないものを別々に報告する。

@@ -40,6 +40,10 @@ import { z } from "zod";
 
 import { INTAKE_QUIET_PERIOD_MS } from "@/server/domain/github-comment";
 import {
+  DEFAULT_ISSUE_LABEL_PREFIX,
+  issueLabelName,
+} from "@/server/domain/issue-label";
+import {
   ADD_COMMENT_MUTATION,
   REPLY_TO_THREAD_MUTATION,
 } from "@/server/infrastructure/gh/gh-replies";
@@ -1205,6 +1209,8 @@ export type FakePullRequestEntry = {
   readonly authorId: string;
   readonly isCrossRepository: boolean;
   readonly headSha: string;
+  /** ログインしているユーザーがラベルを付けた時刻。 */
+  readonly labeledAt: string;
 };
 
 /**
@@ -1242,7 +1248,7 @@ export function pullRequestSnapshotAnswer(
   const hit = entries.find((entry) => entry.id === id);
   return json({
     data: {
-      viewer: { id: VIEWER_USER_ID },
+      viewer: { id: VIEWER_USER_ID, login: VIEWER_LOGIN },
       node:
         hit === undefined
           ? null
@@ -1254,10 +1260,24 @@ export function pullRequestSnapshotAnswer(
               headRefOid: hit.headSha,
               author: { __typename: "User", id: hit.authorId },
               repository: { id: fakeNodeId(hit.repository) },
+              labels: { nodes: [{ name: REVIEW_LABEL }] },
+              timelineItems: {
+                nodes: [
+                  {
+                    __typename: "LabeledEvent",
+                    createdAt: hit.labeledAt,
+                    label: { name: REVIEW_LABEL, updatedAt: hit.labeledAt },
+                    actor: { __typename: "User", id: VIEWER_USER_ID },
+                  },
+                ],
+              },
             },
     },
   });
 }
+
+// 見本のプロダクトが使うラベルの名前。接頭辞は、ファクトリーの既定のもの。
+const REVIEW_LABEL = issueLabelName(DEFAULT_ISSUE_LABEL_PREFIX);
 
 // 更新の時刻を、`since` より前に置くときの余裕。時計の刻みの差で、静かな時間に1ミリ秒足りなくならないため。
 const QUIET_MARGIN_MS = 3000;
@@ -1801,6 +1821,7 @@ async function readPullRequestEntries(
         authorId: pull.authorId ?? VIEWER_USER_ID,
         isCrossRepository: pull.isCrossRepository ?? false,
         headSha: pull.headSha,
+        labeledAt: pull.labeledAt,
       });
     }
   }

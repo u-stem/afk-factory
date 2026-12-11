@@ -1,4 +1,5 @@
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import type { LabeledEvent } from "@/server/domain/issue-intake";
 import type {
   GithubPullRequest,
   PullRequestState,
@@ -33,6 +34,8 @@ export type LabeledPullRequests = {
 export type PullRequestSnapshot = {
   /** ログインしているユーザーの ID(GraphQL のノードの ID)。 */
   readonly viewerId: string;
+  /** ログインしているユーザーの GitHub のログイン名。コードを動かすレビューで、エージェントが読む会話を、このユーザーが書いたものだけにするために使う。 */
+  readonly viewerLogin: string;
   /** PR の ID(GraphQL のノードの ID)。 */
   readonly id: string;
   readonly state: PullRequestState;
@@ -44,6 +47,10 @@ export type PullRequestSnapshot = {
   readonly headSha: string;
   /** PR があるリポジトリの、GitHub が返した ID(GraphQL のノードの ID)。 */
   readonly repositoryId: string;
+  /** PR に付いているラベルの名前。 */
+  readonly labels: readonly string[];
+  /** ラベルを付けた出来事。古い順に並べる。コードを動かす前に、ラベルが今も付いているかを確かめる(`judgePullRequestTrust`)。 */
+  readonly events: readonly LabeledEvent[];
 };
 
 /**

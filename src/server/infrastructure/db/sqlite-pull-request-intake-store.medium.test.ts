@@ -17,6 +17,8 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 
 const LABELED_AT = new Date("2026-12-09T10:00:00.000Z");
 const LATER_LABELED_AT = new Date("2026-12-09T12:00:00.000Z");
+const HEAD = "a".repeat(40);
+const MOVED_HEAD = "b".repeat(40);
 const NOW = new Date("2026-12-09T13:00:00.000Z");
 const LATER = new Date("2026-12-09T14:00:00.000Z");
 
@@ -83,6 +85,7 @@ function add(
     pullRequest: overrides.pullRequest ?? pullRequest(),
     item: overrides.item ?? item(),
     triggeredAt: LABELED_AT,
+    headSha: HEAD,
     at: overrides.at ?? NOW,
   });
 }
@@ -141,6 +144,14 @@ describe("addItem", () => {
     expect(add()).toBe("added");
   });
 
+  test("keeps the head of the pull request when the label was applied", () => {
+    add();
+
+    expect(
+      db.values(sql`SELECT head_sha_at_label FROM github_pull_requests`),
+    ).toEqual([[HEAD]]);
+  });
+
   test("adds nothing for a pull request that was added before", () => {
     add();
 
@@ -178,7 +189,46 @@ describe("addItem", () => {
   });
 });
 
+describe("renewConsent", () => {
+  test("replaces the head and the time of the label of an added pull request", () => {
+    add();
+
+    store.renewConsent("PR_1", {
+      triggeredAt: LATER_LABELED_AT,
+      headSha: MOVED_HEAD,
+      at: LATER,
+    });
+
+    expect([
+      store.findByWorkItem("item-1")?.headShaAtLabel,
+      store.findRecords(["PR_1"]).get("PR_1")?.triggeredAt,
+    ]).toEqual([MOVED_HEAD, LATER_LABELED_AT]);
+  });
+
+  test("leaves a declined record as it was", () => {
+    decline();
+
+    store.renewConsent("PR_1", {
+      triggeredAt: LATER_LABELED_AT,
+      headSha: MOVED_HEAD,
+      at: LATER,
+    });
+
+    expect(store.findRecords(["PR_1"]).get("PR_1")?.triggeredAt).toEqual(
+      LABELED_AT,
+    );
+  });
+});
+
 describe("recordDeclined", () => {
+  test("keeps no head for a declined pull request", () => {
+    decline();
+
+    expect(
+      db.values(sql`SELECT head_sha_at_label FROM github_pull_requests`),
+    ).toEqual([[null]]);
+  });
+
   test("records the reason, the time of the label and the time of the decision", () => {
     decline();
 
@@ -282,7 +332,13 @@ describe("findByWorkItem", () => {
   test("returns the pull request that the work item came from", () => {
     add();
 
-    expect(store.findByWorkItem("item-1")).toEqual(pullRequest());
+    expect(store.findByWorkItem("item-1")).toMatchObject(pullRequest());
+  });
+
+  test("returns the head that the label was applied to", () => {
+    add();
+
+    expect(store.findByWorkItem("item-1")?.headShaAtLabel).toBe(HEAD);
   });
 
   test("returns undefined for a work item that did not come from a pull request", () => {

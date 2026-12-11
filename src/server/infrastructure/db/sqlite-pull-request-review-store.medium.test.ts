@@ -45,6 +45,7 @@ beforeEach(() => {
       url: "https://github.com/acme/blog/pull/7",
     },
     triggeredAt: NOW,
+    headSha: "a".repeat(40),
     at: NOW,
   });
   for (const id of ["run-1", "run-2"]) {
@@ -75,6 +76,7 @@ function review(
     pullRequestId: "PR_1",
     runId: "run-1",
     headSha: HEAD,
+    viewerLogin: "me",
     configSha: CONFIG,
     mode: "read_only",
     trigger: "label",

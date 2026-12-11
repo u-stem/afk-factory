@@ -600,7 +600,7 @@ const runWorkItem = createRunWorkItem({
   factoryMcpServers: (run) =>
     factoryMcpServers(
       `http://127.0.0.1:${server.port ?? PRODUCTION_PORT}`,
-      agentGithubSessions.open(run.id, run.repository),
+      agentGithubSessions.open(run.id, run.repository, run.scope),
     ),
   factoryPrTemplate: FACTORY_PR_TEMPLATE,
   parseRepoConfig,
@@ -614,6 +614,7 @@ const runWorkItem = createRunWorkItem({
   pullRequestIntake: pullRequestIntakeStore,
   reviewPullRequests: githubReviewPullRequests,
   reviews: pullRequestReviewStore,
+  wait: (milliseconds) => Bun.sleep(milliseconds),
 });
 // 設定のファイルの確かめの記憶。着手の確かめと画面の読み出しが、同じ取り込みの間隔と結果を使う。
 const repositoryConfigs = createRepositoryConfigs({
@@ -1404,11 +1405,11 @@ const issueIntakeWatcher = createRequestableWatcher(
 
 // PR のレビューの見張り。Issue の見張りと同じ作りで、別の見張りにする。Issue の読み出しが遅くても、PR を待たせないため。
 // 足すのは、1つの PR に1回までにする。重なった回があっても、保存先の `addItem` が、同じ PR から作業項目を2つ作らない。
-// 足した後に、閉じられた PR の項目の中止を、同じ見張りの中で、続けて流す。PR には、何も書かない。
+// 先に、閉じられた PR の項目の中止を流し、その後で足す。閉じられた PR の項目が、足せる数の上限を塞がないため。PR には、何も書かない。
 const pullRequestReviewWatcher = createRequestableWatcher(
   "add the GitHub pull requests as review items",
   createIntakeRound({
-    steps: [addGithubPullRequests, cancelClosedPullRequestItems],
+    steps: [cancelClosedPullRequestItems, addGithubPullRequests],
     isStopped: () => stopped,
     onError: (error) => {
       console.error(

@@ -53,6 +53,8 @@ export function createAgentSession(
     readonly stop: RunStop;
     /** `work` の起動が完了したときに、エージェントが最後に書いた文を受け取る。 */
     readonly onWorkCompleted: (resultText: string) => void;
+    /** レビューする PR の木が持つ、プロジェクトの skill とサブエージェントの名前。`read` の起動で、現れたら食い違いにする。 */
+    readonly projectNames?: readonly string[];
   },
 ): AgentSession {
   const { usage, extensions } = input;
@@ -114,7 +116,7 @@ export function createAgentSession(
     read: (prompt) =>
       start({
         prompt,
-        expected: readOnlyExpected(extensions.expected),
+        expected: readOnlyExpected(extensions.expected, input.projectNames),
         jsonSchema: null,
         readOnly: true,
       }),

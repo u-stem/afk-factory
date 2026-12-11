@@ -167,7 +167,12 @@ export function fakeContext(
         lastPushedSha: unused,
         targetShas: unused,
       },
-      workItems: { findById: unused, setStatus: unused, parkForInput: unused },
+      workItems: {
+        findById: unused,
+        setStatus: unused,
+        finish: unused,
+        parkForInput: unused,
+      },
       inputRequests: {
         findByContinuationRunId: () => undefined,
         countContinuedOn: () => 0,
@@ -187,7 +192,10 @@ export function fakeContext(
       leaks: { scan: unused, scanText: unused },
       checkPushTarget: unused,
       issues: { findByWorkItem: () => undefined },
-      products: { findRepository: () => undefined },
+      products: {
+        findRepository: () => undefined,
+        listIntakeProducts: unused,
+      },
       ciExposure: { read: unused, readWorkflows: unused },
       extensions: { write: unused },
       status: { recordRateLimit: unused },
@@ -214,6 +222,7 @@ export function fakeContext(
       pullRequestIntake: { findByWorkItem: () => undefined },
       reviewPullRequests: { readPullRequest: unused },
       reviews: { record: unused, findByRunId: unused, settle: unused },
+      wait: unused,
       ...depsOverrides,
     },
     run: runAt(now),

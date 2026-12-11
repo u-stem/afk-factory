@@ -54,6 +54,7 @@ beforeEach(() => {
     },
     pullRequest: PULL_REQUEST,
     triggeredAt: NOW,
+    headSha: "a".repeat(40),
     at: NOW,
   });
 });

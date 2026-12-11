@@ -1,4 +1,7 @@
-import type { AgentGithubSessions } from "@/server/application/agent-github-sessions";
+import type {
+  AgentGithubScope,
+  AgentGithubSessions,
+} from "@/server/application/agent-github-sessions";
 import type {
   GithubComment,
   GithubReader,
@@ -53,11 +56,12 @@ export const AGENT_GITHUB_KEPT_CHECKS = 100;
  *
  * `unknown_session` は、トークンが使えないこと(実行が終わった、など)。
  * `call_limit` は、この実行で読める回数を使い切ったこと。
+ * `not_allowed` は、この実行に許していない読み取りであること。コードを動かすレビューの実行は、レビューする PR のほかを読めない。
  * `not_found` は、PR、Issue、差分の中のファイルがないこと。
  * 残りは、`gh` で GitHub に問い合わせられなかった理由。
  */
 export type AgentGithubFailure =
-  "unknown_session" | "call_limit" | "not_found" | GhFailure;
+  "unknown_session" | "call_limit" | "not_allowed" | "not_found" | GhFailure;
 
 /** エージェントに返す答え。 */
 export type AgentGithubAnswer<T> =
@@ -77,6 +81,8 @@ type Trimmed<T> = T & { readonly bodyTruncated: boolean };
  * 残した1件ずつの本文も、先頭の一部を残し、切ったら、その件の `bodyTruncated` が true になる。
  * `files` と `checks` は先頭を残し、切った件数を `omittedFiles` と `omittedChecks` に持つ。
  * `omittedFiles` は、GitHub が返さなかったファイルも数える。`gh` が、ファイルの一覧を途中までしか返さないことがあるため。
+ * コードを動かすレビューの実行では、ログインしているユーザーが書いていない会話のコメントとレビューを、返さない。
+ * 返さなかった件数を `withheldComments` と `withheldReviews` に持ち、`notice` に、エージェントへの文を持つ。そうでない実行は、この3つを持たない。
  */
 type TrimmedPullRequest = Omit<
   PullRequestDetail,
@@ -92,6 +98,9 @@ type TrimmedPullRequest = Omit<
   readonly omittedComments: number;
   readonly reviews: readonly Trimmed<PullRequestReview>[];
   readonly omittedReviews: number;
+  readonly withheldComments?: number;
+  readonly withheldReviews?: number;
+  readonly notice?: string;
 };
 
 /** エージェントに返す Issue の中身。`body` と `comments` の切り方は `TrimmedPullRequest` と同じ。 */
@@ -197,6 +206,38 @@ function trimIssue(issue: IssueDetail): TrimmedIssue {
   };
 }
 
+// 書いた人のログイン名が、ユーザーのものと同じか。GitHub のログイン名は、大文字と小文字を区別しない。
+function writtenBy(author: string | null, viewerLogin: string): boolean {
+  return author?.toLowerCase() === viewerLogin.toLowerCase();
+}
+
+// コードを動かす実行に渡す PR から、ログインしているユーザーが書いていない会話のコメントとレビューを外す。
+// 外した件数と、エージェントへの文を添える。PR 自体を書いたのが、ほかの人なら、読ませない(null)。
+function onlyViewers(
+  pullRequest: PullRequestDetail,
+  viewerLogin: string,
+): TrimmedPullRequest | null {
+  if (!writtenBy(pullRequest.author, viewerLogin)) return null;
+  const comments = pullRequest.comments.filter((comment) =>
+    writtenBy(comment.author, viewerLogin),
+  );
+  const reviews = pullRequest.reviews.filter((review) =>
+    writtenBy(review.author, viewerLogin),
+  );
+  const withheldComments = pullRequest.comments.length - comments.length;
+  const withheldReviews = pullRequest.reviews.length - reviews.length;
+  const trimmed = trimPullRequest({ ...pullRequest, comments, reviews });
+  return {
+    ...trimmed,
+    withheldComments,
+    withheldReviews,
+    notice:
+      withheldComments + withheldReviews === 0
+        ? "Every comment and review shown here was written by the user who runs the factory."
+        : `${withheldComments} comments and ${withheldReviews} reviews by other people were withheld, because code may run in this review. Only what the user who runs the factory wrote is shown.`,
+  };
+}
+
 function trimPullRequest(pullRequest: PullRequestDetail): TrimmedPullRequest {
   const { body, files, checks, comments, reviews, ...rest } = pullRequest;
   const text = truncateText(body, AGENT_GITHUB_BODY_MAX_POINTS, "start");
@@ -236,37 +277,55 @@ export function createReadAgentGithub(deps: {
 }): ReadAgentGithub {
   // トークンの確かめを通ったら、リポジトリを渡して読み、答えを作り直す。
   // 作り直しが null を返したら、見つからなかったことにする。
+  // 読み取りが、範囲を狭めた実行に許されなければ(`allows`)、GitHub に問い合わせず、`not_allowed` を返す。
   async function read<T, R>(
     token: string,
+    allows: (scope: AgentGithubScope) => boolean,
     load: (repository: string) => Promise<GithubAnswer<T>>,
-    convert: (value: T) => R | null,
+    convert: (value: T, scope: AgentGithubScope | null) => R | null,
   ): Promise<AgentGithubAnswer<R>> {
     const session = deps.sessions.use(token);
     if (!session.ok) return { ok: false, failure: session.reason };
+    if (session.scope !== null && !allows(session.scope)) {
+      return { ok: false, failure: "not_allowed" };
+    }
     const answer = await load(session.repository);
     if (!answer.ok) return { ok: false, failure: answer.failure };
-    const value = convert(answer.value);
+    const value = convert(answer.value, session.scope);
     return value === null
       ? { ok: false, failure: "not_found" }
       : { ok: true, value };
   }
 
+  // 範囲を狭めた実行が読めるのは、レビューする PR だけである。
+  const isThePullRequest = (number: number) => (scope: AgentGithubScope) =>
+    scope.pullRequestNumber === number;
+  const never = () => false;
+
   return {
     listPullRequests: (token, filter) =>
       read(
         token,
+        never,
         (repository) => deps.reader.listPullRequests(repository, filter),
         (pullRequests) => ({ pullRequests }),
       ),
     getPullRequest: (token, number) =>
       read(
         token,
+        isThePullRequest(number),
         (repository) => deps.reader.readPullRequest(repository, number),
-        (detail) => (detail === null ? null : trimPullRequest(detail)),
+        (detail, scope) => {
+          if (detail === null) return null;
+          return scope === null
+            ? trimPullRequest(detail)
+            : onlyViewers(detail, scope.viewerLogin);
+        },
       ),
     getPullRequestDiff: (token, { number, path, offset }) =>
       read(
         token,
+        isThePullRequest(number),
         (repository) => deps.reader.readPullRequestDiff(repository, number),
         (diff) => {
           const scoped =
@@ -279,12 +338,14 @@ export function createReadAgentGithub(deps: {
     listIssues: (token, filter) =>
       read(
         token,
+        never,
         (repository) => deps.reader.listIssues(repository, filter),
         (issues) => ({ issues }),
       ),
     getIssue: (token, number) =>
       read(
         token,
+        never,
         (repository) => deps.reader.readIssue(repository, number),
         (detail) => (detail === null ? null : trimIssue(detail)),
       ),

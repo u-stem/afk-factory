@@ -114,6 +114,14 @@ describe("reviewReportPrompt", () => {
     );
   });
 
+  test("tells a run of the code that was stopped midway to say so, with the reason fenced", () => {
+    expect(
+      report({ mode: "executing", executed: true, stopReason: "Closed." }),
+    ).toContain(
+      "動かして確かめている途中で、止めました。止めた理由は、<review-stop-reason-n1> の区切りの中にあります",
+    );
+  });
+
   test("tells a read-only review that the code was not run", () => {
     expect(report({ mode: "read_only" })).toContain(
       "コードは、動かしていません",

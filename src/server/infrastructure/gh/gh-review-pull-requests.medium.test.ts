@@ -110,6 +110,7 @@ function pullRequestNode(
     number,
     url: `https://github.com/acme/blog/pull/${number}`,
     state: "OPEN",
+    headRefOid: HEAD,
     labels: { nodes: [{ name: "afk-agent" }] },
     timelineItems: {
       nodes: [
@@ -189,6 +190,7 @@ describe("readLabeledPullRequests", () => {
             number: 31,
             url: "https://github.com/acme/blog/pull/31",
             state: "open",
+            headSha: HEAD,
             labels: ["afk-agent"],
             events: [
               {
@@ -397,6 +399,18 @@ describe("readLabeledPullRequests", () => {
         ],
       }),
     });
+  });
+
+  test("returns a pull request whose head is not a commit id as unreadable", async () => {
+    const answer = await read([
+      {
+        json: page([
+          pullRequestNode("PR_1", { headRefOid: "refs/heads/main" }),
+        ]),
+      },
+    ]);
+
+    expect(answer.ok && answer.value?.pullRequests[0]?.readable).toBe(false);
   });
 
   test("returns a pull request with an event of an unknown kind as unreadable", async () => {
@@ -687,7 +701,7 @@ describe("readPullRequest", () => {
     return {
       json: {
         data: {
-          viewer: { id: "U_me" },
+          viewer: { id: "U_me", login: "me" },
           node: {
             __typename: "PullRequest",
             id: "PR_1",
@@ -696,6 +710,20 @@ describe("readPullRequest", () => {
             headRefOid: HEAD,
             author: USER,
             repository: { id: "R_1" },
+            labels: { nodes: [{ name: "afk-agent" }] },
+            timelineItems: {
+              nodes: [
+                {
+                  __typename: "LabeledEvent",
+                  createdAt: "2026-12-09T10:00:00Z",
+                  label: {
+                    name: "afk-agent",
+                    updatedAt: "2026-12-01T00:00:00Z",
+                  },
+                  actor: USER,
+                },
+              ],
+            },
             ...overrides,
           },
         },
@@ -710,12 +738,23 @@ describe("readPullRequest", () => {
       ok: true,
       value: {
         viewerId: "U_me",
+        viewerLogin: "me",
         id: "PR_1",
         state: "open",
         authorId: "U_me",
         isCrossRepository: false,
         headSha: HEAD,
         repositoryId: "R_1",
+        labels: ["afk-agent"],
+        events: [
+          {
+            kind: "labeled",
+            label: "afk-agent",
+            at: new Date("2026-12-09T10:00:00Z"),
+            actor: { kind: "user", id: "U_me" },
+            labelUpdatedAt: new Date("2026-12-01T00:00:00Z"),
+          },
+        ],
       },
     });
   });
@@ -753,7 +792,10 @@ describe("readPullRequest", () => {
     const command = fakeGh([
       {
         json: {
-          data: { viewer: { id: "U_me" }, node: { __typename: "Issue" } },
+          data: {
+            viewer: { id: "U_me", login: "me" },
+            node: { __typename: "Issue" },
+          },
         },
       },
     ]);
@@ -769,7 +811,7 @@ describe("readPullRequest", () => {
       {
         exitCode: 1,
         json: {
-          data: { viewer: { id: "U_me" }, node: null },
+          data: { viewer: { id: "U_me", login: "me" }, node: null },
           errors: [{ type: "NOT_FOUND" }],
         },
       },

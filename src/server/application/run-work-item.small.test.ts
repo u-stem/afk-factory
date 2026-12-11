@@ -531,6 +531,7 @@ function setUp(options: Options = {}) {
         if (written && change.run !== undefined) updates.push(change.run);
         return written;
       },
+      finish: () => true,
       parkForInput: (input) => {
         parks.push(input);
         if (options.parkThrows === true) throw new Error("UNIQUE constraint");
@@ -714,7 +715,10 @@ function setUp(options: Options = {}) {
       return options.pushTarget ?? { kind: "clear" };
     },
     issues: { findByWorkItem: () => undefined },
-    products: { findRepository: () => undefined },
+    products: {
+      findRepository: () => undefined,
+      listIntakeProducts: () => ({ products: [], unreadable: [] }),
+    },
     ciExposure: {
       read: async () => {
         throw new Error("the CI settings are read only for a setup item");
@@ -821,6 +825,7 @@ function setUp(options: Options = {}) {
       findByRunId: () => undefined,
       settle: () => {},
     },
+    wait: async () => {},
   });
 
   // 実行に書いた値を、書いた順に重ねたもの。

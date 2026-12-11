@@ -1,3 +1,4 @@
+import type { AgentGithubScope } from "@/server/application/agent-github-sessions";
 import type { CheckPushTarget } from "@/server/application/check-push-target";
 import type {
   AgentOutcome,
@@ -62,7 +63,7 @@ export type RunWorkItemDeps = {
   /** `parkForInput` は、行き詰まった実行を、作業を残して入力待ちにする。 */
   readonly workItems: Pick<
     WorkItemRepository,
-    "findById" | "setStatus" | "parkForInput"
+    "findById" | "setStatus" | "finish" | "parkForInput"
   >;
   /** 続きの実行が、受けた止まりを読む。PR の記録が、人の入力の回数を数える。 */
   readonly inputRequests: Pick<
@@ -89,7 +90,10 @@ export type RunWorkItemDeps = {
   /** Issue から足した項目の PR の本文に、Issue を閉じる行を足すために、元の Issue を読む。 */
   readonly issues: Pick<IssueIntakeStore, "findByWorkItem">;
   /** 同じ PR に使うリポジトリの、登録した GitHub の ID を読む。元の Issue と同じリポジトリかを、名前ではなく ID で見分けるため。 */
-  readonly products: Pick<ProductRepository, "findRepository">;
+  readonly products: Pick<
+    ProductRepository,
+    "findRepository" | "listIntakeProducts"
+  >;
   /** 初期設定の PR の本文に書く、CI の設定を、GitHub で読む。 */
   readonly ciExposure: CiExposureSource;
   readonly extensions: Pick<ExtensionStore, "write">;
@@ -128,6 +132,8 @@ export type RunWorkItemDeps = {
   readonly factoryMcpServers: (run: {
     readonly id: string;
     readonly repository: string;
+    /** コードを動かすレビューの実行だけが持つ。読める範囲を、レビューする PR とユーザーの会話に狭める。 */
+    readonly scope?: AgentGithubScope;
   }) => Readonly<Record<string, unknown>>;
   /** 本体の PR のテンプレート。 */
   readonly factoryPrTemplate: string;
@@ -153,6 +159,8 @@ export type RunWorkItemDeps = {
   >;
   /** レビューの実行ごとの記録を、準備で書き、再開で読み、コードを動かしたかを書く。 */
   readonly reviews: PullRequestReviewStore;
+  /** 指定のミリ秒だけ待つ。レビューの準備で、PR の先頭が落ち着くのを待つ。テストは、待たずに返す関数を渡す。 */
+  readonly wait: (milliseconds: number) => Promise<void>;
 };
 
 /** 実行を、その種類の失敗で終わらせる例外。流れの途中から、後始末の1か所へ戻るために使う。 */
@@ -162,6 +170,17 @@ export class RunFailure extends Error {
   constructor(kind: FailureKind, detail: string) {
     super(detail);
     this.kind = kind;
+  }
+}
+
+/**
+ * レビューする PR が、閉じられたか、マージされていたことを知らせる例外。
+ * 実行を失敗にせず、作業項目を中止にするために使う。閉じた PR は、レビューする意味がなく、利用者にも失敗として見せないため。
+ */
+export class PullRequestClosed extends Error {
+  constructor(detail: string) {
+    super(detail);
+    this.name = "PullRequestClosed";
   }
 }
 
@@ -278,6 +297,8 @@ export type ReviewContext = {
   readonly headSha: string;
   /** レビューする PR の番号。 */
   readonly pullRequestNumber: number;
+  /** ログインしているユーザーの GitHub のログイン名。準備のときに読んだ。再開のときは、記録から読む。 */
+  readonly viewerLogin: string;
   /** コードを動かして確かめ始めたか。再開した実行は、記録から読む。 */
   readonly executed: boolean;
   /** コードを動かすつもりだったが、動かさなかった理由。再開した実行は、記録から読む。 */

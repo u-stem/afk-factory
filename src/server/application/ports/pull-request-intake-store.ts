@@ -13,6 +13,12 @@ export type PullRequestRecord = {
   readonly workItemId: string | null;
 };
 
+/** 着手の準備が読む、レビューする PR。場所に、ラベルを付けたときの先頭を足す。 */
+export type PullRequestTarget = PullRequestLocation & {
+  /** ラベルを付けた(同意した)ときの PR の先頭のコミット。分からなければ null。 */
+  readonly headShaAtLabel: string | null;
+};
+
 /** 記録する PR の場所。リポジトリの名前と ID は、GitHub が読んだときに返した値である。 */
 export type PullRequestLocation = {
   /** PR の ID(GraphQL のノードの ID)。 */
@@ -65,7 +71,7 @@ export interface PullRequestIntakeStore {
    *
    * @param workItemId 作業項目の ID。
    */
-  findByWorkItem(workItemId: string): PullRequestLocation | undefined;
+  findByWorkItem(workItemId: string): PullRequestTarget | undefined;
 
   /**
    * PR を断ったと記録する。
@@ -91,14 +97,32 @@ export interface PullRequestIntakeStore {
    * 記録がすでに作業項目にしたことを表していれば、何も書かずに `already_added` を返す。
    * 断った記録があれば、作業項目にした記録に書き換える。
    *
-   * @param input 足す作業項目(状態と入口は決めてある)と、その元の PR と、確かめたラベルの出来事の時刻と、決めた時刻。
+   * @param input 足す作業項目(状態と入口は決めてある)と、その元の PR と、確かめたラベルの出来事の時刻と、そのときの PR の先頭のコミットと、決めた時刻。
    */
   addItem(input: {
     readonly item: NewWorkItem;
     readonly pullRequest: PullRequestLocation;
     readonly triggeredAt: Date;
+    readonly headSha: string;
     readonly at: Date;
   }): AddPullRequestOutcome;
+
+  /**
+   * 作業項目にした PR の、ラベルの同意を、付け直した時点のものに書き換える。
+   *
+   * ラベルを付け直すことは、そのときの先頭のコミットへの、新しい同意である。作業項目にした記録だけを書き換える。
+   *
+   * @param pullRequestId PR の ID。
+   * @param consent 付け直したラベルの出来事の時刻と、そのときの PR の先頭のコミットと、決めた時刻。
+   */
+  renewConsent(
+    pullRequestId: string,
+    consent: {
+      readonly triggeredAt: Date;
+      readonly headSha: string;
+      readonly at: Date;
+    },
+  ): void;
 
   /**
    * 着手していない、PR から足したレビューの項目を返す。
