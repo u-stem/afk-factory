@@ -1078,6 +1078,32 @@
   - 値の SSOT は、次の定数である
     - `src/server/infrastructure/gh/gh-review-pull-requests.ts` の `STATE_CHUNK`
 
+### レビューの投稿の上限
+
+- レビューの結果は、終わってから3日以内のものだけ投稿する
+  - 値の SSOT は `src/server/domain/review-post.ts` の `REVIEW_POST_WINDOW_MS` である
+  - 過ぎたものは、書かずに、期間を過ぎたことを記録する
+- 確かに断られた投稿は、3回まで試す（最初の1回を含む）
+  - 値の SSOT は、同じファイルの `MAX_REVIEW_POST_ATTEMPTS` である
+  - 試し直すまでに、5分以上空ける（`REVIEW_POST_RETRY_DELAY_MS`）
+  - GitHub の回数の上限に当たった投稿は、回数に数えない
+- 書き込みの途中の記録は、15分を過ぎたら、結果が分からないものにする
+  - 値の SSOT は、同じファイルの `STALE_REVIEW_POSTING_MS` である
+- 1つのレビューに書く行のコメントは、20件までにする
+  - 値の SSOT は、同じファイルの `MAX_REVIEW_INLINE_COMMENTS` である
+- レビューの本文は、60000字までにする
+  - 値の SSOT は、同じファイルの `REVIEW_BODY_MAX_LENGTH` である
+  - 超えるときは、本文に書く指摘を、後ろから省く
+- 1回の回に書くレビューは、10件までにする
+  - 続けて書く2つの間に、1秒を空ける
+  - 値は、GitHub への返信の投稿と同じである
+    - `src/server/application/post-github-replies.ts` の `MAX_WRITES_PER_ROUND`
+    - 同じファイルの `WRITE_PAUSE_MS`
+  - 返信の投稿とは、数を分けて数える
+- GitHub の回数の上限に当たったら、その回を終え、10分、問い合わせを控える
+- 設定にはしない
+  - MCP の入口から、変えられないようにするため
+
 ### Issue に書くコメントの上限
 
 - 1回の回に、Issue へ書くコメントは、10件までにする
