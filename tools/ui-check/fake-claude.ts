@@ -11,6 +11,8 @@
  * 修正依頼の実行(プロンプトに依頼の区切りがある呼び出し)は、ふつうにコミットする。置き場に `REVISION_SLEEP_FILE` があるあいだだけ、動き方によらず、止められるまで待つ。
  * ただし、依頼の中身が、質問(末尾が「?」)か、書き直しの頼み(「書き直」を含む)だけのときは、コミットしない(`replyKindOf`)。
  * `--json-schema` が修正依頼の答えの形なら、中身ごとに答える。質問には「回答」、書き直しの頼みには「見送り」、ほかには「修正」を返す。
+ * 登録の前の確かめの形(`missing` を持つ形)なら、タイトルと説明で答えを選ぶ(`readinessOutput`)。
+ * 説明が空なら足りない点を2つ、題が失敗の見本(`readiness-fixtures.ts`)なら決まった形でない答えを、ほかは足りないものなしを返す。
  * 初期設定の PR の文の形ならその文を、ほかは PR の題と本文を返す。
  * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
  */
@@ -24,6 +26,10 @@ import {
   investigationOutputFor,
   investigationWorkText,
 } from "./investigation-fixtures";
+import {
+  READINESS_FAILED_TITLE,
+  READINESS_MISSING_TEXTS,
+} from "./readiness-fixtures";
 import { AWAITING_INPUT_QUESTION, STOP_ITEMS } from "./stop-fixtures";
 
 // 値を1つ取る引数。`claude-runner.ts` の `claudeArgs` が渡すものと、`--agents`。値をいくつも取る引数は、下の `VARIADIC_FLAGS`。
@@ -258,6 +264,20 @@ export function workItemTitle(prompt: string): string | null {
   return title === "" ? null : title;
 }
 
+// サーバーの確かめの頼みの文(`work-item-readiness-prompts.ts` の `readinessPrompt`)で、説明を囲む区切り。
+const DESCRIPTION_BLOCK =
+  /<work-item-description-([^>\n]+)>\n([\s\S]*?)\n<\/work-item-description-\1>/;
+
+/**
+ * 頼みの文から、作業項目の説明を取り出す。
+ *
+ * @param prompt 渡されたプロンプト。
+ * @returns 説明の区切りの中身。区切りがなければ null。空の説明は空文字。
+ */
+export function workItemDescription(prompt: string): string | null {
+  return DESCRIPTION_BLOCK.exec(prompt)?.[2] ?? null;
+}
+
 /** 修正依頼の中身1件への、偽の claude の答えの種類。形は `infrastructure/agent/entry-replies.ts` に合わせる。 */
 export type ReplyKind = "fix" | "answer" | "decline";
 
@@ -439,6 +459,35 @@ const EXTERNAL_DOC_BODIES = {
   decline:
     "移行の方針は、チームの資料にまとめてあります。https://docs.example.com/migration を見てください。この項目では見送ります。",
 } as const;
+
+/**
+ * 渡された形が、登録の前の確かめの答えのものかを答える。`missing` を持てばそうとみなす。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isReadinessSchema(jsonSchema: string): boolean {
+  const parsed = schemaShape.safeParse(JSON.parse(jsonSchema));
+  return parsed.success && Object.hasOwn(parsed.data.properties, "missing");
+}
+
+/**
+ * 登録の前の確かめの答えを作る。形は `infrastructure/agent/readiness.ts` の JSON Schema に合わせる。
+ *
+ * 題が失敗の見本なら、決まった形でない答えを返す。説明が空か空白だけなら、足りない点を挙げる。ほかは、足りないものなしにする。
+ *
+ * @param prompt 頼みの文。説明を読む。
+ * @param title 作業項目の題。分からなければ null。
+ */
+export function readinessOutput(prompt: string, title: string | null): unknown {
+  if (title === READINESS_FAILED_TITLE) return { answer: "unreadable" };
+  const description = workItemDescription(prompt);
+  return {
+    missing:
+      description?.trim() === ""
+        ? READINESS_MISSING_TEXTS.map((text) => ({ text }))
+        : [],
+  };
+}
 
 /**
  * 渡された形が、調査の報告のものかを答える。`conclusion` を持てばそうとみなす。
@@ -791,15 +840,17 @@ async function main(): Promise<void> {
           ? investigation.structuredOutput
           : call.jsonSchema === null
             ? null
-            : isEntryRepliesSchema(call.jsonSchema)
-              ? entryReplies(
-                  call.prompt,
-                  session.replyKinds,
-                  session.replyExternal,
-                )
-              : isSetupPrTextSchema(call.jsonSchema)
-                ? setupPrText(session.title)
-                : prText(session.title),
+            : isReadinessSchema(call.jsonSchema)
+              ? readinessOutput(call.prompt, session.title)
+              : isEntryRepliesSchema(call.jsonSchema)
+                ? entryReplies(
+                    call.prompt,
+                    session.replyKinds,
+                    session.replyExternal,
+                  )
+                : isSetupPrTextSchema(call.jsonSchema)
+                  ? setupPrText(session.title)
+                  : prText(session.title),
     }),
   );
 }

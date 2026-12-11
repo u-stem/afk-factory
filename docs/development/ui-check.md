@@ -261,6 +261,13 @@
   - `running` を一時停止して枠を空けると、`revision` の依頼が始まる
   - 偽の claude は、置き場に `revision-sleep` があるあいだ、修正の実行で止められるまで待つ
   - 撮るのは、`revision` と `conflict` の実行のタブと、自動のタブである（画像の名前に `-revising` が付く）
+- 足す前の確かめは、偽の claude が、タイトルと説明で答えを変える（`tools/ui-check/readiness-fixtures.ts`）
+  - 説明がない（空か、空白だけ）項目は、足りない点を2つ挙げる
+  - 題が `READINESS_FAILED_TITLE` の項目は、決まった形でない答えを返す
+    - 確かめは、エージェントが判断を返せなかったもの（`failed`）になる
+  - ほかの項目は、足りないものなしと答える
+  - 確かめは、実行を始めず、作業項目も作らない
+  - 確かめを頼む前は、ログインの確かめ（偽の `claude auth status`）に従う
 - 設定の画面の「通知」のページ（`/settings/notifications`）は、スイッチが切の状態だけを撮る
   - `Bun.WebView` は `Notification` と `serviceWorker` を持つので、通知に対応したブラウザの表示になる
   - 許可は決まっていないので、スイッチは押せる切の見た目で写る
