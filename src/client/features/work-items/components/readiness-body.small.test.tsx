@@ -75,7 +75,7 @@ describe("ReadinessBody", () => {
     const text = textOf(render(done(MISSING)));
 
     expect(text).toMatch(
-      /エージェントが書いたもので、ファクトリーは確かめていません。.*完了の条件を書いてください/,
+      /エージェントがタイトルと説明の文だけから書いたもので、ファクトリーは確かめていません。.*完了の条件を書いてください/,
     );
   });
 
@@ -94,9 +94,7 @@ describe("ReadinessBody", () => {
       ready: false,
     };
 
-    expect(textOf(render(done(readiness)))).not.toContain(
-      "エージェントが書いた",
-    );
+    expect(textOf(render(done(readiness)))).not.toContain("エージェントが");
   });
 
   test("lists what the agent wrote even when the factory decided nothing", () => {
@@ -164,12 +162,23 @@ describe("ReadinessBody", () => {
     ).not.toContain("text-destructive");
   });
 
-  test.each([
-    ["a ready result", { items: [], agent: "judged", ready: true } as const],
-    ["a missing result", MISSING],
-  ])("hands the basis to the meta line for %s", (_case, readiness) => {
-    expect(textOf(render(done(readiness)))).toContain(
+  test("hands the basis to the meta line for a ready result", () => {
+    expect(
+      textOf(render(done({ items: [], agent: "judged", ready: true }))),
+    ).toContain("タイトルと説明の文だけで判断しています。");
+  });
+
+  test("hands no basis to the meta line for a missing result, which says it in the group of the agent", () => {
+    expect(textOf(render(done(MISSING)))).not.toContain(
       "タイトルと説明の文だけで判断しています。",
+    );
+  });
+
+  test("says what the agent read only above the items that the agent wrote", () => {
+    const text = textOf(render(done(MISSING)));
+
+    expect(text.indexOf("プロダクトを選んでください")).toBeLessThan(
+      text.indexOf("タイトルと説明の文だけから書いた"),
     );
   });
 
@@ -177,5 +186,46 @@ describe("ReadinessBody", () => {
     expect(
       textOf(render(done({ items: [], agent: "failed", ready: false }))),
     ).not.toContain("タイトルと説明の文だけで判断");
+  });
+
+  test.each([
+    ["a ready result", { items: [], agent: "judged", ready: true } as const],
+    ["a missing result", MISSING],
+    [
+      "a result without a judgement",
+      { items: [], agent: "failed", ready: false } as const,
+    ],
+  ])(
+    "ends %s with the line of the mark of a changed input",
+    (_case, readiness) => {
+      const html = renderToStaticMarkup(
+        <ReadinessBody view={done(readiness)} renderMeta={() => <p>MARK</p>} />,
+      );
+
+      expect(textOf(html).endsWith("MARK")).toBe(true);
+    },
+  );
+
+  test.each([
+    [
+      "a ready result",
+      { items: [], agent: "judged", ready: true } as const,
+      "tight",
+    ],
+    ["a missing result", MISSING, "loose"],
+    [
+      "a result without a judgement",
+      { items: [], agent: "failed", ready: false } as const,
+      "loose",
+    ],
+  ])("asks for a %s line with a %s gap above it", (_case, readiness, gap) => {
+    const html = renderToStaticMarkup(
+      <ReadinessBody
+        view={done(readiness)}
+        renderMeta={(_basis, asked) => <p>GAP-{asked}</p>}
+      />,
+    );
+
+    expect(textOf(html)).toContain(`GAP-${gap}`);
   });
 });

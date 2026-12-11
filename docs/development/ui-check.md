@@ -310,6 +310,8 @@
     - `add-readiness-missing`: タイトルだけを打って押す
       - ファクトリーの決めた分と、エージェントの挙げた2点が並ぶ
         - 前者は「プロダクトを選んでください」である
+    - `add-readiness-stale-missing`: 上と同じ結果を出した後に、説明の終わりへ文を足す
+      - 結果の終わりに、入力を変える前のものだと添える行が足される
     - `add-readiness-unjudged`: 偽の claude が読み取れない題（`READINESS_FAILED_TITLE`）を打って押す
       - エージェントが判断を返せず、ファクトリーが決めた分と、その理由の1文が写る
   - `/products/:store-id` で、リポジトリ（store-web）を選んで開く

@@ -20,8 +20,11 @@ function swapKeyOf(view: Exclude<ReadinessView, { phase: "idle" }>): string {
 function MetaLine({
   stale,
   basis,
+  gap,
 }: {
   stale: boolean;
+  /** 上の間隔。文の直下は狭く、並びや段落の後は広く取る。 */
+  gap: "tight" | "loose";
   /** 変えていないときに添える文。なければ、変えたときだけ行を出す。 */
   basis: string | undefined;
 }) {
@@ -31,7 +34,7 @@ function MetaLine({
     <StateSwap
       swapKey={stale ? "stale" : "fresh"}
       as="p"
-      className="mt-0.5 text-xs text-muted-foreground text-pretty"
+      className={`${gap === "tight" ? "mt-0.5" : "mt-2"} text-xs text-muted-foreground text-pretty`}
     >
       <Phrases text={text} />
     </StateSwap>
@@ -74,8 +77,8 @@ export function ReadinessResult({
                 <StateSwap swapKey={swapKeyOf(view)}>
                   <ReadinessBody
                     view={view}
-                    renderMeta={(basis) => (
-                      <MetaLine stale={stale} basis={basis} />
+                    renderMeta={(basis, gap) => (
+                      <MetaLine stale={stale} basis={basis} gap={gap} />
                     )}
                   />
                 </StateSwap>

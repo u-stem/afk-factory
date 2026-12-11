@@ -268,6 +268,13 @@ export async function performOpener(
       await typeTitle(view, READINESS_FAILED_TITLE);
       await pressCheck(view);
       return;
+    case "add-readiness-stale-missing":
+      // 足りないものの結果は、ふだん終わりに添える行を持たない。入力を変えると、その行が足される。
+      await openPlainAddDialog(view);
+      await typeTitle(view, "検索の結果を、速く出せるようにする");
+      await pressCheck(view);
+      await appendToDescription(view, "急ぎで直す。");
+      return;
     case "add-readiness-stale":
       // 結果が出た後に、入力を変える。結果は残り、変える前のものだと添える。
       await openAddDialog(view, "acme/store-web");

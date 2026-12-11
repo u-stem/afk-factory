@@ -4,7 +4,6 @@ import type {
   WorkItemReadiness,
 } from "@/client/features/work-items/api/work-items-api";
 import type { SaveFailure } from "@/client/features/work-items/lib/form-errors";
-import { INPUT_REQUEST_TEXTS } from "@/shared/input-request-text";
 import {
   READINESS_AGENT_NOTES,
   readinessItemText,
@@ -28,8 +27,13 @@ export const READINESS_TEXTS = {
   basis: "タイトルと説明の文だけで判断しています。",
   stale: "入力を変えたので、変える前の結果です。",
   missingHeading: "足りないもの",
-  /** エージェントが書いた足りない点であること。入力待ちのカードの、エージェントの文と同じ言い方にする。 */
-  agentNote: INPUT_REQUEST_TEXTS.messageNote,
+  /**
+   * エージェントが挙げた足りない点の前に添える、1行。
+   * エージェントが書いたものであること、読んだのはタイトルと説明の文だけであること、ファクトリーは確かめていないことを、まとめて伝える。
+   * ファクトリーが決めたもの(プロダクトとリポジトリ)は、文から判断したものではないので、この行の外に置く。
+   */
+  agentNote:
+    "エージェントがタイトルと説明の文だけから書いたもので、ファクトリーは確かめていません。",
   busy: "ほかの確かめが動いています。終わってから、もう一度押してください。",
 } as const;
 

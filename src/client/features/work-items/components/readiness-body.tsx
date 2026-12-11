@@ -11,7 +11,11 @@ import {
 } from "@/client/features/work-items/lib/readiness-check";
 
 // 結果に添える小さな1行を描く関数。入れ替える動きは、動きを持つ側(`ReadinessResult`)が決める。
-type RenderMeta = (basis: string | undefined) => ReactNode;
+// 2つ目の引数は、行の上の間隔。文の直下(`tight`)か、並びや段落の後(`loose`)か。
+type RenderMeta = (
+  basis: string | undefined,
+  gap: "tight" | "loose",
+) => ReactNode;
 
 function PlainList({ texts }: { texts: readonly string[] }) {
   return (
@@ -71,7 +75,9 @@ function Summary({
               <Phrases text={READINESS_TEXTS.ready} />
             </span>
           </p>
-          <div className="ml-6">{renderMeta(READINESS_TEXTS.basis)}</div>
+          <div className="ml-6">
+            {renderMeta(READINESS_TEXTS.basis, "tight")}
+          </div>
         </>
       );
     case "missing":
@@ -80,10 +86,11 @@ function Summary({
           <h3 className="text-[13px] font-medium">
             {READINESS_TEXTS.missingHeading}
           </h3>
-          {renderMeta(READINESS_TEXTS.basis)}
           <div className="mt-2">
             <MissingList factory={summary.factory} agent={summary.agent} />
           </div>
+          {/* 箱の終わりの1行は、どの状態でも、入力を変えた後の印が入る所である。足りないものの結果には、ふだんは何も入らない。 */}
+          {renderMeta(undefined, "loose")}
         </>
       );
     case "unjudged":
@@ -104,7 +111,7 @@ function Summary({
           >
             <Phrases text={summary.note} />
           </p>
-          {renderMeta(undefined)}
+          {renderMeta(undefined, "loose")}
         </>
       );
   }
@@ -116,7 +123,7 @@ function Summary({
  * 動きの部品を読み込まない、描くだけの部品に分けてある。文の決まりを、動きから切り離して確かめるため。
  *
  * @param view 出す状態。空(`idle`)のときは、呼ばない。
- * @param renderMeta 結果に添える小さな1行を描く。引数は、入力を変えていないときに添える文で、ないときは undefined。
+ * @param renderMeta 結果に添える小さな1行を描く。引数は、入力を変えていないときに添える文(ないときは undefined)と、行の上の間隔である。
  */
 export function ReadinessBody({
   view,

@@ -88,8 +88,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 312 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(312);
+  test("takes 316 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(316);
   });
 
   test("never takes the same shot twice", () => {
@@ -132,7 +132,7 @@ describe("buildScenarios", () => {
   );
 
   test("shoots the auto tab again for the revision run and the checks before registration", () => {
-    expect(buildScenarios({ path: "/auto" }).length).toBe(20);
+    expect(buildScenarios({ path: "/auto" }).length).toBe(24);
   });
 
   test.each([
@@ -240,9 +240,13 @@ describe("buildScenarios", () => {
       (s) => s.opener !== undefined,
     );
     expect(new Set(shots.map((s) => s.opener))).toEqual(
-      new Set(["add-readiness-missing", "add-readiness-unjudged"]),
+      new Set([
+        "add-readiness-missing",
+        "add-readiness-unjudged",
+        "add-readiness-stale-missing",
+      ]),
     );
-    expect(shots.length).toBe(8);
+    expect(shots.length).toBe(12);
   });
 
   test("shoots the dialog that creates an extension repository from the settings of a product without one", () => {
@@ -322,7 +326,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(298);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(302);
   });
 
   test("uses the requested width for the accent sweep too", () => {
