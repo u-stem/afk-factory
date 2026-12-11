@@ -13,7 +13,9 @@ import type {
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type {
   PullRequestReviewRecord,
+  RereviewContext,
   ReviewExecution,
+  ReviewReply,
 } from "@/server/application/ports/pull-request-review-store";
 import type {
   RepoConfig,
@@ -289,6 +291,8 @@ type Options = {
   productStage?: StageExtensions;
   /** リポジトリの拡張の段の中身。 */
   repositoryStage?: Partial<StageExtensions>;
+  /** 再レビューとしての文脈。省くと、最初のレビュー(`label`)。 */
+  rereview?: RereviewContext;
 };
 
 function setUp(options: Options = {}) {
@@ -597,6 +601,8 @@ function setUp(options: Options = {}) {
         recorded.push(review);
       },
       findByRunId: () => options.record,
+      findRereview: () =>
+        options.rereview ?? { trigger: "label", replies: [], previous: null },
       settle: (_runId, execution) => {
         events.push("settle");
         settled.push(execution);
@@ -1978,5 +1984,125 @@ describe("reviewTargetOf", () => {
     expect(() => reviewTargetOf({ review: null })).toThrow(
       "the review run has no review context",
     );
+  });
+});
+
+describe("the preparation of a re-review", () => {
+  const REPLY_BY_VIEWER: ReviewReply = {
+    id: "reply-1",
+    reviewCommentId: "comment-1",
+    authorLogin: "me",
+    authorIsViewer: true,
+    body: "It is fixed in the next commit.",
+    path: "src/cache.ts",
+    line: 12,
+    createdAt: new Date("2026-12-10T09:00:00.000Z"),
+  };
+  const REPLY_BY_OTHER: ReviewReply = {
+    ...REPLY_BY_VIEWER,
+    id: "reply-2",
+    authorLogin: "bob",
+    authorIsViewer: false,
+  };
+  const PREVIOUS = {
+    headSha: "c".repeat(40),
+    report: {
+      outcome: "reviewed",
+      stopReason: null,
+      summary: "The cache is read twice.",
+      findings: [
+        {
+          path: "src/cache.ts",
+          line: 12,
+          severity: "major",
+          title: "Reads the cache twice",
+          body: "Read it once.",
+        },
+      ],
+      unverified: [],
+      headSha: "c".repeat(40),
+      mode: "read_only",
+      executed: false,
+      unstructured: false,
+      truncated: false,
+    },
+  } as const;
+
+  function reply(replies: readonly ReviewReply[]): RereviewContext {
+    return { trigger: "reply", replies, previous: PREVIOUS };
+  }
+
+  test("records the trigger of the re-review", async () => {
+    const world = setUp({ rereview: reply([REPLY_BY_VIEWER]) });
+
+    await world.start();
+
+    expect(world.recorded.map((review) => review.trigger)).toEqual(["reply"]);
+  });
+
+  test("keeps the mode that the pull request decides when only the viewer replied", async () => {
+    const world = setUp({ rereview: reply([REPLY_BY_VIEWER]) });
+
+    await world.start();
+
+    expect(world.recorded.map((review) => review.mode)).toEqual(["executing"]);
+  });
+
+  test("reads only when another person replied, even on the pull request of the viewer", async () => {
+    const world = setUp({
+      rereview: reply([REPLY_BY_VIEWER, REPLY_BY_OTHER]),
+    });
+
+    await world.start();
+
+    expect(world.recorded.map((review) => review.mode)).toEqual(["read_only"]);
+  });
+
+  test("does not limit what the agent reads from GitHub when another person replied", async () => {
+    const world = setUp({ rereview: reply([REPLY_BY_OTHER]) });
+
+    await world.start();
+
+    expect(world.mcpRuns).toEqual([{ id: "run-1", repository: "acme/blog" }]);
+  });
+
+  test("does not change the mode for a re-review by the label", async () => {
+    const world = setUp({
+      rereview: { trigger: "relabel", replies: [], previous: PREVIOUS },
+    });
+
+    await world.start();
+
+    expect(
+      world.recorded.map((review) => [review.trigger, review.mode]),
+    ).toEqual([["relabel", "executing"]]);
+  });
+
+  test("asks for the first review with no previous review for a review by the label", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).not.toContain("再レビュー");
+  });
+
+  test("adds the previous review and the replies to the first request of a re-review", async () => {
+    const world = setUp({ rereview: reply([REPLY_BY_VIEWER]) });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(
+      "It is fixed in the next commit.",
+    );
+  });
+
+  test("adds the previous findings to the first request of a re-review by the label", async () => {
+    const world = setUp({
+      rereview: { trigger: "relabel", replies: [], previous: PREVIOUS },
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain("Reads the cache twice");
   });
 });

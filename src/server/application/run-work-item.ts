@@ -47,7 +47,10 @@ import {
   review,
   reviewTargetOf,
 } from "@/server/application/run-work-item-review";
-import { reviewPrompt } from "@/server/application/run-work-item-review-prompts";
+import {
+  rereviewPrompt,
+  reviewPrompt,
+} from "@/server/application/run-work-item-review-prompts";
 import {
   endsWithoutAgent,
   failRevision,
@@ -818,13 +821,31 @@ function taskPrompt(context: RunContext): string {
 }
 
 // レビューの項目の、最初に頼む仕事の文。準備で決めた PR の番号と先頭のコミットと方式を渡す。
+// 再レビュー(返信を受けたものと、ラベルを付け直したもの)は、前のレビューの結果と、きっかけになった返信を、後ろに足す。
 function reviewTask(context: RunContext): string {
   const target = reviewTargetOf(context);
-  return reviewPrompt({
+  const first = reviewPrompt({
     pullRequestNumber: target.pullRequestNumber,
     headSha: target.headSha,
     mode: target.mode,
   });
+  const rereview = context.deps.reviews.findRereview(
+    context.run.id,
+    target.pullRequestId,
+  );
+  if (rereview.trigger === "label") return first;
+  return [
+    first,
+    rereviewPrompt(
+      {
+        trigger: rereview.trigger,
+        mode: target.mode,
+        previous: rereview.previous,
+        replies: rereview.replies,
+      },
+      () => context.deps.ids.generate(),
+    ),
+  ].join("\n\n");
 }
 
 // 流れを止めた例外を、利用の上限か CI のファイルの変更の一時停止か、入力待ちか、失敗として書く。

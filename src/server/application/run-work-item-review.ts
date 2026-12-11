@@ -26,6 +26,7 @@ import {
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import {
   judgeReviewMode,
+  rereviewMode,
   type ReviewReport,
   type ReviewTriage,
   unstructuredReviewReport,
@@ -73,10 +74,11 @@ const SETUP_FAILED_REASON =
  * 1. 複製を最新にし、既定のブランチの先頭を決める。指示と拡張と設定は、PR の先頭ではなく、この先頭から読む。PR を書いた人が、指示を差し替えられないため
  * 2. PR の今の姿を読み直す。閉じられたか、マージされていれば、実行を失敗にせず、作業項目を中止にする(履歴の理由は `pr_closed`)。読めなければ `setup_failed`
  *    読み直した答えから、方式(`judgeReviewMode`)を決める。足したときの記録では決めない。ただし、ラベルを付けたときの先頭から動いた PR は、読むだけにする
+ *    返信を受けた再レビューは、ほかの人の返信が1つでもあれば、読むだけにする(`rereviewMode`)。返信は、同意を書き換えないので、修正で先頭が動いた PR は、元の決まりで、すでに読むだけである
  * 3. PR の先頭のコミットを、複製に取り込む(`fetchPullRequestHead`)。同じリポジトリのブランチの PR も、フォークの PR も、リポジトリの側の参照から取り込む
  *    取り込んだコミットが、読み直した先頭と違えば、少し待って、3回まで読み直す。それでも違えば失敗にする。PR が動いている間は、レビューしない
  * 4. PR の先頭のコミットから、手元のブランチと作業のフォルダを作る。信頼しない木として作る(`createWorktree`)。サブモジュールは取り出さない
- * 5. 実行の記録(PR の先頭、設定のコミット、方式)を書く
+ * 5. 実行の記録(PR の先頭、設定のコミット、方式、きっかけ)を書く。再レビューは、受け取り待ちの印を消し、きっかけになった返信を、この記録に結ぶ(`PullRequestReviewStore.record`)
  * `setup` は、ここでは流さない。コードを動かしてよいと判断した後に、流す。
  *
  * @param flow 実行の流れ。
@@ -99,6 +101,8 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
       "the review item has no pull request to review",
     );
   }
+  // 再レビューのきっかけと、きっかけになった返信は、記録を書く前に読む。記録を書くと、返信が記録に結ばれる。
+  const rereview = deps.reviews.findRereview(run.id, location.id);
   const synced = await deps.git.sync(run.repository);
   stop.check();
   if (!synced.ok) throw new RunFailure("setup_failed", synced.detail);
@@ -109,6 +113,8 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
   });
   const config = await readOptionalConfig(flow, configSha);
   const pinned = await pinPullRequest(flow, location);
+  // 返信を受けた再レビューは、ほかの人の返信が1つでもあれば、読むだけにする。
+  const mode = rereviewMode(pinned.mode, rereview.trigger, rereview.replies);
   if (
     !(await deps.git.createWorktree(
       run.repository,
@@ -132,8 +138,8 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     headSha: pinned.headSha,
     viewerLogin: pinned.viewerLogin,
     configSha,
-    mode: pinned.mode,
-    trigger: "label",
+    mode,
+    trigger: rereview.trigger,
     draftPolicy: flow.settings.reviewDraft,
     createdAt: deps.clock.now(),
   });
@@ -152,7 +158,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     extension: pinnedExtension(run),
     resolution: null,
     review: {
-      mode: pinned.mode,
+      mode,
       headSha: pinned.headSha,
       pullRequestNumber: location.number,
       pullRequestId: location.id,
