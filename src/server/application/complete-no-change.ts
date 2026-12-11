@@ -33,7 +33,7 @@ const NOT_COMPLETABLE = { ok: false, reason: "not_completable" } as const;
  * 完了にしてよい条件は、すべて満たすこと。
  * - 項目が入力待ちで、開いた止まりがあり、まだ答えていない(`judgeComplete`)
  * - 画面が見せた止まり(`inputRequestId`)が、今の開いた止まりと同じ
- * - 作業のフォルダがあり、git の今の状態で、ブランチの先頭が着手のコミットのままで、コミットしていない変更がない(`isUntouchedWork`)
+ * - 作業のフォルダがあり、git の今の状態で、HEAD が実行のブランチにいて、ブランチの先頭が着手のコミットのままで、コミットしていない変更がない(`isUntouchedWork`)
  * 止まりの事実(`facts`)は止まったときの写しなので、使わない。git が読めなければ、`not_completable` で断る。
  * 着手のコミットとブランチは、止まった実行が持つ。続きの実行は、連なりの最初の実行から写しているので、同じ値である。
  *
@@ -50,7 +50,10 @@ export function createCompleteNoChange(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById" | "finish">;
   readonly runs: Pick<RunRepository, "findById">;
   readonly inputRequests: Pick<InputRequestRepository, "findOpen">;
-  readonly git: Pick<GitWorkspace, "hasWorktree" | "branchHead" | "isClean">;
+  readonly git: Pick<
+    GitWorkspace,
+    "hasWorktree" | "branchHead" | "isClean" | "currentBranch"
+  >;
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
   readonly clock: Clock;
@@ -66,10 +69,11 @@ export function createCompleteNoChange(deps: {
     return { ok: true, open } as const;
   }
 
-  // ブランチの先頭と、コミットしていない変更を、git の今の状態から読む。読めなければ undefined。
+  // HEAD が指すブランチと、ブランチの先頭と、コミットしていない変更を、git の今の状態から読む。読めなければ undefined。
   async function readWork(worktree: string, branch: string) {
     try {
       return {
+        currentBranch: await deps.git.currentBranch(worktree),
         head: await deps.git.branchHead(worktree, branch),
         clean: await deps.git.isClean(worktree),
       };
@@ -93,7 +97,13 @@ export function createCompleteNoChange(deps: {
     // 作業のフォルダを読んで待つ間に、中止、やり直し、「続ける」が入りうる。読み直しから書くまでは await を挟まない。
     const again = judged(id, input.inputRequestId);
     if (!again.ok) return again;
-    if (!isUntouchedWork({ ...work, startSha: stopped.startSha })) {
+    if (
+      !isUntouchedWork({
+        ...work,
+        branch: stopped.branch,
+        startSha: stopped.startSha,
+      })
+    ) {
       return { ok: false, reason: "work_changed" };
     }
     const now = deps.clock.now();

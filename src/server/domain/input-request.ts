@@ -185,19 +185,27 @@ export function judgeComplete(input: {
 }
 
 /**
- * 作業のフォルダが、手つかずかを答える。着手のコミットから動かず、コミットしていない変更もないことである。
+ * 作業のフォルダが、手つかずかを答える。HEAD が実行のブランチにいて、ブランチの先頭が着手のコミットから動かず、コミットしていない変更もないことである。
  *
  * エージェントが何も変えずに、変更は要らないと結論したときの姿である。git の今の状態から決める。
+ * HEAD が別のブランチや detached HEAD にあるときは、ブランチの先頭と作業ツリーが手つかずに見えても、そこにコミットがありうる。
+ * 片付けは実行のブランチを消すので、そのコミットに届かなくなる。そのため、手つかずとは言わない。
  *
- * @param input ブランチの先頭と、着手のコミットと、コミットしていない変更がないか。ブランチがなければ、先頭は undefined。
+ * @param input 作業のフォルダの HEAD が指すブランチ(ブランチを離れていれば null)と、実行のブランチ、ブランチの先頭、着手のコミット、コミットしていない変更がないか。ブランチがなければ、先頭は undefined。
  * @returns 手つかずなら true。
  */
 export function isUntouchedWork(input: {
+  readonly currentBranch: string | null;
+  readonly branch: string;
   readonly head: string | undefined;
   readonly startSha: string;
   readonly clean: boolean;
 }): boolean {
-  return input.head === input.startSha && input.clean;
+  return (
+    input.currentBranch === input.branch &&
+    input.head === input.startSha &&
+    input.clean
+  );
 }
 
 /**

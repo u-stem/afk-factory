@@ -213,7 +213,7 @@ function isAcceptedStop(
  * - CI のファイルの変更で一時停止した項目が、人の承認を待っている。「再開」を求めた後は、待っていない
  * - 作業が行き詰まって、入力待ちになった項目が、人の答えを待っている(`input_needed`)。
  *   止まりごとに1件で、補足を渡して続けると、現れなくなる。やり直した後にまた止まれば、別の1件として現れる
- * - 直近に終わった2回の実行が、同じ理由で続けて失敗した。ファクトリーが打ち切った実行(`isAbortedRun`)と、修正の実行と、人が変更不要で完了にした止まりの実行は、数えない
+ * - 直近に終わった2回の実行が、同じ理由で続けて失敗した。ファクトリーが打ち切った実行(`isAbortedRun`)と、修正の実行は、数えない。新しい2件のどちらかが、人が変更不要で完了にした止まりの実行なら、知らせない(繰り返しを断ち切る)
  * - 確認待ちの項目の、最新の実行が、失敗した修正の実行である。修正の実行は項目を失敗にしないので、ほかに気づく場所がない。
  *   新しい実行が始まるか、項目が確認待ちを離れると、現れなくなる
  * - 確認待ちの項目の、最新の実行が、答えだけで終えた修正の実行である(コミットを足さずに成功した)。
@@ -299,10 +299,14 @@ export function listAttention(input: {
   });
 
   // ファクトリーが打ち切った実行は、利用者にもエージェントにも原因がないので、並びから除く。
-  // 人が「変更不要で完了にする」で終えた止まりの実行も除く。人が、この結果でよいと決めたため。
   const [newer, older] = input.recentlyFinished.filter(
-    (run) => !isAbortedRun(run) && !isAcceptedStop(run, input.workItems),
+    (run) => !isAbortedRun(run),
   );
+  // 人が「変更不要で完了にする」で終えた止まりの実行は、繰り返しを断ち切る。人が、この結果でよいと決めたため。
+  // 並びからは除かない。除くと、窓が過去へずれ、決着をつけた直後に、前の2件を指す古い知らせが出直すため。
+  const settled =
+    (newer !== undefined && isAcceptedStop(newer, input.workItems)) ||
+    (older !== undefined && isAcceptedStop(older, input.workItems));
   const item =
     newer === undefined
       ? undefined
@@ -313,7 +317,8 @@ export function listAttention(input: {
     older !== undefined &&
     item !== undefined &&
     kind !== null &&
-    kind === failedKind(older)
+    kind === failedKind(older) &&
+    !settled
       ? [
           {
             key: `failures:${newer.id}`,

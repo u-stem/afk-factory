@@ -159,9 +159,14 @@ const HELD_GIT = {
 
 // 手つかずで止まった入力待ちの項目の、作業のフォルダの今の状態の代わり。テストごとに戻す。
 const COMPLETE_START = "c".repeat(40);
-const workTree: { head: string | undefined; clean: boolean } = {
+const workTree: {
+  head: string | undefined;
+  clean: boolean;
+  currentBranch: string | null;
+} = {
   head: COMPLETE_START,
   clean: true,
+  currentBranch: "feature/afk-1",
 };
 
 // main.ts と同じ組み立てを、本物の保存先と :memory: の DB で行う。
@@ -572,6 +577,7 @@ beforeEach(() => {
         hasWorktree: async () => true,
         branchHead: async () => workTree.head,
         isClean: async () => workTree.clean,
+        currentBranch: async () => workTree.currentBranch,
       },
       dirs: { runs: "/data/runs" },
       clock: systemClock,
@@ -2890,6 +2896,7 @@ describe("assembled complete-no-change API", () => {
   beforeEach(() => {
     workTree.head = COMPLETE_START;
     workTree.clean = true;
+    workTree.currentBranch = "feature/afk-1";
   });
 
   // 入力待ちの項目。止まった実行は、着手のコミットから動かず、コミットしていない変更もなかった。
@@ -2994,6 +3001,18 @@ describe("assembled complete-no-change API", () => {
   test("answers 409 work_changed for a work tree that has a change", async () => {
     const { id, requestId } = await addUntouchedItem();
     workTree.clean = false;
+
+    const response = await sendComplete(id, { inputRequestId: requestId });
+
+    expect([response.status, await response.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "work_changed" },
+    ]);
+  });
+
+  test("answers 409 work_changed for a HEAD that left the branch", async () => {
+    const { id, requestId } = await addUntouchedItem();
+    workTree.currentBranch = null;
 
     const response = await sendComplete(id, { inputRequestId: requestId });
 

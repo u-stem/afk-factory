@@ -22,7 +22,7 @@ import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-sh
 import { useInputRequestForm } from "@/client/features/work-items/hooks/use-input-request-form";
 import { answeredText } from "@/client/features/work-items/lib/input-request";
 import { reopenCutFence } from "@/client/lib/cut-fence";
-import { isFocusLost } from "@/client/lib/main-content";
+import { focusMainHeadingIfLost, isFocusLost } from "@/client/lib/main-content";
 import {
   INPUT_REQUEST_TEXTS,
   type InputFactRow,
@@ -315,6 +315,7 @@ function CardBody({ itemId, stop }: { itemId: string; stop: InputRequest }) {
  * 3つの欄を並べる。確かめたこと(`inputFactRows`)、エージェントが最後に書いた文(Markdown。リンクは押せない。ファクトリーは確かめていない)、補足(任意)である。
  * 答えた後は、フォームを「受け取りました」と、送った補足の読み取りに替える。トーストは出さない。押したボタンが消えるので、フォーカスをカードの先頭へ移す。
  * 画面を開いたときと読み直したときは、変わっていないカードを動かさない。
+ * 消え終わったときに、フォーカスが行き場を失っていれば、本文の見出しへ移す。
  * 読み上げの領域(`aria-live`)にはしない。知らせの帯と同じく、戻ったときに見れば足りるため。
  *
  * @param itemId 作業項目の ID。
@@ -331,7 +332,10 @@ export function InputRequestCard({
   stop: InputRequest | null;
 }) {
   return (
-    <AnimatePresence initial={false}>
+    // カードが消え終わったときにも、フォーカスが行き場を失っていないかを調べる。
+    // 消えていく間、カードは文書に残るので、読み直しの直後には、押したボタンがまだフォーカスを持っていることがある。
+    // 退場が終わって外れた後に、フォーカスが body へ落ちたままにしないため(詳細の上の帯の操作の組と同じ形)。
+    <AnimatePresence initial={false} onExitComplete={focusMainHeadingIfLost}>
       {status === "awaiting_input" && stop !== null && (
         <HeightReveal key="input-request">
           <CardBody itemId={itemId} stop={stop} />

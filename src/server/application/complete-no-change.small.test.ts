@@ -96,6 +96,8 @@ type Options = {
   readonly worktree?: boolean;
   readonly head?: string | undefined;
   readonly clean?: boolean;
+  // 作業のフォルダの HEAD が指すブランチ。省くと、止まった実行のブランチ。null は、ブランチを離れた状態(detached HEAD)。
+  readonly currentBranch?: string | null;
   readonly gitFails?: boolean;
   readonly finished?: boolean;
   // 作業のフォルダを読んで待つ間に、ほかの要求が書き換えた後の値。
@@ -140,6 +142,8 @@ function setUp(options: Options = {}) {
         return "head" in options ? options.head : START;
       },
       isClean: async () => options.clean ?? true,
+      currentBranch: async () =>
+        "currentBranch" in options ? options.currentBranch : "feature/afk-1",
     },
     dirs: { runs: "/data/runs" },
     clock: { now: () => NOW },
@@ -258,6 +262,9 @@ describe("createCompleteNoChange", () => {
     ["the branch moved from the start commit", { head: "b".repeat(40) }],
     ["the branch is gone", { head: undefined }],
     ["a change is not committed", { clean: false }],
+    // ブランチの先頭と作業ツリーが手つかずでも、HEAD が別の所にあれば、そこのコミットは片付けで失われる。
+    ["HEAD left the branch (detached)", { currentBranch: null }],
+    ["HEAD is on another branch", { currentBranch: "scratch" }],
   ])("refuses with work_changed when %s", async (_case, options) => {
     const { complete } = setUp(options);
 

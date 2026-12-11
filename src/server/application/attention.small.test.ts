@@ -644,7 +644,32 @@ describe("listAttention", () => {
         "item-1": { reason: "no_change_needed", runId: "run-accepted" },
       } as const;
 
-      test("skips the run of the stop when it pairs the failures", () => {
+      test.each([
+        [
+          "the newer run",
+          [
+            failedRun({ id: "run-accepted", workItemId: "item-1" }),
+            failedRun({ id: "run-old", workItemId: "item-2" }),
+          ],
+        ],
+        [
+          "the older run",
+          [
+            failedRun({ id: "run-new", workItemId: "item-2" }),
+            failedRun({ id: "run-accepted", workItemId: "item-1" }),
+          ],
+        ],
+      ])("breaks the repetition when it is %s", (_case, runs) => {
+        expect(
+          attentionOf({
+            recentlyFinished: runs,
+            items: DONE,
+            lastChanges: ACCEPTED,
+          }),
+        ).toEqual([]);
+      });
+
+      test("does not slide the window to the earlier runs, so that no old notice comes back", () => {
         const runs = [
           failedRun({ id: "run-accepted", workItemId: "item-1" }),
           failedRun({ id: "run-new", workItemId: "item-2" }),
@@ -657,13 +682,14 @@ describe("listAttention", () => {
             items: DONE,
             lastChanges: ACCEPTED,
           }),
-        ).toMatchObject([{ key: "failures:run-new" }]);
+        ).toEqual([]);
       });
 
-      test("lists nothing when the other failure is the only one left", () => {
+      test("lists the pair that does not include the run of the stop", () => {
         const runs = [
-          failedRun({ id: "run-accepted", workItemId: "item-1" }),
           failedRun({ id: "run-new", workItemId: "item-2" }),
+          failedRun({ id: "run-old", workItemId: "item-2" }),
+          failedRun({ id: "run-accepted", workItemId: "item-1" }),
         ];
 
         expect(
@@ -672,7 +698,7 @@ describe("listAttention", () => {
             items: DONE,
             lastChanges: ACCEPTED,
           }),
-        ).toEqual([]);
+        ).toMatchObject([{ key: "failures:run-new" }]);
       });
 
       test.each([

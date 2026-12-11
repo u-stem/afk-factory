@@ -273,29 +273,26 @@ describe("judgeComplete", () => {
 
 describe("isUntouchedWork", () => {
   const START = "a".repeat(40);
+  const UNTOUCHED = {
+    currentBranch: "feature/afk-1",
+    branch: "feature/afk-1",
+    head: START,
+    startSha: START,
+    clean: true,
+  };
 
   test("accepts a branch that stays at the start commit with no change", () => {
-    expect(isUntouchedWork({ head: START, startSha: START, clean: true })).toBe(
-      true,
-    );
+    expect(isUntouchedWork(UNTOUCHED)).toBe(true);
   });
 
-  test("refuses a branch that moved from the start commit", () => {
-    expect(
-      isUntouchedWork({ head: "b".repeat(40), startSha: START, clean: true }),
-    ).toBe(false);
-  });
-
-  test("refuses a work tree with a change that is not committed", () => {
-    expect(
-      isUntouchedWork({ head: START, startSha: START, clean: false }),
-    ).toBe(false);
-  });
-
-  test("refuses a branch that is gone", () => {
-    expect(
-      isUntouchedWork({ head: undefined, startSha: START, clean: true }),
-    ).toBe(false);
+  test.each([
+    ["a branch that moved from the start commit", { head: "b".repeat(40) }],
+    ["a work tree with a change that is not committed", { clean: false }],
+    ["a branch that is gone", { head: undefined }],
+    ["a HEAD that left the branch", { currentBranch: null }],
+    ["a HEAD that is on another branch", { currentBranch: "scratch" }],
+  ])("refuses %s", (_case, change) => {
+    expect(isUntouchedWork({ ...UNTOUCHED, ...change })).toBe(false);
   });
 });
 
