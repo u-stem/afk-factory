@@ -48,6 +48,7 @@ import {
   REVIEW_FINISHED_RUNS_PATH,
   REVIEW_HELD_RESULT_PATH,
   REVIEW_ITEM_PATH,
+  REVIEW_LOG_PATH,
   REVIEW_OFF_RESULT_PATH,
   REVIEW_PENDING_RUNS_PATH,
   REVIEW_READ_ONLY_RESULT_PATH,
@@ -57,9 +58,11 @@ import {
   REVIEW_UNCONFIRMED_RESULT_PATH,
   REVIEW_WAITING_RESULT_PATH,
   REVISED_ITEM_PATH,
+  REVISED_LOG_PATH,
   REVISED_RUNS_PATH,
   REVISION_RUNS_PATH,
   RUNNING_ITEM_PATH,
+  RUNNING_LOG_PATH,
   RUNNING_RUNS_PATH,
   scenarioName,
   seededPaths,
@@ -120,8 +123,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 384 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(384);
+  test("takes 400 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(400);
   });
 
   test("never takes the same shot twice", () => {
@@ -187,6 +190,9 @@ describe("buildScenarios", () => {
     FAILED_RUNS_PATH,
     REVIEW_RUNS_PATH,
     RUNNING_RUNS_PATH,
+    REVIEW_LOG_PATH,
+    RUNNING_LOG_PATH,
+    REVISED_LOG_PATH,
     PAUSED_ITEM_PATH,
     PAUSED_RUNS_PATH,
     CANCELED_ITEM_PATH,
@@ -363,7 +369,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(370);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(386);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -396,6 +402,9 @@ describe("resolvePath", () => {
     [FAILED_RUNS_PATH, "/items/0190-failed/runs"],
     [REVIEW_RUNS_PATH, "/items/0190-review/runs"],
     [RUNNING_RUNS_PATH, "/items/0190-running/runs"],
+    [REVIEW_LOG_PATH, "/items/0190-review/log"],
+    [RUNNING_LOG_PATH, "/items/0190-running/log"],
+    [REVISED_LOG_PATH, "/items/0190-revised/log"],
     [PAUSED_ITEM_PATH, "/items/0190-paused"],
     [PAUSED_RUNS_PATH, "/items/0190-paused/runs"],
     [CANCELED_ITEM_PATH, "/items/0190-canceled"],

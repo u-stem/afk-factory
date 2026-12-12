@@ -37,6 +37,7 @@ import {
   fetchCiFiles,
   fetchFinishedWorkItems,
   fetchRepositorySetups,
+  fetchRunLog,
   fetchRuns,
   fetchWorkItem,
   fetchWorkItems,
@@ -55,6 +56,10 @@ import {
   DONE_PAGE_SIZE,
   parseDoneLimit,
 } from "@/client/features/work-items/lib/work-item-views";
+import {
+  parseLogRun,
+  selectLogRun,
+} from "@/client/features/work-items/lib/work-log";
 import {
   createLastGoodLoader,
   createReloadSafeLoader,
@@ -295,10 +300,11 @@ const ciFilesLoader = createCiFilesLoader({
   content: fetchCiFileContent,
 });
 
-// 作業項目の詳細の枠。見出し、タブ、属性の欄、上の帯の操作を持ち、タブ(説明、結果、状況)の本文も描く。
+// 作業項目の詳細の枠。見出し、タブ、属性の欄、上の帯の操作を持ち、タブ(説明、結果、状況、作業ログ)の本文も描く。
 // タブを子のルートにして、タブを移っても枠を作り直さない(docs/ui/detail.md の「詳細の実行の情報」)。
 // 結果のタブは、調査とレビューの項目だけが持つ。ほかの種別の項目で開いたときは、存在しないパスと同じ 404 の画面にする。
-// 子のルートは、どのタブかを URL で表すだけで、読むものも描くものも持たない。どちらのタブも、この枠が読んだ項目と実行を使うため。
+// 子のルートは、どのタブかを URL で表すだけで、描くものは持たない。説明、結果、状況のタブは、この枠が読んだ項目と実行を使うため、読むものも持たない。
+// 作業ログのタブだけは、実行1つ分のログを、自分の loader で読む(`workItemLogRoute`)。ほかのタブを開いたときは、読まない。
 // 項目と実行は、並べて読む。
 const loadItemAndRuns = reloadSafe(
   (id: string) => Promise.all([fetchWorkItem(id), fetchRuns(id)]),
@@ -335,10 +341,23 @@ function WorkItemRoute() {
   const onResult =
     useMatch({ from: workItemResultRoute.id, shouldThrow: false }) !==
     undefined;
+  const logMatch = useMatch({
+    from: workItemLogRoute.id,
+    shouldThrow: false,
+  });
+  const navigate = workItemRoute.useNavigate();
   // 機能どうしは import しないので、ファクトリーの状態から直しの上限と自動進行の入切と、次に PR を確かめる時刻だけを取り出して渡す。
   return (
     <WorkItemDetailPage
-      tab={onRuns ? "runs" : onResult ? "result" : "description"}
+      tab={
+        onRuns
+          ? "runs"
+          : onResult
+            ? "result"
+            : logMatch !== undefined
+              ? "log"
+              : "description"
+      }
       item={item}
       runs={runs}
       products={loadedItems(products)}
@@ -346,6 +365,16 @@ function WorkItemRoute() {
       autoRun={factory?.settings.autoRun}
       nextPullRequestCheckAt={factory?.nextPullRequestCheckAt}
       ciFiles={ciFiles}
+      workLog={logMatch?.loaderData ?? null}
+      // 回を選ぶと、実行の ID を問い合わせに置く。選んだ回へ移るだけなので、スクロールの位置は保つ。
+      onSelectLogRun={(runId) => {
+        void navigate({
+          to: "/items/$id/log",
+          params: { id: item.id },
+          search: { run: runId },
+          resetScroll: false,
+        });
+      }}
     />
   );
 }
@@ -363,6 +392,46 @@ const workItemResultRoute = createRoute({
 const workItemRunsRoute = createRoute({
   getParentRoute: () => workItemRoute,
   path: "runs",
+});
+
+// 作業ログのタブの、URL の問い合わせ。`run` は見せる実行の ID で、省くと、いちばん新しい実行である。
+// 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残すため。
+function validateLogSearch(search: Record<string, unknown>): {
+  run?: string | undefined;
+} {
+  return { run: parseLogRun(search["run"]) };
+}
+
+// 実行1つ分の作業ログ。5秒ごとの読み直しで、進行中の実行のログが伸びる。
+// 項目と実行は、親の loader が読んだものを使う。ない実行(`run` が、この項目の実行にないとき)は、存在しないパスと同じ 404 の画面にする。
+const loadWorkLog = reloadSafe(
+  (input: { id: string; runId: string }) => fetchRunLog(input.id, input.runId),
+  (input) => `${input.id} ${input.runId}`,
+  (log) => log === undefined,
+);
+
+const workItemLogRoute = createRoute({
+  getParentRoute: () => workItemRoute,
+  path: "log",
+  validateSearch: validateLogSearch,
+  loaderDeps: ({ search }) => ({ run: search.run }),
+  loader: async ({ params, deps, parentMatchPromise, ...context }) => {
+    const parent = await parentMatchPromise;
+    // 親が読めていないときは、親のエラーの画面が出るので、ここでは読まない。
+    if (parent.status !== "success" || parent.loaderData === undefined) {
+      return { runId: null, log: null };
+    }
+    const selection = selectLogRun(parent.loaderData.runs, deps.run);
+    if (selection.kind === "unknown") throw notFound();
+    if (selection.kind === "none") return { runId: null, log: null };
+    const log = await loadWorkLog(
+      { id: params.id, runId: selection.run.id },
+      context,
+    );
+    // 読む間に、項目か実行が消されたときも、同じにする。
+    if (log === undefined) throw notFound();
+    return { runId: selection.run.id, log };
+  },
 });
 
 // 設定の画面の枠。見出しと、外観、エージェント、通知、MCP のタブを持ち、ページの本文を `Outlet` に描く。
@@ -706,6 +775,7 @@ const routeTree = rootRoute.addChildren([
     workItemDescriptionRoute,
     workItemResultRoute,
     workItemRunsRoute,
+    workItemLogRoute,
   ]),
   settingsRoute.addChildren([
     settingsAppearanceRoute,

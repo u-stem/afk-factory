@@ -44,6 +44,7 @@ import {
   setupConfigFile,
   setupPrText,
   stopsWithoutResult,
+  workFlavorOf,
   workItemDescription,
   workItemTitle,
 } from "./fake-claude";
@@ -437,6 +438,39 @@ describe("isRevisionPrompt", () => {
     const prompt = implementPrompt(ITEM, () => "n1");
 
     expect(isRevisionPrompt(prompt)).toBe(false);
+  });
+});
+
+describe("workFlavorOf", () => {
+  const ITEM = { title: "Add a cart", description: "Details" };
+
+  test("calls a first implementation an implementation", () => {
+    expect(
+      workFlavorOf({ resume: null, prompt: implementPrompt(ITEM, () => "n1") }),
+    ).toBe("implement");
+  });
+
+  test("calls a resumed call a fix", () => {
+    expect(
+      workFlavorOf({
+        resume: "session-1",
+        prompt: "The verification failed.",
+      }),
+    ).toBe("fix");
+  });
+
+  test("calls the prompt of a change request a revision", () => {
+    expect(
+      workFlavorOf({
+        resume: null,
+        prompt: revisionPrompt(
+          ITEM,
+          { entries: [{ kind: "screen", body: "Rename it" }] },
+          "abc",
+          () => "n1",
+        ),
+      }),
+    ).toBe("revision");
   });
 });
 

@@ -70,6 +70,15 @@ export const REVIEW_RUNS_PATH = "/items/:review-id/runs";
 /** 進行中の項目の、状況のタブの置き場のパス。進行中の回の段階の並びを撮る。 */
 export const RUNNING_RUNS_PATH = "/items/:running-id/runs";
 
+/** 確認待ちの項目の、作業ログのタブの置き場のパス。起動が2つの、終わったログ(文、考え、道具、エラーの結果、省かれた結果、サブエージェントの中の行)を撮る。 */
+export const REVIEW_LOG_PATH = "/items/:review-id/log";
+
+/** 進行中の項目の、作業ログのタブの置き場のパス。結果をまだ返していない道具の行(「結果待ち」)を撮る。 */
+export const RUNNING_LOG_PATH = "/items/:running-id/log";
+
+/** 修正の依頼を3回続けて出した項目の、作業ログのタブの置き場のパス。実行が複数あるので、回を選ぶ欄を撮る。文書に残す画像には入れない。 */
+export const REVISED_LOG_PATH = "/items/:revised-id/log";
+
 /** 利用者が一時停止した項目の、詳細の画面の置き場のパス。流した見本の項目の ID に差し替える。 */
 export const PAUSED_ITEM_PATH = "/items/:paused-id";
 
@@ -238,6 +247,9 @@ const PATHS = [
   FAILED_RUNS_PATH,
   REVIEW_RUNS_PATH,
   RUNNING_RUNS_PATH,
+  REVIEW_LOG_PATH,
+  RUNNING_LOG_PATH,
+  REVISED_LOG_PATH,
   PAUSED_ITEM_PATH,
   PAUSED_RUNS_PATH,
   CANCELED_ITEM_PATH,
@@ -364,6 +376,7 @@ export type SeededIds = {
  * - `close-and-retry`: PR を閉じてやり直す確認のダイアログを開く(確認待ちの「やり直す」のボタンを押す)。理由は選ばない
  * - `close-and-retry-reason`: 同じダイアログを開き、閉じる理由(方針違い)を選ぶ
  * - `create-extension`: 拡張リポジトリを新しく作るダイアログを開く(拡張リポジトリを結んでいないプロダクトの、「新しく作る」のボタンを押す)。押さないので、偽の gh の `repo create` は、撮影では呼ばれない
+ * - `log-open-tool`: 作業ログのタブで、最初の道具の行(Grep)を開く
  * - `outline-open`: スマホの幅の調査結果のタブで、閉じた目次(「目次」のボタン)を開く
  * - `outline-jump`: 広い幅の調査結果のタブで、右の欄の目次の、2件目の調査内容の項目を押し、その見出しまでスクロールする
  * - `outline-jump-last`: 同じく、上限で切られた長い報告の、最後の調査内容の項目を押し、ページの終わりまでスクロールする
@@ -384,6 +397,7 @@ export type Opener =
   | "close-and-retry"
   | "close-and-retry-reason"
   | "create-extension"
+  | "log-open-tool"
   | "outline-open"
   | "outline-jump"
   | "outline-jump-last";
@@ -411,6 +425,8 @@ const OPENER_PAGES: readonly (readonly [
   ["close-and-retry-reason", REVIEW_ITEM_PATH, undefined],
   // 拡張リポジトリを結んでいない「ストア」の設定の画面から、作るダイアログ。
   ["create-extension", STORE_SETTINGS_PATH, undefined],
+  // 作業ログのタブで、最初の道具の行を開く。閉じた行(エラーで終わった道具を含む)と開いた行が、1枚に写る。
+  ["log-open-tool", REVIEW_LOG_PATH, undefined],
   // 目次。スマホの幅では、閉じた目次を開く。広い幅では、右の欄の目次の項目を押して、スクロールした位置を撮る。
   ["outline-open", INVESTIGATION_RESULT_PATH, [390]],
   ["outline-jump", INVESTIGATION_RESULT_PATH, [1280]],
@@ -597,6 +613,12 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.reviewItem}/runs`;
     case RUNNING_RUNS_PATH:
       return `/items/${ids.runningItem}/runs`;
+    case REVIEW_LOG_PATH:
+      return `/items/${ids.reviewItem}/log`;
+    case RUNNING_LOG_PATH:
+      return `/items/${ids.runningItem}/log`;
+    case REVISED_LOG_PATH:
+      return `/items/${ids.revisedItem}/log`;
     case PAUSED_ITEM_PATH:
       return `/items/${ids.pausedItem}`;
     case PAUSED_RUNS_PATH:

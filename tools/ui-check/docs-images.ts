@@ -14,10 +14,12 @@ import {
   ISSUE_NO_CHANGE_DONE_RUNS_PATH,
   ISSUE_UNCHANGED_STOP_RUNS_PATH,
   NO_CHANGE_DONE_RUNS_PATH,
+  type Opener,
   PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
   REVIEW_HELD_RESULT_PATH,
   REVIEW_ITEM_PATH,
+  REVIEW_LOG_PATH,
   REVIEW_READ_ONLY_RESULT_PATH,
   REVIEW_RESULT_PATH,
   REVISION_RUNS_PATH,
@@ -48,6 +50,8 @@ export type DocImage = {
   readonly name: string;
   /** 撮る画面の置き場のパス。 */
   readonly path: Scenario["path"];
+  /** 撮る前にページで行う操作。省くと、開いたままを撮る。 */
+  readonly opener?: Opener;
   readonly theme: Theme;
   readonly accent: AccentId;
   readonly width: number;
@@ -206,6 +210,15 @@ export const DOC_IMAGES: readonly DocImage[] = [
     cropTo: INSET_SELECTOR,
   },
   {
+    name: "detail-log",
+    path: REVIEW_LOG_PATH,
+    opener: "log-open-tool",
+    theme: "light",
+    accent: "blue",
+    width: 1280,
+    cropTo: INSET_SELECTOR,
+  },
+  {
     name: "products",
     path: PRODUCT_PATH,
     theme: "light",
@@ -260,8 +273,15 @@ export const DOC_IMAGES: readonly DocImage[] = [
 
 // 見本を登録した後の画面を撮る。残す画像は、0 件の表示を含まない。
 function scenarioOf(image: DocImage): Scenario {
-  const { path, theme, accent, width } = image;
-  return { path, theme, accent, width, data: "seeded" };
+  const { path, opener, theme, accent, width } = image;
+  return {
+    path,
+    ...(opener === undefined ? {} : { opener }),
+    theme,
+    accent,
+    width,
+    data: "seeded",
+  };
 }
 
 /**

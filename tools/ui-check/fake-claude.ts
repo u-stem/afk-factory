@@ -7,6 +7,8 @@
  * 動き方が `setup` のときは、設定のファイルを足してコミットする(初期設定の項目)。
  * 題が失敗の見本(`stop-fixtures.ts`)の実行は、コミットも結果もなく、終了コード 1 で終わる(`agent_error`)。
  * 題が入力待ちの見本の実行は、ふつうにコミットし、どの呼び出しも最後の文に問いを書く(検証が通らず、問いと一緒に止まる)。
+ * 作業の呼び出し(調査とレビューではなく、`--json-schema` もない呼び出し)は、作業ログの画面を撮るため、文、考え、道具の呼び出しを書く(`work-log-fixtures.ts`)。止められるまで待つ呼び出しは、道具の結果を返さないまま待つ。
+ * 起動の印と終わりの印には、作業ログが読む時刻(`written_at`)を足す。
  * 調査の実行(プロンプトが調査を頼む文)は、動き方によらず、コミットしない。調査の報告を頼まれたら(`--json-schema` が報告の形なら)、題に合う見本の報告を返す(`investigation-fixtures.ts`)。
  * 修正依頼の実行(プロンプトに依頼の区切りがある呼び出し)は、ふつうにコミットする。置き場に `REVISION_SLEEP_FILE` があるあいだだけ、動き方によらず、止められるまで待つ。
  * ただし、依頼の中身が、質問(末尾が「?」)か、書き直しの頼み(「書き直」を含む)だけのときは、コミットしない(`replyKindOf`)。
@@ -43,6 +45,7 @@ import {
   NO_CHANGE_CONCLUSIONS,
   STOP_ITEMS,
 } from "./stop-fixtures";
+import { type WorkFlavor, workLines } from "./work-log-fixtures";
 
 // 値を1つ取る引数。`claude-runner.ts` の `claudeArgs` が渡すものと、`--agents`。値をいくつも取る引数は、下の `VARIADIC_FLAGS`。
 const VALUE_FLAGS = new Set([
@@ -606,6 +609,19 @@ export function isReviewPrompt(prompt: string): boolean {
 }
 
 /**
+ * 作業の呼び出しの種類を決める。
+ *
+ * @param call 呼び出しのうち、続きかと、プロンプトを決める値。
+ * @returns 修正依頼のプロンプトなら `revision`、続きの呼び出しなら `fix`、ほかは `implement`。
+ */
+export function workFlavorOf(
+  call: Pick<PrintCall, "resume" | "prompt">,
+): WorkFlavor {
+  if (isRevisionPrompt(call.prompt)) return "revision";
+  return call.resume === null ? "implement" : "fix";
+}
+
+/**
  * 実装の実行が、結果を出さずに終わる題かを答える。ファクトリーは、この実行を `agent_error` で失敗にする。
  *
  * 検証の失敗は、入力待ちとして止まるので、失敗のまま残る見本は、エージェントの異常で作る。
@@ -947,7 +963,10 @@ async function main(): Promise<void> {
   const session = nextSession(previous, call);
   await Bun.write(sessionFile, JSON.stringify(session));
 
-  emit(initEvent(sessionId, call, await discover(call)));
+  emit({
+    ...initEvent(sessionId, call, await discover(call)),
+    written_at: new Date().toISOString(),
+  });
   emit(rateLimitEvent(Date.now()));
   // レビューの読みの呼び出しは、読む道具を呼んだ印を出す。印を出さない題は、読んだ場所を確かめられない。
   const readTitle = reviewTitleOf(call.prompt);
@@ -960,6 +979,18 @@ async function main(): Promise<void> {
     const revisionSleeps =
       isRevisionPrompt(call.prompt) &&
       existsSync(join(stateDir, REVISION_SLEEP_FILE));
+    // 調査とレビューは、作業ログに書く道具を呼ばない。ほかの作業の呼び出しは、作業ログの画面のために書く。
+    // 止められるまで待つ呼び出しは、最後の道具の結果を返さないまま待つ。
+    if (!isInvestigationPrompt(call.prompt) && !isReviewPrompt(call.prompt)) {
+      for (const line of workLines({
+        title: session.title,
+        flavor: workFlavorOf(call),
+        pending: mode === "sleep" || revisionSleeps,
+        now: new Date(),
+      })) {
+        emit(line);
+      }
+    }
     if (mode === "sleep" || revisionSleeps) {
       // 止められるまで待つ。サーバーがプロセスグループごと止めたかを、ui-check が pid で確かめる。
       await Bun.write(join(stateDir, "sleeping", String(process.pid)), "");
@@ -988,8 +1019,8 @@ async function main(): Promise<void> {
     call.jsonSchema !== null && isInvestigationReportSchema(call.jsonSchema)
       ? investigationOutput(session.title)
       : undefined;
-  emit(
-    resultEvent({
+  emit({
+    ...resultEvent({
       sessionId,
       totalCostUsd: session.costUsd,
       text:
@@ -1021,7 +1052,8 @@ async function main(): Promise<void> {
                       ? setupPrText(session.title)
                       : prText(session.title),
     }),
-  );
+    written_at: new Date().toISOString(),
+  });
 }
 
 if (import.meta.main) {

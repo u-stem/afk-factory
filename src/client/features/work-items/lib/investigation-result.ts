@@ -29,20 +29,20 @@ export function sameReport(
 }
 
 /** 作業項目の詳細のタブ。`result` は調査とレビューの項目だけが持つ。 */
-export type DetailTab = "description" | "result" | "runs";
+export type DetailTab = "description" | "result" | "runs" | "log";
 
 /**
  * 項目の種別が持つ、詳細のタブ。並べる順。
  *
- * 調査とレビューの項目は、説明と実行の間に、結果を置く。読む順(問い、答え、経緯)にするため。
- * ほかの種別は、説明と状況だけを持つ。
+ * 調査とレビューの項目は、説明と状況の間に、結果を置く。読む順(問い、答え、経緯)にするため。
+ * 作業ログは、どの種別も、いちばん後ろに持つ。
  *
  * @param kind 作業項目の種別。
  */
 export function detailTabsOf(kind: WorkItemKind): readonly DetailTab[] {
   return leavesResult(kind)
-    ? ["description", "result", "runs"]
-    : ["description", "runs"];
+    ? ["description", "result", "runs", "log"]
+    : ["description", "runs", "log"];
 }
 
 /**
@@ -136,7 +136,7 @@ export function detailEntryOf(
     | "pullRequestConflicting"
     | "inputState"
   >,
-): DetailTab {
+): Exclude<DetailTab, "log"> {
   if (hasStallReason(item)) return "runs";
   return isReportEntry(item) ? "result" : "description";
 }

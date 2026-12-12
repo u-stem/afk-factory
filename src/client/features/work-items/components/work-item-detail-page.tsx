@@ -40,6 +40,7 @@ import type {
   Run,
   WorkItemDetail,
   WorkItemKind,
+  WorkLog,
 } from "@/client/features/work-items/api/work-items-api";
 import { CiFilesSection } from "@/client/features/work-items/components/ci-files-section";
 import { CloseAndRetryDialog } from "@/client/features/work-items/components/close-and-retry-dialog";
@@ -60,6 +61,7 @@ import { ReviewResultView } from "@/client/features/work-items/components/review
 import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
 import { StallNotice } from "@/client/features/work-items/components/stall-notice";
 import { WithdrawChangeRequestDialog } from "@/client/features/work-items/components/withdraw-change-request-dialog";
+import { WorkLogView } from "@/client/features/work-items/components/work-log";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import { useDropStaleChangeRequestDraft } from "@/client/features/work-items/hooks/use-drop-stale-change-request-draft";
 import { useDropStaleInputNoteDraft } from "@/client/features/work-items/hooks/use-drop-stale-input-note-draft";
@@ -638,6 +640,7 @@ const TAB_LABELS = {
   description: "説明",
   result: "調査結果",
   runs: "状況",
+  log: "作業ログ",
 } as const satisfies Record<DetailTab, string>;
 
 function tabLabel(tab: DetailTab, kind: WorkItemKind): string {
@@ -655,6 +658,8 @@ function tabLink(tab: DetailTab, id: string) {
       return linkOptions({ to: "/items/$id/result", params: { id } });
     case "runs":
       return linkOptions({ to: "/items/$id/runs", params: { id } });
+    case "log":
+      return linkOptions({ to: "/items/$id/log", params: { id } });
   }
 }
 
@@ -732,8 +737,14 @@ function Result({
   );
 }
 
+/** 作業ログのタブが読んだもの。`runId` は見せる実行の ID で、実行がなければ null(そのときは `log` も null)。 */
+export type WorkLogData = {
+  readonly runId: string | null;
+  readonly log: WorkLog | null;
+};
+
 /**
- * 作業項目の詳細の画面(`/items/$id`、`/items/$id/result`、`/items/$id/runs`)。
+ * 作業項目の詳細の画面(`/items/$id`、`/items/$id/result`、`/items/$id/runs`、`/items/$id/log`)。
  *
  * 説明は Markdown として出す。生の HTML は解釈せず、リンクと画像を絞る(`MarkdownBody`)。
  * 上の帯の右端の「編集」から、追加と同じ形のダイアログで直す。
@@ -742,7 +753,8 @@ function Result({
  * 段階、時間、金額は、状況のタブの回に出す。
  * 進行中は、「状態」の値の下に、一覧の行と同じ段階と経った時間を出す。
  * 項目が進まない理由(失敗、一時停止、着手できない、ファクトリーが決めた中止)は、状況のタブの本文の先頭の知らせの帯(`StallNotice`)に出す。
- * 見出しの下のタブで、説明(`/items/$id`)と状況(`/items/$id/runs`)を切り替える。調査とレビューの項目は、その間に結果(`/items/$id/result`)を持つ。
+ * 見出しの下のタブで、説明(`/items/$id`)、状況(`/items/$id/runs`)、作業ログ(`/items/$id/log`)を切り替える。調査とレビューの項目は、説明と状況の間に結果(`/items/$id/result`)を持つ。
+ * 作業ログのタブは、実行1つ分のエージェントの出力を、古い順に並べる(`WorkLogView`)。見せる実行は、URL の問い合わせ `run` で決まり、省くと、いちばん新しい実行である。
  * 結果のタブは、確認待ちと完了のときだけ、いちばん新しい実行の報告を出す(`resultViewOf`)。状況のタブの回は、その報告へ移る一行だけを出す。
  *
  * @param tab 描くタブ。
@@ -751,6 +763,8 @@ function Result({
  * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined。並んでいる依頼が始まらない理由に使う。
  * @param nextPullRequestCheckAt 次に PR の状態を確かめる時刻(ISO 8601)。ファクトリーの状態が読めていないか、まだ知らなければ null か undefined で、時刻の文を省く。
  * @param ciFiles 状況のタブの「ワークフローの変更」の節に出すもの。出さないときは null。
+ * @param workLog 作業ログのタブに出すもの。`runId` は見せる実行の ID で、実行がなければ null。作業ログのタブを描かないときは null。
+ * @param onSelectLogRun 作業ログのタブで回を選んだときに、実行の ID を渡す。
  */
 export function WorkItemDetailPage({
   tab,
@@ -761,6 +775,8 @@ export function WorkItemDetailPage({
   autoRun,
   nextPullRequestCheckAt,
   ciFiles,
+  workLog,
+  onSelectLogRun,
 }: {
   tab: DetailTab;
   item: WorkItemDetail;
@@ -770,6 +786,8 @@ export function WorkItemDetailPage({
   autoRun: boolean | undefined;
   nextPullRequestCheckAt: string | null | undefined;
   ciFiles: CiFilesData | null;
+  workLog: WorkLogData | null;
+  onSelectLogRun: (runId: string) => void;
 }) {
   // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
   // 作り直さないと、項目 A の入力のまま項目 B へ移り、保存で B を A の内容で上書きしうる。
@@ -784,6 +802,8 @@ export function WorkItemDetailPage({
       autoRun={autoRun}
       nextPullRequestCheckAt={nextPullRequestCheckAt}
       ciFiles={ciFiles}
+      workLog={workLog}
+      onSelectLogRun={onSelectLogRun}
     />
   );
 }
@@ -797,6 +817,8 @@ function WorkItemDetailView({
   autoRun,
   nextPullRequestCheckAt,
   ciFiles,
+  workLog,
+  onSelectLogRun,
 }: {
   tab: DetailTab;
   item: WorkItemDetail;
@@ -806,6 +828,8 @@ function WorkItemDetailView({
   autoRun: boolean | undefined;
   nextPullRequestCheckAt: string | null | undefined;
   ciFiles: CiFilesData | null;
+  workLog: WorkLogData | null;
+  onSelectLogRun: (runId: string) => void;
 }) {
   const run = currentRunOf(item.status, runs);
   const tabs = detailTabsOf(item.kind);
@@ -878,6 +902,18 @@ function WorkItemDetailView({
   >(() => new Map());
   const toggleAttempt = useCallback((runId: string, open: boolean) => {
     setToggledAttempts((current) => new Map(current).set(runId, open));
+  }, []);
+  // 作業ログのタブで人が開いた行。鍵は `<実行の ID>:<行の位置>`。画面が持つので、タブを移っても、読み直しても残る。
+  const [openLogEntries, setOpenLogEntries] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const toggleLogEntry = useCallback((key: string, open: boolean) => {
+    setOpenLogEntries((current) => {
+      const next = new Set(current);
+      if (open) next.add(key);
+      else next.delete(key);
+      return next;
+    });
   }, []);
   const reduceMotion = usePrefersReducedMotion();
   // 調査結果のタブの目次。報告の章と節を並べる。項目が3つに満たないときと、報告がないときは、出さない(`reportOutlineOf`)。
@@ -1153,6 +1189,19 @@ function WorkItemDetailView({
                 onFail={setFailedRunId}
               />
             </>
+          ) : tab === "log" ? (
+            <WorkLogView
+              runs={runs}
+              run={
+                runs.find((candidate) => candidate.id === workLog?.runId) ??
+                null
+              }
+              log={workLog?.log ?? null}
+              open={openLogEntries}
+              onToggle={toggleLogEntry}
+              onSelectRun={onSelectLogRun}
+              now={now}
+            />
           ) : (
             <>
               {/* 項目が進まない理由。説明のタブは項目の中身を持つので、進み具合と同じ状況のタブにだけ出す。 */}
