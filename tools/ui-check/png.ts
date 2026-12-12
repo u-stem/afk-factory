@@ -1,7 +1,7 @@
 /**
  * ui-check の比較のための、PNG の読み書き。
  *
- * `Bun.Image` は画素の値を返さないので、`node:zlib` で読み書きする。
+ * 画素の値が要るので、`node:zlib` で読み書きする。
  * 扱うのは、`Bun.WebView` の撮影と同じ、8 ビット、RGBA、インターレースなしの形だけである。
  */
 import { crc32, deflateSync, inflateSync } from "node:zlib";
