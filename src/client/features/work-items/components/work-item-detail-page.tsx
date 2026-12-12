@@ -761,22 +761,16 @@ function emptyResultText(view: "unreadable" | "empty", kind: WorkItemKind) {
 function Result({
   view,
   kind,
-  pullRequest,
   onFail,
 }: {
   view: ResultView;
   kind: WorkItemKind;
-  pullRequest: WorkItemDetail["pullRequest"];
   onFail: (runId: string) => void;
 }) {
   // レビュー報告は、平文だけで組むので、描画が落ちることがない。守りの枠は要らない。
   if (view.kind === "review") {
     return (
-      <ReviewResultView
-        report={view.report}
-        reviewPost={view.reviewPost}
-        pullRequest={pullRequest}
-      />
+      <ReviewResultView report={view.report} reviewPost={view.reviewPost} />
     );
   }
   if (view.kind === "report") {
@@ -1247,7 +1241,6 @@ function WorkItemDetailView({
               <Result
                 view={resultView}
                 kind={item.kind}
-                pullRequest={item.pullRequest}
                 onFail={setFailedRunId}
               />
             </>

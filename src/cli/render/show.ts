@@ -605,7 +605,7 @@ function reportBodyLines(report: Report, env: RenderEnv): string[] {
 type ReviewReport = NonNullable<Safe<Run>["reviewReport"]>;
 
 /**
- * レビュー報告の行。方式、レビューした版、PR、概要、指摘、確かめていないことの順に出す。画面と同じ順と名前である。
+ * レビュー報告の行。方式、レビューした版、概要、指摘、確かめていないことの順に出す。画面と同じ順と名前である。
  *
  * 文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
  * 指摘の場所と題は、1行に直して出す。Markdown としては読まない。
@@ -617,7 +617,6 @@ type ReviewReport = NonNullable<Safe<Run>["reviewReport"]>;
 function reviewLines(
   report: ReviewReport,
   post: Safe<Run>["reviewPost"],
-  pullRequest: Detail["pullRequest"],
   env: RenderEnv,
 ): string[] {
   const { style } = env;
@@ -637,11 +636,6 @@ function reviewLines(
           ...bordered(report.stopReason, "", env),
         ]),
     `  ${style.dim(`レビューした版: ${shortSha(report.headSha)}`)}`,
-    ...(pullRequest === null
-      ? []
-      : [
-          `  ${style.dim(`PR: ${issueReference(pullRequest)} ${pullRequest.url}`)}`,
-        ]),
     "",
     `  ${style.bold(REVIEW_LABELS.summary)}`,
     ...bordered(report.summary, "概要はありません。", env),
@@ -730,7 +724,7 @@ function resultLines(
     return [
       heading,
       when,
-      ...reviewLines(run.reviewReport, run.reviewPost, detail.pullRequest, env),
+      ...reviewLines(run.reviewReport, run.reviewPost, env),
       ...(detail.confirmRunId === null
         ? []
         : [
