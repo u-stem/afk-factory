@@ -95,6 +95,19 @@ function StageMark({
             <CircleXIcon className="size-[18px]" />
           </m.span>
         )}
+        {state === "stopped" && (
+          <m.span
+            key="stopped"
+            className="absolute inset-0 grid place-items-center"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={fade}
+          >
+            {/* 入力待ちの状態と同じ問いのアイコン。失敗の × にしないのは、止まりは質問で、事故ではないため。 */}
+            <StatusIcon status="awaiting_input" className="size-[18px]" />
+          </m.span>
+        )}
         {state === "paused" && (
           <m.span
             key="paused"
@@ -160,6 +173,7 @@ function stageColumns(count: number, connector: string): string {
 const STATE_TEXT: Partial<Record<StageState, string>> = {
   done: "済み",
   failed: "ここで失敗",
+  stopped: "ここで止まり",
   paused: "ここで一時停止",
   canceled: "ここで中止",
 };
@@ -309,7 +323,7 @@ function StageSummary({
  * どちらの形にするかは、段階の数ではなく、名前の並びの幅を測って決める(`useFitsWidth`)。
  *
  * 段階が進むと、次の段階への線が左から右へ塗られ、塗りが届いてから印が替わる(終えた段階のチェックが弾み、今の段階の回るアイコンが現れる)。
- * 失敗、一時停止、中止すると、止まった段階の印が、× の丸、一時停止、中止の印に替わる。その先の線は塗らない。
+ * 失敗、止まり、一時停止、中止すると、止まった段階の印が、× の丸、問いの印(入力待ちの状態と同じ)、一時停止、中止の印に替わる。その先の線は塗らない。
  * 最初の描画と読み直しでは、今の状態のまま描き、動かさない。
  */
 export function RunProgress({ progress }: { progress: StageProgress }) {

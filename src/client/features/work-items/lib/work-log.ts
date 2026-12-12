@@ -5,11 +5,7 @@ import type {
   WorkLogEntry,
 } from "@/client/features/work-items/api/work-items-api";
 import { attemptText } from "@/client/features/work-items/lib/run-labels";
-import {
-  PHASE_LABELS,
-  phaseText,
-  RUN_RESULT_LABELS,
-} from "@/shared/run-labels";
+import { PHASE_LABELS, phaseText, runResultLabelOf } from "@/shared/run-labels";
 
 /** 作業ログのタブに出す、ファクトリーが書いた文。エージェントの文とは混ぜない。 */
 export const WORK_LOG_TEXTS = {
@@ -317,7 +313,7 @@ export function linkedStatementId(input: {
 }
 
 /** 実行の回のうち、作業ログの選択に使う分。 */
-type LogRun = Pick<Run, "id" | "attempt" | "result">;
+type LogRun = Pick<Run, "id" | "attempt" | "result" | "inputRequest">;
 
 /** 作業ログのタブが見せる実行の選び方。 */
 export type LogRunSelection<T extends LogRun> =
@@ -375,7 +371,7 @@ export type LogRunOption = {
 export function logRunOptions(runs: readonly LogRun[]): LogRunOption[] {
   return runs.map((run) => ({
     id: run.id,
-    label: `${attemptText(run.attempt)} · ${RUN_RESULT_LABELS[run.result]}`,
+    label: `${attemptText(run.attempt)} · ${runResultLabelOf(run)}`,
   }));
 }
 

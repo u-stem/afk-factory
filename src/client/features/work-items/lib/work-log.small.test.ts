@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type {
+  Run,
   RunPhase,
   RunResult,
   WorkLogEntry,
@@ -39,8 +40,13 @@ import {
 
 const AT = "2026-12-12T01:00:00.000Z";
 
-function run(id: string, attempt: number, result: RunResult = "failed") {
-  return { id, attempt, result };
+function run(
+  id: string,
+  attempt: number,
+  result: RunResult = "failed",
+  inputRequest: Run["inputRequest"] = null,
+) {
+  return { id, attempt, result, inputRequest };
 }
 
 type ToolResult = Extract<WorkLogEntry, { kind: "tool" }>["result"];
@@ -123,6 +129,22 @@ describe("logRunOptions", () => {
     expect(logRunOptions([run("b", 3, "failed"), run("a", 2)])).toEqual([
       { id: "b", label: "3 回目 · 失敗" },
       { id: "a", label: "2 回目 · 失敗" },
+    ]);
+  });
+
+  test("calls a run that stopped for input a stop, not a failure", () => {
+    const stopped = run("a", 1, "failed", { id: "s", state: "unanswered" });
+
+    expect(logRunOptions([stopped])).toEqual([
+      { id: "a", label: "1 回目 · 止まり" },
+    ]);
+  });
+
+  test("calls a run whose stop was closed a stop too", () => {
+    const closed = run("a", 1, "failed", { id: "s", state: "closed" });
+
+    expect(logRunOptions([closed])).toEqual([
+      { id: "a", label: "1 回目 · 止まり" },
     ]);
   });
 });
