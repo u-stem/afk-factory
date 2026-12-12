@@ -6,6 +6,7 @@ import type {
   PullRequestReviewRecord,
   PullRequestReviewStore,
 } from "@/server/application/ports/pull-request-review-store";
+import { fixConsentedHead } from "@/server/domain/finding-fix-rereview";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import {
   type AppDatabase,
@@ -845,6 +846,21 @@ describe("findRereview of a re-review after a fix", () => {
     expect(store.findRereview("run-2", "PR_1").fix?.preparedHeadSha).toBe(
       "f".repeat(40),
     );
+  });
+
+  // 決めたこと: 既定のブランチをマージして衝突を解消した修正の実行が push したマージのコミットにも、同意を延ばす。
+  // 修正の実行が、そのマージの木で `setup` と検証を流しており、コードを動かすレビューも、同じ `setup` を既定のブランチの設定で流すためである。
+  // 理由は docs/guide/safety.md の「直した後の再レビュー」にある。これが変わるときは、文書も変える。
+  test("extends the consent to the merge commit that a fix run pushed after it merged the base branch", () => {
+    const merge = "e".repeat(40);
+    addFix({ baseSha: merge, conflictHeadSha: HEAD });
+    db.run(sql`UPDATE runs SET pushed_sha = ${merge} WHERE id = 'run-fix'`);
+
+    const facts = store.findRereview("run-2", "PR_1").fix;
+
+    expect(
+      facts === null || facts === undefined ? null : fixConsentedHead(facts),
+    ).toBe(merge);
   });
 
   test("has no head for a fix run that did not record where it started", () => {
