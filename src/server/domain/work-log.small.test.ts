@@ -163,11 +163,24 @@ describe("buildWorkLog", () => {
           id: "e0",
           at: AT,
           name: "Bash",
+          summary: { text: "ls", mono: true },
           input: "command: ls",
           inputCut: false,
           result: { head: "ok", tail: null, error: false, nonText: false },
           nested: false,
         },
+      ]);
+    });
+
+    test("summarises a tool whose name could not be shown by its first string", () => {
+      expect(
+        buildWorkLog([use("t1", "Bash tool", { command: "ls" })]),
+      ).toMatchObject([{ name: null, summary: { text: "ls", mono: false } }]);
+    });
+
+    test("leaves the summary null when the input has nothing to say", () => {
+      expect(buildWorkLog([use("t1", "Bash", {})])).toMatchObject([
+        { summary: null },
       ]);
     });
 

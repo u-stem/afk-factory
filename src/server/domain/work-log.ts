@@ -2,6 +2,10 @@ import {
   stripInvisibleCharacters,
   truncateText,
 } from "@/server/domain/untrusted-text";
+import {
+  summarizeToolInput,
+  type ToolSummary,
+} from "@/server/domain/work-log-summary";
 
 /**
  * エージェントの出力(`agent.jsonl`)の1行から読んだ、作業ログの素材。
@@ -88,6 +92,8 @@ export type WorkLogEntry =
       readonly at: string | null;
       /** 道具の名前。決まった形でないときは null で、画面が、読めないことを区切りの外に書く。 */
       readonly name: string | null;
+      /** 行に出す1行の要約。入力から要約にできる文がなければ null。 */
+      readonly summary: ToolSummary | null;
       readonly input: string;
       readonly inputCut: boolean;
       /** 結果がまだないか、結果を待つ前に起動が止まったときは null。 */
@@ -164,6 +170,7 @@ export function buildWorkLog(
           id: line.entryId,
           at: line.at,
           name: TOOL_NAME.test(line.name) ? line.name : null,
+          summary: summarizeToolInput(line.name, line.input),
           input: input.text,
           inputCut: input.truncated,
           result: null,
