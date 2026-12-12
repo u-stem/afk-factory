@@ -234,7 +234,7 @@ async function finishEndedRun(
   // 読んでから移すまでの間に、項目が動いている。確認待ちから修正の実行が始まっていれば、その流れが使っている。
   if (!finished) return;
   // この PR のレビューの項目も、見張りの回を待たずに終わらせる。失敗しても、項目の完了と中止は戻さない。
-  deps.finishReviews(run, state);
+  deps.finishReviews(run, status.state);
   if (revision !== undefined) deps.control.stop(revision.id);
   // 初期設定の PR がマージされて、設定のファイルが入った。待っていた項目が、すぐ着手できるようにする。
   // 項目が消えていても行う。PR はマージされていて、設定のファイルはもう入っているため。
