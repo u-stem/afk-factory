@@ -20,7 +20,7 @@ export function closeAndRetryText(prNumber: number | null): {
 } {
   return {
     title: "PR を閉じてやり直しますか",
-    description: `${prNumber === null ? "この PR" : `PR #${prNumber}`} を閉じ、新しいブランチで最初から作り直します。閉じた PR とブランチは、GitHub に残ります。`,
+    description: `${prNumber === null ? "この PR" : `PR #${prNumber}`} を閉じ、新しいブランチで最初から作り直します。閉じた PR とブランチは GitHub に残ります。`,
   };
 }
 
@@ -84,7 +84,7 @@ function conflictFailureOf(conflict: CloseAndRetryConflict) {
     case "closed_not_retryable":
       return {
         place: "toast",
-        message: `${CLOSE_AND_RETRY_TEXTS.closed}「やり直す」で、もう一度お試しください。`,
+        message: `${CLOSE_AND_RETRY_TEXTS.closed}「やり直す」でもう一度お試しください。`,
         reload: true,
       } as const;
     case "closed_not_finished":
@@ -96,7 +96,7 @@ function conflictFailureOf(conflict: CloseAndRetryConflict) {
     case "pr_changed":
       return {
         place: "toast",
-        message: `${CLOSE_AND_RETRY_TEXTS.prChanged}何も閉じていません。「やり直す」を押し直して、今の PR を確かめてください。`,
+        message: `${CLOSE_AND_RETRY_TEXTS.prChanged}何も閉じていません。「やり直す」を押し直して今の PR を確かめてください。`,
         reload: true,
       } as const;
     case "refused":

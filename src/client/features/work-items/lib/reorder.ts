@@ -287,7 +287,7 @@ export function movedBeyondDragThreshold(
  * @returns 修飾キーの名前を入れた文。
  */
 export function reorderHint(apple: boolean): string {
-  return `${apple ? "⌥" : "Alt"} と上下の矢印で、並び順を変えられます。`;
+  return `${apple ? "⌥" : "Alt"} と上下の矢印で並び順を変えられます。`;
 }
 
 /**
@@ -310,6 +310,6 @@ export function reorderFailureMessage(
   reason: "conflict" | "network" | "server",
 ): string {
   return reason === "conflict"
-    ? "一覧が変わっていたため、並べ替えを保存できませんでした。"
+    ? "一覧が変わっていたため並べ替えを保存できませんでした。"
     : "並べ替えを保存できませんでした。もう一度お試しください。";
 }

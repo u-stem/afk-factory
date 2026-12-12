@@ -22,7 +22,7 @@ describe("repositoryBlockerTitle", () => {
     ],
     [
       { kind: "access", reason: "owner_outside", checkedAt: CHECKED },
-      "リポジトリが、あなたか所属する組織の下にありません",
+      "リポジトリがあなたか所属する組織の下にありません",
     ],
     [
       { kind: "access", reason: "no_push", checkedAt: CHECKED },
@@ -52,13 +52,13 @@ describe("repositoryBlockerGuidance", () => {
     ],
     [
       "owner_outside",
-      "gh のログインを、リポジトリの owner か、owner の組織のメンバーのユーザーにしてから、",
+      "gh のログインをリポジトリの owner か、owner の組織のメンバーのユーザーにしてから、",
     ],
     [
       "no_push",
-      "gh のログインのユーザーに、書き込みの権限（Write 以上）を付けてから、",
+      "gh のログインのユーザーに書き込みの権限（Write 以上）を付けてから、",
     ],
-    ["archived", "アーカイブを解いてから、"],
+    ["archived", "アーカイブを解いてから"],
   ] as const)(
     "tells how to fix the denial and names the button (%s)",
     (reason, lead) => {
@@ -138,7 +138,7 @@ describe("recheckFailureMessage", () => {
     [
       "no gh login",
       { ok: false, reason: "gh", code: "gh_unauthenticated" },
-      "gh でログインできていません。gh auth login でログインしてから、もう一度お試しください。",
+      "gh でログインできていません。gh auth login でログインしてからもう一度お試しください。",
     ],
     [
       "network",

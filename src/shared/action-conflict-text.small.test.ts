@@ -20,17 +20,17 @@ import {
 } from "@/shared/action-conflict-text";
 
 const TEXTS: readonly (readonly [ConflictAction, string, string])[] = [
-  ["hold", "この項目は今、保留にできません。", "今、保留にできません。"],
-  ["release", "この項目は今、保留を解けません。", "今、保留を解けません。"],
-  ["pause", "この項目は今、一時停止できません。", "今、一時停止できません。"],
-  ["resume", "この項目は今、再開できません。", "今、再開できません。"],
-  ["cancel", "この項目は今、中止できません。", "今、中止できません。"],
-  ["retry", "この項目は今、やり直せません。", "今、やり直せません。"],
-  ["uncancel", "この項目は、もう元に戻せません。", "もう元に戻せません。"],
+  ["hold", "この項目はいま保留にできません。", "いま保留にできません。"],
+  ["release", "この項目はいま保留を解けません。", "いま保留を解けません。"],
+  ["pause", "この項目はいま一時停止できません。", "いま一時停止できません。"],
+  ["resume", "この項目はいま再開できません。", "いま再開できません。"],
+  ["cancel", "この項目はいま中止できません。", "いま中止できません。"],
+  ["retry", "この項目はいまやり直せません。", "いまやり直せません。"],
+  ["uncancel", "この項目はもう元に戻せません。", "もう元に戻せません。"],
   [
     "withdraw",
-    "この項目は今、修正の依頼を取り消せません。",
-    "今、修正の依頼を取り消せません。",
+    "この項目はいま修正の依頼を取り消せません。",
+    "いま修正の依頼を取り消せません。",
   ],
 ];
 
@@ -48,14 +48,14 @@ describe("conflictReason", () => {
 
 describe("requestConflictText", () => {
   test.each([
-    ["not_change_requestable", "この項目は今、修正を依頼できません。"],
+    ["not_change_requestable", "この項目はいま修正を依頼できません。"],
     [
       "setup_not_change_requestable",
-      "初期設定の項目には、修正を依頼できません。",
+      "初期設定の項目には修正を依頼できません。",
     ],
     [
       "change_request_full",
-      "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度依頼してください。",
+      "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度依頼してください。",
     ],
   ] as const)("says why the request was refused (%s)", (reason, text) => {
     expect(requestConflictText(reason)).toBe(text);
@@ -63,7 +63,7 @@ describe("requestConflictText", () => {
 
   test("falls back to the text of an item that cannot take a request", () => {
     expect(requestConflictText(undefined)).toBe(
-      "この項目は今、修正を依頼できません。",
+      "この項目はいま修正を依頼できません。",
     );
   });
 });
@@ -94,15 +94,15 @@ describe("requestConflictReasonOf", () => {
 
 describe("resolutionConflictText", () => {
   test.each([
-    ["not_conflicting", "PR は、既定のブランチと衝突していません。"],
-    ["not_change_requestable", "この項目は今、衝突の解消を頼めません。"],
+    ["not_conflicting", "PR は既定のブランチと衝突していません。"],
+    ["not_change_requestable", "この項目はいま衝突の解消を頼めません。"],
     [
       "setup_not_change_requestable",
-      "初期設定の項目には、衝突の解消を頼めません。",
+      "初期設定の項目には衝突の解消を頼めません。",
     ],
     [
       "change_request_full",
-      "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度頼んでください。",
+      "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度頼んでください。",
     ],
   ] as const)("says why the request was refused (%s)", (reason, text) => {
     expect(resolutionConflictText(reason)).toBe(text);
@@ -110,7 +110,7 @@ describe("resolutionConflictText", () => {
 
   test("falls back to the text of an item that cannot take a request", () => {
     expect(resolutionConflictText(undefined)).toBe(
-      "この項目は今、衝突の解消を頼めません。",
+      "この項目はいま衝突の解消を頼めません。",
     );
   });
 });
@@ -140,8 +140,8 @@ describe("resolutionConflictReasonOf", () => {
 
 describe("CLOSE_AND_RETRY_TEXTS", () => {
   test.each([
-    ["refused", "この項目は今、PR を閉じてやり直せません。"],
-    ["prChanged", "この項目の PR は、確かめたものから変わっています。"],
+    ["refused", "この項目はいま PR を閉じてやり直せません。"],
+    ["prChanged", "この項目の PR は確かめたものから変わっています。"],
     ["closed", "PR は閉じましたが、やり直せませんでした。"],
     [
       "closedNotFinished",
@@ -149,10 +149,10 @@ describe("CLOSE_AND_RETRY_TEXTS", () => {
     ],
     [
       "closedNotFinishedNext",
-      "項目は、次の確認で中止になります。閉じた理由は、「状況」タブで選べます。",
+      "項目は次の確認で中止になります。閉じた理由は「状況」タブで選べます。",
     ],
     ["closeFailed", "PR を閉じられませんでした。"],
-    ["closeUnconfirmed", "PR を閉じられたか、確かめられませんでした。"],
+    ["closeUnconfirmed", "PR を閉じられたか確かめられませんでした。"],
     [
       "closeUnconfirmedNext",
       "GitHub で PR を確かめてください。項目は変えていません。",
@@ -224,8 +224,8 @@ describe("confirmConflictOf", () => {
 
   test("tells each reason in a sentence", () => {
     expect(CONFIRM_CONFLICT_TEXTS).toEqual({
-      not_confirmable: "この項目は今、完了にできません。",
-      run_changed: "調査の結果が、確かめたものから変わっています。",
+      not_confirmable: "この項目はいま完了にできません。",
+      run_changed: "調査の結果が確かめたものから変わっています。",
     });
   });
 });
@@ -252,7 +252,7 @@ describe("continueConflictOf", () => {
 
   test("tells each reason in a sentence", () => {
     expect(CONTINUE_CONFLICT_TEXTS).toEqual({
-      not_continuable: "この項目は今、続けられません。",
+      not_continuable: "この項目はいま続けられません。",
       input_request_changed:
         "入力待ちの中身が変わりました。もう一度確かめてください。",
     });
@@ -286,11 +286,11 @@ describe("completeNoChangeConflictOf", () => {
 
   test("tells each reason in a sentence", () => {
     expect(COMPLETE_NO_CHANGE_CONFLICT_TEXTS).toEqual({
-      not_completable: "この項目は今、変更不要で完了にできません。",
+      not_completable: "この項目はいま変更不要で完了にできません。",
       input_request_changed:
         "入力待ちの中身が変わりました。もう一度確かめてください。",
       work_changed:
-        "作業のフォルダに、エージェントの変更が残っています。変更を捨てるときは「中止」を選んでください。",
+        "作業のフォルダにエージェントの変更が残っています。変更を捨てるときは「中止」を選んでください。",
     });
   });
 });

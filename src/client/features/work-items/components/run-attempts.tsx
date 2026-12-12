@@ -187,7 +187,7 @@ function AttemptReportNote({
           {itemKind === "review" ? "レビュー結果を開く" : "調査結果を開く"}
         </Link>
       ) : (
-        <Phrases text="この回の結果は、やり直しで破棄されました" />
+        <Phrases text="この回の結果はやり直しで破棄されました" />
       )}
     </p>
   );
@@ -686,7 +686,7 @@ function Attempt({
             {run.result === "canceled" && !isRevisionRun(run) && (
               <BodyPart key="canceled">
                 <p className="text-[13px] text-pretty text-muted-foreground">
-                  <Phrases text="やり直すと、新しい回として最初から進めます。" />
+                  <Phrases text="やり直すと新しい回として最初から進めます。" />
                 </p>
               </BodyPart>
             )}

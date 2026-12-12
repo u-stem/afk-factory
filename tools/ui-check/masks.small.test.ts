@@ -127,11 +127,11 @@ describe("the shape of a span", () => {
     ["the next check tomorrow", "12月10日 0:05 に PR を確認"],
     [
       "the end of a back-off",
-      "GitHub への問い合わせが回数の上限に当たったためです。9:15 より後に、受け取りを再開します。",
+      "GitHub への問い合わせが回数の上限に当たったためです。9:15 より後に受け取りを再開します。",
     ],
     [
       "the end of a back-off tomorrow",
-      "GitHub への問い合わせが回数の上限に当たったためです。12月10日 0:05 より後に、受け取りを再開します。",
+      "GitHub への問い合わせが回数の上限に当たったためです。12月10日 0:05 より後に受け取りを再開します。",
     ],
   ])("treats a release time as one shape (%s)", (_case, text) => {
     expect(spansOf([text]).map((span) => span.shape)).toContain("<relative>");

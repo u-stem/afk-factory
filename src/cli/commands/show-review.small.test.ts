@@ -118,7 +118,7 @@ describe("afkctl show of a review", () => {
     );
 
     expect(result.stdout).toContain(
-      "  コードは動かしていません。この PR は、読むだけにしています。\n  レビューした版: 0123456\n\n",
+      "  コードは動かしていません。この PR は読むだけにしています。\n  レビューした版: 0123456\n\n",
     );
   });
 
@@ -210,7 +210,7 @@ describe("afkctl show of a review", () => {
       routesOf({}, { reviewReport: { ...REPORT, truncated: true } }),
     );
 
-    expect(result.stdout).toContain("  長いため、一部を省いています。\n");
+    expect(result.stdout).toContain("  長いため一部を省いています。\n");
   });
 
   test("tells that the review was sent to GitHub", async () => {
@@ -249,7 +249,7 @@ describe("afkctl show of a review", () => {
     );
 
     expect(result.stdout).toContain(
-      "  再レビュー: 指摘への返信を受けて、自動でもう一度レビューしました。\n    前のレビューの版は fedcba9 です。\n    自動の再レビューは、上限の 3 回に達しました。ラベルを付け直すと、また自動で始まります。\n",
+      "  再レビュー: 指摘への返信を受けて自動でもう一度レビューしました。\n    前のレビューの版は fedcba9 です。\n    自動の再レビューは上限の 3 回に達しました。ラベルを付け直すとまた自動で始まります。\n",
     );
   });
 
@@ -409,7 +409,7 @@ describe("afkctl show of a review whose result is withheld", () => {
     const result = await cli(["show", "16"], routes());
 
     expect(result.stdout).toContain(
-      "  結果は、端末でないため出していません。端末で afkctl show 16 を開いて、読んでください\n",
+      "  結果は端末でないため出していません。端末で afkctl show 16 を開いて読んでください\n",
     );
   });
 

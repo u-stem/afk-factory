@@ -193,5 +193,5 @@ export function locksPlacement(
 export function placementLockedNote(status: WorkItemStatus): string {
   return status === "canceled"
     ? "中止を元に戻すと続きから進むので、プロダクトとリポジトリを変えられません。"
-    : "進行中、一時停止、入力待ち、確認待ちの間は、プロダクトとリポジトリを変えられません。";
+    : "進行中、一時停止、入力待ち、確認待ちの間はプロダクトとリポジトリを変えられません。";
 }

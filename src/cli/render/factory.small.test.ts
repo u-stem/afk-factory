@@ -111,7 +111,7 @@ describe("renderStatus", () => {
 
     expect(renderStatus(toSafe(state), PLAIN).slice(-3)).toEqual([
       "人の出番",
-      "  作業が止まり、入力を待っています",
+      "  作業が止まり入力を待っています",
       "    ログインを直す",
     ]);
   });

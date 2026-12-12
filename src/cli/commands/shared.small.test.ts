@@ -114,31 +114,31 @@ describe("editDescription", () => {
       "a command that cannot be read",
       { kind: "invalid_command", variable: "VISUAL" },
       "VISUAL の書き方を読めません。引用符が閉じていません。",
-      'VISUAL には、エディタのコマンドを書いてください（例: VISUAL="code --wait"）。',
+      'VISUAL にはエディタのコマンドを書いてください（例: VISUAL="code --wait"）。',
     ],
     [
       "an editor that does not exist",
       { kind: "not_found", command: "nano\u001b[2J" },
       "エディタ nano[2J を起動できません。",
-      'VISUAL か EDITOR に、エディタのコマンドを書いてください（例: EDITOR="code --wait"）。どちらもなければ、vi を使います。',
+      'VISUAL か EDITOR にエディタのコマンドを書いてください（例: EDITOR="code --wait"）。どちらもなければ vi を使います。',
     ],
     [
       "an editor that failed",
       { kind: "failed", command: "vi", exitCode: 2 },
-      "エディタ vi が、終了コード 2 で終わりました。",
+      "エディタ vi が終了コード 2 で終わりました。",
       "何も送っていません。",
     ],
     [
       "an editor that returned at once",
       { kind: "returned_early", command: "code" },
-      "エディタ code が、開いてすぐに戻りました。何も送っていません。",
+      "エディタ code が開いてすぐに戻りました。何も送っていません。",
       'ウィンドウを閉じるまで戻らない形で起動してください（例: EDITOR="code --wait"）。',
     ],
     [
       "a file that cannot be read",
       { kind: "unreadable" },
       "エディタで書いたファイルを読めませんでした。",
-      "エディタが、ファイルを消したか、移したかもしれません。何も送っていません。",
+      "エディタがファイルを消したか、移したかもしれません。何も送っていません。",
     ],
   ])("tells %s", async (_case, outcome, message, hint) => {
     const error = await failureOf(outcome);

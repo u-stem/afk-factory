@@ -28,21 +28,20 @@ export type AttentionEntry = Factory["attention"][number];
  */
 export const ATTENTION_CONDITIONS = {
   start_blocked:
-    "着手が止まって、人が直す必要があるとき（claude や gh のログイン、gitleaks など）",
-  review_backlog: "PR の確認待ちと入力待ちが上限に達して、着手を控えているとき",
-  decision_needed: "ワークフローの変更で、人の承認を待っているとき",
-  input_needed: "作業が行き詰まって、入力待ちになったとき",
-  repeated_failure: "直近 2 回の実行が、同じ理由で失敗したとき",
+    "着手が止まって人が直す必要があるとき（claude や gh のログイン、gitleaks など）",
+  review_backlog: "PR の確認待ちと入力待ちが上限に達して着手を控えているとき",
+  decision_needed: "ワークフローの変更で人の承認を待っているとき",
+  input_needed: "作業が行き詰まって入力待ちになったとき",
+  repeated_failure: "直近 2 回の実行が同じ理由で失敗したとき",
   change_request_failed: "修正依頼に対応できなかったとき",
-  change_request_answered: "修正依頼に、コミットを足さずに答えたとき",
+  change_request_answered: "修正依頼にコミットを足さずに答えたとき",
   change_request_declined: "修正依頼の、直さないと決めたものがあるとき",
   comment_intake_paused:
     "人の依頼を挟まない実行が続いて、コメントの受け取りと衝突の自動の解消を止めたとき",
   reply_held: "GitHub への返信を止めたとき",
-  pull_request_conflicting:
-    "確認待ちの PR が、既定のブランチと衝突しているとき",
-  investigation_reported: "調査の結果が出て、確認待ちになったとき",
-  review_reported: "レビューの結果が出て、確認待ちになったとき",
+  pull_request_conflicting: "確認待ちの PR が既定のブランチと衝突しているとき",
+  investigation_reported: "調査の結果が出て確認待ちになったとき",
+  review_reported: "レビューの結果が出て確認待ちになったとき",
 } as const satisfies Record<AttentionEntry["kind"], string>;
 
 /** 人の出番の文。題には、何が起きたか、何をしてほしいかを、本文には、何が止まっているかを出す。 */
@@ -51,9 +50,9 @@ export type AttentionText = {
   readonly body: string;
 };
 
-const INPUT_NEEDED_TITLE = "作業が止まり、入力を待っています";
+const INPUT_NEEDED_TITLE = "作業が止まり入力を待っています";
 
-const REPEATED_FAILURE_TITLE = "直近 2 回の実行が、同じ理由で失敗しました";
+const REPEATED_FAILURE_TITLE = "直近 2 回の実行が同じ理由で失敗しました";
 
 const CHANGE_REQUEST_FAILED_TITLE = "修正依頼に対応できませんでした";
 

@@ -29,7 +29,7 @@ export function DeleteProductSection({ onDelete }: { onDelete: () => void }) {
       <div className="border-t border-border pt-6">
         {/* 確認のダイアログの文(「N 件の作業項目が未定になります。」)を、数を除いて言い換える。 */}
         <p className="text-sm text-pretty text-muted-foreground">
-          <Phrases text="削除すると、このプロダクトの作業項目は未定になります。" />
+          <Phrases text="削除するとこのプロダクトの作業項目は未定になります。" />
         </p>
         <div className="mt-4">
           {/* 普段は、止める操作の色(destructive)の文字と枠だけにし、地は塗らない。画面でいちばん目立たせないため。 */}

@@ -29,7 +29,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (request.state === "queued") {
     throw failure(
       CONTINUE_CONFLICT_TEXTS.not_continuable,
-      "補足は受け取り済みです。実行の枠が空くと、続きを始めます。",
+      "補足は受け取り済みです。実行の枠が空くと続きを始めます。",
     );
   }
   const result = await context.api.continueWorkItem(item.id, request.id, note);
@@ -42,17 +42,17 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       throw failure(
         CONTINUE_CONFLICT_TEXTS[result.reason],
         result.reason === "input_request_changed"
-          ? `何も変えていません。afkctl show ${item.number} で、今の止まりを読んでください。`
+          ? `何も変えていません。afkctl show ${item.number} で今の止まりを読んでください。`
           : `今の状態: ${STATUS_LABELS[detail.status]}`,
       );
     case "ok":
       println(
         context,
         note.trim() === ""
-          ? `${nameOf(item)}を、補足なしで続けます。`
+          ? `${nameOf(item)}を補足なしで続けます。`
           : `${nameOf(item)}に補足を渡しました。`,
       );
-      advise(context, "実行の枠が空くと、続きを始めます。");
+      advise(context, "実行の枠が空くと続きを始めます。");
   }
 }
 
@@ -60,7 +60,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const continueCommand: CommandSpec = {
   name: "continue",
   group: "状態を変える",
-  summary: "入力待ちの項目に、補足を渡して続ける",
+  summary: "入力待ちの項目に補足を渡して続ける",
   positionals: [{ name: "項目", candidates: "awaiting-input-item" }],
   options: {
     note: {
@@ -78,7 +78,7 @@ export const continueCommand: CommandSpec = {
   examples: [
     [
       'afkctl continue 16 --note "検証は npm run test:ci で流す"',
-      "補足を渡して、枠が空いたら続きを始める",
+      "補足を渡して枠が空いたら続きを始める",
     ],
     ["afkctl continue 16", "補足なしで続ける"],
   ],

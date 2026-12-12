@@ -402,7 +402,7 @@ describe("composeReviewBody", () => {
 
     expect(body).toBe(
       [
-        `${AUTO_REPLY_MARKER}\nafk-factory が書いたレビューです。\nレビューしたコミット: \`${SHA}\`\nコードは動かさず、読んだだけです。`,
+        `${AUTO_REPLY_MARKER}\nafk-factory が書いたレビューです。\nレビューしたコミット: \`${SHA}\`\nコードは動かさず読んだだけです。`,
         "<!-- afk-factory-review:post-1 -->",
         "The change is small.",
       ].join("\n\n"),
@@ -417,7 +417,7 @@ describe("composeReviewBody", () => {
 
   test("says that the pull request moved", () => {
     expect(composeReviewBody(bodyInput({ moved: true }))).toContain(
-      "レビューした後に、PR の先頭が動きました。",
+      "レビューした後に PR の先頭が動きました。",
     );
   });
 
@@ -646,7 +646,7 @@ describe("composeReviewBody", () => {
       }),
     );
 
-    expect(body).toContain("長いため、2 件の指摘を省きました。");
+    expect(body).toContain("長いため 2 件の指摘を省きました。");
   });
 
   test("keeps the findings that fit and drops only the rest", () => {
@@ -673,7 +673,7 @@ describe("composeReviewBody", () => {
     );
 
     expect(body).toContain("short one");
-    expect(body).toContain("長いため、1 件の指摘を省きました。");
+    expect(body).toContain("長いため 1 件の指摘を省きました。");
   });
 });
 

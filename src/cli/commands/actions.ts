@@ -40,26 +40,26 @@ const COPY = {
     done: "をやり直します。待機中に戻しました。",
     candidates: "retryable-item",
     examples: [
-      ["afkctl retry 16", "失敗した項目を、最初からやり直す"],
-      ["afkctl retry 16 17", "いくつかをまとめて、やり直す"],
+      ["afkctl retry 16", "失敗した項目を最初からやり直す"],
+      ["afkctl retry 16 17", "いくつかをまとめてやり直す"],
     ],
   },
   hold: {
-    summary: "待機中の項目を、保留にする",
+    summary: "待機中の項目を保留にする",
     done: "を保留にしました。",
     next: (numbers) => `保留を解くには: afkctl release ${numbers}`,
     examples: [
-      ["afkctl hold 16", "着手されないよう、保留にする"],
-      ["afkctl hold 3 4 7", "いくつかをまとめて、保留にする"],
+      ["afkctl hold 16", "着手されないよう保留にする"],
+      ["afkctl hold 3 4 7", "いくつかをまとめて保留にする"],
     ],
   },
   release: {
-    summary: "保留の項目を、待機中に戻す",
+    summary: "保留の項目を待機中に戻す",
     done: "の保留を解きました。",
-    examples: [["afkctl release 16", "保留を解いて、待機中に戻す"]],
+    examples: [["afkctl release 16", "保留を解いて待機中に戻す"]],
   },
   pause: {
-    summary: "進行中の項目を、一時停止にする",
+    summary: "進行中の項目を一時停止にする",
     done: "を一時停止しました。",
     next: (numbers) => `続けるには: afkctl resume ${numbers}`,
     examples: [["afkctl pause 16", "動いているエージェントを止める"]],
@@ -67,18 +67,16 @@ const COPY = {
   resume: {
     summary: "一時停止の項目の「再開」を受け付ける",
     done: "の再開を受け付けました。",
-    examples: [["afkctl resume 16", "枠が空いたら、続きから進む"]],
+    examples: [["afkctl resume 16", "枠が空いたら続きから進む"]],
   },
   cancel: {
-    summary: "進行中、一時停止、失敗の項目を、中止する",
+    summary: "進行中、一時停止、失敗の項目を中止する",
     done: "を中止しました。",
     next: (numbers) => `元に戻すには: afkctl uncancel ${numbers}`,
-    examples: [
-      ["afkctl cancel 16", "動いているエージェントを止めて、中止する"],
-    ],
+    examples: [["afkctl cancel 16", "動いているエージェントを止めて中止する"]],
   },
   uncancel: {
-    summary: "中止した項目を、中止の前に戻す",
+    summary: "中止した項目を中止の前に戻す",
     done: "の中止を元に戻しました。",
     candidates: "canceled-item",
     examples: [["afkctl uncancel 16", "中止を取り消す"]],
@@ -165,7 +163,7 @@ async function runDelete(args: ParsedArgs, context: Context): Promise<void> {
     },
     // 削除した項目は一覧に出ず、番号では指せない。戻すコマンドは、ID を書いて見せる。
     (done) =>
-      `30 日の間は、戻せます: afkctl restore ${done.map((item) => item.id).join(" ")}`,
+      `30 日の間は戻せます: afkctl restore ${done.map((item) => item.id).join(" ")}`,
   );
 }
 
@@ -177,7 +175,7 @@ export const deleteCommand: CommandSpec = {
   options: {},
   examples: [
     ["afkctl delete 16", "削除する。戻すコマンドが出る"],
-    ["afkctl delete 16 17", "いくつかをまとめて、削除する"],
+    ["afkctl delete 16 17", "いくつかをまとめて削除する"],
   ],
   run: runDelete,
 };
@@ -188,7 +186,7 @@ async function runRestore(args: ParsedArgs, context: Context): Promise<void> {
   if (others.length > 0) {
     throw usageError(
       `完全な ID ではない指定があります: ${others.map((text) => excerpt(text)).join("、")}`,
-      "削除した項目は、完全な ID で指してください。一覧に出ないので、番号では指せません。afkctl delete が出した、元に戻すコマンドをそのまま使ってください。",
+      "削除した項目は完全な ID で指してください。一覧に出ないので番号では指せません。afkctl delete が出した元に戻すコマンドをそのまま使ってください。",
     );
   }
   // 大文字と小文字だけが違う ID は、同じ項目なので、小文字にそろえてから重複を除く。
@@ -223,7 +221,7 @@ export const restoreCommand: CommandSpec = {
   examples: [
     [
       "afkctl restore 01a24f38-8c4f-7d66-afec-2482b5c9b03c",
-      "削除した項目を、もとの位置に戻す",
+      "削除した項目をもとの位置に戻す",
     ],
   ],
   run: runRestore,
@@ -243,14 +241,14 @@ async function runMove(args: ParsedArgs, context: Context): Promise<void> {
   const anchor =
     after === undefined ? undefined : await resolver.resolve(after);
   if (anchor !== undefined && anchor.id === item.id) {
-    throw usageError("同じ項目の後ろには、動かせません。");
+    throw usageError("同じ項目の後ろには動かせません。");
   }
   const result = await context.api.moveWorkItem(item.id, anchor?.id ?? null);
   if (result.kind === "not_found") throw itemNotFound();
   if (result.kind === "conflict") {
     throw failure(
-      "動かせませんでした。後ろに置く項目が、もうありません。",
-      "一覧を確かめて、もう一度試してください。",
+      "動かせませんでした。後ろに置く項目がもうありません。",
+      "一覧を確かめてもう一度試してください。",
     );
   }
   println(
@@ -270,7 +268,7 @@ export const moveCommand: CommandSpec = {
     after: {
       type: "string",
       value: "項目",
-      description: "この項目の、すぐ後ろに置く",
+      description: "この項目のすぐ後ろに置く",
       candidates: "item",
     },
     top: { type: "boolean", description: "先頭に置く" },

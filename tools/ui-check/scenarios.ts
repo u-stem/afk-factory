@@ -181,7 +181,7 @@ export const INVESTIGATION_PLAIN_RESULT_PATH =
 export const INVESTIGATION_DONE_RESULT_PATH =
   "/items/:investigation-done-id/result";
 
-/** 確認待ちの調査(報告が上限を超えて切られた)の、調査結果のタブの置き場のパス。末尾の「長いため、一部を省いています。」を撮る。 */
+/** 確認待ちの調査(報告が上限を超えて切られた)の、調査結果のタブの置き場のパス。末尾の「長いため一部を省いています。」を撮る。 */
 export const INVESTIGATION_LONG_RESULT_PATH =
   "/items/:investigation-long-id/result";
 

@@ -8,7 +8,7 @@ import {
 describe("CONFIG_MISSING_TEXT", () => {
   test("says that the config file is missing and an initial setup item adds it", () => {
     expect(CONFIG_MISSING_TEXT).toBe(
-      "設定のファイルがないので、「初期設定」の作業項目で足せます",
+      "設定のファイルがないので「初期設定」の作業項目で足せます",
     );
   });
 });

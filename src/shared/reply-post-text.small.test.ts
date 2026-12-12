@@ -33,9 +33,9 @@ describe("replyPostLine of a reply", () => {
   test.each([
     [
       "local_path",
-      "本文に、短い名前に書き換えられない、この Mac のパスかユーザー名があるため",
+      "本文に短い名前に書き換えられない、この Mac のパスかユーザー名があるため",
     ],
-    ["leak_found", "本文から、秘密の値らしきものが見つかったため"],
+    ["leak_found", "本文から秘密の値らしきものが見つかったため"],
     ["leak_scan_failed", "秘密の値の走査を終えられなかったため"],
   ] as const)("says why the reply was held (%s)", (reason, because) => {
     expect(replyPostLine(post({ state: "held", reason }))).toEqual({
@@ -56,7 +56,7 @@ describe("replyPostLine of a reply", () => {
     ["no_pushed_commit", "この実行が push したコミットがないため"],
     [
       "newer_push",
-      "この実行の後に、ファクトリーが push したので、「PR は変わっていません」と言えないため",
+      "この実行の後にファクトリーが push したので、「PR は変わっていません」と言えないため",
     ],
   ] as const)("says why no reply was posted (%s)", (reason, because) => {
     expect(replyPostLine(post({ state: "skipped", reason }))).toEqual({
@@ -75,7 +75,7 @@ describe("replyPostLine of a reply", () => {
     expect(
       replyPostLine(post({ state: "failed", reason: "rejected", retry: true }))
         .text,
-    ).toBe("GitHub が返信を受け付けませんでした。間を空けて、試し直します");
+    ).toBe("GitHub が返信を受け付けませんでした。間を空けて試し直します");
   });
 
   test("says that the tries are over after the last refusal", () => {
@@ -90,7 +90,7 @@ describe("replyPostLine of a reply", () => {
       replyPostLine(
         post({ state: "failed", reason: "rate_limited", retry: false }),
       ).text,
-    ).toBe("GitHub の回数の上限に当たりました。間を空けて、試し直します");
+    ).toBe("GitHub の回数の上限に当たりました。間を空けて試し直します");
   });
 
   test("says that it does not know whether the reply was posted", () => {
@@ -115,7 +115,7 @@ describe("replyPostLine of a reply", () => {
 describe("replyPostLine of a notice", () => {
   test("says that the notice was posted, with the link", () => {
     expect(replyPostLine(post({ url: URL }), "notice")).toEqual({
-      text: "GitHub に、失敗の知らせを書きました",
+      text: "GitHub に失敗の知らせを書きました",
       link: URL,
     });
   });
@@ -126,7 +126,7 @@ describe("replyPostLine of a notice", () => {
         post({ state: "skipped", reason: "pull_request_closed" }),
         "notice",
       ).text,
-    ).toBe("GitHub に、失敗の知らせを書いていません（PR が閉じられたため）");
+    ).toBe("GitHub に失敗の知らせを書いていません（PR が閉じられたため）");
   });
 
   test("says that it does not know whether the notice was posted", () => {
@@ -135,7 +135,7 @@ describe("replyPostLine of a notice", () => {
         post({ state: "failed", reason: "unknown_outcome" }),
         "notice",
       ).text,
-    ).toBe("GitHub に、失敗の知らせを書けたか分かりません。書き直しません");
+    ).toBe("GitHub に失敗の知らせを書けたか分かりません。書き直しません");
   });
 
   test("says that it will try the notice again after a rate limit", () => {
@@ -143,20 +143,20 @@ describe("replyPostLine of a notice", () => {
       replyPostLine(post({ state: "failed", reason: "rate_limited" }), "notice")
         .text,
     ).toBe(
-      "GitHub の回数の上限に当たりました。間を空けて、失敗の知らせを試し直します",
+      "GitHub の回数の上限に当たりました。間を空けて失敗の知らせを試し直します",
     );
   });
 
   test("says that the notice is being posted", () => {
     expect(replyPostLine(post({ state: "posting" }), "notice").text).toBe(
-      "GitHub に、失敗の知らせを書いています",
+      "GitHub に失敗の知らせを書いています",
     );
   });
 
   test.each([
     [
       true,
-      "GitHub が失敗の知らせを受け付けませんでした。間を空けて、試し直します",
+      "GitHub が失敗の知らせを受け付けませんでした。間を空けて試し直します",
     ],
     [
       false,
@@ -177,7 +177,7 @@ describe("replyPostLine of a notice", () => {
         post({ state: "skipped", reason: "pull_request_merged" }),
         "notice",
       ).text,
-    ).toBe("GitHub に、失敗の知らせを書いていません（PR がマージされたため）");
+    ).toBe("GitHub に失敗の知らせを書いていません（PR がマージされたため）");
   });
 
   test("answers a state that a notice never has in the words of a reply", () => {
@@ -185,7 +185,7 @@ describe("replyPostLine of a notice", () => {
       replyPostLine(post({ state: "held", reason: "leak_found" }), "notice")
         .text,
     ).toBe(
-      "GitHub への返信を止めました（本文から、秘密の値らしきものが見つかったため）",
+      "GitHub への返信を止めました（本文から秘密の値らしきものが見つかったため）",
     );
   });
 });

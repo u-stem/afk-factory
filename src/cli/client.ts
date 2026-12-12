@@ -261,13 +261,13 @@ function unexpected(status: number, base: string): Error {
   }
   if (status === 413) {
     return failure(
-      `説明が大きすぎて、サーバーが受け取れませんでした（HTTP 413）。要求の本文は ${MAX_BODY_BYTES / 1024} KiB までです。`,
+      `説明が大きすぎてサーバーが受け取れませんでした（HTTP 413）。要求の本文は ${MAX_BODY_BYTES / 1024} KiB までです。`,
       "説明を短くしてください。",
     );
   }
   return failure(
     `afk-factory が想定外の応答を返しました（HTTP ${status}）。`,
-    "git pull の後なら、サーバーを再起動してください（bun start）。CLI とサーバーの版が食い違っている可能性があります。",
+    "git pull の後ならサーバーを再起動してください（bun start）。CLI とサーバーの版が食い違っている可能性があります。",
   );
 }
 
@@ -299,8 +299,8 @@ export function parseBaseUrl(text: string): string {
   }
   if (!LOOPBACK_HOSTS.includes(url.hostname)) {
     throw usageError(
-      `接続先は、この Mac の中（127.0.0.1 か localhost）にしてください: ${excerpt(text)}`,
-      "作業項目のタイトルや説明を、ほかのマシンに送らないためです。サーバーも、それ以外の宛先を断ります。",
+      `接続先はこの Mac の中（127.0.0.1 か localhost）にしてください: ${excerpt(text)}`,
+      "作業項目のタイトルや説明をほかのマシンに送らないためです。サーバーもそれ以外の宛先を断ります。",
     );
   }
   return url.origin;
@@ -327,18 +327,18 @@ function transportFailure(
 ): Error {
   if (error instanceof DOMException && error.name === "TimeoutError") {
     const hint =
-      "サーバーが重いか、止まっているかもしれません。少し待って、もう一度試してください。";
+      "サーバーが重いか、止まっているかもしれません。少し待ってもう一度試してください。";
     return failure(
       `afk-factory から、${waited(ms)}待っても答えがありませんでした（${base}）。`,
       changes
-        ? `${hint}\n変更の操作は、サーバーの側では済んでいるかもしれません。afkctl list か afkctl show で確かめてから、やり直してください。`
+        ? `${hint}\n変更の操作はサーバーの側では済んでいるかもしれません。afkctl list か afkctl show で確かめてから、やり直してください。`
         : hint,
     );
   }
   if (codeOf(error) === "UnexpectedRedirect") {
     return failure(
-      `afk-factory の接続先が、別の宛先へ移そうとしました（${base}）。`,
-      "移し先には従いません。作業項目の内容を、別の宛先に送らないためです。\n接続先は AFK_FACTORY_URL で確かめてください。",
+      `afk-factory の接続先が別の宛先へ移そうとしました（${base}）。`,
+      "移し先には従いません。作業項目の内容を別の宛先に送らないためです。\n接続先は AFK_FACTORY_URL で確かめてください。",
     );
   }
   // そのほかは、つながらなかったことにする。理由の文は、Bun の英語の文で、読んでも次の手が変わらないので、出さない。

@@ -178,7 +178,7 @@ describe("readinessMetaText", () => {
 
   test("says the result is from before the change once the input changed", () => {
     expect(readinessMetaText(true, "根拠")).toBe(
-      "入力を変えたので、変える前の結果です。",
+      "入力を変えたので変える前の結果です。",
     );
   });
 
@@ -188,7 +188,7 @@ describe("readinessMetaText", () => {
 
   test("says the result is from before the change even without a basis", () => {
     expect(readinessMetaText(true, undefined)).toBe(
-      "入力を変えたので、変える前の結果です。",
+      "入力を変えたので変える前の結果です。",
     );
   });
 });

@@ -141,23 +141,23 @@ export function kindRestrictionParts(
         code(restriction.repository),
         plain(" には "),
         code(CONFIG_PATH),
-        plain(" がないので、初期設定と調査だけ選べます。"),
+        plain(" がないので初期設定と調査だけ選べます。"),
       ];
     case "setup_in_progress":
-      return [plain("このリポジトリの初期設定が、もう進んでいます。")];
+      return [plain("このリポジトリの初期設定がもう進んでいます。")];
     case "config_present":
-      return [plain("設定のファイルがあるので、初期設定は要りません。")];
+      return [plain("設定のファイルがあるので初期設定は要りません。")];
     case "invalid":
       return [
         code(CONFIG_PATH),
-        plain(" の形が正しくないので、初期設定は選べません。"),
+        plain(" の形が正しくないので初期設定は選べません。"),
       ];
     case "unread":
       return [
-        plain("設定のファイルをまだ読んでいないので、初期設定は選べません。"),
+        plain("設定のファイルをまだ読んでいないので初期設定は選べません。"),
       ];
     case "no_repository":
-      return [plain("リポジトリを選ぶと、初期設定を選べるか分かります。")];
+      return [plain("リポジトリを選ぶと初期設定を選べるか分かります。")];
   }
 }
 

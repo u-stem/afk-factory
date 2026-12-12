@@ -109,7 +109,7 @@ describe("afkctl add", () => {
     const result = await cli(["add", "t"], routes([STORE]));
 
     expect(result.stderr).toBe(
-      "プロダクト: ストア（プロダクトが1つだけなので、選びました）\n",
+      "プロダクト: ストア（プロダクトが1つだけなので選びました）\n",
     );
   });
 
@@ -345,7 +345,7 @@ describe("afkctl add --edit", () => {
         "ログインを直す",
         "",
         "## 受け入れ条件",
-        "<!-- できたと言える条件を、確かめられる形で1つずつ。 -->",
+        "<!-- できたと言える条件を確かめられる形で1つずつ。 -->",
         "",
       ].join("\n"),
     });
@@ -412,7 +412,7 @@ describe("afkctl add --edit", () => {
       result.calls.some((call) => call.method === "POST"),
     ]).toEqual([
       1,
-      "afkctl: エディタ code が、開いてすぐに戻りました。何も送っていません。",
+      "afkctl: エディタ code が開いてすぐに戻りました。何も送っていません。",
       false,
     ]);
   });
@@ -432,7 +432,7 @@ describe("afkctl add --edit", () => {
       result.calls.some((call) => call.method === "POST"),
     ]).toEqual([
       1,
-      "afkctl: エディタ vi が、終了コード 1 で終わりました。",
+      "afkctl: エディタ vi が終了コード 1 で終わりました。",
       false,
     ]);
   });
@@ -483,9 +483,9 @@ describe("afkctl add reading back what the server recorded", () => {
       ].join("\n"),
       [
         "afkctl: 保留で足すよう頼みましたが、#27 「ログインを直す」は「待機中」になりました。",
-        "  自動進行が入っていると、このまま着手されることがあります。",
+        "  自動進行が入っているとこのまま着手されることがあります。",
         "  すぐ保留にするには: afkctl hold 27",
-        "  サーバーが古い版のままかもしれません。git pull の後は、サーバーを再起動してください（bun start）。",
+        "  サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
         "",
       ].join("\n"),
     ]);
@@ -527,7 +527,7 @@ describe("afkctl add reading back what the server recorded", () => {
     expect(result.stderr.split("\n").slice(0, 3)).toEqual([
       "afkctl: 保留で足すよう頼みましたが、#27 「ログインを直す」は「待機中」になりました。",
       "  追加元が CLI として記録されませんでした（記録された追加元: 画面）。",
-      "  自動進行が入っていると、このまま着手されることがあります。",
+      "  自動進行が入っているとこのまま着手されることがあります。",
     ]);
   });
 
@@ -640,7 +640,7 @@ describe("afkctl add reading the description", () => {
       {
         readFile: async () => ({ kind: "not_file" as const }),
       },
-      "afkctl: 説明のファイルが、通常のファイルではありません: dir",
+      "afkctl: 説明のファイルが通常のファイルではありません: dir",
     ],
   ])("exits with 1 for %s", async (_case, argv, overrides, firstLine) => {
     const result = await cli(argv, routes(), overrides);
@@ -665,7 +665,7 @@ describe("afkctl add reading the description", () => {
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: 説明が大きすぎて、サーバーが受け取れませんでした（HTTP 413）。要求の本文は 512 KiB までです。",
+      "afkctl: 説明が大きすぎてサーバーが受け取れませんでした（HTTP 413）。要求の本文は 512 KiB までです。",
     );
   });
 });

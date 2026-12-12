@@ -9,7 +9,7 @@ import {
 import { connectionFailureMessage } from "@/client/lib/form-errors";
 
 // 断られたとき(409)と、項目か実行がもうないとき(404)の文。状態の操作の文と同じ形にする。
-const UNAVAILABLE_MESSAGE = "この項目は今、PR を閉じた理由を記録できません。";
+const UNAVAILABLE_MESSAGE = "この項目はいま PR を閉じた理由を記録できません。";
 
 /**
  * PR を閉じた理由を記録する関数と、画面に出す理由を返す。

@@ -13,7 +13,7 @@ const UNREADABLE_LABELS = {
   workflow_permissions: "ワークフローの権限（`GITHUB_TOKEN` と PR の承認）",
   branch_protection_rules: "ブランチの保護のルール",
   branch_rulesets: "ブランチの ruleset",
-  environment_branch_policies: "Environment の、使えるブランチの絞り方",
+  environment_branch_policies: "Environment の使えるブランチの絞り方",
   environment_secrets: "Environment の secrets",
   workflow_files: "ワークフローのファイル",
 } as const satisfies Record<
@@ -23,24 +23,24 @@ const UNREADABLE_LABELS = {
 
 // 見つかったものの前置き。secrets の名前を書かない理由も添える。
 const FOUND_INTRO =
-  "エージェントが push したコードは、CI で次のものに触れる可能性があります。secrets は、この PR が公開でも名前が漏れないよう、名前を書かず件数だけを書きます。";
+  "エージェントが push したコードは CI で次のものに触れる可能性があります。secrets はこの PR が公開でも名前が漏れないよう、名前を書かず件数だけを書きます。";
 
 const NOTHING_FOUND =
-  "エージェントが push したコードが、CI で触れる secrets や権限は、見つかりませんでした。";
+  "エージェントが push したコードが CI で触れる secrets や権限は見つかりませんでした。";
 
 const UNREADABLE_INTRO =
-  "次の設定は読めなかったため、エージェントが触れるものが、ほかにもあるかもしれません。";
+  "次の設定は読めなかったため、エージェントが触れるものがほかにもあるかもしれません。";
 
 const UNREADABLE_ONLY_INTRO =
-  "次の設定は読めなかったため、エージェントが push したコードが CI で触れるものは、分かっていません。";
+  "次の設定は読めなかったため、エージェントが push したコードが CI で触れるものは分かっていません。";
 
 const FAILED =
-  "CI の設定を GitHub から読めなかったため、エージェントが push したコードが CI で触れるものは、分かっていません。";
+  "CI の設定を GitHub から読めなかったため、エージェントが push したコードが CI で触れるものは分かっていません。";
 
 // 既定の方針が防ぐものと防がないもの、方針を変える場所。見つかったものによらず、いつも書く。
 const POLICY_NOTICE = [
-  "既定の `workflowChanges`（`hold`）は、エージェントが人の承認なしにワークフローを変えることを防ぎます。既にあるワークフローが、エージェントの push したコードを、CI の secrets や権限とともに動かすことは防ぎません。",
-  "この方針は、設定のファイルの `workflowChanges` で変えられます。",
+  "既定の `workflowChanges`（`hold`）はエージェントが人の承認なしにワークフローを変えることを防ぎます。既にあるワークフローがエージェントの push したコードを CI の secrets や権限とともに動かすことは防ぎません。",
+  "この方針は設定のファイルの `workflowChanges` で変えられます。",
 ];
 
 function bullets(lines: readonly string[]): string {
@@ -73,10 +73,10 @@ function foundLines(findings: readonly CiFinding[]): string[] {
     );
   }
   if (count("token_write") > 0) {
-    lines.push("`GITHUB_TOKEN` の既定の権限が、書き込みです");
+    lines.push("`GITHUB_TOKEN` の既定の権限が書き込みです");
   }
   if (count("can_approve_reviews") > 0) {
-    lines.push("ワークフローが、PR の承認をできます");
+    lines.push("ワークフローが PR の承認をできます");
   }
   lines.push(...baseContextLines(findings));
   lines.push(...writePermissionLines(findings));

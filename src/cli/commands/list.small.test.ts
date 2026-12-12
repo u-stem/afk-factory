@@ -122,7 +122,7 @@ describe("afkctl list", () => {
     });
 
     expect(result.stdout).toContain(
-      "待機中 (1)  自動進行が切れているため、着手されません",
+      "待機中 (1)  自動進行が切れているため着手されません",
     );
   });
 
@@ -371,7 +371,7 @@ describe("afkctl list", () => {
     });
 
     expect(result.stderr).toBe(
-      "新しい 1000 件までを読みました。それより古い項目は、一覧に出せません。\n",
+      "新しい 1000 件までを読みました。それより古い項目は一覧に出せません。\n",
     );
   });
 
@@ -385,7 +385,7 @@ describe("afkctl list", () => {
     });
 
     expect(result.stderr).toBe(
-      "新しい 1000 件までを読みました。それより古い項目は、一覧に出せません。\n",
+      "新しい 1000 件までを読みました。それより古い項目は一覧に出せません。\n",
     );
   });
 
@@ -421,7 +421,7 @@ describe("afkctl list", () => {
     expect([result.code, result.stderr.split("\n").slice(0, 1)]).toEqual([
       2,
       [
-        "afkctl: --done の一覧には、完了と中止の項目だけが出ます。失敗の項目は、--done を付けずに出せます。",
+        "afkctl: --done の一覧には完了と中止の項目だけが出ます。失敗の項目は --done を付けずに出せます。",
       ],
     ]);
   });

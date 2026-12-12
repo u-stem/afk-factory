@@ -21,19 +21,18 @@ import {
 export function addedNoticeText(workItemNumber: number): string {
   return [
     AUTO_REPLY_MARKER,
-    `afk-factory が、この Issue を作業項目 ${workItemNumber} として足しました。`,
-    "足した後に Issue を直しても、作業項目には反映しません。",
+    `afk-factory がこの Issue を作業項目 ${workItemNumber} として足しました。`,
+    "足した後に Issue を直しても作業項目には反映しません。",
   ].join("\n");
 }
 
 const SETTLE_MINUTES = ISSUE_SETTLE_WINDOW_MS / 60_000;
 
 // 断ったことを書く行。理由の行と、やり直し方の行が続く。
-const NOT_ADDED =
-  "afk-factory は、この Issue を作業項目として足しませんでした。";
+const NOT_ADDED = "afk-factory はこの Issue を作業項目として足しませんでした。";
 
 // ラベルを付け直す書き方。ラベルを付けた時刻が新しくなったときだけ、確かめ直すため(`shouldJudgeIssue`)。
-const RELABEL = "ラベルをいったん外して、付け直してください。";
+const RELABEL = "ラベルをいったん外して付け直してください。";
 
 /**
  * Issue を作業項目にしなかった理由を、ラベルを付けた本人に知らせるコメントの全文。
@@ -61,43 +60,43 @@ function declineLines(
   switch (reason) {
     case "edited_by_other":
       return [
-        "ラベルを付けた後に、ほかの人が、本文を変えたためです。",
-        `変わった内容を読んで、足してよければ、${RELABEL}`,
+        "ラベルを付けた後にほかの人が本文を変えたためです。",
+        `変わった内容を読んで足してよければ、${RELABEL}`,
       ];
     case "retitled_by_other":
       return [
-        "ラベルを付けた後に、ほかの人が、タイトルを変えたためです。",
-        `変わった内容を読んで、足してよければ、${RELABEL}`,
+        "ラベルを付けた後にほかの人がタイトルを変えたためです。",
+        `変わった内容を読んで足してよければ、${RELABEL}`,
       ];
     case "edited_just_before":
       return [
-        `ラベルを付ける直前の${SETTLE_MINUTES}分に、ほかの人が、本文を変えたためです。`,
+        `ラベルを付ける直前の${SETTLE_MINUTES}分にほかの人が本文を変えたためです。`,
         `少し時間を置き、Issue を開き直して内容を読んでから、${RELABEL}`,
       ];
     case "retitled_just_before":
       return [
-        `ラベルを付ける直前の${SETTLE_MINUTES}分に、ほかの人が、タイトルを変えたためです。`,
+        `ラベルを付ける直前の${SETTLE_MINUTES}分にほかの人がタイトルを変えたためです。`,
         `少し時間を置き、Issue を開き直して内容を読んでから、${RELABEL}`,
       ];
     case "unverifiable":
       return [
-        "確かめに要る情報を、読み切れなかったためです。",
-        `時間を置いてから、${RELABEL}`,
+        "確かめに要る情報を読み切れなかったためです。",
+        `時間を置いてから${RELABEL}`,
       ];
     case "title_empty":
       return [
         "見えない文字を除くと、タイトルが空になるためです。",
-        `タイトルを直してから、${RELABEL}`,
+        `タイトルを直してから${RELABEL}`,
       ];
     case "title_too_long":
       return [
-        `タイトルが、${TITLE_MAX_LENGTH} 文字の上限を超えているためです。`,
-        `タイトルを短くしてから、${RELABEL}`,
+        `タイトルが ${TITLE_MAX_LENGTH} 文字の上限を超えているためです。`,
+        `タイトルを短くしてから${RELABEL}`,
       ];
     case "body_too_long":
       return [
-        `本文が、${DESCRIPTION_MAX_LENGTH} 文字の上限を超えているためです。`,
-        `本文を短くしてから、${RELABEL}`,
+        `本文が ${DESCRIPTION_MAX_LENGTH} 文字の上限を超えているためです。`,
+        `本文を短くしてから${RELABEL}`,
       ];
     case "labeled_by_other":
     case "label_missing":

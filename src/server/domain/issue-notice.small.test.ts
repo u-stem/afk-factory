@@ -69,7 +69,7 @@ describe("declineNoticeText", () => {
 
   test.each(REASONS_WITH_NOTICE)("tells how to try again (%s)", (reason) => {
     expect(declineNoticeText(reason)).toContain(
-      "ラベルをいったん外して、付け直してください",
+      "ラベルをいったん外して付け直してください",
     );
   });
 

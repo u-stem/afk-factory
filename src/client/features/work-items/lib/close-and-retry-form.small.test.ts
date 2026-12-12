@@ -15,7 +15,7 @@ describe("closeAndRetryText", () => {
 
   test("names the pull request and says that the pull request and the branch stay", () => {
     expect(closeAndRetryText(7).description).toBe(
-      "PR #7 を閉じ、新しいブランチで最初から作り直します。閉じた PR とブランチは、GitHub に残ります。",
+      "PR #7 を閉じ、新しいブランチで最初から作り直します。閉じた PR とブランチは GitHub に残ります。",
     );
   });
 });
@@ -23,7 +23,7 @@ describe("closeAndRetryText", () => {
 describe("closeAndRetryText without a number", () => {
   test("names the pull request without its number", () => {
     expect(closeAndRetryText(null).description).toBe(
-      "この PR を閉じ、新しいブランチで最初から作り直します。閉じた PR とブランチは、GitHub に残ります。",
+      "この PR を閉じ、新しいブランチで最初から作り直します。閉じた PR とブランチは GitHub に残ります。",
     );
   });
 });
@@ -33,7 +33,7 @@ describe("closeAndRetryFailureOf", () => {
     [
       "an item that cannot be closed or a pull request that ended",
       { ok: false, reason: "conflict", conflict: "refused" },
-      "この項目は今、PR を閉じてやり直せません。",
+      "この項目はいま PR を閉じてやり直せません。",
     ],
     [
       "an item that is gone",
@@ -48,7 +48,7 @@ describe("closeAndRetryFailureOf", () => {
     [
       "a pull request that gh did not finish closing",
       { ok: false, reason: "close_unconfirmed" },
-      "PR を閉じられたか、確かめられませんでした。GitHub で PR を確かめてください。項目は変えていません。",
+      "PR を閉じられたか確かめられませんでした。GitHub で PR を確かめてください。項目は変えていません。",
     ],
   ])("says it inline for %s", (_case, failure, message) => {
     expect(closeAndRetryFailureOf(failure)).toMatchObject({
@@ -74,7 +74,7 @@ describe("closeAndRetryFailureOf", () => {
     ).toEqual({
       place: "toast",
       message:
-        "PR は閉じましたが、やり直せませんでした。「やり直す」で、もう一度お試しください。",
+        "PR は閉じましたが、やり直せませんでした。「やり直す」でもう一度お試しください。",
       reload: true,
     });
   });
@@ -89,7 +89,7 @@ describe("closeAndRetryFailureOf", () => {
     ).toEqual({
       place: "toast",
       message:
-        "PR は閉じましたが、項目はまだ中止になっていません。項目は、次の確認で中止になります。閉じた理由は、「状況」タブで選べます。",
+        "PR は閉じましたが、項目はまだ中止になっていません。項目は次の確認で中止になります。閉じた理由は「状況」タブで選べます。",
       reload: true,
     });
   });
@@ -104,7 +104,7 @@ describe("closeAndRetryFailureOf", () => {
     ).toEqual({
       place: "toast",
       message:
-        "この項目の PR は、確かめたものから変わっています。何も閉じていません。「やり直す」を押し直して、今の PR を確かめてください。",
+        "この項目の PR は確かめたものから変わっています。何も閉じていません。「やり直す」を押し直して今の PR を確かめてください。",
       reload: true,
     });
   });

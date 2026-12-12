@@ -35,11 +35,8 @@ export function createCompletionCommand(
     ],
     options: {},
     examples: [
-      [
-        "afkctl completion zsh > ~/.zfunc/_afkctl",
-        "zsh の補完を、置き場に書く",
-      ],
-      ['eval "$(afkctl completion bash)"', "bash の補完を、今のシェルに入れる"],
+      ["afkctl completion zsh > ~/.zfunc/_afkctl", "zsh の補完を置き場に書く"],
+      ['eval "$(afkctl completion bash)"', "bash の補完を今のシェルに入れる"],
     ],
     async run(args: ParsedArgs, context: Context) {
       const text = takeOne(spec, args.positionals);

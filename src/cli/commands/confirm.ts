@@ -17,8 +17,8 @@ function parseAttempt(text: string): number {
   const number = Number(text);
   if (!/^\d+$/.test(text) || !Number.isSafeInteger(number) || number < 1) {
     throw usageError(
-      `実行の回は、1 以上の整数にしてください: ${excerpt(text)}`,
-      "回は、afkctl show <項目> の「実行」の表にあります。",
+      `実行の回は 1 以上の整数にしてください: ${excerpt(text)}`,
+      "回は afkctl show <項目> の「実行」の表にあります。",
     );
   }
   return number;
@@ -30,7 +30,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (attemptText === undefined) {
     throw usageError(
       "確かめた結果の回を渡してください。",
-      `--run で渡します。結果と回は、afkctl show ${ref} にあります。`,
+      `--run で渡します。結果と回は afkctl show ${ref} にあります。`,
     );
   }
   const attempt = parseAttempt(attemptText);
@@ -42,7 +42,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (seen === undefined) {
     throw usageError(
       `${attempt} 回目の実行はありません。`,
-      `回は、afkctl show ${ref} の「実行」の表にあります。`,
+      `回は afkctl show ${ref} の「実行」の表にあります。`,
     );
   }
   const result = await context.api.confirm(item.id, seen.id);
@@ -53,7 +53,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       throw failure(
         CONFIRM_CONFLICT_TEXTS[result.reason],
         result.reason === "run_changed"
-          ? `何も変えていません。afkctl show ${item.number} で、今の結果を読んでください。`
+          ? `何も変えていません。afkctl show ${item.number} で今の結果を読んでください。`
           : `今の状態: ${STATUS_LABELS[item.status]}`,
       );
     case "ok":
@@ -77,7 +77,7 @@ export const confirmCommand: CommandSpec = {
     },
   },
   examples: [
-    ["afkctl confirm 16 --run 1", "1 回目の結果を読んだので、完了にする"],
+    ["afkctl confirm 16 --run 1", "1 回目の結果を読んだので完了にする"],
   ],
   run,
 };

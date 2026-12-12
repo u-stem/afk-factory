@@ -63,7 +63,7 @@ describe("afkctl confirm", () => {
 
     expect([result.code, result.stderr]).toEqual([
       2,
-      "afkctl: 確かめた結果の回を渡してください。\n  --run で渡します。結果と回は、afkctl show 16 にあります。\n  使い方: afkctl confirm --help\n",
+      "afkctl: 確かめた結果の回を渡してください。\n  --run で渡します。結果と回は afkctl show 16 にあります。\n  使い方: afkctl confirm --help\n",
     ]);
   });
 
@@ -81,7 +81,7 @@ describe("afkctl confirm", () => {
 
     expect([result.code, result.stderr]).toEqual([
       2,
-      "afkctl: 5 回目の実行はありません。\n  回は、afkctl show 16 の「実行」の表にあります。\n  使い方: afkctl confirm --help\n",
+      "afkctl: 5 回目の実行はありません。\n  回は afkctl show 16 の「実行」の表にあります。\n  使い方: afkctl confirm --help\n",
     ]);
   });
 
@@ -114,7 +114,7 @@ describe("afkctl confirm", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 調査の結果が、確かめたものから変わっています。\n  何も変えていません。afkctl show 16 で、今の結果を読んでください。\n",
+      "afkctl: 調査の結果が確かめたものから変わっています。\n  何も変えていません。afkctl show 16 で今の結果を読んでください。\n",
     ]);
   });
 
@@ -126,7 +126,7 @@ describe("afkctl confirm", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: この項目は今、完了にできません。\n  今の状態: 確認待ち\n",
+      "afkctl: この項目はいま完了にできません。\n  今の状態: 確認待ち\n",
     ]);
   });
 });

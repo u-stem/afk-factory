@@ -50,8 +50,8 @@ export function issueCloseStateOf(
 export function issueClosingNoticeText(workItemNumber: number): string {
   return [
     AUTO_REPLY_MARKER,
-    `afk-factory が、この Issue の作業項目 ${workItemNumber} を、変更不要として完了にしました。`,
-    "エージェントが、すでに解消済みで、変更は要らないと結論したためです。この Issue を閉じました。",
+    `afk-factory がこの Issue の作業項目 ${workItemNumber} を変更不要として完了にしました。`,
+    "エージェントがすでに解消済みで変更は要らないと結論したためです。この Issue を閉じました。",
   ].join("\n");
 }
 

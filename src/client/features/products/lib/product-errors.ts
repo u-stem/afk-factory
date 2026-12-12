@@ -122,7 +122,7 @@ export function nameSaveFailureMessages(
 
 // gh でログインしていないときの文。リポジトリの欄のエラーと、候補の一覧の中に出す。
 const GH_UNAUTHENTICATED_MESSAGE =
-  "gh でログインできていません。gh auth login でログインしてから、もう一度お試しください。";
+  "gh でログインできていません。gh auth login でログインしてからもう一度お試しください。";
 
 /**
  * リポジトリの欄のエラーのコードから、画面に出す文を作る。
@@ -137,7 +137,7 @@ export function describeRepositoryError(error: RepositoryFieldError): string {
     case "not_found":
       return "リポジトリが見つかりません。";
     case "owner_outside":
-      return "リポジトリが、あなたか所属する組織の下にありません。";
+      return "リポジトリがあなたか所属する組織の下にありません。";
     case "no_push":
       return "リポジトリに push できません。";
     case "archived":
@@ -145,13 +145,13 @@ export function describeRepositoryError(error: RepositoryFieldError): string {
     case "already_registered":
       return "このリポジトリは登録済みです。";
     case "registered_as_extension":
-      return "このリポジトリは、拡張リポジトリに結んであるため登録できません。";
+      return "このリポジトリは拡張リポジトリに結んであるため登録できません。";
     case "invalid_type":
       return "入力の形式が正しくありません。";
     case "gh_unauthenticated":
       return GH_UNAUTHENTICATED_MESSAGE;
     case "gh_token_rejected":
-      return `${GH_TOKEN_REJECTED_TEXT}。トークンを確かめてから、もう一度お試しください。`;
+      return `${GH_TOKEN_REJECTED_TEXT}。トークンを確かめてからもう一度お試しください。`;
     case "gh_missing":
     case "gh_timeout":
     case "gh_network":
@@ -171,7 +171,7 @@ export function describeRepositoryError(error: RepositoryFieldError): string {
  */
 export function describeExtensionError(error: ExtensionFieldError): string {
   if (error.code === "registered_as_work_repository") {
-    return "このリポジトリは、作業するリポジトリに登録してあるため結べません。";
+    return "このリポジトリは作業するリポジトリに登録してあるため結べません。";
   }
   return describeRepositoryError({ field: "repository", code: error.code });
 }

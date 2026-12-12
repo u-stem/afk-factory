@@ -77,7 +77,7 @@ export function ExtensionSection({ product }: { product: ProductDetail }) {
       </h2>
       <div className="border-t border-border pt-6">
         <p className="text-sm text-pretty text-muted-foreground">
-          <Phrases text="このプロダクトに結ぶ、専用の GitHub のリポジトリです。作業するリポジトリとは兼ねられません。" />
+          <Phrases text="このプロダクトに結ぶ専用の GitHub のリポジトリです。作業するリポジトリとは兼ねられません。" />
         </p>
         <div className="mt-4">
           <Label htmlFor={inputId} className="sr-only">

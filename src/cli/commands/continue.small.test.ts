@@ -57,7 +57,7 @@ describe("afkctl continue", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       "#16 「ログインを直す」に補足を渡しました。\n",
-      "実行の枠が空くと、続きを始めます。\n",
+      "実行の枠が空くと続きを始めます。\n",
     ]);
   });
 
@@ -107,7 +107,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "#16 「ログインを直す」を、補足なしで続けます。\n",
+      "#16 「ログインを直す」を補足なしで続けます。\n",
     ]);
   });
 
@@ -130,7 +130,7 @@ describe("afkctl continue", () => {
     });
 
     expect(result.stdout).toBe(
-      "#16 「ログインを直す」を、補足なしで続けます。\n",
+      "#16 「ログインを直す」を補足なしで続けます。\n",
     );
   });
 
@@ -154,7 +154,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       2,
-      "afkctl: --note と --note-file は、どちらか一方だけ付けてください。",
+      "afkctl: --note と --note-file はどちらか一方だけ付けてください。",
     ]);
   });
 
@@ -218,7 +218,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: この項目は今、続けられません。\n  今の状態: 失敗\n",
+      "afkctl: この項目はいま続けられません。\n  今の状態: 失敗\n",
     ]);
   });
 
@@ -253,7 +253,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: この項目は今、続けられません。\n  補足は受け取り済みです。実行の枠が空くと、続きを始めます。\n",
+      "afkctl: この項目はいま続けられません。\n  補足は受け取り済みです。実行の枠が空くと続きを始めます。\n",
     ]);
   });
 
@@ -265,7 +265,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: この項目は今、続けられません。\n  今の状態: 入力待ち\n",
+      "afkctl: この項目はいま続けられません。\n  今の状態: 入力待ち\n",
     ]);
   });
 
@@ -277,7 +277,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 入力待ちの中身が変わりました。もう一度確かめてください。\n  何も変えていません。afkctl show 16 で、今の止まりを読んでください。\n",
+      "afkctl: 入力待ちの中身が変わりました。もう一度確かめてください。\n  何も変えていません。afkctl show 16 で今の止まりを読んでください。\n",
     ]);
   });
 

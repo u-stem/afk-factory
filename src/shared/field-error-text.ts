@@ -32,10 +32,10 @@ export function describeFieldError(error: ApiFieldError): string {
     case "locked":
       switch (error.field) {
         case "kind":
-          return "初期設定と調査の種別は、あとから変えられません。";
+          return "初期設定と調査の種別はあとから変えられません。";
         case "title":
         case "description":
-          return "調査は、結果が出た後（確認待ちと完了）は、タイトルと説明を変えられません。";
+          return "調査は結果が出た後（確認待ちと完了）は、タイトルと説明を変えられません。";
         default:
           return "進行中、一時停止、入力待ち、確認待ちの間と、調査の結果が出た後は変えられません。";
       }

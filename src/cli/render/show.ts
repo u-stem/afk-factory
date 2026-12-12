@@ -308,7 +308,7 @@ function pullRequestConflictLines(
 }
 
 // 続きの実行は、実行の枠が空くと、着手の確かめが始める。
-const INPUT_QUEUED_TEXT = "実行の枠が空いたら、続きを始めます。";
+const INPUT_QUEUED_TEXT = "実行の枠が空いたら続きを始めます。";
 
 // 事実の1行を、表の行にする。パスと、省いた数と、人の確認が要る変更は、値の列の下に並べる。
 function factPairs(
@@ -714,7 +714,7 @@ function resultLines(
       return [
         heading,
         when,
-        `  ${style.dim(`結果は、端末でないため出していません。端末で afkctl show ${detail.number} を開いて、読んでください`)}`,
+        `  ${style.dim(`結果は端末でないため出していません。端末で afkctl show ${detail.number} を開いて読んでください`)}`,
         ...postLines(run.reviewPost, env),
         "",
       ];

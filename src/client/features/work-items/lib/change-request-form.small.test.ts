@@ -83,22 +83,22 @@ describe("requestFailureErrors", () => {
     [
       "an item that left review",
       "not_change_requestable",
-      "この項目は今、修正を依頼できません。",
+      "この項目はいま修正を依頼できません。",
     ],
     [
       "a setup item",
       "setup_not_change_requestable",
-      "初期設定の項目には、修正を依頼できません。",
+      "初期設定の項目には修正を依頼できません。",
     ],
     [
       "a queued request that holds the most entries",
       "change_request_full",
-      "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度依頼してください。",
+      "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度依頼してください。",
     ],
     [
       "a reason that the screen does not know",
       undefined,
-      "この項目は今、修正を依頼できません。",
+      "この項目はいま修正を依頼できません。",
     ],
   ] as const)(
     "says why a conflict was refused (%s)",

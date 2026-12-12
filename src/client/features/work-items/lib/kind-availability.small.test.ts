@@ -208,7 +208,7 @@ describe("kindRestrictionParts", () => {
     expect(
       textOf({ kind: "setup_needed", repository: "acme/store-docs" }),
     ).toBe(
-      "acme/store-docs には .afk-factory/config.json がないので、初期設定と調査だけ選べます。",
+      "acme/store-docs には .afk-factory/config.json がないので初期設定と調査だけ選べます。",
     );
   });
 
@@ -226,31 +226,31 @@ describe("kindRestrictionParts", () => {
 
   test("says a setup is already in progress", () => {
     expect(textOf({ kind: "setup_in_progress" })).toBe(
-      "このリポジトリの初期設定が、もう進んでいます。",
+      "このリポジトリの初期設定がもう進んでいます。",
     );
   });
 
   test("says a present config file needs no setup", () => {
     expect(textOf({ kind: "config_present" })).toBe(
-      "設定のファイルがあるので、初期設定は要りません。",
+      "設定のファイルがあるので初期設定は要りません。",
     );
   });
 
   test("says an invalid config file cannot be set up", () => {
     expect(textOf({ kind: "invalid" })).toBe(
-      ".afk-factory/config.json の形が正しくないので、初期設定は選べません。",
+      ".afk-factory/config.json の形が正しくないので初期設定は選べません。",
     );
   });
 
   test("says the config file is not read yet", () => {
     expect(textOf({ kind: "unread" })).toBe(
-      "設定のファイルをまだ読んでいないので、初期設定は選べません。",
+      "設定のファイルをまだ読んでいないので初期設定は選べません。",
     );
   });
 
   test("says choosing a repository tells whether a setup fits", () => {
     expect(textOf({ kind: "no_repository" })).toBe(
-      "リポジトリを選ぶと、初期設定を選べるか分かります。",
+      "リポジトリを選ぶと初期設定を選べるか分かります。",
     );
   });
 

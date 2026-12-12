@@ -17,10 +17,10 @@ const TOP_OPTIONS: readonly (readonly [string, string])[] = [
 
 // よく使う呼び方。コマンドごとの例は、`afkctl <コマンド> --help` にある。
 const TOP_EXAMPLES: readonly (readonly [string, string])[] = [
-  ["afkctl list", "終わっていない項目を、状態ごとに出す"],
+  ["afkctl list", "終わっていない項目を状態ごとに出す"],
   ["afkctl add ログインを直す --kind bug", "項目を足す"],
-  ["afkctl show 16", "項目の説明と、実行の履歴を出す"],
-  ["afkctl hold 3 4", "いくつかをまとめて、保留にする"],
+  ["afkctl show 16", "項目の説明と実行の履歴を出す"],
+  ["afkctl hold 3 4", "いくつかをまとめて保留にする"],
 ];
 
 /**
@@ -40,7 +40,7 @@ export function renderTopHelp(
     ...COMMANDS.map((command) => displayWidth(command.name)),
   );
   const lines = [
-    `${style.bold("afkctl")} — afk-factory を、端末から操作します`,
+    `${style.bold("afkctl")} — afk-factory を端末から操作します`,
     "",
     style.bold("使い方"),
     "  afkctl <コマンド> [引数] [オプション]",
@@ -76,7 +76,7 @@ export function renderTopHelp(
   lines.push(
     "",
     style.bold("覚えておくこと"),
-    "  作業項目は、番号（16）か、ID の先頭（01a24f38）で指します",
+    "  作業項目は番号（16）か、ID の先頭（01a24f38）で指します",
     "  失敗は終了コード 1、使い方の誤りは 2 です",
     url.valid
       ? `  接続先は ${url.text} です。AFK_FACTORY_URL で変えられます`

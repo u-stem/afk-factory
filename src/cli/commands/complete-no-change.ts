@@ -31,7 +31,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (request.state === "queued") {
     throw failure(
       COMPLETE_NO_CHANGE_CONFLICT_TEXTS.not_completable,
-      "補足は受け取り済みです。実行の枠が空くと、続きを始めます。",
+      "補足は受け取り済みです。実行の枠が空くと続きを始めます。",
     );
   }
   // 元が Issue の項目は、既定で元の Issue も閉じる。`--keep-issue` で閉じない。
@@ -52,7 +52,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     case "ok":
       println(
         context,
-        `${nameOf(item)}を、変更不要で完了にしました。` +
+        `${nameOf(item)}を変更不要で完了にしました。` +
           (closeIssue ? "元の Issue も閉じます。" : ""),
       );
   }
@@ -66,7 +66,7 @@ function conflictHint(
 ): string {
   switch (reason) {
     case "input_request_changed":
-      return `何も変えていません。afkctl show ${number} で、今の止まりを読んでください。`;
+      return `何も変えていません。afkctl show ${number} で今の止まりを読んでください。`;
     case "work_changed":
       return `何も変えていません。生かすときは afkctl continue ${number}、捨てるときは afkctl cancel ${number} です。`;
     case "not_completable":
@@ -78,22 +78,22 @@ function conflictHint(
 export const completeNoChangeCommand: CommandSpec = {
   name: "complete-no-change",
   group: "状態を変える",
-  summary: "入力待ちの項目を、変更不要で完了にする",
+  summary: "入力待ちの項目を変更不要で完了にする",
   positionals: [{ name: "項目", candidates: "awaiting-input-item" }],
   options: {
     "keep-issue": {
       type: "boolean",
-      description: "元の Issue を閉じない（既定は、元が Issue なら閉じる）",
+      description: "元の Issue を閉じない（既定は元が Issue なら閉じる）",
     },
   },
   examples: [
     [
       "afkctl complete-no-change 16",
-      "エージェントが、すでに解消済みと結論して止まった項目を、完了にする",
+      "エージェントがすでに解消済みと結論して止まった項目を完了にする",
     ],
     [
       "afkctl complete-no-change 16 --keep-issue",
-      "元の Issue は、開いたままにする",
+      "元の Issue は開いたままにする",
     ],
   ],
   run,

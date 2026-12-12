@@ -332,8 +332,8 @@ describe("startsReorderDrag", () => {
 
 describe("reorderHint", () => {
   test.each([
-    [true, "⌥ と上下の矢印で、並び順を変えられます。"],
-    [false, "Alt と上下の矢印で、並び順を変えられます。"],
+    [true, "⌥ と上下の矢印で並び順を変えられます。"],
+    [false, "Alt と上下の矢印で並び順を変えられます。"],
   ])("names the modifier key (apple: %p)", (apple, expected) => {
     expect(reorderHint(apple)).toBe(expected);
   });
@@ -347,7 +347,7 @@ describe("movedAnnouncement", () => {
 
 describe("reorderFailureMessage", () => {
   test.each([
-    ["conflict", "一覧が変わっていたため、並べ替えを保存できませんでした。"],
+    ["conflict", "一覧が変わっていたため並べ替えを保存できませんでした。"],
     ["network", "並べ替えを保存できませんでした。もう一度お試しください。"],
     ["server", "並べ替えを保存できませんでした。もう一度お試しください。"],
   ] as const)("returns the message for %s", (reason, expected) => {

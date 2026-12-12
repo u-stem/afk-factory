@@ -32,7 +32,7 @@ export function reviewModeText(
 ): string {
   if (report.executed) return "コードを動かして確かめました。";
   if (report.mode === "read_only") {
-    return "コードは動かしていません。この PR は、読むだけにしています。";
+    return "コードは動かしていません。この PR は読むだけにしています。";
   }
   return "コードは動かしていません。";
 }

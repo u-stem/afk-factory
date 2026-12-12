@@ -13,16 +13,16 @@ export const FAILURE_TEXTS = {
   budget_exceeded: "金額の上限に達しました",
   extension_mismatch: "拡張に食い違いがありました",
   agent_error: "エージェントが途中で止まりました",
-  leak_found: "push する変更に、秘密の値が見つかりました",
+  leak_found: "push する変更に秘密の値が見つかりました",
   leak_scan_failed: "秘密の値の走査ができませんでした",
   publish_failed: "push か PR の作成が通りませんでした",
   worktree_missing: "再開する作業のフォルダが見つかりませんでした",
-  config_exists: "着手のコミットに、もう設定のファイルがあります",
+  config_exists: "着手のコミットにもう設定のファイルがあります",
   branch_diverged:
-    "PR のブランチが、作業を始めたコミットを含まなくなったか、origin からなくなりました",
+    "PR のブランチが作業を始めたコミットを含まなくなったか、origin からなくなりました",
   head_changed:
     "PR の先頭が、ファクトリーが最後に push したコミットと違うか、push の記録がないため、コメントからの修正を始めませんでした",
-  no_result: "調査かレビューの結果を、エージェントが書きませんでした",
+  no_result: "調査かレビューの結果をエージェントが書きませんでした",
   conflict_unsupported: "ファクトリーでは解消できない衝突です",
   conflict_unresolved: "衝突を解消できませんでした",
   review_state_unsafe:

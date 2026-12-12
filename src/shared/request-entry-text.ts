@@ -19,13 +19,13 @@ export const OUTDATED_LABEL = "差分は変わっています";
 
 /** 並んでいる依頼が GitHub のコメントを含むときに、依頼の中身の下に添える文。 */
 export const WITHDRAW_GITHUB_NOTE =
-  "GitHub のコメントを含みます。取り消した依頼のコメントは、もう受け取りません。";
+  "GitHub のコメントを含みます。取り消した依頼のコメントは受け取りません。";
 
 /** コメントを含む依頼を取り消す確認のダイアログの題と説明と、押すボタンの名前。 */
 export const WITHDRAW_GITHUB_CONFIRMATION = {
   title: "GitHub のコメントを含む依頼を取り消しますか",
   description:
-    "取り消したコメントは、もう受け取りません。もう一度頼むには、修正依頼を画面か端末から出すか、GitHub に新しくコメントを書いてください。",
+    "取り消したコメントは受け取りません。もう一度頼むには、修正依頼を画面か端末から出すか、GitHub に新しくコメントを書いてください。",
   confirm: "取り消す",
 } as const;
 
@@ -90,21 +90,21 @@ export function changeRequestWaitOf(
 export const COMMENT_INTAKE_NOTICES = {
   paused_limit: {
     kind: "paused",
-    title: "人の依頼を挟まない実行が続いたため、止めています",
+    title: "人の依頼を挟まない実行が続いたため止めています",
     detail:
-      "GitHub のコメントの受け取りと、衝突の自動の解消を止めています。修正依頼か質問を出すか、「衝突の解消を頼む」を押すと、再開します。",
+      "GitHub のコメントの受け取りと、衝突の自動の解消を止めています。修正依頼か質問を出すか、「衝突の解消を頼む」を押すと再開します。",
   },
   paused_head: {
     kind: "paused",
     title: "GitHub のコメントの受け取りを止めています",
     detail:
-      "PR の先頭が、ファクトリーが最後に push したコミットと違うか、ファクトリーに push の記録がないためです。ほかの人が push したか、記録を持たない古い PR のときです。ファクトリーが次に push すると、再開します。修正依頼と質問は、画面と端末から出せます。",
+      "PR の先頭が、ファクトリーが最後に push したコミットと違うか、ファクトリーに push の記録がないためです。ほかの人が push したか、記録を持たない古い PR のときです。ファクトリーが次に push すると再開します。修正依頼と質問は画面と端末から出せます。",
   },
   paused_overflow: {
     kind: "paused",
     title: "GitHub のコメントの受け取りを止めています",
     detail:
-      "PR のコメントが多く、1回では読み切れないためです。読み切れるようになると、再開します。修正依頼と質問は、画面と端末から出せます。",
+      "PR のコメントが多く、1回では読み切れないためです。読み切れるようになると再開します。修正依頼と質問は画面と端末から出せます。",
   },
 } as const satisfies Record<
   "paused_limit" | "paused_head" | "paused_overflow",
@@ -164,6 +164,6 @@ export function commentIntakeNotice(
   return {
     kind: "waiting",
     title: "GitHub のコメントの受け取りを待っています",
-    detail: `GitHub への問い合わせが回数の上限に当たったためです。${formatReleaseTime(at, now, timeZone)} より後に、受け取りを再開します。`,
+    detail: `GitHub への問い合わせが回数の上限に当たったためです。${formatReleaseTime(at, now, timeZone)} より後に受け取りを再開します。`,
   };
 }

@@ -83,7 +83,7 @@ function urlOf(entry: AttentionEntry): string {
 export function enabledNotificationContent(path: string): NotificationContent {
   return {
     title: "通知を有効にしました",
-    body: "人の出番が来たら、ここに知らせます",
+    body: "人の出番が来たらここに知らせます",
     tag: ENABLED_TAG,
     url: path,
   };

@@ -139,7 +139,7 @@ export function CreateExtensionDialog({
           id={hintId}
           className="pt-2 text-[13px] text-pretty text-muted-foreground"
         >
-          <Phrases text="組織に作るときは、「組織の名前/リポジトリの名前」の形で入力します。" />
+          <Phrases text="組織に作るときは「組織の名前/リポジトリの名前」の形で入力します。" />
         </p>
         <FieldError key={form.session} id={errorId} message={nameError} />
       </div>
@@ -150,7 +150,7 @@ export function CreateExtensionDialog({
         className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-[13px]"
       >
         <p id={planId} className="font-medium">
-          <Phrases text="「GitHub に作成」を押すと、次のことをします。" />
+          <Phrases text="「GitHub に作成」を押すと次のことをします。" />
         </p>
         <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted-foreground marker:text-muted-foreground/60">
           {createPlan(form.name).map((parts, index) => (

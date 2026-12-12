@@ -86,7 +86,7 @@ describe("afkctl open", () => {
     [
       "an OS that has no way to open",
       { kind: "unsupported", platform: "win32" },
-      "afkctl: この OS（win32）では、ブラウザを開けません。",
+      "afkctl: この OS（win32）ではブラウザを開けません。",
     ],
     [
       "a missing command",
@@ -109,7 +109,7 @@ describe("afkctl open", () => {
         1,
         [
           first,
-          "  この URL を、ブラウザで開いてください: http://127.0.0.1:23500",
+          "  この URL をブラウザで開いてください: http://127.0.0.1:23500",
         ],
       ]);
     },

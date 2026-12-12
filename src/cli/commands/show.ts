@@ -55,18 +55,18 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const showCommand: CommandSpec = {
   name: "show",
   group: "見る",
-  summary: "作業項目の説明と、実行の履歴",
+  summary: "作業項目の説明と実行の履歴",
   positionals: [{ name: "項目", candidates: "item" }],
   options: {
     json: JSON_OPTION,
     result: {
       type: "boolean",
-      description: "レビューの結果を、端末でなくても出す",
+      description: "レビューの結果を端末でなくても出す",
     },
   },
   examples: [
     ["afkctl show 16", "番号で指す"],
-    ["afkctl show 16 --result | less", "レビューの結果を、端末でなくても出す"],
+    ["afkctl show 16 --result | less", "レビューの結果を端末でなくても出す"],
     ["afkctl show 01a24f38", "ID の先頭で指す"],
   ],
   run,

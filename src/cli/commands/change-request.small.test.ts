@@ -47,7 +47,7 @@ describe("afkctl request-changes", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       "#16 「ログインを直す」に修正を依頼しました。\n",
-      "実行の枠が空くと、修正を始めます。取り下げるには: afkctl withdraw-change-request 16\n",
+      "実行の枠が空くと修正を始めます。取り下げるには: afkctl withdraw-change-request 16\n",
     ]);
   });
 
@@ -111,7 +111,7 @@ describe("afkctl request-changes", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       2,
-      "afkctl: --content と --content-file は、どちらか一方だけ付けてください。",
+      "afkctl: --content と --content-file はどちらか一方だけ付けてください。",
     ]);
   });
 
@@ -151,22 +151,22 @@ describe("afkctl request-changes", () => {
   test.each([
     [
       "not_change_requestable",
-      "この項目は今、修正を依頼できません。",
+      "この項目はいま修正を依頼できません。",
       "今の状態: 確認待ち",
     ],
     [
       "setup_not_change_requestable",
-      "初期設定の項目には、修正を依頼できません。",
+      "初期設定の項目には修正を依頼できません。",
       "今の状態: 確認待ち",
     ],
     [
       "change_request_full",
-      "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度依頼してください。",
+      "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度依頼してください。",
       "今の状態: 確認待ち",
     ],
     [
       "not_resumable",
-      "この項目は今、修正を依頼できません。",
+      "この項目はいま修正を依頼できません。",
       "今の状態: 確認待ち",
     ],
   ])("words the refusal for %s", async (reason, message, hint) => {
@@ -202,8 +202,8 @@ describe("afkctl resolve-conflict", () => {
 
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
-      "#16 「ログインを直す」の、衝突の解消を頼みました。\n",
-      "実行の枠が空くと、既定のブランチを取り込んで解消します。取り下げるには: afkctl withdraw-change-request 16\n",
+      "#16 「ログインを直す」の衝突の解消を頼みました。\n",
+      "実行の枠が空くと既定のブランチを取り込んで解消します。取り下げるには: afkctl withdraw-change-request 16\n",
     ]);
   });
 
@@ -235,17 +235,17 @@ describe("afkctl resolve-conflict", () => {
   });
 
   test.each([
-    ["not_conflicting", "PR は、既定のブランチと衝突していません。"],
-    ["not_change_requestable", "この項目は今、衝突の解消を頼めません。"],
+    ["not_conflicting", "PR は既定のブランチと衝突していません。"],
+    ["not_change_requestable", "この項目はいま衝突の解消を頼めません。"],
     [
       "setup_not_change_requestable",
-      "初期設定の項目には、衝突の解消を頼めません。",
+      "初期設定の項目には衝突の解消を頼めません。",
     ],
     [
       "change_request_full",
-      "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度頼んでください。",
+      "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度頼んでください。",
     ],
-    ["not_resumable", "この項目は今、衝突の解消を頼めません。"],
+    ["not_resumable", "この項目はいま衝突の解消を頼めません。"],
   ])("words the refusal for %s", async (reason, message) => {
     const result = await cli(["resolve-conflict", "16"], {
       ...LISTS,
@@ -307,7 +307,7 @@ describe("afkctl withdraw-change-request", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 取り下げられる修正依頼がありません。\n  実行を始めた依頼は、取り下げられません。\n",
+      "afkctl: 取り下げられる修正依頼がありません。\n  実行を始めた依頼は取り下げられません。\n",
     ]);
   });
 
@@ -322,8 +322,8 @@ describe("afkctl withdraw-change-request", () => {
       1,
       "#12 「別の項目」の修正依頼を取り下げました。\n",
       [
-        "afkctl: #16 「ログインを直す」: 取り下げられる修正依頼がありません。（実行を始めた依頼は、取り下げられません。）",
-        "afkctl: 2 件のうち 1 件が、できませんでした。",
+        "afkctl: #16 「ログインを直す」: 取り下げられる修正依頼がありません。（実行を始めた依頼は取り下げられません。）",
+        "afkctl: 2 件のうち 1 件ができませんでした。",
         "",
       ].join("\n"),
     ]);

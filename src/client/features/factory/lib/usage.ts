@@ -34,7 +34,5 @@ export function usageLines(
       `${usageWindowLabel(window.key)}: ${toPercent(window.utilization)}%（${formatReleaseTime(resetsAt, now)} に戻ります）`,
     ];
   });
-  return lines.length === 0
-    ? ["今の使用率は、まだ受け取っていません。"]
-    : lines;
+  return lines.length === 0 ? ["今の使用率はまだ受け取っていません。"] : lines;
 }

@@ -21,7 +21,7 @@ function rejectedLine(label: string, error: CliError): string {
 // 途中で止まった失敗に、残りの項目に手を付けていないことを添える。
 function stoppedAt(error: unknown, remaining: number): unknown {
   if (!(error instanceof CliError) || remaining === 0) return error;
-  const note = `ここで止めました。残りの ${remaining} 件には、何もしていません。`;
+  const note = `ここで止めました。残りの ${remaining} 件には何もしていません。`;
   return new CliError(
     error.message,
     error.exitCode,
@@ -76,6 +76,6 @@ export async function applyAll<T>(
   if (rejected === 0) return;
   if (done.length === 0) throw new ReportedFailure();
   throw failure(
-    `${targets.length} 件のうち ${rejected} 件が、できませんでした。`,
+    `${targets.length} 件のうち ${rejected} 件ができませんでした。`,
   );
 }

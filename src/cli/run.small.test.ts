@@ -13,7 +13,7 @@ describe("runCli", () => {
 
     expect([result.code, result.stdout.split("\n")[0]]).toEqual([
       0,
-      "afkctl — afk-factory を、端末から操作します",
+      "afkctl — afk-factory を端末から操作します",
     ]);
   });
 
@@ -398,8 +398,8 @@ describe("runCli", () => {
     expect([result.code, result.stderr.split("\n").slice(0, 2)]).toEqual([
       2,
       [
-        "afkctl: 接続先は、この Mac の中（127.0.0.1 か localhost）にしてください: http://example.com:23500",
-        "  作業項目のタイトルや説明を、ほかのマシンに送らないためです。サーバーも、それ以外の宛先を断ります。",
+        "afkctl: 接続先はこの Mac の中（127.0.0.1 か localhost）にしてください: http://example.com:23500",
+        "  作業項目のタイトルや説明をほかのマシンに送らないためです。サーバーもそれ以外の宛先を断ります。",
       ],
     ]);
   });

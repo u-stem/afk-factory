@@ -138,7 +138,7 @@ describe("CONTINUE_RELOAD_FAILURE_ERRORS", () => {
   test("says that the answer went through, so that the person does not press again", () => {
     expect(CONTINUE_RELOAD_FAILURE_ERRORS).toEqual({
       fields: {},
-      form: "続ける操作は受け付けました。画面を読み直せなかったので、ページを開き直してください。",
+      form: "続ける操作は受け付けました。画面を読み直せなかったのでページを開き直してください。",
     });
   });
 });
@@ -162,7 +162,7 @@ describe("continueFailureOf", () => {
   });
 
   test.each([
-    ["not_continuable", "この項目は今、続けられません。"],
+    ["not_continuable", "この項目はいま続けられません。"],
     [
       "input_request_changed",
       "入力待ちの中身が変わりました。もう一度確かめてください。",
@@ -183,7 +183,7 @@ describe("continueFailureOf", () => {
   test("reads again and says the item cannot be continued when it is gone", () => {
     expect(continueFailureOf({ ok: false, reason: "not_found" })).toEqual({
       errors: { fields: {}, form: undefined },
-      notice: "この項目は今、続けられません。",
+      notice: "この項目はいま続けられません。",
       reload: true,
     });
   });
@@ -261,14 +261,14 @@ describe("startingInputNote", () => {
 
 describe("completeNoChangeFailureOf", () => {
   test.each([
-    ["not_completable", "この項目は今、変更不要で完了にできません。"],
+    ["not_completable", "この項目はいま変更不要で完了にできません。"],
     [
       "input_request_changed",
       "入力待ちの中身が変わりました。もう一度確かめてください。",
     ],
     [
       "work_changed",
-      "作業のフォルダに、エージェントの変更が残っています。変更を捨てるときは「中止」を選んでください。",
+      "作業のフォルダにエージェントの変更が残っています。変更を捨てるときは「中止」を選んでください。",
     ],
   ] as const)(
     "reads again and tells why the item cannot be completed (%s)",
@@ -288,7 +288,7 @@ describe("completeNoChangeFailureOf", () => {
       completeNoChangeFailureOf({ ok: false, reason: "not_found" }),
     ).toEqual({
       errors: { fields: {}, form: undefined },
-      notice: "この項目は今、変更不要で完了にできません。",
+      notice: "この項目はいま変更不要で完了にできません。",
       reload: true,
     });
   });

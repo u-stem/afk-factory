@@ -26,8 +26,8 @@ function parsePrNumber(text: string): number {
   const number = Number(text);
   if (!/^\d+$/.test(text) || !Number.isSafeInteger(number) || number < 1) {
     throw usageError(
-      `PR の番号は、1 以上の整数にしてください: ${excerpt(text)}`,
-      "番号は、afkctl show <項目> の「PR」の行にあります。",
+      `PR の番号は 1 以上の整数にしてください: ${excerpt(text)}`,
+      "番号は afkctl show <項目> の「PR」の行にあります。",
     );
   }
   return number;
@@ -53,7 +53,7 @@ function conflictFailure(
     case "pr_changed":
       return failure(
         CLOSE_AND_RETRY_TEXTS.prChanged,
-        `何も閉じていません。afkctl show ${itemNumber} で、今の PR を確かめてください。`,
+        `何も閉じていません。afkctl show ${itemNumber} で今の PR を確かめてください。`,
       );
     case "refused":
       return failure(CLOSE_AND_RETRY_TEXTS.refused, `今の状態: ${statusLabel}`);
@@ -74,7 +74,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (prText === undefined) {
     throw usageError(
       "閉じる PR の番号を渡してください。",
-      `--pr で渡します。番号は、afkctl show ${ref} の「PR」の行にあります。`,
+      `--pr で渡します。番号は afkctl show ${ref} の「PR」の行にあります。`,
     );
   }
   const prNumber = parsePrNumber(prText);
@@ -86,7 +86,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     case "close_failed":
       throw failure(
         CLOSE_AND_RETRY_TEXTS.closeFailed,
-        "何も変えていません。gh のログインと接続を確かめて、もう一度試してください。",
+        "何も変えていません。gh のログインと接続を確かめてもう一度試してください。",
       );
     case "close_unconfirmed":
       throw failure(
@@ -104,7 +104,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         context,
         `${nameOf(item)}の PR を閉じ、やり直します。待機中に戻しました。`,
       );
-      advise(context, "閉じた PR とブランチは、GitHub に残ります。");
+      advise(context, "閉じた PR とブランチは GitHub に残ります。");
   }
 }
 
@@ -112,7 +112,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const closeAndRetryCommand: CommandSpec = {
   name: "close-and-retry",
   group: "状態を変える",
-  summary: "確認待ちの PR を閉じて、最初からやり直す",
+  summary: "確認待ちの PR を閉じて最初からやり直す",
   positionals: [{ name: "項目", candidates: "in-review-item" }],
   options: {
     reason: {
@@ -133,7 +133,7 @@ export const closeAndRetryCommand: CommandSpec = {
   examples: [
     [
       "afkctl close-and-retry 16 --pr 42 --reason approach",
-      "PR を閉じて、新しいブランチで作り直す",
+      "PR を閉じて新しいブランチで作り直す",
     ],
   ],
   run,
