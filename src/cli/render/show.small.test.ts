@@ -466,6 +466,18 @@ describe("renderDetail", () => {
     },
   );
 
+  test("tells that a reported review item waits for the fix of its findings", () => {
+    const item = detail({
+      kind: "review",
+      status: "reported",
+      findingFixWait: "fix_running",
+    });
+
+    const lines = show(item, [], [], PLAIN);
+
+    expect(lines[4]).toBe("            指摘を直す修正を実行しています。");
+  });
+
   test("tells that a reported review item keeps a re-label that waits for the post", () => {
     const item = detail({
       kind: "review",

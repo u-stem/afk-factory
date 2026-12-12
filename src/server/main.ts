@@ -40,6 +40,7 @@ import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-it
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFindingFixHolds } from "@/server/application/finding-fix-holds";
+import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFinishClosedPullRequestItems } from "@/server/application/finish-closed-pull-request-items";
 import { createFinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
@@ -155,6 +156,7 @@ import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteFindingFixStore } from "@/server/infrastructure/db/sqlite-finding-fix-store";
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
 import { createSqliteImprovementProposalStore } from "@/server/infrastructure/db/sqlite-improvement-proposal-store";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
@@ -1143,6 +1145,16 @@ function automatedIdle() {
     now: systemClock.now(),
   });
 }
+// レビューの指摘の、直し方の進み具合。結果の指摘ごとの印と、人の出番から外す判断(一覧、通知)が、同じ読みを使う。
+const findingFixProgress = createFindingFixProgress({
+  entries: createSqliteFindingFixStore(db),
+  handoffs: reviewHandoffStore,
+  fixRereviews: fixRereviewStore,
+  changeRequests: changeRequestRepository,
+  settings: settingsRepository,
+  findingHolds: findingFixHolds,
+  automatedIdle,
+});
 // ファクトリーが作った PR のレビューの指摘を、元の項目の修正に渡す。PR のレビューの見張りの、投稿の後の段で流す。GitHub には、何も書かない。
 const handOffReviewFindings = createHandOffReviewFindings({
   settings: settingsRepository,
@@ -1209,6 +1221,7 @@ const apiUseCases: ApiUseCases = {
     inputRequests: inputRequestRepository,
     blocks,
     conflicts: pullRequestConflicts,
+    findingFixes: findingFixProgress,
   }),
   listFinishedWorkItems: createListFinishedWorkItems({
     repository,
@@ -1231,6 +1244,7 @@ const apiUseCases: ApiUseCases = {
     findingHolds: findingFixHolds,
     reviewLinks,
     settings: settingsRepository,
+    findingFixes: findingFixProgress,
     clock: systemClock,
   }),
   updateWorkItem: createUpdateWorkItem({
@@ -1361,6 +1375,7 @@ const apiUseCases: ApiUseCases = {
     products: productRepository,
     configs: repositoryConfigs,
     extensionChecks: productExtensionChecks,
+    findingFixes: findingFixProgress,
     blocks,
     state: startState,
     pullRequestSchedule,
@@ -1380,6 +1395,7 @@ const apiUseCases: ApiUseCases = {
     reviewPosts: reviewPostStore,
     handoffs: reviewHandoffStore,
     fixRereviews: fixRereviewStore,
+    findingFixes: findingFixProgress,
     fixRereviewWaits,
     settings: settingsRepository,
     inputRequests: inputRequestRepository,

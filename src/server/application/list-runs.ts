@@ -1,3 +1,7 @@
+import type {
+  FindingFixProgress,
+  FindingFixView,
+} from "@/server/application/finding-fix-progress";
 import type { FixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
@@ -45,6 +49,7 @@ import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
  * `reviewPost` は、レビューの実行の、GitHub への投稿の状態。レビューの実行でなければ null。`enabled` は、投稿が入っているか(「PR のレビュー」と「レビューの投稿」の両方が入っているか)。
  * `draftUnwatched` は、下書きとして書いてから、見張る長さ(`REVIEW_DRAFT_WATCH_MS`)を過ぎて、もう読み戻していないか。
  * `handoff` は、レビューの実行の、指摘を元の項目の修正に渡す判断。判断していない実行と、レビューの実行でない実行は null。
+ * `findingFixes` は、渡した指摘それぞれの、直し方の状態(`judgeFindingFix`)。渡していない実行と、レビューの実行でない実行は空。状態を言えない指摘は含めない。
  * `fixRereview` は、渡した指摘を直す修正の実行が push した後の、再レビューの状態。渡していない実行と、修正の実行がまだ push していない実行は null。
  * 待っているとき(`pending`)は、「PR のレビュー」が入っているか(`reviewOn`)も持つ。切れている間は、再レビューを判断しないため。
  * また、決めずに待っている理由(`waiting`)も持つ。ラベルを確かめられないか、承認と自動マージを読めないときの理由で、ほかの待ちは null。
@@ -81,6 +86,7 @@ export type ListedRun = Run & {
       })
     | null;
   readonly handoff: HandoffRecord | null;
+  readonly findingFixes?: readonly FindingFixView[] | undefined;
   readonly fixRereview?: ListedFixRereview | null | undefined;
 };
 
@@ -109,6 +115,7 @@ export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
  * レビューの実行には、GitHub への投稿の状態と、読んだ場所の確かめ(`reviewPost`)を添える。画面と `afkctl` が、結果の下に、投稿の状態を出すため。
  * レビューの実行には、指摘を元の項目に渡したか(`handoff`)も添える。画面と `afkctl` が、結果の下に、1行で出すため。
  * 渡した指摘を直す修正の実行が push した実行には、再レビューの状態(`fixRereview`)も添える。同じ行に続けて出すため。
+ * 指摘を渡した実行には、指摘ごとの直し方の状態(`findingFixes`)も添える。画面と `afkctl` が、結果の指摘の横に出すため。
  * 入力待ちの止まりは、止まった実行(`inputRequest`)と、続きの実行(`continuesInputRequest`)に添える。画面と `afkctl` が、止まった回の印と、続きの回が受けた補足を出すため。
  *
  * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、指摘を渡す判断と、修正の後の再レビューの判断と、設定と、入力待ちの止まりの保存先と、作業項目の保存先と、時計。作業項目の保存先は、項目があるかを確かめるのに使う。
@@ -127,6 +134,7 @@ export function createListRuns(deps: {
   readonly reviewPosts: Pick<ReviewPostStore, "listByWorkItem">;
   readonly handoffs: Pick<ReviewHandoffStore, "listByWorkItem">;
   readonly fixRereviews: Pick<FixRereviewStore, "listByWorkItem">;
+  readonly findingFixes: Pick<FindingFixProgress, "findingsOf">;
   readonly fixRereviewWaits: Pick<FixRereviewWaits, "reasonOf">;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly inputRequests: Pick<InputRequestRepository, "listByWorkItem">;
@@ -180,6 +188,10 @@ export function createListRuns(deps: {
                     REVIEW_DRAFT_WATCH_MS,
               },
         handoff: handoffs.get(run.id) ?? null,
+        findingFixes:
+          handoffs.get(run.id)?.outcome === "handed_off"
+            ? deps.findingFixes.findingsOf(run.id)
+            : [],
         fixRereview: listedFixRereview(
           fixRereviews.get(run.id),
           pullRequestReview,

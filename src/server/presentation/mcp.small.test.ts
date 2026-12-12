@@ -51,6 +51,7 @@ const SUMMARY: ListedWorkItem = {
   changeRequestQueued: false,
   pullRequestConflicting: false,
   inputState: null,
+  findingFixWait: null,
 };
 
 const DETAIL: WorkItemDetail = {
@@ -78,6 +79,7 @@ const DETAIL: WorkItemDetail = {
   cancelReason: null,
   rereviewPending: null,
   relabelKept: false,
+  findingFixWait: null,
   review: null,
   originItem: null,
   cause: null,

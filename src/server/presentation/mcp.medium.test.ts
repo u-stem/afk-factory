@@ -14,6 +14,7 @@ import { createCommentIntakeBackoff } from "@/server/application/comment-intake-
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
@@ -53,6 +54,7 @@ import {
 import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteFindingFixStore } from "@/server/infrastructure/db/sqlite-finding-fix-store";
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
 import { createSqliteImprovementProposalStore } from "@/server/infrastructure/db/sqlite-improvement-proposal-store";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
@@ -98,6 +100,15 @@ beforeEach(async () => {
   const productRepository = createSqliteProductRepository(db);
   const runRepository = createSqliteRunRepository(db);
   const settingsRepository = createSqliteFactorySettingsRepository(db);
+  const findingFixes = createFindingFixProgress({
+    entries: createSqliteFindingFixStore(db),
+    handoffs: createSqliteReviewHandoffStore(db),
+    fixRereviews: createSqliteFixRereviewStore(db),
+    changeRequests: createSqliteChangeRequestRepository(db),
+    settings: settingsRepository,
+    findingHolds: { labelOf: () => undefined },
+    automatedIdle: () => undefined,
+  });
   const blocks = createStartBlocks();
   const control = createRunControl();
   const addWorkItem = createAddWorkItem({
@@ -132,6 +143,7 @@ beforeEach(async () => {
     stopAutoRun: () => updateFactorySettings({ autoRun: false }),
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
     listWorkItems: createListWorkItems({
+      findingFixes,
       repository,
       runs: runRepository,
       products: productRepository,
@@ -145,6 +157,7 @@ beforeEach(async () => {
       runs: runRepository,
     }),
     getWorkItem: createGetWorkItem({
+      findingFixes,
       repository,
       products: productRepository,
       runs: runRepository,
@@ -170,6 +183,7 @@ beforeEach(async () => {
       clock: systemClock,
     }),
     listRuns: createListRuns({
+      findingFixes,
       runs: runRepository,
       changeRequests: createSqliteChangeRequestRepository(db),
       posts: createSqliteReplyPostStore(db),
@@ -252,6 +266,7 @@ beforeEach(async () => {
       grouping: { byCheck: false },
     }),
     getFactory: createGetFactory({
+      findingFixes,
       extensionChecks: { last: () => undefined, requestedAt: () => undefined },
       settings: settingsRepository,
       status: {

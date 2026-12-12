@@ -5,6 +5,7 @@ import type { ProductListItem } from "@/server/application/ports/product-reposit
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
@@ -119,6 +120,8 @@ function setUp(
     readonly unansweredItemIds?: readonly string[];
     /** 人が答えて、続きの実行を待っている止まりの作業項目の ID。 */
     readonly queuedInputItemIds?: readonly string[];
+    /** 指摘の修正を待っているとする、レビューの項目の ID と、その待ち。 */
+    readonly findingFixWaits?: Readonly<Record<string, FindingFixWait>>;
   } = {},
 ) {
   const runQueries: (readonly string[])[] = [];
@@ -172,6 +175,10 @@ function setUp(
     conflicts: {
       has: (id) => options.conflictingRunIds?.includes(id) ?? false,
     },
+    findingFixes: {
+      waitOf: ({ id, status }) =>
+        status === "reported" ? (options.findingFixWaits?.[id] ?? null) : null,
+    },
   });
   return Object.assign(listWorkItems, { runQueries });
 }
@@ -213,8 +220,64 @@ describe("createListWorkItems", () => {
         changeRequestQueued: false,
         pullRequestConflicting: false,
         inputState: null,
+        findingFixWait: null,
       },
     ]);
+  });
+
+  test("tells a review that waits for the fix of its findings", () => {
+    const listWorkItems = setUp(
+      [{ ...SUMMARY, kind: "review", status: "reported" }],
+      { findingFixWaits: { "id-1": "fix_queued" } },
+    );
+
+    expect(listWorkItems().items[0]?.findingFixWait).toBe("fix_queued");
+  });
+
+  test("tells no wait for a review that is not reported", () => {
+    const listWorkItems = setUp(
+      [{ ...SUMMARY, kind: "review", status: "todo" }],
+      { findingFixWaits: { "id-1": "fix_queued" } },
+    );
+
+    expect(listWorkItems().items[0]?.findingFixWait).toBeNull();
+  });
+
+  test("does not ask for the wait of an item that is not a review", () => {
+    const listWorkItems = setUp(
+      [{ ...SUMMARY, kind: "investigation", status: "reported" }],
+      { findingFixWaits: { "id-1": "fix_queued" } },
+    );
+
+    expect(listWorkItems().items[0]?.findingFixWait).toBeNull();
+  });
+
+  test("asks for the wait with the latest run of the review", () => {
+    const asked: (string | null)[] = [];
+    const listWorkItems = createListWorkItems({
+      repository: {
+        listUnfinished: () => [
+          { ...SUMMARY, kind: "review", status: "reported" },
+        ],
+        countFinished: () => new Map(),
+      },
+      runs: { listLatest: () => new Map([["id-1", RUN]]) },
+      products: { list: () => [] },
+      changeRequests: { listQueued: () => [] },
+      inputRequests: { listUnanswered: () => [], listAnswered: () => [] },
+      blocks: { get: () => undefined, reasonOf: () => undefined },
+      conflicts: { has: () => false },
+      findingFixes: {
+        waitOf: ({ runId }) => {
+          asked.push(runId);
+          return null;
+        },
+      },
+    });
+
+    listWorkItems();
+
+    expect(asked).toEqual(["run-1"]);
   });
 
   test("tells an item that waits for an answer", () => {

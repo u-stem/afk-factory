@@ -13,6 +13,7 @@ import type {
 } from "@/shared/api-types";
 import { formatReleaseTime } from "@/shared/date-format";
 import { formatMinutes } from "@/shared/duration";
+import type { FindingFixWait } from "@/shared/finding-fix-text";
 import { PULL_REQUEST_CONFLICT_ROW_TEXT } from "@/shared/pull-request-conflict-text";
 import type { ChangeRequestWait } from "@/shared/request-entry-text";
 import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
@@ -507,7 +508,23 @@ export type RereviewPendingField = {
   readonly rereviewPending?: "reply" | "relabel" | "fix" | null | undefined;
   /** 確認待ちの項目に、実行の間に受けたラベルの付け直しが残り、投稿が片づくのを待っているか。 */
   readonly relabelKept?: boolean | undefined;
+  /** 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの。 */
+  readonly findingFixWait?: FindingFixWait | null | undefined;
 };
+
+// 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、一覧の行の2行目の文。人の出番でないことと、何を待っているかを、短く言う。
+const FINDING_FIX_WAIT_ROW_TEXTS = {
+  fix_queued: "指摘の修正を待っています",
+  fix_running: "指摘を直しています",
+  rereview_pending: "再レビューを待っています",
+} as const satisfies Record<FindingFixWait, string>;
+
+// 同じ待ちの、詳細の知らせの帯の文。再レビューを待つ文は、待機中のレビューと同じ文である(`REREVIEW_FIX_PENDING_TEXT`)。
+const FINDING_FIX_WAIT_NOTICE_TEXTS = {
+  fix_queued: "指摘を直す修正を、実行の枠が空いたら始めます。",
+  fix_running: "指摘を直す修正を実行しています。",
+  rereview_pending: REREVIEW_FIX_PENDING_TEXT,
+} as const satisfies Record<FindingFixWait, string>;
 
 /**
  * 確認待ちのレビューの項目に、実行の間に受けたラベルの付け直しが残っているときの文。
@@ -521,15 +538,18 @@ export const REREVIEW_KEPT_TEXT =
  *
  * 進まない理由ではないので、`stallReasonText` には入れない。待ち始めた項目は、実行の枠が空けば、ひとりでに始まる。
  * 着手できない理由(`startBlocker`)があるときは、その理由を先に出すので、この文は出さない。
- * 確認待ちの項目は、付け直しが残っていて、投稿が片づくのを待っているときだけ、その文を出す(`REREVIEW_KEPT_TEXT`)。
+ * 確認待ちの項目は、指摘の修正かその後の再レビューを待っているときは、その文を出す。待っていなくて、付け直しが残っていて、投稿が片づくのを待っているときは、その文を出す(`REREVIEW_KEPT_TEXT`)。
  *
- * @param item 作業項目の状態、再レビューを待っているきっかけ、付け直しが残っているか、着手できない理由。
+ * @param item 作業項目の状態、再レビューを待っているきっかけ、付け直しが残っているか、指摘の修正を待っているか、着手できない理由。
  * @returns 文。待機中と確認待ちのどちらでもないとき、再レビューを待っていないとき、着手できないときは undefined。
  */
 export function rereviewPendingText(
   item: Pick<WorkItemSummary, "status" | "startBlocker"> & RereviewPendingField,
 ): string | undefined {
   if (item.status === "reported") {
+    if (item.findingFixWait != null) {
+      return FINDING_FIX_WAIT_NOTICE_TEXTS[item.findingFixWait];
+    }
     return item.relabelKept === true ? REREVIEW_KEPT_TEXT : undefined;
   }
   if (item.status !== "todo" || startBlockerText(item) !== undefined) {
@@ -750,7 +770,10 @@ export function rowNoteOf(
     | "pullRequestConflicting"
     | "inputState"
   > &
-    CancelReasonField & { readonly kind?: WorkItemKind },
+    CancelReasonField & {
+      readonly kind?: WorkItemKind;
+      readonly findingFixWait?: FindingFixWait | null | undefined;
+    },
   fixLimit: number | undefined,
   now: number,
   timeZone?: string,
@@ -779,6 +802,13 @@ export function rowNoteOf(
   }
   // 調査とレビューの確認待ちの行にも、人の出番の理由を付ける。PR の確認待ちの行と同じ形にするため。結果は、詳細の結果のタブで読む。
   if (item.status === "reported") {
+    // 指摘の修正かその後の再レビューを待つ間は、人の出番ではない。待っているものを言う。
+    if (item.findingFixWait != null) {
+      return {
+        kind: "text",
+        text: FINDING_FIX_WAIT_ROW_TEXTS[item.findingFixWait],
+      };
+    }
     return {
       kind: "text",
       text:

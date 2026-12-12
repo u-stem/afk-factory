@@ -1,3 +1,4 @@
+import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
@@ -9,6 +10,7 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import { pullRequestRunId } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
@@ -30,6 +32,11 @@ export type ListedWorkItem = WorkItemSummary & {
    * 一覧の行の2行目が、文を決めるのに使う。入力待ちでない項目と、開いた止まりがない項目は null。
    */
   readonly inputState: "unanswered" | "queued" | null;
+  /**
+   * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの。ほかの項目は null。
+   * 待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決めるのに使う。
+   */
+  readonly findingFixWait: FindingFixWait | null;
 };
 
 // 入力待ちの項目の、開いた止まりの状態。答えた後の止まりを先に見る。
@@ -66,7 +73,8 @@ export type ListWorkItems = () => WorkItemList;
  *   衝突の印は、確認待ちの項目だけに使う。印は取り込みの回の終わりにしか外れないので、確認待ちを離れた項目の印は読まない。
  *   印は PR を作った実行に付くので、最後の実行から引く。PR を閉じてやり直した項目は、閉じた PR の印を読まない。
  *   入力待ちの止まりは、入力待ちの項目の行に、答えたかを足すのに使う。
- * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかと、PR が衝突しているかと、入力待ちの止まりの状態を足した、終わっていない作業項目と、終わった項目の数を返す関数。
+ *   指摘の修正の読みは、確認待ちのレビューの項目が、修正を待っているかを足すのに使う。
+ * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかと、PR が衝突しているかと、入力待ちの止まりの状態と、指摘の修正の待ちを足した、終わっていない作業項目と、終わった項目の数を返す関数。
  */
 export function createListWorkItems(deps: {
   readonly repository: Pick<
@@ -83,6 +91,8 @@ export function createListWorkItems(deps: {
   >;
   readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
   readonly conflicts: Pick<PullRequestConflicts, "has">;
+  /** 確認待ちのレビューの項目が、指摘の修正を待っているかを決める読み。 */
+  readonly findingFixes: Pick<FindingFixProgress, "waitOf">;
 }): ListWorkItems {
   return () => {
     const items = deps.repository.listUnfinished();
@@ -120,6 +130,14 @@ export function createListWorkItems(deps: {
           startBlocker: start.startBlocker,
           changeRequestQueued: queuedItemIds.has(item.id),
           inputState: inputStateOf(item, queuedInputItemIds, unansweredItemIds),
+          findingFixWait:
+            item.kind === "review"
+              ? deps.findingFixes.waitOf({
+                  id: item.id,
+                  status: item.status,
+                  runId: run?.id ?? null,
+                })
+              : null,
           // 印は PR を作った実行に付く。最後の実行が修正の実行なら、その元の実行である。
           pullRequestConflicting:
             item.status === "in_review" &&

@@ -547,6 +547,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
     pullRequestConflicting: item.pullRequestConflicting,
     // 入力待ちの項目の、開いた止まりが、人の答えを待っているか、続きの枠を待っているか。一覧の行の2行目が使う。MCP の入口には出さない。
     inputState: item.inputState,
+    // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているか。待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決める。MCP の入口には出さない。
+    findingFixWait: item.findingFixWait,
   };
 }
 
@@ -628,6 +630,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     rereviewPending: item.rereviewPending,
     // 確認待ちのレビューの項目に、実行の間に受けたラベルの付け直しが残り、投稿が片づくのを待っているか。画面と CLI が、そのことを出す。MCP の入口には出さない。
     relabelKept: item.relabelKept,
+    // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの(`fix_queued`、`fix_running`、`rereview_pending`)。ほかは null。画面と CLI が、待っていることを出す。MCP の入口には出さない。
+    findingFixWait: item.findingFixWait,
     // 完了の項目の、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューの項目の `pr_merged` と `pr_closed`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
     doneReason: item.doneReason,
     // 変更不要で完了にした項目の、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でない項目と、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。
@@ -911,6 +915,8 @@ export function toRunResponse(run: ListedRun) {
             outcome: run.handoff.outcome,
             findingCount: run.handoff.findingCount,
           },
+    // 渡した指摘それぞれの、直し方の状態(`fixing`、`fixed`、`declined`、`failed`)。`reason` は、見送った指摘に、修正の実行が書いた理由。エージェントが書いた文なので、画面と CLI は、安全に出す。渡していない実行と、状態を言えない指摘は含めない。画面と CLI が、結果の指摘の横に出す。MCP の入口には出さない。
+    findingFixes: run.findingFixes ?? [],
     // 渡した指摘を直す修正の実行が push した後の、再レビューの状態。`outcome` は、待っているとき(`pending`)、始めたとき(`started`)、始めなかった理由。画面と CLI が、指摘を渡した1行の次に出す。`reviewOff` は、待っている間に「PR のレビュー」が切れているか。渡していない実行と、修正の実行がまだ push していない実行は null。MCP の入口には出さない。
     fixRereview: toFixRereviewResponse(run.fixRereview),
     // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。

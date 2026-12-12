@@ -333,6 +333,36 @@ describe("rowNoteOf", () => {
     });
   });
 
+  test.each([
+    ["fix_queued", "指摘の修正を待っています"],
+    ["fix_running", "指摘を直しています"],
+    ["rereview_pending", "再レビューを待っています"],
+  ] as const)(
+    "tells what a reported review waits for instead of the result (%s)",
+    (findingFixWait, text) => {
+      const waiting = {
+        ...item("reported", { run: { ...RUN, result: "succeeded" } }),
+        kind: "review" as const,
+        findingFixWait,
+      };
+
+      expect(rowNoteOf(waiting, 2, NOW_MS)).toEqual({ kind: "text", text });
+    },
+  );
+
+  test("says that the result is out for a reported review that waits for nothing", () => {
+    const settled = {
+      ...item("reported", { run: { ...RUN, result: "succeeded" } }),
+      kind: "review" as const,
+      findingFixWait: null,
+    };
+
+    expect(rowNoteOf(settled, 2, NOW_MS)).toEqual({
+      kind: "text",
+      text: "レビューの結果が出ました",
+    });
+  });
+
   test("adds nothing to an item that is done", () => {
     const done = item("done", { run: { ...RUN, result: "succeeded" } });
 
@@ -1119,6 +1149,34 @@ describe("rereviewPendingText", () => {
         relabelKept: true,
       }),
     ).toBe(REREVIEW_KEPT_TEXT);
+  });
+
+  test.each([
+    ["fix_queued", "指摘を直す修正を、実行の枠が空いたら始めます。"],
+    ["fix_running", "指摘を直す修正を実行しています。"],
+    ["rereview_pending", REREVIEW_FIX_PENDING_TEXT],
+  ] as const)(
+    "tells what a reported review waits for (%s)",
+    (findingFixWait, text) => {
+      expect(
+        rereviewPendingText({
+          status: "reported",
+          startBlocker: null,
+          findingFixWait,
+        }),
+      ).toBe(text);
+    },
+  );
+
+  test("tells the wait for the fix before the re-label that is kept", () => {
+    expect(
+      rereviewPendingText({
+        status: "reported",
+        startBlocker: null,
+        relabelKept: true,
+        findingFixWait: "fix_running",
+      }),
+    ).toBe("指摘を直す修正を実行しています。");
   });
 
   test.each([false, undefined])(

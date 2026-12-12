@@ -1,7 +1,12 @@
 import type { CommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import type { CommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
+import {
+  findingHoldOf,
+  findingSwitchOf,
+} from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
+import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
@@ -41,7 +46,7 @@ import {
 } from "@/server/domain/change-request";
 import type { CommentIntakeState } from "@/server/domain/comment-intake";
 import type { ExtensionIssues } from "@/server/domain/extension-issue";
-import { findingSwitchReason } from "@/server/domain/finding-fix-eligibility";
+import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import {
   type InputRequest,
   inputState,
@@ -152,6 +157,11 @@ export type WorkItemDetail = WorkItem & {
    * 画面と CLI が、再レビューを待っていることを出すのに使う。MCP の入口には出さない。
    */
   readonly relabelKept: boolean;
+  /**
+   * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの(`fix_queued`、`fix_running`、`rereview_pending`)。ほかは null。
+   * 待っている間は、人の出番ではない。画面と CLI が、待っていることを出す。MCP の入口には出さない。
+   */
+  readonly findingFixWait: FindingFixWait | null;
   /**
    * 完了の項目が、完了になった理由のうち、人の選びかファクトリーが決めたもの。
    * 入力待ちから「変更不要で完了にする」で完了にした項目は `no_change_needed`(状態の履歴の最後の理由で決める)。
@@ -319,6 +329,8 @@ export function createGetWorkItem(deps: {
   readonly reviewLinks: ReviewOriginResolver;
   /** 付け直しが、レビューの投稿を待つかを決める設定。 */
   readonly settings: Pick<FactorySettingsRepository, "get">;
+  /** 確認待ちのレビューの項目が、指摘の修正を待っているかを決める読み。 */
+  readonly findingFixes: Pick<FindingFixProgress, "waitOf">;
   readonly clock: Clock;
 }): GetWorkItem {
   return (id) => {
@@ -338,32 +350,13 @@ export function createGetWorkItem(deps: {
     const queued = deps.changeRequests.findQueued(id);
     // レビューの指摘だけの依頼は、設定が入っていて、ラベルを確かめて付いているときだけ始まる(`revisionCandidate`)。
     // 画面には、始まらない理由が分かるものだけを出す。確かめを待っているだけのときは、理由を出さない。
-    const { reviewFindingFix, pullRequestReview } = deps.settings.get();
-    const findingSwitchOf = (request: ChangeRequest) =>
-      findingSwitchReason({
-        findingFixOn: reviewFindingFix,
-        reviewOn: pullRequestReview,
-        labelPresent: deps.findingHolds.labelOf(request.id) === "present",
-      });
-    const findingFixReady = (request: ChangeRequest): boolean =>
-      !isFindingOnly(request.entries) || findingSwitchOf(request) === undefined;
-    const findingHoldOf = (
-      request: ChangeRequest,
-    ): "setting_off" | "review_off" | "label_gone" | null => {
-      if (!isFindingOnly(request.entries)) return null;
-      switch (findingSwitchOf(request)) {
-        case "finding_fix_off":
-          return "setting_off";
-        case "review_off":
-          return "review_off";
-        case "label_unverified":
-          return deps.findingHolds.labelOf(request.id) === "gone"
-            ? "label_gone"
-            : null;
-        case undefined:
-          return null;
-      }
+    const switches = {
+      settings: deps.settings.get(),
+      findingHolds: deps.findingHolds,
     };
+    const findingFixReady = (request: ChangeRequest): boolean =>
+      !isFindingOnly(request.entries) ||
+      findingSwitchOf(request, switches) === undefined;
     const open = deps.inputRequests.findOpen(id);
     // 受け取りの対象は、確認待ちで、PR を作る流れ(初期設定と調査を除く)で、PR を作った実行を持つ項目である。
     const commentIntake =
@@ -420,7 +413,7 @@ export function createGetWorkItem(deps: {
                   automatedIdle: deps.automatedIdle(),
                   accessBlocked: isAccessBlocked(deps.blocks.get(id)),
                 }) && findingFixReady(queued),
-              findingHold: findingHoldOf(queued),
+              findingHold: findingHoldOf(queued, switches),
             },
       commentIntake,
       commentIntakeResumesAtMs,
@@ -440,6 +433,14 @@ export function createGetWorkItem(deps: {
         item.status === "reported" &&
         origin?.relabelKept === true &&
         postingOn(deps.settings.get()),
+      findingFixWait:
+        item.kind === "review"
+          ? deps.findingFixes.waitOf({
+              id: item.id,
+              status: item.status,
+              runId: allRuns[0]?.id ?? null,
+            })
+          : null,
       doneReason,
       // 元の Issue の扱いは、変更不要で完了にした、元が Issue の項目だけが持つ。予定がなければ、人が閉じないと選んだ。
       issueClose:

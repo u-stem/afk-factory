@@ -409,6 +409,7 @@ describe("GET /api/work-items", () => {
             changeRequestQueued: false,
             pullRequestConflicting: false,
             inputState: null,
+            findingFixWait: null,
             effectiveRepository: null,
           },
         ],
@@ -438,6 +439,7 @@ describe("GET /api/work-items", () => {
             changeRequestQueued: false,
             pullRequestConflicting: false,
             inputState: null,
+            findingFixWait: null,
             repository: null,
           },
         ],
@@ -482,6 +484,7 @@ describe("GET /api/work-items", () => {
             changeRequestQueued: false,
             pullRequestConflicting: false,
             inputState: null,
+            findingFixWait: null,
             effectiveRepository: "acme/blog",
           },
         ],
@@ -525,6 +528,7 @@ describe("GET /api/work-items", () => {
             changeRequestQueued: false,
             pullRequestConflicting: false,
             inputState: null,
+            findingFixWait: null,
             repository: "acme/blog",
           },
         ],
@@ -556,6 +560,7 @@ describe("GET /api/work-items", () => {
             changeRequestQueued: true,
             pullRequestConflicting: false,
             inputState: null,
+            findingFixWait: null,
           },
         ],
         doneCount: 0,
@@ -594,6 +599,7 @@ describe("GET /api/work-items", () => {
             changeRequestQueued: false,
             pullRequestConflicting: true,
             inputState: null,
+            findingFixWait: null,
           },
         ],
         doneCount: 0,
@@ -629,6 +635,7 @@ describe("GET /api/work-items", () => {
             changeRequestQueued: false,
             pullRequestConflicting: false,
             inputState: null,
+            findingFixWait: null,
             effectiveRepository: null,
           },
         ],
@@ -690,6 +697,7 @@ describe("GET /api/work-items/done", () => {
               changeRequestQueued: false,
               pullRequestConflicting: false,
               inputState: null,
+              findingFixWait: null,
             },
           ],
           hasMore: true,
@@ -723,6 +731,7 @@ describe("GET /api/work-items/done", () => {
             changeRequestQueued: false,
             pullRequestConflicting: false,
             inputState: null,
+            findingFixWait: null,
           },
         ],
         hasMore: true,
@@ -799,6 +808,7 @@ describe("GET /api/work-items/:id", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -841,6 +851,7 @@ describe("GET /api/work-items/:id", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -880,6 +891,7 @@ describe("GET /api/work-items/:id", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -937,6 +949,7 @@ describe("GET /api/work-items/:id", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -996,6 +1009,7 @@ describe("GET /api/work-items/:id", () => {
         cancelReason: "issue_closed",
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -1046,6 +1060,11 @@ describe("GET /api/work-items/:id", () => {
       overrides: { originItem: { id: "id-2", number: 2 } },
       expected: { review: null, originItem: { id: "id-2", number: 2 } },
     },
+    {
+      name: "the wait of a review for the fix of its findings",
+      overrides: { findingFixWait: "fix_running" as const },
+      expected: { findingFixWait: "fix_running" },
+    },
   ])("returns $name", async ({ overrides, expected }) => {
     const useCases = fakeUseCases({
       getWorkItem: (id) => ({
@@ -1072,6 +1091,7 @@ describe("GET /api/work-items/:id", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -1152,6 +1172,7 @@ describe("GET /api/work-items/:id", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -1199,6 +1220,7 @@ describe("GET /api/work-items/:id", () => {
         cancelReason: null,
         rereviewPending: "reply",
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -1244,6 +1266,7 @@ describe("GET /api/work-items/:id", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -1294,6 +1317,7 @@ describe("GET /api/work-items/:id", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -1344,6 +1368,7 @@ describe("GET /api/work-items/:id", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -1388,6 +1413,7 @@ describe("GET /api/work-items/:id", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -1434,6 +1460,7 @@ describe("GET /api/work-items/:id", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -1489,6 +1516,7 @@ describe("GET /api/work-items/:id", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -1550,6 +1578,7 @@ describe("GET /api/work-items/:id", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -4669,6 +4698,7 @@ describe("GET /api/work-items/:id/runs", () => {
             reviewPost: null,
             reviewPostState: null,
             handoff: null,
+            findingFixes: [],
             fixRereview: null,
             pauseReason: null,
             resumeRequested: false,
@@ -4763,6 +4793,7 @@ describe("GET /api/work-items/:id/runs", () => {
           {
             reviewPostState: "posted_draft",
             handoff: null,
+            findingFixes: [],
             fixRereview: null,
             reviewPost: {
               enabled: true,
@@ -4884,6 +4915,7 @@ describe("GET /api/work-items/:id/runs", () => {
           {
             reviewPostState: null,
             handoff: null,
+            findingFixes: [],
             fixRereview: null,
             reviewPost: { enabled: false, readsCheck: "outside", post: null },
           },
@@ -6606,6 +6638,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -6699,6 +6732,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -6798,6 +6832,7 @@ describe("GET /api/work-items/:id with a finding of a review", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -6918,6 +6953,37 @@ describe("GET /api/work-items/:id/runs with the decision of a hand-off", () => {
     const result = await send(useCases, `/api/work-items/${ID}/runs`);
 
     expect(JSON.stringify(result.body)).not.toContain("decidedAt");
+  });
+});
+
+describe("GET /api/work-items/:id/runs with the state of the findings", () => {
+  test("returns the state of each finding and the reason of a declined one", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...LISTED_RUN,
+          findingFixes: [
+            { index: 0, status: "fixed", reason: null },
+            { index: 1, status: "declined", reason: "Not needed." },
+          ],
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result).toMatchObject({
+      body: {
+        items: [
+          {
+            findingFixes: [
+              { index: 0, status: "fixed", reason: null },
+              { index: 1, status: "declined", reason: "Not needed." },
+            ],
+          },
+        ],
+      },
+    });
   });
 });
 

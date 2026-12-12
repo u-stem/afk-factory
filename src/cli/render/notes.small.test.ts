@@ -105,6 +105,15 @@ describe("rowNote", () => {
       "調査の結果が出ました",
     ],
     [
+      "what a reported review waits for instead of its result",
+      summary({
+        kind: "review",
+        status: "reported",
+        findingFixWait: "fix_running",
+      }),
+      "指摘を直しています",
+    ],
+    [
       "the failure of a failed item",
       summary({
         status: "failed",
