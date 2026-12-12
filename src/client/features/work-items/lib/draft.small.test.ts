@@ -34,10 +34,36 @@ describe("parseDraft", () => {
       title: "Title",
       kind: "bug",
       description: "Body",
+      causedBy: null,
       productId: undefined,
       repository: undefined,
       titlePrefilled: false,
     });
+  });
+
+  test("restores the cause that was chosen", () => {
+    const causedBy = { id: "item-16", number: 16, title: "Login" };
+
+    expect(parseDraft(draftOf({ ...SAVED, causedBy }))?.causedBy).toEqual(
+      causedBy,
+    );
+  });
+
+  test("reads a draft that chose no cause", () => {
+    expect(
+      parseDraft(draftOf({ ...SAVED, causedBy: null }))?.causedBy,
+    ).toBeNull();
+  });
+
+  test("finds no draft when the cause has an unknown field", () => {
+    expect(
+      parseDraft(
+        draftOf({
+          ...SAVED,
+          causedBy: { id: "item-16", number: 16, title: "Login", note: "x" },
+        }),
+      ),
+    ).toBeUndefined();
   });
 
   test.each([
@@ -150,6 +176,48 @@ describe("serializeDraft", () => {
         repository: "acme/web",
       }),
     );
+  });
+
+  test("saves a chosen cause", () => {
+    const causedBy = { id: "item-16", number: 16, title: "Login" };
+    const values = { ...createEmptyForm(), title: "Title", causedBy };
+
+    expect(serializeDraft(values)).toBe(
+      draftOf({
+        title: "Title",
+        kind: "feature",
+        description: TEMPLATE,
+        causedBy,
+      }),
+    );
+  });
+
+  test("saves the cause without the status of the row it was chosen from", () => {
+    const row = {
+      id: "item-16",
+      number: 16,
+      title: "Login",
+      status: "done",
+    };
+    const values = { ...createEmptyForm(), title: "Title", causedBy: row };
+
+    expect(serializeDraft(values)).toBe(
+      draftOf({
+        title: "Title",
+        kind: "feature",
+        description: TEMPLATE,
+        causedBy: { id: "item-16", number: 16, title: "Login" },
+      }),
+    );
+  });
+
+  test("saves nothing when only a cause is chosen", () => {
+    expect(
+      serializeDraft({
+        ...createEmptyForm(),
+        causedBy: { id: "item-16", number: 16, title: "Login" },
+      }),
+    ).toBeNull();
   });
 
   test("saves that the title is still the prefilled one", () => {

@@ -2572,6 +2572,18 @@ describe("createRunWorkItem", () => {
       ]);
     });
 
+    // 指摘を運ぶ修正の実行は、続きの実行を持てない。続きの実行の先頭は、再レビューの同意の根拠にならない。
+    test("still fails for a fix run, so that no fix run is ever continued", async () => {
+      const world = setUp({
+        run: { ...RESUMED, originRunId: "run-origin" },
+        outcomes: [stopped("timed_out")],
+      });
+
+      await world.start();
+
+      expect(world.parks.length).toBe(0);
+    });
+
     test("keeps the worktree and the branch", async () => {
       const world = setUp(KEEPS_FAILING);
 

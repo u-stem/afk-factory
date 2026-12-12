@@ -89,6 +89,7 @@ export function renderMetrics(
     ),
     row("マージ後に revert された割合", ratioText(metrics.revertedMerges)),
     row("マージ後の CI が失敗した割合", ratioText(metrics.postMergeCiFailures)),
+    row("後から不具合が見つかった割合", ratioText(metrics.laterDefects)),
     row(
       "直しの回数の平均",
       metrics.averageFixCount === null

@@ -1,5 +1,6 @@
 import type { ReadAudit } from "@/server/application/ports/agent-runner";
 import type { ReviewDraft } from "@/server/domain/factory-settings";
+import type { FixConsentFacts } from "@/server/domain/finding-fix-rereview";
 import type {
   ReviewMode,
   ReviewReads,
@@ -58,11 +59,13 @@ export type PreviousReview = {
  * `trigger` は、実行のきっかけ。記録がある実行は記録の値、まだない実行は、受け取り待ちの再レビュー(なければ `label`)である。
  * `replies` は、`reply` の実行のきっかけになった返信を、書いた古い順に並べたもの。ほかのきっかけは空。
  * `previous` は、同じ PR の、前のレビューのうち、報告を読み戻せる新しいもの。なければ null。
+ * `fix` は、`fix` の実行だけが持つ。前のレビューの指摘を運んで push した修正の実行から読んだ、コードを動かしてよいかを決める材料(`fixConsentedHead`)。引けなければ null。省いたときも、同意を延ばさない。
  */
 export type RereviewContext = {
   readonly trigger: ReviewTrigger;
   readonly replies: readonly ReviewReply[];
   readonly previous: PreviousReview | null;
+  readonly fix?: FixConsentFacts | null | undefined;
 };
 
 /** レビューの実行1回の記録。 */

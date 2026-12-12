@@ -80,6 +80,10 @@ import {
   type MergedExtensions,
 } from "@/server/domain/extension";
 import type { ExtensionRepositoryFieldError } from "@/server/domain/extension-repository";
+import type {
+  FixRereviewOutcome,
+  FixRereviewWaitReason,
+} from "@/server/domain/finding-fix-rereview";
 import {
   MAX_POST_ATTEMPTS,
   type ReplyPost,
@@ -103,6 +107,7 @@ import { isFinalReviewPost } from "@/server/domain/review-post";
 import { CLOSE_REASONS } from "@/server/domain/run";
 import type { UsageWindow } from "@/server/domain/usage-window";
 import type { FieldError } from "@/server/domain/validation";
+import type { WorkItemLink } from "@/server/domain/work-item";
 import {
   isReady,
   type WorkItemReadiness,
@@ -225,14 +230,17 @@ const addWorkItemBody = z.object({
 // `source` は入口の名乗りで、`cli` だけを受ける。省くと画面(`ui`)にする。`mcp` は名乗れない。
 // 名乗りは自己申告で、検査しない。HTTP の API には、呼んだものを見分ける手段がないため(docs/guide/safety.md)。
 // `hold` を真にすると、保留で作る。作ってから保留にする間に、自動の着手が始めないようにするため。省くと待機中にする。
+// `causedBy` は、原因の項目の ID で、省くか null なら結ばない。結べるかは domain が見る。足す前の確かめ(`addWorkItemBody`)には持たせない。確かめは、原因の項目を使わないため。
 const addWorkItemApiBody = addWorkItemBody.extend({
   source: z.literal("cli").optional(),
   hold: z.boolean().optional(),
+  causedBy: entityId.nullable().optional(),
 });
 
 // 送った項目だけを変える。省いた項目は変えない。プロダクトの null は「未定にする」で、省くのとは違う。
 // リポジトリの null は「選ばない」で、省くと今の値を残す。ただし、省いてプロダクトを変えると外れる(domain が決める)。
 // 追加の定義と分けるのは、追加は説明を省くと空文字にするため。共有すると、説明が黙って消える。
+// 原因の項目(`causedBy`)の null は「結びを外す」で、省くと今の値を残す。種別を不具合から変えるときは、null で外す。
 export const updateWorkItemBody = z
   .object({
     title: z.string().optional(),
@@ -240,6 +248,7 @@ export const updateWorkItemBody = z
     description: z.string().optional(),
     productId: entityId.nullable().optional(),
     repository: z.string().nullable().optional(),
+    causedBy: entityId.nullable().optional(),
   })
   .refine(
     (body) =>
@@ -247,13 +256,14 @@ export const updateWorkItemBody = z
       body.kind !== undefined ||
       body.description !== undefined ||
       body.productId !== undefined ||
-      body.repository !== undefined,
+      body.repository !== undefined ||
+      body.causedBy !== undefined,
     // 項目が1つもない本文は、どの欄にも結べないので、`field` を空にする。
     // 文は MCP の入口が、そのまま誤りとして返す。
     {
       path: [],
       message:
-        "at least one of title, kind, description, productId, repository is required",
+        "at least one of title, kind, description, productId, repository, causedBy is required",
     },
   );
 
@@ -540,6 +550,16 @@ export function toSummaryResponse(item: ListedWorkItem) {
   };
 }
 
+// 原因の項目と不具合の項目が、互いを指すリンク。
+function toLinkResponse(link: WorkItemLink) {
+  return {
+    id: link.id,
+    number: link.number,
+    title: link.title,
+    status: link.status,
+  };
+}
+
 // リポジトリは、実際に使う値を `repository` の名前で返す。選んだ生の値は返さない。
 // 外したリポジトリを選んだままの項目を、決まらない値(null)として見せるため。
 export function toDetailResponse(item: WorkItemDetail) {
@@ -628,6 +648,10 @@ export function toDetailResponse(item: WorkItemDetail) {
       item.originItem === null
         ? null
         : { id: item.originItem.id, number: item.originItem.number },
+    // 不具合の項目が結んだ、原因の項目へのリンク。結んでいなければ null。画面と CLI が、「原因の項目」の行を出す。MCP の入口には、タイトルを除いて出す。
+    cause: item.cause === null ? null : toLinkResponse(item.cause),
+    // この項目を原因として結んだ不具合の項目へのリンク。古い順。画面と CLI が、「見つかった不具合」の行を出す。MCP の入口には、タイトルを除いて出す。
+    defects: item.defects.map(toLinkResponse),
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null
@@ -783,6 +807,18 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
   };
 }
 
+// 修正の後の再レビューの状態。待っているときだけ、「PR のレビュー」が切れているかと、待っている理由を持つ。
+function toFixRereviewResponse(view: ListedRun["fixRereview"]): {
+  readonly outcome: "pending" | FixRereviewOutcome;
+  readonly reviewOff: boolean;
+  readonly waiting: FixRereviewWaitReason | null;
+} | null {
+  if (view == null) return null;
+  return view.kind === "pending"
+    ? { outcome: "pending", reviewOff: !view.reviewOn, waiting: view.waiting }
+    : { outcome: view.outcome, reviewOff: false, waiting: null };
+}
+
 // レビューの実行の、投稿の状態。読んだ場所は、読むだけの実行だけが確かめる。コードを動かせる実行は、確かめない(null)。
 function toReviewPostResponse(view: ListedRun["reviewPost"]) {
   if (view === null) return null;
@@ -875,6 +911,8 @@ export function toRunResponse(run: ListedRun) {
             outcome: run.handoff.outcome,
             findingCount: run.handoff.findingCount,
           },
+    // 渡した指摘を直す修正の実行が push した後の、再レビューの状態。`outcome` は、待っているとき(`pending`)、始めたとき(`started`)、始めなかった理由。画面と CLI が、指摘を渡した1行の次に出す。`reviewOff` は、待っている間に「PR のレビュー」が切れているか。渡していない実行と、修正の実行がまだ push していない実行は null。MCP の入口には出さない。
+    fixRereview: toFixRereviewResponse(run.fixRereview),
     // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。
     inputRequest: run.inputRequest,
     // この実行が続きとして始まった止まりと、人が渡した補足。画面と CLI が、続きの回に補足を出す。続きの実行でなければ null。MCP の入口には出さない。

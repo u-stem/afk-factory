@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs.reverted_at`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_review_posts` の理由と GitHub の列と `status_state`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs.reverted_at`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -51,6 +51,11 @@ export const workItems = sqliteTable(
     // 完了か中止になった時刻。UTC のミリ秒。NULL なら終わっていない。
     // 終わった状態に移すときに書き、終わった状態から出すときに NULL に戻す。終了の一覧は、この新しい順に並べる。
     finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+    // 不具合の項目が、その原因として結んだ項目。NULL なら結んでいない。種別が不具合の項目だけが持つ(domain が決める)。
+    // 自分自身を指す外部キー。ON DELETE の動作は付けない。原因の項目を完全に消すときは、先にこの列を NULL に戻す。
+    causedByWorkItemId: text("caused_by_work_item_id").references(
+      (): AnySQLiteColumn => workItems.id,
+    ),
   },
   (table) => [
     uniqueIndex("work_items_number_unique").on(table.number),
@@ -61,6 +66,9 @@ export const workItems = sqliteTable(
     index("work_items_product_id_idx").on(table.productId),
     // 状態ごとの件数(確認待ちと一時停止)を、5秒ごとの状態の読み出しと15秒ごとの着手の確かめで数える。表を総なめにしないため。
     index("work_items_status_idx").on(table.status),
+    // 外部キーの子の列に索引を置く。原因の項目を完全に消すときの確かめと、原因の項目から不具合の項目を引く読み出しと、
+    // 後から不具合が見つかった割合の数え上げが、表を総なめにしないため。
+    index("work_items_caused_by_idx").on(table.causedByWorkItemId),
   ],
 );
 
@@ -428,6 +436,15 @@ export const reviewHandoffs = sqliteTable("review_handoffs", {
   findingCount: integer("finding_count").notNull(),
   // 判断した時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
   decidedAt: integer("decided_at", { mode: "timestamp_ms" }).notNull(),
+  // 渡した指摘を直す修正の実行が push した後の、再レビューの判断。値は domain が決め(`FixRereviewOutcome`)、CHECK を付けない。
+  // NULL なら、まだ判断していない。渡していない行(`outcome` が `handed_off` でない行)は、いつも NULL。
+  fixRereviewOutcome: text("fix_rereview_outcome"),
+  // 再レビューの判断の元になった、修正の実行。判断を書くときに結ぶ。その実行を完全に消した後と、実行を結ばない判断は NULL。
+  fixRereviewRunId: text("fix_rereview_run_id").references(() => runs.id),
+  // 再レビューを判断した時刻。UTC のミリ秒。判断していなければ NULL。
+  fixRereviewDecidedAt: integer("fix_rereview_decided_at", {
+    mode: "timestamp_ms",
+  }),
 });
 
 // GitHub のコメントの受け取りの記録。ファクトリーが見たコメントを、1件1行で持つ。
@@ -870,6 +887,23 @@ export const runCleanups = sqliteTable("run_cleanups", {
   removeRunFolder: integer("remove_run_folder", { mode: "boolean" }).notNull(),
   // この時刻を過ぎたら片付ける。UTC のミリ秒。DB の既定値は付けない。
   dueAt: integer("due_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+// ファクトリーが足した、改善の提案(`source` が `improvement` の作業項目)の元になった失敗。提案1つにつき1行で、作業項目と同じトランザクションで足す。
+// 同じ失敗(リポジトリ、失敗の種類、通らなかった検証)を、もう一度提案してよいかを決めるために持つ。作業項目を完全に消すときに、この行も消す。
+export const improvementProposals = sqliteTable("improvement_proposals", {
+  // 提案の作業項目。主キーの索引が、外部キーの子の列の索引を兼ねる。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  workItemId: text("work_item_id")
+    .primaryKey()
+    .references(() => workItems.id),
+  // 失敗したリポジトリの正式な表記(owner/name)。提案を足した時点の、登録の表記で書く。
+  repository: text("repository").notNull(),
+  // 失敗の種類。値は domain が決め(`ImprovableFailureKind`)、CHECK を付けない。
+  failureKind: text("failure_kind").notNull(),
+  // 通らなかった検証の名前。失敗の種類が検証の失敗のときだけ値を持つ。NULL なら、検証で分けない失敗か、名前がなかった失敗。
+  failedCheck: text("failed_check"),
+  // 提案を足した時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
 // gh で読んだ、登録の候補の一覧。`id` が常に 1 の 1 行だけを持つ。読み直すたびに、行を丸ごと置き換える。

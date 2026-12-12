@@ -49,6 +49,18 @@ function isFieldName(field: string): field is keyof typeof FIELD_LABELS {
 }
 
 /**
+ * `--caused-by` のオプション。`afkctl add` と `afkctl edit` が、同じ名前と同じ意味で持つ。
+ *
+ * 値は、項目の指定（番号か ID）で、`afkctl edit` の `--no-caused-by` で外す。
+ */
+export const CAUSED_BY_OPTION = {
+  type: "string",
+  value: "項目",
+  description: "原因の項目（番号か ID）。bug の項目だけが持てる",
+  candidates: "item",
+} as const satisfies OptionSpec;
+
+/**
  * 項目の内容を決めるオプション。`afkctl add` と `afkctl check` が、同じ名前と同じ意味で持つ。
  *
  * タイトルは、位置で渡す。説明をエディタで書く `--edit` と、保留で足す `--hold` は、足すコマンドだけが持つ。
@@ -144,9 +156,13 @@ export async function chooseProduct(
  * @param errors API が 400 で返した誤り。洗った型(`Safe`)でだけ受ける。
  */
 export function fieldErrorsFailure(errors: Safe<FieldErrors>): CliError {
-  const lines = errors.map(
-    (error) => `${labelOfField(error.field)}: ${describeFieldError(error)}`,
-  );
+  const lines = errors.map((error) => {
+    const text = `${labelOfField(error.field)}: ${describeFieldError(error)}`;
+    // 画面は種別を替えるときに結びを自分で外すので、外す手段を示すのは、結びを外せる CLI だけにする。
+    return error.field === "causedBy" && error.code === "locked"
+      ? `${text}（--no-caused-by で外せます）`
+      : text;
+  });
   return failure("入力に誤りがあります。", lines.join("\n"));
 }
 

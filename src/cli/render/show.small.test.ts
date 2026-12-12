@@ -174,6 +174,58 @@ describe("renderDetail", () => {
       expect(lines.join("\n")).toContain("指摘 3 件を #18 の修正に渡しました");
     });
 
+    test("goes on to say that the review started again after the fix", () => {
+      const lines = show(
+        detail({ kind: "review", originItem: ORIGIN_ITEM }),
+        [
+          run({
+            result: "succeeded",
+            handoff: { outcome: "handed_off", findingCount: 3 },
+            fixRereview: {
+              outcome: "started",
+              reviewOff: false,
+              waiting: null,
+            },
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).toContain(
+        "指摘 3 件を #18 の修正に渡しました。修正の後にもう一度レビューを始めました",
+      );
+    });
+
+    test("says that the review after the fix found nothing", () => {
+      const lines = show(
+        detail({ kind: "review", originItem: ORIGIN_ITEM }),
+        [
+          run({
+            result: "succeeded",
+            handoff: { outcome: "no_findings", findingCount: 0 },
+            reviewPost: {
+              enabled: true,
+              trigger: "fix",
+              followsHeadSha: null,
+              rereviewsLeft: 3,
+              rereviewLimit: 3,
+              lineComments: null,
+              readsCheck: null,
+              readCount: 0,
+              post: null,
+            },
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).toContain(
+        "修正の後の再レビューで指摘はありませんでした",
+      );
+    });
+
     test("says the reason that the findings did not go", () => {
       const lines = show(
         detail({ kind: "review", originItem: ORIGIN_ITEM }),
@@ -207,6 +259,90 @@ describe("renderDetail", () => {
       );
 
       expect(lines.join("\n")).not.toContain("指摘");
+    });
+  });
+
+  describe("the item that caused a bug and the bugs that were found in an item", () => {
+    const LINK = {
+      id: "0192ce07-0000-7000-8000-000000000016",
+      number: 16,
+      title: "ログインを直す",
+      status: "done",
+    } as const;
+
+    test("names the item that caused a bug with its number, title and state", () => {
+      const lines = show(detail({ kind: "bug", cause: LINK }), [], [], PLAIN);
+
+      expect(lines).toContain("  原因の項目  #16 「ログインを直す」 完了");
+    });
+
+    test("does not show a cause row for a bug that has no cause", () => {
+      const lines = show(detail({ kind: "bug", cause: null }), [], [], PLAIN);
+
+      expect(lines.some((line) => line.includes("原因の項目"))).toBe(false);
+    });
+
+    test("names the bug that was found in an item", () => {
+      const lines = show(detail({ defects: [LINK] }), [], [], PLAIN);
+
+      expect(lines).toContain(
+        "  見つかった不具合  #16 「ログインを直す」 完了",
+      );
+    });
+
+    test("lines up the bugs that were found in an item, oldest first, under one label", () => {
+      const lines = show(
+        detail({
+          defects: [
+            LINK,
+            { ...LINK, number: 17, title: "表示", status: "todo" },
+          ],
+        }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(
+        lines.filter((line) => line.includes("#16") || line.includes("#17")),
+      ).toEqual([
+        "  見つかった不具合  #16 「ログインを直す」 完了",
+        "                    #17 「表示」 待機中",
+      ]);
+    });
+
+    test("does not show a bugs row for an item that has none", () => {
+      const lines = show(detail({ defects: [] }), [], [], PLAIN);
+
+      expect(lines.some((line) => line.includes("見つかった不具合"))).toBe(
+        false,
+      );
+    });
+
+    test("cuts a long title to one line", () => {
+      const lines = show(
+        detail({ kind: "bug", cause: { ...LINK, title: "あ".repeat(60) } }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.find((line) => line.includes("原因の項目"))).toBe(
+        `  原因の項目  #16 「${"あ".repeat(19)}…」 完了`,
+      );
+    });
+
+    test("shows a title with control characters on one line", () => {
+      const lines = show(
+        detail({ kind: "bug", cause: { ...LINK, title: "a\u001b[2Jb" } }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.find((line) => line.includes("原因の項目"))).not.toContain(
+        "\u001b",
+      );
     });
   });
 

@@ -17,6 +17,8 @@ type AddWorkItemInput = {
   readonly productId: string | null;
   /** 選んだリポジトリの正式な表記。null なら選んでいない。 */
   readonly repository: string | null;
+  /** 原因の項目の ID。省くか null なら、結ばない。種別が不具合のときだけ結べる。 */
+  readonly causedBy?: string | null | undefined;
 };
 
 /**
@@ -40,7 +42,7 @@ export type AddWorkItem = (
  * 返す関数は、値の形（文字列か、配列か）を呼び出し側が検査済みであるとする。
  * ここで検査するのは、値が決まりに合うかどうかだけである。
  *
- * @param deps 保存先、プロダクトの保存先、時刻と ID の ports。プロダクトの保存先は、送られたプロダクトが生きているかと、リポジトリがそのプロダクトにあるかを確かめるのに使う。
+ * @param deps 保存先、プロダクトの保存先、時刻と ID の ports。プロダクトの保存先は、送られたプロダクトが生きているかと、リポジトリがそのプロダクトにあるかを確かめるのに使う。保存先は、原因の項目を引くのにも使う。
  * @returns 値が決まりに合えば、入口と状態を付けて保存し、ID を返す。合わなければ理由をすべて返す関数。
  */
 export function createAddWorkItem(deps: {

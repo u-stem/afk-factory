@@ -39,6 +39,7 @@ function merged(
     revertSearchable: true,
     postMergeCi: null,
     reverted: false,
+    hasLaterDefect: false,
   };
 }
 
@@ -480,6 +481,34 @@ describe("computeMetrics after the merge", () => {
       { numerator: 0, denominator: 0 },
       { numerator: 0, denominator: 0 },
     ]);
+  });
+
+  test("counts the merges that a bug points at over all the merges", () => {
+    const metrics = computeMetrics({
+      ...EMPTY,
+      pullRequests: [{ ...merged(), hasLaterDefect: true }, merged(), merged()],
+    });
+
+    expect(metrics.laterDefects).toEqual({ numerator: 1, denominator: 3 });
+  });
+
+  test("leaves a closed pull request out of the later defect rate", () => {
+    const metrics = computeMetrics({
+      ...EMPTY,
+      pullRequests: [
+        { ...closed(), hasLaterDefect: true },
+        { ...merged(), hasLaterDefect: true },
+      ],
+    });
+
+    expect(metrics.laterDefects).toEqual({ numerator: 1, denominator: 1 });
+  });
+
+  test("has no later defect rate without merges", () => {
+    expect(computeMetrics(EMPTY).laterDefects).toEqual({
+      numerator: 0,
+      denominator: 0,
+    });
   });
 
   test("does not change the other rates", () => {

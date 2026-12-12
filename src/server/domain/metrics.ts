@@ -44,6 +44,8 @@ export type PullRequestOutcome = {
   readonly postMergeCi: PostMergeCi | null;
   /** マージを revert したコミットを見つけたか。 */
   readonly reverted: boolean;
+  /** この PR の作業項目を原因として結んだ不具合の項目があるか。削除した不具合の項目も数える。完全に消えた項目は、結びも消えるので数えない。 */
+  readonly hasLaterDefect: boolean;
 };
 
 /** 作業項目の状態の履歴の1行。`id` は足した順の通し番号で、`at` は UTC のミリ秒。 */
@@ -88,6 +90,8 @@ export type Metrics = {
   readonly revertedMerges: Ratio;
   /** マージの後の CI の結果が決まったマージ(`passed` か `failed`)の中で、失敗したものの割合。CI がないもの(`none`)と、まだ決まっていないものは入れない。 */
   readonly postMergeCiFailures: Ratio;
+  /** マージした PR のうち、その作業項目を原因の項目として結んだ不具合の項目があるものの割合。結んだ人とエージェントが足した分だけで、結んでいない不具合は数えない。 */
+  readonly laterDefects: Ratio;
   /** 数えたマージの、人のコミットの合計。 */
   readonly humanCommitTotal: number;
   /** 終わった PR の、人の修正依頼の合計。実行を始めたものだけを数える。 */
@@ -193,6 +197,7 @@ export function inReviewMs(
  * マージ後に revert された割合(`revertedMerges`)は、revert を探せるマージ(`revertSearchable`)を分母にし、revert を見つけたマージを分子にする。
  * マージ後の CI が失敗した割合(`postMergeCiFailures`)は、CI の結果が `passed` か `failed` のマージを分母にし、`failed` を分子にする。
  * どちらも、見張りが結果を書くまでは、最近の期間の数字が変わりうる。
+ * 後から不具合が見つかった割合(`laterDefects`)は、マージした PR を分母にし、不具合の項目が結んである作業項目のマージを分子にする。不具合の項目を結ぶたびに、期間の数字が変わる。
  * 止まった割合は、期間の中に始めた実行のうち、失敗したものと、ファクトリーが一時停止にしたことがあるものの割合である。
  * マージ1件あたりの費用と時間は、マージされた作業項目のすべての実行の合計を、マージの数で割る。
  *
@@ -233,6 +238,10 @@ export function computeMetrics(input: MetricsInput): Metrics {
       denominator: merged.filter(
         (pr) => pr.postMergeCi === "passed" || pr.postMergeCi === "failed",
       ).length,
+    },
+    laterDefects: {
+      numerator: merged.filter((pr) => pr.hasLaterDefect).length,
+      denominator: merged.length,
     },
     humanCommitTotal: sum(counts),
     humanChangeRequestTotal: sum(

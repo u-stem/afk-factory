@@ -101,6 +101,7 @@ describe("validateWorkItemInput", () => {
         description: "",
         productId: null,
         repository: null,
+        causedBy: null,
       },
     });
   });
@@ -298,6 +299,7 @@ describe("createWorkItem", () => {
     description: "",
     productId: null,
     repository: null,
+    causedBy: null,
   } as const;
 
   const supply = {
@@ -319,6 +321,7 @@ describe("createWorkItem", () => {
       repository: null,
       source: "ui",
       status: "todo",
+      causedBy: null,
       createdAt: CREATED_AT,
       updatedAt: CREATED_AT,
     });
@@ -366,6 +369,7 @@ describe("createWorkItem", () => {
         description: "",
         productId: ALIVE_PRODUCT,
         repository: null,
+        causedBy: null,
       },
       supply,
       UI_TODO,
@@ -933,6 +937,98 @@ describe("the title and the description of an item that waits for input", () => 
   );
 });
 
+describe("the values of a proposal of the factory", () => {
+  const proposal = {
+    ...workItem(),
+    source: "improvement" as const,
+    kind: "chore" as const,
+    status: "on_hold" as const,
+  };
+
+  test.each<[string, Changes, string]>([
+    ["a new title", { title: "Other" }, "title"],
+    ["a new description", { description: "Other" }, "description"],
+    ["a new kind", { kind: "feature" }, "kind"],
+    ["a new product", { productId: null }, "productId"],
+    ["a new repository", { repository: null }, "repository"],
+    ["a cause", { causedBy: null }, "causedBy"],
+  ])("rejects %s from the MCP entry", (_case, changes, field) => {
+    expect(
+      validateWorkItemChanges(
+        changes,
+        { ...proposal, entry: "mcp" },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: false, errors: [{ field, code: "locked" }] });
+  });
+
+  test("rejects every value that is sent from the MCP entry", () => {
+    const result = validateWorkItemChanges(
+      { title: "Other", description: "Other" },
+      { ...proposal, entry: "mcp" },
+      repositoriesOf,
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [
+        { field: "title", code: "locked" },
+        { field: "description", code: "locked" },
+      ],
+    });
+  });
+
+  test.each(["todo", "running", "in_review", "failed", "done"] as const)(
+    "rejects a new title from the MCP entry while the proposal is %s",
+    (status) => {
+      expect(
+        validateWorkItemChanges(
+          { title: "Other" },
+          { ...proposal, status, entry: "mcp" },
+          repositoriesOf,
+        ),
+      ).toEqual({ ok: false, errors: [{ field: "title", code: "locked" }] });
+    },
+  );
+
+  test("accepts a change that sends nothing from the MCP entry", () => {
+    expect(
+      validateWorkItemChanges(
+        {},
+        { ...proposal, entry: "mcp" },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: true, value: {} });
+  });
+
+  test.each<["human" | undefined]>([["human"], [undefined]])(
+    "accepts a new title and description from the screen and the CLI (%p)",
+    (entry) => {
+      const changes = { title: "Other", description: "Other" };
+
+      expect(
+        validateWorkItemChanges(
+          changes,
+          { ...proposal, ...(entry === undefined ? {} : { entry }) },
+          repositoriesOf,
+        ),
+      ).toEqual({ ok: true, value: changes });
+    },
+  );
+
+  test("accepts a new title from the MCP entry for an item of another source", () => {
+    const changes = { title: "Other" };
+
+    expect(
+      validateWorkItemChanges(
+        changes,
+        { ...proposal, source: "mcp", entry: "mcp" },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: true, value: changes });
+  });
+});
+
 describe("the title and the description of an investigation with a result", () => {
   const reported = {
     ...workItem(),
@@ -1238,6 +1334,7 @@ describe("applyWorkItemChanges", () => {
         description: "Body",
         productId: null,
         repository: null,
+        causedBy: null,
       },
     ],
     [
@@ -1249,6 +1346,7 @@ describe("applyWorkItemChanges", () => {
         description: "Body",
         productId: null,
         repository: null,
+        causedBy: null,
       },
     ],
     [
@@ -1260,6 +1358,7 @@ describe("applyWorkItemChanges", () => {
         description: "New",
         productId: null,
         repository: null,
+        causedBy: null,
       },
     ],
   ] as const)(
@@ -1353,6 +1452,309 @@ describe("applyWorkItemChanges", () => {
   test("writes nothing when the same repository is sent", () => {
     expect(
       applyWorkItemChanges(itemWithRepository(), { repository: WEB }),
+    ).toBeUndefined();
+  });
+});
+
+// 原因にできる項目。生きている項目だけを引ける。
+const CAUSE_ID = "0192ce07-0000-7000-8000-00000000c001";
+const REVIEW_ID = "0192ce07-0000-7000-8000-00000000c002";
+const GONE_ID = "0192ce07-0000-7000-8000-00000000c003";
+const SETUP_ID = "0192ce07-0000-7000-8000-00000000c004";
+const OTHER_CAUSE_ID = "0192ce07-0000-7000-8000-00000000c005";
+
+const CAUSES: ReadonlyMap<string, WorkItem["kind"]> = new Map([
+  [CAUSE_ID, "feature"],
+  [OTHER_CAUSE_ID, "bug"],
+  [REVIEW_ID, "review"],
+  [SETUP_ID, "setup"],
+]);
+const findCause = (id: string) => {
+  const kind = CAUSES.get(id);
+  return kind === undefined ? undefined : { kind };
+};
+
+const CAUSED_BY_INVALID: readonly FieldError[] = [
+  { field: "causedBy", code: "invalid_value" },
+];
+
+describe("the cause of a bug when it is added", () => {
+  const bug = (causedBy: string | null) => input({ kind: "bug", causedBy });
+
+  test("keeps the cause of a bug", () => {
+    const result = validateWorkItemInput(
+      bug(CAUSE_ID),
+      repositoriesOf,
+      ADDABLE_KINDS,
+      findCause,
+    );
+
+    expect(result.ok && result.value.causedBy).toBe(CAUSE_ID);
+  });
+
+  test("accepts a bug as the cause", () => {
+    const result = validateWorkItemInput(
+      bug(OTHER_CAUSE_ID),
+      repositoriesOf,
+      ADDABLE_KINDS,
+      findCause,
+    );
+
+    expect(result.ok).toBe(true);
+  });
+
+  test("has no cause when it is left out", () => {
+    const result = validateWorkItemInput(
+      input({ kind: "bug" }),
+      repositoriesOf,
+    );
+
+    expect(result.ok && result.value.causedBy).toBeNull();
+  });
+
+  test.each<[string, string]>([
+    ["a review item", REVIEW_ID],
+    ["a setup item", SETUP_ID],
+    ["an item that is deleted or does not exist", GONE_ID],
+  ])("rejects %s as the cause", (_case, causeId) => {
+    const result = validateWorkItemInput(
+      bug(causeId),
+      repositoriesOf,
+      ADDABLE_KINDS,
+      findCause,
+    );
+
+    expect(result).toEqual({ ok: false, errors: CAUSED_BY_INVALID });
+  });
+
+  test("rejects a cause when no lookup is given", () => {
+    const result = validateWorkItemInput(bug(CAUSE_ID), repositoriesOf);
+
+    expect(result).toEqual({ ok: false, errors: CAUSED_BY_INVALID });
+  });
+
+  test.each<[string, WorkItem["kind"]]>([
+    ["a feature", "feature"],
+    ["a chore", "chore"],
+    ["an investigation", "investigation"],
+  ])("rejects a cause on %s", (_case, kind) => {
+    const result = validateWorkItemInput(
+      input({ kind, causedBy: CAUSE_ID }),
+      repositoriesOf,
+      ADDABLE_KINDS,
+      findCause,
+    );
+
+    expect(result).toEqual({ ok: false, errors: CAUSED_BY_INVALID });
+  });
+});
+
+describe("the cause of a bug when it is changed", () => {
+  const bugWithCause = (causedBy: string | null) => ({
+    ...workItem(),
+    kind: "bug" as const,
+    causedBy,
+  });
+
+  test("accepts a new cause", () => {
+    const result = validateWorkItemChanges(
+      { causedBy: CAUSE_ID },
+      bugWithCause(null),
+      repositoriesOf,
+      findCause,
+    );
+
+    expect(result).toEqual({ ok: true, value: { causedBy: CAUSE_ID } });
+  });
+
+  test("accepts removing the cause", () => {
+    const result = validateWorkItemChanges(
+      { causedBy: null },
+      bugWithCause(CAUSE_ID),
+      repositoriesOf,
+      findCause,
+    );
+
+    expect(result).toEqual({ ok: true, value: { causedBy: null } });
+  });
+
+  test("rejects every cause when no lookup is given", () => {
+    const result = validateWorkItemChanges(
+      { causedBy: CAUSE_ID },
+      bugWithCause(null),
+      repositoriesOf,
+    );
+
+    expect(result).toEqual({ ok: false, errors: CAUSED_BY_INVALID });
+  });
+
+  test("rejects the item itself as its cause", () => {
+    const result = validateWorkItemChanges(
+      { causedBy: ITEM_ID },
+      bugWithCause(null),
+      repositoriesOf,
+      () => ({ kind: "bug" }),
+    );
+
+    expect(result).toEqual({ ok: false, errors: CAUSED_BY_INVALID });
+  });
+
+  test("rejects a cause that cannot be found", () => {
+    const result = validateWorkItemChanges(
+      { causedBy: GONE_ID },
+      bugWithCause(null),
+      repositoriesOf,
+      findCause,
+    );
+
+    expect(result).toEqual({ ok: false, errors: CAUSED_BY_INVALID });
+  });
+
+  test("rejects a cause on an item that is not a bug", () => {
+    const result = validateWorkItemChanges(
+      { causedBy: CAUSE_ID },
+      workItem(),
+      repositoriesOf,
+      findCause,
+    );
+
+    expect(result).toEqual({ ok: false, errors: CAUSED_BY_INVALID });
+  });
+
+  test("locks the change of the kind away from a bug that keeps a visible cause", () => {
+    const result = validateWorkItemChanges(
+      { kind: "feature" },
+      bugWithCause(CAUSE_ID),
+      repositoriesOf,
+      findCause,
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [{ field: "causedBy", code: "locked" }],
+    });
+  });
+
+  test("removes the cause that cannot be seen when the kind leaves a bug", () => {
+    const result = validateWorkItemChanges(
+      { kind: "feature" },
+      bugWithCause(GONE_ID),
+      repositoriesOf,
+      findCause,
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      value: { kind: "feature", causedBy: null },
+    });
+  });
+
+  test("keeps a cause that cannot be seen when the kind stays a bug", () => {
+    const result = validateWorkItemChanges(
+      { title: "New" },
+      bugWithCause(GONE_ID),
+      repositoriesOf,
+      findCause,
+    );
+
+    expect(result).toEqual({ ok: true, value: { title: "New" } });
+  });
+
+  test("rejects a cause sent with a kind that is not a bug even when the stored one is hidden", () => {
+    const result = validateWorkItemChanges(
+      { kind: "feature", causedBy: CAUSE_ID },
+      bugWithCause(GONE_ID),
+      repositoriesOf,
+      findCause,
+    );
+
+    expect(result).toEqual({ ok: false, errors: CAUSED_BY_INVALID });
+  });
+
+  test("accepts the change of the kind away from a bug when the cause is removed", () => {
+    const result = validateWorkItemChanges(
+      { kind: "feature", causedBy: null },
+      bugWithCause(CAUSE_ID),
+      repositoriesOf,
+      findCause,
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      value: { kind: "feature", causedBy: null },
+    });
+  });
+
+  test("does not look up the cause again when another field changes", () => {
+    const result = validateWorkItemChanges(
+      { title: "New" },
+      bugWithCause(GONE_ID),
+      repositoriesOf,
+      findCause,
+    );
+
+    expect(result.ok).toBe(true);
+  });
+
+  test("does not look up the cause again when the same cause is sent", () => {
+    const result = validateWorkItemChanges(
+      { causedBy: GONE_ID },
+      bugWithCause(GONE_ID),
+      repositoriesOf,
+      findCause,
+    );
+
+    expect(result.ok).toBe(true);
+  });
+
+  test("accepts a cause in any status", () => {
+    const result = validateWorkItemChanges(
+      { causedBy: CAUSE_ID },
+      { ...bugWithCause(null), status: "in_review" },
+      repositoriesOf,
+      findCause,
+    );
+
+    expect(result.ok).toBe(true);
+  });
+});
+
+describe("applyWorkItemChanges for the cause", () => {
+  const bugWithCause = (causedBy: string | null): WorkItem => ({
+    ...workItem(),
+    kind: "bug",
+    causedBy,
+  });
+
+  test("writes the new cause", () => {
+    expect(
+      applyWorkItemChanges(bugWithCause(null), { causedBy: CAUSE_ID })
+        ?.causedBy,
+    ).toBe(CAUSE_ID);
+  });
+
+  test("writes null when the cause is removed", () => {
+    expect(
+      applyWorkItemChanges(bugWithCause(CAUSE_ID), { causedBy: null })
+        ?.causedBy,
+    ).toBeNull();
+  });
+
+  test("keeps the cause when another field changes", () => {
+    expect(
+      applyWorkItemChanges(bugWithCause(CAUSE_ID), { title: "New" })?.causedBy,
+    ).toBe(CAUSE_ID);
+  });
+
+  test("writes nothing when the same cause is sent", () => {
+    expect(
+      applyWorkItemChanges(bugWithCause(CAUSE_ID), { causedBy: CAUSE_ID }),
+    ).toBeUndefined();
+  });
+
+  test("treats an item without the field as an item without a cause", () => {
+    expect(
+      applyWorkItemChanges(workItem(), { causedBy: null }),
     ).toBeUndefined();
   });
 });

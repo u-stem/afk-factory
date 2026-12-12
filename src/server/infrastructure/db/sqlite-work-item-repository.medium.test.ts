@@ -17,6 +17,7 @@ import {
   githubComments,
   githubIssues,
   githubPosts,
+  improvementProposals,
   inputRequests,
   runs as runsTable,
   workItemStatusChanges,
@@ -55,6 +56,7 @@ function newItem(id: string): NewWorkItem {
     repository: null,
     source: "ui",
     status: "todo",
+    causedBy: null,
     createdAt: CREATED_AT,
     updatedAt: UPDATED_AT,
   };
@@ -352,6 +354,7 @@ describe("createSqliteWorkItemRepository", () => {
       description: "New body",
       productId: null,
       repository: null,
+      causedBy: null,
       updatedAt: changedAt,
     });
 
@@ -369,6 +372,110 @@ describe("createSqliteWorkItemRepository", () => {
     });
   });
 
+  test("keeps the cause of an item", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("cause"));
+
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "cause" });
+
+    expect(repository.findById("bug")?.causedBy).toBe("cause");
+  });
+
+  test("has no cause for an item added without one", () => {
+    const repository = createSqliteWorkItemRepository(db);
+
+    repository.add(newItem("item-a"));
+
+    expect(repository.findById("item-a")?.causedBy).toBeNull();
+  });
+
+  test("changes the cause on update", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("cause"));
+    repository.add({ ...newItem("bug"), kind: "bug" });
+
+    repository.update("bug", {
+      title: "Title",
+      kind: "bug",
+      description: "",
+      productId: null,
+      repository: null,
+      causedBy: "cause",
+      updatedAt: UPDATED_AT,
+    });
+
+    expect(repository.findById("bug")?.causedBy).toBe("cause");
+  });
+
+  test("removes the cause on update", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("cause"));
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "cause" });
+
+    repository.update("bug", {
+      title: "Title",
+      kind: "bug",
+      description: "",
+      productId: null,
+      repository: null,
+      causedBy: null,
+      updatedAt: UPDATED_AT,
+    });
+
+    expect(repository.findById("bug")?.causedBy).toBeNull();
+  });
+
+  test("lists the bugs that point at an item, oldest number first", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("cause"));
+    repository.add({ ...newItem("bug-b"), kind: "bug", causedBy: "cause" });
+    repository.add({ ...newItem("bug-a"), kind: "bug", causedBy: "cause" });
+
+    expect(repository.listDefects("cause").map((link) => link.id)).toEqual([
+      "bug-b",
+      "bug-a",
+    ]);
+  });
+
+  test("lists the number, the title and the status of a bug that points at an item", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("cause"));
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "cause" });
+
+    expect(repository.listDefects("cause")).toEqual([
+      { id: "bug", number: 2, title: "Title of bug", status: "todo" },
+    ]);
+  });
+
+  test("leaves out a bug that was deleted", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("cause"));
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "cause" });
+    repository.markDeleted("bug", DELETED_AT);
+
+    expect(repository.listDefects("cause")).toEqual([]);
+  });
+
+  test("leaves out the bugs of another cause", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("cause"));
+    repository.add(newItem("other"));
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "other" });
+
+    expect(repository.listDefects("cause")).toEqual([]);
+  });
+
+  test("fails with the id of a bug whose status is not valid", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("cause"));
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "cause" });
+    db.run(sql`UPDATE work_items SET status = 'unknown' WHERE id = 'bug'`);
+
+    expect(() => repository.listDefects("cause")).toThrow(
+      "Invalid work item row bug: status invalid_value",
+    );
+  });
+
   test("keeps the position, status, and creation time on update", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));
@@ -380,6 +487,7 @@ describe("createSqliteWorkItemRepository", () => {
       description: "New body",
       productId: null,
       repository: null,
+      causedBy: null,
       updatedAt: new Date("2026-12-02T08:00:00.789Z"),
     });
 
@@ -455,6 +563,7 @@ describe("createSqliteWorkItemRepository", () => {
       description: "New body",
       productId: null,
       repository: null,
+      causedBy: null,
       updatedAt: DELETED_AT,
     });
 
@@ -611,6 +720,7 @@ describe("createSqliteWorkItemRepository", () => {
       description: "Line 1\nLine 2",
       productId: "p",
       repository: null,
+      causedBy: null,
       updatedAt: UPDATED_AT,
     });
 
@@ -635,6 +745,7 @@ describe("createSqliteWorkItemRepository", () => {
       description: "Line 1\nLine 2",
       productId: null,
       repository: "acme/api",
+      causedBy: null,
       updatedAt: UPDATED_AT,
     });
 
@@ -955,6 +1066,69 @@ describe("number", () => {
     ]);
   });
 
+  // 改善の提案の元の失敗は作業項目を指すので、作業項目より先に消さないと、外部キーが作業項目の削除を止める。
+  test("purges the improvement proposals of the purged items and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      db.insert(improvementProposals)
+        .values({
+          workItemId: id,
+          repository: "acme/web",
+          failureKind: "checks_failed",
+          failedCheck: "lint",
+          createdAt: CREATED_AT,
+        })
+        .run();
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(
+      db.values(sql`SELECT work_item_id FROM improvement_proposals`),
+    ).toEqual([["alive"]]);
+  });
+
+  // 原因の項目を指す不具合の項目が残っていると、外部キーが原因の項目の削除を止める。指す先を外し、不具合の項目は残す。
+  test("clears the cause of a surviving item when the cause is purged", () => {
+    const repository = deletedAroundThreshold();
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "before" });
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(repository.findById("bug")?.causedBy).toBeNull();
+  });
+
+  test("keeps the update time of a surviving item when its cause is purged", () => {
+    const repository = deletedAroundThreshold();
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "before" });
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(repository.findById("bug")?.updatedAt).toEqual(UPDATED_AT);
+  });
+
+  test("keeps the cause of an item whose cause is not purged", () => {
+    const repository = deletedAroundThreshold();
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "alive" });
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(repository.findById("bug")?.causedBy).toBe("alive");
+  });
+
+  test("purges items that point at each other's causes in one pass", () => {
+    const repository = deletedAroundThreshold();
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "before" });
+    repository.markDeleted("bug", THRESHOLD);
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT id FROM work_items ORDER BY id`)).toEqual([
+      ["after"],
+      ["alive"],
+    ]);
+  });
+
   // Issue の記録は、作業項目を指すので、指す先を外さないと、外部キーが作業項目の削除を止める。行は、その Issue を二度と足さないために残す。
   test("keeps the Issue records of the purged items and clears what they point to", () => {
     const repository = deletedAroundThreshold();
@@ -1040,6 +1214,24 @@ describe("number", () => {
         sql`SELECT entry_id, review_run_id, title FROM review_finding_handoffs`,
       ),
     ).toEqual([["entry-of-alive", null, "Title"]]);
+  });
+
+  test("keeps the decision to review again after a fix and empties the purged fix run", () => {
+    const repository = deletedAroundThreshold();
+    addChangeRequestFor("before");
+    addChangeRequestFor("alive");
+    addDecisionFor("run-origin-of-alive");
+    db.run(
+      sql`UPDATE review_handoffs SET fix_rereview_outcome = 'started', fix_rereview_run_id = 'run-origin-of-before', fix_rereview_decided_at = 0 WHERE run_id = 'run-origin-of-alive'`,
+    );
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(
+      db.values(
+        sql`SELECT run_id, fix_rereview_outcome, fix_rereview_run_id FROM review_handoffs`,
+      ),
+    ).toEqual([["run-origin-of-alive", "started", null]]);
   });
 
   // 投稿の記録は、依頼と依頼の中身を指すので、それらより先に消さないと、外部キーが削除を止める。

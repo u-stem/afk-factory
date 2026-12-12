@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 
 import { isAbortedRun } from "@/server/application/aborted-runs";
 import type { RepeatedFailureSource } from "@/server/application/ports/repeated-failure-source";
@@ -23,7 +23,7 @@ export function createSqliteRepeatedFailureSource(
   db: AppDatabase,
 ): RepeatedFailureSource {
   return {
-    read(period) {
+    read(period, filter = {}) {
       return db
         .select({
           id: runs.id,
@@ -43,6 +43,10 @@ export function createSqliteRepeatedFailureSource(
             eq(runs.result, "failed"),
             within(runs.startedAt, period),
             IMPLEMENTATION_ONLY,
+            // 作業項目を作った入口で除くときは、その項目の実行を、数えない。
+            filter.excludeSource === undefined
+              ? undefined
+              : ne(workItems.source, filter.excludeSource),
           ),
         )
         .orderBy(asc(runs.startedAt), asc(runs.id))

@@ -174,6 +174,49 @@ async function chooseKind(view: Bun.WebView, label: string): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
+// 候補の一覧にない項目(終わった新しい 300 件より古い項目)を、原因に選んだ状態の下書き。キーは `CLEAR_DRAFTS` が消す。
+// 見本には、300 件を超える終わった項目がないので、下書きで、一覧にない項目を選んだ形を作る。
+const OLD_CAUSE_NUMBER = 3;
+const OLD_CAUSE_DRAFT = JSON.stringify({
+  // 原因だけを選んだ入力は、何も書いていない入力として扱われ、下書きから戻らない。タイトルを添える。
+  title: "古い注文の画面で、合計の桁区切りがない",
+  kind: "bug",
+  description: "",
+  causedBy: {
+    id: "00000000-0000-7000-8000-000000000003",
+    number: OLD_CAUSE_NUMBER,
+    title: "古い注文の画面で、合計が桁区切りにならない",
+  },
+});
+
+// 「原因の項目」の欄の引き金を押して、候補の一覧を開く。候補の行が出て、動きが終わるまで待つ。
+// 引き金の文字は、選んでいないときは「なし」。選んでいるときは、選んだ項目の番号で探す。
+async function openCausePicker(
+  view: Bun.WebView,
+  triggerText = "なし",
+): Promise<void> {
+  await clickWithText(view, '[role="dialog"] [role="combobox"]', triggerText);
+  // 候補は、開くたびに API から読む。行が出るまで待つ。時間内に出なければ、一覧が読めていない。
+  const loaded = await view.evaluate(`Promise.race([
+    new Promise((resolve) => setTimeout(() => resolve(false), 10000)),
+    new Promise((resolve) => {
+      const check = () =>
+        document.querySelectorAll("[cmdk-item]").length > 1
+          ? resolve(true)
+          : setTimeout(check, 100);
+      check();
+    }),
+  ])`);
+  if (loaded !== true) throw new Error("The cause candidates did not load");
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
+// 一覧の、完了した項目の行(カートの合計の不具合)を選ぶ。一覧が閉じ、引き金の文字が替わるまで待つ。
+async function chooseCause(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, "[cmdk-item]", "カートの合計が");
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
 // 修正依頼のダイアログを開く。上の帯の「修正依頼・質問」を押す。
 async function openRequestDialog(view: Bun.WebView): Promise<void> {
   await clickWithText(view, "button", "修正依頼・質問");
@@ -316,6 +359,32 @@ export async function performOpener(
     case "add-investigation":
       await openAddDialog(view, "acme/store-docs");
       await chooseKind(view, "調査");
+      return;
+    case "add-bug":
+      await openAddDialog(view, "acme/store-web");
+      await chooseKind(view, "不具合");
+      return;
+    case "add-bug-cause":
+      await openAddDialog(view, "acme/store-web");
+      await chooseKind(view, "不具合");
+      await openCausePicker(view);
+      return;
+    case "add-bug-cause-chosen":
+      await openAddDialog(view, "acme/store-web");
+      await chooseKind(view, "不具合");
+      await openCausePicker(view);
+      await chooseCause(view);
+      return;
+    case "add-bug-cause-outside":
+      await view.evaluate(
+        `(() => { localStorage.setItem("work-item-draft", ${JSON.stringify(OLD_CAUSE_DRAFT)}); return true; })()`,
+      );
+      await openAddDialog(view, "acme/store-web");
+      await openCausePicker(view, `#${OLD_CAUSE_NUMBER}`);
+      return;
+    case "edit-defect":
+      await clickWithText(view, "button", "編集");
+      await waitForDialog(view);
       return;
     case "add-readiness-missing":
       // 説明がなく、プロダクトも未定。ファクトリーが決める足りないものと、エージェントが挙げる足りない点が並ぶ。

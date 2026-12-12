@@ -1,0 +1,23 @@
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { ReleaseWorkItem } from "@/server/application/release-work-item";
+
+/**
+ * MCP の入口から、保留の作業項目を待機中に戻すユースケースを作る。
+ *
+ * 改善の提案(追加元が `improvement`)は、解かずに `not_releasable` を返す。
+ * 保留を解くことが、提案の承認である。ファクトリー自身の提案を、呼んだ Claude が承認しないため。
+ * 提案は、人が読んで決める。画面と CLI の入口は、この断りを受けず、解ける。
+ * 追加元を見てから解くまでの間に await を挟まない。保存先の `bun:sqlite` は同期で、間に追加元は変わらない。
+ *
+ * @param deps 保留を解くユースケースと、項目の保存先。
+ * @returns 解いたら成功を、提案か、保留でないなら `not_releasable` を、項目がないか消してあれば `not_found` を返す関数。
+ */
+export function createReleaseMcpWorkItem(deps: {
+  readonly release: ReleaseWorkItem;
+  readonly workItems: Pick<WorkItemRepository, "findById">;
+}): ReleaseWorkItem {
+  return (id) =>
+    deps.workItems.findById(id)?.source === "improvement"
+      ? { ok: false, reason: "not_releasable" }
+      : deps.release(id);
+}

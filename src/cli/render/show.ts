@@ -1,7 +1,13 @@
 import type { Product, Run, WorkItemDetail } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
 import type { Safe } from "@/cli/lib/safe";
-import { displayWidth, expandTabs, toOneLine, wrapText } from "@/cli/lib/text";
+import {
+  displayWidth,
+  expandTabs,
+  toOneLine,
+  truncate,
+  wrapText,
+} from "@/cli/lib/text";
 import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { formatDateTime } from "@/shared/date-format";
@@ -64,6 +70,9 @@ import {
 // 属性の見出し。画面の詳細の右の欄と同じ言葉と順である(`shared/work-item-labels`)。「画面」の行は、`afkctl show` だけにある。
 const LABELS = { ...ATTRIBUTE_LABELS, screen: "画面" } as const;
 
+// 原因の項目と、見つかった不具合の行に出すタイトルの幅。長いタイトルは、端末で折り返さないよう、省略記号で切る。
+const LINK_TITLE_WIDTH = 40;
+
 // 説明の左に引く線。説明の1行ごとに付けるので、説明の中の文字では、線の外に出て、次の節を偽れない。
 const BORDER = "│";
 
@@ -102,6 +111,11 @@ function repositoryText(
   return found !== undefined && found.repositories.length >= 2
     ? UNDECIDED_TEXT
     : undefined;
+}
+
+// 原因の項目と、見つかった不具合の、相手を指す文字。番号と、1行に収めたタイトルと、状態。
+function linkText(link: NonNullable<Detail["cause"]>): string {
+  return `#${link.number} 「${truncate(toOneLine(link.title), LINK_TITLE_WIDTH)}」 ${STATUS_LABELS[link.status]}`;
 }
 
 function attributes(
@@ -169,6 +183,11 @@ function attributes(
   if (detail.originItem !== null) {
     add(LABELS.originItem, `#${detail.originItem.number}`);
   }
+  // 不具合の項目が結んだ原因の項目と、この項目を原因として結んだ不具合の項目(古い順)。2つ目からは、見出しを空にして並べる。
+  if (detail.cause !== null) add(LABELS.cause, linkText(detail.cause));
+  detail.defects.forEach((defect, index) =>
+    add(index === 0 ? LABELS.defects : "", linkText(defect)),
+  );
   const at = (iso: string) =>
     formatDateTime(new Date(iso), env.now, env.timeZone);
   add(LABELS.createdAt, at(detail.createdAt));
@@ -492,13 +511,18 @@ function runReason(run: Safe<Run>, env: RenderEnv): string | undefined {
   return pauseText(run, env);
 }
 
-// 回の下に添える、指摘を元の項目の修正に渡したかの1行。ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけが持つ。
+// 回の下に添える、指摘を元の項目の修正に渡したかの1行。修正の後の再レビューの状態も、同じ行に続ける。ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけが持つ。
 function handoffNote(
   run: Safe<Run>,
   originItem: Detail["originItem"],
 ): string | undefined {
   if (originItem === null) return undefined;
-  return reviewHandoffLine(run.handoff, originItem) ?? undefined;
+  return (
+    reviewHandoffLine(run.handoff, originItem, {
+      fixRereview: run.fixRereview,
+      afterFix: run.reviewPost?.trigger === "fix",
+    }) ?? undefined
+  );
 }
 
 // 実行の結果の色。失敗は赤にする。止まりは赤にせず、入力待ちの節の見出しと同じ太字にする。人の答えを待つ質問なので、事故の色にしない。

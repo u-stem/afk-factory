@@ -234,10 +234,15 @@ export const ISSUE_STOP_ITEMS = {
  * 「ストア」の見本の作業項目。流し方(`flow.ts`)が、役ごとに決まった時に足して、状態を作る。
  *
  * - `review`、`merged`、`closed`: store-web で PR まで進める。後で、`merged` は完了に、`closed` は中止になる
+ * - `defect`: store-web の不具合の項目。完了した `merged` を原因の項目として結ぶ(流し方が、`merged` の ID を足して送る)。保留で足すので、着手しない。
+ *   原因の項目と見つかった不具合の、2つの行(詳細の右の欄)と、追加と編集のダイアログの「原因の項目」の欄を撮る。ほかの項目の番号を動かさないよう、最後に足す
  * - `failed`: store-api で、偽の claude が結果を出さずに終わり、`agent_error` で失敗する(検証の失敗は入力待ちになるので、この項目では使わない)
  * - `awaitingInput`: store-api で、検証が通らず、偽の claude の最後の文が問いになる。入力待ちで止まる。
  *   ほかの項目の番号を動かさないよう、最後に足す(`conflict` の次)
  * - `closingStop`: store-api で、`awaitingInput` と同じ止まり方をする。偽の claude が、コミットのメッセージに閉じる語を書き、カードに、閉じる Issue の参照が写る。
+ * - `checksRepeat`: store-api で、偽の claude の動きを決める題を持たない項目。検証が通らず、問いを書かずに入力待ちで止まる。
+ *   `awaitingInput` と `closingStop` と合わせて、検証 `test` が通らない失敗が、3つの項目で、3回続く。起動し直した直後の回が、改善の提案を足す元になる。
+ *   ほかの項目の番号を動かさないよう、最後に足す(`closingStop` の次)
  * - `unchangedStop`: store-api で、偽の claude が何もコミットせず、変更は要らないと結論する。手つかずのまま入力待ちで止まり、カードに「変更不要で完了にする」が出る。
  *   ほかの項目の番号を動かさないよう、最後に足す(レビューの項目の次)
  * - `noChangeDone`: `unchangedStop` と同じ止まり方をし、流し方(`flow.ts`)が、変更不要で完了にする。知らせの帯の完了の理由を撮る
@@ -273,6 +278,14 @@ export const STORE_WORK_ITEMS = {
     product: STORE_PRODUCT,
     repository: "acme/store-web",
     description: "送料を足した額を、合計として出す。",
+  },
+  defect: {
+    title: "送料が無料のはずの注文に、送料が足される",
+    kind: "bug",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description: "合計が、送料を足す前の額になる不具合を直した後に見つかった。",
+    hold: true,
   },
   closed: {
     title: "商品の画像の読み込みを遅らせて、最初の表示を軽くする",
@@ -421,6 +434,13 @@ export const STORE_WORK_ITEMS = {
     product: STORE_PRODUCT,
     repository: "acme/store-api",
     description: STOP_ITEMS.closingStop.description,
+  },
+  checksRepeat: {
+    title: "注文の API で、注文の履歴を新しい順に並べる",
+    kind: "feature",
+    product: STORE_PRODUCT,
+    repository: "acme/store-api",
+    description: "注文の日の新しい順に並べる。",
   },
   unchangedStop: {
     title: STOP_ITEMS.unchangedStop.title,

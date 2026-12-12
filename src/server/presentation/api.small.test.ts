@@ -177,6 +177,7 @@ const METRICS: Metrics = {
   mergedWithoutHumanCommits: { numerator: 0, denominator: 2 },
   revertedMerges: { numerator: 0, denominator: 1 },
   postMergeCiFailures: { numerator: 0, denominator: 1 },
+  laterDefects: { numerator: 0, denominator: 1 },
   humanCommitTotal: 1,
   humanChangeRequestTotal: 0,
   findingRevisionTotal: 0,
@@ -800,6 +801,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -840,6 +843,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -877,6 +882,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         issue: {
@@ -932,6 +939,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -989,6 +998,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         inputRequest: null,
@@ -1026,6 +1037,8 @@ describe("GET /api/work-items/:id", () => {
           rereviewPending: false,
         },
         originItem: null,
+        cause: null,
+        defects: [],
       },
     },
     {
@@ -1061,11 +1074,93 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         inputRequest: null,
         changeRequest: null,
         status: "in_review",
+        position: 4,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        ...overrides,
+      }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result.body).toMatchObject(expected);
+  });
+
+  test.each([
+    {
+      name: "the item that caused a bug",
+      overrides: {
+        kind: "bug" as const,
+        cause: {
+          id: "id-5",
+          number: 5,
+          title: "Search",
+          status: "done" as const,
+        },
+      },
+      expected: {
+        cause: { id: "id-5", number: 5, title: "Search", status: "done" },
+        defects: [],
+      },
+    },
+    {
+      name: "the bugs that were found in an item",
+      overrides: {
+        defects: [
+          { id: "id-7", number: 7, title: "Empty", status: "todo" as const },
+          { id: "id-8", number: 8, title: "Slow", status: "done" as const },
+        ],
+      },
+      expected: {
+        cause: null,
+        defects: [
+          { id: "id-7", number: 7, title: "Empty", status: "todo" },
+          { id: "id-8", number: 8, title: "Slow", status: "done" },
+        ],
+      },
+    },
+  ])("returns $name", async ({ overrides, expected }) => {
+    const useCases = fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        source: "ui",
+        number: 12,
+        title: "Add search",
+        kind: "feature",
+        description: "",
+        productId: null,
+        effectiveProductId: null,
+        repository: null,
+        effectiveRepository: null,
+        startBlocker: null,
+        configIssues: null,
+        extensionIssues: null,
+        canceledMidRun: false,
+        commentIntake: null,
+        commentIntakeResumesAtMs: null,
+        confirmRunId: null,
+        pullRequestConflicting: false,
+        issue: null,
+        pullRequest: null,
+        cancelReason: null,
+        rereviewPending: null,
+        relabelKept: false,
+        review: null,
+        originItem: null,
+        cause: null,
+        defects: [],
+        doneReason: null,
+        issueClose: null,
+        inputRequest: null,
+        changeRequest: null,
+        status: "done",
         position: 4,
         createdAt: CREATED_AT,
         updatedAt: UPDATED_AT,
@@ -1106,6 +1201,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         inputRequest: null,
@@ -1149,6 +1246,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -1197,6 +1296,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -1245,6 +1346,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         changeRequest: null,
@@ -1287,6 +1390,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -1331,6 +1436,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -1384,6 +1491,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -1443,6 +1552,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -4558,6 +4669,7 @@ describe("GET /api/work-items/:id/runs", () => {
             reviewPost: null,
             reviewPostState: null,
             handoff: null,
+            fixRereview: null,
             pauseReason: null,
             resumeRequested: false,
             pausedMs: 0,
@@ -4651,6 +4763,7 @@ describe("GET /api/work-items/:id/runs", () => {
           {
             reviewPostState: "posted_draft",
             handoff: null,
+            fixRereview: null,
             reviewPost: {
               enabled: true,
               readsCheck: "confined",
@@ -4771,6 +4884,7 @@ describe("GET /api/work-items/:id/runs", () => {
           {
             reviewPostState: null,
             handoff: null,
+            fixRereview: null,
             reviewPost: { enabled: false, readsCheck: "outside", post: null },
           },
         ],
@@ -6494,6 +6608,8 @@ describe("GET /api/work-items/:id with a change request", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -6585,6 +6701,8 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -6682,6 +6800,8 @@ describe("GET /api/work-items/:id with a finding of a review", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -6798,6 +6918,66 @@ describe("GET /api/work-items/:id/runs with the decision of a hand-off", () => {
     const result = await send(useCases, `/api/work-items/${ID}/runs`);
 
     expect(JSON.stringify(result.body)).not.toContain("decidedAt");
+  });
+});
+
+describe("GET /api/work-items/:id/runs with the re-review after a fix", () => {
+  async function fixRereviewOf(fixRereview: ListedRun["fixRereview"]) {
+    const useCases = fakeUseCases({
+      listRuns: () => [{ ...LISTED_RUN, fixRereview }],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    return result.body;
+  }
+
+  test("returns nothing for a run without a state", async () => {
+    expect(await fixRereviewOf(null)).toMatchObject({
+      items: [{ fixRereview: null }],
+    });
+  });
+
+  test("says that the re-review waits, with the pull request review on", async () => {
+    expect(
+      await fixRereviewOf({ kind: "pending", reviewOn: true, waiting: null }),
+    ).toMatchObject({
+      items: [
+        {
+          fixRereview: { outcome: "pending", reviewOff: false, waiting: null },
+        },
+      ],
+    });
+  });
+
+  test("says why the re-review waits when the reason is known", async () => {
+    expect(
+      await fixRereviewOf({
+        kind: "pending",
+        reviewOn: true,
+        waiting: "state_unreadable",
+      }),
+    ).toMatchObject({
+      items: [
+        { fixRereview: { outcome: "pending", waiting: "state_unreadable" } },
+      ],
+    });
+  });
+
+  test("says that the re-review waits, with the pull request review off", async () => {
+    expect(
+      await fixRereviewOf({ kind: "pending", reviewOn: false, waiting: null }),
+    ).toMatchObject({
+      items: [{ fixRereview: { outcome: "pending", reviewOff: true } }],
+    });
+  });
+
+  test("returns what was decided", async () => {
+    expect(
+      await fixRereviewOf({ kind: "decided", outcome: "head_moved" }),
+    ).toMatchObject({
+      items: [{ fixRereview: { outcome: "head_moved", reviewOff: false } }],
+    });
   });
 });
 

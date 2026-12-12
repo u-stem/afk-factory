@@ -6,6 +6,7 @@ import type {
   PullRequestReviewRecord,
   PullRequestReviewStore,
 } from "@/server/application/ports/pull-request-review-store";
+import { fixConsentedHead } from "@/server/domain/finding-fix-rereview";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import {
   type AppDatabase,
@@ -424,6 +425,32 @@ describe("record of a re-review", () => {
 
     expect(store.findByRunId("run-1")?.trigger).toBe("relabel");
   });
+
+  test("clears the waiting request of a re-review after a fix", () => {
+    waiting("fix");
+
+    store.record(review({ trigger: "fix" }));
+
+    expect(
+      db.values(sql`SELECT rereview_trigger FROM github_pull_requests`),
+    ).toEqual([[null]]);
+  });
+
+  test("keeps the trigger of a re-review after a fix", () => {
+    store.record(review({ trigger: "fix" }));
+
+    expect(store.findByRunId("run-1")?.trigger).toBe("fix");
+  });
+
+  test("does not tie a reply to the record of a re-review after a fix", () => {
+    addReply("reply-1");
+
+    store.record(review({ trigger: "fix" }));
+
+    expect(
+      db.values(sql`SELECT github_node_id FROM pull_request_review_replies`),
+    ).toEqual([]);
+  });
 });
 
 describe("findRereview", () => {
@@ -432,6 +459,7 @@ describe("findRereview", () => {
       trigger: "label",
       replies: [],
       previous: null,
+      fix: null,
     });
   });
 
@@ -567,7 +595,10 @@ describe("findRereview", () => {
 });
 
 // 実行 `run-2`(同じ項目の2回目)の再レビューを、失敗した実行 `run-1` の続きとして始める。
-function failedReview(trigger: "reply" | "relabel", createdAt = EARLIER) {
+function failedReview(
+  trigger: "reply" | "relabel" | "fix",
+  createdAt = EARLIER,
+) {
   store.record(review({ trigger, createdAt }));
 }
 
@@ -654,7 +685,7 @@ describe("findRereview and whether the previous review can be trusted", () => {
     runId: string,
     options: {
       readonly mode?: "executing" | "read_only";
-      readonly trigger?: "label" | "reply" | "relabel";
+      readonly trigger?: "label" | "reply" | "relabel" | "fix";
       readonly at: number;
     },
   ) {
@@ -741,5 +772,173 @@ describe("findRereview and whether the previous review can be trusted", () => {
     );
 
     expect(store.findRereview("run-3", "PR_1").previous?.trusted).toBe(true);
+  });
+});
+
+// 前のレビュー(run-1)の指摘を運んで push した、修正の実行と、再レビューを始めた判断を、直に書く。
+const PUSHED = "d".repeat(40);
+
+function addFix(
+  options: {
+    readonly outcome?: string | null;
+    readonly fixRunId?: string | null;
+    readonly conflictHeadSha?: string | null;
+    readonly baseSha?: string | null;
+    readonly findingRunId?: string | null;
+    readonly reviewMode?: string;
+  } = {},
+) {
+  // 前のレビュー。報告と、方式と、判断を持つ。
+  store.record(review({ createdAt: EARLIER, mode: "read_only" }));
+  db.run(
+    sql`UPDATE pull_request_reviews SET mode = ${options.reviewMode ?? "executing"} WHERE run_id = 'run-1'`,
+  );
+  db.run(
+    sql`UPDATE runs SET review_report = ${stringifyReviewReport(report("First"))} WHERE id = 'run-1'`,
+  );
+  db.run(
+    sql`INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number) VALUES ('origin', 't', 'feature', '', 1, 'in_review', 0, 0, 2)`,
+  );
+  createSqliteRunRepository(db).add({
+    id: "run-fix",
+    workItemId: "origin",
+    attempt: 1,
+    repository: "acme/blog",
+    branch: "feature/origin",
+    startedAt: NOW,
+    extensionRepository: null,
+    extensionSha: null,
+  });
+  db.run(
+    sql`UPDATE runs SET base_sha = ${options.baseSha === undefined ? HEAD : options.baseSha}, conflict_head_sha = ${options.conflictHeadSha ?? null}, pushed_sha = ${PUSHED} WHERE id = 'run-fix'`,
+  );
+  const fixRunId =
+    options.fixRunId === undefined ? "run-fix" : options.fixRunId;
+  db.run(
+    sql`INSERT INTO review_handoffs (run_id, outcome, finding_count, decided_at, fix_rereview_outcome, fix_rereview_run_id, fix_rereview_decided_at) VALUES ('run-1', 'handed_off', 1, 0, ${options.outcome === undefined ? "started" : options.outcome}, ${fixRunId}, 0)`,
+  );
+  db.run(
+    sql`INSERT INTO change_requests (id, work_item_id, origin_run_id, requested_at, run_id) VALUES ('request-1', 'origin', 'run-fix', 0, 'run-fix')`,
+  );
+  db.run(
+    sql`INSERT INTO change_request_entries (id, change_request_id, position, kind, body) VALUES ('entry-1', 'request-1', 0, 'review_finding', 'Body')`,
+  );
+  db.run(
+    sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, severity, title) VALUES ('entry-1', ${options.findingRunId === undefined ? "run-1" : options.findingRunId}, 0, ${HEAD}, 'major', 'One')`,
+  );
+  waiting("fix");
+}
+
+describe("findRereview of a re-review after a fix", () => {
+  test("reads what the fix run carried, where it started and what it pushed", () => {
+    addFix();
+
+    expect(store.findRereview("run-2", "PR_1").fix).toEqual({
+      findings: [{ reviewMode: "executing", reviewedHeadSha: HEAD }],
+      preparedHeadSha: HEAD,
+      pushedSha: PUSHED,
+    });
+  });
+
+  test("takes the head before the merge of a fix run that resolved a conflict", () => {
+    addFix({ baseSha: "e".repeat(40), conflictHeadSha: "f".repeat(40) });
+
+    expect(store.findRereview("run-2", "PR_1").fix?.preparedHeadSha).toBe(
+      "f".repeat(40),
+    );
+  });
+
+  // 決めたこと: 既定のブランチをマージして衝突を解消した修正の実行が push したマージのコミットにも、同意を延ばす。
+  // 修正の実行が、そのマージの木で `setup` と検証を流しており、コードを動かすレビューも、同じ `setup` を既定のブランチの設定で流すためである。
+  // 理由は docs/guide/safety.md の「直した後の再レビュー」にある。これが変わるときは、文書も変える。
+  test("extends the consent to the merge commit that a fix run pushed after it merged the base branch", () => {
+    const merge = "e".repeat(40);
+    addFix({ baseSha: merge, conflictHeadSha: HEAD });
+    db.run(sql`UPDATE runs SET pushed_sha = ${merge} WHERE id = 'run-fix'`);
+
+    const facts = store.findRereview("run-2", "PR_1").fix;
+
+    expect(
+      facts === null || facts === undefined ? null : fixConsentedHead(facts),
+    ).toBe(merge);
+  });
+
+  test("has no head for a fix run that did not record where it started", () => {
+    addFix({ baseSha: null });
+
+    expect(store.findRereview("run-2", "PR_1").fix?.preparedHeadSha).toBeNull();
+  });
+
+  test("says the method of the review is unknown when the review run is gone", () => {
+    addFix({ findingRunId: null });
+
+    expect(store.findRereview("run-2", "PR_1").fix?.findings).toEqual([
+      { reviewMode: null, reviewedHeadSha: HEAD },
+    ]);
+  });
+
+  test("says the method of the review is unknown when its value is not a method", () => {
+    addFix({ reviewMode: "odd" });
+
+    expect(store.findRereview("run-2", "PR_1").fix?.findings).toEqual([
+      { reviewMode: null, reviewedHeadSha: HEAD },
+    ]);
+  });
+
+  test("reads the method that the review had", () => {
+    addFix({ reviewMode: "read_only" });
+
+    expect(
+      store
+        .findRereview("run-2", "PR_1")
+        .fix?.findings.map((f) => f.reviewMode),
+    ).toEqual(["read_only"]);
+  });
+
+  test("reads nothing for a re-review that a label started", () => {
+    addFix();
+    waiting("relabel");
+
+    expect(store.findRereview("run-2", "PR_1").fix).toBeNull();
+  });
+
+  test("reads nothing when the earlier review did not start a re-review after a fix", () => {
+    addFix({ outcome: "head_moved" });
+
+    expect(store.findRereview("run-2", "PR_1").fix).toBeNull();
+  });
+
+  test("reads nothing when the decision does not name the fix run any more", () => {
+    addFix({ fixRunId: null });
+
+    expect(store.findRereview("run-2", "PR_1").fix).toBeNull();
+  });
+
+  test("reads nothing when the fix run is gone", () => {
+    addFix();
+    db.run(sql`PRAGMA foreign_keys = OFF`);
+    db.run(sql`UPDATE review_handoffs SET fix_rereview_run_id = 'gone'`);
+
+    expect(store.findRereview("run-2", "PR_1").fix).toBeNull();
+  });
+
+  test("reads nothing when no earlier review has a report", () => {
+    waiting("fix");
+
+    expect(store.findRereview("run-1", "PR_1").fix).toBeNull();
+  });
+
+  test("reads the fix run again for a run that retries a failed re-review", () => {
+    addFix();
+    store.record(
+      review({
+        id: "review-2",
+        runId: "run-2",
+        trigger: "fix",
+        createdAt: NOW,
+      }),
+    );
+
+    expect(store.findRereview("run-3", "PR_1").fix?.pushedSha).toBe(PUSHED);
   });
 });

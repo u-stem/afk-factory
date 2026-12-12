@@ -41,6 +41,7 @@ import {
   githubIssues,
   githubPosts,
   githubPullRequests,
+  improvementProposals,
   inputRequests,
   products,
   pullRequestReviewComments,
@@ -98,6 +99,7 @@ const ITEM_COLUMNS = {
   position: workItems.position,
   source: workItems.source,
   status: workItems.status,
+  causedBy: workItems.causedByWorkItemId,
   createdAt: workItems.createdAt,
   updatedAt: workItems.updatedAt,
   effectiveProductId: products.id,
@@ -274,6 +276,7 @@ export function insertWorkItem(tx: Transaction, item: NewWorkItem): void {
       position: NEXT_POSITION,
       source: item.source,
       status: item.status,
+      causedByWorkItemId: item.causedBy,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
     })
@@ -356,6 +359,30 @@ export function createSqliteWorkItemRepository(
         .get()?.id;
     },
 
+    listDefects(causeId) {
+      return db
+        .select({
+          id: workItems.id,
+          number: workItems.number,
+          title: workItems.title,
+          status: workItems.status,
+        })
+        .from(workItems)
+        .where(and(eq(workItems.causedByWorkItemId, causeId), ALIVE))
+        .orderBy(asc(workItems.number))
+        .all()
+        .map((row) => {
+          const { status } = row;
+          // 状態は DB では検査しない文字列なので、読み戻すときに確かめる。
+          if (!isWorkItemStatus(status)) {
+            throw new Error(
+              `Invalid work item row ${row.id}: status invalid_value`,
+            );
+          }
+          return { ...row, status };
+        });
+    },
+
     update(id, values) {
       db.update(workItems)
         .set({
@@ -364,6 +391,7 @@ export function createSqliteWorkItemRepository(
           description: values.description,
           productId: values.productId,
           repository: values.repository,
+          causedByWorkItemId: values.causedBy,
           updatedAt: values.updatedAt,
         })
         .where(and(eq(workItems.id, id), ALIVE))
@@ -533,6 +561,11 @@ export function createSqliteWorkItemRepository(
           tx.delete(reviewHandoffs)
             .where(inArray(reviewHandoffs.runId, purgedRunIds))
             .run();
+          // ほかの項目のレビューの実行が持つ、修正の後の再レビューの判断は、消える修正の実行を指す列だけを NULL にする。判断は残す。
+          tx.update(reviewHandoffs)
+            .set({ fixRereviewRunId: null })
+            .where(inArray(reviewHandoffs.fixRereviewRunId, purgedRunIds))
+            .run();
           tx.update(reviewFindingHandoffs)
             .set({ reviewRunId: null })
             .where(inArray(reviewFindingHandoffs.reviewRunId, purgedRunIds))
@@ -550,6 +583,10 @@ export function createSqliteWorkItemRepository(
             )
             .run();
           tx.delete(runs).where(inArray(runs.workItemId, expiredIds)).run();
+          // 改善の提案の元になった失敗の行は、作業項目を指すので、作業項目より先に消す。
+          tx.delete(improvementProposals)
+            .where(inArray(improvementProposals.workItemId, expiredIds))
+            .run();
           // Issue と PR の記録は、作業項目を指す。行は消さず、指す先だけを外す。作業項目を消した後も、その Issue と PR を二度と足さないため。
           tx.update(githubIssues)
             .set({ workItemId: null })
@@ -558,6 +595,12 @@ export function createSqliteWorkItemRepository(
           tx.update(githubPullRequests)
             .set({ workItemId: null })
             .where(inArray(githubPullRequests.workItemId, expiredIds))
+            .run();
+          // 不具合の項目が結んだ原因の項目も、作業項目を指す。行は残し、指す先だけを外す。消える項目を原因にしていた不具合の項目が、消えた ID を指したままにならないため。
+          // 消える項目どうしで指していても、外してから消す。更新日時は変えない。掃除は、項目自身の値の変更ではないため。
+          tx.update(workItems)
+            .set({ causedByWorkItemId: null })
+            .where(inArray(workItems.causedByWorkItemId, expiredIds))
             .run();
           return tx
             .delete(workItems)

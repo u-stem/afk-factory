@@ -374,6 +374,21 @@ describe("rereviewFacts", () => {
     ]);
   });
 
+  test("says that the fix of the findings started the re-review, and the version before", () => {
+    expect(
+      rereviewFacts(view(null, { trigger: "fix", followsHeadSha: HEAD })),
+    ).toEqual([
+      "指摘を直す修正を受けて自動でもう一度レビューしました。",
+      "前のレビューの版は 0123456 です。",
+    ]);
+  });
+
+  test("says nothing about the replies for a re-review after a fix", () => {
+    expect(
+      rereviewFacts(view({}, { trigger: "fix", lineComments: 2 })),
+    ).toEqual(["指摘を直す修正を受けて自動でもう一度レビューしました。"]);
+  });
+
   test("leaves out the version before when there is none", () => {
     expect(
       rereviewFacts(view(null, { trigger: "relabel", followsHeadSha: null })),

@@ -12,6 +12,7 @@ import {
   githubIssues,
   githubPosts,
   githubPullRequests,
+  improvementProposals,
   inputRequests,
   products,
   pullRequestReviewComments,
@@ -37,12 +38,26 @@ describe("schema", () => {
     ).toEqual(["products"]);
   });
 
-  test("refers to the products from the work items", () => {
+  test("refers to the products and the work items from the work items", () => {
     const { foreignKeys } = getTableConfig(workItems);
 
     expect(
       foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
-    ).toEqual(["products"]);
+    ).toEqual(["products", "work_items"]);
+  });
+
+  test("indexes the column of the work items that refers to the work items", () => {
+    const { indexes } = getTableConfig(workItems);
+
+    expect(
+      indexes
+        .filter((index) => index.config.name === "work_items_caused_by_idx")
+        .map((index) =>
+          index.config.columns.map((column) =>
+            "name" in column ? column.name : undefined,
+          ),
+        ),
+    ).toEqual([["caused_by_work_item_id"]]);
   });
 
   test("refers to the work items and the runs from the runs", () => {
@@ -69,6 +84,14 @@ describe("schema", () => {
           ),
         ),
     ).toEqual([["origin_run_id"], ["continues_run_id"]]);
+  });
+
+  test("refers to the work items from the improvement proposals", () => {
+    const { foreignKeys } = getTableConfig(improvementProposals);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["work_items"]);
   });
 
   test("refers to the work items and the runs from the input requests", () => {
@@ -223,12 +246,12 @@ describe("schema", () => {
     ).toEqual(["change_request_entries", "runs"]);
   });
 
-  test("refers to the runs from the decisions of the hand-off", () => {
+  test("refers to the runs from the decisions of the hand-off and of the re-review after a fix", () => {
     const { foreignKeys } = getTableConfig(reviewHandoffs);
 
     expect(
       foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
-    ).toEqual(["runs"]);
+    ).toEqual(["runs", "runs"]);
   });
 
   test("does not make the finding of a review unique, so that a failed run can carry it over", () => {

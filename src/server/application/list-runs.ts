@@ -1,6 +1,11 @@
+import type { FixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
+import type {
+  FixRereviewState,
+  FixRereviewStore,
+} from "@/server/application/ports/fix-rereview-store";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { ReplyPostStore } from "@/server/application/ports/reply-post-store";
 import type {
@@ -20,6 +25,10 @@ import type {
   ChangeRequestEntry,
   NoCommitEnding,
 } from "@/server/domain/change-request";
+import type {
+  FixRereviewOutcome,
+  FixRereviewWaitReason,
+} from "@/server/domain/finding-fix-rereview";
 import type { ReplyPost } from "@/server/domain/github-reply";
 import { inputOutcome } from "@/server/domain/input-request";
 import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
@@ -36,7 +45,18 @@ import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
  * `reviewPost` は、レビューの実行の、GitHub への投稿の状態。レビューの実行でなければ null。`enabled` は、投稿が入っているか(「PR のレビュー」と「レビューの投稿」の両方が入っているか)。
  * `draftUnwatched` は、下書きとして書いてから、見張る長さ(`REVIEW_DRAFT_WATCH_MS`)を過ぎて、もう読み戻していないか。
  * `handoff` は、レビューの実行の、指摘を元の項目の修正に渡す判断。判断していない実行と、レビューの実行でない実行は null。
+ * `fixRereview` は、渡した指摘を直す修正の実行が push した後の、再レビューの状態。渡していない実行と、修正の実行がまだ push していない実行は null。
+ * 待っているとき(`pending`)は、「PR のレビュー」が入っているか(`reviewOn`)も持つ。切れている間は、再レビューを判断しないため。
+ * また、決めずに待っている理由(`waiting`)も持つ。ラベルを確かめられないか、承認と自動マージを読めないときの理由で、ほかの待ちは null。
  */
+type ListedFixRereview =
+  | {
+      readonly kind: "pending";
+      readonly reviewOn: boolean;
+      readonly waiting: FixRereviewWaitReason | null;
+    }
+  | { readonly kind: "decided"; readonly outcome: FixRereviewOutcome };
+
 export type ListedRun = Run & {
   readonly prClosed: boolean;
   readonly noCommitEnding: NoCommitEnding | null;
@@ -61,7 +81,20 @@ export type ListedRun = Run & {
       })
     | null;
   readonly handoff: HandoffRecord | null;
+  readonly fixRereview?: ListedFixRereview | null | undefined;
 };
+
+// 保存先の状態を、画面に出す形にする。待っているときは、「PR のレビュー」が入っているかと、待っている理由を添える。
+function listedFixRereview(
+  state: FixRereviewState | undefined,
+  reviewOn: boolean,
+  waiting: FixRereviewWaitReason | undefined,
+): ListedFixRereview | null {
+  if (state === undefined) return null;
+  return state.kind === "pending"
+    ? { kind: "pending", reviewOn, waiting: waiting ?? null }
+    : state;
+}
 
 export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
 
@@ -75,9 +108,10 @@ export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
  * 修正の実行の依頼には、GitHub への返信の投稿の記録(`posts`、`notice`)を添える。画面と `afkctl` が、返信の下に、1行の状態を出すため。
  * レビューの実行には、GitHub への投稿の状態と、読んだ場所の確かめ(`reviewPost`)を添える。画面と `afkctl` が、結果の下に、投稿の状態を出すため。
  * レビューの実行には、指摘を元の項目に渡したか(`handoff`)も添える。画面と `afkctl` が、結果の下に、1行で出すため。
+ * 渡した指摘を直す修正の実行が push した実行には、再レビューの状態(`fixRereview`)も添える。同じ行に続けて出すため。
  * 入力待ちの止まりは、止まった実行(`inputRequest`)と、続きの実行(`continuesInputRequest`)に添える。画面と `afkctl` が、止まった回の印と、続きの回が受けた補足を出すため。
  *
- * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、設定と、入力待ちの止まりの保存先と、作業項目の保存先と、時計。作業項目の保存先は、項目があるかを確かめるのに使う。
+ * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、指摘を渡す判断と、修正の後の再レビューの判断と、設定と、入力待ちの止まりの保存先と、作業項目の保存先と、時計。作業項目の保存先は、項目があるかを確かめるのに使う。
  * @returns 作業項目の実行を、新しい順に返す関数。作業項目がないか、削除してあれば `undefined` を返す。
  */
 export function createListRuns(deps: {
@@ -92,6 +126,8 @@ export function createListRuns(deps: {
   readonly posts: Pick<ReplyPostStore, "listByWorkItem">;
   readonly reviewPosts: Pick<ReviewPostStore, "listByWorkItem">;
   readonly handoffs: Pick<ReviewHandoffStore, "listByWorkItem">;
+  readonly fixRereviews: Pick<FixRereviewStore, "listByWorkItem">;
+  readonly fixRereviewWaits: Pick<FixRereviewWaits, "reasonOf">;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly inputRequests: Pick<InputRequestRepository, "listByWorkItem">;
   readonly workItems: Pick<WorkItemRepository, "findById">;
@@ -111,6 +147,7 @@ export function createListRuns(deps: {
     const recorded = deps.posts.listByWorkItem(workItemId);
     const reviewPosts = deps.reviewPosts.listByWorkItem(workItemId);
     const handoffs = deps.handoffs.listByWorkItem(workItemId);
+    const fixRereviews = deps.fixRereviews.listByWorkItem(workItemId);
     const { pullRequestReview, pullRequestReviewPosting } = deps.settings.get();
     const nowMs = deps.clock.now().getTime();
     // 1つの実行に、止まりは1つ、続きとして始まる止まりも1つまでである。
@@ -143,6 +180,11 @@ export function createListRuns(deps: {
                     REVIEW_DRAFT_WATCH_MS,
               },
         handoff: handoffs.get(run.id) ?? null,
+        fixRereview: listedFixRereview(
+          fixRereviews.get(run.id),
+          pullRequestReview,
+          deps.fixRereviewWaits.reasonOf(run.id),
+        ),
         noCommitEnding: endings.get(run.id) ?? null,
         inputRequest:
           stopped === undefined

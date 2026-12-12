@@ -89,6 +89,16 @@ describe("the shapes of the answers", () => {
 });
 
 describe("reviewOutputFor", () => {
+  test("gives a result with no finding for a re-review after a fix, whatever the title", () => {
+    expect(reviewOutputFor(REVIEW_ITEM_TITLES.findings, true).findings).toEqual(
+      [],
+    );
+  });
+
+  test("says in the summary that the earlier findings are fixed for a re-review after a fix", () => {
+    expect(reviewOutputFor(null, true).summary).toContain("どれも直っている");
+  });
+
   test("gives two findings on a line and one for the whole pull request for the pull request of the viewer", () => {
     expect(
       reviewOutputFor(REVIEW_ITEM_TITLES.findings).findings.map(

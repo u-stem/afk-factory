@@ -28,6 +28,7 @@ import {
   PR_TAKEN_CANCEL_TEXT,
   progressNoteOf,
   REPLY_KIND_LABELS,
+  REREVIEW_FIX_PENDING_TEXT,
   REREVIEW_KEPT_TEXT,
   REREVIEW_RELABEL_PENDING_TEXT,
   REREVIEW_REPLY_PENDING_TEXT,
@@ -1146,6 +1147,7 @@ describe("rereviewPendingText", () => {
   test.each([
     ["reply", "指摘への返信を受けてもう一度レビューします。"],
     ["relabel", "ラベルが付け直されたのでもう一度レビューします。"],
+    ["fix", "指摘を直す修正が push されたのでもう一度レビューします。"],
   ] as const)(
     "tells that a waiting review item waits for a re-review (%s)",
     (rereviewPending, text) => {
@@ -1192,9 +1194,11 @@ describe("rereviewPendingText", () => {
     expect([
       REREVIEW_REPLY_PENDING_TEXT,
       REREVIEW_RELABEL_PENDING_TEXT,
+      REREVIEW_FIX_PENDING_TEXT,
     ]).toEqual([
       "指摘への返信を受けてもう一度レビューします。",
       "ラベルが付け直されたのでもう一度レビューします。",
+      "指摘を直す修正が push されたのでもう一度レビューします。",
     ]);
   });
 

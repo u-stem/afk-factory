@@ -31,6 +31,7 @@ function setUp(found: boolean) {
     startContinuation: () => false,
     lastStatusChange: () => undefined,
     countOpenPullRequests: () => 0,
+    listDefects: () => [],
   };
   return { restoreWorkItem: createRestoreWorkItem({ repository }), ids };
 }

@@ -21,6 +21,7 @@ import { createContinueWorkItem } from "@/server/application/continue-work-item"
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
 import { createGetProduct } from "@/server/application/get-product";
@@ -82,6 +83,7 @@ import {
 import { githubIssues, workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
@@ -499,6 +501,8 @@ beforeEach(() => {
       posts: createSqliteReplyPostStore(db),
       reviewPosts: createSqliteReviewPostStore(db),
       handoffs: createSqliteReviewHandoffStore(db),
+      fixRereviews: createSqliteFixRereviewStore(db),
+      fixRereviewWaits: createFixRereviewWaits(),
       settings: createSqliteFactorySettingsRepository(db),
       inputRequests: createSqliteInputRequestRepository(db),
       workItems: repository,
@@ -786,6 +790,8 @@ describe("assembled API", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         pullRequestConflicting: false,
@@ -1750,6 +1756,189 @@ describe("assembled work item product API", () => {
     );
 
     expect(await get(`/api/work-items/${itemId}`)).toMatchObject({ productId });
+  });
+});
+
+// 原因の項目の列を読む。
+function causeOf(id: string): string | null | undefined {
+  return db
+    .select({ causedBy: workItems.causedByWorkItemId })
+    .from(workItems)
+    .where(eq(workItems.id, id))
+    .get()?.causedBy;
+}
+
+async function addBug(body: Record<string, unknown> = {}): Promise<string> {
+  const added = await post({ title: "A defect", kind: "bug", ...body });
+  return z.object({ id: z.uuid() }).parse(await added.json()).id;
+}
+
+describe("assembled work item cause API", () => {
+  test("adds a bug with the item that caused it", async () => {
+    const causeId = await addItem();
+
+    const id = await addBug({ causedBy: causeId });
+
+    expect(causeOf(id)).toBe(causeId);
+  });
+
+  test("adds a bug without a cause when it is left out", async () => {
+    const id = await addBug();
+
+    expect(causeOf(id)).toBeNull();
+  });
+
+  test("rejects a cause that is not an item", async () => {
+    const response = await post({
+      title: "A defect",
+      kind: "bug",
+      causedBy: "0192ce07-8c4f-7d66-afec-2482b5c9b03c",
+    });
+
+    expect({ status: response.status, body: await response.json() }).toEqual({
+      status: 400,
+      body: { errors: [{ field: "causedBy", code: "invalid_value" }] },
+    });
+  });
+
+  test("rejects a cause that is not an id", async () => {
+    const response = await post({
+      title: "A defect",
+      kind: "bug",
+      causedBy: "12",
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  test("rejects a cause on an item that is not a bug", async () => {
+    const causeId = await addItem();
+
+    const response = await post({
+      title: "T",
+      kind: "feature",
+      causedBy: causeId,
+    });
+
+    expect(await response.json()).toEqual({
+      errors: [{ field: "causedBy", code: "invalid_value" }],
+    });
+  });
+
+  test("rejects a deleted item as the cause", async () => {
+    const causeId = await addItem();
+    await remove(causeId);
+
+    const response = await post({
+      title: "A defect",
+      kind: "bug",
+      causedBy: causeId,
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  test("shows the cause on the detail of a bug", async () => {
+    const causeId = await addItem();
+    const id = await addBug({ causedBy: causeId });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      cause: {
+        id: causeId,
+        number: 1,
+        title: "Add a work item",
+        status: "todo",
+      },
+    });
+  });
+
+  test("shows the bugs on the detail of the cause, oldest first", async () => {
+    const causeId = await addItem();
+    const first = await addBug({ title: "First", causedBy: causeId });
+    const second = await addBug({ title: "Second", causedBy: causeId });
+
+    expect(await get(`/api/work-items/${causeId}`)).toMatchObject({
+      defects: [
+        { id: first, number: 2, title: "First" },
+        { id: second, number: 3, title: "Second" },
+      ],
+    });
+  });
+
+  test("shows no cause after the cause was deleted", async () => {
+    const causeId = await addItem();
+    const id = await addBug({ causedBy: causeId });
+    await remove(causeId);
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({ cause: null });
+  });
+
+  test("shows no bug that was deleted on the detail of the cause", async () => {
+    const causeId = await addItem();
+    const id = await addBug({ causedBy: causeId });
+    await remove(id);
+
+    expect(await get(`/api/work-items/${causeId}`)).toMatchObject({
+      defects: [],
+    });
+  });
+
+  test("sets the cause of a bug by an edit", async () => {
+    const causeId = await addItem();
+    const id = await addBug();
+
+    expectNoContent(await patch(id, { causedBy: causeId }));
+
+    expect(causeOf(id)).toBe(causeId);
+  });
+
+  test("removes the cause by an edit with null", async () => {
+    const causeId = await addItem();
+    const id = await addBug({ causedBy: causeId });
+
+    expectNoContent(await patch(id, { causedBy: null }));
+
+    expect(causeOf(id)).toBeNull();
+  });
+
+  test("rejects the item itself as its cause", async () => {
+    const id = await addBug();
+
+    const response = await patch(id, { causedBy: id });
+
+    expect(await response.json()).toEqual({
+      errors: [{ field: "causedBy", code: "invalid_value" }],
+    });
+  });
+
+  test("locks changing a bug to another kind while it keeps a visible cause", async () => {
+    const causeId = await addItem();
+    const id = await addBug({ causedBy: causeId });
+
+    const response = await patch(id, { kind: "feature" });
+
+    expect(await response.json()).toEqual({
+      errors: [{ field: "causedBy", code: "locked" }],
+    });
+  });
+
+  test("changes a bug to another kind and clears a cause that was deleted", async () => {
+    const causeId = await addItem();
+    const id = await addBug({ causedBy: causeId });
+    expectNoContent(await remove(causeId));
+
+    expectNoContent(await patch(id, { kind: "feature" }));
+
+    expect(causeOf(id)).toBeNull();
+  });
+
+  test("changes a bug to another kind when the cause is removed with it", async () => {
+    const causeId = await addItem();
+    const id = await addBug({ causedBy: causeId });
+
+    expectNoContent(await patch(id, { kind: "feature", causedBy: null }));
+
+    expect(causeOf(id)).toBeNull();
   });
 });
 

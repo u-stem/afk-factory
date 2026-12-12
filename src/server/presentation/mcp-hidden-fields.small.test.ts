@@ -132,6 +132,8 @@ const DETAIL: WorkItemDetail = {
   relabelKept: false,
   review: null,
   originItem: null,
+  cause: null,
+  defects: [],
   doneReason: null,
   issueClose: null,
   changeRequest: null,
@@ -140,6 +142,13 @@ const DETAIL: WorkItemDetail = {
   createdAt: AT,
   updatedAt: AT,
 };
+
+const LINK = {
+  id: "item-2",
+  number: 2,
+  title: "Cause",
+  status: "done",
+} as const;
 
 const FACTORY = toFactoryResponse({
   settings: DEFAULT_FACTORY_SETTINGS,
@@ -257,6 +266,24 @@ const CASES: readonly Case[] = [
     },
   },
   {
+    name: "the link from a bug to the item that caused it",
+    api: toDetailResponse({ ...DETAIL, cause: LINK }).cause ?? {},
+    mcp: workItemDetail.shape.cause.unwrap(),
+    hidden: {
+      title:
+        "The title of the linked item, for the screen and afkctl; the caller reads it with get_work_item of the linked item.",
+    },
+  },
+  {
+    name: "the link from an item to a bug that was found in it",
+    api: toDetailResponse({ ...DETAIL, defects: [LINK] }).defects[0] ?? {},
+    mcp: workItemDetail.shape.defects.element,
+    hidden: {
+      title:
+        "The title of the linked item, for the screen and afkctl; the caller reads it with get_work_item of the linked item.",
+    },
+  },
+  {
     name: "a run",
     api: toRunResponse(RUN),
     mcp: runRecord,
@@ -282,6 +309,8 @@ const CASES: readonly Case[] = [
         "Whether the stored report of a review could not be read; it only goes with the report, which the MCP entry does not carry (docs/guide/mcp.md).",
       handoff:
         "Whether the findings of a review went to the item that made the pull request, with the count; the findings are text of another agent and the caller cannot read the result of a review (docs/development/entries.md).",
+      fixRereview:
+        "Whether the review ran again after the fix of its findings, or why it did not; it goes with the findings, which the MCP entry does not carry (docs/development/entries.md).",
       reviewPost:
         "The details of how the result of a review was posted to GitHub: the reason, the link and what the agent read; the caller reads reviewPostState, the state word (docs/guide/mcp.md).",
       inputRequest:

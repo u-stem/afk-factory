@@ -17,6 +17,7 @@ import {
   repositoryForProduct,
   requestChanges,
   serializeEditDraft,
+  updateBody,
 } from "@/client/features/work-items/lib/edit-form";
 import {
   firstErrorField,
@@ -26,6 +27,11 @@ import {
 } from "@/client/features/work-items/lib/form-errors";
 import { isEditKind } from "@/client/features/work-items/lib/pickable-kinds";
 import { locksQuestion } from "@/client/features/work-items/lib/question-lock";
+import {
+  type CauseChoice,
+  showsCauseField,
+  toCauseChoice,
+} from "@/client/features/work-items/lib/work-item-cause";
 import {
   type ProductOption,
   undecideDeletedProduct,
@@ -48,6 +54,7 @@ function savedValues(item: WorkItemDetail): EditFormValues {
     description: item.description,
     productId: item.productId,
     repository: item.repository,
+    causedBy: toCauseChoice(item.cause),
   };
 }
 
@@ -120,9 +127,14 @@ export function useEditWorkItemForm(
       }
     : alive;
   // タイトルと説明を変えられない項目(`locksQuestion`)は、保存した値のまま扱う。欄は押せないので、下書きの値も戻せないため。
-  const shown = locksQuestion(item.kind, item.status)
+  const unlocked = locksQuestion(item.kind, item.status)
     ? { ...placed, title: baseline.title, description: baseline.description }
     : placed;
+  // 原因の項目は、種別が不具合のときだけ持つ。不具合以外にした間は、選びを残したまま、結んでいないものとして扱う。
+  // 不具合に戻せば、選びが戻る。保存した値と比べるので、不具合から替えるときは、結びを外す変更になる。
+  const shown = showsCauseField(unlocked.kind)
+    ? unlocked
+    : { ...unlocked, causedBy: null };
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const { elements, focusField } = useFormElements();
   const requestFocus = useFocusAfterRender(focusField);
@@ -244,7 +256,10 @@ export function useEditWorkItemForm(
     // 残した状態は useSaveState が下ろすので、ここでは下ろさない。
     let holding = false;
     try {
-      const result = await updateWorkItem(item.id, changes);
+      const result = await updateWorkItem(
+        item.id,
+        updateBody(changes, baseline),
+      );
       if (result.ok) {
         // 開き直されていたら、開き直した後の入力、下書き、開閉には触れない。
         // 後ろの画面と、開き直した後の比べる相手を新しい値にするため、読み直しだけを待つ。
@@ -370,6 +385,7 @@ export function useEditWorkItemForm(
         ),
       }),
     setRepository: (repository: string | null) => change({ repository }),
+    setCausedBy: (causedBy: CauseChoice | null) => change({ causedBy }),
     focusTitle: () => focusField("title"),
     save,
     discard,

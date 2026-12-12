@@ -670,6 +670,7 @@ describe("createSqliteRunRepository", () => {
       description: "",
       productId: null,
       repository: null,
+      causedBy: null,
       updatedAt: STARTED_AT,
     });
     addSucceededRun("run-1", "item-a");

@@ -16,6 +16,13 @@ const ITEM = summary({
   title: "古いタイトル",
 });
 
+const CAUSE = summary({
+  id: "0192ce07-0000-7000-8000-000000000012",
+  number: 12,
+  title: "原因の項目",
+  status: "done",
+});
+
 const ROUTES = {
   "GET /api/work-items": json({
     items: [ITEM],
@@ -420,6 +427,92 @@ describe("afkctl edit", () => {
     expect(patchBody(result.calls)).toEqual({ repository: null });
   });
 
+  test("sets the cause by number, looking in the finished items too", async () => {
+    const result = await cli(["edit", "16", "--caused-by", "12"], {
+      ...ROUTES,
+      "GET /api/work-items/done?limit=1000": json({
+        items: [CAUSE],
+        hasMore: false,
+      }),
+    });
+
+    expect(patchBody(result.calls)).toEqual({ causedBy: CAUSE.id });
+  });
+
+  test("sets the cause by its full id without reading the lists", async () => {
+    const result = await cli(["edit", "16", "--caused-by", CAUSE.id], {
+      ...ROUTES,
+      [`GET /api/work-items/${CAUSE.id}`]: json(
+        detail({ id: CAUSE.id, number: 12 }),
+      ),
+    });
+
+    expect(patchBody(result.calls)).toEqual({ causedBy: CAUSE.id });
+  });
+
+  test("removes the cause with --no-caused-by", async () => {
+    const result = await cli(["edit", "16", "--no-caused-by"], ROUTES);
+
+    expect(patchBody(result.calls)).toEqual({ causedBy: null });
+  });
+
+  test("changes the kind and removes the cause together", async () => {
+    const result = await cli(
+      ["edit", "16", "--kind", "feature", "--no-caused-by"],
+      ROUTES,
+    );
+
+    expect(patchBody(result.calls)).toEqual({
+      kind: "feature",
+      causedBy: null,
+    });
+  });
+
+  test("changes nothing when the cause cannot be found", async () => {
+    const result = await cli(["edit", "16", "--caused-by", "99"], {
+      ...ROUTES,
+      "GET /api/work-items/done?limit=1000": json({
+        items: [],
+        hasMore: false,
+      }),
+    });
+
+    expect([
+      result.code,
+      result.calls.some((call) => call.method === "PATCH"),
+    ]).toEqual([1, false]);
+  });
+
+  test("lists the error of the cause with its name", async () => {
+    const result = await cli(["edit", "16", "--caused-by", "12"], {
+      ...ROUTES,
+      "GET /api/work-items/done?limit=1000": json({
+        items: [CAUSE],
+        hasMore: false,
+      }),
+      [`PATCH /api/work-items/${ITEM.id}`]: json(
+        { errors: [{ field: "causedBy", code: "invalid_value" }] },
+        400,
+      ),
+    });
+
+    expect(result.stderr).toContain("原因の項目: ");
+  });
+
+  test("tells how to remove the cause when the kind leaves a bug with it", async () => {
+    const result = await cli(["edit", "16", "--kind", "feature"], {
+      ...ROUTES,
+      [`PATCH /api/work-items/${ITEM.id}`]: json(
+        { errors: [{ field: "causedBy", code: "locked" }] },
+        400,
+      ),
+    });
+
+    expect(result.stderr).toContain(
+      "原因の項目: 原因の項目を外してから、種別を変えてください。（--no-caused-by で外せます）",
+    );
+  });
+
   test("reads the description from the standard input", async () => {
     const result = await cli(
       ["edit", "16", "--description-file", "-"],
@@ -469,6 +562,10 @@ describe("afkctl edit", () => {
     [
       "both a repository and --no-repo",
       ["edit", "16", "--repo", "a/b", "--no-repo"],
+    ],
+    [
+      "both a cause and --no-caused-by",
+      ["edit", "16", "--caused-by", "12", "--no-caused-by"],
     ],
     ["an unknown kind", ["edit", "16", "--kind", "epic"]],
   ])("exits with 2 for %s", async (_case, argv) => {

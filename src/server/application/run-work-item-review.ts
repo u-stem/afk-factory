@@ -25,6 +25,7 @@ import {
   triagePrompt,
 } from "@/server/application/run-work-item-review-prompts";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
+import { fixConsentedHead } from "@/server/domain/finding-fix-rereview";
 import {
   judgeReviewMode,
   rereviewMode,
@@ -80,6 +81,7 @@ const SETUP_FAILED_REASON =
  * 3. PR の先頭のコミットを、複製に取り込む(`fetchPullRequestHead`)。同じリポジトリのブランチの PR も、フォークの PR も、リポジトリの側の参照から取り込む
  *    取り込んだコミットが、読み直した先頭と違えば、少し待って、3回まで読み直す。それでも違えば失敗にする。PR が動いている間は、レビューしない
  * 4. PR の先頭のコミットから、手元のブランチと作業のフォルダを作る。信頼しない木として作る(`createWorktree`)。サブモジュールは取り出さない
+ *    修正の後の再レビュー(`fix`)は、同意した先頭を書き換えずに、修正の実行が push したコミットにだけ、同意を延ばして方式を決める(`fixConsentedHead`)。延ばすのは、指摘を書いたレビューがコードを動かす方式で、修正の実行が、そのレビューした先頭から始まったときだけである。PR の先頭が、push したコミットと違えば、読むだけになる
  * 5. 実行の記録(PR の先頭、設定のコミット、方式、きっかけ)を書く。再レビューは、受け取り待ちの印を消し、きっかけになった返信を、この記録に結ぶ(`PullRequestReviewStore.record`)
  * `setup` は、ここでは流さない。コードを動かしてよいと判断した後に、流す。
  *
@@ -121,7 +123,14 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     defaultBranch: synced.defaultBranch,
   });
   const config = await readOptionalConfig(flow, configSha);
-  const pinned = await pinPullRequest(flow, location);
+  // 修正の後の再レビューだけが、同意した先頭に加えて、修正の実行が push したコミットにも同意したものとして、方式を決める。
+  const pinned = await pinPullRequest(
+    flow,
+    location,
+    rereview.trigger === "fix" && rereview.fix != null
+      ? fixConsentedHead(rereview.fix)
+      : null,
+  );
   // 返信を受けた再レビューは、ほかの人の返信が1つでもあれば、読むだけにする。
   const mode = rereviewMode(pinned.mode, rereview.trigger, rereview.replies);
   if (
@@ -184,6 +193,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
 async function pinPullRequest(
   flow: RunFlow,
   location: PullRequestTarget,
+  fixConsentedHeadSha: string | null,
 ): Promise<Pick<ReviewContext, "headSha" | "mode" | "viewerLogin">> {
   const { deps, run, item, stop } = flow;
   for (let attempt = 1; ; attempt += 1) {
@@ -241,6 +251,7 @@ async function pinPullRequest(
           isCrossRepository: snapshot.isCrossRepository,
           headSha: fetched.sha,
           headShaAtLabel: location.headShaAtLabel,
+          fixConsentedHeadSha,
         }),
       };
     }
