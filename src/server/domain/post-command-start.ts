@@ -1,9 +1,6 @@
 import type { Edit } from "@/server/domain/post-markdown-scan";
 import { findOverlap, type Span } from "@/server/domain/text-span";
 
-/** 元の文の中の、コードか HTML の範囲。 */
-export type ProtectedRange = Span & { readonly kind: "code" | "html" };
-
 // 行頭の飾り。字下げ、引用の `>`、箇条書きの印(`-`、`*`、`+`、`1.`、`1)`)、タスクの印(`[ ]`)。
 // 呼び出しに使う語は、この後ろから始まる。
 const LINE_PREFIX =
@@ -28,15 +25,15 @@ function numericReference(char: string): string {
  * 行頭に、命令に読まれる語がある行を見つけて、その語の最初の1文字を書き換える書き換えを求める。
  *
  * 行頭は、字下げ、引用の記号、箇条書きの印の後ろである。
- * コードの中の行は、変えない。HTML の中の行は、数値の文字参照にする(HTML の中では、`\` の書き方が使えないため)。
- * 地の文の行は、スラッシュなら `\/` に、文字なら数値の文字参照にする。どちらも、描画した後の文字は、変わらない。
+ * コードの中の行は、変えない。
+ * 書き換えは、スラッシュなら `\/` に、文字なら数値の文字参照にする。どちらも、描画した後の文字は、変わらない。
  *
  * @param text 元の文の全体。
- * @param ranges コードと HTML の範囲。始まりの順に並べる。重ならない。
+ * @param code コードの範囲。始まりの順に並べる。重ならない。
  */
 export function commandStartEdits(
   text: string,
-  ranges: readonly ProtectedRange[],
+  code: readonly Span[],
 ): readonly Edit[] {
   const edits: Edit[] = [];
   let at = 0;
@@ -46,18 +43,16 @@ export function commandStartEdits(
     LINE_PREFIX.test(text);
     const start = LINE_PREFIX.lastIndex;
     COMMAND_START.lastIndex = start;
-    if (COMMAND_START.test(text)) {
-      const range = findOverlap(ranges, start, start + 1);
+    if (
+      COMMAND_START.test(text) &&
+      findOverlap(code, start, start + 1) === undefined
+    ) {
       const char = text.charAt(start);
-      if (range === undefined && char === "/") {
-        edits.push({ start, end: start, text: "\\" });
-      } else if (range?.kind !== "code") {
-        edits.push({
-          start,
-          end: start + 1,
-          text: numericReference(char),
-        });
-      }
+      edits.push(
+        char === "/"
+          ? { start, end: start, text: "\\" }
+          : { start, end: start + 1, text: numericReference(char) },
+      );
     }
     if (newline === -1) return edits;
     at = newline + 1;

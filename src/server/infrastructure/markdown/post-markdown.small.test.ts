@@ -3,6 +3,10 @@ import { describe, expect, test } from "bun:test";
 import type { LocalNames } from "@/server/domain/local-names";
 import type { Edit } from "@/server/domain/post-markdown-scan";
 import {
+  hasReviewMarker,
+  isFactoryReviewBody,
+} from "@/server/domain/review-post";
+import {
   containsMention,
   rewriteMarkdownWith,
 } from "@/server/infrastructure/markdown/post-markdown";
@@ -113,21 +117,158 @@ describe("preparePostText: code stays byte for byte", () => {
     ],
     [
       "a suggestion after prose",
-      lines("<Foo> missing.", "```suggestion", "@Component()", "```"),
+      lines("a < b missing.", "```suggestion", "@Component()", "```"),
     ],
     ["a span with a tick inside", "``code with ` tick``"],
     [
       "a token of a comment inside code",
       "the token `<!--` and more text after it",
     ],
+    ["a tag inside a code span", "use `<details>` here"],
+    ["a tag inside a fenced block", lines("```html", "<img src=x>", "```")],
   ])("%s", (_name, input) => {
     expect(block(input)).toBe(input);
   });
 
-  test("a prose after a code span with a comment token keeps its text", () => {
+  test("a prose after a code span with a comment token is shown as text", () => {
     expect(block("`<!--` and <!-- hidden -->visible")).toBe(
-      "`<!--` and visible",
+      "`<!--` and &lt;!-- hidden -->visible",
     );
+  });
+});
+
+describe("preparePostText: raw html is shown as text", () => {
+  test.each([
+    ["an unknown tag", "text <foo @octocat>", "text &lt;foo `@octocat`>"],
+    ["a short scheme", "<a:@octocat>", "&lt;a:`@octocat`>"],
+    ["a tag in a sentence", "x <a @victim>", "x &lt;a `@victim`>"],
+    ["a double at sign", "<a@@victim>", "&lt;`a@@victim`>"],
+    [
+      "a div in a list",
+      "- <div>@octocat</div>",
+      "- &lt;div>`@octocat`&lt;/div>",
+    ],
+    [
+      "a div in a quote",
+      "> <div>@octocat</div>",
+      "> &lt;div>`@octocat`&lt;/div>",
+    ],
+    [
+      "a block of html with a stray bracket",
+      lines("<div>", "x](@victim)", "</div>"),
+      lines("&lt;div>", "x](`@victim`)", "&lt;/div>"),
+    ],
+    [
+      "a style block",
+      lines("<style>", "", "@octocat", "</style>"),
+      lines("&lt;style>", "", "`@octocat`", "&lt;/style>"),
+    ],
+    [
+      "a processing instruction",
+      lines("<?x>", "", "@victim"),
+      lines("&lt;?x>", "", "`@victim`"),
+    ],
+    [
+      "a CDATA section before a fence",
+      lines("<![CDATA[x]>", "", "```", "@victim", "```"),
+      lines("&lt;\\![CDATA[x]>", "", "```", "@victim", "```"),
+    ],
+    ["a declaration", "<!DOCTYPE x>@a", "&lt;!DOCTYPE x>`@a`"],
+    ["a type name", "<Button> is wrong", "&lt;Button> is wrong"],
+    [
+      "an img tag",
+      '<img src="https://e.example/x.png">',
+      '&lt;img src="https://e.example/x.png">',
+    ],
+    [
+      "a picture with a source",
+      '<picture><source srcset="https://e.example/y"></picture>',
+      '&lt;picture>&lt;source srcset="https://e.example/y">&lt;/picture>',
+    ],
+    [
+      "a video",
+      '<video src="https://e.example/v.mp4"></video>',
+      '&lt;video src="https://e.example/v.mp4">&lt;/video>',
+    ],
+    [
+      "a script",
+      "see <script>@octocat</script>",
+      "see &lt;script>`@octocat`&lt;/script>",
+    ],
+    [
+      "a textarea",
+      "<textarea>@a</textarea>",
+      "&lt;textarea>`@a`&lt;/textarea>",
+    ],
+    [
+      "details with a summary",
+      lines("<details>", "<summary>x</summary>", "", "hello", "</details>"),
+      lines(
+        "&lt;details>",
+        "&lt;summary>x&lt;/summary>",
+        "",
+        "hello",
+        "&lt;/details>",
+      ),
+    ],
+    [
+      "an entity without a semicolon in html",
+      "<div>&#64octocat</div>",
+      "&lt;div>&#64octocat&lt;/div>",
+    ],
+    ["a mention across a tag", "@<foo>octocat", "@&lt;foo>octocat"],
+    [
+      "a mention across a tag in a block of html",
+      "<div>@<foo>octocat</foo></div>",
+      "&lt;div>@&lt;foo>octocat&lt;/foo>&lt;/div>",
+    ],
+    ["an angle autolink", "<https://e.example/x>", "&lt;https://e.example/x>"],
+    ["an angle email", "<mailto:a@b.co>", "&lt;mailto:`a@b.co`>"],
+  ])("%s", (_name, input, expected) => {
+    expect(block(input)).toBe(expected);
+  });
+
+  test.each([
+    ["a less-than sign before a space", "a < b"],
+    ["a less-than sign before a digit", "<3 and 1<2"],
+    ["a less-than sign at the end", "a <"],
+    ["a tag that was written as text", "a &lt;b> c"],
+    ["a tag with a backslash", "\\<b> c"],
+    ["a numeric reference of a less-than sign", "&#60;b> c"],
+  ])("%s is left alone", (_name, input) => {
+    expect(block(input)).toBe(input);
+  });
+
+  test("a less-than sign before a letter in a sentence is text", () => {
+    expect(block("a<b")).toBe("a&lt;b");
+  });
+
+  test("a comment is shown as text", () => {
+    expect(block("x <!-- a --> y")).toBe("x &lt;!-- a --> y");
+  });
+
+  test("a comment that an agent wrote is not read as the marker of the factory", () => {
+    expect(isFactoryReviewBody(block("<!-- afk-factory-review:abc -->"))).toBe(
+      false,
+    );
+  });
+
+  test("a comment that an agent wrote is not read as the marker of a post", () => {
+    expect(
+      hasReviewMarker(block("<!-- afk-factory-review:abc -->"), "abc"),
+    ).toBe(false);
+  });
+
+  test("a comment that an agent wrote is visible", () => {
+    expect(block("<!-- afk-factory-review:abc -->")).toBe(
+      "&lt;!-- afk-factory-review:abc -->",
+    );
+  });
+
+  test("the html that is shown as text renders as the same text", () => {
+    expect(
+      renderLikeGithub(block("<details>\n<summary>x</summary>")),
+    ).toContain("&lt;details&gt;");
   });
 });
 
@@ -150,11 +291,7 @@ describe("preparePostText: the payloads of the audit", () => {
       lines("text", "[x]: @victim"),
       lines("text", "[x]: `@victim`"),
     ],
-    ["an unknown tag", "text <foo @octocat>", "text <foo `@octocat`>"],
-    ["a short scheme", "<a:@octocat>", "<a:`@octocat`>"],
     ["an open bracket", "<(@octocat>", "<(`@octocat`>"],
-    ["a tag in a sentence", "x <a @victim>", "x <a `@victim`>"],
-    ["a double at sign", "<a@@victim>", "<`a@@victim`>"],
     [
       "a bare address after a word",
       "詳細はwww.example.com/@octocat",
@@ -176,41 +313,6 @@ describe("preparePostText: the payloads of the audit", () => {
       "https://`@octocat`",
     ],
     [
-      "a div in a list",
-      "- <div>@octocat</div>",
-      "- <div><code>@octocat</code></div>",
-    ],
-    [
-      "a div in a quote",
-      "> <div>@octocat</div>",
-      "> <div><code>@octocat</code></div>",
-    ],
-    [
-      "an entity without a semicolon in html",
-      "<div>&#64octocat</div>",
-      "<div><code>@octocat</code></div>",
-    ],
-    [
-      "a block of html with a stray bracket",
-      lines("<div>", "x](@victim)", "</div>"),
-      lines("<div>", "x](<code>@victim</code>)", "</div>"),
-    ],
-    [
-      "a style block",
-      lines("<style>", "", "@octocat", "</style>"),
-      lines("&lt;style>", "", "`@octocat`", "&lt;/style>"),
-    ],
-    [
-      "a processing instruction",
-      lines("<?x>", "", "@victim"),
-      lines("&lt;?x>", "", "`@victim`"),
-    ],
-    [
-      "a CDATA section before a fence",
-      lines("<![CDATA[x]>", "", "```", "@victim", "```"),
-      lines("&lt;![CDATA[x]>", "", "```", "@victim", "```"),
-    ],
-    [
       "a fence inside a list that ends early",
       lines("- a", "  ```", "text", "@victim"),
       lines("- a", "  ```", "text", "`@victim`"),
@@ -224,11 +326,6 @@ describe("preparePostText: the payloads of the audit", () => {
       "a list item that splits a code span",
       lines("- `", "- @victim `"),
       lines("- `", "- ``@victim`` `"),
-    ],
-    [
-      "a type name followed by an inline code",
-      "<Button> is wrong, use `@Input`",
-      "<Button> is wrong, use `@Input`",
     ],
     [
       "a reference link with a name as the label",
@@ -245,20 +342,52 @@ describe("preparePostText: the payloads of the audit", () => {
       lines("Setext `@title`", "==="),
     );
   });
+});
 
-  test("a table row that splits a code span", () => {
-    expect(block(lines("a | `", "--|--", "@victim | `"))).toBe(
-      lines("a | `", "--|--", "``@victim`` | `"),
+describe("preparePostText: a name in the text of a link", () => {
+  test("a name in the text of a link stays", () => {
+    expect(block("[@octocat](https://e.example)")).toBe(
+      "[@octocat](https://e.example)",
     );
   });
 
-  test("a mention across a tag that GitHub may remove", () => {
-    expect(block("@<foo>octocat")).toBe("@&lt;foo>octocat");
+  test("a reference with a name as the text stays a link", () => {
+    expect(
+      block(lines("see [@octocat]", "", "[@octocat]: https://e.example")),
+    ).toBe(lines("see [@octocat]", "", "[@octocat]: https://e.example"));
   });
 
-  test("a mention across a tag in a block of html", () => {
-    expect(block("<div>@<foo>octocat</foo></div>")).toBe(
-      "<div>@&lt;foo>octocat</foo></div>",
+  test("a name next to a link is wrapped", () => {
+    expect(block("@a [x](https://e.example)")).toBe(
+      "`@a` [x](https://e.example)",
+    );
+  });
+
+  test("a name in the text of a link does not make the text unsettled", () => {
+    expect(
+      preparePostText("[@octocat](https://e.example)", NAMES).settled,
+    ).toBe(true);
+  });
+});
+
+describe("preparePostText: a table", () => {
+  test("a table row that splits a code span", () => {
+    expect(block(lines("a | `", "--|--", "@victim | `"))).toBe(
+      lines("a | \\`", "--|--", "``@victim`` | \\`"),
+    );
+  });
+
+  test("a loose backtick next to an escaped bar gets a backslash", () => {
+    expect(
+      block(lines("| a | b |", "|---|---|", "| ` p \\| q `@octocat` r | x |")),
+    ).toBe(
+      lines("| a | b |", "|---|---|", "| ` p \\| q ` ``@octocat`` \\` r | x |"),
+    );
+  });
+
+  test("a code span in a cell stays", () => {
+    expect(block(lines("| a |", "|---|", "| `x` |"))).toBe(
+      lines("| a |", "|---|", "| `x` |"),
     );
   });
 });
@@ -288,80 +417,82 @@ describe("preparePostText: images", () => {
     );
   });
 
-  test("an image in a link becomes a link in a link", () => {
+  test("an image in a link becomes the alt text", () => {
     expect(
       block("[![badge](https://e.example/b.svg)](https://e.example/l)"),
-    ).toBe("[[badge](https://e.example/b.svg)](https://e.example/l)");
+    ).toBe("[badge](https://e.example/l)");
   });
 
-  test("the alt text of an image is wrapped", () => {
-    expect(block("![@octocat](https://e.example/p.png)")).toBe(
-      "[`@octocat`](https://e.example/p.png)",
+  test("an image in a link without an alt text becomes a label", () => {
+    expect(block("[![](https://e.example/b.svg)](https://e.example/l)")).toBe(
+      "[画像](https://e.example/l)",
     );
   });
 
-  test.each([
-    [
-      "an img tag",
-      '<img src="https://e.example/x.png">',
-      '&lt;img src="https://e.example/x.png">',
-    ],
-    [
-      "a picture with a source",
-      '<picture><source srcset="https://e.example/y"></picture>',
-      '&lt;picture>&lt;source srcset="https://e.example/y">&lt;/picture>',
-    ],
-    [
-      "a video",
-      '<video src="https://e.example/v.mp4"></video>',
-      '&lt;video src="https://e.example/v.mp4">&lt;/video>',
-    ],
-    [
-      "a script",
-      "see <script>@octocat</script>",
-      "see &lt;script>`@octocat`&lt;/script>",
-    ],
-    ["a style", "<style>x</style>", "&lt;style>x&lt;/style>"],
-    [
-      "a textarea",
-      "<textarea>@a</textarea>",
-      "&lt;textarea>`@a`&lt;/textarea>",
-    ],
-  ])("%s becomes text", (_name, input, expected) => {
-    expect(block(input)).toBe(expected);
+  test("the alt text of an image in a link has its symbols escaped on one line", () => {
+    expect(
+      block("[![a*b\n c](https://e.example/b.svg)](https://e.example/l)"),
+    ).toBe("[a\\*b c](https://e.example/l)");
+  });
+
+  test("an image reference in a link becomes the alt text", () => {
+    expect(
+      block(
+        lines(
+          "[![a][r]](https://e.example/l)",
+          "",
+          "[r]: https://e.example/p.png",
+        ),
+      ),
+    ).toBe(
+      lines("[a](https://e.example/l)", "", "[r]: https://e.example/p.png"),
+    );
+  });
+
+  test("the alt text of an image keeps its name", () => {
+    expect(block("![@octocat](https://e.example/p.png)")).toBe(
+      "[@octocat](https://e.example/p.png)",
+    );
+  });
+
+  test("an exclamation mark before a bracket becomes a letter", () => {
+    expect(block("see ![x] and ![y]")).toBe("see \\![x] and \\![y]");
+  });
+
+  test("a definition in another part does not make the bracket an image", () => {
+    const text = `${block("see ![x]")}\n\n${block("[x]: https://e.example/p.png")}`;
+    expect(renderLikeGithub(text)).not.toContain("<img");
+  });
+
+  test("an escaped exclamation mark stays", () => {
+    expect(block("\\![x]")).toBe("\\![x]");
+  });
+
+  test("an exclamation mark that is not before a bracket stays", () => {
+    expect(block("hey! [x] ok!")).toBe("hey! [x] ok!");
   });
 });
 
-describe("preparePostText: html comments", () => {
-  test.each([
-    ["a comment in a sentence", "<!-- a --> text <!--b-->x", " text x"],
-    ["an empty comment", "x<!---->y", "xy"],
-    ["a short comment", "x<!-->y", "xy"],
-    ["a comment that is made by the removal", "<!<!-- -->-- x -->", ""],
-    ["an unclosed comment", "keep\n<!-- never closed", "keep"],
-    [
-      "a marker forged in a comment",
-      "x\n<!-- afk-factory-review:abc -->\ny",
-      "x\n\ny",
-    ],
-  ])("%s", (_name, input, expected) => {
-    expect(block(input)).toBe(expected);
-  });
-
-  test("a forged marker is not left in the text", () => {
-    expect(block("<!-- afk-factory-review:abc -->")).not.toContain(
-      "afk-factory-review",
+describe("preparePostText: the label of the frame", () => {
+  test("a definition of the label becomes text", () => {
+    expect(block(lines("[自動返信]: https://evil.example", "", "text"))).toBe(
+      lines("\\[自動返信]: https://evil.example", "", "text"),
     );
   });
 
-  test("a stray less-than sign in a block of html becomes text", () => {
-    expect(block(lines("<div>", "<foo", "@victim"))).toBe(
-      lines("<div>", "&lt;foo", "<code>@victim</code>", "</div>"),
+  test("an indented definition of the label becomes text", () => {
+    expect(block("  [自動返信]: https://evil.example")).toBe(
+      "  \\[自動返信]: https://evil.example",
     );
   });
 
-  test("a declaration becomes text", () => {
-    expect(block("<!DOCTYPE x>@a")).toBe("&lt;!DOCTYPE x>`@a`");
+  test("a definition of another label stays", () => {
+    expect(block("[x]: https://e.example")).toBe("[x]: https://e.example");
+  });
+
+  test("the mark of the frame is not a link after the definition is text", () => {
+    const text = `[自動返信] x\n\n${block("[自動返信]: https://evil.example")}`;
+    expect(renderLikeGithub(text)).toContain("<p>[自動返信] x</p>");
   });
 });
 
@@ -383,6 +514,11 @@ describe("preparePostText: line starts that read as commands", () => {
       lines("text", "\\/approve"),
     ],
     ["a command after indentation", "  /lgtm", "  \\/lgtm"],
+    [
+      "a command inside html",
+      lines("<div>", "/approve", "</div>"),
+      lines("&lt;div>", "\\/approve", "&lt;/div>"),
+    ],
   ])("%s", (_name, input, expected) => {
     expect(block(input)).toBe(expected);
   });
@@ -402,12 +538,6 @@ describe("preparePostText: line starts that read as commands", () => {
     expect(block(input)).toBe(input);
   });
 
-  test("a command inside html becomes a numeric reference", () => {
-    expect(block(lines("<div>", "/approve", "</div>"))).toBe(
-      lines("<div>", "&#47;approve", "</div>"),
-    );
-  });
-
   test("the neutralised command renders as the same text", () => {
     expect(renderLikeGithub(block("/approve\nbors r+"))).toBe(
       renderLikeGithub("/approve\nbors r+"),
@@ -415,7 +545,7 @@ describe("preparePostText: line starts that read as commands", () => {
   });
 });
 
-describe("preparePostText: open blocks are closed", () => {
+describe("preparePostText: open fences are closed", () => {
   test("an unclosed fence is closed", () => {
     expect(block(lines("Summary.", "```", "open @victim"))).toBe(
       lines("Summary.", "```", "open @victim", "````"),
@@ -434,38 +564,16 @@ describe("preparePostText: open blocks are closed", () => {
     );
   });
 
-  test("an unclosed details is closed", () => {
+  test("an unclosed details is shown as text and nothing is closed", () => {
     expect(block(lines("<details>", "<summary>x</summary>", "", "hello"))).toBe(
-      lines("<details>", "<summary>x</summary>", "", "hello", "</details>"),
+      lines("&lt;details>", "&lt;summary>x&lt;/summary>", "", "hello"),
     );
   });
 
-  test("an unclosed pre is closed", () => {
-    expect(block(lines("<pre>", "@victim"))).toBe(
-      lines("<pre>", "<code>@victim</code>", "</pre>"),
-    );
-  });
-
-  test("a fence and a details are both closed", () => {
+  test("a fence after a details is closed", () => {
     expect(block(lines("<details>", "", "```", "code"))).toBe(
-      lines("<details>", "", "```", "code", "````", "</details>"),
+      lines("&lt;details>", "", "```", "code", "````"),
     );
-  });
-
-  test("an unknown tag is not closed", () => {
-    expect(block("<Foo> missing.")).toBe("<Foo> missing.");
-  });
-
-  test("a closing tag without an opening tag does nothing", () => {
-    expect(block("</div> text")).toBe("</div> text");
-  });
-
-  test("a self-closing tag is not closed", () => {
-    expect(block("<div/> text")).toBe("<div/> text");
-  });
-
-  test("a closed element is not closed again", () => {
-    expect(block("<b>x</b>")).toBe("<b>x</b>");
   });
 
   test("a text after the closed text is not swallowed", () => {
@@ -483,13 +591,23 @@ describe("preparePostText: local folders", () => {
     );
   });
 
-  test("a folder inside a code span stays", () => {
-    expect(block("see `/Users/alice/notes`")).toBe("see `/Users/alice/notes`");
+  test("a folder inside a code span is replaced", () => {
+    expect(block("see `/Users/alice/notes`")).toBe("see `~/notes`");
   });
 
-  test("a folder inside a fenced block stays", () => {
+  test("a folder inside a fenced block is replaced", () => {
     expect(block(lines("```", "/Users/alice/notes", "```"))).toBe(
-      lines("```", "/Users/alice/notes", "```"),
+      lines("```", "~/notes", "```"),
+    );
+  });
+
+  test("a folder inside an indented block is replaced", () => {
+    expect(block("    /Users/alice/notes")).toBe("    ~/notes");
+  });
+
+  test("a folder inside a suggestion stays", () => {
+    expect(block(lines("```suggestion", "/Users/alice/notes", "```"))).toBe(
+      lines("```suggestion", "/Users/alice/notes", "```"),
     );
   });
 
@@ -501,8 +619,8 @@ describe("preparePostText: local folders", () => {
     expect(block("/Users/alice/notes `x`")).toBe("~/notes `x`");
   });
 
-  test("a folder that a comment splits is replaced after the comment goes", () => {
-    expect(block("/Users/al<!-- -->ice/notes")).toBe("~/notes");
+  test("a folder that a tag splits is not replaced", () => {
+    expect(block("/Users/al<b>ice/notes")).toBe("/Users/al&lt;b>ice/notes");
   });
 });
 
@@ -527,28 +645,61 @@ describe("preparePostText: one line", () => {
     expect(block("Use `foo")).toBe("Use `foo");
   });
 
-  test("a title is not read as a block", () => {
-    expect(inline("# @victim")).toBe("# `@victim`");
-  });
-
-  test("a title that starts with a tilde fence keeps its name wrapped", () => {
-    expect(inline("~~~ @victim")).toBe("~~~ `@victim`");
-  });
-
   test("an indented title is trimmed", () => {
     expect(inline("     @victim")).toBe("`@victim`");
   });
 
-  test("a title with an unclosed element is closed on the same line", () => {
-    expect(inline("a <details> b")).toBe("a <details> b</details>");
-  });
-
-  test("a title with a command is left alone", () => {
-    expect(inline("/approve")).toBe("/approve");
+  test("a title with a tag shows the tag as text", () => {
+    expect(inline("a <details> b")).toBe("a &lt;details> b");
   });
 
   test("a title with line breaks becomes one line", () => {
     expect(inline(lines("a", "", "b"))).toBe("a b");
+  });
+
+  test.each([
+    ["a heading", "# @victim", "\\# `@victim`"],
+    ["a list", "- # h", "\\- # h"],
+    ["a plus list", "+ x", "\\+ x"],
+    ["a quote", "> q", "\\> q"],
+    ["a number with a dot", "1. x", "1\\. x"],
+    ["a number with a bracket", "12) x", "12\\) x"],
+    ["a rule of dashes", "--- x", "\\--- x"],
+    ["a rule of stars", "***", "\\***"],
+    ["a rule of underscores", "___", "\\___"],
+    ["a definition", "[x]: y", "\\[x]: y"],
+    ["a tilde fence", "~~~ @v", "\\~~~ `@v`"],
+    ["a heading with the name of a tag", "# <b>", "\\# &lt;b>"],
+  ])("%s at the start of a title is escaped", (_name, input, expected) => {
+    expect(inline(input)).toBe(expected);
+  });
+
+  test.each([
+    ["a hash without a space", "#hashtag"],
+    ["a dash in a word", "-x"],
+    ["a number without a dot", "12 x"],
+    ["a bracket without a colon", "[x] y"],
+    ["a seven-hash mark", "####### x"],
+  ])("%s at the start of a title stays", (_name, input) => {
+    expect(inline(input)).toBe(input);
+  });
+
+  test("a title that starts like a block renders as text in a list", () => {
+    expect(
+      renderLikeGithub(`- ${inline("# h")}\n- ${inline("- x")}`),
+    ).not.toMatch(/<h1|<ul>\s*<li>\s*<ul>/);
+  });
+
+  test.each([
+    ["a slash command", "/approve", "\\/approve"],
+    ["a command after a list mark", "- /approve", "\\- \\/approve"],
+    ["a merge bot", "bors r+", "&#98;ors r+"],
+  ])("%s at the start of a title is neutralised", (_name, input, expected) => {
+    expect(inline(input)).toBe(expected);
+  });
+
+  test("a command in the middle of a title stays", () => {
+    expect(inline("run /approve now")).toBe("run /approve now");
   });
 });
 
@@ -562,7 +713,7 @@ describe("preparePostText: whether the rewriting settled", () => {
   });
 
   test("the text of a prepared text is stable", () => {
-    const once = block("a @b `c` <!-- d --> /approve");
+    const once = block("a @b `c` <!-- d --> /approve ![x](y)");
     expect(block(once)).toBe(once);
   });
 
@@ -577,10 +728,6 @@ describe("rewriteMarkdownWith", () => {
   ];
   const double = (text: string): readonly Edit[] => [
     { start: text.length, end: text.length, text },
-  ];
-  // 開く印を、毎回足す。閉じる印を足しても、落ち着かない。
-  const open = (text: string): readonly Edit[] => [
-    { start: text.length, end: text.length, text: "<details>" },
   ];
 
   test("a pass that does not settle is not settled", () => {
@@ -603,10 +750,6 @@ describe("rewriteMarkdownWith", () => {
     ).toBe(false);
   });
 
-  test("a pass that opens an element each time is not settled", () => {
-    expect(rewriteMarkdownWith("x", NAMES, "block", open).settled).toBe(false);
-  });
-
   test("a pass that does nothing settles", () => {
     expect(rewriteMarkdownWith("x", NAMES, "block", () => []).settled).toBe(
       true,
@@ -620,17 +763,43 @@ describe("rewriteMarkdownWith", () => {
       ]).settled,
     ).toBe(false);
   });
+
+  test("a pass that leaves an element that cannot be closed is not settled", () => {
+    const comment = (text: string): readonly Edit[] =>
+      text.includes("<!--")
+        ? []
+        : [{ start: text.length, end: text.length, text: "\n<!--" }];
+
+    expect(rewriteMarkdownWith("x", NAMES, "block", comment).settled).toBe(
+      false,
+    );
+  });
+
+  test("a pass that throws is not settled", () => {
+    expect(
+      rewriteMarkdownWith("x", NAMES, "block", () => {
+        throw new Error("boom");
+      }).settled,
+    ).toBe(false);
+  });
+
+  test("a pass that throws gives an empty text", () => {
+    expect(
+      rewriteMarkdownWith("x", NAMES, "block", () => {
+        throw new Error("boom");
+      }).text,
+    ).toBe("");
+  });
 });
 
 describe("containsMention", () => {
   test.each([
     ["a name in a sentence", "hello @octocat"],
-    ["a name in a link label", "[@octocat](https://e.example)"],
-    ["a name in html text", "<div>@octocat</div>"],
     ["a name in an entity", "&#64;octocat"],
     ["a bare address with a name", "https://e.example/@octocat"],
-    ["a name across a tag that may go", "@<foo>octocat"],
-    ["a name across a tag in html", "<div>@<foo>octocat</foo></div>"],
+    ["a name in a quote", "> @octocat"],
+    ["a name in the second paragraph", "@a\n\n@b"],
+    ["a name in an angle autolink", "<https://e.example/@octocat>"],
   ])("%s is found", (_name, text) => {
     expect(containsMention(text)).toBe(true);
   });
@@ -638,9 +807,12 @@ describe("containsMention", () => {
   test.each([
     ["a name in a code span", "`@octocat`"],
     ["a name in a fence", lines("```", "@octocat", "```")],
-    ["a name in an html code", "<div><code>@octocat</code></div>"],
+    ["a name in the text of a link", "[@octocat](https://e.example)"],
+    [
+      "a name in the text of a reference",
+      lines("[@octocat]", "", "[@octocat]: https://e.example"),
+    ],
     ["a name in a link destination", "[x](https://e.example/@octocat)"],
-    ["a name in an angle autolink", "<https://e.example/@octocat>"],
     ["an at sign alone", "a @ b"],
     ["a plain text", "hello"],
   ])("%s is not found", (_name, text) => {

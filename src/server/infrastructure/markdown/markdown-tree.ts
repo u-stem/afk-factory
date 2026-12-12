@@ -75,6 +75,52 @@ export function walk(
   }
 }
 
+/** 節の置かれた場所。`walkContext` が、祖先の種類から求める。 */
+export type NodeContext = {
+  /** リンクの説明の中か(`[説明](宛先)`、`[説明][ラベル]`)。 */
+  readonly inLink: boolean;
+  /** 表のセルの中か。 */
+  readonly inTable: boolean;
+};
+
+/**
+ * 節と、その子孫を、文書の順に渡す。節が置かれた場所(リンクの中か、表のセルの中か)も渡す。
+ *
+ * 位置を持たない節は、渡さずに、子へ進む。入れ子が深くても、呼び出しの深さが増えないように、自分で積む。
+ *
+ * @param root 根。
+ * @param visit 位置を持つ節ごとに呼ぶ関数。`false` を返すと、その節の子には入らない。
+ */
+export function walkContext(
+  root: MarkdownRoot,
+  visit: (
+    node: MarkdownRoot | MarkdownNode,
+    span: Span,
+    context: NodeContext,
+  ) => boolean | void,
+): void {
+  const pending: {
+    node: MarkdownRoot | MarkdownNode;
+    context: NodeContext;
+  }[] = [{ node: root, context: { inLink: false, inTable: false } }];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    const span = spanOf(next.node);
+    if (span !== null && visit(next.node, span, next.context) === false) {
+      continue;
+    }
+    const context: NodeContext = {
+      inLink:
+        next.context.inLink ||
+        next.node.type === "link" ||
+        next.node.type === "linkReference",
+      inTable: next.context.inTable || next.node.type === "tableCell",
+    };
+    for (const child of childrenOf(next.node).toReversed()) {
+      pending.push({ node: child, context });
+    }
+  }
+}
+
 /**
  * 節と、その子孫を、文書の順に渡す。位置を持たない節は、渡さずに、子へ進む。
  *

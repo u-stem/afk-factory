@@ -32,52 +32,15 @@ export const MENTION_SHAPE = /@[A-Za-z0-9_]/;
 // 通知の宛先を含む、語の文字。`@types/node`、`@acme/web`、`react@18`、`a@example.com` の全体を、1つの語として読む。
 const WORD_CHARACTER = /^[A-Za-z0-9_.+/@~-]$/;
 
-// 名前の文字参照のうち、ASCII の記号になるもの。通知の宛先と、パスの区切りに関わるものを、すべて持つ。
-// 名前を知らない参照は、そのままの文字として読む。英数字になる名前の参照は、ない。
+// 名前の文字参照のうち、通知の宛先と、パスの区切りに関わるもの。ほかの名前は、そのままの文字として読む。
+// `fjlig` は、2文字の `fj` になる。英字になる名前の参照は、これだけである。
 const NAMED_REFERENCES: Readonly<Record<string, string>> = {
-  excl: "!",
-  quot: '"',
-  QUOT: '"',
-  num: "#",
-  dollar: "$",
-  percnt: "%",
-  amp: "&",
-  AMP: "&",
-  apos: "'",
-  lpar: "(",
-  rpar: ")",
-  ast: "*",
-  midast: "*",
-  plus: "+",
-  comma: ",",
-  period: ".",
-  sol: "/",
-  colon: ":",
-  semi: ";",
-  lt: "<",
-  LT: "<",
-  equals: "=",
-  gt: ">",
-  GT: ">",
-  quest: "?",
   commat: "@",
-  lsqb: "[",
-  lbrack: "[",
-  bsol: "\\",
-  rsqb: "]",
-  rbrack: "]",
-  Hat: "^",
   lowbar: "_",
-  UnderBar: "_",
-  grave: "`",
-  DiacriticalGrave: "`",
-  lcub: "{",
-  lbrace: "{",
-  verbar: "|",
-  vert: "|",
-  VerticalLine: "|",
-  rcub: "}",
-  rbrace: "}",
+  fjlig: "fj",
+  sol: "/",
+  bsol: "\\",
+  period: ".",
 };
 
 // 数値の文字参照が、置き換えの文字(U+FFFD)になる範囲。CommonMark と同じ。
@@ -122,36 +85,32 @@ const MARKDOWN_TOKEN = new RegExp(
   "gu",
 );
 
-// HTML の中の文字参照。数値の参照は、`;` がなくても、ブラウザが文字にする(`&#64octocat` は `@octocat`)。
-const HTML_REFERENCE = String.raw`&(?:#[0-9]+;?|#[xX][0-9A-Fa-f]+;?|[A-Za-z][A-Za-z0-9]{1,31};)`;
-
-// HTML の字句。文字参照と、1文字。HTML の中の `\` は、ふつうの文字である。
-const HTML_TOKEN = new RegExp(`${HTML_REFERENCE}|[\\s\\S]`, "gu");
-
 /**
  * 元の文の範囲を、描画した後の文字に分けて読む。
  *
- * 文字参照(`&#64;`)と、バックスラッシュで書いた記号(`\@`、Markdown のときだけ)は、1文字として読む。
+ * 文字参照(`&#64;`)と、バックスラッシュで書いた記号(`\@`)は、1文字として読む。
+ * 2文字になる参照(`&fjlig;`)は、2つの文字が、同じ範囲を指す。
  * それぞれの文字が、元の文のどこを書き換えれば消せるかを、位置で持つ。
  *
  * @param text 元の文の全体。
  * @param span 読む範囲。
- * @param mode `markdown` は、バックスラッシュの書き方も読む。`html` は、文字参照だけ。
  */
 export function scanSource(
   text: string,
   span: { readonly start: number; readonly end: number },
-  mode: "markdown" | "html",
 ): readonly ScannedChar[] {
   const chars: ScannedChar[] = [];
-  const pattern = mode === "markdown" ? MARKDOWN_TOKEN : HTML_TOKEN;
-  for (const match of text.slice(span.start, span.end).matchAll(pattern)) {
+  for (const match of text
+    .slice(span.start, span.end)
+    .matchAll(MARKDOWN_TOKEN)) {
     const token = match[0];
     const start = span.start + match.index;
     const end = start + token.length;
-    if (token.length > 1 && token.startsWith("\\")) {
+    // 1文字の字句は、2つのコード単位(サロゲートペア)のことがある。字句の先頭の文字で、種類を決める。
+    const kind = token.length > 1 ? token.charAt(0) : "";
+    if (kind === "\\") {
       chars.push({ char: token.slice(1), start, end });
-    } else if (token.length > 1) {
+    } else if (kind === "&") {
       // 文字参照。名前を知らない参照は、そのままの文字として読む。
       const decoded = decodeReference(token);
       if (decoded === undefined) {
@@ -163,7 +122,7 @@ export function scanSource(
           })),
         );
       } else {
-        chars.push({ char: decoded, start, end });
+        chars.push(...Array.from(decoded, (char) => ({ char, start, end })));
       }
     } else {
       chars.push({ char: token, start, end });
@@ -177,14 +136,12 @@ export function scanSource(
  *
  * @param text 元の文の全体。
  * @param span 読む範囲。
- * @param mode `markdown` か `html`。
  */
 export function decodedText(
   text: string,
   span: { readonly start: number; readonly end: number },
-  mode: "markdown" | "html",
 ): string {
-  return scanSource(text, span, mode)
+  return scanSource(text, span)
     .map((item) => item.char)
     .join("");
 }

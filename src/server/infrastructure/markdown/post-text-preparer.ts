@@ -4,10 +4,7 @@ import type {
 } from "@/server/application/ports/post-text-preparer";
 import type { LocalNames } from "@/server/domain/local-names";
 import { stripHidden } from "@/server/domain/post-text";
-import {
-  containsMention,
-  rewriteMarkdown,
-} from "@/server/infrastructure/markdown/post-markdown";
+import { rewriteMarkdown } from "@/server/infrastructure/markdown/post-markdown";
 
 /**
  * エージェントが書いた Markdown を、GitHub に書く文にする。
@@ -30,5 +27,5 @@ export function preparePostText(
 
 /** 文を Markdown として読んで書き換える、`PostTextPreparer` の実装を作る。 */
 export function createPostTextPreparer(): PostTextPreparer {
-  return { prepare: preparePostText, containsMention };
+  return { prepare: preparePostText };
 }

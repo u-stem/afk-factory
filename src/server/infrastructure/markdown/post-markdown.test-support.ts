@@ -16,6 +16,20 @@ export function renderLikeGithub(markdown: string): string {
   });
 }
 
+/**
+ * Markdown の生の HTML を、通さずに、文字にして HTML にする。
+ * `renderLikeGithub` と同じになる文は、生の HTML を持たない。
+ *
+ * @param markdown 描画する Markdown。
+ */
+export function renderWithoutRawHtml(markdown: string): string {
+  return micromark(markdown, {
+    extensions: [gfm()],
+    htmlExtensions: [gfmHtml()],
+    allowDangerousHtml: false,
+  });
+}
+
 // ブラウザが読む文字参照。数値の参照は `;` がなくても文字になる。
 function decodeReferences(text: string): string {
   return text
@@ -29,59 +43,17 @@ function decodeReferences(text: string): string {
 }
 
 // 中の文字を、通知にしない要素。
-const INERT = new Set(["code", "pre", "a", "style", "script"]);
+const INERT = new Set(["code", "pre", "a"]);
 
-// GitHub が、サニタイズで残す要素。前後の文字は、別の文字の節のままである。
-// これ以外の要素は、サニタイズで外れて、前後の文字がつながる。
-const KEPT = new Set([
-  "a",
-  "b",
-  "blockquote",
-  "br",
-  "code",
-  "del",
-  "details",
-  "div",
-  "em",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "hr",
-  "i",
-  "img",
-  "ins",
-  "kbd",
-  "li",
-  "ol",
-  "p",
-  "pre",
-  "span",
-  "strong",
-  "sub",
-  "summary",
-  "sup",
-  "table",
-  "tbody",
-  "td",
-  "th",
-  "thead",
-  "tr",
-  "ul",
-]);
-
-// HTML の字句。コメント、タグ、文字、閉じていない `<`。
-const HTML_TOKEN =
-  /<!--[\s\S]*?-->|<(\/?)([A-Za-z][A-Za-z0-9-]*)[^>]*>|[^<]+|</g;
+// HTML の字句。タグ、文字、閉じていない `<`。
+const HTML_TOKEN = /<(\/?)([A-Za-z][A-Za-z0-9-]*)[^>]*>|[^<]+|</g;
 
 /**
  * 描画した HTML の、通知になりうる `@名前` を、すべて返す。
  *
- * コード(`code`、`pre`)、リンク(`a`)、スタイルとスクリプトの中は、GitHub が通知にしないので、数えない。
+ * コード(`code`、`pre`)とリンク(`a`)の中は、GitHub が通知にしないので、数えない。
  * タグの中(属性の値)も、数えない。
- * サニタイズで外れる要素(`KEPT` にない名前)の前後の文字は、つなげて読む。残る要素の前後は、つなげない。
+ * 描画した HTML のタグは、すべて、描画が作ったものである。前後の文字は、つなげずに、別の節として読む。
  *
  * @param html `renderLikeGithub` が返した HTML。
  */
@@ -93,17 +65,13 @@ export function visibleMentions(html: string): readonly string[] {
     if (name !== undefined) {
       const lower = name.toLowerCase();
       if (INERT.has(lower)) {
-        // 開いていない要素の閉じる印は、HTML では無視される。
         open.set(
           lower,
           Math.max(0, (open.get(lower) ?? 0) + (closing === "/" ? -1 : 1)),
         );
       }
-      if (KEPT.has(lower)) visible += "\n";
-    } else if (
-      !whole.startsWith("<!--") &&
-      [...open.values()].every((depth) => depth === 0)
-    ) {
+      visible += "\n";
+    } else if ([...open.values()].every((depth) => depth === 0)) {
       visible += whole;
     }
   }

@@ -220,6 +220,12 @@ export function createPostPullRequestReviews(deps: {
   }
 
   // エージェントが書いた文を、GitHub に書く文にする。
+  // 組み立てた全文は、読み直さない。文ごとに書き換えるだけで、ほかの文の読み方を変えないためである。
+  // - 文と文は、空行か、ファクトリーが書く行で離れる。閉じていない囲みは閉じる
+  // - HTML は文字にするので、タグが、ほかの文にまたがらない
+  // - `![` は `\![` にするので、別の文の定義が、画像にしない
+  // - 返信の枠の印と同じラベルの定義は、文字にする
+  // 書き換えが落ち着かなかった文は、`settled` を偽にして、止める。
   function render(review: PostableReview): Rendered {
     const { report } = review;
     let settled = true;
@@ -748,17 +754,6 @@ export function createPostPullRequestReviews(deps: {
       textFindings: new Set(report.findings.keys()),
       inlineCount: 0,
     });
-    // 最後の網。書く文の全体を読み直して、コードの外に、宛先を含む語が残っていないかを確かめる。
-    const written = [
-      body,
-      bodyOnly,
-      ...comments.map((comment) => comment.body),
-    ];
-    if (written.some((text) => deps.markdown.containsMention(text))) {
-      settle(review, postId, "held", "mention_found");
-      return "go";
-    }
-
     const begun = deps.store.begin(
       { reviewId: review.reviewId, postId },
       deps.clock.now(),

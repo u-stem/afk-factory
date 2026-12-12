@@ -5,6 +5,7 @@ import {
   parseMarkdown,
   spanOf,
   walk,
+  walkContext,
   walkSpans,
 } from "@/server/infrastructure/markdown/markdown-tree";
 
@@ -126,5 +127,86 @@ describe("walkSpans", () => {
       },
     );
     expect(seen).toEqual(["text"]);
+  });
+});
+
+describe("walkContext", () => {
+  // 文字の節ごとに、(値, リンクの中か, 表のセルの中か)を集める。
+  function contexts(
+    text: string,
+  ): readonly (readonly [string, boolean, boolean])[] {
+    const seen: [string, boolean, boolean][] = [];
+    walkContext(parseMarkdown(text), (node, _span, context) => {
+      if (node.type === "text") {
+        seen.push([node.value, context.inLink, context.inTable]);
+      }
+    });
+    return seen;
+  }
+
+  test("tells that a text is outside a link and a table", () => {
+    expect(contexts("a")).toEqual([["a", false, false]]);
+  });
+
+  test("tells that a text is in a link", () => {
+    expect(contexts("[a](u)")).toEqual([["a", true, false]]);
+  });
+
+  test("tells that a text is in a link reference", () => {
+    expect(contexts("[a][r]\n\n[r]: u")).toEqual([["a", true, false]]);
+  });
+
+  test("tells that a text is in a table cell", () => {
+    expect(contexts("| a |\n|---|\n| b |")).toEqual([
+      ["a", false, true],
+      ["b", false, true],
+    ]);
+  });
+
+  test("tells that a text after a link is outside the link", () => {
+    expect(contexts("[a](u) b")).toEqual([
+      ["a", true, false],
+      [" b", false, false],
+    ]);
+  });
+
+  test("does not go into the children of a node when told not to", () => {
+    const seen: string[] = [];
+    walkContext(parseMarkdown("> a"), (node) => {
+      seen.push(node.type);
+      return node.type !== "blockquote";
+    });
+    expect(seen).toEqual(["root", "blockquote"]);
+  });
+
+  test("goes through a node without a position to its children", () => {
+    const seen: string[] = [];
+    walkContext(
+      {
+        type: "root",
+        children: [
+          {
+            type: "text",
+            value: "x",
+            position: {
+              start: { line: 1, column: 1, offset: 0 },
+              end: { line: 1, column: 2, offset: 1 },
+            },
+          },
+        ],
+      },
+      (node) => {
+        seen.push(node.type);
+      },
+    );
+    expect(seen).toEqual(["text"]);
+  });
+
+  test("goes through a deep tree without a deep call", () => {
+    let count = 0;
+    walkContext(parseMarkdown("> ".repeat(20_000)), () => {
+      count += 1;
+    });
+    expect(count).toBeGreaterThan(1000);
   });
 });

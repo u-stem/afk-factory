@@ -93,8 +93,8 @@ describe("preparePostText", () => {
     expect(text(sample)).toBe(sample);
   });
 
-  test("removes an invisible character that splits a comment start", () => {
-    expect(text(`a<!${ZERO_WIDTH}-- x -->b`)).toBe("ab");
+  test("removes an invisible character that splits a comment start, then shows the comment as text", () => {
+    expect(text(`a<!${ZERO_WIDTH}-- x -->b`)).toBe("a&lt;!-- x -->b");
   });
 
   test("replaces the home folder before it wraps a mention", () => {
@@ -123,9 +123,5 @@ describe("createPostTextPreparer", () => {
     expect(createPostTextPreparer().prepare("cc @octocat", names).text).toBe(
       "cc `@octocat`",
     );
-  });
-
-  test("finds a mention that is left outside code", () => {
-    expect(createPostTextPreparer().containsMention("cc @octocat")).toBe(true);
   });
 });

@@ -30,9 +30,33 @@ describe("postMarkdownGuide", () => {
     );
   });
 
-  test("tells that an image becomes a link, a comment of HTML is removed and a path of this Mac is replaced", () => {
+  test("tells not to write a tag of HTML", () => {
     expect(postMarkdownGuide("x").join("\n")).toContain(
-      "HTML のコメント(`<!-- -->`)は、取り除かれます。画像(`![](...)`)は、リンクになります。この Mac のパスは、`~` などの短い名前に書き換えられます。",
+      "HTML のタグは、書かないでください。Markdown で書いてください。",
+    );
+  });
+
+  test("tells that a tag and a comment of HTML are shown as text", () => {
+    expect(postMarkdownGuide("x").join("\n")).toContain(
+      "`<details>` や `<img>` や HTML のコメント(`<!-- -->`)は、タグにならず、そのまま文字で見えます。",
+    );
+  });
+
+  test("tells that an image becomes a link", () => {
+    expect(postMarkdownGuide("x").join("\n")).toContain(
+      "画像(`![](...)`)は、リンクになります。",
+    );
+  });
+
+  test("tells to write a path from the root of the repository", () => {
+    expect(postMarkdownGuide("x").join("\n")).toContain(
+      "ファイルは、リポジトリ直下からのパス(`src/a.ts` など)で書いてください。",
+    );
+  });
+
+  test("tells that a path of this Mac is replaced, also in code", () => {
+    expect(postMarkdownGuide("x").join("\n")).toContain(
+      "この Mac のフォルダのパスは、`~` などの短い名前に書き換えられます。コードの囲みの中も同じです。",
     );
   });
 

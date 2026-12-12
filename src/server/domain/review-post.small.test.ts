@@ -29,6 +29,7 @@ import {
 import {
   renderLikeGithub,
   textOutsideCode,
+  visibleMentions,
 } from "@/server/infrastructure/markdown/post-markdown.test-support";
 import { preparePostText } from "@/server/infrastructure/markdown/post-text-preparer";
 
@@ -440,6 +441,27 @@ describe("composeReviewBody", () => {
     );
   });
 
+  test("puts a line of the factory between the reason and the summary", () => {
+    const body = composeReviewBody(
+      bodyInput({ stopReason: "Not safe.", summary: "Sum." }),
+    );
+
+    expect(body).toContain(
+      "Not safe.\n\n概要(エージェントが書いた文):\n\nSum.",
+    );
+  });
+
+  test("does not let a reason that ends in a list make code of the summary into a paragraph", () => {
+    const summary = preparePostText(
+      "    @victim",
+      { folders: [], userName: "" },
+      "block",
+    ).text;
+    const body = composeReviewBody(bodyInput({ stopReason: "- a", summary }));
+
+    expect(visibleMentions(renderLikeGithub(body))).toEqual([]);
+  });
+
   test("does not say that there is no finding for a review that stopped", () => {
     const body = composeReviewBody(
       bodyInput({ stopReason: "Not safe.", clean: false }),
@@ -791,7 +813,7 @@ describe("the text of the agent in the body and in the comment", () => {
     expect(textOutsideCode(renderLikeGithub(body))).toContain("Second");
   });
 
-  test("an unverified item that ends in an open details does not swallow the list", () => {
+  test("an unverified item that has a tag keeps the list", () => {
     const body = composeReviewBody(
       bodyInput({
         unverified: [
@@ -801,18 +823,18 @@ describe("the text of the agent in the body and in the comment", () => {
       }),
     );
 
-    expect(body).toContain("- <details> open</details>\n- Second item");
+    expect(body).toContain("- &lt;details> open\n- Second item");
   });
 
-  test("a body that ends in an open details is closed before the next part", () => {
+  test("a body that ends in an open fence is closed before the next part", () => {
     const body = composeReviewBody(
       bodyInput({
-        summary: prose("<details>\n<summary>More</summary>\n\nhidden"),
+        summary: prose("Look:\n\n```\nhidden"),
         clean: true,
       }),
     );
 
-    expect(body).toContain("hidden\n</details>\n\n指摘はありません。");
+    expect(body).toContain("hidden\n````\n\n指摘はありません。");
   });
 
   test("a finding that ends in an open suggestion is closed and keeps the marker out of it", () => {

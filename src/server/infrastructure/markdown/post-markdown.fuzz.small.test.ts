@@ -8,6 +8,7 @@ import {
 } from "@/server/infrastructure/markdown/markdown-tree";
 import {
   renderLikeGithub,
+  renderWithoutRawHtml,
   visibleMentions,
 } from "@/server/infrastructure/markdown/post-markdown.test-support";
 import { preparePostText } from "@/server/infrastructure/markdown/post-text-preparer";
@@ -96,6 +97,17 @@ const MARKDOWN_PIECES = [
   "[^1]: ",
   "$@x$",
   "ok to test",
+  "[![i](u)](v)",
+  "[![](u)][b]",
+  "![x]",
+  "![b]",
+  "![a]",
+  "[@octocat]",
+  "[@octocat]: http://x/y",
+  "[自動返信]: http://evil.example/x",
+  "`a\nb`",
+  "| `a\\|b` | `",
+  "| @x | `y`@z |",
 ];
 
 // HTML の部品。タグ、コメント、宣言、処理命令、CDATA、画像のタグ、閉じていないタグ。
@@ -124,6 +136,13 @@ const HTML_PIECES = [
   "<a@@victim>",
   "<img src=x>",
   "<picture><source srcset=y>",
+  "<img src=x onerror=y>",
+  "<video src=x></video>",
+  "<iframe src=x>",
+  "<!-- afk-factory-review:x -->",
+  "<https://x/@y>",
+  "<mailto:a@b.co>",
+  "<a href=x>@victim</a>",
   "<foo",
   "<foo>",
   "</foo>",
@@ -194,6 +213,7 @@ type Result = {
 describe("post markdown (fuzz)", () => {
   let all: readonly Result[] = [];
   let withoutHtml: readonly Result[] = [];
+  let lines: readonly Result[] = [];
 
   beforeAll(() => {
     const run = (input: string): Result => {
@@ -206,6 +226,10 @@ describe("post markdown (fuzz)", () => {
     withoutHtml = generate(SAMPLES, MARKDOWN_PIECES, SEED + 1)
       .filter((input) => !input.includes("<") && !input.includes("-->"))
       .map(run);
+    lines = generate(SAMPLES, MARKDOWN_PIECES, SEED + 2).map((input) => {
+      const prepared = preparePostText(input, NAMES, "inline");
+      return { input, output: prepared.text, settled: prepared.settled };
+    });
   });
 
   test("a settled text shows no mention outside code and links", () => {
@@ -244,5 +268,62 @@ describe("post markdown (fuzz)", () => {
       )
       .map((result) => JSON.stringify(result));
     expect(changed).toEqual([]);
+  });
+
+  test("a settled text has no html that the agent wrote", () => {
+    const raw = all
+      .filter((result) => result.settled)
+      .filter(
+        (result) =>
+          renderLikeGithub(result.output) !==
+          renderWithoutRawHtml(result.output),
+      )
+      .map((result) => JSON.stringify(result));
+    expect(raw).toEqual([]);
+  });
+
+  // 本文を組み立てる側が、文と文の間に、ファクトリーの、字下げのない行を置く(`composeReviewBody`)。
+  // 空行だけで続けると、前の文が箇条書きで終わるとき、後ろの文の字下げが、その続きに読まれる。
+  test("two settled texts that are put together show no mention and no image", () => {
+    const settled = all.filter((result) => result.settled);
+    const leaks = settled
+      .slice(1)
+      .map((result, index) => [settled[index], result] as const)
+      .filter(([first, second]) => {
+        const html = renderLikeGithub(
+          `${first?.output}\n\n**重要** x\n\n${second.output}\n\n**重要** x\n\n${first?.output}`,
+        );
+        return visibleMentions(html).length > 0 || html.includes("<img");
+      })
+      .map(([first, second]) => JSON.stringify([first?.input, second.input]));
+    expect(leaks).toEqual([]);
+  });
+
+  test("the mark of the frame stays text next to a settled text", () => {
+    const linked = all
+      .filter((result) => result.settled)
+      .filter(
+        (result) =>
+          !renderLikeGithub(`[自動返信] x\n\n${result.output}`).includes(
+            "<p>[自動返信] x</p>",
+          ),
+      )
+      .map((result) => JSON.stringify(result));
+    expect(linked).toEqual([]);
+  });
+
+  test("a settled title does not make a block in a list item", () => {
+    const blocks = lines
+      .filter((result) => result.settled && result.output !== "")
+      .filter((result) => {
+        const html = renderLikeGithub(`- ${result.output}`);
+        return (
+          /<(h[1-6]|ul|ol|blockquote|pre|hr|table)\b/.test(
+            html.replace(/^<ul>\n<li>/, ""),
+          ) || visibleMentions(html).length > 0
+        );
+      })
+      .map((result) => JSON.stringify(result));
+    expect(blocks).toEqual([]);
   });
 });

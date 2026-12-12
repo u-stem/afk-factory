@@ -33,6 +33,10 @@ function worst(size: number): readonly (readonly [string, string])[] {
     ["many images", "![a](b) ".repeat(size / 8)],
     ["many addresses", "www.a.b/@c ".repeat(size / 11)],
     ["many names across tags", "@<foo>a ".repeat(size / 8)],
+    ["many images in links", "[![a](b)](c) ".repeat(size / 13)],
+    ["many exclamation marks before brackets", "![a] ".repeat(size / 5)],
+    ["many definitions of the label", "[自動返信]: u\n\n".repeat(size / 16)],
+    ["many table rows", "| `a | @b |\n".repeat(size / 12)],
     [
       "runs of backticks of every length",
       Array.from(
@@ -53,6 +57,12 @@ describe("preparePostText: the time for the worst texts at the limit", () => {
   test.each([
     ...worst(LIMIT_SIZE),
     ["many marks of emphasis", "*_".repeat(LIMIT_SIZE / 2)] as const,
+    // 強調の記号が、名前の前に、深く入れ子になる文。強調の解決が、長さの2乗になりやすい。
+    ["a name after many stars", "*@a".repeat(LIMIT_SIZE / 3)] as const,
+    [
+      "names inside nested emphasis",
+      "**_*@a*_** ".repeat(LIMIT_SIZE / 11),
+    ] as const,
   ])("%s", (_name, input) => {
     expect(seconds(input)).toBeLessThan(LIMIT_MS);
   });

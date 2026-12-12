@@ -319,8 +319,10 @@ export function createPostGithubReplies(deps: {
       settle(job, "skipped", "no_pushed_commit");
       return "go";
     }
-    // 関所3。書き換えが落ち着かなかった文と、組み立てた全文を読み直して、コードの外に宛先が残る文は、止める。最後の網である。
-    if (!prepared.settled || deps.markdown.containsMention(text)) {
+    // 関所3。書き換えが落ち着かなかった文は、止める。
+    // 枠の行は、ファクトリーが書く固定の文で、宛先を含まない。本文は、枠の行と空行で離れ、閉じた囲みだけを持つ。
+    // HTML は文字にし、`![` は `\![` にし、枠の印と同じラベルの定義は文字にする。だから、本文は、枠の行の読み方を変えない。
+    if (!prepared.settled) {
       settle(job, "held", "mention_found");
       return "go";
     }

@@ -119,7 +119,7 @@ const MARKUP = /<\/?[A-Za-z][^<>\n]*>|[*_`~]/g;
 
 // 文字参照とバックスラッシュを、文字に戻す。
 function unescaped(text: string): string {
-  return decodedText(text, { start: 0, end: text.length }, "markdown");
+  return decodedText(text, { start: 0, end: text.length });
 }
 
 // 文を、GitHub が描画した後と同じ文字に近づける、読み方の一覧。

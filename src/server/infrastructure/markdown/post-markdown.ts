@@ -1,32 +1,24 @@
 import type { RewrittenMarkdown } from "@/server/application/ports/post-text-preparer";
+import { AUTO_REPLY_MARKER } from "@/server/domain/github-comment";
 import {
   localFolderMatches,
   type LocalNames,
 } from "@/server/domain/local-names";
-import {
-  commandStartEdits,
-  type ProtectedRange,
-} from "@/server/domain/post-command-start";
-import {
-  escapeTagEdits,
-  htmlEdits,
-  htmlHasMention,
-  openElements,
-} from "@/server/domain/post-markdown-html";
+import { commandStartEdits } from "@/server/domain/post-command-start";
 import {
   applyEdits,
   codeSpan,
   type Edit,
   MENTION_SHAPE,
   mentionWords,
+  type ScannedChar,
   scanSource,
 } from "@/server/domain/post-markdown-scan";
 import { findOverlap, type Span } from "@/server/domain/text-span";
 import {
-  childrenOf,
-  type MarkdownNode,
-  type MarkdownRoot,
+  type NodeContext,
   parseMarkdown,
+  walkContext,
   walkSpans,
 } from "@/server/infrastructure/markdown/markdown-tree";
 
@@ -42,8 +34,19 @@ const INLINE_LEAD = "a ";
 // 巻き込みを確かめる、目印の語。Markdown の記号を含まない。
 const SENTINEL = "afkfactorysentinel";
 
-// 画像を、リンクにしたときの、空の説明の代わりに書く文字。
+// 画像を、リンクの説明に置き換えるとき、説明が空なら代わりに書く文字。
 const IMAGE_LABEL = "画像";
+
+// ファクトリーが返信の先頭に書く印(`[自動返信]`)の、ラベル。同じラベルの定義があると、印がリンクになる。
+const FRAME_LABEL = AUTO_REPLY_MARKER.slice(1, -1).toLowerCase();
+
+// タグの始まりに読まれる `<`。後ろに、英字、`/`、`!`、`?` が続く。
+const TAG_START = /<(?=[A-Za-z/!?])/g;
+
+// 1行の文の先頭に書くと、ブロックになる記号。直前に、別の語を置かないので、ここで書き換える。
+// 見出し、引用、箇条書き、区切り線、囲み、番号つきの一覧(`1.`、`1)`)、リンクの定義(`[x]:`)。
+const BLOCK_START =
+  /^(?:#{1,6}(?=\s|$)|>|[-+*](?=\s|$)|-{2,}|\*{3,}|_{3,}|~{3,}|\[(?=[^\]]*\]:)|\d{1,9}(?=[.)](?:\s|$)))/;
 
 // 包むバッククォートの並びの長さ。コードの囲みの外の、どのバッククォートの並びとも、長さが違う、一番短い長さにする。
 // コードの範囲は、同じ長さの並びと対になる。長さが違えば、ほかの並びと対にならず、包んだ範囲どうしだけが対になる。
@@ -59,7 +62,7 @@ function fenceLength(text: string, blocks: readonly Span[]): number {
   return length;
 }
 
-/** 1回分の書き換えを求める関数。テストが、落ち着かない書き換えを渡して、打ち切りを確かめる。 */
+/** 1回分の書き換えを求める関数。テストが、落ち着かない書き換えや、例外を渡して、打ち切りを確かめる。 */
 type PassFunction = (
   text: string,
   names: LocalNames,
@@ -73,64 +76,59 @@ function passEdits(
   inline: boolean,
 ): readonly Edit[] {
   const root = parseMarkdown(text);
-  const ranges: ProtectedRange[] = [];
+  // コードの範囲。囲み(字下げも)とバッククォートの範囲。文書の順に並び、重ならない。
+  const code: Span[] = [];
+  // 囲みだけ。包むバッククォートの長さを決めるために使う。
   const blocks: Span[] = [];
-  // `@` と名前の間にあって、GitHub が外すかもしれない、インラインの HTML の節。
-  const between = new Set<MarkdownNode>();
+  // 書き換えない範囲。`suggestion` の囲み。GitHub は、中の文字をそのまま、直す提案として使う。
+  const kept: Span[] = [];
   walkSpans(root, (node, span) => {
-    for (const html of htmlBetweenMention(childrenOf(node))) between.add(html);
     if (node.type === "code") {
-      ranges.push({ ...span, kind: "code" });
+      code.push(span);
       blocks.push(span);
+      if (node.lang === "suggestion") kept.push(span);
       return false;
     }
     if (node.type === "inlineCode") {
-      ranges.push({ ...span, kind: "code" });
+      code.push(span);
       return false;
     }
-    if (node.type === "html") ranges.push({ ...span, kind: "html" });
     return true;
   });
   const fence = "`".repeat(fenceLength(text, blocks));
   const edits: Edit[] = [];
-  const structure: Edit[] = [];
-  walkSpans(root, (node, span) => {
+  walkContext(root, (node, span, context) => {
     switch (node.type) {
       case "code":
       case "inlineCode":
         return false;
-      case "html": {
-        const found = htmlEdits(text, span);
-        structure.push(...found.structure);
-        edits.push(...found.mentions);
-        if (between.has(node)) structure.push(...escapeTagEdits(text, span));
+      case "html":
+        // HTML は、タグにしない。`<` を `&lt;` にして、文字として見せる。
+        edits.push(...tagEdits(text, span));
         return false;
-      }
       case "text":
-        if (MENTION_SHAPE.test(node.value)) {
-          edits.push(...mentionEdits(text, span, fence));
-        }
-        if (inline) edits.push(...looseTickEdits(text, span));
+        edits.push(
+          ...textEdits(text, node.value, span, context, inline, fence),
+        );
         return false;
       case "link":
         return linkEdits(text, span, fence, edits);
       case "image":
       case "imageReference":
-        edits.push(...imageEdits(span, node.alt));
+        edits.push(...imageEdits(span, node.alt, context.inLink));
+        return false;
+      case "definition":
+        if (node.identifier === FRAME_LABEL) {
+          edits.push(...frameLabelEdits(text, span));
+        }
         return false;
       default:
         return true;
     }
   });
-  // HTML の構造を変える書き換え(コメント、画像のタグ、タグにならない `<`)は、先に当てる。
-  // 当てると、後ろの文の読み方が変わることがある(`<?x>` の後ろが、HTML の続きから、地の文になる)。
-  // 変わる前の木で、ほかの書き換えを求めると、包み直しや、コードの中への書き込みになる。
-  if (structure.length > 0) return structure;
-  edits.push(...commandStartEdits(text, ranges));
+  edits.push(...commandStartEdits(text, code));
   for (const match of localFolderMatches(text, names)) {
-    // コードの範囲は、HTML の範囲と重ならない。重なった範囲が、コードでなければ、書き換える。
-    const overlap = findOverlap(ranges, match.start, match.end);
-    if (overlap?.kind !== "code") {
+    if (findOverlap(kept, match.start, match.end) === undefined) {
       edits.push({
         start: match.start,
         end: match.end,
@@ -141,46 +139,66 @@ function passEdits(
   return edits;
 }
 
-// 子の並びの中で、`@` で終わる文と、宛先の文字で始まる文の間にある、インラインの HTML の節。
-// GitHub は、知らない要素を、サニタイズで外す。外すと、前後の文がつながって、`@名前` になることがある。
-function htmlBetweenMention(
-  children: readonly MarkdownNode[],
-): readonly MarkdownNode[] {
-  const found: MarkdownNode[] = [];
-  let atEnd = false;
-  let between: MarkdownNode[] = [];
-  for (const child of children) {
-    if (child.type === "html") {
-      between.push(child);
-      continue;
-    }
-    if (child.type === "text") {
-      if (atEnd && /^[A-Za-z0-9_]/.test(child.value)) found.push(...between);
-      atEnd = child.value.endsWith("@");
-    } else {
-      atEnd = false;
-    }
-    between = [];
+// HTML の節の中の、タグの始まりの `<` を、`&lt;` にする書き換え。節の中は、すべて生の文字として読む。
+function tagEdits(text: string, span: Span): readonly Edit[] {
+  return [...text.slice(span.start, span.end).matchAll(TAG_START)].map(
+    (match) => ({
+      start: span.start + match.index,
+      end: span.start + match.index + 1,
+      text: "&lt;",
+    }),
+  );
+}
+
+// 地の文の書き換え。宛先を含む語を包む、タグの始まりの `<` と、画像の始まりの `!` を書き換える。
+// 1行の文と、表のセルは、対にならないバッククォートにも、バックスラッシュを付ける。
+function textEdits(
+  text: string,
+  value: string,
+  span: Span,
+  context: NodeContext,
+  inline: boolean,
+  fence: string,
+): readonly Edit[] {
+  const scanned = scanSource(text, span);
+  const edits: Edit[] = [];
+  // リンクの説明の中の `@名前` は、GitHub が宛先として読まない。包むと、定義が別の文にある参照が、リンクにならなくなる。
+  if (!context.inLink && MENTION_SHAPE.test(value)) {
+    edits.push(...mentionEdits(text, scanned, fence));
   }
-  return found;
+  if (inline || context.inTable) edits.push(...looseTickEdits(scanned));
+  for (const item of scanned) {
+    // 元の文で、1文字で書かれた文字だけ。`\<` と `&lt;` は、すでに文字である。
+    if (item.end - item.start !== 1) continue;
+    const next = text.charAt(item.end);
+    if (item.char === "<" && /[A-Za-z/!?]/.test(next)) {
+      edits.push({ start: item.start, end: item.end, text: "&lt;" });
+    }
+    // 別の文にあるリンクの定義が、`![x]` を画像にしないように、`!` を文字にする。
+    if (item.char === "!" && next === "[") {
+      edits.push({ start: item.start, end: item.start, text: "\\" });
+    }
+  }
+  return edits;
 }
 
 // 地の文の、宛先を含む語を、コードの範囲に包む書き換え。
 function mentionEdits(
   text: string,
-  span: { start: number; end: number },
+  scanned: readonly ScannedChar[],
   fence: string,
 ): readonly Edit[] {
-  return mentionWords(scanSource(text, span, "markdown")).map((word) =>
+  return mentionWords(scanned).map((word) =>
     wrapInCode(text, { start: word.from, end: word.to }, word.word, fence),
   );
 }
 
-// 1行の文の、対にならないバッククォートに、バックスラッシュを付ける書き換え。描画は変わらない。
-// 1行の文は、前後の行と同じ段落に置かれる。対にならないバッククォートが、後ろの行のバッククォートと対になると、後ろの行の文が、コードの範囲から外れる。
+// 対にならないバッククォートに、バックスラッシュを付ける書き換え。描画は変わらない。
+// 1行の文は、前後の行と同じ段落に置かれる。表のセルは、GitHub が、行を `|` で分けてから読む。
+// どちらも、対にならないバッククォートが、別の場所のバッククォートと対になると、その間の文が、コードの範囲から外れる。
 // コードの範囲の中のバッククォートは、`code` と `inlineCode` の節の中にあるので、ここには来ない。
-function looseTickEdits(text: string, span: Span): readonly Edit[] {
-  return scanSource(text, span, "markdown")
+function looseTickEdits(scanned: readonly ScannedChar[]): readonly Edit[] {
+  return scanned
     .filter((item) => item.char === "`" && item.end - item.start === 1)
     .map((item) => ({ start: item.start, end: item.start, text: "\\" }));
 }
@@ -189,7 +207,7 @@ function looseTickEdits(text: string, span: Span): readonly Edit[] {
 // 包んだ範囲の隣に、バッククォートがあると、並びがつながって、長さが変わる。空白で離す。
 function wrapInCode(
   text: string,
-  span: { start: number; end: number },
+  span: Span,
   content: string,
   fence: string,
 ): Edit {
@@ -201,30 +219,49 @@ function wrapInCode(
   };
 }
 
-// リンクの書き換え。`[説明](宛先)` は、説明の中を読む。`<…>` の自動リンクは、そのまま残す。
+// リンクの書き換え。`[説明](宛先)` は、説明の中を読む。
+// `<…>` の自動リンクは、`<` を `&lt;` にして、文字にする。URL は、GitHub が、文字から自動でリンクにする。
 // URL の自動リンクで、宛先を含むものは、コードの範囲にする。リンクとして読むかが、GitHub と食い違っても、通知にならないため。
-// 戻り値は、`walk` の戻り値。子に入るなら true。
+// 戻り値は、子に入るなら true。
 function linkEdits(
   text: string,
-  span: { start: number; end: number },
+  span: Span,
   fence: string,
   edits: Edit[],
 ): boolean {
   const first = text.charAt(span.start);
   if (first === "[") return true;
+  if (first === "<") {
+    edits.push({ start: span.start, end: span.start + 1, text: "&lt;" });
+    return false;
+  }
   const source = text.slice(span.start, span.end);
-  if (first !== "<" && MENTION_SHAPE.test(source)) {
+  if (MENTION_SHAPE.test(source)) {
     edits.push(wrapInCode(text, span, source, fence));
   }
   return false;
 }
 
-// 画像を、リンクにする書き換え。始めの `!` を外す。説明が空なら、画面で見えるように、説明を足す。
-// 画像は、コメントを開いた人の画面で読み込まれる。下書きでも読み込まれる。ファクトリーの画面は、画像を出さない。
+// 画像の書き換え。画像は、コメントを開いた人の画面で読み込まれる。下書きでも読み込まれる。
+// リンクの中の画像は、説明の文字に置き換える(リンクの中に、リンクは置けないので、`!` を外すと、リンクの形が崩れる)。
+// それ以外は、始めの `!` を外して、リンクにする。説明が空なら、画面で見えるように、説明を足す。
 function imageEdits(
-  span: { start: number; end: number },
+  span: Span,
   alt: string | null | undefined,
+  inLink: boolean,
 ): readonly Edit[] {
+  if (inLink) {
+    const label = alt ? alt.replaceAll(/\s+/g, " ").trim() : "";
+    return [
+      {
+        ...span,
+        text:
+          label === ""
+            ? IMAGE_LABEL
+            : label.replaceAll(/[!-/:-@[-`{-~]/g, "\\$&"),
+      },
+    ];
+  }
   // 画像の節の書き方は、いつも `!` で始まる。
   const edits: Edit[] = [{ start: span.start, end: span.start + 1, text: "" }];
   if (!alt) {
@@ -235,6 +272,14 @@ function imageEdits(
     });
   }
   return edits;
+}
+
+// 返信の先頭の印(`[自動返信]`)と同じラベルの定義の、`[` に、バックスラッシュを付ける書き換え。
+// 定義があると、印が、定義した宛先へのリンクになる。定義を文字にすると、リンクにならない。
+function frameLabelEdits(text: string, span: Span): readonly Edit[] {
+  // 節の始まりは、字下げの手前のことがある。ラベルを開く `[` を探す。定義は、いつも `[` で始まる。
+  const at = text.indexOf("[", span.start);
+  return [{ start: at, end: at, text: "\\" }];
 }
 
 // 先頭の空行と、末尾の空白を除く。字下げは、残す。先頭の行の字下げは、コードの字下げかもしれない。
@@ -262,7 +307,7 @@ function rewriteUntilStable(
 }
 
 // 文の後ろに、別の段落を足したとき、その段落が、文に巻き込まれるか。
-// 閉じていないコードの囲みと、閉じていない HTML のブロックが、巻き込む。
+// 閉じていないコードの囲みが、巻き込む。
 function swallows(text: string): boolean {
   const probe = `${text}\n\n${SENTINEL}`;
   // 目印の語が、根の直下の、最後の段落になっていれば、巻き込まれていない。
@@ -287,40 +332,29 @@ function fenceClosers(text: string): readonly string[] {
   ];
 }
 
-// HTML の節の範囲。文書の順。
-function htmlSpans(root: MarkdownRoot): Span[] {
-  const spans: Span[] = [];
-  walkSpans(root, (node, span) => {
-    if (node.type === "html") spans.push(span);
-    return true;
-  });
-  return spans;
+// 閉じていないコードの囲みを閉じる。後ろに書く文を、巻き込ませないため。
+// 巻き込むかは、閉じる前の読み方で決まる。閉じられなければ、巻き込んだままである。
+function closeOpenFence(text: string): {
+  readonly text: string;
+  readonly swallowed: boolean;
+} {
+  if (!swallows(text)) return { text, swallowed: false };
+  const closed = fenceClosers(text)
+    .map((closer) => `${text}${closer}`)
+    .find((candidate) => !swallows(candidate));
+  return { text: closed ?? text, swallowed: closed === undefined };
 }
 
-// 閉じていない囲みと、HTML の要素を閉じる。後ろに書く文を、巻き込ませないため。
-// `inline` のときは、1行のまま、要素だけを閉じる。
-function closeOpenBlocks(text: string, inline: boolean): string {
-  let current = text;
-  for (let round = 0; round < 4; round += 1) {
-    let next = current;
-    if (!inline && swallows(next)) {
-      const closed = fenceClosers(next)
-        .map((closer) => `${next}${closer}`)
-        .find((candidate) => !swallows(candidate));
-      next = closed ?? next;
-    }
-    const open = openElements(next, htmlSpans(parseMarkdown(next)));
-    if (open.length > 0) {
-      const closers = open
-        .toReversed()
-        .map((name) => `</${name}>`)
-        .join("");
-      next = `${next}${inline ? "" : "\n"}${closers}`;
-    }
-    if (next === current) break;
-    current = next;
-  }
-  return current;
+// 1行の文を、行頭に書いても、ブロックにならない形にする。
+// 行頭の、命令に読まれる語と、ブロックの記号を、描画が変わらない書き方にする。
+// 書き換えの繰り返しは、文の前に短い語を足して読むので、ここで先に書き換える。
+function neutraliseLineStart(line: string): string {
+  const commanded = applyEdits(line, commandStartEdits(line, []));
+  const block = BLOCK_START.exec(commanded);
+  if (block === null) return commanded;
+  // 番号は、数字の後ろの `.` か `)` に付ける。ほかは、記号の前に付ける。
+  const at = /^\d/.test(block[0]) ? block[0].length : 0;
+  return `${commanded.slice(0, at)}\\${commanded.slice(at)}`;
 }
 
 /**
@@ -329,14 +363,17 @@ function closeOpenBlocks(text: string, inline: boolean): string {
  * 文を、GitHub と同じ規則(CommonMark と GFM)で木に読み、節の種類ごとに、元の文の位置を指して書き換える。
  * 書き換えの外の文字は、1文字も変えない。書き換えは、読み直して落ち着くまで繰り返す。
  *
- * - 地の文の `@名前` を、コードの範囲(`` `@名前` ``)に包む。`@acme/web`、`react@18` の全体を、1つの語として包む。`&#64;` や `\@` で書いた `@` も、`@` として読む
- * - HTML の節の、タグの外の `@名前` を、`<code>@名前</code>` に包む
- * - HTML のコメントを取り除く。ファクトリーの印を偽らせないため。閉じていないコメントは、節の終わりまで取り除く
- * - 画像(`![説明](宛先)`、`<img>` など)を、リンクか文字にする。画像は、コメントを開いた人の画面で読み込まれるため
+ * - HTML(`<details>`、`<img>`、`<!-- … -->`、`<https://…>` など)を、タグにしない。タグの始まりの `<` を `&lt;` にして、文字として見せる
+ * - 地の文の `@名前` を、コードの範囲(`` `@名前` ``)に包む。`@acme/web`、`react@18` の全体を、1つの語として包む。`&#64;` や `\@` で書いた `@` も、`@` として読む。リンクの説明の中は、包まない
+ * - 画像(`![説明](宛先)`)を、リンクにする。リンクの中の画像は、説明の文字にする。画像は、コメントを開いた人の画面で読み込まれるため
  * - 行頭の、命令に読まれる語(`/approve`、`bors r+` など)の最初の1文字を、描画が変わらない書き方にする(`commandStartEdits`)
- * - この Mac のフォルダのパスを、短い名前に書き換える。コードの中は、書き換えない
- * - 閉じていないコードの囲みと、HTML の要素を閉じる
- * コード(囲みも、字下げも、バッククォートの範囲も)の中は、1文字も変えない。`suggestion` の囲みも同じである。
+ * - この Mac のフォルダのパスを、短い名前に書き換える。コードの中も書き換える。`suggestion` の囲みの中だけは、書き換えない
+ * - 返信の先頭の印と同じラベルのリンクの定義を、文字にする
+ * - 閉じていないコードの囲みを閉じる
+ * コードの中は、フォルダの名前を除いて、1文字も変えない。
+ *
+ * この規則は、地の文に現れる宛先(パッケージの名前、人の名前)が、通知を起こすのを防ぐためにある。
+ * ファクトリーの読み方と、GitHub の描画の食い違いを突いた文に対しては、何も保証しない。
  *
  * @param text 書き換える Markdown。見えない文字は、呼ぶ側が、取り除いておく。
  * @param names この Mac の名前。
@@ -351,7 +388,9 @@ export function rewriteMarkdown(
 }
 
 /**
- * `rewriteMarkdown` の、1回分の書き換えを差し替えられる形。落ち着かない書き換えを渡して、打ち切りを確かめるために使う。
+ * `rewriteMarkdown` の、1回分の書き換えを差し替えられる形。落ち着かない書き換えや、例外を渡して、打ち切りを確かめるために使う。
+ *
+ * 読む処理が例外を投げたときは、落ち着かなかった文として返す。文は空にする。
  *
  * @param text 書き換える Markdown。
  * @param names この Mac の名前。
@@ -364,27 +403,45 @@ export function rewriteMarkdownWith(
   mode: "block" | "inline",
   pass: PassFunction,
 ): RewrittenMarkdown {
+  try {
+    return rewriteSettled(text, names, mode, pass);
+  } catch {
+    // 読めなかった文は、何も書き換えずに通すより、空にして、投稿を止める側に任せる。
+    return { text: "", settled: false };
+  }
+}
+
+function rewriteSettled(
+  text: string,
+  names: LocalNames,
+  mode: "block" | "inline",
+  pass: PassFunction,
+): RewrittenMarkdown {
   const inline = mode === "inline";
   const lead = inline ? INLINE_LEAD : "";
-  let current =
-    lead +
-    (inline ? text.replaceAll(/\s*\n\s*/g, " ").trim() : trimEdges(text));
+  let current = inline
+    ? lead + neutraliseLineStart(text.replaceAll(/\s*\n\s*/g, " ").trim())
+    : trimEdges(text);
   let stable = true;
+  let swallowed = false;
   for (let round = 0; round < 3; round += 1) {
     const rewritten = rewriteUntilStable(current, names, pass, inline);
     stable = rewritten.stable;
-    const closed = closeOpenBlocks(rewritten.text, inline);
-    if (closed === rewritten.text) {
-      current = closed;
+    const closed = inline
+      ? { text: rewritten.text, swallowed: false }
+      : closeOpenFence(rewritten.text);
+    swallowed = closed.swallowed;
+    if (closed.text === rewritten.text) {
+      current = closed.text;
       break;
     }
-    current = closed;
+    current = closed.text;
     stable = false;
   }
   const settled =
     stable &&
     current.startsWith(lead) &&
-    (inline || !swallows(current)) &&
+    !swallowed &&
     !containsMention(current);
   return { text: current.slice(lead.length), settled };
 }
@@ -392,36 +449,26 @@ export function rewriteMarkdownWith(
 /**
  * Markdown に、通知の宛先になりうる `@名前` が、コードの外に残っているかを答える。
  *
- * 書き換えた後の文を、もう一度読んで確かめる。GitHub の読み方は、ここで使う読み方と、細かいところで食い違うことがある。
- * 食い違っても、通知を起こさないための、最後の確かめである。
- * 確かめるのは、地の文、リンクの説明、HTML のタグの外の文字(`<code>` の中を除く)、`<…>` でない URL の自動リンクである。
- * コードの範囲と、囲みと、リンクの宛先は、見ない。
+ * 書き換えた後の文を、もう一度読んで確かめる。書き換えが落ち着いた文は、ここで、宛先がないと答える。
+ * 確かめるのは、地の文と、`<…>` でない URL の自動リンクである。
+ * コードの範囲と、リンクの説明と、リンクの宛先は、見ない。
  *
- * @param markdown 確かめる Markdown。
+ * @param text 確かめる Markdown。
  */
 export function containsMention(text: string): boolean {
   let found = false;
-  walkSpans(parseMarkdown(text), (node, span) => {
+  walkContext(parseMarkdown(text), (node, span, context) => {
     if (found) return false;
-    if (htmlBetweenMention(childrenOf(node)).length > 0) {
-      found = true;
-      return false;
-    }
     switch (node.type) {
       case "code":
       case "inlineCode":
         return false;
-      case "html":
-        found = htmlHasMention(text, span);
-        return false;
       case "text":
-        found = MENTION_SHAPE.test(node.value);
+        found = !context.inLink && MENTION_SHAPE.test(node.value);
         return false;
       case "link": {
-        const first = text.charAt(span.start);
-        if (first === "[") return true;
-        found =
-          first !== "<" && MENTION_SHAPE.test(text.slice(span.start, span.end));
+        if (text.charAt(span.start) === "[") return true;
+        found = MENTION_SHAPE.test(text.slice(span.start, span.end));
         return false;
       }
       default:

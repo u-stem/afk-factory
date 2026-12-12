@@ -6,7 +6,8 @@ export type RewrittenMarkdown = {
   /**
    * 書き換えが落ち着いたか。次のどれかなら偽。
    * - 書き換えを繰り返しても、読み直した結果が変わり続けた
-   * - 閉じられない囲みか HTML が、後ろに書く文を巻き込む
+   * - 閉じられない囲みが、後ろに書く文を巻き込む
+   * - 読む処理が、例外を投げた
    * - 宛先を含む語が、コードの外に残った
    * 偽の文は、GitHub に書かない。
    */
@@ -35,13 +36,4 @@ export type PostTextPreparer = {
     names: LocalNames,
     mode?: "block" | "inline",
   ): RewrittenMarkdown;
-
-  /**
-   * Markdown に、通知の宛先になりうる `@名前` が、コードの外に残っているかを答える。
-   *
-   * 組み立てた全文を、もう一度読んで確かめる。書き換えと、GitHub の読み方が食い違うときの、最後の網である。
-   *
-   * @param markdown 確かめる Markdown。
-   */
-  containsMention(markdown: string): boolean;
 };

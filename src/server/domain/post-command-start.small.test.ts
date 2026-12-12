@@ -1,16 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  commandStartEdits,
-  type ProtectedRange,
-} from "@/server/domain/post-command-start";
+import { commandStartEdits } from "@/server/domain/post-command-start";
 import { applyEdits } from "@/server/domain/post-markdown-scan";
+import type { Span } from "@/server/domain/text-span";
 
-function neutralise(
-  text: string,
-  ranges: readonly ProtectedRange[] = [],
-): string {
-  return applyEdits(text, commandStartEdits(text, ranges));
+function neutralise(text: string, code: readonly Span[] = []): string {
+  return applyEdits(text, commandStartEdits(text, code));
 }
 
 describe("commandStartEdits", () => {
@@ -42,25 +37,17 @@ describe("commandStartEdits", () => {
   });
 
   test("leaves a command inside code", () => {
-    expect(neutralise("/approve", [{ start: 0, end: 8, kind: "code" }])).toBe(
-      "/approve",
-    );
-  });
-
-  test("uses a numeric reference inside html", () => {
-    expect(neutralise("/approve", [{ start: 0, end: 8, kind: "html" }])).toBe(
-      "&#47;approve",
-    );
+    expect(neutralise("/approve", [{ start: 0, end: 8 }])).toBe("/approve");
   });
 
   test("finds the range that holds the line among many", () => {
     const text = "/a\n/b\n/c";
     expect(
       neutralise(text, [
-        { start: 0, end: 2, kind: "html" },
-        { start: 3, end: 5, kind: "code" },
+        { start: 0, end: 2 },
+        { start: 6, end: 8 },
       ]),
-    ).toBe("&#47;a\n/b\n\\/c");
+    ).toBe("/a\n\\/b\n/c");
   });
 
   test("works in a short time for many lines", () => {

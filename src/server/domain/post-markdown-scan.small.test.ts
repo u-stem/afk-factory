@@ -9,17 +9,12 @@ import {
   scanSource,
 } from "@/server/domain/post-markdown-scan";
 
-function chars(
-  text: string,
-  start: number,
-  end: number,
-  mode: "markdown" | "html",
-): string[] {
-  return scanSource(text, { start, end }, mode).map((item) => item.char);
+function chars(text: string, start: number, end: number): string[] {
+  return scanSource(text, { start, end }).map((item) => item.char);
 }
 
-function words(text: string, mode: "markdown" | "html" = "markdown") {
-  return mentionWords(scanSource(text, { start: 0, end: text.length }, mode));
+function words(text: string) {
+  return mentionWords(scanSource(text, { start: 0, end: text.length }));
 }
 
 describe("applyEdits", () => {
@@ -70,12 +65,12 @@ describe("applyEdits", () => {
 
 describe("scanSource", () => {
   test("reads a character reference as one character", () => {
-    expect(chars("a&#64;b", 0, 7, "markdown")).toEqual(["a", "@", "b"]);
+    expect(chars("a&#64;b", 0, 7)).toEqual(["a", "@", "b"]);
   });
 
   test("gives the range of the source for each character", () => {
     expect(
-      scanSource("a&#64;b", { start: 0, end: 7 }, "markdown").map((item) => [
+      scanSource("a&#64;b", { start: 0, end: 7 }).map((item) => [
         item.start,
         item.end,
       ]),
@@ -87,27 +82,19 @@ describe("scanSource", () => {
   });
 
   test("reads a backslash before a symbol as the symbol", () => {
-    expect(chars("\\@\\_", 0, 4, "markdown")).toEqual(["@", "_"]);
+    expect(chars("\\@\\_", 0, 4)).toEqual(["@", "_"]);
   });
 
   test("reads a backslash before a letter as two characters", () => {
-    expect(chars("\\a", 0, 2, "markdown")).toEqual(["\\", "a"]);
-  });
-
-  test("reads a backslash in html as itself", () => {
-    expect(chars("\\@", 0, 2, "html")).toEqual(["\\", "@"]);
+    expect(chars("\\a", 0, 2)).toEqual(["\\", "a"]);
   });
 
   test("reads a reference of a name that nobody knows as its own characters", () => {
-    expect(chars("&nope;", 0, 6, "markdown").join("")).toBe("&nope;");
-  });
-
-  test("reads a numeric reference without a semicolon in html", () => {
-    expect(chars("&#64octocat", 0, 11, "html").slice(0, 2)).toEqual(["@", "o"]);
+    expect(chars("&nope;", 0, 6).join("")).toBe("&nope;");
   });
 
   test("does not read a numeric reference without a semicolon in Markdown", () => {
-    expect(chars("&#64o", 0, 5, "markdown").join("")).toBe("&#64o");
+    expect(chars("&#64o", 0, 5).join("")).toBe("&#64o");
   });
 
   test.each([
@@ -124,7 +111,7 @@ describe("scanSource", () => {
   ])(
     "reads a numeric reference to %s as the replacement character",
     (_name, reference) => {
-      expect(chars(reference, 0, reference.length, "markdown")).toEqual([
+      expect(chars(reference, 0, reference.length)).toEqual([
         String.fromCodePoint(0xff_fd),
       ]);
     },
@@ -141,26 +128,57 @@ describe("scanSource", () => {
   ])(
     "reads a numeric reference to %s as the character",
     (_name, reference, expected) => {
-      expect(chars(reference, 0, reference.length, "markdown")).toEqual([
-        expected,
-      ]);
+      expect(chars(reference, 0, reference.length)).toEqual([expected]);
     },
   );
 
   test("reads only the given range", () => {
-    expect(chars("ab&#64;cd", 2, 7, "markdown")).toEqual(["@"]);
+    expect(chars("ab&#64;cd", 2, 7)).toEqual(["@"]);
   });
 
-  test("reads a reference that is not closed in html as its own characters", () => {
-    expect(chars("&#x;", 0, 4, "html").join("")).toBe("&#x;");
+  test("reads a reference that is not closed as its own characters", () => {
+    expect(chars("&#x;", 0, 4).join("")).toBe("&#x;");
+  });
+
+  test.each([
+    ["at sign", "&commat;", "@"],
+    ["underscore", "&lowbar;", "_"],
+    ["slash", "&sol;", "/"],
+    ["backslash", "&bsol;", "\\"],
+    ["period", "&period;", "."],
+  ])("reads the reference of a %s", (_name, reference, expected) => {
+    expect(chars(reference, 0, reference.length)).toEqual([expected]);
+  });
+
+  test("reads a reference of two letters as two characters of the same range", () => {
+    expect(
+      scanSource("&fjlig;", { start: 0, end: 7 }).map((item) => [
+        item.char,
+        item.start,
+        item.end,
+      ]),
+    ).toEqual([
+      ["f", 0, 7],
+      ["j", 0, 7],
+    ]);
+  });
+
+  test("gives the range of a character that takes two code units", () => {
+    expect(
+      scanSource("\u{1F600}a", { start: 0, end: 3 }).map((item) => [
+        item.start,
+        item.end,
+      ]),
+    ).toEqual([
+      [0, 2],
+      [2, 3],
+    ]);
   });
 });
 
 describe("decodedText", () => {
   test("gives the text as it is drawn", () => {
-    expect(decodedText("a&#64;\\_b", { start: 0, end: 9 }, "markdown")).toBe(
-      "a@_b",
-    );
+    expect(decodedText("a&#64;\\_b", { start: 0, end: 9 })).toBe("a@_b");
   });
 });
 
@@ -201,7 +219,11 @@ describe("mentionWords", () => {
     expect(words("@a and @b").map((word) => word.word)).toEqual(["@a", "@b"]);
   });
 
-  test("treats a reference that decodes to many characters as not a word", () => {
+  test("reads the letters of a reference as a part of a word", () => {
+    expect(words("&fjlig;@a").map((word) => word.word)).toEqual(["fj@a"]);
+  });
+
+  test("finds the word after a reference that nobody knows", () => {
     expect(words("&NotEqualTilde;@a").map((word) => word.word)).toEqual(["@a"]);
   });
 });
