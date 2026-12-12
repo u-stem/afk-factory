@@ -270,6 +270,7 @@ export const metrics = z.object({
   stoppedRuns: ratio,
   retryCount: count,
   medianMsToPullRequest: z.number().nullable(),
+  medianMsInReview: z.number().nullable(),
   costUsdPerMerge: z.number().nullable(),
   activeMsPerMerge: z.number().nullable(),
 });

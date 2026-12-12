@@ -44,6 +44,7 @@ describe("renderMetrics", () => {
       ["止まった割合", "17%（1 / 6）"],
       ["やり直した回数", "1"],
       ["登録から PR までの時間の中央値", "42 分"],
+      ["確認待ちの時間の中央値", "90 分"],
       ["マージ1件あたりの費用", "$2.31"],
       ["マージ1件あたりの動いていた時間", "18 分"],
     ]);
@@ -107,6 +108,7 @@ describe("renderMetrics", () => {
       { medianMsToPullRequest: null },
       "登録から PR までの時間の中央値",
     ],
+    ["no review wait", { medianMsInReview: null }, "確認待ちの時間の中央値"],
     ["no cost", { costUsdPerMerge: null }, "マージ1件あたりの費用"],
     [
       "no active time",
