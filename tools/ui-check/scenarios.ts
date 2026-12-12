@@ -425,7 +425,7 @@ const OPENER_PAGES: readonly (readonly [
   ["close-and-retry-reason", REVIEW_ITEM_PATH, undefined],
   // 拡張リポジトリを結んでいない「ストア」の設定の画面から、作るダイアログ。
   ["create-extension", STORE_SETTINGS_PATH, undefined],
-  // 作業ログのタブで、最初の道具の行を開く。閉じた行(エラーで終わった道具を含む)と開いた行が、1枚に写る。
+  // 作業ログのタブで、最初の道具の行を開く。文と、閉じた道具の行の並びと、開いた行が、1枚に写る。
   ["log-open-tool", REVIEW_LOG_PATH, undefined],
   // 目次。スマホの幅では、閉じた目次を開く。広い幅では、右の欄の目次の項目を押して、スクロールした位置を撮る。
   ["outline-open", INVESTIGATION_RESULT_PATH, [390]],

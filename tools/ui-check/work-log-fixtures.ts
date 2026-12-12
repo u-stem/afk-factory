@@ -2,7 +2,7 @@
  * 偽の claude が、作業の呼び出し(実装、直し、修正依頼)で書く、作業ログの素材。
  *
  * 作業ログのタブの画面を撮るため、本物の stream-json の形(`assistant` と `user` の行)で、文、考え、道具の呼び出しと結果を出す。
- * 内容は、エラーで終わる結果、長くて真ん中を省かれる結果、サブエージェントの中の行、結果をまだ返していない呼び出しを含む。
+ * 内容は、エラーで終わる結果、長くて真ん中を省かれる結果、サブエージェントの中の行、画像だけの結果、説明のあるコマンドとないコマンドの並び、長い Markdown の報告、結果をまだ返していない呼び出し、答えを出す道具の呼び出しを含む。
  * 時刻は、`assistant` の行が `timestamp` に持つ。起動の印(`system/init`)と終わりの印(`result`)の `written_at` は、`fake-claude.ts` が足す。
  */
 
@@ -56,27 +56,87 @@ function resultLine(id: string, content: string | Content[], isError: boolean) {
   };
 }
 
+// 最後の文に置く、長い Markdown の報告。見出し、太字とコードの箇条書き、囲みコード、リンク、番号つきの一覧を含む。
+function reportText(subject: string): string {
+  return [
+    `「${subject}」を、行の部品に足して、コミットしました。コミットは \`9b26743b\` です。5 個以下のときは、数を強調します。`,
+    "",
+    "## したこと",
+    "",
+    "- **`src/components/product-row.tsx`**: 在庫の数を `<span>` で出し、`LOW_STOCK` 以下のときは `data-low` を付けた",
+    "- **`src/components/product-row.test.tsx`**: 数の表示と、強調の印を確かめるテストを足した",
+    "- **`src/lib/stock.ts`**: 強調のしきい値を、定数の `LOW_STOCK` にした",
+    "",
+    "## 確かめたこと",
+    "",
+    "```bash",
+    "bun test src/components/product-row.test.tsx",
+    "# 3 pass, 0 fail",
+    "```",
+    "",
+    "型検査と lint も通りました。強調の考え方は、[在庫の表示の方針](https://example.com/docs/stock-badge) に合わせています。",
+    "",
+    "## 部品の変更",
+    "",
+    "```tsx",
+    "<span data-low={product.stock <= LOW_STOCK}>{product.stock}</span>",
+    "```",
+    "",
+    "## 見てほしい点",
+    "",
+    "1. 強調のしきい値(5 個)は、仕様に書かれていないので、定数にしました",
+    "2. 在庫が 0 のときの表示は、今は「0」のままです",
+    "3. 一覧の列の幅は、数字が入っても変わりません",
+    "",
+    "## 残したこと",
+    "",
+    "- 在庫が 0 のときに「売り切れ」と出すかは、決めていません",
+    "- 強調の色は、既存の注意の色に合わせました",
+  ].join("\n");
+}
+
 /**
- * 作業の呼び出しが、起動の後に書く行を作る。
+ * 作業の呼び出しが、起動ごとに書く行を作る。
  *
+ * 実装と修正依頼の呼び出しは、起動を2つ書く。最初の起動は、終わりの印を持たずに切れる(探索まで)。2つ目の起動が、実装と報告を書いて終わる。
+ * 続きの呼び出しは、起動を1つ書く。
  * 結果を返していない呼び出しで終わる並び(`pending`)は、進行中のまま止まる実行(`running`)が書く。
- * 終わる並びは、最後の文で終える。`result` の行は、呼び出す側が足す。
+ * 終わる並びは、長い Markdown の報告で終える。`result` の行は、呼び出す側が足す。
  *
  * @param input `title` は作業項目の題。`flavor` は呼び出しの種類。`pending` が真なら、最後の道具の呼び出しの結果を返さない。`now` は最初の行の時刻。
- * @returns 書く順の行。
+ * @returns 起動ごとの、書く順の行。2つ目からの起動の印は、呼び出す側が足す。
  */
-export function workLines(input: {
+export function workLaunches(input: {
   readonly title: string | null;
   readonly flavor: WorkFlavor;
   readonly pending: boolean;
   readonly now: Date;
-}): readonly unknown[] {
+}): readonly (readonly unknown[])[] {
   let tick = 0;
   // 行ごとに、少しずつ時刻を進める。
   const next = () => new Date(input.now.getTime() + 1000 * tick++);
   const subject = input.title ?? "ui-check の変更";
-  if (input.flavor === "fix") return fixLines(input.pending, next);
-  const lines: unknown[] = [
+  if (input.flavor === "fix") return [fixLines(input.pending, next)];
+  const bash = (
+    id: string,
+    command: string,
+    description: string | null,
+    output: string | null,
+    isError = false,
+  ): unknown[] => [
+    assistantLine(
+      next(),
+      {
+        type: "tool_use",
+        id,
+        name: "Bash",
+        input: description === null ? { command } : { command, description },
+      },
+      null,
+    ),
+    ...(output === null ? [] : [resultLine(id, output, isError)]),
+  ];
+  const explored: unknown[] = [
     assistantLine(
       next(),
       {
@@ -184,6 +244,8 @@ export function workLines(input: {
       ],
       false,
     ),
+  ];
+  const implemented: unknown[] = [
     assistantLine(
       next(),
       {
@@ -212,21 +274,10 @@ export function workLines(input: {
       "The file src/components/product-row.tsx has been updated.",
       false,
     ),
-    assistantLine(
-      next(),
-      {
-        type: "tool_use",
-        id: "toolu_fake_bash_1",
-        name: "Bash",
-        input: {
-          command: "bun test src/components/product-row.test.tsx",
-          description: "行の部品のテストを流す",
-        },
-      },
-      null,
-    ),
-    resultLine(
+    ...bash(
       "toolu_fake_bash_1",
+      "bun test src/components/product-row.test.tsx",
+      "行の部品のテストを流す",
       "error: expect(received).toBe(expected)\n\nExpected: 5\nReceived: undefined\n\n(fail) ProductRow > shows the stock\n\n 0 pass\n 1 fail\nExit code 1",
       true,
     ),
@@ -238,51 +289,141 @@ export function workLines(input: {
       },
       null,
     ),
+    // 説明のあるコマンドと、ないコマンドが、続けて12個並ぶ(最後の1つは、下で足すテストの流し直し)。
+    // 本物の実行では、2つの文の間に、道具の行が5から20個ほど続く。長い並びが、1つの静かな塊として読めるかを撮る。
+    ...bash(
+      "toolu_fake_bash_3",
+      'grep -n -i "stock" -r src/components src/lib | head',
+      null,
+      "src/components/product-row.tsx:14:  <span data-low={product.stock <= 5}>{product.stock}</span>",
+    ),
+    ...bash(
+      "toolu_fake_bash_4",
+      "sed -n 1,40p src/components/product-row.tsx",
+      "部品の型を確かめる",
+      'import type { Product } from "@/lib/product";',
+    ),
+    ...bash(
+      "toolu_fake_bash_5",
+      "cat src/components/product-row.test.tsx; ls src/lib",
+      null,
+      "product.ts\nstock.ts",
+    ),
+    ...bash(
+      "toolu_fake_bash_6",
+      "sed -n 60,120p src/components/product-list.tsx; sed -n 1,30p src/lib/product.ts",
+      null,
+      "export type Product = { id: string; name: string; stock: number };",
+    ),
+    ...bash(
+      "toolu_fake_bash_7",
+      'grep -rn "LOW_STOCK\\|STOCK_LEVEL" src docs | head -20',
+      "しきい値の名前が、すでにあるか探す",
+      "",
+    ),
+    ...bash(
+      "toolu_fake_bash_8",
+      "ls -la src/components | head -30",
+      null,
+      "product-list.tsx\nproduct-row.test.tsx\nproduct-row.tsx",
+    ),
+    ...bash(
+      "toolu_fake_bash_9",
+      "cat > src/lib/stock.ts <<'EOF'\nexport const LOW_STOCK = 5;\nEOF",
+      null,
+      "",
+    ),
+    ...bash(
+      "toolu_fake_bash_10",
+      "sed -i '' -E 's/product.stock <= 5/product.stock <= LOW_STOCK/' src/components/product-row.tsx",
+      "しきい値を定数にする",
+      "",
+    ),
+    ...bash(
+      "toolu_fake_bash_11",
+      "cat > src/components/product-row.test.tsx <<'EOF'\nimport { expect, test } from \"bun:test\";\nEOF",
+      null,
+      "",
+    ),
+    ...bash("toolu_fake_bash_12", "bunx tsc --noEmit", "型検査を流す", ""),
+    ...bash(
+      "toolu_fake_bash_13",
+      "bunx oxlint --deny-warnings src/components src/lib",
+      null,
+      "Found 0 warnings and 0 errors.",
+    ),
+    ...bash(
+      "toolu_fake_bash_14",
+      "git diff --stat -- src/components/product-row.tsx src/components/product-row.test.tsx src/lib/stock.ts",
+      null,
+      " 3 files changed, 18 insertions(+), 1 deletion(-)",
+    ),
   ];
-  if (input.pending) {
-    lines.push(
-      assistantLine(
-        next(),
-        {
-          type: "tool_use",
-          id: "toolu_fake_bash_2",
-          name: "Bash",
-          input: {
-            command: "bun test src/components/product-row.test.tsx",
-            description: "行の部品のテストを、もう一度流す",
-          },
-        },
-        null,
-      ),
-    );
-    return lines;
-  }
-  lines.push(
+  const finished: unknown[] = [
+    ...bash(
+      "toolu_fake_bash_2",
+      "bun test src/components/product-row.test.tsx",
+      "行の部品のテストを、もう一度流す",
+      "bun test v1.4\n\n 1 pass\n 0 fail\nRan 1 test across 1 file.",
+    ),
     assistantLine(
       next(),
+      { type: "text", text: "テストが通ったので、これからコミットします。" },
+      null,
+    ),
+    ...bash(
+      "toolu_fake_bash_commit",
+      `git add -A && git commit -q -m "${subject}"`,
+      null,
+      "",
+    ),
+    assistantLine(next(), { type: "text", text: reportText(subject) }, null),
+  ];
+  if (input.pending) {
+    // 止めたままの実行は、最後のテストの結果を待つ。
+    return [
+      explored,
+      [
+        ...implemented,
+        ...bash(
+          "toolu_fake_bash_2",
+          "bun test src/components/product-row.test.tsx",
+          "行の部品のテストを、もう一度流す",
+          null,
+        ),
+      ],
+    ];
+  }
+  return [explored, [...implemented, ...finished]];
+}
+
+/**
+ * 構造化した答えを返させる呼び出し(PR の題と本文を頼む呼び出しなど)が、答えを出すために呼ぶ道具の行を作る。
+ *
+ * @param input `output` は答えの値で、道具の入力になる。`now` は呼び出しの行の時刻。
+ * @returns 呼び出しと、その結果。
+ */
+export function structuredOutputLines(input: {
+  readonly output: unknown;
+  readonly now: Date;
+}): readonly unknown[] {
+  return [
+    assistantLine(
+      input.now,
       {
         type: "tool_use",
-        id: "toolu_fake_bash_2",
-        name: "Bash",
-        input: {
-          command: "bun test src/components/product-row.test.tsx",
-          description: "行の部品のテストを、もう一度流す",
-        },
+        id: "toolu_fake_structured",
+        name: "StructuredOutput",
+        input: input.output,
       },
       null,
     ),
     resultLine(
-      "toolu_fake_bash_2",
-      "bun test v1.4\n\n 1 pass\n 0 fail\nRan 1 test across 1 file.",
+      "toolu_fake_structured",
+      "Structured output provided successfully",
       false,
     ),
-    assistantLine(
-      next(),
-      { type: "text", text: "テストが通りました。変更を、コミットします。" },
-      null,
-    ),
-  );
-  return lines;
+  ];
 }
 
 // 検証が通らなかった後の、続きの呼び出し。

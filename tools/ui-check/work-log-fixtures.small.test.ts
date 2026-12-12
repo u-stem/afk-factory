@@ -3,7 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { buildWorkLog, type WorkLogEntry } from "@/server/domain/work-log";
 import { parseWorkLogLine } from "@/server/infrastructure/agent/work-log-lines";
 
-import { longSourceText, workLines } from "./work-log-fixtures";
+import {
+  longSourceText,
+  structuredOutputLines,
+  workLaunches,
+} from "./work-log-fixtures";
 
 const NOW = new Date("2026-12-12T01:00:00.000Z");
 const LAUNCH_LINE = JSON.stringify({ type: "system", subtype: "init" });
@@ -13,11 +17,15 @@ function entriesOf(
   flavor: "implement" | "fix" | "revision",
   pending: boolean,
 ): readonly WorkLogEntry[] {
-  const lines = workLines({ title: "題", flavor, pending, now: NOW });
+  const launches = workLaunches({ title: "題", flavor, pending, now: NOW });
+  return linesToEntries(launches.flatMap((lines) => [LAUNCH_LINE, ...lines]));
+}
+
+function linesToEntries(lines: readonly unknown[]): readonly WorkLogEntry[] {
   return buildWorkLog(
-    [LAUNCH_LINE, ...lines.map((line) => JSON.stringify(line))].flatMap(
-      (line, index) => parseWorkLogLine(line, index),
-    ),
+    lines
+      .map((line) => (typeof line === "string" ? line : JSON.stringify(line)))
+      .flatMap((line, index) => parseWorkLogLine(line, index)),
   );
 }
 
@@ -31,7 +39,7 @@ describe("longSourceText", () => {
   });
 });
 
-describe("workLines of an implementation", () => {
+describe("workLaunches of an implementation", () => {
   const entries = entriesOf("implement", false);
 
   test("has a statement", () => {
@@ -70,18 +78,61 @@ describe("workLines of an implementation", () => {
     ).toBe(true);
   });
 
+  test("writes two launches, so that the first is cut off without an end", () => {
+    expect(
+      entriesOf("implement", false).filter((entry) => entry.kind === "launch"),
+    ).toHaveLength(2);
+  });
+
+  test("writes no end of its own", () => {
+    expect(
+      entriesOf("implement", false).some((entry) => entry.kind === "end"),
+    ).toBe(false);
+  });
+
+  test("has commands with a description and commands without", () => {
+    const summaries = tools(entriesOf("implement", false))
+      .filter((entry) => entry.name === "Bash")
+      .map((entry) => entry.summary?.mono);
+    expect(new Set(summaries)).toEqual(new Set([true, false]));
+  });
+
+  test("has twelve tool calls in a row", () => {
+    const kinds = entriesOf("implement", false).map((entry) => entry.kind);
+    expect(kinds.join(",")).toContain(Array(12).fill("tool").join(","));
+  });
+
+  test("ends with a long Markdown report", () => {
+    const last = entriesOf("implement", false).at(-1);
+    expect(last).toMatchObject({
+      kind: "text",
+      text: expect.stringContaining("## したこと"),
+    });
+  });
+
+  test("keeps the report whole", () => {
+    expect(entriesOf("implement", false).at(-1)).toMatchObject({ cut: false });
+  });
+
+  test("has a fenced code block and a link in the report", () => {
+    const last = entriesOf("implement", false).at(-1);
+    expect(last?.kind === "text" ? last.text : "").toMatch(
+      /```bash[\s\S]*\[在庫の表示の方針\]\(https:/,
+    );
+  });
+
   test("gives every tool call a result", () => {
     expect(tools(entries).filter((entry) => entry.result === null)).toEqual([]);
   });
 });
 
-describe("workLines of a call that waits", () => {
+describe("workLaunches of a call that waits", () => {
   test("leaves the last tool call without a result", () => {
     expect(tools(entriesOf("implement", true)).at(-1)?.result).toBeNull();
   });
 });
 
-describe("workLines of a fix", () => {
+describe("workLaunches of a fix", () => {
   test("is shorter than an implementation", () => {
     expect(entriesOf("fix", false).length).toBeLessThan(
       entriesOf("implement", false).length,
@@ -93,12 +144,32 @@ describe("workLines of a fix", () => {
   });
 });
 
-describe("workLines of a revision", () => {
+describe("workLaunches of a revision", () => {
   test("says that it read the request", () => {
     expect(
       entriesOf("revision", false).some(
         (entry) => entry.kind === "text" && entry.text.includes("修正の依頼"),
       ),
     ).toBe(true);
+  });
+});
+
+describe("structuredOutputLines", () => {
+  const entries = linesToEntries([
+    LAUNCH_LINE,
+    ...structuredOutputLines({
+      output: { title: "題", body: "本文" },
+      now: NOW,
+    }),
+  ]);
+
+  test("calls StructuredOutput with the answer as its input", () => {
+    expect(tools(entries)).toMatchObject([
+      { name: "StructuredOutput", summary: { text: "題" } },
+    ]);
+  });
+
+  test("gives the call a result", () => {
+    expect(tools(entries)[0]?.result).not.toBeNull();
   });
 });
