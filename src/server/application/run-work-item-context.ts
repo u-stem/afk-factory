@@ -383,6 +383,21 @@ export function outputTail(output: string): string {
 }
 
 /**
+ * 実行の、いまの段階を読む。
+ *
+ * 段階は、実行の記録に書かれる(`setPhase` と、直しの段階を書く検証)。実行の準備の時点で持つ `run` は、古くなるので、起動のたびに読み直す。
+ * 記録を読めなければ(実行の行が消えたとき)、持っている `run` の段階を返す。
+ *
+ * @param context 実行と、その保存先。
+ * @returns いまの段階。
+ */
+export function currentPhase(
+  context: Pick<RunContext, "deps" | "run">,
+): RunPhase {
+  return context.deps.runs.findById(context.run.id)?.phase ?? context.run.phase;
+}
+
+/**
  * 実行の段階を書く。
  *
  * @param context 実行と、その保存先。

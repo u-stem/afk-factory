@@ -87,7 +87,7 @@ export function toolKindOf(name: string | null): ToolKind {
 }
 
 /** 起動の件。作業ログの区切りで、見出しになる。 */
-export type LaunchEntry = Extract<WorkLogEntry, { kind: "launch" }>;
+type LaunchEntry = Extract<WorkLogEntry, { kind: "launch" }>;
 
 /** 起動の件を除いた件。起動の区切りの中に並ぶ。 */
 export type SectionEntry = Exclude<WorkLogEntry, { kind: "launch" }>;
