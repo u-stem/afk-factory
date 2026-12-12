@@ -29,7 +29,7 @@ function conflictFailure(
     case "pr_changed":
       return failure(
         CLOSE_PULL_REQUEST_TEXTS.prChanged,
-        `何も閉じていません。afkctl show ${itemNumber} で、今の PR を確かめてください。`,
+        `何も閉じていません。afkctl show ${itemNumber} で今の PR を確かめてください。`,
       );
     case "refused":
       return failure(
@@ -55,7 +55,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       );
     case "ok":
       println(context, `${nameOf(item)}の PR を閉じ、中止にしました。`);
-      advise(context, "閉じた PR とブランチは、GitHub に残ります。");
+      advise(context, "閉じた PR とブランチは GitHub に残ります。");
       return;
     default:
       throw closeFailureOf(result.kind);
@@ -66,13 +66,13 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const closeAndCancelCommand: CommandSpec = {
   name: "close-and-cancel",
   group: "状態を変える",
-  summary: "確認待ちの PR を閉じて、項目を中止にする",
+  summary: "確認待ちの PR を閉じて項目を中止にする",
   positionals: [{ name: "項目", candidates: "in-review-item" }],
   options: CLOSE_PULL_REQUEST_OPTIONS,
   examples: [
     [
       "afkctl close-and-cancel 16 --pr 42 --reason approach",
-      "PR を閉じて、項目を中止にする",
+      "PR を閉じて項目を中止にする",
     ],
   ],
   run,

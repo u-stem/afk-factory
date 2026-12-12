@@ -43,7 +43,7 @@ const WORKER_READY_TIMEOUT_MS = 10 * 1000;
 const NOTIFICATIONS_LOCK_NAME = "afk-factory-notifications";
 const ICON_URL = "/icon-192.png";
 const BLOCKED_MESSAGE =
-  "Chrome のサイトの設定で、このサイトの通知を許可してから、もう一度お試しください。";
+  "Chrome のサイトの設定でこのサイトの通知を許可してから、もう一度お試しください。";
 
 // 入切は、設定の画面のスイッチとコマンドパレットと、通知を出す側が同じ値を見るよう、モジュールで1つだけ持つ。
 const preference = createNotificationsStore();

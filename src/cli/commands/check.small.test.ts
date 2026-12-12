@@ -107,7 +107,7 @@ describe("afkctl check", () => {
     const result = await cli(["check", "t"], routes(json(READY), [STORE]));
 
     expect(result.stderr).toBe(
-      "プロダクト: ストア（プロダクトが1つだけなので、選びました）\n",
+      "プロダクト: ストア（プロダクトが1つだけなので選びました）\n",
     );
   });
 
@@ -179,7 +179,7 @@ describe("afkctl check", () => {
       expect([result.code, result.stdout]).toEqual([
         1,
         [
-          "ファクトリーが決められる足りないものは、見つかりませんでした。",
+          "ファクトリーが決められる足りないものは見つかりませんでした。",
           "利用の上限に達しているので、説明の足りない点は確かめていません。",
           "",
         ].join("\n"),

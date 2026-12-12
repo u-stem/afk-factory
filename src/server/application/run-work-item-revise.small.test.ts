@@ -2818,7 +2818,7 @@ describe("a revision run that resolves a conflict", () => {
       prStatus: OPEN_ON_TRUNK,
       merge: { kind: "clean" },
     };
-    const GONE_REPLY = "PR は、既定のブランチと衝突していませんでした。";
+    const GONE_REPLY = "PR は既定のブランチと衝突していませんでした。";
     const answer = (entry: number): EntryReplyDraft => ({
       entry,
       kind: "answer",

@@ -31,7 +31,7 @@ export type PickerPurpose = "work" | "extension";
 
 // 候補がすべて使い済みのときの、使い道ごとの文。
 const ALL_TAKEN_TEXTS: Record<PickerPurpose, string> = {
-  work: "push できるリポジトリは、すべて登録済みです。",
+  work: "push できるリポジトリはすべて登録済みです。",
   extension: "ほかに結べるリポジトリはありません。",
 };
 

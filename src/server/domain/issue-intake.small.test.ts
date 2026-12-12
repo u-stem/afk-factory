@@ -22,7 +22,7 @@ import {
 const VIEWER = "U_me";
 // 本文の後ろを除いたときに、本文の末尾に足す一文。
 const NOTICE =
-  "（ここから後ろは、描かれない文として除きました。元の Issue を確かめてください。）";
+  "（ここから後ろは描かれない文として除きました。元の Issue を確かめてください。）";
 const LABEL = "afk-agent";
 const ME = { kind: "user", id: VIEWER } as const;
 const OTHER_USER = { kind: "user", id: "U_other" } as const;

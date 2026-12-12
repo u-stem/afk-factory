@@ -135,7 +135,7 @@ describe("the commands that change the status", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      ["afkctl: この項目は今、保留にできません。", "  今の状態: 失敗", ""].join(
+      ["afkctl: この項目はいま保留にできません。", "  今の状態: 失敗", ""].join(
         "\n",
       ),
     ]);
@@ -156,7 +156,7 @@ describe("the commands that change the status", () => {
       });
 
       expect(result.stderr.split("\n")[0]).toBe(
-        "afkctl: この項目は今、保留にできません。",
+        "afkctl: この項目はいま保留にできません。",
       );
     },
   );
@@ -230,7 +230,7 @@ describe("the commands that change the status, given several items", () => {
     ]).toEqual([
       1,
       [],
-      "afkctl: 指定を解けない項目があるので、何も変えていません。",
+      "afkctl: 指定を解けない項目があるので何も変えていません。",
     ]);
   });
 
@@ -244,9 +244,9 @@ describe("the commands that change the status, given several items", () => {
       1,
       "#12 「別の項目」を保留にしました。\n",
       [
-        "afkctl: #16 「ログインを直す」: 今、保留にできません。（今の状態: 失敗）",
+        "afkctl: #16 「ログインを直す」: いま保留にできません。（今の状態: 失敗）",
         "保留を解くには: afkctl release 12",
-        "afkctl: 2 件のうち 1 件が、できませんでした。",
+        "afkctl: 2 件のうち 1 件ができませんでした。",
         "",
       ].join("\n"),
     ]);
@@ -263,7 +263,7 @@ describe("the commands that change the status, given several items", () => {
       1,
       "",
       [
-        "afkctl: #16 「ログインを直す」: 今、保留にできません。（今の状態: 失敗）",
+        "afkctl: #16 「ログインを直す」: いま保留にできません。（今の状態: 失敗）",
         "afkctl: #12 「別の項目」: 見つかりません。（別の画面で削除されたかもしれません。）",
         "",
       ].join("\n"),
@@ -287,7 +287,7 @@ describe("the commands that change the status, given several items", () => {
         expect.objectContaining({ path: `/api/work-items/${OTHER.id}/hold` }),
       ],
       expect.stringContaining(
-        "ここで止めました。残りの 1 件には、何もしていません。",
+        "ここで止めました。残りの 1 件には何もしていません。",
       ),
     ]);
   });
@@ -323,7 +323,7 @@ describe("afkctl delete", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       "#16 「ログインを直す」を削除しました。\n",
-      `30 日の間は、戻せます: afkctl restore ${ITEM.id}\n`,
+      `30 日の間は戻せます: afkctl restore ${ITEM.id}\n`,
     ]);
   });
 
@@ -341,7 +341,7 @@ describe("afkctl delete", () => {
         "#12 「別の項目」を削除しました。",
         "",
       ].join("\n"),
-      `30 日の間は、戻せます: afkctl restore ${ITEM.id} ${OTHER.id}\n`,
+      `30 日の間は戻せます: afkctl restore ${ITEM.id} ${OTHER.id}\n`,
     ]);
   });
 
@@ -353,7 +353,7 @@ describe("afkctl delete", () => {
     });
 
     expect(result.stderr.split("\n")[1]).toBe(
-      `30 日の間は、戻せます: afkctl restore ${OTHER.id}`,
+      `30 日の間は戻せます: afkctl restore ${OTHER.id}`,
     );
   });
 
@@ -365,7 +365,7 @@ describe("afkctl delete", () => {
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      `30 日の間は、戻せます: afkctl restore ${ITEM.id}`,
+      `30 日の間は戻せます: afkctl restore ${ITEM.id}`,
     );
   });
 
@@ -486,7 +486,7 @@ describe("afkctl restore", () => {
       "#16 「ログインを直す」を元に戻しました。\n",
       [
         `afkctl: ${OTHER.id}: 見つかりません。（削除してから 30 日が過ぎたか、もとから削除していない項目です。）`,
-        "afkctl: 2 件のうち 1 件が、できませんでした。",
+        "afkctl: 2 件のうち 1 件ができませんでした。",
         "",
       ].join("\n"),
     ]);

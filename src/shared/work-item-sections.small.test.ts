@@ -133,7 +133,7 @@ describe("sectionNote", () => {
 
   test("says nothing will start while auto-run is off", () => {
     expect(sectionNote("todo", OFF)).toBe(
-      "自動進行が切れているため、着手されません",
+      "自動進行が切れているため着手されません",
     );
   });
 
@@ -156,7 +156,7 @@ describe("sectionNote", () => {
 describe("abnormalSectionNote", () => {
   test("says nothing will start while auto-run is off", () => {
     expect(abnormalSectionNote("todo", { autoRun: false })).toBe(
-      "自動進行が切れているため、着手されません",
+      "自動進行が切れているため着手されません",
     );
   });
 

@@ -44,7 +44,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (result.kind === "busy") {
     throw failure(
       "ほかの確かめが動いています。",
-      "確かめは、1つずつ流れます。終わるまで待って、もう一度試してください。",
+      "確かめは1つずつ流れます。終わるまで待ってもう一度試してください。",
     );
   }
 
@@ -57,7 +57,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       // 頼んでいないのに選んだことは、結果ではなく、確かめるための知らせなので、標準エラーに書く。
       advise(
         context,
-        `プロダクト: ${toOneLine(product.name)}（プロダクトが1つだけなので、選びました）`,
+        `プロダクト: ${toOneLine(product.name)}（プロダクトが1つだけなので選びました）`,
       );
     }
     if (readiness.ready) {
@@ -66,7 +66,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       println(
         context,
         readiness.items.length === 0
-          ? "ファクトリーが決められる足りないものは、見つかりませんでした。"
+          ? "ファクトリーが決められる足りないものは見つかりませんでした。"
           : "足りないものがあります。",
       );
       for (const item of readiness.items) {
@@ -84,14 +84,14 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const checkCommand: CommandSpec = {
   name: "check",
   group: "足す・直す",
-  summary: "足す前に、足りないものを確かめる",
+  summary: "足す前に足りないものを確かめる",
   timeouts: { ...DEFAULT_TIMEOUTS, slow: CHECK_TIMEOUT_MS },
   positionals: [{ name: "タイトル", joined: true }],
   options: { ...ITEM_FIELD_OPTIONS, json: JSON_OPTION },
   examples: [
     [
       "afkctl check ログインのエラーを直す --kind bug",
-      "足す前に、足りないものを確かめる",
+      "足す前に足りないものを確かめる",
     ],
     [
       "afkctl check 仕様を実装する --description-file spec.md",
@@ -99,7 +99,7 @@ export const checkCommand: CommandSpec = {
     ],
     [
       "afkctl check 在庫の表示を直す && afkctl add 在庫の表示を直す",
-      "足りないものがなければ、足す",
+      "足りないものがなければ足す",
     ],
   ],
   run,

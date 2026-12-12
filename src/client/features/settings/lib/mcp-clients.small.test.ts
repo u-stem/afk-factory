@@ -130,25 +130,22 @@ describe("mcpClientEntries", () => {
 
   test.each<[McpClientId, string]>([
     ["claude-code", "ターミナルで実行します。"],
-    [
-      "codex",
-      "~/.codex/config.toml に足します。ファイルがなければ、作ります。",
-    ],
+    ["codex", "~/.codex/config.toml に足します。ファイルがなければ作ります。"],
     [
       "cursor",
-      "~/.cursor/mcp.json に書きます。ファイルがあるときは、mcpServers の中身に足します。",
+      "~/.cursor/mcp.json に書きます。ファイルがあるときはmcpServers の中身に足します。",
     ],
     [
       "github-copilot",
-      "ターミナルで実行します。VS Code の Copilot も、この設定を読みます。",
+      "ターミナルで実行します。VS Code の Copilot もこの設定を読みます。",
     ],
     [
       "gemini-cli",
-      "~/.gemini/settings.json に書きます。ファイルがあるときは、mcpServers の中身に足します。",
+      "~/.gemini/settings.json に書きます。ファイルがあるときはmcpServers の中身に足します。",
     ],
     [
       "opencode",
-      "~/.config/opencode/opencode.json に書きます。ファイルがあるときは、mcp の中身に足します。",
+      "~/.config/opencode/opencode.json に書きます。ファイルがあるときはmcp の中身に足します。",
     ],
     ["cline", "ターミナルで実行します。"],
   ])("tells where to put the snippet for %s", (id, expected) => {

@@ -47,8 +47,8 @@ describe("notificationContent", () => {
     };
 
     expect(notificationContent(entry)).toEqual({
-      title: "PR の確認待ちが 3 件あるため、待っています",
-      body: "PR を確認すると、次の項目に着手します",
+      title: "PR の確認待ちが 3 件あるため待っています",
+      body: "PR を確認すると次の項目に着手します",
       tag: "idle:review_backlog",
       url: "/attention",
     });
@@ -63,8 +63,8 @@ describe("notificationContent", () => {
     };
 
     expect(notificationContent(entry)).toEqual({
-      title: "PR の確認待ちが 2 件、入力待ちが 1 件あるため、待っています",
-      body: "PR を確認するか、入力待ちに答えると、次の項目に着手します",
+      title: "PR の確認待ちが 2 件、入力待ちが 1 件あるため待っています",
+      body: "PR を確認するか、入力待ちに答えると次の項目に着手します",
       tag: "idle:review_backlog",
       url: "/attention",
     });
@@ -79,7 +79,7 @@ describe("notificationContent", () => {
     };
 
     expect(notificationContent(entry)).toEqual({
-      title: "作業が止まり、入力を待っています",
+      title: "作業が止まり入力を待っています",
       body: "ログインを直す",
       tag: "input:input-1",
       url: "/items/item-1/runs",
@@ -113,7 +113,7 @@ describe("notificationContent", () => {
     };
 
     expect(notificationContent(entry)).toEqual({
-      title: "直近 2 回の実行が、同じ理由で失敗しました",
+      title: "直近 2 回の実行が同じ理由で失敗しました",
       body: FAILURE_TEXTS.checks_failed,
       tag: "failures:run-2",
       url: "/items/item-2/runs",
@@ -198,7 +198,7 @@ describe("enabledNotificationContent", () => {
   test("confirms that notifications are on and says what comes next", () => {
     expect(enabledNotificationContent("/items/item-1/runs?x=1")).toEqual({
       title: "通知を有効にしました",
-      body: "人の出番が来たら、ここに知らせます",
+      body: "人の出番が来たらここに知らせます",
       tag: "enabled",
       url: "/items/item-1/runs?x=1",
     });

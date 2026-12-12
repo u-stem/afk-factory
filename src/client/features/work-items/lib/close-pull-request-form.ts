@@ -38,13 +38,13 @@ export function closePullRequestText(
     case "retry":
       return {
         title: "PR を閉じてやり直しますか",
-        description: `${pullRequest} を閉じ、新しいブランチで最初から作り直します。閉じた PR とブランチは、GitHub に残ります。`,
+        description: `${pullRequest} を閉じ、新しいブランチで最初から作り直します。閉じた PR とブランチは GitHub に残ります。`,
         submitLabel: "閉じてやり直す",
       };
     case "cancel":
       return {
         title: "PR を閉じて中止しますか",
-        description: `${pullRequest} を閉じ、項目を中止にします。閉じた PR とブランチは、GitHub に残ります。`,
+        description: `${pullRequest} を閉じ、項目を中止にします。閉じた PR とブランチは GitHub に残ります。`,
         submitLabel: "閉じて中止する",
       };
   }
@@ -117,7 +117,7 @@ function conflictFailureOf(
     case "closed_not_retryable":
       return {
         place: "toast",
-        message: `${CLOSE_AND_RETRY_TEXTS.closed}「やり直す」で、もう一度お試しください。`,
+        message: `${CLOSE_AND_RETRY_TEXTS.closed}「やり直す」でもう一度お試しください。`,
         reload: true,
       } as const;
     case "closed_not_finished":
@@ -129,7 +129,7 @@ function conflictFailureOf(
     case "pr_changed":
       return {
         place: "toast",
-        message: `${CLOSE_PULL_REQUEST_TEXTS.prChanged}何も閉じていません。「${mode === "retry" ? "やり直す" : "中止"}」を押し直して、今の PR を確かめてください。`,
+        message: `${CLOSE_PULL_REQUEST_TEXTS.prChanged}何も閉じていません。「${mode === "retry" ? "やり直す" : "中止"}」を押し直して今の PR を確かめてください。`,
         reload: true,
       } as const;
     case "refused":

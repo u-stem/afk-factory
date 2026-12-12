@@ -77,7 +77,7 @@ export function AddProductDialog() {
       open={open}
       onOpenChange={setOpen}
       title="プロダクトを追加"
-      description="作ったあと、設定のページで GitHub のリポジトリを登録します。"
+      description="作ったあと設定のページで GitHub のリポジトリを登録します。"
       {...form.dialogProps}
       onSubmit={() => {
         void form.save();

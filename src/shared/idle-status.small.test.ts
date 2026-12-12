@@ -185,19 +185,19 @@ describe("idleStatus", () => {
     [
       "review backlog",
       { idleReason: "review_backlog", inReviewCount: 3 },
-      "PR の確認待ちが 3 件あるため、待っています",
+      "PR の確認待ちが 3 件あるため待っています",
       "action",
     ],
     [
       "review backlog with stops that wait for input",
       { idleReason: "review_backlog", inReviewCount: 2, awaitingInputCount: 1 },
-      "PR の確認待ちが 2 件、入力待ちが 1 件あるため、待っています",
+      "PR の確認待ちが 2 件、入力待ちが 1 件あるため待っています",
       "action",
     ],
     [
       "review backlog of stops only",
       { idleReason: "review_backlog", inReviewCount: 0, awaitingInputCount: 3 },
-      "入力待ちが 3 件あるため、待っています",
+      "入力待ちが 3 件あるため待っています",
       "action",
     ],
     [

@@ -238,7 +238,7 @@ describe("resolveItems", () => {
     const error = await errorOf(resolveItems(resolver, ["16", "98", "99"]));
 
     expect([error.message, error.hint]).toEqual([
-      "指定を解けない項目があるので、何も変えていません。",
+      "指定を解けない項目があるので何も変えていません。",
       [
         "98: 番号 98 の作業項目は見つかりません。",
         "99: 番号 99 の作業項目は見つかりません。",

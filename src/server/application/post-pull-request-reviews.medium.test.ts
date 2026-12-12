@@ -441,7 +441,7 @@ describe("a review without findings", () => {
     expect(input?.body).toContain(reviewMarker("id-1"));
     expect(input?.body).toContain("指摘はありません。");
     expect(input?.body).toContain(`\`${HEAD}\``);
-    expect(input?.body).toContain("コードは動かさず、読んだだけです。");
+    expect(input?.body).toContain("コードは動かさず読んだだけです。");
   });
 
   test("records that the review was posted, with the url", async () => {
@@ -1497,9 +1497,7 @@ describe("a pull request that moved after the review", () => {
     expect(world.created[0]).toMatchObject({
       commitId: HEAD,
       comments: [],
-      body: expect.stringContaining(
-        "レビューした後に、PR の先頭が動きました。",
-      ),
+      body: expect.stringContaining("レビューした後に PR の先頭が動きました。"),
     });
   });
 

@@ -21,10 +21,10 @@ const ACCESS_FIX_LEADS = {
   not_found:
     "リポジトリが消えていないか、gh のログインで見えるかを確かめてから、",
   owner_outside:
-    "gh のログインを、リポジトリの owner か、owner の組織のメンバーのユーザーにしてから、",
+    "gh のログインをリポジトリの owner か、owner の組織のメンバーのユーザーにしてから、",
   no_push:
-    "gh のログインのユーザーに、書き込みの権限（Write 以上）を付けてから、",
-  archived: "アーカイブを解いてから、",
+    "gh のログインのユーザーに書き込みの権限（Write 以上）を付けてから、",
+  archived: "アーカイブを解いてから",
 } as const satisfies Record<
   Extract<Blocker, { kind: "access" }>["reason"],
   string

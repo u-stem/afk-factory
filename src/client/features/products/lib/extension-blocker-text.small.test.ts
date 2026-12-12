@@ -85,7 +85,7 @@ describe("extensionBlockerGuidance", () => {
   test("tells to fix the files above and put them on the default branch", () => {
     expect(extensionBlockerGuidance(INVALID)).toEqual([
       plain(
-        "拡張リポジトリの、上のファイルを直して、既定のブランチに入れてから、",
+        "拡張リポジトリの上のファイルを直して、既定のブランチに入れてから、",
       ),
       quotedLabel("再確認"),
       plain("を押してください。"),

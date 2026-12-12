@@ -120,12 +120,12 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const finishedStatus = statuses?.some(isFinishedStatus) === true;
   if (flagOption(args, "done") && status !== undefined && !finishedStatus) {
     throw usageError(
-      `--done の一覧には、完了と中止の項目だけが出ます。${STATUS_LABELS[status]}の項目は、--done を付けずに出せます。`,
+      `--done の一覧には完了と中止の項目だけが出ます。${STATUS_LABELS[status]}の項目は --done を付けずに出せます。`,
     );
   }
   const done = flagOption(args, "done") || finishedStatus;
   if (!done && stringOption(args, "limit") !== undefined) {
-    throw usageError("--limit は、--done と一緒に使います。");
+    throw usageError("--limit は --done と一緒に使います。");
   }
   const limit = parseLimit(args);
   const products = toSafe(await context.api.listProducts());
@@ -213,7 +213,7 @@ export const listCommand: CommandSpec = {
   options: {
     done: {
       type: "boolean",
-      description: "終了（完了と中止）の項目を、新しい順に出す",
+      description: "終了（完了と中止）の項目を新しい順に出す",
     },
     status: {
       type: "string",
@@ -239,9 +239,9 @@ export const listCommand: CommandSpec = {
     json: JSON_OPTION,
   },
   examples: [
-    ["afkctl list", "終わっていない項目を、状態ごとに出す"],
+    ["afkctl list", "終わっていない項目を状態ごとに出す"],
     ["afkctl list --status 失敗", "失敗した項目だけを出す"],
-    ["afkctl list --status 完了", "完了した項目を、新しい順に出す"],
+    ["afkctl list --status 完了", "完了した項目を新しい順に出す"],
     ["afkctl list --done --limit 10", "最近終わった 10 件を出す"],
   ],
   run,

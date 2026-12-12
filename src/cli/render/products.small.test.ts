@@ -52,7 +52,7 @@ describe("renderProducts", () => {
 describe("productsNotice", () => {
   test("says that the products are added on the screen when there are none", () => {
     expect(productsNotice([])).toBe(
-      "プロダクトとリポジトリの登録は、画面の設定でします。",
+      "プロダクトとリポジトリの登録は画面の設定でします。",
     );
   });
 

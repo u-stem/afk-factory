@@ -144,7 +144,7 @@ describe("renderUnfinished", () => {
         factory: { autoRun: false },
       }),
     ).toEqual([
-      "待機中 (1)  自動進行が切れているため、着手されません",
+      "待機中 (1)  自動進行が切れているため着手されません",
       "  #1  機能  a  12月4日",
     ]);
   });
@@ -351,7 +351,7 @@ describe("renderFinished", () => {
 
   test("says what the ceiling is when --limit cannot show older items", () => {
     expect(finishedNotice("ceiling", 1000)).toBe(
-      "新しい 1000 件までを読みました。それより古い項目は、一覧に出せません。",
+      "新しい 1000 件までを読みました。それより古い項目は一覧に出せません。",
     );
   });
 

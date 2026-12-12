@@ -53,12 +53,12 @@ export function reviewBacklogText(
   awaitingInputCount: number,
 ): string {
   if (awaitingInputCount === 0) {
-    return `PR の確認待ちが ${inReviewCount} 件あるため、待っています`;
+    return `PR の確認待ちが ${inReviewCount} 件あるため待っています`;
   }
   if (inReviewCount === 0) {
-    return `入力待ちが ${awaitingInputCount} 件あるため、待っています`;
+    return `入力待ちが ${awaitingInputCount} 件あるため待っています`;
   }
-  return `PR の確認待ちが ${inReviewCount} 件、入力待ちが ${awaitingInputCount} 件あるため、待っています`;
+  return `PR の確認待ちが ${inReviewCount} 件、入力待ちが ${awaitingInputCount} 件あるため待っています`;
 }
 
 /**
@@ -73,7 +73,7 @@ export function reviewBacklogConsequence(
   inReviewCount: number,
   awaitingInputCount: number,
 ): string {
-  if (awaitingInputCount === 0) return "PR を確認すると、次の項目に着手します";
-  if (inReviewCount === 0) return "入力待ちに答えると、次の項目に着手します";
-  return "PR を確認するか、入力待ちに答えると、次の項目に着手します";
+  if (awaitingInputCount === 0) return "PR を確認すると次の項目に着手します";
+  if (inReviewCount === 0) return "入力待ちに答えると次の項目に着手します";
+  return "PR を確認するか、入力待ちに答えると次の項目に着手します";
 }

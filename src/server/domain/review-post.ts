@@ -253,7 +253,7 @@ export function canTryReviewPost(post: ReviewPost | null, now: Date): boolean {
 }
 
 /**
- * 投稿が、もう試されないかを答える。画面が、「もう試しません。やり直すと、もう一度レビューします」と伝える。
+ * 投稿が、もう試されないかを答える。画面が、「N 回試して終えました。「やり直す」でレビューをもう一度行います」と伝える。
  *
  * - 確かに断られた(`rejected`)投稿が、回数の上限(`MAX_REVIEW_POST_ATTEMPTS`)を使い切った
  * - 期間を過ぎて、書いたかを確かめるのをやめた(`unknown_expired`)
@@ -572,11 +572,11 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
     `レビューしたコミット: \`${input.headSha}\``,
     input.executed
       ? "コードを動かして確かめました。"
-      : "コードは動かさず、読んだだけです。",
+      : "コードは動かさず読んだだけです。",
   );
   if (input.moved) {
     lines.push(
-      "レビューした後に、PR の先頭が動きました。この文は、上のコミットについてのものです。",
+      "レビューした後に PR の先頭が動きました。この文は上のコミットについてのものです。",
     );
   }
   // 印は、枠の行の後ろ、エージェントが書いた文の前に置く。
@@ -611,7 +611,7 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
   const omitted = input.findings.length - shown.length;
   if (omitted > 0) {
     sections.push(
-      `長いため、${omitted} 件の指摘を省きました。続きはファクトリーの画面で読めます。`,
+      `長いため ${omitted} 件の指摘を省きました。続きはファクトリーの画面で読めます。`,
     );
   }
   if (input.unverified.length > 0) {

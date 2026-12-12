@@ -11,14 +11,14 @@ export type ConflictAction =
 
 // 項目を主語にした文の、主語より後ろ。先頭の読点は、主語に続けるときだけ要る。
 const REASONS = {
-  hold: "今、保留にできません。",
-  release: "今、保留を解けません。",
-  pause: "今、一時停止できません。",
-  resume: "今、再開できません。",
-  cancel: "今、中止できません。",
-  retry: "今、やり直せません。",
-  uncancel: "、もう元に戻せません。",
-  withdraw: "今、修正の依頼を取り消せません。",
+  hold: "いま保留にできません。",
+  release: "いま保留を解けません。",
+  pause: "いま一時停止できません。",
+  resume: "いま再開できません。",
+  cancel: "いま中止できません。",
+  retry: "いまやり直せません。",
+  uncancel: "もう元に戻せません。",
+  withdraw: "いま修正の依頼を取り消せません。",
 } as const satisfies Record<ConflictAction, string>;
 
 const SUBJECT = "この項目は";
@@ -42,7 +42,7 @@ export function conflictText(action: ConflictAction): string {
  * @returns 主語のない文。
  */
 export function conflictReason(action: ConflictAction): string {
-  return REASONS[action].replace(/^、/, "");
+  return REASONS[action];
 }
 
 /**
@@ -51,10 +51,10 @@ export function conflictReason(action: ConflictAction): string {
  * 取り消す操作の `not_withdrawable` は、ほかの状態の操作と同じく、`conflictText("withdraw")` の文で伝える。
  */
 const REQUEST_CONFLICT_TEXTS = {
-  not_change_requestable: "この項目は今、修正を依頼できません。",
-  setup_not_change_requestable: "初期設定の項目には、修正を依頼できません。",
+  not_change_requestable: "この項目はいま修正を依頼できません。",
+  setup_not_change_requestable: "初期設定の項目には修正を依頼できません。",
   change_request_full:
-    "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度依頼してください。",
+    "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度依頼してください。",
 } as const;
 
 /** 修正依頼を出す操作が、今の状態では断られた理由。 */
@@ -104,11 +104,11 @@ export function requestConflictText(
  * 衝突の解消の依頼は修正依頼の1つなので、状態の理由は修正依頼と同じ名前で、文だけを頼む操作に合わせる。
  */
 const RESOLUTION_CONFLICT_TEXTS = {
-  not_conflicting: "PR は、既定のブランチと衝突していません。",
-  not_change_requestable: "この項目は今、衝突の解消を頼めません。",
-  setup_not_change_requestable: "初期設定の項目には、衝突の解消を頼めません。",
+  not_conflicting: "PR は既定のブランチと衝突していません。",
+  not_change_requestable: "この項目はいま衝突の解消を頼めません。",
+  setup_not_change_requestable: "初期設定の項目には衝突の解消を頼めません。",
   change_request_full:
-    "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度頼んでください。",
+    "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度頼んでください。",
 } as const;
 
 /** 衝突の解消を頼む操作が、今の状態では断られた理由。 */
@@ -157,12 +157,12 @@ export function resolutionConflictText(
  * 2つの操作に共通する文は、この一式から読む。どちらかの操作の一式から読むと、もう一方の操作の文に見える。
  */
 export const CLOSE_PULL_REQUEST_TEXTS = {
-  prChanged: "この項目の PR は、確かめたものから変わっています。",
+  prChanged: "この項目の PR は確かめたものから変わっています。",
   closedNotFinished: "PR は閉じましたが、項目はまだ中止になっていません。",
   closedNotFinishedNext:
-    "項目は、次の確認で中止になります。閉じた理由は、「状況」タブで選べます。",
+    "項目は次の確認で中止になります。閉じた理由は「状況」タブで選べます。",
   closeFailed: "PR を閉じられませんでした。",
-  closeUnconfirmed: "PR を閉じられたか、確かめられませんでした。",
+  closeUnconfirmed: "PR を閉じられたか確かめられませんでした。",
   closeUnconfirmedNext:
     "GitHub で PR を確かめてください。項目は変えていません。",
 } as const;
@@ -181,7 +181,7 @@ export const CLOSE_PULL_REQUEST_TEXTS = {
  */
 export const CLOSE_AND_RETRY_TEXTS = {
   ...CLOSE_PULL_REQUEST_TEXTS,
-  refused: "この項目は今、PR を閉じてやり直せません。",
+  refused: "この項目はいま PR を閉じてやり直せません。",
   closed: "PR は閉じましたが、やり直せませんでした。",
 } as const;
 
@@ -192,7 +192,7 @@ export const CLOSE_AND_RETRY_TEXTS = {
  */
 export const CLOSE_AND_CANCEL_TEXTS = {
   ...CLOSE_PULL_REQUEST_TEXTS,
-  refused: "この項目は今、PR を閉じて中止にできません。",
+  refused: "この項目はいま PR を閉じて中止にできません。",
 } as const;
 
 /**
@@ -279,8 +279,8 @@ export function closeFailureCodeOf(
  * - `run_changed`: 確かめた結果と、項目の今の結果が違う。やり直した後の新しい結果を、読まずに完了にしないための印である
  */
 export const CONFIRM_CONFLICT_TEXTS = {
-  not_confirmable: "この項目は今、完了にできません。",
-  run_changed: "調査の結果が、確かめたものから変わっています。",
+  not_confirmable: "この項目はいま完了にできません。",
+  run_changed: "調査の結果が確かめたものから変わっています。",
 } as const;
 
 /** 確認待ちの調査を完了にする操作が、断られた理由。 */
@@ -310,7 +310,7 @@ export function confirmConflictOf(body: unknown): ConfirmConflict {
  * - `input_request_changed`: 画面が見せた止まりと、項目の今の止まりが違う。見ていない止まりに、答えさせないための印である
  */
 export const CONTINUE_CONFLICT_TEXTS = {
-  not_continuable: "この項目は今、続けられません。",
+  not_continuable: "この項目はいま続けられません。",
   input_request_changed:
     "入力待ちの中身が変わりました。もう一度確かめてください。",
 } as const;
@@ -343,10 +343,10 @@ export function continueConflictOf(body: unknown): ContinueConflict {
  * - `work_changed`: 作業のフォルダに、エージェントの変更が残っている。変更を捨てるときは「中止」、生かすときは「続ける」である
  */
 export const COMPLETE_NO_CHANGE_CONFLICT_TEXTS = {
-  not_completable: "この項目は今、変更不要で完了にできません。",
+  not_completable: "この項目はいま変更不要で完了にできません。",
   input_request_changed: CONTINUE_CONFLICT_TEXTS.input_request_changed,
   work_changed:
-    "作業のフォルダに、エージェントの変更が残っています。変更を捨てるときは「中止」を選んでください。",
+    "作業のフォルダにエージェントの変更が残っています。変更を捨てるときは「中止」を選んでください。",
 } as const;
 
 /** 入力待ちの項目を、変更不要で完了にする操作が、断られた理由。 */

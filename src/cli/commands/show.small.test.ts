@@ -358,7 +358,7 @@ describe("afkctl show of an investigation", () => {
     );
 
     expect(result.stdout).toContain(
-      "  2. 並列度\n\n  長いため、一部を省いています。\n",
+      "  2. 並列度\n\n  長いため一部を省いています。\n",
     );
   });
 
@@ -385,7 +385,7 @@ describe("afkctl show of an investigation", () => {
     );
 
     expect(result.stdout).toContain(
-      "  │ 平文の答え\n\n  長いため、一部を省いています。\n",
+      "  │ 平文の答え\n\n  長いため一部を省いています。\n",
     );
   });
 

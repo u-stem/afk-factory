@@ -7,7 +7,7 @@ import { repositoryBlockerTitle } from "@/client/features/products/lib/repositor
  * 初期設定の作業項目が、設定のファイルを足す(docs/factory/pipeline.md の「初期設定の実行」)。
  */
 export const CONFIG_MISSING_TEXT =
-  "設定のファイルがないので、「初期設定」の作業項目で足せます";
+  "設定のファイルがないので「初期設定」の作業項目で足せます";
 
 /**
  * 行の今の状態を言う文を作る。行を指す要素の、読み上げの説明に使う。

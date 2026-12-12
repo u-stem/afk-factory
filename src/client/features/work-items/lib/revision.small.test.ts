@@ -62,7 +62,7 @@ describe("revisionStreakNotice", () => {
     ];
 
     expect(revisionStreakNotice(runs)).toBe(
-      "修正が 3 回続いています。PR を閉じてやり直すと、最初から作り直せます",
+      "修正が 3 回続いています。PR を閉じてやり直すと最初から作り直せます",
     );
   });
 

@@ -122,7 +122,7 @@ export function createItemResolver(
     ];
     if (truncated) {
       lines.push(
-        `見つからなかった項目は、終わった項目の新しい ${FINISHED_LIMIT} 件より古いのかもしれません。完全な ID（UUID）で指してください。`,
+        `見つからなかった項目は終わった項目の新しい ${FINISHED_LIMIT} 件より古いのかもしれません。完全な ID（UUID）で指してください。`,
       );
     }
     return new RefFailure(
@@ -171,7 +171,7 @@ function unresolved(
   const hints = problems.flatMap(({ error }) =>
     (error.hint ?? "").split("\n").filter((line) => line !== ""),
   );
-  const message = "指定を解けない項目があるので、何も変えていません。";
+  const message = "指定を解けない項目があるので何も変えていません。";
   const lines = [
     ...problems.map(({ text, error }) => `${excerpt(text)}: ${error.message}`),
     ...new Set(hints),

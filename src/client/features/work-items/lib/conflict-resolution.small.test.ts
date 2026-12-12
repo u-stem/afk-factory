@@ -13,7 +13,7 @@ describe("conflictResolutionFailureOf", () => {
     ).toEqual({
       reload: true,
       retry: false,
-      message: "PR は、既定のブランチと衝突していません。",
+      message: "PR は既定のブランチと衝突していません。",
     });
   });
 
@@ -27,7 +27,7 @@ describe("conflictResolutionFailureOf", () => {
     ).toEqual({
       reload: true,
       retry: false,
-      message: "この項目は今、衝突の解消を頼めません。",
+      message: "この項目はいま衝突の解消を頼めません。",
     });
   });
 
@@ -41,7 +41,7 @@ describe("conflictResolutionFailureOf", () => {
     ).toEqual({
       reload: true,
       retry: false,
-      message: "この項目は今、衝突の解消を頼めません。",
+      message: "この項目はいま衝突の解消を頼めません。",
     });
   });
 
@@ -51,7 +51,7 @@ describe("conflictResolutionFailureOf", () => {
     ).toEqual({
       reload: true,
       retry: false,
-      message: "この項目は今、衝突の解消を頼めません。",
+      message: "この項目はいま衝突の解消を頼めません。",
     });
   });
 

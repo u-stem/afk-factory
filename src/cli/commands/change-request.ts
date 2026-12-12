@@ -20,12 +20,12 @@ import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 // 今の状態では修正依頼を受けられないときの文。サーバーが返す理由の名前から選ぶ。
 // ここにない理由(古いサーバーなど)は、`REQUEST_REFUSED` にする。
-const REQUEST_REFUSED = "この項目は今、修正を依頼できません。";
+const REQUEST_REFUSED = "この項目はいま修正を依頼できません。";
 const REQUEST_CONFLICTS: Readonly<Partial<Record<ConflictReason, string>>> = {
   not_change_requestable: REQUEST_REFUSED,
-  setup_not_change_requestable: "初期設定の項目には、修正を依頼できません。",
+  setup_not_change_requestable: "初期設定の項目には修正を依頼できません。",
   change_request_full:
-    "並んでいる依頼は、中身の上限に達しています。実行が始まった後に、もう一度依頼してください。",
+    "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度依頼してください。",
 };
 
 // 取り下げられないときの文。
@@ -56,7 +56,7 @@ async function runRequest(args: ParsedArgs, context: Context): Promise<void> {
       println(context, `${nameOf(item)}に修正を依頼しました。`);
       advise(
         context,
-        `実行の枠が空くと、修正を始めます。取り下げるには: afkctl withdraw-change-request ${item.number}`,
+        `実行の枠が空くと修正を始めます。取り下げるには: afkctl withdraw-change-request ${item.number}`,
       );
   }
 }
@@ -65,13 +65,13 @@ async function runRequest(args: ParsedArgs, context: Context): Promise<void> {
 export const requestChangesCommand: CommandSpec = {
   name: "request-changes",
   group: "状態を変える",
-  summary: "確認待ちの PR の修正や、質問を依頼する",
+  summary: "確認待ちの PR の修正や質問を依頼する",
   positionals: [{ name: "項目", candidates: "in-review-item" }],
   options: {
     content: {
       type: "string",
       value: "文",
-      description: "直してほしいことか、質問。- で始まる文は = でつなぐ",
+      description: "直してほしいことか質問。- で始まる文は = でつなぐ",
     },
     "content-file": {
       type: "string",
@@ -83,11 +83,11 @@ export const requestChangesCommand: CommandSpec = {
   examples: [
     [
       'afkctl request-changes 16 --content "ヘルパーの名前を findPosts に直す"',
-      "枠が空いたら、同じ PR に直しを足す",
+      "枠が空いたら同じ PR に直しを足す",
     ],
     [
       "afkctl request-changes 16 --content-file review.md",
-      "長い依頼を、ファイルから渡す",
+      "長い依頼をファイルから渡す",
     ],
   ],
   run: runRequest,
@@ -111,7 +111,7 @@ async function runWithdraw(args: ParsedArgs, context: Context): Promise<void> {
         label,
         error: failure(
           WITHDRAW_REFUSED,
-          "実行を始めた依頼は、取り下げられません。",
+          "実行を始めた依頼は取り下げられません。",
         ),
       };
     }
@@ -123,11 +123,11 @@ async function runWithdraw(args: ParsedArgs, context: Context): Promise<void> {
 export const withdrawChangeRequestCommand: CommandSpec = {
   name: "withdraw-change-request",
   group: "状態を変える",
-  summary: "実行を始めていない修正依頼を、取り下げる",
+  summary: "実行を始めていない修正依頼を取り下げる",
   positionals: [{ name: "項目", many: true, candidates: "in-review-item" }],
   options: {},
   examples: [
-    ["afkctl withdraw-change-request 16", "並んでいる依頼を、取り下げる"],
+    ["afkctl withdraw-change-request 16", "並んでいる依頼を取り下げる"],
   ],
   run: runWithdraw,
 };
@@ -148,10 +148,10 @@ async function runResolveConflict(
         `今の状態: ${STATUS_LABELS[item.status]}`,
       );
     case "ok":
-      println(context, `${nameOf(item)}の、衝突の解消を頼みました。`);
+      println(context, `${nameOf(item)}の衝突の解消を頼みました。`);
       advise(
         context,
-        `実行の枠が空くと、既定のブランチを取り込んで解消します。取り下げるには: afkctl withdraw-change-request ${item.number}`,
+        `実行の枠が空くと既定のブランチを取り込んで解消します。取り下げるには: afkctl withdraw-change-request ${item.number}`,
       );
   }
 }
@@ -166,7 +166,7 @@ export const resolveConflictCommand: CommandSpec = {
   examples: [
     [
       "afkctl resolve-conflict 16",
-      "枠が空いたら、既定のブランチを取り込んで衝突を解消し、PR に push する",
+      "枠が空いたら既定のブランチを取り込んで衝突を解消し、PR に push する",
     ],
   ],
   run: runResolveConflict,

@@ -16,7 +16,7 @@ import { excerpt, stripControl } from "@/cli/lib/text";
 
 // 想定外の例外のときの、次の手。多くは、`git pull` の後にサーバーを起こし直していないことによる。
 const UNEXPECTED_HINT =
-  "サーバーを再起動して、もう一度試してください。直らなければ、git pull の後に bun start し直したかを確かめてください。";
+  "サーバーを再起動してもう一度試してください。直らなければ git pull の後に bun start し直したかを確かめてください。";
 
 // `--version` と `-V` は、`version` コマンドの別名である。
 function commandOf(first: string | undefined): string | undefined {

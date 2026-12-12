@@ -107,7 +107,7 @@ describe("pickerView", () => {
 
     expect(pickerView(LOADED, registered, "", "work")).toEqual({
       kind: "message",
-      text: "push できるリポジトリは、すべて登録済みです。",
+      text: "push できるリポジトリはすべて登録済みです。",
     });
   });
 

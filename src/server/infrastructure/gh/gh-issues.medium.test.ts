@@ -762,7 +762,7 @@ describe("createLabel", () => {
       "--color",
       "0075CA",
       "--description",
-      "ファクトリーが、このラベルを付けた Issue を作業項目として足します",
+      "ファクトリーがこのラベルを付けた Issue を作業項目として足します",
       "--",
       "afk-agent",
     ]);

@@ -190,7 +190,7 @@ describe("ReportView body", () => {
 
   test("says that the report was cut at the very end", () => {
     expect(render({ ...REPORT, truncated: true })).toMatch(
-      /長いため、一部を省いています。<\/p><\/div>$/,
+      /長いため一部を省いています。<\/p><\/div>$/,
     );
   });
 

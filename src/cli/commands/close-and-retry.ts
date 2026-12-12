@@ -34,7 +34,7 @@ function conflictFailure(
     case "pr_changed":
       return failure(
         CLOSE_PULL_REQUEST_TEXTS.prChanged,
-        `何も閉じていません。afkctl show ${itemNumber} で、今の PR を確かめてください。`,
+        `何も閉じていません。afkctl show ${itemNumber} で今の PR を確かめてください。`,
       );
     case "refused":
       return failure(CLOSE_AND_RETRY_TEXTS.refused, `今の状態: ${statusLabel}`);
@@ -60,7 +60,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         context,
         `${nameOf(item)}の PR を閉じ、やり直します。待機中に戻しました。`,
       );
-      advise(context, "閉じた PR とブランチは、GitHub に残ります。");
+      advise(context, "閉じた PR とブランチは GitHub に残ります。");
       return;
     default:
       throw closeFailureOf(result.kind);
@@ -71,13 +71,13 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const closeAndRetryCommand: CommandSpec = {
   name: "close-and-retry",
   group: "状態を変える",
-  summary: "確認待ちの PR を閉じて、最初からやり直す",
+  summary: "確認待ちの PR を閉じて最初からやり直す",
   positionals: [{ name: "項目", candidates: "in-review-item" }],
   options: CLOSE_PULL_REQUEST_OPTIONS,
   examples: [
     [
       "afkctl close-and-retry 16 --pr 42 --reason approach",
-      "PR を閉じて、新しいブランチで作り直す",
+      "PR を閉じて新しいブランチで作り直す",
     ],
   ],
   run,

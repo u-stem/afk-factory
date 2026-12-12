@@ -40,7 +40,7 @@ export function revisionStreakNotice(
   const count = revisionStreak(runs);
   return count < REVISION_STREAK_FROM
     ? undefined
-    : `修正が ${count} 回続いています。PR を閉じてやり直すと、最初から作り直せます`;
+    : `修正が ${count} 回続いています。PR を閉じてやり直すと最初から作り直せます`;
 }
 
 /**

@@ -19,11 +19,11 @@ export const PULL_REQUEST_CONFLICT_ASK_LABEL = "衝突の解消を頼む";
 
 // 初期設定の項目には、修正依頼を出せないので、衝突の解消も頼めない。解消は、人が GitHub か手元で行う。
 const PULL_REQUEST_CONFLICT_MANUAL_DETAIL =
-  "このままではマージできません。GitHub か手元で衝突を解消して、PR のブランチに push してください。解消すると、次に PR を確かめたときに、この知らせが消えます。";
+  "このままではマージできません。GitHub か手元で衝突を解消して PR のブランチに push してください。解消すると次に PR を確かめたときに、この知らせが消えます。";
 
 // 衝突の解消を頼んだが、ファクトリーが解消できない種類だったときの説明。頼んでも同じ結果になるので、頼む操作は置かない。
 const PULL_REQUEST_CONFLICT_UNSUPPORTED_DETAIL =
-  "ファクトリーでは解消できない種類の衝突です。GitHub か手元で衝突を解消して、PR のブランチに push してください。";
+  "ファクトリーでは解消できない種類の衝突です。GitHub か手元で衝突を解消して PR のブランチに push してください。";
 
 /**
  * 衝突の知らせの出し方。
@@ -107,7 +107,7 @@ export function isAutomaticResolutionNotStarting(request: {
  * `conflict_unresolved` で失敗した後は、頼み直せるので、頼む操作を出す。
  *
  * @param item 作業項目の状態と種別、PR が衝突しているか(詳細の応答の `pullRequestConflicting`)、並んでいる修正依頼、最新の実行。
- * @param ask 頼める項目の説明に入れる、頼む操作。「<操作>と、ファクトリーが…」と続く。画面は「「衝突の解消を頼む」を押す」、CLI はコマンドを実行する、と書く。
+ * @param ask 頼める項目の説明に入れる、頼む操作。「<操作>とファクトリーが…」と続く。画面は「「衝突の解消を頼む」を押す」、CLI はコマンドを実行する、と書く。
  * @returns 題と説明と出し方。PR の確認待ちでないか、衝突していないか、頼んである間は undefined。
  */
 export function pullRequestConflictNotice(
@@ -159,8 +159,8 @@ export function pullRequestConflictNotice(
   return {
     title,
     detail: waiting
-      ? `このままではマージできません。並べてある衝突の解消は、今は始まりません。${ask}と、実行の枠が空いたときに始めます。GitHub か手元で解消して push することもできます。`
-      : `このままではマージできません。${ask}と、ファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub か手元で解消して push することもできます。`,
+      ? `このままではマージできません。並べてある衝突の解消は今は始まりません。${ask}と実行の枠が空いたときに始めます。GitHub か手元で解消して push することもできます。`
+      : `このままではマージできません。${ask}とファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub か手元で解消して push することもできます。`,
     resolution: "available",
   };
 }

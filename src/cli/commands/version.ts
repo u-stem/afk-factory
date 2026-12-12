@@ -12,7 +12,7 @@ async function run(_args: unknown, context: Context): Promise<void> {
 export const versionCommand: CommandSpec = {
   name: "version",
   group: "そのほか",
-  summary: "afkctl の版と、チェックアウトのコミットを出す",
+  summary: "afkctl の版とチェックアウトのコミットを出す",
   offline: true,
   positionals: [],
   options: {},

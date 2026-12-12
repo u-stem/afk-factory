@@ -234,7 +234,7 @@ describe("renderDetail", () => {
     expect(lines.slice(2, 5)).toEqual([
       "  種別      機能",
       "  状態      中止",
-      "            Issue が閉じられたので、中止しました。",
+      "            Issue が閉じられたので中止しました。",
     ]);
   });
 
@@ -251,8 +251,8 @@ describe("renderDetail", () => {
   });
 
   test.each([
-    ["reply", "指摘への返信を受けて、もう一度レビューします。"],
-    ["relabel", "ラベルが付け直されたので、もう一度レビューします。"],
+    ["reply", "指摘への返信を受けてもう一度レビューします。"],
+    ["relabel", "ラベルが付け直されたのでもう一度レビューします。"],
   ] as const)(
     "tells that a review item waits for a re-review under its status (%s)",
     (rereviewPending, text) => {
@@ -283,13 +283,13 @@ describe("renderDetail", () => {
     const lines = show(item, [], [], PLAIN);
 
     expect(lines[4]).toBe(
-      "            ラベルが付け直されました。レビューの投稿が片づいたら、もう一度レビューします。",
+      "            ラベルが付け直されました。レビューの投稿が片づいたらもう一度レビューします。",
     );
   });
 
   test.each([
-    ["pr_merged", "PR がマージされたので、完了にしました。"],
-    ["pr_closed", "PR が閉じられたので、完了にしました。"],
+    ["pr_merged", "PR がマージされたので完了にしました。"],
+    ["pr_closed", "PR が閉じられたので完了にしました。"],
   ] as const)(
     "tells why the factory finished a review item whose pull request ended (%s)",
     (doneReason, text) => {
@@ -303,7 +303,7 @@ describe("renderDetail", () => {
 
   test.each([
     ["keep_open", "元の Issue は開いたままです。"],
-    ["pending", "元の Issue を、これから閉じます。"],
+    ["pending", "元の Issue をこれから閉じます。"],
     ["closed", "元の Issue も閉じました。"],
     ["failed", "元の Issue は閉じられませんでした。GitHub で閉じてください。"],
   ] as const)(
@@ -779,7 +779,7 @@ describe("renderDetail", () => {
       );
 
       expect(sectionOf(lines).at(-1)).toBe(
-        "  GitHub への返信を止めました（本文から、秘密の値らしきものが見つかったため）",
+        "  GitHub への返信を止めました（本文から秘密の値らしきものが見つかったため）",
       );
     });
 
@@ -803,7 +803,7 @@ describe("renderDetail", () => {
         "  2 回目 · 12月7日 12:00に依頼",
         "  │ 直して",
         "",
-        "  GitHub に、失敗の知らせを書きました",
+        "  GitHub に失敗の知らせを書きました",
       ]);
     });
 
@@ -1017,7 +1017,7 @@ describe("renderDetail", () => {
         "  順番待ち · 12月7日 12:00に依頼",
         "  GitHub · src/a.ts:12",
         "  │ 名前を直す。",
-        "  GitHub のコメントを含みます。取り消した依頼のコメントは、もう受け取りません。",
+        "  GitHub のコメントを含みます。取り消した依頼のコメントは受け取りません。",
       ]);
     });
 
@@ -1087,7 +1087,7 @@ describe("renderDetail", () => {
         "",
         "  GitHub · src/a.ts:12",
         "  │ コメント",
-        "  GitHub のコメントを含みます。取り消した依頼のコメントは、もう受け取りません。",
+        "  GitHub のコメントを含みます。取り消した依頼のコメントは受け取りません。",
       ]);
     });
 
@@ -1256,16 +1256,14 @@ describe("renderDetail", () => {
         PLAIN,
       );
 
-      expect(sectionOf(lines)).toContain(
-        "  長いため、前の部分を省いています。",
-      );
+      expect(sectionOf(lines)).toContain("  長いため前の部分を省いています。");
     });
 
     test("tells that no message is left", () => {
       const lines = show(waiting({ agentMessage: null }), [STOPPED], [], PLAIN);
 
       expect(sectionOf(lines)).toContain(
-        "  エージェントの最後の文は、残っていません。",
+        "  エージェントの最後の文は残っていません。",
       );
     });
 
@@ -1333,7 +1331,7 @@ describe("renderDetail", () => {
         "  補足",
         "  │ 2つ目にする",
         "",
-        "  実行の枠が空いたら、続きを始めます。",
+        "  実行の枠が空いたら続きを始めます。",
       ]);
     });
 
@@ -1347,7 +1345,7 @@ describe("renderDetail", () => {
 
       expect(sectionOf(lines).slice(-2)).toEqual([
         "  補足なしで続けます。",
-        "  実行の枠が空いたら、続きを始めます。",
+        "  実行の枠が空いたら続きを始めます。",
       ]);
     });
 
@@ -1428,7 +1426,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "  このままではマージできません。「afkctl resolve-conflict 16」を実行すると、ファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub か手元で解消して push することもできます。",
+        "  このままではマージできません。「afkctl resolve-conflict 16」を実行するとファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub か手元で解消して push することもできます。",
       );
     });
 
@@ -1457,7 +1455,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines.join("\n")).toContain(
-        "「afkctl resolve-conflict 1」を実行すると、実行の枠が空いたときに始めます。",
+        "「afkctl resolve-conflict 1」を実行すると実行の枠が空いたときに始めます。",
       );
     });
 
@@ -1503,7 +1501,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "  ファクトリーでは解消できない種類の衝突です。GitHub か手元で衝突を解消して、PR のブランチに push してください。",
+        "  ファクトリーでは解消できない種類の衝突です。GitHub か手元で衝突を解消して PR のブランチに push してください。",
       );
     });
 
@@ -1520,7 +1518,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "  このままではマージできません。GitHub か手元で衝突を解消して、PR のブランチに push してください。解消すると、次に PR を確かめたときに、この知らせが消えます。",
+        "  このままではマージできません。GitHub か手元で衝突を解消して PR のブランチに push してください。解消すると次に PR を確かめたときに、この知らせが消えます。",
       );
     });
 
@@ -1585,9 +1583,7 @@ describe("renderDetail", () => {
         PLAIN,
       );
 
-      expect(lines).toContain(
-        "人の依頼を挟まない実行が続いたため、止めています",
-      );
+      expect(lines).toContain("人の依頼を挟まない実行が続いたため止めています");
     });
 
     test("tells how to resume after the limit", () => {
@@ -1599,7 +1595,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines.join("\n")).toContain(
-        "修正依頼か質問を出すか、「衝突の解消を頼む」を押すと、再開します。",
+        "修正依頼か質問を出すか、「衝突の解消を頼む」を押すと再開します。",
       );
     });
 
@@ -1612,7 +1608,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines.join("\n")).toContain(
-        "ファクトリーが次に push すると、再開します。",
+        "ファクトリーが次に push すると再開します。",
       );
     });
 
@@ -1629,7 +1625,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines.join("\n")).toContain(
-        "12:45 より後に、受け取りを再開します。",
+        "12:45 より後に受け取りを再開します。",
       );
     });
 
