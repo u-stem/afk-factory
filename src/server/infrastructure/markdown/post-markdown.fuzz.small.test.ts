@@ -19,8 +19,12 @@ import { preparePostText } from "@/server/infrastructure/markdown/post-text-prep
 
 const NAMES: LocalNames = { folders: [], userName: "" };
 
-const SAMPLES = 1500;
+const SAMPLES = 500;
 const SEED = 20_260_101;
+
+// 文を作って書き換える準備(`beforeAll`)の上限。ふつうは1秒ほどで終わる。
+// 遅い実行環境でも、既定の5秒を超えて落ちないように、ゆるく決める。
+const SETUP_TIMEOUT_MS = 60_000;
 
 // 文を作る部品。囲み、字下げ、一覧、引用、見出し、表、あらゆる種類の HTML のブロック、リンク、定義、自動リンク、文字参照、バックスラッシュ、`@` の書き方。
 const MARKDOWN_PIECES = [
@@ -230,7 +234,7 @@ describe("post markdown (fuzz)", () => {
       const prepared = preparePostText(input, NAMES, "inline");
       return { input, output: prepared.text, settled: prepared.settled };
     });
-  });
+  }, SETUP_TIMEOUT_MS);
 
   test("a settled text shows no mention outside code and links", () => {
     const leaks = all

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 
 import { preparePostText } from "@/server/infrastructure/markdown/post-text-preparer";
 
@@ -8,6 +8,10 @@ import { preparePostText } from "@/server/infrastructure/markdown/post-text-prep
 
 const NAMES = { folders: [], userName: "" };
 const LIMIT_MS = 10_000;
+
+// 1つのテストの上限。この物差しの上限(`LIMIT_MS`)に届く前に、既定の5秒で、テストが落ちないようにする。
+// ここでの一番遅いテストは、手元で2秒ほどである。遅い実行環境でも、落ちないように、ゆるく決める。
+setDefaultTimeout(60_000);
 
 // 欄の長さの上限に近い大きさ。返信は 10,000 文字、概要の平文は 8,000 文字まで。
 const LIMIT_SIZE = 10_000;
