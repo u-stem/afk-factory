@@ -612,6 +612,44 @@ describe("the MCP entry with a real database", () => {
       expect(statusOf(id)).toBe("on_hold");
     });
 
+    test("is not updated from the MCP entry", async () => {
+      const id = addProposal();
+
+      expect(
+        await failureOf("update_work_item", { id, title: "Other" }),
+      ).toEqual({
+        isError: true,
+        body: { errors: [{ field: "title", code: "locked" }] },
+      });
+    });
+
+    test("keeps its title when the MCP entry tries to update it", async () => {
+      const id = addProposal();
+
+      await call("update_work_item", { id, title: "Other" });
+
+      expect(createSqliteWorkItemRepository(db).findById(id)?.title).toBe(
+        "繰り返す失敗を直す: 検証が通りませんでした",
+      );
+    });
+
+    test("is not retried from the MCP entry", async () => {
+      const id = addProposal();
+
+      expect(await failureOf("retry_work_item", { id })).toEqual({
+        isError: true,
+        body: { error: "Conflict", reason: "not_retryable" },
+      });
+    });
+
+    test("stays on hold when the MCP entry tries to retry it", async () => {
+      const id = addProposal();
+
+      await call("retry_work_item", { id });
+
+      expect(statusOf(id)).toBe("on_hold");
+    });
+
     test("is released by the use case of the screen and the CLI", () => {
       const id = addProposal();
 

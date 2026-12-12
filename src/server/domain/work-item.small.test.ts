@@ -937,6 +937,98 @@ describe("the title and the description of an item that waits for input", () => 
   );
 });
 
+describe("the values of a proposal of the factory", () => {
+  const proposal = {
+    ...workItem(),
+    source: "improvement" as const,
+    kind: "chore" as const,
+    status: "on_hold" as const,
+  };
+
+  test.each<[string, Changes, string]>([
+    ["a new title", { title: "Other" }, "title"],
+    ["a new description", { description: "Other" }, "description"],
+    ["a new kind", { kind: "feature" }, "kind"],
+    ["a new product", { productId: null }, "productId"],
+    ["a new repository", { repository: null }, "repository"],
+    ["a cause", { causedBy: null }, "causedBy"],
+  ])("rejects %s from the MCP entry", (_case, changes, field) => {
+    expect(
+      validateWorkItemChanges(
+        changes,
+        { ...proposal, entry: "mcp" },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: false, errors: [{ field, code: "locked" }] });
+  });
+
+  test("rejects every value that is sent from the MCP entry", () => {
+    const result = validateWorkItemChanges(
+      { title: "Other", description: "Other" },
+      { ...proposal, entry: "mcp" },
+      repositoriesOf,
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [
+        { field: "title", code: "locked" },
+        { field: "description", code: "locked" },
+      ],
+    });
+  });
+
+  test.each(["todo", "running", "in_review", "failed", "done"] as const)(
+    "rejects a new title from the MCP entry while the proposal is %s",
+    (status) => {
+      expect(
+        validateWorkItemChanges(
+          { title: "Other" },
+          { ...proposal, status, entry: "mcp" },
+          repositoriesOf,
+        ),
+      ).toEqual({ ok: false, errors: [{ field: "title", code: "locked" }] });
+    },
+  );
+
+  test("accepts a change that sends nothing from the MCP entry", () => {
+    expect(
+      validateWorkItemChanges(
+        {},
+        { ...proposal, entry: "mcp" },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: true, value: {} });
+  });
+
+  test.each<["human" | undefined]>([["human"], [undefined]])(
+    "accepts a new title and description from the screen and the CLI (%p)",
+    (entry) => {
+      const changes = { title: "Other", description: "Other" };
+
+      expect(
+        validateWorkItemChanges(
+          changes,
+          { ...proposal, ...(entry === undefined ? {} : { entry }) },
+          repositoriesOf,
+        ),
+      ).toEqual({ ok: true, value: changes });
+    },
+  );
+
+  test("accepts a new title from the MCP entry for an item of another source", () => {
+    const changes = { title: "Other" };
+
+    expect(
+      validateWorkItemChanges(
+        changes,
+        { ...proposal, source: "mcp", entry: "mcp" },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: true, value: changes });
+  });
+});
+
 describe("the title and the description of an investigation with a result", () => {
   const reported = {
     ...workItem(),

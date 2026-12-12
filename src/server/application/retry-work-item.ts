@@ -16,8 +16,10 @@ type RetryWorkItemResult =
 /**
  * やり直しを求めた入口。
  *
- * MCP の入口は、確認待ちの調査と、入力待ちの項目をやり直せない。まだ読まれていない結果や止まりを、呼んだ Claude が消し、
+ * MCP の入口は、確認待ちの調査と、入力待ちの項目と、改善の提案の保留をやり直せない。
+ * 調査と入力待ちは、まだ読まれていない結果や止まりを、呼んだ Claude が消し、
  * 確認待ちの調査の上限(5件)と、入力待ちを数える PR の確認待ちの上限を、人が読まないまま空けられないようにするため。
+ * 提案の保留は、やり直すと待機中へ移り、保留を解くことと同じ承認になるため。
  */
 type RetryEntry = "human" | "mcp";
 
@@ -34,6 +36,7 @@ export type RetryWorkItem = (
  * 消す実行の片付けの予定は、worktree を消す前に取り出す。消せなければ、予定を戻す。
  * 止めた流れがまだ動いていれば、`not_retryable` を返す。
  * 確認待ちの調査と入力待ちの項目は、人の入口(画面、CLI、API)だけがやり直せる。MCP の入口には `not_retryable` を返す。
+ * 改善の提案(追加元が `improvement`)の保留も、人の入口だけがやり直せる。保留からのやり直しは、待機中へ移すので、保留を解くことと同じ承認になるため。
  * 入力待ちの項目と、入力待ちから中止した項目をやり直すときは、開いた止まりを閉じる。作業のフォルダは、連なりの全実行の分を消す。
  * 止まりは、最初の await の前に、同期で閉じる。消している間に、続きの実行が始まらず、遅れた「続ける」も答えられない。消せなければ、開き直す。
  * 片付けの予定は、作業のフォルダを持つ実行の ID で取り出す(続きの実行は、連なりの最初の実行)。
@@ -63,7 +66,9 @@ export function createRetryWorkItem(deps: {
     if (
       !canTransition(item.status, "todo") ||
       (entry === "mcp" &&
-        (item.status === "reported" || item.status === "awaiting_input"))
+        (item.status === "reported" ||
+          item.status === "awaiting_input" ||
+          (item.status === "on_hold" && item.source === "improvement")))
     ) {
       return { ok: false, reason: "not_retryable" };
     }
