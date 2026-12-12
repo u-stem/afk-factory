@@ -193,6 +193,7 @@ const THREAD_RESOLVE_REASONS = [
   "pull_request_merged",
   "head_changed",
   "pull_request_unreadable",
+  "thread_has_replies",
 ] as const;
 
 /**
@@ -202,6 +203,7 @@ const THREAD_RESOLVE_REASONS = [
  * - `thread_gone`: スレッドが、GitHub から消えていた
  * - `rejected`、`rate_limited`、`unknown_outcome`: 解決できなかった理由。意味は `FailedReason` と同じである
  * - `pull_request_closed`、`pull_request_merged`、`head_changed`、`pull_request_unreadable`: 解決しなかった理由。意味は `SkippedReason` と同じである
+ * - `thread_has_replies`: 解決しなかった。スレッドに、ログインしているユーザー以外の書き手がいる。人の返信が、再レビューのきっかけから外れないようにするため
  */
 export type ThreadResolveReason = (typeof THREAD_RESOLVE_REASONS)[number];
 

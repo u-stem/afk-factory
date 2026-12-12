@@ -379,6 +379,7 @@ describe("isThreadResolveState and isThreadResolveReason", () => {
     "pull_request_merged",
     "head_changed",
     "pull_request_unreadable",
+    "thread_has_replies",
   ])("accepts the reason %s", (reason) => {
     expect(isThreadResolveReason(reason)).toBe(true);
   });

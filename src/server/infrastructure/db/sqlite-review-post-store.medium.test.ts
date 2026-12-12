@@ -872,6 +872,10 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
     ).toEqual([["[]"]]);
   });
 
+  test("writes nothing for a post that does not exist when there are no comments", () => {
+    expect(() => store.recordComments("missing", [])).not.toThrow();
+  });
+
   test("treats an inline plan that cannot be read as no plan", () => {
     addReview();
     posted();

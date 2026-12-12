@@ -60,7 +60,18 @@ type HeadAnswer = Awaited<ReturnType<GithubComments["readPullRequestHead"]>>;
 
 type Config = {
   // 読んだ PR に載る、返信先のスレッドの、解決済みか。キーは、指摘の中身の ID。スレッドを持たない指摘は、ここに載せない。
-  threads: Readonly<Record<string, { readonly resolved: boolean }>>;
+  threads: Readonly<
+    Record<
+      string,
+      {
+        readonly resolved: boolean;
+        /** スレッドに、ログインしているユーザー以外の書き手がいるか。 */
+        readonly others?: boolean;
+        /** スレッドの最初のコメント。省くと、指摘の行のコメント。 */
+        readonly rootId?: string;
+      }
+    >
+  >;
   // コメントを読み切れなかったか。
   truncated: boolean;
   pullRequestState: string;
@@ -143,9 +154,14 @@ function setUp(overrides: Partial<Config> = {}) {
             createdViaEmail: false,
             thread: {
               id: `THREAD_${entryId}`,
-              rootId: findingCommentId(entryId),
+              rootId: thread.rootId ?? findingCommentId(entryId),
               resolved: thread.resolved,
-              authors: [{ kind: "user", id: "U_me" }],
+              authors: [
+                { kind: "user", id: "U_me" },
+                ...(thread.others === true
+                  ? [{ kind: "user" as const, id: "U_other" }]
+                  : []),
+              ],
             },
           })),
           truncated: config.truncated,
@@ -448,6 +464,20 @@ describe("the reply to a finding", () => {
     await post();
 
     expect([events, replyRecords()]).toEqual([[], []]);
+  });
+
+  test("is recorded as skipped when the thread does not start with the comment of the finding", async () => {
+    const { post, events } = setUp({
+      threads: { f1: { resolved: false, rootId: "PRRC_other" } },
+    });
+    seed();
+
+    await post();
+
+    expect([events, replyRecords()]).toEqual([
+      [],
+      [["f1", "skipped", "no_thread", 0]],
+    ]);
   });
 
   test("is not written while the review of the pull request is off", async () => {
@@ -836,6 +866,68 @@ describe("the resolve of the thread", () => {
     await post();
 
     expect(events.filter((event) => event.includes("THREAD_f2"))).toEqual([]);
+  });
+
+  test("is skipped for good when the pull request is closed in a later round, with the reply already posted", async () => {
+    const { post, config } = setUp({
+      resolve: () => ({ ok: false, outcome: "rejected" }),
+    });
+    seed();
+    await post();
+    config.pullRequestState = "CLOSED";
+    after(POST_RETRY_DELAY_MS);
+
+    await post();
+
+    expect(resolveRecords()).toEqual([
+      ["f1", "skipped", "pull_request_closed", 1],
+    ]);
+  });
+
+  test("is skipped for good when the head moved in a later round, with the reply already posted", async () => {
+    const { post, config } = setUp({
+      resolve: () => ({ ok: false, outcome: "rejected" }),
+    });
+    seed();
+    await post();
+    config.pullRequestHead = OTHER_SHA;
+    after(POST_RETRY_DELAY_MS);
+
+    await post();
+
+    expect(resolveRecords()).toEqual([["f1", "skipped", "head_changed", 1]]);
+  });
+
+  test("does not read the pull request again after it was skipped in the first check", async () => {
+    const { post, config, events } = setUp({
+      resolve: () => ({ ok: false, outcome: "rejected" }),
+    });
+    seed();
+    await post();
+    config.pullRequestState = "MERGED";
+    after(POST_RETRY_DELAY_MS);
+    await post();
+    after(POST_RETRY_DELAY_MS);
+
+    await post();
+
+    expect(events.filter((event) => event.startsWith("resolve"))).toHaveLength(
+      1,
+    );
+  });
+
+  test("is skipped when someone else wrote in the thread, and the reply is still written", async () => {
+    const { post, events } = setUp({
+      threads: { f1: { resolved: false, others: true } },
+    });
+    seed();
+
+    await post();
+
+    expect([events, resolveRecords()]).toEqual([
+      ["reply THREAD_f1"],
+      [["f1", "skipped", "thread_has_replies", 0]],
+    ]);
   });
 
   test("is skipped when the pull request was closed after the reply", async () => {

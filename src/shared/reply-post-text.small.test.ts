@@ -240,6 +240,18 @@ describe("threadResolveLine", () => {
     ).toBe("スレッドを解決していません（PR が閉じられたため）");
   });
 
+  test("says that the thread was left open because someone else wrote in it", () => {
+    expect(
+      threadResolveLine(
+        threadPost({
+          state: "skipped",
+          reason: "thread_has_replies",
+          retry: false,
+        }),
+      ),
+    ).toBe("スレッドを解決していません（ほかの人の返信があるため）");
+  });
+
   test("says that it will try again after a refusal", () => {
     expect(
       threadResolveLine(

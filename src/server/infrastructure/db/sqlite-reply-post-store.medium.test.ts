@@ -1135,6 +1135,16 @@ describe("the resolve of a thread", () => {
     ]);
   });
 
+  test("writes that the thread was not resolved because someone else wrote in it", () => {
+    const { store } = postedFinding();
+
+    store.skipResolve("f1", "thread_has_replies", NOW);
+
+    expect(resolveRows()).toEqual([
+      ["skipped", "thread_has_replies", 0, NOW.getTime()],
+    ]);
+  });
+
   test("counts a refusal and an unknown outcome as an attempt", () => {
     const { store } = postedFinding();
 

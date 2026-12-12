@@ -234,7 +234,8 @@ export interface ReplyPostStore {
       | "pull_request_closed"
       | "pull_request_merged"
       | "head_changed"
-      | "pull_request_unreadable",
+      | "pull_request_unreadable"
+      | "thread_has_replies",
     at: Date,
   ): void;
 

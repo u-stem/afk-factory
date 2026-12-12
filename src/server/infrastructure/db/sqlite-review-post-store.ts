@@ -643,8 +643,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
               .select({ inline: pullRequestReviewPosts.inlineFindings })
               .from(pullRequestReviewPosts)
               .where(eq(pullRequestReviewPosts.id, postId))
-              .all()
-              .reduce<string | null>((_first, row) => row.inline, null),
+              .get()?.inline ?? null,
           );
           const matched = matchInlineComments(plan, comments);
           for (const comment of comments) {

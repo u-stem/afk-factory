@@ -15,6 +15,7 @@ import type {
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
 import type {
+  GithubActor,
   GithubCommentKind,
   GithubPullRequestComments,
 } from "@/server/domain/github-comment";
@@ -172,13 +173,24 @@ export function createPostGithubReplies(deps: {
     return deps.idGenerator.generate();
   }
 
-  // GitHub を呼ばずに決めた結果を、すべての対象に書く。
-  function settleAll(
-    jobs: readonly Job[],
-    state: "held" | "skipped",
-    reason: ReplyPostReason,
-  ): void {
-    for (const job of jobs) settle(job, state, reason);
+  // 失敗か中止の知らせに、GitHub を呼ばずに決めた結果を書く。
+  function settleNewerPush(jobs: readonly Job[]): void {
+    for (const job of jobs) settle(job, "skipped", "newer_push");
+  }
+
+  // 関所5で書かないと決めた結果を、すべての対象に書く。
+  // 返信を書き終えて、スレッドの解決だけが残っている指摘は、返信の記録を書き換えられないので、解決のほうに書く。
+  function settleStopped(jobs: readonly Job[], reason: StopReason): void {
+    for (const job of jobs) {
+      if ("finding" in job && !job.replyOpen) {
+        deps.store.skipResolve(job.finding.id, reason, deps.clock.now());
+        deps.log(
+          `Did not resolve a thread of the change request ${job.target.requestId}: skipped (${reason})`,
+        );
+      } else {
+        settle(job, "skipped", reason);
+      }
+    }
   }
 
   function settle(
@@ -486,7 +498,8 @@ export function createPostGithubReplies(deps: {
       context.snapshot.comments.find(
         (comment) =>
           comment.kind === "review_comment" &&
-          comment.id === finding.commentNodeId,
+          comment.id === finding.commentNodeId &&
+          comment.thread?.rootId === finding.commentNodeId,
       )?.thread ?? undefined;
     // 読み切れていないときは、スレッドがないとは言えない。次の回に読み直す。
     if (thread === undefined && context.snapshot.truncated) return "later";
@@ -504,7 +517,13 @@ export function createPostGithubReplies(deps: {
     }
     // 返信を書き終えた。解決は、直したと答えて、コミットを push したものだけである。
     if (!wantsResolve(request, finding, reply, deps.clock.now())) return "go";
-    return resolveThread(request, job, round, thread);
+    return resolveThread(
+      request,
+      job,
+      round,
+      thread,
+      context.snapshot.viewerId,
+    );
   }
 
   // 返信したスレッドを解決する。解決済みと、消えたスレッドは、書かずに、済んだことにする。
@@ -514,7 +533,14 @@ export function createPostGithubReplies(deps: {
     request: PostableRequest,
     job: FindingJob,
     round: Round,
-    thread: { readonly id: string; readonly resolved: boolean } | undefined,
+    thread:
+      | {
+          readonly id: string;
+          readonly resolved: boolean;
+          readonly authors: readonly GithubActor[];
+        }
+      | undefined,
+    viewerId: string,
   ): Promise<Next> {
     const entryId = job.finding.id;
     if (thread === undefined) {
@@ -523,6 +549,18 @@ export function createPostGithubReplies(deps: {
     }
     if (thread.resolved) {
       deps.store.completeResolve(entryId, "already_resolved", deps.clock.now());
+      return "go";
+    }
+    // ほかの人が書いたスレッドは、解決しない。解決済みのスレッドの返信は、再レビューのきっかけから外れるので、人の異論が埋もれないようにする。
+    if (
+      thread.authors.some(
+        (author) => author.kind !== "user" || author.id !== viewerId,
+      )
+    ) {
+      deps.store.skipResolve(entryId, "thread_has_replies", deps.clock.now());
+      deps.log(
+        `Did not resolve a thread of the change request ${request.requestId}: skipped (thread_has_replies)`,
+      );
       return "go";
     }
     const guard = await guardWrite(request, round, (reason) => {
@@ -585,7 +623,7 @@ export function createPostGithubReplies(deps: {
       plan.notices.length > 0 &&
       deps.runs.pushedAfter(request.originRunId, request.runId)
     ) {
-      settleAll(jobs, "skipped", "newer_push");
+      settleNewerPush(jobs);
       return "go";
     }
     // 関所5。
@@ -600,13 +638,13 @@ export function createPostGithubReplies(deps: {
       return snapshot.failure === "gh_rate_limited" ? "backoff" : "later";
     }
     if (snapshot.value === null) {
-      settleAll(jobs, "skipped", "pull_request_unreadable");
+      settleStopped(jobs, "pull_request_unreadable");
       return "go";
     }
     const { pullRequest } = snapshot.value;
     const stopped = headStop(pullRequest, request);
     if (stopped !== undefined) {
-      settleAll(jobs, "skipped", stopped);
+      settleStopped(jobs, stopped);
       return "go";
     }
     // 知らせには本文がないので、本文の関所は要らない。

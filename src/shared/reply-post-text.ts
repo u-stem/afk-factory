@@ -124,6 +124,9 @@ export function replyPostLine(
   }
 }
 
+// 解決しなかった理由のうち、返信の理由(`CAUSE_TEXTS`)にない、スレッドだけの理由の文。
+const THREAD_REPLIES_CAUSE = "（ほかの人の返信があるため）";
+
 /**
  * 返信したスレッドを解決した結果を、1行の文にする。
  *
@@ -147,7 +150,7 @@ export function threadResolveLine(post: ReplyPost): string | null {
         ? "スレッドは消えていました"
         : "スレッドを解決しました";
     case "skipped":
-      return `スレッドを解決していません${because(thread.reason)}`;
+      return `スレッドを解決していません${thread.reason === "thread_has_replies" ? THREAD_REPLIES_CAUSE : because(thread.reason)}`;
     case "failed": {
       if (thread.reason === "rate_limited") {
         return "GitHub の回数の上限に当たりました。間を空けてスレッドの解決を試し直します";
