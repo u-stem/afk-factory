@@ -155,6 +155,7 @@ const OWN: PullRequestSnapshot = {
   repositoryId: REPOSITORY_ID,
   repositoryName: "acme/blog",
   bodyEditedByOther: false,
+  titleEditedByOther: false,
   labels: ["afk-agent"],
   events: [
     {

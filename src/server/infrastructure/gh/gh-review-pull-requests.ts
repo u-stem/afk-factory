@@ -43,7 +43,7 @@ const STATE_QUERY =
 
 // PR 1つの今の姿。着手の準備と、コードを動かす前に読み直す。書いた人は、ユーザーだけが ID を持つ。
 // ラベルと、ラベルを付けた出来事は、コードを動かす前に、ログインしているユーザーが付けたラベルが今も付いているかを確かめるために読む。
-const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid lastEditedAt editor { __typename ... on Node { id } } author { __typename ... on Node { id } } repository { id nameWithOwner } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } } } }`;
+const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid lastEditedAt editor { __typename ... on Node { id } } author { __typename ... on Node { id } } repository { id nameWithOwner } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } titleEvents: timelineItems(itemTypes: [RENAMED_TITLE_EVENT], last: 1) { nodes { __typename ... on RenamedTitleEvent { ${ACTOR} } } } } } }`;
 
 // 1回の問い合わせで引く ID の数。GitHub の `nodes` の上限(100)より小さく、余裕を持たせる。
 const STATE_CHUNK = 50;
@@ -139,6 +139,15 @@ const snapshotNodeSchema = z.object({
   }),
   labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
   timelineItems: z.object({ nodes: z.array(labeledEventSchema) }),
+  // タイトルを変えた、いちばん新しい出来事。変えた人だけを読む。
+  titleEvents: z.object({
+    nodes: z.array(
+      z.object({
+        __typename: z.literal("RenamedTitleEvent"),
+        actor: actorSchema,
+      }),
+    ),
+  }),
 });
 
 // PR 1つを、読めた PR か、読めなかった PR にする。見分けも読めなければ undefined。
@@ -372,6 +381,10 @@ export function createGhReviewPullRequests(options: {
           bodyEditedByOther:
             node.data.lastEditedAt !== null &&
             !isViewer(node.data.editor, parsed.data.data.viewer.id),
+          // 最後にタイトルを変えた人が、ログインしているユーザー以外か。変えた人が、ユーザーでないか、消えたときも、以外として数える。
+          titleEditedByOther: node.data.titleEvents.nodes.some(
+            (event) => !isViewer(event.actor, parsed.data.data.viewer.id),
+          ),
           labels: node.data.labels.nodes.map((label) => label.name),
           events: node.data.timelineItems.nodes,
         } satisfies PullRequestSnapshot,

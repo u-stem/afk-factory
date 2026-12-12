@@ -194,6 +194,7 @@ function snapshot(
     repositoryId: "R_1",
     repositoryName: "acme/blog",
     bodyEditedByOther: false,
+    titleEditedByOther: false,
     labels: ["afk-agent"],
     events: [
       {

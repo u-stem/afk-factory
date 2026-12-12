@@ -147,6 +147,7 @@ const SNAPSHOT: PullRequestSnapshot = {
   repositoryId: "R_1",
   repositoryName: "acme/blog",
   bodyEditedByOther: false,
+  titleEditedByOther: false,
   labels: [],
   events: [],
 };
@@ -827,6 +828,53 @@ describe("a run that may run code", () => {
     const value = valueOf(await read.getPullRequest(TOKEN, 7));
 
     expect(value.notice).toContain("Do not fetch the withheld text");
+  });
+
+  describe("when someone else changed the title last", () => {
+    const RENAMED: GithubAnswer<PullRequestSnapshot | null> = {
+      ok: true,
+      value: { ...SNAPSHOT, titleEditedByOther: true },
+    };
+
+    test("withholds the title", async () => {
+      const { read } = narrowed(OWN_DETAIL, RENAMED);
+
+      const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+      expect([value.title, value.titleWithheld]).toEqual(["", true]);
+    });
+
+    test("tells the agent that the title was withheld", async () => {
+      const { read } = narrowed(OWN_DETAIL, RENAMED);
+
+      const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+      expect(value.notice).toContain(
+        "The title was last changed by someone other than the user who runs the factory, so it was withheld.",
+      );
+    });
+
+    test("keeps the description", async () => {
+      const { read } = narrowed(OWN_DETAIL, RENAMED);
+
+      const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+      expect([value.body, value.bodyWithheld]).toEqual([
+        "Adds search.",
+        undefined,
+      ]);
+    });
+  });
+
+  test("keeps the title when the user changed it last", async () => {
+    const { read } = narrowed();
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect([value.title, value.titleWithheld]).toEqual([
+      OWN_DETAIL.title,
+      undefined,
+    ]);
   });
 
   test("keeps the description when the user edited it last", async () => {
