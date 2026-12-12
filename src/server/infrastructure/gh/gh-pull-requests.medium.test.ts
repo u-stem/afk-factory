@@ -1417,14 +1417,53 @@ describe("state", () => {
     );
   });
 
-  test("asks gh for the state, the mergeability, the base branch, the head commit, the review decision and the auto merge of the numbered pull request", async () => {
+  test("asks gh for the state, the mergeability, the base branch, the head commit, the review decision, the auto merge and the merge commit of the numbered pull request", async () => {
     await host({
       command: fakeGh(`echo '{"state":"OPEN","mergeable":"MERGEABLE"}'`),
     }).state(FULL_NAME, 42);
 
     expect(recorded("args")).toBe(
-      "pr\nview\n42\n-R\nacme/blog\n--json\nstate,mergeable,baseRefName,headRefOid,reviewDecision,autoMergeRequest\n",
+      "pr\nview\n42\n-R\nacme/blog\n--json\nstate,mergeable,baseRefName,headRefOid,reviewDecision,autoMergeRequest,mergeCommit\n",
     );
+  });
+
+  test("reads the merge commit of a merged pull request", async () => {
+    const gh = fakeGh(
+      `echo '{"state":"MERGED","mergeCommit":{"oid":"${"e".repeat(40)}"}}'`,
+    );
+
+    expect(await host({ command: gh }).state(FULL_NAME, 42)).toEqual({
+      state: "merged",
+      mergeCommitSha: "e".repeat(40),
+    });
+  });
+
+  test.each([
+    ["missing", ""],
+    ["null", `,"mergeCommit":null`],
+    ["not an object", `,"mergeCommit":"abc"`],
+    ["without an oid", `,"mergeCommit":{}`],
+    ["with an oid that is not a string", `,"mergeCommit":{"oid":1}`],
+    ["with an oid that is not a commit id", `,"mergeCommit":{"oid":"main"}`],
+  ])(
+    "reads a merged pull request without a merge commit when the field is %s",
+    async (_case, field) => {
+      const gh = fakeGh(`echo '{"state":"MERGED"${field}}'`);
+
+      expect(await host({ command: gh }).state(FULL_NAME, 42)).toEqual({
+        state: "merged",
+      });
+    },
+  );
+
+  test("does not read a merge commit of a closed pull request", async () => {
+    const gh = fakeGh(
+      `echo '{"state":"CLOSED","mergeCommit":{"oid":"${"e".repeat(40)}"}}'`,
+    );
+
+    expect(await host({ command: gh }).state(FULL_NAME, 42)).toEqual({
+      state: "closed",
+    });
   });
 
   test.each([

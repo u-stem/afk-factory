@@ -25,6 +25,7 @@ import {
   type StartedRun,
   type StatusStep,
 } from "@/server/domain/metrics";
+import { isPostMergeCi } from "@/server/domain/post-merge";
 import { isCloseReason, isRunResult } from "@/server/domain/run";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -235,6 +236,10 @@ function readPullRequests(
       reason: workItemStatusChanges.reason,
       closeReason: runs.closeReason,
       humanCommitCount: runs.humanCommitCount,
+      mergeCommitSha: runs.mergeCommitSha,
+      defaultBranch: runs.defaultBranch,
+      postMergeCi: runs.postMergeCi,
+      revertedAt: runs.revertedAt,
       fixCount: runs.fixCount,
       createdAt: workItems.createdAt,
     })
@@ -266,6 +271,13 @@ function readPullRequests(
         `Invalid run row ${row.runId}: closeReason invalid_value`,
       );
     }
+    // マージの後の CI の結果も、DB では検査しない文字列なので、読み戻すときに確かめる。
+    const { postMergeCi } = row;
+    if (postMergeCi !== null && !isPostMergeCi(postMergeCi)) {
+      throw new Error(
+        `Invalid run row ${row.runId}: postMergeCi invalid_value`,
+      );
+    }
     const review = reviewed.get(row.runId);
     // 終わりの行は、作業項目の履歴にあるので、`history` が undefined になるのは型の上だけ。
     const history = histories.get(row.workItemId);
@@ -285,6 +297,11 @@ function readPullRequests(
         review === undefined || history === undefined
           ? null
           : inReviewMs(history, review.id, row.endId),
+      // 向き先を知らないマージは、どのブランチの履歴を探すか決められないので、探せない。
+      revertSearchable:
+        row.mergeCommitSha !== null && row.defaultBranch !== null,
+      postMergeCi,
+      reverted: row.revertedAt !== null,
     };
   });
 }

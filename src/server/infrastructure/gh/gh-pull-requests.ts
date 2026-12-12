@@ -46,8 +46,8 @@ const listSchema = z.array(
 // `gh pr view --json body` の出力。
 const bodySchema = z.object({ body: z.string() });
 
-// `gh pr view --json state,mergeable,baseRefName,headRefOid,reviewDecision,autoMergeRequest` の出力。gh 2.106.0 の `state` は `OPEN`、`MERGED`、`CLOSED` のどれか。
-// `mergeable` と `baseRefName` と `headRefOid` と `reviewDecision` と `autoMergeRequest` は、開いている PR のときだけ読む。
+// `gh pr view --json state,mergeable,baseRefName,headRefOid,reviewDecision,autoMergeRequest,mergeCommit` の出力。gh 2.106.0 の `state` は `OPEN`、`MERGED`、`CLOSED` のどれか。
+// `mergeable` と `baseRefName` と `headRefOid` と `reviewDecision` と `autoMergeRequest` は、開いている PR のときだけ読む。`mergeCommit` は、マージ済みのときだけ読む。
 // マージ済みと閉じ済みの読み取りを、`null` や文字列でない値で巻き込まないよう、型を決めずに受ける。
 const stateSchema = z.object({
   state: z.enum(["OPEN", "MERGED", "CLOSED"]),
@@ -56,7 +56,21 @@ const stateSchema = z.object({
   headRefOid: z.unknown().optional(),
   reviewDecision: z.unknown().optional(),
   autoMergeRequest: z.unknown().optional(),
+  mergeCommit: z.unknown().optional(),
 });
+
+// マージのコミットの SHA の形。コミットの識別子は 40 桁か 64 桁の16進数である。
+const COMMIT_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+
+// マージ済みの PR のマージのコミットの SHA。gh は `{"oid": "<SHA>"}` で出す。
+// なし、null、オブジェクトでない、`oid` が SHA の形でない、のどれかなら、読めないもの(undefined)として扱う。
+function mergeCommitShaOf(value: unknown): string | undefined {
+  if (typeof value !== "object" || value === null || !("oid" in value)) {
+    return undefined;
+  }
+  const { oid } = value;
+  return typeof oid === "string" && COMMIT_SHA.test(oid) ? oid : undefined;
+}
 
 // 開いている PR の `mergeable`。
 // 文字列でないか、知らない語か、なければ、衝突の有無が分からないものとして扱う。
@@ -183,8 +197,14 @@ function parseState(stdout: string): PullRequestStatus | undefined {
       headRefOid,
       reviewDecision,
       autoMergeRequest,
+      mergeCommit,
     } = parsed.data;
-    if (state === "MERGED") return { state: "merged" };
+    if (state === "MERGED") {
+      const mergeCommitSha = mergeCommitShaOf(mergeCommit);
+      return mergeCommitSha === undefined
+        ? { state: "merged" }
+        : { state: "merged", mergeCommitSha };
+    }
     if (state === "CLOSED") return { state: "closed" };
     return {
       state: "open",
@@ -462,7 +482,7 @@ export function createGhPullRequests(options: {
         "-R",
         fullName,
         "--json",
-        "state,mergeable,baseRefName,headRefOid,reviewDecision,autoMergeRequest",
+        "state,mergeable,baseRefName,headRefOid,reviewDecision,autoMergeRequest,mergeCommit",
       ]);
       return outcome?.exitCode === 0 ? parseState(outcome.stdout) : undefined;
     },

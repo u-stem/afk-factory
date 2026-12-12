@@ -1059,6 +1059,7 @@ async function main(): Promise<void> {
         title: session.title,
         flavor: workFlavorOf(call),
         pending: mode === "sleep" || revisionSleeps,
+        question: askedQuestion(session.title),
         now: new Date(),
       })) {
         emit(line);

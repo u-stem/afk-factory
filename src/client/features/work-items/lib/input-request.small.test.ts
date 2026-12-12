@@ -13,6 +13,7 @@ import {
   isInputNoteDraftStale,
   parseInputNoteDraft,
   serializeInputNoteDraft,
+  shownInputRequest,
   startingInputNote,
 } from "@/client/features/work-items/lib/input-request";
 
@@ -124,6 +125,25 @@ describe("answeredText", () => {
     "says the work goes on without a note (%p)",
     (note) => {
       expect(answeredText(note)).toBe("補足なしで続けます。");
+    },
+  );
+});
+
+describe("shownInputRequest", () => {
+  const stop = { id: "stop-1" };
+
+  test("gives the stop of an awaiting-input item", () => {
+    expect(shownInputRequest("awaiting_input", stop)).toBe(stop);
+  });
+
+  test("gives nothing when the item has no open stop", () => {
+    expect(shownInputRequest("awaiting_input", null)).toBeNull();
+  });
+
+  test.each(["todo", "running", "in_review", "done"] as const)(
+    "gives nothing while the item is %s",
+    (status) => {
+      expect(shownInputRequest(status, stop)).toBeNull();
     },
   );
 });

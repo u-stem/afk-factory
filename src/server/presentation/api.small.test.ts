@@ -175,6 +175,8 @@ const METRICS: Metrics = {
   },
   mergedUntouched: { numerator: 0, denominator: 2 },
   mergedWithoutHumanCommits: { numerator: 0, denominator: 2 },
+  revertedMerges: { numerator: 0, denominator: 1 },
+  postMergeCiFailures: { numerator: 0, denominator: 1 },
   humanCommitTotal: 1,
   humanChangeRequestTotal: 0,
   findingRevisionTotal: 0,
