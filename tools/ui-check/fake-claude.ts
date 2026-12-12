@@ -8,6 +8,7 @@
  * 題が失敗の見本(`stop-fixtures.ts`)の実行は、コミットも結果もなく、終了コード 1 で終わる(`agent_error`)。
  * 題が入力待ちの見本の実行は、ふつうにコミットし、どの呼び出しも最後の文に問いを書く(検証が通らず、問いと一緒に止まる)。
  * 作業の呼び出し(調査とレビューではなく、`--json-schema` もない呼び出し)は、作業ログの画面を撮るため、文、考え、道具の呼び出しを書く(`work-log-fixtures.ts`)。止められるまで待つ呼び出しは、道具の結果を返さないまま待つ。
+ * PR の文を頼む呼び出しは、答えを出す道具(`StructuredOutput`)を呼んだ印も書く。
  * 起動の印と終わりの印には、作業ログが読む時刻(`written_at`)を足す。
  * 調査の実行(プロンプトが調査を頼む文)は、動き方によらず、コミットしない。調査の報告を頼まれたら(`--json-schema` が報告の形なら)、題に合う見本の報告を返す(`investigation-fixtures.ts`)。
  * 修正依頼の実行(プロンプトに依頼の区切りがある呼び出し)は、ふつうにコミットする。置き場に `REVISION_SLEEP_FILE` があるあいだだけ、動き方によらず、止められるまで待つ。
@@ -23,6 +24,8 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
+
+import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
 
 import {
   investigationOutputFor,
@@ -45,7 +48,11 @@ import {
   NO_CHANGE_CONCLUSIONS,
   STOP_ITEMS,
 } from "./stop-fixtures";
-import { type WorkFlavor, workLines } from "./work-log-fixtures";
+import {
+  structuredOutputLines,
+  type WorkFlavor,
+  workLines,
+} from "./work-log-fixtures";
 
 // 値を1つ取る引数。`claude-runner.ts` の `claudeArgs` が渡すものと、`--agents`。値をいくつも取る引数は、下の `VARIADIC_FLAGS`。
 const VALUE_FLAGS = new Set([
@@ -72,9 +79,6 @@ const BOOLEAN_FLAGS = new Set([
 
 // 次の `-` で始まる引数まで、値をいくつでも取る引数。値は、まねる動きに要らないので読み捨てる。
 const VARIADIC_FLAGS = new Set(["--disallowedTools"]);
-
-// `--json-schema` を渡すと、本物の claude が自分で足す道具。
-const STRUCTURED_OUTPUT_TOOL = "StructuredOutput";
 
 // 呼び出しの種類ごとに、セッションの合計に足す金額(米ドル)。
 const COSTS = { implement: 0.42, fix: 0.17, answer: 0.05 } as const;
@@ -946,6 +950,49 @@ async function commitSetup(title: string | null): Promise<void> {
   ]);
 }
 
+// `--json-schema` を渡された呼び出しの、構造化した答え。形を渡されていなければ null。
+// `viaTool` は、答えを出す道具(`StructuredOutput`)を呼んだ印を、作業ログに残すか。PR の文を頼む呼び出しだけ、残す。
+// ほかの呼び出し(調査、レビュー、確かめ、修正依頼の答え)の作業ログは、起動と終了の行だけである。
+function structuredAnswer(
+  call: PrintCall,
+  session: Session,
+  investigation: ReturnType<typeof investigationOutput> | undefined,
+): { readonly value: unknown; readonly viaTool: boolean } {
+  if (investigation !== undefined) {
+    return { value: investigation.structuredOutput, viaTool: false };
+  }
+  const schema = call.jsonSchema;
+  if (schema === null) return { value: null, viaTool: false };
+  if (isReviewTriageSchema(schema)) {
+    return { value: reviewTriageFor(session.title), viaTool: false };
+  }
+  if (isReviewReportSchema(schema)) {
+    return { value: reviewOutputFor(session.title), viaTool: false };
+  }
+  if (isReadinessSchema(schema)) {
+    return {
+      value: readinessOutput(call.prompt, session.title),
+      viaTool: false,
+    };
+  }
+  if (isEntryRepliesSchema(schema)) {
+    return {
+      value: entryReplies(
+        call.prompt,
+        session.replyKinds,
+        session.replyExternal,
+      ),
+      viaTool: false,
+    };
+  }
+  return {
+    value: isSetupPrTextSchema(schema)
+      ? setupPrText(session.title)
+      : prText(session.title),
+    viaTool: true,
+  };
+}
+
 async function main(): Promise<void> {
   const [stateDir = "", ...args] = Bun.argv.slice(2);
   const call = parseClaudeArgs(args);
@@ -1019,6 +1066,16 @@ async function main(): Promise<void> {
     call.jsonSchema !== null && isInvestigationReportSchema(call.jsonSchema)
       ? investigationOutput(session.title)
       : undefined;
+  const answer = structuredAnswer(call, session, investigation);
+  // PR の文を頼む呼び出しは、答えを出す道具の呼び出しも、作業ログに残す。
+  if (answer.viaTool) {
+    for (const line of structuredOutputLines({
+      output: answer.value,
+      now: new Date(),
+    })) {
+      emit(line);
+    }
+  }
   emit({
     ...resultEvent({
       sessionId,
@@ -1031,26 +1088,7 @@ async function main(): Promise<void> {
             (askedQuestion(session.title) ??
             noChangeConclusion(session.title) ??
             "Done.")),
-      structuredOutput:
-        investigation !== undefined
-          ? investigation.structuredOutput
-          : call.jsonSchema === null
-            ? null
-            : isReviewTriageSchema(call.jsonSchema)
-              ? reviewTriageFor(session.title)
-              : isReviewReportSchema(call.jsonSchema)
-                ? reviewOutputFor(session.title)
-                : isReadinessSchema(call.jsonSchema)
-                  ? readinessOutput(call.prompt, session.title)
-                  : isEntryRepliesSchema(call.jsonSchema)
-                    ? entryReplies(
-                        call.prompt,
-                        session.replyKinds,
-                        session.replyExternal,
-                      )
-                    : isSetupPrTextSchema(call.jsonSchema)
-                      ? setupPrText(session.title)
-                      : prText(session.title),
+      structuredOutput: answer.value,
     }),
     written_at: new Date().toISOString(),
   });

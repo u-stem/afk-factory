@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { runInNewContext } from "node:vm";
 
 import {
   allRects,
@@ -235,6 +236,63 @@ describe("COLLECT_MASKS", () => {
     const transpiler = new Bun.Transpiler({ loader: "js" });
 
     expect(() => transpiler.transformSync(COLLECT_MASKS)).not.toThrow();
+  });
+
+  // ページの代わりに、要素の矩形だけを持つ偽の `document` で、式を動かす。
+  describe("evaluated on a page with a time, and a code element with a title", () => {
+    const BOX = { left: 10, top: 20, width: 30, height: 12 };
+    const SHA = "a".repeat(40);
+
+    function element(title?: string) {
+      return {
+        getAttribute: (name: string) =>
+          name === "title" ? (title ?? null) : null,
+        getClientRects: () => [BOX],
+      };
+    }
+
+    function collect(codes: readonly ReturnType<typeof element>[]) {
+      const page = {
+        querySelectorAll: (selector: string) =>
+          selector === "time"
+            ? [element()]
+            : selector === "code[title]"
+              ? codes
+              : [],
+        createTreeWalker: () => ({ nextNode: () => null }),
+        getAnimations: () => [],
+        body: {},
+      };
+      return JSON.parse(
+        runInNewContext(COLLECT_MASKS, {
+          window: { devicePixelRatio: 1, scrollX: 0, scrollY: 0 },
+          document: page,
+          NodeFilter: { SHOW_TEXT: 4 },
+          getComputedStyle: () => ({}),
+        }),
+      ).rects;
+    }
+
+    test("masks the time element alone when there is no commit name", () => {
+      expect(collect([])).toHaveLength(1);
+    });
+
+    test("masks a code element whose title is a full commit name", () => {
+      expect(collect([element(SHA)])).toHaveLength(2);
+    });
+
+    test.each([
+      ["a short name", "a".repeat(7)],
+      ["a name with a capital letter", `A${"a".repeat(39)}`],
+      ["a name that is too long", "a".repeat(41)],
+      ["text that is not a name", "レビューした版"],
+    ])("does not mask a code element whose title is %s", (_case, title) => {
+      expect(collect([element(title)])).toHaveLength(1);
+    });
+
+    test("does not mask a code element without a title", () => {
+      expect(collect([element()])).toHaveLength(1);
+    });
   });
 });
 

@@ -586,7 +586,16 @@ function setUp(options: Options = {}) {
     ...base,
     issues: { findByWorkItem: () => options.issue },
     runs: {
-      findById: (id: string) => (id === run.id ? run : undefined),
+      findById: (id: string) =>
+        // 実物の保存先と同じく、実行に書いた段階を、読み直した行に映す。
+        id === run.id
+          ? {
+              ...run,
+              phase:
+                updates.findLast((changes) => changes.phase !== undefined)
+                  ?.phase ?? run.phase,
+            }
+          : undefined,
       update: (_id: string, changes: RunChanges) => {
         updates.push(changes);
         return true;
@@ -942,6 +951,17 @@ describe("a revision run", () => {
       expect(world.requests.map((request) => request.jsonSchema)).toEqual([
         null,
         REPLIES_SCHEMA,
+      ]);
+    });
+
+    test("records implementing for the work and verifying for the replies, which are asked after the checks", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.launchPhase)).toEqual([
+        "implementing",
+        "verifying",
       ]);
     });
 

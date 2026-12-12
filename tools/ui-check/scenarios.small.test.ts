@@ -4,6 +4,7 @@ import { ACCENT_IDS } from "@/client/lib/accent";
 
 import {
   ANSWERED_RUNS_PATH,
+  AWAITING_INPUT_LOG_PATH,
   AWAITING_INPUT_RUNS_PATH,
   BLOCKED_RUNS_PATH,
   buildScenarios,
@@ -123,8 +124,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 404 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(404);
+  test("takes 412 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(412);
   });
 
   test("never takes the same shot twice", () => {
@@ -198,6 +199,7 @@ describe("buildScenarios", () => {
     CANCELED_ITEM_PATH,
     CLOSED_RUNS_PATH,
     AWAITING_INPUT_RUNS_PATH,
+    AWAITING_INPUT_LOG_PATH,
     CLOSING_STOP_RUNS_PATH,
     UNCHANGED_STOP_RUNS_PATH,
     NO_CHANGE_DONE_RUNS_PATH,
@@ -299,6 +301,13 @@ describe("buildScenarios", () => {
     expect(shots.length).toBe(4);
   });
 
+  test("shoots the log with its first section folded at every width and theme", () => {
+    const shots = buildScenarios({ path: AWAITING_INPUT_LOG_PATH }).filter(
+      (s) => s.opener === "log-fold-section",
+    );
+    expect(shots.length).toBe(4);
+  });
+
   test("shoots the opened outline only at the width of a phone", () => {
     const shots = buildScenarios({ path: INVESTIGATION_RESULT_PATH }).filter(
       (s) => s.opener === "outline-open",
@@ -370,7 +379,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(390);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(398);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -443,6 +452,7 @@ describe("resolvePath", () => {
     [REVIEW_PENDING_RUNS_PATH, "/items/0190-review-waiting/runs"],
     [REVIEW_FINISHED_RUNS_PATH, "/items/0190-review-discarded/runs"],
     [AWAITING_INPUT_RUNS_PATH, "/items/0190-awaiting-input/runs"],
+    [AWAITING_INPUT_LOG_PATH, "/items/0190-awaiting-input/log"],
     [CLOSING_STOP_RUNS_PATH, "/items/0190-closing-stop/runs"],
     [UNCHANGED_STOP_RUNS_PATH, "/items/0190-unchanged-stop/runs"],
     [ISSUE_UNCHANGED_STOP_RUNS_PATH, "/items/0190-issue-unchanged-stop/runs"],

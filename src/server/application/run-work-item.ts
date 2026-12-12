@@ -9,6 +9,7 @@ import { agentLogPath, workTreePath } from "@/server/application/run-paths";
 import { createAgentSession } from "@/server/application/run-work-item-agent";
 import {
   type ConflictResolutionContext,
+  currentPhase,
   outputTail,
   type PinnedExtension,
   PullRequestClosed,
@@ -662,6 +663,7 @@ async function openSession(
       cwd: prepared.worktree,
       extensions,
       logFile: agentLogPath(deps.dirs, run.id),
+      phase: () => currentPhase({ deps, run }),
       stop,
       onWorkCompleted: (resultText) => {
         flow.lastMessage.current = resultText;

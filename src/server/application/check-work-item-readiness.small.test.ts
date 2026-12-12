@@ -392,6 +392,14 @@ describe("createCheckWorkItemReadiness", () => {
   });
 
   describe("the launch of the agent", () => {
+    test("passes no launch phase, so that no marker is written to a work log", async () => {
+      const { check, calls } = setup();
+
+      await run(check);
+
+      expect(calls.requests[0]?.launchPhase).toBeNull();
+    });
+
     test("passes no tool and no MCP server to the session", async () => {
       const { check, calls } = setup();
 

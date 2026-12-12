@@ -344,7 +344,16 @@ function setUp(options: Options = {}) {
 
   const runWorkItem = createRunWorkItem({
     runs: {
-      findById: (id) => (id === run.id ? run : undefined),
+      findById: (id) =>
+        // 実物の保存先と同じく、実行に書いた段階を、読み直した行に映す。
+        id === run.id
+          ? {
+              ...run,
+              phase:
+                updates.findLast((changes) => changes.phase !== undefined)
+                  ?.phase ?? run.phase,
+            }
+          : undefined,
       update: (_id, changes) => {
         updates.push(changes);
         return true;
@@ -1192,6 +1201,17 @@ describe("a review that only reads", () => {
     ]);
   });
 
+  test("records implementing for the read and reporting for the report", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(world.requests.map((request) => request.launchPhase)).toEqual([
+      "implementing",
+      "reporting",
+    ]);
+  });
+
   test("hands only the GitHub-reading server to the read", async () => {
     const world = setUp({ ...readOnly });
 
@@ -1570,6 +1590,21 @@ describe("a review that may run the code", () => {
         changes.phase === undefined ? [] : [changes.phase],
       ),
     ).toEqual(["preparing", "implementing", "verifying", "reporting"]);
+  });
+
+  test("records implementing for the read and the decision, verifying for the run and reporting for the report", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.requests.map((request) => request.launchPhase)).toEqual([
+      "implementing",
+      "implementing",
+      "verifying",
+      "reporting",
+    ]);
   });
 
   test("writes in the record of the run that the code was run before it runs", async () => {

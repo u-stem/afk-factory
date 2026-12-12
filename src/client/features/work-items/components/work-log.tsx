@@ -1,8 +1,24 @@
-import { ChevronRightIcon, CircleXIcon } from "lucide-react";
+import {
+  BotIcon,
+  BrainIcon,
+  ChevronRightIcon,
+  CircleXIcon,
+  FilePlusIcon,
+  FileTextIcon,
+  FolderSearchIcon,
+  GlobeIcon,
+  type LucideIcon,
+  PencilIcon,
+  SearchIcon,
+  SendIcon,
+  SquareTerminalIcon,
+  WrenchIcon,
+} from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { memo, type ReactNode, useId } from "react";
 
 import { HeightReveal } from "@/client/components/height-reveal";
+import { RenderGuard } from "@/client/components/render-guard";
 import {
   Select,
   SelectContent,
@@ -12,19 +28,35 @@ import {
 } from "@/client/components/ui/select";
 import type {
   Run,
+  WorkItemKind,
   WorkLog,
   WorkLogEntry,
 } from "@/client/features/work-items/api/work-items-api";
+import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import { useFollowBottom } from "@/client/features/work-items/hooks/use-follow-bottom";
 import {
   emptyNoticeOf,
+  launchLabelOf,
+  logBlocksOf,
   logEntryKey,
   logRunOptions,
+  type LogSection,
+  logSectionKey,
   pendingToolIndexes,
   previewLine,
+  type RowGap,
+  type RowLayout,
+  rowLayoutsOf,
   sameLogEntry,
+  type SectionEntry,
+  type SectionMark,
+  sectionMarksOf,
+  type SectionMember,
   showsHeadCutNote,
+  showsResultSection,
   showsRunPicker,
+  type ToolKind,
+  toolKindOf,
   toolMarkOf,
   type ToolResultView,
   toolResultView,
@@ -34,8 +66,8 @@ import { ROW_PRESENCE, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import { formatDateTime } from "@/shared/date-format";
 
-// 作業ログの文は、エージェントかリポジトリが書いたもの(信頼しないデータ)。
-// Markdown にも、リンクにも、HTML にもせず、文字としてだけ出す。行の区切りは残す。
+// 平文で出す文(考え、道具の入力、文の描画が落ちたときの代わりの表示)。Markdown にもリンクにも HTML にもせず、行の区切りは残す。
+// 作業ログの文はどれも、エージェントかリポジトリが書いたもの(信頼しないデータ)である。文(`text`)だけは Markdown として描く(`Statement`)。
 const PLAIN_TEXT = "whitespace-pre-wrap wrap-anywhere";
 
 // 失敗の出力の箱(`FailureBody`)と同じ控えめな地と枠。
@@ -45,31 +77,45 @@ const BOX =
 // 回の左の縦の線と同じ。ダークでは、区切り線の色だと背景に沈むので、薄めた文字の色にする。
 const RULE = "border-border dark:border-muted-foreground/30";
 
-type ToolEntry = Extract<WorkLogEntry, { kind: "tool" }>;
+// 行の上の余白(`rowLayoutsOf`)。高さの動きの中に含めるため、行の内側に持たせる。
+// クラスは、Tailwind が文字列として拾うので、組み立てずに全部を書く。
+const GAP_CLASSES = {
+  none: "",
+  normal: "pt-4",
+} as const satisfies Record<RowGap, string>;
 
-// 起動と終了の、静かな区切りの行。文字と時刻の後ろに、細い線を引く。
-function DividerRow({
-  label,
-  at,
-  now,
-}: {
-  label: string;
-  at: string | null;
-  now: number;
-}) {
+// 道具の行の先頭の印。道具の名前を見なくても、何をしたかが分かるようにする(`toolKindOf`)。
+const TOOL_ICONS = {
+  terminal: SquareTerminalIcon,
+  read: FileTextIcon,
+  edit: PencilIcon,
+  write: FilePlusIcon,
+  search: SearchIcon,
+  glob: FolderSearchIcon,
+  agent: BotIcon,
+  web: GlobeIcon,
+  submit: SendIcon,
+  other: WrenchIcon,
+} as const satisfies Record<ToolKind, LucideIcon>;
+
+type ToolEntry = Extract<WorkLogEntry, { kind: "tool" }>;
+type TextEntry = Extract<WorkLogEntry, { kind: "text" | "thinking" }>;
+
+// エラーで終わった起動の知らせ。色だけで伝えず、アイコンと文字を添える。正常な終わりは何も描かない。
+function ErrorEnd({ at, now }: { at: string | null; now: number }) {
   return (
-    <div className="flex items-center gap-3 py-3 text-xs text-muted-foreground">
-      <span className="font-medium">{label}</span>
+    <p className="flex items-center gap-1.5 text-[13px] text-destructive">
+      <CircleXIcon aria-hidden="true" className="size-3.5 shrink-0" />
+      <span>{WORK_LOG_TEXTS.endError}</span>
       {at !== null && (
-        <time dateTime={at} className="whitespace-nowrap tabular-nums">
+        <time
+          dateTime={at}
+          className="text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+        >
           {formatDateTime(new Date(at), new Date(now))}
         </time>
       )}
-      <span
-        aria-hidden="true"
-        className={cn("h-px flex-1 bg-border dark:bg-muted-foreground/30")}
-      />
-    </div>
+    </p>
   );
 }
 
@@ -79,54 +125,62 @@ function CutNote({ children }: { children: string }) {
 }
 
 // 開閉する行。見出しの行のどこを押しても開閉する。中身は、高さごと出し入れする。
+// 行の字は、文より小さく控えめにする。先頭の印は文と同じ左の縁にそろえ、地(ホバー)だけを左右へ 8px 広げる。
+// 広げた地は、外の箱に切られないよう、外の箱の側も 8px 広げてある(行の項目 `EntryRowView` と、区切りの中身 `SectionView`)。
+// `overflow-clip-margin` には頼らない。WebKit は、この指定を使わず、箱の縁でぴったり切る。
+// フォーカスの輪は、行の内側に描く(`ring-inset`)。外へ広げずに済むため。
+// 開く矢印は右端に置き、行の字の位置を、文と動かさない。押せることは、ホバーとフォーカスのときと、ホバーのない端末で見せる。
 // 開いたときと読み直したときは、元からある中身を動かさない(外の `AnimatePresence` の `initial={false}`)。
 function Disclosure({
   open,
   onToggle,
-  label,
-  preview,
+  icon: Icon,
+  summary,
   mark,
   children,
 }: {
   open: boolean;
   onToggle: (open: boolean) => void;
-  label: ReactNode;
-  preview: string;
+  icon: LucideIcon;
+  summary: ReactNode;
   mark?: ReactNode;
   children: ReactNode;
 }) {
   const bodyId = useId();
   return (
     <div>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={bodyId}
-        onClick={() => onToggle(!open)}
-        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] leading-5 transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:bg-accent"
-      >
-        {/* 開くと下を向く。動きを減らす設定では、回る動きは MotionConfig がすぐ終わらせる。 */}
-        <m.span
-          aria-hidden="true"
-          className="inline-flex shrink-0 text-muted-foreground"
-          initial={false}
-          animate={{ rotate: open ? 90 : 0 }}
-          transition={SIDEBAR_LABEL_TRANSITION}
+      <div className="-mx-2">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => onToggle(!open)}
+          className="group/row flex min-h-[26px] w-full items-center gap-2 rounded-md px-2 py-[3px] text-left text-[13px] leading-5 text-muted-foreground transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent aria-expanded:text-foreground"
         >
-          <ChevronRightIcon className="size-4" />
-        </m.span>
-        {label}
-        <span className="min-w-0 flex-1 truncate text-muted-foreground">
-          {preview}
-        </span>
-        {mark}
-      </button>
+          <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+          {summary}
+          {mark}
+          {/* 開くと下を向く。動きを減らす設定では、回る動きは MotionConfig がすぐ終わらせる。 */}
+          <m.span
+            aria-hidden="true"
+            className={cn(
+              "inline-flex shrink-0 text-muted-foreground transition-[opacity] group-hover/row:opacity-100 group-focus-visible/row:opacity-100 [@media(hover:none)]:opacity-100",
+              open ? "opacity-100" : "opacity-0",
+            )}
+            initial={false}
+            animate={{ rotate: open ? 90 : 0 }}
+            transition={SIDEBAR_LABEL_TRANSITION}
+          >
+            <ChevronRightIcon className="size-4" />
+          </m.span>
+        </button>
+      </div>
       {/* `aria-controls` の先は、閉じている間も残す。 */}
       <div id={bodyId}>
         <AnimatePresence initial={false}>
           {open && (
             <HeightReveal key="body">
-              <div className="pt-1 pr-2 pb-2 pl-8">{children}</div>
+              <div className="pt-1 pb-2">{children}</div>
             </HeightReveal>
           )}
         </AnimatePresence>
@@ -198,6 +252,46 @@ function ToolResult({ view }: { view: ToolResultView }) {
   }
 }
 
+// 道具の行の見出し。要約が主で、道具の名前は、先頭の印と要約で分からないときだけ見せる。
+// 名前を見せない行も、読み上げには名前を添える。要約がなければ、名前が主になる。
+// 読めない名前は、信頼しない文に混ぜず、ファクトリーの文で伝える。
+function ToolSummary({ entry, kind }: { entry: ToolEntry; kind: ToolKind }) {
+  const { summary, name } = entry;
+  const nameNode =
+    name === null ? (
+      <span className="text-xs">{WORK_LOG_TEXTS.unnamedTool}</span>
+    ) : (
+      <span className="font-mono text-xs">{name}</span>
+    );
+  if (kind === "submit") {
+    return (
+      <>
+        <span className="shrink-0">{WORK_LOG_TEXTS.submitted}</span>
+        <span className="min-w-0 flex-1 truncate">{summary?.text}</span>
+      </>
+    );
+  }
+  if (summary === null) {
+    return <span className="min-w-0 flex-1 truncate">{nameNode}</span>;
+  }
+  return (
+    <>
+      {kind !== "other" && name !== null && (
+        <span className="sr-only">{name} </span>
+      )}
+      <span
+        className={cn(
+          "min-w-0 flex-1 truncate",
+          summary.mono && "font-mono text-xs",
+        )}
+      >
+        {summary.text}
+      </span>
+      {kind === "other" && <span className="shrink-0">{nameNode}</span>}
+    </>
+  );
+}
+
 function ToolRow({
   entry,
   pending,
@@ -211,23 +305,13 @@ function ToolRow({
 }) {
   const view = toolResultView(entry.result, pending);
   const mark = toolMarkOf(view);
+  const kind = toolKindOf(entry.name);
   return (
     <Disclosure
       open={open}
       onToggle={onToggle}
-      label={
-        entry.name === null ? (
-          // 読めない名前は、信頼しない文に混ぜず、ファクトリーの文で伝える。
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {WORK_LOG_TEXTS.unnamedTool}
-          </span>
-        ) : (
-          <span className="shrink-0 font-mono text-xs font-medium">
-            {entry.name}
-          </span>
-        )
-      }
-      preview={previewLine(entry.input)}
+      icon={TOOL_ICONS[kind]}
+      summary={<ToolSummary entry={entry} kind={kind} />}
       mark={mark === null ? undefined : <ToolMark mark={mark} />}
     >
       <div className="flex flex-col gap-2">
@@ -240,7 +324,7 @@ function ToolRow({
           </pre>
           {entry.inputCut && <CutNote>{WORK_LOG_TEXTS.cut}</CutNote>}
         </div>
-        {view.kind !== "pending" && (
+        {showsResultSection(kind, view) && (
           <div>
             <p className="mb-1 text-xs text-muted-foreground">
               {WORK_LOG_TEXTS.result}
@@ -253,6 +337,28 @@ function ToolRow({
   );
 }
 
+// エージェントの文。Markdown として描く。リンクは押せない文字にし、画像と生の HTML は出さない(`AgentMarkdown`)。
+// 長くて切るのは後ろなので、囲みコードの途中で終わっても、末尾までがコードになるだけで、前は崩れない。
+// 描画が落ちても、画面全体を落とさず、この文だけ平文にする。
+// サブエージェントの中の文も、大きさと見出しの段は同じにする。入れ子は、左の線だけで示す。
+function Statement({ entry }: { entry: TextEntry }) {
+  return (
+    <div>
+      <RenderGuard
+        resetKey={entry.id}
+        fallback={
+          <p className={cn("text-[15px] leading-relaxed", PLAIN_TEXT)}>
+            {entry.text}
+          </p>
+        }
+      >
+        <AgentMarkdown source={entry.text} headingBase={2} size="body" />
+      </RenderGuard>
+      {entry.cut && <CutNote>{WORK_LOG_TEXTS.cut}</CutNote>}
+    </div>
+  );
+}
+
 function EntryBody({
   entry,
   pending,
@@ -260,41 +366,32 @@ function EntryBody({
   onToggle,
   now,
 }: {
-  entry: WorkLogEntry;
+  entry: SectionEntry;
   pending: boolean;
   open: boolean;
   onToggle: (open: boolean) => void;
   now: number;
 }) {
   switch (entry.kind) {
-    case "launch":
-      return (
-        <DividerRow label={WORK_LOG_TEXTS.launch} at={entry.at} now={now} />
-      );
     case "end":
-      return (
-        <DividerRow
-          label={entry.ok ? WORK_LOG_TEXTS.end : WORK_LOG_TEXTS.endError}
-          at={entry.at}
-          now={now}
-        />
-      );
+      // 正常な終わりは描かない(`rowLayoutsOf`)。ここへ来るのは、エラーで終わった起動だけ。
+      return <ErrorEnd at={entry.at} now={now} />;
     case "text":
-      return (
-        <div className="py-1.5">
-          <p className={cn("text-sm leading-relaxed", PLAIN_TEXT)}>
-            {entry.text}
-          </p>
-          {entry.cut && <CutNote>{WORK_LOG_TEXTS.cut}</CutNote>}
-        </div>
-      );
+      return <Statement entry={entry} />;
     case "thinking":
       return (
         <Disclosure
           open={open}
           onToggle={onToggle}
-          label={<span className="shrink-0">{WORK_LOG_TEXTS.thinking}</span>}
-          preview={previewLine(entry.text)}
+          icon={BrainIcon}
+          summary={
+            <>
+              <span className="shrink-0">{WORK_LOG_TEXTS.thinking}</span>
+              <span className="min-w-0 flex-1 truncate">
+                {previewLine(entry.text)}
+              </span>
+            </>
+          }
         >
           <p
             className={cn(
@@ -320,9 +417,10 @@ function EntryBody({
 }
 
 type EntryRowProps = {
-  entry: WorkLogEntry;
+  entry: SectionEntry;
   /** 開閉の状態の鍵。実行をまたいで重ならない(`logEntryKey`)。 */
   entryKey: string;
+  layout: RowLayout;
   pending: boolean;
   open: boolean;
   /** 描き直しをまたいで同じ関数を渡す。行は、自分の鍵を付けて呼ぶ。 */
@@ -331,10 +429,13 @@ type EntryRowProps = {
 };
 
 // 1件の行。新しい行は、高さ 0 から伸びて入る(回の並びと同じ `ROW_PRESENCE`)。下の行を飛ばさずに押し下げるため。
-// サブエージェントの中の行は、左に細い線を引き、字下げする。色では分けない(返信の左の線と同じ)。
+// 前の行との間は、行の内側の余白で持つ。余白も、高さと一緒に伸びる。
+// サブエージェントの中の行は、左に細い線を引き、字を右へ寄せる。色では分けない(返信の左の線と同じ)。
+// 同じサブエージェントの中の行が続くときは、間にも線を通す。
 function EntryRowView({
   entry,
   entryKey,
+  layout,
   pending,
   open,
   onToggle,
@@ -344,23 +445,30 @@ function EntryRowView({
     entry.kind === "text" || entry.kind === "thinking" || entry.kind === "tool"
       ? entry.nested
       : false;
+  const gap = GAP_CLASSES[layout.gap];
   return (
-    // はみ出しは切るが、切る縁を外へ広げ、見出しのボタンのフォーカスの輪を切らない。
+    // 高さの動きのために、はみ出しは切る。行のボタンは、ホバーの地を左右に 8px 広げるので、
+    // この項目も左右に 8px 広げ(`-mx-2`)、中身を同じだけ戻す(`px-2`)。字の位置は動かず、地が切られない。
+    // 切る縁の指定(`overflow-clip-margin`)に頼らない。使わない環境(WebKit)でも、地が切れない。
     <m.li
-      className="overflow-clip [overflow-clip-margin:4px]"
+      className="-mx-2 overflow-clip px-2"
       initial={{ height: 0, opacity: 0 }}
       animate={{ height: "auto", opacity: 1 }}
       exit={{ height: 0, opacity: 0 }}
       transition={ROW_PRESENCE}
     >
-      <div className={cn(nested && cn("ml-3 border-l-2 pl-3", RULE))}>
-        <EntryBody
-          entry={entry}
-          pending={pending}
-          open={open}
-          onToggle={(next) => onToggle(entryKey, next)}
-          now={now}
-        />
+      <div className={cn(!layout.joined && gap)}>
+        <div className={cn(nested && cn("border-l-2 pl-4", RULE))}>
+          <div className={cn(layout.joined && gap)}>
+            <EntryBody
+              entry={entry}
+              pending={pending}
+              open={open}
+              onToggle={(next) => onToggle(entryKey, next)}
+              now={now}
+            />
+          </div>
+        </div>
       </div>
     </m.li>
   );
@@ -368,11 +476,14 @@ function EntryRowView({
 
 // 読み直しのたびに、すべての行を突き合わせないよう、同じ行は描き直さない。
 // 件の中身は、足された後に変わらない。変わるのは、道具の結果が届くことと、開閉と、結果を待っているかだけである(`sameLogEntry`)。
-// 時刻を書くのは、起動と終了の区切りの行だけなので、時計の進みは、その行にだけ伝える。
+// 時刻を書くのは、エラーの終了の行だけなので、時計の進みは、その行にだけ伝える。
+// 行の置き方(`rowLayoutsOf`)は、前の件で決まるので、足された件の後ろでも、前の件の置き方は変わらない。
 const EntryRow = memo(EntryRowView, (before, after) => {
-  const usesNow = after.entry.kind === "launch" || after.entry.kind === "end";
+  const usesNow = after.entry.kind === "end";
   return (
     before.entryKey === after.entryKey &&
+    before.layout.gap === after.layout.gap &&
+    before.layout.joined === after.layout.joined &&
     before.open === after.open &&
     before.pending === after.pending &&
     before.onToggle === after.onToggle &&
@@ -380,6 +491,166 @@ const EntryRow = memo(EntryRowView, (before, after) => {
     sameLogEntry(before.entry, after.entry)
   );
 });
+
+// 閉じた区切りの見出しに添える印。閉じていても、エラーと進行中を見落とさないため(`sectionMarksOf`)。
+// 色だけで伝えず、文字も添える。道具の行の印(`ToolMark`)と違い、区切りの中のエラーは「エラーあり」と書き、数は添えない。
+function SectionMarkView({ mark }: { mark: SectionMark }) {
+  if (mark === "running") {
+    return (
+      <span className="shrink-0 text-xs font-normal text-muted-foreground">
+        {WORK_LOG_TEXTS.sectionRunning}
+      </span>
+    );
+  }
+  return (
+    <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-destructive">
+      <CircleXIcon aria-hidden="true" className="size-3.5" />
+      {mark === "ended_error"
+        ? WORK_LOG_TEXTS.endError
+        : WORK_LOG_TEXTS.sectionHasError}
+    </span>
+  );
+}
+
+// 起動の区切りの見出し。段階の名前、起動した時刻、印、開閉の矢印を、1行に並べる。
+// 道具の行(13px の控えめな字)より濃く(medium)、状況のタブの回の見出し(14px の semibold)より軽くする。
+// 左の縁は、文と同じ。地(ホバー)だけを左右へ広げる。矢印は右端に、いつも見せる(区切りは数が少なく、開閉できることを、見出しで知らせる)。
+function SectionHeader({
+  label,
+  labelId,
+  timeId,
+  at,
+  open,
+  marks,
+  bodyId,
+  onToggle,
+  now,
+}: {
+  label: string;
+  labelId: string;
+  timeId: string;
+  at: string | null;
+  open: boolean;
+  marks: readonly SectionMark[];
+  bodyId: string;
+  onToggle: () => void;
+  now: number;
+}) {
+  return (
+    <div className="-mx-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={onToggle}
+        className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] leading-5 font-medium transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent"
+      >
+        <span id={labelId}>{label}</span>
+        {at !== null && (
+          <time
+            id={timeId}
+            dateTime={at}
+            className="font-normal whitespace-nowrap text-muted-foreground tabular-nums"
+          >
+            {formatDateTime(new Date(at), new Date(now))}
+          </time>
+        )}
+        <span className="flex-1" />
+        {/* 開いている間は、区切りの中の行が、印を持つ。閉じたときだけ、見出しに出す。 */}
+        {!open &&
+          marks.map((mark) => <SectionMarkView key={mark} mark={mark} />)}
+        <m.span
+          aria-hidden="true"
+          className="inline-flex shrink-0 text-muted-foreground"
+          initial={false}
+          animate={{ rotate: open ? 90 : 0 }}
+          transition={SIDEBAR_LABEL_TRANSITION}
+        >
+          <ChevronRightIcon className="size-4" />
+        </m.span>
+      </button>
+    </div>
+  );
+}
+
+// 起動の区切り1つ。見出しと、中の行の並び(入れ子の `ol`)を、1つの項目に入れる。
+// 中の行は、閉じると高さごと消える(`HeightReveal`)。開いたときと読み直したときは、元からある行を動かさない。
+// 前の区切りとの間は、項目の内側の余白で持つ。新しい区切りが伸びて入るとき、余白も一緒に伸びるため。
+// 見出しと行は、ホバーの地を左右に 8px 広げる。切る箱は、それぞれ 8px 広げ、中身を同じだけ戻す。
+// - 項目(`li`): `-mx-2 px-2`。見出しの地が、高さの動きの切る縁に切られない
+// - 中身の箱(`HeightReveal` の外側に `-mx-2`、並びに `px-2`): 行の地が、`HeightReveal` の切る縁に切られない
+// `HeightReveal` は、ほかの画面と共有するので、変えない。
+// 見えるものがない区切り(正常な終了だけ、など)は、並びを作らない。並びの名前は、見出しの名前と時刻から付ける。
+function SectionView({
+  section,
+  label,
+  first,
+  collapsed,
+  marks,
+  onToggle,
+  sectionKey,
+  hasRows,
+  now,
+  children,
+}: {
+  section: LogSection;
+  label: string;
+  first: boolean;
+  collapsed: boolean;
+  marks: readonly SectionMark[];
+  onToggle: (key: string, collapsed: boolean) => void;
+  sectionKey: string;
+  /** 見える行が1つでもあるか。ないときは、並びを作らない。 */
+  hasRows: boolean;
+  now: number;
+  children: ReactNode;
+}) {
+  const bodyId = useId();
+  const labelId = useId();
+  const timeId = useId();
+  return (
+    <m.li
+      className="-mx-2 overflow-clip px-2"
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: "auto", opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={ROW_PRESENCE}
+    >
+      <div className={first ? undefined : "pt-6"}>
+        <SectionHeader
+          label={label}
+          labelId={labelId}
+          timeId={timeId}
+          at={section.launch.at}
+          open={!collapsed}
+          marks={marks}
+          bodyId={bodyId}
+          onToggle={() => onToggle(sectionKey, !collapsed)}
+          now={now}
+        />
+        {/* `aria-controls` の先は、閉じている間も残す。 */}
+        <div id={bodyId} className="-mx-2">
+          <AnimatePresence initial={false}>
+            {!collapsed && hasRows && (
+              <HeightReveal key="body">
+                <ol
+                  aria-labelledby={
+                    section.launch.at === null
+                      ? labelId
+                      : `${labelId} ${timeId}`
+                  }
+                  className="px-2 pt-1"
+                >
+                  {children}
+                </ol>
+              </HeightReveal>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+    </m.li>
+  );
+}
 
 // 回を選ぶ欄。選べる回が2つ以上あるときだけ出す。
 function RunPicker({
@@ -414,24 +685,27 @@ function RunPicker({
 }
 
 /**
- * 作業ログのタブ。エージェントの出力を、古い順の行に並べる。
+ * 作業ログのタブ。エージェントの出力を、起動ごとの区切りに分けて、古い順に並べる。
  *
- * 文はすべて、文字としてだけ出す。考えと道具の行は閉じていて、押すと中身が開く。
+ * 区切りは、段階の名前と起動した時刻の見出しを持ち、押すと畳める。初めは、すべて開いている。
+ * エージェントの文は、Markdown として出す(リンクは押せない文字)。考えと道具の行は、1行にたたんであり、押すと中身が開く。
  * 実行が2つ以上あれば、上に回を選ぶ欄を置く。
- * 進行中の実行では、画面が終わりにいるとき、増えた行に付いていく(`useFollowBottom`)。
+ * 進行中の実行では、画面が終わりにいて、いちばん後ろの区切りが開いているとき、増えた行に付いていく(`useFollowBottom`)。
  * 行は、件の鍵(`id`)で見分ける。読み直しで変わらない行は、描き直さない。
  *
  * @param runs 作業項目の実行。新しい順。
  * @param run 見せている実行。実行がなければ null。
+ * @param kind 作業項目の種別。区切りの段階の名前を、項目の流れに合わせて書く。
  * @param log 見せている実行の作業ログ。実行がなければ null。
- * @param open 開いている行の鍵(`logEntryKey`)。画面が持つので、タブを移っても、読み直しても残る。
- * @param onToggle 行を開閉したときに、鍵と開いたかを渡す。描き直しをまたいで同じ関数を渡す。
+ * @param open 開いている行の鍵(`logEntryKey`)と、閉じている区切りの鍵(`logSectionKey`)。画面が持つので、タブを移っても、読み直しても残る。
+ * @param onToggle 行か区切りを開閉したときに、鍵と、集合に入れるか(行は開いたか、区切りは閉じたか)を渡す。描き直しをまたいで同じ関数を渡す。
  * @param onSelectRun 回を選んだときに、実行の ID を渡す。
  * @param now 今の時刻(エポックからのミリ秒)。日付を書き分けるのに使う。
  */
 export function WorkLogView({
   runs,
   run,
+  kind,
   log,
   open,
   onToggle,
@@ -440,6 +714,7 @@ export function WorkLogView({
 }: {
   runs: readonly Run[];
   run: Pick<Run, "id" | "result"> | null;
+  kind: WorkItemKind;
   log: WorkLog | null;
   open: ReadonlySet<string>;
   onToggle: (key: string, open: boolean) => void;
@@ -449,13 +724,42 @@ export function WorkLogView({
   const entries = log?.entries ?? [];
   const headCut = log?.headCut ?? false;
   const running = run?.result === "running";
+  const runId = run?.id ?? "";
   const pending = pendingToolIndexes(entries, running);
+  const { head, sections } = logBlocksOf(entries);
+  const lastSection = sections.at(-1);
   useFollowBottom({
     runId: run?.id ?? null,
     lastId: entries.at(-1)?.id ?? null,
     running,
+    tailCollapsed:
+      lastSection !== undefined &&
+      open.has(logSectionKey(runId, lastSection.launch.id)),
   });
   const emptyNotice = emptyNoticeOf({ entryCount: entries.length, headCut });
+  const rowsOf = (members: readonly SectionMember[]) => {
+    const layouts = rowLayoutsOf(members);
+    return members.map(({ entry, index }, position) => {
+      const layout = layouts[position];
+      if (layout === undefined || !layout.visible) return null;
+      const entryKey = logEntryKey(runId, entry.id);
+      return (
+        <EntryRow
+          // 件の鍵は、ファイルの中の位置から決まるので、読む範囲が動いても変わらない。
+          key={entry.id}
+          entry={entry}
+          entryKey={entryKey}
+          layout={layout}
+          pending={pending.has(index)}
+          open={open.has(entryKey)}
+          onToggle={onToggle}
+          now={now}
+        />
+      );
+    });
+  };
+  const headRows = rowsOf(head);
+  const hasHead = headRows.some((row) => row !== null);
   return (
     <div>
       {run !== null && showsRunPicker(runs) && (
@@ -480,19 +784,30 @@ export function WorkLogView({
         aria-hidden={entries.length === 0 || undefined}
       >
         <AnimatePresence initial={false}>
-          {entries.map((entry, index) => {
-            const entryKey = logEntryKey(run?.id ?? "", entry.id);
+          {headRows}
+          {sections.map((section, position) => {
+            const sectionKey = logSectionKey(runId, section.launch.id);
+            const rows = rowsOf(section.members);
             return (
-              <EntryRow
-                // 件の鍵は、ファイルの中の位置から決まるので、読む範囲が動いても変わらない。
-                key={entry.id}
-                entry={entry}
-                entryKey={entryKey}
-                pending={pending.has(index)}
-                open={open.has(entryKey)}
+              <SectionView
+                // 区切りの鍵は、起動の行の位置から決まるので、読む範囲が動いても変わらない。
+                key={section.launch.id}
+                section={section}
+                label={launchLabelOf(section.launch.phase, kind)}
+                first={position === 0 && !hasHead}
+                collapsed={open.has(sectionKey)}
+                marks={sectionMarksOf({
+                  members: section.members,
+                  running,
+                  last: section === lastSection,
+                })}
                 onToggle={onToggle}
+                sectionKey={sectionKey}
+                hasRows={rows.some((row) => row !== null)}
                 now={now}
-              />
+              >
+                <AnimatePresence initial={false}>{rows}</AnimatePresence>
+              </SectionView>
             );
           })}
         </AnimatePresence>

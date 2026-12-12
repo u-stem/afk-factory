@@ -1,9 +1,15 @@
 import type {
   Run,
+  RunPhase,
+  WorkItemKind,
   WorkLogEntry,
 } from "@/client/features/work-items/api/work-items-api";
 import { attemptText } from "@/client/features/work-items/lib/run-labels";
-import { RUN_RESULT_LABELS } from "@/shared/run-labels";
+import {
+  PHASE_LABELS,
+  phaseText,
+  RUN_RESULT_LABELS,
+} from "@/shared/run-labels";
 
 /** 作業ログのタブに出す、ファクトリーが書いた文。エージェントの文とは混ぜない。 */
 export const WORK_LOG_TEXTS = {
@@ -19,14 +25,242 @@ export const WORK_LOG_TEXTS = {
   pending: "結果待ち",
   error: "エラー",
   launch: "起動",
-  end: "終了",
+  sectionRunning: "実行中",
+  sectionHasError: "エラーあり",
   endError: "エラーで終了",
+  submitted: "回答を提出",
   thinking: "考え",
   input: "入力",
   result: "結果",
   runPicker: "回",
   list: "作業ログ",
 } as const;
+
+/** 道具の行の、先頭の印を選ぶ種類。 */
+export type ToolKind =
+  | "terminal"
+  | "read"
+  | "edit"
+  | "write"
+  | "search"
+  | "glob"
+  | "agent"
+  | "web"
+  | "submit"
+  | "other";
+
+// 答えを出す道具の名前。層の規則で `server` を読めないので、`STRUCTURED_OUTPUT_TOOL`(`src/server/domain/agent-tools.ts`)と同じ文字を持つ。
+// 食い違わないことは、`src/work-log-tools.small.test.ts` が確かめる。
+const STRUCTURED_OUTPUT_TOOL = "StructuredOutput";
+
+// 道具の名前ごとの種類。ここにない道具は `other` で、行に道具の名前を添える。
+// 行の要約に使う入力の項目は、`src/server/domain/work-log-summary.ts` の表にある。
+// 答えを出す道具(`STRUCTURED_OUTPUT_TOOL`)は、構造化した答えを返させる呼び出し(PR の題と本文など)が呼ぶ。結果が続かないことがある。
+const TOOL_KINDS: ReadonlyMap<string, ToolKind> = new Map([
+  ["Bash", "terminal"],
+  ["Read", "read"],
+  ["Edit", "edit"],
+  ["NotebookEdit", "edit"],
+  ["Write", "write"],
+  ["Grep", "search"],
+  ["Glob", "glob"],
+  ["Task", "agent"],
+  ["Agent", "agent"],
+  ["WebFetch", "web"],
+  ["WebSearch", "web"],
+  // 要約の表に項目を持つが、専用の印はない。名前を添える。
+  ["Skill", "other"],
+  [STRUCTURED_OUTPUT_TOOL, "submit"],
+]);
+
+/** 種類の表に載せた道具の名前。要約の表(`SUMMARIZED_TOOLS`)と食い違わないことを、テストが確かめる。 */
+export const KNOWN_TOOLS: readonly string[] = Array.from(TOOL_KINDS.keys());
+
+/**
+ * 道具の名前から、行の先頭の印と、名前を添えるかを決める種類を選ぶ。
+ *
+ * @param name 道具の名前。決まった形でないときは null。
+ * @returns 表にない道具と、名前が null の道具は `other`。
+ */
+export function toolKindOf(name: string | null): ToolKind {
+  return (name === null ? undefined : TOOL_KINDS.get(name)) ?? "other";
+}
+
+/** 起動の件。作業ログの区切りで、見出しになる。 */
+type LaunchEntry = Extract<WorkLogEntry, { kind: "launch" }>;
+
+/** 起動の件を除いた件。起動の区切りの中に並ぶ。 */
+export type SectionEntry = Exclude<WorkLogEntry, { kind: "launch" }>;
+
+/** 区切りの中の1件。`index` は、作業ログの件の中の位置。 */
+export type SectionMember = {
+  readonly entry: SectionEntry;
+  readonly index: number;
+};
+
+/** 起動の件から次の起動の件の前までの区切り。 */
+export type LogSection = {
+  readonly launch: LaunchEntry;
+  /** 起動の件の、作業ログの件の中の位置。 */
+  readonly index: number;
+  readonly members: readonly SectionMember[];
+};
+
+/** 作業ログを、起動で区切ったもの。`head` は、最初の起動より前の件で、区切りに入れずに並べる。 */
+export type LogBlocks = {
+  readonly head: readonly SectionMember[];
+  readonly sections: readonly LogSection[];
+};
+
+/**
+ * 作業ログの件を、起動で区切る。
+ *
+ * 起動の件から、次の起動の件の前までが、1つの区切りになる。最初の起動より前の件(古い出力や切れた出力にだけ現れる)は、`head` に残す。
+ * 後ろに件が足されても、前の区切りの鍵(起動の件の `id`)は変わらない。
+ *
+ * @param entries 作業ログの件。ファイルの順。
+ * @returns 区切りの前の件と、区切りの並び。
+ */
+export function logBlocksOf(entries: readonly WorkLogEntry[]): LogBlocks {
+  const head: SectionMember[] = [];
+  const sections: {
+    launch: LaunchEntry;
+    index: number;
+    members: SectionMember[];
+  }[] = [];
+  entries.forEach((entry, index) => {
+    if (entry.kind === "launch") {
+      sections.push({ launch: entry, index, members: [] });
+      return;
+    }
+    (sections.at(-1)?.members ?? head).push({ entry, index });
+  });
+  return { head, sections };
+}
+
+/**
+ * 区切りの見出しに書く名前。起動した時点の実行の段階を、状況のタブと同じ言葉で書く。
+ *
+ * 調査とレビューの項目は、状況のタブと同じく、実装の段階を「調査」「レビュー」と書く(`phaseText`)。
+ * 直しは、何回目かを書かない(直しの回数は、起動の印に持たない)。
+ *
+ * @param phase 起動した時点の段階。印を書く前の出力は null。
+ * @param kind 作業項目の種別。
+ * @returns 段階がなければ「起動」。
+ */
+export function launchLabelOf(
+  phase: RunPhase | null,
+  kind: WorkItemKind,
+): string {
+  if (phase === null) return WORK_LOG_TEXTS.launch;
+  return phase === "fixing"
+    ? PHASE_LABELS.fixing
+    : phaseText(phase, 0, undefined, kind);
+}
+
+/** 閉じた区切りの見出しに添える印。 */
+export type SectionMark = "running" | "ended_error" | "has_error";
+
+/**
+ * 閉じた区切りの見出しに添える印を決める。閉じていても、失敗と進行中を見落とさないため。
+ *
+ * - `ended_error`: エラーで終わった起動(終了の件が、失敗)。ほかの印は、重ねない
+ * - `has_error`: エラーになった道具の呼び出しがある。数は添えない
+ * - `running`: 進行中の実行の、最後の起動で、終了の件がまだない
+ *
+ * @param input `members` は区切りの件。`running` は見せている実行が進行中か。`last` は、いちばん後ろの区切りか。
+ * @returns 印。何もなければ空。
+ */
+export function sectionMarksOf(input: {
+  readonly members: readonly SectionMember[];
+  readonly running: boolean;
+  readonly last: boolean;
+}): readonly SectionMark[] {
+  const ends = input.members.filter((member) => member.entry.kind === "end");
+  if (ends.some((member) => member.entry.kind === "end" && !member.entry.ok)) {
+    return ["ended_error"];
+  }
+  const marks: SectionMark[] = [];
+  if (input.running && input.last && ends.length === 0) marks.push("running");
+  if (
+    input.members.some(
+      (member) =>
+        member.entry.kind === "tool" && member.entry.result?.error === true,
+    )
+  ) {
+    marks.push("has_error");
+  }
+  return marks;
+}
+
+/** 行の上の余白の大きさ。 */
+export type RowGap = "none" | "normal";
+
+/** 件の行の、置き方。 */
+export type RowLayout = {
+  /** 行を描くか。正常に終わった終了は、何も描かない。 */
+  readonly visible: boolean;
+  /** 前に描く行との間。続く道具の行の間は詰め、文と道具の行の並びの間は広げる。 */
+  readonly gap: RowGap;
+  /** 前に描く行と、同じサブエージェントの中の行か。そうなら、左の線を間にも通す。 */
+  readonly joined: boolean;
+};
+
+type RowRole = "note" | "prose" | "activity";
+
+function roleOf(entry: SectionEntry): RowRole {
+  switch (entry.kind) {
+    case "end":
+      return "note";
+    case "text":
+      return "prose";
+    case "thinking":
+    case "tool":
+      return "activity";
+  }
+}
+
+function isNestedEntry(entry: SectionEntry): boolean {
+  return entry.kind === "text" ||
+    entry.kind === "thinking" ||
+    entry.kind === "tool"
+    ? entry.nested
+    : false;
+}
+
+function gapAfter(previous: RowRole | null, role: RowRole): RowGap {
+  if (previous === null) return "none";
+  if (previous === "activity" && role === "activity") return "none";
+  return "normal";
+}
+
+const HIDDEN: RowLayout = { visible: false, gap: "none", joined: false };
+
+/**
+ * 区切りの中の件ごとに、行を描くかと、前の行との間を決める。
+ *
+ * 間は、前に描く行(描かない件を除く)との組で決まる。道具と考えの行が続くあいだは、詰めて1つの並びに見せる。
+ * 文との間は、広げる。後ろに件が足されても、前の件の間は変わらない。
+ *
+ * @param members 区切りの中の件(`logBlocksOf`)。ファイルの順。
+ * @returns 件と同じ順の、行の置き方。
+ */
+export function rowLayoutsOf(
+  members: readonly SectionMember[],
+): readonly RowLayout[] {
+  let previous: SectionEntry | null = null;
+  return members.map(({ entry }) => {
+    if (entry.kind === "end" && entry.ok) return HIDDEN;
+    const layout: RowLayout = {
+      visible: true,
+      gap: gapAfter(previous === null ? null : roleOf(previous), roleOf(entry)),
+      joined:
+        isNestedEntry(entry) && previous !== null && isNestedEntry(previous),
+    };
+    previous = entry;
+    return layout;
+  });
+}
 
 /** 実行の回のうち、作業ログの選択に使う分。 */
 type LogRun = Pick<Run, "id" | "attempt" | "result">;
@@ -120,6 +354,7 @@ export function previewLine(text: string): string {
  *
  * 進行中の実行の、最後の起動で、終了の件がまだ後にないときだけ、結果のない呼び出しが待っている。
  * 前の起動の呼び出しは、結果を待たずに終わっている。
+ * 答えを出す道具の呼び出しは、結果が続かないことがあるので、待っているとは数えない。
  *
  * @param entries 作業ログの件。ファイルの順。
  * @param running 見せている実行が進行中か。
@@ -135,7 +370,12 @@ export function pendingToolIndexes(
   if (lastEnd > lastLaunch) return new Set();
   const pending = new Set<number>();
   entries.forEach((entry, index) => {
-    if (index > lastLaunch && entry.kind === "tool" && entry.result === null) {
+    if (
+      index > lastLaunch &&
+      entry.kind === "tool" &&
+      entry.result === null &&
+      entry.name !== STRUCTURED_OUTPUT_TOOL
+    ) {
       pending.add(index);
     }
   });
@@ -187,6 +427,22 @@ export function toolResultView(
     nonText: result.nonText,
     error: result.error,
   };
+}
+
+/**
+ * 開いた道具の行に、結果の欄を出すか。
+ *
+ * 待っている間は出さない。答えを出す道具は、結果が続かないことがあるので、結果がないときは、欄も「結果はありません。」も出さない。
+ *
+ * @param kind 道具の種類。
+ * @param view 結果の見せ方。
+ */
+export function showsResultSection(
+  kind: ToolKind,
+  view: ToolResultView,
+): boolean {
+  if (view.kind === "pending") return false;
+  return !(kind === "submit" && view.kind === "missing");
 }
 
 /** 道具の行の見出しに添える印。 */
@@ -272,6 +528,20 @@ export function logEntryKey(runId: string, entryId: string): string {
 }
 
 /**
+ * 起動の区切りを閉じた状態の鍵を作る。件の鍵と、重ならない。
+ *
+ * 件の開閉の鍵と同じ集合に入れるが、意味は逆である。鍵が入っていれば、区切りは閉じている。区切りは、初めは開いている。
+ * 区切りの鍵は、起動の件の `id`(出力のファイルの中の、起動の行の位置)で、読む範囲が動いても変わらない。
+ *
+ * @param runId 見せている実行の ID。
+ * @param launchId 起動の件の鍵(`WorkLogEntry` の `id`)。
+ * @returns 閉じた区切りの集合に入れる鍵。
+ */
+export function logSectionKey(runId: string, launchId: string): string {
+  return `${runId}:section:${launchId}`;
+}
+
+/**
  * 同じ鍵の2つの件が、描き直さなくてよいほど同じかを決める。
  *
  * 件の中身は、足された後に変わらない。変わりうるのは、道具の結果が届くことだけなので、道具の結果だけを比べる。
@@ -309,12 +579,15 @@ export type LogPosition = {
   /** いちばん後ろの件の鍵(`WorkLogEntry` の `id`)。件がなければ null。 */
   readonly lastId: string | null;
   readonly running: boolean;
+  /** いちばん後ろの区切りを閉じているか。閉じた区切りに足された件は見えないので、付いていかない。 */
+  readonly tailCollapsed: boolean;
 };
 
 /**
  * 件が足されたとき、増えた分の終わりへ付いていくかを決める。
  *
  * 付いていくのは、同じ実行で、いちばん後ろの件が替わり、画面が終わりにいたときだけである。
+ * いちばん後ろの区切りが閉じているときは、足された件が見えないので、付いていかない。
  * 実行が、前の位置で進行中だったか、今、進行中なら付いていく。
  * 実行の状態と作業ログは別々に読むので、最後の件と終了の行を足す描画では、実行がもう終わって見えることがあり、
  * 終わりまで見ていた人が、終わりを見失わないようにするため。
@@ -333,5 +606,6 @@ export function shouldFollow(input: {
   if (previous.runId !== next.runId) return false;
   if (!previous.running && !next.running) return false;
   if (next.lastId === null || next.lastId === previous.lastId) return false;
+  if (next.tailCollapsed) return false;
   return shouldStickToBottom(input.metrics());
 }
