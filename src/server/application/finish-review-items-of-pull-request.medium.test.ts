@@ -98,10 +98,16 @@ function addOrigin(
     prNumber?: number;
     repositoryId?: string | null;
     status?: NewWorkItem["status"];
+    productId?: string | null;
   } = {},
 ) {
   createSqliteWorkItemRepository(db).add(
-    workItem("origin", { status: options.status ?? "in_review" }),
+    workItem("origin", {
+      status: options.status ?? "in_review",
+      ...(options.productId === undefined
+        ? {}
+        : { productId: options.productId }),
+    }),
   );
   const runs = createSqliteRunRepository(db);
   runs.add({
@@ -415,6 +421,39 @@ describe("the review items of a pull request that ended", () => {
 
   test("matches a run that has no repository ID through the registered repository", () => {
     addOrigin({ repositoryId: null });
+    addReview("review");
+    const { finishReviews } = build();
+
+    finishReviews(originRun(), "closed");
+
+    expect(statusOf("review")).toBe("done");
+  });
+
+  test("leaves a review item that no repository ID can verify", () => {
+    // 実行も、Issue の記録も、プロダクトの登録も、リポジトリの ID を持たない。表記と番号だけでは、作り直したリポジトリの項目と区別できない。
+    addOrigin({ repositoryId: null, productId: null });
+    // 作り直したリポジトリは、別のプロダクトに、同じ表記で登録されている。
+    const products = createSqliteProductRepository(db);
+    products.add({ id: "p2", name: "Blog 2", createdAt: AT, updatedAt: AT });
+    products.addRepository({
+      id: "r2",
+      productId: "p2",
+      fullName: "acme/blog",
+      githubId: "R_RECREATED",
+      createdAt: AT,
+    });
+    addReview("review", {
+      pullRequest: pullRequest({ repositoryId: "R_RECREATED" }),
+    });
+    const { finishReviews } = build();
+
+    finishReviews(originRun(), "closed");
+
+    expect(statusOf("review")).toBe("reported");
+  });
+
+  test("finishes a review item that the repository ID of the run verifies", () => {
+    addOrigin({ productId: null });
     addReview("review");
     const { finishReviews } = build();
 

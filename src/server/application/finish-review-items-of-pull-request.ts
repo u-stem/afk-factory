@@ -20,7 +20,7 @@ export type FinishReviewItemsOfPullRequest = (
  * 元の項目が PR の終わりを取り込んだ(同期の取り込み、「中止」、「やり直す」)直後に呼ぶ。
  * 5分ごとの見張りの回(`createCancelClosedPullRequestItems`、`createFinishClosedPullRequestItems`)を待たずに、同じ項目を、同じ移し方で終わらせる。
  * 待つ間、元の項目の画面の「レビュー」の行が、閉じた PR のレビューを確認待ちと言い続け、人の確認の列にも残るため。
- * 保存した記録だけで決める。GitHub は呼ばない。PR の設定(`pullRequestReview`)も見ない。見張りの回が GitHub に問い合わせるのを止めるための設定だからである。
+ * 保存した記録だけで決める。GitHub は呼ばない。リポジトリの ID で結びを確かめられないときは、何も動かさず、見張りの回に任せる。PR の設定(`pullRequestReview`)も見ない。見張りの回が GitHub に問い合わせるのを止めるための設定だからである。
  * 対象は、見張りの回が終わらせる項目のうち、元の項目の PR のレビューの項目だけである(`reviewItemsOf`)。
  * - 着手していない項目は、中止にする(理由は `pr_closed`)
  * - 結果が出た項目(確認待ちと、再レビューを待っている項目)は、完了にする(マージされていれば `pr_merged`、閉じられていれば `pr_closed`)
@@ -51,15 +51,14 @@ export function createFinishReviewItemsOfPullRequest(deps: {
       if (prNumber === null) return;
       const origin = deps.workItems.findById(run.workItemId);
       if (origin === undefined) return;
-      const reviewIds = new Set(
-        deps.reviews
-          .reviewItemsOf(origin, {
-            repository: run.repository,
-            repositoryId: run.repositoryId,
-            prNumber,
-          })
-          .map((review) => review.id),
-      );
+      const found = deps.reviews.reviewItemsOf(origin, {
+        repository: run.repository,
+        repositoryId: run.repositoryId,
+        prNumber,
+      });
+      // ID で確かめられない結びは、作り直したリポジトリの項目を含みうる。項目を動かさず、見張りの回に任せる。
+      if (!found.verified) return;
+      const reviewIds = new Set(found.items.map((review) => review.id));
       if (reviewIds.size === 0) return;
       for (const item of deps.pullRequests.listUnstartedItems()) {
         if (!reviewIds.has(item.workItemId)) continue;

@@ -98,10 +98,13 @@ export type PullRequestReviewItems = {
    *
    * PR の記録が別の項目に結び直される前にレビューした項目も含む。結ぶ決まりは `reviewOf` と同じである。
    * 元の項目の状態は見ない。PR は、呼ぶ側が決める。
+   * `verified` は、リポジトリの GitHub の ID で、結びを確かめられたか。
+   * 確かめられるのは、PR を作った実行が ID を持つときと、持たなくても、元の Issue の記録かプロダクトの登録が ID を持つときである。
+   * 確かめられないときは、表記と番号だけで結ぶので、作り直したリポジトリの項目が混ざりうる。表示には足りるが、項目を動かすには足りない。
    *
    * @param item 元の項目。ファクトリーが PR を作った項目。
    * @param pullRequest 調べる PR。`repositoryId` は、PR を作った実行が持つ GitHub のリポジトリの ID で、なければ null。
-   * @returns レビューの項目。なければ空。
+   * @returns レビューの項目と、ID で確かめられたか。項目がなければ空。
    */
   readonly reviewItemsOf: (
     item: WorkItem,
@@ -110,7 +113,10 @@ export type PullRequestReviewItems = {
       readonly repositoryId?: string | null | undefined;
       readonly prNumber: number;
     },
-  ) => readonly WorkItem[];
+  ) => {
+    readonly items: readonly WorkItem[];
+    readonly verified: boolean;
+  };
 };
 
 // リポジトリの表記を比べる。GitHub の表記は、大文字と小文字を区別しない。
@@ -216,30 +222,26 @@ export function createResolveReviewOrigin(deps: {
       pullRequest.repositoryId == null
         ? recordedRepositoryIds(item, pullRequest.repository)
         : [pullRequest.repositoryId];
-    return (
-      deps.pullRequests
-        .listReviewItems(pullRequest.repository, pullRequest.prNumber)
-        .filter(({ repositoryId }) =>
-          recorded.every((id) => id === repositoryId),
-        )
-        .flatMap(({ workItemId }) => {
-          const found = deps.repository.findById(workItemId);
-          return found?.kind === "review" ? [found] : [];
-        })
-        // いちばん新しい項目を先頭にする。登録が同じ時刻なら、番号の大きい方が新しい。
-        .sort(
-          (a, b) =>
-            b.createdAt.getTime() - a.createdAt.getTime() ||
-            b.number - a.number,
-        )
-    );
+    const items = deps.pullRequests
+      .listReviewItems(pullRequest.repository, pullRequest.prNumber)
+      .filter(({ repositoryId }) => recorded.every((id) => id === repositoryId))
+      .flatMap(({ workItemId }) => {
+        const found = deps.repository.findById(workItemId);
+        return found?.kind === "review" ? [found] : [];
+      })
+      // いちばん新しい項目を先頭にする。登録が同じ時刻なら、番号の大きい方が新しい。
+      .sort(
+        (a, b) =>
+          b.createdAt.getTime() - a.createdAt.getTime() || b.number - a.number,
+      );
+    return { items, verified: recorded.length > 0 };
   };
 
   const reviewOf: ReviewOriginResolver["reviewOf"] = (item, runs) => {
     if (item.kind === "review") return null;
     const run = currentPullRequestRun(item.status, runs);
     if (run === undefined) return null;
-    const review = reviewItemsOf(item, run)[0];
+    const review = reviewItemsOf(item, run).items[0];
     if (review === undefined) return null;
     // 件数は、結果のタブが出す報告(結果を読める状態では、いちばん新しい実行の報告)から、言ってよいときだけ数える。
     // 読み戻せなかった報告を、前の回の報告で置き換えない。
