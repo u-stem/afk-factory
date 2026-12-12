@@ -2251,7 +2251,7 @@ describe("a revision run", () => {
 
     describe("next to a typed entry, when the head moved after the review", () => {
       const STALE_NOTE =
-        "レビューした版から先頭が動いたので、直さずに `decline` にする";
+        "レビューした版から先頭が動いたので直さずに `decline` にする";
       const staleAndFresh: ChangeRequest = {
         ...MOVED,
         entries: [

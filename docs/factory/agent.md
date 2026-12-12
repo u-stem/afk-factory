@@ -268,7 +268,7 @@
     - 最後の編集だけを見る
   - PR のタイトルを最後に変えたのが、ログインしているユーザー以外なら、タイトルも返さない
     - `title` を空にし、`titleWithheld` を true にする
-    - 変えた人は、PR の ID で GraphQL から読む（`PullRequestSnapshot.titleEditedByOther`）
+    - 変えた人は PR の ID で GraphQL から読む（`PullRequestSnapshot.titleEditedByOther`）
     - 最後の変更だけを見る
   - PR の先頭が、レビューが取り出したコミットから動いたら、PR の道具は `head_moved` を返す
     - 差分も、同じである

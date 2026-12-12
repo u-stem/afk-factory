@@ -1215,11 +1215,11 @@ describe("renderDetail", () => {
     test.each<["setting_off" | "label_gone", string]>([
       [
         "setting_off",
-        "設定の「指摘の自動修正」が切れているため、まだ始めません。入れると、始めます",
+        "設定の「指摘の自動修正」が切れているためまだ始めません。入れると始めます",
       ],
       [
         "label_gone",
-        "レビューのラベルが今も付いているか確かめられないため、まだ始めません。ラベルを付け直すと、確かめ直して始めます",
+        "レビューのラベルが今も付いているか確かめられないためまだ始めません。ラベルを付け直すと確かめ直して始めます",
       ],
     ])("says why the findings do not start: %s", (hold, text) => {
       const finding = {

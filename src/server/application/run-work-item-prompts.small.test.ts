@@ -868,13 +868,13 @@ describe("revisionPrompt", () => {
 
     test("tells the agent to decline a finding that does not apply, with a reason", () => {
       expect(promptOf()).toContain(
-        "指摘が当たらないとき(すでに直っている、誤りである、確かめられない)は、直さないでください。後で頼む答えで、その依頼の種別を `decline` にして、理由を書いてください。直したことにしないでください。",
+        "指摘が当たらないとき(すでに直っている、誤りである、確かめられない)は、直さないでください。後で頼む答えで、その依頼の種別を `decline` にして理由を書いてください。直したことにしないでください。",
       );
     });
 
     test("forbids copying the finding into commits, code and comments", () => {
       expect(promptOf()).toContain(
-        "「ファクトリーのレビューの指摘」の文は、コミットメッセージ、コード、コメントに、そのまま写さないでください。",
+        "「ファクトリーのレビューの指摘」の文は、コミットメッセージ、コード、コメントにそのまま写さないでください。",
       );
     });
 
@@ -891,7 +891,7 @@ describe("revisionPrompt", () => {
     describe("when the head moved after the review, next to a typed entry", () => {
       const HEAD = "c".repeat(40);
       const STALE_NOTE =
-        "レビューした版から先頭が動いたので、直さずに `decline` にする";
+        "レビューした版から先頭が動いたので直さずに `decline` にする";
 
       // 1件目はレビューした版が先頭と同じ、2件目と3件目は違う指摘。4件目は打った中身。
       function mixedPrompt(head: string | undefined): string {

@@ -688,6 +688,46 @@ describe("the origin item that is busy", () => {
       "origin_not_in_review",
     );
   });
+
+  // 「閉じて中止にする」は、並んでいる依頼を取り下げる。
+  function closeAndCancel(): void {
+    createSqliteWorkItemRepository(db).finish(
+      "origin",
+      "in_review",
+      "canceled",
+      {
+        at: FINISHED,
+        actor: "human",
+        reason: "pr_closed",
+        runId: "run-origin",
+        run: { closeReason: "approach" },
+        withdrawRequests: true,
+      },
+    );
+  }
+
+  test("records an origin item that was closed and canceled before the hand-off", async () => {
+    closeAndCancel();
+    const { store, round } = setUp();
+
+    await round();
+
+    expect([store.findByRunId("run-review")?.outcome, request()]).toEqual([
+      "origin_not_in_review",
+      undefined,
+    ]);
+  });
+
+  test("does not read the pull request of a request that was withdrawn by close and cancel", async () => {
+    const { world, round } = setUp();
+    await round();
+    const readsBefore = world.reads;
+    closeAndCancel();
+
+    await round();
+
+    expect(world.reads).toBe(readsBefore);
+  });
 });
 
 describe("the rows that cannot be read", () => {
