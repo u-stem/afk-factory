@@ -108,36 +108,71 @@ function flagsRow(facts: InputFacts): InputFactRow {
   };
 }
 
+// 変えたファイルも、コミットしていない変更も、人の確認が要る印もないと、読めた欄だけで言い切れるか。
+function hasNothingToCheck(facts: InputFacts): boolean {
+  return (
+    facts.changes?.files === 0 &&
+    facts.uncommitted !== null &&
+    facts.uncommitted.paths.length + facts.uncommitted.omitted === 0 &&
+    facts.reviewFlags?.length === 0
+  );
+}
+
 /**
  * 止まりの事実を、画面と `afkctl` が並べる行にする。
  *
  * 読めなかった欄は、「読めませんでした」と書く。コミットしていない変更だけは、ないときに行を出さない。
  * 事実を丸ごと読めなかったときは、止まった理由の行(あれば)と、読めなかったことを言う1行だけを返す。
  *
- * @param failureKind 止まった実行の失敗の種類。止まった理由の文になる。
+ * 画面のカードは、`informativeOnly` で、同じ画面の知らせの帯と回の行がすでに言う行を省く。
+ * 動いていた時間と費用は、カードのすぐ下の回の行が出す。
+ * 直した回数は、直していれば出し、0 回なら出さない。
+ * 変えたファイルは、何もコミットしなかった止まりで、変えたファイルが 0 件のときに出さない。帯が同じことを言う。
+ * 人の確認が要る変更は、変えたファイルも、コミットしていない変更も、印もないときに出さない。「なし」は、確かめる対象がないので、何も言わない。
+ * 読めなかった欄が混じるときは、ないと言い切れないので、省かない。
+ *
+ * @param failureKind 止まった実行の失敗の種類。止まった理由の文になる。`informativeOnly` では、何もコミットしなかった止まりかも決める。
  * @param facts 事実。保存した値を読み戻せなかったときは null。
- * @param options `withReason` は、止まった理由の行を先頭に置くか。画面のカードは、同じ理由を別の場所で出すので置かない。`afkctl show` は置く。
+ * @param options `withReason` は、止まった理由の行を先頭に置くか。画面のカードは、同じ理由を別の場所で出すので置かない。`afkctl show` は置く。`informativeOnly` は、画面のカードだけが真にする。`afkctl show` は、隣に回の行も帯もないので、省かない。
  * @returns 並べる行。止まった理由(`withReason` のとき)、通らなかった検証、直した回数、動いていた時間、費用、変えたファイル、コミットしていない変更、人の確認が要る変更の順。
  */
 export function inputFactRows(
   failureKind: InputFailureKind,
   facts: InputFacts | null,
-  options: { readonly withReason: boolean },
+  options: {
+    readonly withReason: boolean;
+    readonly informativeOnly?: boolean;
+  },
 ): readonly InputFactRow[] {
   const reason: readonly InputFactRow[] = options.withReason
     ? [{ label: "止まった理由", text: FAILURE_LABELS[failureKind] }]
     : [];
   if (facts === null)
     return [...reason, { label: "確かめたこと", text: unreadable }];
+  const failedCheck: readonly InputFactRow[] =
+    facts.failedCheck === null
+      ? []
+      : [{ label: "通らなかった検証", text: "", code: facts.failedCheck }];
+  const fixCount: InputFactRow = {
+    label: "直した回数",
+    text: `${facts.fixCount} 回（上限 ${facts.fixLimit} 回）`,
+  };
+  if (options.informativeOnly === true) {
+    return [
+      ...reason,
+      ...failedCheck,
+      ...(facts.fixCount > 0 ? [fixCount] : []),
+      ...(failureKind === "no_commits" && facts.changes?.files === 0
+        ? []
+        : [changesRow(facts)]),
+      ...uncommittedRows(facts),
+      ...(hasNothingToCheck(facts) ? [] : [flagsRow(facts)]),
+    ];
+  }
   return [
     ...reason,
-    ...(facts.failedCheck === null
-      ? []
-      : [{ label: "通らなかった検証", text: "", code: facts.failedCheck }]),
-    {
-      label: "直した回数",
-      text: `${facts.fixCount} 回（上限 ${facts.fixLimit} 回）`,
-    },
+    ...failedCheck,
+    fixCount,
     { label: "動いていた時間", text: formatMinutes(facts.activeMs) },
     { label: "費用", text: formatUsd(facts.costUsd) },
     changesRow(facts),
