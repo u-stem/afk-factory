@@ -125,8 +125,10 @@ function CutNote({ children }: { children: string }) {
 }
 
 // 開閉する行。見出しの行のどこを押しても開閉する。中身は、高さごと出し入れする。
-// 行の字は、文より小さく控えめにする。先頭の印は文と同じ左の縁にそろえ、地(ホバー)だけを左右へ広げる。
-// フォーカスの輪は、行の内側に描く(`ring-inset`)。行は左右に 8px はみ出すので、外側の輪は、外の箱の切る縁(`EntryRowView`)で切れうるため。
+// 行の字は、文より小さく控えめにする。先頭の印は文と同じ左の縁にそろえ、地(ホバー)だけを左右へ 8px 広げる。
+// 広げた地は、外の箱に切られないよう、外の箱の側も 8px 広げてある(行の項目 `EntryRowView` と、区切りの中身 `SectionView`)。
+// `overflow-clip-margin` には頼らない。WebKit は、この指定を使わず、箱の縁でぴったり切る。
+// フォーカスの輪は、行の内側に描く(`ring-inset`)。外へ広げずに済むため。
 // 開く矢印は右端に置き、行の字の位置を、文と動かさない。押せることは、ホバーとフォーカスのときと、ホバーのない端末で見せる。
 // 開いたときと読み直したときは、元からある中身を動かさない(外の `AnimatePresence` の `initial={false}`)。
 function Disclosure({
@@ -445,10 +447,11 @@ function EntryRowView({
       : false;
   const gap = GAP_CLASSES[layout.gap];
   return (
-    // はみ出しは切るが、切る縁を 8px 外へ広げ、見出しのボタンのホバーの地(左右に 8px 広げる)を切らない。
-    // フォーカスの輪は、ボタンの内側に描くので、この縁には掛からない。
+    // 高さの動きのために、はみ出しは切る。行のボタンは、ホバーの地を左右に 8px 広げるので、
+    // この項目も左右に 8px 広げ(`-mx-2`)、中身を同じだけ戻す(`px-2`)。字の位置は動かず、地が切られない。
+    // 切る縁の指定(`overflow-clip-margin`)に頼らない。使わない環境(WebKit)でも、地が切れない。
     <m.li
-      className="overflow-clip [overflow-clip-margin:8px]"
+      className="-mx-2 overflow-clip px-2"
       initial={{ height: 0, opacity: 0 }}
       animate={{ height: "auto", opacity: 1 }}
       exit={{ height: 0, opacity: 0 }}
@@ -514,6 +517,8 @@ function SectionMarkView({ mark }: { mark: SectionMark }) {
 // 左の縁は、文と同じ。地(ホバー)だけを左右へ広げる。矢印は右端に、いつも見せる(区切りは数が少なく、開閉できることを、見出しで知らせる)。
 function SectionHeader({
   label,
+  labelId,
+  timeId,
   at,
   open,
   marks,
@@ -522,6 +527,8 @@ function SectionHeader({
   now,
 }: {
   label: string;
+  labelId: string;
+  timeId: string;
   at: string | null;
   open: boolean;
   marks: readonly SectionMark[];
@@ -538,9 +545,10 @@ function SectionHeader({
         onClick={onToggle}
         className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] leading-5 font-medium transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent"
       >
-        <span>{label}</span>
+        <span id={labelId}>{label}</span>
         {at !== null && (
           <time
+            id={timeId}
             dateTime={at}
             className="font-normal whitespace-nowrap text-muted-foreground tabular-nums"
           >
@@ -568,6 +576,11 @@ function SectionHeader({
 // 起動の区切り1つ。見出しと、中の行の並び(入れ子の `ol`)を、1つの項目に入れる。
 // 中の行は、閉じると高さごと消える(`HeightReveal`)。開いたときと読み直したときは、元からある行を動かさない。
 // 前の区切りとの間は、項目の内側の余白で持つ。新しい区切りが伸びて入るとき、余白も一緒に伸びるため。
+// 見出しと行は、ホバーの地を左右に 8px 広げる。切る箱は、それぞれ 8px 広げ、中身を同じだけ戻す。
+// - 項目(`li`): `-mx-2 px-2`。見出しの地が、高さの動きの切る縁に切られない
+// - 中身の箱(`HeightReveal` の外側に `-mx-2`、並びに `px-2`): 行の地が、`HeightReveal` の切る縁に切られない
+// `HeightReveal` は、ほかの画面と共有するので、変えない。
+// 見えるものがない区切り(正常な終了だけ、など)は、並びを作らない。並びの名前は、見出しの名前と時刻から付ける。
 function SectionView({
   section,
   label,
@@ -576,6 +589,7 @@ function SectionView({
   marks,
   onToggle,
   sectionKey,
+  hasRows,
   now,
   children,
 }: {
@@ -586,13 +600,17 @@ function SectionView({
   marks: readonly SectionMark[];
   onToggle: (key: string, collapsed: boolean) => void;
   sectionKey: string;
+  /** 見える行が1つでもあるか。ないときは、並びを作らない。 */
+  hasRows: boolean;
   now: number;
   children: ReactNode;
 }) {
   const bodyId = useId();
+  const labelId = useId();
+  const timeId = useId();
   return (
     <m.li
-      className="overflow-clip [overflow-clip-margin:8px]"
+      className="-mx-2 overflow-clip px-2"
       initial={{ height: 0, opacity: 0 }}
       animate={{ height: "auto", opacity: 1 }}
       exit={{ height: 0, opacity: 0 }}
@@ -601,6 +619,8 @@ function SectionView({
       <div className={first ? undefined : "pt-6"}>
         <SectionHeader
           label={label}
+          labelId={labelId}
+          timeId={timeId}
           at={section.launch.at}
           open={!collapsed}
           marks={marks}
@@ -609,11 +629,18 @@ function SectionView({
           now={now}
         />
         {/* `aria-controls` の先は、閉じている間も残す。 */}
-        <div id={bodyId}>
+        <div id={bodyId} className="-mx-2">
           <AnimatePresence initial={false}>
-            {!collapsed && (
+            {!collapsed && hasRows && (
               <HeightReveal key="body">
-                <ol aria-label={label} className="pt-1">
+                <ol
+                  aria-labelledby={
+                    section.launch.at === null
+                      ? labelId
+                      : `${labelId} ${timeId}`
+                  }
+                  className="px-2 pt-1"
+                >
                   {children}
                 </ol>
               </HeightReveal>
@@ -760,6 +787,7 @@ export function WorkLogView({
           {headRows}
           {sections.map((section, position) => {
             const sectionKey = logSectionKey(runId, section.launch.id);
+            const rows = rowsOf(section.members);
             return (
               <SectionView
                 // 区切りの鍵は、起動の行の位置から決まるので、読む範囲が動いても変わらない。
@@ -775,11 +803,10 @@ export function WorkLogView({
                 })}
                 onToggle={onToggle}
                 sectionKey={sectionKey}
+                hasRows={rows.some((row) => row !== null)}
                 now={now}
               >
-                <AnimatePresence initial={false}>
-                  {rowsOf(section.members)}
-                </AnimatePresence>
+                <AnimatePresence initial={false}>{rows}</AnimatePresence>
               </SectionView>
             );
           })}
