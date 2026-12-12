@@ -228,6 +228,9 @@ export const ISSUE_NO_CHANGE_DONE_RUNS_PATH =
 /** MCP の入口から足した(保留の)項目の、詳細の画面の置き場のパス。「追加元」の行を撮るため。 */
 export const MCP_ITEM_PATH = "/items/:mcp-id";
 
+/** 同じ失敗が繰り返されて、ファクトリーが保留で足した、改善の提案の詳細の画面の置き場のパス。「追加元」の行に、「改善の提案」が写る。 */
+export const IMPROVEMENT_ITEM_PATH = "/items/:improvement-id";
+
 /** GitHub の Issue から足した(プロダクトとリポジトリが決まった)項目の、詳細の画面の置き場のパス。「追加元」の行と、元の Issue へのリンクを撮るため。 */
 export const ISSUE_ITEM_PATH = "/items/:issue-id";
 
@@ -310,6 +313,7 @@ const PATHS = [
   ISSUE_UNCHANGED_STOP_RUNS_PATH,
   ISSUE_NO_CHANGE_DONE_RUNS_PATH,
   MCP_ITEM_PATH,
+  IMPROVEMENT_ITEM_PATH,
   ISSUE_ITEM_PATH,
   ISSUE_UNDECIDED_ITEM_PATH,
   ISSUE_CLOSED_RUNS_PATH,
@@ -356,6 +360,7 @@ export type SeededIds = {
   readonly canceledItem: string;
   readonly closedItem: string;
   readonly mcpItem: string;
+  readonly improvementItem: string;
   readonly issueItem: string;
   readonly issueUndecidedItem: string;
   readonly issueClosedItem: string;
@@ -754,6 +759,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.issueNoChangeDoneItem}/runs`;
     case MCP_ITEM_PATH:
       return `/items/${ids.mcpItem}`;
+    case IMPROVEMENT_ITEM_PATH:
+      return `/items/${ids.improvementItem}`;
     case ISSUE_ITEM_PATH:
       return `/items/${ids.issueItem}`;
     case ISSUE_UNDECIDED_ITEM_PATH:
