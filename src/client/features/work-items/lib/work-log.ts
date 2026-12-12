@@ -366,12 +366,16 @@ export type LogRunOption = {
  * 回を選ぶ欄の選択肢を、回の見出しと同じ言葉で作る(「3 回目 · 失敗」)。
  *
  * @param runs 作業項目の実行。新しい順。
+ * @param acceptedAttempt 人が変更不要で完了にした止まりの、実行の回(`acceptedStopAttemptOf`)。なければ undefined。
  * @returns 新しい順の選択肢。
  */
-export function logRunOptions(runs: readonly LogRun[]): LogRunOption[] {
+export function logRunOptions(
+  runs: readonly LogRun[],
+  acceptedAttempt: number | undefined,
+): LogRunOption[] {
   return runs.map((run) => ({
     id: run.id,
-    label: `${attemptText(run.attempt)} · ${runResultLabelOf(run)}`,
+    label: `${attemptText(run.attempt)} · ${runResultLabelOf(run, acceptedAttempt)}`,
   }));
 }
 

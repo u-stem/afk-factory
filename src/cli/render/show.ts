@@ -41,6 +41,7 @@ import {
   shortSha,
 } from "@/shared/review-report-text";
 import {
+  acceptedStopAttemptOf,
   confidenceLabelText,
   doneReasonText,
   FAILURE_LABELS,
@@ -504,9 +505,10 @@ function handoffNote(
 // 実行の結果の色。失敗は赤にする。止まりは赤にせず、入力待ちの節の見出しと同じ太字にする。人の答えを待つ質問なので、事故の色にしない。
 function runResultPaint(
   run: Safe<Run>,
+  acceptedAttempt: number | undefined,
   style: RenderEnv["style"],
 ): ((text: string) => string) | undefined {
-  if (isStopRun(run)) return style.bold;
+  if (isStopRun(run, acceptedAttempt)) return style.bold;
   return run.result === "failed" ? style.red : undefined;
 }
 
@@ -514,6 +516,7 @@ function runRow(
   run: Safe<Run>,
   kind: Detail["kind"],
   originItem: Detail["originItem"],
+  acceptedAttempt: number | undefined,
   env: RenderEnv,
 ): Row {
   const { style } = env;
@@ -531,8 +534,8 @@ function runRow(
     cells: [
       { text: `${run.attempt} 回目`, paint: style.dim },
       {
-        text: runResultLabelOf(run),
-        paint: runResultPaint(run, style),
+        text: runResultLabelOf(run, acceptedAttempt),
+        paint: runResultPaint(run, acceptedAttempt, style),
       },
       { text: details, paint: style.dim },
     ],
@@ -847,7 +850,15 @@ export function renderDetail(
   lines.push(
     style.bold(`実行 (${runs.length})`),
     ...formatTable(
-      runs.map((run) => runRow(run, detail.kind, detail.originItem, env)),
+      runs.map((run) =>
+        runRow(
+          run,
+          detail.kind,
+          detail.originItem,
+          acceptedStopAttemptOf(detail, runs),
+          env,
+        ),
+      ),
       {
         align: ["left", "left", "left"],
         flex: 2,

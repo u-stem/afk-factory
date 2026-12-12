@@ -156,6 +156,7 @@ import {
   REVIEW_UNREADABLE_TEXT,
 } from "@/shared/review-report-text";
 import {
+  acceptedStopAttemptOf,
   doneReasonText,
   isRevisionRun,
   progressNoteOf,
@@ -921,6 +922,8 @@ function WorkItemDetailView({
   onSelectLogRun: (runId: string) => void;
 }) {
   const run = currentRunOf(item.status, runs);
+  // 人が変更不要で完了にした止まりの回。回の見出しと、段階の印と、回の選択肢が「止まり」と呼ぶ。
+  const acceptedAttempt = acceptedStopAttemptOf(item, runs);
   const tabs = detailTabsOf(item.kind);
   // 時計は、時刻とともに変わる文(進んでいる実行の時間、一時停止の解除の時刻)を出すときだけ動かす。
   // 次に確かめる時刻と、受け取りを再開する時刻は、今日かどうかを書き分けるので、出すときは動かす。
@@ -1312,6 +1315,7 @@ function WorkItemDetailView({
               itemId={item.id}
               stop={shownInputRequest(item.status, item.inputRequest)}
               runs={runs}
+              acceptedAttempt={acceptedAttempt}
               run={
                 runs.find((candidate) => candidate.id === workLog?.runId) ??
                 null
@@ -1370,6 +1374,7 @@ function WorkItemDetailView({
               <RunAttempts
                 itemId={item.id}
                 runs={runs}
+                acceptedAttempt={acceptedAttempt}
                 queued={item.changeRequest}
                 toggled={toggledAttempts}
                 onToggle={toggleAttempt}

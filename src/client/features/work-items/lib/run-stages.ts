@@ -140,9 +140,10 @@ function stateOf(
  * 成功した実行は、最後に着いた段階までを終えている。PR を更新した実行は、最後の段階に着く。
  * 答えだけで終えた修正の実行(コミットを足さなかった実行)は、検証で終わる。PR の段階は、通らないので、並びに出さない。
  *
- * @param run 実行の段階、結果、直しに入った回数、止まった入力待ちの止まりの行き先(`inputRequest`)。
+ * @param run 実行の段階、結果、直しに入った回数、回、止まった入力待ちの止まりの行き先(`inputRequest`)。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、分母を出さない。
  * @param stages 段階の並び。省くと今の4つ(`RUN_STAGES`)。
+ * @param acceptedAttempt 人が変更不要で完了にした止まりの、実行の回(`acceptedStopAttemptOf`)。省くと、なし。
  * @returns 段階の並びと、示す段階の名前と位置、直しの回数。
  */
 export function stageProgress(
@@ -150,13 +151,15 @@ export function stageProgress(
     readonly phase: RunPhase;
     readonly result: RunResult;
     readonly fixCount: number;
+    readonly attempt: number;
     readonly inputRequest: Run["inputRequest"];
   },
   fixLimit: number | undefined,
   stages: readonly RunStage[] = RUN_STAGES,
+  acceptedAttempt?: number,
 ): StageProgress {
   const id = stageIdOf(run.phase);
-  const stopped = isStopRun(run);
+  const stopped = isStopRun(run, acceptedAttempt);
   const at = stages.findIndex(
     (stage) => stage.id === id || stage.alsoAt === id,
   );

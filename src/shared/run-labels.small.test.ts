@@ -10,6 +10,7 @@ import type {
 } from "@/shared/api-types";
 import { CI_PAUSE_TEXTS } from "@/shared/run-failure-text";
 import {
+  acceptedStopAttemptOf,
   confidenceLabelText,
   doneReasonText,
   FAILURE_LABELS,
@@ -147,25 +148,91 @@ describe("RUN_RESULT_LABELS", () => {
   });
 });
 
+describe("acceptedStopAttemptOf", () => {
+  const RUNS = [{ attempt: 1 }, { attempt: 3 }, { attempt: 2 }];
+
+  test("gives the newest attempt of an item completed as no change needed", () => {
+    expect(
+      acceptedStopAttemptOf(
+        { status: "done", doneReason: "no_change_needed" },
+        RUNS,
+      ),
+    ).toBe(3);
+  });
+
+  test("gives nothing when the item has no runs", () => {
+    expect(
+      acceptedStopAttemptOf(
+        { status: "done", doneReason: "no_change_needed" },
+        [],
+      ),
+    ).toBeUndefined();
+  });
+
+  test.each([
+    ["done", "pr_merged"],
+    ["done", null],
+    ["failed", "no_change_needed"],
+    ["awaiting_input", null],
+  ] as const)(
+    "gives nothing for a %s item with the reason %s",
+    (status, doneReason) => {
+      expect(
+        acceptedStopAttemptOf({ status, doneReason }, RUNS),
+      ).toBeUndefined();
+    },
+  );
+});
+
 describe("runResultLabelOf", () => {
   test.each(["unanswered", "queued", "continued"] as const)(
     "calls a failed run with a %s stop a stop",
     (state) => {
       expect(
-        runResultLabelOf({
-          result: "failed",
-          inputRequest: { id: "s", state },
-        }),
+        runResultLabelOf(
+          { result: "failed", attempt: 1, inputRequest: { id: "s", state } },
+          undefined,
+        ),
       ).toBe("止まり");
     },
   );
 
   test("keeps the result of a run whose stop is closed", () => {
     expect(
-      runResultLabelOf({
-        result: "failed",
-        inputRequest: { id: "s", state: "closed" },
-      }),
+      runResultLabelOf(
+        {
+          result: "failed",
+          attempt: 1,
+          inputRequest: { id: "s", state: "closed" },
+        },
+        undefined,
+      ),
+    ).toBe("失敗");
+  });
+
+  test("calls a run whose stop was closed by accepting it a stop", () => {
+    expect(
+      runResultLabelOf(
+        {
+          result: "failed",
+          attempt: 2,
+          inputRequest: { id: "s", state: "closed" },
+        },
+        2,
+      ),
+    ).toBe("止まり");
+  });
+
+  test("keeps the result of an earlier closed stop of an accepted item", () => {
+    expect(
+      runResultLabelOf(
+        {
+          result: "failed",
+          attempt: 1,
+          inputRequest: { id: "s", state: "closed" },
+        },
+        2,
+      ),
     ).toBe("失敗");
   });
 
@@ -178,7 +245,9 @@ describe("runResultLabelOf", () => {
   ] as const)(
     "keeps the result of a run that did not stop (%s)",
     (result, expected) => {
-      expect(runResultLabelOf({ result, inputRequest: null })).toBe(expected);
+      expect(
+        runResultLabelOf({ result, attempt: 1, inputRequest: null }, 1),
+      ).toBe(expected);
     },
   );
 });

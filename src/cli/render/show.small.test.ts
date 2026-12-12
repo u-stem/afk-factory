@@ -1070,6 +1070,31 @@ describe("renderDetail", () => {
       expect(lines.at(-2)).toContain("1 回目  失敗");
     });
 
+    describe("a stop that was closed by completing it as no change needed", () => {
+      const ACCEPTED = {
+        status: "done",
+        doneReason: "no_change_needed",
+      } as const;
+
+      test("calls the newest run a stop and paints it in bold", () => {
+        const lines = show(detail(ACCEPTED), [stopped("closed")], [], COLOR);
+
+        expect(lines.at(-2)).toContain("\u001b[1m止まり\u001b[22m");
+      });
+
+      test("keeps the failure of an older closed stop", () => {
+        const older = run({
+          ...stopped("closed"),
+          id: "0192ce07-1111-7000-8000-000000000002",
+          attempt: 1,
+        });
+        const newest = run({ ...stopped("closed"), attempt: 2 });
+        const lines = show(detail(ACCEPTED), [newest, older], [], PLAIN);
+
+        expect(lines.at(-2)).toContain("1 回目  失敗");
+      });
+    });
+
     test("does not paint a stop in red", () => {
       const lines = show(
         detail({ status: "awaiting_input" }),

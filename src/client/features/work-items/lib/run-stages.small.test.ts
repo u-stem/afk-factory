@@ -28,8 +28,9 @@ function run(
   result: RunResult,
   fixCount = 0,
   inputRequest: Run["inputRequest"] = null,
+  attempt = 1,
 ) {
-  return { phase, result, fixCount, inputRequest };
+  return { phase, result, fixCount, inputRequest, attempt };
 }
 
 function states(
@@ -82,6 +83,22 @@ describe("stageProgress", () => {
     expect(stageProgress(closed, 2).stages.map((stage) => stage.state)).toEqual(
       ["done", "failed", "upcoming", "upcoming"],
     );
+  });
+
+  test("marks the stage of a run whose stop was closed by accepting it", () => {
+    const accepted = run(
+      "implementing",
+      "failed",
+      0,
+      { id: "s", state: "closed" },
+      2,
+    );
+
+    expect(
+      stageProgress(accepted, 2, undefined, 2).stages.map(
+        (stage) => stage.state,
+      ),
+    ).toEqual(["done", "stopped", "upcoming", "upcoming"]);
   });
 
   test.each([
