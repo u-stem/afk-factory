@@ -24,6 +24,7 @@ import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
 import { createGetProduct } from "@/server/application/get-product";
+import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
@@ -88,6 +89,7 @@ import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
+import { createSqliteRepeatedFailureSource } from "@/server/infrastructure/db/sqlite-repeated-failure-source";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
@@ -481,6 +483,10 @@ beforeEach(() => {
       loginTimeoutMs: 1000,
     }),
     getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
+    getRepeatedFailures: createGetRepeatedFailures({
+      source: createSqliteRepeatedFailureSource(db),
+      grouping: { byCheck: true },
+    }),
     updateFactorySettings: createUpdateFactorySettings({
       settings: settingsRepository,
       onSaved: () => {},
@@ -526,6 +532,7 @@ beforeEach(() => {
     }),
     retryWorkItem,
     closeAndRetryWorkItem: createCloseAndRetryWorkItem({
+      finishReviews: () => undefined,
       workItems: repository,
       runs: runRepository,
       pullRequests,
@@ -534,6 +541,7 @@ beforeEach(() => {
       onError: () => {},
     }),
     closeAndCancelWorkItem: createCloseAndCancelWorkItem({
+      finishReviews: () => undefined,
       workItems: repository,
       runs: runRepository,
       pullRequests,

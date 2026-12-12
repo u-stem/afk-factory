@@ -17,6 +17,7 @@ import {
   metrics,
   noContent,
   product,
+  repeatedFailures,
   type Route,
   run,
   summary,
@@ -212,6 +213,45 @@ describe("getMetrics", () => {
 
     expect(calls.map((call) => call.path)).toEqual([
       "/api/metrics?until=2026-12-06",
+    ]);
+  });
+});
+
+describe("getRepeatedFailures", () => {
+  test("returns the failures that repeat when no date is given", async () => {
+    const report = repeatedFailures();
+    const { api } = clientFor({ "GET /api/repeated-failures": json(report) });
+
+    expect(
+      await api.getRepeatedFailures({ since: undefined, until: undefined }),
+    ).toEqual(report);
+  });
+
+  test("sends the dates it is given", async () => {
+    const { api, calls } = clientFor({
+      "GET /api/repeated-failures?since=2026-12-01&until=2026-12-06":
+        json(repeatedFailures()),
+    });
+
+    await api.getRepeatedFailures({
+      since: "2026-12-01",
+      until: "2026-12-06",
+    });
+
+    expect(calls.map((call) => call.path)).toEqual([
+      "/api/repeated-failures?since=2026-12-01&until=2026-12-06",
+    ]);
+  });
+
+  test("sends only the date it is given", async () => {
+    const { api, calls } = clientFor({
+      "GET /api/repeated-failures?until=2026-12-06": json(repeatedFailures()),
+    });
+
+    await api.getRepeatedFailures({ since: undefined, until: "2026-12-06" });
+
+    expect(calls.map((call) => call.path)).toEqual([
+      "/api/repeated-failures?until=2026-12-06",
     ]);
   });
 });
@@ -979,6 +1019,12 @@ describe("failures of the connection", () => {
       "getMetrics",
       (api: AfkApi) => api.getMetrics({ since: undefined, until: undefined }),
       "GET /api/metrics",
+    ],
+    [
+      "getRepeatedFailures",
+      (api: AfkApi) =>
+        api.getRepeatedFailures({ since: undefined, until: undefined }),
+      "GET /api/repeated-failures",
     ],
   ])("%s fails on an unexpected status", async (_name, call, route) => {
     const { api } = clientFor({ [route]: json({}, 500) });

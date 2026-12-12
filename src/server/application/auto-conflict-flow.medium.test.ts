@@ -105,6 +105,7 @@ function build(settings: { autoRun: boolean }) {
   const conflicts = createPullRequestConflicts();
   const startedRuns: string[] = [];
   const sync = createSyncPullRequests({
+    finishReviews: () => undefined,
     runs,
     control: createRunControl(),
     workItems: items,

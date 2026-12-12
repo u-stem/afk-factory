@@ -9,6 +9,7 @@ import {
   emptyNoticeOf,
   FOLLOW_TOLERANCE_PX,
   launchLabelOf,
+  linkedStatementId,
   logBlocksOf,
   logEntryKey,
   logRunOptions,
@@ -1111,5 +1112,126 @@ describe("rowLayoutsOf when entries are appended", () => {
       textEntry("10:0"),
     ]);
     expect(after[0]).toEqual(before[0]);
+  });
+});
+
+describe("linkedStatementId", () => {
+  const MESSAGE = "Which of the two coupons should stay?";
+  const statement = (id: string, text: string, overrides = {}) => ({
+    ...textEntry(id),
+    text,
+    ...overrides,
+  });
+  const stop = {
+    id: "stop-1",
+    agentMessage: MESSAGE,
+    agentMessageTruncated: false,
+  };
+  const run = { inputRequest: { id: "stop-1" } };
+  const entries: readonly WorkLogEntry[] = [
+    launchEntry("0:0"),
+    statement("1:0", "Let me look."),
+    tool(null, "2:0"),
+    statement("3:0", MESSAGE),
+    endEntry("4:0", true),
+  ];
+
+  test("picks the last statement when it is the text shown on the status tab", () => {
+    expect(linkedStatementId({ stop, run, entries })).toBe("3:0");
+  });
+
+  test("picks nothing when no card is shown", () => {
+    expect(linkedStatementId({ stop: null, run, entries })).toBeNull();
+  });
+
+  test("picks nothing for a run that stopped for another request", () => {
+    expect(
+      linkedStatementId({
+        stop,
+        run: { inputRequest: { id: "stop-0" } },
+        entries,
+      }),
+    ).toBeNull();
+  });
+
+  test("picks nothing for a run that did not stop", () => {
+    expect(
+      linkedStatementId({ stop, run: { inputRequest: null }, entries }),
+    ).toBeNull();
+  });
+
+  test("picks nothing when no run is shown", () => {
+    expect(linkedStatementId({ stop, run: null, entries })).toBeNull();
+  });
+
+  test("picks nothing when the card has no message", () => {
+    expect(
+      linkedStatementId({
+        stop: { ...stop, agentMessage: null },
+        run,
+        entries,
+      }),
+    ).toBeNull();
+  });
+
+  test("picks nothing when the card shows only the end of a long message", () => {
+    expect(
+      linkedStatementId({
+        stop: { ...stop, agentMessageTruncated: true },
+        run,
+        entries,
+      }),
+    ).toBeNull();
+  });
+
+  test("picks nothing when the statement was cut", () => {
+    const cut: readonly WorkLogEntry[] = [
+      launchEntry("0:0"),
+      statement("1:0", MESSAGE, { cut: true }),
+    ];
+    expect(linkedStatementId({ stop, run, entries: cut })).toBeNull();
+  });
+
+  test("picks nothing when the statement differs in a single character", () => {
+    const other: readonly WorkLogEntry[] = [
+      launchEntry("0:0"),
+      statement("1:0", `${MESSAGE} `),
+    ];
+    expect(linkedStatementId({ stop, run, entries: other })).toBeNull();
+  });
+
+  test("picks nothing when an earlier statement is the same text but a later one differs", () => {
+    const later: readonly WorkLogEntry[] = [
+      launchEntry("0:0"),
+      statement("1:0", MESSAGE),
+      statement("2:0", "Something else."),
+    ];
+    expect(linkedStatementId({ stop, run, entries: later })).toBeNull();
+  });
+
+  test("ignores a nested statement after the last top-level one", () => {
+    const withNested: readonly WorkLogEntry[] = [
+      launchEntry("0:0"),
+      statement("1:0", MESSAGE),
+      statement("2:0", MESSAGE, { nested: true }),
+    ];
+    expect(linkedStatementId({ stop, run, entries: withNested })).toBe("1:0");
+  });
+
+  test("picks nothing when only a nested statement has the text", () => {
+    const nestedOnly: readonly WorkLogEntry[] = [
+      launchEntry("0:0"),
+      statement("1:0", MESSAGE, { nested: true }),
+    ];
+    expect(linkedStatementId({ stop, run, entries: nestedOnly })).toBeNull();
+  });
+
+  test("picks nothing for a log without statements", () => {
+    const toolsOnly: readonly WorkLogEntry[] = [
+      launchEntry("0:0"),
+      tool(null, "1:0"),
+      thinkingEntry("2:0"),
+    ];
+    expect(linkedStatementId({ stop, run, entries: toolsOnly })).toBeNull();
   });
 });

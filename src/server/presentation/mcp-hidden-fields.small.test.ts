@@ -6,6 +6,7 @@ import type { WorkItemDetail } from "@/server/application/get-work-item";
 import type { ListedRun } from "@/server/application/list-runs";
 import type { ListedWorkItem } from "@/server/application/list-work-items";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { RepeatedFailures } from "@/server/domain/repeated-failures";
 import {
   toDetailResponse,
   toFactoryResponse,
@@ -16,10 +17,12 @@ import {
 import {
   factoryStatus,
   productList,
+  repeatedFailures,
   runRecord,
   workItemDetail,
   workItemSummary,
 } from "@/server/presentation/mcp-results";
+import { toRepeatedFailuresResponse } from "@/server/presentation/repeated-failures-response";
 
 // API が返す項目と、MCP の入口の結果の項目を、突き合わせる。
 // API に項目が増えたとき、MCP の入口に出すか、出さないかを、決めずに済ませられないようにする。
@@ -162,6 +165,23 @@ const PRODUCT = toProductSummaryResponse({
   name: "Store",
   repositories: ["acme/web"],
 });
+
+const REPEATED: RepeatedFailures = {
+  threshold: 3,
+  groups: [
+    {
+      repository: "acme/blog",
+      failureKind: "checks_failed",
+      failedCheck: "lint",
+      runCount: 3,
+      workItemCount: 1,
+      lastFailedAt: AT,
+      evidence: [
+        { workItemId: "item-1", runId: "run-1", attempt: 1, startedAt: AT },
+      ],
+    },
+  ],
+};
 
 const SETTING_HIDDEN =
   "A money or limit setting. The user changes it on the screen only (docs/guide/mcp.md).";
@@ -325,6 +345,15 @@ const CASES: readonly Case[] = [
     mcp: factoryStatus.shape.login,
     hidden: {
       command: "The login command carries a local path (docs/guide/mcp.md).",
+    },
+  },
+  {
+    name: "a group of repeated failures",
+    api: toRepeatedFailuresResponse(REPEATED).groups[0] ?? {},
+    mcp: repeatedFailures.shape.groups.element,
+    hidden: {
+      failedCheck:
+        "A name from the repository's config; written by the repository. The MCP entry groups by repository and failure kind only (docs/guide/repeated-failures.md).",
     },
   },
   {

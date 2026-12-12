@@ -214,6 +214,9 @@
 | `push_allowed_at`      | integer | 人が承認した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら承認していない                                                     |
 | `close_reason`         | text    | PR をマージせずに閉じた理由。NULL ならまだ選んでいないか、PR を閉じていない                                                   |
 | `human_commit_count`   | integer | PR に人が足したコミットの数。NULL なら数えていないか、数えられなかった                                                        |
+| `merge_commit_sha`     | text    | PR のマージのコミットの SHA。NULL ならマージされていないか、gh が答えなかったか、この列を足す前のマージ                       |
+| `post_merge_ci`        | text    | マージのコミットの、マージの後の CI の結果。`passed`、`failed`、`none`。NULL ならまだ決まっていないか、見張っていない         |
+| `reverted_at`          | integer | マージを revert したコミットを見つけた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら見つけていないか、見張っていない         |
 | `origin_run_id`        | text    | 修正の実行が指す、PR を作った実行。`runs.id` への外部キー。NULL なら PR を作る実行                                            |
 | `continues_run_id`     | text    | 作業のフォルダを持つ実行。`runs.id` への外部キー。NULL ならふつうの実行                                                       |
 | `base_sha`             | text    | 修正の実行が、始めたときの PR の先頭。NULL なら PR を作る実行か、まだ決まっていない                                           |
@@ -303,7 +306,11 @@
     - 続きの実行は、自分の作業のフォルダを置かず、この実行のものを使う
     - 続きの実行が作った PR への修正の実行にも、同じ値を写す
     - 修正の実行は、`origin_run_id` に PR を作った実行を持つので、続きの実行とは区別できる
-  - PR の結果（マージ、閉じる）、`human_commit_count`、`close_reason` は、PR を作った実行に残す
+  - 次の4つは、PR を作った実行に残す
+    - PR の結果（マージ、閉じる）
+    - `human_commit_count`
+    - `merge_commit_sha`
+    - `close_reason`
     - PR の状態を取り込む読み出し（`listInReview`）は、修正の実行を返さない
 - `pushed_sha` は、成功で終えた実行が、push したコミットを書く
   - PR を作る実行と、コミットを足した修正の実行が書く
@@ -387,6 +394,33 @@
   - 書く場面は、[docs/factory/pipeline.md](../factory/pipeline.md) の「確認待ちの終わり」にある
   - NULL は、まだマージされていないか、数えられなかったか、PR を閉じた実行である
   - 後から埋めない
+- `merge_commit_sha` は、PR がマージされたと見つけたときに、`human_commit_count` と同じ書き込みで書く
+  - PR の状態を読む gh の答え（`mergeCommit`）から取る
+  - 値は、40桁か64桁の16進数の形のときだけ書く
+  - 答えがないか、形が違うときは、書かない
+  - 後から埋めない
+  - この列を足す前にマージした PR は NULL のままで、マージの後の監視の対象にならない
+- `post_merge_ci` は、マージの後の見張りが書く（[pipeline.md](../factory/pipeline.md) の「マージの後の見張り」）
+  - 値は domain が決める（`src/server/domain/post-merge.ts` の `PostMergeCi`）
+  - CHECK 制約は付けない（「列と制約の決まり」）
+  - `none` は、チェックが1つも付かなかったことである
+  - 書くのは、NULL のときだけで、決まった値は後から変えない
+  - 書く保存先は `recordCi` である
+  - 見張る長さを過ぎても NULL なら、NULL のままにする
+  - 読み戻すときに、値が3つのどれかであることを確かめる（`isPostMergeCi`）
+    - 合わなければ、行の ID を付けた例外にする
+- `reverted_at` は、マージの後の見張りが書く
+  - 書く時刻は、見つけた回の時計の時刻である
+    - revert したコミットの日時ではない
+  - 書くのは、NULL のときだけで、書いた時刻は後から変えない
+  - 書く保存先は `recordRevert` である
+  - 探し方は、[pipeline.md](../factory/pipeline.md) の「マージの後の見張り」にある
+  - NULL は、見つけていないことで、revert されていないことを保証しない
+- マージの後の見張りの対象は、次の4つを満たす実行である
+  - 作業項目の種別が、実装の流れのものである（初期設定の項目は見張らない）
+  - `merge_commit_sha` を持つ
+  - 状態の履歴の理由 `pr_merged` の時刻が、7日以内である
+  - `post_merge_ci` と `reverted_at` の、どちらかが NULL である
 
 ### change_requests
 
@@ -1029,7 +1063,7 @@
   - 修正の実行を完全に消すときは、その実行を指す `fix_rereview_run_id` だけを NULL にする
     - 判断は、残す
   - 機能の前に渡した行は、マイグレーションが `before_fix_rereview` を書く
-    - マイグレーションは `0075_backfill_fix_rereview` である
+    - マイグレーションは `0076_backfill_fix_rereview` である
     - 前に直した PR を、あとからレビューし直さないためである
 - 作業項目を完全に消すときはその実行の判断の行も消す（消す順は「削除」を参照）
 

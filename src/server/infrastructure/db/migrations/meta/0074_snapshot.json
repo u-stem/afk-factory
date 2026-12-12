@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "77b1bd59-b636-4508-8b0e-afeb609f542e",
+  "id": "b1fe0373-ed72-4bd7-adc0-4b26969258d2",
   "prevId": "42bbd706-2201-4e18-be75-dfd6eda0bfb8",
   "tables": {
     "change_request_entries": {
@@ -2035,27 +2035,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "fix_rereview_outcome": {
-          "name": "fix_rereview_outcome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "fix_rereview_run_id": {
-          "name": "fix_rereview_run_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "fix_rereview_decided_at": {
-          "name": "fix_rereview_decided_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {},
@@ -2066,19 +2045,6 @@
           "tableTo": "runs",
           "columnsFrom": [
             "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "review_handoffs_fix_rereview_run_id_runs_id_fk": {
-          "name": "review_handoffs_fix_rereview_run_id_runs_id_fk",
-          "tableFrom": "review_handoffs",
-          "tableTo": "runs",
-          "columnsFrom": [
-            "fix_rereview_run_id"
           ],
           "columnsTo": [
             "id"
@@ -2390,6 +2356,27 @@
         },
         "human_commit_count": {
           "name": "human_commit_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "merge_commit_sha": {
+          "name": "merge_commit_sha",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "post_merge_ci": {
+          "name": "post_merge_ci",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reverted_at": {
+          "name": "reverted_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,

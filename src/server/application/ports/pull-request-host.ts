@@ -8,6 +8,7 @@ export type PullRequestMergeable = "mergeable" | "conflicting" | "unknown";
 
 /**
  * プルリクエストの状態。開いているときだけ、衝突の有無と、取り込み先のブランチと、先頭のコミットを持つ。
+ * マージされたときだけ、マージのコミットを持つ。
  *
  * `baseRefName` は、取り込み先のブランチの名前(`refs/heads/` を除いたもの)。
  * 読み取れないとき(なし、文字列でない、空)は null である。
@@ -16,6 +17,7 @@ export type PullRequestMergeable = "mergeable" | "conflicting" | "unknown";
  * `approved` は、PR が承認済みか。承認済みなら true。レビューが要らないか、まだないとき(`reviewDecision` が空)と、直しの依頼と、レビュー待ちは false。読み取れないときは null。
  * `autoMerge` は、自動マージが設定されているか。設定されていれば true、なければ false、読み取れないときは null。
  * null は、承認でないとも、自動マージがないとも確かめられないものとして扱う。呼ぶ側は、人の確認なしで PR に push してよいとは言えない。
+ * `mergeCommitSha` は、マージされた PR のマージのコミットの SHA。読み取れないとき(なし、文字列でない、SHA の形でない)は、持たない。持たないマージは、マージの後の監視の対象にしない。
  */
 export type PullRequestStatus =
   | {
@@ -26,7 +28,7 @@ export type PullRequestStatus =
       readonly approved: boolean | null;
       readonly autoMerge: boolean | null;
     }
-  | { readonly state: "merged" }
+  | { readonly state: "merged"; readonly mergeCommitSha?: string }
   | { readonly state: "closed" };
 
 /** 開いているプルリクエスト。 */

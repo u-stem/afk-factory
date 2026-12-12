@@ -1,8 +1,10 @@
+import type { FinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import type { Clock } from "@/server/application/ports/clock";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type {
   PullRequestHost,
   PullRequestMergeable,
+  PullRequestStatus,
 } from "@/server/application/ports/pull-request-host";
 import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type {
@@ -36,6 +38,8 @@ type SyncPullRequestsDeps = {
   /** 修正の実行の流れを止める。止められない区間(push の途中)の修正の実行は、その回は扱わない。 */
   readonly control: Pick<RunControl, "canStop" | "stop" | "isActive">;
   readonly workItems: Pick<WorkItemRepository, "finish">;
+  /** 項目が PR の終わりで完了か中止になった直後に、その PR のレビューの項目を終わらせる。 */
+  readonly finishReviews: FinishReviewItemsOfPullRequest;
   /** 設定のファイルの確かめの記憶。着手の確かめと同じものを渡す。 */
   readonly configs: Pick<RepositoryConfigs, "forget">;
   /** 着手できない印の置き場。着手の確かめと同じものを渡す。 */
@@ -68,11 +72,13 @@ type SyncPullRequestsDeps = {
  * 数は、完了への移り変わりと同じトランザクションで、実行に書く。複製に触るので、git の順番待ち(`gitTurn`)の中で読む。
  * 数えられなければ、数を書かずに完了にする。PR の結果を作業項目に出すことを優先するため。
  * 閉じた PR では数えない。
+ * マージのコミットの SHA も、同じトランザクションで、実行に書く。マージの後の監視(`createWatchMergedPullRequests`)が読む。gh が答えなければ、書かない。
  * 修正の実行が進行中か一時停止の項目も、同じく読む。PR は開いたままで、実行が終わるまで確認待ちには戻らないため。
  * 修正の実行の間に PR が終わったときは、1つのトランザクションで、実行を中止にし、項目を完了か中止にする。
  * 履歴の理由は、確認待ちのときと同じ(`pr_merged`、`pr_closed`)で、PR を作った実行に結ぶ。そのあと、動いている流れを止める。
  * 修正の実行が止められない区間(push の途中)にいれば、何も変えない。確認待ちへ戻った後の、次の回に扱う。
  * 項目が完了か中止になったときは、並んでいる修正依頼も取り下げる。始められないため。
+ * 同じ PR のレビューの項目も、すぐ終わらせる(`createFinishReviewItemsOfPullRequest`)。5分ごとのレビューの見張りを待たないため。
  * 項目を終えられなかったとき(読んだ後に、項目が動いている)は、worktree もブランチも消さない。
  * 確認待ちの「やり直す」(`createCloseAndRetryWorkItem`)が、PR を閉じて先に項目を終え、やり直した後でも、新しい実行の worktree を消さないため。
  * 確認待ちの「中止」(`createCloseAndCancelWorkItem`)が先に項目を終えたときも、同じように何もしない。
@@ -157,7 +163,7 @@ async function syncRun(
     deps.autoResolution(run, status);
   }
   if (status === undefined || status.state === "open") return true;
-  await finishEndedRun(deps, run, revision, prNumber, status.state);
+  await finishEndedRun(deps, run, revision, prNumber, status);
   return false;
 }
 
@@ -178,11 +184,14 @@ async function finishEndedRun(
   run: InReviewRun,
   revision: RevisingRun | undefined,
   prNumber: number,
-  state: "merged" | "closed",
+  status: Exclude<PullRequestStatus, { readonly state: "open" }>,
 ): Promise<void> {
   // push の途中は止められない。ここで書くと、push した後に、項目を完了にして実行を中止にする。確認待ちへ戻った後の回に扱う。
   if (revision !== undefined && !deps.control.canStop(revision.id)) return;
-  const merged = state === "merged";
+  const merged = status.state === "merged";
+  // マージのコミットは、マージの後の監視のために残す。読めなかったマージは、書かず、監視しない。
+  const mergeCommitSha =
+    status.state === "merged" ? status.mergeCommitSha : undefined;
   // worktree を片付ける前に数える。
   const humanCommitCount = merged
     ? await deps.gitTurn(() => countOnPullRequest(deps, run, prNumber))
@@ -207,7 +216,14 @@ async function finishEndedRun(
       actor: "factory",
       reason: merged ? "pr_merged" : "pr_closed",
       runId: run.id,
-      ...(humanCommitCount === null ? {} : { run: { humanCommitCount } }),
+      ...(humanCommitCount === null && mergeCommitSha === undefined
+        ? {}
+        : {
+            run: {
+              ...(humanCommitCount === null ? {} : { humanCommitCount }),
+              ...(mergeCommitSha === undefined ? {} : { mergeCommitSha }),
+            },
+          }),
       ...(current === undefined
         ? {}
         : { otherRun: { id: current.id, changes: canceledRevision(now) } }),
@@ -217,6 +233,8 @@ async function finishEndedRun(
   // 状態を移せなかったときは、worktree もブランチも消さない。
   // 読んでから移すまでの間に、項目が動いている。確認待ちから修正の実行が始まっていれば、その流れが使っている。
   if (!finished) return;
+  // この PR のレビューの項目も、見張りの回を待たずに終わらせる。失敗しても、項目の完了と中止は戻さない。
+  deps.finishReviews(run, status.state);
   if (revision !== undefined) deps.control.stop(revision.id);
   // 初期設定の PR がマージされて、設定のファイルが入った。待っていた項目が、すぐ着手できるようにする。
   // 項目が消えていても行う。PR はマージされていて、設定のファイルはもう入っているため。

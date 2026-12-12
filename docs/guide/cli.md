@@ -114,6 +114,7 @@ ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl
 | `afkctl products`      | プロダクトの名前、リポジトリ、ID を出す                            |
 | `afkctl status`        | 自動進行の入切、ログイン、人の出番など、ファクトリーの状態         |
 | `afkctl metrics`       | 期間ごとの数字。期間は、日本時間の日付で絞れる                     |
+| `afkctl failures`      | 繰り返している失敗。期間は、日本時間の日付で絞れる                 |
 
 足す、直すコマンドです。
 
@@ -691,6 +692,7 @@ afkctl list --done --limit 10
 afkctl show 16
 afkctl status
 afkctl metrics --since 2026-12-01 --until 2026-12-06
+afkctl failures --since 2026-12-01 --until 2026-12-06
 ```
 
 - 一覧の区切りと並びは、画面の要対応、自動、保留のタブを、この順に続けたものです
@@ -778,7 +780,8 @@ afkctl metrics --since 2026-12-01 --until 2026-12-06
   - 人の答えを待っている止まりだけを数えます
   - 答えた後の止まりは、数えません
   - PR の確認待ちと合わせて、着手の上限に数えます
-- 位置で渡す値を取らないコマンド（`list`、`status`、`products`、`metrics`）に、余分な語を渡すと、終了コード 2 で止まります
+- 位置で渡す値を取らないコマンドに、余分な語を渡すと、終了コード 2 で止まります
+  - 該当するのは、`list`、`status`、`products`、`metrics`、`failures` です
 - `--done` で読む件数の既定は 50 件で、`--limit` で 1000 件まで増やせます
   - 1000 件は、読める上限です
     - それより古い終わった項目は、一覧に出せません
@@ -797,6 +800,15 @@ afkctl metrics --since 2026-12-01 --until 2026-12-06
   - サーバーが止まっていても、同じ誤りは終了コード 2 です
 - 数字の意味と、どの期間に数えるかは、[metrics.md](./metrics.md) にあります
 - 表には、出せない数字を「—」にして並べます
+- `--json` は、API の応答をそのまま出します
+
+### 繰り返している失敗を見る
+
+- `afkctl failures` は、同じ失敗が 3 回以上あったものを、表にして出します
+  - 期間の指定は、`afkctl metrics` と同じです
+  - 数え方と、出すものは、[repeated-failures.md](./repeated-failures.md) にあります
+- 表の下に、失敗ごとの直近の実行を並べます
+  - 作業項目の ID を、`afkctl show` に渡せます
 - `--json` は、API の応答をそのまま出します
 
 ### 版を見る

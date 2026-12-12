@@ -124,6 +124,12 @@ export type RepositorySetup = InferResponseType<
 /** 期間の数字。出せない数字は null。 */
 export type Metrics = InferResponseType<Client["api"]["metrics"]["$get"], 200>;
 
+/** 繰り返している失敗の報告。 */
+export type RepeatedFailures = InferResponseType<
+  Client["api"]["repeated-failures"]["$get"],
+  200
+>;
+
 /** 登録の前の確かめの答え。`ready` は、足りないものがなく、エージェントが判断を返したか。 */
 export type WorkItemReadiness = InferResponseType<
   WorkItemsRoute["readiness"]["$post"],

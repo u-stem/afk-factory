@@ -145,6 +145,7 @@ function build(setup: Setup = {}) {
     clock: { now: () => CLOSED_AT },
   });
   const closeAndRetry: CloseAndRetryWorkItem = createCloseAndRetryWorkItem({
+    finishReviews: () => undefined,
     workItems: items,
     runs,
     pullRequests: {
@@ -173,6 +174,7 @@ function build(setup: Setup = {}) {
   });
   const syncWith: SyncWith = (syncState, beforeAnswer) =>
     createSyncPullRequests({
+      finishReviews: () => undefined,
       runs,
       control,
       workItems: items,

@@ -183,6 +183,8 @@ export type AnsweredRevision = {
  * 実行の書き換える列。送らなかった列は変えない。
  *
  * 調査報告とレビュー報告は、書くだけで、消さない。報告を持つ実行が、報告を持たない実行に戻ることはない。
+ * `mergeCommitSha` は、PR のマージのコミットの SHA。マージを見つけたときに、PR を作った実行に書くだけで、`Run` には持たない。
+ * 読むのは、マージの後の監視の保存先(`PostMergeWatchStore`)だけである。
  */
 export type RunChanges = Partial<
   Omit<
@@ -196,6 +198,7 @@ export type RunChanges = Partial<
 > & {
   readonly report?: InvestigationReport;
   readonly reviewReport?: ReviewReport;
+  readonly mergeCommitSha?: string;
 };
 
 /**

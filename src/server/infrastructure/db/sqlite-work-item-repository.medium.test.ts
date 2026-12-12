@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import type {
   StatusChange,
@@ -2147,6 +2147,26 @@ describe("the end of a pull request while a revision run is going", () => {
       runs.findById("run-2")?.result,
       runs.findById("run-2")?.finishedAt,
     ]).toEqual([true, "done", 2, "canceled", MERGED_AT]);
+  });
+
+  test("writes the merge commit on the run that made the pull request", () => {
+    const { repository } = inReview();
+
+    repository.finish("item-a", "in_review", "done", {
+      at: MERGED_AT,
+      actor: "factory",
+      reason: "pr_merged",
+      runId: "run-1",
+      run: { mergeCommitSha: "e".repeat(40) },
+    });
+
+    expect(
+      db
+        .select({ sha: runsTable.mergeCommitSha })
+        .from(runsTable)
+        .where(eq(runsTable.id, "run-1"))
+        .get()?.sha,
+    ).toBe("e".repeat(40));
   });
 
   test("finishes a paused item", () => {

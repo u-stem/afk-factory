@@ -71,6 +71,7 @@ import {
   useItemAction,
 } from "@/client/features/work-items/hooks/use-item-action";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
+import { shownInputRequest } from "@/client/features/work-items/lib/input-request";
 import {
   type DetailTab,
   detailTabsOf,
@@ -1308,6 +1309,8 @@ function WorkItemDetailView({
             </>
           ) : tab === "log" ? (
             <WorkLogView
+              itemId={item.id}
+              stop={shownInputRequest(item.status, item.inputRequest)}
               runs={runs}
               run={
                 runs.find((candidate) => candidate.id === workLog?.runId) ??
@@ -1332,7 +1335,7 @@ function WorkItemDetailView({
                 omittedText={omittedIssuesText}
                 target={target}
               />
-              {/* 入力待ちのカード。止まった項目の、確かめたことと、エージェントの最後の文を見せ、補足を受けて「続ける」。 */}
+              {/* 入力待ちのカード。止まった項目の、エージェントの最後の文と、確かめたことを見せ、補足を受けて「続ける」。 */}
               <InputRequestCard
                 itemId={item.id}
                 status={item.status}

@@ -26,6 +26,7 @@ import type {
   GetProduct,
   ProductDetail,
 } from "@/server/application/get-product";
+import type { GetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import type {
   GetWorkItem,
   WorkItemDetail,
@@ -114,6 +115,7 @@ import {
   jstPeriod,
   parseJstDay,
 } from "@/server/presentation/jst-date";
+import { toRepeatedFailuresResponse } from "@/server/presentation/repeated-failures-response";
 import { requestGuard } from "@/server/presentation/request-guard";
 
 /** API が呼ぶユースケース。`main.ts` が組み立てて渡す。 */
@@ -146,6 +148,7 @@ export type ApiUseCases = {
   readonly listRepositoryCandidates: ListRepositoryCandidates;
   readonly getFactory: GetFactory;
   readonly getMetrics: GetMetrics;
+  readonly getRepeatedFailures: GetRepeatedFailures;
   readonly updateFactorySettings: UpdateFactorySettings;
   readonly listRuns: ListRuns;
   readonly retryWorkItem: RetryWorkItem;
@@ -1442,6 +1445,15 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     .get("/metrics", queryParams(metricsQuery), (c) => {
       const { since, until } = c.req.valid("query");
       return c.json(useCases.getMetrics(jstPeriod(since, until)), 200);
+    })
+    .get("/repeated-failures", queryParams(metricsQuery), (c) => {
+      const { since, until } = c.req.valid("query");
+      return c.json(
+        toRepeatedFailuresResponse(
+          useCases.getRepeatedFailures(jstPeriod(since, until)),
+        ),
+        200,
+      );
     })
     .patch("/factory/settings", jsonBody(factorySettingsBody), (c) => {
       const result = useCases.updateFactorySettings(c.req.valid("json"));

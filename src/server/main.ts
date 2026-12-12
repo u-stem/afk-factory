@@ -40,9 +40,11 @@ import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFindingFixHolds } from "@/server/application/finding-fix-holds";
 import { createFinishClosedPullRequestItems } from "@/server/application/finish-closed-pull-request-items";
+import { createFinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
 import { createGetProduct } from "@/server/application/get-product";
+import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHandOffReviewFindings } from "@/server/application/hand-off-review-findings";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
@@ -104,6 +106,7 @@ import { createTickSchedule } from "@/server/application/tick-schedule";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import { createWatchMergedPullRequests } from "@/server/application/watch-merged-pull-requests";
 import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import { AGENT_GITHUB_PATH } from "@/server/domain/agent-github";
@@ -154,9 +157,11 @@ import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/s
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
+import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
+import { createSqliteRepeatedFailureSource } from "@/server/infrastructure/db/sqlite-repeated-failure-source";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
@@ -169,6 +174,7 @@ import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhComments } from "@/server/infrastructure/gh/gh-comments";
 import { createGhIssues } from "@/server/infrastructure/gh/gh-issues";
 import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
+import { createGhMergeChecks } from "@/server/infrastructure/gh/gh-merge-checks";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
 import { createGhReader } from "@/server/infrastructure/gh/gh-reader";
 import { createGhReplies } from "@/server/infrastructure/gh/gh-replies";
@@ -266,6 +272,11 @@ const ISSUE_INTAKE_INTERVAL_MS = 5 * 60 * 1000;
 
 // ラベルを付けた GitHub の PR を、レビューの作業項目として足す間隔。Issue と同じ考え方で、間隔ごとに読む。
 const PULL_REQUEST_REVIEW_INTERVAL_MS = 5 * 60 * 1000;
+
+// マージされた PR を、マージの後も見張る間隔。
+// マージの後の CI の結果は、マージの直後には出ない。数分から数十分で決まるので、1時間ごとで足りる。
+// 見張る長さの上限は、7日である(`POST_MERGE_WATCH_WINDOW_MS`)。
+const POST_MERGE_INTERVAL_MS = 60 * 60 * 1000;
 
 // git のコマンドを1つ諦めるまでの時間。大きなリポジトリの最初の複製に間に合う長さにする。
 const GIT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -760,8 +771,28 @@ const startNextWorkItem = createStartNextWorkItem({
   onRunSettled: runSettled,
   onError: logRunnerError,
 });
+// ファクトリーが作った PR の項目と、その PR のレビューの項目を、互いに引く。詳細が、互いへのリンクを出すのと、PR の終わりをレビューの項目に伝えるのに使う。
+const reviewLinks = createResolveReviewOrigin({
+  repository,
+  runs: runRepository,
+  pullRequests: pullRequestIntakeStore,
+  issues: issueIntakeStore,
+  products: productRepository,
+});
+// ファクトリーが作った PR が終わったとき、その PR のレビューの項目を、見張りの回を待たずに終わらせる。同期の取り込みと、閉じる操作が呼ぶ。
+const finishReviewItemsOfPullRequest = createFinishReviewItemsOfPullRequest({
+  workItems: repository,
+  pullRequests: pullRequestIntakeStore,
+  reviews: reviewLinks,
+  clock: systemClock,
+  log: (message) => {
+    console.log(message);
+  },
+  onError: logRunnerError,
+});
 const syncPullRequests = createSyncPullRequests({
   runs: runRepository,
+  finishReviews: finishReviewItemsOfPullRequest,
   // 修正の実行が動いている間に PR が終わったら、その流れを止める。
   control,
   workItems: repository,
@@ -1101,14 +1132,6 @@ function automatedIdle() {
     now: systemClock.now(),
   });
 }
-// ファクトリーが作った PR の項目と、その PR のレビューの項目を、互いに引く。詳細が、互いへのリンクを出すのに使う。
-const reviewLinks = createResolveReviewOrigin({
-  repository,
-  runs: runRepository,
-  pullRequests: pullRequestIntakeStore,
-  issues: issueIntakeStore,
-  products: productRepository,
-});
 // ファクトリーが作った PR のレビューの指摘を、元の項目の修正に渡す。PR のレビューの見張りの、投稿の後の段で流す。GitHub には、何も書かない。
 const handOffReviewFindings = createHandOffReviewFindings({
   settings: settingsRepository,
@@ -1333,6 +1356,10 @@ const apiUseCases: ApiUseCases = {
     loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
   }),
   getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
+  getRepeatedFailures: createGetRepeatedFailures({
+    source: createSqliteRepeatedFailureSource(db),
+    grouping: { byCheck: true },
+  }),
   updateFactorySettings,
   listRuns: createListRuns({
     runs: runRepository,
@@ -1352,6 +1379,7 @@ const apiUseCases: ApiUseCases = {
     workItems: repository,
     runs: runRepository,
     pullRequests,
+    finishReviews: finishReviewItemsOfPullRequest,
     retry: retryWorkItem,
     clock: systemClock,
     onError: logRunnerError,
@@ -1361,6 +1389,7 @@ const apiUseCases: ApiUseCases = {
     workItems: repository,
     runs: runRepository,
     pullRequests,
+    finishReviews: finishReviewItemsOfPullRequest,
     git,
     cleanups: runCleanupRepository,
     dirs,
@@ -1507,6 +1536,11 @@ const mcp = createMcp(
     listProducts: apiUseCases.listProducts,
     getFactory: apiUseCases.getFactory,
     getMetrics: apiUseCases.getMetrics,
+    // MCP の入口には、失敗した検証の名前で分けない読みだけを渡す。名前を、ここから先へ持ち越さない。
+    getRepeatedFailuresByKind: createGetRepeatedFailures({
+      source: createSqliteRepeatedFailureSource(db),
+      grouping: { byCheck: false },
+    }),
     addWorkItem: createAddMcpWorkItem({
       add: addWorkItem,
       workItems: repository,
@@ -1747,6 +1781,32 @@ const pullRequestReviewWatcher = createRequestableWatcher(
   }),
 );
 
+// マージされた PR を、マージの後も見張る。マージのコミットのチェックの状態を、GitHub から読む。GitHub には何も書かない。
+// 例外は回の中で受けるので、見張りは、前の回が終わっていなければ飛ばすだけにする。
+const watchMergedPullRequests = createWatcher(
+  "watch the merged pull requests",
+  createWatchMergedPullRequests({
+    store: createSqlitePostMergeWatchStore(db),
+    products: productRepository,
+    github: createGhMergeChecks({
+      command: "gh",
+      timeoutMs: GH_ISSUES_TIMEOUT_MS,
+      maxStdoutBytes: GH_ISSUES_MAX_STDOUT_BYTES,
+    }),
+    // 向き先のブランチの履歴を探す。ファクトリー専用の複製を、ほかの git と1つずつ流す。
+    git,
+    gitTurn,
+    clock: systemClock,
+    isStopped: () => stopped,
+    log: (message) => {
+      console.log(message);
+    },
+    onError: (error) => {
+      console.error("Error in the post-merge watch:", error);
+    },
+  }),
+);
+
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ投稿を重ねないため。
 // 投稿は、1回までにする。重なった回があっても、保存先の `begin` が、1つの返信に1回しか権利を渡さない。
 const watchReplies = createWatcher("post the replies to GitHub", () =>
@@ -1769,6 +1829,7 @@ watchComments();
 watchReplies();
 issueIntakeWatcher.tick();
 pullRequestReviewWatcher.tick();
+watchMergedPullRequests();
 const startTimer = setInterval(watchStart, START_INTERVAL_MS);
 const pullRequestTimer = setInterval(
   watchPullRequests,
@@ -1784,6 +1845,10 @@ const pullRequestReviewTimer = setInterval(
   pullRequestReviewWatcher.tick,
   PULL_REQUEST_REVIEW_INTERVAL_MS,
 );
+const postMergeTimer = setInterval(
+  watchMergedPullRequests,
+  POST_MERGE_INTERVAL_MS,
+);
 Reflect.set(globalThis, RUNNER_SLOT, () => {
   stopped = true;
   clearInterval(startTimer);
@@ -1792,6 +1857,7 @@ Reflect.set(globalThis, RUNNER_SLOT, () => {
   clearInterval(replyTimer);
   clearInterval(issueIntakeTimer);
   clearInterval(pullRequestReviewTimer);
+  clearInterval(postMergeTimer);
   control.stopAll();
   registry.stopAll();
 });

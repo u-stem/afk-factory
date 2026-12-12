@@ -17,7 +17,13 @@ function entriesOf(
   flavor: "implement" | "fix" | "revision",
   pending: boolean,
 ): readonly WorkLogEntry[] {
-  const lines = workLines({ title: "題", flavor, pending, now: NOW });
+  const lines = workLines({
+    title: "題",
+    flavor,
+    pending,
+    question: null,
+    now: NOW,
+  });
   return linesToEntries([LAUNCH_LINE, ...lines]);
 }
 
@@ -163,6 +169,36 @@ describe("workLines of a revision", () => {
         (entry) => entry.kind === "text" && entry.text.includes("修正の依頼"),
       ),
     ).toBe(true);
+  });
+});
+
+describe("workLines of a call that asks a question", () => {
+  const QUESTION = "併用を止めますか。";
+  const entriesAsking = (pending: boolean) =>
+    linesToEntries([
+      LAUNCH_LINE,
+      ...workLines({
+        title: "題",
+        flavor: "implement",
+        pending,
+        question: QUESTION,
+        now: NOW,
+      }),
+    ]);
+
+  test("ends with the question as the last statement", () => {
+    const last = entriesAsking(false).findLast(
+      (entry) => entry.kind === "text",
+    );
+    expect(last?.kind === "text" && last.text).toBe(QUESTION);
+  });
+
+  test("does not write the question while the call waits", () => {
+    expect(
+      entriesAsking(true).some(
+        (entry) => entry.kind === "text" && entry.text === QUESTION,
+      ),
+    ).toBe(false);
   });
 });
 
