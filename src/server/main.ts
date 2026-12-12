@@ -1152,9 +1152,21 @@ const findingFixProgress = createFindingFixProgress({
   handoffs: reviewHandoffStore,
   fixRereviews: fixRereviewStore,
   changeRequests: changeRequestRepository,
+  workItems: repository,
+  pullRequests: pullRequestIntakeStore,
+  origins: reviewLinks,
+  runs: runRepository,
+  clock: systemClock,
   settings: settingsRepository,
   findingHolds: findingFixHolds,
   automatedIdle,
+  // 例外の文は書かない。保存先の例外の文には、行の値が入ることがあるため。名前だけを書く。
+  onError: (error) => {
+    console.error(
+      "Error in the fix state of the review findings:",
+      error instanceof Error ? error.name : "unknown",
+    );
+  },
 });
 // ファクトリーが作った PR のレビューの指摘を、元の項目の修正に渡す。PR のレビューの見張りの、投稿の後の段で流す。GitHub には、何も書かない。
 const handOffReviewFindings = createHandOffReviewFindings({

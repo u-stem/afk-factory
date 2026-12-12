@@ -236,14 +236,27 @@ beforeEach(() => {
       value: { viewerLogin: "me", repository: fakeRepository(fullName) },
     }),
   };
+  const reviewLinks = createResolveReviewOrigin({
+    repository,
+    runs: runRepository,
+    pullRequests: createSqlitePullRequestIntakeStore(db),
+    issues: createSqliteIssueIntakeStore(db, () => {}),
+    products: productRepository,
+  });
   const findingFixes = createFindingFixProgress({
     entries: createSqliteFindingFixStore(db),
     handoffs: createSqliteReviewHandoffStore(db),
     fixRereviews: createSqliteFixRereviewStore(db),
     changeRequests: changeRequestRepository,
     settings: settingsRepository,
+    workItems: repository,
+    pullRequests: createSqlitePullRequestIntakeStore(db),
+    origins: reviewLinks,
+    runs: runRepository,
+    clock: systemClock,
     findingHolds: { labelOf: () => undefined },
     automatedIdle: () => undefined,
+    onError: () => undefined,
   });
   const blocks = createStartBlocks();
   const control = createRunControl();
@@ -337,13 +350,7 @@ beforeEach(() => {
       backoff: createCommentIntakeBackoff(),
       automatedIdle: () => undefined,
       findingHolds: { labelOf: () => undefined },
-      reviewLinks: createResolveReviewOrigin({
-        repository,
-        runs: runRepository,
-        pullRequests: createSqlitePullRequestIntakeStore(db),
-        issues: createSqliteIssueIntakeStore(db, () => {}),
-        products: productRepository,
-      }),
+      reviewLinks,
       settings: createSqliteFactorySettingsRepository(db),
       clock: systemClock,
     }),

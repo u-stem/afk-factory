@@ -1594,7 +1594,27 @@ describe("the links between an item and the review of its pull request", () => {
       review: REVIEW_LINK,
     });
 
-    expect(getWorkItem("id-1")?.review).toEqual(REVIEW_LINK);
+    expect(getWorkItem("id-1")?.review).toEqual({
+      ...REVIEW_LINK,
+      findingFixWait: null,
+    });
+  });
+
+  test("tells what the review of its pull request waits for", () => {
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      review: REVIEW_LINK,
+      findingFixWait: "fix_running",
+    });
+
+    expect(getWorkItem("id-1")?.review?.findingFixWait).toBe("fix_running");
+  });
+
+  test("gives no review link, and asks for no wait, when the item has none", () => {
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      findingFixWait: "fix_running",
+    });
+
+    expect(getWorkItem("id-1")?.review).toBeNull();
   });
 
   test("gives an item no link to an origin item", () => {

@@ -219,7 +219,12 @@ describe("judgeFindingFix", () => {
 });
 
 describe("judgeFindingFixWait", () => {
-  const idle = { handedOff: true, fixing: [], rereviewPending: false } as const;
+  const idle = {
+    handedOff: true,
+    handoffPending: false,
+    fixing: [],
+    rereviewPending: false,
+  } as const;
 
   test("does not wait for a review that was not handed off", () => {
     const wait = judgeFindingFixWait({
@@ -230,6 +235,52 @@ describe("judgeFindingFixWait", () => {
     });
 
     expect(wait).toBeNull();
+  });
+
+  test("waits for the hand-off that the records say will go through", () => {
+    const wait = judgeFindingFixWait({
+      ...idle,
+      handedOff: false,
+      handoffPending: true,
+    });
+
+    expect(wait).toBe("handoff_pending");
+  });
+
+  test("does not wait for a hand-off that nothing is pending for", () => {
+    const wait = judgeFindingFixWait({ ...idle, handedOff: false });
+
+    expect(wait).toBeNull();
+  });
+
+  test("waits for a request that the usage threshold holds back", () => {
+    const wait = judgeFindingFixWait({ ...idle, fixing: ["usage_threshold"] });
+
+    expect(wait).toBe("fix_usage_threshold");
+  });
+
+  test("waits for a request that the usage limit holds back", () => {
+    const wait = judgeFindingFixWait({ ...idle, fixing: ["usage_limit"] });
+
+    expect(wait).toBe("fix_usage_limit");
+  });
+
+  test("names the queued request before the usage wait", () => {
+    const wait = judgeFindingFixWait({
+      ...idle,
+      fixing: ["usage_limit", "queued"],
+    });
+
+    expect(wait).toBe("fix_queued");
+  });
+
+  test("names the threshold before the limit", () => {
+    const wait = judgeFindingFixWait({
+      ...idle,
+      fixing: ["usage_limit", "usage_threshold"],
+    });
+
+    expect(wait).toBe("fix_usage_threshold");
   });
 
   test("waits for a fix run that is running", () => {

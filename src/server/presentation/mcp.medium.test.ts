@@ -100,14 +100,27 @@ beforeEach(async () => {
   const productRepository = createSqliteProductRepository(db);
   const runRepository = createSqliteRunRepository(db);
   const settingsRepository = createSqliteFactorySettingsRepository(db);
+  const reviewLinks = createResolveReviewOrigin({
+    repository,
+    runs: runRepository,
+    pullRequests: createSqlitePullRequestIntakeStore(db),
+    issues: createSqliteIssueIntakeStore(db, () => {}),
+    products: productRepository,
+  });
   const findingFixes = createFindingFixProgress({
     entries: createSqliteFindingFixStore(db),
     handoffs: createSqliteReviewHandoffStore(db),
     fixRereviews: createSqliteFixRereviewStore(db),
     changeRequests: createSqliteChangeRequestRepository(db),
     settings: settingsRepository,
+    workItems: repository,
+    pullRequests: createSqlitePullRequestIntakeStore(db),
+    origins: reviewLinks,
+    runs: runRepository,
+    clock: systemClock,
     findingHolds: { labelOf: () => undefined },
     automatedIdle: () => undefined,
+    onError: () => undefined,
   });
   const blocks = createStartBlocks();
   const control = createRunControl();
@@ -172,13 +185,7 @@ beforeEach(async () => {
       backoff: createCommentIntakeBackoff(),
       automatedIdle: () => undefined,
       findingHolds: { labelOf: () => undefined },
-      reviewLinks: createResolveReviewOrigin({
-        repository,
-        runs: runRepository,
-        pullRequests: createSqlitePullRequestIntakeStore(db),
-        issues: createSqliteIssueIntakeStore(db, () => {}),
-        products: productRepository,
-      }),
+      reviewLinks,
       settings: settingsRepository,
       clock: systemClock,
     }),

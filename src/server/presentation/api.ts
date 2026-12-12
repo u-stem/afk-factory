@@ -647,6 +647,7 @@ export function toDetailResponse(item: WorkItemDetail) {
             status: item.review.status,
             findingCount: item.review.findingCount,
             rereviewPending: item.review.rereviewPending,
+            findingFixWait: item.review.findingFixWait,
           },
     // レビューの項目が持つ、レビューする PR を作った項目へのリンク。ファクトリーが作った PR でなければ null。画面と CLI が、元の項目へのリンクを出す。MCP の入口には出さない。
     originItem:

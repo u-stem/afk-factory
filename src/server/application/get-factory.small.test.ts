@@ -650,6 +650,20 @@ describe("createGetFactory", () => {
     expect((await getFactory()).attention).toEqual([]);
   });
 
+  test("leaves out a review whose hand-off is still pending", async () => {
+    const reported: Run = {
+      ...RUNNING,
+      id: "run-reported",
+      result: "succeeded",
+    };
+    const { getFactory } = setUp({
+      reportedRuns: [reported],
+      findingFixWaits: { "run-reported": "handoff_pending" },
+    });
+
+    expect((await getFactory()).attention).toEqual([]);
+  });
+
   test("lists the other reported item next to a review that waits for the fix", async () => {
     const waiting: Run = { ...RUNNING, id: "run-waiting", result: "succeeded" };
     const reported: Run = {

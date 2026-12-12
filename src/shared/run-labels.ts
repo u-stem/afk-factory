@@ -15,6 +15,10 @@ import type {
 import { formatReleaseTime } from "@/shared/date-format";
 import { formatMinutes } from "@/shared/duration";
 import type { FindingFixWait } from "@/shared/finding-fix-text";
+import {
+  USAGE_LIMIT_REACHED_TEXT,
+  USAGE_THRESHOLD_WAIT_TEXT,
+} from "@/shared/idle-status";
 import { PULL_REQUEST_CONFLICT_ROW_TEXT } from "@/shared/pull-request-conflict-text";
 import type { ChangeRequestWait } from "@/shared/request-entry-text";
 import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
@@ -548,14 +552,20 @@ export type RereviewPendingField = {
 
 // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、一覧の行の2行目の文。人の出番でないことと、何を待っているかを、短く言う。
 const FINDING_FIX_WAIT_ROW_TEXTS = {
+  handoff_pending: "指摘を修正に渡すのを待っています",
   fix_queued: "指摘の修正を待っています",
+  fix_usage_threshold: USAGE_THRESHOLD_WAIT_TEXT,
+  fix_usage_limit: USAGE_LIMIT_REACHED_TEXT,
   fix_running: "指摘を直しています",
   rereview_pending: "再レビューを待っています",
 } as const satisfies Record<FindingFixWait, string>;
 
 // 同じ待ちの、詳細の知らせの帯の文。再レビューを待つ文は、待機中のレビューと同じ文である(`REREVIEW_FIX_PENDING_TEXT`)。
 const FINDING_FIX_WAIT_NOTICE_TEXTS = {
+  handoff_pending: "指摘を元の項目の修正に渡すのを待っています。",
   fix_queued: "指摘を直す修正を、実行の枠が空いたら始めます。",
+  fix_usage_threshold: `${USAGE_THRESHOLD_WAIT_TEXT}。指摘を直す修正は、そのあとで始めます。`,
+  fix_usage_limit: `${USAGE_LIMIT_REACHED_TEXT}。指摘を直す修正は、解けたら始めます。`,
   fix_running: "指摘を直す修正を実行しています。",
   rereview_pending: REREVIEW_FIX_PENDING_TEXT,
 } as const satisfies Record<FindingFixWait, string>;

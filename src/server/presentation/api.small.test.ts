@@ -1040,6 +1040,7 @@ describe("GET /api/work-items/:id", () => {
           status: "reported" as const,
           findingCount: 3,
           rereviewPending: false,
+          findingFixWait: null,
         },
       },
       expected: {
@@ -1049,6 +1050,7 @@ describe("GET /api/work-items/:id", () => {
           status: "reported",
           findingCount: 3,
           rereviewPending: false,
+          findingFixWait: null,
         },
         originItem: null,
         cause: null,

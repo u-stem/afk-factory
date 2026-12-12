@@ -22,7 +22,10 @@ import type {
   PullRequestLocation,
 } from "@/server/application/ports/pull-request-intake-store";
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
-import type { RunRepository } from "@/server/application/ports/run-repository";
+import type {
+  Run,
+  RunRepository,
+} from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type {
@@ -180,7 +183,8 @@ export type WorkItemDetail = WorkItem & {
    * ファクトリーが作った PR の項目が、その PR のレビューの項目を持つとき、その項目へのリンク(いちばん新しい、削除していない項目)。ほかは null。
    * 画面と `afkctl show` が、レビューへのリンクと状態を出すのに使う。MCP の入口には出さない(レビューの結果を返さないため)。
    */
-  readonly review: ReviewLink | null;
+  readonly review:
+    (ReviewLink & { readonly findingFixWait: FindingFixWait | null }) | null;
   /**
    * レビューの項目が、レビューする PR を作った項目へのリンク。ファクトリーが作った PR でなければ null。
    * 画面と `afkctl show` が、元の項目へのリンクを出すのに使う。MCP の入口には出さない。
@@ -333,6 +337,20 @@ export function createGetWorkItem(deps: {
   readonly findingFixes: Pick<FindingFixProgress, "waitOf">;
   readonly clock: Clock;
 }): GetWorkItem {
+  // 元の項目から見たレビューに、レビューが待っているものを足す。レビューの結果の実行は、いちばん新しい実行である。
+  const reviewWithWait = (item: WorkItem, runs: readonly Run[]) => {
+    const review = deps.reviewLinks.reviewOf(item, runs);
+    if (review === null) return null;
+    return {
+      ...review,
+      findingFixWait: deps.findingFixes.waitOf({
+        id: review.id,
+        status: review.status,
+        runId: deps.runs.listByWorkItem(review.id)[0]?.id ?? null,
+      }),
+    };
+  };
+
   return (id) => {
     const item = deps.repository.findById(id);
     if (item === undefined) return undefined;
@@ -448,10 +466,7 @@ export function createGetWorkItem(deps: {
           ? issueCloseStateOf(deps.closures.findByWorkItem(id))
           : null,
       // レビューの項目は、元の項目へのリンクを持ち、ほかの項目は、レビューへのリンクを持つ。
-      review:
-        item.kind === "review"
-          ? null
-          : deps.reviewLinks.reviewOf(item, allRuns),
+      review: item.kind === "review" ? null : reviewWithWait(item, allRuns),
       originItem:
         item.kind === "review" ? deps.reviewLinks.originItemOf(origin) : null,
       cause: causeOf(item, deps.repository),
