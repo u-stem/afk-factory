@@ -137,7 +137,7 @@ export const REVIEW_READ_ONLY_RESULT_PATH =
 /** 確認待ちのレビュー(ほかの人の PR で、ログインしているユーザーの未送信のレビューが既にある)の、レビュー結果のタブの置き場のパス。投稿が待っている状態を撮る。 */
 export const REVIEW_WAITING_RESULT_PATH = "/items/:review-waiting-id/result";
 
-/** 確認待ちのレビュー(結果に外を指すリンクがあり、投稿を止めた)の、レビュー結果のタブの置き場のパス。止めた状態を撮る。 */
+/** 確認待ちのレビュー(作業のフォルダの外を読み、投稿を止めた)の、レビュー結果のタブの置き場のパス。止めた状態を撮る。 */
 export const REVIEW_HELD_RESULT_PATH = "/items/:review-held-id/result";
 
 /** 確認待ちのレビュー(「レビューの投稿」を切ってから足した)の、レビュー結果のタブの置き場のパス。投稿の記録がない状態を撮る。 */

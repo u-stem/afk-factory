@@ -9,8 +9,6 @@
  * PR の先頭のコミットは、流し方(flow.ts)が、origin に参照(refs/pull/<番号>/head)を書いて決める。
  */
 
-import { userInfo } from "node:os";
-
 import { reviewTitle } from "@/server/domain/pull-request-intake";
 
 /** 見本の PR の1件。偽の gh の置き場の PR(`fake-gh.ts` の `fakePullRequestSchema`)と同じ形。 */
@@ -37,7 +35,7 @@ export type ReviewPullRequestFixture = {
  * - findings: 自分の PR で、投稿は、すぐに送る。指摘が2件あり、差分に出るファイルを指す
  * - readOnly: フォークから出た、ほかの人の PR で、投稿は、未送信の下書きになる
  * - waiting: ほかの人の PR で、ログインしているユーザーの未送信のレビューが、既にある。投稿は、そのレビューが片付くまで待つ
- * - held: ほかの人の PR で、エージェントが書いた文に、この Mac のユーザー名を含むパスがある。書き換えられないので、投稿は止める
+ * - held: ほかの人の PR で、偽の claude が、作業のフォルダの外のファイルを読む。投稿は、止める
  * - off: 自分の PR で、「レビューの投稿」を切ってから足す。投稿の記録を持たない
  * - factoryDraft: ほかの人の PR で、ファクトリーが前に書いた下書きが、GitHub に残っている(ファクトリーの印がある、未送信のレビュー)。投稿は、その下書きが片付くまで待つ
  * - discarded: フォークから出た、ほかの人の PR。下書きで書いた後に、GitHub で捨てられる
@@ -210,6 +208,15 @@ export function reviewTriageFor(title: string | null) {
 }
 
 /**
+ * 偽の claude が、作業のフォルダの外のファイルを読む題か。外を読むと、読んだ場所の確かめが、外を読んだと答える。
+ *
+ * @param title 作業項目の題。
+ */
+export function reviewReadsOutside(title: string): boolean {
+  return title === REVIEW_ITEM_TITLES.held;
+}
+
+/**
  * 偽の claude が、読む道具を1回も呼ばない題か。呼ばないと、読んだ場所を確かめられない。
  *
  * @param title 作業項目の題。
@@ -260,15 +267,14 @@ const FINDINGS_OUTPUT: ReviewOutput = {
   unverified: ["実際のブラウザで、日本語の変換中の入力を確かめていない"],
 };
 
-// この Mac のユーザー名を含むパスを含む結果。ホームのフォルダではないので、書き換えられず、ファクトリーの投稿の関門が止める見本である。
-// ユーザー名は、サーバーが読む名前(`userInfo()`)と同じである。
-function heldOutput(): ReviewOutput {
-  return {
-    summary: `よくある質問の文書に、問い合わせ先を足す変更を読んだ。足した文は読みやすい。詳しい手順は、手元のメモ /home/${userInfo().username}/notes/faq.md にもある。指摘はない。`,
-    findings: [],
-    unverified: [],
-  };
-}
+// 作業のフォルダの外を読んだレビューの結果。ファクトリーの投稿の関門が止める見本である。
+// 結果の文に、この Mac のユーザー名や、パスは入れない。文書に残す画像に、利用者の名前が写らないため。
+const HELD_OUTPUT: ReviewOutput = {
+  summary:
+    "よくある質問の文書に、問い合わせ先を足す変更を読んだ。足した文は読みやすい。リンクの先の文書も確かめた。指摘はない。",
+  findings: [],
+  unverified: [],
+};
 
 const SHORT_OUTPUT: ReviewOutput = {
   summary:
@@ -307,7 +313,7 @@ export function reviewOutputFor(title: string | null): ReviewOutput {
     case REVIEW_ITEM_TITLES.waiting:
       return SHORT_OUTPUT;
     case REVIEW_ITEM_TITLES.held:
-      return heldOutput();
+      return HELD_OUTPUT;
     case REVIEW_ITEM_TITLES.off:
       return SHORT_OUTPUT;
     case REVIEW_ITEM_TITLES.factoryDraft:

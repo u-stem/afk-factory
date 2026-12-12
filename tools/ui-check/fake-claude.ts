@@ -37,6 +37,7 @@ import {
   reviewItemTitleOf,
   reviewOutputFor,
   reviewReadsNothing,
+  reviewReadsOutside,
   reviewTriageFor,
 } from "./review-fixtures";
 import {
@@ -852,11 +853,25 @@ function emit(event: unknown): void {
  * assistant の行の `message.content[]` に `tool_use`(`id`、`name`、`input`)が、user の行の `message.content[]` に `tool_result`(`tool_use_id`)が入る。
  * 作業のフォルダの中の `README.md` を `Read` で、作業のフォルダを `Grep` で、GitHub を読む道具で `get_pull_request` を、読む。
  * ファクトリーの読んだ場所の確かめが、読む道具の2回(`Read`、`Grep`)を数え、外を読んだ数は 0 になる。
+ * `outside` が真なら、作業のフォルダの外のファイル(`/etc/hosts`)も `Read` で読み、外を読んだ数は 1 になる。
  *
  * @param cwd 作業のフォルダ。
+ * @param outside 作業のフォルダの外も読むか。
  */
-export function reviewReadEvents(cwd: string): readonly unknown[] {
+export function reviewReadEvents(
+  cwd: string,
+  outside = false,
+): readonly unknown[] {
   const calls = [
+    ...(outside
+      ? [
+          {
+            id: "toolu_fake_outside",
+            name: "Read",
+            input: { file_path: "/etc/hosts" },
+          },
+        ]
+      : []),
     {
       id: "toolu_fake_read",
       name: "Read",
@@ -977,7 +992,12 @@ async function main(): Promise<void> {
   // レビューの読みの呼び出しは、読む道具を呼んだ印を出す。印を出さない題は、読んだ場所を確かめられない。
   const readTitle = reviewTitleOf(call.prompt);
   if (readTitle !== null && !reviewReadsNothing(readTitle)) {
-    for (const event of reviewReadEvents(process.cwd())) emit(event);
+    for (const event of reviewReadEvents(
+      process.cwd(),
+      reviewReadsOutside(readTitle),
+    )) {
+      emit(event);
+    }
   }
   if (call.jsonSchema === null) {
     const { mode } = modeSchema.parse(await readJson("ui-check-agent.json"));
