@@ -8,6 +8,7 @@ import type {
   RateLimitInfo,
 } from "@/server/application/ports/agent-runner";
 import type { Clock } from "@/server/application/ports/clock";
+import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
 import {
   type ExpectedInit,
   initMismatches,
@@ -50,9 +51,8 @@ const STDERR_LIMIT = 2000;
 // 終わりを待つのは、セッションの記録を書き終えさせるため。過ぎたら止めて、結果のとおりに返す。
 const RESULT_GRACE_MS = 10_000;
 
-// `--json-schema` を渡すと、claude が自分で足す内蔵の道具の名前。
+// `--json-schema` を渡すと、claude が自分で足す内蔵の道具(`STRUCTURED_OUTPUT_TOOL`)は、
 // `--tools` で空にしても `system/init` に現れるので、期待する道具に足して比べる。`--tools` には渡さない。
-const STRUCTURED_OUTPUT_TOOL = "StructuredOutput";
 
 // `system/init` と突き合わせる期待。スキーマを渡したときだけ、claude が足す道具を含める。
 function expectedFor(request: AgentRequest): ExpectedInit {

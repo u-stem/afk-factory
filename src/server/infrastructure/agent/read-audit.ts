@@ -6,6 +6,7 @@ import {
   AGENT_GITHUB_TOOLS,
   agentGithubToolName,
 } from "@/server/domain/agent-github";
+import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
 import {
   parseToolActivity,
   type ToolUse,
@@ -18,11 +19,11 @@ const READ_TOOLS: ReadonlySet<string> = new Set(["Read", "Grep", "Glob"]);
 // `--json-schema` を渡すと claude が足す、構造化した出力の道具。ほかの名前の道具は、何をするか分からないので、確かめられなかったものとして数える。
 const QUIET_TOOLS: ReadonlySet<string> = new Set([
   ...AGENT_GITHUB_TOOLS.map(agentGithubToolName),
-  "StructuredOutput",
+  STRUCTURED_OUTPUT_TOOL,
 ]);
 
 // 結果が返らなくてよい道具。構造化した出力の道具は、答えを渡すだけで、最後の呼び出しに結果が続かないことがある。
-const NO_RESULT_TOOLS: ReadonlySet<string> = new Set(["StructuredOutput"]);
+const NO_RESULT_TOOLS: ReadonlySet<string> = new Set([STRUCTURED_OUTPUT_TOOL]);
 
 // パターンの中で、ファイルの名前を決めない部分が始まる文字。
 const GLOB_CHARACTERS = /[*?[{]/;

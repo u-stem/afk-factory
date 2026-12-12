@@ -26,6 +26,8 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
+
 import {
   investigationOutputFor,
   investigationWorkText,
@@ -78,9 +80,6 @@ const BOOLEAN_FLAGS = new Set([
 
 // 次の `-` で始まる引数まで、値をいくつでも取る引数。値は、まねる動きに要らないので読み捨てる。
 const VARIADIC_FLAGS = new Set(["--disallowedTools"]);
-
-// `--json-schema` を渡すと、本物の claude が自分で足す道具。
-const STRUCTURED_OUTPUT_TOOL = "StructuredOutput";
 
 // 呼び出しの種類ごとに、セッションの合計に足す金額(米ドル)。
 const COSTS = { implement: 0.42, fix: 0.17, answer: 0.05 } as const;

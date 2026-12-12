@@ -4,6 +4,7 @@ import {
 } from "@/server/domain/untrusted-text";
 import {
   summarizeToolInput,
+  TOOL_NAME,
   type ToolSummary,
 } from "@/server/domain/work-log-summary";
 
@@ -114,8 +115,6 @@ const RESULT_MAX = 4000;
 // 長い結果は、先頭と末尾を残す。コマンドの出力は、末尾にエラーが出るため、末尾を多く残す。
 const RESULT_HEAD = 1000;
 const RESULT_TAIL = 3000;
-
-const TOOL_NAME = /^[A-Za-z0-9_.:-]{1,80}$/;
 
 type ToolEntry = Extract<WorkLogEntry, { kind: "tool" }>;
 // 結果が届いたときに、同じ項目へ書き込むための、書ける形。

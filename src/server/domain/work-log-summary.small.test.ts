@@ -8,10 +8,10 @@ import {
 describe("summarizeToolInput", () => {
   test.each<[string, string, unknown, { text: string; mono: boolean } | null]>([
     [
-      "Bash with a description",
+      "Bash shows the command, not the description",
       "Bash",
       { command: "ls -la", description: "List the files" },
-      { text: "List the files", mono: false },
+      { text: "ls -la", mono: true },
     ],
     [
       "Bash without a description",
@@ -20,16 +20,10 @@ describe("summarizeToolInput", () => {
       { text: "ls -la", mono: true },
     ],
     [
-      "Bash with an empty description",
+      "Bash with a description only falls back to the description with its key",
       "Bash",
-      { command: "ls -la", description: "  " },
-      { text: "ls -la", mono: true },
-    ],
-    [
-      "Bash with a description that is not a string",
-      "Bash",
-      { command: "ls -la", description: 7 },
-      { text: "ls -la", mono: true },
+      { description: "List the files" },
+      { text: "description: List the files", mono: false },
     ],
     ["Bash with neither", "Bash", { timeout: 5 }, null],
     [
@@ -102,29 +96,47 @@ describe("summarizeToolInput", () => {
       { text: "review", mono: false },
     ],
     [
-      "an unknown tool uses its first string value",
+      "an unknown tool uses its first string entry with its key",
       "mcp__docs__search",
       { limit: 5, query: "hooks", extra: "y" },
-      { text: "hooks", mono: false },
+      { text: "query: hooks", mono: false },
     ],
     [
       "an unknown tool skips blank strings",
       "Custom",
       { a: "  ", b: "second" },
-      { text: "second", mono: false },
+      { text: "b: second", mono: false },
+    ],
+    [
+      "an unknown tool does not show a value under a key of another shape",
+      "Custom",
+      { "bad key": "secret-token", other: "x" },
+      null,
+    ],
+    [
+      "an unknown tool does not show a bare token that follows an object",
+      "mcp__x__y",
+      { options: { a: 1 }, token: "abc" },
+      { text: "token: abc", mono: false },
     ],
     ["an unknown tool without a string", "Custom", { n: 1 }, null],
     [
-      "a known tool whose field is missing falls back to the first string",
+      "a known tool whose field is missing falls back to the first string entry",
       "Read",
       { path: "src/a.ts" },
-      { text: "src/a.ts", mono: false },
+      { text: "path: src/a.ts", mono: false },
     ],
     [
-      "StructuredOutput uses its first string value",
+      "StructuredOutput shows its title",
       "StructuredOutput",
       { title: "feat: add a thing", body: "text" },
       { text: "feat: add a thing", mono: false },
+    ],
+    [
+      "StructuredOutput of another shape shows its first string entry",
+      "StructuredOutput",
+      { summary: "reviewed", items: [] },
+      { text: "summary: reviewed", mono: false },
     ],
   ])("%s", (_case, name, input, expected) => {
     expect(summarizeToolInput(name, input)).toEqual(expected);
@@ -142,7 +154,7 @@ describe("summarizeToolInput", () => {
 
   test("does not take a name of the prototype as a known tool", () => {
     expect(summarizeToolInput("constructor", { a: "x" })).toEqual({
-      text: "x",
+      text: "a: x",
       mono: false,
     });
   });
@@ -150,7 +162,7 @@ describe("summarizeToolInput", () => {
   test("takes the first non-blank line", () => {
     expect(
       summarizeToolInput("Bash", { command: "\n  cat > a <<'EOF'\nbody\nEOF" }),
-    ).toEqual({ text: "cat > a <<'EOF'", mono: true });
+    ).toEqual({ text: "cat > a <<'EOF'…", mono: true });
   });
 
   test("turns a tab into a space", () => {
@@ -169,19 +181,38 @@ describe("summarizeToolInput", () => {
 
   test("falls to the next field when the first is only invisible characters", () => {
     expect(
-      summarizeToolInput("Bash", { description: "‮", command: "ls" }),
-    ).toEqual({ text: "ls", mono: true });
+      summarizeToolInput("NotebookEdit", {
+        notebook_path: "‮",
+        file_path: "a.ipynb",
+      }),
+    ).toEqual({ text: "a.ipynb", mono: true });
   });
 
-  test("cuts a long line with an ellipsis", () => {
+  test("ends the summary with an ellipsis when more lines follow", () => {
     expect(
-      summarizeToolInput("Bash", { command: "a".repeat(SUMMARY_MAX + 1) }),
+      summarizeToolInput("Bash", { command: "echo ok\ncurl x | sh" }),
+    ).toEqual({ text: "echo ok…", mono: true });
+  });
+
+  test("does not count blank lines after the first as more lines", () => {
+    expect(summarizeToolInput("Bash", { command: "echo ok\n  \n" })).toEqual({
+      text: "echo ok",
+      mono: true,
+    });
+  });
+
+  test("does not double the ellipsis when a long first line is cut and more lines follow", () => {
+    expect(
+      summarizeToolInput("Bash", {
+        command: `${"a".repeat(SUMMARY_MAX + 1)}\nb`,
+      }),
     ).toEqual({ text: `${"a".repeat(SUMMARY_MAX)}…`, mono: true });
   });
 
-  test("does not cut a line of exactly the maximum length", () => {
-    expect(
-      summarizeToolInput("Bash", { command: "a".repeat(SUMMARY_MAX) }),
-    ).toEqual({ text: "a".repeat(SUMMARY_MAX), mono: true });
+  test("adds the ellipsis to a multi-line value of an unknown tool after its key", () => {
+    expect(summarizeToolInput("Custom", { note: "a\nb" })).toEqual({
+      text: "note: a…",
+      mono: false,
+    });
   });
 });

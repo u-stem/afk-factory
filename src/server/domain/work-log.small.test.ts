@@ -172,10 +172,12 @@ describe("buildWorkLog", () => {
       ]);
     });
 
-    test("summarises a tool whose name could not be shown by its first string", () => {
+    test("summarises a tool whose name could not be shown by its first string entry", () => {
       expect(
         buildWorkLog([use("t1", "Bash tool", { command: "ls" })]),
-      ).toMatchObject([{ name: null, summary: { text: "ls", mono: false } }]);
+      ).toMatchObject([
+        { name: null, summary: { text: "command: ls", mono: false } },
+      ]);
     });
 
     test("leaves the summary null when the input has nothing to say", () => {
