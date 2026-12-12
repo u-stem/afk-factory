@@ -220,6 +220,10 @@ export function resultViewOf(
  * - `open`: この回の報告を、「調査結果」のタブが出している。そのタブへ移るリンクを出す
  * - `discarded`: この回の報告は、やり直しで破棄された。文だけを出す
  *
+ * 渡した指摘を直す修正の後の再レビュー(きっかけ `fix`)が次の回のときは、何も出さない。
+ * その回は、人のやり直しでなく、指摘を直す流れの続きであるため。
+ * 返信とラベルの付け直しの再レビューは、これまでどおり「破棄された」と出す。
+ *
  * 報告の全文は、回の中に出さない。同じ文を2か所に出さないため。
  *
  * @param item 作業項目の種別と状態。
@@ -233,15 +237,21 @@ export function attemptReportNote(
     readonly status: WorkItemStatus;
     readonly rereviewPending?: "reply" | "relabel" | "fix" | null | undefined;
   },
-  runs: readonly Pick<Run, "id" | "report" | "reviewReport">[],
+  runs: readonly Pick<Run, "id" | "report" | "reviewReport" | "reviewPost">[],
   runId: string,
 ): "open" | "discarded" | undefined {
-  const run = runs.find((candidate) => candidate.id === runId);
+  const index = runs.findIndex((candidate) => candidate.id === runId);
+  const run = runs[index];
   if (run === undefined || (run.report === null && run.reviewReport === null)) {
     return undefined;
   }
   // 「調査結果」のタブが出すのは、いちばん新しい実行の報告だけ(`resultViewOf`)。
-  return shownRunOf(item, runs)?.id === runId ? "open" : "discarded";
+  if (shownRunOf(item, runs)?.id === runId) return "open";
+  // 渡した指摘を直す修正の後の再レビューに引き継いだ回は、「やり直しで破棄された」と書かない。
+  // 同じ回の下に「指摘を修正に渡しました」と出るので、読み合わせると食い違うため。
+  return runs[index - 1]?.reviewPost?.trigger === "fix"
+    ? undefined
+    : "discarded";
 }
 
 /** 報告の調査内容の1件。 */

@@ -13,6 +13,7 @@ import {
   titleParts,
 } from "@/client/features/work-items/lib/investigation-result";
 import type { ReviewReport } from "@/shared/api-types";
+import type { ReviewPostView as ReviewPost } from "@/shared/review-post-text";
 
 const STRUCTURED: ReportData = {
   overview: "概要です。",
@@ -355,11 +356,38 @@ describe("resultViewOf", () => {
 
 describe("attemptReportNote", () => {
   const RUNS = [
-    { id: "run-3", report: STRUCTURED, reviewReport: null },
-    { id: "run-2", report: null, reviewReport: null },
-    { id: "run-1", report: STRUCTURED, reviewReport: null },
+    { id: "run-3", report: STRUCTURED, reviewReport: null, reviewPost: null },
+    { id: "run-2", report: null, reviewReport: null, reviewPost: null },
+    { id: "run-1", report: STRUCTURED, reviewReport: null, reviewPost: null },
   ];
   const REPORTED = { kind: "investigation", status: "reported" } as const;
+
+  function postOf(trigger: "label" | "relabel" | "reply" | "fix"): ReviewPost {
+    return {
+      enabled: true,
+      trigger,
+      followsHeadSha: null,
+      rereviewsLeft: 3,
+      rereviewLimit: 3,
+      lineComments: null,
+      readsCheck: null,
+      readCount: 0,
+      post: null,
+    };
+  }
+
+  // 1つめの実行のレビューに、次の回(2つめ)のきっかけを付けた一覧。
+  function reReviewed(trigger: "label" | "relabel" | "reply" | "fix") {
+    return [
+      {
+        id: "run-2",
+        report: null,
+        reviewReport: REVIEW,
+        reviewPost: postOf(trigger),
+      },
+      { id: "run-1", report: null, reviewReport: REVIEW, reviewPost: null },
+    ];
+  }
 
   test("points to the result tab for the run whose report the tab shows", () => {
     expect(attemptReportNote(REPORTED, RUNS, "run-3")).toBe("open");
@@ -384,8 +412,8 @@ describe("attemptReportNote", () => {
       attemptReportNote(
         { kind: "review", status: "failed" },
         [
-          { id: "run-5", report: null, reviewReport: null },
-          { id: "run-4", report: null, reviewReport: REVIEW },
+          { id: "run-5", report: null, reviewReport: null, reviewPost: null },
+          { id: "run-4", report: null, reviewReport: REVIEW, reviewPost: null },
         ],
         "run-4",
       ),
@@ -396,7 +424,7 @@ describe("attemptReportNote", () => {
     expect(
       attemptReportNote(
         { kind: "review", status: "todo", rereviewPending: "reply" },
-        [{ id: "run-4", report: null, reviewReport: REVIEW }],
+        [{ id: "run-4", report: null, reviewReport: REVIEW, reviewPost: null }],
         "run-4",
       ),
     ).toBe("open");
@@ -406,11 +434,34 @@ describe("attemptReportNote", () => {
     expect(
       attemptReportNote(
         { kind: "review", status: "reported" },
-        [{ id: "run-4", report: null, reviewReport: REVIEW }],
+        [{ id: "run-4", report: null, reviewReport: REVIEW, reviewPost: null }],
         "run-4",
       ),
     ).toBe("open");
   });
+
+  test("says nothing for the report that the re-review after a fix followed", () => {
+    expect(
+      attemptReportNote(
+        { kind: "review", status: "reported" },
+        reReviewed("fix"),
+        "run-1",
+      ),
+    ).toBeUndefined();
+  });
+
+  test.each(["label", "relabel", "reply"] as const)(
+    "still says the report was discarded when the re-review of %s followed",
+    (trigger) => {
+      expect(
+        attemptReportNote(
+          { kind: "review", status: "reported" },
+          reReviewed(trigger),
+          "run-1",
+        ),
+      ).toBe("discarded");
+    },
+  );
 
   test("says nothing for a run without a report", () => {
     expect(attemptReportNote(REPORTED, RUNS, "run-2")).toBeUndefined();
