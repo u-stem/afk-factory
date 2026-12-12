@@ -3,6 +3,7 @@ import type {
   FailureKind,
   PauseReason,
   ReportConfidence,
+  Run,
   RunPhase,
   RunResult,
   StartBlocker,
@@ -96,6 +97,37 @@ export const RUN_RESULT_LABELS = {
   failed: "失敗",
   canceled: "中止",
 } as const satisfies Record<RunResult, string>;
+
+/** 入力待ちの止まりで止まった実行の、結果の表示名。失敗とは呼ばない。 */
+const RUN_STOP_LABEL = "止まり";
+
+/**
+ * 実行が、画面で「止まり」と呼ぶ実行か。
+ *
+ * 入力待ちの止まりで止まった実行のうち、止まりが開いている間(答えを待っている、続きの枠を待っている)と、続きの実行を始めた後のもの。
+ * やり直しや中止、変更不要の完了で閉じた止まり(`closed`)は、続きがないので、含めない。
+ *
+ * @param run 実行の、止まった入力待ちの止まりの行き先(`inputRequest`)。止まらなかった実行は null。
+ */
+export function isStopRun(run: Pick<Run, "inputRequest">): boolean {
+  return run.inputRequest !== null && run.inputRequest.state !== "closed";
+}
+
+/**
+ * 実行の結果の表示名を決める。詳細の回の見出しと、作業ログの回の選択肢と、`afkctl show` の実行の表に出す。
+ *
+ * 止まりと呼ぶ実行(`isStopRun`)は、結果の記録が失敗のままでも「止まり」と呼ぶ。
+ * エージェントは、推測せずに質問するために止まるので、失敗と呼ぶと、質問が事故に読めてしまうため。
+ * ほかは、結果の表示名(`RUN_RESULT_LABELS`)のままにする。
+ *
+ * @param run 実行の結果と、止まった入力待ちの止まりの行き先(`inputRequest`)。
+ * @returns 表示名。
+ */
+export function runResultLabelOf(
+  run: Pick<Run, "result" | "inputRequest">,
+): string {
+  return isStopRun(run) ? RUN_STOP_LABEL : RUN_RESULT_LABELS[run.result];
+}
 
 /** 修正の実行(確認待ちの PR を、修正依頼で直す実行)を示す短い印。進行中の行の文と、実行を始める前の回に出す。終えた回の印は、終わり方で決まる(`revisionMarkOf`)。 */
 export const REVISION_MARK = "修正";

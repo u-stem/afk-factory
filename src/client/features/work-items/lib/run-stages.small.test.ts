@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type {
+  Run,
   RunPhase,
   RunResult,
 } from "@/client/features/work-items/api/work-items-api";
@@ -22,8 +23,13 @@ const LONG_STAGES: readonly RunStage[] = [
   { id: "review", label: "レビュー" },
 ];
 
-function run(phase: RunPhase, result: RunResult, fixCount = 0) {
-  return { phase, result, fixCount };
+function run(
+  phase: RunPhase,
+  result: RunResult,
+  fixCount = 0,
+  inputRequest: Run["inputRequest"] = null,
+) {
+  return { phase, result, fixCount, inputRequest };
 }
 
 function states(
@@ -54,6 +60,28 @@ describe("stageProgress", () => {
       "upcoming",
       "upcoming",
     ]);
+  });
+
+  test.each(["unanswered", "queued", "continued"] as const)(
+    "marks the stage where a run with a %s stop stopped",
+    (state) => {
+      const stopped = run("implementing", "failed", 0, { id: "s", state });
+
+      expect(
+        stageProgress(stopped, 2).stages.map((stage) => stage.state),
+      ).toEqual(["done", "stopped", "upcoming", "upcoming"]);
+    },
+  );
+
+  test("marks a failed run whose stop was closed as failed", () => {
+    const closed = run("implementing", "failed", 0, {
+      id: "s",
+      state: "closed",
+    });
+
+    expect(stageProgress(closed, 2).stages.map((stage) => stage.state)).toEqual(
+      ["done", "failed", "upcoming", "upcoming"],
+    );
   });
 
   test.each([

@@ -38,6 +38,7 @@ import {
   revisionStateOf,
   rowNoteOf,
   RUN_RESULT_LABELS,
+  runResultLabelOf,
   stallBandTextOf,
   stallReasonText,
 } from "@/shared/run-labels";
@@ -144,6 +145,42 @@ describe("RUN_RESULT_LABELS", () => {
   ] as const)("names the result (%s)", (result, expected) => {
     expect(RUN_RESULT_LABELS[result]).toBe(expected);
   });
+});
+
+describe("runResultLabelOf", () => {
+  test.each(["unanswered", "queued", "continued"] as const)(
+    "calls a failed run with a %s stop a stop",
+    (state) => {
+      expect(
+        runResultLabelOf({
+          result: "failed",
+          inputRequest: { id: "s", state },
+        }),
+      ).toBe("止まり");
+    },
+  );
+
+  test("keeps the result of a run whose stop is closed", () => {
+    expect(
+      runResultLabelOf({
+        result: "failed",
+        inputRequest: { id: "s", state: "closed" },
+      }),
+    ).toBe("失敗");
+  });
+
+  test.each([
+    ["running", "進行中"],
+    ["paused", "一時停止"],
+    ["succeeded", "成功"],
+    ["failed", "失敗"],
+    ["canceled", "中止"],
+  ] as const)(
+    "keeps the result of a run that did not stop (%s)",
+    (result, expected) => {
+      expect(runResultLabelOf({ result, inputRequest: null })).toBe(expected);
+    },
+  );
 });
 
 describe("rowNoteOf", () => {

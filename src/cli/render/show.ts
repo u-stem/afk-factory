@@ -44,13 +44,14 @@ import {
   confidenceLabelText,
   doneReasonText,
   FAILURE_LABELS,
+  isStopRun,
   REPLY_KIND_LABELS,
   REPORT_TRUNCATED_TEXT,
   REPORT_UNREADABLE_TEXT,
   rereviewPendingText,
   revisionMarkOf,
   revisionNoticeText,
-  RUN_RESULT_LABELS,
+  runResultLabelOf,
 } from "@/shared/run-labels";
 import { issueReference, sourceLabel } from "@/shared/source-label";
 import {
@@ -500,6 +501,15 @@ function handoffNote(
   return reviewHandoffLine(run.handoff, originItem) ?? undefined;
 }
 
+// 実行の結果の色。失敗は赤にする。止まりは赤にせず、入力待ちの節の見出しと同じ太字にする。人の答えを待つ質問なので、事故の色にしない。
+function runResultPaint(
+  run: Safe<Run>,
+  style: RenderEnv["style"],
+): ((text: string) => string) | undefined {
+  if (isStopRun(run)) return style.bold;
+  return run.result === "failed" ? style.red : undefined;
+}
+
 function runRow(
   run: Safe<Run>,
   kind: Detail["kind"],
@@ -521,8 +531,8 @@ function runRow(
     cells: [
       { text: `${run.attempt} 回目`, paint: style.dim },
       {
-        text: RUN_RESULT_LABELS[run.result],
-        paint: run.result === "failed" ? style.red : undefined,
+        text: runResultLabelOf(run),
+        paint: runResultPaint(run, style),
       },
       { text: details, paint: style.dim },
     ],

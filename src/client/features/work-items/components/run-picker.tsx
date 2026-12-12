@@ -28,7 +28,7 @@ export function RunPicker({
   value,
   onSelect,
 }: {
-  runs: readonly Pick<Run, "id" | "attempt" | "result">[];
+  runs: readonly Pick<Run, "id" | "attempt" | "result" | "inputRequest">[];
   value: string;
   onSelect: (runId: string) => void;
 }) {
