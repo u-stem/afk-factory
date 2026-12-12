@@ -11,6 +11,7 @@ import {
   ne,
   or,
 } from "drizzle-orm";
+import { z } from "zod";
 
 import type {
   PostableReview,
@@ -25,8 +26,10 @@ import {
 } from "@/server/domain/pull-request-review";
 import {
   canTryReviewPost,
+  type InlineFinding,
   isReviewPostReason,
   isReviewPostState,
+  matchInlineComments,
   type ReviewPost,
   type ReviewStatusState,
 } from "@/server/domain/review-post";
@@ -54,6 +57,35 @@ const POSTABLE_STATUSES = ["reported", "done"] as const;
 const MODES: readonly ReviewMode[] = ["executing", "read_only"];
 
 type PostRow = typeof pullRequestReviewPosts.$inferSelect;
+
+// 行のコメントの控えの JSON。形が違う値は、控えを持たないものとして読む。
+const inlineFindingsSchema = z.array(
+  z.object({
+    index: z.number().int().nonnegative(),
+    path: z.string().min(1),
+    line: z.number().int().positive(),
+  }),
+);
+
+// 控えの列の値を読む。空の控えは書かないので、NULL は、控えがないことである。
+function toInlineFindings(raw: string | null): readonly InlineFinding[] | null {
+  if (raw === null) return null;
+  try {
+    const parsed = inlineFindingsSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+// 控えを列の値にする。空なら NULL。
+function fromInlineFindings(
+  inline: readonly InlineFinding[] | undefined,
+): string | null {
+  return inline === undefined || inline.length === 0
+    ? null
+    : JSON.stringify(inline);
+}
 
 // 状態と理由は DB では検査しない文字列なので、読み戻すときに確かめる。
 function toPost(row: PostRow): ReviewPost {
@@ -273,7 +305,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
       });
     },
 
-    begin(target, at) {
+    begin(target, at, inline) {
       return db.transaction(
         (tx) => {
           const scope = tx
@@ -314,6 +346,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
                 reviewUrl: null,
                 statusState: null,
                 commentsRead: false,
+                inlineFindings: fromInlineFindings(inline),
                 updatedAt: at,
               })
               .run();
@@ -328,6 +361,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
               state: "posting",
               reason: null,
               attempts: existing.attempts + 1,
+              inlineFindings: fromInlineFindings(inline),
               updatedAt: at,
             })
             .where(eq(pullRequestReviewPosts.id, existing.id))
@@ -627,12 +661,26 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
         });
     },
 
-    recordComments(postId, nodeIds) {
+    recordComments(postId, comments) {
       db.transaction(
         (tx) => {
-          for (const nodeId of nodeIds) {
+          // 外部キーで、投稿の行は必ずある。
+          const plan = toInlineFindings(
+            tx
+              .select({ inline: pullRequestReviewPosts.inlineFindings })
+              .from(pullRequestReviewPosts)
+              .where(eq(pullRequestReviewPosts.id, postId))
+              .all()
+              .reduce<string | null>((_first, row) => row.inline, null),
+          );
+          const matched = matchInlineComments(plan, comments);
+          for (const comment of comments) {
             tx.insert(pullRequestReviewComments)
-              .values({ githubNodeId: nodeId, postId })
+              .values({
+                githubNodeId: comment.nodeId,
+                postId,
+                findingIndex: matched.get(comment.nodeId) ?? null,
+              })
               .onConflictDoNothing()
               .run();
           }

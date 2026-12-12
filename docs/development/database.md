@@ -949,6 +949,7 @@
 | `review_url`       | text    | 書いたレビューの URL。NULL なら、書いていないか、使える URL ではなかった                                                                      |
 | `status_state`     | text    | コミットステータスの結果と予定。「status_state の値」を参照。NULL なら、付けていない                                                          |
 | `comments_read`    | integer | 行のコメントの ID を、読み戻して書き終えたか。NOT NULL。0 か 1                                                                                |
+| `inline_findings`  | text    | GitHub に渡した行のコメントが、どの指摘のものかの控え。JSON 文字列。NULL なら、控えがない                                                     |
 | `updated_at`       | integer | 状態を最後に書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                              |
 
 - ファクトリーが GitHub に書くレビューの記録を、レビューごとに1行で持つ
@@ -965,6 +966,12 @@
     - 知らない理由の値は、読むときに断る
 - `review_id` に一意の索引を置く
   - 1つのレビューを、2回書かないため
+- `inline_findings` は、GitHub を呼ぶ前に、保存先の `begin` が書く
+  - 形は、渡した行のコメントの順に、指摘の位置とパスと行を持つ配列である
+  - 行のコメントを渡さない投稿は、NULL にする
+  - 試し直すときは、書き換える
+  - 読めない値は、控えがないものとして読む
+  - 行のコメントを読み戻すときに、コメントと指摘を結ぶために使う
 - `status_state` の値は、次のとおりである
   - `due`: 成功を付ける予定
     - 書いた記録と同じトランザクションで書く
@@ -979,13 +986,20 @@
 
 ### pull_request_review_comments
 
-| 列               | 型   | 意味                                                                   |
-| ---------------- | ---- | ---------------------------------------------------------------------- |
-| `github_node_id` | text | 主キー。ファクトリーが書いた行のコメントの ID（GraphQL のノードの ID） |
-| `post_id`        | text | 書いた投稿。NOT NULL。`pull_request_review_posts.id` への外部キー      |
+| 列               | 型      | 意味                                                                                        |
+| ---------------- | ------- | ------------------------------------------------------------------------------------------- |
+| `github_node_id` | text    | 主キー。ファクトリーが書いた行のコメントの ID（GraphQL のノードの ID）                      |
+| `post_id`        | text    | 書いた投稿。NOT NULL。`pull_request_review_posts.id` への外部キー                           |
+| `finding_index`  | integer | このコメントが書いた指摘の、レビュー報告の中での位置。0 から数える。NULL なら、結べていない |
 
 - 書いたレビューの行のコメントを、1件1行で持つ
   - 書くのは、レビューを書いた後に、読み戻したときである
+- `finding_index` は、読み戻すときに、結べたコメントだけに書く
+  - 結ぶ決まりは、`matchInlineComments`（`src/server/domain/review-post.ts`）にある
+  - GitHub が返した ID とパスと行だけで決め、本文は読まない
+  - 渡した控え（`pull_request_review_posts.inline_findings`）と、数も、順も、パスと行も合うときだけ結ぶ
+  - 同じパスと行に指摘が2つ以上あるときは、その指摘を結ばない
+  - 控えを持たない前の投稿のコメントは、結ばない
 - 修正依頼の受け取りが、この表を読む
   - ファクトリー自身のコメントと、その下の返信を、依頼にしないため
   - 書いたレビューの ID（`pull_request_review_posts.github_node_id`）も、同じ目的で読む

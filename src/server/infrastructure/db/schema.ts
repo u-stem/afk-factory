@@ -745,6 +745,10 @@ export const pullRequestReviewPosts = sqliteTable(
     statusState: text("status_state"),
     // 書いたレビューの行のコメントの ID を、読み戻して `pull_request_review_comments` に書き終えたか。
     commentsRead: integer("comments_read", { mode: "boolean" }).notNull(),
+    // GitHub に渡した行のコメントが、どの指摘のものかの控え。渡した順に、指摘の位置とパスと行を持つ JSON 文字列。
+    // 形は domain の `InlineFinding` で、読み戻すときに infrastructure で確かめる。行のコメントを読み戻すときに、コメントと指摘を結ぶ。
+    // 行のコメントを渡していない投稿と、控えを持たない前の投稿は NULL。
+    inlineFindings: text("inline_findings"),
     // 状態を最後に書いた時刻。UTC のミリ秒。DB の既定値は付けない。
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -767,6 +771,10 @@ export const pullRequestReviewComments = sqliteTable(
     postId: text("post_id")
       .notNull()
       .references(() => pullRequestReviewPosts.id),
+    // このコメントが書いた指摘の、レビュー報告の中での位置。0 から数える。
+    // 渡した控え(`pull_request_review_posts.inline_findings`)と、読み戻したコメントが、順にもパスと行にも合ったときだけ書く。
+    // 合わなかったコメントと、控えを持たない前の投稿のコメントは NULL。
+    findingIndex: integer("finding_index"),
   },
   (table) => [
     // 外部キーの子の列に索引を置く。実行を完全に消すときの、外部キーの確かめと行の削除が、表を総なめにしないため。

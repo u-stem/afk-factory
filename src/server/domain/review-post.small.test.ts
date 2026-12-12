@@ -11,6 +11,7 @@ import {
   isReviewPostReason,
   isReviewPostState,
   judgePostMode,
+  matchInlineComments,
   MAX_REVIEW_INLINE_COMMENTS,
   MAX_REVIEW_POST_ATTEMPTS,
   patchLines,
@@ -891,5 +892,73 @@ describe("the text of the agent in the body and in the comment", () => {
     expect(textOutsideCode(renderLikeGithub(body))).toContain(
       reviewMarker("post-1"),
     );
+  });
+});
+
+describe("matchInlineComments", () => {
+  const plan = [
+    { index: 0, path: "src/a.ts", line: 3 },
+    { index: 2, path: "src/b.ts", line: 8 },
+  ];
+
+  test("ties each comment to the finding at the same place in order", () => {
+    const matched = matchInlineComments(plan, [
+      { nodeId: "C1", path: "src/a.ts", line: 3 },
+      { nodeId: "C2", path: "src/b.ts", line: 8 },
+    ]);
+
+    expect([...matched]).toEqual([
+      ["C1", 0],
+      ["C2", 2],
+    ]);
+  });
+
+  test("falls back to the original line when the line is gone", () => {
+    const matched = matchInlineComments(plan, [
+      { nodeId: "C1", path: "src/a.ts", line: null, originalLine: 3 },
+      { nodeId: "C2", path: "src/b.ts", line: 8 },
+    ]);
+
+    expect(matched.get("C1")).toBe(0);
+  });
+
+  test("ties nothing when there is no plan", () => {
+    expect(
+      matchInlineComments(null, [{ nodeId: "C1", path: "src/a.ts", line: 3 }])
+        .size,
+    ).toBe(0);
+  });
+
+  test("ties nothing when the count of the comments differs from the plan", () => {
+    expect(
+      matchInlineComments(plan, [{ nodeId: "C1", path: "src/a.ts", line: 3 }])
+        .size,
+    ).toBe(0);
+  });
+
+  test("ties nothing when one comment is at a different place, since the order cannot be trusted", () => {
+    const matched = matchInlineComments(plan, [
+      { nodeId: "C1", path: "src/b.ts", line: 8 },
+      { nodeId: "C2", path: "src/a.ts", line: 3 },
+    ]);
+
+    expect(matched.size).toBe(0);
+  });
+
+  test("leaves out the findings that share a place with another finding", () => {
+    const matched = matchInlineComments(
+      [
+        { index: 0, path: "src/a.ts", line: 3 },
+        { index: 1, path: "src/a.ts", line: 3 },
+        { index: 2, path: "src/b.ts", line: 8 },
+      ],
+      [
+        { nodeId: "C1", path: "src/a.ts", line: 3 },
+        { nodeId: "C2", path: "src/a.ts", line: 3 },
+        { nodeId: "C3", path: "src/b.ts", line: 8 },
+      ],
+    );
+
+    expect([...matched]).toEqual([["C3", 2]]);
   });
 });
