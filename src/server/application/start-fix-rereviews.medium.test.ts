@@ -577,7 +577,10 @@ describe("refusing to start a re-review after a fix", () => {
 
   test("the head is not the commit the fix run pushed", async () => {
     const result = await refusedWith((world) => {
-      world.status = () => openStatus({ headSha: MOVED });
+      world.snapshot = () => ({
+        ok: true,
+        value: snapshot({ headSha: MOVED }),
+      });
     });
 
     expect(result.outcome).toBe("head_moved");

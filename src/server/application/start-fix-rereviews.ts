@@ -39,7 +39,8 @@ function pullRequestFacts(
   if (status.state !== "open") return { state: status.state };
   return {
     state: "open",
-    headSha: status.headSha,
+    // 先頭は、読み直した PR の姿から取る。承認と自動マージだけを、PR の状態から取る。
+    headSha: snapshot.headSha,
     approved: status.approved,
     autoMerge: status.autoMerge,
   };
@@ -57,7 +58,7 @@ function pullRequestFacts(
  * 1つの指摘は、次の順に進める。
  * 1. 記録だけで決める(`judgeFixRereviewFromRecords`)。始めないなら、理由を書いて終える。レビューの項目が確認待ちでないなら、何も書かずに次の回に回す
  * 2. 記録からは始めてよいときだけ、PR を GitHub で読み直す(`readPullRequest`)。ラベルを確かめる。読めなければ、次の回に回す。回数の上限に当たったときは、この回の残りも読まない
- * 3. PR の先頭と、承認と、自動マージを読む(`PullRequestHost.state`)。読めなければ、次の回に回す
+ * 3. PR の承認と、自動マージを読む(`PullRequestHost.state`)。読めなければ、次の回に回す。PR の先頭は、2 で読み直した PR の姿から取る
  * 4. 設定とラベル、先頭と承認と自動マージを確かめる(`judgeFixRereviewFromPullRequest`)。修正の実行を始める確かめと、同じ関数を使う。始めないなら、理由を書いて終える。確かめられないときは、何も書かずに次の回に回す
  * 5. 待つ間に、状況が変わったかもしれないので、記録だけの確かめを、同期でもう一度行う。待った後の確かめは、書き込みのトランザクションが、さらに行う(`FixRereviewStore.start`)
  * 6. レビューの項目を待機中に戻し、判断を書く。履歴の理由は `rereview` である。着手の確かめを促す
